@@ -22,7 +22,9 @@ JQ_TURNS='
       | select(($t.cmds | map(gsub("\\s+";" ") | contains($k)) | any) | not) ]
     + (if ($t.tail | test("已(送|發送|轉送|送測|通知|派|指派|交給|轉交)")) and
           (($t.cmds | map(contains("herdr agent prompt")) | any) | not)
-       then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end) })'
+       then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end)
+    + (if ($t.tail | test("<(bash|read|write|edit|command|file_path)>"))
+       then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) })'
 
 if [ "${1:-}" = --audit ]; then
   shift
