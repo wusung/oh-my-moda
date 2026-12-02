@@ -2,6 +2,8 @@ use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::process::Command;
+use std::time::Duration;
+use tokio::time::timeout;
 
 /// A tool for executing bash commands.
 pub struct BashTool;
@@ -34,9 +36,12 @@ impl Tool for BashTool {
             return Err(anyhow::anyhow!("Empty command"));
         }
 
-        let output = Command::new(parts[0])
-            .args(&parts[1..])
-            .output()?;
+        // Execute command with 30 second timeout as per NFL-001.01
+        let output = timeout(Duration::from_secs(30), async {
+            Command::new(parts[0])
+                .args(&parts[1..])
+                .output()
+        }).await??;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);

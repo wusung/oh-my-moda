@@ -1,12 +1,25 @@
 pub mod fs;
 pub mod bash;
+pub mod read;
+pub mod write;
+pub mod edit;
+pub mod glob;
+pub mod grep;
+pub mod webfetch;
+pub mod mcp;
 
 pub use fs::FsTool;
 pub use bash::BashTool;
+pub use read::ReadTool;
+pub use write::WriteTool;
+pub use edit::EditTool;
+pub use glob::GlobTool;
+pub use grep::GrepTool;
+pub use webfetch::WebFetchTool;
+pub use mcp::McpTool;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 
 /// The trait that defines the interface for a tool.
 #[async_trait]

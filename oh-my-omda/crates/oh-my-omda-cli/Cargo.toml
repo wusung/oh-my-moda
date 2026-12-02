@@ -27,3 +27,4 @@ notify = { workspace = true }
 console = { workspace = true }
 markdown = { workspace = true }
 fuzzy-matcher = { workspace = true }
+uuid = { workspace = true }

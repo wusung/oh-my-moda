@@ -1,6 +1,8 @@
 use oh_my_omda_model::traits::{Model, Generation};
 use crate::tool::Tool;
+use oh_my_omda_config::settings::Settings;
 use crate::AgenticLoop; // Import AgenticLoop from the same crate
+use crate::subagent::{SubagentManager, AgentType, IsolationMode};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,15 +13,71 @@ pub struct Agent {
     pub model: Arc<dyn Model>,
     /// The tools available to the agent, mapped by name.
     pub tools: HashMap<String, Arc<dyn Tool>>,
+    /// Application settings
+    pub settings: Arc<Settings>,
+    /// Manager for agent types and subagents.
+    pub subagent_manager: SubagentManager,
 }
 
 impl Agent {
-    /// Create a new Agent with the given model.
-    pub fn new(model: Arc<dyn Model>) -> Self {
-        Self {
+    /// Create a new Agent with the given model and settings.
+    pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
+        let mut agent = Self {
             model,
             tools: HashMap::new(),
-        }
+            settings,
+            subagent_manager: SubagentManager::new(settings),
+        };
+        agent.register_builtin_agent_types();
+        agent
+    }
+
+    /// Register built-in agent types.
+    fn register_builtin_agent_types(&mut self) {
+        // Claude Code Guide agent type
+        self.subagent_manager.register_agent_type(AgentType {
+            name: "claude-code-guide".to_string(),
+            description: "Answers questions about Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; Claude Agent SDK; Claude API; Claude Tag (Claude in Slack); and plugin eval.".to_string(),
+            prompt: "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns.".to_string(),
+            tools: vec![], // Empty means all tools are available
+            default_isolation: Some(IsolationMode::None),
+        });
+
+        // Code Review agent type
+        self.subagent_manager.register_agent_type(AgentType {
+            name: "code-review".to_string(),
+            description: "Reviews code for correctness, style, and potential issues.".to_string(),
+            prompt: "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive.".to_string(),
+            tools: vec!["read".to_string(), "edit".to_string()], // Example: limit to read and edit for code review
+            default_isolation: Some(IsolationMode::None),
+        });
+
+        // Explorer agent type
+        self.subagent_manager.register_agent_type(AgentType {
+            name: "explorer".to_string(),
+            description: "Explores and searches codebases to find relevant information.".to_string(),
+            prompt: "You are a code explorer. Search through files, understand code structure, and locate specific information as requested.".to_string(),
+            tools: vec!["glob".to_string(), "grep".to_string(), "read".to_string()], // Tools for exploration
+            default_isolation: Some(IsolationMode::None),
+        });
+
+        // Planning agent type
+        self.subagent_manager.register_agent_type(AgentType {
+            name: "plan".to_string(),
+            description: "Helps design implementation plans and considers architectural trade-offs.".to_string(),
+            prompt: "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features.".to_string(),
+            tools: vec![], // All tools available for planning
+            default_isolation: Some(IsolationMode::None),
+        });
+
+        // Default agent type (if no type is specified, use a general purpose agent)
+        self.subagent_manager.register_agent_type(AgentType {
+            name: "default".to_string(),
+            description: "General purpose agent for a wide range of tasks.".to_string(),
+            prompt: "You are a helpful AI assistant capable of handling various tasks using available tools.".to_string(),
+            tools: vec![],
+            default_isolation: Some(IsolationMode::None),
+        });
     }
 
     /// Register a tool with the agent.
@@ -27,10 +85,16 @@ impl Agent {
         self.tools.insert(tool.name().to_string(), Arc::new(tool));
     }
 
+    /// Get mutable reference to the tools map.
+    pub fn tools_mut(&mut self) -> &mut HashMap<String, Arc<dyn Tool>> {
+        &mut self.tools
+    }
+
     /// Run the agentic loop with the given prompt.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&mut self, prompt: String) -> Result<String, anyhow::Error> {
-        let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone());
-        loop_.run(prompt).await
+        let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
+        let result = loop_.run(prompt).await;
+        result
     }
 }
