@@ -128,7 +128,8 @@ The lead ensures that all implementation adheres to the decided architecture and
   **Background:** <brief context>
   **Scope:** <what is being handed off>
   **Acceptance Criteria:** <measurable conditions>
-  **Artifact Location:** <relative path in repo>
+  **Artifact Location:** <absolute path>
+  **Steps:** <編號步驟；每步寫明「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」，見 §4.1>
   **Notes:** <any additional info>
   ```
 - **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。
@@ -143,6 +144,27 @@ The lead ensures that all implementation adheres to the decided architecture and
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
+
+### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
+
+**A. 派工方（寫交接單／prompt 的人）**
+1. prompt 只放一句：`請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 裡塞長說明。
+2. `Steps` 每一步寫成「tool + 絕對路徑 + 動作 + 證據」，不寫抽象目標。範例：
+   - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-omda/crates/oh-my-omda-cli/src/main.rs offset 290 limit 40`
+   - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`
+   - ✅ `3. Bash：cd <worktree>/oh-my-omda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
+   - ❌ `補完 daemon 功能並測試`（沒有 tool、沒有路徑、沒有證據）
+3. 一個交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
+4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不要讓接收方自己推測或另建。
+5. 送出前：`ls <交接單絕對路徑>` 確認存在；目標 pane 用 `herdr pane list --workspace wD` 查，不得是自己。
+
+**B. 執行方（收到交接單的人）**
+1. 每個動作都必須是**真的 tool 呼叫**（Bash／Read／Edit／Write）。在回覆中寫 `<bash>`、`<read>`、`<edit>`、`<command>` 等標籤或貼指令文字＝**沒有執行**；Stop hook `scripts/hooks/unexecuted-cmd-guard.sh` 會擋下。
+2. **Edit 前必先 Read**：`old_string` 只能從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。Edit 回 `String to replace not found` → 重新 Read 再試，不得改成文字輸出或宣稱已修改。
+3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
+4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
+5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
+6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 
 ### 5. Escalation Rules
 
