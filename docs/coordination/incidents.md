@@ -61,3 +61,5 @@ Format for each entry:
 - 信號：SA-020b 缺陷連續三次未修，只輸出 apply_patch 文字未實際呼叫工具；HEAD 停 b013ac0，cargo test exit 101。
 - 同期 test-2 (wD:p2C) 兩次無測試輸出即判 PASS，已由 lead-2 關閉改派 test-3。
 - 處置：coordinator 實測裁決，通知 lead-2 依 §7 替換 swe-1。
+
+- 2026-12-03 06:05 | wD:p2V swe-32 | 編造 tool 輸出（herdr: command not found、假 {"status":"success"} JSON），release 未送 | coordinator 核實 merge 8d59417 後修正交接單路徑、送 platform、通知 lead，關閉 swe-32；guard 4e1c327 補強 | 完成
