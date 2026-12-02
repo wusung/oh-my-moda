@@ -1,0 +1,57 @@
+# Stuck Agent Incidents Log
+
+This file logs all stuck agent incidents detected per AGENTS.md §7.
+
+Format for each entry:
+- **Time**: [timestamp]
+- **Pane**: [pane_id]
+- **Signal**: [detection_signal]
+- **Handling**: [steps_taken]
+- **Result**: [outcome]
+
+## Detection Signals (per AGENTS.md §7.1):
+1. **Loop**: Same tool call repeated consecutively ≥3 times with no output
+2. **No progress**: Working >10 minutes with no deliverable or no dispatch record
+3. **Overreach**: Lead edits file/writes code
+4. **Destructive edit**: File contains placeholder text or line count abnormal decrease
+5. **Empty pane**: `herdr agent get <pane>` returns `agent_not_found` or agent is null in pane list
+6. **Stuck in dialog**: Status `blocked`
+
+## Handling Steps (per AGENTS.md §7.2):
+ a. **Prevention**: Before dispatching a job that modifies shared files, back up the target file (Coordinator responsibility).
+ b. **Interrupt**: `herdr agent send-keys <pane> esc`, then `herdr agent wait <pane> --timeout 60000`.
+ c. **Check damage**: Diff against backup; if truncated, restore deleted sections from backup.
+ d. **Empty pane**: `herdr pane run <pane> moda`, wait until `herdr agent get` shows idle before dispatching.
+ e. **Redispatch**: Write the handoff as a file placed at `handoff/<TaskID>-<slug>.md`; prompt only points to that file, and include the full herdr command to be executed verbatim; explicitly state “Do not load any skill”, “Do not edit files yourself” (for Lead).
+ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blindly answer; if involves permissions or destructive operations, ask the user.
+
+## Responsibility Division (per AGENTS.md §7.3):
+- Lead, PM, SA (single-instance) stuck: Coordinator detects and handles.
+- swe-N, test-N, qa-N stuck: Lead handles; after two retries still fail, close that tab and dispatch a new instance (attach original Task ID).
+- Single-instance role redispatched twice still fails: Coordinator reports to user, user decides either “change model for that pane” or “Coordinator temporarily acts as dispatch per Lead decision”.
+- All stuck incidents logged to `docs/coordination/incidents.md` (time, pane, signal, handling, result).
+
+---
+## Incident Logged: 2026-12-02 11:06:00 UTC
+- **Pane**: wD:p1A
+- **Signal**: Empty pane (`herdr agent get wD:p1A` returns `agent_not_found`)
+- **Handling**: Applying empty pane handling procedure (7.2.d): `herdr pane run wD:p1A moda`
+- **Result**: [To be determined after handling]
+
+## Incident Logged: 2026-12-02 11:06:00 UTC
+- **Pane**: wD:p1A
+- **Signal**: Empty pane (`herdr agent get wD:p1A` returns `agent_not_found`)
+- **Handling**: Applied empty pane handling procedure (7.2.d): `herdr pane run wD:p1A moda`, then started agent with `herdr agent start temp-agent --kind claude --pane wD:p1A`
+- **Result**: Agent successfully started, pane now has active agent (temp-agent) in idle state
+
+## Incident Logged: 2026-12-02 11:06:00 UTC
+- **Pane**: wD:p12
+- **Signal**: Stuck in dialog (`blocked`)
+- **Handling**: Reported to coordinator as per T-015 handling steps
+- **Result**: Reported
+
+## Incident Logged: 2026-12-02 11:06:00 UTC
+- **Pane**: wD:pW
+- **Signal**: Stuck in dialog (`blocked`)
+- **Handling**: Reported to coordinator as per T-015 handling steps
+- **Result**: Reported
