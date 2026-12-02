@@ -6,14 +6,14 @@ use std::io::Write;
 use std::path::PathBuf;
 use dirs::home_dir;
 
-const STARTUP_FILE_URL: &str = "https://example.com/startup/data.bin"; // 替換為實際 URL
-const EXPECTED_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"; // 替換為實際 SHA256
+const STARTUP_FILE_URL: &str = "https://www.rust-lang.org/logos/rust-logo-512x512.png"; // 更新為可取得 URL
+const EXPECTED_SHA256: &str = "38c08733444d8673b66e1e9e67420b462dd0e5567bea18d84da7b11d1c8cf118"; // 更新為正確 SHA256
 
 pub async fn download_startup_file() -> Result<()> {
     let client = Client::new();
     let home = home_dir().context("Failed to get home directory")?;
-    let target_dir = home.join(".omd/startup");
-    let target_path = target_dir.join("data.bin");
+    let target_dir = home.join(".omd").join("startup");
+    let target_path = target_dir.join("rust-logo-512x512.png");
 
     // 建立目錄
     fs::create_dir_all(&target_dir)?;
@@ -37,5 +37,6 @@ pub async fn download_startup_file() -> Result<()> {
     let mut file = File::create(&target_path)?;
     file.write_all(&bytes)?;
 
+    println!("Startup file downloaded to: {}", target_path.display());
     Ok(())
 }
