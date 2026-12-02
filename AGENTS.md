@@ -44,6 +44,25 @@ The lead ensures that all implementation adheres to the decided architecture and
 3. test-N 發現缺陷退回原 swe-N；原 swe-N 已關閉時，lead 重新指派新 swe-N，並附原 Task ID 與缺陷報告。qa-N 稽核退回同理。peer review 必須由另一個 swe-N 執行（不得自審）。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
 
+### Git Worktree Isolation（swe / test / qa）
+1. swe-N／test-N／qa-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）。主 working tree 只作為 main 的合併點。
+2. 開工第一步建立 worktree 與分支（命名：`<TaskID>-<label>`）：
+   ```bash
+   git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> main
+   cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
+   ```
+   Received 回覆須附 worktree 路徑與分支名。
+3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；送測時交接單寫明分支名，test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
+4. 完工且接收方回覆 Accepted（開發線：test PASS + lead-2 驗收）後才 merge：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
+5. merge 後由該實例自行清理空間，再回報 Done：
+   ```bash
+   git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
+   git -C /home/ubuntu/Workspace/oh-my-moda branch -d <TaskID>-<label>
+   ```
+   Done 回覆附 merge 後的 main hash 與 `git worktree list` 輸出（不得仍含自己的 worktree）。指派者確認後才 `herdr tab close`。
+6. 禁止在任何 worktree 執行 `git clean`、`git stash`、`git checkout -- .`、`git reset --hard` 等會丟棄他人或未追蹤檔案的指令。
+7. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
+
 ### Lead instances
 1. lead 為多實例角色：lead（即 lead-1，pane `wD:pT`）、lead-2（pane `wD:p13`）、…。新增 lead 實例須經使用者核准。
 2. 每個 lead 實例負責一條工作線，各 Task ID 只屬於一個 lead（交接單 From 欄寫明 lead 或 lead-2），不得跨線指派或驗收他線任務：
@@ -52,6 +71,8 @@ The lead ensures that all implementation adheres to the decided architecture and
 3. 影響兩條線的架構決策：發起方以 `herdr agent prompt <另一 lead pane>` 通知對方；兩個 lead 意見不一致時，由 coordinator 回報使用者裁決。
 4. swe-N／test-N／qa-N 編號全域共用、上限仍為每角色 10；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 5. lead 實例為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N／test-N／qa-N）。
+6. 每個 swe-N／test-N／qa-N 實例必須在自己的 git worktree 工作（不得改主 working tree）；開工時建 worktree 與分支（建議 `../wt/<TaskID>-<label>`、branch `<TaskID>-<label>`），完工並經驗收後才 merge 回 main，merge 後由該實例 `git worktree remove` 並刪分支，清理自己的空間再回報 Done。
+6. lead-N 自行負責所屬工作線的技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有下列情況才經 coordinator 上報使用者：兩條線 lead 意見不一致、涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）。
 
 ### 1. Role Responsibilities, Inputs, Outputs, and DoD
 
@@ -267,4 +288,4 @@ herdr pane run wD:p0 "moda"
 herdr pane split --current --direction down --cwd "$PWD" --no-focus
 ```
 
-This workflow enables parallel work across roles while maintaining a shared workspace and easy coordination via Herdr.
+This workflow enables parallel work across roles — each swe-N/test-N/qa-N in its own git worktree, merged to main only after acceptance — with coordination via Herdr.
