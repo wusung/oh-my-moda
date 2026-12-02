@@ -15,13 +15,13 @@
 | T-008 | Lead multi-instance setup | Done | - | lead (flow line) | Configured lead-2 pane, documented multi-lead workflow |
 | T-010 | Prevention rules (backup before file edits) | Done | - | lead (flow line) | Added prevention rules to AGENTS.md (backup, interrupt, check damage) |
 | T-012 | SA Claude-code requirements batch 1 | Done | - | lead (flow line) | 5 REQ files delivered under docs/requirements/sa/ |
-| SA-001 | Builtin tools | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-001-builtin-tools.md |
-| SA-002 | Permission mode | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-002-permission-mode.md |
-| SA-003 | Slash commands | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-003-slash-commands.md |
-| SA-004 | Hooks | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-004-hooks.md |
-| SA-005 | MCP | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-005-mcp.md |
-| SA-006 | Subagents | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-006-subagents.md |
-| SA-007 | Skills | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-007-skills.md |
+| SA-001 | Builtin tools | Done | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
+| SA-002 | Permission mode | Verified | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
+| SA-003 | Slash commands | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-003-slash-commands.md |
+| SA-004 | Hooks | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-004-hooks.md |
+| SA-005 | MCP | Verified | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
+| SA-006 | Subagents | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-006-subagents.md |
+| SA-007 | Skills | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-007-skills.md |
 | SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
 | SA-010 | Session resume | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-010-session-resume.md |
