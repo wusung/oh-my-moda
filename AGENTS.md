@@ -53,7 +53,8 @@ The lead ensures that all implementation adheres to the decided architecture and
    ```
    Received 回覆須附 worktree 路徑與分支名。
 3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫 `handoff/<TaskID>-test.md`（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 handoff/<TaskID>-test.md"`；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
-4. 完工且接收方回覆 Accepted（開發線：test PASS + lead-2 驗收）後才 merge：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
+4. **swe → test → qa 連續迴圈，中間不停、不等 lead**：test-N FAIL 直接退回原 swe-N（寫缺陷單＋prompt），PASS 直接寫 `handoff/<TaskID>-qa.md` 送 qa-N；qa-N 不合格直接退回原 swe-N，合格則通知原 swe-N 可 merge。swe-N 修完立即重送 test-N，迴圈直到 test PASS 且 qa PASS；每一棒只以一行告知 lead-2，不等回覆。
+   merge 條件：test PASS + qa PASS（不需 lead-2 驗收）。merge 前：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
 5. merge 後由該實例自行清理空間，再回報 Done：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
@@ -95,11 +96,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 | Lead → swe-N | Architecture/design approved; task assigned to a specific swe-N with clear file/crate ownership | Design spec, tool/framework decisions, architecture diagrams | swe-N acknowledges receipt and begins implementation |
 | Lead → SA | 指派分析批次 | 分析批次 | SA acknowledges receipt and begins analysis |
 | swe-N → test-N（直接送測，不經過 lead） | Code ready for testing (feature branch) | Source code, unit tests, changelog, build artifacts | test-N creates test plan and starts testing |
-| test-N → Lead/QA | Test cycle completed (pass/fail) | Test execution log, defect report, test summary | Lead reviews technical correctness; qa-N reviews process compliance |
+| test-N → qa-N（PASS，直接送，不經過 lead） | Test cycle passed | Test execution log, test summary | qa-N audits immediately; FAIL 則 test-N 直接退回 swe-N |
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
 | Platform → swe-N/qa-N | Environment ready for deployment/de verification | Environment provisioning details, CI/CD pipeline status | swe-N validates build; qa-N validates process compliance |
 | SA → PM | 需求批次完成 | 更新的 proposal/backlog | PM updates proposal/backlog and replies to Lead |
-| qa-N → Lead | Process audit completed | Audit report, non‑conformance log, improvement plan | Lead ensures architectural adherence; may send back to swe-N/Platform |
+| qa-N → swe-N（直接，不經過 lead） | Process audit completed | Audit report, non‑conformance log | 不合格：swe-N 修正後重送 test-N；合格：swe-N merge |
+| swe-N → Platform | test PASS + qa PASS 且已 merge main | merge 後 main hash、變更摘要 | Platform 排定 deploy 時間並執行 |
 | Coordinator ↔ All Roles | Any need for clarification or status update | Clarification request, status update, meeting notes | Respective role responds and updates artifact |
 | swe-N → Lead (defect) | Defect found during implementation | Defect report, reproduction steps | Lead assesses impact on design and directs fix |
 | test-N → swe-N (defect) | Defect found during testing | Defect test case, logs, reproduction steps | swe-N fixes and returns for retest |
@@ -111,12 +113,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 1. **PM** writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design → creates feature branch → writes test handoff and notifies **Test** directly (not via Lead; Lead only informed).
-4. **Test** plans & executes testing → if passes, informs **Lead** & **QA**; if fails, sends defect reports to **SWE**.
-5. **SWE** fixes defects → returns to **Test** (loop until pass).
-6. **Test** passes → notifies **Lead** (technical sign‑off) and **QA** (process sign‑off).
-7. **QA** audits process & outputs → if compliant, signs off; if not, returns to responsible role (SWE/Platform) with corrective actions.
-8. **Lead** gives final architectural sign‑off.
-9. **Platform** prepares environment & CI/CD → executes deployment → monitors.
+4. **Test** plans & executes testing → if fails, sends defect reports directly to **SWE**; if passes, sends directly to **QA** (not via Lead).
+5. **QA** audits process & outputs → if not compliant, returns directly to **SWE**; if compliant, tells **SWE** to merge.
+6. **SWE ↔ Test ↔ QA loop runs without stopping** until test PASS and qa PASS; Lead is only informed (one line per hop), never a gate.
+7. **SWE** merges (rebase main, build/test pass, ff-only) → hands off to **Platform** with main hash.
+8. **Platform** schedules the deploy time → executes deployment → monitors.
+9. (removed: Lead final sign-off; Lead only decides design and handles escalations/stuck instances.)
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 
 **Return paths:** Any role can send work back to the preceding role when acceptance criteria are not met (e.g., Test → SWE on defect, QA → SWE/Process non‑compliance, Lead → PM on scope mismatch).
