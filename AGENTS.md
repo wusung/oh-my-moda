@@ -21,6 +21,7 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | test-N    | Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
 | platform  | Platform / deploy / ops: environment, CI/CD, configuration, version baseline, deployment, rollback, monitoring, backup/restore, incident handling | `wD:pZ` | `moda` |
 | qa-N      | Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
+| sa        | 系統分析，持續分析 Claude Code 功能並撰寫需求 | `wD:p18` | `moda` |
 | coordinator | Coordination: only interfaces with users, does not read or modify code | `wD:p12` | Claude Code |
 | (existing) | Default Claude Code agent (already running) | `wD:pN` | (pre‑existing) |
 
@@ -38,7 +39,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 ## Role Handoff Interfaces
 
 ### Multi-Instance Roles (swe / test / qa)
-1. swe、test、qa 為多實例角色：swe-1..swe-10、test-1..test-10、qa-1..qa-10，每角色上限 10。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、coordinator 為單一實例。
+1. swe、test、qa 為多實例角色：swe-1..swe-10、test-1..test-10、qa-1..qa-10，每角色上限 10。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
 3. test-N 發現缺陷退回原 swe-N；原 swe-N 已關閉時，lead 重新指派新 swe-N，並附原 Task ID 與缺陷報告。qa-N 稽核退回同理。peer review 必須由另一個 swe-N 執行（不得自審）。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
@@ -62,6 +63,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 | **Test** | **Do**: Plan test strategy, write test cases, execute testing (manual/automated), track defects, provide test reports, assess quality risks.<br>**Do Not**: Define architecture, implement features, manage CI/CD pipelines. | From **Lead**: design specifics affecting testability.<br>From **SWE**: implementation to test, defect reports from SWE.<br>From **QA**: process guidelines. | Test plans, test cases, test execution logs, defect reports, test summary reports. | All planned tests executed, defects logged and tracked, test report signed off, exit criteria met. |
 | **Platform** | **Do**: Provision & maintain environments, CI/CD pipelines, configuration management, version baselines, deployment/rollback, monitoring, backup/restore, incident handling.<br>**Do Not**: Define product features, write application code, design test cases. | From **Lead**: infrastructure/ops requirements (e.g., tool needs).<br>From **SWE**: build artifacts, deployment scripts.<br>From **QA**: environment & process compliance needs. | CI/CD configuration files, environment provisioning scripts, deployment playbooks, monitoring alerts, runbooks, version tags. | Environments stable and versioned, pipelines green, deployments successful, monitoring in place, runbooks documented. |
 | **QA** | **Do**: Maintain/QA processes & templates, audit processes & outputs, track non‑conformities, drive improvements, identify training needs.<br>**Do Not**: Execute functional tests (that’s Test), set technical architecture, manage CI/CD. | From **Lead**: process-related design decisions.<br>From **Test**: test results, defect trends.<br>From **Platform**: deployment & ops metrics.<br>From **SWE**: code quality metrics. | Process documents, audit reports, non‑conformance logs, improvement action plans, training matrices. | Audits completed, non‑conformities tracked and resolved, improvement actions assigned, training needs identified. |
+| **SA** | **Do**: 分析 Claude Code 功能與 oh-my-moda 差距、撰寫 REQ（功能描述、FR、NFR、可測試驗收條件、來源）。<br>**Do Not**: 寫 code、決定優先順序（PM）、做架構決策（Lead）。 | From **Lead**: 指派批次<br>From **PM**: 澄清需求。 | docs/requirements/sa/README.md 與 REQ-NNN-*.md | DoD：PM 接收並排入 backlog. |
 | **Coordinator** | **Do**: Serve as the primary point of contact for the user, clarify requirements, facilitate communication, ensure alignment, relay decisions.<br>**Do Not**: Read or modify code, make technical decisions, perform testing or ops. | From **User**: requests, feedback, clarifications.<br>From **Lead**: decisions, architecture updates.<br>From **PM**: proposal status.<br>From **SWE/Test/Platform/QA**: progress updates, blockers. | Meeting minutes, clarification notes, status updates, decision relay logs. | All stakeholder communications logged, user feedback addressed, blockers escalated appropriately. |
 
 ### 2. Handoff Matrix (From → To)
@@ -70,10 +72,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 |-----------|-------------------|-----------------------|----------------------|
 | PM → Lead | Proposal ready for technical review | Proposal doc, scope, acceptance criteria | Lead reviews and approves or sends back for clarification |
 | Lead → swe-N | Architecture/design approved; task assigned to a specific swe-N with clear file/crate ownership | Design spec, tool/framework decisions, architecture diagrams | swe-N acknowledges receipt and begins implementation |
+| Lead → SA | 指派分析批次 | 分析批次 | SA acknowledges receipt and begins analysis |
 | swe-N → test-N | Code ready for testing (feature branch) | Source code, unit tests, changelog, build artifacts | test-N creates test plan and starts testing |
 | test-N → Lead/QA | Test cycle completed (pass/fail) | Test execution log, defect report, test summary | Lead reviews technical correctness; qa-N reviews process compliance |
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
 | Platform → swe-N/qa-N | Environment ready for deployment/de verification | Environment provisioning details, CI/CD pipeline status | swe-N validates build; qa-N validates process compliance |
+| SA → PM | 需求批次完成 | 更新的 proposal/backlog | PM updates proposal/backlog and replies to Lead |
 | qa-N → Lead | Process audit completed | Audit report, non‑conformance log, improvement plan | Lead ensures architectural adherence; may send back to swe-N/Platform |
 | Coordinator ↔ All Roles | Any need for clarification or status update | Clarification request, status update, meeting notes | Respective role responds and updates artifact |
 | swe-N → Lead (defect) | Defect found during implementation | Defect report, reproduction steps | Lead assesses impact on design and directs fix |
@@ -82,6 +86,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ### 3. Standard Workflow (with Loops)
 
+0. **SA** 分析 Claude Code 功能寫成 REQ → **PM**
 1. **PM** writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design → creates feature branch → notifies **Test**.
@@ -114,6 +119,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 - **Artifact Storage Convention:**
   - Design/architecture: `docs/architecture/`
   - Proposals/requirements: `docs/requirements/`
+  - SA requirements: `docs/requirements/sa/`
   - Source code: under respective crate/src/
   - Test artifacts: `tests/` and `docs/test-reports/`
   - Platform/CI: `ci/` and `infra/`
@@ -140,6 +146,7 @@ Run `herdr pane list --workspace wD` to confirm the following pane‑ID → role
 - **Platform**: `wD:pZ` (tab `wD:tV`)
 - **qa-N**: `wD:p0` (qa-1, tab `wD:tW`)
 - **Coordinator (user‑facing Claude Code)**: `wD:p12` (tab `wD:tX`)
+- **SA**: `wD:p18` (tab `wD:t12`)
 - **Existing default Claude Code agent**: `wD:pN` (tab `wD:tK`)
 - Additional swe-N, test-N, qa-N instances will have new pane IDs; use `herdr pane list --workspace wD` to discover them.
 
@@ -167,7 +174,7 @@ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blind
 
 **3. Responsibility Division & Escalation**
 
-- Lead, PM (single-instance) stuck: Coordinator detects and handles.  
+- Lead, PM, SA (single-instance) stuck: Coordinator detects and handles.  
 - swe-N, test-N, qa-N stuck: Lead handles; after two retries still fail, close that tab and dispatch a new instance (attach original Task ID).  
 - Single-instance role redispatched twice still fails: Coordinator reports to user, user decides either “change model for that pane” or “Coordinator temporarily acts as dispatch per Lead decision”.  
 - All stuck incidents logged to `docs/coordination/incidents.md` (time, pane, signal, handling, result).
