@@ -43,6 +43,7 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use anyhow::Result;
 use std::any::Any;
+use std::sync::Arc;
 
 /// A simple example tool that echoes back the provided message.
 #[derive(Debug)]

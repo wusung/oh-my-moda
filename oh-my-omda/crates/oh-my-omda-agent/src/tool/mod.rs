@@ -23,6 +23,38 @@ pub use sendmessage::SendMessageTool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use serde_json::{Map};
+use std::collections::HashSet;
+
+/// Validates the given arguments against the tool's input schema.
+///
+/// # Arguments
+///
+/// * `args` - The arguments to validate.
+/// * `schema` - The JSON Schema to validate against.
+///
+/// # Returns
+///
+/// `Ok(())` if validation passes, otherwise an error message.
+pub fn validate_args(args: &Value, schema: &Value) -> Result<(), String> {
+    // Check additionalProperties: false
+    if let Some(additional_props) = schema.get("additionalProperties") {
+        if additional_props == false {
+            let allowed_props: HashSet<String> = schema["properties"]
+                .as_object()
+                .unwrap_or(&Map::new())
+                .keys()
+                .cloned()
+                .collect();
+            for key in args.as_object().unwrap_or(&Map::new()).keys() {
+                if !allowed_props.contains(key) {
+                    return Err(format!("Unexpected argument: '{}'", key));
+                }
+            }
+        }
+    }
+    Ok(())
+}
 
 /// The trait that defines the interface for a tool.
 #[async_trait]
@@ -42,6 +74,10 @@ pub trait Tool: Send + Sync {
             "type": "object",
             "properties": {}
         })
+    }
+    /// Validates the given arguments against the tool's input schema.
+    fn validate_args(&self, args: &Value) -> Result<(), String> {
+        validate_args(args, &self.input_schema())
     }
     /// Invoke the tool with the given arguments.
     ///
