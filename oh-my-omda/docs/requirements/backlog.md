@@ -48,7 +48,7 @@
 | SA-031 | Input/output format | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-031-io-format.md |
 | SA-032 | Debug log file | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-032-debug-file.md |
 | SA-033 | Self-hosted environment | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-033-environment.md |
-| SA-034 | Maximum budget | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
+| SA-034 | Maximum budget | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
 | SA-035 | Agent specification | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-035-agent.md |
 | SA-036 | Background mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-036-background.md |
 | SA-037 | Startup file download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
