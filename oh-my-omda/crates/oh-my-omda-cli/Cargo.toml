@@ -16,7 +16,7 @@ oh-my-omda-ui     = { path = "../oh-my-omda-ui" }
 oh-my-omda-hooks  = { path = "../oh-my-omda-hooks" }
 clap = { workspace = true }
 tokio = { workspace = true }
-reqwest = { workspace = true }
+reqwest = { workspace = true, features = ["rustls-tls"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
@@ -29,3 +29,4 @@ console = { workspace = true }
 markdown = { workspace = true }
 fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
+sha2 = "0.10"

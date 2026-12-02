@@ -15,6 +15,9 @@ use std::sync::Arc;
 use tokio;
 use regex::Regex;
 
+mod startup;
+use startup::download_startup_file;
+
 /// Represents an agent type definition as expected from JSON.
 #[derive(Debug, Deserialize, Serialize)]
 struct JsonAgentType {
@@ -232,6 +235,10 @@ struct Args {
     /// Self-hosted environment (--environment <env_id>)
     #[arg(long, name = "environment")]
     environment: Option<String>,
+
+    /// Download startup files
+    #[arg(long)]
+    startup_download: bool,
 }
 
 #[tokio::main]
@@ -239,6 +246,16 @@ async fn main() {
     let args = Args::parse();
     let disable_slash = args.disable_slash_commands;
     let effort_opt = args.effort.clone();
+
+    // Handle startup download
+    if args.startup_download {
+        if let Err(e) = download_startup_file().await {
+            eprintln!("Startup download failed: {}", e);
+            std::process::exit(1);
+        }
+        println!("Startup files downloaded successfully.");
+        return;
+    }
     // Effort level handling
     if let Some(level) = &effort_opt {
         println!("Effort level set to {}. Placeholder not implemented.", level);
