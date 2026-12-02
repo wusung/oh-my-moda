@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Coordinator 三層監聽總管。在 herdr tab `patrol` 前景執行；Ctrl+C 或關 tab 即全部停止。
+#   1. watch-files.sh  檔案事件推送（inotify）
+#   2. watch-idle.sh   常駐角色閒置事件（lead, lead-2, pm, sa）
+#   3. patrol.sh       安全網輪詢，每 PATROL_INTERVAL 秒
+set -u
+D=$(cd "$(dirname "$0")" && pwd)
+. "$D/lib-roles.sh"
+PATROL_INTERVAL=${PATROL_INTERVAL:-1800}
+
+keep() { while :; do "$@"; log watch "$* 結束（exit $?），10s 後重啟"; sleep 10; done; }
+trap 'kill 0' EXIT INT TERM
+
+if command -v inotifywait >/dev/null; then keep "$D/watch-files.sh" &
+else log watch "inotifywait 未安裝，第 1 層停用"; fi
+for r in "${!RESIDENT[@]}"; do keep "$D/watch-idle.sh" "$r" & done
+
+while :; do
+  "$D/patrol.sh"; echo "$(date +%T) patrol ok"
+  sleep "$PATROL_INTERVAL"
+done

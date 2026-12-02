@@ -1,3 +1,6 @@
 oh-my-omda/target/
 handoff/backup/
 *.bak
+docs/coordination/patrol.log
+docs/coordination/.patrol-state
+docs/coordination/.watch-files/
