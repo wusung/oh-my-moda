@@ -20,7 +20,8 @@
 //!
 //! ```rust
 //! use oh_my_omda_skills::register_example_tool;
-//! //! use oh_my_omda_model::moda::ModaModel;
+//! use oh_my_omda_agent::agent::Agent;
+//! use oh_my_omda_model::moda::ModaModel;
 //! use std::sync::Arc;
 //!
 //! let model = Arc::new(ModaModel::new(

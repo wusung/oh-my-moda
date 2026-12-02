@@ -489,30 +489,20 @@ async fn main() {
             }
 
             // Process the input through the agentic loop
-            match agent.run(processed_input).await {
-                Ok(result) => {
-                    let output = if args.ax_screen_reader {
-                        strip_ansi(&result)
-                    } else {
-                        result
-                    };
-                    println!("{}", output);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                }
-            }
-            match agent.run(processed_input).await {
-                Ok(result) => {
-                    let output = if args.ax_screen_reader {
-                        strip_ansi(&result)
-                    } else {
-                        result
-                    };
-                    println!("{}", output);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
+            {
+                let mut agent_guard = agent_state.lock().expect("Failed to lock agent");
+                match agent_guard.run(processed_input).await {
+                    Ok(result) => {
+                        let output = if args.ax_screen_reader {
+                            strip_ansi(&result)
+                        } else {
+                            result
+                        };
+                        println!("{}", output);
+                    }
+                    Err(e) => {
+                        eprintln!("Error: {}", e);
+                    }
                 }
             }
         }

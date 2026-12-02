@@ -8,6 +8,7 @@ name = "omd"
 path = "src/main.rs"
 
 [dependencies]
+regex = { workspace = true }
 oh-my-omda-config = { path = "../oh-my-omda-config" }
 oh-my-omda-model  = { path = "../oh-my-omda-model" }
 oh-my-omda-agent  = { path = "../oh-my-omda-agent" }
