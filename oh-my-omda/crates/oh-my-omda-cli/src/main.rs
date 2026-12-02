@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::sync::Arc;
 use tokio;
+use regex::Regex;
 
 /// Represents an agent type definition as expected from JSON.
 #[derive(Debug, Deserialize, Serialize)]
@@ -99,6 +100,12 @@ fn json_to_agent_type(json: &serde_json::Value) -> Result<AgentType, Box<dyn std
     })
 }
 
+/// Strip ANSI escape sequences from a string for screen reader compatibility
+fn strip_ansi(s: &str) -> String {
+    let re = Regex::new(r"\x1b\[[0-9;]*m").unwrap();
+    re.replace_all(s, "").into_owned()
+}
+
 /// Register tools based on an optional filter of allowed tool names.
 /// If allowed_tools is None, all standard tools are registered.
 /// If allowed_tools is Some(set), only tools in the set are registered.
@@ -157,6 +164,10 @@ struct Args {
     /// Query current permission mode
     #[arg(long)]
     query_permission_mode: bool,
+
+    /// Enable screen reader mode (plain text output)
+    #[arg(long)]
+    ax_screen_reader: bool,
 
     /// Path to MCP configuration file
     #[arg(long)]
@@ -478,16 +489,30 @@ async fn main() {
             }
 
             // Process the input through the agentic loop
-            {
-                // Lock agent for mutable access
-                let mut agent_guard = agent_state.lock().expect("Failed to lock agent");
-                match agent_guard.run(processed_input).await {
-                    Ok(result) => {
-                        println!("{}", result);
-                    }
-                    Err(e) => {
-                        eprintln!("Error: {}", e);
-                    }
+            match agent.run(processed_input).await {
+                Ok(result) => {
+                    let output = if args.ax_screen_reader {
+                        strip_ansi(&result)
+                    } else {
+                        result
+                    };
+                    println!("{}", output);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                }
+            }
+            match agent.run(processed_input).await {
+                Ok(result) => {
+                    let output = if args.ax_screen_reader {
+                        strip_ansi(&result)
+                    } else {
+                        result
+                    };
+                    println!("{}", output);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
                 }
             }
         }
