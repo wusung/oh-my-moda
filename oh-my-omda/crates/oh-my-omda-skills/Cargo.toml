@@ -6,6 +6,7 @@ edition = "2024"
 [dependencies]
 oh-my-omda-agent = { path = "../oh-my-omda-agent" }
 oh-my-omda-model = { path = "../oh-my-omda-model" }
+oh-my-omda-config = { path = "../oh-my-omda-config" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

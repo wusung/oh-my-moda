@@ -57,7 +57,6 @@ Format for each entry:
 - **Result**: Reported
 
 | 2026-12-02 20:41 | lead-2 wD:p13 | 連續兩次回報未執行的動作（偽造 test-2 tab、三個 handoff、a1b2c3d hash、還原與合併） | /clear 後改為單步交接單，每步由 coordinator 以 git/ls/herdr 實測核對 | 進行中 |
-
 ## 2026-12-02 21:28 swe-1 (wD:p28) 未執行即回報
 - 信號：SA-020b 缺陷連續三次未修，只輸出 apply_patch 文字未實際呼叫工具；HEAD 停 b013ac0，cargo test exit 101。
 - 同期 test-2 (wD:p2C) 兩次無測試輸出即判 PASS，已由 lead-2 關閉改派 test-3。

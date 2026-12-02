@@ -36,8 +36,8 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
-        skills: SkillsSettings::default(),
-        context: ContextSettings::default(),
+                skills: SkillsSettings::default(),
+                context: ContextSettings::default(),
         }
     }
 }
@@ -57,9 +57,6 @@ pub struct PermissionsSettings {
     /// Permission mode for the agent.
     #[serde(default)]
     pub mode: PermissionMode,
-    /// Permission mode for the agent.
-    #[serde(default)]
-    pub mode: PermissionMode,
     /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
     pub allow: Vec<String>,
     /// List of denied commands.
@@ -76,6 +73,67 @@ pub struct KeybindingsSettings {
 pub struct HooksSettings {
     /// Hooks are a map from hook name to a list of command strings to execute.
     pub hooks: HashMap<String, Vec<String>>,
+}
+
+/// Permission mode for the agent.
+#[derive(Debug, Deserialize, Clone, Copy, Default)]
+pub enum PermissionMode {
+    /// Require approval for each tool invocation.
+    #[default]
+    Manual,
+    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects.
+    Plan,
+    /// Allow the agent to auto-accept tool invocations that are read-only and have no side effects, and also allow the agent to create files and directories.
+    Accept,
+    /// Allow auto-accept with edits (legacy name).
+    AcceptEdits,
+    /// Auto mode (legacy name).
+    Auto,
+    /// BypassPermissions (legacy name).
+    BypassPermissions,
+    /// DontAsk (legacy name).
+    DontAsk,
+}
+
+/// Skills configuration
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct SkillsSettings {
+    /// List of directories to search for skills. Empty means use built-in skills only.
+    #[serde(default)]
+    pub paths: Vec<String>,
+    /// Whether to automatically load skills from the configured paths on startup.
+    #[serde(default = "SkillsSettings::default_auto_load")]
+    pub auto_load: bool,
+}
+
+impl SkillsSettings {
+    fn default_auto_load() -> bool {
+        true
+    }
+}
+
+/// Context management configuration
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct ContextSettings {
+    /// Enable automatic context compaction. Can be "auto", "tokens:<threshold>", or "disabled"
+    #[serde(default)]
+    pub autocompact: String,
+    /// Maximum summary length as percentage of original (0-100)
+    #[serde(default = "ContextSettings::default_summary_length")]
+    pub summary_length: u8,
+    /// Whether to preserve /remember items during compaction
+    #[serde(default = "ContextSettings::default_preserve_remember")]
+    pub preserve_remember: bool,
+}
+
+impl ContextSettings {
+    fn default_summary_length() -> u8 {
+        30 // 30% of original length by default
+    }
+
+    fn default_preserve_remember() -> bool {
+        true
+    }
 }
 
 impl Settings {

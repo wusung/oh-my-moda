@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde_json::{json, Value, to_string};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use anyhow::{anyhow, Result};
+use std::any::Any;
 use tokio::task;
 use std::time::Duration;
 use std::io::{self, Write};
@@ -431,15 +432,18 @@ mod tests {
         }
 
         async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
-            let input = args.get("input")
-                .and_then(|v| v.as_str())
-                .unwrap_or("default");
+        let input = args.get("input")
+            .and_then(|v| v.as_str())
+            .unwrap_or("default");
+        Ok(json!({
+            "result": format!("Processed: {}", input),
+            "tool": "test_tool"
+        }))
+    }
 
-            Ok(json!({
-                "result": format!("Processed: {}", input),
-                "tool": "test_tool"
-            }))
-        }
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
+    }
     }
 
     #[tokio::test]
@@ -471,8 +475,10 @@ mod tests {
         let mut tools = HashMap::new();
         tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
 
-        // Create default settings
-        let settings = Arc::new(Settings::default());
+        // Create default settings with no permission prompts
+        let mut settings_mut = Settings::default();
+        settings_mut.permissions.mode = PermissionMode::DontAsk;
+        let settings = Arc::new(settings_mut);
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 

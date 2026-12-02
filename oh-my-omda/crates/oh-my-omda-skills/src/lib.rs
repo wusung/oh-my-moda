@@ -24,27 +24,25 @@
 //! use oh_my_omda_model::moda::ModaModel;
 //! use std::sync::Arc;
 //!
-//! // Load your model (endpoint & API key) as usual.
 //! let model = Arc::new(ModaModel::new(
 //!     std::env::var("MODA_ENDPOINT").unwrap_or_else(|_| "https://api.moda.ai/v1".to_string()),
-//!     Some(std::env::var("MODA_API_KEY").expect("MODA_API_KEY must be set")),
+//!     None, // API key omitted for doctest
 //! ));
-//! let mut agent = Agent::new(model);
-//!
+//! // Load default settings for the agent
+//! let settings = Arc::new(oh_my_omda_config::settings::Settings::default());
+//! let mut agent = Agent::new(model, settings);
 //! // Register the example tool.
 //! oh_my_omda_skills::register_example_tool(&mut agent);
-//!
-//! // Now you can invoke the tool via the agentic loop or directly:
-//! // let result = agent.run("Use the example tool to say hello.".to_string()).await?;
 //! ```
 //!
 //! See the `examples/register_example.rs` for a minimal registration demonstration.
 //!
 use oh_my_omda_agent::agent::Agent;
-use oh_my_omda_agent::tool::{Tool};
+use oh_my_omda_agent::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use anyhow::Result;
+use std::any::Any;
 
 /// A simple example tool that echoes back the provided message.
 #[derive(Debug)]
@@ -67,13 +65,25 @@ impl Tool for ExampleTool {
         "An example tool that echoes back a message. Useful for testing the tool framework."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
-        // Expect a "message" field in the arguments.
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "message": { "type": "string", "description": "Message to echo" }
+            },
+            "required": ["message"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let message = args.get("message")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'message' argument for example tool"))?;
-
         Ok(json!({ "echo": message }))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }
 
