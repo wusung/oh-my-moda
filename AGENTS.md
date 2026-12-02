@@ -172,6 +172,12 @@ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blind
 - Single-instance role redispatched twice still fails: Coordinator reports to user, user decides either “change model for that pane” or “Coordinator temporarily acts as dispatch per Lead decision”.  
 - All stuck incidents logged to `docs/coordination/incidents.md` (time, pane, signal, handling, result).
 
+### 8. Rule Acknowledgement & No-Takeover
+1. 每個角色收到交接單時，第一步必須 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，並在 Received 回覆中附上 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` 的 hash 與 `wc -l AGENTS.md` 行數；未附者視為未讀規範，指派者應退回。
+2. AGENTS.md 有變更並 commit 後，coordinator 以 `herdr agent prompt <pane> \"AGENTS.md 已更新至 <hash>，請重新 Read 後回覆 hash\"` 廣播給所有常駐角色（lead、lead-2、pm、platform）及執行中的 swe-N／test-N／qa-N。
+3. lead 實例中斷 swe-N／test-N／qa-N 後，不得自行接手修改檔案；必須：(a) 保存半成品 diff 至 `handoff/backup/<TaskID>/`；(b) 關閉該 tab 或退回；(c) 指派新實例（附原 Task ID）。lead 自行編輯程式碼或交付物一律視為 §7 的「越權」訊號。
+4. 違規處置：coordinator 偵測到 lead 越權時，送 esc 中斷、保存 diff、回報使用者，由使用者決定還原或保留。
+
 ---
 
 ## Shared Agent Skill/Script in Repository
