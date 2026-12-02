@@ -1,0 +1,94 @@
+# Backlog for oh-my-omda
+
+**Git baseline:** dd53045
+
+| ID | Item | Status | Priority | Work Stream | Notes |
+|----|------|--------|----------|-------------|-------|
+| T-001 | Agents.md multi-instance rules | Done | - | - | AGENTS.md updated with multi-instance rules |
+| T-002 | Proposal for oh my moda | Done | - | - | Proposal file written at docs/requirements/proposal-oh-my-moda.md |
+| T-003 | Stuck agent recovery | Done | - | - | AGENTS.md includes detection & recovery section |
+| T-004 | M0 fix build (compilation error) | Done | - | lead-2 (development line) | Fixed `agent` not mut, tool args (`function.arguments`), etc. |
+| T-005 | Verify M0 (build passes, settings load) | Done | High | lead-2 | Build passes and doctest defect fixed (verified via cargo test -p oh-my-omda-skills --doc) |
+| T-005-D001 | Doctest defect (from T-005) | Done | High | lead-2 | Fix doctest failures discovered during M0 verification completed (verified by test-1: cargo test -p oh-my-omda-skills --doc passed with 1 test passed, 0 failed) |
+| T-006 | Git init baseline (set up repo baseline) | Done | - | lead-2 | Established clean baseline, tagged initial commit |
+| T-007 | M1 tool calling (implement tool argument passing) | Redo | High | lead-2 (development line) | Pass tool definitions to model, use `function.arguments` JSON string; swe-3 pane wD:p17 already started moda, idle |
+| T-008 | Lead multi-instance setup | Done | - | lead (flow line) | Configured lead-2 pane, documented multi-lead workflow |
+| T-010 | Prevention rules (backup before file edits) | Done | - | lead (flow line) | Added prevention rules to AGENTS.md (backup, interrupt, check damage) |
+| T-012 | SA Claude-code requirements batch 1 | Done | - | lead (flow line) | 5 REQ files delivered under docs/requirements/sa/ |
+| SA-001 | Builtin tools | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-001-builtin-tools.md |
+| SA-002 | Permission mode | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-002-permission-mode.md |
+| SA-003 | Slash commands | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-003-slash-commands.md |
+| SA-004 | Hooks | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-004-hooks.md |
+| SA-005 | MCP | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-005-mcp.md |
+| SA-006 | Subagents | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-006-subagents.md |
+| SA-007 | Skills | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-007-skills.md |
+| SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
+| SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
+| SA-010 | Session resume | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-010-session-resume.md |
+| SA-011 | Config layers | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-011-config-layers.md |
+| SA-012 | Non-interactive | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-012-non-interactive.md |
+| SA-013 | Tool allowlist | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-013-tool-allowlist.md |
+| SA-014 | Custom agents | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-014-custom-agents.md |
+| SA-015 | Add dir | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-add-dir.md |
+| SA-016 | Debug | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-debug.md |
+| SA-017 | Tools | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-tools.md |
+| SA-018 | Verbose | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-verbose.md |
+| SA-019 | Dangerous skip permissions | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-allow-dangerously-skip-permissions.md |
+| SA-020 | Ax screen reader | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-ax-screen-reader.md |
+| SA-021 | Bare | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-bare.md |
+| SA-022 | Betas | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-022-betas.md |
+| SA-023 | Brief | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-023-brief.md |
+| SA-024 | Chrome | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-024-chrome.md |
+| SA-025 | Cloud | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-025-cloud.md |
+| SA-026 | Desktop | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-026-desktop.md |
+| SA-027 | Disable slash commands | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-027-disable-slash-commands.md |
+| SA-028 | Effort | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-028-effort.md |
+| SA-029 | Model selection | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-029-model.md |
+| SA-030 | Hooks and system prompt customization | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-030-hooks.md |
+| SA-031 | Input/output format | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-031-io-format.md |
+| SA-032 | Debug log file | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-032-debug-file.md |
+| SA-033 | Self-hosted environment | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-033-environment.md |
+| SA-034 | Maximum budget | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
+| SA-035 | Agent specification | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-035-agent.md |
+| SA-036 | Background mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-036-background.md |
+| SA-037 | Startup file download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
+| SA-038 | Fork session | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-038-fork-session.md |
+| SA-039 | Forward subagent text | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
+| SA-040 | From PR | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-040-from-pr.md |
+| SA-041 | IDE integration | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-041-ide.md |
+| SA-042 | Session ID | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-042-session-id.md |
+| SA-043 | Permission prompts | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-043-permission-prompts.md |
+| SA-044 | Plugin dir | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-044-plugin-dir.md |
+| SA-045 | Plugin url | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md |
+| SA-046 | Prompt suggestions | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-046-prompt-suggestions.md |
+| SA-047 | Remote control | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-047-remote-control.md |
+| SA-048 | Remote control prefix | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-048-remote-control-prefix.md |
+| SA-049 | Replay user messages | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-049-replay-user-messages.md |
+| SA-050 | Restricted mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-050-restricted.md |
+| SA-051 | Safe mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-051-safe-mode.md
+| SA-052 | Strict MCP config | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-052-strict-mcp-config.md
+| SA-053 | Teleport | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-053-teleport.md
+| SA-054 | Tmux | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-054-tmux.md
+| SA-055 | Worktree | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-055-worktree.md
+| SA-056 | Session name | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-056-session-name.md
+| SA-057 | No session persistence | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-057-no-session-persistence.md
+| SA-058 | No chrome | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-058-no-chrome.md |
+| SA-059 | Version | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-059-version.md |
+| SA-060 | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
+| T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
+| T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
+| T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7 |
+| Incidents | Create/maintain incidents.md | Done | Low | lead | Document stuck agent incidents under docs/coordination/incidents.md |
+| Process Change | Record PM sorts backlog in AGENTS.md | Done | Medium | lead | Added note that PM is responsible for prioritizing and sorting the backlog |
+
+## Work Stream Definitions
+- **lead (flow line, wD:pT)**: Process, documentation, architectural decisions, coordination.
+- **lead-2 (development line, wD:p13)**: Technical implementation, milestones M1 and beyond, tooling, bug fixes.
+
+## Prioritisation Guidance
+- **High**: Blockers for M0/M1 milestones.
+- **Medium**: Process improvements, setup, non‑blocking features.
+- **Low**: Documentation, incident tracking, nice‑to‑have.
+
+---
+*This backlog is maintained by the PM (priority sorting) and updated as SA batches are completed. SA works self-driven on Claude Code features.*
