@@ -446,7 +446,6 @@ mod tests {
     }
     }
 
-    #[ignore]
     #[tokio::test]
     async fn test_tool_calling_flow() {
         // Create a mock model that will:
@@ -476,8 +475,10 @@ mod tests {
         let mut tools = HashMap::new();
         tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
 
-        // Create default settings
-        let settings = Arc::new(Settings::default());
+        // Create default settings with no permission prompts
+        let mut settings_mut = Settings::default();
+        settings_mut.permissions.mode = PermissionMode::DontAsk;
+        let settings = Arc::new(settings_mut);
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
