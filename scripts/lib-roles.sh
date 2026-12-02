@@ -47,6 +47,6 @@ lead_msg() {
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
     echo "巡檢（實測）：swe=$s/$CAP test=$t/$CAP qa=$q/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT/oh-my-omda，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
-    echo "巡檢（實測）：swe=$s/$CAP test=$t/$CAP qa=$q/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N/test-N/qa-N 是否卡住或已完工待關 tab；完工者 herdr tab close。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP test=$t/$CAP qa=$q/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N/test-N/qa-N 是否卡住或已完工待關 tab；完工＝分支已 merge 進 main 且 git worktree list 已無其 worktree，才可 herdr tab close；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 swe→test→qa 迴圈。不要 prompt 自己。$NS"
   fi
 }

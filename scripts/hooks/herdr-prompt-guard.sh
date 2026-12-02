@@ -7,13 +7,31 @@ set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
-[[ "$cmd" == *"herdr agent prompt"* ]] || exit 0
+[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* ]] || exit 0
 
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1 | ${cmd:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
   jq -n --arg r "$2" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
+
+# 3. 關閉仍持有未清理 worktree 的 swe/test/qa tab：agent 狀態 done ≠ 任務完工（完工 = 已 merge 且 worktree 已移除）。
+wts=$(git -C /home/ubuntu/Workspace/oh-my-moda worktree list --porcelain | sed -n 's#^worktree ##p')
+while read -r tab; do
+  [ -n "$tab" ] || continue
+  lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
+  [[ "$lbl" =~ ^(swe|test|qa)-[0-9]+$ ]] || continue
+  # 該實例持有的 worktree：路徑以 -<label> 結尾，或其任一交接單（檔名/內容含 label）提到的 worktree 分支。
+  wt=$(grep -E -- "-$lbl\$" <<<"$wts" | head -1)
+  if [ -z "$wt" ]; then
+    refs=$( { fdfind -t f -g "*$lbl*.md" /home/ubuntu/Workspace/oh-my-moda/handoff /home/ubuntu/Workspace/oh-my-moda-wt 2>/dev/null; rg -l -e "Assignee:\\W*$lbl\\b" /home/ubuntu/Workspace/oh-my-moda/handoff /home/ubuntu/Workspace/oh-my-moda-wt/*/handoff -g "*.md" 2>/dev/null; } | sort -u)
+    for w in $wts; do
+      b=${w##*/}; [ "$w" = /home/ubuntu/Workspace/oh-my-moda ] && continue
+      [ -n "$refs" ] && rg -q --fixed-strings -- "$b" $refs && { wt=$w; break; }
+    done
+  fi
+  [ -n "$wt" ] && deny tabclose "已攔截：$tab（$lbl）仍持有 worktree $wt，任務尚未完工（完工 = 已 merge main 且 worktree 已移除）。agent 狀態 done 只代表它閒置，不代表完工。請改用 herdr agent prompt 催它繼續 swe→test→qa 迴圈，或由它自行 merge＋清理後再關。"
+done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 
 me=${HERDR_PANE_ID:-}
 if [ -n "$me" ]; then
