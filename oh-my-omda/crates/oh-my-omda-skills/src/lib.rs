@@ -26,9 +26,11 @@
 //!
 //! let model = Arc::new(ModaModel::new(
 //!     std::env::var("MODA_ENDPOINT").unwrap_or_else(|_| "https://api.moda.ai/v1".to_string()),
-//!     Some(std::env::var("MODA_API_KEY").expect("MODA_API_KEY must be set")),
+//!     None, // API key omitted for doctest
 //! ));
-//! let mut agent = Agent::new(model);
+//! // Load default settings for the agent
+//! let settings = Arc::new(oh_my_omda_config::settings::Settings::default());
+//! let mut agent = Agent::new(model, settings);
 //! // Register the example tool.
 //! oh_my_omda_skills::register_example_tool(&mut agent);
 //! ```
