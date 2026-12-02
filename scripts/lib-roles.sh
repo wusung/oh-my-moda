@@ -7,7 +7,7 @@ SA_DIR=$ROOT/oh-my-omda/docs/requirements/sa
 HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 LOG=$COORD/patrol.log
-NS="不要載入任何 skill。"
+NS="不要載入任何 skill。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
