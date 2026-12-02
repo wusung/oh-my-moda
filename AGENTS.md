@@ -52,7 +52,7 @@ The lead ensures that all implementation adheres to the decided architecture and
    cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
    ```
    Received 回覆須附 worktree 路徑與分支名。
-3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；送測時交接單寫明分支名，test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
+3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫 `handoff/<TaskID>-test.md`（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 handoff/<TaskID>-test.md"`；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
 4. 完工且接收方回覆 Accepted（開發線：test PASS + lead-2 驗收）後才 merge：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
 5. merge 後由該實例自行清理空間，再回報 Done：
    ```bash
@@ -94,7 +94,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 | PM → Lead | Proposal ready for technical review | Proposal doc, scope, acceptance criteria | Lead reviews and approves or sends back for clarification |
 | Lead → swe-N | Architecture/design approved; task assigned to a specific swe-N with clear file/crate ownership | Design spec, tool/framework decisions, architecture diagrams | swe-N acknowledges receipt and begins implementation |
 | Lead → SA | 指派分析批次 | 分析批次 | SA acknowledges receipt and begins analysis |
-| swe-N → test-N | Code ready for testing (feature branch) | Source code, unit tests, changelog, build artifacts | test-N creates test plan and starts testing |
+| swe-N → test-N（直接送測，不經過 lead） | Code ready for testing (feature branch) | Source code, unit tests, changelog, build artifacts | test-N creates test plan and starts testing |
 | test-N → Lead/QA | Test cycle completed (pass/fail) | Test execution log, defect report, test summary | Lead reviews technical correctness; qa-N reviews process compliance |
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
 | Platform → swe-N/qa-N | Environment ready for deployment/de verification | Environment provisioning details, CI/CD pipeline status | swe-N validates build; qa-N validates process compliance |
@@ -110,7 +110,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 0. **SA** 分析 Claude Code 功能寫成 REQ → **PM**
 1. **PM** writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
-3. **SWE** implements per design → creates feature branch → notifies **Test**.
+3. **SWE** implements per design → creates feature branch → writes test handoff and notifies **Test** directly (not via Lead; Lead only informed).
 4. **Test** plans & executes testing → if passes, informs **Lead** & **QA**; if fails, sends defect reports to **SWE**.
 5. **SWE** fixes defects → returns to **Test** (loop until pass).
 6. **Test** passes → notifies **Lead** (technical sign‑off) and **QA** (process sign‑off).
