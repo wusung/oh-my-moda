@@ -15,7 +15,6 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | Tab Label | Purpose | pane ID | Default Command |
 |-----------|---------|---------|-----------------|
 | lead      | Architecture, technical design, non‑functional requirements, risk, design & code quality | `wD:pT` | `moda` |
-| lead-2    | 開發線                                    | `wD:p13` | `moda` |
 | swe-N     | Software engineering: implementation, unit testing, peer review, defect fixing, documentation. Instances are named swe-1, swe-2, …; the tab label and herdr agent name follow this pattern. Currently swe-1 corresponds to pane `wD:pV`. To add a new swe-N: `herdr tab create --workspace wD --label swe-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pV` (swe-1) | `moda` |
 | pm        | Proposal owner: writing proposals | `wD:pW` | `moda` |
 | test-N    | Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
@@ -53,8 +52,8 @@ The lead ensures that all implementation adheres to the decided architecture and
    ```
    Received 回覆須附 worktree 路徑與分支名。
 3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫 `handoff/<TaskID>-test.md`（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 handoff/<TaskID>-test.md"`；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
-4. **swe → test → qa 連續迴圈，中間不停、不等 lead**：test-N FAIL 直接退回原 swe-N（寫缺陷單＋prompt），PASS 直接寫 `handoff/<TaskID>-qa.md` 送 qa-N；qa-N 不合格直接退回原 swe-N，合格則通知原 swe-N 可 merge。swe-N 修完立即重送 test-N，迴圈直到 test PASS 且 qa PASS；每一棒只以一行告知 lead-2，不等回覆。
-   merge 條件：test PASS + qa PASS（不需 lead-2 驗收）。merge 前：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
+4. **swe → test → qa 連續迴圈，中間不停、不等 lead**：test-N FAIL 直接退回原 swe-N（寫缺陷單＋prompt），PASS 直接寫 `handoff/<TaskID>-qa.md` 送 qa-N；qa-N 不合格直接退回原 swe-N，合格則通知原 swe-N 可 merge。swe-N 修完立即重送 test-N，迴圈直到 test PASS 且 qa PASS；每一棒只以一行告知 lead，不等回覆。
+   merge 條件：test PASS + qa PASS（不需 lead 驗收）。merge 前：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
 5. merge 後由該實例自行清理空間，再回報 Done：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
@@ -64,16 +63,11 @@ The lead ensures that all implementation adheres to the decided architecture and
 6. 禁止在任何 worktree 執行 `git clean`、`git stash`、`git checkout -- .`、`git reset --hard` 等會丟棄他人或未追蹤檔案的指令。
 7. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
-### Lead instances
-1. lead 為多實例角色：lead（即 lead-1，pane `wD:pT`）、lead-2（pane `wD:p13`）、…。新增 lead 實例須經使用者核准。
-2. 每個 lead 實例負責一條工作線，各 Task ID 只屬於一個 lead（交接單 From 欄寫明 lead 或 lead-2），不得跨線指派或驗收他線任務：
-   - lead：流程／文件線（AGENTS.md、proposal 審查、platform 與 qa 任務、跨線協調）。
-   - lead-2：開發線（里程碑 M1 以後的技術決策、swe-N／test-N 的開發任務指派與驗收）。
-3. 影響兩條線的架構決策：發起方以 `herdr agent prompt <另一 lead pane>` 通知對方；兩個 lead 意見不一致時，由 coordinator 回報使用者裁決。
-4. swe-N／test-N／qa-N 編號全域共用、上限仍為每角色 10；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
-5. lead 實例為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N／test-N／qa-N）。
-6. 每個 swe-N／test-N／qa-N 實例必須在自己的 git worktree 工作（不得改主 working tree）；開工時建 worktree 與分支（建議 `../wt/<TaskID>-<label>`、branch `<TaskID>-<label>`），完工並經驗收後才 merge 回 main，merge 後由該實例 `git worktree remove` 並刪分支，清理自己的空間再回報 Done。
-6. lead-N 自行負責所屬工作線的技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有下列情況才經 coordinator 上報使用者：兩條線 lead 意見不一致、涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）。
+### Lead（單一實例）
+1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N／test-N／qa-N 任務指派與 platform／qa 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
+2. swe-N／test-N／qa-N 編號全域共用、上限每角色 10；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N／test-N／qa-N）。
+4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
 ### 1. Role Responsibilities, Inputs, Outputs, and DoD
 
@@ -162,7 +156,6 @@ The lead ensures that all implementation adheres to the decided architecture and
 Run `herdr pane list --workspace wD` to confirm the following pane‑ID → role mapping (used in the tables above):
 
 - **Lead**: `wD:pT` (tab `wD:tQ`)
-- **lead-2**: `wD:p13` (tab `wD:tY`)
 - **swe-N**: `wD:pV` (swe-1, tab `wD:tR`)
 - **PM**: `wD:pW` (tab `wD:tS`)
 - **test-N**: `wD:pY` (test-1, tab `wD:tT`)
@@ -204,7 +197,7 @@ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blind
 
 ### 8. Rule Acknowledgement & No-Takeover
 1. 每個角色收到交接單時，第一步必須 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，並在 Received 回覆中附上 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` 的 hash 與 `wc -l AGENTS.md` 行數；未附者視為未讀規範，指派者應退回。
-2. AGENTS.md 有變更並 commit 後，coordinator 以 `herdr agent prompt <pane> \"AGENTS.md 已更新至 <hash>，請重新 Read 後回覆 hash\"` 廣播給所有常駐角色（lead、lead-2、pm、platform）及執行中的 swe-N／test-N／qa-N。
+2. AGENTS.md 有變更並 commit 後，coordinator 以 `herdr agent prompt <pane> \"AGENTS.md 已更新至 <hash>，請重新 Read 後回覆 hash\"` 廣播給所有常駐角色（lead、pm、platform、sa）及執行中的 swe-N／test-N／qa-N。
 3. lead 實例中斷 swe-N／test-N／qa-N 後，不得自行接手修改檔案；必須：(a) 保存半成品 diff 至 `handoff/backup/<TaskID>/`；(b) 關閉該 tab 或退回；(c) 指派新實例（附原 Task ID）。lead 自行編輯程式碼或交付物一律視為 §7 的「越權」訊號。
 4. 違規處置：coordinator 偵測到 lead 越權時，送 esc 中斷、保存 diff、回報使用者，由使用者決定還原或保留。
 
@@ -213,7 +206,7 @@ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blind
 ### 9. Push Mechanism
 
 Documenting the push mechanism for workflow automation:
-- **PM updates backlog** → **prompt lead/lead-2** → **lead assigns/verifies** → **SA self-driven notifies PM** → **PM sorts** → **prompts lead**
+- **PM updates backlog** → **prompt lead** → **lead assigns/verifies** → **SA self-driven notifies PM** → **PM sorts** → **prompts lead**
 - Includes SA self-driven rule: SA works self-driven on Claude Code features, completes REQ implementation, then notifies PM to absorb into backlog
 
 ## Shared Agent Skill/Script in Repository
