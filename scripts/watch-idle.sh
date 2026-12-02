@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 第 2 層：狀態事件（herdr agent wait）。單一常駐角色：working → idle/done 後等 GRACE 秒，仍 idle 才提示。
 # 退避：提示後那輪若很短（<120s，多半是「沒事可做」），下次等待時間加倍，上限 3600s；有實質工作就重置。
-# 用法：watch-idle.sh <label>   (label ∈ lead lead-2 pm sa)
+# 用法：watch-idle.sh <label>   (label ∈ lead pm sa)
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 label=$1; pane=${RESIDENT[$label]:?unknown label}

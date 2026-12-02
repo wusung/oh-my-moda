@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 第 1 層：檔案事件推送（inotify）。補「做完但忘了通知下一棒」。
-# 路由固定單向：backlog.md → lead/lead-2；sa/REQ-*.md → pm；handoff/T-*.md 更新 → 該單 From 的 lead。
+# 路由固定單向：backlog.md → lead；sa/REQ-*.md → pm；handoff/T-*.md 更新 → 該單 From 的 lead。
 # 防護：trailing debounce（檔案 45s 無新寫入才送）、破壞性寫入（佔位文字／行數驟減）只記錄並通知寫入者，不往下游推。
 set -u
 . "$(dirname "$0")/lib-roles.sh"
@@ -9,7 +9,7 @@ SEEN=$COORD/.watch-files; mkdir -p "$SEEN"
 SETTLE=45
 
 key()   { echo "$1" | sed 's#[/ ]#_#g'; }
-pane_in() { # file field -> pane；欄位只寫角色名（如 lead-2）時用 RESIDENT 對照
+pane_in() { # file field -> pane；欄位只寫角色名（如 lead）時用 RESIDENT 對照
   local p l
   p=$(rg -o -m1 "\*\*$2:\*\*.*\((wD:p[0-9A-Za-z]+)\)" -r '$1' "$1" 2>/dev/null)
   if [ -z "$p" ]; then l=$(rg -o -m1 "\*\*$2:\*\*\s*([a-z][a-z0-9-]*)" -r '$1' "$1" 2>/dev/null); p=${RESIDENT[$l]:-}; fi
@@ -39,9 +39,8 @@ route() { # path
   fi
   case "$f" in
     "$BACKLOG")
-      for p in "${RESIDENT[lead]}" "${RESIDENT[lead-2]}"; do
-        herdr agent prompt "$p" "推送：pm 已更新 $BACKLOG。請 Read，若你工作線的下一項已可開始且尚未派工，就派工；手上任務未完成則先完成。回覆 Received。$NS" >/dev/null 2>&1
-      done; log files "backlog 更新 → lead, lead-2" ;;
+      herdr agent prompt "${RESIDENT[lead]}" "推送：pm 已更新 $BACKLOG。$(lead_msg)" >/dev/null 2>&1
+      log files "backlog 更新 → lead" ;;
     "$SA_DIR"/REQ-*.md)
       herdr agent prompt "${RESIDENT[pm]}" "推送：sa 新增／更新 $f。請 Read 後決定是否採用並更新 backlog 排序，再推送受影響的 lead。$NS" >/dev/null 2>&1
       log files "sa $base → pm" ;;

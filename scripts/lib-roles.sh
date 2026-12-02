@@ -11,21 +11,42 @@ NS="不要載入任何 skill。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
-declare -A RESIDENT=( [lead]=wD:pT [lead-2]=wD:p13 [pm]=wD:pW [sa]=wD:p18 )
+declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 )
+CAP=2   # swe/test/qa 每角色同時存在上限（AGENTS.md）
 
 ts()  { date '+%F %T'; }
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
 
 msg_for() { # label -> idle nudge text
   case "$1" in
-    lead)   echo "巡檢：你已 idle。Read $BACKLOG，取流程線下一項並派工（你只決策/指派/驗收）；無項目則 herdr agent prompt wD:pW 向 pm 要工作。$NS" ;;
-    lead-2) echo "巡檢：你已 idle。Read $BACKLOG，取開發線下一項並派工（你只決策/指派/驗收，不得改 code）；檢查你派出的 swe-N/test-N 是否待驗收；無項目則 herdr agent prompt wD:pW 向 pm 要工作。$NS" ;;
-    pm)     echo "巡檢：你已 idle。核對 $BACKLOG 與 $HANDOFF_DIR/、git log、$SA_DIR/ 是否一致；有新交付就更新排序，並 herdr agent prompt 受影響的 lead（wD:pT／wD:p13）。無事可做回覆「backlog 已最新」。$NS" ;;
+    lead)   lead_msg ;;
+    pm)     echo "巡檢：你已 idle。核對 $BACKLOG 與 $HANDOFF_DIR/、git log、$SA_DIR/ 是否一致；有新交付就更新排序，並 herdr agent prompt lead（wD:pT）。無事可做回覆「backlog 已最新」。$NS" ;;
     sa)     echo "巡檢：你已 idle。不用等指派，繼續 study Claude Code 功能：Read $SA_DIR/README.md，挑尚未有 REQ 檔或標「待確認」的功能區（也可新增總表未列的功能），評估哪些可加到 oh-my-moda，寫成下一份 REQ-0NN-<slug>.md（格式同 T-012）並更新 README 總表；每完成一份就 herdr agent prompt wD:pW 通知 pm 吸收進 backlog。$NS" ;;
     *)      return 1 ;;
   esac
 }
 owner_for() { # ephemeral label -> owning lead pane
-  case "$1" in swe-*|test-*) echo wD:p13 ;; qa-*) echo wD:pT ;; *) return 1 ;; esac
+  case "$1" in swe-*|test-*|qa-*) echo wD:pT ;; *) return 1 ;; esac
 }
 status_of() { herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; }
+
+role_count() { # role -> 目前 tab 數
+  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-[0-9]+\$" || echo 0
+}
+next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
+  local m
+  m=$( { herdr tab list --workspace $WS | jq -r '.result.tabs[].label'; git -C $ROOT branch -a --format='%(refname:short)'; git -C $ROOT log --all --format=%s;
+         rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-omda/docs 2>/dev/null; } |
+       rg -o "\b$1-([0-9]+)\b" -r '$1' | sort -n | tail -1)
+  echo "$1-$(( ${m:-0} + 1 ))"
+}
+pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
+lead_msg() {
+  local s t q p
+  s=$(role_count swe); t=$(role_count test); q=$(role_count qa); p=$(pending_count)
+  if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
+    echo "巡檢（實測）：swe=$s/$CAP test=$t/$CAP qa=$q/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT/oh-my-omda，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），寫 handoff/<TaskID>-$(next_n swe).md 並 herdr agent prompt 它。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+  else
+    echo "巡檢（實測）：swe=$s/$CAP test=$t/$CAP qa=$q/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N/test-N/qa-N 是否卡住或已完工待關 tab；完工者 herdr tab close。不要 prompt 自己。$NS"
+  fi
+}

@@ -12,7 +12,7 @@ tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.
 panes=$(herdr pane list --workspace $WS)
 : > "$STATE.new"
 while IFS=$'\t' read -r tab label; do
-  case "$label" in lead|lead-2|pm|sa|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
+  case "$label" in lead|pm|sa|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
@@ -33,3 +33,14 @@ while IFS=$'\t' read -r tab label; do
   fi
 done <<<"$tabs"
 mv "$STATE.new" "$STATE"
+
+# 實例上限稽核：任一角色超過 CAP 即通知 lead（冷卻 1800s）
+over=""
+for r in swe test qa; do c=$(role_count $r); [ "$c" -gt "$CAP" ] && over+="$r=$c "; done
+if [ -n "$over" ]; then
+  f=$COORD/.patrol-over; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
+  if [ $(( now - last )) -ge 1800 ]; then
+    herdr agent prompt "${RESIDENT[lead]}" "巡檢（實測）：實例超過上限 $CAP：$over。請依 AGENTS.md 關閉多餘或已完工的實例（先保存 WIP），回覆 herdr tab list 實際輸出。不要 prompt 自己。$NS" >/dev/null 2>&1 \
+      && { touch "$f"; log patrol "超量 $over → 通知 lead"; }
+  else log patrol "超量 $over（冷卻中）"; fi
+fi
