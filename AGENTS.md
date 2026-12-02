@@ -38,7 +38,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 ## Role Handoff Interfaces
 
 ### Multi-Instance Roles (swe / test / qa)
-1. swe、test、qa 為多實例角色：swe-1..swe-10、test-1..test-10、qa-1..qa-10，每角色上限 10。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
+1. swe、test、qa 為多實例角色：swe-N、test-N、qa-N（N 為全域遞增編號），每角色同時存在的實例上限 2（swe 最多 2 個、test 最多 2 個、qa 最多 2 個）。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
 3. test-N 發現缺陷退回原 swe-N；原 swe-N 已關閉時，lead 重新指派新 swe-N，並附原 Task ID 與缺陷報告。qa-N 稽核退回同理。peer review 必須由另一個 swe-N 執行（不得自審）。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
@@ -65,7 +65,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ### Lead（單一實例）
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N／test-N／qa-N 任務指派與 platform／qa 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
-2. swe-N／test-N／qa-N 編號全域共用、上限每角色 10；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+2. swe-N／test-N／qa-N 編號全域遞增、不重用；每角色同時存在上限 2，建立前先數現有 tab，已達 2 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N／test-N／qa-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
