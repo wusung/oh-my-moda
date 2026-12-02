@@ -18,14 +18,15 @@ JQ_TURNS='
   # Stop hook 觸發時 transcript 可能尚未寫入最後一段文字：以 hook 輸入的 last_assistant_message 補上。
   | (if length>0 and $lam != "" and (.[-1].tail | contains($lam) | not) then .[-1].tail += "\n" + $lam else . end)
   | map(. as $t | {missing: [ $t.tail | split("\n")[]
-      | gsub("^[\\s>*`$-]*(\\d+\\.\\s*)?"; "") | gsub("`+$"; "")
-      | select(test("^(herdr (agent (prompt|send-keys)|tab (create|close)|pane run)|git (-C \\S+ )?(commit|merge|worktree (add|remove)|branch -[dD]|tag|rebase|push)|cargo install)\\b"))
+      | select(test("未執行") | not)
+      | (capture("(?<c>(herdr (agent (prompt|send-keys)|tab (create|close)|pane run)|git (-C \\S+ )?(commit|merge|worktree (add|remove)|branch -[dD]|tag|rebase|push)|cargo install)\\b.*)").c // empty)
+      | gsub("[`│|]+.*$"; "")
       | . as $l | ($l | split(" ") | map(select(length>0)) | .[0:4] | join(" ")) as $k
       | select(($t.cmds | map(gsub("\\s+";" ") | contains($k)) | any) | not) ]
-    + (if ($t.tail | test("已(送|發送|轉送|送測|通知|派|指派|交給|轉交)")) and
+    + (if ($t.tail | test("已(送|發送|轉送|送測|通知|派|指派|交給|轉交)|收到通知|Prompt sent")) and
           (($t.cmds | map(contains("herdr agent prompt")) | any) | not)
        then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end)
-    + (if ($t.tail | test("<(bash|read|write|edit|command|file_path)>"))
+    + (if ($t.tail | test("<(bash|read|write|edit|command|file_path)>|(?m)^\\s*(Tool|工具)\\s*[:：]\\s*(Bash|Read|Edit|Write)\\b"))
        then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) })'
 
 if [ "${1:-}" = --audit ]; then
