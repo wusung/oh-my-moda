@@ -7,21 +7,21 @@
 | T-001 | Agents.md multi-instance rules | Done | - | - | AGENTS.md updated with multi-instance rules |
 | T-002 | Proposal for oh my moda | Done | - | - | Proposal file written at docs/requirements/proposal-oh-my-moda.md |
 | T-003 | Stuck agent recovery | Done | - | - | AGENTS.md includes detection & recovery section |
-| T-004 | M0 fix build (compilation error) | Done | - | lead-2 (development line) | Fixed `agent` not mut, tool args (`function.arguments`), etc. |
+| T-004 | M0 fix build (compilation error) | Done | - | lead | Fixed `agent` not mut, tool args (`function.arguments`), etc. |
 | T-005 | Verify M0 (build passes, settings load) | Done | High | lead-2 | Build passes and doctest defect fixed (verified via cargo test -p oh-my-omda-skills --doc) |
 | T-005-D001 | Doctest defect (from T-005) | Done | High | lead-2 | Fix doctest failures discovered during M0 verification completed (verified by test-1: cargo test -p oh-my-omda-skills --doc passed with 1 test passed, 0 failed) |
 | T-006 | Git init baseline (set up repo baseline) | Done | - | lead-2 | Established clean baseline, tagged initial commit |
-| T-007 | M1 tool calling (implement tool argument passing) | Redo | High | lead-2 (development line) | Pass tool definitions to model, use `function.arguments` JSON string; swe-3 pane wD:p17 already started moda, idle |
+| T-007 | M1 tool calling (implement tool argument passing) | Redo | High | lead | Pass tool definitions to model, use `function.arguments` JSON string |
 | T-008 | Lead multi-instance setup | Done | - | lead (flow line) | Configured lead-2 pane, documented multi-lead workflow |
 | T-010 | Prevention rules (backup before file edits) | Done | - | lead (flow line) | Added prevention rules to AGENTS.md (backup, interrupt, check damage) |
 | T-012 | SA Claude-code requirements batch 1 | Done | - | lead (flow line) | 5 REQ files delivered under docs/requirements/sa/ |
-| SA-001 | Builtin tools | Done | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
-| SA-002 | Permission mode | Verified | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
-| SA-003 | Slash commands | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-003-slash-commands.md |
-| SA-004 | Hooks | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-004-hooks.md |
-| SA-005 | MCP | Verified | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
-| SA-006 | Subagents | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-006-subagents.md |
-| SA-007 | Skills | Pending | Medium | lead-2 (development line) | SA self-driven: study & implement per REQ-007-skills.md |
+| SA-001 | Builtin tools | Done | Medium | lead | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
+| SA-002 | Permission mode | Verified | Medium | lead | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
+| SA-003 | Slash commands | Pending | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md |
+| SA-004 | Hooks | Pending | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md |
+| SA-005 | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
+| SA-006 | Subagents | Pending | Medium | lead | SA self-driven: study & implement per REQ-006-subagents.md |
+| SA-007 | Skills | Pending | Medium | lead | SA self-driven: study & implement per REQ-007-skills.md |
 | SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
 | SA-010 | Session resume | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-010-session-resume.md |
@@ -77,7 +77,8 @@
 | SA-060 | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
-| T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7 |
+| T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
+| T-015b | Stuck tab sweep (additional) | Pending | - | lead (flow line) | Worktree T-015b-swe-9, commit b875a83 |
 | Incidents | Create/maintain incidents.md | Done | Low | lead | Document stuck agent incidents under docs/coordination/incidents.md |
 | Process Change | Record PM sorts backlog in AGENTS.md | Done | Medium | lead | Added note that PM is responsible for prioritizing and sorting the backlog |
 
