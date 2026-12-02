@@ -17,7 +17,7 @@
 ## Reply
 - Backlog entries updated for SA-001..SA-027. Statuses set to Done where implementation completed, Pending otherwise.
 - Updated T-014 entry to T-020 in backlog and renamed handoff file to T-020-push-rules-agents.md (original T-014 renamed).
-- Commit hash: 67f287b (includes backlog.md, T-018 and T-020 handoff updates).
-- No test report files for SA-005 (MCP) PASS yet.
+- Commit hash: a29018f (includes backlog.md, T-018 and T-020 handoff updates).
+- Test report for SA-005 (MCP) PASS is present: docs/test-reports/SA-005-verification.md
 - All required changes committed.
 
