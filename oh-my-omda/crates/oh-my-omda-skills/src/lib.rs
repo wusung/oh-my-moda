@@ -20,8 +20,7 @@
 //!
 //! ```rust
 //! use oh_my_omda_skills::register_example_tool;
-//! use oh_my_omda_agent::agent::Agent;
-//! use oh_my_omda_model::moda::ModaModel;
+//! //! use oh_my_omda_model::moda::ModaModel;
 //! use std::sync::Arc;
 //!
 //! let model = Arc::new(ModaModel::new(
@@ -37,8 +36,8 @@
 //!
 //! See the `examples/register_example.rs` for a minimal registration demonstration.
 //!
-use oh_my_omda_agent::agent::Agent;
-use oh_my_omda_agent::tool::Tool;
+use oh_my_omda_agent::{Agent, tool::Tool};
+use oh_my_omda_config::settings::Settings;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use anyhow::Result;
