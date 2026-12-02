@@ -15,6 +15,8 @@ JQ_TURNS='
         if $b.type=="tool_use" then .[-1].cmds += [($b.input.command // "" | tostring)] | .[-1].tail = ""
         elif $b.type=="text" then .[-1].tail += "\n" + $b.text else . end)
     else . end)
+  # Stop hook 觸發時 transcript 可能尚未寫入最後一段文字：以 hook 輸入的 last_assistant_message 補上。
+  | (if length>0 and $lam != "" and (.[-1].tail | contains($lam) | not) then .[-1].tail += "\n" + $lam else . end)
   | map(. as $t | {missing: [ $t.tail | split("\n")[]
       | gsub("^[\\s>*`$-]*(\\d+\\.\\s*)?"; "") | gsub("`+$"; "")
       | select(test("^(herdr (agent (prompt|send-keys)|tab (create|close)|pane run)|git (-C \\S+ )?(commit|merge|worktree (add|remove)|branch -[dD]|tag|rebase|push)|cargo install)\\b"))
@@ -29,7 +31,7 @@ JQ_TURNS='
 if [ "${1:-}" = --audit ]; then
   shift
   for f in "$@"; do
-    jq -s -r --arg f "$(basename "$f")" "$JQ_TURNS"' | to_entries[] | select(.value.missing|length>0)
+    jq -s -r --arg lam "" --arg f "$(basename "$f")" "$JQ_TURNS"' | to_entries[] | select(.value.missing|length>0)
       | "\($f) turn#\(.key): \(.value.missing|join(" ║ "))"' "$f" 2>/dev/null
   done
   exit 0
@@ -39,7 +41,8 @@ in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
 [ "$(jq -r '.stop_hook_active // false' <<<"$in")" = true ] && exit 0
 tp=$(jq -r '.transcript_path // empty' <<<"$in"); [ -f "$tp" ] || exit 0
-miss=$(jq -s -r "$JQ_TURNS"' | (.[-1].missing // []) | .[]' "$tp" 2>/dev/null) || exit 0
+lam=$(jq -r '.last_assistant_message // empty' <<<"$in")
+miss=$(jq -s -r --arg lam "$lam" "$JQ_TURNS"' | (.[-1].missing // []) | .[]' "$tp" 2>/dev/null) || exit 0
 [ -n "$miss" ] || exit 0
 echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} $(tr '\n' '|' <<<"$miss")" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
 jq -n --arg m "$miss" '{decision:"block", reason:("你的回覆列出了下列指令，但本輪沒有用 Bash tool 執行過：\n" + $m + "\n寫出指令不等於執行。請現在逐一用 Bash tool 實際執行，並在回覆中貼上真實輸出；若決定不執行，明確說明「未執行」及原因。不要 prompt 自己。")}'
