@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use std::process::Command;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -24,7 +25,20 @@ impl Tool for BashTool {
         "A tool for executing bash commands."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string",
+                    "description": "The bash command to execute"
+                }
+            },
+            "required": ["command"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let command = args.get("command")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'command' for bash tool"))?;
@@ -51,5 +65,9 @@ impl Tool for BashTool {
             "stderr": stderr,
             "status": output.status.code()
         }))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

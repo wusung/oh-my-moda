@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use std::fs;
 use std::path::Path;
 
@@ -23,7 +24,28 @@ impl Tool for EditTool {
         "Replace a specific string in a file with another string."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "The file path to edit"
+                },
+                "old_string": {
+                    "type": "string",
+                    "description": "The string to replace"
+                },
+                "new_string": {
+                    "type": "string",
+                    "description": "The string to replace with"
+                }
+            },
+            "required": ["path", "old_string", "new_string"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let path = args.get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
@@ -51,5 +73,9 @@ impl Tool for EditTool {
         } else {
             Err(anyhow::anyhow!("String not found in file: {}", old_string))
         }
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

@@ -4,6 +4,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
+use std::any::Any;
 
 /// A tool for searching for content matching a regular expression in files.
 pub struct GrepTool;
@@ -22,6 +23,23 @@ impl Tool for GrepTool {
 
     fn description(&self) -> &'static str {
         "Search for content matching a regular expression in files."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "pattern": {
+                    "type": "string",
+                    "description": "The regular expression pattern to search for"
+                },
+                "path": {
+                    "type": "string",
+                    "description": "The file or directory path to search in"
+                }
+            },
+            "required": ["pattern", "path"]
+        })
     }
 
     async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
@@ -67,5 +85,9 @@ impl Tool for GrepTool {
         }
 
         Ok(json!({ "matches": matches }))
+    }
+
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
     }
 }

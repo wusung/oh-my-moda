@@ -1,6 +1,7 @@
 use oh_my_omda_skills::register_example_tool;
 use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_model::moda::ModaModel;
+use oh_my_omda_config::settings::Settings;
 use std::sync::Arc;
 
 #[tokio::main]
@@ -17,17 +18,17 @@ async fn main() {
     let model = Arc::new(ModaModel::new(endpoint, Some(api_key)));
     */
 
-    // For the purpose of this example, we'll create an agent with a mock model
+    // For the purpose of this example, we'll create an agent with a placeholder model
     // that implements the Model trait. Since creating a full mock is beyond scope,
     // we'll just demonstrate the registration API.
 
-    // Create an agent with a placeholder model (this will not actually run).
-    // In practice, you would obtain a model from oh_my_omda_model as shown above.
+    // Create an agent with a placeholder model and default settings.
     let model = Arc::new(ModaModel::new(
         "https://api.moda.ai/v1".to_string(),
         Some("dummy-key".to_string()),
     ));
-    let mut agent = Agent::new(model);
+    let settings = Arc::new(Settings::default());
+    let mut agent = Agent::new(model, settings);
 
     // Register the example tool from the skills crate.
     oh_my_omda_skills::register_example_tool(&mut agent);

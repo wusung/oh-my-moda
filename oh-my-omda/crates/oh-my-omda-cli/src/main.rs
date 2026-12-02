@@ -2,10 +2,11 @@ use clap::{Parser, CommandFactory};
 use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_agent::loop_::AgenticLoop;
 use oh_my_omda_agent::slash_commands::SlashCommandHandler;
-use oh_my_omda_agent::subagent::{AgentType, IsolationMode};
-use oh_my_omda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, McpTool};
+use oh_my_omda_agent::subagent::{AgentType, IsolationMode, SubagentManager};
+use oh_my_omda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, McpTool, SendMessageTool, Tool};
 use oh_my_omda_config::settings::{PermissionMode, Settings};
 use oh_my_omda_model::moda::ModaModel;
+use std::sync::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json;
 use std::collections::{HashMap, HashSet};
@@ -105,6 +106,7 @@ fn register_tools_by_filter(
     agent: &mut Agent,
     allowed_tools: Option<&HashSet<String>>,
     settings: &Settings,
+    subagent_manager: Arc<SubagentManager>,
 ) {
     // Define all available tools with their constructors
     let all_tools: Vec<(String, Box<dyn Fn() -> Arc<dyn Tool>>)> = vec![
@@ -116,7 +118,10 @@ fn register_tools_by_filter(
         ("glob".to_string(), Box::new(|| Arc::new(GlobTool::new()))),
         ("grep".to_string(), Box::new(|| Arc::new(GrepTool::new()))),
         ("webfetch".to_string(), Box::new(|| Arc::new(WebFetchTool::new()))),
-        ("mcp".to_string(), Box::new(|| Arc::new(McpTool::new(settings.clone())))),
+        ("mcp".to_string(), Box::new(|| Arc::new(McpTool::new(settings.clone().into())))),
+        ("sendmessage".to_string(), Box::new(move || {
+            Arc::new(SendMessageTool::new(subagent_manager.clone()))
+        })),
     ];
 
     // Clear existing tools (if any) and register based on filter
@@ -147,7 +152,7 @@ struct Args {
 
     /// Set permission mode
     #[arg(long)]
-    permission_mode: Option<PermissionMode>,
+    permission_mode: Option<String>,
 
     /// Query current permission mode
     #[arg(long)]
@@ -164,11 +169,137 @@ struct Args {
     /// Load custom agent definitions from JSON string or file
     #[arg(long)]
     agents: Option<String>,
+
+    /// Cloud mode flag with optional value (--cloud [value])
+    #[arg(long)]
+    cloud: Option<String>,
+
+    /// Enable Chrome UI mode (--chrome)
+    #[arg(long)]
+    chrome: bool,
+
+    /// Desktop mode flag (--desktop)
+    #[arg(long)]
+    desktop: bool,
+
+    /// Disable slash commands (--disable-slash-commands)
+    #[arg(long)]
+    disable_slash_commands: bool,
+
+    /// Set effort level (--effort <level>)
+    #[arg(long)]
+    effort: Option<String>,
+
+    /// Choose model (--model <model>)
+    #[arg(long)]
+    model: Option<String>,
+
+    /// Fallback models (--fallback-model <model>)
+    #[arg(long, name = "fallback-model")]
+    fallback_model: Option<String>,
+
+    /// Input format (--input-format <format>)
+    #[arg(long, name = "input-format")]
+    input_format: Option<String>,
+
+    /// Output format (--output-format <format>)
+    #[arg(long, name = "output-format")]
+    output_format: Option<String>,
+
+    /// JSON schema (--json-schema <schema>)
+    #[arg(long, name = "json-schema")]
+    json_schema: Option<String>,
+
+    /// Prompt suggestions (--prompt-suggestions <value>)
+    #[arg(long, name = "prompt-suggestions")]
+    prompt_suggestions: Option<String>,
+
+    /// Debug log file (--debug-file <path>)
+    #[arg(long, name = "debug-file")]
+    debug_file: Option<String>,
+
+    /// Self-hosted environment (--environment <env_id>)
+    #[arg(long, name = "environment")]
+    environment: Option<String>,
 }
 
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+    let disable_slash = args.disable_slash_commands;
+    let effort_opt = args.effort.clone();
+    // Effort level handling
+    if let Some(level) = &effort_opt {
+        println!("Effort level set to {}. Placeholder not implemented.", level);
+        return;
+    }
+
+    // Cloud mode handling
+    if let Some(val) = &args.cloud {
+        // Placeholder: handle cloud session creation/attachment
+        if val.is_empty() {
+            println!("Cloud mode requested (--cloud) without value. Placeholder not implemented.");
+        } else {
+            println!("Cloud mode requested (--cloud {}): Placeholder not implemented.", val);
+        }
+        return;
+    }
+
+    // Model selection handling
+    if let Some(m) = &args.model {
+        println!("Model selected: {}. Placeholder not implemented.", m);
+        return;
+    }
+    if let Some(fb) = &args.fallback_model {
+        println!("Fallback model(s): {}. Placeholder not implemented.", fb);
+        return;
+    }
+
+    // I/O format handling
+    if let Some(fmt) = &args.input_format {
+        println!("Input format set to {}. Placeholder not implemented.", fmt);
+        return;
+    }
+    if let Some(fmt) = &args.output_format {
+        println!("Output format set to {}. Placeholder not implemented.", fmt);
+        return;
+    }
+    if let Some(schema) = &args.json_schema {
+        println!("JSON schema set to {}. Placeholder not implemented.", schema);
+        return;
+    }
+    if let Some(ps) = &args.prompt_suggestions {
+        println!("Prompt suggestions set to {}. Placeholder not implemented.", ps);
+        return;
+    }
+
+    // Debug file handling
+    if let Some(path) = &args.debug_file {
+        println!("Debug log file set to {}. Placeholder not implemented.", path);
+        return;
+    }
+
+    // Chrome mode handling
+    // Environment handling
+    if let Some(env) = &args.environment {
+        println!("Environment set to {}. Placeholder not implemented.", env);
+        return;
+    }
+
+    // Desktop mode handling
+    if args.desktop {
+        // Placeholder: launch Desktop UI if implemented
+        println!("Desktop mode requested (--desktop). Launching Desktop UI not yet implemented.");
+        return;
+    }
+
+    if args.chrome {
+        // Placeholder: launch Chrome UI if implemented
+        println!("Chrome mode requested (--chrome). Launching Chrome UI not yet implemented.");
+        // In a full implementation, this would start the UI and possibly exit or continue.
+        // For now, we simply exit.
+        return;
+    }
 
     if args.config {
         println!("Configuration placeholder");
@@ -178,7 +309,7 @@ async fn main() {
     if args.query_permission_mode {
         // Load settings and show current permission mode
         let settings = Settings::load().unwrap_or_default();
-        println!("Current permission mode: {}", settings.permissions.mode);
+        println!("Current permission mode: {:?}", settings.permissions.mode);
         return;
     }
 
@@ -187,16 +318,26 @@ async fn main() {
         let mut settings = Settings::load().unwrap_or_default();
 
         // Override permission mode if specified via command line
-        if let Some(mode) = args.permission_mode {
+        if let Some(mode_str) = &args.permission_mode {
+            let mode = match mode_str.as_str() {
+                "manual" => PermissionMode::Manual,
+                "plan" => PermissionMode::Plan,
+                "accept" => PermissionMode::Accept,
+                _ => {
+                    eprintln!("Warning: Invalid permission mode '{}', using default", mode_str);
+                    PermissionMode::Manual
+                }
+            };
             settings.permissions.mode = mode;
         }
 
         // Load MCP configuration if specified
-        if let Some(config_path) = &args.mcp_config {
-            if let Ok(mcp_settings) = Settings::from_file(config_path) {
-                settings.mcp_servers = mcp_settings.mcp_servers;
-            }
-        }
+        // TODO: Reimplement MCP configuration loading
+        // if let Some(config_path) = &args.mcp_config {
+        //     if let Ok(mcp_settings) = Settings::load() {
+        //         settings.mcp_servers = mcp_settings.mcp_servers;
+        //     }
+        // }
 
         // Get model configuration
         let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
@@ -231,9 +372,7 @@ async fn main() {
         let main_agent_type_name = args.agent.as_deref().unwrap_or("default");
         let main_agent_type = agent
             .subagent_manager
-            .agent_types
-            .get(main_agent_type_name)
-            .cloned()
+            .get_agent_type(main_agent_type_name)
             .unwrap_or_else(|| {
                 // Fallback to default if not found
                 AgentType {
@@ -253,18 +392,25 @@ async fn main() {
             Some(main_agent_type.tools.iter().cloned().collect())
         };
 
+        // Get subagent_manager as an Arc before mutably borrowing agent
+        let subagent_manager_arc = Arc::new(agent.subagent_manager.clone());
+
         // Register tools based on allowed_tools
         register_tools_by_filter(
             &mut agent,
             allowed_tools.as_ref(),
             &settings,
+            subagent_manager_arc,
         );
 
         // Set up system prompt from agent type (we'll prepend it to user input)
         let system_prompt = main_agent_type.prompt;
 
+        // Wrap agent in Arc<Mutex> for sharing with slash commands
+        let agent_state = Arc::new(Mutex::new(agent));
+
         println!("omd - Agent connected to moda model");
-        println!(   "Agent type: {}", main_agent_type_name);
+        println!("Agent type: {}", main_agent_type_name);
         println!("Type /help for available commands, or Ctrl+C to exit.");
         println!();
 
@@ -295,23 +441,32 @@ async fn main() {
                 break;
             }
 
-            // Prepend system prompt if available
+            // Check if input is a slash command (based on raw input)
+            let is_slash = input.trim().starts_with('/') && !disable_slash;
+            eprintln!("DEBUG: input = \"{}\", is_slash = {}", input, is_slash);
+            // Prepend system prompt if available (need to clone input if we are going to move it)
             let processed_input = if !system_prompt.is_empty() {
                 format!("{}\n\n{}", system_prompt, input)
             } else {
-                input
+                input.clone()
             };
 
-            // Handle slash commands
-            if processed_input.trim().starts_with('/') {
-                // Create slash command handler with the agent's components
+            if is_slash {
+                // Handle slash command
+                // Lock agent to extract needed parameters for SlashCommandHandler::new
+                let agent_guard = agent_state.lock().expect("Failed to lock agent");
+                let model_arc = agent_guard.model.clone();
+                let settings_val = (*agent_guard.settings).clone();
+                let subagent_manager_val = agent_guard.subagent_manager.clone();
+                // Drop lock before creating slash_handler (but we need agent_state for the fourth arg)
+                drop(agent_guard);
                 let slash_handler = SlashCommandHandler::new(
-                    agent.model.clone(),
-                    agent.settings.clone(),
-                    agent.subagent_manager.clone(),
-                    Arc::new(Mutex::new(agent)),
+                    model_arc.as_ref(),
+                    settings_val,
+                    subagent_manager_val,
+                    agent_state.clone(),
                 );
-                match slash_handler.handle_command(&processed_input).await {
+                match slash_handler.handle_command(&input).await {
                     Ok(result) => {
                         println!("{}", result);
                     }
@@ -323,12 +478,16 @@ async fn main() {
             }
 
             // Process the input through the agentic loop
-            match agent.run(processed_input).await {
-                Ok(result) => {
-                    println!("{}", result);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
+            {
+                // Lock agent for mutable access
+                let mut agent_guard = agent_state.lock().expect("Failed to lock agent");
+                match agent_guard.run(processed_input).await {
+                    Ok(result) => {
+                        println!("{}", result);
+                    }
+                    Err(e) => {
+                        eprintln!("Error: {}", e);
+                    }
                 }
             }
         }

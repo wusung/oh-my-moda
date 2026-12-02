@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use std::fs;
 use std::path::Path;
 
@@ -23,7 +24,24 @@ impl Tool for WriteTool {
         "Create or overwrite a file with the given content."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "The file path to write to"
+                },
+                "content": {
+                    "type": "string",
+                    "description": "The content to write to the file"
+                }
+            },
+            "required": ["path", "content"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let path = args.get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
@@ -40,5 +58,9 @@ impl Tool for WriteTool {
 
         fs::write(path, content)?;
         Ok(json!({ "success": true }))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

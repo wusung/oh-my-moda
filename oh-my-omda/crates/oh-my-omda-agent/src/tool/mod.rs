@@ -7,6 +7,7 @@ pub mod glob;
 pub mod grep;
 pub mod webfetch;
 pub mod mcp;
+pub mod sendmessage;
 
 pub use fs::FsTool;
 pub use bash::BashTool;
@@ -17,9 +18,11 @@ pub use glob::GlobTool;
 pub use grep::GrepTool;
 pub use webfetch::WebFetchTool;
 pub use mcp::McpTool;
+pub use sendmessage::SendMessageTool;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 
 /// The trait that defines the interface for a tool.
 #[async_trait]
@@ -49,5 +52,7 @@ pub trait Tool: Send + Sync {
     /// # Returns
     ///
     /// The result of the tool execution, as a JSON value.
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error>;
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value>;
+    /// Downcast the tool to a concrete type.
+    fn as_any(&self) -> &(dyn Any + 'static);
 }

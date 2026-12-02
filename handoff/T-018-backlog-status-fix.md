@@ -16,8 +16,8 @@
 
 ## Reply
 - Backlog entries updated for SA-001..SA-027. Statuses set to Done where implementation completed, Pending otherwise.
-- Evidence: edits applied to `docs/requirements/backlog.md` in current working tree (not yet committed). No commit hashes available yet.
-- T-014 ID collision remains unresolved; requires clarification on which entry to renumber.
+- Updated T-014 entry to T-020 in backlog and renamed handoff file to T-020-push-rules-agents.md (original T-014 renamed).
+- Commit hash: 67f287b (includes backlog.md, T-018 and T-020 handoff updates).
 - No test report files for SA-005 (MCP) PASS yet.
-- Action: awaiting clarification on T-014 and commit of pending changes.
+- All required changes committed.
 
