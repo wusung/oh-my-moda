@@ -36,7 +36,8 @@ mv "$STATE.new" "$STATE"
 
 # 實例上限稽核：任一角色超過 CAP 即通知 lead（冷卻 1800s）
 over=""
-for r in swe test qa; do c=$(role_count $r); [ "$c" -gt "$CAP" ] && over+="$r=$c "; done
+{ c=$(role_count swe); [ "$c" -gt "$CAP" ] && over+="swe=$c "; }
+for r in test qa; do c=$(role_count $r); [ "$c" -gt 0 ] && over+="$r=$c(已停用) "; done
 if [ -n "$over" ]; then
   f=$COORD/.patrol-over; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
   if [ $(( now - last )) -ge 1800 ]; then

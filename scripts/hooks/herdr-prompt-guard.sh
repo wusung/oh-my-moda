@@ -30,7 +30,7 @@ while read -r tab; do
       [ -n "$refs" ] && rg -q --fixed-strings -- "$b" $refs && { wt=$w; break; }
     done
   fi
-  [ -n "$wt" ] && deny tabclose "已攔截：$tab（$lbl）仍持有 worktree $wt，任務尚未完工（完工 = 已 merge main 且 worktree 已移除）。agent 狀態 done 只代表它閒置，不代表完工。請改用 herdr agent prompt 催它繼續 swe→test→qa 迴圈，或由它自行 merge＋清理後再關。"
+  [ -n "$wt" ] && deny tabclose "已攔截：$tab（$lbl）仍持有 worktree $wt，任務尚未完工（完工 = 已 merge main 且 worktree 已移除）。agent 狀態 done 只代表它閒置，不代表完工。請改用 herdr agent prompt 催它繼續 開發→自測→QA 自審→merge→release platform，或由它自行 merge＋清理後再關。"
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 
 me=${HERDR_PANE_ID:-}

@@ -17,9 +17,9 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | lead      | Architecture, technical design, non‑functional requirements, risk, design & code quality | `wD:pT` | `moda` |
 | swe-N     | Software engineering: implementation, unit testing, peer review, defect fixing, documentation. Instances are named swe-1, swe-2, …; the tab label and herdr agent name follow this pattern. Currently swe-1 corresponds to pane `wD:pV`. To add a new swe-N: `herdr tab create --workspace wD --label swe-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pV` (swe-1) | `moda` |
 | pm        | Proposal owner: writing proposals | `wD:pW` | `moda` |
-| test-N    | Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
+| test-N    | （2026-12-03 起停用：測試由 swe-N 自行執行）Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
 | platform  | Platform / deploy / ops: environment, CI/CD, configuration, version baseline, deployment, rollback, monitoring, backup/restore, incident handling | `wD:pZ` | `moda` |
-| qa-N      | Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
+| qa-N      | （2026-12-03 起停用：QA 自審由 swe-N 執行）Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
 | sa        | 系統分析，持續分析 Claude Code 功能並撰寫需求 | `wD:p18` | `moda` |
 | coordinator | Coordination: only interfaces with users, does not read or modify code | `wD:p12` | Claude Code |
 | (existing) | Default Claude Code agent (already running) | `wD:pN` | (pre‑existing) |
@@ -37,23 +37,26 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ## Role Handoff Interfaces
 
-### Multi-Instance Roles (swe / test / qa)
-1. swe、test、qa 為多實例角色：swe-N、test-N、qa-N（N 為全域遞增編號），每角色同時存在的實例上限 2（swe 最多 2 個、test 最多 2 個、qa 最多 2 個）。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
+### Multi-Instance Roles (swe)
+1. **2026-12-03 起 swe-N 一人負責 開發＋測試＋QA，不再建立 test-N／qa-N agent。** swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
-3. test-N 發現缺陷退回原 swe-N；原 swe-N 已關閉時，lead 重新指派新 swe-N，並附原 Task ID 與缺陷報告。qa-N 稽核退回同理。peer review 必須由另一個 swe-N 執行（不得自審）。
+3. 測試與 QA 由 swe-N 自行執行，但必須留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷時，lead 重新指派新 swe-N，並附原 Task ID 與分支名。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
 
-### Git Worktree Isolation（swe / test / qa）
-1. swe-N／test-N／qa-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）。主 working tree 只作為 main 的合併點。
+### Git Worktree Isolation（swe）
+1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）。主 working tree 只作為 main 的合併點。
 2. 開工第一步建立 worktree 與分支（命名：`<TaskID>-<label>`）：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> main
    cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
    ```
    Received 回覆須附 worktree 路徑與分支名。
-3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫交接單（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 <交接單絕對路徑>"`（交接單在 worktree 內時給 worktree 絕對路徑，例如 `/home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/handoff/<TaskID>-test.md`）；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
-4. **swe → test → qa 連續迴圈，中間不停、不等 lead**：test-N FAIL 直接退回原 swe-N（寫缺陷單＋prompt），PASS 直接寫 `handoff/<TaskID>-qa.md` 送 qa-N；qa-N 不合格直接退回原 swe-N，合格則通知原 swe-N 可 merge。swe-N 修完立即重送 test-N，迴圈直到 test PASS 且 qa PASS；每一棒只以一行告知 lead，不等回覆。
-   merge 條件：test PASS + qa PASS（不需 lead 驗收）。merge 前：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
+3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。**不送 test-N／qa-N，不等 lead。**
+4. **swe-N 自行連續完成 開發 → 測試 → QA，中間不停**：
+   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 `docs/test-reports/<TaskID>.md`。FAIL 則自行修正後重測。
+   - QA 自審：對照 REQ／交接單逐項檢查驗收條件、文件與 changelog 是否更新，寫入 `docs/qa/<TaskID>.md`（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
+   - merge 條件：兩份報告皆 PASS 且已 commit。merge 前：先 `git rebase main` 並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
+   - release：merge＋清理後，寫交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-release.md`（main hash、變更摘要、兩份報告路徑），`ls` 確認後 `herdr agent prompt wD:pZ "請執行 <交接單絕對路徑>"`，由 platform 執行 build／deploy／install。lead 只收一行通知。
 5. merge 後由該實例自行清理空間，再回報 Done：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
@@ -64,9 +67,9 @@ The lead ensures that all implementation adheres to the decided architecture and
 7. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ### Lead（單一實例）
-1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N／test-N／qa-N 任務指派與 platform／qa 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
-2. swe-N／test-N／qa-N 編號全域遞增、不重用；每角色同時存在上限 2，建立前先數現有 tab，已達 2 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
-3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N／test-N／qa-N）。
+1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
+2. swe-N 編號全域遞增、不重用；同時存在上限 2，建立前先數現有 tab，已達 2 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
 ### 1. Role Responsibilities, Inputs, Outputs, and DoD
@@ -89,16 +92,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 | PM → Lead | Proposal ready for technical review | Proposal doc, scope, acceptance criteria | Lead reviews and approves or sends back for clarification |
 | Lead → swe-N | Architecture/design approved; task assigned to a specific swe-N with clear file/crate ownership | Design spec, tool/framework decisions, architecture diagrams | swe-N acknowledges receipt and begins implementation |
 | Lead → SA | 指派分析批次 | 分析批次 | SA acknowledges receipt and begins analysis |
-| swe-N → test-N（直接送測，不經過 lead） | Code ready for testing (feature branch) | Source code, unit tests, changelog, build artifacts | test-N creates test plan and starts testing |
-| test-N → qa-N（PASS，直接送，不經過 lead） | Test cycle passed | Test execution log, test summary | qa-N audits immediately; FAIL 則 test-N 直接退回 swe-N |
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
-| Platform → swe-N/qa-N | Environment ready for deployment/de verification | Environment provisioning details, CI/CD pipeline status | swe-N validates build; qa-N validates process compliance |
+| Platform → swe-N | Environment ready / deploy result | Environment details, build/deploy/install 結果 | swe-N validates build |
 | SA → PM | 需求批次完成 | 更新的 proposal/backlog | PM updates proposal/backlog and replies to Lead |
-| qa-N → swe-N（直接，不經過 lead） | Process audit completed | Audit report, non‑conformance log | 不合格：swe-N 修正後重送 test-N；合格：swe-N merge |
-| swe-N → Platform | test PASS + qa PASS 且已 merge main | merge 後 main hash、變更摘要 | Platform 排定 deploy 時間並執行 |
+| swe-N → Platform（release） | swe 自測 PASS + QA 自審 PASS 且已 merge main、worktree 已清理 | `handoff/<TaskID>-release.md`：main hash、變更摘要、docs/test-reports/<TaskID>.md、docs/qa/<TaskID>.md | Platform 執行 build／deploy／install 並回報結果 |
 | Coordinator ↔ All Roles | Any need for clarification or status update | Clarification request, status update, meeting notes | Respective role responds and updates artifact |
 | swe-N → Lead (defect) | Defect found during implementation | Defect report, reproduction steps | Lead assesses impact on design and directs fix |
-| test-N → swe-N (defect) | Defect found during testing | Defect test case, logs, reproduction steps | swe-N fixes and returns for retest |
 | Platform → Lead (infra issue) | Environment/CI issue affecting build | Incident description, logs, impact assessment | Lead decides on architectural or process mitigation |
 
 ### 3. Standard Workflow (with Loops)
@@ -106,12 +105,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 0. **SA** 分析 Claude Code 功能寫成 REQ → **PM**
 1. **PM** writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
-3. **SWE** implements per design → creates feature branch → writes test handoff and notifies **Test** directly (not via Lead; Lead only informed).
-4. **Test** plans & executes testing → if fails, sends defect reports directly to **SWE**; if passes, sends directly to **QA** (not via Lead).
-5. **QA** audits process & outputs → if not compliant, returns directly to **SWE**; if compliant, tells **SWE** to merge.
-6. **SWE ↔ Test ↔ QA loop runs without stopping** until test PASS and qa PASS; Lead is only informed (one line per hop), never a gate.
-7. **SWE** merges (rebase main, build/test pass, ff-only) → hands off to **Platform** with main hash.
-8. **Platform** schedules the deploy time → executes deployment → monitors.
+3. **SWE** implements per design in its own worktree/branch.
+4. **SWE** tests it itself → writes `docs/test-reports/<TaskID>.md`; on FAIL fixes and retests.
+5. **SWE** self-audits QA → writes `docs/qa/<TaskID>.md`; on ❌ returns to step 3.
+6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
+7. **SWE** merges (rebase main, build/test pass, ff-only), removes worktree → releases to **Platform** with `handoff/<TaskID>-release.md` (absolute path).
+8. **Platform** executes build → deploy → install → monitors, reports result.
 9. (removed: Lead final sign-off; Lead only decides design and handles escalations/stuck instances.)
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 
@@ -164,7 +163,7 @@ Run `herdr pane list --workspace wD` to confirm the following pane‑ID → role
 - **Coordinator (user‑facing Claude Code)**: `wD:p12` (tab `wD:tX`)
 - **SA**: `wD:p18` (tab `wD:t12`)
 - **Existing default Claude Code agent**: `wD:pN` (tab `wD:tK`)
-- Additional swe-N, test-N, qa-N instances will have new pane IDs; use `herdr pane list --workspace wD` to discover them.
+- Additional swe-N instances will have new pane IDs; use `herdr pane list --workspace wD` to discover them.
 
 ### 7. Stuck Agent Detection & Recovery
 
@@ -191,14 +190,14 @@ f. **Blocked**: First `herdr agent read` to inspect dialog content; do not blind
 **3. Responsibility Division & Escalation**
 
 - Lead, PM, SA (single-instance) stuck: Coordinator detects and handles.  
-- swe-N, test-N, qa-N stuck: Lead handles; after two retries still fail, close that tab and dispatch a new instance (attach original Task ID).  
+- swe-N stuck: Lead handles; after two retries still fail, close that tab and dispatch a new instance (attach original Task ID).  
 - Single-instance role redispatched twice still fails: Coordinator reports to user, user decides either “change model for that pane” or “Coordinator temporarily acts as dispatch per Lead decision”.  
 - All stuck incidents logged to `docs/coordination/incidents.md` (time, pane, signal, handling, result).
 
 ### 8. Rule Acknowledgement & No-Takeover
 1. 每個角色收到交接單時，第一步必須 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，並在 Received 回覆中附上 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` 的 hash 與 `wc -l AGENTS.md` 行數；未附者視為未讀規範，指派者應退回。
-2. AGENTS.md 有變更並 commit 後，coordinator 以 `herdr agent prompt <pane> \"AGENTS.md 已更新至 <hash>，請重新 Read 後回覆 hash\"` 廣播給所有常駐角色（lead、pm、platform、sa）及執行中的 swe-N／test-N／qa-N。
-3. lead 實例中斷 swe-N／test-N／qa-N 後，不得自行接手修改檔案；必須：(a) 保存半成品 diff 至 `handoff/backup/<TaskID>/`；(b) 關閉該 tab 或退回；(c) 指派新實例（附原 Task ID）。lead 自行編輯程式碼或交付物一律視為 §7 的「越權」訊號。
+2. AGENTS.md 有變更並 commit 後，coordinator 以 `herdr agent prompt <pane> \"AGENTS.md 已更新至 <hash>，請重新 Read 後回覆 hash\"` 廣播給所有常駐角色（lead、pm、platform、sa）及執行中的 swe-N。
+3. lead 實例中斷 swe-N 後，不得自行接手修改檔案；必須：(a) 保存半成品 diff 至 `handoff/backup/<TaskID>/`；(b) 關閉該 tab 或退回；(c) 指派新實例（附原 Task ID）。lead 自行編輯程式碼或交付物一律視為 §7 的「越權」訊號。
 4. 違規處置：coordinator 偵測到 lead 越權時，送 esc 中斷、保存 diff、回報使用者，由使用者決定還原或保留。
 
 ---
@@ -289,4 +288,4 @@ herdr pane run wD:p0 "moda"
 herdr pane split --current --direction down --cwd "$PWD" --no-focus
 ```
 
-This workflow enables parallel work across roles — each swe-N/test-N/qa-N in its own git worktree, merged to main only after acceptance — with coordination via Herdr.
+This workflow enables parallel work across roles — each swe-N (dev+test+QA) in its own git worktree, merged to main only after acceptance — with coordination via Herdr.
