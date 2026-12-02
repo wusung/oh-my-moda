@@ -1,0 +1,17 @@
+[package]
+name = "oh-my-omda-skills"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-omda-agent = { path = "../oh-my-omda-agent" }
+oh-my-omda-model = { path = "../oh-my-omda-model" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+
+[[example]]
+name = "register_example"
+path = "examples/register_example.rs"

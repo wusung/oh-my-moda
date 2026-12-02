@@ -1,0 +1,11 @@
+[package]
+name = "oh-my-omda-hooks"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-omda-config = { path = "../oh-my-omda-config" }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+which = "5"

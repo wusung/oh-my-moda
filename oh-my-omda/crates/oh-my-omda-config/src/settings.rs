@@ -1,0 +1,177 @@
+use anyhow::{Context, Result};
+use dirs::home_dir;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// Configuration settings for omd
+#[derive(Debug, Deserialize, Clone)]
+pub struct Settings {
+    /// Model configuration
+    #[serde(default)]
+    pub model: ModelSettings,
+    /// Permissions configuration
+    #[serde(default)]
+    pub permissions: PermissionsSettings,
+    /// Keybindings configuration
+    #[serde(default)]
+    pub keybindings: KeybindingsSettings,
+    /// Hooks configuration
+    #[serde(default)]
+    pub hooks: HooksSettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            model: ModelSettings::default(),
+            permissions: PermissionsSettings::default(),
+            keybindings: KeybindingsSettings::default(),
+            hooks: HooksSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct ModelSettings {
+    /// The default model to use. If empty, we use the moda model.
+    pub name: String,
+    /// API endpoint for the model service. If empty, we use the moda default.
+    pub endpoint: String,
+    /// API key for the model service. If empty, we read from environment variable MODA_API_KEY.
+    pub api_key: String,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct PermissionsSettings {
+    /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
+    pub allow: Vec<String>,
+    /// List of denied commands.
+    pub deny: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct KeybindingsSettings {
+    /// Keybindings are a map from action to key sequence.
+    pub bindings: HashMap<String, String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct HooksSettings {
+    /// Hooks are a map from hook name to a list of command strings to execute.
+    pub hooks: HashMap<String, Vec<String>>,
+}
+
+impl Settings {
+    /// Load settings from the standard locations.
+    ///
+    /// The locations are, in order of precedence:
+    ///   1. $OMD_SETTINGS_FILE (if set)
+    ///   2. ./omd.json or ./omd.yaml (or ./omd.yml)
+    ///   3. ./.claude/settings.json or ./.claude/settings.yaml
+    ///   4. ~/.claude/settings.json or ~/.claude/settings.yaml
+    ///
+    /// If no file is found, returns the default settings.
+    pub fn load() -> Result<Self> {
+        // 1. Check environment variable OMD_SETTINGS_FILE
+        if let Ok(file) = env::var("OMD_SETTINGS_FILE") {
+            if !file.is_empty() {
+                if let Ok(settings) = Self::from_file(&file) {
+                    return Ok(settings);
+                }
+            }
+        }
+
+        // 2. Check local omd.json/omd.yaml in current directory
+        for file in &["omd.json", "omd.yaml", "omd.yml"] {
+            if let Ok(settings) = Self::from_file(file) {
+                return Ok(settings);
+            }
+        }
+
+        // 3. Check .claude directory in current directory
+        for file in &[".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+            if let Ok(settings) = Self::from_file(file) {
+                return Ok(settings);
+            }
+        }
+
+        // 4. Check ~/.claude directory
+        if let Some(home) = home_dir() {
+            let claude_dir = home.join(".claude");
+            for file in &["settings.json", "settings.yaml", "settings.yml"] {
+                let path = claude_dir.join(file);
+                if let Ok(settings) = Self::from_file(&path) {
+                    return Ok(settings);
+                }
+            }
+        }
+
+        // If none found, return default
+        Ok(Self::default())
+    }
+
+    fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
+        let path = path.as_ref();
+        if !path.exists() {
+            anyhow::bail!("File does not exist: {}", path.display());
+        }
+
+        let content = fs::read_to_string(path)
+            .with_context(|| format!("Failed to read settings file: {}", path.display()))?;
+
+        let settings = if path.extension().and_then(|s| s.to_str()) == Some("yaml")
+            || path.extension().and_then(|s| s.to_str()) == Some("yml")
+        {
+            serde_yaml::from_str(&content)
+                .with_context(|| format!("Failed to parse YAML settings file: {}", path.display()))?
+        } else {
+            // Assume JSON
+            serde_json::from_str(&content)
+                .with_context(|| format!("Failed to parse JSON settings file: {}", path.display()))?
+        };
+
+        Ok(settings)
+    }
+
+    /// Get the effective model name. If the model name is empty, we return "moda" to indicate the default moda model.
+    pub fn model_name(&self) -> String {
+        if self.model.name.is_empty() {
+            "moda".to_string()
+        } else {
+            self.model.name.clone()
+        }
+    }
+
+    /// Get the effective model endpoint. If empty, we return a default (to be implemented by the model crate).
+    pub fn model_endpoint(&self) -> Option<String> {
+        if self.model.endpoint.is_empty() {
+            None
+        } else {
+            Some(self.model.endpoint.clone())
+        }
+    }
+
+    /// Get the effective API key. If empty, we try to read from the environment variable MODA_API_KEY.
+    pub fn model_api_key(&self) -> Option<String> {
+        if !self.model.api_key.is_empty() {
+            return Some(self.model.api_key.clone());
+        }
+        env::var("MODA_API_KEY").ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_default_settings() {
+        let settings = Settings::default();
+        assert_eq!(settings.model_name(), "moda");
+        assert!(settings.model_endpoint().is_none());
+        assert!(settings.model_api_key().is_none());
+    }
+}
