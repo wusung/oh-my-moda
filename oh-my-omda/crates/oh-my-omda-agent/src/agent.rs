@@ -3,6 +3,7 @@ use crate::tool::Tool;
 use oh_my_omda_config::settings::Settings;
 use crate::AgenticLoop; // Import AgenticLoop from the same crate
 use crate::subagent::{SubagentManager, AgentType, IsolationMode};
+use crate::slash_commands::SkillManager;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -17,18 +18,27 @@ pub struct Agent {
     pub settings: Arc<Settings>,
     /// Manager for agent types and subagents.
     pub subagent_manager: SubagentManager,
+    /// Manager for skills and slash commands.
+    pub skill_manager: SkillManager,
+    /// The content of CLAUDE.md file, if found
+    pub claude_md_content: Option<String>,
 }
 
 impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
+        let subagent_manager = SubagentManager::new(settings.as_ref().clone());
+        let skill_manager = SkillManager::new(settings.skills.clone(), settings.clone(), Arc::new(subagent_manager.clone()));
         let mut agent = Self {
             model,
             tools: HashMap::new(),
             settings,
-            subagent_manager: SubagentManager::new(settings),
+            subagent_manager,
+            skill_manager,
+            claude_md_content: None,
         };
         agent.register_builtin_agent_types();
+        agent.load_claude_md();
         agent
     }
 
@@ -95,6 +105,32 @@ impl Agent {
     pub async fn run(&mut self, prompt: String) -> Result<String, anyhow::Error> {
         let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
         let result = loop_.run(prompt).await;
+        result
+    }
+
+    /// Load the CLAUDE.md file if it exists.
+    fn load_claude_md(&mut self) {
+        if let Ok(content) = std::fs::read_to_string("CLAUDE.md") {
+            self.claude_md_content = Some(content);
+        }
+    }
+
+    /// Handle a slash command by delegating to the skill manager.
+    pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
+        // Create a temporary skill manager with the same configuration
+        let mut skill_manager = SkillManager::new(
+            self.skill_manager.config.clone(),
+            self.settings.clone(),
+            Arc::new(self.subagent_manager.clone()),
+        );
+
+        // Run the command with the temporary skill manager
+        let result = skill_manager.handle_slash_command(input, self).await;
+
+        // Replace the original skill manager with the temporary one
+        // This preserves any updated loaded skills
+        self.skill_manager = skill_manager;
+
         result
     }
 }

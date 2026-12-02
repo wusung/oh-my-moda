@@ -1,0 +1,60 @@
+# Claude Code 功能清單總表
+
+| 功能區 | 說明 (含來源) | oh-my-moda 現況 | 建議里程碑 | 對應 REQ 檔 |
+|--------|--------------|----------------|------------|-------------|
+| 內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等) | 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-omda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 | REQ-001-builtin-tools |
+| 權限模式 | `claude --help` 顯示 `--permission-mode` 選項，具有 acceptEdits、auto、bypassPermissions、manual、dontAsk、plan 等模式【來源: claude --help】 | 未實作（oh-my-omda 目前未實作權限模式機制） | M1 | REQ-002-permission-mode |
+| slash commands | `claude --help` 未直接列出，但官方文件提iong `/skill`, `/config` 等【來源: Claude Code 官方文件】 | 部分實作（oh-my-omda 透過 Herdr 實作類似功能，但非原生 slash commands） | M2 | REQ-003-slash-commands |
+| hooks | `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 | REQ-004-hooks |
+| MCP (Model Context Protocol) | `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 | REQ-005-mcp |
+| subagents | `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-omda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 | REQ-006-subagents |
+| skills | `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 | REQ-007-skills |
+| memory/CLAUDE.md | `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-omda 有 CLAUDE.md 但未實作自動記憶功能） | M1 | REQ-008-memory |
+| context compaction | `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 | REQ-009-context-compaction |
+| session resume | `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 | REQ-010-session-resume |
+| 設定檔層級 | `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 | REQ-011-config-layers |
+| 非互動模式 (-p / 輸出格式) | `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-omda 透過終端機互動，但支援非互動模式） | M0 | REQ-012-non-interactive |
+| 工具允許清單 (allowed/disallowed tools) | 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作工具允許清單機制） | M1 | REQ-013-tool-allowlist |
+| 自定義代理 (--agents) | 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作自定義代理載入機地） | M1 | REQ-014-custom-agents |
+| 代理指定 (--agent) | `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作代理指定選項） | M1 | REQ-035-agent |
+| 自訂存取目錄 (--add-dir) | 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作自訂存取目錄機地） | M1 | REQ-015-add-dir |
+| 啟動時檔案下載 (--file) | `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作啟動時檔案下載選項） | M1 | REQ-037-file |
+| 內建工具選擇 (--tools) | 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作內建工具選擇機地） | M1 | REQ-016-tools |
+| 偵錯模式 (--debug) | 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作偵錯模式地） | M1 | REQ-017-debug |
+| 偵錯日誌檔案 (--debug-file) | 基於 `claude --help` 顯得的 `--debug-file <path>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作偵錯日誌檔案選項） | M1 | REQ-032-debug-file |
+| 詳細輸出 (--verbose) | 基於 `claude --help` 顯得的 `--verbose` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作詳細輸出機地） | M1 | REQ-018-verbose |
+| 允許危險地跳過權限檢查 (--allow-dangerously-skip-permissions, --dangerously-skip-permissions) | 基於 `claude --help` 顯得的兩個相關選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作危險權限跳過機地） | M1 | REQ-019-allow-dangerously-skip-permissions |
+| 無障礙螢幕閱讀器支援 (--ax_screen_reader) | 基於 `claude --help` 顯得的 `--ax_screen_reader` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作無障礙螢幕閱讀器支援） | M1 | REQ-020-ax_screen_reader |
+| 最小化模式 (--bare) | 基於 `claude --help` 顯得的 `--bare` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作最小化模式地） | M1 | REQ-021-bare |
+| Beta 功能選項 (--betas) | 基於 `claude --help` 顯得的 `--betas <betas...>` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作 Beta 功能選項地） | M1 | REQ-022-betas |
+| 簡要訊息模式 (--brief) | 基於 `claude --help` 顯得的 `--brief` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作簡要訊息模式地） | M1 | REQ-023-brief |
+| Chrome 模式 (--chrome) | 基於 `claude --help` 顯得的 `--chrome` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作 Chrome 模式地） | M1 | REQ-024-chrome |
+| --no-chrome | Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 | REQ-058-no-chrome |
+| Cloud 功能 (--cloud) | 基於 `claude --help` 顯得的 `--cloud <description|session_id|url>` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作 Cloud 功能地） | M1 | REQ-025-cloud |
+| 自建環境 (--environment) | `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作自建環境選項） | M1 | REQ-033-environment |
+| 桌面應用程式模式 (--desktop) | 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作桌面應用程式模式地） | M1 | REQ-026-desktop |
+| 禁用斜線命令 (--disable-slash-commands) | 基於 `claude --help` 顯得的 `--disable-slash-commands` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作禁用斜線命令地） | M1 | REQ-027-disable-slash-commands |
+| 努力程度 (--effort) | `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作努力程度選項） | M1 | REQ-028-effort |
+| 模型選擇 (--model, --fallback-model) | `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作模型選擇選項） | M1 | REQ-029-model |
+| 最大預算 (--max-budget-usd) | `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作最大預算選項） | M1 | REQ-034-max-budget |
+| Hooks 和系統提示詞自訂 | `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作 hooks 系統） | M2 | REQ-030-hooks |
+| 輸入/輸出格式 | `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions` 等選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作輸入/輸出格式選項） | M1 | REQ-031-io-format |
+| 轉發副代理文字 | 基於 `claude --help` 顯得的功能（需進一步確認）【來源: claude --help】 | 未實作 | M2 | REQ-039-forward-subagent-text |
+| --ide | Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 | REQ-041-ide |
+| --no-session-persistence | Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 | REQ-057-no-session-persistence |
+| --permission-prompts <target> | Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 | REQ-043-permission-prompts |
+| --plugin-dir <path> | Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 | REQ-044-plugin-dir |
+| --plugin-url <url> | Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 | REQ-045-plugin-url |
+| --prompt-suggestions [value] | Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】 | 未實作 | M2 | REQ-046-prompt-suggestions |
+| --remote-control [name] | Start an interactive session with Remote【來源: claude --help】 | 未實作 | M2 | REQ-047-remote-control |
+| --remote-control-session-name-prefix <prefix> | Related to remote control【來源: claude --help】 | 未實作 | M2 | REQ-048-remote-control-prefix |
+| --replay-user-messages | Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 | REQ-049-replay-user-messages |
+| --restricted | Restricted mode: removes the built-in【來源: claude --help】 | 未實作 | M2 | REQ-050-restricted |
+| --safe-mode | Start with all customizations disabled【來源: claude --help】 | 未實作 | M2 | REQ-051-safe-mode |
+| --strict-mcp-config | Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 | REQ-052-strict-mcp-config |
+| --teleport [session] | Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 | REQ-053-teleport |
+| --tmux | Create a tmux session for the worktree【來源: claude --help】 | 未實作 | M2 | REQ-054-tmux |
+| w, --worktree [name] | Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 | REQ-055-worktree |
+| --name <name> | Set a display name for this session【來源: claude --help】 | 未實作 | M2 | REQ-056-session-name |
+| -v, --version | Output the version number【來源: claude --help】 | 未實作 | M0 | REQ-059-version |
+| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview |

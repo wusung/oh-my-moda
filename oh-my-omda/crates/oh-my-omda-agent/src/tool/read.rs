@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use std::fs;
 use std::path::Path;
 
@@ -23,7 +24,20 @@ impl Tool for ReadTool {
         "Read the contents of a text file."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "The file path to read"
+                }
+            },
+            "required": ["path"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let path = args.get("path")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'path' argument"))?;
@@ -35,5 +49,9 @@ impl Tool for ReadTool {
 
         let content = fs::read_to_string(path)?;
         Ok(json!({ "content": content }))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

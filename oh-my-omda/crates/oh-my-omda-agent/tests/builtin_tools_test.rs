@@ -3,6 +3,7 @@ use oh_my_omda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, Gl
 use oh_my_omda_model::traits::{Model, Generation, GenerationChunk};
 use std::sync::Arc;
 use async_trait::async_trait;
+use oh_my_omda_config::settings::Settings;
 use serde_json::Value;
 use futures::Stream;
 use std::pin::Pin;
@@ -35,7 +36,7 @@ async fn test_tool_registration() {
     let model = Arc::new(MockModel);
 
     // Create agent and register all builtin tools
-    let mut agent = Agent::new(model);
+    let mut agent = Agent::new(model, Arc::new(Settings::default()));
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
     agent.register_tool(EditTool::new());
@@ -69,7 +70,7 @@ async fn test_read_write_tools() {
     let model = Arc::new(MockModel);
 
     // Create agent and register read/write tools
-    let mut agent = Agent::new(model);
+    let mut agent = Agent::new(model, Arc::new(Settings::default()));
     agent.register_tool(ReadTool::new());
     agent.register_tool(WriteTool::new());
 
@@ -113,7 +114,7 @@ async fn test_edit_tool() {
     let model = Arc::new(MockModel);
 
     // Create agent and register edit tool
-    let mut agent = Agent::new(model);
+    let mut agent = Agent::new(model, Arc::new(Settings::default()));
     agent.register_tool(EditTool::new());
 
     // Test editing the file

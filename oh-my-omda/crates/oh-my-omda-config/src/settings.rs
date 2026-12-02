@@ -21,6 +21,12 @@ pub struct Settings {
     /// Hooks configuration
     #[serde(default)]
     pub hooks: HooksSettings,
+    /// Skills configuration
+    #[serde(default)]
+    pub skills: SkillsSettings,
+    /// Context management configuration
+    #[serde(default)]
+    pub context: ContextSettings,
 }
 
 impl Default for Settings {
@@ -30,6 +36,8 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
+        skills: SkillsSettings::default(),
+        context: ContextSettings::default(),
         }
     }
 }
@@ -46,6 +54,12 @@ pub struct ModelSettings {
 
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct PermissionsSettings {
+    /// Permission mode for the agent.
+    #[serde(default)]
+    pub mode: PermissionMode,
+    /// Permission mode for the agent.
+    #[serde(default)]
+    pub mode: PermissionMode,
     /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
     pub allow: Vec<String>,
     /// List of denied commands.

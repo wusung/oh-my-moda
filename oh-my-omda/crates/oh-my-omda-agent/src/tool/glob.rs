@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use glob::glob;
 
 /// A tool for finding files based on patterns.
@@ -22,7 +23,20 @@ impl Tool for GlobTool {
         "Find files matching a glob pattern."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "pattern": {
+                    "type": "string",
+                    "description": "The glob pattern to match files against"
+                }
+            },
+            "required": ["pattern"]
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         let pattern = args.get("pattern")
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'pattern' argument"))?;
@@ -37,5 +51,9 @@ impl Tool for GlobTool {
         }
 
         Ok(json!({ "files": files }))
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

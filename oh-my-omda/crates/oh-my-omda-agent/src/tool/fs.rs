@@ -1,6 +1,7 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
+use std::any::Any;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -23,7 +24,33 @@ impl Tool for FsTool {
         "A tool for interacting with the file system. Supports read, write, and list operations."
     }
 
-    async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "type": "string",
+                    "enum": ["read", "write", "list"],
+                    "description": "The operation to perform"
+                },
+                "path": {
+                    "type": "string",
+                    "description": "The file path to operate on"
+                },
+                "content": {
+                    "type": "string",
+                    "description": "The content to write (required for write operation)"
+                }
+            },
+            "required": ["operation"],
+            "dependencies": {
+                "write": ["path", "content"],
+                "read": ["path"]
+            }
+        })
+    }
+
+    async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
         // We expect the args to be an object with an "operation" field.
         let operation = args.get("operation")
             .and_then(|v| v.as_str())
@@ -63,5 +90,9 @@ impl Tool for FsTool {
             }
             _ => Err(anyhow::anyhow!("Unknown operation: {}", operation)),
         }
+    }
+
+    fn as_any(&self) -> &dyn Any {
+        self
     }
 }

@@ -2,6 +2,7 @@ use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use reqwest::Client;
+use std::any::Any;
 
 /// A tool for downloading content from a URL.
 pub struct WebFetchTool;
@@ -22,6 +23,19 @@ impl Tool for WebFetchTool {
         "Download content from a URL."
     }
 
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "url": {
+                    "type": "string",
+                    "description": "The URL to fetch content from"
+                }
+            },
+            "required": ["url"]
+        })
+    }
+
     async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
         let url = args.get("url")
             .and_then(|v| v.as_str())
@@ -39,5 +53,9 @@ impl Tool for WebFetchTool {
 
         let content = response.text().await?;
         Ok(json!({ "content": content }))
+    }
+
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
     }
 }

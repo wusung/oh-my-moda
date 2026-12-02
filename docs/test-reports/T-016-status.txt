@@ -1,0 +1,47 @@
+ M oh-my-omda/crates/oh-my-omda-agent/src/agent.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/bash.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/edit.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/fs.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/glob.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/grep.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/mod.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/read.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/webfetch.rs
+ M oh-my-omda/crates/oh-my-omda-agent/src/tool/write.rs
+ M oh-my-omda/crates/oh-my-omda-config/src/settings.rs
+ M oh-my-omda/crates/oh-my-omda-skills/src/lib.rs
+?? RESPONSE.md
+?? SA-005_mcp_implementation_summary.md
+?? docs/
+?? handoff/SA-002-permission-mode-completion.md
+?? handoff/SA-004-swe-5-completion.md
+?? handoff/SA-005-mcp-completion.md
+?? handoff/SA-006-subagents-completion.md
+?? handoff/SA-012-non-interactive-completion.md
+?? handoff/T-005-D001-fix-doctest-report-zh_TW.md
+?? handoff/T-005-D001-fix-doctest-report.md
+?? handoff/T-005-D001-fix-doctest-verification.md
+?? handoff/T-005-D001-fix-doctest.md
+?? handoff/T-007-swe-6-tool.md
+?? handoff/T-007-swe-7-model.md
+?? handoff/T-007-swe-8-loop.md
+?? handoff/T-010-prevention-rules.md
+?? handoff/T-012-sa-claude-code-requirements-batch1.md
+?? handoff/T-013-sa-role-in-agents.md
+?? handoff/T-014-push-rules-agents.md
+?? handoff/T-015-stuck-tab-sweep.md
+?? handoff/T-016-build-test-gate.md
+?? handoff/T-017-dev-inventory.md
+?? handoff/T-018-backlog-status-fix.md
+?? oh-my-omda-crates/
+?? oh-my-omda/crates/oh-my-omda-agent/src/slash_commands.rs
+?? oh-my-omda/crates/oh-my-omda-agent/src/subagent.rs
+?? oh-my-omda/crates/oh-my-omda-agent/src/tool/mcp.rs
+?? oh-my-omda/crates/oh-my-omda-agent/src/tool/sendmessage.rs
+?? oh-my-omda/docs/requirements/backlog.md
+?? oh-my-omda/docs/requirements/sa/
+?? oh-my-omda/docs/test-reports/SA-001-verification.md
+?? oh-my-omda/docs/test-reports/SA-002-verification.md
+?? oh-my-omda/docs/test-reports/SA-005-verification.md
+?? scripts/watch-errors.sh
+?? skills/
