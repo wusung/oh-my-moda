@@ -19,7 +19,10 @@ JQ_TURNS='
       | gsub("^[\\s>*`$-]*(\\d+\\.\\s*)?"; "") | gsub("`+$"; "")
       | select(test("^(herdr (agent (prompt|send-keys)|tab (create|close)|pane run)|git (-C \\S+ )?(commit|merge|worktree (add|remove)|branch -[dD]|tag|rebase|push)|cargo install)\\b"))
       | . as $l | ($l | split(" ") | map(select(length>0)) | .[0:4] | join(" ")) as $k
-      | select(($t.cmds | map(gsub("\\s+";" ") | contains($k)) | any) | not) ] })'
+      | select(($t.cmds | map(gsub("\\s+";" ") | contains($k)) | any) | not) ]
+    + (if ($t.tail | test("已(送|發送|轉送|送測|通知|派|指派|交給|轉交)")) and
+          (($t.cmds | map(contains("herdr agent prompt")) | any) | not)
+       then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end) })'
 
 if [ "${1:-}" = --audit ]; then
   shift

@@ -51,7 +51,7 @@ The lead ensures that all implementation adheres to the decided architecture and
    cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
    ```
    Received 回覆須附 worktree 路徑與分支名。
-3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫 `handoff/<TaskID>-test.md`（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 handoff/<TaskID>-test.md"`；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
+3. 所有改動與交付物（程式碼、測試、報告）在該 worktree 內完成並 commit 到自己的分支；完工後由 swe-N **直接送測，不經過 lead**：自行寫交接單（From: swe-N、Assignee: test-N，寫明分支名與 commit hash），再 `herdr agent prompt <test-N pane> "請執行 <交接單絕對路徑>"`（交接單在 worktree 內時給 worktree 絕對路徑，例如 `/home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/handoff/<TaskID>-test.md`）；同時以一行通知原指派 lead「已送測 test-N」，僅告知、不需等待核准。test-N 以 `git worktree add` 檢出該分支驗證，不在他人 worktree 內操作。
 4. **swe → test → qa 連續迴圈，中間不停、不等 lead**：test-N FAIL 直接退回原 swe-N（寫缺陷單＋prompt），PASS 直接寫 `handoff/<TaskID>-qa.md` 送 qa-N；qa-N 不合格直接退回原 swe-N，合格則通知原 swe-N 可 merge。swe-N 修完立即重送 test-N，迴圈直到 test PASS 且 qa PASS；每一棒只以一行告知 lead，不等回覆。
    merge 條件：test PASS + qa PASS（不需 lead 驗收）。merge 前：先 `git rebase main`（或 merge main）並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
 5. merge 後由該實例自行清理空間，再回報 Done：
@@ -132,7 +132,7 @@ The lead ensures that all implementation adheres to the decided architecture and
   **Artifact Location:** <relative path in repo>
   **Notes:** <any additional info>
   ```
-- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 handoff/<file>.md"` to point to that file.
+- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。
 - **Artifact Storage Convention:**
   - Design/architecture: `docs/architecture/`
   - Proposals/requirements: `docs/requirements/`
