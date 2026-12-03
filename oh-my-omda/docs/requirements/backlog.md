@@ -53,7 +53,7 @@
 | SA-036 | Background mode | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-036-background.md |
 | SA-037 | Startup file download | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
 | SA-038 | Fork session | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-038-fork-session.md |
-| SA-039 | Forward subagent text | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
+| SA-039 | Forward subagent text | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
 | SA-040 | From PR | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-040-from-pr.md |
 | SA-041 | IDE integration | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-041-ide.md |
 | SA-042 | Session ID | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-042-session-id.md |
