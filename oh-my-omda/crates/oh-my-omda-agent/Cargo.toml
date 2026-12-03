@@ -20,7 +20,7 @@ glob = { workspace = true }
 regex = { workspace = true }
 walkdir = { workspace = true }
 reqwest = { workspace = true }
-uuid = { workspace = true, features = ["v4"] }
+uuid = { workspace = true, features = ["serde", "v4"] }
 rand = { workspace = true }
 
 [dev-dependencies]

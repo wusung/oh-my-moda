@@ -47,6 +47,30 @@ impl Agent {
         agent
     }
 
+    /// Forward a prompt to a subagent and return the result.
+    /// # Arguments
+    /// * `subagent_type` - The type of subagent to forward to (e.g., "claude", "explore").
+    /// * `prompt` - The prompt to forward.
+    /// * `task_id` - Optional task ID for tracking.
+    /// * `metadata` - Optional metadata to include in the forward.
+    /// # Returns
+    /// The subagent's response as a JSON value.
+    pub async fn forward_subagent(
+        &self,
+        subagent_type: &str,
+        prompt: &str,
+        task_id: Option<String>,
+        metadata: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, Error> {
+        let target = ForwardTarget::AgentType {
+            agent_type: subagent_type.to_string(),
+            prompt: prompt.to_string(),
+            task_id,
+            metadata,
+        };
+        self.subagent_manager.clone().forward(target).await
+    }
+
     /// Register built-in agent types.
     fn register_builtin_agent_types(&mut self) {
         // Claude Code Guide agent type

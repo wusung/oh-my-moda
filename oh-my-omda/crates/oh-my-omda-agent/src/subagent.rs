@@ -55,6 +55,13 @@ pub enum ForwardTarget {
     File(PathBuf),
     /// Forward to another subagent
     Subagent(Uuid),
+    /// Forward to a subagent type with prompt and metadata
+    AgentType {
+        agent_type: String,
+        prompt: String,
+        task_id: Option<String>,
+        metadata: Option<serde_json::Value>,
+    },
 }
 
 /// Represents a running subagent instance.
@@ -99,13 +106,27 @@ impl Clone for SubagentManager {
 impl SubagentManager {
     /// Create a new SubagentManager.
     pub fn new(settings: Settings) -> Self {
-        Self {
+        let mut manager = Self {
             agent_types: HashMap::new(),
             subagents: HashMap::new(),
             message_queues: Mutex::new(HashMap::new()),
             forward_targets: Mutex::new(HashMap::new()),
             settings,
-        }
+        };
+        manager.register_builtin_agent_types();
+        manager
+    }
+
+    /// Register built-in agent types.
+    fn register_builtin_agent_types(&mut self) {
+        let default_agent = AgentType {
+            name: "default".to_string(),
+            description: "General purpose agent".to_string(),
+            prompt: "You are a helpful AI assistant.".to_string(),
+            tools: vec![],
+            default_isolation: Some(IsolationMode::None),
+        };
+        self.register_agent_type(default_agent);
     }
 
     /// Register a new agent type.
@@ -214,12 +235,43 @@ let id = Uuid::from_u128(rng.r#gen());
                     ForwardTarget::Subagent(target_id) => {
                         self.send_message(target_id, &format!("[From subagent {}]: {}", subagent_id, text))
                     }
+                    _ => Ok(()),
                 }
             } else {
                 Ok(()) // No target set, do nothing
             }
         } else {
             Err(anyhow::anyhow!("Failed to acquire lock on forward targets"))
+        }
+    }
+
+    /// Forward a prompt to a subagent type and return the result.
+    pub async fn forward(&mut self, target: ForwardTarget) -> Result<serde_json::Value, Error> {
+        match target {
+            ForwardTarget::AgentType { agent_type, prompt, task_id, metadata } => {
+                // Check if the agent type exists
+                if !self.agent_types.contains_key(&agent_type) {
+                    return Err(Error::msg(format!("Unknown agent type: {}", agent_type)));
+                }
+
+                // Create a subagent of the specified type
+                let subagent_id = self.create_subagent(&agent_type, None)?;
+
+                // Queue the prompt for the subagent
+                if let Ok(mut queues) = self.message_queues.lock() {
+                    queues.entry(subagent_id).or_default().push(prompt);
+                }
+
+                // Return a JSON response with the task details
+                Ok(serde_json::json!({
+                    "subagent_id": subagent_id,
+                    "agent_type": agent_type,
+                    "task_id": task_id,
+                    "metadata": metadata,
+                    "status": "queued"
+                }))
+            }
+            _ => Err(Error::msg("Unsupported forward target")),
         }
     }
 }
