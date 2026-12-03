@@ -77,6 +77,7 @@
 | SA-060 | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
 | SA-070 | Allowed tools | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-allowed-tools.md |
 | SA-071 | Model selection | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-013-model-selection.md |
+| SA-072 | Temperature | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-014-temperature.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
 | T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
