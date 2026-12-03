@@ -235,6 +235,10 @@ struct Args {
     #[arg(long, name = "prompt-suggestions")]
     prompt_suggestions: Option<String>,
 
+    /// JSON-formatted arguments for tool calls (--arguments <json>)
+    #[arg(long, name = "arguments")]
+    arguments: Option<String>,
+
     /// Debug log file (--debug-file <path>)
     #[arg(long, name = "debug-file")]
     debug_file: Option<String>,
@@ -355,10 +359,6 @@ async fn main() {
         // Load settings
         let mut settings = Settings::load().unwrap_or_default();
 
-        // Parse tool arguments
-        let tool_arguments = args.arguments
-            .map(|arg_str| serde_json::from_str(&arg_str).unwrap_or(serde_json::Value::Null))
-            .unwrap_or(serde_json::Value::Null);
 
         // Override permission mode if specified via command line
         if let Some(mode_str) = &args.permission_mode {
@@ -520,11 +520,24 @@ async fn main() {
                 continue;
             }
 
+            // Parse arguments if provided
+            let arguments = match &args.arguments {
+                Some(arg_str) => {
+                    match serde_json::from_str(arg_str) {
+                        Ok(val) => Some(val),
+                        Err(e) => {
+                            eprintln!("Error parsing --arguments: {}", e);
+                            None
+                        }
+                    }
+                }
+                None => None,
+            };
+
             // Process the input through the agentic loop
             {
                 let mut agent_guard = agent_state.lock().expect("Failed to lock agent");
-                agent_guard.set_tool_arguments(tool_arguments.clone());
-                match agent_guard.run(processed_input).await {
+                match agent_guard.run(processed_input, arguments).await {
                     Ok(result) => {
                         let output = if args.ax_screen_reader {
                             strip_ansi(&result)

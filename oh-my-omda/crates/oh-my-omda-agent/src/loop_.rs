@@ -182,9 +182,10 @@ impl AgenticLoop {
         to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
     }
 
-    /// Run the agentic loop with the given prompt.
+    /// Run the agentic loop with the given prompt and optional global tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
-    pub async fn run(&mut self, prompt: String) -> Result<String, anyhow::Error> {
+    /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Initialize messages with the user's prompt
         let mut messages = vec![
             Generation {
@@ -285,7 +286,18 @@ impl AgenticLoop {
                     }
 
                     if let Some(tool) = self.tools.get(&tool_call.name) {
-                        let result = tool.invoke(tool_call.args).await?;
+                        // Merge global arguments into tool call arguments
+                        let mut merged_args = tool_call.args.clone();
+                        if let Some(global_args) = &arguments {
+                            if let Some(tool_args) = merged_args.as_object_mut() {
+                                if let Some(global_obj) = global_args.as_object() {
+                                    for (k, v) in global_obj {
+                                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                    }
+                                }
+                            }
+                        }
+                        let result = tool.invoke(merged_args).await?;
                         // Add tool result as a tool message
                         messages.push(Generation {
                             text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result.to_string()),
@@ -483,7 +495,7 @@ mod tests {
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
         // Run the agentic loop
-        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string()).await;
+        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
 
         // Verify the result
         assert!(result.is_ok());

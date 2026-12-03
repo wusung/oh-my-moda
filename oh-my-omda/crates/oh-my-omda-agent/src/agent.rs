@@ -103,11 +103,11 @@ impl Agent {
         &mut self.tools
     }
 
-    /// Run the agentic loop with the given prompt.
+    /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
-    pub async fn run(&mut self, prompt: String) -> Result<String, anyhow::Error> {
+    pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
-        let result = loop_.run(prompt).await;
+        let result = loop_.run(prompt, arguments).await;
         result
     }
 
