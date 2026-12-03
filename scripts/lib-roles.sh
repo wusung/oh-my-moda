@@ -86,3 +86,17 @@ swe_facts() {
     printf 'done\t%s\t已 merge、worktree/分支已清理、platform 已收到 %s。\n' "$id" "$rel"
   fi
 }
+
+# 後端額度不足（402 InsufficientQuotaError）時不再催促：目標 pane 最後輸出是額度錯誤就略過，
+# 但每 pane 每小時放行一次作為試探，加值後最慢 1 小時自動恢復。只影響本腳本集，不影響手動 herdr。
+herdr() {
+  if [ "${1:-} ${2:-}" = "agent prompt" ] && [ -n "${3:-}" ] \
+     && command herdr agent read "$3" --source recent-unwrapped --lines 15 2>/dev/null | tail -10 | grep -q InsufficientQuotaError; then
+    local st=$COORD/.quota-${3//[^A-Za-z0-9]/_} now; now=$(date +%s)
+    if [ $(( now - $(stat -c %Y "$st" 2>/dev/null || echo 0) )) -lt 3600 ]; then
+      echo "$(ts) [quota] $3 後端額度不足（402），略過 prompt" >> "$LOG"; return 1
+    fi
+    touch "$st"; echo "$(ts) [quota] $3 額度不足，每小時試探一次" >> "$LOG"
+  fi
+  command herdr "$@"
+}
