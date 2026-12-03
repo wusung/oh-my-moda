@@ -101,4 +101,4 @@
 - **Low**: Documentation, incident tracking, nice‑to‑have.
 
 ---
-*This backlog is maintained by the PM (priority sorting) and updated as SA batches are completed. SA works self-driven on Claude Code features.*
+*This backlog is maintained by the PM (priority sorting) and updated as SA batches are completed. SA works self-driven on Claude Code features.*| SA-077 | Interactive mode | Pending | Medium | lead | SA self-driven: study & implement per REQ-020-interactive.md |
