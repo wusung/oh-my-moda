@@ -50,7 +50,7 @@ struct Args {
 
     /// Print the given text and exit
     #[arg(long)]
-    print: Option<String],
+    print: Option<String>,
 }
 
 #[derive(Debug, clap::Subcommand)]

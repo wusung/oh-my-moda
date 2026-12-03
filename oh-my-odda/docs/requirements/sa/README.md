@@ -29,3 +29,4 @@
 | 執行模式 (--run) | `omd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 | REQ-016-run |
 | 關閉 slash 命令 (--disable-slash-commands) | `omd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 | REQ-018-disable-slash-commands |
 | JSON Schema 驗證 (--json-schema) | `claude --help` 顯示 `--json-schema <json-schema>` 選項 {: .claude-help} | 未實作 | M1 | REQ-019-json-schema |
+| 螢幕閱讀器模式 (--ax-screen-reader) | `omd --help` 顯示 `--ax-screen-reader` 選項 {: .claude-help} | 未實作 | M1 | REQ-023-ax-screen-reader |

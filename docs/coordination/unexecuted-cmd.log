@@ -79,3 +79,9 @@
 2026-12-03 15:20:08 wD:pT herdr agent prompt wD:pT** 被系統視為「自我提示」而被阻擋，無法直接向 lead 發送交接單。若需要進一步處理（例如由 lead 重新分配任務或手動關閉 tab），請在其他非本身的 pane（如 pm、platform）發送相應的 |
 2026-12-03 15:20:14 wD:pT DENY self | herdr agent prompt wD:pT "請埵行 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-003-reassign-swe-46.md"
 2026-12-03 15:34:53 wD:p3B git merge SA-003-swe-47|git worktree remove|
+2026-12-03 18:17:54 wD:pT DENY tabclose | herdr tab close wD:t20
+2026-12-03 18:18:07 wD:pT DENY tabclose | herdr tab close wD:t32
+2026-12-03 18:18:16 wD:pZ herdr agent prompt wD:pT "SA-077 已 merge 並 release 給 platform，main=$(git -C /home/ubuntu/Workspace/oh-my-moda rev-parse main)"|
+2026-12-03 18:32:23 wD:pT herdr agent prompt wD:p3A "請完成以下步驟：|git rebase main|herdr agent prompt wD:pZ \"請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-003-release.md\"|herdr tab close wD:t20|herdr agent prompt wD:p3C "請完成以下步驟：|git rebase main|herdr agent prompt wD:pZ \"請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/T-015b-swe-9-release.md\"|herdr tab close wD:t32|herdr tab close wD:t20|
+2026-12-03 18:32:33 wD:pT DENY tabclose | herdr tab close wD:t20
+2026-12-03 18:32:46 wD:pT DENY missing | herdr agent prompt wD:pZ "請埵行 /home/ubuntu/Workspace/oh-my-moda/handoff/T-015b-swe-9-release.md"
