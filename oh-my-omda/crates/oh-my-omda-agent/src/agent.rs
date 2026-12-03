@@ -9,6 +9,7 @@ use anyhow::Error;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::path::PathBuf;
 
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
@@ -62,13 +63,45 @@ impl Agent {
         task_id: Option<String>,
         metadata: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, Error> {
+        // Parse forward_to from metadata first
+        let forward_target = if let Some(metadata) = &metadata {
+            if let Some(forward_to) = metadata.get("forward_to").and_then(|v| v.as_str()) {
+                match forward_to {
+                    "stdout" => Some(ForwardTarget::Stdout),
+                    "file" => {
+                        if let Some(path) = metadata.get("file_path").and_then(|v| v.as_str()) {
+                            Some(ForwardTarget::File(PathBuf::from(path)))
+                        } else {
+                            None
+                        }
+                    }
+                    _ => None,
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
         let target = ForwardTarget::AgentType {
             agent_type: subagent_type.to_string(),
             prompt: prompt.to_string(),
             task_id,
             metadata,
         };
-        self.subagent_manager.clone().forward(target).await
+
+        let result = self.subagent_manager.clone().forward(target).await?;
+
+        // If forward_target is set, apply it to the subagent
+        if let Some(forward_target) = forward_target {
+            if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
+                let subagent_id = Uuid::parse_str(subagent_id)?;
+                self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
+            }
+        }
+
+        Ok(result)
     }
 
     /// Register built-in agent types.
