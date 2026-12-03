@@ -26,3 +26,6 @@
 | 模型選擇 (--model) | `claude --help` 顯示 `--model <model_id>` 選項 {: .claude-help} | 未實作 | M1 | REQ-013-model-selection |
 | 樣式選擇 (--temperature) | `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實具 | M1 | REQ-014-temperature |
 | 最大 token (--max-tokens) | `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實具 | M1 | REQ-015-max-tokens |
+| 執行模式 (--run) | `omd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 | REQ-016-run |
+| 關閉 slash 命令 (--disable-slash-commands) | `omd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 | REQ-018-disable-slash-commands |
+| JSON Schema 驗證 (--json-schema) | `claude --help` 顯示 `--json-schema <json-schema>` 選項 {: .claude-help} | 未實作 | M1 | REQ-019-json-schema |
