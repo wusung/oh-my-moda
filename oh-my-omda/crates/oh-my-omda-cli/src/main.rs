@@ -47,6 +47,10 @@ struct Args {
     /// Run in interactive mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     interactive: bool,
+
+    /// Print the given text and exit
+    #[arg(long)]
+    print: Option<String],
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -95,6 +99,9 @@ async fn main() {
                     eprintln!("Startup download failed: {}", e);
                     std::process::exit(1);
                 }
+            } else if let Some(text) = args.print {
+                println!("{}", text);
+                std::process::exit(0);
             } else if args.interactive {
                 // 進入互動模式
                 println!("Interactive mode. Type 'exit' to quit.");
