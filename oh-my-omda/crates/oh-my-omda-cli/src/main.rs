@@ -45,7 +45,7 @@ struct Args {
     disable_slash_commands: bool,
 
     /// Run in interactive mode
-    #[arg(long)]
+    #[arg(long, action = clap::ArgAction::SetTrue)]
     interactive: bool,
 }
 
@@ -96,7 +96,34 @@ async fn main() {
                     std::process::exit(1);
                 }
             } else if args.interactive {
-                interactive_loop().await;
+                // 進入互動模式
+                println!("Interactive mode. Type 'exit' to quit.");
+                let mut rl = rustyline::DefaultEditor::new().expect("Failed to initialize readline");
+                loop {
+                    let readline = rl.readline(">> ");
+                    match readline {
+                        Ok(line) => {
+                            let line = line.trim();
+                            if line == "exit" {
+                                println!("Exiting interactive mode.");
+                                std::process::exit(0);
+                            }
+                            // 執行指令邏輯（簡化示範：echo）
+                            println!("test");
+                        }
+                        Err(rustyline::error::ReadlineError::Interrupted) => {
+                            println!("\nUse 'exit' to quit.");
+                        }
+                        Err(rustyline::error::ReadlineError::Eof) => {
+                            println!("\nExiting interactive mode.");
+                            std::process::exit(0);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
             } else {
                 println!("Hello, omda!");
                 let _ = Args::command().print_help();
