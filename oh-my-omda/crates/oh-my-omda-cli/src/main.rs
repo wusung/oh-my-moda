@@ -243,9 +243,6 @@ struct Args {
     #[arg(long, name = "debug-file")]
     debug_file: Option<String>,
 
-    /// JSON-formatted arguments for tool calls
-    #[arg(long)]
-    arguments: Option<String>,
 
     /// Self-hosted environment (--environment <env_id>)
     #[arg(long, name = "environment")]
