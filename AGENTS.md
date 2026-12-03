@@ -53,8 +53,8 @@ The lead ensures that all implementation adheres to the decided architecture and
    Received 回覆須附 worktree 路徑與分支名。
 3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。**不送 test-N／qa-N，不等 lead。**
 4. **swe-N 自行連續完成 開發 → 測試 → QA，中間不停**：
-   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 `docs/test-reports/<TaskID>.md`。FAIL 則自行修正後重測。
-   - QA 自審：對照 REQ／交接單逐項檢查驗收條件、文件與 changelog 是否更新，寫入 `docs/qa/<TaskID>.md`（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
+   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-omda/` 下皆可）。FAIL 則自行修正後重測。
+   - QA 自審：對照 REQ／交接單逐項檢查驗收條件、文件與 changelog 是否更新，寫入 worktree 內 `docs/qa/<TaskID>.md`（同上，兩處皆可）（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
    - merge 條件：兩份報告皆 PASS 且已 commit。merge 前：先 `git rebase main` 並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
    - release：merge＋清理後，寫交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-release.md`（main hash、變更摘要、兩份報告路徑），`ls` 確認後 `herdr agent prompt wD:pZ "請執行 <交接單絕對路徑>"`，由 platform 執行 build／deploy／install。lead 只收一行通知。
 5. merge 後由該實例自行清理空間，再回報 Done：
@@ -144,6 +144,7 @@ The lead ensures that all implementation adheres to the decided architecture and
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
+- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
 

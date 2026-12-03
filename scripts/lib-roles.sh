@@ -54,6 +54,9 @@ lead_msg() {
 # swe-N 事實核對：不採信 agent 回報，只看 git／檔案／platform 收件紀錄。
 # 輸出一行：<stage>\t<TaskID>\t<事實與下一步>；stage ∈ unknown|start|dev|test|qa|merge|cleanup|release|done
 TRANSCRIPTS=$HOME/.claude/projects/-home-ubuntu-Workspace-oh-my-moda-oh-my-omda
+# 報告可能在 repo 根目錄 docs/ 或 oh-my-omda/docs/（swe 的 cwd），兩處皆接受
+on_main() { git -C $ROOT cat-file -e "main:$1" 2>/dev/null || git -C $ROOT cat-file -e "main:oh-my-omda/$1" 2>/dev/null; }
+in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-omda/$2" ]; }
 swe_facts() {
   local lbl=$1 h id wt br n dirty tr qa rel
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
@@ -67,13 +70,13 @@ swe_facts() {
     if   [ "$n" -eq 0 ] && [ "$dirty" -eq 0 ]; then
       printf 'cleanup\t%s\t分支 %s 已在 main 中，但 worktree %s 未移除。下一步：git -C %s worktree remove %s && git -C %s branch -d %s。\n' "$id" "$br" "$wt" "$ROOT" "$wt" "$ROOT" "$br"
     elif [ "$dirty" -gt 0 ];          then printf 'dev\t%s\t%s 有 %s 個未 commit 的改動（main 之後 %s 個 commit）。下一步：完成開發後 git -C %s commit。\n' "$id" "$wt" "$dirty" "$n" "$wt"
-    elif [ ! -f "$wt/$tr" ];          then printf 'test\t%s\t%s 沒有 %s。下一步：Bash 跑 cargo build/test --workspace，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$tr" "$wt" "$tr"
-    elif [ ! -f "$wt/$qa" ];          then printf 'qa\t%s\t%s 沒有 %s。下一步：逐項對照交接單驗收條件，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$qa" "$wt" "$qa"
+    elif ! in_wt "$wt" "$tr";          then printf 'test\t%s\t%s 沒有 %s。下一步：Bash 跑 cargo build/test --workspace，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$tr" "$wt" "$tr"
+    elif ! in_wt "$wt" "$qa";          then printf 'qa\t%s\t%s 沒有 %s。下一步：逐項對照交接單驗收條件，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$qa" "$wt" "$qa"
     else printf 'merge\t%s\t報告齊全但分支 %s 未 merge。下一步：git -C %s rebase main → cargo build/test → git -C %s merge --ff-only %s → worktree remove → branch -d。\n' "$id" "$br" "$wt" "$ROOT" "$br"
     fi
   elif git -C $ROOT branch --list "$id-*" | grep -q .; then
     printf 'cleanup\t%s\tworktree 已移除但分支 %s 仍在。下一步：確認已 merge 後 git -C %s branch -d。\n' "$id" "$(git -C $ROOT branch --list "$id-*" | tr -d ' *' | head -1)" "$ROOT"
-  elif ! git -C $ROOT cat-file -e "main:$tr" 2>/dev/null || ! git -C $ROOT cat-file -e "main:$qa" 2>/dev/null; then
+  elif ! on_main "$tr" || ! on_main "$qa"; then
     printf 'start\t%s\t沒有 worktree／分支，main 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s main，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   elif [ ! -f "$rel" ]; then
     printf 'release\t%s\t已 merge，但 %s 不存在。下一步：用 Write 寫該檔（main hash、變更摘要、兩份報告絕對路徑），ls 確認後 herdr agent prompt wD:pZ。\n' "$id" "$rel"

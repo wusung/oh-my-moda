@@ -66,3 +66,7 @@ if [ -n "$over" ]; then
       && { touch "$f"; log patrol "超量 $over → 通知 lead"; }
   else log patrol "超量 $over（冷卻中）"; fi
 fi
+
+# 每日 Done 稽核（24h 一次）：backlog Done 項目逐項以事實核對，不一致通知 lead。
+f=$COORD/.done-audit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
+if [ $(( now - last )) -ge 86400 ]; then touch "$f"; "$(dirname "$0")/done-audit.sh" >/dev/null 2>&1; log patrol "done-audit 執行"; fi
