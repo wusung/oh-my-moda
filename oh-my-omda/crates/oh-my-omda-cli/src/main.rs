@@ -28,6 +28,13 @@ struct JsonAgentType {
     pub default_isolation: Option<String>, // Will be converted to IsolationMode
 }
 
+/// Represents a tool call with arguments.
+#[derive(Debug, Serialize, Deserialize)]
+struct ToolCall {
+    name: String,
+    arguments: serde_json::Value,
+}
+
 /// Load agent type definitions from a JSON string or file.
 ///
 /// The JSON can be either:
@@ -232,6 +239,10 @@ struct Args {
     #[arg(long, name = "debug-file")]
     debug_file: Option<String>,
 
+    /// JSON-formatted arguments for tool calls
+    #[arg(long)]
+    arguments: Option<String>,
+
     /// Self-hosted environment (--environment <env_id>)
     #[arg(long, name = "environment")]
     environment: Option<String>,
@@ -343,6 +354,11 @@ async fn main() {
     if args.run {
         // Load settings
         let mut settings = Settings::load().unwrap_or_default();
+
+        // Parse tool arguments
+        let tool_arguments = args.arguments
+            .map(|arg_str| serde_json::from_str(&arg_str).unwrap_or(serde_json::Value::Null))
+            .unwrap_or(serde_json::Value::Null);
 
         // Override permission mode if specified via command line
         if let Some(mode_str) = &args.permission_mode {
@@ -507,6 +523,7 @@ async fn main() {
             // Process the input through the agentic loop
             {
                 let mut agent_guard = agent_state.lock().expect("Failed to lock agent");
+                agent_guard.set_tool_arguments(tool_arguments.clone());
                 match agent_guard.run(processed_input).await {
                     Ok(result) => {
                         let output = if args.ax_screen_reader {

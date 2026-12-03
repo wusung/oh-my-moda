@@ -22,6 +22,8 @@ pub struct Agent {
     pub skill_manager: SkillManager,
     /// The content of CLAUDE.md file, if found
     pub claude_md_content: Option<String>,
+    /// Tool call arguments passed from CLI
+    pub tool_arguments: serde_json::Value,
 }
 
 impl Agent {
@@ -36,6 +38,7 @@ impl Agent {
             subagent_manager,
             skill_manager,
             claude_md_content: None,
+            tool_arguments: serde_json::Value::Null,
         };
         agent.register_builtin_agent_types();
         agent.load_claude_md();
@@ -132,5 +135,10 @@ impl Agent {
         self.skill_manager = skill_manager;
 
         result
+    }
+
+    /// Set tool arguments for the next tool call.
+    pub fn set_tool_arguments(&mut self, arguments: serde_json::Value) {
+        self.tool_arguments = arguments;
     }
 }
