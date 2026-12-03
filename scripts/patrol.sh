@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 第 3 層：安全網輪詢（由 coordinator-watch.sh 每 30 分鐘呼叫）。
-# 負責：空殼 pane 啟動 moda、blocked 記錄（不自動回答）、swe-N/test-N/qa-N 閒置通知所屬 lead、
+# 負責：空殼 pane 啟動 moda、blocked 記錄（不自動回答）、swe-N 閒置以事實核對（swe_facts）決定提示本人／關 tab／通知 lead、主 tree detached HEAD 自動接回、
 #       常駐角色的 watch-idle 程序掛掉時代為提示。
 # 規則：同一 pane 連續 2 次巡檢都是 idle/done 才提示一次，恢復 working 後重新計數。
 set -u
@@ -25,7 +25,17 @@ while IFS=$'\t' read -r tab label; do
   prev=$(awk -v p="$pane" '$1==p{print $2}' "$STATE")
   n=$(( ${prev:-0} + 1 )); echo "$pane $n" >> "$STATE.new"
   [ "$n" -eq 2 ] || continue
-  if m=$(msg_for "$label"); then
+  if [[ "$label" == swe-* ]]; then
+    IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
+    if [ "$stage" = done ]; then
+      herdr tab close "$tab" >/dev/null 2>&1 && log patrol "$label $id 事實核對完工 → tab close" \
+        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 merge、已清理、platform 已收到 release，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
+    elif [ "$stage" = unknown ]; then
+      herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）idle，狀態無法判定：$fact 請查明並處理。$NS" >/dev/null 2>&1 && log patrol "$label $id unknown → 通知 lead"
+    else
+      herdr agent prompt "$pane" "巡檢（事實核對，不依你的回報）：$id 目前卡在「$stage」。$fact 只做這一步，做完貼真實輸出。$NS" >/dev/null 2>&1 && log patrol "$label $id $stage → 提示本人"
+    fi
+  elif m=$(msg_for "$label"); then
     herdr agent prompt "$pane" "$m" >/dev/null 2>&1 && log patrol "$label $pane idle（watch-idle 未執行）→ 提示"
   elif o=$(owner_for "$label"); then
     herdr agent prompt "$o" "巡檢：$label（tab $tab, pane $pane）已 idle 兩次巡檢。請驗收其交付物；完成就 herdr tab close $tab，未完成就退回或改派。$NS" >/dev/null 2>&1 \
@@ -33,6 +43,17 @@ while IFS=$'\t' read -r tab label; do
   fi
 done <<<"$tabs"
 mv "$STATE.new" "$STATE"
+
+# 主 working tree 必須在 main：detached HEAD 且 main 為其祖先 → 快轉並接回（不動工作檔）；否則只通知 lead。
+if ! git -C $ROOT symbolic-ref -q HEAD >/dev/null; then
+  h=$(git -C $ROOT rev-parse HEAD)
+  if git -C $ROOT merge-base --is-ancestor main "$h"; then
+    git -C $ROOT update-ref -m "patrol: ff main to detached HEAD" refs/heads/main "$h" && git -C $ROOT symbolic-ref HEAD refs/heads/main \
+      && log patrol "主 tree detached HEAD $h → main 快轉並接回"
+  else
+    herdr agent prompt "${RESIDENT[lead]}" "巡檢：主 working tree 為 detached HEAD（$h），且與 main 分岔，無法自動接回。請決定合併方式；禁止 reset --hard。$NS" >/dev/null 2>&1 && log patrol "主 tree detached 且分岔 → 通知 lead"
+  fi
+fi
 
 # 實例上限稽核：任一角色超過 CAP 即通知 lead（冷卻 1800s）
 over=""
