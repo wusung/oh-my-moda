@@ -84,7 +84,7 @@
 | Incidents | Create/maintain incidents.md | Done | Low | lead | Document stuck agent incidents under docs/coordination/incidents.md |
 | Process Change | Record PM sorts backlog in AGENTS.md | Done | Medium | lead | Added note that PM is responsible for prioritizing and sorting the backlog |
 
-## Work Stream Definitions
+## Work Stream Definitions # updated
 - **lead (flow line, wD:pT)**: Process, documentation, architectural decisions, coordination.
 - **lead-2 (development line, wD:p13)**: Technical implementation, milestones M1 and beyond, tooling, bug fixes.
 
