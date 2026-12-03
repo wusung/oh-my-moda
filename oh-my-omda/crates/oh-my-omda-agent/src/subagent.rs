@@ -5,6 +5,9 @@ use uuid::Uuid;
 use anyhow::{Result, Error};
 use crate::tool::Tool;
 use oh_my_omda_config::settings::Settings;
+use std::path::PathBuf;
+use std::fs::OpenOptions;
+use std::io::Write;
 
 /// Represents the isolation mode for a subagent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,6 +46,17 @@ pub enum SubAgentStatus {
     Terminated,
 }
 
+/// Target for forwarding subagent output.
+#[derive(Debug, Clone)]
+pub enum ForwardTarget {
+    /// Forward to stdout (main session)
+    Stdout,
+    /// Forward to a file
+    File(PathBuf),
+    /// Forward to another subagent
+    Subagent(Uuid),
+}
+
 /// Represents a running subagent instance.
 #[derive(Debug, Clone)]
 pub struct SubAgent {
@@ -64,6 +78,8 @@ pub struct SubagentManager {
     subagents: HashMap<Uuid, SubAgent>,
     /// Messages queued for delivery to subagents.
     message_queues: Mutex<HashMap<Uuid, Vec<String>>>,
+    /// Forwarding targets for subagent output.
+    forward_targets: Mutex<HashMap<Uuid, ForwardTarget>>,
     /// Application settings (used for tool registration).
     settings: Settings,
 }
@@ -74,6 +90,7 @@ impl Clone for SubagentManager {
             agent_types: self.agent_types.clone(),
             subagents: self.subagents.clone(),
             message_queues: Mutex::new(self.message_queues.lock().unwrap().clone()),
+            forward_targets: Mutex::new(self.forward_targets.lock().unwrap().clone()),
             settings: self.settings.clone(),
         }
     }
@@ -86,6 +103,7 @@ impl SubagentManager {
             agent_types: HashMap::new(),
             subagents: HashMap::new(),
             message_queues: Mutex::new(HashMap::new()),
+            forward_targets: Mutex::new(HashMap::new()),
             settings,
         }
     }
@@ -164,5 +182,44 @@ let id = Uuid::from_u128(rng.r#gen());
     /// Get a specific agent type by name.
     pub fn get_agent_type(&self, name: &str) -> Option<AgentType> {
         self.agent_types.get(name).cloned()
+    }
+
+    /// Set forwarding target for a subagent.
+    pub fn set_forward_target(&self, subagent_id: &Uuid, target: ForwardTarget) -> Result<(), Error> {
+        if let Ok(mut targets) = self.forward_targets.lock() {
+            targets.insert(*subagent_id, target);
+            Ok(())
+        } else {
+            Err(anyhow::anyhow!("Failed to acquire lock on forward targets"))
+        }
+    }
+
+    /// Forward text from a subagent to its target.
+    pub fn forward_text(&self, subagent_id: &Uuid, text: &str) -> Result<(), Error> {
+        if let Ok(targets) = self.forward_targets.lock() {
+            if let Some(target) = targets.get(subagent_id) {
+                match target {
+                    ForwardTarget::Stdout => {
+                        println!("[Subagent {}]: {}", subagent_id, text);
+                        Ok(())
+                    }
+                    ForwardTarget::File(path) => {
+                        let mut file = OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)?;
+                        writeln!(file, "[Subagent {}]: {}", subagent_id, text)?;
+                        Ok(())
+                    }
+                    ForwardTarget::Subagent(target_id) => {
+                        self.send_message(target_id, &format!("[From subagent {}]: {}", subagent_id, text))
+                    }
+                }
+            } else {
+                Ok(()) // No target set, do nothing
+            }
+        } else {
+            Err(anyhow::anyhow!("Failed to acquire lock on forward targets"))
+        }
     }
 }

@@ -2,8 +2,10 @@ use oh_my_omda_model::traits::{Model, Generation};
 use crate::tool::Tool;
 use oh_my_omda_config::settings::Settings;
 use crate::AgenticLoop; // Import AgenticLoop from the same crate
-use crate::subagent::{SubagentManager, AgentType, IsolationMode};
+use crate::subagent::{SubagentManager, AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
+use uuid::Uuid;
+use anyhow::Error;
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -135,6 +137,16 @@ impl Agent {
         self.skill_manager = skill_manager;
 
         result
+    }
+
+    /// Set forwarding target for a subagent.
+    pub fn set_forward_target(&self, subagent_id: &Uuid, target: ForwardTarget) -> Result<(), Error> {
+        self.subagent_manager.set_forward_target(subagent_id, target)
+    }
+
+    /// Forward text from a subagent.
+    pub fn forward_text(&self, subagent_id: &Uuid, text: &str) -> Result<(), Error> {
+        self.subagent_manager.forward_text(subagent_id, text)
     }
 
     /// Set tool arguments for the next tool call.
