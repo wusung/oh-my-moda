@@ -82,7 +82,7 @@
 | SA-074 | Run loop | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-run.md |
 | SA-075 | Disable slash commands | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md |
 | SA-076 | JSON schema | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md |
-| SA-077 | Interactive | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-interactive.md |
+| SA-077 | Interactive | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-interactive.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
 | SA-078 | Startup download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-startup-download.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
@@ -101,4 +101,4 @@
 - **Low**: Documentation, incident tracking, nice‑to‑have.
 
 ---
-*This backlog is maintained by the PM (priority sorting) and updated as SA batches are completed. SA works self-driven on Claude Code features.*| SA-077 | Interactive mode | Pending | Medium | lead | SA self-driven: study & implement per REQ-020-interactive.md |
+*This backlog is maintained by the PM (priority sorting) and updated as SA batches are completed. SA works self-driven on Claude Code features.*
