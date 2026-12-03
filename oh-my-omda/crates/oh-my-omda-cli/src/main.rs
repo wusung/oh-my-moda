@@ -103,12 +103,12 @@ async fn interactive_loop() {
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let agent = Arc::new(Mutex::new(Agent::new(model, Arc::new(settings))));
+    let agent = Arc::new(std::sync::Mutex::new(Agent::new(model, Arc::new(settings))));
 
     // Initialize SlashCommandHandler
-    let subagent_manager = agent.lock().await.subagent_manager.clone();
+    let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
-        agent.lock().await.model.as_ref(),
+        agent.lock().unwrap().model.as_ref(),
         Settings::load().expect("Failed to load settings"),
         subagent_manager,
         agent.clone(),
