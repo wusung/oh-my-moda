@@ -36,6 +36,10 @@ struct Args {
     /// Download startup files
     #[arg(long)]
     startup_download: bool,
+
+    /// Disable all slash commands
+    #[arg(long, default_value_t = false)]
+    disable_slash_commands: bool,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -73,6 +77,10 @@ async fn main() {
             }
         }
         None => {
+            if args.disable_slash_commands {
+                eprintln!("Error: slash commands are disabled");
+                std::process::exit(2);
+            }
             if args.startup_download {
                 if let Err(e) = download_startup_file().await {
                     eprintln!("Startup download failed: {}", e);
