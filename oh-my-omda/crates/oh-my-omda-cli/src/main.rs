@@ -253,7 +253,6 @@ async fn main() {
             eprintln!("Startup download failed: {}", e);
             std::process::exit(1);
         }
-        println!("Startup files downloaded successfully.");
         return;
     }
     // Effort level handling
@@ -526,6 +525,7 @@ async fn main() {
         return;
     }
 
-    // If no arguments, print help
+    // If no arguments, print greeting
+    println!("Hello, omda!");
     let _ = Args::command().print_help();
 }
