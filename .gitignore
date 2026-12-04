@@ -4,3 +4,4 @@ handoff/backup/
 docs/coordination/patrol.log
 docs/coordination/.patrol-state
 docs/coordination/.watch-files/
+/oh-my-omda/target-deploy/

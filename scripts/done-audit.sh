@@ -3,6 +3,7 @@
 # 範圍：Status=Done 且 handoff/ 有 <ID>-*swe-N.md、交接單建立於新流程（2026-12-03）之後。
 # 檢查：①main 有含 ID 的程式碼 commit（oh-my-omda/crates）②main 有 docs/test-reports/<ID>.md
 #       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤release 交接單存在且 platform 已收到
+#       ⑥~/.cargo/bin/omd.deployed 記錄的部署 hash 包含該 ID 最後的程式碼 commit
 # 產出 docs/coordination/done-audit.md；有不一致即通知 lead。用法：done-audit.sh [--no-notify]
 set -u
 . "$(dirname "$0")/lib-roles.sh"
@@ -23,14 +24,17 @@ for id in $ids; do
   rel=$HANDOFF_DIR/$id-release.md; c5=1
   [ -f "$rel" ] && rg -l --fixed-strings "請執行 $rel" "$TRANSCRIPTS" -g '*.jsonl' 2>/dev/null \
     | xargs -r jq -c --arg r "請執行 $rel" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q . && c5=0
-  s=$((c1+c2+c3+c4+c5)); [ $s -gt 0 ] && bad=$((bad+1))
-  rows+="| $id | $(ok $c1) | $(ok $c2) | $(ok $c3) | $(ok $c4)${left:+ $left} | $(ok $c5) |"$'\n'
+  dep=$(jq -r .hash ~/.cargo/bin/omd.deployed 2>/dev/null); c6=1
+  last=$(git -C $ROOT log main -1 --format=%h --grep "$id" -- oh-my-omda/crates)
+  [ -n "$dep" ] && [ -n "$last" ] && git -C $ROOT merge-base --is-ancestor "$last" "$dep" 2>/dev/null && c6=0
+  s=$((c1+c2+c3+c4+c5+c6)); [ $s -gt 0 ] && bad=$((bad+1))
+  rows+="| $id | $(ok $c1) | $(ok $c2) | $(ok $c3) | $(ok $c4)${left:+ $left} | $(ok $c5) | $(ok $c6) |"$'\n'
 done
 
 { echo "# Done 稽核（$(date '+%F %T')，main $(git -C $ROOT rev-parse --short main)）"
   echo; echo "不一致項目：$bad"; echo
-  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤release 已送達 platform |"
-  echo "|---|---|---|---|---|---|"; printf '%s' "$rows"; } > "$OUT"
+  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤release 已送達 platform | ⑥已部署（omd.deployed 含此 commit） |"
+  echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"; } > "$OUT"
 cat "$OUT"
 
 if [ "$bad" -gt 0 ] && [ "${1:-}" != --no-notify ]; then

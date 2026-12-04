@@ -62,7 +62,7 @@ The lead ensures that all implementation adheres to the decided architecture and
    git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
    git -C /home/ubuntu/Workspace/oh-my-moda branch -d <TaskID>-<label>
    ```
-   Done 回覆附 merge 後的 main hash 與 `git worktree list` 輸出（不得仍含自己的 worktree）。指派者確認後才 `herdr tab close`。
+   Done 回覆附 merge 後的 main hash 與 `git worktree list` 輸出（不得仍含自己的 worktree）。tab 由 coordinator 巡邏以事實核對（`swe_facts`：已 merge、worktree/分支已清理、platform 已收 release）確認後自動關閉，不需等指派者。
 6. 禁止在任何 worktree 執行 `git clean`、`git stash`、`git checkout -- .`、`git reset --hard` 等會丟棄他人或未追蹤檔案的指令。
 7. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
@@ -71,6 +71,15 @@ The lead ensures that all implementation adheres to the decided architecture and
 2. swe-N 編號全域遞增、不重用；同時存在上限 2，建立前先數現有 tab，已達 2 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
+
+### Platform 部署（單一實例，pane `wD:pZ`）
+1. 收到 `handoff/<TaskID>-release.md` 後，只執行一個指令（Bash tool）：
+   `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-omd.sh <TaskID>`
+   腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `omd --version`／`--help` 煙霧測試 → 寫 `~/.cargo/bin/omd.deployed`（部署 hash）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
+2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
+3. **FAIL**：舊版自動保留為 `~/.cargo/bin/omd.prev`；platform 執行 `deploy-omd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**。swe 的 tab 與 worktree 此時已清理，由 lead 指派新 swe-N（附原 Task ID）修正。
+4. 查目前部署版本：`deploy-omd.sh --status`。每日 Done 稽核第 ⑥ 項以此核對該 Task 的程式碼是否已實際部署。
+5. 舊文件 `handoff/DEPLOY-definition.md` 已由本節取代。
 
 ### 1. Role Responsibilities, Inputs, Outputs, and DoD
 
@@ -110,7 +119,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 5. **SWE** self-audits QA → writes `docs/qa/<TaskID>.md`; on ❌ returns to step 3.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **SWE** merges (rebase main, build/test pass, ff-only), removes worktree → releases to **Platform** with `handoff/<TaskID>-release.md` (absolute path).
-8. **Platform** executes build → deploy → install → monitors, reports result.
+8. **Platform** 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-omd.sh <TaskID>`（見 §Platform 部署），回報最後一行 `DEPLOY PASS/FAIL`。
 9. (removed: Lead final sign-off; Lead only decides design and handles escalations/stuck instances.)
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 
@@ -144,7 +153,7 @@ The lead ensures that all implementation adheres to the decided architecture and
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
-- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release、已實際部署），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
 
@@ -173,20 +182,18 @@ The lead ensures that all implementation adheres to the decided architecture and
 - **Scope expansion** (new features or changes to requirements) must be approved by the **Lead** (if technical) and **PM** (if business) before implementation proceeds.
 - If a role determines that a handoff artifact is insufficient, they must send a **clarification request** back to the sender using the message template, specifying what is missing.
 
-### 6. Pane ID Verification (as of current session)
+### 6. Pane ID Verification（2026-12-04 實測）
 
-Run `herdr pane list --workspace wD` to confirm the following pane‑ID → role mapping (used in the tables above):
+以 `herdr pane list --workspace wD` 為準；下表為常駐角色（swe-N 為臨時實例，pane 每次不同，查 `herdr tab list --workspace wD`）：
 
-- **Lead**: `wD:pT` (tab `wD:tQ`)
-- **swe-N**: `wD:pV` (swe-1, tab `wD:tR`)
-- **PM**: `wD:pW` (tab `wD:tS`)
-- **test-N**: `wD:pY` (test-1, tab `wD:tT`)
-- **Platform**: `wD:pZ` (tab `wD:tV`)
-- **qa-N**: `wD:p0` (qa-1, tab `wD:tW`)
-- **Coordinator (user‑facing Claude Code)**: `wD:p12` (tab `wD:tX`)
-- **SA**: `wD:p18` (tab `wD:t12`)
-- **Existing default Claude Code agent**: `wD:pN` (tab `wD:tK`)
-- Additional swe-N instances will have new pane IDs; use `herdr pane list --workspace wD` to discover them.
+- **Coordinator（user‑facing Claude Code）**: `wD:p12`（tab `wD:tX`，label `1`）
+- **Lead**: `wD:pT`（tab `wD:tQ`）
+- **PM**: `wD:pW`（tab `wD:tS`）
+- **SA**: `wD:p18`（tab `wD:t12`）
+- **Platform**: `wD:pZ`（tab `wD:tV`）
+- **patrol**（巡邏輸出）: `wD:p1A`（tab `wD:t14`）
+- **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、閒置提醒、巡邏、額度監看）: `wD:p2H`（tab `wD:t2A`）
+- test-N／qa-N：2026-12-03 起停用，不應存在。
 
 ### 7. Stuck Agent Detection & Recovery
 
