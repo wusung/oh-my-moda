@@ -217,8 +217,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 - **PM**: `wD:pW`（tab `wD:tS`）
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
-- **patrol**（巡邏輸出）: `wD:p1A`（tab `wD:t14`）
-- **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、閒置提醒、巡邏、額度監看）: `wD:p2H`（tab `wD:t2A`）
+- **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、推進器、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
 - test-N／qa-N：2026-12-03 起停用，不應存在。
 
 ### 7. Stuck Agent Detection & Recovery
