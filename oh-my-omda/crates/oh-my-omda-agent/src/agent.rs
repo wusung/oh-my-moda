@@ -217,7 +217,24 @@ impl Agent {
         }
         let final_prompt = parts.join("\n\n");
 
-        let result = loop_.run(final_prompt, arguments).await;
+        let result = loop_.run(final_prompt.clone(), arguments).await;
+
+        // SA-046: auto-capture key decisions from this run into the project memory.
+        // Failures here must never fail the run itself.
+        {
+            let conversation = format!(
+                "{}\n\n---\nFinal result:\n{}",
+                final_prompt,
+                result.as_deref().unwrap_or("<run error>")
+            );
+            let memory_tool = crate::tool::memory::MemoryTool::from_env();
+            if let Err(e) = memory_tool
+                .invoke(serde_json::json!({ "conversation": conversation }))
+                .await
+            {
+                eprintln!("warning: memory capture failed: {}", e);
+            }
+        }
         result
     }
 

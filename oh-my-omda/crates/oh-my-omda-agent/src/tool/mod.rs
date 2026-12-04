@@ -9,8 +9,10 @@ pub mod webfetch;
 pub mod mcp;
 pub mod sendmessage;
 pub mod subagent;
+pub mod memory;
 
 pub use fs::FsTool;
+pub use memory::MemoryTool;
 pub use bash::BashTool;
 pub use read::ReadTool;
 pub use write::WriteTool;
