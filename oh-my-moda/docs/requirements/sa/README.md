@@ -75,7 +75,7 @@
 | 指定會話 ID (--session-id) | `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 | REQ-042-session-id |
 | 工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複) | `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 | REQ-070-allowed-tools |
 | 分叉會話 (--fork-session) | `claude --help` 顯示 `--fork-session` 選項：resume 時建立新的 session ID，不沿用原會話 {: .claude-help} | 未實作 | M2 | REQ-061-fork-session |
-| 背景會話管理子命令 (agents/attach/logs/stop/rm/respawn) | `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 | REQ-062-background-session-commands |
+| 背景會話管理子命令 (agents/attach/logs/stop/rm/respawn) | `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 | REQ-104-background-session-commands.md |
 | plugin 子命令 (plugin/plugins) | `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 | REQ-063-plugin-command |
 | 偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔） | `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 | REQ-017-debug |
 | 認證管理子命令 (auth) | `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 | REQ-064-auth-command |
@@ -86,7 +86,7 @@
 | 清除專案本機資料 (purge) | `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 | REQ-069-purge-command |
 | 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-079-setup-token-command |
 | 轉發子代理文字區塊 (--forward-subagent-text) | `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 | REQ-071-forward-subagent-text |
-| 自我更新 (update\|upgrade) | `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 | REQ-072-update-command |
+| 自我更新 (update\|upgrade) | `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 | REQ-105-update-command.md |
 | Sandbox 隔離 (/sandbox、sandbox 設定) | 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 | REQ-073-sandbox |
 | 檢查點與 rewind（/rewind、雙 Esc） | 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 | REQ-074-checkpointing-rewind |
 | 輸出風格 (/output-style) | 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 | REQ-075-output-style |
@@ -103,11 +103,11 @@
 | 旁路提問 (/btw) | 官方文件 interactive-mode：不中斷主回合、不進對話歷史的 side question；無工具、overlay 呈現、最近 20 組重播、可 fork 成本機背景 subagent | 未實作 | M2 | REQ-087-btw-side-question |
 | 會話內排程 (/loop、CronCreate) | 官方文件 scheduled-tasks：`/loop [interval] [prompt]` 固定／自選間隔（1m–1h）、裸 `/loop` 用內建維護 prompt 或 `.claude/loop.md`；`CronCreate/CronList/CronDelete`（5 欄 cron、50 任務上限、30 天到期、jitter 規則、`CLAUDE_CODE_DISABLE_CRON=1`） | 未實作 | M2 | REQ-088-loop-scheduled-tasks |
 | 語音聽寫 (/voice) | 官方文件 voice-dictation：hold/tap 兩模式、Claude.ai 帳號限定、串流至 Anthropic 轉錄（不耗 token）、`voice` settings 持久化、20 語言、`voice:pushToTalk` 重綁、組織可停用 | 未實作 | M3 | REQ-089-voice-dictation |
-| 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-090-schedule-cloud-tasks |
+| 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
 | 完成條件迴圈 (/goal) | 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 | REQ-091-goal |
 | 會話摘要 (/recap) | 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 | REQ-092-session-recap |
 | 成品分享 (Artifacts) | 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 | REQ-093-artifacts |
-| 自動壓縮視窗 (/autocompact) | 官方文件 model-config：`/autocompact [auto|<tokens>|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 | REQ-094-autocompact |
+| 自動壓縮視窗 (/autocompact) | 官方文件 model-config：`/autocompact [auto|<tokens>|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 | REQ-107-autocompact |
 | 複製回應 (/copy) | 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 | REQ-095-copy-command |
 | 會話改名 (/rename) | 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 | REQ-096-rename-command |
 | 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
