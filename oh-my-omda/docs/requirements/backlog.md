@@ -56,7 +56,7 @@
 | SA-039 | Forward subagent text | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
 | SA-040 | From PR | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-040-from-pr.md (merged 78e53cd；deployed omd @ df84a0a，2026-12-04 15:21) |
 | SA-041 | IDE integration | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-041-ide.md (merged c2a4324; deployed omd @ c2a4324, DEPLOY PASS 2026-12-04 15:27)。證據：docs/test-reports/SA-041.md、docs/qa/SA-041.md |
-| SA-042 | Session ID | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-042-session-id.md |
+| SA-042 | Session ID | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-042-session-id.md (merged c68eb39; deployed omd @ c68eb39, DEPLOY PASS 2026-12-04 15:43)。證據：docs/test-reports/SA-042.md、docs/qa/SA-042.md |
 | SA-043 | Permission prompts | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-043-permission-prompts.md (merged d830c52; deployed omd @ d830c52, DEPLOY PASS 2026-12-04 15:37)。證據：docs/test-reports/SA-043.md、docs/qa/SA-043.md |
 | SA-044 | Plugin dir | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-044-plugin-dir.md |
 | SA-045 | Plugin url | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md |
