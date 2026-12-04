@@ -9,6 +9,7 @@ BACKLOG=$RSDIR/docs/requirements/backlog.md
 SA_DIR=$RSDIR/docs/requirements/sa
 HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
+DEV=$ROOT-wt/develop   # 整合分支 develop 的常駐 worktree（2026-12-05 起 swe 合入這裡，整合通過才合回 main）
 LOG=$COORD/patrol.log
 NS="不要載入任何 skill。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；Edit 前先 Read，old_string 從 Read 輸出逐字複製。派工與執行寫法依 AGENTS.md §4.1。"
 mkdir -p "$COORD"
@@ -45,12 +46,12 @@ next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、
 }
 pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
 lead_msg() {
-  local s t q p
+  local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $RSDIR，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：swe 自行 開發→測試（docs/test-reports/<TaskID>.md）→QA 自審（docs/qa/<TaskID>.md）→merge＋清理 worktree→寫 release 交接單 prompt platform（wD:pZ）build/deploy/install；不得建立 test-N/qa-N；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $RSDIR，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 develop 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> develop）；swe 自行 開發→測試（docs/test-reports/<TaskID>.md）→QA 自審（docs/qa/<TaskID>.md）→rebase develop→合入 develop（git -C $DEV merge --ff-only <分支>）→清理 worktree／分支；不合 main、不寫 release、不找 platform（整合腳本批次 build/test 後合回 main 並部署）；commit 訊息必含 Task ID；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；完工＝分支已 merge 進 main 且 git worktree list 已無其 worktree，才可 herdr tab close；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 開發→自測→QA 自審→merge→release platform。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；完工＝分支已合入 develop 且 git worktree list 已無其 worktree，才可 herdr tab close；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 開發→自測→QA 自審→合入 develop。不要 prompt 自己。$NS"
   fi
 }
 
@@ -60,6 +61,7 @@ lead_msg() {
 transcript_dirs() { compgen -G "$HOME/.claude/projects/-home-ubuntu-Workspace-oh-my-moda*" ; }
 # 報告可能在 repo 根目錄 docs/ 或 Rust workspace 目錄下 docs/（swe 的 cwd），皆接受
 on_main() { local d; for d in "" oh-my-moda/ oh-my-moda/; do git -C $ROOT cat-file -e "main:$d$1" 2>/dev/null && return 0; done; return 1; }
+on_dev()  { local d; for d in "" oh-my-moda/; do git -C $ROOT cat-file -e "develop:$d$1" 2>/dev/null && return 0; done; on_main "$1"; }
 in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-moda/$2" ] || [ -f "$1/oh-my-moda/$2" ]; }
 # platform 是否真的收到某張交接單（以 platform 對話紀錄中的使用者訊息為準）
 release_received() {
@@ -77,33 +79,29 @@ is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
 accepted()   { on_main "docs/acceptance/$1.md"; }
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
-swe_facts() {
-  local lbl=$1 h id wt br n dirty tr qa rel
+swe_facts() {   # 2026-12-05 起：swe 從 develop 開分支、合入 develop 即完工；build/test/合回 main/部署由 integrate.sh 批次做
+  local lbl=$1 h id wt br n dirty tr qa
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
   [ -n "$h" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md\n' "$HANDOFF_DIR" "$lbl"; return; }
   id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
-  tr=docs/test-reports/$id.md; qa=docs/qa/$id.md; rel=$HANDOFF_DIR/$id-release.md
-  wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "-$lbl\$" | head -1)
+  tr=docs/test-reports/$id.md; qa=docs/qa/$id.md
+  wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "-$lbl(/[^/]+)?\$" | head -1)
   [ -n "$wt" ] || wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E "/$id-[^/]+\$" | head -1)
   if [ -n "$wt" ]; then
-    br=${wt##*/}; n=$(git -C "$wt" rev-list --count main..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
+    br=$(git -C "$wt" branch --show-current); n=$(git -C "$wt" rev-list --count develop..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
     if   [ "$n" -eq 0 ] && [ "$dirty" -eq 0 ]; then
-      printf 'cleanup\t%s\t分支 %s 已在 main 中，但 worktree %s 未移除。下一步：git -C %s worktree remove %s && git -C %s branch -d %s。\n' "$id" "$br" "$wt" "$ROOT" "$wt" "$ROOT" "$br"
-    elif [ "$dirty" -gt 0 ];          then printf 'dev\t%s\t%s 有 %s 個未 commit 的改動（main 之後 %s 個 commit）。下一步：完成開發後 git -C %s commit。\n' "$id" "$wt" "$dirty" "$n" "$wt"
+      printf 'cleanup\t%s\t分支 %s 已在 develop 中，但 worktree %s 未移除。下一步：git -C %s worktree remove %s && git -C %s branch -d %s。\n' "$id" "$br" "$wt" "$ROOT" "$wt" "$DEV" "$br"
+    elif [ "$dirty" -gt 0 ];          then printf 'dev\t%s\t%s 有 %s 個未 commit 的改動（develop 之後 %s 個 commit）。下一步：完成開發後 git -C %s commit（訊息含 %s）。\n' "$id" "$wt" "$dirty" "$n" "$wt" "$id"
     elif ! in_wt "$wt" "$tr";          then printf 'test\t%s\t%s 沒有 %s。下一步：Bash 跑 cargo build/test --workspace，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$tr" "$wt" "$tr"
     elif ! in_wt "$wt" "$qa";          then printf 'qa\t%s\t%s 沒有 %s。下一步：逐項對照交接單驗收條件，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$qa" "$wt" "$qa"
-    else printf 'merge\t%s\t報告齊全但分支 %s 未 merge。下一步：git -C %s rebase main → cargo build/test → git -C %s merge --ff-only %s → worktree remove → branch -d。\n' "$id" "$br" "$wt" "$ROOT" "$br"
+    else printf 'merge\t%s\t報告齊全但分支 %s 未合入 develop。下一步：git -C %s rebase develop → cargo build --workspace → git -C %s merge --ff-only %s → git -C %s worktree remove %s → git -C %s branch -d %s（不合 main、不寫 release）。\n' "$id" "$br" "$wt" "$DEV" "$br" "$ROOT" "$wt" "$DEV" "$br"
     fi
   elif git -C $ROOT branch --list "$id-*" | grep -q .; then
-    printf 'cleanup\t%s\tworktree 已移除但分支 %s 仍在。下一步：確認已 merge 後 git -C %s branch -d。\n' "$id" "$(git -C $ROOT branch --list "$id-*" | tr -d ' *' | head -1)" "$ROOT"
-  elif ! on_main "$tr" || ! on_main "$qa"; then
-    printf 'start\t%s\t沒有 worktree／分支，main 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s main，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
-  elif [ ! -f "$rel" ]; then
-    printf 'release\t%s\t已 merge，但 %s 不存在。下一步：用 Write 寫該檔（main hash、變更摘要、兩份報告絕對路徑），ls 確認後 herdr agent prompt wD:pZ。\n' "$id" "$rel"
-  elif ! release_received "$rel"; then
-    printf 'release\t%s\t%s 已寫好，但 platform 沒有收到。下一步：Bash 執行 herdr agent prompt wD:pZ "請執行 %s"，貼回傳 JSON。\n' "$id" "$rel" "$rel"
+    printf 'cleanup\t%s\tworktree 已移除但分支 %s 仍在。下一步：確認已合入 develop 後 git -C %s branch -d。\n' "$id" "$(git -C $ROOT branch --list "$id-*" | tr -d ' *+' | head -1)" "$DEV"
+  elif ! on_dev "$tr" || ! on_dev "$qa"; then
+    printf 'start\t%s\t沒有 worktree／分支，develop 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s develop，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   else
-    printf 'done\t%s\t已 merge、worktree/分支已清理、platform 已收到 %s。\n' "$id" "$rel"
+    printf 'done\t%s\t已合入 develop、worktree/分支已清理；由 integrate.sh 批次 build/test 後合回 main 並部署。\n' "$id"
   fi
 }
 

@@ -2,7 +2,7 @@
 # 每日稽核：backlog 標 Done 的 swe 任務，逐項以事實核對（不採信回報）。
 # 範圍：Status=Done 且 handoff/ 有 <ID>-*swe-N.md、交接單建立於新流程（2026-12-03）之後。
 # 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates 或舊名 oh-my-moda/crates）②main 有 docs/test-reports/<ID>.md
-#       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤release 交接單存在且 platform 已收到
+#       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤經整合：main 上 docs/integration/*.md 列有此 ID（2026-12-05 前的任務：release 交接單存在且 platform 已收到）
 #       ⑥~/.local/state/oh-my-moda/deployed.json 記錄的部署 hash 包含該 ID 最後的程式碼 commit
 #       ⑦PM 驗收檔 docs/acceptance/<ID>.md 在 main（AGENTS.md §4.2 C）
 # 另：每次隨機抽 1 個未抽過的 Done 任務記入 qa-sample.log，由推進器推 lead 做獨立 QA 抽審（§4.2 D）。
@@ -23,7 +23,8 @@ for id in $ids; do
   on_main "docs/test-reports/$id.md"; c2=$?
   on_main "docs/qa/$id.md"; c3=$?
   left=$(grep -E "^$id-" <<<"$branches" | tr '\n' ' '); [ -z "$left" ]; c4=$?
-  rel=$HANDOFF_DIR/$id-release.md; [ -f "$rel" ] && release_received "$rel"; c5=$?
+  rel=$HANDOFF_DIR/$id-release.md
+  { git -C $ROOT grep -qw -- "$id" main -- "$RS/docs/integration" 2>/dev/null || { [ -f "$rel" ] && release_received "$rel"; }; }; c5=$?
   is_deployed "$id"; c6=$?
   accepted "$id"; c7=$?
   s=$((c1+c2+c3+c4+c5+c6)); [ $s -gt 0 ] && bad=$((bad+1))   # ⑦未驗收由推進器推 PM，不計入
@@ -33,7 +34,7 @@ done
 
 { echo "# Done 稽核（$(date '+%F %T')，main $(git -C $ROOT rev-parse --short main)）"
   echo; echo "不一致項目（①～⑥）：$bad；⑦待 PM 驗收由推進器處理"; echo
-  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤release 已送達 platform | ⑥已部署（deployed.json 含此 commit） | ⑦PM 驗收 |"
+  echo "| ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤已整合（或舊流程 release 已送達） | ⑥已部署（deployed.json 含此 commit） | ⑦PM 驗收 |"
   echo "|---|---|---|---|---|---|---|---|"; printf '%s' "$rows"; } > "$OUT"
 cat "$OUT"
 
