@@ -50,7 +50,7 @@
 | SA-033 | Self-hosted environment | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-033-environment.md |
 | SA-034 | Maximum budget | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
 | SA-035 | Agent specification | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-035-agent.md |
-| SA-036 | Background mode | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-036-background.md |
+| SA-036 | Background mode | In Progress | Medium | lead (flow line) | 事實核對：main 無 SA-036 程式碼、無 test-reports/SA-036.md；恢復分支 SA-036-recovered（6910d89）待新 swe 接續：測試→QA→merge→release |
 | SA-037 | Startup file download | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
 | SA-038 | Fork session | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-038-fork-session.md |
 | SA-039 | Forward subagent text | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
