@@ -39,6 +39,15 @@ pub struct LoadedPluginSet {
     _tempdir: Option<tempfile::TempDir>,
 }
 
+impl Clone for LoadedPluginSet {
+    fn clone(&self) -> Self {
+        LoadedPluginSet {
+            skills: self.skills.clone(),
+            _tempdir: None, // Don't preserve tempdir for clones used in temporary agents
+        }
+    }
+}
+
 const SKILL_MD: &str = "SKILL.md";
 
 fn is_zip_path(path: &Path) -> bool {

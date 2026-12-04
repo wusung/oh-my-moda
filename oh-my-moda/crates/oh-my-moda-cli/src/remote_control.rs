@@ -169,10 +169,16 @@ async fn handle_connection(
                     }
                 } else {
                     // Handle regular input with agent
-                    let agent = {
+                    // Create a new agent instance for this request to avoid holding lock across await
+                    let settings = {
                         let agent_lock = agent_clone.lock().unwrap();
-                        (*agent_lock).clone()
-                    }; // agent_lock is dropped here
+                        agent_lock.settings.clone()
+                    };
+                    let model = {
+                        let agent_lock = agent_clone.lock().unwrap();
+                        agent_lock.model.clone()
+                    };
+                    let agent = Agent::new(model, settings);
                     match agent.run(input.to_string(), None).await {
                         Ok(output) => output,
                         Err(e) => format!("Error: {}", e),

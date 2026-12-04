@@ -314,13 +314,28 @@ impl Agent {
         // Extract what we need from self while holding the lock
         let config = self.skill_manager.config.clone();
         let mut skill_manager = std::mem::replace(&mut self.skill_manager, SkillManager::new(config));
+        let agent_model = self.model.clone();
+        let agent_settings = self.settings.clone();
+        let agent_subagent_manager = self.subagent_manager.clone();
+        let agent_loaded_plugins = self.loaded_plugins.clone();
 
-        // Call the skill manager (this is the async part)
-        let result = skill_manager.handle_slash_command(input, self).await;
+        let result = {
+            let fut = async {
+                // Create a temporary agent with the cloned components
+                let mut temp_agent = Agent::new(agent_model, agent_settings);
+                temp_agent.subagent_manager = agent_subagent_manager;
+                temp_agent.loaded_plugins = agent_loaded_plugins;
+
+                // Now call the skill manager's handle_slash_command with our temporary agent
+                skill_manager.handle_slash_command(input, &mut temp_agent).await
+            };
+
+            fut.await?
+        };
 
         // Put the skill manager back
         self.skill_manager = skill_manager;
-        result
+        Ok(result)
     }
 
     /// Set forwarding target for a subagent.

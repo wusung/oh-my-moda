@@ -439,17 +439,27 @@ impl SlashCommandHandler {
     ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
-        // Delegate to the agent's handle_slash_command method.
-        if let Some(result) = {
-            let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
-            match agent_lock.handle_slash_command(input).await? {
-                Some(r) => Some(r),
-                None => None,
-            }
-        } {
-            Ok(result)
-        } else {
-            Err(format!("Unknown slash command: {}", input).into())
+        // Extract what we need from the agent while holding the lock
+        let (model, settings, subagent_manager, loaded_plugins) = {
+            let agent_lock = agent_clone.lock().expect("Failed to lock agent");
+            (
+                agent_lock.model.clone(),
+                agent_lock.settings.clone(),
+                agent_lock.subagent_manager.clone(),
+                agent_lock.loaded_plugins.clone(),
+            )
+        }; // lock is dropped here
+
+        // Create a temporary agent for handling the command
+        let mut temp_agent = Agent::new(model, settings);
+        temp_agent.subagent_manager = subagent_manager;
+        temp_agent.loaded_plugins = loaded_plugins;
+
+        // Delegate to the temporary agent's handle_slash_command method.
+        let result = temp_agent.handle_slash_command(input).await?;
+        match result {
+            Some(r) => Ok(r),
+            None => Err(format!("Unknown slash command: {}", input).into()),
         }
     }
 }
