@@ -76,13 +76,56 @@ enum Commands {
     },
 }
 
-#[tokio::main]
-async fn main() {
+fn main() {
     let args = Args::parse();
 
     if args.background {
-        println!("Background mode started");
+        use std::io::Write as _;
+
+        // Machine-readable stdout (subcommand path) keeps stdout clean; banner goes to stderr.
+        if args.command.is_some() {
+            eprintln!("Background mode started");
+        } else {
+            println!("Background mode started");
+            let _ = std::io::stdout().flush();
+        }
+
+        use daemonize::{Daemonize, Stdio};
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let _ = std::fs::create_dir_all(cwd.join("logs"));
+        let daemon = match std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(cwd.join("logs").join("omd.log"))
+        {
+            Ok(log_file) => Daemonize::new().stderr(Stdio::from(log_file)),
+            Err(_) => Daemonize::new(),
+        }
+        // Unique pid file per invocation: a shared fixed path makes concurrent
+        // invocations fail the lock (ENOLCK), which silently killed the grandchild.
+        .pid_file(cwd.join("logs").join(format!("omd-{}.pid", std::process::id())))
+        .chown_pid_file(true)
+        .working_directory(&cwd)
+        .umask(0o027)
+        // stdout is inherited so the daemon's stdout matches non-background output (AC-036-01);
+        // stdin goes to /dev/null (built-in) and stderr to logs/omd.log.
+        .stdout(Stdio::keep());
+
+        match daemon.start() {
+            // Parent process exits inside start(); the grandchild continues into async_main.
+            Ok(_) => {}
+            Err(e) => {
+                eprintln!("Failed to daemonize: {}", e);
+                std::process::exit(1);
+            }
+        }
     }
+
+    let runtime = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
+    runtime.block_on(async_main(args));
+}
+
+async fn async_main(args: Args) {
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
