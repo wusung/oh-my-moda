@@ -1,6 +1,6 @@
 use oh_my_omda_model::traits::{Model, Generation, ToolCall};
 use crate::tool::Tool;
-use oh_my_omda_config::settings::{PermissionMode, Settings};
+use oh_my_omda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -105,6 +105,19 @@ impl AgenticLoop {
 
     /// Prompt the user for permission to execute a tool
     async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
+        // Permission prompts target selects who answers the prompt.
+        match self.settings.permissions.prompts {
+            PermissionPrompts::Auto => {
+                println!("\nPermission auto-approved (--permission-prompts auto): {}", description);
+                return Ok(true);
+            }
+            PermissionPrompts::Deny => {
+                eprintln!("\nPermission auto-denied (--permission-prompts deny): {}", description);
+                return Ok(false);
+            }
+            PermissionPrompts::User => {}
+        }
+
         loop {
             // Prompt the user
             println!("\nPermission required for: {}", description);
@@ -113,11 +126,21 @@ impl AgenticLoop {
 
             // Read user input
             let _ = std::io::stdout().flush();
-            let input = tokio::task::spawn_blocking(move || {
+            let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
                 let mut input = String::new();
-                std::io::stdin().read_line(&mut input).unwrap_or(0);
-                input.trim().to_lowercase()
+                let n = std::io::stdin().read_line(&mut input)?;
+                Ok((n, input))
             }).await?;
+
+            // EOF on stdin (non-interactive environments) defaults to deny.
+            let input = match read_result {
+                Ok((0, _)) => {
+                    eprintln!("stdin closed; denying permission by default");
+                    return Ok(false);
+                }
+                Ok((_, input)) => input.trim().to_lowercase(),
+                Err(_) => return Ok(false),
+            };
 
             match input.as_str() {
                 "y" | "yes" => return Ok(true),
@@ -641,5 +664,52 @@ mod tests {
         // Test unknown tool description
         let desc = loop_.get_tool_description("unknown_tool", &json!({}));
         assert_eq!(desc, "Execute tool: unknown_tool");
+    }
+
+    #[tokio::test]
+    async fn test_permission_prompts_auto_approves() {
+        let tools = HashMap::new();
+        let mut settings = Settings::default();
+        settings.permissions.prompts = PermissionPrompts::Auto;
+        let settings = Arc::new(settings);
+        let mock_model = MockModel {
+            responses: vec![],
+            call_count: AtomicUsize::new(0),
+        };
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+
+        // Auto target: prompt is answered without any stdin interaction
+        assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn test_permission_prompts_deny_denies() {
+        let tools = HashMap::new();
+        let mut settings = Settings::default();
+        settings.permissions.prompts = PermissionPrompts::Deny;
+        let settings = Arc::new(settings);
+        let mock_model = MockModel {
+            responses: vec![],
+            call_count: AtomicUsize::new(0),
+        };
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+
+        // Deny target: prompt is denied without any stdin interaction
+        assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    }
+
+    #[test]
+    fn test_permission_prompts_from_str_value() {
+        assert_eq!(PermissionPrompts::from_str_value("user").unwrap(), PermissionPrompts::User);
+        assert_eq!(PermissionPrompts::from_str_value("auto").unwrap(), PermissionPrompts::Auto);
+        assert_eq!(PermissionPrompts::from_str_value("deny").unwrap(), PermissionPrompts::Deny);
+        // Case-insensitive
+        assert_eq!(PermissionPrompts::from_str_value("AUTO").unwrap(), PermissionPrompts::Auto);
+        // Invalid value rejected with a helpful message
+        let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
+        assert!(err.contains("bogus"));
+        assert!(err.contains("user"));
+        assert!(err.contains("auto"));
+        assert!(err.contains("deny"));
     }
 }

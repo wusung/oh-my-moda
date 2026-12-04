@@ -57,6 +57,9 @@ pub struct PermissionsSettings {
     /// Permission mode for the agent.
     #[serde(default)]
     pub mode: PermissionMode,
+    /// Who answers permission prompts for the agent.
+    #[serde(default)]
+    pub prompts: PermissionPrompts,
     /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
     pub allow: Vec<String>,
     /// List of denied commands.
@@ -93,6 +96,59 @@ pub enum PermissionMode {
     BypassPermissions,
     /// DontAsk (legacy name).
     DontAsk,
+}
+
+/// Who answers permission prompts for the agent.
+///
+/// This is independent of [`PermissionMode`]: the mode decides *whether* a
+/// prompt is needed; this setting decides *who answers* that prompt.
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum PermissionPrompts {
+    /// Interactively ask the user to approve or deny (default).
+    #[default]
+    User,
+    /// Automatically approve permission prompts without asking.
+    Auto,
+    /// Automatically deny permission prompts without asking.
+    Deny,
+}
+
+impl PermissionPrompts {
+    /// All valid target values, in canonical order.
+    pub const ALL: [PermissionPrompts; 3] = [
+        PermissionPrompts::User,
+        PermissionPrompts::Auto,
+        PermissionPrompts::Deny,
+    ];
+
+    /// Parse a target value (case-insensitive). Returns `Err` with a message listing valid values.
+    pub fn from_str_value(value: &str) -> Result<Self, String> {
+        match value.to_ascii_lowercase().as_str() {
+            "user" => Ok(PermissionPrompts::User),
+            "auto" => Ok(PermissionPrompts::Auto),
+            "deny" => Ok(PermissionPrompts::Deny),
+            other => Err(format!(
+                "invalid permission-prompts target '{}': expected one of 'user', 'auto', 'deny'",
+                other
+            )),
+        }
+    }
+
+    /// Canonical string form used for parsing and display.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            PermissionPrompts::User => "user",
+            PermissionPrompts::Auto => "auto",
+            PermissionPrompts::Deny => "deny",
+        }
+    }
+}
+
+impl std::fmt::Display for PermissionPrompts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 
 /// Skills configuration
@@ -245,5 +301,31 @@ mod tests {
         assert_eq!(settings.model_name(), "moda");
         assert!(settings.model_endpoint().is_none());
         assert!(settings.model_api_key().is_none());
+        assert_eq!(settings.permissions.prompts, PermissionPrompts::User);
+    }
+
+    #[test]
+    fn test_permission_prompts_deserialize() {
+        let settings: Settings = serde_json::from_str(r#"{"permissions":{"prompts":"deny","allow":[],"deny":[]}}"#).unwrap();
+        assert_eq!(settings.permissions.prompts, PermissionPrompts::Deny);
+
+        let settings: Settings = serde_json::from_str(r#"{"permissions":{"prompts":"auto","allow":[],"deny":[]}}"#).unwrap();
+        assert_eq!(settings.permissions.prompts, PermissionPrompts::Auto);
+
+        // Absent key falls back to the default
+        let settings: Settings = serde_json::from_str(r#"{"permissions":{"allow":[],"deny":[]}}"#).unwrap();
+        assert_eq!(settings.permissions.prompts, PermissionPrompts::User);
+
+        // Invalid value is rejected at the serde layer
+        assert!(serde_json::from_str::<Settings>(r#"{"permissions":{"prompts":"bogus"}}"#).is_err());
+    }
+
+    #[test]
+    fn test_permission_prompts_from_str_value() {
+        assert_eq!(PermissionPrompts::from_str_value("user").unwrap(), PermissionPrompts::User);
+        assert_eq!(PermissionPrompts::from_str_value("AUTO").unwrap(), PermissionPrompts::Auto);
+        assert_eq!(PermissionPrompts::from_str_value("Deny").unwrap(), PermissionPrompts::Deny);
+        let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
+        assert!(err.contains("user") && err.contains("auto") && err.contains("deny"));
     }
 }

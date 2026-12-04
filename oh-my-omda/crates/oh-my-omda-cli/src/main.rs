@@ -1,7 +1,7 @@
 use clap::{Parser, CommandFactory};
 use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_agent::slash_commands::SlashCommandHandler;
-use oh_my_omda_config::settings::Settings;
+use oh_my_omda_config::settings::{PermissionPrompts, Settings};
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
 use oh_my_omda_agent::subagent::IsolationMode;
@@ -175,6 +175,24 @@ struct Args {
     /// Treat --agents as a file path
     #[clap(long, action = clap::ArgAction::SetTrue)]
     agents_file: bool,
+
+    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny)
+    #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
+    permission_prompts: Option<PermissionPrompts>,
+}
+
+/// Parse the --permission-prompts value. Returns an error listing valid values on failure.
+fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
+    PermissionPrompts::from_str_value(s)
+}
+
+/// Load settings and apply CLI overrides (e.g. --permission-prompts).
+fn load_settings(permission_prompts: Option<PermissionPrompts>) -> Settings {
+    let mut settings = Settings::load().expect("Failed to load settings");
+    if let Some(prompts) = permission_prompts {
+        settings.permissions.prompts = prompts;
+    }
+    settings
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -259,7 +277,7 @@ async fn async_main(args: Args) {
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            let settings = Settings::load().expect("Failed to load settings");
+            let settings = load_settings(args.permission_prompts);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -275,7 +293,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            let settings = Settings::load().expect("Failed to load settings");
+            let settings = load_settings(args.permission_prompts);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -309,7 +327,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
-            let settings = Settings::load().expect("Failed to load settings");
+            let settings = load_settings(args.permission_prompts);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -441,7 +459,7 @@ async fn interactive_loop() {
     println!("Starting interactive session. Type /help for available commands.");
 
     let args = Args::parse();
-    let settings = Settings::load().expect("Failed to load settings");
+    let settings = load_settings(args.permission_prompts);
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -454,7 +472,7 @@ async fn interactive_loop() {
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        Settings::load().expect("Failed to load settings"),
+        load_settings(args.permission_prompts),
         subagent_manager,
         agent.clone(),
     );
