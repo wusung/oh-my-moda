@@ -65,7 +65,7 @@
 | SA-048 | Remote control prefix | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-048-remote-control-prefix.md |
 | SA-049 | Replay user messages | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-049-replay-user-messages.md |
 | SA-050 | Restricted mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-050-restricted.md |
-| SA-051 | Safe mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-051-safe-mode.md
+| SA-051 | Safe mode | Done | Medium | lead (flow line) | REQ-051-safe-mode.md（merged 3f95f45；deployed omd @ 3f95f45，DEPLOY PASS 2026-12-04 16:42）。證據：docs/test-reports/SA-051.md、docs/qa/SA-051.md、docs/safe-mode.md |
 | SA-052 | Strict MCP config | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-052-strict-mcp-config.md
 | SA-053 | Teleport | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-053-teleport.md
 | SA-054 | Tmux | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-054-tmux.md
