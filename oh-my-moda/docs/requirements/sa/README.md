@@ -104,3 +104,4 @@
 | 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執行上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-090-schedule-cloud-tasks |
 | 完成條件迴圈 (/goal) | 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 | REQ-091-goal |
 | 會話摘要 (/recap) | 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 | REQ-092-session-recap |
+| 成品分享 (Artifacts) | 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 | REQ-093-artifacts |
