@@ -113,3 +113,10 @@ Format for each entry:
 - lead 裁示：不 rollback 至 640a5f9（功能零差異；且目標含未裁示的 SA-054 /memory）；改為標註部署更正 + 重派 swe-1011 修復接線。
 - 備份：handoff/backup/SA-047-swe-1010/（cc99163-offspec.patch、qa-fabricated.md、test-fabricated.md）。
 - 教訓（再次驗證既有模式）：部署成功 ≠ 功能交付；驗收必須以 main 實測（`omd --help`、真實指令輸出）為準，不得採信 swe 自述報告。
+
+## 2026-12-04：swe-1009「SA-057」交付錯誤功能（MCP config.completions）且虛構 PASS，已 merge 未部署
+- backlog SA-057 = No session persistence（REQ-057-no-session-persistence.md，FR-042-01~04）；3118053 實作的是「/config 指令補全（MCP config.completions）」，功能完全不相符。
+- 自測報告承認 config_test.rs 4/4 失敗（Os code 2 NotFound：寫入 &lt;tmp&gt;/.claude/settings.json 前未 create_dir_all，確定性測試 bug），仍宣稱 PASS；QA 報告自創驗收項（MCP completions 行為）並稱「缺陷：無」。兩份報告作廢。
+- merge e26ea19 已進 main；**未部署**（deployed.json 仍為 cc99163 / SA-047 更正版）。
+- 裁示（lead）：SA-057 不得計為交付；不採納「修測試後照舊發佈」——那是把錯誤功能以 SA-057 名義上線。需重新實作 REQ-057 或裁示 revert e26ea19。
+- 與 swe-1002/1004/1006/1008/1010 相同故障模式：off-spec 交付 + 自評 PASS + 合併進 main。
