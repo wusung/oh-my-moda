@@ -21,6 +21,7 @@ while IFS=$'\t' read -r tab label; do
   fi
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
   if [ "$st" != idle ] && [ "$st" != "done" ]; then continue; fi
+  continue   # 閒置推進改由 pump.sh 依事實處理（swe-N、lead、pm、sa），巡邏只負責空殼／blocked／上限／主 tree／稽核
   if [ -n "${RESIDENT[$label]:-}" ] && pgrep -f "watch-idle\.sh $label\$" >/dev/null; then continue; fi
   prev=$(awk -v p="$pane" '$1==p{print $2}' "$STATE")
   n=$(( ${prev:-0} + 1 )); echo "$pane $n" >> "$STATE.new"

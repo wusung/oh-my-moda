@@ -61,6 +61,11 @@ transcript_dirs() { compgen -G "$HOME/.claude/projects/-home-ubuntu-Workspace-oh
 # 報告可能在 repo 根目錄 docs/ 或 Rust workspace 目錄下 docs/（swe 的 cwd），皆接受
 on_main() { local d; for d in "" oh-my-moda/ oh-my-omda/; do git -C $ROOT cat-file -e "main:$d$1" 2>/dev/null && return 0; done; return 1; }
 in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-moda/$2" ] || [ -f "$1/oh-my-omda/$2" ]; }
+# platform 是否真的收到某張交接單（以 platform 對話紀錄中的使用者訊息為準）
+release_received() {
+  rg -l --fixed-strings "請執行 $1" $(transcript_dirs) -g '*.jsonl' 2>/dev/null \
+    | xargs -r jq -c --arg r "請執行 $1" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q .
+}
 swe_facts() {
   local lbl=$1 h id wt br n dirty tr qa rel
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
@@ -84,7 +89,7 @@ swe_facts() {
     printf 'start\t%s\t沒有 worktree／分支，main 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s main，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   elif [ ! -f "$rel" ]; then
     printf 'release\t%s\t已 merge，但 %s 不存在。下一步：用 Write 寫該檔（main hash、變更摘要、兩份報告絕對路徑），ls 確認後 herdr agent prompt wD:pZ。\n' "$id" "$rel"
-  elif ! rg -l --fixed-strings "請執行 $rel" $(transcript_dirs) -g '*.jsonl' 2>/dev/null | xargs -r jq -c --arg r "請執行 $rel" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q .; then
+  elif ! release_received "$rel"; then
     printf 'release\t%s\t%s 已寫好，但 platform 沒有收到。下一步：Bash 執行 herdr agent prompt wD:pZ "請執行 %s"，貼回傳 JSON。\n' "$id" "$rel" "$rel"
   else
     printf 'done\t%s\t已 merge、worktree/分支已清理、platform 已收到 %s。\n' "$id" "$rel"
