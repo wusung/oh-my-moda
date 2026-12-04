@@ -18,6 +18,9 @@ pub struct SessionRecord {
     /// Optional PR identifier (canonical form: "123" or "https://github.com/<owner>/<repo>/pull/123").
     #[serde(default)]
     pub pr: Option<String>,
+    /// Optional display name for the session.
+    #[serde(default)]
+    pub name: Option<String>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -190,6 +193,7 @@ impl SessionStore {
                 last_used_unix: now,
                 runs: 1,
                 pr: None,
+                name: None,
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;

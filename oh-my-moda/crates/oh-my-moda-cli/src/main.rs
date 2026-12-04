@@ -16,6 +16,8 @@ use std::sync::Arc;
 use serde_json;
 use std::io::{self, Read, Write};
 
+const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
+
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
 /// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
 /// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
@@ -215,6 +217,10 @@ pub struct Args {
     /// Use a specific session ID (UUID). If it does not exist, a new session is created with that ID.
     #[arg(long, value_name = "UUID")]
     session_id: Option<String>,
+
+    /// Set the session display name
+    #[arg(long)]
+    name: Option<String>,
 
     /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
     #[arg(long, action = clap::ArgAction::SetTrue)]
@@ -680,26 +686,60 @@ async fn async_main(args: Args) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
-                    Ok((record, created)) => {
-                        if created {
-                            eprintln!("Session: {} (created)", record.id);
-                        } else {
-                            eprintln!("Session: {} (loaded)", record.id);
+                    Ok((mut record, created)) => {
+                        // Apply --name and --pr
+                        let mut modified = false;
+                        if let Some(name) = &args.name {
+                            if record.name != Some(name.clone()) {
+                                record.name = Some(name.clone());
+                                modified = true;
+                            }
+                            // Set terminal title to session name
+                            print!("\x1b]0;{}\x1b\\", name);
+                            let _ = io::stdout().flush();
                         }
                         if let Some(pr_raw) = args.pr.as_deref() {
                             match SessionStore::normalize_pr(pr_raw) {
                                 Ok(canonical) => {
-                                    if let Err(e) = store.set_pr(&id, &canonical) {
-                                        eprintln!("Error: {}", e);
-                                        std::process::exit(1);
-                                    }
-                                    eprintln!("Session: {} tagged with PR {}", id, canonical);
+                                    record.pr = Some(canonical);
+                                    modified = true;
                                 }
                                 Err(_) => {
                                     eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", pr_raw);
                                     std::process::exit(2);
                                 }
                             }
+                        }
+                        // Save if modified or if it was a newly created session
+                        if modified || created {
+                            let serialized = serde_json::to_string_pretty(&record)
+                                .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                            match serialized {
+                                Ok(s) => {
+                                    let dir = SessionStore::default_dir();
+                                    let path = dir.join(format!("{}.json", id));
+                                    match std::fs::write(&path, s) {
+                                        Ok(_) => {},
+                                        Err(e) => {
+                                            eprintln!("Error: {}", e);
+                                            std::process::exit(1);
+                                        }
+                                    }
+                                },
+                                Err(e) => {
+                                    eprintln!("Error: {}", e);
+                                    std::process::exit(1);
+                                }
+                            }
+                        }
+                        if created {
+                            eprintln!("Session: {} (created)", record.id);
+                        } else {
+                            eprintln!("Session: {} (loaded)", record.id);
+                        }
+                        if let Some(pr_raw) = args.pr.as_deref() {
+                            // We already normalized and set record.pr above, so we can just print
+                            eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
                         }
                     }
                     Err(e) => {
@@ -1267,6 +1307,50 @@ async fn async_main(args: Args) {
                 std::process::exit(0);
             } else if args.interactive {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
+                // Create/load default session for interactive mode when no session ID is specified
+                if args.session_id.is_none() {
+                    let store = SessionStore::with_default_dir();
+                    match store.load_or_create(DEFAULT_SESSION_UUID) {
+                        Ok((mut record, created)) => {
+                            // Apply --name if provided
+                            let mut modified = false;
+                            if let Some(name) = &args.name {
+                                record.name = Some(name.clone());
+                                modified = true;
+                            }
+                            // Save if modified or if it was a newly created session
+                            if modified || created {
+                                let serialized = serde_json::to_string_pretty(&record)
+                                    .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                match serialized {
+                                    Ok(s) => {
+                                        let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
+                                        match std::fs::write(&path, s) {
+                                            Ok(_) => {},
+                                            Err(e) => {
+                                                eprintln!("Error: {}", e);
+                                                std::process::exit(1);
+                                            }
+                                        }
+                                    },
+                                    Err(e) => {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                }
+                            }
+                            // Set terminal title
+                            if let Some(name) = &args.name {
+                                print!("\x1b]0;{}\x1b\\", name);
+                                let _ = io::stdout().flush();
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
                 interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config).await;
             } else {
                 // Handle --replay-user-messages for non-interactive mode
@@ -1407,7 +1491,12 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 }
             }
         }
-        print!("> ");
+        // Show session name in prompt if set
+        if let Some(name) = &args.name {
+            print!("[{}] > ", name);
+        } else {
+            print!("> ");
+        }
         io::stdout().flush().unwrap();
 
         let mut input = String::new();
