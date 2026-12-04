@@ -35,6 +35,8 @@ pub struct Agent {
     pub loaded_plugins: Vec<LoadedPluginSet>,
     /// Whether to show prompt suggestions (from --prompt-suggestions)
     pub prompt_suggestions: bool,
+    /// MultiTool for executing multiple tools in one call
+    multi_tool: Option<Arc<MultiTool>>,
 }
 
 impl Agent {
@@ -55,6 +57,7 @@ impl Agent {
             default_agent_type: None,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
+            multi_tool: None,
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -191,8 +194,21 @@ impl Agent {
     }
 
     /// Register a tool with the agent.
-    pub fn register_tool<T: Tool + 'static>(&mut self, tool: T) {
+    pub fn register_tool<T: Tool + 'static>(&mut self, tool: T) -> &mut Self {
         self.tools.insert(tool.name().to_string(), Arc::new(tool));
+        // Rebuild MultiTool to include the newly registered tool
+        if let Some(multi_tool) = &self.multi_tool {
+            let tools: Vec<Arc<dyn Tool>> = self.tools.values().cloned().collect();
+            self.multi_tool = Some(Arc::new(MultiTool::new(tools)));
+        }
+        self
+    }
+
+    /// Register a MultiTool with the agent.
+    pub fn register_multi_tool(&mut self, multi_tool: MultiTool) -> &mut Self {
+        let tools: Vec<Arc<dyn Tool>> = self.tools.values().cloned().collect();
+        self.multi_tool = Some(Arc::new(MultiTool::new(tools)));
+        self
     }
 
     /// Get mutable reference to the tools map.
@@ -203,7 +219,11 @@ impl Agent {
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
+        let mut tools = self.tools.clone();
+        if let Some(multi_tool) = &self.multi_tool {
+            tools.insert("MultiTool".to_string(), multi_tool.clone());
+        }
+        let mut loop_ = AgenticLoop::new(self.model.clone(), tools, self.settings.clone());
 
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {

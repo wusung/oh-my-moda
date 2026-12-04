@@ -242,6 +242,10 @@ pub struct Args {
     #[arg(long, global = true)]
     project: Option<String>,
 
+    /// Multi-tool call JSON string (e.g., '[{"tool": "FsTool", "args": {...}}, ...]')
+    #[arg(long)]
+    multi: Option<String>,
+
     /// Start a remote control server (optionally with a session name; default name: "default")
     #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
     remote_control: Option<String>,
