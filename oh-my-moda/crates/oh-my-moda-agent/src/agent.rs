@@ -250,7 +250,7 @@ impl Agent {
 
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
-    pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
+    pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
             self.subagent_manager.get_agent_type(name).map(|at| {
@@ -311,11 +311,14 @@ impl Agent {
 
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
-        // Swap the skill manager out so `handle_slash_command` can borrow `&mut self`,
-        // then swap it back so loaded skills persist across commands.
+        // Extract what we need from self while holding the lock
         let config = self.skill_manager.config.clone();
         let mut skill_manager = std::mem::replace(&mut self.skill_manager, SkillManager::new(config));
+
+        // Call the skill manager (this is the async part)
         let result = skill_manager.handle_slash_command(input, self).await;
+
+        // Put the skill manager back
         self.skill_manager = skill_manager;
         result
     }

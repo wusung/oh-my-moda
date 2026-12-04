@@ -410,6 +410,7 @@ impl SkillManager {
     }
 }
 
+#[derive(Clone)]
 pub struct SlashCommandHandler {
     agent: Arc<Mutex<Agent>>,
 }

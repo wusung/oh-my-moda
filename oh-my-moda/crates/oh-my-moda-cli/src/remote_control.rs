@@ -5,15 +5,21 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use anyhow::{bail, Context, Result};
 use log::{error, info};
+use oh_my_moda_agent::agent::Agent;
+use oh_my_moda_agent::loop_::AgenticLoop;
+use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_model::moda::ModaModel;
+use std::sync::{Arc, Mutex};
 
 /// Load authorized remote-control keys.
 ///
-/// Sources (in priority order):
-///   1. `OMD_REMOTE_KEYS` environment variable, comma-separated
-///   2. `~/.config/ommd/remote-authorized-keys`, one key per line (`#` comments allowed)
-///
-/// Returns an empty vec when no keys are configured; callers must treat that
-/// as "fail closed" (refuse to serve), never as "allow everyone".
+// Sources (in priority order):
+//   1. `OMD_REMOTE_KEYS` environment variable, comma-separated
+//   2. `~/.config/ommd/remote-authorized-keys`, one key per line (`#` comments allowed)
+//
+// Returns an empty vec when no keys are configured; callers must treat that
+// as "fail closed" (refuse to serve), never as "allow everyone".
 pub fn load_authorized_keys() -> Vec<String> {
     if let Ok(v) = std::env::var("OMD_REMOTE_KEYS") {
         let keys: Vec<String> = v
@@ -40,9 +46,9 @@ pub fn load_authorized_keys() -> Vec<String> {
 }
 
 /// Remote control server. Speaks a minimal line-based protocol:
-///   client -> `AUTH <key>\n`
-///   server -> `OK <session_name>\n` or `UNAUTHORIZED\n` (then closes)
-///   then bidirectional echo of raw bytes until either side disconnects.
+//   client -> `AUTH <key>\n`
+//   server -> `OK <session_name>\n` or `UNAUTHORIZED\n` (then closes)
+//   then agent-mediated interaction until either side disconnects.
 pub struct RemoteControlServer {
     listener: TcpListener,
     authorized_keys: Vec<String>,
@@ -87,7 +93,7 @@ impl RemoteControlServer {
     }
 }
 
-/// Handle a single connection: authenticate first, then echo.
+/// Handle a single connection: authenticate first, then interact with agent.
 async fn handle_connection(
     socket: TcpStream,
     authorized_keys: Vec<String>,
@@ -118,15 +124,80 @@ async fn handle_connection(
         .write_all(format!("OK {}\n", session_name).as_bytes())
         .await?;
 
-    // --- Authenticated: echo loop ---
-    let mut buf = [0u8; 4096];
+    // --- Authenticated: agent interaction loop ---
+    // Load settings and create agent for this connection
+    let settings = Arc::new(Settings::load_with_safe_mode(false).expect("Failed to load settings"));
+    let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+    let api_key = settings.model_api_key();
+    let model = Arc::new(ModaModel::new(endpoint, api_key));
+    let agent = Arc::new(Mutex::new(Agent::new(model, settings.clone())));
+
+    // Create slash command handler
+    let slash_handler = SlashCommandHandler::new(
+        agent.lock().unwrap().model.as_ref(),
+        (*settings).clone(),
+        agent.lock().unwrap().subagent_manager.clone(),
+        agent.clone(),
+    );
+
+    // Interaction loop
     loop {
-        let n = reader.read(&mut buf).await?;
-        if n == 0 {
-            info!("Connection closed");
-            break;
+        // Read input from client
+        let mut input = String::new();
+        match reader.read_line(&mut input).await {
+            Ok(0) => {
+                // Client disconnected
+                info!("Client disconnected");
+                break;
+            }
+            Ok(_) => {
+                // Process input
+                let input = input.trim();
+                if input.is_empty() {
+                    continue;
+                }
+
+                // Clone the agent Arc for use in the async block
+                let agent_clone = agent.clone();
+                let slash_handler_clone = slash_handler.clone();
+
+                let response = if input.starts_with('/') {
+                    // Handle slash command
+                    match slash_handler_clone.handle_command(input).await {
+                        Ok(output) => output,
+                        Err(e) => format!("Error: {}", e),
+                    }
+                } else {
+                    // Handle regular input with agent
+                    let agent = {
+                        let agent_lock = agent_clone.lock().unwrap();
+                        (*agent_lock).clone()
+                    }; // agent_lock is dropped here
+                    match agent.run(input.to_string(), None).await {
+                        Ok(output) => output,
+                        Err(e) => format!("Error: {}", e),
+                    }
+                };
+
+                // Send response to client
+                if let Err(e) = writer.write_all(response.as_bytes()).await {
+                    error!("Failed to write response: {}", e);
+                    break;
+                }
+                if let Err(e) = writer.write_all(b"\n").await {
+                    error!("Failed to write newline: {}", e);
+                    break;
+                }
+                if let Err(e) = writer.flush().await {
+                    error!("Failed to flush writer: {}", e);
+                    break;
+                }
+            }
+            Err(e) => {
+                error!("Error reading from client: {}", e);
+                break;
+            }
         }
-        writer.write_all(&buf[..n]).await?;
     }
 
     Ok(())
@@ -142,7 +213,7 @@ impl RemoteControlClient {
         Self { server_addr }
     }
 
-    /// Connect to the server, authenticate, and echo stdin/stdout.
+    /// Connect to the server, authenticate, and interact with agent.
     ///
     /// The client key is read from the `OMD_REMOTE_KEY` environment variable.
     pub async fn connect(&self) -> Result<()> {
@@ -177,14 +248,40 @@ impl RemoteControlClient {
             if n == 0 {
                 break; // stdin EOF
             }
-            writer.write_all(line.as_bytes()).await?;
-            let mut buf = [0u8; 4096];
-            let n = reader.read(&mut buf).await?;
-            if n == 0 {
+            let input = line.trim();
+
+            // Send input to server
+            if let Err(e) = writer.write_all(input.as_bytes()).await {
+                eprintln!("Failed to write to server: {}", e);
                 break;
             }
-            stdout.write_all(&buf[..n]).await?;
-            stdout.flush().await?;
+            if let Err(e) = writer.write_all(b"\n").await {
+                eprintln!("Failed to write newline: {}", e);
+                break;
+            }
+            if let Err(e) = writer.flush().await {
+                eprintln!("Failed to flush writer: {}", e);
+                break;
+            }
+
+            // Read response from server
+            let mut response_buffer = String::new();
+            match reader.read_line(&mut response_buffer).await {
+                Ok(0) => {
+                    // Server disconnected
+                    println!("Server disconnected");
+                    break;
+                }
+                Ok(_) => {
+                    let response = response_buffer.trim();
+                    println!("{}", response);
+                    stdout.flush().await?;
+                }
+                Err(e) => {
+                    eprintln!("Error reading from server: {}", e);
+                    break;
+                }
+            }
         }
 
         Ok(())
