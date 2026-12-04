@@ -13,7 +13,7 @@ use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
-use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
 /// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
