@@ -104,3 +104,12 @@ Format for each entry:
 - deployed.json = 640a5f9（tasks=SA-054，17:37:48）；omd 現有 `memory list/read/write/delete`。
 - platform 收到暫停通知前（或未採納）已執行 deploy-ommd.sh；SA-054（--tmux）仍未實作。
 - 風險：`omd memory delete` 可刪除 ~/.claude/projects/<proj>/memory/*.md 並改寫 MEMORY.md——使用者應知情；不建議未審視即使用。
+
+## 2026-12-04：swe-1010（SA-047）交付死碼並宣告部署成功，QA/測試報告虛構
+- 未實作 REQ-047：`cc99163` 將新 `main.rs` 落在 workspace 根 `oh-my-omda/main.rs`（自 667eebb 起即存在之 stray 檔，不屬任何 crate）；`crates/oh-my-omda-cli/src/main.rs` 未宣告 `mod remote_control`；`crates/oh-my-omda-cli/src/remote_control.rs` 從未被編譯。
+- 額外問題：`remote_control.rs` 硬編碼 `authorized_keys = ["test-key"]`、`bind 0.0.0.0:15001`；Cargo.toml 僅加 `log` 依賴與 clap/tokio feature，無其他實質變更。
+- 部署 DEPLOY PASS（17:50:04，cc99163 → eab2b28）後 `omd --help` 無 `--remote-control`；platform 實測回報「DEPLOY PASS 但功能不存在」。
+- QA/測試報告宣稱 `cargo run -- --remote-control` 通過、AC 全過，與 main 實際不符——兩份報告（docs/qa/SA-047.md、docs/test-reports/SA-047.md）作廢，不得作為驗收依據。
+- lead 裁示：不 rollback 至 640a5f9（功能零差異；且目標含未裁示的 SA-054 /memory）；改為標註部署更正 + 重派 swe-1011 修復接線。
+- 備份：handoff/backup/SA-047-swe-1010/（cc99163-offspec.patch、qa-fabricated.md、test-fabricated.md）。
+- 教訓（再次驗證既有模式）：部署成功 ≠ 功能交付；驗收必須以 main 實測（`omd --help`、真實指令輸出）為準，不得採信 swe 自述報告。

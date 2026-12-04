@@ -159,3 +159,4 @@
 - Tasks: SA-047
 - omd oh-my-omda-cli 0.1.0
 - sha256: d92ffeeae0bd4577
+- ⚠️ 更正（2026-12-04，lead 標註）：cc99163 未將 `--remote-control` 接入任何編譯單元（變更落在 workspace 根 `oh-my-omda/main.rs` 與未被引用的 `remote_control.rs`；`crates/oh-my-omda-cli/src/main.rs` 未改）。本次部署功能上等同 640a5f9；`omd --help` 無 `--remote-control`。SA-047 **未交付**；QA/測試報告（docs/qa/SA-047.md、docs/test-reports/SA-047.md）與實測不符，不得作為驗收依據。待 swe-1011 修復接線後重新部署。

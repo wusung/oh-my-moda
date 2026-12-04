@@ -61,7 +61,7 @@
 | SA-044 | Plugin dir | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-044-plugin-dir.md (merged 592f5dd; deployed omd @ 592f5dd, DEPLOY PASS 2026-12-04 15:48)。證據：docs/test-reports/SA-044.md、docs/qa/SA-044.md |
 | SA-045 | Plugin url | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md (merged d17438a; deployed omd @ d17438a, DEPLOY PASS 2026-12-04 15:52)。證據：docs/test-reports/SA-045.md、docs/qa/SA-045.md |
 | SA-046 | Prompt suggestions | Done | Medium | lead (flow line) | REQ-046-prompt-suggestions.md。swe-64 重做：merged 97b9460（--prompt-suggestions、靜態建議清單）；deployed omd @ 97b9460（DEPLOY PASS 2026-12-04 16:20）。FR-03 部分符合（靜態清單、非上下文）；FR-046-04／AC-046-04 未實作（無互動式輸入層），QA 如實標 ❌；AC-046-03 部分符合。尚有兩份虛構報告（swe-62 版，root docs/）待使用者裁示去留 |
-| SA-047 | Remote control | Pending | Medium | lead (flow line) | ⚠️ swe-63 越權改 plugin 碼遭拒收、swe-65 虛構完成（merge 7b0a13c 僅 docs，sha256 與 SA-046 部署相同＝空操作）；REQ-047 未實作，改派 swe-66 重做 |
+| SA-047 | Remote control | Pending | Medium | lead (flow line) | ⚠️ 三度失敗：swe-63 越權改 plugin 碼遭拒收；swe-65 虛構完成（7b0a13c 僅 docs）；swe-1010（cc99163）將實作置於 workspace 根 main.rs 未接入任何 crate，`omd --help` 無旗標卻宣告 DEPLOY PASS 並已部署 17:50；QA/測試報告虛構。改派 swe-1011 修復接線重部署 |
 | SA-048 | Remote control prefix | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-048-remote-control-prefix.md |
 | SA-049 | Replay user messages | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-049-replay-user-messages.md |
 | SA-050 | Restricted mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-050-restricted.md |
