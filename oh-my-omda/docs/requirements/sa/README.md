@@ -76,3 +76,4 @@
 | 背景會話管理子命令 (agents/attach/logs/stop/rm/respawn) | `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 | REQ-062-background-session-commands |
 | plugin 子命令 (plugin/plugins) | `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 | REQ-063-plugin-command |
 | 偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔） | `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 | REQ-017-debug |
+| 認證管理子命令 (auth) | `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 | REQ-064-auth-command |
