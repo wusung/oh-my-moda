@@ -88,6 +88,7 @@
 | SA-080 | AX screen reader | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-023-ax-screen-reader.md |
 | SA-081 | Fork session (resume) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-061-fork-session.md |
 | SA-082 | Background session commands | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-062-background-session-commands.md |
+| SA-083 | Plugin command family | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-063-plugin-command.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
 | T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
