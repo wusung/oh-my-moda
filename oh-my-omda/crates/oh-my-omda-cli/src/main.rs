@@ -137,7 +137,7 @@ enum SubagentCommands {
 
 #[derive(Debug, clap::Parser)]
 #[command(author, version, about, long_about = None)]
-struct Args {
+pub struct Args {
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -241,6 +241,10 @@ struct Args {
     /// Start a remote control server (optionally with a session name; default name: "default")
     #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
     remote_control: Option<String>,
+
+    /// Prefix for auto-generated remote control session names (e.g., "test-" → "test-<suffix>")
+    #[arg(long, value_name = "PREFIX")]
+    pub remote_control_session_name_prefix: Option<String>,
 
     /// Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMD_REMOTE_KEY
     #[arg(long, value_name = "ADDR")]
@@ -537,7 +541,7 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
-    // REQ-047: remote control server/client. Fail closed when no authorized keys are configured.
+    // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();
         if authorized_keys.is_empty() {
@@ -551,8 +555,37 @@ async fn async_main(args: Args) {
                 eprintln!("Error: invalid OMD_REMOTE_BIND: {}", e);
                 std::process::exit(1);
             });
-        let log_name = session_name.clone();
-        match RemoteControlServer::new(bind_addr, authorized_keys, session_name).await {
+
+        // Generate session name: use explicit NAME if given, otherwise apply prefix if specified.
+        let final_session_name = if session_name != "default" {
+            // Explicit NAME takes precedence over prefix (per design decision).
+            session_name.clone()
+        } else {
+            match args.remote_control_session_name_prefix {
+                Some(prefix) => {
+                    // Validate prefix: [A-Za-z0-9._-], length 1-64.
+                    if prefix.is_empty() || prefix.len() > 64 {
+                        eprintln!("Error: --remote-control-session-name-prefix must be 1-64 characters long");
+                        std::process::exit(1);
+                    }
+                    if !prefix.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == ':') {
+                        eprintln!("Error: --remote-control-session-name-prefix only allows [A-Za-z0-9._-]");
+                        std::process::exit(1);
+                    }
+                    // Generate suffix: timestamp + short random string.
+                    let timestamp = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+                        .as_secs();
+                    let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+                    format!("{}{}-{}", prefix, timestamp, random_suffix)
+                }
+                None => session_name.clone(), // No prefix: use default naming.
+            }
+        };
+
+        let log_name = final_session_name.clone();
+        match RemoteControlServer::new(bind_addr, authorized_keys, final_session_name).await {
             Ok(server) => {
                 println!("Remote control server listening on {} (session: {})", bind_addr, log_name);
                 if let Err(e) = server.run().await {
