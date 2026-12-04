@@ -28,3 +28,17 @@ fn no_background_flag_has_no_banner() {
         .stdout(predicate::str::contains("test"))
         .stdout(predicate::str::contains("Background mode started").not());
 }
+
+/// AC-036-01（順序）：banner 必須出現在實際輸出之前
+#[test]
+fn background_banner_precedes_print_output() {
+    let output = Command::cargo_bin("omd")
+        .unwrap()
+        .args(["--background", "--print", "test"])
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let banner = stdout.find("Background mode started").expect("banner missing");
+    let body = stdout.find("test").expect("print output missing");
+    assert!(banner < body, "banner must precede body, got: {:?}", stdout);
+}
