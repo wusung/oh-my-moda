@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# PreToolUse(Edit|Write|MultiEdit) hook。只在 moda 工作階段生效。
+# 1 禁止改主 working tree 的程式碼（oh-my-moda/crates、Cargo.*）：swe 必須在自己的 worktree 改。
+#   起因：2026-12-05 swe-1047、swe-1048 的 cwd 在主 tree，用相對路徑 crates/... 同時改主 tree 的 session.rs，
+#   互相改動造成 Edit 一再 "String to replace not found"，並污染主 tree（推進器規則 8 反覆觸發）。
+# 2 Edit 的 old_string 不在檔案中：提前擋下並附檔案中最接近的實際內容，要求先 Read 再逐字複製
+#   （模型常憑記憶寫 old_string：縮排不同、把換行寫成字面 \n）。
+set -u
+in=$(cat)
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+tool=$(jq -r '.tool_name // empty' <<<"$in")
+case "$tool" in Edit|Write|MultiEdit) ;; *) exit 0 ;; esac
+ROOT=/home/ubuntu/Workspace/oh-my-moda
+p=$(jq -r '.tool_input.file_path // empty' <<<"$in"); cwd=$(jq -r '.cwd // empty' <<<"$in")
+[[ "$p" = /* ]] || p=$cwd/$p
+deny() {
+  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY edit | $tool $p | ${2:-}" >> $ROOT/docs/coordination/unexecuted-cmd.log
+  jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+}
+
+# 1 主 working tree 的程式碼
+case "$p" in
+  "$ROOT"/oh-my-moda/crates/*|"$ROOT"/oh-my-moda/Cargo.*|"$ROOT"/Cargo.*)
+    lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
+    wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "-${lbl:-__none__}(/[^/]+)?\$" | head -1)
+    rel=${p#"$ROOT"/}
+    if [ -n "$wt" ]; then
+      top=$wt; [ -d "$wt/oh-my-moda/crates" ] || top=${wt%/oh-my-moda}   # worktree 建在 <名稱>/oh-my-moda 的情況
+      hint="你的 worktree 是 $wt，請改用絕對路徑 $top/$rel（先 Read 該檔）。"
+    else
+      hint="先用 git -C $ROOT worktree list 找到你自己的 worktree，改用該 worktree 下的絕對路徑（先 Read 該檔）。"
+    fi
+    deny "已攔截：$rel 在主 working tree（$ROOT），主 tree 的程式碼不得修改（AGENTS.md Git Worktree §1；別的 swe 也可能同時在改，會互相覆蓋）。$hint 你的 cwd 是 $cwd，相對路徑會落在主 tree，一律用絕對路徑。" "main-tree" ;;
+esac
+
+# 2 Edit 的 old_string 必須逐字存在
+[ "$tool" = Edit ] && [ -f "$p" ] || exit 0
+old=$(jq -r '.tool_input.old_string // empty' <<<"$in"); [ -n "$old" ] || exit 0
+content=$(cat "$p")
+[[ "$content" == *"$old"* ]] && exit 0
+why=""
+if [[ "$old" == *'\n'* ]]; then
+  why+="old_string 含字面的 \\n（兩個字元），檔案裡是真正的換行；"
+  old=${old//'\n'/$'\n'}
+  [[ "$content" == *"$old"* ]] && why+="把 \\n 換成真正的換行後就對得上。"
+fi
+first=$(grep -m1 -vE '^\s*[{}()]?\s*$' <<<"$old" | sed -E 's/^\s+//; s/\s+$//')
+near=""
+[ -n "$first" ] && near=$(grep -nF -m3 -- "$first" "$p" | cut -c1-160)
+if [ -n "$near" ]; then
+  ln=$(head -1 <<<"$near" | cut -d: -f1); s=$(( ln > 3 ? ln - 3 : 1 ))
+  ctx=$(sed -n "${s},$((ln + 6))p" "$p" | sed 's/\t/<TAB>/g' | cut -c1-160)
+  why+="檔案中「$first」在第 $(cut -d: -f1 <<<"$near" | tr '\n' ' ')行，但前後的縮排／空行與 old_string 不同。第 $s 行起實際內容（行尾無標記；<TAB>=tab）：
+$ctx"
+else
+  why+="檔案中找不到 old_string 的任何一行（「${first:0:80}」），可能改錯檔或內容已被改過。"
+fi
+deny "已攔截：old_string 不在 $p 中，Edit 會失敗。$why
+下一步：Read $p（offset 用上面的行號），old_string 從 Read 輸出逐字複製 1～3 行（不含行號前綴），不要憑記憶或自己重打。" "old-not-found"

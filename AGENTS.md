@@ -41,7 +41,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 1. **2026-12-03 起 swe-N 一人負責 開發＋測試＋QA，不再建立 test-N／qa-N agent。** swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
 3. 測試與 QA 由 swe-N 自行執行，但必須留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷時，lead 重新指派新 swe-N，並附原 Task ID 與分支名。
-建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
+建立順序見 Git Worktree §2：先 `git worktree add`（從 develop），再 `herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。**不得以主 tree 當 swe 的 cwd。**
 
 ### Git Worktree Isolation（swe）與批次整合（2026-12-05 起）
 使用者 2026-12-05：「多個 dev-N 寫好後，先合到一個 develop WT，build 一個版本，測試成功後合回 upstream，不要分開做」。
@@ -56,12 +56,13 @@ flowchart LR
 ```
 
 1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）與 develop worktree（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`，只能做 ff 合入）。**swe 不合 main**：main 只由 `scripts/integrate.sh` 更新。
-2. 開工第一步從 **develop** 建立 worktree 與分支（命名：`<TaskID>-<label>`）：
+2. **lead 建 swe-N 時先建 worktree，再把 tab 開在該 worktree**（2026-12-05 起；swe 的 tab 若開在主 tree，Claude Code 的 cwd 就是主 tree，相對路徑會改到主 tree）：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> develop
-   cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
+   herdr tab create --workspace wD --label <label> --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/oh-my-moda
+   herdr pane run <root_pane.pane_id> moda
    ```
-   Received 回覆須附 worktree 路徑與分支名。commit 訊息必含 Task ID（整合與稽核以此辨識任務）。
+   交接單寫明 worktree 絕對路徑與分支名，所有檔案路徑一律用該 worktree 下的絕對路徑；Received 回覆須附 `pwd` 與 `git branch --show-current`。PreToolUse hook `scripts/hooks/edit-guard.sh` 擋下對主 tree 程式碼的 Edit／Write，並在 old_string 對不上時附檔案實際內容。commit 訊息必含 Task ID（整合與稽核以此辨識任務）。
 3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。
 4. **swe-N 自行連續完成 開發 → 測試 → QA → 合入 develop，中間不停**：
    - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-moda/` 下皆可）。FAIL 則自行修正後重測。
