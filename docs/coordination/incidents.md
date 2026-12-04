@@ -99,3 +99,8 @@ Format for each entry:
 - 危險點：該功能對使用者真實 memory 目錄有寫入/刪除能力（fs::remove_file、改寫 MEMORY.md）。
 - 已通知 platform 暫停 SA-054 部署（未部署：deployed.json 仍為 808dee3/SA-056）。
 - 處置待裁示：revert b64994b+640a5f9 或以其他名義保留 /memory；SA-054 重派。
+
+## 2026-12-04 17:37：SA-054（/memory）在暫停通知後仍完成部署
+- deployed.json = 640a5f9（tasks=SA-054，17:37:48）；omd 現有 `memory list/read/write/delete`。
+- platform 收到暫停通知前（或未採納）已執行 deploy-ommd.sh；SA-054（--tmux）仍未實作。
+- 風險：`omd memory delete` 可刪除 ~/.claude/projects/<proj>/memory/*.md 並改寫 MEMORY.md——使用者應知情；不建議未審視即使用。
