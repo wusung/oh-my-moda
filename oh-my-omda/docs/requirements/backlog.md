@@ -17,8 +17,8 @@
 | T-012 | internal | SA Claude-code requirements batch 1 | Done | - | lead (flow line) | 5 REQ files delivered under docs/requirements/sa/ |
 | SA-001 | sa | Builtin tools | Done | Medium | lead | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
 | SA-002 | sa | Permission mode | Verified | Medium | lead | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
-| SA-003 | sa | Slash commands | Redo | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd)；驗收 FAIL：AC-004（/permission-mode auto 被拒，僅接受 manual/plan/accept）、AC-005（/run 永遠 BashTool not available，CLI 未註冊 BashTool）、AC-006（/skill-doctor 未列工具列表）；見 docs/acceptance/SA-003.md |
-| SA-004 | sa | Hooks | Redo | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec)；驗收 FAIL：AC-004-02（無 pre-tool hook 觸發點，oh-my-omda-hooks 未接線）、AC-004-03（僅權限拒絕路徑容錯；工具錯誤直接中止 agent loop）；見 docs/acceptance/SA-004.md |
+| SA-003 | sa | Slash commands | Redo | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd)；驗收 FAIL：AC-004（/permission-mode auto 被拒，僅接受 manual/plan/accept）、AC-005（/run 永遠 BashTool not available，CLI 未註冊 BashTool）、AC-006（/skill-doctor 未列工具列表）；見 docs/acceptance/SA-003.md；派工前置：RENAME-moda 完成（handoff/SA-003-swe-1016.md 路徑將失效） |
+| SA-004 | sa | Hooks | Redo | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec)；驗收 FAIL：AC-004-02（無 pre-tool hook 觸發點，oh-my-omda-hooks 未接線）、AC-004-03（僅權限拒絕路徑容錯；工具錯誤直接中止 agent loop）；見 docs/acceptance/SA-004.md；派工前置：RENAME-moda 完成（交接單路徑將失效） |
 | SA-005 | sa | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
 | SA-006 | sa | Subagents | Done | Medium | lead | 重新實作完成（merged 1f0858b，supersedes 321c239 之不符實作；321c239 的 agent-prompt 保留）；deployed omd @ 0244e5f（DEPLOY PASS，2026-12-04 15:15，含 1f0858b）。證據：docs/test-reports/SA-006.md、docs/qa/SA-006.md |
 | SA-007 | sa | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09) |
@@ -62,7 +62,7 @@
 | SA-045 | sa | Plugin url | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md (merged d17438a; deployed omd @ d17438a, DEPLOY PASS 2026-12-04 15:52)。證據：docs/test-reports/SA-045.md、docs/qa/SA-045.md |
 | SA-046 | sa | Prompt suggestions | Done | Medium | lead (flow line) | REQ-046-prompt-suggestions.md。swe-64 重做：merged 97b9460（--prompt-suggestions、靜態建議清單）；deployed omd @ 97b9460（DEPLOY PASS 2026-12-04 16:20）。FR-03 部分符合（靜態清單、非上下文）；FR-046-04／AC-046-04 未實作（無互動式輸入層），QA 如實標 ❌；AC-046-03 部分符合。尚有兩份虛構報告（swe-62 版，root docs/）待使用者裁示去留 |
 | SA-047 | sa | Remote control | Pending | Medium | lead (flow line) | ⚠️ 三度失敗後由 swe-1011 修復，dffb7a0 已部署（18:03；--remote-control/--remote-control-client 可用、授權+echo 通過）；但 FR-047-03（遠端互動 agent 會話）未實作、僅 echo 骨架，REQ-047 未滿足；QA/測試報告已重寫如實揭露。維持 Pending，待補實作或使用者裁示結案 |
-| SA-048 | sa | Remote control prefix | Done | Medium | lead (flow line) | merged 74ba778；deployed omd @ 74ba778（DEPLOY PASS 2026-12-04 18:15，sha256 73f30393…）；--remote-control-session-name-prefix 已生效（<prefix><ts>-<rand8>）；自驗 135 passed；冒煙（授權連線 echo、錯誤前綴 exit 1）通過。已知未擋小缺陷：前綴驗證誤允許 ':'（與錯誤訊息 [A-Za-z0-9._-] 不一致），已指派修正 |
+| SA-048 | sa | Remote control prefix | Deployed | Medium | lead (flow line) | merged 74ba778；後續修正 905430e（SA-048-fix2，Swe-1014 重寫測試）；部署 omd @ 1c3de4b（f223e79，SA-048-fix2）；前綴 ':' 缺陷已修；依 §4.2 C：2026-12-04 PM 改回 Deployed，待 PM 依 REQ-048 重新驗收通過才可標 Done |
 | SA-049 | sa | Replay user messages | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-049-replay-user-messages.md |
 | SA-050 | sa | Restricted mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-050-restricted.md |
 | SA-051 | sa | Safe mode | Done | Medium | lead (flow line) | REQ-051-safe-mode.md（merged 3f95f45；deployed omd @ 3f95f45，DEPLOY PASS 2026-12-04 16:42）。證據：docs/test-reports/SA-051.md、docs/qa/SA-051.md、docs/safe-mode.md |
@@ -110,7 +110,7 @@
 | Incidents | Create/maintain incidents.md | Done | Low | lead | Document stuck agent incidents under docs/coordination/incidents.md |
 | Process Change | Record PM sorts backlog in AGENTS.md | Done | Medium | lead | Added note that PM is responsible for prioritizing and sorting the backlog |
 | FIX-odda | user | 整併 oh-my-odda 與根目錄 docs/requirements/sa 至 oh-my-omda/docs/requirements/sa | Done | Medium | lead | 使用者 2026-12-04「oh-my-odda 是不是打錯了，應該都是 oh-my-moda」；coordinator 實測 `git ls-files oh-my-odda docs/requirements/sa` = 0；commit 6162df2。交接單 handoff/FIX-odda-sa.md |
-| RENAME-moda | change | 專案全面改名 omda→moda、CLI omd→ommd | Pending-Impact | High | lead | 使用者 2026-12-04「都是 moda，沒有 omda」「oh-my-moda，簡稱 ommd，把 cli 也改名」。變更控制 §4.2 B：等 lead 寫 handoff/RENAME-moda-impact.md 後由 PM 排序改 Pending。決策與驗收見 handoff/RENAME-moda-lead.md |
+| RENAME-moda | change | 專案全面改名 omda→moda、CLI omd→ommd | Pending | High | lead | 使用者 2026-12-04「都是 moda，沒有 omda」「oh-my-moda，簡稱 ommd，把 cli 也改名」。PM 2026-12-04 依影響評估（handoff/RENAME-moda-impact.md）改 Pending 並排序於所有待派 swe 工作之前：RENAME-moda 須先於 SA-003／SA-004 Redo 及其餘待派任務（否則交接單路徑失效）；期間停派新 swe；前置：swe-1015 清理完成、兩 stale worktree（SA-047-swe-1010、T-015b-swe-9）使用者裁決；決策與驗收見 handoff/RENAME-moda-lead.md |
 | README | user | repo 根目錄 README.md（GitHub 首頁） | Pending | Medium | lead | 使用者 2026-12-04「讓 lead 幫忙協調寫 README.md」。驗收見 handoff/README-lead.md；與 RENAME-moda 的先後由 PM 依 lead 影響評估決定 |
 
 ## Work Stream Definitions # updated
