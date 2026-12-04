@@ -71,7 +71,7 @@
 | SA-054 | Tmux | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-054-tmux.md
 | SA-055 | Worktree | Done | Medium | lead (flow line) | REQ-055-worktree.md（merged 4b311e4＋3863cc9；deployed omd @ 3863cc9，DEPLOY PASS 2026-12-04 17:09）。`-w/--worktree [name]` 已實作；QA 如實列 6 項限制（無自動清理、固定路徑 .omd-worktrees/、同名分支不覆蓋等）。證據：docs/test-reports/SA-055.md、docs/qa/SA-055.md |
 | SA-056 | Session name | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-056-session-name.md
-| SA-057 | No session persistence | Pending | Medium | lead (flow line) | ⚠️ swe-1009 交付錯誤功能（MCP config.completions，3118053/e26ea19 已 merge 未部署），config_test 4/4 FAIL 卻報 PASS；QA/測試報告虛構。REQ-057 未實作；待裁示 revert 與重派 |
+| SA-057 | No session persistence | Done | Medium | lead (flow line) | 首次交付為錯誤功能（MCP config.completions，3118053/e26ea19，已 revert）；swe-1009 重做：1ad8503 實作 `--no-session-persistence`（FR-042-01..04）＋ `tests/session_no_persistence.rs`；重跑 130 passed / 0 failed；main=2b435a8；deployed omd @ 2b435a8（DEPLOY PASS 2026-12-04 18:10，--help 已見旗標；OMD_SESSIONS_DIR 冒煙通過）。已知限制：CLI 無 --resume/--continue，FR-042-03 以 --session-id 等效驗證 |
 | SA-058 | No chrome | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-058-no-chrome.md |
 | SA-059 | Version | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-059-version.md |
 | SA-060 | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
