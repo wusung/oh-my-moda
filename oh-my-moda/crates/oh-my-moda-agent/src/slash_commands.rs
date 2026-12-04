@@ -147,6 +147,7 @@ impl SkillManager {
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
+            "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
     }
@@ -337,6 +338,12 @@ impl SkillManager {
                 "Unknown agent subcommand. Use /agent help for usage information.".to_string(),
             )),
         }
+    }
+
+    /// Handle the /teleport command.
+    async fn handle_teleport_subcommand(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        // For now, just return a placeholder response
+        Ok(Some(format!("Teleport command invoked with args: {:?}", &parts[1..])))
     }
 
     /// Handle the /clear command.
