@@ -8,16 +8,20 @@
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
+#   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure（§4.2 C）
+#   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 CD=$COORD/.pump; mkdir -p "$CD"
 LEAD=${RESIDENT[lead]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=wD:pZ
+declare -A PUSHED=()
 is_idle() { local s; s=$(status_of "$1"); [ "$s" = idle ] || [ "$s" = "done" ]; }
 push() { # key cooldown_s pane msg
   local f=$CD/${1//[^A-Za-z0-9_-]/_} now; now=$(date +%s)
   [ $(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) )) -lt "$2" ] && return 0
+  [ -n "${PUSHED[$3]:-}" ] && return 0   # 同一輪同一 pane 只推一次
   is_idle "$3" || return 0
-  herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; log pump "$1 → $3"; }
+  herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
 
 # 1 platform：未送達且未部署的 release（只看 48 小時內的交接單，一次一張）
@@ -53,7 +57,20 @@ done
 # 4 pm：REQ 檔中尚未出現在 backlog 的
 miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u); do
          rg -q "(REQ|SA)-$r\b" "$BACKLOG" || echo "REQ-$r"; done | tr '\n' ' ')
-[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（狀態 Pending、決定優先序），commit 只提交 backlog（AGENTS.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
+[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（AGENTS.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
 
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
+
+# 6 pm 驗收（§4.2 C）：程式碼已部署、沒有驗收檔、不是 Redo → 一次推一個（最舊的先）
+for id in $(swe_task_ids); do
+  st=$(backlog_status "$id"); case "$st" in Deployed|Done) ;; *) continue ;; esac
+  accepted "$id" && continue
+  is_deployed "$id" || continue
+  push "pm-accept-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（backlog 狀態 $st，程式碼已部署 $(jq -r '.bin+" @ "+.hash' "$STAMP")，尚無驗收檔）。$NS"
+  break
+done
+
+# 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
+q=$(tail -1 "$COORD/qa-sample.log" 2>/dev/null | awk '{print $NF}')
+[ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"

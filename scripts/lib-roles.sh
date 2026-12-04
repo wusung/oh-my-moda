@@ -66,6 +66,17 @@ release_received() {
   rg -l --fixed-strings "請執行 $1" $(transcript_dirs) -g '*.jsonl' 2>/dev/null \
     | xargs -r jq -c --arg r "請執行 $1" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q .
 }
+# §4.2 C/D：驗收與抽審的事實
+STAMP=$HOME/.local/state/oh-my-moda/deployed.json
+swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
+  fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
+    | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-[0-9]+$)' | sort -u; }
+backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
+last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-omda/crates; }
+is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
+  [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
+accepted()   { on_main "docs/acceptance/$1.md"; }
+qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {
   local lbl=$1 h id wt br n dirty tr qa rel
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)

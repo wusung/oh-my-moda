@@ -111,8 +111,8 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ### 3. Standard Workflow (with Loops)
 
-0. **SA** 分析 Claude Code 功能寫成 REQ → **PM**
-1. **PM** writes proposal → sends to **Lead**.
+0. 需求一律進 **PM**（§4.2）：**SA** 分析 Claude Code 功能寫成 REQ → PM；**Coordinator** 把使用者需求寫成 `handoff/<ID>-pm.md` → PM。
+1. **PM** 登錄 backlog（含 Source 欄）、writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design in its own worktree/branch.
 4. **SWE** tests it itself → writes `docs/test-reports/<TaskID>.md`; on FAIL fixes and retests.
@@ -120,7 +120,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **SWE** merges (rebase main, build/test pass, ff-only), removes worktree → releases to **Platform** with `handoff/<TaskID>-release.md` (absolute path).
 8. **Platform** 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`（見 §Platform 部署），回報最後一行 `DEPLOY PASS/FAIL`。
-9. (removed: Lead final sign-off; Lead only decides design and handles escalations/stuck instances.)
+9. **PM 驗收**（§4.2 C）：DEPLOY PASS 後 PM 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 
 **Return paths:** Any role can send work back to the preceding role when acceptance criteria are not met (e.g., Test → SWE on defect, QA → SWE/Process non‑compliance, Lead → PM on scope mismatch).
@@ -153,7 +153,7 @@ The lead ensures that all implementation adheres to the decided architecture and
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
-- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release、已實際部署），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release、已實際部署、PM 驗收 PASS），並隨機抽 1 項交 lead 獨立抽審（§4.2 D），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
 
@@ -176,6 +176,30 @@ The lead ensures that all implementation adheres to the decided architecture and
 5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
 6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 7. **在主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：一律 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案絕對或相對路徑…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**——主 tree 同時有其他角色未完成的改動，整批提交會把別人的半成品帶走（2026-12-03 oh-my-odda 混入、2026-12-04 deploy 腳本改名被帶走又被 revert 皆因此）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
+
+### 4.2 需求入口、變更控制、驗收、QA 抽審（依 CMMI REQM／RD／PPQA，2026-12-04 使用者核准）
+
+**A. 需求單一入口：PM（REQM SP1.1、SP1.4）**
+1. 所有會產生工作的需求都必須先登錄在 backlog（`oh-my-omda/docs/requirements/backlog.md`），**lead 不得派 backlog 中不存在的任務**。
+2. backlog 的 `Source` 欄標來源：`user`（使用者，經 coordinator）、`sa`（REQ）、`defect`（開發／部署發現的缺陷）、`internal`（流程／基礎建設）、`change`（變更單）。
+3. 使用者需求：coordinator 寫 `handoff/<ID>-pm.md`（含使用者原話與日期），送 PM；PM 登錄 backlog（Source=`user`）並排序，再交 lead。coordinator 不直接派給 lead／sa。
+4. 缺陷：swe／platform 照舊先報 lead（§2）；lead 決定要修時，請 PM 登錄（Source=`defect`）再派工。
+
+**B. 變更控制（REQM SP1.3）**——適用於改變既有 REQ 範圍、跨多個 crate／目錄的變更（如改名）、或推翻已 Done 項目：
+1. PM 登錄變更列（ID 用原任務 ID 或 `CR-NNN`，Source=`change`），狀態 `Pending-Impact`。
+2. lead 寫影響評估 `handoff/<ID>-impact.md`：受影響檔案／crate 數（附 `rg -c` 實測）、與進行中任務的衝突、前置條件、回滾方式。
+3. PM 依影響評估排序並改為 `Pending`；之後才可派工。
+
+**C. 驗收（RD SP3.5）**——狀態流：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）
+1. DEPLOY PASS 後，lead 把 backlog 狀態標為 `Deployed`（不再直接標 Done）。
+2. PM 執行 `handoff/ACCEPT-procedure-pm.md`：Read 該任務的 REQ 驗收條件，逐條用**已部署的執行檔**（`jq -r .bin ~/.local/state/oh-my-moda/deployed.json`）或 main 原始碼實測，寫 `oh-my-omda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌＋真實輸出），最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。
+3. PASS → PM 標 Done；FAIL → PM 標 Redo 並通知 lead 重新派工。**未經 PM 驗收不得標 Done。**
+4. 推進器以事實觸發：任務最後的程式碼 commit 已在 deployed.json 部署 hash 中、但沒有驗收檔 → 推 PM。
+
+**D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足：
+1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`，並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
+2. lead（非該任務的產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-omda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
+3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
 ### 5. Escalation Rules
 
