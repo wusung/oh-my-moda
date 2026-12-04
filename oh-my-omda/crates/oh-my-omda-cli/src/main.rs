@@ -5,6 +5,7 @@ use oh_my_omda_config::settings::{PermissionPrompts, Settings};
 use oh_my_omda_config::mcp::McpConfig;
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
+use oh_my_omda_cli::memory::{MemoryCommand, ReadArgs, WriteArgs, DeleteArgs};
 use oh_my_omda_cli::session::{SessionError, SessionStore};
 use oh_my_omda_agent::subagent::IsolationMode;
 use uuid::Uuid;
@@ -225,6 +226,10 @@ struct Args {
     /// Optionally takes a name; if omitted, a unique name is auto-generated.
     #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
     worktree: Option<Option<String>>,
+
+    /// Project name for memory operations
+    #[arg(long, global = true)]
+    project: Option<String>,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
@@ -385,6 +390,9 @@ enum Commands {
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// Manage project memory files
+    #[command(subcommand)]
+    Memory(MemoryCommand),
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -550,6 +558,44 @@ async fn async_main(args: Args) {
     }
 
     match args.command {
+        Some(Commands::Memory(memory_cmd)) => {
+            // Handle /memory command
+            let project = args.project.expect("Missing --project argument");
+            match memory_cmd {
+                MemoryCommand::List => {
+                    match oh_my_omda_cli::memory::list_memories(&project) {
+                        Ok(memories) => {
+                            for (name, description) in memories {
+                                println!("{}: {}", name, description);
+                            }
+                        }
+                        Err(e) => eprintln!("Error: {}", e),
+                    }
+                    return;
+                }
+                MemoryCommand::Read(args) => {
+                    match oh_my_omda_cli::memory::read_memory(&project, &args.name) {
+                        Ok(content) => println!("{}", content),
+                        Err(e) => eprintln!("Error: {}", e),
+                    }
+                    return;
+                }
+                MemoryCommand::Write(args) => {
+                    match oh_my_omda_cli::memory::write_memory(&project, &args.name, &args.content) {
+                        Ok(()) => println!("Memory file updated: {}", args.name),
+                        Err(e) => eprintln!("Error: {}", e),
+                    }
+                    return;
+                }
+                MemoryCommand::Delete(args) => {
+                    match oh_my_omda_cli::memory::delete_memory(&project, &args.name) {
+                        Ok(()) => println!("Memory file deleted: {}", args.name),
+                        Err(e) => eprintln!("Error: {}", e),
+                    }
+                    return;
+                }
+            }
+        }
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
             let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
@@ -719,20 +765,20 @@ async fn async_main(args: Args) {
             let mut downloaded_plugin: Option<tempfile::NamedTempFile> = None;
             if !args.safe_mode {
                 if let Some(url) = args.plugin_url.as_deref() {
-                match oh_my_omda_agent::plugin::download_plugin_url(url).await {
-                    Ok(tmp) => {
-                        let path = tmp.path().to_string_lossy().into_owned();
-                        if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(&path) {
+                    match oh_my_omda_agent::plugin::download_plugin_url(url).await {
+                        Ok(tmp) => {
+                            let path = tmp.path().to_string_lossy().into_owned();
+                            if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(&path) {
+                                eprintln!("Error: --plugin-url: {e}");
+                                std::process::exit(1);
+                            }
+                            downloaded_plugin = Some(tmp);
+                        }
+                        Err(e) => {
                             eprintln!("Error: --plugin-url: {e}");
                             std::process::exit(1);
                         }
-                        downloaded_plugin = Some(tmp);
                     }
-                    Err(e) => {
-                        eprintln!("Error: --plugin-url: {e}");
-                        std::process::exit(1);
-                    }
-                }
                 }
             }
             if args.disable_slash_commands {
@@ -792,7 +838,6 @@ async fn async_main(args: Args) {
             }
         }
     }
-}
 
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
@@ -889,4 +934,5 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             println!("Non-slash input: {}", input);
         }
     }
+}
 }
