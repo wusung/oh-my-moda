@@ -141,6 +141,10 @@ struct Args {
     #[arg(long)]
     plugin_dir: Option<String>,
 
+    /// Download a plugin .zip from the specified URL and load it for this session
+    #[arg(long, value_name = "URL")]
+    plugin_url: Option<String>,
+
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
@@ -466,6 +470,26 @@ async fn async_main(args: Args) {
                     std::process::exit(1);
                 }
             }
+            // FR-045-01/02/03/04, NFR-045-01/02/03: download the plugin archive
+            // once here, fail fast on any error (AC-045-02/03), and hand the
+            // validated temp file to the interactive loop for loading.
+            let mut downloaded_plugin: Option<tempfile::NamedTempFile> = None;
+            if let Some(url) = args.plugin_url.as_deref() {
+                match oh_my_omda_agent::plugin::download_plugin_url(url).await {
+                    Ok(tmp) => {
+                        let path = tmp.path().to_string_lossy().into_owned();
+                        if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(&path) {
+                            eprintln!("Error: --plugin-url: {e}");
+                            std::process::exit(1);
+                        }
+                        downloaded_plugin = Some(tmp);
+                    }
+                    Err(e) => {
+                        eprintln!("Error: --plugin-url: {e}");
+                        std::process::exit(1);
+                    }
+                }
+            }
             if args.disable_slash_commands {
                 if args.interactive {
                     eprintln!("Error: slash commands are disabled");
@@ -492,7 +516,7 @@ async fn async_main(args: Args) {
                 std::process::exit(0);
             } else if args.interactive {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
-                interactive_loop().await;
+                interactive_loop(downloaded_plugin).await;
             } else {
                 println!("Hello, omda!");
                 let _ = Args::command().print_help();
@@ -502,7 +526,9 @@ async fn async_main(args: Args) {
 }
 
 /// Interactive loop for handling slash commands.
-async fn interactive_loop() {
+/// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
+/// (downloaded in the `None` branch so failure exits before entering the UI).
+async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     println!("Starting interactive session. Type /help for available commands.");
 
     let args = Args::parse();
@@ -522,6 +548,20 @@ async fn interactive_loop() {
                 std::process::exit(1);
             }
         }
+    }
+    // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
+    if let Some(zip) = plugin_zip {
+        let path = zip.path().to_string_lossy().into_owned();
+        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
+        match agent.load_plugin_dir(&path) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-url {source}: {e}");
+                std::process::exit(1);
+            }
+        }
+        // Extracted files live in the agent-owned temp dir; drop the
+        // downloaded archive now.
     }
     let agent = Arc::new(std::sync::Mutex::new(agent));
 

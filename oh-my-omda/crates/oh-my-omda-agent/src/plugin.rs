@@ -1,4 +1,4 @@
-//! Plugin loading (REQ-044, FR-044-01..04).
+//! Plugin loading (REQ-044 FR-044-01..04, REQ-045 FR-045-01..04).
 //!
 //! Minimal viable design, aligned with the existing skill architecture:
 //! a **plugin** is a bundle of one or more skills. A *plugin root* is either
@@ -110,6 +110,71 @@ fn resolve_root(path: &Path) -> anyhow::Result<(PathBuf, Option<tempfile::TempDi
         anyhow::bail!("plugin path {} is a file but not a .zip archive", path.display());
     }
     anyhow::bail!("plugin path does not exist: {}", path.display());
+}
+
+/// Largest plugin archive accepted over the network (NFR-045-03).
+const MAX_PLUGIN_URL_BYTES: u64 = 50 * 1024 * 1024; // 50 MiB
+
+/// Download a plugin .zip from `url` into a temporary file (REQ-045,
+/// FR-045-02).
+///
+/// Only `http`/`https` URLs are accepted. The response is size-capped and
+/// time-bounded (NFR-045-01/02/03). The returned temp file has a `.zip`
+/// suffix so it can be fed to the same discovery path as `--plugin-dir`.
+/// The caller owns the temp file; deleting it (drop) removes it from disk.
+/// Note: this only downloads and type-checks nothing — pass the result to
+/// `validate_plugin_dir` / `Agent::load_plugin_dir` to verify contents.
+pub async fn download_plugin_url(url: &str) -> anyhow::Result<tempfile::NamedTempFile> {
+    use std::io::Write;
+
+    let parsed = reqwest::Url::parse(url)
+        .map_err(|e| anyhow::anyhow!("invalid URL '{url}': {e}"))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        scheme => anyhow::bail!(
+            "unsupported URL scheme '{scheme}' in --plugin-url (expected http or https)"
+        ),
+    }
+
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| anyhow::anyhow!("cannot build HTTP client: {e}"))?;
+    let response = client
+        .get(parsed)
+        .send()
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to download plugin from '{url}': {e}"))?;
+    let status = response.status();
+    if !status.is_success() {
+        anyhow::bail!("failed to download plugin from '{url}': HTTP {status}");
+    }
+    if let Some(len) = response.content_length() {
+        if len > MAX_PLUGIN_URL_BYTES {
+            anyhow::bail!(
+                "plugin archive from '{url}' is too large ({len} bytes, max {MAX_PLUGIN_URL_BYTES} bytes)"
+            );
+        }
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to read response body from '{url}': {e}"))?;
+    if bytes.len() as u64 > MAX_PLUGIN_URL_BYTES {
+        anyhow::bail!(
+            "plugin archive from '{url}' is too large ({} bytes, max {MAX_PLUGIN_URL_BYTES} bytes)",
+            bytes.len()
+        );
+    }
+
+    let mut tmp = tempfile::Builder::new()
+        .suffix(".zip")
+        .tempfile()
+        .map_err(|e| anyhow::anyhow!("cannot create temporary file for plugin download: {e}"))?;
+    tmp.write_all(&bytes)
+        .and_then(|()| tmp.flush())
+        .map_err(|e| anyhow::anyhow!("cannot write downloaded plugin to temp file: {e}"))?;
+    Ok(tmp)
 }
 
 fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
