@@ -52,6 +52,9 @@ use ide::handle_ide_mode;
 mod instance;
 use instance::*;
 
+mod remote_control;
+use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
+
 #[derive(Debug, clap::Args)]
 struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -230,6 +233,14 @@ struct Args {
     /// Project name for memory operations
     #[arg(long, global = true)]
     project: Option<String>,
+
+    /// Start a remote control server (optionally with a session name; default name: "default")
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
+    remote_control: Option<String>,
+
+    /// Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMD_REMOTE_KEY
+    #[arg(long, value_name = "ADDR")]
+    remote_control_client: Option<String>,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
@@ -522,6 +533,50 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // REQ-047: remote control server/client. Fail closed when no authorized keys are configured.
+    if let Some(session_name) = args.remote_control.clone() {
+        let authorized_keys = load_authorized_keys();
+        if authorized_keys.is_empty() {
+            eprintln!("Error: --remote-control requires authorized keys. Set OMD_REMOTE_KEYS (comma-separated) or ~/.config/omd/remote-authorized-keys (one key per line).");
+            std::process::exit(1);
+        }
+        let bind_addr: std::net::SocketAddr = std::env::var("OMD_REMOTE_BIND")
+            .unwrap_or_else(|_| "127.0.0.1:15001".to_string())
+            .parse()
+            .unwrap_or_else(|e| {
+                eprintln!("Error: invalid OMD_REMOTE_BIND: {}", e);
+                std::process::exit(1);
+            });
+        let log_name = session_name.clone();
+        match RemoteControlServer::new(bind_addr, authorized_keys, session_name).await {
+            Ok(server) => {
+                println!("Remote control server listening on {} (session: {})", bind_addr, log_name);
+                if let Err(e) = server.run().await {
+                    eprintln!("Remote control server error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+            Err(e) => {
+                eprintln!("Error: {:#}", e);
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if let Some(addr) = args.remote_control_client.clone() {
+        let addr = if addr.contains(':') {
+            addr
+        } else {
+            format!("{}:15001", addr)
+        };
+        let client = RemoteControlClient::new(addr);
+        if let Err(e) = client.connect().await {
+            eprintln!("Remote control client error: {:#}", e);
+            std::process::exit(1);
+        }
+        return;
+    }
+
     // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
     let mcp_config = resolve_mcp_config(&args);
