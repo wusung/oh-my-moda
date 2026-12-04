@@ -112,4 +112,5 @@
 | 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
 | 互動學習課程 (/powerup) | 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 | REQ-098-powerup-command |
 | 終端機設定 (/terminal-setup) | 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 | REQ-099-terminal-setup-command |
+ | 讀取/寫取控制 | `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。（來源: 官方文件） | 未實作 | M3 | REQ-100-access-command |
 | 網關 (gateway) | 官方文件命令：`gateway [options]`：Run the enterprise auth/telemetry gateway{: .doc} | 未實作 | M3 | REQ-101-gateway-command |
