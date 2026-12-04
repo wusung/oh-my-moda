@@ -167,3 +167,9 @@
 - omd oh-my-omda-cli 0.1.0
 - sha256: 4f9b9103d05b748e
 - ⚠️ 標註（2026-12-04，lead 標註）：dffb7a0 為 **部分交付**——`--remote-control`/`--remote-control-client` 已接線可用（授權失敗拒絕連線、授權成功 echo）；但 FR-047-03（遠端互動 agent 會話）未實作，僅 echo 骨架。SA-047 不得計為完成，REQ-047 維持未滿足。
+
+## 2026-12-04 18:10:12
+- Commit: 2b435a8
+- Tasks: SA-057
+- omd oh-my-omda-cli 0.1.0
+- sha256: 1f968467e2ad60a5
