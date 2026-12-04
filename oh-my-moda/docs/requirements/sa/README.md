@@ -97,3 +97,4 @@
 | 主題切換 (/theme) | 官方文件 commands：`/theme`——auto（跟隨終端機明暗）、light/dark、daltonized 色盲友善、ANSI 主題、`~/.claude/themes/` 自訂主題、New custom theme… 建立；`Ctrl+T` 切語法高亮 | 未實作 | M2 | REQ-083-theme-command |
 | 背景會話管理 TUI (claude agents) | 官方文件 agent-view：`claude agents` TUI——狀態分組（pinned/review/needs input/working/completed）、Enter 派發/附加、Space peek、Ctrl+T pin、Ctrl+R 改名、Ctrl+X 停止/刪除、--json、worktree 隔離、supervisor 持久化 | 未實作 | M2 | REQ-084-agent-view |
 | Fast mode (/fast) | 官方文件 fast-mode：`/fast` 切換高速配置（同模型、約 2.5× 速、Fable 5.2/Opus 5.5/Opus 5）；rate-limit 自動降級、usage credits 計費、`fastMode`/`fastModePerSessionOptIn` 設定、組織停用/allowlist 管控 | 未實作 | M3 | REQ-085-fast-mode |
+| 推理強度 (/effort、--effort) | 官方文件 model-config：low/medium/high/xhigh/max，各模型預設不同；設定途徑與優先序（env > 會話選擇 > --effort > settings > 模型預設）；`ultracode` 為獨立設定（跑 xhigh） | 未實作 | M2 | REQ-086-effort-level |
