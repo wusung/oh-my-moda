@@ -85,3 +85,4 @@
 | 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-070-setup-token-command |
 | 轉發子代理文字區塊 (--forward-subagent-text) | `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 | REQ-071-forward-subagent-text |
 | 自我更新 (update\|upgrade) | `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 | REQ-072-update-command |
+| Sandbox 隔離 (/sandbox、sandbox 設定) | 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 | REQ-073-sandbox |

@@ -1,0 +1,57 @@
+# 功能說明
+Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、PowerShell、Monitor）：限制檔案系統寫入範圍（預設僅限工作目錄、每使用者暫存目錄、及 `--add-dir` 加入的目錄）與網路存取（一律經過 proxy，依允許網域清單放行）。可於會話中以 `/sandbox` 切換，或以設定檔 `sandbox.enabled` 啟用。
+
+# Claude Code 行為（來源）
+基於官方文件（https://code.claude.com/docs/en/sandboxing）：
+- 啟用方式：會話內執行 `/sandbox`，或在 `~/.claude/settings.json`／專案 `.claude/settings.json` 設 `"sandbox": { "enabled": true }`。{: .doc}
+- 讀權限：預設允許讀取；可按路徑拒絕讀取。{: .doc}
+- 寫權限：預設僅可寫工作目錄、每使用者暫存目錄、`--add-dir` 目錄；可用 `filesystem.allowWrite` 擴充、`denyWrite` 拒絕（Linux/WSL2 對不存在路徑會建立 0-byte 檔案）。{: .doc}
+- 網路：一律經 proxy；依 `network.allowedDomains` 放行網域；未放行則連線失敗；localhost 需 `allowLocalBinding`（macOS）或排除指令（Linux/WSL2）。{: .doc}
+- 憑證遮罩：可將憑證（如 `~/.aws/credentials`）以每會話 sentinel 佔位符遮罩，proxy 於出站請求時代換為真值。{: .doc}
+- 模式：auto-allow（沙箱內命令免提示）與 regular permissions（仍走權限流程）。{: .doc}
+- 平台：macOS（Seatbelt）、Linux、WSL2（bubblewrap + socat）；原生 Windows 不支援。{: .doc}
+- 排除：`excludedCommands` 可讓特定指令不進沙箱；`failIfUnavailable: true` 可在沙箱不可用時直接失敗退出；`allowUnsandboxedCommands: false` 可禁止沙箱失敗後重試於沙箱外。{: .doc}
+- 限制：沙箱只涵蓋 shell 命令；Claude 的檔案編輯工具、MCP 伺服器、hooks 於沙箱外執行；不支援遵循 proxy 變數的工具以外的網路存取（如 UDP/ping）。{: .doc}
+
+# 使用者故事
+作為在自有機器或 CI 上執行 AI 代理的開發者，我希望 shell 命令被預設限制在工作目錄與白名單網域內，即使代理被誤導也無法外洩或破壞機器上的其他資料。
+
+# 功能需求 (FR)
+- FR-073-01：系統必須支援 `sandbox.enabled` 設定（user/project settings）與 `/sandbox` 會話內切換。
+- FR-073-02：沙箱必須限制寫入：預設僅工作目錄、每使用者暫存目錄、`--add-dir` 目錄；`sandbox.filesystem.allowWrite` 可擴充、`denyWrite` 可拒絕。
+- FR-073-03：沙箱必須限制網路：所有連線經 proxy，僅 `sandbox.network.allowedDomains` 內的網域放行；未列入者拒絕。
+- FR-073-04：系統必須支援 `excludedCommands`：列入者不進沙箱執行；被沙箱拒絕的命令不自動於沙箱外重試（除非 `allowUnsandboxedCommands` 明確允許）。
+- FR-073-05：系統必須支援 `failIfUnavailable: true`：沙箱初始化失敗即拒絕執行命令，不得靜默降級為無沙箱。
+- FR-073-06：系統必須支援憑證遮罩：設定的憑證檔/環境變數在沙箱內呈現為每會話佔位符，由出口 proxy 於白名單網域請求時代換；其他網域請求不得取得真值。
+- FR-073-07：違反沙箱規則的命令必須得到明確錯誤（如 Operation not permitted / Read-only file system），且不得部分執行。
+- FR-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用（且 `failIfUnavailable` 未設定時可降級但須警告）。
+
+# 非功能需求 (NFR)
+- NFR-073-01：沙箱引導開銷不得使單一命令延遲增加超過 20%（不含刻意等待）；proxy 連線建立應重用連線池。
+- NFR-073-02：denyWrite/denyRead 規則必須在子行程（shell、管線、子 shell）全程生效，不得被子行程自行解除。
+- NFR-073-03：為沙箱建立的暫存資源（proxy socket、暫存檔）於會話結束後必須清理。
+- NFR-073-04：沙箱錯誤訊息必須可行動（指出被拒絕的目標與對應的設定鍵），不得僅回傳通用 EPERM 而無上下文。
+
+# 驗收條件（可測試）
+- AC-073-01：啟用沙箱後執行 `touch $HOME/test-sandbox-escape` 失敗且檔案不存在；在工作目錄內 `touch ./ok.txt` 成功。
+- AC-073-02：`curl https://example.com`（未列入 allowedDomains）在沙箱內失敗；加入 `allowedDomains: ["example.com"]` 後成功。
+- AC-073-03：`allowedDomains: ["api.github.com"]` 下，請求至 api.github.com 帶上遮罩憑證時 proxy 代換成功；同一遮罩值請求至 evil.com 時伺服器收到的是佔位符而非真值。
+- AC-073-04：設定 `sandbox.failIfUnavailable: true` 且以 LD_PRELOAD/權限撤銷使沙箱無法建立時，任何 shell 命令以非零退出並輸出明確錯誤。
+- AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
+- AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
+- AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
+
+# 相依
+- REQ-011-config-layers（settings.json 讀取與合併，sandbox 設定走同一機制）。
+- REQ-002-permission-mode（沙箱 auto-allow 與權限模式的交互順序需定義：沙箱內允許 vs 權限模式拒絕以哪個為準）。
+- REQ-030-hooks（hooks 於沙箱外執行，須於文件明示）。
+- REQ-006-subagents（subagent 的 shell 是否同樣進沙箱，需明確定義）。
+
+# 建議里程碑
+M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交付。Linux/macOS/WSL2 先行，原生 Windows 標為不支援。
+
+# 開放問題
+- ommd 在無 bubblewrap/socat 的最小 Linux 環境的降級策略為何（拒絕執行 vs 警告後無沙箱）？`failIfUnavailable` 預設值為何？
+- 憑證遮罩的佔位符機制是否複用既有 HTTP client 管線，或需獨立 proxy 元件？
+- MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
+- 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
