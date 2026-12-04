@@ -1,5 +1,5 @@
 use oh_my_omda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool};
 use oh_my_omda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{SubagentManager, AgentType, IsolationMode, ForwardTarget};
@@ -62,6 +62,8 @@ impl Agent {
         agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
         agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
         agent.register_tool(TerminateSubagentTool::new(shared_manager));
+        // Register Agent tool for launching new agents
+        agent.register_tool(AgentTool::new());
         agent.load_claude_md();
         agent
     }

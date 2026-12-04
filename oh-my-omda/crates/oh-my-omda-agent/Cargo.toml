@@ -26,3 +26,9 @@ rand = { workspace = true }
 zip = { workspace = true }
 tempfile = { workspace = true }
 
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+
+[[test]]
+name = "agent_validation_test"
+path = "tests/tool/agent_validation_test.rs"
