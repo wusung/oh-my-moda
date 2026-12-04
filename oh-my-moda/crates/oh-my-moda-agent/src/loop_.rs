@@ -170,7 +170,15 @@ impl AgenticLoop {
                     tc.insert("type".to_string(), json!("function"));
                     let mut function = serde_json::Map::new();
                     function.insert("name".to_string(), json!(&tool_call.name));
-                    function.insert("arguments".to_string(), tool_call.args.clone());
+                    // OpenAI wire format: `arguments` is a JSON string. If the
+                    // args are already a string, use it verbatim (no double-encode).
+                    let arguments = match &tool_call.args {
+                        Value::String(s) => Value::String(s.clone()),
+                        other => Value::String(
+                            serde_json::to_string(other).unwrap_or_else(|_| "null".to_string()),
+                        ),
+                    };
+                    function.insert("arguments".to_string(), arguments);
                     tc.insert("function".to_string(), json!(function));
                     tool_calls.push(json!(tc));
                 }
@@ -711,5 +719,50 @@ mod tests {
         assert!(err.contains("user"));
         assert!(err.contains("auto"));
         assert!(err.contains("deny"));
+    }
+
+    #[test]
+    fn format_messages_serializes_arguments_to_json_string() {
+        let tools = HashMap::new();
+        let settings = Arc::new(Settings::default());
+        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+
+        let messages = vec![Generation {
+            text: "calling tool".to_string(),
+            tool_calls: vec![ToolCall {
+                id: "call_1".to_string(),
+                name: "test_tool".to_string(),
+                args: json!({"path": "/tmp", "n": 3}),
+            }],
+        }];
+        let out = loop_.format_messages_for_openai(&messages);
+        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
+        let arguments = &parsed[0]["tool_calls"][0]["function"]["arguments"];
+        assert!(arguments.is_string(), "arguments must be a JSON string, got: {arguments}");
+        let round_tripped: Value = serde_json::from_str(arguments.as_str().unwrap()).unwrap();
+        assert_eq!(round_tripped, json!({"path": "/tmp", "n": 3}));
+    }
+
+    #[test]
+    fn format_messages_keeps_string_arguments_verbatim() {
+        let tools = HashMap::new();
+        let settings = Arc::new(Settings::default());
+        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+
+        let raw = "{\"already\":\"a json string\"}".to_string();
+        let messages = vec![Generation {
+            text: "calling tool".to_string(),
+            tool_calls: vec![ToolCall {
+                id: "call_2".to_string(),
+                name: "test_tool".to_string(),
+                args: Value::String(raw.clone()),
+            }],
+        }];
+        let out = loop_.format_messages_for_openai(&messages);
+        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
+        let arguments = &parsed[0]["tool_calls"][0]["function"]["arguments"];
+        assert_eq!(arguments.as_str().unwrap(), raw, "string args must not be double-encoded");
     }
 }

@@ -7,6 +7,45 @@ use std::task::{Context, Poll};
 use futures::Stream;
 use futures::stream::once;
 
+/// Parse the `tool_calls` array of a single chat-completion choice.
+///
+/// Priority for each call's arguments:
+/// 1. `function.arguments` as a JSON string (OpenAI wire format) — parsed;
+///    a parse failure is a hard error naming the tool and the raw string.
+/// 2. `function.arguments` as a JSON object (already decoded) — used as-is.
+/// 3. `function.args` (legacy private dialect) — used as-is.
+/// 4. Neither — `Value::Null` (existing behavior).
+pub(crate) fn parse_tool_calls(choice: &serde_json::Value) -> anyhow::Result<Vec<ToolCall>> {
+    let calls = match choice["message"]["tool_calls"].as_array() {
+        Some(calls) => calls,
+        None => return Ok(Vec::new()),
+    };
+    let mut parsed = Vec::with_capacity(calls.len());
+    for call in calls {
+        let id = call["id"].as_str().unwrap_or("").to_string();
+        let name = call["function"]["name"].as_str().unwrap_or("").to_string();
+        let args = if let Some(arguments) = call["function"].get("arguments") {
+            match arguments {
+                Value::String(raw) => serde_json::from_str::<Value>(raw).map_err(|e| {
+                    anyhow::anyhow!(
+                        "invalid JSON in function.arguments for tool '{}': {} (raw: {})",
+                        name,
+                        e,
+                        raw
+                    )
+                })?,
+                other => other.clone(),
+            }
+        } else if let Some(legacy) = call["function"].get("args") {
+            legacy.clone()
+        } else {
+            Value::Null
+        };
+        parsed.push(ToolCall { id, name, args });
+    }
+    Ok(parsed)
+}
+
 /// The moda model client.
 pub struct ModaModel {
     client: Client,
@@ -81,19 +120,7 @@ impl Model for ModaModel {
             .unwrap_or("")
             .to_string();
 
-        let tool_calls = if let Some(calls) = response_json["choices"][0]["message"]["tool_calls"].as_array() {
-            calls.iter()
-                .map(|call| ToolCall {
-                    id: call["id"].as_str().unwrap_or("").to_string(),
-                    name: call["function"]["name"].as_str().unwrap_or("").to_string(),
-                    args: call["function"]["args"].as_object()
-                        .map(|obj| serde_json::to_value(obj).unwrap_or_default())
-                        .unwrap_or_else(serde_json::Value::default),
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let tool_calls = parse_tool_calls(&response_json["choices"][0])?;
 
         Ok(Generation { text, tool_calls })
     }
@@ -109,5 +136,83 @@ impl Model for ModaModel {
         });
         let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> = Box::pin(stream);
         Ok(pin)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn choice_with_tool_call(function: Value) -> Value {
+        json!({
+            "message": {
+                "role": "assistant",
+                "tool_calls": [
+                    { "id": "call_1", "type": "function", "function": function }
+                ]
+            }
+        })
+    }
+
+    #[test]
+    fn parse_arguments_json_string() {
+        let choice = choice_with_tool_call(json!({
+            "name": "test_tool",
+            "arguments": "{\"path\":\"/tmp\"}"
+        }));
+        let calls = parse_tool_calls(&choice).expect("valid JSON string must parse");
+        assert_eq!(calls.len(), 1);
+        assert_eq!(calls[0].id, "call_1");
+        assert_eq!(calls[0].name, "test_tool");
+        assert_eq!(calls[0].args, json!({"path": "/tmp"}));
+    }
+
+    #[test]
+    fn parse_arguments_object_passthrough() {
+        let choice = choice_with_tool_call(json!({
+            "name": "test_tool",
+            "arguments": {"path": "/tmp", "n": 3}
+        }));
+        let calls = parse_tool_calls(&choice).expect("object arguments must pass through");
+        assert_eq!(calls[0].args, json!({"path": "/tmp", "n": 3}));
+    }
+
+    #[test]
+    fn parse_arguments_invalid_string_is_hard_error() {
+        let choice = choice_with_tool_call(json!({
+            "name": "test_tool",
+            "arguments": "{not json"
+        }));
+        let err = parse_tool_calls(&choice).expect_err("invalid JSON string must be a hard error");
+        let msg = err.to_string();
+        assert!(msg.contains("test_tool"), "error must name the tool, got: {msg}");
+        assert!(msg.contains("{not json"), "error must include the raw string, got: {msg}");
+    }
+
+    #[test]
+    fn parse_arguments_missing_yields_null() {
+        let choice = choice_with_tool_call(json!({
+            "name": "test_tool"
+        }));
+        let calls = parse_tool_calls(&choice).expect("missing arguments must not error");
+        assert_eq!(calls[0].args, Value::Null);
+    }
+
+    #[test]
+    fn parse_legacy_args_object_passthrough() {
+        let choice = choice_with_tool_call(json!({
+            "name": "test_tool",
+            "args": {"path": "/tmp", "legacy": true}
+        }));
+        let calls = parse_tool_calls(&choice).expect("legacy args must pass through");
+        assert_eq!(calls[0].args, json!({"path": "/tmp", "legacy": true}));
+    }
+
+    #[test]
+    fn parse_no_tool_calls_yields_empty() {
+        let choice = json!({"message": {"role": "assistant", "content": "hi"}});
+        let calls = parse_tool_calls(&choice).expect("no tool_calls must not error");
+        assert!(calls.is_empty());
     }
 }
