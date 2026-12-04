@@ -39,3 +39,7 @@ log = "0.4"
 assert_cmd = { workspace = true }
 predicates = { workspace = true }
 tempfile = { workspace = true }
+
+[[test]]
+name = "config_test"
+path = "tests/mcp/config_test.rs"
