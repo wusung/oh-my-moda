@@ -5,6 +5,7 @@ pub mod skills;
 pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
+pub mod session;
 
 pub use agent::Agent;
 pub use loop_::AgenticLoop;

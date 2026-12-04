@@ -446,6 +446,9 @@ enum Commands {
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// Manage background sessions
+    #[command(subcommand)]
+    Session(SessionCommands),
     /// Manage project memory files
     #[command(subcommand)]
     Memory(MemoryCommand),
@@ -476,6 +479,45 @@ enum InstanceCommands {
         pane_id: String,
     },
 }
+
+/// Manage background sessions
+#[derive(Debug, clap::Subcommand)]
+enum SessionCommands {
+        /// List all background sessions
+    List,
+    /// Attach to a background session
+    Attach {
+        /// Session ID or name
+        id: String,
+    },
+    /// Show logs of a background session
+    Logs {
+        /// Session ID or name
+        id: String,
+    },
+    /// Stop a background session
+    Stop {
+        /// Session ID
+        id: String,
+    },
+    /// Kill a background session (forceful stop)
+    Kill {
+        /// Session ID
+        id: String,
+    },
+    /// Remove a background session and its worktree
+    Rm {
+        /// Session ID
+        id: String,
+    },
+    /// Respawn all background sessions
+    Respawn,
+    /// Respawn a specific background session
+    RespawnOne {
+        /// Session ID
+        id: String,
+    },
+    }
 
 fn main() {
     let args = Args::parse();
@@ -908,6 +950,129 @@ async fn async_main(args: Args) {
                             }
                         }
                         Err(e) => eprintln!("Invalid UUID: {}", e),
+                    }
+                }
+            }
+        }
+        Some(Commands::Session(session_cmd)) => {
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let api_key = settings.model_api_key();
+            let model = Arc::new(ModaModel::new(endpoint, api_key));
+            let mut agent = Agent::new(model, settings.clone());
+            agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+            agent.set_default_agent_type(args.agent.clone());
+            agent.system_prompt_append = args.append_system_prompt;
+            agent.prompt_suggestions = args.prompt_suggestions;
+
+            // Load custom agent types from --agents
+            if let Some(agents_input) = &args.agents {
+                if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+                    eprintln!("Warning: failed to load agent types: {}", e);
+                }
+            }
+
+            // Import session management functions
+            use oh_my_moda_agent::session::{SessionManager, SessionStatus};
+            use std::collections::HashMap;
+            use std::sync::{Mutex, Arc};
+
+            // Create a session manager that shares the agent's subagent manager
+            let session_manager = SessionManager {
+                subagent_manager: Arc::new(agent.subagent_manager.clone()),
+                sessions: Arc::new(Mutex::new(HashMap::new())),
+            };
+
+            match session_cmd {
+                SessionCommands::List => {
+                    let sessions = session_manager.list_sessions();
+                    if sessions.is_empty() {
+                        println!("No background sessions.");
+                    } else {
+                        println!("Background sessions:");
+                        for session in sessions {
+                            let worktree_display = session.worktree_path.as_ref()
+                                .map(|p| p.display().to_string())
+                                .unwrap_or_else(|| "-".to_string());
+                            println!("- ID: {}, Name: {}, Status: {}, Worktree: {}",
+                                   session.id, session.name.unwrap_or_else(|| "-".to_string()),
+                                   session.status, worktree_display);
+                        }
+                    }
+                }
+                SessionCommands::Attach { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.attach_session(&uid) {
+                                Ok(_) => println!("Attached to session: {}", id),
+                                Err(e) => eprintln!("Failed to attach to session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Logs { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.get_session_logs(&uid) {
+                                Ok(logs) => {
+                                    println!("Logs for session {}:", id);
+                                    println!("{}", logs);
+                                }
+                                Err(e) => eprintln!("Failed to get logs for session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Stop { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.stop_session(&uid) {
+                                Ok(_) => println!("Stopped session: {}", id),
+                                Err(e) => eprintln!("Failed to stop session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Kill { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.kill_session(&uid) {
+                                Ok(_) => println!("Killed session: {}", id),
+                                Err(e) => eprintln!("Failed to kill session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Rm { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.remove_session(&uid) {
+                                Ok(_) => println!("Removed session: {}", id),
+                                Err(e) => eprintln!("Failed to remove session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Respawn => {
+                    match session_manager.respawn_all_sessions() {
+                        Ok(count) => println!("Respawned {} sessions", count),
+                        Err(e) => eprintln!("Failed to respawn sessions: {}", e),
+                    }
+                }
+                SessionCommands::RespawnOne { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.respawn_session(&uid) {
+                                Ok(_) => println!("Respawned session: {}", id),
+                                Err(e) => eprintln!("Failed to respawn session: {}", e),
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
             }
