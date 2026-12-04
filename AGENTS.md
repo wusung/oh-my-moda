@@ -41,30 +41,46 @@ The lead ensures that all implementation adheres to the decided architecture and
 1. **2026-12-03 起 swe-N 一人負責 開發＋測試＋QA，不再建立 test-N／qa-N agent。** swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
 3. 測試與 QA 由 swe-N 自行執行，但必須留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷時，lead 重新指派新 swe-N，並附原 Task ID 與分支名。
-建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
+建立順序見 Git Worktree §2：先 `git worktree add`（從 develop），再 `herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。**不得以主 tree 當 swe 的 cwd。**
 
-### Git Worktree Isolation（swe）
-1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）。主 working tree 只作為 main 的合併點。
-2. 開工第一步建立 worktree 與分支（命名：`<TaskID>-<label>`）：
+### Git Worktree Isolation（swe）與批次整合（2026-12-05 起）
+使用者 2026-12-05：「多個 dev-N 寫好後，先合到一個 develop WT，build 一個版本，測試成功後合回 upstream，不要分開做」。
+
+```mermaid
+flowchart LR
+  A[swe-N worktree<br/>從 develop 開分支] -->|自測＋QA 自審 PASS<br/>rebase develop、ff 合入| D[develop worktree<br/>oh-my-moda-wt/develop]
+  B[swe-M worktree] --> D
+  D -->|integrate.sh：build＋test 一次| G{PASS?}
+  G -->|是| M[main ff 到 develop<br/>deploy-ommd.sh 部署一次]
+  G -->|否| L[handoff/INTEGRATE-fail-hash.md → lead]
+```
+
+1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）與 develop worktree（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`，只能做 ff 合入）。**swe 不合 main**：main 只由 `scripts/integrate.sh` 更新。
+2. **lead 建 swe-N 時先建 worktree，再把 tab 開在該 worktree**（2026-12-05 起；swe 的 tab 若開在主 tree，Claude Code 的 cwd 就是主 tree，相對路徑會改到主 tree）：
    ```bash
-   git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> main
-   cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
+   git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> develop
+   herdr tab create --workspace wD --label <label> --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/oh-my-moda
+   herdr pane run <root_pane.pane_id> moda
    ```
-   Received 回覆須附 worktree 路徑與分支名。
-3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。**不送 test-N／qa-N，不等 lead。**
-4. **swe-N 自行連續完成 開發 → 測試 → QA，中間不停**：
-   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-moda/` 下皆可）。FAIL 則自行修正後重測。
-   - QA 自審：對照 REQ／交接單逐項檢查驗收條件、文件與 changelog 是否更新，寫入 worktree 內 `docs/qa/<TaskID>.md`（同上，兩處皆可）（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
-   - merge 條件：兩份報告皆 PASS 且已 commit。merge 前：先 `git rebase main` 並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
-   - release：merge＋清理後，寫交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-release.md`（main hash、變更摘要、兩份報告路徑），`ls` 確認後 `herdr agent prompt wD:pZ "請執行 <交接單絕對路徑>"`，由 platform 執行 build／deploy／install。lead 只收一行通知。
-5. merge 後由該實例自行清理空間，再回報 Done：
+   交接單寫明 worktree 絕對路徑與分支名，所有檔案路徑一律用該 worktree 下的絕對路徑；Received 回覆須附 `pwd` 與 `git branch --show-current`。PreToolUse hook `scripts/hooks/edit-guard.sh` 擋下對主 tree 程式碼的 Edit／Write，並在 old_string 對不上時附檔案實際內容。commit 訊息必含 Task ID（整合與稽核以此辨識任務）。
+3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。
+4. **swe-N 自行連續完成 開發 → 測試 → QA → 合入 develop，中間不停**：
+   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-moda/` 下皆可）。FAIL 則自行修正後重測。
+   - QA 自審：對照 REQ／交接單逐項檢查，寫入 worktree 內 `docs/qa/<TaskID>.md`（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
+   - 合入 develop：兩份報告皆 PASS 且已 commit → `git rebase develop` → `cargo build --workspace` 通過 → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only <TaskID>-<label>`。
+   - **不寫 release 交接單、不找 platform**：build／test／合回 main／部署由整合流程批次做（第 6 點）。
+5. 合入 develop 後由該實例自行清理，再回報 Done（Done＝已合入 develop；之後的整合結果由推進器與 lead 處理）：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
-   git -C /home/ubuntu/Workspace/oh-my-moda branch -d <TaskID>-<label>
+   git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop branch -d <TaskID>-<label>
    ```
-   Done 回覆附 merge 後的 main hash 與 `git worktree list` 輸出（不得仍含自己的 worktree）。tab 由 coordinator 巡邏以事實核對（`swe_facts`：已 merge、worktree/分支已清理、platform 已收 release）確認後自動關閉，不需等指派者。
-6. 禁止在任何 worktree 執行 `git clean`、`git stash`、`git checkout -- .`、`git reset --hard` 等會丟棄他人或未追蹤檔案的指令。
-7. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
+   tab 由推進器以事實核對（`swe_facts`：已合入 develop、worktree/分支已清理）後自動關閉。
+6. **批次整合（`scripts/integrate.sh`，推進器規則 1 自動在背景啟動）**：develop 有新程式碼，且沒有 swe 正在收尾（test/qa/merge 階段）或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
+   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
+   - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
+   - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
+7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
+8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ### Lead（單一實例）
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
@@ -73,7 +89,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
 ### Platform 部署（單一實例，pane `wD:pZ`）
-1. 收到 `handoff/<TaskID>-release.md` 後，只執行一個指令（Bash tool）：
+1. 2026-12-05 起部署由 `scripts/integrate.sh` 在整合通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：整合腳本部署失敗後重試）只執行一個指令（Bash tool）：
    `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
    腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
 2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
@@ -104,7 +120,8 @@ The lead ensures that all implementation adheres to the decided architecture and
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
 | Platform → swe-N | Environment ready / deploy result | Environment details, build/deploy/install 結果 | swe-N validates build |
 | SA → PM | 需求批次完成 | 更新的 proposal/backlog | PM updates proposal/backlog and replies to Lead |
-| swe-N → Platform（release） | swe 自測 PASS + QA 自審 PASS 且已 merge main、worktree 已清理 | `handoff/<TaskID>-release.md`：main hash、變更摘要、docs/test-reports/<TaskID>.md、docs/qa/<TaskID>.md | Platform 執行 build／deploy／install 並回報結果 |
+| swe-N → develop | swe 自測 PASS + QA 自審 PASS | 分支 ff 合入 develop、worktree 已清理 | 推進器以 `swe_facts` 核對後關 tab |
+| integrate.sh → Lead | develop 批次整合 PASS／FAIL | PASS：main hash、本批 Task ID、`docs/integration/<hash>.md`；FAIL：`handoff/INTEGRATE-fail-<hash>.md` | Lead 標 Deployed／派 swe 修正 |
 | Coordinator ↔ All Roles | Any need for clarification or status update | Clarification request, status update, meeting notes | Respective role responds and updates artifact |
 | swe-N → Lead (defect) | Defect found during implementation | Defect report, reproduction steps | Lead assesses impact on design and directs fix |
 | Platform → Lead (infra issue) | Environment/CI issue affecting build | Incident description, logs, impact assessment | Lead decides on architectural or process mitigation |
@@ -118,8 +135,8 @@ The lead ensures that all implementation adheres to the decided architecture and
 4. **SWE** tests it itself → writes `docs/test-reports/<TaskID>.md`; on FAIL fixes and retests.
 5. **SWE** self-audits QA → writes `docs/qa/<TaskID>.md`; on ❌ returns to step 3.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
-7. **SWE** merges (rebase main, build/test pass, ff-only), removes worktree → releases to **Platform** with `handoff/<TaskID>-release.md` (absolute path).
-8. **Platform** 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`（見 §Platform 部署），回報最後一行 `DEPLOY PASS/FAIL`。
+7. **SWE** rebase develop → ff 合入 develop worktree → 清理 worktree／分支（不合 main、不寫 release）。
+8. **整合**（`scripts/integrate.sh`，推進器自動啟動）：develop 累積的多個任務一次 build＋test，PASS 才 fast-forward 合回 main 並部署一次；FAIL 交 lead（Git Worktree §6）。
 9. **PM 驗收**（§4.2 C）：DEPLOY PASS 後 PM 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 
@@ -153,7 +170,7 @@ The lead ensures that all implementation adheres to the decided architecture and
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
-- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、platform 已收 release、已實際部署、PM 驗收 PASS），並隨機抽 1 項交 lead 獨立抽審（§4.2 D），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經整合（`docs/integration/` 列有該 ID）、已實際部署、PM 驗收 PASS），並隨機抽 1 項交 lead 獨立抽審（§4.2 D），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
 

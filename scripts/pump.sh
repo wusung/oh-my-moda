@@ -3,8 +3,9 @@
 # 目的：工作流不停在任何一個 tab。不靠 agent 記得交棒，也不靠定時催促；
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
-#   1 platform：release 交接單已寫、platform 未收到、DEPLOYMENTS.md 未記錄 → 直接送「請執行 <交接單>」
-#   2 swe-N  ：依 swe_facts 階段推本人；完工（done）→ 關 tab、通知 lead
+#   2 swe-N  ：依 swe_facts 階段推本人；完工（已合入 develop、已清理）→ 關 tab、通知 lead
+#   1 整合   ：develop 有新程式碼，且沒有 swe 在收尾（test/qa/merge）或最舊未整合 commit 已超過 INTEGRATE_MAX_WAIT 秒
+#              → 背景執行 integrate.sh（一次 build＋test，通過才合回 main 並部署一次；2026-12-05 起取代各 swe 分開 release）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
@@ -25,32 +26,40 @@ push() { # key cooldown_s pane msg
   herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
 
-# 1 platform：未送達且未部署的 release（只看 48 小時內的交接單，一次一張）
-for rel in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-release.md' -newermt '-48 hours' -printf '%T@ %p\n' | sort -n | cut -d' ' -f2); do
-  id=$(basename "$rel" -release.md)
-  grep -qw -- "$id" "$ROOT/DEPLOYMENTS.md" 2>/dev/null && continue
-  release_received "$rel" && continue
-  push "plat-$id" 1800 "$PLAT" "請執行 $rel"
-  break
-done
-
 # 2 swe-N
-tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS)
+tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
-  is_idle "$pane" || continue
   IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
+  case "$stage" in test|qa|merge) FINISHING+="$label " ;; esac
+  is_idle "$pane" || continue
   case "$stage" in
     done)    herdr tab close "$tab" >/dev/null 2>&1 && { log pump "$label $id 完工 → tab close";
-             herdr agent prompt "$LEAD" "推進器（事實核對）：$label（$id）已 merge、已清理、platform 已收 release，已關閉；swe 名額 +1。" >/dev/null 2>&1; } ;;
+             herdr agent prompt "$LEAD" "推進器（事實核對）：$label（$id）已合入 develop、已清理，已關閉；swe 名額 +1。整合腳本會批次 build/test 後合回 main。" >/dev/null 2>&1; } ;;
     unknown) push "swe-$label-unknown" 1800 "$LEAD" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
-    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到 release。$NS" ;;
+    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到合入 develop 並清理。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
+
+# 1 整合（放在 swe 之後：要知道是否有 swe 正在收尾）
+if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
+  n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
+  dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
+  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ]; then
+    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct main..develop -- "$RS/crates" | head -1)
+    age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
+    if [ -z "$FINISHING" ] || [ "$age" -gt "${INTEGRATE_MAX_WAIT:-3600}" ]; then
+      setsid nohup bash "$ROOT/scripts/integrate.sh" >>"$COORD/integrate.log" 2>&1 </dev/null &
+      log pump "integrate 啟動：develop @ $dh 有 $n 個程式碼 commit（最舊 ${age}s；收尾中：${FINISHING:-無}）"
+    fi
+  fi
+fi
 
 # 3 lead
 s=$(role_count swe); p=$(pending_count)
 [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
+[ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-48 hours'); do
   push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done

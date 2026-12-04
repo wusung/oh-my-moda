@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# PreToolUse(Bash) hook：擋下會丟棄他人改動或改寫 main／develop 歷史的 git 指令。只在 moda 工作階段生效。
+# 起因：2026-12-05 03:14 swe-1048 在主 working tree 執行 `git reset --hard origin/main && git clean -f -d`
+#       （origin/main 是 22:52 的舊 GitHub 遠端），並 `git rebase origin/main` 改寫 main 歷史；
+#       2026-12-04 22:52 有 swe 在主 tree 切到自己的分支，coordinator 的 commit 落到 swe 分支後被 reset 掉。
+# 規則（AGENTS.md Git Worktree §7）：
+#   1 任何位置：reset --hard、clean、stash、checkout/restore 整個目錄、碰遠端（fetch/pull/push、origin/）、
+#     改 main/develop 參照（branch -f、update-ref、refs/heads/main|develop）
+#   2 主 working tree：switch、checkout 切分支、rebase、reset、commit --amend
+#   3 develop worktree：只允許 merge --ff-only、branch -d 與唯讀指令
+# 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
+set -u
+in=$(cat)
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
+c=$(jq -r '.tool_input.command // empty' <<<"$in")
+dir=$(jq -r '.cwd // empty' <<<"$in")
+grep -qE '\bgit\b' <<<"$c" || exit 0
+ROOT=/home/ubuntu/Workspace/oh-my-moda
+DEVWT=$ROOT-wt/develop
+deny() {
+  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" >> $ROOT/docs/coordination/unexecuted-cmd.log
+  jq -n --arg r "已攔截：$1（AGENTS.md Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。" \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+}
+# 去掉引號內容（保留引號本身），再以 ; & | 換行切段
+stripped=$(sed -E "s/'[^']*'/''/g; s/\"[^\"]*\"/\"\"/g" <<<"$c")
+G='\bgit((\s+(-C|-c|--git-dir|--work-tree)(=|\s+)\S+)|(\s+--?[a-z][a-z-]*))*\s+'   # git 與全域選項
+where() { # 路徑 -> main|develop|wt|other
+  case "$1" in
+    "$DEVWT"|"$DEVWT"/*) echo develop ;;
+    "$ROOT"-wt/*)        echo wt ;;
+    "$ROOT"|"$ROOT"/*)   echo main ;;
+    *)                   echo other ;;
+  esac
+}
+while IFS= read -r seg; do
+  [ -n "${seg// }" ] || continue
+  # 段內的 cd 改變之後各段的目錄
+  if [[ "$seg" =~ (^|[[:space:]])cd[[:space:]]+([^[:space:]]+) ]]; then d=${BASH_REMATCH[2]}; d=${d/#\~/$HOME}; [[ "$d" = /* ]] && dir=$d || dir=$dir/$d; fi
+  grep -qE "$G" <<<"$seg" || continue
+  t=$dir
+  # 全域 -C/--work-tree 指定的目錄優先
+  if [[ "$seg" =~ (-C|--work-tree)(=|[[:space:]]+)([^[:space:]]+) ]]; then t=${BASH_REMATCH[3]}; fi
+  loc=$(where "$t")
+  sub=$(grep -oP "${G}\K[a-z-]+" <<<"$seg" | head -1)
+  rest=$(grep -oP "${G}${sub}\K.*" <<<"$seg" | head -1)
+
+  case "$sub" in
+    clean|stash)        deny "禁止 git $sub" ;;
+    fetch|pull|push)    deny "禁止使用遠端（git $sub）；以本機 main／develop 為準" ;;
+    update-ref)         deny "禁止 git update-ref" ;;
+  esac
+  grep -qE '\borigin/' <<<"$rest" && deny "禁止使用遠端參照 origin/…"
+  grep -qE 'refs/heads/(main|develop)\b' <<<"$rest" && deny "禁止直接改 main／develop 參照"
+  [ "$sub" = reset ] && grep -qE -- '--hard\b' <<<"$rest" && deny "禁止 git reset --hard"
+  [ "$sub" = branch ] && grep -qE -- '(^|\s)(-f|--force|-M|-C)\b' <<<"$rest" && deny "禁止 git branch -f／-M（會改寫既有分支）"
+  # checkout/restore：還原目錄（. :/ 或實際存在的目錄）一律禁止；restore --staged 只動 index，放行
+  if [ "$sub" = checkout ] || { [ "$sub" = restore ] && ! grep -qE -- '--staged' <<<"$rest" ; }; then
+    paths=$(sed -nE 's/.*\s--\s+(.*)/\1/p' <<<"$rest"); [ "$sub" = restore ] && [ -z "$paths" ] && paths=$rest
+    for pth in $paths; do
+      case "$pth" in -*) continue ;; esac
+      { [ "$pth" = . ] || [ "$pth" = :/ ] || [ -d "$t/$pth" ] || [ -d "$pth" ]; } && deny "禁止還原整個目錄（git $sub $pth）"
+    done
+  fi
+  case "$loc" in
+    main)
+      case "$sub" in switch|rebase|reset) deny "主 working tree 禁止 git $sub" ;; esac
+      [ "$sub" = checkout ] && ! grep -qE '^\s+--\s+\S' <<<"$rest" && deny "主 working tree 禁止 git checkout 切分支（只能 git checkout -- <指定檔案>）"
+      [ "$sub" = commit ] && grep -qE -- '--amend\b' <<<"$rest" && deny "主 working tree 禁止 commit --amend"
+      ;;
+    develop)
+      case "$sub" in
+        merge)  grep -qE -- '--ff-only\b' <<<"$rest" || deny "develop worktree 只接受 git merge --ff-only" ;;
+        branch) grep -qE -- '(^|\s)-d\b' <<<"$rest" || [ -z "${rest// }" ] || deny "develop worktree 只允許 git branch -d" ;;
+        log|status|diff|show|rev-parse|rev-list|branch|worktree|merge-base|cat-file|ls-files|grep|blame) ;;
+        *)      deny "develop worktree 禁止 git $sub（只能 ff 合入；修正請從 develop 開新分支）" ;;
+      esac ;;
+  esac
+done < <(sed -E 's/(\&\&|\|\||;|\||\&)/\n/g' <<<"$stripped")
+exit 0
