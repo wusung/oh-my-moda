@@ -21,7 +21,7 @@
 | SA-004 | Hooks | Done | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec) |
 | SA-005 | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
 | SA-006 | Subagents | In Progress | Medium | lead | 事實核對失敗：實作（321c239，`omd agent-prompt` 過濾/列出 agent types）與 REQ-006-subagents.md（--agent/--agents、背景代理、生命週期）無關；REQ-006-subagents.md 存在且未被實作。321c239 已部署（DEPLOY PASS 321c239），功能為額外附加、不滿足 SA-006。需重新實作 |
-| SA-007 | Skills | Done | Medium | lead | merged 42cd95f (deploy pending platform); implemented per REQ-007-skills.md |
+| SA-007 | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09) |
 | SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
 | SA-010 | Session resume | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-010-session-resume.md |
