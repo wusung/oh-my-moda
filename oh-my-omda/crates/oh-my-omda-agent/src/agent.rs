@@ -27,6 +27,8 @@ pub struct Agent {
     pub claude_md_content: Option<String>,
     /// Tool call arguments passed from CLI
     pub tool_arguments: serde_json::Value,
+    /// Custom text to append to the system prompt
+    pub system_prompt_append: Option<String>,
 }
 
 impl Agent {
@@ -42,6 +44,7 @@ impl Agent {
             skill_manager,
             claude_md_content: None,
             tool_arguments: serde_json::Value::Null,
+            system_prompt_append: None,
         };
         agent.register_builtin_agent_types();
         agent.load_claude_md();
@@ -166,7 +169,15 @@ impl Agent {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
-        let result = loop_.run(prompt, arguments).await;
+
+        // Append system prompt if specified
+        let final_prompt = if let Some(append_text) = &self.system_prompt_append {
+            format!("{}\n\n---\n{}", prompt, append_text)
+        } else {
+            prompt
+        };
+
+        let result = loop_.run(final_prompt, arguments).await;
         result
     }
 

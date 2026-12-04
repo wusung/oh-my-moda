@@ -51,6 +51,10 @@ struct Args {
     /// Print the given text and exit
     #[arg(long)]
     print: Option<String>,
+
+    /// Append custom text to the system prompt
+    #[arg(long)]
+    append_system_prompt: Option<String>,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -78,7 +82,8 @@ async fn main() {
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
-            let agent = Agent::new(model, Arc::new(settings));
+            let mut agent = Agent::new(model, Arc::new(settings));
+            agent.system_prompt_append = args.append_system_prompt;
 
             let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
             let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata).await;
@@ -143,11 +148,14 @@ async fn main() {
 async fn interactive_loop() {
     println!("Starting interactive session. Type /help for available commands.");
 
+    let args = Args::parse();
     let settings = Settings::load().expect("Failed to load settings");
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let agent = Arc::new(std::sync::Mutex::new(Agent::new(model, Arc::new(settings))));
+    let mut agent = Agent::new(model, Arc::new(settings));
+    agent.system_prompt_append = args.append_system_prompt;
+    let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
