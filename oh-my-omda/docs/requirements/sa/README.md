@@ -82,3 +82,4 @@
 | Auto mode 規則管理子命令 (auto-mode) | `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 | REQ-067-auto-mode-command |
 | 匯入其他 AI 工具設定 (import) | `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 | REQ-068-import-command |
 | 清除專案本機資料 (purge) | `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 | REQ-069-purge-command |
+| 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-070-setup-token-command |
