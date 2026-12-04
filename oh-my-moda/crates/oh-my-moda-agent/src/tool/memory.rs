@@ -137,6 +137,9 @@ impl MemoryTool {
             .filter(|s| seen.insert(s.clone()))
             .take(10)
             .collect();
+        if summaries.is_empty() {
+            return None;
+        }
 
         let first = summaries[0].clone();
         let name = Self::slugify(&first);
