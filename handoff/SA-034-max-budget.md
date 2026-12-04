@@ -8,6 +8,6 @@
 - 執行 `omd --max-budget-usd 0.01 --print "test"` 如果預計費用 > 0.01，系絡將後出 "Budget limit of $0.01 USD exceeded." 幾內放失。
 - 執行 `omd --max-budget-usd 1000 --print "test"` 在存在費用不超限情況下，系絡應變為正常輸出。
 **Artifact Location:**
-- 代碼修改：`crates/oh-my-odda-cli/src/main.rs`
+- 代碼修改：`oh-my-omda/crates/oh-my-omda-cli/src/main.rs`
 - 需求文件：`docs/requirements/sa/REQ-034-max-budget.md`
 **Notes:** 待後續實作實驗證費用評值並將話出對應。

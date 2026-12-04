@@ -10,6 +10,6 @@
 - `omd --json-schema '{"type":"object"}' --print "test"` 顯示 "JSON schema set to {\"type\":\"object\"}. Placeholder not implemented." 並退出。
 - `omd --prompt-suggestions auto --print "test"` 顯示 "Prompt suggestions set to auto. Placeholder not implemented." 並退出。
 **Artifact Location:**
-- 代碼修改：`crates/oh-my-odda-cli/src/main.rs`
+- 代碼修改：`oh-my-omda/crates/oh-my-omda-cli/src/main.rs`
 - 需求文件：`docs/requirements/sa/REQ-031-io-format.md`
 **Notes:** 待後續實作完整 I/O 格式化機制。
