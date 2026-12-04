@@ -11,7 +11,7 @@
 | T-005 | internal | Verify M0 (build passes, settings load) | Done | High | lead-2 | Build passes and doctest defect fixed (verified via cargo test -p oh-my-moda-skills --doc) |
 | T-005-D001 | internal | Doctest defect (from T-005) | Done | High | lead-2 | Fix doctest failures discovered during M0 verification completed (verified by test-1: cargo test -p oh-my-moda-skills --doc passed with 1 test passed, 0 failed) |
 | T-006 | internal | Git init baseline (set up repo baseline) | Done | - | lead-2 | Established clean baseline, tagged initial commit |
-| T-007 | internal | M1 tool calling (implement tool argument passing) | Redo | High | lead | Pass tool definitions to model, use `function.arguments` JSON string |
+| T-007 | internal | M1 tool calling (implement tool argument passing) | Redo | High | lead | 原 M1 框定已過時；PM 2026-12-04 覆核：moda.rs 仍讀取 `function.args`(object)，未依 OpenAI 規格解析 `function.arguments`(JSON string)，outbound 重建 arguments 亦非 string。派工前須 re-scope 為 OpenAI wire 相容缺陷（補 mock-model 單測）或明示以 Moda 私有方言為準並結案；勿依原文直接派工 |
 | T-008 | internal | Lead multi-instance setup | Done | - | lead (flow line) | Configured lead-2 pane, documented multi-lead workflow |
 | T-010 | internal | Prevention rules (backup before file edits) | Done | - | lead (flow line) | Added prevention rules to AGENTS.md (backup, interrupt, check damage) |
 | T-012 | internal | SA Claude-code requirements batch 1 | Done | - | lead (flow line) | 5 REQ files delivered under docs/requirements/sa/ |
