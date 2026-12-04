@@ -1049,9 +1049,19 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         io::stdout().flush().unwrap();
 
         let mut input = String::new();
-        if io::stdin().read_line(&mut input).is_err() {
-            eprintln!("Error reading input");
-            continue;
+        let read_result = io::stdin().read_line(&mut input);
+        match read_result {
+            Ok(0) => {
+                // EOF: exit the loop
+                println!("Goodbye!");
+                break;
+            }
+            Err(e) => {
+                // Read error: print message and exit with non-zero code
+                eprintln!("Error reading input: {}", e);
+                std::process::exit(1);
+            }
+            _ => {}
         }
 
         let input = input.trim();
