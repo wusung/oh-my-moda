@@ -1,0 +1,471 @@
+warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
+  |
+  = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
+  = note: to use the edition 2024 resolver, specify `workspace.resolver = "3"` in the workspace root's manifest
+  = note: for more details see https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions
+warning: unused import: `PathBuf`
+ --> crates/oh-my-moda-config/src/settings.rs:7:23
+  |
+7 | use std::path::{Path, PathBuf};
+  |                       ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oh-my-moda-config` (lib) generated 1 warning (run `cargo fix --lib -p oh-my-moda-config` to apply 1 suggestion)
+warning: unused imports: `Color`, `Colors`, and `Stylize`
+ --> crates/oh-my-moda-ui/src/renderer.rs:1:24
+  |
+1 | use crossterm::style::{Color, Colors, Stylize};
+  |                        ^^^^^  ^^^^^^  ^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::collections::HashMap`
+ --> crates/oh-my-moda-model/src/traits.rs:3:5
+  |
+3 | use std::collections::HashMap;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused imports: `Context` and `Poll`
+ --> crates/oh-my-moda-model/src/moda.rs:6:17
+  |
+6 | use std::task::{Context, Poll};
+  |                 ^^^^^^^  ^^^^
+
+warning: unused import: `std::collections::HashMap`
+ --> crates/oh-my-moda-hooks/src/hook.rs:4:5
+  |
+4 | use std::collections::HashMap;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oh-my-moda-ui` (lib) generated 1 warning (run `cargo fix --lib -p oh-my-moda-ui` to apply 1 suggestion)
+warning: `oh-my-moda-model` (lib) generated 2 warnings (run `cargo fix --lib -p oh-my-moda-model` to apply 2 suggestions)
+warning: `oh-my-moda-hooks` (lib) generated 1 warning (run `cargo fix --lib -p oh-my-moda-hooks` to apply 1 suggestion)
+warning: unused import: `ToolCall`
+ --> crates/oh-my-moda-agent/src/loop_.rs:1:51
+  |
+1 | use oh_my_moda_model::traits::{Model, Generation, ToolCall};
+  |                                                   ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `async_trait::async_trait`
+ --> crates/oh-my-moda-agent/src/loop_.rs:4:5
+  |
+4 | use async_trait::async_trait;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused imports: `AtomicUsize` and `Ordering`
+ --> crates/oh-my-moda-agent/src/loop_.rs:8:25
+  |
+8 | use std::sync::atomic::{AtomicUsize, Ordering};
+  |                         ^^^^^^^^^^^  ^^^^^^^^
+
+warning: unused import: `anyhow`
+ --> crates/oh-my-moda-agent/src/loop_.rs:9:14
+  |
+9 | use anyhow::{anyhow, Result};
+  |              ^^^^^^
+
+warning: unused import: `std::any::Any`
+  --> crates/oh-my-moda-agent/src/loop_.rs:10:5
+   |
+10 | use std::any::Any;
+   |     ^^^^^^^^^^^^^
+
+warning: unused import: `tokio::task`
+  --> crates/oh-my-moda-agent/src/loop_.rs:11:5
+   |
+11 | use tokio::task;
+   |     ^^^^^^^^^^^
+
+warning: unused import: `std::time::Duration`
+  --> crates/oh-my-moda-agent/src/loop_.rs:12:5
+   |
+12 | use std::time::Duration;
+   |     ^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `self`
+  --> crates/oh-my-moda-agent/src/loop_.rs:13:15
+   |
+13 | use std::io::{self, Write};
+   |               ^^^^
+
+warning: unused imports: `PathBuf` and `Path`
+ --> crates/oh-my-moda-agent/src/tool/fs.rs:6:17
+  |
+6 | use std::path::{Path, PathBuf};
+  |                 ^^^^  ^^^^^^^
+
+warning: unused import: `std::collections::HashMap`
+ --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:4:5
+  |
+4 | use std::collections::HashMap;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused import: `IsolationMode`
+ --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:7:40
+  |
+7 | use crate::subagent::{SubagentManager, IsolationMode};
+  |                                        ^^^^^^^^^^^^^
+
+warning: unused variable: `target_id`
+   --> crates/oh-my-moda-agent/src/agent.rs:169:45
+    |
+169 |                     ForwardTarget::Subagent(target_id) => {
+    |                                             ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_target_id`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `as_any` is never used
+  --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:23:8
+   |
+17 | impl SendMessageTool {
+   | -------------------- method in this implementation
+...
+23 |     fn as_any(&self) -> &dyn Any {
+   |        ^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oh-my-moda-agent` (lib) generated 13 warnings (run `cargo fix --lib -p oh-my-moda-agent` to apply 12 suggestions)
+warning: unused import: `oh_my_moda_config::settings::Settings`
+  --> crates/oh-my-moda-skills/src/lib.rs:41:5
+   |
+41 | use oh_my_moda_config::settings::Settings;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `anyhow::Result`
+  --> crates/oh-my-moda-skills/src/lib.rs:44:5
+   |
+44 | use anyhow::Result;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused import: `std::sync::Arc`
+  --> crates/oh-my-moda-skills/src/lib.rs:46:5
+   |
+46 | use std::sync::Arc;
+   |     ^^^^^^^^^^^^^^
+
+warning: unused import: `FsTool`
+ --> crates/oh-my-moda-agent/tests/builtin_tools_test.rs:3:40
+  |
+3 | use oh_my_moda_agent::tool::{BashTool, FsTool, ReadTool, WriteTool, EditTool, GlobTool, GrepTool, WebFetchTool, Tool, validate_args};
+  |                                        ^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `async_trait::async_trait`
+ --> crates/oh-my-moda-agent/tests/builtin_tools_test.rs:6:5
+  |
+6 | use async_trait::async_trait;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: struct `DummyTool` is never constructed
+  --> crates/oh-my-moda-agent/tests/builtin_tools_test.rs:26:8
+   |
+26 | struct DummyTool;
+   |        ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oh-my-moda-skills` (lib) generated 3 warnings (run `cargo fix --lib -p oh-my-moda-skills` to apply 3 suggestions)
+warning: `oh-my-moda-agent` (test "builtin_tools_test") generated 3 warnings (run `cargo fix --test "builtin_tools_test" -p oh-my-moda-agent` to apply 2 suggestions)
+warning: unused import: `oh_my_moda_skills::register_example_tool`
+ --> crates/oh-my-moda-skills/examples/register_example.rs:1:5
+  |
+1 | use oh_my_moda_skills::register_example_tool;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `async_trait::async_trait`
+ --> crates/oh-my-moda-agent/tests/skills_test.rs:6:5
+  |
+6 | use async_trait::async_trait;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:53:9
+   |
+53 |     let mut agent = Agent::new(model, Arc::new(settings));
+   |         ----^^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+  --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:70:9
+   |
+70 |     let mut agent = Agent::new(model, Arc::new(settings));
+   |         ----^^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+  --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:94:9
+   |
+94 |     let mut agent = Agent::new(model, Arc::new(settings));
+   |         ----^^^^^
+   |         |
+   |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:115:9
+    |
+115 |     let mut agent = Agent::new(model, Arc::new(settings));
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:158:9
+    |
+158 |     let mut agent = Agent::new(model, Arc::new(settings));
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:173:9
+    |
+173 |     let mut agent = Agent::new(model, Arc::new(settings));
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:188:9
+    |
+188 |     let mut agent = Agent::new(model, Arc::new(settings));
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/tests/forward_subagent_test.rs:203:9
+    |
+203 |     let mut agent = Agent::new(model, Arc::new(settings));
+    |         ----^^^^^
+    |         |
+    |         help: remove this `mut`
+
+warning: `oh-my-moda-skills` (example "register_example") generated 1 warning (run `cargo fix --example "register_example" -p oh-my-moda-skills` to apply 1 suggestion)
+warning: `oh-my-moda-agent` (test "skills_test") generated 1 warning (run `cargo fix --test "skills_test" -p oh-my-moda-agent` to apply 1 suggestion)
+warning: `oh-my-moda-skills` (lib test) generated 3 warnings (3 duplicates)
+warning: `oh-my-moda-agent` (test "forward_subagent_test") generated 8 warnings (run `cargo fix --test "forward_subagent_test" -p oh-my-moda-agent` to apply 8 suggestions)
+warning: unused import: `StreamExt`
+   --> crates/oh-my-moda-agent/src/loop_.rs:501:27
+    |
+501 |     use futures::{Stream, StreamExt};
+    |                           ^^^^^^^^^
+
+warning: unused import: `std::sync::Mutex`
+   --> crates/oh-my-moda-agent/src/loop_.rs:503:9
+    |
+503 |     use std::sync::Mutex;
+    |         ^^^^^^^^^^^^^^^^
+
+warning: unused import: `std::io::Write`
+   --> crates/oh-my-moda-agent/src/skills.rs:312:9
+    |
+312 |     use std::io::Write;
+    |         ^^^^^^^^^^^^^^
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:641:13
+    |
+641 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:654:13
+    |
+654 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:661:13
+    |
+661 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:674:13
+    |
+674 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:682:13
+    |
+682 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:695:13
+    |
+695 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:702:13
+    |
+702 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:715:13
+    |
+715 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:722:13
+    |
+722 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:735:13
+    |
+735 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:744:13
+    |
+744 |         let mut tools = HashMap::new();
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: variable does not need to be mutable
+   --> crates/oh-my-moda-agent/src/loop_.rs:753:13
+    |
+753 |         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    |             ----^^^^^
+    |             |
+    |             help: remove this `mut`
+
+warning: `oh-my-moda-agent` (lib test) generated 26 warnings (11 duplicates) (run `cargo fix --lib -p oh-my-moda-agent --tests` to apply 15 suggestions)
+warning: `oh-my-moda-ui` (lib test) generated 1 warning (1 duplicate)
+warning: `oh-my-moda-model` (lib test) generated 2 warnings (2 duplicates)
+warning: `oh-my-moda-hooks` (lib test) generated 1 warning (1 duplicate)
+warning: `oh-my-moda-config` (lib test) generated 1 warning (1 duplicate)
+   Compiling oh-my-moda-cli v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-039-swe-1035/oh-my-moda/crates/oh-my-moda-cli)
+warning: unused import: `serde_json::json`
+ --> crates/oh-my-moda-cli/tests/instance.rs:1:5
+  |
+1 | use serde_json::json;
+  |     ^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::path::PathBuf`
+ --> crates/oh-my-moda-cli/tests/startup_test.rs:3:5
+  |
+3 | use std::path::PathBuf;
+  |     ^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `oh-my-moda-cli` (test "instance") generated 1 warning (run `cargo fix --test "instance" -p oh-my-moda-cli` to apply 1 suggestion)
+warning: `oh-my-moda-cli` (test "startup_test") generated 1 warning (run `cargo fix --test "startup_test" -p oh-my-moda-cli` to apply 1 suggestion)
+error[E0252]: the name `io` is defined multiple times
+  --> crates/oh-my-moda-cli/src/main.rs:16:17
+   |
+15 | use std::io::{self, Write};
+   |               ---- previous import of the module `io` here
+16 | use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
+   |                 ^^^^ `io` reimported here
+   |
+   = note: `io` must be defined only once in the type namespace of this module
+help: you can use `as` to change the binding name of the import
+   |
+16 | use tokio::io::{self as other_io, AsyncReadExt, AsyncWriteExt};
+   |                      +++++++++++
+
+For more information about this error, try `rustc --explain E0252`.
+error: could not compile `oh-my-moda-cli` (bin "ommd") due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `oh-my-moda-cli` (bin "ommd" test) due to 1 previous error
+warning: unused dependency `oh-my-moda-ui`
+ --> crates/oh-my-moda-agent/Cargo.toml:9:1
+  |
+9 | oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `oh-my-moda-ui`
+warning: unused dependency `tracing-subscriber`
+  --> crates/oh-my-moda-agent/Cargo.toml:17:1
+   |
+17 | tracing-subscriber = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+help: consider removing the dependency on `tracing-subscriber`
+warning: `oh-my-moda-agent` (manifest) generated 2 warnings
+warning: unused dependency `which`
+  --> crates/oh-my-moda-hooks/Cargo.toml:11:1
+   |
+11 | which = "5"
+   | ^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+warning: `oh-my-moda-hooks` (manifest) generated 1 warning
+warning: unused dependency `anyhow`
+  --> crates/oh-my-moda-ui/Cargo.toml:11:1
+   |
+11 | anyhow = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `anyhow`
+warning: unused dependency `console`
+ --> crates/oh-my-moda-ui/Cargo.toml:8:1
+  |
+8 | console = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `console`
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
+  |
+9 | markdown = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 3 warnings
