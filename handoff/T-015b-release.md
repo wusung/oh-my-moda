@@ -28,7 +28,7 @@
 ## 執行步驟
 ```bash
 # 1. Build
-cd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda && cargo build --workspace
+cd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda && cargo build --workspace
 
 # 2. Deploy
 # 依 platform 既有流程執行
@@ -37,7 +37,7 @@ cd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda && cargo build --workspace
 # 依 platform 既有流程執行
 
 # 4. 驗證
-bash /home/ubuntu/Workspace/oh-my-moda/oh-my-omda/scripts/stuck_tab_detection.sh --dry-run
+bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/scripts/stuck_tab_detection.sh --dry-run
 ```
 
 ## 回報

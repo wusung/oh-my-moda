@@ -3,7 +3,7 @@
 ## Build
 ```
 help: consider removing the dependency on `markdown`
-warning: `oh-my-omda-ui` (manifest) generated 3 warnings
+warning: `oh-my-moda-ui` (manifest) generated 3 warnings
     Finished `dev` profile [unoptimized + debuginf o] target(s) in 19.04s
 ```
 

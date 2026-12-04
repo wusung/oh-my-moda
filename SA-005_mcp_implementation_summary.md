@@ -35,15 +35,15 @@
 - `handoff/SA-005-mcp-completion.md` - Implementation completion notice
 
 ### Source Code
-- `crates/oh-my-omda-cli/src/main.rs`:
+- `crates/oh-my-moda-cli/src/main.rs`:
   - Added `mcp_config` and `strict_mcp_config` to Args struct
   - Updated settings loading to handle MCP config and strict mode flag
   
-- `crates/oh-my-omda-config/src/settings.rs`:
+- `crates/oh-my-moda-config/src/settings.rs`:
   - Added `strict_mcp_config: bool` to McpSettings struct
   - Updated Default implementation
   
-- `crates/oh-my-omda-agent/src/tool/mcp.rs`:
+- `crates/oh-my-moda-agent/src/tool/mcp.rs`:
   - Enhanced `get_server()` method to respect strict MCP config mode
   - Improved error handling with specific messages for strict mode violations
   - Maintained existing MCP tool functionality (list_servers, read_resource, call_tool)

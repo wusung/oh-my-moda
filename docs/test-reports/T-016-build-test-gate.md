@@ -11,24 +11,24 @@
 執行 `cargo build --workspace 2>&1 | tee docs/test-reports/T-016-build.log`：
 - **結果**: FAIL (exit code 101)
 - **錯誤**: 
-  - `oh-my-omda-config` 庫編譯失敗
+  - `oh-my-moda-config` 庫編譯失敗
   - 具體錯誤: `error[E0063]: missing fields 'context' and 'skills' in initializer of 'Settings'`
-  - 位置: `crates/oh-my-omda-config/src/settings.rs:34:9`
+  - 位置: `crates/oh-my-moda-config/src/settings.rs:34:9`
   - 訊息: missing fields `context` and `skills` in initializer of `Settings`
 
 ### 1.3 測試檢查
 執行 `cargo test --workspace 2>&1 | tee docs/test-reports/T-016-test.log`：
 - **結果**: FAIL (無法編譯，因此無法執行測試)
 - **錯誤**: 與建置階段相同的編譯錯誤
-  - `oh-my-omda-config` 庫編譯失敗
+  - `oh-my-moda-config` 庫編譯失敗
   - 具體錯誤: `error[E0063]: missing fields 'context' and 'skills' in initializer of 'Settings'`
-  - 位置: `crates/oh-my-omda-config/src/settings.rs:34:9`
+  - 位置: `crates/oh-my-moda-config/src/settings.rs:34:9`
 
 ### 1.4 SA-001 相關錯誤檢查
 檢查 SA-001 報告中提到的 `loop_.rs` `token_results` 錯誤：
 - 錯誤訊息: `token_results` 應為 `tool_results`
 - 檢查結果: 此錯誤 **已修復**
-- 在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-omda/crates/oh-my-omda-agent/src/loop_.rs` 中：
+- 在 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 中：
   - 未找到 `token_results` 變數
   - 找到正確的 `tool_results` 變數 (在第 229, 269, 282, 293, 301 行)
 
@@ -36,9 +36,9 @@
 
 - **建置狀態**: FAIL
 - **測試狀態**: FAIL (因建置失敗而無法執行)
-- **主要問題**: `oh-my-omda-config` 庫中的 `Settings::default()` 實作不完整
+- **主要問題**: `oh-my-moda-config` 庫中的 `Settings::default()` 實作不完整
   - 缺少初始化 `skills: SkillsSettings::default()` 和 `context: ContextSettings::default()`
-  - 具體位置: `crates/oh-my-omda-config/src/settings.rs:34-41`
+  - 具體位置: `crates/oh-my-moda-config/src/settings.rs:34-41`
 - **SA-001 相關錯誤**: `loop_.rs` 中的 `token_results` 應為 `tool_results` 錯誤 **已修復**
 
 報告產生時間: 2026-12-02

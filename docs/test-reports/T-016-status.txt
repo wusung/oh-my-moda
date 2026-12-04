@@ -1,15 +1,15 @@
- M oh-my-omda/crates/oh-my-omda-agent/src/agent.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/bash.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/edit.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/fs.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/glob.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/grep.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/mod.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/read.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/webfetch.rs
- M oh-my-omda/crates/oh-my-omda-agent/src/tool/write.rs
- M oh-my-omda/crates/oh-my-omda-config/src/settings.rs
- M oh-my-omda/crates/oh-my-omda-skills/src/lib.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/edit.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/fs.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/glob.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/grep.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/mod.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/read.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/webfetch.rs
+ M oh-my-moda/crates/oh-my-moda-agent/src/tool/write.rs
+ M oh-my-moda/crates/oh-my-moda-config/src/settings.rs
+ M oh-my-moda/crates/oh-my-moda-skills/src/lib.rs
 ?? RESPONSE.md
 ?? SA-005_mcp_implementation_summary.md
 ?? docs/
@@ -33,15 +33,15 @@
 ?? handoff/T-016-build-test-gate.md
 ?? handoff/T-017-dev-inventory.md
 ?? handoff/T-018-backlog-status-fix.md
-?? oh-my-omda-crates/
-?? oh-my-omda/crates/oh-my-omda-agent/src/slash_commands.rs
-?? oh-my-omda/crates/oh-my-omda-agent/src/subagent.rs
-?? oh-my-omda/crates/oh-my-omda-agent/src/tool/mcp.rs
-?? oh-my-omda/crates/oh-my-omda-agent/src/tool/sendmessage.rs
-?? oh-my-omda/docs/requirements/backlog.md
-?? oh-my-omda/docs/requirements/sa/
-?? oh-my-omda/docs/test-reports/SA-001-verification.md
-?? oh-my-omda/docs/test-reports/SA-002-verification.md
-?? oh-my-omda/docs/test-reports/SA-005-verification.md
+?? oh-my-moda-crates/
+?? oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs
+?? oh-my-moda/crates/oh-my-moda-agent/src/subagent.rs
+?? oh-my-moda/crates/oh-my-moda-agent/src/tool/mcp.rs
+?? oh-my-moda/crates/oh-my-moda-agent/src/tool/sendmessage.rs
+?? oh-my-moda/docs/requirements/backlog.md
+?? oh-my-moda/docs/requirements/sa/
+?? oh-my-moda/docs/test-reports/SA-001-verification.md
+?? oh-my-moda/docs/test-reports/SA-002-verification.md
+?? oh-my-moda/docs/test-reports/SA-005-verification.md
 ?? scripts/watch-errors.sh
 ?? skills/

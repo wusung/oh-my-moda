@@ -5,7 +5,7 @@
 
 ## 變更摘要
 - **功能**: 實作 forward-subagent 功能，加入文字轉發支援
-- **檔案**: `crates/oh-my-omda-agent/src/subagent.rs` 與 `agent.rs`
+- **檔案**: `crates/oh-my-moda-agent/src/subagent.rs` 與 `agent.rs`
 - **測試**: 新增 `forward_subagent_test.rs`，3 個測試案例全部通過
 - **文件**: 測試報告 `docs/test-reports/SA-039.md`，QA 報告 `docs/qa/SA-039.md`
 

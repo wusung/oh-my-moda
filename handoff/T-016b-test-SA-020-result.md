@@ -3,7 +3,7 @@
 **Status:** FAIL
 
 **Reason:** Cargo test failed with multiple compilation errors, primarily:
-- Missing `as_any` implementation for `ExampleTool` in `oh-my-omda-skills`.
+- Missing `as_any` implementation for `ExampleTool` in `oh-my-moda-skills`.
 - Missing fields `context` and `skills` in `Settings::default`.
 - Undefined `PermissionMode` variants (`AcceptEdits`, `BypassPermissions`, `DontAsk`).
 - Various missing arguments when constructing `Agent` in tests.

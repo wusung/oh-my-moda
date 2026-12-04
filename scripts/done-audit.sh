@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 每日稽核：backlog 標 Done 的 swe 任務，逐項以事實核對（不採信回報）。
 # 範圍：Status=Done 且 handoff/ 有 <ID>-*swe-N.md、交接單建立於新流程（2026-12-03）之後。
-# 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates 或舊名 oh-my-omda/crates）②main 有 docs/test-reports/<ID>.md
+# 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates 或舊名 oh-my-moda/crates）②main 有 docs/test-reports/<ID>.md
 #       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤release 交接單存在且 platform 已收到
 #       ⑥~/.local/state/oh-my-moda/deployed.json 記錄的部署 hash 包含該 ID 最後的程式碼 commit
 #       ⑦PM 驗收檔 docs/acceptance/<ID>.md 在 main（AGENTS.md §4.2 C）
@@ -19,7 +19,7 @@ branches=$(git -C $ROOT branch --format='%(refname:short)')
 bad=0; rows=""; done_ids=""
 for id in $ids; do
   [ "$(backlog_status "$id")" = Done ] || continue
-  git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates oh-my-omda/crates | grep -q .; c1=$?
+  git -C $ROOT log main --oneline --grep "$id" -- oh-my-moda/crates oh-my-moda/crates | grep -q .; c1=$?
   on_main "docs/test-reports/$id.md"; c2=$?
   on_main "docs/qa/$id.md"; c3=$?
   left=$(grep -E "^$id-" <<<"$branches" | tr '\n' ' '); [ -z "$left" ]; c4=$?

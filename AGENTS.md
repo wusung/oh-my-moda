@@ -1,12 +1,12 @@
-# AGENTS Workflow for oh-my-omda
+# AGENTS Workflow for oh-my-moda
 
 This document describes the workflow for setting up and running agents across multiple Herdr tabs for different roles, as well as sharing reusable agent skills/scripts in the repository.
 
 ## Status
 
-- The `omd` agent is currently **under development** and is **not yet self-hosting**.
-- All development of `omd` is being done using the **moda CLI** directly.
-- Once `omd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `omd` for their tasks.
+- The `ommd` agent is currently **under development** and is **not yet self-hosting**.
+- All development of `ommd` is being done using the **moda CLI** directly.
+- Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
 
 ## Overview
 
@@ -15,11 +15,11 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | Tab Label | Purpose | pane ID | Default Command |
 |-----------|---------|---------|-----------------|
 | lead      | Architecture, technical design, non‑functional requirements, risk, design & code quality | `wD:pT` | `moda` |
-| swe-N     | Software engineering: implementation, unit testing, peer review, defect fixing, documentation. Instances are named swe-1, swe-2, …; the tab label and herdr agent name follow this pattern. Currently swe-1 corresponds to pane `wD:pV`. To add a new swe-N: `herdr tab create --workspace wD --label swe-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pV` (swe-1) | `moda` |
+| swe-N     | Software engineering: implementation, unit testing, peer review, defect fixing, documentation. Instances are named swe-1, swe-2, …; the tab label and herdr agent name follow this pattern. Currently swe-1 corresponds to pane `wD:pV`. To add a new swe-N: `herdr tab create --workspace wD --label swe-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pV` (swe-1) | `moda` |
 | pm        | Proposal owner: writing proposals | `wD:pW` | `moda` |
-| test-N    | （2026-12-03 起停用：測試由 swe-N 自行執行）Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
+| test-N    | （2026-12-03 起停用：測試由 swe-N 自行執行）Test engineering: test planning, execution, defect management, verification. Instances are named test-1, test-2, …; the tab label and herdr agent name follow this pattern. Currently test-1 corresponds to pane `wD:pY`. To add a new test-N: `herdr tab create --workspace wD --label test-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:pY` (test-1) | `moda` |
 | platform  | Platform / deploy / ops: environment, CI/CD, configuration, version baseline, deployment, rollback, monitoring, backup/restore, incident handling | `wD:pZ` | `moda` |
-| qa-N      | （2026-12-03 起停用：QA 自審由 swe-N 執行）Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
+| qa-N      | （2026-12-03 起停用：QA 自審由 swe-N 執行）Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
 | sa        | 系統分析，持續分析 Claude Code 功能並撰寫需求 | `wD:p18` | `moda` |
 | coordinator | Coordination: only interfaces with users, does not read or modify code | `wD:p12` | Claude Code |
 | (existing) | Default Claude Code agent (already running) | `wD:pN` | (pre‑existing) |
@@ -41,7 +41,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 1. **2026-12-03 起 swe-N 一人負責 開發＋測試＋QA，不再建立 test-N／qa-N agent。** swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
 3. 測試與 QA 由 swe-N 自行執行，但必須留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷時，lead 重新指派新 swe-N，並附原 Task ID 與分支名。
-建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
+建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
 
 ### Git Worktree Isolation（swe）
 1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）。主 working tree 只作為 main 的合併點。
@@ -53,7 +53,7 @@ The lead ensures that all implementation adheres to the decided architecture and
    Received 回覆須附 worktree 路徑與分支名。
 3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。**不送 test-N／qa-N，不等 lead。**
 4. **swe-N 自行連續完成 開發 → 測試 → QA，中間不停**：
-   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-omda/` 下皆可）。FAIL 則自行修正後重測。
+   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果（實際指令與輸出摘要、PASS/FAIL）寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-moda/` 下皆可）。FAIL 則自行修正後重測。
    - QA 自審：對照 REQ／交接單逐項檢查驗收條件、文件與 changelog 是否更新，寫入 worktree 內 `docs/qa/<TaskID>.md`（同上，兩處皆可）（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
    - merge 條件：兩份報告皆 PASS 且已 commit。merge 前：先 `git rebase main` 並重跑 `cargo build --workspace` 與 `cargo test --workspace` 通過，再於主 working tree `git merge --ff-only <TaskID>-<label>`。build 或 test 未過不得 merge。
    - release：merge＋清理後，寫交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-release.md`（main hash、變更摘要、兩份報告路徑），`ls` 確認後 `herdr agent prompt wD:pZ "請執行 <交接單絕對路徑>"`，由 platform 執行 build／deploy／install。lead 只收一行通知。
@@ -160,9 +160,9 @@ The lead ensures that all implementation adheres to the decided architecture and
 **A. 派工方（寫交接單／prompt 的人）**
 1. prompt 只放一句：`請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 裡塞長說明。
 2. `Steps` 每一步寫成「tool + 絕對路徑 + 動作 + 證據」，不寫抽象目標。範例：
-   - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-omda/crates/oh-my-omda-cli/src/main.rs offset 290 limit 40`
+   - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
    - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`
-   - ✅ `3. Bash：cd <worktree>/oh-my-omda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
+   - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、沒有路徑、沒有證據）
 3. 一個交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
 4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不要讓接收方自己推測或另建。
@@ -180,7 +180,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 ### 4.2 需求入口、變更控制、驗收、QA 抽審（依 CMMI REQM／RD／PPQA，2026-12-04 使用者核准）
 
 **A. 需求單一入口：PM（REQM SP1.1、SP1.4）**
-1. 所有會產生工作的需求都必須先登錄在 backlog（`oh-my-omda/docs/requirements/backlog.md`），**lead 不得派 backlog 中不存在的任務**。
+1. 所有會產生工作的需求都必須先登錄在 backlog（`oh-my-moda/docs/requirements/backlog.md`），**lead 不得派 backlog 中不存在的任務**。
 2. backlog 的 `Source` 欄標來源：`user`（使用者，經 coordinator）、`sa`（REQ）、`defect`（開發／部署發現的缺陷）、`internal`（流程／基礎建設）、`change`（變更單）。
 3. 使用者需求：coordinator 寫 `handoff/<ID>-pm.md`（含使用者原話與日期），送 PM；PM 登錄 backlog（Source=`user`）並排序，再交 lead。coordinator 不直接派給 lead／sa。
 4. 缺陷：swe／platform 照舊先報 lead（§2）；lead 決定要修時，請 PM 登錄（Source=`defect`）再派工。
@@ -192,13 +192,13 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 **C. 驗收（RD SP3.5）**——狀態流：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）
 1. DEPLOY PASS 後，lead 把 backlog 狀態標為 `Deployed`（不再直接標 Done）。
-2. PM 執行 `handoff/ACCEPT-procedure-pm.md`：Read 該任務的 REQ 驗收條件，逐條用**已部署的執行檔**（`jq -r .bin ~/.local/state/oh-my-moda/deployed.json`）或 main 原始碼實測，寫 `oh-my-omda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌＋真實輸出），最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。
+2. PM 執行 `handoff/ACCEPT-procedure-pm.md`：Read 該任務的 REQ 驗收條件，逐條用**已部署的執行檔**（`jq -r .bin ~/.local/state/oh-my-moda/deployed.json`）或 main 原始碼實測，寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌＋真實輸出），最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。
 3. PASS → PM 標 Done；FAIL → PM 標 Redo 並通知 lead 重新派工。**未經 PM 驗收不得標 Done。**
 4. 推進器以事實觸發：任務最後的程式碼 commit 已在 deployed.json 部署 hash 中、但沒有驗收檔 → 推 PM。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足：
 1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`，並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
-2. lead（非該任務的產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-omda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
+2. lead（非該任務的產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-moda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
 ### 5. Escalation Rules
@@ -265,22 +265,22 @@ Documenting the push mechanism for workflow automation:
 
 ## Shared Agent Skill/Script in Repository
 
-To promote code reuse and consistency across agent development, a shared agent skill or script is maintained in the repository under `oh-my-omda-skills` crate (or `scripts/` directory). This includes:
+To promote code reuse and consistency across agent development, a shared agent skill or script is maintained in the repository under `oh-my-moda-skills` crate (or `scripts/` directory). This includes:
 
-- A standardized **Tool trait** definition (already in `oh-my-omda-agent/src/tool/mod.rs`).
+- A standardized **Tool trait** definition (already in `oh-my-moda-agent/src/tool/mod.rs`).
 - Example implementations (e.g., `FsTool`, `BashTool`).
 - Documentation on how to create new tools and register them with an agent.
 - Guidelines for error handling, async execution, and JSON argument parsing.
 
 ### Current Location
 
-- **Tool trait and base**: `crates/oh-my-omda-agent/src/tool/`
+- **Tool trait and base**: `crates/oh-my-moda-agent/src/tool/`
 - **Example tools**: `FsTool` (file system), `BashTool` (shell commands)
 - **Design document**: `TOOL_FRAMEWORK_DESIGN.md` (architectural overview)
 
 ### How to Use
 
-1. Depend on `oh-my-omda-agent` in your crate.
+1. Depend on `oh-my-moda-agent` in your crate.
 2. Implement the `Tool` trait for your new tool (see `FsTool` or `BashTool` as reference).
 3. Register the tool with an `Agent` instance via `agent.register_tool(YourTool::new())`.
 4. The agent can then invoke your tool via the agentic loop.
@@ -295,8 +295,8 @@ To promote code reuse and consistency across agent development, a shared agent s
 
 ## Notes
 
-- The `omd` binary must be built (`cargo build --workspace`) before running.
-- Ensure the moda model endpoint and API key are configured via `~/.claude/settings.json` or environment variables for omd to work.
+- The `ommd` binary must be built (`cargo build --workspace`) before running.
+- Ensure the moda model endpoint and API key are configured via `~/.claude/settings.json` or environment variables for ommd to work.
 - Currently all tabs use `moda` CLI for consistency during development.
 - The lead tab focuses on architectural decisions and task assignment.
 - The swe tab handles implementation, testing, and code reviews.
@@ -313,12 +313,12 @@ To promote code reuse and consistency across agent development, a shared agent s
 test "${HERDR_ENV:-}" = 1
 
 # 2. Create tabs (if needed)
-herdr tab create --workspace wD --label lead --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
-herdr tab create --workspace wD --label swe  --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
-herdr tab create --workspace wD --label pm   --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
-herdr tab create --workspace wD --label test --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
-herdr tab create --workspace wD --label platform --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
-herdr tab create --workspace wD --label qa   --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-omda
+herdr tab create --workspace wD --label lead --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+herdr tab create --workspace wD --label swe  --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+herdr tab create --workspace wD --label pm   --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+herdr tab create --workspace wD --label test --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+herdr tab create --workspace wD --label platform --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
+herdr tab create --workspace wD --label qa   --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
 
 # 3. Rename tabs (optional; adjust IDs as needed)
 herdr tab rename wD:tQ lead   # replace wD:tQ with actual tab ID from create response

@@ -1,8 +1,8 @@
-oh-my-omda/target/
+oh-my-moda/target/
 handoff/backup/
 *.bak
 docs/coordination/patrol.log
 docs/coordination/.patrol-state
 docs/coordination/.watch-files/
-/oh-my-omda/target-deploy/
+/oh-my-moda/target-deploy/
 /target-deploy/

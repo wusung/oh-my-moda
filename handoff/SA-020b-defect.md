@@ -7,13 +7,13 @@
 
 **重現：**
 ```
-cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-020b-test-3/oh-my-omda   # detached @ b013ac0
+cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-020b-test-3/oh-my-moda   # detached @ b013ac0
 cargo test --workspace
 ```
 **錯誤：**
 ```
 error: expected item, found `+`
-  --> crates/oh-my-omda-skills/src/lib.rs:34:1
+  --> crates/oh-my-moda-skills/src/lib.rs:34:1
 34 | +//! let mut agent = Agent::new(model, std::sync::Arc::new(settings));
    | ^ expected item
 ```

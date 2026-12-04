@@ -1,0 +1,11 @@
+[package]
+name = "oh-my-moda-hooks"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-moda-config = { path = "../oh-my-moda-config" }
+serde_json = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+which = "5"

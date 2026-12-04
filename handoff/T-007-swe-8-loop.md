@@ -3,7 +3,7 @@
 **To:** swe
 **Assignee:** swe-8
 **Background:** The M1 requirement (工具呼叫可用) has defects in tool calling implementation. Specifically:
-- The loop in `crates/oh-my-omda-agent/src/loop_.rs` calls `model.generate(&prompt, None)` without passing tool definitions.
+- The loop in `crates/oh-my-moda-agent/src/loop_.rs` calls `model.generate(&prompt, None)` without passing tool definitions.
 - The conversation messages are being flattened into a single user string, losing the assistant/tool roles and tool_call_id.
 **Scope:** Modify the loop to:
 1. Collect tool definitions for the model (including name, description, parameters from Tool::input_schema) and pass them to `model.generate`.
@@ -18,7 +18,7 @@ Do not modify any other files.
   a. The agent can call a tool (via the Tool trait) when the model requests it.
   b. The tool is executed and the result is returned to the model as a tool message (with role=tool and the correct tool_call_id).
   c. The model then incorporates the tool result and produces a final answer.
-**Artifact Location:** crates/oh-my-omda-agent/src/loop_.rs
+**Artifact Location:** crates/oh-my-moda-agent/src/loop_.rs
 **Notes:**
 - Before making changes, back up the specified file to `/home/ubuntu/Workspace/oh-my-moda/handoff/backup/T-007-swe-8-loop/`.
 - We are not to change any other files.

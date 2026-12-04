@@ -2,8 +2,8 @@
 # Coordinator 監聽腳本共用設定。只叫醒，不決定工作順序（順序由 pm 的 backlog.md 決定）。
 WS=wD
 ROOT=/home/ubuntu/Workspace/oh-my-moda
-# Rust workspace 目錄：2026-12 起由 oh-my-omda 改名為 oh-my-moda；改名期間兩者皆可
-RS=oh-my-moda; [ -d "$ROOT/$RS/crates" ] || RS=oh-my-omda
+# Rust workspace 目錄：2026-12 起由 oh-my-moda 改名為 oh-my-moda；改名期間兩者皆可
+RS=oh-my-moda; [ -d "$ROOT/$RS/crates" ] || RS=oh-my-moda
 RSDIR=$ROOT/$RS
 BACKLOG=$RSDIR/docs/requirements/backlog.md
 SA_DIR=$RSDIR/docs/requirements/sa
@@ -39,7 +39,7 @@ role_count() { # role -> 目前 tab 數
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
   m=$( { herdr tab list --workspace $WS | jq -r '.result.tabs[].label'; git -C $ROOT branch -a --format='%(refname:short)'; git -C $ROOT log --all --format=%s;
-         rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-omda/docs $ROOT/oh-my-moda/docs 2>/dev/null; } |
+         rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-moda/docs $ROOT/oh-my-moda/docs 2>/dev/null; } |
        rg -o "\b$1-([0-9]+)\b" -r '$1' | sort -n | tail -1)
   echo "$1-$(( ${m:-0} + 1 ))"
 }
@@ -59,8 +59,8 @@ lead_msg() {
 # moda agent 的對話紀錄目錄（cwd 為 oh-my-moda 下任一目錄，含改名前後）
 transcript_dirs() { compgen -G "$HOME/.claude/projects/-home-ubuntu-Workspace-oh-my-moda*" ; }
 # 報告可能在 repo 根目錄 docs/ 或 Rust workspace 目錄下 docs/（swe 的 cwd），皆接受
-on_main() { local d; for d in "" oh-my-moda/ oh-my-omda/; do git -C $ROOT cat-file -e "main:$d$1" 2>/dev/null && return 0; done; return 1; }
-in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-moda/$2" ] || [ -f "$1/oh-my-omda/$2" ]; }
+on_main() { local d; for d in "" oh-my-moda/ oh-my-moda/; do git -C $ROOT cat-file -e "main:$d$1" 2>/dev/null && return 0; done; return 1; }
+in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-moda/$2" ] || [ -f "$1/oh-my-moda/$2" ]; }
 # platform 是否真的收到某張交接單（以 platform 對話紀錄中的使用者訊息為準）
 release_received() {
   rg -l --fixed-strings "請執行 $1" $(transcript_dirs) -g '*.jsonl' 2>/dev/null \
@@ -72,7 +72,7 @@ swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
   fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
     | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-[0-9]+$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
-last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-omda/crates; }
+last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
 is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
 accepted()   { on_main "docs/acceptance/$1.md"; }

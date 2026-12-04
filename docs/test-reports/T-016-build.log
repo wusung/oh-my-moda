@@ -3,18 +3,18 @@ warning: virtual workspace defaulting to `resolver = "1"` despite one or more wo
   = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
   = note: to use the edition 2024 resolver, specify `workspace.resolver = "3"` in the workspace root's manifest
   = note: for more details see https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions
-   Compiling oh-my-omda-config v0.1.0 (/home/ubuntu/Workspace/oh-my-moda/oh-my-omda/crates/oh-my-omda-config)
+   Compiling oh-my-moda-config v0.1.0 (/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-config)
 warning: unused imports: `Color`, `Colors`, and `Stylize`
- --> crates/oh-my-omda-ui/src/renderer.rs:1:24
+ --> crates/oh-my-moda-ui/src/renderer.rs:1:24
   |
 1 | use crossterm::style::{Color, Colors, Stylize};
   |                        ^^^^^  ^^^^^^  ^^^^^^^
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
-warning: `oh-my-omda-ui` (lib) generated 1 warning (run `cargo fix --lib -p oh-my-omda-ui` to apply 1 suggestion)
+warning: `oh-my-moda-ui` (lib) generated 1 warning (run `cargo fix --lib -p oh-my-moda-ui` to apply 1 suggestion)
 warning: unused import: `std::collections::HashMap`
- --> crates/oh-my-omda-model/src/traits.rs:3:5
+ --> crates/oh-my-moda-model/src/traits.rs:3:5
   |
 3 | use std::collections::HashMap;
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -22,14 +22,14 @@ warning: unused import: `std::collections::HashMap`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused imports: `Context` and `Poll`
- --> crates/oh-my-omda-model/src/moda.rs:6:17
+ --> crates/oh-my-moda-model/src/moda.rs:6:17
   |
 6 | use std::task::{Context, Poll};
   |                 ^^^^^^^  ^^^^
 
-warning: `oh-my-omda-model` (lib) generated 2 warnings (run `cargo fix --lib -p oh-my-omda-model` to apply 2 suggestions)
+warning: `oh-my-moda-model` (lib) generated 2 warnings (run `cargo fix --lib -p oh-my-moda-model` to apply 2 suggestions)
 warning: unused import: `PathBuf`
- --> crates/oh-my-omda-config/src/settings.rs:7:23
+ --> crates/oh-my-moda-config/src/settings.rs:7:23
   |
 7 | use std::path::{Path, PathBuf};
   |                       ^^^^^^^
@@ -37,16 +37,16 @@ warning: unused import: `PathBuf`
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 error[E0063]: missing fields `context` and `skills` in initializer of `Settings`
-  --> crates/oh-my-omda-config/src/settings.rs:34:9
+  --> crates/oh-my-moda-config/src/settings.rs:34:9
    |
 34 |         Self {
    |         ^^^^ missing `context` and `skills`
 
 For more information about this error, try `rustc --explain E0063`.
-warning: `oh-my-omda-config` (lib) generated 1 warning
-error: could not compile `oh-my-omda-config` (lib) due to 1 previous error; 1 warning emitted
+warning: `oh-my-moda-config` (lib) generated 1 warning
+error: could not compile `oh-my-moda-config` (lib) due to 1 previous error; 1 warning emitted
 warning: unused dependency `anyhow`
-  --> crates/oh-my-omda-ui/Cargo.toml:11:1
+  --> crates/oh-my-moda-ui/Cargo.toml:11:1
    |
 11 | anyhow = { workspace = true }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -54,17 +54,17 @@ warning: unused dependency `anyhow`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `anyhow`
 warning: unused dependency `console`
- --> crates/oh-my-omda-ui/Cargo.toml:8:1
+ --> crates/oh-my-moda-ui/Cargo.toml:8:1
   |
 8 | console = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `console`
 warning: unused dependency `markdown`
- --> crates/oh-my-omda-ui/Cargo.toml:9:1
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
   |
 9 | markdown = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
-warning: `oh-my-omda-ui` (manifest) generated 3 warnings
+warning: `oh-my-moda-ui` (manifest) generated 3 warnings

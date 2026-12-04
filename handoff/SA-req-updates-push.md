@@ -3,7 +3,7 @@
 **From:** lead (wD:pT)
 **To:** lead (wD:pT)
 **Assignee:** lead (wD:pT)
-**Background:** 多份 REQ 更新（修正亂碼／補齊章節／合併 REQ-037 至 REQ-021）已提交於 38d5ae1（「改名準備（omda→moda）：…整併 REQ 文件」），現已推送至 origin/main。
+**Background:** 多份 REQ 更新（修正亂碼／補齊章節／合併 REQ-037 至 REQ-021）已提交於 38d5ae1（「改名準備（舊名改 moda）：…整併 REQ 文件」），現已推送至 origin/main。
 **Scope:** 記錄推送結果與各 REQ 對應 backlog 狀態。
 **逐檔確認（皆已採用，內容為修正/補齊，無需改 backlog）：**
 - REQ-030-hooks.md（SA-030，Done）：修正文句，FR/AC 不變

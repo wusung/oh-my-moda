@@ -1,0 +1,18 @@
+[package]
+name = "oh-my-moda-skills"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-moda-agent = { path = "../oh-my-moda-agent" }
+oh-my-moda-model = { path = "../oh-my-moda-model" }
+oh-my-moda-config = { path = "../oh-my-moda-config" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+
+[[example]]
+name = "register_example"
+path = "examples/register_example.rs"

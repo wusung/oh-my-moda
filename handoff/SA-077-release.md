@@ -8,9 +8,9 @@
 - **變更摘要**：補齊 `--print` 參數實作，優先於互動模式執行並退出。
 
 ## 交付物
-- **程式碼**：`crates/oh-my-omda-cli/src/main.rs`（新增 `--print` 參數邏輯）
-- **測試報告**：`/home/ubuntu/Workspace/oh-my-moda/oh-my-omda/docs/test-reports/SA-077.md`
-- **QA 報告**：`/home/ubuntu/Workspace/oh-my-moda/oh-my-omda/docs/qa/SA-077.md`
+- **程式碼**：`crates/oh-my-moda-cli/src/main.rs`（新增 `--print` 參數邏輯）
+- **測試報告**：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/test-reports/SA-077.md`
+- **QA 報告**：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/qa/SA-077.md`
 
 ## 驗收條件
 - [x] 程式碼已 ff-only merge 進 main

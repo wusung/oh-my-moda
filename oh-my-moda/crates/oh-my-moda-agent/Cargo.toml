@@ -1,0 +1,34 @@
+[package]
+name = "oh-my-moda-agent"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+oh-my-moda-config = { path = "../oh-my-moda-config" }
+oh-my-moda-model  = { path = "../oh-my-moda-model" }
+oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
+oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_yaml = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+async-trait = { workspace = true }
+futures = { workspace = true }
+glob = { workspace = true }
+regex = { workspace = true }
+uuid = { version = "1.0", features = ["std", "serde", "v4"] }
+walkdir = { workspace = true }
+reqwest = { workspace = true }
+rand = { workspace = true }
+zip = { workspace = true }
+tempfile = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+
+[[test]]
+name = "agent_validation_test"
+path = "tests/tool/agent_validation_test.rs"

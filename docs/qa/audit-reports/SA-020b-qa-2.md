@@ -15,8 +15,8 @@
 
 2. **變更統計**
    ```text
-    oh-my-omda/crates/oh-my-omda-cli/src/main.rs       |  19 +++-
-    oh-my-omda/crates/oh-my-omda-skills/src/lib.rs     |   5 +-
+    oh-my-moda/crates/oh-my-moda-cli/src/main.rs       |  19 +++-
+    oh-my-moda/crates/oh-my-moda-skills/src/lib.rs     |   5 +-
     6 files changed, 106 insertions(+), 83 deletions(-)
    ```
 

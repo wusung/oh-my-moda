@@ -24,9 +24,9 @@
 **Artifact Location:** 
 - docs/requirements/sa/REQ-005-mcp.md (MCP feature requirements)
 - docs/requirements/sa/REQ-052-strict-mcp-config.md (strict MCP config requirements)
-- crates/oh-my-omda-cli/src/main.rs (command line argument parsing and settings updates)
-- crates/oh-my-omda-config/src/settings.rs (McpSettings and strict_mcp_config field)
-- crates/oh-my-omda-agent/src/tool/mcp.rs (McpTool implementation with strict mode support)
+- crates/oh-my-moda-cli/src/main.rs (command line argument parsing and settings updates)
+- crates/oh-my-moda-config/src/settings.rs (McpSettings and strict_mcp_config field)
+- crates/oh-my-moda-agent/src/tool/mcp.rs (McpTool implementation with strict mode support)
 
 **Notes:** 
 1. The implementation satisfies all functional requirements, non-functional requirements, and acceptance criteria from REQ-005-mcp.md
@@ -40,4 +40,4 @@
    - call_tool: Calls a tool on a specified MCP server with provided arguments
 7. In strict mode (--strict-mcp-config), the tool will reject attempts to use servers not explicitly listed in the configuration with a clear error message
 8. In non-strict mode, the tool behaves as before (currently same as strict mode since custom/dynamic server discovery is not yet implemented)
-**Coordinator Note (2026-12-02 15:02):** 使用者裁決：swe-23 超過實例上限屬管理問題，SA-005 實作與 test PASS（oh-my-omda/docs/test-reports/SA-005-verification.md）追認有效，不重做、不重新驗證。後續依開發線流程：lead-2 驗收 → qa 稽核 → commit。
+**Coordinator Note (2026-12-02 15:02):** 使用者裁決：swe-23 超過實例上限屬管理問題，SA-005 實作與 test PASS（oh-my-moda/docs/test-reports/SA-005-verification.md）追認有效，不重做、不重新驗證。後續依開發線流程：lead-2 驗收 → qa 稽核 → commit。

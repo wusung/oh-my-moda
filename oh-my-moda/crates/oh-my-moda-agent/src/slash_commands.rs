@@ -1,0 +1,452 @@
+use crate::agent::Agent;
+use crate::skills::{self, SkillDefinition};
+use crate::subagent::{IsolationMode, SubagentManager};
+use oh_my_moda_config::settings::{PermissionMode, Settings};
+use std::collections::HashMap;
+use std::borrow::Borrow;
+use std::path::PathBuf;
+use uuid::Uuid;
+use anyhow::Result;
+use std::sync::{Arc, Mutex};
+use oh_my_moda_model::Model;
+
+/// A skill that has been loaded (validated) in this session.
+struct LoadedSkill {
+    definition: SkillDefinition,
+}
+
+/// Manages the lifecycle of skills for an agent and handles slash commands.
+pub struct SkillManager {
+    /// The set of loaded skills, keyed by skill name.
+    loaded_skills: HashMap<String, LoadedSkill>,
+    /// Configuration for skill loading.
+    pub config: oh_my_moda_config::settings::SkillsSettings,
+}
+
+impl SkillManager {
+    /// Create a new SkillManager with the given configuration.
+    pub fn new(config: oh_my_moda_config::settings::SkillsSettings) -> Self {
+        Self {
+            loaded_skills: HashMap::new(),
+            config,
+        }
+    }
+
+    fn search_paths(&self) -> Vec<PathBuf> {
+        self.config.paths.iter().map(PathBuf::from).collect()
+    }
+
+    /// Load a skill from a directory.
+    pub async fn load_skill(&mut self, skill_dir: &std::path::Path, _agent: &mut Agent) -> anyhow::Result<()> {
+        let definition = skills::load_skill_from_dir(skill_dir)?;
+        let skill_name = definition.name.clone();
+
+        if self.loaded_skills.contains_key(&skill_name) {
+            anyhow::bail!("Skill '{}' is already loaded", skill_name);
+        }
+        self.loaded_skills.insert(skill_name, LoadedSkill { definition });
+        Ok(())
+    }
+
+    /// Register an already-validated skill definition (e.g. loaded from a
+    /// plugin bundle) as available in this session.
+    pub fn register_loaded_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
+        if self.loaded_skills.contains_key(&definition.name) {
+            anyhow::bail!("Skill '{}' is already loaded", definition.name);
+        }
+        self.loaded_skills
+            .insert(definition.name.clone(), LoadedSkill { definition });
+        Ok(())
+    }
+
+    /// Unload a skill by name.
+    pub async fn unload_skill(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
+        self.loaded_skills
+            .remove(skill_name)
+            .ok_or_else(|| anyhow::anyhow!("Skill '{}' is not loaded", skill_name))?;
+        Ok(())
+    }
+
+    /// List all loaded skills.
+    pub fn list_loaded_skills(&self) -> Vec<String> {
+        let mut names: Vec<String> = self.loaded_skills.keys().cloned().collect();
+        names.sort();
+        names
+    }
+
+    /// Attempt to load a skill by name from the configured skill paths.
+    pub async fn load_skill_by_name(&mut self, skill_name: &str, agent: &mut Agent) -> anyhow::Result<()> {
+        let paths = self.search_paths();
+        let skill = skills::find_skill(&paths, skill_name)?;
+        if self.loaded_skills.contains_key(&skill.name) {
+            anyhow::bail!("Skill '{}' is already loaded", skill.name);
+        }
+        // Validate (again) and store; `load_skill` does the bookkeeping.
+        let dir = skill.dir.clone();
+        self.load_skill(&dir, agent).await
+    }
+
+    /// Execute a skill by name with the given arguments (FR-007-01/03, AC-007-01/02/03).
+    pub async fn execute_skill_by_name(&self, skill_name: &str, args: &[String]) -> String {
+        // Skills registered in this session (e.g. loaded via --plugin-dir) take
+        // precedence; they may live in directories whose name does not match
+        // the skill name.
+        let skill = if let Some(loaded) = self.loaded_skills.get(skill_name) {
+            loaded.definition.clone()
+        } else {
+            let paths = self.search_paths();
+            match skills::find_skill(&paths, skill_name) {
+                Ok(s) => s,
+                Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
+            }
+        };
+        match skills::execute_skill(&skill, args).await {
+            Ok(output) => output,
+            Err(e) => format!("Skill '{skill_name}' failed: {e}"),
+        }
+    }
+
+    /// List all installed (on-disk) skills across the configured paths (AC-007-04).
+    pub fn list_installed_skills(&self) -> (Vec<SkillDefinition>, Vec<String>) {
+        skills::list_installed_skills(&self.search_paths())
+    }
+
+    /// Automatically load skills from configured paths if auto_load is enabled.
+    pub async fn auto_load_skills(&mut self, _agent: &mut Agent) -> anyhow::Result<()> {
+        if !self.config.auto_load {
+            return Ok(());
+        }
+        let paths = self.search_paths();
+        let (installed, _warnings) = skills::list_installed_skills(&paths);
+        for skill in installed {
+            self.loaded_skills
+                .entry(skill.name.clone())
+                .or_insert(LoadedSkill { definition: skill });
+        }
+        Ok(())
+    }
+
+    /// Handle a slash command.
+    /// Returns Some(response) if the command was recognized, None otherwise.
+    pub async fn handle_slash_command(&mut self, command: &str, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let parts: Vec<&str> = command.split_whitespace().collect();
+        if parts.is_empty() || !parts[0].starts_with('/') {
+            return Ok(None);
+        }
+
+        match parts[0] {
+            "/skill" => self.handle_skill_subcommand(parts, agent).await,
+            "/agent" => self.handle_agent_subcommand(parts, agent).await,
+            "/help" => Ok(Some(self.get_help())),
+            "/exit" | "/quit" => Ok(Some("Goodbye!".to_string())),
+            "/config" => {
+                // Just show the config
+                Ok(Some(format!("{:#?}", agent.settings)))
+            }
+            "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/clear" => Ok(Some(self.handle_clear())),
+            "/run" => self.handle_run(parts, agent).await,
+            "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
+            _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
+        }
+    }
+
+    /// Handle skill subcommands (load, list, remove, available, help) and
+    /// `/skill <name> [args...]` to execute a skill (AC-007-01).
+    async fn handle_skill_subcommand(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        match parts.get(1) {
+            Some(&"load") => {
+                if parts.len() < 3 {
+                    return Ok(Some("Usage: /skill load <skill_name>".to_string()));
+                }
+                let skill_name = parts[2];
+                match self.load_skill_by_name(skill_name, agent).await {
+                    Ok(_) => Ok(Some(format!("Skill '{}' loaded successfully", skill_name))),
+                    Err(e) => Ok(Some(format!("Failed to load skill '{}': {}", skill_name, e))),
+                }
+            }
+            Some(&"list") => {
+                let loaded = self.list_loaded_skills();
+                if loaded.is_empty() {
+                    Ok(Some("No skills loaded".to_string()))
+                } else {
+                    Ok(Some(format!("Loaded skills: {}", loaded.join(", "))))
+                }
+            }
+            Some(&"available") | Some(&"installed") => {
+                let (installed, warnings) = self.list_installed_skills();
+                if installed.is_empty() && warnings.is_empty() {
+                    return Ok(Some(format!(
+                        "No skills installed (searched: {})",
+                        self.search_paths()
+                            .iter()
+                            .map(|p| p.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(", ")
+                    )));
+                }
+                let mut out = String::from("Installed skills:\n");
+                for skill in &installed {
+                    let kind = if skill.is_executable() { "script" } else { "prompt" };
+                    out.push_str(&format!("  {} - {} [{}] ({})\n", skill.name, skill.description, kind, skill.dir.display()));
+                }
+                for w in &warnings {
+                    out.push_str(&format!("  warning: skipped {w}\n"));
+                }
+                Ok(Some(out.trim_end().to_string()))
+            }
+            Some(&"remove") => {
+                if parts.len() < 3 {
+                    return Ok(Some("Usage: /skill remove <skill_name>".to_string()));
+                }
+                let skill_name = parts[2];
+                match self.unload_skill(skill_name, agent).await {
+                    Ok(_) => Ok(Some(format!("Skill '{}' unloaded successfully", skill_name))),
+                    Err(e) => Ok(Some(format!("Failed to unload skill '{}': {}", skill_name, e))),
+                }
+            }
+            Some(&"help") => Ok(Some(
+                "Skill commands:\n\
+                /skill <name> [args...] - Execute a skill (or print its prompt if it has no script)\n\
+                /skill load <skill_name> - Load (validate) a skill from the configured skill paths\n\
+                /skill list - List all loaded skills\n\
+                /skill available - List all installed skills found in the configured paths\n\
+                /skill remove <skill_name> - Unload a skill\n\
+                /skill help - Show this help message"
+                    .to_string(),
+            )),
+            // `/skill <name> [args...]` — execute the skill (AC-007-01/02/03).
+            Some(name) if !name.starts_with('/') => {
+                let args: Vec<String> = parts[2..].iter().map(|s| s.to_string()).collect();
+                Ok(Some(self.execute_skill_by_name(name, &args).await))
+            }
+            _ => Ok(Some(
+                "Unknown skill subcommand. Use /skill help for usage information.".to_string(),
+            )),
+        }
+    }
+
+    /// Handle the /permission-mode command.
+    async fn handle_permission_mode(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        if parts.len() == 1 {
+            // Get current permission mode
+            Ok(Some(format!("Current permission mode: {:?}", agent.settings.permissions.mode)))
+        } else if parts.len() == 2 {
+            // Set permission mode
+            let new_mode = match parts[1].to_lowercase().as_str() {
+                "manual" => PermissionMode::Manual,
+                "plan" => PermissionMode::Plan,
+                "accept" => PermissionMode::Accept,
+                _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
+            };
+            // We cannot modify the settings directly because it's in an Arc.
+            // In a real implementation, we would update the settings and possibly persist them.
+            // For now, we just return a message indicating what would happen.
+            Ok(Some(format!("Permission mode would be set to: {:?}", new_mode)))
+        } else {
+            Ok(Some("Too many arguments for /permission-mode".to_string()))
+        }
+    }
+
+    /// Handle agent subcommands (list, create, terminate, send).
+    async fn handle_agent_subcommand(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        match parts.get(1) {
+            Some(&"list") => {
+                let subagents = agent.subagent_manager.list_subagents();
+                if subagents.is_empty() {
+                    Ok(Some("No subagents running".to_string()))
+                } else {
+                    let mut output = String::from("Running subagents:\n");
+                    for subagent in subagents {
+                        output.push_str(&format!(
+                            "  ID: {}, Type: {}, Isolation: {:?}, Status: {:?}\n",
+                            subagent.id, subagent.agent_type, subagent.isolation, subagent.status
+                        ));
+                    }
+                    Ok(Some(output))
+                }
+            }
+            Some(&"create") => {
+                if parts.len() < 3 {
+                    return Ok(Some("Usage: /agent create <agent_type> [isolation]".to_string()));
+                }
+                let agent_type = parts[2];
+                let isolation = match parts.get(3) {
+                    Some(&"worktree") => Some(IsolationMode::Worktree),
+                    Some(&"remote") => Some(IsolationMode::Remote),
+                    Some(&"none") => Some(IsolationMode::None),
+                    _ => None,
+                };
+                match agent.subagent_manager.create_subagent(agent_type, isolation) {
+                    Ok(id) => Ok(Some(format!("Created subagent with ID: {}", id))),
+                    Err(e) => Ok(Some(format!("Failed to create subagent: {}", e))),
+                }
+            }
+            Some(&"terminate") => {
+                if parts.len() < 3 {
+                    return Ok(Some("Usage: /agent terminate <uuid>".to_string()));
+                }
+                let id_str = parts[2];
+                let id = Uuid::parse_str(id_str)
+                    .map_err(|_| anyhow::anyhow!("Invalid UUID format: {}", id_str))?;
+                match agent.subagent_manager.terminate_subagent(&id) {
+                    Ok(_) => Ok(Some(format!("Terminated subagent: {}", id))),
+                    Err(e) => Ok(Some(format!("Failed to terminate subagent: {}", e))),
+                }
+            }
+            Some(&"send") => {
+                if parts.len() < 4 {
+                    return Ok(Some("Usage: /agent send <uuid> <message>".to_string()));
+                }
+                let id_str = parts[2];
+                let id = Uuid::parse_str(id_str)
+                    .map_err(|_| anyhow::anyhow!("Invalid UUID format: {}", id_str))?;
+                let message = parts[3..].join(" ");
+                match agent.subagent_manager.send_message(&id, &message) {
+                    Ok(_) => Ok(Some(format!("Message sent to subagent: {}", id))),
+                    Err(e) => Ok(Some(format!("Failed to send message: {}", e))),
+                }
+            }
+            Some(&"types") => {
+                let types = agent.subagent_manager.list_agent_types();
+                if types.is_empty() {
+                    Ok(Some("No agent types registered".to_string()))
+                } else {
+                    let mut output = String::from("Available agent types:\n");
+                    for agent_type in types {
+                        output.push_str(&format!(
+                            "  {}: {}\n",
+                            agent_type.name, agent_type.description
+                        ));
+                    }
+                    Ok(Some(output))
+                }
+            }
+            Some(&"help") => Ok(Some(
+                "Agent management commands:\n\
+                /agent list - List all running subagents\n\
+                /agent create <agent_type> [isolation] - Create a new subagent\n\
+                /agent terminate <uuid> - Terminate a subagent\n\
+                /agent send <uuid> <message> - Send a message to a subagent\n\
+                /agent types - List available agent types\n\
+                /agent help - Show this help message"
+                    .to_string(),
+            )),
+            _ => Ok(Some(
+                "Unknown agent subcommand. Use /agent help for usage information.".to_string(),
+            )),
+        }
+    }
+
+    /// Handle the /clear command.
+    /// Returns the ANSI escape code to clear the screen.
+    fn handle_clear(&self) -> String {
+        "\x1b[2J\x1b[1;1H".to_string()
+    }
+
+    /// Handle the /run command.
+    /// Executes the given command using the BashTool.
+    async fn handle_run(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        if parts.len() < 2 {
+            return Ok(Some("Usage: /run <command>".to_string()));
+        }
+        let command = parts[1..].join(" ");
+        // Get the BashTool from the agent's tools
+        if let Some(tool) = agent.tools.borrow().get("bash") {
+            let args = serde_json::json!({ "command": command });
+            match tool.invoke(args).await {
+                Ok(result) => {
+                    let stdout = result.get("stdout").and_then(|v| v.as_str()).unwrap_or("");
+                    let stderr = result.get("stderr").and_then(|v| v.as_str()).unwrap_or("");
+                    let status = result.get("status").and_then(|v| v.as_i64()).unwrap_or(-1);
+                    let output = format!("Exit status: {}\nSTDOUT:\n{}\nSTDERR:\n{}", status, stdout, stderr);
+                    Ok(Some(output))
+                }
+                Err(e) => Ok(Some(format!("Failed to execute command: {}", e))),
+            }
+        } else {
+            Ok(Some("BashTool not available".to_string()))
+        }
+    }
+
+    /// Handle the /skill-doctor command.
+    /// Returns detailed information about loaded skills.
+    fn handle_skill_doctor(&self) -> String {
+        let loaded = self.list_loaded_skills();
+        if loaded.is_empty() {
+            return "No skills loaded.".to_string();
+        }
+        let mut output = String::from("Loaded skills:\n");
+        for skill_name in loaded {
+            if let Some(loaded_skill) = self.loaded_skills.get(&skill_name) {
+                let d = &loaded_skill.definition;
+                output.push_str(&format!("- {}:\n", d.name));
+                output.push_str(&format!("  Description: {}\n", d.description));
+                output.push_str(&format!("  Path: {}\n", d.dir.display()));
+                match &d.script_path {
+                    Some(s) => output.push_str(&format!("  Script: {}\n", s.display())),
+                    None => output.push_str("  Script: <none, prompt-only>\n"),
+                }
+            }
+        }
+        output
+    }
+
+    /// Get help text for slash commands.
+    fn get_help(&self) -> String {
+        let mut help = String::from("Available slash commands:\n");
+        help.push_str("  /help - Show this help message\n");
+        help.push_str("  /exit, /quit - Exit the agent\n");
+        help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /run <command> - Execute a bash command\n");
+        help.push_str("  /config - Show current configuration\n");
+        help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
+        help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
+        help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
+        help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
+        help
+    }
+}
+
+pub struct SlashCommandHandler {
+    agent: Arc<Mutex<Agent>>,
+}
+impl SlashCommandHandler {
+    /// Create a new SlashCommandHandler.
+    ///
+    /// The `model`, `settings`, and `subagent_manager` are required by the CLI
+    /// but are not used directly in this implementation; they are kept for
+    /// compatibility with the CLI's constructor.
+    pub fn new(
+        _model: &dyn Model,
+        _settings: Settings,
+        _subagent_manager: SubagentManager,
+        agent: Arc<Mutex<Agent>>,
+    ) -> Self {
+        SlashCommandHandler { agent }
+    }
+
+    /// Handle a slash command input.
+    ///
+    /// Returns the output string if the command was recognized, or an error
+    /// if the command was unknown or execution failed.
+    pub async fn handle_command(
+        &self,
+        input: &str,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        // Clone the Arc to avoid holding the lock across the await point
+        let agent_clone = self.agent.clone();
+        // Delegate to the agent's handle_slash_command method.
+        if let Some(result) = {
+            let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
+            match agent_lock.handle_slash_command(input).await? {
+                Some(r) => Some(r),
+                None => None,
+            }
+        } {
+            Ok(result)
+        } else {
+            Err(format!("Unknown slash command: {}", input).into())
+        }
+    }
+}

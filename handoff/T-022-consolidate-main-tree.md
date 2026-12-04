@@ -24,6 +24,6 @@
 - 完工後自行清理 worktree 並回報 Done
 
 **Reply (lead-2):**
-- **3c22c0b** 中 `crates/oh-my-omda-agent` 的 `test_tool_calling_flow` 加 `#[ignore]` 不接受。
+- **3c22c0b** 中 `crates/oh-my-moda-agent` 的 `test_tool_calling_flow` 加 `#[ignore]` 不接受。
   理由：測試 hanging 應調查根因（如 timeout 設定或 mock 實現），而非直接忽略；此測試涉及核心工具呼叫流程，不可跳過。
   請修復測試並移除 `#[ignore]`，重新 commit 後通知。

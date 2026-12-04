@@ -11,8 +11,8 @@
 - Integration with agentic loop functions properly
 - All existing tests continue to pass
 **Artifact Location:** 
-- crates/oh-my-omda-config/src/settings.rs (PermissionMode enum and FromStr implementation)
-- crates/oh-my-omda-agent/src/loop_.rs (permission checking logic integrated into agentic loop)
+- crates/oh-my-moda-config/src/settings.rs (PermissionMode enum and FromStr implementation)
+- crates/oh-my-moda-agent/src/loop_.rs (permission checking logic integrated into agentic loop)
 **Notes:** 
 1. The implementation satisfies all functional requirements, non-functional requirements, and acceptance criteria from REQ-002-permission-mode.md
 2. Verified that the code compiles and maintains backward compatibility

@@ -7,7 +7,7 @@
 **Scope:**
 1. 建立 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-020-swe-1`（已存在），切換至 `SA-020-swe-1` 分支。
 2. 執行 `git rebase main`（main 為 `32fadd2`），確保保留全部 4 個原始 commit (`fd97957`, `b013ac0`, `222f73d`, `502fce5`) 以及先前 cherry‑pick 的 `3bd8375`（如有衝突自行解決），不產生任何額外 amend。
-3. 在同一 worktree 中修正 `as_any` 錯誤（`crates/oh-my-omda-agent/src/tool/mod.rs` 或相關 trait 定義），確保 `cargo test --workspace` 通過。
+3. 在同一 worktree 中修正 `as_any` 錯誤（`crates/oh-my-moda-agent/src/tool/mod.rs` 或相關 trait 定義），確保 `cargo test --workspace` 通過。
 4. 移除誤建的未追蹤檔案 `oh-my-od\n\nOops path.`（使用 `rm`），確認 `git status` 無未追蹤檔。
 5. 執行以下指令驗證：
    ```bash

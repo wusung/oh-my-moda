@@ -1,10 +1,10 @@
 # SA-012 Non-Interactive Mode Implementation Completed
 
 ## Summary
-Implemented non-interactive mode for the omd CLI tool, allowing it to run without user prompts and suitable for automation and CI/CD environments.
+Implemented non-interactive mode for the ommd CLI tool, allowing it to run without user prompts and suitable for automation and CI/CD environments.
 
 ## Changes Made
-Modified `/home/ubuntu/Workspace/oh-my-moda/oh-my-omda/crates/oh-my-omda-cli/src/main.rs`:
+Modified `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs`:
 
 ### Added Command Line Arguments
 - `-p, --print`: Print the result and exit (non-interactive mode)
@@ -36,10 +36,10 @@ The implementation satisfies the requirements specified in REQ-012-non-interacti
 - Supports `-p/--print` option for non-interactive execution
 - Supports `--output-format` for controlling output format
 - Suitable for automation and CI/CD usage
-- Can be invoked as: `omd --print --output-format json "your prompt here"`
+- Can be invoked as: `ommd --print --output-format json "your prompt here"`
 
 ## Files Modified
-- `crates/oh-my-omda-cli/src/main.rs`: Added non-interactive mode support
+- `crates/oh-my-moda-cli/src/main.rs`: Added non-interactive mode support
 
 ## Dependencies
 - No new dependencies added; uses existing crate dependencies
