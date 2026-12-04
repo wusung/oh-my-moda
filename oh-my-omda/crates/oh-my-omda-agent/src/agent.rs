@@ -33,6 +33,8 @@ pub struct Agent {
     default_agent_type: Option<String>,
     /// Plugins loaded via `--plugin-dir` (kept alive so extracted zips remain valid).
     pub loaded_plugins: Vec<LoadedPluginSet>,
+    /// Whether to show prompt suggestions (from --prompt-suggestions)
+    pub prompt_suggestions: bool,
 }
 
 impl Agent {
@@ -52,6 +54,7 @@ impl Agent {
             system_prompt_append: None,
             default_agent_type: None,
             loaded_plugins: Vec::new(),
+            prompt_suggestions: true, // Default to enabled per REQ-046
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -269,5 +272,23 @@ impl Agent {
     /// Set tool arguments for the next tool call.
     pub fn set_tool_arguments(&mut self, arguments: serde_json::Value) {
         self.tool_arguments = arguments;
+    }
+
+    /// Generate prompt suggestions based on current context.
+    /// Returns a list of suggestions or None if suggestions are disabled.
+    pub fn generate_suggestions(&self, _context: &str) -> Option<Vec<String>> {
+        if !self.prompt_suggestions {
+            return None;
+        }
+        // Minimal viable implementation: suggest common slash commands
+        // This can be enhanced later with context-aware suggestions
+        Some(vec![
+            "/help".to_string(),
+            "/exit".to_string(),
+            "/clear".to_string(),
+            "/config".to_string(),
+            "What is the status of my task?".to_string(),
+            "Show me the recent changes".to_string(),
+        ])
     }
 }

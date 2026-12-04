@@ -180,6 +180,10 @@ struct Args {
     #[arg(short = 'b', long)]
     background: bool,
 
+    /// Enable or disable prompt suggestions (default: true)
+    #[arg(long, value_name = "VALUE", default_value_t = true, action = clap::ArgAction::Set)]
+    prompt_suggestions: bool,
+
     /// Default agent type to use (fallback to "default" if not found)
     #[clap(long)]
     agent: Option<String>,
@@ -386,6 +390,7 @@ async fn async_main(args: Args) {
             let mut agent = Agent::new(model, Arc::new(settings));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
+            agent.prompt_suggestions = args.prompt_suggestions;
 
             let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
             let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata).await;
@@ -402,6 +407,7 @@ async fn async_main(args: Args) {
             let mut agent = Agent::new(model, Arc::new(settings));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
+            agent.prompt_suggestions = args.prompt_suggestions;
 
             // Load custom agent types from --agents
             if let Some(agents_input) = &args.agents {
@@ -436,6 +442,7 @@ async fn async_main(args: Args) {
             let mut agent = Agent::new(model, Arc::new(settings));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
+            agent.prompt_suggestions = args.prompt_suggestions;
 
             // Load custom agent types from --agents
             if let Some(agents_input) = &args.agents {
@@ -620,6 +627,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, Arc::new(settings));
+    agent.prompt_suggestions = args.prompt_suggestions;
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     // FR-044-02/03/04: load plugins into the session before entering the loop.
@@ -658,6 +666,15 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     );
 
     loop {
+        // Show prompt suggestions if enabled
+        if agent.lock().unwrap().prompt_suggestions {
+            if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
+                println!("Suggestions:");
+                for (i, suggestion) in suggestions.iter().enumerate() {
+                    println!("  {}. {}", i + 1, suggestion);
+                }
+            }
+        }
         print!("> ");
         io::stdout().flush().unwrap();
 
