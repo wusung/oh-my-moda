@@ -59,7 +59,7 @@
 | SA-042 | Session ID | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-042-session-id.md (merged c68eb39; deployed omd @ c68eb39, DEPLOY PASS 2026-12-04 15:43)。證據：docs/test-reports/SA-042.md、docs/qa/SA-042.md |
 | SA-043 | Permission prompts | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-043-permission-prompts.md (merged d830c52; deployed omd @ d830c52, DEPLOY PASS 2026-12-04 15:37)。證據：docs/test-reports/SA-043.md、docs/qa/SA-043.md |
 | SA-044 | Plugin dir | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-044-plugin-dir.md (merged 592f5dd; deployed omd @ 592f5dd, DEPLOY PASS 2026-12-04 15:48)。證據：docs/test-reports/SA-044.md、docs/qa/SA-044.md |
-| SA-045 | Plugin url | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md |
+| SA-045 | Plugin url | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md (merged d17438a; deployed omd @ d17438a, DEPLOY PASS 2026-12-04 15:52)。證據：docs/test-reports/SA-045.md、docs/qa/SA-045.md |
 | SA-046 | Prompt suggestions | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-046-prompt-suggestions.md |
 | SA-047 | Remote control | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-047-remote-control.md |
 | SA-048 | Remote control prefix | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-048-remote-control-prefix.md |
