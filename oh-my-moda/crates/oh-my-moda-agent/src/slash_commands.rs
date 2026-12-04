@@ -237,6 +237,7 @@ impl SkillManager {
                 "manual" => PermissionMode::Manual,
                 "plan" => PermissionMode::Plan,
                 "accept" => PermissionMode::Accept,
+                "auto" => PermissionMode::Auto,
                 _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
             };
             // We cannot modify the settings directly because it's in an Arc.
@@ -387,6 +388,7 @@ impl SkillManager {
                     Some(s) => output.push_str(&format!("  Script: {}\n", s.display())),
                     None => output.push_str("  Script: <none, prompt-only>\n"),
                 }
+                output.push_str("  Tools: <none>\n");
             }
         }
         output

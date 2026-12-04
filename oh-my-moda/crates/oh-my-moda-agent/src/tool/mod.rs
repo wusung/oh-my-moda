@@ -10,7 +10,6 @@ pub mod mcp;
 pub mod sendmessage;
 pub mod subagent;
 pub mod memory;
-pub mod multi_tool;
 pub mod agent;
 
 pub use fs::FsTool;
@@ -26,7 +25,6 @@ pub use mcp::McpTool;
 pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use agent::AgentTool;
-pub use multi_tool::MultiTool;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};
