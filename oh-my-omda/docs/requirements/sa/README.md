@@ -88,3 +88,4 @@
 | Sandbox 隔離 (/sandbox、sandbox 設定) | 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 | REQ-073-sandbox |
 | 檢查點與 rewind（/rewind、雙 Esc） | 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 | REQ-074-checkpointing-rewind |
 | 輸出風格 (/output-style) | 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 | REQ-075-output-style |
+| 自訂狀態列 (statusLine) | 官方文件 statusline：settings.json `statusLine`（command/padding/refreshInterval/hideVimModeIndicator），stdin 傳入 JSON（model/context_window/cost/rate_limits 等），事件觸發＋300ms debounce＋可選定時刷新 {: .doc} | 未實作 | M2 | REQ-076-statusline |
