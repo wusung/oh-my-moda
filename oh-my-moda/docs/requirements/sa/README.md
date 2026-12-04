@@ -92,3 +92,4 @@
 | Vim 編輯模式 (editorMode) | 官方文件 interactive-mode#vim-editor-mode：NORMAL/INSERT/VISUAL，`editorMode: "vim"`，vimInsertModeRemaps（僅使用者/managed 層），完整動作/文字物件/VISUAL 操作 | 未實作 | M2 | REQ-077-vim-mode |
 | 自訂快捷鍵 (keybindings) | 官方文件 keybindings：`~/.claude/keybindings.json`（`/keybindings` 產生）、context×action 綁定、chord（3 秒窗口）、`null` 解綁、保留鍵（Ctrl+C/D/M/[/I/H）、即時生效、驗證報錯 | 未實作 | M2 | REQ-078-keybindings |
 | Context 用量視覺化 (/context) | 官方文件 commands：`/context [all]` 彩色網格顯示 context 使用分解、最佳化建議、超限警告；fullscreen 摺疊明細 | 未實作 | M2 | REQ-080-context-command |
+| 用量與成本 (/usage) | 官方文件 costs + commands：Session 花費估算（list price／modelPricing）、Prompt cache 行（v2.1.251+）、plan usage breakdown（d/w 切換、≥10% 歸因＋建議、f 自動修復）、usage credits；別名 /cost、/stats | 未實作 | M2 | REQ-081-usage-command |
