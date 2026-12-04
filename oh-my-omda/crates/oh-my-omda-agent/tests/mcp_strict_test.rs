@@ -26,7 +26,7 @@ fn settings() -> Arc<Settings> {
 
 fn strict_tool_with_config() -> McpTool {
     let cfg = McpConfig::from_str(VALID_CONFIG).expect("valid config must parse");
-    McpTool::with_config(settings(), cfg, true)
+    McpTool::with_config(settings(), cfg, true, false)
 }
 
 // AC-052-01: only configured servers pass the allow-list gate.
@@ -66,7 +66,7 @@ async fn ac_052_01_only_configured_servers_are_admitted() {
 // AC-052-02: strict mode without --mcp-config loads no servers at all.
 #[tokio::test]
 async fn ac_052_02_strict_without_config_loads_nothing() {
-    let tool = McpTool::with_config(settings(), McpConfig::empty(), true);
+    let tool = McpTool::with_config(settings(), McpConfig::empty(), true, false);
 
     let listed = tool.invoke(json!({"operation": "list_servers"})).await.unwrap();
     assert_eq!(listed["servers"].as_array().unwrap().len(), 0);
@@ -107,7 +107,7 @@ async fn ac_052_03_unlisted_server_is_rejected_with_explicit_error() {
 async fn nfr_052_03_non_strict_mode_keeps_standard_wording() {
     // Non-strict with a config: configured servers pass the gate.
     let cfg = McpConfig::from_str(VALID_CONFIG).unwrap();
-    let tool = McpTool::with_config(settings(), cfg, false);
+    let tool = McpTool::with_config(settings(), cfg, false, false);
     let err = tool
         .invoke(json!({"operation": "call_tool", "server_name": "alpha", "tool_name": "x"}))
         .await
@@ -116,7 +116,7 @@ async fn nfr_052_03_non_strict_mode_keeps_standard_wording() {
     assert!(!msg.contains("strict-mcp-config"), "non-strict mode must not claim strict mode: {}", msg);
 
     // Non-strict without --mcp-config: explicit but non-strict error.
-    let tool = McpTool::with_config(settings(), McpConfig::empty(), false);
+    let tool = McpTool::with_config(settings(), McpConfig::empty(), false, false);
     let err = tool
         .invoke(json!({"operation": "call_tool", "server_name": "alpha", "tool_name": "x"}))
         .await
