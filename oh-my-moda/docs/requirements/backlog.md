@@ -104,6 +104,7 @@
 | SA-096 | sa | Status line | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-076-statusline.md |
 | SA-097 | sa | Vim mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-077-vim-mode.md |
 | SA-098 | sa | Keybindings | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-078-keybindings.md |
+| SA-099 | sa | Context command (/context usage visualization) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-080-context-command.md；依賴 REQ-009 compaction、REQ-076 statusline（context_window.* 同源資料） |
 | T-013 | internal | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | internal | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
 | T-015 | internal | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
