@@ -91,20 +91,29 @@ fn main() {
         }
 
         use daemonize::{Daemonize, Stdio};
+        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-        let _ = std::fs::create_dir_all(cwd.join("logs"));
+        // logs/ 與 omd.log 以 0700/0600 建立（daemon 在 fork 前以呼叫者權限執行）
+        let log_dir = cwd.join("logs");
+        if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&log_dir) {
+            eprintln!("Warning: cannot create {}: {}", log_dir.display(), e);
+        }
         let daemon = match std::fs::OpenOptions::new()
             .create(true)
             .append(true)
-            .open(cwd.join("logs").join("omd.log"))
+            .mode(0o600)
+            .open(log_dir.join("omd.log"))
         {
             Ok(log_file) => Daemonize::new().stderr(Stdio::from(log_file)),
-            Err(_) => Daemonize::new(),
+            Err(e) => {
+                eprintln!("Warning: cannot open {}: {} (daemon stderr will go to /dev/null)", log_dir.join("omd.log").display(), e);
+                Daemonize::new()
+            }
         }
         // Unique pid file per invocation: a shared fixed path makes concurrent
         // invocations fail the lock (ENOLCK), which silently killed the grandchild.
-        .pid_file(cwd.join("logs").join(format!("omd-{}.pid", std::process::id())))
-        .chown_pid_file(true)
+        // Note: file name uses the pre-fork pid; the file CONTENT is the grandchild pid.
+        .pid_file(log_dir.join(format!("omd-{}.pid", std::process::id())))
         .working_directory(&cwd)
         .umask(0o027)
         // stdout is inherited so the daemon's stdout matches non-background output (AC-036-01);
