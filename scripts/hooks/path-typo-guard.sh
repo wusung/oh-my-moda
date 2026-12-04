@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# PreToolUse(Write|Edit|Bash) hook：禁止寫入拼錯的目錄（oh-my-odda 等）。只在 moda 工作階段生效。
+# 讀取、diff、git rm、git mv（移出錯誤目錄）放行，供整併使用。
+set -u
+in=$(cat)
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+BAD='oh-my-odda|oh-my-mdoa|oh-my-omoda'
+tool=$(jq -r '.tool_name // empty' <<<"$in")
+deny() {
+  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY typo-path | ${1:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
+  jq -n --arg r "已攔截：路徑含拼錯的目錄名（$(grep -oE "$BAD" <<<"$1" | head -1)）。專案根目錄是 /home/ubuntu/Workspace/oh-my-moda，Rust workspace 是其下的 oh-my-omda/；REQ 文件唯一位置 /home/ubuntu/Workspace/oh-my-moda/oh-my-omda/docs/requirements/sa/。請改用正確路徑。" \
+    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
+  exit 0
+}
+case "$tool" in
+  Write|Edit|MultiEdit|NotebookEdit)
+    p=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$in")
+    grep -qE "$BAD" <<<"$p" && deny "$p" ;;
+  Bash)
+    c=$(jq -r '.tool_input.command // empty' <<<"$in")
+    grep -qE "$BAD" <<<"$c" || exit 0
+    grep -qE "git( -C \S+)? (rm|mv)\b" <<<"$c" && exit 0
+    grep -qE "(mkdir|touch|tee)[^;&|]*($BAD)|>>?\s*\S*($BAD)|\b(cp|mv|rsync)\b[^;&|]*\s\S*($BAD)\S*/?\s*($|[;&|])" <<<"$c" && deny "$c" ;;
+esac
+exit 0
