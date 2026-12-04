@@ -10,8 +10,13 @@
 | `test_stop_instance_success`（`stop_instance("wD:pT")`） | `herdr agent send-keys wD:pT esc` | 中斷 lead 正在做的事 |
 | `test_restart_instance`（`restart_instance("wD:pT")`） | `herdr pane run wD:pT moda` | 同上，再打一次「moda」 |
 | `test_logs_instance_success` | `herdr agent read wD:pT` | 唯讀，無害但同樣依賴真實環境 |
-**Scope:** 缺陷修正（Source=defect）。測試不得操作真實 herdr／真實 pane。修法由 lead 決定（例：把 herdr 呼叫抽成可注入的 runner／以環境變數指定 herdr 執行檔並在測試中指向 fake 腳本；過渡期可先 `#[ignore]`）。同時修正 pane_id 解析路徑。
+**Scope:** 缺陷修正（§4.2 A.4：lead 決定要修 → 請 PM 登錄 Source=defect → 派工）。**修法與是否先止血（例：先把這 4 個測試 `#[ignore]`）由 lead 決定**。測試不得操作真實 herdr／真實 pane。修法由 lead 決定（例：把 herdr 呼叫抽成可注入的 runner／以環境變數指定 herdr 執行檔並在測試中指向 fake 腳本；過渡期可先 `#[ignore]`）。同時修正 pane_id 解析路徑。
 **Acceptance Criteria:**
+1. `rg -n 'start_instance\("(lead|swe-[0-9]+)"\)|_instance\("wD:p' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests` 無輸出，或這些測試已改為使用 fake herdr（程式碼可證）
+2. 驗證不碰真實環境：記下 `herdr tab list --workspace wD | jq '.result.tabs|length'`，執行 `cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -5`，再查一次 tab 數，前後相同；且 lead transcript 期間沒有新的「moda」訊息
+3. `instance.rs` 從 `.result.root_pane.pane_id` 取 pane_id，並有單元測試（用 fake 輸出）覆蓋
+4. `cargo test --workspace` 通過；`deploy-ommd.sh D-004` DEPLOY PASS；PM 依 ACCEPT-procedure 驗收 PASS
+**Artifact Location:** backlog：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`；程式：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/instance.rs`、`.../tests/instance.rs`
 **Steps:**
 1. 決定修法與是否先止血；在本檔末尾加 `**Reply:**` 區記錄決定與理由（此為交接單 Reply，非程式碼）。
 2. Write `/home/ubuntu/Workspace/oh-my-moda/handoff/D-004-register-pm.md`（照 §4 範本）：請 pm 在 backlog 登錄 `| D-004 | defect | instance 測試操作真實 herdr（建 swe-999 tab、對 lead 打 moda／esc） | Pending | <你決定的 Priority> | lead | 見 handoff/D-004-lead.md |` 並 commit（只提交 backlog 一檔）；`ls` 確認後 `herdr agent prompt wD:pW "請執行 <該檔絕對路徑>"`，貼回傳 JSON。
