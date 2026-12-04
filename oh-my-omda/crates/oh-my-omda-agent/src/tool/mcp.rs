@@ -1,26 +1,74 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::any::Any;
 use std::sync::Arc;
 use oh_my_omda_config::settings::Settings;
-use anyhow::{Error, Result};
+use oh_my_omda_config::mcp::{McpConfig, McpServerEntry};
+use anyhow::{anyhow, Error, Result};
 
 /// A tool for interacting with MCP (Model Context Protocol) servers.
+///
+/// This tool is the enforcement point for `--strict-mcp-config` (REQ-052):
+/// every operation resolves the target server through [`McpTool::check_server`],
+/// which only admits servers explicitly listed in `--mcp-config`.
+///
+/// - Standard mode (`strict == false`): only servers present in the loaded
+///   `--mcp-config` are reachable (this build has no other MCP source).
+/// - Strict mode (`strict == true`): identical allow-list, but any attempt to
+///   use a server outside `--mcp-config` is rejected with an explicit
+///   `strict-mcp-config` error message (FR-052-03 / FR-052-04).
+///
+/// Note: no MCP transport (stdio/HTTP JSON-RPC) is implemented in this build,
+/// so admitted servers fail at the transport step with a clear error; the
+/// allow-list gate runs before any transport is attempted.
 pub struct McpTool {
-    /// Application settings
-    settings: Arc<Settings>,
+    /// Application settings.
+    pub settings: Arc<Settings>,
+    /// Allow-list of MCP servers loaded from `--mcp-config`.
+    config: McpConfig,
+    /// Whether `--strict-mcp-config` was passed.
+    strict: bool,
 }
 
 impl McpTool {
-    /// Create a new McpTool.
+    /// Create an McpTool with no configured servers (standard mode).
     pub fn new(settings: Arc<Settings>) -> Self {
-        Self { settings }
+        Self::with_config(settings, McpConfig::empty(), false)
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    /// Create an McpTool with an explicit allow-list and strict flag.
+    pub fn with_config(settings: Arc<Settings>, config: McpConfig, strict: bool) -> Self {
+        Self {
+            settings,
+            config,
+            strict,
+        }
+    }
+
+    /// Whether a server name is allowed by the loaded `--mcp-config`.
+    fn approved_server(&self, name: &str) -> Option<&McpServerEntry> {
+        self.config.get(name)
+    }
+
+    /// Enforce the allow-list. Returns the approved entry, or an error
+    /// explaining why the server is refused.
+    fn check_server(&self, name: &str) -> Result<&McpServerEntry> {
+        if let Some(entry) = self.approved_server(name) {
+            return Ok(entry);
+        }
+        if self.strict {
+            Err(anyhow!(
+                "strict-mcp-config: MCP server '{}' is not allowed: it is not listed in --mcp-config \
+                 (strict mode permits only servers explicitly present in --mcp-config)",
+                name
+            ))
+        } else {
+            Err(anyhow!(
+                "MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it",
+                name
+            ))
+        }
     }
 }
 
@@ -31,16 +79,101 @@ impl Tool for McpTool {
     }
 
     fn description(&self) -> &'static str {
-        "Interact with MCP (Model Context Protocol) servers"
+        "Interact with MCP (Model Context Protocol) servers. Only servers explicitly listed in --mcp-config are reachable; --strict-mcp-config rejects any other server."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {
+                "operation": {
+                    "type": "string",
+                    "enum": ["list_servers", "call_tool", "read_resource"],
+                    "description": "The operation to perform"
+                },
+                "server_name": {
+                    "type": "string",
+                    "description": "Name of the MCP server (must be present in --mcp-config)"
+                },
+                "tool_name": {
+                    "type": "string",
+                    "description": "Name of the tool to call on the server (call_tool only)"
+                },
+                "tool_args": {
+                    "type": "object",
+                    "description": "Arguments for the tool call (call_tool only)"
+                },
+                "resource_uri": {
+                    "type": "string",
+                    "description": "Resource URI to read (read_resource only)"
+                }
+            },
+            "required": ["operation"]
+        })
     }
 
     async fn invoke(&self, args: Value) -> Result<Value, Error> {
-        // This is a placeholder implementation
-        // In a real implementation, this would connect to MCP servers
-        Ok(json!({
-            "result": "MCP tool called",
-            "args": args
-        }))
+        let operation = args
+            .get("operation")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow!("Missing or invalid 'operation' in mcp tool args"))?;
+
+        match operation {
+            "list_servers" => {
+                let servers: Vec<Value> = self
+                    .config
+                    .server_names()
+                    .into_iter()
+                    .map(|name| {
+                        let entry = &self.config.servers[name];
+                        json!({
+                            "name": name,
+                            "command": entry.command,
+                            "url": entry.url,
+                        })
+                    })
+                    .collect();
+                Ok(json!({
+                    "strict_mcp_config": self.strict,
+                    "source": if self.config.is_empty() { Value::Null } else { json!("--mcp-config") },
+                    "servers": servers,
+                }))
+            }
+            "call_tool" => {
+                let server = args
+                    .get("server_name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow!("Missing or invalid 'server_name' for call_tool"))?;
+                let _approved = self.check_server(server)?;
+                let tool_name = args
+                    .get("tool_name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow!("Missing or invalid 'tool_name' for call_tool"))?;
+                Err(anyhow!(
+                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot call tool '{}'",
+                    server, tool_name
+                ))
+            }
+            "read_resource" => {
+                let server = args
+                    .get("server_name")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow!("Missing or invalid 'server_name' for read_resource"))?;
+                let _approved = self.check_server(server)?;
+                let uri = args
+                    .get("resource_uri")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| anyhow!("Missing or invalid 'resource_uri' for read_resource"))?;
+                Err(anyhow!(
+                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot read resource '{}'",
+                    server, uri
+                ))
+            }
+            other => Err(anyhow!(
+                "Unknown operation: '{}'. Supported operations: list_servers, call_tool, read_resource",
+                other
+            )),
+        }
     }
 
     fn as_any(&self) -> &dyn Any {

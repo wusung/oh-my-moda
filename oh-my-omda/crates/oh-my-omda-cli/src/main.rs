@@ -2,6 +2,7 @@ use clap::{Parser, CommandFactory};
 use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_agent::slash_commands::SlashCommandHandler;
 use oh_my_omda_config::settings::{PermissionPrompts, Settings};
+use oh_my_omda_config::mcp::McpConfig;
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
 use oh_my_omda_cli::session::{SessionError, SessionStore};
@@ -203,11 +204,54 @@ struct Args {
     /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
     #[arg(long, action = clap::ArgAction::SetTrue)]
     safe_mode: bool,
+
+    /// Path to an MCP server configuration JSON file ({"mcpServers": {...}})
+    #[arg(long, value_name = "PATH")]
+    mcp_config: Option<String>,
+
+    /// Only allow MCP servers explicitly listed in --mcp-config; disallow all custom or dynamically loaded MCP servers
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    strict_mcp_config: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
 fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
     PermissionPrompts::from_str_value(s)
+}
+
+/// Resolve the MCP allow-list for this invocation.
+///
+/// An unreadable or invalid --mcp-config is fatal (exit 1): silently ignoring
+/// the file would be worse than failing fast. In strict mode with no
+/// --mcp-config, an empty allow-list is returned (no MCP servers may load).
+fn resolve_mcp_config(args: &Args) -> McpConfig {
+    match args.mcp_config.as_deref() {
+        Some(path) => match McpConfig::from_file(path) {
+            Ok(cfg) => {
+                let names = cfg.server_names().join(", ");
+                if args.strict_mcp_config {
+                    eprintln!(
+                        "[strict-mcp-config] loaded {} MCP server(s) from --mcp-config [{}]; only these are allowed",
+                        cfg.len(),
+                        names
+                    );
+                } else {
+                    eprintln!("[mcp] loaded {} MCP server(s) from --mcp-config: {}", cfg.len(), names);
+                }
+                cfg
+            }
+            Err(e) => {
+                eprintln!("Error: --mcp-config: {:#}", e);
+                std::process::exit(1);
+            }
+        },
+        None => {
+            if args.strict_mcp_config {
+                eprintln!("[strict-mcp-config] no --mcp-config provided; no MCP servers will be loaded");
+            }
+            McpConfig::empty()
+        }
+    }
 }
 
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
@@ -360,6 +404,10 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
+    // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
+    let mcp_config = resolve_mcp_config(&args);
+
     // Resolve --session-id before doing any work: validate the UUID, then
     // load or create the session record. Validation errors abort startup.
     if let Some(raw) = args.session_id.as_deref() {
@@ -393,11 +441,12 @@ async fn async_main(args: Args) {
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            let settings = load_settings(args.permission_prompts, args.safe_mode);
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
-            let mut agent = Agent::new(model, Arc::new(settings));
+            let mut agent = Agent::new(model, settings.clone());
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -410,11 +459,12 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            let settings = load_settings(args.permission_prompts, args.safe_mode);
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
-            let mut agent = Agent::new(model, Arc::new(settings));
+            let mut agent = Agent::new(model, settings.clone());
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -445,11 +495,12 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
-            let settings = load_settings(args.permission_prompts, args.safe_mode);
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
-            let mut agent = Agent::new(model, Arc::new(settings));
+            let mut agent = Agent::new(model, settings.clone());
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -600,7 +651,7 @@ async fn async_main(args: Args) {
                 std::process::exit(0);
             } else if args.interactive {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
-                interactive_loop(downloaded_plugin).await;
+                interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config).await;
             } else {
                 println!("Hello, omda!");
                 let _ = Args::command().print_help();
@@ -636,15 +687,17 @@ async fn async_main(args: Args) {
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
 /// (downloaded in the `None` branch so failure exits before entering the UI).
-async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
+/// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
+async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool) {
     println!("Starting interactive session. Type /help for available commands.");
 
     let args = Args::parse();
-    let settings = load_settings(args.permission_prompts, args.safe_mode);
+    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let mut agent = Agent::new(model, Arc::new(settings));
+    let mut agent = Agent::new(model, settings.clone());
+    agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config));
     agent.prompt_suggestions = args.prompt_suggestions;
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
