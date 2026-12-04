@@ -62,7 +62,7 @@
 | SA-045 | Plugin url | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-045-plugin-url.md (merged d17438a; deployed omd @ d17438a, DEPLOY PASS 2026-12-04 15:52)。證據：docs/test-reports/SA-045.md、docs/qa/SA-045.md |
 | SA-046 | Prompt suggestions | Done | Medium | lead (flow line) | REQ-046-prompt-suggestions.md。swe-64 重做：merged 97b9460（--prompt-suggestions、靜態建議清單）；deployed omd @ 97b9460（DEPLOY PASS 2026-12-04 16:20）。FR-03 部分符合（靜態清單、非上下文）；FR-046-04／AC-046-04 未實作（無互動式輸入層），QA 如實標 ❌；AC-046-03 部分符合。尚有兩份虛構報告（swe-62 版，root docs/）待使用者裁示去留 |
 | SA-047 | Remote control | Pending | Medium | lead (flow line) | ⚠️ 三度失敗後由 swe-1011 修復，dffb7a0 已部署（18:03；--remote-control/--remote-control-client 可用、授權+echo 通過）；但 FR-047-03（遠端互動 agent 會話）未實作、僅 echo 骨架，REQ-047 未滿足；QA/測試報告已重寫如實揭露。維持 Pending，待補實作或使用者裁示結案 |
-| SA-048 | Remote control prefix | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-048-remote-control-prefix.md |
+| SA-048 | Remote control prefix | Done | Medium | lead (flow line) | merged 74ba778；deployed omd @ 74ba778（DEPLOY PASS 2026-12-04 18:15，sha256 73f30393…）；--remote-control-session-name-prefix 已生效（<prefix><ts>-<rand8>）；自驗 135 passed；冒煙（授權連線 echo、錯誤前綴 exit 1）通過。已知未擋小缺陷：前綴驗證誤允許 ':'（與錯誤訊息 [A-Za-z0-9._-] 不一致），已指派修正 |
 | SA-049 | Replay user messages | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-049-replay-user-messages.md |
 | SA-050 | Restricted mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-050-restricted.md |
 | SA-051 | Safe mode | Done | Medium | lead (flow line) | REQ-051-safe-mode.md（merged 3f95f45；deployed omd @ 3f95f45，DEPLOY PASS 2026-12-04 16:42）。證據：docs/test-reports/SA-051.md、docs/qa/SA-051.md、docs/safe-mode.md |
