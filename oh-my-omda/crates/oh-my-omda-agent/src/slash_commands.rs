@@ -48,6 +48,17 @@ impl SkillManager {
         Ok(())
     }
 
+    /// Register an already-validated skill definition (e.g. loaded from a
+    /// plugin bundle) as available in this session.
+    pub fn register_loaded_skill(&mut self, definition: SkillDefinition) -> anyhow::Result<()> {
+        if self.loaded_skills.contains_key(&definition.name) {
+            anyhow::bail!("Skill '{}' is already loaded", definition.name);
+        }
+        self.loaded_skills
+            .insert(definition.name.clone(), LoadedSkill { definition });
+        Ok(())
+    }
+
     /// Unload a skill by name.
     pub async fn unload_skill(&mut self, skill_name: &str, _agent: &mut Agent) -> anyhow::Result<()> {
         self.loaded_skills
@@ -77,10 +88,17 @@ impl SkillManager {
 
     /// Execute a skill by name with the given arguments (FR-007-01/03, AC-007-01/02/03).
     pub async fn execute_skill_by_name(&self, skill_name: &str, args: &[String]) -> String {
-        let paths = self.search_paths();
-        let skill = match skills::find_skill(&paths, skill_name) {
-            Ok(s) => s,
-            Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
+        // Skills registered in this session (e.g. loaded via --plugin-dir) take
+        // precedence; they may live in directories whose name does not match
+        // the skill name.
+        let skill = if let Some(loaded) = self.loaded_skills.get(skill_name) {
+            loaded.definition.clone()
+        } else {
+            let paths = self.search_paths();
+            match skills::find_skill(&paths, skill_name) {
+                Ok(s) => s,
+                Err(e) => return format!("Failed to load skill '{skill_name}': {e}"),
+            }
         };
         match skills::execute_skill(&skill, args).await {
             Ok(output) => output,

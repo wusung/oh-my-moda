@@ -4,6 +4,7 @@ use oh_my_omda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{SubagentManager, AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
+use crate::plugin::LoadedPluginSet;
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -30,6 +31,8 @@ pub struct Agent {
     pub system_prompt_append: Option<String>,
     /// Agent type selected via --agent (None means unset).
     default_agent_type: Option<String>,
+    /// Plugins loaded via `--plugin-dir` (kept alive so extracted zips remain valid).
+    pub loaded_plugins: Vec<LoadedPluginSet>,
 }
 
 impl Agent {
@@ -48,6 +51,7 @@ impl Agent {
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
             default_agent_type: None,
+            loaded_plugins: Vec::new(),
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).

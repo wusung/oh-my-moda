@@ -137,6 +137,10 @@ struct Args {
     #[arg(long)]
     startup_download: bool,
 
+    /// Load plugins from the specified directory or .zip file
+    #[arg(long)]
+    plugin_dir: Option<String>,
+
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
@@ -454,6 +458,14 @@ async fn async_main(args: Args) {
             }
         }
         None => {
+            // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path
+            // (AC-044-03), regardless of which code path we take below.
+            if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+                if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(plugin_dir) {
+                    eprintln!("Error: --plugin-dir: {e}");
+                    std::process::exit(1);
+                }
+            }
             if args.disable_slash_commands {
                 if args.interactive {
                     eprintln!("Error: slash commands are disabled");
@@ -501,6 +513,16 @@ async fn interactive_loop() {
     let mut agent = Agent::new(model, Arc::new(settings));
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
+    // FR-044-02/03/04: load plugins into the session before entering the loop.
+    if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+        match agent.load_plugin_dir(plugin_dir) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
