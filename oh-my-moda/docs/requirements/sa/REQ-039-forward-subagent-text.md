@@ -6,7 +6,7 @@
 - `--forward-subagent-text`：Forward subagent text and thinking blocks as assistant/user messages with parent_tool_use_id set (only works with --print and --output-format=stream-json){: .doc}
 
 # 使用者故事
-作為除錯複雜代理系統的開發者，我想查看子代理的內部思考過程和文字訊息，以便理解多代理協作的流程並除錯問題，而不需要修改代理代碼或依賴外部日誌系統。
+作為除錯複�代理系統的開發者，我想查看子代理的內部思考過程和文字訊息，以便理解多代理協作的流程並除錯問題，而不需要修改代理代碼或依賴外部日誌系統。
 
 # 功能需求 (FR)
 - FR-039-01：系統必須實作 `--forward-subagent-text` 選項：將子代理的 text/thinking 訊息轉發為 assistant/user 訊息。
