@@ -74,3 +74,4 @@
 | 工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複) | `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 | REQ-070-allowed-tools |
 | 分叉會話 (--fork-session) | `claude --help` 顯示 `--fork-session` 選項：resume 時建立新的 session ID，不沿用原會話 {: .claude-help} | 未實作 | M2 | REQ-061-fork-session |
 | 背景會話管理子命令 (agents/attach/logs/stop/rm/respawn) | `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 | REQ-062-background-session-commands |
+| plugin 子命令 (plugin/plugins) | `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 | REQ-063-plugin-command |
