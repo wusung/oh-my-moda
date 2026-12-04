@@ -72,3 +72,4 @@
 | 從 PR 恢復會話 (--from-pr) | `claude --help` 顯示 `--from-pr <value>` 選項 {: .claude-help} | 未實作 | M2 | REQ-040-from-pr |
 | 指定會話 ID (--session-id) | `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 | REQ-042-session-id |
 | 工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複) | `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 | REQ-070-allowed-tools |
+| 分叉會話 (--fork-session) | `claude --help` 顯示 `--fork-session` 選項：resume 時建立新的 session ID，不沿用原會話 {: .claude-help} | 未實作 | M2 | REQ-061-fork-session |
