@@ -47,6 +47,9 @@ use startup::download_startup_file;
 mod ide;
 use ide::handle_ide_mode;
 
+mod instance;
+use instance::*;
+
 #[derive(Debug, clap::Args)]
 struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -226,10 +229,66 @@ enum Commands {
     /// Manage subagents
     #[command(subcommand)]
     Subagent(SubagentCommands),
+    /// Manage Herdr agent instances
+    #[command(subcommand)]
+    Instance(InstanceCommands),
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum InstanceCommands {
+    /// List all Herdr instances
+    List,
+    /// Start an agent instance
+    Start {
+        /// Label of the instance (e.g., swe-3, lead, pm)
+        label: String,
+    },
+    /// Stop an agent instance
+    Stop {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
+    /// Restart an agent instance
+    Restart {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
+    /// Get logs for an agent instance
+    Logs {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
 }
 
 fn main() {
     let args = Args::parse();
+
+    // Handle instance commands
+    if let Some(Commands::Instance(instance_cmd)) = &args.command {
+        match instance_cmd {
+            InstanceCommands::List => {
+                let instances = instance::list_instances();
+                println!("{}", serde_json::to_string_pretty(&instances).unwrap());
+            }
+            InstanceCommands::Start { label } => {
+                let result = instance::start_instance(&label);
+                println!("{}", serde_json::to_string_pretty(&result).unwrap());
+            }
+            InstanceCommands::Stop { pane_id } => {
+                let result = instance::stop_instance(&pane_id);
+                println!("{}", serde_json::to_string_pretty(&result).unwrap());
+            }
+            InstanceCommands::Restart { pane_id } => {
+                let result = instance::restart_instance(&pane_id);
+                println!("{}", serde_json::to_string_pretty(&result).unwrap());
+            }
+            InstanceCommands::Logs { pane_id } => {
+                let result = instance::logs_instance(&pane_id);
+                println!("{}", serde_json::to_string_pretty(&result).unwrap());
+            }
+        }
+        return;
+    }
 
     if args.background {
         use std::io::Write as _;
@@ -520,6 +579,30 @@ async fn async_main(args: Args) {
             } else {
                 println!("Hello, omda!");
                 let _ = Args::command().print_help();
+            }
+        }
+        Some(Commands::Instance(instance_cmd)) => {
+            match instance_cmd {
+                InstanceCommands::List => {
+                    let instances = instance::list_instances();
+                    println!("{}", serde_json::to_string_pretty(&instances).unwrap());
+                }
+                InstanceCommands::Start { label } => {
+                    let result = instance::start_instance(&label);
+                    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+                }
+                InstanceCommands::Stop { pane_id } => {
+                    let result = instance::stop_instance(&pane_id);
+                    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+                }
+                InstanceCommands::Restart { pane_id } => {
+                    let result = instance::restart_instance(&pane_id);
+                    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+                }
+                InstanceCommands::Logs { pane_id } => {
+                    let result = instance::logs_instance(&pane_id);
+                    println!("{}", serde_json::to_string_pretty(&result).unwrap());
+                }
             }
         }
     }
