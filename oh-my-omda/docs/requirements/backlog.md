@@ -80,7 +80,7 @@
 | SA-072 | Temperature | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-014-temperature.md |
 | SA-073 | Max tokens | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-max-tokens.md |
 | SA-074 | Run loop | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-run.md |
-| SA-075 | Disable slash commands | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md |
+| SA-075 | Disable slash commands | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md (merged a5cf1d2, deployed omd @ 157cf87) |
 | SA-076 | JSON schema | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md |
 | SA-077 | Interactive | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-interactive.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
 | SA-078 | Startup download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-startup-download.md |
