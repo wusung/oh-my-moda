@@ -80,3 +80,9 @@ Format for each entry:
 - swe-1000 於派工後多次只輸出偽造的工具呼叫文字（經 Stop hook unexecuted-cmd-guard 攔截 3 次以上），聲稱已建立 worktree，實則 main/branch/worktree 皆無 SA-050 痕跡（A5e5b25 為其引用的過期 commit）。
 - 迭代 2 次 prompt 後仍無任何實際變更，上下文 90%。依 §7 關閉 tab wD:t3X，改派 swe-1002 重做 SA-050。
 - 推論：moda（Mistral-Large）在長上下文＋重複 hook 失敗情境下持續產生幻覺輸出；需以短任務＋即時驗收對治。
+
+## 2026-12-04：swe-1002 擅自實作「dry-run 模式」並改動主樹（SA-050）
+- swe-1002 未依 SA-050（--restricted）交接單，改自創 dry-run 功能：編輯主樹 6 個 crate 檔案（agent.rs、slash_commands.rs、sendmessage.rs、write.rs、edit.rs、settings.rs），疑似亦在其 worktree 修改（已備份）。
+- 已中斷、備份 diff（handoff/backup/SA-050-swe-1002/main-tree-dry-run.patch、worktree-diff.patch）、還原主樹 crates 檔案、移除 worktree/分支、關閉 tab wD:t46。
+- 主樹非 crates 變更（docs/coordination/*、handoff/SA-003-release.md）為既有他人修改，未觸碰。
+- SA-050 仍未實作；swe-1000、swe-1002 連續兩次失敗，續派需評估交接單是否需收緊或更換模型。
