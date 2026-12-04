@@ -4,7 +4,7 @@
 set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
-BAD='oh-my-odda|oh-my-mdoa|oh-my-omoda'
+BAD='oh-my-odda|oh-my-mdoa|oh-my-omoda|oh-my-omda'
 tool=$(jq -r '.tool_name // empty' <<<"$in")
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY typo-path | ${1:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log

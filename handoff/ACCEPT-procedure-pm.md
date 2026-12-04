@@ -12,7 +12,7 @@
 1. Bash：`rg -n "^\| <ID> \|" /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`，從該列 Item／Notes 找出 REQ 檔名（REQ-NNN-*.md）；再 Bash：`ls /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-NNN-*` 取得絕對路徑。找不到 REQ（例如 Source=user 的任務）→ 改用 `handoff/<ID>-pm.md` 或 `handoff/<ID>-lead.md` 的 Acceptance Criteria。
 2. Read 步驟 1 的 REQ 檔，把「驗收條件／Acceptance Criteria」逐條抄成清單（編號照原文）。
 3. Bash：`jq -r '.bin, .hash' ~/.local/state/oh-my-moda/deployed.json` 取得已部署執行檔名與 hash。逐條驗證，每條一個 Bash 呼叫：
-   - 可黑箱驗證的（旗標、子命令、輸出格式、設定檔讀取）：`timeout 20 ~/.cargo/bin/<bin> <參數> 2>&1 | head -40`
+   - 可黑箱驗證的（旗標、子命令、輸出格式、設定檔讀取）：`timeout 20 ~/.cargo/bin/<bin> <參數> </dev/null 2>&1 | head -40`（hook 強制 timeout＋head，不得背景執行）
    - 需呼叫模型或互動才能驗的：改用 main 原始碼證據 `rg -n '<關鍵字>' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates`，並註明「原始碼證據，未黑箱」
    - 不得引用 swe 的測試報告當證據；不得估計或補寫輸出
 4. Write `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`：

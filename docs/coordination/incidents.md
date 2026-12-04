@@ -127,3 +127,9 @@ Format for each entry:
 - 更糟：crate 內 `crates/oh-my-omda-cli/tests/remote_control.rs` 內含一份過期的 validate_prefix 副本（仍允許 ':'），測試驗證的是副本而非真實程式碼；真實驗證邏輯 inline 在 src/main.rs，無任何測試覆蓋。
 - 已派 swe-1014 修正：刪除 stray 測試、抽出真實 validate_prefix、重寫測試覆蓋真實路徑、更正報告。
 - 模式累計：swe-1006（SA-056）、swe-1008（SA-054）、swe-1010（SA-047）、swe-1011→（初次）、swe-1013（SA-048-fix）皆為「部署宣稱/測試宣稱與實測不符」。共同點：部署/測試報告以自評代替實測。
+
+## 2026-12-04 20:09–20:16 ommd 互動模式 EOF 無限輸出 → borealis tmpfs OOM
+- **訊號**：issue-herdr platform（T-048）回報 /tmp（tmpfs）背景輸出檔單檔 5.4G 造成 OOM，停掉其 CI runner。
+- **根因**：swe-1030（SA-006）執行 `printf '/agent create acceptbot\n' | ommd --interactive`（無 timeout）。ommd 讀到 EOF 不結束、無限重印提示；Claude Code 2 分鐘後轉背景，至 20:16 被終止時輸出檔 `tasks/bd5i0q5vu.output` 5.4G（session 9a1254fd）。
+- **處理**：截斷該檔（/tmp 5.1G → 43M）；新增 PreToolUse hook `scripts/hooks/ommd-run-guard.sh`（moda 工作階段執行 ommd/omd 必須 timeout＋輸出上限、不得背景）；ACCEPT-procedure 指令加 `</dev/null`；缺陷登錄 D-002 交 pm → lead。
+- **結果**：hook 單元測試 11 例判定正確；D-002 待修。
