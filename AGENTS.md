@@ -74,11 +74,11 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ### Platform 部署（單一實例，pane `wD:pZ`）
 1. 收到 `handoff/<TaskID>-release.md` 後，只執行一個指令（Bash tool）：
-   `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-omd.sh <TaskID>`
-   腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `omd --version`／`--help` 煙霧測試 → 寫 `~/.cargo/bin/omd.deployed`（部署 hash）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
+   `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
+   腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
 2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
-3. **FAIL**：舊版自動保留為 `~/.cargo/bin/omd.prev`；platform 執行 `deploy-omd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**。swe 的 tab 與 worktree 此時已清理，由 lead 指派新 swe-N（附原 Task ID）修正。
-4. 查目前部署版本：`deploy-omd.sh --status`。每日 Done 稽核第 ⑥ 項以此核對該 Task 的程式碼是否已實際部署。
+3. **FAIL**：舊版自動保留為 `~/.cargo/bin/<執行檔>.prev`；platform 執行 `deploy-ommd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**。swe 的 tab 與 worktree 此時已清理，由 lead 指派新 swe-N（附原 Task ID）修正。
+4. 查目前部署版本：`deploy-ommd.sh --status`。每日 Done 稽核第 ⑥ 項以此核對該 Task 的程式碼是否已實際部署。
 5. 舊文件 `handoff/DEPLOY-definition.md` 已由本節取代。
 
 ### 1. Role Responsibilities, Inputs, Outputs, and DoD
@@ -119,7 +119,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 5. **SWE** self-audits QA → writes `docs/qa/<TaskID>.md`; on ❌ returns to step 3.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **SWE** merges (rebase main, build/test pass, ff-only), removes worktree → releases to **Platform** with `handoff/<TaskID>-release.md` (absolute path).
-8. **Platform** 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-omd.sh <TaskID>`（見 §Platform 部署），回報最後一行 `DEPLOY PASS/FAIL`。
+8. **Platform** 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`（見 §Platform 部署），回報最後一行 `DEPLOY PASS/FAIL`。
 9. (removed: Lead final sign-off; Lead only decides design and handles escalations/stuck instances.)
 10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
 

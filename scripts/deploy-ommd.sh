@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# platform 用：從 main 建置並安裝 CLI（ommd；改名前為 omd），留下可驗證的部署紀錄。
+# 用法：deploy-ommd.sh <TaskID>...      部署目前 main（記錄涵蓋的 Task ID）
+#       deploy-ommd.sh --rollback      還原上一版（依上一筆部署紀錄的執行檔名，~/.cargo/bin/<bin>.prev）
+#       deploy-ommd.sh --status         顯示目前部署的 main hash
+# 結果：最後一行為 "DEPLOY PASS <hash>" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
+set -uo pipefail
+ROOT=/home/ubuntu/Workspace/oh-my-moda
+STATE=$HOME/.local/state/oh-my-moda; mkdir -p "$STATE"
+STAMP=$STATE/deployed.json                    # 部署紀錄固定位置（不隨執行檔名變動）
+[ -f "$STAMP" ] || { [ -f "$HOME/.cargo/bin/omd.deployed" ] && cp -p "$HOME/.cargo/bin/omd.deployed" "$STAMP"; }
+BIN=$HOME/.cargo/bin/$(jq -r '.bin // "ommd"' "$STAMP" 2>/dev/null || echo ommd)   # 目前已部署的執行檔（rollback 用）
+[ -x "$BIN" ] || BIN=$HOME/.cargo/bin/omd
+fail() { echo "DEPLOY FAIL $*"; exit 1; }
+
+case "${1:-}" in
+  --status)   [ -f "$STAMP" ] && cat "$STAMP" || echo "尚無部署紀錄"; exit 0 ;;
+  --rollback) pb=$(jq -r '.bin // "omd"' "$STAMP.prev" 2>/dev/null || echo omd); P=$HOME/.cargo/bin/$pb
+              [ -f "$P.prev" ] || fail "沒有 $P.prev 可還原"
+              cp -p "$P.prev" "$P" && cp -p "$STAMP.prev" "$STAMP"
+              "$P" --version >/dev/null 2>&1 || fail "還原後 $pb --version 失敗"
+              echo "DEPLOY PASS rollback $(cat "$STAMP" 2>/dev/null)"; exit 0 ;;
+  ""|-*)      fail "用法：deploy-ommd.sh <TaskID>... | --rollback | --status" ;;
+esac
+
+hash=$(git -C $ROOT rev-parse --short main) || fail "讀不到 main"
+wt=$ROOT-wt/.deploy-$hash
+echo "== 部署 main $hash（Task: $*）"
+git -C $ROOT worktree add --detach "$wt" main >/dev/null 2>&1 || [ -d "$wt" ] || fail "無法建立建置用 worktree $wt"
+trap 'git -C $ROOT worktree remove --force "$wt" >/dev/null 2>&1' EXIT
+
+[ -f "$BIN" ] && { cp -p "$BIN" "$BIN.prev"; [ -f "$STAMP" ] && cp -p "$STAMP" "$STAMP.prev"; }
+echo "== cargo install"
+RS=oh-my-moda; [ -d "$wt/$RS/crates" ] || RS=oh-my-omda   # 改名期間兩者皆可
+crate=$wt/$RS/crates/$RS-cli
+name=$(awk '/^\[\[bin\]\]/{b=1} b&&/^name/{gsub(/[" ]/,"",$3);print $3;exit}' "$crate/Cargo.toml"); [ -n "$name" ] || fail "讀不到 $crate/Cargo.toml 的 [[bin]] name"
+BIN=$HOME/.cargo/bin/$name
+CARGO_TARGET_DIR=$ROOT/target-deploy \
+  cargo install --locked --force --path "$crate" 2>&1 | tail -5
+[ "${PIPESTATUS[0]}" = 0 ] || fail "cargo install 失敗（舊版仍在 $BIN.prev，可 --rollback）"
+
+echo "== 驗證"
+v=$("$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
+"$BIN" --help >/dev/null 2>&1 || fail "$name --help 失敗"
+# 改名後：移除舊執行檔 omd 與舊套件註冊（新版已驗證可用才移除）
+if [ "$name" != omd ] && cargo install --list | grep -q '^oh-my-omda-cli '; then cargo uninstall oh-my-omda-cli >/dev/null 2>&1 && echo "已移除舊版 omd（oh-my-omda-cli）"; fi
+sha=$(sha256sum "$BIN" | cut -c1-16); now=$(date '+%F %T')
+printf '{"hash":"%s","time":"%s","bin":"%s","sha256":"%s","version":"%s","tasks":"%s"}\n' "$hash" "$now" "$name" "$sha" "$v" "$*" > "$STAMP"
+echo "$v；sha256 $sha"
+
+printf '\n## %s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n' "$now" "$hash" "$*" "$name $v" "$sha" >> $ROOT/DEPLOYMENTS.md
+git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
+git -C $ROOT tag -f "deploy-$(date +%Y%m%d-%H%M)-$hash" "$hash" >/dev/null
+echo "DEPLOY PASS $hash"
