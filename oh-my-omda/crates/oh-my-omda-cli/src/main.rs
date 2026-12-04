@@ -568,7 +568,7 @@ async fn async_main(args: Args) {
                         eprintln!("Error: --remote-control-session-name-prefix must be 1-64 characters long");
                         std::process::exit(1);
                     }
-                    if !prefix.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.' || c == ':') {
+                    if !prefix.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
                         eprintln!("Error: --remote-control-session-name-prefix only allows [A-Za-z0-9._-]");
                         std::process::exit(1);
                     }
