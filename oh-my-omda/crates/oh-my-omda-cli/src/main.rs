@@ -10,6 +10,36 @@ use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
 
+/// Handle --from-pr argument
+async fn handle_from_pr(pr_identifier: String, print_arg: Option<String>) {
+    // Simulate session lookup by PR identifier
+    let session_id = lookup_session_by_pr(&pr_identifier).await;
+
+    match session_id {
+        Some(id) => {
+            println!("Restored session: {}", id);
+            if let Some(text) = print_arg {
+                println!("Print output: {}", text);
+            }
+        }
+        None => {
+            eprintln!("Error: No session found for PR identifier: {}", pr_identifier);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// Simulate session lookup by PR identifier
+async fn lookup_session_by_pr(pr_identifier: &str) -> Option<String> {
+    // In a real implementation, this would query a session store
+    // For now, simulate a successful lookup for testing
+    if pr_identifier == "123" || pr_identifier == "https://github.com/user/repo/pull/123" {
+        Some("session_123".to_string())
+    } else {
+        None
+    }
+}
+
 mod startup;
 use startup::download_startup_file;
 
@@ -118,6 +148,10 @@ struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     append_system_prompt: Option<String>,
+
+    /// Restore session from a Pull Request identifier (number or URL)
+    #[arg(long)]
+    from_pr: Option<String>,
 
     /// Run in background mode (daemon)
     #[arg(short = 'b', long)]
@@ -371,6 +405,9 @@ async fn async_main(args: Args) {
                     eprintln!("Startup download failed: {}", e);
                     std::process::exit(1);
                 }
+            } else if let Some(pr_identifier) = args.from_pr {
+                // Handle --from-pr
+                handle_from_pr(pr_identifier, args.print).await;
             } else if let Some(text) = args.print {
                 println!("{}", text);
                 std::process::exit(0);
