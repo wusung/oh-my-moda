@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Stuck Tab Detection Script for oh-my-omda
+# Stuck Tab Detection Script for oh-my-moda
 # Implements detection signals from AGENTS.md §7
 
 WORKSPACE="wD"

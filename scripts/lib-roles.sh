@@ -2,8 +2,11 @@
 # Coordinator 監聽腳本共用設定。只叫醒，不決定工作順序（順序由 pm 的 backlog.md 決定）。
 WS=wD
 ROOT=/home/ubuntu/Workspace/oh-my-moda
-BACKLOG=$ROOT/oh-my-omda/docs/requirements/backlog.md
-SA_DIR=$ROOT/oh-my-omda/docs/requirements/sa
+# Rust workspace 目錄：2026-12 起由 oh-my-omda 改名為 oh-my-moda；改名期間兩者皆可
+RS=oh-my-moda; [ -d "$ROOT/$RS/crates" ] || RS=oh-my-omda
+RSDIR=$ROOT/$RS
+BACKLOG=$RSDIR/docs/requirements/backlog.md
+SA_DIR=$RSDIR/docs/requirements/sa
 HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 LOG=$COORD/patrol.log
@@ -36,7 +39,7 @@ role_count() { # role -> 目前 tab 數
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
   m=$( { herdr tab list --workspace $WS | jq -r '.result.tabs[].label'; git -C $ROOT branch -a --format='%(refname:short)'; git -C $ROOT log --all --format=%s;
-         rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-omda/docs 2>/dev/null; } |
+         rg -oN --no-filename "\b$1-[0-9]+\b" $HANDOFF_DIR $ROOT/docs $ROOT/oh-my-omda/docs $ROOT/oh-my-moda/docs 2>/dev/null; } |
        rg -o "\b$1-([0-9]+)\b" -r '$1' | sort -n | tail -1)
   echo "$1-$(( ${m:-0} + 1 ))"
 }
@@ -45,7 +48,7 @@ lead_msg() {
   local s t q p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT/oh-my-omda，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：swe 自行 開發→測試（docs/test-reports/<TaskID>.md）→QA 自審（docs/qa/<TaskID>.md）→merge＋清理 worktree→寫 release 交接單 prompt platform（wD:pZ）build/deploy/install；不得建立 test-N/qa-N；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（herdr tab create --workspace wD --label $(next_n swe) --cwd $RSDIR，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：swe 自行 開發→測試（docs/test-reports/<TaskID>.md）→QA 自審（docs/qa/<TaskID>.md）→merge＋清理 worktree→寫 release 交接單 prompt platform（wD:pZ）build/deploy/install；不得建立 test-N/qa-N；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
     echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；完工＝分支已 merge 進 main 且 git worktree list 已無其 worktree，才可 herdr tab close；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 開發→自測→QA 自審→merge→release platform。不要 prompt 自己。$NS"
   fi
@@ -53,10 +56,11 @@ lead_msg() {
 
 # swe-N 事實核對：不採信 agent 回報，只看 git／檔案／platform 收件紀錄。
 # 輸出一行：<stage>\t<TaskID>\t<事實與下一步>；stage ∈ unknown|start|dev|test|qa|merge|cleanup|release|done
-TRANSCRIPTS=$HOME/.claude/projects/-home-ubuntu-Workspace-oh-my-moda-oh-my-omda
-# 報告可能在 repo 根目錄 docs/ 或 oh-my-omda/docs/（swe 的 cwd），兩處皆接受
-on_main() { git -C $ROOT cat-file -e "main:$1" 2>/dev/null || git -C $ROOT cat-file -e "main:oh-my-omda/$1" 2>/dev/null; }
-in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-omda/$2" ]; }
+# moda agent 的對話紀錄目錄（cwd 為 oh-my-moda 下任一目錄，含改名前後）
+transcript_dirs() { compgen -G "$HOME/.claude/projects/-home-ubuntu-Workspace-oh-my-moda*" ; }
+# 報告可能在 repo 根目錄 docs/ 或 Rust workspace 目錄下 docs/（swe 的 cwd），皆接受
+on_main() { local d; for d in "" oh-my-moda/ oh-my-omda/; do git -C $ROOT cat-file -e "main:$d$1" 2>/dev/null && return 0; done; return 1; }
+in_wt()   { [ -f "$1/$2" ] || [ -f "$1/oh-my-moda/$2" ] || [ -f "$1/oh-my-omda/$2" ]; }
 swe_facts() {
   local lbl=$1 h id wt br n dirty tr qa rel
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
@@ -80,7 +84,7 @@ swe_facts() {
     printf 'start\t%s\t沒有 worktree／分支，main 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s main，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   elif [ ! -f "$rel" ]; then
     printf 'release\t%s\t已 merge，但 %s 不存在。下一步：用 Write 寫該檔（main hash、變更摘要、兩份報告絕對路徑），ls 確認後 herdr agent prompt wD:pZ。\n' "$id" "$rel"
-  elif ! rg -l --fixed-strings "請執行 $rel" "$TRANSCRIPTS" -g '*.jsonl' 2>/dev/null | xargs -r jq -c --arg r "請執行 $rel" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q .; then
+  elif ! rg -l --fixed-strings "請執行 $rel" $(transcript_dirs) -g '*.jsonl' 2>/dev/null | xargs -r jq -c --arg r "請執行 $rel" 'select(.type=="user" and (.message.content|type)=="string" and (.message.content|contains($r)))' 2>/dev/null | grep -q .; then
     printf 'release\t%s\t%s 已寫好，但 platform 沒有收到。下一步：Bash 執行 herdr agent prompt wD:pZ "請執行 %s"，貼回傳 JSON。\n' "$id" "$rel" "$rel"
   else
     printf 'done\t%s\t已 merge、worktree/分支已清理、platform 已收到 %s。\n' "$id" "$rel"

@@ -27,8 +27,9 @@ trap 'git -C $ROOT worktree remove --force "$wt" >/dev/null 2>&1' EXIT
 
 [ -f "$BIN" ] && { cp -p "$BIN" "$BIN.prev"; [ -f "$STAMP" ] && cp -p "$STAMP" "$STAMP.prev"; }
 echo "== cargo install"
-CARGO_TARGET_DIR=$ROOT/oh-my-omda/target-deploy \
-  cargo install --locked --force --path "$wt/oh-my-omda/crates/oh-my-omda-cli" 2>&1 | tail -5
+RS=oh-my-moda; [ -d "$wt/$RS/crates" ] || RS=oh-my-omda   # 改名期間兩者皆可
+CARGO_TARGET_DIR=$ROOT/target-deploy \
+  cargo install --locked --force --path "$wt/$RS/crates/$RS-cli" 2>&1 | tail -5
 [ "${PIPESTATUS[0]}" = 0 ] || fail "cargo install 失敗（舊版仍在 $BIN.prev，可 --rollback）"
 
 echo "== 驗證"
