@@ -74,9 +74,11 @@ flowchart LR
    git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop branch -d <TaskID>-<label>
    ```
    tab 由推進器以事實核對（`swe_facts`：已合入 develop、worktree/分支已清理）後自動關閉。
-6. **批次整合（`scripts/integrate.sh`，推進器規則 1 自動在背景啟動）**：develop 有新程式碼，且沒有 swe 正在收尾（test/qa/merge 階段）或最舊未整合 commit 已超過 60 分鐘 → 在 develop worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → 寫 `oh-my-moda/docs/integration/<hash>.md` → main fast-forward 到 develop → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/SKIP`。
-   - **FAIL**：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 決定派 swe 從 develop 開分支修正（或 revert 造成失敗的合入）後合入 develop，推進器會自動重跑整合。同一個 develop hash 不會重跑。
-7. 禁止在任何 worktree 執行 `git clean`、`git stash`、`git checkout -- .`、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）；主 working tree 禁止切分支、rebase、reset。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
+6. **批次整合（`scripts/integrate.sh`，推進器規則 1 自動在背景啟動）**：develop 有新程式碼，且沒有 swe 正在收尾（test/qa/merge 階段）或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
+   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
+   - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
+   - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
+7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ### Lead（單一實例）

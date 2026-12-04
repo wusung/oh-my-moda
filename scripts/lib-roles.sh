@@ -80,16 +80,21 @@ is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_
 accepted()   { on_main "docs/acceptance/$1.md"; }
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：swe 從 develop 開分支、合入 develop 即完工；build/test/合回 main/部署由 integrate.sh 批次做
-  local lbl=$1 h id wt br n dirty tr qa
+  local lbl=$1 h id wt wts br n dirty tr qa
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
   [ -n "$h" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md\n' "$HANDOFF_DIR" "$lbl"; return; }
   id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
   tr=docs/test-reports/$id.md; qa=docs/qa/$id.md
-  wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "-$lbl(/[^/]+)?\$" | head -1)
-  [ -n "$wt" ] || wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E "/$id-[^/]+\$" | head -1)
+  # 本次交接單之後、develop 上有含此 ID 的程式碼 commit＝確實合入過（避免重派任務被舊報告誤判完工）
+  landed() { git -C $ROOT log develop --since="@$(stat -c %Y "$h")" --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
+  wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
+  wt=$(grep -E -- "/$id-$lbl(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$wt" ] || wt=$(grep -E -- "-$lbl(/[^/]+)?\$" <<<"$wts" | head -1)
   if [ -n "$wt" ]; then
     br=$(git -C "$wt" branch --show-current); n=$(git -C "$wt" rev-list --count develop..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
-    if   [ "$n" -eq 0 ] && [ "$dirty" -eq 0 ]; then
+    # n=0 且乾淨：HEAD 早於交接單＝剛建好還沒開工；晚於交接單＝做完且已合入 develop
+    if   [ "$n" -eq 0 ] && [ "$dirty" -eq 0 ] && [ "$(git -C "$wt" log -1 --format=%ct)" -lt "$(stat -c %Y "$h")" ]; then
+      printf 'dev\t%s\t%s 已建立但尚無 commit。下一步：依交接單 %s 開發，commit 訊息含 %s。\n' "$id" "$wt" "$h" "$id"
+    elif [ "$n" -eq 0 ] && [ "$dirty" -eq 0 ]; then
       printf 'cleanup\t%s\t分支 %s 已在 develop 中，但 worktree %s 未移除。下一步：git -C %s worktree remove %s && git -C %s branch -d %s。\n' "$id" "$br" "$wt" "$ROOT" "$wt" "$DEV" "$br"
     elif [ "$dirty" -gt 0 ];          then printf 'dev\t%s\t%s 有 %s 個未 commit 的改動（develop 之後 %s 個 commit）。下一步：完成開發後 git -C %s commit（訊息含 %s）。\n' "$id" "$wt" "$dirty" "$n" "$wt" "$id"
     elif ! in_wt "$wt" "$tr";          then printf 'test\t%s\t%s 沒有 %s。下一步：Bash 跑 cargo build/test --workspace，用 Write 寫 %s/%s 並 commit。\n' "$id" "$wt" "$tr" "$wt" "$tr"
@@ -98,8 +103,8 @@ swe_facts() {   # 2026-12-05 起：swe 從 develop 開分支、合入 develop �
     fi
   elif git -C $ROOT branch --list "$id-*" | grep -q .; then
     printf 'cleanup\t%s\tworktree 已移除但分支 %s 仍在。下一步：確認已合入 develop 後 git -C %s branch -d。\n' "$id" "$(git -C $ROOT branch --list "$id-*" | tr -d ' *+' | head -1)" "$DEV"
-  elif ! on_dev "$tr" || ! on_dev "$qa"; then
-    printf 'start\t%s\t沒有 worktree／分支，develop 上也沒有 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s develop，貼輸出後依交接單 %s 開發。\n' "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
+  elif ! landed || ! on_dev "$tr" || ! on_dev "$qa"; then
+    printf 'start\t%s\t沒有 worktree／分支，develop 上也沒有本交接單之後的 %s 程式碼 commit 與 %s、%s：尚未開工。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s develop，貼輸出後依交接單 %s 開發。\n' "$id" "$id" "$tr" "$qa" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   else
     printf 'done\t%s\t已合入 develop、worktree/分支已清理；由 integrate.sh 批次 build/test 後合回 main 並部署。\n' "$id"
   fi

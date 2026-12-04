@@ -42,7 +42,7 @@ while IFS=$'\t' read -r tab label; do
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
 # 1 整合（放在 swe 之後：要知道是否有 swe 正在收尾）
-if [ -d "$DEV" ] && ! pgrep -f "scripts/integrate.sh" >/dev/null; then
+if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
   n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
   dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
   if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ]; then
