@@ -78,3 +78,4 @@
 | 偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔） | `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 | REQ-017-debug |
 | 認證管理子命令 (auth) | `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 | REQ-064-auth-command |
 | 診斷工具子命令 (doctor) | `claude doctor`：檢查安裝健康狀態（版本、設定、API 連線、遠端控制、自動更新） {: .claude-help} | 未實作 | M1 | REQ-065-doctor-command |
+| MCP 伺服器管理子命令 (mcp) | `claude mcp --help`：`add`（stdio/sse/http/ws、`-e`/`-H`/OAuth）、`add-json`、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 | REQ-066-mcp-subcommand |
