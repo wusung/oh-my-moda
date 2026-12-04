@@ -238,7 +238,7 @@ pub struct Args {
     #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
     worktree: Option<Option<String>>,
 
-    /// Project name for memory operations
+    /// Project name for memory operations (default: current directory, Claude Code encoded)
     #[arg(long, global = true)]
     project: Option<String>,
 
@@ -656,7 +656,22 @@ async fn async_main(args: Args) {
     match args.command {
         Some(Commands::Memory(memory_cmd)) => {
             // Handle /memory command
-            let project = args.project.expect("Missing --project argument");
+            let project = match args.project {
+                Some(p) => {
+                    if p.is_empty() {
+                        eprintln!("Error: --project must not be empty");
+                        std::process::exit(2);
+                    }
+                    p
+                }
+                None => match std::env::current_dir() {
+                    Ok(cwd) => oh_my_moda_cli::memory::project_key_for(&cwd),
+                    Err(e) => {
+                        eprintln!("Error: failed to determine current directory: {}", e);
+                        std::process::exit(2);
+                    }
+                },
+            };
             match memory_cmd {
                 MemoryCommand::List => {
                     match oh_my_moda_cli::memory::list_memories(&project) {

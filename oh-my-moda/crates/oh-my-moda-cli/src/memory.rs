@@ -64,6 +64,15 @@ pub fn validate_memory_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Encode an absolute path the way Claude Code names project directories:
+/// every character outside [A-Za-z0-9] is replaced with '-'.
+pub fn project_key_for(path: &Path) -> String {
+    path.to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
 /// Get memory directory path
 pub fn get_memory_dir(project: &str) -> PathBuf {
     dirs::home_dir()
@@ -201,5 +210,28 @@ fn extract_description(content: &str) -> Option<String> {
         None
     } else {
         Some(frontmatter.description)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn project_key_for_encodes_workspace_path() {
+        assert_eq!(
+            project_key_for(Path::new("/home/ubuntu/Workspace/oh-my-moda")),
+            "-home-ubuntu-Workspace-oh-my-moda"
+        );
+    }
+
+    #[test]
+    fn project_key_for_encodes_dots_underscores_spaces() {
+        assert_eq!(project_key_for(Path::new("/tmp/a.b_c/d e")), "-tmp-a-b-c-d-e");
+    }
+
+    #[test]
+    fn project_key_for_root() {
+        assert_eq!(project_key_for(Path::new("/")), "-");
     }
 }

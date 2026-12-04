@@ -82,6 +82,33 @@ fn test_memory_delete() {
 }
 
 #[test]
+fn test_memory_list_without_project_uses_current_dir() {
+    let temp_home = tempdir().unwrap();
+
+    let mut cmd = Command::cargo_bin("ommd").unwrap();
+    cmd.env("HOME", temp_home.path())
+        .arg("memory")
+        .arg("list");
+    // Must not panic (exit 101); success implies exit 0.
+    cmd.assert().success();
+}
+
+#[test]
+fn test_memory_list_empty_project_exits_2() {
+    let temp_home = tempdir().unwrap();
+
+    let mut cmd = Command::cargo_bin("ommd").unwrap();
+    cmd.env("HOME", temp_home.path())
+        .arg("memory")
+        .arg("list")
+        .arg("--project")
+        .arg("");
+    cmd.assert()
+        .code(2)
+        .stderr(predicate::str::contains("--project must not be empty"));
+}
+
+#[test]
 fn test_invalid_memory_name() {
     let temp_dir = tempdir().unwrap();
 
