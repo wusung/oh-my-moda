@@ -1,6 +1,7 @@
 use clap::{Parser, CommandFactory};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_agent::session::SessionCommands;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::moda::ModaModel;
@@ -479,45 +480,7 @@ enum InstanceCommands {
     },
 }
 
-/// Manage background sessions
-#[derive(Debug, clap::Subcommand)]
-enum SessionCommands {
-        /// List all background sessions
-    List,
-    /// Attach to a background session
-    Attach {
-        /// Session ID or name
-        id: String,
-    },
-    /// Show logs of a background session
-    Logs {
-        /// Session ID or name
-        id: String,
-    },
-    /// Stop a background session
-    Stop {
-        /// Session ID
-        id: String,
-    },
-    /// Kill a background session (forceful stop)
-    Kill {
-        /// Session ID
-        id: String,
-    },
-    /// Remove a background session and its worktree
-    Rm {
-        /// Session ID
-        id: String,
-    },
-    /// Respawn all background sessions
-    Respawn,
-    /// Respawn a specific background session
-    RespawnOne {
-        /// Session ID
-        id: String,
-    },
-    }
-
+        
 fn main() {
     let args = Args::parse();
 
@@ -977,10 +940,7 @@ async fn async_main(args: Args) {
             use std::sync::{Mutex, Arc};
 
             // Create a session manager that shares the agent's subagent manager
-            let session_manager = SessionManager {
-                subagent_manager: Arc::new(agent.subagent_manager.clone()),
-                sessions: Arc::new(Mutex::new(HashMap::new())),
-            };
+            let session_manager = SessionManager::new(agent.subagent_manager.clone());
 
             match session_cmd {
                 SessionCommands::List => {
@@ -1276,7 +1236,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
         load_settings(args.permission_prompts, args.safe_mode),
-        subagent_manager,
+        subagent_manager.clone(),
         agent.clone(),
     );
 

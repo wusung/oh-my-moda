@@ -154,7 +154,7 @@ fn test_create_subagent_unknown_type_errors() {
 #[tokio::test]
 async fn test_create_subagent_tool_returns_uuid() {
     let agent = test_agent();
-    let manager = Arc::new(agent.subagent_manager.clone());
+    let manager = agent.subagent_manager.clone();
     let tool = CreateSubagentTool::new(manager);
     let result = tool.invoke(json!({"agent_type": "default", "isolation": "none"})).await.unwrap();
     let id_str = result["subagent_id"].as_str().unwrap();
@@ -168,10 +168,10 @@ async fn test_send_and_receive_messages() {
     let agent = test_agent();
     let id = agent.subagent_manager.create_subagent("default", None).unwrap();
 
-    let send_tool = SendMessageTool::new(Arc::new(agent.subagent_manager.clone()));
+    let send_tool = SendMessageTool::new(agent.subagent_manager.clone());
     send_tool.invoke(json!({"subagent_id": id.to_string(), "message": "hello subagent"})).await.unwrap();
 
-    let get_tool = GetSubagentTool::new(Arc::new(agent.subagent_manager.clone()));
+    let get_tool = GetSubagentTool::new(agent.subagent_manager.clone());
     let result = get_tool.invoke(json!({"subagent_id": id.to_string()})).await.unwrap();
     let messages = result["messages"].as_array().unwrap();
     assert_eq!(messages.len(), 1);
@@ -190,7 +190,7 @@ fn test_send_message_to_unknown_subagent_errors() {
 #[tokio::test]
 async fn test_list_subagents_only_active() {
     let agent = test_agent();
-    let manager = Arc::new(agent.subagent_manager.clone());
+    let manager = agent.subagent_manager.clone();
     let id1 = agent.subagent_manager.create_subagent("default", None).unwrap();
     let _id2 = agent.subagent_manager.create_subagent("default", None).unwrap();
 
@@ -208,7 +208,7 @@ async fn test_list_subagents_only_active() {
 #[tokio::test]
 async fn test_terminate_subagent_marks_terminated() {
     let agent = test_agent();
-    let manager = Arc::new(agent.subagent_manager.clone());
+    let manager = agent.subagent_manager.clone();
     let id = agent.subagent_manager.create_subagent("default", None).unwrap();
 
     let term_tool = TerminateSubagentTool::new(manager);
@@ -224,7 +224,7 @@ async fn test_terminate_subagent_marks_terminated() {
 #[tokio::test]
 async fn test_terminate_unknown_subagent_errors() {
     let agent = test_agent();
-    let manager = Arc::new(agent.subagent_manager.clone());
+    let manager = agent.subagent_manager.clone();
     let term_tool = TerminateSubagentTool::new(manager);
     let bogus = uuid::Uuid::new_v4().to_string();
     let result = term_tool.invoke(json!({"subagent_id": bogus})).await;
@@ -295,7 +295,7 @@ async fn test_get_subagent_tool_drains_and_reports_processed() {
     agent.subagent_manager.send_message(&id, "alpha").unwrap();
     agent.subagent_manager.send_message(&id, "beta").unwrap();
 
-    let get_tool = GetSubagentTool::new(Arc::new(agent.subagent_manager.clone()));
+    let get_tool = GetSubagentTool::new(agent.subagent_manager.clone());
     let result = get_tool.invoke(json!({"subagent_id": id.to_string()})).await.unwrap();
     assert_eq!(result["status"], "idle");
     assert_eq!(result["processed_messages"], json!(["alpha", "beta"]));

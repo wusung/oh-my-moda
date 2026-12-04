@@ -423,7 +423,7 @@ impl SlashCommandHandler {
     pub fn new(
         _model: &dyn Model,
         _settings: Settings,
-        _subagent_manager: SubagentManager,
+        _subagent_manager: Arc<SubagentManager>,
         agent: Arc<Mutex<Agent>>,
     ) -> Self {
         SlashCommandHandler { agent }

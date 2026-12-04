@@ -2,7 +2,7 @@ use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
-use crate::subagent::{SubagentManager, AgentType, IsolationMode, ForwardTarget};
+use crate::subagent::{AgentType, IsolationMode, ForwardTarget, SubagentManager};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use uuid::Uuid;
@@ -20,7 +20,7 @@ pub struct Agent {
     /// Application settings
     pub settings: Arc<Settings>,
     /// Manager for agent types and subagents.
-    pub subagent_manager: SubagentManager,
+    pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
     pub skill_manager: SkillManager,
     /// The content of CLAUDE.md file, if found
@@ -40,14 +40,14 @@ pub struct Agent {
 impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
-        let subagent_manager = SubagentManager::new(settings.as_ref().clone());
+        let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
         let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
         let mut agent = Self {
             model,
             tools: HashMap::new(),
             settings,
-            subagent_manager,
+            subagent_manager: subagent_manager.into(),
             skill_manager,
             claude_md_content: None,
             tool_arguments: serde_json::Value::Null,
@@ -61,7 +61,7 @@ impl Agent {
         agent.register_tool(CreateSubagentTool::new(shared_manager.clone()));
         agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
         agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(TerminateSubagentTool::new(shared_manager));
+        agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
         // Register Agent tool for launching new agents
         agent.register_tool(AgentTool::new());
         agent.load_claude_md();

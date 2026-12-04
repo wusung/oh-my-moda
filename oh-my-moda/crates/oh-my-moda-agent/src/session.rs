@@ -64,12 +64,7 @@ pub struct SessionManager {
 
 impl SessionManager {
     /// Create a new SessionManager
-    pub fn new() -> Self {
-        // We'll need to get the subagent manager from somewhere
-        // For now, we'll create a placeholder - in reality this would be passed in
-        let settings = Settings::default();
-        let subagent_manager = Arc::new(SubagentManager::new(settings));
-
+    pub fn new(subagent_manager: Arc<SubagentManager>) -> Self {
         Self {
             subagent_manager,
             sessions: Arc::new(Mutex::new(HashMap::new())),
