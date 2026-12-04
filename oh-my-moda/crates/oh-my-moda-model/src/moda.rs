@@ -3,7 +3,6 @@ use async_trait::async_trait;
 use reqwest::Client;
 use serde_json::Value;
 use std::pin::Pin;
-use std::task::{Context, Poll};
 use futures::Stream;
 use futures::stream::once;
 

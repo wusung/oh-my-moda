@@ -1,4 +1,3 @@
-use crossterm::style::{Color, Colors, Stylize};
 use std::io::{self, Write};
 
 /// A simple renderer for the terminal.

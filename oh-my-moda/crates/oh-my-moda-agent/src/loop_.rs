@@ -1,17 +1,19 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
-use async_trait::async_trait;
 use std::collections::HashMap;
-use std::sync::Arc;
-use serde_json::{json, Value, to_string};
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use anyhow::{anyhow, Result};
 use std::any::Any;
+use std::io::Write;
+use serde_json::{json, Value, to_string};
+use oh_my_moda_hooks::Hooks;
+use futures::{Stream, StreamExt};
+use std::pin::Pin;
 use tokio::task;
 use std::time::Duration;
-use std::io::{self, Write};
-use oh_my_moda_hooks::Hooks;
+use anyhow::{Context, Error};
+use std::future::Future;
 
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
@@ -446,6 +448,235 @@ impl AgenticLoop {
             } else {
                 // No tool calls, we assume the model has returned a final answer.
                 return Ok(generation.text);
+            }
+        }
+
+        Err(anyhow::anyhow!("Agentic loop exceeded maximum iterations"))
+    }
+
+    /// Run the agentic loop with streaming output via callback.
+    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// The `callback` function is called with each chunk of output as it's generated.
+    /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
+    where
+        F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
+    {
+        // Initialize messages
+        let mut messages = Vec::new();
+
+        // Insert system prompt as the first message if present
+        if let Some(system_prompt) = &self.system_prompt {
+            messages.push(Generation {
+                text: system_prompt.clone(),
+                tool_calls: Vec::new(),
+            });
+        }
+
+        // Add user prompt
+        messages.push(Generation {
+            text: prompt.clone(),
+            tool_calls: Vec::new(),
+        });
+
+        // We'll set a maximum number of iterations to avoid infinite loops.
+        let max_iterations = 10;
+        for _ in 0..max_iterations {
+            // Format messages for the model API
+            let formatted_prompt = self.format_messages_for_openai(&messages);
+
+            // Collect tool definitions for the model
+            let mut tool_definitions = Vec::new();
+            for (_name, tool) in &self.tools {
+                tool_definitions.push(json!({
+                    "type": "function",
+                    "function": {
+                        "name": tool.name(),
+                        "description": tool.description(),
+                        "parameters": tool.input_schema()
+                    }
+                }));
+            }
+
+            // Generate a response from the model with tool definitions
+            let generation = self.model.generate(
+                &formatted_prompt,
+                Some(tool_definitions)
+            ).await?;
+
+            // Send the model's text response to the callback
+            if !generation.text.is_empty() {
+                callback(generation.text.clone());
+            }
+
+            // If the model returned tool calls, we execute them and add the results to the messages.
+            if !generation.tool_calls.is_empty() {
+                // Add the assistant's message with tool calls
+                messages.push(Generation {
+                    text: generation.text.clone(),
+                    tool_calls: generation.tool_calls.clone(),
+                });
+                self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
+
+                let mut tool_results = Vec::new();
+                for tool_call in generation.tool_calls {
+                    let tool_call_id = self.pending_tool_call_ids.remove(0);
+
+                    // Check permissions before executing tool
+                    let needs_permission = self.check_permission(&tool_call.name, &tool_call.args)?;
+
+                    if needs_permission {
+                        let description = self.get_tool_description(&tool_call.name, &tool_call.args);
+                        match self.prompt_permission(&description).await? {
+                            true => {
+                                // User granted permission, proceed with tool execution
+                            }
+                            false => {
+                                // User denied permission
+                                let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
+                                // Execute tool-error hooks for consistency
+                                let hooks = self.settings.hooks.hooks.clone();
+                                if let Some(commands) = hooks.get("tool-error") {
+                                    for command in commands {
+                                        let tool_name = tool_call.name.clone();
+                                        let tool_args = tool_call.args.clone();
+                                        let error_msg = denied_msg.clone();
+                                        let tool_args_json = to_string(&tool_args).unwrap_or_default();
+                                        let env_vars = [
+                                            ("HOOK_TYPE", "tool-error"),
+                                            ("TOOL_NAME", &tool_name),
+                                            ("TOOL_ARGS", &tool_args_json),
+                                            ("ERROR_MESSAGE", &error_msg),
+                                        ];
+                                        if let Err(e) = self.execute_hook_command(command, &env_vars).await {
+                                            eprintln!("Warning: tool-error hook failed: {}", e);
+                                        }
+                                    }
+                                }
+                                // Add error as a tool message
+                                messages.push(Generation {
+                                    text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, denied_msg),
+                                    tool_calls: Vec::new(),
+                                });
+                                tool_results.push(denied_msg.clone());
+                                callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue; // Skip the rest of the loop for this tool call
+                            }
+                        }
+                    }
+
+                    // If we're in plan mode, don't execute
+                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+                        let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
+                        messages.push(Generation {
+                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg),
+                            tool_calls: Vec::new(),
+                        });
+                        tool_results.push(plan_msg.clone());
+                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
+                        continue;
+                    }
+
+                    if let Some(tool) = self.tools.get(&tool_call.name) {
+                        // Merge global arguments into tool call arguments
+                        let mut merged_args = tool_call.args.clone();
+                        if let Some(global_args) = &arguments {
+                            if let Some(tool_args) = merged_args.as_object_mut() {
+                                if let Some(global_obj) = global_args.as_object() {
+                                    for (k, v) in global_obj {
+                                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                    }
+                                }
+                            }
+                        }
+
+                        // Clone args for hooks
+                        let merged_args_clone = merged_args.clone();
+                        // Run pre-tool hooks
+                        let pre_tool_context = json!({
+                            "tool": tool_call.name,
+                            "args": merged_args_clone,
+                            "session": {
+                                "pending_tool_calls": self.pending_tool_call_ids,
+                            }
+                        });
+                        if let Err(e) = self.hooks.run("preTool", pre_tool_context).await {
+                            eprintln!("Warning: pre-tool hook failed: {}", e);
+                        }
+
+                        // Execute the tool
+                        let result = match tool.invoke(merged_args).await {
+                            Ok(res) => {
+                                // Run post-tool hooks on success
+                                let post_tool_context = json!({
+                                    "tool": tool_call.name,
+                                    "args": merged_args_clone,
+                                    "result": res,
+                                    "session": {
+                                        "pending_tool_calls": self.pending_tool_call_ids,
+                                    }
+                                });
+                                if let Err(e) = self.hooks.run("postTool", post_tool_context).await {
+                                    eprintln!("Warning: post-tool hook failed: {}", e);
+                                }
+                                res
+                            }
+                            Err(e) => {
+                                // Run tool-error hooks on failure
+                                let error_context = json!({
+                                    "tool": tool_call.name,
+                                    "args": merged_args_clone,
+                                    "error": format!("{:#}", e),
+                                    "session": {
+                                        "pending_tool_calls": self.pending_tool_call_ids,
+                                    }
+                                });
+                                if let Err(hook_err) = self.hooks.run("toolError", error_context).await {
+                                    eprintln!("Warning: tool-error hook failed: {}", hook_err);
+                                }
+                                // Continue the main flow instead of propagating the error
+                                json!({"error": format!("{:#}", e)})
+                            }
+                        };
+
+                        // Add tool result as a tool message
+                        let result_str = result.to_string();
+                        messages.push(Generation {
+                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result_str),
+                            tool_calls: Vec::new(),
+                        });
+                        tool_results.push(format!("Tool {} executed", tool_call.name));
+                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result_str)).await;
+                    } else {
+                        // Add error as a tool message
+                        let error_msg = format!("Tool {} not found", tool_call.name);
+                        // Run tool-error hooks for tool not found
+                        let error_context = json!({
+                            "tool": tool_call.name,
+                            "args": tool_call.args.clone(),
+                            "error": error_msg,
+                            "session": {
+                                "pending_tool_calls": self.pending_tool_call_ids,
+                            }
+                        });
+                        if let Err(e) = self.hooks.run("toolError", error_context).await {
+                            eprintln!("Warning: tool-error hook failed: {}", e);
+                        }
+                        messages.push(Generation {
+                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg),
+                            tool_calls: Vec::new(),
+                        });
+                        tool_results.push(error_msg.clone());
+                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg)).await;
+                    }
+                }
+            } else {
+                // No tool calls, we assume the model has returned a final answer.
+                // Return the accumulated text
+                let mut full_output = prompt;
+                full_output.push_str("\n");
+                full_output.push_str(&generation.text);
+                return Ok(full_output);
             }
         }
 

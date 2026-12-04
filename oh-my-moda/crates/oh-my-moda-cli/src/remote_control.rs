@@ -1,16 +1,18 @@
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::io::Write as IoWrite;
-use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
 use anyhow::{bail, Context, Result};
 use log::{error, info};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::loop_::AgenticLoop;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
-use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_config::settings::{Settings};
 use oh_my_moda_model::moda::ModaModel;
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
+use tokio::sync::{mpsc, Mutex as TokioMutex};
 
 /// Load authorized remote-control keys.
 ///
@@ -99,7 +101,8 @@ async fn handle_connection(
     authorized_keys: Vec<String>,
     session_name: String,
 ) -> Result<()> {
-    let (reader, mut writer) = socket.into_split();
+    let (reader, writer) = socket.into_split();
+    let writer = Arc::new(TokioMutex::new(writer));
     let mut reader = BufReader::new(reader);
 
     // --- Authentication handshake ---
@@ -117,12 +120,12 @@ async fn handle_connection(
         None => false,
     };
     if !authorized {
-        writer.write_all(b"UNAUTHORIZED\n").await?;
+        let mut locked_writer = writer.lock().await;
+        locked_writer.write_all(b"UNAUTHORIZED\n").await?;
         return Ok(());
     }
-    writer
-        .write_all(format!("OK {}\n", session_name).as_bytes())
-        .await?;
+    let mut locked_writer = writer.lock().await;
+    locked_writer.write_all(format!("OK {}\n", session_name).as_bytes()).await?;
 
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
@@ -130,14 +133,18 @@ async fn handle_connection(
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let agent = Arc::new(Mutex::new(Agent::new(model, settings.clone())));
 
-    // Create slash command handler
+    // Create tools map (empty for now, tools are loaded via Agent)
+    let tools: HashMap<String, Arc<dyn oh_my_moda_agent::tool::Tool>> = HashMap::new();
+    let mut agentic_loop = AgenticLoop::new(model.clone(), tools, settings.clone());
+
+    // Create slash command handler - it expects a temporary agent
+    let temp_agent = Agent::new(model.clone(), settings.clone());
     let slash_handler = SlashCommandHandler::new(
-        agent.lock().unwrap().model.as_ref(),
-        (*settings).clone(),
-        agent.lock().unwrap().subagent_manager.clone(),
-        agent.clone(),
+        model.as_ref(),
+        (*settings.as_ref()).clone(),
+        temp_agent.subagent_manager.clone(),
+        Arc::new(Mutex::new(temp_agent)),
     );
 
     // Interaction loop
@@ -157,8 +164,6 @@ async fn handle_connection(
                     continue;
                 }
 
-                // Clone the agent Arc for use in the async block
-                let agent_clone = agent.clone();
                 let slash_handler_clone = slash_handler.clone();
 
                 let response = if input.starts_with('/') {
@@ -168,35 +173,41 @@ async fn handle_connection(
                         Err(e) => format!("Error: {}", e),
                     }
                 } else {
-                    // Handle regular input with agent
-                    // Create a new agent instance for this request to avoid holding lock across await
-                    let settings = {
-                        let agent_lock = agent_clone.lock().unwrap();
-                        agent_lock.settings.clone()
-                    };
-                    let model = {
-                        let agent_lock = agent_clone.lock().unwrap();
-                        agent_lock.model.clone()
-                    };
-                    let agent = Agent::new(model, settings);
-                    match agent.run(input.to_string(), None).await {
-                        Ok(output) => output,
+                    // Handle regular input with agentic loop with streaming
+                    match agentic_loop.run_streaming(input.to_string(), None, |chunk| {
+                        let writer = writer.clone();
+                        Box::pin(async move {
+                            // Send chunk to client immediately
+                            let mut locked_writer = writer.lock().await;
+                            let _ = locked_writer.write_all(chunk.as_bytes()).await;
+                            let _ = locked_writer.write_all(b"\n").await;
+                            let _ = locked_writer.flush().await;
+                        })
+                    }).await {
+                        Ok(_) => {
+                            // Return empty string since we've already streamed the output
+                            String::new()
+                        }
                         Err(e) => format!("Error: {}", e),
                     }
                 };
 
-                // Send response to client
-                if let Err(e) = writer.write_all(response.as_bytes()).await {
-                    error!("Failed to write response: {}", e);
-                    break;
-                }
-                if let Err(e) = writer.write_all(b"\n").await {
-                    error!("Failed to write newline: {}", e);
-                    break;
-                }
-                if let Err(e) = writer.flush().await {
-                    error!("Failed to flush writer: {}", e);
-                    break;
+                // For non-streaming responses (slash commands), send the response
+                if !input.starts_with('/') && !response.is_empty() {
+                    // This shouldn't happen with our streaming implementation, but just in case
+                    let mut locked_writer = writer.lock().await;
+                    if let Err(e) = locked_writer.write_all(response.as_bytes()).await {
+                        error!("Failed to write response: {}", e);
+                        break;
+                    }
+                    if let Err(e) = locked_writer.write_all(b"\n").await {
+                        error!("Failed to write newline: {}", e);
+                        break;
+                    }
+                    if let Err(e) = locked_writer.flush().await {
+                        error!("Failed to flush writer: {}", e);
+                        break;
+                    }
                 }
             }
             Err(e) => {

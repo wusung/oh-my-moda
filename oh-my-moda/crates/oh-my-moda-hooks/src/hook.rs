@@ -1,7 +1,6 @@
 use oh_my_moda_config::settings::Settings;
 use anyhow::{Context, Result};
 use serde_json::Value;
-use std::collections::HashMap;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
