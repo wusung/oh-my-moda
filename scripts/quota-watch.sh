@@ -7,7 +7,7 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 INTERVAL=${QUOTA_INTERVAL:-300}
 DOWN=$COORD/.quota-down
-MODEL=${CLAUDE_MODA_MODEL:-Mistral-Large-3-675B-Instruct-2512}
+MODEL=${CLAUDE_MODA_MODEL:-NVIDIA-Nemotron-3-Super-120B-A12B}
 
 probe() { # 輸出 ok | quota | err
   local key body code

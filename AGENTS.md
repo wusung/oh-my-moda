@@ -176,6 +176,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
 6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 7. **在主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：一律 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案絕對或相對路徑…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**——主 tree 同時有其他角色未完成的改動，整批提交會把別人的半成品帶走（2026-12-03 oh-my-odda 混入、2026-12-04 deploy 腳本改名被帶走又被 revert 皆因此）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
+8. **coordinator（wD:p12）只收兩種訊息**（使用者 2026-12-04）：①回答 coordinator 本人提出的問題，訊息以 `【回覆 coordinator】` 開頭；②需要使用者決策／資源（權限、破壞性操作、實例上限），以 `【上報使用者】` 開頭。進度、完工、驗收結果**只通知 lead 一次**，不得另送 coordinator（coordinator 以推進器的事實核對掌握進度）。PreToolUse hook `herdr-prompt-guard.sh` 會擋下其他送往 wD:p12 的 prompt；被擋時不要重送，直接結束本輪。
 
 ### 4.2 需求入口、變更控制、驗收、QA 抽審（依 CMMI REQM／RD／PPQA，2026-12-04 使用者核准）
 

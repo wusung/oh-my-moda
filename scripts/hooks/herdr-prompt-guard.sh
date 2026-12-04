@@ -41,6 +41,13 @@ if [ -n "$me" ]; then
   done < <(grep -oP 'herdr agent prompt\s+\K\S+' <<<"$cmd")
 fi
 
+# 4. 一般進度通知不送 coordinator（使用者 2026-12-04：「通知 lead 的，就不要再通知 coordinator」）。
+#    使用者：「coordinator 應該只收到他自己問題，與需要做決策/資源方面的事」。只放行兩種開頭：
+#    「【回覆 coordinator】」＝回答 coordinator 本人提出的問題；「【上報使用者】」＝需使用者決策／資源（權限、破壞性操作、實例上限）。起因：lead 迴圈重送「SA-040 完成」到 wD:p12 共 37 次。
+if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator)】' <<<"$cmd"; then
+  deny coord "已攔截：不要把進度／完工通知送給 coordinator（wD:p12）。完工通知只送 lead（wD:pT）一次即可；coordinator 會以事實核對自行掌握進度。coordinator 只收兩種訊息：回答 coordinator 本人提出的問題（訊息以「【回覆 coordinator】」開頭），或需要使用者決策／資源（權限、破壞性操作、實例上限，以「【上報使用者】」開頭）。這則不用重送，直接結束本輪。"
+fi
+
 rel=$(grep -oP '(?<![\w./-])handoff/[^\s"'"'"'`，。）]+\.md' <<<"$cmd" | sort -u)
 [ -n "$rel" ] && deny relpath "已攔截：交接單用了相對路徑（$(tr '\n' ' ' <<<"$rel")）。接收方的 cwd 和你不同，交接單也可能在你的 worktree 裡，相對路徑會找不到。請改用絕對路徑，例如 /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/handoff/<file>.md 或 /home/ubuntu/Workspace/oh-my-moda/handoff/<file>.md，先 ls 確認檔案存在再送。"
 
