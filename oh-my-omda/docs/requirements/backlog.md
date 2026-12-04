@@ -50,7 +50,7 @@
 | SA-033 | Self-hosted environment | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-033-environment.md |
 | SA-034 | Maximum budget | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
 | SA-035 | Agent specification | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-035-agent.md |
-| SA-036 | Background mode | Done | Medium | lead (flow line) | 實作 --background double-fork daemon（531f805 合併 main）；deploy 待 platform 執行 handoff/SA-036-release.md；QA/測試報告見 docs/qa/SA-036.md、docs/test-reports/SA-036.md |
+| SA-036 | Background mode | Done | Medium | lead (flow line) | 實作 --background double-fork daemon（merged 531f805；deployed e905b2d，DEPLOY PASS）；QA/測試報告見 docs/qa/SA-036.md、docs/test-reports/SA-036.md |
 | SA-037 | Startup file download | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
 | SA-038 | Fork session | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-038-fork-session.md |
 | SA-039 | Forward subagent text | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
