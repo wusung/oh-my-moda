@@ -263,6 +263,10 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     restricted: bool,
 
+    /// Use tmux to manage the session
+    #[arg(long)]
+    tmux: bool,
+
     /// Dry-run mode: simulate MCP server execution without actually running commands
     #[arg(long, action = clap::ArgAction::SetTrue)]
     dry_run: bool,
@@ -770,6 +774,52 @@ async fn async_main(args: Args) {
         }
         None => {
             // --teleport not present, continue normally
+        }
+    }
+
+    // Handle --tmux argument (SA-054)
+    if args.tmux {
+        // Check if tmux is available
+        let tmux_status = std::process::Command::new("which")
+            .arg("tmux")
+            .status()
+            .map_err(|e| format!("Failed to check for tmux: {}", e));
+
+        match tmux_status {
+            Ok(status) => {
+                if status.success() {
+                    // tmux is available, create or connect to a session
+                    let session_name = "ommd-session";
+                    let tmux_cmd = std::process::Command::new("tmux")
+                        .args(["new-session", "-A", "-s", session_name])
+                        .status()
+                        .map_err(|e| format!("Failed to create/connect to tmux session: {}", e));
+
+                    match tmux_cmd {
+                        Ok(cmd_status) => {
+                            if cmd_status.success() {
+                                // Successfully created/connected to tmux session
+                                // Continue with normal execution inside tmux
+                            } else {
+                                eprintln!("Error: Failed to create/connect to tmux session");
+                                std::process::exit(1);
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("{}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                } else {
+                    // tmux is not available, show error or fall back to normal mode
+                    eprintln!("Warning: tmux is not available. Falling back to normal mode.");
+                    // Continue with normal execution
+                }
+            }
+            Err(e) => {
+                eprintln!("{}", e);
+                std::process::exit(1);
+            }
         }
     }
 
