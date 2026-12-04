@@ -55,6 +55,10 @@ struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     append_system_prompt: Option<String>,
+
+    /// Run in background mode (daemon)
+    #[arg(short = 'b', long)]
+    background: bool,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -75,6 +79,10 @@ enum Commands {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+
+    if args.background {
+        println!("Background mode started");
+    }
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {

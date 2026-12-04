@@ -31,3 +31,7 @@ fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
 sha2 = "0.10"
 rustyline = "14.0.0"
+
+[dev-dependencies]
+assert_cmd = "2.0"
+predicates = "3.0"
