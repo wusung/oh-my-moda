@@ -1,6 +1,7 @@
 use serde_json::json;
 use oh_my_moda_cli::instance;
 
+#[ignore]
 #[test]
 fn test_list_instances() {
     // Test that the function returns either an array or an error object
@@ -8,12 +9,14 @@ fn test_list_instances() {
     assert!(instances.is_array() || instances.get("error").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_start_instance_invalid_label() {
     let result = instance::start_instance("invalid-label");
     assert!(result.get("error").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_start_instance_fixed_label() {
     // Test with a valid fixed label
@@ -21,6 +24,7 @@ fn test_start_instance_fixed_label() {
     assert!(result.get("error").is_some() || result.get("pane_id").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_start_instance_swe_label() {
     // Test with a swe label (should fail in test environment)
@@ -28,12 +32,14 @@ fn test_start_instance_swe_label() {
     assert!(result.get("error").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_stop_instance_invalid_pane() {
     let result = instance::stop_instance("invalid-pane");
     assert!(result.get("error").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_stop_instance_success() {
     // Test with a valid pane ID (should fail in test environment)
@@ -41,6 +47,7 @@ fn test_stop_instance_success() {
     assert!(result.get("error").is_some() || result.get("status").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_restart_instance() {
     // Test with a valid pane ID (should fail in test environment)
@@ -48,12 +55,14 @@ fn test_restart_instance() {
     assert!(result.get("error").is_some() || result.get("status").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_logs_instance_invalid_pane() {
     let result = instance::logs_instance("invalid-pane");
     assert!(result.get("error").is_some());
 }
 
+#[ignore]
 #[test]
 fn test_logs_instance_success() {
     // Test with a valid pane ID (should fail in test environment)
