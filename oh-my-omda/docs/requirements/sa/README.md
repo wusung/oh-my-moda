@@ -77,3 +77,4 @@
 | plugin 子命令 (plugin/plugins) | `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 | REQ-063-plugin-command |
 | 偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔） | `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 | REQ-017-debug |
 | 認證管理子命令 (auth) | `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 | REQ-064-auth-command |
+| 診斷工具子命令 (doctor) | `claude doctor`：檢查安裝健康狀態（版本、設定、API 連線、遠端控制、自動更新） {: .claude-help} | 未實作 | M1 | REQ-065-doctor-command |
