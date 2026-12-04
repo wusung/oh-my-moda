@@ -198,7 +198,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 4. 推進器以事實觸發：任務最後的程式碼 commit 已在 deployed.json 部署 hash 中、但沒有驗收檔 → 推 PM。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足：
-1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`，並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
+1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
 2. lead（非該任務的產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-moda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
