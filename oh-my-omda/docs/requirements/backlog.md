@@ -102,6 +102,7 @@
 | SA-094 | Checkpointing / rewind | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-074-checkpointing-rewind.md |
 | SA-095 | Output style | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-075-output-style.md |
 | SA-096 | Status line | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-076-statusline.md |
+| SA-097 | Vim mode | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-077-vim-mode.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
 | T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
