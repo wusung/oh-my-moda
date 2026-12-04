@@ -3,6 +3,7 @@
 #   1. watch-files.sh  檔案事件推送（inotify）
 #   2. watch-idle.sh   常駐角色閒置事件（lead, pm, sa）
 #   3. patrol.sh       安全網輪詢，每 PATROL_INTERVAL 秒
+#   4. quota-watch.sh  後端額度監看：402 中斷後恢復時通知所有 moda tab
 set -u
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/lib-roles.sh"
@@ -14,6 +15,7 @@ trap 'kill 0' EXIT INT TERM
 if command -v inotifywait >/dev/null; then keep "$D/watch-files.sh" &
 else log watch "inotifywait 未安裝，第 1 層停用"; fi
 for r in "${!RESIDENT[@]}"; do keep "$D/watch-idle.sh" "$r" & done
+keep "$D/quota-watch.sh" &
 
 while :; do
   "$D/patrol.sh"; echo "$(date +%T) patrol ok"
