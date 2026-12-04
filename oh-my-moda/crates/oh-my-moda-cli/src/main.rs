@@ -5,6 +5,7 @@ use oh_my_moda_agent::session::SessionCommands;
 use oh_my_moda_config::settings::{PermissionPrompts, Settings};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
@@ -836,6 +837,17 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
+            // Register basic tools unless in restricted mode
+            if !args.restricted {
+                agent.register_tool(ReadTool::new());
+                agent.register_tool(WriteTool::new());
+                agent.register_tool(EditTool::new());
+                agent.register_tool(BashTool::new());
+                agent.register_tool(FsTool::new());
+                agent.register_tool(GlobTool::new());
+                agent.register_tool(GrepTool::new());
+                agent.register_tool(WebFetchTool::new());
+            }
             agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
@@ -854,6 +866,17 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
+            // Register basic tools unless in restricted mode
+            if !args.restricted {
+                agent.register_tool(ReadTool::new());
+                agent.register_tool(WriteTool::new());
+                agent.register_tool(EditTool::new());
+                agent.register_tool(BashTool::new());
+                agent.register_tool(FsTool::new());
+                agent.register_tool(GlobTool::new());
+                agent.register_tool(GrepTool::new());
+                agent.register_tool(WebFetchTool::new());
+            }
             agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
@@ -984,6 +1007,17 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
+            // Register basic tools unless in restricted mode
+            if !args.restricted {
+                agent.register_tool(ReadTool::new());
+                agent.register_tool(WriteTool::new());
+                agent.register_tool(EditTool::new());
+                agent.register_tool(BashTool::new());
+                agent.register_tool(FsTool::new());
+                agent.register_tool(GlobTool::new());
+                agent.register_tool(GrepTool::new());
+                agent.register_tool(WebFetchTool::new());
+            }
             agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
@@ -1249,6 +1283,17 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, settings.clone());
+    // Register basic tools unless in restricted mode
+    if !args.restricted {
+        agent.register_tool(ReadTool::new());
+        agent.register_tool(WriteTool::new());
+        agent.register_tool(EditTool::new());
+        agent.register_tool(BashTool::new());
+        agent.register_tool(FsTool::new());
+        agent.register_tool(GlobTool::new());
+        agent.register_tool(GrepTool::new());
+        agent.register_tool(WebFetchTool::new());
+    }
     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
     agent.prompt_suggestions = args.prompt_suggestions;
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
