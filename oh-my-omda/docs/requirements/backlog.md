@@ -21,7 +21,7 @@
 | SA-004 | sa | Hooks | Redo | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec)；驗收 FAIL：AC-004-02（無 pre-tool hook 觸發點，oh-my-omda-hooks 未接線）、AC-004-03（僅權限拒絕路徑容錯；工具錯誤直接中止 agent loop）；見 docs/acceptance/SA-004.md；派工前置：RENAME-moda 完成（交接單路徑將失效） |
 | SA-005 | sa | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
 | SA-006 | sa | Subagents | Redo | Medium | lead | 重新實作完成（merged 1f0858b，supersedes 321c239 之不符實作；321c239 的 agent-prompt 保留）；deployed omd @ 0244e5f（DEPLOY PASS，2026-12-04 15:15，含 1f0858b）。驗收 FAIL：AC-001/AC-002（--agents 僅 agent-prompt/subagent 子命令載入，interactive 預設路徑完全忽略，--agent 指定自訂類型回退 default）、AC-004（drain_messages 無呼叫點，訊息不被處理、狀態停 Idle、僅 in-memory 不持久化）；見 docs/acceptance/SA-006.md |
-| SA-007 | sa | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09) |
+| SA-007 | sa | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09)；PM 驗收 PASS 2026-12-04（omd @ a153fcc，fixture 黑箱：AC-007-01~04 全過；見 docs/acceptance/SA-007.md） |
 | SA-008 | sa | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | sa | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
 | SA-010 | sa | Session resume | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-010-session-resume.md |
