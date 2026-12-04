@@ -173,6 +173,10 @@ pub struct Args {
     #[arg(long)]
     append_system_prompt: Option<String>,
 
+    /// Download a file from the model endpoint and save to a relative path (format: file_id:relative_path)
+    #[arg(long, value_name = "spec", action = clap::ArgAction::Append)]
+    file: Vec<String>,
+
     /// Enable IDE integration mode
     #[arg(long)]
     ide: bool,
@@ -856,6 +860,14 @@ async fn async_main(args: Args) {
             }
         }
         None => {
+            // REQ-037: process --file specs before any other work
+            if !args.file.is_empty() {
+                let settings = load_settings(args.permission_prompts, args.safe_mode);
+                if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
+                    eprintln!("{}", e);
+                    std::process::exit(1);
+                }
+            }
             if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
                 // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
                 eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
@@ -955,9 +967,16 @@ async fn async_main(args: Args) {
 /// (downloaded in the `None` branch so failure exits before entering the UI).
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool) {
-    println!("Starting interactive session. Type /help for available commands.");
-
+    // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
+    if !args.file.is_empty() {
+        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
+            eprintln!("{}", e);
+            std::process::exit(1);
+        }
+    }
+    println!("Starting interactive session. Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
