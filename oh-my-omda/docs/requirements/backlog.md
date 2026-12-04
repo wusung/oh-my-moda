@@ -73,7 +73,7 @@
 | SA-056 | sa | Session name | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-056-session-name.md
 | SA-057 | sa | No session persistence | Done | Medium | lead (flow line) | 首次交付為錯誤功能（MCP config.completions，3118053/e26ea19，已 revert）；swe-1009 重做：1ad8503 實作 `--no-session-persistence`（FR-042-01..04）＋ `tests/session_no_persistence.rs`；重跑 130 passed / 0 failed；main=2b435a8；deployed omd @ 2b435a8（DEPLOY PASS 2026-12-04 18:10，--help 已見旗標；OMD_SESSIONS_DIR 冒煙通過）。已知限制：CLI 無 --resume/--continue，FR-042-03 以 --session-id 等效驗證 |
 | SA-058 | sa | No chrome | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-058-no-chrome.md |
-| SA-059 | sa | Version | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-059-version.md |
+| SA-059 | sa | Version | Deployed | Medium | lead (flow line) | merged 1c3de4b（見 handoff/SA-059-release.md）；deployed omd @ a153fcc（DEPLOY PASS 2026-12-04，DEPLOY 由 platform 執行，自驗 141 passed；-v/--version/-V 皆 'oh-my-omda-cli 0.1.0' exit 0）；待 PM 驗收（§4.2 C） |
 | SA-060 | sa | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
 | SA-070 | sa | Allowed tools | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-allowed-tools.md |
 | SA-071 | sa | Model selection | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-013-model-selection.md |
