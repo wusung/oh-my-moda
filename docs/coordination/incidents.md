@@ -133,3 +133,8 @@ Format for each entry:
 - **根因**：swe-1030（SA-006）執行 `printf '/agent create acceptbot\n' | ommd --interactive`（無 timeout）。ommd 讀到 EOF 不結束、無限重印提示；Claude Code 2 分鐘後轉背景，至 20:16 被終止時輸出檔 `tasks/bd5i0q5vu.output` 5.4G（session 9a1254fd）。
 - **處理**：截斷該檔（/tmp 5.1G → 43M）；新增 PreToolUse hook `scripts/hooks/ommd-run-guard.sh`（moda 工作階段執行 ommd/omd 必須 timeout＋輸出上限、不得背景）；ACCEPT-procedure 指令加 `</dev/null`；缺陷登錄 D-002 交 pm → lead。
 - **結果**：hook 單元測試 11 例判定正確；D-002 待修。
+
+## 2026-12-04 21:15–21:38 swe-1035（SA-039）在主 working tree 改程式碼
+- **訊號**：核對 lead 的 PUMP-check 回覆時，swe-1035（wD:p9C，Nemotron）畫面 cwd＝主 tree `oh-my-moda/crates/oh-my-moda-agent`、分支 main；主 tree 有 3 個 crate 檔被改（+186/−13），其 worktree 乾淨。
+- **處理**：esc 中斷；diff 備份 handoff/backup/SA-039/main-tree-2138.patch（apply --check 驗證完整）；主 tree 不還原，交 lead（handoff/SA-039-maintree-lead.md）搬回 worktree。
+- **附帶**：lead 的 PUMP-check 回覆有 3 處不符事實（把編輯誤報為 cargo test 執行中、把 coordinator 的 commit 算成 lead 產出、sa 未 commit 卻報完成）；swe-1037 建立後沒有交接單。
