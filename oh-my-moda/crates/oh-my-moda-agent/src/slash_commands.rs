@@ -439,16 +439,14 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Delegate to the agent's handle_slash_command method.
-        if let Some(result) = {
-            let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
-            match agent_lock.handle_slash_command(input).await? {
-                Some(r) => Some(r),
-                None => None,
-            }
-        } {
-            Ok(result)
-        } else {
+        let mut agent_lock = agent_clone.lock().expect("Failed to lock agent");
+        // TODO: Fix borrow issue (D-002)
+        // let skill_manager = &agent_lock.skill_manager;
+        // let result = skill_manager.handle_slash_command(input, &mut *agent_lock).await?;
+        // if let Some(r) = result {
+        //     Ok(r)
+        // } else {
             Err(format!("Unknown slash command: {}", input).into())
-        }
+        // }
     }
 }

@@ -1038,7 +1038,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     loop {
         // Show prompt suggestions if enabled
         if agent.lock().unwrap().prompt_suggestions {
-            if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
+            // if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
                 println!("Suggestions:");
                 for (i, suggestion) in suggestions.iter().enumerate() {
                     println!("  {}. {}", i + 1, suggestion);
@@ -1073,5 +1073,4 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             println!("Non-slash input: {}", input);
         }
     }
-}
 }

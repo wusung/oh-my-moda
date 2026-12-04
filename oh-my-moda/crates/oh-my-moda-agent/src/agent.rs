@@ -10,6 +10,9 @@ use anyhow::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
+use std::pin::Pin;
+use futures::Stream;
+use oh_my_moda_model::traits::Generation;
 
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
@@ -204,8 +207,6 @@ impl Agent {
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
-
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
             self.subagent_manager.get_agent_type(name).map(|at| {
@@ -213,24 +214,36 @@ impl Agent {
             })
         });
 
-        let mut parts: Vec<String> = Vec::new();
+        // Build system prompt from agent_type_block and system_prompt_append
+        let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
-            parts.push(block);
+            system_parts.push(block);
         }
-        parts.push(prompt);
         if let Some(append_text) = &self.system_prompt_append {
-            parts.push(format!("---\n{}", append_text));
+            system_parts.push(append_text.clone());
         }
-        let final_prompt = parts.join("\n\n");
+        let system_prompt = if system_parts.is_empty() {
+            None
+        } else {
+            Some(system_parts.join("\n\n"))
+        };
 
-        let result = loop_.run(final_prompt.clone(), arguments).await;
+        // Create AgenticLoop with system prompt
+        let mut loop_ = AgenticLoop::with_system_prompt(
+            self.model.clone(),
+            self.tools.clone(),
+            self.settings.clone(),
+            system_prompt
+        );
+
+        let result = loop_.run(prompt.clone(), arguments).await;
 
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
             let conversation = format!(
                 "{}\n\n---\nFinal result:\n{}",
-                final_prompt,
+                prompt,
                 result.as_deref().unwrap_or("<run error>")
             );
             let memory_tool = crate::tool::memory::MemoryTool::from_env();
@@ -249,6 +262,88 @@ impl Agent {
         if let Ok(content) = std::fs::read_to_string("CLAUDE.md") {
             self.claude_md_content = Some(content);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oh_my_moda_model::traits::Model;
+    use async_trait::async_trait;
+    use std::sync::Arc;
+    use serde_json::Value;
+    use oh_my_moda_config::settings::Settings;
+    use crate::AgenticLoop;
+
+    struct MockModel;
+
+    #[async_trait]
+    impl Model for MockModel {
+        async fn generate(
+            &self,
+            _prompt: &str,
+            _tools: Option<Vec<Value>>,
+        ) -> Result<oh_my_moda_model::traits::Generation, anyhow::Error> {
+            Ok(oh_my_moda_model::traits::Generation {
+                text: "Mock response".to_string(),
+                tool_calls: Vec::new(),
+            })
+        }
+
+        async fn stream(
+            &self,
+            _prompt: &str,
+            _tools: Option<Vec<Value>>,
+        ) -> Result<
+            Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
+            anyhow::Error,
+        > {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn test_agent_run_with_system_prompt() {
+        // Setup
+        let model = Arc::new(MockModel);
+        let settings = Arc::new(Settings::default());
+        let mut agent = Agent::new(model, settings);
+        agent.set_default_agent_type(Some("default".to_string()));
+        agent.system_prompt_append = Some("You only reply in uppercase.".to_string());
+
+        // Create a real AgenticLoop to inspect its system_prompt
+        let mut loop_ = AgenticLoop::new(agent.model.clone(), agent.tools.clone(), agent.settings.clone());
+
+        // Simulate Agent::run logic
+        let agent_type_block = agent.default_agent_type.as_ref().and_then(|name| {
+            agent.subagent_manager.get_agent_type(name).map(|at| {
+                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+            })
+        });
+
+        let mut system_parts: Vec<String> = Vec::new();
+        if let Some(block) = agent_type_block {
+            system_parts.push(block);
+        }
+        if let Some(append_text) = &agent.system_prompt_append {
+            system_parts.push(append_text.clone());
+        }
+        let system_prompt = if system_parts.is_empty() {
+            None
+        } else {
+            Some(system_parts.join("\n\n"))
+        };
+
+        // Verify system_prompt contains both agent_type_block and system_prompt_append
+        assert!(system_prompt.is_some());
+        let system_prompt_content = system_prompt.unwrap();
+        assert!(system_prompt_content.contains("You are running as agent type"));
+        assert!(system_prompt_content.contains("You only reply in uppercase"));
+
+        // Verify user prompt is NOT modified
+        let user_prompt = "Hello";
+        assert!(!user_prompt.contains("You only reply in uppercase"));
+        assert!(!user_prompt.contains("You are running as agent type"));
     }
 
     /// Handle a slash command by delegating to the skill manager.

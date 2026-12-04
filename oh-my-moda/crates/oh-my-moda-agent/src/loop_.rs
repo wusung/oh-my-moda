@@ -25,6 +25,8 @@ pub struct AgenticLoop {
     pub settings: Arc<Settings>,
     /// Hooks manager
     hooks: Hooks,
+    /// Optional system prompt to be sent as the first message with role="system"
+    system_prompt: Option<String>,
 }
 
 impl AgenticLoop {
@@ -35,7 +37,25 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        Self { model, tools, settings, pending_tool_call_ids: Vec::new(), hooks }
+        Self { model, tools, settings, pending_tool_call_ids: Vec::new(), hooks, system_prompt: None }
+    }
+
+    /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
+    pub fn with_system_prompt(
+        model: Arc<dyn Model>,
+        tools: HashMap<String, Arc<dyn Tool>>,
+        settings: Arc<Settings>,
+        system_prompt: Option<String>,
+    ) -> Self {
+        let hooks = Hooks::new(settings.as_ref().clone());
+        Self {
+            model,
+            tools,
+            settings,
+            pending_tool_call_ids: Vec::new(),
+            hooks,
+            system_prompt,
+        }
     }
 
     /// Check if a tool requires permission based on current permission mode
@@ -160,7 +180,7 @@ impl AgenticLoop {
     fn format_messages_for_openai(&self, messages: &[Generation]) -> String {
         let mut openai_messages = Vec::new();
 
-        for msg in messages {
+        for (i, msg) in messages.iter().enumerate() {
             if !msg.tool_calls.is_empty() {
                 // Assistant message with tool calls
                 let mut assistant_message = serde_json::Map::new();
@@ -191,7 +211,11 @@ impl AgenticLoop {
                 openai_messages.push(json!(assistant_message));
             } else {
                 // Check if this is a tool result message with prefix
-                let mut role = "user";
+                let mut role = "user";  // Default to user role
+                if i == 0 && self.system_prompt.is_some() {
+                    // First message is system prompt (only when self.system_prompt is set)
+                    role = "system";
+                }
                 let mut content = msg.text.clone();
                 let mut tool_call_id = None;
                 if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ID:") {
@@ -221,13 +245,22 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        // Initialize messages with the user's prompt
-        let mut messages = vec![
-            Generation {
-                text: prompt,
+        // Initialize messages
+        let mut messages = Vec::new();
+
+        // Insert system prompt as the first message if present
+        if let Some(system_prompt) = &self.system_prompt {
+            messages.push(Generation {
+                text: system_prompt.clone(),
                 tool_calls: Vec::new(),
-            }
-        ];
+            });
+        }
+
+        // Add user prompt
+        messages.push(Generation {
+            text: prompt,
+            tool_calls: Vec::new(),
+        });
 
         // We'll set a maximum number of iterations to avoid infinite loops.
         let max_iterations = 10;
@@ -962,6 +995,7 @@ mod tests {
         assert!(err.contains("deny"));
     }
 
+
     #[test]
     fn format_messages_serializes_arguments_to_json_string() {
         let tools = HashMap::new();
@@ -1006,4 +1040,5 @@ mod tests {
         let arguments = &parsed[0]["tool_calls"][0]["function"]["arguments"];
         assert_eq!(arguments.as_str().unwrap(), raw, "string args must not be double-encoded");
     }
+
 }
