@@ -993,8 +993,22 @@ async fn async_main(args: Args) {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
                 interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config).await;
             } else {
-                println!("Hello, moda!");
-                let _ = Args::command().print_help();
+                // Handle --replay-user-messages for non-interactive mode
+                if args.replay_user_messages {
+                    // Read all from stdin and replay to stdout
+                    let mut input = String::new();
+                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
+                        print!("{}", input);
+                    }
+                }
+
+                if let Some(text) = args.print {
+                    println!("{}", text);
+                    std::process::exit(0);
+                } else {
+                    println!("Hello, moda!");
+                    let _ = Args::command().print_help();
+                }
             }
         }
         Some(Commands::Instance(instance_cmd)) => {
