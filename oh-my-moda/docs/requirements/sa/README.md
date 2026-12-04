@@ -57,7 +57,8 @@
 | w, --worktree [name] | Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 | REQ-055-worktree |
 | --name <name> | Set a display name for this session【來源: claude --help】 | 未實作 | M2 | REQ-056-session-name |
 | -v, --version | Output the version number【來源: claude --help】 | 未實作 | M0 | REQ-059-version |
-| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview || 模型選擇 (--model，與 REQ-029-model 重複) | `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 | REQ-013-model-selection |
+| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview |
+| 模型選擇 (--model，與 REQ-029-model 重複) | `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 | REQ-013-model-selection |
 | 採樣溫度 (--temperature) | `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 | REQ-014-temperature |
 | 最大 token 數 (--max-tokens) | `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 | REQ-015-max-tokens |
 | 執行模式 (-r / --run) | `ommd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 | REQ-016-run |
@@ -109,3 +110,5 @@
 | 複製回應 (/copy) | 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 | REQ-095-copy-command |
 | 會話改名 (/rename) | 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 | REQ-096-rename-command |
 | 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
+| 互動學習課程 (/powerup) | 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 | REQ-098-powerup-command |
+| 終端機設定 (/terminal-setup) | 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 | REQ-099-terminal-setup-command |
