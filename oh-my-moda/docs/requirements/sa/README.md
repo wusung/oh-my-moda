@@ -5,6 +5,7 @@
 | 內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等) | 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 | REQ-001-builtin-tools |
 | 權限模式 | `claude --help` 顯示 `--permission-mode` 選項，具有 acceptEdits、auto、bypassPermissions、manual、dontAsk、plan 等模式【來源: claude --help】 | 未實作（oh-my-moda 目前未實作權限模式機制） | M1 | REQ-002-permission-mode |
 | slash commands | `claude --help` 未直接列出，但官方文件提iong `/skill`, `/config` 等【來源: Claude Code 官方文件】 | 部分實作（oh-my-moda 透過 Herdr 實作類似功能，但非原生 slash commands） | M2 | REQ-003-slash-commands |
+| 基本安裝/更新 | `install [options] [target]` 安裝 Claude Code 原生建置。使用 [target] 選擇版本（穩定、最新或特定版本號）【來源: claude --help】 | 未實作（oh-my-moda 目前未實作安裝指令機制） | M1 | REQ-102-install-command |
 | hooks | `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 | REQ-004-hooks |
 | MCP (Model Context Protocol) | `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 | REQ-005-mcp |
 | subagents | `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 | REQ-006-subagents |
@@ -102,7 +103,7 @@
 | 旁路提問 (/btw) | 官方文件 interactive-mode：不中斷主回合、不進對話歷史的 side question；無工具、overlay 呈現、最近 20 組重播、可 fork 成本機背景 subagent | 未實作 | M2 | REQ-087-btw-side-question |
 | 會話內排程 (/loop、CronCreate) | 官方文件 scheduled-tasks：`/loop [interval] [prompt]` 固定／自選間隔（1m–1h）、裸 `/loop` 用內建維護 prompt 或 `.claude/loop.md`；`CronCreate/CronList/CronDelete`（5 欄 cron、50 任務上限、30 天到期、jitter 規則、`CLAUDE_CODE_DISABLE_CRON=1`） | 未實作 | M2 | REQ-088-loop-scheduled-tasks |
 | 語音聽寫 (/voice) | 官方文件 voice-dictation：hold/tap 兩模式、Claude.ai 帳號限定、串流至 Anthropic 轉錄（不耗 token）、`voice` settings 持久化、20 語言、`voice:pushToTalk` 重綁、組織可停用 | 未實作 | M3 | REQ-089-voice-dictation |
-| 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執行上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-090-schedule-cloud-tasks |
+| 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-090-schedule-cloud-tasks |
 | 完成條件迴圈 (/goal) | 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 | REQ-091-goal |
 | 會話摘要 (/recap) | 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 | REQ-092-session-recap |
 | 成品分享 (Artifacts) | 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 | REQ-093-artifacts |
@@ -112,5 +113,5 @@
 | 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
 | 互動學習課程 (/powerup) | 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 | REQ-098-powerup-command |
 | 終端機設定 (/terminal-setup) | 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 | REQ-099-terminal-setup-command |
- | 讀取/寫取控制 | `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 | REQ-100-access-command |
+| 讀取/寫取控制 | `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 | REQ-100-access-command |
 | 網關 (gateway) | `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 | REQ-101-gateway-command |
