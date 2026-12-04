@@ -5,6 +5,7 @@ use oh_my_omda_config::settings::{PermissionPrompts, Settings};
 use oh_my_omda_config::mcp::McpConfig;
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
+use oh_my_omda_cli::validate::validate_prefix;
 use oh_my_omda_cli::memory::{MemoryCommand, ReadArgs, WriteArgs, DeleteArgs};
 use oh_my_omda_cli::session::{SessionError, SessionStore};
 use oh_my_omda_agent::subagent::IsolationMode;
@@ -563,13 +564,8 @@ async fn async_main(args: Args) {
         } else {
             match args.remote_control_session_name_prefix {
                 Some(prefix) => {
-                    // Validate prefix: [A-Za-z0-9._-], length 1-64.
-                    if prefix.is_empty() || prefix.len() > 64 {
-                        eprintln!("Error: --remote-control-session-name-prefix must be 1-64 characters long");
-                        std::process::exit(1);
-                    }
-                    if !prefix.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
-                        eprintln!("Error: --remote-control-session-name-prefix only allows [A-Za-z0-9._-]");
+                    if let Err(e) = validate_prefix(&prefix) {
+                        eprintln!("Error: {}", e);
                         std::process::exit(1);
                     }
                     // Generate suffix: timestamp + short random string.
