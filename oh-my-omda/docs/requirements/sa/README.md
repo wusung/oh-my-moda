@@ -81,3 +81,4 @@
 | MCP 伺服器管理子命令 (mcp) | `claude mcp --help`：`add`（stdio/sse/http/ws、`-e`/`-H`/OAuth）、`add-json`、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 | REQ-066-mcp-subcommand |
 | Auto mode 規則管理子命令 (auto-mode) | `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 | REQ-067-auto-mode-command |
 | 匯入其他 AI 工具設定 (import) | `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 | REQ-068-import-command |
+| 清除專案本機資料 (purge) | `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 | REQ-069-purge-command |
