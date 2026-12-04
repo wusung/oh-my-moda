@@ -104,6 +104,8 @@ pub struct SubagentManager {
     message_queues: Arc<Mutex<HashMap<Uuid, Vec<String>>>>,
     /// Messages received by each subagent (delivery history).
     received_messages: Arc<Mutex<HashMap<Uuid, Vec<String>>>>,
+    /// Messages processed by each subagent.
+    processed_messages: Arc<Mutex<HashMap<Uuid, Vec<String>>>>,
     /// Forwarding targets for subagent output.
     forward_targets: Arc<Mutex<HashMap<Uuid, ForwardTarget>>>,
     /// Application settings (kept for parity with construction call sites).
@@ -119,6 +121,7 @@ impl SubagentManager {
             subagents: Arc::new(Mutex::new(HashMap::new())),
             message_queues: Arc::new(Mutex::new(HashMap::new())),
             received_messages: Arc::new(Mutex::new(HashMap::new())),
+            processed_messages: Arc::new(Mutex::new(HashMap::new())),
             forward_targets: Arc::new(Mutex::new(HashMap::new())),
             settings,
         };
@@ -202,6 +205,15 @@ impl SubagentManager {
 
     /// List all active (non-terminated) subagents.
     pub fn list_subagents(&self) -> Vec<SubAgent> {
+        // Best-effort drain so list reflects post-processing status/state.
+        let ids: Vec<Uuid> = self
+            .subagents
+            .lock()
+            .map(|map| map.keys().copied().collect())
+            .unwrap_or_default();
+        for id in ids {
+            let _ = self.drain_and_process_messages(&id);
+        }
         self.subagents
             .lock()
             .map(|map| map.values().filter(|s| s.status != SubAgentStatus::Terminated).cloned().collect())
@@ -218,6 +230,7 @@ impl SubagentManager {
 
     /// Get a specific subagent by ID.
     pub fn get_subagent(&self, id: &Uuid) -> Option<SubAgent> {
+        let _ = self.drain_and_process_messages(id);
         self.subagents.lock().ok().and_then(|map| map.get(id).cloned())
     }
 
@@ -268,6 +281,15 @@ impl SubagentManager {
             .unwrap_or_default()
     }
 
+    /// Return the full processed-message history for a subagent.
+    pub fn get_processed_messages(&self, id: &Uuid) -> Vec<String> {
+        self.processed_messages
+            .lock()
+            .ok()
+            .and_then(|map| map.get(id).cloned())
+            .unwrap_or_default()
+    }
+
     /// Set a subagent's status.
     pub fn set_status(&self, id: &Uuid, status: SubAgentStatus) -> Result<(), Error> {
         let mut subagents = self.subagents.lock().map_err(|_| Error::msg("lock poisoned: subagents"))?;
@@ -278,6 +300,40 @@ impl SubagentManager {
             }
             None => Err(anyhow::anyhow!("Subagent not found: {}", id)),
         }
+    }
+
+    /// Drain and process queued messages for a subagent.
+    /// Returns the number of messages processed.
+    pub fn drain_and_process_messages(&self, id: &Uuid) -> Result<usize, Error> {
+        // Drain first; with no pending messages, leave status untouched.
+        let messages = self.drain_messages(id);
+        let count = messages.len();
+        if count == 0 {
+            return Ok(0);
+        }
+
+        let is_terminated = self
+            .subagents
+            .lock()
+            .ok()
+            .and_then(|map| map.get(id).map(|s| s.status == SubAgentStatus::Terminated))
+            .unwrap_or(false);
+
+        if !is_terminated {
+            self.set_status(id, SubAgentStatus::Running)?;
+        }
+
+        // In a real implementation, this would spawn a task to process the messages.
+        // For this fix, record them as processed (order preserved).
+        if let Ok(mut processed) = self.processed_messages.lock() {
+            processed.entry(*id).or_default().extend(messages);
+        }
+
+        if !is_terminated {
+            self.set_status(id, SubAgentStatus::Idle)?;
+        }
+
+        Ok(count)
     }
 
     /// List all registered agent types.

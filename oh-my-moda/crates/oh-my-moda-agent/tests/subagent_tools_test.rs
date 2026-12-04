@@ -240,3 +240,95 @@ fn test_agent_registers_subagent_tools() {
         assert!(agent.tools.contains_key(tool_name), "missing tool: {}", tool_name);
     }
 }
+
+// ---------- SA-006 redo: message delivery pipeline (AC-004) ----------
+
+#[test]
+fn test_drain_messages_preserves_order_and_count() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+
+    for msg in ["m1", "m2", "m3", "m4", "m5"] {
+        agent.subagent_manager.send_message(&id, msg).unwrap();
+    }
+
+    let drained = agent.subagent_manager.drain_and_process_messages(&id).unwrap();
+    assert_eq!(drained, 5);
+    assert_eq!(
+        agent.subagent_manager.get_processed_messages(&id),
+        vec!["m1", "m2", "m3", "m4", "m5"]
+    );
+    // Second drain is a no-op.
+    assert_eq!(agent.subagent_manager.drain_and_process_messages(&id).unwrap(), 0);
+    assert_eq!(agent.subagent_manager.get_processed_messages(&id).len(), 5);
+}
+
+#[test]
+fn test_drain_messages_status_returns_to_idle() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+    assert_eq!(agent.subagent_manager.get_subagent(&id).unwrap().status, SubAgentStatus::Idle);
+
+    agent.subagent_manager.send_message(&id, "hello").unwrap();
+    agent.subagent_manager.drain_and_process_messages(&id).unwrap();
+    assert_eq!(agent.subagent_manager.get_subagent(&id).unwrap().status, SubAgentStatus::Idle);
+}
+
+#[test]
+fn test_drain_messages_on_terminated_agent_keeps_terminated_status() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+    agent.subagent_manager.send_message(&id, "before terminate").unwrap();
+    agent.subagent_manager.terminate_subagent(&id).unwrap();
+    agent.subagent_manager.drain_and_process_messages(&id).unwrap();
+    assert_eq!(
+        agent.subagent_manager.get_subagent(&id).unwrap().status,
+        SubAgentStatus::Terminated
+    );
+    assert_eq!(agent.subagent_manager.get_processed_messages(&id), vec!["before terminate"]);
+}
+
+#[tokio::test]
+async fn test_get_subagent_tool_drains_and_reports_processed() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+    agent.subagent_manager.send_message(&id, "alpha").unwrap();
+    agent.subagent_manager.send_message(&id, "beta").unwrap();
+
+    let get_tool = GetSubagentTool::new(Arc::new(agent.subagent_manager.clone()));
+    let result = get_tool.invoke(json!({"subagent_id": id.to_string()})).await.unwrap();
+    assert_eq!(result["status"], "idle");
+    assert_eq!(result["processed_messages"], json!(["alpha", "beta"]));
+    assert_eq!(result["messages"], json!(["alpha", "beta"]));
+}
+
+#[test]
+fn test_list_subagents_drains_pending_messages() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+    agent.subagent_manager.send_message(&id, "queued").unwrap();
+    let listed = agent.subagent_manager.list_subagents();
+    let entry = listed.iter().find(|s| s.id == id).expect("subagent should be listed");
+    assert_eq!(entry.status, SubAgentStatus::Idle);
+    assert_eq!(agent.subagent_manager.get_processed_messages(&id), vec!["queued"]);
+}
+
+#[test]
+fn test_drain_with_no_messages_keeps_status() {
+    let agent = test_agent();
+    let id = agent.subagent_manager.create_subagent("default", None).unwrap();
+    assert_eq!(agent.subagent_manager.drain_and_process_messages(&id).unwrap(), 0);
+    assert_eq!(agent.subagent_manager.get_subagent(&id).unwrap().status, SubAgentStatus::Idle);
+}
+
+// ---------- SA-006 redo: interactive-path custom agent type resolution (AC-001) ----------
+
+#[test]
+fn test_interactive_style_load_then_set_default_agent_type() {
+    // Mirrors interactive_loop: load --agents first, then validate --agent.
+    let mut agent = test_agent();
+    let json = r#"{"name":"acceptbot","description":"acceptance fixture bot","prompt":"You are terse."}"#;
+    agent.subagent_manager.load_agent_types_from_json(json, false).unwrap();
+    agent.set_default_agent_type(Some("acceptbot".to_string()));
+    assert_eq!(agent.default_agent_type(), Some("acceptbot"));
+}

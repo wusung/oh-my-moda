@@ -167,6 +167,7 @@ impl Tool for GetSubagentTool {
         let id = Uuid::parse_str(subagent_id)
             .map_err(|e| anyhow::anyhow!("Invalid subagent UUID '{}': {}", subagent_id, e))?;
 
+        // get_subagent drains queued messages (Running → Idle) before returning.
         let subagent = self.subagent_manager.get_subagent(&id)
             .ok_or_else(|| anyhow::anyhow!("Subagent not found: {}", id))?;
         let messages = self.subagent_manager.get_messages(&id);
@@ -177,6 +178,7 @@ impl Tool for GetSubagentTool {
             "isolation": subagent.isolation,
             "status": subagent.status.to_string(),
             "messages": messages,
+            "processed_messages": self.subagent_manager.get_processed_messages(&id),
         }))
     }
 

@@ -965,6 +965,13 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let mut agent = Agent::new(model, settings.clone());
     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
     agent.prompt_suggestions = args.prompt_suggestions;
+    // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
+    // before `set_default_agent_type` validates --agent against registered types.
+    if let Some(agents_input) = &args.agents {
+        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+            eprintln!("Warning: failed to load agent types: {}", e);
+        }
+    }
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     // FR-044-02/03/04: load plugins into the session before entering the loop.
