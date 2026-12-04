@@ -18,7 +18,7 @@
 | SA-001 | sa | Builtin tools | Done | Medium | lead | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
 | SA-002 | sa | Permission mode | Verified | Medium | lead | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
 | SA-003 | sa | Slash commands | Redo | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd)；驗收 FAIL：AC-004（/permission-mode auto 被拒，僅接受 manual/plan/accept）、AC-005（/run 永遠 BashTool not available，CLI 未註冊 BashTool）、AC-006（/skill-doctor 未列工具列表）；見 docs/acceptance/SA-003.md |
-| SA-004 | sa | Hooks | Done | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec) |
+| SA-004 | sa | Hooks | Redo | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec)；驗收 FAIL：AC-004-02（無 pre-tool hook 觸發點，oh-my-omda-hooks 未接線）、AC-004-03（僅權限拒絕路徑容錯；工具錯誤直接中止 agent loop）；見 docs/acceptance/SA-004.md |
 | SA-005 | sa | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
 | SA-006 | sa | Subagents | Done | Medium | lead | 重新實作完成（merged 1f0858b，supersedes 321c239 之不符實作；321c239 的 agent-prompt 保留）；deployed omd @ 0244e5f（DEPLOY PASS，2026-12-04 15:15，含 1f0858b）。證據：docs/test-reports/SA-006.md、docs/qa/SA-006.md |
 | SA-007 | sa | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09) |
