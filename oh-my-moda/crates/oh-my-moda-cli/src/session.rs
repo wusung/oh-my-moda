@@ -15,6 +15,9 @@ pub struct SessionRecord {
     pub last_used_unix: u64,
     /// Number of times this session has been resolved via --session-id.
     pub runs: u64,
+    /// Optional PR identifier (canonical form: "123" or "https://github.com/<owner>/<repo>/pull/123").
+    #[serde(default)]
+    pub pr: Option<String>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -42,6 +45,85 @@ impl std::error::Error for SessionError {}
 /// File-based session store. One JSON file per session, named `<uuid>.json`.
 pub struct SessionStore {
     dir: PathBuf,
+}
+
+impl SessionStore {
+    pub fn set_pr(&self, id: &Uuid, pr: &str) -> Result<(), SessionError> {
+        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        let path = self.record_path(id);
+        let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let mut record: SessionRecord = serde_json::from_str(&raw)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        record.pr = Some(pr.to_string());
+        let serialized = serde_json::to_string_pretty(&record)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        fs::write(&path, serialized).map_err(SessionError::Io)?;
+        Ok(())
+    }
+
+    /// Normalize a raw PR identifier into a canonical form.
+    /// Returns the canonical form ("123") on success, or an error message.
+    pub fn normalize_pr(raw: &str) -> Result<String, String> {
+        let trimmed = raw.trim();
+        if trimmed.is_empty() {
+            return Err("PR identifier cannot be empty".to_string());
+        }
+        // Case 1: pure numeric (with optional leading '#')
+        if let Some(num_str) = trimmed.strip_prefix('#') {
+            if num_str.chars().all(|c| c.is_ascii_digit()) {
+                if let Ok(num) = num_str.parse::<u64>() {
+                    return Ok(num.to_string());
+                }
+            }
+        } else if trimmed.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(num) = trimmed.parse::<u64>() {
+                return Ok(num.to_string());
+            }
+        }
+        // Case 2: URL
+        let url_re = regex::Regex::new(r"^https?://[^/]+/[^/]+/[^/]+/pull/([0-9]+)(/.*)?$").unwrap();
+        if let Some(caps) = url_re.captures(trimmed) {
+            return Ok(caps.get(1).unwrap().as_str().to_string());
+        }
+        // Case 3: invalid
+        Err(format!("invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw))
+    }
+
+    /// Find the most recently used session tagged with the given canonical PR identifier.
+    /// Returns Ok(None) if no session is found, or Err on filesystem/parsing errors.
+    pub fn find_by_pr(&self, canonical: &str) -> Result<Option<SessionRecord>, SessionError> {
+        let mut candidates = Vec::new();
+
+        // Ensure the directory exists
+        if !self.dir.exists() {
+            return Ok(None);
+        }
+
+        for entry in fs::read_dir(&self.dir).map_err(SessionError::Io)? {
+            let entry = entry.map_err(SessionError::Io)?;
+            let path = entry.path();
+            if path.extension().map_or(false, |ext| ext == "json") {
+                let raw = match fs::read_to_string(&path) {
+                    Ok(r) => r,
+                    Err(_) => continue, // Skip unreadable files
+                };
+                let record: SessionRecord = match serde_json::from_str(&raw) {
+                    Ok(r) => r,
+                    Err(_) => continue, // Skip unparseable files
+                };
+                if let Some(pr) = &record.pr {
+                    if let Ok(normalized) = Self::normalize_pr(pr) {
+                        if normalized == canonical {
+                            candidates.push(record);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Return the most recently used candidate
+        Ok(candidates.into_iter().max_by_key(|r| r.last_used_unix))
+    }
 }
 
 fn now_unix() -> u64 {
@@ -107,11 +189,115 @@ impl SessionStore {
                 created_unix: now,
                 last_used_unix: now,
                 runs: 1,
+                pr: None,
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
             fs::write(&path, serialized).map_err(SessionError::Io)?;
             Ok((record, true))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    use tempfile::tempdir;
+
+    #[test]
+    fn normalize_pr_numeric() {
+        assert_eq!(SessionStore::normalize_pr("123").unwrap(), "123");
+        assert_eq!(SessionStore::normalize_pr("#123").unwrap(), "123");
+        assert_eq!(SessionStore::normalize_pr("007").unwrap(), "7");
+        assert_eq!(SessionStore::normalize_pr(" 00123 ").unwrap(), "123");
+    }
+
+    #[test]
+    fn normalize_pr_url() {
+        assert_eq!(
+            SessionStore::normalize_pr("https://github.com/foo/bar/pull/123").unwrap(),
+            "123"
+        );
+        assert_eq!(
+            SessionStore::normalize_pr("http://gitlab.example.com/a/b/pull/42").unwrap(),
+            "42"
+        );
+        assert_eq!(
+            SessionStore::normalize_pr("https://github.com/foo/bar/pull/123/files").unwrap(),
+            "123"
+        );
+    }
+
+    #[test]
+    fn normalize_pr_invalid() {
+        assert!(SessionStore::normalize_pr("notapr").is_err());
+        assert!(SessionStore::normalize_pr("").is_err());
+        assert!(SessionStore::normalize_pr("pull/abc").is_err());
+        assert!(SessionStore::normalize_pr("https://github.com/foo/bar/pull/abc").is_err());
+        assert!(SessionStore::normalize_pr("https://github.com/foo/bar/123").is_err());
+    }
+
+    #[test]
+    fn find_by_pr_roundtrip() {
+        let dir = tempdir().unwrap();
+        let store = SessionStore::new(dir.path().to_path_buf());
+        let id = Uuid::new_v4();
+        let _ = store.load_or_create(id).unwrap();
+        // Tag the session with PR 123 (as the --pr flag would)
+        store.set_pr(&id, "123").unwrap();
+
+        let found = store.find_by_pr("123").unwrap().expect("should find session");
+        assert_eq!(found.id, id.to_string());
+        assert_eq!(found.pr.as_deref(), Some("123"));
+    }
+
+    #[test]
+    fn find_by_pr_returns_none_when_untagged() {
+        let dir = tempdir().unwrap();
+        let store = SessionStore::new(dir.path().to_path_buf());
+        let id = Uuid::new_v4();
+        let _ = store.load_or_create(id).unwrap();
+        assert!(store.find_by_pr("123").unwrap().is_none());
+    }
+
+    #[test]
+    fn find_by_pr_picks_most_recent() {
+        let dir = tempdir().unwrap();
+        let store = SessionStore::new(dir.path().to_path_buf());
+
+        let older = Uuid::new_v4();
+        let _ = store.load_or_create(older).unwrap();
+        store.set_pr(&older, "123").unwrap();
+
+        // Ensure the newer session records a strictly larger last_used_unix.
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let newer = Uuid::new_v4();
+        let _ = store.load_or_create(newer).unwrap();
+        store.set_pr(&newer, "123").unwrap();
+
+        let found = store.find_by_pr("123").unwrap().expect("should find session");
+        assert_eq!(found.id, newer.to_string());
+    }
+
+    #[test]
+    fn find_by_pr_skips_malformed_files() {
+        let dir = tempdir().unwrap();
+        fs::create_dir_all(dir.path()).unwrap();
+        fs::write(dir.path().join("garbage.json"), b"{not json").unwrap();
+        let store = SessionStore::new(dir.path().to_path_buf());
+        assert!(store.find_by_pr("123").unwrap().is_none());
+    }
+
+    #[test]
+    fn find_by_pr_matches_url_stored_tag() {
+        let dir = tempdir().unwrap();
+        let store = SessionStore::new(dir.path().to_path_buf());
+        let id = Uuid::new_v4();
+        let _ = store.load_or_create(id).unwrap();
+        // Simulate a session tagged with a full URL (normalize-on-read must canonicalize).
+        store.set_pr(&id, "https://github.com/foo/bar/pull/123").unwrap();
+        let found = store.find_by_pr("123").unwrap().expect("should match by canonical number");
+        assert_eq!(found.id, id.to_string());
     }
 }

@@ -14,33 +14,54 @@ use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
 
-/// Handle --from-pr argument
-async fn handle_from_pr(pr_identifier: String, print_arg: Option<String>) {
-    // Simulate session lookup by PR identifier
-    let session_id = lookup_session_by_pr(&pr_identifier).await;
-
-    match session_id {
-        Some(id) => {
-            println!("Restored session: {}", id);
-            if let Some(text) = print_arg {
-                println!("Print output: {}", text);
+/// Handle --from-pr: restore the session previously tagged with the given PR identifier.
+/// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
+/// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
+async fn handle_from_pr(args: &Args) {
+    let raw = args.from_pr.as_deref().unwrap_or_default().to_string();
+    let canonical = match SessionStore::normalize_pr(&raw) {
+        Ok(c) => c,
+        Err(_) => {
+            eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw);
+            std::process::exit(2);
+        }
+    };
+    if args.no_session_persistence {
+        eprintln!("Error: --from-pr requires session persistence (--no-session-persistence is set)");
+        std::process::exit(2);
+    }
+    let store = SessionStore::with_default_dir();
+    match store.find_by_pr(&canonical) {
+        Ok(Some(record)) => {
+            let id = match Uuid::parse_str(&record.id) {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
+                    std::process::exit(1);
+                }
+            };
+            match store.load_or_create(id) {
+                Ok((rec, _created)) => {
+                    println!("Restored session: {}", rec.id);
+                    if let Some(text) = &args.print {
+                        println!("Print output: {}", text);
+                    }
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
             }
         }
-        None => {
-            eprintln!("Error: No session found for PR identifier: {}", pr_identifier);
+        Ok(None) => {
+            eprintln!("Error: No session found for PR identifier: {}", raw);
             std::process::exit(1);
         }
-    }
-}
-
-/// Simulate session lookup by PR identifier
-async fn lookup_session_by_pr(pr_identifier: &str) -> Option<String> {
-    // In a real implementation, this would query a session store
-    // For now, simulate a successful lookup for testing
-    if pr_identifier == "123" || pr_identifier == "https://github.com/user/repo/pull/123" {
-        Some("session_123".to_string())
-    } else {
-        None
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
     }
 }
 
@@ -181,9 +202,13 @@ pub struct Args {
     #[arg(long)]
     ide: bool,
 
-    /// Restore session from a Pull Request identifier (number or URL)
+    /// Restore the session previously tagged with a PR number or URL (via --pr). Exits 1 if none is tagged.
     #[arg(long)]
     from_pr: Option<String>,
+
+    /// Tag the session loaded/created via --session-id with a PR identifier (number or URL)
+    #[arg(long, value_name = "PR")]
+    pr: Option<String>,
 
     /// Use a specific session ID (UUID). If it does not exist, a new session is created with that ID.
     #[arg(long, value_name = "UUID")]
@@ -621,6 +646,11 @@ async fn async_main(args: Args) {
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
     let mcp_config = resolve_mcp_config(&args);
 
+    if args.pr.is_some() && args.session_id.is_none() {
+        eprintln!("Error: --pr requires --session-id <uuid>");
+        std::process::exit(2);
+    }
+
     // REQ-057 / FR-042-02..04: with --no-session-persistence the session store
     // is never read or written; no record is created, loaded, or updated, so
     // the session is unrecoverable after exit.
@@ -638,6 +668,21 @@ async fn async_main(args: Args) {
                             eprintln!("Session: {} (created)", record.id);
                         } else {
                             eprintln!("Session: {} (loaded)", record.id);
+                        }
+                        if let Some(pr_raw) = args.pr.as_deref() {
+                            match SessionStore::normalize_pr(pr_raw) {
+                                Ok(canonical) => {
+                                    if let Err(e) = store.set_pr(&id, &canonical) {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                    eprintln!("Session: {} tagged with PR {}", id, canonical);
+                                }
+                                Err(_) => {
+                                    eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", pr_raw);
+                                    std::process::exit(2);
+                                }
+                            }
                         }
                     }
                     Err(e) => {
@@ -915,9 +960,9 @@ async fn async_main(args: Args) {
                     eprintln!("Startup download failed: {}", e);
                     std::process::exit(1);
                 }
-            } else if let Some(pr_identifier) = args.from_pr {
+            } else if args.from_pr.is_some() {
                 // Handle --from-pr
-                handle_from_pr(pr_identifier, args.print).await;
+                handle_from_pr(&args).await;
             } else if args.ide {
                 // Handle --ide
                 if let Some(text) = args.print {
