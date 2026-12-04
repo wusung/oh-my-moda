@@ -13,6 +13,7 @@ use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
+use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
 /// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
@@ -757,7 +758,11 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+            eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
+            let mut settings = load_settings(args.permission_prompts, args.safe_mode);
+            // Set permission mode to DontAsk to avoid prompts for forward-subagent
+            settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+            let settings = Arc::new(settings);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));

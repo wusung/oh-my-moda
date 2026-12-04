@@ -101,6 +101,7 @@ impl Agent {
         task_id: Option<String>,
         metadata: Option<serde_json::Value>,
     ) -> Result<serde_json::Value, Error> {
+        eprintln!("forward_subagent called with subagent_type: {}, prompt: {}", subagent_type, prompt);
         // Parse forward_to from metadata first
         let forward_target = if let Some(metadata) = &metadata {
             if let Some(forward_to) = metadata.get("forward_to").and_then(|v| v.as_str()) {
@@ -110,10 +111,10 @@ impl Agent {
                         if let Some(path) = metadata.get("file_path").and_then(|v| v.as_str()) {
                             Some(ForwardTarget::File(PathBuf::from(path)))
                         } else {
-                            None
+                            return Err(Error::msg("forward_to=file requires file_path"));
                         }
                     }
-                    _ => None,
+                    _ => return Err(Error::msg(format!("Unsupported forward_to value: {}", forward_to))),
                 }
             } else {
                 None
@@ -122,23 +123,69 @@ impl Agent {
             None
         };
 
+        // Create subagent and enqueue prompt for registry compatibility
         let target = ForwardTarget::AgentType {
             agent_type: subagent_type.to_string(),
             prompt: prompt.to_string(),
-            task_id,
-            metadata,
+            task_id: task_id.clone(),
+            metadata: metadata.clone(),
         };
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // If forward_target is set, apply it to the subagent
-        if let Some(forward_target) = forward_target {
-            if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
-                let subagent_id = Uuid::parse_str(subagent_id)?;
-                self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
+        // Actually run the subagent and forward its output
+        if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
+            let subagent_id = Uuid::parse_str(subagent_id)?;
+
+            // Create a new agent instance to run the subagent
+            let settings = self.settings.as_ref().clone();
+            let model = self.model.clone();
+            let mut agent = Agent::new(model, Arc::new(settings));
+            agent.set_default_agent_type(Some(subagent_type.to_string()));
+
+            // Run the agent to get the output
+            let agent_output = agent.run(prompt.to_string(), None).await?;
+            eprintln!("Agent output: {}", agent_output);
+
+            // Forward the output based on forward_target
+            if let Some(forward_target) = forward_target {
+                match forward_target {
+                    ForwardTarget::Stdout => {
+                        // For stdout, use forward_text to get the formatting
+                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
+                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                    }
+                    ForwardTarget::File(path) => {
+                        // For file, write the raw output directly (overwrite, not append)
+                        use std::fs::OpenOptions;
+                        use std::io::Write;
+                        let mut file = OpenOptions::new()
+                            .create(true)
+                            .truncate(true)
+                            .write(true)
+                            .open(path)?;
+                        file.write_all(agent_output.as_bytes())?;
+                    }
+                    ForwardTarget::Subagent(target_id) => {
+                        // For subagent, use forward_text
+                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
+                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                    }
+                    _ => return Err(Error::msg("Unsupported forward target")),
+                }
             }
+
+            // Return the actual agent output as JSON instead of the queued result
+            return Ok(serde_json::json!({
+                "output": agent_output,
+                "subagent_id": subagent_id,
+                "agent_type": subagent_type,
+                "task_id": task_id,
+                "status": "completed"
+            }));
         }
 
+        eprintln!("forward_subagent returning: {:?}", result);
         Ok(result)
     }
 
