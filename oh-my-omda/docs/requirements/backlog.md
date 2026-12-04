@@ -18,7 +18,7 @@
 | SA-001 | Builtin tools | Done | Medium | lead | SA self-driven: study & implement per REQ-001-builtin-tools.md | Evidence: commit dd53045
 | SA-002 | Permission mode | Verified | Medium | lead | SA self-driven: study & implement per REQ-002-permission-mode.md | Evidence: verification file docs/test-reports/SA-002-verification.md
 | SA-003 | Slash commands | Done | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
-| SA-004 | Hooks | Pending | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md |
+| SA-004 | Hooks | Done | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec) |
 | SA-005 | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
 | SA-006 | Subagents | Pending | Medium | lead | SA self-driven: study & implement per REQ-006-subagents.md |
 | SA-007 | Skills | Pending | Medium | lead | SA self-driven: study & implement per REQ-007-skills.md |
