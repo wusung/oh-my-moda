@@ -20,7 +20,7 @@
 | SA-003 | Slash commands | Done | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
 | SA-004 | Hooks | Done | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec) |
 | SA-005 | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
-| SA-006 | Subagents | Done | Medium | lead | 重新實作完成（merged 1f0858b，supersedes 321c239 之不符實作；321c239 的 agent-prompt 保留）；deploy 待 platform 回報（見 handoff/SA-006-release.md）。實作內容與證據：docs/test-reports/SA-006.md、docs/qa/SA-006.md |
+| SA-006 | Subagents | Done | Medium | lead | 重新實作完成（merged 1f0858b，supersedes 321c239 之不符實作；321c239 的 agent-prompt 保留）；deployed omd @ 0244e5f（DEPLOY PASS，2026-12-04 15:15，含 1f0858b）。證據：docs/test-reports/SA-006.md、docs/qa/SA-006.md |
 | SA-007 | Skills | Done | Medium | lead | merged 42cd95f; deployed omd @ 42cd95f (DEPLOY PASS, 2026-12-04 15:09) |
 | SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
