@@ -181,6 +181,10 @@ struct Args {
     #[arg(long, value_name = "UUID")]
     session_id: Option<String>,
 
+    /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    no_session_persistence: bool,
+
     /// Run in background mode (daemon)
     #[arg(short = 'b', long)]
     background: bool,
@@ -581,9 +585,14 @@ async fn async_main(args: Args) {
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
     let mcp_config = resolve_mcp_config(&args);
 
-    // Resolve --session-id before doing any work: validate the UUID, then
-    // load or create the session record. Validation errors abort startup.
-    if let Some(raw) = args.session_id.as_deref() {
+    // REQ-057 / FR-042-02..04: with --no-session-persistence the session store
+    // is never read or written; no record is created, loaded, or updated, so
+    // the session is unrecoverable after exit.
+    if args.no_session_persistence {
+        if args.session_id.is_some() {
+            eprintln!("Note: --no-session-persistence is set; --session-id will not load or save any session");
+        }
+    } else if let Some(raw) = args.session_id.as_deref() {
         match SessionStore::parse_id(raw) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
