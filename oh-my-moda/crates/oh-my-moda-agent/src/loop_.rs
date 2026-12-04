@@ -1041,4 +1041,46 @@ mod tests {
         assert_eq!(arguments.as_str().unwrap(), raw, "string args must not be double-encoded");
     }
 
+    #[test]
+    fn format_messages_with_system_prompt() {
+        let tools = HashMap::new();
+        let settings = Arc::new(Settings::default());
+        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        loop_.system_prompt = Some("You are a helpful assistant.".to_string());
+
+        let messages = vec![
+            Generation {
+                text: "You are a helpful assistant.".to_string(),
+                tool_calls: Vec::new(),
+            },
+            Generation {
+                text: "Hello, how are you?".to_string(),
+                tool_calls: Vec::new(),
+            },
+        ];
+        let out = loop_.format_messages_for_openai(&messages);
+        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
+        assert_eq!(parsed[0]["role"], "system");
+        assert_eq!(parsed[0]["content"], "You are a helpful assistant.");
+        assert_eq!(parsed[1]["role"], "user");
+        assert_eq!(parsed[1]["content"], "Hello, how are you?");
+    }
+
+    #[test]
+    fn format_messages_without_system_prompt() {
+        let tools = HashMap::new();
+        let settings = Arc::new(Settings::default());
+        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+
+        let messages = vec![Generation {
+            text: "Hello, how are you?".to_string(),
+            tool_calls: Vec::new(),
+        }];
+        let out = loop_.format_messages_for_openai(&messages);
+        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
+        assert_eq!(parsed[0]["role"], "user");
+        assert_eq!(parsed[0]["content"], "Hello, how are you?");
+    }
 }

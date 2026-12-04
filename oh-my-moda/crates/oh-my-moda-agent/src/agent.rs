@@ -10,9 +10,6 @@ use anyhow::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
-use std::pin::Pin;
-use futures::Stream;
-use oh_my_moda_model::traits::Generation;
 
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
@@ -263,88 +260,7 @@ impl Agent {
             self.claude_md_content = Some(content);
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use oh_my_moda_model::traits::Model;
-    use async_trait::async_trait;
-    use std::sync::Arc;
-    use serde_json::Value;
-    use oh_my_moda_config::settings::Settings;
-    use crate::AgenticLoop;
-
-    struct MockModel;
-
-    #[async_trait]
-    impl Model for MockModel {
-        async fn generate(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<oh_my_moda_model::traits::Generation, anyhow::Error> {
-            Ok(oh_my_moda_model::traits::Generation {
-                text: "Mock response".to_string(),
-                tool_calls: Vec::new(),
-            })
-        }
-
-        async fn stream(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<
-            Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
-            anyhow::Error,
-        > {
-            unimplemented!()
-        }
-    }
-
-    #[tokio::test]
-    async fn test_agent_run_with_system_prompt() {
-        // Setup
-        let model = Arc::new(MockModel);
-        let settings = Arc::new(Settings::default());
-        let mut agent = Agent::new(model, settings);
-        agent.set_default_agent_type(Some("default".to_string()));
-        agent.system_prompt_append = Some("You only reply in uppercase.".to_string());
-
-        // Create a real AgenticLoop to inspect its system_prompt
-        let mut loop_ = AgenticLoop::new(agent.model.clone(), agent.tools.clone(), agent.settings.clone());
-
-        // Simulate Agent::run logic
-        let agent_type_block = agent.default_agent_type.as_ref().and_then(|name| {
-            agent.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
-        });
-
-        let mut system_parts: Vec<String> = Vec::new();
-        if let Some(block) = agent_type_block {
-            system_parts.push(block);
-        }
-        if let Some(append_text) = &agent.system_prompt_append {
-            system_parts.push(append_text.clone());
-        }
-        let system_prompt = if system_parts.is_empty() {
-            None
-        } else {
-            Some(system_parts.join("\n\n"))
-        };
-
-        // Verify system_prompt contains both agent_type_block and system_prompt_append
-        assert!(system_prompt.is_some());
-        let system_prompt_content = system_prompt.unwrap();
-        assert!(system_prompt_content.contains("You are running as agent type"));
-        assert!(system_prompt_content.contains("You only reply in uppercase"));
-
-        // Verify user prompt is NOT modified
-        let user_prompt = "Hello";
-        assert!(!user_prompt.contains("You only reply in uppercase"));
-        assert!(!user_prompt.contains("You are running as agent type"));
-    }
 
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
@@ -388,5 +304,86 @@ mod tests {
             "What is the status of my task?".to_string(),
             "Show me the recent changes".to_string(),
         ])
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oh_my_moda_config::settings::Settings;
+    use oh_my_moda_model::traits::{Generation, Model};
+    use std::pin::Pin;
+
+    struct CapturingModel {
+        prompts: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl Model for CapturingModel {
+        async fn generate(
+            &self,
+            prompt: &str,
+            _tools: Option<Vec<serde_json::Value>>,
+        ) -> Result<Generation, anyhow::Error> {
+            self.prompts.lock().unwrap().push(prompt.to_string());
+            Ok(Generation {
+                text: "OK".to_string(),
+                tool_calls: Vec::new(),
+            })
+        }
+
+        async fn stream(
+            &self,
+            _prompt: &str,
+            _tools: Option<Vec<serde_json::Value>>,
+        ) -> Result<
+            Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
+            anyhow::Error,
+        > {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn agent_run_sends_system_prompt_as_first_message() {
+        let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+        let settings = Arc::new(Settings::default());
+        let mut agent = Agent::new(model, settings);
+        agent.set_default_agent_type(Some("default".to_string()));
+        agent.system_prompt_append = Some("You only reply in uppercase.".to_string());
+
+        let result = agent.run("Hello".to_string(), None).await;
+        assert!(result.is_ok());
+
+        let captured = prompts.lock().unwrap();
+        assert_eq!(captured.len(), 1);
+        let payload: serde_json::Value =
+            serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+        let msgs = payload.as_array().expect("messages must be an array");
+        assert_eq!(msgs[0]["role"], "system");
+        let sys = msgs[0]["content"].as_str().unwrap();
+        assert!(sys.contains("You are running as agent type"));
+        assert!(sys.contains("You only reply in uppercase"));
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "Hello");
+    }
+
+    #[tokio::test]
+    async fn agent_run_without_system_prompt_sends_no_system_message() {
+        let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+        let settings = Arc::new(Settings::default());
+        let mut agent = Agent::new(model, settings);
+
+        let result = agent.run("Hello".to_string(), None).await;
+        assert!(result.is_ok());
+
+        let captured = prompts.lock().unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+        let msgs = payload.as_array().expect("messages must be an array");
+        assert_eq!(msgs[0]["role"], "user");
+        assert_eq!(msgs[0]["content"], "Hello");
+        assert!(msgs.iter().all(|m| m["role"] != "system"));
     }
 }
