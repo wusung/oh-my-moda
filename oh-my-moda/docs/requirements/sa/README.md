@@ -39,7 +39,7 @@
 | 最大預算 (--max-budget-usd) | `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 | REQ-034-max-budget |
 | Hooks 和系統提示詞自訂 | `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 | REQ-030-hooks |
 | 輸入/輸出格式 | `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 | REQ-031-io-format |
-| 轉發副代理文字 | 基於 `claude --help` 顯得的功能（需進一步確認）【來源: claude --help】 | 未實作 | M2 | REQ-039-forward-subagent-text |
+| 轉發副代理文字 | 基於 `claude --help` 顯得的功能：Forward subagent text and thinking blocks as assistant/user messages with parent_tool_use_id set (only works with --print and --output-format=stream-json){: .doc} | 未實作 | M2 | REQ-039-forward-subagent-text |
 | --ide | Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 | REQ-041-ide |
 | --no-session-persistence | Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 | REQ-057-no-session-persistence |
 | --permission-prompts <target> | Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 | REQ-043-permission-prompts |

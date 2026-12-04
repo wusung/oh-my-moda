@@ -1,38 +1,35 @@
-# 功能描述
-轉發副代理文字功能允許將副代理（sub-agent）的輸出或訊息轉發到主會話或其他指定的輸出目標。
+# 功能說明
+`--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。
 
-# Claude Code 行為（含來源）
-基於 `claude --help` 顯示的功能（需進一步確認），此功能可能允許在使用副代理時，將副代理產生的文字輸出（如日誌、結果等）轉發回主會話或特定的輸出通道。【來源: claude --help】{: .claude-help}
+# Claude Code 行為（來源）
+基於官方文件 commands（2026-12 擷取，原文摘錄）：
+- `--forward-subagent-text`：Forward subagent text and thinking blocks as assistant/user messages with parent_tool_use_id set (only works with --print and --output-format=stream-json){: .doc}
 
 # 使用者故事
-作為一個使用副代理進行複雜任務的開發者，我想要能夠查看副代理的輸出和訊息，這樣我就能夠監控副代理的進度、除錯或收集結果，而不需要在不同的會話之間手動切換。
+作為除錯複雜代理系統的開發者，我想查看子代理的內部思考過程和文字訊息，以便理解多代理協作的流程並除錯問題，而不需要修改代理代碼或依賴外部日誌系統。
 
 # 功能需求 (FR)
-FR-039-01: 系統必須提供機制來轉發副代理的文字輸出
-FR-039-02: 轉發應該能夠指定目標（例如，主會話的 stdout、特定檔案或其他代理）
-FR-039-03: 系統應該適當地處理副代理的標準輸出和標準錯誤
-FR-039-04: 轉發不應該干擾副代理的正常執行
+- FR-039-01：系統必須實作 `--forward-subagent-text` 選項：將子代理的 text/thinking 訊息轉發為 assistant/user 訊息。
+- FR-039-02：轉發的訊息必須包含 parent_tool_use_id 以維護訊息追溯性。
+- FR-039-03：此選項僅在 `--print` 和 `--output-format=stream-json` 模式下生效。
+- FR-039-04：轉發必須包括子代理的思考過程（thinking blocks）和文字回應（text blocks）。
 
-# 非功能需求
-NFR-039-01: 訊息轉發不應該顯著增加延遲
-NFR-039-02: 功能應該適當處理大量輸出而不導致記憶體或緩衝區問題
-NFR-039-03: 在未使用此功能時，系統應該保持副代理的正常行為
+# 非功能需求 (NFR)
+- NFR-039-01：轉發的訊息不應增加顯著的處理開銷。
+- NFR-039-02：轉發格式必須與標準訊息格式一致，以不破壞現有解析邏輯。
 
 # 驗收條件（可測試）
-AC-039-01: 當副代理產生輸出時，系統應該能夠將該輸出轉發到主會話的 stdout
-AC-039-02: 系統應該允許指定轉發目標（例如，轉發到檔案）
-AC-039-03: 轉發應該包括標準輸出和標準錯誤（可選）
-AC-039-04: 副代理應該能夠正常執行而不受轉發機制的影響
+- AC-039-01：在 `--print --output-format=stream-json` 模式下使用 `--forward-subagent-text` → 子代理的 text/thinking 訊息會以 assistant/user 訊息形式出現在輸出中。
+- AC-039-02：轉發的訊息包含正確的 parent_tool_use_id。
+- AC-039-03：在未使用 `--forward-subagent-text` 或未使用 `--print --output-format=stream-json` 時 → 子代理的訊息不會被轉發。
 
 # 相依
-- 副代理管理系統（必須能夠監控和獲取副代理的輸出）
-- 輸入/輸出轉發系統（必須能夠將文字從副代理導向指定目標）
+- REQ-003-slash-commands（指令解析）
+- REQ-030-hooks（hooks 系統，子代理可能依賴 hooks）
 
 # 建議里程碑
-M2 - 這是一個代理間通訊特性，建議在副代理基本功能實作後添加
+M2 — 基礎功能增強，與其他選項旗標同批。
 
 # 開放問題
-- 轉發的具體機制應該如何實作？是通過共享內存、管道還是其他方式？
-- 是否應該允許過濾或格式化轉發的文字？
-- 轉發應該預設啟用還是需要顯式啟用？
-- 是否應該提供選項來控制轉發的級別或類型（例如，僅錯誤訊息）？
+- 是否應提供選項來控制轉發的訊息類型（僅 text、僅 thinking，或兩者）？需導入決策。
+- 轉發訊息應該保留什麼樣的格式標記以區分不同來源的訊息？需設計。
