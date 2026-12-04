@@ -1,0 +1,1 @@
+- SA-006: 新增 `omd agent prompt` 指令，支援 `--label` 選項過濾 agent 名稱（模糊比對），並預設輸出 JSON 格式。

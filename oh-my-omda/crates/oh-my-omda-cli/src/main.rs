@@ -3,6 +3,7 @@ use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_agent::slash_commands::SlashCommandHandler;
 use oh_my_omda_config::settings::Settings;
 use oh_my_omda_model::moda::ModaModel;
+use oh_my_omda_cli::filter::filter_by_label;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
@@ -28,6 +29,29 @@ struct ForwardSubagentArgs {
     /// Optional metadata in JSON format.
     #[clap(long)]
     metadata: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct AgentPromptArgs {
+    /// The prompt to send to the agent. (Currently unused; reserved for future use.)
+    #[clap(long)]
+    prompt: Option<String>,
+
+    /// Optional task ID for tracking.
+    #[clap(long)]
+    task_id: Option<String>,
+
+    /// Optional metadata in JSON format.
+    #[clap(long)]
+    metadata: Option<String>,
+
+    /// Filter agents by label (fuzzy match, case-insensitive).
+    #[clap(long)]
+    label: Option<String>,
+
+    /// Output in JSON format (default: true; kept for backwards compatibility).
+    #[clap(long, default_value_t = true, action = clap::ArgAction::SetTrue)]
+    json: bool,
 }
 
 #[derive(Debug, clap::Parser)]
@@ -74,6 +98,8 @@ enum Commands {
         #[arg(long)]
         metadata: Option<String>,
     },
+    /// Prompt an agent by name or label
+    AgentPrompt(AgentPromptArgs),
 }
 
 fn main() {
@@ -150,6 +176,32 @@ async fn async_main(args: Args) {
             match result {
                 Ok(response) => println!("{}", serde_json::to_string_pretty(&response).unwrap()),
                 Err(e) => eprintln!("Error: {}", e),
+            }
+        }
+        Some(Commands::AgentPrompt(agent_prompt_args)) => {
+            let settings = Settings::load().expect("Failed to load settings");
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let api_key = settings.model_api_key();
+            let model = Arc::new(ModaModel::new(endpoint, api_key));
+            let mut agent = Agent::new(model, Arc::new(settings));
+            agent.system_prompt_append = args.append_system_prompt;
+
+            let _metadata = agent_prompt_args.metadata.as_ref().map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap_or_else(|_| serde_json::json!({})));
+            let agent_types = agent.subagent_manager.list_agent_types();
+
+            // Filter agent types by label (fuzzy match, case-insensitive)
+            let filtered_agents = match &agent_prompt_args.label {
+                Some(label) => filter_by_label(agent_types, label),
+                None => agent_types,
+            };
+
+            // Default to JSON output
+            if agent_prompt_args.json {
+                println!("{}", serde_json::to_string_pretty(&filtered_agents).unwrap());
+            } else {
+                for agent_type in filtered_agents {
+                    println!("- {}", agent_type.name);
+                }
             }
         }
         None => {

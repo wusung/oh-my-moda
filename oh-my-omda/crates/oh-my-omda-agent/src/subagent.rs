@@ -11,6 +11,7 @@ use std::io::Write;
 
 /// Represents the isolation mode for a subagent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize)]
 pub enum IsolationMode {
     /// No isolation - shares the same working directory and git state.
     None,
@@ -22,6 +23,7 @@ pub enum IsolationMode {
 
 /// Represents an agent type that can be instantiated as a subagent.
 #[derive(Debug, Clone)]
+#[derive(serde::Serialize)]
 pub struct AgentType {
     /// Unique name of the agent type.
     pub name: String,
