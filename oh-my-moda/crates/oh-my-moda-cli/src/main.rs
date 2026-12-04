@@ -12,7 +12,7 @@ use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
@@ -979,6 +979,14 @@ async fn async_main(args: Args) {
                     handle_ide_mode("Hello from IDE mode!".to_string()).await;
                 }
             } else if let Some(text) = args.print {
+                // Handle --replay-user-messages for non-interactive mode
+                if args.replay_user_messages {
+                    // Read all from stdin and replay to stdout
+                    let mut input = String::new();
+                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
+                        print!("{}", input);
+                    }
+                }
                 println!("{}", text);
                 std::process::exit(0);
             } else if args.interactive {
