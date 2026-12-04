@@ -109,6 +109,9 @@
 | T-015b | internal | Stuck tab sweep (additional) | Pending | - | lead (flow line) | Worktree T-015b-swe-9, commit b875a83 |
 | Incidents | Create/maintain incidents.md | Done | Low | lead | Document stuck agent incidents under docs/coordination/incidents.md |
 | Process Change | Record PM sorts backlog in AGENTS.md | Done | Medium | lead | Added note that PM is responsible for prioritizing and sorting the backlog |
+| FIX-odda | user | 整併 oh-my-odda 與根目錄 docs/requirements/sa 至 oh-my-omda/docs/requirements/sa | Done | Medium | lead | 使用者 2026-12-04「oh-my-odda 是不是打錯了，應該都是 oh-my-moda」；coordinator 實測 `git ls-files oh-my-odda docs/requirements/sa` = 0；commit 6162df2。交接單 handoff/FIX-odda-sa.md |
+| RENAME-moda | change | 專案全面改名 omda→moda、CLI omd→ommd | Pending-Impact | High | lead | 使用者 2026-12-04「都是 moda，沒有 omda」「oh-my-moda，簡稱 ommd，把 cli 也改名」。變更控制 §4.2 B：等 lead 寫 handoff/RENAME-moda-impact.md 後由 PM 排序改 Pending。決策與驗收見 handoff/RENAME-moda-lead.md |
+| README | user | repo 根目錄 README.md（GitHub 首頁） | Pending | Medium | lead | 使用者 2026-12-04「讓 lead 幫忙協調寫 README.md」。驗收見 handoff/README-lead.md；與 RENAME-moda 的先後由 PM 依 lead 影響評估決定 |
 
 ## Work Stream Definitions # updated
 - **lead (flow line, wD:pT)**: Process, documentation, architectural decisions, coordination.
