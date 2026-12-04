@@ -82,7 +82,7 @@
 | Auto mode 規則管理子命令 (auto-mode) | `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 | REQ-067-auto-mode-command |
 | 匯入其他 AI 工具設定 (import) | `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 | REQ-068-import-command |
 | 清除專案本機資料 (purge) | `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 | REQ-069-purge-command |
-| 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-070-setup-token-command |
+| 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-079-setup-token-command |
 | 轉發子代理文字區塊 (--forward-subagent-text) | `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 | REQ-071-forward-subagent-text |
 | 自我更新 (update\|upgrade) | `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 | REQ-072-update-command |
 | Sandbox 隔離 (/sandbox、sandbox 設定) | 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 | REQ-073-sandbox |
