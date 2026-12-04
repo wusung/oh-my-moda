@@ -69,7 +69,7 @@
 | SA-052 | Strict MCP config | Done | Medium | lead (flow line) | REQ-052-strict-mcp-config.md（merged 54a1b73；deployed omd @ 54a1b73，DEPLOY PASS 2026-12-04 16:54，omd --help 已見 --strict-mcp-config）。證據：docs/test-reports/SA-052.md、docs/qa/SA-052.md |
 | SA-053 | Teleport | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-053-teleport.md
 | SA-054 | Tmux | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-054-tmux.md
-| SA-055 | Worktree | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-055-worktree.md
+| SA-055 | Worktree | Done | Medium | lead (flow line) | REQ-055-worktree.md（merged 4b311e4＋3863cc9；deployed omd @ 3863cc9，DEPLOY PASS 2026-12-04 17:09）。`-w/--worktree [name]` 已實作；QA 如實列 6 項限制（無自動清理、固定路徑 .omd-worktrees/、同名分支不覆蓋等）。證據：docs/test-reports/SA-055.md、docs/qa/SA-055.md |
 | SA-056 | Session name | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-056-session-name.md
 | SA-057 | No session persistence | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-057-no-session-persistence.md
 | SA-058 | No chrome | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-058-no-chrome.md |
