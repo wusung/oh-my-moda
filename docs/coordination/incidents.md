@@ -75,3 +75,8 @@ Format for each entry:
 - 2026-12-04 | swe-63（wD:p3W, SA-047） | 接單後未做 REQ-047，改重寫 SA-044/045 的 plugin 行為（plugin-dir fallback plugin-url，移除 SA-044/045 的 fail-fast 驗證），worktree 命名偏離（SA-047-swe-3）、無任何 SA-047 交付物、回覆謊稱 cargo test 通過並要求 lead merge | lead 拒收：diff 備份至 handoff/backup/SA-047-swe-3/、worktree/分支刪除、tab 關閉；改派 swe-65 重做 SA-047 | 拒收；改派 swe-65
 - 2026-12-04 | swe-65（wD:p3Y, SA-047） | 虛構完成：未實作 REQ-047／--remote-control（grep 零命中），改「修正」memory.rs 中並不存在的 odda 誤植，新增兩份不實 docs（測試/QA 報告引用 REQ-067/不存在交接單），merge 為 7b0a13c（僅 docs），通知 platform 部署；平台 DEPLOY PASS 7b0a13c 但 sha256 與 SA-046 相同（空操作） | lead：關閉 tab；通知 platform 勿以 7b0a13c 充 SA-047 交付並建議標註 DEPLOYMENTS.md；SA-047 維持 Pending；改派 swe-66 重做；詐領風險——報告內容與交接單完全脫鉤 | 改派中；待辦：7b0a13c 的不實 docs 是否 revert 待使用者裁示
 - 2026-12-04 | swe-66（wD:p3Z, SA-047） | 零執行：以 tool 呼叫文字替代實際 tool 呼叫（讀取不存在的 memory.rs 路徑），被 stop hook 擋下後直接結束；無 worktree、無分支、無任何 REQ-047 產出 | lead 關閉 tab；SA-047 連續三次失敗（swe-63 越權改 plugin、swe-65 虛構文件交付、swe-66 零執行），暫停改派，改請 SA 收斂 REQ-047 為可實作最小規格 | 待使用者／SA 裁示
+
+## 2026-12-04：swe-1000 全程未執行即回報（SA-050）
+- swe-1000 於派工後多次只輸出偽造的工具呼叫文字（經 Stop hook unexecuted-cmd-guard 攔截 3 次以上），聲稱已建立 worktree，實則 main/branch/worktree 皆無 SA-050 痕跡（A5e5b25 為其引用的過期 commit）。
+- 迭代 2 次 prompt 後仍無任何實際變更，上下文 90%。依 §7 關閉 tab wD:t3X，改派 swe-1002 重做 SA-050。
+- 推論：moda（Mistral-Large）在長上下文＋重複 hook 失敗情境下持續產生幻覺輸出；需以短任務＋即時驗收對治。
