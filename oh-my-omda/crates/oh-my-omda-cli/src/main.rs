@@ -212,11 +212,27 @@ struct Args {
     /// Only allow MCP servers explicitly listed in --mcp-config; disallow all custom or dynamically loaded MCP servers
     #[arg(long, action = clap::ArgAction::SetTrue)]
     strict_mcp_config: bool,
+
+    /// Restrict MCP server to only execute commands listed in allowed_commands
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    restricted: bool,
+
+    /// Dry-run mode: simulate MCP server execution without actually running commands
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    dry_run: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
 fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
     PermissionPrompts::from_str_value(s)
+}
+
+/// Check for --restricted and --dry-run mutual exclusion.
+fn check_restricted_dry_run(args: &Args) {
+    if args.restricted && args.dry_run {
+        eprintln!("Error: Cannot use --restricted with --dry-run");
+        std::process::exit(1);
+    }
 }
 
 /// Resolve the MCP allow-list for this invocation.
@@ -225,6 +241,7 @@ fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
 /// the file would be worse than failing fast. In strict mode with no
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 fn resolve_mcp_config(args: &Args) -> McpConfig {
+    check_restricted_dry_run(args);
     match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
@@ -446,7 +463,7 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
-            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -464,7 +481,7 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
-            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -500,7 +517,7 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
-            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config));
+            agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
             agent.prompt_suggestions = args.prompt_suggestions;
@@ -697,7 +714,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, settings.clone());
-    agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config));
+    agent.register_tool(oh_my_omda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
     agent.prompt_suggestions = args.prompt_suggestions;
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;

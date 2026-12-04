@@ -29,20 +29,23 @@ pub struct McpTool {
     config: McpConfig,
     /// Whether `--strict-mcp-config` was passed.
     strict: bool,
+    /// Whether `--restricted` was passed.
+    restricted: bool,
 }
 
 impl McpTool {
     /// Create an McpTool with no configured servers (standard mode).
     pub fn new(settings: Arc<Settings>) -> Self {
-        Self::with_config(settings, McpConfig::empty(), false)
+        Self::with_config(settings, McpConfig::empty(), false, false)
     }
 
-    /// Create an McpTool with an explicit allow-list and strict flag.
-    pub fn with_config(settings: Arc<Settings>, config: McpConfig, strict: bool) -> Self {
+    /// Create an McpTool with an explicit allow-list, strict flag, and restricted flag.
+    pub fn with_config(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool) -> Self {
         Self {
             settings,
             config,
             strict,
+            restricted,
         }
     }
 
@@ -68,6 +71,15 @@ impl McpTool {
                 "MCP server '{}' is not configured; pass --mcp-config <file> listing it to enable it",
                 name
             ))
+        }
+    }
+
+    /// Check if a command is allowed in restricted mode.
+    fn check_command_allowed(&self, server: &McpServerEntry, command: &str) -> Result<()> {
+        if self.restricted && !server.allowed_commands.is_empty() && !server.allowed_commands.contains(&command.to_string()) {
+            Err(anyhow!("Command not allowed in restricted mode"))
+        } else {
+            Ok(())
         }
     }
 }
@@ -144,11 +156,12 @@ impl Tool for McpTool {
                     .get("server_name")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'server_name' for call_tool"))?;
-                let _approved = self.check_server(server)?;
+                let approved = self.check_server(server)?;
                 let tool_name = args
                     .get("tool_name")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'tool_name' for call_tool"))?;
+                self.check_command_allowed(approved, tool_name)?;
                 Err(anyhow!(
                     "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot call tool '{}'",
                     server, tool_name

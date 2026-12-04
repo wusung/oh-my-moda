@@ -7,7 +7,7 @@ use std::path::Path;
 ///
 /// Supported shape (Claude Code compatible):
 /// ```json
-/// { "mcpServers": { "my-server": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": {} } } }
+/// { "mcpServers": { "my-server": { "command": "npx", "args": ["-y", "some-mcp-server"], "env": {}, "allowedCommands": ["tool1", "tool2"] } } }
 /// ```
 /// `url` is accepted for remote (HTTP/SSE) servers in place of `command`.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
@@ -25,6 +25,9 @@ pub struct McpServerEntry {
     /// URL for a remote (HTTP/SSE) server.
     #[serde(default)]
     pub url: Option<String>,
+    /// List of allowed commands in restricted mode.
+    #[serde(default, rename = "allowedCommands")]
+    pub allowed_commands: Vec<String>,
 }
 
 /// Raw on-disk representation of an `--mcp-config` file.
