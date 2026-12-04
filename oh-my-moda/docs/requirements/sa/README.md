@@ -106,3 +106,6 @@
 | 會話摘要 (/recap) | 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 | REQ-092-session-recap |
 | 成品分享 (Artifacts) | 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 | REQ-093-artifacts |
 | 自動壓縮視窗 (/autocompact) | 官方文件 model-config：`/autocompact [auto|<tokens>|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 | REQ-094-autocompact |
+| 複製回應 (/copy) | 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 | REQ-095-copy-command |
+| 會話改名 (/rename) | 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 | REQ-096-rename-command |
+| 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
