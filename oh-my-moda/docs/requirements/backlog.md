@@ -95,7 +95,7 @@
 | SA-087 | sa | Auto mode command family | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-067-auto-mode-command.md |
 | SA-088 | sa | Import command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-068-import-command.md |
 | SA-089 | sa | Purge command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-069-purge-command.md |
-| SA-090 | sa | Setup token command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-setup-token-command.md |
+| SA-090 | sa | Setup token command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-079-setup-token-command.md（原 REQ-070-setup-token-command，2026-12-04 改編避開 REQ-070-allowed-tools；commit 4e08317） |
 | SA-091 | sa | Forward subagent text (stream-json) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-071-forward-subagent-text.md |
 | SA-092 | sa | Update/upgrade command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-072-update-command.md |
 | SA-093 | sa | Sandbox | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-073-sandbox.md |
