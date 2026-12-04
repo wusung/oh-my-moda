@@ -199,6 +199,10 @@ struct Args {
     /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny)
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     permission_prompts: Option<PermissionPrompts>,
+
+    /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    safe_mode: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
@@ -207,8 +211,9 @@ fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
 }
 
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
-fn load_settings(permission_prompts: Option<PermissionPrompts>) -> Settings {
-    let mut settings = Settings::load().expect("Failed to load settings");
+/// In safe mode, no custom configuration is read; factory defaults are used.
+fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool) -> Settings {
+    let mut settings = Settings::load_with_safe_mode(safe_mode).expect("Failed to load settings");
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
@@ -266,6 +271,11 @@ enum InstanceCommands {
 
 fn main() {
     let args = Args::parse();
+
+    // REQ-051 / AC-051-04: always indicate when running in safe mode.
+    if args.safe_mode {
+        eprintln!("Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) is disabled; running with factory defaults.");
+    }
 
     // Handle instance commands
     if let Some(Commands::Instance(instance_cmd)) = &args.command {
@@ -383,7 +393,7 @@ async fn async_main(args: Args) {
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            let settings = load_settings(args.permission_prompts);
+            let settings = load_settings(args.permission_prompts, args.safe_mode);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -400,7 +410,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            let settings = load_settings(args.permission_prompts);
+            let settings = load_settings(args.permission_prompts, args.safe_mode);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -435,7 +445,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
-            let settings = load_settings(args.permission_prompts);
+            let settings = load_settings(args.permission_prompts, args.safe_mode);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -528,19 +538,26 @@ async fn async_main(args: Args) {
             }
         }
         None => {
+            if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
+                // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
+                eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
+            }
             // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path
             // (AC-044-03), regardless of which code path we take below.
-            if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-                if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(plugin_dir) {
-                    eprintln!("Error: --plugin-dir: {e}");
-                    std::process::exit(1);
+            if !args.safe_mode {
+                if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+                    if let Err(e) = oh_my_omda_agent::plugin::validate_plugin_dir(plugin_dir) {
+                        eprintln!("Error: --plugin-dir: {e}");
+                        std::process::exit(1);
+                    }
                 }
             }
             // FR-045-01/02/03/04, NFR-045-01/02/03: download the plugin archive
             // once here, fail fast on any error (AC-045-02/03), and hand the
             // validated temp file to the interactive loop for loading.
             let mut downloaded_plugin: Option<tempfile::NamedTempFile> = None;
-            if let Some(url) = args.plugin_url.as_deref() {
+            if !args.safe_mode {
+                if let Some(url) = args.plugin_url.as_deref() {
                 match oh_my_omda_agent::plugin::download_plugin_url(url).await {
                     Ok(tmp) => {
                         let path = tmp.path().to_string_lossy().into_owned();
@@ -554,6 +571,7 @@ async fn async_main(args: Args) {
                         eprintln!("Error: --plugin-url: {e}");
                         std::process::exit(1);
                     }
+                }
                 }
             }
             if args.disable_slash_commands {
@@ -622,7 +640,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     println!("Starting interactive session. Type /help for available commands.");
 
     let args = Args::parse();
-    let settings = load_settings(args.permission_prompts);
+    let settings = load_settings(args.permission_prompts, args.safe_mode);
     let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -631,17 +649,21 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     // FR-044-02/03/04: load plugins into the session before entering the loop.
-    if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-        match agent.load_plugin_dir(plugin_dir) {
-            Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
-            Err(e) => {
-                eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
-                std::process::exit(1);
+    // REQ-051 / FR-051-02: plugins are disabled in safe mode.
+    if !args.safe_mode {
+        if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+            match agent.load_plugin_dir(plugin_dir) {
+                Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+                Err(e) => {
+                    eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                    std::process::exit(1);
+                }
             }
         }
     }
     // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
-    if let Some(zip) = plugin_zip {
+    if !args.safe_mode {
+        if let Some(zip) = plugin_zip {
         let path = zip.path().to_string_lossy().into_owned();
         let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
         match agent.load_plugin_dir(&path) {
@@ -653,6 +675,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
         }
         // Extracted files live in the agent-owned temp dir; drop the
         // downloaded archive now.
+        }
     }
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
@@ -660,7 +683,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>) {
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts),
+        load_settings(args.permission_prompts, args.safe_mode),
         subagent_manager,
         agent.clone(),
     );

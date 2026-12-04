@@ -193,6 +193,21 @@ impl ContextSettings {
 }
 
 impl Settings {
+    /// Load settings, honoring safe mode.
+    ///
+    /// In safe mode, **no** custom configuration is read from disk:
+    /// no settings files (`omd.json`/`.claude/settings.json`/`~/.claude/settings.json`,
+    /// `OMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
+    /// Factory defaults are returned, equivalent to a fresh, uncustomized installation.
+    ///
+    /// Outside safe mode this is identical to [`Settings::load`].
+    pub fn load_with_safe_mode(safe_mode: bool) -> Result<Self> {
+        if safe_mode {
+            return Ok(Self::default());
+        }
+        Self::load()
+    }
+
     /// Load settings from the standard locations.
     ///
     /// The locations are, in order of precedence:
@@ -318,6 +333,39 @@ mod tests {
 
         // Invalid value is rejected at the serde layer
         assert!(serde_json::from_str::<Settings>(r#"{"permissions":{"prompts":"bogus"}}"#).is_err());
+    }
+
+    #[test]
+    fn test_safe_mode_ignores_custom_settings_file() {
+        // AC-051-02: a custom settings file on disk must not be applied in safe mode.
+        let dir = std::env::temp_dir().join(format!("omd-safe-mode-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let custom = dir.join("custom-settings.json");
+        std::fs::write(
+            &custom,
+            r#"{"permissions":{"prompts":"deny","allow":[],"deny":["rm"]},"model":{"name":"custom-model","endpoint":"https://example.invalid/v1","api_key":"sk-custom"}}"#,
+        )
+        .unwrap();
+
+        // Sanity check: the custom file is honored in normal mode.
+        // SAFETY: single-threaded test binary section; we restore the var afterwards.
+        unsafe { std::env::set_var("OMD_SETTINGS_FILE", &custom) };
+        let normal = Settings::load_with_safe_mode(false).unwrap();
+        assert_eq!(normal.permissions.prompts, PermissionPrompts::Deny);
+        assert_eq!(normal.model.name, "custom-model");
+
+        // In safe mode the same environment must yield factory defaults.
+        let safe = Settings::load_with_safe_mode(true).unwrap();
+        assert_eq!(safe.permissions.prompts, PermissionPrompts::User);
+        assert_eq!(safe.model.name, "");
+        assert_eq!(safe.model_name(), "moda");
+        assert!(safe.permissions.deny.is_empty());
+        assert!(safe.keybindings.bindings.is_empty());
+        assert!(safe.hooks.hooks.is_empty());
+        assert!(safe.skills.paths.is_empty());
+
+        unsafe { std::env::remove_var("OMD_SETTINGS_FILE") };
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
