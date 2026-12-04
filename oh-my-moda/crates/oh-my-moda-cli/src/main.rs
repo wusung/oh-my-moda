@@ -226,6 +226,9 @@ pub struct Args {
     /// Enable or disable prompt suggestions (default: true)
     #[arg(long, value_name = "VALUE", default_value_t = true, action = clap::ArgAction::Set)]
     prompt_suggestions: bool,
+    /// Replay user messages from stdin to stdout
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    replay_user_messages: bool,
 
     /// Default agent type to use (fallback to "default" if not found)
     #[clap(long)]
@@ -1115,6 +1118,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         }
 
         let input = input.trim();
+        if args.replay_user_messages {
+            println!("{}", input);
+        }
         if input.is_empty() {
             continue;
         }
