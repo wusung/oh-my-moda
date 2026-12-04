@@ -1,1 +1,2 @@
 - SA-006: 新增 `omd agent prompt` 指令，支援 `--label` 選項過濾 agent 名稱（模糊比對），並預設輸出 JSON 格式。
+- SA-006（重作）：依 REQ-006-subagents.md 實作 `--agent`／`--agents`（JSON 字串或檔案、單物件或陣列、同名覆蓋內建）、背景代理建立（UUID、isolation none/worktree/remote）、訊息傳遞與查詢（send_message／get_subagent）、生命週期管理（create/list/get/terminate，terminate 改為標記 Terminated）；註冊 create_subagent／list_subagents／get_subagent／terminate_subagent 四個工具於 Agent 初始化。取代 321c239 的錯誤實作（該 commit 的 `agent-prompt` 指令保留，不受影響）。

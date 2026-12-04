@@ -1,12 +1,11 @@
-use oh_my_omda_model::traits::{Model, Generation};
-use crate::tool::Tool;
+use oh_my_omda_model::traits::Model;
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool};
 use oh_my_omda_config::settings::Settings;
-use crate::AgenticLoop; // Import AgenticLoop from the same crate
+use crate::AgenticLoop;
 use crate::subagent::{SubagentManager, AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use uuid::Uuid;
 use anyhow::Error;
-use async_trait::async_trait;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
@@ -29,12 +28,15 @@ pub struct Agent {
     pub tool_arguments: serde_json::Value,
     /// Custom text to append to the system prompt
     pub system_prompt_append: Option<String>,
+    /// Agent type selected via --agent (None means unset).
+    default_agent_type: Option<String>,
 }
 
 impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = SubagentManager::new(settings.as_ref().clone());
+        let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
         let mut agent = Self {
             model,
@@ -45,10 +47,34 @@ impl Agent {
             claude_md_content: None,
             tool_arguments: serde_json::Value::Null,
             system_prompt_append: None,
+            default_agent_type: None,
         };
         agent.register_builtin_agent_types();
+        // Register background-subagent management tools (REQ-006).
+        agent.register_tool(CreateSubagentTool::new(shared_manager.clone()));
+        agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
+        agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
+        agent.register_tool(TerminateSubagentTool::new(shared_manager));
         agent.load_claude_md();
         agent
+    }
+
+    /// Return the resolved default agent type (after FR-001 fallback resolution), if set.
+    pub fn default_agent_type(&self) -> Option<&str> {
+        self.default_agent_type.as_deref()
+    }
+
+    /// Set the default agent type (from `--agent`). If the requested type is not
+    /// registered, falls back to "default" per FR-001.
+    pub fn set_default_agent_type(&mut self, agent_type: Option<String>) {
+        self.default_agent_type = agent_type.map(|name| {
+            if self.subagent_manager.get_agent_type(&name).is_some() {
+                name
+            } else {
+                eprintln!("Warning: agent type '{}' not found, falling back to 'default'", name);
+                "default".to_string()
+            }
+        });
     }
 
     /// Forward a prompt to a subagent and return the result.
@@ -170,12 +196,22 @@ impl Agent {
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         let mut loop_ = AgenticLoop::new(self.model.clone(), self.tools.clone(), self.settings.clone());
 
-        // Append system prompt if specified
-        let final_prompt = if let Some(append_text) = &self.system_prompt_append {
-            format!("{}\n\n---\n{}", prompt, append_text)
-        } else {
-            prompt
-        };
+        // Prepend the selected agent type's system prompt (FR-001), if any.
+        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
+            self.subagent_manager.get_agent_type(name).map(|at| {
+                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+            })
+        });
+
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(block) = agent_type_block {
+            parts.push(block);
+        }
+        parts.push(prompt);
+        if let Some(append_text) = &self.system_prompt_append {
+            parts.push(format!("---\n{}", append_text));
+        }
+        let final_prompt = parts.join("\n\n");
 
         let result = loop_.run(final_prompt, arguments).await;
         result

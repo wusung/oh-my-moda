@@ -4,6 +4,8 @@ use oh_my_omda_agent::slash_commands::SlashCommandHandler;
 use oh_my_omda_config::settings::Settings;
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
+use oh_my_omda_agent::subagent::IsolationMode;
+use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
@@ -53,6 +55,44 @@ struct AgentPromptArgs {
     json: bool,
 }
 
+#[derive(Debug, clap::Subcommand)]
+enum SubagentCommands {
+    /// Create a new subagent
+    Create {
+        /// Agent type to create
+        #[clap(long)]
+        agent: String,
+        /// Isolation mode (none, worktree, remote)
+        #[clap(long, default_value = "none")]
+        isolation: String,
+        /// JSON string or file path containing custom agent types
+        #[clap(long)]
+        agents: Option<String>,
+        /// Treat --agents as a file path
+        #[clap(long, action = clap::ArgAction::SetTrue)]
+        agents_file: bool,
+    },
+    /// List all active subagents
+    List,
+    /// Get status of a subagent
+    Status {
+        /// UUID of the subagent
+        uuid: String,
+    },
+    /// Terminate a subagent
+    Terminate {
+        /// UUID of the subagent
+        uuid: String,
+    },
+    /// Send a message to a subagent
+    Send {
+        /// UUID of the subagent
+        uuid: String,
+        /// Message to send
+        message: String,
+    },
+}
+
 #[derive(Debug, clap::Parser)]
 #[command(author, version, about, long_about = None)]
 struct Args {
@@ -82,6 +122,18 @@ struct Args {
     /// Run in background mode (daemon)
     #[arg(short = 'b', long)]
     background: bool,
+
+    /// Default agent type to use (fallback to "default" if not found)
+    #[clap(long)]
+    agent: Option<String>,
+
+    /// JSON string or file path containing custom agent types
+    #[clap(long)]
+    agents: Option<String>,
+
+    /// Treat --agents as a file path
+    #[clap(long, action = clap::ArgAction::SetTrue)]
+    agents_file: bool,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -99,6 +151,9 @@ enum Commands {
     },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
+    /// Manage subagents
+    #[command(subcommand)]
+    Subagent(SubagentCommands),
 }
 
 fn main() {
@@ -168,6 +223,7 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, Arc::new(settings));
+            agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
 
             let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
@@ -183,7 +239,15 @@ async fn async_main(args: Args) {
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, Arc::new(settings));
+            agent.set_default_agent_type(args.agent.clone());
             agent.system_prompt_append = args.append_system_prompt;
+
+            // Load custom agent types from --agents
+            if let Some(agents_input) = &args.agents {
+                if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+                    eprintln!("Warning: failed to load agent types: {}", e);
+                }
+            }
 
             let _metadata = agent_prompt_args.metadata.as_ref().map(|s| serde_json::from_str::<serde_json::Value>(s).unwrap_or_else(|_| serde_json::json!({})));
             let agent_types = agent.subagent_manager.list_agent_types();
@@ -200,6 +264,98 @@ async fn async_main(args: Args) {
             } else {
                 for agent_type in filtered_agents {
                     println!("- {}", agent_type.name);
+                }
+            }
+        }
+        Some(Commands::Subagent(subagent_cmd)) => {
+            let settings = Settings::load().expect("Failed to load settings");
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let api_key = settings.model_api_key();
+            let model = Arc::new(ModaModel::new(endpoint, api_key));
+            let mut agent = Agent::new(model, Arc::new(settings));
+            agent.set_default_agent_type(args.agent.clone());
+            agent.system_prompt_append = args.append_system_prompt;
+
+            // Load custom agent types from --agents
+            if let Some(agents_input) = &args.agents {
+                if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+                    eprintln!("Warning: failed to load agent types: {}", e);
+                }
+            }
+
+            match subagent_cmd {
+                SubagentCommands::Create { agent: agent_type, isolation, agents, agents_file } => {
+                    // Load additional agent types if provided
+                    if let Some(agents_input) = agents {
+                        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(&agents_input, agents_file) {
+                            eprintln!("Warning: failed to load agent types: {}", e);
+                        }
+                    }
+
+                    let isolation_mode = match isolation.as_str() {
+                        "none" => IsolationMode::None,
+                        "worktree" => IsolationMode::Worktree,
+                        "remote" => IsolationMode::Remote,
+                        _ => {
+                            eprintln!("Invalid isolation mode: {}, defaulting to 'none'", isolation);
+                            IsolationMode::None
+                        }
+                    };
+
+                    match agent.subagent_manager.create_subagent(&agent_type, Some(isolation_mode)) {
+                        Ok(subagent_id) => println!("Created subagent: {}", subagent_id),
+                        Err(e) => eprintln!("Error: {}", e),
+                    }
+                }
+                SubagentCommands::List => {
+                    let subagents = agent.subagent_manager.list_subagents();
+                    if subagents.is_empty() {
+                        println!("No active subagents.");
+                    } else {
+                        println!("Active subagents:");
+                        for subagent in subagents {
+                            println!("- {}: {} (isolation: {:?}, status: {:?})", subagent.id, subagent.agent_type, subagent.isolation, subagent.status);
+                        }
+                    }
+                }
+                SubagentCommands::Status { uuid } => {
+                    match Uuid::parse_str(&uuid) {
+                        Ok(id) => {
+                            if let Some(subagent) = agent.subagent_manager.get_subagent(&id) {
+                                println!("Subagent {}:", id);
+                                println!("- Type: {}", subagent.agent_type);
+                                println!("- Isolation: {:?}", subagent.isolation);
+                                println!("- Status: {:?}", subagent.status);
+                            } else {
+                                eprintln!("Subagent not found: {}", id);
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid UUID: {}", e),
+                    }
+                }
+                SubagentCommands::Terminate { uuid } => {
+                    match Uuid::parse_str(&uuid) {
+                        Ok(id) => {
+                            if let Err(e) = agent.subagent_manager.terminate_subagent(&id) {
+                                eprintln!("Error: {}", e);
+                            } else {
+                                println!("Terminated subagent: {}", id);
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid UUID: {}", e),
+                    }
+                }
+                SubagentCommands::Send { uuid, message } => {
+                    match Uuid::parse_str(&uuid) {
+                        Ok(id) => {
+                            if let Err(e) = agent.subagent_manager.send_message(&id, &message) {
+                                eprintln!("Error: {}", e);
+                            } else {
+                                println!("Message sent to subagent: {}", id);
+                            }
+                        }
+                        Err(e) => eprintln!("Invalid UUID: {}", e),
+                    }
                 }
             }
         }
@@ -239,6 +395,7 @@ async fn interactive_loop() {
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, Arc::new(settings));
+    agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
