@@ -220,11 +220,94 @@ struct Args {
     /// Dry-run mode: simulate MCP server execution without actually running commands
     #[arg(long, action = clap::ArgAction::SetTrue)]
     dry_run: bool,
+
+    /// Create a git worktree for this session and run inside it.
+    /// Optionally takes a name; if omitted, a unique name is auto-generated.
+    #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
+    worktree: Option<Option<String>>,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
 fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
     PermissionPrompts::from_str_value(s)
+}
+
+/// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
+/// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
+fn validate_worktree_name(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("worktree name must not be empty".to_string());
+    }
+    if name.len() > 64 {
+        return Err(format!("worktree name '{}' is too long (max 64 chars)", name));
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    {
+        return Err(format!(
+            "invalid worktree name '{}': only ASCII letters, digits, '-', '_' and '.' are allowed",
+            name
+        ));
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        return Err(format!("invalid worktree name '{}': must not start or end with '.'", name));
+    }
+    if name.contains("..") {
+        return Err(format!("invalid worktree name '{}': must not contain '..'", name));
+    }
+    if name.ends_with(".lock") {
+        return Err(format!("invalid worktree name '{}': must not end with '.lock'", name));
+    }
+    Ok(())
+}
+
+/// REQ-055 / FR-055-01..04, NFR-055-02/03: create a git worktree for this session.
+/// The worktree is placed at `<repo-root>/.omd-worktrees/<name>` on a new branch
+/// named after `<name>`. On success the process cwd is switched into the worktree.
+fn setup_worktree(requested: Option<String>) -> Result<std::path::PathBuf, String> {
+    let out = std::process::Command::new("git")
+        .args(["rev-parse", "--show-toplevel"])
+        .output()
+        .map_err(|e| format!("--worktree requires git, but failed to execute it: {}", e))?;
+    if !out.status.success() {
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        return Err(format!(
+            "--worktree requires a git repository (current directory is not inside one): {}",
+            stderr.trim()
+        ));
+    }
+    let repo_root = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string());
+
+    let name = match requested {
+        Some(n) => {
+            validate_worktree_name(&n)?;
+            n
+        }
+        None => format!("omd-{}", &Uuid::new_v4().simple().to_string()[..8]),
+    };
+
+    let wt_path = repo_root.join(".omd-worktrees").join(&name);
+    let status = std::process::Command::new("git")
+        .arg("worktree")
+        .arg("add")
+        .arg("-b")
+        .arg(&name)
+        .arg(&wt_path)
+        .current_dir(&repo_root)
+        .status()
+        .map_err(|e| format!("failed to execute 'git worktree add': {}", e))?;
+    if !status.success() {
+        return Err(format!(
+            "'git worktree add' failed for '{}' (branch '{}' or path may already exist)",
+            wt_path.display(),
+            name
+        ));
+    }
+    std::env::set_current_dir(&wt_path)
+        .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    eprintln!("Created worktree '{}' at {}", name, wt_path.display());
+    Ok(wt_path)
 }
 
 /// Check for --restricted and --dry-run mutual exclusion.
@@ -332,6 +415,16 @@ enum InstanceCommands {
 
 fn main() {
     let args = Args::parse();
+
+    // REQ-055 / FR-055-02..04: create the session worktree before any other
+    // work so every subsequent path (background daemon, --print, interactive)
+    // runs with cwd inside the new worktree.
+    if args.worktree.is_some() {
+        if let Err(e) = setup_worktree(args.worktree.clone().flatten()) {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
 
     // REQ-051 / AC-051-04: always indicate when running in safe mode.
     if args.safe_mode {
