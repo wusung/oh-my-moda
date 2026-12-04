@@ -20,3 +20,15 @@
 # 驗收條件（可測試）
 - AC-033-01：執行 `omd --environment test-env --print "test"` 時，系統應在輸出中包含 `Using environment: test-env` 並正常執行後續指令。
 - AC-033-02：執行 `omd --environment unknown --print "test"` 時，系統應回報 `Error: environment "unknown" not found` 並以非零退出碼結束。
+
+# 相依
+- 雲端環境管理 API（建立／切換／查詢自建環境）
+- 驗證與憑證管理（environment 存取權限）
+
+# 建議里程碑
+M1 — 自建環境為部署與測試關鍵路徑，建議早期實作
+
+# 開放問題
+- 環境不存在時的預設行為（報錯退出 vs 自動建立）？
+- 是否需要 `--environment` 的離線／本地 mock 模式以利 CI？
+- 環境 ID 的格式與驗證規則為何？

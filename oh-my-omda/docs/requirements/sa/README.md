@@ -20,7 +20,7 @@
 | 自訂存取目錄 (--add-dir) | 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作自訂存取目錄機地） | M1 | REQ-015-add-dir |
 | 啟動時檔案下載 (--file) | `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-omda 目前未實作啟動時檔案下載選項） | M1 | REQ-037-file |
 | 內建工具選擇 (--tools) | 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作內建工具選擇機地） | M1 | REQ-016-tools |
-| 偵錯模式 (--debug) | 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作偵錯模式地） | M1 | REQ-017-debug |
+| 偵錯模式 (--debug) | 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作偵錯模式地） | M1 | REQ-016-debug |
 | 偵錯日誌檔案 (--debug-file) | 基於 `claude --help` 顯得的 `--debug-file <path>` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作偵錯日誌檔案選項） | M1 | REQ-032-debug-file |
 | 詳細輸出 (--verbose) | 基於 `claude --help` 顯得的 `--verbose` 選項【來源: claude --help】 | 未實作（oh-my-omda 目前未實作詳細輸出機地） | M1 | REQ-018-verbose |
 | 允許危險地跳過權限檢查 (--allow-dangerously-skip-permissions, --dangerously-skip-permissions) | 基於 `claude --help` 顯得的兩個相關選項【來源: claude --heat】 | 未實作（oh-my-omda 目前未實作危險權限跳過機地） | M1 | REQ-019-allow-dangerously-skip-permissions |
@@ -57,4 +57,18 @@
 | w, --worktree [name] | Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 | REQ-055-worktree |
 | --name <name> | Set a display name for this session【來源: claude --help】 | 未實作 | M2 | REQ-056-session-name |
 | -v, --version | Output the version number【來源: claude --help】 | 未實作 | M0 | REQ-059-version |
-| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview |
+| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview || 模型選擇 (--model，與 REQ-029-model 重複) | `omd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 | REQ-013-model-selection |
+| 採樣溫度 (--temperature) | `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 | REQ-014-temperature |
+| 最大 token 數 (--max-tokens) | `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 | REQ-015-max-tokens |
+| 執行模式 (-r / --run) | `omd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 | REQ-016-run |
+| 停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複) | `omd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 | REQ-018-disable-slash-commands |
+| JSON Schema 驗證 (--json-schema) | `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 | REQ-019-json-schema |
+| 互動模式 (--interactive) | `omd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 | REQ-020-interactive |
+| 啟動下載 (--startup-download) | `omd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 | REQ-021-startup-download |
+| 設定檔 (-c / --config) | `omd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 | REQ-022-config |
+| 螢幕閱讀器模式 (--ax-screen-reader，與 REQ-020-ax_screen_reader 重複) | `omd --help` 顯示 `--ax-screen-reader` 選項 {: .claude-help} | 未實作 | M1 | REQ-023-ax-screen-reader |
+| 背景模式 (--background) | `claude --help` 顯示 `--background` 選項 {: .claude-help} | 未實作 | M1 | REQ-036-background |
+| Fork Session (--fork-id) | `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 | REQ-038-fork-session |
+| 從 PR 恢復會話 (--from-pr) | `claude --help` 顯示 `--from-pr <value>` 選項 {: .claude-help} | 未實作 | M2 | REQ-040-from-pr |
+| 指定會話 ID (--session-id) | `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 | REQ-042-session-id |
+| 工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複) | `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 | REQ-070-allowed-tools |
