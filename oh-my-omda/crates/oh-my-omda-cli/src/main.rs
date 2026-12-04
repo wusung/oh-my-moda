@@ -4,6 +4,7 @@ use oh_my_omda_agent::slash_commands::SlashCommandHandler;
 use oh_my_omda_config::settings::{PermissionPrompts, Settings};
 use oh_my_omda_model::moda::ModaModel;
 use oh_my_omda_cli::filter::filter_by_label;
+use oh_my_omda_cli::session::{SessionError, SessionStore};
 use oh_my_omda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
@@ -160,6 +161,10 @@ struct Args {
     #[arg(long)]
     from_pr: Option<String>,
 
+    /// Use a specific session ID (UUID). If it does not exist, a new session is created with that ID.
+    #[arg(long, value_name = "UUID")]
+    session_id: Option<String>,
+
     /// Run in background mode (daemon)
     #[arg(short = 'b', long)]
     background: bool,
@@ -274,6 +279,36 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // Resolve --session-id before doing any work: validate the UUID, then
+    // load or create the session record. Validation errors abort startup.
+    if let Some(raw) = args.session_id.as_deref() {
+        match SessionStore::parse_id(raw) {
+            Ok(id) => {
+                let store = SessionStore::with_default_dir();
+                match store.load_or_create(id) {
+                    Ok((record, created)) => {
+                        if created {
+                            eprintln!("Session: {} (created)", record.id);
+                        } else {
+                            eprintln!("Session: {} (loaded)", record.id);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Error: {}", e);
+                        std::process::exit(1);
+                    }
+                }
+            }
+            Err(SessionError::InvalidUuid(_)) => {
+                eprintln!("Error: --session-id must be a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000), got '{}'", raw);
+                std::process::exit(2);
+            }
+            Err(e) => {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
 
     match args.command {
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
