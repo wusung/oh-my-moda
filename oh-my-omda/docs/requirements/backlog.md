@@ -96,6 +96,7 @@
 | SA-088 | Import command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-068-import-command.md |
 | SA-089 | Purge command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-069-purge-command.md |
 | SA-090 | Setup token command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-setup-token-command.md |
+| SA-091 | Forward subagent text (stream-json) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-071-forward-subagent-text.md |
 | T-013 | SA role in agents (define SA responsibilities) | Done | Medium | lead (flow line) | Update AGENTS.md: SA self-driven, studies Claude Code, notifies PM on REQ completion |
 | T-020 | Write push rules into AGENTS.md | Done | Medium | lead (flow line) → qa-1 (execution) | Document push mechanism: PM updates backlog → prompt lead/lead-2 → lead assigns/verifies → SA self-driven notifies PM → PM sorts → prompts lead; includes SA self-driven rule |
 | T-015 | Stuck tab sweep | Done | - | lead (flow line) | Implemented stuck tab detection script at scripts/stuck_tab_detection.sh per AGENTS.md §7
