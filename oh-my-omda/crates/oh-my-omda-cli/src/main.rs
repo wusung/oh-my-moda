@@ -7,7 +7,6 @@ use oh_my_omda_cli::filter::filter_by_label;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Write};
-use tokio::sync::Mutex;
 
 mod startup;
 use startup::download_startup_file;
@@ -220,34 +219,8 @@ async fn async_main(args: Args) {
                 println!("{}", text);
                 std::process::exit(0);
             } else if args.interactive {
-                // 進入互動模式
-                println!("Interactive mode. Type 'exit' to quit.");
-                let mut rl = rustyline::DefaultEditor::new().expect("Failed to initialize readline");
-                loop {
-                    let readline = rl.readline(">> ");
-                    match readline {
-                        Ok(line) => {
-                            let line = line.trim();
-                            if line == "exit" {
-                                println!("Exiting interactive mode.");
-                                std::process::exit(0);
-                            }
-                            // 執行指令邏輯（簡化示範：echo）
-                            println!("test");
-                        }
-                        Err(rustyline::error::ReadlineError::Interrupted) => {
-                            println!("\nUse 'exit' to quit.");
-                        }
-                        Err(rustyline::error::ReadlineError::Eof) => {
-                            println!("\nExiting interactive mode.");
-                            std::process::exit(0);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                }
+                // Interactive mode with slash-command support (REQ-003/REQ-007).
+                interactive_loop().await;
             } else {
                 println!("Hello, omda!");
                 let _ = Args::command().print_help();

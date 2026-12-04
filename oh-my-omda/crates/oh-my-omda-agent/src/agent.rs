@@ -35,7 +35,7 @@ impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = SubagentManager::new(settings.as_ref().clone());
-        let skill_manager = SkillManager::new(settings.skills.clone(), settings.clone(), Arc::new(subagent_manager.clone()));
+        let skill_manager = SkillManager::new(settings.skills.clone());
         let mut agent = Self {
             model,
             tools: HashMap::new(),
@@ -190,20 +190,12 @@ impl Agent {
 
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
-        // Create a temporary skill manager with the same configuration
-        let mut skill_manager = SkillManager::new(
-            self.skill_manager.config.clone(),
-            self.settings.clone(),
-            Arc::new(self.subagent_manager.clone()),
-        );
-
-        // Run the command with the temporary skill manager
+        // Swap the skill manager out so `handle_slash_command` can borrow `&mut self`,
+        // then swap it back so loaded skills persist across commands.
+        let config = self.skill_manager.config.clone();
+        let mut skill_manager = std::mem::replace(&mut self.skill_manager, SkillManager::new(config));
         let result = skill_manager.handle_slash_command(input, self).await;
-
-        // Replace the original skill manager with the temporary one
-        // This preserves any updated loaded skills
         self.skill_manager = skill_manager;
-
         result
     }
 
