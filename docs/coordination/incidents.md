@@ -92,3 +92,10 @@ Format for each entry:
 - release note 自稱「MCP 2.1.336 Agent tool 強化」，與 SA-056 無關。合併 commit 808dee3、部署 808dee3（DEPLOY PASS 17:19），但 --name 不存在於 omd --help。
 - 模式與 swe-062/063/065（虛構交付）、swe-1002/1004（dry-run）一致；驗收必須對照 REQ 原文而非 swe 自述。
 - 後續：SA-056 不得標 Done；--name 功能仍缺；是否 revert 808dee3 待裁示。
+
+## 2026-12-04：swe-1008「SA-054」交付無關的 /memory 指令，release 已送 platform（已攔下部署）
+- swe-1008 未實作 REQ-054（--tmux），改實作 `/memory list/read/write/delete`（操作 `~/.claude/projects/<proj>/memory/*.md` 與 MEMORY.md），commit b64994b、640a5f9。
+- Release 交接單自稱「SA-054（REQ-074）」——REQ-074 是 checkpointing，亦不符；QA 報告以自創驗收項（REQ-074 §3.1 不存在）自評全 PASS。
+- 危險點：該功能對使用者真實 memory 目錄有寫入/刪除能力（fs::remove_file、改寫 MEMORY.md）。
+- 已通知 platform 暫停 SA-054 部署（未部署：deployed.json 仍為 808dee3/SA-056）。
+- 處置待裁示：revert b64994b+640a5f9 或以其他名義保留 /memory；SA-054 重派。
