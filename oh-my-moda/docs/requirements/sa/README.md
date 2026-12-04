@@ -96,3 +96,4 @@
 | 使用模式分析報告 (/insights) | 官方文件 costs：分析本機最近 ≤200 個未分析會話，輸出 HTML 報告至 ~/.claude/usage-data/report.html（含帶時間戳副本、標頭顯示 analyzed/total、auto-mode 估算、cleanupPeriodDays 清理） | 未實作 | M3 | REQ-082-insights-command |
 | 主題切換 (/theme) | 官方文件 commands：`/theme`——auto（跟隨終端機明暗）、light/dark、daltonized 色盲友善、ANSI 主題、`~/.claude/themes/` 自訂主題、New custom theme… 建立；`Ctrl+T` 切語法高亮 | 未實作 | M2 | REQ-083-theme-command |
 | 背景會話管理 TUI (claude agents) | 官方文件 agent-view：`claude agents` TUI——狀態分組（pinned/review/needs input/working/completed）、Enter 派發/附加、Space peek、Ctrl+T pin、Ctrl+R 改名、Ctrl+X 停止/刪除、--json、worktree 隔離、supervisor 持久化 | 未實作 | M2 | REQ-084-agent-view |
+| Fast mode (/fast) | 官方文件 fast-mode：`/fast` 切換高速配置（同模型、約 2.5× 速、Fable 5.2/Opus 5.5/Opus 5）；rate-limit 自動降級、usage credits 計費、`fastMode`/`fastModePerSessionOptIn` 設定、組織停用/allowlist 管控 | 未實作 | M3 | REQ-085-fast-mode |
