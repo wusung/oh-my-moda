@@ -1,8 +1,10 @@
-use crate::subagent::{IsolationMode, SubagentManager};
+use crate::subagent::IsolationMode;
+use crate::subagent::SubagentManager;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use oh_my_moda_config::settings::Settings;
+use clap;
 
 /// Represents a background session
 #[derive(Debug, Clone)]
@@ -104,8 +106,7 @@ impl SessionManager {
 
     /// List all background sessions
     pub fn list_sessions(&self) -> Vec<BackgroundSession> {
-        let sessions = self.sessions.lock().map_err(|_| "lock poisoned");
-        match sessions {
+        match self.sessions.lock() {
             Ok(guard) => guard.values().cloned().collect(),
             Err(_) => Vec::new(),
         }
@@ -113,8 +114,7 @@ impl SessionManager {
 
     /// Get a specific session by ID
     pub fn get_session(&self, id: &Uuid) -> Option<BackgroundSession> {
-        let sessions = self.sessions.lock().map_err(|_| "lock poisoned");
-        match sessions {
+        match self.sessions.lock() {
             Ok(guard) => guard.get(id).cloned(),
             Err(_) => None,
         }
@@ -226,10 +226,14 @@ impl SessionManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use oh_my_moda_config::settings::Settings;
+    use std::sync::Arc;
 
     #[test]
     fn test_session_creation() {
-        let manager = SessionManager::new();
+        let settings = Settings::default();
+        let subagent_manager = Arc::new(SubagentManager::new(settings));
+        let manager = SessionManager::new(subagent_manager);
         let id = manager.create_session(
             Some("test-session".to_string()),
             "default",
@@ -244,7 +248,9 @@ mod tests {
 
     #[test]
     fn test_session_listing() {
-        let manager = SessionManager::new();
+        let settings = Settings::default();
+        let subagent_manager = Arc::new(SubagentManager::new(settings));
+        let manager = SessionManager::new(subagent_manager);
         let _ = manager.create_session(Some("session1".to_string()), "default", None).unwrap();
         let _ = manager.create_session(Some("session2".to_string()), "default", None).unwrap();
 
@@ -254,7 +260,9 @@ mod tests {
 
     #[test]
     fn test_session_attach() {
-        let manager = SessionManager::new();
+        let settings = Settings::default();
+        let subagent_manager = Arc::new(SubagentManager::new(settings));
+        let manager = SessionManager::new(subagent_manager);
         let id = manager.create_session(None, "default", None).unwrap();
 
         let result = manager.attach_session(&id);
@@ -266,7 +274,9 @@ mod tests {
 
     #[test]
     fn test_session_stop() {
-        let manager = SessionManager::new();
+        let settings = Settings::default();
+        let subagent_manager = Arc::new(SubagentManager::new(settings));
+        let manager = SessionManager::new(subagent_manager);
         let id = manager.create_session(None, "default", None).unwrap();
 
         let result = manager.stop_session(&id);
@@ -278,7 +288,9 @@ mod tests {
 
     #[test]
     fn test_session_remove() {
-        let manager = SessionManager::new();
+        let settings = Settings::default();
+        let subagent_manager = Arc::new(SubagentManager::new(settings));
+        let manager = SessionManager::new(subagent_manager);
         let id = manager.create_session(None, "default", None).unwrap();
 
         let result = manager.remove_session(&id);
@@ -287,4 +299,49 @@ mod tests {
         let session = manager.get_session(&id);
         assert!(session.is_none());
     }
+}
+
+/// Commands for session management.
+#[derive(Debug, clap::Subcommand)]
+pub enum SessionCommands {
+    /// List all background sessions
+    List,
+    /// Attach to a background session
+    Attach {
+        /// UUID of the session to attach to
+        id: String,
+    },
+    /// Get logs for a background session
+    Logs {
+        /// UUID of the session
+        id: String,
+    },
+    /// Stop a background session
+    Stop {
+        /// UUID of the session to stop
+        id: String,
+    },
+    /// Kill a background session (terminate it)
+    Kill {
+        /// UUID of the session to kill
+        id: String,
+    },
+    /// Remove a background session completely
+    Rm {
+        /// UUID of the session to remove
+        id: String,
+    },
+    /// Respawn all stopped sessions
+    Respawn,
+    /// Respawn a specific stopped session
+    RespawnOne {
+        /// UUID of the session to respawn
+        id: String,
+    },
+    /// Create a new background session
+    Create {
+        /// Optional name for the session
+        #[clap(long)]
+        name: Option<String>,
+    },
 }

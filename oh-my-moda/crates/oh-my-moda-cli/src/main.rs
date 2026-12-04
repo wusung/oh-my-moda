@@ -6,14 +6,13 @@ use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
-use oh_my_moda_cli::memory::{MemoryCommand, ReadArgs, WriteArgs, DeleteArgs};
+use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::session::{SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, Read, Write};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
 /// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
@@ -973,7 +972,7 @@ async fn async_main(args: Args) {
             }
 
             // Import session management functions
-            use oh_my_moda_agent::session::{SessionManager, SessionStatus};
+            use oh_my_moda_agent::session::{SessionManager, SessionCommands};
             use std::collections::HashMap;
             use std::sync::{Mutex, Arc};
 
@@ -1073,6 +1072,12 @@ async fn async_main(args: Args) {
                             }
                         }
                         Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Create { name } => {
+                    match session_manager.create_session(name, "default", None) {
+                        Ok(id) => println!("Created session: {}", id),
+                        Err(e) => eprintln!("Failed to create session: {}", e),
                     }
                 }
             }
