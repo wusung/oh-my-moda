@@ -51,7 +51,7 @@
 | SA-034 | sa | Maximum budget | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-034-max-budget.md |
 | SA-035 | sa | Agent specification | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-035-agent.md |
 | SA-036 | sa | Background mode | Done | Medium | lead (flow line) | 實作 --background double-fork daemon（merged 531f805；deployed e905b2d，DEPLOY PASS）；QA/測試報告見 docs/qa/SA-036.md、docs/test-reports/SA-036.md；PM 驗收 PASS 2026-12-04（omd @ a153fcc，AC-036-01/02 黑箱通過；見 docs/acceptance/SA-036.md） |
-| SA-037 | sa | Startup file download | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-037-file.md |
+| SA-037 | sa | Startup file download | Redo | Medium | lead (flow line) | PM 驗收 FAIL 2026-12-04（docs/acceptance/SA-037.md）：REQ-037 的 `--file <file_id>:<relative_path>` 從未實作；部署版 omd @ a153fcc 無 `--file`（`unexpected argument`，exit 2）；實作僅 `--startup-download`（寫死 rust-lang PNG + SHA256 → ~/.omd/startup/），無 file_id 解析、無相對路徑、無 `Error loading file spec:` 錯誤路徑。REQ 建立與 Done 同 commit（bb76e49）；swe-32 QA 自認未測試；swe-32 編造輸出紀錄見 e499ac9。須整體重做 |
 | SA-038 | sa | Fork session | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-038-fork-session.md |
 | SA-039 | sa | Forward subagent text | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-039-forward-subagent-text.md |
 | SA-040 | sa | From PR | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-040-from-pr.md (merged 78e53cd；deployed omd @ df84a0a，2026-12-04 15:21) |
