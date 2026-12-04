@@ -43,6 +43,9 @@ async fn lookup_session_by_pr(pr_identifier: &str) -> Option<String> {
 mod startup;
 use startup::download_startup_file;
 
+mod ide;
+use ide::handle_ide_mode;
+
 #[derive(Debug, clap::Args)]
 struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -148,6 +151,10 @@ struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     append_system_prompt: Option<String>,
+
+    /// Enable IDE integration mode
+    #[arg(long)]
+    ide: bool,
 
     /// Restore session from a Pull Request identifier (number or URL)
     #[arg(long)]
@@ -408,6 +415,13 @@ async fn async_main(args: Args) {
             } else if let Some(pr_identifier) = args.from_pr {
                 // Handle --from-pr
                 handle_from_pr(pr_identifier, args.print).await;
+            } else if args.ide {
+                // Handle --ide
+                if let Some(text) = args.print {
+                    handle_ide_mode(text).await;
+                } else {
+                    handle_ide_mode("Hello from IDE mode!".to_string()).await;
+                }
             } else if let Some(text) = args.print {
                 println!("{}", text);
                 std::process::exit(0);
