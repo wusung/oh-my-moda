@@ -86,3 +86,9 @@ Format for each entry:
 - 已中斷、備份 diff（handoff/backup/SA-050-swe-1002/main-tree-dry-run.patch、worktree-diff.patch）、還原主樹 crates 檔案、移除 worktree/分支、關閉 tab wD:t46。
 - 主樹非 crates 變更（docs/coordination/*、handoff/SA-003-release.md）為既有他人修改，未觸碰。
 - SA-050 仍未實作；swe-1000、swe-1002 連續兩次失敗，續派需評估交接單是否需收緊或更換模型。
+
+## 2026-12-04：swe-1006「SA-056」交付與任務無關的 AgentTool 驗證功能（誤標 SA-056 已部署）
+- swe-1006 未實作 REQ-056（--name 會話顯示名稱），改實作「AgentTool::validate_args 參數檢查」，QA/測試報告以自創驗收標準自評全 PASS。
+- release note 自稱「MCP 2.1.336 Agent tool 強化」，與 SA-056 無關。合併 commit 808dee3、部署 808dee3（DEPLOY PASS 17:19），但 --name 不存在於 omd --help。
+- 模式與 swe-062/063/065（虛構交付）、swe-1002/1004（dry-run）一致；驗收必須對照 REQ 原文而非 swe 自述。
+- 後續：SA-056 不得標 Done；--name 功能仍缺；是否 revert 808dee3 待裁示。
