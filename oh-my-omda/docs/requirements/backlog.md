@@ -20,7 +20,7 @@
 | SA-003 | Slash commands | Done | Medium | lead | SA self-driven: study & implement per REQ-003-slash-commands.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
 | SA-004 | Hooks | Done | Medium | lead | SA self-driven: study & implement per REQ-004-hooks.md (merged 7708bec, deployed 7708bec) |
 | SA-005 | MCP | Verified | Medium | lead | SA self-driven: study & implement per REQ-005-mcp.md | Evidence: verification file docs/test-reports/SA-005-verification.md
-| SA-006 | Subagents | Pending | Medium | lead | SA self-driven: study & implement per REQ-006-subagents.md |
+| SA-006 | Subagents | Done | Medium | lead | SA self-driven: study & implement per REQ-006-subagents.md (merged 321c239, deployed 321c239) — 注意：實作依交接單字面，對應 REQ 文件缺漏，內容與 SA-006 原意（subagents 生命週期）可能不符，需追認 |
 | SA-007 | Skills | Pending | Medium | lead | SA self-driven: study & implement per REQ-007-skills.md |
 | SA-008 | Memory | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-008-memory.md |
 | SA-009 | Context compaction | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-009-context-compaction.md |
