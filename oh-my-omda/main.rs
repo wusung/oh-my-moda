@@ -3,8 +3,12 @@ use oh_my_omda_agent::agent::Agent;
 use oh_my_omda_agent::tool::{BashTool, FsTool};
 use oh_my_omda_config::settings::Settings;
 use oh_my_omda_model::moda::ModaModel;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use tokio;
+use crate::remote_control::{RemoteControlServer, RemoteControlClient};
+
+mod remote_control;
 
 /// omd - A Rust implementation of Claude Code connected to moda model
 #[derive(Parser, Debug)]
@@ -17,6 +21,14 @@ struct Args {
     /// Show configuration
     #[arg(short, long)]
     config: bool,
+
+    /// Enable remote control server
+    #[arg(long, value_name = "NAME", num_args = 0..=1, require_equals = true, default_missing_value = "default")]
+    remote_control: Option<String>,
+
+    /// Remote control client: connect to server
+    #[arg(long, value_name = "SERVER_IP")]
+    remote_control_client: Option<String>,
 }
 
 #[tokio::main]
@@ -25,6 +37,32 @@ async fn main() {
 
     if args.config {
         println!("Configuration placeholder");
+        return;
+    }
+
+    // Handle remote control server
+    if let Some(session_name) = args.remote_control {
+        let bind_addr: SocketAddr = "0.0.0.0:15001".parse()
+            .expect("Invalid bind address");
+        let authorized_keys = vec!["test-key".to_string()]; // In real implementation, load from config
+        let server = RemoteControlServer::new(bind_addr, authorized_keys, session_name).await
+            .expect("Failed to start remote control server");
+
+        // Run server in background
+        tokio::spawn(async move {
+            if let Err(e) = server.run().await {
+                eprintln!("Remote control server error: {}", e);
+            }
+        });
+    }
+
+    // Handle remote control client
+    if let Some(server_ip) = args.remote_control_client {
+        let client = RemoteControlClient::new(format!("{}:15001", server_ip));
+        if let Err(e) = client.connect().await {
+            eprintln!("Remote control client error: {}", e);
+            std::process::exit(1);
+        }
         return;
     }
 

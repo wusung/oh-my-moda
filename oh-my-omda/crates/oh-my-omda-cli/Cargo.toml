@@ -14,8 +14,8 @@ oh-my-omda-model  = { path = "../oh-my-omda-model" }
 oh-my-omda-agent  = { path = "../oh-my-omda-agent" }
 oh-my-omda-ui     = { path = "../oh-my-omda-ui" }
 oh-my-omda-hooks  = { path = "../oh-my-omda-hooks" }
-clap = { workspace = true }
-tokio = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["full"] }
 reqwest = { workspace = true, features = ["rustls-tls"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -33,6 +33,7 @@ sha2 = "0.10"
 rustyline = "14.0.0"
 daemonize = "0.5.0"
 tempfile = { workspace = true }
+log = "0.4"
 
 [dev-dependencies]
 assert_cmd = { workspace = true }
