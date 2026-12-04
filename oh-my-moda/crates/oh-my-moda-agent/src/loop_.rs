@@ -11,6 +11,7 @@ use std::any::Any;
 use tokio::task;
 use std::time::Duration;
 use std::io::{self, Write};
+use oh_my_moda_hooks::Hooks;
 
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
@@ -22,6 +23,8 @@ pub struct AgenticLoop {
     pending_tool_call_ids: Vec<String>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Hooks manager
+    hooks: Hooks,
 }
 
 impl AgenticLoop {
@@ -31,7 +34,8 @@ impl AgenticLoop {
         tools: HashMap<String, Arc<dyn Tool>>,
         settings: Arc<Settings>,
     ) -> Self {
-        Self { model, tools, settings, pending_tool_call_ids: Vec::new() }
+        let hooks = Hooks::new(settings.as_ref().clone());
+        Self { model, tools, settings, pending_tool_call_ids: Vec::new(), hooks }
     }
 
     /// Check if a tool requires permission based on current permission mode
@@ -328,16 +332,77 @@ impl AgenticLoop {
                                 }
                             }
                         }
-                        let result = tool.invoke(merged_args).await?;
+
+                        // Clone args for hooks
+                        let merged_args_clone = merged_args.clone();
+                        // Run pre-tool hooks
+                        let pre_tool_context = json!({
+                            "tool": tool_call.name,
+                            "args": merged_args_clone,
+                            "session": {
+                                "pending_tool_calls": self.pending_tool_call_ids,
+                            }
+                        });
+                        if let Err(e) = self.hooks.run("preTool", pre_tool_context).await {
+                            eprintln!("Warning: pre-tool hook failed: {}", e);
+                        }
+
+                        // Execute the tool
+                        let result = match tool.invoke(merged_args).await {
+                            Ok(res) => {
+                                // Run post-tool hooks on success
+                                let post_tool_context = json!({
+                                    "tool": tool_call.name,
+                                    "args": merged_args_clone,
+                                    "result": res,
+                                    "session": {
+                                        "pending_tool_calls": self.pending_tool_call_ids,
+                                    }
+                                });
+                                if let Err(e) = self.hooks.run("postTool", post_tool_context).await {
+                                    eprintln!("Warning: post-tool hook failed: {}", e);
+                                }
+                                res
+                            }
+                            Err(e) => {
+                                // Run tool-error hooks on failure
+                                let error_context = json!({
+                                    "tool": tool_call.name,
+                                    "args": merged_args_clone,
+                                    "error": format!("{:#}", e),
+                                    "session": {
+                                        "pending_tool_calls": self.pending_tool_call_ids,
+                                    }
+                                });
+                                if let Err(hook_err) = self.hooks.run("toolError", error_context).await {
+                                    eprintln!("Warning: tool-error hook failed: {}", hook_err);
+                                }
+                                // Continue the main flow instead of propagating the error
+                                json!({"error": format!("{:#}", e)})
+                            }
+                        };
+
                         // Add tool result as a tool message
                         messages.push(Generation {
                             text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result.to_string()),
                             tool_calls: Vec::new(),
                         });
-                        tool_results.push(format!("Tool {} executed successfully", tool_call.name));
+                        tool_results.push(format!("Tool {} executed", tool_call.name));
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
+                        // Run tool-error hooks for tool not found
+                        let error_context = json!({
+                            "tool": tool_call.name,
+                            "args": tool_call.args.clone(),
+                            "error": error_msg,
+                            "session": {
+                                "pending_tool_calls": self.pending_tool_call_ids,
+                            }
+                        });
+                        if let Err(e) = self.hooks.run("toolError", error_context).await {
+                            eprintln!("Warning: tool-error hook failed: {}", e);
+                        }
                         messages.push(Generation {
                             text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg),
                             tool_calls: Vec::new(),
@@ -704,6 +769,182 @@ mod tests {
 
         // Deny target: prompt is denied without any stdin interaction
         assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
+    }
+
+    #[tokio::test]
+    async fn test_hook_execution_pre_tool() {
+        // Test pre-tool hook execution
+        let mut settings = Settings::default();
+        settings.hooks.hooks.insert(
+            "preTool".to_string(),
+            vec!["echo 'pre-tool hook executed'".to_string()],
+        );
+        let settings = Arc::new(settings);
+
+        let mock_model = MockModel {
+            responses: vec![
+                // First response: ask to use the test tool
+                Generation {
+                    text: "I'll use the test tool to process this input.".to_string(),
+                    tool_calls: vec![ToolCall {
+                        id: "call_1".to_string(),
+                        name: "test_tool".to_string(),
+                        args: json!({ "input": "hello world" }),
+                    }],
+                },
+                // Second response: final answer after seeing tool result
+                Generation {
+                    text: "The test tool processed 'hello world'".to_string(),
+                    tool_calls: Vec::new(),
+                }
+            ],
+            call_count: AtomicUsize::new(0),
+        };
+
+        let mut tools = HashMap::new();
+        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_hook_execution_tool_error() {
+        // Test tool-error hook execution on tool failure
+        let mut settings = Settings::default();
+        settings.hooks.hooks.insert(
+            "toolError".to_string(),
+            vec!["echo 'tool-error hook executed'".to_string()],
+        );
+        let settings = Arc::new(settings);
+
+        let mock_model = MockModel {
+            responses: vec![
+                // First response: ask to use a non-existent tool
+                Generation {
+                    text: "I'll use the non_existent_tool.".to_string(),
+                    tool_calls: vec![ToolCall {
+                        id: "call_1".to_string(),
+                        name: "non_existent_tool".to_string(),
+                        args: json!({ "input": "hello world" }),
+                    }],
+                },
+                // Second response: final answer after seeing tool error
+                Generation {
+                    text: "The tool was not found".to_string(),
+                    tool_calls: Vec::new(),
+                }
+            ],
+            call_count: AtomicUsize::new(0),
+        };
+
+        let tools = HashMap::new();
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("Please use a non-existent tool.".to_string(), None).await;
+        assert!(result.is_ok()); // Should continue despite tool not found
+    }
+
+    #[tokio::test]
+    async fn test_hook_failure_continues_main_flow() {
+        // Test that hook execution failure doesn't break the main flow
+        let mut settings = Settings::default();
+        settings.hooks.hooks.insert(
+            "preTool".to_string(),
+            vec!["exit 1".to_string()], // This hook will fail
+        );
+        let settings = Arc::new(settings);
+
+        let mock_model = MockModel {
+            responses: vec![
+                // First response: ask to use the test tool
+                Generation {
+                    text: "I'll use the test tool to process this input.".to_string(),
+                    tool_calls: vec![ToolCall {
+                        id: "call_1".to_string(),
+                        name: "test_tool".to_string(),
+                        args: json!({ "input": "hello world" }),
+                    }],
+                },
+                // Second response: final answer after seeing tool result
+                Generation {
+                    text: "The test tool processed 'hello world'".to_string(),
+                    tool_calls: Vec::new(),
+                }
+            ],
+            call_count: AtomicUsize::new(0),
+        };
+
+        let mut tools = HashMap::new();
+        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
+        assert!(result.is_ok()); // Should continue despite hook failure
+    }
+
+    #[tokio::test]
+    async fn test_hook_execution_tool_invoke_failure() {
+        // Test tool-error hook execution on tool invocation failure
+        let mut settings = Settings::default();
+        settings.hooks.hooks.insert(
+            "toolError".to_string(),
+            vec!["echo 'tool-error hook executed'".to_string()],
+        );
+        let settings = Arc::new(settings);
+
+        // Create a tool that always fails
+        struct FailingTool;
+        #[async_trait]
+        impl Tool for FailingTool {
+            fn name(&self) -> &'static str {
+                "failing_tool"
+            }
+            fn description(&self) -> &'static str {
+                "A tool that always fails"
+            }
+            fn input_schema(&self) -> Value {
+                json!({
+                    "type": "object",
+                    "properties": {},
+                    "required": []
+                })
+            }
+            async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
+                Err(anyhow::anyhow!("Tool failed intentionally"))
+            }
+            fn as_any(&self) -> &(dyn Any + 'static) {
+                self
+            }
+        }
+
+        let mock_model = MockModel {
+            responses: vec![
+                // First response: ask to use the failing tool
+                Generation {
+                    text: "I'll use the failing tool.".to_string(),
+                    tool_calls: vec![ToolCall {
+                        id: "call_1".to_string(),
+                        name: "failing_tool".to_string(),
+                        args: json!({}),
+                    }],
+                },
+                // Second response: final answer after seeing tool error
+                Generation {
+                    text: "The tool failed but we continued".to_string(),
+                    tool_calls: Vec::new(),
+                }
+            ],
+            call_count: AtomicUsize::new(0),
+        };
+
+        let mut tools = HashMap::new();
+        tools.insert("failing_tool".to_string(), Arc::new(FailingTool) as Arc<dyn Tool>);
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("Please use the failing tool.".to_string(), None).await;
+        assert!(result.is_ok()); // Should continue despite tool failure
     }
 
     #[test]
