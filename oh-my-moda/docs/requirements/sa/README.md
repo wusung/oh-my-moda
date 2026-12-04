@@ -102,3 +102,4 @@
 | 會話內排程 (/loop、CronCreate) | 官方文件 scheduled-tasks：`/loop [interval] [prompt]` 固定／自選間隔（1m–1h）、裸 `/loop` 用內建維護 prompt 或 `.claude/loop.md`；`CronCreate/CronList/CronDelete`（5 欄 cron、50 任務上限、30 天到期、jitter 規則、`CLAUDE_CODE_DISABLE_CRON=1`） | 未實作 | M2 | REQ-088-loop-scheduled-tasks |
 | 語音聽寫 (/voice) | 官方文件 voice-dictation：hold/tap 兩模式、Claude.ai 帳號限定、串流至 Anthropic 轉錄（不耗 token）、`voice` settings 持久化、20 語言、`voice:pushToTalk` 重綁、組織可停用 | 未實作 | M3 | REQ-089-voice-dictation |
 | 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執行上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-090-schedule-cloud-tasks |
+| 完成條件迴圈 (/goal) | 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 | REQ-091-goal |
