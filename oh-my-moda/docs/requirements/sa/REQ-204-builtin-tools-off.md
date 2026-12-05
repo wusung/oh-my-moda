@@ -101,4 +101,4 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 # 變更紀錄
 
 - 2026-12-06：初版。依使用者 2026-12-06 裁決（專用工具預設停用；沿用 CC `--tools` 語意與名稱，ommd 僅改預設值）與 lead 指示（REQ-202 衝突須明文修訂；停用清單提案待 lead 核定；OMD_DEBUG 與 stream-json init 須反映實際註冊集合）。
-- 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-1～OQ-4 全數裁決（清單照案核准、top-level `tools`、fail-closed exit 2、新工具預設啟用）。OQ-5／OQ-6 仍待 PM。FR-204-03 標題改為已核定。
+- 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-1～OQ-4 全數裁決（清單照案核准、top-level `tools`、fail-closed exit 2、新工具預設啟用）。OQ-5／OQ-6 已裁決。FR-204-03 標題改為已核定。
