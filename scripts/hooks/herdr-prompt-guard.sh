@@ -15,22 +15,20 @@ deny() {
   exit 0
 }
 
-# 3. 關閉仍持有未清理 worktree 的 swe/test/qa tab：agent 狀態 done ≠ 任務完工（完工 = 已 merge 且 worktree 已移除）。
-wts=$(git -C /home/ubuntu/Workspace/oh-my-moda worktree list --porcelain | sed -n 's#^worktree ##p')
+# 3. 關閉未完工的 swe tab：agent 狀態 done ≠ 任務完工。以推進器同一套事實核對（lib-roles.sh swe_facts）判斷，
+#    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 develop。
+#    舊版以「交接單內容提到 worktree 名稱」判斷，交接單幾乎都寫到 develop，把共用 develop worktree 誤判為 swe 持有（swe-1067、swe-1075 誤擋）。
+. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
 while read -r tab; do
   [ -n "$tab" ] || continue
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
-  [[ "$lbl" =~ ^(swe|test|qa)-[0-9]+$ ]] || continue
-  # 該實例持有的 worktree：路徑以 -<label> 結尾，或其任一交接單（檔名/內容含 label）提到的 worktree 分支。
-  wt=$(grep -E -- "-$lbl\$" <<<"$wts" | head -1)
-  if [ -z "$wt" ]; then
-    refs=$( { fdfind -t f -g "*$lbl*.md" /home/ubuntu/Workspace/oh-my-moda/handoff /home/ubuntu/Workspace/oh-my-moda-wt 2>/dev/null; rg -l -e "Assignee:\\W*$lbl\\b" /home/ubuntu/Workspace/oh-my-moda/handoff /home/ubuntu/Workspace/oh-my-moda-wt/*/handoff -g "*.md" 2>/dev/null; } | sort -u)
-    for w in $wts; do
-      b=${w##*/}; [ "$w" = /home/ubuntu/Workspace/oh-my-moda ] && continue
-      [ -n "$refs" ] && rg -q --fixed-strings -- "$b" $refs && { wt=$w; break; }
-    done
-  fi
-  [ -n "$wt" ] && deny tabclose "已攔截：$tab（$lbl）仍持有 worktree $wt，任務尚未完工（完工 = 已 merge main 且 worktree 已移除）。agent 狀態 done 只代表它閒置，不代表完工。請改用 herdr agent prompt 催它繼續 開發→自測→QA 自審→merge→release platform，或由它自行 merge＋清理後再關。"
+  [[ "$lbl" =~ ^swe-[0-9]+$ ]] || continue
+  IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
+  case "$st" in
+    done) ;;
+    unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
+    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 develop。請用 herdr agent prompt 催它完成這一步再關。" ;;
+  esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 
 me=${HERDR_PANE_ID:-}
@@ -44,7 +42,7 @@ fi
 # 4. 一般進度通知不送 coordinator（使用者 2026-12-04：「通知 lead 的，就不要再通知 coordinator」）。
 #    使用者：「coordinator 應該只收到他自己問題，與需要做決策/資源方面的事」。只放行兩種開頭：
 #    「【回覆 coordinator】」＝回答 coordinator 本人提出的問題；「【上報使用者】」＝需使用者決策／資源（權限、破壞性操作、實例上限）。起因：lead 迴圈重送「SA-040 完成」到 wD:p12 共 37 次。
-if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator)】' <<<"$cmd"; then
+if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator|版本更新)】' <<<"$cmd"; then
   deny coord "已攔截：不要把進度／完工通知送給 coordinator（wD:p12）。完工通知只送 lead（wD:pT）一次即可；coordinator 會以事實核對自行掌握進度。coordinator 只收兩種訊息：回答 coordinator 本人提出的問題（訊息以「【回覆 coordinator】」開頭），或需要使用者決策／資源（權限、破壞性操作、實例上限，以「【上報使用者】」開頭）。這則不用重送，直接結束本輪。"
 fi
 

@@ -431,3 +431,74 @@
 - Tasks: SA-010
 - ommd oh-my-moda-cli 0.1.0
 - sha256: 1157a012f8026d57
+
+## 2026-12-05 17:03:55
+- Commit: 828ac44
+- Tasks: SA-153
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 1fce3882639c9636
+
+## 2026-12-05 17:22:14
+- Commit: bcda9a3
+- Tasks: BOOT-3 SA-153
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 0b402ea2e869394a
+
+## 2026-12-05 17:36:51
+- Commit: 94f92df
+- Tasks: BOOT-2 SA-012
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 7b424ec494a8a85e
+
+## 2026-12-05 17:42:30
+- Commit: 7cfed78
+- Tasks: D-006
+- ommd oh-my-moda-cli 0.1.0
+- sha256: aa3c35ce9938aff9
+
+## 2026-12-05 17:56:44
+- Commit: 88f02b2
+- Tasks: D-005
+- ommd oh-my-moda-cli 0.1.0
+- sha256: f48b1ff187daf141
+
+## 2026-12-05 18:15:15
+- Commit: e8baf98
+- Tasks: D-010
+- ommd oh-my-moda-cli 0.1.0
+- sha256: a48972df512cc5dd
+
+## 2026-12-05 18:21:52
+- Commit: b50eb0c
+- Tasks: SA-154
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 78ef61bd135b2b71
+
+## 2026-12-05 18:40:11
+- Commit: b673db2
+- Tasks: D-007
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 803a5cc808ed525c
+
+## 2026-12-05 18:54:07
+- Commit: 8d42e2c
+- Tasks: D-012
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 55fa24d6d65f16c0
+
+## 2026-12-05 20:07:08
+- Commit: 582ba96
+- Tasks: D-011 D-012
+- ommd oh-my-moda-cli 0.1.0
+- sha256: a8b03cad3779f8e8
+
+## 2026-12-05 21:11:53
+- Commit: c8b6c3d
+- Tasks: D-014 D-015 SA-174 SA-175
+- ommd oh-my-moda-cli 0.1.0
+- sha256: e18c97bff6151e12
+
+## 2026-12-05 correction（Lead 裁決）
+- 2026-12-05 21:11:53 條目的 Tasks「D-014 D-015 SA-174 SA-175」為 deploy 腳本以 commit 訊息 grep 產生，含 SA-174 為誤標。
+- 實際出貨內容：D-014、D-015、SA-175（develop @ 9a30901／merge c8b6c3d）。SA-174 於 BATCH-20261205-2103 合併衝突退回，程式碼未進 develop／main，未部署。
+- 部署本體（commit c8b6c3d、sha256 e18c97bff6151e12、tag deploy-20261205-2111-c8b6c3d）不受影響，無需 rollback。

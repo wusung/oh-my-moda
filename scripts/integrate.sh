@@ -35,7 +35,8 @@ fail() { # reason [handoff 檔名]
 }
 
 [ "$(git -C $ROOT rev-list --count --no-merges main.."$D" -- "$RS/crates")" -gt 0 ] || { echo "INTEGRATE SKIP develop 沒有新的程式碼"; exit 0; }
-ids=$(git -C $ROOT log main.."$D" --no-merges --format='%s%n%b' | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
+# 只從改到程式碼的 commit 取 Task ID：測試報告／QA 等文件 commit 會提到 FAIL 退回的任務（BATCH-20261205-2103 把未合入的 SA-174 誤列為已部署）
+ids=$(git -C $ROOT log main.."$D" --no-merges --format='%s%n%b' -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
       | while read -r i; do rg -q "^\|\s*$i\s*\|" "$BACKLOG" && echo "$i"; done | tr '\n' ' '); ids=${ids% }
 
 read -r tD S summary < <(cat "$TESTED" 2>/dev/null || echo "- - -")
@@ -49,6 +50,11 @@ else
   git -C "$wt" merge --no-edit -q main >>"$OUT" 2>&1 || fail "main 合入 develop 快照時衝突"
   S=$(git -C "$wt" rev-parse --short HEAD)
   say "整合 develop @ $D → 快照 $S（任務：${ids:-無}）"
+  read -r bD bID _ < <(cat "$COORD/.batch-tested" 2>/dev/null || echo "- -")
+  if [ "$bD" = "$D" ] && git -C $ROOT diff --quiet "$D" "$S" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
+    # platform 批次已在 develop @ D 完整 build/test，快照只多了 main 的非程式碼 commit：不重測
+    summary="由 $bID 完整測試（develop @ $D）"; say "快照 $S 與 $bID 測過的程式碼相同，不重測"
+  else
   export CARGO_TARGET_DIR=$ROOT/target-integrate
   cd "$wt/$RS" || fail "找不到 $wt/$RS"
   say "cargo build --workspace"
@@ -57,12 +63,14 @@ else
   timeout 2400 cargo test --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗"
   summary=$(grep -E '^test result:' "$OUT" | awk '{p+=$4; f+=$6; i+=$8} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   cd $ROOT
+  fi
   # 臨時 worktree 移除後快照 commit 仍須可達：用 ref 保住
   git -C $ROOT update-ref "refs/integrate/$S" "$S"
   echo "$D $S $summary" > "$TESTED"
 fi
 
 # 合回 main：main 若在測試期間又有 commit，只允許非程式碼變更（否則需重測）
+pre_main=$(git -C $ROOT rev-parse main)
 git -C $ROOT log --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
 if ! git -C $ROOT merge --ff-only -q "$S" >>"$OUT" 2>&1 && ! git -C $ROOT merge --no-edit -q "$S" >>"$OUT" 2>&1; then
   git -C $ROOT merge --abort >/dev/null 2>&1
@@ -76,8 +84,8 @@ say "main → $m"
 
 rep=docs/integration/$S.md; mkdir -p "$RSDIR/docs/integration"
 { echo "# 整合報告：develop @ $D → 快照 $S（$(date '+%F %T')）"; echo
-  echo "- 任務：${ids:-無}"; echo "- cargo build --workspace：PASS"; echo "- cargo test --workspace：PASS（$summary）"; echo "- main：$m"; echo
-  echo "## 本次合回 main 的程式碼 commit"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$m@{1}..$m" -- "$RS/crates" 2>/dev/null; echo '```'; } > "$RSDIR/$rep"
+  echo "- 任務：${ids:-無}"; echo "- cargo build／test --workspace：PASS（$summary）"; echo "- main：$m"; echo
+  echo "## 本次合回 main 的程式碼 commit"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$pre_main..$m" -- "$RS/crates"; echo '```'; } > "$RSDIR/$rep"
 git -C $ROOT add -- "$RS/$rep" && git -C $ROOT commit -q -m "integration: develop @ $D PASS（$ids）" -- "$RS/$rep" || echo "（整合報告 commit 失敗，合回已完成）"
 
 say "deploy-ommd.sh ${ids:-INTEGRATE-$m}"
@@ -88,6 +96,6 @@ if [[ "$last" != "DEPLOY PASS"* ]]; then
   fail "部署失敗：$last（已自動 --rollback：$(tail -1 "$OUT")）" "INTEGRATE-$m-deploy-fail.md" "main 已合回 $m（程式碼已通過測試，只有部署失敗）"
 fi
 
-notify_lead "pass-$m" "整合 PASS：develop @ $D（$summary）已合回 main $m 並部署。任務：${ids:-無}。請把這些任務在 backlog 標 Deployed（§4.2 C.1），報告 $RSDIR/$rep。"
+notify_lead "pass-$m" "整合 PASS：develop @ $D（$summary）已合回 main $m 並部署。任務：${ids:-無}。請把這些任務在 backlog 標 Deployed（§4.2 C.1），報告 $RSDIR/$rep。本批若含自舉相關（BOOT-*、PARITY P0）改動，請執行 bash $ROOT/scripts/boot-test-start.sh 重開 boot-test 做自舉測試（測完自動關 tab）。"
 log integrate "PASS $D → main $m，$last"
 echo "INTEGRATE PASS $m"
