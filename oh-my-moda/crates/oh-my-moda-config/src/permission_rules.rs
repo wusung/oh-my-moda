@@ -1,12 +1,17 @@
-//! 權限規則驗證（SA-125 / REQ-116）。
+//! 權限規則驗證（SA-125 / REQ-116；D-007 對齊 Claude Code 語法）。
 //!
-//! `permissions.allow` / `permissions.deny` 規則採 `Tool(pattern)` 語法
-//! （亦接受裸工具名 `Bash`）。會被啟動流程略過的規則會在此被拒絕，
-//! 讓使用者得到可操作的錯誤訊息，而不是「以為設了 deny 規則、實際上永遠不生效」。
+//! `permissions.allow` / `permissions.deny` / `permissions.ask` 規則採 `Tool(pattern)` 語法
+//! （亦接受裸工具名 `Bash`）。括號採平衡比對：pattern 內可巢狀括號，
+//! 引號（`'`／`"`）內的括號不計深度；`\` 跳脫下一個字元。
+//! 會被啟動流程略過的規則會在此被拒絕，讓使用者得到可操作的錯誤訊息，
+//! 而不是「以為設了 deny 規則、實際上永遠不生效」。
 //!
 //! 驗證範圍（FR-116-03）：缺工具名、未知工具、空 pattern、無法解析的語法。
 //! 「工具存在但 pattern 永不成立」（例如永遠為假的正則）不在本次驗證範圍——
 //! 記錄於 docs/qa/SA-125.md。
+//!
+//! 未通過驗證的規則不會被套用，但也絕不靜默失效：啟動時會逐條以
+//! stderr 明確警告（引述原文＋標示「不生效」），每規則每次啟動至多一條（D-007 (c)(ii)）。
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -66,12 +71,20 @@ pub struct PermissionInspection {
     pub writable_target: PathBuf,
 }
 
-/// 已知工具名稱（與 oh-my-moda-agent 註冊的工具對齊，小寫比較）。
-/// 另接受 `mcp__<server>__<tool>` 形式的 MCP 工具規則；tool-name 位置支援 `*`
+/// 已知工具名稱（小寫比較；D-007 對齊 Claude Code 工具集）。
+/// 保留 ommd 內建工具（fs、memory 等）；另接受 `mcp__<server>__<tool>`
+/// 形式的 MCP 工具規則；tool-name 位置支援 `*`
 /// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9。
 pub const KNOWN_TOOLS: &[&str] = &[
-    "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch", "mcp", "memory", "agent",
+    // ommd 內建
+    "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch", "memory", "agent",
     "task",
+    // Claude Code 對齊（D-007）
+    "multiedit", "notebookedit", "notebookread", "ls",
+    "websearch", "skill", "slashcommand",
+    "todowrite", "killbash", "bashoutput",
+    "enterplanmode", "exitplanmode", "askuserquestion", "toolsearch",
+    "monitor", "croncreate", "cronlist", "crondelete", "remotetrigger",
 ];
 
 fn is_tool_name(s: &str) -> bool {
@@ -115,18 +128,30 @@ fn known_tools_hint() -> String {
 }
 
 /// 檢查 glob-ish pattern 的語法（僅語法層，不做語意可滿足性分析）。
+/// 引號內的 `[`／`]` 視為字面字元，不計入深度；`\` 跳脫下一個字元。
 fn check_glob_syntax(pattern: &str) -> Result<(), String> {
     let mut depth = 0usize;
-    let mut chars = pattern.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\\' => {
-                if chars.next().is_none() {
-                    return Err("pattern 結尾不得為未完成的跳脫字元 '\\'".to_string());
-                }
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    for &b in pattern.as_bytes() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
             }
-            '[' => depth += 1,
-            ']' => {
+            continue;
+        }
+        match b {
+            b'"' | b'\'' => quote = Some(b),
+            b'[' => depth += 1,
+            b']' => {
                 if depth == 0 {
                     return Err("pattern 含有未配對的 ']'".to_string());
                 }
@@ -135,86 +160,148 @@ fn check_glob_syntax(pattern: &str) -> Result<(), String> {
             _ => {}
         }
     }
+    if escaped {
+        return Err("pattern 結尾不得為未完成的跳脫字元 '\\'".to_string());
+    }
+    if quote.is_some() {
+        return Err("pattern 含有未閉合的引號".to_string());
+    }
     if depth != 0 {
         return Err("pattern 中的字元類別 '[' 未閉合（缺少 ']'）".to_string());
     }
     Ok(())
 }
 
-/// 驗證單條規則。回傳 `Err(原因)` 表示該規則會被啟動流程略過。
-pub fn check_rule(rule: &str) -> Result<(), String> {
-    let trimmed = rule.trim();
-    if trimmed.is_empty() {
+/// 平衡括號掃描的結果：工具名與 pattern（內層原文，未 trim）。
+struct ParsedRule {
+    tool: String,
+    pattern: Option<String>,
+}
+
+/// 以 Claude Code rule 語法解析規則：
+/// - 裸工具名（無括號）→ `pattern: None`；
+/// - `Tool(pattern)`：括號平衡比對，pattern 內可巢狀括號；
+///   引號（`'`／`"`）內的括號不計深度；`\` 跳脫下一個字元（含括號與引號）；
+///   結尾 `')'` 之後不得有任何非空白字元。
+fn parse_rule(rule: &str) -> Result<ParsedRule, String> {
+    let t = rule.trim();
+    if t.is_empty() {
         return Err("規則為空".to_string());
     }
-    if trimmed.chars().any(|c| c.is_control()) {
+    if t.chars().any(|c| c.is_control()) {
         return Err("規則含有控制字元，無法解析".to_string());
     }
 
-    match trimmed.find('(') {
+    let open = match t.find('(') {
         None => {
-            if trimmed.contains(')') {
+            if t.contains(')') {
                 return Err(format!(
-                    "語法無法解析：'{trimmed}' 含有 ')' 但沒有對應的 '('"
+                    "語法無法解析：'{t}' 含有 ')' 但沒有對應的 '('"
                 ));
             }
-            if !is_tool_name(trimmed) {
-                if trimmed.contains(' ') {
-                    return Err(format!(
-                        "規則缺少工具名前綴（'{trimmed}' 不是單一工具名）；請改為 'Bash({trimmed} *)' 之類含工具前綴的形式"
-                    ));
-                }
-                return Err(format!(
-                    "規則缺少工具名稱（'{trimmed}' 不是已知工具）；請改為 'Bash({trimmed} *)' 之類含工具前綴的形式"
-                ));
-            }
-            if !is_known_tool(trimmed) {
-                return Err(format!(
-                    "未知工具 '{trimmed}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
-                    known_tools_hint()
-                ));
-            }
-            Ok(())
+            return Ok(ParsedRule { tool: t.to_string(), pattern: None });
         }
-        Some(open) => {
-            let tool = &trimmed[..open];
-            let rest = &trimmed[open..];
-            if tool != tool.trim() {
-                return Err("語法無法解析：工具名稱與 '(' 之間不可有空白".to_string());
+        Some(i) => i,
+    };
+
+    let tool = &t[..open];
+    if tool != tool.trim() {
+        return Err("語法無法解析：工具名稱與 '(' 之間不可有空白".to_string());
+    }
+    if tool.is_empty() {
+        return Err("規則缺少工具名稱；請改為 'Bash(<pattern>)' 之類含工具前綴的形式".to_string());
+    }
+
+    // 平衡掃描：自第一個 '(' 起，引號內不計深度。
+    let bytes = t.as_bytes();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    let mut close: Option<usize> = None;
+    for i in open..bytes.len() {
+        let b = bytes[i];
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if b == b'\\' {
+            escaped = true;
+            continue;
+        }
+        if let Some(q) = quote {
+            if b == q {
+                quote = None;
             }
-            if !rest.ends_with(')') {
+            continue;
+        }
+        match b {
+            b'"' | b'\'' => quote = Some(b),
+            b'(' => depth += 1,
+            b')' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if quote.is_some() {
+        return Err(format!("語法無法解析：'{t}' 含有未閉合的引號"));
+    }
+    let close = close.ok_or_else(|| {
+        format!("語法無法解析：'{t}' 的括號未閉合（缺少 ')'）")
+    })?;
+    let rest = t[close + 1..].trim();
+    if !rest.is_empty() {
+        return Err(format!(
+            "語法無法解析：'{t}' 的括號不平衡（')' 之後仍有多餘內容 '{rest}'）"
+        ));
+    }
+
+    Ok(ParsedRule {
+        tool: tool.to_string(),
+        pattern: Some(t[open + 1..close].to_string()),
+    })
+}
+
+/// 驗證單條規則。回傳 `Err(原因)` 表示該規則不會被套用。
+pub fn check_rule(rule: &str) -> Result<(), String> {
+    let trimmed = rule.trim();
+    let parsed = parse_rule(trimmed)?;
+    let tool = parsed.tool;
+    if !is_tool_name(&tool) {
+        if parsed.pattern.is_none() {
+            if tool.contains(' ') {
                 return Err(format!(
-                    "語法無法解析：'{trimmed}' 缺少結尾的 ')'"
+                    "規則缺少工具名前綴（'{tool}' 不是單一工具名）；請改為 'Bash({tool} *)' 之類含工具前綴的形式"
                 ));
             }
-            let inner = &rest[1..rest.len() - 1];
-            if inner.contains('(') || inner.contains(')') {
-                return Err(format!(
-                    "語法無法解析：'{trimmed}' 含有多餘的括號（pattern 內不支援巢狀括號）"
-                ));
-            }
-            if tool.is_empty() {
-                return Err("規則缺少工具名稱；請改為 'Bash(<pattern>)' 之類含工具前綴的形式".to_string());
-            }
-            if !is_tool_name(tool) {
-                return Err(format!(
-                    "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'，須以字母開頭）"
-                ));
-            }
-            if !is_known_tool(tool) {
-                return Err(format!(
-                    "未知工具 '{tool}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
-                    known_tools_hint()
-                ));
-            }
+            return Err(format!(
+                "規則缺少工具名稱（'{tool}' 不是已知工具）；請改為 'Bash({tool} *)' 之類含工具前綴的形式"
+            ));
+        }
+        return Err(format!(
+            "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'，須以字母開頭；'*' 僅限 mcp__<server>__<tool> 形式）"
+        ));
+    }
+    if !is_known_tool(&tool) {
+        return Err(format!(
+            "未知工具 '{tool}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
+            known_tools_hint()
+        ));
+    }
+    match parsed.pattern {
+        None => Ok(()),
+        Some(inner) => {
             let pattern = inner.trim();
             if pattern.is_empty() {
                 return Err(format!(
                     "pattern 為空；請在括號內填入比對樣式，例如 'Bash(rm -rf *)'"
                 ));
             }
-            check_glob_syntax(pattern)?;
-            Ok(())
+            check_glob_syntax(pattern)
         }
     }
 }
@@ -429,17 +516,11 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 // ---------- Deny 規則執行（BOOT-3 / A7） ----------
 
 /// 解析規則為（工具名, pattern）。裸工具名（無括號）回傳 `None` pattern（視為 `Tool(**)`）。
-fn parse_rule_parts(rule: &str) -> Option<(&str, Option<&str>)> {
-    let t = rule.trim();
-    match t.find('(') {
-        None => Some((t, None)),
-        Some(open) => {
-            if !t.ends_with(')') {
-                return None;
-            }
-            Some((t[..open].trim(), Some(&t[open + 1..t.len() - 1])))
-        }
-    }
+/// 解析規則與 [`check_rule`] 相同（平衡括號、引號內括號不計深度）。
+fn parse_rule_parts(rule: &str) -> Option<(String, Option<String>)> {
+    parse_rule(rule)
+        .ok()
+        .map(|p| (p.tool, p.pattern.map(|p| p.trim().to_string())))
 }
 
 /// 規則比對的 pattern 語意（FR-153-05 / FR-153-07）：
@@ -516,7 +597,7 @@ pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool
     if !name_match {
         return false;
     }
-    match pattern.map(str::trim) {
+    match pattern.as_deref() {
         None => true, // 裸工具名 == Tool(**)
         Some("**") | Some("*") => true,
         Some(p) => match main_arg {
@@ -633,8 +714,10 @@ mod tests {
         assert!(check_rule("Bash([a-z)").unwrap_err().contains('['));
         // 未配對的 ']'
         assert!(check_rule("Bash(a])").unwrap_err().contains(']'));
-        // 結尾跳脫字元（glob 層檢查）
-        assert!(check_rule("Bash(a\\)").unwrap_err().contains("跳脫"));
+        // 反斜線跳脫 ')'：括號無法閉合 → 語法錯誤（而非 glob 錯誤）
+        assert!(check_rule("Bash(a\\)").unwrap_err().contains("括號"));
+        // glob 層的結尾跳脫字元檢查（check_rule 到不了此分支；直接測 glob 檢查）
+        assert!(check_glob_syntax("a\\").unwrap_err().contains("跳脫"));
         // 多餘的 ')'
         assert!(check_rule("Bash(a))").unwrap_err().contains("括號"));
         // 括號前缺少工具名稱
@@ -666,6 +749,103 @@ mod tests {
     #[test]
     fn stray_close_paren_without_open_is_rejected() {
         assert!(check_rule("Bash)").unwrap_err().contains(')'));
+    }
+
+    // ---------- D-007：平衡括號（CC rule 語法） ----------
+
+    #[test]
+    fn nested_parens_in_pattern_are_accepted() {
+        // CC 風格：pattern 內巢狀括號（引號內）
+        assert!(
+            check_rule(r#"Bash(.venv/bin/python -c "import bcrypt; h = bcrypt.hashpw(b'pw', bcrypt.gensalt())")"#)
+                .is_ok()
+        );
+        // 未加引號的巢狀括號：括號平衡即可
+        assert!(check_rule("Bash(passlib(sha256_crypt, secret))").is_ok());
+        // 括號內跨多層巢狀
+        assert!(check_rule("Bash(f(g(h(x))))").is_ok());
+    }
+
+    #[test]
+    fn parens_inside_quotes_do_not_count_toward_depth() {
+        assert!(check_rule(r#"Bash(echo "(((")"#).is_ok());
+        assert!(check_rule("Bash(echo ')')").is_ok());
+        assert!(check_rule(r#"Bash(echo ')' )"#).is_ok());
+    }
+
+    #[test]
+    fn unterminated_quote_is_rejected() {
+        let err = check_rule(r#"Bash(echo "unterminated)"#).unwrap_err();
+        assert!(err.contains("引號"), "實際：{err}");
+    }
+
+    #[test]
+    fn unbalanced_parens_are_rejected() {
+        // 開了兩個 '(' 只關一個
+        assert!(check_rule("Bash((a)").unwrap_err().contains("括號"));
+        // ')' 之後仍有多餘內容
+        assert!(check_rule("Bash(a)b").unwrap_err().contains("括號"));
+    }
+
+    #[test]
+    fn brackets_inside_quotes_do_not_trip_glob_check() {
+        assert!(check_rule(r#"Bash(echo "[unclosed")"#).is_ok());
+    }
+
+    #[test]
+    fn cc_tool_names_are_known() {
+        for rule in [
+            "Skill(update-config)",
+            "WebSearch(rust)",
+            "NotebookEdit(cell-1)",
+            "NotebookRead(nb.ipynb)",
+            "TodoWrite(todo)",
+            "SlashCommand(deploy)",
+            "Agent(reviewer)",
+            "LS(src)",
+            "MultiEdit(file)",
+            "AskUserQuestion(q)",
+        ] {
+            assert!(check_rule(rule).is_ok(), "應為已知工具：{rule}");
+        }
+    }
+
+    #[test]
+    fn d007_probe_fixture_rules_parse() {
+        // probe-bcda9a3 中被 ommd 略過的三條規則（D-007 驗收條件 1）
+        for fixture in [
+            r#"Bash(.venv/bin/python -c "import bcrypt; h = bcrypt.hashpw(b'pw', bcrypt.gensalt())")"#,
+            r#"Bash(passlib(sha256_crypt, "secret"))"#,
+            "Skill(update-config)",
+        ] {
+            assert!(check_rule(fixture).is_ok(), "fixture 應可解析：{fixture}");
+        }
+    }
+
+    #[test]
+    fn nested_paren_rule_matches_at_runtime() {
+        let rule = r#"Bash(.venv/bin/python -c "print('x')")"#;
+        assert!(rule_matches(rule, "Bash", Some(".venv/bin/python -c \"print('x')\"")));
+        assert!(!rule_matches(rule, "Bash", Some(".venv/bin/python -c \"print('y')\"")));
+        // 帶 glob 的巢狀版本：萬用字元照常作用
+        assert!(rule_matches(
+            "Bash(.venv/bin/python *)",
+            "Bash",
+            Some(".venv/bin/python -c 'passlib(sha256_crypt, \"s\")'")
+        ));
+        // deny 路徑：巢狀括號 deny 規則確實命中並回傳原文
+        let rules = vec![rule.to_string()];
+        assert_eq!(
+            deny_rule_violation(&rules, "Bash", Some(".venv/bin/python -c \"print('x')\"")),
+            Some(rule.to_string())
+        );
+    }
+
+    #[test]
+    fn unknown_tool_error_lists_cc_tools() {
+        let err = check_rule("Frobnicate(x)").unwrap_err();
+        assert!(err.contains("未知工具"), "實際：{err}");
+        assert!(err.contains("skill"), "提示應列出 CC 工具（含 skill）：{err}");
     }
 
     // ---------- partition_rules ----------

@@ -44,9 +44,9 @@ fn ac_116_03_invalid_rule_warns_on_stderr_and_startup_continues() {
         .success()
         .stdout(predicate::str::contains("hello"))
         .stderr(
-            predicate::str::contains("permission rule skipped")
+            predicate::str::contains("permission rule not in effect")
                 .and(predicate::str::contains("'rm -rf'"))
-                .and(predicate::str::contains("skipped: 'Bash(rm -rf *)'").not())
+                .and(predicate::str::contains("not in effect: 'Bash(rm -rf *)'").not())
                 .and(predicate::str::contains(settings.display().to_string())),
         );
 }
@@ -67,7 +67,7 @@ fn ac_116_04_managed_layer_invalid_rule_warns_and_startup_continues() {
         .success()
         .stdout(predicate::str::contains("hello"))
         .stderr(
-            predicate::str::contains("permission rule skipped")
+            predicate::str::contains("permission rule not in effect")
                 .and(predicate::str::contains("'Frobnicate(x)'"))
                 .and(predicate::str::contains("managed"))
                 .and(predicate::str::contains(managed.display().to_string())),
@@ -88,5 +88,5 @@ fn valid_rules_produce_no_warning() {
         .args(["--print", "hello"])
         .assert()
         .success()
-        .stderr(predicate::str::contains("permission rule skipped").not());
+        .stderr(predicate::str::contains("permission rule not in effect").not());
 }

@@ -765,6 +765,20 @@ pub struct SettingsReport {
     pub sources: Vec<SettingsSource>,
 }
 
+/// 已印出過的警告行（process 級去重）。確保每條問題規則每次啟動至多輸出一條，
+/// 不因多次 `load_with_report` 呼叫而洗版（D-007 (d)）。
+static PRINTED_WARNINGS: std::sync::OnceLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+    std::sync::OnceLock::new();
+
+impl SettingsReport {
+    /// 同 [`SettingsReport::warning_lines`]，但同一行程內相同內容只回傳一次。
+    pub fn warning_lines_once(&self) -> Vec<String> {
+        let set = PRINTED_WARNINGS.get_or_init(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+        let mut guard = set.lock().unwrap_or_else(|e| e.into_inner());
+        self.warning_lines().into_iter().filter(|l| guard.insert(l.clone())).collect()
+    }
+}
+
 impl SettingsReport {
     /// 逐筆 warning 行（stderr 用）。
     pub fn warning_lines(&self) -> Vec<String> {
@@ -775,7 +789,7 @@ impl SettingsReport {
             .collect();
         for i in &self.issues {
             out.push(format!(
-                "warning: permission rule skipped: '{}' (layer: {}, source: {}): {}",
+                "warning: permission rule not in effect: '{}' (layer: {}, source: {}): {}; 此規則不生效，請修正或移除後重新啟動",
                 i.rule, i.layer, i.source, i.reason
             ));
         }
@@ -1368,6 +1382,9 @@ mod tests {
         assert!(lines[0].contains("managed"));
         assert!(lines[0].contains("/etc/oh-my-moda/managed-settings.json"));
         assert!(lines[0].contains("規則缺少工具名稱"));
+        // D-007：警告必須引述規則原文並明示「不生效」
+        assert!(lines[0].contains("not in effect"), "實際：{}", lines[0]);
+        assert!(lines[0].contains("不生效"), "實際：{}", lines[0]);
     }
 
     /// 建立隔離的 settings 載入環境：暫存 HOME、暫存 OMD_SETTINGS_FILE，

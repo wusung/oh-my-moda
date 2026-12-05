@@ -31,19 +31,8 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-
-/// Warn (once, at loop construction) about rules that cannot be parsed.
-fn warn_invalid_permission_rules(settings: &Settings) {
-    for (list, rules) in [
-        ("allow", &settings.permissions.allow),
-        ("ask", &settings.permissions.ask),
-        ("deny", &settings.permissions.deny),
-    ] {
-        for (rule, reason) in oh_my_moda_config::permission_rules::invalid_deny_rules(rules) {
-            eprintln!("warning: {list} 規則 '{rule}' 無法解析，將被略過：{reason}");
-        }
-    }
-}
+// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
+// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 
 /// 權限閘門結果（SA-153）。
 enum ToolPermission {
@@ -204,7 +193,6 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        warn_invalid_permission_rules(&settings);
         Self {
             model,
             tools,
@@ -229,7 +217,6 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        warn_invalid_permission_rules(&settings);
         Self {
             model,
             tools,
