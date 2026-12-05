@@ -1,0 +1,175 @@
+# 功能說明
+
+Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorkingDirectories`、自 v2.1.314（writes）起提供 `permissions.blockWritesOutsideWorkingDirectories` 兩個 settings 鍵：設為 `true` 時，檔案工具在**所有 permission mode（含 `bypassPermissions`）**下拒絕存取 working directories 之外的路徑。這是 permission mode 之上的硬性邊界（類似 deny 規則但方向相反：限定工具只能看到 working directories 內），且不可被 repo 層設定關閉。ommd 目前無任何 working-directory 路徑圍欄：Read／Write／Edit／Grep／Glob 對絕對路徑無任何限制，`path_within`（`crates/oh-my-moda-config/src/permission.rs`）僅用於 Bash 路徑引數分析（REQ-153 FR-153-05）與 deny 規則路徑比對，不構成對檔案工具的邊界。本 REQ 規格化這兩個鍵。
+
+# Claude Code 行為（來源）
+
+來源一（settings 參考，`permissions.blockWritesOutsideWorkingDirectories`），逐字原文：
+
+> Make the `Write`, `Edit`, and `NotebookEdit` tools refuse paths outside your working directories in every permission mode, including `bypassPermissions`, apart from some of Claude Code's own files. The key doesn't limit shell commands, MCP tools, or the programs hooks run. To limit where shell commands write, turn on sandboxing. Requires Claude Code v2.1.314 or later.
+>
+> Scope: Any file. A `true` in any file the session loads applies, so a repository can turn the block on for itself but can't lift yours. In a cloud session, Claude Code might not apply the key, because the file tools run in a container that is itself the boundary.
+>
+> The key is a Boolean. `true`: turns the block on. `false`: the same as unset; the block still applies if another file sets `true`.
+>
+> Default: unset, so writes outside the working directories follow your permission mode. **The block is also on while Claude Code can't read the permissions object in your managed settings.**
+>
+> To test the block, ask Claude to use the Write tool to create a file outside your working directories, such as ~/block-test.txt if your home directory isn't one of them. Claude Code refuses the call, and the refusal says the setting blocks writes outside the working directories. To lift the block, remove the key from every settings file that sets it, then restart Claude Code.
+>
+> Some of Claude Code's own files stay writable, such as plan files, the scratchpad, a background session's tmp directory, and `.md` files in this project's auto memory.
+>
+> Along with your own files outside the working directories, the block refuses writes to:
+> - Claude Code settings files. Claude Code refuses its own settings files in any case, including inside the working directories, because a settings file can lift the block.
+> - A directory that only repository settings add (`additionalDirectories` listed only in `.claude/settings.json`, or in `.claude/settings.local.json` unless git reports that file as untracked).
+> - A subagent's worktree (`isolation: worktree`) when its worktree sits outside the working directories.
+> - Auto memory in a directory the repository chose (`autoMemoryDirectory` in repository settings).
+>
+> Settings files stay refused whatever you add. To let a write through in any of the other cases, add a working directory. `/add-dir` needs a directory that exists, so name the `.claude/worktrees` directory at the repository root for subagent worktrees.
+
+【來源: https://code.claude.com/docs/en/settings（settings reference，2026-12-05 讀取）】
+
+來源二（settings 參考，`permissions.blockReadsOutsideWorkingDirectories`），逐字原文：
+
+> Make Claude's file tools refuse reads outside your working directories in every permission mode, including `bypassPermissions`. Claude Code denies `Read`, `Grep`, `Glob`, and `LSP` calls on those paths and tells Claude to ask you to add the directory with `/add-dir`. Files Claude Code itself needs stay readable, such as your skills, plugins, rules, agents, commands, and the `CLAUDE.md` memory file under `~/.claude/`. Requires Claude Code v2.1.257 or later.
+>
+> Claude Code doesn't refuse shell commands the same way:
+>
+> A Bash command the shell parser can't trace, such as one that changes directory more than once or runs a subshell, prompts you even in auto mode and `bypassPermissions` mode. The prompt appears even when the command names no path outside the working directories. This prompt doesn't apply when the command runs in the sandbox and the sandbox enforces the block.
+>
+> Claude Code also writes `true` here when you choose to block such reads on auto mode's prompt before the first read outside the working directories.
+>
+> Scope: Any file. A `true` in any file applies, so a repository can turn the block on for itself but can't lift yours.
+>
+> Type: Boolean. `false`: the same as unset; the block still applies if another file sets `true`.
+>
+> Requires Claude Code v2.1.257 or later.
+
+【來源: https://code.claude.com/docs/en/settings（settings reference，2026-12-05 讀取）】
+
+來源三（settings 參考，sandbox 與 block 的互動），逐字原文：
+
+> When sandboxing is on, the block also covers sandboxed commands. Claude Code denies them read access to your home directory and to the other roots that hold user files: `/Users`, `/home`, `/root`, `/Volumes`, `/mnt`, `/media`, `/run/media`, and `/srv`. It then re-opens the working directories, worktrees Claude Code creates in the session, the session temp directory, and the parts of `~/.claude` that commands need, such as skills and plugins. While the block is in force, `allowRead` and `allowWrite` entries from repository settings don't count.
+>
+> When the session's working directory is a linked git worktree, including one Claude Code entered mid-session, the repository's common `.git` directory stays readable and writable to sandboxed commands, so git keeps working there.
+>
+> In these cases the block doesn't reach sandboxed commands, while Claude's file tools keep enforcing it: filesystem isolation is off through `sandbox.filesystem.disabled`; `allowManagedReadPathsOnly` is set; the path of the directory you started Claude Code in contains a glob character such as `*`, `?`, or `[`.
+>
+> Under the block, Claude Code re-opens your global git configuration files to sandboxed commands so `git` keeps your identity and settings: `~/.gitconfig`, the `config`, `ignore`, and `attributes` files under …
+>
+> To let Claude reach one directory outside the project while blockReadsOutsideWorkingDirectories or blockWritesOutsideWorkingDirectories is `true`, add it as a working directory. Run `/add-dir <directory>` in the session, pass `--add-dir <directory>` when you start Claude Code, or list it under `additionalDirectories` in your user or managed settings. No allow rule lets Claude's file tools through either block.
+
+【來源: https://code.claude.com/docs/en/settings（settings reference — sandbox 與 block 章節，2026-12-05 讀取）】
+
+來源四（permissions 文件，working directories 定義），逐字原文：
+
+> By default, Claude has access to files in the directory where you launched it. That directory is the session's primary working directory until you move the session with `/cd`. You can extend this access: **During startup**: `--add-dir <path>` CLI argument; **During session**: `/add-dir` command; **Persistent configuration**: add to `additionalDirectories` in settings files
+>
+> Files in additional directories follow the same permission rules as the original working directory: they become readable without prompts apart from the network path check, and file editing permissions follow the current permission mode.
+>
+> You can't add most network paths, such as the UNC share `\\server\share`, as working directories… On Windows, map the share to a drive letter instead and pass the drive with `--add-dir` at launch.
+>
+> If you use `claude --add-dir` or `/add-dir` in an interactive terminal session to add a folder your workspace trust doesn't cover, Claude Code asks you to trust it first. Requires Claude Code v2.1.326 or later.
+
+【來源: https://code.claude.com/docs/en/permissions（2026-12-05 讀取）】
+
+來源五（changelog 版本錨點）：
+
+- `## 2.1.257` — "Added a one-time prompt in auto mode before the first file read outside the working directories, with the option to block such reads (`permissions.blockReadsOutsideWorkingDirectories`)"
+- `## 2.1.314` — "Added `permissions.blockWritesOutsideWorkingDirectories`: Write, Edit and NotebookEdit refuse paths outside the working directories in every permission mode"
+
+【來源: https://code.claude.com/docs/en/changelog（2026-12-05 讀取）】
+
+補充脈絡（ommd 現況，2026-12-05 讀取）：
+- ommd 無任何 working-directory 圍欄：`crates/oh-my-moda-agent/src/tool/{fs,read,write,edit,glob,grep,memory}.rs` 對路徑參數直接操作，無 canonicalize／cwd 前綴檢查。
+- ommd 有 `path_within`（`crates/oh-my-moda-config/src/permission.rs:146`，lexical normalize + 元件邊界），但僅用於 Bash 引數分析與 deny 路徑規則，且**不處理 symlink**。
+- ommd settings 層：`$OMD_SETTINGS_FILE` → `./ommd.json` → `./.claude/settings.json` → `./ommd.yaml|yml` → `./.claude/settings.yaml|yml` → `~/.claude/settings.json`；managed：`$OMD_MANAGED_SETTINGS_FILE`，否則 `/etc/oh-my-moda/managed-settings.json`（存在時）。
+- ommd 尚無 `--add-dir`（REQ-015 未實作）、無 `/add-dir`、無 `additionalDirectories` 設定鍵；working directories 現況僅 primary cwd。
+- ommd 無 NotebookEdit、LSP、EnterWorktree/ExitWorktree 工具；subagent worktree 隔離未實作。
+- managed settings 由 `permission_rules.rs`／`settings.rs` 讀取（`ManagedSettings`），解析失敗會產生 warning；不存在「permissions 物件不可讀即全域封鎖」的邏輯。
+- auto mode 尚不存在於 ommd（REQ-153 階段僅 permission modes 基礎），CC 的「auto mode 首次讀取外部路徑時的一次性提示」無對應物。
+
+# 使用者故事
+
+作為在不可信 repo 中執行 ommd 的使用者（例如 `--dangerously-skip-permissions` 或放行模式），我希望在任何 permission mode 下，檔案工具都無法讀寫 working directories 之外的路徑——即使我誤按了放行、auto mode 自動放行、或我被 repo 內的 settings 欺騙——以免敏感檔案（`~/.ssh`、`~/.aws`、其他專案）被模型讀取或 `~/.bashrc` 之類被寫入。且我希望 repo 可以自行加開此封鎖（fail-safe 方向），但無法關閉我已開啟的封鎖。
+
+# 功能需求 (FR)
+
+- FR-172-01：settings 新增兩個 Boolean 鍵 `permissions.blockReadsOutsideWorkingDirectories` 與 `permissions.blockWritesOutsideWorkingDirectories`，於任一 ommd settings 層（user／project／repo／local／managed）均可設定。`false` 與未設等價；`true` 生效。鍵型別錯誤（非布林）→ 該檔該鍵忽略並依既有 settings 診斷規則警告，**不得** fail-open 放行。
+- FR-172-02（any-true-wins）：任一已載入 settings 檔設 `true`，該 block 即生效；任何檔案設 `false` 不得解除任何其他檔案設下的 `true`。即封鎖的啟用是單調的（越多 true 越安全），repo 可單方面開啟、任何人無法單方面關閉。
+- FR-172-03（blockReads）：`blockReadsOutsideWorkingDirectories=true` 時，Read／Grep／Glob（ommd 現有檔案讀取工具集）對位於 working directories 之外的路徑一律拒絕，**無視 permission mode**（manual／acceptEdits／auto／dontAsk／bypassPermissions 皆然）。拒絕須發生於 permission mode 自動放行判定之前（與 deny 同層、先於 allow）。拒絕訊息須指明是 `permissions.blockReadsOutsideWorkingDirectories` 造成，並告知可將該目錄加入 working directories 以放行。
+- FR-172-04（blockWrites）：`blockWritesOutsideWorkingDirectories=true` 時，Write／Edit 對 working directories 之外的路徑一律拒絕，語意與 FR-172-03 完全對稱（涵蓋 bypassPermissions；先於 mode 放行）。ommd 無 NotebookEdit 工具，本條僅適用 Write／Edit；若未來加入 NotebookEdit 類工具，自動納入本條。
+- FR-172-05（working directories 定義）：本 REQ 的 working directories ＝ 啟動 cwd（primary）∪ settings `additionalDirectories`（user／managed 層）∪ 啟動參數 `--add-dir`（REQ-015，落地後）∪ session 內 `/add-dir`（若實作）。repository 層（`.claude/settings.json`，及 git 未回報為 untracked 的 `.claude/settings.local.json`）的 `additionalDirectories` **不得**匯入 working directories——僅 repo 指名的目錄不得藉此打開 block。user／managed 層的 `additionalDirectories` 正常匯入。（ommd 現況尚無 `additionalDirectories` 與 `--add-dir`；本條為規格定義，REQ-015 落地時自動生效。）
+- FR-172-06（settings 檔永久拒絕寫入）：blockWrites 生效時，Write／Edit 對 ommd／claude 的 settings 檔一律拒絕，**即使該檔位於 working directories 之內**：`.claude/settings.json`、`.claude/settings.local.json`、`~/.claude/settings.json`、`$OMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml|yml`、`./.claude/settings.yaml|yml`、managed settings 檔（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）。理由：settings 檔可改寫 block 本身，必須自我保護。此拒絕不受任何 settings 值（含 user／managed 層的 allow 規則）解除。
+- FR-172-07（拒絕訊息）：訊息須為單行可讀文字，至少含：(a) 設定鍵名（`blockReadsOutsideWorkingDirectories` 或 `blockWritesOutsideWorkingDirectories`）；(b) 被拒路徑；(c) 解除方式（將該目錄加入 working directories；settings 檔則不可解除）。訊息以 `is_error` tool_result 形式回給模型（對齊 REQ-171 事件語彙），不得 panic、不得中斷回合、不得改變退出碼。
+- FR-172-08（allow 不得穿透）：permissions allow 規則（含 `Read(//abs/path/**)` 類規則）不得放行被 block 拒絕的路徑；block 只由「把該目錄加入 working directories」解除。deny 規則與 block 同時命中時，兩者皆拒絕，訊息可任擇其一但須含鍵名（FR-172-07）。
+- FR-172-09（ommd 自用檔案的讀取例外）：blockReads 生效時，ommd 自身運作必要的檔案維持可讀：`~/.claude/` 下 skills／plugins／rules／agents／commands／`CLAUDE.md`，以及 ommd 對應的使用者層技能目錄（`~/.oh-my-moda` 或 settings 指定路徑，若存在）。這是讀取例外；**寫入無此例外**（FR-172-06 已涵蓋 settings，ommd 自用檔案的寫入例外見 OQ-7，未裁決前不開放）。
+- FR-172-10（受控拒絕清單）：blockWrites 生效時，除 FR-172-06 外，下列路徑即使位於 working directories 之外也一律拒絕（與 CC 對齊）：(a) 僅由 repository settings 指名的 additionalDirectories 目錄（見 FR-172-05）；(b) subagent worktree（isolation=worktree，若 ommd 未來支援）位於 working directories 外；(c) repository 經 `autoMemoryDirectory`（若 ommd 未來支援）指定的 auto memory 目錄。FR-172-05/06 已涵蓋 (a) 與 settings 檔；(b)(c) 為未來相容條款，ommd 目前無此二功能，實作者於功能落地時啟用本條。
+- FR-172-11（managed 層 fail-closed）：若 managed settings 存在但其 permissions 物件無法解析，blockReads／blockWrites 視為開啟（fail-closed）。ommd 現況：managed settings 解析失敗僅產生警告且不阻斷啟動（`permission_rules.rs` 註記）；本條要求將「managed 檔存在但 permissions 解析失敗」同時觸發兩個 block。managed 檔不存在（常態）不觸發本條。
+- FR-172-12（EnterWorktree/ExitWorktree）：ommd 無此二工具；本條為保留條款——若未來加入，blockWrites 生效時須移除或拒絕呼叫，對齊 CC v2.1.314+ 行為。不構成本 REQ 的驗收項目。
+- FR-172-13（sandbox 互動，文件性）：若 ommd 未來啟用 OS 層 sandbox（REQ-073），block 生效時 sandbox 內命令對 `/Users`、`/home`、`/root`、`/Volumes`、`/mnt`、`/media`、`/run/media`、`/srv` 拒絕讀取，並重新開放：working directories、session 建立的 worktree、session 暫存目錄、`~/.claude` 中命令需要的部分（skills／plugins）、以及 `~/.gitconfig` 與 `.gitconfig` 的 `config`／`ignore`／`attributes`（linked worktree 情境下 common `.git` 目錄可讀寫）。此時 repo settings 的 `allowRead`／`allowWrite` 不計入。`sandbox.filesystem.disabled`、`allowManagedReadPathsOnly`、或啟動 cwd 含 glob 字元（`*`、`?`、`[`）時，block 不涵蓋 sandbox 內命令。sandbox 實作屬 REQ-073 範圍，本條僅鎖定 block 與 sandbox 的互動契約；ommd 目前無 sandbox，FR-172-13 不構成本 REQ 驗收項目。
+- FR-172-14（symlink 與正規化 fail-closed）：路徑判斷必須先 canonicalize（解析 `..`、`.`、symlink）再與 working directories 比對。canonicalize 失敗（例如目標不存在之 Write 目標的父鏈含無法解析元件、權限拒絕）時，fail-closed：拒絕並回報原因，不得改以 lexical 比對放行。symlink 指向 working directories 外 ⇒ 視為外部（拒絕）；反之亦然。
+- FR-172-15（路徑正規化一致性）：working directories 本身亦須 canonicalize 後比對（對 root、`//`、尾斜線、`..` 元件穩健）。比對以路徑元件為界（`/work/proj2` 不屬於 `/work/proj`），沿用 `path_within` 的元件邊界語意。
+- FR-172-16（零副作用）：block 判定為純路徑比對——零模型請求、零網路 I/O、零額外檔案寫入、零遙測；判定成本 O(路徑元件數)。
+- FR-172-17（不洩漏）：拒絕訊息僅含設定鍵名、被拒路徑與解除方式；不得含憑證、環境變數值、settings 檔內容或其他檔案內容。
+- FR-172-18（向後相容紅線）：未設任一 block 鍵時，ommd 行為與現行完全一致（default 路徑零差異）；`true` 的生效不改變 permission 決策管線中 deny／ask／allow 的既有相對順序，僅在「路徑位於 working directories 外」這一新條件上增加拒絕。
+- FR-172-19（LSP／NotebookEdit）：ommd 無 LSP、NotebookEdit 工具，此二工具在 block 下的拒絕行為不構成本 REQ 驗收項目；若未來加入，自動納入 FR-172-03／FR-172-04 語意。
+- FR-172-20（拒絕可見性）：block 拒絕須可在 session transcript 中辨識（tool_result is_error + 鍵名），以對齊 REQ-171 的結構化 denial 暴露（REQ-171 落地後，block 拒絕計入 `permission_denials`，`decision_reason` 引用 FR-172-07 訊息；decision_reason_type 屬 REQ-171 裁決範圍，本 REQ 不重複定義）。
+
+# 非功能需求
+- NFR-172-01：零新增模型請求、零網路 I/O、零檔案寫入（FR-172-16）；可由 mock transport 請求計數驗證。
+- NFR-172-02：預設零變更——未設任一鍵時，現有測試套件（`cargo test --workspace`）全數通過且行為無差異（FR-172-18）。
+- NFR-172-03：拒絕為決定性（相同輸入必同結果）；不依賴 prompt 狀態、時間或隨機性。
+- NFR-172-04：fail-closed：canonicalize 失敗、managed permissions 不可讀（FR-172-11）、settings 鍵型別錯誤（FR-172-01）皆走拒絕或忽略該鍵，絕不走放行。
+- NFR-172-05：判定不得引入 TOCTOU 窗口內的放行：canonicalize 與工具實際開檔之間若路徑被替換，工具層仍須以既有檔案工具的實際 fd／路徑為準拒絕（實作者可選擇以 openat2 RESOLVE_NO_SYMLINKS 或等效手段；不強制特定系統呼叫）。
+
+# 驗收條件（可測試）
+- AC-172-01（reads 基本）：user settings 設 `permissions.blockReadsOutsideWorkingDirectories=true`；cwd=tmpA；對 tmpA 外檔案（如系統暫存他處檔案）呼叫 Read／Grep／Glob → 全部 `is_error`，訊息含 `blockReadsOutsideWorkingDirectories`；回合繼續、退出碼不變。
+- AC-172-02（writes 基本 + bypass）：repo settings 設 `permissions.blockWritesOutsideWorkingDirectories=true`；以 `--dangerously-skip-permissions`（bypassPermissions）啟動；對 cwd 外路徑呼叫 Write／Edit → 全部拒絕；訊息含 `blockWritesOutsideWorkingDirectories`；bypass 不生效。對 cwd 內路徑 Write → 正常。
+- AC-172-03（any-true-wins）：user 設 `true`、project 設 `false` → block 仍生效；user 設 `false`、project 設 `true` → block 仍生效；兩層皆 `false` 或皆未設 → 行為與現行一致（無 block）。
+- AC-172-04（allow 不穿透）：blockReads=true 且 permissions.allow 含 `Read(//tmp/**)` 或等價規則 → 對 `/tmp/x` 的 Read 仍被拒絕。
+- AC-172-05（settings 檔寫保護）：blockWrites=true；Write 至（i）cwd 內 `.claude/settings.json`、（ii）`~/.claude/settings.json`、（iii）`$OMD_SETTINGS_FILE` 指向之檔案 → 三案皆拒絕，即使路徑在 working directories 內、即使 allow 規則放行。
+- AC-172-06（repo 指名目錄不放行）：repo `.claude/settings.json` 設 `additionalDirectories: ["/opt/shared"]`、blockReads=true、cwd 不含 /opt/shared → Read `/opt/shared/f` 被拒絕；改由 user 層 `additionalDirectories` 指名（或 `--add-dir`，REQ-015 落地後）→ Read `/opt/shared/f` 放行。
+- AC-172-07（symlink）：cwd 內建立 symlink `link -> /outside/dir`，blockReads=true → Read `link/file` 拒絕；反向（working directory 外路徑以 `..` 指回內部）→ 正規化後判定正確。
+- AC-172-08（canonicalize 失敗 fail-closed）：Write 至含無法解析元件的路徑（如權限 000 之目錄下）→ 拒絕而非放行；訊息指明 fail-closed。
+- AC-172-09（零請求）：mock transport 計數：block 生效前後，同一任務的 API 請求數一致（無新增請求）。
+- AC-172-10（向後相容）：未設任一鍵時，`cargo test --workspace` 全數通過；對 cwd 外路徑的 Read／Write 行為與現行版本一致（依既有 permission 決策）。
+- AC-172-11（拒絕訊息）：訊息單行、含設定鍵名與被拒路徑、不含任何憑證或 settings 檔內容（`rg -e 'sk-|api[_-]?key'` 於輸出無匹配）。
+- AC-172-12（managed fail-closed）：建立非法 managed settings 檔（`$OMD_MANAGED_SETTINGS_FILE` 指向無法解析的 JSON，其中 permissions 存在但語法錯誤）→ blockReads／blockWrites 視為開啟；cwd 外 Read／Write 被拒絕。（若實作落地時 managed 層被判定 N/A，此條改為測試報告記錄 N/A 與理由，不得靜默跳過。）
+- AC-172-13（transcript 可見性）：互動 session 中觸發一次 block 拒絕，`--resume` 後 transcript 中可見該 tool_result is_error 與鍵名。
+- AC-172-14（元件邊界）：cwd=`/work/proj`；`/work/proj2/secret.txt` 不得被視為 working directory 內（拒絕）。
+
+# 開放問題（待確認，不自行決定）
+- OQ-1：ommd 是否存在「managed settings 的 permissions 物件解析失敗」的明確訊號？現況為 warning 級；FR-172-11 要求升級為觸發 block。請 PM／Lead 裁決：與 REQ-011 變更控制一併處理，或另開變更單。
+- OQ-2：ommd 的 `.claude/settings.local.json`「git untracked 即視為 user 層」例外（CC 行為）要不要照抄？照抄需在 block 判定時呼叫 git（每次判定一次 git 子進程，違反 NFR-172-01 的零 I/O 精神）；建議不照抄，repo 層一律不開放（fail-closed）。請 PM 裁決。
+- OQ-3：ommd 目前無 `/add-dir` 與 `--add-dir`（REQ-015 未實作）。block 生效後使用者唯一的「放行此外部目錄」途徑是 user／managed 層 `additionalDirectories`（本 REQ 新增）或 REQ-015。是否同意 REQ-015 提升優先級（或先於 REQ-172 落地）？
+- OQ-4：FR-172-09 的讀取例外清單（`~/.claude` 等）是否足夠？ommd 自身的技能目錄（如 `~/.oh-my-moda`）是否納入？需 Lead 確認 ommd 實際路徑後定稿。
+- OQ-5：ommd 無 EnterWorktree／subagent worktree／autoMemoryDirectory；FR-172-10 (b)(c) 為保留條款。是否要求在對應功能 REQ 落地時回頭綁定本 REQ 驗收？建議是。
+- OQ-6：拒絕訊息是否需要對齊 CC 逐字（"blocked by permissions.blockWritesOutsideWorkingDirectories" 的確切英文字面）？PM 裁決：逐字對齊（利於文件與測試）或僅含鍵名（現行 FR-172-07 寫法）。
+- OQ-7：ommd 自用檔案（session store `<uuid>.json`、tmp 目錄）在 blockWrites 生效時是否需要寫入例外（如「session tmp 目錄可寫」）？CC 有此例外（plan files、scratchpad、background session tmp）。ommd 對應物未盤點；建議初版不開放（fail-closed），待實作盤點後另案。請 Lead／PM 裁決。
+- OQ-8：blockReads 是否連帶拒絕 `memory.rs`（`OhMyModa` 記憶工具）對外部路徑的讀取？建議是（屬檔案讀取）。請 Lead 確認工具分類。
+
+# 相依
+- REQ-011-config-layers.md（settings 層與 managed 層；FR-172-01／FR-172-11 的載體；OQ-1 變更控制）
+- REQ-153-permission-model.md（permission 決策管線；block 插入點：deny 同層、先於 allow／mode 放行）
+- REQ-128-denyInsteadOfPrompting.md（deny 語意參照；block 為獨立拒絕源，不與 deny 規則互相覆蓋）
+- REQ-015-add-dir.md（working directories 擴充來源；OQ-3）
+- REQ-073-sandbox.md（FR-172-13 互動契約；非本 REQ 實作範圍）
+- REQ-002-permission-mode.md（mode 全集合：manual／acceptEdits／auto／dontAsk／bypassPermissions）
+- REQ-171-denial-surfacing.md（OQ：REQ-171 落地後 block 拒絕納入 `permission_denials`）
+
+# 相關但不在本 REQ 範圍
+- Sandbox 本身（REQ-073）：block 不限制 shell 命令、MCP 工具、hook 程式（與 CC 一致："The key doesn't limit shell commands, MCP tools, or the programs hooks run. To limit where shell commands write, turn on sandboxing."）。
+- NotebookEdit／LSP 工具（ommd 無；FR-172-04／FR-172-19 僅保留條款）。
+- auto mode 首次外部讀取的一次性提示（CC v2.1.257 的 auto mode prompt；ommd 無 auto mode，prompt UX 屬 REQ-153/auto mode 範疇）。
+- `.claude/settings.local.json` 的 git-untracked 例外細節（OQ-2）。
+- EnterWorktree／ExitWorktree 移除行為（ommd 無此工具，FR-172-12 保留條款）。
+- network paths（UNC 等）作為 working directory（CC 明文不允許；ommd 亦不允許；無 REQ 需求）。
+- Windows 專用行為（磁碟機代號、`/Volumes` 等）：ommd 主要平台為 Linux；沿用 CC 語意，不另立 AC。
+- managed settings 層的全面 fail-closed 化（OQ-1 牽涉 REQ-011 變更控制，另案）。
+- REQ-171（denial surfacing）之 `decision_reason_type` 取值：block 拒絕是否計為 `default_deny` 或新增 `working_dir_block`——屬 REQ-171 裁決範圍，不在本 REQ 重複定義。
+
+# 建議里程碑
+**M3（建議；待 PM 裁決）**。理由：安全硬化批次，與 REQ-128／REQ-153 同主題；依賴 REQ-011（已交付）與 REQ-015（未實作，但不阻塞 REQ-172 主體——working directories 初版僅 cwd + user/managed `additionalDirectories`）。不建議插 M2 佇列。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+
+# 變更紀錄
+- 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（blockWrites 自 v2.1.314、blockReads 自 v2.1.257）、permissions 文件、changelog，2026-12-05 讀取；ommd 現況：無 working-directory 圍欄、無 additionalDirectories／`--add-dir`／NotebookEdit／LSP／EnterWorktree；managed settings 解析失敗僅 warning）。

@@ -3,7 +3,8 @@
 # 目的：工作流不停在任何一個 tab。不靠 agent 記得交棒，也不靠定時催促；
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
-#   2 swe-N  ：依 swe_facts 階段推本人；完工（已合入 develop、已清理）→ 關 tab、通知 lead
+#   2 swe-N  ：依 swe_facts 階段推本人；完工（已 commit、已交合併單給 platform）→ 關 tab、通知 lead
+#  10 platform：批次驗證。收集合併單（handoff/*-merge-platform.md），最舊等滿 BATCH_WAIT（預設 1800s）或沒有 swe 還在開發 → 開 BATCH-<id>-platform.md，一次合併測試；verify-fail → 推 lead
 #   1 整合   ：develop 有新程式碼，且沒有 swe 在收尾（test/qa/merge）或最舊未整合 commit 已超過 INTEGRATE_MAX_WAIT 秒
 #              → 背景執行 integrate.sh（一次 build＋test，通過才合回 main 並部署一次；2026-12-05 起取代各 swe 分開 release）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
@@ -12,6 +13,7 @@
 #   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
+#   9 boot-test：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/boot-test-start.sh）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 CD=$COORD/.pump; mkdir -p "$CD"
@@ -31,17 +33,46 @@ tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS)
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
-  case "$stage" in test|qa|merge) FINISHING+="$label " ;; esac
   is_idle "$pane" || continue
   case "$stage" in
     done)    herdr tab close "$tab" >/dev/null 2>&1 && { log pump "$label $id 完工 → tab close";
-             herdr agent prompt "$LEAD" "推進器（事實核對）：$label（$id）已合入 develop、已清理，已關閉；swe 名額 +1。整合腳本會批次 build/test 後合回 main。" >/dev/null 2>&1; } ;;
+             herdr agent prompt "$LEAD" "推進器（事實核對）：$label（$id）已 commit 並交合併單給 platform，tab 已關閉；swe 名額 +1。platform 驗證 PASS 後合入 develop。" >/dev/null 2>&1; } ;;
     unknown) push "swe-$label-unknown" 1800 "$LEAD" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
-    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到合入 develop 並清理。$NS" ;;
+    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（swe 不跑 cargo test、不合併）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
-# 1 整合（放在 swe 之後：要知道是否有 swe 正在收尾）
+# 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
+#    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
+#    沒有進行中的批次、有待驗證的合併單，且（最舊的已等 BATCH_WAIT 秒，或沒有 swe 還在開發）→ 開新一輪
+pend=(); oldest=""
+for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
+  IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
+  case "$mst" in
+    pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
+    unknown) push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請查明（合併單是否作廢／分支名稱是否以 $mid- 開頭）。$NS" ;;
+    fail) push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact。請執行 $HANDOFF_DIR/$mid-verify-fail.md：派 swe 接續同一分支（cwd＝原 worktree），修正後重交合併單（下一輪批次會再驗）。$NS" ;;
+  esac
+done
+bf=$(batch_open)
+if [ -n "$bf" ]; then
+  FINISHING+="$(basename "$bf" .md) "
+  push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
+elif [ ${#pend[@]} -gt 0 ]; then
+  devs=$(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|.label' <<<"$tabs" | while read -r l; do st=$(swe_facts "$l" | cut -f1); case "$st" in dev|handoff) echo "$l" ;; esac; done | tr '\n' ' ')
+  age=$(( $(date +%s) - oldest ))
+  if [ "$age" -ge "${BATCH_WAIT:-1800}" ] || [ -z "${devs// }" ]; then
+    if is_idle "$PLAT"; then
+      bf=$(batch_write "${pend[@]}")
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 合入 develop、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      FINISHING+="$(basename "$bf" .md) "
+    fi
+  else
+    FINISHING+="pending-merge "   # 還在收集：整合先等（最多 INTEGRATE_MAX_WAIT）
+  fi
+fi
+
+# 1 整合（放在 swe、platform 之後：要知道是否有合併單正在驗證）
 if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
   n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
   dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
@@ -88,3 +119,16 @@ q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.l
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
 [ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+
+# 9 boot-test（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/boot-test-start.sh 重開）
+#   開 tab（.boot-test-started）之後 main 有新的 docs/bootstrap/probe-*.md commit，且 boot-test 閒置 → 關 tab
+#   （不比對當下部署 hash：測試期間若又有新部署，仍以「本輪報告已交」為準）
+bt=$(jq -r '.result.tabs[]|select(.label=="boot-test")|.tab_id' <<<"$tabs" | head -1)
+if [ -n "$bt" ]; then
+  btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
+  st=$(stat -c %Y "$COORD/.boot-test-started" 2>/dev/null || echo 0)
+  rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ 2>/dev/null || echo 0)
+  if [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
+    herdr tab close "$bt" >/dev/null 2>&1 && log pump "boot-test 本輪報告已 commit → tab close"
+  fi
+fi
