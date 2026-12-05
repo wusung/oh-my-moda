@@ -3,7 +3,6 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::fs;
-use std::path::{Path, PathBuf};
 
 /// A simple file system tool that can read, write, and list files.
 pub struct FsTool;
