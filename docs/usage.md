@@ -36,6 +36,14 @@ ommd-moda --list-models                    # 列出 proxy 提供的模型
 
 若 proxy 沒在跑，腳本會先 `systemctl --user start litellm-moda.service` 再啟動。
 
+注意：不經 `ommd-moda`、也未自行設定 `ANTHROPIC_BASE_URL`／憑證環境變數時，直接跑 `ommd` 會直接失敗：
+
+```
+ommd: no API key configured for model endpoint host 127.0.0.1
+```
+
+所以本文件所有會連線的範例一律使用 `ommd-moda`；若環境已自行設定好上述環境變數，直接用 `ommd` 亦可。
+
 ### 1.3 其他目錄／其他機器安裝此版
 
 以部署 tag 安裝（以 `deploy-20261205-2132-037e1d4` 為例）：
@@ -56,7 +64,7 @@ git -C <repo> worktree remove /tmp/ommd-deploy-20261205-2132-037e1d4
 
 ```bash
 cd 你的專案目錄
-ommd
+ommd-moda
 ```
 
 出現 `>` 提示後輸入問題。離開：`Ctrl-C` 或輸入 `/exit`。
@@ -65,7 +73,7 @@ ommd
 ### 2.2 非互動（`-p` / `--print`）
 
 ```bash
-ommd -p "用一句話說明 git rebase 是什麼" </dev/null
+ommd-moda -p "用一句話說明 git rebase 是什麼" </dev/null
 ```
 
 會把答案印到 stdout 後結束。要點：
@@ -78,7 +86,7 @@ ommd -p "用一句話說明 git rebase 是什麼" </dev/null
   - `--include-partial-messages` 僅能搭配 `stream-json`，否則 exit 2。
 - stdin：未給位置引數且 stdin 不是 TTY 時，從 stdin 讀 prompt。
 
-實測（2026-12-05，moda 上游正常時）：`ommd -p "1+1=?"` 回 `2` 並結束；moda 上游異常時會回 503 錯誤（見〈11〉）。
+實測（2026-12-05，moda 上游正常時）：`ommd-moda -p "1+1=?"` 回 `2` 並結束；moda 上游異常時會回 503 錯誤（見〈11〉）。
 
 ---
 
@@ -87,7 +95,7 @@ ommd -p "用一句話說明 git rebase 是什麼" </dev/null
 ### 3.1 看有哪些模型
 
 ```bash
-ommd --list-models
+ommd-moda --list-models
 ```
 
 實測輸出（2026-12-05，本機 proxy）：
@@ -104,7 +112,7 @@ gemma-4-31B-it
 ### 3.2 指定模型
 
 ```bash
-ommd --model gpt-oss-120b -p "你好"
+ommd-moda --model gpt-oss-120b -p "你好"
 ```
 
 `--model` 優先於 `model.name` 設定與 `ANTHROPIC_MODEL`。
@@ -121,12 +129,12 @@ ommd --model gpt-oss-120b -p "你好"
 
 | 指令 | 行為 |
 |---|---|
-| `ommd -c` | 接續「目前目錄」最近一次 session |
-| `ommd -r <session-id\|名稱>` | 接續指定 session；裸 `-r` 開互動選單（僅互動模式） |
-| `ommd --session-id <uuid>` | 指定 session id（不存在則新建） |
-| `ommd --name <名稱>` | 設定 session 顯示名稱 |
-| `ommd --no-session-persistence` | 不保存 session（無法續聊） |
-| `ommd --from-pr <PR>` / `--pr <PR>` | 綁定／還原 PR 對應的 session |
+| `ommd-moda -c` | 接續「目前目錄」最近一次 session |
+| `ommd-moda -r <session-id\|名稱>` | 接續指定 session；裸 `-r` 開互動選單（僅互動模式） |
+| `ommd-moda --session-id <uuid>` | 指定 session id（不存在則新建） |
+| `ommd-moda --name <名稱>` | 設定 session 顯示名稱 |
+| `ommd-moda --no-session-persistence` | 不保存 session（無法續聊） |
+| `ommd-moda --from-pr <PR>` / `--pr <PR>` | 綁定／還原 PR 對應的 session |
 
 > 依 `--help` 與原始碼整理；本次未逐項端到端實測。
 
@@ -147,7 +155,7 @@ ommd --model gpt-oss-120b -p "你好"
 實測（2026-12-05）：
 
 ```bash
-$ ommd --permission-prompts auto -p "用 bash 跑 sleep 10" ...
+$ ommd-moda --permission-prompts auto -p "用 bash 跑 sleep 10" ...
 Permission auto-approved (--permission-prompts auto): Execute bash command: sleep 10 ...
 ```
 
@@ -221,7 +229,7 @@ bash 工具的命令逾時現在真正生效。預設 30 秒；用環境變數�
 實測（2026-12-05，沙盒、gemma-4-31B-it、`--permission-prompts auto`）：
 
 ```bash
-$ OMD_BASH_TIMEOUT_SECS=2 ommd -p "請用 bash 工具執行 sleep 10" --permission-prompts auto
+$ OMD_BASH_TIMEOUT_SECS=2 ommd-moda -p "請用 bash 工具執行 sleep 10" --permission-prompts auto
 ...
 Permission auto-approved (--permission-prompts auto): Execute bash command: sleep 10：Manual 模式：需逐次核准
 執行 `sleep 10` 時觸發了逾時（deadline has elapsed）。
@@ -253,7 +261,7 @@ Permission auto-approved (--permission-prompts auto): Execute bash command: slee
 - `settings.model.name`（settings 指定的模型）不在清單內 → 啟動即結束，exit 1：
 
 ```
-$ ommd -p "hi"        # settings：{"model": "totally-not-allowed-model", "availableModels": ["gpt-oss-120b"]}
+$ ommd-moda -p "hi"        # settings：{"model": "totally-not-allowed-model", "availableModels": ["gpt-oss-120b"]}
 ommd: settings model.name 指定的模型不被允許。模型 'totally-not-allowed-model' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：gpt-oss-120b；deniedModels：（無）
 （exit 1）
 ```
@@ -261,7 +269,7 @@ ommd: settings model.name 指定的模型不被允許。模型 'totally-not-allo
 - `--model <名稱>` 不合規 → 同上，exit 1，在連線前拒絕：
 
 ```
-$ ommd --model totally-not-allowed-model -p "say hi"
+$ ommd-moda --model totally-not-allowed-model -p "say hi"
 ommd: 模型 'totally-not-allowed-model' 不在 availableModels 清單內或被 deniedModels 封鎖。允許清單：gpt-oss-120b；deniedModels：（無）
 （exit 1）
 ```
@@ -290,7 +298,7 @@ agent 的**自動記憶**（SA-046：每輪結束擷取對話中的 `"summary"` 
 實測（2026-12-05，沙盒 git repo，cwd=`repo-a/sub-dir`，0.1.0 已部署版）：
 
 ```
-$ cd repo-a/sub-dir && ommd -p '… {"summary": "d016-canary-gitroot"}' --permission-prompts deny
+$ cd repo-a/sub-dir && ommd-moda -p '… {"summary": "d016-canary-gitroot"}' --permission-prompts deny
 OK
 $ cat ~/.claude/projects/-home-ubuntu-Workspace-ommd-sandbox-20261205-214646-repo-a/memory/d016-canary-gitroot.md
 ---
@@ -300,9 +308,7 @@ metadata:
   node_type: memory
   type: project
 ---
-## Key Decisions
-- d016-canary-gitroot
-…
+（本文：agent 依對話中的 "summary" 寫入的內容）
 ```
 
 （寫入位置是 **repo root** 的編碼，不是 cwd 的。）設 `OMD_MEMORY_DIR=/tmp/d016-override` 後改寫到該目錄，實測成立。
