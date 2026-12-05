@@ -46,7 +46,7 @@ Claude Code environment variables 文件（2026-12-05 讀取），`CLAUDE_CODE_R
 - AC-170-01：以 pty 驅動互動 session（stdin 於提示符處關閉或輸入 `/exit`），擷取輸出最後數行：存在一行符合 `^ommd --resume [0-9a-f-]{36}$`，且該 UUID 對應 session store 內檔案 `<uuid>.json` 存在。
 - AC-170-02：設 `CLAUDE_CODE_RESUME_HINT_COMMAND=mytool` 再啟動互動 session 並退出：hint 行為 `mytool --resume <uuid>`，且輸出不含 `ommd --resume`。
 - AC-170-03：分別設 `CLAUDE_CODE_RESUME_HINT_COMMAND` 為 `my tool`、`my;rm`、`-tool`、`a/b`、`''`：五案皆印 `ommd --resume <uuid>`，退出碼與未設變數時一致，無錯誤訊息。
-- AC-170-04：user settings（`~/.config/ommd/settings.json` 或對應路徑）之 `env` 區塊設 `CLAUDE_CODE_RESUME_HINT_COMMAND=mytool`，行程環境不設，退出後 hint 為 `ommd --resume <uuid>`（settings env 被忽略）。
+- AC-170-04：user 與 project（或 managed）至少兩層 settings（`env` 區塊設 `CLAUDE_CODE_RESUME_HINT_COMMAND=mytool`）且行程環境不設，退出後 hint 為 `ommd --resume <uuid>`（settings env 被忽略；managed 層同樣適用）。
 - AC-170-05：`ommd -p "hi"` 正常結束，stdout 不出現 `--resume` 字樣。
 - AC-170-06：`ommd --no-session-persistence` 互動 session 退出，輸出不出現 `--resume` 字樣。
 - AC-170-07：以 mock transport 計數 API 請求：加入 hint 後總請求數與無 hint 實作一致（零新增請求）。
@@ -54,11 +54,11 @@ Claude Code environment variables 文件（2026-12-05 讀取），`CLAUDE_CODE_R
 - AC-170-09：stdout 寫入失敗（如 `ommd ... >&-`）時行程不 panic，退出碼與未印 hint 時一致。
 
 # 開放問題（待確認，不自行決定）
-- OQ-1：stdout 非 TTY（管線／重導向）時是否仍印 hint？本 REQ 暫訂「與 `Goodbye!` 一致、照印」；CC 未載明。若 PM 裁決僅限 TTY，FR-170-01／AC-170-01 對應調整。
-- OQ-2：是否一併印 `--continue` 形式的 hint（如 `ommd --continue`）？CC 未載明；暫訂不印，僅 `--resume <id>`。
-- OQ-3：wrapper 名稱驗證通過後，是否允許額外固定參數（如 `mytool resume <id>`）？CC 語意為「名稱 + `--resume <id>`」，不擴張。
-- OQ-4：hint 是否應附帶 session name（若已設 `--name`）作為次要資訊？CC 未載明；暫訂不得附帶（FR-170-09 白名單）。
-- OQ-5：hint 與既有 `Goodbye!` 的確切相對順序是否需與 CC 逐字一致？CC 未公開版面；本 REQ 僅要求 hint 在 session 結束輸出之後、任何後續 process 輸出之前。
+- OQ-1：stdout 非 TTY（管線／重導向）時是否仍印 hint？✅ **已裁決（2026-12-05 PM，暫定工作假設）**：照印（與 `Goodbye!` 行為一致）；若實作後發現與 CC 實機不符，走變更控制修訂。見「裁決紀錄」。
+- OQ-2：是否一併印 `--continue` 形式的 hint（如 `ommd --continue`）？✅ **已裁決（2026-12-05 PM，暫定工作假設）**：不印，僅 `--resume <id>`（FR-170-01／FR-170-02 維持）。
+- OQ-3：wrapper 名稱驗證通過後，是否允許額外固定參數（如 `mytool resume <id>`）？✅ **已裁決（2026-12-05 PM，暫定工作假設）**：不擴張；語意為「名稱 + `--resume <session-id>`」。
+- OQ-4：hint 是否應附帶 session name（若已設 `--name`）作為次要資訊？✅ **已裁決（2026-12-05 PM，暫定工作假設）**：不附帶；FR-170-09 白名單（wrapper 指令名＋`--resume`＋session id）。
+- OQ-5：hint 與既有 `Goodbye!` 的確切相對順序是否需與 CC 逐字一致？✅ **已裁決（2026-12-05 PM，暫定工作假設）**：順序固定＝先 `Goodbye!`（若有）後 hint（FR-170-11）；hint 為最後一行；不要求與 CC 逐字一致（CC 未公開版面）。
 
 # 相依
 - REQ-010-session-resume.md（hint 指向 `--resume`；session id 與 store 格式來源。SA-010 現為 Redo，hint 的實作不阻塞 REQ 核可，但實作派工須以 SA-010 落地為前置）
@@ -72,7 +72,20 @@ Claude Code environment variables 文件（2026-12-05 讀取），`CLAUDE_CODE_R
 - `claude agents` 清單、resume picker 的 UI 調整（屬 REQ-010 範疇）。
 
 # 建議里程碑
-M3（或隨任一里程碑搭車的小型 parity 項）。實作前置：SA-010（REQ-010）落地。由 PM 裁決；若 PM 認為可插入更早里程碑，本 REQ 無技術阻塞（不依賴未交付的 API，僅依賴 session store 現有格式）。
+**M3（PM 已於 2026-12-05 裁決：M3，不插 M2 佇列；M2 現行佇列 SA-163→SA-168；前置＝SA-010 Redo 落地＋Lead 排程，未滿足不得派工；可與 SA-169 等小型 REQ 合批；「無技術阻塞」不構成插隊理由）。見「裁決紀錄」。**
+
+# 裁決紀錄
+**2026-12-05 PM 裁決（handoff/SA-170-pm-ruling.md）：里程碑 M3；OQ-1～OQ-5 採 SA 傾向為暫定工作假設（非最終裁決，實作前可帶新證據再提裁決）；登錄 backlog（SA-170，Source=sa，Pending，Medium，Owner=lead）。**
+- M3 裁決：M2 佇列不插（SA-154 已部署並驗收 Done → SA-163 → SA-168）；依賴 REQ-010（SA-010 Redo 尚未交付）、REQ-011（已交付）、REQ-012（已驗收）、REQ-154（已驗收）。排程前置：SA-010 Redo 落地後由 Lead 於 M3 安排；本 REQ 為小型 parity 項，可與 SA-169 或其他小型 parity REQ 合批派工。
+- OQ-1：stdout 非 TTY 照印（與 `Goodbye!` 一致）；若實作後與 CC 實機不符，走變更控制修訂。
+- OQ-2：不印 `--continue` 形式 hint。
+- OQ-3：不允許額外固定參數；維持「`<name> --resume <session-id>`」語意。
+- OQ-4：不附帶 session name；FR-170-09 白名單僅 wrapper 指令名＋`--resume`＋session id。
+- OQ-5：順序固定＝先 `Goodbye!`（若有）後 hint；hint 為最後一行，早於任何後續 process 輸出。
+- 紅線（PM 重申）：`-p` 不印 hint；settings `env` 區塊之 `CLAUDE_CODE_RESUME_HINT_COMMAND` 一律忽略；純字串格式化零 I/O／零請求（mock transport 計數須與無 hint 實作一致）；變數不符 `^\w[\w-]*$` 整體忽略且 fail-open；`--no-session-persistence`／無 session id 不印；輸出白名單不含憑證／token／transcript；hint 不改變退出碼、stdout 寫入失敗不 panic；NFR-170-04：依賴「結尾精確等於 `Goodbye!`」之既有測試須同步更新。
+- PM 預告驗收注意事項：AC-170-01 之 UUID 須對應 session store `<uuid>.json` 存在（pty 驅動驗證）；AC-170-09 以 `>&-` 驗證不 panic、退出碼不變；AC-170-04 須分別覆蓋 user／project／local／managed 至少兩層 settings env 被忽略。
+- 登錄不構成派工。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC 2.1.323 changelog 2026-11-12、env-vars 文件 2026-12-05 讀取）。
+- 2026-12-05：PM 裁決（handoff/SA-170-pm-ruling.md）：里程碑 M3；OQ-1～OQ-5 暫定工作假設；OQ 區塊與建議里程碑改寫為裁決結果；新增「裁決紀錄」節。
