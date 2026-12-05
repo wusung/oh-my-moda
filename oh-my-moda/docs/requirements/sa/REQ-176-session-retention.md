@@ -76,6 +76,7 @@ ommd 現況（2026-12-05 實測）：
 - AC-176-10：未設鍵（全新 HOME）→ 預設 30 天行為；35 天前的 session 被刪、29 天前的保留。
 - AC-176-11：`--no-session-persistence` 啟動仍執行 sweep（刪舊檔）。
 - AC-176-12：`/resume` picker 不列出已被 sweep 刪除的 session。
+AC-176-13：設 cleanupPeriodDays: 1；放入一個 mtime 40 天前的 plan 檔（<session-id>-<seq>.md）＋同目錄較新 plan 檔 → 啟動 ommd → 舊 plan 檔被刪除，新 plan 檔保留；唯讀 plansDirectory 不影響啟動。
 
 # 開放問題（2026-12-05 PM 裁決，見手頭 PM 裁決訊息；SA-176 登錄 backlog commit 1818fd5）
 - OQ-1【已裁決】：**fail-closed**——settings 載入期驗證失敗即進程退出，錯誤訊息含 `cleanupPeriodDays` 與實際值（FR-176-01 已落地）。
