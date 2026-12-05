@@ -375,3 +375,34 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 
 ## 後續
 平台批次將 develop ff 至本分支後重跑 integrate；本分支未 push、未碰 main／develop。驗收清單：合併 commit 僅含兩檔人工解，`git show --stat d73a483` 可覆核（其餘檔案為 main 合入內容）。
+
+## Remerge 2026-12-06
+
+**背景：** 首次合併（d73a483）後 main 繼續前進（d7d3524 PM 驗收分診、5d1862c SA-202 登錄，及後續至 d05637d），觸及 `oh-my-moda/docs/requirements/backlog.md`。本次將分支再 ff/merge 至當前 main tip。
+
+**分支 tip（更新）：** `74628a4`（原 d73a483 之後新增 merge commit；parents：`d73a483` + `d05637d`）
+**合入的 main：** `d05637d`（交接單列 ce29586，執行時 main 已前進至 d05637d；交接單允許「ce29586 或更新；以 `git -C /home/ubuntu/Workspace/oh-my-moda log --oneline -1 main` 為準」）
+**預檢：** `git merge-tree --write-tree d73a483 main` 確認僅 `oh-my-moda/docs/requirements/backlog.md` 衝突（changelog.md 乾淨）。
+
+**衝突解決（單一衝突區塊，SA-010～SA-013 四列）：**
+- `SA-011`、`SA-013`：採 **main**（d7d3524「PM 驗收分診」）——狀態 Done→Redo，並附 PM 裁決註記（accept-8a95f74.md：`--settings`/`--setting-sources` 整組不存在 exit 2；`--allowed-tools`/`--disallowed-tools` 整組不存在 exit 2；使用者 2026-12-05 裁決撤回 Done→Redo）。
+- `SA-010`、`SA-012`：兩側狀態一致（SA-010 Deployed、SA-012 Done），唯一差異為環境變數名 → 保留 **develop** 的 SA-184 更名（`OMMD_HISTORY_BUDGET`、`OMMD_DEBUG`、`OMMD_NONINTERACTIVE`／`OMMD_*` 前綴）。
+- 其餘 main 側變更由 git 自動合併、未經人工改寫：SA-001/SA-016/SA-018/SA-053 改 Redo（PM 驗收分診）、D-022 併入 REQ-010 AC-010-02（`-c` 永遠選不到具名 session／`--name` 共用佔位 UUID）、SA-201（大段貼上折疊）、SA-202（agent loop 對齊 CC）登錄。
+- 第一次合併帶入的解決內容（changelog.md SA-046 OMMD_MEMORY_DIR、SA-161 `OMMD_MANAGED_SETTINGS_FILE`、main 最新狀態等）全部保留，未被改寫。
+- 未新增、刪除、改寫任何需求條目語意；未動 changelog.md 與其他檔案；未 push、未碰 develop/main。
+
+**驗證：**
+- `cargo check --workspace`：exit 0（僅既有 `oh-my-moda-ui` 的 `markdown` 未用依賴警告，與本次無關）。最後 5 行：
+```
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+```
+
+**`git log --oneline a41b55d..HEAD`：** 共 341 筆（首筆為 74628a4、末筆 9f47e02）；前次交付的 324 筆之外新增 d05637d 鏈上 17 筆。
+
+**`git diff a41b55d..HEAD --stat`：** `514 files changed, 20013 insertions(+), 297 deletions(-)`（前次 509 files / +19337/−291；新增部分為 main d05637d 帶入的 backlog/handoff 變更）。
+
+**後續：** 平台批次將 develop ff 至 74628a4 後重跑 integrate.sh；屆時 main 已包含於本分支，合併應為 no-op。
