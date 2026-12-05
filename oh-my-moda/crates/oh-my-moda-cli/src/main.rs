@@ -331,6 +331,10 @@ const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
     ommd --permission-prompts user   ~ CC default / interactive prompting
     ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
                                        everything allowed except deny rules.
+                                       WARNING: auto auto-approves ALL tool calls;
+                                       ommd has NO sandbox and NO path isolation —
+                                       readable paths outside the cwd (including
+                                       ~/.config/ credential paths) are NOT protected.
                                        NOTE: ommd auto != CC auto — ommd has
                                        NO classifier safety net; it approves
                                        unconditionally (modulo deny rules).
@@ -509,6 +513,8 @@ pub struct Args {
     agents_file: bool,
 
     /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
+    /// `auto` auto-approves ALL tool calls; ommd has NO sandbox and NO path isolation —
+    /// readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
     /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
     /// Claude Code permission modes, and current limitations.
@@ -733,6 +739,23 @@ fn resolve_mcp_config(args: &Args) -> McpConfig {
     }
 }
 
+/// D-011: warn once per process when auto permission prompts are in effect.
+/// Effective auto can come from `--permission-prompts auto` or
+/// `permissions.prompts = "auto"` in settings; warn either way.
+/// Printed to stderr only; stdout stays machine-readable.
+fn warn_auto_permission_prompts_once() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    if WARNED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    eprintln!(
+        "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
+         all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — \
+         readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected."
+    );
+}
+
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
 /// In safe mode, no custom configuration is read; factory defaults are used.
 /// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
@@ -744,6 +767,9 @@ fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool)
     let mut settings = report.settings;
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
+    }
+    if settings.permissions.prompts == PermissionPrompts::Auto {
+        warn_auto_permission_prompts_once();
     }
     settings
 }

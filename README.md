@@ -46,6 +46,7 @@ ommd --model <模型名稱> --print "你好"
 2. **`--permission-prompts`（CLI）**：決定矩陣判定「需要詢問」時**由誰回答**——`user`（互動詢問，互動模式預設）／`auto`（自動放行）／`deny`（自動拒絕）。**`--print`（非互動）未指定時隱含 `deny`**（對齊 Claude Code `-p`；`--permission-prompts auto` 為明示 opt-in）。
 
 > **⚠️ 警示（已知殘餘風險）**
+> - **`--permission-prompts auto` 沒有沙盒／沒有路徑隔離**：auto 會自動核准所有工具呼叫；ommd 沒有 sandbox、沒有 path isolation——cwd 外可讀路徑（含 `~/.config/` 等憑證路徑）**不受保護**。啟動時 stderr 會印出此警語。
 > - ommd 的 Bash／Read 工具**沒有 OS 級沙盒**：已放行的呼叫以你的完整使用者權限執行。
 > - `sandbox.filesystem.denyRead` 僅為 Phase 1 軟檢查（路徑前綴比對，命中即拒絕該呼叫、標明「軟邊界，非 OS 強制」），不是 OS 強制；且僅在 settings 可正常解析時生效。
 > - deny 規則**不做複合命令拆分**（FR-153-06，M3 才實作）：如 `x && git stash` 不受 `Bash(git stash)` 攔截。
@@ -56,7 +57,7 @@ ommd --model <模型名稱> --print "你好"
 | ommd | Claude Code 近似對應 | 說明 |
 |------|----------------------|------|
 | `--permission-prompts user` | CC default（互動詢問） | 未命中規則且矩陣要求詢問時，由使用者逐次核准 |
-| `--permission-prompts auto` | CC **bypassPermissions**（**不是** CC 的 auto mode） | 未命中 deny 規則一律放行；**ommd auto ≠ CC auto：ommd 沒有 classifier 安全網**，`deny`／`ask` 規則仍然優先生效 |
+| `--permission-prompts auto` | CC **bypassPermissions**（**不是** CC 的 auto mode） | 未命中 deny 規則一律放行；**ommd auto ≠ CC auto：ommd 沒有 classifier 安全網**，`deny`／`ask` 規則仍然優先生效。**auto 無沙盒／無路徑隔離**：cwd 外可讀路徑（含 `~/.config/` 憑證路徑）不受保護；啟動時 stderr 會印出警語 |
 | `--permission-prompts deny` | CC dontAsk | 不詢問；未明確放行即拒絕 |
 
 ### 決策順序
