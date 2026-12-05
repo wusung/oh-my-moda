@@ -1,4 +1,29 @@
-- SA-046: `ommd` agent 結束時自動將當輪對話中的關鍵決策（`"summary": "..."` 欄位）寫入 project memory（`memory/<slug>.md`，frontmatter `type: project`）並更新 `MEMORY.md` 索引；同名記憶更新而不重複；無 summary 時不寫入；失敗不影響 agent run；可用 `OMMD_MEMORY_DIR` 覆寫目標目錄（測試用）。
+## 2026-12-05 BATCH-20261205-2316（未部署：INTEGRATE FAIL，main 合入衝突，交 lead 處理）
+- SA-184: ommd 設定環境變數改為 `OMMD_*` 前綴（`OMD_*`／`ANTHROPIC_*` 後備仍可用並一次性警告）；本批次已合入 develop 但**未部署**——main 合入 develop 快照時 `docs/changelog.md`、`oh-my-moda/docs/requirements/backlog.md` 衝突，待 lead 派工修正後重跑整合。部署前使用者無法使用新變數。
+
+## 2026-12-05 BATCH-20261205-2238（無新部署：INTEGRATE SKIP，develop 無新程式碼）
+- BOOT-4: 無使用者可見變化（no-op 四驗；已於 BATCH-20261205-2156 出貨）。
+- SA-184: 未通過驗收（`sa184_ommd_naming` 別名解析測試失敗），未合入、未部署；修正後再議。
+
+## 2026-12-05 BATCH-20261205-2233（無新部署：INTEGRATE SKIP，develop 無新程式碼）
+- BOOT-4: 無使用者可見變化（重複合併單 no-op 三驗；已於 BATCH-20261205-2156 出貨，BATCH-20261205-2223 複驗）。
+
+## 2026-12-05 BATCH-20261205-2223（部署 8a95f74）
+- D-018: 互動模式逐鍵回顯修復（issue #1）——移除 session 級 ECHO 關閉，改由核心行規程逐鍵回顯；退格可即時修改；預打輸入不會重複印出；`--print`／非 TTY 路徑行為不變。
+- BOOT-4: 無使用者可見變化（已於 BATCH-20261205-2156 出貨；本輪為 no-op 重驗）。
+
+## 2026-12-05 BATCH-20261205-2156（部署 b698873）
+- SA-174：新增 `fallbackModel` 備援模型鏈——模型請求遇 HTTP 5xx 時依序切換備援模型（去重、上限 3 個、`default` 展開為當前 model.name、managed settings 整體取代 file 層、鏈上條目同樣受 availableModels／deniedModels 政策過濾）；同一輪（turn）內黏著、下一輪回主模型；切換通知走 stderr 單行（`notice: model-fallback from=<a> to=<b> reason=http_<status>`），不污染 stdout；鏈全滅時錯誤訊息列出各模型與狀態碼。僅 5xx 觸發，401／403／429／連線失敗不觸發。可用 `--fallback-model a,b,c`（僅本次 session）或 settings `fallbackModel` 設定。
+- BOOT-4：ommd 自舉驗證——已部署的 ommd 自行執行一張 swe 交接單（移除 fs.rs 未使用 import，commit `4d25ed6`），產出可合入的 commit；無使用者可見變化。
+
+## 2026-12-05 BATCH-20261205-2123（部署 037e1d4）
+- D-016: agent 記憶目錄改為依 git 儲存庫根目錄派生（`~/.claude/projects/<repo-key>/memory`），不再所有專案共用同一記憶目錄；linked worktree 與主 repo 共享同一份記憶；未在 git 目錄下執行時以 cwd 為準；`OMD_MEMORY_DIR` 仍可覆寫。既有固定路徑下的記憶檔不自動搬移。
+
+## 2026-12-05 BATCH-20261205-2103（部署 c8b6c3d）
+- D-015: bash 工具的命令逾時現在真正生效（先前 30 秒上限形同虛設，逾時不會終止命令）；可用環境變數 `OMD_BASH_TIMEOUT_SECS` 覆寫逾時秒數（預設仍為 30 秒）。
+- SA-175: 模型選擇治理——可設定 `availableModels`／`deniedModels`／`availableModelsMatch`／`enforceAvailableModels`；不合規模型在啟動時被拒絕（或依清單改道）、`/model` 清單自動過濾、subagent 模型參數同樣受政策閘控；未設定時行為完全不變。
+
+- SA-046: `ommd` agent 結束時自動將當輪對話中的關鍵決策（`"summary": "..."` 欄位）寫入 project memory（`memory/<slug>.md`，frontmatter `type: project`）並更新 `MEMORY.md` 索引；同名記憶更新而不重複；無 summary 時不寫入；失敗不影響 agent run；可用 `OMD_MEMORY_DIR` 覆寫目標目錄（測試用）。
 - SA-045: 新增 `--plugin-url <url>` 選項，從 HTTP(S) URL 下載 plugin .zip 並於本次 session 載入；下載一次後即走 SA-044 的 zip 載入路徑（skill bundle → SkillManager session registry，`/skill <name>` 可用）；僅接受 http/https、30 秒逾時、50 MiB 上限；無效 URL／非 2xx 狀態／非 zip 內容皆以 exit 1 與明確錯誤訊息結束；zip-slip 防護與暫存目錄清理由既有機制繼承。
 - SA-044: 新增 `--plugin-dir <path>` 選項，支援從目錄或 .zip 載入 plugin（skill bundle：目錄內含 `SKILL.md`）；載入的 plugin 註冊至 session registry 並可立即透過 `/skill <name>` 使用；無效路徑以 exit 1 與明確錯誤訊息結束；zip 解壓含 zip-slip 防護、解壓目錄隨 agent 生命週期自動清理。
 - SA-006: 新增 `ommd agent prompt` 指令，支援 `--label` 選項過濾 agent 名稱（模糊比對），並預設輸出 JSON 格式。
