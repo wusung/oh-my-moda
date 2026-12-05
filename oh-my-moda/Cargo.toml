@@ -10,6 +10,7 @@ members = [
 ]
 
 [workspace.dependencies]
+libc = "0.2"
 tokio = { version = "1.38", features = ["full"] }
 reqwest = { version = "0.12.28", features = ["json", "stream"] }
 serde = { version = "1.0", features = ["derive"] }

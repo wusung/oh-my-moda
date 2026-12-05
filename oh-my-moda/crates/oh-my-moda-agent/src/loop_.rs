@@ -9,6 +9,18 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 
+/// True when stdin is a TTY whose ECHO flag is currently cleared by the
+/// interactive session (see `oh-my-moda-cli::render`, SA-154). Used to echo
+/// the y/n answer line manually, exactly like the main prompt does.
+fn stdin_echo_suspended() -> bool {
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    let mut t: libc::termios = unsafe { std::mem::zeroed() };
+    let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
+    rc == 0 && (t.c_lflag & libc::ECHO) == 0
+}
+
 /// Main argument of a tool used for deny-rule pattern matching
 /// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
 fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
@@ -480,7 +492,15 @@ impl AgenticLoop {
                     eprintln!("stdin closed; denying permission by default");
                     return Ok(false);
                 }
-                Ok((_, input)) => input.trim().to_lowercase(),
+                Ok((_, input)) => {
+                    // SA-154: when the interactive session has suspended
+                    // kernel ECHO, echo the answer line ourselves.
+                    if stdin_echo_suspended() {
+                        print!("{input}");
+                        let _ = std::io::stdout().flush();
+                    }
+                    input.trim().to_lowercase()
+                }
                 Err(_) => return Ok(false),
             };
 

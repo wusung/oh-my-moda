@@ -11,6 +11,7 @@ use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, Gl
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
+use oh_my_moda_cli::render;
 use oh_my_moda_cli::session::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
@@ -134,7 +135,13 @@ fn pick_session_interactive() -> Option<Uuid> {
                 println!();
                 return None;
             }
-            Ok(_) => {}
+            Ok(_) => {
+                // SA-154: echo manually when the interactive session has
+                // suspended kernel echo; otherwise kernel already echoed.
+                if render::stdin_echo_suspended() {
+                    render::echo_input_line(&line);
+                }
+            }
             Err(_) => return None,
         }
         let trimmed = line.trim();
@@ -871,6 +878,10 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
+    // SA-154: suspend TTY echo before anything else so bytes typed ahead of
+    // startup are never kernel-echoed mid-session. Inert when stdin is not a
+    // TTY. Restored on normal return (Drop) or on any exit() path (atexit).
+    let _early_echo_guard = render::EchoGuard::suspend();
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
     if deprecated_print {
@@ -2105,6 +2116,9 @@ async fn async_main(args: Args) {
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
 async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
+    // SA-154: ECHO was suspended at process start (see main); submitted lines
+    // are echoed once by us, after the prompt (FR-154-04/05).
+    let mut pretype_gate = render::PretypeGate::new();
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
     if !args.file.is_empty() {
@@ -2200,13 +2214,14 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 }
             }
         }
-        // Show session name in prompt if set
-        if let Some(name) = &args.name {
-            print!("[{}] > ", name);
-        } else {
-            print!("> ");
+        // Show session name in prompt if set (TTY only; FR-154-12)
+        if render::interactive() {
+            match &args.name {
+                Some(name) => print!("{}", render::prompt(Some(name))),
+                None => print!("{}", render::prompt(None)),
+            }
+            io::stdout().flush().unwrap();
         }
-        io::stdout().flush().unwrap();
 
         let mut input = String::new();
         if let Some(q) = pending_prompt.take() {
@@ -2217,21 +2232,31 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             let read_result = io::stdin().read_line(&mut input);
             match read_result {
                 Ok(0) => {
-                    // EOF: exit the loop
+                    // EOF: exit the loop (ECHO is restored when main returns)
                     println!("Goodbye!");
                     break;
                 }
                 Err(e) => {
-                    // Read error: print message and exit with non-zero code
+                    // Read error: print message and exit with non-zero code;
+                    // ECHO is restored by the atexit handler / guard drop.
                     eprintln!("Error reading input: {}", e);
                     std::process::exit(1);
                 }
-                _ => {}
+                Ok(_) => {
+                    // NFR-154-04: enforce the pre-type buffer cap, then echo
+                    // the submitted line exactly once (kernel echo is off).
+                    pretype_gate.admit(&mut input);
+                    if render::echo_suspended() {
+                        render::echo_input_line(&input);
+                    }
+                }
             }
         }
 
         let input = input.trim();
-        if args.replay_user_messages {
+        // With echo suspended (TTY) the line was already echoed exactly once;
+        // replay mode only needs its own copy on non-TTY stdout.
+        if args.replay_user_messages && !render::echo_suspended() {
             println!("{}", input);
         }
         if input.is_empty() {
@@ -2322,7 +2347,11 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         } else {
             let result = agent.lock().unwrap().run(input.to_string(), None).await;
             match result {
-                Ok(answer) => println!("{}", answer),
+                Ok(answer) => {
+                    render::assistant_begin();
+                    println!("{}", answer);
+                    render::assistant_end();
+                }
                 Err(e) => eprintln!("ommd: {}", e),
             }
         }
