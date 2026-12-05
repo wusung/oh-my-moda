@@ -1,0 +1,153 @@
+# 功能描述
+為 ommd 新增 managed settings 鍵 **`allowManagedHooksOnly`**：`true` 時 hooks 執行面收窄到「受管範圍」——僅 managed settings 宣告的 hooks、host／Agent SDK 內嵌之 hooks、以及 managed settings `enabledPlugins` 強制啟用之外掛的 hooks 會執行；user／project／local settings 的 hooks、其他已安裝外掛（含未 force-enable 之外掛）的 hooks 與 mods、skills／commands／agents frontmatter hooks、以及未強制啟用外掛之 monitors 全部停止執行。`statusLine`／`fileSuggestion` 收窄至 managed settings（CC 語意；ommd 現無此二功能，見「相關但不在本 REQ 範圍」）。
+
+本 REQ 為 **SA-165 OQ-4 之落地 REQ**：PM 裁決「`allowManagedHooksOnly` 不併入 REQ-165、本批不立案，列為下一批巡檢候選（與 REQ-166 同批）」。本 REQ 不改 REQ-164／REQ-165 任何語意；frontmatter hooks 的停跑與 REQ-165 FR-165-07（`allowed-tools` 預核准失效）互補而非取代。
+
+# Claude Code 行為（來源）
+以下為 2026-12-05 自官方文件讀取之逐字／語意；來源：
+
+- `https://code.claude.com/docs/en/settings-reference.md`（`### allowManagedHooksOnly`、`#### What runs under allowManagedHooksOnly`、`### disableAllHooks` 及其「Status line and file suggestion gates」子節、`### disableCommandPluginSources`；2026-12-05 讀取）
+- `https://code.claude.com/docs/en/hooks.md`（「Administrators can use allowManagedHooksOnly…」段落；2026-12-05 讀取）
+- `https://code.claude.com/docs/en/org.md` 之 managed settings 控制矩陣（`disableCommandPluginSources` 預設跟隨 `allowManagedHooksOnly`；`allowManagedHooksOnly` 不信任使用者自選 plugins 的 hooks；2026-12-05 讀取）
+
+逐字重點（settings-reference.md）：
+
+`### allowManagedHooksOnly`
+- 「**Scope**: Managed」；「**Type**: Boolean」；「**Default**: unset, so hooks from every settings scope and plugin run」
+- `true`：「only managed hooks run, plus Agent SDK hooks and hooks from plugins your managed settings force-enable.」
+- `false`：「hooks from every settings scope and plugin run」
+
+`#### What runs under allowManagedHooksOnly`（`true` 時）：
+- 「**Managed and SDK hooks run**: hooks from managed settings and hooks the Agent SDK registers in process」
+- 「**Force-enabled plugin hooks run**: hooks from plugins your managed settings force-enable through `enabledPlugins`. Claude Code matches on the full `plugin@marketplace` ID, so a plugin with the same name from a different marketplace stays blocked.」
+- 「A mod in such a plugin loads only when it counts as your organization's」
+- 「**Monitors from other plugins are blocked**: a plugin's monitors don't start unless the plugin is force-enabled. Requires Claude Code v2.1.310 or later」
+- 「**Everything else is blocked**: user, project, and local hooks, hooks and mods from other installed plugins, and hooks declared in agent frontmatter. Mods built into Claude Code keep running. To block only users' mods, set `allowManagedModsOnly` instead.」
+- 「**Command-sourced plugins are disabled**: … including plugins force-enabled in managed `enabledPlugins`, unless you set `disableCommandPluginSources` to `false` explicitly」
+- 「**Marketplace `headersHelper` commands are blocked**: … unless `disableCommandPluginSources` is explicitly set to `false`, except for a marketplace that managed settings themselves declare. Requires Claude Code v2.1.238 or later」
+- 「**Status line and file suggestion narrow to managed settings**: Claude Code reads `statusLine` and `fileSuggestion` from managed settings only, following the status line and file suggestion gates」
+- 「The `/goal` command can't run while this key is set, because it depends on hooks.」
+
+`### disableAllHooks`（互動語意）：
+- 「**In managed settings**: Claude Code disables every configured hook, including managed ones, and keeps running the hooks the Agent SDK registers in process」（Agent SDK hooks 在 managed `disableAllHooks: true` 下仍執行需 v2.1.242+）
+- 「**In the Agent SDK's `managedSettings` option**: on a machine where an administrator deploys managed settings, Claude Code ignores this key unless the administrator lets an embedding host add policy. … An administrator's managed hooks, force-enabled plugins' hooks, and your SDK hook callbacks keep running. Requires Claude Code v2.1.309 or later.」
+- 「**In any other settings file**: Claude Code disables user, project, local, and plugin hooks; managed hooks, Agent SDK hooks, and hooks from plugins force-enabled in managed `enabledPlugins` keep running」
+
+「Status line and file suggestion gates」：
+- 完全關閉：managed settings 設 `disableAllHooks`，或資料夾未受信任；
+- 收窄至 managed：`allowManagedHooksOnly` 已設、或非 managed 的 `disableAllHooks` 於 precedence 後為 `true`、或 `--safe-mode` 啟動；
+- 收窄時：「Claude Code runs a managed value if one is deployed. Otherwise it skips your value without warning: the status line is disabled, and `@` autocomplete falls back to the built-in file suggestion.」
+
+`### disableCommandPluginSources`（繼承關係）：
+- 「**Default**: unset, so Claude Code follows `allowManagedHooksOnly`: an organization that restricts hook execution to managed settings gets command sources disabled too. An application that passes `disableAllHooks: true` in the Agent SDK's `managedSettings` option doesn't by itself disable command sources.」（需 v2.1.229+；`headersHelper` 封鎖需 v2.1.238+）
+
+hooks.md（Administrators 段落）：
+- 「Your user, project, local, and plugin hooks are blocked. Hooks from plugins force-enabled in managed settings `enabledPlugins` are exempt」
+- 「Claude Code also narrows your `statusLine` and `fileSuggestion` settings to managed settings」
+- 「Claude Code also disables plugins with a `command` source … unless `disableCommandPluginSources` is explicitly set to `false`」
+- 「Hook entries merge across settings levels rather than replacing each other: user, project, and local settings add their own hooks without removing managed ones, and the `disableAllHooks` setting can't disable managed hooks from outside managed settings.」
+
+org.md 控制矩陣（2026-12-05 讀取）：`disableCommandPluginSources`「When unset, it takes the value of `allowManagedHooksOnly`」；`allowManagedHooksOnly`「Restricts which hooks run… Doesn't trust hooks from plugins users enable themselves」。
+
+# ommd 現況（2026-12-05 實測）
+
+- `rg -i 'allowManagedHooksOnly|disableAllHooks|disableCommandPluginSources|disable_all_hooks' crates/` → 零命中（2026-12-05 實測）。ommd 完全無此三鍵。
+- managed settings 基礎層已存在：`crates/oh-my-moda-config/src/settings.rs`（`resolve_managed_settings()`：`$OMD_MANAGED_SETTINGS_FILE` 優先、否則 `/etc/oh-my-moda/managed-settings.json`；managed 層先解析、fail-closed：managed 區段無法解析 → 整體啟動失敗；managed 規則排在前面、managed 優先）。REQ-164 FR-164-10（fail-closed）與 FR-164-16（`disableSideloadFlags`）已定義同類 managed 政策鍵，本 REQ 沿用同一路徑。
+- hooks 系統已存在：`crates/oh-my-moda-hooks`（`HookSet` 自 `Settings.hooks` 建立，`matching_hooks` 依 event＋tool_name 配對執行；`run_pre_tool_use`／`run_stop`）。但 `Settings` 為**單一合併視角**——hooks 之**來源層級（managed／user／project／local／外掛）未保留**，現行程式碼無法區分要停用的 hook 與要保留的 hook，這是本 REQ 的主要實作面。
+- skills frontmatter `hooks:`：`skills.rs` 有 frontmatter 解析，但 hooks 執行僅走 settings.json 路徑；frontmatter hooks 目前不執行（REQ-165 FR-165-07 之前提即如此）——本 REQ 之 frontmatter hooks 條款於 ommd 落地 frontmatter hooks 時生效。
+- `enabledPlugins` 受管鎖定：無實作（REQ-164 已記錄；ommd 無外掛管理）。force-enabled 豁免之完整驗收依賴 plugins 落地（REQ-063／REQ-164）；本 REQ 先落地**判定邏輯**（解析 managed `enabledPlugins` → 建構 force-enabled 集合 → hooks 過濾），以單元測試驗證。
+- `statusLine`／`fileSuggestion`：ommd 無此二功能（`rg -i 'status_line|statusline|file_suggestion|filesuggestion' crates/` 僅命中 agent 型別列舉，無設施）。CC 之收窄語意記錄於「來源」，不列入本 REQ FR（見「相關但不在本 REQ 範圍」）。
+- `/goal`：REQ-091 未實作；本 REQ 僅要求其落地時併入停用條件。
+- mods／monitors（plugin 內建之 hooks 載體與背景監控）：ommd 無此機制；外掛管理落地時一併納入（FR-167-07）。
+- Agent SDK 內嵌（in-process hooks）：ommd 無 Agent SDK 宿主形態；保留語意於 FR-167-06，落地時再議。
+
+前置 REQ：REQ-164（managed settings fail-closed、政策鍵實作路徑）、REQ-153（跨層 deny 優先求值）、REQ-118（managed hooks 載入失敗警告，呈現面互補）、REQ-165（frontmatter hooks 與 allowed-tools 預核准）、REQ-004／REQ-030（hooks 系統）、REQ-091（/goal）、REQ-063（/plugin 命令面）。
+
+# 使用者故事
+作為組織管理員，我希望在 managed settings 宣告 `allowManagedHooksOnly: true`，讓全組織 ommd 只執行受管部署的 hooks（含組織強制啟用之外掛所宣告的 hooks），杜絕開發者以 `~/.claude/settings.json`、專案 `.claude/settings.json` 或自選外掛注入行為改變；作為操作者，我希望 `--debug` 能逐筆看出哪些 hooks 被此政策擋下、哪些照常執行；作為開發者，我希望當我的 managed settings 設了這個鍵時得到明確、可預期的行為，而不是「設定了但靜默失效」。
+
+# 功能需求 (FR)
+
+## A. 解析與範圍
+- FR-167-01：僅 managed settings 之 `allowManagedHooksOnly` 生效；user／project／local settings 之同名鍵**忽略**並於 `--debug` 記錄警告（含來源檔案路徑）。型別非 `true`／`false` → managed settings 整體解析失敗，依 REQ-164 FR-164-10 fail-closed 處理（啟動中止、錯誤訊息指名 managed settings 檔案與鍵名）。
+- FR-167-02：值為 `false` 或未設定 → 現況行為不變（所有 scope 與外掛之 hooks 依一般規則執行）。
+- FR-167-03：本鍵為**執行面**政策；不改變 hooks 的宣告解析（仍照常解析、供診斷列出），只決定是否執行。
+
+## B. 執行允許集合（`true` 時）
+- FR-167-04：允許集合＝下列之聯集：
+  1. **managed settings 宣告的 hooks**（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json` 內 `hooks` 所列）；
+  2. **host 內嵌 hooks**：ommd 進程內由 host 直接註冊的 hooks（ommd 現無此形態；若 ommd 未來提供 SDK／嵌入式 host API，依 FR-167-06 處理）；
+  3. **managed `enabledPlugins` 強制啟用之外掛的 hooks**——以完整 `plugin@marketplace` 識別符匹配（同名不同市集**不放行**），比對 managed settings 之 `enabledPlugins` 值為 `true` 者之集合；外掛來源含 managed `extraKnownMarketplaces` 宣告之市集。
+- FR-167-05：其餘 hooks 全數停止執行：user／project／local settings hooks、未 force-enable 之已安裝外掛之 hooks（含其 mods）、skills／commands／agents frontmatter hooks、未 force-enable 外掛之 monitors（ommd 落地 monitors 時）。
+- FR-167-06：host 內嵌 hooks（對應 CC 之 Agent SDK in-process hooks）不在本鍵管轄；host 以何要式嵌入由 host 自身政策決定。ommd 目前無此形態——本 FR 僅固定語意，待嵌入式 host 需求出現時由新 REQ 落地。
+- FR-167-07：外掛為 ommd 未實作能力——FR-167-04(3) 與 FR-167-05 中「外掛 hooks／mods／monitors」之完整行為依賴 plugins 落地（REQ-063／REQ-164）。本 REQ 先落地：解析 managed `enabledPlugins` → 建構 force-enabled 集合（純函式，單元可測）；外掛載入時以此集合過濾 hooks。REQ-063 落地前，`enabledPlugins` 強制啟用集合為空，行為等同僅 managed hooks 執行。
+
+## C. 與其他鍵之互動
+- FR-167-08（`disableAllHooks`）：
+  - managed `disableAllHooks: true` → **所有** settings 來源 hooks 均停（含 managed 與 force-enabled 外掛）；host 內嵌 hooks（FR-167-06）不受影響。
+  - 非 managed `disableAllHooks: true` → user／project／local／外掛 hooks 停；managed 與 force-enabled 外掛 hooks **持續執行**。
+  -`allowManagedHooksOnly: true` 與非 managed `disableAllHooks: true` 同時存在：後者對前者已排除之集合無額外效果（結果相同），不矛盾。
+  - 互動求值順序固定：先判 managed `disableAllHooks`（全停），次判 `allowManagedHooksOnly`（收窄至允許集合），最後套用一般 matcher 配對。
+- FR-167-09（`disableCommandPluginSources` 繼承）：當 `disableCommandPluginSources` **未設**且 `allowManagedHooksOnly: true` 時，command 來源外掛停用（含 managed force-enable 者），其 `headersHelper` 亦封鎖（managed 自身宣告之市集除外；ommd 對應語意於 REQ-164 落地）。本 REQ 不重定義該鍵語意；僅明示此繼承關係須於 REQ-164 之 `disableCommandPluginSources` 實作中體現——若 REQ-164 已出貨且未實作繼承，列為 REQ-164 之缺陷修正，不於本 REQ 重做。
+- FR-167-10（`/goal`）：ommd 實作 REQ-091 `/goal` 時，須於 `allowManagedHooksOnly: true` 時拒絕啟動並說明原因（依賴 hooks）；本 REQ 對 REQ-091 加此前提，不重複定義 `/goal` 行為。
+
+## D. 可觀測性與警告
+- FR-167-11：`--debug` 輸出須包含：本鍵之生效值與來源檔案；被政策擋下之每一個 hook 的來源層級（user／project／local／plugin／frontmatter）、事件名與 matcher（**不含命令內容**，對齊 REQ-118 FR-118-05 之不洩漏原則）；被允許之 managed hooks 清單。
+- FR-167-12：被 `allowManagedHooksOnly` 擋下之 hooks **不產生警告**（政策性停用非載入失敗；REQ-118 之警告僅用於「宣告了但載入失敗」）；僅列入 `--debug`。受管 hooks 載入失敗仍依 REQ-118 警告。
+
+## E. 不新增等效鍵
+- FR-167-13：本 REQ 不新增任何使用者可寫的等效政策鍵；政策唯一來源為 managed settings。不提供 CLI 旗標覆寫（對齊 CC：無旗標可開啟被此鍵關閉的 hooks）。
+
+# 非功能需求
+- NFR-167-01：判定邏輯於記憶體內完成，不新增檔案系統 I/O；啟動時間增量 < 10 ms（不含外掛載入）。
+- NFR-167-02：被擋下 hooks 之 debug 列舉上限 100 筆／工作階段（超出以計數總結），避免洗版；不含 hook 命令全文（NFR 對齊 REQ-118）。
+- NFR-167-03：與 REQ-153 權限求值正交——hooks 過濾不改變工具權限判定；與 REQ-164 政策檢查順序：市集政策（安裝期）先於 hooks 執行期過濾。
+- NFR-167-04：`true` 為單調收緊：開啟後不可經 user／project／local settings、`--settings`、環境變數放寬（fail-closed 方向一致）。
+- NFR-167-05：無新增網路存取；純本機判定。
+
+# 驗收條件（可測試）
+- AC-167-01：managed 設 `allowManagedHooksOnly: true`，user `settings.json` 與 project `.claude/settings.json` 各宣告同一事件之 hook → 兩者皆不執行；managed settings 內宣告之同名 hook 執行；`--debug` 列出被擋之兩筆（含層級與事件名）。
+- AC-167-02：managed 設 `false` 或未設 → user／project hooks 照常執行（現況回歸）。
+- AC-167-03：user／project／local 設 `allowManagedHooksOnly: true` → 該鍵被忽略、`--debug` 有警告含來源檔案路徑；行為同 AC-167-02。
+- AC-167-04：managed `allowManagedHooksOnly: true` ＋ managed `enabledPlugins: {"hello@acme": true}` ＋（測試替身）force-enabled 集合含 `hello@acme` → `hello@acme` 之 hooks 執行；同名不同市集 `hello@evil` 之 hooks 不執行（full `plugin@marketplace` 比對）。外掛載入未落地時，以單元測試直接驗證過濾函式。
+- AC-167-05：managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 亦不執行。非 managed `disableAllHooks: true` ＋ `allowManagedHooksOnly: true` → managed hooks 仍執行。
+- AC-167-06：managed hooks 宣告但腳本不存在 → 啟動不中止；依 REQ-118 產生警告（不被 allowManagedHooksOnly 抑制）；user hooks 不執行且無警告（僅 `--debug` 列舉）。
+- AC-167-07：`allowManagedHooksOnly: "yes"`（非布林）→ 啟動失敗、錯誤指名 managed settings 路徑與鍵名（fail-closed，沿用 REQ-164 FR-164-10 路徑）。
+- AC-167-08：skills frontmatter 含 `hooks:`（待 ommd frontmatter hooks 落地後驗收；若落地前即驗收，以單元測試 mock frontmatter hooks 驗證過濾）→ 不執行；未設本鍵時照常執行。
+- AC-167-09：`--debug` 輸出中被擋 hooks 列舉不含命令全文（抽查）；列舉超過 100 筆時僅計數。
+- AC-167-10：互斥求值真值檢查（單元測試）：`disableAllHooks(managed|non-managed|unset)` × `allowManagedHooksOnly(true|false|unset)` 共 9 組合之執行集合與 FR-167-08 一致。
+- AC-167-11：無任何旗標可重新開啟被本鍵關閉之 hooks（`--settings '{"allowManagedHooksOnly": false}'` 不具效力——`--settings` 屬非 managed 層）。
+- AC-167-12：若 REQ-091 已落地，`/goal` 於 `allowManagedHooksOnly: true` 時拒絕啟動並顯示原因；否則本 AC 延後至 REQ-091 驗收時一併執行（於 REQ-091 驗收清單登記）。
+
+# 依賴
+- REQ-164-managed-marketplace-policy（managed settings fail-closed 解析 FR-164-10；`enabledPlugins` 受管鎖定；`disableCommandPluginSources`；政策檢查順序）
+- REQ-153-permission-model（跨層 deny 優先；求值順序不變）
+- REQ-118-managed-hooks-load-failure-warning（呈現面互補；fail-visible 警告分工）
+- REQ-165-strict-plugin-only-customization（frontmatter hooks 停跑與 `allowed-tools` 預核准失效；hooks 面鎖定與本鍵為正交開關）
+- REQ-004-hooks／REQ-030-hooks（hooks 系統基底）
+- REQ-091-goal（`/goal` 停用條件登記）
+- REQ-063-plugin-command（plugins 落地；force-enabled 外掛 hooks 的完整驗收依賴）
+- crates/oh-my-moda-config（managed settings 解析）、crates/oh-my-moda-hooks（hooks 執行點）、crates/oh-my-moda-agent（skills frontmatter、`--debug` 通道）
+
+# 相關但不在本 REQ 範圍
+- `statusLine`／`fileSuggestion` 收窄至 managed settings：ommd 無此二功能（2026-12-05 實測）；CC 語意已記錄於「Claude Code 行為」。是否另立 REQ 由 PM 裁決（見 OQ-3）。`--safe-mode` 對此二者之收窄同屬該範疇。
+- mods（plugin 內建 hooks 載體）限制：`allowManagedModsOnly` 為獨立鍵，不在本 REQ；mods 之執行隨 plugins 落地（REQ-063）一併設計。
+- plugin monitors 之 force-enable 限制：隨 plugins 落地（REQ-063）一併設計；本 REQ 僅於 FR-167-05 聲明語意。
+- Agent SDK in-process hooks：ommd 無此宿主形態（FR-167-06）；若 ommd 未來成為 SDK 宿主，另立 REQ。
+- `disableCommandPluginSources` 完整語意與 `headersHelper` 封鎖：屬 REQ-164 範圍；本 REQ 僅明示 unset→跟隨 `allowManagedHooksOnly` 之繼承關係（FR-167-09）。
+- `--safe-mode`：ommd 未實作；不在本 REQ。
+- claude.ai 託管面、Desktop、embedding host 政策注入：ommd 無 claude.ai／Desktop 整合；embedding host 情境見 OQ-6。
+
+# 開放問題（待 PM 裁決）
+- OQ-1（PM 裁決）：fail-closed 對齊——managed settings 解析失敗（含本鍵型別錯誤）時沿用 REQ-164 FR-164-10 整體 fail-closed。是否同意？（本 REQ 建議：同意，沿用既有語意，不另立路徑。）
+- OQ-2（PM 裁決）：外掛 force-enable 之分階段驗收——ommd 無 plugins 實作，FR-167-04(3)／FR-167-05 之外掛部分先以「解析 managed `enabledPlugins` → force-enabled 集合過濾」之單元可測形式落地，完整端到端驗收待 REQ-063／REQ-164 plugins 落地後執行。是否接受分階段？
+- OQ-3（PM 裁決）：`statusLine`／`fileSuggestion` 收窄（CC 語意已於來源章節記錄）——ommd 目前無此二功能。是否另立 REQ（與 REQ-091 或 statusLine 功能 REQ 併批）？本 REQ 不納入。
+- OQ-4（PM 裁決）：FR-167-09 之 `disableCommandPluginSources` unset→跟隨 `allowManagedHooksOnly` 繼承——由 REQ-164 修訂時併入，或於本 REQ 實作時一併體現（同一改動點）？
+- OQ-5（PM 裁決）：里程碑——建議 M3，與 REQ-164／REQ-165 同批或其後（完整 force-enable 驗收依賴 plugins 落地）。
+- OQ-6（PM 裁決）：embedding host 情境——若 ommd 未來作為他應用之內嵌引擎（對應 CC 之 Agent SDK 宿主），host 內嵌 hooks 是否一律豁免 `allowManagedHooksOnly`（對齊 CC：Agent SDK hooks run）？本 REQ 暫定 FR-167-06 語意；請裁決是否接受。
+
+# 里程碑（建議，待 PM 裁決）
+M3。前置：REQ-164 落地（managed fail-closed 與 managed settings 解析路徑）；完整驗收另依賴 REQ-063／REQ-164 plugins 落地（FR-167-04(3)）。可與 REQ-165 同批實作（同屬 managed 執行面收窄，改動面重疊於 `crates/oh-my-moda-hooks` 與 managed settings 解析）。
+
+# 裁決紀錄
+（待 PM 裁決；前置背景：PM 裁決 SA-165 OQ-4「`allowManagedHooksOnly` 不併入 REQ-165、本批不立案，列入下一批巡檢候選（與 REQ-166 SEED_DIR 同批），承接 user/project settings hooks 全域停用之獨立語意」——本 REQ 即該候選之落地，2026-12-05 提出，SA 巡檢批次產出。REQ-166（SA-166）等待同一批次裁決。）
