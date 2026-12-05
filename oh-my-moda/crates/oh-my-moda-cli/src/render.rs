@@ -63,12 +63,17 @@ pub fn prompt(name: Option<&str>) -> String {
     tint("32", &p)
 }
 
-/// Print the assistant block opener: one blank line, then the marker line
-/// (FR-154-01/02). No-op when stdin is not a TTY (FR-154-12).
+/// Print the assistant block opener: terminate the pending prompt line,
+/// one blank line, then the marker line (FR-154-01/02). No-op when stdin
+/// is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
+/// (kernel echo leaves the cursor at line start, but the prompt itself is
+/// printed without a trailing newline); the second is the FR-154-01
+/// separator blank line.
 pub fn assistant_begin() {
     if !interactive() {
         return;
     }
+    println!();
     println!();
     println!("{}", tint("36", ASSISTANT_MARKER));
 }
