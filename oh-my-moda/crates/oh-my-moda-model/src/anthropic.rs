@@ -1,4 +1,4 @@
-use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
+use crate::traits::{Generation, GenerationChunk, Model, ToolCall, Usage};
 use async_trait::async_trait;
 use futures::stream::once;
 use futures::Stream;
@@ -383,7 +383,185 @@ impl Model for AnthropicModel {
             })
             .unwrap_or_default();
 
-        Ok(Generation { text, tool_calls })
+        let usage = response_json.get("usage").map(|u| Usage {
+            input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
+            output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
+        });
+
+        Ok(Generation {
+            usage,
+            text,
+            tool_calls,
+        })
+    }
+
+    async fn generate_with_events(
+        &self,
+        prompt: &str,
+        tools: Option<Vec<Value>>,
+        sink: &mut (dyn FnMut(Value) + Send + '_),
+    ) -> Result<Generation, anyhow::Error> {
+        use futures::StreamExt as _;
+
+        let api_key = self.get_api_key().ok_or_else(|| {
+            anyhow::anyhow!(
+                "no API key configured for model endpoint host {}: set model.api_key, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY",
+                self.host()
+            )
+        })?;
+
+        let (system, messages) = translate_prompt(prompt);
+        let mut payload = serde_json::json!({
+            "model": self.model,
+            "max_tokens": 4096,
+            "messages": messages,
+            "stream": true,
+        });
+        if let Some(system) = system {
+            payload["system"] = serde_json::Value::String(system);
+        }
+
+        if let Some(tools) = tools {
+            payload["tools"] = serde_json::to_value(translate_tools(tools))?;
+        }
+
+        let url = self.messages_url();
+        let host = self.host();
+
+        let response = self
+            .client
+            .post(&url)
+            .header("x-api-key", &api_key)
+            .header("anthropic-version", "2023-06-01")
+            .header("content-type", "application/json")
+            .header("accept", "text/event-stream")
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("request to {} failed: {}", host, e))?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            let snippet: String = body.chars().take(200).collect();
+            return Err(anyhow::anyhow!(
+                "model endpoint {} returned HTTP {}: {}",
+                host,
+                status.as_u16(),
+                snippet
+            ));
+        }
+
+        // One line of an SSE stream is either `event: ...`, `data: ...`, a
+        // comment/keep-alive (`:...`), or empty. Only `data:` lines carry JSON.
+        let mut process_line = |line: &str,
+                                text: &mut String,
+                                tool_blocks: &mut std::collections::BTreeMap<i64, (String, String, String)>,
+                                usage: &mut Option<Usage>| {
+            let line = line.trim_end_matches(['\n', '\r']);
+            let Some(data) = line.strip_prefix("data:") else { return };
+            let data = data.trim();
+            if data.is_empty() || data == "[DONE]" {
+                return;
+            }
+            let Ok(event) = serde_json::from_str::<Value>(data) else { return };
+            sink(event.clone());
+            match event.get("type").and_then(Value::as_str) {
+                Some("message_start") => {
+                    if let Some(u) = event.pointer("/message/usage") {
+                        *usage = Some(Usage {
+                            input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
+                            output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
+                        });
+                    }
+                }
+                Some("content_block_start") => {
+                    let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+                    let block = event.get("content_block").cloned().unwrap_or(Value::Null);
+                    if block.get("type").and_then(Value::as_str) == Some("tool_use") {
+                        let id = block.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                        let name = block.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                        tool_blocks.insert(index, (id, name, String::new()));
+                    }
+                }
+                Some("content_block_delta") => {
+                    let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+                    let delta = event.get("delta").cloned().unwrap_or(Value::Null);
+                    match delta.get("type").and_then(Value::as_str) {
+                        Some("text_delta") => {
+                            if let Some(t) = delta.get("text").and_then(Value::as_str) {
+                                text.push_str(t);
+                            }
+                        }
+                        Some("input_json_delta") => {
+                            if let Some(partial) = delta.get("partial_json").and_then(Value::as_str) {
+                                if let Some(entry) = tool_blocks.get_mut(&index) {
+                                    entry.2.push_str(partial);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                Some("message_delta") => {
+                    if let Some(u) = event.get("usage") {
+                        let prev = usage.unwrap_or_default();
+                        *usage = Some(Usage {
+                            input_tokens: u
+                                .get("input_tokens")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(prev.input_tokens),
+                            output_tokens: u
+                                .get("output_tokens")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(prev.output_tokens),
+                        });
+                    }
+                }
+                _ => {}
+            }
+        };
+
+        let mut stream = response.bytes_stream();
+        let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
+        let mut text = String::new();
+        let mut tool_blocks: std::collections::BTreeMap<i64, (String, String, String)> =
+            std::collections::BTreeMap::new();
+        let mut usage: Option<Usage> = None;
+
+        while let Some(chunk) = stream.next().await {
+            let bytes = chunk
+                .map_err(|e| anyhow::anyhow!("failed to read stream from {}: {}", host, e))?;
+            buf.extend_from_slice(&bytes);
+            while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
+                let line: Vec<u8> = buf.drain(..=pos).collect();
+                let line = String::from_utf8_lossy(&line);
+                process_line(&line, &mut text, &mut tool_blocks, &mut usage);
+            }
+        }
+        if !buf.is_empty() {
+            let line = String::from_utf8_lossy(&buf).into_owned();
+            process_line(&line, &mut text, &mut tool_blocks, &mut usage);
+        }
+
+        let tool_calls: Vec<ToolCall> = tool_blocks
+            .into_iter()
+            .map(|(_, (id, name, partial_json))| {
+                let args = if partial_json.trim().is_empty() {
+                    Value::Object(serde_json::Map::new())
+                } else {
+                    serde_json::from_str(&partial_json)
+                        .unwrap_or_else(|_| json!({"_raw_arguments": partial_json}))
+                };
+                ToolCall { id, name, args }
+            })
+            .collect();
+
+        Ok(Generation {
+            text,
+            tool_calls,
+            usage,
+        })
     }
 
     async fn stream(

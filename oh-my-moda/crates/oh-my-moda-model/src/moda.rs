@@ -121,7 +121,8 @@ impl Model for ModaModel {
 
         let tool_calls = parse_tool_calls(&response_json["choices"][0])?;
 
-        Ok(Generation { text, tool_calls })
+        Ok(Generation {
+        usage: None, text, tool_calls })
     }
 
     async fn stream(
