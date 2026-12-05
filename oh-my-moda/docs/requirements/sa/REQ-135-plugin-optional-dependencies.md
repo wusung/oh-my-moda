@@ -1,0 +1,61 @@
+# 功能說明
+Claude Code 2.1.331 起，外掛 manifest 支援 `optionalDependencies`：在清單中列出的外掛會隨列出它的外掛一併安裝，且每個被列出的外掛可以各自停用或解除安裝。本 REQ 規範 ommd 外掛管理（`ommd plugin`）對 `optionalDependencies` 的對應行為。
+
+# Claude Code 行為（來源）
+Claude Code 2.1.331（2026-11-23）changelog，Added 節，逐字原文：
+
+> Added
+> `optionalDependencies`
+> to plugin manifests: plugins that install with the plugin listing them and can be disabled or uninstalled on their own
+
+【來源: https://code.claude.com/docs/en/changelog（2.1.331, 2026-11-23）】
+
+補充脈絡（不改寫來源語意）：
+- 來源只明示兩點：(1) `optionalDependencies` 列出的外掛會隨列出它的外掛一併安裝；(2) 每個被列出的外掛可以各自被停用（disable）或解除安裝（uninstall）。
+- 來源未說明：欄位型別與語法（字串／物件／陣列、版本範圍、是否支援 `name@marketplace` 或 `owner/repo` 指定來源）、遞移依賴、安裝失敗時的行為（中止 vs 警告 vs 略過）、與 `engines["claude-code"]` 版本閘控（REQ-131）的互動、與 `prune`/`autoremove` 的互動、既有安裝的升級路徑。這些列為開放問題，不自行發明。
+- 「optional」一詞與 npm 的 `optionalDependencies` 同名，但不得假定 npm 語意（例如「安裝失敗不中止」）自動適用；僅採用來源明示的行為。
+- 本 REQ 不涵蓋 `claude plugin validate` 對此欄位的檢查語意（若上游存在）；列為開放問題。
+
+# 使用者故事
+作為外掛作者，我希望在 manifest 中宣告選用的依賴外掛，使用者安裝我的外掛時一併帶入這些依賴，且使用者可以個別停用或移除它們，而不必手動逐一安裝；作為使用者，我希望帶入的依賴在 `plugin list` 中可辨識，且能單獨停用或解除安裝而不影響主外掛。
+
+# 功能需求 (FR)
+- FR-135-01：`ommd plugin install <plugin>` 安裝外掛時，若其 manifest 含 `optionalDependencies`，系統必須一併安裝所列的每個外掛（來源解析沿用既有 `plugin@marketplace`／市場解析路徑）。
+- FR-135-02：被 `optionalDependencies` 帶入的外掛必須被記錄為「由依賴帶入」（區別於頂層手動安裝），供 `list` 顯示與 `prune` 決策使用。
+- FR-135-03：`ommd plugin disable <dep>`／`ommd plugin uninstall <dep>` 必須能對帶入的外掛個別生效，且不影響列出它的主外掛的啟用狀態。
+- FR-135-04：manifest 中 `optionalDependencies` 格式錯誤時，`ommd plugin validate` 與 `ommd plugin install` 都必須以非零退出碼結束並指出欄位位置；不得靜默忽略。
+- FR-135-05：optionalDependency 無法安裝時，在開放問題裁決前，系統必須明確回報每個未能安裝的項目（含原因），不得靜默略過、也不得假裝成功。
+- FR-135-06：`ommd plugin list` 必須能區分頂層安裝與由 `optionalDependencies` 自動帶入的外掛（例如以欄位或標註呈現來源）。
+
+# 非功能需求
+- NFR-135-01：optionalDependencies 的解析與安裝不得引入 manifest 以外的新網路來源；來源解析沿用既有 marketplace 路徑。
+- NFR-135-02：安裝失敗不得在外掛資料庫留下不一致狀態：要嘛完整記錄帶入的依賴關係，要嘛整體回滾並標記失敗。
+- NFR-135-03：錯誤訊息必須指出是哪個 manifest 的哪個 `optionalDependencies` 項目出問題。
+
+# 驗收條件（可測試）
+- AC-135-01：fixture 外掛 A 的 manifest 宣告 `optionalDependencies: [B]`；執行 `ommd plugin install A` 後，`ommd plugin list` 同時顯示 A 與 B，且 B 標註為由依賴帶入。
+- AC-135-02：`ommd plugin disable B` 後 B 為 disabled、A 維持 enabled；`ommd plugin enable B` 可復原 B。
+- AC-135-03：`ommd plugin uninstall B` 成功且 A 不受影響；再次 `ommd plugin list` 不再列出 B。
+- AC-135-04：optionalDependencies 指向不存在的外掛時，`ommd plugin install A` 的輸出明確列出未能安裝的項目與原因；退出碼行為依開放問題裁決前的暫行語意（不得靜默成功）。
+- AC-135-05：含語法錯誤 `optionalDependencies` 的 manifest，`ommd plugin validate` 與 `ommd plugin install` 皆以非零退出碼結束，且錯誤訊息指出欄位位置。
+- AC-135-06：安裝後 A 與 B 的依賴關係可由 `ommd plugin list --json`（或等效機器可解析輸出）查得。
+
+# 開放問題（待確認，不自行決定）
+- `optionalDependencies` 的欄位型別與語法：字串、物件或陣列？是否支援版本範圍、`name@marketplace`、`owner/repo`？
+- 遞移依賴（被帶入外掛自身的 `optionalDependencies`）是否支援；深度上限？
+- 某個 optionalDependency 安裝失敗時的行為：整體中止、僅警告、還是略過——來源未明示；ommd 暫行採 FR-135-05 的明確回報語意。
+- 與 `engines["claude-code"]`（REQ-131）的互動：帶入的依賴版本閘門不符時的處理（略過、警告、失敗）。
+- 與 `prune`／`autoremove` 的互動：optional dep 是否屬於 auto-installed、主外掛解除安裝時是否一併移除。
+- optional dep 在帶入前已存在（手動安裝或版本衝突）時的處理與保留策略。
+- 是否也適用於 `--plugin-dir`／`--plugin-url`（單次會話載入）路徑，還是僅限持久安裝。
+- marketplace manifest 是否也可宣告 `optionalDependencies`（針對 marketplace 內的外掛）。
+- 是否需要完整性鎖定（lockfile／雜湊）。
+
+# 相依
+- REQ-063-plugin-command.md（install／uninstall／enable／disable／prune／list 主流程）
+- REQ-131-plugin-engines-version-gate.md（版本閘門互動）
+- REQ-044-plugin-dir.md、REQ-045-plugin-url.md（載入路徑是否適用之裁決）
+- REQ-125-plugin-install-git-address.md（git 來源解析語法可能共用）
+
+# 建議里程碑
+M2 — 隨外掛管理面（REQ-063／REQ-131／REQ-132／REQ-133）同批實作。
