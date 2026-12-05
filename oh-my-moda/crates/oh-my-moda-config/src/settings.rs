@@ -1836,7 +1836,9 @@ mod tests {
 
     use crate::model_policy::{filter_fallback_chain, MatchMode, ModelPolicy};
 
-    /// 隔離環境載入：可同時提供 managed 層與 file 層；ANTHROPIC_MODEL 於呼叫期間清除。
+    /// 隔離環境載入：可同時提供 managed 層與 file 層；ANTHROPIC_MODEL 與
+    /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
+    /// 注意：還原後斷言階段看得到外部環境，斷言不得依賴這些變數的值。
     fn load_policy_isolated(
         file_content: Option<&str>,
         managed_content: Option<&str>,
@@ -1864,6 +1866,9 @@ mod tests {
             "OMD_SETTINGS_FILE",
             "OMD_MANAGED_SETTINGS_FILE",
             "ANTHROPIC_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
         ]
         .iter()
         .map(|k| (*k, env::var(k).ok()))
@@ -1879,6 +1884,9 @@ mod tests {
                 None => std::env::remove_var("OMD_MANAGED_SETTINGS_FILE"),
             }
             std::env::remove_var("ANTHROPIC_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
         }
         let report = Settings::load_with_report(false);
         unsafe {
@@ -1968,26 +1976,34 @@ mod tests {
     #[test]
     fn req175_enforce_reroutes_default_to_first_available() {
         // FR-175-07／OQ-6／AC-175-07 對應：enforce + 清單 → Default 改解析為清單首個未 deny 條目
-        let p = policy(Some(vec!["haiku"]), &[], MatchMode::Prefix, true);
+        // 條目用非別名，避免外部 ANTHROPIC_DEFAULT_*_MODEL 環境變數干擾判定
+        let p = policy(Some(vec!["claude-haiku-4-5"]), &[], MatchMode::Prefix, true);
         match p.resolve_default("moda") {
             crate::model_policy::DefaultResolution::Rerouted { from, to } => {
                 assert_eq!(from, "moda");
-                assert_eq!(to, "haiku");
+                assert_eq!(to, "claude-haiku-4-5");
             }
             other => panic!("expect Rerouted, got {other:?}"),
         }
-        // 首個被 deny → 次個可用
-        let p2 = policy(Some(vec!["haiku", "sonnet"]), &["haiku"], MatchMode::Prefix, true);
+        // 首個被 deny → 次個可用（用非別名條目，避免環境變數影響判定）
+        let p2 = policy(
+            Some(vec!["claude-haiku-4-5", "claude-sonnet-4-5"]),
+            &["claude-haiku-4-5"],
+            MatchMode::Prefix,
+            true,
+        );
         match p2.resolve_default("moda") {
-            crate::model_policy::DefaultResolution::Rerouted { to, .. } => assert_eq!(to, "sonnet"),
+            crate::model_policy::DefaultResolution::Rerouted { to, .. } => {
+                assert_eq!(to, "claude-sonnet-4-5")
+            }
             other => panic!("expect Rerouted, got {other:?}"),
         }
     }
 
     #[test]
     fn req175_enforce_all_denied_blocks_default() {
-        // FR-175-05(d)／FR-175-07：全部被 deny → Blocked
-        let p = policy(Some(vec!["haiku"]), &["haiku"], MatchMode::Prefix, true);
+        // FR-175-05(d)／FR-175-07：全部被 deny → Blocked（非別名條目）
+        let p = policy(Some(vec!["claude-haiku-4-5"]), &["claude-haiku-4-5"], MatchMode::Prefix, true);
         assert_eq!(
             p.resolve_default("moda"),
             crate::model_policy::DefaultResolution::Blocked
@@ -2215,13 +2231,16 @@ mod tests {
     #[test]
     fn req175_enforce_reroutes_default_and_warns() {
         // AC-175-07／FR-175-07：enforce=true＋清單＋Default 不在清單 → 改解析為首個可用條目＋一條警告
-        let (report, base) =
-            load_policy_isolated(Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#), None);
-        assert_eq!(report.settings.model_name(), "haiku");
+        // 條目用非別名避免外部 ANTHROPIC_DEFAULT_*_MODEL 環境變數干擾判定
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"enforceAvailableModels": true, "availableModels": ["claude-haiku-4-5"]}"#),
+            None,
+        );
+        assert_eq!(report.settings.model_name(), "claude-haiku-4-5");
         assert!(report
             .warnings
             .iter()
-            .any(|w| w.contains("enforceAvailableModels") && w.contains("moda") && w.contains("haiku")));
+            .any(|w| w.contains("enforceAvailableModels") && w.contains("moda") && w.contains("claude-haiku-4-5")));
         assert!(report.settings.startup_model_error().is_none());
         let _ = std::fs::remove_dir_all(&base);
     }
@@ -2244,33 +2263,35 @@ mod tests {
     #[test]
     fn req175_model_name_path_rejected() {
         // FR-175-08(a)：settings model.name 不合規 → startup_model_error 回傳 Some
+        // 用非別名 model 值，避免外部 ANTHROPIC_DEFAULT_*_MODEL 干擾解析
         let (report, base) = load_policy_isolated(
-            Some(r#"{"availableModels": ["sonnet"], "model": {"name": "opus"}}"#),
+            Some(r#"{"availableModels": ["claude-sonnet-4-5"], "model": "claude-opus-5-5"}"#),
             None,
         );
         let err = report
             .settings
             .startup_model_error()
             .expect("model.name 不合規應回傳啟動錯誤");
-        assert!(err.contains("sonnet"), "錯誤訊息應列出允許清單：{err}");
+        assert!(err.contains("claude-sonnet-4-5"), "錯誤訊息應列出允許清單：{err}");
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn req175_compliant_model_name_ok() {
+        // 用非別名 model 值，避免外部 ANTHROPIC_DEFAULT_*_MODEL 干擾解析
         let (report, base) = load_policy_isolated(
-            Some(r#"{"availableModels": ["sonnet"], "model": {"name": "sonnet"}}"#),
+            Some(r#"{"availableModels": ["claude-sonnet-4-5"], "model": "claude-sonnet-4-5"}"#),
             None,
         );
         assert!(report.settings.startup_model_error().is_none());
-        assert_eq!(report.settings.model_name(), "sonnet");
+        assert_eq!(report.settings.model_name(), "claude-sonnet-4-5");
         let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn req175_no_keys_is_fail_open_and_silent() {
         // FR-175-14／AC-175-12（行為面）：未設任何鍵 → 無 policy 警告、全部可用
-        let (report, base) = load_policy_isolated(Some(r#"{"model": {"name": "some-model"}}"#), None);
+        let (report, base) = load_policy_isolated(Some(r#"{"model": "some-model"}"#), None);
         assert!(report.settings.model_allowed("anything-at-all"));
         assert!(report.settings.startup_model_error().is_none());
         assert!(!report
@@ -2295,7 +2316,9 @@ mod tests {
         assert!(msg.contains("sonnet"));
         assert!(msg.contains("claude-opus-5-5"));
         assert!(!msg.contains('\n'), "警告/錯誤訊息必須單行");
-        assert!(report.settings.model_reject_message("claude-opus-5").is_none());
+        // 清單內的模型不拒絕；清單外的模型拒絕（FR-175-08 的兩條路徑）
+        assert!(report.settings.model_reject_message("sonnet").is_none());
+        assert!(report.settings.model_reject_message("claude-opus-5").is_some());
         let _ = std::fs::remove_dir_all(&base);
     }
 

@@ -107,6 +107,37 @@ fn test_validate_args_subagent_model_rejected_by_policy() {
     use oh_my_moda_config::settings::Settings;
     use std::sync::Arc;
 
+    // 固定別名解析結果（= 字面值），避免外部 ANTHROPIC_DEFAULT_*_MODEL 影響判定；
+    // 結束時還原。
+    struct AliasEnvGuard(Vec<(&'static str, Option<String>)>);
+    impl Drop for AliasEnvGuard {
+        fn drop(&mut self) {
+            for (k, v) in &self.0 {
+                unsafe {
+                    match v {
+                        Some(v) => std::env::set_var(k, v),
+                        None => std::env::remove_var(k),
+                    }
+                }
+            }
+        }
+    }
+    let alias_vars = [
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ];
+    let saved: Vec<(&'static str, Option<String>)> = alias_vars
+        .iter()
+        .map(|k| (*k, std::env::var(k).ok()))
+        .collect();
+    unsafe {
+        std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", "opus");
+        std::env::set_var("ANTHROPIC_DEFAULT_SONNET_MODEL", "sonnet");
+        std::env::set_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", "haiku");
+    }
+    let _guard = AliasEnvGuard(saved);
+
     let mut settings = Settings::default();
     settings.model_policy = ModelPolicy {
         available: Some(vec!["sonnet".to_string()]),
