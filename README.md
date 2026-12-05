@@ -184,6 +184,37 @@ Options:
           Print help
 ```
 
+## 權限模型（SA-153 / REQ-153）
+
+權限由**兩個正交的軸**共同決定，兩者互不取代：
+
+1. **`permissions.mode`（settings.json）**：決定核准策略矩陣——`manual`（預設，逐次詢問）／`acceptEdits`（自動放行唯讀、檔案編輯與 cwd 內 fs 指令）／`plan`／`auto`／`dontAsk`／`bypassPermissions`。
+2. **`--permission-prompts`（CLI）**：決定矩陣判定「需要詢問」時**由誰回答**——`user`（互動詢問，預設）／`auto`（自動放行）／`deny`（自動拒絕）。
+
+### `--permission-prompts` 與 Claude Code 權限模式對照
+
+| ommd | Claude Code 近似對應 | 說明 |
+|------|----------------------|------|
+| `--permission-prompts user` | CC default（互動詢問） | 未命中規則且矩陣要求詢問時，由使用者逐次核准 |
+| `--permission-prompts auto` | CC **bypassPermissions**（**不是** CC 的 auto mode） | 未命中 deny 規則一律放行；**ommd auto ≠ CC auto：ommd 沒有 classifier 安全網**，`deny`／`ask` 規則仍然優先生效 |
+| `--permission-prompts deny` | CC dontAsk | 不詢問；未明確放行即拒絕 |
+
+### 決策順序
+
+`deny` 規則 > `ask` 規則 > `allow` 規則 > mode 預設行為。
+
+- **deny 規則永遠優先**，即使在 `bypassPermissions` 下也生效。
+- **ask 規則**（FR-153-07）：互動環境詢問；非互動環境（含 `--permission-prompts auto`）拒絕。
+- **fail-closed**：settings 無法解析時不產生任何 allow 效果；非互動環境一律拒絕，互動環境退回逐次詢問（FR-153-12/15/16）。
+- `permissions` 區段型別錯誤視為「存在但未知的 deny」，套用 fail-closed；其他區段照常載入（FR-153-13）。
+
+### 已知限制
+
+- **複合命令（FR-153-06，M3 才實作）**：`Bash` 命令**不**拆分子命令。`Bash(git stash)` 精確規則可被 `cd x && git stash` 繞過——ommd 的 deny 規則**不得**視為複合命令的硬邊界，請勿宣稱與 CC 對齊。
+- **Bash 沒有 OS 級沙盒**：已放行的 Bash 呼叫以你的完整使用者權限執行。`sandbox.filesystem.denyRead`（見 [oh-my-moda/docs/sandbox-settings-draft.md](oh-my-moda/docs/sandbox-settings-draft.md)）僅為路徑前綴的**軟邊界**軟檢查（命中即拒絕該呼叫、標明「軟邊界，非 OS 強制」），不是 OS 強制；且僅在 settings 可正常解析時生效。
+- `denyInsteadOfPrompting`（REQ-128）不併入本權限矩陣，兩者語意不同，僅互相參照。
+- `ommd auto` 沒有 classifier（FR-153-09）；若需 CC auto 的自動判斷能力，目前不提供。
+
 ## 目錄結構
 ```
 oh-my-moda/

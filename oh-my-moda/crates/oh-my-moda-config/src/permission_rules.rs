@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 pub enum RuleList {
     Allow,
     Deny,
+    Ask,
 }
 
 impl RuleList {
@@ -23,6 +24,7 @@ impl RuleList {
         match self {
             RuleList::Allow => "allow",
             RuleList::Deny => "deny",
+            RuleList::Ask => "ask",
         }
     }
 }
@@ -65,23 +67,37 @@ pub struct PermissionInspection {
 }
 
 /// 已知工具名稱（與 oh-my-moda-agent 註冊的工具對齊，小寫比較）。
-/// 另接受 `mcp__<server>__<tool>` 形式的 MCP 工具規則。
+/// 另接受 `mcp__<server>__<tool>` 形式的 MCP 工具規則；tool-name 位置支援 `*`
+/// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9。
 pub const KNOWN_TOOLS: &[&str] = &[
     "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch", "mcp", "memory", "agent",
     "task",
 ];
 
 fn is_tool_name(s: &str) -> bool {
+    if s.starts_with("mcp__") {
+        let segs: Vec<&str> = s[5..].split("__").collect();
+        if segs.len() < 2 {
+            return false;
+        }
+        for (i, seg) in segs.iter().enumerate() {
+            if seg.is_empty() {
+                return false;
+            }
+            let is_last = i + 1 == segs.len();
+            let ok = seg.chars().all(|c| {
+                c.is_ascii_alphanumeric() || c == '-' || c == '_' || (c == '*' && is_last)
+            });
+            if !ok {
+                return false;
+            }
+        }
+        return true;
+    }
     let mut chars = s.chars();
     match chars.next() {
         Some(c) if c.is_ascii_alphabetic() => {}
         _ => return false,
-    }
-    if s.starts_with("mcp__") {
-        return s[5..]
-            .split("__")
-            .all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
-            && s[5..].split("__").count() >= 2;
     }
     s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
@@ -426,6 +442,30 @@ fn parse_rule_parts(rule: &str) -> Option<(&str, Option<&str>)> {
     }
 }
 
+/// 規則比對的 pattern 語意（FR-153-05 / FR-153-07）：
+/// - 結尾 `:*` 視為 ` *`（`Bash(git:*)` ≡ `Bash(git *)`）。
+/// - 結尾 ` *` 且該 `*` 為 pattern 中唯一萬用字元時，同時比對去掉 ` *` 後的裸前綴
+///   （`Bash(git *)` 也命中 `git`）。
+fn pattern_matches(pattern: &str, value: &str) -> bool {
+    let owned;
+    let p = match pattern.strip_suffix(":*") {
+        Some(base) => {
+            owned = format!("{base} *");
+            owned.as_str()
+        }
+        None => pattern,
+    };
+    if glob_match(p, value) {
+        return true;
+    }
+    if let Some(base) = p.strip_suffix(" *") {
+        if !base.contains('*') && value == base {
+            return true;
+        }
+    }
+    false
+}
+
 /// glob 比對：`*` 匹配任意（含空）字元序列；`**` 行為相同。無 `*` 時為精確比對。
 /// pattern 區分大小寫（命令與路徑本身區分大小寫）。
 fn glob_match(pattern: &str, value: &str) -> bool {
@@ -465,22 +505,30 @@ pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool
     let Some((tool, pattern)) = parse_rule_parts(rule) else {
         return false;
     };
-    if !tool.eq_ignore_ascii_case(tool_name) {
+    let tool_l = tool.to_ascii_lowercase();
+    let name_l = tool_name.to_ascii_lowercase();
+    // 工具名位置支援 `*`（僅 mcp__<server>__<tool> 的末段），以 glob 比對
+    let name_match = if tool_l.contains('*') {
+        glob_match(&tool_l, &name_l)
+    } else {
+        tool_l == name_l
+    };
+    if !name_match {
         return false;
     }
     match pattern.map(str::trim) {
         None => true, // 裸工具名 == Tool(**)
         Some("**") | Some("*") => true,
         Some(p) => match main_arg {
-            Some(arg) => glob_match(p, arg),
+            Some(arg) => pattern_matches(p, arg),
             // 此工具沒有可比對的主參數：只有全匹配規則能命中
             None => false,
         },
     }
 }
 
-/// 回傳第一條命中的 deny 規則（原文）；無命中回傳 `None`。
-pub fn deny_rule_violation(
+/// 回傳第一條命中的規則（原文）；無命中回傳 `None`。
+pub fn first_matching_rule(
     rules: &[String],
     tool_name: &str,
     main_arg: Option<&str>,
@@ -489,6 +537,49 @@ pub fn deny_rule_violation(
         .iter()
         .find(|r| rule_matches(r, tool_name, main_arg))
         .cloned()
+}
+
+/// 回傳第一條命中的 deny 規則（原文）；無命中回傳 `None`。
+pub fn deny_rule_violation(
+    rules: &[String],
+    tool_name: &str,
+    main_arg: Option<&str>,
+) -> Option<String> {
+    first_matching_rule(rules, tool_name, main_arg)
+}
+
+/// 規則評估結果（deny > ask > allow 的優先序見 [`evaluate_rules`]）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RuleDecision {
+    /// 未命中任何規則。
+    Unmatched,
+    /// 命中 allow 規則（附規則原文）。
+    Allow(String),
+    /// 命中 ask 規則（附規則原文）。
+    Ask(String),
+    /// 命中 deny 規則（附規則原文）。
+    Deny(String),
+}
+
+/// 依 deny > ask > allow 的優先序評估三層規則（FR-153-04/07）。
+/// 回傳命中的第一個（依優先序）決策；無命中回傳 `Unmatched`。
+pub fn evaluate_rules(
+    allow: &[String],
+    ask: &[String],
+    deny: &[String],
+    tool_name: &str,
+    main_arg: Option<&str>,
+) -> RuleDecision {
+    if let Some(r) = first_matching_rule(deny, tool_name, main_arg) {
+        return RuleDecision::Deny(r);
+    }
+    if let Some(r) = first_matching_rule(ask, tool_name, main_arg) {
+        return RuleDecision::Ask(r);
+    }
+    if let Some(r) = first_matching_rule(allow, tool_name, main_arg) {
+        return RuleDecision::Allow(r);
+    }
+    RuleDecision::Unmatched
 }
 
 /// 列出無法解析、將被略過的規則及原因（供啟動時 stderr 警告；不得靜默略過）。
@@ -698,9 +789,16 @@ mod tests {
         assert!(rule_matches("Bash(git stash)", "Bash", Some("git stash")));
         assert!(!rule_matches("Bash(git stash)", "Bash", Some("git stash pop")));
         assert!(rule_matches("Bash(git *)", "Bash", Some("git stash")));
-        // '*' 是正規 glob 語意："git *" 的字面前綴是 "git "（含空白），"git" 本身不命中
-        assert!(!rule_matches("Bash(git *)", "Bash", Some("git")));
+        // 結尾 ' *' 且該 '*' 是 pattern 中唯一萬用字元時，裸前綴也命中（`git` ≡ `git *` 語意）
+        assert!(rule_matches("Bash(git *)", "Bash", Some("git")));
+        assert!(!rule_matches("Bash(git *)", "Bash", Some("gitk")));
+        // `:*` ≡ ` *`（FR-153-07）
+        assert!(rule_matches("Bash(git:*)", "Bash", Some("git stash")));
+        assert!(rule_matches("Bash(git:*)", "Bash", Some("git")));
+        assert!(!rule_matches("Bash(git:*)", "Bash", Some("gitk")));
+        // `Bash(git*)` 無空白，前綴 glob：涵蓋 "git" 與 "gitk"
         assert!(rule_matches("Bash(git*)", "Bash", Some("git")));
+        assert!(rule_matches("Bash(git*)", "Bash", Some("gitk")));
         assert!(rule_matches("Bash(**)", "Bash", Some("anything at all")));
         assert!(rule_matches("Bash", "Bash", Some("anything")));
         assert!(rule_matches("Bash", "Bash", None));
@@ -731,6 +829,57 @@ mod tests {
         assert_eq!(
             deny_rule_violation(&rules, "Bash", Some("ls")),
             Some("Bash(**)".to_string())
+        );
+    }
+
+    #[test]
+    fn mcp_tool_name_glob_matches() {
+        // 工具名位置末段 `*`：前綴比對
+        assert!(rule_matches("mcp__github__*", "mcp__github__create_issue", None));
+        assert!(rule_matches("mcp__github__*", "mcp__github__delete_repo", None));
+        assert!(!rule_matches("mcp__github__*", "mcp__gitlab__create_issue", None));
+        assert!(!rule_matches("mcp__github__*", "mcp__github", None));
+        // 精確比對仍成立
+        assert!(rule_matches("mcp__github__create_issue", "mcp__github__create_issue", None));
+        assert!(!rule_matches("mcp__github__create_issue", "mcp__github__other", None));
+        // 大小寫不敏感（工具名比對不分大小寫）
+        assert!(rule_matches("MCP__GitHub__Create_Issue", "mcp__github__create_issue", None));
+    }
+
+    #[test]
+    fn evaluate_rules_priority_deny_over_ask_over_allow() {
+        let allow = vec!["Bash(*)".to_string()];
+        let ask = vec!["Bash(git *)".to_string()];
+        let deny = vec!["Bash(git stash *)".to_string()];
+        assert_eq!(
+            evaluate_rules(&allow, &ask, &deny, "Bash", Some("git stash pop")),
+            RuleDecision::Deny("Bash(git stash *)".to_string())
+        );
+        assert_eq!(
+            evaluate_rules(&allow, &ask, &deny, "Bash", Some("git push")),
+            RuleDecision::Ask("Bash(git *)".to_string())
+        );
+        assert_eq!(
+            evaluate_rules(&allow, &ask, &deny, "Bash", Some("ls")),
+            RuleDecision::Allow("Bash(*)".to_string())
+        );
+        // 無命中
+        assert_eq!(
+            evaluate_rules(&[], &[], &[], "Bash", Some("ls")),
+            RuleDecision::Unmatched
+        );
+        // ask 優先於 allow
+        let ask2 = vec!["Read(.env)".to_string()];
+        let allow2 = vec!["Read(*)".to_string()];
+        assert_eq!(
+            evaluate_rules(&allow2, &ask2, &[], "Read", Some(".env")),
+            RuleDecision::Ask("Read(.env)".to_string())
+        );
+        // ask 全域規則應回傳原文
+        let deny2: Vec<String> = vec![];
+        assert_eq!(
+            evaluate_rules(&[], &ask2, &deny2, "Read", Some(".env")),
+            RuleDecision::Ask("Read(.env)".to_string())
         );
     }
 

@@ -300,8 +300,47 @@ enum SubagentCommands {
     },
 }
 
+/// 長版說明：權限模型（SA-153 / REQ-153）。
+/// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
+const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
+
+  --permission-prompts and permissions.mode are two ORTHOGONAL axes:
+    - permissions.mode (settings) selects the approval policy matrix
+      (manual / acceptEdits / plan / auto / dontAsk / bypassPermissions).
+    - --permission-prompts selects WHO answers a prompt the matrix raised:
+      user (interactive, default) | auto (auto-approve) | deny (auto-deny).
+    Neither axis implies the other; e.g. auto prompts + manual mode still
+    consults the manual matrix, and deny prompts + bypassPermissions still
+    enforces settings deny rules (deny > ask > allow).
+
+  Mapping to Claude Code permission modes (approximate):
+    ommd --permission-prompts user   ~ CC default / interactive prompting
+    ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
+                                       everything allowed except deny rules.
+                                       NOTE: ommd auto != CC auto — ommd has
+                                       NO classifier safety net; it approves
+                                       unconditionally (modulo deny rules).
+    ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
+                                       calls are denied.
+
+  Permission decision order: deny rules > ask rules > allow rules > mode default.
+  - deny rules always win, including under bypassPermissions.
+  - ask rules: interactive -> prompt; non-interactive -> deny.
+  - Settings parse failure is fail-closed: permissions-related calls are
+    denied (interactive sessions fall back to per-call prompts).
+
+  KNOWN LIMITATION (FR-153-06, deferred to M3): composite commands are NOT
+  split. A rule like `Bash(git stash)` can be bypassed with `cd x && git stash`.
+  Do NOT treat ommd deny rules as a hard boundary for composite commands.
+
+  Bash has NO OS-level sandbox: a permitted Bash call runs with your full
+  user privileges. See docs/sandbox-settings-draft.md for the (draft only,
+  not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
+  "#;
+
 #[derive(Debug, clap::Parser)]
 #[command(bin_name = "ommd", author, version, about, long_about = None, disable_version_flag = true)]
+#[command(after_long_help = AFTER_LONG_HELP)]
 pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
@@ -408,7 +447,9 @@ pub struct Args {
     #[clap(long, action = clap::ArgAction::SetTrue)]
     agents_file: bool,
 
-    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny)
+    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
+    /// Claude Code permission modes, and current limitations.
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     permission_prompts: Option<PermissionPrompts>,
 

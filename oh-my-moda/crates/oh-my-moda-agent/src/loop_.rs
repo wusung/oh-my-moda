@@ -3,7 +3,7 @@ use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -20,11 +20,27 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
 
-/// Warn (once, at loop construction) about deny rules that cannot be parsed.
-fn warn_invalid_deny_rules(settings: &Settings) {
-    for (rule, reason) in oh_my_moda_config::permission_rules::invalid_deny_rules(&settings.permissions.deny) {
-        eprintln!("warning: deny 規則 '{rule}' 無法解析，將被略過：{reason}");
+/// Warn (once, at loop construction) about rules that cannot be parsed.
+fn warn_invalid_permission_rules(settings: &Settings) {
+    for (list, rules) in [
+        ("allow", &settings.permissions.allow),
+        ("ask", &settings.permissions.ask),
+        ("deny", &settings.permissions.deny),
+    ] {
+        for (rule, reason) in oh_my_moda_config::permission_rules::invalid_deny_rules(rules) {
+            eprintln!("warning: {list} 規則 '{rule}' 無法解析，將被略過：{reason}");
+        }
     }
+}
+
+/// 權限閘門結果（SA-153）。
+enum ToolPermission {
+    /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
+    Allow,
+    /// 拒絕；字串為完整錯誤訊息（供 tool_result 回饋模型）。
+    Deny(String),
+    /// 需要互動詢問；字串為原因（附工具描述）。
+    NeedsPrompt(String),
 }
 
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
@@ -68,7 +84,7 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        warn_invalid_deny_rules(&settings);
+        warn_invalid_permission_rules(&settings);
         Self {
             model,
             tools,
@@ -90,7 +106,7 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        warn_invalid_deny_rules(&settings);
+        warn_invalid_permission_rules(&settings);
         Self {
             model,
             tools,
@@ -135,44 +151,66 @@ impl AgenticLoop {
         });
     }
 
-    /// Check if a tool requires permission based on current permission mode
-    fn check_permission(&self, tool_name: &str, _tool_args: &Value) -> Result<bool, anyhow::Error> {
-        let mode = &self.settings.permissions.mode;
+    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt。
+    /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
+    /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
+    fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+        let settings = &self.settings;
+        let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
+        let arg = main_tool_arg(tool_name, tool_args);
+        let shown = match &arg {
+            Some(a) => format!("{mapped}({a})"),
+            None => mapped.clone(),
+        };
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
 
-        // BypassPermissions mode allows everything without checking
-        if matches!(mode, PermissionMode::BypassPermissions) {
-            return Ok(false); // No permission needed
+        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
+        // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
+        if tool_name == "bash" && !settings.permissions_fail_closed {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(
+                    cmd,
+                    &settings.sandbox.filesystem.deny_read,
+                    &cwd,
+                    home.as_deref(),
+                ) {
+                    return ToolPermission::Deny(format!(
+                        "permission denied by settings: {shown} 命中 sandbox.filesystem.denyRead（軟邊界，非 OS 強制）：{hit}"
+                    ));
+                }
+            }
         }
 
-        // DontAsk mode allows everything without prompting (but still counts as "allowed")
-        if matches!(mode, PermissionMode::DontAsk) {
-            return Ok(false); // No permission needed
-        }
-
-        // Plan mode doesn't execute anything
-        if matches!(mode, PermissionMode::Plan) {
-            return Ok(true); // Indicate we should not execute (need to "ask" but will deny)
-        }
-
-        // For other modes, we need to check based on tool type
-        let is_file_edit = matches!(tool_name, "write" | "edit");
-
-        match mode {
-            PermissionMode::Manual => {
-                // Manual mode requires asking for all tools
-                Ok(true) // Indicates we need to ask permission
+        let rule = oh_my_moda_config::permission_rules::evaluate_rules(
+            &settings.permissions.allow,
+            &settings.permissions.ask,
+            &settings.permissions.deny,
+            &mapped,
+            arg.as_deref(),
+        );
+        let class = oh_my_moda_config::permission::classify_tool(
+            tool_name,
+            tool_args,
+            &cwd,
+            home.as_deref(),
+        );
+        let interactive = std::io::stdin().is_terminal();
+        match oh_my_moda_config::permission::decide(
+            settings.permissions.mode,
+            settings.permissions.prompts,
+            interactive,
+            class,
+            &rule,
+            settings.permissions_fail_closed,
+            settings.fail_closed_source.as_deref(),
+            &shown,
+        ) {
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            oh_my_moda_config::permission::Decision::Prompt { reason } => {
+                ToolPermission::NeedsPrompt(reason)
             }
-            PermissionMode::AcceptEdits => {
-                // AcceptEdits: auto-allow file edits, ask for others
-                Ok(!is_file_edit) // Ask permission for non-file-edit tools
-            }
-            PermissionMode::Auto => {
-                // Auto mode: decide based on tool type
-                // For now, we'll treat Bash as needing approval, file ops as auto
-                // This is a simplified implementation - in reality this would be more sophisticated
-                Ok(matches!(tool_name, "bash")) // Ask permission for bash, auto-allow others
-            }
-            _ => Ok(false), // Default to not asking (shouldn't happen with proper defaults)
         }
     }
 
@@ -217,6 +255,16 @@ impl AgenticLoop {
                 return Ok(false);
             }
             PermissionPrompts::User => {}
+        }
+
+        // FR-153-02：非互動（stdin 不是 TTY）且 --permission-prompts user 時，
+        // 首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
+        if !std::io::stdin().is_terminal() {
+            eprintln!(
+                "--permission-prompts user 但 stdin 不是互動式終端機；已拒絕需要權限的工具呼叫（fail-fast）: {}",
+                description
+            );
+            return Ok(false);
         }
 
         loop {
@@ -402,47 +450,35 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
-                    // Settings deny rules (BOOT-3 A7): deny wins over
-                    // auto/acceptEdits/manual/dontAsk prompt decisions.
-                    // BypassPermissions keeps its existing semantics (no deny enforcement).
-                    if !matches!(self.settings.permissions.mode, PermissionMode::BypassPermissions) {
-                        let mapped = oh_my_moda_hooks::claude_tool_name(&tool_call.name);
-                        let arg = main_tool_arg(&tool_call.name, &tool_call.args);
-                        if let Some(rule) = oh_my_moda_config::permission_rules::deny_rule_violation(
-                            &self.settings.permissions.deny,
-                            &mapped,
-                            arg.as_deref(),
-                        ) {
-                            let shown = match &arg {
-                                Some(a) => format!("{mapped}({a})"),
-                                None => mapped.clone(),
-                            };
-                            let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
-                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &deny_msg);
-                            tool_results.push(deny_msg);
+                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                        ToolPermission::Deny(msg) => {
+                            messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &msg);
+                            tool_results.push(msg);
                             continue;
                         }
-                    }
-
-                    // Check permissions before executing tool
-                    let needs_permission = self.check_permission(&tool_call.name, &tool_call.args)?;
-
-                    if needs_permission {
-                        let description = self.get_tool_description(&tool_call.name, &tool_call.args);
-                        match self.prompt_permission(&description).await? {
-                            true => {
-                                // User granted permission, proceed with tool execution
-                            }
-                            false => {
-                                // User denied permission
-                                let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
-                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                self.record_tool_result(&tool_call_id, &denied_msg);
-                                tool_results.push(denied_msg);
-                                continue; // Skip the rest of the loop for this tool call
+                        ToolPermission::NeedsPrompt(reason) => {
+                            let description = format!(
+                                "{}：{}",
+                                self.get_tool_description(&tool_call.name, &tool_call.args),
+                                reason
+                            );
+                            match self.prompt_permission(&description).await? {
+                                true => {
+                                    // User granted permission, proceed with tool execution
+                                }
+                                false => {
+                                    // User denied permission
+                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                    self.record_tool_result(&tool_call_id, &denied_msg);
+                                    tool_results.push(denied_msg);
+                                    continue; // Skip the rest of the loop for this tool call
+                                }
                             }
                         }
+                        ToolPermission::Allow => {}
                     }
 
                     // If we're in plan mode, don't execute
@@ -613,48 +649,37 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
-                    // Settings deny rules (BOOT-3 A7): deny wins over
-                    // auto/acceptEdits/manual/dontAsk prompt decisions.
-                    // BypassPermissions keeps its existing semantics (no deny enforcement).
-                    if !matches!(self.settings.permissions.mode, PermissionMode::BypassPermissions) {
-                        let mapped = oh_my_moda_hooks::claude_tool_name(&tool_call.name);
-                        let arg = main_tool_arg(&tool_call.name, &tool_call.args);
-                        if let Some(rule) = oh_my_moda_config::permission_rules::deny_rule_violation(
-                            &self.settings.permissions.deny,
-                            &mapped,
-                            arg.as_deref(),
-                        ) {
-                            let shown = match &arg {
-                                Some(a) => format!("{mapped}({a})"),
-                                None => mapped.clone(),
-                            };
-                            let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
-                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &deny_msg);
-                            tool_results.push(deny_msg);
+                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                        ToolPermission::Deny(msg) => {
+                            messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &msg);
+                            tool_results.push(msg.clone());
+                            callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                    }
-
-                    // Check permissions before executing tool
-                    let needs_permission = self.check_permission(&tool_call.name, &tool_call.args)?;
-
-                    if needs_permission {
-                        let description = self.get_tool_description(&tool_call.name, &tool_call.args);
-                        match self.prompt_permission(&description).await? {
-                            true => {
-                                // User granted permission, proceed with tool execution
-                            }
-                            false => {
-                                // User denied permission
-                                let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
-                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                self.record_tool_result(&tool_call_id, &denied_msg);
-                                tool_results.push(denied_msg.clone());
-                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
-                                continue; // Skip the rest of the loop for this tool call
+                        ToolPermission::NeedsPrompt(reason) => {
+                            let description = format!(
+                                "{}：{}",
+                                self.get_tool_description(&tool_call.name, &tool_call.args),
+                                reason
+                            );
+                            match self.prompt_permission(&description).await? {
+                                true => {
+                                    // User granted permission, proceed with tool execution
+                                }
+                                false => {
+                                    // User denied permission
+                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                    self.record_tool_result(&tool_call_id, &denied_msg);
+                                    tool_results.push(denied_msg.clone());
+                                    callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                    continue; // Skip the rest of the loop for this tool call
+                                }
                             }
                         }
+                        ToolPermission::Allow => {}
                     }
 
                     // If we're in plan mode, don't execute
@@ -902,108 +927,71 @@ mod tests {
         assert!(final_text.contains("test tool"));
     }
 
+    fn gate_requires_prompt(g: &ToolPermission) -> bool {
+        matches!(g, ToolPermission::NeedsPrompt(_))
+    }
+    fn gate_is_allow(g: &ToolPermission) -> bool {
+        matches!(g, ToolPermission::Allow)
+    }
+    fn gate_is_deny(g: &ToolPermission) -> bool {
+        matches!(g, ToolPermission::Deny(_))
+    }
+
+    fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
+        let tools = HashMap::new();
+        let mut settings = Settings::default();
+        settings.permissions.mode = mode;
+        let settings = Arc::new(settings);
+        let mock_model = MockModel {
+            responses: vec![Generation {
+                text: "Test response".to_string(),
+                tool_calls: Vec::new(),
+            }],
+            call_count: AtomicUsize::new(0),
+        };
+        AgenticLoop::new(Arc::new(mock_model), tools, settings)
+    }
+
     #[tokio::test]
     async fn test_permission_checking() {
-        // Test with manual mode (should require permission)
-        let mut tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::Manual;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![
-                Generation {
-                    text: "Test response".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+        // SA-153 矩陣（預設無任何規則、無 fail-closed）：
+        // Manual: 唯讀放行、其餘提示
+        let loop_ = loop_with_mode(PermissionMode::Manual);
+        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"}))));
+        assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
 
-        // Test permission checking - manual mode should require permission for all tools
-        assert!(loop_.check_permission("bash", &json!({})).unwrap());
-        assert!(loop_.check_permission("write", &json!({})).unwrap());
+        // AcceptEdits: 唯讀／檔案編輯放行；fs 指令 cwd 內放行；其餘提示
+        let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
+        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
+        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"}))));
+        // cwd 內 fs 指令（mkdir/touch 等）自動放行
+        let cwd = std::env::current_dir().unwrap();
+        let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
+        assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd)), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
-        // Test with acceptEdits mode
-        let mut tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::AcceptEdits;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![
-                Generation {
-                    text: "Test response".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+        // BypassPermissions: 全部放行（deny 規則除外——見規則測試）
+        let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
+        assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
 
-        // acceptEdits: should NOT require permission for file edits, SHOULD for others
-        assert!(!loop_.check_permission("write", &json!({})).unwrap()); // File edit - no permission needed
-        assert!(!loop_.check_permission("edit", &json!({})).unwrap()); // File edit - no permission needed
-        assert!(loop_.check_permission("bash", &json!({})).unwrap()); // Not file edit - permission needed
+        // DontAsk: 未命中 allow 一律拒絕
+        let loop_ = loop_with_mode(PermissionMode::DontAsk);
+        assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
+        assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
 
-        // Test with bypassPermissions mode
-        let mut tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::BypassPermissions;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![
-                Generation {
-                    text: "Test response".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+        // Plan: 唯讀放行；寫入類提示
+        let loop_ = loop_with_mode(PermissionMode::Plan);
+        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
+        assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
 
-        // bypassPermissions: should NOT require permission for anything
-        assert!(!loop_.check_permission("bash", &json!({})).unwrap());
-        assert!(!loop_.check_permission("write", &json!({})).unwrap());
-
-        // Test with dontAsk mode
-        let mut tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::DontAsk;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![
-                Generation {
-                    text: "Test response".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
-        // dontAsk: should NOT require permission for anything
-        assert!(!loop_.check_permission("bash", &json!({})).unwrap());
-        assert!(!loop_.check_permission("write", &json!({})).unwrap());
-
-        // Test with plan mode
-        let mut tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::Plan;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![
-                Generation {
-                    text: "Test response".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
-        // plan: should indicate we need to "ask" (but will deny execution)
-        assert!(loop_.check_permission("bash", &json!({})).unwrap());
-        assert!(loop_.check_permission("write", &json!({})).unwrap());
+        // Auto: 全部放行（無 classifier）
+        let loop_ = loop_with_mode(PermissionMode::Auto);
+        assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
+        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
     }
 
     #[tokio::test]
@@ -1077,6 +1065,9 @@ mod tests {
         let mut settings = Settings::default();
         settings.permissions.mode = PermissionMode::DontAsk;
         settings.permissions.prompts = PermissionPrompts::Deny;
+        // SA-153：DontAsk 未命中 allow 規則一律拒絕；此處需該工具先通過權限閘門，
+        // 才能測試 hook 路徑，故允許 Bash 全部命令。
+        settings.permissions.allow = vec!["Bash(*)".to_string()];
         settings.hooks.hooks.insert(
             event.to_string(),
             vec![oh_my_moda_config::settings::HookMatcher {

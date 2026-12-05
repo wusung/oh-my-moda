@@ -70,6 +70,16 @@ pub struct Settings {
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
+    /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
+    #[serde(default)]
+    pub sandbox: SandboxSettings,
+    /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
+    /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
+    #[serde(skip)]
+    pub permissions_fail_closed: bool,
+    /// 觸發 fail-closed 的來源檔案（僅路徑，不含內容）。
+    #[serde(skip)]
+    pub fail_closed_source: Option<String>,
 }
 
 impl Default for Settings {
@@ -81,6 +91,9 @@ impl Default for Settings {
             hooks: HooksSettings::default(),
                 skills: SkillsSettings::default(),
                 context: ContextSettings::default(),
+                sandbox: SandboxSettings::default(),
+                permissions_fail_closed: false,
+                fail_closed_source: None,
         }
     }
 }
@@ -109,6 +122,9 @@ pub struct PermissionsSettings {
     /// List of denied commands.
     #[serde(default)]
     pub deny: Vec<String>,
+    /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
+    #[serde(default)]
+    pub ask: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -293,6 +309,55 @@ impl ContextSettings {
     }
 }
 
+/// Sandbox configuration（FR-153-17/18 Phase 1，規格草案，非 OS 強制）。
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct SandboxSettings {
+    #[serde(default)]
+    pub filesystem: SandboxFilesystem,
+}
+
+/// `sandbox.filesystem`：目前僅定義 denyRead（路徑前綴清單）。
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct SandboxFilesystem {
+    /// 禁止 Bash 命令字串中出現的路徑前綴（絕對路徑或 `~` 開頭）。
+    /// 比對為「詞法正規化後的元件前綴」；命中即拒絕該呼叫。
+    /// 這是軟邊界，不是 OS 層強制隔離（FR-153-18 Phase 1 聲明）。
+    #[serde(rename = "denyRead", default)]
+    pub deny_read: Vec<String>,
+}
+
+/// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
+/// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
+/// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
+#[derive(Debug)]
+pub struct ParsedSettings {
+    pub settings: Settings,
+    /// "section：reason" 清單；空 = 全部成功。
+    pub failures: Vec<String>,
+    /// permissions 或 sandbox section 解析失敗（或整檔無法解析）。
+    pub fail_closed: bool,
+}
+
+/// 去除 serde 錯誤訊息中夾帶的引號字串內容，避免把 settings 內容（可能含敏感值）印到 stderr（NFR-153-06）。
+fn sanitize_parse_error(msg: &str) -> String {
+    let mut out = String::with_capacity(msg.len());
+    let mut in_quote = false;
+    for c in msg.chars() {
+        match c {
+            '"' => {
+                in_quote = !in_quote;
+                out.push('"');
+                if in_quote {
+                    out.push('…');
+                }
+            }
+            _ if in_quote => {} // 內容不輸出
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
 impl Settings {
     /// Load settings, honoring safe mode.
     ///
@@ -345,20 +410,42 @@ impl Settings {
 
         let mut warnings = Vec::new();
         let mut sources: Vec<SettingsSource> = Vec::new();
+        let mut fail_closed = false;
+        let mut fail_closed_source: Option<String> = None;
+        let note_failure = |label: &str, source: &str, warnings: &mut Vec<String>| {
+            warnings.push(format!(
+                "{label}（fail-closed）：{source}；settings 權限規則可能包含未知的 deny，權限相關呼叫將被拒絕"
+            ));
+        };
 
         // 1. Managed settings (read-only layer, managed precedence for rules).
         let mut managed: Option<(String, PathBuf, Settings)> = None;
         if let Some((layer, path)) = resolve_managed_settings() {
             match Self::from_file(&path) {
-                Ok(s) => {
+                Ok(parsed) => {
+                    for f in &parsed.failures {
+                        warnings.push(format!(
+                            "managed settings 區段無法解析（fail-closed: {}）：{}：{}",
+                            if parsed.fail_closed { "是" } else { "否" },
+                            path.display(),
+                            f
+                        ));
+                    }
+                    if parsed.fail_closed {
+                        fail_closed = true;
+                        fail_closed_source = Some(path.display().to_string());
+                    }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    managed = Some((layer, path, s));
+                    managed = Some((layer, path, parsed.settings));
                 }
                 Err(e) => {
-                    warnings.push(format!(
-                        "managed settings 無法載入，已略過（啟動不中斷）：{}：{e:#}",
-                        path.display()
-                    ));
+                    fail_closed = true;
+                    fail_closed_source = Some(path.display().to_string());
+                    note_failure(
+                        "managed settings 無法載入",
+                        &format!("{}：{e:#}", path.display()),
+                        &mut warnings,
+                    );
                 }
             }
         }
@@ -375,27 +462,54 @@ impl Settings {
                 continue;
             }
             match Self::from_file(&path) {
-                Ok(s) => {
+                Ok(parsed) => {
+                    for f in &parsed.failures {
+                        warnings.push(format!(
+                            "settings 區段無法解析（fail-closed: {}）：{}：{}",
+                            if parsed.fail_closed { "是" } else { "否" },
+                            path.display(),
+                            f
+                        ));
+                    }
+                    if parsed.fail_closed {
+                        fail_closed = true;
+                        if fail_closed_source.is_none() {
+                            fail_closed_source = Some(path.display().to_string());
+                        }
+                    }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    file_layer = Some((layer, path, s));
+                    file_layer = Some((layer, path, parsed.settings));
                     break;
                 }
                 Err(e) => {
-                    // Preserve the historical fall-through behaviour, but say so.
-                    warnings.push(format!(
-                        "settings 檔無法解析，已略過：{}：{e:#}",
-                        path.display()
-                    ));
+                    // 語法損毀：不得 fall-through 到後續候選檔（其 deny 規則可能因此被靜默略過）。
+                    // 標記 fail-closed 並停止搜尋；不採用任何 allow 效果。
+                    fail_closed = true;
+                    if fail_closed_source.is_none() {
+                        fail_closed_source = Some(path.display().to_string());
+                    }
+                    note_failure(
+                        "settings 檔無法解析",
+                        &format!("{}：{e:#}", path.display()),
+                        &mut warnings,
+                    );
+                    break;
                 }
             }
         }
 
-        let (settings, issues) = merge_and_validate(managed, file_layer);
+        let (mut settings, issues) = merge_and_validate(managed, file_layer);
+        settings.permissions_fail_closed = fail_closed;
+        settings.fail_closed_source = fail_closed_source;
 
         SettingsReport { settings, issues, warnings, sources }
     }
 
-    fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
+    /// 分段解析 settings 檔（FR-153-12/13/15）：
+    /// 各 section（model/permissions/keybindings/hooks/skills/context/sandbox）獨立解析，
+    /// 單一 section 失敗不影響其他 section；permissions 或 sandbox 失敗 → `fail_closed`。
+    /// 整檔無法讀取／非物件頂層／YAML 無法轉換 → `Err`（呼叫端應視為 fail-closed）。
+    fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
         let path = path.as_ref();
         if !path.exists() {
             anyhow::bail!("File does not exist: {}", path.display());
@@ -404,18 +518,71 @@ impl Settings {
         let content = fs::read_to_string(path)
             .with_context(|| format!("Failed to read settings file: {}", path.display()))?;
 
-        let settings = if path.extension().and_then(|s| s.to_str()) == Some("yaml")
-            || path.extension().and_then(|s| s.to_str()) == Some("yml")
-        {
-            serde_yaml::from_str(&content)
-                .with_context(|| format!("Failed to parse YAML settings file: {}", path.display()))?
+        let is_yaml = matches!(
+            path.extension().and_then(|s| s.to_str()),
+            Some("yaml") | Some("yml")
+        );
+        let value: serde_json::Value = if is_yaml {
+            let y: serde_yaml::Value = serde_yaml::from_str(&content).with_context(|| {
+                format!("Failed to parse YAML settings file: {}", path.display())
+            })?;
+            serde_json::to_value(&y).with_context(|| {
+                format!("Failed to convert YAML settings file: {}", path.display())
+            })?
         } else {
-            // Assume JSON
-            serde_json::from_str(&content)
-                .with_context(|| format!("Failed to parse JSON settings file: {}", path.display()))?
+            serde_json::from_str(&content).with_context(|| {
+                format!("Failed to parse JSON settings file: {}", path.display())
+            })?
+        };
+        let obj = match value {
+            serde_json::Value::Object(m) => m,
+            _ => {
+                anyhow::bail!(
+                    "settings 檔頂層必須是 JSON 物件：{}",
+                    path.display()
+                )
+            }
         };
 
-        Ok(settings)
+        let mut failures: Vec<String> = Vec::new();
+        macro_rules! section {
+            ($key:literal, $ty:ty) => {{
+                match obj.get($key) {
+                    None => <$ty>::default(),
+                    Some(v) => match serde_json::from_value::<$ty>(v.clone()) {
+                        Ok(s) => s,
+                        Err(e) => {
+                            failures.push(format!("{}：{}", $key, sanitize_parse_error(&e.to_string())));
+                            <$ty>::default()
+                        }
+                    },
+                }
+            }};
+        }
+        let model = section!("model", ModelSettings);
+        let permissions = section!("permissions", PermissionsSettings);
+        let keybindings = section!("keybindings", KeybindingsSettings);
+        let hooks = section!("hooks", HooksSettings);
+        let skills = section!("skills", SkillsSettings);
+        let context = section!("context", ContextSettings);
+        let sandbox = section!("sandbox", SandboxSettings);
+
+        let fail_closed = failures
+            .iter()
+            .any(|f| f.starts_with("permissions：") || f.starts_with("sandbox："));
+
+        let settings = Settings {
+            model,
+            permissions,
+            keybindings,
+            hooks,
+            skills,
+            context,
+            sandbox,
+            permissions_fail_closed: fail_closed,
+            fail_closed_source: fail_closed.then(|| path.display().to_string()),
+        };
+        Ok(ParsedSettings { settings, failures, fail_closed })
     }
 
     /// Get the effective model name.
@@ -472,6 +639,7 @@ fn merge_and_validate(
             let mut s = f.clone();
             s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
             s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
+            s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
             s
         }
         (Some((_, _, f)), None) => f.clone(),
@@ -482,6 +650,7 @@ fn merge_and_validate(
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
+    let mut valid_ask = Vec::new();
     for (layer, path, s) in managed.iter().chain(file_layer.iter()) {
         let src = path.display().to_string();
         let (ok, mut bad) = partition_rules(&s.permissions.allow, RuleList::Allow, layer, &src);
@@ -490,9 +659,13 @@ fn merge_and_validate(
         let (ok, mut bad) = partition_rules(&s.permissions.deny, RuleList::Deny, layer, &src);
         valid_deny.extend(ok);
         issues.append(&mut bad);
+        let (ok, mut bad) = partition_rules(&s.permissions.ask, RuleList::Ask, layer, &src);
+        valid_ask.extend(ok);
+        issues.append(&mut bad);
     }
     settings.permissions.allow = valid_allow;
     settings.permissions.deny = valid_deny;
+    settings.permissions.ask = valid_ask;
     (settings, issues)
 }
 
@@ -581,7 +754,12 @@ pub fn inspect_permission_rules() -> PermissionInspection {
     // managed
     if let Some((layer, path)) = resolve_managed_settings() {
         match Settings::from_file(&path) {
-            Ok(s) => push_inspected(&mut rules, &s, &layer, &path),
+            Ok(parsed) => {
+                for f in &parsed.failures {
+                    warnings.push(format!("managed settings 區段無法解析：{}：{}", path.display(), f));
+                }
+                push_inspected(&mut rules, &parsed.settings, &layer, &path);
+            }
             Err(e) => warnings.push(format!(
                 "managed settings 無法載入：{}：{e:#}",
                 path.display()
@@ -594,8 +772,11 @@ pub fn inspect_permission_rules() -> PermissionInspection {
             continue;
         }
         match Settings::from_file(&path) {
-            Ok(s) => {
-                push_inspected(&mut rules, &s, &layer, &path);
+            Ok(parsed) => {
+                for f in &parsed.failures {
+                    warnings.push(format!("settings 區段無法解析：{}：{}", path.display(), f));
+                }
+                push_inspected(&mut rules, &parsed.settings, &layer, &path);
                 break;
             }
             Err(e) => warnings.push(format!(
@@ -621,6 +802,7 @@ fn push_inspected(
     let source = path.display().to_string();
     for (list, rules) in [
         (RuleList::Allow, &settings.permissions.allow),
+        (RuleList::Ask, &settings.permissions.ask),
         (RuleList::Deny, &settings.permissions.deny),
     ] {
         for rule in rules {
@@ -912,6 +1094,148 @@ mod tests {
         assert!(lines[0].contains("managed"));
         assert!(lines[0].contains("/etc/oh-my-moda/managed-settings.json"));
         assert!(lines[0].contains("規則缺少工具名稱"));
+    }
+
+    /// 建立隔離的 settings 載入環境：暫存 HOME、暫存 OMD_SETTINGS_FILE，
+    /// 並移除 managed 層干擾。回傳 (temp_dir, settings_path)；呼叫端負責 remove_dir_all。
+    fn isolated_settings_env(test_name: &str, content: &str) -> (PathBuf, PathBuf) {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let base = std::env::temp_dir().join(format!(
+            "ommd-settings-test-{}-{}-{}",
+            test_name,
+            std::process::id(),
+            seq
+        ));
+        let home = base.join("home");
+        std::fs::create_dir_all(&home).unwrap();
+        let file = base.join("settings.json");
+        std::fs::write(&file, content).unwrap();
+        (base, file)
+    }
+
+    /// 以隔離環境呼叫 load_with_report；還原所有 env。
+    fn load_isolated(content: &str) -> (SettingsReport, PathBuf) {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (base, file) = isolated_settings_env("load", content);
+        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
+            .iter()
+            .map(|k| (*k, env::var(k).ok()))
+            .collect();
+        unsafe {
+            std::env::set_var("HOME", base.join("home"));
+            std::env::set_var("OMD_SETTINGS_FILE", &file);
+            std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+        }
+        let report = Settings::load_with_report(false);
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        (report, base)
+    }
+
+    #[test]
+    fn fail_closed_on_truncated_json_ac153_04() {
+        // AC-153-04：語法損毀 → fail-closed 啟動警告；非互動環境權限呼叫將被拒（矩陣見 decide 單元測試）
+        let (report, base) = load_isolated(r#"{"permissions": {"allow": ["Bash(cargo *)"],"#);
+        assert!(report.settings.permissions_fail_closed, "語法損毀必須 fail-closed");
+        assert!(report.settings.fail_closed_source.is_some());
+        assert!(
+            report.warnings.iter().any(|w| w.contains("fail-closed")),
+            "warnings 應含 fail-closed 提示，實際: {:?}",
+            report.warnings
+        );
+        // 語法損毀時不得產生任何 allow 效果（permissions 退回預設空清單）
+        assert!(report.settings.permissions.allow.is_empty());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fail_closed_permissions_type_error_other_sections_load_ac153_05() {
+        // AC-153-05：permissions 區段型別錯誤 → 該區段 fail-closed；其他區段照常載入
+        let content = r#"{
+            "model": {"name": "example-model", "endpoint": "http://127.0.0.1:9", "api_key": "k"},
+            "permissions": {"deny": "not-a-list"}
+        }"#;
+        let (report, base) = load_isolated(content);
+        assert!(report.settings.permissions_fail_closed, "permissions 型別錯誤 → fail-closed");
+        assert_eq!(report.settings.model.name, "example-model", "其他區段照常載入");
+        assert!(report.settings.permissions.deny.is_empty());
+        assert!(report.settings.permissions.allow.is_empty());
+        assert!(
+            report.warnings.iter().any(|w| w.contains("permissions")),
+            "warnings 應指出 permissions 區段，實際: {:?}",
+            report.warnings
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn non_permissions_type_error_does_not_fail_closed() {
+        // 非 permissions/sandbox 區段型別錯誤：fail_closed 保持 false，permissions 正常生效
+        let content = r#"{
+            "model": {"name": 123},
+            "permissions": {"allow": ["Bash(cargo *)"]}
+        }"#;
+        let (report, base) = load_isolated(content);
+        assert!(!report.settings.permissions_fail_closed);
+        assert_eq!(report.settings.permissions.allow, vec!["Bash(cargo *)".to_string()]);
+        assert_eq!(report.settings.model.name, "", "model 區段回退預設值");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn sandbox_section_type_error_fails_closed() {
+        // sandbox 區段型別錯誤同樣觸發 fail-closed（其內容與權限決策相關）
+        let content = r#"{"sandbox": {"filesystem": {"denyRead": "not-a-list"}}}"#;
+        let (report, base) = load_isolated(content);
+        assert!(report.settings.permissions_fail_closed);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn sandbox_deny_read_parses_and_defaults_empty() {
+        let report_src = r#"{"sandbox": {"filesystem": {"denyRead": ["~/.ssh", "/etc/secrets"]}}}"#;
+        let (report, base) = load_isolated(report_src);
+        assert!(!report.settings.permissions_fail_closed);
+        assert_eq!(
+            report.settings.sandbox.filesystem.deny_read,
+            vec!["~/.ssh".to_string(), "/etc/secrets".to_string()]
+        );
+        let _ = std::fs::remove_dir_all(&base);
+
+        let (report2, base2) = load_isolated(r#"{"model": {"name": "m"}}"#);
+        assert!(report2.settings.sandbox.filesystem.deny_read.is_empty());
+        let _ = std::fs::remove_dir_all(&base2);
+    }
+
+    #[test]
+    fn ask_rules_are_merged_and_validated() {
+        let mut file = make_settings(vec!["Bash(cargo *)"], vec![]);
+        file.permissions.ask = vec!["Bash(git push *)".to_string(), "not-a-rule".to_string()];
+        let (merged, issues) = merge_and_validate(None, Some(("project".to_string(), PathBuf::from("ommd.json"), file)));
+        // 有效 ask 規則被保留；無效的被剔除並回報
+        assert_eq!(merged.permissions.ask, vec!["Bash(git push *)".to_string()]);
+        assert!(issues.iter().any(|i| i.list == crate::permission_rules::RuleList::Ask && i.rule == "not-a-rule"));
+    }
+
+    #[test]
+    fn fail_closed_parse_failure_yields_no_allow_effect() {
+        // 直接驗證 from_file：parse 失敗的 sections 一律回退預設值（無 allow 效果）
+        let base = std::env::temp_dir().join(format!("ommd-fromfile-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let file = base.join("bad.json");
+        std::fs::write(&file, r#"{"permissions": {"allow": 123}}"#).unwrap();
+        let parsed = Settings::from_file(&file).expect("整檔仍是合法 JSON，應走 section 級降級");
+        assert!(parsed.fail_closed);
+        assert!(parsed.settings.permissions.allow.is_empty());
+        assert!(parsed.failures.iter().any(|f| f.starts_with("permissions：")));
+        let _ = std::fs::remove_dir_all(&base);
     }
 
 }
