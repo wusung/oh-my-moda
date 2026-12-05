@@ -30,7 +30,15 @@
    - 最後依「讓 ommd 能取代 moda 做日常 coding」的必要性分成三級：P0（自舉必需）、P1、P2，作為 pm 排序的依據。
 3. 完成後由 pm 依對照表排序；BOOT 系列仍然最優先。
 
+**產品原則**（使用者 2026-12-05 原話：「不一致時，應該對標 claude code 功能為目標」）：
+- ommd 與 Claude Code 行為不一致時，一律以 Claude Code 的行為為目標，包括參數名稱、預設值、輸出格式、斜線命令、設定檔位置。
+- 既有 REQ、backlog 或實作與 Claude Code 衝突時，視為待修正的缺口，不視為設計差異。
+- 只有 moda 平台本身的需要可以例外，例如模型清單來自 moda 端點。例外必須記錄理由，並經 pm 核准。
+- sa 的對照表中，不一致項目一律標 🟡 或 ❌，並註明「依原則以 Claude Code 為準」。
+- pm 把此原則寫進 `oh-my-moda/docs/requirements/proposal-oh-my-moda.md`，作為所有 REQ 與驗收的判準。
+
 **Acceptance Criteria:**
+0. `rg -n '對標 Claude Code|以 Claude Code' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/proposal-oh-my-moda.md` 有輸出，內容含上述產品原則與例外規則。
 1. 交付 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/PARITY-claude-code.md`，標頭註明 Claude Code 版本與 ommd 部署 hash。
 2. 涵蓋 Scope 2 列出的每一類，每類至少逐項列出 Claude Code 的實際參數或命令（從 `--help` 輸出複製）。
 3. 每個 ommd 狀態都附實測指令與輸出摘要。抽查 5 項重跑結果要一致。
@@ -44,7 +52,8 @@
    - 新增一列 `PARITY`：Source=`user`，Pending，High，Owner lead（指派 sa），說明欄註明「使用者 2026-12-05；見 handoff/PARITY-pm.md」。
    - 在 BOOT-1 說明欄末尾加「；2026-12-05 補充：對標 Claude Code 預設互動，見 handoff/PARITY-pm.md Scope 1」。
    - old_string 從 Read 輸出逐字複製。
-3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "Backlog: 登錄 PARITY、BOOT-1 補充預設互動（使用者 2026-12-05）" -- oh-my-moda/docs/requirements/backlog.md && git -C /home/ubuntu/Workspace/oh-my-moda log -1 --stat`，貼真實輸出。
+2b. Read `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/proposal-oh-my-moda.md`；Edit 同檔，在專案目標附近加入「產品原則：對標 Claude Code」一節（內容見上方產品原則）。
+3. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "Backlog: 登錄 PARITY、BOOT-1 補充預設互動；proposal 加入對標 Claude Code 原則（使用者 2026-12-05）" -- oh-my-moda/docs/requirements/backlog.md oh-my-moda/docs/requirements/proposal-oh-my-moda.md && git -C /home/ubuntu/Workspace/oh-my-moda log -1 --stat`，貼真實輸出。
 4. Bash：`herdr agent prompt wD:pT "請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/PARITY-pm.md（PARITY 已登錄：請指派 sa 做 Claude Code 對照盤點；BOOT-1 補充預設互動行為，請更新給 swe 的交接單）"`，貼回傳 JSON。
 
 **Notes:** 不要載入任何 skill；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；完成後不用通知 coordinator。
