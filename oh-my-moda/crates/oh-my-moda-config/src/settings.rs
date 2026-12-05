@@ -533,16 +533,29 @@ fn effective_chain(f: &FallbackParse) -> Option<&[String]> {
 
 /// `--fallback-model` 旗標解析（FR-174-05）：逗號分隔、各條目 trim；規則同 settings；
 /// `"default"` 依 `primary` 展開。全部無效或無有效條目 → `(None, warnings)`（視同未指定，settings 鏈生效）。
-pub fn parse_fallback_model_flag(raw: &str, primary: &str) -> (Option<Vec<String>>, Vec<String>) {
+/// FR-174-13／FR-175-10：展開後依模型政策過濾；被移除條目計入 warnings；全部被移除 → `(None, warnings)`。
+pub fn parse_fallback_model_flag(
+    raw: &str,
+    primary: &str,
+    policy: &ModelPolicy,
+) -> (Option<Vec<String>>, Vec<String>) {
     let entries: Vec<serde_json::Value> = raw
         .split(',')
         .map(|s| serde_json::Value::String(s.trim().to_string()))
         .collect();
-    let (chain, warnings) = normalize_fallback_entries(entries);
+    let (chain, mut warnings) = normalize_fallback_entries(entries);
     if chain.is_empty() {
         return (None, warnings);
     }
-    (Some(expand_fallback_defaults(&chain, primary)), warnings)
+    let chain = expand_fallback_defaults(&chain, primary);
+    let (kept, removed) = crate::model_policy::filter_fallback_chain(&chain, policy);
+    if removed > 0 {
+        warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
+    }
+    if kept.is_empty() {
+        return (None, warnings);
+    }
+    (Some(kept), warnings)
 }
 
 /// 去除 serde 錯誤訊息中夾帶的引號字串內容，避免把 settings 內容（可能含敏感值）印到 stderr（NFR-153-06）。
@@ -1156,6 +1169,15 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
+    // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
+    if let Some(chain) = settings.fallback_model.take() {
+        let (kept, removed) =
+            crate::model_policy::filter_fallback_chain(&chain, &settings.model_policy);
+        if removed > 0 {
+            policy_warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
+        }
+        settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
+    }
     // 聚合兩類警告：fallback 解析警告在前，policy 裁決警告在後。
     let mut merged_warnings = fallback_warnings;
     merged_warnings.extend(policy_warnings);
@@ -2613,21 +2635,21 @@ mod tests {
 
     #[test]
     fn parse_fallback_model_flag_trims_dedups_caps_and_expands() {
-        let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim");
+        let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim", &ModelPolicy::default());
         assert_eq!(
             chain.as_deref(),
             Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
         );
         assert!(warnings.iter().any(|w| w.contains("empty string")));
 
-        let (chain2, w2) = parse_fallback_model_flag("default", "prim");
+        let (chain2, w2) = parse_fallback_model_flag("default", "prim", &ModelPolicy::default());
         assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..]));
         assert!(w2.is_empty());
 
-        let (chain3, _) = parse_fallback_model_flag(" , ", "prim");
+        let (chain3, _) = parse_fallback_model_flag(" , ", "prim", &ModelPolicy::default());
         assert!(chain3.is_none());
 
-        let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim");
+        let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim", &ModelPolicy::default());
         assert_eq!(
             chain4.as_deref(),
             Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])

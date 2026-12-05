@@ -789,9 +789,13 @@ fn load_settings(
     if let Some(raw) = fallback_model {
         // CLI override (FR-174-05): same parse rules as settings; an all-invalid
         // value is treated as unspecified and the settings chain (if any) remains.
+        // FR-174-13／FR-175-10：依模型政策過濾（全部移除 → 視同未指定）。
         let primary = settings.model_name();
-        let (chain, warnings) =
-            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary);
+        let (chain, warnings) = oh_my_moda_config::settings::parse_fallback_model_flag(
+            raw,
+            &primary,
+            &settings.model_policy,
+        );
         for w in warnings {
             eprintln!("warning: {w}");
         }
