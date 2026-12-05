@@ -2,7 +2,7 @@
 # 開啟 qa tab 跑一輪自舉測試（使用者 2026-12-05：測完關 tab；lead 通知 release 後才重開）。
 # 由 lead 在整合 PASS、部署完成後執行：bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh
 # 測完由推進器（pump.sh 規則 9）在報告 docs/bootstrap/probe-<部署hash>.md commit 後自動關 tab。
-# 用法：qa-start.sh [交接單檔名]（預設 BOOT-PROBE-qa.md 自舉測試；USAGE-PROBE-qa.md＝docs/usage.md 教學實測）
+# 用法：qa-start.sh [交接單檔名]（預設 BOOT-PROBE-qa.md 自舉測試；USAGE-PROBE-qa.md＝docs/usage.md 教學實測；TOOLS-PARITY-qa.md＝專用工具對齊 Claude Code）
 # 最後一行：QA STARTED <pane> | QA SKIP <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
