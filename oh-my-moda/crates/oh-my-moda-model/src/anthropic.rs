@@ -127,10 +127,27 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
             }
             _ => {
                 let text = msg.get("content").and_then(Value::as_str).unwrap_or("");
-                messages.push(json!({
-                    "role": "user",
-                    "content": [{"type": "text", "text": text}],
-                }));
+                let text_block = json!({"type": "text", "text": text});
+                // Anthropic requires alternating roles. When injected history ends
+                // with a tool_result (or unanswered user) message, the current
+                // prompt must ride inside that same user message instead of
+                // starting a new one.
+                let merged = messages
+                    .last_mut()
+                    .filter(|m| m.get("role").and_then(Value::as_str) == Some("user"))
+                    .and_then(|m| m.get_mut("content"))
+                    .and_then(Value::as_array_mut)
+                    .map(|arr| {
+                        arr.push(text_block.clone());
+                        true
+                    })
+                    .unwrap_or(false);
+                if !merged {
+                    messages.push(json!({
+                        "role": "user",
+                        "content": [text_block],
+                    }));
+                }
             }
         }
     }

@@ -53,6 +53,11 @@ pub struct AgenticLoop {
     system_prompt: Option<String>,
     /// Unique session identifier, sent to hooks as `session_id`.
     session_id: String,
+    /// History to inject between the system prompt and the current input (REQ-010).
+    pub history: Vec<Generation>,
+    /// Optional recorder that appends each new message to the session's
+    /// `<session-id>.messages.jsonl` file (REQ-010).
+    pub history_recorder: Option<crate::history::HistoryRecorder>,
 }
 
 impl AgenticLoop {
@@ -72,6 +77,8 @@ impl AgenticLoop {
             hooks,
             system_prompt: None,
             session_id: uuid::Uuid::new_v4().to_string(),
+            history: Vec::new(),
+            history_recorder: None,
         }
     }
 
@@ -92,7 +99,40 @@ impl AgenticLoop {
             hooks,
             system_prompt,
             session_id: uuid::Uuid::new_v4().to_string(),
+            history: Vec::new(),
+            history_recorder: None,
         }
+    }
+
+    /// Append an entry to the session history file (if recording is enabled).
+    fn record_history(&self, entry: crate::history::HistoryEntry) {
+        if let Some(rec) = &self.history_recorder {
+            rec.record(entry);
+        }
+    }
+
+    /// Record an assistant message (with or without tool calls).
+    fn record_assistant(&self, generation: &Generation) {
+        self.record_history(crate::history::HistoryEntry::Assistant {
+            text: generation.text.clone(),
+            tool_calls: generation
+                .tool_calls
+                .iter()
+                .map(|tc| crate::history::HistoryToolCall {
+                    id: tc.id.clone(),
+                    name: tc.name.clone(),
+                    arguments: tc.args.clone(),
+                })
+                .collect(),
+        });
+    }
+
+    /// Record a tool result message (keeps tool_use/tool_result pairs intact).
+    fn record_tool_result(&self, tool_call_id: &str, content: &str) {
+        self.record_history(crate::history::HistoryEntry::ToolResult {
+            tool_call_id: tool_call_id.to_string(),
+            content: content.to_string(),
+        });
     }
 
     /// Check if a tool requires permission based on current permission mode
@@ -249,11 +289,15 @@ impl AgenticLoop {
             } else {
                 // Check if this is a tool result message with prefix
                 let mut role = "user";  // Default to user role
-                if i == 0 && self.system_prompt.is_some() {
+                let mut content = msg.text.clone();
+                if let Some(rest) = msg.text.strip_prefix(crate::history::TRUNCATION_MARKER_PREFIX) {
+                    // Truncation marker (REQ-010): surface as a system message, never as user/assistant
+                    role = "system";
+                    content = rest.to_string();
+                } else if i == 0 && self.system_prompt.is_some() {
                     // First message is system prompt (only when self.system_prompt is set)
                     role = "system";
                 }
-                let mut content = msg.text.clone();
                 let mut tool_call_id = None;
                 let mut is_error = false;
                 let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
@@ -303,11 +347,19 @@ impl AgenticLoop {
             });
         }
 
+        // REQ-010: inject resumed history between the system prompt and the
+        // current user input. The marker (if any) rides along as a system-role
+        // generation (see format_messages_for_openai).
+        if !self.history.is_empty() {
+            messages.extend(std::mem::take(&mut self.history));
+        }
+
         // Add user prompt
         messages.push(Generation {
-            text: prompt,
+            text: prompt.clone(),
             tool_calls: Vec::new(),
         });
+        self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
         // We'll set a maximum number of iterations to avoid infinite loops.
         let max_iterations = 10;
@@ -343,6 +395,7 @@ impl AgenticLoop {
                     text: generation.text.clone(),
                     tool_calls: generation.tool_calls.clone(),
                 });
+                self.record_assistant(&generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -366,6 +419,7 @@ impl AgenticLoop {
                             };
                             let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
                             messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &deny_msg);
                             tool_results.push(deny_msg);
                             continue;
                         }
@@ -384,6 +438,7 @@ impl AgenticLoop {
                                 // User denied permission
                                 let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
                                 tool_results.push(denied_msg);
                                 continue; // Skip the rest of the loop for this tool call
                             }
@@ -394,6 +449,7 @@ impl AgenticLoop {
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
                         messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                        self.record_tool_result(&tool_call_id, &plan_msg);
                         tool_results.push(plan_msg);
                         continue;
                     }
@@ -419,6 +475,7 @@ impl AgenticLoop {
                         PreToolUseDecision::Deny(reason) => {
                             let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
                             messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &deny_msg);
                             tool_results.push(deny_msg);
                             continue;
                         }
@@ -432,12 +489,15 @@ impl AgenticLoop {
                         };
 
                         // Add tool result as a tool message
-                        messages.push(tool_result_message(&tool_call_id, result.to_string(), is_error));
+                        let result_string = result.to_string();
+                        messages.push(tool_result_message(&tool_call_id, result_string.clone(), is_error));
+                        self.record_tool_result(&tool_call_id, &result_string);
                         tool_results.push(format!("Tool {} executed", tool_call.name));
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
                         messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
+                        self.record_tool_result(&tool_call_id, &error_msg);
                         tool_results.push(error_msg);
                     }
                 }
@@ -453,6 +513,7 @@ impl AgenticLoop {
                                 "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
                                 stop_blocks + 1
                             );
+                            self.record_assistant(&generation);
                             return Ok(generation.text);
                         }
                         stop_blocks += 1;
@@ -462,7 +523,10 @@ impl AgenticLoop {
                         });
                         continue;
                     }
-                    StopDecision::Allow => return Ok(generation.text),
+                    StopDecision::Allow => {
+                        self.record_assistant(&generation);
+                        return Ok(generation.text);
+                    }
                 }
             }
         }
@@ -489,11 +553,19 @@ impl AgenticLoop {
             });
         }
 
+        // REQ-010: inject resumed history between the system prompt and the
+        // current user input. The marker (if any) rides along as a system-role
+        // generation (see format_messages_for_openai).
+        if !self.history.is_empty() {
+            messages.extend(std::mem::take(&mut self.history));
+        }
+
         // Add user prompt
         messages.push(Generation {
             text: prompt.clone(),
             tool_calls: Vec::new(),
         });
+        self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
         // We'll set a maximum number of iterations to avoid infinite loops.
         let max_iterations = 10;
@@ -534,6 +606,7 @@ impl AgenticLoop {
                     text: generation.text.clone(),
                     tool_calls: generation.tool_calls.clone(),
                 });
+                self.record_assistant(&generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -557,6 +630,7 @@ impl AgenticLoop {
                             };
                             let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
                             messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &deny_msg);
                             tool_results.push(deny_msg);
                             continue;
                         }
@@ -575,6 +649,7 @@ impl AgenticLoop {
                                 // User denied permission
                                 let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
                                 messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
                                 tool_results.push(denied_msg.clone());
                                 callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
                                 continue; // Skip the rest of the loop for this tool call
@@ -586,6 +661,7 @@ impl AgenticLoop {
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
                         messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                        self.record_tool_result(&tool_call_id, &plan_msg);
                         tool_results.push(plan_msg.clone());
                         callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
                         continue;
@@ -612,6 +688,7 @@ impl AgenticLoop {
                         PreToolUseDecision::Deny(reason) => {
                             let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
                             messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &deny_msg);
                             tool_results.push(deny_msg.clone());
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, deny_msg)).await;
                             continue;
@@ -629,12 +706,14 @@ impl AgenticLoop {
                         let result_str = result.to_string();
                         let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
                         messages.push(tool_result_message(&tool_call_id, result_str.clone(), is_error));
+                        self.record_tool_result(&tool_call_id, &result_str);
                         tool_results.push(format!("Tool {} executed", tool_call.name));
                         callback(format!("{}{}\n{}", prefix, tool_call_id, result_str)).await;
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
                         messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
+                        self.record_tool_result(&tool_call_id, &error_msg);
                         tool_results.push(error_msg.clone());
                         callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, error_msg)).await;
                     }
@@ -655,6 +734,7 @@ impl AgenticLoop {
                                 "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
                                 stop_blocks + 1
                             );
+                            self.record_assistant(&generation);
                             return Ok(full_output);
                         }
                         stop_blocks += 1;
@@ -664,7 +744,10 @@ impl AgenticLoop {
                         });
                         continue;
                     }
-                    StopDecision::Allow => return Ok(full_output),
+                    StopDecision::Allow => {
+                        self.record_assistant(&generation);
+                        return Ok(full_output);
+                    }
                 }
             }
         }

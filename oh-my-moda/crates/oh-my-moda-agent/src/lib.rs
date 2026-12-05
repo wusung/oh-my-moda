@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod claude_md;
+pub mod history;
 pub mod loop_;
 pub mod plugin;
 pub mod skills;

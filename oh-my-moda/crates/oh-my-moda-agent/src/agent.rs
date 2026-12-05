@@ -35,6 +35,8 @@ pub struct Agent {
     pub loaded_plugins: Vec<LoadedPluginSet>,
     /// Whether to show prompt suggestions (from --prompt-suggestions)
     pub prompt_suggestions: bool,
+    /// Session history recorder/injector (REQ-010). Set by the CLI before running.
+    pub history_recorder: Option<crate::history::HistoryRecorder>,
 }
 
 impl Agent {
@@ -55,6 +57,7 @@ impl Agent {
             default_agent_type: None,
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
+            history_recorder: None,
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -284,6 +287,51 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
+
+        // REQ-010: inject resumed session history between the system prompt and
+        // the current user input. History comes from the recorder snapshot,
+        // truncated to the configured budget (drops oldest whole turns first,
+        // keeping tool_use/tool_result pairs intact).
+        if let Some(recorder) = &self.history_recorder {
+            let history = recorder.snapshot();
+            let budget = crate::history::resolve_history_budget();
+            let outcome = crate::history::truncate_to_budget(&history, budget);
+            let mut injected: Vec<oh_my_moda_model::traits::Generation> = Vec::with_capacity(outcome.kept.len() + 1);
+            if outcome.truncated {
+                injected.push(crate::history::truncation_marker(
+                    outcome.dropped_messages,
+                    outcome.dropped_tokens,
+                ));
+            }
+            injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
+            if std::env::var("OMD_DEBUG").as_deref() == Ok("1") {
+                let kept_tokens: u64 = outcome.kept.iter().map(crate::history::entry_tokens).sum();
+                let budget_label = if budget == u64::MAX {
+                    "unlimited".to_string()
+                } else {
+                    budget.to_string()
+                };
+                if outcome.truncated {
+                    eprintln!(
+                        "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
+                        outcome.kept.len(),
+                        kept_tokens,
+                        outcome.dropped_messages,
+                        outcome.dropped_tokens,
+                        budget_label
+                    );
+                } else {
+                    eprintln!(
+                        "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
+                        outcome.kept.len(),
+                        kept_tokens,
+                        budget_label
+                    );
+                }
+            }
+            loop_.history = injected;
+            loop_.history_recorder = Some(recorder.clone());
+        }
 
         let result = loop_.run(prompt.clone(), arguments).await;
 
