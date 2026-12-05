@@ -1,3 +1,7 @@
+## 2026-12-05 BATCH-20261205-2223（部署 8a95f74）
+- D-018: 互動模式逐鍵回顯修復（issue #1）——移除 session 級 ECHO 關閉，改由核心行規程逐鍵回顯；退格可即時修改；預打輸入不會重複印出；`--print`／非 TTY 路徑行為不變。
+- BOOT-4: 無使用者可見變化（已於 BATCH-20261205-2156 出貨；本輪為 no-op 重驗）。
+
 ## 2026-12-05 BATCH-20261205-2156（部署 b698873）
 - SA-174：新增 `fallbackModel` 備援模型鏈——模型請求遇 HTTP 5xx 時依序切換備援模型（去重、上限 3 個、`default` 展開為當前 model.name、managed settings 整體取代 file 層、鏈上條目同樣受 availableModels／deniedModels 政策過濾）；同一輪（turn）內黏著、下一輪回主模型；切換通知走 stderr 單行（`notice: model-fallback from=<a> to=<b> reason=http_<status>`），不污染 stdout；鏈全滅時錯誤訊息列出各模型與狀態碼。僅 5xx 觸發，401／403／429／連線失敗不觸發。可用 `--fallback-model a,b,c`（僅本次 session）或 settings `fallbackModel` 設定。
 - BOOT-4：ommd 自舉驗證——已部署的 ommd 自行執行一張 swe 交接單（移除 fs.rs 未使用 import，commit `4d25ed6`），產出可合入的 commit；無使用者可見變化。
