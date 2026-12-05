@@ -91,12 +91,14 @@ dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/de
 [ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
 
 # 9 boot-test（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/boot-test-start.sh 重開）
-#   該輪報告 docs/bootstrap/probe-<部署hash>.md 已 commit 到 main，且 boot-test 閒置 → 關 tab
+#   開 tab（.boot-test-started）之後 main 有新的 docs/bootstrap/probe-*.md commit，且 boot-test 閒置 → 關 tab
+#   （不比對當下部署 hash：測試期間若又有新部署，仍以「本輪報告已交」為準）
 bt=$(jq -r '.result.tabs[]|select(.label=="boot-test")|.tab_id' <<<"$tabs" | head -1)
 if [ -n "$bt" ]; then
   btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
-  H=$(jq -r .hash ~/.local/state/oh-my-moda/deployed.json 2>/dev/null)
-  if git -C $ROOT log -1 --format=%h main -- "docs/bootstrap/probe-$H.md" 2>/dev/null | grep -q . && is_idle "$btp"; then
-    herdr tab close "$bt" >/dev/null 2>&1 && log pump "boot-test 部署 $H 報告已 commit → tab close"
+  st=$(stat -c %Y "$COORD/.boot-test-started" 2>/dev/null || echo 0)
+  rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ 2>/dev/null || echo 0)
+  if [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
+    herdr tab close "$bt" >/dev/null 2>&1 && log pump "boot-test 本輪報告已 commit → tab close"
   fi
 fi

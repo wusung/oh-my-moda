@@ -15,5 +15,6 @@ pane=$(herdr tab create --workspace $WS --label boot-test --cwd /home/ubuntu/Wor
 herdr pane run "$pane" moda >/dev/null
 for _ in $(seq 1 40); do [ "$(status_of "$pane")" = idle ] && break; sleep 3; done
 herdr agent prompt "$pane" "請執行 $HANDOFF_DIR/BOOT-PROBE-boottest.md（本輪部署 $H）" >/dev/null || { echo "BOOT-TEST SKIP 派工失敗（pane $pane）"; exit 1; }
+touch "$COORD/.boot-test-started"   # pump 規則 9：此時間之後有新的 probe 報告 commit 就關 tab
 log boot-test "start $pane for deploy $H"
 echo "BOOT-TEST STARTED $pane（部署 $H）"
