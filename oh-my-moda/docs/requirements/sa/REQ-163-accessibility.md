@@ -1,6 +1,6 @@
 # 功能描述
 
-為 ommd 建立完整的**無障礙（accessibility）支援**：螢幕閱讀器模式（screen reader mode）將互動式 TUI 改為線性純文字輸出（無框線、無顏色語義、無重繪），讓 VoiceOver／NVDA 等螢幕閱讀器可直接朗讀；並提供螢幕放大鏡游標、減少動態效果、色盲友善主題、終端鈴聲等配套設定。取代並擴充現有 REQ-020-ax_screen_reader.md 與 REQ-023-ax-screen-reader.md 的薄規格（二者僅涵蓋 `--ax-screen-reader` 旗標；本 REQ 為其合併擴充版）。對標 Claude Code accessibility 文件（2026-12-05 讀取）。
+為 ommd 建立完整的**無障礙（accessibility）支援**：螢幕閱讀器模式（screen reader mode）將互動式 TUI 改為線性純文字輸出（無框線、無顏色語義、無重繪），讓 VoiceOver／NVDA 等螢幕閱讀器可直接朗讀；並提供螢幕放大鏡游標、減少動態效果、色盲友善主題、終端鈴聲等配套設定。取代並擴充現有 REQ-020-ax_screen_reader.md 與 REQ-023-ax-screen-reader.md 的薄規格（二者僅涵蓋 `--ax-screen-reader` 旗標；本 REQ 為其合併擴充版；2026-12-05 PM 裁決 SA-163 確認取代，二檔檔頭已標註 Superseded 並自 README 總表移除）。對標 Claude Code accessibility 文件（2026-12-05 讀取）。
 
 背景：ommd 現況 `grep -ri -E 'screen.?reader|ax_screen|ACCESSIBILITY' crates/` 無命中（2026-12-05 實測），無任何無障礙實作。REQ-154（互動渲染）為前置依賴；`-p` 非互動模式本即純文字，不在本 REQ 範圍。
 
@@ -90,7 +90,7 @@ OSC 133（原文）：
 
 ## D. 注意力訊號
 - FR-163-14：模式啟用時以下事件觸發終端鈴（terminal bell）：Claude 完成回覆、有待回答的 prompt/dialog（如權限提示）、執行超過 5 秒的工具完成。
-- FR-163-15：turn 邊界發出 OSC 133 標記，使支援終端的 jump-to-previous-prompt 可用；macOS Terminal 與 WezTerm 不發或無法作用時不報錯。
+- FR-163-15：（僅 SR 模式下發出；正常模式不發出——PM 裁決 SA-163 OQ-3）turn 邊界發出 OSC 133 標記，使支援終端的 jump-to-previous-prompt 可用；macOS Terminal 與 WezTerm 不發或無法作用時不報錯。
 
 ## E. 配套設定（獨立於模式，可單獨使用）
 - FR-163-16：`CLAUDE_CODE_ACCESSIBILITY=1`：終端游標保持可見於螢幕放大鏡之下並跟隨輸入 caret；v2.1.218 起亦跟隨 `/config`、`/plugin` 等選單高亮列。
@@ -126,27 +126,27 @@ OSC 133（原文）：
 - AC-163-10：Claude 完成回覆／待回答 prompt／>5s 工具完成 → 終端鈴響（以 pty 測試擷取 BEL 字元）。
 - AC-163-11：`CLAUDE_CODE_ACCESSIBILITY=1` 時游標保持可見（實作層級驗證：cursor visibility escape 存在；`/plugin` 開啟時高亮列移動時游標跟隨——v2.1.218+ 語意）。
 - AC-163-12：`prefersReducedMotion=true` 時無 spinner 動畫輸出；`theme=dark-daltonized` 可套用且不崩潰。
-- AC-163-13：turn 邊界輸出 OSC 133 標記（以 `cat -v` 檢視擷取）；macOS Terminal／WezTerm 文件註明例外。
+- AC-163-13：（僅 SR 模式下發出）turn 邊界輸出 OSC 133 標記（以 `cat -v` 檢視擷取）；正常模式不輸出；macOS Terminal／WezTerm 文件註明例外。
 - AC-163-14：`/status` 顯示 SR 模式 on/off 及啟用來源（flag/env/settings/off）。
 - AC-163-15：`-p` 非互動模式輸出與本功能無關（與啟用前逐位元組一致，除明示變更外）。
 
-# 裁決前開放問題（供 PM 裁決）
+# 裁決紀錄（2026-12-05，PM 裁決 SA-163；handoff/SA-163-pm-ruling.md）
 
-- OQ-1（里程碑）：建議 **M2**（互動渲染層（REQ-154）已在此期；無障礙是品質基線）。或併入 REQ-154 同批。請 PM 裁決。
-- OQ-2（既有 REQ 處置）：REQ-020-ax_screen_reader.md 與 REQ-023-ax-screen-reader.md 為本 REQ 之子集且內容過薄。建議：本 REQ 取代二者；README 總表三列合併為一列（移除兩列）；backlog SA-080（Pending）併入本 REQ 追蹤。請 PM 確認（SA 不自行刪除既有 REQ 檔）。
-- OQ-3（osc 133 觸發範圍）：建議 SR 模式下一律發出、正常模式不發出；或恆發（供一般使用者 jump-to-prompt）。CC 文件未明示觸發條件。建議前者，請裁決。
-- OQ-4（CLAUDE_AX_*）：`CLAUDE_AX_STARTUP_QUIET_MS`／`CLAUDE_AX_PREPARK_MS` 為 CC v2.1.217/233+ 新增；建議照抄納入本期。請確認。
-- OQ-5（自動偵測）：CC 不自動偵測螢幕閱讀器；建議 ommd 同樣不做（避免誤判）。請確認。
-- OQ-6（與 REQ-020/023 的 backlog 狀態）：SA-020 已標 Done（對應薄實作）、SA-080 Pending；若 PM 裁決由本 REQ 擴充，SA-080 應改指向本 REQ。請 PM 更新 backlog 備註或授權由 PM 處理。
+- OQ-1（里程碑）：**M2，與 REQ-154 同期，不併入 REQ-154**；排程不得早於 REQ-154 設計定案；無 Gate 1；Priority=Medium（SA-163，commit 6d3d507）。
+- OQ-2（既有 REQ 處置）：本 REQ **取代** REQ-020-ax_screen_reader.md 與 REQ-023-ax-screen-reader.md。二檔**檔案保留**、檔頭已標註「Superseded by REQ-163（2026-12-05，PM 裁決 SA-163）」；README 總表三列合併為 REQ-163 一列（本次修訂一併完成）；backlog SA-020／SA-023（Done）不動；SA-080 已由 PM 改標 `Superseded`（併入 SA-163 追蹤，不再單獨排程）。
+- OQ-3（OSC 133 觸發範圍）：**僅 SR 模式下發出；正常模式不發出**（FR-163-15、AC-163-13 已註記）。未來若需恆發，另案裁決。
+- OQ-4（CLAUDE_AX_*）：`CLAUDE_AX_STARTUP_QUIET_MS`（確認行後繪製 prompt 前等待毫秒數，預設 3000）與 `CLAUDE_AX_PREPARK_MS`（寫入新／變更行前游標停駐行首毫秒數）**照抄納入本期**＝FR-163-20；AC-163-04 以 `CLAUDE_AX_STARTUP_QUIET_MS=100` 驗證。
+- OQ-5（自動偵測）：**不做螢幕閱讀器自動偵測**（照 CC）；ommd 不得以環境啟發式（程序名、TERM_PROGRAM 等）自動開啟 SR 模式；文件須載明「we do not auto-detect」（FR-163-22 已載明）。
+- OQ-6（backlog 狀態）：**PM 已更新**——SA-080 → `Superseded`（併入 SA-163）；SA-020／SA-023 維持 Done；SA-163 備註已同步。SA 未自行改動 backlog。
 
 # 依賴
 
-- REQ-154（互動模式渲染，M2，Pending）— SR 模式的線性輸出建立於其渲染層之上。
-- REQ-020-ax_screen_reader.md／REQ-023-ax-screen-reader.md — 被本 REQ 取代（見 OQ-2）。
+- REQ-154（互動模式渲染，M2，Pending）— SR 模式的線性輸出建立於其渲染層之上；排程不得早於其設計定案（PM 裁決 SA-163 OQ-1）。
+- REQ-020-ax_screen_reader.md／REQ-023-ax-screen-reader.md — 已由本 REQ 取代（PM 裁決 SA-163 OQ-2；二檔檔頭標註 Superseded，總表合併為本列）。
 - REQ-097（/status）— 模式狀態查詢沿用其呈現面。
 - REQ-011（settings 系統）— user settings `axScreenReader`／`prefersReducedMotion`／`theme`／`preferredNotifChannel` 之載體；project-settings 忽略語意需 settings 層支援 provenance 標記（同 REQ-118/161 模式）。
 - 與 REQ-162（OTel）正交；SR 模式下 telemetry 行為不變。
 
 # 里程碑
 
-**M2（建議；待 PM 裁決）**。無 Gate 1（純本地呈現層，不經 moda 端點）。實作載體（TUI 抽象 vs 專用線性渲染器）屬 Lead 技術裁決。PM 裁決 OQ-1～OQ-6 前不派工。
+**M2（PM 裁決 SA-163 確認）**。與 REQ-154 同期；排程不得早於 REQ-154 設計定案；無 Gate 1（純本地呈現層，不經 moda 端點）。實作載體（TUI 抽象 vs 專用線性渲染器）屬 Lead 技術裁決。派工前置：(1) 本修訂合入 main；(2) Lead 確認 REQ-154 設計定案時程並排程 SA-163（同 M2）。
