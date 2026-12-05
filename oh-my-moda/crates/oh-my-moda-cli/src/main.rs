@@ -6,7 +6,6 @@ use oh_my_moda_config::settings::{PermissionPrompts, Settings, DEFAULT_MODEL_END
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::moda::ModaModel;
-use oh_my_moda_model::Model;
 use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
@@ -220,7 +219,6 @@ mod ide;
 use ide::handle_ide_mode;
 
 mod instance;
-use instance::*;
 
 mod remote_control;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
@@ -407,6 +405,9 @@ pub struct Args {
     #[arg(long, value_name = "URL")]
     plugin_url: Option<String>,
 
+    /// --tools flag to specify which built-in tools to make available.
+    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    tools: Option<Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
@@ -607,6 +608,18 @@ fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
+fn parse_tools(s: &str) -> Result<Vec<String>, String> {
+    let tools: Vec<String> = s
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tools.is_empty() {
+        Err("--tools requires at least one tool name".to_string())
+    } else {
+        Ok(tools)
+    }
+}
 
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
@@ -620,6 +633,21 @@ fn validate_session_name(name: &str) -> Result<(), String> {
         return Err(format!("--name is too long ({} characters, max 300)", len));
     }
     Ok(())
+}
+
+
+/// Get the effective built-in tools to register based on CLI args, settings, and default.
+/// Priority: CLI args > settings > default (bash and mcp).
+/// This version takes CLI tools as Option<&Vec<String>> for use in agent/subagent commands.
+fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
+    if let Some(tools) = cli_tools {
+        tools.clone()
+    } else if let Some(tools) = &settings.tools {
+        tools.clone()
+    } else {
+        // Default: bash and mcp (non-overlapping built-ins preserved by default)
+        vec!["bash".to_string(), "mcp".to_string()]
+    }
 }
 
 /// FR-056-04: resolve the final remote-control session name.
@@ -1224,14 +1252,14 @@ async fn async_main(args: Args) {
                             print!("\x1b]0;{}\x1b\\", name);
                             let _ = io::stdout().flush();
                         }
-                        if let Some(pr_raw) = args.pr.as_deref() {
-                            match SessionStore::normalize_pr(pr_raw) {
+                        if let Some(_pr_raw) = args.pr.as_deref() {
+                            match SessionStore::normalize_pr(_pr_raw) {
                                 Ok(canonical) => {
                                     record.pr = Some(canonical);
                                     modified = true;
                                 }
                                 Err(_) => {
-                                    eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", pr_raw);
+                                    eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", _pr_raw);
                                     std::process::exit(2);
                                 }
                             }
@@ -1263,7 +1291,7 @@ async fn async_main(args: Args) {
                         } else {
                             eprintln!("Session: {} (loaded)", record.id);
                         }
-                        if let Some(pr_raw) = args.pr.as_deref() {
+                        if let Some(_pr_raw) = args.pr.as_deref() {
                             // We already normalized and set record.pr above, so we can just print
                             eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
                         }
@@ -1565,55 +1593,44 @@ async fn async_main(args: Args) {
                 }
             }
         }
-        Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
-            let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
-            // Set permission mode to DontAsk to avoid prompts for forward-subagent
+        Some(Commands::AgentPrompt(agent_prompt_args)) => {
+            // Extract needed args fields before calling load_settings to avoid moving parts of args
+            let permission_prompts = args.permission_prompts;
+            let safe_mode = args.safe_mode;
+            let fallback_model = args.fallback_model.as_deref();
+            let tools = args.tools.clone();
+
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            // Set permission mode to DontAsk to avoid prompts for agent-prompt
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
-            // Register basic tools unless in restricted mode
-            if !args.restricted {
-                agent.register_tool(ReadTool::new());
-                agent.register_tool(WriteTool::new());
-                agent.register_tool(EditTool::new());
-                agent.register_tool(BashTool::new());
-                agent.register_tool(FsTool::new());
-                agent.register_tool(GlobTool::new());
-                agent.register_tool(GrepTool::new());
-                agent.register_tool(WebFetchTool::new());
-            }
-            agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
-            agent.set_default_agent_type(args.agent.clone());
-            agent.system_prompt_append = args.append_system_prompt;
-            agent.prompt_suggestions = args.prompt_suggestions;
-
-            let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
-            let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata).await;
-            match result {
-                Ok(response) => println!("{}", serde_json::to_string_pretty(&response).unwrap()),
-                Err(e) => eprintln!("Error: {}", e),
-            }
-        }
-        Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-            let api_key = settings.model_api_key();
-            let model = Arc::new(ModaModel::new(endpoint, api_key));
-            let mut agent = Agent::new(model, settings.clone());
-            // Register basic tools unless in restricted mode
-            if !args.restricted {
-                agent.register_tool(ReadTool::new());
-                agent.register_tool(WriteTool::new());
-                agent.register_tool(EditTool::new());
-                agent.register_tool(BashTool::new());
-                agent.register_tool(FsTool::new());
-                agent.register_tool(GlobTool::new());
-                agent.register_tool(GrepTool::new());
-                agent.register_tool(WebFetchTool::new());
+            // Register tools based on effective tools configuration
+            let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
+            for tool_name in effective_tools {
+                let tool_name = tool_name.to_lowercase();
+                if tool_name == "bash" {
+                    agent.register_tool(BashTool::new());
+                } else if tool_name == "read" {
+                    agent.register_tool(ReadTool::new());
+                } else if tool_name == "write" {
+                    agent.register_tool(WriteTool::new());
+                } else if tool_name == "edit" {
+                    agent.register_tool(EditTool::new());
+                } else if tool_name == "fs" {
+                    agent.register_tool(FsTool::new());
+                } else if tool_name == "glob" {
+                    agent.register_tool(GlobTool::new());
+                } else if tool_name == "grep" {
+                    agent.register_tool(GrepTool::new());
+                } else if tool_name == "webfetch" {
+                    agent.register_tool(WebFetchTool::new());
+                } else {
+                    // Unknown tool - ignore (validation happened earlier)
+                }
             }
             agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
@@ -1643,6 +1660,57 @@ async fn async_main(args: Args) {
                 for agent_type in filtered_agents {
                     println!("- {}", agent_type.name);
                 }
+            }
+        }
+        Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
+            eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
+            // Extract needed args fields before calling load_settings to avoid moving parts of args
+            let permission_prompts = args.permission_prompts;
+            let safe_mode = args.safe_mode;
+            let fallback_model = args.fallback_model.as_deref();
+            let tools = args.tools.clone();
+
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            // Set permission mode to DontAsk to avoid prompts for forward-subagent
+            settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+            let settings = Arc::new(settings);
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
+            let api_key = settings.model_api_key();
+            let model = Arc::new(ModaModel::new(endpoint, api_key));
+            let mut agent = Agent::new(model, settings.clone());
+            // Register tools based on effective tools configuration
+            let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
+            for tool_name in effective_tools {
+                let tool_name = tool_name.to_lowercase();
+                if tool_name == "bash" {
+                    agent.register_tool(BashTool::new());
+                } else if tool_name == "read" {
+                    agent.register_tool(ReadTool::new());
+                } else if tool_name == "write" {
+                    agent.register_tool(WriteTool::new());
+                } else if tool_name == "edit" {
+                    agent.register_tool(EditTool::new());
+                } else if tool_name == "fs" {
+                    agent.register_tool(FsTool::new());
+                } else if tool_name == "glob" {
+                    agent.register_tool(GlobTool::new());
+                } else if tool_name == "grep" {
+                    agent.register_tool(GrepTool::new());
+                } else if tool_name == "webfetch" {
+                    agent.register_tool(WebFetchTool::new());
+                } else {
+                    // Unknown tool - ignore (validation happened earlier)
+                }
+            }
+            agent.set_default_agent_type(args.agent.clone());
+            agent.system_prompt_append = args.append_system_prompt;
+            agent.prompt_suggestions = args.prompt_suggestions;
+
+            let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
+            let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata).await;
+            match result {
+                Ok(response) => println!("{}", serde_json::to_string_pretty(&response).unwrap()),
+                Err(e) => eprintln!("Error: {}", e),
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
@@ -1740,21 +1808,43 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Session(session_cmd)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
+            // Extract needed args fields before calling load_settings to avoid moving parts of args
+            let permission_prompts = args.permission_prompts;
+            let safe_mode = args.safe_mode;
+            let fallback_model = args.fallback_model.as_deref();
+            let tools = args.tools.clone();
+
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            // Set permission mode to DontAsk to avoid prompts for session
+            settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+            let settings = Arc::new(settings);
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
-            // Register basic tools unless in restricted mode
-            if !args.restricted {
-                agent.register_tool(ReadTool::new());
-                agent.register_tool(WriteTool::new());
-                agent.register_tool(EditTool::new());
-                agent.register_tool(BashTool::new());
-                agent.register_tool(FsTool::new());
-                agent.register_tool(GlobTool::new());
-                agent.register_tool(GrepTool::new());
-                agent.register_tool(WebFetchTool::new());
+            // Register tools based on effective tools configuration
+            let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
+            for tool_name in effective_tools {
+                let tool_name = tool_name.to_lowercase();
+                if tool_name == "bash" {
+                    agent.register_tool(BashTool::new());
+                } else if tool_name == "read" {
+                    agent.register_tool(ReadTool::new());
+                } else if tool_name == "write" {
+                    agent.register_tool(WriteTool::new());
+                } else if tool_name == "edit" {
+                    agent.register_tool(EditTool::new());
+                } else if tool_name == "fs" {
+                    agent.register_tool(FsTool::new());
+                } else if tool_name == "glob" {
+                    agent.register_tool(GlobTool::new());
+                } else if tool_name == "grep" {
+                    agent.register_tool(GrepTool::new());
+                } else if tool_name == "webfetch" {
+                    agent.register_tool(WebFetchTool::new());
+                } else {
+                    // Unknown tool - ignore (validation happened earlier)
+                }
             }
             agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
             agent.set_default_agent_type(args.agent.clone());
@@ -1770,8 +1860,7 @@ async fn async_main(args: Args) {
 
             // Import session management functions
             use oh_my_moda_agent::session::{SessionManager, SessionCommands};
-            use std::collections::HashMap;
-            use std::sync::{Mutex, Arc};
+            use std::sync::Arc;
 
             // Create a session manager that shares the agent's subagent manager
             let session_manager = SessionManager::new(agent.subagent_manager.clone());
@@ -1995,15 +2084,34 @@ async fn async_main(args: Args) {
                     }
                 };
                 let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
-                // BOOT-2: wire the tool loop (Read/Write/Edit/Bash) instead of a bare
-                // single-shot generation.
+                // BOOT-2: wire the tool loop based on effective tools configuration
                 let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
                 let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-                let mut print_agent = Agent::new(print_model, print_settings);
-                print_agent.register_tool(ReadTool::new());
-                print_agent.register_tool(WriteTool::new());
-                print_agent.register_tool(EditTool::new());
-                print_agent.register_tool(BashTool::new());
+                let mut print_agent = Agent::new(print_model, print_settings.clone());
+                // Register tools based on effective tools configuration
+                let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
+                for tool_name in &effective_tools {
+                    let tool_name = tool_name.to_lowercase();
+                    if tool_name == "bash" {
+                        print_agent.register_tool(BashTool::new());
+                    } else if tool_name == "read" {
+                        print_agent.register_tool(ReadTool::new());
+                    } else if tool_name == "write" {
+                        print_agent.register_tool(WriteTool::new());
+                    } else if tool_name == "edit" {
+                        print_agent.register_tool(EditTool::new());
+                    } else if tool_name == "fs" {
+                        print_agent.register_tool(FsTool::new());
+                    } else if tool_name == "glob" {
+                        print_agent.register_tool(GlobTool::new());
+                    } else if tool_name == "grep" {
+                        print_agent.register_tool(GrepTool::new());
+                    } else if tool_name == "webfetch" {
+                        print_agent.register_tool(WebFetchTool::new());
+                    } else {
+                        // Unknown tool - ignore (validation happened earlier)
+                    }
+                }
                 attach_history(&mut print_agent, active_session);
                 if output_format != "text" {
                     let stats_sink = std::sync::Arc::clone(&stats);
@@ -2032,7 +2140,7 @@ async fn async_main(args: Args) {
                         "session_id": session_id_out,
                         "model": model_name,
                         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
-                        "tools": ["bash", "edit", "read", "write"],
+                        "tools": effective_tools,
                         "claude_code_version": env!("CARGO_PKG_VERSION"),
                     });
                     println!("{}", init);

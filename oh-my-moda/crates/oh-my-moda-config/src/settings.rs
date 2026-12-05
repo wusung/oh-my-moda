@@ -12,6 +12,34 @@ use crate::permission_rules::{
     PermissionRuleIssue, RuleList,
 };
 
+fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    // Accept either a string or a sequence of strings.
+    // If string, split by commas and/or whitespace.
+    // If sequence, collect strings.
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ToolsValue {
+        String(String),
+        Seq(Vec<String>),
+    }
+    match ToolsValue::deserialize(deserializer)? {
+        ToolsValue::String(s) => {
+            let mut v = Vec::new();
+            for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
+                let part = part.trim();
+                if !part.is_empty() {
+                    v.push(part.to_string());
+                }
+            }
+            Ok(Some(v))
+        }
+        ToolsValue::Seq(seq) => Ok(Some(seq)),
+    }
+}
+
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
 
@@ -104,6 +132,12 @@ pub struct Settings {
     /// `"default"` 已依 `model_name()` 展開。不寫回磁碟。
     #[serde(skip)]
     pub fallback_model: Option<Vec<String>>,
+    /// Built-in tools to make available (from `--tools` CLI or settings.tools).
+    /// None means use the built-in default (which is bash-only for ommd, per REQ-204).
+    /// Some(Vec) means exactly those tools (after validation).
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_tools")]
+    pub tools: Option<Vec<String>>,
 }
 
 impl Default for Settings {
@@ -121,6 +155,7 @@ impl Default for Settings {
                 model_policy_raw: PolicyRaw::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
+                tools: None,
         }
     }
 }
@@ -537,6 +572,37 @@ pub fn parse_fallback_value(value: Option<&serde_json::Value>) -> FallbackParse 
     }
 }
 
+/// 解析單一層 settings 的 `tools` 原始值（`None` = 該鍵缺席）。
+/// 可以是字串（以逗號或空白分隔）或字串陣列。
+fn parse_tools_value(value: Option<&serde_json::Value>) -> Option<Vec<String>> {
+    value.and_then(|v| {
+        if v.is_string() {
+            let s = v.as_str().unwrap();
+            // Split by comma or whitespace, trim, drop empty
+            let mut vec = Vec::new();
+            for part in s.split(|c: char| c == ',' || c.is_whitespace()) {
+                let part = part.trim();
+                if !part.is_empty() {
+                    vec.push(part.to_string());
+                }
+            }
+            Some(vec)
+        } else if v.is_array() {
+            let mut vec = Vec::new();
+            if let Some(arr) = v.as_array() {
+                for item in arr {
+                    if item.is_string() {
+                        vec.push(item.as_str().unwrap().to_string());
+                    }
+                }
+            }
+            Some(vec)
+        } else {
+            None
+        }
+    })
+}
+
 /// 將有效鏈中的 `"default"` 展開為 `primary`（FR-174-03；大小寫敏感、完全符合才算）。
 fn expand_fallback_defaults(chain: &[String], primary: &str) -> Vec<String> {
     chain
@@ -848,6 +914,7 @@ impl Settings {
             model_policy: ModelPolicy::default(),
             // per-層解析在 merge_and_validate 合併後填入
             fallback_model: None,
+            tools: parse_tools_value(obj.get("tools")),
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
@@ -1204,6 +1271,16 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
+    // Merge tools: managed overrides file, if both are None then None.
+    let tools = if let Some((_, _, m, _)) = managed {
+        m.tools.clone()
+    } else if let Some((_, _, f, _)) = file_layer {
+        f.tools.clone()
+    } else {
+        None
+    };
+    settings.tools = tools;
+
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
         let (kept, removed) =

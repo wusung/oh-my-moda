@@ -285,6 +285,11 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        // Add information about available tools
+        let tools_list: Vec<String> = self.tools.keys().map(|k| k.clone()).collect();
+        if !tools_list.is_empty() {
+            system_parts.push(format!("Available tools: {}.", tools_list.join(", ")));
+        }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
