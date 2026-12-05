@@ -92,13 +92,21 @@
 
 # 建議里程碑
 
-M3（建議；待 PM 裁決）。依賴 REQ-004／REQ-030（hooks，皆未實作）與 REQ-010／REQ-012（已實作/部分實作）；不建議排在 hooks 落地之前。若 PM 判定 CC parity 優先，可與 REQ-109／REQ-113 等 hooks 系列同批排入 M2 後段；實際順序由 PM 裁決。
+M3（PM 已於 2026-12-05 裁決：M3，不插 M2 佇列；現行 M2 佇列 SA-154 → SA-163 → SA-168）。依賴 REQ-010 session resume（SA-010 Redo 尚未交付，為排程前置）、REQ-004／REQ-030 hooks（SA-030 Done，deny 解析路徑所在）、REQ-012（已驗收）。派工前置：SA-010 Redo 落地＋OQ-3 實機探測報告（CC ≥2.1.89，建議 2.1.328+）；由 Lead 於 M3 排程；未滿足前不得派工。
+
+# 裁決紀錄
+
+- 2026-12-05（PM，handoff/SA-169-pm-ruling.md）：
+  - **里程碑＝M3**，不插 M2 佇列。
+  - **OQ-3 定案**：resume 重觸發 hook 時 `tool_use_id` 不變、payload 不新增 `is_resume` 或其他新欄位；hook 以「收到 PreToolUse＋當前 session 存在 pending deferred marker」辨識 resume 情境（ommd 內部狀態，不外洩至 hook payload）。驗證義務：實作前須以 CC 實機（≥2.1.89，建議 2.1.328+）探測工具；與本裁決矛盾時走變更控制修訂 REQ-169（PM 覆核），不得靜默偏離實作。
+  - **暫行立場（非最終，實作前可帶新證據再提）**：OQ-1 維持 subtype=success＋stop_reason 區分；OQ-2 照抄 CC（resume 帶 prompt 時 Claude 回答 prompt、不執行 pending call，文件醒目標示「allow/deny 前勿帶 prompt」）；OQ-4 `num_turns` 含該 turn；OQ-5 rewind 至 defer 前 checkpoint 時 pending 標記報錯並要求先處理、不得靜默丟棄；OQ-6 `tool_deferred`→exit 0、`tool_deferred_unavailable`→exit 1，實作前以 CC 實機複核；OQ-7 驗收以 mock hook＋mock transport 為主。
+  - **紅線**：defer 僅 `-p` 生效；settings `env` 不得啟用 `CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`（FR-169-10）；無逾時無重試上限；清掃後 resume＝not-found（非零 exit）；NFR-169-03 log 禁含 prompt／憑證／`updatedInput`；NFR-169-01 golden-file 鎖定。
 
 # 開放問題
 
 - OQ-1：`subtype` 是否應新增 `"tool_deferred"`，或維持 `success` 並僅以 `stop_reason` 區分？（CC 文件未載明 result.subtype；傾向維持 `success` + `stop_reason`，待實測 CC 或 PM 裁決。）
 - OQ-2：resume 帶 prompt 且工具可用且 hook 回 `defer` 時，CC 讓 Claude「不帶 tool result 回答 prompt」（hooks 文件）；ommd 是否要照抄，或改為拒絕帶 prompt 的 resume（exit 非零＋明確訊息）？傾向照抄 CC，但需 PM 確認對 SDK 消費者的影響。
-- OQ-3：resume 時重新觸發 hook 的 payload 是否含額外欄位（例如 `is_resume`、原 `tool_use_id` 是否不變）？CC 官方未載明；實作前需以實機探測（對照 2.1.89 起行為）或採最保守定義（相同 `tool_use_id`、不加新欄位）並記錄差異。
+- OQ-3：✅ **已裁決（2026-12-05 PM）**：resume 重觸發 hook 時 `tool_use_id` 不變、payload 不新增任何新欄位；實作前須以 CC 實機（≥2.1.89，建議 2.1.328+）探測驗證，矛盾時走變更控制。見「裁決紀錄」。
 - OQ-4：`defer` 的 turn 是否計入 `num_turns`／計費 usage？CC 未載明；ommd 傾向計 1 turn。
 - OQ-5：pending deferred call 與 session fork／rewind（REQ-074）的交互：rewind 到 defer 之前的 checkpoint 時 pending 標記應丟棄還是報錯？傾向報錯並要求先處理 pending call，待裁決。
 - OQ-6：ommd 目前的 `-p` exit code 慣例（成功 0／錯誤 1／用法 2）與 CC 在 `tool_deferred_unavailable` 時 exit 1 是否一致、`tool_deferred` 正常暫停是否 exit 0，需以 CC 實機或官方文件再確認（本 REQ 直接採文件敘述；如有出入以實測為準修訂）。
@@ -107,3 +115,4 @@ M3（建議；待 PM 裁決）。依賴 REQ-004／REQ-030（hooks，皆未實作
 # 變更紀錄
 
 - 2026-12-05：初版（SA，巡檢立案；來源：CC changelog 2.1.89／2.1.239／2.1.319／2.1.321／2.1.328；hooks／env-vars／headless 官方文件 2026-12-05 讀取）。
+- 2026-12-05：PM 裁決（handoff/SA-169-pm-ruling.md）：里程碑 M3；OQ-3 定案（tool_use_id 不變、payload 不加欄位）；OQ-1/2/4/5/6/7 暫行立場；紅線列入裁決紀錄。
