@@ -1,3 +1,5 @@
+> **狀態：moda 不供應，關閉（2026-12-05）** — PM 依 Lead 裁決（LEAD-OQ-RULINGS-2026-12-05.md §0／§12.3；moda 無 Anthropic Claude 模型，EndConversation 之出現條件無法成立）裁決關閉；backlog 標 Deferred。本檔僅存檔，不排程實作。
+
 # 功能說明
 
 Claude Code 提供內建 **`EndConversation` 工具**：讓模型在極端情況下**結束當前對話**。這是 Anthropic 對「模型福祉」的一項保護措施（與 claude.ai 一致），僅兩種情況可用：
@@ -81,3 +83,4 @@ omd 現況：無此工具、無 session 鎖定語義、無transcript 結束標�
 # 變更紀錄
 
 - 2026-12-05：初版。來源：使用者指示巡檢並挑選未有 REQ 的功能區。CC 行為依 code.claude.com/docs/en/tools-reference（EndConversation tool behavior 節：兩種合法觸發情況、結束後鎖定訊息與白名單指令、`-p` 回復 exit 1、不提示／hooks 不觸發／deny·ask·--disallowedTools 無效（`"*"` 例外與 allow 覆寫）、subagent 無此工具、出現條件：模型家族＋互動終端＋非 bare＋非 Bedrock/Vertex/Foundry/cloud gateway，2026-12-05 讀取）。ommd 現況：無此工具、無 session 鎖定語義。
+- 2026-12-05：PM 裁決關閉（Deferred）：moda 不供應 Anthropic Claude 模型，gate 條件無法成立；OQ-1／OQ-2 隨關閉一併結案；OQ-3／OQ-4（Lead 項）隨關閉失效。依據：handoff/LEAD-OQ-RULINGS-2026-12-05.md §0、§12.3。
