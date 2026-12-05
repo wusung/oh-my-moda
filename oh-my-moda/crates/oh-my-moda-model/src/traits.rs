@@ -22,6 +22,24 @@ pub trait Model: Send + Sync {
         tools: Option<Vec<Value>>,
     ) -> Result<Generation, anyhow::Error>;
 
+    /// Generate a response from the model, forwarding raw streaming events
+    /// (Anthropic SSE event JSON objects) to `sink` as they arrive.
+    ///
+    /// The default implementation ignores `sink` and falls back to
+    /// [`Model::generate`]; implementations whose endpoint supports SSE
+    /// (e.g. Anthropic Messages) should override this to emit the raw
+    /// `message_start` / `content_block_*` / `message_delta` / `message_stop`
+    /// events so callers can re-emit them as `stream-json` output.
+    async fn generate_with_events(
+        &self,
+        prompt: &str,
+        tools: Option<Vec<Value>>,
+        sink: &mut (dyn FnMut(Value) + Send + '_),
+    ) -> Result<Generation, anyhow::Error> {
+        let _ = sink;
+        self.generate(prompt, tools).await
+    }
+
     /// Generate a response from the model in a streaming fashion.
     ///
     /// # Arguments
@@ -39,6 +57,15 @@ pub trait Model: Send + Sync {
     ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error>;
 }
 
+/// Token usage of a single model call. `None` when the endpoint does not
+/// report usage (older/abstract endpoints). Values are best-effort as
+/// reported by the endpoint; ommd does not bill on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+}
+
 /// The response from a model generation.
 #[derive(Debug, Clone)]
 pub struct Generation {
@@ -46,6 +73,8 @@ pub struct Generation {
     pub text: String,
     /// Any tool calls that the model wants to execute.
     pub tool_calls: Vec<ToolCall>,
+    /// Token usage as reported by the endpoint, when available (SA-012).
+    pub usage: Option<Usage>,
 }
 
 /// A chunk of a streaming response.

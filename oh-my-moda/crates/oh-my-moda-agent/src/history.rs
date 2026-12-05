@@ -64,10 +64,12 @@ impl HistoryEntry {
     pub fn to_generation(&self) -> Generation {
         match self {
             HistoryEntry::User { text } => Generation {
+                usage: None,
                 text: text.clone(),
                 tool_calls: Vec::new(),
             },
             HistoryEntry::Assistant { text, tool_calls } => Generation {
+                usage: None,
                 text: text.clone(),
                 tool_calls: tool_calls
                     .iter()
@@ -79,6 +81,7 @@ impl HistoryEntry {
                     .collect(),
             },
             HistoryEntry::ToolResult { tool_call_id, content } => Generation {
+                usage: None,
                 text: format!("\u{0}TOOL_CALL_ID:{}\n{}", tool_call_id, content),
                 tool_calls: Vec::new(),
             },
@@ -229,6 +232,7 @@ pub fn resolve_history_budget() -> u64 {
 /// Build the truncation marker generation (system role after translation).
 pub fn truncation_marker(dropped_messages: usize, dropped_tokens: u64) -> Generation {
     Generation {
+        usage: None,
         text: format!(
             "{}[ommd] Earlier conversation truncated: {} earlier message(s) (~{} tokens) omitted to fit the history budget.",
             TRUNCATION_MARKER_PREFIX, dropped_messages, dropped_tokens

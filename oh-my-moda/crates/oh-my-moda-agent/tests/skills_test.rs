@@ -13,7 +13,8 @@ struct MockModel;
 #[async_trait::async_trait]
 impl Model for MockModel {
     async fn generate(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Generation, anyhow::Error> {
-        Ok(Generation { text: "Test response".to_string(), tool_calls: Vec::new() })
+        Ok(Generation {
+        usage: None, text: "Test response".to_string(), tool_calls: Vec::new() })
     }
     async fn stream(&self, _prompt: &str, _tools: Option<Vec<Value>>) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
         Ok(Box::pin(futures::stream::empty()))

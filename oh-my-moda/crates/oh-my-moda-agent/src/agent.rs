@@ -37,6 +37,16 @@ pub struct Agent {
     pub prompt_suggestions: bool,
     /// Session history recorder/injector (REQ-010). Set by the CLI before running.
     pub history_recorder: Option<crate::history::HistoryRecorder>,
+    /// SA-012: optional sink for stream-json events. Taken at the start of
+    /// `run()` and moved into the agentic loop; receives `assistant`/`user`
+    /// events (and `stream_event` wrappers when partial messages are enabled).
+    pub event_sink: std::sync::Mutex<Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>>,
+    /// SA-012: wrap raw model SSE events as `stream_event` in the sink (requires the sink).
+    pub event_include_partial_messages: bool,
+    /// SA-012: model name reported in emitted `assistant` events.
+    pub event_model: Option<String>,
+    /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
+    pub event_session_id: Option<String>,
 }
 
 impl Agent {
@@ -58,6 +68,10 @@ impl Agent {
             loaded_plugins: Vec::new(),
             prompt_suggestions: true, // Default to enabled per REQ-046
             history_recorder: None,
+            event_sink: std::sync::Mutex::new(None),
+            event_include_partial_messages: false,
+            event_model: None,
+            event_session_id: None,
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -333,6 +347,18 @@ impl Agent {
             loop_.history_recorder = Some(recorder.clone());
         }
 
+        // SA-012: hand the event sink (installed by the CLI for --output-format
+        // json|stream-json) to the loop, along with the partial-messages flag,
+        // the reported model name, and an explicit session id.
+        if let Some(sink) = self.event_sink.lock().unwrap().take() {
+            loop_.event_sink = Some(sink);
+            loop_.include_partial_messages = self.event_include_partial_messages;
+            loop_.event_model = self.event_model.clone();
+            if let Some(session_id) = &self.event_session_id {
+                loop_.set_session_id(session_id.clone());
+            }
+        }
+
         let result = loop_.run(prompt.clone(), arguments).await;
 
         // SA-046: auto-capture key decisions from this run into the project memory.
@@ -469,6 +495,7 @@ mod tests {
         ) -> Result<Generation, anyhow::Error> {
             self.prompts.lock().unwrap().push(prompt.to_string());
             Ok(Generation {
+        usage: None,
                 text: "OK".to_string(),
                 tool_calls: Vec::new(),
             })

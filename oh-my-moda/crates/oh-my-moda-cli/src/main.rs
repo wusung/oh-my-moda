@@ -186,8 +186,12 @@ async fn handle_from_pr(args: &Args) {
             match store.load_or_create(id) {
                 Ok((rec, _created)) => {
                     println!("Restored session: {}", rec.id);
-                    if let Some(text) = &args.print {
-                        println!("Print output: {}", text);
+                    if args.print {
+                        let text = args.prompt.join(" ");
+                        let text = text.trim();
+                        if !text.is_empty() {
+                            println!("Print output: {}", text);
+                        }
                     }
                     std::process::exit(0);
                 }
@@ -336,6 +340,30 @@ const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
   Bash has NO OS-level sandbox: a permitted Bash call runs with your full
   user privileges. See docs/sandbox-settings-draft.md for the (draft only,
   not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
+
+NON-INTERACTIVE (-p / --print, REQ-012)
+
+  ommd -p "your question" runs non-interactively: the prompt is assembled from
+  positional arguments (or stdin when no positional prompt is given and stdin
+  is not a terminal) and the response is printed to stdout.
+
+  -p / --print is a boolean flag. The legacy form `--print <value>` still
+  works but is DEPRECATED: it prints a warning on stderr and will be removed
+  in 0.3.0. Use `ommd -p "<prompt>"` instead.
+
+  --output-format <text|json|stream-json>   (default: text)
+      text        plain answer text (default)
+      json        a single JSON object on stdout: result, session_id,
+                  is_error, subtype, num_turns, duration_ms, usage, ...
+      stream-json newline-delimited JSON events: system (init) ->
+                  assistant/user/stream_event* -> result (final).
+
+  --include-partial-messages
+      Also emit raw SSE stream_event events. Only valid with
+      --output-format stream-json; otherwise exits with code 2.
+
+  Environment: OMD_NONINTERACTIVE=1 is set in the environment of the
+  non-interactive run (visible to tool subprocesses).
   "#;
 
 #[derive(Debug, clap::Parser)]
@@ -368,9 +396,19 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     interactive: bool,
 
-    /// Print the given text and exit
-    #[arg(long)]
-    print: Option<String>,
+    /// Print the response to stdout and exit (non-interactive). The prompt is taken
+    /// from positional PROMPT arguments, or from stdin when none are given and stdin
+    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
+    #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
+    print: bool,
+
+    /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
+    #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
+    output_format: String,
+
+    /// Include raw SSE stream_event events in stream-json output (requires --output-format stream-json)
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    include_partial_messages: bool,
 
     /// Model to use for this invocation (overrides settings model.name / ANTHROPIC_MODEL)
     #[arg(long, value_name = "NAME")]
@@ -789,8 +827,65 @@ enum InstanceCommands {
 }
 
         
+/// SA-012: rewrite the deprecated value-taking `--print <value>` form into the
+/// boolean flag + positional prompt form, so `--print` can be a plain boolean.
+/// Returns the rewritten argv and whether the deprecated form was used.
+fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
+    let mut out = Vec::with_capacity(argv.len());
+    let mut deprecated = false;
+    let mut i = 0;
+    while i < argv.len() {
+        let arg = argv[i].as_str();
+        if arg == "--print" {
+            out.push("--print".to_string());
+            if let Some(next) = argv.get(i + 1) {
+                if !next.starts_with('-') {
+                    out.push(next.clone());
+                    deprecated = true;
+                    i += 2;
+                    continue;
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if let Some(v) = arg.strip_prefix("--print=") {
+            out.push("--print".to_string());
+            if !v.is_empty() {
+                out.push(v.to_string());
+            }
+            deprecated = true;
+            i += 1;
+            continue;
+        }
+        out.push(argv[i].clone());
+        i += 1;
+    }
+    (out, deprecated)
+}
+
 fn main() {
-    let args = Args::parse();
+    let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
+    let args = Args::parse_from(argv);
+    if deprecated_print {
+        eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
+    }
+    if args.include_partial_messages && args.output_format != "stream-json" {
+        eprintln!("--include-partial-messages requires --output-format stream-json");
+        std::process::exit(2);
+    }
+    if args.output_format != "text" && !args.print {
+        eprintln!("--output-format requires --print");
+        std::process::exit(2);
+    }
+    if args.print {
+        // SAFETY: called before the tokio runtime (and any other threads) are
+        // spawned, so no other thread can observe the environment concurrently.
+        // Tool subprocesses inherit OMD_NONINTERACTIVE=1 from this process.
+        unsafe {
+            std::env::set_var("OMD_NONINTERACTIVE", "1");
+        }
+    }
 
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
@@ -1127,7 +1222,7 @@ async fn async_main(args: Args) {
                 }
             }
             None => {
-                if args.print.is_some() {
+                if args.print {
                     eprintln!("Error: no recent session to continue");
                     std::process::exit(1);
                 }
@@ -1138,7 +1233,7 @@ async fn async_main(args: Args) {
         // FR-010-11/12/13 and PM ruling 4: --resume <id|name>; bare --resume opens the picker.
         match resume_arg {
             None => {
-                let interactive = args.print.is_none() && io::stdin().is_terminal();
+                let interactive = !args.print && io::stdin().is_terminal();
                 if !interactive {
                     eprintln!("Error: --resume requires a session id or name in non-interactive mode (usage: --resume <id|name>)");
                     std::process::exit(2);
@@ -1750,12 +1845,20 @@ async fn async_main(args: Args) {
                 handle_from_pr(&args).await;
             } else if args.ide {
                 // Handle --ide
-                if let Some(text) = args.print {
+                if args.print {
+                    let text = args.prompt.join(" ").trim().to_string();
+                    if text.is_empty() {
+                        eprintln!("Error: --ide requires a prompt argument");
+                        std::process::exit(2);
+                    }
                     handle_ide_mode(text).await;
                 } else {
                     handle_ide_mode("Hello from IDE mode!".to_string()).await;
                 }
-            } else if let Some(text) = args.print {
+            } else if args.print {
+                // REQ-012: --print is non-interactive. The prompt comes from positional
+                // args, or from stdin when no positional prompt is given and stdin is
+                // not a terminal (`cat prompt.txt | ommd -p`).
                 // Handle --replay-user-messages for non-interactive mode
                 if args.replay_user_messages {
                     // Read all from stdin and replay to stdout
@@ -1764,6 +1867,34 @@ async fn async_main(args: Args) {
                         print!("{}", input);
                     }
                 }
+                let prompt_text: String = {
+                    let joined = args.prompt.join(" ").trim().to_string();
+                    if !joined.is_empty() {
+                        joined
+                    } else if !io::stdin().is_terminal() {
+                        let mut buf = String::new();
+                        let _ = io::stdin().read_to_string(&mut buf);
+                        buf.trim().to_string()
+                    } else {
+                        String::new()
+                    }
+                };
+                if prompt_text.is_empty() {
+                    eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
+                    std::process::exit(2);
+                }
+                let output_format = args.output_format.as_str();
+                let session_id_out = active_session
+                    .map(|u| u.to_string())
+                    .unwrap_or_else(|| Uuid::new_v4().to_string());
+                #[derive(Default)]
+                struct PrintStats {
+                    num_turns: u64,
+                    input_tokens: u64,
+                    output_tokens: u64,
+                }
+                let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
+                let started = std::time::Instant::now();
                 // BOOT-2: --print is non-interactive; tool use needs an explicit
                 // permission policy. Default to auto-approve (override with
                 // --permission-prompts auto|user|deny).
@@ -1777,20 +1908,97 @@ async fn async_main(args: Args) {
                 let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode));
                 // BOOT-2: wire the tool loop (Read/Write/Edit/Bash) instead of a bare
                 // single-shot generation.
-                let print_model = std::sync::Arc::new(build_model(&print_settings, args.model.as_deref()));
+                let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
+                let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
                 let mut print_agent = Agent::new(print_model, print_settings);
                 print_agent.register_tool(ReadTool::new());
                 print_agent.register_tool(WriteTool::new());
                 print_agent.register_tool(EditTool::new());
                 print_agent.register_tool(BashTool::new());
                 attach_history(&mut print_agent, active_session);
-                match print_agent.run(text.clone(), None).await {
+                if output_format != "text" {
+                    let stats_sink = std::sync::Arc::clone(&stats);
+                    let stream_json = output_format == "stream-json";
+                    print_agent.event_model = Some(model_name.clone());
+                    print_agent.event_session_id = Some(session_id_out.clone());
+                    print_agent.event_include_partial_messages = args.include_partial_messages;
+                    *print_agent.event_sink.lock().unwrap() = Some(Box::new(move |event: serde_json::Value| {
+                        if event.get("type").and_then(|t| t.as_str()) == Some("assistant") {
+                            let mut s = stats_sink.lock().unwrap();
+                            s.num_turns += 1;
+                            if let Some(usage) = event.pointer("/message/usage") {
+                                s.input_tokens += usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                                s.output_tokens += usage.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                            }
+                        }
+                        if stream_json {
+                            println!("{}", event);
+                        }
+                    }));
+                }
+                if output_format == "stream-json" {
+                    let init = serde_json::json!({
+                        "type": "system",
+                        "subtype": "init",
+                        "session_id": session_id_out,
+                        "model": model_name,
+                        "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                        "tools": ["bash", "edit", "read", "write"],
+                        "claude_code_version": env!("CARGO_PKG_VERSION"),
+                    });
+                    println!("{}", init);
+                }
+                let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
+                    let duration_ms = started.elapsed().as_millis() as u64;
+                    let (num_turns, input_tokens, output_tokens) = {
+                        let s = stats.lock().unwrap();
+                        (s.num_turns, s.input_tokens, s.output_tokens)
+                    };
+                    serde_json::json!({
+                        "type": "result",
+                        "subtype": subtype,
+                        "is_error": is_error,
+                        "duration_ms": duration_ms,
+                        "duration_api_ms": duration_ms,
+                        "num_turns": num_turns,
+                        "result": result_text,
+                        "session_id": session_id_out,
+                        "total_cost_usd": 0.0,
+                        "usage": {
+                            "input_tokens": input_tokens,
+                            "output_tokens": output_tokens,
+                            "cache_creation_input_tokens": 0,
+                            "cache_read_input_tokens": 0,
+                        },
+                    })
+                };
+                match print_agent.run(prompt_text, None).await {
                     Ok(answer) => {
-                        println!("{}", answer);
+                        match output_format {
+                            "json" | "stream-json" => {
+                                println!("{}", make_result(false, "success", &answer));
+                            }
+                            _ => {
+                                println!("{}", answer);
+                            }
+                        }
                         std::process::exit(0);
                     }
                     Err(e) => {
-                        eprintln!("ommd: {}", e);
+                        let msg = e.to_string();
+                        match output_format {
+                            "json" | "stream-json" => {
+                                let subtype = if msg.contains("maximum iterations") {
+                                    "error_max_turns"
+                                } else {
+                                    "error_during_execution"
+                                };
+                                println!("{}", make_result(true, subtype, &msg));
+                            }
+                            _ => {
+                                eprintln!("ommd: {}", msg);
+                            }
+                        }
                         std::process::exit(1);
                     }
                 }

@@ -22,6 +22,7 @@ impl Model for MockModel {
         _tools: Option<Vec<serde_json::Value>>,
     ) -> Result<Generation, anyhow::Error> {
         Ok(Generation {
+        usage: None,
             text: self.response.clone(),
             tool_calls: Vec::new(),
         })

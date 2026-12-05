@@ -48,6 +48,7 @@ enum ToolPermission {
 fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
+        usage: None,
         text: format!("{}{}\n{}", prefix, tool_call_id, content),
         tool_calls: Vec::new(),
     }
@@ -74,6 +75,14 @@ pub struct AgenticLoop {
     /// Optional recorder that appends each new message to the session's
     /// `<session-id>.messages.jsonl` file (REQ-010).
     pub history_recorder: Option<crate::history::HistoryRecorder>,
+    /// SA-012: optional sink for stream-json events. When set, the loop emits
+    /// `assistant` / `user` events (and `stream_event` wrappers when
+    /// `include_partial_messages` is set) as it progresses.
+    pub event_sink: Option<Box<dyn FnMut(serde_json::Value) + Send + Sync>>,
+    /// SA-012: wrap raw model SSE events in `{"type":"stream_event","event":...}`.
+    pub include_partial_messages: bool,
+    /// SA-012: model name reported in emitted `assistant` events.
+    pub event_model: Option<String>,
 }
 
 impl AgenticLoop {
@@ -95,6 +104,9 @@ impl AgenticLoop {
             session_id: uuid::Uuid::new_v4().to_string(),
             history: Vec::new(),
             history_recorder: None,
+            event_sink: None,
+            include_partial_messages: false,
+            event_model: None,
         }
     }
 
@@ -117,7 +129,88 @@ impl AgenticLoop {
             session_id: uuid::Uuid::new_v4().to_string(),
             history: Vec::new(),
             history_recorder: None,
+            event_sink: None,
+            include_partial_messages: false,
+            event_model: None,
         }
+    }
+
+    /// Override the session id (e.g. CLI-provided id for output events).
+    pub fn set_session_id(&mut self, session_id: String) {
+        self.session_id = session_id;
+    }
+
+    /// Emit a raw event to the registered sink, if any (SA-012).
+    fn emit(&mut self, event: serde_json::Value) {
+        if let Some(sink) = self.event_sink.as_mut() {
+            sink(event);
+        }
+    }
+
+    /// Emit an `assistant` event carrying the given generation (SA-012).
+    fn emit_assistant_event(&mut self, generation: &Generation) {
+        if self.event_sink.is_none() {
+            return;
+        }
+        let mut content: Vec<serde_json::Value> = Vec::new();
+        if !generation.text.is_empty() {
+            content.push(json!({"type": "text", "text": generation.text}));
+        }
+        for tc in &generation.tool_calls {
+            content.push(json!({
+                "type": "tool_use",
+                "id": tc.id,
+                "name": tc.name,
+                "input": tc.args,
+            }));
+        }
+        let stop_reason = if generation.tool_calls.is_empty() { "end_turn" } else { "tool_use" };
+        let mut message = json!({
+            "role": "assistant",
+            "model": self.event_model.clone().unwrap_or_default(),
+            "content": content,
+            "stop_reason": stop_reason,
+        });
+        if let Some(u) = &generation.usage {
+            message["usage"] = json!({
+                "input_tokens": u.input_tokens,
+                "output_tokens": u.output_tokens,
+            });
+        }
+        let session_id = self.session_id.clone();
+        self.emit(json!({
+            "type": "assistant",
+            "message": message,
+            "session_id": session_id,
+        }));
+    }
+
+    /// Emit a `user` event carrying a `tool_result` block (SA-012).
+    fn emit_tool_result_event(&mut self, tool_call_id: &str, content: &str, is_error: bool) {
+        if self.event_sink.is_none() {
+            return;
+        }
+        let session_id = self.session_id.clone();
+        self.emit(json!({
+            "type": "user",
+            "message": {
+                "role": "user",
+                "content": [{
+                    "type": "tool_result",
+                    "tool_use_id": tool_call_id,
+                    "content": content,
+                    "is_error": is_error,
+                }]
+            },
+            "session_id": session_id,
+        }));
+    }
+
+    /// Record a tool result in history and emit the corresponding `user` event.
+    fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
+        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
+        self.record_tool_result(tool_call_id, &content);
+        self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -247,7 +340,8 @@ impl AgenticLoop {
         // Permission prompts target selects who answers the prompt.
         match self.settings.permissions.prompts {
             PermissionPrompts::Auto => {
-                println!("\nPermission auto-approved (--permission-prompts auto): {}", description);
+                // stderr, not stdout: stdout may be carrying --output-format json/stream-json payloads.
+                eprintln!("\nPermission auto-approved (--permission-prompts auto): {}", description);
                 return Ok(true);
             }
             PermissionPrompts::Deny => {
@@ -390,6 +484,7 @@ impl AgenticLoop {
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation {
+        usage: None,
                 text: system_prompt.clone(),
                 tool_calls: Vec::new(),
             });
@@ -404,6 +499,7 @@ impl AgenticLoop {
 
         // Add user prompt
         messages.push(Generation {
+        usage: None,
             text: prompt.clone(),
             tool_calls: Vec::new(),
         });
@@ -430,16 +526,32 @@ impl AgenticLoop {
                 }));
             }
 
-            // Generate a response from the model with tool definitions
-            let generation = self.model.generate(
-                &formatted_prompt,
-                Some(tool_definitions)
-            ).await?;
+            // Generate a response from the model with tool definitions.
+            // When an event sink is registered (SA-012), stream raw model SSE
+            // events through it (wrapped as `stream_event` when enabled).
+            let generation = match self.event_sink.as_mut() {
+                Some(sink) => {
+                    let include_partial = self.include_partial_messages;
+                    self.model
+                        .generate_with_events(&formatted_prompt, Some(tool_definitions), &mut |raw| {
+                            if include_partial {
+                                sink(json!({"type": "stream_event", "event": raw}));
+                            }
+                        })
+                        .await?
+                }
+                None => self.model.generate(
+                    &formatted_prompt,
+                    Some(tool_definitions)
+                ).await?,
+            };
+            self.emit_assistant_event(&generation);
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
                 messages.push(Generation {
+        usage: None,
                     text: generation.text.clone(),
                     tool_calls: generation.tool_calls.clone(),
                 });
@@ -453,9 +565,8 @@ impl AgenticLoop {
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
-                            messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &msg);
-                            tool_results.push(msg);
+                            tool_results.push(msg.clone());
+                            self.push_tool_result(&mut messages, &tool_call_id, msg, true);
                             continue;
                         }
                         ToolPermission::NeedsPrompt(reason) => {
@@ -471,9 +582,8 @@ impl AgenticLoop {
                                 false => {
                                     // User denied permission
                                     let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                    self.record_tool_result(&tool_call_id, &denied_msg);
-                                    tool_results.push(denied_msg);
+                                    tool_results.push(denied_msg.clone());
+                                    self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
                                     continue; // Skip the rest of the loop for this tool call
                                 }
                             }
@@ -484,9 +594,8 @@ impl AgenticLoop {
                     // If we're in plan mode, don't execute
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                        self.record_tool_result(&tool_call_id, &plan_msg);
-                        tool_results.push(plan_msg);
+                        tool_results.push(plan_msg.clone());
+                        self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
                         continue;
                     }
 
@@ -510,9 +619,8 @@ impl AgenticLoop {
                         PreToolUseDecision::Allow => {}
                         PreToolUseDecision::Deny(reason) => {
                             let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &deny_msg);
-                            tool_results.push(deny_msg);
+                            tool_results.push(deny_msg.clone());
+                            self.push_tool_result(&mut messages, &tool_call_id, deny_msg, true);
                             continue;
                         }
                     }
@@ -526,15 +634,13 @@ impl AgenticLoop {
 
                         // Add tool result as a tool message
                         let result_string = result.to_string();
-                        messages.push(tool_result_message(&tool_call_id, result_string.clone(), is_error));
-                        self.record_tool_result(&tool_call_id, &result_string);
                         tool_results.push(format!("Tool {} executed", tool_call.name));
+                        self.push_tool_result(&mut messages, &tool_call_id, result_string, is_error);
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
-                        messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
-                        self.record_tool_result(&tool_call_id, &error_msg);
-                        tool_results.push(error_msg);
+                        tool_results.push(error_msg.clone());
+                        self.push_tool_result(&mut messages, &tool_call_id, error_msg, true);
                     }
                 }
             } else {
@@ -554,6 +660,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
+        usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -584,6 +691,7 @@ impl AgenticLoop {
         // Insert system prompt as the first message if present
         if let Some(system_prompt) = &self.system_prompt {
             messages.push(Generation {
+        usage: None,
                 text: system_prompt.clone(),
                 tool_calls: Vec::new(),
             });
@@ -598,6 +706,7 @@ impl AgenticLoop {
 
         // Add user prompt
         messages.push(Generation {
+        usage: None,
             text: prompt.clone(),
             tool_calls: Vec::new(),
         });
@@ -639,6 +748,7 @@ impl AgenticLoop {
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
                 messages.push(Generation {
+        usage: None,
                     text: generation.text.clone(),
                     tool_calls: generation.tool_calls.clone(),
                 });
@@ -764,6 +874,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
+        usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -814,6 +925,7 @@ mod tests {
             } else {
                 // Default response if we run out of predefined responses
                 Ok(Generation {
+        usage: None,
                     text: "I'm not sure how to help with that.".to_string(),
                     tool_calls: Vec::new(),
                 })
@@ -888,6 +1000,7 @@ mod tests {
             responses: vec![
                 // First response: ask to use the test tool
                 Generation {
+        usage: None,
                     text: "I'll use the test tool to process this input.".to_string(),
                     tool_calls: vec![ToolCall {
                         id: "call_1".to_string(),
@@ -897,6 +1010,7 @@ mod tests {
                 },
                 // Second response: final answer after seeing tool result
                 Generation {
+        usage: None,
                     text: "The test tool processed 'hello world' and returned: Processed: hello world".to_string(),
                     tool_calls: Vec::new(),
                 }
@@ -944,6 +1058,7 @@ mod tests {
         let settings = Arc::new(settings);
         let mock_model = MockModel {
             responses: vec![Generation {
+        usage: None,
                 text: "Test response".to_string(),
                 tool_calls: Vec::new(),
             }],
@@ -1000,6 +1115,7 @@ mod tests {
         let settings = Arc::new(Settings::default());
         let mock_model = MockModel {
             responses: vec![Generation {
+        usage: None,
                 text: "Test response".to_string(),
                 tool_calls: Vec::new(),
             }],
@@ -1114,6 +1230,7 @@ mod tests {
         MockModel {
             responses: vec![
                 Generation {
+        usage: None,
                     text: "calling the tool".to_string(),
                     tool_calls: vec![ToolCall {
                         id: "call_1".to_string(),
@@ -1122,6 +1239,7 @@ mod tests {
                     }],
                 },
                 Generation {
+        usage: None,
                     text: "done".to_string(),
                     tool_calls: Vec::new(),
                 },
@@ -1277,6 +1395,7 @@ mod tests {
         let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
         let messages = vec![Generation {
+        usage: None,
             text: "calling tool".to_string(),
             tool_calls: vec![ToolCall {
                 id: "call_1".to_string(),
@@ -1301,6 +1420,7 @@ mod tests {
 
         let raw = "{\"already\":\"a json string\"}".to_string();
         let messages = vec![Generation {
+        usage: None,
             text: "calling tool".to_string(),
             tool_calls: vec![ToolCall {
                 id: "call_2".to_string(),
@@ -1324,10 +1444,12 @@ mod tests {
 
         let messages = vec![
             Generation {
+        usage: None,
                 text: "You are a helpful assistant.".to_string(),
                 tool_calls: Vec::new(),
             },
             Generation {
+        usage: None,
                 text: "Hello, how are you?".to_string(),
                 tool_calls: Vec::new(),
             },
@@ -1348,6 +1470,7 @@ mod tests {
         let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
         let messages = vec![Generation {
+        usage: None,
             text: "Hello, how are you?".to_string(),
             tool_calls: Vec::new(),
         }];
