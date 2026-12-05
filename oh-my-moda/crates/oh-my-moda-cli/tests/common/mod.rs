@@ -65,7 +65,18 @@ pub fn start_echo_mock() -> u16 {
             let echo = find_subslice(&buf, b"\r\n\r\n")
                 .and_then(|pos| serde_json::from_slice::<serde_json::Value>(&buf[pos + 4..]).ok())
                 .and_then(|v| v["messages"].as_array().and_then(|m| m.last().cloned()))
-                .and_then(|m| m["content"].as_str().map(str::to_string))
+                .and_then(|m| match &m["content"] {
+                    serde_json::Value::String(s) => Some(s.clone()),
+                    serde_json::Value::Array(blocks) => {
+                        let text: String = blocks
+                            .iter()
+                            .filter(|b| b["type"].as_str() == Some("text"))
+                            .filter_map(|b| b["text"].as_str())
+                            .collect();
+                        if text.is_empty() { None } else { Some(text) }
+                    }
+                    _ => None,
+                })
                 .unwrap_or_else(|| "mock".to_string());
             let payload = serde_json::json!({
                 "id": "msg_mock",

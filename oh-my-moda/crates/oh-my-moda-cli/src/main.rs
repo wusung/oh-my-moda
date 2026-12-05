@@ -1438,11 +1438,28 @@ async fn async_main(args: Args) {
                         print!("{}", input);
                     }
                 }
-                let print_settings = load_settings(args.permission_prompts, args.safe_mode);
-                let model = build_model(&print_settings, args.model.as_deref());
-                match model.generate(&text, None).await {
-                    Ok(response) => {
-                        println!("{}", response.text);
+                // BOOT-2: --print is non-interactive; tool use needs an explicit
+                // permission policy. Default to auto-approve (override with
+                // --permission-prompts auto|user|deny).
+                let effective_prompts = match args.permission_prompts {
+                    Some(p) => Some(p),
+                    None => {
+                        eprintln!("ommd: note: --print is non-interactive; tool permissions auto-approved (override with --permission-prompts auto|user|deny)");
+                        Some(PermissionPrompts::Auto)
+                    }
+                };
+                let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode));
+                // BOOT-2: wire the tool loop (Read/Write/Edit/Bash) instead of a bare
+                // single-shot generation.
+                let print_model = std::sync::Arc::new(build_model(&print_settings, args.model.as_deref()));
+                let mut print_agent = Agent::new(print_model, print_settings);
+                print_agent.register_tool(ReadTool::new());
+                print_agent.register_tool(WriteTool::new());
+                print_agent.register_tool(EditTool::new());
+                print_agent.register_tool(BashTool::new());
+                match print_agent.run(text.clone(), None).await {
+                    Ok(answer) => {
+                        println!("{}", answer);
                         std::process::exit(0);
                     }
                     Err(e) => {
@@ -1558,17 +1575,14 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     }
     println!("Starting interactive session. Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
-    // BOOT-1: non-slash input goes through the Anthropic Messages API model.
-    // BOOT-1b: an explicit --model flag selects the session's initial model.
-    let mut boot_model = build_model(&settings, args.model.as_deref());
+    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
+    // Anthropic Messages API model. --model selects the session's initial model.
     let mut current_model = args
         .model
         .clone()
         .unwrap_or_else(|| settings.model_name());
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
-    let api_key = settings.model_api_key();
-    let model = Arc::new(ModaModel::new(endpoint, api_key));
-    let mut agent = Agent::new(model, settings.clone());
+    let initial_model = std::sync::Arc::new(build_model(&settings, args.model.as_deref()));
+    let mut agent = Agent::new(initial_model, settings.clone());
     // Register basic tools unless in restricted mode
     if !args.restricted {
         agent.register_tool(ReadTool::new());
@@ -1708,7 +1722,8 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                         }
                     } else if models.iter().any(|m| m == requested) {
                         current_model = requested.to_string();
-                        boot_model = build_model(&settings, Some(requested));
+                        agent.lock().unwrap().model =
+                            Arc::new(build_model(&settings, Some(requested)));
                         println!("Model switched to {}", requested);
                     } else {
                         eprintln!(
@@ -1740,8 +1755,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 break;
             }
         } else {
-            match boot_model.generate(input, None).await {
-                Ok(response) => println!("{}", response.text),
+            let result = agent.lock().unwrap().run(input.to_string(), None).await;
+            match result {
+                Ok(answer) => println!("{}", answer),
                 Err(e) => eprintln!("ommd: {}", e),
             }
         }

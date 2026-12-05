@@ -3,8 +3,165 @@ use async_trait::async_trait;
 use futures::stream::once;
 use futures::Stream;
 use reqwest::Client;
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::pin::Pin;
+
+/// Translate the `prompt` argument (a JSON array of OpenAI-style chat
+/// messages, as produced by `AgenticLoop::format_messages_for_openai`) into an
+/// Anthropic Messages API request body fragment: `(system, messages)`.
+///
+/// If `prompt` is not a JSON array of messages, it is treated as a raw user
+/// prompt (single user message), preserving the pre-tool-loop behavior.
+///
+/// Mapping rules:
+/// - `system` messages are concatenated into the top-level `system` parameter.
+/// - `user` messages become `{role:"user", content:[{type:"text", text}]}`.
+/// - `assistant` messages keep text (if any) and become `tool_use` blocks from
+///   `tool_calls` (`function.arguments` JSON string is parsed; unparseable
+///   arguments are preserved under `_raw_arguments`).
+/// - `tool` messages (role `tool`, with `tool_call_id`) become `tool_result`
+///   blocks inside a `user` message; consecutive tool results are merged into
+///   one user message.
+pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
+    let parsed: Value = match serde_json::from_str(prompt) {
+        Ok(v) => v,
+        Err(_) => {
+            return (
+                None,
+                vec![json!({"role": "user", "content": [{"type": "text", "text": prompt}]})],
+            )
+        }
+    };
+    let arr = match parsed.as_array() {
+        Some(a) => a,
+        None => {
+            return (
+                None,
+                vec![json!({"role": "user", "content": [{"type": "text", "text": prompt}]})],
+            )
+        }
+    };
+
+    let mut system_parts: Vec<String> = Vec::new();
+    let mut messages: Vec<Value> = Vec::new();
+
+    for msg in arr {
+        let role = msg.get("role").and_then(Value::as_str).unwrap_or("user");
+        match role {
+            "system" => {
+                if let Some(s) = msg.get("content").and_then(Value::as_str) {
+                    if !s.is_empty() {
+                        system_parts.push(s.to_string());
+                    }
+                }
+            }
+            "assistant" => {
+                let mut blocks: Vec<Value> = Vec::new();
+                if let Some(text) = msg.get("content").and_then(Value::as_str) {
+                    if !text.is_empty() {
+                        blocks.push(json!({"type": "text", "text": text}));
+                    }
+                }
+                if let Some(calls) = msg.get("tool_calls").and_then(Value::as_array) {
+                    for call in calls {
+                        let func = call.get("function").cloned().unwrap_or(Value::Null);
+                        let name = func.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+                        let id = call.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                        let input = match func.get("arguments") {
+                            Some(Value::String(raw)) => serde_json::from_str::<Value>(raw)
+                                .unwrap_or_else(|_| json!({"_raw_arguments": raw})),
+                            Some(other) => other.clone(),
+                            None => Value::Object(serde_json::Map::new()),
+                        };
+                        blocks.push(json!({
+                            "type": "tool_use",
+                            "id": id,
+                            "name": name,
+                            "input": input,
+                        }));
+                    }
+                }
+                if blocks.is_empty() {
+                    blocks.push(json!({"type": "text", "text": ""}));
+                }
+                messages.push(json!({"role": "assistant", "content": blocks}));
+            }
+            "tool" => {
+                let tool_use_id = msg
+                    .get("tool_call_id")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let content = msg
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                let block = json!({
+                    "type": "tool_result",
+                    "tool_use_id": tool_use_id,
+                    "content": content,
+                });
+                // Merge consecutive tool results into one user message.
+                let merge = matches!(
+                    messages.last(),
+                    Some(last)
+                        if last.get("role").and_then(Value::as_str) == Some("user")
+                            && last.get("content").and_then(Value::as_array).map(|a| {
+                                !a.is_empty()
+                                    && a.iter().all(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
+                            }).unwrap_or(false)
+                );
+                if merge {
+                    messages
+                        .last_mut()
+                        .and_then(|m| m.get_mut("content"))
+                        .and_then(Value::as_array_mut)
+                        .expect("content array checked above")
+                        .push(block);
+                } else {
+                    messages.push(json!({"role": "user", "content": [block]}));
+                }
+            }
+            _ => {
+                let text = msg.get("content").and_then(Value::as_str).unwrap_or("");
+                messages.push(json!({
+                    "role": "user",
+                    "content": [{"type": "text", "text": text}],
+                }));
+            }
+        }
+    }
+
+    let system = if system_parts.is_empty() {
+        None
+    } else {
+        Some(system_parts.join("\n\n"))
+    };
+    (system, messages)
+}
+
+/// Translate OpenAI-style tool definitions (`{type:"function", function:{...}}`)
+/// into Anthropic tool definitions (`{name, description, input_schema}`).
+/// Definitions that already carry `input_schema` are passed through unchanged.
+pub(crate) fn translate_tools(tools: Vec<Value>) -> Vec<Value> {
+    tools
+        .into_iter()
+        .map(|t| {
+            if t.get("input_schema").is_some() {
+                return t;
+            }
+            match t.get("function") {
+                Some(f) => json!({
+                    "name": f.get("name").cloned().unwrap_or(Value::String("unknown".to_string())),
+                    "description": f.get("description").cloned().unwrap_or(Value::String(String::new())),
+                    "input_schema": f.get("parameters").cloned().unwrap_or(json!({"type": "object", "properties": {}})),
+                }),
+                None => t,
+            }
+        })
+        .collect()
+}
 
 /// The Anthropic Messages API client.
 ///
@@ -134,16 +291,18 @@ impl Model for AnthropicModel {
             )
         })?;
 
+        let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
             "max_tokens": 4096,
-            "messages": [
-                { "role": "user", "content": prompt }
-            ]
+            "messages": messages,
         });
+        if let Some(system) = system {
+            payload["system"] = serde_json::Value::String(system);
+        }
 
         if let Some(tools) = tools {
-            payload["tools"] = serde_json::to_value(tools)?;
+            payload["tools"] = serde_json::to_value(translate_tools(tools))?;
         }
 
         let url = self.messages_url();
@@ -177,7 +336,7 @@ impl Model for AnthropicModel {
             .await
             .map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))?;
 
-        // Concatenate all text blocks; ignore tool_use blocks for now (BOOT-2).
+        // Concatenate all text blocks; tool_use blocks are surfaced via `tool_calls`.
         let text = response_json["content"]
             .as_array()
             .map(|blocks| {
@@ -219,5 +378,99 @@ impl Model for AnthropicModel {
         let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> =
             Box::pin(stream);
         Ok(pin)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn translate_raw_text_prompt_becomes_single_user_message() {
+        let (system, messages) = translate_prompt("hello world");
+        assert_eq!(system, None);
+        assert_eq!(
+            messages,
+            vec![json!({"role": "user", "content": [{"type": "text", "text": "hello world"}]})]
+        );
+    }
+
+    #[test]
+    fn translate_system_and_user_messages() {
+        let prompt = serde_json::to_string(&json!([
+            {"role": "system", "content": "be brief"},
+            {"role": "user", "content": "hi"}
+        ]))
+        .unwrap();
+        let (system, messages) = translate_prompt(&prompt);
+        assert_eq!(system.as_deref(), Some("be brief"));
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0]["role"], "user");
+        assert_eq!(messages[0]["content"][0]["text"], "hi");
+    }
+
+    #[test]
+    fn translate_assistant_tool_calls_and_tool_results() {
+        let prompt = serde_json::to_string(&json!([
+            {"role": "user", "content": "edit x"},
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "call_1", "type": "function",
+                 "function": {"name": "edit", "arguments": "{\"path\":\"/tmp/x\",\"old_string\":\"foo\",\"new_string\":\"bar\"}"}}
+            ]},
+            {"role": "tool", "tool_call_id": "call_1", "content": "ok"},
+            {"role": "tool", "tool_call_id": "call_2", "content": "{\"error\":\"boom\"}"},
+            {"role": "assistant", "content": "done"}
+        ]))
+        .unwrap();
+        let (system, messages) = translate_prompt(&prompt);
+        assert!(system.is_none());
+        // user, assistant(tool_use), user(tool_result merged x2), assistant(text)
+        assert_eq!(messages.len(), 4);
+        assert_eq!(messages[1]["content"][0]["type"], "tool_use");
+        assert_eq!(messages[1]["content"][0]["id"], "call_1");
+        assert_eq!(messages[1]["content"][0]["input"]["path"], "/tmp/x");
+        // consecutive tool results merged into ONE user message
+        assert_eq!(messages[2]["role"], "user");
+        assert_eq!(messages[2]["content"].as_array().unwrap().len(), 2);
+        assert_eq!(messages[2]["content"][0]["type"], "tool_result");
+        assert_eq!(messages[2]["content"][0]["tool_use_id"], "call_1");
+        assert_eq!(messages[2]["content"][1]["tool_use_id"], "call_2");
+        assert_eq!(messages[3]["content"][0]["text"], "done");
+    }
+
+    #[test]
+    fn translate_tools_openai_to_anthropic() {
+        let tools = vec![json!({
+            "type": "function",
+            "function": {
+                "name": "read",
+                "description": "read a file",
+                "parameters": {"type": "object", "properties": {"path": {"type": "string"}}}
+            }
+        })];
+        let out = translate_tools(tools);
+        assert_eq!(out[0]["name"], "read");
+        assert_eq!(out[0]["description"], "read a file");
+        assert_eq!(out[0]["input_schema"]["properties"]["path"]["type"], "string");
+        assert!(out[0].get("type").is_none());
+    }
+
+    #[test]
+    fn translate_tools_passthrough_input_schema() {
+        let tools = vec![json!({"name": "x", "description": "y", "input_schema": {"type": "object"}})];
+        let out = translate_tools(tools);
+        assert_eq!(out[0]["input_schema"]["type"], "object");
+    }
+
+    #[test]
+    fn translate_unparseable_arguments_preserved() {
+        let prompt = serde_json::to_string(&json!([
+            {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "bash", "arguments": "{not json"}}
+            ]}
+        ]))
+        .unwrap();
+        let (_, messages) = translate_prompt(&prompt);
+        assert_eq!(messages[0]["content"][0]["input"]["_raw_arguments"], "{not json");
     }
 }

@@ -169,7 +169,15 @@ fn positional_prompt_enters_interactive_and_answers() {
     assert!(stdout.contains("Goodbye!"), "/exit must terminate the session, got: {stdout:?}");
     let bodies = bodies.lock().expect("lock");
     assert_eq!(bodies.len(), 1, "exactly one /v1/messages POST expected");
-    let content = bodies[0]["messages"][0]["content"].as_str().unwrap_or("");
+    let content = bodies[0]["messages"][0]["content"]
+        .as_array()
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|b| b["text"].as_str())
+                .collect::<String>()
+        })
+        .unwrap_or_default();
     assert!(content.contains("1+1"), "first message must carry the positional prompt, got: {content:?}");
 }
 
