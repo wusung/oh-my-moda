@@ -12,7 +12,7 @@ use oh_my_moda_config::settings::{Settings};
 use oh_my_moda_model::moda::ModaModel;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use tokio::sync::{mpsc, Mutex as TokioMutex};
+use tokio::sync::Mutex as TokioMutex;
 
 /// Load authorized remote-control keys.
 ///
