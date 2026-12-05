@@ -7,7 +7,7 @@ This document describes the workflow for setting up and running agents across mu
 - The `ommd` agent is currently **under development** and is **not yet self-hosting**.
 - All development of `ommd` is being done using the **moda CLI** directly.
 - Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
-- **2026-12-05 自舉完成（BOOT-1～4 Done）。使用者：「第1個 swe 用 ommd 跑」「改為固定一個 swe-ommd，其他2個還是保持」**——常駐一個 **swe-ommd**（ommd 執行，不佔 swe 名額、完工不關 tab），另外 moda 的 swe-N 上限仍 2。每個任務由 lead 從 develop 建 worktree `<TaskID>-swe-ommd`，再執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>`（第一次開 tab，之後在同一個 tab 換 worktree 重啟 ommd；權限模式由 lead 決定），交接單 `handoff/<TaskID>-swe-ommd.md`。ommd 不被 herdr 辨識為 agent：送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。**換版**（使用者 2026-12-05）：新版 ommd 部署 PASS 時，`deploy-ommd.sh` 自動執行 `scripts/swe-ommd-reload.sh`——swe-ommd 不論是否正在工作都直接換版（工作中以 Ctrl+C 結束，已完成的步驟保留在 session），以同一個 session id 重啟新版並提示從中斷處繼續（pump 規則 12 備援），lead 不必手動處理。腳本只接受 `oh-my-moda-wt/<TaskID>-swe-ommd` worktree（不在 main／develop 開工）。使用者在 swe-ommd tab 另開監控 pane（`scripts/ommd-watch-start.sh <pane>`，handoff/OMMD-WATCH-monitor.md），把 swe-ommd 遇到的問題交 pm／lead。
+- **2026-12-05 自舉完成（BOOT-1～4 Done）。使用者：「第1個 swe 用 ommd 跑」「改為固定一個 swe-ommd，其他2個還是保持」**——常駐一個 **swe-ommd**（ommd 執行，不佔 swe 名額、完工不關 tab），另外 moda 的 swe-N 上限 4（使用者 2026-12-06：「swe 上限改為 4」）。每個任務由 lead 從 develop 建 worktree `<TaskID>-swe-ommd`，再執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>`（第一次開 tab，之後在同一個 tab 換 worktree 重啟 ommd；權限模式由 lead 決定），交接單 `handoff/<TaskID>-swe-ommd.md`。ommd 不被 herdr 辨識為 agent：送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。**換版**（使用者 2026-12-05）：新版 ommd 部署 PASS 時，`deploy-ommd.sh` 自動執行 `scripts/swe-ommd-reload.sh`——swe-ommd 不論是否正在工作都直接換版（工作中以 Ctrl+C 結束，已完成的步驟保留在 session），以同一個 session id 重啟新版並提示從中斷處繼續（pump 規則 12 備援），lead 不必手動處理。腳本只接受 `oh-my-moda-wt/<TaskID>-swe-ommd` worktree（不在 main／develop 開工）。使用者在 swe-ommd tab 另開監控 pane（`scripts/ommd-watch-start.sh <pane>`，handoff/OMMD-WATCH-monitor.md），把 swe-ommd 遇到的問題交 pm／lead。
 
 ## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
 
@@ -48,7 +48,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 ## Role Handoff Interfaces
 
 ### Multi-Instance Roles (swe)
-1. **2026-12-05 起 swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**（使用者 2026-12-05：「dev-N 純改 code，與 cargo check 後，就給適合的合併，由該角色做合併後測試」）。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
+1. **2026-12-05 起 swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**（使用者 2026-12-05：「dev-N 純改 code，與 cargo check 後，就給適合的合併，由該角色做合併後測試」）。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 4（2026-12-06 由 2 改 4）。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例同一時間只處理一個 Task ID。生命週期（使用者 2026-12-05）：改 code＋`cargo check` → 交合併單 → **等批次結果**（wait，不做別的）→ FAIL：platform 的 verify-fail 由推進器**退回同一個 dev-N 修**（fix），修完重交合併單 → PASS：合入 develop 後，backlog 有 Pending 時 lead 把下一個任務派給它（收下一輪），沒有 Pending 或 30 分鐘（`SWE_IDLE_CLOSE`）內沒接到新任務，推進器判定 close 關 tab。
 3. 測試與 QA 由 platform 在合併時執行，並留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷，或 platform 驗證 FAIL 退回時，lead 指派新 swe-N 接續同一個分支與 worktree，並附原 Task ID 與分支名。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
@@ -79,7 +79,7 @@ flowchart LR
    - 合併單 `handoff/<TaskID>-merge-platform.md`（絕對路徑），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行真實輸出、`git -C <worktree> log --oneline develop..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。
    - **不 prompt platform**：合併單由推進器收集，定期開批次（第 4 點）。寫完合併單後 dev-N 進入 wait：不改分支、不移除 worktree、不刪分支（platform 要用），等批次結果（見 Multi-Instance 第 2 點）。
 4. **platform 批次驗證**（使用者 2026-12-05：「platform 並非一個測一個分支，而是收集一段時間的版本後做測試，有問題 feedback，沒問題就再接下一輪」）：
-   - **開一輪**：推進器（規則 10）在「沒有進行中的批次」且「有待驗證的合併單」時，以下**任一成立**就開始：①已收集一段時間（最舊一張已等 30 分鐘，`BATCH_WAIT`）；②目前沒有 dev-N 在工作（沒有 dev-N 處於開發、交合併單、修正階段）。寫 `handoff/BATCH-<id>-platform.md`（列出本輪所有合併單、分支、worktree 與步驟）並推 platform。一次只有一輪。
+   - **開一輪**：推進器（規則 10）在「沒有進行中的批次」且「有待驗證的合併單」時，以下**任一成立**就開始：①已收集一段時間（最舊一張已等 10 分鐘，`BATCH_WAIT`，使用者 2026-12-06 由 30 分改 10 分）；②目前沒有 dev-N 在工作（沒有 dev-N 處於開發、交合併單、修正階段）。寫 `handoff/BATCH-<id>-platform.md`（列出本輪所有合併單、分支、worktree 與步驟）並推 platform。一次只有一輪。
    - **合併**：`git worktree add -b batch-<id> /home/ubuntu/Workspace/oh-my-moda-wt/batch-<id> develop`，依序 `merge --no-ff` 各任務分支；衝突的任務 `merge --abort`，記 FAIL 並跳過。
    - **測試**：在批次 worktree 一次 `cargo build --workspace`、`cargo test --workspace`，再依各合併單的驗收條件逐項實測。
    - **有問題 → feedback**：判斷是哪個任務造成的，對該任務寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；排除 FAIL 的任務重建批次再測一次；仍失敗或無法歸因 → 整批 FAIL。推進器把 verify-fail 退回原 dev-N 修（原 dev-N 已不在才推 lead 派新 swe 接續同一分支），修完重交合併單，進入下一輪。
@@ -97,7 +97,7 @@ flowchart LR
 
 ### Lead（單一實例）
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
-2. swe-N 編號全域遞增、不重用；同時存在上限 2，建立前先數現有 tab，已達 2 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+2. swe-N 編號全域遞增、不重用；同時存在上限 4，建立前先數現有 tab，已達 4 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
