@@ -18,7 +18,7 @@
 | `Usage: claude [options] [command] [prompt]`（位置參數即 prompt） | `ommd "什麼問題"` → `error: unrecognized subcommand '什麼問題'`；bare `ommd` 印 `Hello, moda!` + help 後退出（非 TTY 與 `script -qec` pty 皆實測）；usage 列 `ommd [OPTIONS] [COMMAND]`、執行檔名顯示 `oh-my-moda-cli` | ❌ | BOOT-1 補充（PARITY 範圍）；REQ-012（AC-012-01 語意不符） |
 | `-p, --print` boolean，搭配位置 prompt 非互動印出後退出；`--output-format text/json/stream-json` | `--print <PRINT>` 為**必帶值**旗標（`ommd --print "What is 2+2?"` 實測輸出 `4`）；無 `--output-format` 旗標 | 🟡 | REQ-012（實作與 AC-012-03 不符） |
 | `-c, --continue`、`-r, --resume [value]`：續接最近／指定 session | 無此旗標；僅有 `--session-id <UUID>`（見 §9） | ❌ | REQ-010 |
-| `--model <model>`、`--fallback-model`、`--effort`、`--max-budget-usd` | 有 `--model`；`--fallback-model`／`--effort`／`--max-budget-usd` 不存在 | 🟡 | REQ-013、REQ-029、BOOT-1b（已部署） |
+| `--model <model>`、`--fallback-model`、`--effort`、`--max-budget-usd` | 有 `--model`；`--fallback-model`／`--effort`／`--max-budget-usd` 不存在 | 🟡 | REQ-013、REQ-029（`--fallback-model`）、BOOT-1b（已部署）；`--effort` 改由 REQ-179 對照（取代 REQ-029 對 `--effort` 之範圍，2026-12-05） |
 | `--version` → `2.1.337 (Claude Code)` | `--version` → `oh-my-moda-cli 0.1.0`（可用，但字串與平台命名不符 Claude Code 格式） | 🟡 | BOOT-1 補充（Usage/品牌字串） |
 | `--help` exit 0 | `--help` exit 0，內容完整 | ✅ | — |
 | 子命令：`mcp`、`plugin\|plugins`、`agents`、`auth`、`doctor`、`update\|upgrade`、`agents`、`import`、`setup-token`、`accept-program`、`install`、`purge`、`auto-mode`、`ultrareview`、`gateway`、`assistant`、`attach`（背景 session） | ommd 子命令僅：`forward-subagent`、`agent-prompt`、`subagent`、`instance`、`session`、`memory`、`help`；無 `mcp`／`plugin`／`agents`／`auth`／`doctor`／`update` | ❌ | REQ-005（MCP 子命令）、REQ-063（plugin）、P1/P2；`auth` 屬 moda 平台可列例外但**未經 PM 核准** |
@@ -86,6 +86,7 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 | `settings.local.json` 不進 git（gitignore 慣例） | 不適用（無此機制） | ❌ | REQ-011 |
 | 環境變數展開（`${VAR}` in settings） | 未知／無證據 | ❌ | REQ-011 |
 | ommd 自身旗標（如 `--safe-mode`、`--strict-mcp-config`） | 存在，但語意不同於 CC settings | 🟡 | moda 擴充 |
+| effort 相關 settings 鍵（`effortLevel`／`modelSettings`／`maxEffortLevel`；Any file；managed 可設上限、跨檔取最低） | 不存在 | ❌ | REQ-179 |
 
 ## 8) CLAUDE.md / memory
 
@@ -164,7 +165,8 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 |---|---|---|---|
 | `--model`（別名如 `sonnet`/`opus`/full ID） | **可用**（BOOT-1b 已部署）；`--list-models` 實測列出 4 個 moda 端點模型：`NVIDIA-Nemotron-3-Super-120B-A12B`、`gpt-oss-120b`、`Mistral-Large-3-675B-Instruct-2512`、`gemma-4-31B-it` | 🟡（可用但非 CC 別名體系；moda 端點屬平台特例，需 PM 核准記錄） | REQ-013／REQ-022／REQ-029；BOOT-1b |
 | `/model` 互動切換（本 session 內） | 不存在（無互動） | ❌ | REQ-013 |
-| `--fallback-model`、`--effort`、fast mode | 不存在 | ❌ | REQ-029 |
+| `--fallback-model`、fast mode | 不存在 | ❌ | REQ-029 |
+| `--effort`、`CLAUDE_CODE_EFFORT_LEVEL`、`/effort`，settings `effortLevel`／`modelSettings`／`maxEffortLevel`（effort 控制） | 不存在 | ❌ | REQ-179 |
 | `--betas`、`--append-system-prompt`、`--system-prompt` | `--append-system-prompt` 存在；`--system-prompt`／`--betas` 不存在 | 🟡 | REQ-022 |
 | 模型來源：Anthropic 直連 | moda 端點（平台特例，產品原則允許，須 PM 核准備註） | 🟡 | 平台特例 |
 

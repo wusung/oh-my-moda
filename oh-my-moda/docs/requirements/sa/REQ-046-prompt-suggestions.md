@@ -1,40 +1,49 @@
 # 功能描述
---prompt-suggestions [value] 選項允許用戶開啟或關閉提示建議功能。在 print/SDK 模式下，此功能會為下一個用戶輸入提供建議。
+`--prompt-suggestions [value]` 選項允許使用者開啟或關閉提示建議。v1 範圍（2026-12-05 PM 裁決縮小）：**flag 解析＋互動模式的靜態常見建議清單＋`false` 關閉**。
 
-# Claude Code 行為（含來源）
-當指定 `--prompt-suggestions [value]` 時，Claude Code 會根據給定的值來開啟或關閉提示建議功能。在 print/SDK 模式下，此功能會分析當前上下文並提供下一個用戶輸入的建議，類似於自動完成功能。【來源: claude --help】{: .claude-help}
+# 範圍變更聲明（2026-12-05，PM 裁決）
+原 REQ 涵蓋 FR-01～FR-04。驗收（`docs/acceptance/SA-046.md`，2026-12-05）判定：
+- FR-02（print/SDK 模式依上下文輸出建議）：未實作，且 print 模式輸出建議會污染 stdout → **移除**（print 路徑「不輸出」改為規格要求）。
+- FR-03（依會話狀態／最近命令／代碼上下文的上下文感知建議）：**移出本 REQ**，移入新 REQ（互動輸入層）。
+- FR-04（Tab 接受建議）：**移出本 REQ**，併入同一新 REQ。
+- NFR-02（上下文不足時降級）：隨 FR-03 一併移出新 REQ；v1 為靜態清單，無上下文可言。
+
+# Claude Code 行為（含來源，供上下文對照，非 v1 規格）
+Claude Code 的 prompt suggestions 為上下文感知：模型每次回應後以背景請求（同一模型，重用 prompt cache）產生下一個使用者輸入建議；顯示為灰字；`Tab` 或 `→` 放入輸入框；開始輸入即關閉；plan 模式、冷 cache、用量上限附近不產生；可經 `promptSuggestionEnabled` 設定或 `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` 關閉；print 模式預設不產生，`-p --output-format stream-json --verbose --prompt-suggestions` 時發出 `prompt_suggestion` 訊息。【來源: https://code.claude.com/docs/en/interactive-mode.md（Prompt suggestions 節，2026-12-05 讀取）；https://code.claude.com/docs/en/cli-reference（`--prompt-suggestions`，2026-12-05 讀取）】
+
+**v1 與 CC 的刻意差異**：v1 為靜態清單、無上下文分析、無背景模型請求、無 Tab 接受；與 CC 同名旗標僅語義部分對齊（見開放問題）。完整對齊由新 REQ（FR-03/04 落點）承接。
 
 # 使用者故事
-作為一個想要提高效率的開發者，我希望 Claude Code 能夠根據當前的對話和代碼上下文提供智慧的輸入建議，這樣我就可以更快速地編寫命令或代碼，減少打字量和減少錯誤。
+作為一個想要加速輸入的開發者，我希望能開關提示建議功能，並在互動模式看到常見指令的建議清單，這樣我不必記憶所有指令。
 
 # 功能需求 (FR)
-FR-046-01: 系統必須接受 `--prompt-suggestions` 選項，可選地跟隨值來開啟或關閉功能
-FR-046-02: 當功能開啟且在 print/SDK 模式時，系統必須分析當前上下文並提供下一個用戶輸入的建議
-FR-046-03: 建議應該基於當前會話的狀態、最近的命令或代碼上下文
-FR-046-04: 系統必須允許用戶通過鍵盤快捷鍵接受建議
+- FR-046-01: 系統必須接受 `--prompt-suggestions <value>` 選項，`value` 為 `true|false`（預設 `true`）；非法值解析失敗（exit 2）；`--help` 列出此旗標。
+- FR-046-02: 互動模式且功能開啟時，系統於每個互動提示處印出**固定（靜態、與上下文無關）的常見建議清單**（現行實作：`/help`、`/exit`、`/clear`、`/config`、`What is the status of my task?`、`Show me the recent changes`）；`--prompt-suggestions false` 時不印出。
+- FR-046-03: print/SDK 模式（`-p`）**任何情況下不得輸出建議內容**（僅旗標解析生效）；建議輸出不得進入 `-p` 的 stdout。
 
 # 非功能需求
-NFR-046-01: 提示建議的生成不應該顯著增加響應時間
-NFR-046-02: 功能應該適當處理沒有足夠上下文時的情況（提供空建議或常見建議）
-NFR-046-03: 建議不應該包含敏感資訊或破壞安全性的內容
+- NFR-046-01: 建議清單為靜態，產生成本 O(1)，不得增加回應時間、不得發起額外模型請求。
+- NFR-046-03: 建議內容不得包含敏感資訊（現行靜態清單為公開指令，天然符合）。
+
+# 非目標（本 REQ 不做）
+- 上下文感知建議、Tab 接受、背景模型請求、`prompt_suggestion` stream-json 訊息（移交互動輸入層 REQ）。
+- CC 的開關體系（`promptSuggestionEnabled`、`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION`）（移交互動輸入層 REQ）。
 
 # 驗收條件（可測試）
-AC-046-01: 執行 `claude --prompt-suggestions --print "test"` 時，系統應該開啟提示建議功能
-AC-046-02: 執行 `claude --prompt-suggestions false --print "test"` 時，系統應該關閉提示建議功能
-AC-046-03: 在適當的上下文下，系統應該提供有意義的輸入建議（例如，在輸入 "claude " 後建議常見選項）
-AC-046-04: 系統應該允許使用鍵盤快捷鍵（如 Tab 鍵）來接受建議
+- AC-046-01: `ommd --help` 列出 `--prompt-suggestions <VALUE>`（possible values: true, false，default: true）；`ommd --prompt-suggestions`（缺值）→ 解析錯誤，exit 2。
+- AC-046-02: 互動模式（PTY、stdin EOF）`--prompt-suggestions true` → 輸出 `Suggestions:` 區塊與靜態清單；`--prompt-suggestions false` → 無 `Suggestions:` 區塊，直接進入提示並正常結束。
+- AC-046-03: `-p "test" --prompt-suggestions true`（含 `--output-format stream-json`）→ stdout 無任何建議輸出（無 `Suggestions:`、無 `prompt_suggestion` 訊息）。
+- AC-046-04: `--prompt-suggestions maybe` → 解析錯誤，exit 2（possible values 校驗）。
 
 # 相依
-- 上下文分析系統（必須能夠理解當前會話狀態）
-- 建議生成演算法（必須能夠根據上下文生成相關建議）
-- 輸入處理系統（必須能夠顯示和接受建議）
+- 無外部相依；實作已存在（`crates/oh-my-moda-agent/src/agent.rs` 靜態清單；旗標於 CLI 解析層）。
 
 # 建議里程碑
-M2 - 這是一個用戶體驗增強特性，建議在核心功能穩定後添加
+M2（已交付、部署中；本次為範圍修訂，不新增實作）。
 
 # 開放問題
-- 建議應該基於什麼樣的上下文來生成？
-- 應該使用什麼樣的演算法或模型來生成建議？
-- 建議應該如何排序和優先級？
-- 是否應該允許用戶通過配置自定義建議來源？
-- 在不同的輸入模式（互動、print、SDK）下，這個功能應該如何表現？
+- 無（原開放問題隨 FR-03/04 移入新 REQ）。
+
+# 變更紀錄
+- 2026-12-05：初版。
+- 2026-12-05：依 PM 裁決（commit 8920aa3）縮小範圍：移除 FR-02（print/SDK 上下文建議）；FR-03（上下文感知）、FR-04（Tab 接受）、原 NFR-02 移入新 REQ（互動輸入層 prompt suggestions）；AC 重寫為 v1 可測試條目；v1 與 CC 行為差異明列於上。驗收仍以 `docs/acceptance/SA-046.md` 判定；本修訂使 AC-01（print 不輸出之規格化）、AC-02、靜態清單三項成為可通過項。

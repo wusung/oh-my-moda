@@ -25,7 +25,7 @@ FR-012-03: 系統必須接受 `--output-format <text|json|stream-json>`（預設
   - `json`：單一 JSON 物件（非 JSONL），至少含 `result`（最終文字）、`session_id`、`is_error`、`subtype`、`num_turns`、`duration_ms`、`total_cost_usd`、`usage`（含 `input_tokens`／`output_tokens`）；`jq -e .` 必須可解析。
   - `stream-json`：JSONL（每行一個 JSON 物件），事件序列規格見「stream-json 事件規格」節。
 FR-012-04: 在非互動模式下，系統必須跳過工作區信任對話及一切需要 stdin 的互動提示；stdin 不可用時不得阻塞（見 AC-012-03）。
-FR-012-05: 非互動模式必須可被子程序／hook 偵測（例如注入環境變數 `OMMD_NONINTERACTIVE=1`），以便 hook 與腳本分支處理。
+FR-012-05: 非互動模式必須可被子程序／hook 偵測（注入環境變數 `OMD_NONINTERACTIVE=1`），以便 hook 與腳本分支處理。
 FR-012-06: `--include-partial-messages`：僅與 `--output-format stream-json` 併用有效；啟用時於完整訊息事件之外，額外輸出 `stream_event` 事件（內含原始 API 串流事件，含 `content_block_delta` 的 `text_delta` 增量文字）。與 `text` 或 `json` 併用時，系統必須以 exit 2 並於 stderr 輸出明確錯誤（如 `--include-partial-messages requires --output-format stream-json`），不得靜默忽略。
 FR-012-07: `stream-json` 的事件序列必須為：`system`（`subtype: init`，首行且唯一）→ 零或多個 `assistant`／`user`／`stream_event` → `result`（最終行且唯一）；result 之後不得再有任何輸出行。
 FR-012-08: 消費者容錯：消費端須容忍未知 `type` 與未知欄位（向前相容）；但生產端不得省略本 REQ 規定的必備欄位。
@@ -75,7 +75,7 @@ NFR-012-06: `--output-format json` 的輸出必須是單一 JSON 物件（可整
 AC-012-01: `ommd -p "hello"` 印出回應並退出、無互動提示；`ommd -p --verbose "hello"` 旗標不吞位置參數（視實際旗標集而定，核心：旗標與位置參數可任意交錯）。
 AC-012-02: `ommd -p --output-format json "1+1=?"` → stdout 為單一 JSON 物件；`… | jq -e '.result and .session_id and .usage'` 通過；`is_error=false`；exit 0。
 AC-012-03: 在無 TTY（`</dev/null`）且未設定任何互動環境時執行 `ommd -p "hi"`，5 秒內退出、無信任/權限互動提示（以 pty 與非 pty 兩種方式驗證 data 流不含提示字串）；原「跳過工作區信任對話」條款併入本條。
-AC-012-04: hooks/腳本可由環境偵測非互動模式（如 `OMMD_NONINTERACTIVE=1` 存在）；名稱待 PM 確認後定稿。
+AC-012-04: hooks/腳本可由環境偵測非互動模式（`OMD_NONINTERACTIVE=1` 存在）；名稱已定案（2026-12-05 PM 回補裁決，見 handoff/SA-165-ruling-ack-reply.md §REQ-012：與實作及 `OMD_SETTINGS_FILE`／`OMD_MANAGED_SETTINGS_FILE` 前綴一致）。
 AC-012-05: `ommd --help` 正常印出幫助並 exit 0（非互動情境下不卡住）。
 AC-012-06: `ommd -p --output-format stream-json "hi"` → 每行可被 `jq -c .` 解析；首行 `type=system,subtype=init`；末行 `type=result` 且為唯一 result；全部行序列符合「system → (assistant|user|stream_event)* → result」。
 AC-012-07: `ommd -p --output-format stream-json --include-partial-messages "hi"` → 出現至少一個 `stream_event` 且其 `event.type` 為 `content_block_delta`、`event.delta.type` 為 `text_delta`；與 `--output-format text --include-partial-messages` 併用 → exit 2 且 stderr 含 `--include-partial-messages requires --output-format stream-json`。
@@ -94,14 +94,22 @@ AC-012-10: `--output-format yaml`（非法值）→ stderr 列出合法值、exi
 # 建議里程碑
 M0 - 基礎運行模式；Redo 後的遷移（方案 A）建議隨下一個 minor 部署，與 BOOT 系列解耦。
 
+# 已知限制（SA-012，2026-12-05 PM 回補）
+以下為 SA-012 已知、已確認的限制，定位為**已知限制、非驗收阻塞**：
+- `total_cost_usd` 恆為 `0.0`（計費資料來源未落地）。
+- `cache_*_input_tokens` 恆為 `0`（cache token 計數未落地）。
+- `duration_api_ms == duration_ms`（API 耗時與總耗時未區分）。
+計費／計數來源待 REQ-120／OTel 落地後修正；在此之前 `--output-format json`／`stream-json` 之上述欄位不可用於計費或用量對帳。驗收以 `OMD_NONINTERACTIVE` 實測為準；本節不影響 SA-012 驗收。
+
 # 開放問題
 - 遷移方案 A／B／C 由 PM 裁決（本 REQ 建議 A）。
 - json 單一物件的確切欄位集需以 `claude -p --output-format json` 實測樣本校準（尤其 `total_cost_usd`、`num_turns`、`usage` 子欄位）。
 - stream-json 是否需 `--replay-user-messages` 之類的對稱旗標；`--include-hook-events` 屬 REQ-040 範圍，不在此。
 - `--json-schema`（結構化輸出驗證）與 `--input-format stream-json`：獨立缺口，另立 REQ。
-- `OMMD_NONINTERACTIVE` 環境變數名稱與是否寫入文件承諾。
+- ~~`OMMD_NONINTERACTIVE` 環境變數名稱~~（已結案：`OMD_NONINTERACTIVE`，2026-12-05 PM 回補裁決，見 handoff/SA-165-ruling-ack-reply.md §REQ-012）。
 - 方案 A 的 deprecated 移除時點（下一個 minor？或兩個 minor？）。
 - 錯誤 subtype 列舉（`error_max_turns` 等）對 ommd 的對映。
 
 ---
 2026-12-05 SA-012 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
+2026-12-05 REQ-012 回補（PM 裁決 SA-165-ruling-ack-reply §REQ-012；BOOT-PROBE bcda9a3 裁決 §4）：`OMMD_NONINTERACTIVE` 回補為 `OMD_NONINTERACTIVE`（FR-012-05、AC-012-04、開放問題命名題）；新增「已知限制」節（total_cost_usd 恆 0.0、cache_*_input_tokens 恆 0、duration_api_ms == duration_ms；計費／計數來源待 REQ-120／OTel 落地；定位為已知限制、非驗收阻塞）；驗收以 `OMD_NONINTERACTIVE` 實測為準，本回補不影響 SA-012 驗收。

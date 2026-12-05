@@ -51,4 +51,6 @@ echo "$v；sha256 $sha"
 printf '\n## %s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n' "$now" "$hash" "$*" "$name $v" "$sha" >> $ROOT/DEPLOYMENTS.md
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
 git -C $ROOT tag -f "deploy-$(date +%Y%m%d-%H%M)-$hash" "$hash" >/dev/null
+# 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
+setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash"

@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # 第 3 層：安全網輪詢（由 coordinator-watch.sh 每 30 分鐘呼叫）。
-# 負責：空殼 pane 啟動 moda、blocked 記錄（不自動回答）、swe-N 閒置以事實核對（swe_facts）決定提示本人／關 tab／通知 lead、主 tree detached HEAD 自動接回、
+# 負責：空殼 pane 啟動 moda、權限模式非 bypass 時重啟恢復、blocked 記錄（不自動回答）、swe-N 閒置以事實核對（swe_facts）決定提示本人／關 tab／通知 lead、主 tree detached HEAD 自動接回、
 #       常駐角色的 watch-idle 程序掛掉時代為提示。
 # 規則：同一 pane 連續 2 次巡檢都是 idle/done 才提示一次，恢復 working 後重新計數。
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 STATE=$COORD/.patrol-state
 touch "$STATE"
+
 
 tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.label)"')
 panes=$(herdr pane list --workspace $WS)
@@ -16,11 +17,15 @@ while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
+  if [ "$agent" = null ] && [ -f "$COORD/.ommd-tab-$label" ]; then
+    st=$(ommd_status "$pane"); [ "$st" = none ] && log patrol "$label $pane ommd 已結束、回到 shell（不自動重啟，交 lead 處理）"; continue
+  fi
   if [ "$agent" = null ]; then
     log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
   fi
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
   if [ "$st" != idle ] && [ "$st" != "done" ]; then continue; fi
+  bash "$(dirname "$0")/bypass-guard.sh" "$label" "$pane" && continue   # 備援；即時處理在 event-watch.sh
   continue   # 閒置推進改由 pump.sh 依事實處理（swe-N、lead、pm、sa），巡邏只負責空殼／blocked／上限／主 tree／稽核
   if [ -n "${RESIDENT[$label]:-}" ] && pgrep -f "watch-idle\.sh $label\$" >/dev/null; then continue; fi
   prev=$(awk -v p="$pane" '$1==p{print $2}' "$STATE")
@@ -30,7 +35,7 @@ while IFS=$'\t' read -r tab label; do
     IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
     if [ "$stage" = done ]; then
       herdr tab close "$tab" >/dev/null 2>&1 && log patrol "$label $id 事實核對完工 → tab close" \
-        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 merge、已清理、platform 已收到 release，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
+        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 commit 並交合併單給 platform，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
     elif [ "$stage" = unknown ]; then
       herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）idle，狀態無法判定：$fact 請查明並處理。$NS" >/dev/null 2>&1 && log patrol "$label $id unknown → 通知 lead"
     else
