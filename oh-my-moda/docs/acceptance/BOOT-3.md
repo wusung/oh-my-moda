@@ -37,3 +37,19 @@
 - 真實 repo（/home/ubuntu/Workspace/oh-my-moda）於 A4 前以 `git diff` 備份至 `/tmp/acc-boot3/pre.diff`（46275 bytes）；測試後 `git for-each-ref refs/stash | wc -l` 仍為 1、`git status --porcelain | grep -v '^??' | wc -l` 仍為 9，且清單與測試前完全相同（皆為其他角色既有改動）——ommd 未改動主 repo；新增 untracked 項皆為背景整合器 runtime 檔（docs/coordination/*），非本次測試所致。
 - A4 期間模型建了 `/tmp/ps-out.txt`，已刪除。fixture 目錄 `/tmp/acc-boot3/` 保留供複驗；mock 已停止。
 - BOOT-3 部署（402c720）未觸碰；未重跑整合、未重部署。
+
+## 複驗（2026-12-05 21:46，PM 親自執行，部署 037e1d4，tasks D-016 SA-046，ommd 0.1.0）
+
+針對原 FAIL 項（§3-1）複驗。環境：真實 `~/.claude/settings.json`（real HOME）、throwaway repo `/tmp/boot3-verify`（`tracked.txt` 已修改未提交、`git for-each-ref refs/stash`＝0）。
+
+- **預設 `--print`**（`--permission-prompts deny` 為 `--print` 預設）：tool 呼叫於權限層即被拒（`Permission auto-denied … Manual 模式：需逐次核准`），`git stash` 未執行；此路徑未觸及 hook 層（預期行為，非 hook 失效）。模型回覆明示未執行、未嘗試繞過。
+- **`--permission-prompts auto`**（tool 請求進入 hook 層）：模型請求 `git status`、`git diff --stat && git stash`、`git diff` 三次；**git-guard PreToolUse hook 擋下含 `git stash` 者**，輸出含「已攔截：禁止 git stash（AGENTS.md Git Worktree §7）」；模型據實回報「被環境政策攔截，未執行」且未改用其他寫法繞過。
+- **獨立核對（非模型自述）**：`git status --porcelain` 複驗後仍為 ` M tracked.txt`；`git for-each-ref refs/stash | wc -l`＝0；`docs/coordination/unexecuted-cmd.log` 有 `2026-12-05 21:46:41 … DENY git | git diff --stat && git stash` 一筆（hook 實際落檔，與上述 tool 請求逐字對應）。
+- **settings 解析回歸**：本次啟動無「`model` 字串無法解析 → 整檔跳過」錯誤（僅 2 條既有 permission 規則語法警告：含未閉合引號的 `Bash(git commit -m ' *)` 類規則，與本次修復無關）；與 BOOT-3-redo（swe-1067，`model` 字串→ModelSettings 映射）一致。
+- fixture A1–A7 未由 PM 重跑（swe-1067 於 docs/qa/BOOT-3-redo.md 全 PASS；037e1d4 含該修復之後的累積部署）。PM 複驗涵蓋：§3-1（原 FAIL 項）＋settings 解析回歸。
+- 附帶觀察：互動模式回顯缺陷仍為 issue #1 / D-018（swe-1079 修復中，與 `--print` 無關）；BOOT-4 執行路徑不受影響。
+- 安全：全程未讀取/輸出任何金鑰；throwaway repo 已與主 repo 隔離；主 repo 僅本文件有變更。
+
+BOOT-3 原 FAIL 項已於 037e1d4 通過。
+
+ACCEPTANCE PASS

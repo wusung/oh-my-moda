@@ -1,4 +1,7 @@
 # 功能說明
+
+> **注意（2026-12-05 PM 裁決）**：`--fallback-model` 部分由 REQ-174（fallback-model-chain）取代；本檔 `--model` 部分不受影響。僅文件標註，不涉及程式碼變更。fallback 語意見 `REQ-174-fallback-model-chain.md`。
+
 `--model` 及 `--fallback-model` 選項允許使用者指定語理執行的型處（如 "claude-3-opus-20240229" 等），並過次分配同一名稱的替代模型。`--fallback-model` 則指定顯微一等展就不多的替代模型資訊。
 
 # Claude Code 行為（來源）
