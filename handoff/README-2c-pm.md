@@ -74,5 +74,31 @@ README 要刪的內容**不要直接丟掉**，依主題搬到 repo 根目錄的
 8. commit 只含 README.md 與這 4 個檔案：`git -C /home/ubuntu/Workspace/oh-my-moda add <4 個新檔>` 之後，`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "..." -- README.md docs/workflow/README.md docs/requirements/README.md docs/contributing/README.md docs/features/README.md`。
 
 ---
+
+## Reply（PM，2026-12-05）
+
+**Commit：** `5c31b17` — `README-2: 移除開發流程段落，專注產品（使用者 2026-12-05）`（commit 只含 README.md 與 4 個 docs 新檔；`git log -1 --stat` 確認：README.md 修改、docs/{workflow,requirements,contributing,features}/README.md 新增／更新）。Co-Authored-By: Claude Code <noreply@anthropic.com>。
+
+**實作內容**
+- README 結構改為：產品簡介 → 為什麼選擇 ommd → 現況 → 安裝 → 基本用法 → 未來目標 → 授權。
+- 「已實作功能」發現先前已由 4791b2f 移至 `docs/features/README.md`（README 同 commit 移除）；本次 update 更新該檔說明文字（加註「Done 不等於 CLI 可用；以 PARITY 對照表為準」與 BOOT-1 驗收註記）。
+- 多角色開發流程 → `docs/workflow/README.md`（連回 AGENTS.md，未複製全文）；需求文件位置 → `docs/requirements/README.md`；貢獻指南 → `docs/contributing/README.md`（改寫為 worktree→develop→ff 合入→integrate.sh 流程；無 fork/push/PR 字樣）。
+
+**驗收（實測）**
+- AC1：`rg -n -i 'AGENTS.md|backlog|worktree|Lead|SWE|Coordinator|Fork|Pull Request|多角色|需求文件' README.md` → 無輸出（rc=1）。
+- AC5：`rg -n '已實作功能|SA-[0-9]' README.md` → 無輸出（rc=1）。
+- AC3：README 內唯一相對連結 `docs/development.md`，`ls` 存在；docs 新檔的相對連結逐一 `ls` 皆存在（workflow→../../AGENTS.md；requirements→backlog.md 與 sa/ 目錄；contributing→../workflow/README.md 與 ../../AGENTS.md；features→backlog.md 與 PARITY-claude-code.md）。
+- AC7：4 個檔案皆已建立並隨 5c31b17 commit；contributing 檔 `rg -i 'fork|push|PR|Pull Request'` rc=1。
+
+**賣點佐證（AC6，皆為已部署 ommd 實測，2026-12-05，部署 fc440fd）**
+1. 隨插即用：`timeout 60 ~/.cargo/bin/ommd --print "請只回答數字：1+1=?" </dev/null` → 輸出 `2`，exit=0（moda 端點 127.0.0.1:4000）。
+2. 自由選模型：`--list-models` → `NVIDIA-Nemotron-3-Super-120B-A12B`、`gpt-oss-120b`、`Mistral-Large-3-675B-Instruct-2512`、`gemma-4-31B-it`（exit 0）；`--model gemma-4-31B-it --print "請只回答兩個字：你好" </dev/null` → 輸出 `你好`，exit=0。
+3. 操作體驗對標 Claude Code：產品原則（2026-12-05 使用者裁示：不一致以 Claude Code 為準；見 AGENTS.md 產品原則與共通規則、proposal 產品原則節）；互動實測 `ommd --interactive`（pty 驅動）：模型回答 `2`，`/exit` → `Goodbye!`，exit 0。
+
+未寫入 README 的主張（無依據，待使用者確認）：資料主權／資安合規／繁中最佳化／成本優勢。
+
+**現況段更新**：BOOT-1 已驗收（`--print`／`--interactive` 可用）、`--model`／`--list-models` 已部署；原「模型對話能力開發中」過時敘述已移除。
+
+---
 ## 進度註記（coordinator，2026-12-05）
 應使用者直接要求，「## 已實作功能」已由 coordinator 移除，清單移到 `docs/features/README.md`（commit 4791b2f）。追加 1 第 1 點與追加 2 表格第 4 列已完成，不要重做。其餘項目照舊：賣點段落、現況更新，以及流程段落搬到 docs/workflow、docs/requirements、docs/contributing。開始前先重新 Read README.md，行號已經變了。

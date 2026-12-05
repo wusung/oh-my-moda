@@ -11,6 +11,7 @@ This document describes the workflow for setting up and running agents across mu
 ## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
 
 - **對標 Claude Code**（使用者 2026-12-05）：ommd 與 Claude Code 行為不一致時，一律以 Claude Code 為目標，包括參數、預設互動、`-p` 語意、斜線命令、設定位置。既有 REQ 或實作與 Claude Code 衝突時，視為缺口。例外只限 moda 平台本身的需要（例：模型清單來自 moda 端點、moda 所有模型可選），須記錄理由並經 PM 核准。
+- **需求與技術細節由 PM／Lead 自行決定，不問使用者**（使用者 2026-12-05：「lead/pm 應該決定需求/技術細節，不是一直問我」）：需求範圍、開放問題（OQ）、相容策略、排序 → PM 裁決；技術做法、檔案處置、還原與否、gitignore、測試方式 → Lead 裁決。決定與理由寫在交接單 Reply 區，不列「待使用者裁決」。只有權限、破壞性且不可逆的操作（刪除使用者資料、改寫歷史、碰遠端）、資源上限、合約成本才上報使用者。
 - **模型由使用者決定**：各角色不以「換模型」作為解法上報。遇到幻覺時，用事實核對、拆小任務、每步附輸出處理。
 - **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。歷次事件見 `tasks/evidence-history.md`。
 - **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
@@ -36,7 +37,7 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 
 - **Lead (Architecture Lead)** is responsible for **decisions**: approving technical designs, standards, tool frameworks, and overall architectural direction.
 - **Implementation** is carried out by the respective specialist roles:
-  - **SWE** (Software Engineer): implements features, writes unit tests, performs peer review, fixes defects, maintains necessary documentation and change logs.
+  - **SWE** (Software Engineer): implements features, writes unit tests, performs peer review, fixes defects, maintains necessary documentation (changelog: platform, since 2026-12-05).
   - **Test** (Test Engineer): plans and executes testing, manages defects, provides test results, quality risk assessments, and acceptance support.
   - **Platform** (Platform/Deploy/Ops Engineer): maintains environments, CI/CD, configurations, version baselines; executes deployments and rollbacks; handles monitoring, backup/restore, and incident handling.
   - **QA** (Process and Quality Assurance Lead): maintains processes and templates; objectively audits processes and outputs; tracks non‑conformities, improvements, and training needs.
@@ -46,44 +47,48 @@ The lead ensures that all implementation adheres to the decided architecture and
 ## Role Handoff Interfaces
 
 ### Multi-Instance Roles (swe)
-1. **2026-12-03 起 swe-N 一人負責 開發＋測試＋QA，不再建立 test-N／qa-N agent。** swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
-2. 一個實例只處理一個 Task ID。完工（交付物已落檔、接收方回覆 Accepted）後，由指派者直接關閉該 tab（`herdr tab close <tab_id>`），不保留閒置實例。
-3. 測試與 QA 由 swe-N 自行執行，但必須留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷時，lead 重新指派新 swe-N，並附原 Task ID 與分支名。
+1. **2026-12-05 起 swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**（使用者 2026-12-05：「dev-N 純改 code，與 cargo check 後，就給適合的合併，由該角色做合併後測試」）。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 2。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
+2. 一個實例同一時間只處理一個 Task ID。生命週期（使用者 2026-12-05）：改 code＋`cargo check` → 交合併單 → **等批次結果**（wait，不做別的）→ FAIL：platform 的 verify-fail 由推進器**退回同一個 dev-N 修**（fix），修完重交合併單 → PASS：合入 develop 後，backlog 有 Pending 時 lead 把下一個任務派給它（收下一輪），沒有 Pending 或 30 分鐘（`SWE_IDLE_CLOSE`）內沒接到新任務，推進器判定 close 關 tab。
+3. 測試與 QA 由 platform 在合併時執行，並留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷，或 platform 驗證 FAIL 退回時，lead 指派新 swe-N 接續同一個分支與 worktree，並附原 Task ID 與分支名。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
 
-### Git Worktree Isolation（swe）與批次整合（2026-12-05 起）
-使用者 2026-12-05：「多個 dev-N 寫好後，先合到一個 develop WT，build 一個版本，測試成功後合回 upstream，不要分開做」。
+### Git Worktree Isolation（swe）、合併驗證（platform）與批次整合（2026-12-05 起）
+使用者 2026-12-05：「多個 dev-N 寫好後，先合到一個 develop WT，build 一個版本，測試成功後合回 upstream，不要分開做」；「調整為 dev-N 純改 code，與 cargo check 後，就給適合的合併，由該角色做合併後測試」（合併角色＝platform，QA 也由 platform 一併做）。
 
 ```mermaid
 flowchart LR
-  A[swe-N worktree<br/>從 develop 開分支] -->|自測＋QA 自審 PASS<br/>rebase develop、ff 合入| D[develop worktree<br/>oh-my-moda-wt/develop]
-  B[swe-M worktree] --> D
-  D -->|integrate.sh：build＋test 一次| G{PASS?}
-  G -->|是| M[main ff 到 develop<br/>deploy-ommd.sh 部署一次]
+  A[swe-N worktree<br/>從 develop 開分支<br/>改 code＋cargo check] -->|handoff/TaskID-merge-platform.md| Q[待驗證合併單]
+  B[swe-M] --> Q
+  Q -->|推進器收集一段時間<br/>開 BATCH-id-platform.md| P[platform 批次<br/>batch worktree 合併全部<br/>一次 build／test＋逐項驗收]
+  P -->|PASS 的任務：ff 合入| D[develop worktree]
+  P -->|FAIL 的任務| L1[handoff/TaskID-verify-fail.md<br/>退回原 dev-N 修，下一輪再驗]
+  D -->|platform：batch-done.sh → integrate.sh<br/>已測過不重測| G{PASS?}
+  G -->|是| M[main ff 到快照<br/>deploy-ommd.sh 部署一次]
   G -->|否| L[handoff/INTEGRATE-fail-hash.md → lead]
 ```
 
-1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）與 develop worktree（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`，只能做 ff 合入）。**swe 不合 main**：main 只由 `scripts/integrate.sh` 更新。
-2. 開工第一步從 **develop** 建立 worktree 與分支（命名：`<TaskID>-<label>`）：
+1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）與 develop worktree（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`）。**swe 不合併、不跑測試、不寫測試報告與 QA**；main 只由 `scripts/integrate.sh` 更新。
+2. 開工第一步：由 lead 從 **develop** 建立 worktree 與分支（命名 `<TaskID>-<label>`），再以該 worktree 為 cwd 開 swe tab（`herdr tab create --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>/oh-my-moda`）：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> develop
-   cd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
    ```
-   Received 回覆須附 worktree 路徑與分支名。commit 訊息必含 Task ID（整合與稽核以此辨識任務）。
-3. 所有改動與交付物（程式碼、測試、測試報告、QA 自審）在該 worktree 內完成並 commit 到自己的分支。
-4. **swe-N 自行連續完成 開發 → 測試 → QA → 合入 develop，中間不停**：
-   - 測試：`cargo build --workspace`、`cargo test --workspace` 與本任務驗收條件逐項驗證，結果寫入 worktree 內 `docs/test-reports/<TaskID>.md`（repo 根目錄或 `oh-my-moda/` 下皆可）。FAIL 則自行修正後重測。
-   - QA 自審：對照 REQ／交接單逐項檢查，寫入 worktree 內 `docs/qa/<TaskID>.md`（逐項 ✅/❌ 與證據）。有 ❌ 則回到開發。
-   - 合入 develop：兩份報告皆 PASS 且已 commit → `git rebase develop` → `cargo build --workspace` 通過 → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only <TaskID>-<label>`。
-   - **不寫 release 交接單、不找 platform**：build／test／合回 main／部署由整合流程批次做（第 6 點）。
-5. 合入 develop 後由該實例自行清理，再回報 Done（Done＝已合入 develop；之後的整合結果由推進器與 lead 處理）：
-   ```bash
-   git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label>
-   git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop branch -d <TaskID>-<label>
-   ```
-   tab 由推進器以事實核對（`swe_facts`：已合入 develop、worktree/分支已清理）後自動關閉。
-6. **批次整合（`scripts/integrate.sh`，推進器規則 1 自動在背景啟動）**：develop 有新程式碼，且沒有 swe 正在收尾（test/qa/merge 階段）或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
-   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
+   Received 回覆須附 worktree 路徑與分支名。commit 訊息必含 Task ID（整合與稽核以此辨識任務）。編輯一律用 worktree 下的絕對路徑（edit-guard 會擋下主 tree 的程式碼）。
+3. **swe-N 的工作：改程式碼（含單元測試程式碼）→ `cargo check --workspace` 通過 → commit 到自己的分支 → 寫合併單 → 交 platform**：
+   - `cargo check --workspace` 失敗就修到通過；不跑 `cargo build`／`cargo test`（交給 platform）。
+   - 合併單 `handoff/<TaskID>-merge-platform.md`（絕對路徑），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行真實輸出、`git -C <worktree> log --oneline develop..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。
+   - **不 prompt platform**：合併單由推進器收集，定期開批次（第 4 點）。寫完合併單後 dev-N 進入 wait：不改分支、不移除 worktree、不刪分支（platform 要用），等批次結果（見 Multi-Instance 第 2 點）。
+4. **platform 批次驗證**（使用者 2026-12-05：「platform 並非一個測一個分支，而是收集一段時間的版本後做測試，有問題 feedback，沒問題就再接下一輪」）：
+   - **開一輪**：推進器（規則 10）在「沒有進行中的批次」且「有待驗證的合併單」時，以下**任一成立**就開始：①已收集一段時間（最舊一張已等 30 分鐘，`BATCH_WAIT`）；②目前沒有 dev-N 在工作（沒有 dev-N 處於開發、交合併單、修正階段）。寫 `handoff/BATCH-<id>-platform.md`（列出本輪所有合併單、分支、worktree 與步驟）並推 platform。一次只有一輪。
+   - **合併**：`git worktree add -b batch-<id> /home/ubuntu/Workspace/oh-my-moda-wt/batch-<id> develop`，依序 `merge --no-ff` 各任務分支；衝突的任務 `merge --abort`，記 FAIL 並跳過。
+   - **測試**：在批次 worktree 一次 `cargo build --workspace`、`cargo test --workspace`，再依各合併單的驗收條件逐項實測。
+   - **有問題 → feedback**：判斷是哪個任務造成的，對該任務寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；排除 FAIL 的任務重建批次再測一次；仍失敗或無法歸因 → 整批 FAIL。推進器把 verify-fail 退回原 dev-N 修（原 dev-N 已不在才推 lead 派新 swe 接續同一分支），修完重交合併單，進入下一輪。
+   - **沒問題 → 合入**：為每個 PASS 任務寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md` 並 commit 到批次分支 → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only batch-<id>` → 移除各任務 worktree／分支與批次 worktree。
+   - **部署**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：記錄 develop 已由本批完整測過，再執行 integrate.sh 合回 main 並部署（程式碼與測過的相同時不重測）。
+   - **結束本輪**：寫批次報告 `docs/batches/<id>.md`（含部署結果）；有 PASS 任務時在 `docs/changelog.md` 最上方加一節 `## <日期> BATCH-<id>（部署 <hash>）`，每個 PASS 任務一行使用者看得到的變化；changelog 單純寫檔、不實測；另在 `docs/usage.md` 寫**使用方式教學**（逐步：輸入什麼、看到什麼，範例以已部署 ommd 在沙盒跑過）——changelog 與使用方式是兩份文件（使用者 2026-12-05：「changelog 交給 platform 在批次 PASS 時寫」「release 後，寫 changelog 與使用方式」「changelog 與使用方式是2件事」）；三檔一起 commit（main tree，只提交這三檔），通知 lead。部署 PASS 時另送 coordinator `【版本更新】`：部署 hash、deploy tag、任務、**changelog 本節全文**、教學段落與下載／安裝方式，coordinator 轉給使用者並帶使用者走一遍教學（使用者 2026-12-05：「寫 changelog 單純就寫檔並回給我。然後教學使用方式」）（使用者 2026-12-05：「提示給 coordinator 版本更新與下載方式」）。報告 commit 後推進器才會開下一輪；批次進行中推進器不自行啟動整合。
+   - platform 不修改程式碼（測試報告、QA、批次報告除外）。
+5. 任務在 develop 的完成定義＝platform 驗證 PASS 並 ff 合入 develop、worktree／分支已清理；之後由整合流程處理。
+6. **批次整合（`scripts/integrate.sh`；正常由 platform 批次 PASS 後以 `batch-done.sh` 呼叫，推進器規則 1 只在沒有批次時補啟動）**：develop 有新程式碼，且沒有進行中的 platform 批次、也沒有還在收集中的合併單，或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
+   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正，經 platform 批次驗證後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
    - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
    - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
@@ -96,6 +101,7 @@ flowchart LR
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄、merge 時機），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
 ### Platform 部署（單一實例，pane `wD:pZ`）
+0. **批次驗證與部署**（2026-12-05 起，Git Worktree §4）：platform 執行推進器開的 `handoff/BATCH-<id>-platform.md`，把累積的合併單一起合併、一次完整 build／test、逐項驗收、寫測試報告與 QA；FAIL 的任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回原 dev-N）；PASS 的任務 ff 合入 develop 後，執行 `scripts/batch-done.sh <id>` 部署；批次報告 `docs/batches/<id>.md`。
 1. 2026-12-05 起部署由 `scripts/integrate.sh` 在整合通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：整合腳本部署失敗後重試）只執行一個指令（Bash tool）：
    `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
    腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
@@ -109,7 +115,7 @@ flowchart LR
 | Role | Responsibilities (Do / Do Not) | Inputs (From Whom) | Outputs (Artifacts) | Definition of Done (DoD) |
 |------|--------------------------------|--------------------|---------------------|--------------------------|
 | **Lead** | **Do**: Define architecture, technical standards, risk assessment, tool/framework decisions, overall design; only responsible for decisions, decomposition, assignment, acceptance; do not directly produce deliverables (code, documents, tests); all deliverables are assigned via `herdr agent prompt` to the corresponding role.<br>**Do Not**: Write production code, perform detailed testing, manage CI pipelines. | From **PM**: approved proposals, scope, acceptance criteria.<br>From **User**: 技術異常、營運問題（§4.3）。 | Architecture diagrams, design documents, tool framework specs, decision records (Markdown). | Design reviewed and approved by PM; architecture documents stored in repo under `docs/architecture/`; decisions recorded with clear rationale. |
-| **SWE** | **Do**: Implement features per design, write unit & integration tests, perform peer review, fix defects, update docs/changelogs.<br>**Do Not**: Set architectural direction, define test strategies (that’s Test), manage releases/deploys (that’s Platform). | From **Lead**: design specs, tool/framework decisions.<br>From **PM**: refined requirements, user stories.<br>From **Test**: defect reports, test feedback. | Source code changes, unit test files, updated documentation, peer review comments, changelog entries. | Code passes all unit/integration tests, peer review approved, documentation updated, changes merged to main branch. |
+| **SWE** | **Do**: Implement features per design, write unit & integration tests, perform peer review, fix defects, update docs（changelog 自 2026-12-05 起由 platform 於批次 PASS 時寫）.<br>**Do Not**: Set architectural direction, define test strategies (that’s Test), manage releases/deploys (that’s Platform). | From **Lead**: design specs, tool/framework decisions.<br>From **PM**: refined requirements, user stories.<br>From **Test**: defect reports, test feedback. | Source code changes, unit test files, updated documentation, peer review comments, changelog entries. | Code passes all unit/integration tests, peer review approved, documentation updated, changes merged to main branch. |
 | **PM** | **Do**: 直接對接使用者的合約、成本、時程（§4.3）；write proposals, define scope & acceptance criteria, prioritize work, 維護 backlog（唯一登錄入口）。<br>**Do Not**: Design technical solutions, write code, execute tests；不撰寫業務需求／系統規格（SA）。 | From **User**: 合約、成本、時程。<br>From **SA**: REQ（含使用者直接提出的業務需求與功能規格）.<br>From **Lead**: feedback on feasibility, architectural impact. | Proposal documents (Markdown), requirement specs, priority backlog, acceptance criteria. | Proposal approved by Lead and Coordinator; requirements clearly documented and traceable. **Responsible for prioritizing and sorting the backlog.** |
 | **Test** | **Do**: Plan test strategy, write test cases, execute testing (manual/automated), track defects, provide test reports, assess quality risks.<br>**Do Not**: Define architecture, implement features, manage CI/CD pipelines. | From **Lead**: design specifics affecting testability.<br>From **SWE**: implementation to test, defect reports from SWE.<br>From **QA**: process guidelines. | Test plans, test cases, test execution logs, defect reports, test summary reports. | All planned tests executed, defects logged and tracked, test report signed off, exit criteria met. |
 | **Platform** | **Do**: Provision & maintain environments, CI/CD pipelines, configuration management, version baselines, deployment/rollback, monitoring, backup/restore, incident handling.<br>**Do Not**: Define product features, write application code, design test cases. | From **Lead**: infrastructure/ops requirements (e.g., tool needs).<br>From **SWE**: build artifacts, deployment scripts.<br>From **QA**: environment & process compliance needs. | CI/CD configuration files, environment provisioning scripts, deployment playbooks, monitoring alerts, runbooks, version tags. | Environments stable and versioned, pipelines green, deployments successful, monitoring in place, runbooks documented. |
@@ -127,7 +133,11 @@ flowchart LR
 | Lead → PM | Design decision impacting scope | Design decision record, updated architecture | PM updates proposal if needed |
 | Platform → swe-N | Environment ready / deploy result | Environment details, build/deploy/install 結果 | swe-N validates build |
 | SA → PM | 需求批次完成 | 更新的 proposal/backlog | PM updates proposal/backlog and replies to Lead |
-| swe-N → develop | swe 自測 PASS + QA 自審 PASS | 分支 ff 合入 develop、worktree 已清理 | 推進器以 `swe_facts` 核對後關 tab |
+| swe-N → Platform | 改完程式碼＋`cargo check --workspace` 通過並 commit | `handoff/<TaskID>-merge-platform.md`（分支、worktree、check 輸出、驗收條件） | 推進器以 `swe_facts` 核對後關 swe tab；合併單進入待驗證佇列 |
+| 推進器 → Platform | 待驗證合併單累積一段時間（或無 swe 在開發） | `handoff/BATCH-<id>-platform.md` | platform 執行一輪批次 |
+| Platform → develop | 批次中 PASS 的任務 | 測試報告、QA 報告、批次 ff 合入 develop、worktree 已清理、`docs/batches/<id>.md` | 推進器規則 1 觸發整合 |
+| Platform → dev-N | 批次中 FAIL 的任務 | `handoff/<TaskID>-verify-fail.md`（推進器推給原 dev-N；原 dev-N 不在才推 lead） | dev-N 修正後重交合併單，下一輪再驗 |
+| Platform → 部署 | 批次 PASS 並合入 develop | `scripts/batch-done.sh <id>` → integrate.sh 合回 main＋deploy-ommd.sh | Lead 標 Deployed；dev-N 收下一輪或 close |
 | integrate.sh → Lead | develop 批次整合 PASS／FAIL | PASS：main hash、本批 Task ID、`docs/integration/<hash>.md`；FAIL：`handoff/INTEGRATE-fail-<hash>.md` | Lead 標 Deployed／派 swe 修正 |
 | Coordinator ↔ All Roles | Any need for clarification or status update | Clarification request, status update, meeting notes | Respective role responds and updates artifact |
 | swe-N → Lead (defect) | Defect found during implementation | Defect report, reproduction steps | Lead assesses impact on design and directs fix |
@@ -139,10 +149,10 @@ flowchart LR
 1. **PM** 登錄 backlog（含 Source 欄）、writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design in its own worktree/branch.
-4. **SWE** tests it itself → writes `docs/test-reports/<TaskID>.md`; on FAIL fixes and retests.
-5. **SWE** self-audits QA → writes `docs/qa/<TaskID>.md`; on ❌ returns to step 3.
+4. **SWE** runs `cargo check --workspace`, commits, writes `handoff/<TaskID>-merge-platform.md` (queued; no direct prompt).
+5. **Platform** runs a batch (`handoff/BATCH-<id>-platform.md`) over all queued merge requests: merge together, build/test once, acceptance checks, `docs/test-reports/<TaskID>.md` + `docs/qa/<TaskID>.md`; FAIL tasks → `handoff/<TaskID>-verify-fail.md` → back to the same SWE (dev-N) → next batch; PASS → platform deploys via `scripts/batch-done.sh <id>`.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
-7. **SWE** rebase develop → ff 合入 develop worktree → 清理 worktree／分支（不合 main、不寫 release）。
+7. **Platform** 批次中 PASS 的任務 → 批次分支 ff 合入 develop worktree → 清理 worktree／分支（不合 main）→ `docs/batches/<id>.md`。
 8. **整合**（`scripts/integrate.sh`，推進器自動啟動）：develop 累積的多個任務一次 build＋test，PASS 才 fast-forward 合回 main 並部署一次；FAIL 交 lead（Git Worktree §6）。
 9. **PM 驗收**（§4.2 C）：DEPLOY PASS 後 PM 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
@@ -165,7 +175,7 @@ flowchart LR
   **Steps:** <編號步驟；每步寫明「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」，見 §4.1>
   **Notes:** <any additional info>
   ```
-- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。
+- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。交接單一律寫在專案根目錄 `handoff/`（寫到 `oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/` 會被 `path-typo-guard.sh` 擋下）；推進器每 5 分鐘自動 commit `handoff/` 頂層的新增／修改交接單，各角色不必自行 commit 交接單（2026-12-05）。
 - **Artifact Storage Convention:**
   - Design/architecture: `docs/architecture/`
   - Proposals/requirements: `docs/requirements/`
@@ -200,7 +210,7 @@ flowchart LR
 5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
 6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 7. **在主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：一律 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案絕對或相對路徑…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**——主 tree 同時有其他角色未完成的改動，整批提交會把別人的半成品帶走（2026-12-03 oh-my-odda 混入、2026-12-04 deploy 腳本改名被帶走又被 revert 皆因此）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
-8. **coordinator（wD:p12）只收兩種訊息**（使用者 2026-12-04）：①回答 coordinator 本人提出的問題，訊息以 `【回覆 coordinator】` 開頭；②需要使用者決策／資源（權限、破壞性操作、實例上限），以 `【上報使用者】` 開頭。進度、完工、驗收結果**只通知 lead 一次**，不得另送 coordinator（coordinator 以推進器的事實核對掌握進度）。PreToolUse hook `herdr-prompt-guard.sh` 會擋下其他送往 wD:p12 的 prompt；被擋時不要重送，直接結束本輪。
+8. **coordinator（wD:p12）只收三種訊息**（使用者 2026-12-04；③ 2026-12-05 新增）：①回答 coordinator 本人提出的問題，訊息以 `【回覆 coordinator】` 開頭；②需要使用者決策／資源（權限、破壞性操作、實例上限），以 `【上報使用者】` 開頭；③platform 批次部署 PASS 後的 `【版本更新】`（版本與下載方式）。進度、完工、驗收結果**只通知 lead 一次**，不得另送 coordinator（coordinator 以推進器的事實核對掌握進度）。PreToolUse hook `herdr-prompt-guard.sh` 會擋下其他送往 wD:p12 的 prompt；被擋時不要重送，直接結束本輪。
 
 ### 4.2 需求入口、變更控制、驗收、QA 抽審（依 CMMI REQM／RD／PPQA，2026-12-04 使用者核准）
 
@@ -259,8 +269,8 @@ flowchart LR
 - **PM**: `wD:pW`（tab `wD:tS`）
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
-- **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、推進器、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
-- **boot-test**（2026-12-05 使用者要求：常駐測試自舉可行性與差距，每次新部署用已部署 ommd 在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<hash>.md` 交 lead；交接單 `handoff/BOOT-PROBE-boottest.md`）: `wD:pCE`（tab `wD:tB0`）
+- **watchdog**（`scripts/coordinator-watch.sh` 常駐，2026-12-05 起事件觸發：herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（develop／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
+- **boot-test**（非常駐，2026-12-05 使用者要求）：測自舉可行性與差距。lead 收到 release（整合 PASS、部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-test-start.sh` 開 tab；它用已部署的 ommd，在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器（規則 9）自動關 tab。同一部署 hash 不重測。失敗由 lead 判斷（§4.3 技術異常）。交接單 `handoff/BOOT-PROBE-boottest.md`。
 - test-N／qa-N：2026-12-03 起停用，不應存在。
 
 ### 7. Stuck Agent Detection & Recovery
