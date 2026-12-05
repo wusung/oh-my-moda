@@ -1,6 +1,6 @@
 **Task ID:** USAGE-PROBE（使用教學實測）
 **From:** coordinator（使用者 2026-12-05：「自己跟 pane 互動測試就好」「有問題回報 pm/lead」「把這個測試開一個 boot-test 來跑」）
-**To:** boot-test
+**To:** qa（原 boot-test）
 **Background:** platform 寫的 ommd 使用教學 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md`（§1–§11）多段標示「未端到端實測」。你的工作：**照教學逐段實際操作已部署的 ommd**，確認每個步驟「輸入什麼、看到什麼」與教學一致；不一致或 ommd 有問題就回報。你不寫程式、不改 usage.md。
 
 **規則：**
@@ -26,7 +26,7 @@
 - `ommd-moda -r tut-a -p "剛剛的暗號？"` → 回答正確「藍鯨42」，但顯示 `Session: 00000000-0000-0000-0000-000000000001 (loaded)`：具名互動 session 的 id 疑為固定佔位值，多個 session 可能互相覆蓋。
 
 **補充 2（使用者 2026-12-05：「我手動開好了 herdr tab，boot-test 可以跟這個 tab 互動」）：**
-所有 ommd 操作改在使用者開好的 shell pane **wD:pDH**（同在 boot-test tab）執行，讓使用者看得到過程：
+所有 ommd 操作改在使用者開好的 shell pane **wD:pDH**（同在 qa tab）執行，讓使用者看得到過程：
 - 送指令：`herdr pane send-text wD:pDH "<指令>"` 再 `herdr pane send-keys wD:pDH enter`
 - 讀結果：`herdr pane read wD:pDH --source recent --lines 80`（互動模式要等回答出現再讀，可用 `herdr pane wait-output wD:pDH --match "<字串>" --timeout 120000`）
 - 第一步先在 wD:pDH `cd` 到你建的沙盒。互動模式直接在 wD:pDH 跑 `ommd-moda`，不用 script 模擬 pty。

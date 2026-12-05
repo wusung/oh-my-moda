@@ -1,7 +1,7 @@
 **Task ID:** BOOT-PROBE（每次 release 開一次：自舉可行性與差距測試）
 **From:** coordinator（使用者 2026-12-05：「派一個 tab 負責測試 自舉的可能性與差距」）
-**To:** boot-test（常駐 tab）
-**Assignee:** boot-test
+**To:** qa（原 boot-test，常駐 tab）
+**Assignee:** qa
 
 **Background:**
 - 目標：ommd 能取代 moda 做日常 coding（自舉）。計畫是 BOOT-1～4（backlog）。
@@ -41,7 +41,7 @@
    - 用一句話通知 lead（wD:pT）：`請看 <報告絕對路徑>（BOOT-PROBE <hash>：<結論>）`。
    - 新發現的缺陷（不在 BOOT／P0 已知清單內的）在報告中標「新」，由 lead 決定是否請 pm 登錄 defect。
 5. 本 tab 只跑**一輪**（使用者 2026-12-05：測完關 tab）。報告 commit、通知 lead 後，執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-sandbox.sh --clean` 清掉 7 天前的沙盒，然後結束本輪。不要自己關 tab，推進器確認報告已 commit 後會關。
-   - 下一輪由 lead 在 release（整合 PASS、部署完成）後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-test-start.sh` 重開。
+   - 下一輪由 lead 在 release（整合 PASS、部署完成）後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 重開。
    - 報告檔名的 `<hash>` 必須等於 `jq -r .hash ~/.local/state/oh-my-moda/deployed.json`，推進器以此判斷本輪已完成。
 
 **安全（必須遵守）：**

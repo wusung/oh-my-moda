@@ -13,7 +13,7 @@ tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.
 panes=$(herdr pane list --workspace $WS)
 : > "$STATE.new"
 while IFS=$'\t' read -r tab label; do
-  case "$label" in lead|pm|sa|swe-*|test-*|qa-*|qa|test|platform|boot-test) ;; *) continue ;; esac
+  case "$label" in lead|pm|sa|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
