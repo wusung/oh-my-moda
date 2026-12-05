@@ -20,3 +20,26 @@
 5. 有問題時各送一行（附報告路徑）：ommd 缺陷 → lead（wD:pT）；需求／排序相關 → pm（wD:pW）。貼回傳 JSON。報告 commit 後推進器自動關本 tab。
 
 **Notes：** 不要載入任何 skill；不用通知 coordinator；不要自行修程式或改 usage.md。
+
+**補充（coordinator 21:5x 在 pane 實測 §4，請複驗並寫進報告）：**
+- `ommd-moda --name tut-a`（互動）記住暗號後 `/exit`；同目錄 `ommd-moda -c -p "剛剛的暗號？"` → `Session: 3c9675e9-… (loaded)`、回「沒有暗號」：`-c` 未接續該目錄最近的互動 session。
+- `ommd-moda -r tut-a -p "剛剛的暗號？"` → 回答正確「藍鯨42」，但顯示 `Session: 00000000-0000-0000-0000-000000000001 (loaded)`：具名互動 session 的 id 疑為固定佔位值，多個 session 可能互相覆蓋。
+
+**補充 2（使用者 2026-12-05：「我手動開好了 herdr tab，boot-test 可以跟這個 tab 互動」）：**
+所有 ommd 操作改在使用者開好的 shell pane **wD:pDH**（同在 boot-test tab）執行，讓使用者看得到過程：
+- 送指令：`herdr pane send-text wD:pDH "<指令>"` 再 `herdr pane send-keys wD:pDH enter`
+- 讀結果：`herdr pane read wD:pDH --source recent --lines 80`（互動模式要等回答出現再讀，可用 `herdr pane wait-output wD:pDH --match "<字串>" --timeout 120000`）
+- 第一步先在 wD:pDH `cd` 到你建的沙盒。互動模式直接在 wD:pDH 跑 `ommd-moda`，不用 script 模擬 pty。
+- 不要在 wD:pDH 以外的 pane 送鍵；使用者可能同時在看或輸入，送之前先 read 確認是 shell 提示或 ommd 的 `>` 提示。
+
+**補充 3：第二階段——依 SA 需求做驗收測試（使用者 2026-12-05：「測完後，讓 boot-test 去讀 sa 的文件，做驗收測試。已完成的功能有符合 sa 要的」）**
+教學實測（§4–§10）做完後，**不要先 commit 教學報告**，直接接著做第二階段；最後兩份報告一起 commit（推進器在 docs/bootstrap/ 有新 commit 就會關 tab）。
+- 依據：SA 需求文件 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-*.md` 的驗收條件（AC-xxx），對照 backlog `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 狀態為 **Deployed** 或 **Done** 的項目。
+- 本輪範圍（依序，做到哪記到哪）：
+  1. 狀態 **Deployed**（尚未經 PM 驗收）的全部項目。
+  2. 自舉 P0 相關（PARITY §P0：預設互動／`-p`、工具迴圈、CLAUDE.md、hooks、session 續接、模型可選）對應的 REQ。
+  3. 狀態 Done 但 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<TaskID>.md` 不存在者，抽 5 項。
+- 每項：Read 對應 REQ，逐條 AC 用已部署的 ommd 在 wD:pDH（沙盒內）實測，記 ✅ 符合／❌ 不符合／⏭ 無法在 CLI 實測（說明原因），附真實輸出。不要讀程式碼下判斷，以實際行為為準。
+- Write `/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/accept-<部署hash>.md`：每項一節（TaskID、REQ 路徑、逐條 AC 結果），最後彙總不符合清單。
+- 一次 commit：`git -C /home/ubuntu/Workspace/oh-my-moda add <usage 報告> <accept 報告> && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "USAGE-PROBE＋ACCEPT: <hash>" -- <兩個報告>`。
+- 回報：不符合 SA 需求的項目 → pm（wD:pW，驗收與 Done 狀態由 PM 判定，可據此標 Redo）；ommd 缺陷 → lead（wD:pT）。各一行附報告路徑，貼回傳 JSON。
