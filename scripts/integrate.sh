@@ -88,6 +88,6 @@ if [[ "$last" != "DEPLOY PASS"* ]]; then
   fail "部署失敗：$last（已自動 --rollback：$(tail -1 "$OUT")）" "INTEGRATE-$m-deploy-fail.md" "main 已合回 $m（程式碼已通過測試，只有部署失敗）"
 fi
 
-notify_lead "pass-$m" "整合 PASS：develop @ $D（$summary）已合回 main $m 並部署。任務：${ids:-無}。請把這些任務在 backlog 標 Deployed（§4.2 C.1），報告 $RSDIR/$rep。"
+notify_lead "pass-$m" "整合 PASS：develop @ $D（$summary）已合回 main $m 並部署。任務：${ids:-無}。請把這些任務在 backlog 標 Deployed（§4.2 C.1），報告 $RSDIR/$rep。本批若含自舉相關（BOOT-*、PARITY P0）改動，請執行 bash $ROOT/scripts/boot-test-start.sh 重開 boot-test 做自舉測試（測完自動關 tab）。"
 log integrate "PASS $D → main $m，$last"
 echo "INTEGRATE PASS $m"
