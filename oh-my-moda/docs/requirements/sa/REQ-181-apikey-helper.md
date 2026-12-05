@@ -69,17 +69,17 @@ Claude Code 支援以 `apiKeyHelper` 設定鍵指定一個 shell 命令，在請
 - AC-181-08（trust）：helper 定義於 project settings、未取得 trust 前 —— 不執行 helper 且請求不帶憑證（或依 ommd trust 機制對應行為；見 OQ-4）。managed／user settings 來源不受此限。
 - AC-181-09（零回歸）：未設 helper 時，fake server 收到的請求 header 與現行版本逐位元組一致。
 - AC-181-10（文件）：`--help` 或 docs 出現 `apiKeyHelper` 與 `CLAUDE_CODE_API_KEY_HELPER_TTL_MS` 條目。
-- AC-181-11（JWT 預檢，若 OQ-5 裁決納入）：helper 輸出 exp 過期 JWT → 請求前自動重跑 helper。
+- AC-181-11（JWT 預檢）：helper 輸出 exp 過期 JWT → 請求前自動重跑 helper。（OQ-5 已由 PM 2026-12-05 裁決納入）
 
 # 開放問題
 
-- OQ-1（逾時與重試間隔）：helper 逾時建議 30 秒、三次嘗試間固定短間隔（約 100ms，不指數退避）；Lead 依實作證據裁決並記錄。
-- OQ-2（TTL 預設）：是否沿用 CC 的 5 分鐘？或對齊 moda token 常見生命週期？PM 裁決。
-- OQ-3（403 重跑）：CC 對直連與 gateway 皆以 401/403 觸發重跑；ommd 僅有「moda gateway 一種」，建議 401/403 皆重跑（無 SKIP_*_AUTH 變數）；PM 裁決。
-- OQ-4（workspace trust）：ommd 現無 CC 式 workspace trust 提示；helper 來自 project／project-local settings 時是否須限制（例如僅 managed／user 來源可設 helper，或沿用 ommd 既有 permission 確認流程）？此為安全邊界，需 Lead 裁決；未裁決前以 OQ 標記、不放行驗收。
-- OQ-5（JWT 預檢）：是否納入「輸出為 JWT 且 exp 已過 → 請求前重跑」（CC v2.1.246+ 行為）？建議納入（實作成本低）；PM 裁決。
-- OQ-6（`cmd`／Windows）：Windows 上以 `cmd /c` 執行 —— ommd 是否支援 Windows？若僅支援 unix，FR-181-02 的 cmd 分支可標為 N/A；Lead 確認。
-- OQ-7（managed 阻擋）：CC 的 `forceLoginMethod`／`forceLoginOrgUUID` 可在 managed settings 阻擋 `apiKeyHelper` 憑證；ommd 無此等鍵，本 REQ 不引入（註記為 CC 偏差，理由：moda 無 Anthropic 登入體系）；如需等價管控另案。
+- OQ-1（逾時與重試間隔）——**Lead 待裁決**。SA 建議值：helper 逾時 30 秒、三次嘗試間固定約 100ms（不指數退避）；由 Lead 依實作證據定案並記錄。
+- OQ-2（TTL 預設）：**PM 2026-12-05 裁決：沿用 CC 預設 5 分鐘**（SA-181）。
+- OQ-3（403 重跑）：**PM 2026-12-05 裁決：401 與 403 皆觸發 helper 重跑**（ommd 無 `CLAUDE_CODE_SKIP_*_AUTH` 變數，moda gateway 為唯一路徑）（SA-181）。
+- OQ-4（workspace trust）——**Lead 待裁決**。ommd 現無 CC 式 workspace trust 提示；helper 來自 project／project-local settings 時是否須限制（例如僅 managed／user 來源可設 helper，或沿用 ommd 既有 permission 確認流程）？此為安全邊界；未裁決前 AC-181-08 不驗收。
+- OQ-5（JWT 預檢）：**PM 2026-12-05 裁決：納入**——「輸出為 JWT 且 exp 已過 → 請求前重跑」（對齊 CC v2.1.246+）；AC-181-11 生效（SA-181）。
+- OQ-6（`cmd`／Windows）——**Lead 待裁決**：Windows 上以 `cmd /c` 執行；ommd 是否支援 Windows 待確認；若僅支援 unix，FR-181-02 的 cmd 分支標 N/A。
+- OQ-7（managed 阻擋）：**PM 2026-12-05 無異議，記錄為 CC 偏差**：不引入 `forceLoginMethod`／`forceLoginOrgUUID`（moda 無 Anthropic 登入體系）；如需等價管控另案（SA-181）。
 
 # 相依
 
@@ -95,3 +95,4 @@ PM 裁決（與 auth 相關，建議盡早；與 auto mode 里程碑無依賴）
 # 變更紀錄
 
 - 2026-12-05：初版（SA 巡檢；來源：code.claude.com/docs/en/settings-reference（`### apiKeyHelper`，2026-12-05 讀取）、authentication.md（Credential management／Authentication precedence，2026-12-05 讀取）、env-vars.md（`CLAUDE_CODE_API_KEY_HELPER_TTL_MS`，2026-12-05 讀取）、settings.md（settings 編輯即時生效，2026-12-05 讀取）；ommd 現況：`crates/oh-my-moda-config/src/settings.rs`（憑證鏈 `model.api_key`→`ANTHROPIC_AUTH_TOKEN`→`ANTHROPIC_API_KEY`→`MODA_API_KEY`）、`crates/oh-my-moda-model/src/{moda.rs（Bearer）, anthropic.rs（x-api-key）}`；與 CC 差異：ommd 無 OAuth 層）。
+- 2026-12-05：PM 採用並登錄 backlog（SA-181，commit `afc14f8`，Priority Medium，依賴 REQ-011／013／016／032）。PM 裁決：OQ-2（TTL 沿用 CC 預設 5 分鐘）、OQ-3（401 與 403 皆觸發 helper 重跑）、OQ-5（納入 JWT exp 預檢，AC-181-11 生效）、OQ-7（不引入 forceLoginMethod／forceLoginOrgUUID，記錄為 CC 偏差，PM 無異議）。OQ-1／OQ-4／OQ-6 標【Lead 待裁決】。排序：SA-180 → D-016 → SA-181 → SA-177 → REQ-179；未經 Lead 排程不得派工。
