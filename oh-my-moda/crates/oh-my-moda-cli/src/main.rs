@@ -313,6 +313,9 @@ const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
       (manual / acceptEdits / plan / auto / dontAsk / bypassPermissions).
     - --permission-prompts selects WHO answers a prompt the matrix raised:
       user (interactive, default) | auto (auto-approve) | deny (auto-deny).
+      `--print` (non-interactive) implies `deny` unless overridden:
+      unmatched tool calls are rejected without prompting.
+      `--permission-prompts auto` remains available as an explicit opt-in.
     Neither axis implies the other; e.g. auto prompts + manual mode still
     consults the manual matrix, and deny prompts + bypassPermissions still
     enforces settings deny rules (deny > ask > allow).
@@ -399,6 +402,8 @@ pub struct Args {
     /// Print the response to stdout and exit (non-interactive). The prompt is taken
     /// from positional PROMPT arguments, or from stdin when none are given and stdin
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
+    /// Non-interactive: implies `--permission-prompts deny` unless overridden
+    /// (tool calls are rejected without prompting).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     print: bool,
 
@@ -486,6 +491,7 @@ pub struct Args {
     agents_file: bool,
 
     /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
+    /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
     /// Claude Code permission modes, and current limitations.
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
@@ -1895,14 +1901,14 @@ async fn async_main(args: Args) {
                 }
                 let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
                 let started = std::time::Instant::now();
-                // BOOT-2: --print is non-interactive; tool use needs an explicit
-                // permission policy. Default to auto-approve (override with
-                // --permission-prompts auto|user|deny).
+                // D-006: --print is non-interactive; default to deny (Claude Code
+                // parity, dontAsk semantics: unmatched tool calls are rejected).
+                // --permission-prompts auto remains available as an explicit opt-in.
                 let effective_prompts = match args.permission_prompts {
                     Some(p) => Some(p),
                     None => {
-                        eprintln!("ommd: note: --print is non-interactive; tool permissions auto-approved (override with --permission-prompts auto|user|deny)");
-                        Some(PermissionPrompts::Auto)
+                        eprintln!("ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)");
+                        Some(PermissionPrompts::Deny)
                     }
                 };
                 let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode));

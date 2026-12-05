@@ -414,7 +414,9 @@ fn sa012_stream_json_tool_loop_and_env_visibility() {
     let (code, stdout, stderr) = run(
         base_command("tool-loop", &url)
             .arg("-p").arg("check the env var")
-            .arg("--output-format").arg("stream-json"),
+            .arg("--output-format").arg("stream-json")
+            // D-006: --print 預設 deny；本測試驗證工具迴圈與環境變數可見性，需明示 opt-in
+            .arg("--permission-prompts").arg("auto"),
     );
     assert_eq!(code, 0, "stderr: {stderr}");
     let lines: Vec<serde_json::Value> = stdout

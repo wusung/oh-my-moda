@@ -17,6 +17,10 @@
 //! - AC-153-08: an `ask` rule in `--print` (non-interactive) refuses the call,
 //!   feeds an is_error tool_result back, and the loop continues.
 //!
+//! - D-006: bare `--print` (no `--permission-prompts`) defaults to deny
+//!   (CC `-p` parity); tool calls are refused and the refusal is explicit;
+//!   `--permission-prompts auto` remains an explicit opt-in that allows them.
+//!
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
 //! tests never touch a real endpoint, real credentials, or the real HOME.
 //! Settings are passed to the child via `cmd.env` (never via process-wide
@@ -321,7 +325,7 @@ fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
 fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
     let marker = isolated_dir("ac153-08-marker").join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
-    // ask 規則命中；--print 預設（BOOT-2）為 auto prompts，但 ask 在非互動一律拒絕。
+    // ask 規則命中；--print 預設（D-006 起）為 deny prompts，且 ask 在非互動一律拒絕。
     let settings = r#"{"permissions":{"ask":["Bash(touch *)"]}}"#;
     let script = vec![
         tool_use_response(
@@ -429,6 +433,97 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
     assert!(
         stderr.contains("fail-fast"),
         "stderr must carry the fail-fast diagnostic; got: {stderr:?}"
+    );
+    assert!(
+        stdout.contains("MODEL-FINAL"),
+        "loop must continue to final answer; got: {stdout:?}"
+    );
+    let _ = std::fs::remove_dir_all(&fx.home);
+    let _ = std::fs::remove_dir_all(&fx.work);
+}
+
+/// D-006: bare `--print` (no `--permission-prompts`) defaults to deny —
+/// the tool call is refused, the refusal is explicit in the tool_result and
+/// on stderr, and the loop continues to a final answer.
+#[test]
+fn d006_print_without_flag_defaults_to_deny() {
+    let marker = isolated_dir("d006-default-marker").join("marker.txt");
+    let marker_str = marker.to_str().unwrap().to_string();
+    let script = vec![
+        tool_use_response(
+            "toolu_d006a",
+            "bash",
+            serde_json::json!({"command": format!("touch {marker_str}")}),
+        ),
+        text_response("MODEL-FINAL"),
+    ];
+    // No settings file, NO --permission-prompts flag.
+    let (fx, mut child) = fixture("d006default", None, None, script);
+    let status = wait_with_deadline(&mut child);
+    let stderr = read_to_string(child.stderr.take());
+    let stdout = read_to_string(child.stdout.take());
+
+    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        !marker.exists(),
+        "deny-by-default must block the tool call; marker was created at {marker_str}"
+    );
+    assert!(
+        stderr.contains("tool calls denied by default"),
+        "stderr must carry the deny-default note; got: {stderr:?}"
+    );
+    let bodies = captured_bodies(&fx.requests);
+    assert!(
+        bodies.len() >= 2,
+        "expected at least 2 model requests, got {}",
+        bodies.len()
+    );
+    assert!(
+        bodies[1].contains("Permission denied (deny)"),
+        "tool_result must carry the deny denial; got: {}",
+        bodies[1]
+    );
+    assert!(
+        stdout.contains("MODEL-FINAL"),
+        "loop must continue to final answer; got: {stdout:?}"
+    );
+    let _ = std::fs::remove_dir_all(&fx.home);
+    let _ = std::fs::remove_dir_all(&fx.work);
+}
+
+/// D-006: `--permission-prompts auto` remains an explicit opt-in — the tool
+/// call runs even though no settings file exists.
+#[test]
+fn d006_print_with_auto_opt_in_allows_tool() {
+    let marker = isolated_dir("d006-auto-marker").join("marker.txt");
+    let marker_str = marker.to_str().unwrap().to_string();
+    let script = vec![
+        tool_use_response(
+            "toolu_d006b",
+            "bash",
+            serde_json::json!({"command": format!("touch {marker_str}")}),
+        ),
+        text_response("MODEL-FINAL"),
+    ];
+    let (fx, mut child) = fixture("d006auto", None, Some("auto"), script);
+    let status = wait_with_deadline(&mut child);
+    let stderr = read_to_string(child.stderr.take());
+    let stdout = read_to_string(child.stdout.take());
+
+    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        marker.exists(),
+        "--permission-prompts auto opt-in must allow the tool call; marker missing at {marker_str}"
+    );
+    assert!(
+        !stderr.contains("tool calls denied by default"),
+        "explicit opt-in must not print the deny-default note; got: {stderr:?}"
+    );
+    let bodies = captured_bodies(&fx.requests);
+    assert!(
+        bodies.len() >= 2,
+        "expected at least 2 model requests, got {}",
+        bodies.len()
     );
     assert!(
         stdout.contains("MODEL-FINAL"),

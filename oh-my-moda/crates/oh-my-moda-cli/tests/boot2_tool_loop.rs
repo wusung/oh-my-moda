@@ -3,6 +3,10 @@
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
 //! tests never touch a real endpoint, real credentials, or the real HOME.
 //!
+//! D-006 (2026-12-05): bare `ommd --print` now defaults to `--permission-prompts deny`
+//! (CC parity). These tests exercise the tool loop itself, so they opt into
+//! `--permission-prompts auto` explicitly.
+//!
 //! Acceptance criteria covered here (PM re-verifies post-deploy with the
 //! installed binary):
 //! - AC1/AC4: mock model issues two tool_use turns (read, then edit) before a
@@ -167,7 +171,7 @@ fn ac1_ac4_read_edit_then_final_answer() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac1", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", &format!("讀 {target_str} 並把 foo 改成 bar")])
+        .args(["--print", &format!("讀 {target_str} 並把 foo 改成 bar"), "--permission-prompts", "auto"])
         .output()
         .expect("spawn ommd");
 
@@ -205,7 +209,7 @@ fn ac1_ac4_read_edit_then_final_answer() {
     );
     assert!(
         stderr.contains("auto-approved"),
-        "stderr must note the --print permission default, got: {stderr:?}"
+        "stderr must note the explicit --permission-prompts auto opt-in, got: {stderr:?}"
     );
 }
 
@@ -220,7 +224,7 @@ fn ac2_bash_echo_ok() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac2", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "執行 echo ok 並回報結果"])
+        .args(["--print", "執行 echo ok 並回報結果", "--permission-prompts", "auto"])
         .output()
         .expect("spawn ommd");
 
@@ -265,7 +269,7 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "把 definitely_missing_xyz 改成 bar"])
+        .args(["--print", "把 definitely_missing_xyz 改成 bar", "--permission-prompts", "auto"])
         .output()
         .expect("spawn ommd");
 
@@ -322,7 +326,7 @@ fn ac3_edit_ambiguous_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3-amb", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "把 foo 改成 bar"])
+        .args(["--print", "把 foo 改成 bar", "--permission-prompts", "auto"])
         .output()
         .expect("spawn ommd");
 

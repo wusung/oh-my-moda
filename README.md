@@ -43,7 +43,13 @@ ommd --model <模型名稱> --print "你好"
 權限由**兩個正交的軸**共同決定，兩者互不取代：
 
 1. **`permissions.mode`（settings.json）**：決定核准策略矩陣——`manual`（預設，逐次詢問）／`acceptEdits`（自動放行唯讀、檔案編輯與 cwd 內 fs 指令）／`plan`／`auto`／`dontAsk`／`bypassPermissions`。
-2. **`--permission-prompts`（CLI）**：決定矩陣判定「需要詢問」時**由誰回答**——`user`（互動詢問，預設）／`auto`（自動放行）／`deny`（自動拒絕）。
+2. **`--permission-prompts`（CLI）**：決定矩陣判定「需要詢問」時**由誰回答**——`user`（互動詢問，互動模式預設）／`auto`（自動放行）／`deny`（自動拒絕）。**`--print`（非互動）未指定時隱含 `deny`**（對齊 Claude Code `-p`；`--permission-prompts auto` 為明示 opt-in）。
+
+> **⚠️ 警示（已知殘餘風險）**
+> - ommd 的 Bash／Read 工具**沒有 OS 級沙盒**：已放行的呼叫以你的完整使用者權限執行。
+> - `sandbox.filesystem.denyRead` 僅為 Phase 1 軟檢查（路徑前綴比對，命中即拒絕該呼叫、標明「軟邊界，非 OS 強制」），不是 OS 強制；且僅在 settings 可正常解析時生效。
+> - deny 規則**不做複合命令拆分**（FR-153-06，M3 才實作）：如 `x && git stash` 不受 `Bash(git stash)` 攔截。
+> - FR-153-19（OS 級沙盒）已裁決不採納（2026-12-05 PM 裁決）。
 
 ### `--permission-prompts` 與 Claude Code 權限模式對照
 

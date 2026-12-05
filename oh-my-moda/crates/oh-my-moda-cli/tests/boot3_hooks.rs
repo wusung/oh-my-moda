@@ -212,9 +212,18 @@ fn stash_list(dir: &Path) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// Runs `ommd --print` with an explicit `--permission-prompts auto` opt-in.
+/// D-006 (2026-12-05) made bare `--print` default to `deny`; these tests exercise
+/// hooks and deny-rule behavior with tools enabled, so they opt into auto
+/// explicitly. Tests that assert the deny default itself live in
+/// permissions_noninteractive.rs.
 fn run_print(home: &Path, work: &Path, base_url: &str, extra_args: &[&str], prompt: &str) -> std::process::Output {
     let mut cmd = base_command(home, base_url);
-    cmd.current_dir(work).args(extra_args).arg("--print").arg(prompt);
+    cmd.current_dir(work)
+        .args(["--permission-prompts", "auto"])
+        .args(extra_args)
+        .arg("--print")
+        .arg(prompt);
     cmd.output().expect("spawn ommd")
 }
 
@@ -673,7 +682,7 @@ fn a7_auto_prompts_do_not_override_deny() {
         &home,
         &repo,
         &format!("http://127.0.0.1:{port}"),
-        &["--permission-prompts", "auto"],
+        &[],
         "stash 目前的改動",
     );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
