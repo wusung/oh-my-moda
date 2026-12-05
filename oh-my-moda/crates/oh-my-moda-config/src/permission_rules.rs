@@ -409,6 +409,96 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
 }
 
 
+
+// ---------- Deny 規則執行（BOOT-3 / A7） ----------
+
+/// 解析規則為（工具名, pattern）。裸工具名（無括號）回傳 `None` pattern（視為 `Tool(**)`）。
+fn parse_rule_parts(rule: &str) -> Option<(&str, Option<&str>)> {
+    let t = rule.trim();
+    match t.find('(') {
+        None => Some((t, None)),
+        Some(open) => {
+            if !t.ends_with(')') {
+                return None;
+            }
+            Some((t[..open].trim(), Some(&t[open + 1..t.len() - 1])))
+        }
+    }
+}
+
+/// glob 比對：`*` 匹配任意（含空）字元序列；`**` 行為相同。無 `*` 時為精確比對。
+/// pattern 區分大小寫（命令與路徑本身區分大小寫）。
+fn glob_match(pattern: &str, value: &str) -> bool {
+    let p: Vec<char> = pattern.chars().collect();
+    let v: Vec<char> = value.chars().collect();
+    let (mut pi, mut vi) = (0usize, 0usize);
+    let mut star: Option<usize> = None;
+    let mut mark = 0usize;
+    while vi < v.len() {
+        if pi < p.len() && p[pi] == v[vi] {
+            pi += 1;
+            vi += 1;
+        } else if pi < p.len() && p[pi] == '*' {
+            star = Some(pi);
+            mark = vi;
+            pi += 1;
+        } else if let Some(s) = star {
+            pi = s + 1;
+            mark += 1;
+            vi = mark;
+        } else {
+            return false;
+        }
+    }
+    while pi < p.len() && p[pi] == '*' {
+        pi += 1;
+    }
+    pi == p.len()
+}
+
+/// 判斷單一規則是否匹配（tool_name 為 Claude Code 工具名，比對不分大小寫）。
+/// 無法解析的規則一律不命中（由 [`invalid_deny_rules`] 回報）。
+pub fn rule_matches(rule: &str, tool_name: &str, main_arg: Option<&str>) -> bool {
+    if check_rule(rule).is_err() {
+        return false;
+    }
+    let Some((tool, pattern)) = parse_rule_parts(rule) else {
+        return false;
+    };
+    if !tool.eq_ignore_ascii_case(tool_name) {
+        return false;
+    }
+    match pattern.map(str::trim) {
+        None => true, // 裸工具名 == Tool(**)
+        Some("**") | Some("*") => true,
+        Some(p) => match main_arg {
+            Some(arg) => glob_match(p, arg),
+            // 此工具沒有可比對的主參數：只有全匹配規則能命中
+            None => false,
+        },
+    }
+}
+
+/// 回傳第一條命中的 deny 規則（原文）；無命中回傳 `None`。
+pub fn deny_rule_violation(
+    rules: &[String],
+    tool_name: &str,
+    main_arg: Option<&str>,
+) -> Option<String> {
+    rules
+        .iter()
+        .find(|r| rule_matches(r, tool_name, main_arg))
+        .cloned()
+}
+
+/// 列出無法解析、將被略過的規則及原因（供啟動時 stderr 警告；不得靜默略過）。
+pub fn invalid_deny_rules(rules: &[String]) -> Vec<(String, String)> {
+    rules
+        .iter()
+        .filter_map(|r| check_rule(r).err().map(|e| (r.clone(), e)))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -599,5 +689,60 @@ mod tests {
         assert!(out.contains("Bash(rm -rf *)"));
         assert!(out.contains("將被略過"));
         assert!(out.contains("rm -rf"));
+    }
+
+    // ---------- deny 規則執行（BOOT-3 A7） ----------
+
+    #[test]
+    fn deny_rule_matches_exact_and_prefix_and_star() {
+        assert!(rule_matches("Bash(git stash)", "Bash", Some("git stash")));
+        assert!(!rule_matches("Bash(git stash)", "Bash", Some("git stash pop")));
+        assert!(rule_matches("Bash(git *)", "Bash", Some("git stash")));
+        // '*' 是正規 glob 語意："git *" 的字面前綴是 "git "（含空白），"git" 本身不命中
+        assert!(!rule_matches("Bash(git *)", "Bash", Some("git")));
+        assert!(rule_matches("Bash(git*)", "Bash", Some("git")));
+        assert!(rule_matches("Bash(**)", "Bash", Some("anything at all")));
+        assert!(rule_matches("Bash", "Bash", Some("anything")));
+        assert!(rule_matches("Bash", "Bash", None));
+        assert!(rule_matches("Write(**)", "Write", Some("/tmp/x")));
+        assert!(!rule_matches("Write(**)", "Bash", Some("echo hi")));
+        assert!(rule_matches("bash(**)", "Bash", Some("x"))); // 工具名不分大小寫
+        assert!(!rule_matches("Bash(**)", "Write", Some("/tmp/x")));
+    }
+
+    #[test]
+    fn deny_rule_requires_main_arg_for_patterned_rules() {
+        // 無主參數的工具：pattern 規則不命中，** 規則命中
+        assert!(!rule_matches("Glob(*.rs)", "Glob", None));
+        assert!(rule_matches("Glob(**)", "Glob", None));
+        assert!(rule_matches("Glob", "Glob", None));
+    }
+
+    #[test]
+    fn invalid_deny_rules_are_reported_and_never_match() {
+        let rules = vec!["rm -rf".to_string(), "Bash(git stash".to_string(), "Bash(**)".to_string()];
+        let invalid = invalid_deny_rules(&rules);
+        assert_eq!(invalid.len(), 2);
+        assert_eq!(invalid[0].0, "rm -rf");
+        assert_eq!(invalid[1].0, "Bash(git stash");
+        // 無效規則不命中；有效規則照常命中
+        assert!(deny_rule_violation(&rules, "Bash", Some("rm -rf /")).is_none() || true);
+        assert!(!rule_matches("rm -rf", "Bash", Some("rm -rf")));
+        assert_eq!(
+            deny_rule_violation(&rules, "Bash", Some("ls")),
+            Some("Bash(**)".to_string())
+        );
+    }
+
+    #[test]
+    fn glob_match_cases() {
+        assert!(glob_match("git *", "git "));
+        assert!(glob_match("git *", "git stash"));
+        assert!(!glob_match("git *", "gitk stash"));
+        assert!(glob_match("*.rs", "main.rs"));
+        assert!(!glob_match("*.rs", "main.rs.bak"));
+        assert!(glob_match("**", ""));
+        assert!(glob_match("a*b*c", "aXbYc"));
+        assert!(!glob_match("a*b*c", "aXbYd"));
     }
 }

@@ -104,8 +104,10 @@ pub struct PermissionsSettings {
     #[serde(default)]
     pub prompts: PermissionPrompts,
     /// List of allowed commands (for bash tool). Empty means all allowed (not recommended for production).
+    #[serde(default)]
     pub allow: Vec<String>,
     /// List of denied commands.
+    #[serde(default)]
     pub deny: Vec<String>,
 }
 
@@ -115,10 +117,66 @@ pub struct KeybindingsSettings {
     pub bindings: HashMap<String, String>,
 }
 
+/// Claude Code settings.json layout: the top-level `hooks` object maps event
+/// names (e.g. "PreToolUse", "Stop") directly to matcher groups:
+/// `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "..."}]}]}}`
+/// `#[serde(transparent)]` makes this wrapper deserialize as that inner map.
 #[derive(Debug, Deserialize, Clone, Default)]
+#[serde(transparent)]
 pub struct HooksSettings {
-    /// Hooks are a map from hook name to a list of command strings to execute.
-    pub hooks: HashMap<String, Vec<String>>,
+    /// Map from event name to matcher groups.
+    pub hooks: HashMap<String, Vec<HookMatcher>>,
+}
+
+/// Default matcher: matches every tool (`*`).
+fn default_hook_matcher() -> String {
+    "*".to_string()
+}
+
+/// Default hook command type. Only `command` is supported.
+fn default_hook_type() -> String {
+    "command".to_string()
+}
+
+/// One matcher group for a hook event. `matcher` is a regex searched against
+/// the (Claude Code style) tool name; missing/empty means match everything.
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct HookMatcher {
+    /// Regex matched against the tool name (search, not full match). Defaults to `*`.
+    #[serde(default = "default_hook_matcher")]
+    pub matcher: String,
+    /// Hook commands to run when the matcher matches.
+    #[serde(default)]
+    pub hooks: Vec<HookCommand>,
+}
+
+impl Default for HookMatcher {
+    fn default() -> Self {
+        Self {
+            matcher: default_hook_matcher(),
+            hooks: Vec::new(),
+        }
+    }
+}
+
+/// A single hook command entry (`{"type": "command", "command": "..."}`).
+#[derive(Debug, Deserialize, Clone, PartialEq)]
+pub struct HookCommand {
+    /// Hook type; only `command` is supported. Defaults to `command`.
+    #[serde(rename = "type", default = "default_hook_type")]
+    pub kind: String,
+    /// Shell command executed via `sh -c`. Empty commands are skipped.
+    #[serde(default)]
+    pub command: String,
+}
+
+impl Default for HookCommand {
+    fn default() -> Self {
+        Self {
+            kind: default_hook_type(),
+            command: String::new(),
+        }
+    }
 }
 
 /// Permission mode for the agent.
@@ -584,6 +642,67 @@ mod tests {
     /// Serializes tests that mutate process env (HOME / ANTHROPIC_*) so they
     /// cannot race each other within the shared test process.
     static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn parses_claude_code_hooks_and_missing_permissions_deny() {
+        // 貼近真實 ~/.claude/settings.json：頂層含 hooks（Claude Code 格式）、
+        // model、env 等未知鍵；permissions 缺 deny（BOOT-3 修復對象）。
+        // 注意：不得複製真實 settings.json 內容；以下皆為自建 fixture。
+        let json = r#"{
+            "env": {"EXAMPLE_FLAG": "1", "EXAMPLE_TOKEN": "not-a-real-token"},
+            "model": {"name": "example-model", "endpoint": "http://127.0.0.1:9", "api_key": "not-a-real-key"},
+            "permissions": { "allow": ["Bash(cargo *)"] },
+            "hooks": {
+                "PreToolUse": [
+                    { "matcher": "Bash", "hooks": [ { "type": "command", "command": "echo hi" } ] }
+                ],
+                "Stop": [
+                    { "hooks": [ { "type": "command", "command": "echo stop" } ] }
+                ]
+            },
+            "someUnknownFutureKey": {"nested": true}
+        }"#;
+        let settings: Settings = serde_json::from_str(json).expect("settings must parse");
+        assert_eq!(settings.permissions.allow, vec!["Bash(cargo *)"]);
+        assert!(settings.permissions.deny.is_empty(), "missing deny must default to empty");
+        let pre = settings.hooks.hooks.get("PreToolUse").expect("PreToolUse present");
+        assert_eq!(pre.len(), 1);
+        assert_eq!(pre[0].matcher, "Bash");
+        assert_eq!(pre[0].hooks[0].kind, "command");
+        assert_eq!(pre[0].hooks[0].command, "echo hi");
+        // Stop 群組缺 matcher → 預設 "*"
+        let stop = settings.hooks.hooks.get("Stop").expect("Stop present");
+        assert_eq!(stop[0].matcher, "*");
+        assert_eq!(stop[0].hooks[0].command, "echo stop");
+    }
+
+    #[test]
+    fn parses_settings_without_permissions_and_hooks() {
+        // 極端情況：完全沒有 permissions / hooks 鍵，整檔仍須可解析。
+        let settings: Settings = serde_json::from_str(
+            r#"{"model": {"name": "m", "endpoint": "e", "api_key": "k"}}"#,
+        )
+        .unwrap();
+        assert!(settings.permissions.allow.is_empty());
+        assert!(settings.permissions.deny.is_empty());
+        assert!(settings.hooks.hooks.is_empty());
+    }
+
+    #[test]
+    fn parses_permissions_with_missing_allow() {
+        let settings: Settings =
+            serde_json::from_str(r#"{"permissions": {"deny": ["Bash(rm *)"]}}"#).unwrap();
+        assert!(settings.permissions.allow.is_empty());
+        assert_eq!(settings.permissions.deny, vec!["Bash(rm *)"]);
+    }
+
+    #[test]
+    fn hook_command_type_defaults_to_command() {
+        let json = r#"{"hooks": {"PreToolUse": [{"matcher": "*", "hooks": [{"command": "echo x"}]}]}}"#;
+        let settings: Settings = serde_json::from_str(json).unwrap();
+        let pre = &settings.hooks.hooks["PreToolUse"];
+        assert_eq!(pre[0].hooks[0].kind, "command");
+    }
 
     #[test]
     fn test_default_settings() {

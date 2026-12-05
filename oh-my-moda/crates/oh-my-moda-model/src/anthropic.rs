@@ -97,10 +97,12 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
+                let is_error = msg.get("is_error").and_then(Value::as_bool).unwrap_or(false);
                 let block = json!({
                     "type": "tool_result",
                     "tool_use_id": tool_use_id,
                     "content": content,
+                    "is_error": is_error,
                 });
                 // Merge consecutive tool results into one user message.
                 let merge = matches!(

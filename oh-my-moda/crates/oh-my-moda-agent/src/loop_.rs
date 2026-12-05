@@ -1,19 +1,41 @@
-use oh_my_moda_model::traits::{Model, Generation, ToolCall};
+use oh_my_moda_model::traits::{Model, Generation};
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::any::Any;
+use std::sync::Arc;
 use std::io::Write;
-use serde_json::{json, Value, to_string};
-use oh_my_moda_hooks::Hooks;
-use futures::{Stream, StreamExt};
+use serde_json::{json, Value};
+use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
-use tokio::task;
-use std::time::Duration;
-use anyhow::{Context, Error};
 use std::future::Future;
+
+/// Main argument of a tool used for deny-rule pattern matching
+/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
+fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
+    let key = match tool_name {
+        "bash" => "command",
+        "write" | "edit" | "read" => "path",
+        _ => return None,
+    };
+    args.get(key).and_then(Value::as_str).map(str::to_string)
+}
+
+/// Warn (once, at loop construction) about deny rules that cannot be parsed.
+fn warn_invalid_deny_rules(settings: &Settings) {
+    for (rule, reason) in oh_my_moda_config::permission_rules::invalid_deny_rules(&settings.permissions.deny) {
+        eprintln!("warning: deny 規則 '{rule}' 無法解析，將被略過：{reason}");
+    }
+}
+
+/// Build a tool-result `Generation`. When `is_error` is set, the message uses the
+/// `\x00TOOL_CALL_ERROR:` sentinel so wire serialization marks it `is_error`.
+fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
+    let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
+    Generation {
+        text: format!("{}{}\n{}", prefix, tool_call_id, content),
+        tool_calls: Vec::new(),
+    }
+}
 
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
@@ -29,6 +51,8 @@ pub struct AgenticLoop {
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
     system_prompt: Option<String>,
+    /// Unique session identifier, sent to hooks as `session_id`.
+    session_id: String,
 }
 
 impl AgenticLoop {
@@ -39,7 +63,16 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        Self { model, tools, settings, pending_tool_call_ids: Vec::new(), hooks, system_prompt: None }
+        warn_invalid_deny_rules(&settings);
+        Self {
+            model,
+            tools,
+            settings,
+            pending_tool_call_ids: Vec::new(),
+            hooks,
+            system_prompt: None,
+            session_id: uuid::Uuid::new_v4().to_string(),
+        }
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
@@ -50,6 +83,7 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
+        warn_invalid_deny_rules(&settings);
         Self {
             model,
             tools,
@@ -57,6 +91,7 @@ impl AgenticLoop {
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,
+            session_id: uuid::Uuid::new_v4().to_string(),
         }
     }
 
@@ -220,7 +255,14 @@ impl AgenticLoop {
                 }
                 let mut content = msg.text.clone();
                 let mut tool_call_id = None;
-                if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ID:") {
+                let mut is_error = false;
+                let sentinel = if let Some(stripped) = msg.text.strip_prefix("\x00TOOL_CALL_ERROR:") {
+                    is_error = true;
+                    Some(stripped)
+                } else {
+                    msg.text.strip_prefix("\x00TOOL_CALL_ID:")
+                };
+                if let Some(stripped) = sentinel {
                     if let Some(pos) = stripped.find('\n') {
                         let id = &stripped[..pos];
                         content = stripped[pos+1..].to_string();
@@ -234,13 +276,16 @@ impl AgenticLoop {
                 message.insert("content".to_string(), json!(content));
                 if let Some(id) = tool_call_id {
                     message.insert("tool_call_id".to_string(), json!(id));
+                    if is_error {
+                        message.insert("is_error".to_string(), json!(true));
+                    }
                 }
 
                 openai_messages.push(json!(message));
             }
         }
 
-        to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
+        serde_json::to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
     }
 
     /// Run the agentic loop with the given prompt and optional global tool arguments.
@@ -266,6 +311,8 @@ impl AgenticLoop {
 
         // We'll set a maximum number of iterations to avoid infinite loops.
         let max_iterations = 10;
+        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
+        let mut stop_blocks: u32 = 0;
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
@@ -302,6 +349,28 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
+                    // Settings deny rules (BOOT-3 A7): deny wins over
+                    // auto/acceptEdits/manual/dontAsk prompt decisions.
+                    // BypassPermissions keeps its existing semantics (no deny enforcement).
+                    if !matches!(self.settings.permissions.mode, PermissionMode::BypassPermissions) {
+                        let mapped = oh_my_moda_hooks::claude_tool_name(&tool_call.name);
+                        let arg = main_tool_arg(&tool_call.name, &tool_call.args);
+                        if let Some(rule) = oh_my_moda_config::permission_rules::deny_rule_violation(
+                            &self.settings.permissions.deny,
+                            &mapped,
+                            arg.as_deref(),
+                        ) {
+                            let shown = match &arg {
+                                Some(a) => format!("{mapped}({a})"),
+                                None => mapped.clone(),
+                            };
+                            let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
+                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            tool_results.push(deny_msg);
+                            continue;
+                        }
+                    }
+
                     // Check permissions before executing tool
                     let needs_permission = self.check_permission(&tool_call.name, &tool_call.args)?;
 
@@ -314,30 +383,7 @@ impl AgenticLoop {
                             false => {
                                 // User denied permission
                                 let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
-                                // Execute tool-error hooks for consistency
-                                let hooks = self.settings.hooks.hooks.clone();
-                                if let Some(commands) = hooks.get("tool-error") {
-                                    for command in commands {
-                                        let tool_name = tool_call.name.clone();
-                                        let tool_args = tool_call.args.clone();
-                                        let error_msg = denied_msg.clone();
-                                        let tool_args_json = to_string(&tool_args).unwrap_or_default();
-                                        let env_vars = [
-                                            ("HOOK_TYPE", "tool-error"),
-                                            ("TOOL_NAME", &tool_name),
-                                            ("TOOL_ARGS", &tool_args_json),
-                                            ("ERROR_MESSAGE", &error_msg),
-                                        ];
-                                        if let Err(e) = self.execute_hook_command(command, &env_vars).await {
-                                            eprintln!("Warning: tool-error hook failed: {}", e);
-                                        }
-                                    }
-                                }
-                                // Add error as a tool message
-                                messages.push(Generation {
-                                    text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, denied_msg),
-                                    tool_calls: Vec::new(),
-                                });
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 tool_results.push(denied_msg);
                                 continue; // Skip the rest of the loop for this tool call
                             }
@@ -347,107 +393,77 @@ impl AgenticLoop {
                     // If we're in plan mode, don't execute
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg),
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
                         tool_results.push(plan_msg);
                         continue;
                     }
 
+                    // Merge global arguments into tool call arguments
+                    let mut merged_args = tool_call.args.clone();
+                    if let Some(global_args) = &arguments {
+                        if let Some(tool_args) = merged_args.as_object_mut() {
+                            if let Some(global_obj) = global_args.as_object() {
+                                for (k, v) in global_obj {
+                                    tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                            }
+                        }
+                    }
+
+                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
+                    let hook_cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
+                        PreToolUseDecision::Allow => {}
+                        PreToolUseDecision::Deny(reason) => {
+                            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            tool_results.push(deny_msg);
+                            continue;
+                        }
+                    }
+
                     if let Some(tool) = self.tools.get(&tool_call.name) {
-                        // Merge global arguments into tool call arguments
-                        let mut merged_args = tool_call.args.clone();
-                        if let Some(global_args) = &arguments {
-                            if let Some(tool_args) = merged_args.as_object_mut() {
-                                if let Some(global_obj) = global_args.as_object() {
-                                    for (k, v) in global_obj {
-                                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                                    }
-                                }
-                            }
-                        }
-
-                        // Clone args for hooks
-                        let merged_args_clone = merged_args.clone();
-                        // Run pre-tool hooks
-                        let pre_tool_context = json!({
-                            "tool": tool_call.name,
-                            "args": merged_args_clone,
-                            "session": {
-                                "pending_tool_calls": self.pending_tool_call_ids,
-                            }
-                        });
-                        if let Err(e) = self.hooks.run("preTool", pre_tool_context).await {
-                            eprintln!("Warning: pre-tool hook failed: {}", e);
-                        }
-
                         // Execute the tool
-                        let result = match tool.invoke(merged_args).await {
-                            Ok(res) => {
-                                // Run post-tool hooks on success
-                                let post_tool_context = json!({
-                                    "tool": tool_call.name,
-                                    "args": merged_args_clone,
-                                    "result": res,
-                                    "session": {
-                                        "pending_tool_calls": self.pending_tool_call_ids,
-                                    }
-                                });
-                                if let Err(e) = self.hooks.run("postTool", post_tool_context).await {
-                                    eprintln!("Warning: post-tool hook failed: {}", e);
-                                }
-                                res
-                            }
-                            Err(e) => {
-                                // Run tool-error hooks on failure
-                                let error_context = json!({
-                                    "tool": tool_call.name,
-                                    "args": merged_args_clone,
-                                    "error": format!("{:#}", e),
-                                    "session": {
-                                        "pending_tool_calls": self.pending_tool_call_ids,
-                                    }
-                                });
-                                if let Err(hook_err) = self.hooks.run("toolError", error_context).await {
-                                    eprintln!("Warning: tool-error hook failed: {}", hook_err);
-                                }
-                                // Continue the main flow instead of propagating the error
-                                json!({"error": format!("{:#}", e)})
-                            }
+                        let (result, is_error) = match tool.invoke(merged_args).await {
+                            Ok(res) => (res, false),
+                            Err(e) => (json!({"error": format!("{:#}", e)}), true),
                         };
 
                         // Add tool result as a tool message
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result.to_string()),
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(tool_result_message(&tool_call_id, result.to_string(), is_error));
                         tool_results.push(format!("Tool {} executed", tool_call.name));
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
-                        // Run tool-error hooks for tool not found
-                        let error_context = json!({
-                            "tool": tool_call.name,
-                            "args": tool_call.args.clone(),
-                            "error": error_msg,
-                            "session": {
-                                "pending_tool_calls": self.pending_tool_call_ids,
-                            }
-                        });
-                        if let Err(e) = self.hooks.run("toolError", error_context).await {
-                            eprintln!("Warning: tool-error hook failed: {}", e);
-                        }
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg),
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
                         tool_results.push(error_msg);
                     }
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                return Ok(generation.text);
+                let hook_cwd = std::env::current_dir()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                    StopDecision::Block(reason) => {
+                        if stop_blocks >= 2 {
+                            eprintln!(
+                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
+                                stop_blocks + 1
+                            );
+                            return Ok(generation.text);
+                        }
+                        stop_blocks += 1;
+                        messages.push(Generation {
+                            text: reason,
+                            tool_calls: Vec::new(),
+                        });
+                        continue;
+                    }
+                    StopDecision::Allow => return Ok(generation.text),
+                }
             }
         }
 
@@ -481,6 +497,8 @@ impl AgenticLoop {
 
         // We'll set a maximum number of iterations to avoid infinite loops.
         let max_iterations = 10;
+        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
+        let mut stop_blocks: u32 = 0;
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
@@ -506,7 +524,7 @@ impl AgenticLoop {
 
             // Send the model's text response to the callback
             if !generation.text.is_empty() {
-                callback(generation.text.clone());
+                callback(generation.text.clone()).await;
             }
 
             // If the model returned tool calls, we execute them and add the results to the messages.
@@ -522,6 +540,28 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
+                    // Settings deny rules (BOOT-3 A7): deny wins over
+                    // auto/acceptEdits/manual/dontAsk prompt decisions.
+                    // BypassPermissions keeps its existing semantics (no deny enforcement).
+                    if !matches!(self.settings.permissions.mode, PermissionMode::BypassPermissions) {
+                        let mapped = oh_my_moda_hooks::claude_tool_name(&tool_call.name);
+                        let arg = main_tool_arg(&tool_call.name, &tool_call.args);
+                        if let Some(rule) = oh_my_moda_config::permission_rules::deny_rule_violation(
+                            &self.settings.permissions.deny,
+                            &mapped,
+                            arg.as_deref(),
+                        ) {
+                            let shown = match &arg {
+                                Some(a) => format!("{mapped}({a})"),
+                                None => mapped.clone(),
+                            };
+                            let deny_msg = format!("permission denied by settings: {shown} 命中 deny 規則 \"{rule}\"");
+                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            tool_results.push(deny_msg);
+                            continue;
+                        }
+                    }
+
                     // Check permissions before executing tool
                     let needs_permission = self.check_permission(&tool_call.name, &tool_call.args)?;
 
@@ -534,32 +574,9 @@ impl AgenticLoop {
                             false => {
                                 // User denied permission
                                 let denied_msg = format!("Permission denied for tool {}: {}", tool_call.name, description);
-                                // Execute tool-error hooks for consistency
-                                let hooks = self.settings.hooks.hooks.clone();
-                                if let Some(commands) = hooks.get("tool-error") {
-                                    for command in commands {
-                                        let tool_name = tool_call.name.clone();
-                                        let tool_args = tool_call.args.clone();
-                                        let error_msg = denied_msg.clone();
-                                        let tool_args_json = to_string(&tool_args).unwrap_or_default();
-                                        let env_vars = [
-                                            ("HOOK_TYPE", "tool-error"),
-                                            ("TOOL_NAME", &tool_name),
-                                            ("TOOL_ARGS", &tool_args_json),
-                                            ("ERROR_MESSAGE", &error_msg),
-                                        ];
-                                        if let Err(e) = self.execute_hook_command(command, &env_vars).await {
-                                            eprintln!("Warning: tool-error hook failed: {}", e);
-                                        }
-                                    }
-                                }
-                                // Add error as a tool message
-                                messages.push(Generation {
-                                    text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, denied_msg),
-                                    tool_calls: Vec::new(),
-                                });
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                 tool_results.push(denied_msg.clone());
-                                callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, denied_msg)).await;
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
                                 continue; // Skip the rest of the loop for this tool call
                             }
                         }
@@ -568,156 +585,91 @@ impl AgenticLoop {
                     // If we're in plan mode, don't execute
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg),
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
                         tool_results.push(plan_msg.clone());
                         callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
                         continue;
                     }
 
+                    // Merge global arguments into tool call arguments
+                    let mut merged_args = tool_call.args.clone();
+                    if let Some(global_args) = &arguments {
+                        if let Some(tool_args) = merged_args.as_object_mut() {
+                            if let Some(global_obj) = global_args.as_object() {
+                                for (k, v) in global_obj {
+                                    tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                            }
+                        }
+                    }
+
+                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
+                    let hook_cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
+                        PreToolUseDecision::Allow => {}
+                        PreToolUseDecision::Deny(reason) => {
+                            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
+                            tool_results.push(deny_msg.clone());
+                            callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, deny_msg)).await;
+                            continue;
+                        }
+                    }
+
                     if let Some(tool) = self.tools.get(&tool_call.name) {
-                        // Merge global arguments into tool call arguments
-                        let mut merged_args = tool_call.args.clone();
-                        if let Some(global_args) = &arguments {
-                            if let Some(tool_args) = merged_args.as_object_mut() {
-                                if let Some(global_obj) = global_args.as_object() {
-                                    for (k, v) in global_obj {
-                                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                                    }
-                                }
-                            }
-                        }
-
-                        // Clone args for hooks
-                        let merged_args_clone = merged_args.clone();
-                        // Run pre-tool hooks
-                        let pre_tool_context = json!({
-                            "tool": tool_call.name,
-                            "args": merged_args_clone,
-                            "session": {
-                                "pending_tool_calls": self.pending_tool_call_ids,
-                            }
-                        });
-                        if let Err(e) = self.hooks.run("preTool", pre_tool_context).await {
-                            eprintln!("Warning: pre-tool hook failed: {}", e);
-                        }
-
                         // Execute the tool
-                        let result = match tool.invoke(merged_args).await {
-                            Ok(res) => {
-                                // Run post-tool hooks on success
-                                let post_tool_context = json!({
-                                    "tool": tool_call.name,
-                                    "args": merged_args_clone,
-                                    "result": res,
-                                    "session": {
-                                        "pending_tool_calls": self.pending_tool_call_ids,
-                                    }
-                                });
-                                if let Err(e) = self.hooks.run("postTool", post_tool_context).await {
-                                    eprintln!("Warning: post-tool hook failed: {}", e);
-                                }
-                                res
-                            }
-                            Err(e) => {
-                                // Run tool-error hooks on failure
-                                let error_context = json!({
-                                    "tool": tool_call.name,
-                                    "args": merged_args_clone,
-                                    "error": format!("{:#}", e),
-                                    "session": {
-                                        "pending_tool_calls": self.pending_tool_call_ids,
-                                    }
-                                });
-                                if let Err(hook_err) = self.hooks.run("toolError", error_context).await {
-                                    eprintln!("Warning: tool-error hook failed: {}", hook_err);
-                                }
-                                // Continue the main flow instead of propagating the error
-                                json!({"error": format!("{:#}", e)})
-                            }
+                        let (result, is_error) = match tool.invoke(merged_args).await {
+                            Ok(res) => (res, false),
+                            Err(e) => (json!({"error": format!("{:#}", e)}), true),
                         };
 
                         // Add tool result as a tool message
                         let result_str = result.to_string();
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result_str),
-                            tool_calls: Vec::new(),
-                        });
+                        let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
+                        messages.push(tool_result_message(&tool_call_id, result_str.clone(), is_error));
                         tool_results.push(format!("Tool {} executed", tool_call.name));
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, result_str)).await;
+                        callback(format!("{}{}\n{}", prefix, tool_call_id, result_str)).await;
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
-                        // Run tool-error hooks for tool not found
-                        let error_context = json!({
-                            "tool": tool_call.name,
-                            "args": tool_call.args.clone(),
-                            "error": error_msg,
-                            "session": {
-                                "pending_tool_calls": self.pending_tool_call_ids,
-                            }
-                        });
-                        if let Err(e) = self.hooks.run("toolError", error_context).await {
-                            eprintln!("Warning: tool-error hook failed: {}", e);
-                        }
-                        messages.push(Generation {
-                            text: format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg),
-                            tool_calls: Vec::new(),
-                        });
+                        messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
                         tool_results.push(error_msg.clone());
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, error_msg)).await;
+                        callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, error_msg)).await;
                     }
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                // Return the accumulated text
-                let mut full_output = prompt;
-                full_output.push_str("\n");
+                let mut full_output = String::with_capacity(prompt.len() + generation.text.len() + 1);
+                full_output.push_str(&prompt);
+                full_output.push('\n');
                 full_output.push_str(&generation.text);
-                return Ok(full_output);
+                let hook_cwd = std::env::current_dir()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                    StopDecision::Block(reason) => {
+                        if stop_blocks >= 2 {
+                            eprintln!(
+                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
+                                stop_blocks + 1
+                            );
+                            return Ok(full_output);
+                        }
+                        stop_blocks += 1;
+                        messages.push(Generation {
+                            text: reason,
+                            tool_calls: Vec::new(),
+                        });
+                        continue;
+                    }
+                    StopDecision::Allow => return Ok(full_output),
+                }
             }
         }
 
         Err(anyhow::anyhow!("Agentic loop exceeded maximum iterations"))
-    }
-
-    /// Execute a hook command with the given environment variables.
-    async fn execute_hook_command(&self, command: &str, env_vars: &[(&str, &str)]) -> Result<(), anyhow::Error> {
-        // We'll use tokio::task::spawn_blocking to run the blocking command
-        let command_str = command.to_string();
-        let env_vars_clone: Vec<(String, String)> = env_vars.iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect();
-
-        tokio::task::spawn_blocking(move || {
-            let mut cmd = std::process::Command::new("sh");
-            cmd.arg("-c");
-            cmd.arg(&command_str);
-
-            // Set environment variables
-            for (key, value) in &env_vars_clone {
-                cmd.env(key, value);
-            }
-
-            // We don't care about the output for hooks? But we might want to log it.
-            // We'll capture output and log if there's an error.
-            let output = cmd.output()
-                .map_err(|e| anyhow::anyhow!("Failed to execute hook command: {}", e))?;
-
-            if !output.status.success() {
-                let stderr = String::from_utf8_lossy(&output.stderr);
-                return Err(anyhow::anyhow!(
-                    "Hook command failed with status {}: {}",
-                    output.status,
-                    stderr
-                ));
-            }
-            Ok(())
-        })
-        .await
-        .map_err(|e| anyhow::anyhow!("Tokio task join error: {}", e))?
     }
 }
 
@@ -731,7 +683,8 @@ mod tests {
     use std::sync::Arc;
     use futures::{Stream, StreamExt};
     use std::pin::Pin;
-    use std::sync::Mutex;
+    use std::any::Any;
+    use std::sync::atomic::{AtomicUsize, Ordering};
 
     struct MockModel {
         responses: Vec<Generation>,
@@ -1035,180 +988,195 @@ mod tests {
         assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
     }
 
-    #[tokio::test]
-    async fn test_hook_execution_pre_tool() {
-        // Test pre-tool hook execution
-        let mut settings = Settings::default();
-        settings.hooks.hooks.insert(
-            "preTool".to_string(),
-            vec!["echo 'pre-tool hook executed'".to_string()],
-        );
-        let settings = Arc::new(settings);
+    // --- Hook integration tests (BOOT-3) ---
 
-        let mock_model = MockModel {
+    fn hook_settings(event: &str, matcher: &str, command: &str) -> Settings {
+        let mut settings = Settings::default();
+        settings.permissions.mode = PermissionMode::DontAsk;
+        settings.permissions.prompts = PermissionPrompts::Deny;
+        settings.hooks.hooks.insert(
+            event.to_string(),
+            vec![oh_my_moda_config::settings::HookMatcher {
+                matcher: matcher.to_string(),
+                hooks: vec![oh_my_moda_config::settings::HookCommand {
+                    kind: "command".to_string(),
+                    command: command.to_string(),
+                }],
+            }],
+        );
+        settings
+    }
+
+    /// Test tool standing in for `bash`: counts invocations, takes a `command` arg.
+    struct CountingTool {
+        calls: std::sync::Arc<AtomicUsize>,
+    }
+
+    #[async_trait]
+    impl Tool for CountingTool {
+        fn name(&self) -> &'static str { "bash" }
+        fn description(&self) -> &'static str { "Counts invocations" }
+        fn input_schema(&self) -> Value {
+            json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })
+        }
+        async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            Ok(json!({ "ok": true }))
+        }
+        fn as_any(&self) -> &(dyn Any + 'static) { self }
+    }
+
+    fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::sync::Arc<AtomicUsize>) {
+        let calls = std::sync::Arc::new(AtomicUsize::new(0));
+        let mut tools = HashMap::new();
+        tools.insert(
+            "bash".to_string(),
+            Arc::new(CountingTool { calls: calls.clone() }) as Arc<dyn Tool>,
+        );
+        (tools, calls)
+    }
+
+    fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
+        MockModel {
             responses: vec![
-                // First response: ask to use the test tool
                 Generation {
-                    text: "I'll use the test tool to process this input.".to_string(),
+                    text: "calling the tool".to_string(),
                     tool_calls: vec![ToolCall {
                         id: "call_1".to_string(),
-                        name: "test_tool".to_string(),
-                        args: json!({ "input": "hello world" }),
+                        name: tool_name.to_string(),
+                        args,
                     }],
                 },
-                // Second response: final answer after seeing tool result
                 Generation {
-                    text: "The test tool processed 'hello world'".to_string(),
+                    text: "done".to_string(),
                     tool_calls: Vec::new(),
-                }
+                },
             ],
             call_count: AtomicUsize::new(0),
-        };
+        }
+    }
 
-        let mut tools = HashMap::new();
-        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
+    #[tokio::test]
+    async fn test_pre_tool_use_hook_allow_executes_tool() {
+        let settings = Arc::new(hook_settings("PreToolUse", "*", "exit 0"));
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
+        let result = loop_.run("go".to_string(), None).await;
         assert!(result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 1, "tool must execute when the hook allows");
     }
 
     #[tokio::test]
-    async fn test_hook_execution_tool_error() {
-        // Test tool-error hook execution on tool failure
-        let mut settings = Settings::default();
-        settings.hooks.hooks.insert(
-            "toolError".to_string(),
-            vec!["echo 'tool-error hook executed'".to_string()],
-        );
-        let settings = Arc::new(settings);
-
-        let mock_model = MockModel {
-            responses: vec![
-                // First response: ask to use a non-existent tool
-                Generation {
-                    text: "I'll use the non_existent_tool.".to_string(),
-                    tool_calls: vec![ToolCall {
-                        id: "call_1".to_string(),
-                        name: "non_existent_tool".to_string(),
-                        args: json!({ "input": "hello world" }),
-                    }],
-                },
-                // Second response: final answer after seeing tool error
-                Generation {
-                    text: "The tool was not found".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-
-        let tools = HashMap::new();
+    async fn test_pre_tool_use_hook_deny_blocks_tool_execution() {
+        // exit 2 -> fail-closed deny; tool must NOT execute; loop continues.
+        let settings = Arc::new(hook_settings("PreToolUse", "*", "echo '已攔截' >&2; exit 2"));
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("Please use a non-existent tool.".to_string(), None).await;
-        assert!(result.is_ok()); // Should continue despite tool not found
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok(), "loop continues after deny: {result:?}");
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "denied tool must not execute");
     }
 
     #[tokio::test]
-    async fn test_hook_failure_continues_main_flow() {
-        // Test that hook execution failure doesn't break the main flow
-        let mut settings = Settings::default();
-        settings.hooks.hooks.insert(
-            "preTool".to_string(),
-            vec!["exit 1".to_string()], // This hook will fail
-        );
-        let settings = Arc::new(settings);
-
-        let mock_model = MockModel {
-            responses: vec![
-                // First response: ask to use the test tool
-                Generation {
-                    text: "I'll use the test tool to process this input.".to_string(),
-                    tool_calls: vec![ToolCall {
-                        id: "call_1".to_string(),
-                        name: "test_tool".to_string(),
-                        args: json!({ "input": "hello world" }),
-                    }],
-                },
-                // Second response: final answer after seeing tool result
-                Generation {
-                    text: "The test tool processed 'hello world'".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-
-        let mut tools = HashMap::new();
-        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
+    async fn test_pre_tool_use_hook_unexpected_failure_fails_closed() {
+        // exit 1 -> treated as deny (fail-closed), not as allow.
+        let settings = Arc::new(hook_settings("PreToolUse", "*", "exit 1"));
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
-        assert!(result.is_ok()); // Should continue despite hook failure
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "failing hook must fail closed");
     }
 
     #[tokio::test]
-    async fn test_hook_execution_tool_invoke_failure() {
-        // Test tool-error hook execution on tool invocation failure
-        let mut settings = Settings::default();
-        settings.hooks.hooks.insert(
-            "toolError".to_string(),
-            vec!["echo 'tool-error hook executed'".to_string()],
-        );
-        let settings = Arc::new(settings);
+    async fn test_pre_tool_use_hook_stdout_deny_json_blocks_tool() {
+        let settings = Arc::new(hook_settings(
+            "PreToolUse",
+            "Bash",
+            r#"echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nope"}}'"#,
+        ));
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
 
-        // Create a tool that always fails
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn test_settings_deny_rule_blocks_tool() {
+        // Settings deny rule (BOOT-3 A7): exact pattern match on the command arg
+        let mut base = hook_settings("PreToolUse", "*", "exit 0");
+        base.permissions.deny = vec!["Bash(git stash)".to_string()];
+        let settings = Arc::new(base);
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must block the tool");
+    }
+
+    #[tokio::test]
+    async fn test_settings_deny_rule_wins_over_auto_prompts() {
+        // A7: deny wins even when permission prompts are auto.
+        let mut base = hook_settings("PreToolUse", "*", "exit 0");
+        base.permissions.prompts = PermissionPrompts::Auto;
+        base.permissions.deny = vec!["Bash(git stash)".to_string()];
+        let settings = Arc::new(base);
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
+        assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must win over auto prompts");
+    }
+
+    #[tokio::test]
+    async fn test_tool_invoke_failure_continues_loop() {
+        // Tool invocation failure is reported to the model as an error tool_result; the loop continues.
         struct FailingTool;
         #[async_trait]
         impl Tool for FailingTool {
-            fn name(&self) -> &'static str {
-                "failing_tool"
-            }
-            fn description(&self) -> &'static str {
-                "A tool that always fails"
-            }
+            fn name(&self) -> &'static str { "failing_tool" }
+            fn description(&self) -> &'static str { "A tool that always fails" }
             fn input_schema(&self) -> Value {
-                json!({
-                    "type": "object",
-                    "properties": {},
-                    "required": []
-                })
+                json!({ "type": "object", "properties": {}, "required": [] })
             }
             async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
                 Err(anyhow::anyhow!("Tool failed intentionally"))
             }
-            fn as_any(&self) -> &(dyn Any + 'static) {
-                self
-            }
+            fn as_any(&self) -> &(dyn Any + 'static) { self }
         }
-
-        let mock_model = MockModel {
-            responses: vec![
-                // First response: ask to use the failing tool
-                Generation {
-                    text: "I'll use the failing tool.".to_string(),
-                    tool_calls: vec![ToolCall {
-                        id: "call_1".to_string(),
-                        name: "failing_tool".to_string(),
-                        args: json!({}),
-                    }],
-                },
-                // Second response: final answer after seeing tool error
-                Generation {
-                    text: "The tool failed but we continued".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
 
         let mut tools = HashMap::new();
         tools.insert("failing_tool".to_string(), Arc::new(FailingTool) as Arc<dyn Tool>);
+        let settings = Arc::new(Settings::default());
+        let mock_model = tool_call_model("failing_tool", json!({}));
 
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("Please use the failing tool.".to_string(), None).await;
-        assert!(result.is_ok()); // Should continue despite tool failure
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
+    }
+
+    #[tokio::test]
+    async fn test_unknown_tool_continues_loop() {
+        let tools = HashMap::new();
+        let settings = Arc::new(Settings::default());
+        let mock_model = tool_call_model("non_existent_tool", json!({}));
+
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
+        let result = loop_.run("go".to_string(), None).await;
+        assert!(result.is_ok());
     }
 
     #[test]
