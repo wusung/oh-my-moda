@@ -2,14 +2,27 @@ use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use std::sync::Arc;
 use anyhow::{Error, Result};
+use oh_my_moda_config::settings::Settings;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
-pub struct AgentTool;
+pub struct AgentTool {
+    /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
+    /// availableModels／deniedModels 檢查；未注入（None）時僅保留既有列舉校驗。
+    settings: Option<Arc<Settings>>,
+}
 
 impl AgentTool {
     pub fn new() -> Self {
-        Self
+        Self { settings: None }
+    }
+
+    /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
+    pub fn with_settings(settings: Arc<Settings>) -> Self {
+        Self {
+            settings: Some(settings),
+        }
     }
 }
 
@@ -90,6 +103,19 @@ impl Tool for AgentTool {
                     "Invalid model: {}. Expected: 'sonnet', 'opus', 'haiku', or 'fable'",
                     model
                 ));
+            }
+            // REQ-175 FR-175-11：subagent 的 model 參數同受 availableModels／deniedModels
+            // 約束；違規 → 拒絕該次 spawn（含允許清單），主 session 不受影響。
+            if let Some(settings) = &self.settings {
+                if !settings.model_allowed(model) {
+                    let detail = settings
+                        .model_reject_message(model)
+                        .unwrap_or_else(|| format!("模型 '{model}' 不被允許"));
+                    return Err(format!(
+                        "subagent 模型 '{}' 不被允許，已拒絕 spawn。{}",
+                        model, detail
+                    ));
+                }
             }
         }
 

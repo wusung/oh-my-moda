@@ -6,6 +6,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_rules::{
     check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
@@ -80,6 +81,12 @@ pub struct Settings {
     /// 觸發 fail-closed 的來源檔案（僅路徑，不含內容）。
     #[serde(skip)]
     pub fail_closed_source: Option<String>,
+    /// REQ-175：政策鍵的 per-layer 原始值（由 `from_file` 填入；serde 不處理）。
+    #[serde(skip)]
+    pub model_policy_raw: PolicyRaw,
+    /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
+    #[serde(skip)]
+    pub model_policy: ModelPolicy,
 }
 
 impl Default for Settings {
@@ -94,7 +101,37 @@ impl Default for Settings {
                 sandbox: SandboxSettings::default(),
                 permissions_fail_closed: false,
                 fail_closed_source: None,
+                model_policy_raw: PolicyRaw::default(),
+                model_policy: ModelPolicy::default(),
         }
+    }
+}
+
+/// REQ-175：單一 settings 層中 policy 四鍵的原始解析結果。
+/// `None` = 該層未出現此鍵；`Some(Err(()))` = 型別錯誤（視同未設＋警告）；`Some(Ok(v))` = 有效值。
+#[derive(Debug, Clone, Default)]
+pub struct PolicyRaw {
+    pub available_models: Option<Result<Vec<String>, ()>>,
+    pub denied_models: Option<Result<Vec<String>, ()>>,
+    pub available_models_match: Option<Result<String, ()>>,
+    pub enforce_available_models: Option<Result<bool, ()>>,
+}
+
+/// 從 settings 檔頂層 JSON object 抽出 policy 四鍵（未知鍵照舊忽略）。
+/// 型別錯誤不造成該層整體失敗（FR-175-15），僅就該鍵視同未設。
+fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyRaw {
+    fn get<T: serde::de::DeserializeOwned>(
+        obj: &serde_json::Map<String, serde_json::Value>,
+        key: &str,
+    ) -> Option<Result<T, ()>> {
+        obj.get(key)
+            .map(|v| serde_json::from_value::<T>(v.clone()).map_err(|_| ()))
+    }
+    PolicyRaw {
+        available_models: get(obj, "availableModels"),
+        denied_models: get(obj, "deniedModels"),
+        available_models_match: get(obj, "availableModelsMatch"),
+        enforce_available_models: get(obj, "enforceAvailableModels"),
     }
 }
 
@@ -574,9 +611,19 @@ impl Settings {
             }
         }
 
-        let (mut settings, issues) = merge_and_validate(managed, file_layer);
+        let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer);
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
+        // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
+        if settings.model.name.is_empty() {
+            let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+            if let DefaultResolution::Rerouted { from, to } = settings.model_policy.resolve_default(&base) {
+                warnings.push(format!(
+                    "enforceAvailableModels：Default 模型 '{from}' 不在 availableModels 清單，已改解析為 '{to}'"
+                ));
+            }
+        }
+        warnings.extend(policy_warnings);
 
         SettingsReport { settings, issues, warnings, sources }
     }
@@ -642,6 +689,7 @@ impl Settings {
         let skills = section!("skills", SkillsSettings);
         let context = section!("context", ContextSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let model_policy_raw = take_policy_keys(&obj);
 
         let fail_closed = failures
             .iter()
@@ -657,6 +705,8 @@ impl Settings {
             sandbox,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
+            model_policy_raw,
+            model_policy: ModelPolicy::default(),
         };
         Ok(ParsedSettings { settings, failures, fail_closed })
     }
@@ -665,11 +715,66 @@ impl Settings {
     ///
     /// Fallback chain: `model.name` in settings → `ANTHROPIC_MODEL` (env, then
     /// `~/.claude/settings.json` `env`) → `"moda"`.
+    ///
+    /// REQ-175 FR-175-07：Default 路徑（未設 `model.name`）在
+    /// `enforceAvailableModels=true` 且解析結果不在 availableModels 時，
+    /// 改解析為清單中第一個未被 deny 的條目；無可用條目時原樣回傳
+    /// （啟動失敗由 [`Settings::startup_model_error`] 負責）。
     pub fn model_name(&self) -> String {
         if !self.model.name.is_empty() {
             return resolve_model_alias(&self.model);
         }
-        env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string())
+        let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+        match self.model_policy.resolve_default(&base) {
+            DefaultResolution::Rerouted { to, .. } => to,
+            _ => base,
+        }
+    }
+
+    /// REQ-175：模型是否可被選用／執行（deny 優先於 allow；未設清單視為全可用）。
+    pub fn model_allowed(&self, model: &str) -> bool {
+        self.model_policy.is_allowed(model)
+    }
+
+    fn policy_detail(&self) -> String {
+        format!(
+            "允許清單：{}；deniedModels：{}",
+            self.model_policy.allowed_display(),
+            self.model_policy.denied_display()
+        )
+    }
+
+    /// REQ-175 FR-175-08(a)／FR-175-05(b)(c)：模型不合規時的拒絕訊息
+    /// （含允許清單與被 deny 者，不含憑證）。`None` 代表該模型可用。
+    pub fn model_reject_message(&self, model: &str) -> Option<String> {
+        if self.model_policy.is_allowed(model) {
+            return None;
+        }
+        Some(format!(
+            "模型 '{model}' 不在 availableModels 清單內或被 deniedModels 封鎖。{}",
+            self.policy_detail()
+        ))
+    }
+
+    /// REQ-175 啟動守門：回傳 `Some(訊息)` 表示啟動必須失敗（exit ≠ 0）。
+    /// - settings `model.name` 指定的模型不合規（FR-175-08(a)）；
+    /// - Default 路徑解析結果被 deny，或 enforce 下無任何可用條目（FR-175-05(d)／FR-175-07／AC-175-15）。
+    /// 訊息含允許清單與被 deny 者，不含憑證。
+    pub fn startup_model_error(&self) -> Option<String> {
+        if !self.model.name.is_empty() {
+            let resolved = resolve_model_alias(&self.model);
+            return self.model_reject_message(&resolved).map(|m| {
+                format!("settings model.name 指定的模型不被允許。{m}")
+            });
+        }
+        let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+        match self.model_policy.resolve_default(&base) {
+            DefaultResolution::Blocked => Some(format!(
+                "Default 模型 '{base}' 不被允許，且 availableModels 中沒有任何可用條目。{}",
+                self.policy_detail()
+            )),
+            _ => None,
+        }
     }
 
     /// Get the effective model endpoint.
@@ -704,12 +809,180 @@ impl Settings {
     }
 }
 
+/// policy 鍵的單層解析結果（`src` = 非機密來源路徑描述；值引用自 PolicyRaw）。
+type PolicyLayerRef<'a, T> = Option<(String, &'a Option<Result<T, ()>>)>;
+
+fn layer_ref<'a, T>(
+    layer: Option<&'a (String, PathBuf, Settings)>,
+    pick: fn(&'a PolicyRaw) -> &'a Option<Result<T, ()>>,
+) -> PolicyLayerRef<'a, T> {
+    layer.map(|(_, p, s)| (p.display().to_string(), pick(&s.model_policy_raw)))
+}
+
+/// managed-only 的字串陣列鍵（deniedModels）：file 層出現即忽略＋一條警告；
+/// managed 型別錯誤 → 視同未設＋警告（FR-175-01／OQ-1）。
+fn resolve_managed_only_string_array(
+    key: &str,
+    managed: PolicyLayerRef<'_, Vec<String>>,
+    file: PolicyLayerRef<'_, Vec<String>>,
+    warnings: &mut Vec<String>,
+) -> Vec<String> {
+    if let Some((src, Some(_))) = &file {
+        warnings.push(format!("{key} 僅 managed settings 生效，已忽略 {src} 的設定"));
+    }
+    match managed {
+        Some((_, Some(Ok(v)))) => v.clone(),
+        Some((src, Some(Err(())))) => {
+            warnings.push(format!("{key} 型別錯誤（應為 string 陣列），視同未設：{src}"));
+            Vec::new()
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// enforceAvailableModels：managed 存在（含無效值）則僅讀 managed，否則讀 file；
+/// 型別錯誤 → false＋警告。file 出現且 managed 生效時忽略 file＋一條警告（OQ-1）。
+fn resolve_enforce(
+    managed: PolicyLayerRef<'_, bool>,
+    file: PolicyLayerRef<'_, bool>,
+    warnings: &mut Vec<String>,
+) -> bool {
+    let managed_present = managed.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
+    let file_present = file.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
+    if managed_present && file_present {
+        let src = file.as_ref().map(|(s, _)| s.as_str()).unwrap_or("file settings");
+        warnings.push(format!(
+            "enforceAvailableModels 已由 managed settings 設定，已忽略 {src} 的設定"
+        ));
+    }
+    let chosen = if managed_present { managed } else { file };
+    match chosen {
+        Some((_, Some(Ok(v)))) => *v,
+        Some((src, Some(Err(())))) => {
+            warnings.push(format!(
+                "enforceAvailableModels 型別錯誤（應為 boolean），視同未設：{src}"
+            ));
+            false
+        }
+        _ => false,
+    }
+}
+
+/// availableModels：managed 存在（含無效值）時 managed 勝出、file 同鍵忽略＋一條警告；
+/// 型別錯誤 → 視同未設＋警告；空陣列 → 視同未設＋一條警告（OQ-2）。
+fn resolve_available(
+    managed: PolicyLayerRef<'_, Vec<String>>,
+    file: PolicyLayerRef<'_, Vec<String>>,
+    warnings: &mut Vec<String>,
+) -> Option<Vec<String>> {
+    let managed_present = managed.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
+    let file_present = file.as_ref().map(|(_, r)| r.is_some()).unwrap_or(false);
+    if managed_present && file_present {
+        let src = file.as_ref().map(|(s, _)| s.as_str()).unwrap_or("file settings");
+        warnings.push(format!(
+            "availableModels 已由 managed settings 設定，已忽略 {src} 的設定"
+        ));
+    }
+    let chosen = if managed_present { &managed } else { &file };
+    let chosen_src = chosen.as_ref().map(|(s, _)| s.clone());
+    match chosen {
+        Some((_, Some(Ok(v)))) => {
+            if v.is_empty() {
+                let src = chosen_src.unwrap_or_default();
+                warnings.push(format!("availableModels 為空陣列，視同未設：{src}"));
+                return None;
+            }
+            // FR-175-04：best/opusplan/default 保留字一律忽略（過濾後為空 → 視同未設）
+            let (reserved, kept): (Vec<&String>, Vec<&String>) = v
+                .iter()
+                .partition(|e| crate::model_policy::is_reserved_entry(e));
+            if !reserved.is_empty() {
+                let list = reserved
+                    .iter()
+                    .map(|s| format!("\"{s}\""))
+                    .collect::<Vec<_>>()
+                    .join("、");
+                warnings.push(format!(
+                    "availableModels 中的保留字條目 {list} 已忽略（best/opusplan/default）"
+                ));
+            }
+            if kept.is_empty() {
+                let src = chosen_src.unwrap_or_default();
+                warnings.push(format!(
+                    "availableModels 過濾保留字後為空，視同未設：{src}"
+                ));
+                None
+            } else {
+                Some(kept.into_iter().cloned().collect())
+            }
+        }
+        Some((src, Some(Err(())))) => {
+            warnings.push(format!(
+                "availableModels 型別錯誤（應為 string 陣列），視同未設：{src}"
+            ));
+            None
+        }
+        _ => None,
+    }
+}
+
+/// availableModelsMatch：僅 managed 生效；非 "prefix"/"exact" 或型別錯誤 → "prefix"＋一條警告。
+fn resolve_match_mode(
+    managed: PolicyLayerRef<'_, String>,
+    file: PolicyLayerRef<'_, String>,
+    warnings: &mut Vec<String>,
+) -> crate::model_policy::MatchMode {
+    use crate::model_policy::MatchMode;
+    if let Some((src, Some(_))) = &file {
+        warnings.push(format!(
+            "availableModelsMatch 僅 managed settings 生效，已忽略 {src} 的設定"
+        ));
+    }
+    match managed {
+        Some((_, Some(Ok(v)))) => match v.as_str() {
+            "exact" => MatchMode::Exact,
+            "prefix" => MatchMode::Prefix,
+            other => {
+                warnings.push(format!(
+                    "availableModelsMatch \"{other}\" 無效，視為 \"prefix\""
+                ));
+                MatchMode::Prefix
+            }
+        },
+        Some((src, Some(Err(())))) => {
+            warnings.push(format!(
+                "availableModelsMatch 型別錯誤（應為 \"prefix\" 或 \"exact\"），視為 \"prefix\"：{src}"
+            ));
+            MatchMode::Prefix
+        }
+        _ => MatchMode::Prefix,
+    }
+}
+
+/// 從 deniedModels 剔除保留字（best/opusplan/default，REQ-175 OQ-4/FR-175-05）。
+fn filter_reserved_denied(denied: Vec<String>, warnings: &mut Vec<String>) -> Vec<String> {
+    denied
+        .into_iter()
+        .filter(|e| {
+            if crate::model_policy::is_reserved_entry(e) {
+                warnings.push(format!(
+                    "deniedModels 中的保留字條目 \"{e}\" 已忽略（best/opusplan/default）"
+                ));
+                false
+            } else {
+                true
+            }
+        })
+        .collect()
+}
+
 /// 合併 managed 與 user/project 層並驗證規則（純函式，供測試）。
 /// managed 規則排在前面（managed 優先）；無效規則從有效清單中剔除並回報。
+/// 回傳 `(settings, 權限規則疑義, policy 警告)`。
 fn merge_and_validate(
     managed: Option<(String, PathBuf, Settings)>,
     file_layer: Option<(String, PathBuf, Settings)>,
-) -> (Settings, Vec<PermissionRuleIssue>) {
+) -> (Settings, Vec<PermissionRuleIssue>, Vec<String>) {
     let mut settings = match (&file_layer, &managed) {
         (Some((_, _, f)), Some((_, _, m))) => {
             let mut s = f.clone();
@@ -742,7 +1015,37 @@ fn merge_and_validate(
     settings.permissions.allow = valid_allow;
     settings.permissions.deny = valid_deny;
     settings.permissions.ask = valid_ask;
-    (settings, issues)
+
+    // ===== REQ-175：policy 四鍵裁決（OQ-1 層序） =====
+    let mut policy_warnings: Vec<String> = Vec::new();
+    let m_denied = layer_ref(managed.as_ref(), |r| &r.denied_models);
+    let f_denied = layer_ref(file_layer.as_ref(), |r| &r.denied_models);
+    let denied = filter_reserved_denied(
+        resolve_managed_only_string_array("deniedModels", m_denied, f_denied, &mut policy_warnings),
+        &mut policy_warnings,
+    );
+    let match_mode = resolve_match_mode(
+        layer_ref(managed.as_ref(), |r| &r.available_models_match),
+        layer_ref(file_layer.as_ref(), |r| &r.available_models_match),
+        &mut policy_warnings,
+    );
+    let enforce = resolve_enforce(
+        layer_ref(managed.as_ref(), |r| &r.enforce_available_models),
+        layer_ref(file_layer.as_ref(), |r| &r.enforce_available_models),
+        &mut policy_warnings,
+    );
+    let available = resolve_available(
+        layer_ref(managed.as_ref(), |r| &r.available_models),
+        layer_ref(file_layer.as_ref(), |r| &r.available_models),
+        &mut policy_warnings,
+    );
+    settings.model_policy = ModelPolicy {
+        available,
+        denied,
+        match_mode,
+        enforce,
+    };
+    (settings, issues, policy_warnings)
 }
 
 /// 來源設定檔（用於警告與 `/permissions` 顯示）。
@@ -1334,7 +1637,7 @@ mod tests {
                 vec!["Bash(rm -rf *)", "Bash()"],
             ),
         );
-        let (merged, issues) = merge_and_validate(Some(managed), Some(file));
+        let (merged, issues, _policy_warnings) = merge_and_validate(Some(managed), Some(file));
         // managed 的有效 deny 排在最前（managed 優先）
         assert_eq!(
             merged.permissions.deny,
@@ -1355,7 +1658,7 @@ mod tests {
             PathBuf::from("custom.json"),
             make_settings(vec!["Read(**/*.rs)"], vec!["Bash(rm -rf *)"]),
         );
-        let (merged, issues) = merge_and_validate(None, Some(file));
+        let (merged, issues, _policy_warnings) = merge_and_validate(None, Some(file));
         assert_eq!(merged.permissions.allow, vec!["Read(**/*.rs)".to_string()]);
         assert_eq!(merged.permissions.deny, vec!["Bash(rm -rf *)".to_string()]);
         assert!(issues.is_empty());
@@ -1509,7 +1812,7 @@ mod tests {
     fn ask_rules_are_merged_and_validated() {
         let mut file = make_settings(vec!["Bash(cargo *)"], vec![]);
         file.permissions.ask = vec!["Bash(git push *)".to_string(), "not-a-rule".to_string()];
-        let (merged, issues) = merge_and_validate(None, Some(("project".to_string(), PathBuf::from("ommd.json"), file)));
+        let (merged, issues, _policy_warnings) = merge_and_validate(None, Some(("project".to_string(), PathBuf::from("ommd.json"), file)));
         // 有效 ask 規則被保留；無效的被剔除並回報
         assert_eq!(merged.permissions.ask, vec!["Bash(git push *)".to_string()]);
         assert!(issues.iter().any(|i| i.list == crate::permission_rules::RuleList::Ask && i.rule == "not-a-rule"));
@@ -1529,4 +1832,494 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    // ===== REQ-175：模型選擇治理測試 =====
+
+    use crate::model_policy::{filter_fallback_chain, MatchMode, ModelPolicy};
+
+    /// 隔離環境載入：可同時提供 managed 層與 file 層；ANTHROPIC_MODEL 於呼叫期間清除。
+    fn load_policy_isolated(
+        file_content: Option<&str>,
+        managed_content: Option<&str>,
+    ) -> (SettingsReport, PathBuf) {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let base = std::env::temp_dir().join(format!(
+            "ommd-policy-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(base.join("home")).unwrap();
+        let file = base.join("settings.json");
+        if let Some(c) = file_content {
+            std::fs::write(&file, c).unwrap();
+        }
+        let managed_path = base.join("managed.json");
+        if let Some(c) = managed_content {
+            std::fs::write(&managed_path, c).unwrap();
+        }
+        let saved: Vec<(&str, Option<String>)> = [
+            "HOME",
+            "OMD_SETTINGS_FILE",
+            "OMD_MANAGED_SETTINGS_FILE",
+            "ANTHROPIC_MODEL",
+        ]
+        .iter()
+        .map(|k| (*k, env::var(k).ok()))
+        .collect();
+        unsafe {
+            std::env::set_var("HOME", base.join("home"));
+            match file_content {
+                Some(_) => std::env::set_var("OMD_SETTINGS_FILE", &file),
+                None => std::env::remove_var("OMD_SETTINGS_FILE"),
+            }
+            match managed_content {
+                Some(_) => std::env::set_var("OMD_MANAGED_SETTINGS_FILE", &managed_path),
+                None => std::env::remove_var("OMD_MANAGED_SETTINGS_FILE"),
+            }
+            std::env::remove_var("ANTHROPIC_MODEL");
+        }
+        let report = Settings::load_with_report(false);
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        (report, base)
+    }
+
+    fn policy(available: Option<Vec<&str>>, denied: &[&str], match_mode: MatchMode, enforce: bool) -> ModelPolicy {
+        ModelPolicy {
+            available: available.map(|v| v.into_iter().map(str::to_string).collect()),
+            denied: denied.iter().map(|s| s.to_string()).collect(),
+            match_mode,
+            enforce,
+        }
+    }
+
+    #[test]
+    fn req175_prefix_blocks_and_allows_by_version() {
+        // FR-175-03／AC-175-06：prefix（預設）
+        let p = policy(Some(vec!["claude-opus-5"]), &[], MatchMode::Prefix, false);
+        assert!(p.is_allowed("claude-opus-5"));
+        assert!(p.is_allowed("claude-opus-5-5"));
+        assert!(p.is_allowed("claude-opus-5-20250901"));
+        assert!(!p.is_allowed("claude-opus-6"));
+        assert!(!p.is_allowed("claude-sonnet-5"));
+        assert!(!p.is_allowed("claude-opus-50")); // 無 "-" 分隔不成立
+    }
+
+    #[test]
+    fn req175_exact_dated_exception_ac175_05() {
+        // FR-175-04／AC-175-05：exact 模式
+        let p = policy(Some(vec!["claude-opus-5"]), &[], MatchMode::Exact, false);
+        assert!(!p.is_allowed("claude-opus-5-5"));
+        assert!(p.is_allowed("claude-opus-5"));
+        assert!(p.is_allowed("claude-opus-5-20250901")); // dated 例外
+        assert!(!p.is_allowed("claude-opus-5-20250901x")); // 非 8 位日期
+        assert!(!p.is_allowed("claude-opus-5-2025091")); // 7 位
+        let q = policy(Some(vec!["claude-opus-4-5"]), &[], MatchMode::Exact, false);
+        assert!(q.is_allowed("claude-opus-4-5"));
+        assert!(q.is_allowed("claude-opus-4-5-20251101"));
+        assert!(!q.is_allowed("claude-opus-4-6"));
+    }
+
+    #[test]
+    fn req175_family_alias_both_modes() {
+        // FR-175-03(c)／FR-175-04：家族別名放行整個家族（prefix 與 exact 皆然）
+        for mode in [MatchMode::Prefix, MatchMode::Exact] {
+            let p = policy(Some(vec!["opus"]), &[], mode, false);
+            assert!(p.is_allowed("opus"));
+            assert!(p.is_allowed("claude-opus-5"));
+            assert!(p.is_allowed("claude-opus-5-5"));
+            assert!(p.is_allowed("claude-opus-5-20250901"));
+            assert!(!p.is_allowed("claude-sonnet-5"));
+            assert!(!p.is_allowed("claude-haiku-4-5"));
+        }
+    }
+
+    #[test]
+    fn req175_denied_wins_over_allowed() {
+        // FR-175-05／FR-175-06：deny 優先於 allow
+        let p = policy(Some(vec!["opus"]), &["claude-opus-5-5"], MatchMode::Prefix, false);
+        assert!(!p.is_allowed("claude-opus-5-5"));
+        assert!(p.is_allowed("claude-opus-5"));
+        // 家族 deny 封鎖整族
+        let p2 = policy(Some(vec!["opus"]), &["opus"], MatchMode::Prefix, false);
+        assert!(!p2.is_allowed("claude-opus-5-5"));
+        // deny「無次版本 ID 封鎖後續次版本」
+        let p3 = policy(Some(vec!["claude-opus-5-5"]), &["claude-opus-5"], MatchMode::Prefix, false);
+        assert!(!p3.is_allowed("claude-opus-5-5"));
+        assert!(!p3.is_allowed("claude-opus-5-0"));
+    }
+
+    #[test]
+    fn req175_denied_not_in_available_list_still_blocks() {
+        // FR-175-05：末端 deny 即使 allow 清單未涵蓋也封鎖（防禦）
+        let p = policy(Some(vec!["sonnet"]), &["claude-opus-5-5"], MatchMode::Prefix, false);
+        assert!(!p.is_allowed("claude-opus-5-5"));
+        assert!(p.is_allowed("claude-sonnet-4-5"));
+    }
+
+    #[test]
+    fn req175_enforce_reroutes_default_to_first_available() {
+        // FR-175-07／OQ-6／AC-175-07 對應：enforce + 清單 → Default 改解析為清單首個未 deny 條目
+        let p = policy(Some(vec!["haiku"]), &[], MatchMode::Prefix, true);
+        match p.resolve_default("moda") {
+            crate::model_policy::DefaultResolution::Rerouted { from, to } => {
+                assert_eq!(from, "moda");
+                assert_eq!(to, "haiku");
+            }
+            other => panic!("expect Rerouted, got {other:?}"),
+        }
+        // 首個被 deny → 次個可用
+        let p2 = policy(Some(vec!["haiku", "sonnet"]), &["haiku"], MatchMode::Prefix, true);
+        match p2.resolve_default("moda") {
+            crate::model_policy::DefaultResolution::Rerouted { to, .. } => assert_eq!(to, "sonnet"),
+            other => panic!("expect Rerouted, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn req175_enforce_all_denied_blocks_default() {
+        // FR-175-05(d)／FR-175-07：全部被 deny → Blocked
+        let p = policy(Some(vec!["haiku"]), &["haiku"], MatchMode::Prefix, true);
+        assert_eq!(
+            p.resolve_default("moda"),
+            crate::model_policy::DefaultResolution::Blocked
+        );
+    }
+
+    #[test]
+    fn req175_enforce_false_keeps_default() {
+        // FR-175-07／FR-175-14：enforce=false 且 Default 未被 deny → 原樣
+        let p = policy(Some(vec!["sonnet"]), &[], MatchMode::Prefix, false);
+        assert_eq!(
+            p.resolve_default("opus-something"),
+            crate::model_policy::DefaultResolution::Unchanged
+        );
+    }
+
+    #[test]
+    fn req175_denied_default_blocked_even_without_enforce() {
+        // FR-175-05(d)／OQ-5 fail-closed：Default 被 deny → Blocked，即使 enforce=false
+        let p = policy(None, &["moda"], MatchMode::Prefix, false);
+        assert_eq!(
+            p.resolve_default("moda"),
+            crate::model_policy::DefaultResolution::Blocked
+        );
+    }
+
+    #[test]
+    fn req175_fallback_chain_filtering() {
+        // FR-175-10：剔除清單外／被 deny 條目，回傳剩餘與剔除數
+        let p = policy(Some(vec!["a", "b"]), &[], MatchMode::Prefix, false);
+        let (kept, removed) = filter_fallback_chain(
+            &["a".to_string(), "b".to_string(), "c".to_string()],
+            &p,
+        );
+        assert_eq!(kept, vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(removed, 1);
+        let (kept, removed) = filter_fallback_chain(&["x".to_string()], &p);
+        assert!(kept.is_empty());
+        assert_eq!(removed, 1);
+        let denied = policy(Some(vec!["a", "b"]), &["a"], MatchMode::Prefix, false);
+        let (kept, removed) =
+            filter_fallback_chain(&["a".to_string(), "b".to_string()], &denied);
+        assert_eq!(kept, vec!["b".to_string()]);
+        assert_eq!(removed, 1);
+    }
+
+    #[test]
+    fn req175_file_denied_models_ignored_with_warning() {
+        // AC-175-04／FR-175-02：file 層 deniedModels 忽略＋恰一條警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"deniedModels": ["claude-opus-5-5"]}"#),
+            None,
+        );
+        assert!(report.settings.model_policy.denied.is_empty());
+        let hits: Vec<_> = report
+            .warnings
+            .iter()
+            .filter(|w| w.contains("deniedModels"))
+            .collect();
+        assert_eq!(hits.len(), 1, "應恰一條 deniedModels 警告，實際: {:?}", report.warnings);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_managed_denied_applies_and_file_ignored() {
+        // FR-175-02：managed deniedModels 生效；file 同名鍵忽略＋警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"deniedModels": ["claude-sonnet-5"]}"#),
+            Some(r#"{"deniedModels": ["claude-opus-5-5"]}"#),
+        );
+        assert_eq!(report.settings.model_policy.denied, vec!["claude-opus-5-5".to_string()]);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("deniedModels") && w.contains("忽略")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_managed_denied_overrides_file_available() {
+        // AC-175-03：managed deniedModels 勝出；file availableModels 仍生效（兩鍵不互斥），deny 勝出
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["opus"]}"#),
+            Some(r#"{"deniedModels": ["claude-opus-5-5"]}"#),
+        );
+        assert!(!report.settings.model_allowed("claude-opus-5-5"));
+        assert!(report.settings.model_allowed("claude-opus-5"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_file_available_match_ignored_with_warning() {
+        // FR-175-02：availableModelsMatch 僅 managed 生效；file 出現 → 忽略＋警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModelsMatch": "exact", "availableModels": ["claude-opus-5"]}"#),
+            None,
+        );
+        assert_eq!(report.settings.model_policy.match_mode, MatchMode::Prefix);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("availableModelsMatch") && w.contains("忽略")));
+        assert!(report.settings.model_allowed("claude-opus-5-5"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_exact_mode_from_managed() {
+        // AC-175-05（經 managed 層頒布 exact）
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["claude-opus-5"]}"#),
+            Some(r#"{"availableModelsMatch": "exact"}"#),
+        );
+        assert_eq!(report.settings.model_policy.match_mode, MatchMode::Exact);
+        assert!(!report.settings.model_allowed("claude-opus-5-5"));
+        assert!(report.settings.model_allowed("claude-opus-5-20250901"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_exact_mode_invalid_value_falls_back_to_prefix() {
+        // AC-175-14：availableModelsMatch: "bogus" → prefix＋警告
+        let (report, base) = load_policy_isolated(
+            None,
+            Some(r#"{"availableModelsMatch": "bogus"}"#),
+        );
+        assert_eq!(report.settings.model_policy.match_mode, MatchMode::Prefix);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("bogus") && w.contains("prefix")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_enforce_managed_beats_file() {
+        // AC-175-08／FR-175-02：managed enforce=true 勝過 file enforce=false＋警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"enforceAvailableModels": false}"#),
+            Some(r#"{"enforceAvailableModels": true}"#),
+        );
+        assert!(report.settings.model_policy.enforce);
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("enforceAvailableModels") && w.contains("忽略")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_enforce_from_file_when_no_managed() {
+        // FR-175-02：無 managed 層時讀 file
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"enforceAvailableModels": true}"#),
+            None,
+        );
+        assert!(report.settings.model_policy.enforce);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_available_models_managed_wins_over_file() {
+        // FR-175-02：managed availableModels 勝出；file 同鍵忽略＋警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["sonnet"]}"#),
+            Some(r#"{"availableModels": ["haiku"]}"#),
+        );
+        assert_eq!(
+            report.settings.model_policy.available.as_deref(),
+            Some(&["haiku".to_string()][..])
+        );
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("availableModels") && w.contains("忽略")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_empty_available_array_treated_as_unset() {
+        // AC-175-09／OQ-2：[] 視同未設＋恰一條警告
+        let (report, base) = load_policy_isolated(Some(r#"{"availableModels": []}"#), None);
+        assert!(report.settings.model_policy.available.is_none());
+        let hits: Vec<_> = report
+            .warnings
+            .iter()
+            .filter(|w| w.contains("availableModels"))
+            .collect();
+        assert_eq!(hits.len(), 1, "實際: {:?}", report.warnings);
+        // 未設清單：任意模型可用
+        assert!(report.settings.model_allowed("claude-opus-5-5"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_wrong_type_available_models_no_panic() {
+        // AC-175-13／FR-175-15：型別錯誤視同未設＋警告，不 panic
+        let (report, base) = load_policy_isolated(Some(r#"{"availableModels": "sonnet"}"#), None);
+        assert!(report.settings.model_policy.available.is_none());
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("availableModels") && w.contains("型別")));
+        assert!(report.settings.model_allowed("anything-goes"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_wrong_type_bool_and_array_handled() {
+        // FR-175-15：enforce 型別錯 → false＋警告；deniedModels 型別錯 → 視同未設＋警告
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"enforceAvailableModels": "yes", "deniedModels": "not-an-array"}"#),
+            None,
+        );
+        assert!(!report.settings.model_policy.enforce);
+        assert!(report.settings.model_policy.denied.is_empty());
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("enforceAvailableModels")));
+        assert!(report.warnings.iter().any(|w| w.contains("deniedModels")));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_enforce_reroutes_default_and_warns() {
+        // AC-175-07／FR-175-07：enforce=true＋清單＋Default 不在清單 → 改解析為首個可用條目＋一條警告
+        let (report, base) =
+            load_policy_isolated(Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#), None);
+        assert_eq!(report.settings.model_name(), "haiku");
+        assert!(report
+            .warnings
+            .iter()
+            .any(|w| w.contains("enforceAvailableModels") && w.contains("moda") && w.contains("haiku")));
+        assert!(report.settings.startup_model_error().is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_enforce_all_denied_blocks_startup() {
+        // AC-175-15／FR-175-05(d)／FR-175-07：清單全部被 deny → 啟動失敗訊息（含清單與被 deny 者）
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"enforceAvailableModels": true, "availableModels": ["haiku"]}"#),
+            Some(r#"{"deniedModels": ["haiku"]}"#),
+        );
+        let err = report
+            .settings
+            .startup_model_error()
+            .expect("應回傳啟動錯誤");
+        assert!(err.contains("haiku"), "錯誤訊息應含清單內容：{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_model_name_path_rejected() {
+        // FR-175-08(a)：settings model.name 不合規 → startup_model_error 回傳 Some
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["sonnet"], "model": {"name": "opus"}}"#),
+            None,
+        );
+        let err = report
+            .settings
+            .startup_model_error()
+            .expect("model.name 不合規應回傳啟動錯誤");
+        assert!(err.contains("sonnet"), "錯誤訊息應列出允許清單：{err}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_compliant_model_name_ok() {
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["sonnet"], "model": {"name": "sonnet"}}"#),
+            None,
+        );
+        assert!(report.settings.startup_model_error().is_none());
+        assert_eq!(report.settings.model_name(), "sonnet");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_no_keys_is_fail_open_and_silent() {
+        // FR-175-14／AC-175-12（行為面）：未設任何鍵 → 無 policy 警告、全部可用
+        let (report, base) = load_policy_isolated(Some(r#"{"model": {"name": "some-model"}}"#), None);
+        assert!(report.settings.model_allowed("anything-at-all"));
+        assert!(report.settings.startup_model_error().is_none());
+        assert!(!report
+            .warnings
+            .iter()
+            .any(|w| w.contains("availableModels") || w.contains("deniedModels") || w.contains("enforceAvailableModels")));
+        assert_eq!(report.settings.model_name(), "some-model");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_reject_message_contains_lists() {
+        // FR-175-08／NFR-175-03：拒絕訊息含允許清單與被 deny 者，單行、無機密
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["sonnet"]}"#),
+            Some(r#"{"deniedModels": ["claude-opus-5-5"]}"#),
+        );
+        let msg = report
+            .settings
+            .model_reject_message("claude-opus-5-5")
+            .expect("deny 命中應回訊息");
+        assert!(msg.contains("sonnet"));
+        assert!(msg.contains("claude-opus-5-5"));
+        assert!(!msg.contains('\n'), "警告/錯誤訊息必須單行");
+        assert!(report.settings.model_reject_message("claude-opus-5").is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn req175_reserved_entries_in_available_list_filtered() {
+        // FR-175-04：availableModels 中保留字一律忽略（含過濾後為空 → 視同未設）
+        let (report, base) = load_policy_isolated(
+            Some(r#"{"availableModels": ["default", "sonnet"]}"#),
+            Some(r#"{"deniedModels": ["opusplan"]}"#),
+        );
+        assert_eq!(
+            report.settings.model_policy.available.as_deref(),
+            Some(&["sonnet".to_string()][..])
+        );
+        assert!(report.settings.model_policy.denied.is_empty());
+        assert!(report.settings.model_allowed("sonnet"));
+        assert!(!report.settings.model_allowed("default"));
+        assert!(report.warnings.iter().any(|w| w.contains("default") && w.contains("保留字")));
+        assert!(report.warnings.iter().any(|w| w.contains("opusplan")));
+        let _ = std::fs::remove_dir_all(&base);
+
+        let (report2, base2) = load_policy_isolated(Some(r#"{"availableModels": ["default"]}"#), None);
+        assert!(report2.settings.model_policy.available.is_none());
+        assert!(report2.settings.model_allowed("anything"));
+        let _ = std::fs::remove_dir_all(&base2);
+    }
 }

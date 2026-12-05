@@ -80,7 +80,7 @@ impl Agent {
         agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
         agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
         // Register Agent tool for launching new agents
-        agent.register_tool(AgentTool::new());
+        agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
         agent.load_claude_md();
         agent
     }
