@@ -26,6 +26,7 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1082
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-merge-platform.md
 **Git log (develop..HEAD):**
+67cb312 SA-204: 內建工具預設停用（--tools CC 語意）- 添加 settings.tools 欄位支援
 cbfd7fc SA-204: 內建工具預設停用（--tools CC 語意）
 **Changed files:**
 - crates/oh-my-moda-agent/src/agent.rs: Updated system prompt to include list of available tools.
