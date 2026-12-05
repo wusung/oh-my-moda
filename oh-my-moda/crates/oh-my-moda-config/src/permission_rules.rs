@@ -1,0 +1,603 @@
+//! 權限規則驗證（SA-125 / REQ-116）。
+//!
+//! `permissions.allow` / `permissions.deny` 規則採 `Tool(pattern)` 語法
+//! （亦接受裸工具名 `Bash`）。會被啟動流程略過的規則會在此被拒絕，
+//! 讓使用者得到可操作的錯誤訊息，而不是「以為設了 deny 規則、實際上永遠不生效」。
+//!
+//! 驗證範圍（FR-116-03）：缺工具名、未知工具、空 pattern、無法解析的語法。
+//! 「工具存在但 pattern 永不成立」（例如永遠為假的正則）不在本次驗證範圍——
+//! 記錄於 docs/qa/SA-125.md。
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+/// 規則所屬的清單。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleList {
+    Allow,
+    Deny,
+}
+
+impl RuleList {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            RuleList::Allow => "allow",
+            RuleList::Deny => "deny",
+        }
+    }
+}
+
+impl fmt::Display for RuleList {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// 一條無效規則（將被略過）的完整資訊。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PermissionRuleIssue {
+    pub rule: String,
+    pub list: RuleList,
+    /// "managed" | "user" | "project" | "custom"
+    pub layer: String,
+    pub source: String,
+    pub reason: String,
+}
+
+/// `/permissions` 顯示用的單條規則（有效或無效皆含）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InspectedRule {
+    pub rule: String,
+    pub list: RuleList,
+    pub layer: String,
+    pub source: String,
+    pub error: Option<String>,
+}
+
+/// `/permissions` 顯示所需的完整檢視結果。
+#[derive(Debug)]
+pub struct PermissionInspection {
+    pub rules: Vec<InspectedRule>,
+    /// 讀取 settings 檔案時的非規則性警告（例如 managed 檔無法解析）。
+    pub warnings: Vec<String>,
+    /// `/permissions add` 將寫入的目標檔案。
+    pub writable_target: PathBuf,
+}
+
+/// 已知工具名稱（與 oh-my-moda-agent 註冊的工具對齊，小寫比較）。
+/// 另接受 `mcp__<server>__<tool>` 形式的 MCP 工具規則。
+pub const KNOWN_TOOLS: &[&str] = &[
+    "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch", "mcp", "memory", "agent",
+    "task",
+];
+
+fn is_tool_name(s: &str) -> bool {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) if c.is_ascii_alphabetic() => {}
+        _ => return false,
+    }
+    if s.starts_with("mcp__") {
+        return s[5..]
+            .split("__")
+            .all(|seg| !seg.is_empty() && seg.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+            && s[5..].split("__").count() >= 2;
+    }
+    s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+pub fn is_known_tool(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    if lower.starts_with("mcp__") {
+        return is_tool_name(&lower);
+    }
+    KNOWN_TOOLS.contains(&lower.as_str())
+}
+
+fn known_tools_hint() -> String {
+    KNOWN_TOOLS.join(", ")
+}
+
+/// 檢查 glob-ish pattern 的語法（僅語法層，不做語意可滿足性分析）。
+fn check_glob_syntax(pattern: &str) -> Result<(), String> {
+    let mut depth = 0usize;
+    let mut chars = pattern.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if chars.next().is_none() {
+                    return Err("pattern 結尾不得為未完成的跳脫字元 '\\'".to_string());
+                }
+            }
+            '[' => depth += 1,
+            ']' => {
+                if depth == 0 {
+                    return Err("pattern 含有未配對的 ']'".to_string());
+                }
+                depth -= 1;
+            }
+            _ => {}
+        }
+    }
+    if depth != 0 {
+        return Err("pattern 中的字元類別 '[' 未閉合（缺少 ']'）".to_string());
+    }
+    Ok(())
+}
+
+/// 驗證單條規則。回傳 `Err(原因)` 表示該規則會被啟動流程略過。
+pub fn check_rule(rule: &str) -> Result<(), String> {
+    let trimmed = rule.trim();
+    if trimmed.is_empty() {
+        return Err("規則為空".to_string());
+    }
+    if trimmed.chars().any(|c| c.is_control()) {
+        return Err("規則含有控制字元，無法解析".to_string());
+    }
+
+    match trimmed.find('(') {
+        None => {
+            if trimmed.contains(')') {
+                return Err(format!(
+                    "語法無法解析：'{trimmed}' 含有 ')' 但沒有對應的 '('"
+                ));
+            }
+            if !is_tool_name(trimmed) {
+                if trimmed.contains(' ') {
+                    return Err(format!(
+                        "規則缺少工具名前綴（'{trimmed}' 不是單一工具名）；請改為 'Bash({trimmed} *)' 之類含工具前綴的形式"
+                    ));
+                }
+                return Err(format!(
+                    "規則缺少工具名稱（'{trimmed}' 不是已知工具）；請改為 'Bash({trimmed} *)' 之類含工具前綴的形式"
+                ));
+            }
+            if !is_known_tool(trimmed) {
+                return Err(format!(
+                    "未知工具 '{trimmed}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
+                    known_tools_hint()
+                ));
+            }
+            Ok(())
+        }
+        Some(open) => {
+            let tool = &trimmed[..open];
+            let rest = &trimmed[open..];
+            if tool != tool.trim() {
+                return Err("語法無法解析：工具名稱與 '(' 之間不可有空白".to_string());
+            }
+            if !rest.ends_with(')') {
+                return Err(format!(
+                    "語法無法解析：'{trimmed}' 缺少結尾的 ')'"
+                ));
+            }
+            let inner = &rest[1..rest.len() - 1];
+            if inner.contains('(') || inner.contains(')') {
+                return Err(format!(
+                    "語法無法解析：'{trimmed}' 含有多餘的括號（pattern 內不支援巢狀括號）"
+                ));
+            }
+            if tool.is_empty() {
+                return Err("規則缺少工具名稱；請改為 'Bash(<pattern>)' 之類含工具前綴的形式".to_string());
+            }
+            if !is_tool_name(tool) {
+                return Err(format!(
+                    "工具名稱 '{tool}' 無法解析（僅允許字母、數字、'_'、'-'，須以字母開頭）"
+                ));
+            }
+            if !is_known_tool(tool) {
+                return Err(format!(
+                    "未知工具 '{tool}'；已知工具：{}；MCP 工具請用 mcp__<server>__<tool>",
+                    known_tools_hint()
+                ));
+            }
+            let pattern = inner.trim();
+            if pattern.is_empty() {
+                return Err(format!(
+                    "pattern 為空；請在括號內填入比對樣式，例如 'Bash(rm -rf *)'"
+                ));
+            }
+            check_glob_syntax(pattern)?;
+            Ok(())
+        }
+    }
+}
+
+/// 檢查一串規則，回傳 (有效規則, 問題清單)。
+pub fn partition_rules(
+    rules: &[String],
+    list: RuleList,
+    layer: &str,
+    source: &str,
+) -> (Vec<String>, Vec<PermissionRuleIssue>) {
+    let mut valid = Vec::new();
+    let mut issues = Vec::new();
+    for rule in rules {
+        match check_rule(rule) {
+            Ok(()) => valid.push(rule.clone()),
+            Err(reason) => issues.push(PermissionRuleIssue {
+                rule: rule.clone(),
+                list,
+                layer: layer.to_string(),
+                source: source.to_string(),
+                reason,
+            }),
+        }
+    }
+    (valid, issues)
+}
+
+/// 渲染 `/permissions` 清單輸出（純函式，方便測試）。
+pub fn render_inspection(inspection: &PermissionInspection) -> String {
+    let mut out = String::new();
+    out.push_str("權限規則（直接讀取磁碟上的 settings 檔案；變更於下次啟動生效）\n");
+    for w in &inspection.warnings {
+        out.push_str(&format!("警告：{w}\n"));
+    }
+    if inspection.rules.is_empty() {
+        out.push_str("（無權限規則）\n");
+    } else {
+        let mut valid = 0usize;
+        let mut invalid = 0usize;
+        for r in &inspection.rules {
+            match &r.error {
+                None => {
+                    valid += 1;
+                    out.push_str(&format!(
+                        "  {:<5} {:<40} ✓  （{}，{}）\n",
+                        r.list.as_str(),
+                        r.rule,
+                        r.layer,
+                        r.source
+                    ));
+                }
+                Some(reason) => {
+                    invalid += 1;
+                    out.push_str(&format!(
+                        "  {:<5} {:<40} ✗ 將被略過 — {}（{}，{}）\n",
+                        r.list.as_str(),
+                        r.rule,
+                        reason,
+                        r.layer,
+                        r.source
+                    ));
+                }
+            }
+        }
+        out.push_str(&format!("合計：{valid} 條有效、{invalid} 條將被略過\n"));
+    }
+    out.push_str(&format!(
+        "可寫入目標：{}（/permissions add/remove 會寫入此檔）\n",
+        inspection.writable_target.display()
+    ));
+    out
+}
+
+/// 決定 `/permissions add` 要寫入哪個檔案（不建立檔案）。
+///
+/// 順序：$OMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json →
+/// ./ommd.yaml|yml → ./.claude/settings.yaml|yml → ~/.claude/settings.json。
+/// 回傳的路徑可能尚不存在（此時代表將新建 ~/.claude/settings.json）。
+pub fn writable_settings_path() -> PathBuf {
+    if let Ok(f) = std::env::var("OMD_SETTINGS_FILE") {
+        if !f.is_empty() {
+            return PathBuf::from(f);
+        }
+    }
+    for f in ["ommd.json", ".claude/settings.json"] {
+        let p = PathBuf::from(f);
+        if p.exists() {
+            return p;
+        }
+    }
+    for f in ["ommd.yaml", "ommd.yml", ".claude/settings.yaml", ".claude/settings.yml"] {
+        let p = PathBuf::from(f);
+        if p.exists() {
+            return p;
+        }
+    }
+    if let Some(home) = dirs::home_dir() {
+        return home.join(".claude").join("settings.json");
+    }
+    PathBuf::from(".claude/settings.json")
+}
+
+/// add 的結果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AddOutcome {
+    Added,
+    AlreadyPresent,
+}
+
+fn is_yaml_path(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|e| e.to_str()),
+        Some("yaml") | Some("yml")
+    )
+}
+
+fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
+    let content = std::fs::read_to_string(path)
+        .map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
+    let value: serde_json::Value = serde_json::from_str(&content)
+        .map_err(|e| format!("{} 不是合法的 JSON（{}）；為避免破壞手寫設定，未自動修改", path.display(), e))?;
+    match value {
+        serde_json::Value::Object(map) => Ok(map),
+        _ => Err(format!("{} 的頂層必須是 JSON 物件", path.display())),
+    }
+}
+
+/// 將規則加入 settings 檔的 permissions.<list>。會先以 check_rule 驗證，
+/// 拒絕無效規則（FR-116-04：無效規則不得寫入任何 settings 層）。
+/// 其他鍵值原樣保留（JSON 物件 round-trip；鍵順序可能依字典序重排）。
+pub fn add_rule_to_file(
+    path: &Path,
+    list: RuleList,
+    rule: &str,
+) -> Result<AddOutcome, String> {
+    check_rule(rule).map_err(|reason| format!("拒絕：{reason}"))?;
+    if is_yaml_path(path) {
+        return Err(format!(
+            "{} 是 YAML 設定檔，為避免破壞手寫註解，請手動將規則加入 permissions.{}",
+            path.display(),
+            list.as_str()
+        ));
+    }
+    let mut root = if path.exists() {
+        read_json_object(path)?
+    } else {
+        serde_json::Map::new()
+    };
+    let permissions = root
+        .entry("permissions")
+        .or_insert_with(|| serde_json::json!({}));
+    let permissions = permissions
+        .as_object_mut()
+        .ok_or_else(|| "settings 的 'permissions' 必須是 JSON 物件".to_string())?;
+    let arr = permissions
+        .entry(list.as_str())
+        .or_insert_with(|| serde_json::json!([]));
+    let arr = arr
+        .as_array_mut()
+        .ok_or_else(|| format!("permissions.{} 必須是字串陣列", list.as_str()))?;
+    if arr.iter().any(|v| v.as_str() == Some(rule)) {
+        return Ok(AddOutcome::AlreadyPresent);
+    }
+    arr.push(serde_json::Value::String(rule.to_string()));
+    let content = serde_json::to_string_pretty(&serde_json::Value::Object(root))
+        .map_err(|e| format!("無法序列化 settings：{e}"))?;
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("無法建立目錄 {}：{e}", parent.display()))?;
+        }
+    }
+    std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+    Ok(AddOutcome::Added)
+}
+
+/// 自 settings 檔移除完全符合的規則（允許移除無效規則）。回傳是否有移除。
+pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<bool, String> {
+    if !path.exists() {
+        return Ok(false);
+    }
+    if is_yaml_path(path) {
+        return Err(format!(
+            "{} 是 YAML 設定檔，請手動從 permissions.{} 移除該規則",
+            path.display(),
+            list.as_str()
+        ));
+    }
+    let mut root = read_json_object(path)?;
+    let permissions = match root.get_mut("permissions").and_then(|v| v.as_object_mut()) {
+        Some(p) => p,
+        None => return Ok(false),
+    };
+    let arr = match permissions.get_mut(list.as_str()).and_then(|v| v.as_array_mut()) {
+        Some(a) => a,
+        None => return Ok(false),
+    };
+    let before = arr.len();
+    arr.retain(|v| v.as_str() != Some(rule));
+    let removed = arr.len() != before;
+    if removed {
+        let content = serde_json::to_string_pretty(&serde_json::Value::Object(root))
+            .map_err(|e| format!("無法序列化 settings：{e}"))?;
+        std::fs::write(path, content).map_err(|e| format!("無法寫入 {}：{e}", path.display()))?;
+    }
+    Ok(removed)
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ---------- check_rule：驗收條件逐項覆蓋 ----------
+
+    #[test]
+    fn bare_rm_rf_is_rejected_with_actionable_hint() {
+        // FR-116-03 / AC：`rm -rf` 必須被拒絕，並給出可操作訊息（例如改為 Bash(rm -rf *)）
+        let err = check_rule("rm -rf").unwrap_err();
+        assert!(
+            err.contains("rm -rf *") || err.contains("Bash("),
+            "錯誤訊息應包含可操作建議，實際：{err}"
+        );
+    }
+
+    #[test]
+    fn bash_rm_rf_pattern_is_accepted() {
+        assert!(check_rule("Bash(rm -rf *)").is_ok());
+    }
+
+    #[test]
+    fn unknown_tool_is_rejected() {
+        let err = check_rule("Frobnicate(x)").unwrap_err();
+        assert!(err.contains("未知工具"), "實際：{err}");
+        let err2 = check_rule("Frobnicate").unwrap_err();
+        assert!(err2.contains("未知工具"), "實際：{err2}");
+    }
+
+    #[test]
+    fn empty_pattern_is_rejected() {
+        assert!(check_rule("Bash()").unwrap_err().contains("pattern 為空"));
+        assert!(check_rule("Bash(   )").unwrap_err().contains("pattern 為空"));
+    }
+
+    #[test]
+    fn unparseable_syntax_is_rejected() {
+        // 缺少結尾 ')'
+        assert!(check_rule("Bash(rm -rf").unwrap_err().contains("')'"));
+        // 未閉合的字元類別
+        assert!(check_rule("Bash([a-z)").unwrap_err().contains('['));
+        // 未配對的 ']'
+        assert!(check_rule("Bash(a])").unwrap_err().contains(']'));
+        // 結尾跳脫字元（glob 層檢查）
+        assert!(check_rule("Bash(a\\)").unwrap_err().contains("跳脫"));
+        // 多餘的 ')'
+        assert!(check_rule("Bash(a))").unwrap_err().contains("括號"));
+        // 括號前缺少工具名稱
+        assert!(check_rule("(rm -rf *)").unwrap_err().contains("缺少工具名稱"));
+    }
+
+    #[test]
+    fn control_characters_are_rejected() {
+        assert!(check_rule("Bash(a\u{7}b)").is_err());
+    }
+
+    #[test]
+    fn bare_known_tool_is_accepted_case_insensitively() {
+        assert!(check_rule("Bash").is_ok());
+        assert!(check_rule("bash").is_ok());
+        assert!(check_rule("READ").is_ok());
+    }
+
+    #[test]
+    fn mcp_tool_names_follow_prefix_rule() {
+        assert!(check_rule("mcp__github__create_issue(x*)").is_ok());
+        assert!(check_rule("mcp__github__create_issue").is_ok());
+        // 缺少 server 或 tool 段不合法
+        assert!(check_rule("mcp__(x*)").is_err());
+        // 空段不合法
+        assert!(check_rule("mcp____tool(x*)").is_err());
+    }
+
+    #[test]
+    fn stray_close_paren_without_open_is_rejected() {
+        assert!(check_rule("Bash)").unwrap_err().contains(')'));
+    }
+
+    // ---------- partition_rules ----------
+
+    #[test]
+    fn partition_splits_valid_and_invalid() {
+        let rules = vec![
+            "Bash(rm -rf *)".to_string(),
+            "rm -rf".to_string(),
+            "Read(**/*.rs)".to_string(),
+            "Frobnicate(x)".to_string(),
+        ];
+        let (valid, issues) = partition_rules(&rules, RuleList::Deny, "user", "/tmp/x.json");
+        assert_eq!(valid, vec!["Bash(rm -rf *)".to_string(), "Read(**/*.rs)".to_string()]);
+        assert_eq!(issues.len(), 2);
+        assert_eq!(issues[0].rule, "rm -rf");
+        assert_eq!(issues[0].layer, "user");
+        assert_eq!(issues[0].list, RuleList::Deny);
+        assert_eq!(issues[1].rule, "Frobnicate(x)");
+    }
+
+    // ---------- add/remove roundtrip（寫入前必驗證） ----------
+
+    #[test]
+    fn add_rule_writes_and_preserves_existing_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{"model":{"name":"keep-me"},"permissions":{"allow":["Read(**)"],"deny":[]}}"#,
+        )
+        .unwrap();
+
+        let outcome = add_rule_to_file(&path, RuleList::Deny, "Bash(rm -rf *)").unwrap();
+        assert_eq!(outcome, AddOutcome::Added);
+
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(v["model"]["name"], "keep-me"); // 其他鍵保留
+        assert_eq!(v["permissions"]["allow"][0], "Read(**)");
+        assert_eq!(v["permissions"]["deny"][0], "Bash(rm -rf *)");
+    }
+
+    #[test]
+    fn add_rule_rejects_invalid_rule_and_writes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"permissions":{"deny":[]}}"#).unwrap();
+
+        let err = add_rule_to_file(&path, RuleList::Deny, "rm -rf").unwrap_err();
+        assert!(err.contains("rm -rf *"), "應包含可操作建議：{err}");
+        let after = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(after, r#"{"permissions":{"deny":[]}}"#, "無效規則不得寫入檔案");
+    }
+
+    #[test]
+    fn add_rule_is_idempotent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        add_rule_to_file(&path, RuleList::Allow, "Bash(cargo test *)").unwrap();
+        let again = add_rule_to_file(&path, RuleList::Allow, "Bash(cargo test *)").unwrap();
+        assert_eq!(again, AddOutcome::AlreadyPresent);
+    }
+
+    #[test]
+    fn remove_rule_removes_even_invalid_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, r#"{"permissions":{"deny":["rm -rf","Bash(cargo test *)"]}}"#).unwrap();
+
+        assert!(remove_rule_from_file(&path, RuleList::Deny, "rm -rf").unwrap());
+        let v: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(v["permissions"]["deny"], serde_json::json!(["Bash(cargo test *)"]));
+        assert!(!remove_rule_from_file(&path, RuleList::Deny, "rm -rf").unwrap());
+    }
+
+    #[test]
+    fn yaml_target_is_refused_for_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.yaml");
+        std::fs::write(&path, "permissions:\n  deny: []\n").unwrap();
+        let err = add_rule_to_file(&path, RuleList::Deny, "Bash(rm -rf *)").unwrap_err();
+        assert!(err.contains("YAML"), "應拒絕寫入 YAML 並說明原因：{err}");
+    }
+
+    // ---------- render_inspection ----------
+
+    #[test]
+    fn render_marks_invalid_rules_as_skipped() {
+        let inspection = PermissionInspection {
+            rules: vec![
+                InspectedRule {
+                    rule: "Bash(rm -rf *)".into(),
+                    list: RuleList::Deny,
+                    layer: "project".into(),
+                    source: "/tmp/s.json".into(),
+                    error: None,
+                },
+                InspectedRule {
+                    rule: "rm -rf".into(),
+                    list: RuleList::Deny,
+                    layer: "project".into(),
+                    source: "/tmp/s.json".into(),
+                    error: Some("規則缺少工具名稱".into()),
+                },
+            ],
+            warnings: vec![],
+            writable_target: PathBuf::from("/tmp/s.json"),
+        };
+        let out = render_inspection(&inspection);
+        assert!(out.contains("Bash(rm -rf *)"));
+        assert!(out.contains("將被略過"));
+        assert!(out.contains("rm -rf"));
+    }
+}

@@ -483,8 +483,13 @@ fn resolve_mcp_config(args: &Args) -> McpConfig {
 
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
 /// In safe mode, no custom configuration is read; factory defaults are used.
+/// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
 fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool) -> Settings {
-    let mut settings = Settings::load_with_safe_mode(safe_mode).expect("Failed to load settings");
+    let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
+    for line in report.warning_lines() {
+        eprintln!("{line}");
+    }
+    let mut settings = report.settings;
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }

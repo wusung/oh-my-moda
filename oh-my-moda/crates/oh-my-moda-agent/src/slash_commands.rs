@@ -1,7 +1,8 @@
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
-use oh_my_moda_config::settings::{PermissionMode, Settings};
+use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
+use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
 use std::path::PathBuf;
@@ -144,6 +145,7 @@ impl SkillManager {
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/permissions" => self.handle_permissions(parts).await,
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
@@ -247,6 +249,84 @@ impl SkillManager {
             Ok(Some(format!("Permission mode would be set to: {:?}", new_mode)))
         } else {
             Ok(Some("Too many arguments for /permission-mode".to_string()))
+        }
+    }
+
+    /// Handle the /permissions command (SA-125 / REQ-116): list permission
+    /// rules with validation status, or add/remove a rule in the writable
+    /// settings file. Invalid rules are refused with an actionable reason and
+    /// are never written to any settings layer (FR-116-01..04).
+    async fn handle_permissions(&self, parts: Vec<&str>) -> anyhow::Result<Option<String>> {
+        match parts.get(1).copied() {
+            None | Some("list") => {
+                let inspection = inspect_permission_rules();
+                Ok(Some(permission_rules::render_inspection(&inspection)))
+            }
+            Some("add") | Some("remove") => {
+                let adding = parts[1] == "add";
+                let list = match parts.get(2).map(|s| s.to_ascii_lowercase()) {
+                    Some(l) if l == "allow" => RuleList::Allow,
+                    Some(l) if l == "deny" => RuleList::Deny,
+                    _ => {
+                        return Ok(Some(
+                            "用法：/permissions add|remove <allow|deny> <rule>\n例：/permissions add deny Bash(rm -rf *)".to_string(),
+                        ))
+                    }
+                };
+                let rule = parts.get(3..).map(|r| r.join(" ")).unwrap_or_default();
+                let rule = rule.trim().to_string();
+                if rule.is_empty() {
+                    return Ok(Some(
+                        "請提供規則，例：/permissions add deny Bash(rm -rf *)".to_string(),
+                    ));
+                }
+                let target = permission_rules::writable_settings_path();
+                if adding {
+                    // 先驗證再寫入；無效規則一律拒絕（FR-116-01/04）。
+                    match permission_rules::add_rule_to_file(&target, list, &rule) {
+                        Ok(AddOutcome::Added) => Ok(Some(format!(
+                            "已新增 {} 規則 '{}' 至 {}（下次啟動生效）",
+                            list,
+                            rule,
+                            target.display()
+                        ))),
+                        Ok(AddOutcome::AlreadyPresent) => Ok(Some(format!(
+                            "規則 '{}' 已存在於 {}，未重複新增",
+                            rule,
+                            target.display()
+                        ))),
+                        Err(e) => Ok(Some(format!("拒絕：{e}\n未寫入任何 settings 檔案。"))),
+                    }
+                } else {
+                    // 允許移除無效規則（使用者需要清理過時設定）。
+                    match permission_rules::remove_rule_from_file(&target, list, &rule) {
+                        Ok(true) => Ok(Some(format!(
+                            "已從 {} 移除 {} 規則 '{}'",
+                            target.display(),
+                            list,
+                            rule
+                        ))),
+                        Ok(false) => Ok(Some(format!(
+                            "{} 的 {} 清單中找不到規則 '{}'",
+                            target.display(),
+                            list,
+                            rule
+                        ))),
+                        Err(e) => Ok(Some(format!("移除失敗：{e}"))),
+                    }
+                }
+            }
+            Some("help") | Some("-h") | Some("--help") => Ok(Some(
+                "Permissions commands:\n\
+                /permissions [list] - 列出所有規則（無效規則標示「將被略過」）\n\
+                /permissions add <allow|deny> <rule> - 新增規則（先驗證，無效則拒絕）\n\
+                /permissions remove <allow|deny> <rule> - 移除規則\n\
+                規則語法：Bash(rm -rf *)、Read(~/src/**) 等 Tool(pattern)；裸工具名（如 Bash）亦可"
+                    .to_string(),
+            )),
+            Some(other) => Ok(Some(format!(
+                "未知的 /permissions 子指令：{other}（可用：list、add、remove、help）"
+            ))),
         }
     }
 
@@ -410,6 +490,7 @@ impl SkillManager {
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
+        help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
