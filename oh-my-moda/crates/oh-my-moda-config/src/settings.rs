@@ -153,6 +153,15 @@ fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyR
     }
 }
 
+/// Default 模型（無 settings `model.name`）的 base 值：`OMMD_MODEL`（含 `~/.claude/settings.json`
+/// `env` 後備）解析後，再對裸字串別名（opus／sonnet／haiku）展開為對應的
+/// `OMMD_DEFAULT_*_MODEL`（語意同 [`resolve_model_alias`]：別名先展開、policy 再作用於
+/// 展開後的值，順序與 model_policy 的 `entry_matches` 一致）。對應 env 未設時保留字面值。
+fn default_env_model_base() -> String {
+    let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
+    crate::model_policy::resolve_alias_str(&base)
+}
+
 /// Claude Code parity（裁決 BOOT-3-redo 選項 A）：字串形式的 `model`
 /// 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）時，依序改用
 /// `OMMD_DEFAULT_OPUS_MODEL`／`OMMD_DEFAULT_SONNET_MODEL`／`OMMD_DEFAULT_HAIKU_MODEL`
@@ -745,7 +754,7 @@ impl Settings {
         settings.fail_closed_source = fail_closed_source;
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
-            let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
+            let base = default_env_model_base();
             if let DefaultResolution::Rerouted { from, to } = settings.model_policy.resolve_default(&base) {
                 warnings.push(format!(
                     "enforceAvailableModels：Default 模型 '{from}' 不在 availableModels 清單，已改解析為 '{to}'"
@@ -848,6 +857,9 @@ impl Settings {
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
+    /// `OMMD_MODEL` 為裸字串別名時先展開為 `OMMD_DEFAULT_*_MODEL`，再套用上述 policy
+    /// （別名先於 policy 生效，與 `model_policy::entry_matches` 的順序一致）。
+    ///
     /// REQ-175 FR-175-07：Default 路徑（未設 `model.name`）在
     /// `enforceAvailableModels=true` 且解析結果不在 availableModels 時，
     /// 改解析為清單中第一個未被 deny 的條目；無可用條目時原樣回傳
@@ -856,7 +868,7 @@ impl Settings {
         if !self.model.name.is_empty() {
             return resolve_model_alias(&self.model);
         }
-        let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
+        let base = default_env_model_base();
         match self.model_policy.resolve_default(&base) {
             DefaultResolution::Rerouted { to, .. } => to,
             _ => base,
@@ -899,7 +911,7 @@ impl Settings {
                 format!("settings model.name 指定的模型不被允許。{m}")
             });
         }
-        let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
+        let base = default_env_model_base();
         match self.model_policy.resolve_default(&base) {
             DefaultResolution::Blocked => Some(format!(
                 "Default 模型 '{base}' 不被允許，且 availableModels 中沒有任何可用條目。{}",
