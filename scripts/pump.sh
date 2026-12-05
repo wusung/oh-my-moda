@@ -37,6 +37,14 @@ while IFS=$'\t' read -r tab label; do
   case "$stage" in dev|handoff|fix|start) WORKING+="$label " ;; esac
   [ "$stage" = done ] || rm -f "$CD/done-$label"
   is_idle "$pane" || continue
+  # swe-ommd：常駐一個（使用者 2026-12-05：「改為固定一個 swe-ommd，其他2個還是保持」），不佔 swe 名額、完工不關 tab，空閒就請 lead 派下一個任務
+  if [ "$label" = swe-ommd ]; then
+    case "$stage" in
+      done|unknown|start) [ "$stage" = start ] && [ -n "$id" ] && [ "$id" != "?" ] && continue
+        [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器（事實核對）：常駐的 swe-ommd 空閒（${id:-無任務}：$stage）。backlog 有 Pending：請派下一個任務給 swe-ommd——git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop → bash $ROOT/scripts/swe-ommd-start.sh $ROOT-wt/<TaskID>-swe-ommd <user|auto>（在同一個 tab 換到新 worktree 重啟 ommd）→ 寫 $HANDOFF_DIR/<TaskID>-swe-ommd.md → herdr pane send-text <pane> \"請執行 <交接單>\" && herdr pane send-keys <pane> enter。$NS"
+        continue ;;
+    esac
+  fi
   case "$stage" in
     wait) ;;
     done)

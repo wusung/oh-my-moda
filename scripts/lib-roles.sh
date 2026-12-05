@@ -50,7 +50,7 @@ ommd_status() {
 status_of() { if is_ommd_pane "$1"; then ommd_status "$1"; else command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; fi; }
 
 role_count() { # role -> 目前 tab 數
-  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-([0-9]+|ommd)\$" || echo 0
+  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-[0-9]+\$" || echo 0
 }
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m

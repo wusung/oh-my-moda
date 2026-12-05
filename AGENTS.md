@@ -7,7 +7,7 @@ This document describes the workflow for setting up and running agents across mu
 - The `ommd` agent is currently **under development** and is **not yet self-hosting**.
 - All development of `ommd` is being done using the **moda CLI** directly.
 - Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
-- **2026-12-05 自舉完成（BOOT-1～4 Done）。使用者：「第1個 swe 用 ommd 跑，後面的還是用原本的跑」**——下一個新開的 swe 由 lead 以 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>` 開，tab 名稱固定 **swe-ommd**（交接單 `<TaskID>-swe-ommd.md`、worktree／分支 `<TaskID>-swe-ommd`，佔 swe 名額；ommd 權限模式由 lead 決定；使用者會在旁另開 pane 監看）；之後的 swe-N 照舊用 `moda`。ommd tab 不被 herdr 辨識為 agent：送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`（不是 `herdr agent prompt`）；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。
+- **2026-12-05 自舉完成（BOOT-1～4 Done）。使用者：「第1個 swe 用 ommd 跑」「改為固定一個 swe-ommd，其他2個還是保持」**——常駐一個 **swe-ommd**（ommd 執行，不佔 swe 名額、完工不關 tab），另外 moda 的 swe-N 上限仍 2。每個任務由 lead 從 develop 建 worktree `<TaskID>-swe-ommd`，再執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>`（第一次開 tab，之後在同一個 tab 換 worktree 重啟 ommd；權限模式由 lead 決定），交接單 `handoff/<TaskID>-swe-ommd.md`。ommd 不被 herdr 辨識為 agent：送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。使用者在 swe-ommd tab 另開監控 pane（`scripts/ommd-watch-start.sh <pane>`，handoff/OMMD-WATCH-monitor.md），把 swe-ommd 遇到的問題交 pm／lead。
 
 ## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
 
