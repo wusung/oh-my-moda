@@ -1,0 +1,70 @@
+# 大段貼上折疊（paste collapsing）
+
+# 功能說明
+在互動提示符貼上大量文字時，Claude Code 把貼上內容折疊為一個佔位符（例如 `[Pasted text #1 +120 lines]`）顯示在輸入框中，提交時才送出完整內容；輸入框因此保持可用、不被洗版。ommd 目前的互動輸入是逐行 `read_line`（`crates/oh-my-moda-cli/src/main.rs`），**無任何貼上處理**（`crates/` 無 `bracketed paste`／`paste` 命中）：多行貼上會被逐行當成多次提交，每行各自送模型一次，且無法在送出前編輯。
+
+【來源：https://code.claude.com/docs/en/terminal-config.md「Paste large content」（2026-12-05 讀取）；https://code.claude.com/docs/en/interactive-mode.md（prompt history 中貼上內容之回取，2026-12-05 讀取）；ommd 現況：`grep -ri 'paste|bracketed' crates/` 零命中；互動輸入路徑為 canonical `read_line`（main.rs、startup.rs）】
+
+CC 行為要點：
+1. 貼上超過 **800 字元或 3 行**時，輸入框只顯示 `[Pasted text #N +M lines]` 佔位符，完整內容隨提交送出。
+2. 提交時模型看到的是貼上**全文**，不是佔位符字串；貼上內容被標記為「貼上自外部」而非親自輸入（首次安裝後的首個 session 可能未標記）。
+3. 貼上內容存於 `~/.claude/paste-cache/`；從歷史回取含貼上段的 prompt 再送出時重新送出全文（跨 session）；`cleanupPeriodDays` 到期後快取清除，此時送出該 prompt：一般文字 prompt 移除佔位符、送其餘文字並通知；在 shell 模式／`/` 命令中，或移除後為空時，**取消提交**並保留原文與佔位符。
+4. 刪除佔位符（如 `Ctrl+W`/`Ctrl+K`/vim `df]`）會整段刪除；`Ctrl+Y`（或 vim `p`）可整段復原。
+5. `Enter` 提交時移除不可見 Unicode 字元；含貼上內容的歷史回取、`Ctrl+S` stash 等均以完整內容運作。
+6. 超大貼上（整個檔案／長 log）官方建議改為寫檔後讓模型讀檔。
+
+# 使用者故事
+作為互動模式的 ommd 使用者，我希望貼上一大段 log／程式碼時，輸入框不爆版、不被拆成多次提交，送出後模型收到完整內容，這樣貼上長文本不會意外觸發多輪請求或截斷。
+
+# 功能需求 (FR)
+
+- **FR-201-01（折疊閾值與佔位符）**：偵測一次貼上作業（見 FR-201-02）且內容超過 **800 字元或 3 行** 時，輸入框以單行佔位符顯示，格式 `[Pasted text #N +M lines]`（N 為本 session 貼上序號，M 為行數）；低於閾值直接插入原文。
+- **FR-201-02（貼上偵測）**：優先以 bracketed paste（DECSET 2004，`ESC[200~ … ESC[201~`）界定一次貼上；無 bracketed paste 的終端，退回啟發式（同一批 stdin 資料塊內含 ≥2 個換行視為一次貼上）；**任何情況下多行貼上不得被拆成多次提交**。
+- **FR-201-03（佔位符語義）**：佔位符是輸入框中的一般可編輯單元——刪除一個佔位符＝刪除對應整段內容；佔位符與一般文字可混排；佔位符本身永不出現在送給模型的內容中。
+- **FR-201-04（完整內容送出與標記）**：提交時，模型收到還原後的完整貼上內容；transcript 中該提交顯示佔位符（可讀性），完整內容存於 paste cache（見 FR-201-05）；模型側應能區分「貼上」與「親自輸入」（具體標記形式由實作者定，須寫入文件；對齊 CC：貼上段標記為 paste）。
+- **FR-201-05（paste cache）**：貼上內容存於 ommd 資料目錄下的 paste cache（如 `~/.moda/paste-cache/`，實際路徑待 OQ-2），權限 0600／目錄 0700；生命週期繫於 session retention（REQ-176 `cleanupPeriodDays`），過期一併清除；不得寫入遙測／log。
+- **FR-201-06（快取遺失時的送出語義）**：回取含佔位符的歷史/草稿並提交時，若快取已清：一般文字 prompt → 移除佔位符、送出其餘文字並印出一行通知；shell（`!`）模式或 `/` 命令、或移除後內容為空 → **取消提交**、保留輸入框原文（含佔位符），不送出。
+- **FR-201-07（不可見字元）**：提交時移除貼上內容中的不可見 Unicode（零寬字元等），與 CC 一致。
+- **FR-201-08（歷史回取）**：含佔位符的 prompt 納入輸入歷史（REQ-154 之輸入路徑），回取後佔位符仍可還原為完整內容（快取未過期時）。
+
+# 非功能需求
+- NFR-201-01：paste cache 檔案權限 0600、目錄 0700；內容可能含密鑰，不得出現在任何 log/遙測/transcript 匯出的明文路徑（transcript 只存佔位符＋參照）。
+- NFR-201-02：貼上 1 MiB 內文時輸入框仍可編輯（記憶體不隨每次重繪線性增長之外的額外負擔），提交延遲 < 200 ms（本機）。
+- NFR-201-03：placeholder 計數 N 單調遞增、session 內唯一；跨 session 不要求對齊 CC 的編號。
+- NFR-201-04：非 TTY（pipe）路徑行為不變：stdin 全量讀入仍為現行語義。
+
+# 非目標（本 REQ 不做）
+- 圖片貼上（`[Image #N]`）與剪貼簿圖片讀取。
+- `Ctrl+Y`／vim `p` 的貼上復原快捷鍵（本 REQ 只保證佔位符可用一般刪除鍵整段刪除；復原可另立 REQ）。
+- 貼上內容的語法高亮、摺疊/展開切換 UI。
+- 「改為寫檔再請模型讀」的提示策略（6. 為使用者建議，不做自動轉換）。
+- vim 模式互動（ommd 無 vim 模式）。
+
+# 驗收條件（可測試）
+- AC-201-01：pty 驅動，bracketed paste 餵入 10 行文字 → 輸入框顯示 `[Pasted text #1 +10 lines]`（或 `+N lines` 符合實際行數），模型收到的 prompt 含完整 10 行原文且**不含** `[Pasted text` 字串。
+- AC-201-02：paste 1 行 100 字元 → 不折疊，原樣進入輸入框。
+- AC-201-03：貼上後於佔位符後輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」。
+- AC-201-04：刪除佔位符（如 Ctrl+W/Ctrl+U 觸及佔位符區域）→ 佔位符整段消失，提交內容不含該段。
+- AC-201-05：非 bracketed paste 的終端（或停用該模式的 pty）貼上 5 行 → 僅提交一次，內容含全部 5 行。
+- AC-201-06：手動刪除 paste-cache 內對應檔案後回取該歷史 prompt 提交 → 依 FR-201-06：一般 prompt 移除佔位符並通知；`/` 命令情境取消提交且輸入框保留原文。
+- AC-201-07：貼上含零寬字元（U+200B）的文字 → 提交內容不含 U+200B。
+- AC-201-08：paste cache 檔案權限 0600；`grep` session transcript 不出現貼上全文（僅佔位符與參照）。
+- AC-201-09：`--print` 與非 TTY 路徑行為與現版一致（REQ-012 不受影響）。
+- AC-201-10：`cargo test --workspace` 全綠，新增 pty 整合測試覆蓋 AC-01/05/06。
+
+# 開放問題
+- **OQ-1【PM】** 折疊閾值沿用 CC 的 800 字元／3 行，或 ommd 另訂（建議沿用）。
+- **OQ-2【Lead】** paste cache 根目錄與檔名規則（建議 `~/.moda/paste-cache/<sha256>` 內容定址、去重）；與 REQ-176 retention sweep 的整合點。
+- **OQ-3【Lead】** 無 bracketed paste 終端的啟發式精確規則（一次性資料塊 vs 短延遲合併窗口）；避免誤判快速連打。
+- **OQ-4【PM】** 佔位符是否納入 `--print`/非互動的 stdin 語義（建議：否，`-p` 維持原樣）。
+- **OQ-5【PM】** 是否同批評估「超大貼上自動寫檔＋提示」的主動建議（建議：不做，僅文件說明）。
+
+# 相依
+- REQ-154（互動渲染／輸入路徑／render.rs）；REQ-176（retention sweep）；REQ-012（`--print` 語義）；REQ-021（`-p` 協定）。與 REQ-200（工具呼叫呈現）同屬互動輸入層，互不阻擋。
+- ommd 現況錨點：`main.rs:133`（`read_line` 互動輸入）、`render.rs`（行式、無貼上處理）、`crates/` 無 `paste` 命中。
+
+# 建議里程碑
+M2（互動體驗批次）；實際排程由 PM 決定。
+
+# 變更紀錄
+- 2026-12-05：初版。來源：CC terminal-config「Paste large content」（2026-12-05 讀取）；ommd 現況：無 paste 處理、多行貼上被逐行提交。
