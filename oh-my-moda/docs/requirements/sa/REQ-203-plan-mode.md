@@ -73,12 +73,12 @@ CC 行為要點（2026-12-06 讀取）：
 
 # 開放問題
 
-- **OQ-1【PM】** 本 REQ 與 REQ-002 的關係：建議 REQ-002 FR-002-04/AC-002-06 標註「語意由 REQ-203 細化」，不重寫 REQ-002。
+- **OQ-1【PM 已裁決】** 本 REQ 與 REQ-002 的關係：建議 REQ-002 FR-002-04/AC-002-06 標註「語意由 REQ-203 細化」，不重寫 REQ-002。
 - **OQ-2【Lead 已裁決 2026-12-06】** ExitPlanMode 核准選項沿用現有 permission 提示的選單范式——方向鍵＋Enter 的選單（非 y/n 單鍵，選項 ≥3 個時單鍵有歧義）；文案英文（對齊 REQ-202 OQ-5）；顯示 plan 全文與選項（accept-auto／accept-manual／keep-planning，bypass 可用時加 bypass 變體）。**Ctrl+G 不納入本批**——需外部編輯器整合與回寫 plan 檔流程，列後續獨立 REQ，不得為此阻塞或複雜化 FR-203-03。AC-203-03 依此驗收。
 - **OQ-3【Lead 已裁決 2026-12-06】** 不新增專用 hook 事件、不改 PreToolUse schema；matcher 即工具名字串 `ExitPlanMode`（`EnterPlanMode` 同理，KNOWN_TOOLS 已含兩者）。`tool_input`＝`{plan: string}`；exit 2／decision block 之語意與既有工具一致——阻擋 ExitPlanMode 並回饋模型；hook 在 plan 檔寫入**之前**執行。
 - **OQ-4【Lead 已裁決 2026-12-06】** `Shift+Tab` 循環本批不做。TUI 目前無 mode 狀態機；AC-203-07 取「`--help`／docs 明示未支援」分支；`/plan`、`--permission-mode plan`、settings `permissions.defaultMode: "plan"` 為正式入口。mode 狀態機＋Shift+Tab 循環列後續獨立 REQ，不擋本批其餘 FR。
 - **OQ-5【Lead 已裁決 2026-12-06】** plan 檔 retention 跟隨 REQ-176（cleanupPeriodDays）：同一清理週期掃除 plansDirectory 下符合 `<session-id>-<seq>.md` 命名、mtime 逾保留期的檔案；使用者自訂 plansDirectory 亦適用（ommd 建立的檔案，不因路徑自訂而豁免）。已於 REQ-176 新增 FR-176-12 明文化，本 REQ 命名格式與之一致。
-- **OQ-6【PM】** 核准後是否仿 CC 以 plan 生成 session 標題（依賴 REQ-056）？建議不做。
+- **OQ-6【PM 已裁決】** 核准後是否仿 CC 以 plan 生成 session 標題（依賴 REQ-056）？建議不做。
 - **OQ-7【已裁決 2026-12-06，Lead】** `showClearContextOnPlanAccept` 不實作本批。以選配 FR 記載、預設 false、AC 不驗；依賴 session 上下文清空語義（session persistence／compact 一致性）尚未落地，強做會引入不可驗證的行為。後續待該語義成熟獨立立案。
 
 # 相依
@@ -94,4 +94,4 @@ M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR
 # 變更紀錄
 
 - 2026-12-06：初版。來源：CC permission-modes／tools-reference／settings-reference（2026-12-06 讀取）；ommd 現況自測（PermissionMode::Plan 列舉、loop_.rs 全工具短路、permission gate 唯讀放行被架空、/plan 假切換、無 plan 檔案／無 ExitPlanMode 實作）；修正 REQ-002 plan 語意過時描述。
-- 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 仍待 PM。
+- 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-2（選單范式：方向鍵＋Enter、英文文案 accept-auto／accept-manual／keep-planning＋bypass 變體；Ctrl+G 不納入本批）、OQ-3（matcher＝`ExitPlanMode`，不改 PreToolUse schema，tool_input={plan}，exit 2 語意同既有工具，hook 先於 plan 檔寫入）、OQ-4（Shift+Tab 本批不做，AC-203-07 取 --help/docs 分支）、OQ-5（retention 跟隨 REQ-176，REQ-176 新增 FR-176-12）、OQ-7（showClearContextOnPlanAccept 不實作，選配記載、AC 不驗）；FR-203-03／05／08、AC-203-07 同步更新。OQ-1／OQ-6 已裁決。
