@@ -3,13 +3,19 @@
 
 use assert_cmd::Command;
 use predicates::prelude::*;
+mod common;
+
+fn ommd() -> Command {
+    let mut cmd = Command::cargo_bin("ommd").unwrap();
+    common::with_mock_env(&mut cmd);
+    cmd
+}
 
 /// AC-036-01: `ommd --background --print "test"` must print "Background mode started"
 /// and then produce the same output as running without `--background`.
 #[test]
 fn background_flag_prints_banner_and_continues() {
-    Command::cargo_bin("ommd")
-        .unwrap()
+    ommd()
         .args(["--background", "--print", "test"])
         .assert()
         .success()
@@ -20,8 +26,7 @@ fn background_flag_prints_banner_and_continues() {
 /// AC-036-02: `ommd --print "test"` (no --background) must not print the banner.
 #[test]
 fn no_background_flag_has_no_banner() {
-    Command::cargo_bin("ommd")
-        .unwrap()
+    ommd()
         .args(["--print", "test"])
         .assert()
         .success()
@@ -32,8 +37,7 @@ fn no_background_flag_has_no_banner() {
 /// AC-036-01（順序）：banner 必須出現在實際輸出之前
 #[test]
 fn background_banner_precedes_print_output() {
-    let output = Command::cargo_bin("ommd")
-        .unwrap()
+    let output = ommd()
         .args(["--background", "--print", "test"])
         .output()
         .unwrap();

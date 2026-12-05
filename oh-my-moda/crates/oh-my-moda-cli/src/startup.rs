@@ -5,7 +5,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use dirs::home_dir;
-use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
 
 const STARTUP_FILE_URL: &str = "https://www.rust-lang.org/logos/rust-logo-512x512.png"; // 更新為可取得 URL
 const EXPECTED_SHA256: &str = "38c08733444d8673b66e1e9e67420b462dd0e5567bea18d84da7b11d1c8cf118"; // 更新為正確 SHA256
@@ -41,7 +41,7 @@ pub fn parse_file_spec(spec: &str) -> Result<(String, PathBuf), String> {
 pub async fn download_file(file_id: &str, relative_path: &Path, settings: &Settings) -> Result<(), String> {
     let endpoint = settings
         .model_endpoint()
-        .unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+        .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let base = endpoint.trim_end_matches('/');
     let url = format!("{}/files/{}/content", base, file_id);
 

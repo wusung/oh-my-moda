@@ -2,9 +2,11 @@ use clap::{Parser, CommandFactory};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::session::SessionCommands;
-use oh_my_moda_config::settings::{PermissionPrompts, Settings};
+use oh_my_moda_config::settings::{PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_config::mcp::McpConfig;
+use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::Model;
 use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
@@ -438,6 +440,19 @@ fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool)
         settings.permissions.prompts = prompts;
     }
     settings
+}
+
+/// Build the model used for `--print` and non-slash interactive input.
+///
+/// Uses the Anthropic Messages API (`POST {endpoint}/v1/messages`); endpoint,
+/// credentials and model name come from the settings fallback chain (see
+/// `Settings::model_endpoint` / `model_api_key` / `model_name`).
+fn build_model(settings: &Settings) -> AnthropicModel {
+    AnthropicModel::new(
+        settings.model_endpoint_or_default(),
+        settings.model_api_key(),
+        settings.model_name(),
+    )
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -923,7 +938,7 @@ async fn async_main(args: Args) {
             // Set permission mode to DontAsk to avoid prompts for forward-subagent
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
@@ -952,7 +967,7 @@ async fn async_main(args: Args) {
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
             let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
@@ -999,7 +1014,7 @@ async fn async_main(args: Args) {
         }
         Some(Commands::Subagent(subagent_cmd)) => {
             let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
@@ -1093,7 +1108,7 @@ async fn async_main(args: Args) {
         }
         Some(Commands::Session(session_cmd)) => {
             let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
             let mut agent = Agent::new(model, settings.clone());
@@ -1303,8 +1318,18 @@ async fn async_main(args: Args) {
                         print!("{}", input);
                     }
                 }
-                println!("{}", text);
-                std::process::exit(0);
+                let print_settings = load_settings(args.permission_prompts, args.safe_mode);
+                let model = build_model(&print_settings);
+                match model.generate(&text, None).await {
+                    Ok(response) => {
+                        println!("{}", response.text);
+                        std::process::exit(0);
+                    }
+                    Err(e) => {
+                        eprintln!("ommd: {}", e);
+                        std::process::exit(1);
+                    }
+                }
             } else if args.interactive {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
                 // Only touch the session store when --name is given (REQ-056):
@@ -1354,8 +1379,19 @@ async fn async_main(args: Args) {
                 }
 
                 if let Some(text) = args.print {
-                    println!("{}", text);
-                    std::process::exit(0);
+                    // Unreachable (handled above); kept for parity with the --print branch.
+                    let print_settings = load_settings(args.permission_prompts, args.safe_mode);
+                    let model = build_model(&print_settings);
+                    match model.generate(&text, None).await {
+                        Ok(response) => {
+                            println!("{}", response.text);
+                            std::process::exit(0);
+                        }
+                        Err(e) => {
+                            eprintln!("ommd: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
                 } else {
                     println!("Hello, moda!");
                     let _ = Args::command().print_help();
@@ -1404,7 +1440,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     }
     println!("Starting interactive session. Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+    // BOOT-1: non-slash input goes through the Anthropic Messages API model.
+    let boot_model = build_model(&settings);
+    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
     let mut agent = Agent::new(model, settings.clone());
@@ -1525,7 +1563,10 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 break;
             }
         } else {
-            println!("Non-slash input: {}", input);
+            match boot_model.generate(input, None).await {
+                Ok(response) => println!("{}", response.text),
+                Err(e) => eprintln!("ommd: {}", e),
+            }
         }
     }
 }

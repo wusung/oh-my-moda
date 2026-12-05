@@ -6,6 +6,44 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+/// Default model endpoint when nothing else is configured.
+pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
+
+/// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
+///
+/// Returns an empty map when the file or the `env` key is missing or invalid.
+/// Values are only used as a fallback when the process environment does not set them.
+fn claude_settings_env() -> HashMap<String, String> {
+    let mut map = HashMap::new();
+    if let Some(home) = home_dir() {
+        let path = home.join(".claude").join("settings.json");
+        if let Ok(content) = fs::read_to_string(&path) {
+            if let Ok(v) = serde_json::from_str::<serde_json::Value>(&content) {
+                if let Some(env_obj) = v.get("env").and_then(|e| e.as_object()) {
+                    for (k, v) in env_obj {
+                        if let Some(s) = v.as_str() {
+                            if !s.is_empty() {
+                                map.insert(k.clone(), s.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    map
+}
+
+/// Look up `key` in the process environment first, then in `~/.claude/settings.json`'s `env` block.
+fn env_or_claude(key: &str) -> Option<String> {
+    if let Ok(v) = env::var(key) {
+        if !v.is_empty() {
+            return Some(v);
+        }
+    }
+    claude_settings_env().get(key).cloned()
+}
+
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
@@ -279,30 +317,46 @@ impl Settings {
         Ok(settings)
     }
 
-    /// Get the effective model name. If the model name is empty, we return "moda" to indicate the default moda model.
+    /// Get the effective model name.
+    ///
+    /// Fallback chain: `model.name` in settings → `ANTHROPIC_MODEL` (env, then
+    /// `~/.claude/settings.json` `env`) → `"moda"`.
     pub fn model_name(&self) -> String {
-        if self.model.name.is_empty() {
-            "moda".to_string()
-        } else {
-            self.model.name.clone()
+        if !self.model.name.is_empty() {
+            return self.model.name.clone();
         }
+        env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string())
     }
 
-    /// Get the effective model endpoint. If empty, we return a default (to be implemented by the model crate).
+    /// Get the effective model endpoint.
+    ///
+    /// Fallback chain: `model.endpoint` in settings → `ANTHROPIC_BASE_URL` (env, then
+    /// `~/.claude/settings.json` `env`) → `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
     pub fn model_endpoint(&self) -> Option<String> {
-        if self.model.endpoint.is_empty() {
-            None
-        } else {
-            Some(self.model.endpoint.clone())
+        if !self.model.endpoint.is_empty() {
+            return Some(self.model.endpoint.clone());
         }
+        env_or_claude("ANTHROPIC_BASE_URL")
     }
 
-    /// Get the effective API key. If empty, we try to read from the environment variable MODA_API_KEY.
+    /// The effective endpoint, falling back to [`DEFAULT_MODEL_ENDPOINT`].
+    pub fn model_endpoint_or_default(&self) -> String {
+        self.model_endpoint()
+            .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string())
+    }
+
+    /// Get the effective API key.
+    ///
+    /// Fallback chain: `model.api_key` in settings → `ANTHROPIC_AUTH_TOKEN` →
+    /// `ANTHROPIC_API_KEY` (env first, then `~/.claude/settings.json` `env` for each) →
+    /// `MODA_API_KEY` (legacy compatibility).
     pub fn model_api_key(&self) -> Option<String> {
         if !self.model.api_key.is_empty() {
             return Some(self.model.api_key.clone());
         }
-        env::var("MODA_API_KEY").ok()
+        env_or_claude("ANTHROPIC_AUTH_TOKEN")
+            .or_else(|| env_or_claude("ANTHROPIC_API_KEY"))
+            .or_else(|| env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
     }
 }
 
@@ -312,11 +366,46 @@ mod tests {
 
     #[test]
     fn test_default_settings() {
+        // Isolate from the developer's shell environment and real ~/.claude/settings.json,
+        // which may define ANTHROPIC_* variables.
+        let keys = [
+            "ANTHROPIC_BASE_URL",
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "MODA_API_KEY",
+            "HOME",
+        ];
+        let saved: Vec<(&str, Option<String>)> =
+            keys.iter().map(|k| (*k, env::var(k).ok())).collect();
+        let tmp = std::env::temp_dir().join(format!("ommd-default-test-{}", std::process::id()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        unsafe {
+            for k in &keys {
+                if *k == "HOME" {
+                    std::env::set_var("HOME", &tmp);
+                } else {
+                    std::env::remove_var(k);
+                }
+            }
+        }
+
         let settings = Settings::default();
         assert_eq!(settings.model_name(), "moda");
         assert!(settings.model_endpoint().is_none());
+        assert_eq!(settings.model_endpoint_or_default(), DEFAULT_MODEL_ENDPOINT);
         assert!(settings.model_api_key().is_none());
         assert_eq!(settings.permissions.prompts, PermissionPrompts::User);
+
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 
     #[test]
@@ -338,6 +427,30 @@ mod tests {
     #[test]
     fn test_safe_mode_ignores_custom_settings_file() {
         // AC-051-02: a custom settings file on disk must not be applied in safe mode.
+        // Isolate from the developer's shell env and real ~/.claude/settings.json,
+        // which may define ANTHROPIC_* variables.
+        let iso_keys = [
+            "ANTHROPIC_BASE_URL",
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_AUTH_TOKEN",
+            "ANTHROPIC_API_KEY",
+            "MODA_API_KEY",
+            "HOME",
+        ];
+        let saved: Vec<(&str, Option<String>)> =
+            iso_keys.iter().map(|k| (*k, env::var(k).ok())).collect();
+        let fake_home = std::env::temp_dir().join(format!("ommd-safe-mode-home-{}", std::process::id()));
+        std::fs::create_dir_all(&fake_home).unwrap();
+        unsafe {
+            for k in &iso_keys {
+                if *k == "HOME" {
+                    std::env::set_var("HOME", &fake_home);
+                } else {
+                    std::env::remove_var(k);
+                }
+            }
+        }
+
         let dir = std::env::temp_dir().join(format!("ommd-safe-mode-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let custom = dir.join("custom-settings.json");
@@ -366,6 +479,15 @@ mod tests {
 
         unsafe { std::env::remove_var("OMD_SETTINGS_FILE") };
         let _ = std::fs::remove_dir_all(&dir);
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&fake_home);
     }
 
     #[test]

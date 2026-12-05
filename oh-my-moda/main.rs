@@ -35,7 +35,7 @@ async fn main() {
             let settings = Settings::load().unwrap_or_default();
 
             // Get model configuration
-            let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| "http://127.0.0.1:4000".to_string());
             let api_key = settings.model_api_key().expect("MODA_API_KEY not set in settings or environment");
 
             // Create the model

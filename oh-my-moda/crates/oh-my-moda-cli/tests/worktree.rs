@@ -1,5 +1,6 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
+mod common;
 use std::path::Path;
 use std::process::Command as StdCommand;
 
@@ -26,6 +27,7 @@ fn init_repo() -> tempfile::TempDir {
 fn omd_in(dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.current_dir(dir);
+    common::with_mock_env(&mut cmd);
     cmd
 }
 
