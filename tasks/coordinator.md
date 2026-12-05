@@ -60,7 +60,7 @@
   - pump runner：收到觸發後去抖動 8 秒（`PUMP_DEBOUNCE`）再跑 `pump.sh`，同一時間只跑一個；600 秒（`PUMP_FALLBACK`）沒有事件也跑一次，處理時間型規則（批次等 30 分鐘、dev-N 空閒關 tab、冷卻）。
   - `watch-files.sh`：固定路由推送（backlog→lead、REQ→pm）。
   - `quota-watch.sh`：額度中斷恢復後通知各 tab。
-  - `patrol.sh`：安全網，每 600 秒。含權限模式守衛：moda 角色（lead、pm、sa、platform、swe-N、boot-test）idle 時狀態列不是 `bypass permissions on`，就用 `restart-tabs.sh` 重啟恢復；中斷前有模型錯誤會提示繼續原任務；同一 tab 30 分鐘內只重啟一次（使用者 2026-12-05）。
+  - `patrol.sh`：安全網，每 600 秒。含權限模式守衛備援（即時處理在 `event-watch.sh herdr`：agent 轉 idle／done 即呼叫 `bypass-guard.sh`）：moda 角色（lead、pm、sa、platform、swe-N、boot-test）idle 時狀態列不是 `bypass permissions on`，就用 `restart-tabs.sh` 重啟恢復；中斷前有模型錯誤會提示繼續原任務；同一 tab 30 分鐘內只重啟一次（使用者 2026-12-05）。
   - 觸發紀錄：patrol.log 中的 `[event]` 行。
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。

@@ -10,9 +10,16 @@ set -u
 TRIG=$COORD/.pump-trigger
 SELF=${HERDR_PANE_ID:-wD:p12}
 trigger() { echo "$*" > "$TRIG"; log event "$*"; }   # 內容＝最後一個事件，runner 記錄用
+# 權限模式守衛（即時）：agent 轉 idle/done 時檢查是否仍在 bypass 模式，背景執行不擋事件迴圈（patrol.sh 每 600 秒備援）
+guard_bypass() {
+  local tab lbl
+  tab=$(herdr pane list --workspace $WS | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id')
+  lbl=$(herdr tab list --workspace $WS | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
+  [ -n "$lbl" ] && { setsid bash "$(dirname "$0")/bypass-guard.sh" "$lbl" "$1" >/dev/null 2>&1 & }
+}
 
 herdr_events() {
-  local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st
+  local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st p
   # 訂閱 wD 內所有 pane 的 agent 狀態（不含 coordinator 與 watchdog 本身）；pane 增減時重新連線以更新訂閱
   panes=$(herdr pane list --workspace $WS | jq -r --arg self "$SELF" '.result.panes[]|select(.pane_id!=$self and .pane_id!="wD:p12")|.pane_id')
   subs=$(jq -Rn --arg p "$panes" '[ {type:"tab.created"},{type:"tab.closed"},{type:"pane.exited"},{type:"pane.agent_detected"} ]
@@ -26,7 +33,9 @@ herdr_events() {
     case "$ev" in
       pane_agent_status_changed)
         st=$(jq -r '.data.agent_status // empty' <<<"$line")
-        case "$st" in idle|done|blocked) trigger "herdr $(jq -r '.data.pane_id' <<<"$line") → $st" ;; esac ;;
+        p=$(jq -r '.data.pane_id' <<<"$line")
+        case "$st" in idle|done|blocked) trigger "herdr $p → $st" ;; esac
+        case "$st" in idle|done) guard_bypass "$p" ;; esac ;;
       tab_created|tab_closed|pane_exited|pane_agent_detected)
         trigger "herdr $ev $(jq -r '.data.tab.label // .data.tab_id // .data.pane_id // ""' <<<"$line")"
         kill "$SOC_PID" 2>/dev/null; break ;;   # pane 組成改變：重連以更新訂閱
