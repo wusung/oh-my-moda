@@ -7,6 +7,7 @@ This document describes the workflow for setting up and running agents across mu
 - The `ommd` agent is currently **under development** and is **not yet self-hosting**.
 - All development of `ommd` is being done using the **moda CLI** directly.
 - Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
+- **2026-12-05 自舉完成（BOOT-1～4 Done）。使用者：「第1個 swe 用 ommd 跑，後面的還是用原本的跑」**——下一個新開的 swe-N 由 lead 以 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <swe-N> <worktree> <user|auto>` 開（ommd 權限模式由 lead 決定）；之後的 swe-N 照舊用 `moda`。ommd tab 不被 herdr 辨識為 agent：送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`（不是 `herdr agent prompt`）；推進器／巡邏以 `docs/coordination/.ommd-tab-<swe-N>` 辨識並看畫面判斷狀態。
 
 ## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
 

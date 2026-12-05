@@ -32,7 +32,22 @@ msg_for() { # label -> idle nudge text
 owner_for() { # ephemeral label -> owning lead pane
   case "$1" in swe-*|test-*|qa-*) echo wD:pT ;; *) return 1 ;; esac
 }
-status_of() { herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; }
+# ommd 執行的 tab（使用者 2026-12-05：「第1個 swe 用 ommd 跑，後面的還是用原本的跑」）：herdr 認不得 ommd，
+# agent get 拿不到狀態、agent prompt 送不進去。以標記檔 $COORD/.ommd-tab-<label> 識別，狀態改看畫面：
+# 最後一行是 ommd 的輸入提示（"> " 或 "[名稱] > "）＝idle；"Allow this action? [y/n]"＝blocked；回到 shell 提示＝none；其他＝working。
+label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
+is_ommd_pane() { local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ]; }
+ommd_status() {
+  local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
+  last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
+  case "$last" in
+    *"Allow this action? [y/n]"*) echo blocked ;;
+    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ ^(\[[^]]*\]\ )?\>\ ?$ ]] && echo idle || echo working ;;
+    "❯"*|*"$ ") echo none ;;
+    *) echo working ;;
+  esac
+}
+status_of() { if is_ommd_pane "$1"; then ommd_status "$1"; else command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; fi; }
 
 role_count() { # role -> 目前 tab 數
   herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-[0-9]+\$" || echo 0
@@ -172,6 +187,12 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
 # 後端額度不足（402 InsufficientQuotaError）時不再催促：目標 pane 最後輸出是額度錯誤就略過，
 # 但每 pane 每小時放行一次作為試探，加值後最慢 1 小時自動恢復。只影響本腳本集，不影響手動 herdr。
 herdr() {
+  # ommd 的 pane：agent prompt 改成 pane send-text＋Enter（herdr 認不得 ommd）
+  if [ "${1:-} ${2:-}" = "agent prompt" ] && [ -n "${3:-}" ] && is_ommd_pane "$3"; then
+    command herdr pane send-text "$3" "$4" >/dev/null && command herdr pane send-keys "$3" enter >/dev/null \
+      && { echo '{"result":{"agent":{"agent_status":"working"}},"via":"pane send-text (ommd)"}'; return 0; }
+    return 1
+  fi
   if [ "${1:-} ${2:-}" = "agent prompt" ] && [ -n "${3:-}" ] \
      && command herdr agent read "$3" --source recent-unwrapped --lines 15 2>/dev/null | tail -10 | grep -q InsufficientQuotaError; then
     local st=$COORD/.quota-${3//[^A-Za-z0-9]/_} now; now=$(date +%s)
