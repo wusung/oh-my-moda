@@ -68,7 +68,7 @@ ommd-moda
 ```
 
 出現 `>` 提示後輸入問題。離開：`Ctrl-C` 或輸入 `/exit`。
-⚠️ 目前已知：互動模式整個 session 看不見自己打的字（見〈11. 已知問題〉）。
+⚠️ 目前已知：互動模式整個 session 看不見自己打的字（見〈12. 已知問題〉）。
 
 ### 2.2 非互動（`-p` / `--print`）
 
@@ -282,7 +282,38 @@ ommd: 模型 'totally-not-allowed-model' 不在 availableModels 清單內或被 
 
 ---
 
-## 10. 記憶目錄（D-016）
+## 10. 模型備援鏈 `fallbackModel`（SA-174）
+
+主模型遇到 **HTTP 5xx** 時，依序切換到備援模型（最多 3 個），不中斷整個 session：
+
+```json
+{
+  "fallbackModel": ["gemma-4-31B-it", "default"]
+}
+```
+
+或以旗標（僅本次 session，覆寫 settings 的鏈）：
+
+```bash
+ommd-moda --fallback-model gemma-4-31B-it,default -p "say hi"
+```
+
+語意：
+
+- **僅 5xx 觸發**；401／403／429／連線失敗不觸發，直接把原錯誤回給呼叫端。
+- 依序嘗試鏈上條目；鏈上全部失敗才結束，錯誤訊息會列出各模型與對應 HTTP 狀態碼。
+- `default` 會展開為 settings 的 `model.name`（未設則 `ANTHROPIC_MODEL`／moda 預設）。
+- 條目去重、上限 3 個；非字串／空字串剔除並警告；全部剔除＝視為未設。
+- `fallbackModel` 在 **managed settings** 中有設時，整體取代 file 層的鏈（不做合併）；managed 的值會先過模型政策過濾。
+- 鏈上模型一樣受 `availableModels`／`deniedModels` 政策過濾，被剔除的條目會警告；全被剔除＝視為未設。
+- 切換發生時，stderr 印一行 `notice: model-fallback from=<原模型> to=<新模型> reason=http_<狀態碼>`；**stdout 不被汙染**（`-p`／`--output-format json` 可安全解析）。
+- 切換在**同一輪（turn）內黏著**：tool loop 繼續用備援模型；下一輪回到主模型重新嘗試。
+
+狀態：已部署（2026-12-05，部署 `b698873`，含 SA-174）。單元測試驗證（fallback 系列 12/12、全套 512 passed）；**尚未以真實端點做端到端實測**（鏈上切換的實際 HTTP 行為以單元層為準）。驗收由 PM 依 REQ-174 執行。
+
+---
+
+## 11. 記憶目錄（D-016）
 
 agent 的**自動記憶**（SA-046：每輪結束擷取對話中的 `"summary"` 寫入 project memory）現在依 **git 儲存庫根目錄** 派生目錄：
 
@@ -320,7 +351,7 @@ metadata:
 
 ---
 
-## 11. 已知問題
+## 12. 已知問題
 
 - **互動模式打字不回顯**（[GitHub issue #1](https://github.com/wusung/oh-my-moda/issues/1)，SA-154，open）：整個互動 session tty ECHO 被關閉，打字看不見，按 Enter 後才一次印出。影響：互動模式實際無法正常使用。繞過：改用 `-p` 非互動模式，或等修復。
 
@@ -328,7 +359,8 @@ metadata:
 
 ## 附錄：本文件實測環境
 
-- 已部署 ommd 0.1.0（`~/.cargo/bin/ommd`，sha256 `22be398fa4dc…`，`ommd --version` = `oh-my-moda-cli 0.1.0`），部署 tag `deploy-20261205-2132-037e1d4`。
+- 已部署 ommd 0.1.0（`~/.cargo/bin/ommd`，sha256 `a8580e686164dced…`，`ommd --version` = `oh-my-moda-cli 0.1.0`），部署 tag `deploy-20261205-2208-b698873`（2026-12-05 22:08，含 SA-174／BOOT-4）。
+- 本文 §10（SA-174）為單元測試層證據，未以真實端點端到端實測；其餘章節之實測時間見各節。
 - 沙盒：`/home/ubuntu/Workspace/ommd-sandbox/20261205-214646`（main @ `b6fdb37` 的 clone，僅供測試）。
 - moda 連線經本機 litellm proxy（`127.0.0.1:4000`）；2026-12-05 上午上游曾全面 503，當日稍晚恢復。
 - 未端到端實測：CLAUDE.md 注入、hooks、`/model` 切換、`-c`／`-r`（依原始碼／`--help` 整理）；moda 上游不可用時所有「連線後」行為都會失敗。
