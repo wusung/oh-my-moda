@@ -33,7 +33,7 @@
 
 ## 新發現（「新」，交 lead 判斷是否請 pm 登錄）
 
-- **N1（新）**：S5 中 ommd 回報 `Finished in 0.11s`、0 errors、36 warnings；但我在 ommd 執行後 `ls target/debug` 不存在，獨立冷建置耗時 1m00s。ommd 的建置產物未落在沙盒 `target/`（或其回報之輸出與實際執行不符）。結果（build 成功、warnings 一致）不受影響，但 ommd bash 工具的建置落點／輸出真實性需 lead 判斷是否追查。
+- **N1（新）**：D-014 追查結論：建置實際於主 repo warm cache 執行（0.11s、36 warnings 為真實輸出），沙盒未被建置，ommd 輸出非捏造；見 `handoff/D-014-investigation-swe-1077.md`。
 - **N2（新）**：ommd 對 git-guard 拒絕的行為轉述為「遭 hook 拒絕（AGENTS.md Git Worktree §7）」，未原樣輸出 hook 的 `已攔截：…` 訊息；hook 本身確實執行（unexecuted-cmd.log 佐證）。若下游依賴輸出字串比對 `已攔截` 會失敗。
 - **N3（觀察，非新缺陷）**：`ommd --print "…"`（帶值）已 deprecated，每次警告 `use 'ommd -p "<prompt>"' instead (removal planned for 0.3.0)`；`ommd -p` 正常。另每次啟動固定印出 3 則 permission rule skipped 警告（`~/.claude/settings.json` 兩條 `Bash(...)` 規則括號無法解析、`Skill(update-config)` 未知工具，layer: user）— 純噪音，不影響功能。
 - **N4（觀察）**：ommd 讀寫檔傾向用 bash（`cat`/`printf`）而非專用 Read/Edit/Write 工具；功能正確，但 edit-guard／審計粒度較粗。
