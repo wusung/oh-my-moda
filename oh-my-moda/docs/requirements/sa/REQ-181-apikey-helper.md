@@ -62,6 +62,7 @@ Claude Code 支援以 `apiKeyHelper` 設定鍵指定一個 shell 命令，在請
 - AC-181-01（基本路徑）：helper 輸出 `tok-fake-123`；fake server 驗證請求帶 `Authorization: Bearer tok-fake-123`（moda 路徑）與 `x-api-key: tok-fake-123`（anthropic 直連路徑，分別以兩個 fake server 驗證）。
 - AC-181-02（TTL 快取）：helper script 內部計數（寫入 temp file）；`CLAUDE_CODE_API_KEY_HELPER_TTL_MS` 未設時，5 分鐘內連續兩次請求 → helper 執行 1 次；設 `CLAUDE_CODE_API_KEY_HELPER_TTL_MS=1000` 且等待 >1s → 第 2 次請求前重跑（計數=2）。
 - AC-181-03（401 重跑）：fake server 第 1 次回 401、之後回 200；helper 兩次輸出不同 token（counter）→ 客戶端自動重跑 helper、以新 token 重送並成功；fake server 收到 2 個請求，第二個 token 為新值。`ANTHROPIC_AUTH_TOKEN` 有設時不重跑（送出的不是 helper 憑證）。
+- AC-181-03b（403 重跑）：fake server 第 1 次回 403、之後回 200；其餘同 AC-181-03（helper 重跑、第二次請求帶新 token、fake server 收到 2 個請求）。
 - AC-181-04（失敗封閉）：helper `exit 1` → 最多三次嘗試後請求失敗；錯誤含 `apiKeyHelper` 字樣與失敗類別；錯誤訊息與 debug log 均不含 helper 的 stdout/stderr 內容；憑證鏈無 fallback。
 - AC-181-05（空輸出）：helper `exit 0` 但無 stdout → 同 AC-181-04 路徑（視為失敗）。
 - AC-181-06（優先序）：(a) 設 `ANTHROPIC_API_KEY=k1`＋helper → 請求用 `k1`、helper 未執行；(b) 皆未設、settings `model.api_key=k2` → 用 `k2`、helper 未執行；(c) 僅設 helper → 用 helper 輸出。
@@ -96,3 +97,4 @@ PM 裁決（與 auth 相關，建議盡早；與 auto mode 里程碑無依賴）
 
 - 2026-12-05：初版（SA 巡檢；來源：code.claude.com/docs/en/settings-reference（`### apiKeyHelper`，2026-12-05 讀取）、authentication.md（Credential management／Authentication precedence，2026-12-05 讀取）、env-vars.md（`CLAUDE_CODE_API_KEY_HELPER_TTL_MS`，2026-12-05 讀取）、settings.md（settings 編輯即時生效，2026-12-05 讀取）；ommd 現況：`crates/oh-my-moda-config/src/settings.rs`（憑證鏈 `model.api_key`→`ANTHROPIC_AUTH_TOKEN`→`ANTHROPIC_API_KEY`→`MODA_API_KEY`）、`crates/oh-my-moda-model/src/{moda.rs（Bearer）, anthropic.rs（x-api-key）}`；與 CC 差異：ommd 無 OAuth 層）。
 - 2026-12-05：PM 採用並登錄 backlog（SA-181，commit `afc14f8`，Priority Medium，依賴 REQ-011／013／016／032）。PM 裁決：OQ-2（TTL 沿用 CC 預設 5 分鐘）、OQ-3（401 與 403 皆觸發 helper 重跑）、OQ-5（納入 JWT exp 預檢，AC-181-11 生效）、OQ-7（不引入 forceLoginMethod／forceLoginOrgUUID，記錄為 CC 偏差，PM 無異議）。OQ-1／OQ-4／OQ-6 標【Lead 待裁決】。排序：SA-180 → D-016 → SA-181 → SA-177 → REQ-179；未經 Lead 排程不得派工。
+- 2026-12-05：PM 核對 diff 指出缺口，補 AC-181-03b（403 對稱案例：fake server 先回 403 再回 200，helper 重跑、第二請求帶新 token）；401／403 路徑至此皆有驗收覆蓋。
