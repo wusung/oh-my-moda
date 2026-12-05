@@ -37,3 +37,10 @@
 - 全套測試 516 passed / 0 failed / 52 suites（`env -u ANTHROPIC_*`，exit 0）。
 - 結論維持 PASS；worktree／分支繼續保留（PM 驗收完成前不刪）。
 - 部署預期：develop 無新程式碼 → `integrate.sh` 輸出 `INTEGRATE SKIP develop 沒有新的程式碼`，本輪不產生新部署。
+
+## BATCH-20261205-2238 補記（2026-12-05）
+
+- 本批次 = BOOT-4（no-op 四驗）+ SA-184（測試失敗，verify-fail，排除後重建）。SA-184 排除理由見 `handoff/SA-184-verify-fail.md`。
+- BOOT-4 部分：merge `Already up to date.`；`cargo test --workspace --no-fail-fast` 首輪 2 個 d018 PTY 偶發失敗（`d018_per_key_echo_visible_before_enter`、`d018_echo_restored_after_session_exit`），隔離重跑 4/4 綠、全套重跑 516 passed / 0 failed；與 2223 記錄同型偶發。
+- 結論維持 PASS；worktree／分支繼續保留（PM 驗收完成前不刪）。
+- 本輪不產生新部署（develop 無新程式碼；SA-184 未合入）。
