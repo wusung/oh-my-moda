@@ -2264,6 +2264,10 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // downloaded archive now.
         }
     }
+    // REQ-200: render tool calls/results and intermediate model text in the
+    // interactive session only. --print / --output-format never enable this,
+    // keeping their output byte-identical (FR-200-07).
+    agent.render_tool_events = true;
     attach_history(&mut agent, active_session);
     let agent = Arc::new(std::sync::Mutex::new(agent));
 

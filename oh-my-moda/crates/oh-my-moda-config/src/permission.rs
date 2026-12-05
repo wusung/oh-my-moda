@@ -336,7 +336,7 @@ pub fn decide(
     // fail-closed：任何放行／詢問效果都不得生效（FR-153-12/15）。
     // 唯一保留的互動出口：互動且 prompts==User → 逐次詢問（FR-153-16）。
     // 注意：Prompt 也必須鉗制——Manual 矩陣在 fail-closed 下會產生
-    // 「需逐次核准」的 Prompt；若不鉗制，prompts=auto 會把它自動放行。
+    // 「per-call approval required」(Manual-mode Prompt); if not clamped, prompts=auto would auto-approve it.
     let prompt_fail_closed = || Decision::Prompt {
         reason: format!(
             "settings 無法解析（fail-closed）{}：本次改為逐次詢問",
@@ -393,7 +393,7 @@ pub fn decide(
                 PermissionMode::Manual => match class {
                     ToolClass::ReadOnly => Decision::Allow,
                     _ => Decision::Prompt {
-                        reason: "Manual 模式：需逐次核准".to_string(),
+                        reason: "Manual mode: per-call approval required".to_string(),
                     },
                 },
                 PermissionMode::Accept | PermissionMode::AcceptEdits => match class {

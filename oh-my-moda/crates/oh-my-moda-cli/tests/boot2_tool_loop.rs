@@ -207,9 +207,10 @@ fn ac1_ac4_read_edit_then_final_answer() {
         "third request must carry the edit tool_result, got: {}",
         captured[2]
     );
+    // FR-200-05: prompts=auto must not print any per-call permission line.
     assert!(
-        stderr.contains("auto-approved"),
-        "stderr must note the explicit --permission-prompts auto opt-in, got: {stderr:?}"
+        !stderr.contains("auto-approved"),
+        "stderr must not print per-call auto-approval lines, got: {stderr:?}"
     );
 }
 

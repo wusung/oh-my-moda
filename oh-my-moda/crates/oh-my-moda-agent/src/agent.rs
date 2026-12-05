@@ -47,6 +47,11 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// REQ-200: render tool calls, tool results, and intermediate model text
+    /// to the terminal (interactive sessions only). Defaults to `false`; the
+    /// CLI enables it in the interactive loop. `--print`/`--output-format`
+    /// paths never set it, keeping their output byte-identical (FR-200-07).
+    pub render_tool_events: bool,
 }
 
 impl Agent {
@@ -72,6 +77,7 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            render_tool_events: false,
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -301,6 +307,9 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
+
+        // REQ-200: hand the interactive-rendering flag down to the loop.
+        loop_.render_tool_events = self.render_tool_events;
 
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
