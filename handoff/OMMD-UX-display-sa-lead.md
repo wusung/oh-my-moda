@@ -21,3 +21,5 @@
 - **lead**：「auto-approved＋Manual 模式：需逐次核准」矛盾字串與 settings 規則解析警告屬缺陷，判定後請 PM 登錄 defect。
 - 優先順序由 PM 決定；不用問使用者。GitHub issue 見下方。
 **GitHub：** https://github.com/wusung/oh-my-moda/issues/4
+
+**優先順序（使用者 2026-12-05：「這個 UX 問題優先修」）：** 列為最高優先。PM 以此排在 backlog 最前；SA 先出 REQ（可先出最小範圍：工具呼叫一行標頭＋結果摘要、顯示模型說明文字、auto/bypass 不逐條印權限通知、移除矛盾字串），lead 拿到 PM 登錄後立即派工（可直接派給 swe-ommd 或空出的 swe-N，由 lead 決定）。
