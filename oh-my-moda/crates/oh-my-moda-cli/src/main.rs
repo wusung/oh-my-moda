@@ -9,7 +9,7 @@ use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, Gl
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
-use oh_my_moda_cli::session::{SessionError, SessionStore};
+use oh_my_moda_cli::session::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
@@ -718,7 +718,7 @@ async fn async_main(args: Args) {
                                 Ok(s) => {
                                     let dir = SessionStore::default_dir();
                                     let path = dir.join(format!("{}.json", id));
-                                    match std::fs::write(&path, s) {
+                                    match atomic_write(&path, &s) {
                                         Ok(_) => {},
                                         Err(e) => {
                                             eprintln!("Error: {}", e);
@@ -1307,47 +1307,38 @@ async fn async_main(args: Args) {
                 std::process::exit(0);
             } else if args.interactive {
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
-                // Create/load default session for interactive mode when no session ID is specified
-                if args.session_id.is_none() {
+                // Only touch the session store when --name is given (REQ-056):
+                // without --name (and without --session-id), interactive mode must not
+                // create or write any session file, matching pre-SA-056 behaviour.
+                if args.session_id.is_none() && args.name.is_some() {
+                    let default_name = args.name.clone().expect("checked is_some");
+                    let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
                     let store = SessionStore::with_default_dir();
                     match store.load_or_create(DEFAULT_SESSION_UUID) {
                         Ok((mut record, created)) => {
-                            // Apply --name if provided
-                            let mut modified = false;
-                            if let Some(name) = &args.name {
-                                record.name = Some(name.clone());
-                                modified = true;
+                            let _ = created;
+                            if record.name.as_deref() != Some(default_name.as_str()) {
+                                record.name = Some(default_name.clone());
                             }
-                            // Save if modified or if it was a newly created session
-                            if modified || created {
-                                let serialized = serde_json::to_string_pretty(&record)
-                                    .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
-                                match serialized {
-                                    Ok(s) => {
-                                        let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
-                                        match std::fs::write(&path, s) {
-                                            Ok(_) => {},
-                                            Err(e) => {
-                                                eprintln!("Error: {}", e);
-                                                std::process::exit(1);
-                                            }
-                                        }
-                                    },
-                                    Err(e) => {
-                                        eprintln!("Error: {}", e);
-                                        std::process::exit(1);
+                            // Always persist so the stored name matches the given one.
+                            let serialized = serde_json::to_string_pretty(&record)
+                                .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                            match serialized {
+                                Ok(s) => {
+                                    if let Err(e) = atomic_write(&path, &s) {
+                                        eprintln!("Warning: could not persist session name to {}: {} (continuing)", path.display(), e);
                                     }
+                                }
+                                Err(e) => {
+                                    eprintln!("Warning: could not serialize session record: {} (continuing)", e);
                                 }
                             }
                             // Set terminal title
-                            if let Some(name) = &args.name {
-                                print!("\x1b]0;{}\x1b\\", name);
-                                let _ = io::stdout().flush();
-                            }
+                            print!("\x1b]0;{}\x1b\\", default_name);
+                            let _ = io::stdout().flush();
                         }
                         Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
+                            eprintln!("Warning: could not load/create default session for --name: {} (continuing)", e);
                         }
                     }
                 }

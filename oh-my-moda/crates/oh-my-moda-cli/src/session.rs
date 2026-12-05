@@ -50,6 +50,26 @@ pub struct SessionStore {
     dir: PathBuf,
 }
 
+/// Atomically write `contents` to `path`: write to a sibling temp file in the
+/// same directory, then rename over the target. Readers therefore never observe
+/// a truncated or partially-written file.
+/// Exposed crate-public for the `ommd` binary (main.rs) to persist session records.
+pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), SessionError> {
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("session.json")
+        .to_string();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = path.with_file_name(format!("{}.tmp-{}-{}", file_name, std::process::id(), nanos));
+    fs::write(&tmp, contents).map_err(SessionError::Io)?;
+    fs::rename(&tmp, path).map_err(SessionError::Io)?;
+    Ok(())
+}
+
 impl SessionStore {
     pub fn set_pr(&self, id: &Uuid, pr: &str) -> Result<(), SessionError> {
         fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
@@ -60,7 +80,7 @@ impl SessionStore {
         record.pr = Some(pr.to_string());
         let serialized = serde_json::to_string_pretty(&record)
             .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-        fs::write(&path, serialized).map_err(SessionError::Io)?;
+        atomic_write(&path, &serialized)?;
         Ok(())
     }
 
@@ -184,7 +204,7 @@ impl SessionStore {
             record.last_used_unix = now;
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-            fs::write(&path, serialized).map_err(SessionError::Io)?;
+            atomic_write(&path, &serialized)?;
             Ok((record, false))
         } else {
             let record = SessionRecord {
@@ -197,7 +217,7 @@ impl SessionStore {
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
-            fs::write(&path, serialized).map_err(SessionError::Io)?;
+            atomic_write(&path, &serialized)?;
             Ok((record, true))
         }
     }
