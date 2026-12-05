@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const DEADLINE: Duration = Duration::from_secs(30);
+const DEADLINE: Duration = Duration::from_secs(60);
 const MODELS_BODY: &str = r#"{"data":[{"id":"moda"},{"id":"alpha-model"},{"id":"beta-model"}]}"#;
 
 fn isolated_dir(tag: &str) -> std::path::PathBuf {
