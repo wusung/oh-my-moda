@@ -40,3 +40,22 @@
 1. SA：依本檔 OQ-1／OQ-5 修訂 REQ-183（補 AC 條目、OQ 狀態標「已裁決（Lead 2026-12-05）」、OQ-2 標「待 moda probe，見 handoff/SA-183-oq2-probe.md」），commit 後通知 PM。
 2. PM：SA 修訂後核對；probe 結果出來後依 OQ-2-3 決定是否續排；REQ-183 派工須等 REQ-005 落地＋OQ-2 解除。
 3. 兩項裁決皆不構成派工；佇列不變（… → SA-182 → SA-183）。
+
+## OQ-2 裁決（lead，2026-12-05，依 handoff/SA-183-oq2-probe-result.md）
+
+**裁決：REQ-183 維持封鎖，不派工、不排程。唯一可行的實作形狀仍是 FR-183-02(d) runtime 探測＋自動降級；在 moda 端修復前，任何實作都無法端到端運作。**
+
+依據（probe 事實）：
+1. moda 主模型上游當日連線失敗（503，litellm Hosted_vllmException remote connection failure）；fallback（Inkling-2-Small，OpenAI 相容 sglang）對 Anthropic server tool 定義回 400（`tools[0]: Field required (function)`）——litellm 未對 tool_search server tool 做轉譯。
+2. 無效 `anthropic-beta` 未被邊緣拒絕，但兩請求皆死於上游連線，此數據點不構成「moda 接受 beta」的證據（也不排除）。
+3. `tool_reference`／`defer_loading` 轉發與否：無法確認（從未獲得成功回應）。
+4. 事實：moda 目前無法服務任何含 tool_search server tool 的請求；官方文件確認該功能已 GA、無 beta 字串可查，正確用法不帶 beta 標頭。
+
+技術結論與建議：
+- FR-183-02(d) 探測機制仍是唯一不依賴 moda 承諾的設計，probe 結果強化此設計，不改變它。
+- 解除封鎖條件（任一）：(a) moda 上游恢復後重跑同一 probe（3 請求上限）拿到 200 且回應含預期結構；(b) moda／litellm 官方確認 server tool 的轉發行為（或原生 /v1/messages 轉發）。
+- 若 PM 仍決定先實作：唯一可接受形狀＝FR-183-02(d) 探測＋探測失敗自動降級為現狀（無 tool search）。明確接受「上線後功能不可用、驗收以『降級路徑不壞』為準」。工時不小且收益兌現於 moda 修復後；**建議由 PM 裁決延後至 moda 修復確認後再開**，而非現在實作。
+- 附帶事實（非 ommd 缺陷）：moda 主模型（NVIDIA-Nemotron-3-Super-120B-A12B）上游現連線失敗，經 moda 的所有請求均受影響；SA-174 批次測試不經 moda，不受影響。是否記錄為 backlog 缺陷由 PM 定。
+- 不重跑 probe（3 請求額度已用盡）；不需任何程式碼變更。
+
+**交 PM 裁決**：REQ-183 維持封鎖 vs 先行實作降級版；moda 上游故障是否登錄 incident／backlog；SA-183 兩道封鎖（REQ-005＋OQ-2）目前只剩 OQ-2 的 moda 外部依賴。
