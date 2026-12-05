@@ -48,11 +48,11 @@ ommd 現況（2026-12-05 實測）：
   (a) 無參數清單：endpoint 回傳的模型原樣列出；另外列出 overrides 中「value ∈ endpoint 清單」的 key，標記為 `<key>  (→ <wire>)`；`value ∉ endpoint 清單` 的 key 以警告行標示（不假裝可選）。
   (b) `/model <name>`：`name` 命中 endpoint 清單 → 照舊；`name` 命中 overrides 且 value 在清單 → 允許切換（顯示 `<name> (→ <wire>)`）；兩處都不命中 → 現行錯誤訊息加一句 `(no override matches either)`。
 - FR-177-06（與 fallbackModel 交叉）：REQ-174 chain 每個條目各自走 FR-177-02 解析；override 不存在的條目原樣使用；解析失敗不改變鏈的長度語意。
-- FR-177-07（與 availableModels 交叉）：allow/deny 判定（REQ-175）**以邏輯名（override 前）為準**——政策管的是「使用者選了什麼」，不管 provider 端命名；見 OQ-3。
+- FR-177-07（與 availableModels 交叉）：allow/deny 判定（REQ-175）**以邏輯名（override 前）為準**——政策管的是「使用者選了什麼」，不管 provider 端命名。**PM 2026-12-05 OQ-3 裁決：維持 logical 判定**；與 REQ-175 互相標註（judged names 為 override 前字面值／解析後邏輯名），兩 REQ 同批派工、交叉驗收（FR-177-07 ↔ FR-175-10 同模式）。
 - FR-177-08（零行為變更預設）：未設定 `modelOverrides` 時，`logical == wire`，所有現有路徑（含錯誤訊息、`validate_model_override`、`/model`）輸出與現行逐位元一致。既有測試全綠。
 - FR-177-09（可見性）：`--debug` 或 verbose 啟用時，每次請求 log 一行 `model=<wire> (logical=<logical>)`；預設輸出不變。warning/notice 一律經 `warning_lines()`，不入 `--output-format json` 的 stdout。
 - FR-177-10（不新增網路請求）：解析與映射純函式；唯一網路互動仍為既有的 `--model` 驗證與 `/model` 列舉；啟動路徑不因 overrides 增加請求。
-- FR-177-11（層級）：`modelOverrides` 為 Any file；依 ommd 純量慣例 file 層勝出（managed 不覆寫 file 同鍵）。偏離 CC 的 managed 語意見 OQ-1。
+- FR-177-11（層級）：`modelOverrides` 為 Any file 可定義；**effective 層級 managed 優先**——managed 層存在 `modelOverrides` 時，managed 整組勝出（file 同鍵忽略、不合併，`enforceAvailableModels` 同模式）；managed 未設時才讀 file 層。（PM 2026-12-05 OQ-1 裁決：managed 勝出；偏離 ommd 純量 file-wins 慣例屬刻意核准——modelOverrides 為模型路由／治理鍵，須與 managed fallbackModel、availableModels/deniedModels 一致，否則 managed 政策可被 file 層架空。）另：managed 文件／範例須明文標註「managed modelOverrides 可把任意模型名導向任意後端，等同程式碼注入路徑、僅限受信管理者設定」；若未來引入 policyHelper 類政策審核，overrides 須納入審核範圍。上述文件註記隨實作一併落地（PM 2026-12-05 OQ-5 裁決）。
 
 # 非功能需求
 - NFR-177-01：映射解析 O(鏈長)，無 I/O、無配置外依賴。
@@ -74,12 +74,12 @@ ommd 現況（2026-12-05 實測）：
 - AC-177-11：alias 鏈：`--model opus`＋`ANTHROPIC_DEFAULT_OPUS_MODEL=claude-opus-5`＋overrides `{"claude-opus-5":"moda/opus-5"}` → wire 為 `moda/opus-5`。
 - AC-177-12：`--debug` 啟動 log 含 `model=moda/opus-5 (logical=claude-opus-5)`（或等價單行）；非 debug 模式無此行；`--output-format json` stdout 無 override 相關污染。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1（層級）：CC 為 Any file；ommd 現行純量 file 勝出。本 REQ 沿用 ommd 慣例（file 勝出、managed 不覆寫），或應對 overrides 採 managed 勝出（政策語意，如 REQ-175 之 OQ-1）？請 PM 裁決。
-- OQ-2（fail-fast 範圍）：`--model` 驗證改查 wire ID 後，settings `model.name` 與 `ANTHROPIC_MODEL` 解析出的值是否也要啟動時向 `/v1/models` 探測？現行 behavior 是 settings 路徑不驗證（僅 `--model` 驗證）；本 REQ 建議維持不探測（避免每次啟動多一次網路往返），PM 確認。
-- OQ-3（allowlist 判定基準）：REQ-175 的 allow/deny 以 logical（override 前）判定（本 REQ 假設）；亦可改為以 wire 判定（政策管實際後端）。PM 裁決，影響兩 REQ 交叉實作。
-- OQ-4（`/model` 顯示格式）：`claude-opus-5  (→ moda/opus-5-2026)` 為本 REQ 假設格式；若 PM 希望沿用現有純名稱列表，改為僅 `claude-opus-5`（備註欄省略）亦可，不影響語意。
-- OQ-5（managed 層注入 overrides 的安全意涵）：若未來 managed 層開放 overrides（OQ-1 裁決方向），managed 可把任意名稱導向任意後端；屆時需在 managed 文件註明「managed overrides 等同程式碼注入路徑」，並可能需要併入 `policyHelper` 審核。僅記錄，不在本 REQ 範圍。
+# 開放問題（2026-12-05 PM 裁決，見 handoff/SA-177-pm-ruling.md；commit 1baee62）
+- OQ-1【已裁決：managed 勝出】managed 層存在 `modelOverrides` 時，managed 整組勝出（file 同鍵忽略、不合併）；managed 未設時才讀 file 層（`enforceAvailableModels` 同模式）。接受偏離 ommd 純量 file-wins 慣例；理由：模型路由／治理鍵，須與 SA-174（fallbackModel managed 勝出）、SA-175（availableModels／deniedModels managed 優先）一致。FR-177-11 已改寫。
+- OQ-2【已裁決：不探測】settings `model.name` 與 `ANTHROPIC_MODEL` 解析後之 wire ID 維持**不**向 `/v1/models` 探測；僅 `--model` 路徑驗證（現行行為不變）。理由：每次啟動多一次網路往返、離線啟動劣化；settings 路徑 fail-fast 非本 REQ 目標；mapping 錯誤會於首次請求以 API 錯誤顯現（訊息含 wire ID，可診斷）。本 REQ 維持建議案；FR-177-02／FR-177-04 不變。
+- OQ-3【已裁決：logical 判定】REQ-175 的 allow/deny/denylist 以使用者所選的邏輯模型名判定（override 前），不因 wire 映射改變政策語意；wire 名僅供實際 HTTP 請求與 `/model` 顯示。理由：政策管「使用者選了什麼」，與 provider 命名解耦；與 SA-175 三態比對（字面／解析後／家族前綴）對 logical 名操作一致；防止以 overrides 繞過 allowlist 或誤殺（override 後 deny 名單意外命中 wire 名）。FR-177-07 已維持並加註；兩 REQ 實作時互相標註（同 FR-174-13↔FR-175-10 模式）。
+- OQ-4【已裁決：採提案格式】`/model` 顯示 `<name>  (→ <wire>)`（名稱＋兩空格＋箭號），override 條目附註；`value ∉ endpoint 清單` 者以警告行標示、不列為可選。與 AC-177-05／AC-177-06 一致。
+- OQ-5【已裁決：接受記錄並升格為實作備註】因 OQ-1 裁決 managed 可勝出，managed 層一旦設定 `modelOverrides`，即可把任意模型名導向任意後端，等同程式碼注入路徑。要求：(i) managed settings 文件／範例須明文標註此風險與「僅限受信管理者設定」；(ii) 未來若引入 policyHelper 類政策審核，overrides 納入審核範圍。本 REQ 不實作 (i)/(ii) 的程式碼；(i) 的文件註記隨實作一併落地（見 FR-177-11）。
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析主線）
@@ -95,7 +95,8 @@ ommd 現況（2026-12-05 實測）：
 - 於 runtime 熱更新 overrides（settings 變更仍需重啟，與現行一致）
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：與 REQ-174／REQ-175 同屬模型路由批次，可併批實作降低 `anthropic.rs` 衝突；純新增、未設定零行為變更；依賴皆已落地。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05；與 REQ-174／REQ-175 同批派工，降 `anthropic.rs` 衝突；交叉驗收 FR-177-06↔FR-174 chain；FR-177-07↔FR-175）**。理由：同屬模型路由批次；純新增、未設定零行為變更；依賴 REQ-011／REQ-013 皆已落地。**未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。**
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference「modelOverrides」條目（2026-12-05 讀取）；ommd 現況：`validate_model_override` 對 endpoint `/v1/models` 原樣比對；`AnthropicModel` 兩個 `"model"` 站點（messages／count_tokens）；無任何 wire 映射機制）。
+- 2026-12-05：落地 PM 裁決（handoff/SA-177-pm-ruling.md，commit 1baee62）：OQ-1 managed 勝出（FR-177-11 改寫，偏離 file-wins 已核准，與 SA-174／SA-175 一致）；OQ-2 不探測；OQ-3 logical 判定（FR-177-07 加註、與 FR-175 互註）；OQ-4 採提案顯示格式；OQ-5 記錄並升格為實作備註（managed 文件明文標註＋未來 policyHelper 審核範圍）；里程碑 M3 確認（與 SA-174／SA-175 同批，交叉驗收）。
