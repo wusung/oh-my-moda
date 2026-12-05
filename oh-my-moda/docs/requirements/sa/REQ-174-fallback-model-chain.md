@@ -87,16 +87,16 @@ ommd 現況（2026-12-05 實測）：
 - FR-174-01（鍵與型別）：ommd settings 新增頂層鍵 `fallbackModel`，型別為字串陣列（模型 ID 或別名）；缺席＝未設。非陣列值（字串、物件、數字）視為未設並輸出一條 stderr 警告（`warning: fallbackModel ignored: expected array of strings`），不得 panic。
 - FR-174-02（鏈解析、去重與上限）：解析時（a）移除空字串與非字串條目並各發一條 stderr 警告；（b）依序去重（首次出現者保留）；（c）去重後取前 **3** 條，其餘忽略並發一條 stderr 警告（`warning: fallbackModel: N entries ignored (max 3)`）；（d）全部無效 → 視同未設。解析在啟動時完成一次，結果快取於 runtime。
 - FR-174-03（`"default"` 展開）：條目 `"default"`（大小寫敏感，完全符合才算）展開為 `Settings::model_name()` 的解析結果（primary 模型名）。若 primary 即 chain 中之 `"default"`，該條目等同重試 primary，無實效但合法。
-- FR-174-04（層序與整體取代）：`fallbackModel` **不拼接**；由「設定該鍵的層」整體提供整條鏈。ommd 層序沿用現行：managed 層存在且該層 settings 含 `fallbackModel` 時——見 OQ-1（本 REQ 預設：managed 勝出，理由＝備援鏈屬可用性／成本政策，與 CC「highest-precedence source supplies the whole chain」一致；若 PM 裁決沿用 ommd 純量現況（file 勝出），則以裁決為準）；否則 file 層的值生效。同一層內僅單一來源（ommd 無跨檔合併），無層內衝突。
+- FR-174-04（層序與整體取代）：`fallbackModel` **不拼接**；由「設定該鍵的層」整體提供整條鏈。ommd 層序沿用現行兩層結構，惟本鍵依 PM 2026-12-05 OQ-1 裁決：**managed 層設定時 managed 勝出**（理由＝備援鏈屬可用性／成本政策，對齊 CC「highest-precedence source supplies the whole chain」；偏離 ommd 純量 file-wins 慣例，裁決已接受）；managed 未設時 file 層生效。同一層內僅單一來源（ommd 無跨檔合併），無層內衝突。
 - FR-174-05（CLI 覆寫）：`--fallback-model <a,b,c>`（逗號分隔字串）解析規則與 FR-174-02 相同，效力**覆寫** settings `fallbackModel`（僅限本次 session），對齊 CC「--fallback-model takes precedence over this key for one session」。空值或全無效 → 視同未指定（fall back 至 settings）。
-- FR-174-06（觸發條件——可觸發）：僅下列錯誤觸發 fallback：(a) HTTP 5xx（含 529 overloaded、503）；(b) 明確的「模型不可用／無權叫用」伺服器拒絕（ommd 現行以 5xx 或特定 4xx body 呈現時，依 body 內可辨識的 `model` 相關錯誤碼或 `404 not_found_error (model)` 判定，見 OQ-3）；(c) 529 以外的不可重試 server error。觸發時依鏈順序逐一下一個模型重送**同一請求**（同一 messages/tools payload，僅替換 `model` 欄位）。
-- FR-174-07（觸發條件——不觸發）：以下一律**不**觸發 fallback：(a) 401／403（認證／授權）；(b) 402／其他計費相關；(c) 429（rate limit；CC 明定不觸發，OQ-3 一併確認）；(d) 400 request-size／schema 錯誤；(e) transport 層錯誤（連線失敗、DNS、逾時、TLS）——依 CC「transport errors never trigger a switch」；(f) 200 回應但 JSON 解析失敗（視為 server 錯誤但不觸發 fallback，避免對確定性壞回應重複計費；見 OQ-3）；(g) policy／組織檢查拒絕。以上照既有錯誤路徑回報。
+- FR-174-06（觸發條件——可觸發）：僅下列錯誤觸發 fallback：**HTTP 5xx 全部**（含 529 overloaded、503、501、505 等一切 5xx；PM 2026-12-05 OQ-3(b) 裁決：不排除任何 5xx）。觸發時依鏈順序逐一下一個模型重送**同一請求**（同一 messages/tools payload，僅替換 `model` 欄位）。Bedrock／Vertex／Agent Platform「未授權拒絕」不在 ommd 路由中，不納入本 REQ（PM 2026-12-05 OQ-3(c) 裁決；保留條款）。
+- FR-174-07（觸發條件——不觸發）：以下一律**不**觸發 fallback（PM 2026-12-05 OQ-3 裁決）：(a) 401／403（認證／授權）；(b) 402／其他計費相關；(c) 429（rate limit）；(d) 400 及其他 4xx（含 404 not_found_error、request-size／schema 錯誤——其他 4xx 均不觸發）；(e) transport 層錯誤（連線失敗、DNS、逾時、TLS）——依 CC「transport errors never trigger a switch」；(f) 200 回應但 JSON 解析失敗（視為 server 錯誤但不觸發 fallback，避免對確定性壞回應重複計費）；(g) policy／組織檢查拒絕。以上照既有錯誤路徑回報。
 - FR-174-08（每 turn 範圍）：fallback 僅在**當前 turn** 生效。turn 結束後，下一 turn 的請求先以 primary 發出；primary 再次失敗才再次走鏈。不得將 fallback 模型「黏住」成新的 session 預設。
 - FR-174-09（鏈耗盡）：鏈上所有條目皆失敗 → 本 turn 失敗，錯誤訊息須列出主模型與所有已嘗試的備援模型及各自的 HTTP status／錯誤類別（不含 body 內容，避免洩漏）；exit code 與現行錯誤路徑一致。
 - FR-174-10（通知）：每次實際切換時輸出**單行**機讀通知至 stderr（互動與 `-p` 皆有）：`notice: model-fallback from=<primary> to=<chosen> reason=http_<status>`；無 ANSI；不得含 API key／endpoint 憑證片段；由既有 `warning_lines()` 管道輸出；每次切換至多一行；`--output-format json` 的 stdout 不得受污染。
 - FR-174-11（subagent）：subagent（`subagent.rs`）使用與主 session 相同的模型解析與 fallback 鏈；subagent 觸發 fallback 不改變主 session 的 primary；subagent 的 notice 同樣輸出至 stderr。
 - FR-174-12（compaction 邊界）：ommd 現無依模型 context window 觸發的 compaction 模型選擇；本 REQ 不實作「較小 context 模型不得用於 compaction」規則。若未來實作 compaction，該邏輯不得選用 context window 小於 primary 的 chain 條目（保留條款，非本 REQ 驗收項）。
-- FR-174-13（availableModels 前向相容）：ommd 現無模型 allowlist；若未來引入 `availableModels`，chain 解析時須先剔除不在 allowlist 的條目（對齊 CC "drops any entry not permitted by availableModels when it reads the chain"）。現行無此檢查，不實作。
+- FR-174-13（availableModels 前向相容）：ommd 現無模型 allowlist；若未來引入 `availableModels`，chain 解析時須先剔除不在 allowlist 的條目（對齊 CC "drops any entry not permitted by availableModels when it reads the chain"）。現行無此檢查，不實作。**PM 2026-12-05 OQ-7 裁決：本條由 REQ-175／FR-175-10 承接落地；兩 REQ 同批派工並交叉驗收（FR-174-13 ↔ FR-175-10）。**
 - FR-174-14（零副作用與向後相容）：未設 `fallbackModel` 且未給 `--fallback-model` 時，請求次數、錯誤路徑、輸出與現行逐位元一致；不啟動任何背景 probe、不對 settings 做寫入、不對鏈上模型發送驗證請求（鏈在首次真正需要時才使用；此為 CC 行為：不於啟動時確認）。
 - FR-174-15（決定性）：相同 settings ＋ 相同請求序列 → 相同的切換序列與通知；無隨機、無時間相依（除 HTTP 結果本身）。
 - FR-174-16（不新增重試政策）：本 REQ 不改變「無 chain 時」的既有錯誤行為（現行：不重試、直接上報）。CC 在無 chain 時會重試同一模型後才報錯——是否對齊列為 OQ-7，本 REQ 不含。
@@ -113,7 +113,7 @@ ommd 現況（2026-12-05 實測）：
 - AC-174-02（依序嘗試）：chain[0] 亦回 529、chain[1] 回 200 → 請求序列 primary→chain0→chain1；通知僅一行（from=primary to=chain1）。
 - AC-174-03（鏈耗盡）：chain 全部 5xx → turn 失敗；錯誤訊息列出 primary 與所有 chain 條目及各自 status；無 panic；exit code 非 0。
 - AC-174-04（auth 不觸發）：primary 回 401 → 直接失敗，**不**嘗試 chain（mock 計數 chain 收到 0 請求）。
-- AC-174-05（rate-limit 不觸發）：primary 回 429 → 直接失敗，chain 收到 0 請求（OQ-3 裁決前以此為準）。
+- AC-174-05（rate-limit 不觸發）：primary 回 429 → 直接失敗，chain 收到 0 請求。
 - AC-174-06（transport 不觸發）：連線拒絕（mock 關閉埠）→ 直接失敗，chain 收到 0 請求。
 - AC-174-07（未配置 = 現行）：未設 `fallbackModel`、無旗標 → 與現行行為一致（mock 計數：僅 1 次請求；stderr 無 `model-fallback`）。
 - AC-174-08（去重與上限）：`["a","a","b","c","d"]` → 實際使用 ["a","b","c"]（d 被忽略且 stderr 有警告）；`["x"]` 重複 4 次 → 視為 ["x"]。
@@ -121,21 +121,21 @@ ommd 現況（2026-12-05 實測）：
 - AC-174-10（CLI 覆寫）：settings 設 `["s1"]`，`--fallback-model s2,s3` → chain 為 [s2,s3]；stderr 無 s1。
 - AC-174-11（turn 範圍）：第 1 turn primary 529 → fallback 成功；第 2 turn 的請求以 primary 發出（mock 斷言）。
 - AC-174-12（通知與 stdout 隔離）：`--output-format json -p` 執行，stdout 為合法 JSON 且不含 `model-fallback`；通知僅見於 stderr；`rg` 檢查無機密樣式字串。
-- AC-174-13（層序）：managed 與 file 同設 `fallbackModel` → 依 OQ-1 裁決結果擇一（預設 managed 勝出）；僅設一層 → 該層生效。
+- AC-174-13（層序）：managed 與 file 同設 `fallbackModel` → managed 勝出（PM 2026-12-05 OQ-1 裁決）；僅設一層 → 該層生效。
 - AC-174-14（無效條目）：`[123, "", "ok-model"]` → 忽略前兩項並警告，chain=["ok-model"]；全部無效（`[123]`）→ 視同未設且有警告。
 - AC-174-15（subagent）：subagent 呼叫遇 529 → subagent 以 chain 重試成功；主 session 後續 turn 仍以 primary 發出。
-- AC-174-16（整體取代非合併）：file 設 `["a"]`、managed 設 `["b","c"]`（managed 勝出裁決下）→ 生效鏈為 ["b","c"]，無 a；反向裁決下為 ["a"]。
+- AC-174-16（整體取代非合併）：file 設 `["a"]`、managed 設 `["b","c"]` → 生效鏈為 ["b","c"]，無 a（managed 勝出，PM 2026-12-05 OQ-1 裁決）。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1（層序）：managed vs file 何者優先？本 REQ 預設 **managed 勝出**（對齊 CC「highest-precedence file 整條鏈勝出」與政策語意），偏離 ommd 純量現況（file 勝出）。PM 裁決；若維持現行則改 AC-174-13/16。
-- OQ-2（CLI 旗標範圍）：`--fallback-model` 本 REQ 一併納入（建議，否則 settings 鏈無 session 覆寫入口）；PM 若認為應拆出，請指示。
-- OQ-3（觸發面）：(a) 429 不觸發（CC 語意）——確認；(b) 5xx 內是否排除 501/505 等非過載類？建議不排除（5xx 一律可觸發）；(c) Bedrock/Agent Platform「拒絕叫用未授權模型」是否立即納入（ommd 現無 Bedrock 路由，none）→ 建議不納入、保留條款；(d) 200+JSON parse fail 不觸發——確認。
-- OQ-4（非法條目處理）：FR-174-02 的「忽略＋警告＋去重＋上限 3」是否接受（CC 僅稱「most three distinct allowed models…ignores the rest」，未說非法條目；本 REQ 採 fail-visible 而非 fail-closed，因 fallback 失敗不放大權限）。
-- OQ-5（通知管道）：stream-json 是否追加 `model_fallback` 事件（additive）？或僅 stderr？請 Lead 裁決；本 REQ 僅硬性要求 stderr 一行。
-- OQ-6（subagent 適用）：FR-174-11 建議適用同一 chain；ommd subagent 是否復用同一 `Model` 實例需 Lead 確認實作面。
-- OQ-7（無 chain 時的重試）：CC 無 chain 時「retries the same model and then surfaces the server's error」。ommd 現行不重試。是否對齊（加 N 次同模型重試）？建議另案，不納入本 REQ。
-- OQ-8（`default` 展開定義）：FR-174-03 以 `model_name()` 結果展開；若 primary 經 env／alias 解析而來，`"default"` 展開為最終解析名——確認此語意可接受。
-- OQ-9（REQ-029 處置）：REQ-029 之 `--fallback-model` 占位條目由本 REQ 取代；REQ-029 的 `--model` 部分不變。PM 確認後將於 REQ-029 檔首加註「fallback 部分由 REQ-174 取代」（SA 可代改文件，不改程式）。
+# 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
+- OQ-1【已裁決】：**managed 勝出**（fallback 鏈屬可用性／成本政策，對齊 CC「highest-precedence source supplies the whole chain」）；AC-174-13／16 依 managed 勝出版本驗收。偏離 ommd 純量 file-wins 經 PM 接受。
+- OQ-2【已裁決】：`--fallback-model` **併入本 REQ**（FR-174-05）。
+- OQ-3【已裁決】：(a) 429 不觸發；(b) 5xx 一律可觸發（不排除 501/505）；(c) Bedrock／Vertex／Agent Platform「未授權拒絕」不納入（ommd 無該路由，保留條款）；(d) 200＋JSON parse fail 不觸發；401／403／402／其他 4xx／transport 錯誤均不觸發。（FR-174-06／FR-174-07 已落地）
+- OQ-4【已裁決】：接受——忽略＋單條警告＋去重＋上限 3（fail-visible，非 fail-closed）。
+- OQ-5【已裁決】：stream-json `model_fallback` 事件**不納入**本 REQ；僅硬性要求 stderr 單行通知（FR-174-10）。如需結構化事件另立 REQ。lead 裁決欄位格式細節。
+- OQ-6【已裁決】：subagent 適用同一鏈（FR-174-11）；是否共用 Model 實例由 Lead 於實作面確認。
+- OQ-7【已裁決】：無 chain 重試（同模型重試）**不納入**本 REQ，另案評估。
+- OQ-8【已裁決】：`"default"` 展開為 `Settings::model_name()` 解析結果，接受（FR-174-03）。
+- OQ-9【已裁決·確認】：REQ-029 的 `--fallback-model` 占位由本 REQ 取代；SA 於 REQ-029 檔首加註「fallback 部分由 REQ-174 取代」（僅文件標註，不改程式）。（REQ-029 已加註，見其檔首）
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析；fallback 的 primary 來源）
@@ -156,7 +156,8 @@ ommd 現況（2026-12-05 實測）：
 - 啟動時對 chain 做可達性探測（CC 明示不做；本 REQ 同）
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：與 REQ-171/172/173 同批可用性／硬化批次；純新增、未配置時零行為變更、無破壞性；依賴 REQ-011/013（皆已落地）。不建議插入 M2。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05；與 REQ-175 同批派工、交叉驗收）**。理由：與 REQ-171/172/173 同批可用性／硬化批次；純新增、未配置時零行為變更、無破壞性；依賴 REQ-011/013（皆已落地）。不插 M2 佇列；排程時點由 Lead 決定。**裁決僅定里程碑與 OQ，不構成實作授權**；未經 Lead 排程不得派工。**REQ-174 與 REQ-175 必須同批派工（FR-174-13 ↔ FR-175-10）**。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference「fallbackModel」條目與 precedence 表、model-config 文件「Fallback model chains」一節，2026-12-05 讀取；ommd 現況：無 fallbackModel 鍵／無 --fallback-model 旗標／HTTP 層無 status 分類與重試／REQ-029 為未實作占位規格／merge_and_validate 對非規則陣列無合併語意）。
+- 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-9 全數裁決；FR-174-04 改 managed 勝出；FR-174-06 收斂為 5xx-only（4xx／429／transport／200+parse-fail 不觸發）；FR-174-13 標明由 FR-175-10 承接、兩 REQ 同批派工；REQ-029 fallback 部分由本 REQ 取代；里程碑 M3（PM 裁決，不插 M2）。

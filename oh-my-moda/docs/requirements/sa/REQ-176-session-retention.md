@@ -1,6 +1,6 @@
 # 功能說明
 
-omd 會把每個持久化 session 永久留在磁碟上，永不刪除：
+ommd 會把每個持久化 session 永久留在磁碟上，永不刪除：
 
 - 記錄檔：`$OMD_SESSIONS_DIR`（預設 `~/.moda/sessions`）下的 `<uuid>.json`（`SessionRecord`：id／created_unix／last_used_unix／runs／pr／name／cwd）
 - 逐則訊息逐字稿：同目錄 `<uuid>.messages.jsonl`
@@ -10,7 +10,7 @@ session 逐字稿含完整對話內容（使用者 prompt、檔案內容、工�
 
 本 REQ 規格化：settings 新增 `cleanupPeriodDays`（整數天數、預設 30、最小 1），啟動時（含 `-p` headless）以 best-effort 背景 sweep 刪除超期的 session 檔案，不動進行中／新 session，任何失敗皆不影響啟動。
 
-omd 現況（2026-12-05 實測）：
+ommd 現況（2026-12-05 實測）：
 
 - `crates/oh-my-moda-cli/src/session.rs`：`SessionStore::default_dir()`（`$OMD_SESSIONS_DIR` 覆寫，否則 `~/.moda/sessions`）、`record_path(id)`＝`<uuid>.json`、`messages_path(id)`＝`<uuid>.messages.jsonl`；`list_sessions()` 僅排序不過濾；無任何刪除函式。
 - `--no-session-persistence`（REQ-057 已實作）只停止「本次」寫檔，不清理歷史檔案。
@@ -44,15 +44,15 @@ omd 現況（2026-12-05 實測）：
 
 # 功能需求 (FR)
 
-- FR-176-01（鍵與型別）：ommd settings 頂層新增 `cleanupPeriodDays`（integer，≥1）。型別非整數（字串、浮點、布林）或值 < 1（含 0）→ settings 載入期驗證失敗，錯誤訊息必含鍵名 `cleanupPeriodDays` 與實際值（對齊 CC「0 fails validation」；見 OQ-1）。
-- FR-176-02（預設）：未設定 → 保留 30 天（對齊 CC 預設）。顯式大值（如 3650）＝長期保留；無「永不清除」特值，對齊 CC（"pick a large value such as 3650"）。
+- FR-176-01（鍵與型別）：ommd settings 頂層新增 `cleanupPeriodDays`（integer，≥1）。型別非整數（字串、浮點、布林）或值 < 1（含 0）→ settings 載入期驗證失敗，錯誤訊息必含鍵名 `cleanupPeriodDays` 與實際值（對齊 CC「0 fails validation」；PM 2026-12-05 OQ-1 裁決：**fail-closed**，非警告＋忽略）。
+- FR-176-02（預設）：未設定 → 保留 30 天（對齊 CC 預設；PM 2026-12-05 OQ-2 裁決：**維持預設 30 天，不採 opt-in**）。顯式大值（如 3650）＝長期保留；無「永不清除」特值，對齊 CC（"pick a large value such as 3650"）。
 - FR-176-03（sweep 時機）：每次 ommd 進程啟動時於背景執行一次（含 `-p`／headless、`--no-session-persistence` 模式亦執行——刪除的是「舊檔」，與本次是否落盤無關；`OMD_SESSIONS_DIR` 指向的目錄若不存在則直接返回）。sweep 不序列化在任何使用者可見路徑上；啟動不得等待 sweep。
 - FR-176-04（判定依據）：對每個 `<uuid>.json` 讀取 `last_used_unix`；缺欄位或解析失敗 → 視為不可判定 → **不刪**（保守）。年齡定義：`now_unix − last_used_unix`（`created_unix` 僅在 `last_used_unix` 缺失且 record 可解析時作備援；兩者皆不可讀者同樣不刪）。為避免 O(N) 全量讀檔可先以檔案 mtime 粗篩（mtime 年齡 ≤ 保留期則跳過），但最終刪除決定必須以 record 內欄位為準。
 - FR-176-05（刪除對象）：(a) 超期 session 的 `<uuid>.json` 與 `<uuid>.messages.jsonl`；(b) **孤兒逐字稿**：`<uuid>.messages.jsonl` 無對應 `<uuid>.json` 且 mtime 年齡 > 保留期 → 刪；(c) `<uuid>.json` 無對應 messages（從未寫入逐字稿）→ 超期則刪 record 即可。刪除順序：先 `messages.jsonl` 後 `.json`（順序顛倒會製造 (b) 的孤兒）；中途失敗由下次 sweep 冪等補完。
 - FR-176-06（靜默與失敗）：sweep 全程 best-effort：任何單一檔案失敗 → 跳過該檔、繼續其餘；任何階段不可中止啟動。預設無輸出；僅 `--debug` 啟用時輸出一行統計（候選數、刪除數、略過數、錯誤數）。不向 stdout 輸出任何內容（`--output-format json` 不可污染）。刪除失敗不改變 exit code。
 - FR-176-07（進行中 session 保護）：sweep 只刪除 `last_used_unix` 年齡超過保留期的 record。剛被 `load_existing()` 更新（`last_used_unix`=now）的 session 必然不在刪除範圍。並發 sweep（兩個 ommd 同時啟動）：刪除採 unlink 語意、容忍 NotFound；不做 advisory lock。
 - FR-176-08（與 `/resume`、`--continue`、`--resume` 的互動）：被 sweep 刪除的 session 自然不出現在 `--resume` picker／`--continue` 解析／`list_sessions()` 結果中（與 CC 一致）；無需額外標記。
-- FR-176-09（範圍界線）：本 REQ 不涵蓋（a）背景 session／worktree 清理（不同儲存面，另案）；（b）`secure erase`（不保證磁碟層覆寫，沿用 unlink）；（c）Desktop 專屬 `desktopSessionCleanupPeriodDays`（ommd 無此面）；（d）訊息層 redaction（與保留期無關）。
+- FR-176-09（範圍界線）：本 REQ 不涵蓋（a）背景 session／worktree 清理（不同儲存面，另案）；（b）`secure erase`（不保證磁碟層覆寫，沿用 unlink；PM 2026-12-05 OQ-3 裁決：unlink 即可）；（c）Desktop 專屬 `desktopSessionCleanupPeriodDays`（ommd 無此面）；（d）訊息層 redaction（與保留期無關）。
 - FR-176-10（settings 一致性）：`cleanupPeriodDays` 為 Any file 鍵（CC Scope: Any file），不升格為 managed-only；managed 可設以宣告組織保留政策。值為整數微 schema 驗證；經 `section!` 載入路徑（而非靜默丟棄）。
 - FR-176-11（向後相容）：未設鍵的使用者獲得預設 30 天保留（行為變更，見 OQ-2；README／CHANGELOG 需註明）；`--no-session-persistence` 行為不變；`OMD_SESSIONS_DIR` 行為不變。
 
@@ -76,12 +76,12 @@ omd 現況（2026-12-05 實測）：
 - AC-176-11：`--no-session-persistence` 啟動仍執行 sweep（刪舊檔）。
 - AC-176-12：`/resume` picker 不列出已被 sweep 刪除的 session。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1（驗證失敗的處置）：採 CC 語意「0 fails validation」＝ settings 載入期 fail-closed（進程退出、錯誤含鍵名）。ommd 對未知鍵是靜默忽略、對已知鍵型別錯誤目前多為靜默忽略——請 PM 裁決：是否對本鍵採 fail-closed，或沿用 ommd 慣例（警告＋忽略該鍵＋不清掃）。
-- OQ-2（預設 30 天的破壞性）：預設開啟 30 天刪除是行為變更（舊 session 消失）。替代方案：預設 `null`＝不清掃（opt-in）。本 REQ 依 CC 對齊預設 30；請 PM 裁決是否要求 opt-in。
-- OQ-3（Secure deletion）：sweep 以 unlink 實作，不覆寫磁區。若 PM 要求至少對 `*.messages.jsonl` 做 best-effort 覆寫，請註明；預設不做。
-- OQ-4（孤兒 record）：`<uuid>.json` 超期刪除後，`<uuid>.messages.jsonl` 若因刪除失敗殘留，下次 sweep 以（b）規則清除；接受此最終一致性？
-- OQ-5（record 缺 last_used_unix 的舊檔）：本 REQ 以 `created_unix` 備援；若兩者皆缺（理論上不可能）→ 不刪。確認可接受。
+# 開放問題（2026-12-05 PM 裁決，見手頭 PM 裁決訊息；SA-176 登錄 backlog commit 1818fd5）
+- OQ-1【已裁決】：**fail-closed**——settings 載入期驗證失敗即進程退出，錯誤訊息含 `cleanupPeriodDays` 與實際值（FR-176-01 已落地）。
+- OQ-2【已裁決】：**維持預設 30 天**，不採 opt-in。實作時 README／CHANGELOG 須註明行為變更（既有 session 將在預設 30 天後被清除）。（FR-176-02、FR-176-11 已落地）
+- OQ-3【已裁決】：不做 secure erase；sweep 以 unlink 實作即可（FR-176-05／FR-176-09 已如此規格化）。
+- OQ-4【已裁決】：接受最終一致性——超期 `.messages.jsonl` 若因刪除順序殘留，由下次 sweep 的孤兒規則（FR-176-05(b)）清除。
+- OQ-5【已裁決】：接受——`created_unix` 備援（`last_used_unix` 缺失時）；兩者皆缺（理論上不可能）→ 不刪。
 
 # 相依
 - REQ-010-session-resume.md（session 持久化與 `--resume`／picker）
@@ -97,7 +97,8 @@ omd 現況（2026-12-05 實測）：
 - `/resume` picker 排序或搜尋變更
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：CC 對齊項、純新增、預設行為變更需使用者溝通（見 OQ-2）；依賴 REQ-010／REQ-011 已落地。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05）**。理由：CC 對齊項、純新增；預設 30 天為行為變更，README／CHANGELOG 須註明（PM OQ-2 裁決維持 30 天）；依賴 REQ-010／REQ-011 已落地。不插 M2 佇列；排程時點由 Lead 決定。**裁決僅定里程碑與 OQ，不構成實作授權**；未經 Lead 排程不得派工。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference「cleanupPeriodDays」條目（2026-12-05 讀取）；ommd 現況：`SessionStore`（`crates/oh-my-moda-cli/src/session.rs`）無任何刪除路徑，`--no-session-persistence` 僅停止寫入，`OMD_SESSIONS_DIR` 可覆寫目錄）。
+- 2026-12-05：落地 PM 裁決（backlog commit 1818fd5；PM 2026-12-05 訊息）：OQ-1～OQ-5 全數裁決（fail-closed、維持預設 30 天、unlink 即可、最終一致性接受、created_unix 備援接受）；里程碑 M3（PM 裁決，不插 M2）。

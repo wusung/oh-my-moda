@@ -103,12 +103,12 @@ ommd 現況（2026-12-05 實測）：
 - FR-173-04（bypass 閘門 — settings 層）：閘門生效時，`permissions.mode: "BypassPermissions"` 不生效，effective mode 回退 `Manual`；啟動時輸出 FR-173-09 定義的機讀警告（鍵名、來源檔、requested=BypassPermissions、fallback=Manual）。
 - FR-173-05（bypass 閘門 — 其他進入路徑）：閘門生效時：
   (a) 若未來實作 REQ-019 的 `--dangerously-skip-permissions`，該旗標被忽略並警告（對齊 CC「flag ignored while the key is set」）；
-  (b) `permissions.prompts: auto` ／ `--permission-prompts auto` 是否同受本閘門約束，見 OQ-2（本 REQ 不自行擴張；裁決前維持現行行為）；
+  (b) `permissions.prompts: auto` ／ `--permission-prompts auto` **同受本閘門約束**（PM 2026-12-05 OQ-2 裁決：ommd 文件自述其 ≈ CC bypassPermissions；不納入則 managed 端閘門形同虛設）。閘門啟用時 `prompts: auto` 不生效，工具呼叫依 Manual 模式處理（與 bypass 回退一致）；
   (c) 若未來 ommd 支援 agent definition `permissionMode`（subagent frontmatter）：`permissionMode: bypassPermissions` 被忽略，該 subagent 以父 session 的 effective mode 執行（CC v2.1.223+ 語意）；
   (d) `/permission-mode`（及未來任何切換模式的入口）不得產生 BypassPermissions 為 effective mode 的結果（無論以明示切換或 no-op 實作，最終 effective mode 不得為 BypassPermissions）。
 - FR-173-06（auto 閘門）：`disableAutoMode` 閘門生效時：(a) `permissions.mode: "Auto"` 不生效，effective mode 回退 `Manual`，並輸出機讀警告；(b) 任何會使 session 以 auto 啟動的途徑（現行：settings；未來：CLI 旗標、內建預設變更）一律回退 `Manual`；(c) ommd 目前無模式循環 UI 與 auto 分類器，本條僅約束 mode 取值；若未來加入模式循環，auto 不得出現於循環中（對齊 CC 移除 Shift+Tab 項）；(d) 本閘門與 bypass 閘門互不影響。
 - FR-173-07（不放寬、不弱化 deny）：閘門只移除「自我放行」模式，不改變 deny／ask／allow 規則與決策順序；deny 永遠勝出（FR-153-05 不變）；fail-closed（settings 解析失敗）路徑不受閘門影響，兩者疊加時都偏安全。
-- FR-173-08（fallback 目標）：fallback 固定為 `Manual`（ommd 預設），不引入「回退到 defaultMode」語意（ommd 無 `defaultMode`；見 OQ-1、OQ-4）。fallback 為決定性行為，與其他設定無關。
+- FR-173-08（fallback 目標）：fallback 固定為 `Manual`（ommd 預設），不引入「回退到 defaultMode」語意（ommd 無 `defaultMode`；PM 2026-12-05 OQ-1 裁決：fallback 固定 Manual；`permissions.defaultMode` 別名為另案，不併入本 REQ，OQ-4）。fallback 為決定性行為，與其他設定無關。
 - FR-173-09（警告格式與管道）：閘門啟用導致 mode 被覆寫時，啟動於 stderr 輸出**單行**機讀警告，格式：`warning: permission-mode-gate key=<閘門鍵> source=<來源檔絕對路徑> requested=<原始 mode> fallback=Manual`。要求：單行、無 ANSI、不得含憑證／settings 內容／環境變數值；由既有 `warning_lines()` 管道輸出（不另起管道）；每個閘門每次啟動至多一行；互動與 `-p` 皆輸出。
 - FR-173-10（零副作用）：閘門判定於 settings 載入期完成，純記憶體比較；零模型請求、零網路 I/O、零檔案寫入、零額外行程、O(已載入層數)。
 - FR-173-11（可見性）：`/permissions`（權限規則檢視命令）輸出須追加一行標示閘門狀態（啟用／未啟用＋來源），使互動 session 可查。格式不拘，須含閘門鍵名與來源層（managed／file）。
@@ -137,16 +137,17 @@ ommd 現況（2026-12-05 實測）：
 - AC-173-10（/permissions 可見性）：互動 session 執行 `/permissions`，輸出含閘門狀態行（啟用時含閘門鍵名與來源；未啟用時明示未啟用）。
 - AC-173-11（mode 入口封鎖）：閘門啟用時，無論透過何種現有或未來入口要求 Auto/BypassPermissions，effective mode 不得為二者；現行 `/permission-mode auto` 不得產生 Auto effective mode。
 - AC-173-12（fail-closed 疊加）：settings 解析失敗（fail_closed）＋閘門鍵設 `"disable"` → 兩者同時生效（mode 回退 Manual 且 allow 被 clamp deny），無 panic。
+- AC-173-13（prompts=auto 納入閘門）：`permissions.prompts: "auto"`（或 `--permission-prompts auto`）＋ `permissions.disableBypassPermissionsMode: "disable"` → `prompts: auto` 不生效（工具呼叫依 Manual 模式詢問／拒絕）；stderr 含 `permission-mode-gate`；閘門未設時 `prompts: auto` 維持現行行為。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1（fallback 目標）：fallback 固定 `Manual`（本 REQ 建議），或 fallback 到「若 `permissions.defaultMode` 合法則用之、否則 Manual」？後者需先裁決 OQ-4。
-- OQ-2（閘門是否涵蓋 `--permission-prompts auto`／`permissions.prompts: auto`）：ommd 文件自述其 ≈ CC bypassPermissions（「everything allowed except deny rules」）。若不涵蓋，managed 端設了 disableBypassPermissionsMode 仍可被 `--permission-prompts auto` 繞過，閘門形同虛設；若涵蓋，則超出 CC 字面語意（CC 無此旗標）。建議：涵蓋（recommended）。請 PM 裁決。
-- OQ-3（歧義值 fail-closed）：FR-173-03 採「非 `"disable"` 且非 `false` → 啟用＋警告」。CC 字面僅 `"disable"` 生效、其他忽略。請 PM 確認 ommd 採 fail-closed 偏離的版本可接受。
-- OQ-4（`permissions.defaultMode` 別名）：是否同時讓 ommd 識別 CC 的 `permissions.defaultMode`（作為 `permissions.mode` 的別名）？本 REQ 不納入（BOOT-3-redo 已記錄不識別，且別名會引入 `default` vs `manual` 命名映射問題）；建議另立 REQ 或明確否決。
-- OQ-5（熱更新）：CC 2.1.251 起 managed 層中途到達會把運行中的 auto session 移回 default。ommd settings 啟動時載入一次，中途不重讀。是否需要 settings watcher／inotify 重評估閘門？建議：不做（另案評估）。
-- OQ-6（`/permissions` 呈現）：FR-173-11 僅要求「含閘門狀態一行」；具體格式（欄位、遮蔽規則）請 Lead 於派工工作單定稿。
-- OQ-7（閘門警告 vs REQ-171）：閘門回退 Manual 不產生 tool call 拒絕，故不計入 `permission_denials`（REQ-171）；本 REQ 的警告不進 transcript。請 PM 確認此邊界。
-- OQ-8（forward-compat）：FR-173-05(c) 的 subagent `permissionMode` 條款是否接受為規格（目前 ommd 無此功能）？接受則列為保留條款（類似 REQ-172 的 EnterWorktree 條款），不構成本 REQ 驗收。
+# 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
+- OQ-1【已裁決】：fallback 固定 **Manual**；不引入 defaultMode fallback 語意。
+- OQ-2【已裁決】：`--permission-prompts auto`／`permissions.prompts: auto` **納入 bypass 閘門**（受 disableBypassPermissionsMode 約束）；理由：ommd 文件自述其 ≈ CC bypassPermissions，不納入則 managed 端閘門形同虛設。（FR-173-05(b) 已落地）
+- OQ-3【已裁決】：歧義值 fail-closed **接受**（非 `"disable"` 且非 `false` → 啟用＋警告；偏離 CC 字面，理由：寧鎖不放，且可隨時以修正設定恢復）。
+- OQ-4【已裁決】：`permissions.defaultMode` 別名**另案**，不併入本 REQ。
+- OQ-5【已裁決】：不做 settings 熱更新／watcher；僅啟動時評估（與現行架構一致）。
+- OQ-6【已裁決】：`/permissions` 閘門狀態行之欄位格式由 Lead 於派工單定稿；PM 不規定。
+- OQ-7【已裁決】：確認——閘門回退不產生 denial 事件，不計入 `permission_denials`（REQ-171）；警告不進 transcript。
+- OQ-8【已裁決】：FR-173-05(c) subagent `permissionMode: bypassPermissions` 保留條款接受（未落地功能不構成驗收項）。
 
 # 相依
 - REQ-002-permission-mode.md（Mode 全集與 `/permission-mode`；本 REQ 約束其 Auto／BypassPermissions 可達性）
@@ -170,7 +171,8 @@ ommd 現況（2026-12-05 實測）：
 - VS Code 擴充的 mode picker（ommd 無 VS Code 介面）
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：屬權限硬化批次，與 REQ-171（denial surfacing）、REQ-172（block outside working directories）同主題；不改任何現行預設（未設鍵 = 零變更），風險低；依賴 REQ-002／REQ-011／REQ-153（皆已落地）。不建議插入 M2 佇列。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05）**。理由：屬權限硬化批次，與 REQ-171（denial surfacing）、REQ-172（block outside working directories）同主題；不改任何現行預設（未設鍵 = 零變更），風險低；依賴 REQ-002／REQ-011／REQ-153（皆已落地）。不插 M2 佇列；排程時點由 Lead 決定。**裁決僅定里程碑與 OQ，不構成實作授權**；未經 Lead 排程不得派工。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（disableBypassPermissionsMode 自 v2.1.223 起約束 agent frontmatter、2.1.69 VS Code picker、2.1.110 PermissionRequest setMode、disableAutoMode 自 v2.1.207 起、2.1.251 中途到達、2.1.326/328/332 供應商預設、2.1.295 Desktop/SDK）、settings precedence（Locks）、changelog，2026-12-05 讀取；ommd 現況：無閘門、無 defaultMode、mode 僅 settings 載入、Auto/BypassPermissions 無條件 Allow、`/permission-mode` 為 no-op 訊息、BOOT-3-redo 記錄 defaultMode 不識別）。
+- 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決（fallback=Manual；`prompts: auto` 納入 bypass 閘門並新增 AC-173-13；歧義值 fail-closed 接受；defaultMode 別名另案；無熱更新；閘門不產生 denial 事件）；里程碑 M3（PM 裁決，不插 M2）。

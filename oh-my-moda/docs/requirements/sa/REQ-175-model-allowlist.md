@@ -9,7 +9,7 @@ Claude Code（v2.1.175 起 `enforceAvailableModels`、v2.1.283 起 `deniedModels
 
 這是政策（governance）功能：managed settings 部署後，開發者無法以個人設定繞過。ommd 現況：**沒有任何模型允許／封鎖清單**——`--model`、`/model`、`model.name`、`resolve_model_alias()` 皆不受限；moda gateway 上任何可呼叫的模型皆可直接指定。
 
-omd 現況（2026-12-05 實測）：
+ommd 現況（2026-12-05 實測）：
 - `crates/oh-my-moda-config/src/settings.rs`：無 `availableModels`／`deniedModels`／`availableModelsMatch`／`enforceAvailableModels` 任何解析；頂層未知鍵被靜默忽略（無 `deny_unknown_fields`）。
 - 模型選擇路徑：`--model` CLI → `/model` slash（`main.rs:2279`，列出 endpoint `list_models()` 全部模型、不過濾）→ `settings.model.name` → `ANTHROPIC_MODEL` env → 預設 `"moda"`；`resolve_model_alias()` 僅改寫 `opus`/`sonnet`/`haiku` 字面值（BOOT-3-redo）。
 - `resolve_model_alias` 有明確測試（settings.rs:982+）：alias 未設 env 保留字面值、物件形式不解 alias。
@@ -95,15 +95,15 @@ omd 現況（2026-12-05 實測）：
 # 功能需求 (FR)
 
 - FR-175-01（鍵與型別）：ommd settings 新增：(a) `availableModels`：array of string（別名或模型 ID）；(b) `deniedModels`：array of string；(c) `availableModelsMatch`：string，`"prefix"`（預設）或 `"exact"`；其他值視為 `"prefix"`＋一條 stderr 警告；(d) `enforceAvailableModels`：bool，預設 `false`。型別錯誤的鍵（如 `availableModels: "sonnet"`）視為未設＋警告，不得 panic。
-- FR-175-02（層序——policy 鍵）：`availableModelsMatch` 與 `deniedModels` 為 **Managed only**：僅 managed 層生效；出現於 file 層時忽略該鍵並輸出一條 stderr 警告（對齊 CC「ignores the key in user, project, and local settings and in --settings, with a warning」）。`enforceAvailableModels`：當 managed 層存在時，僅讀 managed 層（其餘層忽略）；無 managed 層時讀 file 層。`availableModels`：managed 層設定時優先生效且 file 層同鍵被忽略（含警告）——理由：allowlist 屬政策鍵；此偏離 ommd 純量「file 勝出」既有行為，理由與 CC「managed 為政策入口」一致；見 OQ-1。
+- FR-175-02（層序——policy 鍵）：`availableModelsMatch` 與 `deniedModels` 為 **Managed only**：僅 managed 層生效；出現於 file 層時忽略該鍵並輸出一條 stderr 警告（對齊 CC「ignores the key in user, project, and local settings and in --settings, with a warning」）。`enforceAvailableModels`：當 managed 層存在時，僅讀 managed 層（其餘層忽略）；無 managed 層時讀 file 層。`availableModels`：managed 層設定時優先生效且 file 層同鍵被忽略（含警告）。（以上層序經 PM 2026-12-05 OQ-1 裁決接受：政策鍵語意，對齊 CC；偏離 ommd 純量 file-wins 慣例已獲核准）
 - FR-175-03（比對語意 `prefix`，預設）：條目 `E` 允許模型 ID `M`，若 (a) `M == E`；或 (b) `M == E + "-" + <一個或多個 `[0-9a-z.-]+` 片段>`（即 `M.starts_with(E + "-")`，如 `claude-opus-5` 允許 `claude-opus-5-5`、`claude-opus-5-20250901`）；或 (c) `E` 為家族別名 `opus`／`sonnet`／`haiku` 且 `M` 落在該家族（判定：先對 `M` 做 `resolve_model_alias` 前後各測，任一等於 `E` 的別名解析值，或 `M` 字面以 `claude-<family>-` 開頭且 `<family>` 與 `E` 一致，視為同家族）；或 (d) 請求字面值（未解析前）即等於 `E`（如使用者輸入 `--model sonnet` 且清單有 `sonnet`）。比對皆為 ASCII 大小寫敏感（與 CC 模型名慣例一致）。
 - FR-175-04（比對語意 `exact`）：`M` 恰等於 `E` 時允許；此外 `E` 形如 `<name>-<major>-<minor>`（如 `claude-opus-4-5`）時亦允許 `M == E + "-" + <8 位日期>`（如 `claude-opus-4-5-20251101`）；家族別名 `opus`／`sonnet`／`haiku` 仍允許整個家族（除非清單另有指定該家族中模型之條目——見 FR-175-06）。`best`／`opusplan`／`default` 為保留字條目，一律忽略。
 - FR-175-05（deniedModels 語意）：deny 命中時（比對規則同 FR-175-03/04，其中「無次版本號的 ID（如 `claude-opus-5`）同時封鎖後續次版本（`claude-opus-5-5` 等）；含次版本 ID（`claude-opus-5-0`）僅封鎖該版本」），該模型：(a) 不出現在 `/model` 清單；(b) 不可由 `/model <name>` 選入；(c) 不可由 `--model`／`settings model.name`／env 指定啟動；(d) 不得作為 Default 解析結果執行；(e) 不得作為 `fallbackModel` 鏈條目使用（resolve 時剔除，聯 REQ-174）。deny 優先於 allow、優先於 Default。
 - FR-175-06（allow ∩ deny）：deny 勝出（any-true-denies）。`availableModels` 空陣列＝未設（＋警告，見 OQ-2）；非空時，未命中清單者一律不可選（含 Default），除非……無例外——deny 只增不減。exact 模式下家族別名仍放行整家族之例外照 CC 原文（FR-175-04）。
 - FR-175-07（Default 與 enforceAvailableModels）：Default 解析順序沿用現行（`model.name` → `ANTHROPIC_MODEL`/`~/.claude/settings.json env` → `"moda"`）。`enforceAvailableModels=true` 且 `availableModels` 非空且 Default 解析結果**不在**清單內 → Default 改解析為**清單中第一個**在「deny 不封鎖」前提下可用的條目；無任何可用條目 → 啟動失敗並輸出明確錯誤（含清單內容與被 deny 者，不含憑證）。`false`（預設）→ Default 維持原解析，不因清單改道。
-- FR-175-08（非 Default 的不合規請求）：`--model X`／`settings model.name=X`／`/model X` 中，`X` 不在清單內或被 deny → (a) 啟動路徑：拒絕啟動，exit ≠ 0，stderr 列出允許清單（不洩漏 managed 內容以外的資訊，清單本身可列）；(b) `/model` 路徑：拒絕切換、stderr 說明、維持現值。（嚴格度見 OQ-5，PM 可改為「警告後仍用」。）
+- FR-175-08（非 Default 的不合規請求）：`--model X`／`settings model.name=X`／`/model X` 中，`X` 不在清單內或被 deny → (a) 啟動路徑：拒絕啟動，exit ≠ 0，stderr 列出允許清單（不洩漏 managed 內容以外的資訊，清單本身可列）；(b) `/model` 路徑：拒絕切換、stderr 說明、維持現值。（嚴格度 PM 2026-12-05 OQ-5 裁決：**fail-closed**，不採「警告後仍用」；不合規 `model.name`／`--model` → 啟動失敗；可修正設定恢復。）
 - FR-175-09（`/model` 清單過濾）：`/model`（無參數）列出 endpoint 模型時，過濾掉不在 `availableModels`（若設）或命中 `deniedModels` 者；被過濾者不顯示（CC 隱藏語意）；全數被過濾時顯示明確訊息而非空清單。
-- FR-175-10（與 fallbackModel 的交叉）：FR-174（REQ-174）的 chain 解析時，剔除不在清單／被 deny 的條目並發一條警告；全部剔除 → 鏈視同未設。
+- FR-175-10（與 fallbackModel 的交叉）：FR-174（REQ-174）的 chain 解析時，剔除不在清單／被 deny 的條目並發一條警告；全部剔除 → 鏈視同未設。**PM 2026-12-05 OQ-7 裁決：本條承接 FR-174-13；REQ-174 與 REQ-175 必須同批派工並交叉驗收（FR-174-13 ↔ FR-175-10）。**
 - FR-175-11（subagent／skills）：subagent 與 skill 的模型參數同受本清單約束（CC："main session, subagents, skills, and the advisor"）；違規 → 該次 spawn 拒絕並報錯（不靜默改用其他模型）。
 - FR-175-12（生效時點與一致性）：全部於 settings 載入時計算並快取；無熱更新；子行程（subagent）繼承相同清單。決定性：相同輸入 → 相同結果。
 - FR-175-13（警告管道）：所有警告單行、stderr、無機密、經 `warning_lines()`；`--output-format json` 的 stdout 不受污染。
@@ -133,14 +133,14 @@ omd 現況（2026-12-05 實測）：
 - AC-175-14：`availableModelsMatch: "bogus"` → 視為 `"prefix"`＋警告。
 - AC-175-15：deny 全部命中後 Default 無可用模型 → 啟動失敗、明確錯誤（含清單與被拒者）、exit ≠ 0。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1（層序）：本 REQ 建議：`deniedModels`／`availableModelsMatch`＝Managed only（CC 原文）；`enforceAvailableModels`＝managed 存在時以 managed 為準；`availableModels`＝managed 設定時勝出（偏離 ommd 純量 file-wins 慣例，理由：政策鍵）。若 PM 要求全面沿用 ommd 現行 file-wins，請明示。
-- OQ-2（空陣列）：`availableModels: []` 視為未設（本 REQ 假設）而非「全禁」（會磚住 Default）。PM 確認。
-- OQ-3（別名比對）：`opus` 這類條目是否同時允許 (a) 字面 `opus`、(b) 解析後名稱（如 env 設定的 `claude-opus-5-5`）、(c) 家族前綴 `claude-opus-*`？本 REQ 假設三者皆允許。PM 確認。
-- OQ-4（exact 的 dated 例外）：`exact` 模式下 `claude-opus-4-5` 允許 `claude-opus-4-5-20251101`（CC 原文）。確認 ommd 採用同一例外。
-- OQ-5（不合規 model.name 的處置）：FR-175-08 採「啟動失敗（fail-closed）」；備選「警告後仍啟動」（CC 對 `--model` 的確切行為未載明）。請 PM 裁決。
-- OQ-6（enforce 的 "first available"）：清單第一個「未被 deny 且在 endpoint 存在」的條目？ommd 不做 endpoint 探測（FR-FR/CC 亦不驗證），本 REQ 定義為「清單順序第一個未被 deny 的條目」，不查 endpoint。PM 確認。
-- OQ-7（REQ-174 連動）：REQ-174 FR-174-13（chain 剔除 allowlist 外條目）依賴本 REQ；PM 若只收其中一件，兩份需標註相互依賴。
+# 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
+- OQ-1【已裁決】：`deniedModels`／`availableModelsMatch`＝**managed-only**；`enforceAvailableModels`＝managed 存在時以 managed 為準、無 managed 則讀 file；`availableModels`＝**managed 設定時勝出**（file 同鍵忽略＋警告）。接受此偏離 ommd file-wins 的決定（政策鍵語意，對齊 CC）。
+- OQ-2【已裁決】：`availableModels: []` 視同未設＋一條警告。接受。
+- OQ-3【已裁決】：家族別名三態比對（字面／解析後／家族前綴）皆允許。接受。
+- OQ-4【已裁決】：exact 模式 dated 例外（`claude-opus-4-5` 允許 `claude-opus-4-5-20251101`）**採用**（對齊 CC 原文）。
+- OQ-5【已裁決】：不合規 `model.name`／`--model` → **啟動失敗 fail-closed**（REQ 現案），不採「警告後放行」。理由：治理鍵失效即失去意義；可修正設定恢復。（FR-175-08 已落地）
+- OQ-6【已裁決】：enforce 的「首個可用」＝清單順序首個未被 deny 的條目；**不查 endpoint 可用性**。接受。
+- OQ-7【已裁決】：REQ-174 連動確認——兩件同批 M3、同時派工；FR-174-13 ↔ FR-175-10 互相標註；僅收其一時兩份 REQ 均須註明相互依賴（本批兩件皆收錄）。
 
 # 相依
 - REQ-013-model-selection.md（`--model` 與模型解析；本 REQ 對其加上政策閘門）
@@ -158,7 +158,8 @@ omd 現況（2026-12-05 實測）：
 - 組織層級的 Enterprise Admin Console／claude.ai 登入綁定（`enforceAvailableModels` 原文提及 Bedrock/Google 路徑，ommd 無此維度）
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：與 REQ-171/172/173/174 同批治理／可用性批次；純新增、未設鍵零行為變更；依賴 REQ-011／REQ-013（皆已落地）。不建議插入 M2。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05；與 REQ-174 同批派工、交叉驗收）**。理由：與 REQ-171/172/173/174 同批治理／可用性批次；純新增、未設鍵零行為變更；依賴 REQ-011／REQ-013（皆已落地）。不插 M2 佇列；排程時點由 Lead 決定。**裁決僅定里程碑與 OQ，不構成實作授權**；未經 Lead 排程不得派工。**REQ-175 與 REQ-174 必須同批派工（FR-175-10 ↔ FR-174-13）**。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference「availableModels」「availableModelsMatch」「deniedModels」「enforceAvailableModels」四條（2026-12-05 讀取）、Restrict model selection 文件引用；ommd 現況：無清單鍵、`/model` 列出 endpoint 全量模型、`resolve_model_alias` 僅改寫別名、`merge_and_validate` 對純量為 file 勝出）。
+- 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-7 全數裁決（managed-only 鍵／enforce managed 優先／availableModels managed 勝出、空陣列視同未設＋警告、家族別名三態、exact dated 例外採用、不合規 model.name fail-closed、first-available 不查 endpoint、與 REQ-174 同批同驗收）；里程碑 M3（PM 裁決，不插 M2）。

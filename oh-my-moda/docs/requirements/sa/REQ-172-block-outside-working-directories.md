@@ -96,15 +96,15 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 - FR-172-01：settings 新增兩個 Boolean 鍵 `permissions.blockReadsOutsideWorkingDirectories` 與 `permissions.blockWritesOutsideWorkingDirectories`，於任一 ommd settings 層（user／project／repo／local／managed）均可設定。`false` 與未設等價；`true` 生效。鍵型別錯誤（非布林）→ 該檔該鍵忽略並依既有 settings 診斷規則警告，**不得** fail-open 放行。
 - FR-172-02（any-true-wins）：任一已載入 settings 檔設 `true`，該 block 即生效；任何檔案設 `false` 不得解除任何其他檔案設下的 `true`。即封鎖的啟用是單調的（越多 true 越安全），repo 可單方面開啟、任何人無法單方面關閉。
-- FR-172-03（blockReads）：`blockReadsOutsideWorkingDirectories=true` 時，Read／Grep／Glob（ommd 現有檔案讀取工具集）對位於 working directories 之外的路徑一律拒絕，**無視 permission mode**（manual／acceptEdits／auto／dontAsk／bypassPermissions 皆然）。拒絕須發生於 permission mode 自動放行判定之前（與 deny 同層、先於 allow）。拒絕訊息須指明是 `permissions.blockReadsOutsideWorkingDirectories` 造成，並告知可將該目錄加入 working directories 以放行。
+- FR-172-03（blockReads）：`blockReadsOutsideWorkingDirectories=true` 時，Read／Grep／Glob（ommd 現有檔案讀取工具集，**含 `memory.rs` 對外部路徑的讀取**；PM 2026-12-05 OQ-8 裁決）對位於 working directories 之外的路徑一律拒絕，**無視 permission mode**（manual／acceptEdits／auto／dontAsk／bypassPermissions 皆然）。拒絕須發生於 permission mode 自動放行判定之前（與 deny 同層、先於 allow）。拒絕訊息須指明是 `permissions.blockReadsOutsideWorkingDirectories` 造成，並告知可將該目錄加入 working directories 以放行。
 - FR-172-04（blockWrites）：`blockWritesOutsideWorkingDirectories=true` 時，Write／Edit 對 working directories 之外的路徑一律拒絕，語意與 FR-172-03 完全對稱（涵蓋 bypassPermissions；先於 mode 放行）。ommd 無 NotebookEdit 工具，本條僅適用 Write／Edit；若未來加入 NotebookEdit 類工具，自動納入本條。
-- FR-172-05（working directories 定義）：本 REQ 的 working directories ＝ 啟動 cwd（primary）∪ settings `additionalDirectories`（user／managed 層）∪ 啟動參數 `--add-dir`（REQ-015，落地後）∪ session 內 `/add-dir`（若實作）。repository 層（`.claude/settings.json`，及 git 未回報為 untracked 的 `.claude/settings.local.json`）的 `additionalDirectories` **不得**匯入 working directories——僅 repo 指名的目錄不得藉此打開 block。user／managed 層的 `additionalDirectories` 正常匯入。（ommd 現況尚無 `additionalDirectories` 與 `--add-dir`；本條為規格定義，REQ-015 落地時自動生效。）
+- FR-172-05（working directories 定義）：本 REQ 的 working directories ＝ 啟動 cwd（primary）∪ settings `additionalDirectories`（user／managed 層）∪ 啟動參數 `--add-dir`（REQ-015，落地後）∪ session 內 `/add-dir`（若實作）。repository 層（`.claude/settings.json`，及 git 未回報為 untracked 的 `.claude/settings.local.json`）的 `additionalDirectories` **不得**匯入 working directories——僅 repo 指名的目錄不得藉此打開 block。user／managed 層的 `additionalDirectories` 正常匯入。（ommd 現況尚無 `additionalDirectories` 與 `--add-dir`；本條為規格定義，REQ-015 落地時自動生效。PM 2026-12-05 OQ-2 裁決：不照抄 CC 的 git-untracked `.claude/settings.local.json` 例外——repo 層一律不開放（fail-closed）；判定路徑不得每次呼叫 git。）
 - FR-172-06（settings 檔永久拒絕寫入）：blockWrites 生效時，Write／Edit 對 ommd／claude 的 settings 檔一律拒絕，**即使該檔位於 working directories 之內**：`.claude/settings.json`、`.claude/settings.local.json`、`~/.claude/settings.json`、`$OMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml|yml`、`./.claude/settings.yaml|yml`、managed settings 檔（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`）。理由：settings 檔可改寫 block 本身，必須自我保護。此拒絕不受任何 settings 值（含 user／managed 層的 allow 規則）解除。
 - FR-172-07（拒絕訊息）：訊息須為單行可讀文字，至少含：(a) 設定鍵名（`blockReadsOutsideWorkingDirectories` 或 `blockWritesOutsideWorkingDirectories`）；(b) 被拒路徑；(c) 解除方式（將該目錄加入 working directories；settings 檔則不可解除）。訊息以 `is_error` tool_result 形式回給模型（對齊 REQ-171 事件語彙），不得 panic、不得中斷回合、不得改變退出碼。
 - FR-172-08（allow 不得穿透）：permissions allow 規則（含 `Read(//abs/path/**)` 類規則）不得放行被 block 拒絕的路徑；block 只由「把該目錄加入 working directories」解除。deny 規則與 block 同時命中時，兩者皆拒絕，訊息可任擇其一但須含鍵名（FR-172-07）。
-- FR-172-09（ommd 自用檔案的讀取例外）：blockReads 生效時，ommd 自身運作必要的檔案維持可讀：`~/.claude/` 下 skills／plugins／rules／agents／commands／`CLAUDE.md`，以及 ommd 對應的使用者層技能目錄（`~/.oh-my-moda` 或 settings 指定路徑，若存在）。這是讀取例外；**寫入無此例外**（FR-172-06 已涵蓋 settings，ommd 自用檔案的寫入例外見 OQ-7，未裁決前不開放）。
+- FR-172-09（ommd 自用檔案的讀取例外）：blockReads 生效時，ommd 自身運作必要的檔案維持可讀：`~/.claude/` 下 skills／plugins／rules／agents／commands／`CLAUDE.md`，以及 ommd 對應的使用者層自用目錄（`~/.oh-my-moda`（或 ommd 實際使用之等效路徑；**確切路徑由 Lead 派工時以實作盤點定稿**，PM 2026-12-05 OQ-4 裁決）下 skills／plugins／rules／agents／commands／CLAUDE.md 對應物，若存在）。這是讀取例外；**寫入無此例外**（FR-172-06 已涵蓋 settings；ommd 自用檔案的寫入例外 PM 2026-12-05 OQ-7 裁決：**初版不開放**，fail-closed，待實作盤點後另案評估）。
 - FR-172-10（受控拒絕清單）：blockWrites 生效時，除 FR-172-06 外，下列路徑即使位於 working directories 之外也一律拒絕（與 CC 對齊）：(a) 僅由 repository settings 指名的 additionalDirectories 目錄（見 FR-172-05）；(b) subagent worktree（isolation=worktree，若 ommd 未來支援）位於 working directories 外；(c) repository 經 `autoMemoryDirectory`（若 ommd 未來支援）指定的 auto memory 目錄。FR-172-05/06 已涵蓋 (a) 與 settings 檔；(b)(c) 為未來相容條款，ommd 目前無此二功能，實作者於功能落地時啟用本條。
-- FR-172-11（managed 層 fail-closed）：若 managed settings 存在但其 permissions 物件無法解析，blockReads／blockWrites 視為開啟（fail-closed）。ommd 現況：managed settings 解析失敗僅產生警告且不阻斷啟動（`permission_rules.rs` 註記）；本條要求將「managed 檔存在但 permissions 解析失敗」同時觸發兩個 block。managed 檔不存在（常態）不觸發本條。
+- FR-172-11（managed 層 fail-closed）：若 managed settings 存在但其 permissions 物件無法解析，blockReads／blockWrites 視為開啟（fail-closed）。ommd 現況：managed settings 解析失敗僅產生警告且不阻斷啟動（`permission_rules.rs` 註記）；本條要求將「managed 檔存在但 permissions 解析失敗」同時觸發兩個 block。managed 檔不存在（常態）不觸發本條。（PM 2026-12-05 OQ-1 裁決：FR-172-11 接受；此變更併入 REQ-011 既有變更流程，不另立變更單。）
 - FR-172-12（EnterWorktree/ExitWorktree）：ommd 無此二工具；本條為保留條款——若未來加入，blockWrites 生效時須移除或拒絕呼叫，對齊 CC v2.1.314+ 行為。不構成本 REQ 的驗收項目。
 - FR-172-13（sandbox 互動，文件性）：若 ommd 未來啟用 OS 層 sandbox（REQ-073），block 生效時 sandbox 內命令對 `/Users`、`/home`、`/root`、`/Volumes`、`/mnt`、`/media`、`/run/media`、`/srv` 拒絕讀取，並重新開放：working directories、session 建立的 worktree、session 暫存目錄、`~/.claude` 中命令需要的部分（skills／plugins）、以及 `~/.gitconfig` 與 `.gitconfig` 的 `config`／`ignore`／`attributes`（linked worktree 情境下 common `.git` 目錄可讀寫）。此時 repo settings 的 `allowRead`／`allowWrite` 不計入。`sandbox.filesystem.disabled`、`allowManagedReadPathsOnly`、或啟動 cwd 含 glob 字元（`*`、`?`、`[`）時，block 不涵蓋 sandbox 內命令。sandbox 實作屬 REQ-073 範圍，本條僅鎖定 block 與 sandbox 的互動契約；ommd 目前無 sandbox，FR-172-13 不構成本 REQ 驗收項目。
 - FR-172-14（symlink 與正規化 fail-closed）：路徑判斷必須先 canonicalize（解析 `..`、`.`、symlink）再與 working directories 比對。canonicalize 失敗（例如目標不存在之 Write 目標的父鏈含無法解析元件、權限拒絕）時，fail-closed：拒絕並回報原因，不得改以 lexical 比對放行。symlink 指向 working directories 外 ⇒ 視為外部（拒絕）；反之亦然。
@@ -138,15 +138,15 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - AC-172-13（transcript 可見性）：互動 session 中觸發一次 block 拒絕，`--resume` 後 transcript 中可見該 tool_result is_error 與鍵名。
 - AC-172-14（元件邊界）：cwd=`/work/proj`；`/work/proj2/secret.txt` 不得被視為 working directory 內（拒絕）。
 
-# 開放問題（待確認，不自行決定）
-- OQ-1：ommd 是否存在「managed settings 的 permissions 物件解析失敗」的明確訊號？現況為 warning 級；FR-172-11 要求升級為觸發 block。請 PM／Lead 裁決：與 REQ-011 變更控制一併處理，或另開變更單。
-- OQ-2：ommd 的 `.claude/settings.local.json`「git untracked 即視為 user 層」例外（CC 行為）要不要照抄？照抄需在 block 判定時呼叫 git（每次判定一次 git 子進程，違反 NFR-172-01 的零 I/O 精神）；建議不照抄，repo 層一律不開放（fail-closed）。請 PM 裁決。
-- OQ-3：ommd 目前無 `/add-dir` 與 `--add-dir`（REQ-015 未實作）。block 生效後使用者唯一的「放行此外部目錄」途徑是 user／managed 層 `additionalDirectories`（本 REQ 新增）或 REQ-015。是否同意 REQ-015 提升優先級（或先於 REQ-172 落地）？
-- OQ-4：FR-172-09 的讀取例外清單（`~/.claude` 等）是否足夠？ommd 自身的技能目錄（如 `~/.oh-my-moda`）是否納入？需 Lead 確認 ommd 實際路徑後定稿。
-- OQ-5：ommd 無 EnterWorktree／subagent worktree／autoMemoryDirectory；FR-172-10 (b)(c) 為保留條款。是否要求在對應功能 REQ 落地時回頭綁定本 REQ 驗收？建議是。
-- OQ-6：拒絕訊息是否需要對齊 CC 逐字（"blocked by permissions.blockWritesOutsideWorkingDirectories" 的確切英文字面）？PM 裁決：逐字對齊（利於文件與測試）或僅含鍵名（現行 FR-172-07 寫法）。
-- OQ-7：ommd 自用檔案（session store `<uuid>.json`、tmp 目錄）在 blockWrites 生效時是否需要寫入例外（如「session tmp 目錄可寫」）？CC 有此例外（plan files、scratchpad、background session tmp）。ommd 對應物未盤點；建議初版不開放（fail-closed），待實作盤點後另案。請 Lead／PM 裁決。
-- OQ-8：blockReads 是否連帶拒絕 `memory.rs`（`OhMyModa` 記憶工具）對外部路徑的讀取？建議是（屬檔案讀取）。請 Lead 確認工具分類。
+# 開放問題（2026-12-05 PM 裁決，見 handoff/SA-172-175-pm-ruling.md）
+- OQ-1【已裁決】：managed permissions 解析失敗升級為 block（FR-172-11）之變更控制，**併入 REQ-011 既有變更流程**，不另立變更單。FR-172-11 接受（managed 存在但無法解析 → 兩 block 視為開啟）。
+- OQ-2【已裁決】：**不照抄** CC 的 git-untracked `.claude/settings.local.json` 例外；repo 層一律不開放（fail-closed）。判定路徑不得每次呼叫 git。（FR-172-05 已落地）
+- OQ-3【已裁決】：不提升 REQ-015 優先序；REQ-172 先落地（初版 working directories＝cwd＋user／managed `additionalDirectories`）；REQ-015 依原排程。
+- OQ-4【已裁決】：讀取例外清單**納入 ommd 對應之使用者層自用目錄**（`~/.oh-my-moda` 或 ommd 實際使用之等效路徑，確切路徑由 Lead 於派工時以實作盤點定稿）；僅限 skills／plugins／rules／agents／commands／CLAUDE.md 對應物。（FR-172-09 已落地）
+- OQ-5【已裁決】：同意——未來 EnterWorktree／subagent worktree／autoMemoryDirectory 落地時，回頭綁定 FR-172-10 驗收。
+- OQ-6【已裁決】：**不**逐字對齊 CC；維持 FR-172-07（訊息含鍵名＋被拒路徑＋解除方式即可）。
+- OQ-7【已裁決】：ommd 自用檔案寫入例外**初版不開放**（fail-closed）；實作盤點後另案評估。（FR-172-09 已落地）
+- OQ-8【已裁決】：`memory.rs` 讀取**納入** blockReads（屬檔案讀取，FR-172-03 語意涵蓋）。（FR-172-03 已落地）
 
 # 相依
 - REQ-011-config-layers.md（settings 層與 managed 層；FR-172-01／FR-172-11 的載體；OQ-1 變更控制）
@@ -169,7 +169,8 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 - REQ-171（denial surfacing）之 `decision_reason_type` 取值：block 拒絕是否計為 `default_deny` 或新增 `working_dir_block`——屬 REQ-171 裁決範圍，不在本 REQ 重複定義。
 
 # 建議里程碑
-**M3（建議；待 PM 裁決）**。理由：安全硬化批次，與 REQ-128／REQ-153 同主題；依賴 REQ-011（已交付）與 REQ-015（未實作，但不阻塞 REQ-172 主體——working directories 初版僅 cwd + user/managed `additionalDirectories`）。不建議插 M2 佇列。**未經 PM 登錄與 Lead 排程，不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M3（PM 裁決 2026-12-05）**。理由：安全硬化批次，與 REQ-128／REQ-153 同主題；依賴 REQ-011（已交付）與 REQ-015（未實作，不阻塞本 REQ 主體——working directories 初版僅 cwd + user/managed `additionalDirectories`）。不插 M2 佇列；排程時點由 Lead 決定。**裁決僅定里程碑與 OQ，不構成實作授權**；未經 Lead 排程不得派工。
 
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference（blockWrites 自 v2.1.314、blockReads 自 v2.1.257）、permissions 文件、changelog，2026-12-05 讀取；ommd 現況：無 working-directory 圍欄、無 additionalDirectories／`--add-dir`／NotebookEdit／LSP／EnterWorktree；managed settings 解析失敗僅 warning）。
+- 2026-12-05：落地 PM 裁決（handoff/SA-172-175-pm-ruling.md）：OQ-1～OQ-8 全數裁決；FR-172-03（memory.rs 納入 blockReads）、FR-172-05（不仿 git-untracked 例外）、FR-172-09（~/.oh-my-moda 等效目錄納入讀取例外；寫入例外初版不開放）、FR-172-11（併入 REQ-011 變更流程）；里程碑 M3（PM 裁決，不插 M2）。
