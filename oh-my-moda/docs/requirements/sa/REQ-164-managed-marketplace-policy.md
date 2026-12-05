@@ -11,7 +11,7 @@
 逐字／語意重點：
 
 - 「Managed settings let you decide which plugins Claude Code installs and allows on every machine in your organization. Users can't override them.」
-- `extraKnownMarketplaces`：以市集自身的 `marketplace.json` `name` 為鍵，一併宣告 `source` 物件與（可選）`autoUpdate`；受管條目會取代低優先序的同名條目且不合併；對官方市集 `claude-plugins-official` 而言，`enabledPlugins` 內已有 `<name>@claude-plugins-official: true` 即視為已宣告，否則需明示 `extraKnownMarketplaces` 條目（非互動 `-p`／CI 中不會自動註冊）。
+- `extraKnownMarketplaces`：以市集自身的 `marketplace.json` `name` 為鍵，一併宣告 `source` 物件與（可選）`autoUpdate`；受管條目會取代低優先序的同名條目且不合併；對官方市集 `claude-plugins-official` 而言，`enabledPlugins` 內已有 `<name>@claude-plugins-official: true` 即視為已宣告，否則需明示 `extraKnownMarketplaces` 條目（非互動 `-p`／CI 中不會自動註冊）。ommd 無 claude.ai 整合：`claude-plugins-official` 不享有任何同步豁免，一律以一般 managed policy 管道處理（PM 裁決 SA-164，OQ-1）。
 - `enabledPlugins` 受管為 `true` → 強制啟用、使用者 disable 無效；受管為 `false` → 所有 scope 封鎖並自市集列表隱藏。
 - `strictKnownMarketplaces`（別名 `allowedMarketplaces`）：「Allowlist of marketplace sources. `[]` blocks every source, including the official marketplace.」條目型別：
   - `{ "source": "github", "repo": "your-org/approved-plugins", "ref"?: …, "path"?: … }`
@@ -19,7 +19,7 @@
   - `{ "source": "git", "url": "https://gitlab.example.com/tools/plugins.git", "ref"?: …, "path"?: … }`
   - `{ "source": "url", "url": "https://plugins.example.com/marketplace.json" }`（僅比對 `url`；`headers` 不參與）
   - `{ "source": "file" | "directory", "path": "/opt/..." }`（絕對路徑）
-  - `{ "source": "hostPattern", "hostPattern": "^github\\.example\\.com$" }`：以 regex 比對 `github`／`git`／`url` 來源之 host；pattern 可出現在 host 任意位置，故須以 `^…$` 錨定；`github` 來源恆以 `github.com` 參與比對；GHES／GitLab 私有主機的典型用法。
+  - `{ "source": "hostPattern", "hostPattern": "^github\\.example\\.com$" }`：以 regex 比對 `github`／`git`／`url` 來源之 host；pattern 可出現在 host 任意位置，故須以 `^…$` 錨定；比對按 regex 原樣（區分大小寫；需不分大小寫時由宣告者自行加 `(?i)`——PM 裁決 SA-164，OQ-7）；`github` 來源恆以 `github.com` 參與比對；GHES／GitLab 私有主機的典型用法。
   - `{ "source": "pathPattern", "pathPattern": "^/opt/approved/" }`：regex 比對 `file`／`directory` 之 `path`；`".*"` 允許全部本機路徑。
   - `{ "source": "skills-dir" }`：不比對任何市集；僅用於允許 skills 目錄外掛（見 FR-164-09）。
 - `blockedMarketplaces`：與 allowlist 相同的 source 物件；**先於 allowlist 檢查**，兩清單皆命中即封鎖。比對比 allowlist 寬鬆：git URL 正規化（`git@`↔`https://`、`.git` 後綴、結尾斜線）；`github` 條目同時阻擋等效 `git` URL（反之亦然）；`owner/*` 之 owner 比對不分大小寫；無 `ref`／`path` 之條目阻擋該 repo 的所有 ref／path；`url` 條目亦適用於使用者直接以 `https://` repo URL 新增（v2.1.232+，忽略 `.git` 後綴與 `#ref`）。`{ "source": "skills-dir" }` 阻擋 skills 目錄外掛；僅含 `skills-dir` 之 blocklist 不構成「有效限制」（不阻擋無法辨識來源之外掛）。
@@ -33,9 +33,9 @@
 - `pluginTrustMessage`：附加至 `/plugin` 安裝前信任警告之後（原文不變）。
 - `autoUpdate`（受管）：managed 設 `true`／`false` 時，使用者 toggle 被拒絕，錯誤訊息以 `Auto-update for '<name>' is set by` 開頭；managed 未設時使用者 toggle 生效。`DISABLE_AUTOUPDATER`（managed `env` 區塊）可整體關閉外掛 auto-update（並同時關閉 CC 自身更新；`FORCE_AUTOUPDATE_PLUGINS=1` 可僅保留外掛更新）。
 - 鍵別名（v2.1.232+）：`allowedMarketplaces` ≡ `strictKnownMarketplaces`、`additionalMarketplaces` ≡ `extraKnownMarketplaces`；同時設定時 canonical 鍵優先；舊版 client 忽略別名。
-- `allowManagedPermissionRulesOnly` 免除：宣告於 managed `extraKnownMarketplaces`、或被 `strictKnownMarketplaces` 涵蓋（非 `hostPattern`／`pathPattern` 條目）、或 claude.ai 組織市集之外掛，其 `allowed-tools` 免除 managed-only 規則（v2.1.284+）。
+- `allowManagedPermissionRulesOnly` 免除（CC 行為記錄：宣告於 managed `extraKnownMarketplaces`、或被 `strictKnownMarketplaces` 涵蓋（非 `hostPattern`／`pathPattern` 條目）、或 claude.ai 組織市集之外掛，其 `allowed-tools` 免除 managed-only 規則，v2.1.284+）：**不屬於本 REQ**（PM 裁決 SA-164，OQ-2）；將另立 REQ。在新 REQ 完成前，managed 市集外掛之 `allowed-tools` 依既有 permission 語意（REQ-153 體系）處理，不預設免除。
 - GHES 用例（逐字）：`"strictKnownMarketplaces": [{ "source": "hostPattern", "hostPattern": "^github\\.example\\.com$" }]`，說明「use the `hostPattern` source type to allow all marketplaces from your GHES instance without enumerating each repository」。GHES 市集一律以完整 git URL 新增（`owner/repo` 永遠解析為 github.com）；managed settings 註冊者走機器本機 git 憑證，不經 claude.ai。
-- 空 allowlist（`[]`）鎖死全部來源（含官方）；不涵蓋 claude.ai 同步外掛（`syncClaudeAiPlugins: false` 可整體關閉，v2.1.273+）——ommd 無 claude.ai 路徑，見開放問題 OQ-1。
+- 空 allowlist（`[]`）鎖死全部來源（含官方）。本 REQ 明示**不適用 claude.ai 託管面**（server-managed settings、claude.ai 市集同步、`syncClaudeAiPlugins` 等）：ommd 無 claude.ai 帳戶整合、無 server-managed settings 通道，claude-plugins-official 不享有任何同步豁免（PM 裁決 SA-164，OQ-1）。
 
 # ommd 現況（2026-12-05 實測）
 - managed settings 基礎層已存在：`crates/oh-my-moda-config/src/settings.rs` 解析 `$OMD_MANAGED_SETTINGS_FILE`，預設 `/etc/oh-my-moda/managed-settings.json`；managed 規則優先、唯讀；解析失敗 fail-closed（`settings.rs:388-389, 421-450, 631-665, 710-723`）。
@@ -53,7 +53,7 @@
 - FR-164-01：managed settings 之 `extraKnownMarketplaces`（canonical；別名 `additionalMarketplaces`）於啟動時逐一註冊（name → `{source, autoUpdate?}`）；managed 條目與低優先序同名條目以 managed 為準，欄位不合併。
 - FR-164-02：managed 條目的 `source` 必須先通過 `strictKnownMarketplaces` 檢查；不符者拒絕註冊、記警告，且不得半套用（該條目整體捨棄）。
 - FR-164-03：`autoUpdate` 由 managed 鎖定：managed 設 `true`／`false` 時，使用者於 `/plugin` 的 toggle 被拒絕，錯誤訊息以 `Auto-update for '<name>' is set by` 開頭；managed 未設該欄位時，使用者 toggle 持久化生效。`DISABLE_AUTOUPDATER`（managed `env` 區塊）為整體開關，語意同 CC。
-- FR-164-04：官方市集 `claude-plugins-official`：managed `enabledPlugins` 含 `<name>@claude-plugins-official: true` 即視為已宣告；否則（含 `-p`／CI）不得自動註冊，除非 `extraKnownMarketplaces` 明示。
+- FR-164-04：官方市集 `claude-plugins-official`：managed `enabledPlugins` 含 `<name>@claude-plugins-official: true` 即視為已宣告；否則（含 `-p`／CI）不得自動註冊，除非 `extraKnownMarketplaces` 明示。`claude-plugins-official` 不享有任何 claude.ai 同步豁免——一律以一般 managed policy 管道處理（PM 裁決 SA-164，OQ-1）。
 
 ## B. 允許清單 `strictKnownMarketplaces`
 - FR-164-05：解析 `strictKnownMarketplaces`（別名 `allowedMarketplaces`）；值為 source 物件陣列；`[]` → 全部來源拒絕（含官方市集）。
@@ -62,7 +62,7 @@
   - `git`：`{source, url, ref?, path?}`；`url` 全等比對。
   - `url`：`{source, url}`；僅比對 `url`，`headers` 不參與。
   - `file`／`directory`：`{source, path}`；`path` 為絕對路徑，全等比對。
-  - `hostPattern`：`{source, hostPattern}`；regex 比對 `github`／`git`／`url` 來源之 host；pattern 不自動錨定，`^…$` 由宣告者自行撰寫；`github` 來源恆以 `github.com` 參與比對（GHES 例：`^github\.example\.com$`）。
+  - `hostPattern`：`{source, hostPattern}`；regex 比對 `github`／`git`／`url` 來源之 host；pattern 不自動錨定，`^…$` 由宣告者自行撰寫；比對按 regex 原樣（區分大小寫），需不分大小寫時由宣告者自行加 `(?i)`（PM 裁決 SA-164，OQ-7）；`github` 來源恆以 `github.com` 參與比對（GHES 例：`^github\.example\.com$`）。
   - `pathPattern`：`{source, pathPattern}`；regex 比對 `file`／`directory` 之 `path`；`".*"` 允許全部本機路徑。
   - `skills-dir`：`{source: "skills-dir"}`；不比對任何市集，僅供 FR-164-09 使用。
 - FR-164-07：`github`／`git` 比對語意：`repo`／`url`、`ref`、`path` 三者皆須全等或雙方皆缺；entry 無 `ref` 不涵蓋帶 `ref` 的 source；`github` 與 `git` 條目不互相通用；trailing slash、`.git` 後綴、`ssh://` vs `https://` 視為不同值。
@@ -123,15 +123,17 @@
 - AC-164-19：managed `extraKnownMarketplaces` 與使用者同名市集設定衝突 → managed 勝出且不合併（使用者端改回後不保留其欄位）。
 - AC-164-20：`pluginSuggestionMarketplaces` 未列名之市集市集外掛不出現於安裝建議；列名且 source 已於同一 policy 宣告者可出現。
 
-# 開放問題
-- OQ-1（PM 裁決）：claude.ai 託管面語意是否適用 ommd——server-managed delivery（claude.ai admin console）、`syncClaudeAiPlugins`、claude.ai 主機之 `hostPattern` 特殊規則（v2.1.273+：該入口可同時放行組織市集與 claude.ai 預設市集、但不含成員自建上傳且未聲明 scope 者）。ommd 無 claude.ai 帳戶整合，建議整段明示不適用。
-- OQ-2（PM 裁決）：`strictPluginOnlyCustomization`（封鎖 user/project 來源之 skills／agents／hooks／mcp，且獨立停用 skills-dir 外掛）與 `allowManagedPermissionRulesOnly` 對 managed 市集外掛 `allowed-tools` 之免除（v2.1.284+）是否併入本 REQ；建議另立 REQ（政策面與外掛市集同源但影響面更廣）。
-- OQ-3（PM 裁決）：`pluginTrustMessage` 與 `/plugin` 信任警告文案之呈現面——併入 REQ-138（/plugin Built-in 分頁）或留於本 REQ；當前列於本 REQ FR-164-19。
-- OQ-4：`CLAUDE_CODE_PLUGIN_SEED_DIR`（容器／CI seed 目錄；唯讀、`:` 分隔多路徑、build 時 `CLAUDE_CODE_PLUGIN_CACHE_DIR` 預佈、`autoUpdate` 強制關閉、`marketplace update/remove` 失敗）是否另立 REQ；建議另立（場景為 CI/映像建置，與本 REQ 執行期政策獨立）。
-- OQ-5（PM 裁決）：managed 來源多重性（server／MDM／file；`managedSourcesBehavior: "merge"`）——ommd 目前為單一 managed 檔（`/etc/oh-my-moda/managed-settings.json` 或 `$OMD_MANAGED_SETTINGS_FILE`）；是否需要多來源合併語意，或維持單檔＋文件註明。
-- OQ-6：`enabledPlugins=true` 而市集未註冊／未被允許時「不安裝」（FR-164-15）與 REQ-063 `plugin install` 語意之交互——是否在 REQ-063 增補交叉引用，或僅於本 REQ 定義。
-- OQ-7：`hostPattern` 比對是否需 case-insensitive（DNS 本不分大小寫，但 regex 預設區分）；CC 文件未明示，建議按 regex 原樣比對並於文件註明；如 PM 裁決不同則改為 ASCII case-insensitive。
-- OQ-8：`disableSideloadFlags` 波及 `--mcp-config` 與 `--agents`（非外掛旗標）之文件與 help 呈現方式——併入 REQ-044/045 或由本 REQ 統一定義；建議本 REQ 定義語意、REQ-044/045 僅交叉引用。
+# 裁決紀錄（2026-12-05，PM 裁決 SA-164）
+- OQ-1 — **claude.ai 託管面不適用，整段排除。** ommd 無 claude.ai 帳戶整合、無 server-managed settings 通道、無 `syncClaudeAiPlugins` 路徑。本 REQ 全文不得引用 claude.ai 託管面語意；`claude-plugins-official` 不享有同步豁免——一律以一般 managed policy 管道處理（managed `enabledPlugins` 明示或 `extraKnownMarketplaces` 明示，否則不註冊，含 `-p`／CI）。GHES 之 `hostPattern` 用法保留（GHES 為自建，與 claude.ai 無關）。
+- OQ-2 — **`strictPluginOnlyCustomization`／`allowManagedPermissionRulesOnly` 不併入本 REQ，另立 REQ。** 前者影響 skills／agents／hooks／mcp／sideload 面，後者為 permissions 領域與 managed 市集外掛 `allowed-tools` 之交互。由 SA 另立 REQ（Lead 排入下一批 SA 巡檢或直接指派）；本 REQ 僅以交叉引用標註「不在範圍；見另案」（見〈相關但不在本 REQ 範圍〉）。在新 REQ 完成前，managed 市集外掛之 `allowed-tools` 依既有 permission 語意（REQ-153 體系）處理，不預設免除。
+- OQ-3 — **`pluginTrustMessage` 留於本 REQ（FR-164-19 不動）。** 該鍵屬 managed policy 語意（僅 managed 層可設），與本 REQ 同源；REQ-138 僅負責 `/plugin` 呈現面。執行面（訊息附加至安裝前信任警告之後、不覆蓋原文）由本 REQ 定義；REQ-138 實作時以引用方式呈現，不重複定義。
+- OQ-4 — **`CLAUDE_CODE_PLUGIN_SEED_DIR` 另立 REQ**（容器／CI seed 場景，與本 REQ 執行期政策獨立）；不併入本 REQ，亦不在本 REQ 里程碑內。
+- OQ-5 — **維持單一 managed 檔，不實作 `managedSourcesBehavior: "merge"`。** 沿用現況：`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`（既有 REQ-011／REQ-118／REQ-163 模式）。多來源合併非目標；若未來由 moda 平台提出具體合併語意（來源優先序、衝突解決、來源追溯），再另案裁決。
+- OQ-6 — **僅本 REQ 定義。** FR-164-15 語意（managed `enabledPlugins=true` 而市集未註冊／未被允許 → 不安裝、不載入）為本 REQ 定義之行為；REQ-063 交叉引用留待 REQ-063 下次修訂時補一行，非本 REQ 阻塞項。
+- OQ-7 — **按 regex 原樣比對**（CC 文件未明示、DNS 不分大小寫但 regex 預設區分）。不加 case-insensitive 特判；需不分大小寫時由 pattern 自行加 `(?i)`（見 FR-164-06 hostPattern）。
+- OQ-8 — **本 REQ 定義語意，REQ-044／REQ-045 僅交叉引用。** `disableSideloadFlags` 波及之 `--mcp-config`、`--agents` 拒絕語意與 help／文件呈現由本 REQ 統一定義（FR-164-16）；REQ-044／REQ-045 實作時僅交叉引用，不重複定義。
+
+登錄：backlog `SA-164`（Source=sa；M3；Priority=Medium；Work Stream=lead；Status=Pending）。與 REQ-063 同批或其後；`disableSideloadFlags`（FR-164-16）可獨立先行。紅線（不得放寬）：FR-164-10 fail-closed、NFR-164-02 ReDoS（線性時間 regex／逾時）、NFR-164-03 錯誤訊息含來源識別（blocklist 命中含 `blocked by enterprise policy`；allowlist 未命中列出允許清單）、NFR-164-04 無使用者可寫等效鍵、FR-164-21 純本機計算、REQ-164 全文不得引用 claude.ai 託管面語意。派工前置：本修訂合入 main。未合入前不得派工實作。
 
 # 依賴
 - REQ-063-plugin-command（marketplace／plugin 命令面）
@@ -142,14 +144,15 @@
 - crates/oh-my-moda-config（既有 managed settings 載入／合併／fail-closed 層）
 
 # 相關但不在本 REQ 範圍
-- claude.ai 託管面（server-managed settings、claude.ai 市集、`claude-plugins-official` 之 claude.ai 同步）——OQ-1。
-- `strictPluginOnlyCustomization`、`allowManagedPermissionRulesOnly` 之 marketplace 免除——OQ-2。
-- `CLAUDE_CODE_PLUGIN_SEED_DIR` seed 目錄——OQ-4。
+- claude.ai 託管面（server-managed settings、claude.ai 市集、`syncClaudeAiPlugins`、claude-plugins-official 之 claude.ai 同步豁免）——明示不適用 ommd（PM 裁決 SA-164，OQ-1）；本 REQ 任何段落不得引用其語意。
+- `strictPluginOnlyCustomization`、`allowManagedPermissionRulesOnly` 對 managed 市集外掛 `allowed-tools` 之免除——另立 REQ（PM 裁決 SA-164，OQ-2）；完成前 managed 市集外掛 `allowed-tools` 依 REQ-153 既有 permission 語意處理，不預設免除。
+- `CLAUDE_CODE_PLUGIN_SEED_DIR` seed 目錄——另立 REQ（PM 裁決 SA-164，OQ-4）。
+- `managedSourcesBehavior: "merge"`（多 managed 來源合併）——不實作；維持單一 managed 檔（PM 裁決 SA-164，OQ-5）；未來由 moda 平台提出具體合併語意時再另案裁決。
+- FR-164-15 與 REQ-063 `plugin install` 之交互——僅本 REQ 定義；REQ-063 下次修訂補交叉引用（PM 裁決 SA-164，OQ-6）。
+- `--mcp-config`／`--agents` 之檔案／help 呈現——語意由本 REQ FR-164-16 統一定義；REQ-044／REQ-045 僅交叉引用（PM 裁決 SA-164，OQ-8）。
 - REQ-161 `allowedChannelPlugins`（channels 的 managed 允許清單）——已由 REQ-161 涵蓋。
 - REQ-031（input/output 格式，內容過時）——無關。
 
-# 里程碑（建議，待 PM 裁決）
-M3（外掛政策面；建議與 REQ-063 同批或其後）。`disableSideloadFlags`（FR-164-16）可獨立先行，不依賴政策比對引擎。
+# 里程碑（PM 裁決 SA-164）
+M3（外掛政策面；backlog `SA-164`，M3／Medium／lead；與 REQ-063 同批或其後）。`disableSideloadFlags`（FR-164-16）可獨立先行，不依賴政策比對引擎。派工前置：本裁決修訂合入 main（Lead 排程）；未合入前不得派工實作。
 
-# 裁決紀錄
-（待 PM 裁決；OQ-1／OQ-2／OQ-3／OQ-5 需 PM 明示後方可實作對應 FR）
