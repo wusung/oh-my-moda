@@ -54,6 +54,105 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
     }
 }
 
+/// D-005: default maximum number of model↔tool iterations before the loop stops.
+const DEFAULT_MAX_ITERATIONS: u32 = 10;
+/// D-005: default number of consecutive identical tool calls that triggers
+/// the no-progress abort.
+const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
+
+fn parse_u32_env(var: &str, default: u32) -> u32 {
+    match std::env::var(var) {
+        Ok(v) => match v.trim().parse::<u32>() {
+            Ok(n) if n >= 1 => n,
+            _ => {
+                eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}");
+                default
+            }
+        },
+        Err(_) => default,
+    }
+}
+
+/// Iteration limit for the agentic loop. `OMD_MAX_ITERATIONS` (integer ≥ 1)
+/// overrides the default of 10.
+fn max_iterations() -> u32 {
+    parse_u32_env("OMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
+}
+
+/// Consecutive identical tool calls tolerated before the no-progress abort.
+/// `OMD_NO_PROGRESS_LIMIT` (integer ≥ 1) overrides the default of 3.
+fn no_progress_limit() -> u32 {
+    parse_u32_env("OMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
+}
+
+fn truncate_str(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    let cut: String = s.chars().take(max).collect();
+    format!("{cut}…")
+}
+
+/// D-005: per-run guard shared by `run` and `run_streaming` — configurable
+/// iteration limit, no-progress detection, and a human-readable progress log
+/// used for the graceful-stop summary.
+struct LoopGuard {
+    max_iterations: u32,
+    no_progress_limit: u32,
+    progress: Vec<String>,
+    last_signature: Option<String>,
+    consecutive: u32,
+}
+
+impl LoopGuard {
+    fn new() -> Self {
+        Self {
+            max_iterations: max_iterations(),
+            no_progress_limit: no_progress_limit(),
+            progress: Vec::new(),
+            last_signature: None,
+            consecutive: 0,
+        }
+    }
+
+    /// Register a tool call that is about to be processed. Returns the
+    /// consecutive count when the no-progress limit has been reached; the
+    /// caller must then abort the loop without executing the repeated call.
+    fn register_tool_call(&mut self, name: &str, args: &Value) -> Option<u32> {
+        let signature = format!(
+            "{}\u{0}{}",
+            name,
+            serde_json::to_string(args).unwrap_or_default()
+        );
+        if self.last_signature.as_deref() == Some(signature.as_str()) {
+            self.consecutive += 1;
+        } else {
+            self.last_signature = Some(signature);
+            self.consecutive = 1;
+        }
+        (self.consecutive >= self.no_progress_limit).then_some(self.consecutive)
+    }
+
+    /// Record the outcome of a tool call for the progress summary.
+    fn record(&mut self, name: &str, args: &Value, outcome: &str) {
+        let args_str = truncate_str(&serde_json::to_string(args).unwrap_or_default(), 160);
+        let outcome_str = truncate_str(outcome, 200);
+        self.progress.push(format!("{name}({args_str}) -> {outcome_str}"));
+    }
+
+    fn progress_summary(&self) -> String {
+        if self.progress.is_empty() {
+            return "  (no tool calls executed)".to_string();
+        }
+        self.progress
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("  {}. {p}", i + 1))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
     /// The model that the agent uses to generate responses.
@@ -505,8 +604,10 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
-        // We'll set a maximum number of iterations to avoid infinite loops.
-        let max_iterations = 10;
+        // D-005: configurable iteration limit (OMD_MAX_ITERATIONS, default 10)
+        // plus no-progress detection via LoopGuard.
+        let mut guard = LoopGuard::new();
+        let max_iterations = guard.max_iterations;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
         for _ in 0..max_iterations {
@@ -562,9 +663,22 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
+                    // D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
+
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             tool_results.push(msg.clone());
                             self.push_tool_result(&mut messages, &tool_call_id, msg, true);
                             continue;
@@ -582,6 +696,7 @@ impl AgenticLoop {
                                 false => {
                                     // User denied permission
                                     let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                                     tool_results.push(denied_msg.clone());
                                     self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
                                     continue; // Skip the rest of the loop for this tool call
@@ -594,6 +709,7 @@ impl AgenticLoop {
                     // If we're in plan mode, don't execute
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
+                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
                         tool_results.push(plan_msg.clone());
                         self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
                         continue;
@@ -619,6 +735,7 @@ impl AgenticLoop {
                         PreToolUseDecision::Allow => {}
                         PreToolUseDecision::Deny(reason) => {
                             let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
                             tool_results.push(deny_msg.clone());
                             self.push_tool_result(&mut messages, &tool_call_id, deny_msg, true);
                             continue;
@@ -634,11 +751,13 @@ impl AgenticLoop {
 
                         // Add tool result as a tool message
                         let result_string = result.to_string();
+                        guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
                         tool_results.push(format!("Tool {} executed", tool_call.name));
                         self.push_tool_result(&mut messages, &tool_call_id, result_string, is_error);
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
+                        guard.record(&tool_call.name, &tool_call.args, "tool not found");
                         tool_results.push(error_msg.clone());
                         self.push_tool_result(&mut messages, &tool_call_id, error_msg, true);
                     }
@@ -674,7 +793,13 @@ impl AgenticLoop {
             }
         }
 
-        Err(anyhow::anyhow!("Agentic loop exceeded maximum iterations"))
+        Err(anyhow::anyhow!(
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
+            guard.max_iterations,
+            guard.progress.len(),
+            guard.progress_summary(),
+            guard.max_iterations
+        ))
     }
 
     /// Run the agentic loop with streaming output via callback.
@@ -712,8 +837,10 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
-        // We'll set a maximum number of iterations to avoid infinite loops.
-        let max_iterations = 10;
+        // D-005: configurable iteration limit (OMD_MAX_ITERATIONS, default 10)
+        // plus no-progress detection via LoopGuard.
+        let mut guard = LoopGuard::new();
+        let max_iterations = guard.max_iterations;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
         for _ in 0..max_iterations {
@@ -759,9 +886,22 @@ impl AgenticLoop {
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
 
+                    // D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
+
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
                             self.record_tool_result(&tool_call_id, &msg);
                             tool_results.push(msg.clone());
@@ -781,6 +921,7 @@ impl AgenticLoop {
                                 false => {
                                     // User denied permission
                                     let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                                     messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
                                     self.record_tool_result(&tool_call_id, &denied_msg);
                                     tool_results.push(denied_msg.clone());
@@ -795,6 +936,7 @@ impl AgenticLoop {
                     // If we're in plan mode, don't execute
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
                         let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
+                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
                         messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
                         self.record_tool_result(&tool_call_id, &plan_msg);
                         tool_results.push(plan_msg.clone());
@@ -822,6 +964,7 @@ impl AgenticLoop {
                         PreToolUseDecision::Allow => {}
                         PreToolUseDecision::Deny(reason) => {
                             let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
                             messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
                             self.record_tool_result(&tool_call_id, &deny_msg);
                             tool_results.push(deny_msg.clone());
@@ -839,6 +982,7 @@ impl AgenticLoop {
 
                         // Add tool result as a tool message
                         let result_str = result.to_string();
+                        guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_str}") } else { result_str.clone() });
                         let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
                         messages.push(tool_result_message(&tool_call_id, result_str.clone(), is_error));
                         self.record_tool_result(&tool_call_id, &result_str);
@@ -847,6 +991,7 @@ impl AgenticLoop {
                     } else {
                         // Add error as a tool message
                         let error_msg = format!("Tool {} not found", tool_call.name);
+                        guard.record(&tool_call.name, &tool_call.args, "tool not found");
                         messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
                         self.record_tool_result(&tool_call_id, &error_msg);
                         tool_results.push(error_msg.clone());
@@ -888,7 +1033,13 @@ impl AgenticLoop {
             }
         }
 
-        Err(anyhow::anyhow!("Agentic loop exceeded maximum iterations"))
+        Err(anyhow::anyhow!(
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
+            guard.max_iterations,
+            guard.progress.len(),
+            guard.progress_summary(),
+            guard.max_iterations
+        ))
     }
 }
 
@@ -1478,5 +1629,100 @@ mod tests {
         let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
         assert_eq!(parsed[0]["role"], "user");
         assert_eq!(parsed[0]["content"], "Hello, how are you?");
+    }
+
+    // --- D-005: no-progress detection & configurable iteration limit ---
+
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn allow_bash_settings() -> Arc<Settings> {
+        let mut s = Settings::default();
+        s.permissions.mode = PermissionMode::DontAsk;
+        s.permissions.allow = vec!["Bash(*)".to_string()];
+        Arc::new(s)
+    }
+
+    fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
+        let responses = (0..repeats)
+            .map(|i| Generation {
+                usage: None,
+                text: format!("calling {i}"),
+                tool_calls: vec![ToolCall {
+                    id: format!("call_{i}"),
+                    name: tool_name.to_string(),
+                    args: args.clone(),
+                }],
+            })
+            .collect();
+        MockModel { responses, call_count: AtomicUsize::new(0) }
+    }
+
+    fn distinct_tool_call_model(tool_name: &str, n: usize) -> MockModel {
+        let responses = (0..n)
+            .map(|i| Generation {
+                usage: None,
+                text: format!("calling {i}"),
+                tool_calls: vec![ToolCall {
+                    id: format!("call_{i}"),
+                    name: tool_name.to_string(),
+                    args: json!({ "command": format!("echo {i}") }),
+                }],
+            })
+            .collect();
+        MockModel { responses, call_count: AtomicUsize::new(0) }
+    }
+
+    #[tokio::test]
+    async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
+        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
+        let err = loop_.run("go".to_string(), None).await.unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("no progress"), "msg: {msg}");
+        assert!(msg.contains("bash"), "msg: {msg}");
+        assert!(msg.contains("3 times"), "msg: {msg}");
+        assert!(msg.contains("Progress so far"), "msg: {msg}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2, "third identical call must not execute");
+    }
+
+    #[tokio::test]
+    async fn test_max_iterations_env_override_and_progress_summary() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "2") };
+        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = distinct_tool_call_model("bash", 10);
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
+        let result = loop_.run("go".to_string(), None).await;
+        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
+        let err = result.unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("maximum iterations (2)"), "msg: {msg}");
+        assert!(msg.contains("Progress so far"), "msg: {msg}");
+        assert!(msg.contains("echo 0"), "msg: {msg}");
+        assert!(msg.contains("echo 1"), "msg: {msg}");
+        assert!(msg.contains("Not completed"), "msg: {msg}");
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn test_no_progress_limit_env_override() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
+        unsafe { std::env::set_var("OMD_NO_PROGRESS_LIMIT", "5") };
+        let (tools, calls) = counting_tool_setup();
+        let mock_model = repeated_tool_call_model("bash", json!({"command": "ls"}), 10);
+        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
+        let result = loop_.run("go".to_string(), None).await;
+        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        let err = result.unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("5 times"), "msg: {msg}");
+        assert!(msg.contains("bash"), "msg: {msg}");
+        assert_eq!(calls.load(Ordering::SeqCst), 4, "5th identical call must not execute");
     }
 }

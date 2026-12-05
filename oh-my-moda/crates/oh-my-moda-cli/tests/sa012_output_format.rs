@@ -509,8 +509,10 @@ fn sa012_json_error_unreachable_endpoint() {
 #[test]
 fn sa012_error_max_turns() {
     // Ten consecutive tool_use turns without a final text answer -> loop limit.
+    // (Args must differ per turn: identical consecutive tool calls now abort
+    // earlier via D-005 no-progress detection, which maps to error_during_execution.)
     let responses: Vec<Scripted> = (0..10)
-        .map(|i| sse_tool_use(&format!("toolu_{:02}", i), "bash", &["{\"command\": \"true\"}"]))
+        .map(|i| sse_tool_use(&format!("toolu_{:02}", i), "bash", &[&format!("{{\"command\": \"true-{i}\"}}")]))
         .collect();
     let (port, _reqs) = start_sse_mock(responses);
     let url = format!("http://127.0.0.1:{}", port);
