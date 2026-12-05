@@ -20,7 +20,7 @@ Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) 
 
 | 類別 | 被禁用的來源 | 安全模式行為 |
 |------|--------------|--------------|
-| 設置（含 model / permissions / context） | `OMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml`、`./ommd.yml`、`./.claude/settings.json|yaml|yml`、`~/.claude/settings.json|yaml|yml` | 完全不讀取，回退至 `Settings::default()`（全新安裝預設值） |
+| 設置（含 model / permissions / context） | `OMMD_SETTINGS_FILE`、`./ommd.json`、`./ommd.yaml`、`./ommd.yml`、`./.claude/settings.json|yaml|yml`、`~/.claude/settings.json|yaml|yml` | 完全不讀取，回退至 `Settings::default()`（全新安裝預設值） |
 | 快捷鍵（keybindings） | `~/.claude/settings.json` 等 settings 檔內 `keybindings` | 回退至空 keybindings |
 | Hooks | settings 檔內 `hooks`（如 `tool-error` hook） | 不執行任何 hook |
 | Skills 自動載入 | settings 檔內 `skills.paths` / `skills.auto_load` | 回退並停用：paths 為空、不載入任何自定義 skill |

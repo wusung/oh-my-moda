@@ -11,7 +11,7 @@
 
 1. **字串／物件雙形態（原交接單）**：`ModelSettings` 改為自訂 `Deserialize`（untagged enum `ModelRepr`：`String(String)` → `{name, endpoint:"", api_key:"", from_bare_string:true}`；`Object{name,endpoint,api_key}` → 原樣；其他型別（如數字）→ 解析錯誤）。實作為型別本身的 `Deserialize` 而非 `Settings` 欄位層 `deserialize_with`，**確保 SA-153 production 路徑（`from_file` → `section!("model", ModelSettings)`）同樣生效**（欄位層屬性在該路徑會被繞過，首輪實作即有此問題，已於本次修正並新增 `from_file` 路徑迴歸測試）。
    - 物件形式 `endpoint`/`api_key` 仍為**必填**（與修復前行為一致；缺欄位 → section 解析失敗 → 該 section 回退預設＋警告，SA-153 語意）。
-2. **別名解析（裁決選項 A，限制 1–4）**：`model_name()` 對字串來源且 `name` 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）者，依序查 `ANTHROPIC_DEFAULT_OPUS_MODEL`／`ANTHROPIC_DEFAULT_SONNET_MODEL`／`ANTHROPIC_DEFAULT_HAIKU_MODEL`；命中即以 env 值取代；未設或空字串 → 保留原字面值並 stderr 印一行警告（含變數名）。物件形式不套用；其他字串、`Opus`、`opus `、`opusplan` 等一律原樣通過；`ANTHROPIC_MODEL` 優先序不變；hooks／deny／fail-closed 零改動。
+2. **別名解析（裁決選項 A，限制 1–4）**：`model_name()` 對字串來源且 `name` 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）者，依序查 `OMMD_DEFAULT_OPUS_MODEL`／`OMMD_DEFAULT_SONNET_MODEL`／`OMMD_DEFAULT_HAIKU_MODEL`；命中即以 env 值取代；未設或空字串 → 保留原字面值並 stderr 印一行警告（含變數名）。物件形式不套用；其他字串、`Opus`、`opus `、`opusplan` 等一律原樣通過；`OMMD_MODEL` 優先序不變；hooks／deny／fail-closed 零改動。
 3. SA-153 相容性：數字 model 於 production 路徑改由 section 級降級處理（model 回退預設＋warnings，**不** fail-closed、permissions 照常生效），本報告 §「數字 model」測試已按 SA-153 語意更新。
 
 ## 驗收項目
@@ -23,7 +23,7 @@
 - `model_as_bare_string_maps_to_name`、`model_as_object_keeps_existing_behavior`、`model_as_number_is_rejected`、`model_key_missing_uses_default`
 - `model_string_loads_via_from_file`（新）：production 路徑（`load_with_report` → `from_file` → `section!`）字串 model → name=="opus"、permissions/hooks 正常載入、無 model 警告
 - `model_number_section_degrades_via_from_file`（新）：數字 model → model 回退預設、`permissions.deny` 保留、`fail_closed == false`、warnings 指明 model
-- `alias_opus_resolves_via_from_file`（新）：production 路徑 `model: "opus"` + env `ANTHROPIC_DEFAULT_OPUS_MODEL` → `model_name()` 回傳 env 值
+- `alias_opus_resolves_via_from_file`（新）：production 路徑 `model: "opus"` + env `OMMD_DEFAULT_OPUS_MODEL` → `model_name()` 回傳 env 值
 - `alias_opus_sonnet_haiku_resolve_from_env`、`alias_without_env_falls_back_to_literal`、`alias_not_applied_to_object_form`、`alias_requires_exact_lowercase_match`（皆經 `ENV_LOCK` 暫存 env、不受真實環境影響）
 
 ```
@@ -49,7 +49,7 @@ cd /home/ubuntu/Workspace/oh-my-moda && timeout 30 /home/ubuntu/Workspace/oh-my-
 結果（2026-12-05 實測，exit 0，約 19.5s）：
 
 - settings 完整載入（hooks／permissions 無 "settings 檔無法解析" 警告；僅 3 條既有無效 permission rule 警告，與修復前一致）。
-- 模型經 `ANTHROPIC_DEFAULT_OPUS_MODEL`（= `NVIDIA-Nemotron-3-Super-120B-A12B`）解析成功，**不再 HTTP 400**。
+- 模型經 `OMMD_DEFAULT_OPUS_MODEL`（= `NVIDIA-Nemotron-3-Super-120B-A12B`）解析成功，**不再 HTTP 400**。
 - ommd 內建的 git-guard（`scripts/hooks/git-guard.sh`）攔截了 `git stash`；ommd 回覆：「`git stash` 已被安全機制攔截，未執行（也未改寫任何檔案）…」。本機 `docs/coordination/unexecuted-cmd.log` 同步記錄該次 ommd-internal Bash 呼叫為 DENY。
 - `git rev-parse refs/stash` 前後一致：`44a3d858f46baeb5abcff13eea53324557c2ae26`（未變）。`git stash` 未執行。
 - 真實 `~/.claude/settings.json` 未被修改（mtime 2026-12-05 03:42:22，早於本次作業）。

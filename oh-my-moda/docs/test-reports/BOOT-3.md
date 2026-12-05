@@ -13,7 +13,7 @@
 cd /home/ubuntu/Workspace/oh-my-moda-wt/BOOT-3-hooks-swe-1063/oh-my-moda
 cargo test --workspace            # 45 suites / 298 passed / 0 failed
 cargo test -p oh-my-moda-cli --test boot3_hooks   # 10 passed
-rg -i 'master_key|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY' crates --no-heading
+rg -i 'master_key|OMMD_AUTH_TOKEN|OMMD_API_KEY' crates --no-heading
 ```
 
 ## Workspace 測試總覽（真實輸出節錄）
@@ -24,10 +24,10 @@ rg -i 'master_key|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY' crates --no-heading
 
 ## 環境與 fixtures（無真實金鑰）
 
-- 所有 e2e 測試使用暫存 HOME（`/tmp/ommd-boot3-<tag>-<pid>-<ns>/home`）與暫存 work dir；`OMD_MEMORY_DIR` 指向暫存目錄；`OMD_SETTINGS_FILE` 被移除。
-- settings.json fixture 全部為測試自建 JSON，**未複製真實 settings.json**。fixture 內的 `env`（僅 A1 用）只有 `{"UNRELATED_FLAG": "fixture-value"}` 占位符，無任何憑證、無 `ANTHROPIC_*` 值；其餘 fixture **完全沒有 env 段**。`permissions.deny` 僅在 A7 fixture 出現；A1 fixture 刻意**不含 permissions 鍵**（驗證缺 deny 仍可解析）。
-- 模型端點一律為 127.0.0.1 mock（`start_scripted_mock`，ephemeral port）；`ANTHROPIC_AUTH_TOKEN=test-fake-token`（假值）。
-- **例外（依 handoff A4 明文要求）**：A4 的 hook 指令內含 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000`（真實 moda proxy），這是 hook 子行程繼承的環境；ommd 本體仍連 mock。port 4000 僅出現於該 hook 指令字串，測試不向 4000 發送任何 API 請求（ommd 的 model 流量全走 mock）。
+- 所有 e2e 測試使用暫存 HOME（`/tmp/ommd-boot3-<tag>-<pid>-<ns>/home`）與暫存 work dir；`OMMD_MEMORY_DIR` 指向暫存目錄；`OMMD_SETTINGS_FILE` 被移除。
+- settings.json fixture 全部為測試自建 JSON，**未複製真實 settings.json**。fixture 內的 `env`（僅 A1 用）只有 `{"UNRELATED_FLAG": "fixture-value"}` 占位符，無任何憑證、無 `OMMD_*` 值；其餘 fixture **完全沒有 env 段**。`permissions.deny` 僅在 A7 fixture 出現；A1 fixture 刻意**不含 permissions 鍵**（驗證缺 deny 仍可解析）。
+- 模型端點一律為 127.0.0.1 mock（`start_scripted_mock`，ephemeral port）；`OMMD_AUTH_TOKEN=test-fake-token`（假值）。
+- **例外（依 handoff A4 明文要求）**：A4 的 hook 指令內含 `OMMD_BASE_URL=http://127.0.0.1:4000`（真實 moda proxy），這是 hook 子行程繼承的環境；ommd 本體仍連 mock。port 4000 僅出現於該 hook 指令字串，測試不向 4000 發送任何 API 請求（ommd 的 model 流量全走 mock）。
 - A4／A7 以臨時 git repo 驗證「指令未被執行」：`git init` + 一次 commit + 一個未提交改動；`git stash` 若被執行，工作區會變乾淨且 `git stash list` 非空；阻擋時兩者皆不成立。
 
 ## 驗收條件逐項對照
@@ -52,7 +52,7 @@ rg -i 'master_key|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY' crates --no-heading
 - `a3_stdout_json_deny_feeds_reason_to_model`：hook 指令輸出 `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nope"}}`（exit 0）→ marker 不存在；第二次請求 body 含 `nope`。PASS。
 
 ### A4 — 真實 git-guard.sh
-- `a4_real_git_guard_blocks_git_stash`：fixture 的 hook 指令為 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh`；ommd 以該指令經 `sh -c` 執行；工具輸入為 `git stash`（ommd cwd = 臨時 git repo，含未提交改動）。
+- `a4_real_git_guard_blocks_git_stash`：fixture 的 hook 指令為 `OMMD_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh`；ommd 以該指令經 `sh -c` 執行；工具輸入為 `git stash`（ommd cwd = 臨時 git repo，含未提交改動）。
 - 結果：`tracked.txt` 維持 `v2-dirty`（stash 未執行）；`git stash list` 為空；模型第二次請求 body 含「已攔截」（git-guard 的 deny reason 原文：「已攔截：禁止 git stash（AGENTS.md Git Worktree §7）…」）。PASS。
 - 副作用如實記錄：git-guard 於**真實 repo** `/home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log` 追加一行 deny 記錄（guard 的設計行為；handoff A4 明文要求使用真實 script，無法避免）。ommd 本體未連 127.0.0.1:4000。
 
@@ -89,7 +89,7 @@ rg -i 'master_key|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY' crates --no-heading
 
 ## Secret 掃描
 
-`rg -i 'master_key|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_API_KEY' crates --no-heading`：全部命中皆為 (a) 環境變數名稱本身、(b) 測試中的 `test-fake-token` 假值、(c) 既有錯誤訊息字串中的變數名；**無 `master_key` 命中、無真實憑證**。本次新增檔案僅 `crates/oh-my-moda-cli/tests/boot3_hooks.rs`（同上類型命中）。
+`rg -i 'master_key|OMMD_AUTH_TOKEN|OMMD_API_KEY' crates --no-heading`：全部命中皆為 (a) 環境變數名稱本身、(b) 測試中的 `test-fake-token` 假值、(c) 既有錯誤訊息字串中的變數名；**無 `master_key` 命中、無真實憑證**。本次新增檔案僅 `crates/oh-my-moda-cli/tests/boot3_hooks.rs`（同上類型命中）。
 
 ## 結論
 

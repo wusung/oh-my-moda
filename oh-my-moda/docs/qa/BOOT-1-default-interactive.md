@@ -28,7 +28,7 @@
 
 ## 驗證細節
 
-- `cargo test --workspace --no-fail-fast`：一般環境 224 passed / 0 failed；乾淨環境（去 ANTHROPIC_* 與 MODA_API_KEY、ANTHROPIC_MODEL）224 / 0。
+- `cargo test --workspace --no-fail-fast`：一般環境 224 passed / 0 failed；乾淨環境（去 OMMD_* 與 MODA_API_KEY、OMMD_MODEL）224 / 0。
 - 新測試共 4 個，全部經 `TcpListener` mock（`127.0.0.1:0`），零真實網路。
 - `rg "Hello, moda"` 於 `crates/` 無命中。
 

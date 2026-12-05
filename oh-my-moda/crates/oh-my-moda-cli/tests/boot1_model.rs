@@ -1,5 +1,5 @@
 //! BOOT-1: `ommd --print` / `--interactive` must call the model endpoint and
-//! print the model's answer, using ANTHROPIC_* configuration with an isolated
+//! print the model's answer, using OMMD_* configuration with an isolated
 //! environment. All network traffic goes to a local TcpListener mock; tests
 //! never touch the real endpoint.
 
@@ -91,11 +91,11 @@ fn base_command(tag: &str, base_url: &str) -> (Command, std::path::PathBuf) {
     let sessions = isolated_dir(&format!("{tag}-sessions"));
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", &home)
-        .env("OMD_SESSIONS_DIR", &sessions)
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env("OMMD_SESSIONS_DIR", &sessions)
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

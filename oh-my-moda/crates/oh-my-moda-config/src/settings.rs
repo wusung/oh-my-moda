@@ -40,14 +40,27 @@ fn claude_settings_env() -> HashMap<String, String> {
     map
 }
 
-/// Look up `key` in the process environment first, then in `~/.claude/settings.json`'s `env` block.
+/// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
+/// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
+/// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
+/// itself triggers a once-per-process warning when a value is taken from it).
 fn env_or_claude(key: &str) -> Option<String> {
-    if let Ok(v) = env::var(key) {
-        if !v.is_empty() {
-            return Some(v);
+    if let Some(v) = crate::env::lookup_env(key) {
+        return Some(v);
+    }
+    let claude = claude_settings_env();
+    if let Some(v) = claude.get(key) {
+        crate::env::warn_claude_settings_once();
+        return Some(v.clone());
+    }
+    for legacy in crate::env::legacy_names(key) {
+        if let Some(v) = claude.get(*legacy) {
+            crate::env::warn_legacy_env_once();
+            crate::env::warn_claude_settings_once();
+            return Some(v.clone());
         }
     }
-    claude_settings_env().get(key).cloned()
+    None
 }
 
 /// Configuration settings for ommd
@@ -137,7 +150,8 @@ fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyR
 
 /// Claude Code parity（裁決 BOOT-3-redo 選項 A）：字串形式的 `model`
 /// 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）時，依序改用
-/// `ANTHROPIC_DEFAULT_OPUS_MODEL`／`ANTHROPIC_DEFAULT_SONNET_MODEL`／`ANTHROPIC_DEFAULT_HAIKU_MODEL`。
+/// `OMMD_DEFAULT_OPUS_MODEL`／`OMMD_DEFAULT_SONNET_MODEL`／`OMMD_DEFAULT_HAIKU_MODEL`
+/// （舊名 `ANTHROPIC_DEFAULT_*_MODEL` 後備，見 env.rs）。
 /// 對應 env 未設或為空字串時保留原字面值並於 stderr 印一行警告（含變數名），不報錯、不自創 fallback。
 /// 物件形式、其他任何字串、以及 `opus `／`Opus` 等不完全相符者，一律原樣通過。
 fn resolve_model_alias(model: &ModelSettings) -> String {
@@ -145,16 +159,16 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         return model.name.clone();
     }
     let var = match model.name.as_str() {
-        "opus" => Some("ANTHROPIC_DEFAULT_OPUS_MODEL"),
-        "sonnet" => Some("ANTHROPIC_DEFAULT_SONNET_MODEL"),
-        "haiku" => Some("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+        "opus" => Some("OMMD_DEFAULT_OPUS_MODEL"),
+        "sonnet" => Some("OMMD_DEFAULT_SONNET_MODEL"),
+        "haiku" => Some("OMMD_DEFAULT_HAIKU_MODEL"),
         _ => None,
     };
     let Some(var) = var else {
         return model.name.clone();
     };
-    match env::var(var) {
-        Ok(v) if !v.is_empty() => v,
+    match crate::env::lookup_env(var) {
+        Some(v) => v,
         _ => {
             eprintln!(
                 "warning: settings model \"{}\" 是內建別名，但環境變數 {var} 未設定；以原字面值送出",
@@ -475,8 +489,8 @@ impl Settings {
     /// Load settings, honoring safe mode.
     ///
     /// In safe mode, **no** custom configuration is read from disk:
-    /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.claude/settings.json`,
-    /// `OMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
+    /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
+    /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
     /// Factory defaults are returned, equivalent to a fresh, uncustomized installation.
     ///
     /// Outside safe mode this is identical to [`Settings::load`].
@@ -498,14 +512,18 @@ impl Settings {
     /// Sources, in order of precedence (single-file semantics preserved from
     /// the original implementation — the first readable file wins for
     /// non-permission keys):
-    ///   1. managed settings: `$OMD_MANAGED_SETTINGS_FILE`, else
+    ///   1. managed settings: `$OMMD_MANAGED_SETTINGS_FILE` (legacy `OMD_MANAGED_SETTINGS_FILE`
+    ///      honored with a once-per-process warning), else
     ///      `/etc/oh-my-moda/managed-settings.json` (if present). Managed
     ///      rules are merged ahead of the user/project file's rules
     ///      (managed precedence) and are read-only for this process.
-    ///   2. $OMD_SETTINGS_FILE (if set)
+    ///   2. $OMMD_SETTINGS_FILE (if set; legacy `OMD_SETTINGS_FILE` honored with a
+    ///      once-per-process warning)
     ///   3. ./ommd.json or ./ommd.yaml (or ./ommd.yml)
     ///   4. ./.claude/settings.json or ./.claude/settings.yaml
-    ///   5. ~/.claude/settings.json or ~/.claude/settings.yaml
+    ///   5. ~/.ommd/settings.json or ~/.ommd/settings.yaml (or ~/.ommd/settings.yml)
+    ///   6. ~/.claude/settings.json or ~/.claude/settings.yaml (deprecated fallback;
+    ///      warns once per process when used)
     ///
     /// Invalid rules (see `permission_rules::check_rule`) are dropped from
     /// the effective `permissions.allow`/`deny` lists and reported via
@@ -564,15 +582,18 @@ impl Settings {
         }
 
         // 2-5. User/project file (first readable wins, as before).
-        if let Ok(f) = env::var("OMD_SETTINGS_FILE") {
-            if !f.is_empty() && !Path::new(&f).exists() {
-                warnings.push(format!("OMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
+        if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
+            if !Path::new(&f).exists() {
+                warnings.push(format!("OMMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
             }
         }
         let mut file_layer: Option<(String, PathBuf, Settings)> = None;
         for (layer, path) in candidate_settings_paths() {
             if !path.exists() {
                 continue;
+            }
+            if is_user_claude_settings(&path) {
+                crate::env::warn_claude_settings_once();
             }
             match Self::from_file(&path) {
                 Ok(parsed) => {
@@ -616,7 +637,7 @@ impl Settings {
         settings.fail_closed_source = fail_closed_source;
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
-            let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+            let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
             if let DefaultResolution::Rerouted { from, to } = settings.model_policy.resolve_default(&base) {
                 warnings.push(format!(
                     "enforceAvailableModels：Default 模型 '{from}' 不在 availableModels 清單，已改解析為 '{to}'"
@@ -713,8 +734,8 @@ impl Settings {
 
     /// Get the effective model name.
     ///
-    /// Fallback chain: `model.name` in settings → `ANTHROPIC_MODEL` (env, then
-    /// `~/.claude/settings.json` `env`) → `"moda"`.
+    /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
+    /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
     /// REQ-175 FR-175-07：Default 路徑（未設 `model.name`）在
     /// `enforceAvailableModels=true` 且解析結果不在 availableModels 時，
@@ -724,7 +745,7 @@ impl Settings {
         if !self.model.name.is_empty() {
             return resolve_model_alias(&self.model);
         }
-        let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+        let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
         match self.model_policy.resolve_default(&base) {
             DefaultResolution::Rerouted { to, .. } => to,
             _ => base,
@@ -767,7 +788,7 @@ impl Settings {
                 format!("settings model.name 指定的模型不被允許。{m}")
             });
         }
-        let base = env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string());
+        let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
         match self.model_policy.resolve_default(&base) {
             DefaultResolution::Blocked => Some(format!(
                 "Default 模型 '{base}' 不被允許，且 availableModels 中沒有任何可用條目。{}",
@@ -779,13 +800,14 @@ impl Settings {
 
     /// Get the effective model endpoint.
     ///
-    /// Fallback chain: `model.endpoint` in settings → `ANTHROPIC_BASE_URL` (env, then
-    /// `~/.claude/settings.json` `env`) → `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
+    /// Fallback chain: `model.endpoint` in settings → `OMMD_BASE_URL` (env, legacy
+/// `ANTHROPIC_BASE_URL` honored with a warning; then `~/.claude/settings.json` `env`) →
+    /// `None` (callers apply [`DEFAULT_MODEL_ENDPOINT`]).
     pub fn model_endpoint(&self) -> Option<String> {
         if !self.model.endpoint.is_empty() {
             return Some(self.model.endpoint.clone());
         }
-        env_or_claude("ANTHROPIC_BASE_URL")
+        env_or_claude("OMMD_BASE_URL")
     }
 
     /// The effective endpoint, falling back to [`DEFAULT_MODEL_ENDPOINT`].
@@ -796,15 +818,16 @@ impl Settings {
 
     /// Get the effective API key.
     ///
-    /// Fallback chain: `model.api_key` in settings → `ANTHROPIC_AUTH_TOKEN` →
-    /// `ANTHROPIC_API_KEY` (env first, then `~/.claude/settings.json` `env` for each) →
+    /// Fallback chain: `model.api_key` in settings → `OMMD_AUTH_TOKEN` →
+    /// `OMMD_API_KEY` (env first, then `~/.claude/settings.json` `env` for each;
+    /// legacy `ANTHROPIC_AUTH_TOKEN`/`ANTHROPIC_API_KEY` honored with a warning) →
     /// `MODA_API_KEY` (legacy compatibility).
     pub fn model_api_key(&self) -> Option<String> {
         if !self.model.api_key.is_empty() {
             return Some(self.model.api_key.clone());
         }
-        env_or_claude("ANTHROPIC_AUTH_TOKEN")
-            .or_else(|| env_or_claude("ANTHROPIC_API_KEY"))
+        env_or_claude("OMMD_AUTH_TOKEN")
+            .or_else(|| env_or_claude("OMMD_API_KEY"))
             .or_else(|| env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
     }
 }
@@ -1100,13 +1123,12 @@ impl SettingsReport {
     }
 }
 
-/// managed settings 的路徑：`$OMD_MANAGED_SETTINGS_FILE` 優先，
+/// managed settings 的路徑：`$OMMD_MANAGED_SETTINGS_FILE` 優先
+/// （舊名 `OMD_MANAGED_SETTINGS_FILE` 後備，命中時警告一次），
 /// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
 fn resolve_managed_settings() -> Option<(String, PathBuf)> {
-    if let Ok(f) = env::var("OMD_MANAGED_SETTINGS_FILE") {
-        if !f.is_empty() {
-            return Some(("managed".to_string(), PathBuf::from(f)));
-        }
+    if let Some(f) = crate::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE") {
+        return Some(("managed".to_string(), PathBuf::from(f)));
     }
     let default = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
     if default.exists() {
@@ -1115,13 +1137,24 @@ fn resolve_managed_settings() -> Option<(String, PathBuf)> {
     None
 }
 
+/// `~/.claude/settings.json|yaml|yml` 是否為「使用者層後備」（相對於專案層 `./.claude/...`）。
+fn is_user_claude_settings(path: &Path) -> bool {
+    home_dir()
+        .map(|home| {
+            let base = home.join(".claude");
+            ["settings.json", "settings.yaml", "settings.yml"]
+                .iter()
+                .any(|f| path == base.join(f))
+        })
+        .unwrap_or(false)
+}
+
 /// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
+/// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
-    if let Ok(file) = env::var("OMD_SETTINGS_FILE") {
-        if !file.is_empty() {
-            out.push(("custom".to_string(), PathBuf::from(file)));
-        }
+    if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
+        out.push(("custom".to_string(), PathBuf::from(file)));
     }
     for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
         out.push(("project".to_string(), PathBuf::from(f)));
@@ -1130,6 +1163,9 @@ fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         out.push(("project".to_string(), PathBuf::from(f)));
     }
     if let Some(home) = home_dir() {
+        for f in ["settings.json", "settings.yaml", "settings.yml"] {
+            out.push(("user".to_string(), home.join(".ommd").join(f)));
+        }
         for f in ["settings.json", "settings.yaml", "settings.yml"] {
             out.push(("user".to_string(), home.join(".claude").join(f)));
         }
@@ -1163,6 +1199,9 @@ pub fn inspect_permission_rules() -> PermissionInspection {
     for (layer, path) in candidate_settings_paths() {
         if !path.exists() {
             continue;
+        }
+        if is_user_claude_settings(&path) {
+            crate::env::warn_claude_settings_once();
         }
         match Settings::from_file(&path) {
             Ok(parsed) => {
@@ -1275,24 +1314,27 @@ mod tests {
     fn alias_opus_sonnet_haiku_resolve_from_env() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let mut saved = [
-            set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id")),
-            set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", Some("test-sonnet-id")),
-            set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", Some("test-haiku-id")),
+            set_env_var("OMMD_DEFAULT_OPUS_MODEL", Some("test-opus-id")),
+            set_env_var("OMMD_DEFAULT_SONNET_MODEL", Some("test-sonnet-id")),
+            set_env_var("OMMD_DEFAULT_HAIKU_MODEL", Some("test-haiku-id")),
         ];
         for (alias, var) in [("opus", "test-opus-id"), ("sonnet", "test-sonnet-id"), ("haiku", "test-haiku-id")] {
             let json = format!(r#"{{"model": "{alias}"}}"#);
             let settings: Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(settings.model_name(), var, "alias {alias} should resolve from env");
         }
-        restore_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", std::mem::take(&mut saved[0]));
-        restore_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", std::mem::take(&mut saved[1]));
-        restore_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", std::mem::take(&mut saved[2]));
+        restore_env_var("OMMD_DEFAULT_OPUS_MODEL", std::mem::take(&mut saved[0]));
+        restore_env_var("OMMD_DEFAULT_SONNET_MODEL", std::mem::take(&mut saved[1]));
+        restore_env_var("OMMD_DEFAULT_HAIKU_MODEL", std::mem::take(&mut saved[2]));
     }
 
     #[test]
     fn alias_without_env_falls_back_to_literal() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let saved = [
+            set_env_var("OMMD_DEFAULT_OPUS_MODEL", None),
+            set_env_var("OMMD_DEFAULT_SONNET_MODEL", None),
+            set_env_var("OMMD_DEFAULT_HAIKU_MODEL", None),
             set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", None),
             set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", None),
             set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", None),
@@ -1302,31 +1344,41 @@ mod tests {
             let settings: Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(settings.model_name(), alias, "alias {alias} without env must stay literal");
         }
-        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved[0].clone().as_deref());
-        set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", saved[1].clone().as_deref());
-        set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", saved[2].clone().as_deref());
+        for (idx, var) in [
+            "OMMD_DEFAULT_OPUS_MODEL",
+            "OMMD_DEFAULT_SONNET_MODEL",
+            "OMMD_DEFAULT_HAIKU_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ]
+        .iter()
+        .enumerate()
+        {
+            set_env_var(var, saved[idx].as_deref());
+        }
     }
 
     #[test]
     fn alias_not_applied_to_object_form() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let saved = set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
+        let saved = set_env_var("OMMD_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
         let settings: Settings =
             serde_json::from_str(r#"{"model": {"name": "opus", "endpoint": "", "api_key": ""}}"#).unwrap();
         assert_eq!(settings.model_name(), "opus");
-        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved.as_deref());
+        set_env_var("OMMD_DEFAULT_OPUS_MODEL", saved.as_deref());
     }
 
     #[test]
     fn alias_requires_exact_lowercase_match() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let saved = set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
+        let saved = set_env_var("OMMD_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
         for name in ["Opus", "opus ", " opus", "OPUS", "opusplan"] {
             let json = format!(r#"{{"model": {name:?}}}"#);
             let settings: Settings = serde_json::from_str(&json).unwrap();
             assert_eq!(settings.model_name(), name, "{name:?} must not be treated as alias");
         }
-        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved.as_deref());
+        set_env_var("OMMD_DEFAULT_OPUS_MODEL", saved.as_deref());
     }
 
     #[test]
@@ -1390,18 +1442,18 @@ mod tests {
         // 注意：不可在外層再拿 ENV_LOCK（load_isolated 內部已持鎖，Mutex 不可重入），
         // 故此處以單一臨界區塊自行完成 env 注入與還原。
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let saved_opus = env::var("ANTHROPIC_DEFAULT_OPUS_MODEL").ok();
-        // 同 load_isolated 的隔離：HOME/OMD_SETTINGS_FILE 指向暫存目錄
+        let saved_opus = env::var("OMMD_DEFAULT_OPUS_MODEL").ok();
+        // 同 load_isolated 的隔離：HOME/OMMD_SETTINGS_FILE 指向暫存目錄
         let (base, file) = isolated_settings_env("alias-from-file", r#"{"model": "opus"}"#);
-        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
+        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMMD_SETTINGS_FILE", "OMMD_MANAGED_SETTINGS_FILE"]
             .iter()
             .map(|k| (*k, env::var(k).ok()))
             .collect();
         unsafe {
             std::env::set_var("HOME", base.join("home"));
-            std::env::set_var("OMD_SETTINGS_FILE", &file);
-            std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", "test-opus-id-e2e");
-            std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+            std::env::set_var("OMMD_SETTINGS_FILE", &file);
+            std::env::set_var("OMMD_DEFAULT_OPUS_MODEL", "test-opus-id-e2e");
+            std::env::remove_var("OMMD_MANAGED_SETTINGS_FILE");
         }
         let report = Settings::load_with_report(false);
         let resolved = report.settings.model_name();
@@ -1413,8 +1465,8 @@ mod tests {
                 }
             }
             match saved_opus {
-                Some(v) => std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", v),
-                None => std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL"),
+                Some(v) => std::env::set_var("OMMD_DEFAULT_OPUS_MODEL", v),
+                None => std::env::remove_var("OMMD_DEFAULT_OPUS_MODEL"),
             }
         }
         assert_eq!(resolved, "test-opus-id-e2e");
@@ -1481,13 +1533,17 @@ mod tests {
     fn test_default_settings() {
         let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // Isolate from the developer's shell environment and real ~/.claude/settings.json,
-        // which may define ANTHROPIC_* variables.
+        // which may define ANTHROPIC_* variables (legacy names honored as fallback).
         let keys = [
+            "OMMD_BASE_URL",
+            "OMMD_MODEL",
+            "OMMD_AUTH_TOKEN",
+            "OMMD_API_KEY",
+            "MODA_API_KEY",
             "ANTHROPIC_BASE_URL",
             "ANTHROPIC_MODEL",
             "ANTHROPIC_AUTH_TOKEN",
             "ANTHROPIC_API_KEY",
-            "MODA_API_KEY",
             "HOME",
         ];
         let saved: Vec<(&str, Option<String>)> =
@@ -1543,13 +1599,17 @@ mod tests {
         let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // AC-051-02: a custom settings file on disk must not be applied in safe mode.
         // Isolate from the developer's shell env and real ~/.claude/settings.json,
-        // which may define ANTHROPIC_* variables.
+        // which may define ANTHROPIC_* variables (legacy names honored as fallback).
         let iso_keys = [
+            "OMMD_BASE_URL",
+            "OMMD_MODEL",
+            "OMMD_AUTH_TOKEN",
+            "OMMD_API_KEY",
+            "MODA_API_KEY",
             "ANTHROPIC_BASE_URL",
             "ANTHROPIC_MODEL",
             "ANTHROPIC_AUTH_TOKEN",
             "ANTHROPIC_API_KEY",
-            "MODA_API_KEY",
             "HOME",
         ];
         let saved: Vec<(&str, Option<String>)> =
@@ -1577,7 +1637,7 @@ mod tests {
 
         // Sanity check: the custom file is honored in normal mode.
         // SAFETY: single-threaded test binary section; we restore the var afterwards.
-        unsafe { std::env::set_var("OMD_SETTINGS_FILE", &custom) };
+        unsafe { std::env::set_var("OMMD_SETTINGS_FILE", &custom) };
         let normal = Settings::load_with_safe_mode(false).unwrap();
         assert_eq!(normal.permissions.prompts, PermissionPrompts::Deny);
         assert_eq!(normal.model.name, "custom-model");
@@ -1592,7 +1652,7 @@ mod tests {
         assert!(safe.hooks.hooks.is_empty());
         assert!(safe.skills.paths.is_empty());
 
-        unsafe { std::env::remove_var("OMD_SETTINGS_FILE") };
+        unsafe { std::env::remove_var("OMMD_SETTINGS_FILE") };
         let _ = std::fs::remove_dir_all(&dir);
         unsafe {
             for (k, v) in &saved {
@@ -1690,7 +1750,7 @@ mod tests {
         assert!(lines[0].contains("不生效"), "實際：{}", lines[0]);
     }
 
-    /// 建立隔離的 settings 載入環境：暫存 HOME、暫存 OMD_SETTINGS_FILE，
+    /// 建立隔離的 settings 載入環境：暫存 HOME、暫存 OMMD_SETTINGS_FILE，
     /// 並移除 managed 層干擾。回傳 (temp_dir, settings_path)；呼叫端負責 remove_dir_all。
     fn isolated_settings_env(test_name: &str, content: &str) -> (PathBuf, PathBuf) {
         static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -1712,14 +1772,14 @@ mod tests {
     fn load_isolated(content: &str) -> (SettingsReport, PathBuf) {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (base, file) = isolated_settings_env("load", content);
-        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
+        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMMD_SETTINGS_FILE", "OMMD_MANAGED_SETTINGS_FILE"]
             .iter()
             .map(|k| (*k, env::var(k).ok()))
             .collect();
         unsafe {
             std::env::set_var("HOME", base.join("home"));
-            std::env::set_var("OMD_SETTINGS_FILE", &file);
-            std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+            std::env::set_var("OMMD_SETTINGS_FILE", &file);
+            std::env::remove_var("OMMD_MANAGED_SETTINGS_FILE");
         }
         let report = Settings::load_with_report(false);
         unsafe {
@@ -1836,7 +1896,7 @@ mod tests {
 
     use crate::model_policy::{filter_fallback_chain, MatchMode, ModelPolicy};
 
-    /// 隔離環境載入：可同時提供 managed 層與 file 層；ANTHROPIC_MODEL 與
+    /// 隔離環境載入：可同時提供 managed 層與 file 層；OMMD_MODEL 與
     /// ANTHROPIC_DEFAULT_*_MODEL 於 load 期間清除（避免外部環境別名相等污染判定）。
     /// 注意：還原後斷言階段看得到外部環境，斷言不得依賴這些變數的值。
     fn load_policy_isolated(
@@ -1863,12 +1923,18 @@ mod tests {
         }
         let saved: Vec<(&str, Option<String>)> = [
             "HOME",
-            "OMD_SETTINGS_FILE",
-            "OMD_MANAGED_SETTINGS_FILE",
+            "OMMD_SETTINGS_FILE",
+            "OMMD_MANAGED_SETTINGS_FILE",
+            "OMMD_MODEL",
+            "OMMD_DEFAULT_OPUS_MODEL",
+            "OMMD_DEFAULT_SONNET_MODEL",
+            "OMMD_DEFAULT_HAIKU_MODEL",
             "ANTHROPIC_MODEL",
             "ANTHROPIC_DEFAULT_OPUS_MODEL",
             "ANTHROPIC_DEFAULT_SONNET_MODEL",
             "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+            "OMD_SETTINGS_FILE",
+            "OMD_MANAGED_SETTINGS_FILE",
         ]
         .iter()
         .map(|k| (*k, env::var(k).ok()))
@@ -1876,13 +1942,17 @@ mod tests {
         unsafe {
             std::env::set_var("HOME", base.join("home"));
             match file_content {
-                Some(_) => std::env::set_var("OMD_SETTINGS_FILE", &file),
-                None => std::env::remove_var("OMD_SETTINGS_FILE"),
+                Some(_) => std::env::set_var("OMMD_SETTINGS_FILE", &file),
+                None => std::env::remove_var("OMMD_SETTINGS_FILE"),
             }
             match managed_content {
-                Some(_) => std::env::set_var("OMD_MANAGED_SETTINGS_FILE", &managed_path),
-                None => std::env::remove_var("OMD_MANAGED_SETTINGS_FILE"),
+                Some(_) => std::env::set_var("OMMD_MANAGED_SETTINGS_FILE", &managed_path),
+                None => std::env::remove_var("OMMD_MANAGED_SETTINGS_FILE"),
             }
+            std::env::remove_var("OMMD_MODEL");
+            std::env::remove_var("OMMD_DEFAULT_OPUS_MODEL");
+            std::env::remove_var("OMMD_DEFAULT_SONNET_MODEL");
+            std::env::remove_var("OMMD_DEFAULT_HAIKU_MODEL");
             std::env::remove_var("ANTHROPIC_MODEL");
             std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
             std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");

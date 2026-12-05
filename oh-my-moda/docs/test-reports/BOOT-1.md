@@ -22,9 +22,9 @@
 
 ## fallback 鏈實作
 
-- 端點：ommd settings `model.endpoint` → env `ANTHROPIC_BASE_URL` → `~/.claude/settings.json` `env.ANTHROPIC_BASE_URL` → 內建預設 `http://127.0.0.1:4000`（取代 `https://api.moda.ai/v1`）
-- 認證：settings `model.api_key` → env `ANTHROPIC_AUTH_TOKEN` → env `ANTHROPIC_API_KEY` → `~/.claude/settings.json` `env.ANTHROPIC_AUTH_TOKEN` / `env.ANTHROPIC_API_KEY` → 既有 `MODA_API_KEY`（相容保留）
-- 模型名：settings `model.name` → env `ANTHROPIC_MODEL` → `~/.claude/settings.json` `env.ANTHROPIC_MODEL` → `moda`
+- 端點：ommd settings `model.endpoint` → env `OMMD_BASE_URL` → `~/.claude/settings.json` `env.OMMD_BASE_URL` → 內建預設 `http://127.0.0.1:4000`（取代 `https://api.moda.ai/v1`）
+- 認證：settings `model.api_key` → env `OMMD_AUTH_TOKEN` → env `OMMD_API_KEY` → `~/.claude/settings.json` `env.OMMD_AUTH_TOKEN` / `env.OMMD_API_KEY` → 既有 `MODA_API_KEY`（相容保留）
+- 模型名：settings `model.name` → env `OMMD_MODEL` → `~/.claude/settings.json` `env.OMMD_MODEL` → `moda`
 
 ## AC 驗證（PM 將以已部署執行檔逐項實測；此處為開發端實測）
 
@@ -50,17 +50,17 @@
   第一個 `>` 後印出 `2`（模型回答），`/exit` 印 `Goodbye!`。**✅ PASS**
 
 ### AC-3 端點不可達：明確錯誤、exit ≠ 0、不 panic
-- 新測試 `boot1_model::print_unreachable_endpoint_fails_cleanly`：`ANTHROPIC_BASE_URL=http://127.0.0.1:1`，斷言 exit ≠ 0、stderr 含 `ommd:` 與 `127.0.0.1`、不含 `panic`。
+- 新測試 `boot1_model::print_unreachable_endpoint_fails_cleanly`：`OMMD_BASE_URL=http://127.0.0.1:1`，斷言 exit ≠ 0、stderr 含 `ommd:` 與 `127.0.0.1`、不含 `panic`。
 - 手動 smoke：
   ```
-  $ ANTHROPIC_BASE_URL=http://127.0.0.1:1 timeout 30 ./target/debug/ommd --print "hello" </dev/null 2>&1 | head -20
+  $ OMMD_BASE_URL=http://127.0.0.1:1 timeout 30 ./target/debug/ommd --print "hello" </dev/null 2>&1 | head -20
   ommd: request to 127.0.0.1 failed: error sending request for url (http://127.0.0.1:1/v1/messages)
   ```
   exit=1；錯誤含端點 host、無 token、無 panic。**✅ PASS**
 
 ### AC-4 `cargo test --workspace` 全綠，新測試涵蓋 1–3（fake server）
 - 新增 `crates/oh-my-moda-cli/tests/boot1_model.rs`（3 個測試，皆打本機 `std::net::TcpListener` mock，零真實網路）。
-- 既有整合測試（`safe_mode`、`background_mode`、`session_id`、`session_no_persistence`、`worktree`）原本依賴 `--print` 的 echo 行為，已改為經 `tests/common/mod.rs` 的 `start_echo_mock()`（echo last user message）+ `with_mock_env()`（注入 `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN`、隔離 `HOME`/`OMD_SESSIONS_DIR`）在假端點下運行。
+- 既有整合測試（`safe_mode`、`background_mode`、`session_id`、`session_no_persistence`、`worktree`）原本依賴 `--print` 的 echo 行為，已改為經 `tests/common/mod.rs` 的 `start_echo_mock()`（echo last user message）+ `with_mock_env()`（注入 `OMMD_BASE_URL`/`OMMD_AUTH_TOKEN`、隔離 `HOME`/`OMMD_SESSIONS_DIR`）在假端點下運行。
 - **✅ PASS（見下方總結）**
 
 ## 測試執行

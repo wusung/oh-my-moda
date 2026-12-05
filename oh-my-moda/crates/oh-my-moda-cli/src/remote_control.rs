@@ -17,13 +17,13 @@ use tokio::sync::Mutex as TokioMutex;
 /// Load authorized remote-control keys.
 ///
 // Sources (in priority order):
-//   1. `OMD_REMOTE_KEYS` environment variable, comma-separated
+//   1. `OMMD_REMOTE_KEYS` environment variable (legacy `OMD_REMOTE_KEYS` honored with a warning), comma-separated
 //   2. `~/.config/ommd/remote-authorized-keys`, one key per line (`#` comments allowed)
 //
 // Returns an empty vec when no keys are configured; callers must treat that
 // as "fail closed" (refuse to serve), never as "allow everyone".
 pub fn load_authorized_keys() -> Vec<String> {
-    if let Ok(v) = std::env::var("OMD_REMOTE_KEYS") {
+    if let Some(v) = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEYS") {
         let keys: Vec<String> = v
             .split(',')
             .map(|s| s.trim().to_string())
@@ -236,10 +236,11 @@ impl RemoteControlClient {
 
     /// Connect to the server, authenticate, and interact with agent.
     ///
-    /// The client key is read from the `OMD_REMOTE_KEY` environment variable.
+    /// The client key is read from the `OMMD_REMOTE_KEY` environment variable
+    /// (legacy `OMD_REMOTE_KEY` honored with a warning).
     pub async fn connect(&self) -> Result<()> {
-        let key = std::env::var("OMD_REMOTE_KEY")
-            .context("OMD_REMOTE_KEY is not set; cannot authenticate to remote control server")?;
+        let key = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY")
+            .context("OMMD_REMOTE_KEY is not set; cannot authenticate to remote control server")?;
 
         let stream = TcpStream::connect(&self.server_addr)
             .await

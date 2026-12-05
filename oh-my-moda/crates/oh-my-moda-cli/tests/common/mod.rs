@@ -104,10 +104,31 @@ pub fn start_echo_mock() -> u16 {
 /// Returns the port used, so callers may assert against it if needed.
 pub fn with_mock_env(cmd: &mut assert_cmd::Command) -> u16 {
     let port = start_echo_mock();
-    cmd.env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
+    cmd.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
+        // 清掉可能由開發者 shell 匯出的舊名，避免後備路徑污染測試
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_AUTH_TOKEN")
         .env_remove("ANTHROPIC_API_KEY")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("ANTHROPIC_DEFAULT_OPUS_MODEL")
+        .env_remove("ANTHROPIC_DEFAULT_SONNET_MODEL")
+        .env_remove("ANTHROPIC_DEFAULT_HAIKU_MODEL")
         .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("OMD_MANAGED_SETTINGS_FILE")
+        .env_remove("OMD_SESSIONS_DIR")
+        .env_remove("OMD_HISTORY_BUDGET")
+        .env_remove("OMD_MAX_ITERATIONS")
+        .env_remove("OMD_NO_PROGRESS_LIMIT")
+        .env_remove("OMD_MEMORY_DIR")
+        .env_remove("OMD_NONINTERACTIVE")
+        .env_remove("OMD_DEBUG")
+        .env_remove("OMD_REMOTE_KEY")
+        .env_remove("OMD_REMOTE_KEYS")
+        .env_remove("OMD_REMOTE_BIND")
+        .env_remove("OMD_BASH_TIMEOUT_SECS")
         .env("HOME", isolated_home());
     port
 }

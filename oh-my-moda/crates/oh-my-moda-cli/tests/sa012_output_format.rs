@@ -183,13 +183,13 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let memory = isolated_dir(&format!("{tag}-memory"));
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", &home)
-        .env("OMD_MEMORY_DIR", &memory)
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_MEMORY_DIR", &memory)
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
-        .env_remove("OMD_NONINTERACTIVE")
+        .env_remove("OMMD_SETTINGS_FILE")
+        .env_remove("OMMD_NONINTERACTIVE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -235,12 +235,12 @@ fn sa012_stdin_prompt_when_no_positional() {
     let mut cmd = Command::new(BIN);
     cmd.arg("-p")
         .env("HOME", &home)
-        .env("OMD_MEMORY_DIR", &memory)
-        .env("ANTHROPIC_BASE_URL", &url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_MEMORY_DIR", &memory)
+        .env("OMMD_BASE_URL", &url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -404,9 +404,9 @@ fn sa012_stream_json_event_sequence() {
 
 #[test]
 fn sa012_stream_json_tool_loop_and_env_visibility() {
-    // Turn 1: model calls bash with `printenv OMD_NONINTERACTIVE`; turn 2: final text.
+    // Turn 1: model calls bash with `printenv OMMD_NONINTERACTIVE`; turn 2: final text.
     let responses = vec![
-        sse_tool_use("toolu_01", "bash", &["{\"command\": \"printenv OMD_NONINTERACTIVE\"}"]),
+        sse_tool_use("toolu_01", "bash", &["{\"command\": \"printenv OMMD_NONINTERACTIVE\"}"]),
         sse_text("done", 17, 2),
     ];
     let (port, reqs) = start_sse_mock(responses);
@@ -444,7 +444,7 @@ fn sa012_stream_json_tool_loop_and_env_visibility() {
     let tool_payload: serde_json::Value = serde_json::from_str(content["content"].as_str().expect("tool_result content string"))
         .expect("tool result content must be JSON");
     assert_eq!(tool_payload["stdout"].as_str().unwrap_or("").trim(), "1",
-        "OMD_NONINTERACTIVE must be visible to tool subprocesses");
+        "OMMD_NONINTERACTIVE must be visible to tool subprocesses");
 
     let result = lines.last().unwrap();
     assert_eq!(result["num_turns"], 2);

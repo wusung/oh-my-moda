@@ -1,3 +1,4 @@
+pub mod env;
 pub mod mcp;
 pub mod model_policy;
 pub mod permission;

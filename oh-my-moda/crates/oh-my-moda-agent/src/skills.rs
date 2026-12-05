@@ -256,8 +256,8 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
             .env("PATH", std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".to_string()))
             .env("HOME", std::env::var("HOME").unwrap_or_else(|_| skill.dir.display().to_string()))
             .env("LANG", std::env::var("LANG").unwrap_or_else(|_| "C.UTF-8".to_string()))
-            .env("OMD_SKILL_NAME", &skill.name)
-            .env("OMD_SKILL_DIR", &skill.dir);
+            .env("OMMD_SKILL_NAME", &skill.name)
+            .env("OMMD_SKILL_DIR", &skill.dir);
         if let Ok(tmp) = std::env::var("TMPDIR") {
             cmd.env("TMPDIR", tmp);
         }

@@ -12,7 +12,7 @@
 - 卡死保護：連續多回合無 tool use → 停止迴圈、印警告、把控制權交還使用者（goal 保留，下一個 prompt 後恢復評估）。{: .doc}
 - 錯誤處理：「需人工修復」類錯誤（認證失敗且憑證由 Claude Code 自行管理、磁碟滿導致無法續期登入、credit 用盡、auto-compact 無法解的 context overflow、模型不可用）→ goal 自動清除並印 `Goal cleared after an unrecoverable error … Run /goal again to continue`；其他錯誤 → goal 保留；v2.1.269+ 於互動 session 印出原因並自動重試（暫時性錯誤）或暫停（如 rate limit、usage limit、hook 終結回合）；自動重試上限 3 次後暫停；`CLAUDE_CODE_GOAL_CHECKIN_MINUTES=0` 可關閉重試與 check-in。{: .doc}
 - 背景工作：回合結束時若 subagent/背景 shell 仍在跑，該回合跳過評估；待背景工作完成再評估；背景工作讓 goal 等待達 30 分鐘即觸發 check-in（列出運行中任務，要求 Claude 確認進度或修掉卡住的任務）；此後每次間隔加倍，最多 4 倍（預設 1 小 → 2 小時上限）；互動 session 中 check-in 可主動開回合送達，每個 goal 最多 3 次主動 check-in（v2.1.236+）；v2.1.246 前未設上限。{: .doc}
-- 成本：評估 token 另計；評估模型＝`ANTHROPIC_DEFAULT_HAIKU_MODEL`（注意：此變數同時影響 haiku alias、session title 等所有 small-fast 用途）；評估器走 session 目前 provider。{: .doc}
+- 成本：評估 token 另計；評估模型＝`OMMD_DEFAULT_HAIKU_MODEL`（注意：此變數同時影響 haiku alias、session title 等所有 small-fast 用途）；評估器走 session 目前 provider。{: .doc}
 - 需求：與 hooks 同樣的 workspace trust 規則；`disableAllHooks: true` 或 managed settings 的 `allowManagedHooksOnly` 時 `/goal` 不可用。{: .doc}
 - 與 auto mode 互補：auto mode 免逐工具確認單一回合內的工具呼叫；`/goal` 免逐回合催促；兩者可並用。{: .doc}
 
@@ -33,7 +33,7 @@
 - FR-091-11：`--resume`/`--continue`/picker 恢復 session 時必須還原未完成 goal（turn 計數與計時器歸零）；`-p` 模式可用且跑到完成為止。
 - FR-091-12：transcript 中每則評估 verdict 需可檢視（Ctrl+O 顯示理由）；狀態列/狀態區顯示 `◎ /goal active` 與時長。
 - FR-091-13：可用性閘：`disableAllHooks` 生效或 managed settings 設 `allowManagedHooksOnly` 時 `/goal` 不可用；workspace trust 未授予時不可用。
-- FR-091-14：評估成本可計量；`ANTHROPIC_DEFAULT_HAIKU_MODEL` 可覆寫評估模型（文件需註明此變數也影響其他 small-fast 用途）。
+- FR-091-14：評估成本可計量；`OMMD_DEFAULT_HAIKU_MODEL` 可覆寫評估模型（文件需註明此變數也影響其他 small-fast 用途）。
 
 # 非功能需求 (NFR)
 - NFR-091-01：評估不得阻塞使用者輸入超過一次模型呼叫的延遲；評估 token 必須單獨計量並在 `/goal` 狀態中顯示。
@@ -62,6 +62,6 @@
 M2 — 與 hooks/Stop hook 同批；是 oh-my-moda 目前（本會話即為手動 /goal 範式）最高價值的自動化原語之一。
 
 # 開放問題
-- ommd 若使用非 Anthropic provider（Mistral），評估器模型如何指定（`ANTHROPIC_DEFAULT_HAIKU_MODEL` 語義在非 Anthropic provider 下如何映射）？
+- ommd 若使用非 Anthropic provider（Mistral），評估器模型如何指定（`OMMD_DEFAULT_HAIKU_MODEL` 語義在非 Anthropic provider 下如何映射）？
 - goal 的「達成/失敗」記錄是否需要落盤到 `.ommd/goals.log` 以供報表？
 - check-in 的提示模板是否開放自訂？

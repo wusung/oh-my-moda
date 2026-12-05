@@ -6,7 +6,7 @@ use std::path::Path;
 
 fn ommd(sessions_dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.env("OMD_SESSIONS_DIR", sessions_dir);
+    cmd.env("OMMD_SESSIONS_DIR", sessions_dir);
     common::with_mock_env(&mut cmd);
     cmd
 }

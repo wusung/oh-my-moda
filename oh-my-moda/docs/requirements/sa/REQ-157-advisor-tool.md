@@ -109,7 +109,7 @@ Fable advisor 與 usage credits：
 Requirements：
 
 > "* **Provider**: the Anthropic API, Claude Platform on AWS, or Claude Models on Google Cloud (Anthropic managed), not Amazon Bedrock, Google Cloud's Agent Platform, or Microsoft Foundry. On Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed), the advisor requires Claude Code v2.1.300 or later.
-> * **LLM gateway**: through an LLM gateway configured with `ANTHROPIC_BASE_URL`, availability depends on whether the gateway forwards the request intact to the Anthropic API. If the gateway or its upstream doesn't recognize the advisor tool, see Automatic retry and error forwarding for how Claude Code responds.
+> * **LLM gateway**: through an LLM gateway configured with `OMMD_BASE_URL`, availability depends on whether the gateway forwards the request intact to the Anthropic API. If the gateway or its upstream doesn't recognize the advisor tool, see Automatic retry and error forwarding for how Claude Code responds.
 > * **Supported main model**: Fable, Opus 4.6 or later, Sonnet 4.6 or later, Haiku 4.5, or Haiku 5.5.
 > * **Feature-flag fetching**: unless you're on Claude Platform on AWS or Claude Models on Google Cloud (Anthropic managed), the advisor needs a feature flag fetched from Anthropic. A session with a variable that turns fetching off, such as `DISABLE_TELEMETRY`, doesn't have that flag."
 

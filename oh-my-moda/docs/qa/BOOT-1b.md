@@ -7,7 +7,7 @@
 | # | 項目 | 結果 | 證據 |
 |---|------|------|------|
 | 1 | 模型清單來源＝`GET {endpoint}/v1/models`（與聊天同一 base 與認證），解析 OpenAI 格式；不寫死 | ✅ | `anthropic.rs` `list_models()`（`models_url()` 處理 `/v1` 結尾 base）；mock 測試驗證；真實端點 smoke 印出 4 個模型（見 test-reports）；全倉 `rg "alpha-model"` 等僅出現在測試 |
-| 2a | `--model <NAME>`：本次呼叫覆寫，優先級 `--model` > settings `model.name` > `ANTHROPIC_MODEL` > claude settings env > `moda` | ✅ | `build_model(settings, model_override)`；`async_main` 入口以 `args.model` 驗證；print 兩處與 interactive 均傳 `args.model.as_deref()`；`boot_model` 同步覆寫 |
+| 2a | `--model <NAME>`：本次呼叫覆寫，優先級 `--model` > settings `model.name` > `OMMD_MODEL` > claude settings env > `moda` | ✅ | `build_model(settings, model_override)`；`async_main` 入口以 `args.model` 驗證；print 兩處與 interactive 均傳 `args.model.as_deref()`；`boot_model` 同步覆寫 |
 | 2b | `--list-models`：逐行印 model id，exit 0 | ✅ | `async_main` 頂部 `list_models` 分支；測試 `list_models_prints_endpoint_models`；真實端點 smoke exit=0 |
 | 2c | interactive `/model`：列出並標示目前；`/model <name>` 切換本 session 後續請求的模型 | ✅ | `interactive_loop` `/model` 分支（`main.rs`）：`* ` 標示當前、`Model switched to <name>`；切換後重建 `boot_model`；測試 `interactive_model_list_switch_and_use` 驗證後續請求 body 的 `model == "beta-model"` |
 | 3a | `--model`/未知模型：exit≠0、訊息含可用清單、不 panic、不送出 messages 請求 | ✅ | `validate_model_override`：驗證失敗 eprintln 清單 + exit(1)；測試 `print_with_unknown_model_fails_with_available_list`（含「未發出 /v1/messages」斷言）；真實端點 smoke exit=1 |

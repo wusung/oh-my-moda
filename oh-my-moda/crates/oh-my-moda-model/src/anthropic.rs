@@ -198,7 +198,8 @@ impl AnthropicModel {
     /// Create a new AnthropicModel.
     ///
     /// * `endpoint` - Base URL, e.g. `http://127.0.0.1:4000` (or with a trailing `/v1`).
-    /// * `api_key` - API key; falls back to `ANTHROPIC_AUTH_TOKEN` / `ANTHROPIC_API_KEY` / `MODA_API_KEY` env vars when `None`.
+    /// * `api_key` - API key; falls back to `OMMD_AUTH_TOKEN` / `OMMD_API_KEY` / `MODA_API_KEY` env vars when `None`
+    ///   (the settings layer additionally honors legacy `ANTHROPIC_*` names with a once-per-process warning).
     /// * `model` - Model name sent in the request body.
     pub fn new(endpoint: String, api_key: Option<String>, model: String) -> Self {
         Self {
@@ -244,7 +245,7 @@ impl AnthropicModel {
     pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
         let api_key = self.get_api_key().ok_or_else(|| {
             anyhow::anyhow!(
-                "no API key configured for model endpoint host {}: set model.api_key, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY",
+                "no API key configured for model endpoint host {}: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY",
                 self.host()
             )
         })?;
@@ -290,10 +291,27 @@ impl AnthropicModel {
     fn get_api_key(&self) -> Option<String> {
         self.api_key
             .clone()
-            .or_else(|| std::env::var("ANTHROPIC_AUTH_TOKEN").ok().filter(|v| !v.is_empty()))
-            .or_else(|| std::env::var("ANTHROPIC_API_KEY").ok().filter(|v| !v.is_empty()))
+            .or_else(|| std::env::var("OMMD_AUTH_TOKEN").ok().filter(|v| !v.is_empty()))
+            .or_else(|| std::env::var("OMMD_API_KEY").ok().filter(|v| !v.is_empty()))
+            .or_else(|| legacy_env("ANTHROPIC_AUTH_TOKEN"))
+            .or_else(|| legacy_env("ANTHROPIC_API_KEY"))
             .or_else(|| std::env::var("MODA_API_KEY").ok().filter(|v| !v.is_empty()))
     }
+}
+
+/// REQ-184：舊名 `ANTHROPIC_*` 後備（本 crate 不依賴 oh-my-moda-config，故就地實作；
+/// 每程序僅警告一次，訊息不含實際值）。新名與統一警告見 `oh_my_moda_config::env`。
+fn legacy_env(name: &str) -> Option<String> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static WARNED: AtomicBool = AtomicBool::new(false);
+    let value = std::env::var(name).ok().filter(|v| !v.is_empty())?;
+    if !WARNED.swap(true, Ordering::SeqCst) {
+        eprintln!(
+            "warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；\
+             請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）"
+        );
+    }
+    Some(value)
 }
 
 #[async_trait]
@@ -305,7 +323,7 @@ impl Model for AnthropicModel {
     ) -> Result<Generation, anyhow::Error> {
         let api_key = self.get_api_key().ok_or_else(|| {
             anyhow::anyhow!(
-                "no API key configured for model endpoint host {}: set model.api_key, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY",
+                "no API key configured for model endpoint host {}: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY",
                 self.host()
             )
         })?;
@@ -405,7 +423,7 @@ impl Model for AnthropicModel {
 
         let api_key = self.get_api_key().ok_or_else(|| {
             anyhow::anyhow!(
-                "no API key configured for model endpoint host {}: set model.api_key, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY",
+                "no API key configured for model endpoint host {}: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY",
                 self.host()
             )
         })?;

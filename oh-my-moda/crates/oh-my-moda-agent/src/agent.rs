@@ -318,7 +318,7 @@ impl Agent {
                 ));
             }
             injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
-            if std::env::var("OMD_DEBUG").as_deref() == Ok("1") {
+            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 let kept_tokens: u64 = outcome.kept.iter().map(crate::history::entry_tokens).sum();
                 let budget_label = if budget == u64::MAX {
                     "unlimited".to_string()

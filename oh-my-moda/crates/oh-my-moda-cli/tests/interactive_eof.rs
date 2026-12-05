@@ -23,7 +23,7 @@ fn isolated_sessions_dir(tag: &str) -> std::path::PathBuf {
             .map(|d| d.as_nanos())
             .unwrap_or(0)
     ));
-    std::fs::create_dir_all(&dir).expect("create isolated OMD_SESSIONS_DIR");
+    std::fs::create_dir_all(&dir).expect("create isolated OMMD_SESSIONS_DIR");
     dir
 }
 
@@ -51,7 +51,7 @@ fn interactive_eof_stdin_null_exits_zero() {
     let sessions_dir = isolated_sessions_dir("stdin-null");
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
-        .env("OMD_SESSIONS_DIR", &sessions_dir)
+        .env("OMMD_SESSIONS_DIR", &sessions_dir)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -74,7 +74,7 @@ fn interactive_eof_after_help_exits_zero() {
     let sessions_dir = isolated_sessions_dir("after-help");
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
-        .env("OMD_SESSIONS_DIR", &sessions_dir)
+        .env("OMMD_SESSIONS_DIR", &sessions_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

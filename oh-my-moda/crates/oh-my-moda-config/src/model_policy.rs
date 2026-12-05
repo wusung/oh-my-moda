@@ -7,8 +7,6 @@
 //! FR-175-10（與 REQ-174 的 FR-174-13 對接）：`filter_fallback_chain` 為獨立可測函式；
 //! fallback chain 解析路徑（SA-174）合入後於解析時呼叫，不合入也不影響本模組其他功能。
 
-use std::env;
-
 /// availableModelsMatch 的比對模式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MatchMode {
@@ -60,16 +58,14 @@ pub fn is_reserved_entry(s: &str) -> bool {
 /// 語意與 settings::resolve_model_alias 一致。
 pub fn resolve_alias_str(name: &str) -> String {
     let var = match name {
-        "opus" => Some("ANTHROPIC_DEFAULT_OPUS_MODEL"),
-        "sonnet" => Some("ANTHROPIC_DEFAULT_SONNET_MODEL"),
-        "haiku" => Some("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+        "opus" => Some("OMMD_DEFAULT_OPUS_MODEL"),
+        "sonnet" => Some("OMMD_DEFAULT_SONNET_MODEL"),
+        "haiku" => Some("OMMD_DEFAULT_HAIKU_MODEL"),
         _ => None,
     };
     match var {
-        Some(v) => match env::var(v) {
-            Ok(v) if !v.is_empty() => v,
-            _ => name.to_string(),
-        },
+        // 舊名 ANTHROPIC_DEFAULT_*_MODEL 後備由 crate::env::lookup_env 處理（REQ-184）
+        Some(v) => crate::env::lookup_env(v).unwrap_or_else(|| name.to_string()),
         None => name.to_string(),
     }
 }
