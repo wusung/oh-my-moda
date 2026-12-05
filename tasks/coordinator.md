@@ -54,10 +54,14 @@
 - **autocompact：** 由 `~/.local/bin/moda` 的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 設定，預設 150000，可用 `CLAUDE_MODA_AUTOCOMPACT` 覆寫。
 
 ## 4 監看與防護
-- **watchdog tab：** `wD:t2A`／pane `wD:p2H`，前景執行 `scripts/coordinator-watch.sh`，包含三部分：
-  - `watch-files.sh`：inotify 推送。
-  - `pump.sh`：事實驅動的推進器，每 120 秒。
+- **watchdog tab：** `wD:t2A`／pane `wD:p2H`，前景執行 `scripts/coordinator-watch.sh`。2026-12-05 起改為事件觸發：
+  - `event-watch.sh herdr`：訂閱 herdr `events.subscribe`。各角色 agent 變成 idle、done、blocked，tab 新增或關閉，pane 結束時觸發推進器；pane 組成改變時自動重新訂閱。
+  - `event-watch.sh files`：inotify 監看 git refs（main、develop、分支移動）與 `handoff/*.md`，有變動就觸發推進器。
+  - pump runner：收到觸發後去抖動 8 秒（`PUMP_DEBOUNCE`）再跑 `pump.sh`，同一時間只跑一個；600 秒（`PUMP_FALLBACK`）沒有事件也跑一次，處理時間型規則（批次等 30 分鐘、dev-N 空閒關 tab、冷卻）。
+  - `watch-files.sh`：固定路由推送（backlog→lead、REQ→pm）。
+  - `quota-watch.sh`：額度中斷恢復後通知各 tab。
   - `patrol.sh`：安全網，每 600 秒。
+  - 觸發紀錄：patrol.log 中的 `[event]` 行。
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。
 - **寫腳本：** 用 rg 時不要加 `-h`（那是 help）。
