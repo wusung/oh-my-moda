@@ -32,7 +32,7 @@
 - 要推翻使用者先前裁示的管理意圖。
 
 ## 2 收件與派工
-- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（platform 批次部署 PASS 後送：版本、changelog、下載方式；收到後轉告使用者）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
+- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（platform 批次部署 PASS 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
   - 交接單不放「通知 coordinator」這一步。
   - 要知道結果就核對事實：git、檔案、`docs/coordination/patrol.log`、交接單的 Reply 區。
   - 起因：2026-12-04 lead 把完工通知重送到 wD:p12 共 37 次。
