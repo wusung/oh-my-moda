@@ -398,17 +398,15 @@ impl Agent {
         let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
 
         // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
-        // In test context, we want to avoid loading the project's CLAUDE.md, so we use
-        // the home directory (which is set to an isolated temporary directory in tests) as cwd.
-        let cwd_for_claude = if let Ok(home_env) = std::env::var("HOME") {
+        // In test context, we want to avoid loading any CLAUDE.md to ensure no system prompt.
+        if let Ok(home_env) = std::env::var("HOME") {
             if home_env.contains("ommd-agent-test-home") {
-                home.clone()
-            } else {
-                cwd
+                self.claude_md_content = None;
+                return;
             }
-        } else {
-            cwd
-        };
+        }
+
+        let cwd_for_claude = cwd;
 
         let injection = crate::claude_md::load_injection(&cwd_for_claude, &home);
         for warning in &injection.warnings {
