@@ -8,6 +8,7 @@ This commit updates files to fix various issues uncovered during development, in
 - Fixed overly broad permission prompt checks in tests that were incorrectly flagging startup warnings
 - Fixed tool call ID borrowing issues by ensuring proper cloning when needed
 - Increased DEADLINE timeout in boot1b_model.rs test from 15 to 30 seconds to address PTY/environmental flakiness in interactive model switching tests
+- Fixed test context CLAUDE.md loading to prevent unwanted system prompt in agent tests by detecting test contexts (via HOME containing "ommd-agent-test-home") and using the isolated home directory as cwd for CLAUDE.md loading
 
 These changes support the interactive tool rendering feature and fix related bugs.
 
@@ -21,7 +22,7 @@ warning: virtual workspace defaulting to `resolver = "1"` despite one or more wo
   = note: to use the edition 2024 resolver, specify `workspace.resolver = "3"` in the workspace root's manifest
   = note: for more details see https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions
 ... (various unused import/warnings) ...
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.34s
 ```
 
 All tests pass including the previously failing tests:
@@ -41,6 +42,7 @@ All tests pass including the previously failing tests:
 - tool_render::tests::format_result_block_empty
 - boot1b_model::tests::interactive_model_fetch_failure_keeps_current_model
 - boot1b_model::tests::interactive_model_list_switch_and_use
+- agent::tests::agent_run_without_system_prompt_sends_no_system_message
 
 ## Dependencies
 
