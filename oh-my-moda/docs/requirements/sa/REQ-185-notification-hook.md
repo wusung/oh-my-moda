@@ -54,14 +54,14 @@ ommd 現況：hooks 僅支援 `PreToolUse`／`Stop`（`crates/oh-my-moda-hooks/s
 - AC-185-06：`-p`（非互動）模式與 `async` hook：`terminalSequence` 不寫出；`systemMessage` 不顯示。
 - AC-185-07：ommd 文件含 tmux `allow-passthrough`、screen 限制說明（grep 文件驗證）。
 
-# 開放問題（待 PM 裁決）
+# 開放問題（2026-12-05 全數裁決）
 
-- OQ-1：v1 觸發時機是否同步實作 `idle_prompt`（需新增「完成回應後 N 秒無輸入」計時器）？建議：v1 = `permission_prompt` + `idle_prompt`（後者計時器於回合結束後啟動、新輸入即清除）。
-- OQ-2：`elicitation_*` 型別是否 v1 納入（依賴 ommd MCP elicitation 支援度）？OQ-3：`auth_success`／`auth_storage_failure` 是否 v1 納入（ommd 目前是否有互動登入流程）？
-- OQ-4：`idle_prompt`／`permission_prompt` 的等待秒數是否可設（如 `OMD_NOTIFICATION_IDLE_SECS`）？CC 為固定 ~60/~6 秒；建議固定值對齊 CC、不開設定鍵（沿用「對標 Claude Code」原則）。
-- OQ-5：matcher regex 以 Rust `regex` crate 取代 JS `RegExp`（不支援 lookahead/lookbehind），文件化差異可否接受？建議：接受並文件化（ommd 無 JS regex 引擎）。
-- OQ-6：Notification hook 是否需支援 `OMD_CONFIG` 之外的 enterprise managed settings 來源（沿用 REQ-167 語意即可）？建議：沿用，不另訂。
-- OQ-7：`title` 欄位是否必填？CC 範例中選填（`title` 缺省時 hook 自訂）——建議選填、缺省由 hook 自行決定，與 CC 一致。
+- OQ-1【PM，已裁決 2026-12-05】：v1 同步實作 `idle_prompt`（計時器於回合結束後啟動、新輸入即清除）。v1 = `permission_prompt` + `idle_prompt`。
+- OQ-2【PM，已裁決 2026-12-05】：不納入（`elicitation_*` 等待 ommd MCP elicitation 支援度，另立 REQ）。OQ-3【PM，已裁決 2026-12-05】：不納入。
+- OQ-4【PM，已裁決 2026-12-05】：固定秒數對齊 CC（permission_prompt ~6s、idle_prompt ~60s），不新增 `OMD_NOTIFICATION_IDLE_SECS` 等設定鍵。
+- OQ-5【PM，已裁決 2026-12-05】：接受並文件化——matcher regex 以 Rust `regex` crate 實作（不支援 lookahead/lookbehind），與 JS `RegExp` 差異於文件載明。
+- OQ-6【PM，已裁決 2026-12-05】：沿用 REQ-167（`allowManagedHooksOnly` 等 managed hooks 語意），不另訂 `OMD_CONFIG` 之外的來源規則。
+- OQ-7【PM，已裁決 2026-12-05】：`title` 選填；缺省時由 hook 自行決定，與 CC 一致。
 
 # 相依
 
@@ -70,8 +70,9 @@ ommd 現況：hooks 僅支援 `PreToolUse`／`Stop`（`crates/oh-my-moda-hooks/s
 
 # 建議里程碑
 
-建議 M3（PM 裁決）；排在 hooks 基礎（REQ-004／REQ-030）之後。本 REQ 僅為規格，不構成實作授權；派工由 Lead 決定。
+M3（PM 2026-12-05 裁決；SA-185，佇列：SA-184 之後、SA-182 之前）；排在 hooks 基礎（REQ-004／REQ-030）之後。本 REQ 僅為規格，不構成實作授權；派工由 Lead 決定。
 
 # 變更紀錄
 
 - 2026-12-05：初版。來源：使用者指示「study Claude Code 功能，挑尚未有 REQ 的功能區」；Notification hook 與 `terminalSequence` 為既有總表未列、ommd 未實作之功能。CC 行為依 code.claude.com/docs/en/hooks（2026-12-05 讀取）：`Notification` 事件於 Claude Code 發通知時觸發，matcher 比對 notification_type（`permission_prompt`、`idle_prompt`、`auth_success`、`auth_storage_failure`、`elicitation_dialog`、`elicitation_url_dialog`、`elicitation_complete`、`elicitation_response`、`agent_needs_input`、`agent_completed`、`quota_auto_resume_fired`／`_stale`／`_disabled`（v2.1.234+）、`plugin_notification`）；輸入含 `message`、選填 `title`、`notification_type`；不可阻擋（exit code／stderr 忽略）；`systemMessage`／`continue` 丟棄；`terminalSequence`（OSC 0/1/2/9/99/777＋BEL，BEL 或 ST 結尾）由 CC 於互動 session 代為輸出，非互動／async 忽略，白名單外整體忽略。
+- 2026-12-05（修訂）：PM 採用並登錄 backlog 為 SA-185（M3，佇列：SA-184 之後、SA-182 之前）。OQ 全數裁決回填：OQ-1 v1 = `permission_prompt` + `idle_prompt`（固定秒數，計時器於回合結束後啟動、新輸入即清除）；OQ-2／OQ-3 不納入（`elicitation_*`／`auth_*` 另議）；OQ-4 固定秒數對齊 CC，不新增設定鍵；OQ-5 Rust `regex` crate，文件化與 JS `RegExp` 差異；OQ-6 沿用 REQ-167 managed hooks 語意；OQ-7 `title` 選填。
