@@ -36,7 +36,7 @@
 豁免來源（`allowManagedPermissionRulesOnly` 不影響之市集外掛 `allowed-tools`；plugins/org.md，2026-12-05 讀取）：
 - 「Marketplaces in your managed settings: declared in `extraKnownMarketplaces`, or matched by a `strictKnownMarketplaces` entry other than a `hostPattern` or `pathPattern` entry. Entries an embedding host supplies as parent settings don't count」
 - 「Your organization's claude.ai marketplaces … It counts when the developer is signed in to that organization, with or without an `extraKnownMarketplaces` entry. A marketplace of a member's own uploads doesn't count」（ommd 無 claude.ai 整合，本條對 ommd 不適用）
-- 「Anthropic: built-in plugins, and an official marketplace registered from Anthropic's GitHub organization with no `ref` or `path` field. In cloud sessions, synced plugins that claude.ai marks as official count too」
+- 「Anthropic: built-in plugins, and an official marketplace registered from Anthropic's GitHub organization with no `ref` or `path` field. In cloud sessions, synced plugins that claude.ai marks as official count too」（CC 原文；PM 裁決 SA-165 OQ-2：ommd 不採用本豁免——無官方市集概念，見 FR-165-12 與裁決紀錄）
 - 「Session-only plugins (e.g. `--plugin-dir`) … apart from the Claude Desktop and `anthropic-skills` cases」（ommd 無 Desktop 宿主路徑，本條部分不適用；`--plugin-dir` 受 FR-164-16 `disableSideloadFlags` 管轄）
 
 # ommd 現況（2026-12-05 實測）
@@ -44,7 +44,7 @@
 - `rg -i 'strictPluginOnlyCustomization|allowManagedPermissionRulesOnly|allowManagedHooksOnly|allowManagedMcpServersOnly' crates/ scripts/` → 零命中（2026-12-05 實測）。
 - skills／agents／hooks／MCP 載入路徑存在（`crates/oh-my-moda-agent/src/skills.rs`、`crates/oh-my-moda-agent/src/plugin.rs`、`slash_commands.rs`），但無任何 surface 封鎖機制、無 `allowed-tools` frontmatter 處理（`rg -i 'allowed.tools|allowedTools' crates/` → 零命中）。
 - 前置 REQ：REQ-153（權限模型；managed 規則合併語意 FR-153-10）、REQ-164（市集政策；exemption 判定依賴其 `extraKnownMarketplaces`／`strictKnownMarketplaces`）、REQ-118（managed hooks 載入失敗警告）、REQ-116（規則驗證）、REQ-070（allowed-tools 工具白名單）。結論：全新政策面，可複用既有 managed settings 載入／fail-closed 機制。
-- ommd 無 claude.ai 帳戶整合、無 Desktop 宿主、無 embedding parent settings 通道（除非未來 Agent SDK managedSettings 嵌入，見 OQ-3）；claude.ai 同步 skills／市集、claude.ai connector skills、Desktop `@inline` session 豁免皆不適用。
+- ommd 無 claude.ai 帳戶整合、無 Desktop 宿主、無 embedding parent settings 通道（FR-165-10 文件化規格、本期不實作，見裁決紀錄 OQ-3）；claude.ai 同步 skills／市集、claude.ai connector skills、Desktop `@inline` session 豁免皆不適用。
 
 # 使用者故事
 作為組織管理員，我希望在 managed settings 宣告 `strictPluginOnlyCustomization`，使全組織 ommd 只載入受管／受信來源的 skills、agents、hooks、MCP，杜絕開發者從 `~/.claude` 或專案目錄塞入未審核的行為改變來源；
@@ -65,12 +65,12 @@
 
 ## B. `allowManagedPermissionRulesOnly` 語意
 - FR-165-09：managed 設 `allowManagedPermissionRulesOnly: true` 時，ommd 忽略 user／project／local／`--settings` 檔之 `permissions.allow`、`permissions.ask`、`permissions.deny` 規則，並忽略 `--allowedTools`；permission prompt 不再顯示 always-allow 選項，且不再儲存新規則。managed 規則、`--disallowedTools`、當前 session 的 deny／ask 規則照常生效（含 session 中途 reload 之後）。
-- FR-165-10（embedding host）：若 ommd 由 embedding host（Agent SDK `managedSettings`）帶入 parent settings，視同 managed 層：其 `allow` 規則與 `additionalDirectories` 丟棄、`deny`／`ask` 保留（`Read`／`Edit` 且 pattern 以 `!` 開頭者除外）。ommd 獨立 CLI 無此通路時本條為 no-op，文件註明。
+- FR-165-10（embedding host，**文件化規格、本期不實作、不列入 AC**；PM 裁決 SA-165 OQ-3）：若 ommd 由 embedding host（Agent SDK `managedSettings`）帶入 parent settings，視同 managed 層：其 `allow` 規則與 `additionalDirectories` 丟棄、`deny`／`ask` 保留（`Read`／`Edit` 且 pattern 以 `!` 開頭者除外）。ommd 獨立 CLI 無此通路，本期不實作、不驗收；規格保留，待 moda 平台提出 SDK 嵌入需求時另案裁決（連同實作與驗收）。
 - FR-165-11（`allowed-tools` frontmatter）：設此 key 時，ommd 忽略下列來源之 skills／commands 之 `allowed-tools` frontmatter：(a) 專案 `.claude/`；(b) `~/.claude/skills/`、`~/.claude/commands/`；(c) `--add-dir` 目錄；(d) skills-directory 外掛（含 `.claude-plugin/plugin.json` 者）；(e) 市集安裝／同步之外掛，**除豁免來源**（FR-165-12）。ommd 無 claude.ai，「synced from claude.ai」與 Desktop `@inline` session 分支不適用——文件明示。
 - FR-165-12（豁免來源）：下列市集外掛之 `allowed-tools` 不受 FR-165-11(e) 影響：
   a. 於 managed `extraKnownMarketplaces` 宣告之市集，或被 `strictKnownMarketplaces` 匹配之市集——但 `hostPattern`／`pathPattern` 條目**不**構成豁免（比對範圍過寬）；
-  b. Anthropic 官方市集（以 managed 層註冊、無 `ref`／`path` 者）——若 ommd 提供官方市集概念（見 OQ-4）；
   c. embedding host parent settings 提供之條目**不**構成豁免。
+  （原 (b)「Anthropic 官方市集豁免」依 PM 裁決 SA-165 OQ-2 刪除：ommd 無官方市集概念；`claude-plugins-official` 在 ommd 不享任何豁免（SA-164 OQ-1）；未來 moda 平台建立官方市集機制再另案裁決。）
   豁免僅及 `allowed-tools`；外掛其餘行為仍受 REQ-164 政策約束。`disallowed-tools` frontmatter 一律生效，不受本 FR 影響。managed settings 與 bundled skills 之 `allowed-tools` 一律保留。skills-directory 外掛不在豁免之列（FR-165-11(d)）。
 - FR-165-13（與 REQ-153 介接）：本 REQ 實作前，managed 市集外掛 `allowed-tools` 依 REQ-153 既有語意（不預設免除）；本 REQ 實作後，依 FR-165-11/12 判定。deny→ask→allow 求值順序、跨層 deny 優先（REQ-153 FR-153-04/10）不變；本 REQ 只縮小「非豁免來源之 allow」生效範圍，不改變求值順序。
 - FR-165-14（MCP 邊界）：本 REQ 不設 MCP allowlist；managed MCP 白名單為 `allowManagedMcpServersOnly` 之範圍（另立或既有 REQ 決定，見〈相關但不在本 REQ 範圍〉）。
@@ -111,20 +111,19 @@
 - crates/oh-my-moda-config（managed settings 載入／fail-closed）、crates/oh-my-moda-agent（skills／hooks／permissions 載入路徑）
 
 # 相關但不在本 REQ 範圍
-- `allowManagedHooksOnly`：hooks 執行面的 managed 限定（與 REQ-118 呈現面互補；與 REQ-164 `disableCommandPluginSources` 之繼承關係）。是否立 REQ 由 PM 另裁；本 REQ 不定義。
+- `allowManagedHooksOnly`：hooks 執行面的 managed 限定（與 REQ-118 呈現面互補；與 REQ-164 `disableCommandPluginSources` 之繼承關係）。PM 裁決 SA-165 OQ-4：不併入本 REQ、本批不立案；列為下一批巡檢候選 REQ（與 REQ-166 SEED_DIR 同批），承接 user/project settings hooks 全域停用之獨立語意。
 - `allowManagedMcpServersOnly`：managed MCP allowlist 唯一來源；`managed-mcp.json`／`managedMcpServers` 之載入語意。不在本 REQ。
 - claude.ai 相關豁免與語意（synced skills、claude.ai 組織市集、Desktop `@inline` session）：ommd 無 claude.ai 整合，明示不適用。
 - `managedSourcesBehavior: "merge"`：REQ-164 OQ-5 已裁決不實作。
 - REQ-153 之求值順序與模式矩陣不變；本 REQ 不改動模式語意。
 
-# 開放問題（待 PM 裁決）
-- OQ-1（PM 裁決）：兩鍵失敗時之降級——FR-165-01/NFR-165-05 採 fail-closed（整體 managed settings 不套用）；是否可接受，或僅降級該鍵？建議維持 fail-closed（與 FR-164-10 一致）。
-- OQ-2（PM 裁決）：Anthropic 官方市集豁免（FR-165-12b）——ommd 是否提供官方市集概念？若無，刪除該豁免條目、僅保留 managed 宣告與 strictKnownMarketplaces 匹配兩類。
-- OQ-3（PM 裁決）：embedding host（Agent SDK `managedSettings`）parent settings 語意（FR-165-10）是否納入本期；ommd 獨立 CLI 無此通路時是否僅文件化。
-- OQ-4（PM 裁決）：`allowManagedHooksOnly` 是否同批立 REQ（本 REQ 完成後 hooks 面仍可由 user/project hooks 執行，除非該 key 亦鎖定；CC 對兩 key 分開設計）。
+# 裁決紀錄（2026-12-05，PM 裁決 SA-165；取代原「開放問題」章節）
+- 背景：SA-164 OQ-2 裁決「`strictPluginOnlyCustomization`／`allowManagedPermissionRulesOnly` 不併入 REQ-164，另立 REQ，由 SA 於下一批 SA 巡檢批次提出」；本 REQ 即該另立項（2026-12-05 提出）。PM 已登錄 backlog：SA-165（Source=sa、M3、Medium、Work Stream=lead、Status=Pending）；依賴 REQ-164（FR-164-10 fail-closed 模式、FR-164-16；豁免判定依賴 `extraKnownMarketplaces`／`strictKnownMarketplaces` 語意）。
+- OQ-1（fail-closed vs 降級該鍵）：採 fail-closed，維持 FR-165-01／NFR-165-05 現狀；理由——managed-only 政策鍵 fail-open 使保證形同虛設，與 REQ-164 FR-164-10、REQ-153 FR-153-12 同旨；warnings-then-continue 不被接受。
+- OQ-2（官方市集豁免）：刪除 FR-165-12(b)。ommd 無官方市集概念（moda 平台非 Anthropic 市集；`claude-plugins-official` 在 ommd 不享任何豁免，見 SA-164 OQ-1）；「managed 層註冊、無 `ref`／`path`」並非 ommd 可辨識的優待通道。`allowed-tools` 豁免僅保留 (a)（managed `extraKnownMarketplaces` 宣告，或 `strictKnownMarketplaces` 非 `hostPattern`／`pathPattern` 條目匹配）與 (c)（embedding host parent settings 不構成豁免）。未來若 moda 平台建立官方市集機制，再另案裁決。
+- OQ-3（embedding host／Agent SDK `managedSettings` parent settings）：FR-165-10 本期僅文件化、不實作、不列入 AC；ommd 獨立 CLI 無此通路、無法黑箱驗收；規格保留，待 moda 平台提出 SDK 嵌入需求時另案裁決（連同實作與驗收）。本 REQ 無任何 AC 涵蓋 FR-165-10；驗收以「文件存在且標註未實作」為準。
+- OQ-4（`allowManagedHooksOnly`）：不併入本 REQ、本批不立案；列為 SA 下一批巡檢候選 REQ（與 REQ-166 `CLAUDE_CODE_PLUGIN_SEED_DIR` 同批）；本 REQ 的 hooks 面鎖定（FR-165-04）與 frontmatter hooks 降級（FR-165-07）已涵蓋部分缺口，殘餘缺口（user/project settings hooks 全域停用的獨立語意）由該 REQ 承接。
+- 紅線（不變）：FR-164 紅線全面沿用——fail-closed（NFR-165-05）、ReDoS（NFR-165-02）、錯誤訊息含來源識別（NFR-165-03）、純本機計算（FR-165-08）、無使用者可寫等效政策鍵（NFR-165-04）；REQ-153 求值順序與跨層 deny 優先不變（FR-165-13）。claude.ai／Desktop `@inline`／同步 skills 語意不適用。
 
-# 里程碑（建議，待 PM 裁決）
-M3（外掛／權限政策面；建議與 REQ-164 同批或其後）。派工前置：PM 裁決本 REQ；無其他前置。
-
-# 裁決紀錄
-（待 PM 裁決；前置背景：SA-164 OQ-2 裁決「另立 REQ，由 SA 於下一批 SA 巡檢批次提出」——本 REQ 即該另立項，2026-12-05 提出，SA 巡檢批次產出。）
+# 里程碑
+M3（PM 裁決 SA-165：backlog SA-165，M3／Medium／lead／Pending；與 REQ-164 同批或其後；依賴 REQ-164）。派工前置：(1) 本修訂合入 main（已完成）；(2) Lead 排程，且 REQ-164 先行或同批。SA-164 OQ-2 之「REQ-153 語意至本 REQ 完成前不變」續適用。
