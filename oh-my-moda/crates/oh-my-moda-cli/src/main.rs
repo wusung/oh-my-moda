@@ -353,15 +353,15 @@ fn validate_worktree_name(name: &str) -> Result<(), String> {
 }
 
 /// NFR-056-02: validate `--name` before any session-store access.
-/// Rejects empty/whitespace-only names and names longer than 128 Unicode
+/// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
 fn validate_session_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("--name must not be empty".to_string());
     }
     let len = name.chars().count();
-    if len > 128 {
-        return Err(format!("--name is too long ({} characters, max 128)", len));
+    if len > 300 {
+        return Err(format!("--name is too long ({} characters, max 300)", len));
     }
     Ok(())
 }
@@ -1809,15 +1809,15 @@ mod tests {
 
     #[test]
     fn validate_session_name_length_boundary() {
-        let ok_128 = "a".repeat(128);
-        let too_long = "a".repeat(129);
-        assert!(validate_session_name(&ok_128).is_ok());
+        let ok_300 = "a".repeat(300);
+        let too_long = "a".repeat(301);
+        assert!(validate_session_name(&ok_300).is_ok());
         let err = validate_session_name(&too_long).unwrap_err();
-        assert!(err.contains("129"), "error should contain actual length: {}", err);
-        assert!(err.contains("128"), "error should contain the limit: {}", err);
+        assert!(err.contains("301"), "error should contain actual length: {}", err);
+        assert!(err.contains("300"), "error should contain the limit: {}", err);
         // Multibyte chars count as chars, not bytes.
-        let ok_mb = "字".repeat(128);
-        let too_long_mb = "字".repeat(129);
+        let ok_mb = "字".repeat(300);
+        let too_long_mb = "字".repeat(301);
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
