@@ -117,9 +117,40 @@ where
     match ModelRepr::deserialize(deserializer)? {
         ModelRepr::String(name) => Ok(ModelSettings {
             name,
+            from_bare_string: true,
             ..ModelSettings::default()
         }),
         ModelRepr::Object(settings) => Ok(settings),
+    }
+}
+
+/// Claude Code parity（裁決 BOOT-3-redo 選項 A）：字串形式的 `model`
+/// 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）時，依序改用
+/// `ANTHROPIC_DEFAULT_OPUS_MODEL`／`ANTHROPIC_DEFAULT_SONNET_MODEL`／`ANTHROPIC_DEFAULT_HAIKU_MODEL`。
+/// 對應 env 未設或為空字串時保留原字面值並於 stderr 印一行警告（含變數名），不報錯、不自創 fallback。
+/// 物件形式、其他任何字串、以及 `opus `／`Opus` 等不完全相符者，一律原樣通過。
+fn resolve_model_alias(model: &ModelSettings) -> String {
+    if !model.from_bare_string {
+        return model.name.clone();
+    }
+    let var = match model.name.as_str() {
+        "opus" => Some("ANTHROPIC_DEFAULT_OPUS_MODEL"),
+        "sonnet" => Some("ANTHROPIC_DEFAULT_SONNET_MODEL"),
+        "haiku" => Some("ANTHROPIC_DEFAULT_HAIKU_MODEL"),
+        _ => None,
+    };
+    let Some(var) = var else {
+        return model.name.clone();
+    };
+    match env::var(var) {
+        Ok(v) if !v.is_empty() => v,
+        _ => {
+            eprintln!(
+                "warning: settings model \"{}\" 是內建別名，但環境變數 {var} 未設定；以原字面值送出",
+                model.name
+            );
+            model.name.clone()
+        }
     }
 }
 
@@ -131,6 +162,11 @@ pub struct ModelSettings {
     pub endpoint: String,
     /// API key for the model service. If empty, we read from environment variable MODA_API_KEY.
     pub api_key: String,
+    /// True when deserialized from a bare string (`"model": "opus"`).
+    /// Only bare strings participate in alias resolution (裁決 BOOT-3-redo：
+    /// 物件形式 `{name: ...}` 不解析 alias)。
+    #[serde(skip)]
+    pub from_bare_string: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -616,7 +652,7 @@ impl Settings {
     /// `~/.claude/settings.json` `env`) → `"moda"`.
     pub fn model_name(&self) -> String {
         if !self.model.name.is_empty() {
-            return self.model.name.clone();
+            return resolve_model_alias(&self.model);
         }
         env_or_claude("ANTHROPIC_MODEL").unwrap_or_else(|| "moda".to_string())
     }
@@ -881,6 +917,84 @@ mod tests {
         let stop = settings.hooks.hooks.get("Stop").expect("Stop present");
         assert_eq!(stop[0].matcher, "*");
         assert_eq!(stop[0].hooks[0].command, "echo stop");
+    }
+
+    fn set_env_var(key: &str, value: Option<&str>) -> Option<String> {
+        let saved = env::var(key).ok();
+        unsafe {
+            match value {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+        saved
+    }
+
+    fn restore_env_var(key: &str, saved: Option<String>) {
+        unsafe {
+            match saved {
+                Some(v) => std::env::set_var(key, v),
+                None => std::env::remove_var(key),
+            }
+        }
+    }
+
+    #[test]
+    fn alias_opus_sonnet_haiku_resolve_from_env() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut saved = [
+            set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id")),
+            set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", Some("test-sonnet-id")),
+            set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", Some("test-haiku-id")),
+        ];
+        for (alias, var) in [("opus", "test-opus-id"), ("sonnet", "test-sonnet-id"), ("haiku", "test-haiku-id")] {
+            let json = format!(r#"{{"model": "{alias}"}}"#);
+            let settings: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(settings.model_name(), var, "alias {alias} should resolve from env");
+        }
+        restore_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", std::mem::take(&mut saved[0]));
+        restore_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", std::mem::take(&mut saved[1]));
+        restore_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", std::mem::take(&mut saved[2]));
+    }
+
+    #[test]
+    fn alias_without_env_falls_back_to_literal() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let saved = [
+            set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", None),
+            set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", None),
+            set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", None),
+        ];
+        for alias in ["opus", "sonnet", "haiku"] {
+            let json = format!(r#"{{"model": "{alias}"}}"#);
+            let settings: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(settings.model_name(), alias, "alias {alias} without env must stay literal");
+        }
+        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved[0].clone().as_deref());
+        set_env_var("ANTHROPIC_DEFAULT_SONNET_MODEL", saved[1].clone().as_deref());
+        set_env_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", saved[2].clone().as_deref());
+    }
+
+    #[test]
+    fn alias_not_applied_to_object_form() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let saved = set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
+        let settings: Settings =
+            serde_json::from_str(r#"{"model": {"name": "opus", "endpoint": "", "api_key": ""}}"#).unwrap();
+        assert_eq!(settings.model_name(), "opus");
+        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved.as_deref());
+    }
+
+    #[test]
+    fn alias_requires_exact_lowercase_match() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let saved = set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", Some("test-opus-id"));
+        for name in ["Opus", "opus ", " opus", "OPUS", "opusplan"] {
+            let json = format!(r#"{{"model": {name:?}}}"#);
+            let settings: Settings = serde_json::from_str(&json).unwrap();
+            assert_eq!(settings.model_name(), name, "{name:?} must not be treated as alias");
+        }
+        set_env_var("ANTHROPIC_DEFAULT_OPUS_MODEL", saved.as_deref());
     }
 
     #[test]
