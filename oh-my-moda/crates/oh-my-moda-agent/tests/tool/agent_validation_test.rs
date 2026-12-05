@@ -98,3 +98,72 @@ fn test_validate_args_valid() {
     });
     assert!(tool.validate_args(&args).is_ok());
 }
+
+// REQ-175 FR-175-11／AC-175-11：subagent 的 model 參數受 availableModels 約束；
+// 違規 → 拒絕 spawn，錯誤含允許清單；未注入 settings 時維持既有行為。
+#[test]
+fn test_validate_args_subagent_model_rejected_by_policy() {
+    use oh_my_moda_config::model_policy::{MatchMode, ModelPolicy};
+    use oh_my_moda_config::settings::Settings;
+    use std::sync::Arc;
+
+    // 固定別名解析結果（= 字面值），避免外部 ANTHROPIC_DEFAULT_*_MODEL 影響判定；
+    // 結束時還原。
+    struct AliasEnvGuard(Vec<(&'static str, Option<String>)>);
+    impl Drop for AliasEnvGuard {
+        fn drop(&mut self) {
+            for (k, v) in &self.0 {
+                unsafe {
+                    match v {
+                        Some(v) => std::env::set_var(k, v),
+                        None => std::env::remove_var(k),
+                    }
+                }
+            }
+        }
+    }
+    let alias_vars = [
+        "ANTHROPIC_DEFAULT_OPUS_MODEL",
+        "ANTHROPIC_DEFAULT_SONNET_MODEL",
+        "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    ];
+    let saved: Vec<(&'static str, Option<String>)> = alias_vars
+        .iter()
+        .map(|k| (*k, std::env::var(k).ok()))
+        .collect();
+    unsafe {
+        std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", "opus");
+        std::env::set_var("ANTHROPIC_DEFAULT_SONNET_MODEL", "sonnet");
+        std::env::set_var("ANTHROPIC_DEFAULT_HAIKU_MODEL", "haiku");
+    }
+    let _guard = AliasEnvGuard(saved);
+
+    let mut settings = Settings::default();
+    settings.model_policy = ModelPolicy {
+        available: Some(vec!["sonnet".to_string()]),
+        denied: vec![],
+        match_mode: MatchMode::Prefix,
+        enforce: false,
+    };
+    let tool = AgentTool::with_settings(Arc::new(settings));
+
+    let denied = json!({
+        "description": "Test",
+        "prompt": "Test prompt",
+        "model": "opus"
+    });
+    let err = tool.validate_args(&denied).unwrap_err();
+    assert!(err.contains("opus"), "error should name the rejected model: {err}");
+    assert!(err.contains("sonnet"), "error should contain the allowed list: {err}");
+
+    let allowed = json!({
+        "description": "Test",
+        "prompt": "Test prompt",
+        "model": "sonnet"
+    });
+    assert!(tool.validate_args(&allowed).is_ok());
+
+    // 未注入 settings 時（如純驗證路徑），維持既有列舉校驗行為。
+    let bare = AgentTool::new();
+    assert!(bare.validate_args(&denied).is_ok());
+}

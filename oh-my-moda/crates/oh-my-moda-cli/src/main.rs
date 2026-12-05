@@ -765,6 +765,12 @@ fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool)
         eprintln!("{line}");
     }
     let mut settings = report.settings;
+    // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
+    // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
+    if let Some(msg) = settings.startup_model_error() {
+        eprintln!("ommd: {msg}");
+        std::process::exit(1);
+    }
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
@@ -1059,6 +1065,13 @@ async fn async_main(args: Args) {
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {
         let settings = load_settings(args.permission_prompts, args.safe_mode);
+        // REQ-175 FR-175-08(a)：--model 不合規 → 拒絕啟動（fail-closed）。
+        if !settings.model_allowed(requested) {
+            if let Some(msg) = settings.model_reject_message(requested) {
+                eprintln!("ommd: {msg}");
+            }
+            std::process::exit(1);
+        }
         validate_model_override(&settings, requested).await;
     }
     // NFR-056-02: validate --name before any session-store read/write.
@@ -2302,8 +2315,16 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
 
         // BOOT-1b: /model lists the endpoint's models (marking the current
         // one) or switches the session model for subsequent requests.
+        // REQ-175: listing filters out disallowed models; switching to a
+        // disallowed model is rejected and the current model is kept.
         if input == "/model" || input.starts_with("/model ") {
             let requested = input["/model".len()..].trim();
+            if !requested.is_empty() && !settings.model_allowed(requested) {
+                if let Some(msg) = settings.model_reject_message(requested) {
+                    eprintln!("ommd: {msg}");
+                }
+                continue;
+            }
             let probe = AnthropicModel::new(
                 settings.model_endpoint_or_default(),
                 settings.model_api_key(),
@@ -2315,12 +2336,20 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                         if models.is_empty() {
                             println!("The endpoint returned an empty model list.");
                         } else {
-                            println!("Available models (* = current):");
-                            for m in &models {
-                                if *m == current_model {
-                                    println!("* {}", m);
-                                } else {
-                                    println!("  {}", m);
+                            let visible: Vec<&String> = models
+                                .iter()
+                                .filter(|m| settings.model_allowed(m))
+                                .collect();
+                            if visible.is_empty() {
+                                println!("No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels).");
+                            } else {
+                                println!("Available models (* = current):");
+                                for m in visible {
+                                    if m.as_str() == current_model.as_str() {
+                                        println!("* {}", m);
+                                    } else {
+                                        println!("  {}", m);
+                                    }
                                 }
                             }
                         }
@@ -2330,14 +2359,20 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                             Arc::new(build_model(&settings, Some(requested)));
                         println!("Model switched to {}", requested);
                     } else {
+                        // requested passed the policy gate above, so the
+                        // failure is "not at this endpoint", not a policy deny.
                         eprintln!(
                             "ommd: model '{}' is not available at this endpoint. Available models:",
                             requested
                         );
-                        if models.is_empty() {
-                            eprintln!("  (the endpoint returned an empty model list)");
+                        let visible: Vec<&String> = models
+                            .iter()
+                            .filter(|m| settings.model_allowed(m))
+                            .collect();
+                        if visible.is_empty() {
+                            eprintln!("  (no allowed models at this endpoint)");
                         } else {
-                            for m in &models {
+                            for m in visible {
                                 eprintln!("  {}", m);
                             }
                         }
