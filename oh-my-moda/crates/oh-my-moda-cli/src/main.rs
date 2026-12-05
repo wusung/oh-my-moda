@@ -1,4 +1,4 @@
-use clap::{Parser, CommandFactory};
+use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::session::SessionCommands;
@@ -16,7 +16,7 @@ use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
-use std::io::{self, Read, Write};
+use std::io::{self, IsTerminal, Read, Write};
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -164,7 +164,7 @@ enum SubagentCommands {
 }
 
 #[derive(Debug, clap::Parser)]
-#[command(author, version, about, long_about = None, disable_version_flag = true)]
+#[command(bin_name = "ommd", author, version, about, long_about = None, disable_version_flag = true)]
 pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
@@ -188,7 +188,7 @@ pub struct Args {
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
 
-    /// Run in interactive mode
+    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     interactive: bool,
 
@@ -203,6 +203,10 @@ pub struct Args {
     /// List model ids offered by the configured endpoint, one per line, then exit
     #[arg(long, action = clap::ArgAction::SetTrue)]
     list_models: bool,
+
+    /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
+    #[arg(value_name = "PROMPT", num_args = 0..)]
+    prompt: Vec<String>,
 
     /// Append custom text to the system prompt
     #[arg(long)]
@@ -1410,12 +1414,6 @@ async fn async_main(args: Args) {
                     }
                 }
             }
-            if args.disable_slash_commands {
-                if args.interactive {
-                    eprintln!("Error: slash commands are disabled");
-                    std::process::exit(2);
-                }
-            }
             if args.startup_download {
                 if let Err(e) = download_startup_file().await {
                     eprintln!("Startup download failed: {}", e);
@@ -1452,7 +1450,31 @@ async fn async_main(args: Args) {
                         std::process::exit(1);
                     }
                 }
-            } else if args.interactive {
+            } else {
+                // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
+                // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
+                // `--interactive` is a deprecated alias for this default behaviour.
+                if args.disable_slash_commands {
+                    eprintln!("Error: slash commands are disabled");
+                    std::process::exit(2);
+                }
+                // Handle --replay-user-messages for non-interactive mode
+                if args.replay_user_messages {
+                    // Read all from stdin and replay to stdout
+                    let mut input = String::new();
+                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
+                        print!("{}", input);
+                    }
+                }
+                let initial_prompt: Option<String> = {
+                    let joined = args.prompt.join(" ");
+                    let trimmed = joined.trim();
+                    if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+                };
+                if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
+                    eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
+                    std::process::exit(2);
+                }
                 // Interactive mode with slash-command support (REQ-003/REQ-007).
                 // Only touch the session store when --name is given (REQ-056):
                 // without --name (and without --session-id), interactive mode must not
@@ -1489,35 +1511,7 @@ async fn async_main(args: Args) {
                         }
                     }
                 }
-                interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config).await;
-            } else {
-                // Handle --replay-user-messages for non-interactive mode
-                if args.replay_user_messages {
-                    // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
-                    }
-                }
-
-                if let Some(text) = args.print {
-                    // Unreachable (handled above); kept for parity with the --print branch.
-                    let print_settings = load_settings(args.permission_prompts, args.safe_mode);
-                    let model = build_model(&print_settings, args.model.as_deref());
-                    match model.generate(&text, None).await {
-                        Ok(response) => {
-                            println!("{}", response.text);
-                            std::process::exit(0);
-                        }
-                        Err(e) => {
-                            eprintln!("ommd: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                } else {
-                    println!("Hello, moda!");
-                    let _ = Args::command().print_help();
-                }
+                interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt).await;
             }
         }
         Some(Commands::Instance(instance_cmd)) => {
@@ -1550,7 +1544,9 @@ async fn async_main(args: Args) {
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
 /// (downloaded in the `None` branch so failure exits before entering the UI).
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
-async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool) {
+/// `initial_prompt`: positional prompt from the command line; delivered as the first
+/// user message of the interactive session (as if typed), then the session continues.
+async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>) {
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
     if !args.file.is_empty() {
@@ -1637,6 +1633,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         agent.clone(),
     );
 
+    let mut pending_prompt = initial_prompt;
     loop {
         // Show prompt suggestions if enabled
         if agent.lock().unwrap().prompt_suggestions {
@@ -1656,19 +1653,25 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         io::stdout().flush().unwrap();
 
         let mut input = String::new();
-        let read_result = io::stdin().read_line(&mut input);
-        match read_result {
-            Ok(0) => {
-                // EOF: exit the loop
-                println!("Goodbye!");
-                break;
+        if let Some(q) = pending_prompt.take() {
+            // First iteration: deliver the positional prompt as if the user typed it.
+            println!("{q}");
+            input = format!("{q}\n");
+        } else {
+            let read_result = io::stdin().read_line(&mut input);
+            match read_result {
+                Ok(0) => {
+                    // EOF: exit the loop
+                    println!("Goodbye!");
+                    break;
+                }
+                Err(e) => {
+                    // Read error: print message and exit with non-zero code
+                    eprintln!("Error reading input: {}", e);
+                    std::process::exit(1);
+                }
+                _ => {}
             }
-            Err(e) => {
-                // Read error: print message and exit with non-zero code
-                eprintln!("Error reading input: {}", e);
-                std::process::exit(1);
-            }
-            _ => {}
         }
 
         let input = input.trim();
