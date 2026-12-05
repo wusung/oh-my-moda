@@ -19,3 +19,9 @@
 - 部署後 swe-ommd 會由 swe-ommd-reload.sh 自動換版。
 
 **Notes：** 不要載入任何 skill；不用通知 coordinator；不再問使用者。
+
+## 補充：Claude Code 既有機制（coordinator 2026-12-06 查 `claude --help`，Claude Code 2.1.337）
+- `--tools <tools...>`：「Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")」——直接決定送給模型的內建工具組。
+- `--disallowedTools <tools...>`（及 settings `permissions.deny`）：拒絕指定工具（例 `Edit`、`Bash(git *)`）。
+- `--allowedTools`：只免核准，不移除工具。
+- 建議（細節由 SA／Lead 決定）：沿用 Claude Code 的 `--tools` 語意與名稱，不另創參數；與 Claude Code 唯一差異是**預設值**（ommd 預設等同 `--tools "Bash"`＋非重疊工具，`--tools default` 開回全部專用工具）。這樣參數層面仍與 Claude Code 對齊，只有預設是使用者裁決的例外。
