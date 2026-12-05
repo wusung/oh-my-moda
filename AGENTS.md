@@ -260,6 +260,7 @@ flowchart LR
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
 - **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、推進器、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
+- **boot-test**（2026-12-05 使用者要求：常駐測試自舉可行性與差距，每次新部署用已部署 ommd 在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<hash>.md` 交 lead；交接單 `handoff/BOOT-PROBE-boottest.md`）: `wD:pCE`（tab `wD:tB0`）
 - test-N／qa-N：2026-12-03 起停用，不應存在。
 
 ### 7. Stuck Agent Detection & Recovery
