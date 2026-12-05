@@ -1,10 +1,12 @@
 use assert_cmd::Command;
 use predicates::prelude::*;
 use std::path::Path;
+mod common;
 
 fn ommd(sessions_dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.env("OMD_SESSIONS_DIR", sessions_dir);
+    common::with_mock_env(&mut cmd);
     cmd
 }
 
