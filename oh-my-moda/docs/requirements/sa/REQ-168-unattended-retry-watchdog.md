@@ -1,0 +1,139 @@
+# 功能描述
+
+ommd（oh-my-moda）作為以 `-p` 非互動模式被 agent／CI 驅動的 CLI，呼叫模型 API 時會遇到暫時性錯誤（429 速率限制、529 過載、5xx、連線中斷）與用量上限。現行行為（2026-12-05 實測）：`crates/oh-my-moda-model/src/anthropic.rs` 與 `moda.rs` 對非 2xx 直接回傳錯誤、**無任何重試**；`grep -ri "retry\|429\|529\|usage.?limit\|MAX_RETRIES" crates/` 零實質命中。無人值守場景下，一次 429 即終止整個 agent 任務，等同不可用。
+
+Claude Code 自 2.1.186 起提供 `CLAUDE_CODE_RETRY_WATCHDOG` 家族環境變數：無人值守（unattended）重試守望模式，涵蓋長等待重試、用量上限等待／放棄、組織額度耗盡立即失敗、529 退避參數化、串流重連上限等語意。本 REQ 規格化 ommd 對應實作。
+
+範圍限定：
+
+- **包含**：watchdog 啟用判定、重試／等待語意、usage-limit 等待與放棄、spend-limit 立即失敗、529 退避參數、串流重連上限、與 fast mode／in-process teammate 的交互條款、可觀測性。
+- **不包含**：dynamic workflows（REQ-160）的 usage-limit pause 語意——已 PM 裁決改 fail-fast；本 REQ 不推翻（見「相關但不在本 REQ 範圍」）。fast mode 本身（REQ-085）、權限模型（REQ-153）亦不在此定義。
+
+# Claude Code 行為（含來源）
+
+逐字引文（皆出自 CHANGELOG.md，URL：https://code.claude.com/docs/en/changelog，2026-12-05 讀取；版本發佈日期取自 github.com/anthropics/claude-code releases API）：
+
+- "Changed `CLAUDE_CODE_MAX_RETRIES` to cap at 15; for unattended sessions, use `CLAUDE_CODE_RETRY_WATCHDOG` instead" —— 2.1.186（2026-06-22）
+- "`CLAUDE_CODE_RETRY_WATCHDOG` now raises the default retry count for non-capacity transient errors to 300 and lifts the cap of 15 on `CLAUDE_CODE_MAX_RETRIES`" —— 2.1.199（2026-07-02）
+- "Persistent retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) now fails immediately on organization spend-limit and out-of-credits errors instead of waiting indefinitely for a reset" —— 2.1.239（2026-08-21）
+- "Fixed agent teams: an in-process teammate's transcript losing messages, or going blank, during long API retry waits (e.g. under `CLAUDE_CODE_RETRY_WATCHDOG`) as retry notices evicted real messages" —— 2.1.260（2026-09-03）
+- "Fixed fast mode under `CLAUDE_CODE_RETRY_WATCHDOG` failing the turn on a usage-credits limit, or retrying an overload at fast speed, instead of falling back to standard speed" —— 2.1.271（2026-09-14）
+- "Fixed `CLAUDE_CODE_RETRY_WATCHDOG` sessions failing on the first 5xx or dropped connection after a run of 429/529 waits, and sleeping uncapped and silently on a long `Retry-After` from a 5xx" —— 2.1.281（2026-09-23）
+- "Fixed unattended sessions (`CLAUDE_CODE_RETRY_WATCHDOG`) retrying for hours after a very long response stream failed; Claude Code now streams again, and gives up after three timeouts" —— 2.1.288（2026-10-02）
+- "Added `CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS` environment variable to set a longer base delay for the backoff when retrying an overloaded (529) request" —— 2.1.292（2026-10-06）
+- "Added `CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS` to limit how long unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) waits out 429 and 529 errors" —— 2.1.295（2026-10-08）
+- "Added `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` environment variable to set a longer maximum delay for the backoff when retrying an overloaded (529) request" —— 2.1.296（2026-10-09）
+- "Added `CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS` so unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) ends a request at a usage limit that resets too far away instead of waiting" —— 2.1.301（2026-10-15）
+- "Added `CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS` so unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`) notices a usage limit that was lifted before its reset" —— 2.1.305（2026-10-20）
+- "Fixed Claude Code retrying requests the API marked not to retry, which could hold a turn for minutes or, in unattended retry mode (`CLAUDE_CODE_RETRY_WATCHDOG`), indefinitely" —— 2.1.311（2026-10-26）
+- "Changed the maximum of `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS` from 64000 to 300000" —— 2.1.323（2026-11-12）
+- "Added `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS` so unattended retry mode can end a subagent's wait at some usage limits instead of sleeping until they reset" —— 2.1.336（2026-12-03）
+
+【來源: https://code.claude.com/docs/en/changelog（2026-12-05 讀取）；日期取自 GitHub releases：v2.1.186=2026-06-22、v2.1.199=2026-07-02、v2.1.239=2026-08-21、v2.1.260=2026-09-03、v2.1.271=2026-09-14、v2.1.281=2026-09-23、v2.1.288=2026-10-02、v2.1.292=2026-10-06、v2.1.295=2026-10-08、v2.1.296=2026-10-09、v2.1.301=2026-10-15、v2.1.305=2026-10-20、v2.1.311=2026-10-26、v2.1.323=2026-11-12、v2.1.336=2026-12-03】
+
+補充脈絡（changelog 未載、須 PM 裁決，見開放問題）：
+
+- `CLAUDE_CODE_RETRY_WATCHDOG` 接受的 truthy 值、未設定時的預設行為：changelog 未載，推定 truthy 啟用、預設 off。
+- `CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS`、`USAGE_LIMIT_RECHECK_MS`、`MAX_USAGE_LIMIT_WAIT_MS`、`MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS`、`OVERLOADED_RETRY_BASE_DELAY_MS`、`OVERLOADED_RETRY_MAX_DELAY_MS` 的預設值：changelog 未載；不自行發明，列 OQ。
+- "some usage limits"（2.1.336，subagent 限額）未定義涵蓋哪些額度類型（per-model／per-org／per-workspace）。
+- watchdog 與 `--permission-prompts`、trust dialog 的交互：未載；推定 watchdog 只作用於 API 重試層，不改變權限語意。
+- "usage limit" 的機器可辨識訊號（HTTP status／error type／header）未載；須與 moda gateway 實測對齊（OQ）。
+- watchdog 是否套用於 teammate / subagent 各自的 API 呼叫：由各自進程的 env 決定（changelog 以 subagent 為粒度描述等待上限）。
+
+# 使用者故事
+
+- 作為以 `ommd -p` 於 CI 或腳本中驅動 agent 的使用者，當模型端回 429/529 或短暫 5xx 時，我要 ommd 依政策等待後自動重試，而不是立即以非零碼退出整個任務。
+- 作為長時間無人值守運作的 agent，遇到用量上限時，我要 ommd 等待重置後繼續（可設定上限），或在等待過久時明確失敗，而不是永遠掛起。
+- 作為組織管理員，當組織 spend limit／out-of-credits 時，我要請求立即失敗並給出明確錯誤，而不是無意義地等待永遠不會到來的重置。
+- 作為 fast mode 使用者，usage-credits 耗盡時我要本回合以標準速度完成並明確降級，而非以 fast 速度重試被拒。
+- 作為 in-process teammate 的使用者，長時間 API 重試等待不得清空或覆蓋 teammate 的既有 transcript。
+- 作為 agent 驅動者，我要 `--debug` 輸出可看見每次等待的原因分類、已等待時長與上限，以便診斷卡住的任務。
+
+# 功能需求 (FR)
+
+- FR-168-01：支援環境變數 `CLAUDE_CODE_RETRY_WATCHDOG`（truthy 值啟用，見 OQ-2）。未設定時，維持現行行為（非 2xx → 錯誤上拋，不新增重試）。
+- FR-168-02：watchdog 啟用時，非容量性暫時錯誤（連線重置、5xx（含 529 以外之 5xx 與 429/529 之外可重試錯誤）、暫時性網路失敗）的預設重試次數上限為 300；`CLAUDE_CODE_MAX_RETRIES` 明示設定時覆寫之；watchdog 啟用時 `CLAUDE_CODE_MAX_RETRIES` 不再受 15 上限約束（對齊 2.1.186／2.1.199）。
+- FR-168-03：對 API 明示標記不可重試的請求（如 400/`invalid_request_error`、或回應標頭指示不可重試——精確標記以實測為準，見 OQ-3），watchdog 不得重試，立即以上游錯誤返回（對齊 2.1.311）。
+- FR-168-04：capacity 錯誤（429/529）採「等待後重試」而非立即失敗；等待總時長不得超過 `CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS`（若設定）；未設定時採內建預設（預設值見 OQ-1）。
+- FR-168-05：529 指數退避參數化：`CLAUDE_CODE_OVERLOADED_RETRY_BASE_DELAY_MS`（base delay）與 `CLAUDE_CODE_OVERLOADED_RETRY_MAX_DELAY_MS`（cap，允許上限 300000；超過截斷並於 `--debug` 警告）可調整 529 退避序列（對齊 2.1.292／2.1.296／2.1.323）。
+- FR-168-06：usage-limit 等待：遇 usage limit（含 reset 時間資訊）時，等待至 reset 後重試；設定 `CLAUDE_CODE_RETRY_WATCHDOG_MAX_USAGE_LIMIT_WAIT_MS` 時，若距 reset 超過該值，結束本次請求並以明確錯誤返回（含 reset 時間），不無限等待（對齊 2.1.301）。
+- FR-168-07：設定 `CLAUDE_CODE_RETRY_WATCHDOG_USAGE_LIMIT_RECHECK_MS` 時，ommd 以該間隔重新查詢 usage/limit 狀態；limit 提前解除即立即恢復請求，不等待原預估 reset 時間（對齊 2.1.305）。
+- FR-168-08：組織 spend-limit／out-of-credits（永久性額度錯誤、非暫時性）→ 立即失敗、明確錯誤訊息、retry 計數為 0，不得進入等待（對齊 2.1.239）。
+- FR-168-09：subagent（in-process teammate／Agent tool 的子代理）遇 model 專屬 usage limit 時，等待上限為 `CLAUDE_CODE_RETRY_WATCHDOG_MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS`（若設定）；超過即結束該次等待，以明確錯誤／null 收尾該 subagent 呼叫，主對話不受影響（對齊 2.1.336；「some usage limits」精確範圍見 OQ-6；null 語意對齊 REQ-160 agent() 語義）。
+- FR-168-10：長回應串流（streaming）中途失敗時，最多重新串流 3 次後放棄並報錯（對齊 2.1.288）；重試不得向使用者重複輸出已串流部分（須冪等呈現或明確標示）。
+- FR-168-11：一連串 429/529 等待之後遇到的第一個 5xx 或斷線，仍須依重試政策處理，不得直接失敗（對齊 2.1.281）；5xx 攜帶的 `Retry-After` 不得被無上限且無提示地 sleep——須受 `MAX_WAIT_MS`／內部上限約束並記 log。
+- FR-168-12：fast mode 下遇 usage-credits limit：本回合降級為標準速度完成，不得以 fast 速度重試觸發同一限制（對齊 2.1.271；與 REQ-085 AC-085-04 的降級路徑一致，本 FR 只定交互語意，不重複定義 fast mode）。
+- FR-168-13：watchdog 啟用期間，in-process teammate 的 transcript 不得因重試等待而遺失或清空；retry 通知不得擠出既有訊息（對齊 2.1.260；依賴 REQ-158）。
+- FR-168-14：等待／重試事件必須可觀測：`--debug` log 記錄每次等待的原因分類（capacity／usage-limit／transient-5xx／stream-timeout）、已等待時長、剩餘上限、第幾次重試；不得記錄 prompt、憑證或回應內容。
+- FR-168-15：watchdog 啟用不改變權限語意：`--permission-prompts`、trust、deny 規則、plan mode 之判定一律不受影響（watchdog 僅位於 API 呼叫層）。
+- FR-168-16：未設定 `CLAUDE_CODE_RETRY_WATCHDOG` 時：`CLAUDE_CODE_MAX_RETRIES` 維持 cap 15（若有實作該變數）；既有零重試行為不變。
+
+# 非功能需求 (NFR)
+
+- NFR-168-01：重試／等待計數邏輯須以單元測試覆蓋（fake clock／mock transport）；不得依賴真實 sleep 或真實 API。
+- NFR-168-02：嵌套重試（外層 turn 重試 × 內層串流重連）的計數器須一致，不得因各層各自計數導致無界迴圈；總嘗試次數有可證明的上界。
+- NFR-168-03：所有 wait 上限變數必須有預設值或明確驗證；非法值（非數字／負數／0）之行為須明確定義（fail fast 或 clamp＋警告，擇一由 OQ-7 裁決），不得靜默忽略。
+- NFR-168-04：debug log 事件命名穩定（建議 `retry.wait`、`retry.give_up`、`retry.resume`），供 agent 驅動除錯與 grep；無秘密外洩。
+- NFR-168-05：watchdog 等待期間，consumer 端（TUI／stream-json）須維持可取消（Ctrl-C／SIGTERM 立即終止等待並以非零碼退出），不得因 sleep 不可中斷。
+- NFR-168-06：不得在任何 log／錯誤訊息輸出 API key、usage 額度細節中的帳戶識別資訊。
+
+# 驗收條件（可測試）
+
+以下皆使用 fake clock + mock HTTP transport 驗證：
+
+- AC-168-01：watchdog 未設定 + 429 → 行為與現狀一致（依現行錯誤上拋路徑，無新增重試）。
+- AC-168-02：watchdog=1 + usage-limit 429（附 reset = now+5min）+ `MAX_USAGE_LIMIT_WAIT_MS=600000` → 等待至 reset 後自動重試並成功；期間有 `retry.wait` log。
+- AC-168-03：同上但 `MAX_USAGE_LIMIT_WAIT_MS=60000` → 立即結束請求，錯誤訊息含 usage limit 與 reset 時間；無無限等待。
+- AC-168-04：usage limit 於第 3 次 recheck 提前解除（mock 第 3 次回 200）+ `USAGE_LIMIT_RECHECK_MS=1000` → 於該 recheck 點恢復請求，不等原 reset。
+- AC-168-05：組織 spend-limit／out-of-credits 錯誤 → 第一次即失敗；retry 計數 = 0。
+- AC-168-06：API 標記不可重試的 400 → 0 次重試，錯誤原樣上拋。
+- AC-168-07：529 退避：`OVERLOADED_RETRY_BASE_DELAY_MS=1000`、`MAX_DELAY_MS=5000` → 觀察到的退避序列符合 base×2^n 並以 5000 封頂；`MAX_DELAY_MS=400000` → 截斷為 300000 並於 debug log 警告。
+- AC-168-08：連續 429 等待後首個回應為 5xx → 仍按重試政策處理；5xx 帶 `Retry-After: 3600` → 不得無聲 sleep 3600s（須受 MAX_WAIT_MS 或內部上限約束，且有 log）。
+- AC-168-09：串流中途 timeout 連續 3 次 → 放棄並報錯；第 2 次後成功 → 成功，且使用者端無重複輸出。
+- AC-168-10：subagent 遇 model usage limit + `MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS=X` → 等待超過 X 後該 subagent 終止並回報錯誤；主對話繼續。
+- AC-168-11：fast mode + usage-credits limit → 本回合降級標準速度完成、fast 標記變灰、cooldown 後恢復（對齊 REQ-085 AC-085-04 語義）。
+- AC-168-12：watchdog 長等待期間 in-process teammate transcript 訊息數不減少（對齊 2.1.260）。
+- AC-168-13：watchdog 啟用 + permission deny 規則命中 → 仍 deny；`--permission-prompts` 行為不變。
+- AC-168-14：`CLAUDE_CODE_RETRY_WATCHDOG_MAX_WAIT_MS=abc` → 啟動時行為依 OQ-7 裁決（fail fast 或 clamp+warn），且有明確訊息，不得 panic 或靜默忽略。
+- AC-168-15：`--debug` 輸出含每次等待的原因分類、已等待時長、上限、第幾次重試；grep 不到任何憑證字串。
+- AC-168-16：等待中送 SIGINT → 立即終止並以非零碼退出（<1s，fake clock 下驗證 sleep 被中斷）。
+
+# 相依
+
+- REQ-012-non-interactive（`-p` 非互動語義；watchdog 主要服務此場景）
+- REQ-085-fast-mode（FR-168-12／AC-168-11 的降級路徑）
+- REQ-158-agent-teams（FR-168-13 in-process teammate）
+- REQ-006-subagents／REQ-003-task-tool（subagent 執行環境，FR-168-09）
+- REQ-160-dynamic-workflows（邊界：workflow `agent()` 的 usage-limit fail-fast 維持；見下）
+- REQ-081-usage-command（usage/limit 狀態來源之一）
+- REQ-153-permission-model（FR-168-15 不受影響）
+- REQ-012 之 `--debug` 輸出管道（FR-168-14、NFR-168-04）
+- moda gateway：429/529/usage-limit 的狀態碼與錯誤體透傳（OQ-3，需實測）
+
+# 相關但不在本 REQ 範圍
+
+- REQ-160-dynamic-workflows 的 usage-limit pause → fail-fast 裁決**不推翻**：本 REQ 的 wait-out 語意僅適用於一般 turn 的 API 呼叫層；workflow 內 `agent()` 是否享有 wait-out 需另行 PM 裁決（見 OQ-5）。
+- REQ-162-otel-metrics：重試次數計入 telemetry 指標屬該 REQ 範疇。
+- Fast mode 本體（REQ-085）、429→標準速降級實作為該 REQ 範圍；本 REQ 僅定義 watchdog 交互。
+- `CLAUDE_CODE_MAX_RETRIES` 的 CLI 旗標化、文件化屬 CLI 介面整備，另議。
+- Bedrock／Foundry 等供應商特定的限額標頭差異不在此定義。
+
+# 建議里程碑
+
+M2 — ommd 主要使用型態（`-p` 無人值守 agent 驅動）的可靠性基礎；與 SA-154／SA-163 同屬無人值守穩定化主題。實際排程由 PM 裁決（本 REQ 不插隊、不自訂優先序）。
+
+# 開放問題
+
+- OQ-1：以下預設值 changelog 未載 — `RETRY_WATCHDOG_MAX_WAIT_MS`、`OVERLOADED_RETRY_BASE_DELAY_MS`、`OVERLOADED_RETRY_MAX_DELAY_MS`、`USAGE_LIMIT_RECHECK_MS`、`MAX_USAGE_LIMIT_WAIT_MS`、`MAX_SUBAGENT_MODEL_LIMIT_WAIT_MS`。沿用 CC 實測值、自訂保守值、或強制使用者明示？請 PM 裁決。
+- OQ-2：`CLAUDE_CODE_RETRY_WATCHDOG` 接受的 truthy 值集合（`1`／`true`／任意非空？）與明確 false 值的處理。
+- OQ-3：usage limit／不可重試標記的機器可辨識訊號：Anthropic 原生為何（429 + `anthropic-ratelimit-*` headers？`error.type`？）、moda gateway 是否同構透傳、spend-limit 與暫時性 usage limit 如何區分。需 moda 端確認或實測，否則 FR-168-03／06／08 無法落地。
+- OQ-4：REQ-160 的 workflow `agent()` 是否套用本 REQ 的 wait-out？建議維持 fail-fast（不套用），僅普通 turn 套用；請 PM 確認邊界。
+- OQ-5：subagent「some usage limits」（2.1.336）的精確範圍（per-model／per-org／per-workspace）；moda gateway 是否提供對應訊號。
+- OQ-6：watchdog 啟用時對 REQ-160 fail-fast 裁決的邊界再確認（若 PM 裁決 workflow 也適用 wait-out，須同步修訂 REQ-160）。
+- OQ-7：非法 env 值（非數字／負數／0）之行為：fail fast（啟動報錯）vs clamp＋警告。
+- OQ-8：stream-json 輸出是否新增 `retry` 事件型別（供 SDK 消費者感知等待），或僅 `--debug` log；涉及 REQ-012 輸出契約，需 PM 裁決。
+- OQ-9：fast mode 降級路徑在 watchdog 下是否直接沿用 REQ-085 既有 AC-085-04 實作，或需額外 watchdog 分支（見 FR-168-12）。
+
+# 變更紀錄
+
+- 2026-12-05 初版（SA；覆蓋 changelog 2.1.186／199／239／260／271／281／288／292／295／296／301／305／311／323／336；ommd 現況實測見文首）。
