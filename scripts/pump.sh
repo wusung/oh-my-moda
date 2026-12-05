@@ -175,3 +175,11 @@ fi
 if [ -f "$COORD/.swe-ommd-session" ] && [ "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)" != "$(sed -n 's/^bin=//p' "$COORD/.swe-ommd-session")" ]; then
   setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 fi
+
+# 13 主 tree 未追蹤／未提交檔案（使用者 2026-12-05：「gitignore … 這個 lead 直接處理就好。太多沒 trace 的」）
+#    主 working tree 有超過 30 分鐘未處理的 ??／M 檔（handoff/*.md 由規則 11 處理，不計）→ 推 lead 直接裁決：commit、加 .gitignore 或移走；冷卻 1 小時。
+mapfile -t untr < <(git -C $ROOT status --porcelain 2>/dev/null | sed -E 's/^.. //' | grep -vE '^handoff/[^/]+\.md$' \
+  | while read -r f; do [ -e "$ROOT/$f" ] && [ $(( $(date +%s) - $(stat -c %Y "$ROOT/$f") )) -ge 1800 ] && echo "$f"; done)
+if [ ${#untr[@]} -gt 0 ]; then
+  push "lead-untracked" 3600 "$LEAD" "推進器（事實核對）：主 working tree 有 ${#untr[@]} 個超過 30 分鐘未處理的未追蹤／未提交檔案：$(printf '%s ' "${untr[@]:0:15}")。請直接裁決並處理（commit 只提交這些路徑／加 .gitignore／移到正確位置），不用問使用者；不屬於你的半成品先問原角色。$NS"
+fi
