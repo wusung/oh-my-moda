@@ -2,7 +2,7 @@
 
 為 ommd 引入 **Channels**：外部 MCP server 經 stdio 將 `notifications/claude/channel` 事件推入執行中會話，使 Claude 能於使用者離開時即時反應（CI 失敗、監控告警、聊天訊息）。Channel 可為單向（僅推播）或雙向（chat bridge，以 reply tool 回傳）；宣告 permission capability 的 channel 可將 tool 核准請求轉送遠端，由遠端回覆 verdict。對標 Claude Code channels（research preview）。
 
-背景：channels 是 MCP 協定之上的一層薄約定（experimental capability `claude/channel`），不依賴模型端點——moda／任一 OpenAI 相容端點皆適用，ommd 現無此能力；README 總表無 channels 列（2026-12-05 grep 確認）。與既有 MCP（REQ-005，工具被動呼叫）、跨會話訊息（REQ-140，ommd↔ommd）、排程（REQ-088/090）不同：channels 是**外部系統主動推入當前會話**的入站路徑。與 REQ-158（agent teams）、REQ-160（workflows）正交。
+背景：channels 是 MCP 協定之上的一層薄約定（experimental capability `claude/channel`），不依賴模型端點——moda／任一 OpenAI 相容端點皆適用，ommd 現無此能力；README 總表已於 2026-12-05（60ffb9b）新增本功能列（狀態：未實作）。與既有 MCP（REQ-005，工具被動呼叫）、跨會話訊息（REQ-140，ommd↔ommd）、排程（REQ-088/090）不同：channels 是**外部系統主動推入當前會話**的入站路徑。與 REQ-158（agent teams）、REQ-160（workflows）正交。
 
 # 來源（官方文件逐字引用，2026-12-05 讀取）
 
@@ -65,9 +65,9 @@ Permission relay 線上格式：
 # 功能需求 (FR)
 
 ## A. 啟用與註冊
-- FR-161-01：新增 `--channels <spec>...`（可重複；空白分隔，例：`--channels server:webhook plugin:fakechat@claude-plugins-official`）。`server:<name>` = 以 MCP 設定中的 server 名稱註冊；`plugin:<name>@<marketplace>` = 經 plugin 系統取得的 channel（plugin 系統成熟度見 OQ-6；一期至少交付 `server:`）。
+- FR-161-01：新增 `--channels <spec>...`（可重複；空白分隔，例：`--channels server:webhook`）。`server:<name>` = 以 MCP 設定中的 server 名稱註冊（**一期唯一支援形式**）；`plugin:<name>@<marketplace>` = 經 plugin 系統取得的 channel（**二期**；OQ-6 裁決）。**一期實作 `--channels plugin:...` 時必須明確報錯「plugin channels 於二期支援」，不得靜默忽略、不得誤註冊。**
 - FR-161-02：僅 `--channels` 明列的 server 註冊 channel listener；`.mcp.json` 存在不足以啟用（照抄 CC）。startup 顯示 channels 通知行（已註冊清單）；未註冊者若宣告了 channel capability，顯示原因（未列入 `--channels`）。
-- FR-161-03：`--dangerously-load-development-channels <spec>...`（命名見 OQ-3）：bypass allowlist，僅限本地互動開發；**在 `-p`／SDK 模式下被忽略並警告**（照抄 CC）。
+- FR-161-03：`--dangerously-load-development-channels <spec>...`（OQ-3 裁決：沿用 CC 名稱，不 ommd 化）：bypass allowlist，僅限本地互動開發；**在 `-p`／SDK 模式下被忽略並警告**（照抄 CC）。
 - FR-161-04：channel 判定＝MCP server 於 `initialize` 回應中宣告 `capabilities.experimental["claude/channel"] = {}` 才註冊；未宣告者其工具照常可用、無任何 channel 行為。org 政策阻擋時顯示原因且不註冊（照抄 CC 行為：server 照常連線、工具可用、事件不投遞）。
 - FR-161-05：`notifications/claude/channel` 處理：params `{content: string, meta?: Record<string,string>}`；`meta` key 僅收 [A-Za-z0-9_]，其餘靜默丟棄；`meta` 各成對值成為 `<channel>` tag 屬性（插入順序＝物件序）；`source` 屬性由 ommd 依 server 名稱自動填入。body 原樣進入 `<channel source="…" …>…</channel>` 標籤。
 - FR-161-06：注入語意：channel 事件作為 user-role 訊息注入會話，標籤為內容前綴；事件入佇列依序處理；會話忙碌時併批至下一 turn。ommd 不回覆 MCP notification ack（協定無 ack）；送達確認由 channel server 自行以 reply tool 實作。事件在插入前不得截斷或改寫 `content`（除 tag 屬性轉義外）。
@@ -81,14 +81,14 @@ Permission relay 線上格式：
 - FR-161-10：若 server 宣告 `capabilities.experimental["claude/channel/permission"] = {}`（物件；`false` 或缺省＝不接收 relay），且該 server 已以 `--channels` 啟用、本會話有 terminal 權限提示開啟：ommd 額外送出 `notifications/claude/channel/permission_request`，params 四欄位：`request_id`（5 字母，小寫 a–z 去 l、隨機）、`tool_name`、`description`、`input_preview`。
 - FR-161-11：`description`／`input_preview` 送出前淨化（對齊 CC v2.1.211／v2.1.234）：(a) 中和 directional override、不可見字元、引號／角括號形似字元；(b) 空白 run 摺疊為單一空格；(c) 每值上限 3,500 code points，超出保留頭尾並插入 `⋯ N code points elided ⋯`；`input_preview` 對每個 top-level 欄位分別套用，並保留 JSON 結構引號；(d) 疑似 provider credential（API key／PAT 樣式）遮罩為 `[REDACTED]`，key 名一併遮罩；含 shell 語法／路徑／URL 字元的 span 不遮罩；無法辨識前綴或含空白者不遮罩；(e) 無法安全序列化的 top-level 值以 `(value unserializable)` 取代（其餘欄位不受影響）。
 - FR-161-12：入站 verdict：`notifications/claude/channel/permission`，`{request_id, behavior:"allow"|"deny"}`。僅 request_id 命中未結案請求時生效；否則靜默丟棄。本地 terminal 與遠端 verdict 同答先到先贏，另一方關閉。verdict 僅影響該次呼叫，不影響後續。
-- FR-161-13：relay 範圍：僅 tool-use 審批（Bash／Write／Edit 等）；**folder trust 與 MCP server consent 對話框不 relay**（照抄 CC）。僅已 opt-in（`--channels`）且宣告 capability 的 server 收得到 permission_request（v2.1.234+ 語意）。
+- FR-161-13：relay 範圍：僅 tool-use 審批（Bash／Write／Edit 等）；**folder trust 與 MCP server consent 對話框不 relay**（照抄 CC）。僅已 opt-in（`--channels`）且宣告 capability 的 server 收得到 permission_request（v2.1.234+ 語意）。**不對工具類別設限**——不新增 `channelRelayAllowTools` 之類機制；高風險操作（如 `Bash` 任意指令）亦不例外。經 channel 遠端批准之操作風險由部署者以 server 端 sender allowlist 自負，文件須明示此風險（OQ-4 裁決：照抄 CC，不分類）。
 - FR-161-14：relay 送出同時本地 dialog 保持開啟；遠端與本地皆可應答；遠端應答後本地 dialog 關閉並記錄（log 含 request_id 與來源 channel）。
 
 ## D. 安全邊界
 - FR-161-15（紅線）：文件明示：channel server 的 sender gating 是 server 端責任（依 sender identity 而非 room/chat id；pairing 為官方建議 bootstrap）；未 gating 的 channel＝prompt injection 向量；ommd 文件須含此警示與建議設定。ommd client 不嘗試驗證遠端 sender。
-- FR-161-16（紅線）：`<channel>` 注入內容一律視為不可信輸入；工具呼叫仍走完整 permission 流程（permission mode × allow/deny/ask 矩陣）；bypassPermissions 下 channel 事件可觸發任意工具——文件明示風險。`-p` 下需終端互動的工具（AskUserQuestion、plan mode 核准等）不可用，行為與既有 `-p` 語意一致。
+- FR-161-16（紅線）：`<channel>` 注入內容一律視為不可信輸入；工具呼叫仍走完整 permission 流程（permission mode × allow/deny/ask 矩陣）；bypassPermissions 下 channel 事件可觸發任意工具——文件明示風險。**ommd 不新增 per-event 權限降級機制、不新增「channel 事件免權限」捷徑**；channel 事件觸發的 turn 與一般 user 輸入套用同一 permission 矩陣（OQ-5 裁決：照抄 CC，不降權）。`-p` 下需終端互動的工具（AskUserQuestion、plan mode 核准等）不可用，行為與既有 `-p` 語意一致。
 - FR-161-17：`--dangerously-load-development-channels` 在 `-p`／SDK 模式忽略並警告（照抄 CC）。
-- FR-161-18：組織層控制（若 ommd 有 managed/enterprise settings 載體，見 OQ-2）：`channelsEnabled`（總開關；關閉時所有 channel 不註冊、事件不投遞、startup 警告）與 `allowedChannelPlugins`（允許清單，取代預設）。
+- FR-161-18：組織層控制（OQ-2 裁決）：`channelsEnabled`（總開關；關閉時所有 channel 不註冊、事件不投遞、startup 警告）與 `allowedChannelPlugins`（允許清單，取代預設）由 **managed settings** 承載——載體為 `$OMD_MANAGED_SETTINGS_FILE`，未設定時為 `/etc/oh-my-moda/managed-settings.json`（唯讀、managed 優先序；見 `crates/oh-my-moda-config/src/settings.rs`）。語意：未設定時**預設允許**（對齊 CC Console API-key 組織行為；ommd 無 claude.ai 帳號體系，Team/Enterprise 預設阻擋不適用）；managed 明示 `false` 則全擋。`allowedChannelPlugins` 空陣列＝全擋，且僅當 `channelsEnabled=true` 時生效（一期無 plugin 分發，此鍵僅為預留；隨二期 plugin 支援生效）。managed settings 載入失敗時沿用 REQ-118 fail-visible 語意：略過＋啟動警告（警告含檔案路徑＋原因類別，不含設定值），channels 視為未設定（預設允許）——session 級 `--channels` 顯式 opt-in 為主安全邊界，不因 org 層解析失敗而改變此邊界。不下放 user/project 層。
 
 ## E. 可觀測性與診斷
 - FR-161-19：`/mcp` 面板 channel server 顯示 channel 狀態（connected/failed；failed 時附 stderr 尾行）；`/debug` 或等效模式輸出 channel 註冊紀錄（照抄 CC `--debug` 行為）。
@@ -98,7 +98,7 @@ Permission relay 線上格式：
 # 非功能需求 (NFR)
 
 - NFR-161-01：channel server 為獨立進程（MCP stdio）；ommd 不內嵌任何 chat SDK、不新增外部 runtime 依賴；任何語言實作的 MCP channel server 皆可用。
-- NFR-161-02：每個 channel 事件的處理不得阻塞輸入迴圈；佇列滿時的行為須明確（建議：丟棄最舊並記錄，或拒收並 log——列 OQ-7）。
+- NFR-161-02：每個 channel 事件的處理不得阻塞輸入迴圈。佇列上限：**單一 session 100 則（常數）**；滿佇列時 **drop-oldest** 並寫 warn log（事件價值隨時間衰減，即時性優先於完整性）；**單一 assistant turn 併批投遞上限 20 則**，超過分多輪投遞；**session 關閉時未處理事件丟棄並記錄**（不阻塞關閉、不錯誤退出）。佇列上限與併批上限之調整須經 PM 核可（OQ-7 裁決）。
 - NFR-161-03：permission relay 的 request_id 空間 ≥ 26^5、碰撞時拒絕重複發出（同 id 不得同時兩個未結案請求；重複 id 的 verdict 一律丟棄——照抄 CC 語意）。
 - NFR-161-04：注入 `<channel>` 內容中的 `<`／`>` 字元不做 HTML 逸脫（保持原文），但 tag 結構由 ommd 產生、body 不得被解析為 ommd 內部控制序列；文件載明 content 為 untrusted data。
 - NFR-161-05：效能：N 個 channel、每秒 M 則訊息下，注入延遲 < 100ms（不計 model 處理）；記憶體不隨 backlog 線性無界成長（NFR-161-02 佇列上限）。
@@ -115,31 +115,35 @@ Permission relay 線上格式：
 - AC-161-08：sanitizer 不得遮罩含 `/`、`/tmp/x`、URL 的一般字串；含 shell 語法（`rm -rf /`）的欄位不遮罩（照抄 CC 之「mask 不得掩蓋指令本身」）。
 - AC-161-09：folder trust 與 MCP consent 對話框僅本地出現、不觸發 permission_request。
 - AC-161-10：`-p` 模式下 `--dangerously-load-development-channels` 被忽略且 stderr 警告；`--channels` 仍可收事件（不需互動核准的工具自動執行；需核准者依 -p 語意不可用）。
-- AC-161-11：org 政策（若實作 FR-161-18）：`channelsEnabled=false` → 全部 channel 不註冊＋startup 警告；`allowedChannelPlugins` 不含某 plugin → 該 plugin 不註冊、其餘可用。
+- AC-161-11：org 政策（FR-161-18／OQ-2）：managed settings 未設定 → channel 可註冊（預設允許）；`channelsEnabled=false` → 全部 channel 不註冊＋startup 警告；managed settings 檔案存在但解析失敗 → 略過＋啟動警告（警告含檔案路徑＋原因類別、不含設定值）、channels 視為未設定（預設允許）。（`allowedChannelPlugins` 正面驗收隨二期 plugin 分發落地後補上；一期可驗證「`channelsEnabled=true`＋空 `allowedChannelPlugins` 不影響 `server:` 形式註冊」。）
 - AC-161-12：惡意 content（含 `</channel>` 字串、巨量 meta、非識別字元 meta key）→ 標籤結構不破壞、非識別 meta key 被丟棄、無崩潰、無注入 ommd 控制序列。
 - AC-161-13：`/mcp` 面板顯示 channel server 為 connected；kill server → 面板顯示 failed 並附 stderr 尾行；事件不再投遞。
 - AC-161-14：permission relay log（FR-161-21）含 request_id/tool_name/behavior，且不含未遮罩 secret。
+- AC-161-15：一期 `--channels plugin:foo@marketplace` → 明確報錯「plugin channels 於二期支援」；該 spec 不註冊、不靜默忽略；同一命令列中的 `server:` spec 不受影響。
 
-# 開放問題
+# 裁決紀錄（2026-12-05，PM 裁決 SA-161；handoff/SA-161-pm-ruling.md）
 
-- OQ-1（產品線／里程碑）：是否納入 ommd 產品線？建議 M3 實驗性（對標 CC research preview）；不納入則關閉本案。
-- OQ-2（org 控制）：ommd 是否有 managed/enterprise settings 載體實作 `channelsEnabled`／`allowedChannelPlugins`？若無，一期預設為「`--channels` 即允許（session 級 opt-in）」是否可接受？（參照 REQ-118 managed hooks 之載體現況。）
-- OQ-3（旗標命名）：`--dangerously-load-development-channels` 沿用 CC 名稱，或 ommd 化（如 `--dangerously-load-dev-channels`）？ommd 原則上對齊 CC 命名，除非 moda 平台有衝突。
-- OQ-4（relay 權限面）：遠端 verdict 是否僅限特定工具類別？是否允許 relay 批准高風險操作（如 `Bash(rm …)`）？建議：照抄 CC（不分類，僅靠 sender allowlist＋文件警示），或加一組 `channelRelayAllowTools` 限制——請 PM 裁決。
-- OQ-5（注入呈現）：`<channel>` 事件以 user role 注入是否可接受的 prompt-injection 暴露面？是否需要 ommd 額外的 per-event 信任標記／權限降級（例：channel 事件觸發的 turn 禁止 bypassPermissions 提升）？請 PM 裁決（安全紅線級）。
-- OQ-6（plugin 分發）：一期是否支援 `plugin:<name>@<marketplace>` 形式（依賴 ommd plugin 系統成熟度），或僅 `server:<name>`（直接 MCP 設定）？建議一期僅 `server:`，plugin 形式列二期。
-- OQ-7（佇列策略與上限）：事件佇列上限與滿佇列行為（丟最舊 vs 拒收）；session 關閉時未處理事件如何處置（丟棄＋log vs 提示）。
-- OQ-8（moda 關係）：ommd channel 與 moda 平台是否需任何整合（例：由 moda 管控允許的 channel 清單）？建議不做（channel 為本機功能），請 PM 確認。
+條件式核准立項（M3，實驗性；backlog 已登錄 SA-161，commit 8cb276a）。無 Gate 1。派工前置：REQ-005（MCP transport）落地並驗收＋本文件依裁決修訂合入 main；未滿足前不得派工。全 OQ 結案：
+
+- OQ-1（產品線／里程碑）：**納入產品線，M3 實驗性**。預設行為照抄 CC：僅 `--channels` 顯式列名者註冊、不預設啟用、文件標示 research preview。不另設 ommd 專屬開關；若日後評估應整體剔除，另案變更單提出。
+- OQ-2（org 控制）：`channelsEnabled`（總開關）與 `allowedChannelPlugins`（允許清單；空陣列＝全擋；僅 `channelsEnabled=true` 時生效）由 **managed settings** 承載（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`，唯讀、managed 優先序）。未設定→預設允許（對齊 CC Console API-key 組織行為；ommd 無 claude.ai 帳號體系，Team/Enterprise 預設阻擋不適用）；managed 明示 `false`→全擋。載入失敗→REQ-118 fail-visible（略過＋啟動警告，含路徑＋原因類別、不含設定值），channels 視為未設定（預設允許）。不下放 user/project 層。詳見 FR-161-18、AC-161-11。
+- OQ-3（旗標命名）：**沿用 CC 名稱** `--channels` 與 `--dangerously-load-development-channels`（ommd 無命名衝突；與 CC 肌肉記憶一致）。`-p`／SDK 下 development flag 忽略並警告（FR-161-03／17 照抄）。
+- OQ-4（relay 權限面）：**照抄 CC，不分類**。不新增 `channelRelayAllowTools`，不對工具類別設限；relay 僅 tool-use 審批；folder trust 與 MCP consent dialog 不 relay（FR-161-13 紅線不變）。安全邊界＝`--channels` opt-in＋server 端 sender gating（FR-161-15）＋first-answer-wins＋request_id 比對（FR-161-12）＋managed settings 總開關（OQ-2）。文件明示：經 channel 遠端批准高風險操作之風險由部署者以 sender allowlist 自負。
+- OQ-5（注入暴露面／prompt injection）：**照抄 CC，不加 per-event 權限降級**。`<channel>` 以 user-role 注入為 CC 既定語意；ommd 不發明降權機制（降權會使 channel 事件觸發的工具呼叫偏離既有 permission 矩陣，且無法與 CC 對齊測試）。安全邊界＝FR-161-15（sender gating 為 server 責任、文件警示）＋FR-161-16（不可信輸入、完整 permission 矩陣、bypassPermissions 風險明示）＋不註冊未列名 server（FR-161-02）。**FR-161-15／16 紅線不得放寬；不得在 FR 中新增「channel 事件免權限」捷徑。**
+- OQ-6（plugin 分發）：**一期僅 `server:<name>`；`plugin:<name>@<marketplace>` 列二期**。一期 `--channels plugin:...` 明確報錯「plugin channels 於二期支援」，不得靜默忽略或誤註冊（AC-161-15）。前置：ommd plugin 系統成熟度（現多個 plugin 相關 REQ 仍 Pending）。二期另案裁決。
+- OQ-7（佇列策略）：ommd 自定（CC 未規範）：**單一 session 佇列上限 100 則（常數）；滿佇列 drop-oldest＋warn log；單一 assistant turn 併批投遞上限 20 則，超過分多輪；session 關閉時未處理事件丟棄並記錄（不阻塞關閉、不錯誤退出）**。NFR-161-02 依此驗收；佇列／併批上限日後調整須 PM 核可。
+- OQ-8（moda 關係）：**不做**任何 moda 平台整合。Channel 為純本機功能；moda 不管控 channel 清單、不代管 pairing、不做任何雲端仲介。與 REQ-156／157 的「端點未知數」不同類，此為「不做」裁決而非暫緩。
 
 # 依賴
 
-- REQ-005（MCP 基礎：stdio transport、capability 協商、tools 發現）— 硬依賴。
-- REQ-006/權限系統（permission mode × allow/deny/ask 矩陣、bypassPermissions）— relay 的本地落點。
-- REQ-066（`/mcp` 子命令）、REQ-132（`/mcp` 面板 Server message 列）— 狀態顯示。
-- REQ-011（settings：`channelsEnabled`／`allowedChannelPlugins` 若 PM 裁決納入）。
-- REQ-154（渲染層，若 permission relay 需專用 UI；否則沿用既有 permission prompt）。
-- 與 REQ-140（跨會話訊息）、REQ-158/REQ-160 正交。
+- REQ-005（MCP 基礎：stdio transport、capability 協商、tools 發現）— 硬依賴。**現況（2026-12-05 實測）：`crates/oh-my-moda-agent/src/tool/mcp.rs` 明示「no MCP transport is implemented in this build」；SA-052 僅驗證 `--mcp-config` allow-list 閘門語意，不涵蓋 transport。派工前置＝REQ-005 transport 落地並驗收（或 Lead 提出等價拆分方案並經 PM 認可）；未滿足前不得派工。**
+- REQ-006／權限系統（permission mode × allow/deny/ask 矩陣、bypassPermissions）— relay 的本地落點。relay 落點即既有矩陣，不新增審批通道。
+- REQ-066（`/mcp` 子命令，SA-086 Pending）、REQ-132（`/mcp` 面板 Server message 列，SA-131 Pending）— **FR-161-19 不硬依賴二者**：可先以最小實作呈現（channel server 連線狀態＋failed stderr 尾行），完整面板對齊隨 SA-086／SA-131 落地。
+- REQ-011（settings）— 已 Done；OQ-2 的 managed settings 載體即現成層（`$OMD_MANAGED_SETTINGS_FILE` 或 `/etc/oh-my-moda/managed-settings.json`），無需新載體。
+- REQ-154（渲染層）— FR-161-19 不依賴（無專用 UI）；不阻塞。
+- REQ-118（managed hooks fail-visible 語意）— managed settings 載入失敗時的警告語意依據（FR-161-18）。
+- 與 REQ-140（跨會話訊息）、REQ-158／REQ-160 正交，可並行設計。
 
 # 里程碑
 
-**M3（實驗性建議）**。無 Gate 1 端點未知數（不依賴 Anthropic 認證；純 MCP 本機協定）。排程不得早於 REQ-005（MCP）落地；建議與 MCP 基礎設施同批或之後。PM 裁決前不派工。
+**M3（實驗性；2026-12-05 PM 條件式核准，SA-161；backlog 已登錄，commit 8cb276a）**。無 Gate 1 端點未知數（不依賴 Anthropic 認證；純 MCP 本機協定）。**派工前置（PM 裁決 (d)）**：(1) 本文件依裁決修訂並合入 main；(2) REQ-005（MCP transport）落地並驗收；(3) Lead 排程 SA-161 於 REQ-005 之後，並併同回報 REQ-158／SA-160 前置（REQ-035／REQ-158 進度、JS runtime 實測選型、REQ-154 進度）。未滿足前不得派工。與 REQ-158／REQ-160 正交，可並行設計；M2 不動。
