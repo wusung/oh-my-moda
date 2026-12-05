@@ -18,7 +18,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
 5. commit（訊息含 Task ID SA-204，例如：`SA-204: 內建工具預設停用（--tools CC 語意）`；僅提交自己改動的檔案）。
 6. 寫交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-merge-platform.md`（本檔），內含：branch 名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行、`git -C <worktree> log --oneline develop..HEAD`、改了哪些檔與原因、驗收條件（複製 REQ-204 AC-204-01~10）。（不 prompt platform，推進器會自行收集。）
 7. 不執行：merge、碰 develop/main、改 REQ/backlog 文件（SA/PM 檔案）、跑 `cargo test`、使用相對路徑（所有檔案必須用絕對路徑）。
