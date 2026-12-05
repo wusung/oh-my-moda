@@ -13,7 +13,7 @@
 
 ## 3) 行動項目
 - backlog 已更新：新增 SA-206 「VS Code 程式碼內建（VS Code Insiders；REQ-107）」。
-- 排序更新為：SA-200 → SA-204 → SA-202 → SA-203 → SA-205 → SA-206 → CC-ALLTOOLS → SA-201
+- 排序更新為：SA-200 → SA-204 → SA-202 → SA-203 → SA-205 → SA-206 → SA-207 → SA-208 → CC-ALLTOOLS → SA-201
 - 位置說明：此功能屬於使用者體驗增強類項目，位於驗證功能（SA-205）之後、工具對齊（CC-ALLTOOLS）之前。
 - 無需通知 coordinator。
 
