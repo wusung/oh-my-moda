@@ -32,13 +32,13 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 # 功能需求 (FR)
 
-- FR-178-01：新增設定鍵 `autoMemoryEnabled`（boolean，Any file，預設 `true`）。任一層設 `false` → 停用自動寫入（SA-046 擷取路徑不執行）與 MEMORY.md 注入；手動 `ommd memory` 讀寫不受影響。層級語意依 REQ-011 一般鍵規則（Any file＝各層皆可設、較高優先層勝出）；**不**引入 managed 勝出特例（與 CC 文件一致：project 層即可關閉）。managed 是否具強制力見 OQ-1。
+- FR-178-01：新增設定鍵 `autoMemoryEnabled`（boolean，Any file，預設 `true`）。任一層設 `false` → 停用自動寫入（SA-046 擷取路徑不執行）與 MEMORY.md 注入；手動 `ommd memory` 讀寫不受影響。層級語意依 REQ-011 一般鍵規則（Any file＝各層皆可設、較高優先層勝出）；**不**引入 managed 勝出特例（與 CC 文件一致：project 層即可關閉；PM 裁決 2026-12-05：維持 CC 語意，Any file、無 managed 特例）。
 - FR-178-02：環境變數 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`（與 CC 同名同義）→ 無條件停用（覆寫任何層的 `autoMemoryEnabled: true`）。`=0` 或未設 → 不影響設定。
 - FR-178-03：新增設定鍵 `autoMemoryDirectory`（string，Any file，預設 unset）。值必須為絕對路徑或 `~/` 開頭；否則啟動時印一行警告並忽略（退回預設目錄）。於 project／local 層（`.claude/settings.json`／`.claude/settings.local.json`）設置時，比照 hooks 套用 workspace trust：未信任 → 忽略並警告。`permissions.blockReadsOutsideWorkingDirectories: true` 時，**由 repo 提供的設定層**（project/local）所指定的目錄完全不載入、不寫入（user／managed 層指定不受此限）。未設時用 FR-178-04 預設路徑。
 - FR-178-04：記憶目錄預設路徑統一為 `<config-dir>/projects/<key>/memory/`，`<key>` 由 **git repo root**（最近含 `.git` 的祖先目錄；worktree 的 `.git` 檔案亦計；reuse `claude_md.rs::find_project_root` 邏輯）以 CC 編碼（非 `[A-Za-z0-9]` → `-`）導出；非 git repo 以 cwd 為根。`ommd memory`（`--project` 未顯式指定時）、MemoryTool、MEMORY.md 注入三處必須使用同一導出函式（新建 `memory_dir_for(cwd, home, settings) -> PathBuf`，取代現行的 cwd 字元替換）。顯式 `--project <name>` 行為不變（向後相容），僅文件註記其不再對應 CC 語意。
-- FR-178-05：會話啟動（含互動、`-p`、`--resume`／`--continue`；注入時機與 REQ-008 FR-008-07 相同）時，若 auto memory 啟用且 MEMORY.md 存在，將其內容注入 system prompt：上限**前 200 行或 25KB（先到者）**；超限時注入至上限並於 stderr／debug log 印一行警告（含截斷位置）；注入區塊以明確標記包覆（如 `<!-- auto-memory: <絕對路徑> -->` … `<!-- /auto-memory -->`），接在 CLAUDE.md 區塊之後、對話歷史之前（位置見 OQ-2）。MEMORY.md 不存在 → 靜默跳過。topic 檔一律不注入。subagent／Agent 迴圈不注入（fork 語意若未來實作另議）。
-- FR-178-06：SA-046 自動擷取路徑改走統一解析：`autoMemoryEnabled=false` 或 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` → 不擷取；否則寫入 FR-178-04/03 解析出的目錄；`OMD_MEMORY_DIR` 保留為測試覆寫（優先級：`OMD_MEMORY_DIR` > `autoMemoryDirectory` > 預設導出；標註僅測試用途）；**移除** `DEFAULT_MEMORY_DIR` 寫死路徑。寫入 frontmatter：`type` 預設 `project`（沿用現行）、`metadata.node_type: memory`；新增 `modified: <ISO 8601>`（由寫入方以本機時間產生，對齊 CC「寫入含 frontmatter 時記錄 modified」）。失敗僅警告、不影響 run（沿用 SA-046 語意）。
-- FR-178-07：寫入 MEMORY.md 後若超過 200 行或 25KB：寫入仍成功；對呼叫方（agent／`ommd memory write`）回傳 error，訊息要求重寫索引（一行一筆、細節移至 topic 檔）；不自動改寫索引內容（見 OQ-3）。此 error 於 agent 路徑走 `warning:` 前綴（不影響 run 成敗）。
+- FR-178-05：會話啟動（含互動、`-p`、`--resume`／`--continue`；注入時機與 REQ-008 FR-008-07 相同）時，若 auto memory 啟用且 MEMORY.md 存在，將其內容注入 system prompt：上限**前 200 行或 25KB（先到者）**；超限時注入至上限並於 stderr／debug log 印一行警告（含截斷位置）；注入區塊以明確標記包覆（`<!-- auto-memory: <絕對路徑> -->` … `<!-- /auto-memory -->`，與 CLAUDE.md 同標記家族），置於 CLAUDE.md 區塊之後、對話歷史之前（PM 裁決 2026-12-05）。MEMORY.md 不存在 → 靜默跳過。topic 檔一律不注入。subagent／Agent 迴圈不注入（fork 語意若未來實作另議）。
+- FR-178-06：SA-046 自動擷取路徑改走統一解析：`autoMemoryEnabled=false` 或 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1` → 不擷取；否則寫入 FR-178-04/03 解析出的目錄；`OMD_MEMORY_DIR` 保留為測試覆寫的隱藏開關（PM 裁決 2026-12-05；優先級：`OMD_MEMORY_DIR` > `autoMemoryDirectory` > 預設導出；僅測試用途）；**移除** `DEFAULT_MEMORY_DIR` 寫死路徑。寫入 frontmatter：`type` 預設 `project`（沿用現行；PM 裁決 2026-12-05：自動擷取觸發不升級，summary 抽取＋type=project 保留，見 OQ-4）、`metadata.node_type: memory`；新增 `modified: <UTC ISO 8601 `YYYY-MM-DDTHH:MM:SSZ`>`（PM 裁決 2026-12-05，見 OQ-6）。失敗僅警告、不影響 run（沿用 SA-046 語意）。
+- FR-178-07：寫入 MEMORY.md 後若超過 200 行或 25KB：寫入仍成功；對呼叫方（agent／`ommd memory write`）回傳 error，訊息要求重寫索引（一行一筆、細節移至 topic 檔）；不自動改寫索引內容（照 CC；PM 裁決 2026-12-05，見 OQ-3）。此 error 於 agent 路徑走 `warning:` 前綴（不影響 run 成敗）。
 - FR-178-08：與 REQ-176 互動：`cleanupPeriodDays` retention sweep 實作時（REQ-176 落地）必須排除 FR-178-04 解析出的 memory 目錄（含 `autoMemoryDirectory` 覆寫值）；MEMORY.md／topic 檔不受 sweep 影響。
 - FR-178-09：索引維護一致：`ommd memory write/delete` 與自動擷取皆以同一 `update_memory_index` 路徑維護 MEMORY.md（一行一筆 `- [name](name.md) — desc`；排序、去重語意不變）；刪除記憶檔同步從 MEMORY.md 移除該行。
 - FR-178-10：診斷：`ommd memory path` 印出解析後的 memory 目錄絕對路徑（一行）；`ommd memory list` 輸出首行註記 `(auto memory: on|off)`（stderr，不污染 stdout 的索引內容）。
@@ -67,16 +67,16 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 - AC-178-11：REQ-176 sweep 開啟後，memory 目錄內 `*.md` 不被刪除（整合測試，或 REQ-176 落地後補測）。
 - AC-178-12：非 git 目錄以 cwd 導出鍵；`ommd memory path` 穩定可重現。
 
-# 開放問題（待確認，不自行決定）
+# 開放問題（PM 裁決 2026-12-05，backlog a1685bb）
 
-- OQ-1【managed 語意】`autoMemoryEnabled`／`autoMemoryDirectory` 於 managed 層的優先序：CC 文件未載明 managed 勝出；project 層可關閉為文件明示。是否比照 REQ-174/175/177 訂 managed 勝出？或維持 CC 文件語意（Any file、無特例）？需 PM 裁決。
-- OQ-2【注入位置】注入區塊置於 CLAUDE.md 區塊之後（建議）或之前？是否與 CLAUDE.md 同一 `<!-- … -->` 標記家族？
-- OQ-3【超限後行為】MEMORY.md 超限時，是否授權 ommd 自動改寫索引（壓縮舊項），或嚴格照 CC（僅報錯、由模型／使用者重寫）？建議照 CC（不自動改寫）。
-- OQ-4【自動擷取觸發】SA-046 現行以 `"summary"` JSON 字串抽取，CC 未公開觸發條件。是否升級為「由模型自行決定寫入＋四型 `type` 分類」（需改 agent 提示詞、品質不可控）？建議本 REQ 不做，另案處理。
-- OQ-5【`OMD_MEMORY_DIR` 存廢】保留為測試專用隱藏開關（建議），或移除改走 `autoMemoryDirectory`＋`CLAUDE_CONFIG_DIR` fixture（更貼近 CC）？
-- OQ-6【`modified` 解析度】CC 何時寫入 `modified`、時區格式（Z 或偏移）未文件化；本 REQ 暫定 UTC ISO 8601 `YYYY-MM-DDTHH:MM:SSZ`。
-- OQ-7【`/memory` 互動命令】ommd 是否提供 `/memory`（列出／編輯／toggle）slash 命令：依賴 REQ-003／REQ-018 機制，建議獨立 REQ 或併 REQ-008 範圍，本 REQ 不含。
-- OQ-8【subagent 記憶】是否跟進 CC 的 subagent `memory` frontmatter 欄位（獨立目錄）？不在本 REQ。
+- OQ-1【managed 語意】PM 裁決：維持 CC 文件語意（Any file、無 managed 特例；project 層可關為準）。FR-178-01 已據此定案。
+- OQ-2【注入位置】PM 裁決：注入於 CLAUDE.md 區塊之後、同標記家族、對話歷史之前。FR-178-05 已據此定案。
+- OQ-3【超限後行為】PM 裁決：照 CC（不自動改寫索引；write 回 error 要求重寫）。FR-178-07 已據此定案。
+- OQ-4【自動擷取觸發】PM 裁決：升級為「模型自行決定＋四型分類」另案處理；本 REQ 保留現行 summary 抽取＋`type: project`。FR-178-06 已據此定案。
+- OQ-5【`OMD_MEMORY_DIR` 存廢】PM 裁決：保留為測試專用隱藏開關。FR-178-06 已據此定案。
+- OQ-6【`modified` 格式】PM 裁決：UTC ISO 8601（`YYYY-MM-DDTHH:MM:SSZ`）。FR-178-06 已據此定案。
+- OQ-7【`/memory` 互動命令】PM 裁決：另案；本 REQ 不含。
+- OQ-8【subagent 記憶】PM 裁決：另案；本 REQ 不含。
 
 # 相依
 
@@ -95,8 +95,9 @@ Claude Code 的 auto memory（2026-12-05 讀 https://code.claude.com/docs/en/mem
 
 # 建議里程碑
 
-**待 PM 裁決**（建議 M3；與 REQ-174／175／177 無硬性依賴，可獨立派工；建議在 REQ-008 的 CLAUDE.md 注入落地後）。**未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。**
+**PM 裁決 2026-12-05：M4**（backlog a1685bb；Priority=Medium、Source=sa、Pending）。非 M3：M3 已滿（SA-174／SA-175 執行中＋D-015／SA-177 已排定），且本 REQ 規模大、與 M3 無硬依賴。建議在 REQ-008 的 CLAUDE.md 注入落地後實作。**未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。**
 
 # 變更紀錄
 
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/memory（2026-12-05 讀取）；ommd 現況：`tool/memory.rs` 寫死 `DEFAULT_MEMORY_DIR`、SA-046 自動擷取、`ommd memory` 以 cwd 字元替換導出、MEMORY.md 未注入、無 `autoMemoryEnabled`／`autoMemoryDirectory`；與 REQ-008（CLAUDE.md 注入）、REQ-176（cleanupPeriodDays）分工）。
+- 2026-12-05：PM 裁決同步（backlog a1685bb）：OQ-1～OQ-8 全數裁決（見「開放問題」節）；里程碑由「待裁決（建議 M3）」改為 M4；FR-178-01/05/06/07 依裁決定案。
