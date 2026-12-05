@@ -20,6 +20,143 @@ use std::io::{self, IsTerminal, Read, Write};
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
+/// Truncate `s` to at most `max` chars, appending "..." when truncated.
+fn truncate_chars(s: &str, max: usize) -> String {
+    let mut chars = s.chars();
+    let mut out: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
+        out.push_str("...");
+    }
+    out
+}
+
+/// First user message of a session's history, whitespace-collapsed and truncated.
+fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
+    let path = store.messages_path(id);
+    let entries = oh_my_moda_agent::history::read_history(&path).unwrap_or_default();
+    for e in &entries {
+        if let oh_my_moda_agent::history::HistoryEntry::User { text } = e {
+            let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            return truncate_chars(&collapsed, 60);
+        }
+    }
+    String::new()
+}
+
+/// Attach a history recorder for `session` to `agent` (REQ-010 injection).
+/// Reads the persisted history and seeds the recorder with it.
+fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
+    let Some(id) = session else { return };
+    let store = SessionStore::with_default_dir();
+    let path = store.messages_path(&id);
+    let entries = match oh_my_moda_agent::history::read_history(&path) {
+        Ok(entries) => entries,
+        Err(e) => {
+            eprintln!("Warning: could not read session history {}: {}", path.display(), e);
+            Vec::new()
+        }
+    };
+    agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+}
+
+/// Resolve the session to attach for this invocation.
+/// Creates a fresh session when none was resolved and persistence is enabled,
+/// so every run is resumable. Returns None when persistence is disabled or
+/// session creation fails.
+fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool) -> Option<Uuid> {
+    if no_persistence {
+        return None;
+    }
+    let store = SessionStore::with_default_dir();
+    match resolved {
+        Some(id) => {
+            if store.record_exists(&id) {
+                return Some(id);
+            }
+            match store.load_or_create(id) {
+                Ok(_) => Some(id),
+                Err(e) => {
+                    eprintln!("Warning: could not create session {}: {} (continuing without persistence)", id, e);
+                    None
+                }
+            }
+        }
+        None => {
+            let id = Uuid::new_v4();
+            match store.load_or_create(id) {
+                Ok(_) => Some(id),
+                Err(e) => {
+                    eprintln!("Warning: could not create session record: {} (continuing without persistence)", e);
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
+/// recent activity, returns the chosen id, or None when cancelled.
+fn pick_session_interactive() -> Option<Uuid> {
+    let store = SessionStore::with_default_dir();
+    let sessions = store.list_sessions();
+    if sessions.is_empty() {
+        eprintln!("No saved sessions found.");
+        return None;
+    }
+    const LIMIT: usize = 20;
+    println!("Resume which session?");
+    for (i, rec) in sessions.iter().take(LIMIT).enumerate() {
+        let short: String = rec.id.chars().take(8).collect();
+        let when = oh_my_moda_agent::history::format_unix_utc(rec.last_used_unix);
+        let summary = match rec.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => name.to_string(),
+            None => match Uuid::parse_str(&rec.id) {
+                Ok(u) => {
+                    let s = first_user_summary(&store, &u);
+                    if s.is_empty() { "(no messages)".to_string() } else { s }
+                }
+                Err(_) => "(unknown session)".to_string(),
+            },
+        };
+        println!("  [{}] {}  {}  {}", i + 1, short, when, truncate_chars(&summary, 60));
+    }
+    if sessions.len() > LIMIT {
+        println!("  ... and {} more (not shown)", sessions.len() - LIMIT);
+    }
+    let shown = sessions.len().min(LIMIT);
+    let mut attempts = 0;
+    loop {
+        print!("Enter number (empty to cancel): ");
+        let _ = io::stdout().flush();
+        let mut line = String::new();
+        match io::stdin().read_line(&mut line) {
+            Ok(0) => {
+                println!();
+                return None;
+            }
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        match trimmed.parse::<usize>() {
+            Ok(n) if (1..=shown).contains(&n) => {
+                return Uuid::parse_str(&sessions[n - 1].id).ok();
+            }
+            _ => {
+                attempts += 1;
+                if attempts >= 3 {
+                    eprintln!("Invalid selection; aborting resume.");
+                    return None;
+                }
+                eprintln!("Invalid selection; enter a number between 1 and {}.", shown);
+            }
+        }
+    }
+}
+
 /// Handle --from-pr: restore the session previously tagged with the given PR identifier.
 /// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
 /// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
@@ -231,6 +368,14 @@ pub struct Args {
     /// Use a specific session ID (UUID). If it does not exist, a new session is created with that ID.
     #[arg(long, value_name = "UUID")]
     session_id: Option<String>,
+
+    /// Continue the most recent session in the current directory (REQ-010 / FR-010-10)
+    #[arg(short = 'c', long = "continue", action = clap::ArgAction::SetTrue)]
+    continue_session: bool,
+
+    /// Resume a session by ID or name. Bare --resume opens an interactive picker (interactive sessions only)
+    #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
+    resume: Option<Option<String>>,
 
     /// Set the session display name
     #[arg(long)]
@@ -818,16 +963,31 @@ async fn async_main(args: Args) {
     // REQ-057 / FR-042-02..04: with --no-session-persistence the session store
     // is never read or written; no record is created, loaded, or updated, so
     // the session is unrecoverable after exit.
+    // REQ-010: session resolution precedence: --session-id > --continue / --resume > --name.
+    let mut resolved_session: Option<Uuid> = None;
     if args.no_session_persistence {
         if args.session_id.is_some() {
             eprintln!("Note: --no-session-persistence is set; --session-id will not load or save any session");
         }
+        if args.continue_session {
+            eprintln!("Note: --no-session-persistence is set; --continue will not load or save any session");
+        }
+        if args.resume.is_some() {
+            eprintln!("Note: --no-session-persistence is set; --resume will not load or save any session");
+        }
     } else if let Some(raw) = args.session_id.as_deref() {
+        if args.continue_session {
+            eprintln!("Note: --session-id takes precedence over --continue");
+        }
+        if args.resume.is_some() {
+            eprintln!("Note: --session-id takes precedence over --resume");
+        }
         match SessionStore::parse_id(raw) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
+                        resolved_session = Some(id);
                         // Apply --name and --pr
                         let mut modified = false;
                         if let Some(name) = &args.name {
@@ -898,6 +1058,129 @@ async fn async_main(args: Args) {
                 std::process::exit(1);
             }
         }
+    } else if args.continue_session && args.resume.is_some() {
+        eprintln!("Error: --continue and --resume cannot be used together");
+        std::process::exit(2);
+    } else if args.continue_session {
+        // FR-010-10: most recently used session created in the current directory.
+        let cwd = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+        let store = SessionStore::with_default_dir();
+        match store.most_recent_for_cwd(&cwd) {
+            Some(record) => {
+                match Uuid::parse_str(&record.id) {
+                    Ok(id) => match store.load_existing(&id) {
+                        Ok(Some(rec)) => {
+                            eprintln!("Session: {} (loaded)", rec.id);
+                            resolved_session = Some(id);
+                        }
+                        Ok(None) => {
+                            eprintln!("Note: no recent session to continue; starting a new session");
+                        }
+                        Err(e) => {
+                            eprintln!("Warning: could not load session {}: {}; starting a new session", record.id, e);
+                        }
+                    },
+                    Err(_) => {
+                        eprintln!("Note: stored session id '{}' is invalid; starting a new session", record.id);
+                    }
+                }
+            }
+            None => {
+                if args.print.is_some() {
+                    eprintln!("Error: no recent session to continue");
+                    std::process::exit(1);
+                }
+                eprintln!("Note: no recent session to continue; starting a new session");
+            }
+        }
+    } else if let Some(resume_arg) = args.resume.clone() {
+        // FR-010-11/12/13 and PM ruling 4: --resume <id|name>; bare --resume opens the picker.
+        match resume_arg {
+            None => {
+                let interactive = args.print.is_none() && io::stdin().is_terminal();
+                if !interactive {
+                    eprintln!("Error: --resume requires a session id or name in non-interactive mode (usage: --resume <id|name>)");
+                    std::process::exit(2);
+                }
+                match pick_session_interactive() {
+                    Some(id) => {
+                        let store = SessionStore::with_default_dir();
+                        match store.load_existing(&id) {
+                            Ok(Some(rec)) => {
+                                eprintln!("Session: {} (loaded)", rec.id);
+                                resolved_session = Some(id);
+                            }
+                            _ => {
+                                eprintln!("Note: session no longer exists; starting a new session");
+                            }
+                        }
+                    }
+                    None => {
+                        eprintln!("Note: resume cancelled; starting a new session");
+                    }
+                }
+            }
+            Some(raw) => {
+                let raw = raw.trim().to_string();
+                if raw.is_empty() {
+                    eprintln!("Error: --resume requires a non-empty session id or name");
+                    std::process::exit(2);
+                }
+                let store = SessionStore::with_default_dir();
+                match Uuid::parse_str(&raw) {
+                    Ok(id) => match store.load_existing(&id) {
+                        Ok(Some(rec)) => {
+                            eprintln!("Session: {} (loaded)", rec.id);
+                            resolved_session = Some(id);
+                        }
+                        Ok(None) => {
+                            eprintln!("Error: session not found: {}", raw);
+                            std::process::exit(1);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    },
+                    Err(_) => {
+                        let hits = store.find_by_name(&raw);
+                        match hits.len() {
+                            0 => {
+                                eprintln!("Error: session not found: {}", raw);
+                                std::process::exit(1);
+                            }
+                            1 => match Uuid::parse_str(&hits[0].id) {
+                                Ok(id) => match store.load_existing(&id) {
+                                    Ok(Some(rec)) => {
+                                        eprintln!("Session: {} (loaded)", rec.id);
+                                        resolved_session = Some(id);
+                                    }
+                                    _ => {
+                                        eprintln!("Error: session not found: {}", raw);
+                                        std::process::exit(1);
+                                    }
+                                },
+                                Err(_) => {
+                                    eprintln!("Error: stored session id '{}' is invalid", hits[0].id);
+                                    std::process::exit(1);
+                                }
+                            },
+                            _ => {
+                                eprintln!("Error: multiple sessions named '{}'; use --resume <id>:", raw);
+                                for h in &hits {
+                                    let when = oh_my_moda_agent::history::format_unix_utc(h.last_used_unix);
+                                    eprintln!("  {}  {}", h.id, when);
+                                }
+                                std::process::exit(2);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    } else if args.name.is_some() {
+        // Named interactive session: attach to the default session so --resume <name> finds its history.
+        resolved_session = Some(DEFAULT_SESSION_UUID);
     }
 
     // Handle teleport argument (SA-053)
@@ -1369,6 +1652,9 @@ async fn async_main(args: Args) {
             }
         }
         None => {
+            // REQ-010: resolve the session to persist this run's history to.
+            // A session is created when none was requested and persistence is on.
+            let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
             // REQ-037: process --file specs before any other work
             if !args.file.is_empty() {
                 let settings = load_settings(args.permission_prompts, args.safe_mode);
@@ -1456,6 +1742,7 @@ async fn async_main(args: Args) {
                 print_agent.register_tool(WriteTool::new());
                 print_agent.register_tool(EditTool::new());
                 print_agent.register_tool(BashTool::new());
+                attach_history(&mut print_agent, active_session);
                 match print_agent.run(text.clone(), None).await {
                     Ok(answer) => {
                         println!("{}", answer);
@@ -1527,7 +1814,7 @@ async fn async_main(args: Args) {
                         }
                     }
                 }
-                interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt).await;
+                interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session).await;
             }
         }
         Some(Commands::Instance(instance_cmd)) => {
@@ -1562,7 +1849,7 @@ async fn async_main(args: Args) {
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>) {
+async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
     if !args.file.is_empty() {
@@ -1635,6 +1922,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // downloaded archive now.
         }
     }
+    attach_history(&mut agent, active_session);
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
@@ -1739,6 +2027,29 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                     }
                 }
                 Err(e) => eprintln!("ommd: {}", e),
+            }
+            continue;
+        }
+
+        // REQ-010 / FR-010-13: /resume opens the picker and switches this
+        // session's history to the chosen session.
+        if input == "/resume" {
+            match pick_session_interactive() {
+                Some(id) => {
+                    let store = SessionStore::with_default_dir();
+                    match store.load_existing(&id) {
+                        Ok(Some(rec)) => {
+                            attach_history(&mut agent.lock().unwrap(), Some(id));
+                            println!("Session: {} (loaded)", rec.id);
+                        }
+                        _ => {
+                            eprintln!("Error: session not found: {}", id);
+                        }
+                    }
+                }
+                None => {
+                    println!("resume cancelled");
+                }
             }
             continue;
         }

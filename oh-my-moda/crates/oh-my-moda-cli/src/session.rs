@@ -21,6 +21,11 @@ pub struct SessionRecord {
     /// Optional display name for the session.
     #[serde(default)]
     pub name: Option<String>,
+    /// Working directory the session was created in (used by `--continue`).
+    /// `None` for records written before this field existed; such sessions are
+    /// never selected by `--continue` (cwd isolation is fail-closed).
+    #[serde(default)]
+    pub cwd: Option<String>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -179,6 +184,77 @@ impl SessionStore {
         Self::new(Self::default_dir())
     }
 
+    /// Path of the JSONL history file for a session.
+    pub fn messages_path(&self, id: &Uuid) -> PathBuf {
+        self.dir.join(format!("{}.messages.jsonl", id))
+    }
+
+    /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
+    pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
+        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        let path = self.record_path(id);
+        if !path.exists() {
+            return Ok(None);
+        }
+        let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
+        let mut record: SessionRecord = serde_json::from_str(&raw)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        let now = now_unix();
+        record.runs = record.runs.saturating_add(1);
+        record.last_used_unix = now;
+        let serialized = serde_json::to_string_pretty(&record)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        atomic_write(&path, &serialized)?;
+        Ok(Some(record))
+    }
+
+    /// Path of the JSON record for `id` (public for existence checks).
+    pub fn record_exists(&self, id: &Uuid) -> bool {
+        self.record_path(id).exists()
+    }
+
+    /// List all sessions, sorted by (last_used_unix, created_unix) descending.
+    /// Unreadable/unparseable records are skipped.
+    pub fn list_sessions(&self) -> Vec<SessionRecord> {
+        let mut out = Vec::new();
+        if !self.dir.exists() {
+            return out;
+        }
+        if let Ok(entries) = fs::read_dir(&self.dir) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.extension().map(|e| e == "json").unwrap_or(false) {
+                    if let Ok(raw) = fs::read_to_string(&path) {
+                        if let Ok(record) = serde_json::from_str::<SessionRecord>(&raw) {
+                            out.push(record);
+                        }
+                    }
+                }
+            }
+        }
+        out.sort_by(|a, b| {
+            b.last_used_unix
+                .cmp(&a.last_used_unix)
+                .then(b.created_unix.cmp(&a.created_unix))
+        });
+        out
+    }
+
+    /// Find sessions whose display name exactly matches `name`.
+    pub fn find_by_name(&self, name: &str) -> Vec<SessionRecord> {
+        self.list_sessions()
+            .into_iter()
+            .filter(|r| r.name.as_deref() == Some(name))
+            .collect()
+    }
+
+    /// Most recently used session created for `cwd` (cwd recorded at creation time).
+    pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
+        self.list_sessions()
+            .into_iter()
+            .find(|r| r.cwd.as_deref() == Some(cwd))
+    }
+
     fn record_path(&self, id: &Uuid) -> PathBuf {
         self.dir.join(format!("{}.json", id))
     }
@@ -214,6 +290,7 @@ impl SessionStore {
                 runs: 1,
                 pr: None,
                 name: None,
+                cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
