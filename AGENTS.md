@@ -174,7 +174,7 @@ flowchart LR
   **Steps:** <編號步驟；每步寫明「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」，見 §4.1>
   **Notes:** <any additional info>
   ```
-- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。
+- **Rule 5:** Handoff messages are stored as files in `handoff/<TaskID>-<slug>.md`; when assigning work, use `herdr agent prompt <pane> "請執行 <交接單絕對路徑>"`. 一律用**絕對路徑**（接收方 cwd 與 worktree 不同，相對路徑會找錯檔）；送出前先 `ls` 確認檔案存在；禁止 prompt 自己的 pane。moda 工作階段由 PreToolUse hook `scripts/hooks/herdr-prompt-guard.sh` 強制擋下違規 prompt。交接單一律寫在專案根目錄 `handoff/`（寫到 `oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/` 會被 `path-typo-guard.sh` 擋下）；推進器每 5 分鐘自動 commit `handoff/` 頂層的新增／修改交接單，各角色不必自行 commit 交接單（2026-12-05）。
 - **Artifact Storage Convention:**
   - Design/architecture: `docs/architecture/`
   - Proposals/requirements: `docs/requirements/`

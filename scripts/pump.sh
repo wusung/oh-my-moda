@@ -145,3 +145,19 @@ if [ -n "$bt" ]; then
     herdr tab close "$bt" >/dev/null 2>&1 && log pump "boot-test 本輪報告已 commit → tab close"
   fi
 fi
+
+# 規則 11：交接單自動 commit（使用者 2026-12-05）。各角色寫交接單後常不 commit，主 tree 未追蹤檔持續累積。
+# 只動 handoff/ 頂層 *.md（含子目錄 backup/ 除外）；只提交這些路徑（git commit -- <paths>），不碰其他人的改動；
+# 每 HANDOFF_COMMIT_EVERY 秒（預設 300）最多一次；index.lock 存在（別人正在 commit）就留到下一輪。
+f=$COORD/.handoff-commit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
+if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.git/index.lock" ]; then
+  mapfile -t hp < <(git -C $ROOT status --porcelain -uall -- handoff/ | awk '$1 ~ /^(\?\?|M|A)$/ {print $2}' | grep -E '^handoff/[^/]+\.md$')
+  if [ ${#hp[@]} -gt 0 ]; then
+    touch "$f"
+    if git -C $ROOT add -- "${hp[@]}" 2>/dev/null && git -C $ROOT commit -q -m "handoff: 自動提交 ${#hp[@]} 張交接單（pump 規則 11）" -- "${hp[@]}" 2>/dev/null; then
+      log pump "handoff 自動 commit $(git -C $ROOT log -1 --format=%h)：${#hp[@]} 張"
+    else
+      git -C $ROOT reset -q -- "${hp[@]}" 2>/dev/null; log pump "handoff 自動 commit 失敗（下一輪重試）"
+    fi
+  fi
+fi
