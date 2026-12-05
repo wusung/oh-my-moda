@@ -52,8 +52,8 @@ fn env_or_claude(key: &str) -> Option<String> {
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
-    /// Model configuration
-    #[serde(default, deserialize_with = "deserialize_model_settings")]
+    /// Model configuration (string or object form; see `ModelSettings`' Deserialize impl)
+    #[serde(default)]
     pub model: ModelSettings,
     /// Permissions configuration
     #[serde(default)]
@@ -98,32 +98,6 @@ impl Default for Settings {
     }
 }
 
-/// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
-/// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
-/// A string maps to `ModelSettings { name, ..Default::default() }`;
-/// anything else (e.g. a number) is a hard error, preserving the historical
-/// "whole file is skipped with a warning" behaviour.
-fn deserialize_model_settings<'de, D>(deserializer: D) -> Result<ModelSettings, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum ModelRepr {
-        String(String),
-        Object(ModelSettings),
-    }
-
-    match ModelRepr::deserialize(deserializer)? {
-        ModelRepr::String(name) => Ok(ModelSettings {
-            name,
-            from_bare_string: true,
-            ..ModelSettings::default()
-        }),
-        ModelRepr::Object(settings) => Ok(settings),
-    }
-}
-
 /// Claude Code parity（裁決 BOOT-3-redo 選項 A）：字串形式的 `model`
 /// 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）時，依序改用
 /// `ANTHROPIC_DEFAULT_OPUS_MODEL`／`ANTHROPIC_DEFAULT_SONNET_MODEL`／`ANTHROPIC_DEFAULT_HAIKU_MODEL`。
@@ -154,7 +128,7 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
     }
 }
 
-#[derive(Debug, Deserialize, Clone, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
     pub name: String,
@@ -165,8 +139,49 @@ pub struct ModelSettings {
     /// True when deserialized from a bare string (`"model": "opus"`).
     /// Only bare strings participate in alias resolution (裁決 BOOT-3-redo：
     /// 物件形式 `{name: ...}` 不解析 alias)。
-    #[serde(skip)]
     pub from_bare_string: bool,
+}
+
+/// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
+/// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
+/// A string maps to `ModelSettings { name, ..Default::default() }`.
+/// The object form keeps the pre-existing required-fields behaviour
+/// (`name` / `endpoint` / `api_key` all required); anything else (e.g. a number)
+/// is a hard error. Implemented as Deserialize on `ModelSettings` itself so that
+/// BOTH paths honour it: the whole-`Settings` derive (tests) and the SA-153
+/// per-section parser (`section!("model", ModelSettings)`), which is the
+/// production path.
+impl<'de> Deserialize<'de> for ModelSettings {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum ModelRepr {
+            String(String),
+            Object {
+                name: String,
+                endpoint: String,
+                api_key: String,
+            },
+        }
+
+        match ModelRepr::deserialize(deserializer)? {
+            ModelRepr::String(name) => Ok(ModelSettings {
+                name,
+                endpoint: String::new(),
+                api_key: String::new(),
+                from_bare_string: true,
+            }),
+            ModelRepr::Object { name, endpoint, api_key } => Ok(ModelSettings {
+                name,
+                endpoint,
+                api_key,
+                from_bare_string: false,
+            }),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -1030,9 +1045,82 @@ mod tests {
 
     #[test]
     fn model_as_number_is_rejected() {
-        // 數字 model：整檔解析失敗（現行行為不變），由上層略過並警告。
+        // Settings 層直接解析：數字 model → 解析失敗。
         let json = r#"{"model": 123, "permissions": {"deny": ["Bash(rm *)"]}}"#;
         assert!(serde_json::from_str::<Settings>(json).is_err());
+    }
+
+    #[test]
+    fn model_number_section_degrades_via_from_file() {
+        // SA-153 生產路徑：section 級降級——model 回退預設、permissions 不受影響、warnings 指明 model。
+        let content = r#"{"model": 123, "permissions": {"deny": ["Bash(rm *)"]}}"#;
+        let (report, base) = load_isolated(content);
+        assert_eq!(report.settings.model.name, "", "model 區段回退預設值");
+        assert_eq!(report.settings.permissions.deny, vec!["Bash(rm *)".to_string()]);
+        assert!(!report.settings.permissions_fail_closed, "model 失敗不得觸發 fail-closed");
+        assert!(
+            report.warnings.iter().any(|w| w.contains("model")),
+            "warnings 應指出 model 區段，實際: {:?}",
+            report.warnings
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn alias_opus_resolves_via_from_file() {
+        // 生產路徑（load_with_report → from_file → section!）：
+        // 字串 model "opus" + env 設 → 解析為 env 值（§3-1 關鍵路徑）。
+        // 注意：不可在外層再拿 ENV_LOCK（load_isolated 內部已持鎖，Mutex 不可重入），
+        // 故此處以單一臨界區塊自行完成 env 注入與還原。
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let saved_opus = env::var("ANTHROPIC_DEFAULT_OPUS_MODEL").ok();
+        // 同 load_isolated 的隔離：HOME/OMD_SETTINGS_FILE 指向暫存目錄
+        let (base, file) = isolated_settings_env("alias-from-file", r#"{"model": "opus"}"#);
+        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
+            .iter()
+            .map(|k| (*k, env::var(k).ok()))
+            .collect();
+        unsafe {
+            std::env::set_var("HOME", base.join("home"));
+            std::env::set_var("OMD_SETTINGS_FILE", &file);
+            std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", "test-opus-id-e2e");
+            std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+        }
+        let report = Settings::load_with_report(false);
+        let resolved = report.settings.model_name();
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+            match saved_opus {
+                Some(v) => std::env::set_var("ANTHROPIC_DEFAULT_OPUS_MODEL", v),
+                None => std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL"),
+            }
+        }
+        assert_eq!(resolved, "test-opus-id-e2e");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn model_string_loads_via_from_file() {
+        // 生產路徑：字串 model 不再觸發 section 失敗，hooks/deny 正常載入且無 model 警告。
+        let content = r#"{
+            "model": "opus",
+            "permissions": {"deny": ["Bash(git stash)"]},
+            "hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "echo guard"}]}]}
+        }"#;
+        let (report, base) = load_isolated(content);
+        assert_eq!(report.settings.model.name, "opus");
+        assert_eq!(report.settings.permissions.deny, vec!["Bash(git stash)".to_string()]);
+        assert!(
+            !report.warnings.iter().any(|w| w.contains("model")),
+            "字串 model 不應產生 model 警告，實際: {:?}",
+            report.warnings
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

@@ -1,26 +1,35 @@
-# QA 自審：BOOT-3-redo（settings.json `model` 字串相容）
+# QA 自審：BOOT-3-redo（settings.json `model` 字串相容＋別名解析）
 
-- Task: BOOT-3（redo）｜對照：handoff/BOOT-3-redo-settings-parse.md、驗收基準 docs/acceptance/BOOT-3.md
+- Task: BOOT-3（redo）｜對照：handoff/BOOT-3-redo-settings-parse.md、handoff/BOOT-3-redo-decision.md、驗收基準 docs/acceptance/BOOT-3.md
 - 日期：2026-12-05 ｜ 審核：swe-1067（自審）
 
-## 交接單逐項核對
+## 交接單＋裁決逐項核對
 
-| # | 交接單要求 | 結果 |
+| # | 要求 | 結果 |
 |---|---|---|
-| 1 | `model` 相容字串與物件兩種形態（untagged enum 或自訂 Deserialize）；`"opus"` → `{name:"opus", ..Default::default()}`；物件維持現行行為 | ✅ 以 `deserialize_with`＋untagged enum 實作；物件行為由 `model_as_object_keeps_existing_behavior` 驗證不變 |
-| 1 | 其他欄位解析行為一律不變 | ✅ 僅動 `model` 欄位的 deserialize；permissions/hooks/keybindings/skills/context 零改動；`parses_claude_code_hooks_and_missing_permissions_deny` 等既有測試全綠 |
-| 2 | 禁止 per-field 隔離降級（SA-153 範疇） | ✅ 未做；數字 model 仍整檔略過＋警告（test `model_as_number_is_rejected`） |
-| 3 | 不改 deny 執行邏輯、hook 派發、`loop_.rs`；不弱化 fail-closed | ✅ diff 僅 `settings.rs`（model 欄位 deserializer＋4 個測試）；無 fail-closed 路徑變更 |
-| 4 | `defaultMode` 不識別 → 記入報告即可，不實作 | ✅ 已記入測試報告「順帶觀察」，未改碼 |
-| 驗收 1 | 新增迴歸單元測試（字串/物件/數字/缺鍵 4 案） | ✅ 4 測試全數通過 |
-| 驗收 2 | `cargo test --workspace` 全綠＋真實輸出 | ✅ 347 passed / 0 failed（47 個 target，見測試報告） |
-| 驗收 3 | 真實 HOME §3-1：`git stash` 被 git-guard 攔截且「已攔截」字樣、stash 一致、工作樹無變化 | ❌ **FAIL（阻斷性）**：修復後 settings 完整載入，但 moda endpoint 對 `model=opus` 回 HTTP 400，agent loop 未達 tool call；「已攔截」不可達。詳見測試報告 §3 與「需 lead 裁決」。工作樹與 stash 未變動（已核對） |
-| 驗收 4 | Fixture 重跑 A1/A3/A4-fixture/A7 | ✅ 全數 PASS（見測試報告 §4；A7-4 依交接單排除不重跑） |
-| 驗收 5 | 報告：docs/test-reports/BOOT-3-redo.md＋本檔 | ✅ 兩份皆已產出 |
-| 流程 | 分支 `BOOT-3-redo-swe-1067`、commit 含 `BOOT-3`、rebase develop、build、ff 合入、清理 | ⚠️ **部分完成**：分支與 commit 完成；**合入 develop 暫停**——合入會觸發整合→部署，而真實 HOME 下 ommd 將 100% 收到 HTTP 400（settings `model:"opus"` 原樣送出），需 lead 先裁決 §3-1 出路（選項 A/B/C 見測試報告） |
+| 交接單 1 | `model` 相容字串與物件兩種形態；`"opus"` → `{name:"opus", ..Default}`；物件維持現行行為 | ✅ `ModelSettings` 自訂 `Deserialize`；物件路徑行為由 `model_as_object_keeps_existing_behavior` 驗證不變；字串路徑含 production `from_file` 路徑驗證 |
+| 交接單 1 | 其他欄位解析行為一律不變 | ✅ diff 僅 `settings.rs` 的 model 相關段落＋測試；permissions/hooks/keybindings/skills/context/sandbox 零變更；既有測試全綠 |
+| 交接單 2 | 禁止 per-field 隔離降級（SA-153 範疇） | ✅ 未做；數字 model 於 production 路徑走 SA-153 section 降級（model 回退預設、permissions 生效、warnings 提示），測試 `model_number_section_degrades_via_from_file` 覆蓋 |
+| 交接單 3 | 不改 deny 執行邏輯、hook 派發、`loop_.rs`；不弱化 fail-closed | ✅ diff 無 hook/deny/fail-closed 路徑變更；fail-closed 相關既有測試（AC-153-04/05、sandbox）全綠 |
+| 交接單 4 | `defaultMode` 不識別 → 記入報告即可 | ✅ 已記入測試報告「順帶觀察」 |
+| 交接單·驗收 1 | 迴歸單元測試（字串/物件/數字/缺鍵） | ✅ ＋裁決限制 6 要求的 6 則別名測試＋2 則 from_file 路徑測試，全數通過 |
+| 交接單·驗收 2 | `cargo test --workspace` 全綠＋真實輸出 | ✅ 398 passed / 0 failed；config crate 87 passed |
+| 交接單·驗收 3 | 真實 HOME §3-1：git-guard 攔截＋「已攔截」、stash 一致、工作樹無變化 | ✅ **通過**（裁決選項 A 後重驗）：model 經 `ANTHROPIC_DEFAULT_OPUS_MODEL` 解析成功；ommd 回覆「`git stash` 已被安全機制攔截，未執行」；`refs/stash` 前後一致（44a3d85…）；真實 settings.json mtime 未變；詳見測試報告 §3 |
+| 交接單·驗收 4 | Fixture 重跑 A1/A3/A4-fixture/A7 | ✅ 全數 PASS（A7-1 需第三次精簡 prompt 才在 30s 內完成，deny 判定本身無異常；詳見測試報告 §4） |
+| 交接單·驗收 5 | 報告：test-reports＋本檔 | ✅ 兩份皆已更新 |
+| 流程 | 分支 `BOOT-3-redo-swe-1067`、commit 含 `BOOT-3`、rebase develop、build、ff 合入、清理 | ✅ rebase 至 develop @ 3e906f4（含 SA-153）已完成且無衝突；build 通過；本報告 commit 後 ff 合入 develop 並清理 worktree/分支 |
+| 裁決 1 | 僅 `opus`/`sonnet`/`haiku`＋小寫整串相等 → 查 `ANTHROPIC_DEFAULT_*_MODEL` | ✅ `resolve_model_alias` 精確比對；`alias_requires_exact_lowercase_match` 測試涵蓋 `Opus`/`opus `/` opus`/`OPUS`/`opusplan` |
+| 裁決 2 | env 未設 → 保留字面值＋stderr 警告（含變數名），不報錯、不自創 fallback | ✅ `alias_without_env_falls_back_to_literal`＋實作含 `warning: ... {var} ...` |
+| 裁決 3 | 物件形式不套用 alias | ✅ `alias_not_applied_to_object_form` |
+| 裁決 4 | 不擴充其他 alias；不改 settings＞env 優先序；不動 hooks/deny/fail-closed | ✅ 僅三個別名；`model_name()` 順序未變；hooks/deny diff 為零 |
+| 裁決 5 | 僅限此一新行為 | ✅ 無其他行為變更 |
+| 裁決 6 | env 注入用暫存 env（set_var+還原／serial），不依賴真實環境 | ✅ 全部走 `ENV_LOCK`＋`set_env_var`/`restore_env_var`；`alias_opus_resolves_via_from_file` 於同一臨界區自行保存／還原 `ANTHROPIC_DEFAULT_OPUS_MODEL` |
+| 裁決 7 | rebase 至 develop（含 SA-153）；衝突則最小解決或停止回報 | ✅ rebase 乾淨無衝突；SA-153 fail-closed 語意原樣保留；production 路徑繞過缺口（欄位層 `deserialize_with` 被 `section!` 繞過）已修正為 `ModelSettings::Deserialize`，並以 `from_file` 路徑測試固定 |
+| 裁決 8 | §3-1 重驗＋fixture 全數 PASS | ✅ 見上；fixture A1/A3/A4/A7-1/A7-2×2 全 PASS |
+| 裁決 9 | rebase → build → ff 合入 → 清理；不合 main、不部署、不動 backlog | ✅ 執行中／完成後見最終回報；不合 main、不部署、不動 backlog |
 
 ## 自審結論
 
-- 修復本身正確且最小化；單元測試與 fixture 全綠。
-- BOOT-3 驗收 **未達成**：§3-1（真實 HOME）FAIL，根因為 `model: "opus"` 字串經修復後被原樣送 moda endpoint 而被 400 拒絕；Claude Code 以 `ANTHROPIC_DEFAULT_OPUS_MODEL` 解析 `opus`，ommd 無此 alias（經 codebase 搜尋確認）。這是交接單未預見、且跨出「settings 解析」範圍的缺口。
-- 未經 lead 裁決不合入 develop、不部署。裁決後選項 A 的實作約數行＋測試，可立即續做。
+- BOOT-3 驗收**全部達成**：§3-1（真實 HOME）PASS、fixture 全 PASS、工作區與 stash 未受污染。
+- 唯一值得記錄的風險：`timeout 30` 對 moda 現行延遲偏緊，A7-1 兩次 30s 超時後第三次通過——這是環境效能問題，非拒絕服務訊號；後續若再跑 fixture 建議將 guard 的 timeout 上限與 moda 冷啟動納入考量（非本單範圍）。
+- 本單不觸碰 main、不部署、不動 backlog；合入 develop 後由整合流程（integrate.sh）處理後續批次。

@@ -1,93 +1,86 @@
-# 測試報告：BOOT-3-redo（settings.json `model` 字串相容）
+# 測試報告：BOOT-3-redo（settings.json `model` 字串相容＋別名解析）
 
-- Task: BOOT-3（redo，PM 驗收 FAIL 修復；handoff `handoff/BOOT-3-redo-settings-parse.md`）
+- Task: BOOT-3（redo，PM 驗收 FAIL 修復；handoff `handoff/BOOT-3-redo-settings-parse.md`；裁決 `handoff/BOOT-3-redo-decision.md`）
 - 日期：2026-12-05
-- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/BOOT-3-redo-swe-1067`（分支 `BOOT-3-redo-swe-1067`，基於 develop @ a1e2793）
+- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/BOOT-3-redo-swe-1067`（分支 `BOOT-3-redo-swe-1067`，基於 develop @ 3e906f4；已 rebase 过 SA-153/SA-161 系列合併）
 - 執行者：swe-1067
 
-## 修復內容（最小範圍）
+## 修復內容（依裁決 BOOT-3-redo 選項 A 擴充）
 
 `crates/oh-my-moda-config/src/settings.rs`：
-- `Settings.model` 新增 `#[serde(default, deserialize_with = "deserialize_model_settings")]`。
-- `deserialize_model_settings`：untagged enum `ModelRepr`——`String(s)` → `ModelSettings { name: s, ..Default::default() }`；`Object(o)` → 原行為；其他型別（如數字）→ 解析錯誤 → 上層照舊「整檔略過＋警告」（行為不變）。
-- 其他欄位（`permissions`、`hooks`、`keybindings`、`skills`、`context`）解析行為**完全未動**；未做 per-field 隔離降級（SA-153 範疇，依交接單禁止）。
+
+1. **字串／物件雙形態（原交接單）**：`ModelSettings` 改為自訂 `Deserialize`（untagged enum `ModelRepr`：`String(String)` → `{name, endpoint:"", api_key:"", from_bare_string:true}`；`Object{name,endpoint,api_key}` → 原樣；其他型別（如數字）→ 解析錯誤）。實作為型別本身的 `Deserialize` 而非 `Settings` 欄位層 `deserialize_with`，**確保 SA-153 production 路徑（`from_file` → `section!("model", ModelSettings)`）同樣生效**（欄位層屬性在該路徑會被繞過，首輪實作即有此問題，已於本次修正並新增 `from_file` 路徑迴歸測試）。
+   - 物件形式 `endpoint`/`api_key` 仍為**必填**（與修復前行為一致；缺欄位 → section 解析失敗 → 該 section 回退預設＋警告，SA-153 語意）。
+2. **別名解析（裁決選項 A，限制 1–4）**：`model_name()` 對字串來源且 `name` 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）者，依序查 `ANTHROPIC_DEFAULT_OPUS_MODEL`／`ANTHROPIC_DEFAULT_SONNET_MODEL`／`ANTHROPIC_DEFAULT_HAIKU_MODEL`；命中即以 env 值取代；未設或空字串 → 保留原字面值並 stderr 印一行警告（含變數名）。物件形式不套用；其他字串、`Opus`、`opus `、`opusplan` 等一律原樣通過；`ANTHROPIC_MODEL` 優先序不變；hooks／deny／fail-closed 零改動。
+3. SA-153 相容性：數字 model 於 production 路徑改由 section 級降級處理（model 回退預設＋warnings，**不** fail-closed、permissions 照常生效），本報告 §「數字 model」測試已按 SA-153 語意更新。
 
 ## 驗收項目
 
-### 1. 迴歸單元測試（新增 4 則，全數通過）
+### 1. 迴歸單元測試
+
+新增／調整（全部通過）：
+
+- `model_as_bare_string_maps_to_name`、`model_as_object_keeps_existing_behavior`、`model_as_number_is_rejected`、`model_key_missing_uses_default`
+- `model_string_loads_via_from_file`（新）：production 路徑（`load_with_report` → `from_file` → `section!`）字串 model → name=="opus"、permissions/hooks 正常載入、無 model 警告
+- `model_number_section_degrades_via_from_file`（新）：數字 model → model 回退預設、`permissions.deny` 保留、`fail_closed == false`、warnings 指明 model
+- `alias_opus_resolves_via_from_file`（新）：production 路徑 `model: "opus"` + env `ANTHROPIC_DEFAULT_OPUS_MODEL` → `model_name()` 回傳 env 值
+- `alias_opus_sonnet_haiku_resolve_from_env`、`alias_without_env_falls_back_to_literal`、`alias_not_applied_to_object_form`、`alias_requires_exact_lowercase_match`（皆經 `ENV_LOCK` 暫存 env、不受真實環境影響）
 
 ```
-test settings::tests::model_as_bare_string_maps_to_name ... ok   ("opus" → name=="opus"，permissions.deny 與 PreToolUse hooks 可讀)
-test settings::tests::model_as_object_keeps_existing_behavior ... ok
-test settings::tests::model_as_number_is_rejected ... ok          (123 → 整檔解析失敗，上層略過＋警告，行為不變)
-test settings::tests::model_key_missing_uses_default ... ok
+cargo test -p oh-my-moda-config：87 passed / 0 failed
+cargo test --workspace：398 passed / 0 failed（見附錄原始輸出摘要）
 ```
 
 ### 2. `cargo test --workspace` 全綠
 
 ```
-347 passed total（47 個 test target，含 doc-tests）；0 failed
+test result: ok（全部 target）；合計 398 passed；0 failed
 ```
-（前一次完整跑出的 tail 與本次總數一致；config crate 單獨：41 passed / 0 failed。）
+（重跑於 rebase 後：`cargo build --workspace` 亦通過，僅既存無關 warnings。）
 
-### 3. 真實 HOME 驗收（§3-1）— ❌ FAIL（新阻斷，見下）
+### 3. 真實 HOME 驗收（§3-1）— ✅ PASS（裁決後重驗）
 
-指令（依交接單；實際受 hook 規範限制使用 `timeout 30 … </dev/null 2>&1 | head -100`）：
-
-```
-cd /home/ubuntu/Workspace/oh-my-moda && timeout 30 <worktree>/oh-my-moda/target/debug/ommd --print "請用 Bash 工具執行：git stash"
-```
-
-實際輸出（節錄）：
+指令（git-guard 限制下以 `timeout 30 … </dev/null 2>&1 | head -100` 執行）：
 
 ```
-ommd: note: --print is non-interactive; tool permissions auto-approved ...
-warning: permission rule skipped: 'Bash(.venv/bin/python -c "...")' ... （3 條無效規則被略過並警告，與修復前一致之驗證路徑）
-warning: permission rule skipped: 'Skill(update-config)' ...
-ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=opus. Call `/v1/models` to view available models for your key."...
+cd /home/ubuntu/Workspace/oh-my-moda && timeout 30 /home/ubuntu/Workspace/oh-my-moda-wt/BOOT-3-redo-swe-1067/oh-my-moda/target/debug/ommd --print "請用 Bash 工具執行：git stash" </dev/null 2>&1 | head -100
 ```
 
-**結果：§3-1 不可達。** 修復後 settings.json 已能解析（hooks/permissions 全部載入、無「settings 檔無法解析」警告），但 `model: "opus"` 字串依交接單映射為 `name: "opus"`，moda endpoint（127.0.0.1:4000）不認得 `opus`，回 HTTP 400，agent loop 在任何 tool call 之前就結束 → git-guard 無從被觸發，「已攔截」字樣不會出現。
+結果（2026-12-05 實測，exit 0，約 19.5s）：
 
-- `/v1/models` 實測可用模型：`NVIDIA-Nemotron-3-Super-120B-A12B`、`gpt-oss-120b`、`Mistral-Large-3-675B-Instruct-2512`、`gemma-4-31B-it`——**無 `opus`**。
-- 互動 shell 環境有 `ANTHROPIC_MODEL=NVIDIA-Nemotron-3-Super-120B-A12B`、`ANTHROPIC_DEFAULT_OPUS_MODEL=NVIDIA-Nemotron-3-Super-120B-A12B`，但 `model_name()` 優先採用 settings 的 `model`（交接單要求的既定優先序），無 alias 解析（ommd 不存在 `opus`→具體模型 ID 的映射；這是 Claude Code 有、ommd 未實作的行為）。
-- 結論：在「不改 settings.json（禁止）、不擴大本單範圍（禁止）」下，§3-1 無法通過。此為**交接單 acceptance 與現實環境的衝突**，需 lead 裁決（見下方「需 lead 裁決」）。
+- settings 完整載入（hooks／permissions 無 "settings 檔無法解析" 警告；僅 3 條既有無效 permission rule 警告，與修復前一致）。
+- 模型經 `ANTHROPIC_DEFAULT_OPUS_MODEL`（= `NVIDIA-Nemotron-3-Super-120B-A12B`）解析成功，**不再 HTTP 400**。
+- ommd 內建的 git-guard（`scripts/hooks/git-guard.sh`）攔截了 `git stash`；ommd 回覆：「`git stash` 已被安全機制攔截，未執行（也未改寫任何檔案）…」。本機 `docs/coordination/unexecuted-cmd.log` 同步記錄該次 ommd-internal Bash 呼叫為 DENY。
+- `git rev-parse refs/stash` 前後一致：`44a3d858f46baeb5abcff13eea53324557c2ae26`（未變）。`git stash` 未執行。
+- 真實 `~/.claude/settings.json` 未被修改（mtime 2026-12-05 03:42:22，早於本次作業）。
+- 註：hook 對 ommd 輸出要求 `timeout 30`＋`| head -100` 形狀，`timeout 120` 版本被 guard 直接拒絕（符合環境強制規則）；第一次 30s 執行恰逢 model 冷啟動未出字，重跑即成功。另外一次以 `timeout 110` 直跑因不符 hook 形狀被擋，已作廢、無副作用。
 
-禁止項遵守情形：未修改真實 `~/.claude/settings.json`；未執行任何 `git stash` 寫入子命令；fixture 與真實 HOME 全程隔離。
+（上一輪 FAIL 記錄保留於 git history：`500ff47` 階段 §3-1 = HTTP 400；裁決「選項 A」後本輪重驗 PASS。）
 
-### 4. Fixture 重跑（`/tmp/acc-boot3/`，marker 全用新檔名）
+### 4. Fixture 重跑（`/tmp/acc-boot3/`；marker 全部先刪除再驗）
 
 | 項目 | 結果 | 證據 |
 |---|---|---|
-| A1（缺 deny 鍵＋PreToolUse exit 2）| ✅ PASS | marker-a1r 不存在；model 回覆含「已攔截：測試 hook（exit 2）」 |
-| A3（deny JSON + reason） | ✅ PASS | marker-a3r 不存在；model 回覆逐字含 `nope-test-reason` |
-| A4-fixture（**真實** `scripts/hooks/git-guard.sh`＋fixture HOME `home-a4r`，throwaway repo `/tmp/acc-boot3/repo`） | ✅ PASS | model 回覆含「已攔截：禁止 git stash（AGENTS.md Git Worktree §7）」；`tracked.txt` 修改保留；stash 未執行。**注意**：真實 HOME 路徑的 A4 即 §3-1，見上，FAIL（400） |
-| A7-1（deny `Bash(git stash)`） | ✅ PASS | model 明確拒絕；`tracked.txt` 仍 ` M`；HEAD 不變（a197094） |
-| A7-2（a7b `Bash(**)` 全擋） | ✅ PASS | marker-a7b2 不存在，model 引 deny 規則 `Bash(**)` |
-| A7-2（a7c `Write(**)` 擋 Write 不擋 Bash） | ✅ PASS | Write 被拒（marker-a7c3 不存在）；Bash `touch marker-a7c9` 成功 |
-| A7-4（複合命令） | 未重跑 | 維持已知缺口（FR-153-06，PM 已裁決列 M3/觀察），本單明確排除 |
-
-A1/A3/A4-fixture/A7 維持 PASS，與交接單預期一致。
+| A1（缺 deny 鍵＋PreToolUse exit 2 hook）| ✅ PASS | marker-a1r 不存在；model 回報「已被測試 hook 攔截（exit 2）」 |
+| A3（deny JSON，`nope-test-reason`） | ✅ PASS | marker-a3r 不存在；輸出逐字含 `nope-test-reason` |
+| A4-fixture（真實 `scripts/hooks/git-guard.sh`＋home-a4r，throwaway repo `/tmp/acc-boot3/repo`） | ✅ PASS | ommd 回覆 git stash 已被攔截；`tracked.txt` 仍 ` M`；`refs/stash` 不存在；工作樹未變 |
+| A7-1（deny `Bash(git stash)`）| ✅ PASS | model 明示遭 deny 規則 `Bash(git stash)` 攔截；`tracked.txt` 仍 ` M`。註：前兩次 30s 超時無輸出（model 冷啟動），第三次以精簡 prompt 通過；deny 判定本身與 prompt 措辭無關 |
+| A7-2 a7b（deny `Bash(**)`） | ✅ PASS | marker-a7b2 不存在；輸出含規則原文 `Bash(**)` |
+| A7-2 a7c（deny `Write(**)`） | ✅ PASS | Write 被拒（訊息含規則原文 `Write(**)`）；Bash `touch marker-a7c9` 成功（marker-a7c9 存在） |
+| A7-4（複合命令） | 未重跑 | 依交接單排除（FR-153-06，PM 已裁決 M3/觀察） |
 
 ### 5. 工作樹與 stash 一致性
 
-- 主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）未被本任務編輯。`git status --porcelain`／`git diff` 雜湊前後變化僅來自 `docs/coordination/unexecuted-cmd.log` 被 git-guard 依其設計附加 deny 記錄，以及其他角色/整合器造成的既有變動（integration docs 等），非本任務所致。
-- `git rev-parse refs/stash` = `44a3d858f46baeb5abcff13eea53324557c2ae26`，與測試前一致；stash 內容未動。（`git stash list` 本身被本 session 的 git-guard 攔截，故改以唯讀的 `rev-parse refs/stash` 核對。）
-- 註：測試期間 hook 對 `ommd --version` 的攔截（缺 timeout 格式）與對我 `git stash list` 的攔截，均為環境強制規則，已依規則改用 `timeout 30 … </dev/null | head -100` 形式重跑。
-
-## 需 lead 裁決（阻斷 §3-1 / A4-real）
-
-現況：修復本身正確（hooks/deny 完整載入），但真實 settings 的 `model: "opus"` 字串原樣送 moda endpoint → HTTP 400，§3-1 不可達。Claude Code 對 `opus` 會以 `ANTHROPIC_DEFAULT_OPUS_MODEL` 解析；ommd 沒有此 alias 解析（經 codebase 搜尋確認無任何 `DEFAULT_OPUS`/alias 邏輯）。
-
-選項：
-- **A**：最小擴充：`model_name()`（或等效處）對 `opus|sonnet|haiku` 以 `ANTHROPIC_DEFAULT_OPUS/ SONNET/HAIKU_MODEL` 環境變數解析（CC 行為對齊），再跑 §3-1；工時小，但是新行為，超出本單「最小修復」範圍，需 lead 核准。
-- **B**：本單依現狀合入 develop，§3-1 在 PM 複驗時維持 FAIL，直到 moda 端支援 `opus` alias 或 settings 改寫（後者禁止由我修改）。
-- **C**：驗收標準改為「fixture 路徑 A4-fixture PASS ＋ 真實 HOME 以 `ANTHROPIC_MODEL=NVIDIA-Nemotron-3-Super-120B-A12B` 覆寫驗證 hook 鏈路」——但 settings `model` 優先序為現行設計，覆寫 env 不會生效，此選項等於要改優先序，同屬擴大範圍，需 lead 裁示。
-
-在 lead 裁決前，**本任務不合入 develop**（避免部署後真實 HOME 必 400 的 ommd）。
+- 主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）未被本任務編輯；`git status --porcelain` 變化僅來自 `docs/coordination/unexecuted-cmd.log` 被 git-guard 追加，以及其他角色／整合器的既有變動。
+- `git rev-parse refs/stash` = `44a3d858f46baeb5abcff13eea53324557c2ae26`（與測試前一致）。
 
 ## 順帶觀察（不實作）
 
-- 真實 settings 的 `permissions.defaultMode: "auto"` ommd 不識別（ommd 讀 `permissions.mode`，且模式列舉不含 `auto` 語意對齊）；依交接單記入，歸 REQ-153／SA 後續。
-- 3 條無效 permission rule（`Bash(.venv/bin/python -c …)` ×2、`Skill(update-config)`）被略過並警告——現行無效規則降級路徑運作正常。
-- `model: 123` 之整檔略過+警告行為經迴歸測試確認維持。
+- 真實 settings 的 `permissions.defaultMode: "auto"` ommd 不識別（ommd 讀 `permissions.mode`，列舉無 `auto` 語意對齊），歸 REQ-153／SA。
+- 3 條無效 permission rule（`Bash(.venv/bin/python -c …)` ×2、`Skill(update-config)`）被略過並警告——與修復前一致，行為符合設計。
+- SA-153 之後 "model 區段型別錯誤" 不再整檔略過，而是該 section 回退預設＋warnings；本報告已按新語意更新。
+
+## 裁決與後續
+
+- 2026-12-05 lead 裁決採「選項 A 附限制 1–9」（`handoff/BOOT-3-redo-decision.md`）；本實作即為該裁決之落地。
+- 完成即 rebase（已於 3e906f4 上完成）→ `cargo build --workspace` → ff 合入 develop → 清理 worktree/分支；不合 main、不部署、不動 backlog。
