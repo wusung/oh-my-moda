@@ -372,6 +372,17 @@ NON-INTERACTIVE (-p / --print, REQ-012)
       Also emit raw SSE stream_event events. Only valid with
       --output-format stream-json; otherwise exits with code 2.
 
+  NOTE (--print deny default & answer trustworthiness):
+  With the default `--print` deny mode, tool calls are rejected without
+  prompting; the model may still emit an answer, but it may be UNVERIFIED
+  by any tool. ommd currently reports denials only as human-readable text
+  on stderr; consumers can only string-match. Neither --output-format json
+  (result envelope: type/subtype/is_error/result/session_id/usage/...) nor
+  stream-json carries structured denial information — a denied tool call
+  appears only as a tool_result with is_error: true and human-readable
+  text. Structured denial surfacing (e.g. Claude Code's permission_denials)
+  is a new feature tracked as a separate REQ and is NOT available today.
+
   Environment: OMD_NONINTERACTIVE=1 is set in the environment of the
   non-interactive run (visible to tool subprocesses).
   "#;
