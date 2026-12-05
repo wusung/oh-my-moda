@@ -8,7 +8,7 @@
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 label=$1 pane=$2
-case "$label" in lead|pm|sa|platform|swe-*|boot-test) ;; *) exit 1 ;; esac
+case "$label" in swe-ommd) exit 1 ;; lead|pm|sa|platform|swe-*|boot-test) ;; *) exit 1 ;; esac   # swe-ommd 跑 ommd，不適用 moda 權限模式
 case "$(status_of "$pane")" in idle|done) ;; *) exit 1 ;; esac
 exec 9>"$COORD/.bypass-guard-$label.lock"; flock -n 9 || exit 0   # 同一 tab 同時只跑一個
 mode=$(herdr agent read "$pane" --source visible --lines 4 2>/dev/null | grep -oE '(bypass permissions|auto mode|manual mode|accept edits|plan mode) on' | tail -1)
