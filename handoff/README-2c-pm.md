@@ -54,3 +54,21 @@
 **Acceptance Criteria 追加：**
 5. `rg -n '已實作功能|SA-[0-9]' /home/ubuntu/Workspace/oh-my-moda/README.md` 無輸出。
 6. 有「為什麼選擇 ommd」（或同義）段落，至少 3 個賣點。每個賣點附依據：已部署 ommd 的實測輸出，或使用者確認的原話。依據寫在交接單 Reply 區。
+
+---
+## 追加 2（使用者 2026-12-05：「把這些資料 移到 docs/{feat}/*.md」；使用者選定「依主題分目錄」）
+README 要刪的內容**不要直接丟掉**，依主題搬到 repo 根目錄的 `docs/` 下。原文以 `git -C /home/ubuntu/Workspace/oh-my-moda show 504e6a1:README.md` 為準：
+
+| README 原段落（504e6a1 行號） | 搬到 |
+|---|---|
+| 「## 多角色開發流程」（83～94） | `/home/ubuntu/Workspace/oh-my-moda/docs/workflow/README.md`（連到 AGENTS.md，不複製 AGENTS.md 全文） |
+| 「## 需求文件位置」（96～100） | `/home/ubuntu/Workspace/oh-my-moda/docs/requirements/README.md` |
+| 「## 貢獻指南」（102～110） | `/home/ubuntu/Workspace/oh-my-moda/docs/contributing/README.md`。改寫成符合本專案的實際流程：worktree、develop、integrate.sh；不得出現 fork、push、PR |
+| 「## 已實作功能」（13～67） | `/home/ubuntu/Workspace/oh-my-moda/docs/features/README.md`。加註「以 backlog 狀態整理；Done 不等於 CLI 上可用，以 PARITY 對照表（oh-my-moda/docs/requirements/sa/PARITY-claude-code.md）為準」 |
+
+- 搬過去的文件改用相對連結，要能從新位置正確連到原目標。
+- README 不連到這些內部文件（README 只談產品）。開發者入口維持現有的 `docs/development.md` 連結。
+
+**Acceptance Criteria 追加：**
+7. 上表 4 個檔案存在並已 commit，內容涵蓋原段落；每個檔案內的相對連結都要 `ls` 實測存在。
+8. commit 只含 README.md 與這 4 個檔案：`git -C /home/ubuntu/Workspace/oh-my-moda add <4 個新檔>` 之後，`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "..." -- README.md docs/workflow/README.md docs/requirements/README.md docs/contributing/README.md docs/features/README.md`。
