@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   2 swe-N  ：依 swe_facts 階段推本人；完工（已 commit、已交合併單給 platform）→ 關 tab、通知 lead
-#  10 platform：合併單（handoff/*-merge-platform.md）依 merge_facts 推 platform 做 rebase/build/test/QA/ff 合入 develop；verify-fail → 推 lead
+#  10 platform：批次驗證。收集合併單（handoff/*-merge-platform.md），最舊等滿 BATCH_WAIT（預設 1800s）或沒有 swe 還在開發 → 開 BATCH-<id>-platform.md，一次合併測試；verify-fail → 推 lead
 #   1 整合   ：develop 有新程式碼，且沒有 swe 在收尾（test/qa/merge）或最舊未整合 commit 已超過 INTEGRATE_MAX_WAIT 秒
 #              → 背景執行 integrate.sh（一次 build＋test，通過才合回 main 並部署一次；2026-12-05 起取代各 swe 分開 release）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
@@ -42,18 +42,35 @@ while IFS=$'\t' read -r tab label; do
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
-# 10 platform 合併驗證（放在整合之前：要知道是否有合併單正在驗證）
-mr_next=""; mr_fact=""
+# 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
+#    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
+#    沒有進行中的批次、有待驗證的合併單，且（最舊的已等 BATCH_WAIT 秒，或沒有 swe 還在開發）→ 開新一輪
+pend=(); oldest=""
 for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
   case "$mst" in
-    done) continue ;;
-    fail) push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact 請執行 $HANDOFF_DIR/$mid-verify-fail.md：派 swe 接續同一分支（cwd＝原 worktree），修正後重交合併單。$NS" ;;
-    unknown) push "lead-merge-unknown-$mid" 1800 "$LEAD" "推進器（事實核對）：$mfact 請查明。$NS" ;;
-    *) FINISHING+="$mid "; [ -z "$mr_next" ] && { mr_next=$mr; mr_id=$mid; mr_st=$mst; mr_fact=$mfact; } ;;
+    pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
+    unknown) push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請查明（合併單是否作廢／分支名稱是否以 $mid- 開頭）。$NS" ;;
+    fail) push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact。請執行 $HANDOFF_DIR/$mid-verify-fail.md：派 swe 接續同一分支（cwd＝原 worktree），修正後重交合併單（下一輪批次會再驗）。$NS" ;;
   esac
 done
-[ -n "$mr_next" ] && push "platform-$mr_id-$mr_st" 600 "$PLAT" "推進器（事實核對，不依回報）：請執行 $mr_next（$mr_id 合併驗證，AGENTS.md Git Worktree §4）。目前在「$mr_st」：$mr_fact 做完貼真實輸出，接著下一步直到合入 develop 並清理，或 FAIL 寫 verify-fail 通知 lead。$NS"
+bf=$(batch_open)
+if [ -n "$bf" ]; then
+  FINISHING+="$(basename "$bf" .md) "
+  push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
+elif [ ${#pend[@]} -gt 0 ]; then
+  devs=$(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|.label' <<<"$tabs" | while read -r l; do st=$(swe_facts "$l" | cut -f1); case "$st" in dev|handoff) echo "$l" ;; esac; done | tr '\n' ' ')
+  age=$(( $(date +%s) - oldest ))
+  if [ "$age" -ge "${BATCH_WAIT:-1800}" ] || [ -z "${devs// }" ]; then
+    if is_idle "$PLAT"; then
+      bf=$(batch_write "${pend[@]}")
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 合入 develop、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      FINISHING+="$(basename "$bf" .md) "
+    fi
+  else
+    FINISHING+="pending-merge "   # 還在收集：整合先等（最多 INTEGRATE_MAX_WAIT）
+  fi
+fi
 
 # 1 整合（放在 swe、platform 之後：要知道是否有合併單正在驗證）
 if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
