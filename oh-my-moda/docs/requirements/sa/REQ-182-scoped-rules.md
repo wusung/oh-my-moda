@@ -48,15 +48,28 @@ ommd 目前沒有 `.claude/rules/` 機制：`crates/oh-my-moda-agent/src/claude_
 - FR-182-01: **Project 規則發現**：會話啟動時自 `<root>/.claude/rules/`（`<root>`＝最近含 `.git` 之祖先，reuse `claude_md.rs::find_project_root`）遞迴掃描所有副檔名為 `.md` 的檔案（含子目錄）。單一規則檔讀取失敗（不可讀／非 UTF-8）→ 一行警告（不含內容）、其餘檔案照常載入。
 - FR-182-02: **User 規則發現**：`<home>/.claude/rules/` 遞迴掃描 `.md`，規則同上。User 規則先於 project 規則載入（FR-182-03 注入順序）。
 - FR-182-03: **啟動注入（無 `paths` 規則）**：無 `paths` frontmatter 的規則於會話建立時注入（含互動、`-p`、`--resume`／`--continue`；時機與 REQ-008 FR-008-07 相同）。注入順序：user 層（路徑字典序）→ project 層（路徑字典序）；整體區塊接在 `.claude/CLAUDE.md`（local 層）之後、auto-memory 之前。每個檔案以標記包覆（`<!-- user rule: <絕對路徑> --> … <!-- /user rule -->`／`<!-- project rule: <絕對路徑> --> … <!-- /project rule -->`）。同檔案每會話最多注入一次。
-- FR-182-04: **Path-scoped 規則按需注入**：帶 `paths` 的規則不於啟動注入。當本會話中 Read／Write／Edit 工具操作的目標路徑（絕對化後）匹配任一 pattern，或 Bash 工具執行的命令被判定為「讀取單一檔案」且該檔路徑匹配，該規則檔全文注入當前上下文（一次）。「計入 read 的 Bash 命令」的判定範圍見 OQ-2。
+- FR-182-04: **Path-scoped 規則按需注入**：帶 `paths` 的規則不於啟動注入。本會話中 Read／Write／Edit 工具操作的目標路徑（絕對化後）匹配任一 pattern，或 Bash 工具執行的命令被判定為「計入 read 的 Bash 命令」且其指涉的單一檔案路徑匹配，該規則檔全文注入當前上下文（一次）。「計入 read 的 Bash 命令」判定（OQ-2 裁決：Lead＋PM 2026-12-05，白名單制；寧漏勿誤）：
+  1. **單一簡單命令**：去註解後的命令字串不得含 `|`、`||`、`&&`、`;`、`&`、`>`、`>>`、`<`、換行、反引號、`$(`；任一出現 → 不計入。
+  2. **命令名**：token 化（shlex 風格，引號照常解析）後 `argv[0]` 取 basename，須 ∈ {`cat`、`head`、`tail`、`less`、`more`、`bat`、`sed`}；`./cat`、`/bin/cat` 等路徑形式以 basename 判定，允許；`FOO=bar cat x`（環境變數前綴）→ 不計入。
+  3. **sed 限定**：必須含 `-n` 且不含 `-i`／`--in-place`；`-n` 之後緊接的下一個非 option token 視為 script（不計入位置參數），script 內容不參與路徑判定。
+  4. **單一檔案引數**：扣除 option tokens 與 sed 的 script 後，位置參數恰為一個且為可解析為路徑的 token（以 cwd 解析；須存在且為普通檔案）；零個或 ≥2 個 → 不計入。
+  5. **不含未引號 glob**：命令字串中（引號外）含 `*`、`?`、`[` → 不計入；引號內的 `*?[` 視為普通字元。
+  6. 管線／子命令一律不計入（由 1 保證）；`grep`、`xxd`、`file`、`strings` 等不擴充；白名單擴充須經變更單，不得在實作中自行放寬。
+  7. 符合者，該單一檔案路徑（絕對化）用於 path-scoped 匹配（`-p`／互動／`--resume` 皆同）；規則至多注入一次（per session per file，見 OQ-3）。
+  8. debug 記錄一行 `bash-read-match <絕對路徑>` 或 `bash-read-nomatch <原因類別>`（不含命令其他內容）；NFR-182-03 不變。
 - FR-182-05: **Glob 語意**：支援 `**`（任意層級）、`*`（單層）、`?`；bracket 表達 `[abc]`／`[a-z]`；brace expansion `{a,b}`（可巢狀、多組相乘，展開後總數計入預算）；`**/` 前綴可匹配頂層；pattern 以規則 base dir 為基準（project 規則＝`.claude` 的父目錄；user 規則＝會話主工作目錄）；`[` 無法解析為 bracket 時該 pattern 不匹配任何檔案、同規則其他 pattern 照常生效；pattern 內以 `\[`（單引號內）表示字面 `[`。匹配對絕對路徑進行，pattern 相對 base dir。
 - FR-182-06: **預算**：單一規則檔的 `paths` 清單共用 1,000 個展開後 pattern 與 4 MiB（估算位元組）預算；無 brace 的 pattern 不佔預算；某 pattern 展開後超出預算 → 該 pattern 以未展開形式嘗試匹配（CC 語意），並於 debug 記錄一行；其餘 pattern 不受影響。
 - FR-182-07: **Frontmatter 解析**：僅 `paths` 欄位生效，其餘欄位靜默忽略；`paths` 接受 YAML list 或逗號分隔字串；YAML 語法錯誤 → 整個 frontmatter 忽略、規則視為無 `paths`（啟動注入）＋ `--debug` 記錄一行解析錯誤；frontmatter 區塊載入前從內容移除。
-- FR-182-08: **Symlink**：規則檔／目錄為 symlink 時照常載入；循環 symlink 以已訪問路徑集合偵測並跳過（debug 一行）。Target 在工作目錄外 → 未經使用者批准不載入（debug 記錄 `skipped (external, not approved)`）；批准後僅無 `paths` 規則載入；網路路徑（UNC `\\`、`/net/`、`/Network/`）一律不跟隨。批准機制見 OQ-5。
+- FR-182-08: **Symlink**：規則檔／目錄為 symlink 時照常載入；循環 symlink 以已訪問路徑集合偵測並跳過（debug 一行）。「外部」定義：project 規則＝解析目標不在 project root（`find_project_root`）之內；user 規則＝解析目標不在 `<home>/.claude/rules/` 之內。外部規則之載入批准採 **settings 白名單制**（無互動 UI；互動批准 defer 至 REQ-117，見「CC 偏差（OQ-5）」）：
+  - 新增 settings 鍵 `trustedExternalRules`：字串陣列；元素為絕對路徑，或以 `/` 結尾的目錄前綴（前綴匹配其下所有檔案）。
+  - 僅 **managed 與 user** 層可設定；project／project-local 層設定無效（與 REQ-181 OQ-4 同一威脅模型：專案不得自行核准外部規則來源）。
+  - 未列入清單之外部 symlink 規則：不載入，debug 記錄 `external-unapproved`。
+  - 列入清單：外部規則**僅在無 `paths` 時載入**（帶 `paths` 的外部規則恆不載入）；載入時 debug 記錄 `external-approved`。
+  - 網路路徑（UNC `\\…`、`/net/…`、`/Network/…`；`\\wsl$` 除外）：任何設定不得放行，一律不跟隨（本條款優先於 `trustedExternalRules`）。
 - FR-182-09: **`--setting-sources`**：`project` 被排除時，project 規則完全不載入（啟動與按需皆然），user 規則不受影響。
 - FR-182-10: **`claudeMdExcludes`**：新增此 settings 鍵（任一層可設、陣列跨層合併、絕對路徑 glob）。匹配到的 rules 檔（以連結路徑或目標路徑任一匹配）不載入、不警告；managed 層 CLAUDE.md 不可排除（規則不適用 managed 規則本身以外的檔案類型）。`--add-dir` ＋ `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`：額外目錄的 `.claude/rules/*.md` 載入，但帶 `paths` 者不載入（對齊 CC）。
 - FR-182-11: **去重與 compact**：每會話每規則檔僅注入一次（啟動批次＋按需觸發合併計數）；`/compact`（或 REQ-009 等價機制）後，path-scoped 規則的「已注入」標記重置，可於後續回合再次按需注入；無 `paths` 規則的啟動注入語意不變。
-- FR-182-12: **診斷**：`--debug` 對每個規則檔輸出一行：`rule loaded (launch|on-demand:<觸發路徑>|excluded|unreadable|frontmatter-error|external-unapproved|symlink-loop)`；對齊 CC `InstructionsLoaded` 的資訊量（hook 本體不在本 REQ）。
+- FR-182-12: **診斷**：`--debug` 對每個規則檔輸出一行：`rule loaded (launch|on-demand:<觸發路徑>|excluded|unreadable|frontmatter-error|external-unapproved|external-approved|symlink-loop)`；對齊 CC `InstructionsLoaded` 的資訊量（hook 本體不在本 REQ）。
 - FR-182-13: **優先級**：注入順序 user（路徑字典序）→ project（路徑字典序）；同檔案以路徑為鍵去重；user 與 project 規則衝突時不偵測、不報錯（與 CC 一致）。
 
 # 非功能需求
@@ -64,7 +77,7 @@ ommd 目前沒有 `.claude/rules/` 機制：`crates/oh-my-moda-agent/src/claude_
 - NFR-182-01：path-scoped 匹配在每次 Read/Write/Edit／Bash 呼叫上額外增加 < 5ms（pattern 預編譯＋快取；每會話只編譯一次）。
 - NFR-182-02：規則檔讀取為 UTF-8；非 UTF-8 或讀取錯誤 → 警告一行、跳過該檔、不影響其他規則、不中斷會話。
 - NFR-182-03：規則內容不得寫入 log／telemetry／debug 檔（僅路徑與決策）；警告不含檔案內容。
-- NFR-182-04：注入內容原樣（byte-for-byte，UTF-8），不截斷（除非另立上限，見 OQ-6）。
+- NFR-182-04：注入內容原樣（byte-for-byte，UTF-8），不截斷（OQ-6 已裁決：不設上限）。
 - NFR-182-05：glob 編譯不得有 ReDoS 風險（以 globset 等價庫或自實作線性時間匹配；禁止把未跳脫的 pattern 直接當 regex）。
 
 # 驗收條件（可測試）
@@ -73,25 +86,31 @@ ommd 目前沒有 `.claude/rules/` 機制：`crates/oh-my-moda-agent/src/claude_
 - AC-182-02：`home/.claude/rules/u.md`（無 paths）＋ `proj/.claude/rules/p.md`（無 paths）→ 注入區塊中 user 規則區塊先於 project 規則區塊（以標記順序驗證）。
 - AC-182-03：`proj/.claude/rules/api.md` 帶 `paths: ["src/api/**/*.ts"]` → 啟動注入**不含** api.md；對 `src/api/x.ts` 執行 Read → 該回合模型可見 api.md 內容（以 marker 字串驗證）；再次 Read 同檔不重複注入（注入計數=1，debug 可查）。
 - AC-182-04：同一 api.md，Write 到 `src/api/y.ts` 亦觸發注入；對 `src/other/z.ts` 不觸發。
-- AC-182-05：Bash 注入 `cat src/api/x.ts`（計入 read 的命令、單一檔案引數）→ 觸發；`cat a.ts b.ts`（多檔）→ 不觸發（pending OQ-2 裁決後定案）。
+- AC-182-05：Bash 注入：`cat src/api/x.ts`（單檔、無重導向）→ 觸發；`sed -n '1,20p' src/api/x.ts` → 觸發；`cat a.ts b.ts` → 不觸發；`cat src/api/x.ts > /tmp/x`、`cat f | grep x`、`cat $(ls x)`、`FOO=bar cat src/api/x.ts`、`sed -i s/a/b/ f`、`sed s/a/b/p f`（無 `-n`）→ 皆不觸發；`cat '*.ts'`（引號內 glob）→ 視為字面檔名，不展開、不觸發（檔案不存在）；違反 FR-182-04 子項 1–6 任一者不觸發；`bash-read-match`／`bash-read-nomatch` debug 行各驗證一次。
 - AC-182-06：`paths: "src/**/*.{ts,tsx}"`（逗號分隔字串）與 YAML list 兩種寫法皆生效；`[` 不成對（`photos [2024/**`）→ 該 pattern 不匹配、同清單其他 pattern 正常。
 - AC-182-07：brace 展開預算：構造 1,001 個 `{a,b}` 展開的 rule → 超出預算的 pattern 以未展開形式處理（不匹配含 brace 的字面名以外的檔案），不 panic、session 正常。
 - AC-182-08：frontmatter 非法 YAML（`paths: [unclosed`）→ 規則視為無 `paths` 啟動注入；`--debug` 輸出解析錯誤一行。
 - AC-182-09：`--setting-sources` 排除 `project` → project 規則（含按需）不載入；user 規則照常。
 - AC-182-10：`claudeMdExcludes: ["<abs>/proj/.claude/rules/**"]` → 該目錄規則不注入；對 symlink 規則以連結路徑與目標路徑各測一次。
-- AC-182-11：symlink 規則指向工作目錄外 → 不載入、debug 一行 `external-unapproved`；指向目錄內的 symlink → 正常載入；循環 symlink（a→b→a）→ 不掛起、debug 記錄。
+- AC-182-11：symlink 規則：
+  - (a) 外部 symlink 規則**未**列入 `trustedExternalRules` → 不載入、debug 一行 `external-unapproved`；目錄內 symlink → 正常載入；循環 symlink（a→b→a）→ 不掛起、debug 記錄；網路路徑 symlink → 一律不跟隨，即使白名單列入亦同。
+  - (b) 外部 symlink 規則列入 **user 層** `trustedExternalRules`：絕對路徑一筆、目錄前綴（結尾 `/`）一筆各驗證 → 該無 `paths` 規則注入、debug `external-approved`；帶 `paths` 的外部規則仍不注入；**project 層**設同鍵 → 無效（同一外部規則不注入）；managed 層設同鍵 → 有效（同 user 層行為）。
 - AC-182-12：`/compact` 後再次 Read 匹配檔案 → path-scoped 規則再次注入（去重重置）。
 - AC-182-13：規則檔含非 UTF-8 → 警告一行、會話正常、該規則跳過。
 - AC-182-14：`--add-dir <dir2>` ＋ `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1` → dir2 無 `paths` 規則載入、dir2 有 `paths` 規則不載入。
 
-# 開放問題（待 PM／Lead 裁決）
+# 開放問題（2026-12-05 全部裁決完畢）
 
-- OQ-1（PM）：User-level 規則的 base dir——CC 定義為「session 主工作目錄」；ommd 建議以程序 cwd 為準（與 CC 一致），不按 git root。是否同意？
-- OQ-2（Lead＋PM）：計入 read 的 Bash 命令判定。CC 文件僅舉例 `cat`／`head`，未公開完整清單。ommd 建議：白名單制（`cat|head|tail|less|more|bat|sed -n` 且僅單一檔案引數、無重導向），其餘一律不觸發；過寬判定會造成每次 Bash 都掃描路徑、且誤注入擴大 context。是否同意白名單，或改為黑名單／全掃描？
-- OQ-3（PM）：按需注入的去重範圍：per session per file（建議） vs per turn。CC 文件未明示，但「load at read time, once」語意與 `/compact` 重置暗示 per session。
-- OQ-4（PM）：是否同批一併實作「子目錄 CLAUDE.md 按需載入」（CC 同為 read-time on-demand 機制、共用匹配與注入管線），或獨立 REQ？
-- OQ-5（Lead）：symlink 外部規則的批准機制——ommd 目前無 external-import 批准 UI（REQ-117 為 trust prompt 設定面）。本 REQ 暫定「未批准＝不載入＋debug 記錄」；批准互動另案；若 PM/Lead 認為應併入本 REQ，範圍需重估。
-- OQ-6（PM）：path-scoped 規則是否要有注入大小上限（如 25KB/檔）與截斷警告，或完全原樣注入（對齊 CLAUDE.md 的 byte-for-byte）？
+- OQ-1（PM，已裁決）：User-level 規則的 base dir——以程序 cwd 為準（與 CC 一致），不按 git root。
+- OQ-2（Lead＋PM，已裁決 2026-12-05，見 handoff/SA-182-ruling-lead.md）：計入 read 的 Bash 命令採**白名單制**，判定規則見 FR-182-04 子項 1–8（單一簡單命令、`cat|head|tail|less|more|bat|sed -n`、單一檔案引數、無未引號 glob、無重導向／管線；寧漏勿誤）。CC 未公開完整清單，ommd 自定並於 FR-182-04 固定；白名單擴充須經變更單。
+- OQ-3（PM，已裁決）：按需注入去重範圍＝**per session per file**。
+- OQ-4（PM，已裁決）：子目錄 `CLAUDE.md` 按需載入另立 REQ，不併入本 REQ。
+- OQ-5（Lead 裁決、PM 確認，2026-12-05；見 handoff/SA-182-ruling-lead.md）：symlink 外部規則批准採 **settings 白名單制**：新增 `trustedExternalRules`（絕對路徑或結尾 `/` 之目錄前綴；僅 managed／user 層可設，project／project-local 層無效）；白名單僅放行**無 `paths`** 的外部規則，帶 `paths` 者恆不載入；網路路徑任何設定不放行；互動批准 defer 至 REQ-117。見 FR-182-08。
+- OQ-6（PM，已裁決）：path-scoped 規則不設注入上限，byte-for-byte 原樣注入。
+
+# CC 偏差（相對 Claude Code 之刻意差異）
+
+- **外部 symlink 規則批准（OQ-5，2026-12-05 Lead 裁決，PM 確認分岔點採白名單制）**：CC 以互動批准授權外部規則（批准後僅無 `paths` 規則載入）；ommd 本 REQ 不做互動批准 UI，改以 managed／user 層 settings 白名單 `trustedExternalRules` 靜態授權（project／project-local 層不可設）；互動批准 defer 至 REQ-117（trust prompt 設定面）落地後另案評估補充層（當次會話允許集、不落盤）。偏差理由：ommd 目前無外部匯入批准 UI，為本 REQ 新建跨平台互動提示＝範圍爆炸且會卡住本 REQ 交付；白名單約數十行實作即可覆蓋「共享 team rules 目錄（symlink 至 `/opt/team-rules/`）」之主要情境。CC 語意中「批准後僅無 `paths` 規則載入」保留不變（帶 `paths` 的外部規則恆不載入）；網路路徑一律不跟隨亦保留。
 
 # 相依
 
@@ -99,7 +118,7 @@ ommd 目前沒有 `.claude/rules/` 機制：`crates/oh-my-moda-agent/src/claude_
 - REQ-009-context-compaction.md（FR-182-11 的重置語意）
 - REQ-011-config-layers.md（`--setting-sources`、settings 層級與合併語意）
 - REQ-116-permissions-rule-validation.md（glob→matcher 心智可參考，但本 REQ 需獨立 glob 引擎含 brace 展開）
-- REQ-117-trust-prompt-settings-provenance.md（OQ-5 外部規則批准的可能掛載點）
+- REQ-117-trust-prompt-settings-provenance.md（外部規則互動批准的未來掛載點；本 REQ 的外部規則批准已定案為 `trustedExternalRules` 白名單，見 FR-182-08）
 - REQ-004-hooks.md／REQ-030-hooks.md（`InstructionsLoaded` 類 hook，本 REQ 僅做 debug 輸出，不含 hook）
 - REQ-176-session-retention.md（無直接關聯，僅註明 rules 不涉及清掃）
 
@@ -110,3 +129,4 @@ ommd 目前沒有 `.claude/rules/` 機制：`crates/oh-my-moda-agent/src/claude_
 # 變更紀錄
 
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/memory（2026-12-05 讀取，`Organize rules with .claude/rules/` 節）；ommd 現況：無 rules 發現／注入、`claude_md.rs` 僅 5 層 CLAUDE.md、`--setting-sources` 已存在（REQ-011）；與 REQ-008（CLAUDE.md 注入）分工：本 REQ 管 `.claude/rules/` 與 path-scoped 按需載入）。
+- 2026-12-05（修訂，依 handoff/SA-182-ruling-lead.md）：OQ-2 定案（Lead＋PM，白名單制）→ FR-182-04 展開判定子項 1–8、AC-182-05 改寫；OQ-5 定案（Lead 裁決、PM 確認採白名單制）→ FR-182-08 改寫（新增 settings 鍵 `trustedExternalRules`：絕對路徑／目錄前綴白名單、僅 managed／user 層可設、外部規則僅無 `paths` 者可載入、帶 `paths` 恆不載入、網路路徑恆不跟隨、互動批准 defer 至 REQ-117）、AC-182-11 拆 (a)/(b)、新增「CC 偏差」節、FR-182-12 debug 值增 `external-approved`；OQ-1／OQ-3／OQ-4／OQ-6 依 PM 裁決標記已裁決；開放問題節全數結案。
