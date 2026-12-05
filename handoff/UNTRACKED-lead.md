@@ -11,3 +11,11 @@
 **Notes：** 不要載入任何 skill；不用通知 coordinator。
 
 **補充（使用者 2026-12-05：「pm/lead 決定要怎麼處理」）：** 上列各項的「建議」僅供參考，處理方式由 lead（技術、檔案處置）／pm（涉及驗收證據與 backlog）自行決定，不回報 coordinator、不問使用者。
+
+## Reply（lead，2026-12-06）
+
+- 處理方式：維持原議——`done-audit.md` 由 .gitignore 涵蓋（ba67434 已完成，狀態不再出現）；`BOOT-4-ommd-run.log` 已 commit（459a3a0）；`BOOT-4-selfhost` worktree 現已不在 `git worktree list` 中（platform 批次清理後消失，無需再動）。
+- 實測：處理前 `git status --porcelain | wc -l` = 2（本交接單所列兩項）；**處理後 = 0**（`git status --porcelain` 全空）。
+- `git worktree list` 現況：main（a613cb2）、develop（a41b55d）、D-023-swe-1079（a41b55d，工作中、未提交）、INTEGRATE-a41b55d-swe-1081（d73a483，已交合併單）、SA-010-swe-1081（dd83ca8，`git branch --merged develop` 顯示已併入 develop、殘留 worktree——未擅自刪除，列入觀察，請 platform 批次清理時處理）、SA-197-swe-ommd（dd83ca8，見 SA-197-swe-ommd-stall-lead.md 裁決）。
+- 其餘主樹乾淨；handoff/*.md 由 pump 規則 11 自動提交；backlog.md 現行版由 PM 提交（d7d3524、5d1862c），非 lead 代管。
+- 未動：SA-010-swe-1081（已合併但未指示刪除）；未對任何他處檔案做額外變更。

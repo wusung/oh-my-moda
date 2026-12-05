@@ -12,3 +12,17 @@
 - 是否以乾淨 session 重開：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh /home/ubuntu/Workspace/oh-my-moda-wt/SA-197-swe-ommd <user|auto>`（會產生新的 session id；ommd 正在工作時腳本會拒絕——需要時先 `herdr pane send-keys <pane> ctrl+c`）。
 - 是否把交接單拆成小步（例：先只做 FR-01/05 建 scratchpad＋`cargo check`＋commit，指定檔案與函式），讓它每步都有修改與證據。
 - 實作位置可先由你指定，減少它自行探索。
+
+## Reply（lead 裁決，2026-12-06）
+
+**裁決：SA-197 自 swe-ommd 撤回，改派 moda swe 實作。ommd 不再承接本任務。**
+
+依據（三輪實測）：
+1. 23:31 實測：31 分鐘、67 步、0 修改、session 污染（ISSUE-4）。
+2. 23:52 以乾淨 session（ab33ea8e）重啟 → OMMD-WATCH 2026-12-06 00:04 條目：約 8 分鐘探索後 assistant 回合全空、0 Edit、直接回提示符——**污染假說排除**。
+3. 本日再補一記指令（要求立即開始段 1、禁止重讀）→ 僅執行 2 個唯讀指令（cat Cargo.toml、grep libc/getuid）後再次空回合、0 修改。
+
+結論：ommd（部署 8a95f74）在本任務規模下重現「探索→空回合→停」退化，非 session 污染所致，與 OMMD-WATCH／CC-AGENTLOOP 的觀察一致（工具可用但模型不動手、偏 bash 唯讀）。此為 ommd 代理迴圈缺陷的實證，已建議 PM 將空回合再現納入缺陷登錄／REQ-202 證據。
+
+執行：swe-1079（D-023）與 swe-1081（INTEGRATE-a41b55d）佔用 2/2 名額；swe-1081 已交合併單、tab 由推進器關閉後騰出名額，SA-197 由 lead 重新派 moda swe（同 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-197-swe-ommd`、同分支 `SA-197-swe-ommd`、同交接單內容，header 改收件人即可）。ommd pane 保持閒置，不刪除。
+- 補記（00:07 OMMD-WATCH）：明確指令＋乾淨 session 後第三次退化（OMMD-WATCH 2026-12-06 00:07 條目），裁決不變。

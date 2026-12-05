@@ -19,3 +19,10 @@
 依 REQ 決定實作與拆單（可先處理最小可行：讓模型拿到並優先使用 Read／Edit／Grep 等專用工具＋system prompt 工作指引），派 swe（moda）實作；不要派給 swe-ommd 自己修自己。
 
 **Notes：** 需求／技術細節由 SA／PM／Lead 自行決定，不問使用者；不用通知 coordinator。不要載入任何 skill。
+
+## 補充：coordinator 實測（2026-12-05 23:36～23:40，部署 8a95f74，沙盒 ommd-sandbox/20261205-212732）
+- 原始碼 `crates/oh-my-moda-cli/src/main.rs:1580-1587` 註冊 ReadTool／WriteTool／EditTool／BashTool／FsTool／GlobTool／GrepTool／WebFetchTool（backlog SA-001／SA-017 標 Done）。
+- `ommd-moda -p "只列出你目前可用的所有工具名稱"` 回：`Agent, bash, create_subagent, edit, get_subagent, list_subagents, multi_tool_parallel, read, terminate_subagent, write`——**沒有 grep、glob、web_fetch、fs**（模型自述，需以送出的 tools 定義核實；可能是註冊分支條件或名稱衝突）。
+- 互動模式要求「用 Read 讀、Edit 改、Grep 搜」：50 秒內只呼叫了 `bash pwd`，檔案未改。
+- `-p` 明確要求「用 Edit 改 t1.txt，不要用 bash」：檔案確實改成功（beta→gamma），但程序 120 秒未結束被 timeout 終止（未確認用的是 edit 還是 bash）。
+- 結論待 SA／lead 核實：工具「有實作」，但互動模式下模型實際拿到的工具組不完整（Grep／Glob 疑未送出），且模型預設偏向 bash。
