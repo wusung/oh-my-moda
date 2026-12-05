@@ -169,3 +169,9 @@ if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.gi
     fi
   fi
 fi
+
+# 12 swe-ommd 換版備援（使用者 2026-12-05：release 新版時 swe-ommd 換上新版並還原 session，正在跑的等完工）
+#    即時觸發在 deploy-ommd.sh 部署 PASS；這裡補漏（例如部署當下腳本失敗）。reload 腳本自帶 flock 與「等完工」。
+if [ -f "$COORD/.swe-ommd-session" ] && [ "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)" != "$(sed -n 's/^bin=//p' "$COORD/.swe-ommd-session")" ]; then
+  setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
+fi

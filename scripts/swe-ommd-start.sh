@@ -14,6 +14,11 @@ set -uo pipefail
 L=swe-ommd; WT=${1:-}; PERM=${2:-}
 [ -d "$WT" ] && [[ "$PERM" =~ ^(user|auto)$ ]] \
   || { echo "SWE-OMMD SKIP 用法：$0 <worktree 絕對路徑> <user|auto>"; exit 2; }
+# 必須是從 develop 開的任務 worktree（使用者 2026-12-05：「swe-ommd 要開新的 WT 工作，而不是在 main 直接開工」）
+WT=$(realpath "$WT")
+case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-ommd（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop）"; exit 2 ;; esac
+br=$(git -C "$WT" branch --show-current 2>/dev/null)
+[ "$br" = "$(basename "$WT")" ] || { echo "SWE-OMMD SKIP $WT 的分支是「${br:-非 git worktree}」，應為 $(basename "$WT")"; exit 2; }
 cwd=$WT; [ -d "$WT/oh-my-moda" ] && cwd=$WT/oh-my-moda
 tab=$(command herdr tab list --workspace $WS | jq -r --arg l "$L" '.result.tabs[]|select(.label==$l)|.tab_id')
 if [ -n "$tab" ]; then
@@ -28,7 +33,10 @@ else
   [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-OMMD SKIP 建立 tab 失敗"; exit 1; }
 fi
 touch "$COORD/.ommd-tab-$L"
-command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --name $L --permission-prompts $PERM" >/dev/null
+# 每個任務一個固定 session id，換版時 swe-ommd-reload.sh 以同一個 id 還原對話（不用 --name：具名 session 共用固定 UUID，見 handoff/ISSUE-4-session-resume-defect.md）
+SID=$(cat /proc/sys/kernel/random/uuid)
+printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$(basename "$WT")" > "$COORD/.swe-ommd-session"
+command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM" >/dev/null
 for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
 log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
-echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，--permission-prompts $PERM，狀態 $(ommd_status "$pane")）"
+echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，--permission-prompts $PERM，狀態 $(ommd_status "$pane")）"
