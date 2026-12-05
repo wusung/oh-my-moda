@@ -3,7 +3,7 @@
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/D-018-echo-fix-swe.md
 **分支:** `D-018-echo-fix`
 **Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/D-018-echo-fix`（git 根；程式碼在 `oh-my-moda/` 子目錄）
-**Commit:** `01fbf68` `D-018: restore per-key echo in interactive mode (fix #1)`
+**Commits:** `01fbf68` `D-018: restore per-key echo in interactive mode (fix #1)`、`8f6e6dc` `D-018: restore blank line before assistant block (FR-154-01)`（修正輪，見下節）
 
 ## 問題與修法
 
@@ -24,8 +24,34 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 ## git log --oneline develop..HEAD
 
 ```
+8f6e6dc D-018: restore blank line before assistant block (FR-154-01)
 01fbf68 D-018: restore per-key echo in interactive mode (fix #1)
 ```
+
+## 修正輪（BATCH-20261205-2156 verify-fail，2026-12-05）
+
+**verify-fail 原文：** `/home/ubuntu/Workspace/oh-my-moda/handoff/D-018-verify-fail.md`
+
+**失敗測試（platform，`env -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL cargo test --workspace --no-fail-fast`）：**
+
+- `oh-my-moda-cli --test sa154_interactive_rendering`：`ac154_01_pretyped_line_echoed_once_and_answered`、`ac154_03_block_structure_and_exactly_once` 2 failed／5 passed；隔離重跑 3/3 皆紅（確定性失敗，非負載偶發）。卡在 `text.contains("\n\nassistant\n")`——kernel echo 下 `> ` 提示行不以換行結尾，`assistant_begin()` 原本只印一個 `\n`，不足以產生 FR-154-01 要求的區塊前分隔空行。
+- `d018_input_echo`：4 passed（不變）。
+- Lead 裁示：FR-154-01 仍為有效規格，不得刪改測試斷言；修法＝在 assistant 標記印出前補印一個 `\n`（僅互動 TTY 路徑）。
+
+**本次修正（`8f6e6dc`）：**
+
+- `crates/oh-my-moda-cli/src/render.rs` `assistant_begin()`：在 `> ` 提示行尚未以換行終結的前提下，先補印一個 `\n` 終結提示行、再印一個 `\n` 作 FR-154-01 分隔空行，然後才印 `assistant` 標記。函式已原生只在互動 TTY 路徑執行（`interactive()` gate），`--print`／非 TTY／stdout 非 TTY 不受影響、不多印。`assistant_end()` 未動。不改 echo 邏輯、不改任何測試斷言。
+- 未觸碰 SA-184、其他分支；未動 develop。
+
+**`cargo check --workspace` 與 `--all-targets`（修正後，exit 0，真實輸出尾段）：**
+
+```
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.91s
+=== check --all-targets ===
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.87s
+```
+
+（僅既有 unused-dependency warnings；`cargo test` 依指示未由本機執行，由 platform 批次重跑：`env -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL cargo test -p oh-my-moda-cli --test sa154_interactive_rendering` 需 7 passed，`d018_input_echo` 維持 4 passed。）
 
 ## 改了哪些檔與原因
 
