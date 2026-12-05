@@ -2,116 +2,119 @@
 
 | 功能區 | 說明 (含來源) | oh-my-moda 現況 | 建議里程碑 | 對應 REQ 檔 |
 |--------|--------------|----------------|------------|-------------|
-| 內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等) | 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 | REQ-001-builtin-tools |
-| 權限模式 | `claude --help` 顯示 `--permission-mode` 選項，具有 acceptEdits、auto、bypassPermissions、manual、dontAsk、plan 等模式【來源: claude --help】 | 未實作（oh-my-moda 目前未實作權限模式機制） | M1 | REQ-002-permission-mode |
-| slash commands | `claude --help` 未直接列出，但官方文件提iong `/skill`, `/config` 等【來源: Claude Code 官方文件】 | 部分實作（oh-my-moda 透過 Herdr 實作類似功能，但非原生 slash commands） | M2 | REQ-003-slash-commands |
-| 基本安裝/更新 | `install [options] [target]` 安裝 Claude Code 原生建置。使用 [target] 選擇版本（穩定、最新或特定版本號）【來源: claude --help】 | 未實作（oh-my-moda 目前未實作安裝指令機制） | M1 | REQ-102-install-command |
-| hooks | `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 | REQ-004-hooks |
-| MCP (Model Context Protocol) | `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 | REQ-005-mcp |
-| subagents | `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 | REQ-006-subagents |
-| skills | `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 | REQ-007-skills |
-| memory/CLAUDE.md | `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 | REQ-008-memory |
-| context compaction | `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 | REQ-009-context-compaction |
-| session resume | `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 | REQ-010-session-resume |
-| 設定檔層級 | `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 | REQ-011-config-layers |
-| 非互動模式 (-p / 輸出格式) | `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 | REQ-012-non-interactive |
-| 工具允許清單 (allowed/disallowed tools) | 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 | REQ-013-tool-allowlist |
-| 自定義代理 (--agents) | 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自定義代理載入機地） | M1 | REQ-014-custom-agents |
-| 代理指定 (--agent) | `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作代理指定選項） | M1 | REQ-035-agent |
-| 自訂存取目錄 (--add-dir) | 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自訂存取目錄機地） | M1 | REQ-015-add-dir |
-| 啟動時檔案下載 (--file) | `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作啟動時檔案下載選項） | M1 | REQ-037-file |
-| 內建工具選擇 (--tools) | 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作內建工具選擇機地） | M1 | REQ-016-tools |
-| 偵錯模式 (--debug) | 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯模式地） | M1 | REQ-016-debug |
-| 偵錯日誌檔案 (--debug-file) | 基於 `claude --help` 顯得的 `--debug-file <path>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯日誌檔案選項） | M1 | REQ-032-debug-file |
-| 詳細輸出 (--verbose) | 基於 `claude --help` 顯得的 `--verbose` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作詳細輸出機地） | M1 | REQ-018-verbose |
-| 允許危險地跳過權限檢查 (--allow-dangerously-skip-permissions, --dangerously-skip-permissions) | 基於 `claude --help` 顯得的兩個相關選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作危險權限跳過機地） | M1 | REQ-019-allow-dangerously-skip-permissions |
-| 無障礙螢幕閱讀器支援 (--ax_screen_reader) | 基於 `claude --help` 顯得的 `--ax_screen_reader` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作無障礙螢幕閱讀器支援） | M1 | REQ-020-ax_screen_reader |
-| 最小化模式 (--bare) | 基於 `claude --help` 顯得的 `--bare` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作最小化模式地） | M1 | REQ-021-bare |
-| Beta 功能選項 (--betas) | 基於 `claude --help` 顯得的 `--betas <betas...>` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Beta 功能選項地） | M1 | REQ-022-betas |
-| 簡要訊息模式 (--brief) | 基於 `claude --help` 顯得的 `--brief` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作簡要訊息模式地） | M1 | REQ-023-brief |
-| Chrome 模式 (--chrome) | 基於 `claude --help` 顯得的 `--chrome` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Chrome 模式地） | M1 | REQ-024-chrome |
-| --no-chrome | Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 | REQ-058-no-chrome |
-| Cloud 功能 (--cloud) | 基於 `claude --help` 顯得的 `--cloud <description|session_id|url>` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Cloud 功能地） | M1 | REQ-025-cloud |
-| 自建環境 (--environment) | `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自建環境選項） | M1 | REQ-033-environment |
-| 桌面應用程式模式 (--desktop) | 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作桌面應用程式模式地） | M1 | REQ-026-desktop |
-| 禁用斜線命令 (--disable-slash-commands) | 基於 `claude --help` 顯得的 `--disable-slash-commands` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作禁用斜線命令地） | M1 | REQ-027-disable-slash-commands |
-| 努力程度 (--effort) | `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 | REQ-028-effort |
-| 模型選擇 (--model, --fallback-model) | `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 | REQ-029-model |
-| 最大預算 (--max-budget-usd) | `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 | REQ-034-max-budget |
-| Hooks 和系統提示詞自訂 | `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 | REQ-030-hooks |
-| 輸入/輸出格式 | `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 | REQ-031-io-format |
-| 轉發副代理文字 | `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 | REQ-039-forward-subagent-text |
-| --ide | Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 | REQ-041-ide |
-| --no-session-persistence | Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 | REQ-057-no-session-persistence |
-| --permission-prompts <target> | Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 | REQ-043-permission-prompts |
-| --plugin-dir <path> | Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 | REQ-044-plugin-dir |
-| --plugin-url <url> | Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 | REQ-045-plugin-url |
-| --prompt-suggestions [value] | Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】 | 未實作 | M2 | REQ-046-prompt-suggestions |
-| --remote-control [name] | Start an interactive session with Remote【來源: claude --help】 | 未實作 | M2 | REQ-047-remote-control |
-| --remote-control-session-name-prefix <prefix> | Related to remote control【來源: claude --help】 | 未實作 | M2 | REQ-048-remote-control-prefix |
-| --replay-user-messages | Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 | REQ-049-replay-user-messages |
-| --restricted | Restricted mode: removes the built-in【來源: claude --help】 | 未實作 | M2 | REQ-050-restricted |
-| --safe-mode | Start with all customizations disabled【來源: claude --help】 | 未實作 | M2 | REQ-051-safe-mode |
-| --strict-mcp-config | Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 | REQ-052-strict-mcp-config |
-| --teleport [session] | Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 | REQ-053-teleport |
-| --tmux | Create a tmux session for the worktree【來源: claude --help】 | 未實作 | M2 | REQ-054-tmux |
-| w, --worktree [name] | Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 | REQ-055-worktree |
-| --name <name> | Set a display name for this session【來源: claude --help】 | 未實作 | M2 | REQ-056-session-name |
-| -v, --version | Output the version number【來源: claude --help】 | 未實作 | M0 | REQ-059-version |
-| ultrareview [options] [target] | Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 | REQ-060-ultrareview |
-| 模型選擇 (--model，與 REQ-029-model 重複) | `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 | REQ-013-model-selection |
-| 採樣溫度 (--temperature) | `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 | REQ-014-temperature |
-| 最大 token 數 (--max-tokens) | `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 | REQ-015-max-tokens |
-| 執行模式 (-r / --run) | `ommd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 | REQ-016-run |
-| 停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複) | `ommd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 | REQ-018-disable-slash-commands |
-| JSON Schema 驗證 (--json-schema) | `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 | REQ-019-json-schema |
-| 互動模式 (--interactive) | `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 | REQ-020-interactive |
-| 啟動下載 (--startup-download) | `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 | REQ-021-startup-download |
-| 設定檔 (-c / --config) | `ommd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 | REQ-022-config |
-| 螢幕閱讀器模式 (--ax-screen-reader，與 REQ-020-ax_screen_reader 重複) | `ommd --help` 顯示 `--ax-screen-reader` 選項 {: .claude-help} | 未實作 | M1 | REQ-023-ax-screen-reader |
-| 背景模式 (--background) | `claude --help` 顯示 `--background` 選項 {: .claude-help} | 未實作 | M1 | REQ-036-background |
-| Fork Session (--fork-id) | `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 | REQ-038-fork-session |
-| 從 PR 恢復會話 (--from-pr) | `claude --help` 顯示 `--from-pr <value>` 選項 {: .claude-help} | 未實作 | M2 | REQ-040-from-pr |
-| 指定會話 ID (--session-id) | `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 | REQ-042-session-id |
-| 工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複) | `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 | REQ-070-allowed-tools |
-| 分叉會話 (--fork-session) | `claude --help` 顯示 `--fork-session` 選項：resume 時建立新的 session ID，不沿用原會話 {: .claude-help} | 未實作 | M2 | REQ-061-fork-session |
-| 背景會話管理子命令 (agents/attach/logs/stop/rm/respawn) | `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 | REQ-104-background-session-commands.md |
-| plugin 子命令 (plugin/plugins) | `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 | REQ-063-plugin-command |
-| 偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔） | `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 | REQ-017-debug |
-| 認證管理子命令 (auth) | `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 | REQ-064-auth-command |
-| 診斷工具子命令 (doctor) | `claude doctor`：檢查安裝健康狀態（版本、設定、API 連線、遠端控制、自動更新） {: .claude-help} | 未實作 | M1 | REQ-065-doctor-command |
-| MCP 伺服器管理子命令 (mcp) | `claude mcp --help`：`add`（stdio/sse/http/ws、`-e`/`-H`/OAuth）、`add-json`、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 | REQ-066-mcp-subcommand |
-| Auto mode 規則管理子命令 (auto-mode) | `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 | REQ-067-auto-mode-command |
-| 匯入其他 AI 工具設定 (import) | `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 | REQ-068-import-command |
-| 清除專案本機資料 (purge) | `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 | REQ-069-purge-command |
-| 長效認證 token (setup-token) | `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 | REQ-079-setup-token-command |
-| 轉發子代理文字區塊 (--forward-subagent-text) | `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 | REQ-071-forward-subagent-text |
-| 自我更新 (update\|upgrade) | `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 | REQ-105-update-command.md |
-| Sandbox 隔離 (/sandbox、sandbox 設定) | 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 | REQ-073-sandbox |
-| 檢查點與 rewind（/rewind、雙 Esc） | 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 | REQ-074-checkpointing-rewind |
-| 輸出風格 (/output-style) | 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 | REQ-075-output-style |
-| 自訂狀態列 (statusLine) | 官方文件 statusline：settings.json `statusLine`（command/padding/refreshInterval/hideVimModeIndicator），stdin 傳入 JSON（model/context_window/cost/rate_limits 等），事件觸發＋300ms debounce＋可選定時刷新 {: .doc} | 未實作 | M2 | REQ-076-statusline |
-| Vim 編輯模式 (editorMode) | 官方文件 interactive-mode#vim-editor-mode：NORMAL/INSERT/VISUAL，`editorMode: "vim"`，vimInsertModeRemaps（僅使用者/managed 層），完整動作/文字物件/VISUAL 操作 | 未實作 | M2 | REQ-077-vim-mode |
-| 自訂快捷鍵 (keybindings) | 官方文件 keybindings：`~/.claude/keybindings.json`（`/keybindings` 產生）、context×action 綁定、chord（3 秒窗口）、`null` 解綁、保留鍵（Ctrl+C/D/M/[/I/H）、即時生效、驗證報錯 | 未實作 | M2 | REQ-078-keybindings |
-| Context 用量視覺化 (/context) | 官方文件 commands：`/context [all]` 彩色網格顯示 context 使用分解、最佳化建議、超限警告；fullscreen 摺疊明細 | 未實作 | M2 | REQ-080-context-command |
-| 用量與成本 (/usage) | 官方文件 costs + commands：Session 花費估算（list price／modelPricing）、Prompt cache 行（v2.1.251+）、plan usage breakdown（d/w 切換、≥10% 歸因＋建議、f 自動修復）、usage credits；別名 /cost、/stats | 未實作 | M2 | REQ-081-usage-command |
-| 使用模式分析報告 (/insights) | 官方文件 costs：分析本機最近 ≤200 個未分析會話，輸出 HTML 報告至 ~/.claude/usage-data/report.html（含帶時間戳副本、標頭顯示 analyzed/total、auto-mode 估算、cleanupPeriodDays 清理） | 未實作 | M3 | REQ-082-insights-command |
-| 主題切換 (/theme) | 官方文件 commands：`/theme`——auto（跟隨終端機明暗）、light/dark、daltonized 色盲友善、ANSI 主題、`~/.claude/themes/` 自訂主題、New custom theme… 建立；`Ctrl+T` 切語法高亮 | 未實作 | M2 | REQ-083-theme-command |
-| 背景會話管理 TUI (claude agents) | 官方文件 agent-view：`claude agents` TUI——狀態分組（pinned/review/needs input/working/completed）、Enter 派發/附加、Space peek、Ctrl+T pin、Ctrl+R 改名、Ctrl+X 停止/刪除、--json、worktree 隔離、supervisor 持久化 | 未實作 | M2 | REQ-084-agent-view |
-| Fast mode (/fast) | 官方文件 fast-mode：`/fast` 切換高速配置（同模型、約 2.5× 速、Fable 5.2/Opus 5.5/Opus 5）；rate-limit 自動降級、usage credits 計費、`fastMode`/`fastModePerSessionOptIn` 設定、組織停用/allowlist 管控 | 未實作 | M3 | REQ-085-fast-mode |
-| 推理強度 (/effort、--effort) | 官方文件 model-config：low/medium/high/xhigh/max，各模型預設不同；設定途徑與優先序（env > 會話選擇 > --effort > settings > 模型預設）；`ultracode` 為獨立設定（跑 xhigh） | 未實作 | M2 | REQ-086-effort-level |
-| 旁路提問 (/btw) | 官方文件 interactive-mode：不中斷主回合、不進對話歷史的 side question；無工具、overlay 呈現、最近 20 組重播、可 fork 成本機背景 subagent | 未實作 | M2 | REQ-087-btw-side-question |
-| 會話內排程 (/loop、CronCreate) | 官方文件 scheduled-tasks：`/loop [interval] [prompt]` 固定／自選間隔（1m–1h）、裸 `/loop` 用內建維護 prompt 或 `.claude/loop.md`；`CronCreate/CronList/CronDelete`（5 欄 cron、50 任務上限、30 天到期、jitter 規則、`CLAUDE_CODE_DISABLE_CRON=1`） | 未實作 | M2 | REQ-088-loop-scheduled-tasks |
-| 語音聽寫 (/voice) | 官方文件 voice-dictation：hold/tap 兩模式、Claude.ai 帳號限定、串流至 Anthropic 轉錄（不耗 token）、`voice` settings 持久化、20 語言、`voice:pushToTalk` 重綁、組織可停用 | 未實作 | M3 | REQ-089-voice-dictation |
-| 雲端排程任務 (/schedule) | 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list|update|run`、每小時 100 次執上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
-| 完成條件迴圈 (/goal) | 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 | REQ-091-goal |
-| 會話摘要 (/recap) | 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 | REQ-092-session-recap |
-| 成品分享 (Artifacts) | 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 | REQ-093-artifacts |
-| 自動壓縮視窗 (/autocompact) | 官方文件 model-config：`/autocompact [auto|<tokens>|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 | REQ-107-autocompact |
-| 複製回應 (/copy) | 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 | REQ-095-copy-command |
-| 會話改名 (/rename) | 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 | REQ-096-rename-command |
-| 狀態檢視 (/status) | 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 | REQ-097-status-command |
-| 互動學習課程 (/powerup) | 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 | REQ-098-powerup-command |
-| 終端機設定 (/terminal-setup) | 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 | REQ-099-terminal-setup-command |
-| 讀取/寫取控制 | `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 | REQ-100-access-command |
-| 網關 (gateway) | `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 | REQ-101-gateway-command |
+|內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等)| 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 |REQ-001-builtin-tools.md|
+|權限模式| `claude --help` 顯示 `--permission-mode` 選項，具有 acceptEdits、auto、bypassPermissions、manual、dontAsk、plan 等模式【來源: claude --help】 | 未實作（oh-my-moda 目前未實作權限模式機制） | M1 |REQ-002-permission-mode.md|
+|slash commands| `claude --help` 未直接列出，但官方文件提iong `/skill`, `/config` 等【來源: Claude Code 官方文件】 | 部分實作（oh-my-moda 透過 Herdr 實作類似功能，但非原生 slash commands） | M2 |REQ-003-slash-commands.md|
+|基本安裝/更新| `install [options] [target]` 安裝 Claude Code 原生建置。使用 [target] 選擇版本（穩定、最新或特定版本號）【來源: claude --help】 | 未實作（oh-my-moda 目前未實作安裝指令機制） | M1 |REQ-102-install-command.md|
+|hooks| `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 |REQ-004-hooks.md|
+|MCP (Model Context Protocol)| `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 |REQ-005-mcp.md|
+|subagents| `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 |REQ-006-subagents.md|
+|skills| `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 |REQ-007-skills.md|
+|memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
+|context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
+|session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 |REQ-010-session-resume.md|
+|設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
+|非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
+|工具允許清單 (allowed/disallowed tools)| 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 |REQ-013-tool-allowlist.md|
+|自定義代理 (--agents)| 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自定義代理載入機地） | M1 |REQ-014-custom-agents.md|
+|代理指定 (--agent)| `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作代理指定選項） | M1 |REQ-035-agent.md|
+|自訂存取目錄 (--add-dir)| 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自訂存取目錄機地） | M1 |REQ-015-add-dir.md|
+|啟動時檔案下載 (--file)| `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作啟動時檔案下載選項） | M1 |REQ-037-file.md|
+|內建工具選擇 (--tools)| 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作內建工具選擇機地） | M1 |REQ-016-tools.md|
+|偵錯模式 (--debug)| 基於 `claude --heat` 顯得的 `--debug [filter]` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯模式地） | M1 |REQ-016-debug.md|
+|偵錯日誌檔案 (--debug-file)| 基於 `claude --help` 顯得的 `--debug-file <path>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作偵錯日誌檔案選項） | M1 |REQ-032-debug-file.md|
+|詳細輸出 (--verbose)| 基於 `claude --help` 顯得的 `--verbose` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作詳細輸出機地） | M1 |REQ-018-verbose.md|
+|允許危險地跳過權限檢查 (--allow-dangerously-skip-permissions, --dangerously-skip-permissions)| 基於 `claude --help` 顯得的兩個相關選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作危險權限跳過機地） | M1 |REQ-019-allow-dangerously-skip-permissions.md|
+|無障礙螢幕閱讀器支援 (--ax_screen_reader)| 基於 `claude --help` 顯得的 `--ax_screen_reader` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作無障礙螢幕閱讀器支援） | M1 |REQ-020-ax_screen_reader.md|
+|最小化模式 (--bare)| 基於 `claude --help` 顯得的 `--bare` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作最小化模式地） | M1 |REQ-021-bare.md|
+|Beta 功能選項 (--betas)| 基於 `claude --help` 顯得的 `--betas <betas...>` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Beta 功能選項地） | M1 |REQ-022-betas.md|
+|簡要訊息模式 (--brief)| 基於 `claude --help` 顯得的 `--brief` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作簡要訊息模式地） | M1 |REQ-023-brief.md|
+|Chrome 模式 (--chrome)| 基於 `claude --help` 顯得的 `--chrome` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作 Chrome 模式地） | M1 |REQ-024-chrome.md|
+|--no-chrome| Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 |REQ-058-no-chrome.md|
+|Cloud 功能 (--cloud)| 基於 `claude --help` 顯示的 `--cloud <description\|session_id\|url>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 Cloud 功能地） | M1 |REQ-103-cloud.md|
+|自建環境 (--environment)| `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自建環境選項） | M1 |REQ-033-environment.md|
+|桌面應用程式模式 (--desktop)| 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作桌面應用程式模式地） | M1 |REQ-026-desktop.md|
+|禁用斜線命令 (--disable-slash-commands)| 基於 `claude --help` 顯得的 `--disable-slash-commands` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作禁用斜線命令地） | M1 |REQ-027-disable-slash-commands.md|
+|努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
+|模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
+|最大預算 (--max-budget-usd)| `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 |REQ-034-max-budget.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md|
+|轉發副代理文字| `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 |REQ-039-forward-subagent-text.md|
+|--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
+|--no-session-persistence| Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 |REQ-057-no-session-persistence.md|
+|--permission-prompts <target>| Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 |REQ-043-permission-prompts.md|
+|--plugin-dir <path>| Load a plugin from a directory or .zip【來源: claude --help】 | 未實作 | M2 |REQ-044-plugin-dir.md|
+|--plugin-url <url>| Fetch a plugin .zip from a URL for this session【來源: claude --help】 | 未實作 | M2 |REQ-045-plugin-url.md|
+|--prompt-suggestions [value]| Turn on prompt suggestions. In print/SDK mode, provides suggestions for the next user input【來源: claude --help】 | 未實作 | M2 |REQ-046-prompt-suggestions.md|
+|--remote-control [name]| Start an interactive session with Remote【來源: claude --help】 | 未實作 | M2 |REQ-047-remote-control.md|
+|--remote-control-session-name-prefix <prefix>| Related to remote control【來源: claude --help】 | 未實作 | M2 |REQ-048-remote-control-prefix.md|
+|--replay-user-messages| Re-emit user messages from stdin back on stdout【來源: claude --help】 | 未實作 | M2 |REQ-049-replay-user-messages.md|
+|--restricted| Restricted mode: removes the built-in【來源: claude --help】 | 未實作 | M2 |REQ-050-restricted.md|
+|--safe-mode| Start with all customizations disabled【來源: claude --help】 | 未實作 | M2 |REQ-051-safe-mode.md|
+|--strict-mcp-config| Only use MCP servers from --mcp-config, disallowing custom MCP servers【來源: claude --help】 | 未實作 | M2 |REQ-052-strict-mcp-config.md|
+|--teleport [session]| Resume a teleport session, optionally specifying which session to teleport to【來源: claude --help】 | 未實作 | M2 |REQ-053-teleport.md|
+|--tmux| Create a tmux session for the worktree【來源: claude --help】 | 未實作 | M2 |REQ-054-tmux.md|
+|w, --worktree [name]| Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 |REQ-055-worktree.md|
+|--name <name>| Set a display name for this session【來源: claude --help】 | 未實作 | M2 |REQ-056-session-name.md|
+|-v, --version| Output the version number【來源: claude --help】 | 未實作 | M0 |REQ-059-version.md|
+|ultrareview [options] [target]| Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 |REQ-060-ultrareview.md|
+|模型選擇 (--model，與 REQ-029-model 重複)| `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 |REQ-013-model-selection.md|
+|採樣溫度 (--temperature)| `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 |REQ-014-temperature.md|
+|最大 token 數 (--max-tokens)| `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 |REQ-015-max-tokens.md|
+|執行模式 (-r / --run)| `ommd --help` 顯示 `-r, --run` 選項 {: .claude-help} | 未實作 | M1 |REQ-016-run.md|
+|停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複)| `ommd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 |REQ-018-disable-slash-commands.md|
+|JSON Schema 驗證 (--json-schema)| `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 |REQ-019-json-schema.md|
+|互動模式 (--interactive)| `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 |REQ-020-interactive.md|
+|啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-021-startup-download.md|
+|設定檔 (-c / --config)| `ommd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 |REQ-022-config.md|
+|螢幕閱讀器模式 (--ax-screen-reader，與 REQ-020-ax_screen_reader 重複)| `ommd --help` 顯示 `--ax-screen-reader` 選項 {: .claude-help} | 未實作 | M1 |REQ-023-ax-screen-reader.md|
+|背景模式 (--background)| `claude --help` 顯示 `--background` 選項 {: .claude-help} | 未實作 | M1 |REQ-036-background.md|
+|Fork Session (--fork-id)| `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 |REQ-038-fork-session.md|
+|從 PR 恢復會話 (--from-pr)| `claude --help` 顯示 `--from-pr <value>` 選項 {: .claude-help} | 未實作 | M2 |REQ-040-from-pr.md|
+|指定會話 ID (--session-id)| `claude --help` 顯示 `--session-id <uuid>` 選項 {: .claude-help} | 未實作 | M2 |REQ-042-session-id.md|
+|工具允許/禁止清單 (--allowed-tools / --disallowed-tools，與 REQ-013-tool-allowlist 重複)| `claude --help` 顯示 `--allowed-tools` 與 `--disallowed-tools` 選項 {: .claude-help} | 未實作 | M1 |REQ-070-allowed-tools.md|
+|分叉會話 (--fork-session)| `claude --help` 顯示 `--fork-session` 選項：resume 時建立新的 session ID，不沿用原會話 {: .claude-help} | 未實作 | M2 |REQ-061-fork-session.md|
+|背景會話管理子命令 (agents/attach/logs/stop/rm/respawn)| `claude --help` 的 Commands 節：`agents`、`attach <id\|name>`、`logs <id\|name>`、`stop\|kill <id>`、`rm <id>`、`respawn [id]` {: .claude-help} | 未實作 | M2 |REQ-062-background-session-commands.md|
+|plugin 子命令 (plugin/plugins)| `claude plugin --help`：`install`、`update`、`uninstall`、`list`、`enable`/`disable`、`validate`、`details`、`init`、`marketplace`、`prune`、`tag`、`eval`、`test` 等子命令 {: .claude-help} | 未實作 | M2 |REQ-063-plugin-command.md|
+|偵錯模式（舊版，與 REQ-016-debug 重複，保留存檔）| `claude --help` 顯示 `--debug [filter]` 選項 {: .claude-help} | 未實作 | M1 |REQ-017-debug.md|
+|認證管理子命令 (auth)| `claude auth --help`：`login`（`--claudeai`/`--console`/`--email`/`--sso`）、`logout`、`status`（`--json`/`--text`） {: .claude-help} | 未實作 | M1 |REQ-064-auth-command.md|
+|診斷工具子命令 (doctor)| `claude doctor`：檢查安裝健康狀態（版本、設定、API 連線、遠端控制、自動更新） {: .claude-help} | 未實作 | M1 |REQ-065-doctor-command.md|
+|MCP 伺服器管理子命令 (mcp)| `claude mcp --help`：`add`（stdio/sse/http/ws、`-e`/`-H`/OAuth）、`add-json`、`add-from-claude-desktop`、`list`、`get`、`remove`、`login`/`logout`、`reset-project-choices`、`serve` {: .claude-help} | 未實作 | M2 |REQ-066-mcp-subcommand.md|
+|Auto mode 規則管理子命令 (auto-mode)| `claude auto-mode --help`：`config`、`defaults [--label <prefix>]`、`critique [--model <model>]`、`reset [-y]` {: .claude-help} | 未實作 | M2 |REQ-067-auto-mode-command.md|
+|匯入其他 AI 工具設定 (import)| `claude import --help`：`[source]`（codex/gemini/cursor）、`--dry-run`、`--yes[=<digest>]` {: .claude-help} | 未實作 | M2 |REQ-068-import-command.md|
+|清除專案本機資料 (purge)| `claude purge --help`：`[path]`（預設當前目錄）、`--all`、`--dry-run`、`-i/--interactive`、`-y/--yes`；刪除 transcripts/tasks/file history 及 ~/.claude.json 專案條目 {: .claude-help} | 未實作 | M2 |REQ-069-purge-command.md|
+|長效認證 token (setup-token)| `claude setup-token`：設定長效認證 token（需 Claude 訂閱），供 CI/headless 非互動環境使用 {: .claude-help} | 未實作 | M2 |REQ-079-setup-token-command.md|
+|轉發子代理文字區塊 (--forward-subagent-text)| `claude --help` 顯示 `--forward-subagent-text` 選項：subagent 的 text/thinking blocks 以 assistant/user 訊息（含 parent_tool_use_id）轉發，僅在 `--print` + `--output-format=stream-json` 下生效 {: .claude-help} | 未實作 | M2 |REQ-071-forward-subagent-text.md|
+|自我更新 (update\|upgrade)| `claude update\|upgrade`：檢查並安裝最新版；套件管理器安裝則改由套件管理器更新 {: .claude-help} | 未實作 | M3 |REQ-072-update-command.md|
+|Sandbox 隔離 (/sandbox、sandbox 設定)| 官方文件 sandboxing：shell 命令的 FS 寫入限制（工作目錄+暫存目錄+--add-dir）與網路 proxy 網域白名單；憑證遮罩；`sandbox.enabled`／`excludedCommands`／`failIfUnavailable` {: .doc} | 未實作 | M2 |REQ-073-sandbox.md|
+|檢查點與 rewind（/rewind、雙 Esc）| 官方文件 checkpointing：每 turn 自動快照（上限 100、隨會話保存、約 30 天清理）；`/rewind`（或 `/undo`）還原 code／conversation／兩者，或 Summarize from/up to here；Bash 寫入不追蹤、subagent 編輯多不還原、symlink/hard link 跳過 {: .doc} | 未實作 | M2 |REQ-074-checkpointing-rewind.md|
+|輸出風格 (/output-style)| 官方文件 output-styles：內建 Default/Proactive/Concise/Explanatory/Learning；`/output-style` 切換；`.claude/output-styles/*.md` 自訂風格（frontmatter：name/description/keep-coding-instructions/force-for-plugin） {: .doc} | 未實作 | M2 |REQ-075-output-style.md|
+|自訂狀態列 (statusLine)| 官方文件 statusline：settings.json `statusLine`（command/padding/refreshInterval/hideVimModeIndicator），stdin 傳入 JSON（model/context_window/cost/rate_limits 等），事件觸發＋300ms debounce＋可選定時刷新 {: .doc} | 未實作 | M2 |REQ-076-statusline.md|
+|Vim 編輯模式 (editorMode)| 官方文件 interactive-mode#vim-editor-mode：NORMAL/INSERT/VISUAL，`editorMode: "vim"`，vimInsertModeRemaps（僅使用者/managed 層），完整動作/文字物件/VISUAL 操作 | 未實作 | M2 |REQ-077-vim-mode.md|
+|自訂快捷鍵 (keybindings)| 官方文件 keybindings：`~/.claude/keybindings.json`（`/keybindings` 產生）、context×action 綁定、chord（3 秒窗口）、`null` 解綁、保留鍵（Ctrl+C/D/M/[/I/H）、即時生效、驗證報錯 | 未實作 | M2 |REQ-078-keybindings.md|
+|Context 用量視覺化 (/context)| 官方文件 commands：`/context [all]` 彩色網格顯示 context 使用分解、最佳化建議、超限警告；fullscreen 摺疊明細 | 未實作 | M2 |REQ-080-context-command.md|
+|用量與成本 (/usage)| 官方文件 costs + commands：Session 花費估算（list price／modelPricing）、Prompt cache 行（v2.1.251+）、plan usage breakdown（d/w 切換、≥10% 歸因＋建議、f 自動修復）、usage credits；別名 /cost、/stats | 未實作 | M2 |REQ-081-usage-command.md|
+|使用模式分析報告 (/insights)| 官方文件 costs：分析本機最近 ≤200 個未分析會話，輸出 HTML 報告至 ~/.claude/usage-data/report.html（含帶時間戳副本、標頭顯示 analyzed/total、auto-mode 估算、cleanupPeriodDays 清理） | 未實作 | M3 |REQ-082-insights-command.md|
+|主題切換 (/theme)| 官方文件 commands：`/theme`——auto（跟隨終端機明暗）、light/dark、daltonized 色盲友善、ANSI 主題、`~/.claude/themes/` 自訂主題、New custom theme… 建立；`Ctrl+T` 切語法高亮 | 未實作 | M2 |REQ-083-theme-command.md|
+|背景會話管理 TUI (claude agents)| 官方文件 agent-view：`claude agents` TUI——狀態分組（pinned/review/needs input/working/completed）、Enter 派發/附加、Space peek、Ctrl+T pin、Ctrl+R 改名、Ctrl+X 停止/刪除、--json、worktree 隔離、supervisor 持久化 | 未實作 | M2 |REQ-084-agent-view.md|
+|Fast mode (/fast)| 官方文件 fast-mode：`/fast` 切換高速配置（同模型、約 2.5× 速、Fable 5.2/Opus 5.5/Opus 5）；rate-limit 自動降級、usage credits 計費、`fastMode`/`fastModePerSessionOptIn` 設定、組織停用/allowlist 管控 | 未實作 | M3 |REQ-085-fast-mode.md|
+|推理強度 (/effort、--effort)| 官方文件 model-config：low/medium/high/xhigh/max，各模型預設不同；設定途徑與優先序（env > 會話選擇 > --effort > settings > 模型預設）；`ultracode` 為獨立設定（跑 xhigh） | 未實作 | M2 |REQ-086-effort-level.md|
+|旁路提問 (/btw)| 官方文件 interactive-mode：不中斷主回合、不進對話歷史的 side question；無工具、overlay 呈現、最近 20 組重播、可 fork 成本機背景 subagent | 未實作 | M2 |REQ-087-btw-side-question.md|
+|會話內排程 (/loop、CronCreate)| 官方文件 scheduled-tasks：`/loop [interval] [prompt]` 固定／自選間隔（1m–1h）、裸 `/loop` 用內建維護 prompt 或 `.claude/loop.md`；`CronCreate/CronList/CronDelete`（5 欄 cron、50 任務上限、30 天到期、jitter 規則、`CLAUDE_CODE_DISABLE_CRON=1`） | 未實作 | M2 |REQ-088-loop-scheduled-tasks.md|
+|語音聽寫 (/voice)| 官方文件 voice-dictation：hold/tap 兩模式、Claude.ai 帳號限定、串流至 Anthropic 轉錄（不耗 token）、`voice` settings 持久化、20 語言、`voice:pushToTalk` 重綁、組織可停用 | 未實作 | M3 |REQ-089-voice-dictation.md|
+|雲端排程任務 (/schedule)| 官方文件 routines：`/schedule` 對話式建立（別名 /routines）、Schedule/API/GitHub 三觸發器、cron ≥ 1h、one-off 自動關閉、`/schedule list\|update\|run`、每小時 100 次執上限、Enterprise 需 Remote sessions 開關 | 未實作 | M3 |REQ-090-schedule-cloud-tasks.md|
+|完成條件迴圈 (/goal)| 官方文件 goal：session 範圍 Stop-hook 語義、小模型逐回合評估（met/not yet/impossible）、4,000 字元上限、`/goal clear`、背景工作 defer 評估 + check-in、`CLAUDE_CODE_GOAL_CHECKIN_MINUTES` | 未實作 | M2 |REQ-091-goal.md|
+|會話摘要 (/recap)| 官方文件 interactive-mode/commands：閒置 ≥3 分鐘且失焦後背景生成單行摘要、≥3 回合才顯示、`/recap` 手動觸發、400 字元上限、`/config` 可關、`-p` 模式不顯示 | 未實作 | M3 |REQ-092-session-recap.md|
+|成品分享 (Artifacts)| 官方文件 artifacts：發佈互動網頁到 claude.ai（私有/組織/公開）、`/artifacts` 清單、觀看者以自己 connector 帳號取數、CSP 鎖定、Team/Enterprise 組織管控與 Compliance API | 未實作 | M3 |REQ-093-artifacts.md|
+|自動壓縮視窗 (/autocompact)| 官方文件 model-config：`/autocompact [auto\|<tokens>\|<pct>%]`、`--autocompact`、`CLAUDE_CODE_AUTOCOMPACT_WINDOW`、`autoCompactWindow` settings；預設 50%、`0` 關閉自動壓縮、需 ≥100K 上下文模型才有滑桿 | 未實作 | M2 |REQ-094-autocompact.md|
+|複製回應 (/copy)| 官方文件 commands：`/copy [N]` 複製倒數第 N 則助手回應；含 code/quote 區塊時互動選擇器（單塊/整則）；`w` 寫入檔案（SSH 用）；回合中排隊執行 | 未實作 | M3 |REQ-095-copy-command.md|
+|會話改名 (/rename)| 官方文件 commands：`/rename [name]`；無參數依歷史自動命名；控制/不可見字元置換為空格、200 字元上限（v2.1.221+）；`-p` 可用；claude.ai/桌面 App 同一語義 | 未實作 | M3 |REQ-096-rename-command.md|
+|狀態檢視 (/status)| 官方文件 commands：Settings → Status 分頁；版本/模型/帳號/連線；`Session kind`（background job · attached/unattended、interactive）；回應進行中可立即執行 | 未實作 | M3 |REQ-097-status-command.md|
+|互動學習課程 (/powerup)| 官方文件 commands：`/powerup`：Start an interactive lesson to learn Claude Code features. Each lesson is an interactive task that teaches a specific concept or feature.{: .doc} | 未實作 | M3 |REQ-098-powerup-command.md|
+|終端機設定 (/terminal-setup)| 官方文件命令：`/terminal-setup`：Configure terminal settings such as prompt, colors, and font via an interactive interface or direct parameters.{: .doc} | 未實作 | M3 |REQ-099-terminal-setup-command.md|
+|讀取/寫取控制| `/access` 管理 Claude Code 存取資源的權限，例如檔案、目錄或服務的存取控制。 | 未實作 | M3 |REQ-100-access-command.md|
+|網關 (gateway)| `gateway` 啟動企業驗證/遙測網關，用於在企業環境中管理 Claude Code 的連線與資料上傳。 | 未實作 | M3 |REQ-101-gateway-command.md|
+| accept-program 子命令 | `claude accept-program [path]`：讓 Claude Code 執行剛移動或新安裝的程式（如 git 或 bwrap）。未提供 path 則列出最近變更的程式。【來源: claude --help】 | 未實作 | M1 | REQ-108-accept-program.md |
+| Interrupt hook event | Claude Code 2.1.335 changelog：turn 被中斷時觸發 `Interrupt` hook，payload 標明由人、另一個 session 或系統停止。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-109-interrupt-hook.md |
+| /code-review REVIEW.md | `/code-review` 支援根目錄預設分支 `REVIEW.md` 與已提交變更路徑上層資料夾的 `REVIEW.md`；大檔／括號路徑／大型 repo 不得靜默略過。【來源: https://code.claude.com/docs/en/changelog】 | 未實作 | M2 | REQ-110-code-review-review-md.md |
