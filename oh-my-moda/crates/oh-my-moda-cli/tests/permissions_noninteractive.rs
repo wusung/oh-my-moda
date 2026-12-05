@@ -152,7 +152,7 @@ struct Fixture {
 }
 
 /// Spawn `ommd --print` against a scripted mock. `settings_content == Some(...)`
-/// writes it to an isolated settings file and points `OMD_SETTINGS_FILE` at it;
+/// writes it to an isolated settings file and points `OMMD_SETTINGS_FILE` at it;
 /// `None` removes the variable (factory defaults). `prompts` overrides
 /// `--permission-prompts` when set.
 fn fixture(
@@ -170,12 +170,12 @@ fn fixture(
     cmd.arg("--print")
         .arg("run the requested tool then reply done")
         .env("HOME", &home)
-        .env("OMD_MEMORY_DIR", &memory)
-        .env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port}"))
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_MEMORY_DIR", &memory)
+        .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_MANAGED_SETTINGS_FILE")
+        .env_remove("OMMD_MANAGED_SETTINGS_FILE")
         .current_dir(&work)
         .stdin(Stdio::null()) // non-TTY: never an interactive terminal
         .stdout(Stdio::piped())
@@ -184,10 +184,10 @@ fn fixture(
         Some(content) => {
             let settings_path = home.join("settings.json");
             std::fs::write(&settings_path, content).expect("write settings fixture");
-            cmd.env("OMD_SETTINGS_FILE", &settings_path);
+            cmd.env("OMMD_SETTINGS_FILE", &settings_path);
         }
         None => {
-            cmd.env_remove("OMD_SETTINGS_FILE");
+            cmd.env_remove("OMMD_SETTINGS_FILE");
         }
     }
     if let Some(p) = prompts {

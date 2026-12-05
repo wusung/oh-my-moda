@@ -7,14 +7,14 @@
 //! - On resume, the stored entries are rebuilt into `Generation` values and
 //!   inserted between the system prompt and the current user input.
 //! - The token budget defaults to `min(context_window * 50%, 32_000)` and can be
-//!   overridden with the `OMD_HISTORY_BUDGET` environment variable (integer,
+//!   overridden with the `OMMD_HISTORY_BUDGET` environment variable (integer,
 //!   `0` = unlimited). Parse failures fall back to the default with a warning.
 //! - When the budget is exceeded, the *oldest* whole message groups (turns) are
 //!   dropped first, keeping tool_use/tool_result pairs intact (FR-010-09). A
 //!   truncation marker is inserted (as a system-role generation) afterwards.
 //! - History is never pinned to the first user message.
 //!
-//! OMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
+//! OMMD_DEBUG=1 prints the injection summary (injected count/tokens, truncation)
 //! to stderr.
 
 use oh_my_moda_model::traits::Generation;
@@ -200,14 +200,14 @@ pub fn truncate_to_budget(entries: &[HistoryEntry], budget: u64) -> TruncationOu
 
 /// Resolve the injection budget from the environment.
 ///
-/// `OMD_HISTORY_BUDGET`:
+/// `OMMD_HISTORY_BUDGET` (legacy `OMD_HISTORY_BUDGET` honored with a warning):
 /// - unset / empty → default (`min(context_window * 50%, 32_000)` = 32_000)
 /// - `0` → unlimited (u64::MAX)
 /// - integer → that value
 /// - anything else → default + stderr warning
 pub fn resolve_history_budget() -> u64 {
-    match std::env::var("OMD_HISTORY_BUDGET") {
-        Ok(raw) => {
+    match oh_my_moda_config::env::lookup_env("OMMD_HISTORY_BUDGET") {
+        Some(raw) => {
             let trimmed = raw.trim();
             if trimmed.is_empty() {
                 return default_history_budget();
@@ -217,7 +217,7 @@ pub fn resolve_history_budget() -> u64 {
                 Ok(n) => n,
                 Err(_) => {
                     eprintln!(
-                        "ommd: OMD_HISTORY_BUDGET='{}' is not a valid integer; using default ({} tokens)",
+                        "ommd: OMMD_HISTORY_BUDGET='{}' is not a valid integer; using default ({} tokens)",
                         raw,
                         default_history_budget()
                     );
@@ -225,7 +225,7 @@ pub fn resolve_history_budget() -> u64 {
                 }
             }
         }
-        Err(_) => default_history_budget(),
+        None => default_history_budget(),
     }
 }
 
@@ -376,18 +376,18 @@ mod tests {
 
     #[test]
     fn budget_env_resolution() {
-        // Single test: these cases mutate the shared OMD_HISTORY_BUDGET env var,
+        // Single test: these cases mutate the shared OMMD_HISTORY_BUDGET env var,
         // so they must not run concurrently with each other.
         // SAFETY: single-threaded access to this variable within this test; no other
-        // test in this binary reads or writes OMD_HISTORY_BUDGET.
+        // test in this binary reads or writes OMMD_HISTORY_BUDGET.
         unsafe {
-            std::env::set_var("OMD_HISTORY_BUDGET", "0");
+            std::env::set_var("OMMD_HISTORY_BUDGET", "0");
             assert_eq!(resolve_history_budget(), u64::MAX);
-            std::env::set_var("OMD_HISTORY_BUDGET", "not-a-number");
+            std::env::set_var("OMMD_HISTORY_BUDGET", "not-a-number");
             assert_eq!(resolve_history_budget(), default_history_budget());
-            std::env::set_var("OMD_HISTORY_BUDGET", "1234");
+            std::env::set_var("OMMD_HISTORY_BUDGET", "1234");
             assert_eq!(resolve_history_budget(), 1234);
-            std::env::remove_var("OMD_HISTORY_BUDGET");
+            std::env::remove_var("OMMD_HISTORY_BUDGET");
         }
         assert_eq!(resolve_history_budget(), default_history_budget());
     }

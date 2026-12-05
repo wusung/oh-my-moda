@@ -13,20 +13,20 @@ const DEFAULT_BASH_TIMEOUT_SECS: u64 = 30;
 
 /// Resolve the bash command timeout in seconds.
 ///
-/// Reads `OMD_BASH_TIMEOUT_SECS`; unset, unparsable, or `0` falls back to
+/// Reads `OMMD_BASH_TIMEOUT_SECS` (legacy `OMD_BASH_TIMEOUT_SECS` honored with a warning); unset, unparsable, or `0` falls back to
 /// [`DEFAULT_BASH_TIMEOUT_SECS`] (30s, per NFL-001.01). A parsed value >= 1
 /// is used as-is (no upper cap). Invalid or zero values print a single-line
 /// warning to stderr.
 fn bash_timeout_secs() -> u64 {
-    let raw = match std::env::var("OMD_BASH_TIMEOUT_SECS") {
-        Ok(v) => v,
-        Err(_) => return DEFAULT_BASH_TIMEOUT_SECS,
+    let raw = match oh_my_moda_config::env::lookup_env("OMMD_BASH_TIMEOUT_SECS") {
+        Some(v) => v,
+        None => return DEFAULT_BASH_TIMEOUT_SECS,
     };
     match raw.parse::<u64>() {
         Ok(v) if v >= 1 => v,
         _ => {
             let shown = raw.replace(['\n', '\r'], " ");
-            eprintln!("warning: invalid OMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s");
+            eprintln!("warning: invalid OMMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s");
             DEFAULT_BASH_TIMEOUT_SECS
         }
     }
@@ -79,7 +79,7 @@ impl Tool for BashTool {
         // Note: the timeout applies to the `sh` process; grandchildren in
         // the same process group are not killed on timeout (same practical
         // behavior as before, where only the direct child was awaited).
-        // Default is 30 seconds per NFL-001.01; OMD_BASH_TIMEOUT_SECS may
+        // Default is 30 seconds per NFL-001.01; OMMD_BASH_TIMEOUT_SECS may
         // override it (e.g. for cold `cargo build --workspace` runs). The
         // default is unchanged.
         // Use tokio's async Command so the timeout future can actually fire;
@@ -116,36 +116,36 @@ impl Tool for BashTool {
 mod tests {
     use super::*;
 
-    // These cases mutate the shared OMD_BASH_TIMEOUT_SECS env var, so they all
+    // These cases mutate the shared OMMD_BASH_TIMEOUT_SECS env var, so they all
     // run inside a single test to avoid concurrent-env races (same idiom as
     // history.rs::budget_env_resolution). SAFETY: no other test in this binary
-    // reads or writes OMD_BASH_TIMEOUT_SECS.
+    // reads or writes OMMD_BASH_TIMEOUT_SECS.
     #[tokio::test]
     async fn bash_timeout_env_resolution_and_enforcement() {
-        let prev = std::env::var("OMD_BASH_TIMEOUT_SECS").ok();
+        let prev = std::env::var("OMMD_BASH_TIMEOUT_SECS").ok();
         unsafe {
             // Unset -> default 30
-            std::env::remove_var("OMD_BASH_TIMEOUT_SECS");
+            std::env::remove_var("OMMD_BASH_TIMEOUT_SECS");
             assert_eq!(bash_timeout_secs(), 30);
 
             // Valid override
-            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "120");
+            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "120");
             assert_eq!(bash_timeout_secs(), 120);
 
             // Zero -> default 30
-            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "0");
+            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "0");
             assert_eq!(bash_timeout_secs(), 30);
 
             // Unparsable -> default 30
-            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "abc");
+            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "abc");
             assert_eq!(bash_timeout_secs(), 30);
 
             // Empty -> default 30
-            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "");
+            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "");
             assert_eq!(bash_timeout_secs(), 30);
 
             // 1s timeout: `sleep 2` must be cut short with an error
-            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "1");
+            std::env::set_var("OMMD_BASH_TIMEOUT_SECS", "1");
             assert_eq!(bash_timeout_secs(), 1);
             let tool = BashTool::new();
             let start = std::time::Instant::now();
@@ -162,8 +162,8 @@ mod tests {
 
             // Restore prior state
             match prev {
-                Some(v) => std::env::set_var("OMD_BASH_TIMEOUT_SECS", v),
-                None => std::env::remove_var("OMD_BASH_TIMEOUT_SECS"),
+                Some(v) => std::env::set_var("OMMD_BASH_TIMEOUT_SECS", v),
+                None => std::env::remove_var("OMMD_BASH_TIMEOUT_SECS"),
             }
         }
     }

@@ -14,7 +14,7 @@
 
 指令：
 ```
-env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u MODA_API_KEY cargo test --workspace </dev/null
+env -u OMMD_AUTH_TOKEN -u OMMD_API_KEY -u OMMD_BASE_URL -u MODA_API_KEY cargo test --workspace </dev/null
 ```
 
 結果：**exit 0**；39 個 `test result: ok`，0 failed。完整 log 存於執行機 `/tmp/ac1-clean.log`。
@@ -37,7 +37,7 @@ HOME=$(mktemp -d) cargo test -p oh-my-moda-cli --test name_validation
 
 ## AC2：一般環境全綠
 
-指令：`cargo test --workspace </dev/null`（本機環境含 ANTHROPIC_AUTH_TOKEN/ANTHROPIC_BASE_URL 等）
+指令：`cargo test --workspace </dev/null`（本機環境含 OMMD_AUTH_TOKEN/OMMD_BASE_URL 等）
 
 結果：**exit 0**；24 個 test binary 全數 `test result: ok`，`[1-9][0-9]* failed` grep 無匹配。完整 log 存於執行機 `/tmp/ac2.log`。
 

@@ -378,14 +378,13 @@ pub fn render_inspection(inspection: &PermissionInspection) -> String {
 
 /// 決定 `/permissions add` 要寫入哪個檔案（不建立檔案）。
 ///
-/// 順序：$OMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json →
-/// ./ommd.yaml|yml → ./.claude/settings.yaml|yml → ~/.claude/settings.json。
-/// 回傳的路徑可能尚不存在（此時代表將新建 ~/.claude/settings.json）。
+/// 順序：$OMMD_SETTINGS_FILE → ./ommd.json → ./.claude/settings.json →
+/// ./ommd.yaml|yml → ./.claude/settings.yaml|yml → ~/.ommd/settings.json。
+/// （`$OMMD_SETTINGS_FILE` 的舊名 `OMD_SETTINGS_FILE` 後備，命中時警告一次。）
+/// 回傳的路徑可能尚不存在（此時代表將新建 ~/.ommd/settings.json）。
 pub fn writable_settings_path() -> PathBuf {
-    if let Ok(f) = std::env::var("OMD_SETTINGS_FILE") {
-        if !f.is_empty() {
-            return PathBuf::from(f);
-        }
+    if let Some(f) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
+        return PathBuf::from(f);
     }
     for f in ["ommd.json", ".claude/settings.json"] {
         let p = PathBuf::from(f);
@@ -400,7 +399,7 @@ pub fn writable_settings_path() -> PathBuf {
         }
     }
     if let Some(home) = dirs::home_dir() {
-        return home.join(".claude").join("settings.json");
+        return home.join(".ommd").join("settings.json");
     }
     PathBuf::from(".claude/settings.json")
 }

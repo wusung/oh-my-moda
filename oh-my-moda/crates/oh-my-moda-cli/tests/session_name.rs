@@ -12,7 +12,7 @@
 //!   client, and asserts the handshake carries the name. No real/remote
 //!   endpoint is ever contacted.
 //!
-//! All model traffic goes to local mock endpoints; HOME and OMD_SESSIONS_DIR
+//! All model traffic goes to local mock endpoints; HOME and OMMD_SESSIONS_DIR
 //! are isolated per test.
 
 use std::io::{BufRead, BufReader, Read, Write};
@@ -44,7 +44,7 @@ fn isolated_dir(tag: &str) -> std::path::PathBuf {
 
 fn ommd(sessions_dir: &Path) -> AssertCommand {
     let mut cmd = AssertCommand::cargo_bin("ommd").unwrap();
-    cmd.env("OMD_SESSIONS_DIR", sessions_dir);
+    cmd.env("OMMD_SESSIONS_DIR", sessions_dir);
     common::with_mock_env(&mut cmd);
     cmd
 }
@@ -60,11 +60,11 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
         .arg(format!("{BIN} --name mysession --interactive"))
         .arg("/dev/null")
         .env("HOME", &home)
-        .env("OMD_SESSIONS_DIR", &sessions)
-        .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:1") // never reached: /exit before any model call
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env("OMMD_SESSIONS_DIR", &sessions)
+        .env("OMMD_BASE_URL", "http://127.0.0.1:1") // never reached: /exit before any model call
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -133,13 +133,13 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         .arg("--name")
         .arg("mysession")
         .env("HOME", &home)
-        .env("OMD_SESSIONS_DIR", &sessions)
-        .env("OMD_REMOTE_KEYS", "test-key")
-        .env("OMD_REMOTE_BIND", format!("127.0.0.1:{port}"))
-        .env("ANTHROPIC_BASE_URL", "http://127.0.0.1:1") // no model call expected
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env("OMMD_SESSIONS_DIR", &sessions)
+        .env("OMMD_REMOTE_KEYS", "test-key")
+        .env("OMMD_REMOTE_BIND", format!("127.0.0.1:{port}"))
+        .env("OMMD_BASE_URL", "http://127.0.0.1:1") // no model call expected
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -3,7 +3,7 @@
 //!
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
 //! tests never touch a real endpoint, real credentials, or the real HOME.
-//! Each test uses its own isolated HOME, OMD_SESSIONS_DIR and cwd.
+//! Each test uses its own isolated HOME, OMMD_SESSIONS_DIR and cwd.
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
@@ -128,14 +128,14 @@ fn text_response(text: &str) -> String {
 fn base_command(fx: &Fixture, base_url: &str) -> Command {
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", &fx.home)
-        .env("OMD_SESSIONS_DIR", &fx.sessions)
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_SESSIONS_DIR", &fx.sessions)
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
-        .env_remove("OMD_HISTORY_BUDGET")
-        .env_remove("OMD_DEBUG")
+        .env_remove("OMMD_SETTINGS_FILE")
+        .env_remove("OMMD_HISTORY_BUDGET")
+        .env_remove("OMMD_DEBUG")
         .current_dir(&fx.cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -300,7 +300,7 @@ fn continue_is_scoped_to_cwd() {
     let mut cmd_b = base_command(&fx, "http://127.0.0.1:1"); // port unused; mock never reached
     cmd_b.current_dir(&cwd_b);
     let (port_b, _rb) = start_scripted_mock(vec![text_response("unreachable")]);
-    cmd_b.env("ANTHROPIC_BASE_URL", format!("http://127.0.0.1:{port_b}"));
+    cmd_b.env("OMMD_BASE_URL", format!("http://127.0.0.1:{port_b}"));
     let out_b = cmd_b
         .args(["--continue", "--print", "hi"])
         .output()
@@ -586,7 +586,7 @@ fn budget_truncates_oldest_turns_and_keeps_tool_pairs() {
     // Budget large enough for turn 2 (tool pair) + turn 3 but not the ~900-token turn 1.
     let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
-    cmd.env("OMD_HISTORY_BUDGET", "120");
+    cmd.env("OMMD_HISTORY_BUDGET", "120");
     let out = cmd
         .args(["--resume", id, "--print", "NEXT_PROMPT"])
         .output()
@@ -629,7 +629,7 @@ fn budget_one_keeps_only_newest_turn() {
 
     let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
-    cmd.env("OMD_HISTORY_BUDGET", "1");
+    cmd.env("OMMD_HISTORY_BUDGET", "1");
     let out = cmd
         .args(["--resume", id, "--print", "NEXT_PROMPT"])
         .output()
@@ -648,7 +648,7 @@ fn budget_one_keeps_only_newest_turn() {
     assert!(system.contains("Earlier conversation truncated"), "marker must be a system message; system was: {system:?}");
 }
 
-/// FR-010-08: `OMD_HISTORY_BUDGET=0` means unlimited — everything is injected, no marker.
+/// FR-010-08: `OMMD_HISTORY_BUDGET=0` means unlimited — everything is injected, no marker.
 #[test]
 fn budget_zero_means_unlimited() {
     let fx = fixture("budget-zero");
@@ -658,7 +658,7 @@ fn budget_zero_means_unlimited() {
 
     let (port, reqs) = start_scripted_mock(vec![text_response("NEXT_DONE")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
-    cmd.env("OMD_HISTORY_BUDGET", "0");
+    cmd.env("OMMD_HISTORY_BUDGET", "0");
     let out = cmd
         .args(["--resume", id, "--print", "NEXT_PROMPT"])
         .output()
@@ -677,20 +677,20 @@ fn budget_zero_means_unlimited() {
     assert!(!system.contains("Earlier conversation truncated"), "no marker expected with unlimited budget");
 }
 
-/// Invalid OMD_HISTORY_BUDGET falls back to the default with a stderr warning.
+/// Invalid OMMD_HISTORY_BUDGET falls back to the default with a stderr warning.
 #[test]
 fn budget_invalid_value_warns_and_uses_default() {
     let fx = fixture("budget-invalid");
     let (port, _reqs) = start_scripted_mock(vec![text_response("OK")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port}"));
-    cmd.env("OMD_HISTORY_BUDGET", "not-a-number");
+    cmd.env("OMMD_HISTORY_BUDGET", "not-a-number");
     let out = cmd
         .args(["--print", "hello"])
         .output()
         .expect("spawn with bad budget");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "exit: {:?}; stderr: {stderr}", out.status.code());
-    assert!(stderr.contains("OMD_HISTORY_BUDGET"), "expected budget warning; stderr: {stderr}");
+    assert!(stderr.contains("OMMD_HISTORY_BUDGET"), "expected budget warning; stderr: {stderr}");
 }
 
 /// `--resume` on a record whose history file is missing must not crash: it
@@ -720,7 +720,7 @@ fn resume_with_missing_history_file_is_fine() {
     assert!(stderr.contains(&format!("Session: {id} (loaded)")), "stderr: {stderr}");
 }
 
-/// OMD_DEBUG=1 prints the injection summary to stderr.
+/// OMMD_DEBUG=1 prints the injection summary to stderr.
 #[test]
 fn omd_debug_prints_injection_summary() {
     let fx = fixture("debug");
@@ -733,7 +733,7 @@ fn omd_debug_prints_injection_summary() {
 
     let (port2, _r2) = start_scripted_mock(vec![text_response("DEBUG_NEXT")]);
     let mut cmd = base_command(&fx, &format!("http://127.0.0.1:{port2}"));
-    cmd.env("OMD_DEBUG", "1");
+    cmd.env("OMMD_DEBUG", "1");
     let out2 = cmd
         .args(["--continue", "--print", "debug next"])
         .output()

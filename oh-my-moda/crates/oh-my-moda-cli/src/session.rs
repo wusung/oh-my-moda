@@ -163,9 +163,10 @@ fn now_unix() -> u64 {
 
 impl SessionStore {
     /// Directory used for session files.
-    /// Override with the `OMD_SESSIONS_DIR` environment variable; defaults to `~/.moda/sessions`.
+    /// Override with the `OMMD_SESSIONS_DIR` environment variable (legacy `OMD_SESSIONS_DIR`
+    /// honored with a warning); defaults to `~/.moda/sessions`.
     pub fn default_dir() -> PathBuf {
-        if let Ok(dir) = std::env::var("OMD_SESSIONS_DIR") {
+        if let Some(dir) = oh_my_moda_config::env::lookup_env("OMMD_SESSIONS_DIR") {
             if !dir.is_empty() {
                 return PathBuf::from(dir);
             }

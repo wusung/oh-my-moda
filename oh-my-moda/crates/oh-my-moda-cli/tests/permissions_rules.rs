@@ -38,7 +38,7 @@ fn ac_116_03_invalid_rule_warns_on_stderr_and_startup_continues() {
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
-    cmd.env("OMD_SETTINGS_FILE", &settings)
+    cmd.env("OMMD_SETTINGS_FILE", &settings)
         .args(["--print", "hello"])
         .assert()
         .success()
@@ -61,7 +61,7 @@ fn ac_116_04_managed_layer_invalid_rule_warns_and_startup_continues() {
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
-    cmd.env("OMD_MANAGED_SETTINGS_FILE", &managed)
+    cmd.env("OMMD_MANAGED_SETTINGS_FILE", &managed)
         .args(["--print", "hello"])
         .assert()
         .success()
@@ -84,7 +84,7 @@ fn valid_rules_produce_no_warning() {
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     common::with_mock_env(&mut cmd);
-    cmd.env("OMD_SETTINGS_FILE", &settings)
+    cmd.env("OMMD_SETTINGS_FILE", &settings)
         .args(["--print", "hello"])
         .assert()
         .success()

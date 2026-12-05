@@ -381,7 +381,7 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   text. Structured denial surfacing (e.g. Claude Code's permission_denials)
   is a new feature tracked as a separate REQ and is NOT available today.
 
-  Environment: OMD_NONINTERACTIVE=1 is set in the environment of the
+  Environment: OMMD_NONINTERACTIVE=1 is set in the environment of the
   non-interactive run (visible to tool subprocesses).
   "#;
 
@@ -431,7 +431,7 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     include_partial_messages: bool,
 
-    /// Model to use for this invocation (overrides settings model.name / ANTHROPIC_MODEL)
+    /// Model to use for this invocation (overrides settings model.name / OMMD_MODEL)
     #[arg(long, value_name = "NAME")]
     model: Option<String>,
 
@@ -564,7 +564,7 @@ pub struct Args {
     #[arg(long, value_name = "PREFIX")]
     pub remote_control_session_name_prefix: Option<String>,
 
-    /// Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMD_REMOTE_KEY
+    /// Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMMD_REMOTE_KEY
     #[arg(long, value_name = "ADDR")]
     remote_control_client: Option<String>,
 
@@ -963,9 +963,9 @@ fn main() {
     if args.print {
         // SAFETY: called before the tokio runtime (and any other threads) are
         // spawned, so no other thread can observe the environment concurrently.
-        // Tool subprocesses inherit OMD_NONINTERACTIVE=1 from this process.
+        // Tool subprocesses inherit OMMD_NONINTERACTIVE=1 from this process.
         unsafe {
-            std::env::set_var("OMD_NONINTERACTIVE", "1");
+            std::env::set_var("OMMD_NONINTERACTIVE", "1");
         }
     }
 
@@ -1107,14 +1107,14 @@ async fn async_main(args: Args) {
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();
         if authorized_keys.is_empty() {
-            eprintln!("Error: --remote-control requires authorized keys. Set OMD_REMOTE_KEYS (comma-separated) or ~/.config/ommd/remote-authorized-keys (one key per line).");
+            eprintln!("Error: --remote-control requires authorized keys. Set OMMD_REMOTE_KEYS (comma-separated) or ~/.config/ommd/remote-authorized-keys (one key per line).");
             std::process::exit(1);
         }
-        let bind_addr: std::net::SocketAddr = std::env::var("OMD_REMOTE_BIND")
-            .unwrap_or_else(|_| "127.0.0.1:15001".to_string())
+        let bind_addr: std::net::SocketAddr = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_BIND")
+            .unwrap_or_else(|| "127.0.0.1:15001".to_string())
             .parse()
             .unwrap_or_else(|e| {
-                eprintln!("Error: invalid OMD_REMOTE_BIND: {}", e);
+                eprintln!("Error: invalid OMMD_REMOTE_BIND: {}", e);
                 std::process::exit(1);
             });
 

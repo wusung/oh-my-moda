@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::tool::Tool;
 
 /// Overrides the memory directory when set (used by tests and sandboxed runs).
-const MEMORY_DIR_ENV: &str = "OMD_MEMORY_DIR";
+const MEMORY_DIR_ENV: &str = "OMMD_MEMORY_DIR";
 
 /// Derives the project memory directory (D-016; implements the default
 /// derivation shared by FR-178-04/06).
@@ -170,11 +170,11 @@ impl MemoryTool {
         Self { memory_dir: None }
     }
 
-    /// `$OMD_MEMORY_DIR` (non-empty) wins; otherwise derives the project
+    /// `$OMMD_MEMORY_DIR` (legacy `OMD_MEMORY_DIR` honored with a warning; non-empty) wins; otherwise derives the project
     /// memory directory from cwd + home. Unresolvable home disables
     /// auto-capture with a one-line warning — never a fixed path.
     pub fn from_env() -> Self {
-        if let Ok(dir) = std::env::var(MEMORY_DIR_ENV) {
+        if let Some(dir) = oh_my_moda_config::env::lookup_env(MEMORY_DIR_ENV) {
             if !dir.is_empty() {
                 return Self::with_dir(PathBuf::from(dir));
             }

@@ -63,28 +63,28 @@ const DEFAULT_MAX_ITERATIONS: u32 = 10;
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
 
 fn parse_u32_env(var: &str, default: u32) -> u32 {
-    match std::env::var(var) {
-        Ok(v) => match v.trim().parse::<u32>() {
+    match oh_my_moda_config::env::lookup_env(var) {
+        Some(v) => match v.trim().parse::<u32>() {
             Ok(n) if n >= 1 => n,
             _ => {
                 eprintln!("warning: {var}='{v}' is not a valid positive integer; using default {default}");
                 default
             }
         },
-        Err(_) => default,
+        None => default,
     }
 }
 
-/// Iteration limit for the agentic loop. `OMD_MAX_ITERATIONS` (integer ≥ 1)
+/// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
 /// overrides the default of 10.
 fn max_iterations() -> u32 {
-    parse_u32_env("OMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
+    parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
 
 /// Consecutive identical tool calls tolerated before the no-progress abort.
-/// `OMD_NO_PROGRESS_LIMIT` (integer ≥ 1) overrides the default of 3.
+/// `OMMD_NO_PROGRESS_LIMIT` (integer ≥ 1; legacy `OMD_NO_PROGRESS_LIMIT` honored with a warning) overrides the default of 3.
 fn no_progress_limit() -> u32 {
-    parse_u32_env("OMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
+    parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
 
 fn truncate_str(s: &str, max: usize) -> String {
@@ -632,7 +632,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
-        // D-005: configurable iteration limit (OMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
@@ -855,7 +855,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
-        // D-005: configurable iteration limit (OMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
@@ -1809,8 +1809,8 @@ mod tests {
     #[tokio::test]
     async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
         let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
-        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
+        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
         let (tools, calls) = counting_tool_setup();
         let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
@@ -1826,13 +1826,13 @@ mod tests {
     #[tokio::test]
     async fn test_max_iterations_env_override_and_progress_summary() {
         let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "2") };
-        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "2") };
+        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
         let (tools, calls) = counting_tool_setup();
         let mock_model = distinct_tool_call_model("bash", 10);
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
         let result = loop_.run("go".to_string(), None).await;
-        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
+        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         let err = result.unwrap_err();
         let msg = err.to_string();
         assert!(msg.contains("maximum iterations (2)"), "msg: {msg}");
@@ -1846,18 +1846,33 @@ mod tests {
     #[tokio::test]
     async fn test_no_progress_limit_env_override() {
         let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
-        unsafe { std::env::set_var("OMD_NO_PROGRESS_LIMIT", "5") };
+        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
+        unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "5") };
         let (tools, calls) = counting_tool_setup();
         let mock_model = repeated_tool_call_model("bash", json!({"command": "ls"}), 10);
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
         let result = loop_.run("go".to_string(), None).await;
-        unsafe { std::env::remove_var("OMD_NO_PROGRESS_LIMIT") };
+        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
         let err = result.unwrap_err();
         let msg = err.to_string();
         assert!(msg.contains("5 times"), "msg: {msg}");
         assert!(msg.contains("bash"), "msg: {msg}");
         assert_eq!(calls.load(Ordering::SeqCst), 4, "5th identical call must not execute");
+    }
+
+    #[test]
+    fn test_max_iterations_legacy_fallback_and_new_name_wins() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        // 舊名後備：OMD_MAX_ITERATIONS 仍生效
+        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
+        unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "7") };
+        assert_eq!(max_iterations(), 7);
+        // 新舊同設：以新名為準
+        unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "9") };
+        assert_eq!(max_iterations(), 9);
+        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
+        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
+        assert_eq!(max_iterations(), DEFAULT_MAX_ITERATIONS);
     }
 
     // ── REQ-174: fallbackModel 鏈 ───────────────────────────────────────

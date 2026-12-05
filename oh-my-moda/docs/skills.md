@@ -14,7 +14,7 @@ Skills 讓使用者可以定義可重用的指令 / 腳本，並透過 `/skill` 
 ```
 
 `<skills-root>` 由設定檔的 `skills.paths` 決定（可設定多個目錄，依序搜尋）。
-設定方式（`ommd.json` / `.claude/settings.json`，或以 `OMD_SETTINGS_FILE` 指定檔案）：
+設定方式（`ommd.json` / `.claude/settings.json`，或以 `OMMD_SETTINGS_FILE` 指定檔案）：
 
 ```json
 {
@@ -75,7 +75,7 @@ hello, arg1 arg2!
 
 腳本透過 `tokio::process::Command` 執行，環境經過消毒：
 
-- `env_clear()` 後僅帶入 `PATH`、`HOME`、`LANG`、`TMPDIR`（若存在），以及 `OMD_SKILL_NAME`、`OMD_SKILL_DIR`
+- `env_clear()` 後僅帶入 `PATH`、`HOME`、`LANG`、`TMPDIR`（若存在），以及 `OMMD_SKILL_NAME`、`OMMD_SKILL_DIR`
 - 工作目錄（cwd）設為 skill 目錄
 - 逾時強制結束（預設 30 秒，`timeout_secs` 可調，上限 300 秒）
 - stdout/stderr 皆被捕獲；非零退出碼時，錯誤訊息包含退出碼與 stderr 內容

@@ -19,7 +19,7 @@
 ## 自動化測試
 - `cargo test --workspace --no-fail-fast`：
   - 一般環境：**224 passed / 0 failed**
-  - 乾淨環境（`env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u MODA_API_KEY -u ANTHROPIC_MODEL`）：**224 passed / 0 failed**
+  - 乾淨環境（`env -u OMMD_AUTH_TOKEN -u OMMD_API_KEY -u OMMD_BASE_URL -u MODA_API_KEY -u OMMD_MODEL`）：**224 passed / 0 failed**
 - 新增 `crates/oh-my-moda-cli/tests/boot1_default_interactive.rs`（4 個測試，全走 TcpListener mock，零真實網路）：
 
 | 測試 | 對應 AC | 內容 |

@@ -6,7 +6,7 @@
 - `--settings <file-or-json>`: 設定檔或 JSON 字串來載入更多設定
 - `--setting-sources <sources>`: 逗號分隔的設定來源列表來載入（用戶、專案、本地）【來源: claude --help】{: .claude-help}
 
-此外，幫助文件表明：Anthropic auth 是嚴格的 ANTHROPIC_API_KEY 或 apiKeyHelper 透過 --settings（OAuth 和 keychain 永不讀取）。第三方提供者（Bedrock/Vertex/Foundry）使用 --settings。系統也會忽略使用者、專案和本地設定檔案（管理設定和 --settings 仍然適用；加上 --strict-mcp-config 以跳過 MCP 伺服器；同時也不會載入插件語言。【來源: claude --help】{: .claude-help}
+此外，幫助文件表明：Anthropic auth 是嚴格的 OMMD_API_KEY 或 apiKeyHelper 透過 --settings（OAuth 和 keychain 永不讀取）。第三方提供者（Bedrock/Vertex/Foundry）使用 --settings。系統也會忽略使用者、專案和本地設定檔案（管理設定和 --settings 仍然適用；加上 --strict-mcp-config 以跳過 MCP 伺服器；同時也不會載入插件語言。【來源: claude --help】{: .claude-help}
 
 # 使用者故事
 作為一個開發者或系統管理員，我想要能夠自訂 Claude Code 的行為以適應不同的專案需求和環境限制，這樣我就可以在不修改全局設定的情況下為特定專案啟用或禁用特定功能。此外，我想要能夠載入不同來源的設定（用戶級別、專案級別、本地級別）來實現設定的層疊和覆蓋，這將使我在團隊協作和多環境部署時更具靈活性和控制力。

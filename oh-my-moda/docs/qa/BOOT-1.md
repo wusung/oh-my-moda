@@ -8,8 +8,8 @@
 |---|------|------|------|
 | 1 | `--print` 非 slash 輸入呼叫模型並印回答案 | ✅ | `main.rs` `--print` 分支改為 `build_model(...).generate(&text, None)`；AC-1 測試綠；真實端點 smoke 輸出 `2`（見 test-reports/BOOT-1.md） |
 | 2a | 端點 fallback：settings → env → `~/.claude/settings.json`.env → 內建 `http://127.0.0.1:4000` | ✅ | `settings.rs` `model_endpoint()`／`model_endpoint_or_default()`；`DEFAULT_MODEL_ENDPOINT`；全倉 `rg "api.moda.ai"` 已無殘留（見下） |
-| 2b | 認證 fallback：settings `model.api_key` → `ANTHROPIC_AUTH_TOKEN`／`ANTHROPIC_API_KEY` → claude settings env → `MODA_API_KEY` | ✅ | `settings.rs` `model_api_key()`；`anthropic.rs` `get_api_key()` 亦同鏈 |
-| 2c | 模型名 fallback：settings `model.name` → env `ANTHROPIC_MODEL` → claude settings env → `moda` | ✅ | `settings.rs` `model_name()`；`mod tests::test_default_settings` 覆蓋 |
+| 2b | 認證 fallback：settings `model.api_key` → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY` → claude settings env → `MODA_API_KEY` | ✅ | `settings.rs` `model_api_key()`；`anthropic.rs` `get_api_key()` 亦同鏈 |
+| 2c | 模型名 fallback：settings `model.name` → env `OMMD_MODEL` → claude settings env → `moda` | ✅ | `settings.rs` `model_name()`；`mod tests::test_default_settings` 覆蓋 |
 | 3 | 線格式擇一實作 | ✅ | 選 (a) Anthropic Messages API；探測狀態碼 400/400（model=probe）、200/200（真實 model）；`crates/oh-my-moda-model/src/anthropic.rs` |
 | 3a | Anthropic 必填 `max_tokens` | ✅ | `anthropic.rs`：`"max_tokens": 4096` |
 | 4a | `--print` 錯誤 → stderr `ommd: <訊息含端點 host、無 token>`、exit≠0、不 panic | ✅ | `main.rs` print 分支 `Err → eprintln!("ommd: {}", e); exit(1)`；`anthropic.rs` 錯誤訊息只含 host（`url::host_str`）；測試 `print_unreachable_endpoint_fails_cleanly` 綠；smoke 見報告 |

@@ -175,12 +175,12 @@ fn base_command(tag: &str, base_url: &str, home: &Path, cwd: &Path) -> Command {
 fn base_command_with_sessions(base_url: &str, home: &Path, cwd: &Path, sessions: &Path) -> Command {
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", home)
-        .env("OMD_SESSIONS_DIR", sessions)
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_SESSIONS_DIR", sessions)
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("OMMD_SETTINGS_FILE")
         .current_dir(cwd)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -396,7 +396,7 @@ fn ac008_06_memory_list_prints_memory_md() {
 
     let output = Command::new(BIN)
         .env("HOME", &home)
-        .env_remove("OMD_MEMORY_DIR")
+        .env_remove("OMMD_MEMORY_DIR")
         .args(["memory", "list", "--project", "myproj"])
         .output()
         .expect("spawn ommd");
@@ -418,7 +418,7 @@ fn ac008_06_memory_list_prints_memory_md() {
     .unwrap();
     let output2 = Command::new(BIN)
         .env("HOME", &home)
-        .env_remove("OMD_MEMORY_DIR")
+        .env_remove("OMMD_MEMORY_DIR")
         .args(["memory", "list", "--project", "myproj2"])
         .output()
         .expect("spawn ommd");

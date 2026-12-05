@@ -1,4 +1,4 @@
-- SA-046: `ommd` agent 結束時自動將當輪對話中的關鍵決策（`"summary": "..."` 欄位）寫入 project memory（`memory/<slug>.md`，frontmatter `type: project`）並更新 `MEMORY.md` 索引；同名記憶更新而不重複；無 summary 時不寫入；失敗不影響 agent run；可用 `OMD_MEMORY_DIR` 覆寫目標目錄（測試用）。
+- SA-046: `ommd` agent 結束時自動將當輪對話中的關鍵決策（`"summary": "..."` 欄位）寫入 project memory（`memory/<slug>.md`，frontmatter `type: project`）並更新 `MEMORY.md` 索引；同名記憶更新而不重複；無 summary 時不寫入；失敗不影響 agent run；可用 `OMMD_MEMORY_DIR` 覆寫目標目錄（測試用）。
 - SA-045: 新增 `--plugin-url <url>` 選項，從 HTTP(S) URL 下載 plugin .zip 並於本次 session 載入；下載一次後即走 SA-044 的 zip 載入路徑（skill bundle → SkillManager session registry，`/skill <name>` 可用）；僅接受 http/https、30 秒逾時、50 MiB 上限；無效 URL／非 2xx 狀態／非 zip 內容皆以 exit 1 與明確錯誤訊息結束；zip-slip 防護與暫存目錄清理由既有機制繼承。
 - SA-044: 新增 `--plugin-dir <path>` 選項，支援從目錄或 .zip 載入 plugin（skill bundle：目錄內含 `SKILL.md`）；載入的 plugin 註冊至 session registry 並可立即透過 `/skill <name>` 使用；無效路徑以 exit 1 與明確錯誤訊息結束；zip 解壓含 zip-slip 防護、解壓目錄隨 agent 生命週期自動清理。
 - SA-006: 新增 `ommd agent prompt` 指令，支援 `--label` 選項過濾 agent 名稱（模糊比對），並預設輸出 JSON 格式。

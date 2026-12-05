@@ -9,7 +9,7 @@
 //! echo only.
 //!
 //! Model traffic goes to a local mock Anthropic Messages endpoint on
-//! 127.0.0.1. HOME / OMD_SESSIONS_DIR are isolated per test.
+//! 127.0.0.1. HOME / OMMD_SESSIONS_DIR are isolated per test.
 
 use std::ffi::CString;
 use std::net::TcpListener;
@@ -127,8 +127,8 @@ fn run_under_pty(
 
     let mut envs: Vec<(String, String)> = vec![
         ("HOME".into(), home.to_string_lossy().into_owned()),
-        ("OMD_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned()),
-        ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
+        ("OMMD_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned()),
+        ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
     ];
     if let Ok(path) = std::env::var("PATH") {
         envs.push(("PATH".into(), path));
@@ -241,7 +241,7 @@ fn run_under_pty(
 
 fn mock_env(base_url: &str) -> Vec<(&'static str, String)> {
     vec![
-        ("ANTHROPIC_BASE_URL", base_url.to_string()),
+        ("OMMD_BASE_URL", base_url.to_string()),
         ("NO_COLOR", "1".to_string()),
     ]
 }
@@ -363,7 +363,7 @@ fn color_enabled_on_tty_by_default() {
     let (port, _bodies) = start_mock();
     let url = format!("http://127.0.0.1:{port}");
     // No NO_COLOR; stdout is a pty => ANSI colour expected.
-    let env = [("ANTHROPIC_BASE_URL", url)];
+    let env = [("OMMD_BASE_URL", url)];
     let refs: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let run = run_under_pty("color", &["--interactive"], &refs, b"2+3=?\n/exit\n");
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
@@ -384,12 +384,12 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
             .arg("--print")
             .arg("1+1=?")
             .env("HOME", home)
-            .env("OMD_SESSIONS_DIR", home.join("sessions"))
-            .env("ANTHROPIC_BASE_URL", &url)
-            .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-            .env_remove("ANTHROPIC_API_KEY")
-            .env_remove("ANTHROPIC_MODEL")
-            .env_remove("OMD_SETTINGS_FILE")
+            .env("OMMD_SESSIONS_DIR", home.join("sessions"))
+            .env("OMMD_BASE_URL", &url)
+            .env("OMMD_AUTH_TOKEN", "test-fake-token")
+            .env_remove("OMMD_API_KEY")
+            .env_remove("OMMD_MODEL")
+            .env_remove("OMMD_SETTINGS_FILE")
             .stdin(Stdio::null())
             .output()
             .expect("spawn ommd --print")

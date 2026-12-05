@@ -5,7 +5,7 @@
 基於官方文件 https://code.claude.com/docs/en/voice-dictation（2026-12 擷取）：
 - 啟用：`/voice`（切換，保留目前 mode）、`/voice hold`、`/voice tap`、`/voice off`；啟用時執行麥克風檢查（macOS 觸發系統授權提示）；`/voice` 提示含目前 mode 與 dictation language，可用 `/config` 修改。{: .doc}
 - 持久化：寫入 user settings `"voice": {"enabled": true, "mode": "tap"}`；`autoSubmit: true` 放在 `voice` 物件中，hold 放開時自動送出（≥3 詞才送出）。{: .doc}
-- 資格條件：必須以 Claude.ai 帳號登入（`/login`）；使用 `ANTHROPIC_API_KEY`、`apiKeyHelper`、Bedrock、Agent Platform、Foundry 或自訂 provider 時不可用；不支援雲端 session、SSH session；WSL 需要 WSLg（WSL1 不可用）；無本機麥克風不可用。{: .doc}
+- 資格條件：必須以 Claude.ai 帳號登入（`/login`）；使用 `OMMD_API_KEY`、`apiKeyHelper`、Bedrock、Agent Platform、Foundry 或自訂 provider 時不可用；不支援雲端 session、SSH session；WSL 需要 WSLg（WSL1 不可用）；無本機麥克風不可用。{: .doc}
 - 隱私/成本：音訊串流至 Anthropic 伺服器轉錄（不在本地處理）；不消耗 Claude 訊息/token、不計入 `/usage`；組織政策可整體停用（`Voice mode is disabled by your organization's policy`）。首三次啟用顯示 `hold space to speak` 提示（不可自訂文字、有自訂 statusline 時不顯示）。{: .doc}
 - Hold 模式（預設）：按住 `Space` 錄音、放開停止並定稿插入游標處；透過終端機 key-repeat 事件偵測按住（有短暫 warmup，顯示 `keep holding…`，啟用後顯示 `listening…`）；游標變成隨音量起伏的 bar（`prefersReducedMotion` 時關閉）；前 1–2 個重複字元會被自動刪除；單敲 `Space` 仍輸出空格；釋放後等待 Enter 送出（`autoSubmit: true` 時 ≥3 詞自動送出）。{: .doc}
 - Tap 模式：輕敲 `Space` 開始、再敲停止；無 warmup；footer 顯示 `● REC · tap to send`；transcript ≥3 詞自動送出、<3 詞僅插入不送出；60 秒無辨識詞或總長 10 分鐘自動停止；停止時 footer 說明原因（`dictation stopped after 1m with no new words`／`at its 10m limit`／`lost the connection`／`lost the microphone`／`the prompt lost focus`／`the terminal detached`／`the prompt changed`）；resume：游標在文字尾再敲 `Space` 可繼續錄音並併入送出。{: .doc}
@@ -47,7 +47,7 @@
 - AC-089-03：tap 模式說 ≥3 詞後再敲 `Space` → 自動送出；說 1–2 詞 → 僅插入不送出。
 - AC-089-04：tap 模式 60 秒無辨識詞 → 自動停止且 footer 顯示對應原因；錄音中 `Esc` → 文字不留存、提示符還原。
 - AC-089-05：`language: "french"` 時以法語辨識；設成未支援值（如 `klingon`）→ `/voice` 警告並退回英文。
-- AC-089-06：`ANTHROPIC_API_KEY` 環境下執行 `/voice` → 明確錯誤訊息含「需要 Claude.ai 帳號」語意；`claude --help` 不受影響。
+- AC-089-06：`OMMD_API_KEY` 環境下執行 `/voice` → 明確錯誤訊息含「需要 Claude.ai 帳號」語意；`claude --help` 不受影響。
 - AC-089-07：keybindings.json 設 `meta+k` 後按 `meta+k` 可錄音且無 warmup；`Space` 恢復輸入空格。
 - AC-089-08：模擬 3 次連續轉錄失敗（mock）→ 第 3 次後顯示暫停 10 秒訊息，期間 `/voice` 不再嘗試連線。
 
