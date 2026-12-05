@@ -1,6 +1,8 @@
-# 功能清單（依 backlog 整理）
+# 已實作功能（功能開發對照）
 
-> 自 README.md 移出（使用者 2026-12-05）。此清單依 backlog 狀態整理；backlog 標 Done 不等於 CLI 上可用，實際可用狀態以 PARITY 對照表（[PARITY-claude-code.md](../../oh-my-moda/docs/requirements/sa/PARITY-claude-code.md)，盤點中）為準。需求總表見 [backlog](../../oh-my-moda/docs/requirements/backlog.md)。
+> **重要**：本清單以 [backlog](../../oh-my-moda/docs/requirements/backlog.md) 狀態整理，**Done 不等於在 CLI 上可用**。ommd 與 Claude Code 的功能對照以 [PARITY 對照表](../../oh-my-moda/docs/requirements/sa/PARITY-claude-code.md) 為準；驗收一律以已部署的執行檔實測為準。
+>
+> 模型對話能力（`--print`／`--interactive`）已於 2026-12-05 驗收（BOOT-1）。
 
 - **內建工具 (Builtin tools)** - SA-001
 - **權限模式** - SA-002 (支援 user/manual/auto/deny 模式)

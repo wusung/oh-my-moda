@@ -1,14 +1,16 @@
 # oh-my-moda (ommd)
 
-oh-my-moda（ommd）是數位發展部數位產業署（moda）的 AI 算力平台，提供隨插即用、與 Claude Code 一致的 CLI coding 體驗；支援 moda 提供的各種模型，可自由選擇。
+oh-my-moda（ommd）是數位發展部數位產業署（moda）的 AI 算力平台 CLI：以與 Claude Code 一致的操作方式，直接連接 moda 提供的模型，在終端機裡完成 coding 任務。
 
-> **現況**：開發階段。CLI 骨架與已驗收功能可用；模型對話能力開發中，尚未開放使用。
+## 為什麼選擇 ommd
 
-## 未來目標
+- **直接接上 moda AI 算力平台，隨插即用** — 以 moda 既有的平台與憑證運作，安裝後即可呼叫 moda 提供的模型，不需另外接線第三方服務。實測：`ommd --print "請只回答數字：1+1=?"` 輸出 `2`。
+- **自由選擇 moda 提供的模型** — `ommd --list-models` 列出目前可用的模型（NVIDIA-Nemotron-3-Super-120B-A12B、gpt-oss-120b、Mistral-Large-3-675B-Instruct-2512、gemma-4-31B-it）；以 `--model <名稱>` 隨時切換，實測 `--model gemma-4-31B-it --print` 正常回覆。
+- **熟悉的操作體驗** — 產品原則：以 Claude Code 為對標，不一致之處以 Claude Code 為準（2026-12-05 裁示）。互動式對話、斜線命令、`--print` 一次問答，熟悉 Claude Code 的人可以直接上手。
 
-- **各平台桌面版**：提供桌面應用程式版本
-- **Web 版**：瀏覽器即用
-- **desktop use（電腦操作）**：讓 agent 能操作桌面環境
+## 現況
+
+開發階段。目前可用：`--print` 一次問答（BOOT-1 已驗收）、`--interactive` 互動對話、`--model`／`--list-models` 模型選擇。工具迴圈等更多功能開發中。
 
 ## 安裝
 
@@ -22,36 +24,25 @@ ommd --help
 
 # 顯示版本
 ommd --version
+
+# 一次問答：問完即退出
+ommd --print "請只回答數字：1+1=?"
+
+# 進入互動模式（/exit 結束）
+ommd --interactive
+
+# 列出 moda 提供的模型
+ommd --list-models
+
+# 指定模型
+ommd --model <模型名稱> --print "你好"
 ```
 
-## 多角色開發流程
+## 未來目標
 
-oh-my-moda 採用多角色協作開發流程，詳細規範請參考 [AGENTS.md](AGENTS.md)。主要角色包括：
-
-- **Lead (架構負責人)**：負責技術決策、標準制定、任務分配與驗收
-- **SWE (軟體工程師)**：負責功能實作、單元測試、程式碼審查與缺陷修復
-- **PM (產品經理)**：負責需求收集、提案撰寫、範圍定義與優先排序
-- **Platform (平台/部署/運維)**：負責環境維護、CI/CD 流程、版本基線、部署與回滾
-- **SA (系統分析師)**：持續分析 Claude Code 功能並撰寫需求規格
-- **Coordinator (協調人)**：作為使用者的主要聯絡人，澄清需求、促進溝通、確保一致性
-
-開發流程採用 Git Worktree 隔離機制，每個 SWE 任務在獨立的工作樹中進行開發、測試與品質保證，完成後透過統一的合併流程入主分支。
-
-## 需求文件位置
-
-所有需求規格儲存在 `oh-my-moda/docs/requirements/sa/` 目錄下，檔案命名格式為 `REQ-NNN-*.md`，其中 NNN 為需求編號。
-
-需求總表與優先排序見 [Backlog](oh-my-moda/docs/requirements/backlog.md)，由 PM 負責維護與排序。
-
-## 貢獻指南
-
-1. Fork 本倉儲
-2. 建立功能分支 (`git checkout -b feature/amazing-feature`)
-3. 提交變更 (`git commit -m 'Add some amazing-feature'`)
-4. 推送到分支 (`git push origin feature/amazing-feature`)
-5. 建立 Pull Request
-
-請確保您的程式碼符合專案的程式碼風格並通過所有測試。
+- **各平台桌面版**：提供桌面應用程式版本
+- **Web 版**：瀏覽器即用
+- **desktop use（電腦操作）**：讓 agent 能操作桌面環境
 
 ## 授權
 
