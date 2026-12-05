@@ -279,7 +279,23 @@ pub(crate) fn display_text(raw: &str) -> String {
 pub(crate) fn format_result_lines(text: &str, is_error: bool, utf8: bool) -> Vec<String> {
     let tee = if utf8 { "⎿" } else { "|" };
     let ell = if utf8 { ELLIPSIS_UTF8 } else { ELLIPSIS_ASCII };
-    let lines: Vec<&str> = text.lines().collect(); // Keep all lines, including empty ones
+    let mut lines: Vec<&str> = text.lines().collect();
+    // Trim leading blank lines
+    while let Some(line) = lines.first() {
+        if line.trim().is_empty() {
+            lines.remove(0);
+        } else {
+            break;
+        }
+    }
+    // Trim trailing blank lines
+    while let Some(line) = lines.last() {
+        if line.trim().is_empty() {
+            lines.pop();
+        } else {
+            break;
+        }
+    }
     if lines.is_empty() {
         return vec![format!("{tee} (no output)")];
     }
@@ -406,15 +422,13 @@ impl Drop for Spinner {
 /// Cached version of utf8_locale() to avoid repeated computation in tight loops.
 /// Returns the same value as utf8_locale() but caches the result.
 fn cached_utf8_locale() -> bool {
-    static CACHED_RESULT: OnceLock<bool> = OnceLock::new();
-    *CACHED_RESULT.get_or_init(|| utf8_locale())
+    utf8_locale()
 }
 
 /// Cached version of color_enabled() to avoid repeated computation in tight loops.
 /// Returns the same value as color_enabled() but caches the result.
 fn cached_color_enabled() -> bool {
-    static CACHED_RESULT: OnceLock<bool> = OnceLock::new();
-    *CACHED_RESULT.get_or_init(|| color_enabled())
+    color_enabled()
 }
 
 #[cfg(test)]

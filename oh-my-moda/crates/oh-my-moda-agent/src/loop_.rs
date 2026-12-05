@@ -51,7 +51,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
         usage: None,
-        text: format!("{}{}\n{}", prefix, tool_call_id, content),
+        text: format!("{}{}\n{}", prefix, tool_call_id.clone(), content),
         tool_calls: Vec::new(),
     }
 }
@@ -323,7 +323,7 @@ impl AgenticLoop {
                 "role": "user",
                 "content": [{
                     "type": "tool_result",
-                    "tool_use_id": tool_call_id,
+                    "tool_use_id": tool_call_id.clone(),
                     "content": content,
                     "is_error": is_error,
                 }]
@@ -334,9 +334,9 @@ impl AgenticLoop {
 
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
-        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
-        self.record_tool_result(tool_call_id, &content);
-        self.emit_tool_result_event(tool_call_id, &content, is_error);
+        messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
+        self.record_tool_result(tool_call_id.clone(), &content);
+        self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -440,13 +440,13 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
+        tool_call_id: &str,
         hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
-        let tool_call_id = self.pending_tool_call_ids.remove(0);
 
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
@@ -846,6 +846,7 @@ impl AgenticLoop {
                         .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
+                        &tool_call_id.clone(),
                         &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
@@ -858,7 +859,7 @@ impl AgenticLoop {
                     let is_error = result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
                                    result_string.contains("error:");
-                    self.push_tool_result(&mut messages, &tool_call_id, result_string, is_error);
+                    self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -1001,6 +1002,7 @@ impl AgenticLoop {
                         .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
+                        &tool_call_id.clone(),
                         &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
@@ -1019,9 +1021,9 @@ impl AgenticLoop {
                                    result_string.contains("denied:") ||
                                    result_string.contains("planned (not executed, plan mode)");
                     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
-                    messages.push(tool_result_message(&tool_call_id, result_string.clone(), is_error));
-                    self.record_tool_result(&tool_call_id, &result_string);
-                    callback(format!("{}{}\n{}", prefix, tool_call_id, result_string)).await;
+                    messages.push(tool_result_message(&tool_call_id.clone(), result_string.clone(), is_error));
+                    self.record_tool_result(&tool_call_id.clone(), &result_string);
+                    callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -1814,7 +1816,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
         let (tools, calls) = counting_tool_setup();
@@ -1831,7 +1833,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_max_iterations_env_override_and_progress_summary() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "2") };
         unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
         let (tools, calls) = counting_tool_setup();
@@ -1851,7 +1853,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_no_progress_limit_env_override() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "5") };
         let (tools, calls) = counting_tool_setup();
@@ -1868,7 +1870,7 @@ mod tests {
 
     #[test]
     fn test_max_iterations_legacy_fallback_and_new_name_wins() {
-        let _guard = ENV_LOCK.lock().unwrap();
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         // 舊名後備：OMD_MAX_ITERATIONS 仍生效
         unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "7") };
@@ -1928,7 +1930,7 @@ mod tests {
             _tools: Option<Vec<Value>>,
         ) -> Result<Generation, anyhow::Error> {
             let outcome = {
-                let mut world = self.world.lock().unwrap();
+                let mut world = self.world.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 world.calls.push(self.name.clone());
                 world
                     .plans
