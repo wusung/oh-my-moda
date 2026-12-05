@@ -79,7 +79,7 @@ Claude Code 的 auto mode 以「權限分類器」（permission classifier）自
 # 功能需求 (FR)
 - FR-180-01（任意模型，強制）：ommd 的 auto mode 分類器**不得**限制模型系列；任何 moda 端點可服務的模型皆可作為分類器模型。實作上不得以模型名稱白名單／前綴（如僅接受 `claude-`）過濾。
 - FR-180-02（預設）：未明確指定分類器模型時，分類器使用目前 session 的主模型（`--model`／settings `model`／`ANTHROPIC_MODEL` 解析後的 effective 主模型）。ommd 不引入 CC 的 Sonnet 5 預設（moda 無此模型；理由見「產品原則例外聲明」）；此差異須於文件中明示為 CC 偏差。
-- FR-180-03（指定方式，沿用 CC 命名）：分類器模型可經環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定，值為**完整模型 ID**（moda 端點的模型 ID 亦可）。該變數可由 shell 環境或 settings 檔的 `env` 區塊提供（與 CC 相同，不另設 settings 頂層鍵）。解析優先序：shell 環境變數 ＞ settings `env` 區塊（見 OQ-2）；未設定時依 FR-180-02。
+- FR-180-03（指定方式，沿用 CC 命名）：分類器模型可經環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` 指定，值為**完整模型 ID**（moda 端點的模型 ID 亦可）。該變數可由 shell 環境或 settings 檔的 `env` 區塊提供（與 CC 相同，不另設 settings 頂層鍵）。解析優先序：shell 環境變數 ＞ settings `env` 區塊（PM 2026-12-05 裁決，對齊 ANTHROPIC_MODEL 與 CC 慣例）；未設定時依 FR-180-02。
 - FR-180-04（有效值語意）：指定的模型名稱不得被 ommd 改寫、正規化或對應到其他模型（不做 alias 展開、不做 Claude 模型對應）；原樣送至端點。值為空字串或純空白 → 視為未設定（FR-180-02 路徑），並於 debug log 記錄忽略原因。
 - FR-180-05（失敗語意，fail-closed）：分類器請求失敗——含模型不存在（4xx）、provider 無法服務（5xx／模型下架）、網路錯誤、逾時、回應無法解析、無 verdict——該動作**必須被拒絕（不執行）**，不得因分類器失敗而放行。具體：
   - (a) 互動 session：不得執行該動作；向使用者顯示明確訊息，含模型名稱與失敗原因，並退回「詢問使用者」路徑（等同該動作落入 ask 語意；若同時設有 `permissions.denyInsteadOfPrompting: true`，則依 REQ-128 直接拒絕）。訊息格式對齊 CC：須含「cannot determine the safety」等價語意與模型名（可為中文：「無法判定此動作的安全性（分類器模型：<model>）」）。
@@ -96,17 +96,17 @@ Claude Code 的 auto mode 以「權限分類器」（permission classifier）自
 # 非功能需求
 - NFR-180-01（fail-closed 一致性）：分類器失敗 → 拒絕（或 ask fallback）的語意在互動與 -p 兩路徑一致，且不受 `permissions.mode` 以外的設定放寬。
 - NFR-180-02（零額外主路徑成本）：未啟用 auto mode 時，本 REQ 的任何機制不得增加任何模型請求、網路 I/O 或啟動延遲。
-- NFR-180-03（逾時上限）：分類器請求必須有明確逾時，不得無限等待；逾時值由實作決定並須文件化（建議沿用主請求逾時；見 OQ-1）。
+- NFR-180-03（逾時上限）：分類器請求必須有明確逾時，不得無限等待；逾時沿用主請求逾時，不新增獨立旋鈕（PM 2026-12-05 裁決）。Lead 得依實作證據調整並記錄理由。
 - NFR-180-04（稽核紀錄最小化）：FR-180-07 的紀錄不得包含憑證與機密參數；debug 日誌權限沿用既有 debug 檔案處理。
 - NFR-180-05（向後相容）：未設 `CLAUDE_CODE_AUTO_MODE_MODEL` 且 auto mode 未啟用時，行為與現行完全一致。
 
 # 驗收條件（可測試）
 - AC-180-01（主模型為非 Claude，Nemotron 端到端）：fake server 提供 Nemotron 模型並記錄請求；以該 Nemotron 模型為主模型啟動 ommd、啟用 auto mode；分類器對測試動作回傳 allow → 動作正常執行；主對話與分類器請求的 `model` 欄位皆為該 Nemotron 模型。
 - AC-180-02（指定分類器模型）：設 `CLAUDE_CODE_AUTO_MODE_MODEL=<另一 moda 模型 ID>`（fake server 提供），主模型 A、分類器模型 B；執行一個觸發分類器的動作；fake server 紀錄顯示分類器請求 `model=B`、主對話請求 `model=A`。
-- AC-180-03（settings env 區塊）：僅於 settings 檔 `env` 區塊設 `CLAUDE_CODE_AUTO_MODE_MODEL=B`（shell 未設）→ 分類器請求 `model=B`；shell 與 settings 同時設定不同值時，依 OQ-2 裁決結果驗證（裁決前以 OQ 標記，不放行為驗收項）。
+- AC-180-03（settings env 區塊）：僅於 settings 檔 `env` 區塊設 `CLAUDE_CODE_AUTO_MODE_MODEL=B`（shell 未設）→ 分類器請求 `model=B`；shell 與 settings 同時設定不同值時 **shell 勝出**（PM 2026-12-05 裁決：shell `CLAUDE_CODE_AUTO_MODE_MODEL` 優先於 settings `env`，對齊 ANTHROPIC_MODEL 與 CC 慣例）。
 - AC-180-04（分類器 503／斷線）：fake server 對分類器請求回 503（或直接斷線）→ 互動模式：動作未執行、顯示含模型名與「cannot determine the safety」語意的訊息、退回詢問；`-p` 模式：動作未執行、`is_error: true`、退出碼 1（REQ-124 行為）。
 - AC-180-05（模型不存在）：`CLAUDE_CODE_AUTO_MODE_MODEL=nonexistent-model`，fake server 對該模型回 404 → 行為同 AC-180-04，且錯誤訊息含 `nonexistent-model` 字樣與「移除該變數或改用可用模型」指引。
-- AC-180-06（逾時）：fake server 對分類器請求不回應 → 逾時後行為同 AC-180-04（拒絕／詢問），主對話不無限等待（逾時上限依 OQ-1）。
+- AC-180-06（逾時）：fake server 對分類器請求不回應 → 逾時後行為同 AC-180-04（拒絕／詢問），主對話不無限等待（逾時＝主請求逾時，依 PM 2026-12-05 裁決，見 NFR-180-03）。
 - AC-180-07（稽核）：以 `--debug-file`（或等價機制）啟動並觸發一次分類（allow 與 deny 各一次、一次 error）→ debug 檔含 `classifier_request_started` 與 `model=` 欄位、判定結果行；grep 該檔無 API key/token 字樣。
 - AC-180-08（忽略原因）：（若實作了對值的忽略邏輯，例如空字串）設 `CLAUDE_CODE_AUTO_MODE_MODEL=""` → debug log 含忽略原因，分類器改用主模型。
 - AC-180-09（無 auto mode 零影響）：未啟用 auto mode 時，fake server 收到的請求數與未載入本功能時一致；啟動輸出無新 warning。
@@ -114,13 +114,13 @@ Claude Code 的 auto mode 以「權限分類器」（permission classifier）自
 
 （全部 AC 均可用 fake server 驗證，不需打真實模型；測試不得依賴任何真實外部端點。）
 
-# 開放問題（不自行決定）
-- OQ-1（逾時值）：分類器請求逾時採何值？沿用主模型請求逾時、固定值（如 30s）、或另設 `CLAUDE_CODE_AUTO_MODE_TIMEOUT`？交由 Lead/PM 裁決；建議沿用主請求逾時以減少新旋鈕。
-- OQ-2（env 優先序）：shell `CLAUDE_CODE_AUTO_MODE_MODEL` vs settings `env` 區塊同時設定時誰勝出？CC 對此組合無明文（settings 的 env 是「普通鍵」走 precedence、shell 變數走 env 通道）；建議 shell 勝出（與 ANTHROPIC_MODEL 慣例一致），待 PM 裁決。
-- OQ-3（里程碑）：本 REQ 依附 auto mode 本體（REQ-002／REQ-067／REQ-124）。建議與 auto mode 同里程碑；PM 裁決。（使用者要求優先處理，排序權在 PM。）
-- OQ-4（重複阻擋門檻）：CC 的 3 次連續／20 次累計暫停 auto mode 語意是否納入本 REQ？（目前劃出範圍，避免與 REQ-124／REQ-128 重疊；若 PM 要求則另立或併入。）
-- OQ-5（專屬 settings 鍵）：是否除 `CLAUDE_CODE_AUTO_MODE_MODEL` env 外，再加 `autoMode.classifierModel` settings 鍵？（CC 無此鍵；建議不新增，env 已足夠，避免雙軌；待 PM 裁決。）
-- OQ-6（server-side review）：moda 未來若提供 server-side classifier，是否需要 `CLAUDE_CODE_AUTO_MODE_SERVER` 對等物？（目前明確不做。）
+# 開放問題（PM 2026-12-05 裁決，backlog af5053d／SA-180）
+- OQ-1（逾時值）— **已裁決（PM，2026-12-05）**：沿用主請求逾時，不新增 `CLAUDE_CODE_AUTO_MODE_TIMEOUT` 等獨立旋鈕；Lead 得依實作證據調整並記錄理由。落點：NFR-180-03、AC-180-06。
+- OQ-2（env 優先序）— **已裁決（PM，2026-12-05）**：shell `CLAUDE_CODE_AUTO_MODE_MODEL` 優先於 settings `env` 區塊（對齊 ANTHROPIC_MODEL 與 CC 慣例）。落點：FR-180-03、AC-180-03。
+- OQ-3（里程碑）— **已裁決（PM，2026-12-05）**：與 auto mode 本體同里程碑；使用者 2026-12-05 指定優先，實作不得早於 REQ-067（SA-087）落地；排序權在 PM。
+- OQ-4（重複阻擋門檻）— **已裁決（PM，2026-12-05）**：不納入本 REQ；維持劃出範圍，另案處理（避免與 REQ-124／REQ-128 重疊）。
+- OQ-5（專屬 settings 鍵）— **已裁決（PM，2026-12-05）**：不新增 `autoMode.classifierModel` settings 鍵；維持 env only（FR-180-03 不變）。
+- OQ-6（server-side review）— **已裁決（PM，2026-12-05）**：不實作 server-side review／`CLAUDE_CODE_AUTO_MODE_SERVER` 對等物（維持原案；FR-180-11 不變）。
 
 # 相依
 - REQ-002-permission-mode.md（權限模式總框架；auto mode 的載體）
@@ -132,7 +132,8 @@ Claude Code 的 auto mode 以「權限分類器」（permission classifier）自
 - REQ-005/各 provider REQ（模型呼叫介面；分類器請求走同一模型呼叫通道）
 
 # 建議里程碑
-建議與 auto mode 同批（M2 或 PM 裁決之 auto mode 里程碑）；依賴 REQ-067 落地後方可實作驗收。未經 Lead 排程不得派工。
+與 auto mode 本體同里程碑（REQ-067／SA-087 落地後方可實作驗收）；使用者 2026-12-05 指定優先處理，排序權在 PM（backlog SA-180）。未經 Lead 排程不得派工。Lead 得依實作證據調整逾時等實作細節並記錄理由（NFR-180-03）。
 
 # 變更紀錄
+- 2026-12-05：OQ 六項裁決落地（PM，2026-12-05；backlog af5053d／SA-180）：OQ-1 逾時沿用主請求逾時，不新增獨立旋鈕（Lead 得依實作證據調整並記錄理由）；OQ-2 shell `CLAUDE_CODE_AUTO_MODE_MODEL` 優先於 settings `env`（對齊 ANTHROPIC_MODEL 與 CC 慣例；AC-180-03 改為可驗收條款）；OQ-3 與 auto mode 本體同里程碑，實作不得早於 REQ-067（SA-087）落地；OQ-4 重複阻擋門檻不納入本 REQ，維持劃出另案；OQ-5 不新增 `autoMode.classifierModel` settings 鍵（env only，FR-180-03 不變）；OQ-6 不實作 server-side review（維持原案）。
 - 2026-12-05：初版（SA；來源：使用者 2026-12-05 原話（見功能說明）；CC permission-modes 文件 2026-12-05 讀取：預設分類器模型（Sonnet 5 與例外表）、`CLAUDE_CODE_AUTO_MODE_MODEL`（v2.1.302+，full model ID，可放 settings `env`）、模型不被採用/不被服務時的行為表、分類器失敗 fail-closed 語意、`classifier_request_started` debug 輸出、重複阻擋門檻；ommd 現況：無 auto mode 分類器、Auto mode 為無條件 Allow；後端無 Claude 模型）。
