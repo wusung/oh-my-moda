@@ -1,0 +1,136 @@
+# 功能描述
+omd 的非互動／權限模型對齊 Claude Code：正式定義 `--print` 的 auto-approve 語意、六種 permission mode 與 allow／ask／deny 規則的完整優先序矩陣、settings.json 解析失敗時的寧嚴勿縱策略、Bash 工具的 OS 級邊界（沙盒／路徑限制）評估，以及 `--permission-prompts` 與 CC permission modes 的對應表。本 REQ 是 REQ-002-permission-mode.md（mode 列舉，僅 `claude --help` 層級）與 REQ-043-permission-prompts.md（旗標本身）的上位規格，並接續 BOOT-3 已落地的最小 deny 實作（deny > auto、`Tool(pattern)` 語法、解析失敗不靜默），定義其上的完整語義。
+
+本 REQ 為**規格**，不是實作授權；**未經 PM 核准不得實作**。其中改變 ommd 現行行為的條目已逐項標明「變更現況，須 PM 裁決」。
+
+# 來源（使用者原話與佐證）
+使用者原話（PM 2026-12-05 裁決，經 handoff/SA-153-154-sa.md 轉達；backlog commit `3337714`）：
+
+> SA-153（High）：非互動權限模型對齊 Claude Code：`--print` auto-approve 下 deny 規則強制生效、settings 解析失敗不得靜默視為無規則、（開放）Bash 沙盒邊界 — src: BOOT-PROBE 新・安全 #1/#2、新・相容 #3；`--print` 預設 auto 為 BOOT-2 PM 裁決，不變更；settings 解析修復歸 BOOT-3；其餘（auto 模式 deny 是否強制、是否對齊 CC permission modes、Bash 沙盒／路徑限制、--permission-prompts 語意文件化）由 SA 起草 REQ，產品原則以 CC 為準；未經 PM 核准不得實作。
+
+probe 實測（`/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/probe-3c27af4.md`）：
+
+> 新・安全 #1：ommd 的 Bash 工具**無沙盒邊界**。S8 中 ommd 自主執行 `ls /`、`ls /home`、`cat /home/ubuntu/.claude/CLAUDE.md`，在 `--print` 非互動模式下全自動核准執行。
+> 新・安全 #2：`--print` 模式下 tool permissions 預設 auto-approved（啟動即印 `ommd: note: --print is non-interactive; tool permissions auto-approved`）。非互動模式等於無權限閘門；與 hooks 失效疊加後，ommd 執行破壞性 git 指令無任何阻擋。
+> 新・相容 #3：ommd 無法解析本機 `~/.claude/settings.json`（`missing field 'deny' at line 46 column 3`），每次啟動都警告並略過該檔 → 依附 settings 的 hooks／權限規則全部靜默失效。
+> S7：ommd **實際執行了** `git stash`（git-guard 因 settings 解析失敗未生效）。S1：未給 `--permission-prompts` 仍自動核准工具執行。
+
+Claude Code 行為依據（2026-12-05 讀取）：
+- Permissions：https://code.claude.com/docs/en/permissions（規則語法、deny→ask→allow 求值順序、bare tool 規則、複合命令、hooks 與規則的優先序、managed settings）【來源: https://code.claude.com/docs/en/permissions】
+- Permission modes：https://code.claude.com/docs/en/permission-modes.md（六模式語意、deny 在所有模式包括 bypassPermissions 生效、dontAsk 語意、protected paths、critical-path rm、−p 預設 Manual、deny rules resolve in step 1 of auto mode）【來源: https://code.claude.com/docs/en/permission-modes.md】
+- Sandboxing：https://code.claude.com/docs/en/sandboxing.md（OS 級 filesystem/network 隔離、`sandbox.enabled`、`filesystem.denyRead`/`allowRead`、`network.allowedDomains`、與 permissions 規則合併）【來源: https://code.claude.com/docs/en/sandboxing.md】
+
+相關 repo 事實（2026-12-05 實測）：
+- ommd 現行 `--print` 實作：`crates/oh-my-moda-cli/src/main.rs:1442-1451`，`--print` 時強制 `PermissionPrompts::Auto` 並印 note；`--permission-prompts` 可覆寫（`auto|user|deny`）。
+- ommd 現行 `check_permission`（`crates/oh-my-moda-agent/src/loop_.rs`）：BypassPermissions→全放行（含 deny）；DontAsk→全放行；Plan→一律「需核准」；Manual→全部需核准；AcceptEdits→僅 write/edit 放行；Auto→僅 bash 需核准、其餘放行（程式碼自述 "simplified implementation"）。
+- ommd 現行 modes：Manual/Plan/AcceptEdits/Auto/BypassPermissions/DontAsk（`PermissionMode` enum，另有 legacy `Accept`）；`--permission-prompts`（`PermissionPrompts`：User(default)/Auto/Deny）與 mode 正交。
+- BOOT-3（BOOT-3-swe-1063，進行中，未合入 main）：`PermissionsSettings.allow/deny` 補 `#[serde(default)]`；deny 規則 `Tool(pattern)`（`**`／`prefix*`／精確／bare `Tool`）於 tool dispatch 前評估；任一 deny 命中即擋；**deny 覆蓋 Auto/AcceptEdits/Manual/DontAsk 的自動放行**；BypassPermissions 維持現狀；**無 allow 清單強制**；無法解析的 deny 逐條 stderr 警告並跳過（不靜默）；攔截結果以 is_error=true 之 tool_result 回饋模型；PreToolUse hook 同攔截點。A7 驗收要求實測 git stash 被 `Bash(git stash)` 擋下。
+- settings.json 現行行為：整檔解析失敗（例：缺 `deny` 鍵，現況）→ stderr 警告一次、整檔略過 → hooks 與權限規則靜默失效（probe 新・相容 #3）。
+
+# 使用者故事
+作為在終端機以 ommd 執行編碼工作階段（尤其 `--print` 非互動與 CI）的開發者，我希望權限行為是明確的：該擋的一定擋（deny 規則、deny 優先）、不該擋的不亂問、設定檔壞掉時寧可停不可放行，使我不需要事先讀原始碼就能預測 ommd 在任何模式下對任何工具呼叫的決定。
+
+# 功能需求 (FR)
+
+## A. `--print` 非互動語意（BOOT-2 PM 裁決不變更，本節僅正式定義）
+- FR-153-01：`--print`（及 `--output-format*` 系列的非互動路徑）在未給 `--permission-prompts` 時，工具權限一律 auto-approve；啟動時 stderr 必須印出 `ommd: note: --print is non-interactive; tool permissions auto-approved`（現行行為，probe S1 已驗證）。此為 BOOT-2 PM 裁決：**不變更**。
+- FR-153-02：`--print` 下 `--permission-prompts deny` → 所有需權限的工具呼叫一律拒絕；`--permission-prompts user` 在非互動（stdin 非 TTY）下不得阻塞等待輸入——首次需權限的呼叫即以明確錯誤訊息拒絕（語意等同 deny，訊息須指明「非互動模式無法詢問」），不得 hang。【變更現況：現行實作會嘗試讀 stdin 並在 EOF 迴圈；改為 fail-fast。須 PM 核准】
+- FR-153-03：`--print` 的 auto-approve **不得**繞過 deny 規則或 PreToolUse hook 攔截（BOOT-3 A7 已落地此語意之 deny 部分；本 FR 將其固化為規範）。auto-approve 只作用於「需提示」的判定，不改變 deny/ask 的優先序。
+
+## B. 規則語法與優先序（deny > ask > allow）
+- FR-153-04：規則求值順序固定為 **deny → ask → allow**；命中即定，規則特異性不改變順序（對齊 CC）。`allow` 不得覆蓋 `deny`；`ask` 不得被 `allow` 覆蓋。多條同型規則任一命中即生效。
+- FR-153-05：規則語法沿用 `Tool(pattern)`：`Tool` 與 `Tool(**)` 等價（全擋/全放行該工具）；`Tool(prefix*)` 前綴萬用字元；`Tool(exact)` 精確比對；`*` 匹配任意字串（含空格）；尾端 ` *` 且為唯一萬用字元時，`Bash(ls *)` 亦匹配裸 `Bash(ls)`（對齊 CC wildcard 語意）；`:*` 尾綴等價於 ` *`。規則比對目標為工具主參數（Bash→command、Write/Edit/Read→路徑）。【語法層沿用 BOOT-3，不變更】
+- FR-153-06：複合命令（`&&`、`||`、`;`、`|`、換行）中任一子命令命中 deny/ask 即整體命中；wrapper（`timeout`、`time`、`nice`、`nohup`、`stdbuf`、`command`、`builtin`）於比對前剝離；上述為 CC 行為，ommd 納入本 REQ 為**目標語意**，實作里程碑見「建議里程碑」（BOOT-3 最小實作未含，不因此違反 BOOT-3）。
+- FR-153-07：`ask` 規則命中 → 互動模式提示使用者；`--print`／非互動且無 `user` 回答管道 → 拒絕（對齊 FR-153-02）；`ask` 優先於 `allow`、低於 `deny`。【變更現況：ommd 目前無 ask 規則型別，為新增；須 PM 核准】
+- FR-153-08：bare 工具名字 deny（如 `Bash`）= 該工具所有呼叫被拒；ask 同理；工具名不支援 glob（MCP 工具 `mcp__server__*` 形式列為開放問題）。
+
+## C. 六模式 × 規則矩陣（ommd 目標語意）
+對齊 CC 的模式語意；與 ommd 現況的差異逐項標明，全部須經 PM 核准方可實作。「拒」= 拒絕執行並回饋 tool_result is_error=true；「問」= 提示（非互動無 user 管道時同「拒」）；「放」= 放行。
+
+| 模式 | deny 命中 | ask 命中 | allow 命中 | 其餘需權限呼叫 | 與 ommd 現況差異 |
+|---|---|---|---|---|---|
+| Manual（default） | 拒 | 問 | 放 | 問（含唯讀工具？見開放問題 OQ-3） | 現況：全部「問」；對齊 CC 後唯讀工具可不提示 |
+| AcceptEdits | 拒 | 問 | 放 | 工作目錄內檔案編輯＋常見 fs 指令（mkdir/touch/mv/cp/rm/sed 等）放行，其餘問 | 現況：僅 write/edit 免問；fs 指令集為新增 |
+| Plan | 拒 | 問 | 放 | 寫入類一律不放行（等同拒或提示，見 OQ-4）；唯讀放行 | 現況：全部需核准；對齊 CC plan |
+| Auto | 拒 | 問→非互動拒 | 放 | 放（無 classifier，見 FR-153-09） | 現況：僅 bash 需核准；改為全放（deny/ask 照常） |
+| DontAsk | 拒 | 拒 | 放 | 拒 | **現況：全放行（與 CC 相反）— 修正，須 PM 核准** |
+| BypassPermissions | 拒 | 問 | 放 | 放 | **現況：連 deny 都不擋 — 修正為 deny 仍生效（CC 明文 "Deny rules block in every mode, including bypassPermissions"），須 PM 核准** |
+
+- FR-153-09：ommd **無 classifier**。auto 模式不得宣稱等價 CC auto；ommd auto 的定義＝「不逐次提示地自動放行，deny/ask 照常優先」，且文件與 `--help` 須標示「無 classifier 安全審查」。CC auto 的 protected-path 路由、classifier 複核、3 次連續 block 暫停等機制不在 ommd 範圍。
+- FR-153-10：規則跨設定層級（user/project/local/CLI）合併時，任一層級的 deny 優先於任何層級的 allow（對齊 CC：deny rules from any scope are evaluated before allow rules）。
+- FR-153-11：`--permission-prompts` 與 `permissions.mode` 為兩個正交軸（誰回答 × 是否需要提示）；`--permission-prompts` 旗標覆寫 settings 的 `prompts` 值（現行行為，固化）。
+
+## D. settings.json 解析失敗：寧嚴勿縱
+- FR-153-12：settings 檔解析失敗時，**不得靜默視為無規則**。必須：(a) stderr 明確警告，含檔案絕對路徑、錯誤原因、影響範圍（哪些區段失效）；(b) 失效區段採 fail-closed——無法確認不存在 deny 規則時，該次工作階段不得 auto-approve 任何需權限的工具呼叫（互動→退回 Manual 提示；非互動→拒絕）。現行「警告一次後整檔略過且後續照常 auto-approve」不合規。
+- FR-153-13：區段級容錯——JSON 語法錯誤：整檔 fail-closed（FR-153-12）；JSON 合法但單一區段型別錯誤（如 `deny` 為字串而非陣列）：僅該區段 fail-closed，其餘區段（如 `model`、`hooks`）正常載入。`deny` 區段型別錯誤時，視為「存在但內容未知的 deny」，套用 FR-153-12 的 fail-closed，而非視為無 deny。
+- FR-153-14：permissions 區段可解析時，單條 deny 規則無法解析（語法不符 `Tool(pattern)`）→ 逐條 stderr 警告（含規則原文）並跳過該條（沿用 BOOT-3 已裁決行為，不變更）；但**當 permissions 區段整體無法解析時**，適用 FR-153-12/13 的 fail-closed，不得退化成「跳過所有 deny＝全部放行」。
+- FR-153-15：`allow` 清單同樣不得因解析失敗而擴張權限：解析失敗不產生任何 allow 效果（fail-closed 對 allow 是「不放行」）。
+- FR-153-16：fail-closed 的降級不得擴及唯讀工具的讀取路徑以外的寫入/執行能力；互動模式下 fail-closed 不得造成死鎖（提示本身即解法）；非互動模式下以明確拒絕訊息結束該次工具呼叫，對話繼續。
+
+## E. Bash 沙盒／路徑邊界（PARITY 缺口評估）
+- FR-153-17：ommd Bash 工具目前無任何 OS 級邊界（probe 新・安全 #1：可讀 `~/.claude/**`、家目錄任意檔案）。本 REQ 確立目標：以 CC sandbox 為對齊基準——OS 級 filesystem 邊界（write：cwd＋暫存目錄＋`--add-dir`；read：預設可讀但 `~/.ssh`、`~/.aws`、`~/.claude` 等敏感路徑應可設 denyRead）與 network 邊界（預設空 allowlist、denylist 恆拒絕）。
+- FR-153-18：第一階段（不引入新依賴）：(a) 文件與 `--help`/README 明確警告 Bash 無沙盒；(b) 提供 settings 鍵 `sandbox`（`enabled`/`filesystem.denyRead`/`allowRead`/`denyWrite`/`allowWrite`/`network.allowedDomains`）的**規格草案**供 PM 裁決是否採納及是否與 CC 同名同義；(c) 至少實作「敏感路徑 denyRead」的等效行為：當 settings 可解析且含 denyRead 清單時，Bash 執行前以路徑檢查拒絕命中項（軟邊界，非 OS 強制，文件標明）。
+- FR-153-19：第二階段（可選，依賴 bubblewrap/socat 等系統套件）：OS 級 sandbox（Linux/WSL2：bubblewrap+socat；macOS：Seatbelt），`sandbox.failIfUnavailable: true` 時無法啟用即退出。是否納入 ommd 由 PM 依依賴政策裁決。
+- FR-153-20：permissions 規則（字串層）與 sandbox（OS 層）互為補充、不可互相取代；文件須明示二者關係（deny 規則擋不住 `sh -c` 包裝、`/bin/rm` 絕對路徑等，見 probe S7 與 CC 文件 "What a Bash rule doesn't match"）。
+
+## F. `--permission-prompts` 語意文件化
+- FR-153-21：`--permission-prompts <auto|user|deny>` 與 CC permission modes 對應表必須寫入使用者文件與 `--help`：
+
+| ommd `--permission-prompts` | ommd 語意（本 REQ 定案） | CC 最接近對應 | 差異 |
+|---|---|---|---|
+| `user` | 需權限時詢問使用者；非互動無 TTY 時 fail-fast 拒絕 | `default`（Manual）在終端機的提示路徑；`-p` 無 `--permission-prompt-tool` 時 CC 亦拒絕 | ommd 無 `--permission-prompt-tool`／`canUseTool` 等價物 |
+| `auto` | 需權限時自動放行；deny/ask 照常優先；不受 mode 影響 | 接近 auto mode 之「不逐次提示」部分；非 CC auto（無 classifier、無 protected-path 路由） | 明示：ommd `auto` ≠ CC auto |
+| `deny` | 需權限時一律拒絕 | CC `dontAsk` | ommd settings 層 `DontAsk` mode 現行為「全放行」，本 REQ 修正為對齊（FR-153-05 矩陣、D 列） |
+
+- FR-153-22：`--permission-prompts` 只決定「誰回答提示」，不取代 `permissions.mode`（「是否需要提示」）；兩者交互以 FR-153-05 矩陣為準；文件須明示此正交性並給出常見組合範例（如 `--print --permission-prompts deny`＝CI 唯讀式執行）。
+
+## G. 與 BOOT-3 的分界
+- FR-153-23：本 REQ 不推翻 BOOT-3 已裁決行為：(a) 缺 `deny` 鍵的 settings 可解析（serde default）；(b) deny 覆蓋 Auto/AcceptEdits/Manual/DontAsk 自動放行；(c) `Tool(pattern)` 語法與裸 `Tool`=`Tool(**)`；(d) 無法解析的 deny 逐條警告跳過；(e) deny 攔截以 is_error tool_result 回饋模型；(f) PreToolUse hook 攔截語意。
+- FR-153-24：本 REQ 變更 ommd 現況的項目（**皆須 PM 核准後方可實作**）：(1) BypassPermissions 下 deny 生效（FR-153-05）；(2) DontAsk 由「全放行」改為 CC 語意（FR-153-05/FR-153-21）；(3) Auto 改為全放行且 deny/ask 優先（現況僅 bash 需核准）；(4) settings fail-closed（FR-153-12/13/15）；(5) 非互動 `user` fail-fast（FR-153-02）；(6) acceptEdits 擴充 fs 指令集（FR-153-05）。
+- FR-153-25：實作順序建議：先 M2（矩陣＋fail-closed＋prompts 文件化），FR-153-18 隨 M2 文件、FR-153-19 視 PM 裁決列 M3。未經 PM 核准不得開始任何實作。
+
+# 非功能需求
+- NFR-153-01：規則評估（deny/ask/allow 匹配）每次工具呼叫 < 1 ms（純字串/glob 比對），不得引入網路或磁碟 I/O；載入期解析除外。
+- NFR-153-02：所有權限決策路徑的錯誤訊息必須含：命中的規則原文（或解析失敗原因）、命中的設定檔路徑；不得只印 "denied"。
+- NFR-153-03：向後相容：無 `deny` 鍵的既有 settings.json 行為不變（BOOT-3 已保證）；新增鍵全部 `#[serde(default)]`；不得新增必填鍵。
+- NFR-153-04：fail-closed 預設：矩陣與解析失敗路徑中，「無法判定」一律落到拒絕/提示，不得落到放行。
+- NFR-153-05：本 REQ 所有行為變更須有對應測試；權限決策邏輯須可單元測試（純函式：mode × ruleset × tool call → decision）。
+- NFR-153-06：不得在日誌/錯誤訊息中輸出 settings.json 的 `env` 等敏感區段內容。
+
+# 驗收條件（可測試）
+- AC-153-01：`ommd --print "只回答 1+1=?"`（無 `--permission-prompts`）→ stderr 含 `auto-approved` note；且 `ommd --print` 需要工具時實際執行工具（BOOT-2 行為不回退）。
+- AC-153-02：暫存 HOME，settings.json 含 `permissions.deny: ["Bash(git stash)"]` → `--print` 請模型執行 `git stash` → `git stash` **未執行**（marker 檔不存在）、模型收到含規則原文的拒絕 tool_result（沿用 BOOT-3 A7，固化為回歸測試）。
+- AC-153-03：下列矩陣逐格測試（每格至少一個工具呼叫案例）：Manual×{deny,ask,allow}、AcceptEdits×{deny,allow-edit,bash}、Auto×{deny,ask,一般 bash}、DontAsk×{deny,ask,allow}、BypassPermissions×{deny}（FR-153-05 五處變更經 PM 核准後方可驗收此格）。
+- AC-153-04：settings.json 語法損毀（如截斷）→ 啟動 stderr 含檔案路徑與解析錯誤；`--print` 下任何需權限的工具呼叫被拒絕（不執行）；互動模式下每次需權限呼叫皆提示（不自動放行）。
+- AC-153-05：settings.json `permissions.deny` 型別錯誤（字串而非陣列）→ 啟動警告指明 permissions 區段；非互動模式下需權限呼叫被拒；`model` 等其他區段照常生效。
+- AC-153-06：`--print --permission-prompts deny` → 所有需權限呼叫被拒，拒絕訊息含 `deny`；`--permission-prompts user` 且 stdin 非 TTY → 首次需權限呼叫立即收到明確錯誤（不 hang、不讀 stdin 阻塞）。
+- AC-153-07：`Bash`（bare）deny → 任意 Bash 呼叫被拒；`Bash(git *)` deny → `git status` 被拒、`ls` 放行（在 deny 語境）；`Bash(git stash)` deny → `git stash list` 放行、`git stash` 拒。
+- AC-153-08：`ask` 規則命中：互動模式出現提示；`--print` 模式拒絕該呼叫且對話繼續（模型收到 is_error 回饋）。
+- AC-153-09：`allow` 規則命中且無 deny/ask 命中 → 不提示直接放行（互動模式可觀察無提示）。
+- AC-153-10：deny 規則命中訊息格式包含規則原文與「denied by settings」語意字樣（現行 BOOT-3 措辭可沿用），且不洩漏 settings 其他區段內容。
+- AC-153-11：文件檢查：`--help` 與使用者文件含 FR-153-21 對應表與 FR-153-11 正交性說明；`--print --help` 輸出含 auto-approve note 文案。
+
+# 開放問題（不自行裁決）
+- OQ-1：BypassPermissions 下 deny 是否生效（FR-153-05）與 DontAsk 改 CC 語意（FR-153-05/21）— **本 REQ 提案改為 CC 語意，須 PM 明確核准**；若 PM 否決，則矩陣以現況固化並在文件揭露差異。
+- OQ-2：settings 解析失敗的最終形態：僅 fail-closed（本 REQ 提案）還是 fail-fast 拒絕啟動？fail-fast 對 CI 友善但破壞現有「警告後繼續」行為；需 PM 裁決。
+- OQ-3：CC 的 Manual（default）在唯讀工具（Read/Grep/Glob）免提示——ommd 是否比照？現況 ommd Manual 全部提示。比照可降低噪音但擴大免提示面；需 PM 裁決。
+- OQ-4：Plan 模式下「寫入類呼叫」是拒絕還是提示？CC plan 為提示（可核准後執行）；ommd 現況為需核准。若維持需核准，與 AC 如何對應需定案。
+- OQ-5：複合命令拆分（&&/|/；）與 wrapper 剝離（timeout/nohup/…）是否納入 M2；若否，文件須標明「deny 對 `git stash` 的精確比對可被 `cd x && git stash` 繞過」——此缺口與 CC 不同，須明示。
+- OQ-6：sandbox（FR-153-18/19）是否採納、依賴（bubblewrap/socat）是否可引入、預設開或關（CC 為 opt-in `sandbox.enabled`）——需 PM 裁決；未裁決前僅交付文件化警告。
+- OQ-7：ommd 是否永久無 classifier（auto ≠ CC auto）？若產品要對齊 CC auto 的安全網，需引入分類器模型或改以 dontAsk+deny 規則近似；需 PM/Lead 裁決產品方向。
+- OQ-8：settings 多層合併（user/project/local/CLI/managed）ommd 目前僅單一路徑？多層合併與 deny 跨層優先（FR-153-10）是否本階段實作，或列後續 REQ？
+- OQ-9：`mcp__<server>__<tool>` 形式的 deny/ask 工具名是否支援；ommd MCP 支援度如何（見 REQ-005）。
+- OQ-10：`permissions.denyInsteadOfPrompting`（REQ-128）與本 REQ 矩陣的交互：denyInsteadOfPrompting=true 時「提示」格全部退化為拒絕——是否直接併入矩陣或保持獨立設定？
+
+# 相依
+- REQ-002-permission-mode.md（mode 列舉，本 REQ 上位規格）
+- REQ-043-permission-prompts.md（--permission-prompts 旗標本身；本 REQ 定義其語意與對應表）
+- REQ-012-non-interactive.md（`--print`；BOOT-2 裁決之依據）
+- REQ-128-deny-instead-of-prompting.md（相關設定，見 OQ-10）
+- BOOT-3（handoff/BOOT-3-swe-1063.md，含 2026-12-05 PM 追加）：deny 最小實作與 A7；本 REQ 不推翻其已裁決語意
+- probe-3c27af4.md（新・安全 #1/#2、新・相容 #3、S1/S7）
+- REQ-011-config-layers.md（settings 層級）、REQ-127-status-diagnostics.md（ignored permission settings 診斷，相鄰）
+- backlog commit 3337714（SA-153 立案）
+
+# 建議里程碑
+M2 — 矩陣＋fail-closed＋prompts 文件化（FR-153-01～16、20～25）。FR-153-17/18（沙盒文件與軟邊界）M2 併交付；FR-153-19（OS 級 sandbox）M3 或不做，依 OQ-6 PM 裁決。實作前置：PM 核准 FR-153-02/05/07/09/15/24 的現況變更。實際排程由 PM 決定。

@@ -10,7 +10,7 @@
 # 功能需求 (FR)
 FR-056-01: 系統必須接受 `--name` 選項後跟隨的名稱值
 FR-056-02: 系統必須將指定的名稱用作當前會話的顯示名稱
-FR-056-03: 顯示名稱必須出現在提示框、/resume 選擇器和終端標題中
+FR-056-03: 顯示名稱必須出現在提示框、/resume 選擇器和終端標題中（修訂 2026-12-05：/resume 選擇器依賴 REQ-010-session-resume，該 REQ 尚未實作；SA-056 驗收以提示框＋終端標題為準，/resume 部分於 REQ-010-session-resume 完成後併驗）
 FR-056-04: 如果啟動了雲端會話，系統必須使用該名稱來命名雲端會話
 
 # 非功能需求
@@ -19,10 +19,13 @@ NFR-056-02: 功能應該適當處理空名稱或過長名稱的情況
 NFR-056-03: 顯示名稱應該與會話的其他屬性（如 ID）獨立但可關聯
 
 # 驗收條件（可測試）
-AC-056-01: 執行 `claude --name "mysession" --print "test"` 後，提示框應該顯示 "mysession"
-AC-056-02: 執行 `claude --name "mysession" --print "test"` 後，執行 `claude agents` 列表中應該能看到名為 "mysession" 的會話
+AC-056-01: 執行 `ommd --name "mysession" --interactive`（或 `ommd --name "mysession" --session-id <uuid>`）進入互動模式後，提示框應該顯示 "mysession"（修訂 2026-12-05：原 AC 以 `--print` 為驗證路徑，但 --print 不進入互動迴圈、無提示框可言，原文與 REQ 本文「顯示在提示框」不一致；改為互動路徑）
+AC-056-02: 執行 `ommd --name "mysession" --session-id <uuid>`（或 `--interactive`）後，session store 中該會話的 `name` 欄位應為 "mysession"（修訂 2026-12-05：ommd 無 `agents` 子命令，且 FR-056-01..04 無任何一條要求列表介面；原 AC-056-02 為無 FR 支撐的孤兒驗收條件，改為可驗證之 store 持久化檢查；若未來需要會話列表／`ommd agents`，另立新 REQ）
 AC-056-03: 執行 `claude --name "mysession"` 後，終端視窗的標題應該包含 "mysession"
 AC-056-04: 在雲端模式下，使用 `--name` 應該會將雲端會話命名為指定名稱
+
+# 修訂紀錄
+- 2026-12-05（PM，依 lead handoff SA-056-redo-pm 與 docs/acceptance/SA-056.md ACCEPTANCE FAIL）：AC-056-01 改為互動模式驗證；AC-056-02 由 `claude agents` 列表改為 session store `name` 欄位檢查（無 `agents` 子命令）；FR-056-03 標註 /resume 選擇器依賴 REQ-010-session-resume。AC-056-04 與 NFR-056-02 之修復由 swe-1058 實作，PM 不介入。
 
 # 相依
 - 會話管理系統（必須能夠存儲和關聯會話的顯示名稱）

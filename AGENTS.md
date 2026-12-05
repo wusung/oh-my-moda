@@ -8,6 +8,14 @@ This document describes the workflow for setting up and running agents across mu
 - All development of `ommd` is being done using the **moda CLI** directly.
 - Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
 
+## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
+
+- **對標 Claude Code**（使用者 2026-12-05）：ommd 與 Claude Code 行為不一致時，一律以 Claude Code 為目標，包括參數、預設互動、`-p` 語意、斜線命令、設定位置。既有 REQ 或實作與 Claude Code 衝突時，視為缺口。例外只限 moda 平台本身的需要（例：模型清單來自 moda 端點、moda 所有模型可選），須記錄理由並經 PM 核准。
+- **模型由使用者決定**：各角色不以「換模型」作為解法上報。遇到幻覺時，用事實核對、拆小任務、每步附輸出處理。
+- **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。歷次事件見 `tasks/evidence-history.md`。
+- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
+- coordinator 的工作規則見 `tasks/coordinator.md`。
+
 ## Overview
 
 The workflow provisions the following tabs in the current Herdr workspace (`wD`):
@@ -21,7 +29,7 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | platform  | Platform / deploy / ops: environment, CI/CD, configuration, version baseline, deployment, rollback, monitoring, backup/restore, incident handling | `wD:pZ` | `moda` |
 | qa-N      | （2026-12-03 起停用：QA 自審由 swe-N 執行）Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
 | sa        | 系統分析，持續分析 Claude Code 功能並撰寫需求 | `wD:p18` | `moda` |
-| coordinator | Coordination: only interfaces with users, does not read or modify code | `wD:p12` | Claude Code |
+| coordinator | 資源與流程：開關 tab、處理卡住的 agent、hooks／腳本維護、轉達【上報使用者】；不再是使用者需求的唯一窗口（2026-12-05 起使用者直接找 PM／SA／Lead，見 §4.3）；不讀不改程式碼 | `wD:p12` | Claude Code |
 | (existing) | Default Claude Code agent (already running) | `wD:pN` | (pre‑existing) |
 
 ## Decision Making vs Implementation
@@ -100,14 +108,14 @@ flowchart LR
 
 | Role | Responsibilities (Do / Do Not) | Inputs (From Whom) | Outputs (Artifacts) | Definition of Done (DoD) |
 |------|--------------------------------|--------------------|---------------------|--------------------------|
-| **Lead** | **Do**: Define architecture, technical standards, risk assessment, tool/framework decisions, overall design; only responsible for decisions, decomposition, assignment, acceptance; do not directly produce deliverables (code, documents, tests); all deliverables are assigned via `herdr agent prompt` to the corresponding role.<br>**Do Not**: Write production code, perform detailed testing, manage CI pipelines. | From **PM**: approved proposals, scope, acceptance criteria.<br>From **Coordinator**: clarification of user needs. | Architecture diagrams, design documents, tool framework specs, decision records (Markdown). | Design reviewed and approved by PM; architecture documents stored in repo under `docs/architecture/`; decisions recorded with clear rationale. |
+| **Lead** | **Do**: Define architecture, technical standards, risk assessment, tool/framework decisions, overall design; only responsible for decisions, decomposition, assignment, acceptance; do not directly produce deliverables (code, documents, tests); all deliverables are assigned via `herdr agent prompt` to the corresponding role.<br>**Do Not**: Write production code, perform detailed testing, manage CI pipelines. | From **PM**: approved proposals, scope, acceptance criteria.<br>From **User**: 技術異常、營運問題（§4.3）。 | Architecture diagrams, design documents, tool framework specs, decision records (Markdown). | Design reviewed and approved by PM; architecture documents stored in repo under `docs/architecture/`; decisions recorded with clear rationale. |
 | **SWE** | **Do**: Implement features per design, write unit & integration tests, perform peer review, fix defects, update docs/changelogs.<br>**Do Not**: Set architectural direction, define test strategies (that’s Test), manage releases/deploys (that’s Platform). | From **Lead**: design specs, tool/framework decisions.<br>From **PM**: refined requirements, user stories.<br>From **Test**: defect reports, test feedback. | Source code changes, unit test files, updated documentation, peer review comments, changelog entries. | Code passes all unit/integration tests, peer review approved, documentation updated, changes merged to main branch. |
-| **PM** | **Do**: Gather requirements, write proposals, define scope & acceptance criteria, prioritize work.<br>**Do Not**: Design technical solutions, write code, execute tests. | From **Coordinator**: user requests, business goals.<br>From **Lead**: feedback on feasibility, architectural impact. | Proposal documents (Markdown), requirement specs, priority backlog, acceptance criteria. | Proposal approved by Lead and Coordinator; requirements clearly documented and traceable. **Responsible for prioritizing and sorting the backlog.** |
+| **PM** | **Do**: 直接對接使用者的合約、成本、時程（§4.3）；write proposals, define scope & acceptance criteria, prioritize work, 維護 backlog（唯一登錄入口）。<br>**Do Not**: Design technical solutions, write code, execute tests；不撰寫業務需求／系統規格（SA）。 | From **User**: 合約、成本、時程。<br>From **SA**: REQ（含使用者直接提出的業務需求與功能規格）.<br>From **Lead**: feedback on feasibility, architectural impact. | Proposal documents (Markdown), requirement specs, priority backlog, acceptance criteria. | Proposal approved by Lead and Coordinator; requirements clearly documented and traceable. **Responsible for prioritizing and sorting the backlog.** |
 | **Test** | **Do**: Plan test strategy, write test cases, execute testing (manual/automated), track defects, provide test reports, assess quality risks.<br>**Do Not**: Define architecture, implement features, manage CI/CD pipelines. | From **Lead**: design specifics affecting testability.<br>From **SWE**: implementation to test, defect reports from SWE.<br>From **QA**: process guidelines. | Test plans, test cases, test execution logs, defect reports, test summary reports. | All planned tests executed, defects logged and tracked, test report signed off, exit criteria met. |
 | **Platform** | **Do**: Provision & maintain environments, CI/CD pipelines, configuration management, version baselines, deployment/rollback, monitoring, backup/restore, incident handling.<br>**Do Not**: Define product features, write application code, design test cases. | From **Lead**: infrastructure/ops requirements (e.g., tool needs).<br>From **SWE**: build artifacts, deployment scripts.<br>From **QA**: environment & process compliance needs. | CI/CD configuration files, environment provisioning scripts, deployment playbooks, monitoring alerts, runbooks, version tags. | Environments stable and versioned, pipelines green, deployments successful, monitoring in place, runbooks documented. |
 | **QA** | **Do**: Maintain/QA processes & templates, audit processes & outputs, track non‑conformities, drive improvements, identify training needs.<br>**Do Not**: Execute functional tests (that’s Test), set technical architecture, manage CI/CD. | From **Lead**: process-related design decisions.<br>From **Test**: test results, defect trends.<br>From **Platform**: deployment & ops metrics.<br>From **SWE**: code quality metrics. | Process documents, audit reports, non‑conformance logs, improvement action plans, training matrices. | Audits completed, non‑conformities tracked and resolved, improvement actions assigned, training needs identified. |
-| **SA** | **Do**: 分析 Claude Code 功能與 oh-my-moda 差距、撰寫 REQ（功能描述、FR、NFR、可測試驗收條件、來源）。<br>**Do Not**: 寫 code、決定優先順序（PM）、做架構決策（Lead）。 | From **Lead**: 指派批次<br>From **PM**: 澄清需求。 | docs/requirements/sa/README.md 與 REQ-NNN-*.md | DoD：PM 接收並排入 backlog. |
-| **Coordinator** | **Do**: Serve as the primary point of contact for the user, clarify requirements, facilitate communication, ensure alignment, relay decisions.<br>**Do Not**: Read or modify code, make technical decisions, perform testing or ops. | From **User**: requests, feedback, clarifications.<br>From **Lead**: decisions, architecture updates.<br>From **PM**: proposal status.<br>From **SWE/Test/Platform/QA**: progress updates, blockers. | Meeting minutes, clarification notes, status updates, decision relay logs. | All stakeholder communications logged, user feedback addressed, blockers escalated appropriately. |
+| **SA** | **Do**: 直接對接使用者的業務需求、操作流程、系統規格、功能行為（§4.3，原 BA 職責併入 SA）；分析 Claude Code 功能與 oh-my-moda 差距（不一致時以 Claude Code 為目標）、撰寫 REQ（功能描述、FR、NFR、可測試驗收條件、來源）交 PM 登錄。<br>**Do Not**: 寫 code、決定優先順序（PM）、做架構決策（Lead）。 | From **User**: 業務需求、操作流程、系統規格、功能行為。<br>From **Lead**: 指派批次<br>From **PM**: 澄清需求。 | docs/requirements/sa/README.md 與 REQ-NNN-*.md | DoD：PM 接收並排入 backlog. |
+| **Coordinator** | **Do**: 資源分配（tab／實例）、卡住處理（§7）、流程腳本與 hooks、轉達【上報使用者】、Done 稽核。<br>**Do Not**: Read or modify code, make technical decisions, perform testing or ops；不代收或轉寫使用者需求（使用者直接找 PM／SA／Lead，§4.3）。 | From **User**: 資源、流程、卡住處理。<br>From **Lead**: decisions, architecture updates.<br>From **PM**: proposal status.<br>From **SWE/Test/Platform/QA**: progress updates, blockers. | Meeting minutes, clarification notes, status updates, decision relay logs. | All stakeholder communications logged, user feedback addressed, blockers escalated appropriately. |
 
 ### 2. Handoff Matrix (From → To)
 
@@ -127,7 +135,7 @@ flowchart LR
 
 ### 3. Standard Workflow (with Loops)
 
-0. 需求一律進 **PM**（§4.2）：**SA** 分析 Claude Code 功能寫成 REQ → PM；**Coordinator** 把使用者需求寫成 `handoff/<ID>-pm.md` → PM。
+0. 使用者依類別直接找角色（§4.3）：合約／成本／時程 → **PM**；業務需求／操作流程／系統規格／功能行為 → **SA** 寫成 REQ → PM 登錄；技術異常／營運問題 → **Lead**（要修時請 PM 登錄 defect）。backlog 仍只由 PM 登錄（§4.2 A）。
 1. **PM** 登錄 backlog（含 Source 欄）、writes proposal → sends to **Lead**.
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design in its own worktree/branch.
@@ -137,7 +145,7 @@ flowchart LR
 7. **SWE** rebase develop → ff 合入 develop worktree → 清理 worktree／分支（不合 main、不寫 release）。
 8. **整合**（`scripts/integrate.sh`，推進器自動啟動）：develop 累積的多個任務一次 build＋test，PASS 才 fast-forward 合回 main 並部署一次；FAIL 交 lead（Git Worktree §6）。
 9. **PM 驗收**（§4.2 C）：DEPLOY PASS 後 PM 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
-10. **Coordinator** facilitates communication at each step, logs decisions, and relays information between user and roles.
+10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 
 **Return paths:** Any role can send work back to the preceding role when acceptance criteria are not met (e.g., Test → SWE on defect, QA → SWE/Process non‑compliance, Lead → PM on scope mismatch).
 
@@ -198,8 +206,8 @@ flowchart LR
 
 **A. 需求單一入口：PM（REQM SP1.1、SP1.4）**
 1. 所有會產生工作的需求都必須先登錄在 backlog（`oh-my-moda/docs/requirements/backlog.md`），**lead 不得派 backlog 中不存在的任務**。
-2. backlog 的 `Source` 欄標來源：`user`（使用者，經 coordinator）、`sa`（REQ）、`defect`（開發／部署發現的缺陷）、`internal`（流程／基礎建設）、`change`（變更單）。
-3. 使用者需求：coordinator 寫 `handoff/<ID>-pm.md`（含使用者原話與日期），送 PM；PM 登錄 backlog（Source=`user`）並排序，再交 lead。coordinator 不直接派給 lead／sa。
+2. backlog 的 `Source` 欄標來源：`user`（使用者直接提出，經 SA／PM／Lead）、`sa`（REQ）、`defect`（開發／部署發現的缺陷）、`internal`（流程／基礎建設）、`change`（變更單）。
+3. 使用者需求（2026-12-05 起，§4.3）：使用者直接找 SA（業務／功能）、PM（合約成本時程）或 Lead（技術異常營運）。接收角色記下使用者原話與日期；SA 寫 REQ 交 PM，Lead 判定要修的請 PM 登錄；PM 登錄 backlog（Source=`user`）並排序，再交 lead。
 4. 缺陷：swe／platform 照舊先報 lead（§2）；lead 決定要修時，請 PM 登錄（Source=`defect`）再派工。
 
 **B. 變更控制（REQM SP1.3）**——適用於改變既有 REQ 範圍、跨多個 crate／目錄的變更（如改名）、或推翻已 Done 項目：
@@ -218,6 +226,24 @@ flowchart LR
 2. lead（非該任務的產出者）逐條核對：REQ 驗收條件 ↔ 測試／QA 報告宣稱 ↔ 獨立證據（main 原始碼 `rg`、報告引用的測試函式確實存在且有斷言、`cargo test <名稱>` 真實輸出），寫 `oh-my-moda/docs/qa/audit/<TaskID>.md`，最後一行 `AUDIT PASS` 或 `AUDIT FAIL`。此稽核紀錄是 lead 唯一可自行撰寫的檔案（§8.3 例外）。
 3. AUDIT FAIL → lead 把該任務改為 Redo、請 PM 登錄並指派新 swe-N；同時在 `docs/coordination/incidents.md` 記錄（造假或漏測）。
 
+### 4.3 使用者（Customer）對接（2026-12-05 使用者核准；無 BA，BA 職責併入 SA）
+
+使用者直接在各角色 tab 對接，不經 coordinator 轉達：
+
+```mermaid
+flowchart LR
+  C[Customer 使用者] <-->|合約、成本、時程| PM
+  C <-->|業務需求、操作流程<br/>系統規格、功能行為| SA
+  C <-->|技術異常、營運問題| Lead
+```
+
+1. **PM**：合約、成本、時程；backlog 登錄與排序仍是 PM 唯一職責。
+2. **SA**：業務需求、操作流程（原 BA）＋系統規格、功能行為。收到使用者需求 → 寫 REQ（附使用者原話與日期）→ 交 PM 登錄。產品原則：與 Claude Code 不一致時以 Claude Code 為目標（例外限 moda 平台需要，經 PM 核准）。
+3. **Lead**：技術異常、營運問題（部署、整合失敗、ommd 異常）。判定要修 → 請 PM 登錄 `defect` 再派 swe。
+4. 收到不屬於自己類別的使用者訊息：直接告訴使用者該找哪個角色，或寫 `handoff/<ID>-<角色>.md` 轉給該角色（附原話）。
+5. 回覆使用者：在自己的 tab 直接回答；需要使用者決策而使用者不在場時，才以 `【上報使用者】` 送 coordinator（§4.1 B.8）。
+6. coordinator 只處理資源（tab／實例上限）、卡住的 agent、流程腳本／hooks、權限與破壞性操作的上報。
+
 ### 5. Escalation Rules
 
 - **Conflicts or blockers** that cannot be resolved at the peer level are escalated to the **Lead** for architectural decisions, or to the **PM** for scope/priority issues.
@@ -234,6 +260,7 @@ flowchart LR
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
 - **watchdog**（`scripts/coordinator-watch.sh` 常駐：檔案事件、推進器、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
+- **boot-test**（2026-12-05 使用者要求：常駐測試自舉可行性與差距，每次新部署用已部署 ommd 在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<hash>.md` 交 lead；交接單 `handoff/BOOT-PROBE-boottest.md`）: `wD:pCE`（tab `wD:tB0`）
 - test-N／qa-N：2026-12-03 起停用，不應存在。
 
 ### 7. Stuck Agent Detection & Recovery
