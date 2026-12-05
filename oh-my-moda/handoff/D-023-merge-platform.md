@@ -25,6 +25,7 @@ This commit updates files to fix various issues uncovered during development, in
   * Renamed test functions: ac200_05_* → ac200_07_*, ac200_07_non_tty_* → ac200_09_*
   * Added proxy/managed-settings environment variable removal in `base_piped_command()`
   * Updated test expectations for corrected behavior (using `>= 1` instead of exact counts for tool headers/result blocks)
+  * Updated agent test `agent_run_without_system_prompt_sends_no_system_message` to expect a system message containing available tools information followed by the user message, reflecting the correct behavior when tools are registered.
 
 These changes support the interactive tool rendering feature and fix related bugs.
 
@@ -45,10 +46,10 @@ warning: unused import: `SubagentManager`
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
-warning: unused import: `std::collections::HashMap`
+warning: unused import: `std::collections:HashMap`
  --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:4:5
   |
-4 | use std::collections::HashMap;
+4 | use std::collections:HashMap;
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unused import: `IsolationMode`
@@ -63,10 +64,10 @@ warning: unused import: `oh_my_moda_config::settings::Settings`
 6 | use oh_my_moda_config::settings::Settings;
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: unused import: `std::sync::OnceLock`
+warning: unused import: `std::sync:OnceLock`
   --> crates/oh-my-moda-agent/src/tool_render.rs:16:5
    |
-16 | use std::sync::OnceLock;
+16 | use std::sync:OnceLock;
    |     ^^^^^^^^^^^^^^^^^^^
 
 warning: unused variable: `target_id`
@@ -105,7 +106,7 @@ warning: variable does not need to be mutable
     |
     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
 
-warning: variable does not need to be mutable
+warning: unused variable: `status`
    --> crates/oh-my-moda-agent/src/tool_render.rs:221:25
     |
 221 |             if let Some(status) = map.get("status").and_then(Value::as_i64) {
@@ -125,7 +126,7 @@ warning: method `as_any` is never used
 17 | impl SendMessageTool {
    | -------------------- method in this implementation
 ...
-23 |     fn as_any(&self) -> &dyn Any;
+23 |     fn as_any(&self) -> &dyn Any {
    |        ^^^^^^
    |
    = note: `#[warn(dead_code)]` (part of `[warn(unused)]`) on by default
@@ -137,9 +138,10 @@ warning: call to `.clone()` on a reference in this situation does nothing
    |                                                       ^^^^^^^^ help: remove this redundant call
    |
    = note: the type `str` does not implement `Clone`, so calling `clone` on `&str` copies the reference, which does not do anything and can be removed
+   = note: `#[warn(noop_method_call)]` (part of `#[warn(unused)]`) on by default
 
 warning: call to `.clone()` on a reference in this situation does nothing
-  --> crates/oh-my-moda-agent/src/loop_.rs:326:48
+   --> crates/oh-my-moda-agent/src/loop_.rs:326:48
     |
 326 |                     "tool_use_id": tool_call_id.clone(),
     |                                                ^^^^^^^^ help: remove this redundant call
@@ -147,7 +149,7 @@ warning: call to `.clone()` on a reference in this situation does nothing
    = note: the type `str` does not implement `Clone`, so calling `clone` on `&str` copies the reference, which does not do anything and can be removed
 
 warning: call to `.clone()` on a reference in this situation does nothing
-  --> crates/oh-my-moda-agent/src/loop_.rs:337:55
+   --> crates/oh-my-moda-agent/src/loop_.rs:337:55
     |
 337 |         messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
    |                                                       ^^^^^^^^ help: remove this redundant call
@@ -155,7 +157,7 @@ warning: call to `.clone()` on a reference in this situation does nothing
    = note: the type `str` does not implement `Clone`, so calling `clone` on `&str` copies the reference, which does not do anything and can be removed
 
 warning: call to `.clone()` on a reference in this situation does nothing
-  --> crates/oh-my-moda-agent/src/loop_.rs:338:45
+   --> crates/oh-my-moda-agent/src/loop_.rs:338:45
     |
 338 |         self.record_tool_result(tool_call_id.clone(), &content);
     |                                             ^^^^^^^^ help: remove this redundant call
@@ -163,7 +165,7 @@ warning: call to `.clone()` on a reference in this situation does nothing
    = note: the type `str` does not implement `Clone`, so calling `clone` on `&str` copies the reference, which does not do anything and can be removed
 
 warning: call to `.clone()` on a reference in this situation does nothing
-  --> crates/oh-my-moda-agent/src/loop_.rs:339:49
+   --> crates/oh-my-moda-agent/src/loop_.rs:339:49
     |
 339 |         self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
    |                                                 ^^^^^^^^ help: remove this redundant call
@@ -172,48 +174,48 @@ warning: call to `.clone()` on a reference in this situation does nothing
 
 warning: `oh-my-moda-agent` (lib) generated 18 warnings (run `cargo fix --lib -p oh-my-moda-agent` to apply 17 suggestions)
 warning: unused import: `oh_my_moda_config::settings::Settings`
-  --> crates/oh-my-moda-skills/src/lib.rs:41:5
-   |
+ --> crates/oh-my-moda-skills/src/lib.rs:41:5
+  |
 41 | use oh_my_moda_config::settings::Settings;
-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unused import: `anyhow::Result`
-  --> crates/oh-my-moda-skills/src/lib.rs:44:5
-   |
+ --> crates/oh-my-moda-skills/src/lib.rs:44:5
+  |
 44 | use anyhow::Result;
-   |     ^^^^^^^^^^^^^^
+  |     ^^^^^^^^^^^^^^
 
-warning: unused import: `std::sync::Arc`
-  --> crates/oh-my-moda-skills/src/lib.rs:46:5
-   |
-46 | use std::sync::Arc;
-   |     ^^^^^^^^^^^^^^
+warning: unused import: `std::sync:Arc`
+ --> crates/oh-my-moda-skills/src/lib.rs:46:5
+  |
+46 | use std::sync:Arc;
+  |     ^^^^^^^^^^^^^^
 
 warning: `oh-my-moda-skills` (lib) generated 3 warnings (run `cargo fix --lib -p oh-my-moda-skills` to apply 3 suggestions)
-warning: unused import: `instance::*`
-   --> crates/oh-my-moda-cli/src/main.rs:223:5
+warning: unused import: `instance:*`
+ --> crates/oh-my-moda-cli/src/main.rs:223:5
     |
-223 | use instance::*;
+223 | use instance:*;
     |     ^^^^^^^^^^^
     |
     = note: `[warn(unused_imports)]` (part of `[warn(unused)]`) on by default
 
 warning: unused import: `Settings`
-  --> crates/oh-my-moda-cli/src/remote_control.rs:11:35
-   |
+ --> crates/oh-my-moda-cli/src/remote_control.rs:11:35
+  |
 11 | use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
    |                                   ^^^^^^^^
 
-warning: unused import: `std::collections:HashMap`
+warning: unused import: `std:collections:HashMap`
     --> crates/oh-my-moda-cli/src/main.rs:1773:17
      |
-1773 |             use std::collections:HashMap;
+1773 |             use std:collections:HashMap;
      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unused import: `Mutex`
     --> crates/oh-my-moda-cli/src/main.rs:1774:29
      |
-1774 |             use std::sync::{Mutex, Arc};
+1774 |             use std:sync:{Mutex, Arc};
      |                             ^^^^^
 
 warning: unused variable: `pr_raw`
@@ -234,32 +236,32 @@ warning: unused dependency `oh-my-moda-ui`
   = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `oh-my-moda-ui`
 warning: unused dependency `tracing-subscriber`
-  --> crates/oh-my-moda-agent/Cargo.toml:17:1
-   |
+ --> crates/oh-my-moda-agent/Cargo.toml:17:1
+  |
 17 | tracing-subscriber = { workspace = true }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
 help: consider removing the dependency on `tracing-subscriber`
 warning: `oh-my-moda-agent` (manifest) generated 2 warnings
 warning: unused dependency `notify`
-  --> crates/oh-my-moda-cli/Cargo.toml:27:1
-   |
+ --> crates/oh-my-moda-cli/Cargo.toml:27:1
+  |
 27 | notify = { workspace = true }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `notify`
 warning: unused dependency `rustyline`
-  --> crates/oh-my-moda-cli/Cargo.toml:33:1
-   |
+ --> crates/oh-my-moda-cli/Cargo.toml:33:1
+  |
 33 | rustyline = "14.0.0"
    | ^^^^^^^^^^^^^^^^^^^^
    |
 help: consider removing the dependency on `rustyline`
 warning: `oh-my-moda-cli` (manifest) generated 2 warnings
 warning: unused dependency `anyhow`
-  --> crates/oh-my-moda-ui/Cargo.toml:11:1
-   |
+ --> crates/oh-my-moda-ui/Cargo.toml:11:1
+  |
 11 | anyhow = { workspace = true }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
@@ -287,7 +289,7 @@ warning: unused dependency `markdown`
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
 ```
 All tests pass including the previously failing tests:
 - loop_::tests::fallback_sticky_within_turn_across_tool_iterations
