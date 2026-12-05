@@ -32,17 +32,17 @@ Claude Code 提供 session 級的推理強度（effort）控制：模型每次�
 
 # 功能需求 (FR)
 
-- FR-179-01：settings 新增 `effortLevel`（Any file；`low|medium|high|xhigh`；預設 unset）。解析：同檔內，模型在 `modelSettings` 有 `effortLevel` 者用之；否則用頂層 `effortLevel`。跨檔：對每個模型，找出「該模型有 `effortLevel` 或該檔有頂層 `effortLevel`」的最高優先檔，該檔決定（managed > project local > project > user）。user settings 中此鍵對 "Opus 5.5／Sonnet 5.5／Haiku 5.5／Fable 5.2 與更新模型" 是否忽略，見 OQ-2（建議不復刻此例外，記錄與 CC 的差異）。
-- FR-179-02：settings 新增 `modelSettings`（Any file；object：`{ "<model>": { "effortLevel"?, "maxEffortLevel"? } }`）。鍵為模型名；比對前以 ommd 既有解析流程正規化（alias 解析＋exact name；日期字尾／`[1m]` 對映同一條目為佳、無法對映時以字面比對＋debug log，見 OQ-3）。`effortLevel` 值域同上。`maxEffortLevel` 欄位值域 `low|medium|high|xhigh|max`。
+- FR-179-01：settings 新增 `effortLevel`（Any file；`low|medium|high|xhigh`；預設 unset）。解析：同檔內，模型在 `modelSettings` 有 `effortLevel` 者用之；否則用頂層 `effortLevel`。跨檔：對每個模型，找出「該模型有 `effortLevel` 或該檔有頂層 `effortLevel`」的最高優先檔，該檔決定（managed > project local > project > user）。user settings 中此鍵對 "Opus 5.5／Sonnet 5.5／Haiku 5.5／Fable 5.2 與更新模型" **不復刻** CC 的忽略特例（PM 裁決 2026-12-05；記錄為 CC 偏差，見裁決節）。
+- FR-179-02：settings 新增 `modelSettings`（Any file；object：`{ "<model>": { "effortLevel"?, "maxEffortLevel"? } }`）。鍵為模型名；比對前以 ommd 既有解析流程正規化（PM 裁決 2026-12-05：僅 alias 解析＋原名精確比對，與 REQ-177 `modelOverrides` 共用 helper；**不做** dated／`[1m]` 歸一；無法對映時以字面比對＋debug log）。`effortLevel` 值域同上。`maxEffortLevel` 欄位值域 `low|medium|high|xhigh|max`。
 - FR-179-03：settings 新增頂層 `maxEffortLevel`（Any file；同上值域；預設 unset＝無上限）。跨檔取**最低**上限（任一來源設了更低上限即勝出，含 user 層低於 managed 以外各層之原則——CC 語意為「lowest cap applies」）。上限於**每次請求發出前**套用，壓低任何來源的檔位：`/effort`、`--effort`、`CLAUDE_CODE_EFFORT_LEVEL`、skill／subagent frontmatter `effort`、模型自身預設。`"max"`＝該來源不設限（其他來源的上限仍適用）。per-model 的 `modelSettings.<model>.maxEffortLevel` 於**同一 settings 來源**內取代該模型的該來源頂層上限；其他來源的上限仍適用。
 - FR-179-04：CLI 旗標 `--effort <low|medium|high|xhigh|max>`（`ommd` 主入口）。優先級高於 `effortLevel`／`modelSettings`，低於 `CLAUDE_CODE_EFFORT_LEVEL`；受 `maxEffortLevel` 上限約束。
 - FR-179-05：環境變數 `CLAUDE_CODE_EFFORT_LEVEL`（同值域）。優先於 `--effort` 與所有 settings 檔；受 `maxEffortLevel` 上限約束。`-p` 與互動皆有效。
-- FR-179-06：`/effort` 斜線命令（互動模式）：`/effort <level>` 設定當次 session 檔位；`/effort auto` 清除本模型已存檔位（刪除 `modelSettings.<model>.effortLevel`，保留其他欄位與頂層 `effortLevel`）；`/effort` 無參數時顯示目前 effective 檔位與來源（哪個檔／旗標／環境變數）。本機互動 session 儲存至 user settings 的 `modelSettings[<canonical model>].effortLevel`（對齊 CC ≥2.1.251）；`-p` 與「attach 至 remote/agent session」者僅當次 session 生效、不寫檔。（ommd 目前無 remote-attach 態，此語意以 `-p` 為界。）
+- FR-179-06：`/effort` 斜線命令（互動模式）：`/effort <level>` 設定當次 session 檔位；`/effort auto` 清除本模型已存檔位（刪除 `modelSettings.<model>.effortLevel`，保留其他欄位與頂層 `effortLevel`）；`/effort` 無參數時顯示目前 effective 檔位與來源（哪個檔／旗標／環境變數）。寫入時沿用既有 settings 寫入器（JSON 讀-改-寫、保留未知鍵；PM 裁決 2026-12-05）。本機互動 session 儲存至 user settings 的 `modelSettings[<canonical model>].effortLevel`（對齊 CC ≥2.1.251）；`-p` 與「attach 至 remote/agent session」者僅當次 session 生效、不寫檔。（ommd 目前無 remote-attach 態，此語意以 `-p` 為界。）
 - FR-179-07：effective effort 計算順序（每次發出模型請求前）：取檔位（env > flag > per-model/頂層 `effortLevel` 解析）→ 套用上限（各來源 `maxEffortLevel` 最低者，含 per-model 取代同來源頂層規則）→ 送出。`-p` 與互動一致。
 - FR-179-08：Agent（subagent）工具的 `effort` 參數從「驗證後丟棄」改為傳遞：subagent 啟動時以其 `effort`（未設則繼承主 session effective 檔位）作為該 subagent 全部請求的檔位；仍受全域／per-model `maxEffortLevel` 上限約束（CC 明文涵蓋 subagent `effort` frontmatter）。欄位值域維持 `low|medium|high|xhigh|max`（現行驗證不變），但文件修正：`max` 表示「此 subagent 要求最高檔位」（仍受上限）。
-- FR-179-09：**送出層**：effective effort 以何種 wire 格式送至 moda 端點，見 OQ-1（阻塞項）。在 OQ-1 裁決前，實作必須：(a) 完成 FR-01～08 的解析／解析鏈／上限／命令；(b) 於 request body 組裝處留出單一函式 `wire_effort(effort) -> Option<field>`；(c) 若 OQ-1 裁決 moda 不支援，則 FR-09 降級為「解析＋警告（`--debug` 可見），不改請求」。不得靜默吞掉。
+- FR-179-09：**送出層**：effective effort 以何種 wire 格式送至 moda 端點，見 OQ-1（阻塞項）。**PM 裁決 2026-12-05：moda wire 介面需 Lead 轉 moda 平台確認；未回覆前 FR-179-09 降級為「解析＋`--debug` 警告＋`wire_effort()` 隔離點」，不得送出任何新欄位。** 在 OQ-1 裁決前，實作必須：(a) 完成 FR-01～08 的解析／解析鏈／上限／命令；(b) 於 request body 組裝處留出單一函式 `wire_effort(effort) -> Option<field>`（此階段不送出）；(c) `--debug` 輸出一行警告（effort 值＋「wire 格式待平台確認，未送出」）。不得靜默吞掉。
 - FR-179-10：診斷：`--debug` 輸出含一行 `effort: <effective> (source: <env|flag|settings:<file>|model-settings:<file>|default>, cap: <cap|none>)`；`/effort` 無參數輸出同內容。不得洩漏其他 settings 內容。
-- FR-179-11：範圍外（明確）：`ultracode`、`/effort` 的 picker UI 整合、`autoCompactWindow`、`advisor` 相關 effort、user-settings user-model 例外復刻（見 OQ-2）。
+- FR-179-11：範圍外（明確）：`ultracode`（PM 裁決 2026-12-05：另案）、`/effort` 的 picker UI 整合、`autoCompactWindow`（PM 裁決 2026-12-05：另案，不併 REQ-176）、`advisor` 相關 effort、user-settings user-model 例外復刻（OQ-2 已裁決不復刻）。
 
 # 非功能需求
 
@@ -64,14 +64,14 @@ Claude Code 提供 session 級的推理強度（effort）控制：模型每次�
 - AC-179-09：無任何 effort 設定時，mock server 收到的請求 body 與改動前完全一致（回歸）。
 - AC-179-10：非法值：`--effort bogus` → 非零退出＋ stderr 指名旗標；settings 內 `effortLevel: "bogus"` → 啟動警告＋該鍵忽略＋其餘設定生效。
 
-# 開放問題（待確認，不自行決定）
+# 開放問題（PM 裁決 2026-12-05，backlog fbf394f）
 
-- OQ-1【阻塞】moda 端點對 effort 的 wire 介面：Anthropic `output_config.effort`？`thinking.budget_tokens`？或 moda 自訂欄位？需 moda 平台方確認（或 Lead 裁決先落解析層、傳輸層以 feature flag 落地）。未裁決前 FR-179-09 僅完成 (a)(b)。
-- OQ-2【CC 特例】CC 對 user settings 的 `effortLevel` 於 Opus/Sonnet/Haiku 5.5 與 Fable 5.2+ 忽略；moda 無對應模型分檔語意——建議不復刻（記錄為 CC 偏差），或僅當 moda 模型具同等「內建最佳 effort」屬性時才加。需 PM/Lead 裁決。
-- OQ-3【模型名對映】`modelSettings` 鍵的 canonical 化深度：僅 alias 解析＋原名比對（建議，與 REQ-177 `modelOverrides` 共用 helper），不做 dated/`[1m]` 歸一？或一併實作？需 Lead 裁決（影響實作量）。
-- OQ-4【`/effort` 持久化寫檔】slash 命令寫 user settings 需確保 JSON 合併寫入（保留未知鍵、註解容忍？）——沿用現行哪個寫入路徑（若 ommd 有 `/config set` 先例，複用之）？需查既有實作再定。
-- OQ-5【ultracode】是否隨 `/effort ultracode` 一併引入（需 ultracode 概念、對應 moda 模型能力未知）？建議另案。
-- OQ-6【`autoCompactWindow`】同屬 `modelSettings` 鍵族，本 REQ 不含；是否併 REQ-176（session 保留）或另立？
+- OQ-1【阻塞】moda 端點對 effort 的 wire 介面（Anthropic `output_config.effort`？`thinking.budget_tokens`？moda 自訂？）：**PM 裁決（2026-12-05）：阻塞；需 Lead 轉 moda 平台確認。未回覆前 FR-179-09 降級為「解析＋`--debug` 警告＋`wire_effort()` 隔離點」，不得送出任何新欄位。**
+- OQ-2【CC 特例】CC 對 user settings 的 `effortLevel` 於 Opus/Sonnet/Haiku 5.5 與 Fable 5.2+ 忽略：**PM 裁決（2026-12-05）：不復刻，記錄為 CC 偏差。**
+- OQ-3【模型名對映】`modelSettings` 鍵 canonical 化深度：**PM 裁決（2026-12-05）：僅 alias 解析＋原名精確比對（與 REQ-177 `modelOverrides` 共用 helper），不做 dated／`[1m]` 歸一。**
+- OQ-4【`/effort` 持久化寫檔】：**PM 裁決（2026-12-05）：沿用既有 settings 寫入器（JSON 讀-改-寫、保留未知鍵）。**
+- OQ-5【ultracode】：**PM 裁決（2026-12-05）：另案。**
+- OQ-6【`autoCompactWindow`】：**PM 裁決（2026-12-05）：另案，不併 REQ-176。**
 
 # 相依
 
@@ -84,8 +84,9 @@ Claude Code 提供 session 級的推理強度（effort）控制：模型每次�
 
 # 建議里程碑
 
-**待 PM 裁決**（建議 M4；與 REQ-178 同批候選；前置＝REQ-174/175/177 之模型解析落地，可共享 modelSettings canonical 化）。**未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。**
+**M4**（PM 裁決 2026-12-05；與 REQ-178 同批候選；依賴 REQ-174／175／177 的模型解析鏈與 canonical 化 helper）。**未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。**
 
 # 變更紀錄
 
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/settings-reference（2026-12-05 讀取，effortLevel／modelSettings／maxEffortLevel 條目逐字擷取）；ommd 現況：無 `--effort`／`CLAUDE_CODE_EFFORT_LEVEL`／`effortLevel`／`modelSettings`／`maxEffortLevel`／`/effort`，Agent 工具 `effort` 參數驗證後丟棄，model 請求 body 無 effort 欄位；與 REQ-174/175/177 同屬「模型請求參數族」）。
+- 2026-12-05：PM 裁決（backlog fbf394f，Source=sa、Pending、Medium／M4）：OQ-1 阻塞（wire 介面待 Lead 轉 moda 平台確認；未回覆前 FR-179-09 降級為解析＋debug 警告＋`wire_effort()` 隔離，不得送出新欄位）；OQ-2 不復刻 user settings 忽略特例（記錄為 CC 偏差）；OQ-3 僅 alias 解析＋原名精確比對（與 REQ-177 helper 共用，不做 dated／`[1m]` 歸一）；OQ-4 沿用既有 settings 寫入器（JSON 讀-改-寫、保留未知鍵）；OQ-5 ultracode 另案；OQ-6 autoCompactWindow 另案（不併 REQ-176）。里程碑定為 M4。REQ 內文未受影響之 FR/AC 不變。
