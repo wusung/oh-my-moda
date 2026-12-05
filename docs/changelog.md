@@ -1,3 +1,6 @@
+## 2026-12-05 BATCH-20261205-2123（部署 037e1d4）
+- D-016: agent 記憶目錄改為依 git 儲存庫根目錄派生（`~/.claude/projects/<repo-key>/memory`），不再所有專案共用同一記憶目錄；linked worktree 與主 repo 共享同一份記憶；未在 git 目錄下執行時以 cwd 為準；`OMD_MEMORY_DIR` 仍可覆寫。既有固定路徑下的記憶檔不自動搬移。
+
 ## 2026-12-05 BATCH-20261205-2103（部署 c8b6c3d）
 - D-015: bash 工具的命令逾時現在真正生效（先前 30 秒上限形同虛設，逾時不會終止命令）；可用環境變數 `OMD_BASH_TIMEOUT_SECS` 覆寫逾時秒數（預設仍為 30 秒）。
 - SA-175: 模型選擇治理——可設定 `availableModels`／`deniedModels`／`availableModelsMatch`／`enforceAvailableModels`；不合規模型在啟動時被拒絕（或依清單改道）、`/model` 清單自動過濾、subagent 模型參數同樣受政策閘控；未設定時行為完全不變。
