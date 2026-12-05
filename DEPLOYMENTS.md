@@ -502,3 +502,9 @@
 - 2026-12-05 21:11:53 條目的 Tasks「D-014 D-015 SA-174 SA-175」為 deploy 腳本以 commit 訊息 grep 產生，含 SA-174 為誤標。
 - 實際出貨內容：D-014、D-015、SA-175（develop @ 9a30901／merge c8b6c3d）。SA-174 於 BATCH-20261205-2103 合併衝突退回，程式碼未進 develop／main，未部署。
 - 部署本體（commit c8b6c3d、sha256 e18c97bff6151e12、tag deploy-20261205-2111-c8b6c3d）不受影響，無需 rollback。
+
+## 2026-12-05 21:32:32
+- Commit: 037e1d4
+- Tasks: D-016 SA-046
+- ommd oh-my-moda-cli 0.1.0
+- sha256: 22be398fa4dc78b4
