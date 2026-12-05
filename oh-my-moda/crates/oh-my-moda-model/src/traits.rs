@@ -2,6 +2,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use futures::Stream;
 use std::pin::Pin;
+use std::sync::Arc;
 
 /// The trait that defines the interface for a model.
 #[async_trait]
@@ -55,6 +56,23 @@ pub trait Model: Send + Sync {
         prompt: &str,
         tools: Option<Vec<Value>>,
     ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error>;
+
+    /// Return a clone of this model bound to `model` (same endpoint,
+    /// credentials and configuration; only the model name differs).
+    ///
+    /// Returns `None` when the implementation cannot switch model. Used by
+    /// the fallback-model chain (REQ-174); a chain entry that cannot be
+    /// instantiated is skipped, never a panic.
+    fn with_model(&self, _model: &str) -> Option<Arc<dyn Model>> {
+        None
+    }
+
+    /// The model name this instance sends in requests, if known.
+    ///
+    /// Used only for notices and error messages; never for authorization.
+    fn model_name(&self) -> Option<String> {
+        None
+    }
 }
 
 /// Token usage of a single model call. `None` when the endpoint does not

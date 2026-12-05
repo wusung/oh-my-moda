@@ -87,6 +87,10 @@ pub struct Settings {
     /// REQ-175：合併後的有效 policy（由 `merge_and_validate` 填入）。
     #[serde(skip)]
     pub model_policy: ModelPolicy,
+    /// 解析後的 `fallbackModel` 鏈（REQ-174）。`None`＝未設／全無效；元素已去重、上限 3、
+    /// `"default"` 已依 `model_name()` 展開。不寫回磁碟。
+    #[serde(skip)]
+    pub fallback_model: Option<Vec<String>>,
 }
 
 impl Default for Settings {
@@ -103,6 +107,7 @@ impl Default for Settings {
                 fail_closed_source: None,
                 model_policy_raw: PolicyRaw::default(),
                 model_policy: ModelPolicy::default(),
+                fallback_model: None,
         }
     }
 }
@@ -449,6 +454,108 @@ pub struct ParsedSettings {
     pub failures: Vec<String>,
     /// permissions 或 sandbox section 解析失敗（或整檔無法解析）。
     pub fail_closed: bool,
+    /// `fallbackModel` 頂層鍵的解析結果（REQ-174）。
+    pub fallback: FallbackParse,
+}
+
+/// `fallbackModel` 頂層鍵的解析結果（REQ-174 / FR-174-01/02）。
+#[derive(Debug, Clone, Default)]
+pub struct FallbackParse {
+    /// 鍵是否存在（不論值是否合法）。
+    pub present: bool,
+    /// 有效鏈：已移除非法條目、依序去重、截斷至前 3 條；`"default"` 未展開。
+    pub chain: Vec<String>,
+    /// 解析警告（不含 `warning: ` 前綴）。
+    pub warnings: Vec<String>,
+}
+
+/// 條目正規化（FR-174-02）：移除非字串／空字串（各一條警告）→ 依序去重（靜默）→
+/// 上限 3（超出忽略＋一條 `fallbackModel: N entries ignored (max 3)` 警告）。
+fn normalize_fallback_entries(entries: Vec<serde_json::Value>) -> (Vec<String>, Vec<String>) {
+    let mut chain: Vec<String> = Vec::new();
+    let mut warnings = Vec::new();
+    for entry in entries {
+        match entry {
+            serde_json::Value::String(s) => {
+                if s.is_empty() {
+                    warnings.push("fallbackModel: ignoring empty string entry".to_string());
+                    continue;
+                }
+                if chain.iter().any(|c| c == &s) {
+                    continue;
+                }
+                chain.push(s);
+            }
+            _ => warnings.push("fallbackModel: ignoring non-string entry".to_string()),
+        }
+    }
+    if chain.len() > 3 {
+        let ignored = chain.len() - 3;
+        chain.truncate(3);
+        warnings.push(format!("fallbackModel: {ignored} entries ignored (max 3)"));
+    }
+    (chain, warnings)
+}
+
+/// 解析單一層 settings 的 `fallbackModel` 原始值（`None` = 該鍵缺席）。
+/// 非陣列值視為未設（FR-174-01）並產生一條 `fallbackModel ignored: expected array of strings` 警告。
+pub fn parse_fallback_value(value: Option<&serde_json::Value>) -> FallbackParse {
+    let Some(v) = value else { return FallbackParse::default() };
+    match v {
+        serde_json::Value::Array(items) => {
+            let (chain, warnings) = normalize_fallback_entries(items.clone());
+            FallbackParse { present: true, chain, warnings }
+        }
+        _ => FallbackParse {
+            present: true,
+            chain: Vec::new(),
+            warnings: vec!["fallbackModel ignored: expected array of strings".to_string()],
+        },
+    }
+}
+
+/// 將有效鏈中的 `"default"` 展開為 `primary`（FR-174-03；大小寫敏感、完全符合才算）。
+fn expand_fallback_defaults(chain: &[String], primary: &str) -> Vec<String> {
+    chain
+        .iter()
+        .map(|e| if e == "default" { primary.to_string() } else { e.clone() })
+        .collect()
+}
+
+/// 有效鏈判定：鍵存在且至少一條有效條目（FR-174-01/02(d)：全無效視為未設）。
+fn effective_chain(f: &FallbackParse) -> Option<&[String]> {
+    if f.present && !f.chain.is_empty() {
+        Some(f.chain.as_slice())
+    } else {
+        None
+    }
+}
+
+/// `--fallback-model` 旗標解析（FR-174-05）：逗號分隔、各條目 trim；規則同 settings；
+/// `"default"` 依 `primary` 展開。全部無效或無有效條目 → `(None, warnings)`（視同未指定，settings 鏈生效）。
+/// FR-174-13／FR-175-10：展開後依模型政策過濾；被移除條目計入 warnings；全部被移除 → `(None, warnings)`。
+pub fn parse_fallback_model_flag(
+    raw: &str,
+    primary: &str,
+    policy: &ModelPolicy,
+) -> (Option<Vec<String>>, Vec<String>) {
+    let entries: Vec<serde_json::Value> = raw
+        .split(',')
+        .map(|s| serde_json::Value::String(s.trim().to_string()))
+        .collect();
+    let (chain, mut warnings) = normalize_fallback_entries(entries);
+    if chain.is_empty() {
+        return (None, warnings);
+    }
+    let chain = expand_fallback_defaults(&chain, primary);
+    let (kept, removed) = crate::model_policy::filter_fallback_chain(&chain, policy);
+    if removed > 0 {
+        warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
+    }
+    if kept.is_empty() {
+        return (None, warnings);
+    }
+    (Some(kept), warnings)
 }
 
 /// 去除 serde 錯誤訊息中夾帶的引號字串內容，避免把 settings 內容（可能含敏感值）印到 stderr（NFR-153-06）。
@@ -532,7 +639,7 @@ impl Settings {
         };
 
         // 1. Managed settings (read-only layer, managed precedence for rules).
-        let mut managed: Option<(String, PathBuf, Settings)> = None;
+        let mut managed: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         if let Some((layer, path)) = resolve_managed_settings() {
             match Self::from_file(&path) {
                 Ok(parsed) => {
@@ -549,7 +656,7 @@ impl Settings {
                         fail_closed_source = Some(path.display().to_string());
                     }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    managed = Some((layer, path, parsed.settings));
+                    managed = Some((layer, path, parsed.settings, parsed.fallback));
                 }
                 Err(e) => {
                     fail_closed = true;
@@ -569,7 +676,7 @@ impl Settings {
                 warnings.push(format!("OMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
             }
         }
-        let mut file_layer: Option<(String, PathBuf, Settings)> = None;
+        let mut file_layer: Option<(String, PathBuf, Settings, FallbackParse)> = None;
         for (layer, path) in candidate_settings_paths() {
             if !path.exists() {
                 continue;
@@ -591,7 +698,7 @@ impl Settings {
                         }
                     }
                     sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
-                    file_layer = Some((layer, path, parsed.settings));
+                    file_layer = Some((layer, path, parsed.settings, parsed.fallback));
                     break;
                 }
                 Err(e) => {
@@ -611,6 +718,7 @@ impl Settings {
             }
         }
 
+        // merge_and_validate 彙總 policy 與 fallback 兩類警告（fallback 在前、policy 在後）。
         let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer);
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
@@ -690,6 +798,7 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let model_policy_raw = take_policy_keys(&obj);
+        let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
         let fail_closed = failures
             .iter()
@@ -707,8 +816,10 @@ impl Settings {
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             model_policy_raw,
             model_policy: ModelPolicy::default(),
+            // per-層解析在 merge_and_validate 合併後填入
+            fallback_model: None,
         };
-        Ok(ParsedSettings { settings, failures, fail_closed })
+        Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
 
     /// Get the effective model name.
@@ -813,10 +924,10 @@ impl Settings {
 type PolicyLayerRef<'a, T> = Option<(String, &'a Option<Result<T, ()>>)>;
 
 fn layer_ref<'a, T>(
-    layer: Option<&'a (String, PathBuf, Settings)>,
+    layer: Option<&'a (String, PathBuf, Settings, FallbackParse)>,
     pick: fn(&'a PolicyRaw) -> &'a Option<Result<T, ()>>,
 ) -> PolicyLayerRef<'a, T> {
-    layer.map(|(_, p, s)| (p.display().to_string(), pick(&s.model_policy_raw)))
+    layer.map(|(_, p, s, _)| (p.display().to_string(), pick(&s.model_policy_raw)))
 }
 
 /// managed-only 的字串陣列鍵（deniedModels）：file 層出現即忽略＋一條警告；
@@ -980,27 +1091,41 @@ fn filter_reserved_denied(denied: Vec<String>, warnings: &mut Vec<String>) -> Ve
 /// managed 規則排在前面（managed 優先）；無效規則從有效清單中剔除並回報。
 /// 回傳 `(settings, 權限規則疑義, policy 警告)`。
 fn merge_and_validate(
-    managed: Option<(String, PathBuf, Settings)>,
-    file_layer: Option<(String, PathBuf, Settings)>,
+    managed: Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: Option<(String, PathBuf, Settings, FallbackParse)>,
 ) -> (Settings, Vec<PermissionRuleIssue>, Vec<String>) {
     let mut settings = match (&file_layer, &managed) {
-        (Some((_, _, f)), Some((_, _, m))) => {
+        (Some((_, _, f, _)), Some((_, _, m, _))) => {
             let mut s = f.clone();
             s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
             s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
             s.permissions.ask = [m.permissions.ask.clone(), f.permissions.ask.clone()].concat();
             s
         }
-        (Some((_, _, f)), None) => f.clone(),
-        (None, Some((_, _, m))) => m.clone(),
+        (Some((_, _, f, _)), None) => f.clone(),
+        (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
     };
+
+    // REQ-174 FR-174-04（PM OQ-1 裁決）：fallbackModel 整體取代、不拼接。
+    // managed 層（若有效鏈非空）勝出；否則 file 層；否則未設。
+    // 兩層的解析警告都會向上傳遞。
+    let mut fallback_warnings = Vec::new();
+    for layer in managed.iter().chain(file_layer.iter()) {
+        fallback_warnings.extend(layer.3.warnings.iter().cloned());
+    }
+    let effective = managed
+        .as_ref()
+        .and_then(|m| effective_chain(&m.3))
+        .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
+        .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
+    settings.fallback_model = effective;
 
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
     let mut valid_ask = Vec::new();
-    for (layer, path, s) in managed.iter().chain(file_layer.iter()) {
+    for (layer, path, s, _) in managed.iter().chain(file_layer.iter()) {
         let src = path.display().to_string();
         let (ok, mut bad) = partition_rules(&s.permissions.allow, RuleList::Allow, layer, &src);
         valid_allow.extend(ok);
@@ -1015,7 +1140,6 @@ fn merge_and_validate(
     settings.permissions.allow = valid_allow;
     settings.permissions.deny = valid_deny;
     settings.permissions.ask = valid_ask;
-
     // ===== REQ-175：policy 四鍵裁決（OQ-1 層序） =====
     let mut policy_warnings: Vec<String> = Vec::new();
     let m_denied = layer_ref(managed.as_ref(), |r| &r.denied_models);
@@ -1045,7 +1169,19 @@ fn merge_and_validate(
         match_mode,
         enforce,
     };
-    (settings, issues, policy_warnings)
+    // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
+    if let Some(chain) = settings.fallback_model.take() {
+        let (kept, removed) =
+            crate::model_policy::filter_fallback_chain(&chain, &settings.model_policy);
+        if removed > 0 {
+            policy_warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
+        }
+        settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
+    }
+    // 聚合兩類警告：fallback 解析警告在前，policy 裁決警告在後。
+    let mut merged_warnings = fallback_warnings;
+    merged_warnings.extend(policy_warnings);
+    (settings, issues, merged_warnings)
 }
 
 /// 來源設定檔（用於警告與 `/permissions` 顯示）。
@@ -1628,6 +1764,7 @@ mod tests {
             "managed".to_string(),
             PathBuf::from("/etc/oh-my-moda/managed-settings.json"),
             make_settings(vec!["rm -rf"], vec!["Bash(curl * | sh)"]),
+            FallbackParse::default(),
         );
         let file = (
             "project".to_string(),
@@ -1636,6 +1773,7 @@ mod tests {
                 vec!["Bash(cargo *)", "Frobnicate(x)"],
                 vec!["Bash(rm -rf *)", "Bash()"],
             ),
+            FallbackParse::default(),
         );
         let (merged, issues, _policy_warnings) = merge_and_validate(Some(managed), Some(file));
         // managed 的有效 deny 排在最前（managed 優先）
@@ -1657,6 +1795,7 @@ mod tests {
             "custom".to_string(),
             PathBuf::from("custom.json"),
             make_settings(vec!["Read(**/*.rs)"], vec!["Bash(rm -rf *)"]),
+            FallbackParse::default(),
         );
         let (merged, issues, _policy_warnings) = merge_and_validate(None, Some(file));
         assert_eq!(merged.permissions.allow, vec!["Read(**/*.rs)".to_string()]);
@@ -1709,17 +1848,31 @@ mod tests {
     }
 
     /// 以隔離環境呼叫 load_with_report；還原所有 env。
+    /// ANTHROPIC_MODEL 與 ANTHROPIC_DEFAULT_*_MODEL 於 load 期間亦清除（與 load_policy_isolated 一致），
+    /// 避免外部環境變數改變 `model_name()`／alias 解析結果使測試不具決定性。
     fn load_isolated(content: &str) -> (SettingsReport, PathBuf) {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (base, file) = isolated_settings_env("load", content);
-        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
-            .iter()
-            .map(|k| (*k, env::var(k).ok()))
-            .collect();
+        let saved: Vec<(&str, Option<String>)> = [
+            "HOME",
+            "OMD_SETTINGS_FILE",
+            "OMD_MANAGED_SETTINGS_FILE",
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ]
+        .iter()
+        .map(|k| (*k, env::var(k).ok()))
+        .collect();
         unsafe {
             std::env::set_var("HOME", base.join("home"));
             std::env::set_var("OMD_SETTINGS_FILE", &file);
             std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+            std::env::remove_var("ANTHROPIC_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
         }
         let report = Settings::load_with_report(false);
         unsafe {
@@ -1812,7 +1965,7 @@ mod tests {
     fn ask_rules_are_merged_and_validated() {
         let mut file = make_settings(vec!["Bash(cargo *)"], vec![]);
         file.permissions.ask = vec!["Bash(git push *)".to_string(), "not-a-rule".to_string()];
-        let (merged, issues, _policy_warnings) = merge_and_validate(None, Some(("project".to_string(), PathBuf::from("ommd.json"), file)));
+        let (merged, issues, _policy_warnings) = merge_and_validate(None, Some(("project".to_string(), PathBuf::from("ommd.json"), file, FallbackParse::default())));
         // 有效 ask 規則被保留；無效的被剔除並回報
         assert_eq!(merged.permissions.ask, vec!["Bash(git push *)".to_string()]);
         assert!(issues.iter().any(|i| i.list == crate::permission_rules::RuleList::Ask && i.rule == "not-a-rule"));
@@ -1887,6 +2040,33 @@ mod tests {
             std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
             std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
             std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
+        }
+        let report = Settings::load_with_report(false);
+        unsafe {
+            for (k, v) in &saved {
+                match v {
+                    Some(v) => std::env::set_var(k, v),
+                    None => std::env::remove_var(k),
+                }
+            }
+        }
+        (report, base)
+    }
+
+    /// 以隔離環境呼叫 load_with_report（同時設定 managed 層檔案）。
+    fn load_isolated_with_managed(content: &str, managed_content: &str) -> (SettingsReport, PathBuf) {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (base, file) = isolated_settings_env("load-managed", content);
+        let managed_file = base.join("managed-settings.json");
+        std::fs::write(&managed_file, managed_content).unwrap();
+        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
+            .iter()
+            .map(|k| (*k, env::var(k).ok()))
+            .collect();
+        unsafe {
+            std::env::set_var("HOME", base.join("home"));
+            std::env::set_var("OMD_SETTINGS_FILE", &file);
+            std::env::set_var("OMD_MANAGED_SETTINGS_FILE", &managed_file);
         }
         let report = Settings::load_with_report(false);
         unsafe {
@@ -2344,5 +2524,150 @@ mod tests {
         assert!(report2.settings.model_policy.available.is_none());
         assert!(report2.settings.model_allowed("anything"));
         let _ = std::fs::remove_dir_all(&base2);
+    }
+    #[test]
+    fn fallback_model_non_array_is_unset_with_warning() {
+        let (report, base) = load_isolated(r#"{"fallbackModel": "gpt-4"}"#);
+        assert!(report.settings.fallback_model.is_none());
+        assert!(
+            report.warnings.iter().any(|w| w.contains("fallbackModel ignored: expected array of strings")),
+            "warnings: {:?}",
+            report.warnings
+        );
+        assert!(report.warning_lines().iter().any(|l| l == "warning: fallbackModel ignored: expected array of strings"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_invalid_entries_dropped_with_warnings() {
+        let (report, base) = load_isolated(r#"{"fallbackModel": ["a", 1, "", "b"]}"#);
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["a".to_string(), "b".to_string()][..])
+        );
+        assert!(report.warnings.iter().any(|w| w.contains("non-string")), "warnings: {:?}", report.warnings);
+        assert!(report.warnings.iter().any(|w| w.contains("empty string")), "warnings: {:?}", report.warnings);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_dedup_and_cap_at_three() {
+        let (report, base) = load_isolated(r#"{"fallbackModel": ["a", "a", "b", "c", "d"]}"#);
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
+        );
+        assert!(report.warnings.iter().any(|w| w.contains("1 entries ignored (max 3)")), "warnings: {:?}", report.warnings);
+        // 全重複：無條目被截斷，不得出現 cap 警告
+        let (report2, base2) = load_isolated(r#"{"fallbackModel": ["x", "x", "x", "x"]}"#);
+        assert_eq!(
+            report2.settings.fallback_model.as_deref(),
+            Some(&["x".to_string()][..])
+        );
+        assert!(report2.warnings.iter().all(|w| !w.contains("entries ignored")));
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&base2);
+    }
+
+    #[test]
+    fn fallback_model_all_invalid_is_unset() {
+        let (report, base) = load_isolated(r#"{"fallbackModel": [1, "", false]}"#);
+        assert!(report.settings.fallback_model.is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_empty_array_is_unset() {
+        let (report, base) = load_isolated(r#"{"fallbackModel": []}"#);
+        assert!(report.settings.fallback_model.is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_default_expands_to_model_name() {
+        let (report, base) = load_isolated(r#"{"model": {"name": "primary-x", "endpoint": "http://localhost:1", "api_key": "test-key"}, "fallbackModel": ["default", "other"]}"#);
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["primary-x".to_string(), "other".to_string()][..])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_managed_wins_wholesale() {
+        let (report, base) = load_isolated_with_managed(
+            r#"{"fallbackModel": ["file-a", "file-b"]}"#,
+            r#"{"fallbackModel": ["managed-a"]}"#,
+        );
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["managed-a".to_string()][..])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_file_applies_when_managed_lacks_key() {
+        let (report, base) = load_isolated_with_managed(
+            r#"{"fallbackModel": ["file-a"]}"#,
+            r#"{"model": {"name": "managed-model"}}"#,
+        );
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["file-a".to_string()][..])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_managed_invalid_falls_back_to_file() {
+        // managed 鍵存在但非陣列＝視為未設（FR-174-01 非陣列視為未設），file 層生效
+        let (report, base) = load_isolated_with_managed(
+            r#"{"fallbackModel": ["file-a"]}"#,
+            r#"{"fallbackModel": 42}"#,
+        );
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["file-a".to_string()][..])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn fallback_model_managed_empty_chain_falls_back_to_file() {
+        // managed 全無效（＝未設）時 file 層生效
+        let (report, base) = load_isolated_with_managed(
+            r#"{"fallbackModel": ["file-a"]}"#,
+            r#"{"fallbackModel": [1, ""]}"#,
+        );
+        assert_eq!(
+            report.settings.fallback_model.as_deref(),
+            Some(&["file-a".to_string()][..])
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn parse_fallback_model_flag_trims_dedups_caps_and_expands() {
+        let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim", &ModelPolicy::default());
+        assert_eq!(
+            chain.as_deref(),
+            Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
+        );
+        assert!(warnings.iter().any(|w| w.contains("empty string")));
+
+        let (chain2, w2) = parse_fallback_model_flag("default", "prim", &ModelPolicy::default());
+        assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..]));
+        assert!(w2.is_empty());
+
+        let (chain3, _) = parse_fallback_model_flag(" , ", "prim", &ModelPolicy::default());
+        assert!(chain3.is_none());
+
+        let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim", &ModelPolicy::default());
+        assert_eq!(
+            chain4.as_deref(),
+            Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
+        );
+        assert!(w4.iter().any(|w| w.contains("1 entries ignored (max 3)")));
     }
 }

@@ -50,6 +50,7 @@ pub struct ModaModel {
     client: Client,
     endpoint: String,
     api_key: Option<String>,
+    model: String,
 }
 
 impl ModaModel {
@@ -64,6 +65,7 @@ impl ModaModel {
             client: Client::new(),
             endpoint,
             api_key,
+            model: "moda".to_string(),
         }
     }
 
@@ -90,7 +92,7 @@ impl Model for ModaModel {
         }));
 
         let mut payload = serde_json::json!({
-            "model": "moda", // We assume the model is named "moda" in the moda API
+            "model": self.model,
             "messages": messages,
             "stream": false
         });
@@ -136,6 +138,19 @@ impl Model for ModaModel {
         });
         let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> = Box::pin(stream);
         Ok(pin)
+    }
+
+    fn with_model(&self, model: &str) -> Option<std::sync::Arc<dyn Model>> {
+        Some(std::sync::Arc::new(ModaModel {
+            client: self.client.clone(),
+            endpoint: self.endpoint.clone(),
+            api_key: self.api_key.clone(),
+            model: model.to_string(),
+        }))
+    }
+
+    fn model_name(&self) -> Option<String> {
+        Some(self.model.clone())
     }
 }
 
