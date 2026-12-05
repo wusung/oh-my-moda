@@ -63,6 +63,7 @@ else
 fi
 
 # 合回 main：main 若在測試期間又有 commit，只允許非程式碼變更（否則需重測）
+pre_main=$(git -C $ROOT rev-parse main)
 git -C $ROOT log --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
 if ! git -C $ROOT merge --ff-only -q "$S" >>"$OUT" 2>&1 && ! git -C $ROOT merge --no-edit -q "$S" >>"$OUT" 2>&1; then
   git -C $ROOT merge --abort >/dev/null 2>&1
@@ -77,7 +78,7 @@ say "main → $m"
 rep=docs/integration/$S.md; mkdir -p "$RSDIR/docs/integration"
 { echo "# 整合報告：develop @ $D → 快照 $S（$(date '+%F %T')）"; echo
   echo "- 任務：${ids:-無}"; echo "- cargo build --workspace：PASS"; echo "- cargo test --workspace：PASS（$summary）"; echo "- main：$m"; echo
-  echo "## 本次合回 main 的程式碼 commit"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$m@{1}..$m" -- "$RS/crates" 2>/dev/null; echo '```'; } > "$RSDIR/$rep"
+  echo "## 本次合回 main 的程式碼 commit"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$pre_main..$m" -- "$RS/crates"; echo '```'; } > "$RSDIR/$rep"
 git -C $ROOT add -- "$RS/$rep" && git -C $ROOT commit -q -m "integration: develop @ $D PASS（$ids）" -- "$RS/$rep" || echo "（整合報告 commit 失敗，合回已完成）"
 
 say "deploy-ommd.sh ${ids:-INTEGRATE-$m}"
