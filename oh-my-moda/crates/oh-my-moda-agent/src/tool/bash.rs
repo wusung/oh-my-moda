@@ -43,17 +43,24 @@ impl Tool for BashTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'command' for bash tool"))?;
 
-        // We split the command by spaces to get the program and arguments.
-        // Note: This is a simple implementation and does not handle quoted arguments well.
-        let parts: Vec<&str> = command.split_whitespace().collect();
-        if parts.is_empty() {
+        if command.trim().is_empty() {
             return Err(anyhow::anyhow!("Empty command"));
         }
 
+        // Execute the command line through the system shell (`sh -c`), matching
+        // Claude Code's Bash tool semantics: pipes, redirects, `&&`/`||`/`;`,
+        // quoting, variable expansion and command substitution are all handled
+        // by the shell. The permission gate (deny/ask/allow) runs upstream in
+        // the agent loop on the raw command string *before* this tool is
+        // invoked, so shell interpretation here does not widen permissions.
+        // Note: the 30s timeout applies to the `sh` process; grandchildren in
+        // the same process group are not killed on timeout (same practical
+        // behavior as before, where only the direct child was awaited).
         // Execute command with 30 second timeout as per NFL-001.01
         let output = timeout(Duration::from_secs(30), async {
-            Command::new(parts[0])
-                .args(&parts[1..])
+            Command::new("sh")
+                .arg("-c")
+                .arg(command)
                 .output()
         }).await??;
 
