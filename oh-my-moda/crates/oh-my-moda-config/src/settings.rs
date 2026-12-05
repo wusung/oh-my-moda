@@ -1848,17 +1848,31 @@ mod tests {
     }
 
     /// 以隔離環境呼叫 load_with_report；還原所有 env。
+    /// ANTHROPIC_MODEL 與 ANTHROPIC_DEFAULT_*_MODEL 於 load 期間亦清除（與 load_policy_isolated 一致），
+    /// 避免外部環境變數改變 `model_name()`／alias 解析結果使測試不具決定性。
     fn load_isolated(content: &str) -> (SettingsReport, PathBuf) {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (base, file) = isolated_settings_env("load", content);
-        let saved: Vec<(&str, Option<String>)> = ["HOME", "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE"]
-            .iter()
-            .map(|k| (*k, env::var(k).ok()))
-            .collect();
+        let saved: Vec<(&str, Option<String>)> = [
+            "HOME",
+            "OMD_SETTINGS_FILE",
+            "OMD_MANAGED_SETTINGS_FILE",
+            "ANTHROPIC_MODEL",
+            "ANTHROPIC_DEFAULT_OPUS_MODEL",
+            "ANTHROPIC_DEFAULT_SONNET_MODEL",
+            "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+        ]
+        .iter()
+        .map(|k| (*k, env::var(k).ok()))
+        .collect();
         unsafe {
             std::env::set_var("HOME", base.join("home"));
             std::env::set_var("OMD_SETTINGS_FILE", &file);
             std::env::remove_var("OMD_MANAGED_SETTINGS_FILE");
+            std::env::remove_var("ANTHROPIC_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_OPUS_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_SONNET_MODEL");
+            std::env::remove_var("ANTHROPIC_DEFAULT_HAIKU_MODEL");
         }
         let report = Settings::load_with_report(false);
         unsafe {
@@ -2571,7 +2585,7 @@ mod tests {
 
     #[test]
     fn fallback_model_default_expands_to_model_name() {
-        let (report, base) = load_isolated(r#"{"model": {"name": "primary-x"}, "fallbackModel": ["default", "other"]}"#);
+        let (report, base) = load_isolated(r#"{"model": {"name": "primary-x", "endpoint": "http://localhost:1", "api_key": "test-key"}, "fallbackModel": ["default", "other"]}"#);
         assert_eq!(
             report.settings.fallback_model.as_deref(),
             Some(&["primary-x".to_string(), "other".to_string()][..])
