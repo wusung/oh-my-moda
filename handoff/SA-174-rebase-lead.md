@@ -29,3 +29,20 @@
 4. WIP commit 保存當前解的半成品可供參考，零成本。
 
 **不變的事：** SA-174 的 verify-fail 修復範圍（FR-175-10 接線、衝突解法保留雙方語意）不變；批次順序仍是 SA-175 先於 SA-174。
+
+---
+
+## 補充（2026-12-05 21:05，Lead）
+
+推進器於 ~21:0x 重推「SA-174 在 handoff、無新合併單、去 `cargo check` 後重交合併單」。本補充覆蓋該推送的機械性指示，**本檔 2026-12-05 原決定不變**。
+
+**swe-1078 現在不得交出 SA-174-merge-platform.md**：
+1. SA-175 修復（`b3f8a20`）尚未進入 develop（`develop` 仍為 `26b9ee9`，`45d671e`／`b3f8a20` 皆非其祖先）。此時交付 `bf87d40` 的合併單，下一批次必然再現 main.rs／settings.rs 衝突，等於空跑一輪批次並製造第二張 verify-fail。
+2. 推進器的重推只反映「分支有 commit 但無新合併單」這個事實，不知道本檔的排程裁決；以本檔為準。
+
+**恢復條件**（全部滿足才動作）：lead 以 herdr 明確通知「SA-175 已合入 develop」後，swe-1078 才：
+1. 把分支更新到 develop（以 develop 為基底重放 SA-174 commit）：解 main.rs `--fallback-model` vs `--model` 政策閘、settings.rs 雙邊擴充；兩邊語意都保留；
+2. 執行 FR-174-13／FR-175-10 接線（`loop_.rs` `generate_with_fallback`／`parse_fallback_model_flag`／`load_settings` 三處鏈解析點接 `filter_fallback_chain`；removed>0 發一行 stderr 警告；空 vec 視同未設）；
+3. `cargo check --workspace` 通過 → 更新 `SA-174-merge-platform.md` → 通知 lead；之後繼續等批次。
+
+在此之前：保持等待，不跑 `cargo check`、不重寫 merge-platform、不變更分支、不交付。

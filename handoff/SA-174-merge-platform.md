@@ -2,48 +2,83 @@
 
 **Task ID:** SA-174（swe-1078）
 **From:** swe-1078 → **To:** platform（批次整合 `scripts/integrate.sh`）
-**Date:** 2026-12-05
+**Date:** 2026-12-05（第二版：BATCH-20261205-2123 FAIL 後修正）
 **分支:** `SA-174-fallback-model`
-**Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-174-fallback-model`（基於 develop `26b9ee9`）
+**Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-174-fallback-model`
 **cargo 根目錄:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-174-fallback-model/oh-my-moda`
-**Commit:** `bf87d40925ed36296770ea8ff687fadedab0240f`（`bf87d40`）
-
-## git log --oneline develop..HEAD
+**Commits（`git log --oneline develop..HEAD`，develop = `9a30901`，merge-base = `9a30901`，分支已基於最新 develop，無需再 rebase）:**
 
 ```
-bf87d40 feat(model): REQ-174 fallbackModel 鏈（SA-174）
+921aef9 test(model): SA-174 修正 fallback_model_default_expands_to_model_name fixture
+d29a9d9 feat(model): SA-174 FR-174-13/FR-175-10 — filter_fallback_chain 接線三處鏈解析點
+b2a6b1d feat(model): REQ-174 fallbackModel 鏈（SA-174）
 ```
 
-## cargo check --workspace（最後 5 行真實輸出）
+## 狀態：FAIL 修正完成，待批次重驗
+
+第一版批次（BATCH-20261205-2123）結果：D-016 成功、本分支 merge 成功但 `cargo test --workspace --no-fail-fast` **1 failed / 135 passed**，未合入 develop：
 
 ```
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+test settings::tests::fallback_model_default_expands_to_model_name ... FAILED
+assertion `left == right` failed
+  left: Some(["NVIDIA-Nemotron-3-Super-120B-A12B", "other"])
+ right: Some(["primary-x", "other"])
+test result: FAILED. 135 passed; 1 failed
 ```
 
-註：`cargo check --workspace --all-targets` 亦通過（exit 0、0 error）。本單依規定**未執行 `cargo build`／`cargo test`**；測試由 platform 批次執行。workspace 內既有 warnings（unused imports、manifest unused deps）為既有問題，未修改。
+**根因（platform 判定，已覆核）**：測試 fixture `{"model": {"name": "primary-x"}}` 缺 `endpoint`／`api_key`，不符合 `ModelSettings` object 形式必要欄位 → section 解析失敗 → SA-153 per-section 隔離使 `settings.model` 退回 Default → `model_name()` 落到 `ANTHROPIC_MODEL` 環境變數／內建 `"moda"`，確定性失敗。
+
+**本次修正（`921aef9`）**：
+
+1. `fallback_model_default_expands_to_model_name` fixture 補齊必要欄位：`{"model": {"name": "primary-x", "endpoint": "http://localhost:1", "api_key": "test-key"}, "fallbackModel": ["default", "other"]}`。
+2. `load_isolated` 比照 `load_policy_isolated`，load 期間一併清除 `ANTHROPIC_MODEL`、`ANTHROPIC_DEFAULT_OPUS_MODEL`、`ANTHROPIC_DEFAULT_SONNET_MODEL`、`ANTHROPIC_DEFAULT_HAIKU_MODEL`（原即還原），消除環境分歧（本機設了 `ANTHROPIC_MODEL` 與 CI 行為不一致的根源）。經檢查 `load_isolated` 各呼叫點（settings.rs:1516/1574/1887/1907/1927/1938/1946/2570 等）皆不依賴 load 期間的 ANTHROPIC_* 環境值，變更安全；`alias_opus_resolves_via_from_file` 等需 env 的測試為自帶 env 注入、未走 `load_isolated`，不受影響。
+
+**`cargo check --workspace` 真實輸出（修正後，exit 0）：**
+
+```
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
+```
+
+（僅既有 warnings：unused imports／manifest unused deps；無 error。）
+
+**未執行 `cargo test`**：依流程由 platform 批次重驗；請以 `env -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL` 執行。
+
+## FR-174-13／FR-175-10 接線內容（`d29a9d9`）
+
+`filter_fallback_chain`（`oh-my-moda-config::model_policy`，FR-175-10 提供）接於三處鏈解析點：
+
+1. `parse_fallback_model_flag(raw, primary, policy: &ModelPolicy)`（簽名新增第三參數 `&ModelPolicy`）：`expand_fallback_defaults` 之後依政策過濾；移除數 > 0 → 附一行警告 `fallbackModel：N 個條目被模型政策移除` 至回傳 warnings（呼叫端以 `warning: {w}` 印至 stderr）；全部移除 → 回傳 `(None, warnings)`（視同未指定，settings 鏈生效）。
+2. `merge_and_validate`（file/managed 鏈，即 `load_with_report` 路徑）：policy 裁決完成後、warnings 聚合前，對 `settings.fallback_model` 過濾；移除數 > 0 → 一行警告併入 `merged_warnings`（fallback 解析警告在前、policy 警告在後，順序不變）；空鏈 → `fallback_model = None`（視同未設）。
+3. `load_settings`（CLI `--fallback-model` 路徑）：經 `parse_fallback_model_flag(raw, &primary, &settings.model_policy)` 帶入政策（同 #1）。
+4. 防禦性：`loop_.rs generate_with_fallback` 於使用點再過濾一次（防非 load_settings 路徑建構的 Settings，如測試）；`removed > 0` → `eprintln!("warning: fallbackModel：{removed} 個條目被模型政策移除")`；過濾後空鏈 → 視同未設（無候選，原 5xx 行為不變）。
+
+冪等性：settings 鏈已於載入時過濾，loop_ 層再過濾 `removed == 0`，不會重複警告。
 
 ## 改了哪些檔與原因
 
 | 檔案 | 變更 | 原因（對應 FR） |
 |---|---|---|
-| `oh-my-moda/crates/oh-my-moda-model/src/error.rs`（新增） | `HttpStatusError{host,status,snippet}`＋`http_status_of()`（downcast `HttpStatusError`→`status()`；再試 `reqwest::Error::status()`） | 讓 HTTP 5xx 可在呼叫端分類（FR-174-04）；Display 與舊字串逐字一致，非 5xx 路徑行為不變 |
-| `oh-my-moda/crates/oh-my-moda-model/src/lib.rs` | 匯出 `error` 模組、`HttpStatusError`、`http_status_of` | 供 agent crate 使用 |
-| `oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs` | 非 2xx 回傳 `HttpStatusError`（取代 `anyhow!` 字串）；`impl Model` 增 `with_model`/`model_name` | 5xx 分類＋fallback 切模型（FR-174-05/06） |
-| `oh-my-moda/crates/oh-my-moda-model/src/moda.rs` | `ModaModel` 增 `model` 欄位（預設 `"moda"`），payload `model` 改用 `self.model`；`with_model`/`model_name`（共享 client/endpoint/api_key） | 同上 |
-| `oh-my-moda/crates/oh-my-moda-model/src/traits.rs` | `Model` trait 增預設方法 `with_model(_)->Option<Arc<dyn Model>>`、`model_name(_)->Option<String>`（預設 `None`／不支援） | fallback 鏈切換點；預設 None＝該實作不參與切換（不 panic） |
-| `oh-my-moda/crates/oh-my-moda-config/src/settings.rs` | `Settings.fallback_model: Option<Vec<String>>`（`#[serde(skip)]`）；`FallbackParse`；解析：移除非字串/空字串（各一警告）→去重→上限 3＋一警告→全無效視為未設；`"default"`（大小寫敏感）展開為 `Settings::model_name()`；`merge_and_validate` 新增 managed 勝出（整體取代、非拼接）語意與 fallback 警告聚合；CLI 用 `parse_fallback_model_flag`；12 個新測試 | FR-174-01/02/03/04/05；AC-174-08/09/13/14/16 |
-| `oh-my-moda-cli/src/main.rs` | 新增 `--fallback-model a,b,c` 旗標（逗號分隔、trim、規則同 settings；全無效則回退 settings 鏈）；`load_settings` 增第三參數 `Option<&str>` | FR-174-05；AC-174-10 |
-| `oh-my-moda-agent/src/loop_.rs` | `TurnFallback`（turn 範圍黏著狀態）、`format_fallback_notice`、`primary_model_name`、`generate_once`（含 event sink 路徑）、`generate_with_fallback`（僅 5xx 切換；黏著；耗盡報錯含 primary＋已試模型＋狀態、不含 body）；`run()`/`run_streaming()` 兩處接入；12 個新測試（AC-174-01/02/03/04/05/06/07/11＋sticky＋notice 格式） | FR-174-06～11、FR-174-14；AC-174-01～07/11 |
+| `oh-my-moda/crates/oh-my-moda-model/src/error.rs`（新增） | `HttpStatusError{host,status,snippet}`＋`http_status_of()` | 5xx 分類（FR-174-04） |
+| `oh-my-moda/crates/oh-my-moda-model/src/lib.rs` | 匯出 `error` 模組 | 供 agent crate 使用 |
+| `oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs` | 非 2xx 回傳 `HttpStatusError`；`with_model`/`model_name` | 5xx 切換（FR-174-05/06） |
+| `oh-my-moda/crates/oh-my-moda-model/src/moda.rs` | `ModaModel.model` 欄位；`with_model`/`model_name` | 同上 |
+| `oh-my-moda/crates/oh-my-moda-model/src/traits.rs` | `Model::with_model`／`model_name` 預設方法 | 切換點 |
+| `oh-my-moda/crates/oh-my-moda-config/src/settings.rs` | `Settings.fallback_model`（`#[serde(skip)]`）；`FallbackParse`；解析（非字串/空字串剔除、去重、上限 3、`default` 展開）；`merge_and_validate` managed 勝出整體取代；**FR-174-13：file/managed 鏈載入時依 `model_policy` 過濾**；`parse_fallback_model_flag` 增 `&ModelPolicy` 參數並過濾；warnings 聚合（fallback 先、policy 後）；`layer_ref` 改 4-tuple | FR-174-01/02/03/04/05、FR-174-13；AC-174-08/09/13/14/16 |
+| `oh-my-moda-config/src/settings.rs`（測試） | 保留 SA-174 與 SA-175 雙方測試；`parse_fallback_model_flag` 呼叫點補 `&ModelPolicy::default()`；`load_isolated_with_managed` 與 `load_policy_isolated` 並存；**本輪：`load_isolated` 增列清除四個 ANTHROPIC_* 變數；`fallback_model_default_expands_to_model_name` fixture 補齊 `endpoint`/`api_key`** | 測試不犧牲任一方；BATCH-20261205-2123 FAIL 修正 |
+| `oh-my-moda-cli/src/main.rs` | `--fallback-model` 旗標；`load_settings` 三參數化＋政策過濾（BOOT-1b `--model` 政策閘保留並存） | FR-174-05、FR-175-08(a) |
+| `oh-my-moda-agent/src/loop_.rs` | `TurnFallback`、`generate_once`、`generate_with_fallback`（僅 5xx 切換、黏著、耗盡報錯）；**FR-174-13：使用點再過濾（removed>0 一行 stderr）** | FR-174-06～11、14、FR-174-13 |
 
-## FR-174-13 說明（不實作）
+## 衝突解決摘要（rebase onto `9a30901`）
 
-**FR-174-13 由 FR-175-10（SA-175）承接；交叉驗收 FR-174-13 ↔ FR-175-10；本單未實作 allowlist 過濾邏輯。** REQ-175 檔案、backlog、REQ 文件均未修改。
+- `main.rs`：BOOT-1b `if let Some(requested) = args.model` 區塊保留 SA-175 政策閘（`model_allowed`／`model_reject_message` → exit 1）＋ `validate_model_override`；SA-174 的 `fallback_model` 三參數傳遞並存於同一 `load_settings` 簽章。
+- `settings.rs`：
+  - `Settings` 結構：`model_policy_raw`／`model_policy`（SA-175）與 `fallback_model`（SA-174）並存；`Default` 同。
+  - `merge_and_validate` 簽章改 4-tuple（`FallbackParse`）；`layer_ref` 同步；warnings 聚合＝fallback 解析警告在前、policy 裁決警告在後（兩側邏輯皆未刪減）。
+  - REQ-175 政策裁決區塊（`m_denied`…`settings.model_policy = ModelPolicy{…}`）完整保留；其後插入 fallback 鏈政策過濾（上節 #2）。
+  - 測試：SA-175 `load_policy_isolated` 與 SA-174 `load_isolated_with_managed` 並存；兩側測試皆保留；`ask_rules_are_merged_and_validated` 改 4-tuple 呼叫。
+- 無語意刪除：雙方新增之測試、警告字串、fail-closed 閘門皆保留。
 
-## 驗收條件（REQ-174 AC 原文）
+## 驗收條件（REQ-174 AC 原文，供 platform 對照）
 
 - AC-174-01（基本切換）：mock server 對 primary 回 529、對 `chain[0]` 回 200 → turn 成功；stderr 含 `notice: model-fallback from=<primary> to=<chain0> reason=http_529`；mock 收到的請求依序為 primary → chain0。
 - AC-174-02（依序嘗試）：chain[0] 亦回 529、chain[1] 回 200 → 請求序列 primary→chain0→chain1；通知僅一行（from=primary to=chain1）。
@@ -61,25 +96,27 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 - AC-174-14（無效條目）：`[123, "", "ok-model"]` → 忽略前兩項並警告，chain=["ok-model"]；全部無效（`[123]`）→ 視同未設且有警告。
 - AC-174-15（subagent）：subagent 呼叫遇 529 → subagent 以 chain 重試成功；主 session 後續 turn 仍以 primary 發出。
 - AC-174-16（整體取代非合併）：file 設 `["a"]`、managed 設 `["b","c"]` → 生效鏈為 ["b","c"]，無 a（managed 勝出，PM 2026-12-05 OQ-1 裁決）。
-
-## 單元測試涵蓋對應（`cargo test` 由 platform 批次執行）
-
-- loop_.rs（ScriptedModel mock transport，非 HTTP）：AC-174-01/02/03/04/05/06/07/11、turn 內黏著（FR-174-07）、notice 格式（FR-174-09）、耗盡錯誤不含 body（SECRET-BODY 哨兵字串斷言）。
-- settings.rs：FR-174-01/02 解析矩陣（非陣列／空字串／非字串／去重／上限 3）、全無效＝未設、空陣列＝未設、`default` 展開（AC-174-09）、managed 勝出／managed 缺鍵時 file 生效／managed 無效時 file 生效（AC-174-13/16）、CLI 旗標解析（AC-174-10）。
-- AC-174-12（stdout 純 JSON）與 AC-174-15（subagent 實路徑）需 e2e，未在單元測試涵蓋。
+- FR-174-13／FR-175-10（交叉）：fallback 鏈中被 policy deny／清單外條目被剔除且 stderr 恰一行警告；全被剔除 → 視同未設（無 fallback 行為）。建議驗證：managed `availableModels: ["claude-opus-5"]` ＋ `fallbackModel: ["claude-opus-5", "gpt-x"]` → 鏈為 `["claude-opus-5"]`；全 deny → 未設。
 
 ## 已知偏差／詮釋（需 Lead 知悉，必要時裁決）
 
-1. **notice 不經 `warning_lines()`**：FR-174-09 要求固定單行格式 `notice: model-fallback …`；`warning_lines()` 會強制加 `warning: ` 前綴且為啟動期聚合輸出，無法承載 turn 內動態事件。改以 `eprintln!` 直接輸出該行（仍為 stderr、無 ANSI、無機密）。
-2. **managed 鍵存在但值非法（非陣列／全無效／空陣列）→ 視為未設 → file 層生效**：依 FR-174-01「非陣列值＝視為未設」一致延伸；managed 「鍵存在但形狀錯誤」不會硬擋 file 層。若 PM/Lead 認為應反向（managed 鍵存在即無條件整體取代、錯誤鏈直接生效為未設且不下放 file），請裁決。
-3. **`"default"` 展開基準**：對合併後 `Settings::model_name()` 展開（FR-174-03 字面）。注意：CLI `--model` 覆寫不改寫 `settings.model.name`，故 `--model foo --fallback-model default` 時鏈內 `default` 展開為 settings 的 model_name()，而 notice 的 `from=` 與 primary 候選為實際 `--model` 值。如需改為「對實際 primary 展開」，請 Lead 裁決。
-4. **鏈耗盡錯誤訊息**：`all fallback models exhausted (<name>: HTTP <status>, …)`，列出 **本 turn 內** 所有失敗（含先前 iteration 的失敗），不含 body；exit code 走既有錯誤路徑（與現行一致）。
-5. **`--output-format json` stdout 隔離**：`run()` 正常路徑未改動，fallback notice 只走 stderr；未新增 stdout 輸出點。AC-174-12 仍建議 platform 批次 e2e 覆核。
-6. **subagent**（FR-174-15）：subagent 走同一 `AgenticLoop::generate_with_fallback`，共用 `Settings.fallback_model`（clone）；主 session 的 primary 不受影響。AC-174-15 的 live e2e 未在本單執行。
-7. **5xx 含 501/505/529**：採 `(500..=599).contains()` 判定，含 501/505/529。401/402/403/429/其他 4xx/transport/200+JSON parse fail 一律不觸發（後者在 parse 階段失敗，其 error chain 無 `HttpStatusError`/`reqwest::Error::status()`，自動歸類為不觸發）。
-8. **未實作**：FR-174-13（allowlist 交叉驗收）依指示移交 FR-175-10。
+1. **notice 不經 `warning_lines()`**：FR-174-09 要求固定單行格式 `notice: model-fallback …`；改以 `eprintln!` 直接輸出（stderr、無 ANSI、無機密）。
+2. **managed 鍵存在但值非法 → 視為未設 → file 層生效**：延伸 FR-174-01；若 Lead 認為 managed 鍵存在即應無條件整體取代（錯誤鏈＝未設且不下放），請裁決。
+3. **`"default"` 展開基準**：對合併後 `Settings::model_name()` 展開；`--model` 覆寫不改寫 `settings.model.name`，故 `--model foo --fallback-model default` 時鏈內 `default` 展開為 settings 的 model_name()，而 `from=` 為實際 primary。
+4. **耗盡錯誤訊息**列出本 turn 內所有失敗、不含 body；exit code 走既有錯誤路徑。
+5. **`--output-format json` stdout 隔離**：fallback notice 只走 stderr；建議 platform 批次 e2e 覆核（AC-174-12）。
+6. **subagent**：subagent 共用 `Settings.fallback_model`（clone）；AC-174-15 live e2e 未在本單執行。
+7. **5xx 判定**：`(500..=599).contains()`，含 501/505/529。
+8. **FR-174-13 已實作**（`d29a9d9`）。CLI 全被政策移除時：`parse_fallback_model_flag` 回 `None` → settings 鏈（已過濾）生效，與「視同未指定」契約一致；若需改為「CLI 全滅即完全無 fallback」，請 Lead 裁決。
+9. **雙重過濾為冪等**：merge_and_validate 已過濾 settings 鏈，loop_ 使用點再過濾 removed=0、無重複警告。
+10. **BATCH-20261205-2123 另有 2 個 `sa154_interactive_rendering` 失敗**（TTY/負載偶發，隔離重跑全綠；platform 已判非本任務責任），不在本修正範圍。
+
+## 待 platform 執行
+
+`cargo build --workspace` → `cargo test --workspace --no-fail-fast`（0 failed；注意 `env -u ANTHROPIC_MODEL -u ANTHROPIC_DEFAULT_SONNET_MODEL -u ANTHROPIC_DEFAULT_OPUS_MODEL -u ANTHROPIC_DEFAULT_HAIKU_MODEL`）→ AC 抽驗（含 FR-174-13/FR-175-10 交叉項）→ 合入 develop。
 
 ## 未做事項
 
-- 未改 REQ／backlog／REQ-175 檔案；未合入 develop/main；未 push；未刪除 worktree／分支；未部署。
-- 未執行 `cargo build`／`cargo test`（依 handoff 由 platform 批次執行）。
+- 未執行 `cargo test`（由 platform 批次執行）。
+- 未合入 main/develop；未 push；未刪除 worktree／分支；未部署。
+- 救援 commit `12e7ab7`（「WIP: SA-174 rebase onto SA-175 pre-abort backup」）仍在本 repo 的 detached HEAD 殘留引用處，不在本分支、不得合併或 cherry-pick；僅供比對參考。
