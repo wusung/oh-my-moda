@@ -115,11 +115,16 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develo
   local mr=$1 id t vf wt
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
   wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/$id-[^/]+(/[^/]+)?\$" | head -1)
-  if [ -z "$wt" ]; then
+  if [ -n "$wt" ]; then
+    # 分支若已是 develop 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
+    if [ "$(git -C "$wt" rev-list --count develop..HEAD 2>/dev/null || echo 1)" = "0" ]; then
+      printf 'done\t%s\t分支已完全合入 develop（worktree 保留中，等驗收/清理）\n' "$id"
+    elif [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s），等 lead 派 swe 修正後重交合併單\n' "$id" "$vf"
+    else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi
+  else
     if git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; then printf 'done\t%s\t已合入 develop、worktree 已移除\n' "$id"
     else printf 'unknown\t%s\t合併單 %s 存在，但沒有 %s-* worktree，develop 也沒有 %s 的程式碼 commit\n' "$id" "$mr" "$id" "$id"; fi
-  elif [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s），等 lead 派 swe 修正後重交合併單\n' "$id" "$vf"
-  else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi
+  fi
 }
 
 batch_open() {   # 進行中的批次交接單（handoff/BATCH-<id>-platform.md 存在、main 上還沒有 docs/batches/<id>.md）
