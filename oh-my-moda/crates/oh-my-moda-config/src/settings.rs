@@ -53,7 +53,7 @@ fn env_or_claude(key: &str) -> Option<String> {
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
     /// Model configuration
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_model_settings")]
     pub model: ModelSettings,
     /// Permissions configuration
     #[serde(default)]
@@ -95,6 +95,31 @@ impl Default for Settings {
                 permissions_fail_closed: false,
                 fail_closed_source: None,
         }
+    }
+}
+
+/// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
+/// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
+/// A string maps to `ModelSettings { name, ..Default::default() }`;
+/// anything else (e.g. a number) is a hard error, preserving the historical
+/// "whole file is skipped with a warning" behaviour.
+fn deserialize_model_settings<'de, D>(deserializer: D) -> Result<ModelSettings, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum ModelRepr {
+        String(String),
+        Object(ModelSettings),
+    }
+
+    match ModelRepr::deserialize(deserializer)? {
+        ModelRepr::String(name) => Ok(ModelSettings {
+            name,
+            ..ModelSettings::default()
+        }),
+        ModelRepr::Object(settings) => Ok(settings),
     }
 }
 
@@ -856,6 +881,53 @@ mod tests {
         let stop = settings.hooks.hooks.get("Stop").expect("Stop present");
         assert_eq!(stop[0].matcher, "*");
         assert_eq!(stop[0].hooks[0].command, "echo stop");
+    }
+
+    #[test]
+    fn model_as_bare_string_maps_to_name() {
+        // Claude Code 真實格式：`"model": "opus"`（字串）。
+        // 載入成功、name=="opus"，permissions/deny 與 hooks 仍可讀。
+        let json = r#"{
+            "model": "opus",
+            "permissions": { "deny": ["Bash(git stash*)"] },
+            "hooks": {
+                "PreToolUse": [
+                    { "matcher": "Bash", "hooks": [ { "type": "command", "command": "echo guard" } ] }
+                ]
+            }
+        }"#;
+        let settings: Settings = serde_json::from_str(json).expect("string model must parse");
+        assert_eq!(settings.model.name, "opus");
+        assert_eq!(settings.model.endpoint, "");
+        assert_eq!(settings.model.api_key, "");
+        assert_eq!(settings.permissions.deny, vec!["Bash(git stash*)"]);
+        let pre = settings.hooks.hooks.get("PreToolUse").expect("PreToolUse present");
+        assert_eq!(pre[0].hooks[0].command, "echo guard");
+    }
+
+    #[test]
+    fn model_as_object_keeps_existing_behavior() {
+        let json = r#"{"model": {"name": "example-model", "endpoint": "http://127.0.0.1:9", "api_key": "not-a-real-key"}}"#;
+        let settings: Settings = serde_json::from_str(json).expect("object model must parse");
+        assert_eq!(settings.model.name, "example-model");
+        assert_eq!(settings.model.endpoint, "http://127.0.0.1:9");
+        assert_eq!(settings.model.api_key, "not-a-real-key");
+    }
+
+    #[test]
+    fn model_as_number_is_rejected() {
+        // 數字 model：整檔解析失敗（現行行為不變），由上層略過並警告。
+        let json = r#"{"model": 123, "permissions": {"deny": ["Bash(rm *)"]}}"#;
+        assert!(serde_json::from_str::<Settings>(json).is_err());
+    }
+
+    #[test]
+    fn model_key_missing_uses_default() {
+        let settings: Settings = serde_json::from_str(r#"{"permissions": {"deny": ["Bash(rm *)"]}}"#).unwrap();
+        assert_eq!(settings.model.name, "");
+        assert_eq!(settings.model.endpoint, "");
+        assert_eq!(settings.model.api_key, "");
+        assert_eq!(settings.permissions.deny, vec!["Bash(rm *)"]);
     }
 
     #[test]
