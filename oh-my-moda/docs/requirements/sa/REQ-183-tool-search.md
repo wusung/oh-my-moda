@@ -57,11 +57,16 @@ Claude Code 的 **tool search（工具搜尋）**：MCP 工具預設不全部放
 - FR-183-01：**前置條件**：本 REQ 僅在 REQ-005（MCP 傳輸：stdio＋HTTP JSON-RPC、tools/list、動態工具註冊）落地後可實作；本 REQ 不含 MCP 傳輸本體。
 - FR-183-02：**啟用條件**：tool search 僅在下列條件全部成立時啟用：(a) 會話模型支援（Opus 4／Sonnet 4／Haiku 4.5 或更新；moda 端點上無法判別世代時，以 moda 平台書面確認為準，未確認前不啟用）；(b) `ENABLE_TOOL_SEARCH` ≠ `false` 且 `CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS` 未設；(c) 非 HIPAA-config session（若 ommd 未來支援）；(d) 目標端點（直連 moda 或 gateway）接受 `defer_loading`／`tool_reference`／`anthropic-beta`（以首次請求的 4xx/422 為探測訊號，見 FR-183-08）。不滿足 → 全部 MCP 工具啟動即載入（現行行為）。
 - FR-183-03：**環境變數語意**：`ENABLE_TOOL_SEARCH` ∈ {（未設）, `true`, `auto`, `auto:N`, `false`}。`auto`／`auto:N`（N∈[0,100] 整數，非法則 fallback 為 `auto`）＝門檻模式：session 啟動時計算 deferred 工具定義總 token 數占 model context window 的比例，< 門檻（預設 10%）→ 啟動即載入；≥ 門檻 → tool search 啟用；一旦於該會話啟用，後續即使降回門檻下仍維持 deferred（sticky）。`false` → 全部 upfront，不可被 `--tools` 或其他設定重新開啟。
-- FR-183-04：**ToolSearch 工具**：註冊內建工具 `ToolSearch`（權限預設允許、不提示；可被 `permissions.deny`／`--disallowedTools` 以 `ToolSearch` 名拒絕，拒絕後 MCP 工具改為啟動即載入但請求仍可能帶 `defer_loading` placeholder）。ToolSearch 對 deferred 工具執行關鍵字搜尋，回傳匹配工具的完整定義（≤16,384 字元截斷）；無匹配時回傳含「無匹配＋相關 server 連線失敗原因（若有）」的結果。查詢語法（關鍵字 vs `select:<name>`）依 Anthropic 官方 schema 實作，ommd 不自訂語法（見 OQ-1）。
+- FR-183-04：**ToolSearch 工具**：註冊內建工具 `ToolSearch`（權限預設允許、不提示；可被 `permissions.deny`／`--disallowedTools` 以 `ToolSearch` 名拒絕，拒絕後 MCP 工具改為啟動即載入但請求仍可能帶 `defer_loading` placeholder）。查詢分雙模式（OQ-1 Lead 裁決 2026-12-05；CC 為金標準、best-effort 相容，見「相容性聲明」）：
+  - `select:<name>[,<name>...]`：精確選擇。大小寫不敏感比對工具名；命中者原樣回傳完整定義；未命中之名稱於結果中逐一標示 `not found`（不視為錯誤、不中斷其他名稱）。不做模糊／前綴匹配。
+  - 其餘查詢字串＝關鍵字模式：對「工具名＋description 前 16,384 字元」比對；查詢以空白切 token，**AND 語意**（全部 token 須同時出現）；token 以子字串比對（非詞幹、非 regex）；排序＝命中 token 數多者優先、其次工具名字典序（決定性、可測試）；結果上限 10 筆（餘者截斷並註記）。
+  - 計分截斷：description 僅前 16,384 字元參與比對（與 FR-183-05 一致）；`select:` 模式不受此限於查詢階段，但回傳定義仍受 16,384 字元總量截斷（FR-183-05）。
+  - 無匹配時回傳「無匹配」結果（含相關 server 連線失敗原因，若有），不噴錯。
+  - 空查詢（或純空白）→ 回無匹配結果，不噴錯。
 - FR-183-05：**Deferred 描述上限**：upfront 工具與 server instructions 上限 4,096 字元；經 ToolSearch 載入的工具描述上限 16,384 字元；`CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH=<n>`（正整數字元數）同時覆寫兩上限。截斷在上限處硬切，不加省略號註記（對齊 CC）。
-- FR-183-06：**alwaysLoad**：(a) server 配置 `alwaysLoad: true`（`.mcp.json`／`--mcp-config`／plugin 提供）→ 該 server 工具啟動即載入且啟動等待其就緒（上限 5s 連線逾時；有快取則不等）；(b) server 配置 `alwaysLoad: false`（v2.1.287+ 語意）→ 全部 deferred，含標記 upfront 的工具；(c) 工具 `_meta["anthropic/alwaysLoad"]=true` → 該工具啟動即載入；`false` 僅在 (a) 配置下生效。
+- FR-183-06：**alwaysLoad（v1 不實作，PM 裁決 2026-12-05）**：server 配置 `alwaysLoad` 與工具 `_meta["anthropic/alwaysLoad"]` 於 v1 一律忽略，不影響 defer／upfront 判定；debug 記錄一行 `alwaysload-ignored (v1)`。以下為後續版本規格：(a) server 配置 `alwaysLoad: true`（`.mcp.json`／`--mcp-config`／plugin 提供）→ 該 server 工具啟動即載入且啟動等待其就緒（上限 5s 連線逾時；有快取則不等）；(b) server 配置 `alwaysLoad: false`（v2.1.287+ 語意）→ 全部 deferred，含標記 upfront 的工具；(c) 工具 `_meta["anthropic/alwaysLoad"]=true` → 該工具啟動即載入；`false` 僅在 (a) 配置下生效。
 - FR-183-07：**連線中／失敗行為**：tool search 啟用時，server 未連線完成即允許模型呼叫 ToolSearch，等待在 ToolSearch 內完成（上限 5s，同 alwaysLoad 語意）；server 連線失敗 → 下一次請求告知模型該 server 失敗及原因；ToolSearch 無匹配結果中附帶失敗原因；本會話內 server 中途連線成功 → 同一 turn 的下一請求列出其工具名。
-- FR-183-08：**Gateway／回退**：請求預設帶 `defer_loading`／`tool_reference` 與 `anthropic-beta` header（經 `ANTHROPIC_BASE_URL` 時亦然）。收到 `400`／`422` 且錯誤含 `defer_loading`／`tool_reference` 字樣（或等價可辨識的欄位拒絕）→ 自動重送一份不含 tool search 的請求（工具全數 upfront），本會話後續請求維持 upfront；每次 fallback 於 stderr／debug log 記錄一次（不含請求內容）。
+- FR-183-08：**Gateway／回退**：請求預設帶 `defer_loading`／`tool_reference` 與 `anthropic-beta` header（經 `ANTHROPIC_BASE_URL` 時亦然）。收到 `400`／`422` 且錯誤含 `defer_loading`／`tool_reference` 字樣（或等價可辨識的欄位拒絕）→ 進入 fallback 判定。**重送前置（OQ-5 Lead 裁決 2026-12-05）——全部成立才可重送一次**：(a) 觸發點為 FR-183-08 fallback（400/422 且錯誤含欄位指紋）或連線層失敗；(b) **尚未收到回應的任何 byte**（串流＝首個 SSE event 之前；非串流＝body 任何 byte 之前；連線層於首 byte 前 reset／timeout 視同未收到任何 byte）；(c) 無任何 tool 開始執行；(d) 非主動取消中。四者全部成立 → 重送一份不含 tool search 的請求（工具全數 upfront），捨棄原請求，本會話後續請求維持 upfront。任一不成立（已收到任一 SSE event／非串流已收到狀態碼後 body／任一工具已開始執行／主動取消中）→ 絕不重送，直接報錯（錯誤內容不含請求 body）。連線層首 byte 前失敗可重送一次（同一次 FR-183-08 fallback 鏈），第 2 次失敗即放棄並報錯。實作以「response bytes received」布林旗標判定，不解析 body。每次 fallback 於 stderr／debug log 記錄一次（不含請求內容）。
 - FR-183-09：**Wire 格式**（與 REQ-029／moda 轉接層協調）：tools 陣列中 deferred 工具以 `defer_loading: true` 標記；模型以 `tool_reference` 區塊引用；beta header 依 moda 平台支援度送出（見 OQ-2）。若 moda 不轉發上述欄位，FR-183-02(d) 的探測機制觸發，永久 fallback 至 upfront。
 - FR-183-10：**Context 計量**：`/context`（REQ-080）輸出中，deferred 工具標示 `(deferred)`／`(loaded on-demand)`；`ommd --debug` 記錄啟用決策（enabled／disabled＋原因：model/env/gateway-fallback/HIPAA）。
 - FR-183-11：**權限**：`ToolSearch` 出現在工具名單與 permission 規則中（`permission_rules.rs` 已含 token）；`deny: ["ToolSearch"]` 生效時工具不註冊，MCP 工具 upfront 載入（見 FR-183-04）。
@@ -70,7 +75,7 @@ Claude Code 的 **tool search（工具搜尋）**：MCP 工具預設不全部放
 
 - NFR-183-01：tool search 啟用時，會話啟動注入的 tool 定義 token 數應 ≤ 未啟用時的 20%（以 10 個以上 MCP server、200+ 工具的 fixture 量測）。
 - NFR-183-02：ToolSearch 呼叫 P95 < 200ms（本地搜尋，不含網路）。
-- NFR-183-03：fallback（FR-183-08）不得造成重複執行副作用：fallback 重送僅在「原請求於任何工具執行前被拒」時成立；若原請求已開始串流則不重送（回報錯誤）。
+- NFR-183-03：fallback（FR-183-08）不得造成重複執行副作用：重送僅在「尚未收到回應任何 byte（串流首個 SSE event 前／非串流 body 首 byte 前／連線層首 byte 前失敗）且無任何 tool 開始執行且非主動取消」時成立，且至多重送一次；第 2 次失敗即報錯。實作以 response-bytes-received 布林旗標判定，不解析 body。已收到任一 byte 或任一工具已開始執行 → 絕不重送（回報錯誤）。
 - NFR-183-04：搜尋索引不得洩漏 tool 描述到 log；debug 僅記錄查詢字串與命中數。
 
 # 驗收條件（可測試）
@@ -80,19 +85,29 @@ Claude Code 的 **tool search（工具搜尋）**：MCP 工具預設不全部放
 - AC-183-03：`ENABLE_TOOL_SEARCH=false` → 啟動即載入：tools 陣列含完整 MCP 工具定義、無 `defer_loading`；模型不呼叫 ToolSearch。
 - AC-183-04：`ENABLE_TOOL_SEARCH=auto` 且 deferred 定義 < 10% context → 啟動即載入；≥ 10% → deferred；`auto:5` 以 5% 為門檻；同會話門檻觸發後再降回門檻以下仍維持 deferred。
 - AC-183-05：moda 端點對 `defer_loading` 回 400 → ommd 自動重送不含該欄位的請求成功、會話繼續；debug log 含 fallback 一行；後續請求不再帶 `defer_loading`。
-- AC-183-06：server `alwaysLoad: true` → 啟動等待（≤5s）、工具 upfront、不進 deferred 集；server 配置 `alwaysLoad: false` → 全部 deferred（含 `_meta` 標 true 者）。
+- AC-183-06：v1（PM 裁決 2026-12-05）：server 配置 `alwaysLoad: true` 或 `false`、工具 `_meta["anthropic/alwaysLoad"]` → 皆不影響 defer／upfront 判定（行為同未設）；debug 記錄一行 `alwaysload-ignored (v1)`。alwaysLoad 之完整行為驗收（啟動等待 ≤5s、upfront 載入、`false` 全 deferred）延至後續版本實作時。
 - AC-183-07：`deny: ["ToolSearch"]` → ToolSearch 不註冊、MCP 工具 upfront 載入。
 - AC-183-08：ToolSearch 查詢無匹配 → 結果含「無匹配」；server 連線中 → 等待 ≤5s 後回傳或逾時附原因；server 連線失敗 → 結果含 server 名稱與錯誤。
 - AC-183-09：`/context` 輸出含 `(deferred)` 標示；`--debug` 含啟用決策一行。
 - AC-183-10：某 deferred 工具 description 超過 4,096（upfront）／16,384（deferred）字元 → 截斷至上限；設 `CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH=8192` → 兩上限皆為 8,192。
+- AC-183-11：`ToolSearch` 查詢 `select:foo,missing`（`foo` 存在）→ 回 `foo` 完整定義＋`missing` 標示 `not found`；不中斷、不噴錯。
+- AC-183-12：`select:` 名稱大小寫變體（如 `select:FOO`／`select:Foo`）→ 命中同一工具（大小寫不敏感）；`select:` 不做前綴／模糊匹配（`select:fo` 不命中 `foo`）。
+- AC-183-13：關鍵字模式 AND 語意：fixture 工具 A 的「名稱＋description 前 16,384 字元」含 token X 與 Y、工具 B 僅含 X → 查詢 `X Y` 只回 A；查詢 `X` 同時回 A、B。
+- AC-183-14：排序決定性：命中 token 數多者優先；同數時工具名字典序（決定性、可重複）；結果上限 10 筆，其餘截斷並註記。
+- AC-183-15：16,384 計分截斷邊界：description 第 16,384 字元之後出現的 token 不參與計分（不命中）；第 16,384 字元以內的 token 正常命中。
+- AC-183-16：空查詢／純空白查詢 → 回「無匹配」結果，不噴錯。
 
-# 開放問題（待裁決）
+# 相容性聲明
 
-- OQ-1【Lead/PM】：ToolSearch 的查詢語法與匹配演算法（關鍵字 vs 結構化 `select:`）ommd 無法從文件確認細節；建議：以「工具名＋description 前 16,384 字元的大小寫不敏感子字串／詞袋比對」實作，並以 CC 實測行為為金標準（若可取得）；或標為「盡力相容」並在文件聲明。需裁決相容深度。
-- OQ-2【PM／Lead】：moda 平台是否支援 `defer_loading`／`tool_reference`／`anthropic-beta`？未確認前 FR-183-02(d) 探測機制是唯一保證不壞的路徑；若 moda 明確不支援，本 REQ 只能落在「gateway fallback 永遠生效」＝實質無效，應否延後？
-- OQ-3【PM】：`anthropic/alwaysLoad` `_meta` 與 `alwaysLoad` server 配置是否為 moda 生態必須？還是 v1 僅做 `ENABLE_TOOL_SEARCH` 三態＋預設 defer？
-- OQ-4【PM】：`WaitForMcpServers`（tool search 關閉時的等待工具）是否一併實作，或明確宣告不實作（ommd 現無 MCP 連線等待機制）？
-- OQ-5【Lead】：fallback 請求重送的副作用風險（NFR-183-03）在串流模式如何判定「已開始執行副作用」？建議：僅非串流首包前可重送；串流中收到 4xx → 直接報錯不重送。
+ommd 實作為 **Claude Code 相容子集（best-effort compatibility）**，不承諾與 Claude Code 位元級一致（CC 內部排名未公開）。任何 CC 行為差異一律以本 REQ 明文為準，不得以「與 CC 不一致」為由反向修改已驗收的 REQ-183。v1 明確不實作：`WaitForMcpServers`（tool search 啟用時等待發生於 `ToolSearch` 呼叫內，見 FR-183-07）；`alwaysLoad`（FR-183-06）。
+
+# 開放問題（2026-12-05 全數裁決）
+
+- OQ-1【Lead／PM，已裁決 2026-12-05】：查詢語法與匹配 → 雙模式（`select:` 精確選擇／關鍵字 AND 子字串比對），見 FR-183-04 與「相容性聲明」。
+- OQ-2【PM／Lead，裁決維持封鎖】：moda 是否支援 `defer_loading`／`tool_reference`／`anthropic-beta` 未確認前，不得派工（FR-183-02(a)(d) 前置未成立）。待 moda probe（platform 於 BATCH-20261205-2123 完成後執行；唯讀；最小 `/v1/messages`＋一個 `defer_loading: true` 的 dummy tool＋Anthropic 官方 tool-search beta header＋無效 beta 對照組；記錄 HTTP status／body 前 40 行（遮蔽金鑰）／`tool_reference` 是否出現／beta 是否被接受；不得修改任何設定檔），結果寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-183-oq2-probe.md` 並通知 PM＋Lead。判讀：(i) 轉發 → 可行，再由 PM 決定佇列（仍在 REQ-005 之後）；(ii) 靜默剝除／(iii) 400/422 → Lead 建議 PM 改列 Deferred；(iv) 無法確認 → 維持封鎖。
+- OQ-3【PM，已裁決 2026-12-05】：v1 不做 `alwaysLoad`／`_meta["anthropic/alwaysLoad"]`，一律忽略（見 FR-183-06）。
+- OQ-4【PM，已裁決 2026-12-05】：v1 不實作 `WaitForMcpServers`；tool search 啟用時等待在 `ToolSearch` 呼叫內完成（FR-183-07），明確宣告不實作。
+- OQ-5【Lead，已裁決 2026-12-05】：fallback 重送判定 → 見 FR-183-08／NFR-183-03（首 byte 前可重送一次；串流開始後絕不重送；response-bytes-received 布林旗標判定，不解析 body）。
 
 # 相依
 
@@ -106,8 +121,9 @@ Claude Code 的 **tool search（工具搜尋）**：MCP 工具預設不全部放
 
 # 建議里程碑
 
-待 PM 裁決；建議 M4 且**排在 REQ-005 實作之後**（M2）。未經 Lead 排程不得派工；本 REQ 僅為規格，不構成實作授權。
+PM 已裁決（2026-12-05）：M4，排 REQ-005（M2）之後；OQ-2（moda 書面確認）未解除前不得派工；本 REQ 僅為規格，不構成實作授權。
 
 # 變更紀錄
 
 - 2026-12-05：初版（SA 巡檢新增；來源：https://code.claude.com/docs/en/mcp.md `Scale with MCP tool search` 節與 https://code.claude.com/docs/en/tools-reference.md（皆 2026-12-05 讀取）；ommd 現況：無 MCP 傳輸、無 ToolSearch、無 defer_loading 支援；`permission_rules.rs` 已含 `toolsearch` token；與 REQ-169 分工見本文「功能說明」）。
+- 2026-12-05（修訂，依 handoff/SA-183-ruling-lead.md＋PM 裁決）：OQ-1 定案 → FR-183-04 改寫為雙模式（select／關鍵字 AND 子字串）、新增 AC-183-11～16、新增「相容性聲明」節；OQ-5 定案 → FR-183-08／NFR-183-03 改寫（首 byte 前可重送一次；串流開始後絕不重送；response-bytes-received 布林判定，不解析 body）；OQ-3／OQ-4 定案 → v1 不做 alwaysLoad（FR-183-06 改標 v1 不實作、debug `alwaysload-ignored (v1)`）、v1 不實作 WaitForMcpServers（見 FR-183-07／相容性聲明）；OQ-2 維持封鎖，待 moda probe（platform 於 BATCH-20261205-2123 完成後執行）；開放問題全數標已裁決；里程碑依 PM 裁決定為 M4（排 REQ-005 之後）。
