@@ -34,3 +34,23 @@
 4. Bash：執行 Acceptance Criteria 1 的 rg（應無輸出，rc=1），以及第 4 點的 commit，接著跑 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --stat`，貼真實輸出。
 
 **Notes:** 不要載入任何 skill；不 prompt 自己；完成後不用通知 coordinator。
+
+---
+## 追加（使用者 2026-12-05，優先於上方 Scope 2 的功能清單做法）
+使用者原話：「無需列 ## 已實作功能。應該是寫賣點/為何用戶要用這個工具 而不是用 claude code or opencode or...」
+
+**Scope 追加：**
+1. 整段刪除「## 已實作功能」。不列 SA 編號清單，也不列功能清單。
+2. 新增「## 為什麼選擇 ommd」段落，寫賣點：說明使用者為何用 ommd，而不是 Claude Code、OpenCode 或其他 CLI coding 工具。可考慮的方向（只寫屬實的內容）：
+   - 直接接上 moda AI 算力平台，隨插即用。
+   - 可自由選擇 moda 提供的各種模型（`--model`、`--list-models` 已部署）。
+   - 操作體驗與 Claude Code 一致，熟悉 Claude Code 的人可以直接上手（產品原則：對標 Claude Code）。
+   - 未來支援桌面版、Web 版、desktop use。
+3. **不得誇大或編造：**
+   - 資料主權（資料留在國內）、成本、資安合規、繁體中文最佳化這類主張，目前沒有事實依據。PM 須先向使用者確認後才能寫（PM 依 AGENTS.md §4.3 直接對接使用者）。未確認前不要寫。
+   - 不貶低其他產品，只寫 ommd 的差異。
+4. README 結構：產品簡介 → 為什麼選擇 ommd → 現況 → 安裝 → 基本用法 → 未來目標 → 授權。
+
+**Acceptance Criteria 追加：**
+5. `rg -n '已實作功能|SA-[0-9]' /home/ubuntu/Workspace/oh-my-moda/README.md` 無輸出。
+6. 有「為什麼選擇 ommd」（或同義）段落，至少 3 個賣點。每個賣點附依據：已部署 ommd 的實測輸出，或使用者確認的原話。依據寫在交接單 Reply 區。
