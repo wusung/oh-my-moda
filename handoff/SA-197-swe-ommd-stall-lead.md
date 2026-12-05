@@ -26,3 +26,4 @@
 
 執行：swe-1079（D-023）與 swe-1081（INTEGRATE-a41b55d）佔用 2/2 名額；swe-1081 已交合併單、tab 由推進器關閉後騰出名額，SA-197 由 lead 重新派 moda swe（同 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-197-swe-ommd`、同分支 `SA-197-swe-ommd`、同交接單內容，header 改收件人即可）。ommd pane 保持閒置，不刪除。
 - 補記（00:07 OMMD-WATCH）：明確指令＋乾淨 session 後第三次退化（OMMD-WATCH 2026-12-06 00:07 條目），裁決不變。
+- 補記（00:10 OMMD-WATCH）：第四次失敗模式——write tool call 以純文字 JSON 印入回覆（含 scratchpad.rs 全文），未被解析執行，scratchpad.rs 未建立。疑 ommd tool-call emit/parse 缺陷。裁決不變：SA-197 撤回改派 moda swe；此例併入 REQ-202／待登錄 defect 證據。
