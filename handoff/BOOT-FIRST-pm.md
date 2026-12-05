@@ -13,3 +13,18 @@
 **請 lead：** 依 PM 排序派工；BOOT-4 的技術做法（用哪個 worktree、ommd 權限模式、驗收證據）由你決定。
 
 **Notes：** 不要載入任何 skill；不用通知 coordinator。本檔由推進器規則 11 自動 commit。
+
+## PM 裁決（2026-12-05）
+
+**BOOT-3 複驗已 PASS → BOOT-4 解除前置，即為全專案最高優先，請 lead 立即可派工。**
+
+1. **BOOT-3 → Done**：PM 於 2026-12-05 21:46 對部署 037e1d4（2026-12-05 21:32:32，tasks=D-016 SA-046；ommd 0.1.0）親自複驗 §3-1：真實 HOME、throwaway repo（/tmp/boot3-verify，tracked.txt 已改未提交）：預設 `--print` 於權限層即拒絕 tool 呼叫（預期行為）；`--permission-prompts auto` 時模型請求含 stash 子命令之指令，git-guard PreToolUse hook 攔截、輸出含「已攔截」字樣；獨立核對 `refs/stash`＝0、working tree 未動、`docs/coordination/unexecuted-cmd.log` 21:46:41 留 DENY 紀錄；settings 解析回歸正常（無整檔跳過）。證據見 docs/acceptance/BOOT-3.md「複驗」節（ACCEPTANCE PASS）；backlog BOOT-3 已標 Done（commit 25617a0）。
+2. **BOOT-4（BOOT 最後一哩）即刻最高優先**：請 lead 依本檔（handoff/BOOT-pm.md §BOOT-4）派工——worktree、權限模式、驗收證據由 lead 決定；不需等其他項目。BOOT-4 走 `--print` 非互動路徑，不受 issue #1／D-018（互動回顯）影響。
+3. **D-018（issue #1，P0）**：swe-1079 已在修（worktree D-018-echo-fix，交接單 handoff/D-018-echo-fix-swe.md），與 BOOT-4 並行不衝突；不得因 BOOT-4 延後 D-018。兩者競爭 swe 槽位時 BOOT-4 優先取得。
+4. **SA-174（fallback 模型鏈）**：不阻擋 BOOT，維持 M3 Pending，不插隊。
+5. **SA-183（REQ-183 tool search）**：PM 裁決 Deferred（見 handoff/SA-183-ruling-lead.md「PM 裁決」節；probe (iv)、moda 上游無法服務含 server tool 請求）；不進 BOOT 關鍵路徑、不派工。
+6. **SA-184（REQ-184 改名）已採用**：PM 2026-12-05 複驗 SA commit 33fe09e（修訂版）：OQ 全數已裁決並落入 REQ（AC-184-08 補 OMD_* 後備＋一次性警告、FR/NFR/變更紀錄／README 總表同步），與 PM 裁決一致，採用。M3。佇列：BOOT-4、D-018 之後、SA-185、SA-182 之前。backlog 已註明。
+7. **SA-185（REQ-185 Notification hook＋terminalSequence）已登錄**：commit 24f86f5，PM 裁決採用（OQ-1：v1＝permission_prompt＋idle_prompt（計時器於回合結束啟動、新輸入即清除）；OQ-2：v1 不納入 elicitation_*（ommd 無 MCP elicitation）；OQ-3：v1 不納入 auth_*（無互動登入流程）；OQ-4：固定秒數（~6s／~60s）不開設定鍵（對標 CC）；OQ-5：Rust regex 取代 JS RegExp、文件化差異；OQ-6：managed settings 沿用 REQ-167；OQ-7：title 選填）。M3；排序：SA-184 之後、SA-182 之前。backlog 已新增 SA-185 列。
+8. **整體佇列**：BOOT-4（最高優先）→ D-018（P0，進行中）→ SA-184 → SA-185 → SA-182 → SA-174 → SA-183（Deferred）。D-014／D-015／SA-175 之 PM 驗收與 BOOT 無依賴，可平行進行。
+9. INTEG-REPORTS 抽核結論見 handoff/INTEG-REPORTS-lead-pm.md PM Reply（四份驗收文件未受污染；SA-053 重新驗收待辦；SA-047 補驗既有待辦）；SA-183 裁決見 handoff/SA-183-ruling-lead.md。
+10. 本裁決不需使用者介入；BOOT-4 派工若受槽位／決策點阻塞，lead 直接回報即可。

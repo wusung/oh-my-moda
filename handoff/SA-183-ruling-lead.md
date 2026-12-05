@@ -59,3 +59,16 @@
 - 不重跑 probe（3 請求額度已用盡）；不需任何程式碼變更。
 
 **交 PM 裁決**：REQ-183 維持封鎖 vs 先行實作降級版；moda 上游故障是否登錄 incident／backlog；SA-183 兩道封鎖（REQ-005＋OQ-2）目前只剩 OQ-2 的 moda 外部依賴。
+
+## PM 裁決（2026-12-05，依 handoff/SA-183-oq2-probe-result.md）
+
+1. **REQ-183：改列 Deferred（延後），不實作降級版。**
+   - 理由：probe（3/3 請求額度已用盡）證實 moda 目前無法服務任何含 `tool_search_tool_*` 的請求——主上游 503（hosted vLLM 連線失敗）、fallback sglang 對 server tool 定義回 400（缺 `function` 欄位，litellm 未轉譯）、`tool_reference`／`defer_loading` 皆無法確認（分類 iv）。此時實作 FR-183-02(d) 探測＋降級＝交付一個上線後一律走降級路徑、功能不可用的功能，工時不小、收益延後，違反「不為無法驗收的規格付實作成本」。
+   - FR-183-02(d) 探測設計**保留**（它是唯一不依賴 moda 承諾的設計），待前置解除後再評估。
+   - **解除封鎖條件（任一，任務重排程前必須滿足）**：(a) moda 上游恢復後重跑同一 probe（3 請求上限）取得 200 且回應含預期結構；或 (b) moda／litellm 官方書面確認 server tool 轉發行為（或原生 `/v1/messages` 轉發）。
+   - 不重跑 probe（額度已盡）；不變更 REQ-005 前置關係（即使 OQ-2 解除，REQ-183 仍排在 REQ-005 MCP transport 之後）。
+   - SA 動作：REQ-183 修訂——OQ-2 標「已裁決（PM 2026-12-05）：Deferred，待 moda 上游恢復＋probe 200 或 moda/litellm 書面確認」；FR-183-09 beta 字樣改為 GA 語意（tool search 為 GA、無 beta 字串、不帶 anthropic-beta header）；變更紀錄補登；commit 後通知 PM。
+2. **moda 上游故障**：屬外部平台事件（moda 上游 vLLM 斷線＋litellm 未轉譯 Anthropic server tool），**不是 ommd 缺陷**，不登錄為 ommd backlog defect。請 lead 於 `docs/coordination/incidents.md` 記錄一筆（日期、影響：所有經 moda 的請求失敗，含 tool_search 類請求；probe 事實摘要：503／400／beta 無此字串（GA）；未請求重試額度）。不列入 BOOT 關鍵路徑。
+3. **SA-183 兩道封鎖現狀**：OQ-2 → 本次改列 Deferred（待 moda）；REQ-005 前置不變。佇列尾端維持（… SA-182 → SA-183(Deferred)）。
+4. 本裁決取代 handoff/SA-183-ruling-lead.md 中「OQ-2（PM+Lead 裁決不變：…（iv）無法確認 → 維持封鎖不排程）」之「維持封鎖」表述為「Deferred」；其餘（OQ-1／OQ-3／OQ-4／OQ-5、M4、排在 SA-182 之後、不得派工）不變。
+5. 本裁決不構成派工授權；REQ-183 維持「待 Lead 排程」且在 Deferred 狀態下不得派工。
