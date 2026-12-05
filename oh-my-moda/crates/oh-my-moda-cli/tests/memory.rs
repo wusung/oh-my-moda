@@ -24,8 +24,8 @@ fn test_memory_list() {
     cmd.arg("memory").arg("list").arg("--project").arg(temp_dir.path().to_str().unwrap());
     cmd.assert()
         .success()
-        .stdout(predicate::str::contains("test1: Test memory 1"))
-        .stdout(predicate::str::contains("test2: Test memory 2"));
+        .stdout(predicate::str::contains("- [test1](test1.md) — Test memory 1"))
+        .stdout(predicate::str::contains("- [test2](test2.md) — Test memory 2"));
 }
 
 #[test]

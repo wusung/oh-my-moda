@@ -52,8 +52,14 @@ pub struct MemoryFrontmatter {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub struct MemoryMetadata {
+    #[serde(rename = "node_type", default = "default_node_type")]
+    pub node_type: String,
     #[serde(rename = "type")]
     pub memory_type: String,
+}
+
+fn default_node_type() -> String {
+    "memory".to_string()
 }
 
 /// Validate memory file name (kebab-case)
@@ -104,6 +110,38 @@ pub fn list_memories(project: &str) -> Result<Vec<(String, String)>> {
     Ok(memories)
 }
 
+/// Path of the MEMORY.md index for a project.
+pub fn index_path(project: &str) -> PathBuf {
+    get_memory_dir(project).join("MEMORY.md")
+}
+
+/// Render the CC-compatible index line for one memory entry.
+fn index_line(name: &str, description: &str) -> String {
+    format!("- [{}]({}.md) — {}", name, name, description)
+}
+
+/// Output for `ommd memory list` (REQ-008 / FR-008-09, CC-aligned):
+/// - If a MEMORY.md index exists, print it verbatim (it is the CC `/memory`
+///   index; opens for editing without conversion).
+/// - Otherwise scan *.md files and print CC-format index lines.
+/// Returns an empty string when there is nothing to list.
+pub fn list_output(project: &str) -> Result<String> {
+    let index = index_path(project);
+    if index.exists() {
+        return fs::read_to_string(&index).context("Failed to read MEMORY.md");
+    }
+    let memories = list_memories(project)?;
+    if memories.is_empty() {
+        return Ok(String::new());
+    }
+    let mut out = String::new();
+    for (name, description) in &memories {
+        out.push_str(&index_line(name, description));
+        out.push('\n');
+    }
+    Ok(out)
+}
+
 /// Read a memory file
 pub fn read_memory(project: &str, name: &str) -> Result<String> {
     validate_memory_name(name)?;
@@ -130,6 +168,7 @@ pub fn write_memory(project: &str, name: &str, content: &str) -> Result<()> {
                 name: name.to_string(),
                 description: String::new(),
                 metadata: MemoryMetadata {
+                    node_type: default_node_type(),
                     memory_type: "reference".to_string(),
                 },
             })
@@ -138,6 +177,7 @@ pub fn write_memory(project: &str, name: &str, content: &str) -> Result<()> {
             name: name.to_string(),
             description: String::new(),
             metadata: MemoryMetadata {
+                node_type: default_node_type(),
                 memory_type: "reference".to_string(),
             },
         }
@@ -182,12 +222,11 @@ fn update_memory_index(project: &str, name: &str, description: &str) -> Result<(
     // Sort by name
     memories.sort_by(|a, b| a.0.cmp(&b.0));
 
-    // Write index
+    // Write index in CC MEMORY.md format: one `- [title](file.md) — description`
+    // line per entry, no header (matches Claude Code's auto-memory index).
     let mut file = File::create(&index_path)?;
-    writeln!(file, "# Project Memory Index")?;
-    writeln!(file, "")?;
     for (name, description) in memories {
-        writeln!(file, "- [{}]({}.md) — {}", name, name, description)?;
+        writeln!(file, "{}", index_line(&name, &description))?;
     }
     Ok(())
 }
@@ -203,6 +242,7 @@ fn extract_description(content: &str) -> Option<String> {
         name: String::new(),
         description: String::new(),
         metadata: MemoryMetadata {
+            node_type: default_node_type(),
             memory_type: "reference".to_string(),
         },
     });

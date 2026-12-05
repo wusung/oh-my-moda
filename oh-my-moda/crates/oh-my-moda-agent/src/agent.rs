@@ -258,10 +258,15 @@ impl Agent {
             })
         });
 
-        // Build system prompt from agent_type_block and system_prompt_append
+        // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
+        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
+        // creation) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
             system_parts.push(block);
+        }
+        if let Some(claude_md) = &self.claude_md_content {
+            system_parts.push(claude_md.clone());
         }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
@@ -301,11 +306,18 @@ impl Agent {
         result
     }
 
-    /// Load the CLAUDE.md file if it exists.
+    /// Load the CLAUDE.md hierarchy (REQ-008 / FR-008-01..08) once at session
+    /// creation. Missing files are skipped silently; unreadable layers emit a
+    /// one-line stderr warning (never containing file content) and loading
+    /// continues. Injection happens in `run()` as part of the system prompt.
     fn load_claude_md(&mut self) {
-        if let Ok(content) = std::fs::read_to_string("CLAUDE.md") {
-            self.claude_md_content = Some(content);
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
+        let injection = crate::claude_md::load_injection(&cwd, &home);
+        for warning in &injection.warnings {
+            eprintln!("{}", warning);
         }
+        self.claude_md_content = injection.block;
     }
 
 
@@ -378,6 +390,24 @@ mod tests {
     use oh_my_moda_model::traits::{Generation, Model};
     use std::pin::Pin;
 
+    /// Isolate HOME so a developer's real ~/.claude/CLAUDE.md never leaks into
+    /// these tests (REQ-008 injection happens at Agent::new time).
+    static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn isolated_home() -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "ommd-agent-test-home-{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn set_home(dir: &std::path::Path) {
+        // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
+        unsafe { std::env::set_var("HOME", dir) };
+    }
+
     struct CapturingModel {
         prompts: Arc<std::sync::Mutex<Vec<String>>>,
     }
@@ -410,6 +440,8 @@ mod tests {
 
     #[tokio::test]
     async fn agent_run_sends_system_prompt_as_first_message() {
+        let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_home(&isolated_home());
         let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let model = Arc::new(CapturingModel { prompts: prompts.clone() });
         let settings = Arc::new(Settings::default());
@@ -435,6 +467,8 @@ mod tests {
 
     #[tokio::test]
     async fn agent_run_without_system_prompt_sends_no_system_message() {
+        let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_home(&isolated_home());
         let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let model = Arc::new(CapturingModel { prompts: prompts.clone() });
         let settings = Arc::new(Settings::default());

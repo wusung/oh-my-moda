@@ -1025,12 +1025,11 @@ async fn async_main(args: Args) {
             };
             match memory_cmd {
                 MemoryCommand::List => {
-                    match oh_my_moda_cli::memory::list_memories(&project) {
-                        Ok(memories) => {
-                            for (name, description) in memories {
-                                println!("{}: {}", name, description);
-                            }
-                        }
+                    // REQ-008 / FR-008-09: print the CC-format MEMORY.md index
+                    // verbatim when present; otherwise CC-format lines derived
+                    // from the memory directory scan. Empty output when empty.
+                    match oh_my_moda_cli::memory::list_output(&project) {
+                        Ok(out) => print!("{}", out),
                         Err(e) => eprintln!("Error: {}", e),
                     }
                     return;
