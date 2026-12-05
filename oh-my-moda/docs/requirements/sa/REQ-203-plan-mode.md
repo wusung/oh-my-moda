@@ -1,0 +1,96 @@
+# Plan mode（計畫模式）完整語意：EnterPlanMode／ExitPlanMode／plan 檔案／審批切換
+
+# 功能說明
+
+Claude Code 的 plan mode 讓模型**先研究、後提案、經使用者核准才動手**：在 plan mode 中模型可讀檔、跑探索用 shell（唯讀放行或經 classifier 審視），但**不編輯來源碼**；計畫完成後呼叫 ExitPlanMode 呈上計畫與審批選項，使用者核准後 session 切換到對應權限模式才開始 edit。ommd 目前只有一個粗糙的「Plan」權限模式殼子，與 CC 行為相去甚遠：
+
+1. **plan mode 下所有工具都不執行**——`loop_.rs` 在 plan 模式對**每一個**工具呼叫（含 Read/Glob/Grep）都短路成 `Tool <name> execution planned (not executed due to plan mode)`（`crates/oh-my-moda-agent/src/loop_.rs:728-734` 與 `:956-964` 兩處）。模型連探索都無法進行，只能空想計畫。
+2. permission gate 雖有 Plan 分檔（唯讀→Allow、寫入→Prompt；`permission.rs` `decide_plan_mode` 測試），但被上述短路架空。
+3. **無 EnterPlanMode／ExitPlanMode 工具**（`permission_rules.rs` 的 KNOWN_TOOLS 名單收錄此二名稱供規則匹配，但 `crates/` 無任何實作）。
+4. **無 plan 檔案**（無 `plansDirectory`、無 `~/.claude/plans/` 等價、無 `~/.moda/plans/`）、無審批 UI、無「核准後切換權限模式」。
+5. `/plan` slash command 只印一行 `Permission mode would be set to: Plan`，**不改變任何設定**（`slash_commands.rs:241` 註解自承 `For now`）。
+6. 無 Shift+Tab 循環、`--permission-mode plan` 旗標（CC 有）；啟用途徑僅 settings `permissions.mode: "plan"`。
+7. 無 `plansDirectory`／`showClearContextOnPlanAccept`／`useAutoModeDuringPlan` 對應設定。
+8. REQ-002（2025 年初版）把 plan 描述為「acceptEdits 的變體」，與 CC 實際語意不符；REQ-002 FR-002-04／AC-002-06 由本 REQ 細化取代。
+
+【來源：CC permission-modes 文件（What happens in plan mode；Review and approve a plan；Set plan mode as the default；Shift+Tab 循環；`/plan`；approval 選項文字與 session 模式切換）、tools-reference（`EnterPlanMode`（No permission）、`ExitPlanMode`（Yes）列於工具表）、settings-reference 索引（`plansDirectory`「Choose where plan mode writes plan files」、`showClearContextOnPlanAccept`、`useAutoModeDuringPlan`），https://code.claude.com/docs/en/permission-modes、tools-reference、settings-reference（2026-12-06 讀取）；ommd 現況：上列程式碼錨點＋`settings.rs:318 PermissionMode` enum、`permission.rs` Plan 分支】
+
+CC 行為要點（2026-12-06 讀取）：
+1. 進入方式：`Shift+Tab` 循環（default → acceptEdits → plan；bypass/auto 插在 plan 之後）、`/plan` 單次前綴、`--permission-mode plan` 啟動、settings `permissions.defaultMode: "plan"`。
+2. plan mode 中：讀檔與探索性 shell 可執行（依可用性）：有 bypass 權限的互動終端→不 prompt；有 auto mode 且 `useAutoModeDuringPlan`（預設開）→ classifier 審 shell（critical-path 除外），核准即跑、駁回即擋；兩者皆無 → 非唯讀命令 prompt；**編輯一律擋下**（上述全不成立時例外：有 bypass 的互動終端）。
+3. 計畫就緒後 Claude 呈現審批選單：「Yes, and use auto mode」（auto 不可用時改顯示「Yes, auto-accept edits」；session 以 bypass 啟動時顯示「Yes, and switch to BYPASS PERMISSIONS…」）／「Yes, manually approve edits」／「No, keep planning」。
+4. **核准即切換權限模式**（auto／acceptEdits／manual／bypass 端視所選選項），之後正常編輯；再按 Shift+Tab 可回 plan。
+5. `Ctrl+G` 以預設編輯器開啟 plan 檔直接編輯；`showClearContextOnPlanAccept=true` 時選單多一個「核准並清空規劃上下文」選項。
+6. plan 檔位置：`~/.claude/plans/` 或 `plansDirectory` 設定值指定；plan 檔為 session 專屬且豁免 `.claude` 寫入保護。
+7. 核准 plan 會順帶為 session 生成標題（除非已命名）。
+8. `-p`／SDK／非互動：plan mode 的編輯封鎖**照常生效**。
+
+# 使用者故事
+
+作為使用者（或派工給 ommd 的 lead），我希望模型面對陌生程式庫先產出可審閱的修改計畫、經我核准後才動手，而不是上來就散改、或在只讀規劃時連檔案都讀不了；核准計畫本身就是「開始動手」的開關。
+
+# 功能需求 (FR)
+
+- **FR-203-01（plan 模式保留唯讀執行）**：修正 `loop_.rs` plan 分支：Read-only class 工具（Read／Glob／Grep／Fs 讀操作／唯讀 Bash，依既有 ToolClass 判定）**照常執行**；非唯讀工具不執行，回傳結構化 placeholder（例：`tool "edit" not executed: plan mode — present the plan via ExitPlanMode for approval`），引導模型走審批流。
+- **FR-203-02（EnterPlanMode 工具）**：新增內建工具 `EnterPlanMode`（無參數、無 side effect、免審批）：把 session 切入 plan mode，回傳 plan-mode 使用說明（可讀探索、不可編輯、完成後以 ExitPlanMode 提交）。已在 plan mode 時為冪等 no-op。
+- **FR-203-03（ExitPlanMode 工具）**：新增內建工具 `ExitPlanMode(plan: string)`：將 plan 以 markdown 寫入 `<plansDir>/<session-id>-<seq>.md`（預設 `~/.moda/plans/`，可由 settings `permissions.plansDirectory` 覆寫；目錄 0700、檔案 0600）；隨即呈現審批互動（TUI）：顯示 plan 摘要＋選項：①「核准並自動接受編輯」（→ AcceptEdits）②「核准並逐項核准」（→ Manual）③「繼續規劃」（不核准；把選項與使用者回饋作為 tool_result 回傳給模型）。bypass 可用時多一個 ①-bypass 變體（文案依 REQ-153 現有 bypass 旗標）。hook 可攔截 ExitPlanMode（matcher `ExitPlanMode`）。
+- **FR-203-04（核准＝模式切換）**：核准後 session permission mode 由 plan 切換為所選模式（FR-203-03 的 ①/②/bypass），立即生效並顯示一行確認；`Plan→X` 切換記入 session log；再次進入 plan 需重新 EnterPlanMode 或 `/plan`。
+- **FR-203-05（啟用途徑補齊）**：`/plan` slash command 真正切換 mode（開↔關），不再只印訊息；`--permission-mode plan`（或等價 `--permission-mode=plan`）CLI 旗標；settings `permissions.defaultMode: "plan"`（若 `defaultMode` 已支援 plan 字串則僅驗證可用）；互動模式 `Shift+Tab` 於 Manual→AcceptEdits→Plan 循環（Shift+Tab 實作若超出 TUI 現況，降為 OQ，不得擋其餘 FR）。
+- **FR-203-06（plan 檔豁免）**：當前 session 的 plan 檔為唯一允許在 plan mode 下寫入的路徑（即使其他路徑全部擋下），且不觸發 REQ-172 類保護路徑警告；`plansDirectory` 之外的寫入一律走 FR-203-01 的 placeholder。
+- **FR-203-07（非互動語義）**：`-p` 且 plan mode：編輯封鎖照常生效；模型輸出即計畫文字；ExitPlanMode 不彈 UI，其參數 `plan` 直接作為 `-p` 最終輸出印出（或以 `--output-format json` 包在結果 JSON 中），程序隨後結束——對齊「plan 審批只能在互動端完成」的 CC 語義。`-p` 預設不得因 plan mode 掛起等待輸入。
+- **FR-203-08（設定項）**：settings 新增 `permissions.plansDirectory`（string，預設 `~/.moda/plans`）；`showClearContextOnPlanAccept`（bool，預設 false；true 時審批選單增加「核准並清空上下文」選項，執行後清空對話歷史僅保留 plan）；`useAutoModeDuringPlan` 不適用（ommd 無 auto classifier）——於文件註明忽略。以上未知鍵維持現行「靜默忽略」並加文件說明（不 fail）。
+- **FR-203-09（模式狀態可觀測）**：status line / 啟動 banner / session log 顯示目前 permission mode（含 `plan`）；核准切換時印一行 `plan mode → acceptEdits`。
+- **FR-203-10（工具註冊與文件）**：EnterPlanMode／ExitPlanMode 註冊進互動與 `-p` 預設工具集（同 REQ-202 的註冊單一化）；`--help`／docs 列出 plan 模式行為與 `/plan`。
+
+# 非功能需求
+
+- NFR-203-01：plan 檔寫入失敗（磁碟滿／權限）時 ExitPlanMode 回傳錯誤給模型並**不**切換模式，不得靜默吞掉。
+- NFR-203-02：plan 模式下的唯讀判定沿用 permission gate 既有 ToolClass 判定，不新增平行判斷邏輯；新增工具時預設歸類為「需 placeholder」。
+- NFR-203-03：審批 UI 不得破壞 REQ-200 的渲染契約（spinner 停止、plan 全文渲染、選項可鍵盤選擇）；非 TTY 絕不輸出審批選單控制碼。
+- NFR-203-04：`cargo test --workspace` 全綠；新增：plan mode 唯讀放行＋寫入 placeholder 的整合測試、ExitPlanMode 核准後模式切換測試、plan 檔豁免測試、`-p` plan 輸出測試。
+- NFR-203-05：不引入新外部依賴；plansDirectory 處理沿用既有路徑展開工具（若有 `~` 展開則一致，否則文件註明不展開）。
+
+# 非目標（本 REQ 不做）
+
+- 不實作 auto mode classifier／`useAutoModeDuringPlan`（ommd 無 classifier；REQ-153 已明示 ommd auto ≠ CC auto）。
+- 不實作 EnterWorktree/ExitWorktree（已有 REQ-189）；不做 plan → 自動建 worktree。
+- 不複製 CC 審批選單的逐字文案；只對齊語義（核准／持續規劃／模式切換）。
+- 不處理「核准後 session 自動命名」（CC 會以 plan 生成 session 標題；ommd 可另立或併入 REQ-056，本 REQ 列 OQ）。
+- 不改 REQ-002 文本（由 lead／PM 決定是否回填 REQ-002 標注「由 REQ-203 細化」）。
+- 不新增 plan 的多模型協作、plan 版本歷史、plan diff（未來需求另立）。
+
+# 驗收條件（可測試）
+
+- AC-203-01：`settings.permissions.mode=plan` 下，Read/Glob/Grep 工具正常回傳結果（修正現況 loop_.rs 短路）；Write/Edit/Bash 非唯讀指令回傳 plan-placeholder、**檔案未被修改**（git status 乾淨）。
+- AC-203-02：互動 session 中 `/plan` 進入 plan mode（狀態行顯示 `plan`），再 `/plan` 退出回 Manual；非互動 `--print` 呼叫 ExitPlanMode 不阻塞、退出碼 0、stdout 含 plan 全文。
+- AC-203-03：模型在 plan 模式下呼叫 ExitPlanMode → TUI 顯示 plan 全文＋審批選項；選「核准並逐項核准」→ mode 變 Manual 且隨後 Edit 呼叫觸發逐次審批；選「繼續規劃」→ mode 維持 plan、模型收到「使用者要求繼續規劃：<回饋>」。
+- AC-203-04：審批核准後 `~/.moda/plans/`（或 plansDirectory 設定值）出現 plan 檔、權限 0600、內容為模型提交的 plan 原文；`plansDirectory` 指到唯讀目錄時 ExitPlanMode 失敗且 mode 不變、錯誤進 tool_result。
+- AC-203-05：plan 檔豁免——plan mode 下模型以 Write 寫 plan 檔路徑成功、寫同目錄其他檔案被 placeholder 擋下。
+- AC-203-06：`-p "規劃 X"`（settings mode=plan）→ 輸出為計畫文字、退出碼 0、不等待輸入、不寫任何來源檔。
+- AC-203-07：`Shift+Tab`（若實作，見 OQ-4）在 Manual→AcceptEdits→Plan 循環；否則 `--help`／docs 明示未支援。
+- AC-203-08：`cargo test --workspace` 全綠；`grep -n "plan" docs/usage.md`（或等效文件）列有 plan mode 使用說明與 REQ-203 連結。
+- AC-203-09（回歸）：非 plan 模式（manual/acceptEdits/auto/accept）下，工具執行路徑與 REQ-153 現行測試行為一致（既有 `decide_*` 測試全綠）。
+
+# 開放問題
+
+- **OQ-1【PM】** 本 REQ 與 REQ-002 的關係：建議 REQ-002 FR-002-04/AC-002-06 標註「語意由 REQ-203 細化」，不重寫 REQ-002。
+- **OQ-2【Lead】** ExitPlanMode 核准選項的呈現與鍵盤操作（沿用權限提示的 y/n 風格或專用選單）；`Ctrl+G` 編輯 plan 是否納入本批（建議否，列後續）。
+- **OQ-3【Lead】** ExitPlanMode 在 hook 系統的 matcher 名稱與 PreToolUse 契約（沿用 `ExitPlanMode` 工具名）。
+- **OQ-4【Lead】** `Shift+Tab` 循環：現行 TUI 若無 mode 狀態機則本批不做，僅做 `/plan` 與 settings（AC-203-07 兩案取一）。
+- **OQ-5【Lead】** plan 檔保留策略：與 transcript retention（REQ-176 cleanupPeriodDays）連動清除，或獨立保留？建議跟隨 retention。
+- **OQ-6【PM】** 核准後是否仿 CC 以 plan 生成 session 標題（依賴 REQ-056）？建議不做。
+- **OQ-7【PM】** `showClearContextOnPlanAccept` 是否值得現在做（涉及清空對話歷史的呈現）；建議列可選 FR、預設 false，實作與否由 lead 裁決。
+
+# 相依
+
+- REQ-002（permission modes，本 REQ 細化其 plan 語意）、REQ-153（permission gate／`permission_rules.rs`／ToolClass）、REQ-154（互動渲染）、REQ-200（工具呼叫呈現）、REQ-202（工具註冊單一化，本 REQ 新工具掛同一註冊點）、REQ-172（寫入保護／豁免語義參照）、REQ-176（retention，OQ-5）、REQ-056（session name，OQ-6）、REQ-189（EnterWorktree，互補不重疊）
+- 程式錨點：`crates/oh-my-moda-agent/src/loop_.rs:728`、`:956`（plan 短路，需改）；`crates/oh-my-moda-config/src/permission.rs`（`decide_plan_mode` 測試保留、行為保留）；`crates/oh-my-moda-agent/src/slash_commands.rs:238-249`（`/plan` 假切換，需改真切換）；`crates/oh-my-moda-config/src/settings.rs`（PermissionMode::Plan、plansDirectory）；`crates/oh-my-moda-config/src/permission_rules.rs`（KNOWN_TOOLS 已含 enter/exitplanmode）
+- 外部文件（2026-12-06 讀取）：permission-modes（plan mode 段、Shift+Tab、審批選項、`/plan`、plansDirectory 參照、保護路徑豁免）、tools-reference（EnterPlanMode／ExitPlanMode 列入工具表）、settings-reference（plansDirectory／showClearContextOnPlanAccept／useAutoModeDuringPlan 索引項）
+
+# 建議里程碑
+
+M2（建議與 REQ-202 agent loop 對齊同批或緊接其後：plan mode 是 FR-202 工作流的 natural checkpoint，且同改註冊點與 loop_.rs）。實際排程由 PM 決定。
+
+# 變更紀錄
+
+- 2026-12-06：初版。來源：CC permission-modes／tools-reference／settings-reference（2026-12-06 讀取）；ommd 現況自測（PermissionMode::Plan 列舉、loop_.rs 全工具短路、permission gate 唯讀放行被架空、/plan 假切換、無 plan 檔案／無 ExitPlanMode 實作）；修正 REQ-002 plan 語意過時描述。
