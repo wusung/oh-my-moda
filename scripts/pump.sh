@@ -51,7 +51,7 @@ while IFS=$'\t' read -r tab label; do
     unknown) push "swe-$label-unknown" 1800 "$LEAD" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
   esac
-done < <(jq -r '.result.tabs[]|select(.label|test("^swe-[0-9]+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
+done < <(jq -r '.result.tabs[]|select(.label|test("^swe-([0-9]+|ommd)$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；

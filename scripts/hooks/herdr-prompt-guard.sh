@@ -22,7 +22,7 @@ deny() {
 while read -r tab; do
   [ -n "$tab" ] || continue
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
-  [[ "$lbl" =~ ^swe-[0-9]+$ ]] || continue
+  [[ "$lbl" =~ ^swe-([0-9]+|ommd)$ ]] || continue
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
   case "$st" in
     done) ;;

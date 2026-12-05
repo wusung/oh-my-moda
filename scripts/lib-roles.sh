@@ -50,7 +50,7 @@ ommd_status() {
 status_of() { if is_ommd_pane "$1"; then ommd_status "$1"; else command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; fi; }
 
 role_count() { # role -> 目前 tab 數
-  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-[0-9]+\$" || echo 0
+  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-([0-9]+|ommd)\$" || echo 0
 }
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
@@ -87,7 +87,7 @@ release_received() {
 STAMP=$HOME/.local/state/oh-my-moda/deployed.json
 swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
   fdfind -t f --newer 2026-12-03 -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
-    | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-[0-9]+$)' | sort -u; }
+    | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
 last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
 is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
