@@ -2,8 +2,8 @@
 //! session name resolution) integration tests.
 //!
 //! `--name` must be rejected before any session-store write:
-//!   empty/whitespace or >128 chars -> exit 2, no store file created.
-//! 128 chars exactly -> accepted.
+//!   empty/whitespace or >300 chars -> exit 2, no store file created.
+//! 300 chars exactly -> accepted.
 
 use std::fs;
 use std::path::Path;
@@ -56,30 +56,30 @@ fn name_whitespace_rejected_exit_2_no_store_write() {
     assert_eq!(store_file_count(dir.path()), 0);
 }
 
-// NFR-056-02: 129-char --name is rejected with exit 2 and an error message
+// NFR-056-02: 301-char --name is rejected with exit 2 and an error message
 // containing the actual length and the limit; nothing is written to the store.
 #[test]
 fn name_too_long_rejected_exit_2_no_store_write() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440102";
-    let long_name = "a".repeat(129);
+    let long_name = "a".repeat(301);
 
     ommd(dir.path())
         .args(["--name", &long_name, "--session-id", uuid, "--print", "x"])
         .assert()
         .code(2)
-        .stderr(predicate::str::contains("129"))
-        .stderr(predicate::str::contains("128"));
+        .stderr(predicate::str::contains("301"))
+        .stderr(predicate::str::contains("300"));
 
     assert_eq!(store_file_count(dir.path()), 0);
 }
 
-// NFR-056-02: exactly 128 chars is accepted and persisted.
+// NFR-056-02: exactly 300 chars is accepted and persisted.
 #[test]
-fn name_128_chars_accepted() {
+fn name_300_chars_accepted() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440103";
-    let name = "b".repeat(128);
+    let name = "b".repeat(300);
 
     ommd(dir.path())
         .args(["--name", &name, "--session-id", uuid, "--print", "x"])
@@ -87,5 +87,5 @@ fn name_128_chars_accepted() {
         .success();
 
     let raw = fs::read_to_string(dir.path().join(format!("{}.json", uuid))).unwrap();
-    assert!(raw.contains(&name), "store should contain the 128-char name");
+    assert!(raw.contains(&name), "store should contain the 300-char name");
 }
