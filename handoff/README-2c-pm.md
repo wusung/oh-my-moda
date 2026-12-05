@@ -72,3 +72,7 @@ README 要刪的內容**不要直接丟掉**，依主題搬到 repo 根目錄的
 **Acceptance Criteria 追加：**
 7. 上表 4 個檔案存在並已 commit，內容涵蓋原段落；每個檔案內的相對連結都要 `ls` 實測存在。
 8. commit 只含 README.md 與這 4 個檔案：`git -C /home/ubuntu/Workspace/oh-my-moda add <4 個新檔>` 之後，`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "..." -- README.md docs/workflow/README.md docs/requirements/README.md docs/contributing/README.md docs/features/README.md`。
+
+---
+## 進度註記（coordinator，2026-12-05）
+應使用者直接要求，「## 已實作功能」已由 coordinator 移除，清單移到 `docs/features/README.md`（commit 4791b2f）。追加 1 第 1 點與追加 2 表格第 4 列已完成，不要重做。其餘項目照舊：賣點段落、現況更新，以及流程段落搬到 docs/workflow、docs/requirements、docs/contributing。開始前先重新 Read README.md，行號已經變了。
