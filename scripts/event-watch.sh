@@ -3,7 +3,7 @@
 # 不自己推任何人：只把「可能有下一步」的事件寫成 $COORD/.pump-trigger 的時間戳，由 coordinator-watch.sh 的
 # pump runner 去抖動後執行 pump.sh（事實核對才決定推誰）。
 #   herdr  ：events.subscribe（socket）——各角色 pane 的 agent 狀態變成 idle／done／blocked、tab 新增／關閉、pane 結束
-#   git/檔案：inotify——main／develop／任務分支移動（refs）、handoff/*.md 新增或改寫
+#   git/檔案：inotify——develop、任務分支（<TaskID>-…）、批次分支（batch-…）移動，handoff/*.md 新增或改寫（不看 main）
 # 用法：event-watch.sh herdr | event-watch.sh files（由 coordinator-watch.sh 以 keep 常駐，斷線即重啟）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
@@ -47,7 +47,10 @@ file_events() {
   while IFS= read -r f; do
     case "$f" in
       *.lock) ;;
-      "$ROOT"/.git/packed-refs|"$ROOT"/.git/refs/heads/*) trigger "git $(sed "s#$ROOT/.git/##" <<<"$f")" ;;
+      # 只看 develop 與任務／批次分支（使用者 2026-12-05）。main 每次 commit 都會動，不觸發；
+      # main 上的報告（docs/batches、acceptance、bootstrap）由寫入者轉為 idle 的 herdr 事件帶動推進器。
+      "$ROOT"/.git/refs/heads/develop|"$ROOT"/.git/refs/heads/batch-*) trigger "git $(sed "s#$ROOT/.git/##" <<<"$f")" ;;
+      "$ROOT"/.git/refs/heads/*) [[ "${f#$ROOT/.git/refs/heads/}" =~ ^[A-Z]+-[0-9]+[a-z]?- ]] && trigger "git $(sed "s#$ROOT/.git/##" <<<"$f")" ;;
       "$HANDOFF_DIR"/*.md) trigger "handoff $(basename "$f")" ;;
       *) ;;   # .git 下其他檔案（index、HEAD 等）不觸發
     esac

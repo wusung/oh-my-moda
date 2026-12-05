@@ -268,7 +268,7 @@ flowchart LR
 - **PM**: `wD:pW`（tab `wD:tS`）
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
-- **watchdog**（`scripts/coordinator-watch.sh` 常駐，2026-12-05 起事件觸發：herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（git refs、handoff）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
+- **watchdog**（`scripts/coordinator-watch.sh` 常駐，2026-12-05 起事件觸發：herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（develop／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
 - **boot-test**（非常駐，2026-12-05 使用者要求）：測自舉可行性與差距。lead 收到 release（整合 PASS、部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-test-start.sh` 開 tab；它用已部署的 ommd，在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器（規則 9）自動關 tab。同一部署 hash 不重測。失敗由 lead 判斷（§4.3 技術異常）。交接單 `handoff/BOOT-PROBE-boottest.md`。
 - test-N／qa-N：2026-12-03 起停用，不應存在。
 

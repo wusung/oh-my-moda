@@ -3,7 +3,7 @@
 # 2026-12-05 起改為事件觸發（使用者：「watchdog 改成 event trigger，先用 herdr 的作法」）：
 #   1. watch-files.sh        檔案事件推送（inotify；backlog→lead、REQ→pm 等固定路由）
 #   2. event-watch.sh herdr  herdr events.subscribe：agent 變 idle/done/blocked、tab 增減、pane 結束 → 觸發 pump
-#   3. event-watch.sh files  inotify：main／develop／分支 refs 移動、handoff/*.md 新增改寫 → 觸發 pump
+#   3. event-watch.sh files  inotify：develop、任務分支、batch-* 移動（不看 main）、handoff/*.md 新增改寫 → 觸發 pump
 #   4. pump runner           有觸發就去抖動 PUMP_DEBOUNCE 秒後執行 pump.sh（單一執行）；PUMP_FALLBACK 秒沒有事件也跑一次（時間型規則）
 #   5. quota-watch.sh        後端額度監看：402 中斷後恢復時通知所有 moda tab
 #   6. patrol.sh             安全網，每 PATROL_INTERVAL 秒（空殼 pane、blocked、上限、主 tree）
