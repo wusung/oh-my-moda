@@ -30,7 +30,7 @@ while IFS=$'\t' read -r tab label; do
     IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
     if [ "$stage" = done ]; then
       herdr tab close "$tab" >/dev/null 2>&1 && log patrol "$label $id 事實核對完工 → tab close" \
-        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 merge、已清理、platform 已收到 release，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
+        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 commit 並交合併單給 platform，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
     elif [ "$stage" = unknown ]; then
       herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）idle，狀態無法判定：$fact 請查明並處理。$NS" >/dev/null 2>&1 && log patrol "$label $id unknown → 通知 lead"
     else
