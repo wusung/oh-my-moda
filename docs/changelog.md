@@ -1,3 +1,6 @@
+## 2026-12-05 BATCH-20261205-2316（未部署：INTEGRATE FAIL，main 合入衝突，交 lead 處理）
+- SA-184: ommd 設定環境變數改為 `OMMD_*` 前綴（`OMD_*`／`ANTHROPIC_*` 後備仍可用並一次性警告）；本批次已合入 develop 但**未部署**——main 合入 develop 快照時 `docs/changelog.md`、`oh-my-moda/docs/requirements/backlog.md` 衝突，待 lead 派工修正後重跑整合。部署前使用者無法使用新變數。
+
 ## 2026-12-05 BATCH-20261205-2238（無新部署：INTEGRATE SKIP，develop 無新程式碼）
 - BOOT-4: 無使用者可見變化（no-op 四驗；已於 BATCH-20261205-2156 出貨）。
 - SA-184: 未通過驗收（`sa184_ommd_naming` 別名解析測試失敗），未合入、未部署；修正後再議。
