@@ -2,10 +2,11 @@
 //! pre-typed input handling. Driven under a real pty so the terminal
 //! properties (TTY, ECHO handling) are the real thing, not a pipe.
 //!
-//! The pty harness is implemented with libc directly: the slave's ECHO flag
-//! is disabled *before* the child execs, so bytes written by the test are
-//! deterministically "pre-typed" (the kernel never echoes them). This makes
-//! the exactly-once echo assertions deterministic regardless of scheduling.
+//! The pty harness is implemented with libc directly. The slave's ECHO flag
+//! is left at its default (enabled), matching interactive sessions: typed
+//! bytes are kernel-echoed as they arrive, and the app never re-prints a
+//! submitted line (D-018). Echo assertions below therefore see the kernel
+//! echo only.
 //!
 //! Model traffic goes to a local mock Anthropic Messages endpoint on
 //! 127.0.0.1. HOME / OMD_SESSIONS_DIR are isolated per test.
@@ -112,9 +113,9 @@ struct PtyRun {
     text: String,
 }
 
-/// Spawn `ommd <args>` attached to a fresh pty with ECHO disabled before the
-/// child execs (true "pre-typed" conditions), write `input` immediately, and
-/// collect output until the child exits or the deadline passes.
+/// Spawn `ommd <args>` attached to a fresh pty (default termios, ECHO on),
+/// write `input` immediately, and collect output until the child exits or
+/// the deadline passes.
 fn run_under_pty(
     tag: &str,
     args: &[&str],
@@ -145,13 +146,6 @@ fn run_under_pty(
         assert!(!slave_name.is_null());
         let slave = libc::open(slave_name, libc::O_RDWR | libc::O_NOCTTY);
         assert!(slave >= 0, "open pty slave failed");
-
-        // Pre-disable ECHO so bytes written by this test are never
-        // kernel-echoed, regardless of child startup timing.
-        let mut termios: libc::termios = std::mem::zeroed();
-        assert_eq!(libc::tcgetattr(slave, &mut termios), 0);
-        termios.c_lflag &= !(libc::ECHO);
-        assert_eq!(libc::tcsetattr(slave, libc::TCSANOW, &termios), 0);
 
         let pid = libc::fork();
         assert!(pid >= 0, "fork failed");
@@ -337,13 +331,16 @@ fn ac154_multi_line_pretype_in_order() {
         b"2+3=?\n2+3=?\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    assert_eq!(run.text.matches("2+3=?").count(), 2, "each pre-typed line echoed exactly once:\n{}", run.text);
+    assert_eq!(run.text.matches("2+3=?").count(), 2, "each pre-typed line echoed exactly once (kernel echo, D-018):\n{}", run.text);
     assert_eq!(run.text.matches("assistant").count(), 2, "two answers expected:\n{}", run.text);
     assert_eq!(bodies.lock().unwrap().len(), 2);
-    // The second echo must come after the first assistant block.
+    // D-018: with kernel echo on, pre-typed lines are echoed at type time,
+    // i.e. before the first answer; they must still arrive in order.
+    let first_echo = run.text.find("2+3=?").unwrap();
     let first_marker = run.text.find("assistant").unwrap();
-    let second_echo = run.text.rfind("2+3=?").unwrap();
-    assert!(second_echo > first_marker, "second line must be submitted after the first answer:\n{}", run.text);
+    assert!(first_echo < first_marker, "kernel echo happens at type time:\n{}", run.text);
+    let body_texts: Vec<String> = bodies.lock().unwrap().iter().map(|b| b.to_string()).collect();
+    assert!(body_texts.iter().all(|b| b.contains("2+3=?")), "both model calls must carry the pre-typed line");
 }
 
 #[test]

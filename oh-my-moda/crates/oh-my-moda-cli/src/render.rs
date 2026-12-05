@@ -4,12 +4,15 @@
 //! (REQ-154). No TUI framework; plain text plus optional ANSI SGR.
 //!
 //! Behaviour contract:
-//! - User echo keeps the `> ` prefix (OQ-1 / FR-154-02). When stdin is a TTY
-//!   the terminal is put into no-ECHO mode for the whole session and every
-//!   submitted line is echoed exactly once by [`echo_input_line`], after the
-//!   prompt. Pre-typed lines therefore never echo before the prompt and are
-//!   never echoed twice (FR-154-04/05). Non-TTY stdin: no prompt, no echo,
-//!   assistant text only (FR-154-12).
+//! - User echo keeps the `> ` prefix (OQ-1 / FR-154-02). Stdin ICANON/ECHO
+//!   are left enabled for the whole session (D-018): the line discipline
+//!   echoes each typed character as it is received and handles erase
+//!   (backspace) itself, so typed input is visible per keystroke and
+//!   editable before Enter. Lines typed ahead of the prompt are kernel-echoed
+//!   at type time and are never re-printed by the application
+//!   (FR-154-04/05, as ruled in D-018: the whole-session ECHO-off design of
+//!   SA-154 is void). Non-TTY stdin: no prompt, no echo, assistant text
+//!   only (FR-154-12).
 //! - Assistant answers are wrapped in a blank line, a literal `assistant`
 //!   marker line, the answer, and a trailing blank line (FR-154-01/02).
 //!   The marker is a fixed, greppable ASCII string.
@@ -19,9 +22,7 @@
 //! - Pre-typed input is capped at [`PRETYPE_BUFFER_MAX`] bytes; excess is
 //!   truncated with a one-line warning (NFR-154-04).
 
-use std::io::{self, IsTerminal, Write};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
+use std::io::{self, IsTerminal};
 
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
@@ -46,9 +47,8 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Interactive rendering (prompt, markers, manual echo) applies only when
-/// stdin is a TTY. Non-TTY stdin keeps the legacy pipe-friendly behaviour
-/// (FR-154-12).
+/// Interactive rendering (prompt, markers) applies only when stdin is a
+/// TTY. Non-TTY stdin keeps the legacy pipe-friendly behaviour (FR-154-12).
 pub fn interactive() -> bool {
     io::stdin().is_terminal()
 }
@@ -63,12 +63,17 @@ pub fn prompt(name: Option<&str>) -> String {
     tint("32", &p)
 }
 
-/// Print the assistant block opener: one blank line, then the marker line
-/// (FR-154-01/02). No-op when stdin is not a TTY (FR-154-12).
+/// Print the assistant block opener: terminate the pending prompt line,
+/// one blank line, then the marker line (FR-154-01/02). No-op when stdin
+/// is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
+/// (kernel echo leaves the cursor at line start, but the prompt itself is
+/// printed without a trailing newline); the second is the FR-154-01
+/// separator blank line.
 pub fn assistant_begin() {
     if !interactive() {
         return;
     }
+    println!();
     println!();
     println!("{}", tint("36", ASSISTANT_MARKER));
 }
@@ -80,130 +85,6 @@ pub fn assistant_end() {
         return;
     }
     println!();
-}
-
-/// Echo a submitted input line exactly once, immediately after the prompt
-/// was printed (FR-154-04/05). The line keeps its trailing newline. No-op
-/// when stdin is not a TTY. Callers that run before/after the interactive
-/// loop (e.g. the session picker) should check [`stdin_echo_suspended`]
-/// first and call this only then.
-pub fn echo_input_line(line: &str) {
-    if !interactive() {
-        return;
-    }
-    print!("{line}");
-    let _ = io::stdout().flush();
-}
-
-/// True when stdin is a TTY whose ECHO flag is currently cleared (set by
-/// [`EchoGuard::suspend`]). Secondary input paths (session picker, permission
-/// prompt) use this to decide whether they must echo the line themselves.
-pub fn stdin_echo_suspended() -> bool {
-    if !interactive() {
-        return false;
-    }
-    let mut t: libc::termios = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-    rc == 0 && (t.c_lflag & libc::ECHO) == 0
-}
-
-/// termios saved by the (at most one) active guard, for the atexit backstop.
-static SAVED_TERMIOS: Mutex<Option<libc::termios>> = Mutex::new(None);
-static SUSPENDED: AtomicBool = AtomicBool::new(false);
-static ATEXIT_REGISTERED: AtomicBool = AtomicBool::new(false);
-
-/// True while an [`EchoGuard`] has disabled ECHO on stdin.
-pub fn echo_suspended() -> bool {
-    SUSPENDED.load(Ordering::Relaxed)
-}
-
-/// Backstop for paths that leave the process without dropping the guard
-/// (e.g. `std::process::exit`): restore ECHO so the user's shell is not
-/// left in no-echo mode.
-extern "C" fn restore_echo_on_exit() {
-    if let Ok(mut saved) = SAVED_TERMIOS.lock() {
-        if let Some(t) = saved.take() {
-            unsafe {
-                libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &t);
-            }
-        }
-    }
-}
-
-/// RAII guard that removes the terminal ECHO flag on stdin (leaving ICANON
-/// and ISIG untouched, so `^C` still raises SIGINT and canonical line
-/// editing keeps working; only echo is suppressed). Dropping restores the
-/// original termios. A signal handler for SIGINT/SIGTERM/SIGHUP and an
-/// `atexit` hook re-enable ECHO on exit paths that bypass Drop, so the
-/// user's shell is not left in no-echo mode.
-pub struct EchoGuard {
-    saved: Option<libc::termios>,
-}
-
-impl EchoGuard {
-    /// Suspend ECHO on stdin if it is a terminal. On any failure the guard
-    /// is inert (kernel echo stays on) and a warning is printed.
-    pub fn suspend() -> Self {
-        let mut saved: libc::termios = unsafe { std::mem::zeroed() };
-        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut saved) };
-        if rc != 0 {
-            return Self { saved: None };
-        }
-        let mut raw = saved;
-        raw.c_lflag &= !libc::ECHO;
-        let rc = unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &raw) };
-        if rc != 0 {
-            eprintln!("ommd: warning: could not disable terminal echo; input may echo twice");
-            return Self { saved: None };
-        }
-        install_signal_handlers();
-        if let Ok(mut saved_slot) = SAVED_TERMIOS.lock() {
-            *saved_slot = Some(saved);
-        }
-        if !ATEXIT_REGISTERED.swap(true, Ordering::SeqCst) {
-            unsafe {
-                libc::atexit(restore_echo_on_exit);
-            }
-        }
-        SUSPENDED.store(true, Ordering::Relaxed);
-        Self { saved: Some(saved) }
-    }
-
-}
-
-impl Drop for EchoGuard {
-    fn drop(&mut self) {
-        if let Some(saved) = self.saved.take() {
-            unsafe {
-                libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &saved);
-            }
-            if let Ok(mut slot) = SAVED_TERMIOS.lock() {
-                *slot = None;
-            }
-            SUSPENDED.store(false, Ordering::Relaxed);
-        }
-    }
-}
-
-extern "C" fn restore_echo_and_die(sig: libc::c_int) {
-    // Re-enable ECHO so the parent shell is not left in no-echo mode, then
-    // exit with the conventional 128+sig code. Only async-signal-safe calls.
-    unsafe {
-        let mut t: libc::termios = std::mem::zeroed();
-        if libc::tcgetattr(libc::STDIN_FILENO, &mut t) == 0 {
-            t.c_lflag |= libc::ECHO;
-            libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &t);
-        }
-        libc::_exit(128 + sig);
-    }
-}
-
-fn install_signal_handlers() {
-    unsafe {
-        libc::signal(libc::SIGINT, restore_echo_and_die as libc::sighandler_t);
-        libc::signal(libc::SIGTERM, restore_echo_and_die as libc::sighandler_t);
-        libc::signal(libc::SIGHUP, restore_echo_and_die as libc::sighandler_t);
-    }
 }
 
 /// Pre-type budget (NFR-154-04). Input is consumed line by line and never
