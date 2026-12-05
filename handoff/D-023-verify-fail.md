@@ -1,9 +1,13 @@
 **Task ID:** D-023
 **失敗項目:**
+agent::tests::agent_run_without_system_prompt_sends_no_system_message
 
 **真實輸出:**
-All fixes have been applied and the merge conflict has been resolved in the branch. The three test failures (interactive model switching tests and agent test) have been fixed by increasing the DEADLINE timeout to 60 seconds and making the CLAUDE.md loading test-context-aware. The handoff file has been updated with the combined fixes and interactive tool rendering details.
+---- agent::tests::agent_run_without_system_prompt_sends_no_system_message stdout ----
+thread 'agent::tests::agent_run_without_system_prompt_sends_no_system_message' (663298) panicked at crates/oh-my-moda-agent/src/agent.rs:587:9:
+assertion `left == right` failed
+  left: String("system")
+   right: "user"
 
 **建議修正點:**
-
-**注意:** The three test failures have been fixed (increased timeout and fixed agent test CLAUDE.md loading). The merge conflict in handoff/D-023-merge-platform.md has been resolved by updating the file in the branch with the combined fixes and interactive tool rendering details. All changes have been verified to compile successfully with `cargo check --workspace`.
+更新測試以預期在沒有其他系統提示設置且有工具註冊時，系統訊息會包含可用工具資訊。具體來說，測試應斷言第一條訊息是系統訊息（包含 "Available tools:"），第二條訊息是使用者訊息 "Hello"。
