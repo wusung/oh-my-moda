@@ -30,3 +30,10 @@
 - 本批次重複合併單：merge 結果 `Already up to date.`（develop 自 `2e44922` 起已含 `4d25ed6`）；無新增程式碼增量。
 - 全套測試 516 passed / 0 failed（同批次 D-018 修正後狀態）。
 - 結論維持 PASS；worktree／分支繼續保留（PM 驗收完成前不刪）。
+
+## BATCH-20261205-2233 補記（2026-12-05）
+
+- 本批次再次收到同一張合併單（no-op 三驗）：merge `Already up to date.`；程式碼增量 0。
+- 全套測試 516 passed / 0 failed / 52 suites（`env -u ANTHROPIC_*`，exit 0）。
+- 結論維持 PASS；worktree／分支繼續保留（PM 驗收完成前不刪）。
+- 部署預期：develop 無新程式碼 → `integrate.sh` 輸出 `INTEGRATE SKIP develop 沒有新的程式碼`，本輪不產生新部署。
