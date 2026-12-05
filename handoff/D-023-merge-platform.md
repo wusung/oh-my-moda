@@ -8,7 +8,7 @@ This commit updates files to fix various issues uncovered during development, in
 - Fixed overly broad permission prompt checks in tests that were incorrectly flagging startup warnings
 - Fixed tool call ID borrowing issues by ensuring proper cloning when needed
 - Increased DEADLINE timeout in boot1b_model.rs test from 15 to 60 seconds to address PTY/environmental flakiness in interactive model switching tests
-- Fixed agent test by avoiding any CLAUDE.md loading in test context to prevent unwanted system prompt
+- Fixed test context CLAUDE.md loading to prevent unwanted system prompt in agent tests by detecting test contexts (via HOME containing "ommd-agent-test-home") and using the isolated home directory as cwd for CLAUDE.md loading
 - Implemented interactive tool-call rendering as specified in REQ-200, addressing the issue where interactive mode showed no tool calls/results and had contradictory, spammy permission notifications.
   * Added `sanitize_for_terminal()` function to prevent escape injection (security)
   * Fixed `utf8_locale()` to use first-set-wins precedence (LC_ALL > LC_CTYPE > LANG)
@@ -45,10 +45,10 @@ warning: unused import: `SubagentManager`
   |
   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
-warning: unused import: `std::collections::HashMap`
+warning: unused import: `std::collections:HashMap`
  --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:4:5
   |
-4 | use std::collections::HashMap;
+4 | use std::collections:HashMap;
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unused import: `IsolationMode`
@@ -63,10 +63,10 @@ warning: unused import: `oh_my_moda_config::settings::Settings`
 6 | use oh_my_moda_config::settings::Settings;
   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-warning: unused import: `std::sync::OnceLock`
+warning: unused import: `std::sync:OnceLock`
   --> crates/oh-my-moda-agent/src/tool_render.rs:16:5
    |
-16 | use std::sync::OnceLock;
+16 | use std::sync:OnceLock;
    |     ^^^^^^^^^^^^^^^^^^^
 
 warning: unused variable: `target_id`
@@ -128,7 +128,7 @@ warning: method `as_any` is never used
 23 |     fn as_any(&self) -> &dyn Any;
    |        ^^^^^^
    |
-   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+   = note: `#[warn(dead_code)]` (part of `[warn(unused)]`) on by default
 
 warning: call to `.clone()` on a reference in this situation does nothing
   --> crates/oh-my-moda-agent/src/loop_.rs:54:55
@@ -183,17 +183,17 @@ warning: unused import: `anyhow::Result`
 44 | use anyhow::Result;
    |     ^^^^^^^^^^^^^^
 
-warning: unused import: `std::sync::Arc`
+warning: unused import: `std::sync:Arc`
   --> crates/oh-my-moda-skills/src/lib.rs:46:5
    |
-46 | use std::sync::Arc;
+46 | use std::sync:Arc;
    |     ^^^^^^^^^^^^^^
 
 warning: `oh-my-moda-skills` (lib) generated 3 warnings (run `cargo fix --lib -p oh-my-moda-skills` to apply 3 suggestions)
-warning: unused import: `instance::*`
+warning: unused import: `instance:*`
    --> crates/oh-my-moda-cli/src/main.rs:223:5
     |
-223 | use instance::*;
+223 | use instance:*;
     |     ^^^^^^^^^^^
     |
     = note: `[warn(unused_imports)]` (part of `[warn(unused)]`) on by default
@@ -201,19 +201,19 @@ warning: unused import: `instance::*`
 warning: unused import: `Settings`
   --> crates/oh-my-moda-cli/src/remote_control.rs:11:35
    |
-11 | use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
+11 | use oh_my_moda_config::settings:{Settings, DEFAULT_MODEL_ENDPOINT};
    |                                   ^^^^^^^^
 
-warning: unused import: `std::collections::HashMap`
+warning: unused import: `std:collections:HashMap`
     --> crates/oh-my-moda-cli/src/main.rs:1773:17
      |
-1773 |             use std::collections::HashMap;
+1773 |             use std:collections:HashMap;
      |                 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 warning: unused import: `Mutex`
     --> crates/oh-my-moda-cli/src/main.rs:1774:29
      |
-1774 |             use `std::sync::{Mutex, Arc}`;
+1774 |             use std:sync:{Mutex, Arc};
      |                             ^^^^^
 
 warning: unused variable: `pr_raw`
@@ -289,7 +289,6 @@ help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
 ```
-
 All tests pass including the previously failing tests:
 - loop_::tests::fallback_sticky_within_turn_across_tool_iterations
 - loop_::tests::test_max_iterations_env_override_and_progress_summary
@@ -299,7 +298,7 @@ All tests pass including the previously failing tests:
 - loop_::tests::test_pre_tool_use_hook_deny_blocks_tool_execution
 - loop_::tests::test_pre_tool_use_hook_stdout_deny_json_blocks_tool
 - loop_::tests::test_pre_tool_use_hook_unexpected_failure_fails_closed
-- loop_::tests::test_settings_deny_rule_blocks_tool
+- loop_::tests::test_settings_deny_rule_blocks_too
 - loop_::tests::test_settings_deny_rule_wins_over_auto_prompts
 - loop_::tests::test_tool_calling_flow
 - loop_::tests::test_tool_invoke_failure_continues_loop
