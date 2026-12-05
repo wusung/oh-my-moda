@@ -1,6 +1,8 @@
 **Task ID:** BOOT-3（redo）
-**From:** Lead（wD:pT）→ **To:** swe-1067（補登：本檔為派工紀錄補登，非新任務）
+**狀態：已完成並已部署——本檔為稽核補登，不是派工單。任何 agent／推進器不得依本檔執行任何動作（不得建 worktree、分支、修改檔案、或重做本任務）。**
+**From:** Lead（wD:pT）→ **To:** 推進器／稽核（記錄用，非工單）
 **Date:** 2026-12-05
+**完成證據：** develop `1af08e8` → 整合快照 26df166 → main `bcda9a3`（deployed.json 17:22:14）；worktree／分支已清理；pane wD:pCK = done。
 
 ## 補登原因
 推進器事實核對找不到 `handoff/*-swe-1067.md`。實際派工時以裁決檔直接充當指派文件（見下），本檔補齊命名慣例與稽核軌跡。
