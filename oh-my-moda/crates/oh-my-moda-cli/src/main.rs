@@ -727,7 +727,7 @@ fn resolve_mcp_config(args: &Args) -> McpConfig {
 /// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
 fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
-    for line in report.warning_lines() {
+    for line in report.warning_lines_once() {
         eprintln!("{line}");
     }
     let mut settings = report.settings;

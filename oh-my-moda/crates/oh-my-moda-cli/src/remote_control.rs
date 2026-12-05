@@ -130,7 +130,7 @@ async fn handle_connection(
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let report = oh_my_moda_config::settings::Settings::load_with_report(false);
-    for line in report.warning_lines() {
+    for line in report.warning_lines_once() {
         eprintln!("{line}");
     }
     let settings = Arc::new(report.settings);
