@@ -6,6 +6,11 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::permission_rules::{
+    check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
+    PermissionRuleIssue, RuleList,
+};
+
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
 
@@ -240,58 +245,96 @@ impl Settings {
     ///
     /// Outside safe mode this is identical to [`Settings::load`].
     pub fn load_with_safe_mode(safe_mode: bool) -> Result<Self> {
-        if safe_mode {
-            return Ok(Self::default());
-        }
-        Self::load()
+        Ok(Self::load_with_report(safe_mode).settings)
     }
 
     /// Load settings from the standard locations.
     ///
-    /// The locations are, in order of precedence:
-    ///   1. $OMD_SETTINGS_FILE (if set)
-    ///   2. ./ommd.json or ./ommd.yaml (or ./ommd.yml)
-    ///   3. ./.claude/settings.json or ./.claude/settings.yaml
-    ///   4. ~/.claude/settings.json or ~/.claude/settings.yaml
-    ///
-    /// If no file is found, returns the default settings.
+    /// Same resolution as [`Settings::load_with_report`], discarding the
+    /// permission-rule report. Prefer `load_with_report` when startup
+    /// warnings are needed (the CLI uses it to emit them).
     pub fn load() -> Result<Self> {
-        // 1. Check environment variable OMD_SETTINGS_FILE
-        if let Ok(file) = env::var("OMD_SETTINGS_FILE") {
-            if !file.is_empty() {
-                if let Ok(settings) = Self::from_file(&file) {
-                    return Ok(settings);
+        Ok(Self::load_with_report(false).settings)
+    }
+
+    /// Load settings and report invalid permission rules (SA-125 / REQ-116).
+    ///
+    /// Sources, in order of precedence (single-file semantics preserved from
+    /// the original implementation — the first readable file wins for
+    /// non-permission keys):
+    ///   1. managed settings: `$OMD_MANAGED_SETTINGS_FILE`, else
+    ///      `/etc/oh-my-moda/managed-settings.json` (if present). Managed
+    ///      rules are merged ahead of the user/project file's rules
+    ///      (managed precedence) and are read-only for this process.
+    ///   2. $OMD_SETTINGS_FILE (if set)
+    ///   3. ./ommd.json or ./ommd.yaml (or ./ommd.yml)
+    ///   4. ./.claude/settings.json or ./.claude/settings.yaml
+    ///   5. ~/.claude/settings.json or ~/.claude/settings.yaml
+    ///
+    /// Invalid rules (see `permission_rules::check_rule`) are dropped from
+    /// the effective `permissions.allow`/`deny` lists and reported via
+    /// [`SettingsReport::issues`]; they are never silently kept and never
+    /// block startup (FR-116-04/05/06).
+    pub fn load_with_report(safe_mode: bool) -> SettingsReport {
+        if safe_mode {
+            return SettingsReport {
+                settings: Self::default(),
+                issues: Vec::new(),
+                warnings: Vec::new(),
+                sources: Vec::new(),
+            };
+        }
+
+        let mut warnings = Vec::new();
+        let mut sources: Vec<SettingsSource> = Vec::new();
+
+        // 1. Managed settings (read-only layer, managed precedence for rules).
+        let mut managed: Option<(String, PathBuf, Settings)> = None;
+        if let Some((layer, path)) = resolve_managed_settings() {
+            match Self::from_file(&path) {
+                Ok(s) => {
+                    sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
+                    managed = Some((layer, path, s));
+                }
+                Err(e) => {
+                    warnings.push(format!(
+                        "managed settings 無法載入，已略過（啟動不中斷）：{}：{e:#}",
+                        path.display()
+                    ));
                 }
             }
         }
 
-        // 2. Check local ommd.json/ommd.yaml in current directory
-        for file in &["ommd.json", "ommd.yaml", "ommd.yml"] {
-            if let Ok(settings) = Self::from_file(file) {
-                return Ok(settings);
+        // 2-5. User/project file (first readable wins, as before).
+        if let Ok(f) = env::var("OMD_SETTINGS_FILE") {
+            if !f.is_empty() && !Path::new(&f).exists() {
+                warnings.push(format!("OMD_SETTINGS_FILE 指向的檔案不存在，已略過：{f}"));
             }
         }
-
-        // 3. Check .claude directory in current directory
-        for file in &[".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
-            if let Ok(settings) = Self::from_file(file) {
-                return Ok(settings);
+        let mut file_layer: Option<(String, PathBuf, Settings)> = None;
+        for (layer, path) in candidate_settings_paths() {
+            if !path.exists() {
+                continue;
             }
-        }
-
-        // 4. Check ~/.claude directory
-        if let Some(home) = home_dir() {
-            let claude_dir = home.join(".claude");
-            for file in &["settings.json", "settings.yaml", "settings.yml"] {
-                let path = claude_dir.join(file);
-                if let Ok(settings) = Self::from_file(&path) {
-                    return Ok(settings);
+            match Self::from_file(&path) {
+                Ok(s) => {
+                    sources.push(SettingsSource { layer: layer.clone(), path: path.clone() });
+                    file_layer = Some((layer, path, s));
+                    break;
+                }
+                Err(e) => {
+                    // Preserve the historical fall-through behaviour, but say so.
+                    warnings.push(format!(
+                        "settings 檔無法解析，已略過：{}：{e:#}",
+                        path.display()
+                    ));
                 }
             }
         }
 
-        // If none found, return default
-        Ok(Self::default())
+        let (settings, issues) = merge_and_validate(managed, file_layer);
+
+        SettingsReport { settings, issues, warnings, sources }
     }
 
     fn from_file<P: AsRef<Path>>(path: P) -> Result<Self> {
@@ -360,12 +403,191 @@ impl Settings {
     }
 }
 
+/// 合併 managed 與 user/project 層並驗證規則（純函式，供測試）。
+/// managed 規則排在前面（managed 優先）；無效規則從有效清單中剔除並回報。
+fn merge_and_validate(
+    managed: Option<(String, PathBuf, Settings)>,
+    file_layer: Option<(String, PathBuf, Settings)>,
+) -> (Settings, Vec<PermissionRuleIssue>) {
+    let mut settings = match (&file_layer, &managed) {
+        (Some((_, _, f)), Some((_, _, m))) => {
+            let mut s = f.clone();
+            s.permissions.allow = [m.permissions.allow.clone(), f.permissions.allow.clone()].concat();
+            s.permissions.deny = [m.permissions.deny.clone(), f.permissions.deny.clone()].concat();
+            s
+        }
+        (Some((_, _, f)), None) => f.clone(),
+        (None, Some((_, _, m))) => m.clone(),
+        (None, None) => Settings::default(),
+    };
+
+    let mut issues = Vec::new();
+    let mut valid_allow = Vec::new();
+    let mut valid_deny = Vec::new();
+    for (layer, path, s) in managed.iter().chain(file_layer.iter()) {
+        let src = path.display().to_string();
+        let (ok, mut bad) = partition_rules(&s.permissions.allow, RuleList::Allow, layer, &src);
+        valid_allow.extend(ok);
+        issues.append(&mut bad);
+        let (ok, mut bad) = partition_rules(&s.permissions.deny, RuleList::Deny, layer, &src);
+        valid_deny.extend(ok);
+        issues.append(&mut bad);
+    }
+    settings.permissions.allow = valid_allow;
+    settings.permissions.deny = valid_deny;
+    (settings, issues)
+}
+
+/// 來源設定檔（用於警告與 `/permissions` 顯示）。
+#[derive(Debug, Clone)]
+pub struct SettingsSource {
+    /// "managed" | "user" | "project" | "custom"
+    pub layer: String,
+    pub path: PathBuf,
+}
+
+/// `load_with_report` 的回傳值：settings 本體加上規則驗證報告。
+#[derive(Debug)]
+pub struct SettingsReport {
+    pub settings: Settings,
+    /// 被略過的無效規則（FR-116-04/05）。
+    pub issues: Vec<PermissionRuleIssue>,
+    /// 非規則性警告（例如 managed 檔無法解析）。
+    pub warnings: Vec<String>,
+    /// 實際讀取的 settings 檔案（layer 標籤 + 路徑）。
+    pub sources: Vec<SettingsSource>,
+}
+
+impl SettingsReport {
+    /// 逐筆 warning 行（stderr 用）。
+    pub fn warning_lines(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .warnings
+            .iter()
+            .map(|w| format!("warning: {w}"))
+            .collect();
+        for i in &self.issues {
+            out.push(format!(
+                "warning: permission rule skipped: '{}' (layer: {}, source: {}): {}",
+                i.rule, i.layer, i.source, i.reason
+            ));
+        }
+        out
+    }
+}
+
+/// managed settings 的路徑：`$OMD_MANAGED_SETTINGS_FILE` 優先，
+/// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
+fn resolve_managed_settings() -> Option<(String, PathBuf)> {
+    if let Ok(f) = env::var("OMD_MANAGED_SETTINGS_FILE") {
+        if !f.is_empty() {
+            return Some(("managed".to_string(), PathBuf::from(f)));
+        }
+    }
+    let default = PathBuf::from("/etc/oh-my-moda/managed-settings.json");
+    if default.exists() {
+        return Some(("managed".to_string(), default));
+    }
+    None
+}
+
+/// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
+fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
+    let mut out = Vec::new();
+    if let Ok(file) = env::var("OMD_SETTINGS_FILE") {
+        if !file.is_empty() {
+            out.push(("custom".to_string(), PathBuf::from(file)));
+        }
+    }
+    for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
+        out.push(("project".to_string(), PathBuf::from(f)));
+    }
+    for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        out.push(("project".to_string(), PathBuf::from(f)));
+    }
+    if let Some(home) = home_dir() {
+        for f in ["settings.json", "settings.yaml", "settings.yml"] {
+            out.push(("user".to_string(), home.join(".claude").join(f)));
+        }
+    }
+    out
+}
+
+/// 檢視所有來源的權限規則（供 `/permissions` 顯示）。
+/// 直接讀磁碟，因此反映的是「下次啟動會看到的狀態」。
+/// 有效規則照常列出；無效規則標示「將被略過」與原因。
+pub fn inspect_permission_rules() -> PermissionInspection {
+    let mut rules: Vec<InspectedRule> = Vec::new();
+    let mut warnings = Vec::new();
+
+    // managed
+    if let Some((layer, path)) = resolve_managed_settings() {
+        match Settings::from_file(&path) {
+            Ok(s) => push_inspected(&mut rules, &s, &layer, &path),
+            Err(e) => warnings.push(format!(
+                "managed settings 無法載入：{}：{e:#}",
+                path.display()
+            )),
+        }
+    }
+    // 使用者／專案層：只顯示第一個可讀檔（與載入邏輯一致）
+    for (layer, path) in candidate_settings_paths() {
+        if !path.exists() {
+            continue;
+        }
+        match Settings::from_file(&path) {
+            Ok(s) => {
+                push_inspected(&mut rules, &s, &layer, &path);
+                break;
+            }
+            Err(e) => warnings.push(format!(
+                "settings 檔無法解析：{}：{e:#}",
+                path.display()
+            )),
+        }
+    }
+
+    PermissionInspection {
+        rules,
+        warnings,
+        writable_target: writable_settings_path(),
+    }
+}
+
+fn push_inspected(
+    out: &mut Vec<InspectedRule>,
+    settings: &Settings,
+    layer: &str,
+    path: &Path,
+) {
+    let source = path.display().to_string();
+    for (list, rules) in [
+        (RuleList::Allow, &settings.permissions.allow),
+        (RuleList::Deny, &settings.permissions.deny),
+    ] {
+        for rule in rules {
+            out.push(InspectedRule {
+                rule: rule.clone(),
+                list,
+                layer: layer.to_string(),
+                source: source.clone(),
+                error: check_rule(rule).err(),
+            });
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// Serializes tests that mutate process env (HOME / ANTHROPIC_*) so they
+    /// cannot race each other within the shared test process.
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn test_default_settings() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // Isolate from the developer's shell environment and real ~/.claude/settings.json,
         // which may define ANTHROPIC_* variables.
         let keys = [
@@ -426,6 +648,7 @@ mod tests {
 
     #[test]
     fn test_safe_mode_ignores_custom_settings_file() {
+        let _env_guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         // AC-051-02: a custom settings file on disk must not be applied in safe mode.
         // Isolate from the developer's shell env and real ~/.claude/settings.json,
         // which may define ANTHROPIC_* variables.
@@ -498,4 +721,78 @@ mod tests {
         let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
         assert!(err.contains("user") && err.contains("auto") && err.contains("deny"));
     }
+
+    fn make_settings(allow: Vec<&str>, deny: Vec<&str>) -> Settings {
+        let mut s = Settings::default();
+        s.permissions.allow = allow.into_iter().map(String::from).collect();
+        s.permissions.deny = deny.into_iter().map(String::from).collect();
+        s
+    }
+
+    #[test]
+    fn merge_and_validate_drops_invalid_rules_and_keeps_valid() {
+        // FR-116-04/05：一條無效規則不影響其他有效規則
+        let managed = (
+            "managed".to_string(),
+            PathBuf::from("/etc/oh-my-moda/managed-settings.json"),
+            make_settings(vec!["rm -rf"], vec!["Bash(curl * | sh)"]),
+        );
+        let file = (
+            "project".to_string(),
+            PathBuf::from("ommd.json"),
+            make_settings(
+                vec!["Bash(cargo *)", "Frobnicate(x)"],
+                vec!["Bash(rm -rf *)", "Bash()"],
+            ),
+        );
+        let (merged, issues) = merge_and_validate(Some(managed), Some(file));
+        // managed 的有效 deny 排在最前（managed 優先）
+        assert_eq!(
+            merged.permissions.deny,
+            vec!["Bash(curl * | sh)".to_string(), "Bash(rm -rf *)".to_string()]
+        );
+        assert_eq!(merged.permissions.allow, vec!["Bash(cargo *)".to_string()]);
+        // 3 條無效：managed allow `rm -rf`、file allow `Frobnicate(x)`、file deny `Bash()`
+        assert_eq!(issues.len(), 3);
+        assert!(issues.iter().any(|i| i.rule == "rm -rf" && i.layer == "managed"));
+        assert!(issues.iter().any(|i| i.rule == "Frobnicate(x)" && i.layer == "project"));
+        assert!(issues.iter().any(|i| i.rule == "Bash()" && i.layer == "project"));
+    }
+
+    #[test]
+    fn merge_and_validate_without_managed_layer_keeps_file_rules() {
+        let file = (
+            "custom".to_string(),
+            PathBuf::from("custom.json"),
+            make_settings(vec!["Read(**/*.rs)"], vec!["Bash(rm -rf *)"]),
+        );
+        let (merged, issues) = merge_and_validate(None, Some(file));
+        assert_eq!(merged.permissions.allow, vec!["Read(**/*.rs)".to_string()]);
+        assert_eq!(merged.permissions.deny, vec!["Bash(rm -rf *)".to_string()]);
+        assert!(issues.is_empty());
+    }
+
+    #[test]
+    fn warning_lines_name_rule_layer_and_source() {
+        // FR-116-06：警告必須含規則、原因與來源
+        let report = SettingsReport {
+            settings: Settings::default(),
+            issues: vec![crate::permission_rules::PermissionRuleIssue {
+                rule: "rm -rf".to_string(),
+                list: crate::permission_rules::RuleList::Deny,
+                layer: "managed".to_string(),
+                source: "/etc/oh-my-moda/managed-settings.json".to_string(),
+                reason: "規則缺少工具名稱".to_string(),
+            }],
+            warnings: vec![],
+            sources: vec![],
+        };
+        let lines = report.warning_lines();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].contains("rm -rf"));
+        assert!(lines[0].contains("managed"));
+        assert!(lines[0].contains("/etc/oh-my-moda/managed-settings.json"));
+        assert!(lines[0].contains("規則缺少工具名稱"));
+    }
+
 }
