@@ -1,4 +1,5 @@
 use oh_my_moda_model::traits::{Model, Generation};
+use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use std::collections::HashMap;
@@ -152,6 +153,26 @@ impl LoopGuard {
             .collect::<Vec<_>>()
             .join("\n")
     }
+}
+
+// ── REQ-174: fallbackModel 備援模型鏈 ─────────────────────────────
+
+/// 格式化 fallback 切換通知（FR-174-09）：單行、無 ANSI、不含機密；
+/// 僅在實際發生切換時輸出一次。
+fn format_fallback_notice(primary: &str, chosen: &str, status: u16) -> String {
+    format!("notice: model-fallback from={primary} to={chosen} reason=http_{status}")
+}
+
+/// 單一 turn 內的 fallback 狀態（FR-174-07/08）。每個 `run`/`run_streaming`
+/// 呼叫都會重建，因此下一個 turn 一定先以 primary 發出請求。
+#[derive(Default)]
+struct TurnFallback {
+    /// turn 內黏著的鏈索引（FR-174-07：一旦切換，本 turn 後續請求沿用）。
+    sticky_chain_index: Option<usize>,
+    /// 上一次實際服務請求的模型名（用於避免重複輸出 notice）。
+    last_served: Option<String>,
+    /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
+    failures: Vec<(String, String)>,
 }
 
 /// The AgenticLoop struct holds the model and tools and runs the loop.
@@ -617,6 +638,8 @@ impl AgenticLoop {
         let max_iterations = guard.max_iterations;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
+        // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
+        let mut turn_fallback = TurnFallback::default();
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
@@ -635,24 +658,12 @@ impl AgenticLoop {
             }
 
             // Generate a response from the model with tool definitions.
-            // When an event sink is registered (SA-012), stream raw model SSE
-            // events through it (wrapped as `stream_event` when enabled).
-            let generation = match self.event_sink.as_mut() {
-                Some(sink) => {
-                    let include_partial = self.include_partial_messages;
-                    self.model
-                        .generate_with_events(&formatted_prompt, Some(tool_definitions), &mut |raw| {
-                            if include_partial {
-                                sink(json!({"type": "stream_event", "event": raw}));
-                            }
-                        })
-                        .await?
-                }
-                None => self.model.generate(
-                    &formatted_prompt,
-                    Some(tool_definitions)
-                ).await?,
-            };
+            // An event sink registered via SA-012 streams raw model SSE events
+            // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
+            // in the fallback-model chain (5xx-only switching).
+            let generation = self
+                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
+                .await?;
             self.emit_assistant_event(&generation);
 
             // If the model returned tool calls, we execute them and add the results to the messages.
@@ -850,6 +861,8 @@ impl AgenticLoop {
         let max_iterations = guard.max_iterations;
         // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
         let mut stop_blocks: u32 = 0;
+        // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
+        let mut turn_fallback = TurnFallback::default();
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
@@ -867,11 +880,10 @@ impl AgenticLoop {
                 }));
             }
 
-            // Generate a response from the model with tool definitions
-            let generation = self.model.generate(
-                &formatted_prompt,
-                Some(tool_definitions)
-            ).await?;
+            // Generate a response from the model with tool definitions (REQ-174 fallback chain).
+            let generation = self
+                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
+                .await?;
 
             // Send the model's text response to the callback
             if !generation.text.is_empty() {
@@ -1047,6 +1059,109 @@ impl AgenticLoop {
             guard.progress_summary(),
             guard.max_iterations
         ))
+    }
+    /// primary 模型名：優先取模型實例回報的名稱，退到 settings 解析結果。
+    fn primary_model_name(&self) -> String {
+        self.model
+            .model_name()
+            .unwrap_or_else(|| self.settings.model_name())
+    }
+
+    /// 呼叫單一模型一次。事件 sink 已註冊（SA-012）時走 `generate_with_events`
+    /// 串出 raw events；否則用一般 `generate`。
+    async fn generate_once(
+        &mut self,
+        model: &Arc<dyn Model>,
+        formatted_prompt: &str,
+        tool_definitions: &[Value],
+    ) -> Result<Generation, anyhow::Error> {
+        if self.event_sink.is_some() {
+            let include_partial = self.include_partial_messages;
+            let sink = self.event_sink.as_mut().expect("checked is_some");
+            model
+                .generate_with_events(formatted_prompt, Some(tool_definitions.to_vec()), &mut |raw| {
+                    if include_partial {
+                        sink(json!({"type": "stream_event", "event": raw}));
+                    }
+                })
+                .await
+        } else {
+            model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
+        }
+    }
+
+    /// REQ-174：以 fallback 鏈呼叫模型。
+    ///
+    /// 依 `turn.sticky_chain_index`（若有）從鏈中該位置開始；否則先 primary、
+    /// 再依鏈序嘗試。僅 HTTP 5xx 觸發切換；其餘錯誤原樣返回。鏈耗盡時回傳
+    /// 列出 primary 與所有已試模型及其狀態的錯誤（不含 body）。
+    async fn generate_with_fallback(
+        &mut self,
+        formatted_prompt: &str,
+        tool_definitions: &[Value],
+        turn: &mut TurnFallback,
+    ) -> Result<Generation, anyhow::Error> {
+        let primary = self.primary_model_name();
+        let chain = self.settings.fallback_model.clone().unwrap_or_default();
+
+        // 候選集：(名稱, 模型實例, 鏈索引)。sticky 時略過 primary 與先前已排除的條目。
+        let mut candidates: Vec<(String, Option<Arc<dyn Model>>, Option<usize>)> = Vec::new();
+        match turn.sticky_chain_index {
+            Some(start) => {
+                for (i, entry) in chain.iter().enumerate().skip(start) {
+                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                }
+            }
+            None => {
+                candidates.push((primary.clone(), Some(self.model.clone()), None));
+                for (i, entry) in chain.iter().enumerate() {
+                    candidates.push((entry.clone(), self.model.with_model(entry), Some(i)));
+                }
+            }
+        }
+
+        let mut last_status: Option<u16> = None;
+        for (name, model, chain_index) in candidates {
+            let Some(model) = model else {
+                turn.failures.push((name.clone(), "model switch unsupported".to_string()));
+                continue;
+            };
+            match self.generate_once(&model, formatted_prompt, tool_definitions).await {
+                Ok(generation) => {
+                    if chain_index.is_some() {
+                        if turn.last_served.as_deref() != Some(name.as_str()) {
+                            let status = last_status.unwrap_or(0);
+                            eprintln!("{}", format_fallback_notice(&primary, &name, status));
+                        }
+                        turn.sticky_chain_index = chain_index;
+                    }
+                    turn.last_served = Some(name);
+                    return Ok(generation);
+                }
+                Err(err) => match http_status_of(&err) {
+                    Some(status) if (500..=599).contains(&status) => {
+                        turn.failures.push((name.clone(), format!("HTTP {status}")));
+                        last_status = Some(status);
+                        if chain.is_empty() {
+                            // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
+                            return Err(err);
+                        }
+                        // 否則試下一個候選。
+                    }
+                    // 非 5xx（含 4xx／transport／parse）：原樣返回。
+                    _ => return Err(err),
+                },
+            }
+        }
+
+        // 鏈耗盡（或所有候選皆無法具現化）：列出 primary 與所有已試模型。
+        let summary = turn
+            .failures
+            .iter()
+            .map(|(n, c)| format!("{n}: {c}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
     }
 }
 
@@ -1731,5 +1846,281 @@ mod tests {
         assert!(msg.contains("5 times"), "msg: {msg}");
         assert!(msg.contains("bash"), "msg: {msg}");
         assert_eq!(calls.load(Ordering::SeqCst), 4, "5th identical call must not execute");
+    }
+
+    // ── REQ-174: fallbackModel 鏈 ───────────────────────────────────────
+
+    #[derive(Clone)]
+    enum MockOutcome {
+        Gen(Generation),
+        Http(u16),
+        Transport,
+    }
+
+    impl MockOutcome {
+        fn text(s: &str) -> Self {
+            MockOutcome::Gen(Generation {
+                usage: None,
+                text: s.to_string(),
+                tool_calls: Vec::new(),
+            })
+        }
+    }
+
+    #[derive(Default)]
+    struct FallbackWorld {
+        calls: Vec<String>,
+        plans: HashMap<String, std::collections::VecDeque<MockOutcome>>,
+    }
+
+    struct ScriptedModel {
+        name: String,
+        world: Arc<std::sync::Mutex<FallbackWorld>>,
+    }
+
+    impl ScriptedModel {
+        fn new(name: &str, world: Arc<std::sync::Mutex<FallbackWorld>>) -> Arc<Self> {
+            Arc::new(Self {
+                name: name.to_string(),
+                world,
+            })
+        }
+    }
+
+    #[async_trait]
+    impl Model for ScriptedModel {
+        async fn generate(
+            &self,
+            _prompt: &str,
+            _tools: Option<Vec<Value>>,
+        ) -> Result<Generation, anyhow::Error> {
+            let outcome = {
+                let mut world = self.world.lock().unwrap();
+                world.calls.push(self.name.clone());
+                world
+                    .plans
+                    .get_mut(&self.name)
+                    .and_then(|q| q.pop_front())
+                    .unwrap_or_else(|| MockOutcome::text("default-ok"))
+            };
+            match outcome {
+                MockOutcome::Gen(g) => Ok(g),
+                MockOutcome::Http(status) => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
+                    host: "mock.local".to_string(),
+                    status,
+                    snippet: "SECRET-BODY".to_string(),
+                })),
+                MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
+            }
+        }
+
+        async fn stream(
+            &self,
+            _prompt: &str,
+            _tools: Option<Vec<Value>>,
+        ) -> Result<
+            Pin<Box<dyn Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
+            anyhow::Error,
+        > {
+            Err(anyhow::anyhow!("ScriptedModel does not support stream"))
+        }
+
+        fn with_model(&self, model: &str) -> Option<Arc<dyn Model>> {
+            Some(Arc::new(ScriptedModel {
+                name: model.to_string(),
+                world: self.world.clone(),
+            }))
+        }
+
+        fn model_name(&self) -> Option<String> {
+            Some(self.name.clone())
+        }
+    }
+
+    fn fallback_world(plans: &[(&str, Vec<MockOutcome>)]) -> Arc<std::sync::Mutex<FallbackWorld>> {
+        let mut world = FallbackWorld::default();
+        for (name, outcomes) in plans {
+            world
+                .plans
+                .insert(name.to_string(), outcomes.iter().cloned().collect());
+        }
+        Arc::new(std::sync::Mutex::new(world))
+    }
+
+    fn fallback_settings(chain: &[&str]) -> Arc<Settings> {
+        let mut s = Settings::default();
+        s.model.name = "primary".to_string();
+        s.permissions.mode = PermissionMode::DontAsk;
+        s.fallback_model = if chain.is_empty() {
+            None
+        } else {
+            Some(chain.iter().map(|s| s.to_string()).collect())
+        };
+        Arc::new(s)
+    }
+
+    fn world_calls(world: &Arc<std::sync::Mutex<FallbackWorld>>) -> Vec<String> {
+        world.lock().unwrap().calls.clone()
+    }
+
+    #[test]
+    fn fallback_notice_format_is_single_line() {
+        assert_eq!(
+            format_fallback_notice("primary-x", "fb-a", 529),
+            "notice: model-fallback from=primary-x to=fb-a reason=http_529"
+        );
+    }
+
+    #[tokio::test]
+    async fn fallback_529_switches_to_chain_entry() {
+        // AC-174-01：primary 529 → 鏈上第一個模型接手
+        let world = fallback_world(&[
+            ("primary", vec![MockOutcome::Http(529)]),
+            ("fb-a", vec![MockOutcome::text("from fb-a")]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
+        let out = loop_.run("hi".to_string(), None).await.expect("fallback 應成功");
+        assert!(out.contains("from fb-a"), "實際輸出: {out}");
+        assert_eq!(world_calls(&world), vec!["primary".to_string(), "fb-a".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn fallback_two_hops_uses_last_entry() {
+        // AC-174-02：primary 529、fb-a 529 → fb-b 成功（單次 run，單一 notice）
+        let world = fallback_world(&[
+            ("primary", vec![MockOutcome::Http(529)]),
+            ("fb-a", vec![MockOutcome::Http(529)]),
+            ("fb-b", vec![MockOutcome::text("from fb-b")]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a", "fb-b"]));
+        let out = loop_.run("hi".to_string(), None).await.expect("第三個模型應成功");
+        assert!(out.contains("from fb-b"));
+        assert_eq!(
+            world_calls(&world),
+            vec!["primary".to_string(), "fb-a".to_string(), "fb-b".to_string()]
+        );
+    }
+
+    #[tokio::test]
+    async fn fallback_chain_exhausted_error_lists_models_and_status_without_body() {
+        // AC-174-03：鏈耗盡 → 錯誤列出 primary 與已試模型＋HTTP status；不含 body；不 panic
+        let world = fallback_world(&[
+            ("primary", vec![MockOutcome::Http(529)]),
+            ("fb-a", vec![MockOutcome::Http(503)]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
+        let err = loop_.run("hi".to_string(), None).await.unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("all fallback models exhausted"), "實際: {msg}");
+        assert!(msg.contains("primary"), "應列出 primary，實際: {msg}");
+        assert!(msg.contains("fb-a"), "應列出 fb-a，實際: {msg}");
+        assert!(msg.contains("529") && msg.contains("503"), "應列出各自狀態，實際: {msg}");
+        assert!(!msg.contains("SECRET-BODY"), "錯誤不得含 body，實際: {msg}");
+    }
+
+    async fn assert_fallback_not_triggered(outcome: MockOutcome, label: &str) {
+        let world = fallback_world(&[
+            ("primary", vec![outcome]),
+            ("fb-a", vec![MockOutcome::text("from fb-a")]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
+        let _ = loop_.run("hi".to_string(), None).await;
+        assert_eq!(
+            world_calls(&world),
+            vec!["primary".to_string()],
+            "{label} 不應觸發 fallback"
+        );
+    }
+
+    #[tokio::test]
+    async fn fallback_not_triggered_on_401() {
+        // AC-174-04
+        assert_fallback_not_triggered(MockOutcome::Http(401), "401").await;
+    }
+
+    #[tokio::test]
+    async fn fallback_not_triggered_on_403() {
+        assert_fallback_not_triggered(MockOutcome::Http(403), "403").await;
+    }
+
+    #[tokio::test]
+    async fn fallback_not_triggered_on_402() {
+        assert_fallback_not_triggered(MockOutcome::Http(402), "402").await;
+    }
+
+    #[tokio::test]
+    async fn fallback_not_triggered_on_429() {
+        // AC-174-05
+        assert_fallback_not_triggered(MockOutcome::Http(429), "429").await;
+    }
+
+    #[tokio::test]
+    async fn fallback_not_triggered_on_transport() {
+        // AC-174-06
+        assert_fallback_not_triggered(MockOutcome::Transport, "transport").await;
+    }
+
+    #[tokio::test]
+    async fn fallback_unset_preserves_original_error() {
+        // AC-174-07：未設鏈 → 單次請求、原始錯誤原樣、無 fallback 行為
+        let world = fallback_world(&[("primary", vec![MockOutcome::Http(529)])]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&[]));
+        let err = loop_.run("hi".to_string(), None).await.unwrap_err();
+        let msg = err.to_string();
+        assert_eq!(msg, "model endpoint mock.local returned HTTP 529: SECRET-BODY");
+        assert_eq!(world_calls(&world), vec!["primary".to_string()]);
+    }
+
+    #[tokio::test]
+    async fn fallback_next_turn_starts_at_primary() {
+        // AC-174-11：turn 範圍隔離；下一 turn 先以 primary 發出
+        let world = fallback_world(&[
+            ("primary", vec![MockOutcome::Http(529), MockOutcome::text("primary again")]),
+            ("fb-a", vec![MockOutcome::text("from fb-a")]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let settings = fallback_settings(&["fb-a"]);
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), settings);
+        let first = loop_.run("one".to_string(), None).await.unwrap();
+        assert!(first.contains("from fb-a"));
+        let second = loop_.run("two".to_string(), None).await.unwrap();
+        assert!(second.contains("primary again"));
+        assert_eq!(
+            world_calls(&world),
+            vec!["primary".to_string(), "fb-a".to_string(), "primary".to_string()]
+        );
+    }
+
+    #[tokio::test]
+    async fn fallback_sticky_within_turn_across_tool_iterations() {
+        // FR-174-07：同一 turn 內切換後黏著；後續 tool 迭代沿用鏈上模型
+        let tool_call = Generation {
+            usage: None,
+            text: "calling tool".to_string(),
+            tool_calls: vec![ToolCall {
+                id: "call_1".to_string(),
+                name: "test_tool".to_string(),
+                args: json!({"input": "hello"}),
+            }],
+        };
+        let world = fallback_world(&[
+            ("primary", vec![MockOutcome::Http(529)]),
+            ("fb-a", vec![MockOutcome::Gen(tool_call), MockOutcome::text("fb-a final")]),
+        ]);
+        let model = ScriptedModel::new("primary", world.clone());
+        let mut tools = HashMap::new();
+        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
+        let mut loop_ = AgenticLoop::new(model, tools, fallback_settings(&["fb-a"]));
+        let out = loop_.run("hi".to_string(), None).await.expect("turn 應成功");
+        assert!(out.contains("fb-a final"), "實際: {out}");
+        assert_eq!(
+            world_calls(&world),
+            vec!["primary".to_string(), "fb-a".to_string(), "fb-a".to_string()]
+        );
     }
 }

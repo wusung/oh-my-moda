@@ -342,12 +342,11 @@ impl Model for AnthropicModel {
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
             let snippet: String = body.chars().take(200).collect();
-            return Err(anyhow::anyhow!(
-                "model endpoint {} returned HTTP {}: {}",
+            return Err(anyhow::Error::new(crate::error::HttpStatusError {
                 host,
-                status.as_u16(),
-                snippet
-            ));
+                status: status.as_u16(),
+                snippet,
+            }));
         }
 
         let response_json: Value = response
@@ -444,12 +443,11 @@ impl Model for AnthropicModel {
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
             let snippet: String = body.chars().take(200).collect();
-            return Err(anyhow::anyhow!(
-                "model endpoint {} returned HTTP {}: {}",
+            return Err(anyhow::Error::new(crate::error::HttpStatusError {
                 host,
-                status.as_u16(),
-                snippet
-            ));
+                status: status.as_u16(),
+                snippet,
+            }));
         }
 
         // One line of an SSE stream is either `event: ...`, `data: ...`, a
@@ -575,6 +573,19 @@ impl Model for AnthropicModel {
         let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> =
             Box::pin(stream);
         Ok(pin)
+    }
+
+    fn with_model(&self, model: &str) -> Option<std::sync::Arc<dyn Model>> {
+        Some(std::sync::Arc::new(AnthropicModel {
+            client: self.client.clone(),
+            endpoint: self.endpoint.clone(),
+            api_key: self.api_key.clone(),
+            model: model.to_string(),
+        }))
+    }
+
+    fn model_name(&self) -> Option<String> {
+        Some(self.model.clone())
     }
 }
 

@@ -441,6 +441,14 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     model: Option<String>,
 
+    /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
+    /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
+    /// rules as the settings key (entries trimmed, invalid entries dropped with a
+    /// warning, `"default"` expands to the settings primary model). If nothing valid
+    /// remains, the settings chain (if any) applies.
+    #[arg(long = "fallback-model", value_name = "MODELS")]
+    fallback_model: Option<String>,
+
     /// List model ids offered by the configured endpoint, one per line, then exit
     #[arg(long, action = clap::ArgAction::SetTrue)]
     list_models: bool,
@@ -759,7 +767,11 @@ fn warn_auto_permission_prompts_once() {
 /// Load settings and apply CLI overrides (e.g. --permission-prompts).
 /// In safe mode, no custom configuration is read; factory defaults are used.
 /// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
-fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool) -> Settings {
+fn load_settings(
+    permission_prompts: Option<PermissionPrompts>,
+    safe_mode: bool,
+    fallback_model: Option<&str>,
+) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     for line in report.warning_lines_once() {
         eprintln!("{line}");
@@ -773,6 +785,19 @@ fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool)
     }
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
+    }
+    if let Some(raw) = fallback_model {
+        // CLI override (FR-174-05): same parse rules as settings; an all-invalid
+        // value is treated as unspecified and the settings chain (if any) remains.
+        let primary = settings.model_name();
+        let (chain, warnings) =
+            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary);
+        for w in warnings {
+            eprintln!("warning: {w}");
+        }
+        if let Some(chain) = chain {
+            settings.fallback_model = Some(chain);
+        }
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
         warn_auto_permission_prompts_once();
@@ -1047,7 +1072,7 @@ fn main() {
 async fn async_main(args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
-        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
         let client = build_model(&settings, None);
         match client.list_models().await {
             Ok(models) => {
@@ -1064,7 +1089,7 @@ async fn async_main(args: Args) {
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
         // REQ-175 FR-175-08(a)：--model 不合規 → 拒絕啟動（fail-closed）。
         if !settings.model_allowed(requested) {
             if let Some(msg) = settings.model_reject_message(requested) {
@@ -1545,7 +1570,7 @@ async fn async_main(args: Args) {
         }
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
             eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
-            let mut settings = load_settings(args.permission_prompts, args.safe_mode);
+            let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
             // Set permission mode to DontAsk to avoid prompts for forward-subagent
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
@@ -1577,7 +1602,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -1624,7 +1649,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -1718,7 +1743,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Session(session_cmd)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -1860,7 +1885,7 @@ async fn async_main(args: Args) {
             let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
             // REQ-037: process --file specs before any other work
             if !args.file.is_empty() {
-                let settings = load_settings(args.permission_prompts, args.safe_mode);
+                let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
                 if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
                     eprintln!("{}", e);
                     std::process::exit(1);
@@ -1972,7 +1997,7 @@ async fn async_main(args: Args) {
                         Some(PermissionPrompts::Deny)
                     }
                 };
-                let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode));
+                let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
                 // BOOT-2: wire the tool loop (Read/Write/Edit/Bash) instead of a bare
                 // single-shot generation.
                 let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
@@ -2172,14 +2197,14 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
         }
     }
     println!("Starting interactive session. Type /help for available commands.");
-    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
+    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     let mut current_model = args
@@ -2248,7 +2273,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
         subagent_manager.clone(),
         agent.clone(),
     );
