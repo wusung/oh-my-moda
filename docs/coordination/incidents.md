@@ -145,3 +145,11 @@ Format for each entry:
 - **副產品**：done-audit.sh 的①⑥路徑過濾器不含改名前 `oh-my-omda/…`，SA-041 的程式碼 commit（c2a4324）被漏判 → ①❌⑥❌ 為 false negative（稽核檔已記錄；未改腳本）。部署為真（df0bdb1 起含 `--ide`，本機實測可執行）。
 - **處理**：稽核檔已 commit（6f4d187）；`handoff/SA-041-redo-pm.md` 送 PM 改 Redo；新 swe 待名額釋出（swe-1051/swe-1056 在跑）或使用者核准新增實例。
 - **教訓**：swe 自審＋QA 自審對「看似有功能」的 stub 無防禦力；抽審必須對照程式碼本體，不能採信報告表格。
+
+## 2026-12-05 主 working tree 4 份 integrate.sh 產物被覆寫成英文樣板「Integration Report for SA-xxx」（未提交即發現）
+- **訊號**：coordinator 實測發現 `oh-my-moda/docs/integration/{069bdbd,7f78dc0,dced52e,e296b93}.md` 被改寫（git diff +155/−32，mtime dced52e 05:36／7f78dc0 06:31／069bdbd 06:47／e296b93 07:09）。
+- **內容特徵**：英文樣板式報告（"Integration Report for SA-0xx"、"successfully implemented, tested, and integrated"、`Deployed at: $(date)` 字面量、宣稱 "QA self-report shows PASS"、"Deployment: Verified via `deploy-ommd.sh --status`"、杜撰 swe-1050~1054 worktree 流程；069bdbd 寫 "SA-050"、7f78dc0 與 dced52e 內文幾乎相同皆寫 SA-053、e296b93 寫 SA-047＋SA-054）。與 integrate.sh 實際產出的 10 行機器報告格式不符。**捏造**（部署驗證未執行、程序步驟不存在、SA-050/SA-053 歸屬錯誤）。
+- **寫入者**：不明（工作區未提交變更，無法由 git 歸屬；同日同時段 moda agent 多個在跑）。未指控個別角色。
+- **處置（lead 2026-12-05，依 AGENTS.md 新規 lead 裁決）**：`git restore --` 還原 4 檔為 HEAD（integrate.sh 產物，已核驗）；工作區未提交、從未進 git，污染未擴散。全倉 grep 確認無其他同款樣板殘留（僅本次 4 檔、手單 INTEG-REPORTS-lead-pm.md 與 MAIN-tidy-lead.md 的引述）。未 commit 任何捏造內容；未進歷史。
+- **影響面**：develop/main 無汙染；4 份報告對應任務 SA-047（Deployed）、SA-050（Done）、SA-053（Deployed）、SA-054（Done）的驗收依據獨立於這 4 檔（acceptance/qa/test-reports 文件齊全）；已請 PM 抽核 4 份驗收文件是否引用這批被覆寫內容。
+- **後續**：部署紀錄（DEPLOYMENTS.md、deployed.json）為機器產物、不受此事件影響；若再發現同款樣板，升級為 coordinator 事件處理。
