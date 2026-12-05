@@ -42,12 +42,72 @@ impl AnthropicModel {
         }
     }
 
+    fn models_url(&self) -> String {
+        let base = self.endpoint.trim_end_matches('/');
+        if base.ends_with("/v1") {
+            format!("{}/models", base)
+        } else {
+            format!("{}/v1/models", base)
+        }
+    }
+
     /// Host portion of the endpoint, for error messages (never includes credentials).
     fn host(&self) -> String {
         let base = self.endpoint.trim_end_matches('/');
         match reqwest::Url::parse(base) {
             Ok(u) => u.host_str().map(|h| h.to_string()).unwrap_or_else(|| base.to_string()),
             Err(_) => base.to_string(),
+        }
+    }
+
+    /// Fetch the model ids offered by the endpoint via `GET {endpoint}/v1/models`
+    /// (OpenAI format: `{"data": [{"id": "..."}, ...]}`).
+    ///
+    /// Same base URL and credentials as the chat endpoint. Error messages
+    /// carry the host only, never credentials.
+    pub async fn list_models(&self) -> Result<Vec<String>, anyhow::Error> {
+        let api_key = self.get_api_key().ok_or_else(|| {
+            anyhow::anyhow!(
+                "no API key configured for model endpoint host {}: set model.api_key, ANTHROPIC_AUTH_TOKEN or ANTHROPIC_API_KEY",
+                self.host()
+            )
+        })?;
+        let url = self.models_url();
+        let host = self.host();
+        let response = self
+            .client
+            .get(&url)
+            .header("x-api-key", &api_key)
+            .header("anthropic-version", "2023-06-01")
+            .send()
+            .await
+            .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let body = response.text().await.unwrap_or_default();
+            let snippet: String = body.chars().take(200).collect();
+            return Err(anyhow::anyhow!(
+                "model endpoint {} returned HTTP {} for /v1/models: {}",
+                host,
+                status.as_u16(),
+                snippet
+            ));
+        }
+
+        let json: Value = response
+            .json()
+            .await
+            .map_err(|e| anyhow::anyhow!("failed to parse model list from {}: {}", host, e))?;
+        match json.get("data").and_then(Value::as_array) {
+            Some(items) => Ok(items
+                .iter()
+                .filter_map(|m| m.get("id").and_then(Value::as_str).map(str::to_string))
+                .collect()),
+            None => Err(anyhow::anyhow!(
+                "unexpected model list response from {}: missing \"data\" array",
+                host
+            )),
         }
     }
 

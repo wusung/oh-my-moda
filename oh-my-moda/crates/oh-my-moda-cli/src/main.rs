@@ -196,6 +196,14 @@ pub struct Args {
     #[arg(long)]
     print: Option<String>,
 
+    /// Model to use for this invocation (overrides settings model.name / ANTHROPIC_MODEL)
+    #[arg(long, value_name = "NAME")]
+    model: Option<String>,
+
+    /// List model ids offered by the configured endpoint, one per line, then exit
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    list_models: bool,
+
     /// Append custom text to the system prompt
     #[arg(long)]
     append_system_prompt: Option<String>,
@@ -487,13 +495,47 @@ fn load_settings(permission_prompts: Option<PermissionPrompts>, safe_mode: bool)
 ///
 /// Uses the Anthropic Messages API (`POST {endpoint}/v1/messages`); endpoint,
 /// credentials and model name come from the settings fallback chain (see
-/// `Settings::model_endpoint` / `model_api_key` / `model_name`).
-fn build_model(settings: &Settings) -> AnthropicModel {
+/// `Settings::model_endpoint` / `model_api_key` / `model_name`), with an
+/// explicit `--model` flag taking precedence over all of them.
+fn build_model(settings: &Settings, model_override: Option<&str>) -> AnthropicModel {
+    let model = model_override
+        .map(str::to_string)
+        .unwrap_or_else(|| settings.model_name());
     AnthropicModel::new(
         settings.model_endpoint_or_default(),
         settings.model_api_key(),
-        settings.model_name(),
+        model,
     )
+}
+
+/// Fail-fast validation for an explicit `--model` flag: the requested model
+/// must appear in the endpoint's `/v1/models` list. Exits with code 1 and a
+/// stderr message (including the available list, or the fetch failure reason)
+/// otherwise. Error messages carry the endpoint host only, never credentials.
+async fn validate_model_override(settings: &Settings, requested: &str) {
+    let probe = build_model(settings, Some(requested));
+    match probe.list_models().await {
+        Ok(models) => {
+            if !models.iter().any(|m| m == requested) {
+                eprintln!(
+                    "ommd: model '{}' is not available at this endpoint. Available models:",
+                    requested
+                );
+                if models.is_empty() {
+                    eprintln!("  (the endpoint returned an empty model list)");
+                } else {
+                    for m in &models {
+                        eprintln!("  {}", m);
+                    }
+                }
+                std::process::exit(1);
+            }
+        }
+        Err(e) => {
+            eprintln!("ommd: {}", e);
+            std::process::exit(1);
+        }
+    }
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -653,6 +695,28 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // BOOT-1b: --list-models fetches the endpoint's model list and exits.
+    if args.list_models {
+        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        let client = build_model(&settings, None);
+        match client.list_models().await {
+            Ok(models) => {
+                for m in models {
+                    println!("{}", m);
+                }
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("ommd: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+    // BOOT-1b: an explicit --model must exist in the endpoint's model list.
+    if let Some(requested) = args.model.as_deref() {
+        let settings = load_settings(args.permission_prompts, args.safe_mode);
+        validate_model_override(&settings, requested).await;
+    }
     // NFR-056-02: validate --name before any session-store read/write.
     if let Some(name) = args.name.as_deref() {
         if let Err(e) = validate_session_name(name) {
@@ -1372,7 +1436,7 @@ async fn async_main(args: Args) {
                     }
                 }
                 let print_settings = load_settings(args.permission_prompts, args.safe_mode);
-                let model = build_model(&print_settings);
+                let model = build_model(&print_settings, args.model.as_deref());
                 match model.generate(&text, None).await {
                     Ok(response) => {
                         println!("{}", response.text);
@@ -1434,7 +1498,7 @@ async fn async_main(args: Args) {
                 if let Some(text) = args.print {
                     // Unreachable (handled above); kept for parity with the --print branch.
                     let print_settings = load_settings(args.permission_prompts, args.safe_mode);
-                    let model = build_model(&print_settings);
+                    let model = build_model(&print_settings, args.model.as_deref());
                     match model.generate(&text, None).await {
                         Ok(response) => {
                             println!("{}", response.text);
@@ -1494,7 +1558,12 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     println!("Starting interactive session. Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode));
     // BOOT-1: non-slash input goes through the Anthropic Messages API model.
-    let boot_model = build_model(&settings);
+    // BOOT-1b: an explicit --model flag selects the session's initial model.
+    let mut boot_model = build_model(&settings, args.model.as_deref());
+    let mut current_model = args
+        .model
+        .clone()
+        .unwrap_or_else(|| settings.model_name());
     let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -1602,6 +1671,53 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             println!("{}", input);
         }
         if input.is_empty() {
+            continue;
+        }
+
+        // BOOT-1b: /model lists the endpoint's models (marking the current
+        // one) or switches the session model for subsequent requests.
+        if input == "/model" || input.starts_with("/model ") {
+            let requested = input["/model".len()..].trim();
+            let probe = AnthropicModel::new(
+                settings.model_endpoint_or_default(),
+                settings.model_api_key(),
+                current_model.clone(),
+            );
+            match probe.list_models().await {
+                Ok(models) => {
+                    if requested.is_empty() {
+                        if models.is_empty() {
+                            println!("The endpoint returned an empty model list.");
+                        } else {
+                            println!("Available models (* = current):");
+                            for m in &models {
+                                if *m == current_model {
+                                    println!("* {}", m);
+                                } else {
+                                    println!("  {}", m);
+                                }
+                            }
+                        }
+                    } else if models.iter().any(|m| m == requested) {
+                        current_model = requested.to_string();
+                        boot_model = build_model(&settings, Some(requested));
+                        println!("Model switched to {}", requested);
+                    } else {
+                        eprintln!(
+                            "ommd: model '{}' is not available at this endpoint. Available models:",
+                            requested
+                        );
+                        if models.is_empty() {
+                            eprintln!("  (the endpoint returned an empty model list)");
+                        } else {
+                            for m in &models {
+                                eprintln!("  {}", m);
+                            }
+                        }
+                    }
+                }
+                Err(e) => eprintln!("ommd: {}", e),
+            }
             continue;
         }
 

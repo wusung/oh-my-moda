@@ -10,11 +10,14 @@ use std::path::Path;
 
 use assert_cmd::Command;
 use predicates::prelude::*;
+
 mod common;
 
 fn ommd(sessions_dir: &Path) -> Command {
     let mut cmd = Command::cargo_bin("ommd").unwrap();
     cmd.env("OMD_SESSIONS_DIR", sessions_dir);
+    // Route the --print model call at a local mock (never the real endpoint)
+    // so the test passes with no ambient credentials.
     common::with_mock_env(&mut cmd);
     cmd
 }
