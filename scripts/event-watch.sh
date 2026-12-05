@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# 事件觸發來源（2026-12-05 使用者：「watchdog 改成 event trigger，先用 herdr 的作法」）。
+# 不自己推任何人：只把「可能有下一步」的事件寫成 $COORD/.pump-trigger 的時間戳，由 coordinator-watch.sh 的
+# pump runner 去抖動後執行 pump.sh（事實核對才決定推誰）。
+#   herdr  ：events.subscribe（socket）——各角色 pane 的 agent 狀態變成 idle／done／blocked、tab 新增／關閉、pane 結束
+#   git/檔案：inotify——main／develop／任務分支移動（refs）、handoff/*.md 新增或改寫
+# 用法：event-watch.sh herdr | event-watch.sh files（由 coordinator-watch.sh 以 keep 常駐，斷線即重啟）
+set -u
+. "$(dirname "$0")/lib-roles.sh"
+TRIG=$COORD/.pump-trigger
+SELF=${HERDR_PANE_ID:-wD:p12}
+trigger() { touch "$TRIG"; log event "$*"; }
+
+herdr_events() {
+  local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st
+  # 訂閱 wD 內所有 pane 的 agent 狀態（不含 coordinator 與 watchdog 本身）；pane 增減時重新連線以更新訂閱
+  panes=$(herdr pane list --workspace $WS | jq -r --arg self "$SELF" '.result.panes[]|select(.pane_id!=$self and .pane_id!="wD:p12")|.pane_id')
+  subs=$(jq -Rn --arg p "$panes" '[ {type:"tab.created"},{type:"tab.closed"},{type:"pane.exited"},{type:"pane.agent_detected"} ]
+          + ([$p|split("\n")[]|select(length>0)|{type:"pane.agent_status_changed",pane_id:.}])')
+  req=$(jq -cn --argjson s "$subs" '{id:"event-watch",method:"events.subscribe",params:{subscriptions:$s}}')
+  log event "herdr 訂閱 $(jq length <<<"$subs") 項（$(wc -w <<<"$panes") 個 pane）"
+  coproc SOC { socat - UNIX-CONNECT:"$sock"; }
+  echo "$req" >&"${SOC[1]}"
+  while IFS= read -r line <&"${SOC[0]}"; do
+    ev=$(jq -r '.event // empty' <<<"$line" 2>/dev/null)
+    case "$ev" in
+      pane_agent_status_changed)
+        st=$(jq -r '.data.agent_status // empty' <<<"$line")
+        case "$st" in idle|done|blocked) trigger "herdr $(jq -r '.data.pane_id' <<<"$line") → $st" ;; esac ;;
+      tab_created|tab_closed|pane_exited|pane_agent_detected)
+        trigger "herdr $ev $(jq -r '.data.tab.label // .data.tab_id // .data.pane_id // ""' <<<"$line")"
+        kill "$SOC_PID" 2>/dev/null; break ;;   # pane 組成改變：重連以更新訂閱
+      "") jq -e '.error' <<<"$line" >/dev/null 2>&1 && { log event "herdr 錯誤：$line"; break; } ;;
+    esac
+  done
+  kill "$SOC_PID" 2>/dev/null; wait 2>/dev/null
+}
+
+file_events() {
+  command -v inotifywait >/dev/null || { log event "inotifywait 未安裝，git／檔案事件停用"; sleep 3600; return; }
+  {
+  # 監看 .git 根目錄（非遞迴）以涵蓋 packed-refs 的建立／改寫；refs/heads 遞迴（分支名含 / 時是子目錄）
+  inotifywait -m -q -e close_write,moved_to,create,delete --format '%w%f' "$ROOT/.git" "$HANDOFF_DIR" 2>/dev/null &
+  inotifywait -m -q -r -e close_write,moved_to,create,delete --format '%w%f' "$ROOT/.git/refs/heads" 2>/dev/null &
+  wait
+  } |
+  while IFS= read -r f; do
+    case "$f" in
+      *.lock) ;;
+      "$ROOT"/.git/packed-refs|"$ROOT"/.git/refs/heads/*) trigger "git $(sed "s#$ROOT/.git/##" <<<"$f")" ;;
+      "$HANDOFF_DIR"/*.md) trigger "handoff $(basename "$f")" ;;
+      *) ;;   # .git 下其他檔案（index、HEAD 等）不觸發
+    esac
+  done
+}
+
+case "${1:-}" in
+  herdr) while :; do herdr_events; sleep 1; done ;;   # 重連只隔 1 秒，避免 pane 組成改變時漏事件
+  files) file_events ;;
+  *) echo "用法：$0 herdr|files" >&2; exit 2 ;;
+esac
