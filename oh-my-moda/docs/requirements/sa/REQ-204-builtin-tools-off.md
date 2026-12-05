@@ -32,7 +32,7 @@ CC 行為（`claude --help`，Claude Code 2.1.337，coordinator 2026-12-06 查�
   - `--tools "Bash,Read"`：僅註冊列名集合（名稱比對大小寫不敏感，對齊現有 tool name 字串 `bash|read|write|edit|fs|glob|grep|webfetch`）；
   - 未知工具名：**fail-closed**——stderr 列出有效名稱並 exit 2（不靜默忽略）。
 - **FR-204-02（ommd 預設值）**：未給 `--tools` 且 settings 無 `tools` 鍵時，預設註冊集合＝`bash` ＋ 非重疊內建工具（見 FR-204-03）；**不含**任何專用檔案/搜尋/網頁工具。此為與 CC 的唯一刻意差異，`--help` 與文件須明示（見 FR-204-08）。
-- **FR-204-03（預設停用清單，提請 lead 核定）**：下列內建工具預設**不**註冊，逐項理由（與 bash 功能重疊）：
+- **FR-204-03（預設停用清單，Lead 已核定 2026-12-06）**：下列內建工具預設**不**註冊，逐項理由（與 bash 功能重疊）：
   - `read`（bash cat/sed -n）；`write`（bash cat >／heredoc）；`edit`（bash sed -i/perl -0pi）；`fs`（read/write/list 三合一，完全重疊）；`glob`（bash find/compgen/ls）；`grep`（bash grep/rg）；`webfetch`（bash curl／wget；且 ommd 無 domain 權限規則配套，預設關閉較安全）。
   預設**保留**：`bash`（核心）、`Agent`/`create_subagent`/`get_subagent`/`list_subagents`/`terminate_subagent`/`sendmessage`（子代理編排，無 bash 等價物）、`memory`（ommd 專屬 memory 儲存，無 bash 等價物）、MCP 工具（外部伺服器，無 bash 等價物；受 `--strict-mcp-config`／`--restricted` 既有語意管轄）。
   新增的未來內建工具預設啟用，除非另立 REQ 或 lead 裁決納入停用清單（隨 REQ 更新本清單）。
@@ -81,10 +81,10 @@ CC 行為（`claude --help`，Claude Code 2.1.337，coordinator 2026-12-06 查�
 
 # 開放問題
 
-- **OQ-1【Lead 核定】** FR-204-03 預設停用清單（read/write/edit/fs/glob/grep/webfetch）與保留清單（bash、agent 家族、memory）是否照此核准；webfetch 因無 domain 權限規則一併預設停用——是否同意。
-- **OQ-2【Lead】** settings 鍵名 `tools`（top-level）vs `permissions.tools`：建議 top-level `tools`（與 CLI 同名、與 CC settings 風格一致）。
-- **OQ-3【Lead】** 未知工具名 fail-closed（exit 2）是否可接受（替代：warn＋忽略，但可能與使用者意圖不符）。
-- **OQ-4【Lead】** 未來新增內建工具的預設狀態：本 REQ 訂「預設啟用，除非另案裁決停用」；或一律預設停用直至裁決？建議前者（非重疊工具無 token 浪費以外的成本）。
+- **OQ-1【Lead 已裁決 2026-12-06】** FR-204-03 清單照案核准：停用 `read`／`write`／`edit`／`fs`／`glob`／`grep`／`webfetch`；保留 `bash`、Agent／subagent 家族（create_subagent/get_subagent/list_subagents/terminate_subagent/sendmessage）、`memory`、MCP 工具。**webfetch 一併停用獲同意**——ommd 無 domain 權限規則配套，預設開啟風險大於便利；`bash curl`/`wget` 可替代；使用者要用時 `--tools webfetch` 或 `--tools default` 開啟。
+- **OQ-2【Lead 已裁決 2026-12-06】** settings 鍵採 top-level `tools`（與 CLI 同名、與 CC settings 風格一致；`permissions.*` 保留給權限語義，混用 `permissions.tools` 會誤導）。settings 形狀：字串（`""`／`"default"`／`"Bash,Read"`）或字串陣列；優先序 CLI `--tools` ＞ settings `tools` ＞ 內建預設（FR-204-04 維持）。
+- **OQ-3【Lead 已裁決 2026-12-06】** 未知工具名 fail-closed（exit 2）獲同意——靜默忽略會讓使用者誤以為工具限制生效（呈現層安全行為不可 fail-open）；stderr 列有效工具名即足夠自救；與 clap 既有錯誤風格一致。
+- **OQ-4【Lead 已裁決 2026-12-06】** 未來新增內建工具**預設啟用**，除非該工具所屬 REQ 或另案明示列入停用清單（並同步更新 FR-204-03）。理由：CC 對齊為預設、本裁決例外僅限本批七項不擴大；新工具靜默停用會造成「工具消失」的隱性除錯成本。若未來某新工具與 bash 高度重疊，由該 REQ 個案裁決停用，不改本預設。
 - **OQ-5【PM】** 排程：建議與 REQ-202（SA-202）同批或緊接其後（同改 main.rs 註冊點與 base prompt 生成）；REQ-202 的 FR-202-01/02 依本 REQ 修訂生效。
 - **OQ-6【PM】** 是否需在 README 總表標註「使用者裁決之 CC 對齊例外」（本 REQ 已標明；README 列摘要照實寫）。
 
@@ -101,3 +101,4 @@ M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得
 # 變更紀錄
 
 - 2026-12-06：初版。依使用者 2026-12-06 裁決（專用工具預設停用；沿用 CC `--tools` 語意與名稱，ommd 僅改預設值）與 lead 指示（REQ-202 衝突須明文修訂；停用清單提案待 lead 核定；OMD_DEBUG 與 stream-json init 須反映實際註冊集合）。
+- 2026-12-06：落地 Lead 裁決（handoff/REQ-204-203-lead-rulings.md）：OQ-1～OQ-4 全數裁決（清單照案核准、top-level `tools`、fail-closed exit 2、新工具預設啟用）。OQ-5／OQ-6 仍待 PM。FR-204-03 標題改為已核定。
