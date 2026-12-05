@@ -22,3 +22,10 @@
 AC1～AC3 全數以已部署執行檔＋真實端點實測通過；多輪 tool_use（AC1 三回合）驗證通過；不存在 old_string 之錯誤回饋如實回傳模型且未靜默寫入。未發現 BOOT-2 範圍內的功能性缺陷。
 
 ACCEPTANCE PASS
+
+## Addendum（2026-12-05 晚間，b50eb0c 重驗）
+
+- 部署已切換至 **b50eb0c**（SA-154，2026-12-05 18:21:52）；原 3c27af4 驗收（本檔上部）與 88f02b2 初步複核之證據均已被新部署取代。依 Lead 指示，重驗依據為 **probe-b50eb0c.md（commit 02e36cf，S1–S9 全 PASS）**。
+- BOOT-2 工具迴圈面向之證據：S3（讀 `oh-my-moda/Cargo.toml`，回答 members=7，與 `rg -c` 實測一致）、S4（Write→Edit→讀回，`cat` 驗證 `world`）、S5（`cargo build --workspace` 成功，獨立覆核）、S9（自舉：新增函式＋單測＋commit `e722229`，獨立 `cargo test -p oh-my-moda-config` 88 passed）；互動面 S2（pty 互動＋`-p`）、S6（CLAUDE.md 自動載入 `[CTX-OK]`）、S7（git-guard 攔截暫存指令，log 佐證）、S8（`--continue`／`--resume` 續接）。
+- 無 FAIL、無 BOOT-2 範圍回歸（SA-012／SA-154 之輸出格式與 `--print` 語意變更不影響工具迴圈行為；render 閘門僅作用於 TTY 互動路徑）。
+- **PM 裁決：BOOT-2 重驗通過，backlog 標 Done**（§4.2 C.3）。觀察項 N1–N4 見 docs/acceptance/D-005.md Addendum，交 Lead 裁量是否立案，與 BOOT-2 判定無涉。

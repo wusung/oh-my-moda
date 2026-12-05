@@ -30,7 +30,7 @@
 - 要推翻使用者先前裁示的管理意圖。
 
 ## 2 收件與派工
-- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）和 `【上報使用者】`（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
+- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（platform 批次部署 PASS 後送：版本、changelog、下載方式；收到後轉告使用者）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
   - 交接單不放「通知 coordinator」這一步。
   - 要知道結果就核對事實：git、檔案、`docs/coordination/patrol.log`、交接單的 Reply 區。
   - 起因：2026-12-04 lead 把完工通知重送到 wD:p12 共 37 次。
@@ -54,10 +54,14 @@
 - **autocompact：** 由 `~/.local/bin/moda` 的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 設定，預設 150000，可用 `CLAUDE_MODA_AUTOCOMPACT` 覆寫。
 
 ## 4 監看與防護
-- **watchdog tab：** `wD:t2A`／pane `wD:p2H`，前景執行 `scripts/coordinator-watch.sh`，包含三部分：
-  - `watch-files.sh`：inotify 推送。
-  - `pump.sh`：事實驅動的推進器，每 120 秒。
-  - `patrol.sh`：安全網，每 600 秒。
+- **watchdog tab：** `wD:t2A`／pane `wD:p2H`，前景執行 `scripts/coordinator-watch.sh`。2026-12-05 起改為事件觸發：
+  - `event-watch.sh herdr`：訂閱 herdr `events.subscribe`。各角色 agent 變成 idle、done、blocked，tab 新增或關閉，pane 結束時觸發推進器；pane 組成改變時自動重新訂閱。
+  - `event-watch.sh files`：inotify 監看 git refs（develop、任務分支 `<TaskID>-…`、批次分支 `batch-…`；不看 main）與 `handoff/*.md`，有變動就觸發推進器。
+  - pump runner：收到觸發後去抖動 8 秒（`PUMP_DEBOUNCE`）再跑 `pump.sh`，同一時間只跑一個；600 秒（`PUMP_FALLBACK`）沒有事件也跑一次，處理時間型規則（批次等 30 分鐘、dev-N 空閒關 tab、冷卻）。
+  - `watch-files.sh`：固定路由推送（backlog→lead、REQ→pm）。
+  - `quota-watch.sh`：額度中斷恢復後通知各 tab。
+  - `patrol.sh`：安全網，每 600 秒。含權限模式守衛備援（即時處理在 `event-watch.sh herdr`：agent 轉 idle／done 即呼叫 `bypass-guard.sh`）：moda 角色（lead、pm、sa、platform、swe-N、boot-test）idle 時狀態列不是 `bypass permissions on`，就用 `restart-tabs.sh` 重啟恢復；中斷前有模型錯誤會提示繼續原任務；同一 tab 30 分鐘內只重啟一次（使用者 2026-12-05）。
+  - 觸發紀錄：patrol.log 中的 `[event]` 行。
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。
 - **寫腳本：** 用 rg 時不要加 `-h`（那是 help）。
