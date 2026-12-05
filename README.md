@@ -75,6 +75,14 @@ ommd --model <模型名稱> --print "你好"
 - `denyInsteadOfPrompting`（REQ-128）不併入本權限矩陣，兩者語意不同，僅互相參照。
 - `ommd auto` 沒有 classifier（FR-153-09）；若需 CC auto 的自動判斷能力，目前不提供。
 
+### `--print`（非互動）deny 預設與答案可信度
+
+`--print` 未指定 `--permission-prompts` 時隱含 `deny`：工具呼叫會被拒絕且不詢問，模型仍可能輸出答案，但**答案可能未經工具驗證**——使用者無法僅憑輸出區分「經工具驗證的答案」與「模型臆測」。
+
+- ommd 目前**僅以 stderr 人類可讀文字**呈現拒絕原因（例如 `Permission denied (deny) for tool Bash: …`），消費端僅能字串比對。
+- `--output-format json` 的 result envelope（`type`/`subtype`/`is_error`/`result`/`session_id`/`usage` 等）**不含任何 permission／denial 欄位**；`--output-format stream-json` 中被拒的工具呼叫僅以 `is_error: true` 的 `tool_result` 文字呈現，同樣**沒有結構化 denial 欄位**。
+- 如需結構化暴露（例如 Claude Code 的 `permission_denials`），屬新功能，另立 REQ 處理，目前不提供。
+
 ## 未來目標
 
 - **各平台桌面版**：提供桌面應用程式版本
