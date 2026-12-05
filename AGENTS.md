@@ -8,6 +8,14 @@ This document describes the workflow for setting up and running agents across mu
 - All development of `ommd` is being done using the **moda CLI** directly.
 - Once `ommd` reaches a usable state, specific tabs (e.g., swe, pm) may transition to using `ommd` for their tasks.
 
+## 產品原則與共通規則（2026-12-05 整理自 coordinator memory）
+
+- **對標 Claude Code**（使用者 2026-12-05）：ommd 與 Claude Code 行為不一致時，一律以 Claude Code 為目標，包括參數、預設互動、`-p` 語意、斜線命令、設定位置。既有 REQ 或實作與 Claude Code 衝突時，視為缺口。例外只限 moda 平台本身的需要（例：模型清單來自 moda 端點、moda 所有模型可選），須記錄理由並經 PM 核准。
+- **模型由使用者決定**：各角色不以「換模型」作為解法上報。遇到幻覺時，用事實核對、拆小任務、每步附輸出處理。
+- **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。歷次事件見 `tasks/evidence-history.md`。
+- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
+- coordinator 的工作規則見 `tasks/coordinator.md`。
+
 ## Overview
 
 The workflow provisions the following tabs in the current Herdr workspace (`wD`):
