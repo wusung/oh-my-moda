@@ -25,3 +25,5 @@
 - `--disallowedTools <tools...>`（及 settings `permissions.deny`）：拒絕指定工具（例 `Edit`、`Bash(git *)`）。
 - `--allowedTools`：只免核准，不移除工具。
 - 建議（細節由 SA／Lead 決定）：沿用 Claude Code 的 `--tools` 語意與名稱，不另創參數；與 Claude Code 唯一差異是**預設值**（ommd 預設等同 `--tools "Bash"`＋非重疊工具，`--tools default` 開回全部專用工具）。這樣參數層面仍與 Claude Code 對齊，只有預設是使用者裁決的例外。
+
+**使用者裁決（2026-12-06）：「沿用 --tools」**——參數確定沿用 Claude Code 的 `--tools`（語意、名稱、`""`／`default`／名單寫法一致），不另創參數；ommd 只改預設值（專用工具預設不送出），`--tools default` 開回全部。此點不再討論。
