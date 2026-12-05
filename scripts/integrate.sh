@@ -49,6 +49,11 @@ else
   git -C "$wt" merge --no-edit -q main >>"$OUT" 2>&1 || fail "main 合入 develop 快照時衝突"
   S=$(git -C "$wt" rev-parse --short HEAD)
   say "整合 develop @ $D → 快照 $S（任務：${ids:-無}）"
+  read -r bD bID _ < <(cat "$COORD/.batch-tested" 2>/dev/null || echo "- -")
+  if [ "$bD" = "$D" ] && git -C $ROOT diff --quiet "$D" "$S" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
+    # platform 批次已在 develop @ D 完整 build/test，快照只多了 main 的非程式碼 commit：不重測
+    summary="由 $bID 完整測試（develop @ $D）"; say "快照 $S 與 $bID 測過的程式碼相同，不重測"
+  else
   export CARGO_TARGET_DIR=$ROOT/target-integrate
   cd "$wt/$RS" || fail "找不到 $wt/$RS"
   say "cargo build --workspace"
@@ -57,6 +62,7 @@ else
   timeout 2400 cargo test --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗"
   summary=$(grep -E '^test result:' "$OUT" | awk '{p+=$4; f+=$6; i+=$8} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   cd $ROOT
+  fi
   # 臨時 worktree 移除後快照 commit 仍須可達：用 ref 保住
   git -C $ROOT update-ref "refs/integrate/$S" "$S"
   echo "$D $S $summary" > "$TESTED"
@@ -77,7 +83,7 @@ say "main → $m"
 
 rep=docs/integration/$S.md; mkdir -p "$RSDIR/docs/integration"
 { echo "# 整合報告：develop @ $D → 快照 $S（$(date '+%F %T')）"; echo
-  echo "- 任務：${ids:-無}"; echo "- cargo build --workspace：PASS"; echo "- cargo test --workspace：PASS（$summary）"; echo "- main：$m"; echo
+  echo "- 任務：${ids:-無}"; echo "- cargo build／test --workspace：PASS（$summary）"; echo "- main：$m"; echo
   echo "## 本次合回 main 的程式碼 commit"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$pre_main..$m" -- "$RS/crates"; echo '```'; } > "$RSDIR/$rep"
 git -C $ROOT add -- "$RS/$rep" && git -C $ROOT commit -q -m "integration: develop @ $D PASS（$ids）" -- "$RS/$rep" || echo "（整合報告 commit 失敗，合回已完成）"
 
