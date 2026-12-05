@@ -12,6 +12,7 @@
 #   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
+#   9 boot-test：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/boot-test-start.sh）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 CD=$COORD/.pump; mkdir -p "$CD"
@@ -88,3 +89,14 @@ q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.l
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
 [ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+
+# 9 boot-test（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/boot-test-start.sh 重開）
+#   該輪報告 docs/bootstrap/probe-<部署hash>.md 已 commit 到 main，且 boot-test 閒置 → 關 tab
+bt=$(jq -r '.result.tabs[]|select(.label=="boot-test")|.tab_id' <<<"$tabs" | head -1)
+if [ -n "$bt" ]; then
+  btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
+  H=$(jq -r .hash ~/.local/state/oh-my-moda/deployed.json 2>/dev/null)
+  if git -C $ROOT log -1 --format=%h main -- "docs/bootstrap/probe-$H.md" 2>/dev/null | grep -q . && is_idle "$btp"; then
+    herdr tab close "$bt" >/dev/null 2>&1 && log pump "boot-test 部署 $H 報告已 commit → tab close"
+  fi
+fi
