@@ -14,7 +14,7 @@ SINCE=2026-12-03
 ok() { [ "$1" = 0 ] && echo ✅ || echo ❌; }
 
 ids=$(fdfind -t f --newer "$SINCE" -e md . "$HANDOFF_DIR" --max-depth 1 -x basename {} .md \
-      | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-[0-9]+$)' | sort -u)
+      | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u)
 branches=$(git -C $ROOT branch --format='%(refname:short)')
 bad=0; rows=""; done_ids=""
 for id in $ids; do
