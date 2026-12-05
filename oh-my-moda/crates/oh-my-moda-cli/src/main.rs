@@ -135,13 +135,7 @@ fn pick_session_interactive() -> Option<Uuid> {
                 println!();
                 return None;
             }
-            Ok(_) => {
-                // SA-154: echo manually when the interactive session has
-                // suspended kernel echo; otherwise kernel already echoed.
-                if render::stdin_echo_suspended() {
-                    render::echo_input_line(&line);
-                }
-            }
+            Ok(_) => {}
             Err(_) => return None,
         }
         let trimmed = line.trim();
@@ -921,10 +915,9 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
-    // SA-154: suspend TTY echo before anything else so bytes typed ahead of
-    // startup are never kernel-echoed mid-session. Inert when stdin is not a
-    // TTY. Restored on normal return (Drop) or on any exit() path (atexit).
-    let _early_echo_guard = render::EchoGuard::suspend();
+    // D-018: the terminal line discipline keeps ECHO for the whole session;
+    // typed characters echo per keystroke and erase/backspace works. No
+    // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
     if deprecated_print {
@@ -2166,8 +2159,9 @@ async fn async_main(args: Args) {
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
 async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
-    // SA-154: ECHO was suspended at process start (see main); submitted lines
-    // are echoed once by us, after the prompt (FR-154-04/05).
+    // D-018: the TTY line discipline keeps ECHO; typed characters echo per
+    // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
+    // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
@@ -2282,31 +2276,28 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             let read_result = io::stdin().read_line(&mut input);
             match read_result {
                 Ok(0) => {
-                    // EOF: exit the loop (ECHO is restored when main returns)
+                    // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
                     println!("Goodbye!");
                     break;
                 }
                 Err(e) => {
-                    // Read error: print message and exit with non-zero code;
-                    // ECHO is restored by the atexit handler / guard drop.
+                    // Read error: print message and exit with non-zero code.
                     eprintln!("Error reading input: {}", e);
                     std::process::exit(1);
                 }
                 Ok(_) => {
-                    // NFR-154-04: enforce the pre-type buffer cap, then echo
-                    // the submitted line exactly once (kernel echo is off).
+                    // NFR-154-04: enforce the pre-type buffer cap. The kernel
+                    // line discipline has already echoed the line as it was
+                    // typed (D-018); do not print it again.
                     pretype_gate.admit(&mut input);
-                    if render::echo_suspended() {
-                        render::echo_input_line(&input);
-                    }
                 }
             }
         }
 
         let input = input.trim();
-        // With echo suspended (TTY) the line was already echoed exactly once;
-        // replay mode only needs its own copy on non-TTY stdout.
-        if args.replay_user_messages && !render::echo_suspended() {
+        // The TTY already echoed the line as it was typed (D-018); replay
+        // mode only needs its own copy on non-TTY stdin.
+        if args.replay_user_messages && !render::interactive() {
             println!("{}", input);
         }
         if input.is_empty() {
