@@ -2,7 +2,7 @@
 
 為 ommd 引入 dynamic workflows：由 Claude 撰寫、runtime 執行的 JavaScript 編排腳本，fan-out 數十至數百個 subagent 完成大規模任務（全庫審計、批次遷移、交叉驗證研究）。腳本決定流程、分支與中間結果，主會話 context 僅保留最終答案；完成前 session 保持可回應。
 
-背景：Claude Code 之「workflow」與 subagent／skill／agent teams 並列的第四種編排模式——plan 由程式碼持有而非模型逐回合決定。ommd 目前無對應能力；README 總表亦無 dynamic workflows／`ultracode`／`/workflows` 任何列（2026-12-05 grep 確認）。
+背景：Claude Code 之「workflow」與 subagent／skill／agent teams 並列的第四種編排模式——plan 由程式碼持有而非模型逐回合決定。ommd 目前無對應能力；README 總表已於 2026-12-05（c419d63）新增本功能列（狀態：未實作）。
 
 **PM 裁決（2026-12-05，SA-160，handoff/SA-160-pm-ruling.md）：條件式核准立項（M3，實驗性），納入產品線。`/deep-research` bundled workflow 一期不納入（bundled 機制保留、一期為空）。排程不得早於 REQ-158 開工實作，且不得早於 REQ-035；與 REQ-158 同批設計、分批實作。**
 
@@ -63,7 +63,7 @@
 
 > stalled agent 自動重啟（≤5 次；`stallMs` per-call 可覆寫；`CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS` 全域；`(retry N)` 標記）。
 > "Resume：completed agents 回放保存結果；failed agent 及其後續全部重跑；腳本編輯後，第一個 prompt 不同的 agent 起全部重跑。"
-> 使用額度用盡 → run 暫停（不 failed），重置後自動繼續（v2.1.271+／Desktop 2.1.319+；僅互動式會話；需 `autoContinueAtUsageLimit`；上限 24h；最多等待兩次）。
+> 使用額度用盡 → run 暫停（不 failed），重置後自動繼續（v2.1.271+／Desktop 2.1.319+；僅互動式會話；需 `autoContinueAtUsageLimit`；上限 24h；最多等待兩次）。（CC 原文，ommd 不適用）
 > session 結束 → 不再自動繼續；`claude --resume` 後請 Claude 重新 launch，completed agents 回放保存結果；找不到保存結果 → `nothing to resume` 錯誤。
 
 > **裁決註記（OQ-B7）**：上述「使用額度用盡 → 暫停續跑」語意**不納入 ommd**。ommd 無 claude.ai 用量體系；usage／quota 類錯誤一律視為 API 錯誤（fail fast，agent 標記 failed，run 依 resume 語意處理）。`autoContinueAtUsageLimit`、24h 上限、最多兩次等待，一律不實作。
