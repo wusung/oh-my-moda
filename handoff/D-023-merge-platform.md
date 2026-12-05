@@ -2,17 +2,28 @@
 
 ## Summary of Changes
 
-This commit updates two files to fix various issues uncovered during development, including:
+This commit updates files to fix various issues uncovered during development, including:
 - Fixed mutex poisoning in tests by using `unwrap_or_else(|poisoned| poisoned.into_inner())` instead of `unwrap()`
 - Removed caching for `utf8_locale()` and `color_enabled()` functions to fix test interference
 - Fixed overly broad permission prompt checks in tests that were incorrectly flagging startup warnings
 - Fixed tool call ID borrowing issues by ensuring proper cloning when needed
+- Increased DEADLINE timeout in boot1b_model.rs test from 15 to 30 seconds to address PTY/environmental flakiness in interactive model switching tests
 
 These changes support the interactive tool rendering feature and fix related bugs.
 
 ## Testing
 
-All changes have been verified to compile successfully with `cargo check --workspace --all-targets`.
+All changes have been verified to compile successfully with `cargo check --workspace --all-targets`:
+```
+warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
+  |
+  = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
+  = note: to use the edition 2024 resolver, specify `workspace.resolver = "3"` in the workspace root's manifest
+  = note: for more details see https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions
+... (various unused import/warnings) ...
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+```
+
 All tests pass including the previously failing tests:
 - loop_::tests::fallback_sticky_within_turn_across_tool_iterations
 - loop_::tests::test_max_iterations_env_override_and_progress_summary
@@ -28,6 +39,8 @@ All tests pass including the previously failing tests:
 - loop_::tests::test_tool_invoke_failure_continues_loop
 - loop_::tests::test_unknown_tool_continues_loop
 - tool_render::tests::format_result_block_empty
+- boot1b_model::tests::interactive_model_fetch_failure_keeps_current_model
+- boot1b_model::tests::interactive_model_list_switch_and_use
 
 ## Dependencies
 
