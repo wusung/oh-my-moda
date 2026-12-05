@@ -8,7 +8,7 @@ use log::{error, info};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::loop_::AgenticLoop;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
-use oh_my_moda_config::settings::{Settings};
+use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_model::moda::ModaModel;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -130,7 +130,7 @@ async fn handle_connection(
     // --- Authenticated: agent interaction loop ---
     // Load settings and create agent for this connection
     let settings = Arc::new(Settings::load_with_safe_mode(false).expect("Failed to load settings"));
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| "https://api.moda.ai/v1".to_string());
+    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
 
