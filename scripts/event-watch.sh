@@ -9,7 +9,7 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 TRIG=$COORD/.pump-trigger
 SELF=${HERDR_PANE_ID:-wD:p12}
-trigger() { touch "$TRIG"; log event "$*"; }
+trigger() { echo "$*" > "$TRIG"; log event "$*"; }   # 內容＝最後一個事件，runner 記錄用
 
 herdr_events() {
   local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st
@@ -22,7 +22,7 @@ herdr_events() {
   coproc SOC { socat - UNIX-CONNECT:"$sock"; }
   echo "$req" >&"${SOC[1]}"
   while IFS= read -r line <&"${SOC[0]}"; do
-    ev=$(jq -r '.event // empty' <<<"$line" 2>/dev/null)
+    ev=$(jq -r '.event // empty' <<<"$line" 2>/dev/null); ev=${ev//./_}   # herdr 事件名有 pane.agent_status_changed 與 tab_created 兩種寫法，統一成底線
     case "$ev" in
       pane_agent_status_changed)
         st=$(jq -r '.data.agent_status // empty' <<<"$line")

@@ -25,12 +25,11 @@ keep "$D/quota-watch.sh" &
 
 # pump runner：觸發檔一有變動，等 PUMP_DEBOUNCE 秒（合併連續事件）再跑；最多 PUMP_FALLBACK 秒跑一次
 (
-  last=0
   while :; do
     if command -v inotifywait >/dev/null; then
       inotifywait -qq -e attrib,close_write "$TRIG" -t "${PUMP_FALLBACK:-600}"; why=$?
     else sleep 120; why=2; fi
-    [ "$why" -eq 0 ] && sleep "${PUMP_DEBOUNCE:-8}"
+    [ "$why" -eq 0 ] && { sleep "${PUMP_DEBOUNCE:-8}"; log watch "pump ← 事件（最後一個：$(head -c 80 "$TRIG")）"; }
     flock -n "$COORD/.pump.lock" "$D/pump.sh" || log watch "pump 執行失敗（exit $?）"
     [ "$why" -eq 2 ] && log watch "pump 定時備援（${PUMP_FALLBACK:-600}s 無事件）"
   done
