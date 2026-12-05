@@ -36,7 +36,9 @@ owner_for() { # ephemeral label -> owning lead pane
 # agent get 拿不到狀態、agent prompt 送不進去。以標記檔 $COORD/.ommd-tab-<label> 識別，狀態改看畫面：
 # 最後一行是 ommd 的輸入提示（"> " 或 "[名稱] > "）＝idle；"Allow this action? [y/n]"＝blocked；回到 shell 提示＝none；其他＝working。
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
-is_ommd_pane() { local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ]; }
+is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
+  local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
+  ! command herdr agent get "$1" 2>/dev/null | jq -e '.result.agent.agent' >/dev/null; }
 ommd_status() {
   local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
