@@ -2,12 +2,35 @@ use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::process::Command;
 use std::time::Duration;
 use tokio::time::timeout;
 
 /// A tool for executing bash commands.
 pub struct BashTool;
+
+/// Default timeout for bash commands, per NFL-001.01.
+const DEFAULT_BASH_TIMEOUT_SECS: u64 = 30;
+
+/// Resolve the bash command timeout in seconds.
+///
+/// Reads `OMD_BASH_TIMEOUT_SECS`; unset, unparsable, or `0` falls back to
+/// [`DEFAULT_BASH_TIMEOUT_SECS`] (30s, per NFL-001.01). A parsed value >= 1
+/// is used as-is (no upper cap). Invalid or zero values print a single-line
+/// warning to stderr.
+fn bash_timeout_secs() -> u64 {
+    let raw = match std::env::var("OMD_BASH_TIMEOUT_SECS") {
+        Ok(v) => v,
+        Err(_) => return DEFAULT_BASH_TIMEOUT_SECS,
+    };
+    match raw.parse::<u64>() {
+        Ok(v) if v >= 1 => v,
+        _ => {
+            let shown = raw.replace(['\n', '\r'], " ");
+            eprintln!("warning: invalid OMD_BASH_TIMEOUT_SECS=\"{shown}\"; falling back to 30s");
+            DEFAULT_BASH_TIMEOUT_SECS
+        }
+    }
+}
 
 impl BashTool {
     pub fn new() -> Self {
@@ -53,15 +76,25 @@ impl Tool for BashTool {
         // by the shell. The permission gate (deny/ask/allow) runs upstream in
         // the agent loop on the raw command string *before* this tool is
         // invoked, so shell interpretation here does not widen permissions.
-        // Note: the 30s timeout applies to the `sh` process; grandchildren in
+        // Note: the timeout applies to the `sh` process; grandchildren in
         // the same process group are not killed on timeout (same practical
         // behavior as before, where only the direct child was awaited).
-        // Execute command with 30 second timeout as per NFL-001.01
-        let output = timeout(Duration::from_secs(30), async {
-            Command::new("sh")
+        // Default is 30 seconds per NFL-001.01; OMD_BASH_TIMEOUT_SECS may
+        // override it (e.g. for cold `cargo build --workspace` runs). The
+        // default is unchanged.
+        // Use tokio's async Command so the timeout future can actually fire;
+        // std::process::Command::output() is a blocking call that would run to
+        // completion inside the async block and defeat the timeout.
+        // kill_on_drop(true): when the timeout fires, the direct child (`sh`)
+        // is killed. Grandchildren in the same process group are not killed
+        // (same practical limitation as before).
+        let output = timeout(Duration::from_secs(bash_timeout_secs()), async {
+            tokio::process::Command::new("sh")
                 .arg("-c")
                 .arg(command)
+                .kill_on_drop(true)
                 .output()
+                .await
         }).await??;
 
         let stdout = String::from_utf8_lossy(&output.stdout);
@@ -76,5 +109,62 @@ impl Tool for BashTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // These cases mutate the shared OMD_BASH_TIMEOUT_SECS env var, so they all
+    // run inside a single test to avoid concurrent-env races (same idiom as
+    // history.rs::budget_env_resolution). SAFETY: no other test in this binary
+    // reads or writes OMD_BASH_TIMEOUT_SECS.
+    #[tokio::test]
+    async fn bash_timeout_env_resolution_and_enforcement() {
+        let prev = std::env::var("OMD_BASH_TIMEOUT_SECS").ok();
+        unsafe {
+            // Unset -> default 30
+            std::env::remove_var("OMD_BASH_TIMEOUT_SECS");
+            assert_eq!(bash_timeout_secs(), 30);
+
+            // Valid override
+            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "120");
+            assert_eq!(bash_timeout_secs(), 120);
+
+            // Zero -> default 30
+            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "0");
+            assert_eq!(bash_timeout_secs(), 30);
+
+            // Unparsable -> default 30
+            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "abc");
+            assert_eq!(bash_timeout_secs(), 30);
+
+            // Empty -> default 30
+            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "");
+            assert_eq!(bash_timeout_secs(), 30);
+
+            // 1s timeout: `sleep 2` must be cut short with an error
+            std::env::set_var("OMD_BASH_TIMEOUT_SECS", "1");
+            assert_eq!(bash_timeout_secs(), 1);
+            let tool = BashTool::new();
+            let start = std::time::Instant::now();
+            let result = tool.invoke(json!({"command": "sleep 2"})).await;
+            let elapsed = start.elapsed();
+            assert!(
+                result.is_err(),
+                "expected timeout error, got: {result:?}"
+            );
+            assert!(
+                elapsed < Duration::from_secs(2),
+                "expected timeout before sleep finished, elapsed: {elapsed:?}"
+            );
+
+            // Restore prior state
+            match prev {
+                Some(v) => std::env::set_var("OMD_BASH_TIMEOUT_SECS", v),
+                None => std::env::remove_var("OMD_BASH_TIMEOUT_SECS"),
+            }
+        }
     }
 }
