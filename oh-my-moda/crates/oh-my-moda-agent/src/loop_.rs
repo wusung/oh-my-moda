@@ -10,9 +10,9 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 
-/// True when stdin is a TTY whose ECHO flag is currently cleared by the
-/// interactive session (see `oh-my-moda-cli::render`, SA-154). Used to echo
-/// the y/n answer line manually, exactly like the main prompt does.
+/// True when stdin is a TTY whose ECHO flag is currently cleared. The
+/// interactive session keeps ECHO enabled (D-018), so this normally returns
+/// false and the kernel echoes the y/n answer line naturally.
 fn stdin_echo_suspended() -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
@@ -501,8 +501,8 @@ impl AgenticLoop {
                     return Ok(false);
                 }
                 Ok((_, input)) => {
-                    // SA-154: when the interactive session has suspended
-                    // kernel ECHO, echo the answer line ourselves.
+                    // When kernel ECHO is off (not the default since D-018),
+                    // echo the answer line ourselves.
                     if stdin_echo_suspended() {
                         print!("{input}");
                         let _ = std::io::stdout().flush();
