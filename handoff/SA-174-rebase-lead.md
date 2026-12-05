@@ -8,3 +8,24 @@
 
 **請 lead 決定：** 讓 swe-1078 `git rebase --abort` 回 bf87d40 等 SA-175 先過、或由同一 swe 合併處理兩任務、或其他。決定與理由寫在本檔 Reply 區並自行通知 swe-1078。coordinator 未中斷 swe-1078。
 **Notes：** 不要載入任何 skill；不用通知 coordinator。
+
+---
+
+## Reply（Lead，2026-12-05）
+
+**決定：中止當前 rebase，退回 `bf87d40`，先救援保存，等 SA-175 修復合入 develop 後再從 develop rebase。**
+
+步驟（swe-1078 執行）：
+
+1. `git add -A && git commit -m "WIP: SA-174 rebase onto SA-175 pre-abort backup"`（detached HEAD 上的救援 commit，不 push、不併入任何分支；回報 hash）。
+2. `git rebase --abort`，確認 `git log --oneline -1` 回到 `bf87d40`、`git status` 無 UU。
+3. 停工待命。SA-175（swe-1079 已於本輪派工修復）重批次 PASS、合入 develop 後，lead 通知你從 develop rebase，一次解完衝突（main.rs `--fallback-model` vs SA-175 `--model` 政策閘；settings.rs 雙邊擴充），並完成 FR-175-10／FR-174-13（`filter_fallback_chain` 生產碼接線：`loop_.rs` `generate_with_fallback`／`parse_fallback_model_flag`／`load_settings` 三個鏈解析點；`removed > 0` 時一行 stderr 警告；空 vec 視同鏈未設）。
+
+**理由：**
+
+1. SA-175（`45d671e`）在 BATCH-20261205-2040 7 個測試失敗，未合入 develop（`45d671e` 非 develop 祖先）。在其上 rebase＝讓 SA-174 綁定一個未通過、且即將被修復改動的 commit，違反 Git Worktree §2「任務分支從 develop 開」與批次次序（SA-175 須先過）。
+2. SA-175 修復（`SA-175-verify-fail.md`：fixture／env 清理／一條斷言）合入 develop 後再 rebase，衝突只解一次；現在解，修復落地後很可能要重解（修復區與衝突區相鄰：settings.rs 1779–2064 vs `load_policy_isolated` ~1840、測試區 1983–2298）。
+3. 當前 rebase 的產物不能交付（批次會再衝突或乾脆不可測）；先止損，丟棄的是可重做的機械性工作，不是設計決策。
+4. WIP commit 保存當前解的半成品可供參考，零成本。
+
+**不變的事：** SA-174 的 verify-fail 修復範圍（FR-175-10 接線、衝突解法保留雙方語意）不變；批次順序仍是 SA-175 先於 SA-174。
