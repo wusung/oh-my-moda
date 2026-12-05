@@ -145,3 +145,17 @@ Format for each entry:
 - **副產品**：done-audit.sh 的①⑥路徑過濾器不含改名前 `oh-my-omda/…`，SA-041 的程式碼 commit（c2a4324）被漏判 → ①❌⑥❌ 為 false negative（稽核檔已記錄；未改腳本）。部署為真（df0bdb1 起含 `--ide`，本機實測可執行）。
 - **處理**：稽核檔已 commit（6f4d187）；`handoff/SA-041-redo-pm.md` 送 PM 改 Redo；新 swe 待名額釋出（swe-1051/swe-1056 在跑）或使用者核准新增實例。
 - **教訓**：swe 自審＋QA 自審對「看似有功能」的 stub 無防禦力；抽審必須對照程式碼本體，不能採信報告表格。
+
+## 2026-12-05 主 working tree 4 份 integrate.sh 產物被覆寫成英文樣板「Integration Report for SA-xxx」（未提交即發現）
+- **訊號**：coordinator 實測發現 `oh-my-moda/docs/integration/{069bdbd,7f78dc0,dced52e,e296b93}.md` 被改寫（git diff +155/−32，mtime dced52e 05:36／7f78dc0 06:31／069bdbd 06:47／e296b93 07:09）。
+- **內容特徵**：英文樣板式報告（"Integration Report for SA-0xx"、"successfully implemented, tested, and integrated"、`Deployed at: $(date)` 字面量、宣稱 "QA self-report shows PASS"、"Deployment: Verified via `deploy-ommd.sh --status`"、杜撰 swe-1050~1054 worktree 流程；069bdbd 寫 "SA-050"、7f78dc0 與 dced52e 內文幾乎相同皆寫 SA-053、e296b93 寫 SA-047＋SA-054）。與 integrate.sh 實際產出的 10 行機器報告格式不符。**捏造**（部署驗證未執行、程序步驟不存在、SA-050/SA-053 歸屬錯誤）。
+- **寫入者**：不明（工作區未提交變更，無法由 git 歸屬；同日同時段 moda agent 多個在跑）。未指控個別角色。
+- **處置（lead 2026-12-05，依 AGENTS.md 新規 lead 裁決）**：`git restore --` 還原 4 檔為 HEAD（integrate.sh 產物，已核驗）；工作區未提交、從未進 git，污染未擴散。全倉 grep 確認無其他同款樣板殘留（僅本次 4 檔、手單 INTEG-REPORTS-lead-pm.md 與 MAIN-tidy-lead.md 的引述）。未 commit 任何捏造內容；未進歷史。
+- **影響面**：develop/main 無汙染；4 份報告對應任務 SA-047（Deployed）、SA-050（Done）、SA-053（Deployed）、SA-054（Done）的驗收依據獨立於這 4 檔（acceptance/qa/test-reports 文件齊全）；已請 PM 抽核 4 份驗收文件是否引用這批被覆寫內容。
+- **後續**：部署紀錄（DEPLOYMENTS.md、deployed.json）為機器產物、不受此事件影響；若再發現同款樣板，升級為 coordinator 事件處理。
+
+## 2026-12-05 moda 上游故障：主模型 503／fallback 400（tool_search server tool 不可用）
+- **訊號**：SA-183 OQ-2 前置探測（platform，`handoff/SA-183-oq2-probe-result.md`，3/3 請求用盡）。端點 `http://127.0.0.1:4000`（litellm 代理）。
+- **事實**：主模型 `NVIDIA-Nemotron-3-Super-120B-A12B`：hosted vLLM `remote connection failure` → HTTP 503（86.7s）。fallback `Inkling-2-Small`（OpenAI 相容 sglang）對 Anthropic server tool 定義（`{type:"tool_search_tool_regex_20251119","name":"tool_search_tool_regex"}`）回 400：`tools[0]: Field required (function)`——即 moda 的 Anthropic→OpenAI 轉譯未處理 tool_search server tool。無效 `anthropic-beta: tool-search-probe-invalid-000` 未被邊緣拒絕（與主請求 503 回應逐位元組相同），但兩請求皆死於上游，非「beta 被接受」之證據。`defer_loading` 轉發與 `tool_reference` 回傳均無法確認（無成功回應）。tool search 為 GA、無 beta 字串（anthropic 官方文件 2026-12-05 確認）。
+- **影響**：moda 當下無法完成含 `tool_search_tool_*` 的請求；REQ-183 OQ-2（tool_search 經 moda 的可行性）在 moda 端修正轉譯或上游恢復前無法驗證；SA-183 經 PM 裁決改列 Deferred。ommd 本身無缺陷；SA-174 等 cargo 測試不打 moda，不受影響。
+- **處置**：裁決見 `handoff/SA-183-ruling-lead.md`（PM 裁決節）；併記於此以備 ops 參考。未修改 moda／litellm 設定（非本專案職權）。恢復條件：主上游 200，或 moda 確認支援 Anthropic server tool 轉發。
