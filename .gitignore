@@ -7,3 +7,12 @@ docs/coordination/.watch-files/
 /oh-my-moda/target-deploy/
 /target-deploy/
 /target-integrate/
+
+# 協調腳本（pump/integrate/patrol/bypass-guard…）的執行狀態與機器產生檔（2026-12-05 lead 裁決，見 handoff/GITIGNORE-lead.md）
+docs/coordination/.*
+docs/coordination/integrate.log
+docs/coordination/integrate-last.log
+docs/coordination/restart-tabs.out
+docs/coordination/sa-patrol-log.md
+docs/coordination/qa-sample.log
+docs/coordination/misplaced-inner-20261205/
