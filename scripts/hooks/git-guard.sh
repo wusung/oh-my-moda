@@ -87,7 +87,12 @@ while IFS= read -r seg; do
       ;;
     develop)
       case "$sub" in
-        merge)  grep -qE -- '--ff-only\b' <<<"$rest" || deny "develop worktree 只接受 git merge --ff-only" ;;
+        merge)  grep -qE -- '--ff-only\b' <<<"$rest" || deny "develop worktree 只接受 git merge --ff-only"
+                # 2026-12-06 swe-1082 四次自行 ff 合入 develop（SA-204-swe-1082、68de49e、INTEGRATE-fix-…），繞過 platform 批次驗證：
+                # develop 只接受 platform 的 batch-<id> 分支（AGENTS.md Git Worktree §4）
+                lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
+                { [ "$lbl" = platform ] && grep -qE '(^|\s)batch-[0-9]{8}-[0-9]{4}(\s|$)' <<<"$rest"; } \
+                  || deny "develop 只由 platform 以批次分支合入（git -C $DEVWT merge --ff-only batch-<id>）。swe 改完請寫合併單 handoff/<TaskID>-merge-platform.md，等批次驗證" ;;
         branch) grep -qE -- '(^|\s)-d\b' <<<"$rest" || [ -z "${rest// }" ] || deny "develop worktree 只允許 git branch -d" ;;
         log|status|diff|show|rev-parse|rev-list|branch|worktree|merge-base|cat-file|ls-files|grep|blame) ;;
         *)      deny "develop worktree 禁止 git $sub（只能 ff 合入；修正請從 develop 開新分支）" ;;

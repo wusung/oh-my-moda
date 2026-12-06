@@ -39,13 +39,19 @@ files=$(git -C $ROOT diff --name-only main...develop -- '*.rs' | wc -l)
 bo=$(batch_open); bo=${bo:+$(basename "$bo" -platform.md)}
 lastb=$(ls -t $ROOT/docs/batches/*.md 2>/dev/null | head -1); lastb=${lastb:+$(basename "$lastb" .md)}
 ig=$(rg '\[integrate\]' "$LOG" | tail -1)
+igv=$(sed -E 's/.*\[integrate\] ([A-Z]+).*/\1/' <<<"$ig"); igd=${ig:0:200}
+# FAIL 只在仍是目前的 develop 時才算數（使用者 2026-12-06：「過期了就不應該出現了」）：develop 已前進 → 過期，不亮紅燈
+if [ "$igv" = FAIL ]; then
+  fh=$(grep -oP '\[integrate\] FAIL \K[0-9a-f]{7,}' <<<"$ig"); dh=$(git -C $ROOT rev-parse --short develop)
+  [ -n "$fh" ] && [ "$fh" != "$dh" ] && { igv=過期; igd="上次 FAIL 是 develop @ $fh，develop 已前進到 $dh，等下一次整合重跑（${ig:0:19}）"; }
+fi
 {
-  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(.version // "")　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "v"+.semver else (.version // "") end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
   jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
   jq -nc --arg v "${bo:-無}" --arg d "最近完成的批次報告：${lastb:-無}" '{key:"進行中批次",value:$v,detail:$d}'
-  jq -nc --arg v "$(sed -E 's/.*\[integrate\] ([A-Z]+).*/\1/' <<<"$ig")" --arg d "${ig:0:200}" '{key:"最近整合",value:$v,detail:$d}'
+  jq -nc --arg v "$igv" --arg d "$igd" '{key:"最近整合",value:$v,detail:$d}'
 } | emit pipeline
 
 # 4 backlog 各狀態數量
