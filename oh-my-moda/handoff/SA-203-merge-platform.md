@@ -1,51 +1,14 @@
-**Task ID:** SA-203
-**From:** lead → **To:** swe-1082 (pane wD:pDV)
-**Background:** 根據 backlog 項目 SA-203 (Plan mode 完整語意)，需實作 FR-203-01 至 FR-203-10 及相關 NFR，以使 ommd 的 plan mode 與 Claude Code 行為對齊。
-**Assignee:** swe-1082 (pane wD:pDV)
-**Scope:** 實作 REQ-203 檔案內容（docs/requirements/sa/REQ-203-plan-mode.md）逐項功能需求與非功能需求。
-**Acceptance Criteria:** 參考 REQ-203 §驗收條件 (AC-203-01 至 AC-203-09)。
-**Artifact Location:** 
-- 工作樹路徑: /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082/oh-my-moda
-- 分支名稱: SA-203-swe-1082
+**Task ID:** SA-203（合併後測試沒過，修正）
+**From:** 推進器（swe-fix-start.sh，自動）
+**To:** swe-1142
+**Background:** 平台批次已將 SA-203 合入 develop，但在 develop 上的 test／驗收沒過：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-verify-fail.md。原 dev-N 交接後已關 tab，由你接手修正。
+**分支／worktree（沿用，不另開）：** SA-203-swe-1082 ／ /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082
+**需求釐清結論（PM，有則以此為準）：** （無：失敗分類為實作缺陷，依退回檔修正）
+**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
 **Steps:**
-1. 從 develop 建立工作樹和分支：
-   ```bash
-   git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b SA-203-swe-1082 /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082 develop
-   ```
-2. 進入工作樹：
-   ```bash
-   cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082/oh-my-moda
-   ```
-3. 實作 plan mode 功能（修改 loop_.rs 和 slash_commands.rs）。
-4. 提交變更：
-   ```bash
-   git add -u && git commit -m "SA-203: 實作 plan mode 完整語意"
-   ```
-5. 驗證可以乾淨合入 develop：
-   ```bash
-   git fetch origin develop
-   git log --oneline develop..HEAD  # 應該顯示我們的修復提交
-   git merge-base --is-ancestor develop HEAD && echo "develop is ancestor of HEAD" || echo "Need to rebase"
-   # 如需要，先 rebase develop
-   git rebase develop
-   ```
-6. 合入 develop：
-   ```bash
-   git -C /home/ubuntu/Workspace/oh-my-moda merge --ff-only SA-203-swe-1082
-   ```
-7. 清理工作樹：
-   ```bash
-   cd /home/ubuntu/Workspace/oh-my-moda
-   git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082
-   ```
-**Git log (develop..HEAD):**
-0f506ff SA-203: 實作 plan mode 完整語意
-**cargo check --workspace 最後 5 行:**
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.42s
-**Changed files:**
-- crates/oh-my-moda-agent/src/loop_.rs: 實作 plan mode 唯讀工具正常執行，非唯讀工具回傳 placeholder
-**Notes:** 不要載入任何 skill；依照 AGENTS.md §4.1 執行；完成後等待 platform 批次驗證。
+1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
+2. Read /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-verify-fail.md，找出失敗項目與建議修正點；Read 原合併單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-merge-platform.md 的驗收條件。
+3. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082 修正（Edit 前先 Read）；`cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082/oh-my-moda && cargo check --workspace 2>&1 | tail -5`，通過後 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082 commit -m "SA-203: <修正說明>" -- <檔案…>`。
+4. 用 Write 重寫 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-merge-platform.md（Task ID、分支 SA-203-swe-1082、worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082、本次修正與原因、cargo check 最後 5 行、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082 log --oneline develop..HEAD`、驗收條件）。
+5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
+**Notes:** 不要載入任何 skill；不送 coordinator。
