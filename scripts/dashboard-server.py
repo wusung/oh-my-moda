@@ -3,6 +3,7 @@
 
 GET /        → scripts/dashboard.html.tmpl（頁面以 EventSource 連 /events）
 GET /mermaid.min.js → 流程圖用的 Mermaid（本機副本，不連外）
+GET /req?id=<TaskID> → 需求明細 JSON（backlog 列＋REQ 檔原文）
 GET /events  → text/event-stream；連上先送目前資料，之後內容有變才送 `event: data`，每 15 秒送註解行保持連線
 收集：scripts/dashboard-data.sh（唯讀：herdr 狀態、git、handoff、backlog、patrol.log）。
   patrol.log／handoff／git refs／deployed.json 有變動 → 立即收集；否則每 REFRESH 秒收集一次（herdr 狀態沒有檔案事件）。
@@ -74,6 +75,38 @@ def collector(refresh: int) -> None:
         time.sleep(1)
 
 
+ID_RE = __import__("re").compile(r"^[A-Za-z]+-[0-9A-Za-z]+(?:-[0-9A-Za-z]+)?$")
+BACKLOG = os.path.join(ROOT, "oh-my-moda/docs/requirements/backlog.md")
+REQ_DIR = os.path.join(ROOT, "oh-my-moda/docs/requirements/sa")
+
+
+def req_detail(tid: str) -> dict | None:
+    """需求明細（使用者 2026-12-06：「html 要加上需求的原始說明」）：backlog 該列＋REQ 檔原文。只讀 backlog.md 與 docs/requirements/sa/REQ-*.md。"""
+    import re
+    if not ID_RE.match(tid):
+        return None
+    row = None
+    with open(BACKLOG, encoding="utf-8") as f:
+        for line in f:
+            c = [x.strip() for x in line.strip().strip("|").split("|")]
+            if c and c[0] == tid and len(c) >= 7:
+                row = {"id": c[0], "source": c[1], "item": c[2], "status": c[3], "priority": c[4], "stream": c[5], "notes": " | ".join(c[6:])}
+                break
+    if row is None:
+        return None
+    req_md, req_file = "", ""
+    m = re.search(r"REQ-(\d+)", row["item"] + " " + row["notes"]) or (re.match(r"SA-(\d+)$", tid))
+    if m:
+        n = m.group(1).zfill(3)
+        for fn in sorted(os.listdir(REQ_DIR)):
+            if fn.startswith(f"REQ-{n}-") and fn.endswith(".md"):
+                req_file = "oh-my-moda/docs/requirements/sa/" + fn
+                with open(os.path.join(REQ_DIR, fn), encoding="utf-8") as f:
+                    req_md = f.read(200_000)
+                break
+    return {**row, "req_file": req_file, "req_md": req_md}
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -98,6 +131,16 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/javascript; charset=utf-8")
             self.send_header("Cache-Control", "max-age=86400")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path.startswith("/req?id="):
+            from urllib.parse import unquote
+            d = req_detail(unquote(self.path[len("/req?id="):]))
+            body = json.dumps(d, ensure_ascii=False).encode() if d else b"null"
+            self.send_response(200 if d else 404)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
