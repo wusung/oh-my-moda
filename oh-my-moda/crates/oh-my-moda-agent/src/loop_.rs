@@ -1131,24 +1131,8 @@ impl AgenticLoop {
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                                let description = format!(
-                                    "{}：{}",
-                                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                );
-                                match self.prompt_permission(&description).await? {
-                                    true => {
-                                        // User granted permission, proceed with tool execution
-                                    }
-                                    false => {
-                                        // User denied permission
-                                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                        tool_results.push(denied_msg.clone());
-                                        self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
-                                        continue; // Skip the rest of the loop for this tool call
-                                    }
-                                }
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
                                 let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
@@ -1364,27 +1348,9 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(reason) => {
-                            let description = format!(
-                                "{}：{}",
-                                self.get_tool_description(&tool_call.name, &tool_call.args),
-                                reason
-                            );
-                            match self.prompt_permission(&description).await? {
-                                true => {
-                                    // User granted permission, proceed with tool execution
-                                }
-                                false => {
-                                    // User denied permission
-                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                    self.record_tool_result(&tool_call_id, &denied_msg);
-                                    tool_results.push(denied_msg.clone());
-                                    callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
-                                    continue; // Skip the rest of the loop for this tool call
-                                }
-                            }
+                        ToolPermission::NeedsPrompt(_) => {
+                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                         }
                         ToolPermission::Allow => {}
                     }
