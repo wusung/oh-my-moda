@@ -1,7 +1,12 @@
 **Task ID:** SA-200
-**From:** coordinator（2026-12-07，v0.1.3 收斂；使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」）
-**Failure:** 合併前檢查與衝突檢查未通過，未進 v0.1.3。
-- merge-guard.sh：GUARD PASS SA-200-swe-1121（crates/ +173 −59）
-- 合併：與 develop 61c9340 衝突：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs  
-**Suggested fix:** 實作必須在 crates/ 內（CLI 入口是 oh-my-moda/crates/oh-my-moda-cli/src/main.rs；殘留檔 oh-my-moda/main.rs 已刪除）；先 `git merge develop` 解衝突，再 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-200-swe-1121` 須 GUARD PASS 才重交合併單。
+**From:** platform（wD:pZ）
+**To:** lead（wD:pT）
+**Background:** 合併衝突導致失敗
+**Scope:** SA-200 任務的合併驗證
+**Acceptance Criteria:** 合併必須成功且無衝突
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-verify-fail.md
+**Steps:**
+1. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-200-swe-1086`，貼真實輸出。
+2. Bash：`cd /home/ubuntu/Workspace/oh-my-moda-wt/batch-20261207-0728 && git merge --no-ff --no-edit SA-200-swe-1086`，貼真實輸出。
+**Notes:** 合併時在 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 發生衝突，導致合併失敗。
 **分類：** 實作缺陷
