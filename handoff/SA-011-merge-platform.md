@@ -1,6 +1,6 @@
 **Task ID:** SA-011
-**Branch:** SA-011-swe-1090
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-swe-1090
+**Branch:** SA-011-fix-permission-prompt
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-fix-permission-prompt
 **Original Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-011-swe-1090.md
 **cargo check last 5 lines:**
   |
@@ -9,13 +9,11 @@ help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 **git log develop..HEAD:**
-be4e41a Fix merge conflict in loop_.rs and make plugin::discover public
-537194f Merge develop into SA-011-swe-1090
-ba965fc SA-153: Add permission gate deny priority check
+eeb02e4 SA-011: Fix merge conflict markers in agent.rs and loop_.rs
 **Changes Made:**
-1. Removed backup .rs files (main.rs.backup and main.rs.backup2) from the repository root that were causing merge guard to fail
-2. The CLI implementation is correctly located in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
-3. This fix ensures all Rust source code is under the crates/ directory so it will be compiled by cargo
+1. Fixed merge conflict markers in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs by removing "<<<<<<< HEAD", "=======", and ">>>>>>> develop" lines
+2. Fixed duplicate code in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs by removing duplicated permission handling blocks
+3. These changes resolve the merge guard failures caused by conflict markers left in the source code
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）

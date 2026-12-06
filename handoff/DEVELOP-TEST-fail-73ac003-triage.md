@@ -12,7 +12,7 @@ This failure is not attributable to any task in the current batch (BATCH-2026120
 **分類：** 實作缺陷
 ## Reply
 
-**Decision:** The test agent::tests::agent_run_without_system_prompt_sends_no_system_message now passes on develop (commit 0aaacb7). The failure reported at commit 73ac003 is no longer present, likely resolved by subsequent changes. No further action required.
+**不需修：** The test agent::tests::agent_run_without_system_prompt_sends_no_system_message now passes on develop (commit 0aaacb7). The failure reported at commit 73ac003 is no longer present, likely resolved by subsequent changes. No further action required.
 
 **Assign to:** No one (no action needed)
 
