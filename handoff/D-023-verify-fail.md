@@ -243,22 +243,22 @@ warning: unused dependency `anyhow`
    = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `anyhow`
 warning: unused dependency `console`
- --> crates/oh-my-moda-ui/Cargo.toml:8:1
-  |
+  --> crates/oh-my-moda-ui/Cargo.toml:8:1
+   |
 8 | console = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
 help: consider removing the dependency on `console`
 warning: unused dependency `crossterm`
- --> crates/oh-my-moda-ui/Cargo.toml:7:1
-  |
+  --> crates/oh-my-moda-ui/Cargo.toml:7:1
+   |
 7 | crossterm = "0.27"
   | ^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `crossterm`
 warning: unused dependency `markdown`
- --> crates/oh-my-moda-ui/Cargo.toml:9:1
-  |
+  --> crates/oh-my-moda-ui/Cargo.toml:9:1
+   |
 9 | markdown = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
