@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline develop..HEAD:**
 9edb19e Merge develop into SA-200-swe-1121
 3f027e6 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突 SA-200: 改善工具呼叫顯示格式，實現單行標頭和結果摘要 SA-200: 修復 process_tool_call 缺失參數 (tool_call_id 和 hook_cwd) SA-200: 實現 REQ-200 工具呼叫標頭渲染、結果格式化、帶經過時間的 spinner SA-200: 修復 auto/accept/dontAsk 模式下權限提示抑制 SA-200: 確保所有新增/更改的字串為英文 SA-200: 保持 -p/--print 輸出不受影響
@@ -24,6 +24,7 @@ ed0a081 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突
    - 移除重複的 ToolPermission::Allow 匹配臂
    - 修正縮排和括號匹配問題
    - 修復合併衝突（與 develop 分支）
+   - **SA-200-swe-1121: 修復 process_tool_call 中的重複 permission_result 變數（簡化為單一赋值）**
 3. oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs
    - 更新斜線命令處理以適應最新的代理循環介面
 4. oh-my-moda/crates/oh-my-moda-agent/src/tool/sendmessage.rs
