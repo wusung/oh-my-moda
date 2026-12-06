@@ -244,7 +244,7 @@ flowchart LR
 
 **C. 驗收（RD SP3.5）**——狀態流：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）。**qa 執行驗收測試、PM 判定**（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）。
 1. DEPLOY PASS 後，lead 把 backlog 狀態標為 `Deployed`（不再直接標 Done）。
-2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：Read 該任務的 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（只能看原始碼的條件註明「原始碼證據，未黑箱」），寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
+2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：Read 該任務的 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（只能看原始碼的條件註明「原始碼證據，未黑箱」），寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。 **驗收腳本納管**（使用者 2026-12-06）：qa 每項驗收另寫可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`（沙盒路徑＋執行檔名為參數，每條印 `PASS|FAIL|SKIP <#>`，有 FAIL 則 exit 1），與驗收檔一起 commit；PM 判定時沒有腳本＝證據不足。**回歸**：部署 PASS 後推進器規則 6b 以 `scripts/regress-acceptance.sh` 在新沙盒重跑全部腳本（同一部署 hash 一次），報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`，新出現的失敗寫 `handoff/REGRESS-<hash>-triage.md` 交 triage。**沙盒清理**：`scripts/boot-sandbox.sh` 每次建沙盒前清理：超過 24 小時刪除（保留最新 5 個與使用中者），超過 6 小時只刪 `target/`。
 3. **PM 判定**（`handoff/ACCEPT-procedure-pm.md`）：PM 不重測，對照 REQ 核對 qa 的證據（漏測、條件被放寬、證據不支持 ✅），在驗收檔末尾加「## PM 判定」與最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。PASS → 標 Done；FAIL → 標 Redo 並通知 lead 重新派工；證據不足 → 不判定，請 lead 安排 qa 補測。**未經 PM 判定不得標 Done。**
 4. 推進器以事實觸發（規則 6）：已部署但沒有驗收檔、或驗收已過期（該任務有比驗收檔新的程式碼 commit，即 Redo 修正後重新部署；使用者 2026-12-06）→ 收集成一批（最多 5 項），qa tab 不存在時以 `scripts/qa-start.sh ACCEPT-procedure-qa.md` 開 qa 實測，全部 commit 後自動關 tab；重驗時 qa 在原驗收檔末尾追加 `## 重驗` 段，PM 只判定最後一輪；有驗收檔但沒有判定行 → 推 PM 判定；已判定但 backlog 仍 Deployed → 推 PM 標 Done／Redo。
 

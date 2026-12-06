@@ -181,6 +181,14 @@ if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"
   setsid bash "$(dirname "$0")/qa-start.sh" ACCEPT-procedure-qa.md "Task ID：$(paste -sd' ' "$COORD/.qa-accept-ids")${re:+（重驗：${re% }，在原驗收檔末尾追加「## 重驗」段，見步驟 5）}" >/dev/null 2>&1 < /dev/null &
   log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
 fi
+# 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
+rh=$(jq -r '.hash // empty' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
+if [ -n "$rh" ] && compgen -G "$RSDIR/tests/acceptance/*.sh" >/dev/null && ! git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$rh.md" 2>/dev/null \
+   && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ]; then
+  touch "$COORD/.regress-try-$rh"   # 失敗（沒寫出報告）時 1 小時內不重試
+  setsid bash "$(dirname "$0")/regress-acceptance.sh" >> "$COORD/regress-last.log" 2>&1 < /dev/null &
+  log pump "驗收回歸 $rh → regress-acceptance.sh（背景）"
+fi
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算

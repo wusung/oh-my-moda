@@ -8,7 +8,7 @@
 1. 驗收檔 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md` 末尾有「## PM 判定」，最後一行是 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`；FAIL 時判定段有一行 `**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`。
 2. backlog 該列：PASS → `Done`；FAIL → `Redo`（Notes 加「驗收 FAIL：條件 #n（分類），見 docs/acceptance/<ID>.md」）。
 **Steps:**
-1. Read 驗收檔（**重驗**：檔內有 `## 重驗` 段時，只判定最後一個 `## 重驗` 段；前面各輪是歷史紀錄，舊的判定行與分類不再有效。判定段照步驟 4 追加在檔案最末尾）；Bash `rg -n "^\| <ID> \|" /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 找出 REQ，Read 該 REQ 的驗收條件。
+1. Read 驗收檔（**重驗**：檔內有 `## 重驗` 段時，只判定最後一個 `## 重驗` 段；前面各輪是歷史紀錄，舊的判定行與分類不再有效。判定段照步驟 4 追加在檔案最末尾）；Bash `rg -n "^\| <ID> \|" /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 找出 REQ，Read 該 REQ 的驗收條件。　另 Bash `git -C /home/ubuntu/Workspace/oh-my-moda cat-file -e main:oh-my-moda/tests/acceptance/<ID>.sh && echo 有腳本`：本規則生效（2026-12-06 21:50）後的驗收段（含重驗）都必須附 qa 的驗收腳本，沒有腳本＝證據不足（不判定，請 lead 安排 qa 補）；之前的舊驗收段不要求。
 2. 核對（不重測）：qa 有沒有漏測的條件、有沒有把條件放寬、每個 ✅ 的真實輸出是否真的支持該條件、⏭ 的理由是否成立。證據不足 → 不判定，`herdr agent prompt wD:pT "驗收 <ID> 證據不足：<缺什麼>，請安排 qa 補測"`，本輪結束。
 3. 判定 FAIL 時決定分類（寫在判定段，附一句理由）：
    - **實作缺陷**：REQ 與驗收條件清楚，只是程式沒做到或做錯 → 推進器直接開 Redo 專用 dev-N 修。
