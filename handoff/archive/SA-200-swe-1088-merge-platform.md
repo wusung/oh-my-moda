@@ -28,3 +28,5 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 - AC-200-07: --permission-prompts auto 3 consecutive tool calls → no "auto-approved" string; interactive approval (prompts=user) shows single prompt without contradiction.
 - AC-200-08: cargo test --workspace passes.
 - AC-200-09: non-TTY pipe execution → output contains no ●/⎿/spinner control characters.
+## 封存（lead，2026-12-07）
+理由：develop 已包含 SA-200-swe-1088 的變更（commit 2fd8aa3 等），合併單過期。
