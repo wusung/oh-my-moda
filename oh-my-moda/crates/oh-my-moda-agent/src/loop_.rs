@@ -441,7 +441,6 @@ impl AgenticLoop {
         &mut self,
         tool_call: &ToolCall,
         _tool_call_id: &str,
-        hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
@@ -526,6 +525,11 @@ impl AgenticLoop {
                 }
             }
         }
+
+        // Calculate hook_cwd only when needed (after permission checks)
+        let hook_cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
@@ -843,13 +847,9 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -999,13 +999,9 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
