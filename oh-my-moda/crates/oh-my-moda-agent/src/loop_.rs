@@ -830,7 +830,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-<<<<<<< HEAD
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -914,19 +913,11 @@ impl AgenticLoop {
                         }
                     }
 
-                    let hook_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).to_string_lossy().into_owned();
-                    let result_string = match self.process_tool_call(
-                        &tool_call,
-                        &tool_call_id,
-=======
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    let result_string = match self.process_tool_call(
+                        .unwrap_or_default();                    let result_string = match self.process_tool_call(
                         &tool_call,
-                        &tool_call_id.clone(),
->>>>>>> develop
-                        &hook_cwd,
+                        &tool_call_id,                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1076,7 +1067,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-<<<<<<< HEAD
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1140,19 +1130,11 @@ impl AgenticLoop {
                         }
                     }
 
-                    let hook_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).to_string_lossy().into_owned();
-                    let result_string = match self.process_tool_call(
-                        &tool_call,
-                        &tool_call_id,
-=======
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    let result_string = match self.process_tool_call(
+                        .unwrap_or_default();                    let result_string = match self.process_tool_call(
                         &tool_call,
-                        &tool_call_id.clone(),
->>>>>>> develop
-                        &hook_cwd,
+                        &tool_call_id,                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
