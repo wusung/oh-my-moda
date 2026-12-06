@@ -107,7 +107,7 @@ flowchart LR
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ### Lead（單一實例）
-0. **triage 分工**（使用者 2026-12-06：「用 triage」「修好。還有必要給 lead 嗎。可以由 triage 決定（同 lead 規格）」）：擋部署的缺陷（develop test／整合／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、develop 非批次變動、MERGE-UNKNOWN、push 失敗）由常駐 **triage**（wD:pF8）裁決與派 swe-N，決策權同 lead、修好不交還 lead（`handoff/TRIAGE-procedure.md`）。lead 專注需求、backlog Pending 派工、架構與 QA 抽審。**出版阻斷優先**（使用者 2026-12-07：「遇到這個卡出版的問題，優先處理」）：讓 develop 無法部署的單（最新 INTEGRATE-fail、最新 DEVELOP-TEST-fail、BATCH-*-test-fail-triage、部署失敗）先於 triage 其他工作處理，15 分鐘內派出修正，必要時先 revert 肇事任務恢復出版；未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（每張 30 分鐘最多一次）。同一任務掛著上述失敗單時歸 triage。
+0. **triage 分工**（使用者 2026-12-06：「用 triage」「修好。還有必要給 lead 嗎。可以由 triage 決定（同 lead 規格）」）：擋部署的缺陷（develop test／整合／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、develop 非批次變動、MERGE-UNKNOWN、push 失敗）由常駐 **triage**（wD:pF8）裁決與派 swe-N，決策權同 lead、修好不交還 lead（`handoff/TRIAGE-procedure.md`）。lead 專注需求、backlog Pending 派工、架構與 QA 抽審。**出版阻斷優先**（使用者 2026-12-07：「遇到這個卡出版的問題，優先處理」）：讓 develop 無法部署的單（最新 INTEGRATE-fail、最新 DEVELOP-TEST-fail、BATCH-*-test-fail-triage、部署失敗）先於 triage 其他工作處理，15 分鐘內派出修正，必要時先 revert 肇事任務恢復出版；未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。同一任務掛著上述失敗單時歸 triage。
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
 2. swe-N 編號全域遞增、不重用；同時存在上限 4，建立前先數現有 tab，已達 4 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
