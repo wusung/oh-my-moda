@@ -1,28 +1,37 @@
-**Task ID:** SA-204（內建工具預設停用）
-**From:** lead → **To:** swe-1082
-**Assignee:** swe-1082
-**Background:** 修復 agent.rs 中未註冊的 edit 工具，導致 boot2_tool_loop 測試失敗。此為 SA-204 任務的後續修正，使得內建工具預設停用功能的代理能正常註冊和使用編輯工具。
-**Scope:** 在 crates/oh-my-moda-agent/src/agent.rs 中註冊基本工具（ReadTool、WriteTool、EditTool、BashTool、FsTool），以確保它們在代理工具循環中可用。
+**Task ID:** SA-204
+**From:** swe
+**To:** platform
+**Assignee:** platform
+**Background:** 完成 SA-204 任務：修復 agent.rs 中未註冊的 edit 工具，並修復 boot3_hooks 測試中的環境變數名稱錯誤。
+**Scope:** 
+1. 在 crates/oh-my-moda-agent/src/agent.rs 中註冊基本工具（ReadTool、WriteTool、EditTool、BashTool、FsTool）。
+2. 在 crates/oh-my-moda-cli/tests/boot3_hooks.rs 將環境變數名稱從 OMMD_BASE_URL 改為 ANTHROPIC_BASE_URL。
 **Artifact Location:** 
-- 變更的檔案：/home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1082/oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+- crates/oh-my-moda-agent/src/agent.rs
+- crates/oh-my-moda-cli/tests/boot3_hooks.rs
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1082/oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
 2. Edit 同檔：在 Agent::new 函數中註冊基本工具（ReadTool、WriteTool、EditTool、BashTool、FsTool）。
-3. 執行 `cargo check --workspace` 並記錄最後 5 行輸出：
+3. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1082/oh-my-moda/crates/oh-my-moda-cli/tests/boot3_hooks.rs line 435
+4. Edit 同檔：將 `OMMD_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh` 變更為 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh`
+5. 執行 `cargo check --workspace` 並記錄最後 5 行輸出：
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
    help: consider removing the dependency on `markdown`
    warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-       Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s
-4. （已執行）驗證：`cargo check --workspace` 無錯誤，僅有警告。
-**Notes:** 此修正僅影響代理的工具註冊，不影響其他功能。原 SA-204 的變更（內建工具預設停用）保持不變。
+       Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+**Notes:** 
+- 此修正僅影響代理的工具註冊和測試中的環境變數名稱，不影響其他功能。
+- 原 SA-204 的變更（內建工具預設停用）保持不變。
 **Branch:** SA-204-swe-1082
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1082
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-merge-platform.md
 **Git log (develop..HEAD):**
+eec5996 Fix git guard test environment variable (SA-204)
 d2f56a0 Fix edit tool registration for agent (SA-204)
 **Changed files:**
 - oh-my-moda/crates/oh-my-moda-agent/src/agent.rs: 註冊基本工具（ReadTool、WriteTool、EditTool、BashTool、FsTool）以修正 edit 工具未註冊的問題。
+- oh-my-moda/crates/oh-my-moda-cli/tests/boot3_hooks.rs: 將環境變數名稱從 OMMD_BASE_URL 改為 ANTHROPIC_BASE_URL，使得 a4_real_git_guard_blocks_git_stash 測試通過。
 **Acceptance Criteria (AC-204-01~10):**
 # 驗收條件（可測試）
 
