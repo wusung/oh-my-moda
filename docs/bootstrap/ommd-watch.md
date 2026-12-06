@@ -37,3 +37,4 @@
 - 2026-12-06 11:56｜SA-208｜閒置處理｜ommd 已閒置 15 分鐘，無新版，準備派下一個試跑任務 SA-209｜agent_status: idle，git status clean，no new commits, bin hash equals deployed hash＝3d574d3｜lead
 - 2026-12-06 12:00｜MAINTREE-CLEANUP-1230｜維護｜swe-ommd 監控 pane：.gitignore 已添加 .monitor_job_id 並提交｜證據：git log -1 --oneline 顯示 a54c0f9 gitignore: .monitor_job_id｜lead
 - 2026-12-06 12:07｜SA-209｜試跑派發｜派發 SA-209（Channels）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd 已建立並啟動 ommd｜lead
+- 2026-12-06 12:12｜SA-209｜錯誤｜ommd 啟動失敗：缺少 --session-id 值（顯示 error: a value is required for '--session-id <UUID>' but none was supplied）｜證據：herdr pane read wD:pDM 顯示錯誤訊息及重試提示｜lead
