@@ -18,8 +18,8 @@ Claude Code 的代理工作迴圈是三階段循環（gather context → take ac
 3. **工具描述極簡、無選擇指引**：`grep.rs`「Search for content matching a regular expression in files.」；`glob.rs`「Find files matching a glob pattern.」；`bash.rs`「A tool for executing bash commands.」。任何一處都沒有「何時用哪個工具」的引導，bash 又是最泛用者，模型自然落到 bash。
 4. **無 base system prompt**：`agent.rs` 組裝 system prompt 的三來源為 (a) agent type block（`default` type 僅「You are a helpful AI assistant capable of handling various tasks using available tools.」）、(b) CLAUDE.md 階層、(c) `--append-system-prompt`；三者皆空時 `system_prompt = None`（agent.rs:291）。即 **ommd 預設沒有任何工作流或工具選擇指示**。
 
-**FR-202-01（print 路徑工具組補齊）**：`-p`／`--print` 路徑註冊的工具集合必須與互動路徑一致（Read／Write／Edit／Bash／Fs／Glob／Grep／WebFetch＋McpTool），統一由同一函式註冊（建議抽出 `register_default_tools()`，print／interactive／subagent 三處共用），避免再次漂移。若有意縮小 print 工具組，必須以顯式 flag（如 `--tools`）表達，不得靜默缺省。
-**FR-202-02（base system prompt）**：所有模式（interactive／`-p`／slash command 路徑）預設注入內建 base system prompt（英文，見 OQ-5），內容至少含：(a) 專用工具優先規則：讀檔用 Read、搜尋內容用 Grep、找檔名用 Glob、修改用 Edit、寫檔用 Write、抓網頁用 WebFetch；bash 僅用於沒有等效專用工具的操作（建置、測試、git、套件管理）；**禁止以 bash 的 cat/sed/grep/find 取代專用工具**除非無替代；(b) 工作流：先探索（讀相關檔）→ 計畫 → 小步修改 → 立即驗證（跑測試／檢查指令）→ 回報；(c) 簡潔回報：每步回報一行結果，不傾倒全文；(d) 完成前必須有可複述的驗證證據（跑了什麼指令、輸出為何），未驗證不得宣稱完成；(e) 失敗如實回報（含錯誤輸出），不得臆造成功。base prompt 置於 CLAUDE.md 與 `--append-system-prompt` **之前**（append 語意不變，REQ-008 不受影響）。
+**FR-202-01（print 路徑工具組補齊；2026-12-06 修訂，見 REQ-204）**：`-p`／`--print` 路徑註冊的工具集合必須與互動路徑一致，統一由同一函式註冊（建議抽出 `register_default_tools()`，print／interactive／subagent 三處共用），避免再次漂移。**預設註冊集合依 REQ-204 FR-204-02（使用者 2026-12-06 裁決：專用工具預設停用，bash 核心最小集）；完整內建集須 `--tools default`（REQ-204 FR-204-01/04）；本 FR 的「一致性」要求不因預設值改變。** 若有意縮小 print 工具組，必須以顯式 flag（如 `--tools`）表達，不得靜默缺省。
+**FR-202-02（base system prompt；2026-12-06 修訂，見 REQ-204）**：所有模式（interactive／`-p`／slash command 路徑）預設注入內建 base system prompt（英文，見 OQ-5），內容至少含：(a) 工具選擇規則——**依實際註冊的工具生成**：預設（REQ-204 最小集）為 bash-first 工作流指引；`--tools default` 時為專用工具優先規則（讀檔用 Read、搜尋內容用 Grep、找檔名用 Glob、修改用 Edit、寫檔用 Write、抓網頁用 WebFetch；bash 僅用於沒有等效專用工具的操作：建置、測試、git、套件管理；禁止以 bash 的 cat/sed/grep/find 取代已註冊的專用工具）；(b) 工作流：先探索→ 計畫 → 小步修改 → 立即驗證（跑測試／檢查指令）→ 回報；(c) 簡潔回報：每步回報一行結果，不傾倒全文；(d) 完成前必須有可複述的驗證證據（跑了什麼指令、輸出為何），未驗證不得宣稱完成；(e) 失敗如實回報（含錯誤輸出），不得臆造成功。base prompt **不得提及未註冊的工具**（REQ-204 FR-204-06）。base prompt 置於 CLAUDE.md 與 `--append-system-prompt` **之前**（append 語意不變，REQ-008 不受影響）。
 **FR-202-03（Bash 描述內建引導）**：BashTool 的 description 改為引導式：說明「執行 shell 指令；檔案讀寫/搜尋請優先用 Read/Edit/Write/Glob/Grep；僅在無等效專用工具或使用者明示時使用 bash 處理檔案」。其餘工具描述可加一句「prefer over bash <等價操作>」之對應關係（不改 schema）。
 **FR-202-04（送出清單可稽核）**：`OMD_DEBUG=1`（或既有 debug 通道）下，每回合送出模型前於 stderr 印出本次 request 的 tools 名稱清單；print 模式同樣生效。目的：驗收可比對「模型看見的清單」與「註冊清單」一致，且不再出現未註冊工具名。
 
@@ -104,3 +104,4 @@ M2，建議與 issue #4／REQ-200 同批優先（使用者 2026-12-05：UX 問�
 # 變更紀錄
 
 - 2026-12-05：初版。來源：handoff/CC-AGENTLOOP-sa-pm-lead.md（含 coordinator 2026-12-05 23:36–23:40 沙盒實測附錄）；SA-197 實證（67 步／62 次唯讀 bash／0 修改）；程式碼靜態確認（print 路徑僅 4 工具、無 base system prompt、no-progress guard 存在、autocompact 未實作）。
+- 2026-12-06：依使用者 2026-12-06 裁決（專用工具預設停用、`--tools` 沿用 CC 語意）修訂 FR-202-01／FR-202-02：預設註冊集合改依 REQ-204 FR-204-02（bash 核心最小集），base prompt 改為依實際註冊工具生成。其餘 FR 不變。

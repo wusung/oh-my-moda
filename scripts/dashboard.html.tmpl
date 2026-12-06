@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oh-my-moda 調度盤</title>
+<script>
+// 色系：system／light／dark，存在 localStorage；先套用再畫面，避免閃爍
+(function () { const t = localStorage.getItem('ommd-dash-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; })();
+</script>
+<style>
+/* 號誌盤：琺瑯底、軌道線、紅黃綠號誌。只有「卡住的站」那顆燈會閃。 */
+:root {
+  --enamel: #dde3df; --paper: #f3f5f2; --ink: #17242c; --ink-2: #4b5b63; --track: #5a6b73; --rule: #c3ccc7;
+  --go: #1e7f57; --caution: #c98a12; --stop: #bf3324; --off: #a7b2ad;
+  --cond: "IBM Plex Sans Condensed", "IBM Plex Sans Cond", "Noto Sans CJK TC", sans-serif;
+  --body: "IBM Plex Sans", "Noto Sans CJK TC", sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --enamel: #121b20; --paper: #1a262d; --ink: #dce4e0; --ink-2: #93a39d; --track: #7d8e95; --rule: #2c3b42;
+  --go: #3fb07f; --caution: #e3a733; --stop: #e5574a; --off: #4b5a60; color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --enamel: #121b20; --paper: #1a262d; --ink: #dce4e0; --ink-2: #93a39d; --track: #7d8e95; --rule: #2c3b42;
+    --go: #3fb07f; --caution: #e3a733; --stop: #e5574a; --off: #4b5a60; color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--enamel); }
+body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 48px; color: var(--ink); font: 15px/1.55 var(--body); }
+:focus-visible { outline: 3px solid var(--caution); outline-offset: 2px; }
+
+/* 抬頭：名稱＋連線燈＋色系切換＋一句話現況 */
+.mast { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.mast h1 { font: 600 30px/1.1 var(--cond); letter-spacing: -0.01em; margin: 0; }
+.live { font: 500 14px/1 var(--cond); color: var(--ink-2); display: inline-flex; align-items: center; gap: 7px; }
+.live i { width: 10px; height: 10px; border-radius: 50%; background: var(--off); }
+.live.on i { background: var(--go); } .live.lost i { background: var(--stop); }
+.live.tick i { box-shadow: 0 0 0 4px color-mix(in srgb, var(--go) 35%, transparent); }
+.theme { margin-left: auto; display: inline-flex; border: 1px solid var(--rule); border-radius: 6px; overflow: hidden; }
+.theme button { font: 500 13.5px/1 var(--cond); color: var(--ink-2); background: transparent; border: 0; padding: 7px 12px; cursor: pointer; }
+.theme button + button { border-left: 1px solid var(--rule); }
+.theme button[aria-pressed="true"] { background: var(--ink); color: var(--enamel); }
+.verdict { font: 400 19px/1.45 var(--body); margin: 10px 0 0; max-width: 62ch; }
+.verdict b { font-weight: 600; }
+
+/* 主視覺：軌道 */
+.line { margin: 30px 0 8px; position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.line::before { content: ""; position: absolute; left: 6%; right: 6%; top: 74px; height: 6px; background: var(--track); border-radius: 3px; }
+.stn { position: relative; display: grid; grid-template-rows: 60px 30px auto; justify-items: center; text-align: center; padding: 0 4px; }
+.trains { align-self: end; display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 4px; padding-bottom: 6px; max-width: 100%; }
+.train { font: 600 12px/1 var(--cond); padding: 4px 6px; border-radius: 3px; background: var(--ink); color: var(--paper); white-space: nowrap; }
+.train.stop { background: var(--stop); color: #fff; } .train.caution { background: var(--caution); color: #1b1300; }
+.train.more { background: transparent; color: var(--ink-2); border: 1px solid var(--rule); }
+.lamp { width: 30px; height: 30px; border-radius: 50%; background: var(--paper); border: 6px solid var(--off); position: relative; z-index: 1; }
+.lamp.go { border-color: var(--go); background: var(--go); }
+.lamp.caution { border-color: var(--caution); background: var(--caution); }
+.lamp.stop { border-color: var(--stop); background: var(--stop); }
+.lamp.idle { border-color: var(--track); }
+@media (prefers-reduced-motion: no-preference) {
+  .lamp.stop { animation: halt 1.6s ease-in-out infinite; }
+  @keyframes halt { 50% { box-shadow: 0 0 0 9px color-mix(in srgb, var(--stop) 28%, transparent); } }
+  .live i { transition: box-shadow .6s ease-out; }
+}
+.stn h2 { font: 600 16px/1.2 var(--cond); margin: 10px 0 0; }
+.stn .n { font: 500 28px/1.1 var(--cond); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.stn .note { font-size: 12.5px; line-height: 1.4; color: var(--ink-2); margin-top: 2px; overflow-wrap: anywhere; }
+.stn.stop .n, .stn.stop h2 { color: var(--stop); }
+@media (max-width: 820px) {
+  .line { grid-template-columns: 1fr; }
+  .line::before { left: 23px; right: auto; top: 10px; bottom: 10px; width: 6px; height: auto; }
+  .stn { grid-template-columns: 52px 1fr; grid-template-rows: auto; justify-items: start; text-align: left; padding: 8px 0; column-gap: 12px; }
+  .stn .lamp { grid-row: 1 / span 3; margin-left: 11px; margin-top: 4px; }
+  .stn .trains { grid-column: 2; grid-row: 4; justify-content: flex-start; padding: 4px 0 0; }
+  .stn h2, .stn .n, .stn .note { grid-column: 2; margin-top: 0; }
+  .stn .n { font-size: 22px; }
+}
+
+/* 清單面板：點站或 backlog 長條展開 */
+.stn { cursor: pointer; border-radius: 6px; }
+.stn:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+.stn[aria-expanded="true"] .lamp { outline: 3px solid var(--ink); outline-offset: 3px; }
+.stn[aria-expanded="true"] h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+.detail { background: var(--paper); border: 1px solid var(--rule); border-top: 4px solid var(--track); margin-top: 12px; padding: 16px 18px; }
+.detail.stop { border-top-color: var(--stop); } .detail.caution { border-top-color: var(--caution); } .detail.go { border-top-color: var(--go); }
+.detail header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.detail h4 { font: 600 18px/1.2 var(--cond); margin: 0; }
+.detail .sub { font-size: 13px; color: var(--ink-2); }
+.detail .close { margin-left: auto; font: 500 13.5px/1 var(--cond); background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.detail .box { max-height: 420px; overflow: auto; }
+.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.list th { position: sticky; top: 0; background: var(--paper); font: 500 12.5px/1 var(--cond); color: var(--ink-2); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+.list td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
+.list td.id { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
+.list td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list .empty { color: var(--ink-2); padding: 12px 10px; }
+.bars .k, .bars .t, .bars .v { cursor: pointer; }
+.bars .k:hover { text-decoration: underline; }
+
+/* 兩欄：要處理的事＋各 tab */
+.deck { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; margin-top: 40px; }
+@media (max-width: 980px) { .deck { grid-template-columns: 1fr; } }
+h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
+.lede { color: var(--ink-2); font-size: 13.5px; margin: 0 0 14px; max-width: 70ch; }
+.todo { list-style: none; margin: 0; padding: 0; }
+.todo li { display: grid; grid-template-columns: 14px 1fr; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); }
+.todo li:last-child { border-bottom: 1px solid var(--rule); }
+.todo li::before { content: ""; width: 12px; height: 12px; border-radius: 50%; margin-top: 6px; background: var(--caution); }
+.todo li.stop::before { background: var(--stop); }
+.todo li.ok::before { background: var(--go); }
+.todo li > div { min-width: 0; }
+.todo b { display: block; font: 600 15.5px/1.35 var(--cond); }
+.todo span { font-size: 13px; color: var(--ink-2); overflow-wrap: anywhere; }
+.todo .who { color: var(--ink); font-weight: 500; }
+.crew { width: 100%; border-collapse: collapse; }
+.crew th { font: 500 12.5px/1 var(--cond); color: var(--ink-2); text-align: left; padding: 0 10px 8px; }
+.crew td { padding: 10px; border-top: 1px solid var(--rule); vertical-align: top; font-size: 13.5px; }
+.crew tr td:first-child { font: 600 15px/1.3 var(--cond); white-space: nowrap; border-left: 5px solid var(--off); }
+.crew tr.working td:first-child { border-left-color: var(--go); }
+.crew tr.blocked td:first-child { border-left-color: var(--stop); }
+.crew tr.none td:first-child { border-left-color: var(--caution); }
+.crew .st { font: 500 13px/1 var(--cond); white-space: nowrap; }
+.crew .st.working { color: var(--go); } .crew .st.blocked { color: var(--stop); } .crew .st.none { color: var(--caution); } .crew .st.idle, .crew .st.done { color: var(--ink-2); }
+.crew .task { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
+.crew .why { color: var(--ink-2); font-size: 12.5px; overflow-wrap: anywhere; }
+.crew .warn { color: var(--caution); font-weight: 600; }
+.wrapx { overflow-x: auto; }
+
+/* 完整流程圖（由上往下） */
+.map { margin-top: 48px; }
+.mapbox { background: var(--paper); border: 1px solid var(--rule); padding: 18px; overflow-x: auto; min-height: 140px; display: flex; justify-content: center; }
+.mapbox svg { max-width: 100%; height: auto; }
+
+/* 底部：backlog 與事件 */
+.foot { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: 40px; margin-top: 48px; }
+@media (max-width: 980px) { .foot { grid-template-columns: 1fr; } }
+.bars { display: grid; grid-template-columns: auto 1fr auto; gap: 7px 12px; align-items: center; font-size: 13.5px; }
+.bars .k { font: 500 14px/1 var(--cond); }
+.bars .v { font: 600 14px/1 var(--cond); font-variant-numeric: tabular-nums; text-align: right; }
+.bars .t { height: 12px; background: color-mix(in srgb, var(--track) 18%, transparent); }
+.bars .f { height: 100%; background: var(--track); }
+.bars .f.go { background: var(--go); } .bars .f.stop { background: var(--stop); } .bars .f.caution { background: var(--caution); }
+.log { list-style: none; margin: 0; padding: 0; font-size: 13px; max-height: 420px; overflow-y: auto; }
+.log li { display: grid; grid-template-columns: 64px 64px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--rule); }
+.log time, .log .tag { font: 500 13px/1.4 var(--cond); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.log .msg { overflow-wrap: anywhere; } .log li.bad .msg { color: var(--stop); }
+.src { margin-top: 40px; font-size: 12.5px; color: var(--ink-2); }
+</style>
+</head>
+<body>
+<header class="mast">
+  <h1>oh-my-moda 調度盤</h1>
+  <span class="live" id="live" role="status"><i></i><span id="livetxt">連線中</span></span>
+  <div class="theme" role="group" aria-label="色系">
+    <button type="button" data-t="system">跟隨系統</button><button type="button" data-t="light">淺色</button><button type="button" data-t="dark">深色</button>
+  </div>
+</header>
+<p class="verdict" id="verdict">正在等第一筆資料…</p>
+
+<section class="line" id="line" aria-label="出版線各站狀態"></section>
+<p class="hint" id="hint">點任一站（或下方 Backlog 長條）看該站的清單。</p>
+<section class="detail" id="detail" hidden aria-live="polite"></section>
+
+<div class="deck">
+  <section aria-labelledby="todo-h">
+    <h3 id="todo-h">要處理的事</h3>
+    <p class="lede">依推進器的事實核對整理，紅色先處理。</p>
+    <ul class="todo" id="todo"></ul>
+  </section>
+  <section aria-labelledby="crew-h">
+    <h3 id="crew-h">各 tab</h3>
+    <p class="lede">狀態來自 herdr；swe 的任務與階段由 swe_facts 核對，不採信 agent 自述。</p>
+    <div class="wrapx"><table class="crew"><thead><tr><th>tab</th><th>狀態</th><th>任務</th><th>階段</th><th>說明</th></tr></thead><tbody id="crew"></tbody></table></div>
+  </section>
+</div>
+
+<section class="map" aria-labelledby="map-h">
+  <h3 id="map-h">完整流程</h3>
+  <p class="lede">每個角色、每條退回路徑。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 AGENTS.md Git Worktree §4、§6 與 §4.2 C。</p>
+  <div class="mapbox" id="flow">載入中…</div>
+</section>
+
+<div class="foot">
+  <section aria-labelledby="bl-h">
+    <h3 id="bl-h">Backlog</h3>
+    <p class="lede">共 <b id="btotal">—</b> 項，來自 docs/requirements/backlog.md。</p>
+    <div class="bars" id="backlog"></div>
+  </section>
+  <section aria-labelledby="ev-h">
+    <h3 id="ev-h">最近事件</h3>
+    <p class="lede">patrol.log 最後 40 筆，新的在上。</p>
+    <ul class="log" id="events"></ul>
+  </section>
+</div>
+<p class="src" id="src"></p>
+
+<script src="/mermaid.min.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, text, c) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (c) e.className = c; return e; };
+const DEVST = ['start', 'dev', 'fix', 'handoff'];
+let LAST = null;
+
+/* ---------- 色系 ---------- */
+const mq = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => document.documentElement.dataset.theme === 'dark' || (!document.documentElement.dataset.theme && mq.matches);
+function setTheme(t) {
+  if (t === 'system') { delete document.documentElement.dataset.theme; localStorage.removeItem('ommd-dash-theme'); }
+  else { document.documentElement.dataset.theme = t; localStorage.setItem('ommd-dash-theme', t); }
+  document.querySelectorAll('.theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.t === t)));
+  if (LAST) drawFlow(LAST.D, LAST.pipe, true);
+}
+document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.t)));
+setTheme(localStorage.getItem('ommd-dash-theme') || 'system');
+mq.addEventListener('change', () => { if (!document.documentElement.dataset.theme && LAST) drawFlow(LAST.D, LAST.pipe, true); });
+
+/* ---------- 軌道各站 ---------- */
+function stations(D, pipe) {
+  const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
+  const swe = D.roles.filter((r) => /^swe-/.test(r.role));
+  const dev = swe.filter((r) => DEVST.includes(r.stage));
+  const mPend = D.merges.filter((m) => m.state === 'pending'), mFail = D.merges.filter((m) => m.state === 'fail');
+  const batch = pipe['進行中批次']?.value || '無', ahead = +(pipe['待出版 commit']?.value || 0);
+  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  return [
+    { name: 'Backlog', n: bl.Pending ?? 0, note: 'Pending 待派工', lamp: 'idle', trains: [] },
+    { name: '開發', n: dev.length, note: swe.length + ' 個 swe tab', lamp: dev.length ? 'go' : 'idle',
+      trains: dev.map((r) => ({ id: r.task, c: r.stage === 'fix' ? 'caution' : '' })) },
+    { name: '合併單', n: mPend.length + mFail.length, note: mFail.length ? mFail.length + ' 張驗證失敗' : '等下一輪批次',
+      lamp: mFail.length ? 'caution' : mPend.length ? 'go' : 'idle',
+      trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
+    { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
+    { name: 'develop', n: ahead, note: '領先 main 的 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
+    { name: '整合', n: ig, note: ig === 'FAIL' ? '合回 main 失敗' : '合回 main', lamp: ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution', trains: [] },
+    { name: '部署', n: dep, note: (pipe['已部署版本']?.detail || '').slice(5, 16), lamp: 'go', trains: [] },
+    { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 PM 驗收', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
+  ];
+}
+function drawLine(D, pipe) {
+  const box = $('line'); box.replaceChildren();
+  stations(D, pipe).forEach((s) => {
+    const st = el('div', null, 'stn ' + s.lamp);
+    st.dataset.key = s.name; st.tabIndex = 0; st.setAttribute('role', 'button'); st.setAttribute('aria-controls', 'detail');
+    st.setAttribute('aria-label', s.name + ' 清單');
+    st.addEventListener('click', () => select(s.name));
+    st.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(s.name); } });
+    const tr = el('div', null, 'trains');
+    s.trains.slice(0, 6).forEach((t) => tr.append(el('span', t.id, 'train ' + t.c)));
+    if (s.trains.length > 6) tr.append(el('span', '+' + (s.trains.length - 6), 'train more'));
+    const lamp = el('div', null, 'lamp ' + s.lamp);
+    lamp.setAttribute('role', 'img');
+    lamp.setAttribute('aria-label', s.name + '：' + ({ go: '運作中', caution: '注意', stop: '卡住', idle: '閒置' }[s.lamp]));
+    st.append(tr, lamp, el('h2', s.name), el('div', String(s.n), 'n'), el('div', s.note, 'note'));
+    box.append(st);
+  });
+}
+
+/* ---------- 清單面板 ---------- */
+let SEL = null;
+const tbl = (cols, rows, empty) => {
+  if (!rows.length) return el('p', empty || '目前沒有項目。', 'empty');
+  const t = el('table', null, 'list'), h = t.createTHead().insertRow();
+  cols.forEach(([label]) => h.append(el('th', label)));
+  const b = t.createTBody();
+  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
+  return t;
+};
+const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];
+function listFor(key, D, pipe) {
+  const items = D.backlog_items || [];
+  const byStatus = (s) => items.filter((r) => r.status === s);
+  if (key.startsWith('bl:')) { const s = key.slice(3), rows = byStatus(s);
+    return { title: `Backlog：${s}`, sub: `${rows.length} 項，依 backlog.md 順序（PM 排序）`, lamp: s === 'Redo' ? 'stop' : s === 'Done' ? 'go' : '', body: tbl(BLCOLS, rows) }; }
+  const swe = D.roles.filter((r) => /^swe-/.test(r.role));
+  const mopen = D.merges.filter((m) => m.state !== 'done');
+  const MCOLS = [['任務', 'task', 'id'], ['狀態', 'state'], ['已等（分）', (r) => (+r.age_min).toLocaleString(), 'num'], ['說明', 'detail']];
+  switch (key) {
+    case 'Backlog': { const rows = byStatus('Pending'); return { title: 'Backlog：待派工', sub: `Pending ${rows.length} 項，依 PM 排序；lead 從最上面開始派`, body: tbl(BLCOLS, rows) }; }
+    case '開發': return { title: '開發：各 swe 手上的任務', sub: `${swe.length} 個 swe tab；階段由 swe_facts 核對`,
+      body: tbl([['tab', 'role', 'id'], ['任務', (r) => r.task && r.task !== '?' ? r.task : '—', 'id'], ['階段', 'stage'], ['狀態', 'status'], ['說明', 'detail']], swe) };
+    case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
+    case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
+      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 合併後一次 build／test`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
+    case 'develop': { const rows = D.dev_commits || [];
+      return { title: 'develop：還沒進 main 的 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+    case '整合': { const rows = D.events.filter((e) => e.tag === 'integrate' || e.tag === 'batch');
+      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(11), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, '最近 40 筆事件裡沒有整合紀錄。') }; }
+    case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
+      const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
+      return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+    case '驗收': { const rows = byStatus('Deployed');
+      return { title: '驗收：已部署、待 PM 驗收', sub: `${rows.length} 項；PM 依 REQ 驗收條件實測後標 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
+  }
+  return null;
+}
+function drawDetail(D, pipe) {
+  const box = $('detail');
+  document.querySelectorAll('.stn').forEach((s) => s.setAttribute('aria-expanded', String(s.dataset.key === SEL)));
+  const L = SEL && listFor(SEL, D, pipe);
+  if (!L) { box.hidden = true; $('hint').hidden = false; return; }
+  $('hint').hidden = true; box.hidden = false; box.className = 'detail ' + (L.lamp || '');
+  const hd = el('header'); const x = el('button', '收起', 'close'); x.type = 'button';
+  x.addEventListener('click', () => { SEL = null; drawDetail(D, pipe); });
+  hd.append(el('h4', L.title), el('span', L.sub, 'sub'), x);
+  const bx = el('div', null, 'box'); bx.append(L.body);
+  box.replaceChildren(hd, bx);
+}
+function select(key) { SEL = SEL === key ? null : key; if (LAST) drawDetail(LAST.D, LAST.pipe); }
+
+/* ---------- 一句話現況 ---------- */
+function verdict(D, pipe) {
+  const v = $('verdict'); v.replaceChildren();
+  const ig = pipe['最近整合'], mFail = D.merges.filter((m) => m.state === 'fail');
+  const dep = pipe['已部署版本']?.value || '?', ahead = pipe['待出版 commit']?.value || '0';
+  if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '整合'), `：develop 有 ${ahead} 個 commit 合不回 main，線上仍是 ${dep}。`);
+  else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), `，等 swe 修正；線上版本 ${dep}。`);
+  else v.append('出版線暢通；線上版本 ', el('b', dep), `，develop 領先 main ${ahead} 個 commit。`);
+}
+
+/* ---------- 要處理的事 ---------- */
+function drawTodo(D, pipe) {
+  const ul = $('todo'); ul.replaceChildren();
+  const add = (cls, title, who, detail) => { const li = el('li', null, cls); const d = el('div'); d.append(el('b', title));
+    const s = el('span'); if (who) s.append(el('span', who, 'who'), '　'); s.append(detail); d.append(s); li.append(d); ul.append(li); };
+  const ig = pipe['最近整合'];
+  if (ig?.value === 'FAIL') add('stop', '整合失敗：main 與 develop 合併衝突', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
+  D.merges.filter((m) => m.state === 'fail').forEach((m) => add('stop', `${m.task} 批次驗證失敗`, 'swe／lead', m.detail));
+  D.roles.filter((r) => r.status === 'blocked').forEach((r) => add('stop', `${r.role} 停在確認對話框`, 'coordinator', `pane ${r.pane}，需要人查看`));
+  D.roles.filter((r) => r.role === 'swe-ommd' && r.runner !== 'ommd').forEach((r) => add('', 'swe-ommd 目前跑的是 ' + r.runner + '，不是 ommd', 'lead', `pane ${r.pane}，任務 ${r.task || '無'}`));
+  D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === 'unknown').forEach((r) => add('', `${r.role} 閒置且找不到交接單`, 'lead', r.detail));
+  const unk = D.merges.filter((m) => m.state === 'unknown');
+  if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task).join('、') + '；多為只改文件的舊單，確認後可封存。');
+  const redo = D.backlog.find((r) => r.status === 'Redo');
+  if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回，等重新派工。');
+  if (!ul.children.length) add('ok', '沒有待處理的事', '', '各站都在正常運作。');
+}
+
+/* ---------- 各 tab ---------- */
+function drawCrew(D) {
+  const tb = $('crew'); tb.replaceChildren();
+  const zh = { working: '工作中', idle: '閒置', done: '閒置', blocked: '卡在對話框', none: '沒有執行' };
+  D.roles.forEach((r) => {
+    const tr = tb.insertRow(); tr.className = r.status;
+    tr.insertCell().textContent = r.role;
+    const s = tr.insertCell(); s.append(el('span', zh[r.status] || r.status, 'st ' + r.status));
+    if (r.role === 'swe-ommd' && r.runner !== 'ommd') s.append(el('div', '跑的是 ' + r.runner, 'warn'));
+    const t = tr.insertCell(); t.className = 'task'; t.textContent = r.task && r.task !== '?' ? r.task : '—';
+    const g = tr.insertCell(); g.textContent = r.stage || '—'; if (r.stage === 'unknown') g.className = 'warn';
+    const w = tr.insertCell(); w.className = 'why'; w.textContent = r.detail || '';
+  });
+}
+
+/* ---------- 完整流程圖（Mermaid 本機副本，由上往下） ---------- */
+let flowLast = '', flowSeq = 0;
+const q = (t) => '"' + String(t).replace(/"/g, "'") + '"';
+function palette() {
+  return isDark()
+    ? { go: ['#16382b', '#3fb07f'], caution: ['#3d3015', '#e3a733'], stop: ['#45201c', '#e5574a'], base: ['#1a262d', '#7d8e95'], ink: '#dce4e0', line: '#7d8e95' }
+    : { go: ['#d7eadf', '#1e7f57'], caution: ['#f6e6c4', '#c98a12'], stop: ['#f3d2cd', '#bf3324'], base: ['#f3f5f2', '#5a6b73'], ink: '#17242c', line: '#5a6b73' };
+}
+function flowText(D, pipe) {
+  const st = (s) => D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === s).length;
+  const dev = DEVST.reduce((n, s) => n + st(s), 0), wait = st('wait');
+  const mp = D.merges.filter((m) => m.state === 'pending').length, mf = D.merges.filter((m) => m.state === 'fail').length;
+  const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
+  const batch = pipe['進行中批次']?.value || '無', ahead = pipe['待出版 commit']?.value || '0';
+  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const P = palette(), cd = (k) => `classDef ${k} fill:${P[k][0]},stroke:${P[k][1]},stroke-width:2px,color:${P.ink}`;
+  return [
+    'flowchart TD',
+    'U([使用者])',
+    'U -->|業務需求・功能行為| SA[' + q('SA<br/>寫 REQ') + ']',
+    'U -->|合約・成本・時程| PM',
+    'U -->|技術異常・營運| LEAD',
+    'SA --> PM[' + q('PM<br/>登錄 backlog・排序<br/>Pending ' + (bl.Pending ?? 0)) + ']',
+    'PM --> LEAD[' + q('Lead<br/>從 develop 建 worktree・派工') + ']',
+    'LEAD --> SWE[' + q('swe-N／swe-ommd<br/>改 code＋cargo check＋commit<br/>開發中 ' + dev + '・等結果 ' + wait) + ']',
+    'SWE --> MR[' + q('合併單<br/>待驗證 ' + mp + (mf ? '・失敗 ' + mf : '')) + ']',
+    'MR -->|最舊等滿 10 分或無 swe 開發| BATCH[' + q('platform 批次<br/>合併→build／test→逐項驗收<br/>' + batch) + ']',
+    'BATCH -->|FAIL| VF[' + q('verify-fail<br/>退回原 swe 修') + ']',
+    'VF --> SWE',
+    'BATCH -->|PASS：ff 合入| DEV[' + q('develop<br/>領先 main ' + ahead + ' commit') + ']',
+    'DEV --> INT{' + q('integrate.sh<br/>合回 main<br/>最近 ' + ig) + '}',
+    'INT -->|FAIL| IF[' + q('INTEGRATE-fail<br/>交 lead 派 swe 修') + ']',
+    'IF --> LEAD',
+    'INT -->|PASS| DEP[' + q('deploy-ommd.sh<br/>部署 ' + dep) + ']',
+    'DEP --> VU[' + q('【版本更新】<br/>coordinator→使用者') + ']',
+    'DEP --> RL[' + q('swe-ommd<br/>換版並還原 session') + ']',
+    'DEP --> ACC[' + q('PM 驗收<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
+    'ACC -->|PASS| DONE[' + q('Done ' + (bl.Done ?? 0)) + ']',
+    'ACC -->|FAIL| REDO[' + q('Redo ' + (bl.Redo ?? 0)) + ']',
+    'REDO --> LEAD',
+    'WD[[' + q('watchdog<br/>事件→pump 推進器') + ']]',
+    'WD -.-> MR', 'WD -.-> BATCH', 'WD -.-> INT',
+    cd('go'), cd('caution'), cd('stop'), cd('base'),
+    'class U,SA,PM,LEAD,VU,RL,WD base',
+    'class SWE ' + (dev ? 'go' : 'base'),
+    'class MR ' + (mf ? 'caution' : mp ? 'go' : 'base'),
+    'class BATCH ' + (batch !== '無' ? 'go' : 'base'),
+    'class VF ' + (mf ? 'stop' : 'base'),
+    'class DEV ' + (+ahead > 0 ? 'caution' : 'go'),
+    'class INT ' + (ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution'),
+    'class IF ' + (ig === 'FAIL' ? 'stop' : 'base'),
+    'class DEP,DONE go',
+    'class ACC ' + ((bl.Deployed ?? 0) > 0 ? 'caution' : 'go'),
+    'class REDO ' + ((bl.Redo ?? 0) > 0 ? 'stop' : 'base'),
+  ].join('\n');
+}
+async function drawFlow(D, pipe, force) {
+  const box = $('flow');
+  if (!window.mermaid) { box.textContent = '流程圖需要 /mermaid.min.js：把 mermaid.min.js 放到 ~/.local/share/oh-my-moda/ 後重新整理。'; return; }
+  const t = flowText(D, pipe);
+  if (t === flowLast && !force) return;
+  flowLast = t;
+  const P = palette();
+  mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'base',
+    themeVariables: { fontFamily: '"IBM Plex Sans Condensed", "Noto Sans CJK TC", sans-serif', fontSize: '15px',
+      lineColor: P.line, primaryTextColor: P.ink, edgeLabelBackground: P.base[0], tertiaryColor: P.base[0] },
+    flowchart: { htmlLabels: true, curve: 'basis', nodeSpacing: 36, rankSpacing: 44 } });
+  try {
+    const { svg } = await mermaid.render('flowsvg' + (++flowSeq), t);
+    box.innerHTML = svg;
+    const g = box.querySelector('svg');
+    if (g && g.viewBox.baseVal.width) { g.style.maxWidth = '100%'; g.setAttribute('width', g.viewBox.baseVal.width); g.removeAttribute('height'); }
+  } catch (e) { box.textContent = '流程圖畫不出來：' + e.message; }
+}
+
+/* ---------- backlog 與事件 ---------- */
+function drawBacklog(D) {
+  const order = ['Pending', 'In Progress', 'Deployed', 'Verified', 'Done', 'Redo', 'Deferred', 'Superseded', 'Pending-Impact'];
+  const rows = [...D.backlog].sort((a, b) => (order.indexOf(a.status) + 99) % 99 - (order.indexOf(b.status) + 99) % 99);
+  const max = Math.max(1, ...rows.map((r) => r.count));
+  $('btotal').textContent = rows.reduce((s, r) => s + r.count, 0);
+  const box = $('backlog'); box.replaceChildren();
+  const c = (s) => s === 'Done' ? 'go' : s === 'Redo' ? 'stop' : s === 'Deployed' ? 'caution' : '';
+  rows.forEach((r) => { const t = el('div', null, 't'); const f = el('div', null, 'f ' + c(r.status)); f.style.width = (r.count / max * 100) + '%'; t.append(f);
+    const k = el('div', r.status, 'k'), v = el('div', String(r.count), 'v');
+    [k, t, v].forEach((n) => n.addEventListener('click', () => { SEL = 'bl:' + r.status; drawDetail(LAST.D, LAST.pipe); $('detail').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }));
+    k.tabIndex = 0; k.setAttribute('role', 'button'); k.addEventListener('keydown', (e) => { if (e.key === 'Enter') k.click(); });
+    box.append(k, t, v); });
+}
+function drawEvents(D) {
+  const ul = $('events'); ul.replaceChildren();
+  D.events.forEach((r) => { const li = el('li', null, /FAIL|失敗|blocked/.test(r.message) ? 'bad' : '');
+    const t = el('time', r.time.slice(11)); t.dateTime = r.time.replace(' ', 'T');
+    li.append(t, el('span', r.tag, 'tag'), el('span', r.message, 'msg')); ul.append(li); });
+}
+
+function render(D) {
+  const pipe = Object.fromEntries(D.pipeline.map((r) => [r.key, r]));
+  LAST = { D, pipe };
+  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D);
+  $('src').textContent = '資料收集於 ' + D.generated + '，來源：herdr、git、handoff/、backlog.md、patrol.log（scripts/dashboard-data.sh）。內容有變動時由伺服器即時推送。';
+}
+
+/* ---------- SSE ---------- */
+const live = $('live'), livetxt = $('livetxt');
+let tickT;
+const es = new EventSource('/events');
+es.addEventListener('data', (e) => {
+  const D = JSON.parse(e.data); render(D);
+  live.className = 'live on tick'; livetxt.textContent = '即時・' + D.generated.slice(11);
+  clearTimeout(tickT); tickT = setTimeout(() => live.classList.remove('tick'), 700);
+});
+es.onerror = () => { live.className = 'live lost'; livetxt.textContent = '斷線，重連中'; };
+</script>
+</body>
+</html>
