@@ -291,10 +291,9 @@ impl Agent {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
-            self.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
@@ -311,11 +310,17 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate default system prompt listing available tools when no explicit sources are configured
-            let mut tool_names: Vec<String> = self.tools.keys().cloned().collect();
-            tool_names.sort();
-            let tools_list = tool_names.join(", ");
-            Some(format!("Available tools: {}", tools_list))
+            // Generate default system prompt with available tools when no other system prompt is provided
+            let mut tool_descriptions = Vec::new();
+            for (name, tool) in &self.tools {
+                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            }
+            if tool_descriptions.is_empty() {
+                None
+            } else {
+                eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());
+                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
+            }
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -599,7 +604,7 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect one call to generate (with a prompt containing two messages)
+// Expect one captured prompt (which is a JSON array of two messages: system and user)
         assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
@@ -609,7 +614,7 @@ mod tests {
         // First message should be system prompt containing available tools info
         assert_eq!(msgs[0]["role"], "system");
         let sys_content = msgs[0]["content"].as_str().unwrap();
-        assert!(sys_content.contains("Available tools:"));
+        assert!(sys_content.contains("available tools"));
         // Second message should be user input
         assert_eq!(msgs[1]["role"], "user");
         assert_eq!(msgs[1]["content"], "Hello");

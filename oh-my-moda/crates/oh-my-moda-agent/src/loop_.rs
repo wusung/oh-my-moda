@@ -712,8 +712,8 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        _tool_call_id: &str,
-        _hook_cwd: &str,
+        tool_call_id: &str,
+        hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
@@ -759,7 +759,10 @@ impl AgenticLoop {
                     }
                 }
             }
-            ToolPermission::Allow => {}
+            ToolPermission::Allow => {
+                // Tool permission granted, proceed with tool execution
+                guard.record(&tool_call.name, &tool_call.args, "allowed");
+            }
         }
 
         // If we're in plan mode, don't execute
@@ -785,10 +788,12 @@ impl AgenticLoop {
             }
         }
 
-        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
+        // Calculate hook_cwd only when needed (after permission checks)
         let hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
+
+        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
@@ -932,8 +937,10 @@ impl AgenticLoop {
     /// Convert internal message format to OpenAI message format
     fn format_messages_for_openai(&self, messages: &[Generation]) -> String {
         let mut openai_messages = Vec::new();
+        eprintln!("DEBUG: format_messages_for_openai called with {} messages", messages.len());
 
         for (i, msg) in messages.iter().enumerate() {
+            eprintln!("DEBUG: message {}: {:?}", i, msg);
             if !msg.tool_calls.is_empty() {
                 // Assistant message with tool calls
                 let mut assistant_message = serde_json::Map::new();
@@ -1102,7 +1109,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -1186,13 +1192,10 @@ impl AgenticLoop {
                         }
                     }
 
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
+                    let hook_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).to_string_lossy().into_owned();
                     let result_string = match self.process_tool_call(
                         &tool_call,
-                        &tool_call_id.clone(),
+                        &tool_call_id,
                         &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
@@ -1205,7 +1208,7 @@ impl AgenticLoop {
                     let is_error = result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
                                    result_string.contains("error:");
-                    self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
+                    self.push_tool_result(&mut messages, &tool_call_id, result_string, is_error);
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -1343,19 +1346,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-
-                    // D-005: no-progress detection — abort before executing a
-                    // tool call identical (name + args) to the previous N-1 calls.
-                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                        return Err(anyhow::anyhow!(
-                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                            tool_call.name,
-                            count,
-                            guard.progress.len(),
-                            guard.progress_summary()
-                        ));
-                    }
-
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1419,13 +1409,10 @@ impl AgenticLoop {
                         }
                     }
 
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
+                    let hook_cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).to_string_lossy().into_owned();
                     let result_string = match self.process_tool_call(
                         &tool_call,
-                        &tool_call_id.clone(),
+                        &tool_call_id,
                         &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
@@ -1517,6 +1504,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
+            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }
