@@ -40,30 +40,14 @@ RS=oh-my-moda; [ -d "$wt/$RS/crates" ] || RS=oh-my-moda   # 改名期間兩者�
 crate=$wt/$RS/crates/$RS-cli
 name=$(awk '/^\[\[bin\]\]/{b=1} b&&/^name/{gsub(/[" ]/,"",$3);print $3;exit}' "$crate/Cargo.toml"); [ -n "$name" ] || fail "讀不到 $crate/Cargo.toml 的 [[bin]] name"
 BIN=$HOME/.cargo/bin/$name
-# SEMVER（使用者 2026-12-06：「加上 semantic version 控管版本」）：以 main 上最近的 v* tag 為基準計算本版號，建置時以 OMMD_VERSION 帶入
-#   升級（使用者 2026-12-06 預期「0.1.?」）：0.x 期間每次部署升 PATCH（0.1.0 → 0.1.1 → …）；commit 標題含 BREAKING → 升 MINOR（0.2.0）；
-#         ≥1.0 時功能類任務升 MINOR、BREAKING 升 MAJOR；SEMVER_BUMP=major|minor|patch 可手動指定
-#   程式尚未支援 OMMD_VERSION（main.rs 沒有 ommd_version）時不算版號、不打 v tag，避免 tag 與 --version 不一致
-semver=""
-if grep -q 'OMMD_VERSION' "$crate/src/main.rs" 2>/dev/null; then
-  # 2026-12-07 起 v* tag 打在 release 分支上（不在 main 的祖先裡），基準改取所有 v* tag 中版號最大者
-  base=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -V | tail -1); base=${base:-v0.1.0}   # 只看正式版（不含 -rc.N）
-  IFS=. read -r MA MI PA <<<"${base#v}"
-  lvl=${SEMVER_BUMP:-}
-  if [ -z "$lvl" ]; then
-    range=$base..$hash; git -C $ROOT rev-parse -q --verify "$base" >/dev/null || range=$hash
-    if git -C $ROOT log -1 --format=%s --grep BREAKING "$range" -- "$RS/crates" | grep -q .; then lvl=breaking
-    elif [ "$MA" != 0 ] && printf '%s\n' "$@" | grep -qvE '^(D|INTEGRATE|T|DOC)-'; then lvl=minor
-    else lvl=patch; fi
-  fi
-  case "$lvl" in
-    major) MA=$((MA+1)); MI=0; PA=0 ;;
-    breaking) if [ "$MA" = 0 ]; then MI=$((MI+1)); PA=0; else MA=$((MA+1)); MI=0; PA=0; fi ;;
-    minor) MI=$((MI+1)); PA=0 ;;
-    *) PA=$((PA+1)) ;;
-  esac
-  semver=$MA.$MI.$PA; [ -n "${SEMVER_SET:-}" ] && { semver=$SEMVER_SET; lvl="指定"; }
-  echo "== semver $base → v$semver（$lvl）"
+# 版號（2026-12-07 起由 release.sh 決定，見 AGENTS.md Git Worktree §6）：只有帶 SEMVER_SET（X.Y.Z-rc.N）時才以 OMMD_VERSION 帶入並打 v tag。
+#   手動部署（不帶 SEMVER_SET）不打 v tag、不算版號——正式版 vX.Y.Z 只由 release.sh --promote 在 qa 通過後打（審查 P0-4：手動部署曾自動打出正式版格式的 tag）。
+semver=${SEMVER_SET:-}
+if [ -n "$semver" ]; then
+  grep -q 'OMMD_VERSION' "$crate/src/main.rs" 2>/dev/null || fail "SEMVER_SET=$semver 但 $crate/src/main.rs 不支援 OMMD_VERSION"
+  echo "== semver v$semver（release.sh 指定）"
+else
+  echo "== 未指定 SEMVER_SET：不打 v tag（版號由 release.sh 決定）"
 fi
 OMMD_VERSION=$semver CARGO_TARGET_DIR=$ROOT/target-deploy \
   cargo install --locked --force --path "$crate" 2>&1 | tail -5
@@ -80,8 +64,8 @@ echo "$v；sha256 $sha"
 
 printf '\n## %s%s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n' "$now" "${semver:+ v$semver}" "$hash" "$*" "$name $v" "$sha" >> $ROOT/DEPLOYMENTS.md
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
-git -C $ROOT tag -f "deploy-$(date +%Y%m%d-%H%M)-$hash" "$hash" >/dev/null
-[ -n "$semver" ] && { git -C $ROOT tag -a "v$semver" -m "ommd v$semver（$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
+# deploy-<時間>-<hash> tag 2026-12-07 起停用：出版部署以 vX.Y.Z-rc.N 標記，每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
+[ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "ommd v$semver（$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
 # 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
 setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash"

@@ -72,8 +72,8 @@ flowchart LR
   M -->|release.sh<br/>PM 計畫 docs/releases/next.md 或自動 PATCH| R[release/vX.Y.Z<br/>排除的任務 revert<br/>build＋test --no-fail-fast]
   R -->|PASS| C[部署候選版<br/>tag vX.Y.Z-rc.N]
   R -->|FAIL| T[RELEASE-fail-…-triage.md<br/>卡出版，triage 優先]
-  C --> QA{qa 回歸<br/>regress-acceptance.sh}
-  QA -->|沒有新失敗| F[同一 commit 打正式版 vX.Y.Z<br/>對外版本]
+  C --> QA{回歸 regress-acceptance.sh<br/>＋本版任務皆已驗收判定}
+  QA -->|每天一次<br/>release.sh --promote| F[同一 commit 打正式版 vX.Y.Z<br/>對外版本]
   QA -->|新失敗| T2[REGRESS-…-triage.md<br/>修正後出 rc.N+1]
 ```
 
@@ -102,8 +102,11 @@ flowchart LR
    - **切 release 分支**：從 main 切 `release/vX.Y.Z`（worktree `oh-my-moda-wt/release-vX.Y.Z`，只由 release.sh 管理，git-guard 擋其他寫入），把計畫排除的任務（批次內的 `Merge branch '<TaskID>-…'`）revert 掉 → `cargo build --workspace` → `cargo test --workspace --no-fail-fast`。
    - **PASS**：部署這個 release commit（`DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
    - **FAIL**（revert 衝突／build／test／部署）：部署不變（部署失敗會自動 `--rollback`），寫 `handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`——**卡出版**，triage 優先處理（推進器規則 3d）：派 swe 從 main 修正走批次，或請 PM 在計畫檔排除肇事任務先出其餘部分。同一個「程式碼＋計畫」狀態不重跑。
-   - **正式版**：部署後推進器規則 6b 以 `regress-acceptance.sh` 重跑全部驗收腳本；**沒有新出現的失敗**（既有的環境性失敗不算）即在同一 commit 打 **`vX.Y.Z`**（正式版＝對外版本），計畫檔歸檔為 `docs/releases/vX.Y.Z-plan.md`，背景 push。有新失敗 → `REGRESS-<hash>-triage.md`，修正後再出 `vX.Y.Z-rc.N+1`。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。
-   - **推 GitHub**（使用者 2026-12-06 同意）：`scripts/push-remote.sh` 推 main 與 `deploy-*`、`v*`（含 rc）tag；release／batch／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。**agent 一律不得 push、不得刪改 tag**（git-guard）。GitHub Release 頁面尚未啟用（對外發布，待使用者決定）。
+   - **出版頻率由 lead／PM 決定**（使用者 2026-12-07：「出版頻率 由 lead/pm 決定。」）：寫在 `docs/releases/cadence.md`（`**候選版最短間隔（分鐘）：**`、`**正式版時間（每天幾點後）：**`；沒寫用預設 120 分鐘、18 點）。間隔內的批次合成一版；hotfix 例外（有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`）。
+   - **正式版**（`release.sh --promote`，推進器規則 1b 每輪檢查；2026-12-07 審查後改）：每天到了 cadence 的時間後，**全部成立**才在候選版同一 commit 打 **`vX.Y.Z`**（正式版＝對外版本）：①部署中的是 rc ②今天還沒打過正式版 ③該部署的回歸報告沒有新失敗（基準＝上一個正式版的回歸報告；尚未驗收通過的任務不算）④本版任務在 backlog 都已判定 Done 或 Redo。計畫檔歸檔為 `docs/releases/vX.Y.Z-plan.md`，背景 push，通知 lead 與 PM。回歸有新失敗 → `REGRESS-<hash>-triage.md`，修正後再出 `vX.Y.Z-rc.N+1`。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。注意：正式版執行檔的 `--version` 仍顯示建置時的 `X.Y.Z-rc.N`。
+   - **排除跨版延續**：被排除任務的合併在之後每一版都會 revert，直到 PM 從計畫檔的「**排除：**」移除；移除後該任務列入下一版的任務清單。
+   - **git 端防護**（2026-12-07 安全審查，`scripts/git-hooks/`，`install.sh` 裝到 `.git/hooks`，所有 worktree 共用）：`pre-push` 只放行 `push-remote.sh`；`reference-transaction` 禁止覆寫或刪除 `v*`／`deploy-*` tag，`v*` 只能由 release.sh／deploy-ommd.sh 建立。
+   - **推 GitHub**（使用者 2026-12-06 同意）：`scripts/push-remote.sh` 推 main 與 `v*`（含 rc）tag（`deploy-*` tag 2026-12-07 起停用，既有的保留）；release／batch／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。**agent 一律不得 push、不得刪改 tag**（git-guard）。GitHub Release 頁面尚未啟用（對外發布，待使用者決定）。
    - 舊流程 `scripts/integrate.sh`（develop 快照整合）已退役，執行只印 SKIP；`docs/integration/` 為歷史紀錄。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main 參照（`branch -f`、`update-ref`）、刪除或覆寫 tag；主 working tree 禁止切分支、rebase、reset、`commit --amend`、`merge`（PM 的 `changelog-*` 分支 `--ff-only` 除外）；develop 與 release worktree 只允許唯讀指令。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
@@ -119,7 +122,7 @@ flowchart LR
 0. **批次驗證與部署**（2026-12-05 起，Git Worktree §4）：platform 執行推進器開的 `handoff/BATCH-<id>-platform.md`，把累積的合併單一起合併、一次完整 build／test、逐項驗收、寫測試報告與 QA；FAIL 的任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回原 dev-N）；PASS 的任務以 `scripts/batch-done.sh <id>` 合入 main 並觸發 release.sh 出版候選版；批次報告 `docs/batches/<id>.md`。
 1. 部署由 `scripts/release.sh` 在 release 分支測試通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：出版腳本部署失敗後重試；部署 release 分支用 `DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N`）只執行一個指令（Bash tool）：
    `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
-   腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit → tag `deploy-<時間>-<hash>`。
+   腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit （2026-12-07 起不再打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
 2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
 3. **FAIL**：舊版自動保留為 `~/.cargo/bin/<執行檔>.prev`；platform 執行 `deploy-ommd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**。swe 的 tab 與 worktree 此時已清理，由 lead 指派新 swe-N（附原 Task ID）修正。
 4. 查目前部署版本：`deploy-ommd.sh --status`。每日 Done 稽核第 ⑥ 項以此核對該 Task 的程式碼是否已實際部署。
@@ -168,7 +171,7 @@ flowchart LR
 5. **Platform** runs a batch (`handoff/BATCH-<id>-platform.md`) over all queued merge requests: branch from main, merge-guard + merge + build + test + acceptance before landing (2026-12-07: main trunk, develop retired), `docs/test-reports/<TaskID>.md` + `docs/qa/<TaskID>.md`; FAIL tasks → `handoff/<TaskID>-verify-fail.md` → back to the same SWE (dev-N) → next batch; PASS → platform deploys via `scripts/batch-done.sh <id>`.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **Platform** 批次中 PASS 的任務 → `batch-done.sh` 合入 main → 清理 worktree／分支 → `docs/batches/<id>.md`。
-8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：PM 定版號（或自動 PATCH）→ 從 main 切 release 分支 → build＋test → 部署候選版 vX.Y.Z-rc.N；qa 回歸整版通過 → 正式版 vX.Y.Z；FAIL 交 triage（Git Worktree §6）。
+8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：PM 定版號（或自動 PATCH）→ 從 main 切 release 分支 → build＋test → 部署候選版 vX.Y.Z-rc.N（頻率由 lead／PM 在 docs/releases/cadence.md 決定）；每天一次回歸沒有新失敗＋本版任務皆已驗收判定 → 正式版 vX.Y.Z（release.sh --promote）；FAIL 交 triage（Git Worktree §6）。
 9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依 qa 的證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 

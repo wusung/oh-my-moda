@@ -4,7 +4,8 @@
 **Background:** 使用者 2026-12-07：「規畫出版前先定好版號，把要出版的 commit 拉進這個版號。確認合併測試後，就 release 此版本。然後 qa 通過後…」「好，照這個方案改」。
 自 2026-12-07 起：
 - main 是主幹，批次通過的任務合入 main 後由 `scripts/release.sh` 出版：從 main 切 `release/vX.Y.Z` → build＋test → 部署**候選版** `vX.Y.Z-rc.N`。
-- qa 回歸整版通過，才在同一 commit 打**正式版** `vX.Y.Z`（對外版本）。
+- 每天一次（時間見 `docs/releases/cadence.md`），回歸沒有新失敗、且本版任務在 backlog 都已判定 Done／Redo，才在同一 commit 打**正式版** `vX.Y.Z`（對外版本，`release.sh --promote`）。
+- **出版頻率由 lead 與 PM 決定**（使用者 2026-12-07）：改 `/home/ubuntu/Workspace/oh-my-moda/docs/releases/cadence.md` 的兩個欄位，並在檔尾變更紀錄記一行。
 - **版號與範圍由 PM 決定**，寫在計畫檔 `/home/ubuntu/Workspace/oh-my-moda/docs/releases/next.md`。沒有計畫檔時，沿用尚未正式的 rc 版號，否則自動升 PATCH（0.1.3 → 0.1.4）。
 
 **何時寫計畫檔：**
@@ -22,8 +23,8 @@
    **理由：** <一句話>
    ```
 5. 提交（主 tree，只提交這個檔）：`git -C /home/ubuntu/Workspace/oh-my-moda add docs/releases/next.md && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "release plan: v<X.Y.Z>（PM）" -- docs/releases/next.md`，貼 `git log -1 --oneline`。
-6. 推進器下一輪（最多 10 分鐘）偵測到 main 有未出版的程式碼或計畫變更，就會執行 release.sh。結果看 `docs/releases/v<X.Y.Z>-rc.N.md`，或 `handoff/RELEASE-fail-*-triage.md`。
-7. 正式版打上後，release.sh／regress-acceptance.sh 會把計畫檔移到 `docs/releases/v<X.Y.Z>-plan.md`，不用手動刪除。
+6. 推進器下一輪（最多 10 分鐘）偵測到 main 有未出版的程式碼、且距上一版已超過 cadence 的間隔，就會執行 release.sh（只改計畫、程式碼沒變時不會出版）。計畫的版號已是正式版或不大於最新正式版時，出版 FAIL 並寫 triage 單，請更新計畫檔。結果看 `docs/releases/v<X.Y.Z>-rc.N.md`，或 `handoff/RELEASE-fail-*-triage.md`。
+7. 正式版打上後，release.sh --promote 會把計畫檔移到 `docs/releases/v<X.Y.Z>-plan.md`，不用手動刪除。
 
 **Notes:**
 - 不要載入任何 skill。

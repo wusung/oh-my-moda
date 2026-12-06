@@ -6,7 +6,7 @@
 #       deployed.json 的 hash 尚無回歸報告時以 setsid 背景執行；同一部署 hash 只跑一次（--force 可重跑）。
 # 腳本介面（handoff/ACCEPT-procedure-qa.md）：bash <腳本> <沙盒路徑> <執行檔名>；每條條件印一行 PASS|FAIL|SKIP <#> <說明>；
 #       有 FAIL 時 exit 1。
-# 產出：oh-my-moda/docs/bootstrap/regress-<hash>.md（main，只提交此檔）；相對上一份報告新出現的 FAIL → handoff/REGRESS-<hash>-triage.md。
+# 產出：oh-my-moda/docs/bootstrap/regress-<hash>.md（main，只提交此檔）；相對上一個正式版的回歸報告新出現、且該任務已驗收通過的 FAIL → handoff/REGRESS-<hash>-triage.md。
 # 最後一行：REGRESS PASS <hash> | REGRESS FAIL <hash> <n> | REGRESS SKIP <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
@@ -23,8 +23,12 @@ mapfile -t S < <(ls "$TD"/*.sh 2>/dev/null | sort)
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
+# 基準：上一個正式版那個 commit 的回歸報告（審查 C4：以「上一份報告」為基準時，rc.1 的新失敗到 rc.2 就不算新而被洗白）；沒有時退回上一份報告
+lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -V | tail -1)
+base=$( [ -n "$lf" ] && git -C $ROOT rev-parse --short=${#H} "$lf^{commit}" 2>/dev/null )
+if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$base.md" 2>/dev/null; then prev=$RS/docs/bootstrap/regress-$base.md; else
 prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 'regress-[0-9a-f]+\.md$' | grep -v "regress-$H.md" \
-       | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2)
+       | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 rows=""; detail=""; nfail=0; newfail=""
 for s in "${S[@]}"; do
@@ -36,7 +40,9 @@ for s in "${S[@]}"; do
   if [ "$r" != PASS ]; then
     nfail=$((nfail+1))
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
-    grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "
+    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（AGENTS.md §6；審查 P0-2）
+    if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
+    else grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "; fi
   fi
 done
 { echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
@@ -44,24 +50,7 @@ done
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）"; } > "$REP"
-# 正式版（使用者 2026-12-07：qa 通過才算正式；版本標記用 semver pre-release）：部署的是候選版 vX.Y.Z-rc.N，
-#   且本次回歸沒有「新出現」的失敗（既有的環境性失敗不算）→ 在同一 commit 打 vX.Y.Z（annotated），計畫檔歸檔，背景 push。
-SV=$(jq -r '.semver // ""' "$DJ")
-if [ -z "${REGRESS_DRY:-}" ] && [ -z "$newfail" ] && [[ "$SV" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc\.[0-9]+$ ]]; then
-  FV=${BASH_REMATCH[1]}
-  if ! git -C $ROOT rev-parse -q --verify "refs/tags/v$FV" >/dev/null; then
-    git -C $ROOT tag -a "v$FV" -m "ommd v$FV 正式版（qa 回歸整版通過；候選版 v$SV；報告 $REL）" "$H" && log regress "正式版 v$FV ← v$SV（$H）"
-    printf '\n- qa 回歸整版通過（%s）：正式版 v%s → %s\n' "$(date '+%F %T')" "$FV" "$REL" >> "$ROOT/docs/releases/v$SV.md" 2>/dev/null
-    PL=$ROOT/docs/releases/next.md; PF=()
-    if [ -f "$PL" ] && git -C $ROOT ls-files --error-unmatch "$PL" >/dev/null 2>&1; then
-      pv=$(grep -oP '^\*\*版號：\*\*\s*v?\K[0-9]+\.[0-9]+\.[0-9]+' "$PL" | head -1)
-      { [ -z "$pv" ] || [ "$pv" = "$FV" ]; } && git -C $ROOT mv "$PL" "$ROOT/docs/releases/v$FV-plan.md" && PF=(docs/releases/next.md "docs/releases/v$FV-plan.md")
-    fi
-    git -C $ROOT commit -q -m "release: 正式版 v$FV（qa 回歸整版通過，候選版 v$SV）" -- "docs/releases/v$SV.md" "${PF[@]}" >/dev/null 2>&1 || true
-    setsid bash "$ROOT/scripts/push-remote.sh" >"$COORD/push-last.log" 2>&1 < /dev/null &
-    command herdr agent prompt "${RESIDENT[lead]}" "正式版 v$FV：候選版 v$SV 的 qa 回歸整版通過（$ROOT/$REL），已打 tag v$FV（對外版本）。$NS" >/dev/null 2>&1
-  fi
-fi
+# 正式版改由 release.sh --promote 打（每天一次；回歸沒有新失敗＋本版任務皆已驗收判定），本腳本只產報告（2026-12-07 審查 P0-1）
 [ -n "${REGRESS_DRY:-}" ] || { git -C $ROOT add "$REL" && git -C $ROOT commit -q -m "驗收回歸 $H: $([ $nfail -eq 0 ] && echo PASS || echo "FAIL $nfail")" -- "$REL" >/dev/null 2>&1 \
   || log regress "報告 commit 失敗（$REL）"; }
 if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then

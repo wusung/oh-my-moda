@@ -110,19 +110,22 @@ fi
 
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
-  lt=$(git -C $ROOT tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -1)
-  if [ -n "$lt" ] && ! git -C $ROOT diff --quiet "$lt" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
-    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "$lt..main" -- "$RS/crates" | head -1)
+  lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
+  if ! git -C $ROOT diff --quiet "${lt:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
+    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "${lt:+$lt..}main" -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
-    # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發；release.sh 自己會跳過「同一程式碼＋計畫狀態已失敗過」
+    # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
-      case "$r" in "RELEASE SKIP"*) ;; *)
+      case "$r" in "RELEASE WOULD-RUN"*)
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        log pump "release 啟動：main 有 $lt 之後未出版的程式碼（最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（$lt 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
       esac
     fi
   fi
+  # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
+  r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
+  case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
 fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
@@ -218,7 +221,7 @@ q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.l
 # 7b main 的程式碼只由 batch-done.sh 合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
 #    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
 dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" 2>/dev/null \
-     | awk -F'|' -v c="$(date -d '2026-12-07 08:00' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
+     | awk -F'|' -v c="$(date -d '2026-12-07 06:50' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
   push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，AGENTS.md Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"

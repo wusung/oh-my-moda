@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# 部署 PASS 後把 main 與 deploy-* tag 推上 GitHub（使用者 2026-12-06：「現在 push remote 的時間點」→ 同意「部署 PASS 後由腳本 push」）。
+# 部署 PASS 後把 main 與 v* tag 推上 GitHub（使用者 2026-12-06：「現在 push remote 的時間點」→ 同意「部署 PASS 後由腳本 push」）。
 # 由 release.sh（出版 PASS）與 regress-acceptance.sh（打正式版 tag）呼叫；也可手動補推：bash /home/ubuntu/Workspace/oh-my-moda/scripts/push-remote.sh
 # 規則：
-#   - 只推 main 與 deploy-*、v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；release／batch／任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
+#   - 只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；release／batch／任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。
 # 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>
 set -uo pipefail
+export OMMD_PUSH_OK=1   # .git/hooks/pre-push 只放行本腳本（2026-12-07 安全審查）
 . "$(dirname "$0")/lib-roles.sh"
 exec 9>"$COORD/.push-remote.lock"; flock -w 300 9 || { echo "PUSH SKIP 另一個 push 進行中"; exit 0; }
 cd "$ROOT" || exit 1
@@ -15,7 +16,7 @@ fail() { log push "FAIL $1"; command herdr agent prompt "$LEAD" "推進器（事
 remote=$(git rev-parse -q --verify refs/remotes/origin/main) || fail "本機沒有 origin/main 參照"
 local_main=$(git rev-parse main)
 if [ "$remote" = "$local_main" ]; then   # main 沒變：只補推 tag（如 SEMVER 基準 v0.1.0）
-  out=$(timeout 120 git push origin 'refs/tags/deploy-*:refs/tags/deploy-*' 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push tag：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+  out=$(timeout 120 git push origin 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push tag：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
   echo "PUSH SKIP main 與 origin/main 相同（${local_main:0:7}），已補推 tag"; exit 0
 fi
 git merge-base --is-ancestor "$remote" "$local_main" || fail "origin/main ${remote:0:7} 不是本機 main 的祖先（remote 有本機沒有的 commit）"
@@ -29,6 +30,6 @@ if command -v gitleaks >/dev/null; then
 else
   fail "沒有安裝 gitleaks（~/.local/bin/gitleaks），不推"
 fi
-out=$(timeout 180 git push origin "$local_main:refs/heads/main" 'refs/tags/deploy-*:refs/tags/deploy-*' 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
-log push "OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）＋deploy-*／v* tag"
+out=$(timeout 180 git push origin "$local_main:refs/heads/main" 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+log push "OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）＋v* tag"
 echo "PUSH OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）"

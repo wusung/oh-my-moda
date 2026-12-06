@@ -27,6 +27,8 @@ deny() {
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
+# 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
+grep -qE 'OMMD_(RELEASE_TAG|PUSH_OK)|core\.hooksPath|hooksPath|--no-verify' <<<"$c" && deny "agent 不得自行設定出版旗標或停用 git hooks（push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行）"
 # 去掉引號內容（保留引號本身），再以 ; & | 換行切段
 stripped=$(sed -E "s/'[^']*'/''/g; s/\"[^\"]*\"/\"\"/g" <<<"$c")
 G='\bgit((\s+(-C|-c|--git-dir|--work-tree)(=|\s+)\S+)|(\s+--?[a-z][a-z-]*))*\s+'   # git 與全域選項
