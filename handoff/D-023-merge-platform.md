@@ -26,6 +26,7 @@ This commit updates files to fix various issues uncovered during development, in
   * Added proxy/managed-settings environment variable removal in `base_piped_command()`
   * Updated test expectations for corrected behavior (using `>= 1` instead of exact counts for tool headers/result blocks)
   * Updated agent test `agent_run_without_system_prompt_sends_no_system_message` to expect a system message containing available tools information followed by the user message, reflecting the correct behavior when tools are registered.
+
 - Updated verify-fail.md to include latest cargo check output confirming fixes.
 
 These changes support the interactive tool rendering feature and fix related bugs.
