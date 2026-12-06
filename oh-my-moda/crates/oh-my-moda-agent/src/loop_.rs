@@ -498,7 +498,10 @@ impl AgenticLoop {
                     }
                 }
             }
-            ToolPermission::Allow => {}
+            ToolPermission::Allow => {
+                // Tool permission granted, proceed with tool execution
+                guard.record(&tool_call.name, &tool_call.args, "allowed");
+            }
         }
 
         // If we're in plan mode, don't execute
