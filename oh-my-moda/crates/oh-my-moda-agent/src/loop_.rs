@@ -404,7 +404,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -499,7 +499,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -822,7 +822,6 @@ impl AgenticLoop {
                 spinner.stop().await;
             }
             let (result, is_error) = invoke_result;
-
             // Add tool result as a tool message
             let result_string = result.to_string();
             if render_tool_events {
@@ -1122,8 +1121,6 @@ impl AgenticLoop {
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                            // Check if we should show permission notifications based on mode and prompts
-                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
                                 // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
@@ -1184,7 +1181,8 @@ impl AgenticLoop {
                                    result_string.contains("error:");
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
-            } else {
+            }
+            else {
                 // No tool calls, we assume the model has returned a final answer.
                 let hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
@@ -1407,7 +1405,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+                            usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -1420,7 +1418,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         Err(anyhow::anyhow!(
             "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
             guard.max_iterations,
