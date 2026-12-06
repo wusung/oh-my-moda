@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s
 **git log develop..HEAD:**
 e253e15 SA-200-swe-1088: Fix merge conflicts in agent.rs and loop_.rs after platform batch merge - agent.rs: Fixed test function agent_run_without_system_prompt_sends_no_system_message by properly defining missing user_msgs variable - loop_.rs:   * Kept parameter rename tool_call_id → _tool_call_id (unused parameter)   * Kept added debug logging in format_messages_for_openai function   * Kept updated ToolPermission::Allow branch that records "allowed" status   * Moved hook_cwd calculation inside permission checking block to avoid unnecessary computation   * Removed unused hook_cwd parameter from process_tool_call function signature
 2a73d2b SA-200-swe-1088: Fix merge conflict in loop_.rs by removing unused hook_cwd parameter and moving its calculation inside permission checking block
