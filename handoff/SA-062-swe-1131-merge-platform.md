@@ -7,21 +7,14 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
 **Git commits (develop..HEAD):**
+ec37565 SA-062-swe-1131: Fix compilation by moving main.rs into crate directory
 1a44385 SA-062: Implement background session management subcommands
 **Changed files and reasons:**
-1. crates/oh-my-moda-agent/src/session.rs
-   - Updated SessionCommands enum to match the requirements from REQ-062 (Agents, Attach, Logs, Stop, Kill, Rm, Respawn with id and all flags).
-   - Removed unused import of Settings.
-2. crates/oh-my-moda-cli/src/main.rs
-   - Updated session command handling to use the new SessionCommands enum.
-   - Changed Agents command to list sessions with agent_type.
-   - Updated Attach, Logs, Stop, Kill, Rm to lookup sessions by UUID or name.
-   - Updated Respawn to handle id and all flags.
-3. main.rs
-   - Updated to use the new SessionCommands enum.
-   - Updated the Respawn command handling to match the new structure.
+1. Removed oh-my-moda/main.rs
+   - Deleted the duplicate main.rs file that was outside the crates/ directory causing compilation issues
+   - The correct main.rs is located in crates/oh-my-moda-cli/src/main.rs and is properly compiled as part of the workspace
 **Acceptance Criteria (from original handoff):**
 - AC-062-01: `ommd agents` must list all background sessions, including session ID, name (if any), status (running/stopped), creation time, and working directory.
 - AC-062-02: `ommd logs <id|name>` must output the recent terminal output of the specified background session without changing its state.

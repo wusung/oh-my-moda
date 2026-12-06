@@ -1,8 +1,12 @@
 **Task ID:** SA-204
-**From:** coordinator（2026-12-07，v0.1.3 收斂；使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」）
-**Failure:** 合併前檢查與衝突檢查未通過，未進 v0.1.3。
-- merge-guard.sh：GUARD FAIL SA-204-swe-1098 crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/main.rs 
-- 合併：與 develop 61c9340 衝突：oh-my-moda/main.rs  
-**Suggested fix:** 實作必須在 crates/ 內（CLI 入口是 oh-my-moda/crates/oh-my-moda-cli/src/main.rs；殘留檔 oh-my-moda/main.rs 已刪除）；先 `git merge develop` 解衝突，再 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-204-swe-1098` 須 GUARD PASS 才重交合併單。
+**Failure:** boot2_tool_loop test failures: ac1_ac4_read_edit_then_final_answer, ac3_edit_ambiguous_old_string_feeds_error_back, ac3_edit_missing_old_string_feeds_error_back
+**Details:** When running `cargo test --workspace --no-fail-fast -p oh-my-moda-cli --test boot2_tool_loop`, three tests failed: ac1_ac4_read_edit_then_final_answer, ac3_edit_ambiguous_old_string_feeds_error_back, ac3_edit_missing_old_string_feeds_error_back. The test ac2_bash_echo_ok passed.
+**True output:**
+failures:
+    ac1_ac4_read_edit_then_final_answer
+    ac3_edit_ambiguous_old_string_feeds_error_back
+    ac3_edit_missing_old_string_feeds_error_back
+
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+**Suggested fix:** Investigate the changes in SA-204 that affect the tool error handling in the loop tool or the edit tool.
 **分類：** 實作缺陷
-**暫停：** v0.1.3 收斂期間由 coordinator 暫停，不自動開 dev-N；v0.1.3 部署後刪除本行即恢復（見 handoff/V013-release-coordinator.md）
