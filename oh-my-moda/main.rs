@@ -26,9 +26,9 @@ struct Args {
     #[arg(long)]
     continue_: Option<String>,
 
-    /// Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")
-    #[arg(long)]
-    tools: Option<String>,
+    /// --tools flag to specify which built-in tools to make available.
+    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    tools: Option<Vec<String>>,
 
     /// Teleport to a session (optional session ID)
     #[arg(long, num_args(0..=1))]
@@ -266,5 +266,19 @@ async fn main() {
                 }
             }
         }
+    }
+}
+
+/// Parse the --tools value. Returns an error listing valid values on failure.
+fn parse_tools(s: &str) -> Result<Vec<String>, String> {
+    let tools: Vec<String> = s
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tools.is_empty() {
+        Err("--tools requires at least one tool name".to_string())
+    } else {
+        Ok(tools)
     }
 }
