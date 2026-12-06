@@ -440,7 +440,7 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        tool_call_id: &str,
+        _tool_call_id: &str,
         hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
@@ -528,9 +528,6 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        let hook_cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
         match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {

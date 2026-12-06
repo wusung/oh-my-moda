@@ -601,7 +601,8 @@ mod tests {
         assert_eq!(user_msgs[0]["role"], "user");
         assert_eq!(user_msgs[0]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let all_msgs: Vec<serde_json::Value> = vec![msgs, user_msgs].concat();
+        let mut all_msgs = msgs.clone();
+        all_msgs.extend_from_slice(user_msgs);
         let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
