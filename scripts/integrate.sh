@@ -38,8 +38,8 @@ fail() { # reason [handoff 檔名]
 [ "$(git -C $ROOT rev-list --count --no-merges main.."$D" -- "$RS/crates")" -gt 0 ] || { echo "INTEGRATE SKIP develop 沒有新的程式碼"; exit 0; }
 read -r fD fID _ < <(cat "$COORD/.develop-test-fail" 2>/dev/null || echo "- -")
 [ "$fD" = "$D" ] && { echo "INTEGRATE SKIP develop @ $D 在 $fID 的 test／驗收沒過，等修正的批次"; exit 0; }
-# 只從改到程式碼的 commit 的標題取 Task ID：文件 commit 會提到 FAIL 退回的任務（BATCH-20261205-2103 誤列 SA-174），內文會引用其他任務（BATCH-20261205-2123 誤列 SA-046）
-ids=$(git -C $ROOT log main.."$D" --no-merges --format='%s' -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
+# 只從改到程式碼的 commit 的標題取 Task ID（--full-history：路徑歷史簡化會略過被 revert 過的合併，2026-12-07 v0.1.3 報告「任務：無」）：文件 commit 會提到 FAIL 退回的任務（BATCH-20261205-2103 誤列 SA-174），內文會引用其他任務（BATCH-20261205-2123 誤列 SA-046）
+ids=$(git -C $ROOT log --full-history main.."$D" --no-merges --format='%s' -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
       | while read -r i; do rg -q "^\|\s*$i\s*\|" "$BACKLOG" && echo "$i"; done | tr '\n' ' '); ids=${ids% }
 
 read -r tD S summary < <(cat "$TESTED" 2>/dev/null || echo "- - -")
@@ -85,7 +85,7 @@ else
   say "cargo build --workspace"
   timeout 1800 cargo build --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo build 失敗$claim"
   say "cargo test --workspace"
-  timeout 2400 cargo test --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗$claim"
+  timeout 2400 cargo test --workspace --no-fail-fast </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$OUT" | sort -u | head -8 | tr '\n' ' ')）$claim"   # --no-fail-fast：2026-12-07 agent crate 失敗即停，CLI 的 7 個失敗被遮住
   summary=$(grep -E '^test result:' "$OUT" | awk '{p+=$4; f+=$6; i+=$8} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   cd $ROOT
   # 臨時 worktree 移除後快照 commit 仍須可達：用 ref 保住
