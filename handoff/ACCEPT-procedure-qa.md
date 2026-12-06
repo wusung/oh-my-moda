@@ -4,7 +4,7 @@
 **Background:** 使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」。部署後由 qa 依 REQ 驗收條件逐條實測，寫驗收檔；PM 讀驗收檔判定 PASS／FAIL 並標 Done／Redo。qa 只實測、不判定、不改 backlog。
 **Scope:** 只做 prompt 列出的 Task ID；不改程式碼、不重新部署、不改 backlog、不寫判定行。
 **Acceptance Criteria:**
-1. 每個 Task ID 都有 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`，並 commit 到 main。
+1. 每個 Task ID 都有 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`，並 commit 到 main（已存在的檔＝重驗，於末尾追加 `## 重驗` 段，見步驟 5）。
 2. 檔案最後一行是 `QA 實測：PASS（待 PM 判定）` 或 `QA 實測：FAIL（待 PM 判定）`。**不得寫 `ACCEPTANCE PASS`／`ACCEPTANCE FAIL`**，那一行由 PM 判定後補上。
 **Artifact Location:** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`
 **Steps:**（每個 Task ID 做一次 2～6；做完一項就 commit 一項，推進器以 main 上的檔案判斷進度）
@@ -25,6 +25,16 @@
    ## 不符合與疑點
    - #n：實際…；預期（對標 Claude Code／REQ 原文）…
    QA 實測：PASS（待 PM 判定）   ← 全部 ✅ 才寫 PASS；任一 ❌ 寫 FAIL；有 ⏭ 時在上一節說明
+   ```
+   **重驗**（該檔已存在＝上一輪驗收後 Redo 修正又重新部署；使用者 2026-12-06）：不覆寫、不刪舊內容。Bash `tail -5 <驗收檔>` 確認舊內容，再用 Bash heredoc 在檔案**末尾追加**一段，標題必須以 `## 重驗` 開頭（推進器與 PM 只看最後一個 `## 重驗` 之後的內容）：
+   ```
+   ## 重驗（部署 <bin> @ <hash>；qa 實測 <日期時間>）
+   | # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+   |---|---|---|---|---|
+   | 1 | ... | ... | ... | ✅/❌/⏭ |
+   ### 不符合與疑點
+   - #n：…（上一輪 ❌ 的條件逐條說明這次是否已修好）
+   QA 實測：PASS（待 PM 判定）
    ```
 6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda add oh-my-moda/docs/acceptance/<ID>.md && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "驗收實測 <ID>: PASS|FAIL（qa）" -- oh-my-moda/docs/acceptance/<ID>.md`，貼 `git log -1 --stat` 真實輸出（AGENTS.md §4.1 B.7）。
 7. 全部做完：不必通知任何人。推進器偵測到驗收檔後會推 PM 判定；全部 commit 後自動關本 tab。ommd 缺陷（崩潰、與 Claude Code 明顯不一致）另送 lead 一行：`herdr agent prompt wD:pT "驗收實測 <ID> 發現 ommd 缺陷：<一句話>，見 <驗收檔絕對路徑>"`。

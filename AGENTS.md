@@ -239,7 +239,7 @@ flowchart LR
 1. DEPLOY PASS 後，lead 把 backlog 狀態標為 `Deployed`（不再直接標 Done）。
 2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：Read 該任務的 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（只能看原始碼的條件註明「原始碼證據，未黑箱」），寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
 3. **PM 判定**（`handoff/ACCEPT-procedure-pm.md`）：PM 不重測，對照 REQ 核對 qa 的證據（漏測、條件被放寬、證據不支持 ✅），在驗收檔末尾加「## PM 判定」與最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。PASS → 標 Done；FAIL → 標 Redo 並通知 lead 重新派工；證據不足 → 不判定，請 lead 安排 qa 補測。**未經 PM 判定不得標 Done。**
-4. 推進器以事實觸發（規則 6）：已部署但沒有驗收檔 → 收集成一批（最多 5 項），qa tab 不存在時以 `scripts/qa-start.sh ACCEPT-procedure-qa.md` 開 qa 實測，全部 commit 後自動關 tab；有驗收檔但沒有判定行 → 推 PM 判定；已判定但 backlog 仍 Deployed → 推 PM 標 Done／Redo。
+4. 推進器以事實觸發（規則 6）：已部署但沒有驗收檔、或驗收已過期（該任務有比驗收檔新的程式碼 commit，即 Redo 修正後重新部署；使用者 2026-12-06）→ 收集成一批（最多 5 項），qa tab 不存在時以 `scripts/qa-start.sh ACCEPT-procedure-qa.md` 開 qa 實測，全部 commit 後自動關 tab；重驗時 qa 在原驗收檔末尾追加 `## 重驗` 段，PM 只判定最後一輪；有驗收檔但沒有判定行 → 推 PM 判定；已判定但 backlog 仍 Deployed → 推 PM 標 Done／Redo。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足：
 1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。

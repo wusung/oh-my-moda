@@ -76,8 +76,10 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
 # 需求待釐清（使用者 2026-12-06：「把問題由 sa/pm 釐清楚，重派 dev-N，或是很單純也可以直接重派 dev-N 處理」）
 #   退回檔（驗收檔／verify-fail）有「**分類：** 需求待釐清」且還沒有「**釐清完成：**」→ 先推 PM 執行 CLARIFY-procedure-pm.md，不派 dev
 acc_file() { local d; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$1.md" ] && { echo "$ROOT/${d}docs/acceptance/$1.md"; return; }; done; }
-needs_clarify() { [ -f "$1" ] && grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' "$1" && ! grep -qP '^\s*\*\*釐清完成：\*\*' "$1"; }
-clarify_note() { [ -f "$1" ] && grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' "$1" | tail -1; }
+# 驗收檔可有多輪：Redo 修好重新部署後，qa 在原檔末尾追加「## 重驗（部署 <hash>）」；判定、分類、釐清只看最新一輪（使用者 2026-12-06 同意）。
+acc_latest() { awk '/^## 重驗/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}'; }   # stdin：驗收檔或退回檔；輸出最後一個「## 重驗」起的內容（沒有就全文）
+needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*\*\*釐清完成：\*\*'; }
+clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' | tail -1; }
 no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
@@ -120,10 +122,14 @@ backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pe
 last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
 is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
-accepted()   { on_main "docs/acceptance/$1.md"; }
+# 驗收是否仍有效：main 上有驗收檔，且該任務最新的程式碼 commit 不比驗收檔新（Redo 修正後重新部署 → 舊驗收過期，需重驗）
+acc_stale() { local a c; a=$(git -C $ROOT log -1 --format=%ct main -- "docs/acceptance/$1.md" "$RS/docs/acceptance/$1.md" 2>/dev/null)
+  c=$(git -C $ROOT log main --no-merges --format='%ct %s' -- "$RS/crates" 2>/dev/null | grep -m1 -P "^\d+ .*(?<![\w-])\Q$1\E(?![\w-])" | cut -d' ' -f1)   # 只看非 merge commit 的標題（merge 訊息與內文常提到別的任務）
+  [ -n "$a" ] && [ -n "$c" ] && [ "$c" -gt "$a" ]; }
+accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
-  | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
+  | acc_latest | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   local lbl=$1 h id wt wts br n dirty mr vf ht
