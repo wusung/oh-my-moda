@@ -47,3 +47,5 @@
 - 2026-12-06 12:54｜SA-209｜閒置處理｜ommd 已閒置 ≥20 分鐘，無新版（deployed.json hash 35ad488, .swe-ommd-session bin 35ad488）｜證據：herdr agent get wD:pDM shows agent_status: idle; git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd/oh-my-moda status --short shows nothing to commit｜lead
 2026-12-06 13:02｜SA-209｜omm
 d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
+2026-12-06 13:05｜SA-209｜omm
+d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
