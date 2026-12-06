@@ -2,7 +2,7 @@ use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
-use crate::subagent::{AgentType, IsolationMode, ForwardTarget, SubagentManager};
+use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use uuid::Uuid;
@@ -183,7 +183,7 @@ impl Agent {
                             .open(path)?;
                         file.write_all(agent_output.as_bytes())?;
                     }
-                    ForwardTarget::Subagent(target_id) => {
+                    ForwardTarget::Subagent(_target_id) => {
                         // For subagent, use forward_text
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
@@ -284,11 +284,6 @@ impl Agent {
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
-        }
-        // Add information about available tools
-        let tools_list: Vec<String> = self.tools.keys().map(|k| k.clone()).collect();
-        if !tools_list.is_empty() {
-            system_parts.push(format!("Available tools: {}.", tools_list.join(", ")));
         }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
@@ -552,7 +547,7 @@ mod tests {
         let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let model = Arc::new(CapturingModel { prompts: prompts.clone() });
         let settings = Arc::new(Settings::default());
-        let mut agent = Agent::new(model, settings);
+        let agent = Agent::new(model, settings);
 
         let result = agent.run("Hello".to_string(), None).await;
         assert!(result.is_ok());
