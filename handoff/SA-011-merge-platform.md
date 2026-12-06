@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
 **git log develop..HEAD:**
 167560b SA-011: Fix merge conflict by restoring debug mode output and adding settings argument handling
 3719a14 SA-011: Resolve merge conflict by aligning with develop branch
@@ -17,13 +17,9 @@ fabed19 SA-011: Fix --settings and --setting-sources command line arguments impl
 1161a56 SA-011: Resolve merge conflict by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
-1. Fixed merge conflict in main.rs by restoring debug mode output that was accidentally removed during conflict resolution:
-   - Added back debug mode handling code that shows "Debug mode: enabled/disabled" and related filter/file information
-   - Moved the debug mode handling code before the settings argument handling code
-2. In cli/main.rs, added missing settings and setting_sources fields to Args struct and corresponding environment variable setting code:
-   - Added fields: settings: Option<std::path::PathBuf>, setting_sources: Option<String>
-   - Added code to set OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables
-3. Verified that settings.rs already correctly handles OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables (no changes needed)
+1. Removed the extra main.rs file from the repository root that was causing merge guard to fail (oh-my-moda/main.rs)
+2. The CLI implementation is correctly located in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+3. This fix ensures all Rust source code is under the crates/ directory so it will be compiled by cargo
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
