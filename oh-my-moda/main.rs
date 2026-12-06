@@ -26,6 +26,13 @@ struct Args {
     #[arg(long)]
     continue_: Option<String>,
 
+/// Enable debug mode
+    #[arg(long, short = 'd')]
+    debug: Option<std::ffi::OsString>,
+
+    /// Write debug log to specified file
+    #[arg(long)]
+    debug_file: Option<std::path::PathBuf>,
     /// Allowed tools list (comma or space separated)
     #[arg(long)]
     allowed_tools: Option<String>,
@@ -33,7 +40,6 @@ struct Args {
     /// Disallowed tools list (comma or space separated)
     #[arg(long)]
     disallowed_tools: Option<String>,
-
     /// Teleport to a session (optional session ID)
     #[arg(long, num_args(0..=1))]
     teleport: Option<Option<String>>,
@@ -52,6 +58,26 @@ enum Commands {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+
+    // Handle debug mode
+    let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
+    let debug_filter = args.debug.as_ref().map(|s| s.to_string_lossy().into_owned());
+    let debug_file = args.debug_file.clone();
+
+    // Show current debug mode status and filter settings (FR-016-06)
+    if debug_enabled {
+        eprintln!("Debug mode: enabled");
+        if let Some(ref filter) = debug_filter {
+            eprintln!("Debug filter: {}", filter);
+        } else {
+            eprintln!("Debug filter: (none)");
+        }
+        if let Some(ref file) = debug_file {
+            eprintln!("Debug file: {}", file.display());
+        }
+    } else {
+        eprintln!("Debug mode: disabled");
+    }
 
     match args.command {
         Commands::Run => {
