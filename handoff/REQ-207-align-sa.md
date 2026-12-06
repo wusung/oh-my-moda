@@ -26,3 +26,34 @@
 **Notes:** 不要載入任何 skill；不寫程式；不送 coordinator。swe-ommd 的 SA-207 試跑不算進度，與本單無關。
 
 ## Reply
+
+## Reply
+REQ-207 已修訂為完全對齊 Claude Code、不做客製化（使用者 2026-12-06 原話：「ommd 的一開始的 layout 跟 claude 差很大，這一部份應該是要對齊 claude code. 不做客製化」）。具體變更包括：
+1. 所有 OQ-1~OQ-4 已決，採用 Claude Code 實際行為：
+   - 底部列格式：
+   - 工作中進度指示：，時間格式如 ，token 數格式如 
+   - 完成後耗時摘要：，時間格式如 
+   - 對話區分隔：使用者訊息以「> 」開頭，助手回應以「= 」開頭，間以空行分隔
+2. 移除所有「或等效方式」「如 」等放寬字樣，FR/AC 使用必須詞語
+3. 補上啟動畫面具體內容：歡迎框格式為╭────────────────────────────────────────────────────────────╮ │ Welcome to Claude Code!                                      │ │ Current directory: [實際開啟的路徑]                         │ ╰────────────────────────────────────────────────────────────╯
+4. 新增 FR-207-10（不客製化原則）：ommd 不得新增 Claude Code 沒有的版面元素
+5. 已 commit 到 main：On branch main
+Your branch is ahead of 'origin/main' by 88 commits.
+  (use "git push" to publish your local commits)
+
+Changes not staged for commit:
+  (use "git add/rm <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	deleted:    docs/qa/SA-200.md
+	modified:   docs/requirements/backlog.md
+	deleted:    docs/test-reports/SA-200.md
+	deleted:    handoff/D-023-verify-fail.md
+	modified:   handoff/TRIAGE-STATUS-update.md
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	docs/coordination/regress-last.log
+	handoff/TRIAGE-COMPLETE-REGRESS-35de844-20261206-2250.md
+
+no changes added to commit (use "git add" and/or "git commit -a")，產出 8208b5c
+6. 已透過 herdr agent prompt 通知 PM 登錄 backlog（Source=user）、裁決 OQ-5 並排序
