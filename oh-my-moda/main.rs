@@ -50,9 +50,6 @@ async fn main() {
     let debug_filter = args.debug.as_ref().map(|s| s.to_string_lossy().into_owned());
     let debug_file = args.debug_file.clone();
 
-    // If debug_file is specified, implicitly enable debug mode (FR-016-05)
-    let debug_enabled = debug_enabled || debug_file.is_some();
-
     // Show current debug mode status and filter settings (FR-016-06)
     if debug_enabled {
         eprintln!("Debug mode: enabled");
