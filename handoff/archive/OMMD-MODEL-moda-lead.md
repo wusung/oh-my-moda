@@ -17,3 +17,6 @@ ommd: model endpoint 127.0.0.1 returned HTTP 400: ... "anthropic_messages: Inval
 **Notes:** 不要載入任何 skill；不讀不印任何金鑰；不送 coordinator。
 
 ## Reply
+
+## 撤回（coordinator，2026-12-06 19:5x）
+使用者：「不要直接修。左邊的 pane 就是為了測試新版本的 issue，有問題右邊的 pane 應該要發給 pm/lead 去調整。」→ 改由 swe-ommd 監控 pane 依 OMMD-WATCH-monitor.md 回報。

@@ -65,6 +65,14 @@ else
       fail "main 合入 develop 快照時衝突${other:+（非文件：$(tr '\n' ' ' <<<"$other")）}"
     fi
   fi
+  # 沒衝突也一樣：以 main 為正本的流程文件，develop 端的舊版不得蓋掉 main（2026-12-06 12:20 d998c9c 批次合入 D-023 分支，
+  # 把 handoff/OMMD-WATCH-monitor.md 還原成舊版，「閒置處理」整節消失 7 小時沒人發現）。只還原 main 有、快照被改或刪的檔；新增檔保留。
+  rv=$(git -C "$wt" diff --name-only --diff-filter=MD main HEAD -- handoff/ docs/coordination/ docs/batches/ docs/bootstrap/ "$RS/docs/requirements/" 2>/dev/null)
+  if [ -n "$rv" ]; then
+    while read -r f; do git -C "$wt" checkout main -- "$f"; done <<<"$rv"
+    git -C "$wt" commit -q -m "integrate: 流程文件採 main 版本（$(wc -l <<<"$rv") 檔）" >>"$OUT" 2>&1 || fail "流程文件採 main 版本後無法提交"
+    say "流程文件採 main 版本：$(tr '\n' ' ' <<<"$rv")"
+  fi
   S=$(git -C "$wt" rev-parse --short HEAD)
   say "整合 develop @ $D → 快照 $S（任務：${ids:-無}）"
   read -r bD bID _ < <(cat "$COORD/.batch-tested" 2>/dev/null || echo "- -")
