@@ -164,6 +164,28 @@ fn get_tool_display_name(tool_name: &str) -> &str {
     }
 }
 
+/// Determine if a tool call is readonly (can execute in plan mode)
+fn is_readonly_tool(tool_name: &str, tool_args: &Value) -> bool {
+    match tool_name {
+        "read" => true, // Read tool is always readonly
+        "glob" => true, // Glob tool is always readonly (file search)
+        "grep" => true, // Grep tool is always readonly (file search)
+        "fs" => {
+            // For Fs tool, check if it's a read operation
+            if let Some(operation) = tool_args.get("operation").and_then(|v| v.as_str()) {
+                match operation {
+                    "list" | "stat" | "read" => true, // Read-only operations
+                    _ => false, // Write operations (write, create, delete, etc.)
+                }
+            } else {
+                // Default to readonly if operation not specified (conservative approach)
+                true
+            }
+        }
+        _ => false, // All other tools are not readonly in plan mode
+    }
+}
+
 /// Print tool call header: ● <tool_name>(<summary>)
 fn print_tool_call_header(tool_name: &str, tool_args: &Value) {
     if !std::io::stdin().is_terminal() {
@@ -910,13 +932,18 @@ impl AgenticLoop {
                         ToolPermission::Allow => {}
                     }
 
-                    // If we're in plan mode, don't execute
+                    // If we're in plan mode, handle readonly vs non-readonly tools
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-                        let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        tool_results.push(plan_msg.clone());
-                        self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
-                        continue;
+                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            // Execute readonly tools normally
+                        } else {
+                            // For non-readonly tools, return structured placeholder
+                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            tool_results.push(plan_msg.clone());
+                            self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
+                            continue;
+                        }
                     }
 
                     // Merge global arguments into tool call arguments
@@ -1138,15 +1165,20 @@ impl AgenticLoop {
                         ToolPermission::Allow => {}
                     }
 
-                    // If we're in plan mode, don't execute
+                    // If we're in plan mode, handle readonly vs non-readonly tools
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-                        let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                        self.record_tool_result(&tool_call_id, &plan_msg);
-                        tool_results.push(plan_msg.clone());
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                        continue;
+                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            // Execute readonly tools normally
+                        } else {
+                            // For non-readonly tools, return structured placeholder
+                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                            self.record_tool_result(&tool_call_id, &plan_msg);
+                            tool_results.push(plan_msg.clone());
+                            callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
+                            continue;
+                        }
                     }
 
                     // Merge global arguments into tool call arguments
