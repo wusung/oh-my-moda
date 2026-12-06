@@ -23,3 +23,10 @@
 10. commit 並通知：`git -C /home/ubuntu/Workspace/oh-my-moda add docs/batches/20261207-0540.md docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "BATCH-20261207-0540: <通過數>/<總數> PASS" -- docs/batches/20261207-0540.md docs/usage.md`（只提交這兩個檔）。一行通知 lead（wD:pT）：`請看 /home/ubuntu/Workspace/oh-my-moda/docs/batches/20261207-0540.md`。platform 不送 coordinator。
 
 **Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。
+
+## 流程變更（coordinator 2026-12-07 07:05，取代步驟 6、7 的 develop 部分）
+develop 已退役凍結（使用者：「好，照這個方案改」），`git -C .../develop merge` 會被 git-guard 擋下。本批照下列方式收尾：
+- 步驟 6：測試報告／QA commit 到 batch-20261207-0540 即可，**不要**合入 develop。
+- 步驟 7：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh 20261207-0540 2>&1 | tail -15`——把通過的批次合入 main 並執行 release.sh（定版號、切 release 分支、build＋test、部署候選版 vX.Y.Z-rc.N）。最後一行 BATCH-DONE PASS／FAIL／WAIT，貼真實輸出。
+- 批次報告照步驟 8～10。
+- 提醒：platform 不修改程式碼。本批次分支上的 cc5c8b8「Make plugin::discover public」、9940475「Fix loop_.rs compilation errors」若是 platform 自己改的，請在批次報告註明，並把對應任務寫 verify-fail 交 dev-N 修。
