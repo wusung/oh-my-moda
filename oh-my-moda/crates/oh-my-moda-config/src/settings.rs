@@ -138,20 +138,6 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-
-    /// Allowed tools list (from `--allowed-tools` CLI).
-    /// None means no allowlist restriction (all tools allowed unless denied).
-    /// Some(Vec) means only these tools are allowed (after applying denylist).
-    #[serde(default)]
-    #[serde(deserialize_with = "deserialize_tools")]
-    pub allowed_tools: Option<Vec<String>>,
-
-    /// Disallowed tools list (from `--disallowed-tools` CLI).
-    /// None means no denylist restriction.
-    /// Some(Vec) means these tools are disallowed.
-    #[serde(default)]
-    #[serde(deserialize_with = "deserialize_tools")]
-    pub disallowed_tools: Option<Vec<String>>,
 }
 
 impl Default for Settings {
@@ -170,8 +156,6 @@ impl Default for Settings {
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
-                allowed_tools: None,
-                disallowed_tools: None,
         }
     }
 }
@@ -931,8 +915,6 @@ impl Settings {
             // per-層解析在 merge_and_validate 合併後填入
             fallback_model: None,
             tools: parse_tools_value(obj.get("tools")),
-            allowed_tools: None,
-            disallowed_tools: None,
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
@@ -1290,34 +1272,14 @@ fn merge_and_validate(
         enforce,
     };
     // Merge tools: managed overrides file, if both are None then None.
-    let tools = if let Some((_, _, m, _)) = managed.as_ref() {
+    let tools = if let Some((_, _, m, _)) = managed {
         m.tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
+    } else if let Some((_, _, f, _)) = file_layer {
         f.tools.clone()
     } else {
         None
     };
     settings.tools = tools;
-
-    // Merge allowed_tools: managed overrides file, if both are None then None.
-    let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.allowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.allowed_tools.clone()
-    } else {
-        None
-    };
-    settings.allowed_tools = allowed_tools;
-
-    // Merge disallowed_tools: managed overrides file, if both are None then None.
-    let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
-        m.disallowed_tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
-        f.disallowed_tools.clone()
-    } else {
-        None
-    };
-    settings.disallowed_tools = disallowed_tools;
 
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {

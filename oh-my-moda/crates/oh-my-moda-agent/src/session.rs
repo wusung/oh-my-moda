@@ -3,6 +3,7 @@ use crate::subagent::SubagentManager;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
+use oh_my_moda_config::settings::Settings;
 use clap;
 
 /// Represents a background session
@@ -26,8 +27,6 @@ pub struct BackgroundSession {
     pub created_at: std::time::SystemTime,
     /// Timestamp when session was last accessed
     pub last_accessed: std::time::SystemTime,
-    /// Whether the session is in teleport mode
-    pub teleport_mode: bool,
 }
 
 /// Status of a background session
@@ -72,15 +71,6 @@ impl SessionManager {
         }
     }
 
-    /// Get the most recent session (by last_accessed time) that is idle or active
-    pub fn get_most_recent_session(&self) -> Option<BackgroundSession> {
-        let sessions = self.sessions.lock().map_err(|_| "lock poisoned").ok()?;
-        sessions.values()
-            .filter(|s| matches!(s.status, SessionStatus::Idle | SessionStatus::Active))
-            .max_by_key(|s| s.last_accessed)
-            .cloned()
-    }
-
     /// Create a new background session
     pub fn create_session(&self,
                          name: Option<String>,
@@ -101,7 +91,6 @@ impl SessionManager {
             isolation: isolation.unwrap_or(IsolationMode::None),
             created_at: std::time::SystemTime::now(),
             last_accessed: std::time::SystemTime::now(),
-            teleport_mode: false,
         };
 
         let mut sessions = self.sessions.lock().map_err(|_| "lock poisoned")?;
