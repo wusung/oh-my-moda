@@ -13,6 +13,14 @@ use tokio;
 struct Args {
     #[command(subcommand)]
     command: Commands,
+
+    /// Resume a session by ID
+    #[arg(long)]
+    resume: Option<String>,
+
+    /// Continue a session by ID (alias for --resume)
+    #[arg(long)]
+    continue_: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -40,21 +48,41 @@ async fn main() {
 
             // Create the model
             let model = ModaModel::new(endpoint, Some(api_key));
-            let mut agent = Agent::new(Arc::new(model));
+            let subagent_manager = Arc::new(SubagentManager::new(settings.as_ref().clone()));
+            let mut session_manager = SessionManager::new(subagent_manager);
 
-            // Register basic tools
-            agent.register_tool(FsTool::new());
-            agent.register_tool(BashTool::new());
+            // Determine session ID from --resume or --continue flags
+            let session_id = args
+                .resume
+                .or(args.continue_)
+                .and_then(|id| uuid::Uuid::parse_str(&id).ok());
 
-            // For now, run a simple test task: list the current directory
-            let prompt = "List the files in the current directory".to_string();
-            match agent.run(prompt).await {
-                Ok(result) => {
-                    println!("Agent result:");
-                    println!("{}", result);
+            // If session ID provided, resume that session; otherwise create new agent
+            if let Some(id) = session_id {
+                // Resume existing session
+                if let Err(e) = session_manager.attach_session(&id) {
+                    eprintln!("Failed to resume session {}: {}", id, e);
+                    return;
                 }
-                Err(e) => {
-                    eprintln!("Error running agent: {}", e);
+                println!("Resumed session {}", id);
+            } else {
+                // Create and run a new agent with a simple test task
+                let mut agent = Agent::new(Arc::new(model.clone()));
+
+                // Register basic tools
+                agent.register_tool(FsTool::new());
+                agent.register_tool(BashTool::new());
+
+                // For now, run a simple test task: list the current directory
+                let prompt = "List the files in the current directory".to_string();
+                match agent.run(prompt).await {
+                    Ok(result) => {
+                        println!("Agent result:");
+                        println!("{}", result);
+                    }
+                    Err(e) => {
+                        eprintln!("Error running agent: {}", e);
+                    }
                 }
             }
         }
