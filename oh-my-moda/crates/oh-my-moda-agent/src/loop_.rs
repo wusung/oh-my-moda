@@ -1000,6 +1000,20 @@ impl AgenticLoop {
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
+                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                        ToolPermission::Deny(msg) => {
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                            if self.render_tool_events {
+                                crate::tool_render::render_tool_result(&msg, true);
+                            }
+                            tool_results.push(msg.clone());
+                            callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
+                            continue;
+                        }
+                        ToolPermission::Allow => {}
+                        ToolPermission::NeedsPrompt(_) => {}
+                    }
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
