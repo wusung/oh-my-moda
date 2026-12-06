@@ -74,8 +74,7 @@ pub fn assistant_begin() {
         return;
     }
     println!();
-    println!();
-    println!("{}", tint("36", ASSISTANT_MARKER));
+    println!("{}", tint("90", ASSISTANT_MARKER)); // Dim gray instead of cyan
 }
 
 /// Print the assistant block closer: one trailing blank line (FR-154-01).
