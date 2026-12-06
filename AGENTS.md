@@ -93,6 +93,7 @@ flowchart LR
    - **文件衝突自動採 main**（2026-12-06 起）：main 合入 develop 快照時，若衝突的檔案全是以 main 為正本的文件（`oh-my-moda/docs/requirements/**`、changelog、usage、`handoff/`、`docs/coordination/`、`docs/batches/`、`docs/bootstrap/`），integrate.sh 一律採 main 版本後繼續，不 FAIL、不派 swe 修；程式碼或其他檔案衝突照下列 FAIL 處理。
    - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正，經 platform 批次驗證後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
    - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
+   - **推 GitHub**（使用者 2026-12-06 同意）：部署 PASS 後 integrate.sh 在背景執行 `scripts/push-remote.sh`，把 main 與 `deploy-*` tag 推上 `origin`（輸出 `docs/coordination/push-last.log`）。push 前以 gitleaks 掃新 commit，有疑似憑證就不推；不 `--force`、不 fetch／rebase，被拒或失敗只通知 lead，不影響整合結果。develop／batch／任務分支不推。**agent 一律不得 push**（git-guard）。
    - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。

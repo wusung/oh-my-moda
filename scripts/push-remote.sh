@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# 部署 PASS 後把 main 與 deploy-* tag 推上 GitHub（使用者 2026-12-06：「現在 push remote 的時間點」→ 同意「部署 PASS 後由腳本 push」）。
+# 由 integrate.sh 在 DEPLOY PASS 後呼叫；也可手動補推：bash /home/ubuntu/Workspace/oh-my-moda/scripts/push-remote.sh
+# 規則：
+#   - 只推 main 與 deploy-* tag；develop／batch／任務分支留在本機。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
+#   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
+#   - agent 仍不得 push（git-guard）；只有本腳本會 push。
+# 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>
+set -uo pipefail
+. "$(dirname "$0")/lib-roles.sh"
+exec 9>"$COORD/.push-remote.lock"; flock -w 300 9 || { echo "PUSH SKIP 另一個 push 進行中"; exit 0; }
+cd "$ROOT" || exit 1
+LEAD=${RESIDENT[lead]}
+fail() { log push "FAIL $1"; command herdr agent prompt "$LEAD" "推進器（事實核對）：push main 到 GitHub 失敗：$1。不要 fetch／pull／force，請查明後回報；涉及憑證或改寫歷史請以【上報使用者】送 coordinator。$NS" >/dev/null 2>&1; echo "PUSH FAIL $1"; exit 1; }
+remote=$(git rev-parse -q --verify refs/remotes/origin/main) || fail "本機沒有 origin/main 參照"
+local_main=$(git rev-parse main)
+[ "$remote" = "$local_main" ] && { echo "PUSH SKIP main 與 origin/main 相同（${local_main:0:7}）"; exit 0; }
+git merge-base --is-ancestor "$remote" "$local_main" || fail "origin/main ${remote:0:7} 不是本機 main 的祖先（remote 有本機沒有的 commit）"
+n=$(git rev-list --count "$remote..$local_main")
+if command -v gitleaks >/dev/null; then
+  rep=$COORD/.push-gitleaks.json
+  if ! gitleaks git --log-opts="$remote..$local_main" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1; then
+    hits=$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-400)
+    fail "gitleaks 在 ${remote:0:7}..${local_main:0:7}（$n 個 commit）發現疑似憑證：${hits:-見 $rep}"
+  fi
+else
+  fail "沒有安裝 gitleaks（~/.local/bin/gitleaks），不推"
+fi
+out=$(timeout 180 git push origin "$local_main:refs/heads/main" 'refs/tags/deploy-*:refs/tags/deploy-*' 2>&1) || fail "git push：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
+log push "OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）＋deploy-* tag"
+echo "PUSH OK ${remote:0:7}..${local_main:0:7}（$n 個 commit）"
