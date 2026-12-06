@@ -387,7 +387,10 @@ NON-INTERACTIVE (-p / --print, REQ-012)
 /// version from the `v*` tags and sets `OMMD_VERSION` at build time; local/dev builds
 /// fall back to the crate version.
 pub fn ommd_version() -> &'static str {
-    option_env!("OMMD_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+    match option_env!("OMMD_VERSION") {
+        Some(v) if !v.is_empty() => v,
+        _ => env!("CARGO_PKG_VERSION"),
+    }
 }
 
 #[derive(Debug, clap::Parser)]
