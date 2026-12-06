@@ -102,16 +102,30 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  local lbl=$1 h id wt wts br n dirty mr vf
+  local lbl=$1 h id wt wts br n dirty mr vf ht
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
-  [ -n "$h" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md\n' "$HANDOFF_DIR" "$lbl"; return; }
-  id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
+  if [ -n "$h" ]; then
+    id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
+    ht=$(stat -c %Y "$h")
+  else
+    # 沒有 <TaskID>-<label>.md 派工單（lead 口頭派工或派工單另名，如 swe-1083 的 SA-200）：改由 worktree <TaskID>-<label> 推得 Task ID；
+    # 「已交合併單」改以合併單比分支最新 commit 新來判斷（swe 先 commit 才寫合併單）
+    wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/[A-Z]+-[0-9]+[a-z]?-$lbl\$" | head -1)
+    [ -n "$wt" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md，也沒有 *-%s worktree\n' "$HANDOFF_DIR" "$lbl" "$lbl"; return; }
+    id=$(basename "$wt"); id=${id%-"$lbl"}; h="（無派工單，由 worktree $wt 推得）"
+    ht=$(git -C "$wt" log -1 --format=%ct 2>/dev/null || echo 0)
+  fi
   mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
   newer() { [ -f "$1" ] && [ "$(stat -c %Y "$1")" -gt "$(stat -c %Y "$2")" ]; }
-  handed() { newer "$mr" "$h"; }
+  handed() { [ -f "$mr" ] && [ "$(stat -c %Y "$mr")" -gt "$ht" ]; }
   landed() { git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
   wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
   wt=$(grep -E -- "/$id-$lbl(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$wt" ] || wt=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  if [ -n "$wt" ] && ! handed; then
+    # 後續修正另開 Task ID 的合併單（如 SA-204b 沿用 SA-204-swe-1082）：**Worktree:** 欄指向本 worktree 且較新者，視同本任務的合併單
+    local alt; alt=$(rg -l --max-depth 1 -g '*-merge-platform.md' "^\*\*Worktree:\*\*\s*${wt%/}/?\s*\$" "$HANDOFF_DIR" 2>/dev/null | xargs -r ls -t | head -1)
+    [ -n "$alt" ] && [ "$(stat -c %Y "$alt")" -gt "$ht" ] && { mr=$alt; id=$(basename "$alt" -merge-platform.md); vf=$HANDOFF_DIR/$id-verify-fail.md; }
+  fi
   if [ -n "$wt" ]; then
     br=$(git -C "$wt" branch --show-current); n=$(git -C "$wt" rev-list --count develop..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
     if handed && newer "$vf" "$mr"; then
