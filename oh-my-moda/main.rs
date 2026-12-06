@@ -21,6 +21,14 @@ struct Args {
     /// Continue a session by ID (alias for --resume)
     #[arg(long)]
     continue_: Option<String>,
+
+    /// Allowed tools list (comma or space separated)
+    #[arg(long)]
+    allowed_tools: Option<String>,
+
+    /// Disallowed tools list (comma or space separated)
+    #[arg(long)]
+    disallowed_tools: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
