@@ -1448,7 +1448,69 @@ async fn async_main(args: Args) {
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
                                 eprintln!("Session: {} (loaded)", rec.id);
-                                resolved_session = Some(id);
+                                // Handle forking: if --fork-session is set, create a new session ID
+                                // with copied history from the original session
+                                if args.fork_session {
+                                    let original_id = id;
+                                    let new_id = Uuid::new_v4();
+
+                                    // Copy history from original session to new session
+                                    let original_path = store.messages_path(&original_id);
+                                    let new_path = store.messages_path(&new_id);
+
+                                    // Read history from original session
+                                    let entries = match oh_my_moda_agent::history::read_history(&original_path) {
+                                        Ok(entries) => entries,
+                                        Err(e) => {
+                                            eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
+                                            Vec::new()
+                                        }
+                                    };
+
+                                    // Create new session record using SessionRecord from cli_session_store
+                                    let now = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_secs())
+                                        .unwrap_or(0);
+                                    let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
+                                        id: new_id.to_string(),
+                                        created_unix: now,
+                                        last_used_unix: now,
+                                        runs: 1,
+                                        pr: None,
+                                        name: None,
+                                        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                                    };
+                                    let serialized = serde_json::to_string_pretty(&new_record)
+                                        .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                    match serialized {
+                                        Ok(s) => {
+                                            let dir = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                                            let path = dir.join(format!("{}.json", new_id));
+                                            match oh_my_moda_agent::cli_session_store::atomic_write(&path, &s) {
+                                                Ok(_) => {},
+                                                Err(e) => {
+                                                    eprintln!("Error: {}", e);
+                                                    std::process::exit(1);
+                                                }
+                                            }
+                                        },
+                                        Err(e) => {
+                                            eprintln!("Error: {}", e);
+                                            std::process::exit(1);
+                                        }
+                                    };
+
+                                    // Write copied history to new session's history file
+                                    let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                    // Also create history recorder for original session to ensure history is written
+                                    let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
+
+                                    eprintln!("Forked session: {} -> {}", original_id, new_id);
+                                    resolved_session = Some(new_id);
+                                } else {
+                                    resolved_session = Some(id);
+                                }
                             }
                             _ => {
                                 eprintln!("Note: session no longer exists; starting a new session");
@@ -1471,7 +1533,69 @@ async fn async_main(args: Args) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
                             eprintln!("Session: {} (loaded)", rec.id);
-                            resolved_session = Some(id);
+                            // Handle forking: if --fork-session is set, create a new session ID
+                            // with copied history from the original session
+                            if args.fork_session {
+                                let original_id = id;
+                                let new_id = Uuid::new_v4();
+
+                                // Copy history from original session to new session
+                                let original_path = store.messages_path(&original_id);
+                                let new_path = store.messages_path(&new_id);
+
+                                // Read history from original session
+                                let entries = match oh_my_moda_agent::history::read_history(&original_path) {
+                                    Ok(entries) => entries,
+                                    Err(e) => {
+                                        eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
+                                        Vec::new()
+                                    }
+                                };
+
+                                // Create new session record using SessionRecord from cli_session_store
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0);
+                                let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
+                                    id: new_id.to_string(),
+                                    created_unix: now,
+                                    last_used_unix: now,
+                                    runs: 1,
+                                    pr: None,
+                                    name: None,
+                                    cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                                };
+                                let serialized = serde_json::to_string_pretty(&new_record)
+                                    .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                match serialized {
+                                    Ok(s) => {
+                                        let dir = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                                        let path = dir.join(format!("{}.json", new_id));
+                                        match oh_my_moda_agent::cli_session_store::atomic_write(&path, &s) {
+                                            Ok(_) => {},
+                                            Err(e) => {
+                                                eprintln!("Error: {}", e);
+                                                std::process::exit(1);
+                                            }
+                                        }
+                                    },
+                                    Err(e) => {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                };
+
+                                // Write copied history to new session's history file
+                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                // Also create history recorder for original session to ensure history is written
+                                let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
+
+                                eprintln!("Forked session: {} -> {}", original_id, new_id);
+                                resolved_session = Some(new_id);
+                            } else {
+                                resolved_session = Some(id);
+                            }
                         }
                         Ok(None) => {
                             eprintln!("Error: session not found: {}", raw);

@@ -183,7 +183,7 @@ fn now_unix() -> u64 {
 /// Atomically write `contents` to `path`: write to a sibling temp file in the
 /// same directory, then rename over the target. Readers therefore never observe
 /// a truncated or partially-written file.
-fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), SessionError> {
+pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), SessionError> {
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())
