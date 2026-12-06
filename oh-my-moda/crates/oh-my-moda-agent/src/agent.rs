@@ -403,11 +403,41 @@ impl Agent {
             for (name, tool) in &self.tools {
                 tool_descriptions.push(format!("- {}: {}", name, tool.description()));
             }
-            if tool_descriptions.is_empty() {
-                None
+
+            // Check if we have professional tools registered (beyond the minimal agent/subagent/MCP tools)
+            let has_professional_tools = self.tools.contains_key("read") || self.tools.contains_key("write") ||
+                                       self.tools.contains_key("edit") || self.tools.contains_key("fs") ||
+                                       self.tools.contains_key("glob") || self.tools.contains_key("grep") ||
+                                       self.tools.contains_key("webfetch");
+
+            let base_prompt = if has_professional_tools {
+                // Full tool set available --tools default or explicit tools
+                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
+                Tool selection guidelines:\\n\
+                - Prefer professional tools over bash for file operations: use Read for reading files, Write for writing files, Edit for precise text replacement, Glob for filename patterns, Grep for content search, WebFetch for web requests.\\n\
+                - Use bash only for operations without equivalent professional tools: building, testing, git operations, package management.\\n\
+                - Do not use bash's cat/sed/grep/find to replace already registered professional tools.\\n\\n\
+                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
+                Reporting: Report one result per step, do not dump full files.\\n\\n\
+                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
+                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
             } else {
-                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
-            }
+                // Minimal tool set (default)
+                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
+                Tool selection guidelines:\\n\
+                - Bash is the primary available tool for general operations.\\n\
+                - Agent, memory, MCP, and subagent management tools are also available for specialized tasks.\\n\\n\
+                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
+                Reporting: Report one result per step, do not dump full files.\\n\\n\
+                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
+                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
+            };
+
+            // Add task tracking guidance if REQ-195 is not implemented (conditional guidance)
+            let task_guidance = "\nNote: For multi-step tasks, consider using task/todo tools to track progress (if available).";
+            let full_prompt = format!("{}{}", base_prompt, task_guidance);
+
+            Some(full_prompt)
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
