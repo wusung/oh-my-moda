@@ -83,7 +83,7 @@ say "cargo test --workspace --no-fail-fast"
 summary=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$OUT" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
 
 say "deploy-ommd.sh（$B @ $R → v$rc）"
-DEPLOY_REF=$B SEMVER_SET=$rc bash $ROOT/scripts/deploy-ommd.sh ${ids:-RELEASE-v$rc} >>"$OUT" 2>&1
+DEPLOY_REF=$(git -C "$WT" rev-parse HEAD) SEMVER_SET=$rc bash $ROOT/scripts/deploy-ommd.sh ${ids:-RELEASE-v$rc} >>"$OUT" 2>&1
 dl=$(tail -1 "$OUT")
 if [[ "$dl" != "DEPLOY PASS"* ]]; then
   bash $ROOT/scripts/deploy-ommd.sh --rollback >>"$OUT" 2>&1

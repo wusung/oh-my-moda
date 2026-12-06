@@ -25,6 +25,9 @@ case "${1:-}" in
 esac
 
 REF=${DEPLOY_REF:-main}
+# 2026-12-07 安全審查：release.sh 傳的是已測過的完整 commit hash（不傳分支名，避免測試後被改動）；版號只接受 X.Y.Z 或 X.Y.Z-rc.N
+[[ $REF == main || $REF =~ ^[0-9a-f]{40}$ ]] || { echo "DEPLOY FAIL DEPLOY_REF 只接受 main 或完整 commit hash：$REF"; exit 1; }
+[ -z "${SEMVER_SET:-}" ] || [[ $SEMVER_SET =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "DEPLOY FAIL SEMVER_SET 格式錯誤：$SEMVER_SET"; exit 1; }
 hash=$(git -C $ROOT rev-parse --short "$REF") || fail "讀不到 $REF"
 wt=$ROOT-wt/.deploy-$hash
 echo "== 部署 $REF $hash（Task: $*）"

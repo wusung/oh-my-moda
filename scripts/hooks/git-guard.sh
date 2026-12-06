@@ -14,7 +14,7 @@
 # 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 [ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 dir=$(jq -r '.cwd // empty' <<<"$in")

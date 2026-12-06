@@ -3,7 +3,7 @@
 # 讀取、diff、git rm、git mv（移出錯誤目錄）放行，供整併使用。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 BAD='oh-my-odda|oh-my-mdoa|oh-my-omoda|oh-my-omda'
 tool=$(jq -r '.tool_name // empty' <<<"$in")
 deny() {

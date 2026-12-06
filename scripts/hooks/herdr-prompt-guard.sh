@@ -5,7 +5,7 @@
 #      交接單可能在 worktree 內，接收方 cwd 不同，相對路徑必定找錯地方。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
 [[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* || "$cmd" == *"herdr pane "* || "$cmd" == *"herdr agent start"* ]] || exit 0
 
