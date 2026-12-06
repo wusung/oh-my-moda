@@ -326,7 +326,7 @@ function drawTodo(D, pipe) {
   const add = (cls, title, who, detail) => { const li = el('li', null, cls); const d = el('div'); d.append(el('b', title));
     const s = el('span'); if (who) s.append(el('span', who, 'who'), '　'); s.append(detail); d.append(s); li.append(d); ul.append(li); };
   const ig = pipe['最近整合'];
-  if (ig?.value === 'FAIL') add('stop', '整合失敗：main 與 develop 合併衝突', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
+  if (ig?.value === 'FAIL') add('stop', '整合失敗（目前的 develop）', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
   D.merges.filter((m) => m.state === 'fail').forEach((m) => add('stop', `${m.task} 批次驗證失敗`, 'swe／lead', m.detail));
   D.roles.filter((r) => r.status === 'blocked').forEach((r) => add('stop', `${r.role} 停在確認對話框`, 'coordinator', `pane ${r.pane}，需要人查看`));
   D.roles.filter((r) => r.role === 'swe-ommd' && r.runner !== 'ommd').forEach((r) => add('', 'swe-ommd 目前跑的是 ' + r.runner + '，不是 ommd', 'lead', `pane ${r.pane}，任務 ${r.task || '無'}`));
