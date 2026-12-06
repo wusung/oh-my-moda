@@ -719,17 +719,8 @@ impl AgenticLoop {
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
 
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
-        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-            return Err(anyhow::anyhow!(
-                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                tool_call.name,
-                count,
-                guard.progress.len(),
-                guard.progress_summary()
-            ));
-        }
+        // D-005 no-progress 偵測由呼叫端（run／run_streaming 的 tool_call 迴圈開頭）各做一次，
+        // 這裡不再登錄：原本兩處都登錄，run() 每次呼叫被計兩次（DEVELOP-REGRESS-37237a7）。
 
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
@@ -1119,16 +1110,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    // D-005: no-progress detection — abort before executing a
-                    // tool call identical (name + args) to the previous N-1 calls.
-                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                        return Err(anyhow::anyhow!(
-                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                            tool_call.name,
-                            count,
-                            guard.progress.len(),
-                            guard.progress_summary()
-                        ));
                     }
 
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
@@ -1142,24 +1123,28 @@ impl AgenticLoop {
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                                let description = format!(
+                            // Check if we should show permission notifications based on mode and prompts
+                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+                            } else {
+                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
                                     "{}：{}",
                                     self.get_tool_description(&tool_call.name, &tool_call.args),
                                     reason
-                                );
-                                match self.prompt_permission(&description).await? {
-                                    true => {
-                                        // User granted permission, proceed with tool execution
-                                    }
-                                    false => {
-                                        // User denied permission
-                                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                        tool_results.push(denied_msg.clone());
-                                        self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
-                                        continue; // Skip the rest of the loop for this tool call
+                                ));
+                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
+                                continue; // Skip the rest of the loop for this tool call
+                            }
                                     }
                                 }
+=======
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+>>>>>>> develop
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
                                 let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
@@ -1354,6 +1339,20 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+<<<<<<< HEAD
+=======
+                    // D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
+>>>>>>> develop
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1364,6 +1363,7 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
+<<<<<<< HEAD
                         ToolPermission::NeedsPrompt(reason) => {
                             let description = format!(
                                 "{}：{}",
@@ -1385,6 +1385,11 @@ impl AgenticLoop {
                                     continue; // Skip the rest of the loop for this tool call
                                 }
                             }
+=======
+                        ToolPermission::NeedsPrompt(_) => {
+                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+>>>>>>> develop
                         }
                         ToolPermission::Allow => {}
                     }

@@ -318,7 +318,9 @@ impl Agent {
             if tool_descriptions.is_empty() {
                 None
             } else {
-                eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());
+<<<<<<< HEAD
+=======
+>>>>>>> develop
                 Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
             }
         } else {
