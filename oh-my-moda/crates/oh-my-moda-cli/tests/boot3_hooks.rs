@@ -13,7 +13,7 @@
 //! - A2: matcher `Write|Edit` does NOT match Bash; it does block Write.
 //! - A3: hook exit 0 + stdout `hookSpecificOutput.permissionDecision=deny`
 //!   → blocked; `permissionDecisionReason` reaches the model in tool_result.
-//! - A4: real `scripts/hooks/git-guard.sh` (with ANTHROPIC_BASE_URL pointed at
+//! - A4: real `scripts/hooks/git-guard.sh` (with OMMD_BASE_URL pointed at
 //!   the real proxy 127.0.0.1:4000 *inside the hook command only*) denies
 //!   `git stash`; ommd blocks the tool and feeds 已攔截 back to the model.
 //! - A5: Stop hook exit 2 → reason fed back as a user message; third
@@ -165,12 +165,12 @@ fn text_response(text: &str) -> String {
 fn base_command(home: &Path, base_url: &str) -> Command {
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", home)
-        .env("OMD_MEMORY_DIR", home.join("memory"))
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_MEMORY_DIR", home.join("memory"))
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -415,7 +415,7 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
 }
 
-/// A4: the real scripts/hooks/git-guard.sh — with ANTHROPIC_BASE_URL pointed
+/// A4: the real scripts/hooks/git-guard.sh — with OMMD_BASE_URL pointed
 /// at the real proxy (http://127.0.0.1:4000) inside the hook command only —
 /// denies `git stash` with an 已攔截 reason; ommd blocks the tool.
 #[test]
@@ -432,7 +432,7 @@ fn a4_real_git_guard_blocks_git_stash() {
                         "matcher": "Bash",
                         "hooks": [{
                             "type": "command",
-                            "command": "ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh"
+                            "command": "OMMD_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh"
                         }]
                     }
                 ]

@@ -15,7 +15,7 @@
 - `git rm oh-my-moda/tests/remote_control.rs`（刪除 stray 檔）。
 - 新增 `crates/oh-my-moda-cli/src/validate.rs`：`pub fn validate_prefix(&str) -> Result<(), String>`，允許字元 `[A-Za-z0-9._-]`、長度 1–64；錯誤訊息與原行為一致（`--remote-control-session-name-prefix must be 1-64 characters long`／`--remote-control-session-name-prefix only allows [A-Za-z0-9._-]`）。
 - `src/lib.rs` 新增 `pub mod validate;`；`src/main.rs` 改為呼叫 `oh_my_moda_cli::validate::validate_prefix`，**行為與錯誤訊息不變**。
-- 重寫 `crates/oh-my-moda-cli/tests/remote_control.rs`：直接呼叫真實 `validate_prefix`；涵蓋合法前綴、空字串、>64、含 `:`、`/`、空白；另以 `assert_cmd` 對真實二進位驗證 `ommd --remote-control --remote-control-session-name-prefix 'bad:prefix'` → exit 1 且 stderr 含 `--remote-control-session-name-prefix only allows [A-Za-z0-9._-]`。（e2e 測試設 `OMD_REMOTE_KEYS=test-key`，因二進位在 prefix 驗證前先檢查授權 keys；驗證失敗於綁定 port 之前離開。正向 `--remote-control` 會實際綁定埠，故不測。）
+- 重寫 `crates/oh-my-moda-cli/tests/remote_control.rs`：直接呼叫真實 `validate_prefix`；涵蓋合法前綴、空字串、>64、含 `:`、`/`、空白；另以 `assert_cmd` 對真實二進位驗證 `ommd --remote-control --remote-control-session-name-prefix 'bad:prefix'` → exit 1 且 stderr 含 `--remote-control-session-name-prefix only allows [A-Za-z0-9._-]`。（e2e 測試設 `OMMD_REMOTE_KEYS=test-key`，因二進位在 prefix 驗證前先檢查授權 keys；驗證失敗於綁定 port 之前離開。正向 `--remote-control` 會實際綁定埠，故不測。）
 - 未改變任何 CLI 行為；已部署二進位的行為維持不變，故本次**不需重新部署**（由 platform 裁量）。
 
 ## 3. 真實測試輸出

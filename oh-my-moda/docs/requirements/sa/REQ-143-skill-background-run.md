@@ -49,7 +49,7 @@ Claude Code changelog，2.1.337（2026-12-04），Added 節，逐字原文：
 - `background` frontmatter 的完整語意：預設值（未宣告＝允許？）、`background: true` 是否合法且等同預設、與其他 skill frontmatter（如 `disable-model-invocation`、`context: fork`）的優先序。
 - 背景化後 skill 的 transcript 歸屬：併入主會話 transcript？獨立 transcript？與 `--fork-session`／subagent transcript 的關係。
 - 背景化 skill 的 Interrupt 語義：Ctrl+C／Interrupt hook（REQ-109）作用於主對話還是背景 skill？payload 的 person/session/system 三值如何歸屬。
-- MCP-provided skills（REQ-111）是否適用 `background` frontmatter；第三方 provider 的判定準則（以 `ANTHROPIC_BASE_URL` 指向非 Anthropic 端點為準？含 Bedrock／Vertex／Foundry 嗎——來源說 except third-party providers，但 Bedrock/Vertex 是否算 first-party 未明）。
+- MCP-provided skills（REQ-111）是否適用 `background` frontmatter；第三方 provider 的判定準則（以 `OMMD_BASE_URL` 指向非 Anthropic 端點為準？含 Bedrock／Vertex／Foundry 嗎——來源說 except third-party providers，但 Bedrock/Vertex 是否算 first-party 未明）。
 - ommd 無背景任務基礎設施時的落地路徑：先立 REQ 佔位 M3，待 REQ-062／REQ-084 落地後再實作，或 OMMD 永不支援（PARITY 除外）。
 - 完成通知的呈現形式（系統通知、對話內插入、或僅 `/tasks` 可查）。
 

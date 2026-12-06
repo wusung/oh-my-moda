@@ -8,14 +8,14 @@
 
 ## 實作摘要
 - `AnthropicModel::list_models()`（`crates/oh-my-moda-model/src/anthropic.rs`）：`GET {endpoint}/v1/models`（base 以 `/v1` 結尾時用 `{base}/models`），與聊天端點同一 base 與認證（`x-api-key` + `anthropic-version`）；解析 OpenAI 格式 `{"data":[{"id":...}]}`；非 2xx、JSON 解析失敗、缺 `data` 陣列一律回 `Err`，訊息只含 host（無 token）。models URL helper `models_url()`。
-- CLI 參數（`main.rs`）：`--model <NAME>`（本次呼叫覆寫模型，優先級高於 settings `model.name` / `ANTHROPIC_MODEL` / claude settings env / 預設 `moda`）、`--list-models`（fetch 後逐行印 model id，exit 0；失敗印 `ommd: <原因（含 host）>`，exit 1）。
+- CLI 參數（`main.rs`）：`--model <NAME>`（本次呼叫覆寫模型，優先級高於 settings `model.name` / `OMMD_MODEL` / claude settings env / 預設 `moda`）、`--list-models`（fetch 後逐行印 model id，exit 0；失敗印 `ommd: <原因（含 host）>`，exit 1）。
 - `--model` 顯式指定時於 `async_main` 入口統一驗證：`/v1/models` 取不到 → exit 1（訊息含原因）；清單不含該名稱 → exit 1，stderr 列出可用模型清單；驗證通過才會進入 `--print` / interactive / 其他路徑。
 - Interactive `/model`（於 `interactive_loop`，優先於 slash handler）：`/model` 列出端點模型並以 `* ` 標示目前模型；`/model <name>` 驗證通過後切換該 session 後續非 slash 請求使用的模型；失敗時錯誤訊息含完整可用清單、不切換。`/model` 取清單失敗 → 印 `ommd: <原因>`，不切換。
 - 未指定時 fallback 鏈與 BOOT-1 完全一致（預設 `moda`）。
 
 ## 自動化測試結果
 - `cargo test --workspace --no-fail-fast`（一般環境）：**220 passed / 0 failed**（develop `401fe77` 基底 + 本次新增 7）。
-- 乾淨環境（`env -u ANTHROPIC_AUTH_TOKEN -u ANTHROPIC_API_KEY -u ANTHROPIC_BASE_URL -u MODA_API_KEY -u ANTHROPIC_MODEL`）：**220 passed / 0 failed**（rebase 後最終樹複驗；開發中途版本亦為 220/0）。
+- 乾淨環境（`env -u OMMD_AUTH_TOKEN -u OMMD_API_KEY -u OMMD_BASE_URL -u MODA_API_KEY -u OMMD_MODEL`）：**220 passed / 0 failed**（rebase 後最終樹複驗；開發中途版本亦為 220/0）。
 - 新增 `crates/oh-my-moda-cli/tests/boot1b_model.rs`（7 個測試，全部走 TcpListener mock，零真實網路）：
 
 | 測試 | 對應 AC | 內容 |
@@ -82,7 +82,7 @@ Model switched to gemma-4-31B-it
 > /exit
 Goodbye!
 ```
-exit=0。（目前模型顯示為 `NVIDIA-Nemotron-3-Super-120B-A12B` 係開發機 `ANTHROPIC_MODEL` 環境變數 fallback，符合 BOOT-1 fallback 鏈設計。）
+exit=0。（目前模型顯示為 `NVIDIA-Nemotron-3-Super-120B-A12B` 係開發機 `OMMD_MODEL` 環境變數 fallback，符合 BOOT-1 fallback 鏈設計。）
 
 ## 失敗與重跑紀錄
 - 初版測試參數順序錯誤（`--print --model …`，clap 無法解析）→ 改為 `--model X --print …` 後全綠。

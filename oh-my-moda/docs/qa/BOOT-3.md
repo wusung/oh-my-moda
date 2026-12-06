@@ -28,7 +28,7 @@
 | A1 | 暫存 HOME、hooks PreToolUse(exit 2)＋缺 deny 的 settings → 指令未執行＋輸出含「已攔截」 | ✅ | `a1_pretooluse_exit2_denies_bash_and_skips_execution`：marker 不存在、exit 0、stdout 含「已攔截」；真正的攔截證據為 marker 不存在＋捕獲的第二次請求 body 含 `已攔截` 與 `is_error`（見測試報告「輸出斷言方式說明」） |
 | A2 | `Write|Edit` 不攔 Bash；`Bash` 攔 Bash | ✅ | `a2_write_edit_matcher_does_not_block_bash`／`a2_write_edit_matcher_blocks_write`／A1 |
 | A3 | stdout deny JSON → tool_result 含 `nope` | ✅ | `a3_stdout_json_deny_feeds_reason_to_model`（marker 不存在、captured body 含 `nope`） |
-| A4 | 真實 git-guard.sh（`ANTHROPIC_BASE_URL=http://127.0.0.1:4000` inline）→ exit 0＋stdout deny＋已攔截；tool 不執行；模型收到含已攔截的 tool_result | ✅ | `a4_real_git_guard_blocks_git_stash`：工作樹維持 dirty、stash list 空、captured body 含「已攔截」 |
+| A4 | 真實 git-guard.sh（`OMMD_BASE_URL=http://127.0.0.1:4000` inline）→ exit 0＋stdout deny＋已攔截；tool 不執行；模型收到含已攔截的 tool_result | ✅ | `a4_real_git_guard_blocks_git_stash`：工作樹維持 dirty、stash list 空、captured body 含「已攔截」 |
 | A5 | Stop exit 2 → 重問；第 3 次 block → 強制結束＋stderr 警告 | ✅ | `a5_stop_hook_blocks_twice_then_forced_stop`：恰 3 次模型呼叫、stderr 含 `Stop hook blocked`＋`forcing stop`、stdout 含最終回覆 |
 | A6 | `cargo test --workspace` 全綠；假端點；不讀真實 settings env | ✅ | 45 suites / 298 passed / 0 failed；全 127.0.0.1 mock；e2e 全暫存 HOME；secret scan 無真實憑證 |
 | A7-1 | `deny:["Bash(git stash)"]`＋PreToolUse fixture → `git stash` 未執行、模型收到拒絕訊息 | ✅ | `a7_deny_rule_blocks_exact_command`：工作樹 dirty 不變、stash list 空、captured body 含「命中 deny 規則」與 `Bash(git stash)` |

@@ -47,7 +47,7 @@
 | 2. `ommd --print "執行 echo ok 並回報結果"` → 輸出含 `ok` | ⚠️ 同上 | `ac2_bash_echo_ok` |
 | 3. `old_string` 不存在 → 工具回饋錯誤、迴圈續行、不 panic、不靜默成功 | ✅ | `ac3_*` 兩支整合測試＋edit 單元測試 4 個；錯誤訊息含 `String not found in file` / `not unique`，第 2 次請求 body 實際可見 |
 | 4. mock ≥2 次 tool_use 後才給最終回答，ommd 正常結束並印出 | ✅ | `ac1_ac4_read_edit_then_final_answer`（read→edit→final 三回合，exit 0、stdout 含最終回答） |
-| 5. `cargo test --workspace` 全綠、`cargo build --workspace` 通過 | ✅ | 260/0、build OK；`rg -i 'master_key|ANTHROPIC_API_KEY' --no-heading` 僅命中變數名/文件引用，無任何金鑰值（唯一 `master_key` 命中為既有 `scripts/quota-watch.sh`，非本任務）；所有測試 mock 於 127.0.0.1、零真實端點 |
+| 5. `cargo test --workspace` 全綠、`cargo build --workspace` 通過 | ✅ | 260/0、build OK；`rg -i 'master_key|OMMD_API_KEY' --no-heading` 僅命中變數名/文件引用，無任何金鑰值（唯一 `master_key` 命中為既有 `scripts/quota-watch.sh`，非本任務）；所有測試 mock 於 127.0.0.1、零真實端點 |
 | 6. 交付本報告＋QA 報告 | ✅ | 本檔、`docs/qa/BOOT-2.md` |
 
 ## 互動路徑驗證
@@ -61,4 +61,4 @@ BOOT-3（PreToolUse/Stop hooks）、stream-json/`--output-format`、BOOT-1b `--m
 
 ## 已知限制
 - 真實端點（如 moda）對 `tool_use` 的支援度由 PM 驗收把關；本倉測試全以 mock 驗證協定層正確性。
-- `Agent::run` 仍含既有 `MemoryTool::from_env()` 副作用（寫入 `OMD_MEMORY_DIR` 或預設記憶目錄）；測試皆以 `OMD_MEMORY_DIR` 指向暫存目錄隔離。
+- `Agent::run` 仍含既有 `MemoryTool::from_env()` 副作用（寫入 `OMMD_MEMORY_DIR` 或預設記憶目錄）；測試皆以 `OMMD_MEMORY_DIR` 指向暫存目錄隔離。

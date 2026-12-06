@@ -139,12 +139,12 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let memory = isolated_dir(&format!("{tag}-memory"));
     let mut cmd = Command::new(BIN);
     cmd.env("HOME", &home)
-        .env("OMD_MEMORY_DIR", &memory)
-        .env("ANTHROPIC_BASE_URL", base_url)
-        .env("ANTHROPIC_AUTH_TOKEN", "test-fake-token")
-        .env_remove("ANTHROPIC_API_KEY")
+        .env("OMMD_MEMORY_DIR", &memory)
+        .env("OMMD_BASE_URL", base_url)
+        .env("OMMD_AUTH_TOKEN", "test-fake-token")
+        .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
-        .env_remove("OMD_SETTINGS_FILE")
+        .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());

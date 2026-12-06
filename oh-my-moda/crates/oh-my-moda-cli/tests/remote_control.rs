@@ -77,14 +77,14 @@ fn validate_prefix_rejects_whitespace() {
 }
 
 /// End-to-end: the real binary rejects an invalid prefix with exit code 1
-/// and the exact error message on stderr. A dummy OMD_REMOTE_KEYS is set
+/// and the exact error message on stderr. A dummy OMMD_REMOTE_KEYS is set
 /// because the binary checks for authorized keys before validating the
 /// prefix; validation fails before any socket is bound.
 #[test]
 fn cli_rejects_invalid_prefix() {
     Command::cargo_bin("ommd")
         .unwrap()
-        .env("OMD_REMOTE_KEYS", "test-key")
+        .env("OMMD_REMOTE_KEYS", "test-key")
         .arg("--remote-control")
         .arg("--remote-control-session-name-prefix")
         .arg("bad:prefix")
