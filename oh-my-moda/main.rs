@@ -41,8 +41,7 @@ struct Args {
     /// Disallowed tools list (comma or space separated)
     #[arg(long)]
     disallowed_tools: Option<String>,
-
-    /// Teleport to a session (optional session ID)
+        /// Teleport to a session (optional session ID)
     #[arg(long, num_args(0..=1))]
     teleport: Option<Option<String>>,
 }
