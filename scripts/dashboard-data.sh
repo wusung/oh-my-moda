@@ -40,7 +40,7 @@ bo=$(batch_open); bo=${bo:+$(basename "$bo" -platform.md)}
 lastb=$(ls -t $ROOT/docs/batches/*.md 2>/dev/null | head -1); lastb=${lastb:+$(basename "$lastb" .md)}
 ig=$(rg '\[integrate\]' "$LOG" | tail -1)
 {
-  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(.version // "")　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "v"+.semver else (.version // "") end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
   jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'

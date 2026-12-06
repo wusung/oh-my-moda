@@ -60,3 +60,11 @@ lead 定案後，coordinator 會依裁決做以下調整：
 
 ## Reply
 
+**coordinator 已實作（2026-12-06，使用者：「直接做了。這個是例外了，因為排太久了」；lead 不必裁決，本單結案）：**
+1. 升版規則：0.x 期間每次部署升 PATCH（0.1.0 → 0.1.1 → …）；程式 commit 標題含 `BREAKING` 升 MINOR；≥1.0 後功能類任務升 MINOR、BREAKING 升 MAJOR；`SEMVER_BUMP=major|minor|patch` 可手動指定。
+2. 由 `scripts/deploy-ommd.sh` 在部署時依 main 上最近的 `v*` tag 自動計算，不需 swe／platform 標記，也不改 Cargo.toml。
+3. 版號來源：建置時以 `OMMD_VERSION` 帶入，`ommd --version` 輸出 `oh-my-moda-cli <semver>`（不附 hash；hash 在 deployed.json）。程式改動走批次：handoff/SEMVER-merge-platform.md（分支 SEMVER-coordinator）。
+4. tag 與文件：部署時另打 `v<semver>` tag（保留 deploy-* tag），push-remote.sh 一併推送；deployed.json 新增 `semver`；changelog 標題改 `## v<semver>（<日期>，BATCH-<id>，部署 <hash>）`（RELEASE-NOTES-procedure-pm.md）；dashboard 顯示 v<semver>。
+5. 起始版號：目前部署的 3d574d3 打 `v0.1.0` 基準；含本改動的下一次部署為 v0.1.1。
+6. SA-012「0.2.0 起 deprecated、0.3.0 移除」：0.x 只有 BREAKING 才升 MINOR，與該承諾一致；請 PM 視需要在 SA-012 Notes 註明。
+
