@@ -16,3 +16,5 @@
 **派給誰:** swe-N (SA-203-swe-1082)（即 swe-1130）
 **交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-swe-1082-merge-platform.md（待 swe-N 解衝突後重新生成）
 **預計驗證方式:** swe-N 完成衝突解決後執行 `cargo check --workspace` 並更新合併單；平台在下一輪批次中驗證。
+
+**暫停：** develop 在 SA-016 合入時遺失程式碼（handoff/DEVELOP-REGRESS-37237a7-triage.md），修好前不再開 dev-N；triage 修好 develop 後刪掉這一行即恢復（coordinator 2026-12-07）
