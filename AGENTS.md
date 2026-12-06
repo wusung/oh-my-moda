@@ -17,6 +17,11 @@ This document describes the workflow for setting up and running agents across mu
 - **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。歷次事件見 `tasks/evidence-history.md`。
 - **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
 - **changelog 只由 PM 寫，開 WT 改完直接 merge 進 main、不跑其他流程**（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit。開 WT 改完直接 merge. 不跑其他流程」）：PM 從 main 開 `changelog-<部署hash>` worktree，只改其中的 `docs/changelog.md`，commit 後在主 tree `git merge --ff-only changelog-<部署hash>`，再移除 worktree 與分支；不經 platform 批次、不經 integrate.sh。其他角色不得修改 changelog（PreToolUse hook `edit-guard.sh` 擋下；主 tree 的 merge 只放行 PM 的 changelog-* 分支，`git-guard.sh`）。部署 PASS 後推進器（規則 14）偵測到 changelog 沒有該部署 hash 的段落就推 PM 執行 `handoff/RELEASE-NOTES-procedure-pm.md`：寫 changelog→main commit→送 coordinator `【版本更新】`（取代 2026-12-05 起由 platform 於批次 PASS 時寫的做法）。使用方式教學 `docs/usage.md` 仍由 platform 寫。
+- **要持續看資訊時：事件觸發為主、loop 備援，不得只用 loop**（使用者 2026-12-06：「需要 loop 看資訊。優先使用 event trigger，並用 loop 備援。而非只用 loop」）。適用所有腳本、hooks 與各角色的監看／等待：
+  - 主路徑用事件：herdr `events.subscribe`（agent 狀態、tab／pane 增減）、`herdr agent wait`／`herdr pane wait-output`、herdr `pane.output_matched`、inotify（`inotifywait` 監看檔案與 git refs）。事件只負責「觸發」，處理邏輯以事實核對為準（事件可能遺漏或重複，處理須冪等）。
+  - 備援 loop：間隔長（≥ 5 分鐘，例：推進器 `PUMP_FALLBACK`、巡邏 `PATROL_INTERVAL` 600 秒），只補事件漏掉的情況與時間型規則（逾時、冷卻）；不得用短間隔 `sleep` 輪詢取代事件。
+  - 新增監看功能時，交付須寫明「觸發事件」與「備援間隔」兩項；只有 loop、沒有事件來源的設計退回修改（確實沒有事件可用時，在設計中寫明原因）。
+  - 現行實作：`scripts/coordinator-watch.sh`（event-watch herdr／files → pump；600 秒定時備援；patrol 600 秒安全網）。
 - coordinator 的工作規則見 `tasks/coordinator.md`。
 
 ## Overview
