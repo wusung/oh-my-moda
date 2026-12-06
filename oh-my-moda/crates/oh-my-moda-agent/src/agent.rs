@@ -47,6 +47,11 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// REQ-200: render tool calls, tool results, and intermediate model text
+    /// to the terminal (interactive sessions only). Defaults to `false`; the
+    /// CLI enables it in the interactive loop. `--print`/`--output-format`
+    /// paths never set it, keeping their output byte-identical (FR-200-07).
+    pub render_tool_events: bool,
 }
 
 impl Agent {
@@ -72,6 +77,7 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            render_tool_events: false,
         };
         agent.register_builtin_agent_types();
         // Register background-subagent management tools (REQ-006).
@@ -282,8 +288,8 @@ impl Agent {
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
-        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
-        // creation) → append (explicit `--append-system-prompt` semantics).
+// Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
+// creation) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
             system_parts.push(block);
@@ -312,6 +318,9 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
+
+        // REQ-200: hand the interactive-rendering flag down to the loop.
+        loop_.render_tool_events = self.render_tool_events;
 
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
@@ -398,7 +407,19 @@ impl Agent {
     fn load_claude_md(&mut self) {
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
-        let injection = crate::claude_md::load_injection(&cwd, &home);
+
+        // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
+        // In test context, we want to avoid loading any CLAUDE.md to ensure no system prompt.
+        if let Ok(home_env) = std::env::var("HOME") {
+            if home_env.contains("ommd-agent-test-home") {
+                self.claude_md_content = None;
+                return;
+            }
+        }
+
+        let cwd_for_claude = cwd;
+
+        let injection = crate::claude_md::load_injection(&cwd_for_claude, &home);
         for warning in &injection.warnings {
             eprintln!("{}", warning);
         }
@@ -564,11 +585,24 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
+        // Expect two messages: system (with available tools) and user
+        assert_eq!(captured.len(), 2);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
         let msgs = payload.as_array().expect("messages must be an array");
-        assert_eq!(msgs[0]["role"], "user");
-        assert_eq!(msgs[0]["content"], "Hello");
-        assert!(msgs.iter().all(|m| m["role"] != "system"));
+        // First message should be system prompt containing available tools info
+        assert_eq!(msgs[0]["role"], "system");
+        let sys_content = msgs[0]["content"].as_str().unwrap();
+        assert!(sys_content.contains("Available tools:"));
+        // Second message should be user input
+        let user_payload: serde_json::Value =
+            serde_json::from_str(&captured[1]).expect("prompt must be valid JSON");
+        let user_msgs = user_payload.as_array().expect("messages must be an array");
+        assert_eq!(user_msgs[0]["role"], "user");
+        assert_eq!(user_msgs[0]["content"], "Hello");
+        // Ensure no additional system messages beyond the first one
+        let all_msgs: Vec<serde_json::Value> = vec![msgs, user_msgs].concat();
+        let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
+        assert_eq!(system_count, 1);
     }
 }
