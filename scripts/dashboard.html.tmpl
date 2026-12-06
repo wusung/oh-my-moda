@@ -159,9 +159,9 @@ dialog.req .close { margin-left: auto; }
 dialog.req .meta { font-size: 13px; color: var(--ink-2); padding: 8px 18px 0; }
 dialog.req .body { padding: 8px 18px 18px; overflow: auto; max-height: calc(88vh - 120px); }
 dialog.req h5 { font: 600 14px/1.3 var(--cond); margin: 14px 0 4px; }
-dialog.req pre { white-space: pre-wrap; word-break: break-word; font: 13.5px/1.6 var(--cond); margin: 0; max-width: 80ch; }
+dialog.req pre { white-space: pre-wrap; word-break: break-word; font: 13.5px/1.6 var(--cond); margin: 0; }
 dialog.req details { margin-top: 14px; } dialog.req summary { cursor: pointer; font: 600 14px/1.3 var(--cond); }
-dialog.req .md { font-size: 14.5px; line-height: 1.65; max-width: 84ch; }
+dialog.req .md { font-size: 14.5px; line-height: 1.65; }
 dialog.req .md h3, dialog.req .md h4, dialog.req .md h5, dialog.req .md h6 { font-family: var(--cond); line-height: 1.3; margin: 1.2em 0 .4em; }
 dialog.req .md h3 { font-size: 19px; } dialog.req .md h4 { font-size: 16.5px; } dialog.req .md h5, dialog.req .md h6 { font-size: 14.5px; }
 dialog.req .md p { margin: .5em 0; } dialog.req .md ul, dialog.req .md ol { margin: .4em 0; padding-left: 1.6em; } dialog.req .md li { margin: .15em 0; }
@@ -531,7 +531,7 @@ function mdToHtml(src) {
       const stack = [];
       while (i < L.length && (/^\s*([-*+]|\d+[.)])\s+/.test(L[i]) || (/^\s{2,}\S/.test(L[i]) && stack.length))) {
         const x = L[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
-        if (!x) { out += ' ' + inline(L[i].trim()); i++; continue; }
+        if (!x) { out += '<br>' + inline(L[i].trim()); i++; continue; }
         const ind = x[1].length, tag = /\d/.test(x[2]) ? 'ol' : 'ul';
         while (stack.length && ind < stack[stack.length - 1].ind) out += '</li></' + stack.pop().tag + '>';
         if (!stack.length || ind > stack[stack.length - 1].ind) { out += `<${tag}>`; stack.push({ ind, tag }); } else out += '</li>';
@@ -541,7 +541,7 @@ function mdToHtml(src) {
       continue; }
     if (!l.trim()) { i++; continue; }
     let p = []; while (i < L.length && L[i].trim() && !/^(#{1,6}\s|\s*```|\s*>|\s*([-*+]|\d+[.)])\s+)/.test(L[i]) && !(/^\s*\|/.test(L[i]) && i + 1 < L.length && isTblSep(L[i + 1]))) p.push(L[i++].trim());
-    out += '<p>' + inline(p.join(' ')) + '</p>';
+    out += '<p>' + p.map(inline).join('<br>') + '</p>';
   }
   return out;
 }

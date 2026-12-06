@@ -95,15 +95,16 @@ def req_detail(tid: str) -> dict | None:
     if row is None:
         return None
     req_md, req_file = "", ""
-    m = re.search(r"REQ-(\d+)", row["item"] + " " + row["notes"]) or (re.match(r"SA-(\d+)$", tid))
-    if m:
-        n = m.group(1).zfill(3)
-        for fn in sorted(os.listdir(REQ_DIR)):
-            if fn.startswith(f"REQ-{n}-") and fn.endswith(".md"):
-                req_file = "oh-my-moda/docs/requirements/sa/" + fn
-                with open(os.path.join(REQ_DIR, fn), encoding="utf-8") as f:
-                    req_md = f.read(200_000)
-                break
+    # 對應 REQ：SA-NNN 先找同號 REQ-NNN（backlog 列內常引用其他 REQ，如 SA-209 列提到 REQ-161）；找不到再用列內第一個 REQ-NNN
+    cands = [m.group(1) for m in [re.match(r"SA-(\d+)$", tid)] if m] + re.findall(r"REQ-(\d+)", row["item"] + " " + row["notes"])
+    files = sorted(os.listdir(REQ_DIR))
+    for n in cands:
+        fn = next((f for f in files if f.startswith(f"REQ-{n.zfill(3)}-") and f.endswith(".md")), None)
+        if fn:
+            req_file = "oh-my-moda/docs/requirements/sa/" + fn
+            with open(os.path.join(REQ_DIR, fn), encoding="utf-8") as f:
+                req_md = f.read(200_000)
+            break
     return {**row, "req_file": req_file, "req_md": req_md}
 
 
