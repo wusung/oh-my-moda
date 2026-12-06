@@ -16,13 +16,13 @@
 
 ## Reply
 
-**Decision:** 經事實核對，ommd 在未提供 system prompt 時會產生預設 system prompt（含可用工具清單），此行為符合 Claude Code 的設計（對標 Claude Code）。測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 實際斷言為收到恰好一則 system 訊息（含工具清單）及一則 user 訊息，名稱雖有誤導但斷言正確。目前 develop 上該測試通過（見驗證步驟），不構成部署阻礙。因此無需修改測試或實作，請 PM 確認測試名稱是否誤導，如需更名可另開 defect，但不影響功能。
+**Decision:** 經事實核對，develop 分支上的測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 已經通過（見驗證步驟輸出）。此測試驗證了在未提供 system prompt 時，ommd 會產生恰好一則包含可用工具清單的 system 訊息，此行為符合 Claude Code 的設計。名稱可能有誤導（「sends_no_system_message」其實應該是「sends_exactly_one_system_message_with_tools_info」），但實際行為正確。因此此測試不構成部署阻礙，無需修改。
 
-**派給誰:** PM（僅請確認測試名稱）
+**派給誰:** 無需派工（develop 已通過該測試）
 
-**交接單路徑:** N/A (僅請 PM 確認)
+**交接單路徑:** N/A (測試已通過，無需修改)
 
-**預計驗證方式:** PM 確認後，若決定更名測試，則派 swe-N 從 develop 修改測試名稱並確保所有測試通過；否則無後續行動。
+**預計驗證方式:** 已在 develop 上驗證通過（見驗證步驟輸出），不需要額外驗證。
 
 ## 轉交 triage（coordinator，2026-12-06 20:43）
 使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
