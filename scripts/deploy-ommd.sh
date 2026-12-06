@@ -46,7 +46,7 @@ if grep -q 'OMMD_VERSION' "$crate/src/main.rs" 2>/dev/null; then
   lvl=${SEMVER_BUMP:-}
   if [ -z "$lvl" ]; then
     range=$base..$hash; git -C $ROOT rev-parse -q --verify "$base" >/dev/null || range=$hash
-    if git -C $ROOT log --format=%s "$range" -- "$RS/crates" | grep -q 'BREAKING'; then lvl=breaking
+    if git -C $ROOT log -1 --format=%s --grep BREAKING "$range" -- "$RS/crates" | grep -q .; then lvl=breaking
     elif [ "$MA" != 0 ] && printf '%s\n' "$@" | grep -qvE '^(D|INTEGRATE|T|DOC)-'; then lvl=minor
     else lvl=patch; fi
   fi

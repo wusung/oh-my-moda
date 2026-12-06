@@ -139,7 +139,7 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
   newer() { [ -f "$1" ] && [ "$(stat -c %Y "$1")" -gt "$(stat -c %Y "$2")" ]; }
   handed() { [ -f "$mr" ] && [ "$(stat -c %Y "$mr")" -gt "$ht" ]; }
-  landed() { git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
+  landed() { git -C $ROOT log -1 develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
   wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
   wt=$(grep -E -- "/$id-$lbl(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$wt" ] || wt=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
   [ -n "$wt" ] || wt=$(mr_wt "$mr" "$id")   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
@@ -163,7 +163,7 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
     else
       printf 'handoff\t%s\t分支 %s 已有 %s 個 commit，但沒有比交接單新的合併單。下一步：cd %s/oh-my-moda && cargo check --workspace 通過 → Write %s（Task ID、分支、worktree、交接單路徑、check 最後 5 行輸出、git log --oneline develop..HEAD、驗收條件）。不 prompt platform（推進器收集後開批次）、不跑 cargo test、不合併、不移除 worktree。\n' "$id" "$br" "$n" "$wt" "$mr"
     fi
-  elif landed && { handed || git -C $ROOT log develop --since="@$(stat -c %Y "$h")" --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }; then
+  elif landed && { handed || git -C $ROOT log -1 develop --since="@$(stat -c %Y "$h")" --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }; then
     printf 'done\t%s\t批次驗證 PASS、已合入 develop、worktree 已清理。\n' "$id"
   else
     printf 'start\t%s\t沒有 %s 的 worktree。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s develop，貼輸出後依交接單 %s 開發（之後一律用該 worktree 的絕對路徑）。\n' "$id" "$id" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
@@ -195,7 +195,7 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develo
       printf 'done\t%s\t分支已完全合入 develop（worktree 保留中，等 develop 上的 test／驗收或清理）\n' "$id"
     else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi
   else
-    if git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; then printf 'done\t%s\t已合入 develop、worktree 已移除\n' "$id"
+    if git -C $ROOT log -1 develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; then printf 'done\t%s\t已合入 develop、worktree 已移除\n' "$id"
     else printf 'unknown\t%s\t合併單 %s 存在，但沒有 %s-* worktree，develop 也沒有 %s 的程式碼 commit\n' "$id" "$mr" "$id" "$id"; fi
   fi
 }

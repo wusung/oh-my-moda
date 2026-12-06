@@ -88,7 +88,7 @@ fi
 
 # 合回 main：main 若在測試期間又有 commit，只允許非程式碼變更（否則需重測）
 pre_main=$(git -C $ROOT rev-parse main)
-git -C $ROOT log --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
+git -C $ROOT log -1 --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
 if ! git -C $ROOT merge --ff-only -q "$S" >>"$OUT" 2>&1 && ! git -C $ROOT merge --no-edit -q "$S" >>"$OUT" 2>&1; then
   git -C $ROOT merge --abort >/dev/null 2>&1
   blk=$(git -C $ROOT status --short -- "$RS/crates" | awk '{print $2}' | head -5 | tr '\n' ' ')
