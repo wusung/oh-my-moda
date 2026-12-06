@@ -2,12 +2,14 @@
 # 產生 workflow 現況 dashboard 的資料檔（CSV），供 claude.ai artifact「oh-my-moda Workflow 現況」上傳更新。
 # 使用者 2026-12-06：「寫一個 dashboard 展現現在 workflow 的現況」。只讀：不改 git、不送 prompt、不讀憑證。
 # 用法：bash scripts/dashboard-data.sh <輸出目錄>
-# 產出：roles.csv pipeline.csv merges.csv backlog.csv events.csv（UTF-8，第一列為欄名）
+# 產出：roles／pipeline／merges／backlog／events 各一份 .csv（第一列為欄名）與 .json（陣列）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 OUT=${1:?用法：$0 <輸出目錄>}; mkdir -p "$OUT"
 now=$(date +%s)
-csv() { jq -sr '(.[0]|keys_unsorted) as $k | ($k|@csv), (.[]|[.[$k[]]]|@csv)'; }
+emit() {   # 參數：名稱。stdin 為 JSON lines → 寫 <名稱>.csv 與 <名稱>.json（陣列）
+  local a; a=$(jq -sc .); jq '.' <<<"$a" > "$OUT/$1.json"
+  jq -r 'if length==0 then empty else (.[0]|keys_unsorted) as $k | ($k|@csv), (.[]|[.[$k[]]]|@csv) end' <<<"$a" > "$OUT/$1.csv"; }
 
 # 1 各角色 tab：名稱、pane、執行程式、狀態、任務、階段
 tabs=$(command herdr tab list --workspace $WS); panes=$(command herdr pane list --workspace $WS)
@@ -21,14 +23,14 @@ while IFS=$'\t' read -r tab label; do
   case "$label" in lead|pm|sa|platform) kind=常駐 ;; swe-ommd) kind=常駐（ommd） ;; swe-*) kind=swe ;; *) kind=其他 ;; esac
   jq -nc --arg r "$label" --arg k "$kind" --arg p "$pane" --arg x "$runner" --arg s "$st" --arg t "$task" --arg g "$stage" --arg d "$detail" \
     '{role:$r,kind:$k,pane:$p,runner:$x,status:$s,task:$t,stage:$g,detail:$d}'
-done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | csv > "$OUT/roles.csv"
+done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | emit roles
 
 # 2 合併單：狀態（pending／fail／unknown／done）、等候分鐘
 for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
   jq -nc --arg t "$mid" --arg s "$mst" --argjson a $(( (now - $(stat -c %Y "$mr")) / 60 )) --arg d "${mfact:0:160}" \
     '{task:$t,state:$s,age_min:$a,detail:$d}'
-done | csv > "$OUT/merges.csv"
+done | emit merges
 
 # 3 出版線：部署、main、develop、批次、整合
 dep=$HOME/.local/state/oh-my-moda/deployed.json
@@ -44,14 +46,14 @@ ig=$(rg '\[integrate\]' "$LOG" | tail -1)
   jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
   jq -nc --arg v "${bo:-無}" --arg d "最近完成的批次報告：${lastb:-無}" '{key:"進行中批次",value:$v,detail:$d}'
   jq -nc --arg v "$(sed -E 's/.*\[integrate\] ([A-Z]+).*/\1/' <<<"$ig")" --arg d "${ig:0:200}" '{key:"最近整合",value:$v,detail:$d}'
-} | csv > "$OUT/pipeline.csv"
+} | emit pipeline
 
 # 4 backlog 各狀態數量
 rg -oP '^\|[^|]*\|[^|]*\|[^|]*\|\s*\K(Pending-Impact|Pending|In Progress|Deployed|Verified|Done|Redo|Deferred|Superseded)(?=\s*\|)' "$BACKLOG" \
-  | sort | uniq -c | while read -r n s; do jq -nc --arg s "$s" --argjson n "$n" '{status:$s,count:$n}'; done | csv > "$OUT/backlog.csv"
+  | sort | uniq -c | while read -r n s; do jq -nc --arg s "$s" --argjson n "$n" '{status:$s,count:$n}'; done | emit backlog
 
 # 5 最近 40 筆事件（patrol.log）
 tail -40 "$LOG" | tac | while IFS= read -r l; do
   jq -nc --arg t "${l:0:19}" --arg g "$(sed -nE 's/^[^[]*\[([^]]+)\].*/\1/p' <<<"$l")" --arg m "$(sed -E 's/^[^]]*\] //' <<<"$l" | cut -c1-220)" '{time:$t,tag:$g,message:$m}'
-done | csv > "$OUT/events.csv"
+done | emit events
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"

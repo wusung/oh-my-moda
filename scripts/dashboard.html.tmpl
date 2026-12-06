@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>oh-my-moda Workflow 現況</title>
+<style>
+:root { --bg:#fbfaf7; --panel:#fff; --fg:#1f1e1c; --mute:#6b6862; --line:#e4e1da; --ok:#2f7d4f; --warn:#b26b00; --bad:#c0392b; --accent:#3a6ea5; --muted-bar:#c9c5bc; }
+@media (prefers-color-scheme: dark) { :root { --bg:#1b1a18; --panel:#24231f; --fg:#ece9e2; --mute:#a39f97; --line:#3a3833; --ok:#5cb37f; --warn:#e0a030; --bad:#e06b5c; --accent:#7aa7d6; --muted-bar:#55524b; } }
+* { box-sizing: border-box; }
+body { margin:0; padding:24px; background:var(--bg); color:var(--fg); font:14px/1.5 system-ui, -apple-system, "Noto Sans TC", sans-serif; }
+h1 { font:400 28px/1.2 Georgia, "Noto Serif TC", serif; margin:0; }
+.lede { color:var(--mute); margin:6px 0 20px; } .lede b { color:var(--fg); }
+.cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin-bottom:24px; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:16px; min-width:0; }
+.card h3 { margin:0; font-size:12px; color:var(--mute); font-weight:500; }
+.big { font:400 26px/1.2 Georgia, serif; margin:6px 0; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.sub { font-size:12px; color:var(--mute); overflow-wrap:anywhere; }
+section { margin-bottom:28px; } h2 { font-size:17px; font-weight:600; margin:0 0 4px; } section > p { margin:0 0 8px; color:var(--mute); font-size:12px; }
+.grid2 { display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:24px; }
+.scroll { overflow-x:auto; }
+table { width:100%; border-collapse:collapse; font-size:12.5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+th { text-align:left; color:var(--mute); font-weight:500; padding:6px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; } tr:last-child td { border-bottom:0; }
+.nowrap { white-space:nowrap; } .num { text-align:right; font-variant-numeric:tabular-nums; }
+.chip { display:inline-block; padding:0 8px; border-radius:999px; border:1px solid currentColor; font-size:12px; white-space:nowrap; }
+.ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .mute{color:var(--mute)}
+.bars { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; }
+.bar { display:grid; grid-template-columns:110px 1fr 44px; align-items:center; gap:8px; margin:5px 0; font-size:12.5px; }
+.bar .track { height:14px; } .bar .fill { height:100%; border-radius:3px; min-width:2px; }
+.flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12.5px; margin-bottom:10px; }
+.flow span.step { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:4px 10px; }
+.foot { color:var(--mute); font-size:12px; }
+.conn { font-size:12px; margin-left:8px; vertical-align:middle; }
+</style>
+</head>
+<body>
+<h1>oh-my-moda Workflow 現況<span class="conn chip warn" id="conn">連線中…</span></h1>
+<p class="lede" id="lede"></p>
+<div class="cards" id="cards"></div>
+
+<section>
+  <h2>各角色 tab</h2>
+  <p>狀態取自 herdr；swe 的任務與階段由推進器的事實核對（swe_facts）判定，不依 agent 自述。</p>
+  <div class="scroll"><table><thead><tr><th>tab</th><th>類型</th><th>pane</th><th>執行程式</th><th>狀態</th><th>任務</th><th>階段</th><th>說明</th></tr></thead><tbody id="roles"></tbody></table></div>
+</section>
+
+<div class="grid2">
+  <section>
+    <h2>合併單佇列（未完成）</h2>
+    <p>pending＝等下一輪批次；fail＝驗證失敗等 lead；unknown＝推進器無法判定（多為只改文件的舊單）。已完成 <b id="mdone"></b> 張不列出。</p>
+    <div class="scroll"><table><thead><tr><th>任務</th><th>狀態</th><th>已等（分）</th><th>說明</th></tr></thead><tbody id="merges"></tbody></table></div>
+  </section>
+  <section>
+    <h2>Backlog 狀態分布</h2>
+    <p>來源 docs/requirements/backlog.md 的 Status 欄，共 <b id="btotal"></b> 項。</p>
+    <div class="bars" id="backlog"></div>
+  </section>
+</div>
+
+<section>
+  <h2>出版線</h2>
+  <div class="flow"><span class="step">swe 分支＋cargo check</span>→<span class="step">合併單</span>→<span class="step">platform 批次 build／test</span>→<span class="step">develop</span>→<span class="step">整合合回 main</span>→<span class="step">部署</span></div>
+  <div class="scroll"><table><thead><tr><th>項目</th><th>值</th><th>說明</th></tr></thead><tbody id="pipeline"></tbody></table></div>
+</section>
+
+<section>
+  <h2>最近事件</h2>
+  <p>docs/coordination/patrol.log 最後 40 筆，新的在上。</p>
+  <div class="scroll"><table><thead><tr><th>時間</th><th>來源</th><th>內容</th></tr></thead><tbody id="events"></tbody></table></div>
+</section>
+<p class="foot" id="foot"></p>
+
+<script>
+const cls = (s) => ({working:'ok',idle:'mute',done:'mute',blocked:'bad',none:'warn',pending:'warn',fail:'bad',unknown:'mute',PASS:'ok',FAIL:'bad',WAIT:'warn',SKIP:'mute'}[s] || 'mute');
+const el = (tag, text, c) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (c) e.className = c; return e; };
+const chip = (t) => el('span', t, 'chip ' + cls(t));
+const row = (tb, cells) => { const tr = tb.insertRow(); cells.forEach((c) => { const td = tr.insertCell(); if (c instanceof Node) td.append(c); else if (Array.isArray(c)) { td.textContent = c[0]; td.className = c[1]; } else td.textContent = c ?? ''; }); };
+function render(DATA) {
+  const pipe = Object.fromEntries(DATA.pipeline.map((r) => [r.key, r]));
+
+  const working = DATA.roles.filter((r) => r.status === 'working').length;
+  const idle = DATA.roles.filter((r) => r.status === 'idle' || r.status === 'done').length;
+  const lede = document.getElementById('lede'); lede.replaceChildren();
+  lede.append('資料時間 ', el('b', DATA.generated), '（SSE 即時推送）。目前 ', el('b', String(working)), ' 個 tab 工作中、', el('b', String(idle)), ' 個閒置；最近一次整合 ',
+    el('b', pipe['最近整合']?.value ?? '—', cls(pipe['最近整合']?.value)), '，已部署版本 ', el('b', pipe['已部署版本']?.value ?? '—'), '。');
+
+  const cards = document.getElementById('cards'); cards.replaceChildren();
+  [['已部署版本','已部署版本'],['待出版 commit','待出版 commit（develop 領先 main）'],['進行中批次','進行中批次'],['最近整合','最近整合']].forEach(([k, label]) => {
+    const r = pipe[k] || {}; const c = el('div', null, 'card');
+    c.append(el('h3', label), el('div', r.value ?? '—', 'big ' + (k === '最近整合' ? cls(r.value) : '')), el('div', r.detail ?? '', 'sub'));
+    cards.append(c);
+  });
+
+  const roles = document.getElementById('roles'); roles.replaceChildren();
+  DATA.roles.forEach((r) => row(roles, [r.role, r.kind, [r.pane, 'nowrap'], [r.runner, r.role === 'swe-ommd' && r.runner !== 'ommd' ? 'warn' : ''], chip(r.status), r.task || '—', [r.stage || '—', 'nowrap ' + (r.stage === 'unknown' ? 'warn' : '')], r.detail]));
+
+  const rank = {fail:0,pending:1,unknown:2};
+  document.getElementById('mdone').textContent = DATA.merges.filter((m) => m.state === 'done').length;
+  const merges = document.getElementById('merges'); merges.replaceChildren();
+  DATA.merges.filter((m) => m.state !== 'done').sort((a, b) => (rank[a.state] ?? 3) - (rank[b.state] ?? 3) || a.age_min - b.age_min)
+    .forEach((m) => row(merges, [[m.task, 'nowrap'], chip(m.state), [m.age_min.toLocaleString(), 'num'], m.detail]));
+
+  const order = ['Pending','In Progress','Deployed','Verified','Done','Redo','Deferred','Superseded','Pending-Impact'];
+  const bl = [...DATA.backlog].sort((a, b) => (order.indexOf(a.status) + 99) % 99 - (order.indexOf(b.status) + 99) % 99);
+  const max = Math.max(1, ...bl.map((r) => r.count));
+  document.getElementById('btotal').textContent = bl.reduce((s, r) => s + r.count, 0);
+  const color = (s) => s === 'Done' ? 'var(--ok)' : s === 'Redo' ? 'var(--bad)' : ['Deployed','In Progress','Verified'].includes(s) ? 'var(--accent)' : 'var(--muted-bar)';
+  const bars = document.getElementById('backlog'); bars.replaceChildren();
+  bl.forEach((r) => { const b = el('div', null, 'bar'); const t = el('div', null, 'track'); const f = el('div', null, 'fill');
+    f.style.width = (r.count / max * 100) + '%'; f.style.background = color(r.status); f.title = r.status + '：' + r.count + ' 項'; t.append(f);
+    b.append(el('div', r.status), t, el('div', String(r.count), 'num')); bars.append(b); });
+
+  const pl = document.getElementById('pipeline'); pl.replaceChildren();
+  DATA.pipeline.forEach((r) => row(pl, [[r.key, 'nowrap'], [r.value, 'nowrap ' + (r.key === '最近整合' ? cls(r.value) : '')], r.detail]));
+
+  const ev = document.getElementById('events'); ev.replaceChildren();
+  DATA.events.forEach((r) => row(ev, [[r.time.slice(11), 'nowrap'], [r.tag, 'nowrap'], [r.message, /FAIL|失敗|blocked/.test(r.message) ? 'bad' : '']]));
+
+  document.getElementById('foot').textContent = '資料由 scripts/dashboard-server.py 收集於 ' + DATA.generated + '，有變動才推送。';
+}
+
+const conn = document.getElementById('conn');
+const es = new EventSource('/events');
+es.addEventListener('data', (e) => { render(JSON.parse(e.data)); conn.textContent = '即時'; conn.className = 'conn chip ok'; });
+es.onerror = () => { conn.textContent = '斷線，重連中…'; conn.className = 'conn chip bad'; };
+</script>
+</body>
+</html>
