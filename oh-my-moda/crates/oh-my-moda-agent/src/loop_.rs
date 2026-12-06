@@ -1172,7 +1172,6 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }

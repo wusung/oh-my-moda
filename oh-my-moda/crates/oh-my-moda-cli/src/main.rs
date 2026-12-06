@@ -449,8 +449,9 @@ pub struct Args {
     plugin_url: Option<String>,
 
     /// --tools flag to specify which built-in tools to make available.
+    // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
     #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
-    tools: Option<Vec<String>>,
+    tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
@@ -696,7 +697,18 @@ fn validate_session_name(name: &str) -> Result<(), String> {
 /// This version takes CLI tools as Option<&Vec<String>> for use in agent/subagent commands.
 fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
     if let Some(tools) = cli_tools {
-        tools.clone()
+        // Claude Code parity：`--tools default` 代表全部內建工具（REL-v0.1.4：SA-204 把預設改成 bash-only 後，boot2 測試以 --tools default 取得 read/edit，但這個值沒有展開）
+        let mut out = Vec::new();
+        for t in tools {
+            if t.eq_ignore_ascii_case("default") {
+                for b in ["bash", "read", "write", "edit", "glob", "grep", "webfetch", "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "agent", "memory", "mcp"] {
+                    if !out.iter().any(|x: &String| x == b) { out.push(b.to_string()); }
+                }
+            } else if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(t)) {
+                out.push(t.clone());
+            }
+        }
+        out
     } else if let Some(tools) = &settings.tools {
         tools.clone()
     } else {
@@ -4607,14 +4619,12 @@ let is_match = loaded_plugin_set.skills.iter().any(|skill| {
                 if args.replay_user_messages && !has_prompt_from_args {
                     // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                        eprintln!("DEBUG: read stdin for both: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }
                 } else if args.replay_user_messages {
                     // We only need to read stdin for replay (prompt comes from args)
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                        eprintln!("DEBUG: read stdin for replay: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }
@@ -4796,14 +4806,12 @@ let is_match = loaded_plugin_set.skills.iter().any(|skill| {
                 if args.replay_user_messages && !has_prompt_from_args {
                     // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                        eprintln!("DEBUG: read stdin for both: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }
                 } else if args.replay_user_messages {
                     // We only need to read stdin for replay (prompt comes from args)
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                        eprintln!("DEBUG: read stdin for replay: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }

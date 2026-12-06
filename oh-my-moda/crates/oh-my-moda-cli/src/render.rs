@@ -73,8 +73,10 @@ pub fn assistant_begin() {
     if !interactive() {
         return;
     }
+    // REL-v0.1.4：defe999（恢復 SA-016 被刪的程式碼）把 8f6e6dc 的分隔空行與 FR-154 的青色標記一起蓋掉，恢復
     println!();
-    println!("{}", tint("90", ASSISTANT_MARKER)); // Dim gray instead of cyan
+    println!();
+    println!("{}", tint("36", ASSISTANT_MARKER));
 }
 
 /// Print the assistant block closer: one trailing blank line (FR-154-01).
