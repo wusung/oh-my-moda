@@ -66,7 +66,7 @@ flowchart LR
   P -->|build 通過：ff 合入| D[develop worktree]
   D -->|在 develop 上 test＋逐項驗收| T{通過?}
   T -->|沒過的任務| L1
-  T -->|全部通過：batch-done.sh → integrate.sh<br/>已測過不重測| G{PASS?}
+  T -->|全部通過：batch-done.sh → integrate.sh<br/>部署前重跑 build＋test| G{PASS?}
   G -->|是| M[main ff 到快照<br/>deploy-ommd.sh 部署一次]
   G -->|否| L[handoff/INTEGRATE-fail-hash.md → lead]
 ```
@@ -89,7 +89,7 @@ flowchart LR
    - **在 develop 上 test＋逐項驗收**：批次 worktree 與 develop 同一個 commit，在其中 `cargo test --workspace`，再依各合併單的驗收條件逐項實測。
    - **沒過 → 發問題給 swe-N**：判斷是哪個任務造成的，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；推進器以 `swe-fix-start.sh` 開新 dev-N 在**同一分支**修（自動失敗才推 lead），修完重交合併單，下一輪批次再驗。無法歸因 → `handoff/DEVELOP-TEST-fail-<develop hash>-lead.md` 交 lead。沒過的任務 worktree／分支保留。
    - **通過的任務**：寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支再 ff 合入 develop；移除這些任務的 worktree／分支與批次 worktree。
-   - **部署**：全部通過 → `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`（記錄 develop 已測過，執行 integrate.sh 合回 main 並部署，不重測）。有沒過的 → `batch-done.sh <id> --test-fail`：記錄這版 develop 沒過，**不整合、不部署**（推進器規則 1 與 integrate.sh 都跳過該 hash），等修正的批次通過後再一起整合。
+   - **部署**：全部通過 → `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`（執行 integrate.sh：部署前一律重跑 `cargo build`＋`cargo test --workspace`，通過才合回 main 並部署；不採信批次報告的 PASS——使用者 2026-12-06，起因 BATCH-20261206-1301 報告不實）。有沒過的 → `batch-done.sh <id> --test-fail`：記錄這版 develop 沒過，**不整合、不部署**（推進器規則 1 與 integrate.sh 都跳過該 hash），等修正的批次通過後再一起整合。
    - **結束本輪**：寫批次報告 `docs/batches/<id>.md`（含部署結果；每個 PASS 任務附一句使用者看得到的變化，供 PM 寫 changelog）；有使用者入口的功能時在 `docs/usage.md` 寫**使用方式教學**（逐步：輸入什麼、看到什麼，範例以已部署 ommd 在沙盒跑過）；兩檔一起 commit（main tree，只提交這兩檔），通知 lead。**platform 不寫 changelog、不送【版本更新】**（使用者 2026-12-06，見產品原則與共通規則的 changelog 條）。報告 commit 後推進器才會開下一輪；批次進行中推進器不自行啟動整合。
    - platform 不修改程式碼（測試報告、QA、批次報告除外）。
 4a. **無法判定的合併單**（使用者 2026-12-06：由 lead 裁決，不由 coordinator 代做）：推進器判為 unknown（無任務 worktree、develop 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 lead 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`：核對分支／worktree／backlog，作廢就移到 `handoff/archive/`（附理由，視情況刪該任務分支），續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。

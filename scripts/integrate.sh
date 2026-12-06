@@ -68,19 +68,17 @@ else
   S=$(git -C "$wt" rev-parse --short HEAD)
   say "整合 develop @ $D → 快照 $S（任務：${ids:-無}）"
   read -r bD bID _ < <(cat "$COORD/.batch-tested" 2>/dev/null || echo "- -")
-  if [ "$bD" = "$D" ] && git -C $ROOT diff --quiet "$D" "$S" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
-    # platform 批次已在 develop @ D 完整 build/test，快照只多了 main 的非程式碼 commit：不重測
-    summary="由 $bID 完整測試（develop @ $D）"; say "快照 $S 與 $bID 測過的程式碼相同，不重測"
-  else
+  # 部署前一律自己重跑 build＋test，不採信批次的「已測」標記（使用者 2026-12-06：「改 integrate.sh 部署前重跑 cargo test」；
+  # 起因：BATCH-20261206-1301 測試沒過，platform 卻提交「全部 PASS」的報告，35de844 未經獨立測試即部署）。
+  claim=""; [ "$bD" = "$D" ] && claim="（$bID 宣稱 develop @ $D 已測通過）"
   export CARGO_TARGET_DIR=$ROOT/target-integrate
   cd "$wt/$RS" || fail "找不到 $wt/$RS"
   say "cargo build --workspace"
-  timeout 1800 cargo build --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo build 失敗"
+  timeout 1800 cargo build --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo build 失敗$claim"
   say "cargo test --workspace"
-  timeout 2400 cargo test --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗"
+  timeout 2400 cargo test --workspace </dev/null >>"$OUT" 2>&1 || fail "cargo test 失敗$claim"
   summary=$(grep -E '^test result:' "$OUT" | awk '{p+=$4; f+=$6; i+=$8} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   cd $ROOT
-  fi
   # 臨時 worktree 移除後快照 commit 仍須可達：用 ref 保住
   git -C $ROOT update-ref "refs/integrate/$S" "$S"
   echo "$D $S $summary" > "$TESTED"

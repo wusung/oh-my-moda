@@ -2,7 +2,7 @@
 # platform 批次 PASS 後部署（使用者 2026-12-05：「沒問題就交給 platform 部署」）。
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <batch id> [--test-fail]
 # 前提：批次分支已 ff 合入 develop（develop 頭＝batch-<id> 頭）。記錄「develop @ <hash> 已由批次完整測過」，
-# 再執行 integrate.sh：快照與測過的 develop 程式碼相同時不重測，直接合回 main 並部署。最後一行為 integrate.sh 的結果。
+# 再執行 integrate.sh：integrate.sh 部署前一律自己重跑 build＋test（使用者 2026-12-06，不採信批次的已測標記），通過才合回 main 並部署。最後一行為 integrate.sh 的結果。
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 id=${1:?用法：batch-done.sh <batch id>}

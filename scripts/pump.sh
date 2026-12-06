@@ -115,7 +115,7 @@ if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integra
   if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ] && [ "$(cut -d' ' -f1 "$COORD/.develop-test-fail" 2>/dev/null)" != "$dh" ]; then   # develop 這版 test 沒過：等修正批次
     oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct main..develop -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
-    # 批次進行中一律不啟動：PASS 後由 platform 以 batch-done.sh 部署（不重測）
+    # 批次進行中一律不啟動：PASS 後由 platform 以 batch-done.sh 部署（integrate.sh 部署前一律重跑 build＋test）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${INTEGRATE_MAX_WAIT:-3600}" ]; }; then
       setsid nohup bash "$ROOT/scripts/integrate.sh" >>"$COORD/integrate.log" 2>&1 </dev/null &
       log pump "integrate 啟動：develop @ $dh 有 $n 個程式碼 commit（最舊 ${age}s；收尾中：${FINISHING:-無}）"
