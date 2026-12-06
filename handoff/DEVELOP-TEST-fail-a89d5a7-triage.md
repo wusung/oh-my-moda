@@ -1,21 +1,12 @@
 **Task ID:** DEVELOP-TEST-fail-a89d5a7
-**Failure:** Test agent::tests::agent_run_without_system_prompt_sends_no_system_message failed
-**Details:** When running cargo test --workspace on develop (a89d5a7), the test agent::tests::agent_run_without_system_prompt_sends_no_system_message failed with assertion failure (left:1, right:2). The test output shows:
-```
-warning: 偵測到舊版環境變數（OMD_*/ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
-
-thread 'agent::tests::agent_run_without_system_prompt_sends_no_system_message' (1963986) panicked at crates/oh-my-moda-agent/src/agent.rs:592:9:
-assertion `left == right` failed
-  left: 1
- right: 2
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-```
-**Suggested fix:** Investigate the test failure; may be pre-existing. Since no tasks from this batch were merged (all had merge conflicts), this failure is not attributable to any new changes.
+**Failure:** Develop 測試失敗（loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls、loop_::tests::test_no_progress_limit_env_override）
+**Details:** 在 develop @ a89d5a7 上執行 `cargo test --workspace` 時，發生兩項 loop_ 相關測試失敗。本批次所有任務皆因合併衝突而被 abort，實際未合併任何變更至批次工作樹，因此此失敗非本批次新增程式碼所致。
+**Suggested fail:** 調查此測試失敗為何在 develop 上出現；可能為預先存在的缺陷或近期其他變更引起。請 triage 審閱後決定是否由 lead 派 swe 修正。
 **分類：** 實作缺陷
 
 ## Reply
 
-**Decision:** 本次失敗為預先存在的缺陷，非本批次新增程式碼所致，故不需回滾或修改本批次。請 PM 登錄 defect 以追蹤此測試失敗（Source=defect），優先度最高（擋部署）。待修復後 develop 可恢復綠營。
+**Decision:** 經核對，此次測試失敗為預先存在的缺陷，未被本批次 (因合併衝突而 abort) 新增程式碼所引起。因此不需回滾或修改本批次。請 PM 登錄 defect（Source=defect）以追蹤這兩項 loop_ 測試失敗，優先度最高（擋部署），待修復後 develop 可恢復綠營。
 
 **派給誰:** PM
 

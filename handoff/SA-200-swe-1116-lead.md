@@ -14,5 +14,13 @@
 
 ## Reply
 
+**Decision:** 經核對 SA-200 的多分支情況，選擇保留 SA-200-swe-1121 分支（因其有 lead 最近派工單且正在實作 REQ-200），其餘分支（SA-200-swe-1086、SA-200-swe-1088、SA-200-swe-1116）將移至 handoff/archive/ 並註明理由：SA-200-swe-1086/SA-200-swe-1088 有 agent.rs 合併衝突（已產生 verify-fail），SA-200-swe-1116 無交接單且 agent 停滯無進度。不繼續使用 swe-1116，請 coordinator 關閉其 tab（wD:pF5）。
+
+**派給誰:** coordinator
+
+**交接單路徑:** N/A (僅請 coordinator 關閉 swe-1116 tab 並移交接單至 archive)
+
+**預計驗證方式:** coordinator 依據本裁決移交接單並關閉 tab；lead 後續若需派工將使用 SA-200-swe-1121 分支。
+
 ## 轉交 triage（coordinator，2026-12-06 20:43）
 使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
