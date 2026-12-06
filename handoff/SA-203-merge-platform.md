@@ -22,11 +22,15 @@ SA-203 任務原本是要更新合併單以反映驗證工作 - plan mode 功能
 - `git show --stat 502442a` → `oh-my-moda/handoff/SA-203-merge-platform.md | 1 1 1`（1 file changed, 1 insertion, 1 deletion）✅
 - `cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082/oh-my-moda && cargo check --workspace 2>&1 | tail -5`
 ```
-    Finished dev [unoptimized + debuginfo] target(s) in 0.02s
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.36s
 ```
 ✅
 - 確認 crates/ 目錄沒有變更：`git diff develop -- crates/` 無輸出 ✅
-- 確認只有 handoff/ 目錄有變更：`git diff develop --name-only` 僅顯示 `oh-my-moda/handoff/SA-203-merge-platform.md` ✅
+- 確認只有 handoff/ 目्यालय有變更：`git diff develop --name-only` 僅顯示 `oh-my-moda/handoff/SA-203-merge-platform.md` ✅
 
 ## 驗收條件
 
