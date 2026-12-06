@@ -28,8 +28,9 @@ done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | emit roles
 # 2 合併單：狀態（pending／fail／unknown／done）、等候分鐘
 for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
-  jq -nc --arg t "$mid" --arg s "$mst" --argjson a $(( (now - $(stat -c %Y "$mr")) / 60 )) --arg d "${mfact:0:160}" \
-    '{task:$t,state:$s,age_min:$a,detail:$d}'
+  pushed=""; pf=$COORD/.pump/lead-merge-unknown-$mid; [ "$mst" = unknown ] && [ -f "$pf" ] && pushed=$(date -d "@$(stat -c %Y "$pf")" +'%m-%d %H:%M')
+  jq -nc --arg t "$mid" --arg s "$mst" --argjson a $(( (now - $(stat -c %Y "$mr")) / 60 )) --arg d "${mfact:0:160}" --arg p "$pushed" \
+    '{task:$t,state:$s,age_min:$a,detail:$d,pushed:$p}'
 done | emit merges
 
 # 3 出版線：部署、main、develop、批次、整合
@@ -46,7 +47,7 @@ if [ "$igv" = FAIL ]; then
   [ -n "$fh" ] && [ "$fh" != "$dh" ] && { igv=過期; igd="上次 FAIL 是 develop @ $fh，develop 已前進到 $dh，等下一次整合重跑（${ig:0:19}）"; }
 fi
 {
-  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "v"+.semver else (.version // "") end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "v"+.semver else "版號未啟用（此版不含 SEMVER 程式；SEMVER 合併單部署後為 v0.1.1）" end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
   jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'

@@ -73,7 +73,10 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   case "$mst" in
     pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
     trial) ;;   # swe-ommd 試跑，不進批次
-    unknown) push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請查明（合併單是否作廢／分支名稱是否以 $mid- 開頭）。$NS" ;;
+    # 無法判定：觀察 MERGE_UNKNOWN_GRACE 秒（預設 30 分）仍是 unknown → 推 lead 依程序裁決作廢／續做（使用者 2026-12-06：由 lead 處理，不由 coordinator 代做）
+    unknown) u=$CD/unk-seen-$mid; [ -f "$u" ] || touch "$u"
+      [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${MERGE_UNKNOWN_GRACE:-1800}" ] && \
+        push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請執行 $HANDOFF_DIR/MERGE-UNKNOWN-procedure-lead.md，Task ID: $mid（核對分支／worktree／backlog → 作廢移到 handoff/archive/ 或補 Worktree 欄續做 → 結果寫 Reply）。$NS" ;;
     fail) [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
@@ -81,6 +84,8 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
             push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單。$NS" ;; esac ;;
   esac
 done
+for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
+  { [ -f "$HANDOFF_DIR/$i-merge-platform.md" ] && [ "$(merge_facts "$HANDOFF_DIR/$i-merge-platform.md" | cut -f1)" = unknown ]; } || rm -f "$u" "$CD/lead-merge-unknown-$i"; done
 bf=$(batch_open)
 if [ -n "$bf" ]; then
   FINISHING+="$(basename "$bf" .md) "

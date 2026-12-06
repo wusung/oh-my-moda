@@ -332,7 +332,7 @@ function drawTodo(D, pipe) {
   D.roles.filter((r) => r.role === 'swe-ommd' && r.runner !== 'ommd').forEach((r) => add('', 'swe-ommd 目前跑的是 ' + r.runner + '，不是 ommd', 'lead', `pane ${r.pane}，任務 ${r.task || '無'}`));
   D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === 'unknown').forEach((r) => add('', `${r.role} 閒置且找不到交接單`, 'lead', r.detail));
   const unk = D.merges.filter((m) => m.state === 'unknown');
-  if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task).join('、') + '；多為只改文件的舊單，確認後可封存。');
+  if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task + (m.pushed ? `（${m.pushed} 已推 lead）` : `（觀察中，${30} 分鐘後推 lead）`)).join('、') + '；lead 依 MERGE-UNKNOWN-procedure-lead.md 裁決作廢或續做。');
   const redo = D.backlog.find((r) => r.status === 'Redo');
   if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回；推進器保留 1 個 swe 名額，自動開 Redo 專用 dev 依 backlog 順序逐項處理。');
   if (!ul.children.length) add('ok', '沒有待處理的事', '', '各站都在正常運作。');
