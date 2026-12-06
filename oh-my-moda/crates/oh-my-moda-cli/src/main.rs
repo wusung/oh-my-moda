@@ -383,13 +383,28 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   non-interactive run (visible to tool subprocesses).
   "#;
 
+/// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic
+/// version from the `v*` tags and sets `OMMD_VERSION` at build time; local/dev builds
+/// fall back to the crate version.
+pub fn ommd_version() -> &'static str {
+    match option_env!("OMMD_VERSION") {
+        Some(v) if !v.is_empty() => v,
+        _ => env!("CARGO_PKG_VERSION"),
+    }
+}
+
 #[derive(Debug, clap::Parser)]
-#[command(bin_name = "ommd", author, version, about, long_about = None, disable_version_flag = true)]
+#[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
 pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     version: Option<bool>,
+
+    /// Verbose output
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    verbose: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -2038,21 +2053,26 @@ async fn async_main(args: Args) {
                 // args, or from stdin when no positional prompt is given and stdin is
                 // not a terminal (`cat prompt.txt | ommd -p`).
                 // Handle --replay-user-messages for non-interactive mode
+                let mut stdin_input = String::new();
+                let mut stdin_consumed = false;
                 if args.replay_user_messages {
                     // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
                     }
                 }
                 let prompt_text: String = {
                     let joined = args.prompt.join(" ").trim().to_string();
                     if !joined.is_empty() {
                         joined
-                    } else if !io::stdin().is_terminal() {
+                    } else if !io::stdin().is_terminal() && !stdin_consumed {
                         let mut buf = String::new();
                         let _ = io::stdin().read_to_string(&mut buf);
                         buf.trim().to_string()
+                    } else if !io::stdin().is_terminal() && stdin_consumed {
+                        // Use the stdin we already read for replay
+                        stdin_input.trim().to_string()
                     } else {
                         String::new()
                     }
@@ -2141,7 +2161,7 @@ async fn async_main(args: Args) {
                         "model": model_name,
                         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                         "tools": effective_tools,
-                        "claude_code_version": env!("CARGO_PKG_VERSION"),
+                        "claude_code_version": ommd_version(),
                     });
                     println!("{}", init);
                 }
@@ -2208,11 +2228,13 @@ async fn async_main(args: Args) {
                     std::process::exit(2);
                 }
                 // Handle --replay-user-messages for non-interactive mode
+                let mut stdin_input = String::new();
+                let mut stdin_consumed = false;
                 if args.replay_user_messages {
                     // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
                     }
                 }
                 let initial_prompt: Option<String> = {
@@ -2309,7 +2331,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             std::process::exit(1);
         }
     }
-    println!("Starting interactive session. Type /help for available commands.");
+    // Display welcome message matching Claude Code style
+    println!("{}", ommd_version());
+    println!("Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.

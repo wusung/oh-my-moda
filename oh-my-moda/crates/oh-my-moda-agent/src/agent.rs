@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -93,6 +93,9 @@ impl Agent {
         agent.register_tool(EditTool::new());
         agent.register_tool(BashTool::new());
         agent.register_tool(FsTool::new());
+        agent.register_tool(GlobTool::new());
+        agent.register_tool(GrepTool::new());
+        agent.register_tool(WebFetchTool::new());
         agent.load_claude_md();
         agent
     }
@@ -162,30 +165,37 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually run the subagent and forward its output
+        // Actually process the queued prompt for the subagent and forward its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
-            // Create a new agent instance to run the subagent
+            // Drain and process the messages for this subagent to get the prompt
+            let messages = self.subagent_manager.drain_messages(&subagent_id);
+            if messages.is_empty() {
+                return Err(Error::msg("No messages queued for subagent"));
+            }
+            // We expect exactly one message (the prompt we just queued)
+            let queued_prompt = &messages[0];
+
+            // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().clone();
             let model = self.model.clone();
-            let mut agent = Agent::new(model, Arc::new(settings));
-            agent.set_default_agent_type(Some(subagent_type.to_string()));
+            let mut exec_agent = Agent::new(model, Arc::new(settings));
+            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
 
-            // Run the agent to get the output
-            let agent_output = agent.run(prompt.to_string(), None).await?;
+            // Execute the prompt to get the subagent's output
+            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
             // Forward the output based on forward_target
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
-                        // For stdout, use forward_text to get the formatting
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                        // For stdout, we just print it (it will go to stdout)
+                        println!("{}", agent_output);
                     }
                     ForwardTarget::File(path) => {
-                        // For file, write the raw output directly (overwrite, not append)
+                        // For file, write the output to the file
                         use std::fs::OpenOptions;
                         use std::io::Write;
                         let mut file = OpenOptions::new()
@@ -196,7 +206,7 @@ impl Agent {
                         file.write_all(agent_output.as_bytes())?;
                     }
                     ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, use forward_text
+                        // For subagent, forward the text to the target subagent
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
                     }
@@ -204,7 +214,7 @@ impl Agent {
                 }
             }
 
-            // Return the actual agent output as JSON instead of the queued result
+            // Return the actual agent output as JSON
             return Ok(serde_json::json!({
                 "output": agent_output,
                 "subagent_id": subagent_id,
@@ -288,8 +298,8 @@ impl Agent {
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
-// Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
-// creation) → append (explicit `--append-system-prompt` semantics).
+        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
+        // creation) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
             system_parts.push(block);
