@@ -506,9 +506,9 @@ impl AgenticLoop {
 
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
-        messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
-        self.record_tool_result(tool_call_id.clone(), &content);
-        self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
+        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
+        self.record_tool_result(tool_call_id, &content);
+        self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -612,26 +612,15 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        tool_call_id: &str,
-        hook_cwd: &str,
+        _tool_call_id: &str,
+        _hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
 
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
-        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-            return Err(anyhow::anyhow!(
-                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                tool_call.name,
-                count,
-                guard.progress.len(),
-                guard.progress_summary()
-            ));
-        }
-
+        
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
         if render_tool_events {
