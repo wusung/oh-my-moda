@@ -446,6 +446,14 @@ pub struct Args {
     #[arg(long, value_name = "NAME")]
     model: Option<String>,
 
+    /// Path to a custom settings file
+    #[arg(long)]
+    settings: Option<std::path::PathBuf>,
+
+    /// Comma-separated list of setting sources to load (user,project,local)
+    #[arg(long)]
+    setting_sources: Option<String>,
+
     /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
     /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
     /// rules as the settings key (entries trimmed, invalid entries dropped with a
@@ -987,6 +995,19 @@ fn main() {
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
+
+    // Set environment variables from command line arguments
+    if let Some(settings_path) = &args.settings {
+        unsafe {
+            std::env::set_var("OMMD_SETTINGS_FILE", settings_path.as_os_str());
+        }
+    }
+    if let Some(sources) = &args.setting_sources {
+        unsafe {
+            std::env::set_var("OMMD_SETTING_SOURCES", sources);
+        }
+    }
+
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }
