@@ -126,6 +126,7 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   landed() { git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
   wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
   wt=$(grep -E -- "/$id-$lbl(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$wt" ] || wt=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  [ -n "$wt" ] || wt=$(mr_wt "$mr" "$id")   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
   if [ -n "$wt" ] && ! handed; then
     # 後續修正另開 Task ID 的合併單（如 SA-204b 沿用 SA-204-swe-1082）：**Worktree:** 欄指向本 worktree 且較新者，視同本任務的合併單
     local alt; alt=$(rg -l --max-depth 1 -g '*-merge-platform.md' "^\*\*Worktree:\*\*\s*${wt%/}/?\s*\$" "$HANDOFF_DIR" 2>/dev/null | xargs -r ls -t | head -1)
