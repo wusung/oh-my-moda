@@ -21,6 +21,10 @@ struct Args {
     /// Continue a session by ID (alias for --resume)
     #[arg(long)]
     continue_: Option<String>,
+
+    /// Built-in tools to make available: "" for none, "default" for the default set, or tool names (e.g. "Bash,Edit,Read")
+    #[arg(long)]
+    tools: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -40,7 +44,18 @@ async fn main() {
     match args.command {
         Commands::Run => {
             // Load settings
-            let settings = Settings::load().unwrap_or_default();
+            let mut settings = Settings::load().unwrap_or_default();
+
+            // Apply --tools CLI flag if provided (overrides settings)
+            if let Some(tools) = &args.tools {
+                settings.tools = Some(
+                    tools
+                        .split(|c: char| c == ',' || c.is_whitespace())
+                        .filter(|s| !s.is_empty())
+                        .map(|s| s.to_string())
+                        .collect(),
+                );
+            }
 
             // Get model configuration
             let endpoint = settings.model_endpoint().unwrap_or_else(|| "http://127.0.0.1:4000".to_string());
@@ -67,11 +82,7 @@ async fn main() {
                 println!("Resumed session {}", id);
             } else {
                 // Create and run a new agent with a simple test task
-                let mut agent = Agent::new(Arc::new(model.clone()));
-
-                // Register basic tools
-                agent.register_tool(FsTool::new());
-                agent.register_tool(BashTool::new());
+                let mut agent = Agent::new(Arc::new(model.clone()), Arc::new(settings.clone()));
 
                 // For now, run a simple test task: list the current directory
                 let prompt = "List the files in the current directory".to_string();
