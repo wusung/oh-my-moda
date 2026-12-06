@@ -556,3 +556,9 @@
 - Tasks: INTEGRATE-01e9789
 - ommd oh-my-moda-cli 0.1.3
 - sha256: 999928eecad00ec9
+
+## 2026-12-07 07:28:42 v0.1.4-rc.1
+- Commit: db60b63
+- Tasks: D-005 D-023 SA-011 SA-016 SA-039 SA-049 SA-061 SA-062 SA-063 SA-153 SA-203 SA-204
+- ommd oh-my-moda-cli 0.1.4-rc.1
+- sha256: 09696cd34a98916e
