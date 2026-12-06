@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# git 端防護（2026-12-07 資安事件：c150279 PM 把 env 輸出（含 API 憑證）寫進 backlog.md 並 commit，直到 push 時 gitleaks 才擋下）：
+# commit 前掃描暫存區，有疑似憑證就拒絕。誤判時把該行改寫成不像金鑰的內容，不要繞過（git-guard 擋 --no-verify）。
+command -v gitleaks >/dev/null || exit 0
+out=$(gitleaks git --pre-commit --staged --redact --no-banner 2>&1) && exit 0
+echo "pre-commit: gitleaks 在暫存的改動中發現疑似憑證，已拒絕 commit（不得把 env 輸出、金鑰、token 寫進檔案）：" >&2
+grep -E 'RuleID|File|Line' <<<"$out" | head -9 >&2
+exit 1
