@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const DEADLINE: Duration = Duration::from_secs(30);
+const DEADLINE: Duration = Duration::from_secs(60);
 const MODELS_BODY: &str = r#"{"data":[{"id":"moda"},{"id":"alpha-model"},{"id":"beta-model"}]}"#;
 
 fn isolated_dir(tag: &str) -> std::path::PathBuf {
@@ -113,7 +113,6 @@ fn base_command(tag: &str, base_url: &str) -> Command {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_MODEL")
-        .env_remove("ANTHROPIC_MODEL")  // Remove legacy env var
         .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

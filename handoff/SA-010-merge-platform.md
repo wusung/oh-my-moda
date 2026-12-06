@@ -1,72 +1,89 @@
 # 合併單：SA-010（Session resume Redo）→ swe-1081
 
-- **狀態：無新變更可合併（worktree 與 develop 零差異）**。本交接單如實記錄，不製造空 commit。
+- **狀態：** 有新變更可合併（解決 backlog.md 衝突，維持 SA-010 為 Redo  per PM 驗裁決）。
 - **Task ID:** SA-010
 - **From:** swe-1081（pane wD:pDJ，tab wD:tCY） **To:** lead / 推進器（**不要 prompt platform**）
-- **日期：** 2026-12-05
-- **Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081`（分支 `SA-010-swe-1081`，自 develop `dd83ca8` 開；HEAD = `dd83ca8`）
+- **日期：** 2026-12-06
+- **Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081`（分支 `SA-010-swe-1081`，自 develop `dd83ca8` 開；HEAD = `d6cdcb7`）
 - **分支指令依據：** 本任務交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-010-swe-1081.md`
 
 ## 結論先行
 
-本交接單的前提（「`--continue`／`--resume` 旗標不存在、歷史不注入模型」）**對當前 develop 不成立**。SA-010 的完整實作已於 2026-12-05 由 swe-1065 完成並合入 develop，且已部署、經 probe 實測注入有效：
-
-- 實作 commit `a1e2793`（`SA-010: session resume — history injection, --continue/--resume, budget truncation`，2026-12-05 16:27）→ 整合 `bbd803d`（`integration: develop @ a1e2793 PASS（SA-010）`）→ 部署 `af1e7ba`（`deploy: ommd @ bbd803d (SA-010)`）；其後 develop 又經 8a95f74（D-018，目前 deployed.json 指向 `8a95f74`，tasks=D-018）與 dd83ca8（BOOT-4 報告），均含 a1e2793。
-- `git merge-base --is-ancestor a1e2793 HEAD` → 成立（本 worktree 含完整實作）。
-- BOOT-4 probe `docs/bootstrap/probe-c8b6c3d.md`（2026-12-05 21:21，沙盒 `20261205-211427`）S8：`ommd -p "請記住數字 42…"` → `ommd -c -p "剛剛的數字？"` → `Session: 5c5baffa-… (loaded)` → `42`；`ommd -r 5c5baffa-… -p …` → `42`。**上下文注入實測 PASS**。
-- `cargo check --workspace`：**exit 0**（35.70s；僅既有 `oh-my-moda-ui` unused dependency 警告，與本任務無關）。真實輸出末行：`Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.70s`。
-- `cargo test` 依交接單禁令未執行（平台統一跑）；既有證據沿用 `docs/test-reports/SA-010.md`（343 passed / 0 failed / 10 ignored，rebase 後 2026-12-05）與 `docs/qa/SA-010.md`。
-
-## Step 1–2 盤點結果（本 worktree，develop `dd83ca8`）
-
-| 功能需求 | 狀態 | 位置（相對 `crates/`） |
-|---|---|---|
-| FR-010-07 注入 system 之後、當前輸入之前；含 tool_use/tool_result | ✅ 已實作 | `oh-my-moda-agent/src/history.rs`（JSONL store＋`HistoryEntry`）、`agent.rs`（注入點）、`loop_.rs` |
-| FR-010-08 預算 min(50% ctx, 32000)、`OMD_HISTORY_BUDGET`（0=不限；非法值→預設＋stderr 警告） | ✅ | `history.rs::resolve_history_budget`（`DEFAULT_HISTORY_BUDGET = 32_000`，`DEFAULT_CONTEXT_WINDOW = 128_000`） |
-| FR-010-09 整組截斷、tool 配對不拆、保留段首非孤兒 tool_result、標記 `\u{0}ommd:history-truncated\u{0}`（system 通道，NFR-010-06） | ✅ | `history.rs::truncate_to_budget` / `TRUNCATION_MARKER_PREFIX` |
-| FR-010-10 `--continue` cwd 限定、last_used 最新、無候選→非互動 exit 1／互動提示後開新會話、`--session-id` 優先＋stderr 提示 | ✅ | `oh-my-moda-cli/src/main.rs:478-485, 1289-1320`；`session.rs::most_recent_for_cwd` |
-| FR-010-11 bare `--resume`：互動選單（TTY 限定，最近活動排序、ID 前 8 碼＋時間＋摘要）／非互動 exit 2 | ✅ | `main.rs` `pick_session_interactive`、`1321-1330`；非互動 `exit 2` |
-| FR-010-12 `--resume <id>`：存在→載入；不存在→`session not found: <id>` exit 1；非 UUID→（經 PM 裁決 4 走名稱路徑） | ✅ | `main.rs` `1352-1405` |
-| FR-010-13 `<name>` 精確比對；唯一載入／零命中 exit 1／多重命中列候選 exit 2 | ✅ | `session.rs::find_by_name`；`main.rs` 多重命中分支 |
-| FR-010-14 `--session-id` 載入路徑同樣注入 | ✅ | `attach_history`（`main.rs:49-61`），所有 session 解析後統一呼叫 |
-| 可觀測性 `OMD_DEBUG=1` | ✅ | `agent.rs:321` stderr 輸出 `injected N message(s) (~T tokens)…` |
-
-`--bg`／`--background`（FR-010-03～06）依交接單明確排除，未實作。
+本次交接單解決了 SA-010 在 backlog.md 中的衝突，根據 PM 驗收 FAIL 的裁決，維持 SA-010 狀態為 **Redo**。
 
 ## 與 develop 的差異
 
+經過衝突解決後，本 worktree 相對於 develop 的變更如下：
+
 ```
 $ git log --oneline develop..HEAD
-（空）
-$ git status --short --branch
-## SA-010-swe-1081
+d6cdcb7 Merge branch 'main' into SA-010-swe-1081
+4e92dbc handoff: 自動提交 1 張交接單（pump 規則 11）
+48491e7 handoff: 自動提交 4 張交接單（pump 規則 11）
+1c169ad TOOLS-PARITY: ommd 0.1.0 (8a95f74) tool parity report and gap handoff
+5e4893d REQ-204: update changelog to mark OQ-5 and OQ-6 as decided per PM ruling Co-Authored-By: Claude Code <noreply@anthropic.com>
+e1aba1c REQ-203: apply PM rulings on OQ-1 and OQ-6, update changelog Co-Authored-By: Claude Code <noreply@anthropic.com>
+5c5053b handoff: 自動提交 4 張交接單（pump 規則 11）
+1bf280f REQ-176: add AC-176-13 for plan file cleanup Co-Authored-By: Claude Code <noreply@anthropic.com>
+376903f OMMD-WATCH: lead 裁決撤回 SA-197 改派 moda swe；00:21 崩潰根因（推進器 UTF-8 截斷）
+518ebb1 handoff: 自動提交 4 張交接單（pump 規則 11）
+a926152 swe 上限 2→4、批次等待 30→10 分鐘（使用者 2026-12-06）
+eab545c backlog: SA-203/SA-204 採用 SA 落地之 Lead 裁決（REQ-203/REQ-204）；註記 OQ-1/OQ-6 已由 PM 裁決
+65929f0 docs(sa): REQ-203/REQ-204/REQ-176 落地 Lead 裁決（OQ 已裁決、FR-176-12 plan 檔清理）
+6824ddf backlog: SA-176 採用 REQ-176 FR-176-12（plan 檔隨 cleanupPeriodDays sweep；REQ-203 OQ-5 裁決落地）
+a0a87d7 backlog: 記錄 Lead 2026-12-06 裁決（SA-204/SA-203 OQ 全數裁決、SA-202 併入 00:21 崩潰實證）＋登錄 CC-ALLTOOLS 彙總列（排序插入 SA-203 之後、SA-201 之前）
+284acaa handoff: CC-ALLTOOLS——實作 Claude Code 全部工具（使用者 2026-12-06）
+a7a235d handoff: 自動提交 4 張交接單（pump 規則 11）
+bbe691f backlog: 登錄 SA-204（REQ-204 內建工具預設停用）
+25b83b7 docs(sa): 新增 REQ-204（內建工具預設停用、--tools 沿用 CC 語意；修訂 REQ-202 FR-202-01/02）
+81d4bd2 pump 規則 9：qa 報告判定排除 ommd-watch.md（避免監控紀錄 commit 誤關 qa tab）
+6a576aa OMMD-WATCH: ommd 崩潰（stream did not contain valid UTF-8）
+919f446 handoff: TOOLS-PARITY-qa（專用工具對齊 Claude Code 測試，使用者 2026-12-06）
+34f91de backlog: BUILTIN-TOOLS-OFF 參數裁決——沿用 Claude Code --tools
+c5a6ef4 backlog: 登錄 REQ-203（plan mode）與 BUILTIN-TOOLS-OFF；裁決排序
+1c4a408 handoff: BUILTIN-TOOLS-OFF 使用者裁決沿用 --tools
+1c1c8a0 OMMD-WATCH: 00:19 ommd 閒置 9 分鐘，SA-197 零進度逾 70 分鐘
+c5b6870 handoff: BUILTIN-TOOLS-OFF 補 Claude Code --tools 機制
+2b11be7 handoff: 自動提交 3 張交接單（pump 規則 11）
+d3304cb accept: SA-010 ACCEPTANCE FAIL（AC-010-02）→ Redo
+5929d1c docs(sa): 新增 REQ-203（plan mode 差距分析：EnterPlanMode／ExitPlanMode／plan 檔案／審批切換）
 ```
 
-**無 commit，無改動檔案。** 若照交接單「git add -A && commit」執行，只會產生空 commit；已省略（如要求可補一個 `--allow-empty` commit，但不建議）。
+## 改動檔案與原因
 
-## 合併請求
-
-**無需合併。** develop `dd83ca8` 已含 SA-010 全部實作且已部署（deployed.json → `8a95f74`）並經 BOOT-4 probe S8 實測通過。本分支 `SA-010-swe-1081` 可直接關閉。
-
-## 待 lead 裁決 / 澄清
-
-1. 本次派工疑似重複（交接單描述的是 SA-010 合入前的狀態）。若目的是「驗收用的重跑」，請說明要驗證的缺陷；目前程式碼與 REQ-010 對應表如上，無待修項。
-2. Backlog 中 SA-010 仍標 `Redo` 且無 `docs/acceptance/SA-010.md`——SA-010 的 PM 驗收尚未落檔。本單不取代驗收；若需 PM 驗收，請以已部署的 `8a95f74` 執行。
-3. 交接單 Step 6 要求的「改動檔案與原因」：無。
-
-## 已知限制（沿用既有報告）
-
-- 互動路徑（`--continue` 無候選提示、`--resume` 選單、`--resume` pty）未自動化測試（無 pty 框架）；AC-010-01/06/11 互動分支為實作未自動驗證（見 `docs/qa/SA-010.md`）。
-- AC-010-02「非 UUID → exit 2」依 PM 裁決 4 改走名稱路徑（零命中 exit 1），與 REQ 原文不一致，為已裁決偏差。
-- `OMD_HISTORY_BUDGET` 預算為字元/4 估算，非精確 tokenizer。
+**oh-my-moda/docs/requirements/backlog.md**：
+- 解決了與 develop 分支的合併衝突
+- 維持 SA-010 狀態為 **Redo**（原 develop 版為 Deployed），依據 2026-12-06 PM 驗收 FAIL 的裁決
+- 具體來說，SA-010 行由：
+  ```
+  | SA-010 | sa | Session resume | Deployed | Medium | lead (flow line) | 2026-12-05 PM 裁決 Redo（PARITY §9／⚠️ 清單）：--session-id 可建/載但歷史未注入模型（模型回 `None`）；--continue/--resume 旗標不存在；FR 缺歷史注入方式與上限、--continue/--resume 語意；SA-042 維持 Done（範圍僅 --session-id 建立/載入）；2026-12-05 PM 核准 Redo 派工（REQ-010 修訂版，commit f4b7d93），裁決：(1) --continue 維持 cwd 限定、對齊 CC，--continue --all 不納入本 REQ；(2) 歷史注入預算預設 min(context_window×50%, 32000 tokens)，設定鍵 OMMD_HISTORY_BUDGET（環境變數整數，0=不限），不動 settings.json schema；(3) 不釘選首則使用者訊息，截斷沿用 FR-010-09 整組丟棄＋標記；(4) --resume <name> 啟用（REQ-056 已部署）：精確比對、唯一命中載入、零命中 not-found exit 1、多重命中列候選要求改用 ID（exit 2）不猜測；(5) 選擇器不支援搜尋過濾 --resume <terms>，--resume <x> 一律視為 id 或 name；(6) 除錯輸出鍵名沿用 OMMD_DEBUG=1 輸出至 stderr；(7) 會話保留期限／背景資源／多設備共享／儲存位置不納入本 REQ，另立 REQ；(8) --session-id 優先於 --continue 於 stderr 提示，維持 FR-010-10；2026-12-05 lead 覆核：Redo 實作早已落地——commit a1e2793（2026-12-05 16:27）→ 整合 bbd803d → 部署 af1e7ba，現行部署 8a95f74 含之；BOOT-4 probe S8（ommd -c / --resume 載入後注入實測）PASS；swe-1081 複驗 worktree 與 develop 零差異（不製造空 commit），狀態 Redo→Deployed；待 PM 依 ACCEPT-procedure-pm 對 8a95f74 驗收（AC-010-01/06/11 互動分支無自動化測試，見 docs/qa/SA-010.md），PASS 後標 Done；SA-008 驗收 AC-008-04 阻塞於本項，PM 可一併重驗
+  ```
+  變更為：
+  ```
+  | SA-010 | sa | Session resume | Redo | Medium | lead (flow line) | 2026-12-06 PM 驗收（docs/acceptance/SA-010.md，ACCEPTANCE FAIL）：AC-010-02 未通過——`--resume not-a-uuid` 實測（部署 8a95f74）回 `Error: session not found: not-a-uuid`、exit 1，規範（REQ-010 AC-010-02）要求格式錯誤 exit 2；unknown-uuid 分支 exit 1 ✅；AC-010-01/03/04/05/06/09/11/12 全數通過（AC-010-04 以 OMD_HISTORY_BUDGET=1 行為探針＋budget 單元/整合測試實證；AC-010-09 原始碼＋OMD_DEBUG 互證；AC-010-11 pty 實測選單 ID 前綴＋時間＋摘要、選取後載入；AC-010-12 tool 組不切割單測通過）。AC-010-02 缺陷併入 D-022 同窗修復（2026-12-05 裁決）；修復部署後重驗 AC-010-02 全分支，其餘 AC 不重跑（附帶 sanity check AC-010-06/11）即可 Done。SA-008 驗收 AC-008-04 仍阻塞於本項
+  ```
 
 ## 驗證指令與真實輸出
 
 ```
 $ cargo check --workspace
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 35.70s   # exit 0（僅 oh-my-moda-ui unused-dep 警告）
-$ git log --oneline develop..HEAD   # 空
-$ git merge-base --is-ancestor a1e2793 HEAD && echo IN   # IN
+    Checking oh-my-moda-config v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-config)
+    Checking oh-my-moda-model v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-model)
+    Checking oh-my-moda-hooks v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-hooks)
+    Checking oh-my-moda-agent v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-agent)
+    Checking oh-my-moda-cli v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-cli)
+    Checking oh-my-moda-skills v0.1.0 (/home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081/oh-my-moda/crates/oh-my-moda-skills)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.69s
 ```
 
-（`cargo test` 依交接單未執行。）
+（`cargo test` 依交接單禁令未執行。）
+
+## 後續步驟
+
+platform 角色將接手此合併單，執行批次驗證流程：
+1. 收集待驗證的合併單（包括本單）
+2. 開批次工作樹並合併相關分支
+3. 執行完整 build/test
+4. 依各合併單的驗收條件逐項實測
+5. 有失敗則寫 verify-fail 退回給對應的 swe-N 修正
+6. 全部通過則 ff 合入 develop，執行 batch-done.sh 部署

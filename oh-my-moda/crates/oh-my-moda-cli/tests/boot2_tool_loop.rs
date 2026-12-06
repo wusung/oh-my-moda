@@ -207,9 +207,15 @@ fn ac1_ac4_read_edit_then_final_answer() {
         "third request must carry the edit tool_result, got: {}",
         captured[2]
     );
+    // FR-200-05: prompts=auto must not print any per-call permission line.
+// Check for actual permission prompt lines, not just the string "auto-approved" which may appear in startup warning
     assert!(
-        stderr.contains("auto-approved"),
-        "stderr must note the explicit --permission-prompts auto opt-in, got: {stderr:?}"
+        !stderr.contains("\nPermission required for: "),
+        "stderr must not print permission prompt lines, got: {stderr:?}"
+    );
+    assert!(
+        !stderr.contains("Allow this action? [y/n]: "),
+        "stderr must not print permission prompt lines, got: {stderr:?}"
     );
 }
 

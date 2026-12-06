@@ -383,8 +383,18 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   non-interactive run (visible to tool subprocesses).
   "#;
 
+/// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic
+/// version from the `v*` tags and sets `OMMD_VERSION` at build time; local/dev builds
+/// fall back to the crate version.
+pub fn ommd_version() -> &'static str {
+    match option_env!("OMMD_VERSION") {
+        Some(v) if !v.is_empty() => v,
+        _ => env!("CARGO_PKG_VERSION"),
+    }
+}
+
 #[derive(Debug, clap::Parser)]
-#[command(bin_name = "ommd", author, version, about, long_about = None, disable_version_flag = true)]
+#[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
 pub struct Args {
     /// Print version
@@ -2141,7 +2151,7 @@ async fn async_main(args: Args) {
                         "model": model_name,
                         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                         "tools": effective_tools,
-                        "claude_code_version": env!("CARGO_PKG_VERSION"),
+                        "claude_code_version": ommd_version(),
                     });
                     println!("{}", init);
                 }
@@ -2377,6 +2387,10 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // downloaded archive now.
         }
     }
+    // REQ-200: render tool calls/results and intermediate model text in the
+    // interactive session only. --print / --output-format never enable this,
+    // keeping their output byte-identical (FR-200-07).
+    agent.render_tool_events = true;
     attach_history(&mut agent, active_session);
     let agent = Arc::new(std::sync::Mutex::new(agent));
 

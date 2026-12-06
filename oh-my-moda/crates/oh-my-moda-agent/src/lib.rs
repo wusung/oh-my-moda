@@ -8,6 +8,7 @@ pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod session;
+mod tool_render;
 
 pub use agent::Agent;
 pub use loop_::AgenticLoop;
