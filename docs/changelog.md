@@ -1,3 +1,6 @@
+## v0.1.2（2026-12-06，BATCH-20261206-1301，部署 35de844）
+- SA-001: Spinner now respects NO_COLOR and properly erases line with ESC[2K.
+- SA-008: Fixed agent test counting of system prompt when no agent type specified.
 ## v0.1.1（2026-12-06，BATCH-20261206-1248，部署 34f2efa）
 - SA-010: 無（因維持為 Redo 狀態，未實際變更功能）
 - SEMVER-coordinator: ommd --version 現在會顯示 OMMD_VERSION 環境變數值（若設定），否則退回 crate 版本；這允許透過 v* tag 進行精確版本控管
