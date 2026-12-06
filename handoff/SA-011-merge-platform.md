@@ -3,27 +3,20 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-swe-1090
 **Original Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-011-swe-1090.md
 **cargo check last 5 lines:**
-warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
   |
-  = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
-  = note: to use the edition 2024 resolver, specify `workspace.resolver = "3"` in the workspace root's manifest
-  = note: for more details see https://doc.rust-lang.org/cargo/reference/resolver.html#resolver-versions
-warning: unused import: `std::collections::HashMap`
- --> crates/oh-my-moda-agent/src/tool/sendmessage.rs:4:5
   |
-4 | use std::collections::HashMap;
-  |     ^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
 **git log develop..HEAD:**
-c3c0d75 Merge branch 'SEMVER-coordinator' into batch-20261206-1248
-cc76be4 Merge branch 'SA-010-swe-1081' into batch-20261206-1248
-77cc898 platform: Add test and QA reports for D-023
-a10562f platform: Move SA-200 test and QA reports to batch worktree
-202670b Merge branch 'develop' into batch-20261206-1106
+d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
-1. Modified `candidate_settings_paths()` in `crates/oh-my-moda-config/src/settings.rs` to respect the `OMMD_SETTING_SOURCES` environment variable for filtering setting sources (user, project, local).
-2. Updated `main.rs` to accept `--settings` and `--setting-sources` command line arguments and set the corresponding environment variables (`OMMD_SETTINGS_FILE` and `OMMD_SETTING_SOURCES`) before loading settings.
+1. Resolved merge conflict in oh-my-moda/main.rs by combining changes from both branches:
+   - Preserved the new `--settings` and `--setting-sources` arguments from our branch.
+   - Restored the previously removed arguments (`--resume`, `--continue`, `--allowed-tools`, `--disallowed-tools`) from the batch branch.
+   - Added logic to set environment variables `OMMD_SETTINGS_FILE` and `OMMD_SETTING_SOURCES` from the new arguments.
+   - Applied tool allowlist/denylist from settings and command line arguments in the Session command.
+2. No other files were modified.
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）

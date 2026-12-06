@@ -1,13 +1,17 @@
 **Task ID:** SA-016
 **Branch:** SA-016-swe-1092
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-016-swe-1092.md
-**cargo check:** 
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092/handoff/SA-016-swe-1092.md
+**cargo check:**
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
+  |
+9 | markdown = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-  help: consider removing the dependency on `markdown`
-  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.42s
 **git log:** ce5dade SA-016: Implement debug mode with --debug/-d and --debug-file options
 **Changes:**
 - Added `--debug` or `-d` option to enable debug mode (FR-016-01)
