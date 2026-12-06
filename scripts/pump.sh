@@ -42,8 +42,11 @@ while IFS=$'\t' read -r tab label; do
     [ "$idle_s" -ge "${OMMD_TRIAL_IDLE:-600}" ] || continue
     task=$(sed -n 's/^task=//p' "$COORD/.swe-ommd-session" 2>/dev/null)
     mon=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][1].pane_id // empty' <<<"$panes")
-    [ -n "$mon" ] && push "ommd-trial-record-$task" 3600 "$mon" "推進器：swe-ommd 試跑 ${task:-?} 已停（ommd 閒置 $((idle_s/60)) 分鐘）。試跑成果不進系統，只記錄：請在 $ROOT/docs/bootstrap/ommd-watch.md 追加一節「試跑 ${task:-?}」——ommd 做到哪一步、有沒有 commit（git -C $ROOT-wt/${task:-?} log --oneline develop..HEAD）、cargo check 結果、卡住或出錯的地方與畫面證據；發現的 ommd 缺陷依 OMMD-WATCH 交 pm／lead。$NS"
-    [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器：swe-ommd 試跑 ${task:-?} 已停（閒置 $((idle_s/60)) 分鐘）。swe-ommd 只是拿工作試跑 ommd，成果不進系統（不交合併單、不算進度、任務仍由 swe-N 負責）。請挑一個任務給它試跑（可以是 swe-N 正在做或已完成的任務）：git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop → bash $ROOT/scripts/swe-ommd-start.sh $ROOT-wt/<TaskID>-swe-ommd auto → 寫 $HANDOFF_DIR/<TaskID>-swe-ommd.md（註明「試跑：做到哪算哪，只改 worktree、cargo check、commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform」）→ herdr pane send-text <pane> \"請執行 <交接單>\" && herdr pane send-keys <pane> enter。$NS"
+    if [ -n "$mon" ]; then
+      push "ommd-trial-idle-$task" 1800 "$mon" "推進器：swe-ommd 的 ommd 已閒置 $((idle_s/60)) 分鐘（試跑 ${task:-?}）。請依 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」：記錄本次結果 → 有新版就換版後同一任務再跑一次 → 沒有新版就派下一個試跑任務（成果不進系統）。$NS"
+    else
+      [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器：swe-ommd 試跑 ${task:-?} 已停（閒置 $((idle_s/60)) 分鐘），swe-ommd tab 沒有監控 pane。請派下一個試跑任務（成果不進系統）：步驟見 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」3。$NS"
+    fi
     continue
   fi
   IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
