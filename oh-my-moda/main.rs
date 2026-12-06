@@ -8,6 +8,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio;
 use uuid::Uuid;
 
@@ -26,7 +27,7 @@ struct Args {
     #[arg(long)]
     continue_: Option<String>,
 
-/// Enable debug mode
+    /// Enable debug mode
     #[arg(long, short = 'd')]
     debug: Option<std::ffi::OsString>,
 
@@ -192,28 +193,14 @@ async fn main() {
                     }
                 }
                 SessionCommands::Attach { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    if let Err(e) = session_manager.attach_session(&session_id) {
+                    if let Err(e) = session_manager.attach_session(&id) {
                         eprintln!("Failed to attach to session: {}", e);
                     } else {
                         println!("Attached to session {}", id);
                     }
                 }
                 SessionCommands::Logs { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    match session_manager.get_session_logs(&session_id) {
+                    match session_manager.get_session_logs(&id) {
                         Ok(logs) => {
                             println!("{}", logs);
                         }
@@ -223,69 +210,52 @@ async fn main() {
                     }
                 }
                 SessionCommands::Stop { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    if let Err(e) = session_manager.stop_session(&session_id) {
+                    if let Err(e) = session_manager.stop_session(&id) {
                         eprintln!("Failed to stop session: {}", e);
                     } else {
                         println!("Stopped session {}", id);
                     }
                 }
                 SessionCommands::Kill { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    if let Err(e) = session_manager.kill_session(&session_id) {
+                    if let Err(e) = session_manager.kill_session(&id) {
                         eprintln!("Failed to kill session: {}", e);
                     } else {
                         println!("Killed session {}", id);
                     }
                 }
                 SessionCommands::Rm { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    if let Err(e) = session_manager.remove_session(&session_id) {
+                    if let Err(e) = session_manager.remove_session(&id) {
                         eprintln!("Failed to remove session: {}", e);
                     } else {
                         println!("Removed session {}", id);
                     }
                 }
-                SessionCommands::Respawn => {
-                    match session_manager.respawn_all_sessions() {
-                        Ok(count) => {
-                            println!("Respawned {} sessions", count);
+                SessionCommands::Respawn { id, all } => {
+                    if all {
+                        match session_manager.respawn_all_sessions() {
+                            Ok(count) => {
+                                println!("Respawned {} sessions", count);
+                            }
+                            Err(e) => {
+                                eprintln!("Failed to respawn sessions: {}", e);
+                            }
                         }
-                        Err(e) => {
-                            eprintln!("Failed to respawn sessions: {}", e);
+                    } else if let Some(session_id) = id {
+                        if let Err(e) = session_manager.respawn_session(&session_id) {
+                            eprintln!("Failed to respawn session: {}", e);
+                        } else {
+                            println!("Respawned session {}", session_id);
                         }
-                    }
-                }
-                SessionCommands::RespawnOne { id } => {
-                    let session_id = match uuid::Uuid::parse_str(&id) {
-                        Ok(uuid) => uuid,
-                        Err(_) => {
-                            eprintln!("Invalid UUID format: {}", id);
-                            return;
-                        }
-                    };
-                    if let Err(e) = session_manager.respawn_session(&session_id) {
-                        eprintln!("Failed to respawn session: {}", e);
                     } else {
-                        println!("Respawned session {}", id);
+                        // If neither id nor all is specified, respawn all stopped sessions (default behavior)
+                        match session_manager.respawn_all_sessions() {
+                            Ok(count) => {
+                                println!("Respawned {} sessions", count);
+                            }
+                            Err(e) => {
+                                eprintln!("Failed to respawn sessions: {}", e);
+                            }
+                        }
                     }
                 }
             }
