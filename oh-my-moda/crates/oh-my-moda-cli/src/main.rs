@@ -2221,23 +2221,37 @@ async fn async_main(args: Args) {
                 // Handle --replay-user-messages for non-interactive mode
                 let mut stdin_input = String::new();
                 let mut stdin_consumed = false;
-                if args.replay_user_messages {
-                    // Read all from stdin and replay to stdout
+
+                // If we have a prompt from args, we don't need to read stdin for the prompt text
+                let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+                if args.replay_user_messages && !has_prompt_from_args {
+                    // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        eprintln!("DEBUG: read stdin for both: '{:?}'", stdin_input);
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
+                    }
+                } else if args.replay_user_messages {
+                    // We only need to read stdin for replay (prompt comes from args)
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        eprintln!("DEBUG: read stdin for replay: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }
                 }
+
                 let prompt_text: String = {
                     let joined = args.prompt.join(" ").trim().to_string();
                     if !joined.is_empty() {
                         joined
                     } else if !io::stdin().is_terminal() && !stdin_consumed {
+                        // Need to read stdin for prompt text (we didn't read it for replay above)
                         let mut buf = String::new();
                         let _ = io::stdin().read_to_string(&mut buf);
                         buf.trim().to_string()
                     } else if !io::stdin().is_terminal() && stdin_consumed {
-                        // Use the stdin we already read for replay
+                        // Use the stdin we already read (either for replay or for both)
                         stdin_input.trim().to_string()
                     } else {
                         String::new()
@@ -2396,13 +2410,26 @@ async fn async_main(args: Args) {
                 // Handle --replay-user-messages for non-interactive mode
                 let mut stdin_input = String::new();
                 let mut stdin_consumed = false;
-                if args.replay_user_messages {
-                    // Read all from stdin and replay to stdout
+
+                // If we have a prompt from args, we don't need to read stdin for the prompt text
+                let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+                if args.replay_user_messages && !has_prompt_from_args {
+                    // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        eprintln!("DEBUG: read stdin for both: '{:?}'", stdin_input);
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
+                    }
+                } else if args.replay_user_messages {
+                    // We only need to read stdin for replay (prompt comes from args)
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        eprintln!("DEBUG: read stdin for replay: '{:?}'", stdin_input);
                         print!("{}", stdin_input);
                         stdin_consumed = true;
                     }
                 }
+
                 let initial_prompt: Option<String> = {
                     let joined = args.prompt.join(" ");
                     let trimmed = joined.trim();
