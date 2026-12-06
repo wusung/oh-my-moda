@@ -728,6 +728,102 @@ fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Setting
     }
 }
 
+fn register_effective_tools(
+    agent: &mut Agent,
+    effective_tools: &[String],
+    settings: &Settings,
+    mcp_config: &McpConfig,
+    strict_mcp_config: bool,
+    restricted: bool,
+) {
+    for tool_name in effective_tools {
+        match tool_name.as_str() {
+            "bash" => {
+                if !restricted {
+                    agent.register_tool(BashTool::new());
+                }
+            }
+            "read" => {
+                if !restricted {
+                    agent.register_tool(ReadTool::new());
+                }
+            }
+            "write" => {
+                if !restricted {
+                    agent.register_tool(WriteTool::new());
+                }
+            }
+            "edit" => {
+                if !restricted {
+                    agent.register_tool(EditTool::new());
+                }
+            }
+            "fs" => {
+                if !restricted {
+                    agent.register_tool(FsTool::new());
+                }
+            }
+            "glob" => {
+                if !restricted {
+                    agent.register_tool(GlobTool::new());
+                }
+            }
+            "grep" => {
+                if !restricted {
+                    agent.register_tool(GrepTool::new());
+                }
+            }
+            "webfetch" => {
+                if !restricted {
+                    agent.register_tool(WebFetchTool::new());
+                }
+            }
+            "agent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::AgentTool::new());
+                }
+            }
+            "memory" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::MemoryTool::from_env());
+                }
+            }
+            "mcp" => {
+                // Always register McpTool, but pass the restricted flag to its constructor
+                agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
+                        Arc::new(settings.clone()),
+                        mcp_config.clone(),
+                        strict_mcp_config,
+                        restricted,
+                    ));
+            }
+            "create_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::CreateSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "get_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::GetSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "list_subagents" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::ListSubagentsTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "terminate_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::TerminateSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            _ => {
+                // Unknown tool - ignore
+            }
+        }
+    }
+}
+
 /// FR-056-04: resolve the final remote-control session name.
 /// Precedence: (1) explicit `--remote-control NAME` (non "default"), (2) `--name`,
 /// (3) `remote_control_session_name_prefix` + caller-generated `suffix`, (4) "default".
@@ -2089,28 +2185,7 @@ async fn async_main(args: Args) {
             let mut agent = Agent::new(model, settings.clone());
             // Register tools based on effective tools configuration
             let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
-            for tool_name in effective_tools {
-                let tool_name = tool_name.to_lowercase();
-                if tool_name == "bash" {
-                    agent.register_tool(BashTool::new());
-                } else if tool_name == "read" {
-                    agent.register_tool(ReadTool::new());
-                } else if tool_name == "write" {
-                    agent.register_tool(WriteTool::new());
-                } else if tool_name == "edit" {
-                    agent.register_tool(EditTool::new());
-                } else if tool_name == "fs" {
-                    agent.register_tool(FsTool::new());
-                } else if tool_name == "glob" {
-                    agent.register_tool(GlobTool::new());
-                } else if tool_name == "grep" {
-                    agent.register_tool(GrepTool::new());
-                } else if tool_name == "webfetch" {
-                    agent.register_tool(WebFetchTool::new());
-                } else {
-                    // Unknown tool - ignore (validation happened earlier)
-                }
-            }
+            register_effective_tools(&mut agent, &effective_tools, &settings, &mcp_config, args.strict_mcp_config, args.restricted);
 
             // Handle plugin subcommands
             match plugin_cmd {
@@ -4679,28 +4754,10 @@ let is_match = loaded_plugin_set.skills.iter().any(|skill| {
                 let mut print_agent = Agent::new(print_model, print_settings.clone());
                 // Register tools based on effective tools configuration
                 let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
-                for tool_name in &effective_tools {
-                    let tool_name = tool_name.to_lowercase();
-                    if tool_name == "bash" {
-                        print_agent.register_tool(BashTool::new());
-                    } else if tool_name == "read" {
-                        print_agent.register_tool(ReadTool::new());
-                    } else if tool_name == "write" {
-                        print_agent.register_tool(WriteTool::new());
-                    } else if tool_name == "edit" {
-                        print_agent.register_tool(EditTool::new());
-                    } else if tool_name == "fs" {
-                        print_agent.register_tool(FsTool::new());
-                    } else if tool_name == "glob" {
-                        print_agent.register_tool(GlobTool::new());
-                    } else if tool_name == "grep" {
-                        print_agent.register_tool(GrepTool::new());
-                    } else if tool_name == "webfetch" {
-                        print_agent.register_tool(WebFetchTool::new());
-                    } else {
-                        // Unknown tool - ignore (validation happened earlier)
-                    }
-                }
+                // Resolve MCP config for print mode
+                let mcp_config = resolve_mcp_config(&args);
+                let strict_mcp_config = args.strict_mcp_config;
+                register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
                 attach_history(&mut print_agent, active_session);
                 if output_format != "text" {
                     let stats_sink = std::sync::Arc::clone(&stats);
