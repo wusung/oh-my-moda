@@ -353,7 +353,8 @@ function drawTodo(D, pipe) {
     const s = el('span'); if (who) s.append(el('span', who, 'who'), '　'); s.append(detail); d.append(s); li.append(d); ul.append(li); };
   const ig = pipe['最近整合'];
   if (ig?.value === 'FAIL') add('stop', '整合失敗（目前的 develop）', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
-  D.merges.filter((m) => m.state === 'fail').forEach((m) => add('stop', `${m.task} 批次驗證失敗`, 'swe／lead', m.detail));
+  D.merges.filter((m) => m.state === 'fail').forEach((m) => { const fx = D.roles.find((r) => /^swe-\d/.test(r.role) && r.task === m.task);
+    add('stop', `${m.task} 批次驗證失敗`, fx ? fx.role + ' 修正中' : '推進器開 dev-N', m.detail); });
   D.roles.filter((r) => r.status === 'blocked').forEach((r) => add('stop', `${r.role} 停在確認對話框`, 'coordinator', `pane ${r.pane}，需要人查看`));
   D.roles.filter((r) => r.role === 'swe-ommd' && r.runner !== 'ommd').forEach((r) => add('', 'swe-ommd 目前跑的是 ' + r.runner + '，不是 ommd', 'lead', `pane ${r.pane}，任務 ${r.task || '無'}`));
   D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === 'unknown').forEach((r) => add('', `${r.role} 閒置且找不到交接單`, 'lead', r.detail));
