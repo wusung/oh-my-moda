@@ -2,7 +2,7 @@
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-058-no-chrome.md：--no-chrome 選項用於關閉 Claude Code 在 Chrome 模式下的運行，即不在 Chrome 瀏覽器中打開介面。
+**Scope:** 實作 REQ-058-no-chrome.md：No chrome 功能。
 **Acceptance Criteria:** 參考 REQ-058 檔案內容逐項驗收。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-ommd/oh-my-moda
 **Steps:**
