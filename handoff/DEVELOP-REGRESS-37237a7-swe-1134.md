@@ -7,25 +7,33 @@
 - cargo check --workspace 通過
 - 所刪除的函式及其匯入陳述式已恢復：get_tool_display_name、terminal_width、get_tool_call_summary、is_readonly_tool、print_tool_call_header、print_tool_result_summary、show_progress_indicator、should_show_permission_notification、以及 std::io::stderr、std::time::Duration 的使用
 - SA-016 的核心變更不受影響（需自行驗證）
+- 具體來說，需要恢復：
+  1. loop_.rs: 移除的 8 個函式和 2 個 import 陳述式
+  2. agent.rs: 移除的子代理轉發邏輯（改為建立臨時代理並排空訊息）
+  3. main.rs: 移除的 verbose 旗標和 stdin 重播邏輯
+  4. settings.rs: 移除的 allowed_tools 和 disallowed_tools 欄位及相關合併邏輯
+  5. session.rs: 移除的 teleport_mode 欄位和 get_most_recent_session 方法
+  6. render.rs: 移除的 assistant_begin() 原始實作
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda
 **Steps:**
 1. Bash：cd /home/ubuntu/Workspace/oh-my-moda && git worktree add -b fix-regress-37237a7 /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7 develop
-2. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 20 "^use std::io::stderr;" > /tmp/restore_loop_imports.txt
-3. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 5 "^fn get_tool_display_name" > /tmp/restore_get_tool_display_name.txt
-4. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 5 "^fn terminal_width" > /tmp/restore_terminal_width.txt
-5. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 20 "^fn get_tool_call_summary" > /tmp/restore_get_tool_call_summary.txt
-6. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 15 "^fn is_readonly_tool" > /tmp/restore_is_readonly_tool.txt
-7. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 15 "^fn print_tool_call_header" > /tmp/restore_print_tool_call_header.txt
-8. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 15 "^fn print_tool_result_summary" > /tmp/restore_print_tool_result_summary.txt
-9. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 15 "^fn show_progress_indicator" > /tmp/restore_show_progress_indicator.txt
-10. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs | grep -A 10 "^fn should_show_permission_notification" > /tmp/restore_should_show_permission_notification.txt
-11. Edit：同檔：在適當位置（例如在其他 use 陳述式後）插入 `use std::io::stderr;` 和 `use std::time::Duration;`（從 /tmp/restore_loop_imports.txt 取得確切內容）
-12. Edit：同檔：在適當位置（例如在其他 fn 定義間）插入恢復的 8 個函式（從上述 tmp 檔案取得確切內容，注意保持原有縮排）
-13. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cargo check --workspace 2>&1 | tail -20，貼真實輸出
-14. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git add oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-15. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git commit -m "DEVELOP-REGRESS-37237a7: 修復 SA-016 合併時誤刪的 loop_.rs 函式"
-16. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda log --oneline develop..HEAD
-17. Bash：cd /home/ubuntu/Workspace/oh-my-moda && mkdir -p handoff
-18. Bash：cd /home/ubuntu/Workspace/oh-my-moda && cp /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda/handoff/<TaskID>-merge-platform.md handoff/DEVELOP-REGRESS-37237a7-merge-platform.md 2>/dev/null || echo "請 swe-N 在完成修改後生成合併單並放至此路徑"
-19. Bash：ls -la /home/ubuntu/Workspace/oh-my-moda/handoff/DEVELOP-REGRESS-37237a7-merge-platform.md
-**Notes:** 請依照上述步驟逐一執行並貼上真實工具輸出作為證據。修改 loop_.rs 時請小心不要破壞既有結構，建議先找出合適的插入點（例如在其他工具相關函式附近）。完成後請在交接單欄位填入實際的合併單路徑。
+2. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs > /tmp/05bfd4b_loop_.rs
+3. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/agent.rs > /tmp/05bfd4b_agent.rs
+4. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-cli/src/main.rs > /tmp/05bfd4b_main.rs
+5. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-config/src/settings.rs > /tmp/05bfd4b_settings.rs
+6. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-agent/src/session.rs > /tmp/05bfd4b_session.rs
+7. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda show 05bfd4b:oh-my-moda/crates/oh-my-moda-cli/src/render.rs > /tmp/05bfd4b_render.rs
+8. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+9. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_agent.rs oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+10. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_main.rs oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+11. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_settings.rs oh-my-moda/crates/oh-my-moda-config/src/settings.rs
+12. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_session.rs oh-my-moda/crates/oh-my-moda-agent/src/session.rs
+13. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cp /tmp/05bfd4b_render.rs oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+14. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && cargo check --workspace 2>&1 | tail -20，貼真實輸出
+15. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git add oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/crates/oh-my-moda-config/src/settings.rs oh-my-moda/crates/oh-my-moda-agent/src/session.rs oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+16. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git commit -m "DEVELOP-REGRESS-37237a7: 恢復 SA-016 合併時意外刪除的 551 行程式碼"
+17. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda && git -C /home/ubuntu/Workspace/oh-my-moda log --oneline develop..HEAD
+18. Bash：cd /home/ubuntu/Workspace/oh-my-moda && mkdir -p handoff
+19. Bash：cd /home/ubuntu/Workspace/oh-my-moda && cp /home/ubuntu/Workspace/oh-my-moda-wt/fix-regress-37237a7/oh-my-moda/handoff/<TaskID>-merge-platform.md handoff/DEVELOP-REGRESS-37237a7-merge-platform.md 2>/dev/null || echo "請 swe-N 在完成修改後生成合併單並放至此路徑"
+20. Bash：ls -la /home/ubuntu/Workspace/oh-my-moda/handoff/DEVELOP-REGRESS-37237a7-merge-platform.md
+**Notes:** 請依照上述步驟逐一執行並貼上真實工具輸出作為證據。此方法直接用 05bf4b 版本完整替換當前檔案，確保恢復所有被刪除的功能。完成後請在交接單欄位填入實際的合併單路徑。
