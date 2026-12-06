@@ -134,13 +134,16 @@ fi
 [ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
 f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
 [ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
-for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-48 hours'); do
+for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt "$(date -d '-48 hours' +%FT%T)"); do
   push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done
 # 3c triage（使用者 2026-12-06）：交給 triage 的單（*-triage.md）Reply 區仍空白 → 推 triage 依 TRIAGE-procedure.md 處理
 #    含 coordinator 轉交段「## 轉交 triage」的 *-lead.md 一併處理；Reply 區只算到下一個 ## 標題（其後的補充段不算回覆）
-for f in $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' -newermt '-72 hours'; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u); do
-  awk '/^## Reply/{r=1;next} /^## /{r=0} r&&NF{c++} END{exit !(c>0)}' "$f" && continue
+#    Reply 須含交接單絕對路徑（$HANDOFF_DIR/…）或「**不需修：**」；只寫 N/A／交 PM／交 lead 視為未處理（2026-12-06 05bfd4b 兩單只請 PM 登錄、無人修）
+#    DEVELOP-TEST-fail／INTEGRATE-fail 各只看最新一張（舊 hash 已被後續 develop 取代）
+latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
+for f in $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; latest 'DEVELOP-TEST-fail-*-triage.md'; latest 'INTEGRATE-fail-*.md'; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u); do
+  awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$f" && continue
   push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
 done
 
