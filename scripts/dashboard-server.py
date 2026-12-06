@@ -5,8 +5,8 @@ GET /        → scripts/dashboard.html.tmpl（頁面以 EventSource 連 /events
 GET /events  → text/event-stream；連上先送目前資料，之後內容有變才送 `event: data`，每 15 秒送註解行保持連線
 收集：scripts/dashboard-data.sh（唯讀：herdr 狀態、git、handoff、backlog、patrol.log）。
   patrol.log／handoff／git refs／deployed.json 有變動 → 立即收集；否則每 REFRESH 秒收集一次（herdr 狀態沒有檔案事件）。
-只聽 127.0.0.1。只用標準函式庫。
-用法：uv run --no-project python scripts/dashboard-server.py [--port 8765] [--refresh 10]
+預設聽 0.0.0.0（使用者 2026-12-06：「用 0.0.0.0」；內容只有流程狀態，不含憑證），--host 127.0.0.1 可限本機。只用標準函式庫。
+用法：uv run --no-project python scripts/dashboard-server.py [--host 0.0.0.0] [--port 8765] [--refresh 10]
 """
 import argparse, hashlib, json, os, queue, subprocess, tempfile, threading, time
 from datetime import datetime
@@ -116,13 +116,14 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="0.0.0.0")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--refresh", type=int, default=10)
     a = ap.parse_args()
     threading.Thread(target=collector, args=(a.refresh,), daemon=True).start()
-    srv = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
+    srv = ThreadingHTTPServer((a.host, a.port), Handler)
     srv.daemon_threads = True
-    print(f"dashboard http://127.0.0.1:{a.port}/", flush=True)
+    print(f"dashboard http://{a.host}:{a.port}/", flush=True)
     srv.serve_forever()
 
 
