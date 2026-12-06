@@ -78,6 +78,28 @@ body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 48px; color: var(--ink); 
   .stn .n { font-size: 22px; }
 }
 
+/* 清單面板：點站或 backlog 長條展開 */
+.stn { cursor: pointer; border-radius: 6px; }
+.stn:hover h2 { text-decoration: underline; text-underline-offset: 3px; }
+.stn[aria-expanded="true"] .lamp { outline: 3px solid var(--ink); outline-offset: 3px; }
+.stn[aria-expanded="true"] h2 { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.hint { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; }
+.detail { background: var(--paper); border: 1px solid var(--rule); border-top: 4px solid var(--track); margin-top: 12px; padding: 16px 18px; }
+.detail.stop { border-top-color: var(--stop); } .detail.caution { border-top-color: var(--caution); } .detail.go { border-top-color: var(--go); }
+.detail header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.detail h4 { font: 600 18px/1.2 var(--cond); margin: 0; }
+.detail .sub { font-size: 13px; color: var(--ink-2); }
+.detail .close { margin-left: auto; font: 500 13.5px/1 var(--cond); background: transparent; color: var(--ink-2); border: 1px solid var(--rule); border-radius: 6px; padding: 6px 10px; cursor: pointer; }
+.detail .box { max-height: 420px; overflow: auto; }
+.list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.list th { position: sticky; top: 0; background: var(--paper); font: 500 12.5px/1 var(--cond); color: var(--ink-2); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
+.list td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
+.list td.id { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
+.list td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list .empty { color: var(--ink-2); padding: 12px 10px; }
+.bars .k, .bars .t, .bars .v { cursor: pointer; }
+.bars .k:hover { text-decoration: underline; }
+
 /* 兩欄：要處理的事＋各 tab */
 .deck { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; margin-top: 40px; }
 @media (max-width: 980px) { .deck { grid-template-columns: 1fr; } }
@@ -139,6 +161,8 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 <p class="verdict" id="verdict">正在等第一筆資料…</p>
 
 <section class="line" id="line" aria-label="出版線各站狀態"></section>
+<p class="hint" id="hint">點任一站（或下方 Backlog 長條）看該站的清單。</p>
+<section class="detail" id="detail" hidden aria-live="polite"></section>
 
 <div class="deck">
   <section aria-labelledby="todo-h">
@@ -219,6 +243,10 @@ function drawLine(D, pipe) {
   const box = $('line'); box.replaceChildren();
   stations(D, pipe).forEach((s) => {
     const st = el('div', null, 'stn ' + s.lamp);
+    st.dataset.key = s.name; st.tabIndex = 0; st.setAttribute('role', 'button'); st.setAttribute('aria-controls', 'detail');
+    st.setAttribute('aria-label', s.name + ' 清單');
+    st.addEventListener('click', () => select(s.name));
+    st.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(s.name); } });
     const tr = el('div', null, 'trains');
     s.trains.slice(0, 6).forEach((t) => tr.append(el('span', t.id, 'train ' + t.c)));
     if (s.trains.length > 6) tr.append(el('span', '+' + (s.trains.length - 6), 'train more'));
@@ -229,6 +257,58 @@ function drawLine(D, pipe) {
     box.append(st);
   });
 }
+
+/* ---------- 清單面板 ---------- */
+let SEL = null;
+const tbl = (cols, rows, empty) => {
+  if (!rows.length) return el('p', empty || '目前沒有項目。', 'empty');
+  const t = el('table', null, 'list'), h = t.createTHead().insertRow();
+  cols.forEach(([label]) => h.append(el('th', label)));
+  const b = t.createTBody();
+  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
+  return t;
+};
+const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];
+function listFor(key, D, pipe) {
+  const items = D.backlog_items || [];
+  const byStatus = (s) => items.filter((r) => r.status === s);
+  if (key.startsWith('bl:')) { const s = key.slice(3), rows = byStatus(s);
+    return { title: `Backlog：${s}`, sub: `${rows.length} 項，依 backlog.md 順序（PM 排序）`, lamp: s === 'Redo' ? 'stop' : s === 'Done' ? 'go' : '', body: tbl(BLCOLS, rows) }; }
+  const swe = D.roles.filter((r) => /^swe-/.test(r.role));
+  const mopen = D.merges.filter((m) => m.state !== 'done');
+  const MCOLS = [['任務', 'task', 'id'], ['狀態', 'state'], ['已等（分）', (r) => (+r.age_min).toLocaleString(), 'num'], ['說明', 'detail']];
+  switch (key) {
+    case 'Backlog': { const rows = byStatus('Pending'); return { title: 'Backlog：待派工', sub: `Pending ${rows.length} 項，依 PM 排序；lead 從最上面開始派`, body: tbl(BLCOLS, rows) }; }
+    case '開發': return { title: '開發：各 swe 手上的任務', sub: `${swe.length} 個 swe tab；階段由 swe_facts 核對`,
+      body: tbl([['tab', 'role', 'id'], ['任務', (r) => r.task && r.task !== '?' ? r.task : '—', 'id'], ['階段', 'stage'], ['狀態', 'status'], ['說明', 'detail']], swe) };
+    case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
+    case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
+      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 合併後一次 build／test`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
+    case 'develop': { const rows = D.dev_commits || [];
+      return { title: 'develop：還沒進 main 的 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+    case '整合': { const rows = D.events.filter((e) => e.tag === 'integrate' || e.tag === 'batch');
+      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(11), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, '最近 40 筆事件裡沒有整合紀錄。') }; }
+    case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
+      const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
+      return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+    case '驗收': { const rows = byStatus('Deployed');
+      return { title: '驗收：已部署、待 PM 驗收', sub: `${rows.length} 項；PM 依 REQ 驗收條件實測後標 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
+  }
+  return null;
+}
+function drawDetail(D, pipe) {
+  const box = $('detail');
+  document.querySelectorAll('.stn').forEach((s) => s.setAttribute('aria-expanded', String(s.dataset.key === SEL)));
+  const L = SEL && listFor(SEL, D, pipe);
+  if (!L) { box.hidden = true; $('hint').hidden = false; return; }
+  $('hint').hidden = true; box.hidden = false; box.className = 'detail ' + (L.lamp || '');
+  const hd = el('header'); const x = el('button', '收起', 'close'); x.type = 'button';
+  x.addEventListener('click', () => { SEL = null; drawDetail(D, pipe); });
+  hd.append(el('h4', L.title), el('span', L.sub, 'sub'), x);
+  const bx = el('div', null, 'box'); bx.append(L.body);
+  box.replaceChildren(hd, bx);
+}
+function select(key) { SEL = SEL === key ? null : key; if (LAST) drawDetail(LAST.D, LAST.pipe); }
 
 /* ---------- 一句話現況 ---------- */
 function verdict(D, pipe) {
@@ -357,7 +437,10 @@ function drawBacklog(D) {
   const box = $('backlog'); box.replaceChildren();
   const c = (s) => s === 'Done' ? 'go' : s === 'Redo' ? 'stop' : s === 'Deployed' ? 'caution' : '';
   rows.forEach((r) => { const t = el('div', null, 't'); const f = el('div', null, 'f ' + c(r.status)); f.style.width = (r.count / max * 100) + '%'; t.append(f);
-    box.append(el('div', r.status, 'k'), t, el('div', String(r.count), 'v')); });
+    const k = el('div', r.status, 'k'), v = el('div', String(r.count), 'v');
+    [k, t, v].forEach((n) => n.addEventListener('click', () => { SEL = 'bl:' + r.status; drawDetail(LAST.D, LAST.pipe); $('detail').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); }));
+    k.tabIndex = 0; k.setAttribute('role', 'button'); k.addEventListener('keydown', (e) => { if (e.key === 'Enter') k.click(); });
+    box.append(k, t, v); });
 }
 function drawEvents(D) {
   const ul = $('events'); ul.replaceChildren();
@@ -369,7 +452,7 @@ function drawEvents(D) {
 function render(D) {
   const pipe = Object.fromEntries(D.pipeline.map((r) => [r.key, r]));
   LAST = { D, pipe };
-  verdict(D, pipe); drawLine(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D);
+  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D);
   $('src').textContent = '資料收集於 ' + D.generated + '，來源：herdr、git、handoff/、backlog.md、patrol.log（scripts/dashboard-data.sh）。內容有變動時由伺服器即時推送。';
 }
 

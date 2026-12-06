@@ -40,7 +40,7 @@ bo=$(batch_open); bo=${bo:+$(basename "$bo" -platform.md)}
 lastb=$(ls -t $ROOT/docs/batches/*.md 2>/dev/null | head -1); lastb=${lastb:+$(basename "$lastb" .md)}
 ig=$(rg '\[integrate\]' "$LOG" | tail -1)
 {
-  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(.version // "")　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
   jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
@@ -56,4 +56,16 @@ rg -oP '^\|[^|]*\|[^|]*\|[^|]*\|\s*\K(Pending-Impact|Pending|In Progress|Deploye
 tail -40 "$LOG" | tac | while IFS= read -r l; do
   jq -nc --arg t "${l:0:19}" --arg g "$(sed -nE 's/^[^[]*\[([^]]+)\].*/\1/p' <<<"$l")" --arg m "$(sed -E 's/^[^]]*\] //' <<<"$l" | cut -c1-220)" '{time:$t,tag:$g,message:$m}'
 done | emit events
+# 6 backlog 逐項（依檔案順序＝PM 排序）：ID、來源、項目、狀態、優先度（使用者 2026-12-06：「dashboard 要提供清單」）
+rg '^\|' "$BACKLOG" | jq -Rc 'split("|") | map(gsub("^\\s+|\\s+$"; "")) as $c
+  | select(($c[4] // "") | test("^(Pending-Impact|Pending|In Progress|Deployed|Verified|Done|Redo|Deferred|Superseded)$"))
+  | {id:$c[1], source:$c[2], item:($c[3][0:120]), status:$c[4], priority:($c[5] // "")}' | emit backlog_items
+
+# 7 develop 領先 main 的 commit（最多 40 筆）
+git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:%M' main..develop | head -40 \
+  | jq -Rc 'split("\t") | {hash:.[0], time:.[1], subject:(.[2][0:140])}' | emit dev_commits
+
+# 8 進行中批次所含的任務（批次交接單列出的合併單）
+if [ -n "$bo" ]; then rg -o '[A-Za-z0-9_-]+-merge-platform\.md' "$HANDOFF_DIR/$bo-platform.md" | sed 's/-merge-platform\.md$//' | sort -u \
+  | jq -Rc --arg b "$bo" '{batch:$b, task:.}'; fi | emit batch_tasks
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"
