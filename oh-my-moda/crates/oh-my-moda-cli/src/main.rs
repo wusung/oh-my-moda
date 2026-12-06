@@ -2205,11 +2205,16 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
-    let mut current_model = args
-        .model
-        .clone()
-        .unwrap_or_else(|| settings.model_name());
-    let initial_model = std::sync::Arc::new(build_model(&settings, args.model.as_deref()));
+    let model_name = if let Some(model) = args.model.clone() {
+        model
+    } else {
+        // Use "moda" as the explicit default for ommd when no model is specified via --model
+        // This avoids falling back to ANTHROPIC_* variables which may be set in the environment
+        // (e.g., from the Claude Code session powering this tool)
+        "moda".to_string()
+    };
+    let mut current_model = model_name.clone();
+    let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone());
     // Register basic tools unless in restricted mode
     if !args.restricted {
