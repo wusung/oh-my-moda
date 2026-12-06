@@ -1,8 +1,10 @@
+# 任務交接單：SA-060（Ultrareview）→ swe-ommd 試跑
+
 **Task ID:** SA-060
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-060-ultrareview.md：Ultrareview 功能。
+**Scope:** 實作 REQ-060-ultrareview.md：ultrareview 命令用於執行雲端託管的多代理程式碼審查，針對當前分支（或 PR 編號 / 基礎分支）並印出審查結果。
 **Acceptance Criteria:** 參考 REQ-060 檔案內容逐項驗收。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-060-swe-ommd/oh-my-moda
 **Steps:**
