@@ -7,17 +7,19 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
 **git log develop..HEAD:**
+167560b SA-011: Fix merge conflict by restoring debug mode output and adding settings argument handling
+3719a14 SA-011: Resolve merge conflict by aligning with develop branch
 8e38be5 SA-011: Processed handoff - verified --settings and --setting-sources implementation
 f2b3481 SA-011: Resolve merge conflict in main.rs by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 fabed19 SA-011: Fix --settings and --setting-sources command line arguments implementation
 1161a56 SA-011: Resolve merge conflict by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
-1. Fixed merge conflict in main.rs by reordering fields in Args struct to match develop branch:
-   - Changed order from: resume, continue_, debug, debug_file, allowed_tools, disallowed_tools, settings, setting_sources, teleport
-   - (Previously had settings and setting_sources before debug fields)
+1. Fixed merge conflict in main.rs by restoring debug mode output that was accidentally removed during conflict resolution:
+   - Added back debug mode handling code that shows "Debug mode: enabled/disabled" and related filter/file information
+   - Moved the debug mode handling code before the settings argument handling code
 2. In cli/main.rs, added missing settings and setting_sources fields to Args struct and corresponding environment variable setting code:
    - Added fields: settings: Option<std::path::PathBuf>, setting_sources: Option<String>
    - Added code to set OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables
