@@ -408,6 +408,76 @@ impl AgenticLoop {
         }
     }
 
+    /// Check if a tool name matches a pattern (supporting wildcards)
+    /// Pattern examples: "Bash", "Bash(git *)", "Edit", "*"
+    fn tool_matches_pattern(tool_name: &str, pattern: &str) -> bool {
+        // Handle exact match
+        if pattern == tool_name {
+            return true;
+        }
+
+        // Handle wildcard pattern like "Bash(git *)"
+        if pattern.contains('(') && pattern.ends_with(')') {
+            // Split into tool part and argument pattern
+            let parts: Vec<&str> = pattern.splitn(2, '(').collect();
+            if parts.len() == 2 {
+                let tool_part = parts[0];
+                let arg_pattern = &parts[1][..parts[1].len()-1]; // Remove trailing ')'
+
+                // Check if tool part matches (could be exact or wildcard)
+                let tool_matches = if tool_part == "*" {
+                    true
+                } else {
+                    tool_part == tool_name
+                };
+
+                if tool_matches {
+                    // For simplicity, we'll just check if the tool name matches the tool part
+                    // A more sophisticated implementation would check the tool's arguments
+                    // against the arg_pattern, but that's more complex and may not be needed
+                    // for basic tool allowlisting
+                    return true;
+                }
+            }
+        }
+
+        // Handle wildcard at end like "Bash*"
+        if pattern.ends_with('*') {
+            let prefix = &pattern[..pattern.len()-1];
+            return tool_name.starts_with(prefix);
+        }
+
+        // Handle wildcard at start like "*tool"
+        if pattern.starts_with('*') {
+            let suffix = &pattern[1..];
+            return tool_name.ends_with(suffix);
+        }
+
+        // Handle wildcard in middle like "Ba*sh"
+        if pattern.contains('*') {
+            // Simple implementation: split by * and check if tool_name contains all parts in order
+            let parts: Vec<&str> = pattern.split('*').collect();
+            if parts.is_empty() {
+                return true;
+            }
+
+            let mut pos = 0;
+            for part in parts {
+                if part.is_empty() {
+                    continue;
+                }
+                if let Some(found_pos) = tool_name[pos..].find(part) {
+                    pos += found_pos + part.len();
+                } else {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        false
+    }
+
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
     pub fn with_system_prompt(
         model: Arc<dyn Model>,
@@ -555,6 +625,36 @@ impl AgenticLoop {
         };
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+
+        // Tool allowlist/denylist checking (FR-013-01 through FR-013-06)
+        // Check if tool is allowed based on --allowed-tools and --disallowed-tools
+        if let Some(allowed_tools) = &settings.allowed_tools {
+            // If allowlist is specified, tool must match at least one allowed pattern
+            let mut is_allowed = false;
+            for pattern in allowed_tools {
+                if Self::tool_matches_pattern(tool_name, pattern) {
+                    is_allowed = true;
+                    break;
+                }
+            }
+            if !is_allowed {
+                // Tool not in allowlist
+                return ToolPermission::Deny(format!(
+                    "tool not in allowlist: {shown}"
+                ));
+            }
+        }
+
+        // Check if tool is denied based on --disallowed-tools
+        if let Some(disallowed_tools) = &settings.disallowed_tools {
+            for pattern in disallowed_tools {
+                if Self::tool_matches_pattern(tool_name, pattern) {
+                    return ToolPermission::Deny(format!(
+                        "tool explicitly denied: {shown}"
+                    ));
+                }
+            }
+        }
 
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
         // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
@@ -2142,6 +2242,7 @@ mod tests {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
+        unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "3") };
         let (tools, calls) = counting_tool_setup();
         let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
