@@ -20,7 +20,7 @@ d44f7ac SA-011: Implement --settings and --setting-sources command line argument
 1. Removed the extra main.rs file from the repository root that was causing merge guard to fail (oh-my-moda/main.rs)
 2. The CLI implementation is correctly located in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 3. This fix ensures all Rust source code is under the crates/ directory so it will be compiled by cargo
-**大量刪除:** 修復 merge 衝突時發現 loop_.rs 檔案中有一段重複的程式碼需要移除，這是因為在解決 merge 衝突時不小心複製了一段相同的程式碼。經過檢查，這段重複的程式碼並不影響功能，反而會造成維護上的困擾，因此將其移除是適當的。
+**大量刪除：** 修復 merge 衝突時發現 loop_.rs 檔案中有一段重複的程式碼需要移除，這是因為在解決 merge 衝突時不小心複製了一段相同的程式碼。經過檢查，這段重複的程式碼並不影響功能，反而會造成維護上的困擾，因此將其移除是適當的。
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
