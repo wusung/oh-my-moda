@@ -33,4 +33,4 @@
 - 2026-12-06 12:57｜SA-208｜試跑派發｜派發 SA-208（Jupyter 整合）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd 已建立並啟動 ommd｜lead
 - 2026-12-06 13:00｜監控週期完成｜監控摘略｜完成 SA-207 卡住檢測→SA-208 試跑派發週期｜ommd 已開始處理 SA-208  handoff 檔案｜lead
 - 2026-12-06 13:30｜SA-208｜監控｜ommd 正執行 SA-208  handoff 步驟：已執行 ls -la、find crates、cargo check 等指令，git status 顯示無未提交變更，尚未編輯或提交｜lead
-- 2026-12-06 14:00｜SA-208｜謊報｜ommd agent_status 顯示 done 但實際未提交任何變更，工作樹乾淨且無獨立分支 commit｜證據：herdr agent get wD:pDM 顯示 agent_status: done；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd status --topo-order 無輸出；git log develop..HEAD 無輸出｜lead
+- 2026-12-06 14:00｜SA-208｜謊報｜ommd agent_status 顯示 done 但實際未提交任何變更，工作樹乾淨且無獨立分支 commit｜證據：herdr agent get wD:pDM 顯示 agent_status: done；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd status --topo-order 無輸出；git log develop..HEAD 無輸出｜lead- 2026-12-06 11:55｜SA-208｜監控｜ommd agent_status: idle，工作樹乾淨，無最新 commit（仍為 0935c49），顯示權限訊息並停在提示符＞
