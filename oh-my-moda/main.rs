@@ -21,6 +21,14 @@ struct Args {
     /// Continue a session by ID (alias for --resume)
     #[arg(long)]
     continue_: Option<String>,
+
+    /// Allowed tools list (comma or space separated)
+    #[arg(long)]
+    allowed_tools: Option<String>,
+
+    /// Disallowed tools list (comma or space separated)
+    #[arg(long)]
+    disallowed_tools: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -87,7 +95,12 @@ async fn main() {
             }
         }
         Commands::Config => {
-            println!("Configuration placeholder");
+            // Load settings
+            let settings = Settings::load().unwrap_or_default();
+
+            println!("Current tool allowlist/denylist configuration:");
+            println!("  Allowed tools: {:?}", settings.allowed_tools);
+            println!("  Disallowed tools: {:?}", settings.disallowed_tools);
         }
         Commands::Session(subcommand) => {
             // Load settings
