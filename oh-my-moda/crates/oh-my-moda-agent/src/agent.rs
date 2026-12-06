@@ -398,16 +398,8 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate default system prompt with available tools when no other system prompt is provided
-            let mut tool_descriptions = Vec::new();
-            for (name, tool) in &self.tools {
-                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
-            }
-            if tool_descriptions.is_empty() {
-                None
-            } else {
-                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
-            }
+            // Generate default system prompt based on available tools
+            Some(self.generate_base_system_prompt())
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -507,6 +499,52 @@ impl Agent {
             }
         }
         result
+    }
+
+    /// Generate the base system prompt in English based on the currently registered tools.
+    ///
+    /// The base system prompt includes:
+    ///   - Tool selection rule: depending on whether professional tools are available.
+    ///   - Workflow: explore -> plan -> small step modification -> immediate verification -> report.
+    ///   - Concise report: one line per step.
+    ///   - Verification: before claiming completion, must have verifiable evidence.
+    ///   - Failure: report truthfully including error outputs.
+    fn generate_base_system_prompt(&self) -> String {
+        // Define the professional tools and their descriptions for the prompt.
+        let professional_tools = [
+            ("read", "reading files"),
+            ("write", "writing files"),
+            ("edit", "precise string replacement"),
+            ("fs", "file system operations"),
+            ("glob", "filename search"),
+            ("grep", "content search"),
+            ("webfetch", "fetching web pages"),
+        ];
+
+        // Collect the professional tools that are currently registered.
+        let mut registered_professional = Vec::new();
+        for &(tool_name, description) in &professional_tools {
+            if self.tools.contains_key(tool_name) {
+                registered_professional.push(format!("{}: {}", tool_name, description));
+            }
+        }
+
+        let tool_selection_rule = if registered_professional.is_empty() {
+            // No professional tools available: bash-first guidance.
+            "Note: The professional tools for file operations (read, write, edit, etc.) are not available. You must use bash for file operations, content search, etc.".to_string()
+        } else {
+            // Professional tools are available: priority to professional tools.
+            let mut note = String::from("Note: When professional tools are available, you must use them for their respective operations: ");
+            note.push_str(&registered_professional.join(", "));
+            note.push_str(". Use bash only for operations without equivalent professional tools, such as building, testing, git operations, and package management. Do not use bash's cat, sed, grep, or find to replace already registered professional tools.");
+            note
+        };
+
+        // Workflow and other parts (fixed).
+        let workflow_and_rest = "\
+Workflow: First, explore the problem by gathering information. Then, plan the solution. Next, make small modifications and immediately verify them by running tests or checks. Finally, report the results concisely, one line per step. Before claiming completion, ensure you have verifiable evidence (such as command outputs). If you encounter failures, report them truthfully including error outputs.";
+
+        format!("{}\n{}", tool_selection_rule, workflow_and_rest)
     }
 
     /// Load the CLAUDE.md hierarchy (REQ-008 / FR-008-01..08) once at session
