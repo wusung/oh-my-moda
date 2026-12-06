@@ -318,9 +318,6 @@ impl Agent {
             if tool_descriptions.is_empty() {
                 None
             } else {
-<<<<<<< HEAD
-=======
->>>>>>> develop
                 Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
             }
         } else {
