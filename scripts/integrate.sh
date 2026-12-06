@@ -53,7 +53,7 @@ else
     # 以 main 為正本的文件（PM／SA／platform／coordinator 直接在 main 提交）衝突時一律採 main 版本；程式碼等其他衝突照舊 FAIL。
     # 起因：2026-12-06 00:52～08:00 整合連續 4 次因 backlog.md 衝突失敗（develop 端的 backlog 改動只來自先前「合入 main」的衝突解決）。
     cf=$(git -C "$wt" diff --name-only --diff-filter=U)
-    other=$(grep -vE "^($RS/docs/requirements/|$RS/docs/changelog\.md$|docs/changelog\.md$|docs/usage\.md$|$RS/docs/usage\.md$|handoff/|docs/coordination/|docs/batches/|docs/bootstrap/)" <<<"$cf")
+    other=$(grep -vE "^($RS/docs/requirements/|$RS/docs/changelog\.md$|docs/changelog\.md$|docs/usage\.md$|$RS/docs/usage\.md$|handoff/|docs/coordination/|docs/batches/|docs/bootstrap/|docs/qa/|docs/test-reports/|$RS/docs/qa/|$RS/docs/test-reports/)" <<<"$cf")   # 2026-12-06 ec1a4f2：docs/qa、test-reports 的 add/add 衝突也採 main
     if [ -n "$cf" ] && [ -z "$other" ]; then
       while read -r f; do
         if git -C "$wt" cat-file -e "MERGE_HEAD:$f" 2>/dev/null; then git -C "$wt" checkout --theirs -- "$f" && git -C "$wt" add -- "$f"
