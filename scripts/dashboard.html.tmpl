@@ -31,6 +31,10 @@ td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; 
 .flow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12.5px; margin-bottom:10px; }
 .flow span.step { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:4px 10px; }
 .foot { color:var(--mute); font-size:12px; }
+.flowchart { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px; overflow-x:auto; min-height:120px; }
+.flowchart svg { max-width:none; height:auto; }
+.legend { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; color:var(--mute); margin-top:6px; }
+.legend i { display:inline-block; width:12px; height:12px; border-radius:3px; vertical-align:-2px; margin-right:4px; border:1px solid var(--line); }
 .conn { font-size:12px; margin-left:8px; vertical-align:middle; }
 </style>
 </head>
@@ -38,6 +42,13 @@ td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; 
 <h1>oh-my-moda Workflow 現況<span class="conn chip warn" id="conn">連線中…</span></h1>
 <p class="lede" id="lede"></p>
 <div class="cards" id="cards"></div>
+
+<section id="flowsec">
+  <h2>Workflow 流程圖</h2>
+  <p>節點上的數字隨 SSE 即時更新；實線＝工作流向，虛線＝watchdog 推進器自動觸發。依 AGENTS.md（Git Worktree §4、§6，§4.2 C）。</p>
+  <div class="flowchart" id="flow">載入中…</div>
+  <div class="legend"><span><i style="background:#d9ecdf"></i>正常／完成</span><span><i style="background:#fff1d6"></i>進行中／等待</span><span><i style="background:#f8d7d3"></i>失敗待處理</span></div>
+</section>
 
 <section>
   <h2>各角色 tab</h2>
@@ -71,13 +82,79 @@ td { padding:6px 10px; border-bottom:1px solid var(--line); vertical-align:top; 
 </section>
 <p class="foot" id="foot"></p>
 
+<script src="/mermaid.min.js"></script>
 <script>
 const cls = (s) => ({working:'ok',idle:'mute',done:'mute',blocked:'bad',none:'warn',pending:'warn',fail:'bad',unknown:'mute',PASS:'ok',FAIL:'bad',WAIT:'warn',SKIP:'mute'}[s] || 'mute');
 const el = (tag, text, c) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (c) e.className = c; return e; };
 const chip = (t) => el('span', t, 'chip ' + cls(t));
 const row = (tb, cells) => { const tr = tb.insertRow(); cells.forEach((c) => { const td = tr.insertCell(); if (c instanceof Node) td.append(c); else if (Array.isArray(c)) { td.textContent = c[0]; td.className = c[1]; } else td.textContent = c ?? ''; }); };
+
+let flowLast = '', flowSeq = 0;
+const q = (t) => '"' + String(t).replace(/"/g, "'") + '"';
+function flowText(DATA, pipe) {
+  const st = (s) => DATA.roles.filter((r) => /^swe-/.test(r.role) && r.stage === s).length;
+  const dev = ['start','dev','fix','handoff'].reduce((n, s) => n + st(s), 0), wait = st('wait');
+  const mp = DATA.merges.filter((m) => m.state === 'pending').length, mf = DATA.merges.filter((m) => m.state === 'fail').length;
+  const bl = Object.fromEntries(DATA.backlog.map((r) => [r.status, r.count]));
+  const batch = pipe['進行中批次']?.value || '無', ahead = pipe['待出版 commit']?.value || '0';
+  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const L = [
+    'flowchart LR',
+    'U([使用者])',
+    'U -->|業務需求・功能行為| SA[' + q('SA<br/>寫 REQ') + ']',
+    'U -->|合約・成本・時程| PM',
+    'U -->|技術異常・營運| LEAD',
+    'SA --> PM[' + q('PM<br/>登錄 backlog・排序<br/>Pending ' + (bl.Pending ?? 0)) + ']',
+    'PM --> LEAD[' + q('Lead<br/>從 develop 建 worktree・派工') + ']',
+    'LEAD --> SWE[' + q('swe-N／swe-ommd<br/>改 code＋cargo check＋commit<br/>開發中 ' + dev + '・等結果 ' + wait) + ']',
+    'SWE --> MR[' + q('合併單<br/>待驗證 ' + mp + (mf ? '・FAIL ' + mf : '')) + ']',
+    'MR -->|最舊等滿 10 分或無 swe 開發| BATCH[' + q('platform 批次<br/>合併→build／test→逐項驗收<br/>' + batch) + ']',
+    'BATCH -->|FAIL| VF[' + q('verify-fail<br/>退回原 swe 修') + ']',
+    'VF --> SWE',
+    'BATCH -->|PASS：ff 合入| DEV[' + q('develop<br/>領先 main ' + ahead + ' commit') + ']',
+    'DEV --> INT{' + q('integrate.sh<br/>合回 main<br/>最近 ' + ig) + '}',
+    'INT -->|FAIL| IF[' + q('INTEGRATE-fail<br/>交 lead 派 swe 修') + ']',
+    'IF --> LEAD',
+    'INT -->|PASS| DEP[' + q('deploy-ommd.sh<br/>部署 ' + dep) + ']',
+    'DEP --> VU[' + q('【版本更新】<br/>coordinator→使用者') + ']',
+    'DEP --> RL[' + q('swe-ommd<br/>換版並還原 session') + ']',
+    'DEP --> ACC[' + q('PM 驗收<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
+    'ACC -->|PASS| DONE[' + q('Done ' + (bl.Done ?? 0)) + ']',
+    'ACC -->|FAIL| REDO[' + q('Redo ' + (bl.Redo ?? 0)) + ']',
+    'REDO --> LEAD',
+    'WD[[' + q('watchdog<br/>事件→pump 推進器') + ']]',
+    'WD -.-> MR', 'WD -.-> BATCH', 'WD -.-> INT',
+    'classDef ok fill:#d9ecdf,stroke:#2f7d4f,color:#1f1e1c',
+    'classDef busy fill:#fff1d6,stroke:#b26b00,color:#1f1e1c',
+    'classDef bad fill:#f8d7d3,stroke:#c0392b,color:#1f1e1c',
+    'classDef base fill:#ffffff,stroke:#9a958c,color:#1f1e1c',
+    'class U,SA,PM,LEAD,VU,RL,WD base',
+    'class SWE ' + (dev ? 'busy' : 'base'),
+    'class MR ' + (mf ? 'bad' : mp ? 'busy' : 'ok'),
+    'class BATCH ' + (batch !== '無' ? 'busy' : 'ok'),
+    'class VF ' + (mf ? 'bad' : 'base'),
+    'class DEV ' + (+ahead > 0 ? 'busy' : 'ok'),
+    'class INT ' + (ig === 'FAIL' ? 'bad' : ig === 'PASS' ? 'ok' : 'busy'),
+    'class IF ' + (ig === 'FAIL' ? 'bad' : 'base'),
+    'class DEP,DONE ok',
+    'class ACC ' + ((bl.Deployed ?? 0) > 0 ? 'busy' : 'ok'),
+    'class REDO ' + ((bl.Redo ?? 0) > 0 ? 'bad' : 'base'),
+  ];
+  return L.join('\n');
+}
+async function drawFlow(DATA, pipe) {
+  const box = document.getElementById('flow');
+  if (!window.mermaid) { box.textContent = '無法載入 Mermaid（/mermaid.min.js）'; return; }
+  const t = flowText(DATA, pipe);
+  if (t === flowLast) return;
+  flowLast = t;
+  try { const { svg } = await mermaid.render('flowsvg' + (++flowSeq), t); box.innerHTML = svg; const g = box.querySelector('svg'); if (g && g.viewBox.baseVal.width) { g.style.maxWidth = 'none'; const vb = g.viewBox.baseVal, w = Math.max(box.clientWidth - 26, vb.width * 0.7); g.setAttribute('width', w); g.setAttribute('height', vb.height * w / vb.width); } }
+  catch (e) { box.textContent = '流程圖繪製失敗：' + e.message; }
+}
+if (window.mermaid) mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default', flowchart: { htmlLabels: true, curve: 'basis' } });
 function render(DATA) {
   const pipe = Object.fromEntries(DATA.pipeline.map((r) => [r.key, r]));
+  drawFlow(DATA, pipe);
 
   const working = DATA.roles.filter((r) => r.status === 'working').length;
   const idle = DATA.roles.filter((r) => r.status === 'idle' || r.status === 'done').length;

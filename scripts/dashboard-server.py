@@ -2,6 +2,7 @@
 """workflow 現況 dashboard：本機 HTTP＋SSE 推送（使用者 2026-12-06：「用 local html」「用 sse 推資料」）。
 
 GET /        → scripts/dashboard.html.tmpl（頁面以 EventSource 連 /events）
+GET /mermaid.min.js → 流程圖用的 Mermaid（本機副本，不連外）
 GET /events  → text/event-stream；連上先送目前資料，之後內容有變才送 `event: data`，每 15 秒送註解行保持連線
 收集：scripts/dashboard-data.sh（唯讀：herdr 狀態、git、handoff、backlog、patrol.log）。
   patrol.log／handoff／git refs／deployed.json 有變動 → 立即收集；否則每 REFRESH 秒收集一次（herdr 狀態沒有檔案事件）。
@@ -14,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+MERMAID = os.path.expanduser("~/.local/share/oh-my-moda/mermaid.min.js")
 NAMES = ["roles", "pipeline", "merges", "backlog", "events"]
 WATCH = [os.path.join(ROOT, p) for p in ("docs/coordination/patrol.log", "handoff", ".git/refs/heads", ".git/packed-refs")] \
     + [os.path.expanduser("~/.local/state/oh-my-moda/deployed.json")]
@@ -83,6 +85,19 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/mermaid.min.js":   # 本機副本 ~/.local/share/oh-my-moda/mermaid.min.js（不連外）
+            try:
+                with open(MERMAID, "rb") as f:
+                    body = f.read()
+            except OSError:
+                self.send_error(404, "缺 " + MERMAID)
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "text/javascript; charset=utf-8")
+            self.send_header("Cache-Control", "max-age=86400")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
