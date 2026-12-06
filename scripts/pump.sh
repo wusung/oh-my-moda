@@ -205,7 +205,7 @@ if [ -n "$bt" ]; then
     # 驗收實測（規則 6 派的）：指派的 Task ID 都有驗收檔 commit 到 main 才關 tab；閒置但還有缺 → 推 qa 繼續
     left=$(while read -r i; do accepted "$i" || printf '%s ' "$i"; done < "$COORD/.qa-accept-ids")
     if [ -z "$left" ] && is_idle "$btp"; then
-      herdr tab close "$bt" >/dev/null 2>&1 && { log pump "qa 驗收實測全數 commit → tab close"; : > "$COORD/.qa-accept-ids"; }
+      herdr tab close "$bt" >/dev/null 2>&1 && { log pump "qa 驗收實測全數 commit → tab close"; : > "$COORD/.qa-accept-ids"; touch -d "1 hour ago" "$COORD/.qa-accept-ids"; }   # 清空會更新 mtime，退回時間以免規則 6 白等 10 分鐘
     elif [ -n "$left" ] && is_idle "$btp"; then
       push "qa-accept-left-${left// /_}" 900 "$btp" "推進器（事實核對）：以下 Task ID 的驗收檔還沒 commit 到 main：$left。請繼續執行 $HANDOFF_DIR/ACCEPT-procedure-qa.md，每完成一項就 commit 該檔。$NS"
     fi
