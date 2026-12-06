@@ -167,6 +167,15 @@ fi
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
 [ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"
 
+# 7b develop 只由 platform 批次合入（2026-12-06 swe-1082 四次自行 ff 合入 develop，繞過批次驗證；git-guard 已擋，這裡偵測漏網）：
+#    develop reflog 最近 24 小時（且 2026-12-06 起）不是「merge batch-<id>」的變動 → 彙整成一則推 lead 裁決，以最新一筆 hash 為 key
+dd=$(git -C $DEV reflog -30 --format='%gd|%h|%gs' --date=unix 2>/dev/null | sed -E 's/^HEAD@\{([0-9]+)\}/\1/' \
+     | awk -F'|' -v n="$(date +%s)" -v c="$(date -d 2026-12-06 +%s)" 'n-$1<86400 && $1>=c && $3 !~ /^merge batch-/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, $3}')
+if [ -n "$dd" ]; then
+  k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
+  push "lead-devdirect-$k" 86400 "$LEAD" "推進器（事實核對）：develop 被非批次方式變動：$dd（develop 只由 platform 以 batch-<id> 合入，AGENTS.md Git Worktree §4；git-guard 已改為只放行 platform 的 batch 分支）。請查是哪個角色，裁決這些 commit 保留或從 develop 開分支修正後走批次重驗，決定寫在 handoff/DEVELOP-DIRECT-$k-lead.md 的 Reply。$NS"
+fi
+
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
 [ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
