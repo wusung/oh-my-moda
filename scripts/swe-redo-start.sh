@@ -47,5 +47,4 @@ for _ in $(seq 1 40); do [ "$(status_of "$pane")" = idle ] && break; sleep 3; do
 herdr agent prompt "$pane" "請執行 $H" >/dev/null || { echo "SWE-REDO SKIP 派工失敗（$L $pane）"; exit 1; }
 date +%s > "$COORD/.redo-$id"   # 已派：同一個 Redo 在出現新的驗收／稽核結果前不重派
 log pump "Redo $id → 開 $L（$pane）專責處理"
-herdr agent prompt "${RESIDENT[lead]}" "推進器（事實核對）：backlog 有 Redo，已自動開 Redo 專用 dev $L 處理 $id（交接單 $H）。Redo 保留一個 swe 名額，Pending 派工最多到 $((CAP-1)) 個 swe。" >/dev/null 2>&1
 echo "SWE-REDO STARTED $L $id"

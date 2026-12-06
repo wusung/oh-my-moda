@@ -44,5 +44,4 @@ herdr pane run "$pane" moda >/dev/null
 for _ in $(seq 1 40); do [ "$(status_of "$pane")" = idle ] && break; sleep 3; done
 herdr agent prompt "$pane" "請執行 $H" >/dev/null || { echo "SWE-FIX SKIP 派工失敗（$L $pane）"; exit 1; }
 log pump "$id 合併後測試沒過 → 開 $L（$pane）修正，沿用 $br"
-herdr agent prompt "${RESIDENT[lead]}" "推進器（事實核對）：$id 合併後測試沒過（$vf），已自動開 $L 沿用分支 $br 修正，交接單 $H。" >/dev/null 2>&1
 echo "SWE-FIX STARTED $L $pane"

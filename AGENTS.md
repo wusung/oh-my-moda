@@ -32,6 +32,7 @@ The workflow provisions the following tabs in the current Herdr workspace (`wD`)
 | platform  | Platform / deploy / ops: environment, CI/CD, configuration, version baseline, deployment, rollback, monitoring, backup/restore, incident handling | `wD:pZ` | `moda` |
 | qa-N      | （2026-12-03 起停用多實例 qa-N；2026-12-05 起單一 `qa` tab＝原 boot-test：自舉測試、使用方式實測、依 SA REQ 驗收測試，見 §6）Process and Quality Assurance Lead: maintain processes/templates, audit, track non‑conformities, improvement, training needs. Instances are named qa-1, qa-2, …; the tab label and herdr agent name follow this pattern. Currently qa-1 corresponds to pane `wD:p0`. To add a new qa-N: `herdr tab create --workspace wD --label qa-<N> --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` then note the returned pane ID and run `herdr pane run <pane_id> \"moda\"`. | `wD:p0` (qa-1) | `moda` |
 | sa        | 系統分析，持續分析 Claude Code 功能並撰寫需求 | `wD:p18` | `moda` |
+| triage    | 擋部署的缺陷分診（使用者 2026-12-06 新設，決策權同 lead）：DEVELOP-TEST／INTEGRATE／DEPLOY 失敗、verify-fail 收斂、合併衝突、ommd 缺陷；修好不交還 lead。常設程序 `handoff/TRIAGE-procedure.md` | `wD:pF8` | `moda` |
 | coordinator | 資源與流程：開關 tab、處理卡住的 agent、hooks／腳本維護、轉達【上報使用者】；不再是使用者需求的唯一窗口（2026-12-05 起使用者直接找 PM／SA／Lead，見 §4.3）；不讀不改程式碼 | `wD:p12` | Claude Code |
 | (existing) | Default Claude Code agent (already running) | `wD:pN` | (pre‑existing) |
 
@@ -68,7 +69,7 @@ flowchart LR
   T -->|沒過的任務| L1
   T -->|全部通過：batch-done.sh → integrate.sh<br/>部署前重跑 build＋test| G{PASS?}
   G -->|是| M[main ff 到快照<br/>deploy-ommd.sh 部署一次]
-  G -->|否| L[handoff/INTEGRATE-fail-hash.md → lead]
+  G -->|否| L[handoff/INTEGRATE-fail-hash.md → triage]
 ```
 
 1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）與 develop worktree（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`）。**swe 不合併、不跑測試、不寫測試報告與 QA**；main 只由 `scripts/integrate.sh` 更新。
@@ -87,7 +88,7 @@ flowchart LR
    - **批次只 build**（使用者 2026-12-06：「platform 批次 合併→build；改為在 develop 合併後，做 test→逐項驗收。沒過才發問題給 swe-N 再改」）：在批次 worktree `cargo build --workspace`。build 失敗 → 歸因任務寫 verify-fail、排除後重建；無法歸因 → 整批 FAIL。
    - **build 通過 → 先合入 develop**：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only batch-<id>`。此時**不移除任務 worktree／分支**。
    - **在 develop 上 test＋逐項驗收**：批次 worktree 與 develop 同一個 commit，在其中 `cargo test --workspace`，再依各合併單的驗收條件逐項實測。
-   - **沒過 → 發問題給 swe-N**：判斷是哪個任務造成的，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；推進器以 `swe-fix-start.sh` 開新 dev-N 在**同一分支**修（自動失敗才推 lead），修完重交合併單，下一輪批次再驗。無法歸因 → `handoff/DEVELOP-TEST-fail-<develop hash>-lead.md` 交 lead。沒過的任務 worktree／分支保留。
+   - **沒過 → 發問題給 swe-N**：判斷是哪個任務造成的，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；推進器以 `swe-fix-start.sh` 開新 dev-N 在**同一分支**修（自動失敗才推 triage），修完重交合併單，下一輪批次再驗。無法歸因 → `handoff/DEVELOP-TEST-fail-<develop hash>-triage.md` 交 triage。沒過的任務 worktree／分支保留。
    - **通過的任務**：寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支再 ff 合入 develop；移除這些任務的 worktree／分支與批次 worktree。
    - **部署**：全部通過 → `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`（執行 integrate.sh：部署前一律重跑 `cargo build`＋`cargo test --workspace`，通過才合回 main 並部署；不採信批次報告的 PASS——使用者 2026-12-06，起因 BATCH-20261206-1301 報告不實）。有沒過的 → `batch-done.sh <id> --test-fail`：記錄這版 develop 沒過，**不整合、不部署**（推進器規則 1 與 integrate.sh 都跳過該 hash），等修正的批次通過後再一起整合。
    - **結束本輪**：寫批次報告 `docs/batches/<id>.md`（含部署結果；每個 PASS 任務附一句使用者看得到的變化，供 PM 寫 changelog）；有使用者入口的功能時在 `docs/usage.md` 寫**使用方式教學**（逐步：輸入什麼、看到什麼，範例以已部署 ommd 在沙盒跑過）；兩檔一起 commit（main tree，只提交這兩檔），通知 lead。**platform 不寫 changelog、不送【版本更新】**（使用者 2026-12-06，見產品原則與共通規則的 changelog 條）。報告 commit 後推進器才會開下一輪；批次進行中推進器不自行啟動整合。
@@ -96,15 +97,16 @@ flowchart LR
 5. 任務在 develop 的完成定義＝已 ff 合入 develop、且在 develop 上 test＋驗收通過、worktree／分支已清理；之後由整合流程處理。
 6. **批次整合（`scripts/integrate.sh`；正常由 platform 批次 PASS 後以 `batch-done.sh` 呼叫，推進器規則 1 只在沒有批次時補啟動）**：develop 有新程式碼，且沒有進行中的 platform 批次、也沒有還在收集中的合併單，或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
    - **文件衝突自動採 main**（2026-12-06 起）：main 合入 develop 快照時，若衝突的檔案全是以 main 為正本的文件（`oh-my-moda/docs/requirements/**`、changelog、usage、`handoff/`、`docs/coordination/`、`docs/batches/`、`docs/bootstrap/`、`docs/qa/`、`docs/test-reports/`），integrate.sh 一律採 main 版本後繼續，不 FAIL、不派 swe 修；程式碼或其他檔案衝突照下列 FAIL 處理。沒有衝突時也一樣：`handoff/`、`docs/coordination/`、`docs/batches/`、`docs/bootstrap/`、`oh-my-moda/docs/requirements/` 中 main 已有的檔，被 develop 端改動或刪除的一律還原成 main 版本（2026-12-06 批次合入的舊分支把 `handoff/OMMD-WATCH-monitor.md` 蓋回舊版，閒置處理整節消失 7 小時）。
-   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正，經 platform 批次驗證後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
+   - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 triage。triage 派 swe 從 develop 開新分支修正，經 platform 批次驗證後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
    - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
    - **版號（SEMVER，使用者 2026-12-06）**：`deploy-ommd.sh` 依 main 上最近的 `v*` tag 計算本版號（0.x 每次部署升 PATCH；程式 commit 標題含 `BREAKING` 升 MINOR；≥1.0 功能升 MINOR、BREAKING 升 MAJOR；`SEMVER_BUMP` 可手動指定），建置時以 `OMMD_VERSION` 帶入 `ommd --version`，打 `v<semver>` tag，寫入 deployed.json 的 `semver`。基準 `v0.1.0`＝部署 3d574d3。
    - **推 GitHub**（使用者 2026-12-06 同意）：部署 PASS 後 integrate.sh 在背景執行 `scripts/push-remote.sh`，把 main 與 `deploy-*` tag 推上 `origin`（輸出 `docs/coordination/push-last.log`）。push 前以 gitleaks 掃新 commit，有疑似憑證就不推；不 `--force`、不 fetch／rebase，被拒或失敗只通知 lead，不影響整合結果。develop／batch／任務分支不推。**agent 一律不得 push**（git-guard）。
-   - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
+   - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 triage（main 已合回，程式碼已測過）。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ### Lead（單一實例）
+0. **triage 分工**（使用者 2026-12-06：「用 triage」「修好。還有必要給 lead 嗎。可以由 triage 決定（同 lead 規格）」）：擋部署的缺陷（develop test／整合／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、develop 非批次變動、MERGE-UNKNOWN、push 失敗）由常駐 **triage**（wD:pF8）裁決與派 swe-N，決策權同 lead、修好不交還 lead（`handoff/TRIAGE-procedure.md`）。lead 專注需求、backlog Pending 派工、架構與 QA 抽審。同一任務掛著上述失敗單時歸 triage。
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。（2026-12-02 起 lead-2 已關閉，原 lead-2 任務全數由 lead 承接。）
 2. swe-N 編號全域遞增、不重用；同時存在上限 4，建立前先數現有 tab，已達 4 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
@@ -279,6 +281,7 @@ flowchart LR
 - **PM**: `wD:pW`（tab `wD:tS`）
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
+- **Triage**: `wD:pF8`（tab `wD:tE8`；2026-12-06 新設，見 Lead 第 0 點）
 - **watchdog**（`scripts/coordinator-watch.sh` 常駐，2026-12-05 起事件觸發：herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（develop／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
 - **qa**（原 boot-test，2026-12-05 使用者改名：「boot-test 改為 qa」；非常駐，tab label `qa`）：測自舉可行性與差距。lead 收到 release（整合 PASS、部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab；它用已部署的 ommd，在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器（規則 9）自動關 tab。同一部署 hash 不重測。失敗由 lead 判斷（§4.3 技術異常）。交接單 `handoff/BOOT-PROBE-qa.md`。依 SA REQ 的逐任務驗收實測由推進器規則 6 以 `qa-start.sh ACCEPT-procedure-qa.md` 自動開 tab（§4.2 C，判定由 PM 做）。另以 `qa-start.sh USAGE-PROBE-qa.md` 做 `docs/usage.md` 教學實測與依 SA REQ 的驗收測試（報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead）。
 - test-N／qa-N（多實例）：2026-12-03 起停用，不應存在；單一的 `qa` tab（上列，原 boot-test）不在此限。

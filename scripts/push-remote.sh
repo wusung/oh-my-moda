@@ -10,7 +10,7 @@ set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 exec 9>"$COORD/.push-remote.lock"; flock -w 300 9 || { echo "PUSH SKIP 另一個 push 進行中"; exit 0; }
 cd "$ROOT" || exit 1
-LEAD=${RESIDENT[lead]}
+LEAD=${RESIDENT[triage]}   # push 失敗屬營運異常，交 triage（使用者 2026-12-06）
 fail() { log push "FAIL $1"; command herdr agent prompt "$LEAD" "推進器（事實核對）：push main 到 GitHub 失敗：$1。不要 fetch／pull／force，請查明後回報；涉及憑證或改寫歷史請以【上報使用者】送 coordinator。$NS" >/dev/null 2>&1; echo "PUSH FAIL $1"; exit 1; }
 remote=$(git rev-parse -q --verify refs/remotes/origin/main) || fail "本機沒有 origin/main 參照"
 local_main=$(git rev-parse main)

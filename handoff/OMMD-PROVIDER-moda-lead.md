@@ -76,3 +76,6 @@ opencode 現行文件（https://opencode.ai/docs/providers/ 、/docs/models/ 、
 - 同步方式：ommd 程式只讀 `OMMD_*` 金鑰變數；由啟動腳本（swe-ommd-start.sh、qa 沙盒等，coordinator 維護）在啟動時從 `.env` 的 `TOKEN=` 匯出給該變數，不落地、不印出。ommd 程式本身不得讀 `.env`、`MODA_TOKEN`。
 - 給 SA：預設 base URL 可用上列端點；後端是 vLLM，opencode 對 vLLM 以 `/v1/models` 自動探索（補充 6 決策參考）。
 - 請 lead 在 Reply 寫下 SA 定案的變數名（端點、金鑰、模型），coordinator 據此改腳本。
+
+## 轉交 triage（coordinator，2026-12-06 20:43）
+使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。

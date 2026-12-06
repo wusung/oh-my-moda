@@ -17,7 +17,7 @@ panes=$(command herdr pane list --workspace $WS)
 P=$(jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")   # 第一個 pane＝ommd（監控 pane 是後開的）
 a=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
 as=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
-LEAD=${RESIDENT[lead]}
+LEAD=${RESIDENT[triage]}   # ommd 缺陷屬擋部署類，交 triage（使用者 2026-12-06）
 if [ "$a" != null ] && [ "$a" != ommd ]; then   # ommd＝ommd-agent-report.sh 回報的 ommd，不是 moda
   case "$as" in
     idle|done) command herdr pane send-text "$P" "/exit" >/dev/null; command herdr pane send-keys "$P" enter >/dev/null

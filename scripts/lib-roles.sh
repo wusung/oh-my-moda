@@ -15,7 +15,7 @@ NS="不要載入任何 skill。所有指令必須用 Bash tool 實際執行並�
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
-declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 )
+declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 CAP=4   # swe 同時存在上限（AGENTS.md；使用者 2026-12-06 由 2 改 4）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
@@ -26,6 +26,7 @@ msg_for() { # label -> idle nudge text
     lead)   lead_msg ;;
     pm)     echo "巡檢：你已 idle。核對 $BACKLOG 與 $HANDOFF_DIR/、git log、$SA_DIR/ 是否一致；有新交付就更新排序，並 herdr agent prompt lead（wD:pT）。無事可做回覆「backlog 已最新」。$NS" ;;
     sa)     echo "巡檢：你已 idle。不用等指派，繼續 study Claude Code 功能：Read $SA_DIR/README.md，挑尚未有 REQ 檔或標「待確認」的功能區（也可新增總表未列的功能），評估哪些可加到 oh-my-moda，寫成下一份 REQ-0NN-<slug>.md（格式同 T-012）並更新 README 總表；每完成一份就 herdr agent prompt wD:pW 通知 pm 吸收進 backlog。$NS" ;;
+    triage) echo "巡檢：你已 idle。ls -t $HANDOFF_DIR/*-triage.md $HANDOFF_DIR/*-verify-fail.md $HANDOFF_DIR/DEVELOP-TEST-fail-*.md $HANDOFF_DIR/INTEGRATE-*.md 2>/dev/null | head，找 Reply 區仍空白的單，依 $HANDOFF_DIR/TRIAGE-procedure.md 處理；都已處理就回覆「triage 無待辦」。$NS" ;;
     *)      return 1 ;;
   esac
 }
@@ -244,7 +245,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "4. 合入 develop：\`git -C $DEV merge --ff-only batch-$id\`，貼輸出。**此時不要移除任務 worktree／分支**（test 沒過要退回原 swe 在同一分支修）。"
     echo "5. 在 develop 上 test→逐項驗收（批次 worktree 此時與 develop 同一個 commit）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo test --workspace 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
     echo "6. 結果："
-    echo "   - 沒過的任務：判斷原因（失敗測試所在 crate／檔案、各分支 git diff --stat），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點），並寫一行分類：\`**分類：** 實作缺陷\`（build／test 失敗、程式不符明確的驗收條件 → 推進器直接開 dev-N 在同一分支修）或 \`**分類：** 需求待釐清\`（驗收條件與 REQ 矛盾、依賴其他任務、不確定該怎麼做 → 推進器先推 PM 釐清再派 dev-N）。不用你 prompt。無法歸因的失敗：Write $HANDOFF_DIR/DEVELOP-TEST-fail-<develop hash>-lead.md 交 lead。"
+    echo "   - 沒過的任務：判斷原因（失敗測試所在 crate／檔案、各分支 git diff --stat），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點），並寫一行分類：\`**分類：** 實作缺陷\`（build／test 失敗、程式不符明確的驗收條件 → 推進器直接開 dev-N 在同一分支修）或 \`**分類：** 需求待釐清\`（驗收條件與 REQ 矛盾、依賴其他任務、不確定該怎麼做 → 推進器先推 PM 釐清再派 dev-N）。不用你 prompt。無法歸因的失敗：Write $HANDOFF_DIR/DEVELOP-TEST-fail-<develop hash>-triage.md 交 triage（推進器會推它，不用你 prompt）。"
     echo "   - 通過的任務：在批次 worktree 為每個任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（逐項 ✅/❌＋真實輸出），commit 到 batch-$id，再 \`git -C $DEV merge --ff-only batch-$id\`；然後 \`git -C $ROOT worktree remove <worktree> && git -C $DEV branch -d <分支>\`。"
     echo "   - 沒過的任務的 worktree／分支保留。最後 \`git -C $ROOT worktree remove $ROOT-wt/batch-$id\`（batch-$id 分支先留著）。"
     echo "7. 部署：全部通過 → Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`（integrate.sh 會在部署前重跑 build＋test，沒過就不部署並交 lead；最後一行 INTEGRATE PASS／FAIL／WAIT）。有任何 test／驗收沒過 → Bash \`bash $ROOT/scripts/batch-done.sh $id --test-fail\`（記錄 develop 這版沒過，不整合、不部署，等修正的批次）。貼真實輸出；之後 \`git -C $DEV branch -d batch-$id\`。"

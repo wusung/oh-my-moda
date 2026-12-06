@@ -16,20 +16,21 @@ say() { echo "== $*"; log integrate "$*"; }
 D=$(git -C $ROOT rev-parse --short develop) || { echo "INTEGRATE SKIP 沒有 develop 分支"; exit 0; }
 ids=""
 
-notify_lead() { # key msg：同一 key 30 分鐘內只通知一次
+notify_lead() { # key msg：同一 key 30 分鐘內只通知一次；fail-／wait-（擋部署）送 triage，其餘（pass）送 lead
+  local to=${RESIDENT[lead]}; case "$1" in fail-*|wait-*) to=${RESIDENT[triage]} ;; esac
   local st=$COORD/.integrate-notify-${1//[^A-Za-z0-9_-]/_}
   [ $(( $(date +%s) - $(stat -c %Y "$st" 2>/dev/null || echo 0) )) -lt 1800 ] && return 0
-  herdr agent prompt "${RESIDENT[lead]}" "$2" >/dev/null 2>&1 && touch "$st"
+  herdr agent prompt "$to" "$2" >/dev/null 2>&1 && touch "$st"
 }
 fail() { # reason [handoff 檔名]
   local f=$HANDOFF_DIR/${2:-INTEGRATE-fail-$D.md} state=${3:-main 未變動}
   { echo "**Task ID:** INTEGRATE-$D"
     echo "**From:** integrate.sh（自動）"
-    echo "**To:** lead"
+    echo "**To:** triage"
     echo "**Background:** develop @ $D 整合失敗：$1。$state。包含的任務：${ids:-（無）}"
-    echo "**Scope:** 由 lead 決定修法：派 swe 從 develop 開新分支修正後合入 develop（develop 有新 commit 後推進器自動重跑整合）。develop worktree 只接受 ff 合入，不在裡面 revert／reset。"
+    echo "**Scope:** 由 triage 決定修法（決策權同 lead）：派 swe 從 develop 開新分支修正後合入 develop（develop 有新 commit 後推進器自動重跑整合）。develop worktree 只接受 ff 合入，不在裡面 revert／reset。"
     echo "**Evidence（$OUT 最後 40 行）：**"; echo '```'; tail -40 "$OUT"; echo '```'
-    echo "**Notes:** 不要載入任何 skill；lead 不自己改程式碼（§8.3）；不用通知 coordinator。"; } > "$f"
+    echo "**Notes:** 不要載入任何 skill；triage 不自己改程式碼（§8.3）；不用通知 coordinator。"; } > "$f"
   notify_lead "fail-$D" "請執行 $f（develop 整合失敗：$1）"
   log integrate "FAIL $D：$1 → $f"; echo "INTEGRATE FAIL $1"; exit 1
 }

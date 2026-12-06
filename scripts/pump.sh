@@ -18,7 +18,7 @@
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 CD=$COORD/.pump; mkdir -p "$CD"
-LEAD=${RESIDENT[lead]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=wD:pZ
+LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=wD:pZ
 declare -A PUSHED=()
 is_idle() { local s; s=$(status_of "$1"); [ "$s" = idle ] || [ "$s" = "done" ]; }
 push() { # key cooldown_s pane msg
@@ -59,7 +59,7 @@ while IFS=$'\t' read -r tab label; do
     #   wait（已交合併單）／done → 立即關 tab（worktree／分支保留給 platform）；測試沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
     wait|done)
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; log pump "$label $id 已交合併單（$stage）→ tab close（不等批次結果）"; } ;;
-    unknown) push "swe-$label-unknown" 1800 "$LEAD" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
+    unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-([0-9]+|ommd)$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
@@ -76,7 +76,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
     # 無法判定：觀察 MERGE_UNKNOWN_GRACE 秒（預設 30 分）仍是 unknown → 推 lead 依程序裁決作廢／續做（使用者 2026-12-06：由 lead 處理，不由 coordinator 代做）
     unknown) u=$CD/unk-seen-$mid; [ -f "$u" ] || touch "$u"
       [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${MERGE_UNKNOWN_GRACE:-1800}" ] && \
-        push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請執行 $HANDOFF_DIR/MERGE-UNKNOWN-procedure-lead.md，Task ID: $mid（核對分支／worktree／backlog → 作廢移到 handoff/archive/ 或補 Worktree 欄續做 → 結果寫 Reply）。$NS" ;;
+        push "lead-merge-unknown-$mid" 3600 "$TRIAGE" "推進器（事實核對）：$mfact。請執行 $HANDOFF_DIR/MERGE-UNKNOWN-procedure-lead.md，Task ID: $mid（核對分支／worktree／backlog → 作廢移到 handoff/archive/ 或補 Worktree 欄續做 → 結果寫 Reply）。$NS" ;;
     fail) vfm=$HANDOFF_DIR/$mid-verify-fail.md
           if needs_clarify "$vfm"; then   # 需求待釐清：先推 PM，不派 dev
             push "pm-clarify-$mid" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $mid，退回檔：$vfm（platform 分類為需求待釐清；釐清前不會派 dev-N）。$NS"; continue; fi
@@ -85,7 +85,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
           case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
-            push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單。$NS" ;; esac ;;
+            push "lead-verifyfail-$mid" 1800 "$TRIAGE" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單。$NS" ;; esac ;;
   esac
 done
 for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
@@ -133,9 +133,14 @@ if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
 fi
 [ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
 f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
-[ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
+[ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-48 hours'); do
-  push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
+  push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
+done
+# 3c triage（使用者 2026-12-06）：交給 triage 的單（*-triage.md）Reply 區仍空白 → 推 triage 依 TRIAGE-procedure.md 處理
+for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' -newermt '-72 hours'); do
+  awk '/^## Reply/{r=1;next} r&&NF{c++} END{exit !(c>0)}' "$f" && continue
+  push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
 done
 
 # 4 pm：REQ 檔中尚未出現在 backlog 的
@@ -186,12 +191,12 @@ dd=$(git -C $DEV reflog -30 --format='%gd|%h|%gs' --date=unix 2>/dev/null | sed 
      | awk -F'|' -v n="$(date +%s)" -v c="$(date -d 2026-12-06 +%s)" 'n-$1<86400 && $1>=c && $3 !~ /^merge batch-/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, $3}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-devdirect-$k" 86400 "$LEAD" "推進器（事實核對）：develop 被非批次方式變動：$dd（develop 只由 platform 以 batch-<id> 合入，AGENTS.md Git Worktree §4；git-guard 已改為只放行 platform 的 batch 分支）。請查是哪個角色，裁決這些 commit 保留或從 develop 開分支修正後走批次重驗，決定寫在 handoff/DEVELOP-DIRECT-$k-lead.md 的 Reply。$NS"
+  push "lead-devdirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：develop 被非批次方式變動：$dd（develop 只由 platform 以 batch-<id> 合入，AGENTS.md Git Worktree §4；git-guard 已改為只放行 platform 的 batch 分支）。請查是哪個角色，裁決這些 commit 保留或從 develop 開分支修正後走批次重驗，決定寫在 handoff/DEVELOP-DIRECT-$k-lead.md 的 Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
-[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
 
 # 9 qa（原 boot-test）（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/qa-start.sh 重開）
 #   開 tab（.qa-started）之後 main 有新的 docs/bootstrap/ 報告 commit（probe／usage／accept／tools-parity…，不含 ommd-watch.md），且 qa 閒置 → 關 tab

@@ -15,3 +15,6 @@
 **Notes:** 不要載入任何 skill；不送 coordinator。
 
 ## Reply
+
+## 轉交 triage（coordinator，2026-12-06 20:43）
+使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
