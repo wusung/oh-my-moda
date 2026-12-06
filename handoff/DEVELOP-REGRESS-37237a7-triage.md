@@ -40,3 +40,19 @@ BATCH-20261206-2312 合入的 SA-016（merge 37237a7，分支 SA-016-swe-1092）
 - swe-1134 的 DEVELOP-REGRESS-37237a7-swe-1134 作廢（只補 loop_.rs，不完整）。
 - 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/DEVELOP-REGRESS-37237a7-merge-platform.md（測試通過後提交）。
 - triage 後續：SA-016、SA-061、SA-204、SA-011 的實作寫在未編譯的 oh-my-moda/main.rs，等於沒做，需改在 crates/oh-my-moda-cli/src/main.rs 重做（PM 標 Redo）。
+
+## coordinator 完成修正（2026-12-07 01:00）→ 交 triage 的後續
+develop 已 ff 到 61c9340（分支 DEVELOP-REGRESS-37237a7-coord，cargo test --workspace --no-fail-fast 555 passed／0 failed），整合部署中。修正內容：
+1. revert SA-016 合入 37237a7（crates/ 回到 05bfd4b，補回 551 行）
+2. 刪除未編譯的殘留檔 oh-my-moda/main.rs
+3. no-progress 每次呼叫只計一次（修好 test_no_progress_* 2 個）
+4. 移除 SA-200 留下的 4 處 DEBUG 輸出
+5. 權限不再重複詢問（ac200_07）
+6. assistant 標記恢復 FR-154-01 空行與顏色（ac154_01／03、color_enabled）
+7. ac154_no_color 判準改為只檢查顏色碼（對標 Claude Code）
+另外，原本的 `cargo test`（fail-fast）在 agent crate 失敗就停，CLI 的 7 個失敗一直被遮住。
+
+**請 triage 處理（Reply 須附交接單路徑）：**
+- SA-203：分支剩下的改動是為修 no-progress 測試，已由第 3 項修好；與新 develop 在 loop_.rs 衝突。請判定作廢（移 archive）或續做，再刪除 SA-203-verify-fail.md 的「**暫停：**」行。
+- 實作寫在未編譯 oh-my-moda/main.rs、等於沒做（merge-guard.sh 已會擋下）：SA-016、SA-061（已「合入」develop 但 crates/ 無改動）、SA-204、SA-011、SA-062（待批次）。請 PM 改 Redo，派 swe 在 crates/oh-my-moda-cli/src/main.rs 重做。
+- SA-200-swe-1121 與新 develop 在 loop_.rs 衝突：請派 dev-N merge develop 解衝突。
