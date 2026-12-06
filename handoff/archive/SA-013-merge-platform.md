@@ -20,3 +20,5 @@
 - Implemented FR-013-06: System appropriately handles invalid tool names (continues with default behavior)
 - The tool allowlist/denylist checking happens in the permission gate, after denyRead soft check but before standard permission rules evaluation
 - Wildcard pattern matching supports: exact match, tool-specific patterns like "Bash(git *)", prefix wildcards like "Bash*", suffix wildcards like "*tool", and middle wildcards like "Ba*sh"
+## 封存（lead，2026-12-07）
+理由：develop 已包含 SA-013 的變更（commit 344d9b8 等），合併單過期。
