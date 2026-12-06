@@ -10,7 +10,7 @@
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
-#   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure（§4.2 C）
+#   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure；驗收 PASS／FAIL 但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
@@ -125,10 +125,20 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
 
 # 6 pm 驗收（§4.2 C）：程式碼已部署、沒有驗收檔、不是 Redo → 一次推一個（最舊的先）
-for id in $(swe_task_ids); do
+#   2026-12-06 補：①驗收檔已 PASS 但 backlog 仍是 Deployed → 推 PM 標 Done（SA-047、D-004 曾停在這裡）；
+#   ②backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
+dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
+for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   st=$(backlog_status "$id"); case "$st" in Deployed|Done) ;; *) continue ;; esac
-  accepted "$id" && continue
-  is_deployed "$id" || continue
+  if accepted "$id"; then
+    [ "$st" = Deployed ] || continue
+    af=$(for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$id.md" 2>/dev/null && break; done | tail -1)
+    case "$af" in *"ACCEPTANCE PASS"*) push "pm-done-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS"; break ;;
+      *"ACCEPTANCE FAIL"*) push "pm-redo-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS"; break ;;
+    esac
+    continue
+  fi
+  [ "$st" = Deployed ] || is_deployed "$id" || continue
   push "pm-accept-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（backlog 狀態 $st，程式碼已部署 $(jq -r '.bin+" @ "+.hash' "$STAMP")，尚無驗收檔）。$NS"
   break
 done
