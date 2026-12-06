@@ -10,3 +10,27 @@
 **Notes:** 不要載入任何 skill。決定與理由寫在本單 Reply。
 
 ## Reply
+
+1. backlog還原結果：已確認coordinator已將backlog還原至f81b761狀態（cd1f200），之前c54647d清空正本的重建已被作廢。當前backlog狀態如下：
+   - SA-013：Deployed（待qa驗收後PM判定）- 需qa補測
+   - SA-018：Deployed（待qa驗收後PM判定）- 需qa補測
+   - SA-039：Redo（驗收FAIL：條件#1-4實作缺陷，見docs/acceptance/SA-039.md）
+   - SA-049：Redo（驗收FAIL：條件#1和#3不達標，見docs/acceptance/SA-049.md）
+   - SA-053：Redo（剛已執行PM判定：驗收FAIL：條件#1~#4實作缺陷，見docs/acceptance/SA-053.md）
+   - SA-200：Deployed（待qa驗收後PM判定）- 需qa補測
+   - SA-203：Deployed（待qa驗收後PM判定）- 需qa補測
+   - SA-210：Deployed（待qa驗收後PM判定）- 需qa補測
+   - SA-061：Redo（實作寫在未編譯的oh-my-moda/main.rs，等於未實作）
+   - SA-062：Redo（實作寫在未編譯的oh-my-moda/main.rs，等於未實作）
+   - SA-204：Pending（實作寫在未編譯的oh-my-moda/main.rs，等於未實作）
+
+2. 狀態裁決結果：
+   - SA-013/018/200/203/210：保持Deployed狀態，但因無驗收檔案且無測試腳本，證據不足，請lead安排qa補測後再進行PM判定
+   - SA-039/049/053：維持Redo狀態（已有PM判定）
+   - SA-061/062：維持Redo狀態（未實作）
+   - SA-204：維持Pending狀態（未實作）
+
+3. lead判定要修的事項：
+   - 目前無lead判定要修model=moda HTTP 400或D-023腳本／key接線的請求
+
+4. REQ-207狀態：仍待登錄（handoff/REQ-207-align-sa.md）
