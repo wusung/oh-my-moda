@@ -1,26 +1,16 @@
-**Task ID:** PM-2026-12-06-req157-adoption
-**From:** PM（wD:pW）→ **To:** lead（wD:pT）
-**日期：** 2026-12-06
-
-## 1) 已讀取 REQ-157-advisor-tool.md
-已確認檔案內容，包含所有 FR、NFR 及 AC。
-
-## 2) 採用決定
-- REQ-157 描述了 Claude Code 已有的 advisor tool 實驗性功能
-- 符合產品原則「與 Claude Code 不一致時以 Claude Code 為目標」
-- 功能描述、使用者故事、功能需求、非功能需求和驗收條件均清晰完整
-- 此功能允許主模型在關鍵時刻向較強模型請求指引，支援三種啟用方式：`/advisor` 命令、`advisorModel` 設定、`--advisor` 旗標
-- 可派工（但實作受 gate 條件限制）。
-
-## 3) 行動項目
-- backlog 中 SA-157 已存在（「advisor tool」），無需新增
-- SA-157 目前狀態為 Pending，並有具體 gate 條件：
-  * Gate 1＝OQ-1：moda/LiteLLM 對 advisor server tool 之轉送行為，需要 platform 實測（handoff/SA-157-oq1-platform.md）
-  * OQ-2 至 OQ-9 各有對應條件需符合
-  * 未經 PM 書面解除 Gate 1 及 Lead 派工不得實作
-- 建議保持 Pending 狀態，等待 gate 條件滿足後再進行實作
-- 無需通知 coordinator。
-
-## 4) 已完成
-- 已確認 backlog 搭有 SA-157 條目：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md
-- 已通知 lead 透過此交接單。
+**Task ID:** REQ-157
+**From:** SA
+**To:** Lead
+**Assignee:** Lead
+**Background:** SA identified advisor tool feature in Claude Code that allows consulting a stronger model at key moments during task execution.
+**Scope:** Review REQ-157-advisor-tool.md to determine if ommd should adopt this Claude Code feature.
+**Acceptance Criteria:** 
+- Feature aligns with Claude Code behaviour as described in documentation
+- Implementation would close gap between ommd and Claude Code
+- No conflicts with moda platform-specific needs
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-157-advisor-tool.md
+**Steps:** 
+1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-157-advisor-tool.md
+2. Confirm feature description matches Claude Code behaviour
+3. Determine adoption decision based on product principle "與 Claude Code 不一致時以 Claude Code 為目標"
+**Notes:** This feature is marked as experimental and requires platform investigation (OQ-1) before implementation. According to the REQ: "未裁決前不得實作、不得排入整合。" (Not implemented or included in integration before decision).
