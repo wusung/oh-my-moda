@@ -42,3 +42,4 @@
 - 2026-12-06 12:22｜SA-209｜試跑任務啟動但未開始工作｜ommd 已成功啟動（session ID: c8a2e42d-e47d-4dc5-bfb0-773341517fd6）並停在互動提示符，但尚未讀取 handoff 檔案或開始實作工作；agent_status 顯示 done 但 git status 乾淨無修改｜herdr pane read wD:pDM 顯示 ommd 提示符及 Suggestions；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd/oh-my-moda status --short 無輸出｜lead
 - 2026-12-06 12:28｜SA-209｜閒置處理｜ommd 已閒置 ≥10 分鐘，無新版，準備派下一個試跑任務｜agent_status: idle，git status clean，no new commits, bin hash equals deployed hash＝3d574d3｜lead
 - 2026-12-06 12:35｜SA-209｜閒置處理｜ommd 已閒置 ≥10 分鐘，無新版，準備派下一個試跑任務｜agent_status: idle，git status clean，no new commits, bin hash equals deployed hash＝3d574d3｜lead
+- 2026-12-06 12:43｜SA-209｜閒置處理｜ommd 已閒置 ≥18 分鐘，無新版（deployed.json hash 35ad488, .swe-ommd-session bin 35ad488），派下一個試跑任務 SA-200｜證據：herdr agent get wD:pDM shows agent_status: idle; git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd/oh-my-moda status --short shows nothing to commit｜lead
