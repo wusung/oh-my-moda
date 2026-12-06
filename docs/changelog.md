@@ -1,3 +1,16 @@
+## v0.1.3（2026-12-07，coordinator 收斂，部署 6444bde，tag v0.1.3）
+- SA-013: 新增 `--allowed-tools`／`--disallowed-tools`，可指定允許或禁止的工具。
+- SA-018: 新增 `--verbose`，輸出較詳細的執行資訊。
+- SA-039: `forward-subagent` 子命令會實際執行 subagent 並轉送其輸出。
+- SA-049: `--replay-user-messages` 不再與 stdin 讀取互搶輸入。
+- SA-053: 新增 `--teleport` 旗標。
+- SA-200: 互動模式以單行標頭（`● Bash(ls -l)`）與結果摘要（`⎿ …`）呈現工具呼叫；同一次權限只詢問一次；移除殘留的 DEBUG 輸出。
+- SA-203: plan mode 完整語意。
+- SA-210: 互動模式啟動畫面加入歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色（REQ-207）。
+- DEVELOP-REGRESS-37237a7: 內部修正——補回 SA-016 合併時遺失的 551 行（工具呈現、權限通知）；重複動作偵測（no-progress）每次工具呼叫只計一次；`NO_COLOR` 只關閉顏色。
+- 已知問題：未指定 `--model` 時預設送出 `model=moda`，moda 端點回 HTTP 400；請以 `--model <模型>` 啟動。
+- 未收錄（退回重做）：SA-011、SA-016、SA-061、SA-062、SA-204——實作寫在未編譯的 `oh-my-moda/main.rs`，實際未生效。
+
 ## v0.1.2（2026-12-06，BATCH-20261206-1301，部署 35de844）
 - SA-001: Spinner now respects NO_COLOR and properly erases line with ESC[2K.
 - SA-008: Fixed agent test counting of system prompt when no agent type specified.
