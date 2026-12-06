@@ -138,8 +138,9 @@ for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-4
   push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done
 # 3c triage（使用者 2026-12-06）：交給 triage 的單（*-triage.md）Reply 區仍空白 → 推 triage 依 TRIAGE-procedure.md 處理
-for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' -newermt '-72 hours'); do
-  awk '/^## Reply/{r=1;next} r&&NF{c++} END{exit !(c>0)}' "$f" && continue
+#    含 coordinator 轉交段「## 轉交 triage」的 *-lead.md 一併處理；Reply 區只算到下一個 ## 標題（其後的補充段不算回覆）
+for f in $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' -newermt '-72 hours'; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u); do
+  awk '/^## Reply/{r=1;next} /^## /{r=0} r&&NF{c++} END{exit !(c>0)}' "$f" && continue
   push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
 done
 
