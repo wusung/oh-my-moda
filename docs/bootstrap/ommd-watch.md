@@ -36,3 +36,4 @@
 - 2026-12-06 14:00｜SA-208｜謊報｜ommd agent_status 顯示 done 但實際未提交任何變更，工作樹乾淨且無獨立分支 commit｜證據：herdr agent get wD:pDM 顯示 agent_status: done；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd status --topo-order 無輸出；git log develop..HEAD 無輸出｜lead- 2026-12-06 11:55｜SA-208｜監控｜ommd agent_status: idle，工作樹乾淨，無最新 commit（仍為 0935c49），顯示權限訊息並停在提示符＞
 - 2026-12-06 11:56｜SA-208｜閒置處理｜ommd 已閒置 15 分鐘，無新版，準備派下一個試跑任務 SA-209｜agent_status: idle，git status clean，no new commits, bin hash equals deployed hash＝3d574d3｜lead
 - 2026-12-06 12:00｜MAINTREE-CLEANUP-1230｜維護｜swe-ommd 監控 pane：.gitignore 已添加 .monitor_job_id 並提交｜證據：git log -1 --oneline 顯示 a54c0f9 gitignore: .monitor_job_id｜lead
+- 2026-12-06 12:07｜SA-209｜試跑派發｜派發 SA-209（Channels）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd 已建立並啟動 ommd｜lead
