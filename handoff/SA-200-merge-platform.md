@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
 **git log develop..HEAD:**
 5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
 **Changed files and reason:**
