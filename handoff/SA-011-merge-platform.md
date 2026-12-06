@@ -7,8 +7,9 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.39s
 **git log develop..HEAD:**
+1161a56 SA-011: Resolve merge conflict by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
 1. Resolved merge conflict in oh-my-moda/main.rs by combining changes from both branches:
