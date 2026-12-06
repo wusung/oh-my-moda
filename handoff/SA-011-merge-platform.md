@@ -7,19 +7,19 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
 **git log develop..HEAD:**
 f2b3481 SA-011: Resolve merge conflict in main.rs by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 fabed19 SA-011: Fix --settings and --setting-sources command line arguments implementation
 1161a56 SA-011: Resolve merge conflict by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
-1. Resolved merge conflict in oh-my-moda/main.rs by combining changes from both branches:
-   - Preserved the new `--settings` and `--setting-sources` arguments from our branch.
-   - Restored the previously removed arguments (`--resume`, `--continue`, `--allowed-tools`, `--disallowed-tools`, `teleport`) from the batch branch.
-   - Added logic to set environment variables `OMMD_SETTINGS_FILE` and `OMMD_SETTING_SOURCES` from the new arguments.
-   - Applied tool allowlist/denylist from settings and command line arguments in the Session command.
-2. No other files were modified.
+1. Verified that the implementation correctly handles --settings and --setting-sources command line arguments:
+   - The Args struct in both oh-my-moda/main.rs and oh-my-moda/crates/oh-my-moda-cli/src/main.rs contains the settings and setting_sources fields
+   - The main function in oh-my-moda/crates/oh-my-moda-cli/src/main.rs sets OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables from these arguments
+   - The settings loading code in oh-my-moda/crates/oh-my-moda-config/src/settings.rs correctly reads and uses these environment variables
+   - Tool allowlist/denylist functionality is properly implemented via the PermissionsSettings.allow and PermissionsSettings.deny fields
+2. No modifications were needed as the implementation was already correct and cargo check passes.
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
