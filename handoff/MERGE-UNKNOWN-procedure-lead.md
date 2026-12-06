@@ -15,4 +15,4 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-2026-12-06 SA-018 作廢 變更已合入 develop (commit d7d9c56) 工作樹已清理 58803ae
+2026-12-07 SA-013 作廢 變更已合入 develop (commit 344d9b8) 工作樹已清理 2ebcded
