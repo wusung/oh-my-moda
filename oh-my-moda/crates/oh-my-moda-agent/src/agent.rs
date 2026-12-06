@@ -311,7 +311,11 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            None
+            // Generate default system prompt listing available tools when no explicit sources are configured
+            let mut tool_names: Vec<String> = self.tools.keys().cloned().collect();
+            tool_names.sort();
+            let tools_list = tool_names.join(", ");
+            Some(format!("Available tools: {}", tools_list))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -595,26 +599,22 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect two messages: system (with available tools) and user
-        assert_eq!(captured.len(), 2);
+        // Expect one call to generate (with a prompt containing two messages)
+        assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
         let msgs = payload.as_array().expect("messages must be an array");
+        // Expect two messages in the prompt: system (with available tools) and user
+        assert_eq!(msgs.len(), 2);
         // First message should be system prompt containing available tools info
         assert_eq!(msgs[0]["role"], "system");
         let sys_content = msgs[0]["content"].as_str().unwrap();
         assert!(sys_content.contains("Available tools:"));
         // Second message should be user input
-        let user_payload: serde_json::Value =
-            serde_json::from_str(&captured[1]).expect("prompt must be valid JSON");
-        let user_msgs = user_payload.as_array().expect("messages must be an array");
-        assert_eq!(user_msgs[0]["role"], "user");
-        assert_eq!(user_msgs[0]["content"], "Hello");
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let mut all_msgs = Vec::new();
-        all_msgs.extend(msgs.iter().cloned());
-        all_msgs.extend(user_msgs.iter().cloned());
-        let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
+        let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
 }
