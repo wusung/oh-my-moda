@@ -95,7 +95,12 @@ async fn main() {
             }
         }
         Commands::Config => {
-            println!("Configuration placeholder");
+            // Load settings
+            let settings = Settings::load().unwrap_or_default();
+
+            println!("Current tool allowlist/denylist configuration:");
+            println!("  Allowed tools: {:?}", settings.allowed_tools);
+            println!("  Disallowed tools: {:?}", settings.disallowed_tools);
         }
         Commands::Session(subcommand) => {
             // Load settings
