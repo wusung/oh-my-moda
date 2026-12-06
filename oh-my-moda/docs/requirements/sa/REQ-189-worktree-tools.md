@@ -8,7 +8,7 @@ Claude Code 提供內建 **`EnterWorktree`**／**`ExitWorktree`** 工具：讓 s
 
 - 無參數：建立新 worktree——位於 `<repo>/.claude/worktrees/<name>/`、新分支 `worktree-<name>`；`<name>` 省略時自動生成（如 `bright-running-fox`）。
 - 帶 `path`：切換到**既有** worktree，不建立。首次進入時 `path` 可指向本 repo 的 worktree；於包含巢狀 repo 的 repo 中，亦可指向巢狀 repo 的 worktree。
-- **提示規則**：新 worktree 建立、以及進入 `.claude/worktrees/` 底下的路徑，不需使用者批准；進入 `.claude/worktrees/` 以外路徑 → 先請求使用者批准（該動作移動 session 的工作目錄、寫入權限與專案設定（CLAUDE.md、settings）位置）；v2.1.206 以前不提示。
+- **提示規則**：新 worktree 建立、以及進入 `.claude/worktrees/` 底下的路徑，不需使用者批准；進入 `.claude/worktrees/` 以外路徑 → 先請求使用者批准（該動作移動 session 的工作目錄、寫入權限與專案設定（AGENTS.md、settings）位置）；v2.1.206 以前不提示。
 - **在 worktree 內**：僅 `path` 形式可用，且目標須位於 session repo 的 `.claude/worktrees/` 之下；subagent（`isolation: worktree` pinned cwd）同規則。
 - `worktree.baseRef` 設定：`"fresh"`（預設，自遠端預設分支分支；24h 未 fetch 會先 fetch 最多 5 秒；失敗用快取 ref）／`"head"`（自當前 HEAD 分支）。
 - `.worktreeinclude`（`.gitignore` 語法）：建立 worktree 時，同時被 `.gitignore` 命中且匹配的檔案會被複製（如 `.env`）。
@@ -33,7 +33,7 @@ ommd 現況：`Agent` 工具 schema 與 `subagent.rs` 有 `IsolationMode::Worktr
 # 功能需求 (FR)
 
 - FR-189-01（EnterWorktree 工具）：新增內建工具 `EnterWorktree`。輸入 schema：`path?: string`（省略＝建立新 worktree）。建立時：於 `.claude/worktrees/<name>/` 建立 worktree，分支 `worktree-<name>`；`<name>` 可由呼叫者指定（schema 增加可選 `name` 欄位，或由無參數生成），見 OQ-2。
-- FR-189-02（path 切換）：`path` 存在時不建立，驗證後切換：首次進入可為本 repo 的 worktree（或巢狀 repo 的 worktree，若適用）；切換後 session 的 cwd、寫入授權範圍、專案設定讀取根（CLAUDE.md、settings）一併移動；原 worktree 留在磁碟上不動。
+- FR-189-02（path 切換）：`path` 存在時不建立，驗證後切換：首次進入可為本 repo 的 worktree（或巢狀 repo 的 worktree，若適用）；切換後 session 的 cwd、寫入授權範圍、專案設定讀取根（AGENTS.md、settings）一併移動；原 worktree 留在磁碟上不動。
 - FR-189-03（提示規則）：建立新 worktree、或 `path` 位於 `.claude/worktrees/` 之下 → 免提示；`path` 在此外 → 先提示使用者批准（顯示目標路徑與將移動的授權範圍）；拒絕則不動作。
 - FR-189-04（worktree 內限制）：session 已在 worktree 內時，`EnterWorktree` 僅接受 `path` 形式，且目標必須位於本 repo `.claude/worktrees/` 之下；違反 → error result，session 保持不變。
 - FR-189-05（分支來源）：`worktree.baseRef` 設定（`fresh`（預設）／`head`）；`fresh`：自遠端預設分支；超過 24h 未 fetch 先嘗試 fetch（逾時 5 秒、失敗用快取 ref）；無遠端或無法取得時 fallback 本地 HEAD。`head`：自當前 HEAD。

@@ -1,14 +1,7 @@
 **Task ID:** SA-200
-**失敗項目:**
-1. interactive_model_fetch_failure_keeps_current_model
-2. interactive_model_list_switch_and_use
-
-**真實輸出:**
-See the test output above. The failures are panics in boot1b_model.rs due to model not remaining 'moda' after a failed /model and stdout not marking current model.
-
-**建議修正點:**
-These are pre-existing flaky tests seen in previous batches (e.g., 2223, 2238, 2316). The failures appear to be PTY/environmental flakiness where the interactive session does not reset properly. Suggested fixes:
-- Increase wait timeout for model switching in the test.
-- Ensure proper cleanup of session state between tests.
-- Consider mocking the interactive session for deterministic behaviour.
-After fixing, re-run the tests to confirm they pass, then resubmit the merge request.
+**From:** coordinator（2026-12-07，v0.1.3 收斂；使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」）
+**Failure:** 合併前檢查與衝突檢查未通過，未進 v0.1.3。
+- merge-guard.sh：GUARD PASS SA-200-swe-1121（crates/ +173 −59）
+- 合併：與 develop 61c9340 衝突：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs  
+**Suggested fix:** 實作必須在 crates/ 內（CLI 入口是 oh-my-moda/crates/oh-my-moda-cli/src/main.rs；殘留檔 oh-my-moda/main.rs 已刪除）；先 `git merge develop` 解衝突，再 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-200-swe-1121` 須 GUARD PASS 才重交合併單。
+**分類：** 實作缺陷

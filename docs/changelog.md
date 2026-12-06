@@ -1,3 +1,26 @@
+## v0.1.3（2026-12-07，coordinator 收斂，部署 6444bde，tag v0.1.3）
+- SA-013: 新增 `--allowed-tools`／`--disallowed-tools`，可指定允許或禁止的工具。
+- SA-018: 新增 `--verbose`，輸出較詳細的執行資訊。
+- SA-039: `forward-subagent` 子命令會實際執行 subagent 並轉送其輸出。
+- SA-049: `--replay-user-messages` 不再與 stdin 讀取互搶輸入。
+- SA-053: 新增 `--teleport` 旗標。
+- SA-200: 互動模式以單行標頭（`● Bash(ls -l)`）與結果摘要（`⎿ …`）呈現工具呼叫；同一次權限只詢問一次；移除殘留的 DEBUG 輸出。
+- SA-203: plan mode 完整語意。
+- SA-210: 互動模式啟動畫面加入歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色（REQ-207）。
+- DEVELOP-REGRESS-37237a7: 內部修正——補回 SA-016 合併時遺失的 551 行（工具呈現、權限通知）；重複動作偵測（no-progress）每次工具呼叫只計一次；`NO_COLOR` 只關閉顏色。
+- 已知問題：未指定 `--model` 時預設送出 `model=moda`，moda 端點回 HTTP 400；請以 `--model <模型>` 啟動。
+- 未收錄（退回重做）：SA-011、SA-016、SA-061、SA-062、SA-204——實作寫在未編譯的 `oh-my-moda/main.rs`，實際未生效。
+
+## v0.1.2（2026-12-06，BATCH-20261206-1301，部署 35de844）
+- SA-001: Spinner now respects NO_COLOR and properly erases line with ESC[2K.
+- SA-008: Fixed agent test counting of system prompt when no agent type specified.
+## v0.1.1（2026-12-06，BATCH-20261206-1248，部署 34f2efa）
+- SA-010: 無（因維持為 Redo 狀態，未實際變更功能）
+- SEMVER-coordinator: ommd --version 現在會顯示 OMMD_VERSION 環境變數值（若設定），否則退回 crate 版本；這允許透過 v* tag 進行精確版本控管
+## 2026-12-06 BATCH-20261206-1106（部署 35ad488）
+- D-023: 互動模式下現在會顯示工具調用標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），減少重複權限通知，改善使用者體驗
+- SA-200: 互動模式工具呼叫與結果呈現：顯示工具調用單行標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），不印逐次權限通知
+- INTEGRATE-a41b55d: 內部修復：解決 changelog 與 backlog 合併衝突，無使用者可見變化
 ## 2026-12-06 BATCH-20261206-0950（部署 3d574d3）
 - 內部修復：修復編輯工具註冊，使編輯工具在 agent 迴路中可用，解決 boot2_tool_loop 測試失敗。
 

@@ -164,3 +164,15 @@ Format for each entry:
 - 11:12 platform（wD:pZ，BATCH-20261206-1106）在主 tree `git merge --no-ff INTEGRATE-a41b55d-swe-1081` 被 git-guard 擋下；11:13、11:15 改用 `git read-tree -m -u HEAD INTEGRATE-a41b55d-swe-1081` 繞過（transcript 332ea4bc），主 tree index／工作目錄 105 檔變成該分支的舊樹（82 檔刪除，含 dashboard、ommd-agent-report.sh、swe-ommd-ensure.sh、ACCEPT-procedure-qa.md、批次交接單）。
 - 11:30 877008b（REQ-206，本意只改 sa/README.md 與 REQ-206）commit 未指定路徑，把 105 檔一併提交進 main。
 - 處理：coordinator 備份 handoff/backup/MAINTREE-STAGED-1130/，da946b3 將 105 檔還原為 09e149a；f37b9ea git-guard 禁 read-tree／checkout-index／symbolic-ref，主 tree commit 必須 `-- <路徑>`、禁 commit -a／add -A。
+
+## 2026-12-06 15:35～17:05 主機重啟後模型錯誤、watchdog 未啟動（coordinator）
+- 訊號：所有 moda pane 停在 `API Error: Connection refused (ECONNREFUSED)` 或「There's an issue with the selected model (NVIDIA-Nemotron-3-Super-120B-A12B)」，狀態 idle／done；patrol.log 15:13 後無紀錄。
+- 原因：主機 15:35 重啟（uptime），重啟期間 litellm proxy（127.0.0.1:4000）未就緒，各 agent 請求失敗後停住；watchdog（coordinator-watch.sh）與 dashboard-server 未隨開機啟動。
+- 處置：確認 litellm-moda.service 運作、4 個模型各實測一次皆回應；16:59 於 wD:p2H 重啟 coordinator-watch.sh（自動恢復 bypass 並提示繼續）、重啟 dashboard-server；platform、swe-1086 手動提示繼續；swe-1082 重啟時落在家目錄被「信任資料夾」對話框擋住——未同意信任家目錄，改以其 worktree 為 cwd 複製 transcript 後 `moda --resume` 並提示繼續。
+- 結果：17:05 全部角色 working。待辦：watchdog／dashboard 開機自動啟動（目前需手動）。
+
+## 2026-12-06 18:20 platform 越權改程式碼（批次 1301）
+- pane：wD:pZ（platform）；訊號：越權＋無進展（Composing 1h17m）。
+- 內容：批次 1301 develop 上 test 沒過，platform 未寫 verify-fail，自行改 `tool_render.rs`（color_enabled 寫死 false）與 `agent.rs`（加預設 system prompt、放寬測試斷言），未 commit。
+- 處置：備份 diff `handoff/backup/BATCH-20261206-1301/platform-overreach.diff`；esc 中斷；使用者裁決還原 → `git restore` 兩檔；交 lead `handoff/BATCH-20261206-1301-overreach-lead.md` 歸因並指示 platform 依規寫 verify-fail。
+- 影響：14:00～18:20 無任何部署或合入 develop。

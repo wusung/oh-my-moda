@@ -1,15 +1,12 @@
 **Task ID:** SA-204
-**失敗項目:**
-Compilation error: no field `tools` on type `&Settings`
+**Failure:** boot2_tool_loop test failures: ac1_ac4_read_edit_then_final_answer, ac3_edit_ambiguous_old_string_feeds_error_back, ac3_edit_missing_old_string_feeds_error_back
+**Details:** When running `cargo test --workspace --no-fail-fast -p oh-my-moda-cli --test boot2_tool_loop`, three tests failed: ac1_ac4_read_edit_then_final_answer, ac3_edit_ambiguous_old_string_feeds_error_back, ac3_edit_missing_old_string_feeds_error_back. The test ac2_bash_echo_ok passed.
+**True output:**
+failures:
+    ac1_ac4_read_edit_then_final_answer
+    ac3_edit_ambiguous_old_string_feeds_error_back
+    ac3_edit_missing_old_string_feeds_error_back
 
-**真實輸出:**
-error[E0609]: no field `tools` on type `&Settings`
-   --> crates/oh-my-moda-cli/src/main.rs:645:43
-    |
-645 |     } else if let Some(tools) = &settings.tools {
-    |                                           ^^^^^ unknown field
-    |
-    = note: available fields are: `model`, `permissions`, `keybindings`, `hooks`, `skills` ... and 7 others
-
-**建議修正點:**
-The changes in SA-204 introduced a reference to `settings.tools` but the Settings struct does not have a `tools` field. Please check the definition of Settings in crates/oh-my-moda-config/src/permission.rs or wherever it is defined, and either add the missing field or adjust the code to use an existing field. After fixing, re-run the build to confirm it passes, then resubmit the merge request.
+test result: FAILED. 1 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+**Suggested fix:** Investigate the changes in SA-204 that affect the tool error handling in the loop tool or the edit tool.
+**分類：** 實作缺陷

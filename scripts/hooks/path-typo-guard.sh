@@ -18,11 +18,13 @@ R=/home/ubuntu/Workspace/oh-my-moda
 cwd=$(jq -r '.cwd // empty' <<<"$in")
 deny_inner() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY inner-dir | ${1:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
-  jq -n --arg r "已攔截：寫入 $R/oh-my-moda/handoff/ 或 $R/oh-my-moda/docs/coordination/（放錯層，cwd 為 Rust workspace 時用了相對路徑）。交接單請寫 $R/handoff/，coordination 紀錄請寫 $R/docs/coordination/，一律用絕對路徑。" \
+  jq -n --arg r "已攔截：放錯層的路徑。交接單寫 $R/handoff/、coordination 紀錄寫 $R/docs/coordination/、backlog 與 REQ 寫 $R/oh-my-moda/docs/requirements/、CLI 程式碼在 $R/oh-my-moda/crates/oh-my-moda-cli/src/main.rs（$R/oh-my-moda/main.rs 不會被編譯）。一律用絕對路徑。" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
-inner() { local x=$1; [[ "$x" == /* ]] || x="$cwd/$x"; [[ "$x" == "$R/oh-my-moda/handoff/"* || "$x" == "$R/oh-my-moda/docs/coordination/"* ]]; }
+# 2026-12-07 起另擋：根目錄 docs/requirements/（backlog／REQ 正本在 oh-my-moda/docs/requirements/；c54647d 寫錯層把正本清空）、
+# 殘留檔 oh-my-moda/main.rs（不屬任何 crate、不會被編譯；SA-016/061/204/011/062 把實作寫在這裡）
+inner() { local x=$1; [[ "$x" == /* ]] || x="$cwd/$x"; [[ "$x" == "$R/oh-my-moda/handoff/"* || "$x" == "$R/oh-my-moda/docs/coordination/"* || "$x" == "$R/docs/requirements/"* || "$x" == "$R/oh-my-moda/main.rs" ]]; }
 case "$tool" in
   Write|Edit|MultiEdit|NotebookEdit)
     p=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$in")
