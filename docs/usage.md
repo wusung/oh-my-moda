@@ -39,6 +39,20 @@ ommd 支援遠端控制功能，可透過網路介面進行操作。
 ### 插件系統
 ommd 支援插件擴充，可透過 `/plugin` 指令管理插件。
 
+#### 可用的插件指令
+
+- `ommd plugin install <PLUGIN> [--version VERSION] [--force]`
+  - 安裝插件，可選擇指定版本或強制重新安裝
+  
+- `ommd plugin list [--verbose]`
+  - 列出已安裝的插件，使用 `--verbose` 顯示詳細資訊
+  
+- `ommd plugin enable <PLUGIN>`
+  - 啟用指定的插件
+  
+- `ommd plugin disable <PLUGIN>`
+  - 禁用指定的插件
+
 ### 版本查詢
 
 ommd 支援查詢版本資訊以確認所執行的版本：
