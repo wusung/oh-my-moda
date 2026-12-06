@@ -29,7 +29,7 @@ push() { # key cooldown_s pane msg
   herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
 
-# 2 swe-N（dev-N）：dev/handoff/fix 推本人；wait 不推（等批次）；done → backlog 有 Pending 推 lead 派下一個任務給它，否則或 done 超過 SWE_IDLE_CLOSE 秒 → 關 tab
+# 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
@@ -55,16 +55,10 @@ while IFS=$'\t' read -r tab label; do
   [ "$stage" = done ] || rm -f "$CD/done-$label"
   is_idle "$pane" || continue
   case "$stage" in
-    wait) ;;
-    done)
-      [ -f "$CD/done-$label" ] || touch "$CD/done-$label"
-      idle_s=$(( $(date +%s) - $(stat -c %Y "$CD/done-$label") ))
-      if [ "$(pending_count)" -gt 0 ] && [ "$idle_s" -lt "${SWE_IDLE_CLOSE:-1800}" ]; then
-        push "swe-$label-next" 900 "$LEAD" "推進器（事實核對）：$label 的 $id 已通過 platform 批次驗證並合入 develop，$label 現在空閒。backlog 有 Pending：請把下一個任務派給 $label（先 git -C $ROOT worktree add -b <TaskID>-$label $ROOT-wt/<TaskID>-$label develop，再寫 $HANDOFF_DIR/<TaskID>-$label.md，herdr agent prompt $pane「請執行 <交接單絕對路徑>」）。${SWE_IDLE_CLOSE:-1800} 秒內沒有新交接單，推進器會關掉 $label。$NS"
-      else
-        herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; log pump "$label $id 完工且未接新任務 → tab close";
-          herdr agent prompt "$LEAD" "推進器（事實核對）：$label（$id 已合入 develop）沒有接新任務，tab 已關閉；swe 名額 +1。" >/dev/null 2>&1; }
-      fi ;;
+    # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
+    #   wait（已交合併單）／done → 立即關 tab（worktree／分支保留給 platform）；測試沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
+    wait|done)
+      herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; log pump "$label $id 已交合併單（$stage）→ tab close（不等批次結果）"; } ;;
     unknown) push "swe-$label-unknown" 1800 "$LEAD" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
   esac
@@ -79,11 +73,23 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   case "$mst" in
     pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
     trial) ;;   # swe-ommd 試跑，不進批次
-    unknown) push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請查明（合併單是否作廢／分支名稱是否以 $mid- 開頭）。$NS" ;;
-    fail) [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 原 dev-N 還在：由規則 2 的 fix 階段退回本人修
-          push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact，原 dev-N 已不在。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單（下一輪批次會再驗）。$NS" ;;
+    # 無法判定：觀察 MERGE_UNKNOWN_GRACE 秒（預設 30 分）仍是 unknown → 推 lead 依程序裁決作廢／續做（使用者 2026-12-06：由 lead 處理，不由 coordinator 代做）
+    unknown) u=$CD/unk-seen-$mid; [ -f "$u" ] || touch "$u"
+      [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${MERGE_UNKNOWN_GRACE:-1800}" ] && \
+        push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請執行 $HANDOFF_DIR/MERGE-UNKNOWN-procedure-lead.md，Task ID: $mid（核對分支／worktree／backlog → 作廢移到 handoff/archive/ 或補 Worktree 欄續做 → 結果寫 Reply）。$NS" ;;
+    fail) vfm=$HANDOFF_DIR/$mid-verify-fail.md
+          if needs_clarify "$vfm"; then   # 需求待釐清：先推 PM，不派 dev
+            push "pm-clarify-$mid" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $mid，退回檔：$vfm（platform 分類為需求待釐清；釐清前不會派 dev-N）。$NS"; continue; fi
+          no_redispatch "$vfm" && continue
+          [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
+          # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
+          r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
+          case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
+            push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單。$NS" ;; esac ;;
   esac
 done
+for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
+  { [ -f "$HANDOFF_DIR/$i-merge-platform.md" ] && [ "$(merge_facts "$HANDOFF_DIR/$i-merge-platform.md" | cut -f1)" = unknown ]; } || rm -f "$u" "$CD/lead-merge-unknown-$i"; done
 bf=$(batch_open)
 if [ -n "$bf" ]; then
   FINISHING+="$(basename "$bf" .md) "
@@ -106,7 +112,7 @@ fi
 if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
   n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
   dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
-  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ]; then
+  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ] && [ "$(cut -d' ' -f1 "$COORD/.develop-test-fail" 2>/dev/null)" != "$dh" ]; then   # develop 這版 test 沒過：等修正批次
     oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct main..develop -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
     # 批次進行中一律不啟動：PASS 後由 platform 以 batch-done.sh 部署（不重測）
@@ -117,9 +123,15 @@ if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integra
   fi
 fi
 
-# 3 lead
-s=$(role_count swe); p=$(pending_count)
-[ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+# 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
+s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
+[ -n "$ra$rn" ] && reserve=1
+for i in $(redo_clarify_ids); do   # Redo 分類為需求待釐清：先推 PM 釐清
+  push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
+if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
+  r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
+fi
+[ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
 f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
 [ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-48 hours'); do
@@ -166,6 +178,15 @@ fi
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
 [ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"
+
+# 7b develop 只由 platform 批次合入（2026-12-06 swe-1082 四次自行 ff 合入 develop，繞過批次驗證；git-guard 已擋，這裡偵測漏網）：
+#    develop reflog 最近 24 小時（且 2026-12-06 起）不是「merge batch-<id>」的變動 → 彙整成一則推 lead 裁決，以最新一筆 hash 為 key
+dd=$(git -C $DEV reflog -30 --format='%gd|%h|%gs' --date=unix 2>/dev/null | sed -E 's/^HEAD@\{([0-9]+)\}/\1/' \
+     | awk -F'|' -v n="$(date +%s)" -v c="$(date -d 2026-12-06 +%s)" 'n-$1<86400 && $1>=c && $3 !~ /^merge batch-/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, $3}')
+if [ -n "$dd" ]; then
+  k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
+  push "lead-devdirect-$k" 86400 "$LEAD" "推進器（事實核對）：develop 被非批次方式變動：$dd（develop 只由 platform 以 batch-<id> 合入，AGENTS.md Git Worktree §4；git-guard 已改為只放行 platform 的 batch 分支）。請查是哪個角色，裁決這些 commit 保留或從 develop 開分支修正後走批次重驗，決定寫在 handoff/DEVELOP-DIRECT-$k-lead.md 的 Reply。$NS"
+fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')

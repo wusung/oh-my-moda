@@ -2,7 +2,7 @@
 # 批次整合（2026-12-05 使用者：「多個 dev-N 寫好後，先合到一個 develop WT，build 一個版本，測試成功後合回 upstream，不要分開做」）
 # 流程：取 develop 當下的快照 D（swe 之後再合入 develop 不影響本次）→ 在臨時 worktree 把 main 合進 D 得到快照 S
 #       → cargo build --workspace → cargo test --workspace → main 合到 S（只測過的 S，不是 develop 的最新頭）
-#       → 在 main 寫整合報告 docs/integration/<S>.md → deploy-ommd.sh 部署一次（失敗自動 --rollback）
+#       → 在 main 寫整合報告 docs/integration/<S>.md → deploy-ommd.sh 部署一次（失敗自動 --rollback）→ PASS 後背景 push-remote.sh（main＋deploy-* tag 推 GitHub）
 # 不改 develop worktree（避免與 swe 的 ff 合入互搶 index.lock）。由推進器（pump.sh 規則 1）在背景啟動；也可手動執行。
 # 結果：最後一行 INTEGRATE PASS <hash> | INTEGRATE FAIL <原因> | INTEGRATE WAIT <原因> | INTEGRATE SKIP <原因>
 #   FAIL（build/test/衝突）：main 不變；寫 handoff/INTEGRATE-fail-<develop hash>.md 通知 lead；同一 develop hash 不重跑。
@@ -35,6 +35,8 @@ fail() { # reason [handoff 檔名]
 }
 
 [ "$(git -C $ROOT rev-list --count --no-merges main.."$D" -- "$RS/crates")" -gt 0 ] || { echo "INTEGRATE SKIP develop 沒有新的程式碼"; exit 0; }
+read -r fD fID _ < <(cat "$COORD/.develop-test-fail" 2>/dev/null || echo "- -")
+[ "$fD" = "$D" ] && { echo "INTEGRATE SKIP develop @ $D 在 $fID 的 test／驗收沒過，等修正的批次"; exit 0; }
 # 只從改到程式碼的 commit 的標題取 Task ID：文件 commit 會提到 FAIL 退回的任務（BATCH-20261205-2103 誤列 SA-174），內文會引用其他任務（BATCH-20261205-2123 誤列 SA-046）
 ids=$(git -C $ROOT log main.."$D" --no-merges --format='%s' -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
       | while read -r i; do rg -q "^\|\s*$i\s*\|" "$BACKLOG" && echo "$i"; done | tr '\n' ' '); ids=${ids% }
@@ -51,7 +53,7 @@ else
     # 以 main 為正本的文件（PM／SA／platform／coordinator 直接在 main 提交）衝突時一律採 main 版本；程式碼等其他衝突照舊 FAIL。
     # 起因：2026-12-06 00:52～08:00 整合連續 4 次因 backlog.md 衝突失敗（develop 端的 backlog 改動只來自先前「合入 main」的衝突解決）。
     cf=$(git -C "$wt" diff --name-only --diff-filter=U)
-    other=$(grep -vE "^($RS/docs/requirements/|$RS/docs/changelog\.md$|docs/changelog\.md$|docs/usage\.md$|$RS/docs/usage\.md$|handoff/|docs/coordination/|docs/batches/|docs/bootstrap/)" <<<"$cf")
+    other=$(grep -vE "^($RS/docs/requirements/|$RS/docs/changelog\.md$|docs/changelog\.md$|docs/usage\.md$|$RS/docs/usage\.md$|handoff/|docs/coordination/|docs/batches/|docs/bootstrap/|docs/qa/|docs/test-reports/|$RS/docs/qa/|$RS/docs/test-reports/)" <<<"$cf")   # 2026-12-06 ec1a4f2：docs/qa、test-reports 的 add/add 衝突也採 main
     if [ -n "$cf" ] && [ -z "$other" ]; then
       while read -r f; do
         if git -C "$wt" cat-file -e "MERGE_HEAD:$f" 2>/dev/null; then git -C "$wt" checkout --theirs -- "$f" && git -C "$wt" add -- "$f"
@@ -86,7 +88,7 @@ fi
 
 # 合回 main：main 若在測試期間又有 commit，只允許非程式碼變更（否則需重測）
 pre_main=$(git -C $ROOT rev-parse main)
-git -C $ROOT log --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
+git -C $ROOT log -1 --format=%h "$S"..main -- "$RS/crates" | grep -q . && { rm -f "$TESTED"; fail "main 出現快照之外的程式碼 commit（main 只能由整合流程更新），需重測"; }
 if ! git -C $ROOT merge --ff-only -q "$S" >>"$OUT" 2>&1 && ! git -C $ROOT merge --no-edit -q "$S" >>"$OUT" 2>&1; then
   git -C $ROOT merge --abort >/dev/null 2>&1
   blk=$(git -C $ROOT status --short -- "$RS/crates" | awk '{print $2}' | head -5 | tr '\n' ' ')
@@ -110,6 +112,9 @@ if [[ "$last" != "DEPLOY PASS"* ]]; then
   bash $ROOT/scripts/deploy-ommd.sh --rollback >>"$OUT" 2>&1
   fail "部署失敗：$last（已自動 --rollback：$(tail -1 "$OUT")）" "INTEGRATE-$m-deploy-fail.md" "main 已合回 $m（程式碼已通過測試，只有部署失敗）"
 fi
+
+# 部署 PASS 後把 main＋deploy-* tag 推上 GitHub（使用者 2026-12-06 同意；gitleaks 掃描、不 force，失敗只通知 lead，不影響本次整合結果）
+setsid bash $ROOT/scripts/push-remote.sh >"$COORD/push-last.log" 2>&1 < /dev/null &
 
 notify_lead "pass-$m" "整合 PASS：develop @ $D（$summary）已合回 main $m 並部署。任務：${ids:-無}。請把這些任務在 backlog 標 Deployed（§4.2 C.1），報告 $RSDIR/$rep。本批若含自舉相關（BOOT-*、PARITY P0）改動，請執行 bash $ROOT/scripts/qa-start.sh 重開 qa 做自舉測試（測完自動關 tab）。"
 log integrate "PASS $D → main $m，$last"
