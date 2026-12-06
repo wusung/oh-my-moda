@@ -20,9 +20,14 @@ while IFS=$'\t' read -r tab label; do
   if [ "$agent" = null ] && [ -f "$COORD/.ommd-tab-$label" ]; then
     st=$(ommd_status "$pane"); [ "$st" = none ] && log patrol "$label $pane ommd 已結束、回到 shell（pump 規則 12b swe-ommd-ensure.sh 會重啟）"; continue
   fi
+  # 空殼須連續 90 秒以上才補跑 moda：新開的 tab moda 仍在啟動時 herdr 尚未辨識 agent，立即補跑會把「moda」打進 moda 當提示詞（2026-12-06 swe-1116）
+  em="$COORD/.empty-${pane//:/_}"
   if [ "$agent" = null ]; then
-    log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
+    [ -f "$em" ] || { date +%s > "$em"; continue; }
+    [ $(( $(date +%s) - $(cat "$em") )) -ge 90 ] || continue
+    rm -f "$em"; log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
   fi
+  rm -f "$em"
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
   if [ "$st" != idle ] && [ "$st" != "done" ]; then continue; fi
   bash "$(dirname "$0")/bypass-guard.sh" "$label" "$pane" && continue   # 備援；即時處理在 event-watch.sh
