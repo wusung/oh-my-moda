@@ -145,8 +145,29 @@ impl Agent {
                     // Empty list means no tools
                     Vec::new()
                 } else if tools.len() == 1 && tools[0].eq_ignore_ascii_case("default") {
-                    // "default" means use ommd's built-in default (bash-only plus non-overlapping)
-                    get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+                    // "default" means use ommd's full tool set (all built-in tools)
+                    get_tools_by_names(
+                        &vec![
+                            "bash".to_string(),
+                            "read".to_string(),
+                            "write".to_string(),
+                            "edit".to_string(),
+                            "fs".to_string(),
+                            "glob".to_string(),
+                            "grep".to_string(),
+                            "webfetch".to_string(),
+                            "memory".to_string(),
+                            "mcp".to_string(),
+                            "agent".to_string(),
+                            "create_subagent".to_string(),
+                            "get_subagent".to_string(),
+                            "list_subagents".to_string(),
+                            "terminate_subagent".to_string(),
+                            "sendmessage".to_string(),
+                        ],
+                        shared_manager.clone(),
+                        agent.settings.clone(),
+                    )
                 } else {
                     // Specific tool names requested
                     get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
