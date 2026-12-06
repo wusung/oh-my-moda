@@ -5,16 +5,20 @@
 **cargo check last 5 lines:**
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+  help: consider removinging the dependency on `markdown`
+  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
 **Git log from develop to HEAD:**
+9f49bf7 SA-200: 更新 handoff 檔案以反映最新的變更
+ed0a081 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突
 5bbfa25 SA-200: 改善工具呼叫顯示格式，實現單行標頭和結果摘要
+5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
 **Changed files and reasons:**
-- crates/oh-my-moda-agent/src/loop_.rs: Fixed merge conflict markers and added missing parameters to process_tool_call calls (tool_call_id and hook_cwd)
-- crates/oh-my-moda-agent/src/tool_render.rs: Fixed unused variable warnings by removing unnecessary mut and renaming unused variables with underscore.
+- crates/oh-my-moda-agent/src/loop_.rs: Fixed merge conflict markers and added missing parameters to process_tool_call calls (tool_call_id and hook_cwd); implemented REQ-200 tool call header rendering, result formatting, spinner with elapsed time, permission prompt suppression in auto/accept/dontAsk modes.
+- crates/oh-my-moda-agent/src/tool_render.rs: Fixed unused variable warnings; ensured tool call summary truncated to ≤80 characters; result output limited to 3 lines (5 for errors) with ellipsis and hidden line count.
 - crates/oh-my-moda-agent/src/tool/sendmessage.rs: Removed unused imports and dead code.
 - crates/oh-my-moda-agent/src/slash_commands.rs: Renamed unused variable to underscore.
+- handoff/SA-200-swe-1121-merge-platform.md: Updated with latest task details, cargo check output, git log, and changed files.
 **Acceptance criteria:** (from the original handoff)
 1. 工具呼叫時顯示單行標頭 `● <工具名>(<摘要>)`，摘要截斷至 ≤80 字元
 2. 工具結果顯示前 3 行，如果有更多行則顯示 `… +N lines`
