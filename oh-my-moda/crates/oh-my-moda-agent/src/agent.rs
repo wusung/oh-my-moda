@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -93,6 +93,9 @@ impl Agent {
         agent.register_tool(EditTool::new());
         agent.register_tool(BashTool::new());
         agent.register_tool(FsTool::new());
+        agent.register_tool(GlobTool::new());
+        agent.register_tool(GrepTool::new());
+        agent.register_tool(WebFetchTool::new());
         agent.load_claude_md();
         agent
     }
@@ -288,8 +291,8 @@ impl Agent {
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
-// Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
-// creation) → append (explicit `--append-system-prompt` semantics).
+        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
+        // creation) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
             system_parts.push(block);
@@ -601,7 +604,9 @@ mod tests {
         assert_eq!(user_msgs[0]["role"], "user");
         assert_eq!(user_msgs[0]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let all_msgs: Vec<serde_json::Value> = vec![msgs, user_msgs].concat();
+        let mut all_msgs = Vec::new();
+        all_msgs.extend(msgs.iter().cloned());
+        all_msgs.extend(user_msgs.iter().cloned());
         let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
