@@ -2,12 +2,12 @@
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-206 VS Code 程式碼內建（VS Code Insiders；REQ-107）
-**Acceptance Criteria:** 參考 REQ-206 檔案內容（docs/requirements/sa/REQ-107-vscode-insiders.md）逐項驗收。
+**Scope:** 實作 REQ-107-vscode-insiders.md：VS Code 程式碼內建（VS Code Insiders）。
+**Acceptance Criteria:** 參考 REQ-107 檔案內容逐項驗收。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd/oh-my-moda
 **Steps:**
-1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd/oh-my-moda/docs/requirements/sa/REQ-107-vscode-insiders.md
-2. Edit 檔案：依 REQ-206 實作功能（主要涉及 agent.rs、loop_.rs、hook.rs、main.rs 等）。
+1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-107-vscode-insiders.md
+2. Edit 檔案：依 REQ-107 實作功能（主要涉及相關程式碼）。
 3. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd/oh-my-moda && cargo check --workspace
 4. 若 cargo check 通過，則 git add 自己改的檔案並 commit，訊息以 `SA-206:` 開頭。
 5. 重複步驟 1-4，直到實作完成並符合驗收條件。
