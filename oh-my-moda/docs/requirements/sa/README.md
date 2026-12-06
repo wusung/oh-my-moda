@@ -32,6 +32,7 @@
 |--no-chrome| Turn off Claude in Chrome【來源: claude --help】 | 未實作 | M1 |REQ-058-no-chrome.md|
 |Cloud 功能 (--cloud)| 基於 `claude --help` 顯示的 `--cloud <description\|session_id\|url>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 Cloud 功能地） | M1 |REQ-103-cloud.md|
 |自建環境 (--environment)| `claude --help` 顯示 `--environment <environment_id>` 選項，說明「Create a new cloud session that runs on the given self-hosted environment (ccpool_...)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自建環境選項） | M1 |REQ-033-environment.md|
+|遠端開發功能| 基於官方文件 remote development：支援透過 SSH 連接遠端機器、在容器內執行、自動同步本地檔案、提供遠端執行結果回饋、支援埠轉發【來源: 官方文件】 | 未實作（oh-my-moda 目前未實作遠端開發功能） | M3 |REQ-205-remote-development.md|
 |桌面應用程式模式 (--desktop)| 基於 `claude --help` 顯得的 `--desktop` 選項【來源: claude --heat】 | 未實作（oh-my-moda 目前未實作桌面應用程式模式地） | M1 |REQ-026-desktop.md|
 |禁用斜線命令 (--disable-slash-commands)| 基於 `claude --help` 顯得的 `--disable-slash-commands` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作禁用斜線命令地） | M1 |REQ-027-disable-slash-commands.md|
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
