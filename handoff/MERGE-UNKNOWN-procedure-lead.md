@@ -15,4 +15,4 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-（lead 每次處理在此追加一行：日期、ID、作廢／續做、理由、證據 commit）
+2026-12-06 SA-018 作廢 變更已合入 develop (commit d7d9c56) 工作樹已清理 58803ae

@@ -7,19 +7,21 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
 **git log develop..HEAD:**
+8e38be5 SA-011: Processed handoff - verified --settings and --setting-sources implementation
 f2b3481 SA-011: Resolve merge conflict in main.rs by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 fabed19 SA-011: Fix --settings and --setting-sources command line arguments implementation
 1161a56 SA-011: Resolve merge conflict by combining --settings/--setting-sources with restored session and tool allowlist/denylist arguments
 d44f7ac SA-011: Implement --settings and --setting-sources command line arguments
 **Changes Made:**
-1. Verified that the implementation correctly handles --settings and --setting-sources command line arguments:
-   - The Args struct in both oh-my-moda/main.rs and oh-my-moda/crates/oh-my-moda-cli/src/main.rs contains the settings and setting_sources fields
-   - The main function in oh-my-moda/crates/oh-my-moda-cli/src/main.rs sets OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables from these arguments
-   - The settings loading code in oh-my-moda/crates/oh-my-moda-config/src/settings.rs correctly reads and uses these environment variables
-   - Tool allowlist/denylist functionality is properly implemented via the PermissionsSettings.allow and PermissionsSettings.deny fields
-2. No modifications were needed as the implementation was already correct and cargo check passes.
+1. Fixed merge conflict in main.rs by reordering fields in Args struct to match develop branch:
+   - Changed order from: resume, continue_, debug, debug_file, allowed_tools, disallowed_tools, settings, setting_sources, teleport
+   - (Previously had settings and setting_sources before debug fields)
+2. In cli/main.rs, added missing settings and setting_sources fields to Args struct and corresponding environment variable setting code:
+   - Added fields: settings: Option<std::path::PathBuf>, setting_sources: Option<String>
+   - Added code to set OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables
+3. Verified that settings.rs already correctly handles OMMD_SETTINGS_FILE and OMMD_SETTING_SOURCES environment variables (no changes needed)
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
