@@ -400,6 +400,11 @@ pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     version: Option<bool>,
+
+    /// Verbose output
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    verbose: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
