@@ -7,13 +7,28 @@ set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
-[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* ]] || exit 0
+[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* || "$cmd" == *"herdr pane "* || "$cmd" == *"herdr agent start"* ]] || exit 0
 
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1 | ${cmd:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
   jq -n --arg r "$2" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
+
+# 0. swe-ommd 的第一個 pane 只能跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑」；2026-12-07：「左邊固定要開 ommd 相關的操作」）。
+#    起因 2026-12-07 06:30 監控 pane 因 ommd 回 HTTP 400，對左邊 pane 送 Ctrl+C 後輸入 moda 繞過。
+#    擋：對該 pane 以 pane run／send-text 送出 moda／claude，或 agent start 到該 pane。ommd 出錯 → 回報 triage，不換 agent。
+if [[ "$cmd" == *"herdr pane run"* || "$cmd" == *"herdr pane send-text"* || "$cmd" == *"herdr agent start"* ]]; then
+  ot=$(command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r '.result.tabs[]|select(.label=="swe-ommd")|.tab_id')
+  op=$( [ -n "$ot" ] && command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$ot" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')
+  if [ -n "$op" ] && [ "$op" != null ] && grep -qF -- "$op" <<<"$cmd"; then
+    seg=$(grep -oP -- "herdr (pane (run|send-text)|agent start)[^;&|]*" <<<"$cmd" | grep -F -- "$op")
+    if grep -qP '\bagent start\b' <<<"$seg" || grep -qP "(^|[\s\"'])(moda|claude|codex)([\s\"']|$)" <<<"${seg#*$op}"; then
+      deny ommd-pane "已攔截：swe-ommd 的第一個 pane（$op）只能跑 ommd（使用者：「swe-ommd 還是要用 ommd 跑。那個 tab 為的是驗證 ommd 的結果」「左邊固定要開 ommd 相關的操作」）。ommd 出錯請記錄並回報 triage；要重啟 ommd 用 bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-ensure.sh 或 swe-ommd-reload.sh。要用 moda 的任務另開 swe-N。"
+    fi
+  fi
+  exit 0
+fi
 
 # 3. 關閉未完工的 swe tab：agent 狀態 done ≠ 任務完工。以推進器同一套事實核對（lib-roles.sh swe_facts）判斷，
 #    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 main。
