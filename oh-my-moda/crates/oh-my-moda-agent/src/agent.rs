@@ -165,30 +165,37 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually run the subagent and forward its output
+        // Actually process the queued prompt for the subagent and forward its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
-            // Create a new agent instance to run the subagent
+            // Drain and process the messages for this subagent to get the prompt
+            let messages = self.subagent_manager.drain_messages(&subagent_id);
+            if messages.is_empty() {
+                return Err(Error::msg("No messages queued for subagent"));
+            }
+            // We expect exactly one message (the prompt we just queued)
+            let queued_prompt = &messages[0];
+
+            // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().clone();
             let model = self.model.clone();
-            let mut agent = Agent::new(model, Arc::new(settings));
-            agent.set_default_agent_type(Some(subagent_type.to_string()));
+            let mut exec_agent = Agent::new(model, Arc::new(settings));
+            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
 
-            // Run the agent to get the output
-            let agent_output = agent.run(prompt.to_string(), None).await?;
+            // Execute the prompt to get the subagent's output
+            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
             // Forward the output based on forward_target
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
-                        // For stdout, use forward_text to get the formatting
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                        // For stdout, we just print it (it will go to stdout)
+                        println!("{}", agent_output);
                     }
                     ForwardTarget::File(path) => {
-                        // For file, write the raw output directly (overwrite, not append)
+                        // For file, write the output to the file
                         use std::fs::OpenOptions;
                         use std::io::Write;
                         let mut file = OpenOptions::new()
@@ -199,7 +206,7 @@ impl Agent {
                         file.write_all(agent_output.as_bytes())?;
                     }
                     ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, use forward_text
+                        // For subagent, forward the text to the target subagent
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
                     }
@@ -207,7 +214,7 @@ impl Agent {
                 }
             }
 
-            // Return the actual agent output as JSON instead of the queued result
+            // Return the actual agent output as JSON
             return Ok(serde_json::json!({
                 "output": agent_output,
                 "subagent_id": subagent_id,
@@ -284,10 +291,9 @@ impl Agent {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
-            self.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
@@ -304,7 +310,17 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            None
+            // Generate default system prompt with available tools when no other system prompt is provided
+            let mut tool_descriptions = Vec::new();
+            for (name, tool) in &self.tools {
+                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            }
+            if tool_descriptions.is_empty() {
+                None
+            } else {
+                eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());
+                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
+            }
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -588,26 +604,20 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect two messages: system (with available tools) and user
-        assert_eq!(captured.len(), 2);
+// Expect one captured prompt (which is a JSON array of two messages: system and user)
+        assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
         let msgs = payload.as_array().expect("messages must be an array");
         // First message should be system prompt containing available tools info
         assert_eq!(msgs[0]["role"], "system");
         let sys_content = msgs[0]["content"].as_str().unwrap();
-        assert!(sys_content.contains("Available tools:"));
+        assert!(sys_content.contains("available tools"));
         // Second message should be user input
-        let user_payload: serde_json::Value =
-            serde_json::from_str(&captured[1]).expect("prompt must be valid JSON");
-        let user_msgs = user_payload.as_array().expect("messages must be an array");
-        assert_eq!(user_msgs[0]["role"], "user");
-        assert_eq!(user_msgs[0]["content"], "Hello");
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let mut all_msgs = Vec::new();
-        all_msgs.extend(msgs.iter().cloned());
-        all_msgs.extend(user_msgs.iter().cloned());
-        let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
+        let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
 }
