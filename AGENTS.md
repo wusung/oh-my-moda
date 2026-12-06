@@ -157,7 +157,7 @@ flowchart LR
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **Platform** 批次中 PASS 的任務 → 批次分支 ff 合入 develop worktree → 清理 worktree／分支（不合 main）→ `docs/batches/<id>.md`。
 8. **整合**（`scripts/integrate.sh`，推進器自動啟動）：develop 累積的多個任務一次 build＋test，PASS 才 fast-forward 合回 main 並部署一次；FAIL 交 lead（Git Worktree §6）。
-9. **PM 驗收**（§4.2 C）：DEPLOY PASS 後 PM 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
+9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依 qa 的證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 
 **Return paths:** Any role can send work back to the preceding role when acceptance criteria are not met (e.g., Test → SWE on defect, QA → SWE/Process non‑compliance, Lead → PM on scope mismatch).
@@ -190,7 +190,7 @@ flowchart LR
   - Coordinator logs: `docs/coordination/`
   - Handoff messages: `handoff/`
 - **Verification:** Receiver confirms receipt by replying with a short acknowledgment message via the same Herdr mechanism, including the Task ID and status (Received/Needs Clarification/Accepted).
-- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經整合（`docs/integration/` 列有該 ID）、已實際部署、PM 驗收 PASS），並隨機抽 1 項交 lead 獨立抽審（§4.2 D），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
+- **Done 稽核：** coordinator 巡邏每 24 小時執行 `scripts/done-audit.sh`，對 backlog 標 Done 的 swe 任務逐項核對事實（main 上的程式碼 commit、測試報告、QA 報告、無殘留分支、已經整合（`docs/integration/` 列有該 ID）、已實際部署、驗收判定 PASS（qa 實測、PM 判定）），並隨機抽 1 項交 lead 獨立抽審（§4.2 D），結果寫入 `docs/coordination/done-audit.md`；不一致項目由 lead 決定改回 In Progress 或附理由維持。swe 宣稱完工不等於完工。
 
 ### 4.1 派工與 Tool 使用寫法（所有角色互相派工皆適用）
 
@@ -228,11 +228,11 @@ flowchart LR
 2. lead 寫影響評估 `handoff/<ID>-impact.md`：受影響檔案／crate 數（附 `rg -c` 實測）、與進行中任務的衝突、前置條件、回滾方式。
 3. PM 依影響評估排序並改為 `Pending`；之後才可派工。
 
-**C. 驗收（RD SP3.5）**——狀態流：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）
+**C. 驗收（RD SP3.5）**——狀態流：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）。**qa 執行驗收測試、PM 判定**（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）。
 1. DEPLOY PASS 後，lead 把 backlog 狀態標為 `Deployed`（不再直接標 Done）。
-2. PM 執行 `handoff/ACCEPT-procedure-pm.md`：Read 該任務的 REQ 驗收條件，逐條用**已部署的執行檔**（`jq -r .bin ~/.local/state/oh-my-moda/deployed.json`）或 main 原始碼實測，寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌＋真實輸出），最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。
-3. PASS → PM 標 Done；FAIL → PM 標 Redo 並通知 lead 重新派工。**未經 PM 驗收不得標 Done。**
-4. 推進器以事實觸發：任務最後的程式碼 commit 已在 deployed.json 部署 hash 中、但沒有驗收檔 → 推 PM。
+2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：Read 該任務的 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（只能看原始碼的條件註明「原始碼證據，未黑箱」），寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
+3. **PM 判定**（`handoff/ACCEPT-procedure-pm.md`）：PM 不重測，對照 REQ 核對 qa 的證據（漏測、條件被放寬、證據不支持 ✅），在驗收檔末尾加「## PM 判定」與最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。PASS → 標 Done；FAIL → 標 Redo 並通知 lead 重新派工；證據不足 → 不判定，請 lead 安排 qa 補測。**未經 PM 判定不得標 Done。**
+4. 推進器以事實觸發（規則 6）：已部署但沒有驗收檔 → 收集成一批（最多 5 項），qa tab 不存在時以 `scripts/qa-start.sh ACCEPT-procedure-qa.md` 開 qa 實測，全部 commit 後自動關 tab；有驗收檔但沒有判定行 → 推 PM 判定；已判定但 backlog 仍 Deployed → 推 PM 標 Done／Redo。
 
 **D. QA 獨立抽審（PPQA）**——swe 自審不具客觀性，以獨立抽審補足：
 1. 每日 Done 稽核隨機抽 1 個 Done 任務（不重複），記錄在 `docs/coordination/qa-sample.log`（只由 done-audit.sh 寫入，其他角色不得追加；稽核結果只寫在 audit 檔），並推 lead 執行 `handoff/QA-SAMPLE-procedure-lead.md`。
@@ -273,7 +273,7 @@ flowchart LR
 - **SA**: `wD:p18`（tab `wD:t12`）
 - **Platform**: `wD:pZ`（tab `wD:tV`）
 - **watchdog**（`scripts/coordinator-watch.sh` 常駐，2026-12-05 起事件觸發：herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（develop／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出見 `docs/coordination/patrol.log`）: `wD:p2H`（tab `wD:t2A`）
-- **qa**（原 boot-test，2026-12-05 使用者改名：「boot-test 改為 qa」；非常駐，tab label `qa`）：測自舉可行性與差距。lead 收到 release（整合 PASS、部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab；它用已部署的 ommd，在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器（規則 9）自動關 tab。同一部署 hash 不重測。失敗由 lead 判斷（§4.3 技術異常）。交接單 `handoff/BOOT-PROBE-qa.md`。另以 `qa-start.sh USAGE-PROBE-qa.md` 做 `docs/usage.md` 教學實測與依 SA REQ 的驗收測試（報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead）。
+- **qa**（原 boot-test，2026-12-05 使用者改名：「boot-test 改為 qa」；非常駐，tab label `qa`）：測自舉可行性與差距。lead 收到 release（整合 PASS、部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab；它用已部署的 ommd，在 `scripts/boot-sandbox.sh` 建立的獨立沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器（規則 9）自動關 tab。同一部署 hash 不重測。失敗由 lead 判斷（§4.3 技術異常）。交接單 `handoff/BOOT-PROBE-qa.md`。依 SA REQ 的逐任務驗收實測由推進器規則 6 以 `qa-start.sh ACCEPT-procedure-qa.md` 自動開 tab（§4.2 C，判定由 PM 做）。另以 `qa-start.sh USAGE-PROBE-qa.md` 做 `docs/usage.md` 教學實測與依 SA REQ 的驗收測試（報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead）。
 - test-N／qa-N（多實例）：2026-12-03 起停用，不應存在；單一的 `qa` tab（上列，原 boot-test）不在此限。
 
 ### 7. Stuck Agent Detection & Recovery

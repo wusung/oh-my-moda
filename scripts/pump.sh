@@ -11,7 +11,7 @@
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
 #  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
-#   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure；驗收 PASS／FAIL 但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
+#   6 qa/pm  ：任務已部署但無驗收檔 → qa 執行 ACCEPT-procedure-qa（實測）；有驗收檔未判定 → 推 pm 執行 ACCEPT-procedure-pm（判定）；已判定但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
@@ -134,24 +134,34 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
 
-# 6 pm 驗收（§4.2 C）：程式碼已部署、沒有驗收檔、不是 Redo → 一次推一個（最舊的先）
-#   2026-12-06 補：①驗收檔已 PASS 但 backlog 仍是 Deployed → 推 PM 標 Done（SA-047、D-004 曾停在這裡）；
-#   ②backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
+# 6 驗收（§4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
+#   ①已部署、沒有驗收檔 → 收集後由 qa 執行 ACCEPT-procedure-qa.md（一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
+#   ②有驗收檔但沒有判定行（qa 已實測）→ 推 PM 執行 ACCEPT-procedure-pm.md 判定
+#   ③已判定 PASS／FAIL 但 backlog 仍是 Deployed → 推 PM 標 Done／Redo（SA-047、D-004 曾停在這裡）
+#   backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
 dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
+qa_ids=(); pm_pushed=0
 for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   st=$(backlog_status "$id"); case "$st" in Deployed|Done) ;; *) continue ;; esac
   if accepted "$id"; then
-    [ "$st" = Deployed ] || continue
-    af=$(for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$id.md" 2>/dev/null && break; done | tail -1)
-    case "$af" in *"ACCEPTANCE PASS"*) push "pm-done-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS"; break ;;
-      *"ACCEPTANCE FAIL"*) push "pm-redo-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS"; break ;;
+    [ "$st" = Deployed ] && [ $pm_pushed = 0 ] || continue
+    case "$(acc_verdict "$id")" in
+      PASS) push "pm-done-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS" ;;
+      FAIL) push "pm-redo-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS" ;;
+      *)    push "pm-judge-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（qa 已實測並 commit 驗收檔，等 PM 判定）。$NS" ;;
     esac
-    continue
+    pm_pushed=1; continue
   fi
   [ "$st" = Deployed ] || is_deployed "$id" || continue
-  push "pm-accept-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（backlog 狀態 $st，程式碼已部署 $(jq -r '.bin+" @ "+.hash' "$STAMP")，尚無驗收檔）。$NS"
-  break
+  qa_ids+=("$id")
 done
+#   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
+if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"$tabs" >/dev/null \
+   && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.qa-accept-ids" 2>/dev/null || echo 0) )) -ge 600 ]; then
+  printf '%s\n' "${qa_ids[@]:0:${QA_ACCEPT_MAX:-5}}" > "$COORD/.qa-accept-ids"
+  setsid bash "$(dirname "$0")/qa-start.sh" ACCEPT-procedure-qa.md "Task ID：$(paste -sd' ' "$COORD/.qa-accept-ids")" >/dev/null 2>&1 < /dev/null &
+  log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
+fi
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
@@ -169,7 +179,15 @@ if [ -n "$bt" ]; then
   btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
   st=$(stat -c %Y "$COORD/.qa-started" 2>/dev/null || echo 0)
   rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ ':!docs/bootstrap/ommd-watch.md' 2>/dev/null || echo 0)   # ommd-watch.md 是 swe-ommd 監控 pane 的紀錄，不算 qa 報告
-  if [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
+  if [ -s "$COORD/.qa-accept-ids" ] && [ "$(stat -c %Y "$COORD/.qa-accept-ids")" -ge "$st" ]; then
+    # 驗收實測（規則 6 派的）：指派的 Task ID 都有驗收檔 commit 到 main 才關 tab；閒置但還有缺 → 推 qa 繼續
+    left=$(while read -r i; do accepted "$i" || printf '%s ' "$i"; done < "$COORD/.qa-accept-ids")
+    if [ -z "$left" ] && is_idle "$btp"; then
+      herdr tab close "$bt" >/dev/null 2>&1 && { log pump "qa 驗收實測全數 commit → tab close"; : > "$COORD/.qa-accept-ids"; }
+    elif [ -n "$left" ] && is_idle "$btp"; then
+      push "qa-accept-left-${left// /_}" 900 "$btp" "推進器（事實核對）：以下 Task ID 的驗收檔還沒 commit 到 main：$left。請繼續執行 $HANDOFF_DIR/ACCEPT-procedure-qa.md，每完成一項就 commit 該檔。$NS"
+    fi
+  elif [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
     herdr tab close "$bt" >/dev/null 2>&1 && log pump "qa 本輪報告已 commit → tab close"
   fi
 fi

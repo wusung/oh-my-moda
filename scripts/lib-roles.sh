@@ -97,6 +97,9 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
 accepted()   { on_main "docs/acceptance/$1.md"; }
+# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
+acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
+  | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
   local lbl=$1 h id wt wts br n dirty mr vf
