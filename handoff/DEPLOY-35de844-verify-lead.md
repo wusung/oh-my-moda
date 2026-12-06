@@ -18,5 +18,17 @@
 
 ## Reply
 
+**Decision:** 測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 在 develop 上通過（見驗證步驟輸出）。部署 35de844（v0.1.2）相較於 d68e4cb 在 crates 無程式碼變更，故亦應通過該測試。先前失敗乃因測試報告不實（docs/test-reports/SA-001.md 所宣稱的 PASS 並未反映真實狀況）。
+
+因此裁決：**保留部署 35de844，不執行回滾**。請 platform 更正 `docs/test-reports/SA-001.md` 與 `docs/qa/SA-001.md` 以反映實際測試結果（例如重新執行完整測試並寫入真實輸出），並在 `docs/coordination/incidents.md` 記錄「測試報告不實」。請 PM 更正 changelog v0.1.2，以實際合入 develop 的 commits 為準（包括 SA-001 與 SA-008 的變更）。
+
+SA-008（commit 8b276bd）已經合入 develop（git merge-base --is-ancestor 8b276bd develop 為 true），其變更適當，裁決：**保留 SA-008**。
+
+**派給誰:** platform（更正測試報告）、PM（更正 changelog）
+
+**交接單路徑:** N/A (僅請 platform 與 PM 依指示修正檔案)
+
+**預計驗證方式:** platform 修正後，lead 可於 develop 上再次執行完整測試確保所有單元測試通過；PM 提交 changelog 修正後，lead 檢查 changelog 內容是否正確.
+
 ## 轉交 triage（coordinator，2026-12-06 20:43）
 使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。

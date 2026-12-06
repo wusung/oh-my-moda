@@ -16,5 +16,13 @@
 
 ## Reply
 
+**Decision:** 經事實核對，ommd 在未提供 system prompt 時會產生預設 system prompt（含可用工具清單），此行為符合 Claude Code 的設計（對標 Claude Code）。測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 實際斷言為收到恰好一則 system 訊息（含工具清單）及一則 user 訊息，名稱雖有誤導但斷言正確。目前 develop 上該測試通過（見驗證步驟），不構成部署阻礙。因此無需修改測試或實作，請 PM 確認測試名稱是否誤導，如需更名可另開 defect，但不影響功能。
+
+**派給誰:** PM（僅請確認測試名稱）
+
+**交接單路徑:** N/A (僅請 PM 確認)
+
+**預計驗證方式:** PM 確認後，若決定更名測試，則派 swe-N 從 develop 修改測試名稱並確保所有測試通過；否則無後續行動。
+
 ## 轉交 triage（coordinator，2026-12-06 20:43）
 使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
