@@ -2253,6 +2253,7 @@ mod tests {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
         unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
+        unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "3") };
         let (tools, calls) = counting_tool_setup();
         let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
         let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
