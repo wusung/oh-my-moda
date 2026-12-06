@@ -7,14 +7,10 @@
   |
   help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
-**git log:** 6c58a9c SA-013: Add tool allowlist/denylist display to config command
-             b58f3ac SA-013: Redo Implement --allowed-tools/--disallowed-tools options
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s
+**git log:** 344d9b8 SA-013: Fix test_no_progress_aborts_on_repeated_identical_tool_calls by explicitly setting OMMD_NO_PROGRESS_LIMIT
 **Changes made:**
-- Modified `main.rs` to accept `--allowed-tools` and `--disallowed-tools` command line arguments
-- Modified `main.rs` to display current tool allowlist/denylist configuration when running `ommd config`
-- Modified `crates/oh-my-moda-config/src/settings.rs` to add `allowed_tools` and `disallowed_tools` fields to the Settings struct and handle them in settings parsing and merging
-- Modified `crates/oh-my-moda-agent/src/loop_.rs` to implement tool allowlist/denylist checking in the `permission_gate` function, including wildcard pattern matching support
+- Modified `crates/oh-my-moda-agent/src/loop_.rs` to fix the test by explicitly setting the environment variable OMMD_NO_PROGRESS_LIMIT to 3 after removing it.
 **Notes:**
 - Implemented FR-013-01: System accepts `--allowed-tools <tools...>` option to specify allowed tools list
 - Implemented FR-013-02: System accepts `--disallowed-tools <tools...>` option to specify disallowed tools list
