@@ -671,8 +671,10 @@ impl AgenticLoop {
     /// Convert internal message format to OpenAI message format
     fn format_messages_for_openai(&self, messages: &[Generation]) -> String {
         let mut openai_messages = Vec::new();
+        eprintln!("DEBUG: format_messages_for_openai called with {} messages", messages.len());
 
         for (i, msg) in messages.iter().enumerate() {
+            eprintln!("DEBUG: message {}: {:?}", i, msg);
             if !msg.tool_calls.is_empty() {
                 // Assistant message with tool calls
                 let mut assistant_message = serde_json::Map::new();
@@ -1094,6 +1096,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
+            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }
