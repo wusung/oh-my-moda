@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# 常駐的 ommd swe（tab 固定 swe-ommd）：開 tab，或在既有 tab 換到新任務的 worktree 重啟 ommd。
+# 使用者 2026-12-05：「第1個 swe 用 ommd 跑」→「改為固定一個 swe-ommd，其他2個還是保持」——swe-ommd 常駐、不佔 swe 名額（moda 的 swe-N 上限仍 2）。
+# 用法（lead 執行；worktree 須已依 AGENTS.md 從 develop 建好）：
+#   bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree 絕對路徑> <user|auto>
+#   tab 名稱固定為 swe-ommd（使用者 2026-12-05：「把這個tab 取名為 swe-ommd」）；交接單命名 <TaskID>-swe-ommd.md，worktree／分支 <TaskID>-swe-ommd。
+#   第二個參數＝ommd 權限模式，由 lead 決定（auto＝全部自動核准，ommd 無路徑隔離；user＝每次工具呼叫要人按 y，無人值守會卡住）。
+# 之後派工照常寫交接單；送訊息給這個 tab 時 herdr 認不得 ommd，lead 要用：
+#   herdr pane send-text <pane> "請執行 <交接單絕對路徑>" && herdr pane send-keys <pane> enter
+# 推進器／巡邏以標記檔 docs/coordination/.ommd-tab-swe-ommd 辨識此 tab（畫面判斷 idle／working），自動改用 send-text。
+# 最後一行：SWE-OMMD STARTED <pane> | SWE-OMMD SKIP <原因>
+set -uo pipefail
+. "$(dirname "$0")/lib-roles.sh"
+L=swe-ommd; WT=${1:-}; PERM=${2:-}
+[ -d "$WT" ] && [[ "$PERM" =~ ^(user|auto)$ ]] \
+  || { echo "SWE-OMMD SKIP 用法：$0 <worktree 絕對路徑> <user|auto>"; exit 2; }
+# 必須是從 develop 開的任務 worktree（使用者 2026-12-05：「swe-ommd 要開新的 WT 工作，而不是在 main 直接開工」）
+WT=$(realpath "$WT")
+case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-ommd（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop）"; exit 2 ;; esac
+br=$(git -C "$WT" branch --show-current 2>/dev/null)
+[ "$br" = "$(basename "$WT")" ] || { echo "SWE-OMMD SKIP $WT 的分支是「${br:-非 git worktree}」，應為 $(basename "$WT")"; exit 2; }
+cwd=$WT; [ -d "$WT/oh-my-moda" ] && cwd=$WT/oh-my-moda
+tab=$(command herdr tab list --workspace $WS | jq -r --arg l "$L" '.result.tabs[]|select(.label==$l)|.tab_id')
+if [ -n "$tab" ]; then
+  pane=$(command herdr pane list --workspace $WS | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')   # 第一個 pane＝ommd（監控 pane 是後開的）
+  case "$(ommd_status "$pane")" in
+    idle) command herdr pane send-text "$pane" "/exit" >/dev/null; command herdr pane send-keys "$pane" enter >/dev/null; sleep 3 ;;
+    none) ;;
+    *) echo "SWE-OMMD SKIP swe-ommd 的 ommd 正在工作（$(ommd_status "$pane")），等它閒置再換任務"; exit 1 ;;
+  esac
+else
+  pane=$(command herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
+  [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-OMMD SKIP 建立 tab 失敗"; exit 1; }
+fi
+touch "$COORD/.ommd-tab-$L"
+# 每個任務一個固定 session id，換版時 swe-ommd-reload.sh 以同一個 id 還原對話（不用 --name：具名 session 共用固定 UUID，見 handoff/ISSUE-4-session-resume-defect.md）
+SID=$(cat /proc/sys/kernel/random/uuid)
+printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$(basename "$WT")" > "$COORD/.swe-ommd-session"
+command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM" >/dev/null
+for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
+log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
+echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，--permission-prompts $PERM，狀態 $(ommd_status "$pane")）"
