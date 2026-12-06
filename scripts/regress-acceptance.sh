@@ -15,6 +15,7 @@ DJ=$HOME/.local/state/oh-my-moda/deployed.json
 H=$(jq -r '.hash // empty' "$DJ" 2>/dev/null); BIN=$(jq -r '.bin // "ommd"' "$DJ" 2>/dev/null)
 [ -n "$H" ] || { echo "REGRESS SKIP 沒有部署紀錄"; exit 0; }
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
+mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
 mapfile -t S < <(ls "$TD"/*.sh 2>/dev/null | sort)
