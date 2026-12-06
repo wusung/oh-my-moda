@@ -1,3 +1,13 @@
+## v0.1.2（2026-12-06，BATCH-20261206-1301，部署 35de844）
+- SA-001: Spinner now respects NO_COLOR and properly erases line with ESC[2K.
+- SA-008: Fixed agent test counting of system prompt when no agent type specified.
+## v0.1.1（2026-12-06，BATCH-20261206-1248，部署 34f2efa）
+- SA-010: 無（因維持為 Redo 狀態，未實際變更功能）
+- SEMVER-coordinator: ommd --version 現在會顯示 OMMD_VERSION 環境變數值（若設定），否則退回 crate 版本；這允許透過 v* tag 進行精確版本控管
+## 2026-12-06 BATCH-20261206-1106（部署 35ad488）
+- D-023: 互動模式下現在會顯示工具調用標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），減少重複權限通知，改善使用者體驗
+- SA-200: 互動模式工具呼叫與結果呈現：顯示工具調用單行標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），不印逐次權限通知
+- INTEGRATE-a41b55d: 內部修復：解決 changelog 與 backlog 合併衝突，無使用者可見變化
 ## 2026-12-06 BATCH-20261206-0950（部署 3d574d3）
 - 內部修復：修復編輯工具註冊，使編輯工具在 agent 迴路中可用，解決 boot2_tool_loop 測試失敗。
 

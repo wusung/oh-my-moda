@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# 合併後測試沒過 → 開新的 dev-N 修（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）
+# 由推進器規則 10 在合併單判為 fail（verify-fail 比合併單新）且沒有 swe tab 在處理該任務時呼叫。
+# 用法：swe-fix-start.sh <TaskID>
+# 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
+# 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>
+set -uo pipefail
+. "$(dirname "$0")/lib-roles.sh"
+id=${1:?用法：swe-fix-start.sh <TaskID>}
+exec 7>"$COORD/.swe-fix.lock"; flock -w 60 7 || { echo "SWE-FIX SKIP 另一個 swe-fix-start 執行中"; exit 0; }
+mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
+[ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
+# 暫停（2026-12-07 SA-203：根因在 develop 本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
+grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
+wt=$(mr_wt "$mr" "$id"); [ -n "$wt" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
+br=$(git -C "$wt" branch --show-current)
+s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-FIX SKIP swe 已達上限 $s/$CAP，排隊"; exit 0; }
+# 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
+for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md 2>/dev/null); do
+  l=$(basename "$h" .md); l=${l#"$id"-}
+  [ "$(stat -c %Y "$h")" -gt "$(stat -c %Y "$vf")" ] && herdr tab list --workspace $WS | jq -e --arg l "$l" '.result.tabs[]|select(.label==$l)' >/dev/null \
+    && { echo "SWE-FIX SKIP $l 已在修 $id"; exit 0; }
+done
+L=$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
+cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
+cn=$(clarify_note "$vf")
+cat > "$H" <<EOF
+**Task ID:** $id（合併後測試沒過，修正）
+**From:** 推進器（swe-fix-start.sh，自動）
+**To:** $L
+**Background:** platform 批次已把 $id 合入 develop，但在 develop 上的 test／驗收沒過：$vf。原 dev-N 交接後已關 tab，由你接手修正。
+**分支／worktree（沿用，不另開）：** $br ／ $wt
+**需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
+**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
+**Steps:**
+1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
+2. Read $vf，找出失敗項目與建議修正點；Read 原合併單 $mr 的驗收條件。
+3. 在 $wt 修正（Edit 前先 Read）；\`cd $cwd && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
+4. 用 Write 重寫 $mr（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline develop..HEAD\`、驗收條件）。
+5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
+**Notes:** 不要載入任何 skill；不送 coordinator。
+EOF
+pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
+[ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-FIX SKIP 建立 tab 失敗"; exit 1; }
+herdr pane run "$pane" moda >/dev/null
+for _ in $(seq 1 40); do [ "$(status_of "$pane")" = idle ] && break; sleep 3; done
+herdr agent prompt "$pane" "請執行 $H" >/dev/null || { echo "SWE-FIX SKIP 派工失敗（$L $pane）"; exit 1; }
+log pump "$id 合併後測試沒過 → 開 $L（$pane）修正，沿用 $br"
+echo "SWE-FIX STARTED $L $pane"
