@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MERMAID = os.path.expanduser("~/.local/share/oh-my-moda/mermaid.min.js")
-NAMES = ["roles", "pipeline", "merges", "backlog", "events", "backlog_items", "dev_commits", "batch_tasks"]
+NAMES = ["roles", "pipeline", "merges", "backlog", "events", "backlog_items", "dev_commits", "batch_tasks","integrations"]
 WATCH = [os.path.join(ROOT, p) for p in ("docs/coordination/patrol.log", "handoff", ".git/refs/heads", ".git/packed-refs")] \
     + [os.path.expanduser("~/.local/state/oh-my-moda/deployed.json")]
 

@@ -38,7 +38,9 @@ owner_for() { # ephemeral label -> owning lead pane
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
-  ! command herdr agent get "$1" 2>/dev/null | jq -e '.result.agent.agent' >/dev/null; }
+  # herdr 認不出（null），或由 ommd-agent-report.sh 以 report-agent 回報為 ommd
+  local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
+  case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
   local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)

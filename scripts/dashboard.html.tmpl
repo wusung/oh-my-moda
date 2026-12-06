@@ -286,8 +286,8 @@ function listFor(key, D, pipe) {
       return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 合併後一次 build／test`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
     case 'develop': { const rows = D.dev_commits || [];
       return { title: 'develop：還沒進 main 的 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
-    case '整合': { const rows = D.events.filter((e) => e.tag === 'integrate' || e.tag === 'batch');
-      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(11), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, '最近 40 筆事件裡沒有整合紀錄。') }; }
+    case '整合': { const rows = D.integrations || [];
+      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(5, 16), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, 'patrol.log 裡沒有整合或批次紀錄。') }; }
     case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
       return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }

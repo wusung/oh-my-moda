@@ -18,7 +18,7 @@ P=$(jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$p
 a=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
 as=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
 LEAD=${RESIDENT[lead]}
-if [ "$a" != null ]; then
+if [ "$a" != null ] && [ "$a" != ommd ]; then   # ommd＝ommd-agent-report.sh 回報的 ommd，不是 moda
   case "$as" in
     idle|done) command herdr pane send-text "$P" "/exit" >/dev/null; command herdr pane send-keys "$P" enter >/dev/null
                for _ in $(seq 1 20); do [ "$(command herdr pane list --workspace $WS | jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent // "null"')" = null ] && break; sleep 1; done

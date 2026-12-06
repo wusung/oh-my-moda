@@ -56,6 +56,11 @@ rg -oP '^\|[^|]*\|[^|]*\|[^|]*\|\s*\K(Pending-Impact|Pending|In Progress|Deploye
 tail -40 "$LOG" | tac | while IFS= read -r l; do
   jq -nc --arg t "${l:0:19}" --arg g "$(sed -nE 's/^[^[]*\[([^]]+)\].*/\1/p' <<<"$l")" --arg m "$(sed -E 's/^[^]]*\] //' <<<"$l" | cut -c1-220)" '{time:$t,tag:$g,message:$m}'
 done | emit events
+
+# 5b 整合與批次紀錄：從整份 patrol.log 取最近 20 筆（最近 40 筆事件常被其他事件擠掉）
+rg '\[(integrate|batch)\]' "$LOG" | tail -20 | tac | while IFS= read -r l; do
+  jq -nc --arg t "${l:0:19}" --arg g "$(sed -nE 's/^[^[]*\[([^]]+)\].*/\1/p' <<<"$l")" --arg m "$(sed -E 's/^[^]]*\] //' <<<"$l" | cut -c1-220)" '{time:$t,tag:$g,message:$m}'
+done | emit integrations
 # 6 backlog 逐項（依檔案順序＝PM 排序）：ID、來源、項目、狀態、優先度（使用者 2026-12-06：「dashboard 要提供清單」）
 rg '^\|' "$BACKLOG" | jq -Rc 'split("|") | map(gsub("^\\s+|\\s+$"; "")) as $c
   | select(($c[4] // "") | test("^(Pending-Impact|Pending|In Progress|Deployed|Verified|Done|Redo|Deferred|Superseded)$"))
