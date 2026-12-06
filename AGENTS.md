@@ -50,7 +50,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 
 ### Multi-Instance Roles (swe)
 1. **2026-12-05 起 swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**（使用者 2026-12-05：「dev-N 純改 code，與 cargo check 後，就給適合的合併，由該角色做合併後測試」）。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 4（2026-12-06 由 2 改 4）。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
-2. 一個實例同一時間只處理一個 Task ID。生命週期（使用者 2026-12-05）：改 code＋`cargo check` → 交合併單 → **等批次結果**（wait，不做別的）→ FAIL：platform 的 verify-fail 由推進器**退回同一個 dev-N 修**（fix），修完重交合併單 → PASS：合入 develop 後，backlog 有 Pending 時 lead 把下一個任務派給它（收下一輪），沒有 Pending 或 30 分鐘（`SWE_IDLE_CLOSE`）內沒接到新任務，推進器判定 close 關 tab。
+2. 一個實例同一時間只處理一個 Task ID。生命週期（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）：改 code＋`cargo check` → commit → 交合併單 → **推進器立即關 tab**（不等批次結果；worktree／分支保留給 platform）。合併後測試沒過（verify-fail）→ 推進器以 `scripts/swe-fix-start.sh <TaskID>` **開新 dev-N**，沿用原分支與 worktree，交接單 `handoff/<TaskID>-swe-N.md`；修完重交合併單、同樣交單即關 tab。swe 名額滿時排隊到有空位。**Redo 專用 dev**（使用者 2026-12-06：「有 redo 時，有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）：backlog 有 Redo 時保留一個 swe 名額；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 develop 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe。
 3. 測試與 QA 由 platform 在合併時執行，並留下可稽核的證據檔（見 Git Worktree §4）；無證據檔視同未測。原 swe-N 中斷，或 platform 驗證 FAIL 退回時，lead 指派新 swe-N 接續同一個分支與 worktree，並附原 Task ID 與分支名。
 建立指令範例：`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda/oh-my-moda`，再 `herdr pane run <pane_id> moda`（pane_id 取自 JSON 回應）。
 
@@ -61,10 +61,12 @@ The lead ensures that all implementation adheres to the decided architecture and
 flowchart LR
   A[swe-N worktree<br/>從 develop 開分支<br/>改 code＋cargo check] -->|handoff/TaskID-merge-platform.md| Q[待驗證合併單]
   B[swe-M] --> Q
-  Q -->|推進器收集一段時間<br/>開 BATCH-id-platform.md| P[platform 批次<br/>batch worktree 合併全部<br/>一次 build／test＋逐項驗收]
-  P -->|PASS 的任務：ff 合入| D[develop worktree]
-  P -->|FAIL 的任務| L1[handoff/TaskID-verify-fail.md<br/>退回原 dev-N 修，下一輪再驗]
-  D -->|platform：batch-done.sh → integrate.sh<br/>已測過不重測| G{PASS?}
+  Q -->|推進器收集一段時間<br/>開 BATCH-id-platform.md| P[platform 批次<br/>batch worktree 合併全部<br/>只 build]
+  P -->|衝突／build 失敗的任務| L1[handoff/TaskID-verify-fail.md<br/>推進器開新 dev-N 沿用原分支修，下一輪再驗]
+  P -->|build 通過：ff 合入| D[develop worktree]
+  D -->|在 develop 上 test＋逐項驗收| T{通過?}
+  T -->|沒過的任務| L1
+  T -->|全部通過：batch-done.sh → integrate.sh<br/>已測過不重測| G{PASS?}
   G -->|是| M[main ff 到快照<br/>deploy-ommd.sh 部署一次]
   G -->|否| L[handoff/INTEGRATE-fail-hash.md → lead]
 ```
@@ -78,21 +80,26 @@ flowchart LR
 3. **swe-N 的工作：改程式碼（含單元測試程式碼）→ `cargo check --workspace` 通過 → commit 到自己的分支 → 寫合併單 → 交 platform**：
    - `cargo check --workspace` 失敗就修到通過；不跑 `cargo build`／`cargo test`（交給 platform）。
    - 合併單 `handoff/<TaskID>-merge-platform.md`（絕對路徑），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行真實輸出、`git -C <worktree> log --oneline develop..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。
-   - **不 prompt platform**：合併單由推進器收集，定期開批次（第 4 點）。寫完合併單後 dev-N 進入 wait：不改分支、不移除 worktree、不刪分支（platform 要用），等批次結果（見 Multi-Instance 第 2 點）。
+   - **不 prompt platform**：合併單由推進器收集，定期開批次（第 4 點）。寫完合併單本輪結束：不改分支、不移除 worktree、不刪分支（platform 要用）；推進器隨即關 tab（見 Multi-Instance 第 2 點）。
 4. **platform 批次驗證**（使用者 2026-12-05：「platform 並非一個測一個分支，而是收集一段時間的版本後做測試，有問題 feedback，沒問題就再接下一輪」）：
    - **開一輪**：推進器（規則 10）在「沒有進行中的批次」且「有待驗證的合併單」時，以下**任一成立**就開始：①已收集一段時間（最舊一張已等 10 分鐘，`BATCH_WAIT`，使用者 2026-12-06 由 30 分改 10 分）；②目前沒有 dev-N 在工作（沒有 dev-N 處於開發、交合併單、修正階段）。寫 `handoff/BATCH-<id>-platform.md`（列出本輪所有合併單、分支、worktree 與步驟）並推 platform。一次只有一輪。
    - **合併**：`git worktree add -b batch-<id> /home/ubuntu/Workspace/oh-my-moda-wt/batch-<id> develop`，依序 `merge --no-ff` 各任務分支；衝突的任務 `merge --abort`，記 FAIL 並跳過。
-   - **測試**：在批次 worktree 一次 `cargo build --workspace`、`cargo test --workspace`，再依各合併單的驗收條件逐項實測。
-   - **有問題 → feedback**：判斷是哪個任務造成的，對該任務寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；排除 FAIL 的任務重建批次再測一次；仍失敗或無法歸因 → 整批 FAIL。推進器把 verify-fail 退回原 dev-N 修（原 dev-N 已不在才推 lead 派新 swe 接續同一分支），修完重交合併單，進入下一輪。
-   - **沒問題 → 合入**：為每個 PASS 任務寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md` 並 commit 到批次分支 → `git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only batch-<id>` → 移除各任務 worktree／分支與批次 worktree。
-   - **部署**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：記錄 develop 已由本批完整測過，再執行 integrate.sh 合回 main 並部署（程式碼與測過的相同時不重測）。
+   - **批次只 build**（使用者 2026-12-06：「platform 批次 合併→build；改為在 develop 合併後，做 test→逐項驗收。沒過才發問題給 swe-N 再改」）：在批次 worktree `cargo build --workspace`。build 失敗 → 歸因任務寫 verify-fail、排除後重建；無法歸因 → 整批 FAIL。
+   - **build 通過 → 先合入 develop**：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/develop merge --ff-only batch-<id>`。此時**不移除任務 worktree／分支**。
+   - **在 develop 上 test＋逐項驗收**：批次 worktree 與 develop 同一個 commit，在其中 `cargo test --workspace`，再依各合併單的驗收條件逐項實測。
+   - **沒過 → 發問題給 swe-N**：判斷是哪個任務造成的，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點）；推進器以 `swe-fix-start.sh` 開新 dev-N 在**同一分支**修（自動失敗才推 lead），修完重交合併單，下一輪批次再驗。無法歸因 → `handoff/DEVELOP-TEST-fail-<develop hash>-lead.md` 交 lead。沒過的任務 worktree／分支保留。
+   - **通過的任務**：寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md`，commit 到批次分支再 ff 合入 develop；移除這些任務的 worktree／分支與批次 worktree。
+   - **部署**：全部通過 → `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`（記錄 develop 已測過，執行 integrate.sh 合回 main 並部署，不重測）。有沒過的 → `batch-done.sh <id> --test-fail`：記錄這版 develop 沒過，**不整合、不部署**（推進器規則 1 與 integrate.sh 都跳過該 hash），等修正的批次通過後再一起整合。
    - **結束本輪**：寫批次報告 `docs/batches/<id>.md`（含部署結果；每個 PASS 任務附一句使用者看得到的變化，供 PM 寫 changelog）；有使用者入口的功能時在 `docs/usage.md` 寫**使用方式教學**（逐步：輸入什麼、看到什麼，範例以已部署 ommd 在沙盒跑過）；兩檔一起 commit（main tree，只提交這兩檔），通知 lead。**platform 不寫 changelog、不送【版本更新】**（使用者 2026-12-06，見產品原則與共通規則的 changelog 條）。報告 commit 後推進器才會開下一輪；批次進行中推進器不自行啟動整合。
    - platform 不修改程式碼（測試報告、QA、批次報告除外）。
-5. 任務在 develop 的完成定義＝platform 驗證 PASS 並 ff 合入 develop、worktree／分支已清理；之後由整合流程處理。
+4a. **無法判定的合併單**（使用者 2026-12-06：由 lead 裁決，不由 coordinator 代做）：推進器判為 unknown（無任務 worktree、develop 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 lead 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`：核對分支／worktree／backlog，作廢就移到 `handoff/archive/`（附理由，視情況刪該任務分支），續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。
+5. 任務在 develop 的完成定義＝已 ff 合入 develop、且在 develop 上 test＋驗收通過、worktree／分支已清理；之後由整合流程處理。
 6. **批次整合（`scripts/integrate.sh`；正常由 platform 批次 PASS 後以 `batch-done.sh` 呼叫，推進器規則 1 只在沒有批次時補啟動）**：develop 有新程式碼，且沒有進行中的 platform 批次、也沒有還在收集中的合併單，或最舊未整合 commit 已超過 60 分鐘 → 取 develop 當下快照、在臨時 worktree 合入 main 的新文件 commit → `cargo build --workspace` → `cargo test --workspace` → main 合到**這個測過的快照**（之後才合入 develop 的留待下一批）→ 寫 `oh-my-moda/docs/integration/<hash>.md` → `deploy-ommd.sh <本批 Task ID…>` 部署一次 → 通知 lead 把本批任務標 `Deployed`。整合不改 develop worktree。輸出見 `docs/coordination/integrate-last.log`，最後一行 `INTEGRATE PASS/FAIL/WAIT/SKIP`。
-   - **文件衝突自動採 main**（2026-12-06 起）：main 合入 develop 快照時，若衝突的檔案全是以 main 為正本的文件（`oh-my-moda/docs/requirements/**`、changelog、usage、`handoff/`、`docs/coordination/`、`docs/batches/`、`docs/bootstrap/`），integrate.sh 一律採 main 版本後繼續，不 FAIL、不派 swe 修；程式碼或其他檔案衝突照下列 FAIL 處理。
+   - **文件衝突自動採 main**（2026-12-06 起）：main 合入 develop 快照時，若衝突的檔案全是以 main 為正本的文件（`oh-my-moda/docs/requirements/**`、changelog、usage、`handoff/`、`docs/coordination/`、`docs/batches/`、`docs/bootstrap/`、`docs/qa/`、`docs/test-reports/`），integrate.sh 一律採 main 版本後繼續，不 FAIL、不派 swe 修；程式碼或其他檔案衝突照下列 FAIL 處理。
    - **FAIL**（build／test／衝突）：main 不變；寫 `handoff/INTEGRATE-fail-<develop hash>.md` 通知 lead。lead 派 swe 從 develop 開新分支修正，經 platform 批次驗證後合入 develop，推進器自動重跑；同一個 develop hash 不重跑。develop worktree 只接受 ff 合入，不在裡面 revert／reset。
    - **WAIT**：已測過，但主 working tree 的未提交改動擋住合回 main → 通知 lead 清理（同規則 8），之後自動重試合回、不重測。
+   - **版號（SEMVER，使用者 2026-12-06）**：`deploy-ommd.sh` 依 main 上最近的 `v*` tag 計算本版號（0.x 每次部署升 PATCH；程式 commit 標題含 `BREAKING` 升 MINOR；≥1.0 功能升 MINOR、BREAKING 升 MAJOR；`SEMVER_BUMP` 可手動指定），建置時以 `OMMD_VERSION` 帶入 `ommd --version`，打 `v<semver>` tag，寫入 deployed.json 的 `semver`。基準 `v0.1.0`＝部署 3d574d3。
+   - **推 GitHub**（使用者 2026-12-06 同意）：部署 PASS 後 integrate.sh 在背景執行 `scripts/push-remote.sh`，把 main 與 `deploy-*` tag 推上 `origin`（輸出 `docs/coordination/push-last.log`）。push 前以 gitleaks 掃新 commit，有疑似憑證就不推；不 `--force`、不 fetch／rebase，被拒或失敗只通知 lead，不影響整合結果。develop／batch／任務分支不推。**agent 一律不得 push**（git-guard）。
    - **部署失敗**：自動 `deploy-ommd.sh --rollback`，寫 `handoff/INTEGRATE-<main hash>-deploy-fail.md` 交 lead（main 已合回，程式碼已測過）。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main／develop 參照（`branch -f`、`update-ref`）；主 working tree 禁止切分支、rebase、reset、`commit --amend`；develop worktree 只允許 `merge --ff-only` 與 `branch -d`。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
@@ -153,7 +160,7 @@ flowchart LR
 2. **Lead** reviews design feasibility → either approves design (sends to **SWE**) or sends back to **PM** for clarification.
 3. **SWE** implements per design in its own worktree/branch.
 4. **SWE** runs `cargo check --workspace`, commits, writes `handoff/<TaskID>-merge-platform.md` (queued; no direct prompt).
-5. **Platform** runs a batch (`handoff/BATCH-<id>-platform.md`) over all queued merge requests: merge together, build/test once, acceptance checks, `docs/test-reports/<TaskID>.md` + `docs/qa/<TaskID>.md`; FAIL tasks → `handoff/<TaskID>-verify-fail.md` → back to the same SWE (dev-N) → next batch; PASS → platform deploys via `scripts/batch-done.sh <id>`.
+5. **Platform** runs a batch (`handoff/BATCH-<id>-platform.md`) over all queued merge requests: merge together and build, ff into develop, then test + acceptance checks on develop (2026-12-06), `docs/test-reports/<TaskID>.md` + `docs/qa/<TaskID>.md`; FAIL tasks → `handoff/<TaskID>-verify-fail.md` → back to the same SWE (dev-N) → next batch; PASS → platform deploys via `scripts/batch-done.sh <id>`.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **Platform** 批次中 PASS 的任務 → 批次分支 ff 合入 develop worktree → 清理 worktree／分支（不合 main）→ `docs/batches/<id>.md`。
 8. **整合**（`scripts/integrate.sh`，推進器自動啟動）：develop 累積的多個任務一次 build＋test，PASS 才 fast-forward 合回 main 並部署一次；FAIL 交 lead（Git Worktree §6）。

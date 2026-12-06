@@ -18,3 +18,8 @@ Co-Authored-By: Claude Code <noreply@anthropic.com>"
 5. Write this handoff file.
    <write> /home/ubuntu/Workspace/oh-my-moda/handoff/INTEGRATE-73c5e13-fix-merge-platform.md (content as shown)
 **Notes:** 不要載入任何 skill；lead 不自己改程式碼（§8.3）；不用通知 coordinator。
+
+## 封存（coordinator，2026-12-06）
+- 過期：develop 已從 73c5e13 前進（現為批次 1106 之後的版本），73c5e13 的整合不會再跑。
+- 修正 commit 9321ab1（分支 swe-1085-fix-backlog-conflict，無 worktree）只改 oh-my-moda/docs/requirements/backlog.md；docs/requirements/** 衝突現由 integrate.sh 自動採 main，不需此修正。
+- 分支 swe-1085-fix-backlog-conflict 未刪，留 lead 決定（git branch -D 屬 lead）。
