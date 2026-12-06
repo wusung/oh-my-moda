@@ -7,13 +7,13 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
-**git log develop..HEAD:**
-eeb02e4 SA-011: Fix merge conflict markers in agent.rs and loop_.rs
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s
+**git log main..HEAD:**
+efd8273 SA-011: Verified settings flags exist and removed stray .rs files causing merge-guard.sh failures
 **Changes Made:**
-1. Fixed merge conflict markers in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs by removing "<<<<<<< HEAD", "=======", and ">>>>>>> develop" lines
-2. Fixed duplicate code in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs by removing duplicated permission handling blocks
-3. These changes resolve the merge guard failures caused by conflict markers left in the source code
+1. Verified that the CLI already implements `--settings <file-or-json>` and `--setting-sources <sources>` flags in the Args struct (src/main.rs).
+2. Confirmed merge-guard.sh passes with current changes (no stray .rs files outside crates/).
+3. These changes ensure the settings flags are available as required and merge guard passes.
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
