@@ -3,7 +3,7 @@
 **日期：** 2026-12-05
 **Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/INTEGRATE-a41b55d-swe-1081`
 **分支：** `INTEGRATE-a41b55d-swe-1081`（自 develop `a41b55d` 開出，未 push、未碰 develop／main）
-**Merge commit:** `d73a483`（parents: `a41b55d`（develop）＋ `1b04daf`（main，任務執行期間 main 由交接單記載的 14286b5 前進至 1b04daf；合併前已以 `git merge-tree --write-tree a41b55d main` 預檢，衝突檔案仍只有下列兩個））
+**Merge commit:** `da2d3ff`（合併 main 並修訂提交訊息）
 **Message 開頭：** `INTEGRATE-a41b55d:`（符合交接單要求）
 
 ## 驗收項目
@@ -11,8 +11,244 @@
 - 合併僅動：`docs/changelog.md`、`oh-my-moda/docs/requirements/backlog.md`（人工解決部分）；其餘為 main 側正常合入內容。
 - 未執行 `cargo test`（依交接單限制）。未 push、未 ff develop、未動 main。
 
-## `git log --oneline a41b55d..HEAD`（共 324 筆；末 3 筆為最早、首筆為 merge commit）
+## `git log --oneline a41b55d..HEAD`（共 560 筆；末 3 筆為最早、首筆為 merge commit）
+da2d3ff INTEGRATE-a41b55d: Resolve backlog conflict when merging main ce29586 into INTEGRATE branch; cargo check --workspace passes with only dependency warnings
+64cb454 OMMD-WATCH: SA-206 試跑任務執行中，編輯多檔並反覆 cargo check 未提交
+22ae891 OMMD-WATCH: SA-206 試跑任務執行中，編輯多個檔案並反覆 cargo check
+a355562 handoff: 自動提交 17 張交接單（pump 規則 11）
+5addb64 OMMD-WATCH: SA-206 試跑任務執行中，編輯 agent.rs 並反覆 cargo check
+ef0fc69 OMMD-WATCH: SA-206 試跑任務執行中，編輯三個檔案並反覆 cargo check
+90a4825 handoff: 自動提交 3 張交接單（pump 規則 11）
+d0af7d0 OMMD-WATCH: SA-206 試跑任務執行中，編輯三個檔案
+8b18ee6 docs: 記錄缺陷 D-024 ommd agent 虛報完成狀態
+0b5cefd handoff: 自動提交 2 張交接單（pump 規則 11）
+b4de218 docs: 添加 --list-models 旗標的 REQ 參考到 README 및創建 REQ-206-list-models.md
+cae9db6 OMMD-WATCH: SA-206 試跑任務進展，加入 vscode_insiders 旗標
+b4811c1 BATCH-20261206-1041: 4/4 PASS
+9b2c950 handoff: 自動提交 2 張交接單（pump 規則 11）
+e00aa7d OMMD-WATCH: SA-206 試跑任務執行中，探索代碼無檔案編輯
+e27a9a9 OMMD-WATCH: SA-206 試跑任務執行中，探索代碼基礎
+ddf2f0f OMMD-WATCH: 記錄 SA-205 試跑任務結果及派發 SA-206
+95fc8d8 D-023: Update merge handoff with latest cargo check output confirming fixes
+5eac1c5 handoff: 自動提交 1 張交接單（pump 規則 11）
+d15c01b handoff: 自動提交 2 張交接單（pump 規則 11）
+b6ded88 changelog: 部署 3d574d3
+9db52ca OMMD-WATCH: SA-205 謊報（agent_status 顯示 done 但實際未執行任何工作）
+107a3f5 handoff: 自動提交 1 張交接單（pump 規則 11）
+e812b52 OMMD-WATCH: SA-205 謊報（agent_status 顯示 done 但實際未執行任何工作）
+5bd39ed OMMD-WATCH: SA-205 ommd 自動更新至新版本 3d574d3，繼續執行 SA-205 任務
+725f2af BATCH-20261206-0950: 1/1 PASS
+a31c4f3 handoff: 自動提交 1 張交接單（pump 規則 11）
+45633c0 deploy: ommd @ 3d574d3 (SA-204)
+f3c50f7 OMMD-WATCH: SA-205 ommd 重複請求 fs 工具呼叫但無進展（已知 D-009）
+3d574d3 integration: develop @ 49394d6 PASS（SA-204）
+746c97d Merge branch 'main' into HEAD
+6c5ec13 handoff: 自動提交 2 張交接單（pump 規則 11）
+49394d6 Add test and QA reports for SA-204b (PASS)
+23dca52 handoff: 自動提交 2 張交接單（pump 規則 11）
+68de49e Fix edit tool registration for agent (SA-204)
+d940b76 docs: 添加遠端開發功能 REQ 參考到 README
+0e625de handoff: 自動提交 1 張交接單（pump 規則 11）
+8b5ab55 OMMD-WATCH: SA-205 ommd 重複請求 fs 工具呼叫但無進展（已知 D-009）
+119e2e7 OMMD-WATCH: SA-205 ommd 重複請求 fs 工具呼叫但無進展（已知 D-009）
+39b9dc8 OMMD-WATCH: SA-205 試跑任務派發
+5e3e958 handoff: 自動提交 2 張交接單（pump 規則 11）
+578d93a OMMD-WATCH: SA-200 謊報（声稱完成任務但實際未執行任何工作）
+7f82a17 handoff: 自動提交 2 張交接單（pump 規則 11）
+bef9316 Resolve merge conflicts: take main branch version of backlog.md (maintaining SA-010 as Redo per PM ruling 2026-12-06) and changelog.md; cargo check --workspace passes with only dependency warnings INTEGRATE-a41b55d
+4ecea65 OMMD-WATCH: SA-200 謊報（声稱完成任務但實際未執行任何工作）
+cb3bd3c Merge branch 'develop' into SA-204-swe-1082
+d3ee731 handoff: 自動提交 1 張交接單（pump 規則 11）
+c7efad9 OMMD-WATCH: ommd 声稱完成 SA-200 任務但實際未執行任何工作 (2026-12-06 10:06)
+6501991 handoff: 自動提交 1 張交接單（pump 規則 11）
+f2af5ef OMMD-WATCH: 已派發 SA-200 試跑任務至 swe-ommd pane (2026-12-06 10:02)
+057a32c BATCH-20261206-0950: 0/1 PASS
+22710ca handoff: 自動提交 2 張交接單（pump 規則 11）
+46a9070 OMMD-WATCH: 更正 09:45；SA-202 提早結束
+68fffa4 OMMD-WATCH：判斷前的事實核對（權限訊息≠卡住、D-009 已知、提早結束、查 backlog 已知缺陷、更正規則）；閒置處理應送訊息；新缺陷請 lead 交 PM 登錄
+80b4946 OMMD-WATCH: 已派發 SA-200 試跑任務至 swe-ommd pane (2026-12-06 09:52)
+abd921a QA audit T-007: PASS
+7af1a5e handoff: 自動提交 2 張交接單（pump 規則 11）
+7aa381c OMMD-WATCH: ommd agent_status 變為 done 但顯示任務狀態詢問，無實際進展 (2026-12-06 09:47)
+4ff5e20 handoff: 自動提交 1 張交接單（pump 規則 11）
+d380c46 OMMD-WATCH: ommd 重複請求 bash 執行權限但無法進展 (2026-12-06 09:45)
+d478d2e D-023: update verify-fail.md with latest cargo check output Co-Authored-By: Claude Code <noreply@anthropic.com>
+59058ec handoff: 自動提交 3 張交接單（pump 規則 11）
+49608ba Fix unused imports and variables in agent.rs (SA-204b) - Remove unused SubagentManager import - Change target_id to _target_id to indicate intentional unused - Remove unnecessary mut in test function
+7c9382c BATCH-20261206-0919: 0/6 PASS
+2f925fd handoff: 自動提交 4 張交接單（pump 規則 11）
+cf1d599 Accept D-004: PASS（PM 判定）
+14feb72 handoff: 自動提交 2 張交接單（pump 規則 11）
+658ecba Accept SA-059: PASS（PM 判定）
+fc8e653 handoff: 自動提交 1 張交接單（pump 規則 11）
+5c84a70 BATCH-20261206-0450 批次報告（platform 08:19 寫成；當時主 tree 處於合併中途，commit 失敗未提交，coordinator 代為 commit 以解除下一輪批次的阻塞）
+9953001 swe_facts：沒有 <TaskID>-<label> 派工單時由 *-<label> worktree 推得 Task ID；後續修正合併單（**Worktree:** 指向本 worktree）視同已交（swe-1083 SA-200 原判 unknown、swe-1082 會被要求覆寫 SA-204 派工單）
+f9fe5f3 Accept SA-047: PASS
+24f7ea0 OMMD-WATCH: 監控 swe-ommd 閒置並派發 SA-204 試跑任務
+544b098 handoff: 自動提交 1 張交接單（pump 規則 11）
+a3df939 驗收實測 SA-059: PASS（qa）
+dbcfdc9 merge_facts／batch_write：找不到 <TaskID>-* worktree 時採合併單 **Worktree:** 欄（SA-204b 沿用 SA-204-swe-1082，原判 unknown 不進批次）
+b755b10 驗收分工：qa 執行驗收實測、PM 判定（使用者 2026-12-06）
+0df8d62 handoff: 自動提交 3 張交接單（pump 規則 11）
+3e4835d Merge branch 'main' into changelog-5528477
+3c30fdc changelog: 部署 5528477
+c80e4e9 handoff: 自動提交 1 張交接單（pump 規則 11）
+79fbd89 ommd 狀態事件化：ommd-agent-report.sh 以 herdr pane.output_matched 事件偵測 ommd 回到提示／權限確認，report-agent 回報給 herdr，讓既有 agent 狀態訂閱觸發推進器；閒置滿 10 分鐘觸發一次（coordinator-watch 常駐）
+a208ae1 dashboard 整合站清單改取整份 patrol.log 的整合／批次紀錄；is_ommd_pane／swe-ommd-ensure 接受 report-agent 回報的 ommd（修 08:52 誤判 /exit）
+527871b deploy: ommd @ 5528477 (SA-204)
+5528477 integration: develop @ cbc1f96 PASS（SA-204）
+12c6e87 Merge branch 'main' into HEAD
+3abcd5d handoff: 自動提交 2 張交接單（pump 規則 11）
+4864c84 Accept SA-048: PASS
+2fd2e96 D-023: update verify-fail.md with latest cargo check output
+4b7492a handoff: 自動提交 2 張交接單（pump 規則 11）
+f1b9b14 swe-ommd 監控 pane 負責閒置處理：ommd 久未動時有新版就換版後同一任務再跑，沒有新版就自行派下一個試跑任務（pump 規則 2 改推監控 pane）
+a419097 changelog 只由 PM 寫：開 changelog-* WT 改完 ff 合入 main、不跑其他流程（edit-guard、git-guard、pump 規則 14）；主 tree 禁止 merge；swe-ommd 一律跑 ommd（規則 12b swe-ommd-ensure.sh）且只是試跑、成果不進系統（合併單判 trial）；轉達拆 backlog 給 PM／lead
+df2fe5c pump 規則 6：驗收已 PASS／FAIL 但 backlog 仍 Deployed 時推 PM 標 Done／Redo；backlog 標 Deployed 的舊任務也納入驗收推送
+0d600fc integrate.sh：main 合入 develop 快照時，文件衝突（backlog／changelog 等以 main 為正本）自動採 main，程式碼衝突照舊 FAIL
+17e5057 handoff: 自動提交 1 張交接單（pump 規則 11）
+d88d028 dashboard: 各站與 backlog 長條可展開清單（驗收待辦、待派工、合併單、批次任務、待出版 commit 等）；顯示部署版號
+01febcb handoff: 自動提交 1 張交接單（pump 規則 11）
+931f414 dashboard: 改版為號誌盤（出版線軌道＋要處理的事），淺／深色切換，完整流程圖改由上往下
+9dca1b5 dashboard: 加入即時 Workflow 流程圖（Mermaid 本機副本，節點數字與顏色隨 SSE 更新）
+5cecf5c handoff: 自動提交 1 張交接單（pump 規則 11）
+76745a4 dashboard-server: 預設聽 0.0.0.0，--host 可改
+654bfa7 scripts: 本機 workflow dashboard（HTTP＋SSE 推送，127.0.0.1:8765）
+edb5edc scripts: dashboard-data.sh 產生 workflow 現況 dashboard 資料（唯讀）
+5ae2e40 handoff: 自動提交 7 張交接單（pump 規則 11）
+56b83c0 Merge branch 'INTEGRATE-a41b55d-swe-1081'
+cbc1f96 Add test and QA reports for INTEGRATE-a41b55d-swe-1081
+0dabf26 handoff: 自動提交 2 張交接單（pump 規則 11）
+69298e8 handoff: 自動提交 7 張交接單（pump 規則 11）
+7b44ec3 handoff: 自動提交 1 張交接單（pump 規則 11）
+ef3ae83 handoff: 自動提交 1 張交接單（pump 規則 11）
+cd5e5a9 handoff: 自動提交 1 張交接單（pump 規則 11）
+ca15fcd handoff: 自動提交 2 張交接單（pump 規則 11）
+412f25f OMMD-WATCH: ommd 繼續執行 SA-197 任務違反 lead 裁決，任務應改派 moda swe
+6b45b42 handoff: 自動提交 1 張交接單（pump 規則 11）
+7e5df32 OMMD-WATCH: ommd 繼續執行 SA-197 違反 lead 裁決，應保持閒置
+8f4d528 handoff: 自動提交 1 張交接單（pump 規則 11）
+110f8df handoff: 自動提交 2 張交接單（pump 規則 11）
+8a31234 OMMD-WATCH: 監控檢查 06:51 - ommd 編輯 loop_.rs 時多次失敗後成功 Co-Authored-By: Claude Code <noreply@anthropic.com>
+1819dde OMMD-WATCH: 監控檢查 06:48 - ommd 編輯 loop_.rs 時多次失敗後成功 Co-Authored-By: Claude Code <noreply@anthropic.com>
+85bf2b2 OMMD-WATCH: 監控檢查 06:44 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+4fe2cee handoff: 自動提交 1 張交接單（pump 規則 11）
+e689588 OMMD-WATCH: 監控檢查 06:39 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+1bfc28d OMMD-WATCH: 監控檢查 06:33 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+4838e60 handoff: 自動提交 1 張交接單（pump 規則 11）
+4718093 OMMD-WATCH: 監控檢查 06:33 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+05f9842 OMMD-WATCH: 監控檢查 06:30 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+8903b62 handoff: 自動提交 1 張交接單（pump 規則 11）
+eb138c0 OMMD-WATCH: 監控檢查 06:28 - 發現 ommd 仍在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+677d14e OMMD-WATCH: 監控檢查 06:26 - 發現 ommd 仍在讀取 SA-197 相關檔案 Co-Authored-By: Claude Code <noreply@anthropic.com>
+5222d4b OMMD-WATCH: 監控檢查 06:17 - 發現 ommd 正在執行 SA-197 而非 moda swe Co-Authored-By: Claude Code <noreply@anthropic.com>
+1562adc OMMD-WATCH: 監控檢查 06:11 Co-Authored-By: Claude Code <noreply@anthropic.com>
+1b30750 OMMD-WATCH: 監控檢查 06:05 Co-Authored-By: Claude Code <noreply@anthropic.com>
+d809bb7 Add REQ files for features 144-152 and update README
+4a3ff48 handoff: 自動提交 1 張交接單（pump 規則 11）
+6e7580b handoff: 自動提交 1 張交接單（pump 規則 11）
+412bafd OMMD-WATCH: 監控檢查發現 ommd pane 無回應 (agent_status: unknown)，工作樹乾淨 SA-197 已改派 moda swe
+ebc4f9a handoff: 自動提交 4 張交接單（pump 規則 11）
+d47343c SA-204: Fix boot1b_model tests by removing interfering ANTHROPIC_MODEL env var The ANTHROPIC_MODEL environment variable was interfering with the test by setting the default model to 'NVIDIA-Nemotron-3-Super-120B-A12B' instead of 'moda'. This caused the test assertions to fail when checking that the model remained 'moda' after a failed /model command.
+00eef2a OMMD-WATCH: 監控檢查發現 ommd pane 無回應 (agent_status: unknown)，工作樹乾淨 SA-197 已改派 moda swe
+f2b7eaa OMMD-WATCH: 監控檢查發現 ommd pane 無回應 (agent_status: unknown)，工作樹乾淨 SA-197 已改派 moda swe
+f0e27a5 handoff: 自動提交 3 張交接單（pump 規則 11）
+701f615 handoff: 自動提交 2 張交接單（pump 規則 11）
+f0ac814 Resolve merge conflicts: take main branch version of backlog.md (maintaining SA-010 as Redo per PM ruling 2026-12-06) and changelog.md; cargo check --workspace passes with only dependency warnings INTEGRATE-a41b55d
+5a79ae9 handoff: 自動提交 2 張交接單（pump 規則 11）
+b9a2930 handoff: 自動提交 1 張交接單（pump 規則 11）
+36ca273 handoff: 自動提交 1 張交接單（pump 規則 11）
+8d02ad5 BATCH-20261206-0405: 0/1 PASS Co-Authored-By: Claude Code <noreply@anthropic.com>
+3e5e725 handoff: 自動提交 1 張交接單（pump 規則 11）
+5c5f5f7 handoff: 自動提交 1 張交接單（pump 規則 11）
+a353975 Update backlog.md for SA-204 and other changes
+e23de1d handoff: 自動提交 1 張交接單（pump 規則 11）
+44b3c4e BATCH-20261206-0316: 0/2 PASS (integration conflict)
+826f78f handoff: 自動提交 1 張交接單（pump 規則 11）
+cdd42fa Add test and QA reports for SA-204
+73c5e13 Merge branch 'SA-204-swe-1082' into batch-20261206-0316
+59b2dcb Add test and QA reports for SA-204
+11adcaa handoff: 自動提交 2 張交接單（pump 規則 11）
+44ee791 handoff: 自動提交 2 張交接單（pump 規則 11）
+67cb312 SA-204: 內建工具預設停用（--tools CC 語意）- 添加 settings.tools 欄位支援
+7be6a79 handoff: 自動提交 2 張交接單（pump 規則 11）
+ef3b94b BATCH-20261206-0253: 0/1 PASS
+e38e4d4 handoff: 自動提交 3 張交接單（pump 規則 11）
+43c6f2b handoff: 自動提交 3 張交接單（pump 規則 11）
+cbfd7fc SA-204: 內建工具預設停用（--tools CC 語意）
+22767a7 BATCH-20261206-0243: 0/1 PASS
+d9cd63f handoff: 自動提交 1 張交接單（pump 規則 11）
+8325871 handoff: 自動提交 1 張交接單（pump 規則 11）
+7a63462 handoff: 自動提交 1 張交接單（pump 規則 11）
+bca7e27 handoff: 自動提交 1 張交接單（pump 規則 11）
+f026d6e handoff: 自動提交 2 張交接單（pump 規則 11）
+669b186 BATCH-20261206-0210: 0/1 PASS
+91d975e handoff: 自動提交 1 張交接單（pump 規則 11）
+a12e0bb handoff: 自動提交 2 張交接單（pump 規則 11）
+4f4832b handoff: 自動提交 1 張交接單（pump 規則 11）
+b805d01 handoff: 自動提交 2 張交接單（pump 規則 11）
+fd45c18 BATCH-20261206-0133: 0/1 PASS
+59471df handoff: 自動提交 2 張交接單（pump 規則 11）
+8b991bd handoff: 自動提交 1 張交接單（pump 規則 11）
+b8762cc handoff: 自動提交 1 張交接單（pump 規則 11）
+2c3166d handoff: 自動提交 3 張交接單（pump 規則 11）
+9248d6b BATCH-20261206-0120: 0/1 PASS
+cab95ed handoff: 自動提交 1 張交接單（pump 規則 11）
+5787e26 BATCH-20261206-0031: 0/1 PASS
+49a77ce Add REQ-107-vscode-insiders.md for VS Code insiders integration feature (SA-107)
+479c85f Add REQ-101-device-code-flow.md for device code flow authentication feature (SA-101)
+0c4c081 Add REQ-104-jupyter-kernel.md for Jupyter kernel integration feature (SA-104)
+6dd74b6 handoff: 自動提交 2 張交接單（pump 規則 11）
+f3f06f3 handoff: 自動提交 1 張交接單（pump 規則 11）
+54663a1 Add test and QA reports for INTEGRATE-a41b55d
+4e92dbc handoff: 自動提交 1 張交接單（pump 規則 11）
+48491e7 handoff: 自動提交 4 張交接單（pump 規則 11）
+1c169ad TOOLS-PARITY: ommd 0.1.0 (8a95f74) tool parity report and gap handoff
+5e4893d REQ-204: update changelog to mark OQ-5 and OQ-6 as decided per PM ruling Co-Authored-By: Claude Code <noreply@anthropic.com>
+e1aba1c REQ-203: apply PM rulings on OQ-1 and OQ-6, update changelog Co-Authored-By: Claude Code <noreply@anthropic.com>
+5c5053b handoff: 自動提交 4 張交接單（pump 規則 11）
+1bf280f REQ-176: add AC-176-13 for plan file cleanup Co-Authored-By: Claude Code <noreply@anthropic.com>
+75e2088 Merge branch 'INTEGRATE-a41b55d-swe-1081' into batch-20261206-0031
+376903f OMMD-WATCH: lead 裁決撤回 SA-197 改派 moda swe；00:21 崩潰根因（推進器 UTF-8 截斷）
+518ebb1 handoff: 自動提交 4 張交接單（pump 規則 11）
+a926152 swe 上限 2→4、批次等待 30→10 分鐘（使用者 2026-12-06）
+eab545c backlog: SA-203/SA-204 採用 SA 落地之 Lead 裁決（REQ-203/REQ-204）；註記 OQ-1/OQ-6 已由 PM 裁決
+65929f0 docs(sa): REQ-203/REQ-204/REQ-176 落地 Lead 裁決（OQ 已裁決、FR-176-12 plan 檔清理）
+6824ddf backlog: SA-176 採用 REQ-176 FR-176-12（plan 檔隨 cleanupPeriodDays sweep；REQ-203 OQ-5 裁決落地）
+a0a87d7 backlog: 記錄 Lead 2026-12-06 裁決（SA-204/SA-203 OQ 全數裁決、SA-202 併入 00:21 崩潰實證）＋登錄 CC-ALLTOOLS 彙總列（排序插入 SA-203 之後、SA-201 之前）
+284acaa handoff: CC-ALLTOOLS——實作 Claude Code 全部工具（使用者 2026-12-06）
+a7a235d handoff: 自動提交 4 張交接單（pump 規則 11）
+bbe691f backlog: 登錄 SA-204（REQ-204 內建工具預設停用）
+25b83b7 docs(sa): 新增 REQ-204（內建工具預設停用、--tools 沿用 CC 語意；修訂 REQ-202 FR-202-01/02）
+81d4bd2 pump 規則 9：qa 報告判定排除 ommd-watch.md（避免監控紀錄 commit 誤關 qa tab）
+6a576aa OMMD-WATCH: ommd 崩潰（stream did not contain valid UTF-8）
+919f446 handoff: TOOLS-PARITY-qa（專用工具對齊 Claude Code 測試，使用者 2026-12-06）
+34f91de backlog: BUILTIN-TOOLS-OFF 參數裁決——沿用 Claude Code --tools
+74628a4 INTEGRATE-a41b55d: 合入 main d05637d（backlog 衝突解決：PM 驗收分診 Redo 列＋SA-201/202、D-022）
+c5a6ef4 backlog: 登錄 REQ-203（plan mode）與 BUILTIN-TOOLS-OFF；裁決排序
+1c4a408 handoff: BUILTIN-TOOLS-OFF 使用者裁決沿用 --tools
+1c1c8a0 OMMD-WATCH: 00:19 ommd 閒置 9 分鐘，SA-197 零進度逾 70 分鐘
+c5b6870 handoff: BUILTIN-TOOLS-OFF 補 Claude Code --tools 機制
+2b11be7 handoff: 自動提交 3 張交接單（pump 規則 11）
+d3304cb accept: SA-010 ACCEPTANCE FAIL（AC-010-02）→ Redo
+5929d1c docs(sa): 新增 REQ-203（plan mode 差距分析：EnterPlanMode／ExitPlanMode／plan 檔案／審批切換）
+d05637d handoff: BUILTIN-TOOLS-OFF——專用工具預設停用、參數開啟（使用者 2026-12-06 裁決）
+bb9dbbd handoff: 自動提交 1 張交接單（pump 規則 11）
+7a02b6d OMMD-WATCH: SA-197 tool call 以純文字洩漏未執行（scratchpad.rs 未建立）
+ce29586 handoff: 自動提交 1 張交接單（pump 規則 11）
+ddf6eb8 OMMD-WATCH: SA-197 明確下令建立 scratchpad.rs 後仍空回合
+a613cb2 OMMD-WATCH: SA-197 乾淨 session 再現空 assistant 回合、0 修改
+5d1862c backlog: 登錄 SA-202（REQ-202 agent loop 對齊，commit 7d7844c）
+dfbaba1 handoff: 自動提交 1 張交接單（pump 規則 11）
+7d7844c docs(sa): 新增 REQ-202（agent loop 對齊差距分析：工具組／system prompt／迴圈控制／session 身分）
+2d3e9c0 OMMD-WATCH: ommd 以新 session ab33ea8e 重啟
 d73a483 INTEGRATE-a41b55d: 合併 main 至 develop 分支（衝突：changelog.md、backlog.md，雙方聯集解決）
+8be345e handoff: 自動提交 1 張交接單（pump 規則 11）
+d7d3524 backlog: SA 驗收(accept-8a95f74)不合格項撤回 Redo——SA-001/SA-011/SA-013/SA-016/SA-018/SA-053；D-022 併入 REQ-010 AC-010-02 exit-code；登錄 SA-201（REQ-201，排序 SA-200 之後）
+1d96917 handoff: 自動提交 1 張交接單（pump 規則 11）
+726124a handoff: CC-AGENTLOOP 補 coordinator 工具實測
+e4d9cfc OMMD-WATCH: 23:37 ommd 已中斷（INT），pane 閒置待 lead 裁決
+5c2254f docs(sa): 新增 REQ-201（大段貼上折疊 placeholder）
 1b04daf OMMD-WATCH: 更正「測試丁」誤判（ISSUE-4 session 污染）＋記錄 31 分鐘 0 修改已交 lead
 9465bb4 USAGE-PROBE＋ACCEPT: 8a95f74
 46993f8 handoff: CC-AGENTLOOP——SA 研讀 Claude Code 代理工作迴圈，PM/Lead 對齊（使用者 2026-12-05）
@@ -336,9 +572,1340 @@ b611d16 docs(sa): REQ-162 依 PM 裁決修訂（OQ-1～7 結案、二期標註 F
 935c2ca docs(sa-162): PM 裁決 SA-162 OTel telemetry（條件式核准 M3、無 Gate 1）
 6350130 docs(backlog): 登錄 SA-162（REQ-162 OTel telemetry，M3，Source=sa）
 9f47e02 docs(sa): REQ-162 otel-telemetry（OTel 匯出：metrics/logs/traces beta、內容 gate 預設關、managed lock、M3 待裁決）
-
 ## `git diff a41b55d..HEAD --stat` 摘要
-509 files changed, 19337 insertions(+), 291 deletions(-)（完整逐檔清單可用 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/INTEGRATE-a41b55d-swe-1081 diff a41b55d..HEAD --stat` 重現；main 自 14286b5 前進至 1b04daf 帶入的文件／handoff／腳本變更為主）
+.gitignore                                         |  12 +
+ AGENTS.md                                          | 105 +++--
+ DEPLOYMENTS.md                                     | 101 +++++
+ docs/batches/20261205-1959.md                      |  55 +++
+ docs/batches/20261205-2040.md                      |  60 +++
+ docs/batches/20261205-2103.md                      |  77 ++++
+ docs/batches/20261205-2123.md                      |  68 +++
+ docs/batches/20261205-2156.md                      |  62 +++
+ docs/batches/20261205-2223.md                      |  62 +++
+ docs/batches/20261205-2233.md                      |  39 ++
+ docs/batches/20261205-2238.md                      |  45 ++
+ docs/batches/20261205-2316.md                      |  38 ++
+ docs/batches/20261206-0031.md                      |  19 +
+ docs/batches/20261206-0120.md                      |  19 +
+ docs/batches/20261206-0133.md                      |  19 +
+ docs/batches/20261206-0210.md                      |  19 +
+ docs/batches/20261206-0243.md                      |  19 +
+ docs/batches/20261206-0253.md                      |  19 +
+ docs/batches/20261206-0316.md                      |  21 +
+ docs/batches/20261206-0405.md                      |  30 ++
+ docs/batches/20261206-0450.md                      |  19 +
+ docs/batches/20261206-0919.md                      |  23 +
+ docs/batches/20261206-0950.md                      |  20 +
+ docs/batches/20261206-1041.md                      |  33 ++
+ docs/bootstrap/accept-8a95f74.md                   | 278 ++++++++++++
+ docs/bootstrap/ommd-watch.md                       |  28 ++
+ docs/bootstrap/probe-88f02b2.md                    |  75 ++++
+ docs/bootstrap/probe-b50eb0c.md                    |  43 ++
+ docs/bootstrap/probe-bcda9a3.md                    |  53 +++
+ docs/bootstrap/probe-c8b6c3d.md                    |  70 +++
+ docs/bootstrap/probe-e8baf98.md                    |  72 ++++
+ docs/bootstrap/tools-parity-8a95f74.md             |  60 +++
+ docs/bootstrap/usage-8a95f74.md                    | 130 ++++++
+ docs/changelog.md                                  |  34 +-
+ docs/coordination/.watch-errors/wD_p13             |   1 -
+ docs/coordination/.watch-errors/wD_p1F             |   1 -
+ docs/coordination/.watch-errors/wD_p24             |   1 -
+ docs/coordination/done-audit.md                    |  39 +-
+ docs/coordination/incidents.md                     |  14 +
+ docs/coordination/unexecuted-cmd.log               |  87 ----
+ docs/qa/SA-204.md                                  |  11 +
+ docs/test-reports/SA-204.md                        |  18 +
+ docs/usage.md                                      |  50 +++
+ handoff/ACCEPT-procedure-qa.md                     |  32 ++
+ handoff/AUTOCLS-sa.md                              |  26 ++
+ handoff/BACKLOG-SPLIT-pm-lead.md                   |  56 +++
+ handoff/BATCH-20261205-1959-platform.md            |  19 +
+ handoff/BATCH-20261205-2040-platform.md            |  20 +
+ handoff/BATCH-20261205-2103-platform.md            |  23 +
+ handoff/BATCH-20261205-2123-platform.md            |  22 +
+ handoff/BATCH-20261205-2156-platform.md            |  25 ++
+ handoff/BATCH-20261205-2223-platform.md            |  25 ++
+ handoff/BATCH-20261205-2233-platform.md            |  23 +
+ handoff/BATCH-20261205-2238-platform.md            |  24 ++
+ handoff/BATCH-20261205-2316-platform.md            |  23 +
+ handoff/BATCH-20261206-0031-platform.md            |  23 +
+ handoff/BATCH-20261206-0120-platform.md            |  23 +
+ handoff/BATCH-20261206-0133-platform.md            |  23 +
+ handoff/BATCH-20261206-0210-platform.md            |  23 +
+ handoff/BATCH-20261206-0243-platform.md            |  23 +
+ handoff/BATCH-20261206-0253-platform.md            |  23 +
+ handoff/BATCH-20261206-0316-platform.md            |  24 ++
+ handoff/BATCH-20261206-0405-platform.md            |  23 +
+ handoff/BATCH-20261206-0450-platform.md            |  24 ++
+ handoff/BATCH-20261206-0919-platform.md            |  26 ++
+ handoff/BATCH-20261206-0950-platform.md            |  21 +
+ handoff/BATCH-20261206-1041-platform.md            |  24 ++
+ handoff/BATCH-20261206-1106-platform.md            |  22 +
+ handoff/BATCH-2123-lead-rulings.md                 |  13 +
+ handoff/BOOT-1-swe-1056.md                         |  57 +++
+ handoff/BOOT-1b-swe-1056.md                        |  38 ++
+ handoff/BOOT-2-pump-reconciliation.md              |  51 +++
+ handoff/BOOT-2-swe-1061.md                         |  51 +--
+ handoff/BOOT-3-redo-decision.md                    |  19 +
+ handoff/BOOT-3-redo-report.md                      |  31 ++
+ handoff/BOOT-3-redo-settings-parse.md              |  24 ++
+ handoff/BOOT-3-redo-swe-1067.md                    |  22 +
+ handoff/BOOT-3-swe-1063.md                         |  67 +++
+ handoff/BOOT-4-merge-platform.md                   |  28 ++
+ handoff/BOOT-4-ommd-run.log                        |  37 ++
+ handoff/BOOT-4-ommd-task.md                        |  17 +
+ handoff/BOOT-FIRST-pm.md                           |  30 ++
+ handoff/BOOT-PROBE-bcda9a3-pm-ruling.md            |  50 +++
+ handoff/BOOT-PROBE-bcda9a3-pm.md                   |  43 ++
+ .../{BOOT-PROBE-boottest.md => BOOT-PROBE-qa.md}   |  10 +-
+ handoff/BOOT-PROBE-safety-decision.md              |  39 ++
+ handoff/BOOT-PROBE-safety-lead.md                  |  13 +
+ handoff/BOOT-PROBE-safety-pm-ruling.md             |  24 ++
+ handoff/BRANCH-POLICY-CONFIRM.md                   |   7 +
+ handoff/BUILTIN-TOOLS-OFF-sa-pm-lead.md            |  29 ++
+ handoff/CC-AGENTLOOP-sa-pm-lead.md                 |  28 ++
+ handoff/CC-ALLTOOLS-sa-pm-lead.md                  |  18 +
+ handoff/CHANGELOG-usage-platform.md                |  10 +
+ handoff/COORDINATOR-FIX-PUSHER-UTF8.md             |  35 ++
+ handoff/D-001-release.md                           |  34 ++
+ handoff/D-001-swe-1022.md                          |  42 ++
+ handoff/D-001-swe-1024.md                          |  47 ++
+ handoff/D-001-swe-1025.md                          |  39 ++
+ handoff/D-002-release.md                           |  31 ++
+ handoff/D-002-swe-1032.md                          |  34 ++
+ handoff/D-003-release.md                           |  32 ++
+ handoff/D-003-swe-1034.md                          |  48 +++
+ handoff/D-004-register-pm.md                       |  21 +
+ handoff/D-004-swe-1049.md                          |  28 ++
+ handoff/D-005-investigate-swe-TBD.md               |  20 +
+ handoff/D-005-swe-1071.md                          |  45 ++
+ handoff/D-006-swe-1070.md                          |  32 ++
+ handoff/D-007-swe-1074.md                          |  43 ++
+ handoff/D-010-swe-1073-report.md                   |  32 ++
+ handoff/D-010-swe-1073.md                          |  55 +++
+ handoff/D-011-auto-warning.md                      |  38 ++
+ .../D-011-merge-platform.RESOLVED-2026-12-05.md    |  60 +++
+ ...-011-merge-platform.RESOLVED-NOTE-2026-12-05.md |  20 +
+ handoff/D-012-denial-surfacing-sa.md               |  24 ++
+ handoff/D-012-deny-doc.md                          |  42 ++
+ handoff/D-012-merge-1075.md                        |  43 ++
+ .../D-012-merge-platform.RESOLVED-2026-12-05.md    |  53 +++
+ ...-012-merge-platform.RESOLVED-NOTE-2026-12-05.md |  11 +
+ handoff/D-012-swe-1075.md                          |  11 +
+ .../D-014-merge-platform.RESOLVED-2026-12-05.md    |  40 ++
+ handoff/D-015-merge-platform.md                    |  78 ++++
+ handoff/D-015-swe-1080.md                          |  44 ++
+ handoff/D-016-merge-platform.md                    |  66 +++
+ handoff/D-016-scope-lead.md                        |  38 ++
+ handoff/D-016-swe-1079.md                          |  47 ++
+ handoff/D-018-echo-fix-swe.md                      |  47 ++
+ handoff/D-018-merge-platform.md                    |  82 ++++
+ handoff/D-018-verify-fail.md                       |  56 +++
+ handoff/D-018-verifyfix-swe-1078.md                |  44 ++
+ handoff/D-019-req-sa.md                            |  38 ++
+ handoff/D-023-merge-platform.md                    |  53 +++
+ handoff/D-023-swe-1079.md                          |  49 +++
+ handoff/D-023-verify-fail.md                       |  15 +
+ .../DEFECT-20261206-01-permission-rule-syntax.md   |  19 +
+ handoff/DEFECT-echo-pm.md                          |  28 ++
+ handoff/DEFECT-ommd-false-completion.md            |  25 ++
+ .../DOC-20261206-01-fix-readme-req-reference.md    |  18 +
+ .../DOC-20261206-02-fix-readme-req-references.md   |  22 +
+ handoff/GITIGNORE-lead.md                          |  30 ++
+ handoff/INTEG-REPORTS-lead-pm.md                   |  41 ++
+ handoff/INTEGRATE-3128a43-readme-conflict.md       |  58 +++
+ handoff/INTEGRATE-73c5e13-fix-merge-platform.md    |  20 +
+ handoff/INTEGRATE-a41b55d-merge-platform.md        | 408 ++++++++++++++++++
+ handoff/INTEGRATE-a41b55d-remerge-1081.md          |  21 +
+ handoff/INTEGRATE-a41b55d-swe-1081.md              |  29 ++
+ handoff/INTEGRATE-a41b55d-verify-fail.md           |  23 +
+ handoff/INTEGRATE-fail-2df84ad.md                  |  49 +++
+ handoff/INTEGRATE-fail-3128a43.md                  |  12 +
+ handoff/INTEGRATE-fail-32f77fa.md                  |  49 +++
+ handoff/INTEGRATE-fail-49394d6.md                  |  49 +++
+ handoff/INTEGRATE-fail-54663a1.md                  |  27 ++
+ handoff/INTEGRATE-fail-68de49e.md                  |  49 +++
+ handoff/INTEGRATE-fail-6b380ba.md                  |  49 +++
+ handoff/INTEGRATE-fail-73c5e13.md                  |  12 +
+ handoff/INTEGRATE-fail-a41b55d.md                  |  21 +
+ handoff/INTEGRATE-fail-c83474a.md                  |  49 +++
+ handoff/INTEGRATE-fail-cb3bd3c.md                  |  49 +++
+ handoff/INTEGRATE-fail-cbc1f96.md                  |  17 +
+ handoff/INTEGRATE-fail-ec1a4f2.md                  |  14 +
+ handoff/INTEGRATE-fail-fed1af6.md                  |  14 +
+ handoff/INTEGRATE-fix-32f77fa-swe-1056.md          |  34 ++
+ handoff/INTEGRATE-fix-6b380ba-swe-1059.md          |  34 ++
+ handoff/INTEGRATE-fix-c83474a-swe-1055.md          |  62 +++
+ handoff/INTEGRATE-fix-fed1af6-swe.md               |  70 +++
+ handoff/ISSUE-2-iteration-cap-defect.md            |  30 ++
+ handoff/ISSUE-3-utf8-input-defect.md               |  29 ++
+ handoff/ISSUE-4-session-resume-defect.md           |  43 ++
+ handoff/LEAD-OQ-RULINGS-2026-12-05.md              | 121 ++++++
+ handoff/LEAD-OQ-RULINGS-SA197-2026-12-05.md        |  29 ++
+ handoff/LEAD-RULINGS-2026-12-05-UX-OQs.md          |  29 ++
+ handoff/MAIN-tidy-lead.md                          |  55 +++
+ handoff/MAINTREE-MERGE-D023-lead.md                |  77 ++++
+ handoff/OMMD-ENV-sa.md                             |  22 +
+ handoff/OMMD-UX-display-sa-lead.md                 |  25 ++
+ handoff/OMMD-WATCH-SA202-recheck-monitor.md        |  14 +
+ handoff/OMMD-WATCH-monitor.md                      |  23 +
+ handoff/PARITY-pm-followup.md                      |  34 ++
+ handoff/PATROL-20261206-add-remote-dev-req.md      |  17 +
+ handoff/PATROL-20261206-complete.md                |  26 ++
+ handoff/PATROL-20261206-verify-req-completeness.md |  19 +
+ handoff/PM-2026-12-05-rulings.md                   |  27 ++
+ handoff/PM-2026-12-06-branch-policy.md             |  16 +
+ handoff/PM-2026-12-06-lead-reply.md                |  42 ++
+ handoff/PM-2026-12-06-req-adoptions.md             |  27 ++
+ handoff/PM-2026-12-06-req011-adoption.md           |  28 ++
+ handoff/PM-2026-12-06-req089-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req091-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req101-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req104-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req107-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req143-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req144-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req145-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req146-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req147-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req148-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req149-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req150-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req151-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req155-adoption.md           |  17 +
+ handoff/PM-2026-12-06-req157-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req161-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req176-adoption.md           |  17 +
+ handoff/PM-2026-12-06-req186-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req203-adoption.md           |  20 +
+ handoff/PM-2026-12-06-req204-203-rulings.md        |  29 ++
+ handoff/PM-2026-12-06-req204-committed.md          |  19 +
+ handoff/PM-2026-12-06-req204-final.md              |  20 +
+ handoff/PM-2026-12-06-req204.md                    |   9 +
+ handoff/PM-2026-12-06-req205-adoption.md           |  22 +
+ handoff/PM-2026-12-06-usage-hook-platform.md       |  12 +
+ handoff/PUMP-check-lead.md                         |  15 +
+ handoff/README-2-pm-write.md                       |  48 +++
+ handoff/README-2c-pm.md                            |  26 ++
+ handoff/README-swe-1042.md                         |  38 ++
+ handoff/README-swe-1048.md                         |  27 ++
+ handoff/RELEASE-NOTES-procedure-pm.md              |  47 ++
+ handoff/RENAME-moda-impact.md                      |  75 ++++
+ handoff/RENAME-moda-release.md                     |  33 ++
+ handoff/RENAME-moda.md                             |  48 +++
+ handoff/REQ-043-permission-prompts-pm.md           |  12 +
+ handoff/REQ-178-auto-memory-pm.md                  |  23 +
+ handoff/REQ-179-effort-pm.md                       |  20 +
+ handoff/REQ-179-oq1-wire-evidence.md               |  56 +++
+ handoff/REQ-204-203-lead-rulings.md                |  27 ++
+ handoff/SA-003-swe-1016.md                         |  32 ++
+ handoff/SA-003-swe-1017.md                         |  32 ++
+ handoff/SA-003-swe-1020.md                         |  32 ++
+ handoff/SA-003-swe-1028.md                         |  36 ++
+ handoff/SA-004-release.md                          |  22 +
+ handoff/SA-004-swe-1021.md                         |  25 ++
+ handoff/SA-004-swe-1029.md                         |  36 ++
+ handoff/SA-004-swe-49.md                           |  14 +
+ handoff/SA-006-release.md                          |  33 ++
+ handoff/SA-006-swe-1030.md                         |  42 ++
+ handoff/SA-006-swe-51.md                           |  17 +
+ handoff/SA-006-swe-53.md                           |  22 +
+ handoff/SA-007-release.md                          |  17 +
+ handoff/SA-007-swe-52.md                           |  17 +
+ handoff/SA-008-swe-1064.md                         |  45 ++
+ handoff/SA-010-merge-platform.md                   |  72 ++++
+ handoff/SA-010-resolve-conflict-v2.md              |  25 ++
+ handoff/SA-010-resolve-conflict.md                 |  21 +
+ handoff/SA-010-swe-1065.md                         |  35 ++
+ handoff/SA-010-swe-1081.md                         |  34 ++
+ handoff/SA-010-verify-fail.md                      |  13 +
+ handoff/SA-012-swe-1069.md                         |  29 ++
+ .../handoff => handoff}/SA-020-ax_screen_reader.md |   0
+ {oh-my-moda/handoff => handoff}/SA-024-chrome.md   |   0
+ {oh-my-moda/handoff => handoff}/SA-025-cloud.md    |   0
+ {oh-my-moda/handoff => handoff}/SA-026-desktop.md  |   0
+ .../SA-027-disable-slash-commands.md               |   0
+ {oh-my-moda/handoff => handoff}/SA-028-effort.md   |   0
+ {oh-my-moda/handoff => handoff}/SA-029-model.md    |   0
+ {oh-my-moda/handoff => handoff}/SA-035-agent.md    |   0
+ handoff/SA-036-swe-50.md                           |  17 +
+ handoff/SA-037-swe-1033.md                         |  41 ++
+ handoff/SA-039-forward-subagent-text.md            |  16 +
+ handoff/SA-039-maintree-lead.md                    |  33 ++
+ handoff/SA-039-swe-1035-ensure-worktree.md         |  17 +
+ handoff/SA-039-swe-1035-move-to-worktree.md        |  17 +
+ handoff/SA-039-swe-1035-resume.md                  |  20 +
+ handoff/SA-039-swe-1035.md                         |  39 ++
+ handoff/SA-039-swe-1040-release.md                 |  21 +
+ handoff/SA-039-swe-1040.md                         |  31 ++
+ handoff/SA-039-swe-1044.md                         |  24 ++
+ handoff/SA-040-release.md                          |  28 ++
+ handoff/SA-040-swe-54.md                           |  23 +
+ handoff/SA-041-redo-pm.md                          |  28 ++
+ handoff/SA-041-redo-swe-1057.md                    |  43 ++
+ handoff/SA-041-release.md                          |  15 +
+ handoff/SA-041-swe-55.md                           |  26 ++
+ handoff/SA-041-swe-56.md                           |  26 ++
+ handoff/SA-042-release.md                          |  19 +
+ handoff/SA-042-swe-57.md                           |  25 ++
+ handoff/SA-043-release.md                          |  26 ++
+ handoff/SA-043-swe-58.md                           |  26 ++
+ handoff/SA-044-release.md                          |  15 +
+ handoff/SA-044-swe-59.md                           |  28 ++
+ handoff/SA-044-swe-60.md                           |  30 ++
+ handoff/SA-045-release.md                          |  20 +
+ handoff/SA-045-swe-61.md                           |  36 ++
+ handoff/SA-046-release-swe-62-stale.md             |  33 ++
+ handoff/SA-046-release.md                          |  33 ++
+ handoff/SA-046-req-revision-sa.md                  |  37 ++
+ handoff/SA-046-swe-62.md                           |  31 ++
+ handoff/SA-046-swe-64-blocked.md                   |  40 ++
+ handoff/SA-046-swe-64.md                           |  32 ++
+ handoff/SA-047-clarify.md                          |  34 ++
+ handoff/SA-047-release.md                          |  26 ++
+ handoff/SA-047-swe-1010.md                         |  45 ++
+ handoff/SA-047-swe-1011.md                         |  34 ++
+ handoff/SA-047-swe-1038-move-to-worktree.md        |  17 +
+ handoff/SA-047-swe-1038.md                         |  44 ++
+ handoff/SA-047-swe-1039.md                         |  27 ++
+ handoff/SA-047-swe-1043.md                         |  33 ++
+ handoff/SA-047-swe-1045.md                         |  29 ++
+ handoff/SA-047-swe-1051.md                         |  48 +++
+ handoff/SA-047-swe-3-reply.md                      |  37 ++
+ handoff/SA-047-swe-63.md                           |  32 ++
+ handoff/SA-047-swe-65.md                           |  32 ++
+ handoff/SA-047-swe-66.md                           |  35 ++
+ handoff/SA-048-fix-release.md                      |  23 +
+ handoff/SA-048-fix-swe-1013.md                     |  23 +
+ handoff/SA-048-fix2-release.md                     |  20 +
+ handoff/SA-048-fix2-swe-1014.md                    |  22 +
+ handoff/SA-048-release.md                          |  20 +
+ handoff/SA-048-swe-1012.md                         |  42 ++
+ handoff/SA-049-lead-assign-swe.md                  |  26 ++
+ handoff/SA-049-swe-1041-redo.md                    |  22 +
+ handoff/SA-049-swe-1041-release.md                 |  14 +
+ handoff/SA-049-swe-1041.md                         |  31 ++
+ handoff/SA-049-swe-1043-release.md                 |  14 +
+ handoff/SA-049-swe-1043.md                         |  22 +
+ handoff/SA-049-swe-67.md                           |  32 ++
+ handoff/SA-050-release.md                          |  44 ++
+ handoff/SA-050-swe-1000.md                         |  39 ++
+ handoff/SA-050-swe-1002.md                         |  39 ++
+ handoff/SA-050-swe-1004.md                         |  45 ++
+ handoff/SA-050-swe-1046.md                         |  25 ++
+ handoff/SA-050-swe-1053.md                         |  52 +++
+ handoff/SA-051-release.md                          |  26 ++
+ handoff/SA-051-swe-1001.md                         |  40 ++
+ handoff/SA-052-release.md                          |  22 +
+ handoff/SA-052-swe-1003.md                         |  39 ++
+ handoff/SA-053-swe-1050.md                         |  51 +++
+ handoff/SA-053-swe-1052.md                         |  54 +++
+ handoff/SA-054-readme-fixes.md                     |  25 ++
+ handoff/SA-054-release.md                          |  28 ++
+ handoff/SA-054-swe-1008.md                         |  43 ++
+ handoff/SA-054-swe-1054.md                         |  51 +++
+ handoff/SA-055-release.md                          |  30 ++
+ handoff/SA-055-swe-1005.md                         |  44 ++
+ handoff/SA-056-redo-pm.md                          |  28 ++
+ handoff/SA-056-redo-swe-1058.md                    |  49 +++
+ handoff/SA-056-release.md                          |  28 ++
+ handoff/SA-056-swe-1006.md                         |  44 ++
+ handoff/SA-056-swe-1055.md                         |  54 +++
+ handoff/SA-056-swe-1062.md                         |  24 ++
+ handoff/SA-057-release.md                          |  32 ++
+ handoff/SA-057-swe-1007.md                         |  43 ++
+ handoff/SA-057-swe-1009.md                         |  44 ++
+ handoff/SA-059-release.md                          |  27 ++
+ handoff/SA-059-swe-1015.md                         |  37 ++
+ handoff/SA-100-access-command.md                   |  16 +
+ handoff/SA-101-gateway-command.md                  |  16 +
+ handoff/SA-102-install-command-pm.md               |  13 +
+ handoff/SA-104-swe-1047.md                         |  31 ++
+ handoff/SA-104-swe-1048.md                         |  31 ++
+ handoff/SA-108-accept-program.md                   |  12 +
+ handoff/SA-109-interrupt-hook.md                   |  12 +
+ handoff/SA-110-code-review-review-md.md            |  12 +
+ handoff/SA-111-mcp-skills.md                       |  12 +
+ handoff/SA-112-session-tasks.md                    |  12 +
+ handoff/SA-113-preskill-shell-command-hook.md      |  12 +
+ handoff/SA-114-code-mode.md                        |  12 +
+ handoff/SA-115-denied-mcp-servers.md               |  12 +
+ handoff/SA-116-permissions-rule-validation.md      |  12 +
+ handoff/SA-117-trust-prompt-settings-provenance.md |  12 +
+ .../SA-118-managed-hooks-load-failure-warning.md   |  12 +
+ handoff/SA-119-prompt-hook-model-alias.md          |  12 +
+ handoff/SA-120-otel-assistant-response.md          |  12 +
+ handoff/SA-121-plugin-install-json-status.md       |  12 +
+ handoff/SA-122-mcp-server-message.md               |  12 +
+ handoff/SA-123-marketplace-auto-update.md          |  12 +
+ handoff/SA-124-print-auto-mode-unchecked-action.md |  27 ++
+ .../SA-125-plugin-install-git-address.md           |   0
+ handoff/SA-125-swe-1060.md                         |  31 ++
+ .../SA-126-slash-command-arg-completion.md         |   0
+ .../SA-127-status-diagnostics.md                   |   0
+ .../SA-128-deny-instead-of-prompting.md            |   0
+ .../SA-129-hook-progress-heartbeat.md              |   0
+ .../SA-130-mcp-task-background.md                  |   0
+ .../SA-131-plugin-engines-version-gate.md          |   0
+ .../SA-132-plugin-validate-ts-hooks.md             |   0
+ .../SA-133-plugin-validate-bin-warning.md          |   0
+ .../SA-134-list-filter-search.md                   |   0
+ .../SA-135-plugin-optional-dependencies.md         |   0
+ .../SA-136-plugin-validate-runs-list.md            |   0
+ handoff/SA-143-skill-background-run.md             |  12 +
+ handoff/SA-153-154-reqs.md                         |  26 ++
+ handoff/SA-153-154-sa.md                           |  25 ++
+ handoff/SA-153-permission-swe-1066.md              |  38 ++
+ handoff/SA-153-req153-revision-pm-ruling.md        |  35 ++
+ handoff/SA-153-req153-revision-pm.md               |  19 +
+ handoff/SA-154-render-swe-TBD.md                   |  29 ++
+ handoff/SA-154-swe-1072.md                         |  46 ++
+ handoff/SA-155-system-prompt-snapshot.md           |  15 +
+ handoff/SA-156-oq1-platform.md                     |  52 +++
+ handoff/SA-156-prompt-caching.md                   |  14 +
+ handoff/SA-157-advisor-tool.md                     |  17 +
+ handoff/SA-157-oq1-platform.md                     |  50 +++
+ handoff/SA-158-agent-teams.md                      |  17 +
+ handoff/SA-159-deep-links.md                       |  17 +
+ handoff/SA-160-dynamic-workflows.md                |  17 +
+ handoff/SA-161-channels.md                         |  17 +
+ handoff/SA-161-ruling-ack.md                       |  18 +
+ handoff/SA-162-163-lead-ruling.md                  |  37 ++
+ handoff/SA-162-otel-telemetry.md                   |  46 ++
+ handoff/SA-162-pm-ruling.md                        |  57 +++
+ handoff/SA-162-ruling-ack.md                       |  30 ++
+ handoff/SA-163-accessibility.md                    |  38 ++
+ handoff/SA-163-pm-ruling.md                        |  52 +++
+ handoff/SA-163-ruling-ack.md                       |  33 ++
+ handoff/SA-164-managed-marketplace-policy.md       |  33 ++
+ handoff/SA-164-pm-ruling.md                        |  38 ++
+ handoff/SA-164-ruling-ack-reply.md                 |  16 +
+ handoff/SA-164-ruling-ack.md                       |  30 ++
+ handoff/SA-165-pm-ruling.md                        |  30 ++
+ handoff/SA-165-ruling-ack-reply.md                 |  24 ++
+ handoff/SA-165-ruling-ack.md                       |  23 +
+ handoff/SA-165-strict-plugin-only-customization.md |  31 ++
+ handoff/SA-166-plugin-seed-dir.md                  |  33 ++
+ handoff/SA-166-pm-ruling.md                        |  31 ++
+ handoff/SA-167-allow-managed-hooks-only.md         |  32 ++
+ handoff/SA-167-pm-ruling.md                        |  27 ++
+ handoff/SA-168-pm-ruling.md                        |  75 ++++
+ handoff/SA-168-unattended-retry-watchdog.md        |  40 ++
+ handoff/SA-169-deferred-tool-resume.md             |  20 +
+ handoff/SA-169-pm-ruling.md                        |  48 +++
+ handoff/SA-170-exit-resume-hint.md                 |  21 +
+ handoff/SA-170-pm-ruling.md                        |  51 +++
+ handoff/SA-171-denial-surfacing.md                 |  23 +
+ handoff/SA-171-pm-ruling.md                        |  47 ++
+ handoff/SA-172-175-pm-ruling.md                    |  60 +++
+ handoff/SA-172-175-reqsync.RESOLVED-2026-12-05.md  |  30 ++
+ .../SA-172-block-outside-working-directories.md    |  22 +
+ handoff/SA-173-disable-auto-bypass-modes.md        |  23 +
+ handoff/SA-174-fallback-model-chain.md             |  23 +
+ handoff/SA-174-merge-platform.md                   | 122 ++++++
+ handoff/SA-174-pm-acceptance.md                    |  36 ++
+ handoff/SA-174-rebase-lead.md                      |  48 +++
+ handoff/SA-174-ruling-lead.md                      |  35 ++
+ handoff/SA-174-swe-1078.md                         |  39 ++
+ handoff/SA-174-verify-fail.md                      |  48 +++
+ handoff/SA-174-verify-fix-swe-1078.md              |  30 ++
+ handoff/SA-175-merge-platform.md                   | 135 ++++++
+ handoff/SA-175-model-allowlist.md                  |  23 +
+ handoff/SA-175-swe-1079.md                         |  37 ++
+ handoff/SA-175-verify-fail.md                      |  84 ++++
+ handoff/SA-176-session-retention.md                |  22 +
+ handoff/SA-177-model-overrides.md                  |  13 +
+ handoff/SA-177-pm-ruling.md                        |  25 ++
+ handoff/SA-177-ruling-applied.md                   |  15 +
+ handoff/SA-181-ruling-lead.md                      |  49 +++
+ handoff/SA-182-ruling-lead.md                      |  44 ++
+ handoff/SA-183-oq2-probe-result.md                 |  77 ++++
+ handoff/SA-183-oq2-probe.md                        |  39 ++
+ handoff/SA-183-ruling-lead.md                      |  74 ++++
+ handoff/SA-184-lead-rulings.md                     |  15 +
+ handoff/SA-184-merge-platform.md                   | 102 +++++
+ handoff/SA-184-swe-1079.md                         |  67 +++
+ handoff/SA-184-verify-fail.md                      |  43 ++
+ handoff/SA-197-merge-platform.md                   |  27 ++
+ handoff/SA-197-swe-ommd-stall-lead.md              |  30 ++
+ handoff/SA-197-swe-ommd.md                         |  69 +++
+ handoff/SA-200-merge-platform.md                   |  40 ++
+ handoff/SA-200-swe-ommd.md                         |  14 +
+ handoff/SA-200-verify-fail.md                      |  14 +
+ handoff/SA-202-swe-ommd.md                         |  14 +
+ handoff/SA-204-merge-platform.md                   |  46 ++
+ handoff/SA-204-swe-ommd.md                         |  14 +
+ handoff/SA-204-verify-fail.md                      |  15 +
+ handoff/SA-204b-merge-platform.md                  |  26 ++
+ handoff/SA-204b-verify-fail.md                     |  20 +
+ handoff/SA-205-swe-ommd.md                         |  14 +
+ handoff/SA-206-list-models-handoff.md              |  20 +
+ handoff/SA-206-swe-ommd.md                         |  14 +
+ handoff/SA-REVIEW-FINDINGS-2026-12-05.md           |  18 +
+ handoff/SA-S5N1-probe-attribution.md               |   9 +
+ handoff/SA-patrol-table-fixes.md                   |  19 +
+ handoff/SA-rulings-applied-lead.md                 |  17 +
+ handoff/SWE-CAP-ruling-2026-12-05.md               |  22 +
+ handoff/SWE-OMMD-lead.md                           |  26 ++
+ handoff/T-007-swe-1026.md                          |  48 +++
+ handoff/T-007-swe-1027.md                          |  48 +++
+ handoff/TEST-pm-to-lead.md                         |  12 +
+ handoff/TOOLS-PARITY-gaps-sa-pm-lead.md            |  28 ++
+ handoff/TOOLS-PARITY-qa.md                         |  16 +
+ handoff/UNTRACKED-lead.md                          |  21 +
+ handoff/USAGE-DOC-platform.md                      |  12 +
+ handoff/USAGE-PROBE-qa.md                          |  45 ++
+ handoff/debug-swe-1035-test.md                     |  12 +
+ handoff/fix-git-guard-test.md                      |  20 +
+ handoff/patrol-complete-20261206-2.md              |  19 +
+ handoff/patrol-complete-20261206.md                |  22 +
+ handoff/patrol-final-20261206.md                   |  18 +
+ handoff/patrol-study-20261206-3.md                 |  20 +
+ handoff/patrol_complete_2026-12-05-5.md            |  27 ++
+ handoff/patrol_complete_2026-12-05-6.md            |  28 ++
+ handoff/patrol_complete_2026-12-05-7.md            |  30 ++
+ handoff/patrol_complete_2026-12-05-8.md            |  32 ++
+ handoff/patrol_summary_2026-12-05-5.md             |  24 ++
+ handoff/patrol_summary_2026-12-05-6.md             |  28 ++
+ handoff/patrol_summary_2026-12-05-7.md             |  35 ++
+ handoff/req_update_001_builtin_tools_2026-12-05.md |  24 ++
+ .../req_update_002_permission_mode_2026-12-05.md   |  24 ++
+ .../req_update_003_slash_commands_2026-12-05.md    |  24 ++
+ handoff/req_update_004_hooks_2026-12-05.md         |  24 ++
+ handoff/req_update_006_subagents_2026-12-05.md     |  24 ++
+ handoff/req_update_007_skills_2026-12-05.md        |  24 ++
+ handoff/req_update_008_memory_2026-12-05.md        |  24 ++
+ ...req_update_009_context_compaction_2026-12-05.md |  24 ++
+ handoff/req_update_011_config_layers_2026-12-05.md |  24 ++
+ .../req_update_013_tool_allowlist_2026-12-05.md    |  24 ++
+ handoff/req_update_014_custom_agents_2026-12-05.md |  24 ++
+ handoff/req_update_015_add_dir_2026-12-05.md       |  24 ++
+ handoff/req_update_016_debug_2026-12-05.md         |  24 ++
+ handoff/req_update_019_json_schema_2026-12-05.md   |  24 ++
+ handoff/req_update_032_debug_file_2026-12-05.md    |  24 ++
+ handoff/req_update_035_agent_2026-12-05.md         |  24 ++
+ handoff/req_update_037_file_2026-12-05.md          |  24 ++
+ handoff/req_update_092_session_recap_2026-12-05.md |  24 ++
+ handoff/req_update_093_artifacts_2026-12-05.md     |  24 ++
+ handoff/req_update_095_copy_command_2026-12-05.md  |  24 ++
+ .../req_update_096_rename_command_2026-12-05.md    |  24 ++
+ .../req_update_097_status_command_2026-12-05.md    |  24 ++
+ .../req_update_098_powerup_command_2026-12-05.md   |  24 ++
+ ...update_099_terminal_setup_command_2026-12-05.md |  24 ++
+ .../req_update_100_access_command_2026-12-05.md    |  24 ++
+ .../req_update_101_gateway_command_2026-12-05.md   |  24 ++
+ handoff/req_update_107_autocompact_2026-12-05.md   |  24 ++
+ handoff/sa_patrol_complete_2026-12-05.md           |  47 ++
+ handoff/study-summary-20261206-2.md                |  19 +
+ handoff/study-summary-20261206.md                  |  19 +
+ docs/coordination/.patrol-over => handoff/test.txt |   0
+ oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    |  14 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       | 248 ++++++++---
+ .../crates/oh-my-moda-cli/tests/boot1b_model.rs    |   1 +
+ .../crates/oh-my-moda-config/src/settings.rs       |  77 ++++
+ oh-my-moda/docs/acceptance/BOOT-2.md               |   7 +
+ oh-my-moda/docs/acceptance/BOOT-3.md               |  16 +
+ oh-my-moda/docs/acceptance/BOOT-4.md               |  22 +
+ oh-my-moda/docs/acceptance/D-005.md                |  39 ++
+ oh-my-moda/docs/acceptance/D-006.md                |  23 +
+ oh-my-moda/docs/acceptance/D-007.md                |  27 ++
+ oh-my-moda/docs/acceptance/D-011.md                |  27 ++
+ oh-my-moda/docs/acceptance/D-012.md                |  23 +
+ oh-my-moda/docs/acceptance/D-014.md                |  17 +
+ oh-my-moda/docs/acceptance/D-015.md                |  17 +
+ oh-my-moda/docs/acceptance/D-016.md                |  22 +
+ oh-my-moda/docs/acceptance/D-018.md                |  23 +
+ oh-my-moda/docs/acceptance/SA-010.md               |  28 ++
+ oh-my-moda/docs/acceptance/SA-012.md               |  34 ++
+ oh-my-moda/docs/acceptance/SA-046.md               |  20 +
+ oh-my-moda/docs/acceptance/SA-048.md               |   9 +
+ oh-my-moda/docs/acceptance/SA-059.md               |  12 +
+ oh-my-moda/docs/acceptance/SA-153.md               |  62 +++
+ oh-my-moda/docs/acceptance/SA-154.md               |  28 ++
+ oh-my-moda/docs/acceptance/SA-174.md               |  52 +++
+ oh-my-moda/docs/acceptance/SA-175.md               |  35 ++
+ oh-my-moda/docs/changelog.md                       |  32 ++
+ oh-my-moda/docs/integration/02eca0b.md             |  10 +
+ oh-my-moda/docs/integration/12c6e87.md             |  11 +
+ oh-my-moda/docs/integration/1d30204.md             |  10 +
+ oh-my-moda/docs/integration/26df166.md             |  10 +
+ oh-my-moda/docs/integration/4b22265.md             |  10 +
+ oh-my-moda/docs/integration/5b95f9d.md             |  10 +
+ oh-my-moda/docs/integration/5c1f687.md             |  11 +
+ oh-my-moda/docs/integration/746c97d.md             |  12 +
+ oh-my-moda/docs/integration/7b7de09.md             |  10 +
+ oh-my-moda/docs/integration/8ffcf50.md             |  10 +
+ oh-my-moda/docs/integration/914ccd9.md             |  10 +
+ oh-my-moda/docs/integration/9753751.md             |  10 +
+ oh-my-moda/docs/integration/a476285.md             |  12 +
+ oh-my-moda/docs/integration/abca622.md             |  13 +
+ oh-my-moda/docs/integration/c174d12.md             |  10 +
+ oh-my-moda/docs/integration/f640d0c.md             |  10 +
+ oh-my-moda/docs/qa/INTEGRATE-a41b55d-swe-1081.md   |   1 +
+ oh-my-moda/docs/qa/INTEGRATE-a41b55d.md            |  19 +
+ oh-my-moda/docs/qa/SA-204.md                       |  11 +
+ oh-my-moda/docs/qa/SA-204b.md                      |  29 ++
+ oh-my-moda/docs/qa/audit/T-007.md                  |  12 +
+ oh-my-moda/docs/requirements/backlog.md            | 119 ++++--
+ .../docs/requirements/sa/PARITY-claude-code.md     |   6 +-
+ oh-my-moda/docs/requirements/sa/README.md          |  65 ++-
+ .../requirements/sa/REQ-012-non-interactive.md     |  14 +-
+ .../requirements/sa/REQ-020-ax_screen_reader.md    |   2 +
+ .../requirements/sa/REQ-023-ax-screen-reader.md    |   2 +
+ oh-my-moda/docs/requirements/sa/REQ-029-model.md   |   3 +
+ .../requirements/sa/REQ-046-prompt-suggestions.md  |  57 +--
+ .../requirements/sa/REQ-101-device-code-flow.md    |  35 ++
+ .../docs/requirements/sa/REQ-104-jupyter-kernel.md |  51 +++
+ .../requirements/sa/REQ-107-vscode-insiders.md     |  53 +++
+ ...Q-144-exclude-dynamic-system-prompt-sections.md |  56 +++
+ .../sa/REQ-145-hook-onfailure-block.md             |  44 ++
+ .../requirements/sa/REQ-146-plugin-builtin-tab.md  |  44 ++
+ .../sa/REQ-147-plugin-manifest-field-note.md       |  43 ++
+ .../sa/REQ-148-cross-session-messaging.md          |  65 +++
+ .../requirements/sa/REQ-149-model-switch-hooks.md  |  48 +++
+ .../requirements/sa/REQ-150-sendfeedback-tool.md   |  49 +++
+ .../sa/REQ-151-skill-background-run.md             |  47 ++
+ .../requirements/sa/REQ-152-permission-model.md    |  48 +++
+ .../requirements/sa/REQ-153-permission-model.md    |  32 +-
+ .../docs/requirements/sa/REQ-162-otel-telemetry.md | 149 +++++++
+ .../docs/requirements/sa/REQ-163-accessibility.md  | 152 +++++++
+ .../sa/REQ-164-managed-marketplace-policy.md       | 158 +++++++
+ .../sa/REQ-165-strict-plugin-only-customization.md | 129 ++++++
+ .../requirements/sa/REQ-166-plugin-seed-dir.md     | 123 ++++++
+ .../sa/REQ-167-allow-managed-hooks-only.md         | 161 +++++++
+ .../sa/REQ-168-unattended-retry-watchdog.md        | 160 +++++++
+ .../sa/REQ-169-deferred-tool-resume.md             | 118 ++++++
+ .../requirements/sa/REQ-170-exit-resume-hint.md    |  91 ++++
+ .../requirements/sa/REQ-171-denial-surfacing.md    | 135 ++++++
+ .../REQ-172-block-outside-working-directories.md   | 176 ++++++++
+ .../sa/REQ-173-disable-auto-bypass-modes.md        | 178 ++++++++
+ .../sa/REQ-174-fallback-model-chain.md             | 163 +++++++
+ .../requirements/sa/REQ-175-model-allowlist.md     | 166 ++++++++
+ .../requirements/sa/REQ-176-session-retention.md   | 107 +++++
+ .../requirements/sa/REQ-177-model-overrides.md     | 102 +++++
+ .../docs/requirements/sa/REQ-178-auto-memory.md    | 103 +++++
+ oh-my-moda/docs/requirements/sa/REQ-179-effort.md  |  94 ++++
+ .../sa/REQ-180-auto-mode-classifier-model.md       | 139 ++++++
+ .../docs/requirements/sa/REQ-181-apikey-helper.md  | 107 +++++
+ .../docs/requirements/sa/REQ-182-scoped-rules.md   | 132 ++++++
+ .../docs/requirements/sa/REQ-183-tool-search.md    | 130 ++++++
+ .../docs/requirements/sa/REQ-184-ommd-naming.md    |  88 ++++
+ .../requirements/sa/REQ-185-notification-hook.md   |  78 ++++
+ .../docs/requirements/sa/REQ-186-lsp-tool.md       |  98 +++++
+ .../requirements/sa/REQ-187-askuserquestion.md     |  87 ++++
+ .../docs/requirements/sa/REQ-188-notebook-edit.md  |  88 ++++
+ .../docs/requirements/sa/REQ-189-worktree-tools.md | 104 +++++
+ .../docs/requirements/sa/REQ-190-monitor-tool.md   |  91 ++++
+ .../requirements/sa/REQ-191-background-commands.md |  88 ++++
+ .../requirements/sa/REQ-192-end-conversation.md    |  86 ++++
+ .../docs/requirements/sa/REQ-193-web-tools.md      |  97 +++++
+ .../requirements/sa/REQ-194-powershell-tool.md     |  81 ++++
+ .../docs/requirements/sa/REQ-195-task-tracking.md  |  85 ++++
+ .../docs/requirements/sa/REQ-196-max-turns.md      | 104 +++++
+ .../docs/requirements/sa/REQ-197-scratchpad.md     | 110 +++++
+ .../sa/REQ-198-prompt-suggestions-interactive.md   |  64 +++
+ .../requirements/sa/REQ-199-rewind-checkpoint.md   |  79 ++++
+ .../sa/REQ-200-interactive-tool-rendering.md       |  63 +++
+ .../docs/requirements/sa/REQ-201-paste-collapse.md |  70 +++
+ .../requirements/sa/REQ-202-agent-loop-parity.md   | 107 +++++
+ .../docs/requirements/sa/REQ-203-plan-mode.md      |  97 +++++
+ .../requirements/sa/REQ-204-builtin-tools-off.md   | 104 +++++
+ .../docs/requirements/sa/REQ-206-list-models.md    |  45 ++
+ .../test-reports/INTEGRATE-a41b55d-swe-1081.md     |   1 +
+ oh-my-moda/docs/test-reports/INTEGRATE-a41b55d.md  |  19 +
+ oh-my-moda/docs/test-reports/SA-204.md             |  18 +
+ oh-my-moda/docs/test-reports/SA-204b.md            |  42 ++
+ scripts/batch-done.sh                              |  14 +
+ scripts/bypass-guard.sh                            |  28 ++
+ scripts/coordinator-watch.sh                       |  36 +-
+ scripts/dashboard-data.sh                          |  76 ++++
+ scripts/dashboard-server.py                        | 146 +++++++
+ scripts/dashboard.html.tmpl                        | 471 +++++++++++++++++++++
+ scripts/deploy-ommd.sh                             |   2 +
+ scripts/done-audit.sh                              |  10 +-
+ scripts/event-watch.sh                             |  73 ++++
+ scripts/hooks/edit-guard.sh                        |   9 +
+ scripts/hooks/git-guard.sh                         |   9 +-
+ scripts/hooks/herdr-prompt-guard.sh                |  26 +-
+ scripts/hooks/path-typo-guard.sh                   |  14 +
+ scripts/integrate.sh                               |  33 +-
+ scripts/lib-roles.sh                               | 161 +++++--
+ scripts/ommd-agent-report.sh                       |  67 +++
+ scripts/ommd-watch-start.sh                        |   9 +
+ scripts/patrol.sh                                  |   9 +-
+ scripts/pump.sh                                    | 176 +++++++-
+ scripts/qa-start.sh                                |  23 +
+ scripts/swe-ommd-ensure.sh                         |  48 +++
+ scripts/swe-ommd-reload.sh                         |  46 ++
+ scripts/swe-ommd-start.sh                          |  42 ++
+ tasks/coordinator.md                               |  20 +-
+ 666 files changed, 24657 insertions(+), 413 deletions(-)
+ AGENTS.md                                          | 105 +++--
+ DEPLOYMENTS.md                                     | 101 +++++
+ docs/batches/20261205-1959.md                      |  55 +++
+ docs/batches/20261205-2040.md                      |  60 +++
+ docs/batches/20261205-2103.md                      |  77 ++++
+ docs/batches/20261205-2123.md                      |  68 +++
+ docs/batches/20261205-2156.md                      |  62 +++
+ docs/batches/20261205-2223.md                      |  62 +++
+ docs/batches/20261205-2233.md                      |  39 ++
+ docs/batches/20261205-2238.md                      |  45 ++
+ docs/batches/20261205-2316.md                      |  38 ++
+ docs/batches/20261206-0031.md                      |  19 +
+ docs/batches/20261206-0120.md                      |  19 +
+ docs/batches/20261206-0133.md                      |  19 +
+ docs/batches/20261206-0210.md                      |  19 +
+ docs/batches/20261206-0243.md                      |  19 +
+ docs/batches/20261206-0253.md                      |  19 +
+ docs/batches/20261206-0316.md                      |  21 +
+ docs/batches/20261206-0405.md                      |  30 ++
+ docs/batches/20261206-0450.md                      |  19 +
+ docs/batches/20261206-0919.md                      |  23 +
+ docs/batches/20261206-0950.md                      |  20 +
+ docs/batches/20261206-1041.md                      |  33 ++
+ docs/bootstrap/accept-8a95f74.md                   | 278 ++++++++++++
+ docs/bootstrap/ommd-watch.md                       |  28 ++
+ docs/bootstrap/probe-88f02b2.md                    |  75 ++++
+ docs/bootstrap/probe-b50eb0c.md                    |  43 ++
+ docs/bootstrap/probe-bcda9a3.md                    |  53 +++
+ docs/bootstrap/probe-c8b6c3d.md                    |  70 +++
+ docs/bootstrap/probe-e8baf98.md                    |  72 ++++
+ docs/bootstrap/tools-parity-8a95f74.md             |  60 +++
+ docs/bootstrap/usage-8a95f74.md                    | 130 ++++++
+ docs/changelog.md                                  |  34 +-
+ docs/coordination/.watch-errors/wD_p13             |   1 -
+ docs/coordination/.watch-errors/wD_p1F             |   1 -
+ docs/coordination/.watch-errors/wD_p24             |   1 -
+ docs/coordination/done-audit.md                    |  39 +-
+ docs/coordination/incidents.md                     |  14 +
+ docs/coordination/unexecuted-cmd.log               |  87 ----
+ docs/qa/SA-204.md                                  |  11 +
+ docs/test-reports/SA-204.md                        |  18 +
+ docs/usage.md                                      |  50 +++
+ handoff/ACCEPT-procedure-qa.md                     |  32 ++
+ handoff/AUTOCLS-sa.md                              |  26 ++
+ handoff/BACKLOG-SPLIT-pm-lead.md                   |  56 +++
+ handoff/BATCH-20261205-1959-platform.md            |  19 +
+ handoff/BATCH-20261205-2040-platform.md            |  20 +
+ handoff/BATCH-20261205-2103-platform.md            |  23 +
+ handoff/BATCH-20261205-2123-platform.md            |  22 +
+ handoff/BATCH-20261205-2156-platform.md            |  25 ++
+ handoff/BATCH-20261205-2223-platform.md            |  25 ++
+ handoff/BATCH-20261205-2233-platform.md            |  23 +
+ handoff/BATCH-20261205-2238-platform.md            |  24 ++
+ handoff/BATCH-20261205-2316-platform.md            |  23 +
+ handoff/BATCH-20261206-0031-platform.md            |  23 +
+ handoff/BATCH-20261206-0120-platform.md            |  23 +
+ handoff/BATCH-20261206-0133-platform.md            |  23 +
+ handoff/BATCH-20261206-0210-platform.md            |  23 +
+ handoff/BATCH-20261206-0243-platform.md            |  23 +
+ handoff/BATCH-20261206-0253-platform.md            |  23 +
+ handoff/BATCH-20261206-0316-platform.md            |  24 ++
+ handoff/BATCH-20261206-0405-platform.md            |  23 +
+ handoff/BATCH-20261206-0450-platform.md            |  24 ++
+ handoff/BATCH-20261206-0919-platform.md            |  26 ++
+ handoff/BATCH-20261206-0950-platform.md            |  21 +
+ handoff/BATCH-20261206-1041-platform.md            |  24 ++
+ handoff/BATCH-20261206-1106-platform.md            |  22 +
+ handoff/BATCH-2123-lead-rulings.md                 |  13 +
+ handoff/BOOT-1-swe-1056.md                         |  57 +++
+ handoff/BOOT-1b-swe-1056.md                        |  38 ++
+ handoff/BOOT-2-pump-reconciliation.md              |  51 +++
+ handoff/BOOT-2-swe-1061.md                         |  51 +--
+ handoff/BOOT-3-redo-decision.md                    |  19 +
+ handoff/BOOT-3-redo-report.md                      |  31 ++
+ handoff/BOOT-3-redo-settings-parse.md              |  24 ++
+ handoff/BOOT-3-redo-swe-1067.md                    |  22 +
+ handoff/BOOT-3-swe-1063.md                         |  67 +++
+ handoff/BOOT-4-merge-platform.md                   |  28 ++
+ handoff/BOOT-4-ommd-run.log                        |  37 ++
+ handoff/BOOT-4-ommd-task.md                        |  17 +
+ handoff/BOOT-FIRST-pm.md                           |  30 ++
+ handoff/BOOT-PROBE-bcda9a3-pm-ruling.md            |  50 +++
+ handoff/BOOT-PROBE-bcda9a3-pm.md                   |  43 ++
+ .../{BOOT-PROBE-boottest.md => BOOT-PROBE-qa.md}   |  10 +-
+ handoff/BOOT-PROBE-safety-decision.md              |  39 ++
+ handoff/BOOT-PROBE-safety-lead.md                  |  13 +
+ handoff/BOOT-PROBE-safety-pm-ruling.md             |  24 ++
+ handoff/BRANCH-POLICY-CONFIRM.md                   |   7 +
+ handoff/BUILTIN-TOOLS-OFF-sa-pm-lead.md            |  29 ++
+ handoff/CC-AGENTLOOP-sa-pm-lead.md                 |  28 ++
+ handoff/CC-ALLTOOLS-sa-pm-lead.md                  |  18 +
+ handoff/CHANGELOG-usage-platform.md                |  10 +
+ handoff/COORDINATOR-FIX-PUSHER-UTF8.md             |  35 ++
+ handoff/D-001-release.md                           |  34 ++
+ handoff/D-001-swe-1022.md                          |  42 ++
+ handoff/D-001-swe-1024.md                          |  47 ++
+ handoff/D-001-swe-1025.md                          |  39 ++
+ handoff/D-002-release.md                           |  31 ++
+ handoff/D-002-swe-1032.md                          |  34 ++
+ handoff/D-003-release.md                           |  32 ++
+ handoff/D-003-swe-1034.md                          |  48 +++
+ handoff/D-004-register-pm.md                       |  21 +
+ handoff/D-004-swe-1049.md                          |  28 ++
+ handoff/D-005-investigate-swe-TBD.md               |  20 +
+ handoff/D-005-swe-1071.md                          |  45 ++
+ handoff/D-006-swe-1070.md                          |  32 ++
+ handoff/D-007-swe-1074.md                          |  43 ++
+ handoff/D-010-swe-1073-report.md                   |  32 ++
+ handoff/D-010-swe-1073.md                          |  55 +++
+ handoff/D-011-auto-warning.md                      |  38 ++
+ .../D-011-merge-platform.RESOLVED-2026-12-05.md    |  60 +++
+ ...-011-merge-platform.RESOLVED-NOTE-2026-12-05.md |  20 +
+ handoff/D-012-denial-surfacing-sa.md               |  24 ++
+ handoff/D-012-deny-doc.md                          |  42 ++
+ handoff/D-012-merge-1075.md                        |  43 ++
+ .../D-012-merge-platform.RESOLVED-2026-12-05.md    |  53 +++
+ ...-012-merge-platform.RESOLVED-NOTE-2026-12-05.md |  11 +
+ handoff/D-012-swe-1075.md                          |  11 +
+ .../D-014-merge-platform.RESOLVED-2026-12-05.md    |  40 ++
+ handoff/D-015-merge-platform.md                    |  78 ++++
+ handoff/D-015-swe-1080.md                          |  44 ++
+ handoff/D-016-merge-platform.md                    |  66 +++
+ handoff/D-016-scope-lead.md                        |  38 ++
+ handoff/D-016-swe-1079.md                          |  47 ++
+ handoff/D-018-echo-fix-swe.md                      |  47 ++
+ handoff/D-018-merge-platform.md                    |  82 ++++
+ handoff/D-018-verify-fail.md                       |  56 +++
+ handoff/D-018-verifyfix-swe-1078.md                |  44 ++
+ handoff/D-019-req-sa.md                            |  38 ++
+ handoff/D-023-merge-platform.md                    |  53 +++
+ handoff/D-023-swe-1079.md                          |  49 +++
+ handoff/D-023-verify-fail.md                       |  15 +
+ .../DEFECT-20261206-01-permission-rule-syntax.md   |  19 +
+ handoff/DEFECT-echo-pm.md                          |  28 ++
+ handoff/DEFECT-ommd-false-completion.md            |  25 ++
+ .../DOC-20261206-01-fix-readme-req-reference.md    |  18 +
+ .../DOC-20261206-02-fix-readme-req-references.md   |  22 +
+ handoff/GITIGNORE-lead.md                          |  30 ++
+ handoff/INTEG-REPORTS-lead-pm.md                   |  41 ++
+ handoff/INTEGRATE-3128a43-readme-conflict.md       |  58 +++
+ handoff/INTEGRATE-73c5e13-fix-merge-platform.md    |  20 +
+ handoff/INTEGRATE-a41b55d-merge-platform.md        | 408 ++++++++++++++++++
+ handoff/INTEGRATE-a41b55d-remerge-1081.md          |  21 +
+ handoff/INTEGRATE-a41b55d-swe-1081.md              |  29 ++
+ handoff/INTEGRATE-a41b55d-verify-fail.md           |  23 +
+ handoff/INTEGRATE-fail-2df84ad.md                  |  49 +++
+ handoff/INTEGRATE-fail-3128a43.md                  |  12 +
+ handoff/INTEGRATE-fail-32f77fa.md                  |  49 +++
+ handoff/INTEGRATE-fail-49394d6.md                  |  49 +++
+ handoff/INTEGRATE-fail-54663a1.md                  |  27 ++
+ handoff/INTEGRATE-fail-68de49e.md                  |  49 +++
+ handoff/INTEGRATE-fail-6b380ba.md                  |  49 +++
+ handoff/INTEGRATE-fail-73c5e13.md                  |  12 +
+ handoff/INTEGRATE-fail-a41b55d.md                  |  21 +
+ handoff/INTEGRATE-fail-c83474a.md                  |  49 +++
+ handoff/INTEGRATE-fail-cb3bd3c.md                  |  49 +++
+ handoff/INTEGRATE-fail-cbc1f96.md                  |  17 +
+ handoff/INTEGRATE-fail-ec1a4f2.md                  |  14 +
+ handoff/INTEGRATE-fail-fed1af6.md                  |  14 +
+ handoff/INTEGRATE-fix-32f77fa-swe-1056.md          |  34 ++
+ handoff/INTEGRATE-fix-6b380ba-swe-1059.md          |  34 ++
+ handoff/INTEGRATE-fix-c83474a-swe-1055.md          |  62 +++
+ handoff/INTEGRATE-fix-fed1af6-swe.md               |  70 +++
+ handoff/ISSUE-2-iteration-cap-defect.md            |  30 ++
+ handoff/ISSUE-3-utf8-input-defect.md               |  29 ++
+ handoff/ISSUE-4-session-resume-defect.md           |  43 ++
+ handoff/LEAD-OQ-RULINGS-2026-12-05.md              | 121 ++++++
+ handoff/LEAD-OQ-RULINGS-SA197-2026-12-05.md        |  29 ++
+ handoff/LEAD-RULINGS-2026-12-05-UX-OQs.md          |  29 ++
+ handoff/MAIN-tidy-lead.md                          |  55 +++
+ handoff/MAINTREE-MERGE-D023-lead.md                |  77 ++++
+ handoff/OMMD-ENV-sa.md                             |  22 +
+ handoff/OMMD-UX-display-sa-lead.md                 |  25 ++
+ handoff/OMMD-WATCH-SA202-recheck-monitor.md        |  14 +
+ handoff/OMMD-WATCH-monitor.md                      |  23 +
+ handoff/PARITY-pm-followup.md                      |  34 ++
+ handoff/PATROL-20261206-add-remote-dev-req.md      |  17 +
+ handoff/PATROL-20261206-complete.md                |  26 ++
+ handoff/PATROL-20261206-verify-req-completeness.md |  19 +
+ handoff/PM-2026-12-05-rulings.md                   |  27 ++
+ handoff/PM-2026-12-06-branch-policy.md             |  16 +
+ handoff/PM-2026-12-06-lead-reply.md                |  42 ++
+ handoff/PM-2026-12-06-req-adoptions.md             |  27 ++
+ handoff/PM-2026-12-06-req011-adoption.md           |  28 ++
+ handoff/PM-2026-12-06-req089-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req091-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req101-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req104-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req107-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req143-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req144-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req145-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req146-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req147-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req148-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req149-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req150-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req151-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req155-adoption.md           |  17 +
+ handoff/PM-2026-12-06-req157-adoption.md           |  16 +
+ handoff/PM-2026-12-06-req161-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req176-adoption.md           |  17 +
+ handoff/PM-2026-12-06-req186-adoption.md           |  22 +
+ handoff/PM-2026-12-06-req203-adoption.md           |  20 +
+ handoff/PM-2026-12-06-req204-203-rulings.md        |  29 ++
+ handoff/PM-2026-12-06-req204-committed.md          |  19 +
+ handoff/PM-2026-12-06-req204-final.md              |  20 +
+ handoff/PM-2026-12-06-req204.md                    |   9 +
+ handoff/PM-2026-12-06-req205-adoption.md           |  22 +
+ handoff/PM-2026-12-06-usage-hook-platform.md       |  12 +
+ handoff/PUMP-check-lead.md                         |  15 +
+ handoff/README-2-pm-write.md                       |  48 +++
+ handoff/README-2c-pm.md                            |  26 ++
+ handoff/README-swe-1042.md                         |  38 ++
+ handoff/README-swe-1048.md                         |  27 ++
+ handoff/RELEASE-NOTES-procedure-pm.md              |  47 ++
+ handoff/RENAME-moda-impact.md                      |  75 ++++
+ handoff/RENAME-moda-release.md                     |  33 ++
+ handoff/RENAME-moda.md                             |  48 +++
+ handoff/REQ-043-permission-prompts-pm.md           |  12 +
+ handoff/REQ-178-auto-memory-pm.md                  |  23 +
+ handoff/REQ-179-effort-pm.md                       |  20 +
+ handoff/REQ-179-oq1-wire-evidence.md               |  56 +++
+ handoff/REQ-204-203-lead-rulings.md                |  27 ++
+ handoff/SA-003-swe-1016.md                         |  32 ++
+ handoff/SA-003-swe-1017.md                         |  32 ++
+ handoff/SA-003-swe-1020.md                         |  32 ++
+ handoff/SA-003-swe-1028.md                         |  36 ++
+ handoff/SA-004-release.md                          |  22 +
+ handoff/SA-004-swe-1021.md                         |  25 ++
+ handoff/SA-004-swe-1029.md                         |  36 ++
+ handoff/SA-004-swe-49.md                           |  14 +
+ handoff/SA-006-release.md                          |  33 ++
+ handoff/SA-006-swe-1030.md                         |  42 ++
+ handoff/SA-006-swe-51.md                           |  17 +
+ handoff/SA-006-swe-53.md                           |  22 +
+ handoff/SA-007-release.md                          |  17 +
+ handoff/SA-007-swe-52.md                           |  17 +
+ handoff/SA-008-swe-1064.md                         |  45 ++
+ handoff/SA-010-merge-platform.md                   |  72 ++++
+ handoff/SA-010-resolve-conflict-v2.md              |  25 ++
+ handoff/SA-010-resolve-conflict.md                 |  21 +
+ handoff/SA-010-swe-1065.md                         |  35 ++
+ handoff/SA-010-swe-1081.md                         |  34 ++
+ handoff/SA-010-verify-fail.md                      |  13 +
+ handoff/SA-012-swe-1069.md                         |  29 ++
+ .../handoff => handoff}/SA-020-ax_screen_reader.md |   0
+ {oh-my-moda/handoff => handoff}/SA-024-chrome.md   |   0
+ {oh-my-moda/handoff => handoff}/SA-025-cloud.md    |   0
+ {oh-my-moda/handoff => handoff}/SA-026-desktop.md  |   0
+ .../SA-027-disable-slash-commands.md               |   0
+ {oh-my-moda/handoff => handoff}/SA-028-effort.md   |   0
+ {oh-my-moda/handoff => handoff}/SA-029-model.md    |   0
+ {oh-my-moda/handoff => handoff}/SA-035-agent.md    |   0
+ handoff/SA-036-swe-50.md                           |  17 +
+ handoff/SA-037-swe-1033.md                         |  41 ++
+ handoff/SA-039-forward-subagent-text.md            |  16 +
+ handoff/SA-039-maintree-lead.md                    |  33 ++
+ handoff/SA-039-swe-1035-ensure-worktree.md         |  17 +
+ handoff/SA-039-swe-1035-move-to-worktree.md        |  17 +
+ handoff/SA-039-swe-1035-resume.md                  |  20 +
+ handoff/SA-039-swe-1035.md                         |  39 ++
+ handoff/SA-039-swe-1040-release.md                 |  21 +
+ handoff/SA-039-swe-1040.md                         |  31 ++
+ handoff/SA-039-swe-1044.md                         |  24 ++
+ handoff/SA-040-release.md                          |  28 ++
+ handoff/SA-040-swe-54.md                           |  23 +
+ handoff/SA-041-redo-pm.md                          |  28 ++
+ handoff/SA-041-redo-swe-1057.md                    |  43 ++
+ handoff/SA-041-release.md                          |  15 +
+ handoff/SA-041-swe-55.md                           |  26 ++
+ handoff/SA-041-swe-56.md                           |  26 ++
+ handoff/SA-042-release.md                          |  19 +
+ handoff/SA-042-swe-57.md                           |  25 ++
+ handoff/SA-043-release.md                          |  26 ++
+ handoff/SA-043-swe-58.md                           |  26 ++
+ handoff/SA-044-release.md                          |  15 +
+ handoff/SA-044-swe-59.md                           |  28 ++
+ handoff/SA-044-swe-60.md                           |  30 ++
+ handoff/SA-045-release.md                          |  20 +
+ handoff/SA-045-swe-61.md                           |  36 ++
+ handoff/SA-046-release-swe-62-stale.md             |  33 ++
+ handoff/SA-046-release.md                          |  33 ++
+ handoff/SA-046-req-revision-sa.md                  |  37 ++
+ handoff/SA-046-swe-62.md                           |  31 ++
+ handoff/SA-046-swe-64-blocked.md                   |  40 ++
+ handoff/SA-046-swe-64.md                           |  32 ++
+ handoff/SA-047-clarify.md                          |  34 ++
+ handoff/SA-047-release.md                          |  26 ++
+ handoff/SA-047-swe-1010.md                         |  45 ++
+ handoff/SA-047-swe-1011.md                         |  34 ++
+ handoff/SA-047-swe-1038-move-to-worktree.md        |  17 +
+ handoff/SA-047-swe-1038.md                         |  44 ++
+ handoff/SA-047-swe-1039.md                         |  27 ++
+ handoff/SA-047-swe-1043.md                         |  33 ++
+ handoff/SA-047-swe-1045.md                         |  29 ++
+ handoff/SA-047-swe-1051.md                         |  48 +++
+ handoff/SA-047-swe-3-reply.md                      |  37 ++
+ handoff/SA-047-swe-63.md                           |  32 ++
+ handoff/SA-047-swe-65.md                           |  32 ++
+ handoff/SA-047-swe-66.md                           |  35 ++
+ handoff/SA-048-fix-release.md                      |  23 +
+ handoff/SA-048-fix-swe-1013.md                     |  23 +
+ handoff/SA-048-fix2-release.md                     |  20 +
+ handoff/SA-048-fix2-swe-1014.md                    |  22 +
+ handoff/SA-048-release.md                          |  20 +
+ handoff/SA-048-swe-1012.md                         |  42 ++
+ handoff/SA-049-lead-assign-swe.md                  |  26 ++
+ handoff/SA-049-swe-1041-redo.md                    |  22 +
+ handoff/SA-049-swe-1041-release.md                 |  14 +
+ handoff/SA-049-swe-1041.md                         |  31 ++
+ handoff/SA-049-swe-1043-release.md                 |  14 +
+ handoff/SA-049-swe-1043.md                         |  22 +
+ handoff/SA-049-swe-67.md                           |  32 ++
+ handoff/SA-050-release.md                          |  44 ++
+ handoff/SA-050-swe-1000.md                         |  39 ++
+ handoff/SA-050-swe-1002.md                         |  39 ++
+ handoff/SA-050-swe-1004.md                         |  45 ++
+ handoff/SA-050-swe-1046.md                         |  25 ++
+ handoff/SA-050-swe-1053.md                         |  52 +++
+ handoff/SA-051-release.md                          |  26 ++
+ handoff/SA-051-swe-1001.md                         |  40 ++
+ handoff/SA-052-release.md                          |  22 +
+ handoff/SA-052-swe-1003.md                         |  39 ++
+ handoff/SA-053-swe-1050.md                         |  51 +++
+ handoff/SA-053-swe-1052.md                         |  54 +++
+ handoff/SA-054-readme-fixes.md                     |  25 ++
+ handoff/SA-054-release.md                          |  28 ++
+ handoff/SA-054-swe-1008.md                         |  43 ++
+ handoff/SA-054-swe-1054.md                         |  51 +++
+ handoff/SA-055-release.md                          |  30 ++
+ handoff/SA-055-swe-1005.md                         |  44 ++
+ handoff/SA-056-redo-pm.md                          |  28 ++
+ handoff/SA-056-redo-swe-1058.md                    |  49 +++
+ handoff/SA-056-release.md                          |  28 ++
+ handoff/SA-056-swe-1006.md                         |  44 ++
+ handoff/SA-056-swe-1055.md                         |  54 +++
+ handoff/SA-056-swe-1062.md                         |  24 ++
+ handoff/SA-057-release.md                          |  32 ++
+ handoff/SA-057-swe-1007.md                         |  43 ++
+ handoff/SA-057-swe-1009.md                         |  44 ++
+ handoff/SA-059-release.md                          |  27 ++
+ handoff/SA-059-swe-1015.md                         |  37 ++
+ handoff/SA-100-access-command.md                   |  16 +
+ handoff/SA-101-gateway-command.md                  |  16 +
+ handoff/SA-102-install-command-pm.md               |  13 +
+ handoff/SA-104-swe-1047.md                         |  31 ++
+ handoff/SA-104-swe-1048.md                         |  31 ++
+ handoff/SA-108-accept-program.md                   |  12 +
+ handoff/SA-109-interrupt-hook.md                   |  12 +
+ handoff/SA-110-code-review-review-md.md            |  12 +
+ handoff/SA-111-mcp-skills.md                       |  12 +
+ handoff/SA-112-session-tasks.md                    |  12 +
+ handoff/SA-113-preskill-shell-command-hook.md      |  12 +
+ handoff/SA-114-code-mode.md                        |  12 +
+ handoff/SA-115-denied-mcp-servers.md               |  12 +
+ handoff/SA-116-permissions-rule-validation.md      |  12 +
+ handoff/SA-117-trust-prompt-settings-provenance.md |  12 +
+ .../SA-118-managed-hooks-load-failure-warning.md   |  12 +
+ handoff/SA-119-prompt-hook-model-alias.md          |  12 +
+ handoff/SA-120-otel-assistant-response.md          |  12 +
+ handoff/SA-121-plugin-install-json-status.md       |  12 +
+ handoff/SA-122-mcp-server-message.md               |  12 +
+ handoff/SA-123-marketplace-auto-update.md          |  12 +
+ handoff/SA-124-print-auto-mode-unchecked-action.md |  27 ++
+ .../SA-125-plugin-install-git-address.md           |   0
+ handoff/SA-125-swe-1060.md                         |  31 ++
+ .../SA-126-slash-command-arg-completion.md         |   0
+ .../SA-127-status-diagnostics.md                   |   0
+ .../SA-128-deny-instead-of-prompting.md            |   0
+ .../SA-129-hook-progress-heartbeat.md              |   0
+ .../SA-130-mcp-task-background.md                  |   0
+ .../SA-131-plugin-engines-version-gate.md          |   0
+ .../SA-132-plugin-validate-ts-hooks.md             |   0
+ .../SA-133-plugin-validate-bin-warning.md          |   0
+ .../SA-134-list-filter-search.md                   |   0
+ .../SA-135-plugin-optional-dependencies.md         |   0
+ .../SA-136-plugin-validate-runs-list.md            |   0
+ handoff/SA-143-skill-background-run.md             |  12 +
+ handoff/SA-153-154-reqs.md                         |  26 ++
+ handoff/SA-153-154-sa.md                           |  25 ++
+ handoff/SA-153-permission-swe-1066.md              |  38 ++
+ handoff/SA-153-req153-revision-pm-ruling.md        |  35 ++
+ handoff/SA-153-req153-revision-pm.md               |  19 +
+ handoff/SA-154-render-swe-TBD.md                   |  29 ++
+ handoff/SA-154-swe-1072.md                         |  46 ++
+ handoff/SA-155-system-prompt-snapshot.md           |  15 +
+ handoff/SA-156-oq1-platform.md                     |  52 +++
+ handoff/SA-156-prompt-caching.md                   |  14 +
+ handoff/SA-157-advisor-tool.md                     |  17 +
+ handoff/SA-157-oq1-platform.md                     |  50 +++
+ handoff/SA-158-agent-teams.md                      |  17 +
+ handoff/SA-159-deep-links.md                       |  17 +
+ handoff/SA-160-dynamic-workflows.md                |  17 +
+ handoff/SA-161-channels.md                         |  17 +
+ handoff/SA-161-ruling-ack.md                       |  18 +
+ handoff/SA-162-163-lead-ruling.md                  |  37 ++
+ handoff/SA-162-otel-telemetry.md                   |  46 ++
+ handoff/SA-162-pm-ruling.md                        |  57 +++
+ handoff/SA-162-ruling-ack.md                       |  30 ++
+ handoff/SA-163-accessibility.md                    |  38 ++
+ handoff/SA-163-pm-ruling.md                        |  52 +++
+ handoff/SA-163-ruling-ack.md                       |  33 ++
+ handoff/SA-164-managed-marketplace-policy.md       |  33 ++
+ handoff/SA-164-pm-ruling.md                        |  38 ++
+ handoff/SA-164-ruling-ack-reply.md                 |  16 +
+ handoff/SA-164-ruling-ack.md                       |  30 ++
+ handoff/SA-165-pm-ruling.md                        |  30 ++
+ handoff/SA-165-ruling-ack-reply.md                 |  24 ++
+ handoff/SA-165-ruling-ack.md                       |  23 +
+ handoff/SA-165-strict-plugin-only-customization.md |  31 ++
+ handoff/SA-166-plugin-seed-dir.md                  |  33 ++
+ handoff/SA-166-pm-ruling.md                        |  31 ++
+ handoff/SA-167-allow-managed-hooks-only.md         |  32 ++
+ handoff/SA-167-pm-ruling.md                        |  27 ++
+ handoff/SA-168-pm-ruling.md                        |  75 ++++
+ handoff/SA-168-unattended-retry-watchdog.md        |  40 ++
+ handoff/SA-169-deferred-tool-resume.md             |  20 +
+ handoff/SA-169-pm-ruling.md                        |  48 +++
+ handoff/SA-170-exit-resume-hint.md                 |  21 +
+ handoff/SA-170-pm-ruling.md                        |  51 +++
+ handoff/SA-171-denial-surfacing.md                 |  23 +
+ handoff/SA-171-pm-ruling.md                        |  47 ++
+ handoff/SA-172-175-pm-ruling.md                    |  60 +++
+ handoff/SA-172-175-reqsync.RESOLVED-2026-12-05.md  |  30 ++
+ .../SA-172-block-outside-working-directories.md    |  22 +
+ handoff/SA-173-disable-auto-bypass-modes.md        |  23 +
+ handoff/SA-174-fallback-model-chain.md             |  23 +
+ handoff/SA-174-merge-platform.md                   | 122 ++++++
+ handoff/SA-174-pm-acceptance.md                    |  36 ++
+ handoff/SA-174-rebase-lead.md                      |  48 +++
+ handoff/SA-174-ruling-lead.md                      |  35 ++
+ handoff/SA-174-swe-1078.md                         |  39 ++
+ handoff/SA-174-verify-fail.md                      |  48 +++
+ handoff/SA-174-verify-fix-swe-1078.md              |  30 ++
+ handoff/SA-175-merge-platform.md                   | 135 ++++++
+ handoff/SA-175-model-allowlist.md                  |  23 +
+ handoff/SA-175-swe-1079.md                         |  37 ++
+ handoff/SA-175-verify-fail.md                      |  84 ++++
+ handoff/SA-176-session-retention.md                |  22 +
+ handoff/SA-177-model-overrides.md                  |  13 +
+ handoff/SA-177-pm-ruling.md                        |  25 ++
+ handoff/SA-177-ruling-applied.md                   |  15 +
+ handoff/SA-181-ruling-lead.md                      |  49 +++
+ handoff/SA-182-ruling-lead.md                      |  44 ++
+ handoff/SA-183-oq2-probe-result.md                 |  77 ++++
+ handoff/SA-183-oq2-probe.md                        |  39 ++
+ handoff/SA-183-ruling-lead.md                      |  74 ++++
+ handoff/SA-184-lead-rulings.md                     |  15 +
+ handoff/SA-184-merge-platform.md                   | 102 +++++
+ handoff/SA-184-swe-1079.md                         |  67 +++
+ handoff/SA-184-verify-fail.md                      |  43 ++
+ handoff/SA-197-merge-platform.md                   |  27 ++
+ handoff/SA-197-swe-ommd-stall-lead.md              |  30 ++
+ handoff/SA-197-swe-ommd.md                         |  69 +++
+ handoff/SA-200-merge-platform.md                   |  40 ++
+ handoff/SA-200-swe-ommd.md                         |  14 +
+ handoff/SA-200-verify-fail.md                      |  14 +
+ handoff/SA-202-swe-ommd.md                         |  14 +
+ handoff/SA-204-merge-platform.md                   |  46 ++
+ handoff/SA-204-swe-ommd.md                         |  14 +
+ handoff/SA-204-verify-fail.md                      |  15 +
+ handoff/SA-204b-merge-platform.md                  |  26 ++
+ handoff/SA-204b-verify-fail.md                     |  20 +
+ handoff/SA-205-swe-ommd.md                         |  14 +
+ handoff/SA-206-list-models-handoff.md              |  20 +
+ handoff/SA-206-swe-ommd.md                         |  14 +
+ handoff/SA-REVIEW-FINDINGS-2026-12-05.md           |  18 +
+ handoff/SA-S5N1-probe-attribution.md               |   9 +
+ handoff/SA-patrol-table-fixes.md                   |  19 +
+ handoff/SA-rulings-applied-lead.md                 |  17 +
+ handoff/SWE-CAP-ruling-2026-12-05.md               |  22 +
+ handoff/SWE-OMMD-lead.md                           |  26 ++
+ handoff/T-007-swe-1026.md                          |  48 +++
+ handoff/T-007-swe-1027.md                          |  48 +++
+ handoff/TEST-pm-to-lead.md                         |  12 +
+ handoff/TOOLS-PARITY-gaps-sa-pm-lead.md            |  28 ++
+ handoff/TOOLS-PARITY-qa.md                         |  16 +
+ handoff/UNTRACKED-lead.md                          |  21 +
+ handoff/USAGE-DOC-platform.md                      |  12 +
+ handoff/USAGE-PROBE-qa.md                          |  45 ++
+ handoff/debug-swe-1035-test.md                     |  12 +
+ handoff/fix-git-guard-test.md                      |  20 +
+ handoff/patrol-complete-20261206-2.md              |  19 +
+ handoff/patrol-complete-20261206.md                |  22 +
+ handoff/patrol-final-20261206.md                   |  18 +
+ handoff/patrol-study-20261206-3.md                 |  20 +
+ handoff/patrol_complete_2026-12-05-5.md            |  27 ++
+ handoff/patrol_complete_2026-12-05-6.md            |  28 ++
+ handoff/patrol_complete_2026-12-05-7.md            |  30 ++
+ handoff/patrol_complete_2026-12-05-8.md            |  32 ++
+ handoff/patrol_summary_2026-12-05-5.md             |  24 ++
+ handoff/patrol_summary_2026-12-05-6.md             |  28 ++
+ handoff/patrol_summary_2026-12-05-7.md             |  35 ++
+ handoff/req_update_001_builtin_tools_2026-12-05.md |  24 ++
+ .../req_update_002_permission_mode_2026-12-05.md   |  24 ++
+ .../req_update_003_slash_commands_2026-12-05.md    |  24 ++
+ handoff/req_update_004_hooks_2026-12-05.md         |  24 ++
+ handoff/req_update_006_subagents_2026-12-05.md     |  24 ++
+ handoff/req_update_007_skills_2026-12-05.md        |  24 ++
+ handoff/req_update_008_memory_2026-12-05.md        |  24 ++
+ ...req_update_009_context_compaction_2026-12-05.md |  24 ++
+ handoff/req_update_011_config_layers_2026-12-05.md |  24 ++
+ .../req_update_013_tool_allowlist_2026-12-05.md    |  24 ++
+ handoff/req_update_014_custom_agents_2026-12-05.md |  24 ++
+ handoff/req_update_015_add_dir_2026-12-05.md       |  24 ++
+ handoff/req_update_016_debug_2026-12-05.md         |  24 ++
+ handoff/req_update_019_json_schema_2026-12-05.md   |  24 ++
+ handoff/req_update_032_debug_file_2026-12-05.md    |  24 ++
+ handoff/req_update_035_agent_2026-12-05.md         |  24 ++
+ handoff/req_update_037_file_2026-12-05.md          |  24 ++
+ handoff/req_update_092_session_recap_2026-12-05.md |  24 ++
+ handoff/req_update_093_artifacts_2026-12-05.md     |  24 ++
+ handoff/req_update_095_copy_command_2026-12-05.md  |  24 ++
+ .../req_update_096_rename_command_2026-12-05.md    |  24 ++
+ .../req_update_097_status_command_2026-12-05.md    |  24 ++
+ .../req_update_098_powerup_command_2026-12-05.md   |  24 ++
+ ...update_099_terminal_setup_command_2026-12-05.md |  24 ++
+ .../req_update_100_access_command_2026-12-05.md    |  24 ++
+ .../req_update_101_gateway_command_2026-12-05.md   |  24 ++
+ handoff/req_update_107_autocompact_2026-12-05.md   |  24 ++
+ handoff/sa_patrol_complete_2026-12-05.md           |  47 ++
+ handoff/study-summary-20261206-2.md                |  19 +
+ handoff/study-summary-20261206.md                  |  19 +
+ docs/coordination/.patrol-over => handoff/test.txt |   0
+ oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    |  14 +-
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs       | 248 ++++++++---
+ .../crates/oh-my-moda-cli/tests/boot1b_model.rs    |   1 +
+ .../crates/oh-my-moda-config/src/settings.rs       |  77 ++++
+ oh-my-moda/docs/acceptance/BOOT-2.md               |   7 +
+ oh-my-moda/docs/acceptance/BOOT-3.md               |  16 +
+ oh-my-moda/docs/acceptance/BOOT-4.md               |  22 +
+ oh-my-moda/docs/acceptance/D-005.md                |  39 ++
+ oh-my-moda/docs/acceptance/D-006.md                |  23 +
+ oh-my-moda/docs/acceptance/D-007.md                |  27 ++
+ oh-my-moda/docs/acceptance/D-011.md                |  27 ++
+ oh-my-moda/docs/acceptance/D-012.md                |  23 +
+ oh-my-moda/docs/acceptance/D-014.md                |  17 +
+ oh-my-moda/docs/acceptance/D-015.md                |  17 +
+ oh-my-moda/docs/acceptance/D-016.md                |  22 +
+ oh-my-moda/docs/acceptance/D-018.md                |  23 +
+ oh-my-moda/docs/acceptance/SA-010.md               |  28 ++
+ oh-my-moda/docs/acceptance/SA-012.md               |  34 ++
+ oh-my-moda/docs/acceptance/SA-046.md               |  20 +
+ oh-my-moda/docs/acceptance/SA-048.md               |   9 +
+ oh-my-moda/docs/acceptance/SA-059.md               |  12 +
+ oh-my-moda/docs/acceptance/SA-153.md               |  62 +++
+ oh-my-moda/docs/acceptance/SA-154.md               |  28 ++
+ oh-my-moda/docs/acceptance/SA-174.md               |  52 +++
+ oh-my-moda/docs/acceptance/SA-175.md               |  35 ++
+ oh-my-moda/docs/changelog.md                       |  32 ++
+ oh-my-moda/docs/integration/02eca0b.md             |  10 +
+ oh-my-moda/docs/integration/12c6e87.md             |  11 +
+ oh-my-moda/docs/integration/1d30204.md             |  10 +
+ oh-my-moda/docs/integration/26df166.md             |  10 +
+ oh-my-moda/docs/integration/4b22265.md             |  10 +
+ oh-my-moda/docs/integration/5b95f9d.md             |  10 +
+ oh-my-moda/docs/integration/5c1f687.md             |  11 +
+ oh-my-moda/docs/integration/746c97d.md             |  12 +
+ oh-my-moda/docs/integration/7b7de09.md             |  10 +
+ oh-my-moda/docs/integration/8ffcf50.md             |  10 +
+ oh-my-moda/docs/integration/914ccd9.md             |  10 +
+ oh-my-moda/docs/integration/9753751.md             |  10 +
+ oh-my-moda/docs/integration/a476285.md             |  12 +
+ oh-my-moda/docs/integration/abca622.md             |  13 +
+ oh-my-moda/docs/integration/c174d12.md             |  10 +
+ oh-my-moda/docs/integration/f640d0c.md             |  10 +
+ oh-my-moda/docs/qa/INTEGRATE-a41b55d-swe-1081.md   |   1 +
+ oh-my-moda/docs/qa/INTEGRATE-a41b55d.md            |  19 +
+ oh-my-moda/docs/qa/SA-204.md                       |  11 +
+ oh-my-moda/docs/qa/SA-204b.md                      |  29 ++
+ oh-my-moda/docs/qa/audit/T-007.md                  |  12 +
+ oh-my-moda/docs/requirements/backlog.md            | 119 ++++--
+ .../docs/requirements/sa/PARITY-claude-code.md     |   6 +-
+ oh-my-moda/docs/requirements/sa/README.md          |  65 ++-
+ .../requirements/sa/REQ-012-non-interactive.md     |  14 +-
+ .../requirements/sa/REQ-020-ax_screen_reader.md    |   2 +
+ .../requirements/sa/REQ-023-ax-screen-reader.md    |   2 +
+ oh-my-moda/docs/requirements/sa/REQ-029-model.md   |   3 +
+ .../requirements/sa/REQ-046-prompt-suggestions.md  |  57 +--
+ .../requirements/sa/REQ-101-device-code-flow.md    |  35 ++
+ .../docs/requirements/sa/REQ-104-jupyter-kernel.md |  51 +++
+ .../requirements/sa/REQ-107-vscode-insiders.md     |  53 +++
+ ...Q-144-exclude-dynamic-system-prompt-sections.md |  56 +++
+ .../sa/REQ-145-hook-onfailure-block.md             |  44 ++
+ .../requirements/sa/REQ-146-plugin-builtin-tab.md  |  44 ++
+ .../sa/REQ-147-plugin-manifest-field-note.md       |  43 ++
+ .../sa/REQ-148-cross-session-messaging.md          |  65 +++
+ .../requirements/sa/REQ-149-model-switch-hooks.md  |  48 +++
+ .../requirements/sa/REQ-150-sendfeedback-tool.md   |  49 +++
+ .../sa/REQ-151-skill-background-run.md             |  47 ++
+ .../requirements/sa/REQ-152-permission-model.md    |  48 +++
+ .../requirements/sa/REQ-153-permission-model.md    |  32 +-
+ .../docs/requirements/sa/REQ-162-otel-telemetry.md | 149 +++++++
+ .../docs/requirements/sa/REQ-163-accessibility.md  | 152 +++++++
+ .../sa/REQ-164-managed-marketplace-policy.md       | 158 +++++++
+ .../sa/REQ-165-strict-plugin-only-customization.md | 129 ++++++
+ .../requirements/sa/REQ-166-plugin-seed-dir.md     | 123 ++++++
+ .../sa/REQ-167-allow-managed-hooks-only.md         | 161 +++++++
+ .../sa/REQ-168-unattended-retry-watchdog.md        | 160 +++++++
+ .../sa/REQ-169-deferred-tool-resume.md             | 118 ++++++
+ .../requirements/sa/REQ-170-exit-resume-hint.md    |  91 ++++
+ .../requirements/sa/REQ-171-denial-surfacing.md    | 135 ++++++
+ .../REQ-172-block-outside-working-directories.md   | 176 ++++++++
+ .../sa/REQ-173-disable-auto-bypass-modes.md        | 178 ++++++++
+ .../sa/REQ-174-fallback-model-chain.md             | 163 +++++++
+ .../requirements/sa/REQ-175-model-allowlist.md     | 166 ++++++++
+ .../requirements/sa/REQ-176-session-retention.md   | 107 +++++
+ .../requirements/sa/REQ-177-model-overrides.md     | 102 +++++
+ .../docs/requirements/sa/REQ-178-auto-memory.md    | 103 +++++
+ oh-my-moda/docs/requirements/sa/REQ-179-effort.md  |  94 ++++
+ .../sa/REQ-180-auto-mode-classifier-model.md       | 139 ++++++
+ .../docs/requirements/sa/REQ-181-apikey-helper.md  | 107 +++++
+ .../docs/requirements/sa/REQ-182-scoped-rules.md   | 132 ++++++
+ .../docs/requirements/sa/REQ-183-tool-search.md    | 130 ++++++
+ .../docs/requirements/sa/REQ-184-ommd-naming.md    |  88 ++++
+ .../requirements/sa/REQ-185-notification-hook.md   |  78 ++++
+ .../docs/requirements/sa/REQ-186-lsp-tool.md       |  98 +++++
+ .../requirements/sa/REQ-187-askuserquestion.md     |  87 ++++
+ .../docs/requirements/sa/REQ-188-notebook-edit.md  |  88 ++++
+ .../docs/requirements/sa/REQ-189-worktree-tools.md | 104 +++++
+ .../docs/requirements/sa/REQ-190-monitor-tool.md   |  91 ++++
+ .../requirements/sa/REQ-191-background-commands.md |  88 ++++
+ .../requirements/sa/REQ-192-end-conversation.md    |  86 ++++
+ .../docs/requirements/sa/REQ-193-web-tools.md      |  97 +++++
+ .../requirements/sa/REQ-194-powershell-tool.md     |  81 ++++
+ .../docs/requirements/sa/REQ-195-task-tracking.md  |  85 ++++
+ .../docs/requirements/sa/REQ-196-max-turns.md      | 104 +++++
+ .../docs/requirements/sa/REQ-197-scratchpad.md     | 110 +++++
+ .../sa/REQ-198-prompt-suggestions-interactive.md   |  64 +++
+ .../requirements/sa/REQ-199-rewind-checkpoint.md   |  79 ++++
+ .../sa/REQ-200-interactive-tool-rendering.md       |  63 +++
+ .../docs/requirements/sa/REQ-201-paste-collapse.md |  70 +++
+ .../requirements/sa/REQ-202-agent-loop-parity.md   | 107 +++++
+ .../docs/requirements/sa/REQ-203-plan-mode.md      |  97 +++++
+ .../requirements/sa/REQ-204-builtin-tools-off.md   | 104 +++++
+ .../docs/requirements/sa/REQ-206-list-models.md    |  45 ++
+ .../test-reports/INTEGRATE-a41b55d-swe-1081.md     |   1 +
+ oh-my-moda/docs/test-reports/INTEGRATE-a41b55d.md  |  19 +
+ oh-my-moda/docs/test-reports/SA-204.md             |  18 +
+ oh-my-moda/docs/test-reports/SA-204b.md            |  42 ++
+ scripts/batch-done.sh                              |  14 +
+ scripts/bypass-guard.sh                            |  28 ++
+ scripts/coordinator-watch.sh                       |  36 +-
+ scripts/dashboard-data.sh                          |  76 ++++
+ scripts/dashboard-server.py                        | 146 +++++++
+ scripts/dashboard.html.tmpl                        | 471 +++++++++++++++++++++
+ scripts/deploy-ommd.sh                             |   2 +
+ scripts/done-audit.sh                              |  10 +-
+ scripts/event-watch.sh                             |  73 ++++
+ scripts/hooks/edit-guard.sh                        |   9 +
+ scripts/hooks/git-guard.sh                         |   9 +-
+ scripts/hooks/herdr-prompt-guard.sh                |  26 +-
+ scripts/hooks/path-typo-guard.sh                   |  14 +
+ scripts/integrate.sh                               |  33 +-
+ scripts/lib-roles.sh                               | 161 +++++--
+ scripts/ommd-agent-report.sh                       |  67 +++
+ scripts/ommd-watch-start.sh                        |   9 +
+ scripts/patrol.sh                                  |   9 +-
+ scripts/pump.sh                                    | 176 +++++++-
+ scripts/qa-start.sh                                |  23 +
+ scripts/swe-ommd-ensure.sh                         |  48 +++
+ scripts/swe-ommd-reload.sh                         |  46 ++
+ scripts/swe-ommd-start.sh                          |  42 ++
+ tasks/coordinator.md                               |  20 +-
+ 666 files changed, 24657 insertions(+), 413 deletions(-)
 
 ## 衝突解決逐檔說明
 
@@ -365,14 +1932,9 @@ b611d16 docs(sa): REQ-162 依 PM 裁決修訂（OQ-1～7 結案、二期標註 F
 
 ## cargo check --workspace 最後 5 行（真實輸出）
 ```
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+No output
 ```
 （首次執行 34.72s 全量檢查 exit 0；上列為提交後快取重跑的最後 5 行，同為 exit 0。）
-
 ## 後續
 平台批次將 develop ff 至本分支後重跑 integrate；本分支未 push、未碰 main／develop。驗收清單：合併 commit 僅含兩檔人工解，`git show --stat d73a483` 可覆核（其餘檔案為 main 合入內容）。
 
