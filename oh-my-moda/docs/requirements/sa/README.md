@@ -204,3 +204,9 @@
 | 自定義代理載入 (--agents-file) | Treat --agents as a file path【來源: ommd --help】 | 未實作 | M1 | REQ-213-agents-file.md |
 | 記憶體專案設定 (--project) | Project name for memory operations (default: current directory, Claude Code encoded)【來源: ommd --help】 | 未實作 | M1 | REQ-211-project.md |
 | 遠端控制客戶端 (--remote-control-client) | Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMMD_REMOTE_KEY【來源: ommd --help】 | 未實作 | M2 | REQ-212-remote-control-client.md |
+| 標記會話與 PR 識別符 (--pr <PR>) | Tag the session loaded/created via --session-id with a PR identifier (number or URL)【來源: ommd --help】 | 未實作 | M2 | REQ-209-pr-flag.md |
+ommd instance 子命令
+ | Manage Herdr agent instances including list, start, stop, restart, logs【來源: ommd --help】
+ | 未實作
+ | M2
+ | REQ-215-instance.md
