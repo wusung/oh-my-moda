@@ -49,3 +49,5 @@
 d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:05｜SA-209｜omm
 d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
+2026-12-06 13:06｜SA-209｜omm
+d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
