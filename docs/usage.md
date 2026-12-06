@@ -62,6 +62,20 @@ ommd --debug --help
 ommd --debug-file /tmp/ommd.log ommd --help
 \`\`\`
 
+### teleport 模式
+
+ommd 支援透過 `--teleport` 旗標進入 teleport 模式，以恢復或傳輸至特定會話。
+
+- `ommd --teleport`：建立新會話並進入 teleport 模式
+- `ommd --teleport <session_id>`：傳輸至指定的會話 ID（必須是有效的 UUID）
+- 此功能需要會話持久化（如果設定了 `--no-session-persistence` 將會錯誤）
+- 進入 teleport 模式後，ommd 會顯示會話資訊並退出（類似 `--from-pr` 旗標）
+
+使用範例：
+```bash
+ommd --teleport
+ommd --teleport <session_id>
+```
 ## 疑難排解
 
 ### 權限提示
