@@ -17,3 +17,4 @@
 2026-12-07 07:05｜SA-060-swe-ommd｜監控｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (grep Args, Thinking 5s)｜lead
 2026-12-07 07:11｜SA-060-swe-ommd｜監控｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (editing files, thinking 10s)｜lead
 2026-12-07 07:11｜SA-060-swe-ommd｜已知缺陷｜ommd 正在處理 SA-060 任務但有已知模型錯誤：model endpoint 127.0.0.1 returned HTTP 400: Invalid model name passed in model=moda｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (editing files, thinking 10s) + repeated OMMD-CONFIG-model-name errors｜lead
+2026-12-07 07:18:04｜OMMD-WATCH｜監控完成｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (editing files, thinking)｜lead
