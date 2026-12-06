@@ -26,14 +26,13 @@ struct Args {
     #[arg(long)]
     continue_: Option<String>,
 
-    /// Enable debug mode
+/// Enable debug mode
     #[arg(long, short = 'd')]
     debug: Option<std::ffi::OsString>,
 
     /// Write debug log to specified file
     #[arg(long)]
     debug_file: Option<std::path::PathBuf>,
-
     /// Allowed tools list (comma or space separated)
     #[arg(long)]
     allowed_tools: Option<String>,
