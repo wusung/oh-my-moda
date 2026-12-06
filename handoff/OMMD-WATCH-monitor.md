@@ -1,7 +1,7 @@
 **Task ID:** OMMD-WATCH（swe-ommd 監控）
 **From:** coordinator（使用者 2026-12-05：「監控的 tab 主要用途，回報 swe-ommd 遇到的問題，丟給 pm/lead 處理」）
 **To:** swe-ommd tab 內的監控 pane（moda）
-**Background:** 自舉完成後，第一個 swe 改用 ommd 執行（tab `swe-ommd`，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SWE-OMMD-lead.md）。你的工作是**監看 ommd 在做 swe 任務時遇到的問題，整理後交 pm／lead 處理**。你不寫程式、不替 swe-ommd 做事、不對 swe-ommd 送鍵。
+**Background:** 自舉完成後，第一個 swe 改用 ommd 執行（tab `swe-ommd`，見 /home/ubuntu/Workspace/oh-my-moda/handoff/SWE-OMMD-lead.md）。你的工作是**監看 ommd 在做 swe 任務時遇到的問題，整理後交 pm／lead 處理**。你不寫程式、不替 swe-ommd 做事；除下方「閒置處理」允許的換版、續跑提示與派工外，不對 swe-ommd 送鍵或文字（閒置處理時**應該**送，不要因為「不送鍵」而只記錄不處理）。
 
 **怎麼看：**
 - swe-ommd 的 ommd pane：`herdr pane list --workspace wD | jq -r '.result.panes[]|select(.tab_id=="<swe-ommd 的 tab_id>")'` 找出不是你自己（`$HERDR_PANE_ID`）的那個 pane。
@@ -15,9 +15,17 @@
 4. 工具使用問題：Edit 失敗、改錯檔、寫到 worktree 外、hook（git-guard 等）攔截。
 5. 與 Claude Code 行為不一致之處（ommd 的功能缺口）。
 
+**判斷前的事實核對（2026-12-06 補：09:45 曾把已知的 D-009 誤報為「權限卡住」，真正的「沒做完就停下」反而沒報）：**
+1. **權限訊息不等於卡住**：`Permission auto-approved (--permission-prompts auto): Execute bash command: …` 表示指令**已核准並執行**；行尾的「Manual 模式：需逐次核准」是已知缺陷 **D-009**（訊息字串用錯），不是被擋。只有畫面停在 `Allow this action? [y/n]` 才算權限卡住（問題 2）。
+2. **提早結束（未完成即停止）**：ommd 回到 `>` 提示或印出 Suggestions 清單，但對照交接單 Steps 還沒做完，且 `git -C <worktree> status --short`、`git -C <worktree> log --oneline develop..HEAD` 沒有對應改動 → 記為「提早結束」，附：交接單做到第幾步、本輪執行了哪些工具呼叫、git 證據。這是 ommd 缺陷，回報 lead。
+3. **查是否為已知缺陷**：回報前 `rg -n '<現象關鍵字>' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`（例：`Manual 模式`、`iterations`、`UTF-8`）。
+   - 已登錄（有 D-xxx／SA-xxx）：ommd-watch.md 記「已知 <ID>」，**不送訊息**；只有出現新證據（新的重現條件、影響變大）才送 lead「OMMD-WATCH：補充 <ID>：<一句話>」。
+   - 未登錄：照下方「回報」送出，並標明「新缺陷」。
+4. **判斷錯了要更正**：發現先前某筆判斷有誤，在 ommd-watch.md 追加一筆「更正 <原時間>：<原判斷> → <正確判斷>，理由」，並送 lead「OMMD-WATCH：更正 <原時間>：<一句話>」。不要改寫或刪除原紀錄。
+
 **回報：**
 - 寫入 `/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/ommd-watch.md`（逐筆附加：時間、TaskID、類別、現象、證據、建議歸屬），`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "OMMD-WATCH: <摘要>" -- docs/bootstrap/ommd-watch.md`。
-- 每筆問題送一行：ommd 缺陷／技術問題 → lead（`herdr agent prompt wD:pT "OMMD-WATCH：<一句話>，詳見 docs/bootstrap/ommd-watch.md <時間>"`）；需求缺口／與 Claude Code 不一致 → pm（wD:pW）。同一問題不重複送。
+- 每筆問題送一行：ommd 缺陷／技術問題 → lead（`herdr agent prompt wD:pT "OMMD-WATCH：新缺陷：<一句話>，詳見 docs/bootstrap/ommd-watch.md <時間>。請判定是否請 PM 登錄 defect"`；依 AGENTS.md §4.3，lead 判定要修就交 PM 登錄 defect，才會進 backlog 排修）；需求缺口／與 Claude Code 不一致 → pm（wD:pW）。同一問題不重複送；已知缺陷依上方第 3 點處理。
 - 不送 coordinator；不問使用者（處理方式由 pm／lead 決定）。
 
 **閒置處理（使用者 2026-12-06：「swe-ommd 右邊的 pane，如果看左邊 ommd 跑太久沒動，可以考慮，派發一個工作，或是看有無最新版本更新後再跑看看」）：**
