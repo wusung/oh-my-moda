@@ -9,6 +9,19 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
+use std::io::stderr;
+use std::time::Duration;
+
+/// Get a human-readable display name for a tool
+fn get_tool_display_name(tool_name: &str) -> String {
+    match tool_name {
+        "bash" => "Bash".to_string(),
+        "read" => "Read".to_string(),
+        "write" => "Write".to_string(),
+        "edit" => "Edit".to_string(),
+        _ => tool_name.to_string(),
+    }
+}
 
 /// True when stdin is a TTY whose ECHO flag is currently cleared. The
 /// interactive session keeps ECHO enabled (D-018), so this normally returns
@@ -96,6 +109,72 @@ fn truncate_str(s: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
+
+/// Get terminal width from COLUMNS environment variable, with fallback to 80.
+fn terminal_width() -> usize {
+    match std::env::var("COLUMNS") {
+        Ok(val) => match val.trim().parse::<usize>() {
+            Ok(n) if n > 0 => n,
+            _ => 80,
+        },
+        Err(_) => 80,
+    }
+}
+
+/// Get a human-readable description of what a tool call will do, truncated to fit in terminal.
+fn get_tool_call_summary(tool_name: &str, tool_args: &Value) -> String {
+    let desc = match tool_name {
+        "bash" => {
+            if let Some(command) = tool_args.get("command").and_then(|v| v.as_str()) {
+                format!("Execute bash command: {}", command)
+            } else {
+                "Execute bash command".to_string()
+            }
+        }
+        "write" => {
+            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
+                format!("Write to file: {}", path)
+            } else {
+                "Write to file".to_string()
+            }
+        }
+        "edit" => {
+            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
+                format!("Edit file: {}", path)
+            } else {
+                "Edit file".to_string()
+            }
+        }
+        _ => format!("Execute tool: {}", tool_name),
+    };
+
+    // Truncate to terminal width minus space for the tool emoji and parentheses
+    let max_width = terminal_width().saturating_sub(4); // ● XXX(...)
+    truncate_str(&desc, max_width)
+}
+
+/// Determine if a tool call is readonly (can execute in plan mode)
+fn is_readonly_tool(tool_name: &str, tool_args: &Value) -> bool {
+    match tool_name {
+        "read" => true, // Read tool is always readonly
+        "glob" => true, // Glob tool is always readonly (file search)
+        "grep" => true, // Grep tool is always readonly (file search)
+        "fs" => {
+            // For Fs tool, check if it's a read operation
+            if let Some(operation) = tool_args.get("operation").and_then(|v| v.as_str()) {
+                match operation {
+                    "list" | "stat" | "read" => true, // Read-only operations
+                    _ => false, // Write operations (write, create, delete, etc.)
+                }
+            } else {
+                // Default to readonly if operation not specified (conservative approach)
+                true
+            }
+        }
+        _ => false, // All other tools are not readonly in plan mode
+    }
+}
+
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
@@ -155,6 +234,99 @@ impl LoopGuard {
             .join("\n")
     }
 }
+
+/// Print tool call header: ● <tool_name>(<summary>)
+fn print_tool_call_header(tool_name: &str, tool_args: &Value) {
+    if !std::io::stdin().is_terminal() {
+        return; // Only show in interactive mode
+    }
+
+    let display_name = get_tool_display_name(tool_name);
+    let summary = get_tool_call_summary(tool_name, tool_args);
+
+    // Use ● if UTF-8 is supported, otherwise fall back to *
+    // For now, we'll assume UTF-8 is supported as per the requirements
+    let header = format!("● {}({})", display_name, summary);
+    let _ = stderr().write_all(header.as_bytes());
+    let _ = stderr().write_all(b"\n");
+    let _ = stderr().flush();
+}
+
+/// Print tool result summary: ⎿ <summary>
+fn print_tool_result_summary(content: &str, is_error: bool) {
+    if !std::io::stdin().is_terminal() {
+        return; // Only show in interactive mode
+    }
+
+    let lines: Vec<&str> = content.lines().collect();
+    let line_count = lines.len();
+
+    if line_count == 0 {
+        let summary = if is_error {
+            "⎿ (error: no output)"
+        } else {
+            "⎿ (no output)"
+        };
+        let _ = stderr().write_all(summary.as_bytes());
+        let _ = stderr().write_all(b"\n");
+        let _ = stderr().flush();
+        return;
+    }
+
+    let (display_lines, remaining) = if is_error {
+        // For errors, show first 5 lines
+        (&lines[..std::cmp::min(5, line_count)].to_vec(), line_count.saturating_sub(5))
+    } else {
+        // For normal output, show first 3 lines
+        (&lines[..std::cmp::min(3, line_count)].to_vec(), line_count.saturating_sub(3))
+    };
+
+    let mut output = String::new();
+    output.push_str("⎿ ");
+    for (i, line) in display_lines.iter().enumerate() {
+        if i > 0 {
+            output.push_str("\n⎿ ");
+        }
+        output.push_str(line);
+    }
+
+    if remaining > 0 {
+        output.push_str(&format!("\n⎿ … +{} lines", remaining));
+    }
+
+    let _ = stderr().write_all(output.as_bytes());
+    let _ = stderr().write_all(b"\n");
+    let _ = stderr().flush();
+}
+
+/// Show progress indicator with spinner and elapsed time
+fn show_progress_indicator(duration: Duration) {
+    if !std::io::stdin().is_terminal() {
+        return; // Only show in interactive mode
+    }
+
+    const SPINNER_CHARS: [char; 8] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧'];
+    let elapsed = duration.as_secs();
+    let spinner_index = (elapsed as usize) % SPINNER_CHARS.len();
+    let spinner = SPINNER_CHARS[spinner_index];
+
+    let progress_text = format!("{} {}s", spinner, elapsed);
+    let _ = stderr().write_all(progress_text.as_bytes());
+    let _ = stderr().write_all(b"\r");
+    let _ = stderr().flush();
+}
+
+/// Check if we should show permission notifications based on mode and prompts
+/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
+    matches!(mode, PermissionMode::Manual) ||
+    matches!(mode, PermissionMode::AcceptEdits) ||
+    matches!(mode, PermissionMode::Plan) ||
+    matches!(mode, PermissionMode::BypassPermissions) ||
+    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
+}
+
+
 
 // ── REQ-174: fallbackModel 備援模型鏈 ─────────────────────────────
 
@@ -941,6 +1113,91 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+
+                    // D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
+
+                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                        ToolPermission::Deny(msg) => {
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                            tool_results.push(msg.clone());
+                            self.push_tool_result(&mut messages, &tool_call_id, msg, true);
+                            continue;
+                        }
+                        ToolPermission::NeedsPrompt(reason) => {
+                            // Check if we should show permission notifications based on mode and prompts
+                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                                let description = format!(
+                                    "{}：{}",
+                                    self.get_tool_description(&tool_call.name, &tool_call.args),
+                                    reason
+                                );
+                                match self.prompt_permission(&description).await? {
+                                    true => {
+                                        // User granted permission, proceed with tool execution
+                                    }
+                                    false => {
+                                        // User denied permission
+                                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                        tool_results.push(denied_msg.clone());
+                                        self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
+                                        continue; // Skip the rest of the loop for this tool call
+                                    }
+                                }
+                            } else {
+                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
+                                    "{}：{}",
+                                    self.get_tool_description(&tool_call.name, &tool_call.args),
+                                    reason
+                                ));
+                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
+                                continue; // Skip the rest of the loop for this tool call
+                            }
+                        }
+                        ToolPermission::Allow => {}
+                    }
+
+                    // If we're in plan mode, handle readonly vs non-readonly tools
+                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            // Execute readonly tools normally
+                        } else {
+                            // For non-readonly tools, return structured placeholder
+                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            tool_results.push(plan_msg.clone());
+                            self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
+                            continue;
+                        }
+                    }
+
+                    // Merge global arguments into tool call arguments
+                    let mut merged_args = tool_call.args.clone();
+                    if let Some(global_args) = &arguments {
+                        if let Some(tool_args) = merged_args.as_object_mut() {
+                            if let Some(global_obj) = global_args.as_object() {
+                                for (k, v) in global_obj {
+                                    tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                            }
+                        }
+                    }
+
+                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
@@ -1097,6 +1354,83 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+
+                    // D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
+
+                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                        ToolPermission::Deny(msg) => {
+                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                            messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
+                            self.record_tool_result(&tool_call_id, &msg);
+                            tool_results.push(msg.clone());
+                            callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
+                            continue;
+                        }
+                        ToolPermission::NeedsPrompt(reason) => {
+                            let description = format!(
+                                "{}：{}",
+                                self.get_tool_description(&tool_call.name, &tool_call.args),
+                                reason
+                            );
+                            match self.prompt_permission(&description).await? {
+                                true => {
+                                    // User granted permission, proceed with tool execution
+                                }
+                                false => {
+                                    // User denied permission
+                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                    self.record_tool_result(&tool_call_id, &denied_msg);
+                                    tool_results.push(denied_msg.clone());
+                                    callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                    continue; // Skip the rest of the loop for this tool call
+                                }
+                            }
+                        }
+                        ToolPermission::Allow => {}
+                    }
+
+                    // If we're in plan mode, handle readonly vs non-readonly tools
+                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            // Execute readonly tools normally
+                        } else {
+                            // For non-readonly tools, return structured placeholder
+                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                            self.record_tool_result(&tool_call_id, &plan_msg);
+                            tool_results.push(plan_msg.clone());
+                            callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
+                            continue;
+                        }
+                    }
+
+                    // Merge global arguments into tool call arguments
+                    let mut merged_args = tool_call.args.clone();
+                    if let Some(global_args) = &arguments {
+                        if let Some(tool_args) = merged_args.as_object_mut() {
+                            if let Some(global_obj) = global_args.as_object() {
+                                for (k, v) in global_obj {
+                                    tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                                }
+                            }
+                        }
+                    }
+
+                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
