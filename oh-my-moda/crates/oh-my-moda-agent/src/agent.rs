@@ -165,7 +165,7 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually process the queued prompt for the subagent and forward its output
+        // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
@@ -187,7 +187,7 @@ impl Agent {
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
-            // Forward the output based on forward_target
+            // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
