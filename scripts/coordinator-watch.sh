@@ -5,6 +5,7 @@
 #   2. event-watch.sh herdr  herdr events.subscribe：agent 變 idle/done/blocked、tab 增減、pane 結束 → 觸發 pump
 #   3. event-watch.sh files  inotify：develop、任務分支、batch-* 移動（不看 main）、handoff/*.md 新增改寫 → 觸發 pump
 #   4. pump runner           有觸發就去抖動 PUMP_DEBOUNCE 秒後執行 pump.sh（單一執行）；PUMP_FALLBACK 秒沒有事件也跑一次（時間型規則）
+#   5b. ommd-agent-report.sh  ommd 狀態以 herdr pane.output_matched 事件偵測、report-agent 回報給 herdr，讓 2. 的 agent 狀態事件涵蓋 ommd（2026-12-06）
 #   5. quota-watch.sh        後端額度監看：402 中斷後恢復時通知所有 moda tab
 #   6. patrol.sh             安全網，每 PATROL_INTERVAL 秒（空殼 pane、blocked、上限、主 tree）
 set -u
@@ -22,6 +23,7 @@ if command -v inotifywait >/dev/null; then
 else log watch "inotifywait 未安裝，檔案事件停用（只剩 herdr 事件與定時備援）"; fi
 keep "$D/event-watch.sh" herdr &
 keep "$D/quota-watch.sh" &
+keep "$D/ommd-agent-report.sh" &
 
 # pump runner：觸發檔一有變動，等 PUMP_DEBOUNCE 秒（合併連續事件）再跑；最多 PUMP_FALLBACK 秒跑一次
 (

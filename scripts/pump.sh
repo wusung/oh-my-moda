@@ -4,13 +4,14 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
-#  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 1800s）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
+#  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #   1 整合   ：develop 有新程式碼，且沒有 swe 在收尾（test/qa/merge）或最舊未整合 commit 已超過 INTEGRATE_MAX_WAIT 秒
 #              → 背景執行 integrate.sh（一次 build＋test，通過才合回 main 並部署一次；2026-12-05 起取代各 swe 分開 release）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
-#   6 pm     ：任務已部署但無驗收檔 → 推 pm 執行 ACCEPT-procedure（§4.2 C）
+#  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
+#   6 qa/pm  ：任務已部署但無驗收檔 → qa 執行 ACCEPT-procedure-qa（實測）；有驗收檔未判定 → 推 pm 執行 ACCEPT-procedure-pm（判定）；已判定但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
@@ -32,19 +33,27 @@ push() { # key cooldown_s pane msg
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
+  # swe-ommd 只是試跑（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不算進度、不交合併單、不影響批次時機
+  if [ "$label" = swe-ommd ]; then
+    f=$CD/swe-ommd-idle; st=$(status_of "$pane")
+    if [ "$st" != idle ]; then rm -f "$f"; continue; fi
+    [ -f "$f" ] || touch "$f"
+    idle_s=$(( $(date +%s) - $(stat -c %Y "$f") ))
+    [ "$idle_s" -ge "${OMMD_TRIAL_IDLE:-600}" ] || continue
+    task=$(sed -n 's/^task=//p' "$COORD/.swe-ommd-session" 2>/dev/null)
+    mon=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][1].pane_id // empty' <<<"$panes")
+    if [ -n "$mon" ]; then
+      push "ommd-trial-idle-$task" 1800 "$mon" "推進器：swe-ommd 的 ommd 已閒置 $((idle_s/60)) 分鐘（試跑 ${task:-?}）。請依 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」：記錄本次結果 → 有新版就換版後同一任務再跑一次 → 沒有新版就派下一個試跑任務（成果不進系統）。$NS"
+    else
+      [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器：swe-ommd 試跑 ${task:-?} 已停（閒置 $((idle_s/60)) 分鐘），swe-ommd tab 沒有監控 pane。請派下一個試跑任務（成果不進系統）：步驟見 $HANDOFF_DIR/OMMD-WATCH-monitor.md「閒置處理」3。$NS"
+    fi
+    continue
+  fi
   IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
   ACTIVE_IDS+="$id "
   case "$stage" in dev|handoff|fix|start) WORKING+="$label " ;; esac
   [ "$stage" = done ] || rm -f "$CD/done-$label"
   is_idle "$pane" || continue
-  # swe-ommd：常駐一個（使用者 2026-12-05：「改為固定一個 swe-ommd，其他2個還是保持」），不佔 swe 名額、完工不關 tab，空閒就請 lead 派下一個任務
-  if [ "$label" = swe-ommd ]; then
-    case "$stage" in
-      done|unknown|start) [ "$stage" = start ] && [ -n "$id" ] && [ "$id" != "?" ] && continue
-        [ "$(pending_count)" -gt 0 ] && push "swe-ommd-next" 1800 "$LEAD" "推進器（事實核對）：常駐的 swe-ommd 空閒（${id:-無任務}：$stage）。backlog 有 Pending：請派下一個任務給 swe-ommd——git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop → bash $ROOT/scripts/swe-ommd-start.sh $ROOT-wt/<TaskID>-swe-ommd <user|auto>（在同一個 tab 換到新 worktree 重啟 ommd）→ 寫 $HANDOFF_DIR/<TaskID>-swe-ommd.md → herdr pane send-text <pane> \"請執行 <交接單>\" && herdr pane send-keys <pane> enter。$NS"
-        continue ;;
-    esac
-  fi
   case "$stage" in
     wait) ;;
     done)
@@ -69,6 +78,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
   case "$mst" in
     pending) pend+=("$mr"); [ -n "$oldest" ] || oldest=$(stat -c %Y "$mr") ;;
+    trial) ;;   # swe-ommd 試跑，不進批次
     unknown) push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請查明（合併單是否作廢／分支名稱是否以 $mid- 開頭）。$NS" ;;
     fail) [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 原 dev-N 還在：由規則 2 的 fix 階段退回本人修
           push "lead-verifyfail-$mid" 1800 "$LEAD" "推進器（事實核對）：$mid $mfact，原 dev-N 已不在。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單（下一輪批次會再驗）。$NS" ;;
@@ -81,7 +91,7 @@ if [ -n "$bf" ]; then
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N
   age=$(( $(date +%s) - oldest ))
-  if [ "$age" -ge "${BATCH_WAIT:-1800}" ] || [ -z "${devs// }" ]; then
+  if [ "$age" -ge "${BATCH_WAIT:-600}" ] || [ -z "${devs// }" ]; then
     if is_idle "$PLAT"; then
       bf=$(batch_write "${pend[@]}")
       push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 合入 develop、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
@@ -124,14 +134,34 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
 
-# 6 pm 驗收（§4.2 C）：程式碼已部署、沒有驗收檔、不是 Redo → 一次推一個（最舊的先）
-for id in $(swe_task_ids); do
+# 6 驗收（§4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
+#   ①已部署、沒有驗收檔 → 收集後由 qa 執行 ACCEPT-procedure-qa.md（一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）
+#   ②有驗收檔但沒有判定行（qa 已實測）→ 推 PM 執行 ACCEPT-procedure-pm.md 判定
+#   ③已判定 PASS／FAIL 但 backlog 仍是 Deployed → 推 PM 標 Done／Redo（SA-047、D-004 曾停在這裡）
+#   backlog 標 Deployed 的項目一律納入（舊流程的任務沒有 swe 交接單、程式 commit 也未必帶 ID，如 SA-048、SA-059），不再要求 is_deployed。
+dep_ids=$(rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){2}\s*Deployed\s*\|)' "$BACKLOG" 2>/dev/null)
+qa_ids=(); pm_pushed=0
+for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   st=$(backlog_status "$id"); case "$st" in Deployed|Done) ;; *) continue ;; esac
-  accepted "$id" && continue
-  is_deployed "$id" || continue
-  push "pm-accept-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（backlog 狀態 $st，程式碼已部署 $(jq -r '.bin+" @ "+.hash' "$STAMP")，尚無驗收檔）。$NS"
-  break
+  if accepted "$id"; then
+    [ "$st" = Deployed ] && [ $pm_pushed = 0 ] || continue
+    case "$(acc_verdict "$id")" in
+      PASS) push "pm-done-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS" ;;
+      FAIL) push "pm-redo-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS" ;;
+      *)    push "pm-judge-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（qa 已實測並 commit 驗收檔，等 PM 判定）。$NS" ;;
+    esac
+    pm_pushed=1; continue
+  fi
+  [ "$st" = Deployed ] || is_deployed "$id" || continue
+  qa_ids+=("$id")
 done
+#   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
+if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"$tabs" >/dev/null \
+   && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.qa-accept-ids" 2>/dev/null || echo 0) )) -ge 600 ]; then
+  printf '%s\n' "${qa_ids[@]:0:${QA_ACCEPT_MAX:-5}}" > "$COORD/.qa-accept-ids"
+  setsid bash "$(dirname "$0")/qa-start.sh" ACCEPT-procedure-qa.md "Task ID：$(paste -sd' ' "$COORD/.qa-accept-ids")" >/dev/null 2>&1 < /dev/null &
+  log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
+fi
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
@@ -142,14 +172,22 @@ dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/de
 [ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$LEAD" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
 
 # 9 qa（原 boot-test）（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/qa-start.sh 重開）
-#   開 tab（.qa-started）之後 main 有新的 docs/bootstrap/probe-*.md commit，且 qa 閒置 → 關 tab
+#   開 tab（.qa-started）之後 main 有新的 docs/bootstrap/ 報告 commit（probe／usage／accept／tools-parity…，不含 ommd-watch.md），且 qa 閒置 → 關 tab
 #   （不比對當下部署 hash：測試期間若又有新部署，仍以「本輪報告已交」為準）
 bt=$(jq -r '.result.tabs[]|select(.label=="qa")|.tab_id' <<<"$tabs" | head -1)
 if [ -n "$bt" ]; then
   btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
   st=$(stat -c %Y "$COORD/.qa-started" 2>/dev/null || echo 0)
-  rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ 2>/dev/null || echo 0)
-  if [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
+  rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ ':!docs/bootstrap/ommd-watch.md' 2>/dev/null || echo 0)   # ommd-watch.md 是 swe-ommd 監控 pane 的紀錄，不算 qa 報告
+  if [ -s "$COORD/.qa-accept-ids" ] && [ "$(stat -c %Y "$COORD/.qa-accept-ids")" -ge "$st" ]; then
+    # 驗收實測（規則 6 派的）：指派的 Task ID 都有驗收檔 commit 到 main 才關 tab；閒置但還有缺 → 推 qa 繼續
+    left=$(while read -r i; do accepted "$i" || printf '%s ' "$i"; done < "$COORD/.qa-accept-ids")
+    if [ -z "$left" ] && is_idle "$btp"; then
+      herdr tab close "$bt" >/dev/null 2>&1 && { log pump "qa 驗收實測全數 commit → tab close"; : > "$COORD/.qa-accept-ids"; }
+    elif [ -n "$left" ] && is_idle "$btp"; then
+      push "qa-accept-left-${left// /_}" 900 "$btp" "推進器（事實核對）：以下 Task ID 的驗收檔還沒 commit 到 main：$left。請繼續執行 $HANDOFF_DIR/ACCEPT-procedure-qa.md，每完成一項就 commit 該檔。$NS"
+    fi
+  elif [ "${rt:-0}" -gt "$st" ] && is_idle "$btp"; then
     herdr tab close "$bt" >/dev/null 2>&1 && log pump "qa 本輪報告已 commit → tab close"
   fi
 fi
@@ -174,6 +212,15 @@ fi
 #    即時觸發在 deploy-ommd.sh 部署 PASS；這裡補漏（例如部署當下腳本失敗）。reload 腳本自帶 flock 與「等完工」。
 if [ -f "$COORD/.swe-ommd-session" ] && [ "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)" != "$(sed -n 's/^bin=//p' "$COORD/.swe-ommd-session")" ]; then
   setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
+fi
+
+# 12b swe-ommd 必須跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑。那個 tab 為的是驗證 ommd 的結果」）：被改跑 moda 或回到 shell → 背景換回 ommd
+[ -f "$COORD/.swe-ommd-session" ] && setsid bash "$(dirname "$0")/swe-ommd-ensure.sh" >/dev/null 2>&1 < /dev/null &
+
+# 14 changelog（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit」）：已部署 hash 在 main 的 docs/changelog.md 沒有「部署 <hash>」段落 → 推 PM 寫 changelog 並送【版本更新】
+dh=$(jq -r '.hash // empty' "$STAMP" 2>/dev/null)
+if [ -n "$dh" ] && ! git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh"; then
+  push "pm-changelog-$dh" 1800 "$PM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（任務 $(jq -r '.tasks' "$STAMP")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"
 fi
 
 # 13 主 tree 未追蹤／未提交檔案（使用者 2026-12-05：「gitignore … 這個 lead 直接處理就好。太多沒 trace 的」）
