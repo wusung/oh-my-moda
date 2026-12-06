@@ -188,7 +188,7 @@ batch_open() {   # 進行中的批次交接單（handoff/BATCH-<id>-platform.md 
 }
 
 batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。參數：合併單路徑…
-  local id=$(date +%Y%m%d-%H%M) f mr m wt br ids=""
+  local id=${BATCH_ID:-$(date +%Y%m%d-%H%M)} f mr m wt br ids=""   # BATCH_ID：改寫進行中批次的交接單（2026-12-06 批次 1106 改新流程）
   f=$HANDOFF_DIR/BATCH-$id-platform.md
   { echo "**Task ID:** BATCH-$id"
     echo "**From:** 推進器（pump.sh 規則 10，自動產生）"
