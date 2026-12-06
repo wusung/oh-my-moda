@@ -39,3 +39,4 @@
 - 2026-12-06 12:07｜SA-209｜試跑派發｜派發 SA-209（Channels）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd 已建立並啟動 ommd｜lead
 - 2026-12-06 12:12｜SA-209｜錯誤｜ommd 啟動失敗：缺少 --session-id 值（顯示 error: a value is required for '--session-id <UUID>' but none was supplied）｜證據：herdr pane read wD:pDM 顯示錯誤訊息及重試提示｜lead
 - 2026-12-06 12:19｜SA-209｜錯誤｜ommd 啟動失敗：缺少 --session-id 值（顯示 error: a value is required for '--session-id <UUID>' but none was supplied）｜證據：herdr pane read wD:pDM 顯示錯誤訊息及重試提示｜lead
+- 2026-12-06 12:22｜SA-209｜試跑任務啟動但未開始工作｜ommd 已成功啟動（session ID: c8a2e42d-e47d-4dc5-bfb0-773341517fd6）並停在互動提示符，但尚未讀取 handoff 檔案或開始實作工作；agent_status 顯示 done 但 git status 乾淨無修改｜herdr pane read wD:pDM 顯示 ommd 提示符及 Suggestions；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-209-swe-ommd/oh-my-moda status --short 無輸出｜lead
