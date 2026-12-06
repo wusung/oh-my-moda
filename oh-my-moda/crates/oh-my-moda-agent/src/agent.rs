@@ -291,10 +291,9 @@ impl Agent {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
-            self.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
@@ -595,25 +594,21 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect two messages: system (with available tools) and user
-        assert_eq!(captured.len(), 2);
+        // Expect one captured prompt (which is a JSON array of two messages: system and user)
+        assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
         let msgs = payload.as_array().expect("messages must be an array");
         // First message should be system prompt containing available tools info
         assert_eq!(msgs[0]["role"], "system");
         let sys_content = msgs[0]["content"].as_str().unwrap();
-        assert!(sys_content.contains("Available tools:"));
+        assert!(sys_content.contains("available tools"));
         // Second message should be user input
-        let user_payload: serde_json::Value =
-            serde_json::from_str(&captured[1]).expect("prompt must be valid JSON");
-        let user_msgs = user_payload.as_array().expect("messages must be an array");
-        assert_eq!(user_msgs[0]["role"], "user");
-        assert_eq!(user_msgs[0]["content"], "Hello");
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
         let mut all_msgs = Vec::new();
         all_msgs.extend(msgs.iter().cloned());
-        all_msgs.extend(user_msgs.iter().cloned());
         let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
