@@ -1,9 +1,9 @@
 # SA-203 合併單：SA-203（合併後測試沒過，修正）
 
 **Task ID:** SA-203
-**From:** 推進器（swe-fix-start.sh，自動）→ **To:** platform（批次）
+**From:** 推進器（swe-fix-start.sh，自動） → **To:** platform（批次）
 **Branch:** `SA-203-swe-1082`（base develop `a146276`）｜**Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082`（ommd 於此目錄執行 Read/Edit/Bash；commit 與分支已驗證在此）
-**Commit:** `26567f342ff7a004a67d2638f52a8c5acb52ab61`（`git log --oneline develop..HEAD` 僅此一筆）
+**Commit:** `68facf3`（`git log --oneline develop..HEAD` 僅此一筆）
 
 ## 任務背景
 
@@ -19,7 +19,7 @@ SA-203 任務原本是要更新合併單以反映驗證工作 - plan mode 功能
 
 ## 實測（lead 複核，非轉述）
 
-- `git show --stat 26567f3` → `oh-my-moda/handoff/SA-203-merge-platform.md | 22 22 22`（1 file changed, 22 insertions, 22 deletions）✅
+- `git show --stat 68facf3` → `oh-my-moda/handoff/SA-203-merge-platform.md | 45 45 45`（1 file changed, 45 insertions, 45 deletions）✅
 - `cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-swe-1082/oh-my-moda && cargo check --workspace 2>&1 | tail -5`
 ```
     Finished dev [unoptimized + debuginfo] target(s) in 0.02s
