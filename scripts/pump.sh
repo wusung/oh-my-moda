@@ -145,18 +145,21 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 # 3d 出版阻斷優先（使用者 2026-12-07：「遇到這個卡出版的問題，優先處理」；起因 INTEGRATE-fail-8cb5941 d018 測試 04:58 交 triage，
 #    triage 忙 SA-200 衝突 1.5 小時沒處理，v0.1.3 之後 6 小時無法出版）：
 #    卡出版的單＝最新 INTEGRATE-fail-*、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
-#    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage 改處理它（每張 1800 秒最多一次）。
+#    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
 is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
 BLOCKERS=$( { latest 'INTEGRATE-fail-*.md'; latest 'DEVELOP-TEST-fail-*-triage.md'; find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "$(date -d '-72 hours' +%FT%T)"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
+overdue=""; oldest=0
 for f in $BLOCKERS; do
-  age=$(( $(date +%s) - $(stat -c %Y "$f") )); k=$CD/release-block-$(basename "$f" .md)
-  st=$(status_of "$TRIAGE")
-  if [ "$age" -ge "${RELEASE_BLOCK_GRACE:-900}" ] && [ "$st" = working ] && [ $(( $(date +%s) - $(stat -c %Y "$k" 2>/dev/null || echo 0) )) -ge 1800 ]; then
-    herdr agent send-keys "$TRIAGE" esc >/dev/null 2>&1; sleep 3; touch "$k"
-    herdr agent prompt "$TRIAGE" "推進器【出版阻斷優先】：$f 卡住出版已 $((age/60)) 分鐘未處理。先暫停目前工作（稍後再回來），立即依 $HANDOFF_DIR/TRIAGE-procedure.md 步驟 0 處理此單並派出修正，裁決寫在該檔 Reply。$NS" >/dev/null 2>&1 \
-      && { PUSHED[$TRIAGE]=1; log pump "release-block 中斷 triage → $(basename "$f")（$((age/60)) 分鐘）"; }
-  fi
+  age=$(( $(date +%s) - $(stat -c %Y "$f") ))
+  [ "$age" -ge "${RELEASE_BLOCK_GRACE:-900}" ] || continue
+  overdue+="$f "; [ "$age" -gt "$oldest" ] && oldest=$age
 done
+k=$CD/release-block-interrupt   # 每輪最多中斷一次，所有逾時單合在同一則訊息（各單分開中斷會互相打斷）
+if [ -n "$overdue" ] && [ "$(status_of "$TRIAGE")" = working ] && [ $(( $(date +%s) - $(stat -c %Y "$k" 2>/dev/null || echo 0) )) -ge 1800 ]; then
+  herdr agent send-keys "$TRIAGE" esc >/dev/null 2>&1; sleep 3; touch "$k"
+  herdr agent prompt "$TRIAGE" "推進器【出版阻斷優先】：下列單卡住出版、最久 $((oldest/60)) 分鐘未處理：${overdue% }。先暫停目前工作（稍後再回來），立即依 $HANDOFF_DIR/TRIAGE-procedure.md 步驟 0 處理並派出修正，裁決寫在各單 Reply。$NS" >/dev/null 2>&1 \
+    && { PUSHED[$TRIAGE]=1; log pump "release-block 中斷 triage → ${overdue% }（最久 $((oldest/60)) 分鐘）"; }
+fi
 for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
   is_reply_done "$f" && continue
   push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
