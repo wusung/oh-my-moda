@@ -2053,21 +2053,26 @@ async fn async_main(args: Args) {
                 // args, or from stdin when no positional prompt is given and stdin is
                 // not a terminal (`cat prompt.txt | ommd -p`).
                 // Handle --replay-user-messages for non-interactive mode
+                let mut stdin_input = String::new();
+                let mut stdin_consumed = false;
                 if args.replay_user_messages {
                     // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
                     }
                 }
                 let prompt_text: String = {
                     let joined = args.prompt.join(" ").trim().to_string();
                     if !joined.is_empty() {
                         joined
-                    } else if !io::stdin().is_terminal() {
+                    } else if !io::stdin().is_terminal() && !stdin_consumed {
                         let mut buf = String::new();
                         let _ = io::stdin().read_to_string(&mut buf);
                         buf.trim().to_string()
+                    } else if !io::stdin().is_terminal() && stdin_consumed {
+                        // Use the stdin we already read for replay
+                        stdin_input.trim().to_string()
                     } else {
                         String::new()
                     }
@@ -2223,11 +2228,13 @@ async fn async_main(args: Args) {
                     std::process::exit(2);
                 }
                 // Handle --replay-user-messages for non-interactive mode
+                let mut stdin_input = String::new();
+                let mut stdin_consumed = false;
                 if args.replay_user_messages {
                     // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
                     }
                 }
                 let initial_prompt: Option<String> = {
