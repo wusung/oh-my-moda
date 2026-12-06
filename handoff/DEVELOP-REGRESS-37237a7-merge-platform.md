@@ -2,26 +2,25 @@
 **Branch:** DEVELOP-REGRESS-37237a7-swe-1134
 **Worktree path:** /home/ubuntu/Workspace/oh-my-moda-wt/DEVELOP-REGRESS-37237a7-swe-1134
 **本次修正與原因：**
-- 依照 handoff/DEVELOP-REGRESS-37237a7-swe-1134.md 的指示，從 commit 05bfd4b 恢復被 SA-016 合併時意外刪除的 551 行程式碼
-- 具體修改了 2 個檔案：agent.rs、loop_.rs
-- agent.rs：移除除錯印語句 `eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());` 以匹配 develop 分支
-- loop_.rs：解決三個合併衝突：
-  1. 移除重複的 no-progress 偵測（已在呼叫函式中處理）
-  2. 修正權限處理以避免雙重提示（將詢問委託給 process_tool_call）
-  3. 在串流工具呼叫迴路中加回 no-progress 偵測並修正權限處理
-- 此修復移除了 develop 分支中由 SA-016 引入的問題，同時恢復了被誤刪除的功能
+- 修正 merge 衝突標記並恢復 no-progress 偵測邏輯
+- 移除 agent.rs 中的無效合併標記 (<<<<<<< HEAD, =======, >>>>>>> develop) 並恢復 eprintln 偵錯語句
+- 修復 loop_.rs 中的合併衝突，確保 no-progress 偵測正確放置在 run() 和 run_streaming() 函式中
+- 修正 Permission 처리中的重複檢查問題
 **cargo check --workspace（最後 5 行）：**
 ```
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
 ```
 **git log --oneline develop..HEAD：**
 ```
-defe999 DEVELOP-REGRESS-37237a7: 恢復 SA-016 合併時意外刪除的 551 行程式碼
+d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progress detection
 ```
+**Changed files and reason:**
+- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs：移除無效的 merge 衝突標記並恢復 eprintln 偵錯語句
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs：修復合併衝突，正確放置 no-progress 偵測邏輯並在 run_streaming 中添加遺失的檢查
 **驗收條件：**
 - cargo check --workspace 通過
 - 所刪除的函式及其匯入陳述式已恢復：get_tool_display_name、terminal_width、get_tool_call_summary、is_readonly_tool、print_tool_call_header、print_tool_result_summary、show_progress_indicator、should_show_permission_notification、以及 std::io::stderr、std::time::Duration 的使用
