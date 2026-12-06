@@ -3,6 +3,7 @@ use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::session::{SessionManager, SessionCommands};
 use oh_my_moda_agent::subagent::SubagentManager;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_agent::history::{self, HistoryEntry, HistoryRecorder};
 use oh_my_moda_model::moda::ModaModel;
 use std::env;
 use std::fs;
@@ -26,7 +27,11 @@ struct Args {
     #[arg(long)]
     continue_: Option<String>,
 
-/// Enable debug mode
+    /// When resuming, create a new session ID instead of reusing the original
+    #[arg(long)]
+    fork_session: bool,
+
+    /// Enable debug mode
     #[arg(long, short = 'd')]
     debug: Option<std::ffi::OsString>,
 
@@ -124,36 +129,132 @@ async fn main() {
                     return;
                 }
             } else {
-                // Not in teleport mode: use existing logic for --resume/--continue or new agent
+                // Not in teleport mode: handle --resume/--continue with optional --fork-session
                 let session_id = args
                     .resume
                     .or(args.continue_)
                     .and_then(|id| uuid::Uuid::parse_str(&id).ok());
 
-                if let Some(id) = session_id {
-                    // Resume existing session
-                    if let Err(e) = session_manager.attach_session(&id) {
-                        eprintln!("Failed to resume session {}: {}", id, e);
-                        return;
-                    }
-                    println!("Resumed session {}", id);
-                } else {
-                    // Create and run a new agent with a simple test task
-                    let mut agent = Agent::new(Arc::new(model.clone()));
+                // Handle --fork-session flag
+                if args.fork_session {
+                    if let Some(id) = session_id {
+                        // Fork the session: create a new session ID while preserving history
+                        println!("Forking session {}...", id);
 
-                    // Register basic tools
-                    agent.register_tool(FsTool::new());
-                    agent.register_tool(BashTool::new());
+                        // Read history from the original session
+                        let history_path = format!("{}.messages.jsonl", id);
+                        let history_entries = match history::read_history(Path::new(&history_path)) {
+                            Ok(entries) => entries,
+                            Err(e) => {
+                                eprintln!("Warning: Failed to read history for session {}: {}", id, e);
+                                Vec::new() // Continue with empty history if we can't read it
+                            }
+                        };
 
-                    // For now, run a simple test task: list the current directory
-                    let prompt = "List the files in the current directory".to_string();
-                    match agent.run(prompt).await {
-                        Ok(result) => {
-                            println!("Agent result:");
-                            println!("{}", result);
+                        // Create a new session
+                        let new_session_id = match session_manager.create_session(None, "default", None) {
+                            Ok(id) => id,
+                            Err(e) => {
+                                eprintln!("Failed to create new session: {}", e);
+                                // Fall back to using the original session
+                                if let Err(e) = session_manager.attach_session(&id) {
+                                    eprintln!("Failed to resume session {}: {}", id, e);
+                                    return;
+                                }
+                                println!("Resumed session {} (fork failed)", id);
+                                let mut agent = Agent::new(Arc::new(model.clone()));
+                                agent.register_tool(FsTool::new());
+                                agent.register_tool(BashTool::new());
+                                let prompt = "List the files in the current directory".to_string();
+                                match agent.run(prompt).await {
+                                    Ok(result) => {
+                                        println!("Agent result:");
+                                        println!("{}", result);
+                                    }
+                                    Err(e) => {
+                                        eprintln!("Error running agent: {}", e);
+                                    }
+                                }
+                                return;
+                            }
+                        };
+
+                        // Set up history recorder for the new session with copied history
+                        let new_history_path = format!("{}.messages.jsonl", new_session_id);
+                        let mut new_history_entries = history_entries.clone();
+                        let recorder = HistoryRecorder::open(PathBuf::from(&new_history_path), new_history_entries);
+
+                        // Attach to the new session
+                        if let Err(e) = session_manager.attach_session(&new_session_id) {
+                            eprintln!("Failed to attach to new session {}: {}", new_session_id, e);
+                            return;
                         }
-                        Err(e) => {
-                            eprintln!("Error running agent: {}", e);
+                        println!("Forked to new session {}", new_session_id);
+
+                        // Create and run agent with the new session's history
+                        let mut agent = Agent::new(Arc::new(model.clone()));
+                        agent.set_history_recorder(Some(recorder));
+                        agent.register_tool(FsTool::new());
+                        agent.register_tool(BashTool::new());
+
+                        // For now, run a simple test task: list the current directory
+                        let prompt = "List the files in the current directory".to_string();
+                        match agent.run(prompt).await {
+                            Ok(result) => {
+                                println!("Agent result:");
+                                println!("{}", result);
+                            }
+                            Err(e) => {
+                                eprintln!("Error running agent: {}", e);
+                            }
+                        }
+                    } else {
+                        // --fork-session used without --resume or --continue
+                        eprintln!("Warning: --fork-session has no effect without --resume or --continue");
+                        // Create and run a new agent with a simple test task
+                        let mut agent = Agent::new(Arc::new(model.clone()));
+                        agent.register_tool(FsTool::new());
+                        agent.register_tool(BashTool::new());
+
+                        // For now, run a simple test task: list the current directory
+                        let prompt = "List the files in the current directory".to_string();
+                        match agent.run(prompt).await {
+                            Ok(result) => {
+                                println!("Agent result:");
+                                println!("{}", result);
+                            }
+                            Err(e) => {
+                                eprintln!("Error running agent: {}", e);
+                            }
+                        }
+                    }
+                } else {
+                    --fork-session not used, proceed with normal logic
+                    if let Some(id) = session_id {
+                        // Resume existing session
+                        if let Err(e) = session_manager.attach_session(&id) {
+                            eprintln!("Failed to resume session {}: {}", id, e);
+                            return;
+                        }
+                        println!("Resumed session {}", id);
+                    } else {
+                        // Create and run a new agent with a simple test task
+                        let mut agent = Agent::new(Arc::new(model.clone()));
+
+                        // Register basic tools
+                        agent.register_tool(FsTool::new());
+                        agent.register_tool(BashTool::new());
+
+                        // For now, run a simple test task: list the current directory
+                        let prompt = "List the files in the current directory".to_string();
+                        match agent.run(prompt).await {
+                            Ok(result) => {
+                                println!("Agent result:");
+                                println!("{}", result);
+                            }
+                            Err(e) => {
+                                eprintln!("Error running agent: {}", e);
+                            }
                         }
                     }
                 }
