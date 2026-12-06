@@ -63,12 +63,15 @@ next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、
        rg -o "\b$1-([0-9]+)\b" -r '$1' | sort -n | tail -1)
   echo "$1-$(( ${m:-0} + 1 ))"
 }
-pending_count() { rg -c '\|\s*Pending\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
+# 待派工＝Pending＋Redo（2026-12-06：Redo＝驗收失敗退回，原本只算 Pending，10 項 Redo 無人推動）
+pending_count() { rg -c '\|\s*(Pending|Redo)\s*\|' "$BACKLOG" 2>/dev/null || echo 0; }
+redo_ids() { rg -oP '^\|\s*\K[A-Za-z]+-[0-9A-Za-z-]+(?=\s*\|(?:[^|]*\|){1,2}?\s*Redo\s*\|)' "$BACKLOG" 2>/dev/null | tr '\n' ' '; }
 lead_msg() {
   local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目，依 AGENTS.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) develop，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 develop 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> develop）；swe 只改程式碼→cargo check --workspace 通過→commit→寫合併單 $ROOT/handoff/<TaskID>-merge-platform.md（不 prompt platform，推進器收集後開批次）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（platform 定期把多張合併單一起批次合併測試，PASS 才 ff 合入 develop，整合腳本再合回 main 並部署）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    local r; r=$(redo_ids)
+    echo "巡檢（實測）：swe=$s/$CAP，backlog 待派工（Pending＋Redo）=$p${r:+；其中 Redo（驗收失敗退回，順序依 PM 排序）：$r}。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的項目（Redo 先讀退回原因：oh-my-moda/docs/acceptance/<ID>.md 的不符合條件，沒有驗收檔就看 backlog 該列 Notes 或 docs/qa/audit/<ID>.md，寫進交接單；已有 swe 在做或已交合併單的跳過），依 AGENTS.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) develop，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 develop 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> develop）；swe 只改程式碼→cargo check --workspace 通過→commit→寫合併單 $ROOT/handoff/<TaskID>-merge-platform.md（不 prompt platform，推進器收集後開批次）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（platform 定期把多張合併單一起批次合併測試，PASS 才 ff 合入 develop，整合腳本再合回 main 並部署）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
     echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；swe 完工＝已 commit 且已交合併單 handoff/<TaskID>-merge-platform.md（推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→cargo check→commit→交合併單；platform 驗證 FAIL 的 handoff/*-verify-fail.md 由你派 swe 接續同一分支。不要 prompt 自己。$NS"
   fi
