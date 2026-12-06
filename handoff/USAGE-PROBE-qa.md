@@ -36,10 +36,10 @@
 教學實測（§4–§10）做完後，**不要先 commit 教學報告**，直接接著做第二階段；最後兩份報告一起 commit（推進器在 docs/bootstrap/ 有新 commit 就會關 tab）。
 - 依據：SA 需求文件 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-*.md` 的驗收條件（AC-xxx），對照 backlog `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md` 狀態為 **Deployed** 或 **Done** 的項目。
 - 本輪範圍（依序，做到哪記到哪）：
-  1. 狀態 **Deployed**（尚未經 PM 驗收）的全部項目。
+  1. （2026-12-06 起改由 `handoff/ACCEPT-procedure-qa.md` 逐任務實測、寫 `oh-my-moda/docs/acceptance/<ID>.md`，推進器自動派；本程序不再做 Deployed 項目，直接從 2 開始。）
   2. 自舉 P0 相關（PARITY §P0：預設互動／`-p`、工具迴圈、CLAUDE.md、hooks、session 續接、模型可選）對應的 REQ。
   3. 狀態 Done 但 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<TaskID>.md` 不存在者，抽 5 項。
 - 每項：Read 對應 REQ，逐條 AC 用已部署的 ommd 在 wD:pDH（沙盒內）實測，記 ✅ 符合／❌ 不符合／⏭ 無法在 CLI 實測（說明原因），附真實輸出。不要讀程式碼下判斷，以實際行為為準。
 - Write `/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/accept-<部署hash>.md`：每項一節（TaskID、REQ 路徑、逐條 AC 結果），最後彙總不符合清單。
 - 一次 commit：`git -C /home/ubuntu/Workspace/oh-my-moda add <usage 報告> <accept 報告> && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "USAGE-PROBE＋ACCEPT: <hash>" -- <兩個報告>`。
-- 回報：不符合 SA 需求的項目 → pm（wD:pW，驗收與 Done 狀態由 PM 判定，可據此標 Redo）；ommd 缺陷 → lead（wD:pT）。各一行附報告路徑，貼回傳 JSON。
+- 回報：不符合 SA 需求的項目 → pm（wD:pW，驗收與 Done 狀態由 PM 判定；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）；ommd 缺陷 → lead（wD:pT）。各一行附報告路徑，貼回傳 JSON。
