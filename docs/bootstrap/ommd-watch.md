@@ -20,3 +20,4 @@
 2026-12-07 07:18:04｜OMMD-WATCH｜監控完成｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (editing files, thinking)｜lead
 2026-12-07 07:21:26｜SA-060-swe-ommd｜監控｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (Thinking 20s); git status shows M crates/oh-my-moda-cli/src/main.rs｜lead
 2026-12-07 07:24:14｜SA-060-swe-ommd｜監控｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (Thinking); git status shows M crates/oh-my-moda-cli/src/main.rs｜lead
+2026-12-07 07:26:09｜SA-060-swe-ommd｜監控｜ommd 正在處理 SA-060 任務（思考中）｜herdr agent get wD:pDM shows agent_status: working; pane output shows ommd processing SA-060 (Thinking 6s); git status shows M crates/oh-my-moda-cli/src/main.rs; pane cwd shows SA-010 but editing SA-060 files｜lead
