@@ -16,7 +16,7 @@ mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 )
-CAP=2   # swe 同時存在上限（AGENTS.md）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
+CAP=4   # swe 同時存在上限（AGENTS.md；使用者 2026-12-06 由 2 改 4）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
@@ -38,7 +38,9 @@ owner_for() { # ephemeral label -> owning lead pane
 label_of_pane() { local t; t=$(command herdr pane list --workspace $WS 2>/dev/null | jq -r --arg p "$1" '.result.panes[]|select(.pane_id==$p)|.tab_id'); command herdr tab list --workspace $WS 2>/dev/null | jq -r --arg t "$t" '.result.tabs[]|select(.tab_id==$t)|.label'; }
 is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 tab 的 moda 監控 pane 照常走 agent 介面）
   local l; l=$(label_of_pane "$1"); [ -n "$l" ] && [ -f "$COORD/.ommd-tab-$l" ] || return 1
-  ! command herdr agent get "$1" 2>/dev/null | jq -e '.result.agent.agent' >/dev/null; }
+  # herdr 認不出（null），或由 ommd-agent-report.sh 以 report-agent 回報為 ommd
+  local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
+  case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
   local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
@@ -95,18 +97,35 @@ last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-m
 is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
 accepted()   { on_main "docs/acceptance/$1.md"; }
+# 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
+acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
+  | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  local lbl=$1 h id wt wts br n dirty mr vf
+  local lbl=$1 h id wt wts br n dirty mr vf ht
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
-  [ -n "$h" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md\n' "$HANDOFF_DIR" "$lbl"; return; }
-  id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
+  if [ -n "$h" ]; then
+    id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
+    ht=$(stat -c %Y "$h")
+  else
+    # 沒有 <TaskID>-<label>.md 派工單（lead 口頭派工或派工單另名，如 swe-1083 的 SA-200）：改由 worktree <TaskID>-<label> 推得 Task ID；
+    # 「已交合併單」改以合併單比分支最新 commit 新來判斷（swe 先 commit 才寫合併單）
+    wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/[A-Z]+-[0-9]+[a-z]?-$lbl\$" | head -1)
+    [ -n "$wt" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md，也沒有 *-%s worktree\n' "$HANDOFF_DIR" "$lbl" "$lbl"; return; }
+    id=$(basename "$wt"); id=${id%-"$lbl"}; h="（無派工單，由 worktree $wt 推得）"
+    ht=$(git -C "$wt" log -1 --format=%ct 2>/dev/null || echo 0)
+  fi
   mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
   newer() { [ -f "$1" ] && [ "$(stat -c %Y "$1")" -gt "$(stat -c %Y "$2")" ]; }
-  handed() { newer "$mr" "$h"; }
+  handed() { [ -f "$mr" ] && [ "$(stat -c %Y "$mr")" -gt "$ht" ]; }
   landed() { git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }
   wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
   wt=$(grep -E -- "/$id-$lbl(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$wt" ] || wt=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  if [ -n "$wt" ] && ! handed; then
+    # 後續修正另開 Task ID 的合併單（如 SA-204b 沿用 SA-204-swe-1082）：**Worktree:** 欄指向本 worktree 且較新者，視同本任務的合併單
+    local alt; alt=$(rg -l --max-depth 1 -g '*-merge-platform.md' "^\*\*Worktree:\*\*\s*${wt%/}/?\s*\$" "$HANDOFF_DIR" 2>/dev/null | xargs -r ls -t | head -1)
+    [ -n "$alt" ] && [ "$(stat -c %Y "$alt")" -gt "$ht" ] && { mr=$alt; id=$(basename "$alt" -merge-platform.md); vf=$HANDOFF_DIR/$id-verify-fail.md; }
+  fi
   if [ -n "$wt" ]; then
     br=$(git -C "$wt" branch --show-current); n=$(git -C "$wt" rev-list --count develop..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
     if handed && newer "$vf" "$mr"; then
@@ -127,11 +146,19 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   fi
 }
 
-merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develop 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）
+mr_wt() {   # 合併單對應的 worktree：先找 <TaskID>-*；找不到再採合併單 **Worktree:** 欄（後續修正單如 SA-204b 沿用 SA-204-swe-1082）
+  local mr=$1 id=$2 wts w
+  wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
+  w=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  [ -z "$w" ] && w=$(grep -oP '^\*\*Worktree:\*\*\s*\K\S+' "$mr" 2>/dev/null | head -1) && { grep -qxF -- "${w%/}" <<<"$wts" || w=""; }
+  echo "${w%/}"; }
+merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develop 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）／trial（swe-ommd 試跑，不進批次）
   # 不用 commit 時間判斷：swe 先 commit 才寫合併單，commit 一定早於合併單。worktree 在＝還沒合入（PASS 後 platform 才移除）。
   local mr=$1 id t vf wt
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
-  wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/$id-[^/]+(/[^/]+)?\$" | head -1)
+  wt=$(mr_wt "$mr" "$id")
+  # swe-ommd 只是試跑，成果不進系統（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不進批次
+  case "$wt" in *-swe-ommd|*-swe-ommd/*) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
   if [ -n "$wt" ]; then
     # 分支若已是 develop 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
     if [ "$(git -C "$wt" rev-list --count develop..HEAD 2>/dev/null || echo 1)" = "0" ]; then
@@ -162,7 +189,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo; echo "| Task ID | 合併單 | 分支 | worktree |"; echo "|---|---|---|---|"
     for mr in "$@"; do
       m=$(basename "$mr" -merge-platform.md); ids+="$m "
-      wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/$m-[^/]+(/[^/]+)?\$" | head -1)
+      wt=$(mr_wt "$mr" "$m")
       br=$( [ -n "$wt" ] && git -C "$wt" branch --show-current )
       echo "| $m | $mr | ${br:-（找不到，FAIL：請 lead 查明）} | ${wt:-—} |"
     done
@@ -175,12 +202,10 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "5. PASS 的任務：在批次 worktree 為每個任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（對照交接單驗收條件逐項 ✅/❌＋真實輸出），commit 到 batch-$id；\`git -C $DEV merge --ff-only batch-$id\`；對每個 PASS 任務 \`git -C $ROOT worktree remove <worktree> && git -C $DEV branch -d <分支>\`；\`git -C $ROOT worktree remove $ROOT-wt/batch-$id\`（batch-$id 分支先留著，步驟 6 要比對）。"
     echo "6. 部署：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`，貼真實輸出（最後一行 INTEGRATE PASS／FAIL／WAIT）。批次已完整測過，腳本不重測，直接合回 main 並部署。之後 \`git -C $DEV branch -d batch-$id\`。"
     echo "7. Write 批次報告 $ROOT/docs/batches/$id.md：每個任務一列 PASS／FAIL＋原因、cargo build/test 摘要、develop hash、步驟 6 的結果。"
-    echo "8. 有 PASS 任務時（全批 FAIL 略過）："
-    echo "   a. Changelog：單純寫檔。在 $ROOT/docs/changelog.md 最上方插入 \`## <YYYY-MM-DD> BATCH-$id（部署 <main hash>）\`，每個 PASS 任務一行 \`- <TaskID>: <使用者看得到的變化，一句話>\`。不實測、不附操作步驟。"
-    echo "   b. 使用方式教學：在 $ROOT/docs/usage.md 為本版有使用者入口的功能寫教學（步驟 1、2、3…：要輸入什麼、會看到什麼），依功能主題放在對應段落；範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。純內部修正不寫。"
-    echo "9. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <PASS 數>/<總數> PASS\" -- docs/batches/$id.md docs/changelog.md docs/usage.md\`（只提交這三個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。步驟 6 部署 PASS 時，另送 coordinator（wD:p12）版本更新、**changelog 本節全文**與下載方式（tag 用 \`git -C $ROOT tag --points-at <main hash> | grep ^deploy-\` 查到的實際名稱）：\`herdr agent prompt wD:p12 \"【版本更新】ommd 部署 <main hash>（tag <deploy-tag>），BATCH-$id，任務 <PASS 的 TaskID…>。changelog：<貼上步驟 8a 寫入的本節全文>。使用方式教學：$ROOT/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；其他目錄安裝此版：git -C $ROOT worktree add /tmp/ommd-<tag> <tag> && cargo install --locked --path /tmp/ommd-<tag>/oh-my-moda/crates/oh-my-moda-cli --root <安裝目錄> && git -C $ROOT worktree remove /tmp/ommd-<tag>；退回上一版：bash $ROOT/scripts/deploy-ommd.sh --rollback\"\`。兩則都貼回傳 JSON。"
+    echo "8. 有 PASS 任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：使用方式教學，在 $ROOT/docs/usage.md 為本版功能寫教學（步驟 1、2、3…：要輸入什麼、會看到什麼），依功能主題放在對應段落；範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**：changelog 只由 PM 在 main 寫（使用者 2026-12-06），批次報告的每個 PASS 任務請附一句「使用者看得到的變化」供 PM 採用。"
+    echo "9. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <PASS 數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。部署 PASS 後的 changelog 與【版本更新】由 PM 負責（推進器規則 14 會推 PM），platform 不送 coordinator。"
     echo
-    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；除步驟 9 的【版本更新】外不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 6 的 batch-done.sh 執行。"
+    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 6 的 batch-done.sh 執行。"
   } > "$f"
   log pump "batch $id 開立：$ids"
   echo "$f"
