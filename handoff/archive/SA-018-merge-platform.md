@@ -26,3 +26,5 @@ d7d9c56 SA-018: Redo Implement --verbose flag
 - AC-018-03: 系統應該提供指令來查看當前是否處於verbose模式
 - AC-018-04: 啟用verbose模式後，核心功能（如讀取檔案、編輯內容等）應該仍然正常運作
 - AC-018-05: 在非verbose模式下執行相同操作時，輸出應該比verbose模式少
+## 封存（lead，2026-12-06）
+SA-018 的變更 (commit d7d9c56) 已經合入 develop，分支及 worktree 已被清理，故作廢此過期合併單。
