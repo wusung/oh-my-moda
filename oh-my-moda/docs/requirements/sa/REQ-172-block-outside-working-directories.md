@@ -30,7 +30,7 @@ Claude Code 自 v2.1.257（reads）起提供 `permissions.blockReadsOutsideWorki
 
 來源二（settings 參考，`permissions.blockReadsOutsideWorkingDirectories`），逐字原文：
 
-> Make Claude's file tools refuse reads outside your working directories in every permission mode, including `bypassPermissions`. Claude Code denies `Read`, `Grep`, `Glob`, and `LSP` calls on those paths and tells Claude to ask you to add the directory with `/add-dir`. Files Claude Code itself needs stay readable, such as your skills, plugins, rules, agents, commands, and the `CLAUDE.md` memory file under `~/.claude/`. Requires Claude Code v2.1.257 or later.
+> Make Claude's file tools refuse reads outside your working directories in every permission mode, including `bypassPermissions`. Claude Code denies `Read`, `Grep`, `Glob`, and `LSP` calls on those paths and tells Claude to ask you to add the directory with `/add-dir`. Files ommd itself needs stay readable, such as your skills, plugins, rules, agents, commands, and the `AGENTS.md` memory file under `~/.claude/`. Requires Claude Code v2.1.257 or later.
 >
 > Claude Code doesn't refuse shell commands the same way:
 >
