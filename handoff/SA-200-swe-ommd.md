@@ -2,7 +2,7 @@
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-200 互動模式工具呼叫與結果呈現（工具呼叫單行標頭、結果摘要、spinner、auto 模式不逐條印權限行、模型說明文字不吞、-p 不受影響）。
+**Scope:** 實作 REQ-200 互動模式工具呼叫與結果呈現（tool call／result rendering；REQ-200；GitHub issue wusung/oh-my-moda#4；D-023 規格化）：工具呼叫單行標頭 `● <工具名>(<摘要>)`（指令首行、≤80 字元截斷）；⎿ 結果摘要（前 3 行＋`… +N lines`；is_error 前 5 行）；模型說明文字照 REQ-154 顯示、與工具渲染時間序交錯；spinner＋經過時間（非 TTY 不印）；auto/accept/dontAsk 自動放行不印逐條權限行；本 REQ 新增/更動字串全英文；`-p` 輸出不受影響。
 **Acceptance Criteria:** 參考 REQ-200 檔案內容（docs/requirements/sa/REQ-200-interactive-tool-rendering.md）逐項驗收。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-ommd/oh-my-moda
 **Steps:**
