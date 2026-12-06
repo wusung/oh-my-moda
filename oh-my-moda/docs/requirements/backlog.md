@@ -61,7 +61,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-015 | sa | Add dir | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-add-dir.md |
 | SA-016 | sa | Debug | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-debug.md | 2026-12-05 SA 驗收（accept-8a95f74.md）：--debug/--debug-file 整組不存在（exit 2）；2026-12-05 PM 裁決撤回 Done→Redo |
 | SA-017 | sa | Tools | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-tools.md |
-| SA-018 | sa | Verbose | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-verbose.md | 2026-12-05 SA 驗收（accept-8a95f74.md）：--verbose 不存在（exit 2）；2026-12-05 PM 裁決撤回 Done→Redo v0.1.3（deploy 6444bde，2026-12-07 coordinator）已部署，待 qa 驗收、PM 判定。 |
+| SA-018 | sa | Verbose | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-verbose.md | 2026-12-05 SA 驗收（accept-8a95f74.md）：--verbose 不存在（exit 2）；2026-12-05 PM 裁決撤回 Done→Redo；2026-12-07 PM 判定 FAIL：verbose 功能未正確實作，導致模型端點錯誤，見 docs/acceptance/SA-018.md |
 | SA-019 | sa | Dangerous skip permissions | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-allow-dangerously-skip-permissions.md |
 | SA-020 | sa | Ax screen reader | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-ax-screen-reader.md |
 | SA-021 | sa | Bare | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-bare.md |
