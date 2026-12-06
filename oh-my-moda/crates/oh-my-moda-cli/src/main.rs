@@ -2319,7 +2319,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             std::process::exit(1);
         }
     }
-    println!("Starting interactive session. Type /help for available commands.");
+    // Display welcome message matching Claude Code style
+    println!("{}", ommd_version());
+    println!("Type /help for available commands.");
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
