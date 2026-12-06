@@ -13,6 +13,12 @@ use tokio;
 struct Args {
     #[command(subcommand)]
     command: Commands,
+    /// Path to a custom settings file
+    #[arg(long)]
+    settings: Option<std::path::PathBuf>,
+    /// Comma-separated list of setting sources to load (user,project,local)
+    #[arg(long)]
+    setting_sources: Option<String>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -28,6 +34,14 @@ enum Commands {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+
+    // Set environment variables from command line arguments
+    if let Some(settings_path) = &args.settings {
+        std::env::set_var("OMMD_SETTINGS_FILE", settings_path.to_string_lossy());
+    }
+    if let Some(sources) = &args.setting_sources {
+        std::env::set_var("OMMD_SETTING_SOURCES", sources);
+    }
 
     match args.command {
         Commands::Run => {
