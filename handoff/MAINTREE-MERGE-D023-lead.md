@@ -33,3 +33,45 @@ coordinator 2026-12-06 08:2x 實測：
 4. 在 Reply 寫執行者調查結果。
 
 ## Reply
+
+調查結果：
+1. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda status | head -20`：
+```
+On branch main
+Your branch is ahead of 'origin/main' by 779 commits.
+  (use "git push" to publish your local commits)
+
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+	modified:   docs/bootstrap/ommd-watch.md
+	modified:   docs/coordination/done-audit.md
+	modified:   handoff/D-023-verify-fail.md
+	modified:   oh-my-moda/docs/requirements/sa/README.md
+	modified:   scripts/dashboard-data.sh
+	modified:   scripts/dashboard-server.py
+	modified:   scripts/dashboard.html.tmpl
+
+Untracked files:
+  (use "git add <file>..." to include in what will be committed)
+	.monitor_job_id
+	docs/batches/20261206-0450.md
+	handoff/MAINTREE-MERGE-D023-lead.md
+	oh-my-moda/docs/changelog.md
+
+no changes added to commit (use "git add" and/or "git commit -a")
+```
+2. 執行 `git -C /home/ubuntu/Workspace/oh-my-moda merge --abort`：
+```
+error: There is no merge to abort (MERGE_HEAD missing).
+```
+3. 檢查合併狀態：
+```
+ls /home/ubuntu/Workspace/oh-my-moda/.git/MERGE_HEAD
+ls: cannot access '/home/ubuntu/Workspace/oh-my-moda/.git/MERGE_HEAD': No such file or directory
+git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline
+0d600fc (HEAD -> main) Update AGENTS.md per coordinator ruling on changelog ownership
+```
+結論：主工作樹目前**未處於合併狀態**，MERGE_HEAD 檔案不存在。協調員之前的觀察可能是暫時狀態或合併已被自動中止。分支 D-023-swe-1079 的提交 fb6f250 是該分支上的常規提交，並未觸發合併。
+
+決議：**放棄此次合併嘗試**（無需採取進一步動作）。主分支保持乾淨，待 integrate.sh 正常執行。已確認 handoff/SEMVER-lead.md 存在（未被刪除），應保留。
