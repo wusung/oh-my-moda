@@ -30,7 +30,7 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 ```
 ✅
 - 確認 crates/ 目錄沒有變更：`git diff develop -- crates/` 無輸出 ✅
-- 確認只有 handoff/ 目्यालय有變更：`git diff develop --name-only` 僅顯示 `oh-my-moda/handoff/SA-203-merge-platform.md` ✅
+- 確認只有 handoff/ 目錄有變更：`git diff develop --name-only` 僅顯示 `oh-my-moda/handoff/SA-203-merge-platform.md` ✅
 
 ## 驗收條件
 
