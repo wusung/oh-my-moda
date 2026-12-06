@@ -114,9 +114,13 @@ if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integra
   fi
 fi
 
-# 3 lead
-s=$(role_count swe); p=$(pending_count)
-[ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
+# 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
+s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
+[ -n "$ra$rn" ] && reserve=1
+if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
+  r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
+fi
+[ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
 f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
 [ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$LEAD" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt '-48 hours'); do

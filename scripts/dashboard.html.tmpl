@@ -334,7 +334,7 @@ function drawTodo(D, pipe) {
   const unk = D.merges.filter((m) => m.state === 'unknown');
   if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task).join('、') + '；多為只改文件的舊單，確認後可封存。');
   const redo = D.backlog.find((r) => r.status === 'Redo');
-  if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回；推進器在 swe 有空位時連同 Pending 推 lead 派工（順序依 PM 排序）。');
+  if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回；推進器保留 1 個 swe 名額，自動開 Redo 專用 dev 依 backlog 順序逐項處理。');
   if (!ul.children.length) add('ok', '沒有待處理的事', '', '各站都在正常運作。');
 }
 
@@ -395,7 +395,7 @@ function flowText(D, pipe) {
     'DEP --> ACC[' + q('驗收：qa 實測→PM 判定<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
     'ACC -->|PASS| DONE[' + q('Done ' + (bl.Done ?? 0)) + ']',
     'ACC -->|FAIL| REDO[' + q('Redo ' + (bl.Redo ?? 0)) + ']',
-    'REDO --> LEAD',
+    'REDO -->|推進器自動開 Redo 專用 dev（保留 1 個名額）| SWE',
     'WD[[' + q('watchdog<br/>事件→pump 推進器') + ']]',
     'WD -.-> MR', 'WD -.-> BATCH', 'WD -.-> INT',
     cd('go'), cd('caution'), cd('stop'), cd('base'),
