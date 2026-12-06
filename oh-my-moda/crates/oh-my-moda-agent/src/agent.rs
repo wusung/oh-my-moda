@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -81,6 +81,12 @@ impl Agent {
         agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
         // Register Agent tool for launching new agents
         agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
+        // Register basic tools
+        agent.register_tool(ReadTool::new());
+        agent.register_tool(WriteTool::new());
+        agent.register_tool(EditTool::new());
+        agent.register_tool(BashTool::new());
+        agent.register_tool(FsTool::new());
         agent.load_claude_md();
         agent
     }
