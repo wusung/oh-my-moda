@@ -159,3 +159,8 @@ Format for each entry:
 - **事實**：主模型 `NVIDIA-Nemotron-3-Super-120B-A12B`：hosted vLLM `remote connection failure` → HTTP 503（86.7s）。fallback `Inkling-2-Small`（OpenAI 相容 sglang）對 Anthropic server tool 定義（`{type:"tool_search_tool_regex_20251119","name":"tool_search_tool_regex"}`）回 400：`tools[0]: Field required (function)`——即 moda 的 Anthropic→OpenAI 轉譯未處理 tool_search server tool。無效 `anthropic-beta: tool-search-probe-invalid-000` 未被邊緣拒絕（與主請求 503 回應逐位元組相同），但兩請求皆死於上游，非「beta 被接受」之證據。`defer_loading` 轉發與 `tool_reference` 回傳均無法確認（無成功回應）。tool search 為 GA、無 beta 字串（anthropic 官方文件 2026-12-05 確認）。
 - **影響**：moda 當下無法完成含 `tool_search_tool_*` 的請求；REQ-183 OQ-2（tool_search 經 moda 的可行性）在 moda 端修正轉譯或上游恢復前無法驗證；SA-183 經 PM 裁決改列 Deferred。ommd 本身無缺陷；SA-174 等 cargo 測試不打 moda，不受影響。
 - **處置**：裁決見 `handoff/SA-183-ruling-lead.md`（PM 裁決節）；併記於此以備 ops 參考。未修改 moda／litellm 設定（非本專案職權）。恢復條件：主上游 200，或 moda 確認支援 Anthropic server tool 轉發。
+
+## 2026-12-06 11:15～11:30 主 tree 被換成舊樹並 commit 進 main
+- 11:12 platform（wD:pZ，BATCH-20261206-1106）在主 tree `git merge --no-ff INTEGRATE-a41b55d-swe-1081` 被 git-guard 擋下；11:13、11:15 改用 `git read-tree -m -u HEAD INTEGRATE-a41b55d-swe-1081` 繞過（transcript 332ea4bc），主 tree index／工作目錄 105 檔變成該分支的舊樹（82 檔刪除，含 dashboard、ommd-agent-report.sh、swe-ommd-ensure.sh、ACCEPT-procedure-qa.md、批次交接單）。
+- 11:30 877008b（REQ-206，本意只改 sa/README.md 與 REQ-206）commit 未指定路徑，把 105 檔一併提交進 main。
+- 處理：coordinator 備份 handoff/backup/MAINTREE-STAGED-1130/，da946b3 將 105 檔還原為 09e149a；f37b9ea git-guard 禁 read-tree／checkout-index／symbolic-ref，主 tree commit 必須 `-- <路徑>`、禁 commit -a／add -A。
