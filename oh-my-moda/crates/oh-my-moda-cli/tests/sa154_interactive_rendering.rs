@@ -355,7 +355,11 @@ fn ac154_no_color_disables_ansi() {
         b"2+3=?\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    assert!(!run.text.contains('\x1b'), "NO_COLOR must suppress all ANSI escapes:\n{:?}", run.text);
+    // NO_COLOR 只關顏色（no-color.org；對標 Claude Code：NO_COLOR 下 spinner 仍動畫）。檢查沒有 SGR 顏色碼
+    // （ESC [ … m）；spinner 的清行 ESC[2K 屬游標控制、FR-200-04 要求保留（d023 ac200_04 在 NO_COLOR 下驗證）。
+    // DEVELOP-REGRESS-37237a7：原判準「不得有任何 ESC」自 SA-200 加入 spinner 起即與 ac200_04 衝突，v0.1.2 就失敗。
+    let sgr = regex_lite_sgr(&run.text);
+    assert!(sgr.is_empty(), "NO_COLOR must suppress colour (SGR) escapes, found {sgr:?}:\n{:?}", run.text);
 }
 
 #[test]
@@ -402,4 +406,26 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
     assert!(!text.contains("assistant"), "--print must not print the marker: {text:?}");
     assert!(!text.contains('\x1b'), "--print must not emit ANSI: {text:?}");
     assert!(!text.contains("> "), "--print must not print the prompt: {text:?}");
+}
+
+/// 找出文字中的 SGR 顏色碼（ESC [ 數字;… m），不含 ESC[2K 等游標／清行控制碼。
+fn regex_lite_sgr(text: &str) -> Vec<String> {
+    let b = text.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 1 < b.len() {
+        if b[i] == 0x1b && b[i + 1] == b'[' {
+            let mut j = i + 2;
+            while j < b.len() && (b[j].is_ascii_digit() || b[j] == b';') {
+                j += 1;
+            }
+            if j < b.len() && b[j] == b'm' {
+                out.push(text[i..=j].to_string());
+            }
+            i = j;
+        } else {
+            i += 1;
+        }
+    }
+    out
 }

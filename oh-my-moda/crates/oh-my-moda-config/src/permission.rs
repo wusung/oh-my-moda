@@ -326,10 +326,10 @@ pub fn decide(
     let fail_closed_deny = || Decision::Deny {
         reason: match fail_closed_source {
             Some(src) => format!(
-                "permission denied by settings (fail-closed): 無法解析的 settings（{src}）視為未知的 deny；已拒絕需要權限的工具呼叫"
+                "permission denied by settings (fail-closed): failed to parse settings ({src}), treating as unknown deny; rejecting tool call requiring permission"
             ),
             None => {
-                "permission denied by settings (fail-closed): settings 無法解析，已拒絕需要權限的工具呼叫".to_string()
+                "permission denied by settings (fail-closed): failed to parse settings; rejecting tool call requiring permission".to_string()
             }
         },
     };
@@ -339,7 +339,7 @@ pub fn decide(
     // 「per-call approval required」(Manual-mode Prompt); if not clamped, prompts=auto would auto-approve it.
     let prompt_fail_closed = || Decision::Prompt {
         reason: format!(
-            "settings 無法解析（fail-closed）{}：本次改為逐次詢問",
+            "settings failed to parse (fail-closed){}: switching to per-call confirmation",
             fail_closed_source
                 .map(|s| format!("（{s}）"))
                 .unwrap_or_default()
@@ -380,11 +380,11 @@ pub fn decide(
             if fail_closed && prompts == PermissionPrompts::User && interactive {
                 // ask 也是一次「互動詢問」：fail-closed 下允許互動詢問本身
                 return Decision::Prompt {
-                    reason: format!("命中 ask 規則 \"{rule}\"（settings 解析失敗，逐次確認）"),
+                    reason: format!("matched ask rule \"{rule}\" (settings parse failed, switching to confirmation)"),
                 };
             }
             Decision::Deny {
-                reason: format!("permission denied: 命中 ask 規則 \"{rule}\"，非互動環境不詢問，預設拒絕"),
+                reason: format!("permission denied: matched ask rule \"{rule}\", non-interactive environment does not prompt, defaulting to denial"),
             }
         }
         RuleDecision::Allow(_) => clamp(Decision::Allow),
@@ -401,13 +401,13 @@ pub fn decide(
                         Decision::Allow
                     }
                     ToolClass::Other => Decision::Prompt {
-                        reason: "AcceptEdits 僅自動放行唯讀工具、檔案編輯與工作目錄內 fs 指令".to_string(),
+                        reason: "AcceptEdits mode only automatically allows read-only tools, file editing, and fs commands within working directory".to_string(),
                     },
                 },
                 PermissionMode::Plan => match class {
                     ToolClass::ReadOnly => Decision::Allow,
                     _ => Decision::Prompt {
-                        reason: "Plan 模式：寫入類操作需核准後執行".to_string(),
+                        reason: "Plan mode: write operations require approval before execution".to_string(),
                     },
                 },
                 PermissionMode::Auto => Decision::Allow,
