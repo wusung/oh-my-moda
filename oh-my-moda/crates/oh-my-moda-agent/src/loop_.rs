@@ -35,6 +35,24 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
 // 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
 // 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 
+/// Determines if a tool is read-only (does not modify state) for plan mode.
+fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
+    match tool_name {
+        "read" => true,
+        "webfetch" => true,
+        "fs" => {
+            // For fs tool, check the operation
+            args.get("operation")
+                .and_then(|v| v.as_str())
+                .map(|op| op == "read" || op == "list")
+                .unwrap_or(false)
+        }
+        "glob" => true,
+        "grep" => true,
+        _ => false,
+    }
+}
+
 /// 權限閘門結果（SA-153）。
 enum ToolPermission {
     /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
@@ -789,6 +807,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -905,218 +926,7 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
-    pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
-    where
-        F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
-    {
-        // Initialize messages
-        let mut messages = Vec::new();
-
-        // Insert system prompt as the first message if present
-        if let Some(system_prompt) = &self.system_prompt {
-            messages.push(Generation {
-        usage: None,
-                text: system_prompt.clone(),
-                tool_calls: Vec::new(),
-            });
-        }
-
-        // REQ-010: inject resumed history between the system prompt and the
-        // current user input. The marker (if any) rides along as a system-role
-        // generation (see format_messages_for_openai).
-        if !self.history.is_empty() {
-            messages.extend(std::mem::take(&mut self.history));
-        }
-
-        // Add user prompt
-        messages.push(Generation {
-        usage: None,
-            text: prompt.clone(),
-            tool_calls: Vec::new(),
-        });
-        self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
-
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
-        // plus no-progress detection via LoopGuard.
-        let mut guard = LoopGuard::new();
-        let max_iterations = guard.max_iterations;
-        // Number of times a Stop hook has blocked the session end. Handoff caps this at 2.
-        let mut stop_blocks: u32 = 0;
-        // REQ-174：turn 範圍的 fallback 狀態；每次 run/run_streaming 重建（FR-174-08）。
-        let mut turn_fallback = TurnFallback::default();
-        for _ in 0..max_iterations {
-            // Format messages for the model API
-            let formatted_prompt = self.format_messages_for_openai(&messages);
-
-            // Collect tool definitions for the model
-            let mut tool_definitions = Vec::new();
-            for (_name, tool) in &self.tools {
-                tool_definitions.push(json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name(),
-                        "description": tool.description(),
-                        "parameters": tool.input_schema()
-                    }
-                }));
-            }
-
-            // Generate a response from the model with tool definitions (REQ-174 fallback chain).
-            let model_spinner =
-                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
-            let gen_result = self
-                .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await;
-            if let Some(spinner) = model_spinner {
-                spinner.stop().await;
-            }
-            let generation = gen_result?;
-
-            // Send the model's text response to the callback
-            if !generation.text.is_empty() {
-                callback(generation.text.clone()).await;
-            }
-            if self.render_tool_events
-                && !generation.text.is_empty()
-                && !generation.tool_calls.is_empty()
-            {
-                crate::tool_render::render_assistant_text(&generation.text);
-            }
-
-            // If the model returned tool calls, we execute them and add the results to the messages.
-            if !generation.tool_calls.is_empty() {
-                // Add the assistant's message with tool calls
-                messages.push(Generation {
-        usage: None,
-                    text: generation.text.clone(),
-                    tool_calls: generation.tool_calls.clone(),
-                });
-                self.record_assistant(&generation);
-                self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
-
-                let mut tool_results = Vec::new();
-                for tool_call in generation.tool_calls {
-                    let tool_call_id = self.pending_tool_call_ids.remove(0);
-                  let mut tool_results = Vec::new();
-                  for tool_call in generation.tool_calls {
-                      let tool_call_id = self.pending_tool_call_ids.remove(0);
-                      // D-005: no-progress detection — abort before executing a
-                      // tool call identical (name + args) to the previous N-1 calls.
-                      if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                          return Err(anyhow::anyhow!(
-                              "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                              tool_call.name,
-                              count,
-                              guard.progress.len(),
-                              guard.progress_summary()
-                          ));
-                      }
-                      // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                      match self.permission_gate(&tool_call.name, &tool_call.args) {
-                          ToolPermission::Deny(msg) => {
-                              guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                              if self.render_tool_events {
-                                  crate::tool_render::render_tool_result(&msg, true);
-                              }
-                              tool_results.push(msg.clone());
-                              callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
-                              continue;
-                          }
-                          ToolPermission::NeedsPrompt(_) => {
-                              // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
-                              // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
-                          }
-                          ToolPermission::Allow => {}
-                      }
- 
-                      // If we're in plan mode, handle readonly vs non-readonly tools
-                      if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-                          if is_readonly_tool(&tool_call.name, &tool_call.args) {
-                              // Execute readonly tools normally
-                          } else {
-                              // For non-readonly tools, return structured placeholder
-                              let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
-                              guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                              messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                              self.record_tool_result(&tool_call_id, &plan_msg);
-                              tool_results.push(plan_msg.clone());
-                              callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                              continue;
-                          }
-                      }
- 
-                      // Merge global arguments into tool call arguments
-                      let mut merged_args = tool_call.args.clone();
-                      if let Some(global_args) = &arguments {
-                          if let Some(tool_args) = merged_args.as_object_mut() {
-                              if let Some(global_obj) = global_args.as_object() {
-                                  for (k, v) in global_obj {
-                                      tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                                  }
-                              }
-                          }
-                      }
- 
-                      let result_string = match self.process_tool_call(
-                          &tool_call,
-                          &tool_call_id.clone(),
-                    let result_string = match self.process_tool_call(
-                        &tool_call,
-                        &tool_call_id.clone(),
-                        arguments.as_ref(),
-                        &mut guard,
-                        &mut tool_results,
-                        self.render_tool_events,
-                    ).await {
-                        Ok(result) => result,
-                        Err(e) => return Err(e),
-                    };
-                    let is_error = result_string.starts_with("exit code: ") ||
-                                   result_string.contains("Error") ||
-                                   result_string.contains("error:");
-                    self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
-                }
-            }
-            else {
-                // No tool calls, we assume the model has returned a final answer.
-                let hook_cwd = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
-                    StopDecision::Block(reason) => {
-                        if stop_blocks >= 2 {
-                            eprintln!(
-                                "warning: Stop hook blocked the stop {} times (limit 2); forcing stop",
-                                stop_blocks + 1
-                            );
-                            self.record_assistant(&generation);
-                            return Ok(generation.text);
-                        }
-                        stop_blocks += 1;
-                        messages.push(Generation {
-        usage: None,
-                            text: reason,
-                            tool_calls: Vec::new(),
-                        });
-                        continue;
-                    }
-                    StopDecision::Allow => {
-                        self.record_assistant(&generation);
-                        return Ok(generation.text);
-                    }
-                }
-            }
-        }
-
-        Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
-            guard.max_iterations,
-            guard.progress.len(),
-            guard.progress_summary(),
-            guard.max_iterations
-        ))
-    }
-
+    
     /// Run the agentic loop with streaming output via callback.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
@@ -1163,6 +973,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -1272,6 +1085,7 @@ impl AgenticLoop {
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
+                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1299,9 +1113,6 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                let hook_cwd = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
                 match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
