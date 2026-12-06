@@ -21,12 +21,15 @@ for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md 2>/dev/null); do
 done
 L=$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
 cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
+cn=$(clarify_note "$vf")
 cat > "$H" <<EOF
 **Task ID:** $id（合併後測試沒過，修正）
 **From:** 推進器（swe-fix-start.sh，自動）
 **To:** $L
 **Background:** platform 批次已把 $id 合入 develop，但在 develop 上的 test／驗收沒過：$vf。原 dev-N 交接後已關 tab，由你接手修正。
 **分支／worktree（沿用，不另開）：** $br ／ $wt
+**需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
+**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. Read $vf，找出失敗項目與建議修正點；Read 原合併單 $mr 的驗收條件。

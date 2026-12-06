@@ -77,7 +77,11 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
     unknown) u=$CD/unk-seen-$mid; [ -f "$u" ] || touch "$u"
       [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${MERGE_UNKNOWN_GRACE:-1800}" ] && \
         push "lead-merge-unknown-$mid" 3600 "$LEAD" "推進器（事實核對）：$mfact。請執行 $HANDOFF_DIR/MERGE-UNKNOWN-procedure-lead.md，Task ID: $mid（核對分支／worktree／backlog → 作廢移到 handoff/archive/ 或補 Worktree 欄續做 → 結果寫 Reply）。$NS" ;;
-    fail) [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
+    fail) vfm=$HANDOFF_DIR/$mid-verify-fail.md
+          if needs_clarify "$vfm"; then   # 需求待釐清：先推 PM，不派 dev
+            push "pm-clarify-$mid" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $mid，退回檔：$vfm（platform 分類為需求待釐清；釐清前不會派 dev-N）。$NS"; continue; fi
+          no_redispatch "$vfm" && continue
+          [[ "$ACTIVE_IDS" == *" $mid "* ]] && continue   # 已有 dev-N 在處理該任務（規則 2 的 fix／dev 階段）
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
           case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
@@ -122,6 +126,8 @@ fi
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
 [ -n "$ra$rn" ] && reserve=1
+for i in $(redo_clarify_ids); do   # Redo 分類為需求待釐清：先推 PM 釐清
+  push "pm-clarify-$i" 1800 "$PM" "請執行 $HANDOFF_DIR/CLARIFY-procedure-pm.md，Task ID: $i，退回檔：$(acc_file "$i")（PM 判定分類為需求待釐清；釐清前不會派 Redo dev）。$NS"; break; done
 if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi

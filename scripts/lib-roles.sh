@@ -73,7 +73,15 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
     [ -f "$f" ] && [ "$(stat -c %Y "$f")" -gt "$t" ] && return 1; done
   return 0; }
-redo_next() { local i; for i in $(redo_ids); do redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
+# 需求待釐清（使用者 2026-12-06：「把問題由 sa/pm 釐清楚，重派 dev-N，或是很單純也可以直接重派 dev-N 處理」）
+#   退回檔（驗收檔／verify-fail）有「**分類：** 需求待釐清」且還沒有「**釐清完成：**」→ 先推 PM 執行 CLARIFY-procedure-pm.md，不派 dev
+acc_file() { local d; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$1.md" ] && { echo "$ROOT/${d}docs/acceptance/$1.md"; return; }; done; }
+needs_clarify() { [ -f "$1" ] && grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' "$1" && ! grep -qP '^\s*\*\*釐清完成：\*\*' "$1"; }
+clarify_note() { [ -f "$1" ] && grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' "$1" | tail -1; }
+no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
+redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
+redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
+  redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
   for l in $(herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg '^swe-[0-9]+$'); do
@@ -230,7 +238,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "4. 合入 develop：\`git -C $DEV merge --ff-only batch-$id\`，貼輸出。**此時不要移除任務 worktree／分支**（test 沒過要退回原 swe 在同一分支修）。"
     echo "5. 在 develop 上 test→逐項驗收（批次 worktree 此時與 develop 同一個 commit）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo test --workspace 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
     echo "6. 結果："
-    echo "   - 沒過的任務：判斷原因（失敗測試所在 crate／檔案、各分支 git diff --stat），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點）。推進器會退回原 swe-N 在**同一分支**修，修完重交合併單、下一輪批次再驗（不用你 prompt）。無法歸因的失敗：Write $HANDOFF_DIR/DEVELOP-TEST-fail-<develop hash>-lead.md 交 lead。"
+    echo "   - 沒過的任務：判斷原因（失敗測試所在 crate／檔案、各分支 git diff --stat），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點），並寫一行分類：\`**分類：** 實作缺陷\`（build／test 失敗、程式不符明確的驗收條件 → 推進器直接開 dev-N 在同一分支修）或 \`**分類：** 需求待釐清\`（驗收條件與 REQ 矛盾、依賴其他任務、不確定該怎麼做 → 推進器先推 PM 釐清再派 dev-N）。不用你 prompt。無法歸因的失敗：Write $HANDOFF_DIR/DEVELOP-TEST-fail-<develop hash>-lead.md 交 lead。"
     echo "   - 通過的任務：在批次 worktree 為每個任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（逐項 ✅/❌＋真實輸出），commit 到 batch-$id，再 \`git -C $DEV merge --ff-only batch-$id\`；然後 \`git -C $ROOT worktree remove <worktree> && git -C $DEV branch -d <分支>\`。"
     echo "   - 沒過的任務的 worktree／分支保留。最後 \`git -C $ROOT worktree remove $ROOT-wt/batch-$id\`（batch-$id 分支先留著）。"
     echo "7. 部署：全部通過 → Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`（develop 已測過，直接合回 main 並部署；最後一行 INTEGRATE PASS／FAIL／WAIT）。有任何 test／驗收沒過 → Bash \`bash $ROOT/scripts/batch-done.sh $id --test-fail\`（記錄 develop 這版沒過，不整合、不部署，等修正的批次）。貼真實輸出；之後 \`git -C $DEV branch -d batch-$id\`。"

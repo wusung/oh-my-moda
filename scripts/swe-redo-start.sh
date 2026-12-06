@@ -18,6 +18,7 @@ req=$(grep -oP 'REQ-[0-9]+' <<<"$row" | head -1)
 reqf=$( [ -n "$req" ] && ls "$ROOT/$RS/docs/requirements/sa/$req"-*.md 2>/dev/null | head -1)
 acc=""; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/acceptance/$id.md" ] && acc=$ROOT/${d}docs/acceptance/$id.md && break; done
 aud=""; for d in "" "$RS/"; do [ -f "$ROOT/${d}docs/qa/audit/$id.md" ] && aud=$ROOT/${d}docs/qa/audit/$id.md && break; done
+cn=$(clarify_note "$acc")
 cat > "$H" <<EOF
 **Task ID:** $id（Redo：驗收失敗退回）
 **From:** 推進器（swe-redo-start.sh，自動；Redo 專用 dev）
@@ -29,6 +30,8 @@ cat > "$H" <<EOF
 - backlog 該列 Notes：\`rg -n "^\\| $id \\|" $BACKLOG\`
 - REQ：${reqf:-（backlog 列內未標 REQ，依 Notes）}
 **分支／worktree：** $id-$L ／ $WT（已從 develop 建好）
+**需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
+**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. 讀上方退回原因，列出每一條不符合的驗收條件（附原文）；Read REQ 對應段落。
