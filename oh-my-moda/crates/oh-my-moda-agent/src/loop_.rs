@@ -404,7 +404,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -499,7 +499,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -822,7 +822,6 @@ impl AgenticLoop {
                 spinner.stop().await;
             }
             let (result, is_error) = invoke_result;
-
             // Add tool result as a tool message
             let result_string = result.to_string();
             if render_tool_events {
@@ -938,8 +937,10 @@ impl AgenticLoop {
     /// Convert internal message format to OpenAI message format
     fn format_messages_for_openai(&self, messages: &[Generation]) -> String {
         let mut openai_messages = Vec::new();
+        eprintln!("DEBUG: format_messages_for_openai called with {} messages", messages.len());
 
         for (i, msg) in messages.iter().enumerate() {
+            eprintln!("DEBUG: message {}: {:?}", i, msg);
             if !msg.tool_calls.is_empty() {
                 // Assistant message with tool calls
                 let mut assistant_message = serde_json::Map::new();
@@ -1108,17 +1109,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    // D-005: no-progress detection — abort before executing a
-                    // tool call identical (name + args) to the previous N-1 calls.
-                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                        return Err(anyhow::anyhow!(
-                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                            tool_call.name,
-                            count,
-                            guard.progress.len(),
-                            guard.progress_summary()
-                        ));
-                    }
 
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
@@ -1191,7 +1181,8 @@ impl AgenticLoop {
                                    result_string.contains("error:");
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
-            } else {
+            }
+            else {
                 // No tool calls, we assume the model has returned a final answer.
                 let hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
@@ -1327,7 +1318,7 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-                    // D-005: no-progress detection — abort before executing a
+// D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
                         return Err(anyhow::anyhow!(
@@ -1428,7 +1419,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+                            usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -1441,7 +1432,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         Err(anyhow::anyhow!(
             "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
             guard.max_iterations,
@@ -1476,6 +1466,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
+            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }

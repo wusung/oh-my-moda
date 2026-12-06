@@ -378,6 +378,11 @@ impl Spinner {
         let stop_task = Arc::clone(&stop);
         let label = label.to_string();
         let handle = tokio::spawn(async move {
+            // Brief delay to avoid showing spinner for very fast operations
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            if stop_task.load(Ordering::Relaxed) {
+                return;
+            }
             let utf8 = cached_utf8_locale();
             let frames: &[char] = if utf8 { SPINNER_UTF8 } else { SPINNER_ASCII };
             let start = Instant::now();

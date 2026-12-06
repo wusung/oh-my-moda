@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -54,6 +54,62 @@ pub struct Agent {
     pub render_tool_events: bool,
 }
 
+/// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
+fn get_ommd_default_tools(
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    vec![
+        // Non-overlapping built-in tools (always available in ommd default)
+        Arc::new(CreateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
+        Arc::new(GetSubagentTool::new(subagent_manager.clone())),
+        Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(AgentTool::with_settings(Arc::clone(&settings))),
+        Arc::new(MemoryTool::from_env()),
+        Arc::new(McpTool::new(Arc::clone(&settings))),
+        // Bash tool (core)
+        Arc::new(BashTool::new()),
+    ]
+}
+
+/// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
+fn get_tools_by_names(
+    tool_names: &[String],
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    let mut tools = Vec::new();
+
+    for name in tool_names {
+        let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
+            "bash" => Some(Arc::new(BashTool::new())),
+            "read" => Some(Arc::new(ReadTool::new())),
+            "write" => Some(Arc::new(WriteTool::new())),
+            "edit" => Some(Arc::new(EditTool::new())),
+            "fs" => Some(Arc::new(FsTool::new())),
+            "glob" => Some(Arc::new(GlobTool::new())),
+            "grep" => Some(Arc::new(GrepTool::new())),
+            "webfetch" => Some(Arc::new(WebFetchTool::new())),
+            "memory" => Some(Arc::new(MemoryTool::from_env())),
+            "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
+            "agent" => Some(Arc::new(AgentTool::with_settings(Arc::clone(&settings)))),
+            "create_subagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
+            "get_subagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
+            "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
+            "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
+            "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            _ => None,
+        };
+
+        if let Some(tool) = tool {
+            tools.push(tool);
+        }
+    }
+
+    tools
+}
+
 impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
@@ -80,22 +136,54 @@ impl Agent {
             render_tool_events: false,
         };
         agent.register_builtin_agent_types();
-        // Register background-subagent management tools (REQ-006).
-        agent.register_tool(CreateSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
-        agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
-        // Register Agent tool for launching new agents
-        agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
-        // Register basic tools
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
-        agent.register_tool(GlobTool::new());
-        agent.register_tool(GrepTool::new());
-        agent.register_tool(WebFetchTool::new());
+
+        // Determine which tools to register based on configuration
+        let tools_to_register = match &agent.settings.tools {
+            Some(tools) => {
+                // Specific tools requested via settings or --tools flag
+                if tools.is_empty() {
+                    // Empty list means no tools
+                    Vec::new()
+                } else if tools.len() == 1 && tools[0].eq_ignore_ascii_case("default") {
+                    // "default" means use ommd's full tool set (all built-in tools)
+                    get_tools_by_names(
+                        &vec![
+                            "bash".to_string(),
+                            "read".to_string(),
+                            "write".to_string(),
+                            "edit".to_string(),
+                            "fs".to_string(),
+                            "glob".to_string(),
+                            "grep".to_string(),
+                            "webfetch".to_string(),
+                            "memory".to_string(),
+                            "mcp".to_string(),
+                            "agent".to_string(),
+                            "create_subagent".to_string(),
+                            "get_subagent".to_string(),
+                            "list_subagents".to_string(),
+                            "terminate_subagent".to_string(),
+                            "sendmessage".to_string(),
+                        ],
+                        shared_manager.clone(),
+                        agent.settings.clone(),
+                    )
+                } else {
+                    // Specific tool names requested
+                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                }
+            }
+            None => {
+                // No specific tools configured, use ommd's built-in default
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+            }
+        };
+
+        // Register the determined tools
+        for tool in tools_to_register {
+            agent.tools.insert(tool.name().to_string(), tool.clone());
+        }
+
         agent.load_claude_md();
         agent
     }
@@ -165,7 +253,7 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually process the queued prompt for the subagent and forward its output
+        // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
@@ -187,7 +275,7 @@ impl Agent {
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
-            // Forward the output based on forward_target
+            // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
@@ -380,6 +468,9 @@ impl Agent {
                         budget_label
                     );
                 }
+                // Also output the actual tools list for debugging
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
