@@ -5,6 +5,7 @@
 #   互相改動造成 Edit 一再 "String to replace not found"，並污染主 tree（推進器規則 8 反覆觸發）。
 # 2 Edit 的 old_string 不在檔案中：提前擋下並附檔案中最接近的實際內容，要求先 Read 再逐字複製
 #   （模型常憑記憶寫 old_string：縮排不同、把換行寫成字面 \n）。
+# 1b changelog 只准 PM 在 changelog-* worktree 改（2026-12-06），改完 ff 合入 main。
 set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
@@ -32,6 +33,14 @@ case "$p" in
       hint="先用 git -C $ROOT worktree list 找到你自己的 worktree，改用該 worktree 下的絕對路徑（先 Read 該檔）。"
     fi
     deny "已攔截：$rel 在主 working tree（$ROOT），主 tree 的程式碼不得修改（AGENTS.md Git Worktree §1；別的 swe 也可能同時在改，會互相覆蓋）。$hint 你的 cwd 是 $cwd，相對路徑會落在主 tree，一律用絕對路徑。" "main-tree" ;;
+esac
+
+# 1b changelog 只由 PM 改，在自己從 main 開的 changelog-* worktree 改完直接 ff 合入 main（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit。開 WT 改完直接 merge. 不跑其他流程」）
+case "$p" in
+  */changelog.md|*/CHANGELOG.md)
+    lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
+    [ "$lbl" = pm ] || deny "已攔截：changelog 只能由 PM 修改（使用者 2026-12-06；AGENTS.md 產品原則與共通規則）。你的 tab 是「${lbl:-未知}」：不要改 changelog，需要記錄的使用者可見變化寫在批次報告或交接單，由 PM 統一寫入。" "changelog-not-pm"
+    [[ "$p" =~ ^$ROOT-wt/changelog-[A-Za-z0-9._-]+/docs/changelog\.md$ ]] || deny "已攔截：changelog 要在從 main 開的 changelog worktree 改：git -C $ROOT worktree add -b changelog-<部署hash> $ROOT-wt/changelog-<部署hash> main，改 $ROOT-wt/changelog-<部署hash>/docs/changelog.md，commit 後 git -C $ROOT merge --ff-only changelog-<部署hash>，再移除 worktree 與分支；不跑批次／整合（使用者 2026-12-06：「開 WT 改完直接 merge. 不跑其他流程」）。程序見 $ROOT/handoff/RELEASE-NOTES-procedure-pm.md。" "changelog-path" ;;
 esac
 
 # 2 Edit 的 old_string 必須逐字存在

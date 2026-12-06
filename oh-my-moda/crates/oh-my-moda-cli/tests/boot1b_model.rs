@@ -113,6 +113,7 @@ fn base_command(tag: &str, base_url: &str) -> Command {
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
         .env_remove("OMMD_MODEL")
+        .env_remove("ANTHROPIC_MODEL")  // Remove legacy env var
         .env_remove("OMMD_SETTINGS_FILE")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

@@ -18,7 +18,7 @@ while IFS=$'\t' read -r tab label; do
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
   if [ "$agent" = null ] && [ -f "$COORD/.ommd-tab-$label" ]; then
-    st=$(ommd_status "$pane"); [ "$st" = none ] && log patrol "$label $pane ommd 已結束、回到 shell（不自動重啟，交 lead 處理）"; continue
+    st=$(ommd_status "$pane"); [ "$st" = none ] && log patrol "$label $pane ommd 已結束、回到 shell（pump 規則 12b swe-ommd-ensure.sh 會重啟）"; continue
   fi
   if [ "$agent" = null ]; then
     log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue

@@ -1,8 +1,8 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
-use crate::subagent::{AgentType, IsolationMode, ForwardTarget, SubagentManager};
+use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
 use uuid::Uuid;
@@ -81,6 +81,12 @@ impl Agent {
         agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
         // Register Agent tool for launching new agents
         agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
+        // Register basic tools
+        agent.register_tool(ReadTool::new());
+        agent.register_tool(WriteTool::new());
+        agent.register_tool(EditTool::new());
+        agent.register_tool(BashTool::new());
+        agent.register_tool(FsTool::new());
         agent.load_claude_md();
         agent
     }
@@ -183,7 +189,7 @@ impl Agent {
                             .open(path)?;
                         file.write_all(agent_output.as_bytes())?;
                     }
-                    ForwardTarget::Subagent(target_id) => {
+                    ForwardTarget::Subagent(_target_id) => {
                         // For subagent, use forward_text
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
@@ -547,7 +553,7 @@ mod tests {
         let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
         let model = Arc::new(CapturingModel { prompts: prompts.clone() });
         let settings = Arc::new(Settings::default());
-        let mut agent = Agent::new(model, settings);
+        let agent = Agent::new(model, settings);
 
         let result = agent.run("Hello".to_string(), None).await;
         assert!(result.is_ok());
