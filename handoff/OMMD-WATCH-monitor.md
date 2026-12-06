@@ -33,6 +33,8 @@
 2. 換版後第一輪仍是同一錯誤 → 再送 triage 一次：「OMMD-WATCH：<錯誤> 換版到 <hash> 後仍在」。
 3. **只寫 ommd-watch.md 不算回報**：每次「建議歸屬：triage／pm」都必須同時有一次 `herdr agent prompt`，並在你的回覆貼出它回傳的 JSON（`"type":"agent_prompted"`）。沒有 JSON＝沒送。
 
+**左邊 pane 只能跑 ommd（使用者 2026-12-07：「左邊固定要開 ommd 相關的操作」）：** 不得對左邊 pane 送 Ctrl+C 後改跑 moda／claude，也不得 `herdr agent start` 到該 pane（2026-12-07 06:30 你因 ommd 回 HTTP 400 改跑 moda，swe-ommd 因此沒有在驗證 ommd；herdr-prompt-guard 現已擋下）。ommd 出錯 → 記錄錯誤原文並回報 triage（wD:pF8）；要重啟 ommd 用 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-ensure.sh`（回到 shell 時以原 session 重啟）或有新版時 `swe-ommd-reload.sh`。
+
 **閒置處理（使用者 2026-12-06：「swe-ommd 右邊的 pane，如果看左邊 ommd 跑太久沒動，可以考慮，派發一個工作，或是看有無最新版本更新後再跑看看」）：**
 左邊 ommd 停在 `>` 提示、畫面 ≥10 分鐘沒有新內容（或推進器通知「試跑已停」）時，你負責讓它繼續試跑。swe-ommd 只是試跑，成果不進系統（AGENTS.md Status 節）。
 1. 先記錄本次試跑結果到 docs/bootstrap/ommd-watch.md（做到哪、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/<task> log --oneline main..HEAD`、卡住點）。
