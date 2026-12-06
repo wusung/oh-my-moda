@@ -2,11 +2,8 @@
 
 監控對象：swe-ommd tab（`wD:tCZ`）內的 ommd pane `wD:pDM`；任務 SA-197（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-197-swe-ommd`，分支 `SA-197-swe-ommd`）。
 監控者：Claude Code（wD:pN 所在 session）。規則見 `handoff/OMMD-WATCH-monitor.md`。
-
 格式：時間｜TaskID｜類別｜現象｜證據｜建議歸屬
-
 ## 2026-12-05
-
 - 2026-12-05 23:11｜SA-197｜權限訊息矛盾（疑 ommd 缺陷）｜`--permission-prompts auto` 啟動後，每個工具呼叫都印 `Permission auto-approved (--permission-prompts auto): ...：Manual 模式：需逐次核准`——同一行既說 auto-approved，又標「Manual 模式：需逐次核准」，語意矛盾；且啟動時已明確警告 auto 模式全自動、無 sandbox。｜證據：`herdr pane read wD:pDM` 輸出多行同型訊息（cat/sed/grep 皆然）｜建議歸屬：lead（ommd 顯示/權限模式訊息）
 - 2026-12-05 23:11｜SA-197｜啟動警告（非缺陷，備查）｜ommd 啟動時警告 user 層 settings.json 兩條 permission rule 語法無法解析（`Bash(git commit -m ' *)'`、`Bash(git -C .../airisclaw commit -m ' *)'` 含未閉合引號），規則不生效。ommd 僅警告未中斷，行為正確；問題在使用者設定檔本身。｜建議歸屬：無（使用者自行修 settings.json）
 - 2026-12-05 23:30｜SA-197｜環境異動（已更正：coordinator 換版實測）｜ommd 於 23:2x 被 coordinator Ctrl+C 停止後以同一 session 重啟（訊息「已換上新版 ommd（部署 8a95f74）」）；啟動後重新跑 git status／重讀交接單與 REQ-197／main.rs，多花約 6 步。非 ommd 自行當機。｜證據：`herdr pane read wD:pDM`；`handoff/SA-197-swe-ommd-stall-lead.md`（23:31 實測）｜建議歸屬：—
@@ -48,14 +45,9 @@
 2026-12-06 13:02｜SA-209｜omm
 d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:05｜SA-209｜omm
-d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:06｜SA-209｜omm
-d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:07｜SA-209｜omm
-d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:09｜SA-209｜omm
-d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:12｜SA-209｜omm
-d 錯誤或異常結束｜ommd: model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec...）｜建議歸屬：lead
 2026-12-06 13:15｜SA-209｜閒置處理｜ommd 已閒置 26 分鐘（試跑 SA-209-swe-ommd），錯誤持續：model endpoint 127.0.0.1 returned HTTP 400: {"type":"error","error":{"type":"invalid_request_error","message":"anthropic_messages: Invalid model name passed in model=moda. Call `/v1/models` to view available models for your key.","provider_spec"...）｜建議歸屬：lead
-$TIME｜SA-201｜試跑派發｜派發 SA-201（大段貼上折疊）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-ommd 已建立並啟動 ommd｜lead
+2026-12-06 13:18｜SA-201｜試跑派發｜派發 SA-201（大段貼上折疊）試跑任務｜工作樹 /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-ommd 已建立並啟動 ommd｜lead
