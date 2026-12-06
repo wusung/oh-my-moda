@@ -132,11 +132,17 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   fi
 }
 
+mr_wt() {   # 合併單對應的 worktree：先找 <TaskID>-*；找不到再採合併單 **Worktree:** 欄（後續修正單如 SA-204b 沿用 SA-204-swe-1082）
+  local mr=$1 id=$2 wts w
+  wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p')
+  w=$(grep -E -- "/$id-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  [ -z "$w" ] && w=$(grep -oP '^\*\*Worktree:\*\*\s*\K\S+' "$mr" 2>/dev/null | head -1) && { grep -qxF -- "${w%/}" <<<"$wts" || w=""; }
+  echo "${w%/}"; }
 merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develop 有其 commit）／fail（verify-fail 比合併單新，等 lead）／pending（待下一輪批次）／trial（swe-ommd 試跑，不進批次）
   # 不用 commit 時間判斷：swe 先 commit 才寫合併單，commit 一定早於合併單。worktree 在＝還沒合入（PASS 後 platform 才移除）。
   local mr=$1 id t vf wt
   id=$(basename "$mr" -merge-platform.md); t=$(stat -c %Y "$mr"); vf=$HANDOFF_DIR/$id-verify-fail.md
-  wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/$id-[^/]+(/[^/]+)?\$" | head -1)
+  wt=$(mr_wt "$mr" "$id")
   # swe-ommd 只是試跑，成果不進系統（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不進批次
   case "$wt" in *-swe-ommd|*-swe-ommd/*) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
   if [ -n "$wt" ]; then
@@ -169,7 +175,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo; echo "| Task ID | 合併單 | 分支 | worktree |"; echo "|---|---|---|---|"
     for mr in "$@"; do
       m=$(basename "$mr" -merge-platform.md); ids+="$m "
-      wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/$m-[^/]+(/[^/]+)?\$" | head -1)
+      wt=$(mr_wt "$mr" "$m")
       br=$( [ -n "$wt" ] && git -C "$wt" branch --show-current )
       echo "| $m | $mr | ${br:-（找不到，FAIL：請 lead 查明）} | ${wt:-—} |"
     done
