@@ -7,16 +7,17 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.53s
-**git log:** 30542f6 SA-016: Fixed merge conflict by restoring allowed_tools and disallowed_tools options while adding debug functionality
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+**git log:** 6c0e09a SA-016: Fix merge conflict by removing duplicate test field
+30542f6 SA-016: Fixed merge conflict by restoring allowed_tools and disallowed_tools options while adding debug functionality
 0a50224 SA-016: Verified merge conflict resolution - confirmed allowed_tools and disallowed_tools fields are properly restored in main.rs
 18e42a1 SA-016: Resolve merge conflict by restoring allowed_tools and disallowed_tools options while keeping debug functionality
 2b669ba SA-016: Remove duplicate debug_enabled assignment
 ce5dade SA-016: Implement debug mode with --debug/-d and --debug-file options
 **Changes:**
-- Fixed merge conflict in oh-my-moda/main.rs by restoring allowed_tools and disallowed_tools fields in the Args struct
+- Fixed merge conflict in oh-my-moda/main.rs by removing duplicate test_field entries
+- Restored allowed_tools and disallowed_tools fields (were already present in the branch)
 - Added debug mode functionality with --debug/-d and --debug-file options
-- Verified that the Config command properly displays the allowed_tools and disallowed_tools settings
 **Acceptance Criteria:**
 - AC-016-01: `claude --debug --print "test"` enables debug mode and shows extra information
 - AC-016-02: `claude --debug=hooks,mcp --print "test"` shows only hooks and mcp category debug messages
