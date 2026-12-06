@@ -106,7 +106,7 @@ fi
 if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
   n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
   dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
-  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ]; then
+  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ] && [ "$(cut -d' ' -f1 "$COORD/.develop-test-fail" 2>/dev/null)" != "$dh" ]; then   # develop 這版 test 沒過：等修正批次
     oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct main..develop -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
     # 批次進行中一律不啟動：PASS 後由 platform 以 batch-done.sh 部署（不重測）

@@ -111,9 +111,14 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
     # 沒有 <TaskID>-<label>.md 派工單（lead 口頭派工或派工單另名，如 swe-1083 的 SA-200）：改由 worktree <TaskID>-<label> 推得 Task ID；
     # 「已交合併單」改以合併單比分支最新 commit 新來判斷（swe 先 commit 才寫合併單）
     wt=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -E -- "/[A-Z]+-[0-9]+[a-z]?-$lbl\$" | head -1)
-    [ -n "$wt" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md，也沒有 *-%s worktree\n' "$HANDOFF_DIR" "$lbl" "$lbl"; return; }
-    id=$(basename "$wt"); id=${id%-"$lbl"}; h="（無派工單，由 worktree $wt 推得）"
-    ht=$(git -C "$wt" log -1 --format=%ct 2>/dev/null || echo 0)
+    if [ -n "$wt" ]; then
+      id=$(basename "$wt"); id=${id%-"$lbl"}; h="（無派工單，由 worktree $wt 推得）"
+      ht=$(git -C "$wt" log -1 --format=%ct 2>/dev/null || echo 0)
+    else   # worktree 已由 platform 清理：由最新一張指向 *-<label> worktree 的合併單推得 Task ID（之後依 develop 是否有其 commit 判 done）
+      local m; m=$(rg -l "oh-my-moda-wt/[A-Z]+-[0-9]+[a-z]?-$lbl\b" "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null | xargs -r ls -t | head -1)
+      [ -n "$m" ] || { printf 'unknown\t?\t找不到交接單 %s/*-%s.md，也沒有 *-%s worktree 或合併單\n' "$HANDOFF_DIR" "$lbl" "$lbl"; return; }
+      id=$(basename "$m" -merge-platform.md); h="（無派工單，由合併單 $m 推得）"; ht=0
+    fi
   fi
   mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
   newer() { [ -f "$1" ] && [ "$(stat -c %Y "$1")" -gt "$(stat -c %Y "$2")" ]; }
@@ -132,6 +137,8 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
       printf 'fix\t%s\tplatform 批次驗證 FAIL：%s。下一步：Read 該檔 → 在 %s 修正 → cd %s/oh-my-moda && cargo check --workspace → commit（訊息含 %s）→ 用 Write 重寫 %s（附本次修正與 check 輸出），下一輪批次會再驗。\n' "$id" "$vf" "$wt" "$wt" "$id" "$mr"
     elif [ "$dirty" -gt 0 ]; then
       printf 'dev\t%s\t%s 有 %s 個未 commit 的改動。下一步：改完後 cd %s/oh-my-moda && cargo check --workspace，通過後 git -C %s commit（訊息含 %s）。\n' "$id" "$wt" "$dirty" "$wt" "$wt" "$id"
+    elif [ "$n" -eq 0 ] && handed; then
+      printf 'wait\t%s\t分支已合入 develop，等 platform 在 develop 上 test／驗收（%s）；這段時間不要改分支。\n' "$id" "$mr"
     elif [ "$n" -eq 0 ]; then
       printf 'dev\t%s\t%s（分支 %s）尚無 commit。下一步：依交接單 %s 改程式碼，cargo check --workspace 通過後 commit（訊息含 %s）。\n' "$id" "$wt" "$br" "$h" "$id"
     elif handed; then
@@ -161,9 +168,10 @@ merge_facts() {   # 合併單狀態：done（任務 worktree 已移除且 develo
   case "$wt" in *-swe-ommd|*-swe-ommd/*) printf 'trial\t%s\tswe-ommd 試跑的合併單，不進批次（成果不進系統）\n' "$id"; return ;; esac
   if [ -n "$wt" ]; then
     # 分支若已是 develop 祖先（0 commits ahead），合併為 no-op：即使 worktree 因驗收保留也視為 done
-    if [ "$(git -C "$wt" rev-list --count develop..HEAD 2>/dev/null || echo 1)" = "0" ]; then
-      printf 'done\t%s\t分支已完全合入 develop（worktree 保留中，等驗收/清理）\n' "$id"
-    elif [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s），等 lead 派 swe 修正後重交合併單\n' "$id" "$vf"
+    # 2026-12-06 起 test 在合入 develop 後才跑：沒過的任務分支已在 develop（0 commits ahead），先看 verify-fail
+    if [ -f "$vf" ] && [ "$(stat -c %Y "$vf")" -gt "$t" ]; then printf 'fail\t%s\t批次驗證 FAIL（%s），等原 swe 在同一分支修正後重交合併單\n' "$id" "$vf"
+    elif [ "$(git -C "$wt" rev-list --count develop..HEAD 2>/dev/null || echo 1)" = "0" ]; then
+      printf 'done\t%s\t分支已完全合入 develop（worktree 保留中，等 develop 上的 test／驗收或清理）\n' "$id"
     else printf 'pending\t%s\t待批次驗證（%s）\n' "$id" "$wt"; fi
   else
     if git -C $ROOT log develop --grep "$id" --format=%h -- "$RS/crates" | grep -q .; then printf 'done\t%s\t已合入 develop、worktree 已移除\n' "$id"
@@ -185,7 +193,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
   { echo "**Task ID:** BATCH-$id"
     echo "**From:** 推進器（pump.sh 規則 10，自動產生）"
     echo "**To:** platform（wD:pZ）"
-    echo "**Background:** 本輪收集到 $# 張合併單，一次合併、一次測試（使用者 2026-12-05：「platform 收集一段時間的版本後做測試，有問題 feedback，沒問題就再接下一輪」）。流程見 AGENTS.md Git Worktree §4。"
+    echo "**Background:** 本輪收集到 $# 張合併單：批次合併＋build → 合入 develop → 在 develop 上 test＋逐項驗收（使用者 2026-12-05：「platform 收集一段時間的版本後做測試，有問題 feedback，沒問題就再接下一輪」）。流程見 AGENTS.md Git Worktree §4。"
     echo; echo "| Task ID | 合併單 | 分支 | worktree |"; echo "|---|---|---|---|"
     for mr in "$@"; do
       m=$(basename "$mr" -merge-platform.md); ids+="$m "
@@ -194,18 +202,22 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
       echo "| $m | $mr | ${br:-（找不到，FAIL：請 lead 查明）} | ${wt:-—} |"
     done
     echo
-    echo "**Steps:**"
+    echo "**Steps:**（使用者 2026-12-06：「platform 批次 合併→build；改為在 develop 合併後，做 test→逐項驗收。沒過才發問題給 swe-N 再改」）"
     echo "1. Bash：\`git -C $ROOT worktree add -b batch-$id $ROOT-wt/batch-$id develop\`，貼輸出。"
-    echo "2. 依上表順序逐一 \`git -C $ROOT-wt/batch-$id merge --no-ff --no-edit <分支>\`。衝突 → \`git -C $ROOT-wt/batch-$id merge --abort\`，該任務記為 FAIL（衝突檔案），跳過，繼續下一個。"
-    echo "3. Bash：\`cd $ROOT-wt/batch-$id/$RS && cargo build --workspace 2>&1 | tail -20 && cargo test --workspace 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
-    echo "4. 有失敗：判斷是哪個任務造成的（看失敗測試所在 crate／檔案與各分支的 git diff --stat），對該任務 Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點）；推進器會退回原 dev-N 修（不用你 prompt）。接著刪掉批次 worktree 與分支（\`git -C $ROOT worktree remove --force $ROOT-wt/batch-$id && git -C $ROOT branch -D batch-$id\`），回到步驟 1，排除 FAIL 的任務重建一次。重建後仍失敗、或無法判斷是哪個任務：整批 FAIL，每個任務都寫 verify-fail，跳到步驟 7。"
-    echo "5. PASS 的任務：在批次 worktree 為每個任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（對照交接單驗收條件逐項 ✅/❌＋真實輸出），commit 到 batch-$id；\`git -C $DEV merge --ff-only batch-$id\`；對每個 PASS 任務 \`git -C $ROOT worktree remove <worktree> && git -C $DEV branch -d <分支>\`；\`git -C $ROOT worktree remove $ROOT-wt/batch-$id\`（batch-$id 分支先留著，步驟 6 要比對）。"
-    echo "6. 部署：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`，貼真實輸出（最後一行 INTEGRATE PASS／FAIL／WAIT）。批次已完整測過，腳本不重測，直接合回 main 並部署。之後 \`git -C $DEV branch -d batch-$id\`。"
-    echo "7. Write 批次報告 $ROOT/docs/batches/$id.md：每個任務一列 PASS／FAIL＋原因、cargo build/test 摘要、develop hash、步驟 6 的結果。"
-    echo "8. 有 PASS 任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：使用方式教學，在 $ROOT/docs/usage.md 為本版功能寫教學（步驟 1、2、3…：要輸入什麼、會看到什麼），依功能主題放在對應段落；範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**：changelog 只由 PM 在 main 寫（使用者 2026-12-06），批次報告的每個 PASS 任務請附一句「使用者看得到的變化」供 PM 採用。"
-    echo "9. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <PASS 數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。部署 PASS 後的 changelog 與【版本更新】由 PM 負責（推進器規則 14 會推 PM），platform 不送 coordinator。"
+    echo "2. 合併：依上表順序逐一 \`git -C $ROOT-wt/batch-$id merge --no-ff --no-edit <分支>\`。衝突 → \`git -C $ROOT-wt/batch-$id merge --abort\`，該任務記為 FAIL（衝突檔案）並 Write $HANDOFF_DIR/<TaskID>-verify-fail.md，跳過，繼續下一個。"
+    echo "3. build（批次只 build，不跑 test）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo build --workspace 2>&1 | tail -20\`，貼真實輸出。失敗 → 判斷是哪個任務造成的，Write 該任務的 verify-fail，\`git -C $ROOT worktree remove --force $ROOT-wt/batch-$id && git -C $ROOT branch -D batch-$id\`，回到步驟 1 排除它重建；無法歸因 → 整批 FAIL（每個任務寫 verify-fail），跳到步驟 8。"
+    echo "4. 合入 develop：\`git -C $DEV merge --ff-only batch-$id\`，貼輸出。**此時不要移除任務 worktree／分支**（test 沒過要退回原 swe 在同一分支修）。"
+    echo "5. 在 develop 上 test→逐項驗收（批次 worktree 此時與 develop 同一個 commit）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo test --workspace 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
+    echo "6. 結果："
+    echo "   - 沒過的任務：判斷原因（失敗測試所在 crate／檔案、各分支 git diff --stat），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點）。推進器會退回原 swe-N 在**同一分支**修，修完重交合併單、下一輪批次再驗（不用你 prompt）。無法歸因的失敗：Write $HANDOFF_DIR/DEVELOP-TEST-fail-<develop hash>-lead.md 交 lead。"
+    echo "   - 通過的任務：在批次 worktree 為每個任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（逐項 ✅/❌＋真實輸出），commit 到 batch-$id，再 \`git -C $DEV merge --ff-only batch-$id\`；然後 \`git -C $ROOT worktree remove <worktree> && git -C $DEV branch -d <分支>\`。"
+    echo "   - 沒過的任務的 worktree／分支保留。最後 \`git -C $ROOT worktree remove $ROOT-wt/batch-$id\`（batch-$id 分支先留著）。"
+    echo "7. 部署：全部通過 → Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`（develop 已測過，直接合回 main 並部署；最後一行 INTEGRATE PASS／FAIL／WAIT）。有任何 test／驗收沒過 → Bash \`bash $ROOT/scripts/batch-done.sh $id --test-fail\`（記錄 develop 這版沒過，不整合、不部署，等修正的批次）。貼真實輸出；之後 \`git -C $DEV branch -d batch-$id\`。"
+    echo "8. Write 批次報告 $ROOT/docs/batches/$id.md：每個任務一列（合併／build／test／驗收各自 PASS／FAIL＋原因）、cargo build/test 摘要、develop hash、步驟 7 的結果。"
+    echo "9. 有通過的任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：在 $ROOT/docs/usage.md 寫使用方式教學（步驟 1、2、3…：要輸入什麼、會看到什麼），範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**（只由 PM 寫）；批次報告每個通過的任務附一句「使用者看得到的變化」。"
+    echo "10. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <通過數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。platform 不送 coordinator。"
     echo
-    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 6 的 batch-done.sh 執行。"
+    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。"
   } > "$f"
   log pump "batch $id 開立：$ids"
   echo "$f"

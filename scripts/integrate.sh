@@ -35,6 +35,8 @@ fail() { # reason [handoff 檔名]
 }
 
 [ "$(git -C $ROOT rev-list --count --no-merges main.."$D" -- "$RS/crates")" -gt 0 ] || { echo "INTEGRATE SKIP develop 沒有新的程式碼"; exit 0; }
+read -r fD fID _ < <(cat "$COORD/.develop-test-fail" 2>/dev/null || echo "- -")
+[ "$fD" = "$D" ] && { echo "INTEGRATE SKIP develop @ $D 在 $fID 的 test／驗收沒過，等修正的批次"; exit 0; }
 # 只從改到程式碼的 commit 的標題取 Task ID：文件 commit 會提到 FAIL 退回的任務（BATCH-20261205-2103 誤列 SA-174），內文會引用其他任務（BATCH-20261205-2123 誤列 SA-046）
 ids=$(git -C $ROOT log main.."$D" --no-merges --format='%s' -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u \
       | while read -r i; do rg -q "^\|\s*$i\s*\|" "$BACKLOG" && echo "$i"; done | tr '\n' ' '); ids=${ids% }
