@@ -32,7 +32,7 @@
 - 要推翻使用者先前裁示的管理意圖。
 
 ## 2 收件與派工
-- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（2026-12-06 起由 PM 在部署 PASS 並寫好 changelog 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
+- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（platform 批次部署 PASS 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
   - 交接單不放「通知 coordinator」這一步。
   - 要知道結果就核對事實：git、檔案、`docs/coordination/patrol.log`、交接單的 Reply 區。
   - 起因：2026-12-04 lead 把完工通知重送到 wD:p12 共 37 次。
@@ -65,7 +65,6 @@
   - `patrol.sh`：安全網，每 600 秒。含權限模式守衛備援（即時處理在 `event-watch.sh herdr`：agent 轉 idle／done 即呼叫 `bypass-guard.sh`）：moda 角色（lead、pm、sa、platform、swe-N、qa）idle 時狀態列不是 `bypass permissions on`，就用 `restart-tabs.sh` 重啟恢復；中斷前有模型錯誤會提示繼續原任務；同一 tab 30 分鐘內只重啟一次（使用者 2026-12-05）。
   - 觸發紀錄：patrol.log 中的 `[event]` 行。
   - pump 規則 12／`swe-ommd-reload.sh`：部署新版後 swe-ommd 直接換版（工作中 Ctrl+C，不等完工）、以 `docs/coordination/.swe-ommd-session` 的 session id 還原並提示繼續；進度看 patrol.log 的 `[swe-ommd]` 行。
-  - pump 規則 14：部署 hash 不在 main 的 docs/changelog.md → 推 PM 執行 handoff/RELEASE-NOTES-procedure-pm.md（寫 changelog→main commit→送【版本更新】）；changelog 只准 PM 在 changelog-* worktree 改、--ff-only 合入 main，不跑批次／整合（edit-guard、git-guard；使用者 2026-12-06）。
   - pump 規則 13：主 tree 有超過 30 分鐘未處理的未追蹤／未提交檔（handoff/*.md 除外）→ 推 lead 直接處理（gitignore／commit／移走），冷卻 1 小時（使用者 2026-12-05：「這個 lead 直接處理就好。太多沒 trace 的」）。
   - pump 規則 11：每 300 秒（`HANDOFF_COMMIT_EVERY`）自動 commit `handoff/*.md`（只提交這些路徑）。
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。

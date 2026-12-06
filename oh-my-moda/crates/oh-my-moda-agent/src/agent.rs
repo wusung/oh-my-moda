@@ -297,7 +297,12 @@ impl Agent {
         let system_prompt = if system_parts.is_empty() {
             None
         } else {
-            Some(system_parts.join("\n\n"))
+            let joined = system_parts.join("\n\n");
+            if joined.trim().is_empty() {
+                None
+            } else {
+                Some(joined)
+            }
         };
 
         // Create AgenticLoop with system prompt

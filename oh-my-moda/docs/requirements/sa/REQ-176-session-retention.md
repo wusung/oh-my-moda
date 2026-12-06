@@ -55,7 +55,6 @@ ommd 現況（2026-12-05 實測）：
 - FR-176-09（範圍界線）：本 REQ 不涵蓋（a）背景 session／worktree 清理（不同儲存面，另案）；（b）`secure erase`（不保證磁碟層覆寫，沿用 unlink；PM 2026-12-05 OQ-3 裁決：unlink 即可）；（c）Desktop 專屬 `desktopSessionCleanupPeriodDays`（ommd 無此面）；（d）訊息層 redaction（與保留期無關）。
 - FR-176-10（settings 一致性）：`cleanupPeriodDays` 為 Any file 鍵（CC Scope: Any file），不升格為 managed-only；managed 可設以宣告組織保留政策。值為整數微 schema 驗證；經 `section!` 載入路徑（而非靜默丟棄）。
 - FR-176-11（向後相容）：未設鍵的使用者獲得預設 30 天保留（行為變更，見 OQ-2；README／CHANGELOG 需註明）；`--no-session-persistence` 行為不變；`OMD_SESSIONS_DIR` 行為不變。
-- FR-176-12（plan 檔清理，REQ-203 OQ-5 裁決 2026-12-06）：`plansDirectory`（預設 `~/.moda/plans`；settings `permissions.plansDirectory` 可覆寫，使用者自訂路徑亦適用——ommd 建立的檔案不因路徑自訂而豁免）下、檔名符合 `<session-id>-<seq>.md` 的 plan 檔，mtime 年齡超過保留期（同 `cleanupPeriodDays`）者一併刪除；無對應 session record 者同樣適用。刪除順序與失敗語意同 FR-176-05／FR-176-06。
 
 # 非功能需求
 - NFR-176-01：sweep 對 10,000 個 record 應於 < 1s 完成（先 mtime 粗篩＋僅讀候選檔）；不阻塞事件迴圈（背景執行或單次短臨界區）。
@@ -76,7 +75,6 @@ ommd 現況（2026-12-05 實測）：
 - AC-176-10：未設鍵（全新 HOME）→ 預設 30 天行為；35 天前的 session 被刪、29 天前的保留。
 - AC-176-11：`--no-session-persistence` 啟動仍執行 sweep（刪舊檔）。
 - AC-176-12：`/resume` picker 不列出已被 sweep 刪除的 session。
-AC-176-13：設 cleanupPeriodDays: 1；放入一個 mtime 40 天前的 plan 檔（<session-id>-<seq>.md）＋同目錄較新 plan 檔 → 啟動 ommd → 舊 plan 檔被刪除，新 plan 檔保留；唯讀 plansDirectory 不影響啟動。
 
 # 開放問題（2026-12-05 PM 裁決，見手頭 PM 裁決訊息；SA-176 登錄 backlog commit 1818fd5）
 - OQ-1【已裁決】：**fail-closed**——settings 載入期驗證失敗即進程退出，錯誤訊息含 `cleanupPeriodDays` 與實際值（FR-176-01 已落地）。
@@ -104,4 +102,3 @@ AC-176-13：設 cleanupPeriodDays: 1；放入一個 mtime 40 天前的 plan 檔�
 # 變更紀錄
 - 2026-12-05：初版（SA 巡檢新增；來源：CC settings reference「cleanupPeriodDays」條目（2026-12-05 讀取）；ommd 現況：`SessionStore`（`crates/oh-my-moda-cli/src/session.rs`）無任何刪除路徑，`--no-session-persistence` 僅停止寫入，`OMD_SESSIONS_DIR` 可覆寫目錄）。
 - 2026-12-05：落地 PM 裁決（backlog commit 1818fd5；PM 2026-12-05 訊息）：OQ-1～OQ-5 全數裁決（fail-closed、維持預設 30 天、unlink 即可、最終一致性接受、created_unix 備援接受）；里程碑 M3（PM 裁決，不插 M2）。
-- 2026-12-06：新增 FR-176-12（plan 檔清理）：依 REQ-203 OQ-5 裁決（Lead，2026-12-06），`plansDirectory` 下 `<session-id>-<seq>.md` 納入同一保留期 sweep；明文化命名格式與自訂 plansDirectory 亦適用。

@@ -6,7 +6,7 @@
 # 規則（AGENTS.md Git Worktree §7）：
 #   1 任何位置：reset --hard、clean、stash、checkout/restore 整個目錄、碰遠端（fetch/pull/push、origin/）、
 #     改 main/develop 參照（branch -f、update-ref、refs/heads/main|develop）
-#   2 主 working tree：switch、checkout 切分支、rebase、reset、commit --amend、merge（--abort 與 PM 的 changelog-* 分支 --ff-only 除外）
+#   2 主 working tree：switch、checkout 切分支、rebase、reset、commit --amend
 #   3 develop worktree：只允許 merge --ff-only、branch -d 與唯讀指令
 # 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
 set -u
@@ -69,13 +69,6 @@ while IFS= read -r seg; do
       case "$sub" in switch|rebase|reset) deny "主 working tree 禁止 git $sub" ;; esac
       [ "$sub" = checkout ] && ! grep -qE '^\s+--\s+\S' <<<"$rest" && deny "主 working tree 禁止 git checkout 切分支（只能 git checkout -- <指定檔案>）"
       [ "$sub" = commit ] && grep -qE -- '--amend\b' <<<"$rest" && deny "主 working tree 禁止 commit --amend"
-      # main 只由 integrate.sh 更新（2026-12-06 platform 兩次在主 tree merge D-023-swe-1079 卡在衝突）；
-      # 例外：merge --abort；PM 的 changelog 分支以 --ff-only 合入（使用者 2026-12-06：「開 WT 改完直接 merge」）
-      if [ "$sub" = merge ] && ! grep -qE -- '--abort\b' <<<"$rest"; then
-        lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
-        { [ "$lbl" = pm ] && grep -qE -- '--ff-only\b' <<<"$rest" && grep -qE '(^|\s)changelog-[A-Za-z0-9._-]+(\s|$)' <<<"$rest"; } \
-          || deny "主 working tree 禁止 git merge（main 只由 integrate.sh 更新；批次合併請在 $ROOT-wt/batch-<id> 執行 git -C $ROOT-wt/batch-<id> merge …）。若已在主 tree 合併到一半：git -C $ROOT merge --abort"
-      fi
       ;;
     develop)
       case "$sub" in
