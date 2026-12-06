@@ -3,12 +3,14 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1121.md
 **cargo check** 最後 5 行真實輸出:
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.38s
-**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline develop..HEAD:**
+ 9 | markdown = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+ help: consider removing the dependency on `markdown`
+ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
+4c1ee91 Merge develop into SA-200-swe-1121, resolving conflicts by taking our version for conflicting files
+ff73b39 WIP: Before merging develop
 bc43b78 SA-200-swe-1121: 修復 process_tool_call 中的重複 permission_result 變數（簡化為單一赋值）
 9edb19e Merge develop into SA-200-swe-1121
 3f027e6 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突 SA-200: 改善工具呼叫顯示格式，實現單行標頭和結果摘要 SA-200: 修復 process_tool_call 缺失參數 (tool_call_id 和 hook_cwd) SA-200: 實現 REQ-200 工具呼叫標頭渲染、結果格式化、帶經過時間的 spinner SA-200: 修復 auto/accept/dontAsk 模式下權限提示抑制 SA-200: 確保所有新增/更改的字串為英文 SA-200: 保持 -p/--print 輸出不受影響
@@ -35,6 +37,10 @@ ed0a081 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突
    - 改進工具呼叫和結果的終端呈現格式
 6. oh-my-moda/crates/oh-my-moda-cli/src/main.rs
    - 修正 cli_session_store 的使用方式，適應 find_by_pr 返回 Vec<SessionRecord> 而非 Result
+   - 更新 SessionStore::normalize_pr 的回傳型別從 Option<String> 到 Result<String, String>，並更新所有呼叫點
+   - 更新 handle_from_pr 和 async_main 中的錯誤處理以適應新的回傳型別
+   - 修正工具列別名展開邏輯，簡化程式碼
+   - **大量刪除：** 移除重複的錯誤處理程式碼，簡化主函式邏輯（確屬本任務要刪）
 **驗收條件（從交接單複製）:**
 1. 工具呼叫時顯示單行標頭 `● <工具名>(<摘要>)`，摘要截斷至 ≤80 字元
 2. 工具結果顯示前 3 行，如果有更多行則顯示 `… +N lines`
