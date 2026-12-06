@@ -11,3 +11,11 @@
 **Notes:** 不要載入任何 skill；不送 coordinator。
 
 ## Reply
+**決議：** 失敗的測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 屬於 SA-001（builtin tools）。
+
+**理由：**
+1. 失敗的測試驗證當無系統提示時，代理會生成預設系統提示包含可用工具清單
+2. SA-001 負責實作內建工具（Read/Write/Edit/Bash/Glob/Grep/WebFetch），確保它們可用且被代理理解
+3. 代理需要知道可用工具才能正確使用內建工具功能，此為 SA-001 的基礎能力
+4. SA-008 負責記憶體/AGENTS.md 功能，與系統提示生成無直接關聯
+5. 平台的過度介入修改了代理的系統提示生成邏輯和測試期望，違反了 AGENTS.md 平台不修改程式碼的規則
