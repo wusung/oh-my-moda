@@ -8,6 +8,7 @@
 - ommd 缺陷（swe-ommd 監控 pane 回報、`swe-ommd-ensure.sh` 重啟失敗）、主 tree 未提交程式碼、develop 被非批次變動、MERGE-UNKNOWN、push 失敗
 **不做：** REQ／需求裁決（SA、PM）、派 backlog Pending 任務與架構方向（lead）、QA 抽審（lead）、自己改程式碼（§8.3 越權）、改 changelog。
 **Steps:**
+0. **出版阻斷優先**（使用者 2026-12-07：「遇到這個卡出版的問題，優先處理」）：最新 `INTEGRATE-fail-*`、最新 `DEVELOP-TEST-fail-*-triage`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 會讓 develop 無法部署，一律先於其他單處理：手上的非阻斷工作先停（記下進度，之後再回來），15 分鐘內派出修正（交接單絕對路徑寫進 Reply）。修正分支只修讓測試／部署恢復的最小範圍；必要時先 revert 造成失敗的任務 commit（派 swe 開 revert 分支，經批次合入）讓出版恢復，原任務改走 verify-fail 重做。未回覆超過 15 分鐘時推進器（規則 3d）會中斷你目前的工作改推此單。
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數（每次新交接單只需第一次）。
 2. Read 指定的單與證據（失敗測試名稱、`git -C /home/ubuntu/Workspace/oh-my-moda log --oneline -5 develop -- <檔>` 找出改動來源），判定根因與歸屬任務。
 3. 需要修 → **triage 必須自己派出修正，不得以「請 PM 登錄、lead 排程」結案**（2026-12-06 INTEGRATE-fail-05bfd4b、DEVELOP-TEST-fail-05bfd4b 兩單只請 PM 登錄、無人修，develop 5 小時無法部署）。同時請 PM 登錄 defect（只是同步登錄，不等 PM）（Source=defect，`herdr agent prompt wD:pW "請登錄 defect：<ID 建議>、<一句問題>、優先度最高（擋部署），依據 <單的絕對路徑>"`）；若已有任務擁有該檔，寫 `handoff/<TaskID>-verify-fail.md`（`**分類：** 實作缺陷`，推進器自動開 dev-N 在原分支修），否則依 AGENTS.md Lead 派工寫法從 develop 開 worktree＋swe-N（swe 上限 4，名額不足排隊）。
