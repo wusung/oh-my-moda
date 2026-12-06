@@ -200,7 +200,8 @@ if [ -n "$bt" ]; then
   btp=$(jq -r --arg t "$bt" '.result.panes[]|select(.tab_id==$t)|.pane_id' <<<"$panes" | head -1)
   st=$(stat -c %Y "$COORD/.qa-started" 2>/dev/null || echo 0)
   rt=$(git -C $ROOT log -1 --format=%ct main -- docs/bootstrap/ ':!docs/bootstrap/ommd-watch.md' 2>/dev/null || echo 0)   # ommd-watch.md 是 swe-ommd 監控 pane 的紀錄，不算 qa 報告
-  if [ -s "$COORD/.qa-accept-ids" ] && [ "$(stat -c %Y "$COORD/.qa-accept-ids")" -ge "$st" ]; then
+  # qa-start.sh 在寫 .qa-accept-ids 之後幾秒才 touch .qa-started：容許 120 秒誤差（2026-12-06 09:07 SA-059 差 6 秒，qa tab 閒置 10 小時沒關、規則 6 因此不再派驗收）
+  if [ -s "$COORD/.qa-accept-ids" ] && [ "$(stat -c %Y "$COORD/.qa-accept-ids")" -ge $(( st - 120 )) ]; then
     # 驗收實測（規則 6 派的）：指派的 Task ID 都有驗收檔 commit 到 main 才關 tab；閒置但還有缺 → 推 qa 繼續
     left=$(while read -r i; do accepted "$i" || printf '%s ' "$i"; done < "$COORD/.qa-accept-ids")
     if [ -z "$left" ] && is_idle "$btp"; then
