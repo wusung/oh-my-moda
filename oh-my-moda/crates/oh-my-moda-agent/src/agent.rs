@@ -310,7 +310,17 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            None
+            // Generate default system prompt with available tools when no other system prompt is provided
+            let mut tool_descriptions = Vec::new();
+            for (name, tool) in &self.tools {
+                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            }
+            if tool_descriptions.is_empty() {
+                None
+            } else {
+                eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());
+                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
+            }
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -594,7 +604,7 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect one captured prompt (which is a JSON array of two messages: system and user)
+// Expect one captured prompt (which is a JSON array of two messages: system and user)
         assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
@@ -607,9 +617,7 @@ mod tests {
         assert_eq!(msgs[1]["role"], "user");
         assert_eq!(msgs[1]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let mut all_msgs = Vec::new();
-        all_msgs.extend(msgs.iter().cloned());
-        let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
+        let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
 }
