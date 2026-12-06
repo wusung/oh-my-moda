@@ -672,8 +672,19 @@ fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Setting
     } else if let Some(tools) = &settings.tools {
         tools.clone()
     } else {
-        // Default: bash and mcp (non-overlapping built-ins preserved by default)
-        vec!["bash".to_string(), "mcp".to_string()]
+        // Default for ommd: bash-only plus non-overlapping built-ins
+        // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool), mcp (McpTool),
+        // and subagent management tools (create_subagent, get_subagent, list_subagents, terminate_subagent)
+        vec![
+            "bash".to_string(),
+            "create_subagent".to_string(),
+            "get_subagent".to_string(),
+            "list_subagents".to_string(),
+            "terminate_subagent".to_string(),
+            "agent".to_string(),
+            "memory".to_string(),
+            "mcp".to_string(),
+        ]
     }
 }
 

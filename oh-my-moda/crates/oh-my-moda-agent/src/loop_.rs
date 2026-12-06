@@ -822,7 +822,6 @@ impl AgenticLoop {
                 spinner.stop().await;
             }
             let (result, is_error) = invoke_result;
-
             // Add tool result as a tool message
             let result_string = result.to_string();
             if render_tool_events {
