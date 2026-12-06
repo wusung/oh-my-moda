@@ -16,7 +16,7 @@ deny() {
 }
 
 # 3. 關閉未完工的 swe tab：agent 狀態 done ≠ 任務完工。以推進器同一套事實核對（lib-roles.sh swe_facts）判斷，
-#    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 develop。
+#    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 main。
 #    舊版以「交接單內容提到 worktree 名稱」判斷，交接單幾乎都寫到 develop，把共用 develop worktree 誤判為 swe 持有（swe-1067、swe-1075 誤擋）。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
 while read -r tab; do
@@ -27,7 +27,7 @@ while read -r tab; do
   case "$st" in
     done) ;;
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
-    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 develop。請用 herdr agent prompt 催它完成這一步再關。" ;;
+    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
   esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 

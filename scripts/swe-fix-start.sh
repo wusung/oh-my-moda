@@ -10,7 +10,7 @@ id=${1:?用法：swe-fix-start.sh <TaskID>}
 exec 7>"$COORD/.swe-fix.lock"; flock -w 60 7 || { echo "SWE-FIX SKIP 另一個 swe-fix-start 執行中"; exit 0; }
 mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
-# 暫停（2026-12-07 SA-203：根因在 develop 本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
+# 暫停（2026-12-07 SA-203：根因在主幹本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
 wt=$(mr_wt "$mr" "$id"); [ -n "$wt" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 br=$(git -C "$wt" branch --show-current)
@@ -28,7 +28,7 @@ cat > "$H" <<EOF
 **Task ID:** $id（合併後測試沒過，修正）
 **From:** 推進器（swe-fix-start.sh，自動）
 **To:** $L
-**Background:** platform 批次已把 $id 合入 develop，但在 develop 上的 test／驗收沒過：$vf。原 dev-N 交接後已關 tab，由你接手修正。
+**Background:** platform 批次驗證 $id 沒過（合入 main 前擋下）：$vf。原 dev-N 交接後已關 tab，由你接手修正。
 **分支／worktree（沿用，不另開）：** $br ／ $wt
 **需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
 **範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
@@ -36,7 +36,7 @@ cat > "$H" <<EOF
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. Read $vf，找出失敗項目與建議修正點；Read 原合併單 $mr 的驗收條件。
 3. 在 $wt 修正（Edit 前先 Read）；\`cd $cwd && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
-4. 用 Write 重寫 $mr（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline develop..HEAD\`、驗收條件）。
+4. 用 Write 重寫 $mr（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline main..HEAD\`、驗收條件）。
 5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
 **Notes:** 不要載入任何 skill；不送 coordinator。
 EOF

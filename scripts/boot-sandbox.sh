@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 自舉測試用沙盒：從本機 main 複製一份獨立的 repo（獨立 .git、移除 remote），
-# 讓 ommd 在裡面改檔、跑 cargo、commit，不會碰到主 working tree、develop 或其他 worktree。
+# 讓 ommd 在裡面改檔、跑 cargo、commit，不會碰到主 working tree、release 或其他 worktree。
 # 用法：boot-sandbox.sh            → 先清舊沙盒（訊息印到 stderr），再建立新沙盒，最後一行印出路徑
 #       boot-sandbox.sh --clean    → 只清舊沙盒
 # 清理規則（使用者 2026-12-06：「回歸和沙盒清理一起做」；當時 18 個沙盒共 17G、從未清過）：

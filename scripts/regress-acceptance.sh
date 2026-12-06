@@ -44,6 +44,24 @@ done
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）"; } > "$REP"
+# 正式版（使用者 2026-12-07：qa 通過才算正式；版本標記用 semver pre-release）：部署的是候選版 vX.Y.Z-rc.N，
+#   且本次回歸沒有「新出現」的失敗（既有的環境性失敗不算）→ 在同一 commit 打 vX.Y.Z（annotated），計畫檔歸檔，背景 push。
+SV=$(jq -r '.semver // ""' "$DJ")
+if [ -z "${REGRESS_DRY:-}" ] && [ -z "$newfail" ] && [[ "$SV" =~ ^([0-9]+\.[0-9]+\.[0-9]+)-rc\.[0-9]+$ ]]; then
+  FV=${BASH_REMATCH[1]}
+  if ! git -C $ROOT rev-parse -q --verify "refs/tags/v$FV" >/dev/null; then
+    git -C $ROOT tag -a "v$FV" -m "ommd v$FV 正式版（qa 回歸整版通過；候選版 v$SV；報告 $REL）" "$H" && log regress "正式版 v$FV ← v$SV（$H）"
+    printf '\n- qa 回歸整版通過（%s）：正式版 v%s → %s\n' "$(date '+%F %T')" "$FV" "$REL" >> "$ROOT/docs/releases/v$SV.md" 2>/dev/null
+    PL=$ROOT/docs/releases/next.md; PF=()
+    if [ -f "$PL" ] && git -C $ROOT ls-files --error-unmatch "$PL" >/dev/null 2>&1; then
+      pv=$(grep -oP '^\*\*版號：\*\*\s*v?\K[0-9]+\.[0-9]+\.[0-9]+' "$PL" | head -1)
+      { [ -z "$pv" ] || [ "$pv" = "$FV" ]; } && git -C $ROOT mv "$PL" "$ROOT/docs/releases/v$FV-plan.md" && PF=(docs/releases/next.md "docs/releases/v$FV-plan.md")
+    fi
+    git -C $ROOT commit -q -m "release: 正式版 v$FV（qa 回歸整版通過，候選版 v$SV）" -- "docs/releases/v$SV.md" "${PF[@]}" >/dev/null 2>&1 || true
+    setsid bash "$ROOT/scripts/push-remote.sh" >"$COORD/push-last.log" 2>&1 < /dev/null &
+    command herdr agent prompt "${RESIDENT[lead]}" "正式版 v$FV：候選版 v$SV 的 qa 回歸整版通過（$ROOT/$REL），已打 tag v$FV（對外版本）。$NS" >/dev/null 2>&1
+  fi
+fi
 [ -n "${REGRESS_DRY:-}" ] || { git -C $ROOT add "$REL" && git -C $ROOT commit -q -m "驗收回歸 $H: $([ $nfail -eq 0 ] && echo PASS || echo "FAIL $nfail")" -- "$REL" >/dev/null 2>&1 \
   || log regress "報告 commit 失敗（$REL）"; }
 if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then

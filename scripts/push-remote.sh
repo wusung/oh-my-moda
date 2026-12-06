@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 部署 PASS 後把 main 與 deploy-* tag 推上 GitHub（使用者 2026-12-06：「現在 push remote 的時間點」→ 同意「部署 PASS 後由腳本 push」）。
-# 由 integrate.sh 在 DEPLOY PASS 後呼叫；也可手動補推：bash /home/ubuntu/Workspace/oh-my-moda/scripts/push-remote.sh
+# 由 release.sh（出版 PASS）與 regress-acceptance.sh（打正式版 tag）呼叫；也可手動補推：bash /home/ubuntu/Workspace/oh-my-moda/scripts/push-remote.sh
 # 規則：
-#   - 只推 main 與 deploy-*、v*（SEMVER）tag；develop／batch／任務分支留在本機。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
+#   - 只推 main 與 deploy-*、v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；release／batch／任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。
 # 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>

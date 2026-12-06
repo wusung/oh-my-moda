@@ -33,26 +33,24 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
     '{task:$t,state:$s,age_min:$a,detail:$d,pushed:$p}'
 done | emit merges
 
-# 3 出版線：部署、main、develop、批次、整合
+# 3 出版線：部署、main、未出版、批次、出版（2026-12-07 develop 退役：main 主幹＋release 分支）
 dep=$HOME/.local/state/oh-my-moda/deployed.json
-ahead=$(git -C $ROOT rev-list --count main..develop)
-files=$(git -C $ROOT diff --name-only main...develop -- '*.rs' | wc -l)
+lt=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')   # 上一次出版（rc 或正式）
+ahead=$(git -C $ROOT rev-list --count --no-merges "$lt..main" -- oh-my-moda/crates)
+files=$(git -C $ROOT diff --name-only "$lt" main -- '*.rs' | wc -l)
 bo=$(batch_open); bo=${bo:+$(basename "$bo" -platform.md)}
 lastb=$(ls -t $ROOT/docs/batches/*.md 2>/dev/null | head -1); lastb=${lastb:+$(basename "$lastb" .md)}
-ig=$(rg '\[integrate\]' "$LOG" | tail -1)
-igv=$(sed -E 's/.*\[integrate\] ([A-Z]+).*/\1/' <<<"$ig"); igd=${ig:0:200}
-# FAIL 只在仍是目前的 develop 時才算數（使用者 2026-12-06：「過期了就不應該出現了」）：develop 已前進 → 過期，不亮紅燈
-if [ "$igv" = FAIL ]; then
-  fh=$(grep -oP '\[integrate\] FAIL \K[0-9a-f]{7,}' <<<"$ig"); dh=$(git -C $ROOT rev-parse --short develop)
-  [ -n "$fh" ] && [ "$fh" != "$dh" ] && { igv=過期; igd="上次 FAIL 是 develop @ $fh，develop 已前進到 $dh，等下一次整合重跑（${ig:0:19}）"; }
-fi
+ig=$(rg '\[release\] (PASS|FAIL)' "$LOG" | tail -1)
+igv=$(sed -E 's/.*\[release\] ([A-Z]+).*/\1/' <<<"$ig"); igd=${ig:0:200}
+# FAIL 只在 main 的程式碼沒再變動時才算數（使用者 2026-12-06：「過期了就不應該出現了」）
+if [ "$igv" = FAIL ] && [ -n "$(find "$COORD" -maxdepth 1 -name .release-failed -newermt "$(git -C $ROOT log -1 --format=%cI main -- oh-my-moda/crates)" 2>/dev/null)" ]; then :; elif [ "$igv" = FAIL ]; then igv=過期; igd="上次出版失敗後 main 的程式碼已更新，等下一次出版（${ig:0:19}）"; fi
 {
   jq -nc --arg v "$(jq -r 'if (.semver // "") != "" then "v"+.semver else .hash end' $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "部署 "+.hash else "版號未啟用（此版不含 SEMVER 程式），部署 "+.hash end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
-  jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
-  jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
+  jq -nc --arg v "${lt:-無}" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' "$lt" 2>/dev/null | cut -c1-120)" '{key:"上次出版",value:$v,detail:$d}'
+  jq -nc --arg v "$ahead" --arg d "main 上 $lt 之後還沒出版的程式碼 commit；改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
   jq -nc --arg v "${bo:-無}" --arg d "最近完成的批次報告：${lastb:-無}" '{key:"進行中批次",value:$v,detail:$d}'
-  jq -nc --arg v "$igv" --arg d "$igd" '{key:"最近整合",value:$v,detail:$d}'
+  jq -nc --arg v "$igv" --arg d "$igd" '{key:"最近出版",value:$v,detail:$d}'
 } | emit pipeline
 
 # 4 backlog 各狀態數量
@@ -73,8 +71,8 @@ rg '^\|' "$BACKLOG" | jq -Rc 'split("|") | map(gsub("^\\s+|\\s+$"; "")) as $c
   | select(($c[4] // "") | test("^(Pending-Impact|Pending|In Progress|Deployed|Verified|Done|Redo|Deferred|Superseded)$"))
   | {id:$c[1], source:$c[2], item:($c[3][0:120]), status:$c[4], priority:($c[5] // "")}' | emit backlog_items
 
-# 7 develop 領先 main 的 commit（最多 40 筆）
-git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:%M' main..develop | head -40 \
+# 7 main 上還沒出版的程式碼 commit（最多 40 筆）
+git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:%M' "$lt..main" -- oh-my-moda/crates | head -40 \
   | jq -Rc 'split("\t") | {hash:.[0], time:.[1], subject:(.[2][0:140])}' | emit dev_commits
 
 # 8 進行中批次所含的任務（批次交接單列出的合併單）

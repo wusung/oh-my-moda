@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 常駐的 ommd swe（tab 固定 swe-ommd）：開 tab，或在既有 tab 換到新任務的 worktree 重啟 ommd。
 # 使用者 2026-12-05：「第1個 swe 用 ommd 跑」→「改為固定一個 swe-ommd，其他2個還是保持」——swe-ommd 常駐、不佔 swe 名額（moda 的 swe-N 上限 4）。
-# 用法（lead 執行；worktree 須已依 AGENTS.md 從 develop 建好）：
+# 用法（lead 執行；worktree 須已依 AGENTS.md 從 main 建好）：
 #   bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree 絕對路徑> <user|auto>
 #   tab 名稱固定為 swe-ommd（使用者 2026-12-05：「把這個tab 取名為 swe-ommd」）；交接單命名 <TaskID>-swe-ommd.md，worktree／分支 <TaskID>-swe-ommd。
 #   第二個參數＝ommd 權限模式，由 lead 決定（auto＝全部自動核准，ommd 無路徑隔離；user＝每次工具呼叫要人按 y，無人值守會卡住）。
@@ -14,9 +14,9 @@ set -uo pipefail
 L=swe-ommd; WT=${1:-}; PERM=${2:-}
 [ -d "$WT" ] && [[ "$PERM" =~ ^(user|auto)$ ]] \
   || { echo "SWE-OMMD SKIP 用法：$0 <worktree 絕對路徑> <user|auto>"; exit 2; }
-# 必須是從 develop 開的任務 worktree（使用者 2026-12-05：「swe-ommd 要開新的 WT 工作，而不是在 main 直接開工」）
+# 必須是從 main 開的任務 worktree（2026-12-07 前為 develop）（使用者 2026-12-05：「swe-ommd 要開新的 WT 工作，而不是在 main 直接開工」）
 WT=$(realpath "$WT")
-case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-ommd（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd develop）"; exit 2 ;; esac
+case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須是 $ROOT-wt/<TaskID>-swe-ommd（先 git -C $ROOT worktree add -b <TaskID>-swe-ommd $ROOT-wt/<TaskID>-swe-ommd main）"; exit 2 ;; esac
 br=$(git -C "$WT" branch --show-current 2>/dev/null)
 [ "$br" = "$(basename "$WT")" ] || { echo "SWE-OMMD SKIP $WT 的分支是「${br:-非 git worktree}」，應為 $(basename "$WT")"; exit 2; }
 cwd=$WT; [ -d "$WT/oh-my-moda" ] && cwd=$WT/oh-my-moda

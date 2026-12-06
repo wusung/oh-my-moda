@@ -17,7 +17,7 @@
 
 **判斷前的事實核對（2026-12-06 補：09:45 曾把已知的 D-009 誤報為「權限卡住」，真正的「沒做完就停下」反而沒報）：**
 1. **權限訊息不等於卡住**：`Permission auto-approved (--permission-prompts auto): Execute bash command: …` 表示指令**已核准並執行**；行尾的「Manual 模式：需逐次核准」是已知缺陷 **D-009**（訊息字串用錯），不是被擋。只有畫面停在 `Allow this action? [y/n]` 才算權限卡住（問題 2）。
-2. **提早結束（未完成即停止）**：ommd 回到 `>` 提示或印出 Suggestions 清單，但對照交接單 Steps 還沒做完，且 `git -C <worktree> status --short`、`git -C <worktree> log --oneline develop..HEAD` 沒有對應改動 → 記為「提早結束」，附：交接單做到第幾步、本輪執行了哪些工具呼叫、git 證據。這是 ommd 缺陷，回報 lead。
+2. **提早結束（未完成即停止）**：ommd 回到 `>` 提示或印出 Suggestions 清單，但對照交接單 Steps 還沒做完，且 `git -C <worktree> status --short`、`git -C <worktree> log --oneline main..HEAD` 沒有對應改動 → 記為「提早結束」，附：交接單做到第幾步、本輪執行了哪些工具呼叫、git 證據。這是 ommd 缺陷，回報 lead。
 3. **查是否為已知缺陷**：回報前 `rg -n '<現象關鍵字>' /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`（例：`Manual 模式`、`iterations`、`UTF-8`）。
    - 已登錄（有 D-xxx／SA-xxx）：ommd-watch.md 記「已知 <ID>」，**不送訊息**；只有出現新證據（新的重現條件、影響變大）才送 triage「OMMD-WATCH：補充 <ID>：<一句話>」。
    - 未登錄：照下方「回報」送出，並標明「新缺陷」。
@@ -35,13 +35,13 @@
 
 **閒置處理（使用者 2026-12-06：「swe-ommd 右邊的 pane，如果看左邊 ommd 跑太久沒動，可以考慮，派發一個工作，或是看有無最新版本更新後再跑看看」）：**
 左邊 ommd 停在 `>` 提示、畫面 ≥10 分鐘沒有新內容（或推進器通知「試跑已停」）時，你負責讓它繼續試跑。swe-ommd 只是試跑，成果不進系統（AGENTS.md Status 節）。
-1. 先記錄本次試跑結果到 docs/bootstrap/ommd-watch.md（做到哪、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/<task> log --oneline develop..HEAD`、卡住點）。
+1. 先記錄本次試跑結果到 docs/bootstrap/ommd-watch.md（做到哪、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/<task> log --oneline main..HEAD`、卡住點）。
 2. 查有沒有新版：`jq -r .hash ~/.local/state/oh-my-moda/deployed.json` 與 `sed -n 's/^bin=//p' /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.swe-ommd-session` 比較。
    - **不同（有新版）**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-reload.sh`，貼最後一行；換版後同一個任務再跑一次（`herdr pane send-text <ommd pane> "新版 ommd 已載入，請重新執行 <原任務交接單絕對路徑>，從尚未完成的步驟繼續" && herdr pane send-keys <ommd pane> enter`），在 ommd-watch.md 記錄新舊版差異。
    - **相同**：本任務已做完或卡在同一處兩次以上 → 派下一個試跑任務（步驟 3）；只停一次、看得出卡在哪 → 可先送一次「請從 <步驟> 繼續」再觀察。
 3. 派試跑任務（取代先前由 lead 派的做法，派完一行通知 lead）：
    - 選任務：backlog（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md）裡 Pending 或 In Progress、範圍小（單一 crate、有明確驗收條件）的項目；可以與 swe-N 正在做的重複。
-   - `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-swe-ommd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-ommd develop`（同名已存在就換任務）。
+   - `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-swe-ommd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-ommd main`（同名已存在就換任務；2026-12-07 起從 main 開）。
    - `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-ommd auto`，貼最後一行。
    - 寫 `/home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-swe-ommd.md`：任務、REQ 路徑、驗收條件，並註明「試跑：做到哪算哪；只改本 worktree、cargo check、commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform」。
    - `herdr pane send-text <ommd pane> "請執行 <交接單絕對路徑>" && herdr pane send-keys <ommd pane> enter`。

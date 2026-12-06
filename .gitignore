@@ -14,6 +14,10 @@ target-*/
 docs/coordination/.*
 docs/coordination/integrate.log
 docs/coordination/integrate-last.log
+docs/coordination/release.log
+docs/coordination/release-last.log
+docs/coordination/regress-last.log
+/target-release/
 docs/coordination/restart-tabs.out
 docs/coordination/sa-patrol-log.md
 docs/coordination/qa-sample.log

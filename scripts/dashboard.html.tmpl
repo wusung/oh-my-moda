@@ -250,7 +250,7 @@ function stations(D, pipe) {
   const dev = swe.filter((r) => DEVST.includes(r.stage));
   const mPend = D.merges.filter((m) => m.state === 'pending'), mFail = D.merges.filter((m) => m.state === 'fail');
   const batch = pipe['進行中批次']?.value || '無', ahead = +(pipe['待出版 commit']?.value || 0);
-  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const ig = pipe['最近出版']?.value || '?', dep = pipe['已部署版本']?.value || '?';
   return [
     { name: 'Backlog', n: bl.Pending ?? 0, note: 'Pending 待派工', lamp: 'idle', trains: [] },
     { name: '開發', n: dev.length, note: swe.length + ' 個 swe tab', lamp: dev.length ? 'go' : 'idle',
@@ -259,7 +259,7 @@ function stations(D, pipe) {
       lamp: mFail.length ? 'caution' : mPend.length ? 'go' : 'idle',
       trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
-    { name: 'develop', n: ahead, note: '領先 main 的 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
+    { name: 'develop', n: ahead, note: '未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
     { name: '整合', n: ig, note: ig === 'FAIL' ? '合回 main 失敗' : '合回 main', lamp: ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution', trains: [] },
     { name: '部署', n: dep, note: (pipe['已部署版本']?.detail || '').slice(5, 16), lamp: 'go', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
@@ -309,11 +309,11 @@ function listFor(key, D, pipe) {
       body: tbl([['tab', 'role', 'id'], ['任務', (r) => r.task && r.task !== '?' ? r.task : '—', 'id'], ['階段', 'stage'], ['狀態', 'status'], ['說明', 'detail']], swe) };
     case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
     case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
-      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 合併→build，合入 develop 後再 test→逐項驗收`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
+      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 從 main 切批次→合併→build→test→逐項驗收，通過才合入 main 並出版`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
     case 'develop': { const rows = D.dev_commits || [];
-      return { title: 'develop：還沒進 main 的 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+      return { title: '未出版：main 上次出版後的程式碼 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
     case '整合': { const rows = D.integrations || [];
-      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(5, 16), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, 'patrol.log 裡沒有整合或批次紀錄。') }; }
+      return { title: '出版：release 分支 → 候選版 rc', sub: pipe['最近出版']?.detail || '', lamp: pipe['最近出版']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(5, 16), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, 'patrol.log 裡沒有整合或批次紀錄。') }; }
     case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
       return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
@@ -339,11 +339,11 @@ function select(key) { SEL = SEL === key ? null : key; if (LAST) drawDetail(LAST
 /* ---------- 一句話現況 ---------- */
 function verdict(D, pipe) {
   const v = $('verdict'); v.replaceChildren();
-  const ig = pipe['最近整合'], mFail = D.merges.filter((m) => m.state === 'fail');
+  const ig = pipe['最近出版'], mFail = D.merges.filter((m) => m.state === 'fail');
   const dep = pipe['已部署版本']?.value || '?', ahead = pipe['待出版 commit']?.value || '0';
-  if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '整合'), `：develop 有 ${ahead} 個 commit 合不回 main，線上仍是 ${dep}。`);
+  if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '出版'), `：main 有 ${ahead} 個未出版的程式碼 commit 測試沒過，線上仍是 ${dep}。`);
   else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), `，等 swe 修正；線上版本 ${dep}。`);
-  else v.append('出版線暢通；線上版本 ', el('b', dep), `，develop 領先 main ${ahead} 個 commit。`);
+  else v.append('出版線暢通；線上版本 ', el('b', dep), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
 }
 
 /* ---------- 要處理的事 ---------- */
@@ -351,8 +351,8 @@ function drawTodo(D, pipe) {
   const ul = $('todo'); ul.replaceChildren();
   const add = (cls, title, who, detail) => { const li = el('li', null, cls); const d = el('div'); d.append(el('b', title));
     const s = el('span'); if (who) s.append(el('span', who, 'who'), '　'); s.append(detail); d.append(s); li.append(d); ul.append(li); };
-  const ig = pipe['最近整合'];
-  if (ig?.value === 'FAIL') add('stop', '整合失敗（目前的 develop）', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
+  const ig = pipe['最近出版'];
+  if (ig?.value === 'FAIL') add('stop', '出版失敗（目前的 main）', 'triage', ig.detail.replace(/^\S+ \S+ \[release\] /, ''));
   D.merges.filter((m) => m.state === 'fail').forEach((m) => { const fx = D.roles.find((r) => /^swe-\d/.test(r.role) && r.task === m.task);
     add('stop', `${m.task} 批次驗證失敗`, fx ? fx.role + ' 修正中' : '推進器開 dev-N', m.detail); });
   D.roles.filter((r) => r.status === 'blocked').forEach((r) => add('stop', `${r.role} 停在確認對話框`, 'coordinator', `pane ${r.pane}，需要人查看`));
@@ -394,7 +394,7 @@ function flowText(D, pipe) {
   const mp = D.merges.filter((m) => m.state === 'pending').length, mf = D.merges.filter((m) => m.state === 'fail').length;
   const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
   const batch = pipe['進行中批次']?.value || '無', ahead = pipe['待出版 commit']?.value || '0';
-  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const ig = pipe['最近出版']?.value || '?', dep = pipe['已部署版本']?.value || '?';
   const P = palette(), cd = (k) => `classDef ${k} fill:${P[k][0]},stroke:${P[k][1]},stroke-width:2px,color:${P.ink}`;
   return [
     'flowchart TD',
@@ -403,7 +403,7 @@ function flowText(D, pipe) {
     'U -->|合約・成本・時程| PM',
     'U -->|技術異常・營運| LEAD',
     'SA --> PM[' + q('PM<br/>登錄 backlog・排序<br/>Pending ' + (bl.Pending ?? 0)) + ']',
-    'PM --> LEAD[' + q('Lead<br/>從 develop 建 worktree・派工') + ']',
+    'PM --> LEAD[' + q('Lead<br/>從 main 建 worktree・派工') + ']',
     'LEAD --> SWE[' + q('swe-N／swe-ommd<br/>改 code＋cargo check＋commit<br/>開發中 ' + dev) + ']',
     'SWE -->|交合併單後立即關 tab| MR[' + q('合併單<br/>待驗證 ' + mp + (mf ? '・失敗 ' + mf : '')) + ']',
     'MR -->|最舊等滿 10 分或無 swe 開發| BATCH[' + q('platform 批次<br/>合併→build<br/>' + batch) + ']',
@@ -411,8 +411,8 @@ function flowText(D, pipe) {
     'VF -->|實作缺陷| SWE',
     'VF -->|需求待釐清| CL[' + q('PM／SA 釐清<br/>CLARIFY-procedure-pm') + ']',
     'CL -->|釐清完成：重派 dev-N| SWE',
-    'BATCH -->|build 通過：ff 合入| DEV[' + q('develop<br/>領先 main ' + ahead + ' commit') + ']',
-    'DEV --> DT{' + q('在 develop 上<br/>test→逐項驗收') + '}',
+    'BATCH -->|test＋驗收通過：合入| DEV[' + q('main 主幹<br/>未出版 ' + ahead + ' commit') + ']',
+    'DEV --> DT{' + q('release 分支<br/>build＋test→候選版 rc') + '}',
     'DT -->|沒過| VF',
     'DT -->|全部通過：batch-done| INT{' + q('integrate.sh<br/>合回 main<br/>最近 ' + ig) + '}',
     'INT -->|FAIL| IF[' + q('INTEGRATE-fail<br/>交 lead 派 swe 修') + ']',

@@ -5,8 +5,8 @@
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
-#   1 整合   ：develop 有新程式碼，且沒有 swe 在收尾（test/qa/merge）或最舊未整合 commit 已超過 INTEGRATE_MAX_WAIT 秒
-#              → 背景執行 integrate.sh（一次 build＋test，通過才合回 main 並部署一次；2026-12-05 起取代各 swe 分開 release）
+#   1 出版   ：main 的程式碼與最新 v* tag 不同（有未出版的任務），且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
+#              → 背景執行 release.sh（定版號→切 release 分支→build＋test→部署候選版 vX.Y.Z-rc.N；2026-12-07 起取代 integrate.sh，develop 退役）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
@@ -100,7 +100,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
   if [ "$age" -ge "${BATCH_WAIT:-600}" ] || [ -z "${devs// }" ]; then
     if is_idle "$PLAT"; then
       bf=$(batch_write "${pend[@]}")
-      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 合入 develop、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
       FINISHING+="$(basename "$bf" .md) "
     fi
   else
@@ -108,17 +108,19 @@ elif [ ${#pend[@]} -gt 0 ]; then
   fi
 fi
 
-# 1 整合（放在 swe、platform 之後：要知道是否有合併單正在驗證）
-if flock -n "$COORD/.integrate.lock" true; then   # 沒有整合在跑（integrate.sh 持有同一把鎖）
-  n=$(git -C $ROOT rev-list --count --no-merges main..develop -- "$RS/crates" 2>/dev/null || echo 0)
-  dh=$(git -C $ROOT rev-parse --short develop 2>/dev/null)
-  if [ "${n:-0}" -gt 0 ] && [ ! -f "$HANDOFF_DIR/INTEGRATE-fail-$dh.md" ] && [ "$(cut -d' ' -f1 "$COORD/.develop-test-fail" 2>/dev/null)" != "$dh" ]; then   # develop 這版 test 沒過：等修正批次
-    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct main..develop -- "$RS/crates" | head -1)
+# 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
+if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
+  lt=$(git -C $ROOT tag -l 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -1)
+  if [ -n "$lt" ] && ! git -C $ROOT diff --quiet "$lt" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
+    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "$lt..main" -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
-    # 批次進行中一律不啟動：PASS 後由 platform 以 batch-done.sh 部署（integrate.sh 部署前一律重跑 build＋test）
-    if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${INTEGRATE_MAX_WAIT:-3600}" ]; }; then
-      setsid nohup bash "$ROOT/scripts/integrate.sh" >>"$COORD/integrate.log" 2>&1 </dev/null &
-      log pump "integrate 啟動：develop @ $dh 有 $n 個程式碼 commit（最舊 ${age}s；收尾中：${FINISHING:-無}）"
+    # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發；release.sh 自己會跳過「同一程式碼＋計畫狀態已失敗過」
+    if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
+      r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
+      case "$r" in "RELEASE SKIP"*) ;; *)
+        setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
+        log pump "release 啟動：main 有 $lt 之後未出版的程式碼（最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
+      esac
     fi
   fi
 fi
@@ -132,22 +134,20 @@ if [ -n "$rn" ] && [ -z "$ra" ] && [ "$s" -lt "$CAP" ]; then
   r=$(bash "$(dirname "$0")/swe-redo-start.sh" 2>&1 | tail -1); log pump "Redo：$r"; s=$(role_count swe)
 fi
 [ "$s" -lt $((CAP - reserve)) ] && [ "$p" -gt 0 ] && push "lead-spawn" 600 "$LEAD" "推進器：$(lead_msg)"
-f=$HANDOFF_DIR/INTEGRATE-fail-$(git -C $ROOT rev-parse --short develop 2>/dev/null).md   # develop 仍停在失敗的版本
-[ -f "$f" ] && push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：develop 整合仍失敗，請執行 $f（派 swe 修正後合入 develop，推進器會自動重跑整合）。$NS"
 for f in $(find "$HANDOFF_DIR" -maxdepth 1 -name '*-deploy-fail.md' -newermt "$(date -d '-48 hours' +%FT%T)"); do
   push "lead-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：platform 部署失敗，請執行 $f（決定修正方式並指派新 swe-N）。$NS"
 done
 # 3c triage（使用者 2026-12-06）：交給 triage 的單（*-triage.md）Reply 區仍空白 → 推 triage 依 TRIAGE-procedure.md 處理
 #    含 coordinator 轉交段「## 轉交 triage」的 *-lead.md 一併處理；Reply 區只算到下一個 ## 標題（其後的補充段不算回覆）
 #    Reply 須含交接單絕對路徑（$HANDOFF_DIR/…）或「**不需修：**」；只寫 N/A／交 PM／交 lead 視為未處理（2026-12-06 05bfd4b 兩單只請 PM 登錄、無人修）
-#    DEVELOP-TEST-fail／INTEGRATE-fail 各只看最新一張（舊 hash 已被後續 develop 取代）
+#    DEVELOP-TEST-fail／INTEGRATE-fail／RELEASE-fail 各只看最新一張（舊的已被後續版本取代）
 latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 # 3d 出版阻斷優先（使用者 2026-12-07：「遇到這個卡出版的問題，優先處理」；起因 INTEGRATE-fail-8cb5941 d018 測試 04:58 交 triage，
 #    triage 忙 SA-200 衝突 1.5 小時沒處理，v0.1.3 之後 6 小時無法出版）：
-#    卡出版的單＝最新 INTEGRATE-fail-*、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
+#    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
 is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
-BLOCKERS=$( { latest 'INTEGRATE-fail-*.md'; latest 'DEVELOP-TEST-fail-*-triage.md'; find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "$(date -d '-72 hours' +%FT%T)"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
+BLOCKERS=$( { latest 'RELEASE-fail-*-triage.md'; latest 'INTEGRATE-fail-*.md'; latest 'DEVELOP-TEST-fail-*-triage.md'; find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "$(date -d '-72 hours' +%FT%T)"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
 overdue=""; oldest=0
 for f in $BLOCKERS; do
   age=$(( $(date +%s) - $(stat -c %Y "$f") ))
@@ -160,7 +160,7 @@ if [ -n "$overdue" ] && [ "$(status_of "$TRIAGE")" = working ] && [ $(( $(date +
   herdr agent prompt "$TRIAGE" "推進器【出版阻斷優先】：下列單卡住出版、最久 $((oldest/60)) 分鐘未處理：${overdue% }。先暫停目前工作（稍後再回來），立即依 $HANDOFF_DIR/TRIAGE-procedure.md 步驟 0 處理並派出修正，裁決寫在各單 Reply。$NS" >/dev/null 2>&1 \
     && { PUSHED[$TRIAGE]=1; log pump "release-block 中斷 triage → ${overdue% }（最久 $((oldest/60)) 分鐘）"; }
 fi
-for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
+for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' ! -name 'RELEASE-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
   is_reply_done "$f" && continue
   push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
 done
@@ -215,13 +215,13 @@ fi
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
 [ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"
 
-# 7b develop 只由 platform 批次合入（2026-12-06 swe-1082 四次自行 ff 合入 develop，繞過批次驗證；git-guard 已擋，這裡偵測漏網）：
-#    develop reflog 最近 24 小時（且 2026-12-06 起）不是「merge batch-<id>」的變動 → 彙整成一則推 lead 裁決，以最新一筆 hash 為 key
-dd=$(git -C $DEV reflog -30 --format='%gd|%h|%gs' --date=unix 2>/dev/null | sed -E 's/^HEAD@\{([0-9]+)\}/\1/' \
-     | awk -F'|' -v n="$(date +%s)" -v c="$(date -d 2026-12-06 +%s)" 'n-$1<86400 && $1>=c && $3 !~ /^merge batch-/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, $3}')
+# 7b main 的程式碼只由 batch-done.sh 合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
+#    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
+dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" 2>/dev/null \
+     | awk -F'|' -v c="$(date -d '2026-12-07 08:00' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-devdirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：develop 被非批次方式變動：$dd（develop 只由 platform 以 batch-<id> 合入，AGENTS.md Git Worktree §4；git-guard 已改為只放行 platform 的 batch 分支）。請查是哪個角色，裁決這些 commit 保留或從 develop 開分支修正後走批次重驗，決定寫在 handoff/DEVELOP-DIRECT-$k-lead.md 的 Reply。$NS"
+  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，AGENTS.md Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）

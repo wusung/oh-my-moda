@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Redo 專用 dev（使用者 2026-12-06：「有 redo 時，有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）。
 # 推進器規則 3 在「backlog 有待處理的 Redo、且目前沒有 swe 在做 Redo」時呼叫：取 backlog 順序（PM 排序）第一個待處理的 Redo，
-# 從 develop 開 worktree 與 swe-<下一個編號> tab，寫交接單（含退回原因）並派工。一次只有一個 Redo dev；交出合併單關 tab 後，下一輪再開下一個。
+# 從 main 開 worktree 與 swe-<下一個編號> tab，寫交接單（含退回原因）並派工。一次只有一個 Redo dev；交出合併單關 tab 後，下一輪再開下一個。
 # 名額：Redo 保留一個 swe 名額（lead 派 Pending 最多用到 CAP-1）；本腳本只在 swe 數 < CAP 時開。
 # 用法：swe-redo-start.sh [--dry-run]　最後一行：SWE-REDO STARTED <label> <TaskID> | SWE-REDO SKIP <原因> | SWE-REDO NEXT <TaskID>（dry-run）
 set -uo pipefail
@@ -12,7 +12,7 @@ id=$(redo_next) || true
 [ "${1:-}" = --dry-run ] && { echo "SWE-REDO NEXT $id"; exit 0; }
 s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-REDO SKIP swe 已達上限 $s/$CAP（等名額；lead 派 Pending 只到 CAP-1）"; exit 0; }
 L=$(next_n swe); WT=$ROOT-wt/$id-$L; H=$HANDOFF_DIR/$id-$L.md
-git -C $ROOT worktree add -b "$id-$L" "$WT" develop >/dev/null 2>&1 || { echo "SWE-REDO SKIP 建 worktree 失敗（$WT）"; exit 1; }
+git -C $ROOT worktree add -b "$id-$L" "$WT" main >/dev/null 2>&1 || { echo "SWE-REDO SKIP 建 worktree 失敗（$WT）"; exit 1; }
 row=$(rg -m1 "^\|\s*$id\s*\|" "$BACKLOG" | cut -c1-1500)
 req=$(grep -oP 'REQ-[0-9]+' <<<"$row" | head -1)
 reqf=$( [ -n "$req" ] && ls "$ROOT/$RS/docs/requirements/sa/$req"-*.md 2>/dev/null | head -1)
@@ -29,14 +29,14 @@ cat > "$H" <<EOF
 - 稽核紀錄：${aud:-（無）}
 - backlog 該列 Notes：\`rg -n "^\\| $id \\|" $BACKLOG\`
 - REQ：${reqf:-（backlog 列內未標 REQ，依 Notes）}
-**分支／worktree：** $id-$L ／ $WT（已從 develop 建好）
+**分支／worktree：** $id-$L ／ $WT（已從 main 建好）
 **需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
 **範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. 讀上方退回原因，列出每一條不符合的驗收條件（附原文）；Read REQ 對應段落。
 3. 在 $WT 修正（Edit 前先 Read，用 worktree 下的絕對路徑）；\`cd $WT/$RS && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
-4. 用 Write 寫合併單 $HANDOFF_DIR/$id-merge-platform.md（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、cargo check 最後 5 行、\`git -C $WT log --oneline develop..HEAD\`、逐條對應退回原因的修正、驗收條件）。
+4. 用 Write 寫合併單 $HANDOFF_DIR/$id-merge-platform.md（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、cargo check 最後 5 行、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件）。
 5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
 **Notes:** 不要載入任何 skill；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
 EOF
