@@ -24,3 +24,7 @@
 10. commit 並通知：`git -C /home/ubuntu/Workspace/oh-my-moda add docs/batches/20261207-0033.md docs/usage.md && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "BATCH-20261207-0033: <通過數>/<總數> PASS" -- docs/batches/20261207-0033.md docs/usage.md`（只提交這兩個檔）。一行通知 lead（wD:pT）：`請看 /home/ubuntu/Workspace/oh-my-moda/docs/batches/20261207-0033.md`。platform 不送 coordinator。
 
 **Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外）；develop worktree 只做 ff 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。
+
+
+## 作廢（coordinator 2026-12-07 01:05）
+使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」。本輪 5 個任務都不能合入：SA-011／SA-062／SA-204 實作寫在未編譯的 oh-my-moda/main.rs（merge-guard FAIL）；SA-203、SA-200 與新 develop 61c9340 在 loop_.rs 衝突。各任務已寫 verify-fail（暫停），v0.1.3 之後再處理。
