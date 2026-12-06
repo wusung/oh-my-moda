@@ -4,8 +4,12 @@ use oh_my_moda_agent::session::{SessionManager, SessionCommands};
 use oh_my_moda_agent::subagent::SubagentManager;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::moda::ModaModel;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio;
+use uuid::Uuid;
 
 /// ommd - A Rust implementation of Claude Code connected to moda model
 #[derive(Parser, Debug)]
@@ -37,6 +41,10 @@ struct Args {
     /// Disallowed tools list (comma or space separated)
     #[arg(long)]
     disallowed_tools: Option<String>,
+
+    /// Teleport to a session (optional session ID)
+    #[arg(long, num_args(0..=1))]
+    teleport: Option<Option<String>>,
 }
 
 #[derive(Subcommand, Debug)]
@@ -87,37 +95,68 @@ async fn main() {
             let subagent_manager = Arc::new(SubagentManager::new(settings.as_ref().clone()));
             let mut session_manager = SessionManager::new(subagent_manager);
 
-            // Determine session ID from --resume or --continue flags
-            let session_id = args
-                .resume
-                .or(args.continue_)
-                .and_then(|id| uuid::Uuid::parse_str(&id).ok());
+            // Check if teleport flag is present
+            if let Some(teleport_option) = args.teleport {
+                // Teleport mode
+                let session_id_to_attach = match teleport_option {
+                    Some(session_id) => {
+                        // Specific session ID provided
+                        uuid::Uuid::parse_str(&session_id).ok()
+                    },
+                    None => {
+                        // No session ID provided, get the most recent session
+                        session_manager.get_most_recent_session().map(|s| s.id)
+                    }
+                };
 
-            // If session ID provided, resume that session; otherwise create new agent
-            if let Some(id) = session_id {
-                // Resume existing session
-                if let Err(e) = session_manager.attach_session(&id) {
-                    eprintln!("Failed to resume session {}: {}", id, e);
+                if let Some(id) = session_id_to_attach {
+                    // Attach to the session
+                    if let Err(e) = session_manager.attach_session(&id) {
+                        eprintln!("Failed to resume session {}: {}", id, e);
+                        return;
+                    }
+                    // Set teleport mode to true
+                    let mut sessions = session_manager.sessions.lock().map_err(|_| "lock poisoned")?;
+                    if let Some(session) = sessions.get_mut(&id) {
+                        session.teleport_mode = true;
+                    }
+                    println!("Teleported to session {}", id);
+                } else {
+                    eprintln!("No session available for teleport");
                     return;
                 }
-                println!("Resumed session {}", id);
             } else {
-                // Create and run a new agent with a simple test task
-                let mut agent = Agent::new(Arc::new(model.clone()));
+                // Not in teleport mode: use existing logic for --resume/--continue or new agent
+                let session_id = args
+                    .resume
+                    .or(args.continue_)
+                    .and_then(|id| uuid::Uuid::parse_str(&id).ok());
 
-                // Register basic tools
-                agent.register_tool(FsTool::new());
-                agent.register_tool(BashTool::new());
-
-                // For now, run a simple test task: list the current directory
-                let prompt = "List the files in the current directory".to_string();
-                match agent.run(prompt).await {
-                    Ok(result) => {
-                        println!("Agent result:");
-                        println!("{}", result);
+                if let Some(id) = session_id {
+                    // Resume existing session
+                    if let Err(e) = session_manager.attach_session(&id) {
+                        eprintln!("Failed to resume session {}: {}", id, e);
+                        return;
                     }
-                    Err(e) => {
-                        eprintln!("Error running agent: {}", e);
+                    println!("Resumed session {}", id);
+                } else {
+                    // Create and run a new agent with a simple test task
+                    let mut agent = Agent::new(Arc::new(model.clone()));
+
+                    // Register basic tools
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(BashTool::new());
+
+                    // For now, run a simple test task: list the current directory
+                    let prompt = "List the files in the current directory".to_string();
+                    match agent.run(prompt).await {
+                        Ok(result) => {
+                            println!("Agent result:");
+                            println!("{}", result);
+                        }
+                        Err(e) => {
+                            eprintln!("Error running agent: {}", e);
+                        }
                     }
                 }
             }
