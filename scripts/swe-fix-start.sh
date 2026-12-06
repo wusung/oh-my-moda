@@ -10,6 +10,8 @@ id=${1:?用法：swe-fix-start.sh <TaskID>}
 exec 7>"$COORD/.swe-fix.lock"; flock -w 60 7 || { echo "SWE-FIX SKIP 另一個 swe-fix-start 執行中"; exit 0; }
 mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
+# 暫停（2026-12-07 SA-203：根因在 develop 本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
+grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
 wt=$(mr_wt "$mr" "$id"); [ -n "$wt" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 br=$(git -C "$wt" branch --show-current)
 s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-FIX SKIP swe 已達上限 $s/$CAP，排隊"; exit 0; }
