@@ -408,6 +408,7 @@ To promote code reuse and consistency across agent development, a shared agent s
 ## Notes
 
 - The `ommd` binary must be built (`cargo build --workspace`) before running.
+- **Rust 編譯同時最多 2 個**（使用者 2026-12-08）：`~/.local/bin/cargo` → `scripts/cargo-limit.sh`（PATH 中排在 `~/.cargo/bin` 前），build／check／test／install／clippy 等先取 `~/.local/state/oh-my-moda/cargo-slots/` 的名額，滿了就排隊（stderr 印「排隊等待名額」與佔用者），cargo 結束即釋放；名額數 `CARGO_LIMIT`。不得以 `~/.cargo/bin/cargo` 繞過。
 - Ensure the moda model endpoint and API key are configured via `~/.claude/settings.json` or environment variables for ommd to work.
 - Currently all tabs use `moda` CLI for consistency during development（swe-ommd 例外，見 Status）.
 - The lead tab focuses on architectural decisions and task assignment.
