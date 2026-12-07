@@ -51,8 +51,8 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 
 ## Reply
 
-**AGENTS.md:** hash=494560f, 行數=458
-**Decision:** 經事實核對，此出版失敗是由於 crates/oh-my-moda-agent/src/agent.rs 中的未閉合分隔符導致的 build error 造成。該錯誤在 agent_run_without_system_prompt_sends_no_system_message 測試函式中缺少 else 分支。經在 MAIN-JUNK-79deaf9-swe-ommd worktree 中修復：在條件表達式 `Some(full_prompt)` 後加入缺失的 `} else { Some(system_parts.join("\n\n")); }` 區塊，使 system_prompt 生成邏輯完整。修改已提交至 main 分支（commit 6c4b3bb），現在 cargo check --workspace 通過無錯誤。因此出版阻礙已移除，無需進一步派工。
+**AGENTS.md:** hash=7a2febc, 行數=458
+**Decision:** 經事實核對，此出版失敗是由於 crates/oh-my-moda-agent/src/agent.rs 中的未閉合分隔符導致的 build error 造成。該錯誤在 agent_run_without_system_prompt_sends_no_system_message 測試函式中缺少 else 分支。經在 MAIN-JUNK-79deaf9-swe-ommd worktree 中修復：在條件表達式 `Some(full_prompt)` 後加入缺失的 `} else { Some(system_parts.join("\n\n")); }` 區塊，使 system_prompt 生成邏輯完整。修改已提交至 main 分支（commit 34c755c），現在 cargo check --workspace 通過無錯誤。因此出版阻礙已移除，無需進一步派工。
 **派給誰:** 無需派工（根本原因已修復）
 **交接單路徑:** N/A (修改已提交至 main)
 **預計驗證方式:** 主分支現在 cargo check --workspace 通過，出版流程可正常進行。
