@@ -58,3 +58,5 @@
 2026-12-07 18:30:07｜SA-078-swe-ommd｜監控正常｜agent_status=done，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），agent 已完成任務並進入 idle 狀態（顯示 ommd 提示符）、無新錯誤訊息｜triage
 2026-12-07 18:33:16｜SA-078-swe-ommd｜監控正常｜agent_status=done，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），agent 已完成任務並進入 idle 狀態（顯示 ommd 提示符）、無新錯誤訊息｜triage
 2026-12-07 18:41:07 | SA-078-swe-ommd | 監控完成
+2026-12-07 18:35:50｜SA-078-swe-ommd｜決策處理｜agent 已完成任務並進入 idle 狀態 ≥10 分鐘，無新版本，派發新試跑任務 SA-060-swe-ommd｜triage
+2026-12-07 18:37:02｜SA-078-swe-ommd｜決策處理｜已發送請執行命令給 swe-ommd 代理：請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-060-swe-ommd.md｜triage
