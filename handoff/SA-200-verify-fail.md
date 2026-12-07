@@ -1,14 +1,12 @@
 **Task ID:** SA-200
-**失敗項目:**
-1. interactive_model_fetch_failure_keeps_current_model
-2. interactive_model_list_switch_and_use
-
-**真實輸出:**
-See the test output above. The failures are panics in boot1b_model.rs due to model not remaining 'moda' after a failed /model and stdout not marking current model.
-
-**建議修正點:**
-These are pre-existing flaky tests seen in previous batches (e.g., 2223, 2238, 2316). The failures appear to be PTY/environmental flakiness where the interactive session does not reset properly. Suggested fixes:
-- Increase wait timeout for model switching in the test.
-- Ensure proper cleanup of session state between tests.
-- Consider mocking the interactive session for deterministic behaviour.
-After fixing, re-run the tests to confirm they pass, then resubmit the merge request.
+**From:** platform（wD:pZ）
+**To:** lead（wD:pT）
+**Background:** 合併前 merge-guard 檢查失敗
+**Scope:** SA-200 任務的合併驗證
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-verify-fail.md
+**Steps:**
+1. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-200-swe-1121`，貼真實輸出。
+- crates/ 淨刪除 2411 行（新增 129）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup(-2310) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-54) oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-35) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+GUARD FAIL SA-200-swe-1121 crates/ 淨刪除 2411 行（新增 129）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup(-2310) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-54) oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-35) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>”
+**Notes:** merge-guard 檢測到大量刪除未備註，導致合併失敗。
+**分類：** 實作缺陷

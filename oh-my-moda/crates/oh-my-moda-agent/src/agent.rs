@@ -253,7 +253,7 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually process the queued prompt for the subagent and forward its output
+        // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
@@ -275,7 +275,7 @@ impl Agent {
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
-            // Forward the output based on forward_target
+            // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
@@ -403,12 +403,41 @@ impl Agent {
             for (name, tool) in &self.tools {
                 tool_descriptions.push(format!("- {}: {}", name, tool.description()));
             }
-            if tool_descriptions.is_empty() {
-                None
+
+            // Check if we have professional tools registered (beyond the minimal agent/subagent/MCP tools)
+            let has_professional_tools = self.tools.contains_key("read") || self.tools.contains_key("write") ||
+                                       self.tools.contains_key("edit") || self.tools.contains_key("fs") ||
+                                       self.tools.contains_key("glob") || self.tools.contains_key("grep") ||
+                                       self.tools.contains_key("webfetch");
+
+            let base_prompt = if has_professional_tools {
+                // Full tool set available --tools default or explicit tools
+                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
+                Tool selection guidelines:\\n\
+                - Prefer professional tools over bash for file operations: use Read for reading files, Write for writing files, Edit for precise text replacement, Glob for filename patterns, Grep for content search, WebFetch for web requests.\\n\
+                - Use bash only for operations without equivalent professional tools: building, testing, git operations, package management.\\n\
+                - Do not use bash's cat/sed/grep/find to replace already registered professional tools.\\n\\n\
+                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
+                Reporting: Report one result per step, do not dump full files.\\n\\n\
+                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
+                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
             } else {
-                eprintln!("DEBUG: Generating default system prompt with {} tools", tool_descriptions.len());
-                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
-            }
+// Minimal tool set (default)
+                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
+                Tool selection guidelines:\\n\
+                - Bash is the primary available tool for general operations.\\n\
+                - Agent, memory, MCP, and subagent management tools are also available for specialized tasks.\\n\\n\
+                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
+                Reporting: Report one result per step, do not dump full files.\\n\\n\
+                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
+                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
+            };
+
+            // Add task tracking guidance if REQ-195 is not implemented (conditional guidance)
+            let task_guidance = "\nNote: For multi-step tasks, consider using task/todo tools to track progress (if available).";
+            let full_prompt = format!("{}{}", base_prompt, task_guidance);
+
+            Some(full_prompt)
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -469,6 +498,9 @@ impl Agent {
                         budget_label
                     );
                 }
+                // Also output the actual tools list for debugging
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());

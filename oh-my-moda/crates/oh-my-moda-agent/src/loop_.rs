@@ -47,6 +47,24 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
 // 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
 // 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 
+/// Determines if a tool is read-only (does not modify state) for plan mode.
+fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
+    match tool_name {
+        "read" => true,
+        "webfetch" => true,
+        "fs" => {
+            // For fs tool, check the operation
+            args.get("operation")
+                .and_then(|v| v.as_str())
+                .map(|op| op == "read" || op == "list")
+                .unwrap_or(false)
+        }
+        "glob" => true,
+        "grep" => true,
+        _ => false,
+    }
+}
+
 /// 權限閘門結果（SA-153）。
 enum ToolPermission {
     /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
@@ -108,72 +126,6 @@ fn truncate_str(s: &str, max: usize) -> String {
     format!("{cut}…")
 }
 
-
-/// Get terminal width from COLUMNS environment variable, with fallback to 80.
-fn terminal_width() -> usize {
-    match std::env::var("COLUMNS") {
-        Ok(val) => match val.trim().parse::<usize>() {
-            Ok(n) if n > 0 => n,
-            _ => 80,
-        },
-        Err(_) => 80,
-    }
-}
-
-/// Get a human-readable description of what a tool call will do, truncated to fit in terminal.
-fn get_tool_call_summary(tool_name: &str, tool_args: &Value) -> String {
-    let desc = match tool_name {
-        "bash" => {
-            if let Some(command) = tool_args.get("command").and_then(|v| v.as_str()) {
-                format!("Execute bash command: {}", command)
-            } else {
-                "Execute bash command".to_string()
-            }
-        }
-        "write" => {
-            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                format!("Write to file: {}", path)
-            } else {
-                "Write to file".to_string()
-            }
-        }
-        "edit" => {
-            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                format!("Edit file: {}", path)
-            } else {
-                "Edit file".to_string()
-            }
-        }
-        _ => format!("Execute tool: {}", tool_name),
-    };
-
-    // Truncate to terminal width minus space for the tool emoji and parentheses
-    let max_width = terminal_width().saturating_sub(4); // ● XXX(...)
-    truncate_str(&desc, max_width)
-}
-
-/// Determine if a tool call is readonly (can execute in plan mode)
-fn is_readonly_tool(tool_name: &str, tool_args: &Value) -> bool {
-    match tool_name {
-        "read" => true, // Read tool is always readonly
-        "glob" => true, // Glob tool is always readonly (file search)
-        "grep" => true, // Grep tool is always readonly (file search)
-        "fs" => {
-            // For Fs tool, check if it's a read operation
-            if let Some(operation) = tool_args.get("operation").and_then(|v| v.as_str()) {
-                match operation {
-                    "list" | "stat" | "read" => true, // Read-only operations
-                    _ => false, // Write operations (write, create, delete, etc.)
-                }
-            } else {
-                // Default to readonly if operation not specified (conservative approach)
-                true
-            }
-        }
-        _ => false, // All other tools are not readonly in plan mode
-    }
-}
-
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
@@ -233,99 +185,6 @@ impl LoopGuard {
             .join("\n")
     }
 }
-
-/// Print tool call header: ● <tool_name>(<summary>)
-fn print_tool_call_header(tool_name: &str, tool_args: &Value) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    let display_name = get_tool_display_name(tool_name);
-    let summary = get_tool_call_summary(tool_name, tool_args);
-
-    // Use ● if UTF-8 is supported, otherwise fall back to *
-    // For now, we'll assume UTF-8 is supported as per the requirements
-    let header = format!("● {}({})", display_name, summary);
-    let _ = stderr().write_all(header.as_bytes());
-    let _ = stderr().write_all(b"\n");
-    let _ = stderr().flush();
-}
-
-/// Print tool result summary: ⎿ <summary>
-fn print_tool_result_summary(content: &str, is_error: bool) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    let lines: Vec<&str> = content.lines().collect();
-    let line_count = lines.len();
-
-    if line_count == 0 {
-        let summary = if is_error {
-            "⎿ (error: no output)"
-        } else {
-            "⎿ (no output)"
-        };
-        let _ = stderr().write_all(summary.as_bytes());
-        let _ = stderr().write_all(b"\n");
-        let _ = stderr().flush();
-        return;
-    }
-
-    let (display_lines, remaining) = if is_error {
-        // For errors, show first 5 lines
-        (&lines[..std::cmp::min(5, line_count)].to_vec(), line_count.saturating_sub(5))
-    } else {
-        // For normal output, show first 3 lines
-        (&lines[..std::cmp::min(3, line_count)].to_vec(), line_count.saturating_sub(3))
-    };
-
-    let mut output = String::new();
-    output.push_str("⎿ ");
-    for (i, line) in display_lines.iter().enumerate() {
-        if i > 0 {
-            output.push_str("\n⎿ ");
-        }
-        output.push_str(line);
-    }
-
-    if remaining > 0 {
-        output.push_str(&format!("\n⎿ … +{} lines", remaining));
-    }
-
-    let _ = stderr().write_all(output.as_bytes());
-    let _ = stderr().write_all(b"\n");
-    let _ = stderr().flush();
-}
-
-/// Show progress indicator with spinner and elapsed time
-fn show_progress_indicator(duration: Duration) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    const SPINNER_CHARS: [char; 8] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧'];
-    let elapsed = duration.as_secs();
-    let spinner_index = (elapsed as usize) % SPINNER_CHARS.len();
-    let spinner = SPINNER_CHARS[spinner_index];
-
-    let progress_text = format!("{} {}s", spinner, elapsed);
-    let _ = stderr().write_all(progress_text.as_bytes());
-    let _ = stderr().write_all(b"\r");
-    let _ = stderr().flush();
-}
-
-/// Check if we should show permission notifications based on mode and prompts
-/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
-fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
-    matches!(mode, PermissionMode::Manual) ||
-    matches!(mode, PermissionMode::AcceptEdits) ||
-    matches!(mode, PermissionMode::Plan) ||
-    matches!(mode, PermissionMode::BypassPermissions) ||
-    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
-}
-
-
 
 // ── REQ-174: fallbackModel 備援模型鏈 ─────────────────────────────
 
@@ -390,7 +249,7 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        Self {
+        let loop_ = Self {
             model,
             tools,
             settings,
@@ -403,78 +262,9 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
-        }
-    }
-
-    /// Check if a tool name matches a pattern (supporting wildcards)
-    /// Pattern examples: "Bash", "Bash(git *)", "Edit", "*"
-    fn tool_matches_pattern(tool_name: &str, pattern: &str) -> bool {
-        // Handle exact match
-        if pattern == tool_name {
-            return true;
-        }
-
-        // Handle wildcard pattern like "Bash(git *)"
-        if pattern.contains('(') && pattern.ends_with(')') {
-            // Split into tool part and argument pattern
-            let parts: Vec<&str> = pattern.splitn(2, '(').collect();
-            if parts.len() == 2 {
-                let tool_part = parts[0];
-                let arg_pattern = &parts[1][..parts[1].len()-1]; // Remove trailing ')'
-
-                // Check if tool part matches (could be exact or wildcard)
-                let tool_matches = if tool_part == "*" {
-                    true
-                } else {
-                    tool_part == tool_name
-                };
-
-                if tool_matches {
-                    // For simplicity, we'll just check if the tool name matches the tool part
-                    // A more sophisticated implementation would check the tool's arguments
-                    // against the arg_pattern, but that's more complex and may not be needed
-                    // for basic tool allowlisting
-                    return true;
-                }
-            }
-        }
-
-        // Handle wildcard at end like "Bash*"
-        if pattern.ends_with('*') {
-            let prefix = &pattern[..pattern.len()-1];
-            return tool_name.starts_with(prefix);
-        }
-
-        // Handle wildcard at start like "*tool"
-        if pattern.starts_with('*') {
-            let suffix = &pattern[1..];
-            return tool_name.ends_with(suffix);
-        }
-
-        // Handle wildcard in middle like "Ba*sh"
-        if pattern.contains('*') {
-            // Simple implementation: split by * and check if tool_name contains all parts in order
-            let parts: Vec<&str> = pattern.split('*').collect();
-            if parts.is_empty() {
-                return true;
-            }
-
-            let mut pos = 0;
-            for part in parts {
-                if part.is_empty() {
-                    continue;
-                }
-                if let Some(found_pos) = tool_name[pos..].find(part) {
-                    pos += found_pos + part.len();
-                } else {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        false
+render_tool_events: crate::tool_render::interactive_tty(),
+        };
+                loop_
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
@@ -625,36 +415,6 @@ impl AgenticLoop {
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
 
-        // Tool allowlist/denylist checking (FR-013-01 through FR-013-06)
-        // Check if tool is allowed based on --allowed-tools and --disallowed-tools
-        if let Some(allowed_tools) = &settings.allowed_tools {
-            // If allowlist is specified, tool must match at least one allowed pattern
-            let mut is_allowed = false;
-            for pattern in allowed_tools {
-                if Self::tool_matches_pattern(tool_name, pattern) {
-                    is_allowed = true;
-                    break;
-                }
-            }
-            if !is_allowed {
-                // Tool not in allowlist
-                return ToolPermission::Deny(format!(
-                    "tool not in allowlist: {shown}"
-                ));
-            }
-        }
-
-        // Check if tool is denied based on --disallowed-tools
-        if let Some(disallowed_tools) = &settings.disallowed_tools {
-            for pattern in disallowed_tools {
-                if Self::tool_matches_pattern(tool_name, pattern) {
-                    return ToolPermission::Deny(format!(
-                        "tool explicitly denied: {shown}"
-                    ));
-                }
-            }
-        }
-
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
         // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
         if tool_name == "bash" && !settings.permissions_fail_closed {
@@ -711,15 +471,25 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        _tool_call_id: &str,
+        tool_call_id: &str,
+        hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
 
-        // D-005 no-progress 偵測由呼叫端（run／run_streaming 的 tool_call 迴圈開頭）各做一次，
-        // 這裡不再登錄：原本兩處都登錄，run() 每次呼叫被計兩次（DEVELOP-REGRESS-37237a7）。
+        // D-005: no-progress detection — abort before executing a
+        // tool call identical (name + args) to the previous N-1 calls.
+        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+            return Err(anyhow::anyhow!(
+                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                tool_call.name,
+                count,
+                guard.progress.len(),
+                guard.progress_summary()
+            ));
+        }
 
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
@@ -759,10 +529,7 @@ impl AgenticLoop {
                     }
                 }
             }
-            ToolPermission::Allow => {
-                // Tool permission granted, proceed with tool execution
-                guard.record(&tool_call.name, &tool_call.args, "allowed");
-            }
+            ToolPermission::Allow => {}
         }
 
         // If we're in plan mode, don't execute
@@ -788,12 +555,10 @@ impl AgenticLoop {
             }
         }
 
-        // Calculate hook_cwd only when needed (after permission checks)
+        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         let hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-
-        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
@@ -937,10 +702,8 @@ impl AgenticLoop {
     /// Convert internal message format to OpenAI message format
     fn format_messages_for_openai(&self, messages: &[Generation]) -> String {
         let mut openai_messages = Vec::new();
-        eprintln!("DEBUG: format_messages_for_openai called with {} messages", messages.len());
 
         for (i, msg) in messages.iter().enumerate() {
-            eprintln!("DEBUG: message {}: {:?}", i, msg);
             if !msg.tool_calls.is_empty() {
                 // Assistant message with tool calls
                 let mut assistant_message = serde_json::Map::new();
@@ -1057,6 +820,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -1109,6 +875,7 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+<<<<<<< HEAD
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -1192,9 +959,15 @@ impl AgenticLoop {
                         }
                     }
 
+=======
+                    let hook_cwd = std::env::current_dir()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+>>>>>>> main
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
+                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1252,6 +1025,11 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    
+    /// Run the agentic loop with streaming output via callback.
+    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// The `callback` function is called with each chunk of output as it's generated.
+    /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
     where
         F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
@@ -1294,6 +1072,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -1344,7 +1125,11 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
+<<<<<<< HEAD
                     // D-005: no-progress detection — abort before executing a
+=======
+// D-005: no-progress detection — abort before executing a
+>>>>>>> main
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
                         return Err(anyhow::anyhow!(
@@ -1355,7 +1140,10 @@ impl AgenticLoop {
                             guard.progress_summary()
                         ));
                     }
+<<<<<<< HEAD
 
+=======
+>>>>>>> main
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1366,6 +1154,7 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
+<<<<<<< HEAD
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
@@ -1385,6 +1174,11 @@ impl AgenticLoop {
                                 callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
                                 continue; // Skip the rest of the loop for this tool call
                             }
+=======
+                        ToolPermission::NeedsPrompt(_) => {
+                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+>>>>>>> main
                         }
                         ToolPermission::Allow => {}
                     }
@@ -1420,6 +1214,7 @@ impl AgenticLoop {
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
+                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1447,9 +1242,6 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                let hook_cwd = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
                 match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
@@ -1462,7 +1254,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+                            usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -1475,7 +1267,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         Err(anyhow::anyhow!(
             "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
             guard.max_iterations,
@@ -1510,7 +1301,6 @@ impl AgenticLoop {
                 })
                 .await
         } else {
-            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }

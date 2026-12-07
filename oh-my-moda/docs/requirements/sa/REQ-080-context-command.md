@@ -11,7 +11,7 @@
 作為開發者，我希望隨時看到 context 被什麼佔滿、離上限多遠、該怎麼減壓（compact、清 memory、停用工具），以避免長會話中後段品質下降或直接撞上 token 上限。
 
 # 功能需求 (FR)
-- FR-080-01：系統必須實作 `/context`：顯示 context 使用量的分解（至少：system prompt／tools、memory/CLAUDE.md、對話歷史、其他），以網格或條狀圖呈現。
+- FR-080-01：系統必須實作 `/context`：顯示 context 使用量的分解（至少：system prompt／tools、memory/AGENTS.md、對話歷史、其他），以網格或條狀圖呈現。
 - FR-080-02：系統必須顯示容量警示：當使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與可釋放空間的指令建議（如 `/compact`）。
 - FR-080-03：系統必須列出 top 佔用項目（如 token 最多的工具輸出、memory 檔案），並給出對應的最佳化建議。
 - FR-080-04：`/context all` 必須展開逐項明細（每個工具/檔案/訊息類別的 token 佔用）；預設模式壓縮顯示以維持可讀性（fullscreen 下尤其如此）。

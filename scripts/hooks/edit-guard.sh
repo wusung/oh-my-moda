@@ -8,7 +8,7 @@
 # 1b changelog 只准 PM 在 changelog-* worktree 改（2026-12-06），改完 ff 合入 main。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 tool=$(jq -r '.tool_name // empty' <<<"$in")
 case "$tool" in Edit|Write|MultiEdit) ;; *) exit 0 ;; esac
 ROOT=/home/ubuntu/Workspace/oh-my-moda

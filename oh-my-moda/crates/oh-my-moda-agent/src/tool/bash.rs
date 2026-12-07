@@ -45,7 +45,7 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> &'static str {
-        "A tool for executing bash commands."
+        "A tool for executing bash commands. Prefer professional tools (Read/Edit/Write/Glob/Grep) for file operations; use bash only when no equivalent professional tool exists or when explicitly instructed by the user."
     }
 
     fn input_schema(&self) -> Value {

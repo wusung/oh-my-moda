@@ -1,9 +1,8 @@
 use oh_my_moda_config::env;
-use oh_my_moda_config::settings::Settings;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use uuid::Uuid;
 
 /// On-disk representation of a stored session (one JSON file per session).
@@ -81,6 +80,29 @@ impl SessionStore {
         Self::new(Self::default_dir())
     }
 
+    /// Normalize a PR identifier to just the number.
+    /// Accepts a PR number (e.g. "123") or a URL (e.g. "https://github.com/<owner>/<repo>/pull/123").
+    /// Returns the number as a string, or an error if the input is not a valid PR identifier.
+    pub fn normalize_pr(s: &str) -> Result<String, String> {
+        // REL-v0.1.4：與 oh-my-moda-cli session::normalize_pr 一致——數字（可帶 #、前導零）或 http(s)://<host>/<owner>/<repo>/pull/<n>[/...]
+        let t = s.trim();
+        let digits = t.strip_prefix('#').unwrap_or(t);
+        if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(n) = digits.parse::<u64>() {
+                return Ok(n.to_string());
+            }
+        }
+        if let Some(rest) = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")) {
+            let parts: Vec<&str> = rest.split('/').collect();
+            if parts.len() >= 5 && parts[..3].iter().all(|p| !p.is_empty()) && parts[3] == "pull" {
+                if let Ok(n) = parts[4].parse::<u64>() {
+                    return Ok(n.to_string());
+                }
+            }
+        }
+        Err(format!("invalid PR identifier: {}", s))
+    }
+
     /// Path of the JSONL history file for a session.
     pub fn messages_path(&self, id: &Uuid) -> PathBuf {
         self.dir.join(format!("{}.messages.jsonl", id))
@@ -145,6 +167,11 @@ impl SessionStore {
         self.dir.join(format!("{}.json", id))
     }
 
+    /// Check if a session record exists for the given UUID.
+    pub fn record_exists(&self, id: &Uuid) -> bool {
+        self.record_path(id).exists()
+    }
+
     /// List all sessions, sorted by (last_used_unix, created_unix) descending.
     /// Unreadable/unparseable records are skipped.
     pub fn list_sessions(&self) -> Vec<SessionRecord> {
@@ -171,6 +198,35 @@ impl SessionStore {
         });
         out
     }
+
+    pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
+        self.list_sessions()
+            .into_iter()
+            .find(|session| session.cwd.as_deref() == Some(cwd))
+    }
+
+    pub fn find_by_name(&self, name: &str) -> Vec<SessionRecord> {
+        self.list_sessions()
+            .into_iter()
+            .filter(|session| session.name.as_deref() == Some(name))
+            .collect()
+    }
+
+    /// Find a session by its PR number.
+    /// Returns the session record if found, or None if not found.
+    /// Returns an error if there was an issue listing sessions.
+    pub fn find_by_pr(&self, pr: &str) -> Result<Option<SessionRecord>, SessionError> {
+        Ok(self.list_sessions()
+            .into_iter()
+            .find(|session| session.pr.as_deref() == Some(pr)))
+    }
+
+    pub fn parse_id(s: &str) -> Result<Uuid, SessionError> {
+        match Uuid::parse_str(s) {
+            Ok(uuid) => Ok(uuid),
+            Err(_) => Err(SessionError::InvalidUuid(s.to_string())),
+        }
+    }
 }
 
 fn now_unix() -> u64 {
@@ -183,7 +239,7 @@ fn now_unix() -> u64 {
 /// Atomically write `contents` to `path`: write to a sibling temp file in the
 /// same directory, then rename over the target. Readers therefore never observe
 /// a truncated or partially-written file.
-fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), SessionError> {
+pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), SessionError> {
     let file_name = path
         .file_name()
         .and_then(|n| n.to_str())

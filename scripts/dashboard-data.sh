@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 產生 workflow 現況 dashboard 的資料檔（CSV），供 claude.ai artifact「oh-my-moda Workflow 現況」上傳更新。
+# 產生 workflow 現況的資料檔（CSV／JSON），供本機調度盤 scripts/dashboard-server.py（:8765）使用。claude.ai artifact「oh-my-moda Workflow 現況」2026-12-07 起停用（使用者：「停用 claude.ai」），不再上傳。
 # 使用者 2026-12-06：「寫一個 dashboard 展現現在 workflow 的現況」。只讀：不改 git、不送 prompt、不讀憑證。
 # 用法：bash scripts/dashboard-data.sh <輸出目錄>
 # 產出：roles／pipeline／merges／backlog／events 各一份 .csv（第一列為欄名）與 .json（陣列）
@@ -28,24 +28,29 @@ done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | emit roles
 # 2 合併單：狀態（pending／fail／unknown／done）、等候分鐘
 for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
   IFS=$'\t' read -r mst mid mfact <<<"$(merge_facts "$mr")"
-  jq -nc --arg t "$mid" --arg s "$mst" --argjson a $(( (now - $(stat -c %Y "$mr")) / 60 )) --arg d "${mfact:0:160}" \
-    '{task:$t,state:$s,age_min:$a,detail:$d}'
+  pushed=""; pf=$COORD/.pump/lead-merge-unknown-$mid; [ "$mst" = unknown ] && [ -f "$pf" ] && pushed=$(date -d "@$(stat -c %Y "$pf")" +'%m-%d %H:%M')
+  jq -nc --arg t "$mid" --arg s "$mst" --argjson a $(( (now - $(stat -c %Y "$mr")) / 60 )) --arg d "${mfact:0:160}" --arg p "$pushed" \
+    '{task:$t,state:$s,age_min:$a,detail:$d,pushed:$p}'
 done | emit merges
 
-# 3 出版線：部署、main、develop、批次、整合
+# 3 出版線：部署、main、未出版、批次、出版（2026-12-07 develop 退役：main 主幹＋release 分支）
 dep=$HOME/.local/state/oh-my-moda/deployed.json
-ahead=$(git -C $ROOT rev-list --count main..develop)
-files=$(git -C $ROOT diff --name-only main...develop -- '*.rs' | wc -l)
+lt=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')   # 上一次出版（rc 或正式）
+ahead=$(git -C $ROOT rev-list --count --no-merges "$lt..main" -- oh-my-moda/crates)
+files=$(git -C $ROOT diff --name-only "$lt" main -- '*.rs' | wc -l)
 bo=$(batch_open); bo=${bo:+$(basename "$bo" -platform.md)}
 lastb=$(ls -t $ROOT/docs/batches/*.md 2>/dev/null | head -1); lastb=${lastb:+$(basename "$lastb" .md)}
-ig=$(rg '\[integrate\]' "$LOG" | tail -1)
+ig=$(rg '\[release\] (PASS|FAIL)' "$LOG" | tail -1)
+igv=$(sed -E 's/.*\[release\] ([A-Z]+).*/\1/' <<<"$ig"); igd=${ig:0:200}
+# FAIL 只在 main 的程式碼沒再變動時才算數（使用者 2026-12-06：「過期了就不應該出現了」）
+if [ "$igv" = FAIL ] && [ -n "$(find "$COORD" -maxdepth 1 -name .release-failed -newermt "$(git -C $ROOT log -1 --format=%cI main -- oh-my-moda/crates)" 2>/dev/null)" ]; then :; elif [ "$igv" = FAIL ]; then igv=過期; igd="上次出版失敗後 main 的程式碼已更新，等下一次出版（${ig:0:19}）"; fi
 {
-  jq -nc --arg v "$(jq -r .hash $dep)" --arg d "$(jq -r '"\(.time)　\(.version // "")　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$(jq -r 'if (.semver // "") != "" then "v"+.semver else .hash end' $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "部署 "+.hash else "版號未啟用（此版不含 SEMVER 程式），部署 "+.hash end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
-  jq -nc --arg v "$(git -C $ROOT log -1 --format=%h develop)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' develop | cut -c1-120)" '{key:"develop",value:$v,detail:$d}'
-  jq -nc --arg v "$ahead" --arg d "develop 有、main 還沒有的 commit；其中改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
+  jq -nc --arg v "${lt:-無}" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' "$lt" 2>/dev/null | cut -c1-120)" '{key:"上次出版",value:$v,detail:$d}'
+  jq -nc --arg v "$ahead" --arg d "main 上 $lt 之後還沒出版的程式碼 commit；改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
   jq -nc --arg v "${bo:-無}" --arg d "最近完成的批次報告：${lastb:-無}" '{key:"進行中批次",value:$v,detail:$d}'
-  jq -nc --arg v "$(sed -E 's/.*\[integrate\] ([A-Z]+).*/\1/' <<<"$ig")" --arg d "${ig:0:200}" '{key:"最近整合",value:$v,detail:$d}'
+  jq -nc --arg v "$igv" --arg d "$igd" '{key:"最近出版",value:$v,detail:$d}'
 } | emit pipeline
 
 # 4 backlog 各狀態數量
@@ -66,11 +71,33 @@ rg '^\|' "$BACKLOG" | jq -Rc 'split("|") | map(gsub("^\\s+|\\s+$"; "")) as $c
   | select(($c[4] // "") | test("^(Pending-Impact|Pending|In Progress|Deployed|Verified|Done|Redo|Deferred|Superseded)$"))
   | {id:$c[1], source:$c[2], item:($c[3][0:120]), status:$c[4], priority:($c[5] // "")}' | emit backlog_items
 
-# 7 develop 領先 main 的 commit（最多 40 筆）
-git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:%M' main..develop | head -40 \
+# 7 main 上還沒出版的程式碼 commit（最多 40 筆）
+git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:%M' "$lt..main" -- oh-my-moda/crates | head -40 \
   | jq -Rc 'split("\t") | {hash:.[0], time:.[1], subject:(.[2][0:140])}' | emit dev_commits
 
 # 8 進行中批次所含的任務（批次交接單列出的合併單）
 if [ -n "$bo" ]; then rg -o '[A-Za-z0-9_-]+-merge-platform\.md' "$HANDOFF_DIR/$bo-platform.md" | sed 's/-merge-platform\.md$//' | sort -u \
   | jq -Rc --arg b "$bo" '{batch:$b, task:.}'; fi | emit batch_tasks
+# 9 版號（使用者 2026-12-07：「應該沒有 develop，而是要有多版號」）：每個版號一列——正式版／候選版（rc 數、最新 rc）、狀態、任務、凍結排除；加上計畫中的下一版
+dep=$(jq -r '.semver // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
+{ for v in $(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -8); do
+    rcs=$(git -C $ROOT tag -l "v$v-rc.*" | sort -V); last=$(tail -1 <<<"$rcs"); n=$(grep -c . <<<"$rcs")
+    final=$(git -C $ROOT rev-parse -q --verify "refs/tags/v$v" >/dev/null && echo yes)
+    when=$(git -C $ROOT for-each-ref --format='%(creatordate:format:%m-%d %H:%M)' "refs/tags/$([ -n "$final" ] && echo "v$v" || echo "$last")")
+    rep="$ROOT/docs/releases/$last.md"; tasks=$(grep -oP '^- 任務：\K.*' "$rep" 2>/dev/null); fx=$(grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$rep" 2>/dev/null)
+    if [ -n "$final" ]; then st="正式版"; elif [ -n "$last" ]; then st="候選版（功能凍結）"; else st="—"; fi
+    jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$([[ $dep == $v* ]] && echo "部署中 $dep")" \
+      --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
+  done | tac
+  # 最新版號在候選版（凍結）時，下一個 PATCH 收新功能：列出目前被排除／凍結排除的任務
+  top=$(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -1)
+  if ! git -C $ROOT rev-parse -q --verify "refs/tags/v$top" >/dev/null; then
+    IFS=. read -r a b c <<<"$top"; nx=$a.$b.$((c+1)); lr="$ROOT/docs/releases/$(git -C $ROOT tag -l "v$top-rc.*" | sort -V | tail -1).md"
+    nt=$( { grep -oP '^\*\*排除：\*\*\s*\K.*' "$ROOT/docs/releases/next.md" 2>/dev/null; grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$lr" 2>/dev/null; } | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u | paste -sd' ')
+    jq -nc --arg v "v$nx" --arg t "$nt" '{version:$v, state:"開發中（新功能進這一版）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:""}'
+  fi
+  pv=$(grep -oP '^\*\*版號：\*\*\s*\K[0-9.]+' "$ROOT/docs/releases/next.md" 2>/dev/null)
+  [ -n "$pv" ] && ! git -C $ROOT tag -l "v$pv*" | grep -q . && jq -nc --arg v "v$pv" '{version:$v, state:"計畫中（尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:"", frozen_out:""}'
+} | emit versions
+
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"

@@ -1,0 +1,7 @@
+**Task ID:** SA-062
+**From:** coordinator（2026-12-07，v0.1.3 收斂；使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」）
+**Failure:** 合併前檢查與衝突檢查未通過，未進 v0.1.3。
+- merge-guard.sh：GUARD FAIL SA-062-swe-1131 crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/main.rs 
+- 合併：與 develop 61c9340 衝突：oh-my-moda/main.rs  
+**Suggested fix:** 實作必須在 crates/ 內（CLI 入口是 oh-my-moda/crates/oh-my-moda-cli/src/main.rs；殘留檔 oh-my-moda/main.rs 已刪除）；先 `git merge develop` 解衝突，再 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-062-swe-1131` 須 GUARD PASS 才重交合併單。
+**分類：** 實作缺陷

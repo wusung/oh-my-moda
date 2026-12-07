@@ -4,7 +4,7 @@
 #       無限重印提示選單，自動轉背景後輸出檔 5.4G 寫滿 borealis 的 tmpfs /tmp（issue-herdr T-048 回報 OOM）。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 [ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 bg=$(jq -r '.tool_input.run_in_background // false' <<<"$in")

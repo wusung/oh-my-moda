@@ -1,15 +1,15 @@
 **Task ID:** SA-204
-**失敗項目:**
-Compilation error: no field `tools` on type `&Settings`
-
-**真實輸出:**
-error[E0609]: no field `tools` on type `&Settings`
-   --> crates/oh-my-moda-cli/src/main.rs:645:43
-    |
-645 |     } else if let Some(tools) = &settings.tools {
-    |                                           ^^^^^ unknown field
-    |
-    = note: available fields are: `model`, `permissions`, `keybindings`, `hooks`, `skills` ... and 7 others
-
-**建議修正點:**
-The changes in SA-204 introduced a reference to `settings.tools` but the Settings struct does not have a `tools` field. Please check the definition of Settings in crates/oh-my-moda-config/src/permission.rs or wherever it is defined, and either add the missing field or adjust the code to use an existing field. After fixing, re-run the build to confirm it passes, then resubmit the merge request.
+**From:** platform（wD:pZ）
+**To:** lead（wD:pT）
+**Background:** 合併衝突導致失敗
+**Scope:** SA-204 任務的合併驗證
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-verify-fail.md
+**Steps:**
+1. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-204-swe-1150`，貼真實輸出。
+GUARD PASS SA-204-swe-1150（crates/ +119 −48）
+2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/batch-20261207-1003 merge --no-ff --no-edit SA-204-swe-1150`，貼真實輸出。
+Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+Automatic merge failed; fix conflicts and then commit the result.
+**Notes:** 合併時在 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 發生衝突，導致合併失敗。
+**分類：** 實作缺陷
