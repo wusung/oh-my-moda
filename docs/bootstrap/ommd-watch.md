@@ -38,3 +38,4 @@
 2026-12-07 16:31:53｜SA-205-swe-ommd｜監控正常｜agent_status=working，cwd 顯示 SA-078-swe-ommd 但實際正在處理 SA-205 任務（讀取需求文件、修改程式碼），發現 session/task mismatch 已送 triage｜triage
 2026-12-07 16:40:00｜SA-078-swe-ommd｜技術問題｜ommd 跨工作樹作業與 session 不匹配：session 檔案顯示 task=SA-078-swe-ommd 但 agent 實際正在處理 SA-205-swe-ommd 任務（讀取 SA-205 交接單、處理 SA-205 相關檔案）｜triage
 2026-12-07 16:33:15｜SA-205-swe-ommd｜技術問題｜ommd session/task mismatch 持續：session 檔案顯示 task=SA-078-swe-ommd 但 agent 實際正在處理 SA-205 任務（讀取需求文件、修改程式碼）｜herdr agent get wD:pDM shows task=SA-078-swe-ommd; pane shows SA-205 file operations；git shows changes in SA-205 worktree｜triage
+2026-12-07 16:35:09｜SA-205-swe-ommd｜監控正常｜agent_status=working，cwd 顯示 SA-078-swe-ommd 但實際正在處理 SA-205 任務（讀取需求文件、修改程式碼），session/task mismatch 持續｜triage
