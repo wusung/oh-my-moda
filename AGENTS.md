@@ -150,7 +150,7 @@ flowchart LR
 ### Lead（單一實例）
 0. **triage 分工**：擋部署的缺陷（出版 release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 程式碼非批次變動、MERGE-UNKNOWN、push 失敗、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）由常駐 **triage**（wD:pF8）裁決與派 swe-N，決策權同 lead、修好不交還 lead（`handoff/TRIAGE-procedure.md`）。lead 專注需求、backlog Pending 派工、架構與 QA 抽審。**出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 單同樣適用）先於 triage 其他工作處理，15 分鐘內派出修正，必要時先 revert 肇事任務恢復出版；未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。同一任務掛著上述失敗單時歸 triage。
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。
-2. swe-N 編號全域遞增、不重用；同時存在上限 3，建立前先數現有 tab，已達 3 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+2. swe-N 編號全域遞增、不重用；同時存在上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 除外），建立前先數現有 tab，已達 3 個則排隊等現有實例關閉；label 一律 `swe-<數字>`（`next_n swe` 取號），非數字命名或超過上限由 `herdr-prompt-guard.sh` 擋下；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 
