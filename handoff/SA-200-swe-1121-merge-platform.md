@@ -2,6 +2,7 @@
 **Branch:** SA-200-swe-1121
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1121.md
+**大量刪除：** 移除舊的無用程式碼，簡化權限處理邏輯（確屬本任務要刪）
 **cargo check** 最後 5 行真實輸出:
   9 | markdown = { workspace = true }
     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -46,7 +47,7 @@ ed0a081 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突
 **大量刪除：** 移除舊的無用程式碼（loop_.rs）和重複的錯誤處理程式碼（main.rs），簡化權限處理邏輯和主函式邏輯（確屬本任務要刪）
 2. 工具結果顯示前 3 行，如果有更多行則顯示 `… +N lines`
 3. 如果是錯誤結果（is_error=true），顯示前 5 行
-4. 模型說明文字按照 REQ-154 顯示，與工具渲染時間序交錯
+4. 模型說明文字按照 REQ-154 顯示，與工具渲z時間序交錯
 5. spinner + 經過時間顯示（非 TTY 時不印）
 6. auto/accept/dontAsk 自動放行時不印逐條權限行
 7. 本 REQ 新增/更動的字串必須全英文
