@@ -14,9 +14,13 @@ f51d973 DEVELOP-REGRESS-37237a7: Restore missing tool display functions and impo
 7181699 DEVELOP-REGRESS-37237a7: 確認無合併衝突標記且 no-progress 偵測正常（微調空行以記錄驗證）
 d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progress detection
 **本次修正與原因:**
-1. 解決了 agent.rs 和 loop_.rs 中的合併衝突：
-   - 在 agent.rs 中，保留了 main 分支版本（移除 debug eprintln 陳述式，維持最小工具集預設回應），因為這更適合生產環境。
-   - 在 loop_.rs 中，從 HEAD 加入了缺失的 `use std::time::Duration;` 和 `get_tool_display_name` 函式，這些是 no-progress 偵測和工具顯示所必需的。
+1. 解決了 loop_.rs 中的合併衝突標記：
+   - 移除了所有未解決的合併衝突標記 (<<<<<<<, =======, >>>>>>>)
+   - 保留了 HEAD 版本的 no-progress 偵測邏輯（lines 878-966）
+   - 移除了外層衝突塊（lines 1136-1139）
+   - 移除了內層 NeedsPrompt 衝突（lines 1146-1170），保留了 HEAD 版本
+   - 移除了重複的衝突在 streaming 函數中（lines 1121-1125）
+   - 修正了 AgenticLoop::new 中的縮排問題（lines 265-267）
 2. 修復後 cargo check --workspace 成功通過，僅顯示預先存在的警告（markdown 依賴和 UI 警告）。
 **驗收條件:**
 - cargo check --workspace 通過
