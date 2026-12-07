@@ -425,9 +425,13 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     verbose: bool,
 
-    /// Enable device code flow authentication mode
-    #[arg(long, action = clap::ArgAction::SetTrue)]
-    device_code_flow: bool,
+/// Enable debug mode
+    #[arg(short = 'd', long = "debug")]
+    debug: Option<Option<String>>,
+
+    /// Write debug log to specified file
+    #[arg(long = "debug-file", value_name = "PATH")]
+    debug_file: Option<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
