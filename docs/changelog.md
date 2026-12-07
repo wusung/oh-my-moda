@@ -1,3 +1,5 @@
+## v0.1.4-rc.3（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- SA-011: Config layers
 ## v0.1.4-rc.2（2026-12-07，BATCH-20261207-0540，部署 307bc6d）
 - SA-062: 新增 `/forward-subagent <agent_id> <message>` 指令
 - SA-011: 權限提示更易讀，新增 `--allowed-tools` 與 `--disallowed-tools` 旗標
