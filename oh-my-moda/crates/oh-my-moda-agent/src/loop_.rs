@@ -537,7 +537,10 @@ render_tool_events: crate::tool_render::interactive_tty(),
             if let Some(tool_args) = merged_args.as_object_mut() {
                 if let Some(global_obj) = global_args.as_object() {
                     for (k, v) in global_obj {
-                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                        // Only merge non-null global arguments as defaults
+                        if !v.is_null() {
+                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                        }
                     }
                 }
             }
