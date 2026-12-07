@@ -12,7 +12,12 @@ MAXP=$(plan_field 每天正式版上限 "$CAD" | grep -oP '^\d+' || echo 0)
 echo "主執行檔：$(jq -r '.semver // "無"' "$MAIN_STAMP" 2>/dev/null) @ $(jq -r '.hash // "?"' "$MAIN_STAMP" 2>/dev/null)｜cadence：候選版間隔 ${GAP} 分、正式版 ${AFTER} 點後、每天上限 $([ "$MAXP" = 0 ] && echo 不限 || echo "$MAXP")"
 [ -f "$RFLAGS/hold" ] && echo "⚠ 出版暫停中：$RFLAGS/hold（$(head -1 "$RFLAGS/hold")）"
 echo "版號線："; bash "$ROOT/scripts/release.sh" --lines 2>/dev/null | sed 's/^/  /'
-[ -f "$PLAN" ] && echo "計畫檔：版號 $(plan_field 版號)｜排除 $(plan_field 排除)｜放棄 $(plan_field 放棄)｜Hotfix $(plan_all Hotfix | wc -l) 行" || echo "計畫檔：無（開放線自動升 MINOR）"
+# 計畫以 main 上已 commit 的版本為準（release.sh 同樣只讀它）；工作樹有未提交的改動時提醒
+# shellcheck disable=SC2034  # PLAN_TEXT 由 lib-release.sh plan_field 讀
+if PLAN_TEXT=$(git -C $ROOT show main:docs/releases/next.md 2>/dev/null); then
+  echo "計畫檔（main）：版號 $(plan_field 版號)｜排除 $(plan_field 排除)｜納入 $(plan_field 納入)｜略過 $(plan_field 略過)｜放棄 $(plan_field 放棄)｜Hotfix $(plan_all Hotfix | wc -l) 行"
+  [ -f "$PLAN" ] && ! git -C $ROOT diff --quiet main -- docs/releases/next.md 2>/dev/null && echo "  ⚠ 工作樹的 docs/releases/next.md 有未提交的改動，出版不會採用（用 release-plan.sh 改）"
+else unset PLAN_TEXT; echo "計畫檔：無（開放線自動升 MINOR）"; fi
 echo "正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）："
 pc=$(bash "$ROOT/scripts/release.sh" --promote-check 2>/dev/null)
 ready=""; why=""

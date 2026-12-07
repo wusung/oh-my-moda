@@ -12,6 +12,7 @@
 #   3 develop（2026-12-07 起退役凍結）：develop worktree 只允許唯讀指令；任何位置禁止從 develop 開分支／worktree
 #   4 release worktree（$ROOT-wt/release-v*）：只允許唯讀指令（release 分支只由 release.sh 管理）
 #   5 review tab（OMMD_AGENT_ROLE=review）：只允許唯讀 git 子指令、不得執行 gh
+#   6 backport 分支（*-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立
 # 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
 set -u
 in=$(cat)
@@ -26,6 +27,11 @@ grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*
 # review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
 [ "${OMMD_AGENT_ROLE:-}" = review ] && grep -qP '(^|[;&|(\s])gh\s' <<<"$c" \
   && deny_json "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
+# backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
+if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <<<"$c" && grep -qP -- '-backport-v\d' <<<"$c" \
+   && grep -qP '\bgit\b.*\b(worktree\s+add|update-ref|(checkout|switch)\b.*\s-[bBcC]\b)|\bgit\b(?!.*\s(-[dDlavr]|-vv|--delete|--list|--contains|--show-current)\b).*\bbranch\b' <<<"$c"; then
+  deny_json "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（AGENTS.md Git Worktree §6）"
+fi
 grep -qE '\bgit\b' <<<"$c" || exit 0
 ROOT=/home/ubuntu/Workspace/oh-my-moda
 DEVWT=$ROOT-wt/develop
@@ -118,7 +124,7 @@ while IFS= read -r seg; do
           [ "$sub" = branch ] && grep -qE -- '(^|\s)-[dD]\b' <<<"$rest" && deny "$loc worktree 禁止刪分支"
           [ "$sub" = tag ] && [ -n "${rest// }" ] && grep -qvE '^\s*(-l|--list)' <<<"$rest" && deny "$loc worktree 禁止打 tag（tag 由 deploy-ommd.sh／regress-acceptance.sh 打）" ;;
         *) [ "$loc" = develop ] && deny "develop 已退役凍結（2026-12-07），只能唯讀；任務分支從 main 開，合入走 platform 批次（batch-done.sh）"
-           deny "release worktree 只由 release.sh 管理（禁止 git $sub）；修正請從 main 開分支走批次，出版會自動重切" ;;
+           deny "release worktree 只由 release.sh 管理（禁止 git $sub）；修正請從 main 開分支走批次，release.sh 會 cherry-pick 到該線；cherry-pick 衝突時依 RELEASE-fail 單以 scripts/backport-register.sh 開 <TaskID>-backport-v<版號> 分支" ;;
       esac ;;
   esac
 done < <(sed -E 's/(\&\&|\|\||;|\||\&)/\n/g' <<<"$stripped")
