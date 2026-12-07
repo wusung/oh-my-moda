@@ -16,3 +16,4 @@
 562026-12-07 17:05:43｜SA-078-swe-ommd｜技術問題｜ommd 跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 已修改、device_code_flow.rs 新增），違反 AGENTS.md Git Worktree §1｜triage
 2026-12-07 17:08:10｜SA-078-swe-ommd｜技術問題｜ommd 持續跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（編輯 main.rs、device_code_flow.rs 等），違反 AGENTS.md Git Worktree §1｜triage
 2026-12-07 17:09:58｜SA-078-swe-ommd｜技術問題｜session/task mismatch：session 檔案顯示 task=SA-078-swe-ommd 但 agent 實際在處理 SA-078-swe-ommd-fix-session-task-mismatch 任務（讀取該 handoff 檔案）｜triage
+2026-12-07 17:10:33｜SA-078-swe-ommd｜技術問題｜ommd 持續跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 已修改、device_code_flow.rs 新增），違反 AGENTS.md Git Worktree §1｜triage
