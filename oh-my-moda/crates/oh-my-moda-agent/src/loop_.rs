@@ -238,7 +238,7 @@ impl AgenticLoop {
         settings: Arc<Settings>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        Self {
+        let loop_ = Self {
             model,
             tools,
             settings,
@@ -251,8 +251,9 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
-        }
+render_tool_events: crate::tool_render::interactive_tty(),
+        };
+                loop_
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.

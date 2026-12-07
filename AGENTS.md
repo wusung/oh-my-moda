@@ -23,6 +23,7 @@ This document describes the workflow for setting up and running agents across mu
   - 新增監看功能時，交付須寫明「觸發事件」與「備援間隔」兩項；只有 loop、沒有事件來源的設計退回修改（確實沒有事件可用時，在設計中寫明原因）。
   - 現行實作：`scripts/coordinator-watch.sh`（event-watch herdr／files → pump；600 秒定時備援；patrol 600 秒安全網）。
 - coordinator 的工作規則見 `tasks/coordinator.md`。
+- **工作流 skill**（使用者 2026-12-07：「把這工作流整理到 repo agent skill」「我是指整個完整的工作流」）：`.claude/skills/oh-my-moda-workflow/`（SKILL.md 導覽＋reference/ 角色、流程、出版、交接、防護、自動化、腳本）。AGENTS.md 為正本；改流程時同一個 commit 一併更新 skill。
 
 ## Overview
 
@@ -68,13 +69,14 @@ flowchart LR
   A[swe-N worktree<br/>從 main 開分支<br/>改 code＋cargo check] -->|handoff/TaskID-merge-platform.md| Q[待驗證合併單]
   Q -->|推進器收集<br/>開 BATCH-id-platform.md| P[platform 批次<br/>從 main 切 batch worktree<br/>merge-guard＋合併＋build＋test＋驗收]
   P -->|沒過的任務<br/>合入前擋下| L1[TaskID-verify-fail.md<br/>dev-N 在原分支修，下一輪再驗]
-  P -->|通過的任務<br/>batch-done.sh| M[main 主幹]
-  M -->|release.sh<br/>PM 計畫 docs/releases/next.md 或自動 PATCH| R[release/vX.Y.Z<br/>排除的任務 revert<br/>build＋test --no-fail-fast]
+  P -->|通過的任務<br/>batch-done.sh → GitHub PR<br/>merge commit 合併| M[main 主幹]
+  M -->|release.sh 多版號線<br/>每條待正式線＋開放線各切一個| R[release/vX.Y.Z<br/>revert 排除與更新線的任務<br/>build＋test --no-fail-fast]
   R -->|PASS| C[部署候選版<br/>tag vX.Y.Z-rc.N]
   R -->|FAIL| T[RELEASE-fail-…-triage.md<br/>卡出版，triage 優先]
   C --> QA{回歸 regress-acceptance.sh<br/>＋本版任務皆已驗收判定}
-  QA -->|每天一次<br/>release.sh --promote| F[同一 commit 打正式版 vX.Y.Z<br/>對外版本]
+  QA -->|依序，最舊的線先<br/>release.sh --promote| F[同一 commit 打正式版 vX.Y.Z<br/>對外版本；其餘線 rebase 重出 rc]
   QA -->|新失敗| T2[REGRESS-…-triage.md<br/>修正後出 rc.N+1]
+  F -->|用戶回報缺陷<br/>修正先進 main| HF[hotfix/vX.Y.Z+1<br/>cherry-pick → rc → 正式版]
 ```
 
 1. swe-N 一律在自己的 git worktree 工作，**不得修改主 working tree**（`/home/ubuntu/Workspace/oh-my-moda`）、release worktree（`oh-my-moda-wt/release-v*`）與凍結的 develop worktree。**swe 不合併、不跑測試、不寫測試報告與 QA**；main 的程式碼只由 `scripts/batch-done.sh` 合入。
@@ -92,21 +94,23 @@ flowchart LR
    - **合併**：`git worktree add -b batch-<id> /home/ubuntu/Workspace/oh-my-moda-wt/batch-<id> main`，每個任務分支先跑 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh <分支>`，最後一行 `GUARD FAIL` 就不合併、寫 verify-fail（擋：實作寫在 crates/ 外不會被編譯的 `.rs`、程式碼任務 crates/ 無改動〔合併單 `**純文件：** 是` 例外〕、crates/ 淨刪除超過 150 行〔合併單 `**大量刪除：** <理由>` 例外〕；使用者 2026-12-07，起因 SA-016 解衝突蓋掉 551 行、SA-016／061／204／011 實作寫在未編譯的 `oh-my-moda/main.rs`）；`GUARD PASS` 才依序 `merge --no-ff`；衝突的任務 `merge --abort`，記 FAIL 並跳過。測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住）。
    - **合入 main 前擋下失敗**（使用者 2026-12-06：「把成功的部份 deploy。失敗的退回」「應該是合併前就擋下來」）：先在批次 worktree 跑一次測試記下**基準失敗**（合併前就壞的測試，不算本批任務），合併後 build＋test＋逐項驗收，此時尚未合入 main。
    - **沒過 → 排除並退回**：build 失敗、基準以外的新失敗測試、驗收不符 → 判斷是哪個任務造成的，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點、分類）；推進器以 `swe-fix-start.sh` 開新 dev-N 在**同一分支**修，下一輪批次再驗。platform 刪掉批次分支、**排除這些任務重建批次**，重跑直到剩下的都通過。無法歸因 → `handoff/BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入。
-   - **通過的任務合入 main 並出版**：寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md` commit 到批次分支，執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：檢查批次切出後 main 的程式碼沒變（變了就 FAIL、重建批次）→ 把 main 的新文件 commit 合入批次分支 → main fast-forward 到批次（主 tree 不做真合併，別人暫存的檔案不受影響）→ 執行 `release.sh`（第 6 點）。最後一行 `BATCH-DONE PASS／FAIL／WAIT`。之後移除通過任務的 worktree／分支與批次 worktree。
+   - **通過的任務合入 main 並出版**：寫 `docs/test-reports/<TaskID>.md` 與 `docs/qa/<TaskID>.md` commit 到批次分支，執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <id>`：檢查批次切出後 main 的程式碼沒變（變了就 FAIL、重建批次）→ 把 main 的新文件 commit 合入批次分支 → **開 GitHub PR，review 通過才合入**（`scripts/pr-merge.sh`：先推 main、gitleaks 後推批次分支、`gh pr create`，batch-done 回 `WAIT` 等 review，platform 本輪停在這步）。**通過**＝使用者在 GitHub 按 Merge（只能選 Create a merge commit；squash／rebase 會破壞 release.sh 依 `Merge branch '<TaskID>-…'` 的任務辨識，腳本偵測到即 FAIL 交 triage）或其他帳號 Approve（腳本以 `gh pr merge --merge --match-head-commit` 合併）→ 推進器規則 10b 請 platform 重跑 batch-done.sh → 本機 main fast-forward 到合併結果（主 tree 不做真合併；主 tree 有未提交程式碼時回 WAIT，清理後重跑沿用同一個 PR）。**不通過**＝Close PR、Request changes 或加 label `review-fail` → 自動寫 `handoff/PR-<n>-review-fail-lead-pm.md`（含 review 意見），推 lead 與 PM 逐任務裁決：修正（寫 `<TaskID>-verify-fail.md`＋分類，推進器開 swe-N 在原分支修）、放行（下一輪重送）、撤下；lead 寫 `**裁決完成：**` 後推進器以 `batch-abandon.sh` 關 PR、撤下批次並寫報告，其餘任務下一輪重新批次。推進器每 3 分鐘最多查一次 PR 狀態（GitHub review 沒有本機事件來源）→ 執行 `release.sh`（第 6 點）。最後一行 `BATCH-DONE PASS／FAIL／WAIT`。agent 不得自行 `gh pr merge／create` 或以 `gh api` 改遠端（git-guard 擋）。之後移除通過任務的 worktree／分支與批次 worktree。
    - **結束本輪**：寫批次報告 `docs/batches/<id>.md`（含出版結果；每個 PASS 任務附一句使用者看得到的變化，供 PM 寫 changelog）；有使用者入口的功能時在 `docs/usage.md` 寫**使用方式教學**；兩檔一起 commit（main tree，只提交這兩檔），通知 lead。**platform 不寫 changelog、不送【版本更新】**。報告 commit 後推進器才會開下一輪。
    - platform 不修改程式碼（測試報告、QA、批次報告除外）。
 4a. **無法判定的合併單**（使用者 2026-12-06：由 lead 裁決）：推進器判為 unknown（無任務 worktree、main 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 lead 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`：作廢就移到 `handoff/archive/`（附理由），續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。
 5. 任務的合入定義＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
 6. **出版（`scripts/release.sh`；正常由 batch-done.sh 觸發，推進器規則 1 在 main 有未出版程式碼且沒有批次時補啟動）**：
-   - **先定版號**：PM 可寫 `docs/releases/next.md`（`**版號：** X.Y.Z`、`**排除：** <TaskID…>`，見 `handoff/RELEASE-PLAN-procedure-pm.md`）；沒有計畫檔時，沿用「已出 rc 但尚未正式」的版號，否則最新正式版升 PATCH。要出 MINOR（如 0.2.0）一律由 PM 在計畫檔指定。
+   - **版號線與計畫**（使用者 2026-12-07：「0.1.5 不需要等。併行做 0.1.5，但要在 0.1.4 正式版出後 rebase 到 0.1.5」「不是只有這2個版本，而是本來就可以多版本出版的作法」「而且還要考慮 hotfix 。舊版，用戶手上的版本的」；lead／PM 裁決 `handoff/MULTI-LINE-RELEASE-design-lead-pm.md`）：可同時有多條**待正式主線**（已出 rc、未打正式版）＋一條**開放線**（收尚未出過 rc 的新任務）＋多條 **hotfix 線**。**新功能版號升 MINOR**（0.1.4 之後是 0.2.0、0.3.0…），**hotfix 升 PATCH**（0.2.0 → 0.2.1）。開放線版號預設自動升 MINOR；PM 要指定（例：MAJOR）一律用 `bash scripts/release-plan.sh <X.Y.Z|-> <排除…>` 產生並 commit `docs/releases/next.md`（不手寫；裁決須附 `PLAN OK` 輸出；版號須大於所有既有版號，`-`＝自動）。**backlog 只能用 Edit tool 改**（path-typo-guard 擋 sed／重導向／tee／python 寫入；pre-commit 與推進器規則 1d 以 `scripts/backlog-check.sh` 檢查表格完整性、env 行、ANSI、列數驟減）。查各線：`bash scripts/release.sh --lines`（唯讀）。
+   - **功能凍結與任務歸屬**（使用者 2026-12-07：「當版本進入有 rc 時，就不應該加新功能，新功能應該在下一個版本加」）：任務第一次出現在哪條線的 rc，就屬於那條線（之後同一 Task ID 的修正照常納入該線與所有更新的線）。每條待正式主線從 main 切 release 分支，revert「屬於更新的線＋尚未歸屬」的任務（報告記「凍結排除」）；開放線出了 rc.1 就凍結，之後的新任務歸下一條開放線（新版號線最短間隔沿用 cadence 的候選版間隔）。新線一定包含舊線的任務與修正（修正一律先進 main）；舊線打正式版後，推進器立即讓其餘線以新正式版為基礎重出 rc（rebase）。PM 破例把任務歸到某線：計畫檔 `**納入：** <TaskID>[@X.Y.Z]`（不寫 @ 歸最舊的待正式線）並寫理由。單一線出版失敗只擋該線。
    - **切 release 分支**：從 main 切 `release/vX.Y.Z`（worktree `oh-my-moda-wt/release-vX.Y.Z`，只由 release.sh 管理，git-guard 擋其他寫入），把計畫排除的任務（批次內的 `Merge branch '<TaskID>-…'`）revert 掉 → `cargo build --workspace` → `cargo test --workspace --no-fail-fast`。
-   - **PASS**：部署這個 release commit（`DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
+   - **PASS**：部署這個 release commit（`DEPLOY_REF=<release commit 的 40 位 hash> SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`；較舊的待正式線與 hotfix 另加 `DEPLOY_LINE=X.Y.Z` 裝到並行槽，不碰主執行檔），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
    - **FAIL**（revert 衝突／build／test／部署）：部署不變（部署失敗會自動 `--rollback`），寫 `handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`——**卡出版**，triage 優先處理（推進器規則 3d）：派 swe 從 main 修正走批次，或請 PM 在計畫檔排除肇事任務先出其餘部分。同一個「程式碼＋計畫」狀態不重跑。
    - **出版頻率由 lead／PM 決定**（使用者 2026-12-07：「出版頻率 由 lead/pm 決定。」）：寫在 `docs/releases/cadence.md`（`**候選版最短間隔（分鐘）：**`、`**正式版時間（每天幾點後）：**`；沒寫用預設 120 分鐘、18 點）。間隔內的批次合成一版；hotfix 例外（有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`）。
-   - **正式版**（`release.sh --promote`，推進器規則 1b 每輪檢查；2026-12-07 審查後改）：每天到了 cadence 的時間後，**全部成立**才在候選版同一 commit 打 **`vX.Y.Z`**（正式版＝對外版本）：①部署中的是 rc ②今天還沒打過正式版 ③該部署的回歸報告沒有新失敗（基準＝上一個正式版的回歸報告；尚未驗收通過的任務不算）④本版任務在 backlog 都已判定 Done 或 Redo。計畫檔歸檔為 `docs/releases/vX.Y.Z-plan.md`，背景 push，通知 lead 與 PM。回歸有新失敗 → `REGRESS-<hash>-triage.md`，修正後再出 `vX.Y.Z-rc.N+1`。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。注意：正式版執行檔的 `--version` 仍顯示建置時的 `X.Y.Z-rc.N`。
-   - **排除跨版延續**：被排除任務的合併在之後每一版都會 revert，直到 PM 從計畫檔的「**排除：**」移除；移除後該任務列入下一版的任務清單。
-   - **git 端防護**（2026-12-07 安全審查，`scripts/git-hooks/`，`install.sh` 裝到 `.git/hooks`，所有 worktree 共用）：`pre-push` 只放行 `push-remote.sh`；`reference-transaction` 禁止覆寫或刪除 `v*`／`deploy-*` tag，`v*` 只能由 release.sh／deploy-ommd.sh 建立。
-   - **推 GitHub**（使用者 2026-12-06 同意）：`scripts/push-remote.sh` 推 main 與 `v*`（含 rc）tag（`deploy-*` tag 2026-12-07 起停用，既有的保留）；release／batch／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。**agent 一律不得 push、不得刪改 tag**（git-guard）。GitHub Release 頁面尚未啟用（對外發布，待使用者決定）。
+   - **正式版**（`release.sh --promote`，推進器規則 1b 每輪檢查）：主線**依序**打（只打最舊的待正式線；不限每天數量，cadence 可設 `**每天正式版上限：**`）。每天到了 cadence 的時間後，**全部成立**才在該線最新 rc 的同一 commit 打 **`vX.Y.Z`**：①該 rc 已部署（主執行檔或並行槽）②該部署的回歸報告沒有新失敗（基準＝該線之前最新的正式版）③本線任務在 backlog 都已判定 Done 或 Redo。計畫檔複製為 `docs/releases/vX.Y.Z-plan.md`（計畫的版號用完就刪除該行，排除／Hotfix 保留），背景 push，通知 lead 與 PM。回歸有新失敗 → `REGRESS-<hash>-triage.md`，修正後再出 rc.N+1。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。**部署槽**：最新一條主線的 rc＝主執行檔 `ommd`（qa 驗收在此做，包含所有舊線的程式碼）；較舊主線與 hotfix 的 rc 裝到 `~/.local/state/oh-my-moda/lines/v<X.Y.Z>/bin/`（`deploy-ommd.sh` 的 `DEPLOY_LINE`），推進器規則 6b 一併回歸（不含在該版的任務腳本記「不在此版」）。注意：正式版執行檔的 `--version` 仍顯示建置時的 `X.Y.Z-rc.N`。
+   - **排除跨版延續**：計畫檔「**排除：**」套用所有版號線，正式版後保留，直到 PM 從排除移除；移除後該任務回到它原本所屬的線（已出現在某條待正式線 rc 的任務），否則歸開放線（或 `**納入：**` 指定的線）。**放棄整條待正式線**：`release-plan.sh --abandon X.Y.Z`（不再出 rc、不擋後面的正式版；它的任務改歸下一條線）。**暫停出版**：coordinator 建立 `~/.local/state/oh-my-moda/release/hold`（出版與正式版都停）。已打正式版的任務之後的修正（同一 Task ID）所有線都納入；為修某條線而新登錄的 Task ID 須由 PM `**納入：** <TaskID>@X.Y.Z`，否則會被當成新功能從舊線 revert。
+   - **Hotfix（用戶手上的正式版）**：修正先照正常流程進 main 並驗收 Done（upstream first，保證所有更新的線都有）。PM 執行 `bash scripts/release-plan.sh --hotfix v<正式版> <TaskID…>`（計畫檔 `**Hotfix：**` 行）→ release.sh 從該系列（X.Y）最新正式版 tag 切 `hotfix/v<X.Y.Z+1>`，cherry-pick 任務在 main 上的合併 → build＋test → 部署到並行槽 → 回歸 → 正式版（等每天的時間窗、不受每日上限；任務須 Done）。只支援最近 2 個主線正式版的系列（cadence `**Hotfix 支援正式版數：**`）；該系列還有待正式主線時不出 hotfix（改為該版的修正）。cherry-pick 衝突 → `RELEASE-fail-…-triage.md`：lead 從正式版 tag 建 `<TaskID>-backport-v<hotfix 版號>` 分支與 worktree，派 swe 在上面做 backport 並 commit（不寫合併單），release.sh 下一輪改合併該分支；或請 PM 移除該任務。<正式版> 須是該系列最新的主線正式版（例：0.1.4 已正式時不能 hotfix 0.1.3）。hotfix 正式版同樣等每天的時間窗，但不受每日上限。`release/*`、`hotfix/*` 分支與 `oh-my-moda-wt/hotfix-v*` worktree 只由 release.sh 管理（git-guard 擋）。
+   - **git 端防護**（2026-12-07 安全審查，`scripts/git-hooks/`，`install.sh` 裝到 `.git/hooks`，所有 worktree 共用）：`pre-push` 只放行 `push-remote.sh`；`reference-transaction` 禁止覆寫或刪除 `v*`／`deploy-*` tag，`v*` 只能由 release.sh／deploy-ommd.sh 建立。`pre-commit`：gitleaks 擋疑似憑證、擋 >50MB 檔案與 `target*/` 建置目錄（2026-12-07 c150279 env 輸出含金鑰寫進 backlog、903921d 提交 107MB 建置產物，兩者都到 push 才發現而必須改寫歷史）。**push 前預檢**：推進器規則 1c 每輪以 `scripts/push-preflight.sh` 檢查未推送範圍，有問題寫 `handoff/PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，一律上報使用者。**不得把 `env` 輸出、金鑰、token 寫進任何檔案。**
+   - **推 GitHub**（使用者 2026-12-06 同意）：`scripts/push-remote.sh` 推 main 與 `v*`（含 rc）tag（`deploy-*` tag 2026-12-07 起停用，既有的保留）；批次分支只在開 PR 時由 `push-remote.sh --branch` 推（合併後刪除）；release／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。**agent 一律不得 push、不得刪改 tag**（git-guard）。GitHub Release 頁面尚未啟用（對外發布，待使用者決定）。
    - 舊流程 `scripts/integrate.sh`（develop 快照整合）已退役，執行只印 SKIP；`docs/integration/` 為歷史紀錄。
 7. 禁止在任何 worktree 執行 `git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main 參照（`branch -f`、`update-ref`）、刪除或覆寫 tag；主 working tree 禁止切分支、rebase、reset、`commit --amend`、`merge`（PM 的 `changelog-*` 分支 `--ff-only` 除外）；develop 與 release worktree 只允許唯讀指令。moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下（2026-12-05 swe-1048 在主 tree `git reset --hard origin/main && git clean -f -d`）。
 8. 中斷或關 tab 前未完成的 worktree：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
@@ -120,7 +124,7 @@ flowchart LR
 
 ### Platform 部署（單一實例，pane `wD:pZ`）
 0. **批次驗證與部署**（2026-12-05 起，Git Worktree §4）：platform 執行推進器開的 `handoff/BATCH-<id>-platform.md`，把累積的合併單一起合併、一次完整 build／test、逐項驗收、寫測試報告與 QA；FAIL 的任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回原 dev-N）；PASS 的任務以 `scripts/batch-done.sh <id>` 合入 main 並觸發 release.sh 出版候選版；批次報告 `docs/batches/<id>.md`。
-1. 部署由 `scripts/release.sh` 在 release 分支測試通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：出版腳本部署失敗後重試；部署 release 分支用 `DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N`）只執行一個指令（Bash tool）：
+1. 部署由 `scripts/release.sh` 在 release 分支測試通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：出版腳本部署失敗後重試；部署 release 分支用 `DEPLOY_REF=<release commit 的 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`）只執行一個指令（Bash tool）：**多版號線**：手動重試較舊待正式線或 hotfix 的部署時必須加 `DEPLOY_LINE=X.Y.Z`（只有最新一條主線的 rc 放主執行檔）；`DEPLOY_LINE` 不支援 `--rollback`。
    `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
    腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit （2026-12-07 起不再打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
 2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
@@ -171,7 +175,7 @@ flowchart LR
 5. **Platform** runs a batch (`handoff/BATCH-<id>-platform.md`) over all queued merge requests: branch from main, merge-guard + merge + build + test + acceptance before landing (2026-12-07: main trunk, develop retired), `docs/test-reports/<TaskID>.md` + `docs/qa/<TaskID>.md`; FAIL tasks → `handoff/<TaskID>-verify-fail.md` → back to the same SWE (dev-N) → next batch; PASS → platform deploys via `scripts/batch-done.sh <id>`.
 6. No test-N / qa-N agents are created; Lead is only informed, never a gate.
 7. **Platform** 批次中 PASS 的任務 → `batch-done.sh` 合入 main → 清理 worktree／分支 → `docs/batches/<id>.md`。
-8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：PM 定版號（或自動 PATCH）→ 從 main 切 release 分支 → build＋test → 部署候選版 vX.Y.Z-rc.N（頻率由 lead／PM 在 docs/releases/cadence.md 決定）；每天一次回歸沒有新失敗＋本版任務皆已驗收判定 → 正式版 vX.Y.Z（release.sh --promote）；FAIL 交 triage（Git Worktree §6）。
+8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線從 main 切 release 分支（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 docs/releases/cadence.md 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（release.sh --promote，依序、不限每天數量），其餘線 rebase 重出 rc；FAIL 只擋該線，交 triage（Git Worktree §6）。
 9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依 qa 的證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 
@@ -226,7 +230,7 @@ flowchart LR
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
-6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
+6. 不載入任何 skill（例外：專案 skill `.claude/skills/oh-my-moda-workflow`——本工作流的操作手冊，查角色、流程、出版、防護、腳本時可讀；與本文件衝突時以本文件為準）；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 7. **在主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：一律 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案絕對或相對路徑…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**——主 tree 同時有其他角色未完成的改動，整批提交會把別人的半成品帶走（2026-12-03 oh-my-odda 混入、2026-12-04 deploy 腳本改名被帶走又被 revert 皆因此）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
 8. **coordinator（wD:p12）只收三種訊息**（使用者 2026-12-04；③ 2026-12-05 新增）：①回答 coordinator 本人提出的問題，訊息以 `【回覆 coordinator】` 開頭；②需要使用者決策／資源（權限、破壞性操作、實例上限），以 `【上報使用者】` 開頭；③部署 PASS 後由 **PM** 寫好 changelog 並送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式；2026-12-06 起由 platform 改為 PM）。進度、完工、驗收結果**只通知 lead 一次**，不得另送 coordinator（coordinator 以推進器的事實核對掌握進度）。PreToolUse hook `herdr-prompt-guard.sh` 會擋下其他送往 wD:p12 的 prompt；被擋時不要重送，直接結束本輪。
 

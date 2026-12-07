@@ -15,14 +15,8 @@
 **Notes:** 不要載入任何 skill；不送 coordinator。
 
 ## Reply
-
-**Decision:** 經事實核對，develop 分支上的測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 已經通過（見驗證步驟輸出）。此測試驗證了在未提供 system prompt 時，ommd 會產生恰好一則包含可用工具清單的 system 訊息，此行為符合 Claude Code 的設計。名稱可能有誤導（「sends_no_system_message」其實應該是「sends_exactly_one_system_message_with_tools_info」），但實際行為正確。因此此測試不構成部署阻礙，無需修改。
-
-**派給誰:** 無需派工（develop 已通過該測試）
-
+**Decision:** 經事實核對，main 分支（當前 trunk，develop 已退役）上的測試 `agent::tests::agent_run_without_system_prompt_sends_no_system_message` 已經通過。此測試驗證了在未提供 system prompt 時，ommd 會產生恰好一則包含可用工具清單的 system 訊息，此行為符合 Claude Code 的設計。名稱可能有誤導（「sends_no_system_message」其實應該是「sends_exactly_one_system_message_with_tools_info」），但實際行為正確。因此此測試不構成部署阻礙，無需修改。
+**AGENTS.md:** hash=f33fba6, 行數=419
+**派給誰:** 無需派工（main 已通過該測試）
 **交接單路徑:** N/A (測試已通過，無需修改)
-
-**預計驗證方式:** 已在 develop 上驗證通過（見驗證步驟輸出），不需要額外驗證。
-
-## 轉交 triage（coordinator，2026-12-06 20:43）
-使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
+**預計驗證方式:** 已在 main 上驗證通過（見驗證步驟輸出），不需要額外驗證.

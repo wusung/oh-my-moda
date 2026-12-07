@@ -11,9 +11,15 @@
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 exec 8>"$COORD/.regress.lock"; flock -n 8 || { echo "REGRESS SKIP 另一個回歸執行中"; exit 0; }
-DJ=$HOME/.local/state/oh-my-moda/deployed.json
-H=$(jq -r '.hash // empty' "$DJ" 2>/dev/null); BIN=$(jq -r '.bin // "ommd"' "$DJ" 2>/dev/null)
-[ -n "$H" ] || { echo "REGRESS SKIP 沒有部署紀錄"; exit 0; }
+. "$(dirname "$0")/lib-release.sh"
+# REGRESS_STAMP：並行版號線的部署紀錄（~/.local/state/oh-my-moda/lines/v<X.Y.Z>/deployed.json；2026-12-07 多版號線）。
+# 部署紀錄一律經 stamp_ok 驗證（semver／hash 須對上 rc tag），執行檔由版號推導，不讀紀錄裡的路徑（安全審查）。
+DJ=${REGRESS_STAMP:-$MAIN_STAMP}
+if ok=$(stamp_ok "$DJ"); then read -r _ H BIN <<<"$ok"
+elif [ "$DJ" = "$MAIN_STAMP" ]; then   # 主執行檔的手動部署（非 rc）：hash 須為十六進位、bin 只允許 [a-z0-9-]
+  H=$(jq -r '.hash // empty' "$DJ" 2>/dev/null); BIN=$(jq -r '.bin // "ommd"' "$DJ" 2>/dev/null)
+  [[ $H =~ ^[0-9a-f]{7,40}$ && $BIN =~ ^[a-z0-9-]+$ ]] || { echo "REGRESS SKIP 部署紀錄格式不符"; exit 0; }
+else echo "REGRESS SKIP $DJ 驗證不過（semver／hash 與 rc tag 不符）"; exit 0; fi
 TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md; REP=$ROOT/$REL
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
@@ -24,15 +30,27 @@ SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SAN
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
 log regress "開始 $H（${#S[@]} 支腳本，沙盒 $SB）"
 # 基準：上一個正式版那個 commit 的回歸報告（審查 C4：以「上一份報告」為基準時，rc.1 的新失敗到 rc.2 就不算新而被洗白）；沒有時退回上一份報告
-lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -V | tail -1)
+# 多版號線（2026-12-07）：基準＝H 歷史裡最新的正式版（hotfix 線＝其基底），否則版號小於本線的最新主線正式版
+SVL=$(jq -r '.semver // ""' "$DJ" 2>/dev/null); SVL=${SVL%-rc.*}
+lf=$(git -C $ROOT tag -l 'v*' | grep -xP 'v\d+\.\d+\.\d+' | sort -rV | while read -r f; do
+       git -C $ROOT merge-base --is-ancestor "$f^{commit}" "$H" 2>/dev/null && { echo "$f"; break; }
+       git -C $ROOT rev-parse -q --verify "refs/heads/hotfix/$f" >/dev/null && continue
+       { [ -z "$SVL" ] || [ "$(printf '%s\n%s\n' "${f#v}" "$SVL" | sort -V | head -1)" = "${f#v}" ] && [ "${f#v}" != "$SVL" ]; } && { echo "$f"; break; }; done)
 base=$( [ -n "$lf" ] && git -C $ROOT rev-parse --short=${#H} "$lf^{commit}" 2>/dev/null )
 if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$base.md" 2>/dev/null; then prev=$RS/docs/bootstrap/regress-$base.md; else
 prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 'regress-[0-9a-f]+\.md$' | grep -v "regress-$H.md" \
        | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 rows=""; detail=""; nfail=0; newfail=""
+# 本版不含的任務（合併不在 H 的歷史、或在 H 裡已被 revert；hotfix 以 cherry-pick 紀錄為準）→ 跳過，不算失敗
+contained() { local c ms; ms=$(git -C $ROOT log --merges --format=%H --grep "^Merge branch '$1-" main 2>/dev/null); [ -n "$ms" ] || return 0
+  for c in $ms; do
+    git -C $ROOT log --format=%H --grep "cherry picked from commit $c" "$H" 2>/dev/null | grep -q . && return 0
+    git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
+  done; return 1; }
 for s in "${S[@]}"; do
   id=$(basename "$s" .sh); t0=$(date +%s)
+  contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
   out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" bash "$s" "$SB" "$BIN" </dev/null 2>&1); rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
   case $rc in 0) r=PASS ;; 124) r=TIMEOUT ;; *) r=FAIL ;; esac
@@ -50,7 +68,7 @@ done
   echo; echo "| Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |"; echo "|---|---|---|---|---|---|---|"; printf '%s' "$rows"
   [ -n "$detail" ] && { echo; echo "## 失敗明細"; printf '%s' "$detail"; }
   echo; [ $nfail -eq 0 ] && echo "REGRESS PASS" || echo "REGRESS FAIL $nfail（新出現：${newfail:-無}）"; } > "$REP"
-# 正式版改由 release.sh --promote 打（每天一次；回歸沒有新失敗＋本版任務皆已驗收判定），本腳本只產報告（2026-12-07 審查 P0-1）
+# 正式版由 release.sh --promote 打（依序；回歸沒有新失敗＋任務皆已判定），本腳本只產報告（2026-12-07 審查 P0-1）
 [ -n "${REGRESS_DRY:-}" ] || { git -C $ROOT add "$REL" && git -C $ROOT commit -q -m "驗收回歸 $H: $([ $nfail -eq 0 ] && echo PASS || echo "FAIL $nfail")" -- "$REL" >/dev/null 2>&1 \
   || log regress "報告 commit 失敗（$REL）"; }
 if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then

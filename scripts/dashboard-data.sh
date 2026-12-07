@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 產生 workflow 現況 dashboard 的資料檔（CSV），供 claude.ai artifact「oh-my-moda Workflow 現況」上傳更新。
+# 產生 workflow 現況的資料檔（CSV／JSON），供本機調度盤 scripts/dashboard-server.py（:8765）使用。claude.ai artifact「oh-my-moda Workflow 現況」2026-12-07 起停用（使用者：「停用 claude.ai」），不再上傳。
 # 使用者 2026-12-06：「寫一個 dashboard 展現現在 workflow 的現況」。只讀：不改 git、不送 prompt、不讀憑證。
 # 用法：bash scripts/dashboard-data.sh <輸出目錄>
 # 產出：roles／pipeline／merges／backlog／events 各一份 .csv（第一列為欄名）與 .json（陣列）
@@ -78,4 +78,28 @@ git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:
 # 8 進行中批次所含的任務（批次交接單列出的合併單）
 if [ -n "$bo" ]; then rg -o '[A-Za-z0-9_-]+-merge-platform\.md' "$HANDOFF_DIR/$bo-platform.md" | sed 's/-merge-platform\.md$//' | sort -u \
   | jq -Rc --arg b "$bo" '{batch:$b, task:.}'; fi | emit batch_tasks
+# 9 版號（使用者 2026-12-07：「應該沒有 develop，而是要有多版號」「本來就可以多版本出版」「還要考慮 hotfix」）：
+#   每個版號一列——正式版／待正式（功能凍結）／hotfix／開放線；狀態與任務以 release.sh --lines 為準
+dep=$(jq -r '.semver // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
+lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
+{ for v in $(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -10); do
+    rcs=$(git -C $ROOT tag -l "v$v-rc.*" | sort -V); last=$(tail -1 <<<"$rcs"); n=$(grep -c . <<<"$rcs")
+    final=$(git -C $ROOT rev-parse -q --verify "refs/tags/v$v" >/dev/null && echo yes)
+    hf=$(grep -qxF "$v" "$HOME/.local/state/oh-my-moda/release/hotfix-lines" 2>/dev/null && echo yes)   # hotfix 身分以出版帳本為準，不看分支
+    when=$(git -C $ROOT for-each-ref --format='%(creatordate:format:%m-%d %H:%M)' "refs/tags/$([ -n "$final" ] && echo "v$v" || echo "$last")")
+    rep="$ROOT/docs/releases/$last.md"; tasks=$(grep -oP '^- 任務：\K.*' "$rep" 2>/dev/null); fx=$(grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$rep" 2>/dev/null)
+    ln=$(grep -P "^LINE ${v//./\\.} " <<<"$lines")
+    [ -n "$ln" ] && { tasks=$(grep -oP 'tasks=\K\S*' <<<"$ln" | tr ',' ' '); fx=$(grep -oP 'deferred=\K\S*' <<<"$ln" | tr ',' ' '); }
+    if [ -n "$final" ]; then st="正式版${hf:+（hotfix）}"; elif [ -n "$hf" ]; then st="hotfix 候選版"; elif [ -n "$last" ]; then st="待正式（功能凍結）"; else st="—"; fi
+    slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"
+    [ -z "$slot" ] && [ -z "$final" ] && [ -f "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json" ] && slot="並行槽 $(jq -r '.semver' "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json")"
+    jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$slot" \
+      --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
+  done | tac
+  # 開放線（新功能進這一版，尚未出 rc）
+  ol=$(grep -P '^LINE \S+ open ' <<<"$lines")
+  [ -n "$ol" ] && jq -nc --arg v "v$(awk '{print $2}' <<<"$ol")" --arg t "$(grep -oP 'tasks=\K\S*' <<<"$ol" | tr ',' ' ')" \
+    '{version:$v, state:"開放線（新功能進這一版，尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:""}'
+} | emit versions
+
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"

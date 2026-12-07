@@ -7,13 +7,11 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
 **git log:** 
+fd7642e SA-016: Rebase onto main to resolve verification failure (branch not found)
 **Changes:**
-- Resolved merge conflict by incorporating both debug fields (--debug, --debug-file) and teleport field (--teleport) from develop branch.
-- Kept debug handling logic before command match.
-- Kept teleport logic inside Run command as per develop.
-- Ensured allowed_tools and disallowed_tools fields are present.
+- Rebasing onto main to resolve verification failure (branch not found)
 **Acceptance Criteria:**
 - AC-016-01: `claude --debug --print "test"` enables debug mode and shows extra information
 - AC-016-02: `claude --debug=hooks,mcp --print "test"` shows only hooks and mcp category debug messages

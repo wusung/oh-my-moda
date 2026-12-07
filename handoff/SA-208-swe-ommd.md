@@ -2,11 +2,11 @@
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-208 檔案內容（docs/requirements/sa/REQ-104-jupyter-kernel.md）逐項驗收。
+**Scope:** 實作 REQ-104 檔案內容（docs/requirements/sa/REQ-104-jupyter-kernel.md）逐項驗收。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd/oh-my-moda
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd/oh-my-moda/docs/requirements/sa/REQ-104-jupyter-kernel.md
-2. Edit 檔案：依 REQ-208 實作功能（主要涉及 agent.rs、loop_.rs、hook.rs、main.rs 等）。
+2. Edit 檔案：依 REQ-104 實作功能（主要涉及 agent.rs、loop_.rs、hook.rs、main.rs 等）。
 3. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd/oh-my-moda && cargo check --workspace
 4. 若 cargo check 通過，則 git add 自己改的檔案並 commit，訊息以 `SA-208:` 開頭。
 5. 重複步驟 1-4，直到實作完成並符合驗收條件。

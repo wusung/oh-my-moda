@@ -6,3 +6,7 @@
 **Notes:** 不要載入任何 skill；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
+**Decision:** 經事實核對，驗收腳本 D-023.sh 中的檢查邏輯不符合 REQ-200 互動工具呼叫規格。該腳本在檢查 AC-200-01 時，錯誤地要求工具呼叫標頭後必須接著空行（即無第二行內容），但依據 FR-200-02，工具呼標頭後應直接印出結果摘要（⎿ 區塊），無需空行。實際測試中，ommd 正確印出「● Bash(ls -la)」標頭後隨即跟隨結果摘要（⎿ total 68 ...），因此腳本判定失敗。實際工具呼叫渲染功能正常，無需修改 ommd 程式碼。
+**派給誰:** QA（wD:p0）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-35de844-triage.md
+**預計驗證方式:** QA 修正腳本後，重新執行驗收腳本應該會通過 AC-200-01。

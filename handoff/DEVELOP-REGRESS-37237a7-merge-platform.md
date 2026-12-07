@@ -3,21 +3,29 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/DEVELOP-REGRESS-37237a7-swe-1134
 **Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/DEVELOP-REGRESS-37237a7-swe-1134.md
 **cargo check --workspace last 5 lines:**
-warning: `oh-my-moda-cli` (bin "ommd") generated 3 warnings (run `cargo fix --bin "ommd" -p oh-my-moda-cli` to apply 1 suggestion)
-warning: unused dependency `oh-my-moda-ui`
- --> crates/oh-my-moda-agent/Cargo.toml:9:1
+help: consider removing the dependency on `crossterm`
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
   |
-9 | oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+9 | markdown = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-  = note: `cargo::unused_dependencies` is set to `warn` by default
-help: consider removing the dependency on `oh-my-moda-ui`
+help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.20s
-**git log --oneline develop..HEAD:**
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.23s
+**git log --oneline main..HEAD:**
+9a9a45f DEVELOP-REGRESS-37237a7: Restore missing should_show_permission_notification function
+ef31ec5 DEVELOP-REGRESS-37237a7: Fix merge conflicts in agent.rs and loop_.rs
+f51d973 DEVELOP-REGRESS-37237a7: Restore missing tool display functions and imports in loop_.rs and fix agent.rs tool registration
 7181699 DEVELOP-REGRESS-37237a7: 確認無合併衝突標記且 no-progress 偵測正常（微調空行以記錄驗證）
 d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progress detection
-**Acceptance Criteria:**
+**本次修正與原因:**
+1. 恢復了 loop_.rs 中遺失的 should_show_permission_notification 函式：
+   - 在權限閘門邏輯中缺少此函式導致編譯錯誤
+   - 根據 commit f51d973 的實作恢復了該函式
+   - 函式定義：fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool { ... }
+2. 修復後 cargo check --workspace 成功通過，僅顯示預先存在的警告（未使用的依賴和 UI 警告）。
+**驗收條件:**
 - cargo check --workspace 通過
 - 所刪除的函式及其匯入陳述式已恢復：get_tool_display_name、terminal_width、get_tool_call_summary、is_readonly_tool、print_tool_call_header、print_tool_result_summary、show_progress_indicator、should_show_permission_notification、以及 std::io::stderr、std::time::Duration 的使用
 - SA-016 的核心變更不受影響（需自行驗證）

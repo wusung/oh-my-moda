@@ -1,7 +1,21 @@
-**Task ID:** SA-011
-**From:** coordinator（2026-12-07，v0.1.3 收斂；使用者：「為了出 0.1.3，全都你做到好…不要交給其他 agent 做」）
-**Failure:** 合併前檢查與衝突檢查未通過，未進 v0.1.3。
-- merge-guard.sh：GUARD FAIL SA-011-swe-1090 crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/main.rs 
-- 合併：與 develop 61c9340 衝突：oh-my-moda/main.rs  
-**Suggested fix:** 實作必須在 crates/ 內（CLI 入口是 oh-my-moda/crates/oh-my-moda-cli/src/main.rs；殘留檔 oh-my-moda/main.rs 已刪除）；先 `git merge develop` 解衝突，再 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-011-swe-1090` 須 GUARD PASS 才重交合併單。
+**失敗項目**：測試編譯失敗（未閉合的分隔符）
+
+**真實輸出**：
+error: this file contains an unclosed delimiter
+   --> crates/oh-my-moda-agent/src/agent.rs:734:2
+    |
+113 | impl Agent {
+    |            - unclosed delimiter
+...
+400 |         let system_prompt = if system_parts.is_empty() {
+    |                                                        - this delimiter might not be properly closed...
+...
+531 |     }
+    |     - ...as it matches this but it has different indentation
+...
+734 | }
+    |  ^
+
+**建議修正點**：請檢查 crates/oh-my-moda-agent/src/agent.rs 第 734 行附近的未閉合分隔符（可能是缺少的括號、方括號或大括號），特別是最近的合併變更可能導致的不匹配。
+
 **分類：** 實作缺陷

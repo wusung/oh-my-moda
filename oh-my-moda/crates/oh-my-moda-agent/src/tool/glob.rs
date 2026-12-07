@@ -20,7 +20,7 @@ impl Tool for GlobTool {
     }
 
     fn description(&self) -> &'static str {
-        "Find files matching a glob pattern."
+        "Find files matching a glob pattern. Prefer over bash find/glob for filename searching."
     }
 
     fn input_schema(&self) -> Value {

@@ -18,25 +18,20 @@
 
 ## Reply
 
-**Decision:** 經事實核對，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根因為 ommd 程式碼未正確區分 provider 與 model，將 provider 名稱當作 model 送出。依使用者最終裁示（補充 4、5、6、7、8），應採用 opencode 作法：provider 與 model 分離，模型清單來自 moda 端點，環境變數使用 OMMD_* 前綴。此為 ommd 實作缺陷，阻塞部署。
+**Decision:** 經事實核實，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根源在 crates/oh-my-moda-model/src/moda.rs 第 68 行：ModaModel::new() 硬編碼 model: "moda".to_string()，使得無論 settings 或環境變數設定何種模型，都會傳送 "moda" 作為 model 參數給 API。此為 ommd 實作缺陷，直接阻塞所有 ommd 功能。
 
-**派給誰:** PM
+**派給誰:** swe-N (需自行派出修正)
 
-**交接單路徑:** N/A (僅請 PM 登錄 defect)
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-PROVIDER-moda-swe-1171.md
 
-**預計驗證方式:** PM 登錄 defect 後，lead 依需求派 swe-N 從 develop 修正 ommd 中 model 傳遞邏輯（特別是 crates/oh-my-moda-cli/src/main.rs 及設定讀取相關程式），修復後於 develop 上重新執行完整測試，確保 ommd 不再送出 model=moda，並能以正常 model 名稱呼叫 API。
+**預計驗證方式:** 
+1. swe-N 從 main 建 worktree：git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b OMMD-PROVIDER-moda-swe-1171 /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-PROVIDER-moda-swe-1171 main
+2. 修改 crates/oh-my-moda-model/src/moda.rs，使 ModaModel::new() 接受 model 參數或從 settings 讀取模型名稱
+3. 更新 crates/oh-my-moda-cli/src/main.rs 及相關檔案，確保 model 名稱正確傳遞給 ModaModel
+4. 完成後執行 cargo check --workspace 通過並 commit
+5. 寫合併單 handoff/OMMD-PROVIDER-moda-swe-1171-merge-platform.md
+6. 驗證：已部署 ommd 在沙盒以現有環境送出一句話能取得回應，且請求中不含 model=moda
 
-## 補充（coordinator 轉達，2026-12-06 20:2x）
-**使用者原話：**「參考 opencode 的作法」→ provider／model 設定的設計參考 opencode（屬 AGENTS.md「對標 Claude Code」的例外：moda 平台需要；請 PM 核准並在 REQ 記錄理由）。
-opencode 現行文件（https://opencode.ai/docs/providers/ 、/docs/models/ 、/docs/config/）要點：
-- 設定 `providers.<id>`：`name`、`env`（金鑰環境變數名清單）、`package`（如 openai-compatible）、`settings.baseURL`、`models`（模型 ID 對應，可用 `modelID` 指定實際送出的名稱、`capabilities`／`limit`）。
-- 選模型：`"model": "provider/model"`（provider 到第一個 `/` 為止），CLI `--model provider/model` 只影響單次；`/models` 只改本 session；預設模型不可用時退回可用的最新模型，都不可用報錯。
-- 模型清單：一般 OpenAI-compatible／LiteLLM **不自動探索**，需在 `models` 列出；只有 Ollama、LM Studio、vLLM（`/v1/models`）等內建自動探索。→ moda 是否以 `/v1/models` 自動探索，由 SA／PM 依 AGENTS.md 原則（模型清單來自 moda 端點）決定。
-- 金鑰：`{env:VAR}`、`{file:path}` 替換；不得寫入設定檔明文。
-建議 SA 寫成 REQ：`providers.moda`（baseURL 預設 moda 端點）＋ `model: "moda/<模型>"`，`/model` 列出 moda 端點模型可切換；沿用 `ANTHROPIC_MODEL`／settings.model 作為相容後備。
-
-## 補充 2：Claude Code 現行作法（官方文件 code.claude.com/docs/en/model-config、llm-gateway-connect、settings-reference）
-- settings.json **沒有 `provider` 鍵**；provider 由環境變數決定（`ANTHROPIC_BASE_URL`＝gateway；`CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY=1`）。
 - 模型優先序：`/model` > `--model` > `ANTHROPIC_MODEL` > settings `model` > `ANTHROPIC_DEFAULT_MODEL`；`/model` 會寫回 user settings 的 `model`。
 - gateway 模型探索：`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` 時啟動查 `{BASE_URL}/v1/models`，但**只保留 id 含 claude／anthropic 的模型**；其他用 `ANTHROPIC_CUSTOM_MODEL_OPTION`／`modelPicker` 加入。
 → moda 模型（如 NVIDIA-Nemotron-…）會被 Claude Code 的探索過濾掉，這是使用者要參考 opencode（provider/model 分離、列出 moda 所有模型）的理由。現行 ommd 的根本缺陷不論採哪種設計都要修：`ANTHROPIC_MODEL`／settings.model 已設卻送出 `model=moda`，違反上列優先序。
