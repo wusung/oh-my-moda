@@ -1,3 +1,5 @@
 2026-12-07 15:38:03｜SA-204-swe-ommd｜監控正常｜agent 正在執行 SA-204-swe-ommd-fix-task-switching.md（任務切換修復），agent_status=working，cwd 與 session 檔案匹配，無顯錯誤訊息｜triage
 2026-12-07 15:39:51｜SA-204-swe-ommd｜監控正常｜agent 正在執行 SA-204-swe-ommd-fix-task-switching.md（任務切換修復），agent_status=working，cwd 與 session 檔案匹配，正在搜索相關程式碼檔案｜triage
-2026-12-07 15:41:39｜SA-204-swe-ommd｜監控正常｜agent 正在執行 SA-204-swe-ommd-fix-task-switching.md（任務切換修復），agent_status=working，cwd 與 session 檔案匹配，正在分析程式碼結構｜triage3	3	2026-12-07 15:41:48｜SA-204-swe-ommd｜監控正常｜agent_status=working，cwd 與 session 檔案匹配，正在執行 SA-204-swe-ommd-fix-task-switching.md 任務｜triage
+2026-12-07 15:41:39｜SA-204-swe-ommd｜監控正常｜agent 正在執行 SA-204-swe-ommd-fix-task-switching.md（任務切換修復），agent_status=working，cwd 與 session 檔案匹配，正在分析程式碼結構｜triage
+2026-12-07 15:41:48｜SA-204-swe-ommd｜監控正常｜agent_status=working，cwd 與 session 檔案匹配，正在執行 SA-204-swe-ommd-fix-task-switching.md 任務｜triage
+2026-12-07 15:44:14｜SA-060｜技術問題｜監控任務為 SA-060 但 agent 實際在 SA-204-swe-ommd worktree 工作（cwd 與 session 均顯示 SA-204-swe-ommd）｜herdr agent get wD:pDM shows cwd: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda; .swe-ommd-session task=SA-204-swe-ommd｜triage
