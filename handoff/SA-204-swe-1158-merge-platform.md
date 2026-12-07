@@ -1,6 +1,7 @@
 Task ID: SA-204-swe-1158
 Branch name: SA-204-swe-1158
 worktree path: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158
 original handoff file path: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1158.md
 cargo check last 5 lines output:
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
