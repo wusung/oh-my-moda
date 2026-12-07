@@ -26,3 +26,4 @@
 監控繼續中，下次檢查將在 17:22:00 進行。所有 ommd 缺陷／技術問題僅送 triage，不送 lead。
 2026-12-07 17:21:36｜SA-078-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在讀取 session 相關程式碼並思考中（顯示『Thinking (47s)』），工作樹乾淨無未提交變更｜
 2026-12-07 17:22:33｜SA-078-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在執行 triage 派發的修正 session/task mismatch 任務（SA-078-swe-ommd-fix-session-task-mismatch.md），無新錯誤｜triage
+2026-12-07 17:26:39｜SA-078-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在思考中（Thinking (57s)），工作樹乾淨無未提交變更｜
