@@ -3447,7 +3447,7 @@ async fn async_main(args: Args) {
             }
 
             // Import session management functions
-            use oh_my_moda_agent::session::{SessionManager, SessionCommands};
+            use oh_my_moda_agent::session::{SessionManager, SessionCommands, SessionStatus};
             use std::sync::Arc;
 
             // Create a session manager that shares the agent's subagent manager
