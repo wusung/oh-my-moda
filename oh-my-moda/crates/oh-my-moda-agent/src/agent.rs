@@ -439,6 +439,9 @@ impl Agent {
             let full_prompt = format!("{}{}", base_prompt, task_guidance);
 
             Some(full_prompt)
+        } else {
+            Some(system_parts.join("\\n\\n"))
+        };
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
