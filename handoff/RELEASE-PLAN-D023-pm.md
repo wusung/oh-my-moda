@@ -12,3 +12,5 @@
 **Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）。完成只通知 lead，不回 coordinator。
 
 ## Reply
+release.sh --dry-check：RELEASE WOULD-RUN v0.1.4-rc.3 main d3b3261
+PLAN OK v0.1.4 排除:SA-011 SA-016 SA-039 SA-049 SA-061 SA-062 SA-203 SA-212 d3b3261
