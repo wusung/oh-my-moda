@@ -54,3 +54,4 @@
 2026-12-07 18:26:41 | SA-078-swe-ommd | 正常 | agent 狀態: working, 工作樹乾淨, session/task 匹配 | 無異常 |
 2026-12-07 18:28:01｜SA-078-swe-ommd｜監控正常｜agent_status=done，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），agent 已完成任務並進入 idle 狀態（顯示 ommd 提示符）、無新錯誤訊息｜triage
 2026-12-07 18:28:17｜SA-078-swe-ommd｜技術問題｜ommd 跨工作樹殘留變更：SA-205-swe-ommd worktree 有未提交變更（main.rs 已修改、device_code_flow.rs 新增），但 agent 目前在 SA-078 worktree 已完成任務（agent_status=done）、session/task 匹配（SA-078-swe-ommd）、無當前跨工作樹寫入行為｜git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-ommd/oh-my-moda status --short shows M crates/oh-my-moda-cli/src/main.rs, ?? crates/oh-my-moda-cli/src/device_code_flow.rs｜triage
+2026-12-07 18:32:41 | SA-078-swe-ommd | 技術問題 | agent 在 ommd 提示但未執行任何步驟，工作樹乾淨，無代碼提交 | git log 僅見自動提交，無實作提交；agent 狀態 done 但於 ommd 提示 | triage
