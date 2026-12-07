@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.04s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.57s
 **git log (main..HEAD):**
 899272f SA-202: Resolve merge conflict in handoff file and update agent loop implementation
 fa5246a SA-202: Fix merge conflict in handoff file by correcting git history and cargo check output
