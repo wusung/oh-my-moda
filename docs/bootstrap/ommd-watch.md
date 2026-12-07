@@ -3,3 +3,4 @@
 2026-12-07 14:45:00｜SA-204-swe-ommd｜決策處理｜判定為 ommd 缺陷，請 PM 登錄 defect｜triage
 2026-12-07 14:50:00｜SA-204-swe-ommd｜session/task 不匹配｜session 檔案顯示 task=SA-001-swe-ommd 但實際工作目錄為 SA-204-swe-ommd，git log 顯示最近 commit 為 SA-001: Implement builtin tools selection via --tools flag｜triage
 2026-12-07 14:55:00｜SA-204-swe-ommd｜決策處理｜判定為 ommd 缺陷，請 PM 登錄 defect｜triage
+2026-12-07 14:26:25｜SA-204-swe-ommd｜技術問題｜ommd cwd 與 session 檔案不匹配：agent.get 顯示 cwd=SA-204，session 顯示 task=SA-001-swe-ommd｜herdr agent get wD:pDM shows agent_status: done, cwd: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda; .swe-ommd-session task=SA-001-swe-ommd; git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda status --porcelain shows no output; git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-001-swe-ommd/oh-my-moda status --porcelain shows no output｜triage
