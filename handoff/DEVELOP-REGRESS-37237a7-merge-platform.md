@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
 **git log --oneline main..HEAD:**
 f51d973 DEVELOP-REGRESS-37237a7: Restore missing tool display functions and imports in loop_.rs and fix agent.rs tool registration
 7181699 DEVELOP-REGRESS-37237a7: 確認無合併衝突標記且 no-progress 偵測正常（微調空行以記錄驗證）
