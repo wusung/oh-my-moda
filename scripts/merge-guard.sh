@@ -15,7 +15,7 @@ ROOT=/home/ubuntu/Workspace/oh-my-moda; RS=oh-my-moda; HANDOFF_DIR=$ROOT/handoff
 br=${1:?用法：merge-guard.sh <任務分支> [main]}; dev=${2:-main}
 git -C $ROOT rev-parse -q --verify "$br^{commit}" >/dev/null || { echo "GUARD FAIL $br 分支不存在"; exit 1; }
 mb=$(git -C $ROOT merge-base "$dev" "$br")
-id=$(grep -oP '^[A-Z]+-[0-9]+[a-z]?' <<<"$br" || true); mr=$HANDOFF_DIR/$id-merge-platform.md
+id="$br"; mr=$HANDOFF_DIR/$id-merge-platform.md
 fails=()
 stray=$(git -C $ROOT diff --name-only --diff-filter=d "$mb" "$br" -- '*.rs' | grep -v "^$RS/crates/" || true)
 [ -n "$stray" ] && fails+=("crates/ 外的 .rs 有改動（不會被編譯）：$(tr '\n' ' ' <<<"$stray")")
