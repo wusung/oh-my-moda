@@ -110,4 +110,4 @@ M1 - 會話管理核心；本 REDO 涉及模型上下文組裝，建議於 sessi
 - 會話應儲存何處（本地檔案 vs 雲端；沿用原問題）。
 
 ---
-2026-12-05 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
+2026-12-07 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
