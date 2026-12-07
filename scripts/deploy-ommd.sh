@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # platform 用：從 main 建置並安裝 CLI（ommd；改名前為 ommd），留下可驗證的部署紀錄。
-# 用法：deploy-ommd.sh <TaskID>...      部署目前 main（記錄涵蓋的 Task ID）
+# 用法：deploy-ommd.sh <TaskID>...      部署 DEPLOY_REF（預設 main；release.sh 傳 release/v<版號>），記錄涵蓋的 Task ID
+#       SEMVER_SET=<x.y.z>               指定版號（release.sh 依 PM 計畫或自動 PATCH 決定；2026-12-07 起出版前先定版號）
 #       deploy-ommd.sh --rollback      還原上一版（依上一筆部署紀錄的執行檔名，~/.cargo/bin/<bin>.prev）
 #       deploy-ommd.sh --status         顯示目前部署的 main hash
 # 結果：最後一行為 "DEPLOY PASS <hash>" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
@@ -23,10 +24,14 @@ case "${1:-}" in
   ""|-*)      fail "用法：deploy-ommd.sh <TaskID>... | --rollback | --status" ;;
 esac
 
-hash=$(git -C $ROOT rev-parse --short main) || fail "讀不到 main"
+REF=${DEPLOY_REF:-main}
+# 2026-12-07 安全審查：release.sh 傳的是已測過的完整 commit hash（不傳分支名，避免測試後被改動）；版號只接受 X.Y.Z 或 X.Y.Z-rc.N
+[[ $REF == main || $REF =~ ^[0-9a-f]{40}$ ]] || { echo "DEPLOY FAIL DEPLOY_REF 只接受 main 或完整 commit hash：$REF"; exit 1; }
+[ -z "${SEMVER_SET:-}" ] || [[ $SEMVER_SET =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || { echo "DEPLOY FAIL SEMVER_SET 格式錯誤：$SEMVER_SET"; exit 1; }
+hash=$(git -C $ROOT rev-parse --short "$REF") || fail "讀不到 $REF"
 wt=$ROOT-wt/.deploy-$hash
-echo "== 部署 main $hash（Task: $*）"
-git -C $ROOT worktree add --detach "$wt" main >/dev/null 2>&1 || [ -d "$wt" ] || fail "無法建立建置用 worktree $wt"
+echo "== 部署 $REF $hash（Task: $*）"
+git -C $ROOT worktree add --detach "$wt" "$hash" >/dev/null 2>&1 || [ -d "$wt" ] || fail "無法建立建置用 worktree $wt"
 trap 'git -C $ROOT worktree remove --force "$wt" >/dev/null 2>&1' EXIT
 
 [ -f "$BIN" ] && { cp -p "$BIN" "$BIN.prev"; [ -f "$STAMP" ] && cp -p "$STAMP" "$STAMP.prev"; }
@@ -35,7 +40,16 @@ RS=oh-my-moda; [ -d "$wt/$RS/crates" ] || RS=oh-my-moda   # 改名期間兩者�
 crate=$wt/$RS/crates/$RS-cli
 name=$(awk '/^\[\[bin\]\]/{b=1} b&&/^name/{gsub(/[" ]/,"",$3);print $3;exit}' "$crate/Cargo.toml"); [ -n "$name" ] || fail "讀不到 $crate/Cargo.toml 的 [[bin]] name"
 BIN=$HOME/.cargo/bin/$name
-CARGO_TARGET_DIR=$ROOT/target-deploy \
+# 版號（2026-12-07 起由 release.sh 決定，見 AGENTS.md Git Worktree §6）：只有帶 SEMVER_SET（X.Y.Z-rc.N）時才以 OMMD_VERSION 帶入並打 v tag。
+#   手動部署（不帶 SEMVER_SET）不打 v tag、不算版號——正式版 vX.Y.Z 只由 release.sh --promote 在 qa 通過後打（審查 P0-4：手動部署曾自動打出正式版格式的 tag）。
+semver=${SEMVER_SET:-}
+if [ -n "$semver" ]; then
+  grep -q 'OMMD_VERSION' "$crate/src/main.rs" 2>/dev/null || fail "SEMVER_SET=$semver 但 $crate/src/main.rs 不支援 OMMD_VERSION"
+  echo "== semver v$semver（release.sh 指定）"
+else
+  echo "== 未指定 SEMVER_SET：不打 v tag（版號由 release.sh 決定）"
+fi
+OMMD_VERSION=$semver CARGO_TARGET_DIR=$ROOT/target-deploy \
   cargo install --locked --force --path "$crate" 2>&1 | tail -5
 [ "${PIPESTATUS[0]}" = 0 ] || fail "cargo install 失敗（舊版仍在 $BIN.prev，可 --rollback）"
 
@@ -45,12 +59,13 @@ v=$("$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
 # 改名後：移除舊執行檔 ommd 與舊套件註冊（新版已驗證可用才移除）
 if [ "$name" != ommd ] && cargo install --list | grep -q '^oh-my-moda-cli '; then cargo uninstall oh-my-moda-cli >/dev/null 2>&1 && echo "已移除舊版 ommd（oh-my-moda-cli）"; fi
 sha=$(sha256sum "$BIN" | cut -c1-16); now=$(date '+%F %T')
-printf '{"hash":"%s","time":"%s","bin":"%s","sha256":"%s","version":"%s","tasks":"%s"}\n' "$hash" "$now" "$name" "$sha" "$v" "$*" > "$STAMP"
+printf '{"hash":"%s","time":"%s","bin":"%s","sha256":"%s","version":"%s","semver":"%s","tasks":"%s"}\n' "$hash" "$now" "$name" "$sha" "$v" "$semver" "$*" > "$STAMP"
 echo "$v；sha256 $sha"
 
-printf '\n## %s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n' "$now" "$hash" "$*" "$name $v" "$sha" >> $ROOT/DEPLOYMENTS.md
+printf '\n## %s%s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n' "$now" "${semver:+ v$semver}" "$hash" "$*" "$name $v" "$sha" >> $ROOT/DEPLOYMENTS.md
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
-git -C $ROOT tag -f "deploy-$(date +%Y%m%d-%H%M)-$hash" "$hash" >/dev/null
+# deploy-<時間>-<hash> tag 2026-12-07 起停用：出版部署以 vX.Y.Z-rc.N 標記，每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
+[ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "ommd v$semver（$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
 # 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
 setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash"

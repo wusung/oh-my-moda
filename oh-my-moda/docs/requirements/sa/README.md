@@ -11,13 +11,16 @@
 |subagents| `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 |REQ-006-subagents.md|
 |skills| `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 |REQ-007-skills.md|
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
+|memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
 |context compaction| `claude --help` 顯示 `--autocompact` 選項【來源: claude --help】 | 未實作 | M2 |REQ-009-context-compaction.md|
 |session resume| `claude --help` 顯示 `--continue`、`--resume`、`--bg` 等選項【來源: claude --help】 | 部分實作（透過 Herdr 能保持工作區，但非原生 session resume） | M1 |REQ-010-session-resume.md|
+| session 管理 | Manage background sessions including list, attach, logs, stop, kill, rm, respawn, respawn-one, create【來源: ommd --help session】 | 未實作 | M2 | REQ-219-session.md |
 |設定檔層級| `claude --help` 顯示的 `--settings`、`--setting-sources` 選項，官方文件有用戶/專案/本地設定層級【來源: claude --help】 | 未實作 | M1 |REQ-011-config-layers.md|
 |非互動模式 (-p / 輸出格式)| `claude --help` 顯得的 `-p/--print` 選項及各種 `--output-format`【來源: claude --help】 | 已實作（oh-my-moda 透過終端機互動，但支援非互動模式） | M0 |REQ-012-non-interactive.md|
 |工具允許清單 (allowed/disallowed tools)| 基於 `claude --help` 顯得的 `--allowed-tools` 與 `--disallowed-tools` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作工具允許清單機制） | M1 |REQ-013-tool-allowlist.md|
 |自定義代理 (--agents)| 基於 `claude --help` 顯得的 `--agents` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自定義代理載入機地） | M1 |REQ-014-custom-agents.md|
 |代理指定 (--agent)| `claude --help` 顯示 `--agent <agent>` 選項，說明「Agent for the current session. Overrides the 'agent' setting.」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作代理指定選項） | M1 |REQ-035-agent.md|
+|agent-prompt 子命令| ommd 必須實作 agent-prompt 子命令，允許使用者透過名稱或標籤向特定代理發送提示詞【來源: ommd --help】 | 未實作（oh-my-moda 目前未實作 agent-prompt 子命令） | M2 |REQ-217-agent-prompt.md|
 |自訂存取目錄 (--add-dir)| 基於 `claude --help` 顯得的 `--add-dir <directories...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作自訂存取目錄機地） | M1 |REQ-015-add-dir.md|
 |啟動時檔案下載 (--file)| `claude --help` 顯示 `--file <specs...>` 選項，說明「Files to download at startup. Format: file_id:relative_path (e.g., --file file_abc:doc.txt file_def:img.png)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作啟動時檔案下載選項） | M1 |REQ-037-file.md|
 |內建工具選擇 (--tools)| 基於 `claude --help` 顯得的 `--tools <tools...>` 選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作內建工具選擇機地） | M1 |REQ-016-tools.md|
@@ -37,10 +40,12 @@
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
+|模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
 |最大預算 (--max-budget-usd)| `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 |REQ-034-max-budget.md|
-|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md|
-|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md\|REQ-214-include-partial-messages.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md\|REQ-214-include-partial-messages.md|
 |轉發副代理文字| `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 |REQ-039-forward-subagent-text.md|
+|--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
 |--no-session-persistence| Don't save sessions to disk; they can't be resumed【來源: claude --help】 | 未實作 | M2 |REQ-057-no-session-persistence.md|
 |--permission-prompts <target>| Who answers permission prompts with【來源: claude --help】 | 未實作 | M2 |REQ-043-permission-prompts.md|
@@ -66,7 +71,7 @@
 |停用斜線命令 (--disable-slash-commands，與 REQ-027-disable-slash-commands 重複)| `ommd --help` 顯示 `--disable-slash-commands` 選項 {: .claude-help} | 未實作 | M1 |REQ-018-disable-slash-commands.md|
 |JSON Schema 驗證 (--json-schema)| `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 |REQ-019-json-schema.md|
 |互動模式 (--interactive)| `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 |REQ-020-interactive.md|
-|啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-021-startup-download.md|
+|啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-235-startup-download.md|
 |設定檔 (-c / --config)| `ommd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 |REQ-022-config.md|
 |背景模式 (--background)| `claude --help` 顯示 `--background` 選項 {: .claude-help} | 未實作 | M1 |REQ-036-background.md|
 |Fork Session (--fork-id)| `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 |REQ-038-fork-session.md|
@@ -200,3 +205,9 @@
 | 互動模式工具呼叫與結果呈現（tool call／result rendering） | Claude Code 互動模式：每個工具呼叫一行 `● <Tool>(<摘要>)`（單行、截斷）、結果以 `⎿` 縮排顯示前幾行＋`… +N lines`、模型說明文字照常顯示、工作中 spinner＋經過時間、auto／bypass 權限模式不逐條印權限通知、介面字串語言一致【來源: handoff/OMMD-UX-display-sa-lead.md（使用者原話 2026-12-05 「ommd 現在出的文字 人類應該是看不懂的」、issue #4 https://github.com/wusung/oh-my-moda/issues/4）；code.claude.com/docs/en/interactive-mode（2026-12-05 讀取）】 | 未實作（現況：無工具呼叫標頭／無結果摘要／無 spinner；auto 模式仍逐次印含矛盾字串 `Permission auto-approved …：Manual 模式：需逐次核准` 之權限行，來源 loop_.rs:463 × permission.rs:396） | 待 PM 裁決（PM 2026-12-05 裁定最高優先、排最前） | REQ-200-interactive-tool-rendering.md |
 | 大段貼上折疊（paste collapsing） | Claude Code 互動貼上：超過 800 字元或 3 行的貼上折疊為 `[Pasted text #N +M lines]` 佔位符，完整內容隨提交送出；貼上內容存 `~/.claude/paste-cache/`，隨 cleanupPeriodDays 清除；`/` 命令或 shell 模式或移除後為空時快取遺失則取消提交；模型側以「貼上」標記區分於親打；Enter 移除不可見 Unicode；貼上為 bracketed-paste 偵測【來源: https://code.claude.com/docs/en/terminal-config.md「Paste large content」（2026-12-05 讀取）；互動歷史回取行為見 interactive-mode.md】 | 未實作（ommd 無任何 paste 處理：`grep -ri 'paste\|bracketed' crates/` 零命中；互動輸入為 canonical `read_line`，多行貼上被逐行當多次提交，無佔位符、無 paste cache、無還原語義） | 待 PM 裁決（M2 互動體驗候選；與 REQ-200 同批候選） | REQ-201-paste-collapse.md |
 | Agent loop 對齊（工具組／system prompt／迴圈控制） | Claude Code agentic loop＝gather→act→verify：base system prompt 明示專用工具優先於 bash（Read 而非 cat/sed、Grep/Glob 而非 grep/find、Edit 而非 sed -i）、探索→計畫→修改→驗證工作流、簡潔回報、max turns（`--max-turns`，預設無上限）、auto-compaction、session 續接（`--resume`/`-c`/`--session-id`）【來源: https://code.claude.com/docs/en/how-claude-code-works、tools-reference、best-practices（2026-12-05 讀取）；ommd 側實證：print 路徑僅註冊 Read/Write/Edit/Bash（main.rs:2003-2006）、模型自報清單含未註冊之 `multi_tool_parallel`（模型幻覺）、互動路徑註冊完整但模型偏 bash（SA-197：67 步 62 次唯讀 bash、0 檔案修改）、無 base system prompt（agent.rs）、autocompact 僅剩 settings 欄位未實作、max turns 由 REQ-196 涵蓋】 | 未實作（FR-202-01..08：print 工具組補齊並單一註冊函式、base system prompt〔專用工具優先＋工作流＋驗證證據〕、Bash 描述引導、OMD_DEBUG 印出送出工具清單、no-progress/超限語義文件化；session UUID 缺陷歸 ISSUE-4、畫面呈現歸 REQ-200、max-turns 歸 REQ-196；autocompact 建議另立 REQ） | 待 PM 裁決（M2 候選；建議與 issue #4／REQ-200 同批，為「ommd 能否勝任 swe 工作」根因修正） | REQ-202-agent-loop-parity.md |
+| 自定義代理載入 (--agents-file) | Treat --agents as a file path【來源: ommd --help】 | 未實作 | M1 | REQ-213-agents-file.md |
+| 記憶體專案設定 (--project) | Project name for memory operations (default: current directory, Claude Code encoded)【來源: ommd --help】 | 未實作 | M1 | REQ-211-project.md |
+| 遠端控制客戶端 (--remote-control-client) | Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMMD_REMOTE_KEY【來源: ommd --help】 | 未實作 | M2 | REQ-212-remote-control-client.md |
+| 標記會話與 PR 識別符 (--pr <PR>) | Tag the session loaded/created via --session-id with a PR identifier (number or URL)【來源: ommd --help】 | 未實作 | M2 | REQ-209-pr-flag.md |
+| ommd instance 子命令 | Manage Herdr agent instances including list, start, stop, restart, logs【來源: ommd --help】 | 未實作 | M2 | REQ-215-instance.md |
+| forward-subagent 子命令 | Forward a prompt to a subagent【來源: ommd --help forward-subagent】 | 未實作 | M2 | REQ-218-forward-subagent.md |

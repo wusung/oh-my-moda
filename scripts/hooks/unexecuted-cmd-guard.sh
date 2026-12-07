@@ -39,7 +39,7 @@ if [ "${1:-}" = --audit ]; then
 fi
 
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 [ "$(jq -r '.stop_hook_active // false' <<<"$in")" = true ] && exit 0
 tp=$(jq -r '.transcript_path // empty' <<<"$in"); [ -f "$tp" ] || exit 0
 lam=$(jq -r '.last_assistant_message // empty' <<<"$in")

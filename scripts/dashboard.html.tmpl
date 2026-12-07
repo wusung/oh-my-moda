@@ -148,6 +148,32 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 .log time, .log .tag { font: 500 13px/1.4 var(--cond); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .log .msg { overflow-wrap: anywhere; } .log li.bad .msg { color: var(--stop); }
 .src { margin-top: 40px; font-size: 12.5px; color: var(--ink-2); }
+/* 需求明細（點任務 ID）*/
+td.id, td.task { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+td.id:hover, td.task:hover { text-decoration-style: solid; }
+dialog.req { width: min(920px, 94vw); max-height: 88vh; border: 1px solid var(--rule); border-top: 4px solid var(--track); background: var(--paper); color: var(--ink); padding: 0; }
+dialog.req::backdrop { background: rgb(0 0 0 / .45); }
+dialog.req header { display: flex; gap: 12px; align-items: baseline; padding: 14px 18px 8px; border-bottom: 1px solid var(--rule); }
+dialog.req h4 { font: 600 18px/1.25 var(--cond); margin: 0; }
+dialog.req .close { margin-left: auto; }
+dialog.req .meta { font-size: 13px; color: var(--ink-2); padding: 8px 18px 0; }
+dialog.req .body { padding: 8px 18px 18px; overflow: auto; max-height: calc(88vh - 120px); }
+dialog.req h5 { font: 600 14px/1.3 var(--cond); margin: 14px 0 4px; }
+dialog.req pre { white-space: pre-wrap; word-break: break-word; font: 13.5px/1.6 var(--cond); margin: 0; }
+dialog.req details { margin-top: 14px; } dialog.req summary { cursor: pointer; font: 600 14px/1.3 var(--cond); }
+dialog.req .md { font-size: 14.5px; line-height: 1.65; }
+dialog.req .md h3, dialog.req .md h4, dialog.req .md h5, dialog.req .md h6 { font-family: var(--cond); line-height: 1.3; margin: 1.2em 0 .4em; }
+dialog.req .md h3 { font-size: 19px; } dialog.req .md h4 { font-size: 16.5px; } dialog.req .md h5, dialog.req .md h6 { font-size: 14.5px; }
+dialog.req .md p { margin: .5em 0; } dialog.req .md ul, dialog.req .md ol { margin: .4em 0; padding-left: 1.6em; } dialog.req .md li { margin: .15em 0; }
+dialog.req .md code { font-size: .9em; background: color-mix(in srgb, var(--ink) 8%, transparent); padding: 1px 4px; border-radius: 3px; word-break: break-word; }
+dialog.req .md pre.code { background: color-mix(in srgb, var(--ink) 6%, transparent); padding: 10px 12px; overflow: auto; border-radius: 4px; }
+dialog.req .md pre.code code { background: none; padding: 0; white-space: pre; }
+dialog.req .md blockquote { margin: .6em 0; padding: 2px 12px; border-left: 3px solid var(--rule); color: var(--ink-2); }
+dialog.req .md hr { border: 0; border-top: 1px solid var(--rule); margin: 1em 0; }
+dialog.req .md .tw { overflow-x: auto; margin: .6em 0; }
+dialog.req .md table.md { border-collapse: collapse; font-size: 13.5px; }
+dialog.req .md table.md th, dialog.req .md table.md td { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; }
+dialog.req .md table.md th { background: color-mix(in srgb, var(--ink) 5%, transparent); font-family: var(--cond); }
 </style>
 </head>
 <body>
@@ -164,6 +190,12 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 <p class="hint" id="hint">點任一站（或下方 Backlog 長條）看該站的清單。</p>
 <section class="detail" id="detail" hidden aria-live="polite"></section>
 
+<section class="map" aria-labelledby="ver-h">
+  <h3 id="ver-h">版號</h3>
+  <p class="lede">候選版 vX.Y.Z-rc.N 一出，該版號功能凍結，只收本版任務的修正；新功能與被排除的任務進下一個版號。正式版在回歸沒有新失敗、本版任務都已判定後打上。</p>
+  <div class="wrapx" id="vers"></div>
+</section>
+
 <div class="deck">
   <section aria-labelledby="todo-h">
     <h3 id="todo-h">要處理的事</h3>
@@ -179,7 +211,7 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 
 <section class="map" aria-labelledby="map-h">
   <h3 id="map-h">完整流程</h3>
-  <p class="lede">每個角色、每條退回路徑。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 AGENTS.md Git Worktree §4、§6 與 §4.2 C。</p>
+  <p class="lede">每個角色、每條退回路徑。dev-N 交出合併單就關 tab，不等結果；合併後測試沒過由推進器自動開新 dev-N 沿用原分支修。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 AGENTS.md Git Worktree §4、§6 與 §4.2 C。</p>
   <div class="mapbox" id="flow">載入中…</div>
 </section>
 
@@ -224,7 +256,8 @@ function stations(D, pipe) {
   const dev = swe.filter((r) => DEVST.includes(r.stage));
   const mPend = D.merges.filter((m) => m.state === 'pending'), mFail = D.merges.filter((m) => m.state === 'fail');
   const batch = pipe['進行中批次']?.value || '無', ahead = +(pipe['待出版 commit']?.value || 0);
-  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const ig = pipe['最近出版']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const V = D.versions || [], cur = V.find((v) => v.state.startsWith('候選')), fin = V.find((v) => v.state === '正式版'), nxt = V.find((v) => v.state.startsWith('開發中'));
   return [
     { name: 'Backlog', n: bl.Pending ?? 0, note: 'Pending 待派工', lamp: 'idle', trains: [] },
     { name: '開發', n: dev.length, note: swe.length + ' 個 swe tab', lamp: dev.length ? 'go' : 'idle',
@@ -233,10 +266,10 @@ function stations(D, pipe) {
       lamp: mFail.length ? 'caution' : mPend.length ? 'go' : 'idle',
       trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
-    { name: 'develop', n: ahead, note: '領先 main 的 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
-    { name: '整合', n: ig, note: ig === 'FAIL' ? '合回 main 失敗' : '合回 main', lamp: ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution', trains: [] },
-    { name: '部署', n: dep, note: (pipe['已部署版本']?.detail || '').slice(5, 16), lamp: 'go', trains: [] },
-    { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 PM 驗收', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
+    { name: 'main', n: ahead, note: '主幹上未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
+    { name: '候選版', n: dep, note: ig === 'FAIL' ? '出版失敗，交 triage' : '已部署・' + (cur ? '功能凍結' : ''), lamp: ig === 'FAIL' ? 'stop' : 'go', trains: [] },
+    { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
+    { name: '正式版', n: fin ? fin.version : '—', note: nxt ? '新功能進 ' + nxt.version : '對外版本', lamp: 'go', trains: [] },
   ];
 }
 function drawLine(D, pipe) {
@@ -268,6 +301,9 @@ const tbl = (cols, rows, empty) => {
   rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
   return t;
 };
+const VCOLS = [['版號', 'version', 'id'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—']];
+const sortV = (rows) => rows.slice().sort((a, b) => { const x = a.version.slice(1).split('.').map(Number), y = b.version.slice(1).split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
+function drawVersions(D) { const b = $('vers'); if (b) b.replaceChildren(tbl(VCOLS, sortV(D.versions || []), '還沒有版號資料。')); }
 const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];
 function listFor(key, D, pipe) {
   const items = D.backlog_items || [];
@@ -279,20 +315,19 @@ function listFor(key, D, pipe) {
   const MCOLS = [['任務', 'task', 'id'], ['狀態', 'state'], ['已等（分）', (r) => (+r.age_min).toLocaleString(), 'num'], ['說明', 'detail']];
   switch (key) {
     case 'Backlog': { const rows = byStatus('Pending'); return { title: 'Backlog：待派工', sub: `Pending ${rows.length} 項，依 PM 排序；lead 從最上面開始派`, body: tbl(BLCOLS, rows) }; }
-    case '開發': return { title: '開發：各 swe 手上的任務', sub: `${swe.length} 個 swe tab；階段由 swe_facts 核對`,
+    case '開發': return { title: '開發：各 swe 手上的任務', sub: `${swe.length} 個 swe tab；階段由 swe_facts 核對；交出合併單即關 tab`,
       body: tbl([['tab', 'role', 'id'], ['任務', (r) => r.task && r.task !== '?' ? r.task : '—', 'id'], ['階段', 'stage'], ['狀態', 'status'], ['說明', 'detail']], swe) };
     case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
     case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
-      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 合併後一次 build／test`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
-    case 'develop': { const rows = D.dev_commits || [];
-      return { title: 'develop：還沒進 main 的 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
-    case '整合': { const rows = D.integrations || [];
-      return { title: '整合：合回 main', sub: pipe['最近整合']?.detail || '', lamp: pipe['最近整合']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(5, 16), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, 'patrol.log 裡沒有整合或批次紀錄。') }; }
-    case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
+      return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 從 main 切批次→合併→build→test→逐項驗收，通過才合入 main 並出版`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
+    case 'main': { const rows = D.dev_commits || [];
+      return { title: '未出版：main 上次出版後的程式碼 commit', sub: `${pipe['待出版 commit']?.value || 0} 個；目前版號已出 rc 時，新任務會自動延到下一版（功能凍結）`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+    case '候選版': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
-      return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+      return { title: '候選版：' + (d.value || '?') + '（已部署）', sub: (pipe['最近出版']?.detail || '') + '；本版任務如下', lamp: pipe['最近出版']?.value === 'FAIL' ? 'stop' : 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+    case '正式版': return { title: '各版號', sub: '正式版＝對外；候選版＝已出 rc、功能凍結；開發中＝新功能進這一版', body: tbl(VCOLS, sortV(D.versions || [])) };
     case '驗收': { const rows = byStatus('Deployed');
-      return { title: '驗收：已部署、待 PM 驗收', sub: `${rows.length} 項；PM 依 REQ 驗收條件實測後標 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
+      return { title: '驗收：已部署、待 qa 實測與 PM 判定', sub: `${rows.length} 項；qa 依 REQ 驗收條件在沙盒實測，PM 依證據判定 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
   }
   return null;
 }
@@ -313,11 +348,11 @@ function select(key) { SEL = SEL === key ? null : key; if (LAST) drawDetail(LAST
 /* ---------- 一句話現況 ---------- */
 function verdict(D, pipe) {
   const v = $('verdict'); v.replaceChildren();
-  const ig = pipe['最近整合'], mFail = D.merges.filter((m) => m.state === 'fail');
+  const ig = pipe['最近出版'], mFail = D.merges.filter((m) => m.state === 'fail');
   const dep = pipe['已部署版本']?.value || '?', ahead = pipe['待出版 commit']?.value || '0';
-  if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '整合'), `：develop 有 ${ahead} 個 commit 合不回 main，線上仍是 ${dep}。`);
+  if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '出版'), `：main 有 ${ahead} 個未出版的程式碼 commit 測試沒過，線上仍是 ${dep}。`);
   else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), `，等 swe 修正；線上版本 ${dep}。`);
-  else v.append('出版線暢通；線上版本 ', el('b', dep), `，develop 領先 main ${ahead} 個 commit。`);
+  else v.append('出版線暢通；線上版本 ', el('b', dep), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
 }
 
 /* ---------- 要處理的事 ---------- */
@@ -325,16 +360,17 @@ function drawTodo(D, pipe) {
   const ul = $('todo'); ul.replaceChildren();
   const add = (cls, title, who, detail) => { const li = el('li', null, cls); const d = el('div'); d.append(el('b', title));
     const s = el('span'); if (who) s.append(el('span', who, 'who'), '　'); s.append(detail); d.append(s); li.append(d); ul.append(li); };
-  const ig = pipe['最近整合'];
-  if (ig?.value === 'FAIL') add('stop', '整合失敗：main 與 develop 合併衝突', 'lead', ig.detail.replace(/^\S+ \S+ \[integrate\] /, ''));
-  D.merges.filter((m) => m.state === 'fail').forEach((m) => add('stop', `${m.task} 批次驗證失敗`, 'swe／lead', m.detail));
+  const ig = pipe['最近出版'];
+  if (ig?.value === 'FAIL') add('stop', '出版失敗（目前的 main）', 'triage', ig.detail.replace(/^\S+ \S+ \[release\] /, ''));
+  D.merges.filter((m) => m.state === 'fail').forEach((m) => { const fx = D.roles.find((r) => /^swe-\d/.test(r.role) && r.task === m.task);
+    add('stop', `${m.task} 批次驗證失敗`, fx ? fx.role + ' 修正中' : '推進器開 dev-N', m.detail); });
   D.roles.filter((r) => r.status === 'blocked').forEach((r) => add('stop', `${r.role} 停在確認對話框`, 'coordinator', `pane ${r.pane}，需要人查看`));
   D.roles.filter((r) => r.role === 'swe-ommd' && r.runner !== 'ommd').forEach((r) => add('', 'swe-ommd 目前跑的是 ' + r.runner + '，不是 ommd', 'lead', `pane ${r.pane}，任務 ${r.task || '無'}`));
   D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === 'unknown').forEach((r) => add('', `${r.role} 閒置且找不到交接單`, 'lead', r.detail));
   const unk = D.merges.filter((m) => m.state === 'unknown');
-  if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task).join('、') + '；多為只改文件的舊單，確認後可封存。');
+  if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task + (m.pushed ? `（${m.pushed} 已推 lead）` : `（觀察中，${30} 分鐘後推 lead）`)).join('、') + '；lead 依 MERGE-UNKNOWN-procedure-lead.md 裁決作廢或續做。');
   const redo = D.backlog.find((r) => r.status === 'Redo');
-  if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回，等重新派工。');
+  if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回；推進器保留 1 個 swe 名額，自動開 Redo 專用 dev 依 backlog 順序逐項處理。');
   if (!ul.children.length) add('ok', '沒有待處理的事', '', '各站都在正常運作。');
 }
 
@@ -367,7 +403,7 @@ function flowText(D, pipe) {
   const mp = D.merges.filter((m) => m.state === 'pending').length, mf = D.merges.filter((m) => m.state === 'fail').length;
   const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
   const batch = pipe['進行中批次']?.value || '無', ahead = pipe['待出版 commit']?.value || '0';
-  const ig = pipe['最近整合']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const ig = pipe['最近出版']?.value || '?', dep = pipe['已部署版本']?.value || '?';
   const P = palette(), cd = (k) => `classDef ${k} fill:${P[k][0]},stroke:${P[k][1]},stroke-width:2px,color:${P.ink}`;
   return [
     'flowchart TD',
@@ -376,27 +412,32 @@ function flowText(D, pipe) {
     'U -->|合約・成本・時程| PM',
     'U -->|技術異常・營運| LEAD',
     'SA --> PM[' + q('PM<br/>登錄 backlog・排序<br/>Pending ' + (bl.Pending ?? 0)) + ']',
-    'PM --> LEAD[' + q('Lead<br/>從 develop 建 worktree・派工') + ']',
-    'LEAD --> SWE[' + q('swe-N／swe-ommd<br/>改 code＋cargo check＋commit<br/>開發中 ' + dev + '・等結果 ' + wait) + ']',
-    'SWE --> MR[' + q('合併單<br/>待驗證 ' + mp + (mf ? '・失敗 ' + mf : '')) + ']',
-    'MR -->|最舊等滿 10 分或無 swe 開發| BATCH[' + q('platform 批次<br/>合併→build／test→逐項驗收<br/>' + batch) + ']',
-    'BATCH -->|FAIL| VF[' + q('verify-fail<br/>退回原 swe 修') + ']',
-    'VF --> SWE',
-    'BATCH -->|PASS：ff 合入| DEV[' + q('develop<br/>領先 main ' + ahead + ' commit') + ']',
-    'DEV --> INT{' + q('integrate.sh<br/>合回 main<br/>最近 ' + ig) + '}',
-    'INT -->|FAIL| IF[' + q('INTEGRATE-fail<br/>交 lead 派 swe 修') + ']',
-    'IF --> LEAD',
-    'INT -->|PASS| DEP[' + q('deploy-ommd.sh<br/>部署 ' + dep) + ']',
-    'DEP --> VU[' + q('【版本更新】<br/>coordinator→使用者') + ']',
+    'PM --> LEAD[' + q('Lead<br/>從 main 建 worktree・派工') + ']',
+    'LEAD --> SWE[' + q('swe-N／swe-ommd<br/>改 code＋cargo check＋commit<br/>開發中 ' + dev) + ']',
+    'SWE -->|交合併單後立即關 tab| MR[' + q('合併單<br/>待驗證 ' + mp + (mf ? '・失敗 ' + mf : '')) + ']',
+    'MR -->|最舊等滿 10 分或無 swe 開發| BATCH[' + q('platform 批次<br/>合併→build<br/>' + batch) + ']',
+    'BATCH -->|衝突・build 失敗| VF[' + q('verify-fail<br/>自動開新 dev-N<br/>沿用原分支修') + ']',
+    'VF -->|實作缺陷| SWE',
+    'VF -->|需求待釐清| CL[' + q('PM／SA 釐清<br/>CLARIFY-procedure-pm') + ']',
+    'CL -->|釐清完成：重派 dev-N| SWE',
+    'BATCH -->|test＋驗收通過：合入| DEV[' + q('main 主幹<br/>未出版 ' + ahead + ' commit') + ']',
+    'DEV --> INT{' + q('release.sh<br/>切 release 分支→build＋test<br/>功能凍結：rc 後新任務延到下一版<br/>最近 ' + ig) + '}',
+    'INT -->|FAIL| IF[' + q('RELEASE-fail<br/>交 triage（卡出版優先）') + ']',
+    'IF --> SWE',
+    'INT -->|PASS| DEP[' + q('候選版 vX.Y.Z-rc.N<br/>部署 ' + dep) + ']',
+    'DEP --> GH[' + q('push GitHub<br/>gitleaks 掃描後推 main＋tag') + ']',
+    'DEP --> VU[' + q('PM 寫 changelog<br/>送【版本更新】') + ']',
     'DEP --> RL[' + q('swe-ommd<br/>換版並還原 session') + ']',
-    'DEP --> ACC[' + q('PM 驗收<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
+    'DEP --> ACC[' + q('驗收：qa 實測→PM 判定<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
     'ACC -->|PASS| DONE[' + q('Done ' + (bl.Done ?? 0)) + ']',
+    'DONE --> FIN[' + q('正式版 vX.Y.Z<br/>回歸無新失敗＋本版皆已判定<br/>每天 cadence 時間後') + ']',
     'ACC -->|FAIL| REDO[' + q('Redo ' + (bl.Redo ?? 0)) + ']',
-    'REDO --> LEAD',
+    'REDO -->|實作缺陷：自動開 Redo dev（保留 1 名額）| SWE',
+    'REDO -->|需求待釐清| CL',
     'WD[[' + q('watchdog<br/>事件→pump 推進器') + ']]',
     'WD -.-> MR', 'WD -.-> BATCH', 'WD -.-> INT',
     cd('go'), cd('caution'), cd('stop'), cd('base'),
-    'class U,SA,PM,LEAD,VU,RL,WD base',
+    'class U,SA,PM,LEAD,VU,RL,WD,GH base',
     'class SWE ' + (dev ? 'go' : 'base'),
     'class MR ' + (mf ? 'caution' : mp ? 'go' : 'base'),
     'class BATCH ' + (batch !== '無' ? 'go' : 'base'),
@@ -404,7 +445,7 @@ function flowText(D, pipe) {
     'class DEV ' + (+ahead > 0 ? 'caution' : 'go'),
     'class INT ' + (ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution'),
     'class IF ' + (ig === 'FAIL' ? 'stop' : 'base'),
-    'class DEP,DONE go',
+    'class DEP,DONE,FIN go',
     'class ACC ' + ((bl.Deployed ?? 0) > 0 ? 'caution' : 'go'),
     'class REDO ' + ((bl.Redo ?? 0) > 0 ? 'stop' : 'base'),
   ].join('\n');
@@ -452,7 +493,7 @@ function drawEvents(D) {
 function render(D) {
   const pipe = Object.fromEntries(D.pipeline.map((r) => [r.key, r]));
   LAST = { D, pipe };
-  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D);
+  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D); drawVersions(D);
   $('src').textContent = '資料收集於 ' + D.generated + '，來源：herdr、git、handoff/、backlog.md、patrol.log（scripts/dashboard-data.sh）。內容有變動時由伺服器即時推送。';
 }
 
@@ -466,6 +507,68 @@ es.addEventListener('data', (e) => {
   clearTimeout(tickT); tickT = setTimeout(() => live.classList.remove('tick'), 700);
 });
 es.onerror = () => { live.className = 'live lost'; livetxt.textContent = '斷線，重連中'; };
+</script>
+<dialog class="req" id="req" aria-labelledby="req-h"><header><h4 id="req-h"></h4><button class="close" type="button" onclick="this.closest('dialog').close()">關閉</button></header><div class="meta" id="req-meta"></div><div class="body" id="req-body"></div></dialog>
+<script>
+/* 精簡 Markdown 轉 HTML（不引外部套件；先跳脫所有 HTML，只產生白名單標籤，避免 REQ 內容注入） */
+function mdToHtml(src) {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const inline = (t) => {
+    const codes = []; t = esc(t).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return '\u0000' + (codes.length - 1) + '\u0000'; });
+    t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
+         .replace(/~~([^~]+)~~/g, '<del>$1</del>')
+         .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    return t.replace(/\u0000(\d+)\u0000/g, (_, i) => '<code>' + codes[+i] + '</code>');
+  };
+  const L = src.replace(/\r/g, '').split('\n'); let out = '', i = 0;
+  const isTblSep = (l) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(l);
+  const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+  while (i < L.length) {
+    const l = L[i];
+    if (/^\s*```/.test(l)) { let b = []; i++; while (i < L.length && !/^\s*```/.test(L[i])) b.push(L[i++]); i++; out += '<pre class="code"><code>' + esc(b.join('\n')) + '</code></pre>'; continue; }
+    let m;
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const n = Math.min(m[1].length + 2, 6); out += `<h${n}>` + inline(m[2]) + `</h${n}>`; i++; continue; }
+    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(l)) { out += '<hr>'; i++; continue; }
+    if (/^\s*\|/.test(l) && i + 1 < L.length && isTblSep(L[i + 1])) {
+      out += '<div class="tw"><table class="md"><thead><tr>' + cells(l).map((c) => '<th>' + inline(c) + '</th>').join('') + '</tr></thead><tbody>'; i += 2;
+      while (i < L.length && /^\s*\|/.test(L[i])) { out += '<tr>' + cells(L[i]).map((c) => '<td>' + inline(c) + '</td>').join('') + '</tr>'; i++; }
+      out += '</tbody></table></div>'; continue; }
+    if (/^\s*>/.test(l)) { let b = []; while (i < L.length && /^\s*>/.test(L[i])) b.push(L[i++].replace(/^\s*>\s?/, '')); out += '<blockquote>' + mdToHtml(b.join('\n')) + '</blockquote>'; continue; }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {   // 清單（依縮排巢狀）
+      const stack = [];
+      while (i < L.length && (/^\s*([-*+]|\d+[.)])\s+/.test(L[i]) || (/^\s{2,}\S/.test(L[i]) && stack.length))) {
+        const x = L[i].match(/^(\s*)([-*+]|\d+[.)])\s+(.*)$/);
+        if (!x) { out += '<br>' + inline(L[i].trim()); i++; continue; }
+        const ind = x[1].length, tag = /\d/.test(x[2]) ? 'ol' : 'ul';
+        while (stack.length && ind < stack[stack.length - 1].ind) out += '</li></' + stack.pop().tag + '>';
+        if (!stack.length || ind > stack[stack.length - 1].ind) { out += `<${tag}>`; stack.push({ ind, tag }); } else out += '</li>';
+        out += '<li>' + inline(x[3]); i++;
+      }
+      while (stack.length) out += '</li></' + stack.pop().tag + '>';
+      continue; }
+    if (!l.trim()) { i++; continue; }
+    let p = []; while (i < L.length && L[i].trim() && !/^(#{1,6}\s|\s*```|\s*>|\s*([-*+]|\d+[.)])\s+)/.test(L[i]) && !(/^\s*\|/.test(L[i]) && i + 1 < L.length && isTblSep(L[i + 1]))) p.push(L[i++].trim());
+    out += '<p>' + p.map(inline).join('<br>') + '</p>';
+  }
+  return out;
+}
+/* 點任務 ID → 需求明細：backlog 該列＋REQ 原文（GET /req?id=） */
+document.addEventListener('click', async (e) => {
+  const td = e.target.closest('td.id, td.task'); if (!td) return;
+  const id = td.textContent.trim(); if (!/^[A-Za-z]+-[0-9A-Za-z]+(-[0-9A-Za-z]+)?$/.test(id) || /^swe-/.test(id)) return;
+  const dlg = document.getElementById('req'), h = document.getElementById('req-h'), m = document.getElementById('req-meta'), b = document.getElementById('req-body');
+  h.textContent = id; m.textContent = '讀取中…'; b.replaceChildren(); if (!dlg.open) dlg.showModal();
+  let d = null; try { const r = await fetch('/req?id=' + encodeURIComponent(id)); d = r.ok ? await r.json() : null; } catch (_) {}
+  if (!d) { m.textContent = 'backlog 沒有這個 ID（可能是流程單，例如 SEMVER、INTEGRATE-…）。'; return; }
+  h.textContent = d.id + '　' + d.status;
+  m.textContent = `優先度 ${d.priority || '—'}　來源 ${d.source}　負責 ${d.stream}` + (d.req_file ? `　REQ：${d.req_file}` : '　（backlog 未對應 REQ 檔）');
+  const sec = (t, txt) => { if (!txt) return; const x = document.createElement('h5'); x.textContent = t; const p = document.createElement('pre'); p.textContent = txt; b.append(x, p); };
+  // 順序：需求原文 → backlog 項目 → Notes（收合；多為排序與裁決紀錄）
+  if (d.req_md) { const md = document.createElement('div'); md.className = 'md'; md.innerHTML = mdToHtml(d.req_md); b.append(md); }
+  sec('Backlog 項目', d.item);
+  if (d.notes) { const det = document.createElement('details'), sm = document.createElement('summary'), p = document.createElement('pre');
+    sm.textContent = 'Backlog Notes（排序、裁決、驗收紀錄）'; p.textContent = d.notes; det.append(sm, p); b.append(det); }
+});
 </script>
 </body>
 </html>

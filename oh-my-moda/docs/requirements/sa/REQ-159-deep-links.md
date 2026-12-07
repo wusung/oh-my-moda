@@ -86,7 +86,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 ## C. 會話開啟行為
 - FR-159-12：點擊連結 → OS 啟動 handler → 開新終端視窗跑 ommd，工作目錄依 FR-159-03/04/05 決定，prompt 預填 FR-159-02 解碼內容。
 - FR-159-13：開啟的會話底部輸入框上方常駐警示行 `Prompt from an external link`，直至使用者送出或清除；`q` 長度 >1,000 字元時附加字元數與「請向下捲動檢閱後再按 Enter」提示。
-- FR-159-14：權限規則、`CLAUDE.md`、信任提示（workspace trust）與一般互動會話完全一致；deep link 不構成任何授權提升（預填 ≠ 已同意）。
+- FR-159-14：權限規則、`AGENTS.md`、信任提示（workspace trust）與一般互動會話完全一致；deep link 不構成任何授權提升（預填 ≠ 已同意）。
 - FR-159-15：歡迎標頭顯示實際開啟的路徑（供使用者確認 repo 解析結果）。
 
 ## D. seen-clones 登錄（`repo` 解析前提）
@@ -114,7 +114,7 @@ Claude Code 現況（官方文件）：使用者首次在互動會話「送出�
 - AC-159-04：`q` 5,001 字元被截斷＋警示註明；5,000 正常；`%0A` 產生換行；非法 UTF-8／不合法 % 序列 → 拒絕並報錯（不啟動會話）。
 - AC-159-05：互動會話送出首則訊息後 handler 檔案出現（Linux 比對 `$XDG_DATA_HOME/applications/ommd-url-handler.desktop`）；僅啟動未送出不註冊；`disableDeepLinkRegistration="disable"` 時不註冊。
 - AC-159-06：`repo` 不改變分支（開啟後 `git -C <dir> branch --show-current` 與連結前一致）。
-- AC-159-07：警示行於送出或清除 prompt 後消失；權限提示／CLAUDE.md／trust 提示行為與一般會話一致（以測試專案驗證）。
+- AC-159-07：警示行於送出或清除 prompt 後消失；權限提示／AGENTS.md／trust 提示行為與一般會話一致（以測試專案驗證）。
 - AC-159-08：`ommd://bogus` 與未知子路徑 → 明確錯誤、不啟動會話、非零退出。
 - AC-159-09：Linux 無 `$TERMINAL` 且無 `x-terminal-emulator` 時依常見模擬器列表嘗試；全數失敗 → 非零退出＋錯誤訊息（含 xdg-utils 提示）。
 - AC-159-10（headless）：無 `$XDG_CURRENT_DESKTOP`／`$DISPLAY`／`$WAYLAND_DISPLAY`（或無 `xdg-open`）環境啟動互動會話並送出訊息 → 不產生 `.desktop`、stderr 有一行說明（含「headless 環境，deep link 未註冊」字樣）、會話正常、退出正常。

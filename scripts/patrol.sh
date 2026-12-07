@@ -13,16 +13,21 @@ tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.
 panes=$(herdr pane list --workspace $WS)
 : > "$STATE.new"
 while IFS=$'\t' read -r tab label; do
-  case "$label" in lead|pm|sa|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
+  case "$label" in lead|pm|sa|triage|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
   if [ "$agent" = null ] && [ -f "$COORD/.ommd-tab-$label" ]; then
     st=$(ommd_status "$pane"); [ "$st" = none ] && log patrol "$label $pane ommd 已結束、回到 shell（pump 規則 12b swe-ommd-ensure.sh 會重啟）"; continue
   fi
+  # 空殼須連續 90 秒以上才補跑 moda：新開的 tab moda 仍在啟動時 herdr 尚未辨識 agent，立即補跑會把「moda」打進 moda 當提示詞（2026-12-06 swe-1116）
+  em="$COORD/.empty-${pane//:/_}"
   if [ "$agent" = null ]; then
-    log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
+    [ -f "$em" ] || { date +%s > "$em"; continue; }
+    [ $(( $(date +%s) - $(cat "$em") )) -ge 90 ] || continue
+    rm -f "$em"; log patrol "$label $pane 空殼 → pane run moda"; herdr pane run "$pane" moda >/dev/null 2>&1; continue
   fi
+  rm -f "$em"
   if [ "$st" = blocked ]; then log patrol "$label $pane blocked（不自動回答，需人工查看）"; continue; fi
   if [ "$st" != idle ] && [ "$st" != "done" ]; then continue; fi
   bash "$(dirname "$0")/bypass-guard.sh" "$label" "$pane" && continue   # 備援；即時處理在 event-watch.sh
@@ -34,10 +39,9 @@ while IFS=$'\t' read -r tab label; do
   if [[ "$label" == swe-* ]]; then
     IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
     if [ "$stage" = done ]; then
-      herdr tab close "$tab" >/dev/null 2>&1 && log patrol "$label $id 事實核對完工 → tab close" \
-        && herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）已 commit 並交合併單給 platform，已關閉該 tab；swe 名額 +1。" >/dev/null 2>&1
+      herdr tab close "$tab" >/dev/null 2>&1 && log patrol "$label $id 事實核對完工 → tab close"
     elif [ "$stage" = unknown ]; then
-      herdr agent prompt "${RESIDENT[lead]}" "巡檢（事實核對）：$label（$id）idle，狀態無法判定：$fact 請查明並處理。$NS" >/dev/null 2>&1 && log patrol "$label $id unknown → 通知 lead"
+      herdr agent prompt "${RESIDENT[triage]}" "巡檢（事實核對）：$label（$id）idle，狀態無法判定：$fact 請查明並處理。$NS" >/dev/null 2>&1 && log patrol "$label $id unknown → 通知 triage"
     else
       herdr agent prompt "$pane" "巡檢（事實核對，不依你的回報）：$id 目前卡在「$stage」。$fact 只做這一步，做完貼真實輸出。$NS" >/dev/null 2>&1 && log patrol "$label $id $stage → 提示本人"
     fi
@@ -57,7 +61,7 @@ if ! git -C $ROOT symbolic-ref -q HEAD >/dev/null; then
     git -C $ROOT update-ref -m "patrol: ff main to detached HEAD" refs/heads/main "$h" && git -C $ROOT symbolic-ref HEAD refs/heads/main \
       && log patrol "主 tree detached HEAD $h → main 快轉並接回"
   else
-    herdr agent prompt "${RESIDENT[lead]}" "巡檢：主 working tree 為 detached HEAD（$h），且與 main 分岔，無法自動接回。請決定合併方式；禁止 reset --hard。$NS" >/dev/null 2>&1 && log patrol "主 tree detached 且分岔 → 通知 lead"
+    herdr agent prompt "${RESIDENT[triage]}" "巡檢：主 working tree 為 detached HEAD（$h），且與 main 分岔，無法自動接回。請決定合併方式；禁止 reset --hard。$NS" >/dev/null 2>&1 && log patrol "主 tree detached 且分岔 → 通知 triage"
   fi
 fi
 

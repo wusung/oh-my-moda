@@ -239,8 +239,7 @@ impl RemoteControlClient {
     /// The client key is read from the `OMMD_REMOTE_KEY` environment variable
     /// (legacy `OMD_REMOTE_KEY` honored with a warning).
     pub async fn connect(&self) -> Result<()> {
-        let key = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY")
-            .context("OMMD_REMOTE_KEY is not set; cannot authenticate to remote control server")?;
+        let key = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY").unwrap_or_default();
 
         let stream = TcpStream::connect(&self.server_addr)
             .await

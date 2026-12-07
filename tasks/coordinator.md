@@ -58,7 +58,7 @@
 ## 4 監看與防護
 - **watchdog tab：** `wD:t2A`／pane `wD:p2H`，前景執行 `scripts/coordinator-watch.sh`。2026-12-05 起改為事件觸發：
   - `event-watch.sh herdr`：訂閱 herdr `events.subscribe`。各角色 agent 變成 idle、done、blocked，tab 新增或關閉，pane 結束時觸發推進器；pane 組成改變時自動重新訂閱。
-  - `event-watch.sh files`：inotify 監看 git refs（develop、任務分支 `<TaskID>-…`、批次分支 `batch-…`；不看 main）與 `handoff/*.md`，有變動就觸發推進器。
+  - `event-watch.sh files`：inotify 監看 git refs（release/*、任務分支 `<TaskID>-…`、批次分支 `batch-…`；不看 main）與 `handoff/*.md`，有變動就觸發推進器。
   - pump runner：收到觸發後去抖動 8 秒（`PUMP_DEBOUNCE`）再跑 `pump.sh`，同一時間只跑一個；600 秒（`PUMP_FALLBACK`）沒有事件也跑一次，處理時間型規則（批次等 30 分鐘、dev-N 空閒關 tab、冷卻）。
   - `watch-files.sh`：固定路由推送（backlog→lead、REQ→pm）。
   - `quota-watch.sh`：額度中斷恢復後通知各 tab。
