@@ -1,18 +1,18 @@
-**Task ID:** SA-200
+**Task ID:** SA-200-swe-1086
 **Branch:** SA-200-swe-1086
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1086.md
 **cargo check** 最後 5 行真實輸出:
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086 log --oneline main..HEAD:**
 5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
 **改了哪些檔與原因:**
 1. oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-   - 修正訊息串聯在測試中，將 vec![msgs, user_msgs].concat() 變更為 msgs.clone() 並 extend user_msgs 以提高效率
+   - 更新會話存儲的使用方式，適應最新的代理循環介面
 2. oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
    - 實現互動模式工具呼叫和結果渲染 (REQ-200) 包含：
      * 添加工具呼叫標頭渲染 (● <工具名>(<摘要>))
