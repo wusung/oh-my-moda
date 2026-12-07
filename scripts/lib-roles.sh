@@ -54,8 +54,9 @@ ommd_status() {
 }
 status_of() { if is_ommd_pane "$1"; then ommd_status "$1"; else command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; fi; }
 
-role_count() { # role -> 目前 tab 數
-  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -c "^$1-[0-9]+\$" || echo 0
+role_count() { # role -> 目前 tab 數；swe 計所有 swe-* tab（非數字命名也佔名額，使用者 2026-12-08），swe-ommd 除外
+  local re="^$1-[0-9]+\$"; [ "$1" = swe ] && re='^swe-.+$'
+  herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg -v '^swe-ommd$' | rg -c "$re" || echo 0
 }
 next_n() { # role -> 下一個未用過的編號（掃 tab、分支、handoff、docs）
   local m
