@@ -11,7 +11,7 @@ HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 DEV=$ROOT-wt/develop   # 2026-12-07 起 develop 退役凍結（main 主幹＋release 分支）；保留變數僅供唯讀查詢
 LOG=$COORD/patrol.log
-NS="不要載入任何 skill。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；Edit 前先 Read，old_string 從 Read 輸出逐字複製。派工與執行寫法依 AGENTS.md §4.1。"
+NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；Edit 前先 Read，old_string 從 Read 輸出逐字複製。派工與執行寫法依 AGENTS.md §4.1。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
@@ -245,7 +245,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "4. test＋逐項驗收（仍在批次 worktree，**尚未合入 main**）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo test --workspace --no-fail-fast 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
     echo "5. 有沒過的（build 失敗、基準以外的新失敗測試、驗收不符）→ 判斷是哪個任務造成的（失敗測試所在檔案、各分支 \`git -C $ROOT diff --stat main...<分支>\`），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點）並寫一行分類：\`**分類：** 實作缺陷\`（build／test 失敗、程式不符明確的驗收條件 → 推進器直接開 dev-N 在同一分支修）或 \`**分類：** 需求待釐清\`（驗收條件與 REQ 矛盾、依賴其他任務 → 推進器先推 PM 釐清）。不用你 prompt。然後**重建批次、排除這些任務**：\`git -C $ROOT worktree remove --force $ROOT-wt/batch-$id && git -C $ROOT branch -D batch-$id\`，回到步驟 1 只合併其餘任務，重跑步驟 3～4。無法歸因到單一任務的新失敗：逐一排除嫌疑任務重建找出來；仍找不到 → Write $HANDOFF_DIR/BATCH-$id-test-fail-triage.md 交 triage，本批全部不合入 develop，跳到步驟 8。"
     echo "6. 全部（剩下的任務）通過 → 在批次 worktree 為每個通過的任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（逐項 ✅/❌＋真實輸出），\`git -C $ROOT-wt/batch-$id add <這些報告> && git -C $ROOT-wt/batch-$id commit -m \"BATCH-$id: 測試報告與 QA\" -- <這些報告>\`。**不要**自己合入 main（主 tree 禁止 git merge）。"
-    echo "7. 合入 main 並出版（有任何任務通過就做）：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`——腳本把 main 的新文件同步進 batch-$id 後讓 main fast-forward，再執行 release.sh（定版號、切 release 分支、build＋test、部署候選版 vX.Y.Z）。最後一行 BATCH-DONE PASS／FAIL／WAIT，貼真實輸出。PASS 後：\`git -C $ROOT worktree remove <通過任務的 worktree> && git -C $ROOT branch -d <分支>\`、\`git -C $ROOT worktree remove $ROOT-wt/batch-$id && git -C $ROOT branch -d batch-$id\`。沒過的任務 worktree／分支保留。沒有任務通過 → 略過本步，刪除批次分支。"
+    echo "7. 合入 main 並出版（有任何任務通過就做）：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`——腳本把 main 的新文件同步進 batch-$id、開 GitHub PR **等 review**；通過後合併、本機 main fast-forward，再執行 release.sh。最後一行 BATCH-DONE PASS／FAIL／WAIT，貼真實輸出。**WAIT（等 review）或 review 不通過：本輪停在這裡，不做 8～10**；review 通過後推進器會請你重跑本步驟，不通過由 lead／PM 裁決後推進器自動撤下批次。PASS 後：\`git -C $ROOT worktree remove <通過任務的 worktree> && git -C $ROOT branch -d <分支>\`、\`git -C $ROOT worktree remove $ROOT-wt/batch-$id && git -C $ROOT branch -d batch-$id\`。沒過的任務 worktree／分支保留。沒有任務通過 → 略過本步，刪除批次分支。"
     echo "8. Write 批次報告 $ROOT/docs/batches/$id.md：每個任務一列（合併／build／test／驗收各自 PASS／FAIL＋原因；被排除、退回的任務註明 verify-fail 路徑）、基準失敗測試、cargo build/test 摘要、main hash、步驟 7 的結果（含 release 版號）。"
     echo "9. 有通過的任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：在 $ROOT/docs/usage.md 寫使用方式教學（步驟 1、2、3…：要輸入什麼、會看到什麼），範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**（只由 PM 寫）；批次報告每個通過的任務附一句「使用者看得到的變化」。"
     echo "10. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <通過數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。platform 不送 coordinator。"

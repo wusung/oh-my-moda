@@ -1,6 +1,20 @@
-**Task ID:** DEVELOP-REGRESS-37237a7
-**Branch:** DEVELOP-REGRESS-37237a7-swe-1134
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/DEVELOP-REGRESS-37237a7-swe-1134
-**Merge guard output:** GUARD PASS DEVELOP-REGRESS-37237a7-swe-1134（crates/ +43 −49）
-**Conflict:** Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs and oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+**失敗項目**：分支含衝突標記（<<<<<<<, =======, >>>>>>>）
+
+**真實輸出**：
+=== Conflict markers in ef31ec5 ===
+16:++<<<<<<< HEAD
+100:++=======
+104:++>>>>>>> main
+112:++<<<<<<< HEAD
+114:++=======
+116:++>>>>>>> main
+124:++<<<<<<< HEAD
+126:++=======
+127:++>>>>>>> main
+135:++<<<<<<< HEAD
+155:++=======
+159:++>>>>>>> main
+
+**建議修正點**：在原分支移除衝突標記並與 main 對齊後重交合併單
+
 **分類：** 實作缺陷

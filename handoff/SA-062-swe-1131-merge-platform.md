@@ -8,7 +8,7 @@
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
-**Git commits (develop..HEAD):**
+**Git commits (main..HEAD):**
 32252ab SA-062-swe-1131: Fix teleport_mode documentation and resolve merge conflicts
 **Changed files and reasons:**
 1. crates/oh-my-moda-agent/src/session.rs

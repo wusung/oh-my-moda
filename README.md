@@ -84,61 +84,18 @@ ommd --model <模型名稱> --print "你好"
 - `--output-format json` 的 result envelope（`type`/`subtype`/`is_error`/`result`/`session_id`/`usage` 等）**不含任何 permission／denial 欄位**；`--output-format stream-json` 中被拒的工具呼叫僅以 `is_error: true` 的 `tool_result` 文字呈現，同樣**沒有結構化 denial 欄位**。
 - 如需結構化暴露（例如 Claude Code 的 `permission_denials`），屬新功能，另立 REQ 處理，目前不提供。
 
-## 相容策略／棄用說明
+## 設定檔讀取順序
 
-2026-12 起，ommd 的環境變數統一改用 `OMMD_*` 前綴。舊名（`ANTHROPIC_*` 與 `OMD_*`）仍**後備可用**，但不再建議使用。
+設定檔採單一檔案語意：依下列順序，第一個可讀的檔案生效；權限規則由 managed 層優先合併。
 
-### 改名對照表
-
-| 舊名 | 新名 |
-|------|------|
-| `ANTHROPIC_BASE_URL` | `OMMD_BASE_URL` |
-| `ANTHROPIC_AUTH_TOKEN` | `OMMD_AUTH_TOKEN` |
-| `ANTHROPIC_API_KEY` | `OMMD_API_KEY` |
-| `ANTHROPIC_MODEL` | `OMMD_MODEL` |
-| `ANTHROPIC_DEFAULT_OPUS_MODEL` | `OMMD_DEFAULT_OPUS_MODEL` |
-| `ANTHROPIC_DEFAULT_SONNET_MODEL` | `OMMD_DEFAULT_SONNET_MODEL` |
-| `ANTHROPIC_DEFAULT_HAIKU_MODEL` | `OMMD_DEFAULT_HAIKU_MODEL` |
-| `OMD_SETTINGS_FILE` | `OMMD_SETTINGS_FILE` |
-| `OMD_MANAGED_SETTINGS_FILE` | `OMMD_MANAGED_SETTINGS_FILE` |
-| `OMD_SESSIONS_DIR` | `OMMD_SESSIONS_DIR` |
-| `OMD_HISTORY_BUDGET` | `OMMD_HISTORY_BUDGET` |
-| `OMD_MAX_ITERATIONS` | `OMMD_MAX_ITERATIONS` |
-| `OMD_NO_PROGRESS_LIMIT` | `OMMD_NO_PROGRESS_LIMIT` |
-| `OMD_BASH_TIMEOUT_SECS` | `OMMD_BASH_TIMEOUT_SECS` |
-| `OMD_MEMORY_DIR` | `OMMD_MEMORY_DIR` |
-| `OMD_NONINTERACTIVE` | `OMMD_NONINTERACTIVE` |
-| `OMD_DEBUG` | `OMMD_DEBUG` |
-| `OMD_REMOTE_KEY` | `OMMD_REMOTE_KEY` |
-| `OMD_REMOTE_KEYS` | `OMMD_REMOTE_KEYS` |
-| `OMD_REMOTE_BIND` | `OMMD_REMOTE_BIND` |
-| `OMD_SKILL_NAME` | `OMMD_SKILL_NAME` |
-| `OMD_SKILL_DIR` | `OMMD_SKILL_DIR` |
-
-### 後備行為與一次性警告
-
-- **新名優先**：新舊同設時以新名為準，舊名被忽略，不印警告。
-- **僅設舊名**：ommd 以後備方式套用，並在 **stderr 印出一次性棄用警告**（每程序至多一次）。警告訊息不含任何設定值（金鑰不外洩）。
-- 完全未設定金鑰時，錯誤訊息只指引 `model.api_key`／`OMMD_AUTH_TOKEN`／`OMMD_API_KEY`。
-
-### 設定檔位置與優先序
-
-設定檔採單一檔案語意（第一個可讀的檔案生效），權限規則由 managed 層優先合併：
-
-1. **managed settings**：`$OMMD_MANAGED_SETTINGS_FILE`（舊名 `OMD_MANAGED_SETTINGS_FILE` 後備＋一次性警告）；未設則用 `/etc/oh-my-moda/managed-settings.json`（若存在）
-2. **`$OMMD_SETTINGS_FILE`**（舊名 `OMD_SETTINGS_FILE` 後備＋一次性警告）—— 明確指定路徑時最高優先
+1. **managed settings**：`$OMMD_MANAGED_SETTINGS_FILE`；未設則用 `/etc/oh-my-moda/managed-settings.json`（若存在）
+2. **`$OMMD_SETTINGS_FILE`**：明確指定路徑時最高優先
 3. `./ommd.json`／`./ommd.yaml`／`./ommd.yml`
 4. `./.claude/settings.json`（或 yaml／yml）
-5. `~/.ommd/settings.json`（或 yaml／yml）— 使用者層設定檔（新設）
-6. `~/.claude/settings.json`（或 yaml／yml）— **棄用後備**：仍會讀取（內容語意不變），讀取時印一次性警告；請遷移至 `~/.ommd/settings.json`
+5. `~/.ommd/settings.json`（或 yaml／yml）：使用者層設定檔
+6. `~/.claude/settings.json`（或 yaml／yml）
 
-認證金鑰解析順序：settings `model.api_key` → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`（環境變數，或 `~/.claude/settings.json` 的 `env` 區塊；舊名同樣後備）→ `MODA_API_KEY`（相容用途）。`MODA_*` 變數不屬於本次改名範圍。
-
-### 未變更之項目
-
-- **wire 協議不變**：`anthropic-version: 2023-06-01`、`x-api-key`、`anthropic-beta`、`defer_loading`、`tool_reference` 等欄位照舊。
-- `.claude/` 目錄與 Claude Code 專屬設定檔路徑（如 `./.claude/settings.json`）語意不變。
-- `MODA_API_KEY`／`MODA_ENDPOINT` 不受影響。
+認證金鑰解析順序：settings `model.api_key` → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`（環境變數，或 `~/.claude/settings.json` 的 `env` 區塊）→ `MODA_API_KEY`。
 
 ## 未來目標
 
@@ -148,4 +105,4 @@ ommd --model <模型名稱> --print "你好"
 
 ## 授權
 
-授權條款待定。
+本專案採用 [MIT 授權條款](LICENSE)。

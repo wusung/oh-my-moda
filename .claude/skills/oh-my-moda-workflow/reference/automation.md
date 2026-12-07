@@ -1,0 +1,43 @@
+# 自動化（watchdog 與推進器）
+
+**原則**：事件觸發為主、長間隔 loop 備援（≥5 分鐘）；處理邏輯以事實核對為準、必須冪等。新增監看功能要寫明「觸發事件」與「備援間隔」。
+
+## watchdog（tab `watchdog`，`scripts/coordinator-watch.sh` 前景常駐）
+| 層 | 腳本 | 觸發 |
+|---|---|---|
+| 事件來源 | event-watch.sh | herdr `events.subscribe`（agent idle／done／blocked、tab 增減）、inotify（release／任務／批次分支 refs、handoff） → 呼叫 pump |
+| 1 | watch-files.sh | inotify：做完但忘了通知下一棒 |
+| 1.5 | watch-errors.sh | **目前未啟用**（coordinator-watch.sh 未啟動） |
+| 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色 |
+| 3 | patrol.sh | 安全網輪詢（600 秒） |
+| 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援） |
+| — | quota-watch.sh、bypass-guard.sh、ommd-agent-report.sh | 額度、權限模式、ommd 狀態事件化 |
+
+紀錄：`docs/coordination/patrol.log`。重啟 watchdog 需在該 tab 前景重跑 `coordinator-watch.sh`（coordinator 負責）。
+
+## 推進器規則（`scripts/pump.sh`）
+| 規則 | 條件 → 動作 |
+|---|---|
+| 2 | swe-N 交出合併單或完成 → 立即關 tab |
+| 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
+| 1 | （main 有未出版程式碼，或計畫有 Hotfix 行、或正式版後 rebase、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
+| 1b | 每輪 `release.sh --promote`（條件見 release.md） |
+| 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
+| 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
+| 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
+| 3c | `*-triage.md` Reply 空白 → 推 triage |
+| 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
+| 4／5 | REQ 未進 backlog → 推 PM；SA 自驅 |
+| 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 PM；判定了 backlog 沒改 → 推 PM |
+| 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
+| 7 | QA 抽審抽中未稽核 → 推 lead |
+| 7b | main 程式碼非 batch-done 合入 → triage |
+| 8 | 主 tree 有程式碼改動 → 處置 |
+| 9 | qa 報告 commit 後 → 關 qa tab |
+| 11 | 自動 commit `handoff/` 頂層交接單 |
+| 12／12b | swe-ommd 換版；左 pane 被改跑 moda 或回到 shell → 換回 ommd（30 分鐘最多 3 次） |
+| 13 | 主 tree 未追蹤／未提交檔 → lead |
+| 10b | 進行中批次的 PR（`pr-merge.sh --check`，每 180 秒最多一次；GitHub 無本機事件）：WAIT 不催 platform；MERGED／APPROVED → 推 platform 重跑 batch-done.sh；REJECTED → 推 lead＋PM 執行裁決單，`**裁決完成：**` 後 `batch-abandon.sh` |
+| 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
+
+規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。

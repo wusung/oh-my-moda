@@ -1,5 +1,5 @@
 **Task ID:** SEMVER
-**From:** coordinator（使用者 2026-12-06：「加上 semantic version 控管版本」「直接做了。這個是例外了，因為排太久了」）
+**From:** swe-1208
 **To:** platform（批次）
 **分支：** SEMVER-coordinator
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator
@@ -10,12 +10,10 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.37s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.39s
 ```
-**git log --oneline develop..HEAD：**
+**git log --oneline main..HEAD：**
 ```
-d9b5a40 SEMVER: OMMD_VERSION 為空字串時退回 crate 版本
-2baed92 SEMVER: ommd --version 改用建置時的 OMMD_VERSION（deploy-ommd.sh 依 v* tag 計算 semver），未設定時退回 crate 版本；stream-json init 的 claude_code_version 同步
 ```
 **改了哪些檔：** oh-my-moda/crates/oh-my-moda-cli/src/main.rs：新增 `ommd_version()`（建置時 `OMMD_VERSION` 非空就用它，否則 `CARGO_PKG_VERSION`）；clap `version` 與 stream-json init 的 `claude_code_version` 改用它。
 **驗收條件：**

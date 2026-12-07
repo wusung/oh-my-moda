@@ -21,7 +21,7 @@ impl Tool for ReadTool {
     }
 
     fn description(&self) -> &'static str {
-        "Read the contents of a text file."
+        "Read the contents of a text file. Prefer over bash cat for file reading."
     }
 
     fn input_schema(&self) -> Value {
