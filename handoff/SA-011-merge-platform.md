@@ -7,7 +7,7 @@
    |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.51s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.58s
 **git log main..HEAD:**
 7893ad7 SA-011: Fix merge conflict markers in agent.rs and loop_.rs
 db9a0ef SA-011: Verified settings flags exist and removed stray .rs files causing merge-guard.sh failures
@@ -16,7 +16,8 @@ db9a0ef SA-011: Verified settings flags exist and removed stray .rs files causin
 2. Confirmed merge-guard.sh passes with current changes (no stray .rs files outside crates/)
 3. Fixed merge conflict markers in agent.rs and loop_.rs that were causing platform batch verification to fail
 4. Made the `oh_my_moda_agent::plugin::discover` function public so it can be accessed from oh-my-moda-cli/src/main.rs
-5. These changes ensure the settings flags are available as required, merge guard passes, and the plugin discovery functionality works correctly
+5. Fixed unused variable warnings in loop_.rs, sendmessage.rs, tool_render.rs, and slash_commands.rs
+6. These changes ensure the settings flags are available as required, merge guard passes, and the plugin discovery functionality works correctly
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
