@@ -52,3 +52,4 @@
 2026-12-07 13:56:03｜SA-204-swe-ommd｜Status｜Agent working on SA-204 (cwd matches) but session file says SA-001-swe-ommd (mismatch)｜Last output: cargo check running with resolver warning｜monitor
 2026-12-07 13:57:20｜SA-204-swe-ommd｜Technical Issue｜Edit 操作失敗：Missing or invalid 'new_string' argument｜herdr pane read wD:pDM --source recent-unwrapped --lines 10 顯示：● Edit(/home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda/main.rs) ⎿ Missing or invalid 'new_string' argument｜triage
 2026-12-07 14:01:46｜SA-001-swe-ommd｜Status｜Agent working on SA-001 (based on recent output) but herdr agent get shows cwd SA-204; recent commit: SA-001: Implement builtin tools selection via --tools flag｜monitor
+2026-12-07 14:03:45｜SA-001-swe-ommd｜Completed｜Implemented builtin tools selection via --tools flag (REQ-001)｜Commit: SA-204-swe-ommd 1ee34e9 SA-001: Implement builtin tools selection via --tools flag｜monitor
