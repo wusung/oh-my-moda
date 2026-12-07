@@ -5,9 +5,16 @@
 **cargo check output (last 5 lines):**
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
+help: consider removing the dependency on `crossterm`
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
+  |
+9 | markdown = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.04s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
 **git log (main..HEAD):**
 899272f SA-202: Resolve merge conflict in handoff file and update agent loop implementation
 fa5246a SA-202: Fix merge conflict in handoff file by correcting git history and cargo check output
