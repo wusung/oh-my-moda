@@ -34,6 +34,13 @@ case "$tool" in
     c=$(jq -r '.tool_input.command // empty' <<<"$in")
     # 重導向／tee 寫到放錯層的目錄
     while read -r t; do [ -n "$t" ] && inner "$t" && deny_inner "$c"; done < <(grep -oP '(>>?|\btee(\s+-a)?)\s*\K[^\s;&|]+' <<<"$c" | tr -d "\"'")
+    # backlog.md 只能用 Edit（2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
+    if grep -q 'backlog\.md' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (restore|show|diff|log|add|commit)\b' <<<"$c" \
+       && grep -qE "\b(sed|perl)\b[^;&|]*\s-i|>>?\s*[\"']?\S*backlog\.md|\btee\b[^;&|]*backlog\.md|\b(cp|mv|install|truncate)\b[^;&|]*backlog\.md|open\([^)]*backlog\.md|write_text" <<<"$c"; then
+      echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY backlog-shell | ${c:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
+      jq -n --arg r "已攔截：backlog.md 只能用 Edit tool 修改（先 Read，old_string 從 Read 輸出逐字複製，一次改一列）。不得用 sed／awk／重導向／tee／python 改寫——2026-12-07 這樣做兩次把整張表的 | 刪光並刪掉 SA-210 列。改壞了：git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md 後重做。" \
+        '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
+    fi
     grep -qE "$BAD" <<<"$c" || exit 0
     grep -qE "git( -C \S+)? (rm|mv)\b" <<<"$c" && exit 0
     grep -qE "(mkdir|touch|tee)[^;&|]*($BAD)|>>?\s*\S*($BAD)|\b(cp|mv|rsync)\b[^;&|]*\s\S*($BAD)\S*/?\s*($|[;&|])" <<<"$c" && deny "$c" ;;

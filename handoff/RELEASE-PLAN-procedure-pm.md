@@ -12,6 +12,13 @@
 - 要出 MINOR／MAJOR（例：完成一個里程碑出 0.2.0）。
 - 要把某些已合入 main 的任務留到下一版（例：出版失敗，先排除肇事任務，讓其餘部分先出）。triage 也可能請你這樣做。
 
+
+**一律用指令，不手寫計畫檔（2026-12-07：裁決排除後沒建 next.md，rc.2 照全部任務出版）：**
+- 定版號／排除：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh <X.Y.Z> <排除的 TaskID…>`，貼最後兩行真實輸出（最後一行 `PLAN OK …`）。
+- 清除計畫：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear`。
+- 在任何交接單 Reply 寫「決議排除／決議版號」時，同一回覆必須附 `PLAN OK` 那一行；沒有就是沒做。
+- backlog 只能用 Edit tool 改（Read 後逐列改）；sed／重導向會被 hook 擋，pre-commit 與推進器會檢查 backlog 完整性。
+
 **Steps:**
 1. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda tag -l 'v*' | sort -V | tail -5`，取最新的正式版（不含 -rc）與進行中的 rc。
 2. Bash：`ls /home/ubuntu/Workspace/oh-my-moda/docs/releases/`，Read 最新的 `v*-rc.*.md`（上次出版的任務與排除項目）。
