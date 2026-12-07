@@ -24,6 +24,9 @@ dir=$(jq -r '.cwd // empty' <<<"$in")
 deny_json() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
 grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c" \
   && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（AGENTS.md Git Worktree §4）"
+# Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
+grep -qP '(\.cargo/bin/cargo\b|\bCARGO_LIMIT(_HELD|_REAL|_DIR)?=|\bCARGO_LIMIT\b.*=)' <<<"$c" \
+  && deny_json "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（AGENTS.md Notes）"
 # review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
 [ "${OMMD_AGENT_ROLE:-}" = review ] && grep -qP '(^|[;&|(\s])gh\s' <<<"$c" \
   && deny_json "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
