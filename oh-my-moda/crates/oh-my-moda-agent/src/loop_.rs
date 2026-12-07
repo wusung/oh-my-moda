@@ -262,9 +262,9 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-render_tool_events: crate::tool_render::interactive_tty(),
+            render_tool_events: crate::tool_render::interactive_tty(),
         };
-                loop_
+        loop_
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
@@ -875,7 +875,6 @@ render_tool_events: crate::tool_render::interactive_tty(),
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-<<<<<<< HEAD
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -958,12 +957,6 @@ render_tool_events: crate::tool_render::interactive_tty(),
                             }
                         }
                     }
-
-=======
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
->>>>>>> main
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
@@ -1125,11 +1118,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-<<<<<<< HEAD
                     // D-005: no-progress detection — abort before executing a
-=======
-// D-005: no-progress detection — abort before executing a
->>>>>>> main
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
                         return Err(anyhow::anyhow!(
@@ -1140,10 +1129,6 @@ render_tool_events: crate::tool_render::interactive_tty(),
                             guard.progress_summary()
                         ));
                     }
-<<<<<<< HEAD
-
-=======
->>>>>>> main
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1154,7 +1139,6 @@ render_tool_events: crate::tool_render::interactive_tty(),
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-<<<<<<< HEAD
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
@@ -1174,11 +1158,6 @@ render_tool_events: crate::tool_render::interactive_tty(),
                                 callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
                                 continue; // Skip the rest of the loop for this tool call
                             }
-=======
-                        ToolPermission::NeedsPrompt(_) => {
-                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
-                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
->>>>>>> main
                         }
                         ToolPermission::Allow => {}
                     }
