@@ -47,6 +47,16 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
 // 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
 // 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 
+/// Check if we should show permission notifications based on mode and prompts
+/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
+    matches!(mode, PermissionMode::Manual) ||
+    matches!(mode, PermissionMode::AcceptEdits) ||
+    matches!(mode, PermissionMode::Plan) ||
+    matches!(mode, PermissionMode::BypassPermissions) ||
+    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
+}
+
 /// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
