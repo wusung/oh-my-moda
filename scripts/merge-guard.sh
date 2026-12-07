@@ -15,9 +15,21 @@ ROOT=/home/ubuntu/Workspace/oh-my-moda; RS=oh-my-moda; HANDOFF_DIR=$ROOT/handoff
 br=${1:?用法：merge-guard.sh <任務分支> [main]}; dev=${2:-main}
 git -C $ROOT rev-parse -q --verify "$br^{commit}" >/dev/null || { echo "GUARD FAIL $br 分支不存在"; exit 1; }
 mb=$(git -C $ROOT merge-base "$dev" "$br")
-id="$br"; mr=$HANDOFF_DIR/$id-merge-platform.md
+task_id=$(echo "$br" | cut -d'-' -f1-2); mr=$HANDOFF_DIR/$task_id-merge-platform.md
 fails=()
-stray=$(git -C $ROOT diff --name-only --diff-filter=d "$mb" "$br" -- '*.rs' | grep -v "^$RS/crates/" || true)
+stray=$(git -C $ROOT diff --name-only --diff-filter=d "$mb" "$br" -- '*.rs' |
+       awk -v rs="$RS" '
+         {
+           path = $0
+           # Remove leading rs/ if present (to handle nested structure)
+           if (index(path, rs "/") == 1) {
+             path = substr(path, length(rs) + 2)
+           }
+           # Check if the (possibly adjusted) path starts with rs/crates/
+           if (index(path, rs "/crates/") != 1) {
+             print path
+           }
+         }' || true)
 [ -n "$stray" ] && fails+=("crates/ 外的 .rs 有改動（不會被編譯）：$(tr '\n' ' ' <<<"$stray")")
 code=$(git -C $ROOT diff --name-only "$mb" "$br" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock")
 if [ -z "$code" ] && ! grep -q '^\*\*純文件：\*\*\s*是' "$mr" 2>/dev/null; then fails+=("crates/ 沒有任何改動（程式碼任務沒有程式碼）"); fi
