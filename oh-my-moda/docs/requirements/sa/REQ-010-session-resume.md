@@ -1,7 +1,7 @@
 # 功能描述
 會話恢復功能允許用戶透過 --continue、--resume 和 --bg/--background 選項繼續先前的對話或在背景中啟動會話，提供無縫的工作流程連續性和遠程會話管理。
 
-本版（2026-12-05 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
+本版（2026-12-07 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
 
 # Claude Code 行為（來源）
 基於 `claude --help` 顯示的選項：
@@ -9,7 +9,7 @@
 - `-r, --resume [value]`: 透過 session ID 或名稱恢復對話，或從列表中選擇（可選擇性地帶搜索詞）
 - `--bg, --background`: 在背景中啟動會話並立即返回。打印 `claude attach`, `logs`, `stop` 和 `rm` 所使用的 ID；`claude agents` 列出它們。與 `--resume <session-id>` 一起使用時，在相同 ID 下繼續該會話的背景運行，或啟動副本並說明此情況【來源: claude --help】{: .claude-help}
 
-實測（2026-12-05，ommd 0.1.0，deployed `3c27af4`）：
+實測（2026-12-07，ommd 0.1.4-rc.2，deployed `3c27af4`）：
 - `ommd --session-id <uuid> --print "記住：代號是 PROBE-OMEGA-77"` → 輸出 `Session: <uuid> (created)`；模型回覆「我記住了……（本次對話內有效）」。
 - 同一 `--session-id <uuid>` 再 `--print "剛才讓你記住的代號是什麼？只回答代號。"` → 輸出 `Session: <uuid> (loaded)`；模型回覆 `沒有`。**session 可建/載，但歷史未注入模型**（與 PARITY-claude-code.md §9 一致）。
 - `ommd --continue` → stderr：`error: unexpected argument '--continue' found`，exit code 2（旗標不存在）。
