@@ -85,3 +85,4 @@
 2026-12-07 09:21:00｜SA-207-swe-ommd｜監控檢查｜swe-ommd 代理 idle，工作於 SA-207 任務（雲端功能）；請求的 SA-060/SA-204 任務未執行；無跨工作樹問題｜herdr agent get: agent_status=idle, task=SA-207-swe-ommd; git status SA-060/SA-204/SA-205: 僅未追蹤的 handoff 檔案或乾淨｜triage
 2026-12-07 09:24:00｜SA-207-swe-ommd｜監控檢查｜swe-ommd 代理 idle，工作於 SA-207 任務（雲端功能）；請求的 SA-060/SA-204 任務未執行；無異常或缺陷｜herdr agent get: agent_status=idle, task=SA-207-swe-ommd; git status SA-060/SA-204/SA-205: 僅未追蹤的 handoff 檔案或乾淨｜triage
 2026-12-07 09:24:00｜SA-207-swe-ommd｜監控檢查｜swe-ommd 代理 idle，工作於 SA-207 任務（雲端功能）；無異常或缺陷｜herdr agent get: agent_status=idle, task=SA-207-swe-ommd; git status SA-060/SA-204/SA-205: 僅未追蹤的 handoff 檔案或乾淨；session/bin 一致；無新版本｜triage
+2026-12-07 09:27:00｜SA-207-swe-ommd｜任務不匹配｜swe-ommd 代理目前工作於 SA-207 任務（雲端功能），非請求的 SA-060 或 SA-204 任務｜herdr agent get 顯示 task=SA-207-swe-ommd，cwd=SA-207 worktree；請求的任務為 SA-060/SA-204｜triage
