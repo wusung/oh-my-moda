@@ -18,7 +18,8 @@ db9a0ef SA-011: Verified settings flags exist and removed stray .rs files causin
 **Changes Made:**
 1. Fixed merge-guard.sh to extract task ID from branch name (first two fields separated by '-') instead of using full branch name
 2. This resolves the issue where merge-guard.sh was looking for a non-existent file named after the full branch name
-3. Verified cargo check passes
+3. Fixed merge-guard.sh to correctly detect stray .rs files when there is a nested oh-my-moda directory structure (e.g., oh-my-moda/oh-my-moda/crates/...)
+4. Verified cargo check passes
 **大量刪除：** 移除導致 merge-guard.sh 失敗的 stray .rs 檔案（agent.rs、cli_session_store.rs、loop_.rs、tool_render.rs、main.rs），經驗證為安全移除的檔案。
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
