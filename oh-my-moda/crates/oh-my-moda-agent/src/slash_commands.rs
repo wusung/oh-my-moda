@@ -421,7 +421,7 @@ impl SkillManager {
     }
 
     /// Handle the /teleport command.
-    async fn handle_teleport_subcommand(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+    async fn handle_teleport_subcommand(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
         // For now, just return a placeholder response
         Ok(Some(format!("Teleport command invoked with args: {:?}", &parts[1..])))
     }
