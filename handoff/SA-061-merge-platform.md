@@ -1,20 +1,11 @@
 **Task ID:** SA-061
-**Branch:** SA-061-swe-1137
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1137
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-swe-1137.md
+**Branch:** SA-061-swe-1129
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-swe-1129.md
 **cargo check --workspace:**
-  |
-help: consider removing the dependency on `crossterm`
-  |
-warning: unused dependency `markdown`
- --> crates/oh-my-moda-ui/Cargo.toml:9:1
-  |
-9 | markdown = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1137 log --oneline develop..HEAD:**
-54e0d3e SA-061: Fix --fork-session to work in all session resolution paths and make atomic_write public
+
+**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
+
 **Changes:**
 - Added `--fork-session` command line argument to Args struct
 - Added validation: if `--fork-session` is used without `--resume` or `--continue`, show warning and ignore flag
