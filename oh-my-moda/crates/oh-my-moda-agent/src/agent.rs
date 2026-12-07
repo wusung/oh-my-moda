@@ -398,16 +398,65 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate default system prompt with available tools when no other system prompt is provided
-            let mut tool_descriptions = Vec::new();
-            for (name, tool) in &self.tools {
-                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            // Generate base system prompt based on actual registered tools
+            let mut has_read = false;
+            let mut has_edit = false;
+            let mut has_write = false;
+            let mut has_glob = false;
+            let mut has_grep = false;
+            let mut has_webfetch = false;
+
+            for tool in self.tools.values() {
+                match tool.name() {
+                    "read" => has_read = true,
+                    "edit" => has_edit = true,
+                    "write" => has_write = true,
+                    "glob" => has_glob = true,
+                    "grep" => has_grep = true,
+                    "webfetch" => has_webfetch = true,
+                    _ => {}
+                }
             }
-            if tool_descriptions.is_empty() {
-                None
+
+            // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
+            let is_default_mode = !(has_read && has_edit && has_write && has_glob && has_grep && has_webfetch);
+
+            let mut prompt_parts = Vec::new();
+
+            // Tool selection rules
+            if is_default_mode {
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- Prefer using bash for operations; only consider specialized tools when explicitly needed for file operations.".to_string());
+                prompt_parts.push("- Use bash for building, testing, git operations, and package management.".to_string());
             } else {
-                Some(format!("Available tools:\n{}", tool_descriptions.join("\n")))
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- For file reading, prefer Read tool over bash cat.".to_string());
+                prompt_parts.push("- For file content searches, prefer Grep tool over bash grep/find.".to_string());
+                prompt_parts.push("- For filename searches, prefer Glob tool over bash find/ls.".to_string());
+                prompt_parts.push("- For file modifications, prefer Edit tool over bash sed/awk.".to_string());
+                prompt_parts.push("- For file writing, prefer Write tool over bash redirection.".to_string());
+                prompt_parts.push("- For web fetching, prefer WebFetch tool over bash curl/wget.".to_string());
+                prompt_parts.push("- Use bash only for operations without equivalent specialized tools: building, testing, git, package management.".to_string());
+                prompt_parts.push("- Do not use bash tools (cat, sed, grep, find) to replace available specialized tools.".to_string());
             }
+
+            // Workflow guidance
+            prompt_parts.push("\nWorkflow:".to_string());
+            prompt_parts.push("1. Explore: First understand the problem and examine relevant files.".to_string());
+            prompt_parts.push("2. Plan: Formulate a clear approach before making changes.".to_string());
+            prompt_parts.push("3. Act: Make small, focused changes.".to_string());
+            prompt_parts.push("4. Verify: Immediately validate changes with tests or checks.".to_string());
+            prompt_parts.push("5. Report: Provide concise evidence of completion.".to_string());
+
+            // Reporting guidelines
+            prompt_parts.push("\nReporting guidelines:".to_string());
+            prompt_parts.push("- Provide concise, step-by-step results; avoid dumping full file contents.".to_string());
+            prompt_parts.push("- Before claiming completion, provide verifiable evidence of what was done and the outputs.".to_string());
+            prompt_parts.push("- Report failures honestly with actual error outputs; do not fabricate success.".to_string());
+
+            Some(prompt_parts.join("\n"))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
