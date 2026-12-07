@@ -1,6 +1,8 @@
-**Task ID:** SA-039
-**Failure:** Test agent::tests::agent_run_without_system_prompt_sends_no_system_message failed
-**Details:** When running tests on develop after merging batch-20261206-1849, the test agent::tests::agent_run_without_system_prompt_sends_no_system_message failed. Expected 0 system messages but got 1.
-**Test output:** assertion `left == right` failed, left: 1, right: 2
-**Suggested fix:** Review changes in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs from SA-039-swe-1094 branch, particularly around line 599 where system message counting logic may be incorrect.
+**失敗項目**：分支不存在
+
+**真實輸出**：
+找不到分支 **Branch:** SA-039-swe-1144
+
+**建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
+
 **分類：** 實作缺陷

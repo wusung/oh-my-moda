@@ -1,11 +1,8 @@
-**失敗項目**：合併衝突在 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 和 oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+**失敗項目**：分支不存在
 
 **真實輸出**：
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-Automatic merge failed; fix conflicts and then commit the result.
+找不到分支 **Branch:** SA-200-swe-1086
 
-**建議修正點**：請解決合併衝突後重新提交
+**建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
 
 **分類：** 實作缺陷
