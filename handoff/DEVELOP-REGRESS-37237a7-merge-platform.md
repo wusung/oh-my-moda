@@ -3,18 +3,12 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/DEVELOP-REGRESS-37237a7-swe-1134
 **Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/DEVELOP-REGRESS-37237a7-swe-1134.md
 **cargo check --workspace last 5 lines:**
-warning: `oh-my-moda-cli` (bin "ommd") generated 3 warnings (run `cargo fix --bin "ommd" -p oh-my-moda-cli` to apply 1 suggestion)
-warning: unused dependency `oh-my-moda-ui`
- --> crates/oh-my-moda-agent/Cargo.toml:9:1
-  |
-9 | oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-  = note: `cargo::unused_dependencies` is set to `warn` by default
-help: consider removing the dependency on `oh-my-moda-ui`
+warning: unused dependency `console`
+warning: unused dependency `crossterm`
+warning: unused dependency `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.20s
-**git log --oneline develop..HEAD:**
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+**git log --oneline main..HEAD:**
 7181699 DEVELOP-REGRESS-37237a7: 確認無合併衝突標記且 no-progress 偵測正常（微調空行以記錄驗證）
 d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progress detection
 **Acceptance Criteria:**
@@ -28,3 +22,9 @@ d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progr
   4. settings.rs: 移除的 allowed_tools 和 disallowed_tools 欄位及相關合併邏輯
   5. session.rs: 移除的 teleport_mode 欄位和 get_most_recent_session 方法
   6. render.rs: 移除的 assistant_begin() 原始實作
+**本次修正與原因:**
+恢復了 loop_.rs 中被誤刪除的 8 個工具顯示相關函式及 2 個 import 陳述式：
+- get_tool_display_name、terminal_width、get_tool_call_summary、is_readonly_tool、print_tool_call_header、print_tool_result_summary、show_progress_indicator、should_show_permission_notification
+- 以及 std::io::stderr、std::time::Duration 的使用
+這些函式對於工具呼叫的顯示、權限提示、進度指示器等功能是必要的。
+修復後 cargo check --workspace 成功通過，解決了 platform 批次驗證失敗的問題。

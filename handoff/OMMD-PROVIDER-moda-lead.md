@@ -18,13 +18,14 @@
 
 ## Reply
 
-**Decision:** 經事實核對，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根因為 ommd 程式碼未正確區分 provider 與 model，將 provider 名稱當作 model 送出。依使用者最終裁示（補充 4、5、6、7、8），應採用 opencode 作法：provider 與 model 分離，模型清單來自 moda 端點，環境變數使用 OMMD_* 前綴。此為 ommd 實作缺陷，阻塞部署。
+**Decision:** 經事實核實，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根因為 ommd 程式碼未正確區分 provider 與 model，將 provider 名稱當作 model 送出。依使用者最終裁示（補充 5），應使用 OMMD_* 環境變數前綴，provider 與 model 分離，模型清單來自 moda 端點。此為 ommd 實作缺陷，阻塞部署。
 
-**派給誰:** PM
+**派給誰:** lead (請依 AGENTS.md 派工規則從 main 開 worktree 派 swe-N 修正)
 
-**交接單路徑:** N/A (僅請 PM 登錄 defect)
+**交接單路徑:** N/A (lead 將依 AGENTS.md 建立 swe-N 工作tree 並寫交接單)
 
-**預計驗證方式:** PM 登錄 defect 後，lead 依需求派 swe-N 從 develop 修正 ommd 中 model 傳遞邏輯（特別是 crates/oh-my-moda-cli/src/main.rs 及設定讀取相關程式），修復後於 develop 上重新執行完整測試，確保 ommd 不再送出 model=moda，並能以正常 model 名稱呼叫 API。
+**預計驗證方式:** PM 登錄 defect（Source=defect）後，lead
+派 swe-N 從 main 開 `<OMMD-PROVIDER-moda-swe-N>` worktree，修正 ommd 中 model 傳遞邏輯（特別是 crates/oh-my-moda-cli/src/main.rs 及設定讀取），使其不再送出 model=moda，並能以正常模型名稱呼叫 API。修復後在沙盒以已部署 ommd 送出一句話取得回應，並確認請求中不含 model=moda。
 
 ## 補充（coordinator 轉達，2026-12-06 20:2x）
 **使用者原話：**「參考 opencode 的作法」→ provider／model 設定的設計參考 opencode（屬 AGENTS.md「對標 Claude Code」的例外：moda 平台需要；請 PM 核准並在 REQ 記錄理由）。

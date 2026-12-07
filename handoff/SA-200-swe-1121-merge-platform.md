@@ -9,9 +9,10 @@
  help: consider removing the dependency on `markdown`
  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
+e861f97 SA-200-swe-1121: 修正 cli_session_store 的使用方式，移除未用的匯入及更新 parse_id 函式
 4c1ee91 Merge develop into SA-200-swe-1121, resolving conflicts by taking our version for conflicting files
 ff73b39 WIP: Before merging develop
-bc43b78 SA-200-swe-1121: 修復 process_tool_call 中的重複 permission_result 變數（簡化為單一赋值）
+bc43b78 SA-200-swe-1121: 修復 process_tool_call 中的重複 permission_result 變數（簡化為單一赋值)
 9edb19e Merge develop into SA-200-swe-1121
 3f027e6 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突 SA-200: 改善工具呼叫顯示格式，實現單行標頭和結果摘要 SA-200: 修復 process_tool_call 缺失參數 (tool_call_id 和 hook_cwd) SA-200: 實現 REQ-200 工具呼叫標頭渲染、結果格式化、帶經過時間的 spinner SA-200: 修復 auto/accept/dontAsk 模式下權限提示抑制 SA-200: 確保所有新增/更改的字串為英文 SA-200: 保持 -p/--print 輸出不受影響
 9f49bf7 SA-200: 更新 handoff 檔案以反映最新的變更
