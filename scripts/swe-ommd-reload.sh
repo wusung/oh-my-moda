@@ -35,7 +35,7 @@ S=$(get session); C=$(get cwd); M=$(get perm); TASK=$(get task)
 if [ -z "$TASK" ]; then
     TASK=$(basename "$C")
 fi
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name \"$TASK\"" >/dev/null
+command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK'" >/dev/null
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 [ "$(ommd_status "$P")" = idle ] || { log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")）"; echo "SWE-OMMD-RELOAD SKIP 重啟後未就緒"; exit 1; }
 sed -i "s/^bin=.*/bin=$new/" "$ST"
