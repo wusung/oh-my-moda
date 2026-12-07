@@ -1,9 +1,9 @@
 **Task ID:** SA-203
-**失敗項目：** merge-guard.sh 檢查通過，但合併時發生衝突
+**失敗項目：** 合併時發生衝突
 **真實輸出：**
 - Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+- CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
 - Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-- CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
 - Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs
 - Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 - CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
