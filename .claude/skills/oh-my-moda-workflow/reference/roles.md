@@ -35,7 +35,7 @@
 - 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh。
 - 不做：改程式碼、寫 changelog、送【版本更新】。
 
-## swe-N（臨時，上限 4；N 全域遞增不重用）
+## swe-N（臨時，上限 3；N 全域遞增不重用）
 - 做：在 `oh-my-moda-wt/<TaskID>-swe-N` 改 code（含單元測試）→ `cargo check --workspace` → commit（訊息含 Task ID）→ 合併單 `handoff/<TaskID>-merge-platform.md`。
 - 中斷或關 tab 前未完成：commit WIP 到自己的分支，交接單寫明分支名供接續（Git Worktree §8）。
 - 交單後推進器立即關 tab；verify-fail 時推進器以 `swe-fix-start.sh` 開新 dev-N 沿用同分支。Redo 由 `swe-redo-start.sh` 獨佔一個名額。

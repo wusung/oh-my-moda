@@ -5,7 +5,7 @@ This document describes the workflow for setting up and running agents across mu
 ## Status
 
 - 各角色 tab 以 **moda CLI** 執行；`ommd` 已可自舉（BOOT-1～4 Done），目前只在 **swe-ommd** tab 試跑。
-- **swe-ommd**：常駐一個，以 ommd 執行，不佔 swe 名額、完工不關 tab。moda 的 swe-N 上限 4。
+- **swe-ommd**：常駐一個，以 ommd 執行，不佔 swe 名額、完工不關 tab。moda 的 swe-N 上限 3。
   - **開工**：每個任務由 lead 從 main 建 worktree `<TaskID>-swe-ommd`，再執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>`（第一次開 tab，之後在同一個 tab 換 worktree 重啟 ommd；權限模式由 lead 決定），交接單 `handoff/<TaskID>-swe-ommd.md`。腳本只接受 `oh-my-moda-wt/<TaskID>-swe-ommd` worktree（不在 main 主 tree 開工）。
   - **送訊息**：ommd 不被 herdr 辨識為 agent，送訊息用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。
   - **換版**：新版 ommd 部署 PASS 時，`deploy-ommd.sh` 自動執行 `scripts/swe-ommd-reload.sh`——swe-ommd 不論是否正在工作都直接換版（工作中以 Ctrl+C 結束，已完成的步驟保留在 session），以同一個 session id 重啟新版並提示從中斷處繼續（pump 規則 12 備援），lead 不必手動處理。
@@ -63,7 +63,7 @@ The lead ensures that all implementation adheres to the decided architecture and
 ## Role Handoff Interfaces
 
 ### Multi-Instance Roles (swe)
-1. **swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 4。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
+1. **swe-N 只改程式碼＋`cargo check`，合併、合併後測試與 QA 由 platform 做**。swe 為唯一多實例角色：swe-N（N 為全域遞增編號），同時存在上限 3。tab label 與 herdr agent name 相同。按任務需要建立，不預先開滿；達上限時排隊。pm、platform、sa、coordinator 為單一實例。
 2. 一個實例同一時間只處理一個 Task ID。生命週期：改 code＋`cargo check` → commit → 交合併單 → **推進器立即關 tab**（不等批次結果；worktree／分支保留給 platform）。合併後測試沒過（verify-fail）→ 推進器以 `scripts/swe-fix-start.sh <TaskID>` **開新 dev-N**，沿用原分支與 worktree，交接單 `handoff/<TaskID>-swe-N.md`；修完重交合併單、同樣交單即關 tab。swe 名額滿時排隊到有空位。verify-fail 檔內有 `**暫停：** <理由>` 行時推進器不開 dev-N（coordinator／triage 收斂用；刪除該行即恢復）。
    - **Redo 專用 dev**：backlog 有 Redo 時保留一個 swe 名額，保證 Redo 有人處理；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 main 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe。
    - **退回分類**：verify-fail（platform 批次驗證寫，或 pr-merge.sh 依 review agent 的逐任務 FAIL 清單寫／追加）與驗收 FAIL（PM 判定）都要標 `**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`。實作缺陷 → 推進器直接開 dev-N；需求待釐清 → 推進器先推 PM 執行 `handoff/CLARIFY-procedure-pm.md`（需要改 REQ 時協同 SA），退回檔出現 `**釐清完成：**` 行後才派 dev-N，並把結論寫進 dev 交接單；結論為「不需重派」則不派。dev 不實作退回檔註明屬其他任務的條件。
@@ -150,7 +150,7 @@ flowchart LR
 ### Lead（單一實例）
 0. **triage 分工**：擋部署的缺陷（出版 release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 程式碼非批次變動、MERGE-UNKNOWN、push 失敗、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）由常駐 **triage**（wD:pF8）裁決與派 swe-N，決策權同 lead、修好不交還 lead（`handoff/TRIAGE-procedure.md`）。lead 專注需求、backlog Pending 派工、架構與 QA 抽審。**出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 單同樣適用）先於 triage 其他工作處理，15 分鐘內派出修正，必要時先 revert 肇事任務恢復出版；未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。同一任務掛著上述失敗單時歸 triage。
 1. lead 為單一實例（pane `wD:pT`），統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。新增 lead 實例須經使用者核准。
-2. swe-N 編號全域遞增、不重用；同時存在上限 4，建立前先數現有 tab，已達 4 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
+2. swe-N 編號全域遞增、不重用；同時存在上限 3，建立前先數現有 tab，已達 3 個則排隊等現有實例關閉；建立前先 `herdr tab list --workspace wD` 確認 label 未被使用。
 3. lead 為常駐，不適用「完工即關 tab」規則（該規則只適用 swe-N）。
 4. lead 自行負責技術決策（是否重測、驗收與否、修復方式、續做或捨棄），決定後在交接單 Reply 區記錄理由，不往上請示 coordinator 或使用者。只有涉及權限或破壞性操作、資源上限（新增 lead 實例、實例數超限）才經 coordinator 上報使用者。
 

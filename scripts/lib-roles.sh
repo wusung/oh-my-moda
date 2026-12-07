@@ -16,7 +16,7 @@ mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
-CAP=4   # swe 同時存在上限（AGENTS.md；使用者 2026-12-06 由 2 改 4）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
+CAP=3   # swe 同時存在上限（AGENTS.md；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
