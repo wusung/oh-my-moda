@@ -87,16 +87,28 @@ pend=$(git -C $ROOT tag -l 'v*-rc.*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort 
 if [ -n "$ver" ]; then src="PM 計畫 $PLAN"
 elif [ -n "$pend" ]; then ver=$pend; src="沿用尚未正式的 v$pend"
 else IFS=. read -r MA MI PA <<<"${lastfinal#v}"; ver=$MA.$MI.$((PA+1)); src="自動 PATCH（$lastfinal → v$ver）"; fi
+# 功能凍結（使用者 2026-12-07：「當版本進入有 rc 時，就不應該加新功能，新功能應該在下一個版本加」）：
+#   本版號已有 rc → 任務只限「已出過的 rc 列出的任務」（之後同一 Task ID 的修正照常納入）；其他新合入的任務自動排除（revert），
+#   記為「凍結排除」，正式版後自動列入下一版。PM 要破例納入：計畫檔 **納入：** <TaskID…>（寫明理由）。
+frozen=""; fexcl=""
+if ls "$ROOT"/docs/releases/v$ver-rc.*.md >/dev/null 2>&1; then
+  frozen=$(grep -hoP '^- 任務：\K.*' "$ROOT"/docs/releases/v$ver-rc.*.md | grep -oP "$TASK_RE" | sort -u)
+  allow=$(plan_field 納入 | grep -oP "$TASK_RE")
+  fexcl=$( { git -C $ROOT log --full-history "$lastfinal..main" --no-merges --format='%s' -- "${CODE[@]}" | grep -oP "$TASK_RE"; } | sort -u \
+           | grep -vxF -f <(printf '%s\n' $frozen $allow $excl ZZZ-0) \
+           | grep -xF -f <(grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" | sort -u) | tr '\n' ' ')
+  excl=$(printf '%s\n' $excl $fexcl | sort -u | tr '\n' ' ')
+fi
 n=$(git -C $ROOT tag -l "v$ver-rc.*" | sed -E 's/.*-rc\.//' | sort -n | tail -1); rc=$ver-rc.$(( ${n:-0} + 1 ))
 B=release/v$ver; WT=$ROOT-wt/release-v$ver
 [ "${1:-}" = --dry-check ] && { echo "RELEASE WOULD-RUN v$rc main $M"; exit 0; }   # 推進器用：只判斷要不要出版
 : > "$OUT"
 
 # 任務清單：上一個正式版之後 main 上程式碼 commit 標題的 Task ID（限 backlog 有的），加上上一版排除、這版不再排除的任務（審查 P1-1）
-prev_excl=$(plan_field 排除 "$ROOT/docs/releases/$lastfinal-plan.md" | grep -oP "$TASK_RE")
+prev_excl=$(plan_field 排除 "$ROOT/docs/releases/$lastfinal-plan.md" | grep -oP "$TASK_RE"; f=$(ls -v "$ROOT"/docs/releases/$lastfinal-rc.*.md 2>/dev/null | tail -1); [ -n "$f" ] && grep -oP '^- 凍結排除：\K.*' "$f" | grep -oP "$TASK_RE")
 ids=$( { git -C $ROOT log --full-history "$lastfinal..main" --no-merges --format='%s' -- "${CODE[@]}" | grep -oP "$TASK_RE"; printf '%s\n' $prev_excl; } | sort -u \
        | grep -vxF -f <(printf '%s\n' $excl ZZZ-0) | grep -xF -f <(grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" | sort -u) | paste -sd' ')
-say "出版 v$rc：main $M，版號來源 $src，排除：${excl:-無}"
+say "出版 v$rc：main $M，版號來源 $src，排除：${excl:-無}${fexcl:+（其中凍結排除：$fexcl）}"
 
 fail() { # reason
   echo "$CT" >> "$COORD/.release-failed"
@@ -150,6 +162,7 @@ rep=docs/releases/v$rc.md; mkdir -p "$ROOT/docs/releases"
 { echo "# 出版 v$rc（候選版，$(date '+%F %T')）"; echo
   echo "- release 分支：$B @ $R（從 main $M 切出）；版號來源：$src"
   echo "- 任務：${ids:-無}"; echo "- 排除：${excl:-無}"
+  [ -n "$fexcl" ] && echo "- 凍結排除：${fexcl% }（本版已有 rc 後才合入的新功能，自動延到下一版）"
   echo "- cargo build／test --workspace --no-fail-fast：PASS（$summary）"
   echo "- 部署：$dl；tag v$rc。每天一次，回歸沒有新失敗且本版任務都已驗收判定後，在同一 commit 打 v$ver（正式版，對外；release.sh --promote）"; echo
   echo "## 本版程式碼 commit（$lastfinal..$B）"; echo '```'; git -C $ROOT log --no-merges --format='%h %s' "$lastfinal..$B" -- "${CODE[@]}"; echo '```'; } > "$ROOT/$rep"

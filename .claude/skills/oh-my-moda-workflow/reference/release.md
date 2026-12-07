@@ -16,6 +16,10 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear          
 - 沒有計畫：沿用「已出 rc 未正式」的版號，否則最新正式版 +PATCH。MINOR 一律由 PM 指定。
 - **排除＝revert 該任務的 `Merge branch '<TaskID>-…'`**，跨版延續直到從計畫移除；有相依的任務會 revert 衝突 → RELEASE FAIL。
 
+## 功能凍結
+**功能凍結**（使用者 2026-12-07：「當版本進入有 rc 時，就不應該加新功能，新功能應該在下一個版本加」）：版號一出 rc，本版任務只限已出過的 rc 列出的任務（同一 Task ID 的修正照常納入）；之後新合入 main 的任務由 release.sh 自動排除（revert，報告記「凍結排除」），正式版後自動列入下一版。PM 破例：計畫檔 `**納入：** <TaskID…>` 並寫理由。
+新需求一律排下一個版號；PM 不需要為此手動加排除。
+
 ## 候選版（release.sh）
 觸發：`batch-done.sh` 背景呼叫；推進器規則 1 補啟動——main 有未出版程式碼、沒有進行中批次、沒有收尾中的合併單（或已等超過 `RELEASE_MAX_WAIT`＝3600 秒），且 `release.sh --dry-check` 回 `RELEASE WOULD-RUN`。
 1. cadence 檢查：`docs/releases/cadence.md` 的 `**候選版最短間隔（分鐘）：**`（預設 120）；hotfix 例外＝上一個 tag 之後新增了 RELEASE-fail／REGRESS triage 單（只看檔案時間，不看是否已結），或 `RELEASE_NOW=1`。

@@ -100,6 +100,7 @@ flowchart LR
 5. 任務的合入定義＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
 6. **出版（`scripts/release.sh`；正常由 batch-done.sh 觸發，推進器規則 1 在 main 有未出版程式碼且沒有批次時補啟動）**：
    - **先定版號**：PM 一律用 `bash scripts/release-plan.sh <X.Y.Z> <排除…>` 產生並 commit `docs/releases/next.md`（不手寫；裁決須附 `PLAN OK` 輸出）。**backlog 只能用 Edit tool 改**（path-typo-guard 擋 sed／重導向／tee／python 寫入；pre-commit 與推進器規則 1d 以 `scripts/backlog-check.sh` 檢查表格完整性、env 行、ANSI、列數驟減）。原文：PM 可寫 `docs/releases/next.md`（`**版號：** X.Y.Z`、`**排除：** <TaskID…>`，見 `handoff/RELEASE-PLAN-procedure-pm.md`）；沒有計畫檔時，沿用「已出 rc 但尚未正式」的版號，否則最新正式版升 PATCH。要出 MINOR（如 0.2.0）一律由 PM 在計畫檔指定。
+   - **功能凍結**（使用者 2026-12-07：「當版本進入有 rc 時，就不應該加新功能，新功能應該在下一個版本加」）：版號一出 rc，本版任務只限已出過的 rc 列出的任務（同一 Task ID 的修正照常納入）；之後新合入 main 的任務由 release.sh 自動排除（revert，報告記「凍結排除」），正式版後自動列入下一版。PM 破例：計畫檔 `**納入：** <TaskID…>` 並寫理由。
    - **切 release 分支**：從 main 切 `release/vX.Y.Z`（worktree `oh-my-moda-wt/release-vX.Y.Z`，只由 release.sh 管理，git-guard 擋其他寫入），把計畫排除的任務（批次內的 `Merge branch '<TaskID>-…'`）revert 掉 → `cargo build --workspace` → `cargo test --workspace --no-fail-fast`。
    - **PASS**：部署這個 release commit（`DEPLOY_REF=<release commit 的 40 位 hash> SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
    - **FAIL**（revert 衝突／build／test／部署）：部署不變（部署失敗會自動 `--rollback`），寫 `handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`——**卡出版**，triage 優先處理（推進器規則 3d）：派 swe 從 main 修正走批次，或請 PM 在計畫檔排除肇事任務先出其餘部分。同一個「程式碼＋計畫」狀態不重跑。
