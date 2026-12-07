@@ -83,32 +83,6 @@ fn display_welcome_screen() {
     print!("{}", welcome);
 }
 
-/// Copy a directory recursively from `src` to `dst`.
-fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
-    let src = src.as_ref();
-    let dst = dst.as_ref();
-
-    // Create the destination directory if it doesn't exist
-    if !dst.exists() {
-        std::fs::create_dir_all(dst)?;
-    }
-
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-
-        if ty.is_dir() {
-            copy_dir(&src_path, &dst_path)?;
-        } else {
-            // Copy the file
-            std::fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
-}
-
 /// Attach a history recorder for `session` to `agent` (REQ-010 injection).
 /// Reads the persisted history and seeds the recorder with it.
 fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
@@ -1504,10 +1478,12 @@ async fn async_main(args: Args) {
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::TRACE)
             .init();
+        tracing::trace!("Verbose mode enabled");
     } else {
         tracing_subscriber::fmt()
             .with_max_level(tracing::Level::INFO)
             .init();
+        tracing::trace!("Verbose mode disabled");
     }
 
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
@@ -3872,7 +3848,7 @@ async fn async_main(args: Args) {
                 }
                 // Handle --replay-user-messages for non-interactive mode
                 let mut stdin_input = String::new();
-                let mut stdin_consumed = false;
+                let mut _stdin_consumed = false;
 
                 // If we have a prompt from args, we don't need to read stdin for the prompt text
                 let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
@@ -3881,13 +3857,13 @@ async fn async_main(args: Args) {
                     // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        stdin_consumed = true;
+                        _stdin_consumed = true;
                     }
                 } else if args.replay_user_messages {
                     // We only need to read stdin for replay (prompt comes from args)
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        stdin_consumed = true;
+                        _stdin_consumed = true;
                     }
                 }
 
