@@ -118,7 +118,7 @@ redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clar
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
 redo_active() {   # 目前在做 Redo 的 swe tab（其最新交接單的 Task ID 是 Redo）
   local l h id r=" $(redo_ids) "
-  for l in $(herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg '^swe-[0-9]+$'); do
+  for l in $(herdr tab list --workspace $WS | jq -r '.result.tabs[].label' | rg '^swe-.+$' | rg -v '^swe-ommd$'); do
     h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); [ -n "$h" ] || continue
     id=$(basename "$h" .md); id=${id%-"$l"}; [[ "$r" == *" $id "* ]] && echo "$l:$id"
   done; }
