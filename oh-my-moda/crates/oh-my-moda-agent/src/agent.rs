@@ -398,6 +398,7 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
+        // Create AgenticLoop with system prompt
             // Generate default system prompt with available tools when no other system prompt is provided
             let mut tool_descriptions = Vec::new();
             for (name, tool) in &self.tools {
@@ -422,7 +423,7 @@ impl Agent {
                 Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
                 Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
             } else {
-                // Minimal tool set (default)
+// Minimal tool set (default)
                 "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
                 Tool selection guidelines:\\n\
                 - Bash is the primary available tool for general operations.\\n\
@@ -438,16 +439,6 @@ impl Agent {
             let full_prompt = format!("{}{}", base_prompt, task_guidance);
 
             Some(full_prompt)
-        } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
-        };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
