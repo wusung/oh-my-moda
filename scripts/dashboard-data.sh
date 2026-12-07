@@ -78,4 +78,26 @@ git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:
 # 8 進行中批次所含的任務（批次交接單列出的合併單）
 if [ -n "$bo" ]; then rg -o '[A-Za-z0-9_-]+-merge-platform\.md' "$HANDOFF_DIR/$bo-platform.md" | sed 's/-merge-platform\.md$//' | sort -u \
   | jq -Rc --arg b "$bo" '{batch:$b, task:.}'; fi | emit batch_tasks
+# 9 版號（使用者 2026-12-07：「應該沒有 develop，而是要有多版號」）：每個版號一列——正式版／候選版（rc 數、最新 rc）、狀態、任務、凍結排除；加上計畫中的下一版
+dep=$(jq -r '.semver // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
+{ for v in $(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -8); do
+    rcs=$(git -C $ROOT tag -l "v$v-rc.*" | sort -V); last=$(tail -1 <<<"$rcs"); n=$(grep -c . <<<"$rcs")
+    final=$(git -C $ROOT rev-parse -q --verify "refs/tags/v$v" >/dev/null && echo yes)
+    when=$(git -C $ROOT for-each-ref --format='%(creatordate:format:%m-%d %H:%M)' "refs/tags/$([ -n "$final" ] && echo "v$v" || echo "$last")")
+    rep="$ROOT/docs/releases/$last.md"; tasks=$(grep -oP '^- 任務：\K.*' "$rep" 2>/dev/null); fx=$(grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$rep" 2>/dev/null)
+    if [ -n "$final" ]; then st="正式版"; elif [ -n "$last" ]; then st="候選版（功能凍結）"; else st="—"; fi
+    jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$([[ $dep == $v* ]] && echo "部署中 $dep")" \
+      --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
+  done | tac
+  # 最新版號在候選版（凍結）時，下一個 PATCH 收新功能：列出目前被排除／凍結排除的任務
+  top=$(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -1)
+  if ! git -C $ROOT rev-parse -q --verify "refs/tags/v$top" >/dev/null; then
+    IFS=. read -r a b c <<<"$top"; nx=$a.$b.$((c+1)); lr="$ROOT/docs/releases/$(git -C $ROOT tag -l "v$top-rc.*" | sort -V | tail -1).md"
+    nt=$( { grep -oP '^\*\*排除：\*\*\s*\K.*' "$ROOT/docs/releases/next.md" 2>/dev/null; grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$lr" 2>/dev/null; } | grep -oP '\b[A-Z]+-[0-9]+[a-z]?\b' | sort -u | paste -sd' ')
+    jq -nc --arg v "v$nx" --arg t "$nt" '{version:$v, state:"開發中（新功能進這一版）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:""}'
+  fi
+  pv=$(grep -oP '^\*\*版號：\*\*\s*\K[0-9.]+' "$ROOT/docs/releases/next.md" 2>/dev/null)
+  [ -n "$pv" ] && ! git -C $ROOT tag -l "v$pv*" | grep -q . && jq -nc --arg v "v$pv" '{version:$v, state:"計畫中（尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:"", frozen_out:""}'
+} | emit versions
+
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"
