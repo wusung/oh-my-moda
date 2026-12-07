@@ -31,7 +31,7 @@ flowchart LR
   PM -->|backlog Pending| Lead -->|worktree＋交接單| SWE[swe-N]
   SWE -->|合併單| PF[platform 批次]
   PF -->|FAIL verify-fail| SWE2[新 dev-N 同分支修]
-  PF -->|PASS batch-done.sh| M[main]
+  PF -->|PASS batch-done.sh → GitHub PR| M[main]
   M -->|release.sh| RC[release/vX.Y.Z → rc.N 部署]
   RC -->|FAIL| TR[triage]
   RC --> QA[qa 實測] --> PMJ[PM 判定 Done/Redo]
@@ -49,7 +49,7 @@ flowchart LR
 2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；Edit 前先 Read，old_string 逐字複製。
 3. **交接用檔案**：`handoff/<TaskID>-<slug>.md`（專案根目錄、絕對路徑），prompt 只寫「請執行 <路徑>」；不 prompt 自己。寫法見 [reference/handoff.md](reference/handoff.md)。
 4. **swe 只在自己的 worktree**（從 main 開，`<TaskID>-<label>`）；不碰主 tree、不合併、不跑 build/test。
-5. **main 的程式碼只由 `batch-done.sh` 合入**；release 分支只由 `release.sh` 管理。
+5. **main 的程式碼只由 `batch-done.sh` 經 GitHub PR（`pr-merge.sh`，merge commit）合入**；agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
 6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 Edit tool 改（sed／重導向會被擋）；changelog 只由 PM 寫。
 7. **git 禁區**：clean／stash／reset --hard／整目錄還原／碰遠端／改 main 參照／刪改 tag／push；主 tree commit 只提交自己的檔案（`git commit -- <路徑>`）。
 8. **憑證**：不讀不印不傳 master_key 與 claude-oauth；不把 `env` 輸出寫進任何檔案。
