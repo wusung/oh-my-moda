@@ -31,3 +31,8 @@
 2026-12-07 16:19:12｜SA-201-swe-ommd｜監控正常｜agent_status=done，cwd 與 session 檔案匹配（SA-201-swe-ommd），ommd 在提示符中等待輸入，未執行任何任務｜triage
 28	28	28	28	2026-12-07 18:25:00｜SA-078-swe-ommd｜閒置處理｜派發新試跑任務 SA-078（Startup download），原任務 SA-201-swe-ommd 閒置≥10分鐘未開始實作｜triage
 2026-12-07 16:21:02｜SA-078-swe-ommd｜監控正常｜agent_status=done，cwd 與 session 檔案匹配（SA-078-swe-ommd），ommd 在提示符中等待輸入，因 SA-201-swe-ommd 閒置≥10分鐘而被監控系統派發新任務 SA-078-swe-ommd｜triage
+已安排每3分鐘檢查swe-ommd（ommd pane wD:pDM，tab wD:tCZ）一次，依handoff/OMMD-WATCH-monitor.md監控並報告。下次檢查將在16:25:00進行。
+2026-12-07 16:25:58｜SA-078-swe-ommd｜監控正常｜agent_status=done，cwd 與 session 檔案匹配（SA-078-swe-ommd），ommd 在提示符中等待輸入，已讀取交接單和需求文件但未開始實作｜triage
+2026-12-07 16:27:32｜SA-078-swe-ommd｜閒置處理｜派發新試跑任務 SA-205（Device code flow 驗證），原任務 SA-078-swe-ommd 閒置≥10分鐘未開始實作｜triage
+2026-12-07 16:31:34｜SA-205-swe-ommd｜技術問題｜ommd session/task mismatch：session 檔案顯示 task=SA-078-swe-ommd 但 agent 實際正在處理 SA-205 任務（讀取 SA-205 相關檔案、修改 main.rs）｜herdr agent get wD:pDM shows task=SA-078-swe-ommd; pane shows SA-205 file operations；git shows changes in SA-205 worktree｜triage
+2026-12-07 16:31:53｜SA-205-swe-ommd｜監控正常｜agent_status=working，cwd 顯示 SA-078-swe-ommd 但實際正在處理 SA-205 任務（讀取需求文件、修改程式碼），發現 session/task mismatch 已送 triage｜triage
