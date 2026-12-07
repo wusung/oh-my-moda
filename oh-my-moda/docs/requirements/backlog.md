@@ -110,6 +110,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-058 | sa | No chrome | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-058-no-chrome.md |
 | SA-059 | sa | Version | Done | Medium | lead (flow line) | merged 1c3de4b（見 handoff/SA-059-release.md）；deployed ommd @ a153fcc（DEPLOY PASS 2026-12-04，DEPLOY 由 platform 執行，自驗 141 passed；-v/--version/-V 皆 'oh-my-moda-cli 0.1.0' exit 0）；PM 驗收通過：所有版本號功能驗收條件符合，見 docs/acceptance/SA-059.md |
 | SA-060 | sa | Ultrareview | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-060-ultrareview.md |
+| SA-060-swe-ommd-regex-defect | defect | ommd 內部 grep 命令正則表達式錯誤導致解析失敗：regex parse error: unclosed counted repetition for pattern 'Ultrareview {' | Pending | High | lead | 2026-12-07 |
 | SA-070 | sa | Allowed tools | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-allowed-tools.md |
 | SA-071 | sa | Model selection | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-013-model-selection.md |
 | SA-072 | sa | Temperature | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-014-temperature.md |
