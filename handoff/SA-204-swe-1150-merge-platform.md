@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.89s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 **git log:** 
 13d1024 SA-204-swe-1150: Fix merge conflict by using register_effective_tools and remove duplicate code
 ef02c35 SA-204: Resolve merge conflicts --tools functionality
