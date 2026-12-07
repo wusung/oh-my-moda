@@ -14,3 +14,4 @@
 ｜triage
 55	2026-12-07 17:03:00｜SA-078-swe-ommd｜技術問題｜ommd 跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 有未提交變更、新增 device_code_flow.rs），違反 AGENTS.md Git Worktree §1｜triage
 562026-12-07 17:05:43｜SA-078-swe-ommd｜技術問題｜ommd 跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 已修改、device_code_flow.rs 新增），違反 AGENTS.md Git Worktree §1｜triage
+2026-12-07 17:08:10｜SA-078-swe-ommd｜技術問題｜ommd 持續跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（編輯 main.rs、device_code_flow.rs 等），違反 AGENTS.md Git Worktree §1｜triage
