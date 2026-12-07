@@ -19,3 +19,5 @@
 2026-12-07 17:10:33｜SA-078-swe-ommd｜技術問題｜ommd 持續跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 已修改、device_code_flow.rs 新增），違反 AGENTS.md Git Worktree §1｜triage
 2026-12-07 17:12:06｜SA-078-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在執行修正 session/task mismatch 任務（讀取 AGENTS.md、grep swe-ommd-session），無新錯誤訊息｜
 2026-12-07 17:14:28｜SA-078-swe-ommd｜技術問題｜ommd 持續跨工作樹作業：agent cwd 顯示 SA-078-swe-ommd 但實際修改 SA-205-swe-ommd worktree 檔案（main.rs 已修改、device_code_flow.rs 新增），違反 AGENTS.md Git Worktree §1｜triage
+2026-12-07 17:14:57｜SA-078-swe-ommd｜決策處理｜已登錄跨工作樹寫入缺陷給 PM（handoff/SA-078-swe-ommd-cross-worktree-write-defect-2.md），請 PM 指派 swe-N 修復 worktree 隔離機制｜triage
+2026-12-07 17:15:48｜SA-078-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在讀取 AGENTS.md 並執行基礎 bash/read 操作，無錯誤或異常行為｜
