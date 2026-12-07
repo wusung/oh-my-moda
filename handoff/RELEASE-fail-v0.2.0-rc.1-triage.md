@@ -21,25 +21,25 @@ warning: unused dependency `anyhow`
 11 | anyhow = { workspace = true }
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: `cargo::unused_dependencies` is set to `warn` by default
+ = note: `cargo::unused_dependencies` is set to `warn` by default
 help: consider removing the dependency on `anyhow`
 warning: unused dependency `console`
  --> crates/oh-my-moda-ui/Cargo.toml:8:1
-  |
+ |
 8 | console = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `console`
 warning: unused dependency `crossterm`
  --> crates/oh-my-moda-ui/Cargo.toml:7:1
-  |
+ |
 7 | crossterm = "0.27"
   | ^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `crossterm`
 warning: unused dependency `markdown`
  --> crates/oh-my-moda-ui/Cargo.toml:9:1
-  |
+ |
 9 | markdown = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
@@ -49,3 +49,9 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**AGENTS.md:** hash=b88446e, 行數=448
+**Decision:** 經事實核對，coordinator 已依使用者指示處理：模擬 revert 確認 SA-011、SA-049、SA-203 移出排除即無衝突，計畫已更新為 b88446e（排除 SA-016 SA-039 SA-061 SA-062 SA-212），出版已重新啟動。因此不需再派工。
+**派給誰:** 無需派工
+**交接單路徑:** N/A
+**預計驗證方式:** 出版流程已重新啟動，可觀察後續 release.sh 執行結果。
