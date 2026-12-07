@@ -96,3 +96,4 @@
 2026-12-07 21:20:07｜SA-206-swe-ommd｜派發任務｜OMMD-WATCH 依閒置處理派發新試跑任務 SA-206｜herdr agent prompt 顯示 agent 已啟動在 SA-206 worktree｜triage
 2026-12-07 21:26:39｜SA-206-swe-ommd｜技術問題｜會話/task 不匹配：session 檔案顯示 task=SA-206-swe-ommd 且 cwd=SA-206-swe-ommd，但 ommd pane (wD:pDM) 實際位於 SA-210-swe-ommd worktree｜triage
 2026-12-07 21:31:04｜SA-206-swe-ommd｜ommd 缺陷／技術問題｜會話/task 不匹配：session 檔案顯示 task=SA-206-swe-ommd 且 cwd=SA-206-swe-ommd，但 ommd pane (wD:pDM) 實際位於 SA-210-swe-ommd worktree｜session 檔案: task=SA-206-swe-ommd, cwd=SA-206-swe-ommd, bin=4026124；實際 pane: SA-210-swe-ommd worktree｜triage
+2026-12-07 21:32:58｜SA-206-swe-ommd｜ommd 缺陷／技術問題｜ommd 編輯失敗 - 嘗試編輯合併衝突標記時找不到目標字符串，錯誤：String not found in file: =======  >>>>>>> develop｜session 檔案: task=SA-206-swe-ommd, cwd=SA-206-swe-ommd, bin=4026124；實際 pane: SA-210-swe-ommd worktree；Edit 失敗於合併衝突解決中｜triage
