@@ -185,6 +185,19 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
 fi
 
+# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未出 rc）出現 → 建規劃單推 PM；
+#    PM 在 Reply 寫 **規劃完成：** 前 release.sh 不為它切 rc.1。觸發事件：release／任務分支 refs、handoff 寫入（event-watch files）；備援：推進器 600 秒定時，推 PM 冷卻 1800 秒
+ov=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null | grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+')
+if [ -n "$ov" ] && ! plan_review_done "$ov"; then
+  pf=$(plan_review_file "$ov")
+  if [ ! -f "$pf" ]; then
+    lf=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*-rc.*')
+    sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
+      && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
+  fi
+  push "pm-plan-v$ov" 1800 "$PM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
+fi
+
 # 1d backlog 完整性（2026-12-07：PM 以 sed 改壞 working copy 的 backlog，推進器與 promote 讀不到任務狀態）：壞了立刻推 PM 還原（30 分鐘一次）
 r=$(bash "$(dirname "$0")/backlog-check.sh" | tail -1)
 [[ $r == "BACKLOG OK"* ]] || { log pump "backlog 損壞：$r"; push "backlog-broken" 1800 "${RESIDENT[pm]}" "推進器（事實核對）：主 tree 的 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md 損壞：$r。請先還原：git -C /home/ubuntu/Workspace/oh-my-moda restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md，再用 Read＋Edit 逐列修改（不得用 sed／重導向）。$NS"; }

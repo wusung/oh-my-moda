@@ -50,6 +50,8 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 已打正式版的任務之後的修正（同一 Task ID）所有線都納入；為修某條線新登錄的 Task ID 要 `--include <TaskID>@<版號>`，否則被當成新功能、不會 cherry-pick 進舊線。
 - 暫停出版（審查、事故）：`~/.local/state/oh-my-moda/release/hold` 存在時出版與正式版都停，也不寫任何出版狀態。
 
+**下一版規劃（規則 1e）**：上一條線出 rc 後，開放線 vX.Y.Z 一出現，推進器建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md` 推 PM（檢視排除／略過、預覽、本版目標、版號）。Reply 寫 `**規劃完成：**` 前不切該版 rc.1。
+
 ## 候選版（release.sh）
 觸發：`batch-done.sh` 背景呼叫；推進器規則 1 補啟動（main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base 中最新者——之後有程式碼變動、或計畫有 Hotfix 行、或計畫檔比最新 tag 新；沒有進行中批次；`--dry-check` 回 `RELEASE WOULD-RUN`）。依序處理：待正式線（舊→新）→ 開放線 → hotfix 線。
 1. 間隔：待正式線＝本線上一個 rc 起 `**候選版最短間隔（分鐘）：**`（預設 120）；例外：本線新的 RELEASE-fail、新 REGRESS 單、`RELEASE_NOW=1`、同一輪較舊的線剛出 rc（修正同步到新線）。開放線（新開版號）＝最近一次任何版號 rc.1 起算，只有 `RELEASE_NOW=1` 例外。hotfix 不受間隔限制。

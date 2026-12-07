@@ -24,6 +24,8 @@
 - 用戶回報已發布版本的缺陷且已在 main 修好並 Done → 用 `--hotfix`。
 - 里程碑要出 MAJOR → 指定版號。
 
+**下一版規劃（推進器規則 1e）：** 版本有 rc 時就規劃下一版。開放線 vX.Y.Z 出現時推進器建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md`（範本 RELEASE-PLAN-next-template.md）推你；照單上步驟做，Reply 區最後寫 `**規劃完成：** <日期>`。寫之前 release.sh 不會切該版 rc.1。
+
 **Notes:**
 - 不要載入任何 skill（例外：oh-my-moda-workflow）。
 - changelog 照 `handoff/RELEASE-NOTES-procedure-pm.md` 寫：每次部署（包括 rc、hotfix）各寫一節，標題使用該版的 semver。

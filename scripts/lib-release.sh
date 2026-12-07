@@ -107,3 +107,12 @@ release_cut() {
 # 格式：<分支> <鍵（TaskID 或 main 合併 sha12）> <版號> <head|-> <登記時 main> <flags|->
 bp_entry() { awk -v b="$1" '$1==b' "$BPREG" 2>/dev/null | tail -1; }
 SENSITIVE_RE='^(scripts/|\.claude/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
+
+# 下一版規劃（使用者 2026-12-08：「新增推進器規則『正式版後規劃下一版』」「有 rc 的時候，就可以規畫新版本了」）
+# 開放線 vX.Y.Z（尚未出 rc）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；
+# PM 在 Reply 區寫 `**規劃完成：**` 後，release.sh 才為該版切 rc.1（待正式線與 hotfix 不受影響）。
+plan_review_file() { echo "$HANDOFF_DIR/RELEASE-PLAN-v$1-pm.md"; }
+plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行
+  local f; f=$(plan_review_file "$1"); [ -f "$f" ] || return 1
+  awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)\*\*/{ok=1} END{exit !ok}' "$f"
+}

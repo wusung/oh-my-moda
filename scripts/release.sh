@@ -394,6 +394,8 @@ release_line() {
     [ ${#PICKS[@]} -gt 0 ] || [ ${#REVS[@]} -gt 0 ] || [ -n "$BPERR" ] || { echo "RELEASE SKIP v$ver 沒有新的相關變動"; return 0; }
   else line_calc "$ver" open
     [ -z "$IDS" ] && { echo "RELEASE SKIP v$ver 開放線沒有新任務"; return 0; }
+    # 下一版規劃（推進器規則 1e）：PM 在規劃單 Reply 寫 **規劃完成：** 前不切 rc.1（不寫 .release-done／failed，完成後照常出版）
+    plan_review_done "$ver" || { echo "RELEASE SKIP v$ver 開放線等 PM 規劃下一版（$(plan_review_file "$ver") Reply 區 **規劃完成：**）"; return 0; }
   fi
   CT=$(fingerprint "$ver" "$kind")
   grep -qxF "$CT" "$COORD/.release-failed" 2>/dev/null && { echo "RELEASE SKIP v$ver 同一狀態 ${CT:0:7} 先前出版失敗，等修正"; return 0; }
