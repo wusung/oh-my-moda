@@ -16,6 +16,22 @@
 4. 本項與 handoff/DEVELOP-TEST-agent-sysprompt-lead.md 都擋住部署，裁決寫在本檔 Reply。
 **Notes:** 不要載入任何 skill；不讀不印任何金鑰；不送 coordinator。
 
+## Reply
+
+**Decision:** 經事實核實，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根源在 crates/oh-my-moda-model/src/moda.rs 第 68 行：ModaModel::new() 硬編碼 model: "moda".to_string()，使得無論 settings 或環境變數設定何種模型，都會傳送 "moda" 作為 model 參數給 API。此為 ommd 實作缺陷，直接阻塞所有 ommd 功能。
+
+**派給誰:** swe-N (需自行派出修正)
+
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/OMMD-PROVIDER-moda-swe-1171.md
+
+**預計驗證方式:** 
+1. swe-N 從 main 建 worktree：git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b OMMD-PROVIDER-moda-swe-1171 /home/ubuntu/Workspace/oh-my-moda-wt/OMMD-PROVIDER-moda-swe-1171 main
+2. 修改 crates/oh-my-moda-model/src/moda.rs，使 ModaModel::new() 接受 model 參數或從 settings 讀取模型名稱
+3. 更新 crates/oh-my-moda-cli/src/main.rs 及相關檔案，確保 model 名稱正確傳遞給 ModaModel
+4. 完成後執行 cargo check --workspace 通過並 commit
+5. 寫合併單 handoff/OMMD-PROVIDER-moda-swe-1171-merge-platform.md
+6. 驗證：已部署 ommd 在沙盒以現有環境送出一句話能取得回應，且請求中不含 model=moda
+
 - 模型優先序：`/model` > `--model` > `ANTHROPIC_MODEL` > settings `model` > `ANTHROPIC_DEFAULT_MODEL`；`/model` 會寫回 user settings 的 `model`。
 - gateway 模型探索：`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` 時啟動查 `{BASE_URL}/v1/models`，但**只保留 id 含 claude／anthropic 的模型**；其他用 `ANTHROPIC_CUSTOM_MODEL_OPTION`／`modelPicker` 加入。
 → moda 模型（如 NVIDIA-Nemotron-…）會被 Claude Code 的探索過濾掉，這是使用者要參考 opencode（provider/model 分離、列出 moda 所有模型）的理由。現行 ommd 的根本缺陷不論採哪種設計都要修：`ANTHROPIC_MODEL`／settings.model 已設卻送出 `model=moda`，違反上列優先序。
