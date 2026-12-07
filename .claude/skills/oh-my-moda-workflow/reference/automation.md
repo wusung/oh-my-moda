@@ -20,7 +20,7 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | main 有未出版程式碼、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh` |
+| 1 | （main 有未出版程式碼，或計畫有 Hotfix 行、或正式版後 rebase、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
@@ -29,7 +29,7 @@
 | 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
 | 4／5 | REQ 未進 backlog → 推 PM；SA 自驅 |
 | 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 PM；判定了 backlog 沒改 → 推 PM |
-| 6b | 新部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh` |
+| 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
 | 7 | QA 抽審抽中未稽核 → 推 lead |
 | 7b | main 程式碼非 batch-done 合入 → triage |
 | 8 | 主 tree 有程式碼改動 → 處置 |
@@ -37,6 +37,6 @@
 | 11 | 自動 commit `handoff/` 頂層交接單 |
 | 12／12b | swe-ommd 換版；左 pane 被改跑 moda 或回到 shell → 換回 ommd（30 分鐘最多 3 次） |
 | 13 | 主 tree 未追蹤／未提交檔 → lead |
-| 14 | 部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md` |
+| 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
 
 規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。

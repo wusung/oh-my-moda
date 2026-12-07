@@ -39,7 +39,7 @@ flowchart LR
   PMJ & RG -->|每天 cadence 時間後| F[正式版 vX.Y.Z → push]
 ```
 
-版號一出 rc 即功能凍結：新功能自動延到下一版（[release.md](reference/release.md)）。
+多版號線並行：版號一出 rc 即凍結，新功能進下一條開放線（升 MINOR）；舊正式版走 hotfix（升 PATCH）；正式版依序打（[release.md](reference/release.md)）。
 
 狀態：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）。詳見 [reference/lifecycle.md](reference/lifecycle.md)。
 

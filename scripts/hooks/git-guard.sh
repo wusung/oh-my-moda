@@ -29,13 +29,16 @@ deny() {
 }
 # 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
 grep -qE 'OMMD_(RELEASE_TAG|PUSH_OK)|core\.hooksPath|hooksPath|--no-verify' <<<"$c" && deny "agent 不得自行設定出版旗標或停用 git hooks（push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行）"
+# release/*、hotfix/* 分支只由 release.sh 建立與刪除（hotfix 身分、release 分支內容都影響出版；2026-12-07 安全審查）
+grep -qP '\bgit\b.*\b(branch|checkout|switch|worktree|update-ref|tag)\b(?=.*\s(-[bBcCdDmM]|--delete|--move|--force|add|prune|remove)\b).*\b(release|hotfix)/v\d' <<<"$c" \
+  && deny "release/*、hotfix/* 分支只由 release.sh 管理，agent 不得建立、刪除或改名"
 # 去掉引號內容（保留引號本身），再以 ; & | 換行切段
 stripped=$(sed -E "s/'[^']*'/''/g; s/\"[^\"]*\"/\"\"/g" <<<"$c")
 G='\bgit((\s+(-C|-c|--git-dir|--work-tree)(=|\s+)\S+)|(\s+--?[a-z][a-z-]*))*\s+'   # git 與全域選項
 where() { # 路徑 -> main|develop|wt|other
   case "$1" in
     "$DEVWT"|"$DEVWT"/*) echo develop ;;
-    "$ROOT"-wt/release-v*) echo release ;;
+    "$ROOT"-wt/release-v*|"$ROOT"-wt/hotfix-v*) echo release ;;   # hotfix worktree 同 release（2026-12-07 多版號線，安全審查）
     "$ROOT"-wt/*)        echo wt ;;
     "$ROOT"|"$ROOT"/*)   echo main ;;
     *)                   echo other ;;

@@ -192,7 +192,7 @@ dialog.req .md table.md th { background: color-mix(in srgb, var(--ink) 5%, trans
 
 <section class="map" aria-labelledby="ver-h">
   <h3 id="ver-h">版號</h3>
-  <p class="lede">候選版 vX.Y.Z-rc.N 一出，該版號功能凍結，只收本版任務的修正；新功能與被排除的任務進下一個版號。正式版在回歸沒有新失敗、本版任務都已判定後打上。</p>
+  <p class="lede">多個版號可同時進行：候選版 vX.Y.Z-rc.N 一出，該版號功能凍結，新功能進下一個版號（升 MINOR）；舊版號的修正會一路帶到新版號。正式版由最舊的版號依序打。用戶手上的正式版出 hotfix（升 PATCH）。被計畫排除的任務在 PM 移除前不進任何版號。</p>
   <div class="wrapx" id="vers"></div>
 </section>
 

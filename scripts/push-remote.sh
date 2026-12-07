@@ -23,7 +23,7 @@ git merge-base --is-ancestor "$remote" "$local_main" || fail "origin/main ${remo
 n=$(git rev-list --count "$remote..$local_main")
 if command -v gitleaks >/dev/null; then
   rep=$COORD/.push-gitleaks.json
-  if ! gitleaks git --log-opts="$remote..$local_main" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1; then
+  if ! gitleaks git --log-opts="$local_main --tags --not $remote --remotes=origin" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1; then
     hits=$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-400)
     fail "gitleaks 在 ${remote:0:7}..${local_main:0:7}（$n 個 commit）發現疑似憑證：${hits:-見 $rep}"
   fi

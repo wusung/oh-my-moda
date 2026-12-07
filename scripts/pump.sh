@@ -17,6 +17,7 @@
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
+. "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
 LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=wD:pZ
 declare -A PUSHED=()
@@ -111,7 +112,10 @@ fi
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
   lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
-  if ! git -C $ROOT diff --quiet "${lt:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock"; then
+  # 多版號線（2026-12-07）：計畫檔有 Hotfix 行、正式版後要 rebase、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷
+  if ! git -C $ROOT diff --quiet "${lt:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
+     || plan_all Hotfix | grep -q . || [ -f "$RFLAGS/rebase" ] \
+     || { [ -n "$lt" ] && [ "$(git -C $ROOT log -1 --format=%ct main -- docs/releases/next.md 2>/dev/null || echo 0)" -gt "$(git -C $ROOT for-each-ref --format='%(creatordate:unix)' "refs/tags/$lt")" ]; }; then
     oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "${lt:+$lt..}main" -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
     # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
@@ -213,13 +217,19 @@ if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"
   log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
 fi
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
-rh=$(jq -r '.hash // empty' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
-if [ -n "$rh" ] && compgen -G "$RSDIR/tests/acceptance/*.sh" >/dev/null && ! git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$rh.md" 2>/dev/null \
-   && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ]; then
-  touch "$COORD/.regress-try-$rh"   # 失敗（沒寫出報告）時 1 小時內不重試
-  setsid bash "$(dirname "$0")/regress-acceptance.sh" >> "$COORD/regress-last.log" 2>&1 < /dev/null &
-  log pump "驗收回歸 $rh → regress-acceptance.sh（背景）"
-fi
+#    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
+for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
+  [ -f "$dj" ] || continue
+  if [ "$dj" = "$MAIN_STAMP" ]; then rh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); sv=$(jq -r '.semver // ""' "$dj" 2>/dev/null); [[ $rh =~ ^[0-9a-f]{7,40}$ ]] || continue
+  else ok=$(stamp_ok "$dj") || continue; read -r sv rh _ <<<"$ok"              # 並行槽：須通過驗證，且只回歸尚未正式的 rc
+       git -C $ROOT rev-parse -q --verify "refs/tags/v${sv%-rc.*}" >/dev/null && continue; fi
+  if [ -n "$rh" ] && compgen -G "$RSDIR/tests/acceptance/*.sh" >/dev/null && ! git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$rh.md" 2>/dev/null \
+     && flock -n "$COORD/.regress.lock" true && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.regress-try-$rh" 2>/dev/null || echo 0) )) -ge 3600 ]; then
+    touch "$COORD/.regress-try-$rh"   # 失敗（沒寫出報告）時 1 小時內不重試
+    REGRESS_STAMP=$([ "$dj" != "$MAIN_STAMP" ] && echo "$dj") setsid bash "$(dirname "$0")/regress-acceptance.sh" >> "$COORD/regress-last.log" 2>&1 < /dev/null &
+    log pump "驗收回歸 $rh（${sv:-?}）→ regress-acceptance.sh（背景）"; break
+  fi
+done
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
@@ -286,10 +296,13 @@ fi
 [ -f "$COORD/.swe-ommd-session" ] && setsid bash "$(dirname "$0")/swe-ommd-ensure.sh" >/dev/null 2>&1 < /dev/null &
 
 # 14 changelog（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit」）：已部署 hash 在 main 的 docs/changelog.md 沒有「部署 <hash>」段落 → 推 PM 寫 changelog 並送【版本更新】
-dh=$(jq -r '.hash // empty' "$STAMP" 2>/dev/null)
-if [ -n "$dh" ] && ! git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh"; then
-  push "pm-changelog-$dh" 1800 "$PM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（任務 $(jq -r '.tasks' "$STAMP")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"
-fi
+#    多版號線（2026-12-07）：並行槽（較舊主線、hotfix）的部署同樣要有 changelog 段落；一輪推一個
+for dj in "$STAMP" "$LINES"/v*/deployed.json; do
+  [ -f "$dj" ] || continue; [ "$dj" = "$STAMP" ] || stamp_ok "$dj" >/dev/null || continue
+  dh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); [[ $dh =~ ^[0-9a-f]{7,40}$ ]] || continue
+  git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh" && continue
+  push "pm-changelog-$dh" 1800 "$PM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（$(jq -r '.semver // ""' "$dj")；任務 $(jq -r '.tasks' "$dj")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"; break
+done
 
 # 13 主 tree 未追蹤／未提交檔案（使用者 2026-12-05：「gitignore … 這個 lead 直接處理就好。太多沒 trace 的」）
 #    主 working tree 有超過 30 分鐘未處理的 ??／M 檔（handoff/*.md 由規則 11 處理，不計）→ 推 lead 直接裁決：commit、加 .gitignore 或移走；冷卻 1 小時。
