@@ -1,24 +1,35 @@
 **Task ID:** SA-204
 **Branch:** SA-204-swe-1150
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150/oh-my-moda
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204.md
-**cargo check output:** 
+**cargo check last 5 lines output:**
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-  help: consider removing the dependency on `markdown`
-  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.51s
-**git log:** 
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.41s
+**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150/oh-my-moda log --oneline main..HEAD**
 bc3581f SA-204-swe-1150: Fix merge conflict by restoring version parameter and proper parse_tools implementation
 27b4afb SA-204-swe-1150: Fix merge conflict by removing duplicate code and imports
 13d1024 SA-204-swe-1150: Fix merge conflict by using register_effective_tools and remove duplicate code
 ef02c35 SA-204: Resolve merge conflicts --tools functionality
 ff56d5c Implement --tools functionality for ommd CLI (SA-204-swe-1150) Co-Authored-By: Claude Code <noreply@anthropic.com>
-**Changed files:**
-- crates/oh-my-moda-cli/src/main.rs
-**Fix description:** Properly resolved merge conflict in main.rs by restoring the version = ommd_version() parameter and the proper parse_tools function implementation that was lost in the previous merge conflict resolution. The conflict was due to conflicting changes between branches where one branch removed the version parameter and simplified parse_tools, while another branch needed these for proper functionality.
+**Changed files and reasons:**
+- oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs: Implemented core logic for --tools flag handling, tool registration priority (CLI > settings > default), and default tool set calculation (bash + non-overlapping built-ins: agent, memory, MCP)
+- oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs: Updated plugin loading mechanism to work with the new tool registration system
+- oh-my-moda/crates/oh-my-moda-cli/src/main.rs: Added --tools flag parsing, implemented fail-closed behavior for unknown tool names, and ensured proper integration with settings system
 **Acceptance conditions:**
 - Code passes `cargo check --workspace` ✓
 - Handoff file for platform created (/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-merge-platform.md) ✓
 - Commit includes Task ID ✓
-- Fixed merge conflict in main.rs (verified no conflict markers, code compiles successfully)
+- Implement --tools flag with Claude Code semantics
+- Default registration: only bash + non-overlapping built-ins (agent, memory, MCP tools)
+- --tools "" : registers no built-in tools
+- --tools default : registers full built-in set (Bash/Read/Write/Edit/Fs/Glob/Grep/WebFetch)
+- --tools "Bash,Read" : registers only specified tools (case-insensitive)
+- Unknown tool name: fail-closed - print valid names and exit 2
+- Settings tools key: CLI --tools > settings.tools > ommd built-in default
+- OMD_DEBUG=1 prints actual tools sent to model
+- stream-json init tools array reflects actual registered tools
+- Default system prompt generated based on actual registered tools
+- Calling unregistered tools returns clear error message
