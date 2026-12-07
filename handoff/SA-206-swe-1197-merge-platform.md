@@ -3,14 +3,11 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-1197/oh-my-moda
 **Original Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-swe-1197.md
 **cargo check output (last 5 lines):**
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
 help: consider removing the dependency on `markdown`
- --> crates/oh-my-moda-ui/Cargo.toml:9:1
-   =
-help: consider removing the dependency on `crossterm`
- --> crates/oh-my-moda-agent/Cargo.toml:9:1
-   =
-Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
 **git log main..HEAD:**
 df33146 SA-206: Implement VS Code Insiders built-in editor mode with --vscode-insiders flag
 cc055b1 SA-206: Add placeholder implementation for VS Code Insiders built-in editor mode
