@@ -301,6 +301,10 @@ impl<'de> Deserialize<'de> for ModelSettings {
     }
 }
 
+fn default_plans_directory() -> String {
+    "~/.moda/plans".to_string()
+}
+
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
@@ -318,6 +322,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// Directory for saving plan files (default: "~/.moda/plans")
+    #[serde(default = "default_plans_directory")]
+    pub plans_directory: String,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]

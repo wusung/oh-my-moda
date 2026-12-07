@@ -2,11 +2,11 @@ use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::session::SessionCommands;
-use oh_my_moda_config::settings::{PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
+use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::moda::ModaModel;
-use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
@@ -580,6 +580,11 @@ pub struct Args {
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     permission_prompts: Option<PermissionPrompts>,
 
+    /// Permission mode for the agent: manual (default), plan, accept, auto.
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics.
+    #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
+    permission_mode: Option<PermissionMode>,
+
     /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
     #[arg(long, action = clap::ArgAction::SetTrue)]
     safe_mode: bool,
@@ -633,6 +638,20 @@ pub struct Args {
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
 fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
     PermissionPrompts::from_str_value(s)
+}
+
+/// Parse the --permission-mode value. Returns an error listing valid values on failure.
+fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
+    match s.to_lowercase().as_str() {
+        "manual" => Ok(PermissionMode::Manual),
+        "plan" => Ok(PermissionMode::Plan),
+        "accept" => Ok(PermissionMode::Accept),
+        "auto" => Ok(PermissionMode::Auto),
+        _ => Err(format!(
+            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
+            s
+        )),
+    }
 }
 
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
@@ -776,6 +795,16 @@ fn register_effective_tools(
             "webfetch" => {
                 if !restricted {
                     agent.register_tool(WebFetchTool::new());
+                }
+            }
+            "enter_plan_mode" => {
+                if !restricted {
+                    agent.register_tool(EnterPlanMode::new());
+                }
+            }
+            "exit_plan_mode" => {
+                if !restricted {
+                    agent.register_tool(ExitPlanMode::new(Arc::new(settings.clone())));
                 }
             }
             "agent" => {
@@ -4972,7 +5001,12 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     // Display welcome message matching Claude Code style
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
-    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    // Apply --permission-mode flag if provided
+    if let Some(mode) = args.permission_mode {
+        settings.permissions.mode = mode;
+    }
+    let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     let model_name = if let Some(model) = args.model.clone() {
