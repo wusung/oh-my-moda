@@ -45,3 +45,4 @@
 2026-12-07 13:20｜SA-060-swe-ommd｜監控發現｜ommd 已切換至新試跑任務：前任務 SA-212-swe-ommd（任務完成），現任務 SA-060-swe-ommd（Ultrareview 實作）
 2026-12-07 13:27:27｜SA-060-swe-ommd｜Technical Issue｜Regex parse error in ommd internal grep command│regex parse error: unclosed counted repetition for pattern 'Ultrareview {'│triage
 2026-12-07 13:33:28｜SA-060-swe-ommd｜Completed｜Implemented ultrareview subcommand (REQ-060)｜Commits: ab1ede5 SA-060: Wire ultrareview subcommand to agent review flow, b0ef85e SA-060: Make discover function public and add Ultrareview subcommand｜monitor
+2026-12-07 13:42:46｜SA-204-swe-ommd｜Status｜Agent is idle at prompt｜Last output: [SA-204-swe-ommd] >｜monitor
