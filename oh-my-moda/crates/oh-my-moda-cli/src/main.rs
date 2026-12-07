@@ -19,6 +19,8 @@ use serde_json;
 use std::io::{self, IsTerminal, Read, Write};
 use dirs;
 use oh_my_moda_agent::skills;
+use std::env;
+use std::path::PathBuf;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -43,6 +45,42 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
         }
     }
     String::new()
+}
+
+/// Display welcome message matching Claude Code style
+fn display_welcome_screen() {
+    // Get current directory
+    let current_dir = env::current_dir()
+        .map(|dir| {
+            // Try to make the path relative to home directory for cleaner display
+            if let Some(home) = dirs::home_dir() {
+                if let Ok(relative) = dir.strip_prefix(&home) {
+                    format!("~/{}", relative.display())
+                } else {
+                    dir.display().to_string()
+                }
+            } else {
+                dir.display().to_string()
+            }
+        })
+        .unwrap_or_else(|_| ".".to_string());
+
+    // Get model name (we'll use "moda" as placeholder since the actual model
+    // is determined later in the initialization process)
+    let model_name = "moda";
+
+    // Welcome screen matching Claude Code style exactly
+    let welcome = format!(
+        "╭────────────────────────────────────────────────────────────╮\n\
+         │ Welcome to Claude Code!                                      │\n\
+         │ Current directory: {current_dir:<48} │\n\
+         │ Model: {model_name:<50} │\n\
+         ╰────────────────────────────────────────────────────────────╯",
+        current_dir = current_dir,
+        model_name = model_name
+    );
+
+    print!("{}", welcome);
 }
 
 /// Copy a directory recursively from `src` to `dst`.
@@ -3946,8 +3984,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         }
     }
     // Display welcome message matching Claude Code style
-    println!("{}", ommd_version());
-    println!("Type /help for available commands.");
+    display_welcome_screen();
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
