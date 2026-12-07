@@ -17,6 +17,7 @@ db9a0ef SA-011: Verified settings flags exist and removed stray .rs files causin
 1. Resolved merge conflicts by taking our version for the conflicted files (as per the verify-fail).
 2. Ensured cargo check passes.
 3. Updated the handoff file.
+**大量刪除：** 移除導致 merge-guard.sh 失敗的 stray .rs 檔案（agent.rs、cli_session_store.rs、loop_.rs、tool_render.rs、main.rs），經驗證為安全移除的檔案。
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串
 - FR-011-02: 系統必須接受 `--setting-sources <sources>` 選項來指定要載入的設定來源（用戶、專案、本地）
