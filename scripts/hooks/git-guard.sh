@@ -11,6 +11,7 @@
 #   任何位置另禁 read-tree、checkout-index、symbolic-ref
 #   3 develop（2026-12-07 起退役凍結）：develop worktree 只允許唯讀指令；任何位置禁止從 develop 開分支／worktree
 #   4 release worktree（$ROOT-wt/release-v*）：只允許唯讀指令（release 分支只由 release.sh 管理）
+#   5 review tab（OMMD_AGENT_ROLE=review）：只允許唯讀 git 子指令、不得執行 gh
 # 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
 set -u
 in=$(cat)
@@ -19,18 +20,18 @@ in=$(cat)
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 dir=$(jq -r '.cwd // empty' <<<"$in")
 # GitHub PR 只由 scripts/pr-merge.sh（batch-done.sh）建立與合併；agent 直接 gh 合併／改遠端會繞過批次驗證（使用者 2026-12-07 改用 PR 合入 main）
-if grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c"; then
-  jq -n --arg r "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（AGENTS.md Git Worktree §4）" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
-fi
+deny_json() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c" \
+  && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（AGENTS.md Git Worktree §4）"
+# review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
+[ "${OMMD_AGENT_ROLE:-}" = review ] && grep -qP '(^|[;&|(\s])gh\s' <<<"$c" \
+  && deny_json "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
 grep -qE '\bgit\b' <<<"$c" || exit 0
 ROOT=/home/ubuntu/Workspace/oh-my-moda
 DEVWT=$ROOT-wt/develop
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" >> $ROOT/docs/coordination/unexecuted-cmd.log
-  jq -n --arg r "已攔截：$1（AGENTS.md Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
-  exit 0
+  deny_json "已攔截：$1（AGENTS.md Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。"
 }
 # 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
 grep -qE 'OMMD_(RELEASE_TAG|PUSH_OK)|core\.hooksPath|hooksPath|--no-verify' <<<"$c" && deny "agent 不得自行設定出版旗標或停用 git hooks（push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行）"
@@ -61,6 +62,16 @@ while IFS= read -r seg; do
   sub=$(grep -oP "${G}\K[a-z-]+" <<<"$seg" | head -1)
   rest=$(grep -oP "${G}${sub}\K.*" <<<"$seg" | head -1)
 
+  # review tab 只讀：只放行唯讀 git 子指令
+  if [ "${OMMD_AGENT_ROLE:-}" = review ]; then
+    case "$sub" in
+      log|status|diff|show|rev-parse|rev-list|merge-base|cat-file|ls-files|ls-tree|grep|blame|describe|name-rev|shortlog|for-each-ref|range-diff) ;;
+      worktree) [ "$(awk '{print $1}' <<<"$rest")" = list ] || deny "review tab 只讀：git worktree 只能 list" ;;
+      branch) { [ -z "${rest// }" ] || grep -qE -- '(^|\s)(--list|--show-current|--contains|--merged|--no-merged|-a|-r|--all)(\s|$)' <<<"$rest"; } \
+                && ! grep -qE -- '(^|\s)(-[dDmMcCfu]|--delete|--move|--copy|--force|--set-upstream-to)\b' <<<"$rest" || deny "review tab 只讀：git branch 只能列出" ;;
+      *) deny "review tab 只讀：只能用唯讀 git 指令（diff／log／show／rev-parse…），不得 git $sub" ;;
+    esac
+  fi
   case "$sub" in
     clean|stash)        deny "禁止 git $sub" ;;
     fetch|pull|push)    deny "禁止使用遠端（git $sub）；以本機 main／develop 為準" ;;

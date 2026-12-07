@@ -7,9 +7,9 @@
 
 | hook | 時機 | 擋什麼 | 正確做法 |
 |---|---|---|---|
-| git-guard.sh | Bash 前 | clean／stash／reset --hard／整目錄還原／fetch・pull・push・origin/／branch -f・update-ref／刪改 tag／主 tree 切分支・rebase・amend・merge（PM `changelog-*` ff-only 除外）／從 develop 開分支／寫 release・develop worktree／main 非批次合入／設定 OMMD_RELEASE_TAG・OMMD_PUSH_OK・hooksPath・--no-verify | 在自己的 worktree 工作；需要的動作交給對應腳本或角色 |
-| edit-guard.sh | Edit/Write 前 | 改主 tree 的程式碼（`oh-my-moda/crates`、`Cargo.*`）；Edit 的 old_string 不在檔案中；非 PM 改 changelog | 用 worktree 絕對路徑；先 Read 再逐字複製 |
-| path-typo-guard.sh | Edit/Write/Bash 前 | 拼錯的目錄（oh-my-odda…）、放錯層（`oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/`、根目錄 `docs/requirements/`）、`oh-my-moda/main.rs`、**用 sed／重導向／tee／cp／python 寫 backlog.md** | 交接單寫根目錄 `handoff/`；backlog 用 Read＋Edit |
+| git-guard.sh | Bash 前 | clean／stash／reset --hard／整目錄還原／fetch・pull・push・origin/／branch -f・update-ref／刪改 tag／主 tree 切分支・rebase・amend・merge（PM `changelog-*` ff-only 除外）／從 develop 開分支／寫 release・develop worktree／main 非批次合入／設定 OMMD_RELEASE_TAG・OMMD_PUSH_OK・hooksPath・--no-verify／agent 直接 `gh pr merge・create・close・edit・review` 或 `gh api` 寫入；review tab（`OMMD_AGENT_ROLE=review`，本身沒有 Bash）只放行唯讀 git、不得執行 gh | 在自己的 worktree 工作；需要的動作交給對應腳本或角色 |
+| edit-guard.sh | Edit/Write 前 | 改主 tree 的程式碼（`oh-my-moda/crates`、`Cargo.*`）；Edit 的 old_string 不在檔案中；非 PM 改 changelog；review tab 寫開工紀錄那個 PR 的 review 單以外的檔案；非 review 角色寫 `handoff/PR-<n>-review.md` | 用 worktree 絕對路徑；先 Read 再逐字複製 |
+| path-typo-guard.sh | Edit/Write/Bash 前 | 拼錯的目錄（oh-my-odda…）、放錯層（`oh-my-moda/handoff/`、`oh-my-moda/docs/coordination/`、根目錄 `docs/requirements/`）、`oh-my-moda/main.rs`、**用 sed／重導向／tee／cp／python 寫 backlog.md**、非 review 角色以 shell 寫入／複製／刪除 `handoff/PR-<n>-review.md` | 交接單寫根目錄 `handoff/`；backlog 用 Read＋Edit |
 | herdr-prompt-guard.sh | Bash 前 | prompt 自己、交接單相對路徑或不存在、送 coordinator 非三種標頭、在 swe-ommd 左 pane 啟動 moda／claude／codex | 絕對路徑＋先 `ls`；只送允許的標頭 |
 | ommd-run-guard.sh | Bash 前 | 執行 ommd 沒有 timeout、沒限制輸出量、背景執行 | `timeout 60 ommd -p "…" 2>&1 \| head -200`，只在沙盒 |
 | unexecuted-cmd-guard.sh | Stop | 回覆列出指令卻沒用 Bash tool 執行 | 真的執行並貼輸出 |
