@@ -9,11 +9,11 @@
 - `-r, --resume [value]`: 透過 session ID 或名稱恢復對話，或從列表中選擇（可選擇性地帶搜索詞）
 - `--bg, --background`: 在背景中啟動會話並立即返回。打印 `claude attach`, `logs`, `stop` 和 `rm` 所使用的 ID；`claude agents` 列出它們。與 `--resume <session-id>` 一起使用時，在相同 ID 下繼續該會話的背景運行，或啟動副本並說明此情況【來源: claude --help】{: .claude-help}
 
-實測（2026-12-05，ommd 0.1.0，deployed `3c27af4`）：
-- `ommd --session-id <uuid> --print "記住：代號是 PROBE-OMEGA-77"` → 輸出 `Session: <uuid> (created)`；模型回覆「我記住了……（本次對話內有效）」。
-- 同一 `--session-id <uuid>` 再 `--print "剛才讓你記住的代號是什麼？只回答代號。"` → 輸出 `Session: <uuid> (loaded)`；模型回覆 `沒有`。**session 可建/載，但歷史未注入模型**（與 PARITY-claude-code.md §9 一致）。
-- `ommd --continue` → stderr：`error: unexpected argument '--continue' found`，exit code 2（旗標不存在）。
-- `ommd --resume` → stderr：`error: unexpected argument '--resume' found`，exit code 2（旗標不存在）。
+實測（2026-12-07，ommd 0.1.4-rc.2）：
+- `ommd --session-id b82d3fe1-994c-433f-b86a-5ccf5a83a413 --print "記住：代號是 PROBE-OMEGA-77"` → 輸出 `Session: b82d3fe1-994c-433f-b86a-5ccf5a83a413 (loaded)` ；模型回覆因模型端點錯誤而未取得。
+- 同一 `--session-id b82d3fe1-994c-433f-b86a-5ccf5a83a413` 再 `--print "剛才讓你記住的代號是什麼？只回答代號。"` → 輸出 `Session: b82d3fe1-994c-433f-b86a-5ccf5a83a413 (loaded)` ；模型回覆因模型端點錯誤而未取得。
+- `ommd --continue` → 輸出 `Note: no recent session to continue; starting a new session` 和 `ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print "<prompt>" for non-interactive output`
+- `ommd --resume` → 輸出 `Error: --resume requires a session id or name in non-interactive mode (usage: --resume <id|name>)`
 - 實測後已刪除測試 session 資料（如有）；測試 UUID 為本次一次性 `b82d3fe1-994c-433f-b86a-5ccf5a83a413`，不含敏感內容。
 
 補充脈絡（不改寫來源語意）：

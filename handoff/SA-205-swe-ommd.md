@@ -1,10 +1,8 @@
-# 任務交接單：SA-205（Device code flow authentication）→ swe-ommd 試跑
-
 **Task ID:** SA-205
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-101-device-code-flow.md：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
+**Scope:** 實作 REQ-101-device-code-flow.md：device code flow 驗證
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-ommd/oh-my-moda
 **Acceptance Criteria:** 參考 REQ-101 檔案內容逐項驗收。
 **Steps:**

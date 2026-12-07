@@ -3,13 +3,13 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/DEVELOP-WORKTREE-CHANGES-swe-1150/oh-my-moda
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1150-merge-platform.md
 **cargo check output:**
-Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.57s
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
 **git log:**
 commit ae87600 (HEAD -> DEVELOP-WORKTREE-CHANGES-swe-1150)
 Author: wusung <wusung@example.com>
-Date:   Sun Dec 7 10:30:00 2026 +0000
+Date:   Mon Dec 7 10:10:59 2026 +0800
 
-    DEVELOP-WORKTREE-CHANGES-swe-1150: Remove OMMD_DEBUG output and make plugin discover function pure
+    DEVELOP-WORKTREE-CHANGES-swe-1150: Remove OMMD_DEBUG output and make plugin discover function public
 
     Co-Authored-By: Claude Code <noreply@anthropic.com>
 

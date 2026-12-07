@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse(Write|Edit|Bash) hook：禁止寫入拼錯的目錄（oh-my-odda 等）。只在 moda 工作階段生效。
 # 讀取、diff、git rm、git mv（移出錯誤目錄）放行，供整併使用。
+# 另擋：非 review 角色以 shell 寫入 review 判定單 handoff/PR-<n>-review.md。
 set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
@@ -39,6 +40,20 @@ case "$tool" in
        && grep -qE "\b(sed|perl)\b[^;&|]*\s-i|>>?\s*[\"']?\S*backlog\.md|\btee\b[^;&|]*backlog\.md|\b(cp|mv|install|truncate)\b[^;&|]*backlog\.md|open\([^)]*backlog\.md|write_text" <<<"$c"; then
       echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY backlog-shell | ${c:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
       jq -n --arg r "已攔截：backlog.md 只能用 Edit tool 修改（先 Read，old_string 從 Read 輸出逐字複製，一次改一列）。不得用 sed／awk／重導向／tee／python 改寫——2026-12-07 這樣做兩次把整張表的 | 刪光並刪掉 SA-210 列。改壞了：git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md 後重做。" \
+        '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
+    fi
+    # 出版計畫 next.md 只能用 scripts/release-plan.sh 改；出版狀態目錄只由腳本寫
+    if grep -qE 'docs/releases/next\.md|\.local/state/oh-my-moda/release/' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (show|diff|log|add|commit)\b' <<<"$c" \
+       && grep -qE "(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*(docs/releases/next\.md|\.local/state/oh-my-moda/release/)|open\([^)]*(next\.md|oh-my-moda/release/)|write_text" <<<"$c"; then
+      echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY release-plan-shell | ${c:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
+      jq -n --arg r "已攔截：出版計畫 docs/releases/next.md 只能由 PM 以 bash $R/scripts/release-plan.sh 修改（會驗證並 commit；release.sh 只讀 main 上的版本）；~/.local/state/oh-my-moda/release/（hold、manifest、backport 登記）只由 release.sh／backport-register.sh 寫入。" \
+        '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
+    fi
+    # review 單 handoff/PR-<n>-review.md 只由 review tab 寫（review tab 沒有 Bash；其他角色以 shell 寫入等於偽造判定）
+    if [ "${OMMD_AGENT_ROLE:-}" != review ] && grep -qE 'PR-[0-9]+-review\.md' <<<"$c" \
+       && grep -qE ">>?\s*[\"']?\S*PR-[0-9]+-review\.md|\btee\b[^;&|]*PR-[0-9]+-review\.md|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*PR-[0-9]+-review\.md|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*PR-[0-9]+-review\.md|open\([^)]*PR-[0-9]+-review\.md|write_text" <<<"$c"; then
+      echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY review-file-shell | ${c:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
+      jq -n --arg r "已攔截：handoff/PR-<n>-review.md 是 review agent 的判定單，只有推進器開的 review tab 可以寫；其他角色不得以 shell 寫入、複製、移動或刪除（等於偽造判定）。" \
         '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
     fi
     grep -qE "$BAD" <<<"$c" || exit 0

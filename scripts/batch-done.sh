@@ -4,11 +4,20 @@
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-done.sh <batch id>
 # 前提：批次 worktree $ROOT-wt/batch-<id> 已合併通過的任務、build＋test＋驗收通過、測試報告／QA 已 commit 到 batch-<id>。
 # 檢查：批次切出後 main 的程式碼沒有變（只能有文件 commit），否則批次測過的組合不等於合入後的 main → FAIL，請重建批次。
-# 最後一行：BATCH-DONE PASS <main hash> <release 結果> | BATCH-DONE FAIL <原因> | BATCH-DONE WAIT <原因>（等 review、主 tree 未提交改動）
+# 已合入（PR 已合併、本機 main 已含批次）時重跑回報 PASS，不重做。同一批次以 flock 序列化（推進器背景執行與手動重跑）。
+# 最後一行：BATCH-DONE PASS <main hash> <release 結果> | BATCH-DONE FAIL <原因> | BATCH-DONE WAIT <原因>（等 review、主 tree 未提交改動、另一個執行中）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 id=${1:?用法：batch-done.sh <batch id>}; B=batch-$id
 git -C $ROOT rev-parse -q --verify "$B^{commit}" >/dev/null || { echo "BATCH-DONE FAIL 沒有分支 $B"; exit 1; }
+# 同一批次一次只跑一個（推進器規則 10b 在背景執行、platform 也可能手動重跑）
+exec 8>"$COORD/.batch-done-$id.lock"; flock -w 1200 8 || { echo "BATCH-DONE WAIT 另一個 batch-done.sh $id 仍在執行（等它結束後再看結果）"; exit 1; }
+# 已合入（PR 已合併、本機 main 已含批次）：回報 PASS，不重做；出版由推進器規則 1 處理
+if git -C $ROOT merge-base --is-ancestor "$B" main; then
+  pr=$(bash "$ROOT/scripts/pr-merge.sh" --status "$B" 2>&1 | tail -1)
+  [[ $pr == "PR MERGED"* ]] && { echo "BATCH-DONE PASS $(git -C $ROOT rev-parse --short main)（已合入：${pr#PR MERGED }；出版由推進器規則 1 處理）"; exit 0; }
+  echo "BATCH-DONE FAIL $B 已在 main 裡但找不到已合併的 PR（$pr）：請交 triage"; exit 1
+fi
 mb=$(git -C $ROOT merge-base main "$B")
 git -C $ROOT diff --quiet "$mb" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
   || { echo "BATCH-DONE FAIL 批次切出後 main 的程式碼已變動（$(git -C $ROOT log --oneline "$mb..main" -- "$RS/crates" | head -3 | tr '\n' ' ')）：刪除 $B，從最新 main 重建批次再測"; exit 1; }
@@ -22,14 +31,13 @@ W=$ROOT-wt/$B; [ -d "$W" ] || { git -C $ROOT worktree add "$W" "$B" >/dev/null 2
 sync_main() { out=$(git -C "$W" merge --no-edit -m "Merge main into $B（合入 main 前同步文件）" main 2>&1) && return 0
   git -C "$W" merge --abort >/dev/null 2>&1
   echo "BATCH-DONE FAIL main 合入 $B 衝突（批次只該改程式碼與測試報告）：$(grep -i conflict <<<"$out" | head -3 | tr '\n' ' ')"; exit 1; }
-git -C $ROOT merge-base --is-ancestor "$B" main && { echo "BATCH-DONE FAIL $B 已在 main 裡（重複執行？）"; exit 1; }
 [ "$(bash "$ROOT/scripts/pr-merge.sh" --check "$B" 2>&1 | tail -1)" = "PR NONE" ] && sync_main   # 已開 PR 就不再改批次分支（review 的是 PR 上的 commit）
 pr=$(bash "$ROOT/scripts/pr-merge.sh" "$B" 2>&1 | tail -1)
 case "$pr" in
   "PR MERGED"*) ;;
-  "PR WAIT"*) echo "BATCH-DONE WAIT ${pr#PR WAIT } 等 review：通過（Merge 或 Approve）後推進器會請你重跑本腳本，之前不要做後續步驟"; exit 1 ;;
-  "PR REJECTED"*) echo "BATCH-DONE FAIL review 不通過（${pr#PR REJECTED }）：由 lead／PM 裁決，裁決完成後推進器撤下本批次；不要做後續步驟"; exit 1 ;;
-  *) echo "BATCH-DONE FAIL 經 PR 合入失敗：$pr（重跑本腳本即可續做）"; exit 1 ;;
+  "PR WAIT"*) echo "BATCH-DONE WAIT ${pr#PR WAIT } 等 review（推進器自動開 review tab 審查）：通過後推進器會在背景重跑本腳本合入，之前不要做後續步驟"; exit 1 ;;
+  "PR REJECTED"*) echo "BATCH-DONE FAIL review 不通過（${pr#PR REJECTED }）：退回的任務由推進器交 swe-N／PM 處理並自動撤下本批次；不要做後續步驟"; exit 1 ;;
+  *) echo "BATCH-DONE FAIL 經 PR 合入失敗：$pr"; exit 1 ;;   # 持續性／暫時性的處理方式寫在 pr-merge.sh 的原因末尾
 esac
 read -r _ _ prn M <<<"$pr"
 git -C "$W" merge -q --ff-only "$M" 2>/dev/null || { echo "BATCH-DONE FAIL 批次分支無法 fast-forward 到 PR $prn 的 merge commit ${M:0:7}"; exit 1; }

@@ -22,11 +22,14 @@ herdr pane run <pane_id> moda
 - 開一輪：無進行中批次，且（最舊合併單等滿 10 分鐘 或 沒有 swe 在工作）。
 - platform：`worktree add -b batch-<id> … main` → 先測一次記**基準失敗** → 每個分支 `merge-guard.sh` → `merge --no-ff`（衝突 abort 記 FAIL）→ build＋`test --no-fail-fast`＋逐項驗收。
 - 新失敗歸因到任務 → `handoff/<TaskID>-verify-fail.md`（含 `**分類：** 實作缺陷|需求待釐清`）→ 排除該任務重建批次。無法歸因 → `BATCH-<id>-test-fail-triage.md`。
-- 通過 → 測試報告 `docs/test-reports/<TaskID>.md`、QA `docs/qa/<TaskID>.md` → `batch-done.sh <id>`（main fast-forward，背景觸發 release.sh）→ 清 worktree／分支 → `docs/batches/<id>.md`。
+- 通過 → 測試報告 `docs/test-reports/<TaskID>.md`、QA `docs/qa/<TaskID>.md` → `batch-done.sh <id>`：開 GitHub PR，回 WAIT。
+- review（規則 10b／10c）：`review-start.sh` 開只讀 review tab 審查 PR head。PASS 或使用者按 Merge → 推進器背景重跑 batch-done.sh（merge commit 合併、main fast-forward、背景觸發 release.sh）並通知 platform → 清 worktree／分支 → `docs/batches/<id>.md`。review FAIL 逐任務 → pr-merge.sh 寫 verify-fail、batch-abandon.sh 撤下批次。使用者 Close／Request changes／label → PM 裁決單，`**裁決完成：**` 後撤下。
 
 ## 5. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
+| review agent FAIL（逐任務清單） | 照清單 | pr-merge.sh 寫／追加 verify-fail（下兩列處理），batch-abandon.sh 撤下批次 |
+| 使用者退回 PR／清單無法採用 | — | 推 PM 執行 `PR-<n>-review-fail-pm.md`，`**裁決完成：**` 後撤下批次 |
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |
 | 同上 | 需求待釐清 | 推 PM 執行 `CLARIFY-procedure-pm.md`，出現 `**釐清完成：**` 後才派 |
 | verify-fail 有 `**暫停：** <理由>` | — | 不派（刪該行恢復） |
