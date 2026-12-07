@@ -75,7 +75,7 @@ pub fn assistant_begin() {
     }
     println!(); // End the prompt line
     println!(); // Separator blank line
-    print!("{}", tint("36", "= ")); // Assistant prefix (Claude Code style) with color
+    println!("{}", tint("36", ASSISTANT_MARKER)); // Assistant marker with color
     io::stdout().flush().unwrap();
 }
 
