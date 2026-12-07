@@ -1,2 +1,3 @@
 1	2026-12-07 15:26:18｜SA-204-swe-ommd｜閒置處理｜完成 SA-204: 內建工具預設停用（--tools CC 語意）- 添加 settings.tools 欄位支援（commit 67cb312）及 session/task 修復（commit d5e4cb6），工作樹乾淨，session 與 cwd 匹配｜triage
 2	2026-12-07 15:27:00｜SA-060｜技術問題｜ommd 配置錯誤：監控任務為 SA-060 但 session 顯示 task=SA-204-swe-ommd｜herdr agent get wD:pDM shows cwd: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda; .swe-ommd-session task=SA-204-swe-ommd｜triage
+3	2026-12-07 15:31:00｜SA-060｜技術問題｜ommd 閒置中但任務配置錯誤：agent 在 ommd 提示符狀態（顯示建議選單），session 顯示 task=SA-204-swe-ommd 而非監控任務 SA-060｜herdr agent get wD:pDM shows agent_status: done, cwd: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-ommd/oh-my-moda; pane shows ommd suggestions menu｜triage
