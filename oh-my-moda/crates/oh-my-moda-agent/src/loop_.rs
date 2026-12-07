@@ -422,7 +422,7 @@ impl AgenticLoop {
             let parts: Vec<&str> = pattern.splitn(2, '(').collect();
             if parts.len() == 2 {
                 let tool_part = parts[0];
-                let arg_pattern = &parts[1][..parts[1].len()-1]; // Remove trailing ')'
+                let _arg_pattern = &parts[1][..parts[1].len()-1]; // Remove trailing ')'
 
                 // Check if tool part matches (could be exact or wildcard)
                 let tool_matches = if tool_part == "*" {

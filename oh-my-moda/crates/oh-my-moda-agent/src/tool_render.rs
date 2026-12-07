@@ -13,7 +13,6 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::sync::Arc;
-use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -193,8 +192,7 @@ pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     let sanitized_name = sanitize_for_terminal(&name);
     // Cap tool name length to 64 chars (security I-2)
     let name_display = if sanitized_name.chars().count() > 64 {
-        let mut chars = sanitized_name.chars();
-        let keep: String = chars.take(64).collect();
+        let keep: String = sanitized_name.chars().take(64).collect();
         format!("{keep}{}", ellipsis())
     } else {
         sanitized_name
@@ -218,7 +216,7 @@ pub(crate) fn display_text(raw: &str) -> String {
             // Check for exec-shaped object (bash tool): status must be integer,
             // stdout and stderr must be strings (if present).
             let mut is_exec_shape = false;
-            if let Some(status) = map.get("status").and_then(Value::as_i64) {
+            if let Some(_status) = map.get("status").and_then(Value::as_i64) {
                 let stdout_is_string = map.get("stdout").and_then(Value::as_str).is_some();
                 let stderr_is_string = map.get("stderr").and_then(Value::as_str).is_some();
                 // If status is present and at least one of stdout/stderr is a string, treat as exec shape.
@@ -305,7 +303,7 @@ pub(crate) fn format_result_lines(text: &str, is_error: bool, utf8: bool) -> Vec
     for (i, line) in lines[..show].iter().enumerate() {
         let sanitized = sanitize_for_terminal(line);
         let capped = if sanitized.chars().count() > 500 {
-            let mut chars = sanitized.chars();
+            let chars = sanitized.chars();
             let keep: String = chars.take(500).collect();
             format!("{keep}{ell}")
         } else {
