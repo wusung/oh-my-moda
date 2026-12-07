@@ -1,5 +1,6 @@
 Task ID: SA-212-swe-1230
 Branch name: SA-212-swe-1230
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-1230/oh-my-moda
 Worktree path: /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-1230/oh-my-moda
 cargo check --workspace 最後 5 行:
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
