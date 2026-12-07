@@ -89,3 +89,4 @@
 2026-12-07 09:30:00｜SA-207-swe-ommd｜閒置處理｜swe-ommd 代理閒置 ≥10 分鐘（約12分鐘），依閒置處理程序：記錄結果、檢查版本、無新版本→派發新試跑任務｜herdr agent get: agent_status=idle, task=SA-207-swe-ommd; git status SA-060/SA-204: 僅未追蹤的 handoff 檔案或乾淨；session/bin 一致；無新版本｜triage
 2026-12-07 17:20:00｜SA-207-swe-ommd｜監控正常｜試跑SA-207任務，完成RemoteConfig struct和SSH/Docker命令行參數實作，無未提交變更｜git log: 21d50e4 SA-207: Add RemoteConfig struct and Agent remote_config field, 726fc2b SA-207: Add SSH and Docker command-line arguments for remote development｜triage
 2026-12-07 19:41:23｜SA-209-swe-ommd｜技術問題｜ommd Edit 命令失敗：找不到要替換的字串（可能因檔案格式差異），導致無法修改 MCP 配置參數，代理可能卡在重試中｜見 pane 輸出：Edit(...) String not found in file: ...｜triage
+2026-12-07 20:37:21｜SA-209-swe-ommd｜試跑完成｜嘗試實作 Channels 功能但 Edit 命令失敗：找不到要替換的字串（可能因檔案格式差異），導致無法修改 MCP 配置參數｜見 pane 輸出：Edit(...) String not found in file: ...｜triage
