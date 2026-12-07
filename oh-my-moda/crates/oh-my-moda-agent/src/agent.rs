@@ -398,6 +398,7 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
+        // Create AgenticLoop with system prompt
             // Generate default system prompt with available tools when no other system prompt is provided
             let mut tool_descriptions = Vec::new();
             for (name, tool) in &self.tools {
@@ -438,16 +439,6 @@ impl Agent {
             let full_prompt = format!("{}{}", base_prompt, task_guidance);
 
             Some(full_prompt)
-        } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
-        };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
