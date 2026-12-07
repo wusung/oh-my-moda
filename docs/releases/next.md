@@ -1,4 +1,5 @@
-# 出版計畫（PM，2026-12-08 07:36:45；scripts/release-plan.sh 產生）
+# 出版計畫（PM，2026-12-08 07:37:59；scripts/release-plan.sh 產生）
 
+**版號：** 0.2.0
 **排除：** 
 **略過：** 3dfe7c3b3350
