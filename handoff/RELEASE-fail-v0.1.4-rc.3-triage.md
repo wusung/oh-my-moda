@@ -47,3 +47,6 @@ hint: Disable this message with "git config set advice.mergeConflict false"
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**AGENTS.md:** hash=b7163ed, 行數=448
+**Decision:** 經事實核對，出版失敗是因為在 release/v0.1.4 分支上 revert 批次合併提交 394a49e 時，loop_.rs 出現合併衝突。此衝突阻礙 revert 完成，進而阻礙出版。為移除出版阻礙，派 swe-N 解決該衝突並完成 revert 流程。**派給誰:** swe-N（待 lead 指派具體實例）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.1.4-rc.3-swe-fix.md**預計驗證方式:** swe-N 將在 release/v0.1.4 工作樹中解決 loop_.rs 衝突，完成 git revert 394a49e，並讓 platform 繼續執行 release.sh 出版 v0.1.4-rc.3。

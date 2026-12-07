@@ -17,3 +17,10 @@
 3. Log this defect in backlog with Source=defect
 4. Assign swe-N to investigate and resolve the uncommitted changes (determine if changes should be committed to SA-205 branch or discarded)
 **Notes:** This defect affects worktree hygiene and may block future batches if left uncommitted.
+
+## Reply
+**AGENTS.md:** hash=b7163ed, 行數=448
+**Decision:** 已登錄此 defect 至 handoff/ 並透過 herdr agent prompt 通知 PM（wD:pW）請其依照缺陷處理流程登錄 backlog（Source=defect）並指派 swe-N 調查。目前無需進一步派工，等待 PM 行動。
+**派給誰:** 無需派工（已通知 PM）
+**交接單路徑:** N/A (已建立本 handoff 檔案並通知 PM)
+**預計驗證方式:** PM 將在 backlog 中加入 Source=defect 的條目並指派 swe-N 後，swe-N 將透過 handoff 調查並處理 SA-205 worktree 的未提交變更。
