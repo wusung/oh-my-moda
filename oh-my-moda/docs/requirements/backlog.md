@@ -312,3 +312,4 @@ REQ：docs/requirements/sa/REQ-219-session.md（SA 2026-12-07） | Pending | Med
 | SEC-ommd-env | defect | ommd 的 bash 工具與 hook 子程序繼承完整環境變數，導致 API 憑證可能洩漏；需在啟動時移除敏感變數並設定 session 目錄權限為 700 | Pending | High | lead | 2026-12-07 登錄（coordinator 2026-12-07 安全審查）；來源：coordinator 2026-12-07 安全審查。ommd-moda 以環境變數 OMMD_AUTH_TOKEN 把 litellm master key 交給 ommd；ommd 的 bash 工具與 hook 子程序都繼承完整環境，模型或任務程式碼執行 SHELL=/bin/bash
 | OMMD-TASK-TRACKING | defect | ommd 未執行分配任務（SA-060），idle 於 REPL，需介入以開始工作 | Pending | High | PM | 2026-12-07 |
 | OMMD-UTF8-ERROR | defect | ommd 遇到 UTF-8 編碼錯誤：Grep(SA-207) 返回 'stream did not contain valid UTF-8' | Pending | High | PM | 2026-12-07 |
+| SA-060-swe-ommd-verify-fail | defect | ommd 內部 grep 命令正則表達式錯誤導致解析失敗：regex parse error: unclosed counted repetition for pattern 'Ultrareview {' | Pending | High | lead | 2026-12-07 登錄（依據 handoff/SA-060-swe-ommd-verify-fail.md）
