@@ -471,6 +471,10 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     verbose: bool,
 
+    /// Enable device code flow authentication mode
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    device_code_flow: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -1535,6 +1539,29 @@ async fn async_main(args: Args) {
             std::process::exit(2);
         }
     }
+
+    // Handle device code flow authentication (SA-205)
+    if args.device_code_flow {
+        // Load settings for device code flow
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+
+        // Import required modules for device code flow
+        use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
+
+        // Create and run device code flow handler
+        let handler = DeviceCodeFlowHandler::new(Arc::new(settings));
+        match handler.run().await {
+            Ok(_) => {
+                // Device code flow completed successfully
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("ommd: Device code flow failed: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();
