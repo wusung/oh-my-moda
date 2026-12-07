@@ -40,3 +40,7 @@
 2026-12-07 12:32:13｜SA-201-swe-ommd｜監控發現｜ommd 已閒置 ≥10 分鐘：agent_status: idle，worktree 無未提交變更，任務 SA-201-swe-ommd 可能已完成（試跑）｜herdr agent get wD:pDM shows agent_status: idle, cwd: /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-ommd/oh-my-moda; .swe-ommd-session task=SA-201-swe-ommd; git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-ommd/oh-my-moda log --oneline main..HEAD shows no output; deployed.json tasks: D-005 D-023 SA-011 SA-016 SA-039 SA-049 SA-053 SA-061 SA-062 SA-063 SA-153 SA-202 SA-203 SA-204 (does not include SA-201)｜triage
 2026-12-07 12:36｜SA-201-swe-ommd｜監控發現｜ommd 閒置中：agent_status: idle，worktree 無未提交變更，目前於 ommd 提示符等待輸入
 2026-12-07 12:49｜SA-212-swe-ommd｜監控發現｜ommd 已切換至新試跑任務：前任務 SA-201-swe-ommd（閒置≥10分鐘，無新版本），現任務 SA-212-swe-ommd（remote control client）
+2026-12-07 13:14｜SA-212-swe-ommd｜監控發現｜ommd 已完成 SA-212 任務（remote control client 實作）：修改 remote_control.rs 使得未設置 OMMD_REMOTE_KEY 時仍可嘗試連接，符合 FR-208-03 和 AC-208-03；cargo check 僅有警告無錯誤；已提交 commit e0abe73
+2026-12-07 13:17｜SA-212-swe-ommd｜監控發現｜ommd 已完成 SA-212 任務（remote control client 實作）：修改 remote_control.rs 使得未設置 OMMD_REMOTE_KEY 時仍可嘗試連接，符合 FR-208-03 和 AC-208-03；cargo check 僅有警告無錯誤；已提交 commit e0abe73
+2026-12-07 13:20｜SA-060-swe-ommd｜監控發現｜ommd 已切換至新試跑任務：前任務 SA-212-swe-ommd（任務完成），現任務 SA-060-swe-ommd（Ultrareview 實作）
+2026-12-07 13:27:27｜SA-060-swe-ommd｜Technical Issue｜Regex parse error in ommd internal grep command│regex parse error: unclosed counted repetition for pattern 'Ultrareview {'│triage
