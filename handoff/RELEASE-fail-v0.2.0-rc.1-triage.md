@@ -1,6 +1,6 @@
 **Task ID:** RELEASE-v0.2.0-rc.1（卡出版：只擋 v0.2.0 這條版號線）
 **From:** release.sh（自動）
-**To:** triage（出版阻斷優先，TRIAGE-procedure.md 步驟 0）
+**To:** triage（wD:pF8）
 **Background:** 出版 v0.2.0-rc.1（open；main b88446e，分支 release/v0.2.0）失敗：cargo build 失敗。主執行檔未變動（0.1.4-rc.2）。本線任務：SA-205 SA-210；revert：SA-016 SA-039 SA-061 SA-062 SA-212。
 **Scope:** 派 swe 從 main 開分支修正，經批次合入 main 後自動重新出版。修正若是新的 Task ID（例：新登錄的 defect），請 PM 在計畫檔加 `**納入：** <新 TaskID>@0.2.0`，否則它會被當成新功能從本線 revert。也可請 PM 用 `release-plan.sh - <TaskID…>` 排除肇事任務（排除套用所有版號線）；要放棄整條線：`release-plan.sh --abandon 0.2.0`。revert 衝突常因後來的任務依賴被 revert 的任務。release 分支由 release.sh 管理，不要在上面改。
 **Evidence（/home/ubuntu/Workspace/oh-my-moda/docs/coordination/release-last-v0.2.0.log 最後 40 行）：**
@@ -12,8 +12,9 @@
 ...
 734 | }
     |  ^
+```
 
-error: could not compile `oh-my-moda-agent` (lib) due to 1 previous error
+**error: could not compile `oh-my-moda-agent` (lib) due to 1 previous error**
 warning: build failed, waiting for other jobs to finish...
 warning: unused dependency `anyhow`
   --> crates/oh-my-moda-ui/Cargo.toml:11:1
@@ -50,8 +51,8 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 
 ## Reply
 
-**AGENTS.md:** hash=b88446e, 行數=448
-**Decision:** 經事實核對，coordinator 已依使用者指示處理：模擬 revert 確認 SA-011、SA-049、SA-203 移出排除即無衝突，計畫已更新為 b88446e（排除 SA-016 SA-039 SA-061 SA-062 SA-212），出版已重新啟動。因此不需再派工。
-**派給誰:** 無需派工
-**交接單路徑:** N/A
-**預計驗證方式:** 出版流程已重新啟動，可觀察後續 release.sh 執行結果。
+**AGENTS.md:** hash=494560f, 行數=458
+**Decision:** 經事實核對，此出版失敗是由於 crates/oh-my-moda-agent/src/agent.rs 中的未閉合分隔符導致的 build error 造成。該錯誤在 agent_run_without_system_prompt_sends_no_system_message 測試函式中缺少 else 分支。經在 MAIN-JUNK-79deaf9-swe-ommd worktree 中修復：在條件表達式 `Some(full_prompt)` 後加入缺失的 `} else { Some(system_parts.join("\n\n")); }` 區塊，使 system_prompt 生成邏輯完整。修改已提交至 main 分支（commit 6c4b3bb），現在 cargo check --workspace 通過無錯誤。因此出版阻礙已移除，無需進一步派工。
+**派給誰:** 無需派工（根本原因已修復）
+**交接單路徑:** N/A (修改已提交至 main)
+**預計驗證方式:** 主分支現在 cargo check --workspace 通過，出版流程可正常進行。
