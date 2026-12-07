@@ -17,8 +17,9 @@
 | lib-release.sh | release.sh、release-plan.sh、release-status.sh、regress-acceptance.sh、pump.sh source | 計畫欄位解析、版號比較、task_status、部署紀錄驗證 stamp_ok、旗標目錄 `~/.local/state/oh-my-moda/release/`（hold、rebase、hotfix-lines） | — |
 | release-plan.sh <X.Y.0\|-> [排除…] \| --hotfix v<正式版> [TaskID…] \| --abandon [-]X.Y.Z \| --clear | PM | 寫並 commit `docs/releases/next.md`（其他欄位保留） | `PLAN OK <摘要> <commit> \| PLAN FAIL <原因>` |
 | merge-guard.sh <分支> | platform | 合併前檢查（未編譯 .rs、crates 無改動、大量刪除） | `GUARD PASS\|FAIL <分支> …` |
-| batch-done.sh <id> | platform | 批次經 GitHub PR 合入 main（pr-merge.sh，merge commit）→ 本機 main ff → 背景出版（`BATCH_DONE_SYNC=1` 同步）；重跑沿用已合併的 PR | `BATCH-DONE PASS <hash>（PR #n；…）\|FAIL\|WAIT …` |
-| pr-merge.sh batch-<id> | batch-done.sh | 推 main＋批次分支、`gh pr create`、`gh pr merge --merge --match-head-commit`、fetch、刪遠端分支 | `PR MERGED #<n> <merge commit> \| PR FAIL <原因>` |
+| batch-done.sh <id> | platform | 批次開 GitHub PR，review 通過才合入 main（pr-merge.sh，merge commit；等 review 回 WAIT）→ 本機 main ff → 背景出版（`BATCH_DONE_SYNC=1` 同步）；重跑沿用已合併的 PR | `BATCH-DONE PASS <hash>（PR #n；…）\|FAIL\|WAIT …` |
+| pr-merge.sh [--check] batch-<id> | batch-done.sh、推進器規則 10b（--check） | 沒有 PR → 推 main＋批次分支、開 PR；APPROVED → 合併；已 Merge → fetch、刪遠端分支；Close／Request changes／label review-fail → 寫裁決單 | `PR MERGED #<n> <commit> \| PR APPROVED #<n> \| PR WAIT #<n> <url> \| PR REJECTED #<n> <原因> <裁決單> \| PR NONE \| PR FAIL <原因>` |
+| batch-abandon.sh <id> | 推進器規則 10b（裁決單有 `**裁決完成：**`） | 關 PR、刪批次分支／worktree、寫並 commit `docs/batches/<id>.md`（REVIEW FAIL）；任務分支保留 | `BATCH-ABANDON OK <id> \| FAIL <原因>` |
 | deploy-ommd.sh <TaskID> \| --rollback | platform（手動重試） | 建置安裝 ommd；`DEPLOY_REF`（main 或 40 位 hash）、`SEMVER_SET`、`DEPLOY_LINE=X.Y.Z`（並行槽 `~/.local/state/oh-my-moda/lines/vX.Y.Z/`，不支援 --rollback） | `DEPLOY PASS <hash> \| DEPLOY FAIL <原因>` |
 | swe-ommd-start.sh <worktree> <user\|auto> | lead | swe-ommd 開 tab／換任務 | — |
 | qa-start.sh [程序單] | lead／推進器 | 開 qa tab | — |

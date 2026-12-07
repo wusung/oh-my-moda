@@ -19,7 +19,7 @@ in=$(cat)
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 dir=$(jq -r '.cwd // empty' <<<"$in")
 # GitHub PR 只由 scripts/pr-merge.sh（batch-done.sh）建立與合併；agent 直接 gh 合併／改遠端會繞過批次驗證（使用者 2026-12-07 改用 PR 合入 main）
-if grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c"; then
+if grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c"; then
   jq -n --arg r "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（AGENTS.md Git Worktree §4）" \
     '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
 fi

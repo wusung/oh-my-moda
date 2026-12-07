@@ -37,6 +37,7 @@
 | 11 | 自動 commit `handoff/` 頂層交接單 |
 | 12／12b | swe-ommd 換版；左 pane 被改跑 moda 或回到 shell → 換回 ommd（30 分鐘最多 3 次） |
 | 13 | 主 tree 未追蹤／未提交檔 → lead |
+| 10b | 進行中批次的 PR（`pr-merge.sh --check`，每 180 秒最多一次；GitHub 無本機事件）：WAIT 不催 platform；MERGED／APPROVED → 推 platform 重跑 batch-done.sh；REJECTED → 推 lead＋PM 執行裁決單，`**裁決完成：**` 後 `batch-abandon.sh` |
 | 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
 
 規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。

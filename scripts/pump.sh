@@ -94,7 +94,27 @@ for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
 bf=$(batch_open)
 if [ -n "$bf" ]; then
   FINISHING+="$(basename "$bf" .md) "
-  push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
+  # 10b 批次 PR 的 review 狀態。GitHub review 沒有本機事件來源（webhook 需對外端點），以推進器輪詢、每 PR_POLL 秒（預設 180）最多查一次
+  bid=$(basename "$bf" -platform.md); bid=${bid#BATCH-}; prf=$CD/prstate-$bid; prs=""
+  if git -C $ROOT rev-parse -q --verify "refs/heads/batch-$bid" >/dev/null; then
+    if [ $(( $(date +%s) - $(stat -c %Y "$prf" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ]; then
+      prs=$(bash "$(dirname "$0")/pr-merge.sh" --check "batch-$bid" 2>&1 | tail -1); echo "$prs" > "$prf"
+    else prs=$(cat "$prf" 2>/dev/null); fi
+  fi
+  case "$prs" in
+    "PR WAIT"*) ;;   # 等 review：不催 platform
+    "PR MERGED"*|"PR APPROVED"*)
+      push "platform-pr-$bid" 900 "$PLAT" "推進器（事實核對）：批次 $bid 的 PR 已通過 review（${prs%% http*}）。請重跑 \`bash $ROOT/scripts/batch-done.sh $bid 2>&1 | tail -15\`，PASS 後完成 $bf 步驟 7 的清理與步驟 8～10，每步貼真實輸出。$NS" ;;
+    "PR REJECTED"*)
+      rf=$(grep -oP '\S+-review-fail-lead-pm\.md$' <<<"$prs")
+      if [ -f "$rf" ] && grep -qP '^\*\*裁決完成[：:]\*\*' "$rf"; then
+        r=$(bash "$(dirname "$0")/batch-abandon.sh" "$bid" 2>&1 | tail -1); log pump "批次 $bid review 不通過已裁決 → $r"; rm -f "$prf"
+      elif [ -f "$rf" ]; then
+        push "lead-prfail-$bid" 3600 "$LEAD" "請執行 $rf（批次 $bid 的 PR review 不通過，逐任務裁決：修正寫 verify-fail 交 swe-N、放行、或撤下；完成後寫「**裁決完成：**」行）。$NS"
+        push "pm-prfail-$bid" 3600 "$PM" "請看 $rf（批次 $bid 的 PR review 不通過）：需求面的任務請在 ## Reply 寫裁決（需求待釐清的走 CLARIFY-procedure-pm.md）；最後的「**裁決完成：**」由 lead 寫。$NS"
+      fi ;;
+    *) push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS" ;;
+  esac
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N
   age=$(( $(date +%s) - oldest ))
