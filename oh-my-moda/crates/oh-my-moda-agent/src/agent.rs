@@ -423,7 +423,7 @@ impl Agent {
                 Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
                 Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
             } else {
-                // Minimal tool set (default)
+// Minimal tool set (default)
                 "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
                 Tool selection guidelines:\\n\
                 - Bash is the primary available tool for general operations.\\n\
