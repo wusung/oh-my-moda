@@ -75,3 +75,4 @@
 2026-12-07 09:05:00｜SA-206-swe-ommd｜派發任務｜OMMD-WATCH 依閒置處理派發新試跑任務 SA-206｜herdr agent prompt 顯示 agent 已啟動在 SA-206 worktree｜triage
 [2026-12-07 18:57:59] SA-060-swe-ommd 任務完成：ommd agent 處理 SA-060-swe-ommd handoff 檔案，完成後自動退出 ommd 互動模式並進入 shell，觸發閒置處理機制。
 [2026-12-07 18:58:56] 監控完成：swe-ommd 切換至 SA-206-swe-ommd 任務，繼續監控中。
+2026-12-07 09:08:00｜SA-206-swe-ommd｜監控檢查｜swe-ommd 代理處於 idle 狀態，工作於 SA-206 任務；發現 SA-205 工作樹仍有未提交變更｜herdr agent get 顯示 agent_status=idle，git status 顯示 M crates/oh-my-moda-cli/src/main.rs, ?? crates/oh-my-moda-cli/src/device_code_flow.rs｜triage
