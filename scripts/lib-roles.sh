@@ -82,6 +82,36 @@ acc_latest() { awk '/^## 重驗/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}
 needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*\*\*釐清完成：\*\*'; }
 clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' | tail -1; }
 no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
+# ── 批次 PR（pr-merge.sh、review-start.sh、batch-abandon.sh、pump.sh 規則 10b／10c 共用）──
+TASK_RE='[A-Z]+-[0-9]+[a-z]?'   # Task ID；批次內以「Merge branch '<TaskID>-…'」辨識
+batch_tasks() { git -C $ROOT log --merges --format=%s "main..$1" 2>/dev/null | grep -oP "^Merge branch '\K$TASK_RE(?=-)" | sort -u | paste -sd' '; }
+pr_valid_head() { git -C $ROOT cat-file -e "$1^{commit}" 2>/dev/null && git -C $ROOT merge-base --is-ancestor "$1" "$2"; }   # <PR head> <本機批次 commit>
+pr_pick() { # <gh pr list 的 JSON> <本機批次 commit> → 有效 PR（head 是本機批次 commit 的祖先）的 JSON；OPEN 優先，其次編號最大
+  local p; jq -c '.[]' <<<"$1" | while IFS= read -r p; do pr_valid_head "$(jq -r .headRefOid <<<"$p")" "$2" && printf '%s\n' "$p"; done \
+    | jq -sc 'sort_by(.state!="OPEN", -.number)|.[0] // empty'; }
+pr_state_cleanup() { # <PR 編號> <批次分支>：PR 合入或撤下後清除狀態檔
+  rm -f "$COORD/.pr-fail-$2" "$COORD/.pr-transient-$2" "$COORD/.pr-label-$1" "$COORD"/.pr-comment-"$1"-* "$COORD"/.pump/review-try-"$1"-*; }
+reply_section() { awk '/^## Reply/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$1" 2>/dev/null; }   # 最後一個「## Reply」標題之後的原文
+# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並寫開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id>）
+REVIEW_REC=$COORD/.review-started
+REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）'
+pr_review_raw() { [ -f "$HANDOFF_DIR/PR-$1-review.md" ] && reply_section "$HANDOFF_DIR/PR-$1-review.md"; }   # 原文（輸出用）
+pr_review_lines() { # 比對用：Reply 區去掉 ``` 區塊與 > 引用行，全形「｜：」正規化為半形
+  pr_review_raw "$1" | sed 's/｜/|/g; s/：/:/g' | awk '/^[[:space:]]*(```|~~~)/{f=!f; next} !f && !/^[[:space:]]*>/'; }
+pr_review_verdict() { # <PR 編號> <PR head 40 位> → PASS|FAIL；不成立（無開工紀錄、早於開工、Head 不符、重複或矛盾）→ 空
+  local f=$HANDOFF_DIR/PR-$1-review.md rn rh l hl rl h
+  [ -f "$f" ] && [ -f "$REVIEW_REC" ] && [ "$f" -nt "$REVIEW_REC" ] || return 0
+  read -r rn rh _ < "$REVIEW_REC"; [ "$rn" = "$1" ] && [ "$rh" = "$2" ] || return 0
+  l=$(pr_review_lines "$1")
+  [ "$(grep -cP '^\s*\*\*Head:\*\*' <<<"$l")" = 1 ] && [ "$(grep -cP '^\s*\*\*Review:\*\*' <<<"$l")" = 1 ] || return 0
+  hl=$(grep -nP '^\s*\*\*Head:\*\*' <<<"$l" | cut -d: -f1); rl=$(grep -nP '^\s*\*\*Review:\*\*' <<<"$l" | cut -d: -f1)
+  [ "$rl" = $(( hl + 1 )) ] || return 0
+  h=$(grep -oP '^\s*\*\*Head:\*\*\s*`?\K[0-9a-f]{40}(?=`?\s*$)' <<<"$l"); [ "$h" = "$2" ] || return 0
+  grep -oP '^\s*\*\*Review:\*\*\s*`?\K(PASS|FAIL)(?=`?\s*$)' <<<"$l"; }
+review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）
+  local n h p t; read -r n h p t _ 2>/dev/null < "$REVIEW_REC" || return 1
+  if [ "$p" = - ]; then [ $(( $(date +%s) - ${t:-0} )) -lt 300 ]
+  else command herdr pane list --workspace $WS 2>/dev/null | jq -e --arg p "$p" '.result.panes[]|select(.pane_id==$p)' >/dev/null; fi; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
@@ -245,7 +275,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "4. test＋逐項驗收（仍在批次 worktree，**尚未合入 main**）：Bash \`cd $ROOT-wt/batch-$id/$RS && cargo test --workspace --no-fail-fast 2>&1 | tail -40\`，貼真實輸出；再依各合併單的驗收條件逐項實測。"
     echo "5. 有沒過的（build 失敗、基準以外的新失敗測試、驗收不符）→ 判斷是哪個任務造成的（失敗測試所在檔案、各分支 \`git -C $ROOT diff --stat main...<分支>\`），Write $HANDOFF_DIR/<TaskID>-verify-fail.md（失敗項目、真實輸出、建議修正點）並寫一行分類：\`**分類：** 實作缺陷\`（build／test 失敗、程式不符明確的驗收條件 → 推進器直接開 dev-N 在同一分支修）或 \`**分類：** 需求待釐清\`（驗收條件與 REQ 矛盾、依賴其他任務 → 推進器先推 PM 釐清）。不用你 prompt。然後**重建批次、排除這些任務**：\`git -C $ROOT worktree remove --force $ROOT-wt/batch-$id && git -C $ROOT branch -D batch-$id\`，回到步驟 1 只合併其餘任務，重跑步驟 3～4。無法歸因到單一任務的新失敗：逐一排除嫌疑任務重建找出來；仍找不到 → Write $HANDOFF_DIR/BATCH-$id-test-fail-triage.md 交 triage，本批全部不合入 develop，跳到步驟 8。"
     echo "6. 全部（剩下的任務）通過 → 在批次 worktree 為每個通過的任務 Write docs/test-reports/<TaskID>.md 與 docs/qa/<TaskID>.md（逐項 ✅/❌＋真實輸出），\`git -C $ROOT-wt/batch-$id add <這些報告> && git -C $ROOT-wt/batch-$id commit -m \"BATCH-$id: 測試報告與 QA\" -- <這些報告>\`。**不要**自己合入 main（主 tree 禁止 git merge）。"
-    echo "7. 合入 main 並出版（有任何任務通過就做）：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`——腳本把 main 的新文件同步進 batch-$id、開 GitHub PR **等 review**；通過後合併、本機 main fast-forward，再執行 release.sh。最後一行 BATCH-DONE PASS／FAIL／WAIT，貼真實輸出。**WAIT（等 review）或 review 不通過：本輪停在這裡，不做 8～10**；review 通過後推進器會請你重跑本步驟，不通過由 lead／PM 裁決後推進器自動撤下批次。PASS 後：\`git -C $ROOT worktree remove <通過任務的 worktree> && git -C $ROOT branch -d <分支>\`、\`git -C $ROOT worktree remove $ROOT-wt/batch-$id && git -C $ROOT branch -d batch-$id\`。沒過的任務 worktree／分支保留。沒有任務通過 → 略過本步，刪除批次分支。"
+    echo "7. 合入 main 並出版（有任何任務通過就做）：Bash \`bash $ROOT/scripts/batch-done.sh $id 2>&1 | tail -15\`——腳本把 main 的新文件同步進 batch-$id、開 GitHub PR **等 review**；通過後合併、本機 main fast-forward，再執行 release.sh。最後一行 BATCH-DONE PASS／FAIL／WAIT，貼真實輸出。**WAIT（等 review）或 review 不通過：本輪停在這裡，不做 8～10**；review 由推進器開的 review tab 審查，通過後推進器會請你重跑本步驟，不通過時退回的任務由推進器交 swe-N／PM 處理並自動撤下批次。PASS 後：\`git -C $ROOT worktree remove <通過任務的 worktree> && git -C $ROOT branch -d <分支>\`、\`git -C $ROOT worktree remove $ROOT-wt/batch-$id && git -C $ROOT branch -d batch-$id\`。沒過的任務 worktree／分支保留。沒有任務通過 → 略過本步，刪除批次分支。"
     echo "8. Write 批次報告 $ROOT/docs/batches/$id.md：每個任務一列（合併／build／test／驗收各自 PASS／FAIL＋原因；被排除、退回的任務註明 verify-fail 路徑）、基準失敗測試、cargo build/test 摘要、main hash、步驟 7 的結果（含 release 版號）。"
     echo "9. 有通過的任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：在 $ROOT/docs/usage.md 寫使用方式教學（步驟 1、2、3…：要輸入什麼、會看到什麼），範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**（只由 PM 寫）；批次報告每個通過的任務附一句「使用者看得到的變化」。"
     echo "10. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <通過數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。platform 不送 coordinator。"
