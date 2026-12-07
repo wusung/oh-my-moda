@@ -6,3 +6,4 @@
 49	2026-12-07 16:46:00｜SA-078-swe-ommd｜技術問題｜已透過 pane send-text 派發修正任務給 swe-ommd：SA-078-swe-ommd-fix-session-task-mismatch.md｜triage
 50	2026-12-07 16:50:00｜SA-078-swe-ommd｜決策處理｜已登錄 defect 給 PM（handoff/SA-078-swe-ommd-session-mismatch-defect.md），請 PM 指派 swe-N 修復 session/task tracking
 ｜triage2026-12-07 16:43:43｜SA-078-swe-ommd-fix-session-task-mismatch｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，正在執行修正 session/task mismatch 的 handoff 文件，讀取程式碼並思考修正方案｜triage
+2026-12-07 16:47:52｜SA-078-swe-ommd-fix-session-task-mismatch｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（匹配工作樹），正在執行 triage 派發的修正 session/task mismatch 任務，無新錯誤｜triage
