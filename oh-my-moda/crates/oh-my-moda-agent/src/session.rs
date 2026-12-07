@@ -142,10 +142,9 @@ impl SessionManager {
     pub fn get_session_logs(&self, id: &Uuid) -> Result<String, Box<dyn std::error::Error>> {
         let session = self.get_session(id)
             .ok_or_else(|| format!("Session not found: {}", id))?;
-
-        // In a real implementation, we would get the actual logs from the subagent
-        // For now, we'll return a placeholder
-        Ok(format!("Logs for session {} (agent type: {})", id, session.agent_type))
+        let subagent_id = session.subagent_id.ok_or_else(|| format!("Session {} has no subagent", id))?;
+        let messages = self.subagent_manager.get_processed_messages(&subagent_id);
+        Ok(messages.join("\n"))
     }
 
     /// Stop a background session
