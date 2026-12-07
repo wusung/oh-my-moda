@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 產生 workflow 現況 dashboard 的資料檔（CSV），供 claude.ai artifact「oh-my-moda Workflow 現況」上傳更新。
+# 產生 workflow 現況的資料檔（CSV／JSON），供本機調度盤 scripts/dashboard-server.py（:8765）使用。claude.ai artifact「oh-my-moda Workflow 現況」2026-12-07 起停用（使用者：「停用 claude.ai」），不再上傳。
 # 使用者 2026-12-06：「寫一個 dashboard 展現現在 workflow 的現況」。只讀：不改 git、不送 prompt、不讀憑證。
 # 用法：bash scripts/dashboard-data.sh <輸出目錄>
 # 產出：roles／pipeline／merges／backlog／events 各一份 .csv（第一列為欄名）與 .json（陣列）
