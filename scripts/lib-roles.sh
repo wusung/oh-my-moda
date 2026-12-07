@@ -176,6 +176,9 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   h=$(ls -t "$HANDOFF_DIR"/*-"$lbl".md 2>/dev/null | head -1)
   if [ -n "$h" ]; then
     id=$(grep -m1 -oP 'Task ID:\**\s*\K[A-Z]+-[0-9]+[a-z]?' "$h"); [ -n "$id" ] || { id=$(basename "$h" .md); id=${id%-"$lbl"}; }
+    # swe-fix-start.sh 的修正單以分支名為 ID（<TaskID>-swe-N-<label>.md，合併單／退回檔為 <分支>-merge-platform.md）：檔名推得的 ID 有對應單據時以它為準
+    local full; full=$(basename "$h" .md); full=${full%-"$lbl"}
+    [ "$full" != "$id" ] && { [ -f "$HANDOFF_DIR/$full-merge-platform.md" ] || [ -f "$HANDOFF_DIR/$full-verify-fail.md" ]; } && id=$full
     ht=$(stat -c %Y "$h")
   else
     # 沒有 <TaskID>-<label>.md 派工單（lead 口頭派工或派工單另名，如 swe-1083 的 SA-200）：改由 worktree <TaskID>-<label> 推得 Task ID；
