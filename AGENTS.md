@@ -23,6 +23,7 @@ This document describes the workflow for setting up and running agents across mu
   - 新增監看功能時，交付須寫明「觸發事件」與「備援間隔」兩項；只有 loop、沒有事件來源的設計退回修改（確實沒有事件可用時，在設計中寫明原因）。
   - 現行實作：`scripts/coordinator-watch.sh`（event-watch herdr／files → pump；600 秒定時備援；patrol 600 秒安全網）。
 - coordinator 的工作規則見 `tasks/coordinator.md`。
+- **工作流 skill**（使用者 2026-12-07：「把這工作流整理到 repo agent skill」「我是指整個完整的工作流」）：`.claude/skills/oh-my-moda-workflow/`（SKILL.md 導覽＋reference/ 角色、流程、出版、交接、防護、自動化、腳本）。AGENTS.md 為正本；改流程時同一個 commit 一併更新 skill。
 
 ## Overview
 
@@ -100,7 +101,7 @@ flowchart LR
 6. **出版（`scripts/release.sh`；正常由 batch-done.sh 觸發，推進器規則 1 在 main 有未出版程式碼且沒有批次時補啟動）**：
    - **先定版號**：PM 一律用 `bash scripts/release-plan.sh <X.Y.Z> <排除…>` 產生並 commit `docs/releases/next.md`（不手寫；裁決須附 `PLAN OK` 輸出）。**backlog 只能用 Edit tool 改**（path-typo-guard 擋 sed／重導向／tee／python 寫入；pre-commit 與推進器規則 1d 以 `scripts/backlog-check.sh` 檢查表格完整性、env 行、ANSI、列數驟減）。原文：PM 可寫 `docs/releases/next.md`（`**版號：** X.Y.Z`、`**排除：** <TaskID…>`，見 `handoff/RELEASE-PLAN-procedure-pm.md`）；沒有計畫檔時，沿用「已出 rc 但尚未正式」的版號，否則最新正式版升 PATCH。要出 MINOR（如 0.2.0）一律由 PM 在計畫檔指定。
    - **切 release 分支**：從 main 切 `release/vX.Y.Z`（worktree `oh-my-moda-wt/release-vX.Y.Z`，只由 release.sh 管理，git-guard 擋其他寫入），把計畫排除的任務（批次內的 `Merge branch '<TaskID>-…'`）revert 掉 → `cargo build --workspace` → `cargo test --workspace --no-fail-fast`。
-   - **PASS**：部署這個 release commit（`DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
+   - **PASS**：部署這個 release commit（`DEPLOY_REF=<release commit 的 40 位 hash> SEMVER_SET=X.Y.Z-rc.N deploy-ommd.sh`），打 **`vX.Y.Z-rc.N`**（候選版；`ommd --version` 顯示同一字串），寫 `docs/releases/vX.Y.Z-rc.N.md`，通知 lead 把任務標 `Deployed`，背景 `push-remote.sh`。
    - **FAIL**（revert 衝突／build／test／部署）：部署不變（部署失敗會自動 `--rollback`），寫 `handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`——**卡出版**，triage 優先處理（推進器規則 3d）：派 swe 從 main 修正走批次，或請 PM 在計畫檔排除肇事任務先出其餘部分。同一個「程式碼＋計畫」狀態不重跑。
    - **出版頻率由 lead／PM 決定**（使用者 2026-12-07：「出版頻率 由 lead/pm 決定。」）：寫在 `docs/releases/cadence.md`（`**候選版最短間隔（分鐘）：**`、`**正式版時間（每天幾點後）：**`；沒寫用預設 120 分鐘、18 點）。間隔內的批次合成一版；hotfix 例外（有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`）。
    - **正式版**（`release.sh --promote`，推進器規則 1b 每輪檢查；2026-12-07 審查後改）：每天到了 cadence 的時間後，**全部成立**才在候選版同一 commit 打 **`vX.Y.Z`**（正式版＝對外版本）：①部署中的是 rc ②今天還沒打過正式版 ③該部署的回歸報告沒有新失敗（基準＝上一個正式版的回歸報告；尚未驗收通過的任務不算）④本版任務在 backlog 都已判定 Done 或 Redo。計畫檔歸檔為 `docs/releases/vX.Y.Z-plan.md`，背景 push，通知 lead 與 PM。回歸有新失敗 → `REGRESS-<hash>-triage.md`，修正後再出 `vX.Y.Z-rc.N+1`。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。注意：正式版執行檔的 `--version` 仍顯示建置時的 `X.Y.Z-rc.N`。
@@ -120,7 +121,7 @@ flowchart LR
 
 ### Platform 部署（單一實例，pane `wD:pZ`）
 0. **批次驗證與部署**（2026-12-05 起，Git Worktree §4）：platform 執行推進器開的 `handoff/BATCH-<id>-platform.md`，把累積的合併單一起合併、一次完整 build／test、逐項驗收、寫測試報告與 QA；FAIL 的任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回原 dev-N）；PASS 的任務以 `scripts/batch-done.sh <id>` 合入 main 並觸發 release.sh 出版候選版；批次報告 `docs/batches/<id>.md`。
-1. 部署由 `scripts/release.sh` 在 release 分支測試通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：出版腳本部署失敗後重試；部署 release 分支用 `DEPLOY_REF=release/vX.Y.Z SEMVER_SET=X.Y.Z-rc.N`）只執行一個指令（Bash tool）：
+1. 部署由 `scripts/release.sh` 在 release 分支測試通過後自動呼叫（見 Git Worktree §6），platform 不再逐張處理 release。手動部署（例：出版腳本部署失敗後重試；部署 release 分支用 `DEPLOY_REF=<release commit 的 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`）只執行一個指令（Bash tool）：
    `bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`
    腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash 與執行檔名）→ `DEPLOYMENTS.md` 條目並 commit （2026-12-07 起不再打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
 2. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
@@ -226,7 +227,7 @@ flowchart LR
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單有不清楚處：回 `Needs Clarification` 並列出缺什麼，不要自行猜測任務內容（例：不得把 SA-037 解讀成別的 REQ）。
-6. 不載入任何 skill；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
+6. 不載入任何 skill（例外：專案 skill `.claude/skills/oh-my-moda-workflow`——本工作流的操作手冊，查角色、流程、出版、防護、腳本時可讀；與本文件衝突時以本文件為準）；不 prompt 自己；回覆派工方時同樣遵守 A.1、A.5。
 7. **在主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）commit 只提交自己改的檔案**：一律 `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<msg>" -- <自己的檔案絕對或相對路徑…>`（新檔先 `git add <該檔>`）。**禁止 `git add -A`、`git add .`、`git commit -a`**——主 tree 同時有其他角色未完成的改動，整批提交會把別人的半成品帶走（2026-12-03 oh-my-odda 混入、2026-12-04 deploy 腳本改名被帶走又被 revert 皆因此）。看到不屬於自己的改動：不提交、不 revert，交給 coordinator。
 8. **coordinator（wD:p12）只收三種訊息**（使用者 2026-12-04；③ 2026-12-05 新增）：①回答 coordinator 本人提出的問題，訊息以 `【回覆 coordinator】` 開頭；②需要使用者決策／資源（權限、破壞性操作、實例上限），以 `【上報使用者】` 開頭；③部署 PASS 後由 **PM** 寫好 changelog 並送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式；2026-12-06 起由 platform 改為 PM）。進度、完工、驗收結果**只通知 lead 一次**，不得另送 coordinator（coordinator 以推進器的事實核對掌握進度）。PreToolUse hook `herdr-prompt-guard.sh` 會擋下其他送往 wD:p12 的 prompt；被擋時不要重送，直接結束本輪。
 
