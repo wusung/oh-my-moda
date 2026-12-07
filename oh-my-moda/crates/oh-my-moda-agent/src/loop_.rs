@@ -4,12 +4,11 @@ use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::io::{IsTerminal, Write};
+use std::io::{IsTerminal, Write, stderr};
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-use std::io::stderr;
 use std::time::Duration;
 
 /// Get a human-readable display name for a tool
