@@ -389,7 +389,7 @@ impl Default for HookCommand {
 }
 
 /// Permission mode for the agent.
-#[derive(Debug, Deserialize, Clone, Copy, Default)]
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
 pub enum PermissionMode {
     /// Require approval for each tool invocation.
     #[default]
