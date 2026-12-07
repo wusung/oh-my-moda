@@ -18,18 +18,8 @@ mb=$(git -C $ROOT merge-base "$dev" "$br")
 task_id=$(echo "$br" | cut -d'-' -f1-2); mr=$HANDOFF_DIR/$task_id-merge-platform.md
 fails=()
 stray=$(git -C $ROOT diff --name-only --diff-filter=d "$mb" "$br" -- '*.rs' |
-       awk -v rs="$RS" '
-         {
-           path = $0
-           # Remove leading rs/ if present (to handle nested structure)
-           if (index(path, rs "/") == 1) {
-             path = substr(path, length(rs) + 2)
-           }
-           # Check if the (possibly adjusted) path starts with rs/crates/
-           if (index(path, rs "/crates/") != 1) {
-             print path
-           }
-         }' || true)
+       grep -v "^$RS/crates/" |
+       grep -v "^$RS/$RS/crates/" || true)
 [ -n "$stray" ] && fails+=("crates/ 外的 .rs 有改動（不會被編譯）：$(tr '\n' ' ' <<<"$stray")")
 code=$(git -C $ROOT diff --name-only "$mb" "$br" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock")
 if [ -z "$code" ] && ! grep -q '^\*\*純文件：\*\*\s*是' "$mr" 2>/dev/null; then fails+=("crates/ 沒有任何改動（程式碼任務沒有程式碼）"); fi
