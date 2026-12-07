@@ -3461,11 +3461,22 @@ async fn async_main(args: Args) {
                     } else {
                         println!("Background sessions:");
                         for session in sessions {
+                            let status_str = match session.status {
+                                SessionStatus::Idle | SessionStatus::Active => "running",
+                                SessionStatus::Stopped | SessionStatus::Terminated => "stopped",
+                            };
+                            let created_time = session.created_at.duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_secs();
                             let worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
-                            println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
-                                   session.id, session.name, session.status, session.agent_type);
+                            println!("- ID: {}, Name: {}, Status: {}, Created: {}, Worktree: {}",
+                                   session.id,
+                                   session.name.as_deref().unwrap_or("-"),
+                                   status_str,
+                                   created_time,
+                                   worktree_display);
                         }
                     }
                 }
@@ -3488,7 +3499,7 @@ async fn async_main(args: Args) {
                             println!("Attached to session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Logs { id } => {
@@ -3508,10 +3519,10 @@ async fn async_main(args: Args) {
                             Ok(logs) => {
                                 println!("{}", logs);
                             }
-                            Err(e) => eprintln!("Failed to get logs for session: {}", e),
+                            Err(e) => eprintln!("Error: failed to get logs for session: {}", e),
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Stop { id } => {
