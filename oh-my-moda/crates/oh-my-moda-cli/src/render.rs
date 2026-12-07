@@ -75,7 +75,7 @@ pub fn assistant_begin() {
     }
     println!(); // End the prompt line
     println!(); // Separator blank line
-    print!("= "); // Assistant prefix (Claude Code style)
+    print!("{}", tint("36", "= ")); // Assistant prefix (Claude Code style) with color
     io::stdout().flush().unwrap();
 }
 
