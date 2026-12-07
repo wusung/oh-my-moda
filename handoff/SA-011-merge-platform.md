@@ -9,6 +9,7 @@
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **git log main..HEAD:**
+222feaf SA-011: Fix merge-guard.sh to properly detect stray .rs files in nested directory structures
 70084e2 SA-011: Fix merge-guard.sh to use task ID from branch name for SA-011-fix-permission-prompt
 f65e99c SA-011: Add reason for large deletion to merge platform file to fix merge-guard.sh failure
 c0bd685 SA-011: Resolve merge conflicts and update handoff
@@ -19,7 +20,8 @@ db9a0ef SA-011: Verified settings flags exist and removed stray .rs files causin
 1. Fixed merge-guard.sh to extract task ID from branch name (first two fields separated by '-') instead of using full branch name
 2. This resolves the issue where merge-guard.sh was looking for a non-existent file named after the full branch name
 3. Fixed merge-guard.sh to correctly detect stray .rs files when there is a nested oh-my-moda directory structure (e.g., oh-my-moda/oh-my-moda/crates/...)
-4. Verified cargo check passes
+4. Enhanced the stray file detection logic to handle both flat ($RS/crates/) and nested ($RS/$RS/crates/) directory structures
+5. Verified cargo check passes
 **大量刪除：** 移除導致 merge-guard.sh 失敗的 stray .rs 檔案（agent.rs、cli_session_store.rs、loop_.rs、tool_render.rs、main.rs），經驗證為安全移除的檔案。
 **Acceptance Criteria:**
 - FR-011-01: 系統必須接受 `--settings <file-or-json>` 選項來載入設定檔或 JSON 字串

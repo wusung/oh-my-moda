@@ -16,28 +16,6 @@
 4. 本項與 handoff/DEVELOP-TEST-agent-sysprompt-lead.md 都擋住部署，裁決寫在本檔 Reply。
 **Notes:** 不要載入任何 skill；不讀不印任何金鑰；不送 coordinator。
 
-## Reply
-
-**Decision:** 經事實核實，ommd 持續傳遞無效模型名稱「moda」給 API endpoint，導致 HTTP 400 錯誤。根因為 ommd 程式碼未正確區分 provider 與 model，將 provider 名稱當作 model 送出。依使用者最終裁示（補充 5），應使用 OMMD_* 環境變數前綴，provider 與 model 分離，模型清單來自 moda 端點。此為 ommd 實作缺陷，阻塞部署。
-
-**派給誰:** lead (請依 AGENTS.md 派工規則從 main 開 worktree 派 swe-N 修正)
-
-**交接單路徑:** N/A (lead 將依 AGENTS.md 建立 swe-N 工作tree 並寫交接單)
-
-**預計驗證方式:** PM 登錄 defect（Source=defect）後，lead
-派 swe-N 從 main 開 `<OMMD-PROVIDER-moda-swe-N>` worktree，修正 ommd 中 model 傳遞邏輯（特別是 crates/oh-my-moda-cli/src/main.rs 及設定讀取），使其不再送出 model=moda，並能以正常模型名稱呼叫 API。修復後在沙盒以已部署 ommd 送出一句話取得回應，並確認請求中不含 model=moda。
-
-## 補充（coordinator 轉達，2026-12-06 20:2x）
-**使用者原話：**「參考 opencode 的作法」→ provider／model 設定的設計參考 opencode（屬 AGENTS.md「對標 Claude Code」的例外：moda 平台需要；請 PM 核准並在 REQ 記錄理由）。
-opencode 現行文件（https://opencode.ai/docs/providers/ 、/docs/models/ 、/docs/config/）要點：
-- 設定 `providers.<id>`：`name`、`env`（金鑰環境變數名清單）、`package`（如 openai-compatible）、`settings.baseURL`、`models`（模型 ID 對應，可用 `modelID` 指定實際送出的名稱、`capabilities`／`limit`）。
-- 選模型：`"model": "provider/model"`（provider 到第一個 `/` 為止），CLI `--model provider/model` 只影響單次；`/models` 只改本 session；預設模型不可用時退回可用的最新模型，都不可用報錯。
-- 模型清單：一般 OpenAI-compatible／LiteLLM **不自動探索**，需在 `models` 列出；只有 Ollama、LM Studio、vLLM（`/v1/models`）等內建自動探索。→ moda 是否以 `/v1/models` 自動探索，由 SA／PM 依 AGENTS.md 原則（模型清單來自 moda 端點）決定。
-- 金鑰：`{env:VAR}`、`{file:path}` 替換；不得寫入設定檔明文。
-建議 SA 寫成 REQ：`providers.moda`（baseURL 預設 moda 端點）＋ `model: "moda/<模型>"`，`/model` 列出 moda 端點模型可切換；沿用 `ANTHROPIC_MODEL`／settings.model 作為相容後備。
-
-## 補充 2：Claude Code 現行作法（官方文件 code.claude.com/docs/en/model-config、llm-gateway-connect、settings-reference）
-- settings.json **沒有 `provider` 鍵**；provider 由環境變數決定（`ANTHROPIC_BASE_URL`＝gateway；`CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY=1`）。
 - 模型優先序：`/model` > `--model` > `ANTHROPIC_MODEL` > settings `model` > `ANTHROPIC_DEFAULT_MODEL`；`/model` 會寫回 user settings 的 `model`。
 - gateway 模型探索：`CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1` 時啟動查 `{BASE_URL}/v1/models`，但**只保留 id 含 claude／anthropic 的模型**；其他用 `ANTHROPIC_CUSTOM_MODEL_OPTION`／`modelPicker` 加入。
 → moda 模型（如 NVIDIA-Nemotron-…）會被 Claude Code 的探索過濾掉，這是使用者要參考 opencode（provider/model 分離、列出 moda 所有模型）的理由。現行 ommd 的根本缺陷不論採哪種設計都要修：`ANTHROPIC_MODEL`／settings.model 已設卻送出 `model=moda`，違反上列優先序。
