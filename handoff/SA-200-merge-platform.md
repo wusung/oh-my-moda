@@ -3,12 +3,12 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1086.md
 **cargo check** 最後 5 行真實輸出:
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
-help: consider removing the dependency on `tracing-subscriber`
-warning: `oh-my-moda-agent` (manifest) generated 2 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
-**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086 log --oneline develop..HEAD:**
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086 log --oneline main..HEAD:**
 5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
 **改了哪些檔與原因:**
 1. oh-my-moda/crates/oh-my-moda-agent/src/agent.rs

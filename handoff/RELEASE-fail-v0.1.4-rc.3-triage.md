@@ -16,8 +16,12 @@ hint: "git revert --continue".
 hint: You can instead skip this commit with "git revert --skip".
 hint: To abort and get back to the state before "git revert",
 hint: run "git revert --abort".
-hint: Disable this message with "git config set advice.mergeConflict false"
+Disable this message with "git config set advice.mergeConflict false"
 ```
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。
 
 ## Reply
+**Decision:** D-023 是一個 Redo 缺陷修復（互動模式輸出難以閱讀），且後續任務（如 SA-204）依賴其變更。嘗試將 D-023 排除出版導致 revert 衝突。為解決出版阻斷，請 PM 更新出版計畫，將 D-023 從排除列表中移除（即將其納入本版），如此一來出版流程將不再試圖 revert a93b099，衝突將消失。更新後，platform 批次將自然合入 D-023 的變更，出版可繼續進行。
+**派給誰:** PM（wD:pW）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.1.4-rc.3-triage.md（請 PM 依上述決策更新 docs/releases/next.md）
+**預計驗證方式:** PM 更新後，推進器將偵測到主幹有未出版程式碼且無進行中的批次，自動觸發新輪出版；或由 platform 執行 release.sh 確認出版成功。
