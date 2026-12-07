@@ -666,6 +666,9 @@ pub struct Args {
     /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
     #[arg(long, value_name = "SESSION", num_args = 0..=1)]
     teleport: Option<Option<String>>,
+    /// Enable VS Code Insiders built-in editor
+    #[arg(long)]
+    vscode_insiders: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
