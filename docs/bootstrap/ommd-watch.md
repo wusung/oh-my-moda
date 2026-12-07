@@ -60,3 +60,4 @@
 2026-12-07 18:41:07 | SA-078-swe-ommd | 監控完成
 2026-12-07 18:35:50｜SA-078-swe-ommd｜決策處理｜agent 已完成任務並進入 idle 狀態 ≥10 分鐘，無新版本，派發新試跑任務 SA-060-swe-ommd｜triage
 2026-12-07 18:37:02｜SA-078-swe-ommd｜決策處理｜已發送請執行命令給 swe-ommd 代理：請執行 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-060-swe-ommd.md｜triage
+2026-12-07 18:37:19 | SA-060-swe-ommd | 監控結果 | agent 已讀取 SA-060 交接單但工作樹仍為 SA-078，session/task 不匹配：session 檔案顯示 task=SA-078-swe-ommd，pane cwd=SA-078 工作樹，交接單要求在 SA-060 工作樹 | 疑似派工未完成
