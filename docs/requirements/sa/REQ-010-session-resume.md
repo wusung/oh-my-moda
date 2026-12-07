@@ -1,7 +1,7 @@
 # 功能描述
 會話恢復功能允許用戶透過 --continue、--resume 和 --bg/--background 選項繼續先前的對話或在背景中啟動會話，提供無縫的工作流程連續性和遠程會話管理。
 
-本版（2026-12-05 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
+本版（2026-12-07 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
 
 # Claude Code 行為（來源）
 基於 `claude --help` 顯示的選項：
@@ -110,4 +110,4 @@ M1 - 會話管理核心；本 REDO 涉及模型上下文組裝，建議於 sessi
 - 會話應儲存何處（本地檔案 vs 雲端；沿用原問題）。
 
 ---
-2026-12-05 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
+2026-12-07 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
