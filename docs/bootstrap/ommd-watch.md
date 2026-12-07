@@ -92,3 +92,5 @@
 2026-12-07 20:37:21｜SA-209-swe-ommd｜試跑完成｜嘗試實作 Channels 功能但 Edit 命令失敗：找不到要替換的字串（可能因檔案格式差異），導致無法修改 MCP 配置參數｜見 pane 輸出：Edit(...) String not found in file: ...｜triage
 2026-12-07 20:45:00｜SA-210-swe-ommd｜試跑開始｜依閒置處理程序派發新試跑任務 SA-210（互動模式佈局對齊）｜triage
 2026-12-07 20:45:00｜SA-210-swe-ommd｜試跑結果｜agent 完成 SA-210 任務但未作任何程式碼變更（工作樹乾淨、無提交）｜triage
+2026-12-07 21:19:51｜SA-210-swe-ommd｜試跑完成｜agent 完成 SA-210 任務但未作任何程式碼變更（工作樹乾淨、無提交）｜triage
+2026-12-07 21:20:07｜SA-206-swe-ommd｜派發任務｜OMMD-WATCH 依閒置處理派發新試跑任務 SA-206｜herdr agent prompt 顯示 agent 已啟動在 SA-206 worktree｜triage
