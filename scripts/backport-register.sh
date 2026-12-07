@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# backport 分支登記（lead／triage 用；agent 不得自行以 git 建立 *-backport-v* 分支，git-guard 只放行本腳本）。
+# release.sh 只合併登記過、head 與登記相符的 backport 分支（$RFLAGS/backports，repo 外）。
+#   backport-register.sh <TaskID|main 上的合併 sha> <X.Y.Z>
+#       建分支 <TaskID|sha12>-backport-v<X.Y.Z> 與 worktree <ROOT>-wt/<分支>，並登記（尚未封存）。
+#       基底：待正式線＝該線最新 rc tag；hotfix 線＝該系列最新正式版（release.sh 每個 hotfix rc 都從它重建）。
+#       登記當下 main 的位置記下來：backport 只取代那時 main 上已有的該任務（或該合併）合併，之後才合入 main 的修正照常 cherry-pick。
+#   backport-register.sh --seal <分支> [--allow-sensitive]
+#       swe commit 後封存：記下 head。檢查：從基底開出、有新 commit、與 main 的 merge-base 等於基底的切點（不得合併 main）、
+#       沒改到 scripts/、.claude/、build.rs、Cargo.lock（--allow-sensitive 例外，需 lead 判斷）。之後再改分支須重新 --seal。
+# 最後一行：BACKPORT OK <分支> <基底|head> | BACKPORT FAIL <原因>
+set -uo pipefail
+. "$(dirname "$0")/lib-roles.sh"
+. "$(dirname "$0")/lib-release.sh"
+g() { git -C $ROOT "$@"; }
+die() { echo "BACKPORT FAIL $*"; exit 1; }
+base_of() { # <X.Y.Z> → 基底 tag
+  local v=$1 ser f r
+  if is_hotfix "$v"; then ser=${v%.*}
+    f=$(g tag -l "v$ser.*" | grep -oP '^v\K\d+\.\d+\.\d+$' | while read -r f; do vgt "$v" "$f" && echo "$f"; done | sort -V | tail -1)
+    [ -n "$f" ] || return 1; echo "v$f"; return 0; fi
+  g rev-parse -q --verify "refs/tags/v$v" >/dev/null && return 1   # 已是正式版
+  r=$(g tag -l "v$v-rc.*" | sort -V | tail -1); [ -n "$r" ] || return 1; echo "$r"; }
+
+if [ "${1:-}" = --seal ]; then
+  br=${2:-}; flags=-; [ "${3:-}" = --allow-sensitive ] && flags=allow-sensitive
+  [[ $br =~ ^([A-Z]+-[0-9]+[a-z]?|[0-9a-f]{12})-backport-v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "分支名須為 <TaskID|sha12>-backport-v<X.Y.Z>：${br:-（空）}"
+  key=${BASH_REMATCH[1]}; v=${BASH_REMATCH[2]}
+  head=$(g rev-parse -q --verify "refs/heads/$br") || die "沒有分支 $br"
+  bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線"; base=$(g rev-parse "$bt^{commit}")
+  [ "$head" != "$base" ] && g merge-base --is-ancestor "$base" "$head" || die "$br 不是從 $bt 開出或沒有新 commit"
+  [ "$(g merge-base "$head" main)" = "$(g merge-base "$base" main)" ] || die "$br 合併過 main（與 main 的 merge-base 不等於 $bt 的切點）；請從 $bt 重開，只套該修正"
+  if [ "$flags" = - ] && bad=$(g diff --name-only "$base" "$head" | grep -E "$SENSITIVE_RE"); then die "$br 改到受保護路徑：$(paste -sd' ' <<<"$bad")（確認必要後加 --allow-sensitive）"; fi
+  tip=$(awk -v b="$br" '$1==b && $5!="-" {t=$5} END {print t}' "$BPREG" 2>/dev/null)
+  [ -n "$tip" ] || tip=$(g rev-parse main)   # 未經本腳本建立的分支：以封存當下的 main 為準
+  echo "$br $key $v $head $tip $flags" >> "$BPREG"
+  log release "backport 封存 $br @ ${head:0:7}（$bt；main ${tip:0:7}；$flags）"
+  echo "BACKPORT OK $br ${head:0:12}"; exit 0
+fi
+
+key=${1:-}; v=${2:-}; v=${v#v}
+[[ $v =~ $SEMVER_RE ]] || die "用法：backport-register.sh <TaskID|main 合併 sha> <X.Y.Z> ｜ --seal <分支> [--allow-sensitive]"
+if [[ $key =~ ^[A-Z]+-[0-9]+[a-z]?$ ]]; then
+  [ -n "$(task_merges_of "$key")" ] || die "$key 在 main 上沒有批次合併"
+elif [[ $key =~ ^[0-9a-f]{7,40}$ ]]; then
+  c=$(main_merge "$key") || die "$key 不是 main 上的合併"; key=${c:0:12}
+else die "第一個參數須為 TaskID 或 main 上的合併 sha：${key:-（空）}"; fi
+bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線（開放線 rc.1 從 main 切，不需要 backport）"
+br=$key-backport-v$v; wt=$ROOT-wt/$br
+g rev-parse -q --verify "refs/heads/$br" >/dev/null && die "分支 $br 已存在（要重做請先由 lead 刪除該分支與 worktree）"
+g worktree add -b "$br" "$wt" "$bt" >/dev/null 2>&1 || die "無法從 $bt 建立 $br"
+echo "$br $key $v - $(g rev-parse main) -" >> "$BPREG"
+log release "backport 建立 $br（$bt；worktree $wt）"
+echo "worktree：$wt（swe 在這裡 commit，不寫合併單、不合併 main；完成後 lead 執行 backport-register.sh --seal $br）"
+echo "BACKPORT OK $br $bt"

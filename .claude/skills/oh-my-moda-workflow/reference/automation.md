@@ -20,7 +20,7 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | （main 有未出版程式碼，或計畫有 Hotfix 行、或正式版後 rebase、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
+| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
@@ -37,7 +37,8 @@
 | 11 | 自動 commit `handoff/` 頂層交接單 |
 | 12／12b | swe-ommd 換版；左 pane 被改跑 moda 或回到 shell → 換回 ommd（30 分鐘最多 3 次） |
 | 13 | 主 tree 未追蹤／未提交檔 → lead |
-| 10b | 進行中批次的 PR（`pr-merge.sh --check`，每 180 秒最多一次；GitHub 無本機事件）：WAIT 不催 platform；MERGED／APPROVED → 推 platform 重跑 batch-done.sh；REJECTED → 推 lead＋PM 執行裁決單，`**裁決完成：**` 後 `batch-abandon.sh` |
+| 10b | 進行中批次的 PR（`pr-merge.sh --check`）。觸發事件：批次分支 ref 變動、handoff 寫入（review 單比快取新且已有 `**Review：**` 行即重查）；備援間隔：每 180 秒最多查一次（GitHub 端無本機事件）；結果含 FAIL 一律走快取，狀態改變才寫 log。WAIT 且目前 PR head 沒有成立的判定、review tab 沒在跑 → 背景 `review-start.sh`（同一 head 600 秒最多試一次）；MERGED／APPROVED（review agent PASS、使用者 Merge、其他帳號 Approve）→ 推進器背景執行 `batch-done.sh`（同一批次 600 秒最多啟動一次，batch-done.sh 自帶 flock）並通知 platform；REJECTED：review agent 逐任務退回（`PR-<n>-review.md`，verify-fail 已寫）→ 直接 `batch-abandon.sh`；交 PM（`PR-<n>-review-fail-pm.md`）→ 推 PM 裁決，Reply 區出現 `**裁決完成：**` 後 `batch-abandon.sh`；PR FAIL → 推 triage（同一原因 1 小時一次），不催 platform |
+| 10c | review tab（以開工紀錄 `.review-started` 的 pane 辨識，不看 label）。觸發事件：handoff 寫入、herdr agent idle；備援間隔：推進器 600 秒定時。判定成立、或批次已結束且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。review tab 不由 bypass-guard／restart-tabs 重啟 |
 | 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
 
 規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。

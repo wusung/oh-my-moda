@@ -1,27 +1,57 @@
-**Task ID:** RELEASE-v0.1.4-rc.3（卡出版）
+**Task ID:** RELEASE-v0.1.4-rc.3（卡出版：只擋 v0.1.4 這條版號線）
 **From:** release.sh（自動）
 **To:** triage（出版阻斷優先，TRIAGE-procedure.md 步驟 0）
-**Background:** 出版 v0.1.4-rc.3（main b6a0020，release 分支 release/v0.1.4）失敗：排除 D-023 時 revert a93b099 衝突（後來的任務依賴它）。部署未變動（仍為 0.1.4-rc.2）。本版任務：D-005 SA-053 SA-063 SA-153 SA-202 SA-204；排除：D-023 SA-011 SA-016 SA-039 SA-049 SA-061 SA-062 SA-203 SA-210 SA-212 。
-**Scope:** 派 swe 從 main 開分支修正，經 platform 批次合入 main 後推進器自動重新出版；或請 PM 在 /home/ubuntu/Workspace/oh-my-moda/docs/releases/next.md 的「**排除：**」列出肇事任務，先出其餘部分。release 分支由 release.sh 管理，不要在上面改。
-**Evidence（/home/ubuntu/Workspace/oh-my-moda/docs/coordination/release-last.log 最後 40 行）：**
+**Background:** 出版 v0.1.4-rc.3（pending；main b88446e，分支 release/v0.1.4）失敗：cargo build 失敗。主執行檔未變動（0.1.4-rc.2）。本線任務：D-005 D-023 SA-011 SA-049 SA-053 SA-063 SA-153 SA-202 SA-203 SA-204；revert：SA-016 SA-039 SA-061 SA-062 SA-205 SA-210 SA-212。
+**Scope:** 派 swe 從 main 開分支修正，經批次合入 main 後自動重新出版。修正若是新的 Task ID（例：新登錄的 defect），請 PM 在計畫檔加 `**納入：** <新 TaskID>@0.1.4`，否則它會被當成新功能從本線 revert。也可請 PM 用 `release-plan.sh - <TaskID…>` 排除肇事任務（排除套用所有版號線）；要放棄整條線：`release-plan.sh --abandon 0.1.4`。revert 衝突常因後來的任務依賴被 revert 的任務。release 分支由 release.sh 管理，不要在上面改。
+**Evidence（/home/ubuntu/Workspace/oh-my-moda/docs/coordination/release-last-v0.1.4.log 最後 40 行）：**
 ```
-Preparing worktree (new branch 'release/v0.1.4')
-HEAD is now at b6a0020 Merge main into batch-20261207-1028（合入 main 前同步文件）
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-error: could not revert a93b099... Merge branch 'D-023-swe-1141' into batch-20261207-0433
-hint: After resolving the conflicts, mark them with
-hint: "git add/rm <pathspec>", then run
-hint: "git revert --continue".
-hint: You can instead skip this commit with "git revert --skip".
-hint: To abort and get back to the state before "git revert",
-hint: run "git revert --abort".
-Disable this message with "git config set advice.mergeConflict false"
+    |                                                        - this delimiter might not be properly closed...
+...
+531 |     }
+    |     - ...as it matches this but it has different indentation
+...
+734 | }
+    |  ^
+
+error: could not compile `oh-my-moda-agent` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+warning: unused dependency `anyhow`
+  --> crates/oh-my-moda-ui/Cargo.toml:11:1
+   |
+11 | anyhow = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+ = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `anyhow`
+warning: unused dependency `console`
+ --> crates/oh-my-moda-ui/Cargo.toml:8:1
+ |
+8 | console = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `console`
+warning: unused dependency `crossterm`
+ --> crates/oh-my-moda-ui/Cargo.toml:7:1
+ |
+7 | crossterm = "0.27"
+  | ^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `crossterm`
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
+ |
+9 | markdown = { workspace = true }
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 ```
-**Notes:** 不要載入任何 skill；triage 不自己改程式碼。
+**Notes:** 不要載入任何 skill；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-**Decision:** D-023 是一個 Redo 缺陷修復（互動模式輸出難以閱讀），且後續任務（如 SA-204）依賴其變更。嘗試將 D-023 排除出版導致 revert 衝突。為解決出版阻斷，請 PM 更新出版計畫，將 D-023 從排除列表中移除（即將其納入本版），如此一來出版流程將不再試圖 revert a93b099，衝突將消失。更新後，platform 批次將自然合入 D-023 的變更，出版可繼續進行。
-**派給誰:** PM（wD:pW）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.1.4-rc.3-triage.md（請 PM 依上述決策更新 docs/releases/next.md）
-**預計驗證方式:** PM 更新後，推進器將偵測到主幹有未出版程式碼且無進行中的批次，自動觸發新輪出版；或由 platform 執行 release.sh 確認出版成功。
+
+**AGENTS.md:** hash=b88446e, 行數=448
+**Decision:** 經事實核對，coordinator 已依使用者指示處理：模擬 revert 確認 SA-011、SA-049、SA-203 移出排除即無衝突，計畫已更新為 b88446e（排除 SA-016 SA-039 SA-061 SA-062 SA-212），出版已重新啟動。因此不需再派工。
+**派給誰:** 無需派工
+**交接單路徑:** N/A
+**預計驗證方式:** 出版流程已重新啟動，可觀察後續 release.sh 執行結果。

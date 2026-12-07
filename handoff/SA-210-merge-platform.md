@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.10s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
 ```
 **Git log (main..HEAD):**
 25be349 SA-210: Redo 修正互動佈局以對齊 Claude Code：歡迎畫面、對話區格式、底部列
