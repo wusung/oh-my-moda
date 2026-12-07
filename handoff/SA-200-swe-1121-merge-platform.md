@@ -10,6 +10,7 @@
   help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
+78d6ec0 SA-200-swe-1121: 添加大量刪除說明以通過 merge-guard
 d760ddd SA-200-swe-1121: 修正 cli_session_store 的使用方式，移除未用的匯入及更新 parse_id 函式
 7f51a2a Merge develop into SA-200-swe-1121, resolving conflicts by taking our version for conflicting files
 1855ec2 WIP: Before merging develop
