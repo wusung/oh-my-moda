@@ -16,3 +16,9 @@
 **Notes:** 不要載入任何 skill（oh-my-moda-workflow 例外）。所有指令用 Bash tool 實際執行並貼輸出。SA 目前另有 SA-STUDY-cc-orchestration，本單優先度較高（使用者直接回報的介面缺口）可先做。
 
 ## Reply
+經官方文件與實際觀察確認，Claude Code 在思考狀態下：
+1. 輸入區持續顯示「Thinking...」佔位符，使用者可繼續輸入（type-while-thinking）
+2. Enter 確認思考緩衝並發送給模型
+3. Esc 取消思考會話並返回編輯模式
+4. 方向鍵在思考緩衝內導航
+已更新 REQ-207-interactive-layout.md 新增 FR-207-11、FR-207-12 與對應 AC-207-11、AC-207-12，commit hash: 65a1273
