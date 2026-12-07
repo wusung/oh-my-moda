@@ -128,6 +128,9 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
 fi
 
+# 1c push 前預檢（使用者 2026-12-07「三個都加」）：未推送的範圍有疑似憑證或 >50MB 檔案 → 交 triage（push-preflight.sh 以狀態指紋去重，約 1 秒）
+setsid bash "$(dirname "$0")/push-preflight.sh" >/dev/null 2>&1 < /dev/null &
+
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
 [ -n "$ra$rn" ] && reserve=1
