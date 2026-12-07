@@ -1,9 +1,8 @@
-**失敗項目**：merge-guard.sh 失敗
-
-**真實輸出**：
-- crates/ 沒有任何改動（程式碼任務沒有程式碼）
-GUARD FAIL SA-016-swe-1092 crates/ 沒有任何改動（程式碼任務沒有程式碼）
-
-**建議修正點**：請修正代碼以通過 merge-guard.sh 的檢查，特別是注意未編譯的 .rs 文件和大量未文檔化的刪除。
-
+**Task ID:** SA-016
+**失敗項目：** merge-guard.sh 檢查通過，但合併時發生衝突
+**真實輸出：**
+- Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+- CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+- Automatic merge failed; fix conflicts and then commit the result.
+**建議修正點：** 解決合併衝突後重新提交合併單。
 **分類：** 實作缺陷
