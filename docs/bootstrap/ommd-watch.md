@@ -63,3 +63,5 @@
 2026-12-07 18:37:19 | SA-060-swe-ommd | 監控結果 | agent 已讀取 SA-060 交接單但工作樹仍為 SA-078，session/task 不匹配：session 檔案顯示 task=SA-078-swe-ommd，pane cwd=SA-078 工作樹，交接單要求在 SA-060 工作樹 | 疑似派工未完成
 2026-12-07 18:42:10｜SA-060-swe-ommd｜監控正常｜agent_status=done，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-078-swe-ommd（不匹配工作樹），agent 已讀取 SA-060 handoff 檔案但未開始實作（停在 ommd 提示符）、無新錯誤訊息｜triage
 2026-12-07 18:46:00 | SA-060-swe-ommd | 技術問題 | agent 未切換至派發的工作樹，cwd 仍為 SA-078-swe-ommd，session 任務仍為 SA-078-swe-ommd，交接單要求 SA-060 | 疑似派工失敗
+2026-12-07 18:45:49｜SA-060-swe-ommd｜監控正常｜agent_status=working，cwd=/home/ubuntu/Workspace/oh-my-moda-wt/SA-060-swe-ommd/oh-my-moda，session 檔案顯示 task=SA-060-swe-ommd（匹配工作樹），agent 已開始處理 SA-060 任務（讀取 handoff 和 REQ 檔案、思考中 19s）、無新錯誤訊息｜triage
+2026-12-07 18:46:25｜SA-060-swe-ommd｜技術問題｜ommd 跨工作樹殘留變更：SA-205-swe-ommd worktree 有未提交變更（main.rs 已修改、device_code_flow.rs 新增），但 agent 目前在 SA-060 worktree 工作（思考中 19s）、session/task 匹配（SA-060-swe-ommd）、無當前跨工作樹寫入行為｜git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-ommd/oh-my-moda status --short shows M crates/oh-my-moda-cli/src/main.rs, ?? crates/oh-my-moda-cli/src/device_code_flow.rs｜triage
