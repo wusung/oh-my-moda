@@ -8,6 +8,7 @@
 
 ## Reply
 
+**AGENTS.md:** hash=307bc6d, 行數=418
 **Decision:** 經事實核對，main 分支（當前 trunk，develop 已退役）上先前失敗的三個測試（agent::tests::agent_run_without_system_prompt_sends_no_system_message、loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls、loop_::tests::test_no_progress_limit_env_override）現在都已通過。這表示先前提交的 handoff/DEVELOP-TEST-fail-06f53f5-lead.md 中所列的失敗已經被後續的修復所解決，不構成部署阻礙。因此不需要任何修復工作。
 
 **派給誰:** 無需派工（所有相關測試已通過）
