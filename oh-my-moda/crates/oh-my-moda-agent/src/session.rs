@@ -311,39 +311,43 @@ mod tests {
 #[derive(Debug, clap::Subcommand)]
 pub enum SessionCommands {
     /// List all background sessions
-    Agents,
+    List,
     /// Attach to a background session
     Attach {
-        /// UUID or name of the session to attach to
+        /// UUID of the session to attach to
         id: String,
     },
     /// Get logs for a background session
     Logs {
-        /// UUID or name of the session
+        /// UUID of the session
         id: String,
     },
     /// Stop a background session
     Stop {
-        /// UUID or name of the session to stop
+        /// UUID of the session to stop
         id: String,
     },
-    /// Kill a background session (alias for stop)
+    /// Kill a background session (terminate it)
     Kill {
-        /// UUID or name of the session to kill
+        /// UUID of the session to kill
         id: String,
     },
     /// Remove a background session completely
     Rm {
-        /// UUID or name of the session to remove
+        /// UUID of the session to remove
         id: String,
     },
-    /// Respawn a background session, or all with --all
-    Respawn {
-        /// UUID or name of the session to respawn; if omitted, respawn all stopped sessions
+    /// Respawn all stopped sessions
+    Respawn,
+    /// Respawn a specific stopped session
+    RespawnOne {
+        /// UUID of the session to respawn
+        id: String,
+    },
+    /// Create a new background session
+    Create {
+        /// Optional name for the session
         #[clap(long)]
-        id: Option<String>,
-        /// Respawn all stopped sessions
-        #[clap(long)]
-        all: bool,
+        name: Option<String>,
     },
 }

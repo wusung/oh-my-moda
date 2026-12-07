@@ -3292,7 +3292,7 @@ async fn async_main(args: Args) {
             let session_manager = SessionManager::new(agent.subagent_manager.clone());
 
             match session_cmd {
-                SessionCommands::Agents => {
+                SessionCommands::List => {
                     let sessions = session_manager.list_sessions();
                     if sessions.is_empty() {
                         println!("No background sessions.");
@@ -3302,164 +3302,91 @@ async fn async_main(args: Args) {
                             let worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
-                            println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
-                                   session.id, session.name, session.status, session.agent_type);
+                            println!("- ID: {}, Name: {}, Status: {}, Worktree: {}",
+                                   session.id, session.name.unwrap_or_else(|| "-".to_string()),
+                                   session.status, worktree_display);
                         }
                     }
                 }
                 SessionCommands::Attach { id } => {
-                    // Try to parse as UUID first, if it fails, treat as session name
-                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
-                        // Try to find by UUID
-                        session_manager.get_session(&uid)
-                    } else {
-                        // Try to find by name
-                        let sessions = session_manager.list_sessions();
-                        sessions.into_iter()
-                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
-                    };
-
-                    if let Some(session) = session {
-                        if let Err(e) = session_manager.attach_session(&session.id) {
-                            eprintln!("Failed to attach to session: {}", e);
-                        } else {
-                            println!("Attached to session {}", id);
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.attach_session(&uid) {
+                                Ok(_) => println!("Attached to session: {}", id),
+                                Err(e) => eprintln!("Failed to attach to session: {}", e),
+                            }
                         }
-                    } else {
-                        eprintln!("Session not found: {}", id);
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
                 SessionCommands::Logs { id } => {
-                    // Try to parse as UUID first, if it fails, treat as session name
-                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
-                        // Try to find by UUID
-                        session_manager.get_session(&uid)
-                    } else {
-                        // Try to find by name
-                        let sessions = session_manager.list_sessions();
-                        sessions.into_iter()
-                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
-                    };
-
-                    if let Some(session) = session {
-                        match session_manager.get_session_logs(&session.id) {
-                            Ok(logs) => {
-                                println!("{}", logs);
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.get_session_logs(&uid) {
+                                Ok(logs) => {
+                                    println!("Logs for session {}:", id);
+                                    println!("{}", logs);
+                                }
+                                Err(e) => eprintln!("Failed to get logs for session: {}", e),
                             }
-                            Err(e) => eprintln!("Failed to get logs for session: {}", e),
                         }
-                    } else {
-                        eprintln!("Session not found: {}", id);
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
                 SessionCommands::Stop { id } => {
-                    // Try to parse as UUID first, if it fails, treat as session name
-                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
-                        // Try to find by UUID
-                        session_manager.get_session(&uid)
-                    } else {
-                        // Try to find by name
-                        let sessions = session_manager.list_sessions();
-                        sessions.into_iter()
-                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
-                    };
-
-                    if let Some(session) = session {
-                        if let Err(e) = session_manager.stop_session(&session.id) {
-                            eprintln!("Failed to stop session: {}", e);
-                        } else {
-                            println!("Stopped session {}", id);
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.stop_session(&uid) {
+                                Ok(_) => println!("Stopped session: {}", id),
+                                Err(e) => eprintln!("Failed to stop session: {}", e),
+                            }
                         }
-                    } else {
-                        eprintln!("Session not found: {}", id);
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
                 SessionCommands::Kill { id } => {
-                    // Kill is an alias for stop
-                    // Try to parse as UUID first, if it fails, treat as session name
-                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
-                        // Try to find by UUID
-                        session_manager.get_session(&uid)
-                    } else {
-                        // Try to find by name
-                        let sessions = session_manager.list_sessions();
-                        sessions.into_iter()
-                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
-                    };
-
-                    if let Some(session) = session {
-                        if let Err(e) = session_manager.kill_session(&session.id) {
-                            eprintln!("Failed to kill session: {}", e);
-                        } else {
-                            println!("Killed session {}", id);
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.kill_session(&uid) {
+                                Ok(_) => println!("Killed session: {}", id),
+                                Err(e) => eprintln!("Failed to kill session: {}", e),
+                            }
                         }
-                    } else {
-                        eprintln!("Session not found: {}", id);
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
                 SessionCommands::Rm { id } => {
-                    // Try to parse as UUID first, if it fails, treat as session name
-                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
-                        // Try to find by UUID
-                        session_manager.get_session(&uid)
-                    } else {
-                        // Try to find by name
-                        let sessions = session_manager.list_sessions();
-                        sessions.into_iter()
-                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
-                    };
-
-                    if let Some(session) = session {
-                        if let Err(e) = session_manager.remove_session(&session.id) {
-                            eprintln!("Failed to remove session: {}", e);
-                        } else {
-                            println!("Removed session {}", id);
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.remove_session(&uid) {
+                                Ok(_) => println!("Removed session: {}", id),
+                                Err(e) => eprintln!("Failed to remove session: {}", e),
+                            }
                         }
-                    } else {
-                        eprintln!("Session not found: {}", id);
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
                     }
                 }
-                SessionCommands::Respawn { id, all } => {
-                    if all {
-                        match session_manager.respawn_all_sessions() {
-                            Ok(count) => {
-                                println!("Respawned {} sessions", count);
-                            }
-                            Err(e) => {
-                                eprintln!("Failed to respawn sessions: {}", e);
-                            }
-                        }
-                    } else if let Some(session_id) = id {
-                        // Try to parse as UUID first, if it fails, treat as session name
-                        let session = if let Ok(uid) = Uuid::parse_str(&session_id) {
-                            // Try to find by UUID
-                            session_manager.get_session(&uid)
-                        } else {
-                            // Try to find by name
-                            let sessions = session_manager.list_sessions();
-                            sessions.into_iter()
-                                .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&session_id)))
-                        };
-
-                        if let Some(session) = session {
-                            if let Err(e) = session_manager.respawn_session(&session.id) {
-                                eprintln!("Failed to respawn session: {}", e);
-                            } else {
-                                println!("Respawned session {}", session_id);
-                            }
-                        } else {
-                            eprintln!("Session not found: {}", session_id);
-                        }
-                    } else {
-                        // If neither id nor all is specified, respawn all stopped sessions (default behavior)
-                        match session_manager.respawn_all_sessions() {
-                            Ok(count) => {
-                                println!("Respawned {} sessions", count);
-                            }
-                            Err(e) => {
-                                eprintln!("Failed to respawn sessions: {}", e);
+                SessionCommands::Respawn => {
+                    match session_manager.respawn_all_sessions() {
+                        Ok(count) => println!("Respawned {} sessions", count),
+                        Err(e) => eprintln!("Failed to respawn sessions: {}", e),
+                    }
+                }
+                SessionCommands::RespawnOne { id } => {
+                    match Uuid::parse_str(&id) {
+                        Ok(uid) => {
+                            match session_manager.respawn_session(&uid) {
+                                Ok(_) => println!("Respawned session: {}", id),
+                                Err(e) => eprintln!("Failed to respawn session: {}", e),
                             }
                         }
+                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    }
+                }
+                SessionCommands::Create { name } => {
+                    match session_manager.create_session(name, "default", None) {
+                        Ok(id) => println!("Created session: {}", id),
+                        Err(e) => eprintln!("Failed to create session: {}", e),
                     }
                 }
             }
