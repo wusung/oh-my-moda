@@ -7,9 +7,10 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.39s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.35s
 **git log (main..HEAD):**
-018a7f8 SA-202: Remove unused imports and function in sendmessage and tool_render
+086a78f SA-202: Remove unused imports and function in sendmessage and tool_render
+b1ba87c SA-202: Remove unused imports and function in sendmessage and tool_render
 **Changed files and reason:**
 - oh-my-moda/crates/oh-my-moda-agent/src/tool/sendmessage.rs: Removed unused imports (HashMap, IsolationMode, OnceLock) and unused as_any method
 - oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs: Removed unused OnceLock import and unused variables/mutable variables
