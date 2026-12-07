@@ -1,5 +1,5 @@
 **Task ID:** SA-204-swe-1158
-**失敗項目：** merge-guard.sh 檢查通過，但合併時發生衝突
+**失敗項目：** 合併時發生衝突
 **真實輸出：**
 - Auto-merging handoff/SA-204-swe-1158-merge-platform.md
 - CONFLICT (content): Merge conflict in handoff/SA-204-swe-1158-merge-platform.md
