@@ -26,7 +26,7 @@ pub struct BackgroundSession {
     pub created_at: std::time::SystemTime,
     /// Timestamp when session was last accessed
     pub last_accessed: std::time::SystemTime,
-    /// Whether the session is in teleport mode (used for --teleport flag)
+    /// Whether the session is in teleport mode
     pub teleport_mode: bool,
 }
 
