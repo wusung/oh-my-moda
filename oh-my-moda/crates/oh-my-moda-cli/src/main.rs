@@ -18,9 +18,9 @@ use std::sync::Arc;
 use serde_json;
 use std::io::{self, IsTerminal, Read, Write};
 use dirs;
-use oh_my_moda_agent::skills;
 use std::env;
-use std::path::PathBuf;
+use tracing;
+use tracing_subscriber;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -1499,6 +1499,17 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // Initialize tracing based on verbose flag
+    if args.verbose {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .init();
+    } else {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .init();
+    }
+
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -1788,7 +1799,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -1887,7 +1898,7 @@ async fn async_main(args: Args) {
                                     };
 
                                     // Write copied history to new session's history file
-                                    let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                    let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                     // Also create history recorder for original session to ensure history is written
                                     let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -1972,7 +1983,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -2191,7 +2202,7 @@ async fn async_main(args: Args) {
         },
         Some(Commands::Plugin(plugin_cmd)) => {
             // Handle /plugin command
-            let project = match args.project {
+            let _project = match args.project {
                 Some(p) => {
                     if p.is_empty() {
                         eprintln!("Error: --project must not be empty");
@@ -2249,7 +2260,7 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Handle version if specified
-                    let plugin_spec = if let Some(v) = version {
+                    let _plugin_spec = if let Some(v) = version {
                         format!("{}@{}", plugin, v)
                     } else {
                         plugin.clone()
@@ -2716,14 +2727,6 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Reuse the Init command implementation by creating Init variant and calling it
-                    // Clone the values so they can be moved into the Init variant
-                    let init_cmd = PluginCommands::Init {
-                        directory: directory.clone(),
-                        name: name.clone(),
-                        description: description.clone(),
-                        author: author.clone(),
-                    };
-
                     // Since we can't easily call the variant directly, we'll duplicate the core logic
                     // In a real implementation, we'd refactor this into a shared function
                     let target_dir = match &directory {
@@ -3461,7 +3464,7 @@ async fn async_main(args: Args) {
                     } else {
                         println!("Background sessions:");
                         for session in sessions {
-                            let worktree_display = session.worktree_path.as_ref()
+                            let _worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
                             println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
