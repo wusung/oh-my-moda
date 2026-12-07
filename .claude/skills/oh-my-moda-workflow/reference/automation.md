@@ -20,7 +20,7 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | （main 有未出版程式碼，或計畫有 Hotfix 行、或正式版後 rebase、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
+| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |

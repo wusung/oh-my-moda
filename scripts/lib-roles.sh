@@ -151,7 +151,15 @@ swe_task_ids() { # 新流程（2026-12-03 起）有 swe 交接單的 Task ID
     | grep -oP '^[A-Z]+-[0-9]+[a-z]?(?=-.*swe-(?:[0-9]+|ommd)$)' | sort -u; }
 backlog_status() { rg -oP "^\|\s*$1\s*\|(?:[^|]*\|){1,2}?\s*\K(Pending-Impact|Pending|In Progress|Deployed|Done|Redo|Verified)(?=\s*\|)" "$BACKLOG" | head -1; }
 last_code_commit() { git -C $ROOT log main -1 --format=%h --grep "$1" -- oh-my-moda/crates oh-my-moda/crates; }
-is_deployed() { local d l; d=$(jq -r .hash "$STAMP" 2>/dev/null); l=$(last_code_commit "$1")
+# 已部署：部署的是 rc（semver 對得上 v<semver> tag）→ 以該 tag 的合併清單判斷（任務在 main 上的批次合併全部在裡面＝最新修正已部署；
+#   release 分支上被 revert 的、計畫排除的、尚未 cherry-pick 的都不算）；
+#   非出版部署（手動、無 rc tag）或 main 上沒有該任務的批次合併 → 退回「最新程式碼 commit 是部署 commit 的祖先」
+is_deployed() { local d l sv r
+  d=$(jq -r .hash "$STAMP" 2>/dev/null); sv=$(jq -r '.semver // ""' "$STAMP" 2>/dev/null)
+  if [[ $sv =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$sv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$d^{commit}" 2>/dev/null)" ]; then
+    ( declare -F task_in_tag >/dev/null || . "$ROOT/scripts/lib-release.sh"; task_in_tag "$1" "v$sv" all ); r=$?   # 子 shell：不把 lib-release 的變數帶進呼叫端
+    [ "$r" = 2 ] || return "$r"; fi
+  l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
 # 驗收是否仍有效：main 上有驗收檔，且該任務最新的程式碼 commit 不比驗收檔新（Redo 修正後重新部署 → 舊驗收過期，需重驗）
 acc_stale() { local a c; a=$(git -C $ROOT log -1 --format=%ct main -- "docs/acceptance/$1.md" "$RS/docs/acceptance/$1.md" 2>/dev/null)

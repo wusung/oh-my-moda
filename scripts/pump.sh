@@ -7,8 +7,9 @@
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #  10c review：判定成立或批次結束 → 關 review tab（以開工紀錄的 pane 辨識）
-#   1 出版   ：main 的程式碼與最新 v* tag 不同（有未出版的任務），且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
-#              → 背景執行 release.sh（定版號→切 release 分支→build＋test→部署候選版 vX.Y.Z-rc.N；2026-12-07 起取代 integrate.sh，develop 退役）
+#   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
+#              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
+#              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
@@ -162,18 +163,20 @@ fi
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
   lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
-  # 多版號線（2026-12-07）：計畫檔有 Hotfix 行、正式版後要 rebase、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷
-  if ! git -C $ROOT diff --quiet "${lt:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
-     || plan_all Hotfix | grep -q . || [ -f "$RFLAGS/rebase" ] \
+  # tag 打在 release 分支上（不在 main），比較基準改用 main 上最新的切點：rc tag 與 main 的 merge-base 中最新者
+  lcut=$(release_cut); lcut=${lcut:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}
+  # 計畫檔有 Hotfix 行、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷（新的 rc 可能來自 cherry-pick 修正、排除或略過的變更）
+  if ! git -C $ROOT diff --quiet "$lcut" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
+     || plan_all Hotfix | grep -q . \
      || { [ -n "$lt" ] && [ "$(git -C $ROOT log -1 --format=%ct main -- docs/releases/next.md 2>/dev/null || echo 0)" -gt "$(git -C $ROOT for-each-ref --format='%(creatordate:unix)' "refs/tags/$lt")" ]; }; then
-    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "${lt:+$lt..}main" -- "$RS/crates" | head -1)
+    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "$lcut..main" -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
     # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
       case "$r" in "RELEASE WOULD-RUN"*)
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（$lt 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
       esac
     fi
   fi
