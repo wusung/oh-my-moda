@@ -1,2 +1,3 @@
 2026-12-07 22:31:00|SA-060-swe-ommd|工具使用問題|ommd agent 在 SA-060-swe-ommd worktree 但寫入 handoff 檔案到 worktree-internal handoff/ 目錄而非 repository root handoff/ 目錄，違反 AGENTS.md §4.1 B.7。檔案包括：SA-060-swe-ommd-modamodel-fix-merge-platform.md、SA-204-swe-ommd-multi-issue-defect.md、SA-204-swe-ommd-tool-error-defect.md、SA-204-swe-ommd-write-tool-error-defect.md|triage
 2026-12-07 22:33:00|SA-060-swe-ommd|閒置處理開始|agent idle ≥10 minutes，任務 SA-060 已完成，無新版本，將派發新試跑任務|session: task=SA-060-swe-ommd, bin=4026124; checking backlog for next task|triage
+2026-12-07 22:34:00|SA-205-swe-ommd|試跑重新派發|swe-ommd 試跑改派 SA-205（原 SA-060：任務完成，無新版本）|session 檔案顯示 task=SA-205-swe-ommd, cwd=SA-205 worktree; ommd pane (wD:pDM) 位於 SA-205-swe-ommd worktree 並顯示「讀取需求中」|triage
