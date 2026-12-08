@@ -21,6 +21,9 @@ f2012dc5 SA-206-swe-1197: Update merge platform with latest cargo check output a
 df33146d SA-206: Implement VS Code Insiders built-in editor mode with --vscode-insiders flag
 cc055b1f SA-206: Add placeholder implementation for VS Code Insiders built-in editor mode
 241f9839 SA-206: Add --vscode-insiders flag to Args struct
+**Changed files and reason:**
+- handoff/SA-206-verify-fail.md: updated to reflect new test failures (d018_per_key_echo_visible_before_enter, d018_echo_restored_after_session_exit)
+
 **Acceptance Criteria (from handoff/SA-206-swe-1197.md):**
 AC-107-01: 給定 `--vscode-insiders` 選項，使用系統應該能夠正確識別並啟用內建程式碼編輯功能
 AC-107-02: 給定一個程式碼檔案，使用內建編輯器應該能夠正確顯示程式碼內容
