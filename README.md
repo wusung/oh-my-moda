@@ -16,6 +16,13 @@ oh-my-moda（ommd）是連接數位發展部數位產業署（moda）AI 算力�
 
 開發階段。目前可用：`--print` 一次問答（BOOT-1 已驗收）、`--interactive` 互動對話、`--model`／`--list-models` 模型選擇。工具迴圈等更多功能開發中。
 
+## 開發方式：以 moda API 自舉
+
+本專案是 moda API 的自舉（bootstrapping）項目：ommd 由多個 AI agent 分工開發，除了主 agent 以外，其餘 agent 都透過 moda API 呼叫模型，也就是用 moda 平台開發 ommd 本身。
+
+- **主 agent**：Claude Opus 5.5。
+- **其他 agent**：由 moda API 提供的 NVIDIA-Nemotron-3-Super-120B-A12B 模型處理。
+
 ## 安裝
 
 尚未發布公開安裝包；從原始碼安裝見 [開發與建置指南](docs/development.md)。
