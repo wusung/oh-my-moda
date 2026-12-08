@@ -202,15 +202,24 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
   r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
+  # 最舊的待正式線已凍結但 rc.1 尚未成功 → 正式版依序停擺；狀態改變才記 log（不另推 triage：已有 RELEASE-fail 單）（審查 M2）
+  pf=$COORD/.pump/promote-frozen; mkdir -p "$COORD/.pump"
+  if [[ $r == "PROMOTE SKIP"*已凍結* ]]; then [ "$(cat "$pf" 2>/dev/null)" = "$r" ] || { log pump "正式版停擺：${r#PROMOTE SKIP }（較新的線要等它 rc.1 成功或 PM --abandon）"; printf '%s\n' "$r" > "$pf"; }
+  else rm -f "$pf"; fi
 fi
 
-# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未出 rc）出現 → 建規劃單推 PM；
+# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未切 release 分支）出現 → 建規劃單推 PM；
+#    上一版第一次切 rc（寫切點紀錄）就凍結，--lines 的 open= 隨即改為下一個 MINOR（不必等 rc.1 成功）；
 #    PM 在 Reply 寫 **規劃完成：** 前 release.sh 不為它切 rc.1。觸發事件：release／任務分支 refs、handoff 寫入（event-watch files）；備援：推進器 600 秒定時，推 PM 冷卻 1800 秒
-ov=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null | grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+')
+rl=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
+ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$rl")
 if [ -n "$ov" ] && ! plan_review_done "$ov"; then
   pf=$(plan_review_file "$ov")
   if [ ! -f "$pf" ]; then
     lf=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*-rc.*')
+    # 有凍結但 rc.1 尚未成功的線時，範本的 {{LASTRC}} 改填它（審查 L4）
+    fz=$(grep -oP '^LINE \K\S+(?= mainline .*\brc1=pending\b)' <<<"$rl" | tail -1)
+    [ -n "$fz" ] && lf="凍結線 v$fz（切點 $(grep -oP "^LINE ${fz//./\\.} mainline .*\bcut=\K[0-9a-f]+" <<<"$rl")，rc.1 尚未成功；最新 rc tag ${lf:-無}）"
     sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
       && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
   fi

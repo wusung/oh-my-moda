@@ -2,8 +2,8 @@
 **From:** coordinator
 **To:** pm（wD:pW）
 **Background:** 多版號線並行（使用者：「併行做 0.1.5」「本來就可以多版本出版的作法」「還要考慮 hotfix 。舊版，用戶手上的版本的」）。規則正本：/home/ubuntu/Workspace/oh-my-moda/skill reference/release.md 原 Git Worktree §6。
-- 可同時有多條**待正式線**（已出 rc）＋一條**開放線**（新任務）＋多條 **hotfix 線**。新功能版號升 **MINOR**（0.1.4 之後是 0.2.0），hotfix 升 **PATCH**（0.2.0 → 0.2.1）。
-- release 分支每個版號只在 rc.1 從 main 切一次；之後的 rc＝最新 rc＋revert（計畫排除、main 已 revert）＋cherry-pick 屬於該線的修正。版號出 rc 即凍結，之後的新任務自動進下一條開放線，PM 不必為此加排除。正式版依序打（最舊的線先），其他線不重切。
+- 可同時有多條**待正式線**（已切 rc：有切點紀錄或 rc tag，rc.1 尚未成功也算）＋一條**開放線**（尚未切 rc 的新任務）＋多條 **hotfix 線**。新功能版號升 **MINOR**（0.1.4 之後是 0.2.0），hotfix 升 **PATCH**（0.2.0 → 0.2.1）。
+- release 分支每個版號只在第一次切 rc 時從 main 切一次（寫切點紀錄）；之後的 rc（含 rc.1 失敗後的重試）＝本線基底（最新 rc；沒有 rc 時＝切點）＋revert（計畫排除、main 已 revert、不屬本線）＋cherry-pick 屬於該線的修正。版號第一次切 rc 即凍結（不論 rc.1 成不成功；使用者 2026-12-08），之後的新任務自動進下一條開放線，PM 不必為此加排除。正式版依序打（最舊的線先），其他線不重切。
 - **release.sh 只讀 main 上已 commit 的計畫**：一律用下列指令（會驗證並 commit）；計畫檔不得手改（edit-guard／path-typo-guard 會擋）。
 - 出版頻率由 lead 與 PM 決定：`/home/ubuntu/Workspace/oh-my-moda/docs/releases/cadence.md`（改完在檔尾記一行）。
 - 查各線與正式版條件：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-status.sh`（唯讀）；預覽下一個 rc 會 cherry-pick／revert 什麼：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release.sh --plan-picks [X.Y.Z]`（唯讀）。

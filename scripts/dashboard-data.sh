@@ -84,22 +84,28 @@ git -C $ROOT log --no-merges --format='%h%x09%cd%x09%s' --date=format:'%m-%d %H:
 if [ -n "$bo" ]; then rg -o '[A-Za-z0-9_-]+-merge-platform\.md' "$HANDOFF_DIR/$bo-platform.md" | sed 's/-merge-platform\.md$//' | sort -u \
   | jq -Rc --arg b "$bo" '{batch:$b, task:.}'; fi | emit batch_tasks
 # 9 版號（使用者 2026-12-07：「應該沒有 develop，而是要有多版號」「本來就可以多版本出版」「還要考慮 hotfix」）：
-#   每個版號一列——正式版／待正式（功能凍結）／hotfix／開放線；狀態與任務以 release.sh --lines 為準
+#   每個版號一列——正式版／待正式（功能凍結）／凍結但 rc.1 尚未成功（切點紀錄，使用者 2026-12-08：第一次切 rc 即凍結）／hotfix／開放線；
+#   狀態與任務以 release.sh --lines 為準
 dep=$(jq -r '.semver // ""' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
 lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
-{ for v in $(git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//' | sort -uV | tail -10); do
+{ for v in $( { git -C $ROOT tag -l 'v*' | sed -E 's/^v//; s/-rc\.[0-9]+$//'; cut_versions; } | sort -uV | tail -10); do
     rcs=$(git -C $ROOT tag -l "v$v-rc.*" | sort -V); last=$(tail -1 <<<"$rcs"); n=$(grep -c . <<<"$rcs")
     final=$(git -C $ROOT rev-parse -q --verify "refs/tags/v$v" >/dev/null && echo yes)
     hf=$(grep -qxF "$v" "$HOME/.local/state/oh-my-moda/release/hotfix-lines" 2>/dev/null && echo yes)   # hotfix 身分以出版帳本為準，不看分支
-    when=$(git -C $ROOT for-each-ref --format='%(creatordate:format:%m-%d %H:%M)' "refs/tags/$([ -n "$final" ] && echo "v$v" || echo "$last")")
+    when=""; [ -n "$final$last" ] && when=$(git -C $ROOT for-each-ref --format='%(creatordate:format:%m-%d %H:%M)' "refs/tags/$([ -n "$final" ] && echo "v$v" || echo "$last")")
+    [ -z "$when" ] && { ct=$(cut_record "$v" 2>/dev/null | awk '$1=="#" && $2=="time" {print $3; exit}'); [ -n "$ct" ] && when=$(date -d "$ct" '+%m-%d %H:%M' 2>/dev/null); }
     rep="$ROOT/docs/releases/$last.md"; tasks=$(grep -oP '^- 任務：\K.*' "$rep" 2>/dev/null); fx=$(grep -oP '^- 凍結排除：\K\S.*?(?=（|$)' "$rep" 2>/dev/null)
     ln=$(grep -P "^LINE ${v//./\\.} " <<<"$lines")
     [ -n "$ln" ] && { tasks=$(grep -oP 'tasks=\K\S*' <<<"$ln" | tr ',' ' '); fx=$(grep -oP 'deferred=\K\S*' <<<"$ln" | tr ',' ' '); }
-    if [ -n "$final" ]; then st="正式版${hf:+（hotfix）}"; elif [ -n "$hf" ]; then st="hotfix 候選版"; elif [ -n "$last" ]; then st="待正式（功能凍結）"; else st="—"; fi
+    rf=$( [ -z "$final" ] && ls -t "$HANDOFF_DIR"/RELEASE-fail-v$v-rc.*-triage.md 2>/dev/null | head -1); rst=""   # 未處理的出版失敗單（處理完會移到 archive）
+    [ -n "$rf" ] && rst="$(basename "$rf" -triage.md | sed 's/^RELEASE-fail-//') 出版失敗，交 triage"
+    if [ -n "$final" ]; then st="正式版${hf:+（hotfix）}"; elif [ -n "$hf" ]; then st="hotfix 候選版"; elif [ -n "$last" ]; then st="待正式（功能凍結）"
+    elif grep -qP "^LINE ${v//./\\.} mainline .*\brc1=pending\b" <<<"$lines"; then st="候選中（rc.1 尚未成功，已凍結）"
+    elif cut_record "$v" >/dev/null 2>&1; then st="已凍結（rc.1 尚未成功；已放棄或不在待正式線）"; else st="—"; fi
     slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"; [ -n "$slot" ] && [ -n "$final" ] && slot="主執行檔（正式版 v$v＝$dep 同一 commit）"
     [ -z "$slot" ] && [ -z "$final" ] && [ -f "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json" ] && slot="並行槽 $(jq -r '.semver' "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json")"
     jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$slot" \
-      --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
+      --arg t "${tasks:-}" --arg fx "${fx:-}" --arg rs "$rst" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx, rc_fail:$rs}'
   done | tac
   # 開放線（新功能進這一版，尚未出 rc）：一律列出（沒有任務也列），附下一版規劃狀態（推進器規則 1e）
   ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$lines")

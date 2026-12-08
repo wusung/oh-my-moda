@@ -36,14 +36,14 @@ flowchart LR
   RV -->|PASS／使用者 Merge：推進器背景 batch-done.sh| M[main]
   RV -->|FAIL 逐任務：verify-fail＋撤下批次| SWE2
   RV -->|使用者退回／清單無法採用| PMR[PM 裁決 PR-n-review-fail-pm.md]
-  M -->|release.sh：rc.1 切一次<br/>之後 revert＋cherry-pick 本線修正| RC[release/vX.Y.Z → rc.N 部署]
+  M -->|release.sh：第一次切 rc 即凍結（切點紀錄）<br/>之後 revert＋cherry-pick 本線修正| RC[release/vX.Y.Z → rc.N 部署]
   RC -->|FAIL| TR[triage]
   RC --> QA[qa 實測] --> PMJ[PM 判定 Done/Redo]
   RC --> RG[回歸 regress]
   PMJ & RG -->|每天 cadence 時間後| F[正式版 vX.Y.Z → push]
 ```
 
-多版號線並行：版號一出 rc 即凍結，release 分支只在 rc.1 從 main 切一次、之後的 rc 以最新 rc＋revert（計畫排除、main 已 revert）＋cherry-pick 屬於本線的修正（衝突走 `backport-register.sh`），新功能進下一條開放線（升 MINOR）；舊正式版走 hotfix（升 PATCH）；正式版依序打（[release.md](reference/release.md)）。
+多版號線並行：版號第一次切 rc（寫切點紀錄、建 release 分支）即凍結，不論 rc.1 成不成功（使用者 2026-12-08：有了 rc 表示該版不會再有新需求 commit，應建新的下一版號收 commits）；release 分支只從 main 切一次、之後的 rc（含重試 rc.1）以本線基底（最新 rc，沒有 rc 時＝切點）＋revert（計畫排除、main 已 revert）＋cherry-pick 屬於本線的修正（衝突走 `backport-register.sh`），新功能進下一條開放線（升 MINOR）；舊正式版走 hotfix（升 PATCH）；正式版依序打（[release.md](reference/release.md)）。
 
 狀態：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）。詳見 [reference/lifecycle.md](reference/lifecycle.md)。
 
