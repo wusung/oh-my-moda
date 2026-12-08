@@ -5,7 +5,7 @@
 #   A 沙盒（預設）：bash scripts/tests/release-golive-e2e.sh
 #        共用框架 scripts/tests/lib-e2e.sh：SRC=<repo 根> 可覆寫被測 scripts/ 來源（預設＝本腳本所在 repo 根，只讀）；
 #        E2E_KEEP=1 保留暫存目錄（路徑印到 stderr）。工作目錄 mktemp -d 於 ${RUNNER_TEMP:-${TMPDIR:-/tmp}} 下、結束時刪除；
-#        只用拋棄式 repo、假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）、假 cargo／herdr／rg（scripts/tests/fake-bin/）；
+#        只用拋棄式 repo、假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）、假 cargo／herdr／rg（scripts/tests/fake-bin/）；G5c 另用 lib-e2e.sh e2e_ci_on 的假 push-remote／ci-result／gh；
 #        被測腳本複製後把內含的 /home/ubuntu/Workspace/oh-my-moda 改指向假 repo。不寫 SRC、不寫真 HOME。
 #        SAFE：SRC 所在 repo（ZT-9* ref 數、含暫存目錄的 worktree 數、git status --porcelain 整份）、真 HOME 出版狀態、
 #        真 repo /home/ubuntu/Workspace/oh-my-moda 的 e2e 特有痕跡（存在時）前後比對。
@@ -340,6 +340,16 @@ chk "G5a hold 中 --lines：v0.2.0 仍是開放線"               eq "$(pump_ope
 rm -f "$(HOLD)"; rel
 chk "G5a 解除 hold：寫切點紀錄（source release.sh）並 PASS"  bash -c '[ "$1" = release.sh ] && grep -q "RELEASE PASS v0.2.0-rc.1" <<<"$2"' _ "$(cutfield 0.2.0 source)" "$OUT"
 
+echo "== G5c hold 中（CI 已設定）：release.sh／唯讀模式不推 release 分支、不等 CI；解除後出 rc 才推並以 CI 判定"
+fresh g5c; e2e_ci_on
+task ZT-901 swe-1 a.rs "A v1"
+mkdir -p "$(dirname "$(HOLD)")"; echo "e2e hold" > "$(HOLD)"
+rel; chk "G5c hold → RELEASE SKIP 出版暫停中"              out_has "RELEASE SKIP 出版暫停中"
+rel --dry-check; lines; rel --plan-picks; rel --promote; rel --promote-check
+chk "G5c hold 中：沒有推送、沒有呼叫 ci-result、沒有切點紀錄"  bash -c '[ ! -e "$1" ] && [ ! -e "$2" ] && [ ! -e "$3" ]' _ "$G/push.log" "$G/ci.log" "$(CUTF 0.2.0)"
+rm -f "$(HOLD)"; rel
+chk "G5c 解除 hold：推 release/v0.2.0、CI PASS 出 rc.1"   bash -c 'grep -q "RELEASE PASS v0.2.0-rc.1" <<<"$1" && grep -q -- "--branch release/v0.2.0 --quiet" "$2" && grep -q "^- build／test：CI PASS（GitHub Actions run 4242" "$3"' _ "$OUT" "$G/push.log" "$(rep v0.2.0-rc.1)"
+
 echo "== G5b 上線演練（仿真實狀態）：v0.1.4 正式、release/v0.2.0 已切（無 rc、無紀錄）、計畫排除＋略過、hold 中、v0.3.0 未規劃"
 fresh g5b
 rm -f "$R"/handoff/RELEASE-PLAN-v0.[3-9].0-pm.md
@@ -383,6 +393,7 @@ OUT="略過的 ZT-904 合併在切點內：rc.1 y.rs=$(in_tree v0.2.0-rc.1 y.rs 
 chk "G5b 略過只影響 cherry-pick：切點內的 ZT-904 保留"      in_tree v0.2.0-rc.1 y.rs
 chk "G5b v0.3.0 未規劃 → 不切"                             nocut 0.3.0
 chk "G5b 主執行檔＝v0.2.0-rc.1（沒有更新且有 rc 的線）"    prim_is 0.2.0-rc.1
+chk "G5b 切點沒有含 release/v* 觸發的 ci.yml（同真實 release/v0.2.0）→ 不推分支、本機 cargo，報告寫明"  bash -c '! grep -q -- "--branch" "$1" 2>/dev/null && grep -q "CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 沒有 push 觸發 release/v\*" "$2"' _ "$E_LOG/push.log" "$(rep v0.2.0-rc.1)"
 m5b=$(md5sum < "$(CUTF 0.2.0)"); rel
 chk "G5b 重跑：切點紀錄只寫一次"                           eq "$(md5sum < "$(CUTF 0.2.0)")" "$m5b"
 dash

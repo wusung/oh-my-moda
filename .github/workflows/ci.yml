@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     # batch-*：platform 批次第一次合併後以 push-remote.sh --branch 推批次分支跑 CI（scripts/ci-result.sh 判定；skill reference/lifecycle.md §3.4）
-    branches: [main, 'batch-*']
+    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支跑 build／test（使用者 2026-12-08；skill reference/release.md）。
+    #   GitHub 以被推 commit 裡的本檔決定觸發：切點早於這兩行的線不會觸發，release.sh 會先檢查並改走本機 cargo
+    branches: [main, 'batch-*', 'release/v*', 'hotfix/v*']
   pull_request:
     branches: [main]
   workflow_dispatch:

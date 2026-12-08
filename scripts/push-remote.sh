@@ -5,7 +5,9 @@
 #   - --branch batch-<id> [--quiet]：批次分支（開 PR 用，pr-merge.sh 呼叫，2026-12-07；platform 批次第一次合併後以 --quiet 推一次跑 CI，skill reference/lifecycle.md §3.4，2026-12-08）。
 #     遠端批次分支不是本機分支的祖先（批次重建後）→ 先以 gh api DELETE 刪遠端 refs/heads/batch-<id> 再一般推送（不 force；2026-12-08 使用者裁決）。
 #     --quiet 失敗只回報不 prompt triage（gitleaks 發現仍通知）。
-#   - 一般模式只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；batch 分支只經 --branch 推；release／任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
+#   - --branch release/v<X.Y.Z>｜hotfix/v<X.Y.Z> [--quiet]：出版分支（release.sh 出 rc 時推上 GitHub 跑 CI，使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」）。
+#     規則同 batch-*：出版失敗重設分支（或 hotfix 每個 rc 重建）後遠端不是本機祖先 → 先刪遠端再一般推送，不 force。
+#   - 一般模式只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；batch／release／hotfix 分支只經 --branch 推；任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。
 # 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>
@@ -21,21 +23,23 @@ fail() { log push "FAIL $1"
   echo "PUSH FAIL $1"; exit 1; }
 # --branch batch-<id>：批次分支推上 GitHub 開 PR（使用者 2026-12-07：「這一段進 main 改用發 gh PR 送 merge」；pr-merge.sh 呼叫）或跑 CI（platform 批次步驟 3，2026-12-08）
 if [ "${1:-}" = --branch ]; then
-  br=${2:-}; WHAT="push 批次分支 ${br:-?} 到 GitHub"; [ "${3:-}" = --quiet ] && QUIET=1
-  [[ $br =~ ^batch-[0-9]{8}-[0-9]{4}$ ]] || fail "--branch 只接受 batch-<YYYYMMDD-HHMM>：${br:-（空）}"
+  br=${2:-}; BK=批次; [[ $br =~ ^(release|hotfix)/v[0-9]+\.[0-9]+\.[0-9]+$ ]] && BK=出版   # 出版分支：release.sh 出 rc 時推（跑 CI）
+  WHAT="push ${BK}分支 ${br:-?} 到 GitHub"; [ "${3:-}" = --quiet ] && QUIET=1
+  [[ $br =~ ^batch-[0-9]{8}-[0-9]{4}$ || $br =~ ^(release|hotfix)/v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+    || fail "--branch 只接受 batch-<YYYYMMDD-HHMM>、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：${br:-（空）}"
   git rev-parse -q --verify "refs/heads/$br" >/dev/null || fail "沒有分支 $br"
   command -v gitleaks >/dev/null || fail "沒有安裝 gitleaks，不推"
   rep=$COORD/.push-gitleaks.json
   gitleaks git --log-opts="$br --not --remotes=origin" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1 \
     || fail "gitleaks 在 $br 發現疑似憑證：$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-300)" alert
-  # 遠端批次分支存在且不是本機分支的祖先（批次重建後）→ 先刪遠端再一般推送；仍不 force（使用者 2026-12-08 裁決 P2 方案 b）。
-  #   只刪 refs/heads/batch-<id>（上面已驗分支名）；刪除沿用 pr-merge.sh／batch-abandon.sh 的 gh api DELETE 寫法
+  # 遠端分支存在且不是本機分支的祖先（批次重建、出版失敗重設或 hotfix 重建後）→ 先刪遠端再一般推送；仍不 force（使用者 2026-12-08 裁決 P2 方案 b）。
+  #   只刪 refs/heads/<上面已驗格式的分支名>；刪除沿用 pr-merge.sh／batch-abandon.sh 的 gh api DELETE 寫法
   rh=$(timeout 60 git ls-remote origin "refs/heads/$br" 2>/dev/null | cut -f1)
   if [ -n "$rh" ] && ! git merge-base --is-ancestor "$rh" "refs/heads/$br" 2>/dev/null; then
     repo=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) && [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] \
       || fail "遠端 $br（${rh:0:7}）不是本機分支的祖先，需先刪除，但取不到 repo 名稱（gh 未登入？）"
-    gh api -X DELETE "repos/$repo/git/refs/heads/$br" >/dev/null 2>&1 || fail "刪除遠端舊批次分支 $br（${rh:0:7}）失敗"
-    log push "分支 $br 遠端 ${rh:0:7} 不是本機 $(git rev-parse --short "$br") 的祖先（批次重建），已刪除遠端後重推"
+    gh api -X DELETE "repos/$repo/git/refs/heads/$br" >/dev/null 2>&1 || fail "刪除遠端舊${BK}分支 $br（${rh:0:7}）失敗"
+    log push "分支 $br 遠端 ${rh:0:7} 不是本機 $(git rev-parse --short "$br") 的祖先（${BK}分支重建／重設），已刪除遠端後重推"
   fi
   out=$(timeout 180 git push origin "refs/heads/$br:refs/heads/$br" 2>&1) || fail "git push $br：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
   log push "OK 分支 $br $(git rev-parse --short "$br")"; echo "PUSH OK 分支 $br"; exit 0
