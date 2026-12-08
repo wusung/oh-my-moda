@@ -30,7 +30,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 c5d6e2d0] SA-010: Fix merge-guard violations by removing erroneous .rs files outside crates/ and fix unclosed delimiter in bash.rs
+3. **commit 資訦:** [SA-010-swe-1081 77a13f53] SA-010: Fix missing brace in tool_render.rs and fix bash.rs description
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
