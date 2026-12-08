@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # PreToolUse(Edit|Write|MultiEdit) hook。只在 moda 工作階段生效。
 # 1 禁止改主 working tree 的程式碼（oh-my-moda/crates、Cargo.*）：swe 必須在自己的 worktree 改。
 #   起因：2026-12-05 swe-1047、swe-1048 的 cwd 在主 tree，用相對路徑 crates/... 同時改主 tree 的 session.rs，
@@ -8,6 +8,7 @@
 # 1b changelog 只准 PM 在 changelog-* worktree 改（2026-12-06），改完 ff 合入 main。
 # 1c review 單 handoff/PR-<n>-review.md 只由 review tab（OMMD_AGENT_ROLE=review）寫、且限開工紀錄的 PR；review tab 不能寫其他檔案。
 set -u
+. "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "edit-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }   # 固定 PATH／jq（2026-12-08 審查 H4）
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
