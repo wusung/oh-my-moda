@@ -1,0 +1,59 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  # 自架 runner 健康檢查：列出主機、架構、工具鏈
+  runner-check:
+    # fork 來的 PR 不上 self-hosted runner（public repo 安全）
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, rust]
+    timeout-minutes: 10
+    steps:
+      - name: runner info
+        run: |
+          echo "runner=$RUNNER_NAME host=$(hostname) arch=$(uname -m) cpus=$(nproc)"
+          free -g | awk '/Mem/{print "mem="$2"G"}'
+          df -h "$GITHUB_WORKSPACE" | tail -1
+          . "$HOME/.cargo/env" 2>/dev/null || true
+          cargo --version && rustc --version
+
+  build-test:
+    needs: runner-check
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, linux, rust]
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: toolchain
+        run: |
+          . "$HOME/.cargo/env" 2>/dev/null || true
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          rustup show active-toolchain || rustup toolchain install stable --profile minimal
+      - name: cargo build
+        run: cargo build --workspace
+      - name: cargo test
+        run: cargo test --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log"; exit "${PIPESTATUS[0]}"
+      - name: failed tests
+        if: failure()
+        run: grep -E '^test .* FAILED$|^failures:$' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true
