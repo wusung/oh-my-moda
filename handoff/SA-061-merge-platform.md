@@ -6,17 +6,17 @@
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
+  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
-6c9846dd SA-061: Update merge platform file after cargo check
-31735bdb SA-061: Update merge platform file after cargo check
-aedca289 SA-061: Update merge platform file after cargo check
-8a35bf63 SA-061: Fix merge conflicts and update merge platform file
-4626e4b2 SA-061: Update merge platform file with correct cargo check output and git log
-8ed46656 SA-061: Fix now_unix function call in fork_session
-66769443 SA-061: Implement --fork-session flag with --resume/--continue support
-0cf794aa SA-061: Fix merge platform file with correct branch and worktree
+c35cd15b SA-061: Fix merge conflicts and update merge platform file after rebasing onto main
+cff7980b SA-061: Update merge platform file after cargo check
+a06645b0 SA-061: Update merge platform file after cargo check
+bcd7662d SA-061: Update merge platform file after cargo check
+df63ec39 SA-061: Fix merge conflicts and update merge platform file
+bfc6e4c9 SA-061: Update merge platform file with correct cargo check output and git log
+7fdec9b1 SA-061: Fix now_unix function call in fork_session
+75c5aa99 SA-061: Implement --fork-session flag with --resume/--continue support
+8882e83e SA-061: Fix merge platform file with correct branch and worktree
 **本次修正與原因:**
 - 解決 SA-061 分支在合併過程中的衝突，特別是 crates/oh-my-moda-cli/src/main.rs 中的多處合併衝突。
 - 原因是平台批次驗證失敗，需要手動解決衝突並確保程式碼能正確編譯。
