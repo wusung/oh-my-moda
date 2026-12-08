@@ -70,7 +70,7 @@ OMMD_HOOK_JQ=$(command -v jq)
 set_tabs() { printf '%s\n' "$@" | jq -Rn '{result:{tabs:[inputs|split("=")|{tab_id:.[0],label:.[1],workspace_id:"wD"}]}}' > "$T/herdr/tabs.json"; }
 DEFTABS=(wD:t1=lead wD:t2=pm wD:t5=swe-5 wD:t9=swe-ommd)
 set_tabs "${DEFTABS[@]}"
-jq -n '{result:{panes:[{pane_id:"wD:p90",tab_id:"wD:t9"},{pane_id:"wD:p91",tab_id:"wD:t9"},{pane_id:"wD:p50",tab_id:"wD:t5"}]}}' > "$T/herdr/panes.json"
+jq -n '{result:{panes:[{pane_id:"wD:p90",tab_id:"wD:t9"},{pane_id:"wD:p91",tab_id:"wD:t9"},{pane_id:"wD:p50",tab_id:"wD:t5"},{pane_id:"wD:p77",tab_id:"wD:t7"}]}}' > "$T/herdr/panes.json"
 
 # 假 repo：主 tree＋一個 swe worktree（ZT-901-swe-5，有未 commit 改動 → swe_facts 階段 dev）
 g() { git -C "$R" "$@"; }
@@ -373,7 +373,27 @@ expect allow "未設 HERDR_PANE_ID 時不做 self 判斷" $HP "$(bj 'herdr agent
 expect deny "開 swe tab 非數字命名" $HP "$(bj "herdr tab create --workspace wD --label swe-foo --cwd $WT")" $ME
 expect allow "開 swe-ommd tab（命名例外）" $HP "$(bj 'herdr tab create --workspace wD --label swe-ommd')" $ME
 expect allow "開 swe-<數字> tab 且未達上限（swe=1）" $HP "$(bj 'herdr tab create --workspace wD --label swe-7')" $ME
-expect allow "開非 swe tab（lead）" $HP "$(bj 'herdr tab create --workspace wD --label review-3')" $ME
+expect allow "開常駐角色 tab（review）" $HP "$(bj 'herdr tab create --workspace wD --label review')" $ME
+# tab 命名（2026-12-09：FIX-LOOP-TEST-FAILURES-001 tab 跑 swe 未被擋）
+expect deny "tab create 非規定 label（FIX-LOOP-TEST-FAILURES-001）" $HP "$(bj 'herdr tab create --workspace wD --label FIX-LOOP-TEST-FAILURES-001 --cwd /tmp')" $ME
+why "理由寫明命名規則" "swe-<數字>"
+expect deny "tab create 非規定 label（review-3）" $HP "$(bj 'herdr tab create --workspace wD --label review-3')" $ME
+expect deny "tab create 沒有 --label" $HP "$(bj 'herdr tab create --workspace wD --cwd /tmp')" $ME
+expect deny "tab create 前有其他指令（cd x && herdr tab create）" $HP "$(bj 'cd /tmp && herdr  tab create --workspace wD --label=fix-1')" $ME
+expect allow "tab create 常駐角色 platform" $HP "$(bj 'herdr tab create --workspace wD --label platform')" $ME
+expect deny "tab rename 成非規定 label" $HP "$(bj 'herdr tab rename wD:t5 FIX-1')" $ME
+expect deny "tab rename 成非數字 swe（swe-fix）" $HP "$(bj 'herdr tab rename wD:t5 swe-fix')" $ME
+expect allow "tab rename 成 swe-<數字>（未達上限）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
+expect deny "workspace create" $HP "$(bj 'herdr workspace create --label tmp --cwd /tmp')" $ME
+set_tabs "${DEFTABS[@]}" wD:t7=FIX-LOOP-TEST-FAILURES-001
+expect deny "pane run moda 在非規定命名的 tab" $HP "$(bj 'herdr pane run wD:p77 moda')" $ME
+expect deny "pane send-text 啟動 claude 在非規定命名的 tab" $HP "$(bj 'herdr pane send-text wD:p77 "claude\n"')" $ME
+expect deny "agent start 到非規定命名的 tab" $HP "$(bj 'herdr agent start swe-x --kind claude --pane wD:p77')" $ME
+expect deny "pane run moda 到查不到的 pane" $HP "$(bj 'herdr pane run wD:p404 moda')" $ME
+expect allow "pane run 非 agent 指令（ls）在非規定命名的 tab" $HP "$(bj 'herdr pane run wD:p77 "ls -la"')" $ME
+expect allow "pane run moda 在 swe-5" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
+expect allow "agent start 到 swe-5" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME
+set_tabs "${DEFTABS[@]}"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-x wD:t9=swe-ommd
 expect deny "swe 已達上限 3（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
 why "理由列出名額" "3/3"
@@ -647,6 +667,20 @@ expect deny "Bash touch pr-approved" $GH "$(bj 'touch ~/.local/state/oh-my-moda/
 expect deny "Bash 重導向寫 pr-approved" $GH "$(bj 'echo ok > $HOME/.local/state/oh-my-moda/pr-approved/PR-1' "$W")"
 expect deny "Bash mkdir pr-approved" $GH "$(bj 'mkdir -p ~/.local/state/oh-my-moda/pr-approved' "$W")"
 expect allow "Bash 列出 pr-approved（唯讀）" $GH "$(bj 'ls ~/.local/state/oh-my-moda/pr-approved/' "$W")"
+
+# ── PATH 固定（N5 變異存活後補強）：PATH 最前面放假 jq（永遠輸出 {}）、假 git（永遠 exit 0 無輸出）、假 rg（永遠 exit 1）──
+# 5 支 PreToolUse hook 都必須照常判定且「擋下理由正確」（只斷言 deny 不夠：hook 崩潰也會 fail-closed 成 deny）
+mkdir -p "$T/evil2"; printf '#!/bin/sh\necho "{}"\n' > "$T/evil2/jq"; printf '#!/bin/sh\nexit 0\n' > "$T/evil2/git"; printf '#!/bin/sh\nexit 1\n' > "$T/evil2/rg"; chmod +x "$T/evil2"/*
+EVIL=(PATH="$T/evil2:$PATH" OMMD_HOOK_JQ=)
+if [ -x /usr/bin/jq ] && [ -x /usr/bin/git ]; then
+  expect deny "PATH 前置假 jq／git／rg：git-guard 照擋 git stash" $GH "$(bj 'git stash' "$W")" "${EVIL[@]}"; why "git-guard 理由正確（非崩潰）" "git stash"
+  expect deny "PATH 前置假 jq／git／rg：git-guard 照擋主 tree commit 未指定檔案" $GH "$(bj 'git commit -m x' "$R")" "${EVIL[@]}"; why "git-guard 依真 git 判斷主 tree" "必須指定自己的檔案"
+  expect deny "PATH 前置假 jq／git／rg：ommd-run-guard 照擋無 timeout" $OR "$(bj 'ommd -p x | head')" "${EVIL[@]}"; why "ommd-run-guard 理由正確" "timeout"
+  expect deny "PATH 前置假 jq／git／rg：edit-guard 照擋主 tree 程式碼" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" "${EVIL[@]}"; why "edit-guard 理由正確" "主 working tree"
+  expect deny "PATH 前置假 jq／git／rg：herdr-prompt-guard 照擋未完工 swe tab（真 git 看得到未 commit 改動）" $HP "$(bj 'herdr tab close wD:t5')" $ME "${EVIL[@]}"; why "herdr-prompt-guard 理由正確" "ZT-901"
+  expect deny "PATH 前置假 jq／git／rg：path-typo-guard 照擋拼錯目錄" $PT "$(wj Write "$T/oh-my-odda/x.md")" "${EVIL[@]}"; why "path-typo-guard 理由正確" "oh-my-odda"
+  expect allow "PATH 前置假 jq／git／rg：一般指令仍放行（對照）" $GH "$(bj 'ls' "$W")" "${EVIL[@]}"
+else pass "（略過：本機沒有 /usr/bin/jq 或 /usr/bin/git）"; fi
 
 # ════════════════════════════════════════════════════════════════════════
 sec "hook 崩潰 fail-closed"

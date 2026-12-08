@@ -11,7 +11,7 @@ in=$(cat)
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
 jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "herdr-prompt-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
-[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* || "$cmd" == *"herdr tab create"* || "$cmd" == *"herdr pane "* || "$cmd" == *"herdr agent start"* ]] || exit 0
+[[ "$cmd" == *herdr* ]] || exit 0
 
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1 | ${cmd:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
@@ -19,16 +19,46 @@ deny() {
   exit 0
 }
 
-# -1. 開 swe tab：label 必須是 swe-<數字>（lead 用 next_n 取號；swe-ommd 例外），且 swe 數未達上限 CAP（使用者 2026-12-08：上限 3、非數字命名也算）。
-if [[ "$cmd" == *"herdr tab create"* ]]; then
-  for lb in $(grep -oP -- "herdr tab create[^;&|]*--label[ =]+[\"']?\K[^\s\"';&|]+" <<<"$cmd"); do
-    [[ "$lb" == swe-* ]] || continue; [ "$lb" = swe-ommd ] && continue
-    [[ "$lb" =~ ^swe-[0-9]+$ ]] || deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$lb 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
-    . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
-    n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
-  done
-  exit 0
-fi
+# -1. tab 命名（使用者 2026-12-08；2026-12-09 補：FIX-LOOP-TEST-FAILURES-001 tab 跑 swe 未被擋）：
+#     moda agent 建立（tab create）或改名（tab rename）tab 時，label 只能是 swe-<數字>、swe-ommd 或常駐角色（lib-roles.sh RESIDENT 與 platform、review、watchdog）；
+#     不得 workspace create（另開 workspace 不受 swe 名額管控）；在 tab 內以 pane run／send-text 啟動 moda／claude／codex／ommd，或 agent start，該 tab 的 label 也須符合。
+#     swe-<數字> 另受上限 CAP（非數字命名也算、swe-ommd 不算）。依 lib-hook.sh 詞法逐個簡單指令判斷。
+. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
+TABOK=" ${!RESIDENT[*]} platform review watchdog swe-ommd "
+tab_ok() { [[ $1 =~ ^swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
+TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、swe-ommd 或常駐角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入 swe 名額、推進器也無法核對事實。"
+tab_of_pane() { local t; t=$(command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg p "$1" '[.result.panes[]|select(.pane_id==$p)][0].tab_id // empty'); [ -n "$t" ] && command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$t" '[.result.tabs[]|select(.tab_id==$t)][0].label // empty'; }
+check_cap() { local n; n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"; }
+check_label() { # <label> <動作>
+  [ -n "$1" ] || deny tab-label "已攔截：herdr $2 沒有指定 --label。$TABMSG"
+  [[ $1 == swe-* && $1 != swe-ommd && ! $1 =~ ^swe-[0-9]+$ ]] && deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$1 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
+  tab_ok "$1" || deny tab-label "已攔截：herdr $2 的 label「$1」不符規定。$TABMSG"
+  [[ $1 =~ ^swe-[0-9]+$ ]] && check_cap
+  return 0
+}
+hook_lex "$cmd"
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; [ "${HW[HH]:-}" ] && [ "${HW[HH]##*/}" = herdr ] || continue
+  a=("${HW[@]:HH+1}"); s1=${a[0]:-}; s2=${a[1]:-}
+  case $s1:$s2 in
+    tab:create|workspace:create)
+      lb=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --label) lb=${a[j+1]:-} ;; --label=*) lb=${a[j]#--label=} ;; esac; done
+      [ "$s1" = workspace ] && deny workspace "已攔截：moda agent 不得另開 herdr workspace（所有角色都在 wD；另開 workspace 不受 swe 名額管控）。$TABMSG"
+      check_label "$lb" "tab create" ;;
+    tab:rename)
+      lb="${a[*]:3}"; check_label "$lb" "tab rename" ;;
+    pane:run|pane:send-text)
+      p=${a[2]:-}; rest=" ${a[*]:3} "
+      if [[ $rest =~ (^|[[:space:]\"\'/])(moda|claude|codex|ommd|omd)([[:space:]\"\']|\\n|$) ]]; then
+        lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：在 pane $p（tab「${lb:-查不到}」）啟動 agent，該 tab 的 label 不符規定。$TABMSG"
+      fi ;;
+    agent:start)
+      p=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --pane) p=${a[j+1]:-} ;; --pane=*) p=${a[j]#--pane=} ;; esac; done
+      lb=$(tab_of_pane "$p"); tab_ok "$lb" || deny tab-label "已攔截：agent start 到 pane ${p:-（未指定）}（tab「${lb:-查不到}」），該 tab 的 label 不符規定。$TABMSG" ;;
+  esac
+done
+if [[ "$cmd" == *"herdr tab create"* ]]; then exit 0; fi
 
 # 0. swe-ommd 的第一個 pane 只能跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑」；2026-12-07：「左邊固定要開 ommd 相關的操作」）。
 #    起因 2026-12-07 06:30 監控 pane 因 ommd 回 HTTP 400，對左邊 pane 送 Ctrl+C 後輸入 moda 繞過。
