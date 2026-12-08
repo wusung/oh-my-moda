@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.98s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.26s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/INTEGRATE-a41b55d-swe-1081 log --oneline main..HEAD:**
 e257ff7 SA-010: REQ-010 Redo — 歷史注入/--continue/--resume 規格
 2514b71 INTEGRATE-a41b55d: update SA-010 session-resume requirements
