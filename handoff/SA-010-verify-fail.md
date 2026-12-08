@@ -6,3 +6,13 @@
 **建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
 
 **分類：** 實作缺陷
+
+## 重驗：批次 20261208-0835 合併（batch-merge.sh，2026-12-08 09:01:17）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/oh-my-moda/main.rs oh-my-moda/oh-my-moda/oh-my-moda-skills/src/lib.rs 
+
+> - crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/oh-my-moda/main.rs oh-my-moda/oh-my-moda/oh-my-moda-skills/src/lib.rs 
+> - crates/ 淨刪除 8738 行（新增 6254）：oh-my-moda/crates/oh-my-moda-cli/tests/resume.rs(-744) oh-my-moda/crates/oh-my-moda-cli/tests/boot3_hooks.rs(-702) oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs(-534) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-010-swe-1081 crates/ 外的 .rs 有改動（不會被編譯）：oh-my-moda/oh-my-moda/main.rs oh-my-moda/oh-my-moda/oh-my-moda-skills/src/lib.rs 
