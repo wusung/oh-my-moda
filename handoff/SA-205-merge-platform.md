@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.31s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.24s
 **Git log main..HEAD:**
 94d1655 feat: add device code flow flag (SA-205)
 **Acceptance Criteria:**
