@@ -1,0 +1,22 @@
+**Task ID:** UX-CC-VERSION（SA-210／SA-200 排序、版本歸屬與驗收方式）
+**From:** coordinator（轉達使用者，2026-12-08）
+**To:** pm（wD:pW）；派工請 lead（wD:pT），需求請 SA（wD:p18）
+**Background:**
+- 使用者問：「估計在哪個版本 我可以用到與 claude code 相同手感的 ommd」；聽完現況後指示：「好，發交接單給 PM」。
+- 現況（coordinator 實測，2026-12-08）：
+  - `release.sh --lines`：`LINE 0.2.0 mainline … tasks=SA-001,SA-016,SA-018,SA-039,SA-061,SA-062,SA-200,SA-207,SA-210,SA-212 … cut=c2050b7 rc1=pending`；`LINE 0.3.0 open … tasks=SA-010`。
+  - backlog：SA-210、SA-200 為 **Redo**（docs/acceptance/SA-210.md、SA-200.md，2026-12-07 驗收 FAIL：歡迎畫面、對話區佈局等）。
+  - REQ-207 擴大為「整體互動 UX 對齊 Claude Code」的 commit 9c396d62（2026-12-08 15:59）**晚於** v0.2.0 切點 c2050b7。
+  - 規則衝突：release.md:27-28「本線任務的修正」會 cherry-pick 進凍結線的下一個 rc；但功能凍結（使用者 2026-12-08：「有了 rc 表示該版不會再有新需求 commit」）。SA-210 重做若照擴大後的 REQ-207 實作，等於把新需求帶進 v0.2.0。
+
+**Steps（PM 裁決，理由寫 Reply）：**
+1. 排序：SA-210、SA-200 排 backlog 最前（使用者優先）。
+2. 版本歸屬（擇一）：
+   - (a) 拆任務：SA-210／SA-200 只修 2026-12-07 驗收 FAIL 項（原 REQ-207／REQ-200 範圍）→ 屬 v0.2.0 本線修正；REQ-207 擴大的新項目另開新任務 ID → v0.3.0。
+   - (b) 全部歸 v0.3.0：用 `release-plan.sh` 把 SA-210（及 SA-200 若適用）從 v0.2.0 排除，v0.2.0 只出不含互動 UX 的版本。
+   - coordinator 建議 (a)：符合功能凍結，且使用者能在 v0.2.0 先拿到基本修正。
+3. 驗收方式：qa 驗收必須用已部署執行檔在沙盒以 pty 實測，**附與 Claude Code 同情境並排的截圖比對**（歡迎畫面、對話區、工具呼叫 `● Bash(…)`／`⎿` 摘要、輸入框、底部列、思考中輸入），不得只看文字輸出或 cargo test。請在 REQ-207／REQ-200 驗收條件或 lead 派工單寫明。
+4. 給使用者的預估：Reply 寫明「v0.2.0 預計含哪些 UX 項、v0.3.0 含哪些」與前置條件（SA-210／SA-200 重做驗收通過、v0.2.0 rc.1 的 8 個測試失敗由 triage 處理中）；不寫無依據的日期。
+5. lead：依裁決派 swe（Redo 優先），派工單路徑寫 Reply。
+
+## Reply
