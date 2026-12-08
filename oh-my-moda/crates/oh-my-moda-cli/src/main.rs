@@ -18,9 +18,9 @@ use std::sync::Arc;
 use serde_json;
 use std::io::{self, IsTerminal, Read, Write};
 use dirs;
-use oh_my_moda_agent::skills;
 use std::env;
-use std::path::PathBuf;
+use tracing;
+use tracing_subscriber;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -81,32 +81,6 @@ fn display_welcome_screen() {
     );
 
     print!("{}", welcome);
-}
-
-/// Copy a directory recursively from `src` to `dst`.
-fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
-    let src = src.as_ref();
-    let dst = dst.as_ref();
-
-    // Create the destination directory if it doesn't exist
-    if !dst.exists() {
-        std::fs::create_dir_all(dst)?;
-    }
-
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-
-        if ty.is_dir() {
-            copy_dir(&src_path, &dst_path)?;
-        } else {
-            // Copy the file
-            std::fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
 }
 
 /// Attach a history recorder for `session` to `agent` (REQ-010 injection).
@@ -1503,6 +1477,19 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // Initialize tracing based on verbose flag
+    if args.verbose {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .init();
+        tracing::trace!("Verbose mode enabled");
+    } else {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .init();
+        tracing::trace!("Verbose mode disabled");
+    }
+
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -1815,7 +1802,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -1914,7 +1901,7 @@ async fn async_main(args: Args) {
                                     };
 
                                     // Write copied history to new session's history file
-                                    let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                    let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                     // Also create history recorder for original session to ensure history is written
                                     let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -1999,7 +1986,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -2218,7 +2205,7 @@ async fn async_main(args: Args) {
         },
         Some(Commands::Plugin(plugin_cmd)) => {
             // Handle /plugin command
-            let project = match args.project {
+            let _project = match args.project {
                 Some(p) => {
                     if p.is_empty() {
                         eprintln!("Error: --project must not be empty");
@@ -2276,7 +2263,7 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Handle version if specified
-                    let plugin_spec = if let Some(v) = version {
+                    let _plugin_spec = if let Some(v) = version {
                         format!("{}@{}", plugin, v)
                     } else {
                         plugin.clone()
@@ -2743,14 +2730,6 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Reuse the Init command implementation by creating Init variant and calling it
-                    // Clone the values so they can be moved into the Init variant
-                    let init_cmd = PluginCommands::Init {
-                        directory: directory.clone(),
-                        name: name.clone(),
-                        description: description.clone(),
-                        author: author.clone(),
-                    };
-
                     // Since we can't easily call the variant directly, we'll duplicate the core logic
                     // In a real implementation, we'd refactor this into a shared function
                     let target_dir = match &directory {
@@ -3488,7 +3467,7 @@ async fn async_main(args: Args) {
                     } else {
                         println!("Background sessions:");
                         for session in sessions {
-                            let worktree_display = session.worktree_path.as_ref()
+                            let _worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
                             println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
@@ -3896,7 +3875,7 @@ async fn async_main(args: Args) {
                 }
                 // Handle --replay-user-messages for non-interactive mode
                 let mut stdin_input = String::new();
-                let mut stdin_consumed = false;
+                let mut _stdin_consumed = false;
 
                 // If we have a prompt from args, we don't need to read stdin for the prompt text
                 let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
@@ -3905,13 +3884,13 @@ async fn async_main(args: Args) {
                     // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        stdin_consumed = true;
+                        _stdin_consumed = true;
                     }
                 } else if args.replay_user_messages {
                     // We only need to read stdin for replay (prompt comes from args)
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        stdin_consumed = true;
+                        _stdin_consumed = true;
                     }
                 }
 
