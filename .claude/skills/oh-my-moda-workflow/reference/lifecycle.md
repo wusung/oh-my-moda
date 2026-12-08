@@ -226,10 +226,12 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ## 7. Worktree 清理（`scripts/wt-cleanup.sh`）
 - 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。執行者 coordinator：先跑 dry-run（預設、唯讀）審查分類，再 `--apply`；**尚未接上 patrol 定期執行**。
 - 分類（依序判定，每個 worktree 一個）：
-  - **KEEP**（不得碰）：主 tree、`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-swe-ommd`（swe-ommd 試跑，roles.md）、`*-backport-v*`；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。
-  - **ACTIVE**（不動）：herdr pane 或任何行程的 cwd 在其中；有未提交改動或未追蹤檔（git status 失敗也算）；分支在進行中的批次（`handoff/BATCH-<id>-platform.md` 而 main 沒有 `docs/batches/<id>.md`，或 `batch-<id>` PR 仍開著）；分支未合入且有對應合併單（待批次，§3）；verify-fail 未結（比分支最新 commit 新、之後沒有重交合併單、main 沒有該任務更新的批次合併；單內寫了別的 worktree／分支時不算本 worktree）；最後修改 < 6 小時。
-  - **MERGED**：分支 HEAD 是 main 的祖先、乾淨、非 ACTIVE → `git worktree remove`（不加 --force）＋`git branch -d`。
+  - **SKIP**：名稱不是 `^[A-Za-z0-9._-]+$`（含 `|`、空白、換行等）→ 一律不處理，只列出。
+  - **KEEP**（不得碰）：`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-backport-v*`（backport-register.sh 登記、release.sh 合併）；HEAD 在 main 上但分支沒有自己的 commit 證據（剛派工尚未 commit）；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。`*-swe-ommd` 是每任務一個的試跑 worktree（roles.md），依一般規則分類。
+  - **ACTIVE**（不動）：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（`oh-my-moda/target`、cargo 產生的 `oh-my-moda/Cargo.lock` 除外；git status 失敗也算）；分支本身有開著的 PR；分支在進行中的批次（`handoff/BATCH-<id>-platform.md` 而 main 沒有 `docs/batches/<id>.md`，或 `batch-<id>` PR 仍開著）；分支未合入且合併單對應本 worktree（待批次，§3；`*-swe-ommd` 試跑合併單不算）；verify-fail 未結（比分支最新 commit 新、之後沒有重交合併單、main 沒有該任務更新的批次合併；單內寫了別的 worktree／分支時不算本 worktree）；派工／fix／redo 單 `handoff/<TaskID>-swe*.md` 指向本 worktree 或分支、比分支最新 commit 新且 backlog 該任務不是 Done；最後修改 < 6 小時。
+  - **MERGED**：分支 HEAD 是 main 的祖先、分支有自己的 commit 已進 main（branch reflog 有 commit 類紀錄，或 main 有 `Merge branch '<分支>'`）、乾淨、非 ACTIVE → `git worktree remove`（不加 --force）＋`git branch -d`。
   - **STALE**：未合入、乾淨、非 ACTIVE、最後修改 > 24 小時 → 只刪 `<worktree>/oh-my-moda/target`（保留原始碼與分支）。
-  - **ORPHAN**：`oh-my-moda-wt/` 下的目錄不在 `git worktree list`、或 git 標 prunable → 只列出；`--apply` 只做 `git worktree prune`，不明目錄交 coordinator 決定。
+  - **ORPHAN**：`oh-my-moda-wt/` 下的目錄不在 `git worktree list` → 只列出，交 coordinator 決定；git 標 prunable（目錄已不存在）且在 `oh-my-moda-wt/` 下 → `--apply` 以 `git worktree remove` 個別清登記（不用全域 `git worktree prune`）。
+- 判準與 lib-roles.sh 一致（`batch_open`、`mr_wt`、`backlog_status`）；不直接 source（lib-roles.sh 寫死 ROOT、source 時會在真 repo 建目錄，無法用拋棄式 repo 測試）。
 - 最後修改＝max（HEAD commit 時間、worktree reflog 最後一筆時間戳、`target/` 與 `.git` 以外檔案 mtime）；不用 reflog 檔 mtime（gc 會整批改寫）。
-- 安全：`--apply` 每個動作前重查 cwd 與未提交改動；herdr 或 gh 查詢失敗時拒絕 `--apply`；`target` 只接受嚴格的 `oh-my-moda-wt/<名稱>/oh-my-moda/target`（非符號連結、realpath 相同）。git-guard 不擋 `oh-my-moda-wt/` 一般 worktree 的 `worktree remove`，此腳本不需登記為腳本例外。
+- 安全：herdr 或 gh 查詢失敗時拒絕 `--apply`；每個動作前重新收集事實並重跑完整分類，類別變了或查詢失敗就 SKIP；有 SKIP 時最後一行 `WT-CLEANUP PARTIAL`、exit 1；`target` 只接受嚴格的 `oh-my-moda-wt/<名稱>/oh-my-moda/target`（非符號連結、realpath 相同）。git-guard 不擋 `oh-my-moda-wt/` 一般 worktree 的 `worktree remove`，此腳本不需登記為腳本例外。
