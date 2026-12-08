@@ -70,6 +70,14 @@ fn get_ommd_default_tools(
         Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
         Arc::new(BashTool::new()),
+        // File system tools
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(FsTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(WebFetchTool::new()),
     ]
 }
 
