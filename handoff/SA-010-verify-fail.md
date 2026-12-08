@@ -49,3 +49,81 @@ FAIL SA-010 merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：cr
 - 失敗：merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/agent.rs crates/oh-my-moda-agent/src/claude_md.rs crates/oh-my-moda-agent/src/cli_session_store.rs crates/oh-my-moda-agent/src/device_code_flow.rs crates/oh-my-moda-agent/src/history.rs crates/oh-my-moda-agent/src/lib.rs crates/oh-my-moda-agent/src/loop_.rs crates/oh-my-moda-agent/src/plugin.rs crates/oh-my-moda-agent/src/session.rs crates/oh-my-moda-agent/src/skills.rs crates/oh-my-moda-agent/src/subagent.rs crates/oh-my-moda-agent/src/tool/agent.rs crates/oh-my-moda-agent/src/tool/bash.rs crates/oh-my-moda-agent/src/tool/edit.rs crates/oh-my-moda-agent/src/tool/enter_plan_mode.rs crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs crates/oh-my-moda-agent/src/tool/fs.rs crates/oh-my-moda-agent/src/tool/glob.rs crates/oh-my-moda-agent/src/tool/grep.rs crates/oh-my-moda-agent/src/tool/mcp.rs crates/oh-my-moda-agent/src/tool/memory.rs crates/oh-my-moda-agent/src/tool/mod.rs crates/oh-my-moda-agent/src/tool/read.rs crates/oh-my-moda-agent/src/tool/sendmessage.rs crates/oh-my-moda-agent/src/tool/subagent.rs crates/oh-my-moda-agent/src/tool/webfetch.rs crates/oh-my-moda-agent/src/tool/write.rs crates/oh-my-moda-agent/src/tool_render.rs crates/oh-my-moda-cli/src/filter.rs crates/oh-my-moda-cli/src/ide.rs crates/oh-my-moda-cli/src/instance.rs crates/oh-my-moda-cli/src/lib.rs crates/oh-my-moda-cli/src/main.rs crates/oh-my-moda-cli/src/memory.rs crates/oh-my-moda-cli/src/remote_control.rs crates/oh-my-moda-cli/src/render.rs crates/oh-my-moda-cli/src/session.rs crates/oh-my-moda-cli/src/startup.rs crates/oh-my-moda-cli/src/validate.rs crates/oh-my-moda-cli/tests/boot3_hooks.rs crates/oh-my-moda-cli/tests/claudemd_injection.rs crates/oh-my-moda-cli/tests/d018_input_echo.rs crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs crates/oh-my-moda-cli/tests/permissions_noninteractive.rs crates/oh-my-moda-cli/tests/resume.rs crates/oh-my-moda-cli/tests/sa012_output_format.rs crates/oh-my-moda-cli/tests/sa184_ommd_naming.rs crates/oh-my-moda-config/src/env.rs crates/oh-my-moda-config/src/lib.rs crates/oh-my-moda-config/src/mcp.rs crates/oh-my-moda-config/src/model_policy.rs crates/oh-my-moda-config/src/permission.rs crates/oh-my-moda-config/src/permission_rules.rs crates/oh-my-moda-config/src/settings.rs crates/oh-my-moda-hooks/src/hook.rs crates/oh-my-moda-hooks/src/lib.rs crates/oh-my-moda-model/src/anthropic.rs crates/oh-my-moda-model/src/error.rs crates/oh-my-moda-model/src/lib.rs crates/oh-my-moda-model/src/moda.rs crates/oh-my-moda-model/src/traits.rs crates/oh-my-moda-skills/src/lib.rs crates/oh-my-moda-ui/src/input.rs crates/oh-my-moda-ui/src/lib.rs crates/oh-my-moda-ui/src/renderer.rs
 - crates/ 淨刪除 1865 行（新增 1477）：oh-my-moda/crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs(-629) oh-my-moda/crates/oh-my-moda-agent/src/agent.rs(-240) oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-203) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>"
 > GUARD FAIL SA-010-swe-1081 crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/agent.rs crates/oh-my-moda-agent/src/claude_md.rs crates/oh-my-moda-agent/src/cli_session_store.rs crates/oh-my-moda-agent/src/device_code_flow.rs crates/oh-my-moda-agent/src/history.rs crates/oh-my-moda-agent/src/lib.rs crates/oh-my-moda-agent/src/loop_.rs crates/oh-my-moda-agent/src/plugin.rs crates/oh-my-moda-agent/src/session.rs crates/oh-my-moda-agent/src/skills.rs crates/oh-my-moda-agent/src/subagent.rs crates/oh-my-moda-agent/src/tool/agent.rs crates/oh-my-moda-agent/src/tool/bash.rs crates/oh-my-moda-agent/src/tool/edit.rs crates/oh-my-moda-agent/src/tool/enter_plan_mode.rs crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs crates/oh-my-moda-agent/src/tool/fs.rs crates/oh-my-moda-agent/src/tool/glob.rs crates/oh-my-moda-agent/src/tool/grep.rs crates/oh-my-moda-agent/src/tool/mcp.rs crates/oh-my-moda-agent/src/tool/memory.rs crates/oh-my-moda-agent/src/tool/mod.rs crates/oh-my-moda-agent/src/tool/read.rs crates/oh-my-moda-agent/src/tool/sendmessage.rs crates/oh-my-moda-agent/src/tool/subagent.rs crates/oh-my-moda-agent/src/tool/webfetch.rs crates/oh-my-moda-agent/src/tool/write.rs crates/oh-my-moda-agent/src/tool_render.rs crates/oh-my-moda-cli/src/filter.rs crates/oh-my-moda-cli/src/ide.rs crates/oh-my-moda-cli/src/instance.rs crates/oh-my-moda-cli/src/lib.rs crates/oh-my-moda-cli/src/main.rs crates/oh-my-moda-cli/src/memory.rs crates/oh-my-moda-cli/src/remote_control.rs crates/oh-my-moda-cli/src/render.rs crates/oh-my-moda-cli/src/session.rs crates/oh-my-moda-cli/src/startup.rs crates/oh-my-moda-cli/src/validate.rs crates/oh-my-moda-cli/tests/boot3_hooks.rs crates/oh-my-moda-cli/tests/claudemd_injection.rs crates/oh-my-moda-cli/tests/d018_input_echo.rs crates/oh-my-moda-cli/tests/d023_interactive_tool_rendering.rs crates/oh-my-moda-cli/tests/permissions_noninteractive.rs crates/oh-my-moda-cli/tests/resume.rs crates/oh-my-moda-cli/tests/sa012_output_format.rs crates/oh-my-moda-cli/tests/sa184_ommd_naming.rs crates/oh-my-moda-config/src/env.rs crates/oh-my-moda-config/src/lib.rs crates/oh-my-moda-config/src/mcp.rs crates/oh-my-moda-config/src/model_policy.rs crates/oh-my-moda-config/src/permission.rs crates/oh-my-moda-config/src/permission_rules.rs crates/oh-my-moda-config/src/settings.rs crates/oh-my-moda-hooks/src/hook.rs crates/oh-my-moda-hooks/src/lib.rs crates/oh-my-moda-model/src/anthropic.rs crates/oh-my-moda-model/src/error.rs crates/oh-my-moda-model/src/lib.rs crates/oh-my-moda-model/src/moda.rs crates/oh-my-moda-model/src/traits.rs crates/oh-my-moda-skills/src/lib.rs crates/oh-my-moda-ui/src/input.rs crates/oh-my-moda-ui/src/lib.rs crates/oh-my-moda-ui/src/renderer.rs
+
+## 重驗：批次 20261209-0527 合併（batch-merge.sh，2026-12-09 05:29:00）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：合併衝突：handoff/BATCH-20261207-1854-stuck-triage.md handoff/BATCH-20261208-1107-triage.md handoff/BATCH-20261208-1921-test-fail-triage.md handoff/BATCH-20261208-1935-test-fail-triage.md handoff/BATCH-20261208-1944-test-fail-triage.md handoff/BATCH-20261208-2124-test-fail-triage.md handoff/DEVELOP-TEST-fail-06f53f5-lead.md handoff/MAIN-DIRECT-6c4b3bb-triage.md handoff/MAINTREE-UNCOMMITTED-1140-triage.md handoff/SA-010-merge-platform.md handoff/SA-010-verify-fail.md handoff/SA-062-verify-fail.md handoff/SA-200-merge-platform.md handoff/SA-200-verify-fail.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/docs/changelog.md 
+
+> Auto-merging handoff/BATCH-20261207-1854-stuck-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261207-1854-stuck-triage.md
+> Auto-merging handoff/BATCH-20261208-1107-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1107-triage.md
+> Auto-merging handoff/BATCH-20261208-1921-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1921-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1935-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1935-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1944-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1944-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-2124-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-2124-test-fail-triage.md
+> Auto-merging handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> CONFLICT (content): Merge conflict in handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> Auto-merging handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> Auto-merging handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> Auto-merging handoff/SA-010-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-merge-platform.md
+> Auto-merging handoff/SA-010-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-verify-fail.md
+> Auto-merging handoff/SA-062-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-verify-fail.md
+> Auto-merging handoff/SA-200-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
+> Auto-merging handoff/SA-200-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-verify-fail.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (modify/delete): oh-my-moda/docs/changelog.md deleted in HEAD and modified in SA-010-swe-1081.  Version SA-010-swe-1081 of oh-my-moda/docs/changelog.md left in tree.
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-0527 合併（batch-merge.sh，2026-12-09 05:29:00）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：合併衝突：handoff/BATCH-20261207-1854-stuck-triage.md handoff/BATCH-20261208-1107-triage.md handoff/BATCH-20261208-1921-test-fail-triage.md handoff/BATCH-20261208-1935-test-fail-triage.md handoff/BATCH-20261208-1944-test-fail-triage.md handoff/BATCH-20261208-2124-test-fail-triage.md handoff/DEVELOP-TEST-fail-06f53f5-lead.md handoff/MAIN-DIRECT-6c4b3bb-triage.md handoff/MAINTREE-UNCOMMITTED-1140-triage.md handoff/SA-010-merge-platform.md handoff/SA-010-verify-fail.md handoff/SA-062-verify-fail.md handoff/SA-200-merge-platform.md handoff/SA-200-verify-fail.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/docs/changelog.md
+
+> Auto-merging handoff/BATCH-20261207-1854-stuck-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261207-1854-stuck-triage.md
+> Auto-merging handoff/BATCH-20261208-1107-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1107-triage.md
+> Auto-merging handoff/BATCH-20261208-1921-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1921-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1935-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1935-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1944-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1944-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-2124-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-2124-test-fail-triage.md
+> Auto-merging handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> CONFLICT (content): Merge conflict in handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> Auto-merging handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> Auto-merging handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> Auto-merging handoff/SA-010-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-merge-platform.md
+> Auto-merging handoff/SA-010-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-verify-fail.md
+> Auto-merging handoff/SA-062-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-verify-fail.md
+> Auto-merging handoff/SA-200-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
+> Auto-merging handoff/SA-200-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-verify-fail.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (modify/delete): oh-my-moda/docs/changelog.md deleted in HEAD and modified in SA-010-swe-1081.  Version SA-010-swe-1081 of oh-my-moda/docs/changelog.md left in tree.
+> Automatic merge failed; fix conflicts and then commit the result.
