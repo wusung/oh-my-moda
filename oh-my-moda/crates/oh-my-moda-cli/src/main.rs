@@ -31,8 +31,10 @@ use tracing_appender;
 use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use dirs;
 use std::env;
-    let mut out: String = chars.by_ref().take(max).collect();
-    if chars.next().is_some() {
+
+fn truncate_chars(s: &str, max: usize) -> String {
+    let mut out: String = s.chars().take(max).collect();
+    if s.chars().count() > max {
         out.push_str("...");
     }
     out
@@ -2308,7 +2310,7 @@ async fn async_main(args: Args) {
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
     let subscriber_builder = tracing_subscriber::fmt()
-        .with_max_level(if args.verbose || debug_enabled {
+        .with_level(if args.verbose || debug_enabled {
             tracing::Level::TRACE
         } else {
             tracing::Level::INFO
@@ -5241,7 +5243,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             }
         }
     }
-}
 
 #[cfg(test)]
 mod tests {
