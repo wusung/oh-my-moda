@@ -48,3 +48,39 @@ FAIL SA-200-swe-1121 merge-guard：crates/ 淨刪除 2541 行（新增 136）：
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1107 合併（batch-merge.sh，2026-12-08 12:36:23）
+
+**分類：** 實作缺陷
+- 分支：SA-200-swe-1121
+- 失敗：合併衝突：handoff/SA-200-swe-1121-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs 
+
+> Auto-merging handoff/SA-200-swe-1121-merge-platform.md
+> CONFLICT (add/add): Merge conflict in handoff/SA-200-swe-1121-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup deleted in SA-200-swe-1121 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup left in tree.
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1107 合併（batch-merge.sh，2026-12-08 12:38:10）
+
+**分類：** 實作缺陷
+- 分支：SA-200-swe-1121
+- 失敗：合併衝突：handoff/SA-200-swe-1121-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs 
+
+> Auto-merging handoff/SA-200-swe-1121-merge-platform.md
+> CONFLICT (add/add): Merge conflict in handoff/SA-200-swe-1121-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup deleted in SA-200-swe-1121 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup left in tree.
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
