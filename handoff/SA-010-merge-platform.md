@@ -20,6 +20,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
    - 可測試化的驗收條件
 2. 更新日期至 2026-12-08 和版本至 ommd 0.1.4-rc.2
 3. 保持測試 UUID: b82d3fe1-994c-433f-b86a-5ccf5a83a413
+4. 刪除錯誤放置的 .rs 檔案（oh-my-moda/oh-my-moda/main.rs 和 oh-my-moda/oh-my-moda/oh-my-moda-skills/src/lib.rs）以符合 merge-guard 規範
 
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
@@ -38,6 +39,6 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 4. 若 FAIL：寫驗證失敗報告退回 swe-1081 修正
 
 ## 附註
-- 僅變更 1 個檔案：docs/requirements/sa/REQ-010-session-resume.md
-- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在
+- 變更包括：更新 1 個規格檔案並記錄刪除 2 個錯誤放置的 .rs 檔案
+- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在；刪除錯誤放置的 .rs 檔案以符合 merge-guard 規範（**大量刪除：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案，防止編譯干擾）
 - 已提交變更至分支 SA-010-swe-1081
