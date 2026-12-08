@@ -32,7 +32,7 @@ jobs:
   # 自架 runner 健康檢查。fork 來的 PR 不上 self-hosted runner（public repo 安全）：只在這裡擋，其他 job 都 needs 它
   runner-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 10
     steps:
       - name: runner info
@@ -46,7 +46,7 @@ jobs:
   build-test:
     needs: runner-check
     if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 90
     defaults:
       run:
@@ -56,10 +56,16 @@ jobs:
         with:
           persist-credentials: false
       - name: toolchain
+        env:
+          REF: ${{ github.ref }}
         run: |
           bash ../scripts/ci-rust-toolchain.sh
-          # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
-          echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV"
+          case "$REF" in
+            # 出版分支（release.sh 出 rc）不信任持久 target（批次任務可能留下狀態，審查 M1）：每次全新的 $RUNNER_TEMP/target
+            refs/heads/release/*|refs/heads/hotfix/*) echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV" ;;
+            # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
+            *) echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV" ;;
+          esac
       - name: cargo build
         id: build
         run: cargo build --workspace
@@ -84,7 +90,7 @@ jobs:
   scripts-e2e:
     needs: runner-check
     if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +167,7 @@ jobs:
   # 靜態檢查。阻擋：bash -n、shellcheck error、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning、cargo fmt
   lint:
     needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -249,7 +255,7 @@ jobs:
   # advisories（cargo audit、cargo deny check advisories）不阻擋、列出結果；licenses、bans 阻擋（設定 oh-my-moda/deny.toml）
   deps:
     needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4

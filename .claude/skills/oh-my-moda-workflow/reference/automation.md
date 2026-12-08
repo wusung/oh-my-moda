@@ -27,7 +27,7 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base、切點紀錄的 main commit 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序）。release.sh 執行期間持 `.release.lock`（含推 release 分支、等 CI：先等 run 出現 600 秒、累計 ≤ 2700 秒，逾時／ERROR 退回本機 cargo build／test ≤ 70 分），本規則以 `flock -n` 判定出版進行中、不另啟動也不中止；沒有任何逾時規則會中止 release.sh（規則 10 逾時只看 `ci-result.sh --sha batch-<id>`，release.sh 等 CI 用 commit hash，不互相干擾）。release.sh 等 CI 是時間有上限的 ci-result.sh 輪詢（GitHub 端無本機事件，同規則 10b） |
+| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base、切點紀錄的 main commit 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序）。release.sh 執行期間持 `.release.lock`（含推 release 分支、等 CI：總預算 ≤ 2700 秒從推送前起算＋每次 ci-result 外層緩衝 60 秒，先等 run 出現 600 秒；CI FAIL 以本機 cargo 複核，逾時／ERROR／STALE 退回本機 cargo build／test ≤ 70 分），本規則以 `flock -n` 判定出版進行中、不另啟動也不中止；沒有任何逾時規則會中止 release.sh（規則 10 逾時只看 `ci-result.sh --sha batch-<id>`，release.sh 等 CI 用 commit hash＋`--branch` 出版分支，不互相干擾）。release.sh 等 CI 是時間有上限的 ci-result.sh 輪詢（GitHub 端無本機事件，同規則 10b） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |

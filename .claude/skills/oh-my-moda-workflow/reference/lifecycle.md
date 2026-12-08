@@ -106,7 +106,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.4 合入 main 前擋下失敗（build／test／lint／scripts-e2e 以 GitHub CI 判定）
 - 決定：coordinator 2026-12-08；使用者裁決「採用提早推送」（批次合併後推 `batch-<id>` 跑 CI；重建後先刪遠端再推，2026-12-08 P2 方案 b）。PR 在測試**之後**才由 batch-done.sh 開，順序不能直接看 PR 的 CI；最小改動＝合併後先以 push-remote.sh 既有的 `--branch batch-<id>` 模式推批次分支（`.github/workflows/ci.yml` 的 push 觸發含 `batch-*`），不開 PR、不動 main，「PR 合併才進 main」不變。
 1. `batch-merge.sh <id> --empty` → `batch-merge.sh <id>` 合併。
-2. 每次合併或重建後推一次：`push-remote.sh --branch batch-<id> --quiet`（gitleaks 後推送；最後一行 `PUSH OK`；`--quiet` 失敗只回報不通知 triage，gitleaks 發現除外）。遠端批次分支不是本機分支的祖先（§3.5 重建後）時，腳本先以 `gh api DELETE` 刪遠端 `refs/heads/batch-<id>` 再一般推送，不 force（使用者 2026-12-08 裁決 P2 方案 b；只限 `batch-*`）。
+2. 每次合併或重建後推一次：`push-remote.sh --branch batch-<id> --quiet`（gitleaks 後推送；最後一行 `PUSH OK`；`--quiet` 失敗只回報不通知 triage，gitleaks 發現除外）。遠端批次分支不是本機分支的祖先（§3.5 重建後）時，腳本先以 `gh api DELETE` 刪遠端 `refs/heads/batch-<id>` 再一般推送，不 force（使用者 2026-12-08 裁決 P2 方案 b）。同一先刪再推規則只用於 `batch-*` 與 release.sh 推的 `release/v<X.Y.Z>`／`hotfix/v<X.Y.Z>`（使用者 2026-12-08 裁決「release／hotfix 分支先刪遠端再推」，release.md「候選版」第 3 點）；其他分支一律拒絕。
 3. `ci-result.sh --sha batch-<id> --baseline $(git merge-base main batch-<id>) --timeout 540 --download-bin ~/.cache/oh-my-moda/ci-bin/batch-<id>`（每次最多 9 分鐘，`CI PENDING` 就重跑，累計上限 120 分鐘）：
    - **基準**＝main 的 push run 中，headSha 是批次 merge-base 祖先（或本身）的最新一個；它還沒跑完就等，不退回更舊（cancelled／沒有 build-test 結果才往更舊找）。`BASEFAIL` 行＝**基準失敗**（不算本批任務）。
    - 失敗測試鍵＝`<測試執行檔>::<測試名>`（doctest `<crate>-doc::<名稱>`），跨 crate 同名測試不會互相抵銷。
