@@ -9,7 +9,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.86s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.50s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
 a3849ada SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
 d9f42492 SA-200: Remove incorrect no-progress detection that was causing test failures
