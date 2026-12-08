@@ -18,3 +18,6 @@
 4. Reply 區寫裁決、REQ 路徑、派工單路徑。
 
 ## Reply
+**裁決**：擴大為整體互動 UX 對齊 Claude Code（含啟動畫面、對話區、輸入框、底部列、建議清單、進度指示、權限對話框等）；SA 依此更新 REQ-207
+**REQ 路徑**：docs/requirements/sa/REQ-207-interactive-layout.md
+**派工單路徑**：lead 將依此裁決建立派工單交給 swe 實作（Redo 任務）
