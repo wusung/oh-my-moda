@@ -45,8 +45,12 @@ ig=$(rg '\[release\] (PASS|FAIL)' "$LOG" | tail -1)
 igv=$(sed -E 's/.*\[release\] ([A-Z]+).*/\1/' <<<"$ig"); igd=${ig:0:200}
 # FAIL 只在 main 的程式碼沒再變動時才算數（使用者 2026-12-06：「過期了就不應該出現了」）
 if [ "$igv" = FAIL ] && [ -n "$(find "$COORD" -maxdepth 1 -name .release-failed -newermt "$(git -C $ROOT log -1 --format=%cI main -- oh-my-moda/crates)" 2>/dev/null)" ]; then :; elif [ "$igv" = FAIL ]; then igv=過期; igd="上次出版失敗後 main 的程式碼已更新，等下一次出版（${ig:0:19}）"; fi
+# 已部署的 rc 若已在同一 commit 打了正式版，對外顯示正式版號（使用者 2026-12-08：「已經出版 0.1.4 了，這邊還顯示 rc」）
+dsv=$(jq -r '.semver // ""' $dep); dv=$([ -n "$dsv" ] && echo "v$dsv" || jq -r .hash $dep); dnote=""
+if [[ $dsv == *-rc.* ]] && fc=$(git -C $ROOT rev-parse -q --verify "refs/tags/v${dsv%-rc.*}^{commit}") && [ "$fc" = "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$dsv^{commit}")" ]; then
+  dnote="正式版（與 v$dsv 同一 commit）　"; dv="v${dsv%-rc.*}"; fi
 {
-  jq -nc --arg v "$(jq -r 'if (.semver // "") != "" then "v"+.semver else .hash end' $dep)" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "部署 "+.hash else "版號未啟用（此版不含 SEMVER 程式），部署 "+.hash end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:$d}'
+  jq -nc --arg v "$dv" --arg n "$dnote" --arg d "$(jq -r '"\(.time)　\(if (.semver // "") != "" then "部署 "+.hash else "版號未啟用（此版不含 SEMVER 程式），部署 "+.hash end)　任務 \(.tasks)"' $dep)" '{key:"已部署版本",value:$v,detail:($n+$d)}'
   jq -nc --arg v "$(git -C $ROOT log -1 --format=%h main)" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' main | cut -c1-120)" '{key:"main",value:$v,detail:$d}'
   jq -nc --arg v "${lt:-無}" --arg d "$(git -C $ROOT log -1 --format='%cd　%s' --date=format:'%m-%d %H:%M' "$lt" 2>/dev/null | cut -c1-120)" '{key:"上次出版",value:$v,detail:$d}'
   jq -nc --arg v "$ahead" --arg d "main 上 $lt 之後還沒出版的程式碼 commit；改到的 .rs 檔 $files 個" '{key:"待出版 commit",value:$v,detail:$d}'
@@ -92,7 +96,7 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
     ln=$(grep -P "^LINE ${v//./\\.} " <<<"$lines")
     [ -n "$ln" ] && { tasks=$(grep -oP 'tasks=\K\S*' <<<"$ln" | tr ',' ' '); fx=$(grep -oP 'deferred=\K\S*' <<<"$ln" | tr ',' ' '); }
     if [ -n "$final" ]; then st="正式版${hf:+（hotfix）}"; elif [ -n "$hf" ]; then st="hotfix 候選版"; elif [ -n "$last" ]; then st="待正式（功能凍結）"; else st="—"; fi
-    slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"
+    slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"; [ -n "$slot" ] && [ -n "$final" ] && slot="主執行檔（正式版 v$v＝$dep 同一 commit）"
     [ -z "$slot" ] && [ -z "$final" ] && [ -f "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json" ] && slot="並行槽 $(jq -r '.semver' "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json")"
     jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$slot" \
       --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
@@ -102,8 +106,10 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
   if [ -n "$ov" ]; then
     ol=$(grep -P "^LINE ${ov//./\\.} open " <<<"$lines"); pf=$(plan_review_file "$ov")
     if plan_review_done "$ov"; then pst="已規劃（PM 完成，可切 rc.1）"; elif [ -f "$pf" ]; then pst="規劃中：等 PM 寫 規劃完成（$(basename "$pf")）"; else pst="待規劃：推進器將建 $(basename "$pf") 推 PM"; fi
-    jq -nc --arg v "v$ov" --arg t "$(grep -oP 'tasks=\K\S*' <<<"$ol" | tr ',' ' ')" --arg p "$pst" \
-      '{version:$v, state:"開發中（下一版，尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:"", plan:$p}'
+    rf=$(ls -t "$HANDOFF_DIR"/RELEASE-fail-v$ov-rc.*-triage.md 2>/dev/null | head -1)   # 未處理的出版失敗單（處理完會移到 archive）
+    rst=""; [ -n "$rf" ] && rst="$(basename "$rf" -triage.md | sed 's/^RELEASE-fail-//') 出版失敗，交 triage"
+    jq -nc --arg v "v$ov" --arg t "$(grep -oP 'tasks=\K\S*' <<<"$ol" | tr ',' ' ')" --arg p "$pst" --arg rs "$rst" \
+      '{version:$v, state:"開發中（下一版，尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:"", plan:$p, rc_fail:$rs}'
   fi
 } | emit versions
 
