@@ -15,10 +15,10 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-**Decision:** 經事實核對，SA-205-swe-ommd 的合併單找不到對應的 worktree 或分支，且 main 分支亦無該任務的程式碼 commit。判定為過期單，**作廢**並移至 handoff/archive/。分支已不存在，無需額外刪除。
+**Decision:** 經事實核對，DEVELOP-REGRESS-37237a7-mainfix 的合併單找不到對應的 worktree 或分支，但其變更 (b443cb59, 275f49d1) 已經合入 main 分支。判定為過期單，**作廢**並移至 handoff/archive/。分支已不存在，無需額外刪除。
 **派給誰:** 無需派工（已作廢）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-205-swe-ommd-merge-platform.md
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
 **預計驗證方式:** 
-- 確認 handoff/archive/ 中存在 SA-205-swe-ommd-merge-platform.md
-- 確認 git branch 及 git worktree list 中無 SA-205-swe-ommd 蹤跡
-- 確認 main 分支log 無該任務相關提交
+- 確認 handoff/archive/ 中存在 DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
+- 確認 git branch 及 git worktree list 中無 DEVELOP-REGRESS-37237a7-mainfix 蹤跡
+- 確認 main 分支log 包含提交 b443cb59 和 275f49d1（即變更已合入 main）
