@@ -17,10 +17,10 @@
 5. 推 platform 依 AGENTS.md §4 重開一輪批次（mainfix 第一個合併；衝突 → merge --abort、寫 verify-fail、跳過）。
 6. 結果寫在本檔 Reply 區。
 
-**Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）；完成後不送 coordinator。
+**Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）；完成後不送 coordinator.
 
 ## Reply
-**AGENTS.md:** hash=73fd2bc3, 行數=31
+**AGENTS.md:** hash=5f9ca0d6, 行數=31
 Exit code 128
 fatal: ambiguous argument 'main..batch-20261207-1854': unknown revision or path not in the working tree.
 Use '--' to separate paths from revisions, like this:
@@ -28,7 +28,7 @@ Use '--' to separate paths from revisions, like this:
 
 **Decision:**
 1. 已執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-abandon.sh 20261207-1854`，成功撤下卡住的批次，最後輸出為：
-   BATCH-ABANDON OK 20261207-1854（報告已存在，沒有殘留）
+   BATCH-ABANDON OK 20261207-1854（報告已存在，沒有本機殘留）
 2. 檢查 D-023 相關修正（提交 0b0866f 和 5978072）：
    - 平台在批次中自行添加的修正（enable render_tool_events 和 OMMD_DEBUG tool listing）違反 AGENTS.md 平台不得修改程式碼的規定。
    - 然而，經核對 main 分支，相關功能 (render_tool_events 設定) 已透過其他正規合併 (例如 commit 34c755c 中的 agent.rs 修復) 進入 main，故 D-023 修正內容已被其他變更涵蓋，無需額外處理。
