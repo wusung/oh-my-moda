@@ -15,7 +15,10 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-**Decision:** 工作樹與分支皆存在（worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-1230/oh-my-moda, branch: SA-212-swe-1230），main 分支尚未包含該分支的提交（e9af31a SA-212-swe-1230: Implement --remote-control-client option）。因此屬 pending 狀態，無需作廢，讓推進器在下一輪批次中處理。
-**派給誰:** 無需派工（待推進器處理）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-212-swe-1230-merge-platform.md
-**預計驗證方式:** 工作樹存在且分支有未合入 main 的提交，推進器將在滿足批次條件時進入平台批次。
+**Decision:** 經事實核對，SA-205-swe-ommd 的合併單找不到對應的 worktree 或分支，且 main 分支亦無該任務的程式碼 commit。判定為過期單，**作廢**並移至 handoff/archive/。分支已不存在，無需額外刪除。
+**派給誰:** 無需派工（已作廢）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-205-swe-ommd-merge-platform.md
+**預計驗證方式:** 
+- 確認 handoff/archive/ 中存在 SA-205-swe-ommd-merge-platform.md
+- 確認 git branch 及 git worktree list 中無 SA-205-swe-ommd 蹤跡
+- 確認 main 分支log 無該任務相關提交
