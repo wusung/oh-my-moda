@@ -42,3 +42,12 @@ FAIL SA-061 合併衝突：handoff/SA-061-merge-platform.md oh-my-moda/crates/oh
 - 檢查 handoff/SA-061-merge-platform.md 無衝突標記且內容正確
 - 確認 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 無衝突標記
 - 確認合併單能夠成功合入 main（批次合併通過）
+## 重驗：批次 20261208-2320 合併（batch-merge.sh，2026-12-08 23:22:14）
+
+**分類：** 實作缺陷
+- 分支：SA-061-swe-1129
+- 失敗：合併衝突：handoff/SA-061-merge-platform.md 
+
+> Auto-merging handoff/SA-061-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-061-merge-platform.md
+> Automatic merge failed; fix conflicts and then commit the result.
