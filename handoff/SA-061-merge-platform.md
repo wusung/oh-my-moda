@@ -7,17 +7,16 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
+f6aafec SA-061: Update merge platform file after cargo check
 a779090 SA-061: Update merge platform file after cargo check
 5352461 SA-061: Fix merge conflicts and update merge platform file
 4369559 SA-061: Update merge platform file with correct cargo check output and git log
 abe7932 SA-061: Fix now_unix function call in fork_session
 cbaa8b3 SA-061: Implement --fork-session flag with --resume/--continue support
 f007bcd SA-061: Fix merge platform file with correct branch and worktree
-**Changes:**
-- Added `--fork-session` command line argument to Args struct
-- Added validation: if `--fork-session` is used without `--resume` or `--continue`, show warning and ignore flag
+f007bcd SA-061: Fix merge platform file with correct branch and worktree
 - Implemented forking logic:
   - When `--fork-session` is set with `--continue` or `--resume`, create new UUID for forked session
   - Copy history from original session to new session using `oh_my_moda_agent::history::read_history`
@@ -35,8 +34,6 @@ f007bcd SA-061: Fix merge platform file with correct branch and worktree
 - FR-061-03: 新會話必須完整繼承原會話的對話上下文（可繼續原有任務）。
 - FR-061-04: 若未提供 `--resume` 或 `--continue`，系統必須回報警告（例如 `Warning: --fork-session has no effect without --resum or --continue`），且不建立新會話。
 - FR-061-05: 新會話建立後，使用者後續輸入只作用於新會話；原會話可透過 `claude --resume <原 ID>` 再次進入.
-**Notes:**
 - Implementation follows the requirements exactly: `--fork-session` only works with `--resume` or `--continue`
 - When forking, creates new session ID with copied history from original session
-- Original session remains unchanged and可透過 --resume 再次進入
-- Warning message is displayed when `--fork-session` is used without --resum/--continue
+
