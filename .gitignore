@@ -16,6 +16,7 @@ docs/coordination/integrate.log
 docs/coordination/integrate-last.log
 docs/coordination/release.log
 docs/coordination/release-last*.log
+docs/coordination/review-start.log
 docs/coordination/regress-last.log
 /target-release/
 docs/coordination/restart-tabs.out
@@ -27,3 +28,6 @@ docs/coordination/done-audit.md
 docs/coordination/push-last.log
 .monitor_job_id
 .monitor_job_id
+
+# Python cache directories
+__pycache__/

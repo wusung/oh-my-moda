@@ -36,7 +36,7 @@
    - `git -C /home/ubuntu/Workspace/oh-my-moda merge --ff-only changelog-<hash>`（不能 ff 時：在 worktree 內 `git merge main` 後再試一次）
    - `git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> && git -C /home/ubuntu/Workspace/oh-my-moda branch -d changelog-<hash>`
    - 貼 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline`。
-5. 送 coordinator 版本更新（AGENTS.md §4.1 B.8 ③）：
+5. 送 coordinator 版本更新（skill reference/handoff.md §4.1 B.8 ③）：
    ```
    herdr agent prompt wD:p12 "【版本更新】ommd v<semver>（部署 <hash>，tag v<semver>、<deploy-tag>），任務 <…>。changelog：<貼上步驟 3 寫入的本節全文>。使用方式教學：/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；退回上一版：bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh --rollback"
    ```

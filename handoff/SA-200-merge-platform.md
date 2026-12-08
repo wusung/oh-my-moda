@@ -1,13 +1,13 @@
-**Task ID:** SA-200-swe-1086
+**Task ID:** SA-200
 **Branch:** SA-200-swe-1086
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1086.md
-**cargo check 最後 5 行真實輸出:**
-  9 | markdown = { workspace = true }
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-  help: consider removing the dependency on `markdown`
-  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+**cargo check** 最後 5 行真實輸出:
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086 log --oneline main..HEAD:**
 5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
 **驗收條件（從交接單複製）:**
