@@ -44,6 +44,7 @@
 - 不做：讀或改程式碼、技術決策、測試或維運、代收或轉寫使用者需求。
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
 - 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他）。進度與完工只通知 lead。
+- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件（`.claude/skills/`、`tasks/coordinator.md`、`AGENTS.md`）的修改在拋棄式 worktree 開 `pr/<slug>` 分支 → `scripts/pr-open.sh` 開／更新 PR → platform 以 `scripts/pr-land.sh` 合併（lifecycle.md §3.10）。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
@@ -80,7 +81,8 @@
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
 - 批次（Git Worktree §4、lifecycle.md §3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 輸入：lead（基礎設施／維運需求）、swe（建置產物）、QA（環境與流程合規需求）。輸出：CI/CD 設定、環境腳本、部署手冊、監控告警、runbook、版本 tag。DoD：環境穩定且有版本、pipeline 綠、部署成功、監控就位、runbook 已寫。
-- 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
+- 非批次 PR（lifecycle.md §3.10）：推進器規則 10d 推「PR #<n> CI 已通過」時執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n> 2>&1 | tail -5`，貼最後一行：`PR MERGED` 完成；`PR WAIT` 結束本輪（推進器再通知；主 tree 擋住本機 main 同步時交 triage 清理，不 reset／stash）；`PR FAIL` 不重跑（腳本已通知 coordinator）。只處理 `pr/<slug>` PR，批次 PR 照舊走 batch-done.sh。
+- 不做：直接下 `gh pr merge／create`（git-guard 擋；`pr/` PR 只經 pr-land.sh 合併）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
   1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`；部署 release 分支加 `DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
   2. 腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名）→ `DEPLOYMENTS.md` 條目並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。

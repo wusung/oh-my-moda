@@ -78,6 +78,12 @@
   - **原則：** 看到「已派工／已執行」時，先查 log 與實際狀態再相信。
 
 ## 5 git（coordinator 在主 working tree 的操作）
+- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」；同日「讓 push-remote.sh 能推 PR 分支」這一個 bootstrap 修改經使用者同意直接推 main 一次，之後全走 PR）：
+  - 範圍：`scripts/`（含 hooks、git-hooks、tests）、`.github/`、`.claude/skills/`、`tasks/coordinator.md`、`AGENTS.md` 等流程／CI 修改。
+  - 做法：拋棄式 worktree `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main` → 改檔、跑 `scripts/tests/`、commit（行為與 reference 檔同一 commit）→ `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`（最後一行 `PR OPEN #<n> <url> <head>`）→ CI 通過後推進器規則 10d 通知 platform 以 `pr-land.sh <n>` 合併、同步本機 main、刪遠端分支。
+  - 不再直接 commit 到主 tree 的 main 再 push，也不自己 `gh pr merge`。`PR FAIL` 會以【回覆 coordinator】通知：在同一分支修正、commit 後重跑 pr-open.sh（更新同一 PR）。合併後移除 worktree 與本機 `pr/<slug>` 分支。
+  - 不在此限：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／出版計畫、出版與部署紀錄）。coordinator 自己寫的交接單照舊放 `handoff/` 由規則 11 提交。
+  - 程式碼（`oh-my-moda/crates`、`Cargo.*`）不經 `pr/`（pr-open.sh／pr-land.sh 拒絕），照舊交角色走批次。
 - **提交：** 只用 `git commit -- <路徑>` 提交自己的檔案；新檔先 `git add <該檔>`。禁止 `git add -A`。
 - **作者身分：** 不 inline `-c user.name`／`-c user.email`。commit 結尾加 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。
 - **禁止的指令：** 不在任何 worktree 執行 `git clean`、`stash`、`checkout -- .`、`reset --hard`。

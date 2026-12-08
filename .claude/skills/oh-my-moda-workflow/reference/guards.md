@@ -16,12 +16,14 @@
 | ommd-run-guard.sh | Bash 前 | 執行 ommd 沒有 timeout、沒限制輸出量、背景執行 | `timeout 60 ommd -p "…" 2>&1 \| head -200`，只在沙盒 |
 | unexecuted-cmd-guard.sh | Stop | 回覆列出指令卻沒用 Bash tool 執行 | 真的執行並貼輸出 |
 
+非批次 PR（lifecycle.md §3.10）：`gh pr create／edit` 只經 coordinator 的 `pr-open.sh`、`gh pr merge` 只經 platform 的 `pr-land.sh <n>`（git-guard 只擋直接下 gh 指令，執行這兩支腳本不受影響）。pr-land.sh 只合 `pr/<slug>` 且不動程式碼的 PR，程式碼仍只走批次。
+
 ## git hooks（`scripts/git-hooks/`，`install.sh` 以符號連結裝到 `.git/hooks`，所有 worktree 與所有程序都生效）
 | hook | 擋什麼 |
 |---|---|
 | pre-commit | ①暫存了 backlog.md 時跑 `backlog-check.sh --staged`（缺 `\|`、KEY=VALUE 行、ANSI、列數驟減）②超過 50MB 或 `target`／`target-*` 建置目錄 ③gitleaks 疑似憑證。誤判：改寫該行內容，不得 `--no-verify` |
 | commit-msg | 目前分支 `batch-*` 時：合併 commit 只限 `OMMD_BATCH_MERGE=1`（batch-merge.sh／batch-done.sh）且訊息為 `Merge branch '<分支>' into batch-<id>` 或 `Merge main into batch-<id>…`（手動解衝突後 commit 也擋）；一般 commit 只能改 `docs/test-reports/`、`docs/qa/`、`docs/batches/`、`docs/usage.md`（白名單，`scripts/lib-batch.sh`）。擋不到 cherry-pick／rebase／fast-forward／detached HEAD；`commit -n`、`commit-tree` 由 git-guard 擋；最後一道是 batch-done.sh 開 PR 前的 `batch_history_check`（合併內容＝`git merge-tree` 乾淨合併、來源分支在批次單表格且只合一次） |
-| pre-push | 只有 `push-remote.sh`（`OMMD_PUSH_OK=1`）能 push。agent 不得 push；唯一例外是 platform 依批次交接單步驟 3 執行 `push-remote.sh --branch batch-<id> --quiet`（腳本內 gitleaks 後只推批次分支；遠端舊批次分支不是本機祖先時由腳本先刪遠端 `refs/heads/batch-*` 再推，不 force；lifecycle.md §3.4，使用者 2026-12-08 裁決） |
+| pre-push | 只有 `push-remote.sh`（`OMMD_PUSH_OK=1`）能 push。agent 不得 push；唯一例外是 platform 依批次交接單步驟 3 執行 `push-remote.sh --branch batch-<id> --quiet`（腳本內 gitleaks 後只推批次分支；遠端舊批次分支不是本機祖先時由腳本先刪遠端 `refs/heads/batch-*` 再推，不 force；lifecycle.md §3.4，使用者 2026-12-08 裁決）。`pr/<slug>` 分支只由 coordinator 的 `pr-open.sh` 推（push-remote.sh 要求 `OMMD_PR_PUSH=1`；pr-open.sh 在 moda／ommd-moda 工作階段拒絕執行；lifecycle.md §3.10） |
 | reference-transaction | `v*`／`deploy-*` tag 不能覆寫或刪除；`v*` 只能由 release.sh／deploy-ommd.sh（`OMMD_RELEASE_TAG=1`）建立 |
 
 **不得把 `env` 輸出、金鑰、token 寫進任何檔案。**

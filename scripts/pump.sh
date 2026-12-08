@@ -7,6 +7,7 @@
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #  10c review：判定成立或批次結束 → 關 review tab（以開工紀錄的 pane 辨識）
+#  10d 非批次 PR：coordinator 的 pr/<slug> PR CI 通過（pr-land.sh --scan READY）→ 推 platform 執行 pr-land.sh；已合併未同步 → 推 platform 重跑
 #   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
 #              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
 #              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
@@ -326,6 +327,18 @@ for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
     log pump "驗收回歸 $rh（${sv:-?}）→ regress-acceptance.sh（背景）"; break
   fi
 done
+
+# 10d 非批次 PR（coordinator 以 pr-open.sh 開的 pr/<slug>；使用者 2026-12-08：「platform 應該是處理 PR merge 到 main」）：
+#   pr-land.sh --scan 列出 OPEN 的 pr/* PR 判定（CI 以 ci-result.sh --baseline）與已合併未同步的 PR；READY → 推 platform 執行 pr-land.sh <n>
+#   （同一 head 900 秒一次）；SYNC → 推 platform 重跑（1800 秒一次）；FAIL 由 pr-land.sh 通知 coordinator（同一 head 一次），不推 platform。
+#   觸發事件：CI 結論在 GitHub 端、沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時；每 PR_POLL（預設 180）秒最多查一次。
+plf=$CD/prland-scan
+if [ $(( $(date +%s) - $(stat -c %Y "$plf" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ]; then
+  bash "$(dirname "$0")/pr-land.sh" --scan > "$plf.tmp" 2>&1
+  cmp -s "$plf.tmp" "$plf" || { grep -q '^PR ' "$plf.tmp" && log pump "非批次 PR：$(grep '^PR ' "$plf.tmp" | cut -c1-120 | paste -sd'；' | cut -c1-400)"; }
+  mv -f "$plf.tmp" "$plf"
+fi
+pr_land_actions "$PLAT" < "$plf" 2>/dev/null
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
