@@ -3,7 +3,8 @@
 # 規則正本：.claude/skills/oh-my-moda-workflow/reference/roles.md「Rust 編譯同時最多 2 個」、scripts.md cargo-limit.sh 列。
 # 覆蓋：有 sccache → 設 RUSTC_WRAPPER／SCCACHE_DIR／SCCACHE_CACHE_SIZE；使用者已設 RUSTC_WRAPPER（含空字串）不覆寫；
 #       SCCACHE_DIR／SCCACHE_CACHE_SIZE 已設不覆寫；無 sccache 或不可執行 → 不設；非編譯子命令不取名額也不設；
-#       巢狀（CARGO_LIMIT_HELD）沿用環境；名額：同時最多 N 個（N=2 時第 3 個排隊，前者結束後取得）。
+#       巢狀（CARGO_LIMIT_HELD）沿用環境；名額：同時最多 N 個（N=2 時第 3 個排隊，前者結束後取得）；
+#       結束碼與 stdin 透傳；cargo 的孤兒子孫不持有名額鎖；包裝程序收到 TERM 時轉送並釋放名額。
 # 用法：bash scripts/tests/cargo-limit-test.sh   最後一行：CARGO-LIMIT-TEST PASS <n> | CARGO-LIMIT-TEST FAIL <失敗數>/<總數>
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
@@ -24,7 +25,10 @@ cat > "$FAKE" <<'EOF'
 # 假 cargo：印出收到的環境；FAKE_SLEEP 秒後結束（測名額）
 printf 'WRAP=%s|DIR=%s|SIZE=%s|HELD=%s|ARGS=%s\n' "${RUSTC_WRAPPER-<unset>}" "${SCCACHE_DIR-<unset>}" "${SCCACHE_CACHE_SIZE-<unset>}" "${CARGO_LIMIT_HELD-<unset>}" "$*"
 [ -n "${FAKE_SLEEP:-}" ] && sleep "$FAKE_SLEEP"
-exit 0
+[ -n "${FAKE_STDIN:-}" ] && { read -r l; echo "STDIN=$l"; }
+# 模擬 cargo test 留下的孤兒子孫（例：ommd --interactive），stdout／stderr 關掉以免卡住命令替換
+[ -n "${FAKE_ORPHAN:-}" ] && { sleep "$FAKE_ORPHAN" >/dev/null 2>&1 & echo $! > "$FAKE_ORPHAN_PID"; }
+exit "${FAKE_RC:-0}"
 EOF
 chmod +x "$FAKE"
 SCC=$HOME/.local/bin/sccache
@@ -73,6 +77,26 @@ d=$(( $(cat "$T/end3") - $(cat "$T/end1") ))
 eq "同時最多 2 個（第 3 個晚於第 1 個結束 ≥3 秒）" "$([ "$d" -ge 3 ] && echo ok || echo "差 $d 秒")" ok
 eq "名額有 sccache 時仍設 RUSTC_WRAPPER" "$(cut -d'|' -f1 "$T/o3")" "WRAP=$SCC"
 
+
+# 12 結束碼透傳、stdin 透傳
+o=$(FAKE_RC=101 run test); r=$?; eq "cargo 結束碼透傳" "$r" 101
+eq "stdin 透傳給 cargo" "$(echo hello | FAKE_STDIN=1 run run | tail -1)" "STDIN=hello"
+# 13 孤兒子孫不持有名額鎖（2026-12-08 起因：cargo test 留下的 ommd --interactive 佔住名額數小時）
+rm -rf "$T/slots"
+o=$(FAKE_ORPHAN=30 FAKE_ORPHAN_PID=$T/orphan.pid run test)
+op=$(cat "$T/orphan.pid")
+eq "孤兒子孫仍在（測試前提）" "$(kill -0 "$op" 2>/dev/null && echo alive)" alive
+eq "孤兒子孫沒有名額鎖 fd" "$(for f in /proc/"$op"/fd/*; do readlink "$f"; done 2>/dev/null | grep -c "$T/slots/")" 0
+eq "cargo 結束後名額 0 可取" "$(flock -n "$T/slots/0.lock" true && echo free)" free
+kill "$op" 2>/dev/null
+# 14 包裝程序收到 TERM → 轉送 cargo、釋放名額
+rm -rf "$T/slots"
+( env CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" FAKE_SLEEP=30 bash "$CL" build >/dev/null 2>&1 ) & wp=$!
+sleep 1; cl=$(pgrep -P "$wp" -f cargo-limit.sh | head -1); [ -n "$cl" ] || cl=$wp
+kill -TERM "$cl" 2>/dev/null; sleep 1
+eq "TERM 後假 cargo 已結束" "$(pgrep -f "$T/bin/cargo build" >/dev/null && echo alive || echo gone)" gone
+eq "TERM 後名額 0 可取" "$(flock -n "$T/slots/0.lock" true && echo free)" free
+wait "$wp" 2>/dev/null
 
 total=$((pass + fail))
 if [ $fail = 0 ]; then echo "CARGO-LIMIT-TEST PASS $total"; exit 0; fi

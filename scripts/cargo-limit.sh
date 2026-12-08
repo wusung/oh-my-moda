@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # cargo 包裝：同時進行的 Rust 編譯最多 CARGO_LIMIT 個（預設 2；使用者 2026-12-08「限制 rust build 只能 2 個」）。
 # 安裝：ln -sf <repo>/scripts/cargo-limit.sh ~/.local/bin/cargo（~/.local/bin 在 PATH 中排在 ~/.cargo/bin 前）。
-# 名額＝~/.local/state/oh-my-moda/cargo-slots/<n>.lock 的 flock；拿到名額後 exec 真正的 cargo，fd 繼承，cargo 結束即釋放（程序被殺也會釋放）。
+# 名額＝~/.local/state/oh-my-moda/cargo-slots/<n>.lock 的 flock；拿到名額後以子程序執行真正的 cargo（鎖 fd 不傳給 cargo 與其子孫），cargo 結束即釋放；本程序被殺也會釋放（TERM／INT／HUP 轉送給 cargo）。
 # 只限會編譯的子命令；其他（metadata、fmt、--version…）直接放行。巢狀呼叫（測試或 build script 內再跑 cargo）以 CARGO_LIMIT_HELD 放行，避免死結。
 # 觸發事件：無（同步鎖，不是監看）；等待時每 3 秒重試一次名額（flock 無法同時等多個檔）。
 # sccache（使用者 2026-12-08「sccache 也做」）：拿到名額、exec 前，RUSTC_WRAPPER 未設且 ${SCCACHE_BIN:-~/.local/bin/sccache} 可執行時
@@ -45,7 +45,17 @@ while :; do
           export RUSTC_WRAPPER=$scc SCCACHE_DIR=${SCCACHE_DIR:-$HOME/.cache/sccache} SCCACHE_CACHE_SIZE=${SCCACHE_CACHE_SIZE:-30G}
         fi
       fi
-      exec "$REAL" "$@"
+      # 不 exec：cargo 以子程序執行且不繼承名額鎖 fd（9>&-），由本程序持鎖到 cargo 結束。
+      # 起因 2026-12-08：exec 時 fd 9 傳給 cargo 的所有子孫，cargo test 啟動的 `ommd --interactive` 變孤兒後持有鎖數小時，兩個名額全被佔住、所有編譯排隊。
+      # stdin 明確導回（0<&0）：非互動 shell 背景執行預設把 stdin 接到 /dev/null。
+      "$REAL" "$@" 9>&- 0<&0 &
+      cpid=$!
+      trap 'kill -TERM "$cpid" 2>/dev/null' TERM HUP
+      trap 'kill -INT "$cpid" 2>/dev/null' INT
+      rc=0
+      while kill -0 "$cpid" 2>/dev/null; do wait "$cpid"; rc=$?; done
+      wait "$cpid" 2>/dev/null; r=$?; [ "$r" != 127 ] && rc=$r
+      exit "$rc"
     fi
     exec 9>&-
   done
