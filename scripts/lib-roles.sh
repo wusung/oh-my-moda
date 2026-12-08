@@ -293,7 +293,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
     echo "9. 有通過的任務且有使用者入口的功能時（全批 FAIL 或純內部修正略過）：在 $ROOT/docs/usage.md 寫使用方式教學（步驟 1、2、3…：要輸入什麼、會看到什麼），範例用已部署 ommd 在沙盒（\`bash $ROOT/scripts/boot-sandbox.sh\`）跑過。**不要改 changelog**（只由 PM 寫）；批次報告每個通過的任務附一句「使用者看得到的變化」。"
     echo "10. commit 並通知：\`git -C $ROOT add docs/batches/$id.md docs/usage.md && git -C $ROOT commit -m \"BATCH-$id: <通過數>/<總數> PASS\" -- docs/batches/$id.md docs/usage.md\`（只提交這兩個檔）。一行通知 lead（wD:pT）：\`請看 $ROOT/docs/batches/$id.md\`。platform 不送 coordinator。"
     echo
-    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外），不自己 git merge、不解衝突（一律 batch-merge.sh）；批次自開始超過 $(( ${BATCH_MAX:-10800}/3600 )) 小時仍未開 PR，推進器會中斷並交 triage；main 只由 batch-done.sh 合入；不要載入任何 skill；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。"
+    echo "**Notes:** platform 不修改程式碼（測試報告、QA、批次報告除外），不自己 git merge、不解衝突（一律 batch-merge.sh）；批次自開始超過 $(( ${BATCH_MAX:-10800}/3600 )) 小時仍未開 PR，推進器會中斷並交 triage；main 只由 batch-done.sh 合入；不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不通知 coordinator。報告 commit 後本輪結束，推進器之後會開下一輪。部署由步驟 7 的 batch-done.sh 執行。"
   } > "$f"
   log pump "batch $id 開立：$ids"
   echo "$f"
