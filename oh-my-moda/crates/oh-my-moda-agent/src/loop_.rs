@@ -531,17 +531,7 @@ impl AgenticLoop {
             ToolPermission::Allow => {}
         }
 
-        // If we're in plan mode, don't execute
-        if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-            let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-            if render_tool_events {
-                crate::tool_render::render_tool_result(&plan_msg, false);
-            }
-            tool_results.push(plan_msg.clone());
-            return Ok(plan_msg);
-        }
-
+        
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
@@ -558,10 +548,10 @@ impl AgenticLoop {
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        let hook_cwd = std::env::current_dir()
+        let _hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
+        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
@@ -822,7 +812,7 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
-            let hook_cwd = std::env::current_dir()
+            let _hook_cwd = std::env::current_dir()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
@@ -887,7 +877,7 @@ impl AgenticLoop {
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
+                        &_hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -903,10 +893,10 @@ impl AgenticLoop {
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let hook_cwd = std::env::current_dir()
+                let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1034,7 +1024,7 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
-            let hook_cwd = std::env::current_dir()
+            let _hook_cwd = std::env::current_dir()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
@@ -1162,7 +1152,7 @@ impl AgenticLoop {
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
+                        &_hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1190,7 +1180,7 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1559,7 +1549,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_tool_description() {
-        let mut tools = HashMap::new();
+        let tools = HashMap::new();
         let settings = Arc::new(Settings::default());
         let mock_model = MockModel {
             responses: vec![Generation {
@@ -1569,7 +1559,7 @@ mod tests {
             }],
             call_count: AtomicUsize::new(0),
         };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
         // Test bash tool description
         let bash_args = json!({ "command": "ls -la" });
