@@ -5,6 +5,8 @@
 #   稽核模式  ：unexecuted-cmd-guard.sh --audit <transcript.jsonl>...  逐輪列出未執行指令。
 set -u
 JQ_TURNS='
+  # 輸入以 -R -s 讀整份 transcript：逐行 fromjson?，略過寫到一半或損壞的行（輸入問題不算 hook 失敗；編譯錯誤仍會報錯）
+  [ split("\n")[] | fromjson? | objects ] |
   [ .[] | select(.type=="user" or .type=="assistant") ] |
   reduce .[] as $e ([];
     if $e.type=="user" and ($e.isMeta|not) and
@@ -15,9 +17,10 @@ JQ_TURNS='
         if $b.type=="tool_use" then .[-1].cmds += [($b.input.command // "" | tostring)] | .[-1].tail = ""
         elif $b.type=="text" then .[-1].tail += "\n" + $b.text else . end)
     else . end)
+  # 注意：物件值含二元 + 時整段加括號——jq 1.7 不接受 {k: a + b}（1.8 才接受；CI 固定 jq 1.7.1，2026-12-08 run 48044741819 因此靜默失效）
   # Stop hook 觸發時 transcript 可能尚未寫入最後一段文字：以 hook 輸入的 last_assistant_message 補上。
   | (if length>0 and $lam != "" and (.[-1].tail | contains($lam) | not) then .[-1].tail += "\n" + $lam else . end)
-  | map(. as $t | {missing: [ $t.tail | split("\n")[]
+  | map(. as $t | {missing: ( [ $t.tail | split("\n")[]
       | select(test("未執行") | not)
       | (capture("(?<c>(herdr (agent (prompt|send-keys)|tab (create|close)|pane run)|git (-C \\S+ )?(commit|merge|worktree (add|remove)|branch -[dD]|tag|rebase|push)|cargo install)\\b.*)").c // empty)
       | gsub("[`│|]+.*$"; "")
@@ -27,23 +30,38 @@ JQ_TURNS='
           (($t.cmds | map(contains("herdr agent prompt")) | any) | not)
        then ["(回覆聲稱已送出/通知/指派，但本輪沒有執行任何 herdr agent prompt)"] else [] end)
     + (if ($t.tail | test("<(bash|read|write|edit|command|file_path)>|(?m)^\\s*(Tool|工具)\\s*[:：]\\s*(Bash|Read|Edit|Write)\\b"))
-       then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) })'
+       then ["(回覆含 <bash>/<read> 等文字標籤：那是純文字，不是 tool 呼叫，什麼都沒執行)"] else [] end) )})'
 
+LOG=/home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
 if [ "${1:-}" = --audit ]; then
-  shift
+  shift; rc=0
   for f in "$@"; do
-    jq -s -r --arg lam "" --arg f "$(basename "$f")" "$JQ_TURNS"' | to_entries[] | select(.value.missing|length>0)
-      | "\($f) turn#\(.key): \(.value.missing|join(" ║ "))"' "$f" 2>/dev/null
+    jq -R -s -r --arg lam "" --arg f "$(basename "$f")" "$JQ_TURNS"' | to_entries[] | select(.value.missing|length>0)
+      | "\($f) turn#\(.key): \(.value.missing|join(" ║ "))"' "$f" || { echo "unexecuted-cmd-guard --audit：jq 處理 $f 失敗（見上方錯誤）" >&2; rc=1; }
   done
-  exit 0
+  exit $rc
 fi
 
+# jq 編譯／執行失敗不得靜默放行（2026-12-08：jq 1.7 編譯 JQ_TURNS 失敗被 2>/dev/null || exit 0 吞掉，防護無聲失效）。
+# 定位：Stop hook 是提醒性防護，失敗時 fail-open 但可見——stderr 印錯誤、寫擋下紀錄（HOOKERR）、exit 1（非阻擋錯誤，介面會顯示 Stop hook error）。
+# 不 fail-closed：每輪結束都被擋會讓 agent 陷入無法自行修復的重試。
+jqerr() {
+  echo "unexecuted-cmd-guard：jq 失敗（$1），本輪未檢查未執行指令。請回報 coordinator 修 hook。jq：$(head -c 300 <<<"$2")" >&2
+  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} HOOKERR unexecuted-cmd-guard jq $1 | $(head -c 200 <<<"$2" | tr '\n' ' ')" 2>/dev/null >> $LOG
+  exit 1
+}
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
-[ "$(jq -r '.stop_hook_active // false' <<<"$in")" = true ] && exit 0
-tp=$(jq -r '.transcript_path // empty' <<<"$in"); [ -f "$tp" ] || exit 0
-lam=$(jq -r '.last_assistant_message // empty' <<<"$in")
-miss=$(jq -s -r --arg lam "$lam" "$JQ_TURNS"' | (.[-1].missing // []) | .[]' "$tp" 2>/dev/null) || exit 0
+sha=$(jq -r '.stop_hook_active // false' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$sha"
+[ "$sha" = true ] && exit 0
+tp=$(jq -r '.transcript_path // empty' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$tp"
+[ -f "$tp" ] || exit 0
+lam=$(jq -r '.last_assistant_message // empty' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$lam"
+errf=$(mktemp) || jqerr "mktemp" "無法建立暫存檔"
+miss=$(jq -R -s -r --arg lam "$lam" "$JQ_TURNS"' | (.[-1].missing // []) | .[]' "$tp" 2>"$errf"); r=$?
+err=$(cat "$errf"); rm -f "$errf"
+[ $r -eq 0 ] || jqerr "分析 transcript（exit $r）" "$err"
 [ -n "$miss" ] || exit 0
-echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} $(tr '\n' '|' <<<"$miss")" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
-jq -n --arg m "$miss" '{decision:"block", reason:("你的回覆列出了下列指令，但本輪沒有用 Bash tool 執行過：\n" + $m + "\n寫出指令不等於執行。請現在逐一用 Bash tool 實際執行，並在回覆中貼上真實輸出；若決定不執行，明確說明「未執行」及原因。不要 prompt 自己。")}'
+echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} $(tr '\n' '|' <<<"$miss")" >> $LOG
+out=$(jq -n --arg m "$miss" '{decision:"block", reason:("你的回覆列出了下列指令，但本輪沒有用 Bash tool 執行過：\n" + $m + "\n寫出指令不等於執行。請現在逐一用 Bash tool 實際執行，並在回覆中貼上真實輸出；若決定不執行，明確說明「未執行」及原因。不要 prompt 自己。")}' 2>&1) || jqerr "產生阻擋 JSON" "$out"
+printf '%s\n' "$out"

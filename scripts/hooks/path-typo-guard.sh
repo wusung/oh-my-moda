@@ -5,6 +5,8 @@
 set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
+# jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
+jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "path-typo-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 BAD='oh-my-odda|oh-my-mdoa|oh-my-omoda|oh-my-omda'
 tool=$(jq -r '.tool_name // empty' <<<"$in")
 deny() {
