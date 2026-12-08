@@ -1,7 +1,7 @@
 # FIX-LOOP-TEST-FAILURES-001 Merge Platform
 
 **Task ID:** FIX-LOOP-TEST-FAILURES-001  
-**Branch:** RELEASE-v0.2.0-fix-loop-tests  
+**Branch:** FIX-LOOP-TEST-FAILURES-001-swe-1341
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/FIX-LOOP-TEST-FAILURES-001-swe-1341  
 
 ## Test Root Causes and Fixes
