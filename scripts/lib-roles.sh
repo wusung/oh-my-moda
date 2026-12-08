@@ -330,14 +330,39 @@ herdr() {
   fi
   command herdr "$@"
 }
-# ── 非批次 PR（pr/<slug>：pr-open.sh 開、platform 以 pr-land.sh 合併；推進器規則 10d，使用者 2026-12-08）──
-pr_land_actions() { # <platform pane>；stdin：pr-land.sh --scan 輸出；呼叫者提供 push <key> <冷卻秒> <pane> <訊息>（pump.sh）
-  local l n h
-  while IFS= read -r l; do
-    case "$l" in
-      "PR READY #"*) read -r _ _ n h _ <<<"$l"; n=${n#\#}; [[ $n =~ ^[0-9]+$ && $h =~ ^[0-9a-f]{40}$ ]] || continue
-        push "platform-prland-$n-${h:0:12}" 900 "$1" "推進器（事實核對）：coordinator 的 PR #$n（head ${h:0:12}）CI 已通過、可合併。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 合併進 main，貼真實輸出：PR MERGED → 完成；PR WAIT → 結束本輪（推進器會再通知）；PR FAIL → 不要重跑、不要自行 gh pr merge（腳本已通知 coordinator）。$NS" ;;
-      "PR SYNC #"*) n=${l#PR SYNC #}; n=${n%% *}; [[ $n =~ ^[0-9]+$ ]] || continue
-        push "platform-prsync-$n" 1800 "$1" "推進器（事實核對）：PR #$n 已在 GitHub 合併，但本機 main 尚未同步。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 貼真實輸出；仍是 PR WAIT（主 tree 未提交改動擋住）→ 寫 handoff/PR-$n-sync-triage.md 交 triage 清理，不要 reset／stash。$NS" ;;
+# ── 非批次 PR（pr/<slug>：pr-open.sh 開、coordinator 以 pr-approve.sh 核准、platform 以 pr-land.sh 合併；推進器規則 10d，2026-12-08）──
+PR_APPROVED_DIR=$HOME/.local/state/oh-my-moda/pr-approved   # 核准登記 <n>：第一行 head 40 位、第二行審查摘要（需使用者核准的路徑須含 user-approved）
+pr_path_class() { # stdin：NUL 分隔的改動路徑 → 每行「CODE<TAB>路徑」（程式碼：只走批次，拒絕）或「USER<TAB>路徑」（白名單外：REQUIRES-USER）
+  local p
+  while IFS= read -r -d '' p; do
+    case "$p" in
+      "$RS"/crates/*|"$RS"/Cargo.toml|"$RS"/Cargo.lock) printf 'CODE\t%s\n' "$p" ;;
+      scripts/cargo-limit.sh|scripts/release.sh|scripts/deploy-ommd.sh|scripts/ci-rust-toolchain.sh|"$RS"/*) printf 'USER\t%s\n' "$p" ;;
+      scripts/*|.claude/skills/*|tasks/*|docs/*|.github/*|AGENTS.md) ;;
+      *) printf 'USER\t%s\n' "$p" ;;
     esac
   done; }
+pr_land_actions() { # <platform pane> <coordinator pane>；stdin：pr-land.sh --scan 輸出；呼叫者提供 push <key> <冷卻秒> <pane> <訊息>（pump.sh）
+  local l n h k
+  while IFS= read -r l; do
+    case "$l" in
+      "PR READY #"*) read -r _ _ n h _ <<<"$l"; n=${n#\#}; [[ $n =~ ^[0-9]+$ && $h =~ ^[0-9a-f]{40}$ ]] || continue   # READY 只在已核准時出現
+        push "platform-prland-$n-${h:0:12}" 900 "$1" "推進器（事實核對）：coordinator 的 PR #$n（head ${h:0:12}）已核准、CI 通過、可合併。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 合併進 main，貼真實輸出：PR MERGED → 完成；PR WAIT／PR ERROR → 結束本輪（推進器會再通知）；PR FAIL／PR SYNC-FAIL → 不要重跑、不要自行 gh pr merge（腳本已通知 coordinator）。$NS" ;;
+      "PR SYNC #"*|"PR SYNC-FAIL #"*) n=${l#PR SYNC*#}; n=${n%% *}; [[ $n =~ ^[0-9]+$ ]] || continue
+        k=$(grep -oP '^PR SYNC-FAIL #[0-9]+ count=\K[0-9]+' <<<"$l"); k=${k:-0}
+        if [ "$k" -ge 3 ]; then
+          push "coord-prsync-$n" 86400 "$2" "【上報使用者】推進器（事實核對）：PR #$n 已合入 GitHub，但本機 main 同步連續 $k 次失敗：${l#* count=$k }。請查明（主 tree 狀態、main 分岔）後由 platform 重跑 bash $ROOT/scripts/pr-land.sh $n。"
+        else
+          push "platform-prsync-$n" 1800 "$1" "推進器（事實核對）：PR #$n 已在 GitHub 合併，但本機 main 尚未同步${l#PR SYNC*#$n}。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 貼真實輸出；仍 PR SYNC-FAIL（例：主 tree 未提交改動擋住）→ 寫 handoff/PR-$n-sync-triage.md 交 triage 清理，不要 reset／stash。$NS"
+        fi ;;
+    esac
+  done; }
+pr_land_pump() { # <platform pane> <coordinator pane> <狀態目錄>：推進器規則 10d。每 PR_POLL（180）秒最多在背景啟動一次 pr-land.sh --scan，讀上一輪結果推送
+  local plf=$3/prland-scan st=$3/prland-scan.started
+  if [ $(( $(date +%s) - $(stat -c %Y "$st" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ]; then
+    touch "$st"
+    setsid bash -c 'exec 8>"$1.lock"; flock -n 8 || exit 0; bash "$2" --scan > "$1.tmp" 2>&1; mv -f "$1.tmp" "$1"' _ "$plf" "$ROOT/scripts/pr-land.sh" >/dev/null 2>&1 < /dev/null &
+  fi
+  [ -f "$plf" ] || return 0
+  cmp -s "$plf" "$plf.seen" || { grep -q '^PR ' "$plf" && log pump "非批次 PR：$(grep '^PR ' "$plf" | cut -c1-120 | paste -sd'；' | cut -c1-400)"; cp -f "$plf" "$plf.seen"; }
+  pr_land_actions "$1" "$2" < "$plf"; }

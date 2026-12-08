@@ -1,131 +1,229 @@
 #!/usr/bin/env bash
-# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開）合入 main。
+# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開、pr-approve.sh 核准）合入 main。
 #   使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。批次 PR（batch-*）仍走 batch-done.sh／pr-merge.sh。
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <PR 編號>   platform 執行（推進器規則 10d 通知）：判定 → 合併 → 本機 main 同步
-#       pr-land.sh --check <PR 編號>   唯讀（不改 GitHub、不動本機 main；本機沒有 PR head 時只 fetch 該分支物件）：判定能否合併
-#       pr-land.sh --scan              推進器規則 10d：每個 OPEN 的 pr/* PR 印一行 --check 結果、每個已合併但本機未同步的 PR 印 PR SYNC #<n>；
-#                                      FAIL 通知 coordinator（同一 PR head 一次）
-# 合併條件（全部成立才合併）：
-#   head 分支符合 ^pr/[a-z0-9][a-z0-9._-]{0,60}$、base＝main、head 在本 repo（非 fork）、OPEN、mergeable＝MERGEABLE（UNKNOWN → WAIT）；
-#   PR 不動 crates／Cargo.toml／Cargo.lock（程式碼只走批次，推進器規則 7b）；主 working tree 沒有和 PR 改動重疊的未提交檔（否則合併後無法 ff → WAIT）；
-#   ci-result.sh --pr <n> --timeout ${PR_LAND_CI_TIMEOUT:-0} --baseline <merge-base main head> --require scripts-e2e,lint 為 PASS／NOREGRESS
-#   （main 的 build-test 有既知失敗，以基準比較），且判定的 run commit＝PR head。PENDING → WAIT；FAIL／NEWFAIL／ERROR → FAIL。
-# 合併：gh pr merge <n> --merge --match-head-commit <head>（只用 merge commit，理由同 pr-merge.sh；head 在判定後被推新 commit → GitHub 拒絕 → WAIT）。
-# 本機 main 同步（不 reset、不改寫歷史）：fetch origin main → 本機 main 已含 merge commit：不動；本機 main 是其祖先：主 tree ff；
-#   本機 main 有 GitHub 沒有的 commit（推進器規則 11 自動提交的交接單、PM／lead 在 main 的文件 commit）→ git merge-tree 產生
-#   「merge commit（第一親代）＋本機 main」的同步 commit，主 tree ff 到它；期間 main 又前進就重算（最多 5 次）。
-#   主 tree 不在 main、或未提交改動擋住 ff → WAIT（已合入 GitHub；留標記 docs/coordination/.pr-land-sync/<n>，推進器提示 platform 重跑）。
-# 合併後刪除遠端 pr/ 分支（只在遠端 head 已含於 merge commit 時）。冪等：PR 已合併 → 只做同步與刪分支，回「（已合入）」。flock 序列化。
-# FAIL（一般模式、--scan）以【回覆 coordinator】通知 coordinator（wD:p12），同一 PR head 只通知一次；WAIT 不通知。
-# 最後一行：PR MERGED #<n> <merge commit 40 位>[（已合入）] | PR READY #<n> <head 40 位>（--check） | PR WAIT #<n> <原因> | PR FAIL #<n> <原因>
-#   --scan：最後一行 PRLAND SCAN <PR 數> | PRLAND SCAN FAIL <原因>
-# exit：MERGED／READY／SCAN 0；FAIL 1；WAIT 2
+#       pr-land.sh --check <PR 編號>   不改 GitHub、不動本機 main（會 fetch origin main；同一 head 的 CI 失敗結果寫快取）：判定能否合併
+#       pr-land.sh --scan              推進器規則 10d：每個 OPEN 的 pr/* PR 印一行 --check 結果；每個已合入未同步的 PR 印 PR SYNC／PR SYNC-FAIL
+# 判定（依序；--check 與一般模式相同）：
+#   1. head 分支符合 ^pr/[a-z0-9][a-z0-9._-]{0,60}$（batch-* 與其他分支 → FAIL）、base＝main、head 在本 repo（非 fork）；MERGED → 只做同步；CLOSED → FAIL。
+#   2. 路徑（lib-roles.sh pr_path_class，以 merge-base origin/main 為準）：crates／Cargo.toml／Cargo.lock → FAIL（程式碼只走批次）；
+#      白名單（scripts/ .claude/skills/ tasks/ docs/ .github/ AGENTS.md）外、或 cargo-limit.sh／release.sh／deploy-ommd.sh／ci-rust-toolchain.sh／oh-my-moda/**
+#      → REQUIRES-USER（核准登記第二行須含 user-approved）。
+#   3. mergeable：CONFLICTING → FAIL；UNKNOWN → WAIT。
+#   4. CI：ci-result.sh --pr <n> --timeout ${PR_LAND_CI_TIMEOUT:-0} --baseline <merge-base origin/main> --require scripts-e2e,lint 為 PASS／NOREGRESS、
+#      判定的 run commit＝PR head，且該 run 的 scripts-e2e、lint job 都存在且 conclusion＝success（skipped／cancelled／不存在不算）。
+#      PENDING → WAIT；CI ERROR → ERROR；其他 → FAIL（同一 (n, head) 快取在 docs/coordination/.pr-land-cache/，不重跑 ci-result）。
+#   5. 核准：~/.local/state/oh-my-moda/pr-approved/<n>（pr-approve.sh 寫）第一行＝PR head；沒有或不符 → PR WAIT #n 未核准。
+#   6. 主 working tree 沒有和 PR 改動重疊的未提交檔（只看重疊：主 tree 長期有他人未提交改動，fast-forward 只在重疊時失敗）→ 否則 WAIT。
+# 合併（一般模式，同 pr-merge.sh 先推 main 的做法）：主 tree 在 main → push-remote.sh 推本機 main（OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main
+#   → git merge-tree --write-tree main <head> 有衝突 → FAIL（不合併）→ 合併前再讀一次 PR（OPEN、base main、head＝登記的 head）
+#   → gh pr merge <n> --merge --match-head-commit <head>（只用 merge commit，理由同 pr-merge.sh）。
+# 合併後（標記 docs/coordination/.pr-land-sync/<n>：merge commit、失敗次數、原因、head；在呼叫 gh pr merge 之前就寫，沒合併成功且 PR 仍 OPEN 才移除——
+#   e2e S11：合併成功後被中斷也找得到；--scan 另兜底列出 GitHub 已 MERGED、merge commit 不在本機 main 的 pr/ PR）：驗證 merge commit（≥2 親代、含 PR head）
+#   → 刪遠端 pr/ 分支（遠端 head 已含於 merge commit 時）→ 主 tree 只做 git merge --ff-only <merge commit>（不 reset、不建同步 commit）。
+#   之後的任何失敗 → PR SYNC-FAIL #n <原因>（與合併前的 FAIL 分開；通知 coordinator「已合入 GitHub，本機同步失敗」；推進器每 30 分鐘推 platform 重跑，連續 3 次上報）。
+# 冪等：PR 已合併 → 只做同步，回「（已合入）」。一般模式 flock（.pr-land.lock；推進器規則 11 在持有期間不自動 commit）。gh 呼叫一律 timeout 60。
+# 通知 coordinator（wD:p12，【回覆 coordinator】）：一般模式與 --scan 的 FAIL（同一 PR head 一次）、SYNC-FAIL（同一原因一次）；
+#   --scan 的暫時性錯誤（gh 失敗）只寫 log，同一 PR／整體連續 3 輪才通知。WAIT 不通知。合併成功清除該 PR 的通知與快取紀錄。
+# 最後一行：PR MERGED #<n> <merge commit 40 位>[（已合入）] | PR READY #<n> <head 40 位>[ REQUIRES-USER]（--check） | PR WAIT #<n> <原因>
+#           | PR ERROR #<n> <原因>（暫時性） | PR FAIL #<n> <原因> | PR SYNC-FAIL #<n> <原因>
+#   --scan：每 PR 一行上述結果＋PR SYNC #<n> | PR SYNC-FAIL #<n> count=<k> <原因>；最後一行 PRLAND SCAN <PR 數> | PRLAND SCAN FAIL <原因>
+# exit：MERGED／READY／SCAN 0；FAIL 1；WAIT 2；SYNC-FAIL 3；ERROR 4
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
-PR_RE='^pr/[a-z0-9][a-z0-9._-]{0,60}$'   # 與 push-remote.sh --branch 相同
-COORDP=wD:p12; SYNC=$COORD/.pr-land-sync
+PR_RE='^pr/[a-z0-9][a-z0-9._-]{0,60}$'   # 與 push-remote.sh --branch、pr-open.sh 相同
+COORDP=wD:p12; SYNC=$COORD/.pr-land-sync; CACHE=$COORD/.pr-land-cache; ERRC=$COORD/.pr-land-err
 MODE=run; case "${1:-}" in --check) MODE=check; shift ;; --scan) MODE=scan; shift ;; esac
 cd "$ROOT" || exit 1
-command -v gh >/dev/null && command -v jq >/dev/null || { echo "PR FAIL #${1:-?} 沒有 gh／jq"; exit 1; }
-REPO=""; need_repo() { [ -n "$REPO" ] || REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null) && [[ $REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; }
-notify() { # <n> <head>：通知 coordinator（同一 PR head 一次）；原因在 $3
-  local k=$COORD/.pr-land-notified-$1-${2:0:12}; [ -f "$k" ] && return 0
-  command herdr agent prompt "$COORDP" "【回覆 coordinator】pr-land.sh：PR #$1（head ${2:0:12}）不合併：${3:0:400}。請修正後在 pr/ 分支 commit，再執行 bash $ROOT/scripts/pr-open.sh 重推；CI 有結論後推進器規則 10d 會再通知 platform。" >/dev/null 2>&1 && touch "$k"; }
+if ! command -v gh >/dev/null || ! command -v jq >/dev/null; then
+  [ "$MODE" = scan ] && { echo "PRLAND SCAN FAIL 沒有 gh／jq"; exit 1; }
+  echo "PR FAIL #${1:-?} 沒有 gh／jq"; exit 1
+fi
+G() { timeout 60 gh "$@"; }
+REPO=""; need_repo() { [ -n "$REPO" ] || REPO=$(G repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null); [[ $REPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; }
+notify() { # <key> <訊息>：通知 coordinator，同一 key 一次
+  local k=$COORD/.pr-land-notified-$1; [ -f "$k" ] && return 0
+  command herdr agent prompt "$COORDP" "$2" >/dev/null 2>&1 && touch "$k"; }
+fail_msg() { echo "【回覆 coordinator】pr-land.sh：PR #$1（head ${2:0:12}）不合併：${3:0:400}。請在 pr/ 分支修正、commit 後執行 bash $ROOT/scripts/pr-open.sh 重推，並以 pr-approve.sh 重新核准新 head；CI 有結論後推進器規則 10d 會再通知 platform。"; }
+errcount() { # <key> → 連續次數（+1）
+  local f=$ERRC-$1 k; k=$(( $(cat "$f" 2>/dev/null || echo 0) + 1 )); echo "$k" > "$f"; echo "$k"; }
 
 if [ "$MODE" = scan ]; then
-  l=$(gh pr list --state open --base main --limit 100 --json number,headRefName,headRefOid,isCrossRepository 2>/dev/null) || { echo "PRLAND SCAN FAIL gh pr list 失敗"; exit 1; }
+  if ! l=$(G pr list --state open --base main --limit 100 --json number,headRefName,headRefOid,isCrossRepository 2>/dev/null); then
+    k=$(errcount scan); log pr "pr-land --scan：gh pr list 失敗（連續 $k 輪）"
+    [ "$k" -ge 3 ] && notify scan-err "【回覆 coordinator】pr-land.sh --scan：gh pr list 連續 $k 輪失敗（gh 未登入或網路？），非批次 PR 暫停判定。"
+    echo "PRLAND SCAN FAIL gh pr list 失敗（連續 $k 輪）"; exit 1
+  fi
+  rm -f "$ERRC-scan" "$COORD/.pr-land-notified-scan-err"
   c=0
   while IFS=$'\t' read -r num h; do
     [ -n "$num" ] || continue; c=$((c+1))
     r=$(bash "$0" --check "$num" 2>&1 | tail -1); echo "$r"
-    [[ $r == "PR FAIL #$num "* ]] && notify "$num" "$h" "${r#PR FAIL #"$num" }"
+    case "$r" in
+      "PR FAIL #$num "*) rm -f "$ERRC-$num"; notify "$num-${h:0:12}" "$(fail_msg "$num" "$h" "${r#PR FAIL #"$num" }")" ;;
+      "PR ERROR #$num "*) k=$(errcount "$num"); log pr "pr-land --scan：PR #$num 暫時性錯誤（連續 $k 輪）：${r:0:200}"
+        [ "$k" -ge 3 ] && notify "$num-err" "【回覆 coordinator】pr-land.sh --scan：PR #$num 判定連續 $k 輪暫時性錯誤：${r#PR ERROR #"$num" }" ;;
+      *) rm -f "$ERRC-$num" "$COORD/.pr-land-notified-$num-err" ;;
+    esac
   done < <(jq -r --arg re "$PR_RE" '.[]|select(.isCrossRepository==false and (.headRefName|test($re)))|[.number,.headRefOid]|@tsv' <<<"$l")
-  for f in "$SYNC"/*; do [ -f "$f" ] && [[ ${f##*/} =~ ^[0-9]+$ ]] && echo "PR SYNC #${f##*/}"; done
+  open=" $(jq -r '[.[].number]|join(" ")' <<<"$l") "; seen=" "
+  for f in "$SYNC"/*; do
+    [ -f "$f" ] && [[ ${f##*/} =~ ^[0-9]+$ ]] || continue
+    [[ $open == *" ${f##*/} "* ]] && continue   # PR 仍 OPEN（合併前被中斷的標記）：上面的判定行已涵蓋
+    seen+="${f##*/} "
+    k=$(sed -n 2p "$f"); if [[ $k =~ ^[1-9][0-9]*$ ]]; then echo "PR SYNC-FAIL #${f##*/} count=$k $(sed -n 3p "$f" | cut -c1-300)"; else echo "PR SYNC #${f##*/}"; fi
+  done
+  # 兜底（e2e S11）：GitHub 上已 MERGED、merge commit 不在本機 main 的 pr/ PR，沒有標記也列為 SYNC
+  if mg=$(G pr list --state merged --base main --limit 30 --json number,headRefName,isCrossRepository,mergeCommit 2>/dev/null); then
+    timeout 120 git fetch -q origin main >/dev/null 2>&1 || true
+    while IFS=$'\t' read -r num mc; do
+      [[ $seen == *" $num "* ]] && continue
+      git cat-file -e "$mc^{commit}" 2>/dev/null && git merge-base --is-ancestor "$mc" main 2>/dev/null && continue
+      echo "PR SYNC #$num"
+    done < <(jq -r --arg re "$PR_RE" '.[]|select(.isCrossRepository==false and (.headRefName|test($re)) and (.mergeCommit.oid // "" | test("^[0-9a-f]{40}$")))|[.number,.mergeCommit.oid]|@tsv' <<<"$mg")
+  else log pr "pr-land --scan：gh pr list --state merged 失敗（本輪略過兜底）"; fi
   echo "PRLAND SCAN $c"; exit 0
 fi
 
 n=${1:-}; [[ $n =~ ^[0-9]+$ ]] || { echo "PR FAIL #? 用法：pr-land.sh [--check] <PR 編號> | --scan"; exit 1; }
-BR=""; HEAD_OID=""
+BR=""; HEAD_OID=""; M=""; MARKED=""
 wait_() { echo "PR WAIT #$n $1"; exit 2; }
-fail() { [ "$MODE" = run ] && [[ $BR =~ $PR_RE && $HEAD_OID =~ ^[0-9a-f]{40}$ ]] && notify "$n" "$HEAD_OID" "$1"
-  [ "$MODE" = run ] && log pr "pr-land FAIL #$n ${1:0:200}"; echo "PR FAIL #$n $1"; exit 1; }
+err_() { [ "$MODE" = run ] && log pr "pr-land ERROR #$n ${1:0:200}"; echo "PR ERROR #$n $1"; exit 4; }
+fail() { if [ "$MODE" = run ]; then
+    [[ $BR =~ $PR_RE && $HEAD_OID =~ ^[0-9a-f]{40}$ ]] && notify "$n-${HEAD_OID:0:12}" "$(fail_msg "$n" "$HEAD_OID" "$1")"
+    log pr "pr-land FAIL #$n ${1:0:200}"; fi
+  echo "PR FAIL #$n $1"; exit 1; }
+wmark() { # <merge commit|空> <失敗次數> <原因>：同步標記 $SYNC/<n>（第 4 行 head <PR head>）
+  printf '%s\n%s\n%s\nhead %s\n' "$1" "$2" "$3" "$HEAD_OID" > "$SYNC/.$n.tmp" && mv -f "$SYNC/.$n.tmp" "$SYNC/$n"; }
+cfail() { mkdir -p "$CACHE" && printf '%s\n' "$1" > "$CACHE/$n-$HEAD_OID"; fail "$1"; }   # 只跟 head 有關的 CI 失敗：快取
+syncfail() { # <原因>：已合入 GitHub、本機同步失敗
+  local k=1
+  if [ -n "$MARKED" ] && [ -f "$SYNC/$n" ]; then k=$(( $(sed -n 2p "$SYNC/$n" 2>/dev/null || echo 0) + 1 ))
+    wmark "$M" "$k" "$(tr '\n' ' ' <<<"$1" | cut -c1-300)"; fi
+  notify "$n-sync-$(cksum <<<"$1" | cut -d' ' -f1)" "【回覆 coordinator】pr-land.sh：PR #$n 已合入 GitHub${M:+（${M:0:12}）}，本機同步失敗：${1:0:400}；修復後重跑 bash $ROOT/scripts/pr-land.sh $n（推進器每 30 分鐘提示 platform 重跑，連續 3 次失敗上報）。"
+  log pr "pr-land SYNC-FAIL #$n（第 $k 次）${1:0:200}"; echo "PR SYNC-FAIL #$n $1"; exit 3; }
 if [ "$MODE" = run ]; then exec 9>"$COORD/.pr-land.lock"; flock -w 600 9 || wait_ "另一個 pr-land.sh 執行中"; fi
 
-sync_main() { # <merge commit>：本機 main 帶到含 merge commit（見檔頭）；WAIT／FAIL 直接結束
-  local M=$1 C t out _try
-  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || wait_ "已合入 GitHub（${M:0:7}），但主 working tree 不在 main，無法同步本機 main；請 triage 處理後重跑 pr-land.sh $n"
-  for _try in 1 2 3 4 5; do
-    git merge-base --is-ancestor "$M" main && return 0
-    if git merge-base --is-ancestor main "$M"; then C=$M
-    else
-      t=$(git merge-tree --write-tree "$M" main 2>/dev/null) || fail "已合入 GitHub（${M:0:7}），但本機 main 的 commit 與它衝突，無法同步（$(git log --oneline -3 "$M..main" | tr '\n' ' ' | cut -c1-200)）：交 coordinator 裁決"
-      C=$(git commit-tree "$(head -1 <<<"$t")" -p "$M" -p "$(git rev-parse main)" -m "Merge main into PR #$n merge ${M:0:7}（本機 main 同步，pr-land.sh）") || fail "建立本機 main 同步 commit 失敗"
-    fi
-    out=$(git merge -q --ff-only "$C" 2>&1) && return 0
-    if grep -qE 'would be overwritten|untracked working tree files' <<<"$out"; then
-      log pr "pr-land #$n 已合入 GitHub ${M:0:7}，主 tree 未提交改動擋住本機 main 同步"
-      wait_ "已合入 GitHub（${M:0:7}），主 working tree 未提交改動擋住本機 main 同步（$(grep -A3 -E 'would be overwritten|untracked working tree' <<<"$out" | sed -n 2,4p | tr -s ' \t\n' ' ' | cut -c1-200)）：請 triage 清理後重跑 pr-land.sh $n"
-    fi
-    sleep 1   # main 剛被推進（例：推進器規則 11 自動提交）：重算
+sync_main() { # <merge commit>：主 tree 只 ff；失敗照實回報
+  local out c=0
+  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || syncfail "主 working tree 不在 main（$(git symbolic-ref -q --short HEAD || echo detached HEAD)），無法 ff 本機 main"
+  git merge-base --is-ancestor "$M" main && return 0
+  git merge-base --is-ancestor main "$M" \
+    || syncfail "本機 main 與 merge commit 分岔：本機有 GitHub 沒有的 commit（$(git log --format='%h %s' "$M..main" | head -3 | tr '\n' ';' | cut -c1-200)），不自動合併；請 coordinator 裁決處理後重跑"
+  while :; do
+    out=$(git merge -q --ff-only "$M" 2>&1) && return 0
+    grep -q 'index\.lock' <<<"$out" && [ $((c+=1)) -lt 3 ] && { sleep 2; continue; }
+    break
   done
-  fail "已合入 GitHub（${M:0:7}），本機 main 一直變動，5 次都無法 fast-forward：$(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"; }
+  if grep -q 'index\.lock' <<<"$out"; then syncfail "index.lock 存在（另一個 git 程序執行中或殘留）：$(grep -m1 'index\.lock' <<<"$out" | cut -c1-200)"
+  elif grep -qE 'would be overwritten|untracked working tree files' <<<"$out"; then
+    syncfail "主 working tree 未提交改動擋住 ff（$(grep -A3 -E 'would be overwritten|untracked working tree' <<<"$out" | sed -n 2,4p | tr -s ' \t\n' ' ' | cut -c1-200)）：請 triage 清理"
+  else syncfail "git merge --ff-only 失敗：$(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"; fi; }
 
-landed() { # <merge commit> [註記]：驗證 merge commit、刪遠端分支、同步本機 main
-  local M=$1 rh
-  [[ $M =~ ^[0-9a-f]{40}$ ]] || fail "取不到 merge commit"
+landed() { # [merge commit] [註記]：已確認 MERGED
+  local rh
+  M=${1:-}
+  mark() { local k; k=$(sed -n 2p "$SYNC/$n" 2>/dev/null); [[ $k =~ ^[0-9]+$ ]] || k=0   # 保留先前的失敗次數（推進器據此上報）
+    wmark "$M" "$k" "$(sed -n 3p "$SYNC/$n" 2>/dev/null)"; }
+  { mkdir -p "$SYNC" && mark; } 2>/dev/null && MARKED=1 || syncfail "寫同步標記失敗（$SYNC/$n）"
+  [[ $M =~ ^[0-9a-f]{40}$ ]] || M=$(G pr view "$n" --json mergeCommit -q '.mergeCommit.oid // empty' 2>/dev/null)
+  [[ $M =~ ^[0-9a-f]{40}$ ]] || syncfail "取不到 merge commit（gh 失敗？）"
+  mark
   timeout 120 git fetch -q origin main >/dev/null 2>&1 || true
-  git cat-file -e "$M^{commit}" 2>/dev/null || fail "fetch 後本機沒有 merge commit $M（暫時性，可重跑）"
-  [ "$(git rev-list --parents -n1 "$M" | wc -w)" -ge 3 ] || fail "PR 不是以 merge commit 合併（$M）"
-  git merge-base --is-ancestor "$HEAD_OID" "$M" || fail "merge commit $M 不含 PR head $HEAD_OID"
-  mkdir -p "$SYNC" && echo "$M" > "$SYNC/$n"
+  git cat-file -e "$M^{commit}" 2>/dev/null || syncfail "fetch 後本機沒有 merge commit $M（網路？）"
+  [ "$(git rev-list --parents -n1 "$M" | wc -w)" -ge 3 ] || syncfail "PR 不是以 merge commit 合併（$M 只有一個親代：squash／rebase 會破壞任務辨識）"
+  git merge-base --is-ancestor "$HEAD_OID" "$M" || syncfail "merge commit $M 不含 PR head $HEAD_OID"
   rh=$(timeout 60 git ls-remote origin "refs/heads/$BR" 2>/dev/null | cut -f1)
   if [ -n "$rh" ] && git merge-base --is-ancestor "$rh" "$M" 2>/dev/null; then   # 分支名已驗白名單；遠端有合併後的新 commit 就不刪
-    need_repo && gh api -X DELETE "repos/$REPO/git/refs/heads/$BR" >/dev/null 2>&1 || log pr "pr-land #$n 刪除遠端分支 $BR 失敗（不影響合入）"
+    need_repo && G api -X DELETE "repos/$REPO/git/refs/heads/$BR" >/dev/null 2>&1 || log pr "pr-land #$n 刪除遠端分支 $BR 失敗（不影響合入）"
   fi
-  sync_main "$M"
-  rm -f "$SYNC/$n"; log pr "pr-land MERGED $BR PR #$n → ${M:0:7}（本機 main $(git rev-parse --short main)）"
+  sync_main
+  rm -f "$SYNC/$n" "$COORD"/.pr-land-notified-"$n"-* "$CACHE/$n"-* "$ERRC-$n"
+  log pr "pr-land MERGED $BR PR #$n → ${M:0:7}（本機 main $(git rev-parse --short main)）"
   echo "PR MERGED #$n $M${2:-}"; exit 0; }
 
-v=$(gh pr view "$n" --json state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,mergeCommit 2>/dev/null) || fail "gh pr view 失敗（PR 不存在或 gh 未登入？）"
+v=$(G pr view "$n" --json state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,mergeCommit 2>&1) \
+  || { grep -qiE 'no pull requests? found|could not resolve' <<<"$v" && fail "PR 不存在"; err_ "gh pr view 失敗（gh 未登入或網路？）：$(tail -1 <<<"$v" | cut -c1-200)"; }
 BR=$(jq -r '.headRefName // ""' <<<"$v"); HEAD_OID=$(jq -r '.headRefOid // ""' <<<"$v")
-st=$(jq -r '.state // ""' <<<"$v"); mg=$(jq -r '.mergeable // ""' <<<"$v"); M=$(jq -r '.mergeCommit.oid // ""' <<<"$v")
+st=$(jq -r '.state // ""' <<<"$v"); mg=$(jq -r '.mergeable // ""' <<<"$v")
 [[ $BR == batch-* ]] && fail "批次 PR（$BR）走 batch-done.sh／pr-merge.sh，不由 pr-land.sh 合併"
 [[ $BR =~ $PR_RE ]] || fail "head 分支 ${BR:-（空）} 不是 pr/<slug>，pr-land.sh 不處理"
 [ "$(jq -r .isCrossRepository <<<"$v")" = false ] || fail "PR 來自 fork，不合併"
-[ "$(jq -r .baseRefName <<<"$v")" = main ] || fail "base 不是 main"
-[[ $HEAD_OID =~ ^[0-9a-f]{40}$ ]] || fail "取不到 PR head"
+[ "$(jq -r .baseRefName <<<"$v")" = main ] || fail "base 不是 main（$(jq -r .baseRefName <<<"$v" | cut -c1-60)）"
+[[ $HEAD_OID =~ ^[0-9a-f]{40}$ ]] || err_ "取不到 PR head"
 case "$st" in
-  MERGED) [ "$MODE" = check ] && { echo "PR MERGED #$n $M"; exit 0; }; landed "$M" "（已合入）" ;;
+  MERGED) [ "$MODE" = check ] && { echo "PR MERGED #$n $(jq -r '.mergeCommit.oid // ""' <<<"$v")"; exit 0; }
+          landed "$(jq -r '.mergeCommit.oid // ""' <<<"$v")" "（已合入）" ;;
   CLOSED) fail "PR 已關閉（未合併）" ;;
-  OPEN) ;;
-  *) fail "PR 狀態不明：$st" ;;
+  OPEN) [ "$MODE" = run ] && rm -f "$SYNC/$n" ;;   # 前一次在 gh pr merge 前後被中斷留下的標記：PR 仍 OPEN＝沒合併
+  *) err_ "PR 狀態不明：$st" ;;
 esac
+if [ "$MODE" = run ]; then   # 合併前：本機 main 推上 GitHub，與 origin/main、GitHub main 一致
+  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || wait_ "主 working tree 不在 main，合併後無法 ff 本機 main：請 triage 處理"
+  r=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 | tail -1)
+  [[ $r == "PUSH OK"* || $r == "PUSH SKIP main 與"* ]] || wait_ "推本機 main 失敗（$(cut -c1-200 <<<"$r")）：合併前本機 main 須先推上 GitHub"
+fi
+timeout 120 git fetch -q origin main >/dev/null 2>&1 || true
+git rev-parse -q --verify refs/remotes/origin/main >/dev/null || err_ "本機沒有 origin/main"
+git cat-file -e "$HEAD_OID^{commit}" 2>/dev/null || timeout 120 git fetch -q origin "refs/heads/$BR" >/dev/null 2>&1
+git cat-file -e "$HEAD_OID^{commit}" 2>/dev/null || err_ "本機沒有 PR head ${HEAD_OID:0:12}（fetch 失敗？）"
+mb=$(git merge-base origin/main "$HEAD_OID") || fail "PR head 與 origin/main 沒有共同祖先"
+cls=$(git diff -z --name-only "$mb" "$HEAD_OID" | pr_path_class)
+code=$(grep -P '^CODE\t' <<<"$cls" | cut -f2 | head -3 | paste -sd' ')
+[ -z "$code" ] || fail "PR 動到程式碼（$code）：程式碼只走 platform 批次（swe → 合併單），不經 pr/ PR"
+REQU=$(grep -P '^USER\t' <<<"$cls" | cut -f2 | head -5 | paste -sd' ')
 case "$mg" in
   MERGEABLE) ;;
   CONFLICTING) fail "與 main 衝突：請在 pr/ 分支合入最新 main 後以 pr-open.sh 重推" ;;
   *) wait_ "GitHub 尚未算出能否合併（mergeable=${mg:-?}）" ;;
 esac
-git cat-file -e "$HEAD_OID^{commit}" 2>/dev/null || timeout 120 git fetch -q origin "refs/heads/$BR" >/dev/null 2>&1
-git cat-file -e "$HEAD_OID^{commit}" 2>/dev/null || wait_ "本機沒有 PR head ${HEAD_OID:0:12}（fetch 失敗？）"
-mb=$(git merge-base main "$HEAD_OID") || fail "PR head 與本機 main 沒有共同祖先"
-code=$(git diff --name-only "$mb" "$HEAD_OID" -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" | head -3 | paste -sd' ')
-[ -z "$code" ] || fail "PR 動到程式碼（$code）：程式碼只走 platform 批次（swe → 合併單），不經 pr/ PR"
+[ -f "$CACHE/$n-$HEAD_OID" ] && fail "$(head -1 "$CACHE/$n-$HEAD_OID")（同一 head 已判定，未重跑 CI 查詢）"
 ci=$(bash "$ROOT/scripts/ci-result.sh" --pr "$n" --timeout "${PR_LAND_CI_TIMEOUT:-0}" --baseline "$mb" --require scripts-e2e,lint 2>&1); rc=$?
 cl=$(tail -1 <<<"$ci" | tr -d '\000-\037' | cut -c1-300)
 case "$rc" in
-  0) rs=$(grep -oP '^RUN \S+ commit=\K[0-9a-f]{40}' <<<"$ci" | head -1)
-     [ "$rs" = "$HEAD_OID" ] || wait_ "CI 判定的 commit ${rs:-?} 不是 PR head ${HEAD_OID:0:12}（PR 剛更新），等新 head 的 CI" ;;
+  0) ;;
   2) wait_ "$cl" ;;
-  *) fail "$cl" ;;
+  3) err_ "$cl" ;;
+  *) cfail "$cl" ;;
 esac
-ov=$(comm -12 <(git status --porcelain -uall | cut -c4- | sed 's/.* -> //' | sort -u) <(git diff --name-only "$mb" "$HEAD_OID" | sort -u) | head -3 | paste -sd' ')
-[ -z "$ov" ] || wait_ "主 working tree 有和 PR 重疊的未提交改動（$ov），合併後無法同步本機 main：請 triage 清理後重跑"
-[ "$MODE" = check ] && { echo "PR READY #$n $HEAD_OID"; exit 0; }
+rs=$(grep -oP '^RUN \S+ commit=\K[0-9a-f]{40}' <<<"$ci" | head -1); run=$(grep -oP '^RUN \K[0-9]+' <<<"$ci" | head -1)
+[ "$rs" = "$HEAD_OID" ] || wait_ "CI 判定的 commit ${rs:-?} 不是 PR head ${HEAD_OID:0:12}（PR 剛更新），等新 head 的 CI"
+need_repo || err_ "取不到 repo 名稱（gh 未登入？）"
+j=$(G api "repos/$REPO/actions/runs/$run/jobs?per_page=100" 2>/dev/null) || err_ "查 run $run 的 jobs 失敗"
+# scripts-e2e 與 lint 必須存在且 conclusion＝success（ci-result.sh 的 --require 只擋 failure；pr/ PR 要求更嚴）
+jb=$(jq -r '["scripts-e2e","lint"] as $r | [ $r[] as $n | ([.jobs[]?|select(.name==$n)]|last) as $x
+      | select(($x.conclusion // "") != "success") | "\($n)=\(if $x == null then "不存在" else ($x.conclusion // $x.status // "?") end)" ] | join(",")' <<<"$j" 2>/dev/null) \
+  || err_ "解析 run $run 的 jobs 失敗"
+if [ -n "$jb" ]; then
+  grep -qE '=(queued|in_progress|waiting|pending|requested)(,|$)' <<<"$jb" && wait_ "CI job 尚未完成（$jb）"
+  cfail "CI job 未成功（$jb）：pr/ PR 的 scripts-e2e 與 lint 須為 success（skipped／cancelled／不存在不算通過）"
+fi
+ap1=$(sed -n 1p "$PR_APPROVED_DIR/$n" 2>/dev/null); ap2=$(sed -n 2p "$PR_APPROVED_DIR/$n" 2>/dev/null)
+[ -n "$ap1" ] || wait_ "未核准（沒有登記；coordinator 審查後執行 pr-approve.sh $n）${REQU:+ REQUIRES-USER $REQU}"
+[ "$ap1" = "$HEAD_OID" ] || wait_ "未核准（登記的 head ${ap1:0:12} 不是目前 head ${HEAD_OID:0:12}；PR 更新後須重新核准）${REQU:+ REQUIRES-USER $REQU}"
+[ -z "$REQU" ] || [[ $ap2 == *user-approved* ]] || wait_ "未核准 REQUIRES-USER $REQU（白名單外路徑須使用者核准：pr-approve.sh $n \"<摘要>\" --user-approved）"
+ov=$(comm -z -12 <(git status --porcelain=v1 -z -uall | while IFS= read -r -d '' e; do printf '%s\0' "${e:3}"; case "${e:0:1}" in R|C) IFS= read -r -d '' e && printf '%s\0' "$e" ;; esac; done | sort -zu) \
+                 <(git diff -z --name-only "$mb" "$HEAD_OID" | sort -zu) | tr '\0' '\n' | head -3 | paste -sd'；')
+[ -z "$ov" ] || wait_ "主 working tree 有和 PR 重疊的未提交改動（$ov），合併後無法 ff 本機 main：請 triage 清理後重跑"
+[ "$MODE" = check ] && { echo "PR READY #$n $HEAD_OID${REQU:+ REQUIRES-USER}"; exit 0; }
 
-if ! o=$(gh pr merge "$n" --merge --match-head-commit "$HEAD_OID" 2>&1); then
-  v=$(gh pr view "$n" --json state,headRefOid,mergeCommit 2>/dev/null)
-  [ "$(jq -r '.headRefOid // ""' <<<"$v")" = "$HEAD_OID" ] || wait_ "PR head 在判定後變動（${HEAD_OID:0:12} → $(jq -r '.headRefOid // "?"' <<<"$v" | cut -c1-12)），未合併；等新 head 的 CI"
-  [ "$(jq -r '.state // ""' <<<"$v")" = MERGED ] || fail "gh pr merge 失敗（暫時性，可重跑）：$(tail -2 <<<"$o" | tr '\n' ' ' | cut -c1-300)"
+lm=$(git rev-parse main); gm=$(timeout 60 git ls-remote origin refs/heads/main 2>/dev/null | cut -f1)
+[ "$lm" = "$gm" ] && [ "$(git rev-parse refs/remotes/origin/main)" = "$lm" ] \
+  || wait_ "本機 main ${lm:0:12} 與 origin/main $(git rev-parse --short=12 refs/remotes/origin/main)／GitHub main ${gm:0:12} 不同（推送後又有新 commit？），下一輪重試"
+git merge-tree --write-tree "$lm" "$HEAD_OID" >/dev/null 2>&1 \
+  || fail "本機 main（＝GitHub main ${lm:0:12}）與 PR head 合併有衝突：請在 pr/ 分支合入最新 main 後以 pr-open.sh 重推"
+v=$(G pr view "$n" --json state,baseRefName,headRefOid 2>/dev/null) || err_ "合併前重讀 PR 失敗"
+[ "$(jq -r '.state+" "+.baseRefName+" "+.headRefOid' <<<"$v")" = "OPEN main $HEAD_OID" ] && [ "$(sed -n 1p "$PR_APPROVED_DIR/$n" 2>/dev/null)" = "$HEAD_OID" ] \
+  || wait_ "合併前重新驗證不符（$(jq -r '.state+" base="+.baseRefName+" head="+(.headRefOid[0:12])' <<<"$v")；登記 head＝${HEAD_OID:0:12}），未合併"
+# 呼叫 gh pr merge 之前就寫同步標記（e2e S11：合併成功後、寫標記前被 kill → --scan 找不到、本機 main 沒人同步）；沒合併成功再移除
+{ mkdir -p "$SYNC" && wmark "" 0 "合併中（pr-land.sh 執行 gh pr merge）"; } 2>/dev/null || wait_ "寫同步標記失敗（$SYNC/$n），不合併"
+if ! o=$(G pr merge "$n" --merge --match-head-commit "$HEAD_OID" 2>&1); then
+  v=$(G pr view "$n" --json state,headRefOid 2>/dev/null)
+  if [ "$(jq -r '.state // ""' <<<"$v")" != MERGED ]; then
+    [ "$(jq -r '.state // ""' <<<"$v")" = OPEN ] && rm -f "$SYNC/$n"   # 確定沒合併才移除；查不到狀態就留著，由 --scan 兜底
+    [ "$(jq -r '.headRefOid // ""' <<<"$v")" = "$HEAD_OID" ] || wait_ "PR head 在判定後變動（${HEAD_OID:0:12} → $(jq -r '.headRefOid // "?"' <<<"$v" | cut -c1-12)），未合併；需重新核准新 head"
+    err_ "gh pr merge 失敗（可重跑）：$(tail -2 <<<"$o" | tr '\n' ' ' | cut -c1-300)"
+  fi
 fi
 log pr "pr-land #$n $BR 已以 merge commit 合併（head ${HEAD_OID:0:7}；$cl）"
-landed "$(gh pr view "$n" --json mergeCommit -q '.mergeCommit.oid // empty' 2>/dev/null)"
+landed

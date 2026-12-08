@@ -16,7 +16,10 @@
 | ommd-run-guard.sh | Bash 前 | 執行 ommd 沒有 timeout、沒限制輸出量、背景執行 | `timeout 60 ommd -p "…" 2>&1 \| head -200`，只在沙盒 |
 | unexecuted-cmd-guard.sh | Stop | 回覆列出指令卻沒用 Bash tool 執行 | 真的執行並貼輸出 |
 
-非批次 PR（lifecycle.md §3.10）：`gh pr create／edit` 只經 coordinator 的 `pr-open.sh`、`gh pr merge` 只經 platform 的 `pr-land.sh <n>`（git-guard 只擋直接下 gh 指令，執行這兩支腳本不受影響）。pr-land.sh 只合 `pr/<slug>` 且不動程式碼的 PR，程式碼仍只走批次。
+非批次 PR（lifecycle.md §3.10）的角色與限制：
+- `pr-open.sh`（開／更新 PR）、`pr-approve.sh`（核准登記）只給 coordinator：腳本在 moda／ommd-moda 工作階段（`ANTHROPIC_BASE_URL`／`OMMD_BASE_URL`＝127.0.0.1:4000）拒絕；`pr/` 分支只能經 pr-open.sh 推（push-remote.sh 要求 `OMMD_PR_PUSH=1`）。
+- `pr-land.sh <n>`（`gh pr merge`）由 platform 執行；git-guard 只擋直接下 gh 指令，執行腳本不受影響。只合 `pr/<slug>`、不動程式碼、coordinator 核准登記（`~/.local/state/oh-my-moda/pr-approved/<n>`）head 相符、CI（scripts-e2e、lint 皆 success）通過的 PR；白名單外路徑須登記含 `user-approved`。
+- 待 hooks 分支實作：git-guard／edit-guard／path-typo-guard 擋 agent 寫入 `~/.local/state/oh-my-moda/pr-approved/`、設定 `OMMD_PR_PUSH`、以改 `HOME` 執行 pr-land.sh；git-guard 拒絕訊息改為「GitHub PR／遠端變更只由 pr-merge.sh（batch-done.sh）、pr-open.sh（coordinator）、pr-land.sh（platform）與 push-remote.sh 執行」。
 
 ## git hooks（`scripts/git-hooks/`，`install.sh` 以符號連結裝到 `.git/hooks`，所有 worktree 與所有程序都生效）
 | hook | 擋什麼 |
@@ -44,3 +47,4 @@ moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下�
 
 ## 殘餘風險（已知、接受）
 - **CI runner 持久化**：mxl self-hosted runner 為持久（非一次性），3 個 runner 共用 runner 帳號 HOME；有缺陷或惡意的批次任務可在 `~/.cargo`／HOME 留下狀態，影響後續 CI 判定。使用者 2026-12-08 裁決暫不改一次性 runner。緩解：fork PR 全部需核准（已生效）、CI 工具固定版本驗 sha256（`scripts/ci-install-tools.sh`）、toolchain proxy 驗證（`scripts/ci-rust-toolchain.sh`）、`GIT_CONFIG_GLOBAL=/dev/null`。
+- **非批次 PR 的信任邊界**（2026-12-08 安全審查）：hooks 與腳本內的工作階段檢查只防「出錯的 agent」，不防刻意繞過（所有 agent 與 coordinator 同一 uid、共用同一個 GitHub 帳號與 gh token；GitHub 端沒有 required review，持有 token 者可直接合併）。根本隔離（agent 改用獨立 uid、platform 用只有 merge 權限的 fine-grained token、GitHub branch protection）待使用者裁決。
