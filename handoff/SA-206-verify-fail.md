@@ -1,6 +1,6 @@
-**失敗項目：** 測試失敗（新增失敗）：d018_pretyped_input_not_double_echoed, d018_echo_restored_after_session_exit
+**失敗項目：** 測試失敗（新增失敗）：d018_per_key_echo_visible_before_enter, d018_echo_restored_after_session_exit
 **真實輸出：**
-test d018_pretyped_input_not_double_echoed ... FAILED
+test d018_per_key_echo_visible_before_enter ... FAILED
 test d018_echo_restored_after_session_exit ... FAILED
 test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.01s
 error: test failed, to rerun pass `-p oh-my-moda-cli --test d018_input_echo`
