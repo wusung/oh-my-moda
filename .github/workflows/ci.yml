@@ -326,9 +326,11 @@ jobs:
       - name: runner info
         run: |
           "runner=$env:RUNNER_NAME host=$env:COMPUTERNAME user=$env:USERNAME cpus=$env:NUMBER_OF_PROCESSORS"
-          $cargo = Join-Path $env:USERPROFILE '.cargo\bin'
+          # rustup 安裝在共用路徑（系統環境變數 CARGO_HOME／RUSTUP_HOME，例 C:\rust）；未設時退回服務帳號的 USERPROFILE\.cargo
+          $home_ = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+          $cargo = Join-Path $home_ 'bin'
           if (-not (Test-Path (Join-Path $cargo 'rustup.exe'))) {
-            "::error::TOOLCHAIN FAIL 沒有 $cargo\rustup.exe：請在 x1 以 runner 服務帳號安裝 rustup（CI 不自動安裝）"; exit 1
+            "::error::TOOLCHAIN FAIL 沒有 $cargo\rustup.exe：請在 x1 安裝 rustup（CI 不自動安裝）"; exit 1
           }
           $cargo | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
           "CARGO_TARGET_DIR=$(Join-Path $env:USERPROFILE ".cache\ommd-ci\target-win-$env:RUNNER_NAME")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
