@@ -458,13 +458,7 @@ impl Agent {
             prompt_parts.push("4. Verify: Immediately validate changes with tests or checks.".to_string());
             prompt_parts.push("5. Report: Provide concise evidence of completion.".to_string());
 
-            // Reporting guidelines
-            prompt_parts.push("\nReporting guidelines:".to_string());
-            prompt_parts.push("- Provide concise, step-by-step results; avoid dumping full file contents.".to_string());
-            prompt_parts.push("- Before claiming completion, provide verifiable evidence of what was done and the outputs.".to_string());
-            prompt_parts.push("- Report failures honestly with actual error outputs; do not fabricate success.".to_string());
-
-            Some(prompt_parts.join("\n"))
+Some(prompt_parts.join("\n"))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
