@@ -127,3 +127,21 @@ FAIL SA-010 merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：cr
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > CONFLICT (modify/delete): oh-my-moda/docs/changelog.md deleted in HEAD and modified in SA-010-swe-1081.  Version SA-010-swe-1081 of oh-my-moda/docs/changelog.md left in tree.
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-0621 合併（batch-merge.sh，2026-12-09 06:21:48）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+
+> - crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+> GUARD FAIL SA-010-swe-1081 crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+
+## 重驗：批次 20261209-0621 合併（batch-merge.sh，2026-12-09 06:22:13）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+
+> - crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+> GUARD FAIL SA-010-swe-1081 crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
