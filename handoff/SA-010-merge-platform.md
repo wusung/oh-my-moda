@@ -23,6 +23,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 4. 刪除錯誤放置的 .rs 檔案（oh-my-moda/oh-my-moda/main.rs 和 oh-my-moda/oh-my-moda/oh-my-moda-skills/src/lib.rs）以符合 merge-guard 規範
 5. 解決與 main 分支的合併衝突
 6. 更新各種工具實作和測試檔案
+7. 更新雜項檔案（.gitignore、AGENTS.md、DEPLOYMENTS.md、README.md、docs/ 批次檔案等）以反映會話恢復功能的實作進度及相關文件，這些變更位於 crates/ 目錄外，不影響編譯。
 
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
@@ -41,6 +42,6 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 4. 若 FAIL：寫驗證失敗報告退回 swe-1081 修正
 
 ## 附註
-- 變更包括：更新 1 個規格檔案、解決合併衝突、更新工具實作並記錄刪除 2 個錯誤放置的 .rs 檔案
-- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在；刪除錯誤放置的 .rs 檔案以符合 merge-guard 規範；此外，解決合併衝突時移除若干測試檔案（如 resume.rs、boot3_hooks.rs、permissions_noninteractive.rs）以清理錯誤放置的測試程式碼（**大量刪除：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案及清理測試檔案，防止編譯干擾）
+- 變更包括：更新 1 個規格檔案、解決合併衝突、更新工具實作並記錄刪除 2 個錯誤放置的 .rs 檔案，以及更新雜項檔案（.gitignore、AGENTS.md、DEPLOYMENTS.md、README.md、docs/ 批次檔案等）以反映會話恢復功能的實作進度及相關文件
+- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在；刪除錯誤放置的 .rs 檔案以符合 merge-guard 規範；此外，解決合併衝突時移除若干測試檔案（如 resume.rs、boot3_hooks.rs、permissions_noninteractive.rs）以清理錯誤放置的測試程式碼（**大量刪除：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案及清理測試檔案，防止編譯干擾）；雜項檔案更新為會話恢復功能所需的文件與配置變更，位於 crates/ 目錄外但不影響編譯
 - 已提交變更至分支 SA-010-swe-1081
