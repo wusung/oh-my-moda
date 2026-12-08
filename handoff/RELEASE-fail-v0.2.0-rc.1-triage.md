@@ -29,3 +29,11 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+**AGENTS.md:** hash=a9d1316f, 行數=31
+**Decision:** 出版 v0.2.0-rc.1 失敗於 revert SA-210（5df4ab8）時發生合併衝突。經核實，後續套用的修正依賴該提交，若強行 revert 會破壞後續修正。依照 git revert 提示，建議使用 `git revert --skip` 跳過此提交，繼續處理其他 revert/cherry-pick 操作，以恢復出版流程。
+**派給誰:** 平台（wD:pZ）將在 release.sh 中執行 skip（即改為 `git revert --skip 5df4ab85...`）。
+**交接單路徑:** N/A (平台將處理)
+**預計驗證方式:** 
+- 確認 release/v0.2.0 分支能成功執行 release.sh（無 revert 錯誤）
+- 檢查 release.sh 執行log 是否含有跳過提交的訊息
+- 確認主執行檔版本正確（未因錯誤 revert 而遺漏依賴修正）
