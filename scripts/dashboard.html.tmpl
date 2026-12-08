@@ -264,6 +264,7 @@ function verify(node, stop) {   // 讓顯示版號的元素可點、可用鍵盤
 }
 
 /* ---------- 軌道各站 ---------- */
+function bumpMinor(v) { const m = /^v?(\d+)\.(\d+)\.\d+/.exec(v || ''); return m ? 'v' + m[1] + '.' + (+m[2] + 1) + '.0' : '下一版'; }
 function stations(D, pipe) {
   const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
   const swe = D.roles.filter((r) => /^swe-/.test(r.role));
@@ -280,13 +281,16 @@ function stations(D, pipe) {
       lamp: mFail.length ? 'caution' : mPend.length ? 'go' : 'idle',
       trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
-    { name: 'main', n: ahead, note: '主幹上未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
+    // main＝下一個 roadmap 版本（開放線）：合入 main 的任務都進這一版；它出 rc.1 後開放線改為下一個 MINOR（使用者 2026-12-08）
+    { name: '下一版（main）', n: nxt ? nxt.version : '—',
+      note: ahead + ' 個未出版 commit・' + (!nxt ? '沒有開放線' : nxt.rc_fail ? '正在出 rc.1（成功後新任務改進 ' + bumpMinor(nxt.version) + '）' : (nxt.plan || '')),
+      lamp: !nxt ? 'idle' : /^已規劃/.test(nxt.plan || '') ? 'go' : 'caution', trains: [] },
     // 候選版站只顯示「還沒轉正式版」的 rc；沒有時顯示下一版正在出的 rc（使用者 2026-12-08：已轉正的 rc 會被誤會成還在候選）
     cur ? { name: '候選版', n: 'v' + cur.latest_rc, note: (cur.deployed ? '已部署・' : '未部署・') + '功能凍結，等轉正式版', lamp: 'go', trains: [] }
         : { name: '候選版', n: nxt ? nxt.version + '-rc.1' : '—', note: nxt ? (nxt.rc_fail || '尚未出 rc（' + (nxt.plan || '') + '）') : '目前沒有候選版',
             lamp: nxt && nxt.rc_fail ? 'stop' : 'idle', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
-    { name: '正式版', n: fin ? fin.version : '—', note: nxt ? '下一版 ' + nxt.version + '：' + (nxt.plan || '') : '對外版本', lamp: 'go', trains: [] },
+    { name: '正式版', n: fin ? fin.version : '—', note: '對外版本（用戶手上）', lamp: 'go', trains: [] },
   ];
 }
 function drawLine(D, pipe) {
@@ -338,8 +342,8 @@ function listFor(key, D, pipe) {
     case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
     case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
       return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 從 main 切批次→合併→build→test→逐項驗收，通過才合入 main 並出版`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
-    case 'main': { const rows = D.dev_commits || [];
-      return { title: '未出版：main 上次出版後的程式碼 commit', sub: `${pipe['待出版 commit']?.value || 0} 個；目前版號已出 rc 時，新任務會自動延到下一版（功能凍結）`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+    case '下一版（main）': { const rows = D.dev_commits || [], nx = (D.versions || []).find((v) => v.state.startsWith('開發中'));
+      return { title: '下一版 ' + (nx ? nx.version : '—') + '（main 主幹）', sub: (nx ? '規劃：' + (nx.plan || '—') + '；任務：' + (nx.tasks || '（無）') + '。' : '') + `main 上次出版後 ${pipe['待出版 commit']?.value || 0} 個程式碼 commit 如下；這一版出 rc.1 後即凍結，之後合入 main 的任務歸 ${nx ? bumpMinor(nx.version) : '下一版'}`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
     case '候選版': { const V = D.versions || [], cur = V.find((v) => v.state.startsWith('候選')), nxt = V.find((v) => v.state.startsWith('開發中')), ln = cur || nxt;
       const ids = ((ln && ln.tasks) || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
