@@ -668,7 +668,7 @@ mod tests {
         ) -> Result<Generation, anyhow::Error> {
             self.prompts.lock().unwrap().push(prompt.to_string());
             Ok(Generation {
-        usage: None,
+                usage: None,
                 text: "OK".to_string(),
                 tool_calls: Vec::new(),
             })
