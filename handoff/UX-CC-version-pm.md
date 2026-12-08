@@ -19,4 +19,9 @@
 4. 給使用者的預估：Reply 寫明「v0.2.0 預計含哪些 UX 項、v0.3.0 含哪些」與前置條件（SA-210／SA-200 重做驗收通過、v0.2.0 rc.1 的 8 個測試失敗由 triage 處理中）；不寫無依據的日期。
 5. lead：依裁決派 swe（Redo 優先），派工單路徑寫 Reply。
 
+**補充（使用者裁決，2026-12-08）：** coordinator 建議「為加快 v0.2.0 出版，請 PM 先把 SA-200、SA-210 排除出 v0.2.0，只剩 8 個測試失敗要修；兩項 UX 重做留到 v0.3.0」，使用者回覆：「依你建議處理」。因此步驟 2 改採 **(b)**：
+- 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - SA-200 SA-210`（排除；已在分支上的由 release.sh revert），先以 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release.sh --plan-picks` 或 `--lines` 確認 v0.2.0 tasks 不再含 SA-200、SA-210，且 v0.3.0 會收這兩項重做。
+- 若 SA-207／SA-212 也依賴 SA-200／SA-210 的程式碼（revert 後 build 或驗收會壞），請在 Reply 列出並一併裁決（排除或保留），附 `--plan-picks` 輸出。
+- 步驟 1、3、4、5 不變（v0.3.0 最前面是 SA-210、SA-200，並排截圖驗收）。
+
 ## Reply
