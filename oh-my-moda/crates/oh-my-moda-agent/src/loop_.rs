@@ -2,6 +2,7 @@ use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use oh_my_moda_config::env;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write, stderr};
@@ -851,6 +852,10 @@ impl AgenticLoop {
             // An event sink registered via SA-012 streams raw model SSE events
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
+            if env::lookup_env("OMMD_DEBUG").is_some() {
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+            }
             let model_spinner =
                 crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
             let gen_result = self
@@ -1015,13 +1020,55 @@ impl AgenticLoop {
             }
         }
 
-        Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
-            guard.max_iterations,
-            guard.progress.len(),
-            guard.progress_summary(),
-            guard.max_iterations
-        ))
+        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
+        let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
+
+        // Add the convergence prompt as a user message
+        messages.push(Generation {
+            usage: None,
+            text: convergence_prompt.clone(),
+            tool_calls: Vec::new(),
+        });
+
+        // Format messages for the model API one last time
+        let formatted_prompt = self.format_messages_for_openai(&messages);
+        let hook_cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        // Collect tool definitions for the model
+        let mut tool_definitions = Vec::new();
+        for (_name, tool) in &self.tools {
+            tool_definitions.push(json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name(),
+                    "description": tool.description(),
+                    "parameters": tool.input_schema()
+                }
+            }));
+        }
+
+        // Generate a response from the model with the convergence prompt
+        if env::lookup_env("OMMD_DEBUG").is_some() {
+            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+            eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+        }
+        let model_spinner =
+            crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+        let gen_result = self
+            .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
+            .await;
+        if let Some(spinner) = model_spinner {
+            spinner.stop().await;
+        }
+        let generation = gen_result?;
+
+        // Record the assistant's response
+        self.record_assistant(&generation);
+
+        // Return the wrap-up message as the final output
+        Ok(generation.text)
     }
 
     /// Run the agentic loop with streaming output via callback.
