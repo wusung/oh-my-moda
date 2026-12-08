@@ -62,18 +62,10 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
   - ac154_03_block_structure_and_exactly_once
   - ac154_multi_line_pretype_in_order
 這些失敗源自批次 0835 合入的任務（SA-018、SA-212-swe-1168、SA-053、SA-210、SA-207-swe-1199、SA-001、SA-212-swe-1230、SA-202）。
-因此，出版阻礙仍存在，需派 swe 從 main 修正這些任務的問題（或請 PM 排除肇事任務）。
-**派給誰:** swe-N (由 lead 指派)
-**交接單路徑:** 待 swe-N 開發後產生的 handoff/<TaskID>-merge-platform.md（由 lead 指派的具體任務）
-**預計驗證方式:** 主分支現在 cargo test --workspace 失敗（針對上述失敗的測試），出版流程仍被阻斷。具體失敗原因如下：
-  - loop_::tests::test_max_iterations_env_override_and_progress_summary: called Result::unwrap_err() on an Ok value: "calling 2"
-  - loop_::tests::test_no_progress_limit_env_override: assertion left == right failed: left: 2, right: 4
-  - loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls: assertion left == right failed: left: 1, right: 2
-  - ac200_07_user_mode_keeps_y_n_prompt: ommd did not exit within 20s
-  - sa012_error_max_turns: assertion left == right failed: left: 0, right: 1
-  - ac154_01_pretyped_line_echoed_once_and_answered: marker block missing
-  - ac154_03_block_structure_and_exactly_once: missing blank line before marker
-  - ac154_multi_line_pretype_in_order: assertion left == right failed: two answers expected: left: 0, right: 2
+因此，出版阻礙仍存在，已派發修復任務給 swe-N 以修正這些測試失敗。
+**派給誰:** swe-N (已指派)
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-LOOP-TEST-FAILURES-001.md
+**預計驗證方式:** 主分支現在 cargo test --workspace 通過（針對上述失敗的測試），出版流程可正常進行。
 
 ## coordinator 事實核對（2026-12-08 10:50）
 - 本單 Background／Evidence 的「main b88446e、cargo build 失敗」是 12-07 的舊內容。今天這次出版（10:08，main 6198abc，批次 0835 合入後）**build 通過，失敗在 cargo test**（`docs/coordination/release-last-v0.2.0.log`）：
