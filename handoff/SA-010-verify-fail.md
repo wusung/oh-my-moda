@@ -145,3 +145,72 @@ FAIL SA-010 merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：cr
 
 > - crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
 > GUARD FAIL SA-010-swe-1081 crates/ 外的 .rs 有改動（不會被編譯）：crates/oh-my-moda-agent/src/tool/bash.rs 
+
+## 重驗：批次 20261209-0711 合併（batch-merge.sh，2026-12-09 07:12:47）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：合併衝突：handoff/BATCH-20261207-1854-stuck-triage.md handoff/BATCH-20261208-1107-triage.md handoff/BATCH-20261208-1921-test-fail-triage.md handoff/BATCH-20261208-1935-test-fail-triage.md handoff/BATCH-20261208-1944-test-fail-triage.md handoff/BATCH-20261208-2124-test-fail-triage.md handoff/DEVELOP-TEST-fail-06f53f5-lead.md handoff/MAIN-DIRECT-6c4b3bb-triage.md handoff/MAINTREE-UNCOMMITTED-1140-triage.md handoff/SA-010-merge-platform.md handoff/SA-010-verify-fail.md handoff/SA-062-verify-fail.md handoff/SA-200-merge-platform.md handoff/SA-200-verify-fail.md handoff/SA-204-merge-platform.md handoff/SA-204-swe-1150-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/crates/oh-my-moda-cli/tests/background_mode.rs oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs oh-my-moda/crates/oh-my-moda-cli/tests/from_pr.rs oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs oh-my-moda/crates/oh-my-moda-cli/tests/memory.rs oh-my-moda/crates/oh-my-moda-cli/tests/name_validation.rs oh-my-moda/crates/oh-my-moda-cli/tests/remote_control.rs oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs oh-my-moda/crates/oh-my-moda-cli/tests/safe_mode.rs oh-my-moda/crates/oh-my-moda-cli/tests/session_id.rs oh-my-moda/crates/oh-my-moda-cli/tests/session_name.rs oh-my-moda/crates/oh-my-moda-cli/tests/session_no_persistence.rs oh-my-moda/crates/oh-my-moda-cli/tests/startup_test.rs oh-my-moda/crates/oh-my-moda-cli/tests/worktree.rs oh-my-moda/crates/oh-my-moda-skills/examples/register_example.rs oh-my-moda/docs/changelog.md oh-my-moda/handoff/SA-204-swe-1150-complete.md oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/BATCH-20261207-1854-stuck-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261207-1854-stuck-triage.md
+> Auto-merging handoff/BATCH-20261208-1107-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1107-triage.md
+> Auto-merging handoff/BATCH-20261208-1921-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1921-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1935-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1935-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-1944-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-1944-test-fail-triage.md
+> Auto-merging handoff/BATCH-20261208-2124-test-fail-triage.md
+> CONFLICT (content): Merge conflict in handoff/BATCH-20261208-2124-test-fail-triage.md
+> Auto-merging handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> CONFLICT (content): Merge conflict in handoff/DEVELOP-TEST-fail-06f53f5-lead.md
+> Auto-merging handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAIN-DIRECT-6c4b3bb-triage.md
+> Auto-merging handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> CONFLICT (content): Merge conflict in handoff/MAINTREE-UNCOMMITTED-1140-triage.md
+> Auto-merging handoff/SA-010-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-merge-platform.md
+> Auto-merging handoff/SA-010-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-verify-fail.md
+> Auto-merging handoff/SA-062-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-verify-fail.md
+> Auto-merging handoff/SA-200-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
+> Auto-merging handoff/SA-200-verify-fail.md
+> CONFLICT (content): Merge conflict in handoff/SA-200-verify-fail.md
+> Auto-merging handoff/SA-204-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-204-merge-platform.md
+> Auto-merging handoff/SA-204-swe-1150-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-204-swe-1150-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/background_mode.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/background_mode.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/boot1_default_interactive.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/boot1_model.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/from_pr.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/from_pr.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/interactive_eof.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/memory.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/memory.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/name_validation.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/name_validation.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/remote_control.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/remote_control.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/safe_mode.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/safe_mode.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/session_id.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/session_id.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/session_name.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/session_name.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/session_no_persistence.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/session_no_persistence.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/startup_test.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/startup_test.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-cli/tests/worktree.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-cli/tests/worktree.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/crates/oh-my-moda-skills/examples/register_example.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/crates/oh-my-moda-skills/examples/register_example.rs left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/changelog.md deleted in HEAD and modified in SA-010-swe-1081.  Version SA-010-swe-1081 of oh-my-moda/docs/changelog.md left in tree.
+> Auto-merging oh-my-moda/handoff/SA-204-swe-1150-complete.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/handoff/SA-204-swe-1150-complete.md
+> CONFLICT (modify/delete): oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs left in tree.
+> Automatic merge failed; fix conflicts and then commit the result.
