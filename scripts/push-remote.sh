@@ -10,7 +10,7 @@
 #   - 一般模式只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；batch／release／hotfix 分支只經 --branch 推；任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。
-# 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>
+# 最後一行：PUSH OK <範圍> | PUSH SKIP <原因> | PUSH FAIL <原因>；exit 0（OK／SKIP）、1（FAIL）、4（gitleaks 發現疑似憑證：release.sh 據此走 fail()，不退回本機）
 set -uo pipefail
 export OMMD_PUSH_OK=1   # .git/hooks/pre-push 只放行本腳本（2026-12-07 安全審查）
 . "$(dirname "$0")/lib-roles.sh"
@@ -20,13 +20,15 @@ LEAD=${RESIDENT[triage]}   # push 失敗屬營運異常，交 triage（使用者
 WHAT="push main 到 GitHub"; QUIET=""   # --branch 模式改為批次分支的文字；--quiet：失敗只 log＋回報，不 prompt triage（gitleaks 發現除外）
 fail() { log push "FAIL $1"
   [ -n "$QUIET" ] && [ "${2:-}" != alert ] || command herdr agent prompt "$LEAD" "推進器（事實核對）：$WHAT 失敗：$1。不要 fetch／pull／force，請查明後回報；涉及憑證或改寫歷史請以【上報使用者】送 coordinator。$NS" >/dev/null 2>&1
-  echo "PUSH FAIL $1"; exit 1; }
+  echo "PUSH FAIL $1"; [ "${2:-}" = alert ] && exit 4; exit 1; }
 # --branch batch-<id>：批次分支推上 GitHub 開 PR（使用者 2026-12-07：「這一段進 main 改用發 gh PR 送 merge」；pr-merge.sh 呼叫）或跑 CI（platform 批次步驟 3，2026-12-08）
 if [ "${1:-}" = --branch ]; then
-  br=${2:-}; BK=批次; [[ $br =~ ^(release|hotfix)/v[0-9]+\.[0-9]+\.[0-9]+$ ]] && BK=出版   # 出版分支：release.sh 出 rc 時推（跑 CI）
+  REL_RE='^(release|hotfix)/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'   # SemVer 每段不得有前導零
+  br=${2:-}; BK=批次; [[ $br =~ $REL_RE ]] && BK=出版   # 出版分支：只由 release.sh 出 rc 時推（跑 CI；OMMD_RELEASE_PUSH=1）
   WHAT="push ${BK}分支 ${br:-?} 到 GitHub"; [ "${3:-}" = --quiet ] && QUIET=1
-  [[ $br =~ ^batch-[0-9]{8}-[0-9]{4}$ || $br =~ ^(release|hotfix)/v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+  [[ $br =~ ^batch-[0-9]{8}-[0-9]{4}$ || $br =~ $REL_RE ]] \
     || fail "--branch 只接受 batch-<YYYYMMDD-HHMM>、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：${br:-（空）}"
+  [ "$BK" = 批次 ] || [ "${OMMD_RELEASE_PUSH:-}" = 1 ] || fail "出版分支 $br 只能由 release.sh 推（OMMD_RELEASE_PUSH=1；agent 不得推）"
   git rev-parse -q --verify "refs/heads/$br" >/dev/null || fail "沒有分支 $br"
   command -v gitleaks >/dev/null || fail "沒有安裝 gitleaks，不推"
   rep=$COORD/.push-gitleaks.json
@@ -46,7 +48,11 @@ if [ "${1:-}" = --branch ]; then
 fi
 remote=$(git rev-parse -q --verify refs/remotes/origin/main) || fail "本機沒有 origin/main 參照"
 local_main=$(git rev-parse main)
-if [ "$remote" = "$local_main" ]; then   # main 沒變：只補推 tag（如 SEMVER 基準 v0.1.0）
+if [ "$remote" = "$local_main" ]; then   # main 沒變：只補推 tag（如 SEMVER 基準 v0.1.0）；tag 指向但遠端分支沒有的 commit 一樣先 gitleaks
+  command -v gitleaks >/dev/null || fail "沒有安裝 gitleaks（~/.local/bin/gitleaks），不推"
+  rep=$COORD/.push-gitleaks.json
+  gitleaks git --log-opts="--tags --not --remotes=origin" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1 \
+    || fail "gitleaks 在 tag 指向、遠端分支沒有的 commit 發現疑似憑證：$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-400)" alert
   out=$(timeout 120 git push origin 'refs/tags/v*:refs/tags/v*' 2>&1) || fail "git push tag：$(tail -3 <<<"$out" | tr '\n' ' ' | cut -c1-300)"
   echo "PUSH SKIP main 與 origin/main 相同（${local_main:0:7}），已補推 tag"; exit 0
 fi
@@ -56,7 +62,7 @@ if command -v gitleaks >/dev/null; then
   rep=$COORD/.push-gitleaks.json
   if ! gitleaks git --log-opts="$local_main --tags --not $remote --remotes=origin" --redact --no-banner --exit-code 1 -f json -r "$rep" . >/dev/null 2>&1; then
     hits=$(jq -r '[.[]|"\(.RuleID) \(.File)@\(.Commit[0:7])"]|unique|join("; ")' "$rep" 2>/dev/null | cut -c1-400)
-    fail "gitleaks 在 ${remote:0:7}..${local_main:0:7}（$n 個 commit）發現疑似憑證：${hits:-見 $rep}"
+    fail "gitleaks 在 ${remote:0:7}..${local_main:0:7}（$n 個 commit）發現疑似憑證：${hits:-見 $rep}" alert
   fi
 else
   fail "沒有安裝 gitleaks（~/.local/bin/gitleaks），不推"

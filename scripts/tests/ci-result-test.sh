@@ -156,6 +156,26 @@ touch "$FX/artifact"; ci --sha "$C4" --timeout 0 --download-bin "$T/bin-dl"; chk
 has "BIN OK" "^BIN OK $T/bin-dl/ommd$"
 rm -f "$FX/artifact"; ci --sha "$C4" --timeout 0 --download-bin "$T/bin-dl2"; has "BIN FAIL 不影響判定" '^BIN FAIL '
 
+echo "== 12 H1 --branch 嚴格模式（release.sh）：同 commit 有 main 已完成的 run，出版分支自己的 run 還在跑 → 等它，不採用 main"
+RB=release/v0.3.0
+reset; runs "runs_$C4.json" "$(run 101 "$C4" in_progress push "$RB" "$NOW")" "$(run 100 "$C4" completed push main "$M2")"
+printf '{"jobs":[{"id":101,"name":"build-test","status":"in_progress","conclusion":null,"steps":[{"name":"cargo build","status":"in_progress","conclusion":null}]}]}' > "$FX/jobs_101.json"
+jobs 100 success failure; logf 100 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' 'test x ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
+ci --sha "$C4" --timeout 0 --branch "$RB" --require ''; chk "嚴格：出版分支 run 在跑 → PENDING" '^CI PENDING ' 2
+lacks "嚴格：沒有採用 main 的 run 100" '^RUN 100 '
+ci --sha "$C4" --timeout 0 --require ''; chk "對照（不加 --branch，既有行為）：採用 main 已完成的 run 100" '^CI FAIL 100 tests=1 a::x$' 1
+jobs 101 success success; runs "runs_$C4.json" "$(run 101 "$C4" completed push "$RB" "$NOW")" "$(run 100 "$C4" completed push main "$M2")"
+ci --sha "$C4" --timeout 0 --branch "$RB" --require ''; chk "嚴格：出版分支 run 完成 → 取 101" '^CI PASS 101$' 0
+has "RUN 行帶分支" "^RUN 101 commit=$C4 branch=$RB$"
+echo "== 12b 嚴格：只有 main／他分支／他 commit／pull_request 的 run → 無 run；較新的同分支 run 在跑時不退回較舊的同分支 run"
+runs "runs_$C4.json" "$(run 100 "$C4" completed push main)" "$(run 102 "$C4" completed pull_request "$RB")" "$(run 103 "$C3" completed push "$RB")"; jobs 102 success success; jobs 103 success success
+ci --sha "$C4" --timeout 0 --branch "$RB"; chk "嚴格：不符條件的 run 都不算" '^CI PENDING 無 run' 2
+runs "runs_$C4.json" "$(run 105 "$C4" in_progress push "$RB" "$NOW")" "$(run 104 "$C4" completed push "$RB" "$M2")"; jobs 104 success success
+printf '{"jobs":[{"id":105,"name":"build-test","status":"in_progress","conclusion":null,"steps":[]}]}' > "$FX/jobs_105.json"
+ci --sha "$C4" --timeout 0 --branch "$RB" --require ''; chk "嚴格：較新 run 105 在跑 → PENDING（不退回 104）" '^CI PENDING ' 2
+ci --branch "$RB" --pr 8 --timeout 0; chk "--branch 不能配 --pr" '^CI ERROR 用法' 3
+ci --sha "$C4" --branch 'a b' --timeout 0; chk "--branch 名稱白名單" '^CI ERROR 用法' 3
+
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }
 echo "通過 $NP，失敗 $NF"

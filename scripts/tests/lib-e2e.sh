@@ -169,47 +169,77 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
   BN=0
 }
 # ── CI 假環境（release.sh 的 rc build／test 改到 GitHub Actions，使用者 2026-12-08）──────────────
-# e2e_ci_on [notrigger]：在目前假 repo 的 main commit .github/workflows/ci.yml（push 觸發含 release/v*、hotfix/v*；release.sh 只在
-#   分支的 ci.yml 有觸發時才推；notrigger＝只有 main、batch-*，註解裡提到 release/v* 也不算），並換上：
-#   - 假 push-remote.sh：呼叫記到 $G/push.log；--branch 依 $G/push-mode（OK 預設｜FAIL）印 PUSH OK／PUSH FAIL；一般模式 PUSH SKIP
-#   - 假 ci-result.sh：呼叫記到 $G/ci.log；依 $G/ci-mode：PASS（預設）｜FAILTESTS｜FAILBUILD｜ABORT｜PENDING｜NORUN｜ERROR｜
+# e2e_ci_on [ci.yml 樣態]：在目前假 repo 的 main commit .github/workflows/ci.yml（release.sh 只在分支 ci.yml 的 on.push.branches 有觸發時才推），樣態：
+#   （預設）行內清單含 release/v*、hotfix/v*｜multiline 多行清單＋行尾註解（觸發）｜notrigger 只有 main、batch-*（註解提到 release/v* 也不算）｜
+#   xx 只有 xx-release/v*｜pronly release/v* 只在 pull_request 之下｜none 不放 ci.yml
+#   並換上：
+#   - 假 push-remote.sh：呼叫、OMMD_RELEASE_PUSH 與 lockfds（/proc/$$/fd 指向 .release.lock 的數量，應為 0）記到 $G/push.log；--branch 依 $G/push-mode：OK（預設）｜FAIL（含反引號、控制字元、超長的輸出，exit 1）｜
+#     LEAK（gitleaks 發現，exit 4）；一般模式 PUSH SKIP
+#   - 假 ci-result.sh：每次呼叫記到 $G/ci.log（參數、CI_STALE、CI_REPO、lockfds、開始／結束 epoch 秒）；依 $G/ci-mode：PASS（預設）｜FAILTESTS｜FAILBUILD｜ABORT｜
+#     PENDING（立即）｜SLEEP（照 --timeout 睡滿再 PENDING，同真 ci-result）｜HANG（不理 --timeout 睡 30 秒）｜NORUN｜STALE｜ERROR｜
+#     LIEPASS（印 CI PASS 但 exit 3：驗證以 exit code 判定）｜HOLD（建 hold 檔後 PASS：驗證途中 hold）｜
 #     REAL（改跑假 repo 內真 ci-result.sh 的複本 ci-result-real.sh，搭配假 gh）
-#   - 假 gh（$E/bin，全域；被測腳本只在 CI 路徑呼叫）：呼叫記到 $E_LOG/gh.log；auth status → 0；repo view → me/repo；
-#     REAL 用：任何 head_sha 都回一個已完成的 push run 777，build-test 依 $E_LOG/gh-mode（pass 預設｜fail：cargo test 失敗一項
-#     ommd::t::real_fail），另有 lint／scripts-e2e 失敗（驗證 --require 空時不擋）；只回應讀取，其他呼叫 exit 1
+#   - 假 gh（$E/bin；被測腳本只在 CI 路徑呼叫）：呼叫記到 $E_LOG/gh.log；auth status → 0；repo view → me/repo；只回應讀取，其他 exit 1。
+#     REAL 用，依 $GH_MODE_FILE（每個案例 $G/gh-mode）：pass（預設）｜fail（cargo test 失敗 ommd::t::real_fail）都回 release/v0.2.0 的已完成 push run 777
+#     （另有 lint／scripts-e2e 失敗：驗證 --require 空不擋）；h1＝同 commit 有 main 已完成（FAIL）的 run 776＋出版分支還在跑的 run 777（審查 H1）
 ci_mode()   { echo "$1" > "$G/ci-mode"; }
 push_mode() { echo "$1" > "$G/push-mode"; }
 e2e_ci_on() {
-  local trig="'release/v*', 'hotfix/v*'"; [ "${1:-}" = notrigger ] && trig=""
-  mkdir -p "$R/.github/workflows"
-  printf "name: ci\non:\n  push:\n    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支\n    branches: [main, 'batch-*'%s]\n" "${trig:+, $trig}" > "$R/.github/workflows/ci.yml"
-  g add .github/workflows/ci.yml; g commit -q -m "ci: e2e workflow" -- .github/workflows/ci.yml
-  # shellcheck disable=SC2016   # 單引號內的 $… 是寫進假腳本的字面內容
-  printf '#!/usr/bin/env bash\necho "push $*" >> "%s/push.log"\n[ "${1:-}" = --branch ] || { echo "PUSH SKIP e2e"; exit 0; }\nif [ "$(cat "%s/push-mode" 2>/dev/null)" = FAIL ]; then echo "PUSH FAIL e2e 假推送失敗"; exit 1; fi\necho "PUSH OK 分支 $2"\n' "$G" "$G" > "$R/scripts/push-remote.sh"
-  sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/ci-result.sh" > "$R/scripts/ci-result-real.sh"
+  local y
+  case "${1:-}" in
+    "")        y="on:\n  push:\n    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支\n    branches: [main, 'batch-*', 'release/v*', 'hotfix/v*']\n" ;;
+    multiline) y="name: ci\non:\n  push:\n    branches:\n      - main\n      - 'batch-*'\n      - \"release/v*\"   # 出版分支\n      - hotfix/v*\n  pull_request:\n    branches: [main]\n" ;;
+    notrigger) y="name: ci\non:\n  push:\n    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支（這裡只是註解）\n    branches: [main, 'batch-*']\n" ;;
+    xx)        y="on:\n  push:\n    branches: [main, 'xx-release/v*', 'release/v1']  # release/v*\n" ;;
+    pronly)    y="on:\n  pull_request:\n    branches: ['release/v*']\n  push:\n    branches: [main]\n" ;;
+    none)      y="" ;;
+  esac
+  if [ -n "$y" ]; then
+    mkdir -p "$R/.github/workflows"; printf "$y" > "$R/.github/workflows/ci.yml"
+    g add .github/workflows/ci.yml; g commit -q -m "ci: e2e workflow（${1:-trigger}）" -- .github/workflows/ci.yml
+  fi
+  export GH_MODE_FILE=$G/gh-mode
+  cat > "$R/scripts/push-remote.sh" <<EOF
+#!/usr/bin/env bash
+echo "push \$* OMMD_RELEASE_PUSH=\${OMMD_RELEASE_PUSH:-} lockfds=\$(ls -l /proc/\$\$/fd 2>/dev/null | grep -c '\.release\.lock')" >> "$G/push.log"
+[ "\${1:-}" = --branch ] || { echo "PUSH SKIP e2e"; exit 0; }
+case "\$(cat "$G/push-mode" 2>/dev/null)" in
+  FAIL) printf 'remote: x\nPUSH FAIL e2e 假推送失敗 \`rm -rf ~\` \033[31m%s\n' "\$(printf 'y%.0s' \$(seq 300))"; exit 1 ;;
+  LEAK) echo "PUSH FAIL gitleaks 在 \$2 發現疑似憑證：generic-api-key a.rs@abc1234 \\\`x\\\`"; exit 4 ;;
+esac
+echo "PUSH OK 分支 \$2"
+EOF
+  cp "$SRC/scripts/ci-result.sh" "$R/scripts/ci-result-real.sh"
   cat > "$R/scripts/ci-result.sh" <<EOF
 #!/usr/bin/env bash
-echo "ci \$*" >> "$G/ci.log"
-args=("\$@"); sha=""; t=""
+t0=\$(date +%s); args=("\$@"); sha=""; t=""
 while [ \$# -gt 0 ]; do case \$1 in --sha) sha=\$2; shift ;; --timeout) t=\$2; shift ;; esac; shift; done
+fin() { echo "ci \${args[*]} CI_STALE=\${CI_STALE:-} CI_REPO=\${CI_REPO:-} lockfds=\$(ls -l /proc/\$\$/fd 2>/dev/null | grep -c '\.release\.lock') start=\$t0 end=\$(date +%s)" >> "$G/ci.log"; exit "\$1"; }
+trap 'fin 143' TERM
 case "\$(cat "$G/ci-mode" 2>/dev/null || echo PASS)" in
-  PASS)      echo "RUN 4242 commit=\$sha"; echo "CI PASS 4242"; exit 0 ;;
-  FAILTESTS) echo "RUN 4243 commit=\$sha"; echo "FAILED it_two::two"; echo "FAILED oh_my_moda_cli::t::one"; echo "CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one"; exit 1 ;;
-  FAILBUILD) echo "RUN 4244 commit=\$sha"; echo "CI FAIL 4244 build cargo build 失敗"; exit 1 ;;
-  ABORT)     echo "RUN 4245 commit=\$sha"; echo "ABORT oh-my-moda-cli:lib"; echo "CI FAIL 4245 abort=oh-my-moda-cli:lib"; exit 1 ;;
-  PENDING)   echo "CI PENDING 逾時（commit \${sha:0:12}：4246=in_progress ）（已等 \${t}s）"; exit 2 ;;
-  NORUN)     echo "CI PENDING 無 run（commit \${sha:0:12}）（已等 \${t}s）"; exit 2 ;;
-  ERROR)     echo "CI ERROR gh 未登入"; exit 3 ;;
-  REAL)      exec bash "$R/scripts/ci-result-real.sh" "\${args[@]}" ;;
+  PASS)      echo "RUN 4242 commit=\$sha"; echo "CI PASS 4242"; fin 0 ;;
+  FAILTESTS) echo "RUN 4243 commit=\$sha"; echo "FAILED it_two::two"; echo "FAILED oh_my_moda_cli::t::one"; echo "CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one"; fin 1 ;;
+  FAILBUILD) echo "RUN 4244 commit=\$sha"; echo "CI FAIL 4244 build cargo build 失敗"; fin 1 ;;
+  ABORT)     echo "RUN 4245 commit=\$sha"; echo "ABORT oh-my-moda-cli:lib"; echo "CI FAIL 4245 abort=oh-my-moda-cli:lib"; fin 1 ;;
+  PENDING)   echo "CI PENDING 逾時（commit \${sha:0:12}：4246=in_progress ）（已等 \${t}s）"; fin 2 ;;
+  SLEEP)     sleep "\$t" >/dev/null 2>&1 & wait \$!; echo "CI PENDING 逾時（commit \${sha:0:12}：4246=in_progress ）（已等 \${t}s）"; fin 2 ;;
+  HANG)      sleep 30 >/dev/null 2>&1 & wait \$!; echo "CI PASS 4247"; fin 0 ;;
+  NORUN)     echo "CI PENDING 無 run（commit \${sha:0:12}）（已等 \${t}s）"; fin 2 ;;
+  STALE)     echo "CI PENDING 只有 STALE run（queued 超過 \${CI_STALE}s，runner 不可用？）：4248=STALE （已等 \${t}s）"; fin 2 ;;
+  ERROR)     echo "CI ERROR gh 未登入"; fin 3 ;;
+  LIEPASS)   echo "CI PASS 4249"; fin 3 ;;
+  HOLD)      mkdir -p "$HOME/.local/state/oh-my-moda/release"; echo "e2e 途中 hold" > "$HOME/.local/state/oh-my-moda/release/hold"; echo "CI PASS 4250"; fin 0 ;;
+  REAL)      echo "ci \${args[*]} CI_STALE=\${CI_STALE:-} CI_REPO=\${CI_REPO:-} start=\$t0 real" >> "$G/ci.log"; exec bash "$R/scripts/ci-result-real.sh" "\${args[@]}" ;;
 esac
-echo "CI ERROR e2e 未知 ci-mode"; exit 3
+echo "CI ERROR e2e 未知 ci-mode"; fin 3
 EOF
   [ -x "$E/bin/gh" ] && return 0
   cat > "$E/bin/gh" <<'EOF'
 #!/usr/bin/env bash
-# 假 gh（e2e CI 路徑用）：只回應讀取；呼叫記到 $E_LOG/gh.log
+# 假 gh（e2e CI 路徑用）：只回應讀取；呼叫記到 $E_LOG/gh.log；模式讀 $GH_MODE_FILE（每個案例一份）
 log=${E_LOG:?fake gh：E_LOG 未設定}; echo "gh $*" >> "$log/gh.log"
-mode=$(cat "$log/gh-mode" 2>/dev/null || echo pass); now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+mode=$(cat "${GH_MODE_FILE:-/nonexistent}" 2>/dev/null || echo pass); now=$(date -u +%Y-%m-%dT%H:%M:%SZ); old=$(date -u -d '-5 min' +%Y-%m-%dT%H:%M:%SZ)
+run() { printf '{"id":%s,"head_sha":"%s","status":"%s","conclusion":null,"event":"push","head_branch":"%s","created_at":"%s","head_repository":{"full_name":"me/repo"}}' "$@"; }
 case "$1 $2" in
   "auth status") exit 0 ;;
   "repo view") echo me/repo ;;
@@ -217,10 +247,14 @@ case "$1 $2" in
                 'test t::real_fail ... FAILED' 'test result: FAILED. 1 passed; 1 failed; 0 ignored' 'error: test failed, to rerun pass `-p oh-my-moda-cli --bin ommd`' ;;
   "api repos/me/repo/actions/workflows/ci.yml/runs?head_sha="*)
     s=${2#*head_sha=}; s=${s%%&*}
-    printf '{"workflow_runs":[{"id":777,"head_sha":"%s","status":"completed","conclusion":"failure","event":"push","head_branch":"x","created_at":"%s","head_repository":{"full_name":"me/repo"}}]}\n' "$s" "$now" ;;
+    if [ "$mode" = h1 ]; then printf '{"workflow_runs":[%s,%s]}\n' "$(run 777 "$s" in_progress release/v0.2.0 "$now")" "$(run 776 "$s" completed main "$old")"
+    else printf '{"workflow_runs":[%s]}\n' "$(run 777 "$s" completed release/v0.2.0 "$now")"; fi ;;
   "api repos/me/repo/actions/runs/777/jobs"*)
+    if [ "$mode" = h1 ]; then echo '{"jobs":[{"id":5,"name":"build-test","status":"in_progress","conclusion":null,"steps":[{"name":"cargo build","status":"in_progress","conclusion":null}]}]}'; exit 0; fi
     t=success; [ "$mode" = fail ] && t=failure
     printf '{"jobs":[{"id":5,"name":"build-test","status":"completed","conclusion":"%s","steps":[{"name":"cargo build","status":"completed","conclusion":"success"},{"name":"cargo test","status":"completed","conclusion":"%s"}]},{"id":6,"name":"lint","status":"completed","conclusion":"failure","steps":[]},{"id":7,"name":"scripts-e2e","status":"completed","conclusion":"failure","steps":[]}]}\n' "$t" "$t" ;;
+  "api repos/me/repo/actions/runs/776/jobs"*)
+    echo '{"jobs":[{"id":8,"name":"build-test","status":"completed","conclusion":"failure","steps":[{"name":"cargo build","status":"completed","conclusion":"success"},{"name":"cargo test","status":"completed","conclusion":"failure"}]}]}' ;;
   *) exit 1 ;;
 esac
 EOF

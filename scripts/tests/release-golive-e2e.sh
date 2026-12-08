@@ -353,6 +353,8 @@ chk "G5c 解除 hold：推 release/v0.2.0、CI PASS 出 rc.1"   bash -c 'grep -q
 echo "== G5b 上線演練（仿真實狀態）：v0.1.4 正式、release/v0.2.0 已切（無 rc、無紀錄）、計畫排除＋略過、hold 中、v0.3.0 未規劃"
 fresh g5b
 rm -f "$R"/handoff/RELEASE-PLAN-v0.[3-9].0-pm.md
+mkdir -p "$R/.github/workflows"; printf 'on:\n  push:\n    # release/v*（只是註解）\n    branches: [main, '"'"'batch-*'"'"']\n' > "$R/.github/workflows/ci.yml"   # 有 ci.yml 但 on.push 沒有 release/v*
+g add .github/workflows/ci.yml; g commit -q -m "ci: workflow（無出版分支觸發）" -- .github/workflows/ci.yml
 task ZT-905 swe-1 s5.rs "S5 v1"; final014 ZT-905
 task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 x.rs "X v1"; task ZT-904 swe-1 y.rs "Y v1"
 setplan '**排除：** ZT-902' "**略過：** $(mergeof ZT-904 swe-1 | cut -c1-12)"
@@ -393,7 +395,7 @@ OUT="略過的 ZT-904 合併在切點內：rc.1 y.rs=$(in_tree v0.2.0-rc.1 y.rs 
 chk "G5b 略過只影響 cherry-pick：切點內的 ZT-904 保留"      in_tree v0.2.0-rc.1 y.rs
 chk "G5b v0.3.0 未規劃 → 不切"                             nocut 0.3.0
 chk "G5b 主執行檔＝v0.2.0-rc.1（沒有更新且有 rc 的線）"    prim_is 0.2.0-rc.1
-chk "G5b 切點沒有含 release/v* 觸發的 ci.yml（同真實 release/v0.2.0）→ 不推分支、本機 cargo，報告寫明"  bash -c '! grep -q -- "--branch" "$1" 2>/dev/null && grep -q "CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 沒有 push 觸發 release/v\*" "$2"' _ "$E_LOG/push.log" "$(rep v0.2.0-rc.1)"
+chk "G5b 切點的 ci.yml 沒有 release/v* push 觸發 → release.sh 自己的 log：本機 cargo、不推；報告寫明"  bash -c 'grep -q "本機 cargo build／test --workspace（release/v0.2.0 @ [0-9a-f]\{7\}；CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v\*" "$1" && ! grep -q "推 release/v0.2.0 @" "$1" && grep -q "CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v\*" "$2"' _ "$R/docs/coordination/patrol.log" "$(rep v0.2.0-rc.1)"
 m5b=$(md5sum < "$(CUTF 0.2.0)"); rel
 chk "G5b 重跑：切點紀錄只寫一次"                           eq "$(md5sum < "$(CUTF 0.2.0)")" "$m5b"
 dash
