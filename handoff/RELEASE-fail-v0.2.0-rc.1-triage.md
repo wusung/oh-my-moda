@@ -50,15 +50,15 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-**AGENTS.md:** hash=37a9cee7, 行數=31
+**AGENTS.md:** hash=7e9c22ba, 行數=31
 **Decision:** 出版 v0.2.0-rc.1 失敗於 cargo test 失敗（8 個測試失敗），經核實為 loop_ 及 interactive 測試失敗，屬既知問題（環境變數警告導致斷言失敗），且 release 分支上 revert SA-210 衝突已解決（SA-210-swe-1198 已成功 revert，SA-210-swe-1167 衝突因後續任務依賴而無法 revert）。依協調員規則，取消排除 SA-210——請 PM 用 release-plan.sh 撤銷 SA-210 的排除（SA-210 以 12-07 的現狀留在 v0.2.0，UX 重做仍在 v0.3.0；PM 驗收時記為已知缺口）。SA-200 的 revert 已成功，可維持排除。為
-釋放 swe 名額以處理出版阻斷任務 FIX-LOOP-TEST-FAILURES-001，我們已預empt swe-1333（SA-016）：已備份 WIP diff 至 handoff/backup/FIX-LOOP-TEST-FAILURES-001/swe-1333-wip.diff，已建立合併單 handoff/SA-016-merge-platform.md 並提交待平台驗證。平台驗證完成後，將關閉 swe-1333 tab 並用 next_n swe 建立新 swe tab 執行 FIX-LOOP-TEST-FAILURES-001。
-**派給誰:** 平台（wD:pZ）將在 swe-1333 tab 關閉後，透過 next_n swe 建立新 swe tab 並派發 FIX-LOOP-TEST-FAILURES-001。
-**交接單路徑:** handoff/FIX-LOOP-TEST-FAILURES-001-swe-<N>.md（將由平台建立）
+釋放 swe 名額以處理出版阻斷任務 FIX-LOOP-TEST-FAILURES-001，我們於 21:10 預empt swe-1333（SA-016）：已備份 WIP diff 至 handoff/backup/FIX-LOOP-TEST-FAILURES-001/swe-1333-wip.diff，已建立合併單 handoff/SA-016-merge-platform.md 並提交平台驗證。平台確認驗證完成後，我們於 21:16 建立 swe-1340 (wD:pM0，worktree: /home/ubuntu/Workspace/oh-my-moda-wt/FIX-LOOP-TEST-FAILURES-001-swe-1344/oh-my-moda) 並派發 FIX-LOOP-TEST-FAILURES-001 至該 swe。
+**派給誰:** swe-1340 (wD:pM0)
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-LOOP-TEST-FAILURES-001-swe-1344.md
 **預計驗證方式:** 
-- 確認 swe-1333 tab 被關閉且 WIP diff 已備份
-- 確認平台驗證 handoff/SA-016-merge-platform.md 完成
-- 確認新 swe tab 建立並派發 FIX-LOOP-TEST-FAILURES-001
+- 確認 swe-1333 tab 已關閉且 WIP diff 已備份至 handoff/backup/FIX-LOOP-TEST-FAILURES-001/swe-1333-wip.diff
+- 確認 handoff/SA-016-merge-platform.md 已被平台驗證完成
+- 確認 swe-1340 tab 已建立並派發 FIX-LOOP-TEST-FAILURES-001 任務
 - 確認 release.sh 能成功執行（無 revert 錯誤）
 - 檢查 release.sh 執行log 是否包含 SA-210 的 cherry-pick
 - 確認主執行檔版本正確（包含 SA-210 的修正）
