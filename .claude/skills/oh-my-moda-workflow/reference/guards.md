@@ -1,5 +1,7 @@
 # 防護（hooks）
 
+本檔為防護規則正本（原 AGENTS.md Git Worktree §6「git 端防護」「push 前預檢」、Git Worktree §7 禁止指令、§8 中斷時保存 WIP）。
+
 被擋時：**讀擋下的理由照做，不要換寫法繞過**（繞過會被當成違規處理）。誤擋時寫 `handoff/` 交 coordinator 修 hook 的根因。擋下紀錄在 `docs/coordination/unexecuted-cmd.log`。
 
 ## Claude／moda hooks（`~/.claude/settings.json`，腳本在 `scripts/hooks/`）
@@ -19,11 +21,24 @@
 |---|---|
 | pre-commit | ①暫存了 backlog.md 時跑 `backlog-check.sh --staged`（缺 `\|`、KEY=VALUE 行、ANSI、列數驟減）②超過 50MB 或 `target`／`target-*` 建置目錄 ③gitleaks 疑似憑證。誤判：改寫該行內容，不得 `--no-verify` |
 | commit-msg | 目前分支 `batch-*` 時：合併 commit 只限 `OMMD_BATCH_MERGE=1`（batch-merge.sh／batch-done.sh）且訊息為 `Merge branch '<分支>' into batch-<id>` 或 `Merge main into batch-<id>…`（手動解衝突後 commit 也擋）；一般 commit 只能改 `docs/test-reports/`、`docs/qa/`、`docs/batches/`、`docs/usage.md`（白名單，`scripts/lib-batch.sh`）。擋不到 cherry-pick／rebase／fast-forward／detached HEAD；`commit -n`、`commit-tree` 由 git-guard 擋；最後一道是 batch-done.sh 開 PR 前的 `batch_history_check`（合併內容＝`git merge-tree` 乾淨合併、來源分支在批次單表格且只合一次） |
-| pre-push | 只有 `push-remote.sh`（`OMMD_PUSH_OK=1`）能 push |
-| reference-transaction | `v*`／`deploy-*` tag 不能覆寫或刪除；只有出版腳本（`OMMD_RELEASE_TAG=1`）能建立 |
+| pre-push | 只有 `push-remote.sh`（`OMMD_PUSH_OK=1`）能 push。agent 不得 push；唯一例外是 platform 依批次交接單步驟 3 執行 `push-remote.sh --branch batch-<id> --quiet`（腳本內 gitleaks 後只推批次分支；遠端舊批次分支不是本機祖先時由腳本先刪遠端 `refs/heads/batch-*` 再推，不 force；lifecycle.md §3.4，使用者 2026-12-08 裁決） |
+| reference-transaction | `v*`／`deploy-*` tag 不能覆寫或刪除；`v*` 只能由 release.sh／deploy-ommd.sh（`OMMD_RELEASE_TAG=1`）建立 |
+
+**不得把 `env` 輸出、金鑰、token 寫進任何檔案。**
+
+## 禁止指令（原 Git Worktree §7、§8）
+moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下。
+- **任何 worktree 禁止**：`git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main 參照（`branch -f`、`update-ref`）、刪除或覆寫 tag。
+  - 腳本例外：batch-merge.sh 在批次 worktree 以 `reset --hard main`＋`clean -fd` 重設；release.sh 管理 release worktree。
+- **主 working tree 另禁止**：切分支、rebase、reset、`commit --amend`、`merge`（PM 的 `changelog-*` 分支 `--ff-only` 除外）。
+- **develop 與 release worktree**：只允許唯讀指令。
+- **中斷或關 tab 前未完成的 worktree**（§8）：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。
 
 ## 推進器的事後檢查
 - 規則 1d：working copy 的 backlog 損壞 → 推 PM 還原（`git restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md` 後用 Edit 重做）。
-- 規則 1c：未推送範圍有憑證或大檔 → `PREPUSH-<hash>-triage.md`。
+- 規則 1c（push 前預檢）：每輪以 `scripts/push-preflight.sh` 檢查未推送範圍（憑證、大檔），有問題寫 `handoff/PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，一律上報使用者。
 - 規則 7b：main 出現非批次的程式碼變動 → triage。
 - 規則 8／13：主 tree 有程式碼改動或未追蹤檔 → 交 triage／lead。
+
+## 殘餘風險（已知、接受）
+- **CI runner 持久化**：mxl self-hosted runner 為持久（非一次性），3 個 runner 共用 runner 帳號 HOME；有缺陷或惡意的批次任務可在 `~/.cargo`／HOME 留下狀態，影響後續 CI 判定。使用者 2026-12-08 裁決暫不改一次性 runner。緩解：fork PR 全部需核准（已生效）、CI 工具固定版本驗 sha256（`scripts/ci-install-tools.sh`）、toolchain proxy 驗證（`scripts/ci-rust-toolchain.sh`）、`GIT_CONFIG_GLOBAL=/dev/null`。

@@ -38,7 +38,7 @@ cat > "$H" <<EOF
 3. 在 $wt 修正（Edit 前先 Read）；\`cd $cwd && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
 4. 用 Write 重寫 $mr（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline main..HEAD\`、驗收條件）。
 5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
-**Notes:** 不要載入任何 skill；不送 coordinator。
+**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-FIX SKIP 建立 tab 失敗"; exit 1; }

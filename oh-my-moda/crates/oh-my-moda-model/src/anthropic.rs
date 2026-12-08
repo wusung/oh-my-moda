@@ -1,9 +1,9 @@
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall, Usage};
 use async_trait::async_trait;
-use futures::stream::once;
 use futures::Stream;
+use futures::stream::once;
 use reqwest::Client;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::pin::Pin;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
@@ -29,7 +29,7 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
             return (
                 None,
                 vec![json!({"role": "user", "content": [{"type": "text", "text": prompt}]})],
-            )
+            );
         }
     };
     let arr = match parsed.as_array() {
@@ -38,7 +38,7 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
             return (
                 None,
                 vec![json!({"role": "user", "content": [{"type": "text", "text": prompt}]})],
-            )
+            );
         }
     };
 
@@ -65,8 +65,16 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
                 if let Some(calls) = msg.get("tool_calls").and_then(Value::as_array) {
                     for call in calls {
                         let func = call.get("function").cloned().unwrap_or(Value::Null);
-                        let name = func.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                        let id = call.get("id").and_then(Value::as_str).unwrap_or("").to_string();
+                        let name = func
+                            .get("name")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
+                        let id = call
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or("")
+                            .to_string();
                         let input = match func.get("arguments") {
                             Some(Value::String(raw)) => serde_json::from_str::<Value>(raw)
                                 .unwrap_or_else(|_| json!({"_raw_arguments": raw})),
@@ -97,7 +105,10 @@ pub(crate) fn translate_prompt(prompt: &str) -> (Option<String>, Vec<Value>) {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
-                let is_error = msg.get("is_error").and_then(Value::as_bool).unwrap_or(false);
+                let is_error = msg
+                    .get("is_error")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 let block = json!({
                     "type": "tool_result",
                     "tool_use_id": tool_use_id,
@@ -232,7 +243,10 @@ impl AnthropicModel {
     fn host(&self) -> String {
         let base = self.endpoint.trim_end_matches('/');
         match reqwest::Url::parse(base) {
-            Ok(u) => u.host_str().map(|h| h.to_string()).unwrap_or_else(|| base.to_string()),
+            Ok(u) => u
+                .host_str()
+                .map(|h| h.to_string())
+                .unwrap_or_else(|| base.to_string()),
             Err(_) => base.to_string(),
         }
     }
@@ -291,7 +305,11 @@ impl AnthropicModel {
     fn get_api_key(&self) -> Option<String> {
         self.api_key
             .clone()
-            .or_else(|| std::env::var("OMMD_AUTH_TOKEN").ok().filter(|v| !v.is_empty()))
+            .or_else(|| {
+                std::env::var("OMMD_AUTH_TOKEN")
+                    .ok()
+                    .filter(|v| !v.is_empty())
+            })
             .or_else(|| std::env::var("OMMD_API_KEY").ok().filter(|v| !v.is_empty()))
             .or_else(|| legacy_env("ANTHROPIC_AUTH_TOKEN"))
             .or_else(|| legacy_env("ANTHROPIC_API_KEY"))
@@ -470,73 +488,94 @@ impl Model for AnthropicModel {
 
         // One line of an SSE stream is either `event: ...`, `data: ...`, a
         // comment/keep-alive (`:...`), or empty. Only `data:` lines carry JSON.
-        let mut process_line = |line: &str,
-                                text: &mut String,
-                                tool_blocks: &mut std::collections::BTreeMap<i64, (String, String, String)>,
-                                usage: &mut Option<Usage>| {
-            let line = line.trim_end_matches(['\n', '\r']);
-            let Some(data) = line.strip_prefix("data:") else { return };
-            let data = data.trim();
-            if data.is_empty() || data == "[DONE]" {
-                return;
-            }
-            let Ok(event) = serde_json::from_str::<Value>(data) else { return };
-            sink(event.clone());
-            match event.get("type").and_then(Value::as_str) {
-                Some("message_start") => {
-                    if let Some(u) = event.pointer("/message/usage") {
-                        *usage = Some(Usage {
-                            input_tokens: u.get("input_tokens").and_then(Value::as_u64).unwrap_or(0),
-                            output_tokens: u.get("output_tokens").and_then(Value::as_u64).unwrap_or(0),
-                        });
-                    }
+        let mut process_line =
+            |line: &str,
+             text: &mut String,
+             tool_blocks: &mut std::collections::BTreeMap<i64, (String, String, String)>,
+             usage: &mut Option<Usage>| {
+                let line = line.trim_end_matches(['\n', '\r']);
+                let Some(data) = line.strip_prefix("data:") else {
+                    return;
+                };
+                let data = data.trim();
+                if data.is_empty() || data == "[DONE]" {
+                    return;
                 }
-                Some("content_block_start") => {
-                    let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
-                    let block = event.get("content_block").cloned().unwrap_or(Value::Null);
-                    if block.get("type").and_then(Value::as_str) == Some("tool_use") {
-                        let id = block.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-                        let name = block.get("name").and_then(Value::as_str).unwrap_or("").to_string();
-                        tool_blocks.insert(index, (id, name, String::new()));
-                    }
-                }
-                Some("content_block_delta") => {
-                    let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
-                    let delta = event.get("delta").cloned().unwrap_or(Value::Null);
-                    match delta.get("type").and_then(Value::as_str) {
-                        Some("text_delta") => {
-                            if let Some(t) = delta.get("text").and_then(Value::as_str) {
-                                text.push_str(t);
-                            }
+                let Ok(event) = serde_json::from_str::<Value>(data) else {
+                    return;
+                };
+                sink(event.clone());
+                match event.get("type").and_then(Value::as_str) {
+                    Some("message_start") => {
+                        if let Some(u) = event.pointer("/message/usage") {
+                            *usage = Some(Usage {
+                                input_tokens: u
+                                    .get("input_tokens")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(0),
+                                output_tokens: u
+                                    .get("output_tokens")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(0),
+                            });
                         }
-                        Some("input_json_delta") => {
-                            if let Some(partial) = delta.get("partial_json").and_then(Value::as_str) {
-                                if let Some(entry) = tool_blocks.get_mut(&index) {
-                                    entry.2.push_str(partial);
+                    }
+                    Some("content_block_start") => {
+                        let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+                        let block = event.get("content_block").cloned().unwrap_or(Value::Null);
+                        if block.get("type").and_then(Value::as_str) == Some("tool_use") {
+                            let id = block
+                                .get("id")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            let name = block
+                                .get("name")
+                                .and_then(Value::as_str)
+                                .unwrap_or("")
+                                .to_string();
+                            tool_blocks.insert(index, (id, name, String::new()));
+                        }
+                    }
+                    Some("content_block_delta") => {
+                        let index = event.get("index").and_then(Value::as_i64).unwrap_or(-1);
+                        let delta = event.get("delta").cloned().unwrap_or(Value::Null);
+                        match delta.get("type").and_then(Value::as_str) {
+                            Some("text_delta") => {
+                                if let Some(t) = delta.get("text").and_then(Value::as_str) {
+                                    text.push_str(t);
                                 }
                             }
+                            Some("input_json_delta") => {
+                                if let Some(partial) =
+                                    delta.get("partial_json").and_then(Value::as_str)
+                                {
+                                    if let Some(entry) = tool_blocks.get_mut(&index) {
+                                        entry.2.push_str(partial);
+                                    }
+                                }
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
-                }
-                Some("message_delta") => {
-                    if let Some(u) = event.get("usage") {
-                        let prev = usage.unwrap_or_default();
-                        *usage = Some(Usage {
-                            input_tokens: u
-                                .get("input_tokens")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(prev.input_tokens),
-                            output_tokens: u
-                                .get("output_tokens")
-                                .and_then(Value::as_u64)
-                                .unwrap_or(prev.output_tokens),
-                        });
+                    Some("message_delta") => {
+                        if let Some(u) = event.get("usage") {
+                            let prev = usage.unwrap_or_default();
+                            *usage = Some(Usage {
+                                input_tokens: u
+                                    .get("input_tokens")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(prev.input_tokens),
+                                output_tokens: u
+                                    .get("output_tokens")
+                                    .and_then(Value::as_u64)
+                                    .unwrap_or(prev.output_tokens),
+                            });
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
-            }
-        };
+            };
 
         let mut stream = response.bytes_stream();
         let mut buf: Vec<u8> = Vec::with_capacity(16 * 1024);
@@ -546,8 +585,8 @@ impl Model for AnthropicModel {
         let mut usage: Option<Usage> = None;
 
         while let Some(chunk) = stream.next().await {
-            let bytes = chunk
-                .map_err(|e| anyhow::anyhow!("failed to read stream from {}: {}", host, e))?;
+            let bytes =
+                chunk.map_err(|e| anyhow::anyhow!("failed to read stream from {}: {}", host, e))?;
             buf.extend_from_slice(&bytes);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
@@ -584,10 +623,11 @@ impl Model for AnthropicModel {
         &self,
         _prompt: &str,
         _tools: Option<Vec<Value>>,
-    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
-        let stream = once(async {
-            Err(anyhow::anyhow!("Streaming not implemented"))
-        });
+    ) -> Result<
+        Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>,
+        anyhow::Error,
+    > {
+        let stream = once(async { Err(anyhow::anyhow!("Streaming not implemented")) });
         let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> =
             Box::pin(stream);
         Ok(pin)
@@ -677,13 +717,17 @@ mod tests {
         let out = translate_tools(tools);
         assert_eq!(out[0]["name"], "read");
         assert_eq!(out[0]["description"], "read a file");
-        assert_eq!(out[0]["input_schema"]["properties"]["path"]["type"], "string");
+        assert_eq!(
+            out[0]["input_schema"]["properties"]["path"]["type"],
+            "string"
+        );
         assert!(out[0].get("type").is_none());
     }
 
     #[test]
     fn translate_tools_passthrough_input_schema() {
-        let tools = vec![json!({"name": "x", "description": "y", "input_schema": {"type": "object"}})];
+        let tools =
+            vec![json!({"name": "x", "description": "y", "input_schema": {"type": "object"}})];
         let out = translate_tools(tools);
         assert_eq!(out[0]["input_schema"]["type"], "object");
     }
@@ -697,6 +741,9 @@ mod tests {
         ]))
         .unwrap();
         let (_, messages) = translate_prompt(&prompt);
-        assert_eq!(messages[0]["content"][0]["input"]["_raw_arguments"], "{not json");
+        assert_eq!(
+            messages[0]["content"][0]["input"]["_raw_arguments"],
+            "{not json"
+        );
     }
 }

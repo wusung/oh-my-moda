@@ -112,19 +112,52 @@ fn start_capturing_mock() -> (u16, Captured) {
 
 /// 所有與 OMMD/OHM 改名相關的環境變數（新名＋舊名＋MODA_*），測試一律先清空。
 const ALL_ENV_VARS: &[&str] = &[
-    "OMMD_BASE_URL", "OMMD_AUTH_TOKEN", "OMMD_API_KEY", "OMMD_MODEL",
-    "OMMD_DEFAULT_OPUS_MODEL", "OMMD_DEFAULT_SONNET_MODEL", "OMMD_DEFAULT_HAIKU_MODEL",
-    "OMMD_SETTINGS_FILE", "OMMD_MANAGED_SETTINGS_FILE", "OMMD_SESSIONS_DIR",
-    "OMMD_BASH_TIMEOUT_SECS", "OMMD_HISTORY_BUDGET", "OMMD_MAX_ITERATIONS",
-    "OMMD_NO_PROGRESS_LIMIT", "OMMD_REMOTE_KEY", "OMMD_REMOTE_KEYS", "OMMD_REMOTE_BIND",
-    "OMMD_NONINTERACTIVE", "OMMD_MEMORY_DIR", "OMMD_DEBUG", "OMMD_SKILL_NAME", "OMMD_SKILL_DIR",
-    "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_API_KEY", "ANTHROPIC_MODEL",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL",
-    "OMD_SETTINGS_FILE", "OMD_MANAGED_SETTINGS_FILE", "OMD_SESSIONS_DIR",
-    "OMD_BASH_TIMEOUT_SECS", "OMD_HISTORY_BUDGET", "OMD_MAX_ITERATIONS",
-    "OMD_NO_PROGRESS_LIMIT", "OMD_REMOTE_KEY", "OMD_REMOTE_KEYS", "OMD_REMOTE_BIND",
-    "OMD_NONINTERACTIVE", "OMD_MEMORY_DIR", "OMD_DEBUG", "OMD_SKILL_NAME", "OMD_SKILL_DIR",
-    "MODA_API_KEY", "MODA_ENDPOINT",
+    "OMMD_BASE_URL",
+    "OMMD_AUTH_TOKEN",
+    "OMMD_API_KEY",
+    "OMMD_MODEL",
+    "OMMD_DEFAULT_OPUS_MODEL",
+    "OMMD_DEFAULT_SONNET_MODEL",
+    "OMMD_DEFAULT_HAIKU_MODEL",
+    "OMMD_SETTINGS_FILE",
+    "OMMD_MANAGED_SETTINGS_FILE",
+    "OMMD_SESSIONS_DIR",
+    "OMMD_BASH_TIMEOUT_SECS",
+    "OMMD_HISTORY_BUDGET",
+    "OMMD_MAX_ITERATIONS",
+    "OMMD_NO_PROGRESS_LIMIT",
+    "OMMD_REMOTE_KEY",
+    "OMMD_REMOTE_KEYS",
+    "OMMD_REMOTE_BIND",
+    "OMMD_NONINTERACTIVE",
+    "OMMD_MEMORY_DIR",
+    "OMMD_DEBUG",
+    "OMMD_SKILL_NAME",
+    "OMMD_SKILL_DIR",
+    "ANTHROPIC_BASE_URL",
+    "ANTHROPIC_AUTH_TOKEN",
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_MODEL",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL",
+    "OMD_SETTINGS_FILE",
+    "OMD_MANAGED_SETTINGS_FILE",
+    "OMD_SESSIONS_DIR",
+    "OMD_BASH_TIMEOUT_SECS",
+    "OMD_HISTORY_BUDGET",
+    "OMD_MAX_ITERATIONS",
+    "OMD_NO_PROGRESS_LIMIT",
+    "OMD_REMOTE_KEY",
+    "OMD_REMOTE_KEYS",
+    "OMD_REMOTE_BIND",
+    "OMD_NONINTERACTIVE",
+    "OMD_MEMORY_DIR",
+    "OMD_DEBUG",
+    "OMD_SKILL_NAME",
+    "OMD_SKILL_DIR",
+    "MODA_API_KEY",
+    "MODA_ENDPOINT",
 ];
 
 fn base_command(tag: &str) -> (Command, PathBuf) {
@@ -193,8 +226,14 @@ fn new_name_base_url_honored_and_wire_unchanged() {
     assert_eq!(cap.request_count(), 1, "expected exactly one API request");
     let headers = cap.header_block(0);
     // AC-184-06: wire 協議不變
-    assert!(headers.contains("anthropic-version: 2023-06-01"), "headers: {headers}");
-    assert!(headers.contains("x-api-key: tok-new-name"), "headers: {headers}");
+    assert!(
+        headers.contains("anthropic-version: 2023-06-01"),
+        "headers: {headers}"
+    );
+    assert!(
+        headers.contains("x-api-key: tok-new-name"),
+        "headers: {headers}"
+    );
 }
 
 /// AC-184-01：舊名 `ANTHROPIC_BASE_URL` 後備生效＋一次性警告；警告不含金鑰值。
@@ -223,7 +262,10 @@ fn legacy_base_url_falls_back_with_single_warning() {
         "warning must not leak key material, stderr: {se}"
     );
     let headers = cap.header_block(0);
-    assert!(headers.contains("x-api-key: legacy-secret-token"), "headers: {headers}");
+    assert!(
+        headers.contains("x-api-key: legacy-secret-token"),
+        "headers: {headers}"
+    );
 }
 
 /// AC-184-01：新舊同設時以新名為準（舊名不得生效）。
@@ -245,7 +287,10 @@ fn new_name_wins_over_legacy() {
         stderr(&out)
     );
     let headers = cap.header_block(0);
-    assert!(headers.contains("x-api-key: tok-new-name"), "headers: {headers}");
+    assert!(
+        headers.contains("x-api-key: tok-new-name"),
+        "headers: {headers}"
+    );
     assert!(
         !stderr(&out).contains("偵測到舊版環境變數"),
         "no legacy warning expected when new name is set, stderr: {}",
@@ -305,7 +350,10 @@ fn claude_settings_fallback_reads_and_warns_once() {
         stderr(&out)
     );
     let headers = cap.header_block(0);
-    assert!(headers.contains("x-api-key: claude-file-key"), "headers: {headers}");
+    assert!(
+        headers.contains("x-api-key: claude-file-key"),
+        "headers: {headers}"
+    );
     let se = stderr(&out);
     assert_eq!(
         count_occurrences(&se, "~/.claude/settings.json"),
@@ -372,7 +420,10 @@ fn legacy_omd_settings_file_falls_back_with_warning() {
         stderr(&out)
     );
     let headers = cap.header_block(0);
-    assert!(headers.contains("x-api-key: legacy-file-key"), "headers: {headers}");
+    assert!(
+        headers.contains("x-api-key: legacy-file-key"),
+        "headers: {headers}"
+    );
     assert_eq!(
         count_occurrences(&stderr(&out), "偵測到舊版環境變數"),
         1,
@@ -393,7 +444,10 @@ fn ommd_auth_token_env_used_for_auth_header() {
     let out = run_with_deadline(cmd);
     assert!(out.status.success(), "stderr: {}", stderr(&out));
     let headers = cap.header_block(0);
-    assert!(headers.contains("x-api-key: tok-from-env"), "headers: {headers}");
+    assert!(
+        headers.contains("x-api-key: tok-from-env"),
+        "headers: {headers}"
+    );
 }
 
 /// AC-184-03：`OMMD_DEFAULT_SONNET_MODEL` 覆寫別名解析；舊名 `ANTHROPIC_DEFAULT_SONNET_MODEL` 後備＋警告。
@@ -476,5 +530,8 @@ fn missing_api_key_message_has_no_anthropic() {
         "expected missing-key error, stderr: {se}"
     );
     assert!(!se.contains("ANTHROPIC_"), "stderr leaks ANTHROPIC_: {se}");
-    assert!(se.contains("OMMD_AUTH_TOKEN"), "stderr should point at OMMD_* names: {se}");
+    assert!(
+        se.contains("OMMD_AUTH_TOKEN"),
+        "stderr should point at OMMD_* names: {se}"
+    );
 }

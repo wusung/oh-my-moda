@@ -69,14 +69,20 @@ fn start_mock(models_ok: bool) -> MockHandle {
             let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
             let request_line = head.lines().next().unwrap_or("").to_string();
             let body_bytes = &buf[header_end.min(buf.len())..];
-            let (status, body) = if request_line.starts_with("GET") && request_line.contains("/v1/models") {
+            let (status, body) = if request_line.starts_with("GET")
+                && request_line.contains("/v1/models")
+            {
                 if models_ok {
                     ("200 OK", MODELS_BODY.to_string())
                 } else {
-                    ("500 Internal Server Error", r#"{"error":"model list unavailable"}"#.to_string())
+                    (
+                        "500 Internal Server Error",
+                        r#"{"error":"model list unavailable"}"#.to_string(),
+                    )
                 }
             } else if request_line.starts_with("POST") && request_line.contains("/v1/messages") {
-                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii()) {
+                if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii())
+                {
                     bodies.lock().expect("lock").push(v);
                 }
                 (
@@ -96,7 +102,10 @@ fn start_mock(models_ok: bool) -> MockHandle {
             let _ = stream.flush();
         }
     });
-    MockHandle { port, message_bodies }
+    MockHandle {
+        port,
+        message_bodies,
+    }
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -145,10 +154,19 @@ fn list_models_prints_endpoint_models() {
         .arg("--list-models")
         .output()
         .expect("spawn ommd");
-    assert!(output.status.success(), "expected exit 0, got {:?}; stderr: {}", output.status, String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "expected exit 0, got {:?}; stderr: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines, vec!["moda", "alpha-model", "beta-model"], "stdout must list exactly the endpoint models, got: {stdout:?}");
+    assert_eq!(
+        lines,
+        vec!["moda", "alpha-model", "beta-model"],
+        "stdout must list exactly the endpoint models, got: {stdout:?}"
+    );
 }
 
 /// AC2/AC3: --print works with each model from the list.
@@ -156,16 +174,31 @@ fn list_models_prints_endpoint_models() {
 fn print_with_each_listed_model_succeeds() {
     for model in ["alpha-model", "beta-model"] {
         let mock = start_mock(true);
-        let output = base_command(&format!("print-{model}"), &format!("http://127.0.0.1:{}", mock.port))
-            .args(["--model", model, "--print", "請只回答數字：1+1=?"])
-            .output()
-            .expect("spawn ommd");
-        assert!(output.status.success(), "--model {model}: expected exit 0, got {:?}; stderr: {}", output.status, String::from_utf8_lossy(&output.stderr));
+        let output = base_command(
+            &format!("print-{model}"),
+            &format!("http://127.0.0.1:{}", mock.port),
+        )
+        .args(["--model", model, "--print", "請只回答數字：1+1=?"])
+        .output()
+        .expect("spawn ommd");
+        assert!(
+            output.status.success(),
+            "--model {model}: expected exit 0, got {:?}; stderr: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        );
         let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(stdout.contains('2'), "--model {model}: stdout must contain '2', got: {stdout:?}");
+        assert!(
+            stdout.contains('2'),
+            "--model {model}: stdout must contain '2', got: {stdout:?}"
+        );
         let bodies = mock.message_bodies.lock().expect("lock");
         assert_eq!(bodies.len(), 1, "exactly one /v1/messages POST expected");
-        assert_eq!(bodies[0]["model"].as_str(), Some(model), "request must carry the requested model");
+        assert_eq!(
+            bodies[0]["model"].as_str(),
+            Some(model),
+            "request must carry the requested model"
+        );
     }
 }
 
@@ -179,12 +212,24 @@ fn print_with_unknown_model_fails_with_available_list() {
         .expect("spawn ommd");
     assert_ne!(output.status.code(), Some(0), "expected non-zero exit code");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("no-such-model"), "stderr must name the rejected model, got: {stderr:?}");
+    assert!(
+        stderr.contains("no-such-model"),
+        "stderr must name the rejected model, got: {stderr:?}"
+    );
     for m in ["moda", "alpha-model", "beta-model"] {
-        assert!(stderr.contains(m), "stderr must contain available model {m:?}, got: {stderr:?}");
+        assert!(
+            stderr.contains(m),
+            "stderr must contain available model {m:?}, got: {stderr:?}"
+        );
     }
-    assert!(!stderr.to_lowercase().contains("panic"), "must not panic, got: {stderr:?}");
-    assert!(mock.message_bodies.lock().expect("lock").is_empty(), "no /v1/messages call may be made for a rejected model");
+    assert!(
+        !stderr.to_lowercase().contains("panic"),
+        "must not panic, got: {stderr:?}"
+    );
+    assert!(
+        mock.message_bodies.lock().expect("lock").is_empty(),
+        "no /v1/messages call may be made for a rejected model"
+    );
 }
 
 /// /v1/models fetch failure: --list-models exits 1 with a reason; --model exits 1 as well.
@@ -196,8 +241,14 @@ fn list_models_unreachable_endpoint_exits_nonzero() {
         .expect("spawn ommd");
     assert_ne!(output.status.code(), Some(0), "expected non-zero exit code");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("ommd:"), "stderr must carry an ommd error prefix, got: {stderr:?}");
-    assert!(stderr.contains("127.0.0.1"), "stderr must name the endpoint host, got: {stderr:?}");
+    assert!(
+        stderr.contains("ommd:"),
+        "stderr must carry an ommd error prefix, got: {stderr:?}"
+    );
+    assert!(
+        stderr.contains("127.0.0.1"),
+        "stderr must name the endpoint host, got: {stderr:?}"
+    );
 }
 
 #[test]
@@ -208,8 +259,14 @@ fn model_flag_unreachable_endpoint_exits_nonzero() {
         .expect("spawn ommd");
     assert_ne!(output.status.code(), Some(0), "expected non-zero exit code");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("ommd:"), "stderr must carry an ommd error prefix, got: {stderr:?}");
-    assert!(stderr.contains("127.0.0.1"), "stderr must name the endpoint host, got: {stderr:?}");
+    assert!(
+        stderr.contains("ommd:"),
+        "stderr must carry an ommd error prefix, got: {stderr:?}"
+    );
+    assert!(
+        stderr.contains("127.0.0.1"),
+        "stderr must name the endpoint host, got: {stderr:?}"
+    );
 }
 
 /// AC5: interactive /model lists models (current marked), rejects unknown names
@@ -218,7 +275,10 @@ fn model_flag_unreachable_endpoint_exits_nonzero() {
 #[test]
 fn interactive_model_list_switch_and_use() {
     let mock = start_mock(true);
-    let mut cmd = base_command("interactive-model", &format!("http://127.0.0.1:{}", mock.port));
+    let mut cmd = base_command(
+        "interactive-model",
+        &format!("http://127.0.0.1:{}", mock.port),
+    );
     let mut child = cmd
         .args(["--interactive", "--prompt-suggestions", "false"])
         .stdin(Stdio::piped())
@@ -229,32 +289,76 @@ fn interactive_model_list_switch_and_use() {
     {
         let mut stdin = child.stdin.take().expect("stdin");
         stdin
-            .write_all("/model\n/model no-such-model\n/model beta-model\n請只回答數字：1+1=?\n/exit\n".as_bytes())
+            .write_all(
+                "/model\n/model no-such-model\n/model beta-model\n請只回答數字：1+1=?\n/exit\n"
+                    .as_bytes(),
+            )
             .expect("write to stdin");
     }
     let status = wait_with_deadline(&mut child);
     let mut stdout = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut stdout).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut stdout)
+        .unwrap();
     let mut stderr = String::new();
-    child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     // /model lists models, marking the current (default: moda) with '*'.
-    assert!(stdout.contains("* moda"), "stdout must mark current model, got: {stdout:?}");
-    assert!(stdout.contains("alpha-model"), "stdout must list alpha-model, got: {stdout:?}");
-    assert!(stdout.contains("beta-model"), "stdout must list beta-model, got: {stdout:?}");
+    assert!(
+        stdout.contains("* moda"),
+        "stdout must mark current model, got: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("alpha-model"),
+        "stdout must list alpha-model, got: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("beta-model"),
+        "stdout must list beta-model, got: {stdout:?}"
+    );
     // Unknown model: error with the available list, no switch.
-    assert!(stderr.contains("no-such-model"), "stderr must name the rejected model, got: {stderr:?}");
-    assert!(stderr.contains("alpha-model"), "stderr must contain the available list, got: {stderr:?}");
-    assert!(!stdout.contains("Model switched to no-such-model"), "must not switch to unknown model, got: {stdout:?}");
+    assert!(
+        stderr.contains("no-such-model"),
+        "stderr must name the rejected model, got: {stderr:?}"
+    );
+    assert!(
+        stderr.contains("alpha-model"),
+        "stderr must contain the available list, got: {stderr:?}"
+    );
+    assert!(
+        !stdout.contains("Model switched to no-such-model"),
+        "must not switch to unknown model, got: {stdout:?}"
+    );
     // Successful switch is announced.
-    assert!(stdout.contains("Model switched to beta-model"), "stdout must confirm the switch, got: {stdout:?}");
+    assert!(
+        stdout.contains("Model switched to beta-model"),
+        "stdout must confirm the switch, got: {stdout:?}"
+    );
     // The question was answered.
-    assert!(stdout.contains('2'), "stdout must contain the model answer '2', got: {stdout:?}");
+    assert!(
+        stdout.contains('2'),
+        "stdout must contain the model answer '2', got: {stdout:?}"
+    );
     // The request after the switch carried the new model.
     let bodies = mock.message_bodies.lock().expect("lock");
     assert_eq!(bodies.len(), 1, "exactly one /v1/messages POST expected");
-    assert_eq!(bodies[0]["model"].as_str(), Some("beta-model"), "request after /model switch must use the switched model");
+    assert_eq!(
+        bodies[0]["model"].as_str(),
+        Some("beta-model"),
+        "request after /model switch must use the switched model"
+    );
 }
 
 /// /model with the endpoint's model list failing: prints the error and keeps the
@@ -262,7 +366,10 @@ fn interactive_model_list_switch_and_use() {
 #[test]
 fn interactive_model_fetch_failure_keeps_current_model() {
     let mock = start_mock(false);
-    let mut cmd = base_command("interactive-model-down", &format!("http://127.0.0.1:{}", mock.port));
+    let mut cmd = base_command(
+        "interactive-model-down",
+        &format!("http://127.0.0.1:{}", mock.port),
+    );
     let mut child = cmd
         .args(["--interactive", "--prompt-suggestions", "false"])
         .stdin(Stdio::piped())
@@ -278,13 +385,33 @@ fn interactive_model_fetch_failure_keeps_current_model() {
     }
     let status = wait_with_deadline(&mut child);
     let mut stdout = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut stdout).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut stdout)
+        .unwrap();
     let mut stderr = String::new();
-    child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
-    assert!(stderr.contains("ommd:"), "stderr must carry an ommd error for the failed list fetch, got: {stderr:?}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("ommd:"),
+        "stderr must carry an ommd error for the failed list fetch, got: {stderr:?}"
+    );
     let bodies = mock.message_bodies.lock().expect("lock");
     assert_eq!(bodies.len(), 1, "exactly one /v1/messages POST expected");
-    assert_eq!(bodies[0]["model"].as_str(), Some("moda"), "model must remain the default 'moda' after a failed /model");
+    assert_eq!(
+        bodies[0]["model"].as_str(),
+        Some("moda"),
+        "model must remain the default 'moda' after a failed /model"
+    );
 }

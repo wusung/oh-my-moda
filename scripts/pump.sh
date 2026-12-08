@@ -146,13 +146,15 @@ if [ -n "$bf" ]; then
       push "triage-prfail-$bid-$(cksum <<<"${prs%%（*}" | cut -d' ' -f1)" 3600 "$TRIAGE" "推進器（事實核對）：批次 $bid 的 PR 狀態檢查失敗：${prs#PR FAIL }。請查明處理；GitHub 上已合併過期內容或需改寫歷史屬使用者決策，以【上報使用者】送 coordinator。不要自行 gh pr merge／close。$NS" ;;
     *) # 批次逾時（使用者 2026-12-08：批次 1854 platform 違規操作 14 小時無人察覺）：批次分支存在且尚未開 PR（PR NONE）的 platform 階段，
        #   自批次 id 的時間起算超過 BATCH_MAX（預設 3 小時）→ 中斷 platform、寫 BATCH-<id>-timeout-triage.md 交 triage（triage 續做或撤下）。
-       #   批次 worktree 內有 cargo／rustc 在跑時先不中斷，但超過 BATCH_MAX＋1 小時就不再等。等 review、PR 合併後的收尾不算逾時。
+       #   批次 worktree 內有 cargo／rustc 在跑、或 platform 正在等 CI（ci-result.sh --sha batch-<id>）時先不中斷，但超過 BATCH_MAX＋1 小時就不再等。等 review、PR 合併後的收尾不算逾時。
        #   純時間型規則：由推進器 600 秒定時備援觸發（另隨批次分支 refs、handoff、agent 狀態事件順帶檢查）。
        bts=$(date -d "${bid:0:8} ${bid:9:2}:${bid:11:2}" +%s 2>/dev/null || echo 0); bage=$(( $(date +%s) - bts )); bmax=${BATCH_MAX:-10800}
        if [ "$prs" = "PR NONE" ] && [ "$bts" -gt 0 ] && [ "$bage" -ge "$bmax" ]; then
          tf=$HANDOFF_DIR/BATCH-$bid-timeout-triage.md
          busy=$(for p in $(pgrep -x 'cargo|rustc'); do [[ "$(readlink /proc/$p/cwd 2>/dev/null)" == "$ROOT-wt/batch-$bid"* ]] && echo "$p"; done | head -1)
-         if [ -n "$busy" ] && [ "$bage" -lt $(( bmax + 3600 )) ]; then log pump "批次 $bid 已 $((bage/60)) 分鐘，批次 worktree 有 cargo 在跑（pid $busy），本輪不中斷"
+         # 2026-12-08：platform 正在等 GitHub CI（ci-result.sh --sha batch-<id> 執行中）也算忙碌，同樣最多再等 1 小時
+         [ -n "$busy" ] || busy=$(pgrep -f -- "ci-result\.sh --sha batch-$bid( |$)" | head -1)
+         if [ -n "$busy" ] && [ "$bage" -lt $(( bmax + 3600 )) ]; then log pump "批次 $bid 已 $((bage/60)) 分鐘，批次 worktree 有 cargo 在跑或正在等 CI（pid $busy），本輪不中斷"
          else
            if [ ! -f "$tf" ]; then
              herdr agent send-keys "$PLAT" esc >/dev/null 2>&1
@@ -171,7 +173,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
   if [ "$age" -ge "${BATCH_WAIT:-600}" ] || [ -z "${devs// }" ]; then
     if is_idle "$PLAT"; then
       bf=$(batch_write "${pend[@]}")
-      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；skill reference/lifecycle.md 原 Git Worktree §4）。$NS"
       FINISHING+="$(basename "$bf" .md) "
     fi
   else
@@ -202,15 +204,24 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
   r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
+  # 最舊的待正式線已凍結但 rc.1 尚未成功 → 正式版依序停擺；狀態改變才記 log（不另推 triage：已有 RELEASE-fail 單）（審查 M2）
+  pf=$COORD/.pump/promote-frozen; mkdir -p "$COORD/.pump"
+  if [[ $r == "PROMOTE SKIP"*已凍結* ]]; then [ "$(cat "$pf" 2>/dev/null)" = "$r" ] || { log pump "正式版停擺：${r#PROMOTE SKIP }（較新的線要等它 rc.1 成功或 PM --abandon）"; printf '%s\n' "$r" > "$pf"; }
+  else rm -f "$pf"; fi
 fi
 
-# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未出 rc）出現 → 建規劃單推 PM；
+# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未切 release 分支）出現 → 建規劃單推 PM；
+#    上一版第一次切 rc（寫切點紀錄）就凍結，--lines 的 open= 隨即改為下一個 MINOR（不必等 rc.1 成功）；
 #    PM 在 Reply 寫 **規劃完成：** 前 release.sh 不為它切 rc.1。觸發事件：release／任務分支 refs、handoff 寫入（event-watch files）；備援：推進器 600 秒定時，推 PM 冷卻 1800 秒
-ov=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null | grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+')
+rl=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
+ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$rl")
 if [ -n "$ov" ] && ! plan_review_done "$ov"; then
   pf=$(plan_review_file "$ov")
   if [ ! -f "$pf" ]; then
     lf=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*-rc.*')
+    # 有凍結但 rc.1 尚未成功的線時，範本的 {{LASTRC}} 改填它（審查 L4）
+    fz=$(grep -oP '^LINE \K\S+(?= mainline .*\brc1=pending\b)' <<<"$rl" | tail -1)
+    [ -n "$fz" ] && lf="凍結線 v$fz（切點 $(grep -oP "^LINE ${fz//./\\.} mainline .*\bcut=\K[0-9a-f]+" <<<"$rl")，rc.1 尚未成功；最新 rc tag ${lf:-無}）"
     sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
       && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
   fi
@@ -267,7 +278,7 @@ done
 # 4 pm：REQ 檔中尚未出現在 backlog 的
 miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u); do
          rg -q "(REQ|SA)-$r\b" "$BACKLOG" || echo "REQ-$r"; done | tr '\n' ' ')
-[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（AGENTS.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
+[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（skill reference/handoff.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
 
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
@@ -326,12 +337,12 @@ dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main 
      | awk -F'|' -v c="$(date -d '2026-12-07 06:50' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，AGENTS.md Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
+  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，skill reference/lifecycle.md 原 Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
-[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
 
 # 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
 #   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。

@@ -40,10 +40,11 @@
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
-|模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
 |最大預算 (--max-budget-usd)| `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 |REQ-034-max-budget.md|
-|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md\|REQ-214-include-partial-messages.md|
-|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md\|REQ-214-include-partial-messages.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-214-include-partial-messages.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-214-include-partial-messages.md|
 |轉發副代理文字| `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 |REQ-039-forward-subagent-text.md|
 |--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
@@ -72,6 +73,7 @@
 |JSON Schema 驗證 (--json-schema)| `claude --help` 顯示 `--json-schema <schema>` 選項 {: .claude-help} | 未實作 | M1 |REQ-019-json-schema.md|
 |互動模式 (--interactive)| `ommd --help` 顯示 `--interactive` 選項 {: .claude-help} | 未實作 | M1 |REQ-020-interactive.md|
 |啟動下載 (--startup-download)| `ommd --help` 顯示 `--startup-download` 選項 {: .claude-help} | 未實作 | M1 |REQ-235-startup-download.md|
+|啟動下載 (舊版)| `--startup-download` 選項的舊版實作【來源: ommd --help】| 未實作 | M1 | REQ-021-startup-download.md |
 |設定檔 (-c / --config)| `ommd --help` 顯示 `-c, --config <path>` 選項 {: .claude-help} | 未實作 | M1 |REQ-022-config.md|
 |背景模式 (--background)| `claude --help` 顯示 `--background` 選項 {: .claude-help} | 未實作 | M1 |REQ-036-background.md|
 |Fork Session (--fork-id)| `claude --help` 未直接列出，本實作支援 `--fork-id` 參數 {: .claude-help} | 未實作 | M1 |REQ-038-fork-session.md|
@@ -211,3 +213,42 @@
 | 標記會話與 PR 識別符 (--pr <PR>) | Tag the session loaded/created via --session-id with a PR identifier (number or URL)【來源: ommd --help】 | 未實作 | M2 | REQ-209-pr-flag.md |
 | ommd instance 子命令 | Manage Herdr agent instances including list, start, stop, restart, logs【來源: ommd --help】 | 未實作 | M2 | REQ-215-instance.md |
 | forward-subagent 子命令 | Forward a prompt to a subagent【來源: ommd --help forward-subagent】 | 未實作 | M2 | REQ-218-forward-subagent.md |
+| subagent 子命令 | Manage subagents including list, get, create, and terminate【來源: ommd --help subagent】 | 未實作 | M2 | REQ-236-subagent-command.md |
+
+## 無障礙功能
+| 螢幕閱讀器支援 | 提供螢幕閱讀器相容性的工具和功能【來源: ommd --help】 | 未實作 | M2 | REQ-020-ax_screen_reader.md |
+| AX 螢幕閱讀器 | 支援蘋果輔助功能（AX）螢幕閱讀器【來源: ommd --help】 | 未實作 | M2 | REQ-023-ax-screen-reader.md |
+
+## 雲端和遠端功能
+| 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 未實作 | M2 | REQ-025-cloud.md |
+| 更新指令 | 提供自我更新功能的指令【來源: ommd --help】 | 未實作 | M3 | REQ-105-update-command.md |
+| 雲端排程任務 | 在雲端環境中建立和管理排程任務【來源: ommd --help】 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
+| VSCode Insiders 整合 | 支援與 VSCode Insiders 的整合【來源: ommd --help】 | 未實作 | M2 | REQ-107-vscode-insiders.md |
+| 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 未實作 | M2 | REQ-205-remote-development.md |
+| 遠端控制客戶端 | 連接到遠端控制伺服器【來源: ommd --help】 | 未實作 | M2 | REQ-208-remote-control-client.md |
+
+## 裝置碼流程
+| 裝置碼流程 | 在無瀏覽器環境中進行驗證的裝置碼流程【來源: ommd --help】 | 未實作 | M1 | REQ-101-device-code-flow.md |
+
+## 背景和會話功能
+| 背景會話指令 | 管理背景會話的指令集合【來源: ommd --help】 | 未實作 | M2 | REQ-104-background-session-commands.md |
+| Jupyter 核心 | 支援 Jupyter 核心的互動功能【來源: ommd --help】 | 未實作 | M2 | REQ-104-jupyter-kernel.md |
+| 技能背景執行 | 支援在背景中執行技能【來源: ommd --help】 | 未實作 | M2 | REQ-151-skill-background-run.md |
+
+## 配置和功能選項
+| 自動壓縮視窗 | 自動壓縮對話視窗以管理上下文大小【來源: ommd --help】 | 未實作 | M2 | REQ-107-autocompact.md |
+| 排除動態系統提示詞節錄 | 能夠排除特定的動態系統提示詞節錄【來源: ommd --help】 | 未實作 | M2 | REQ-144-exclude-dynamic-system-prompt-sections.md |
+| Hook onFailure: block | 在 Hook 中設定失敗時的阻止行為【來源: ommd --help】 | 未實作 | M2 | REQ-145-hook-onfailure-block.md |
+| 內建插件分頁 | 在 plugin 介面中顯示內建插件的分頁【來源: ommd --help】 | 未實作 | M2 | REQ-146-plugin-builtin-tab.md |
+| 插件manifest壞欄位忽略提示 | 當插件manifest中有錯誤欄位時提供提示但忽略那些欄位【來源: ommd --help】 | 未實作 | M2 | REQ-147-plugin-manifest-field-note.md |
+| 跨會話訊息 | 在不同會話間傳送訊息的功能【來源: ommd --help】 | 未實作 | M2 | REQ-148-cross-session-messaging.md |
+| 模型切換 Hooks | 在模型切換時觸發的 PreModelSwitch/PostModelSwitch Hooks【來源: ommd --help】 | 未實作 | M2 | REQ-149-model-switch-hooks.md |
+| SendFeedback 工具 | 提供回饋草稿功能的 SendFeedback 工具【來源: ommd --help】 | 未實作 | M2 | REQ-150-sendfeedback-tool.md |
+| 權限模型對齊 | 使權限模型與 Claude Code 官方文件對齊【來源: ommd --help】 | 未實作 | M2 | REQ-152-permission-model.md |
+| Plan 模式 | 提供規劃模式來設計實作策略【來源: ommd --help】 | 未實作 | M2 | REQ-203-plan-mode.md |
+| 內建工具關閉選項 | 能夠關閉特定內建工具的選項【來源: ommd --help】 | 未實作 | M2 | REQ-204-builtin-tools-off.md |
+| 互動佈局 | 自訂互動模式的佈局和顯示方式【來源: ommd --help】 | 未實作 | M2 | REQ-207-interactive-layout.md |
+| 內部代理通訊 | 在內部代理間進行通訊的機制【來源: ommd --help】 | 未實作 | M2 | REQ-216-internal-agent-communication.md |
+
+## 認證功能
+| 認證方法管理 | 定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式【來源: ommd --help】 | 未實作 | M1 | REQ-221-auth-methods.md |

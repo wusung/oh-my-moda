@@ -1,6 +1,6 @@
 ### 前向子代理指令
 
-ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的代理協作。
+ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。
 
 - `/forward-subagent <agent_id> <message>`：將 `<message>` 作為工具呼叫傳送給指定的子代理 `<agent_id>`（必須是有效的 UUID）。
   - 子代理必須已經啟動並註冊至主代理的子代理管理器。
@@ -45,7 +45,7 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
 - 任意字串：建立新雲端會話並以該字串為會話 ID
 - 現有會話 ID：附加至指定會話
-- URL：解析 URL 並附加至對應會話
+- URL：解析 URL 並附加至指定會話
 例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
 （對應 SA-207-swe-1199）
 
@@ -65,3 +65,59 @@ ommd --remote-control-client localhost:15001 -p "test"
 ### 預設工具集
 ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
 （對應 SA-001）
+
+### --device-code-flow 啟用 device code flow 認證模式
+啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
+（對應 SA-205）
+
+### 互動模式工具呼叫/結果渲染增強（SA-200）
+增強互動模式下工具呼叫和結果的顯示方式：
+- 工具呼叫顯示為 `● Bash(<command>)` 格式
+- 工具結果顯示為 `⎿ <result>` 格式，超長內容自動省略並顯示行數
+- 錯誤結果包含前 5 行錯誤訊息
+- 工具執行期間顯示 spinner 和經過時間
+- model 文字在工具呼叫之間完整顯示，按生成順序排列
+- `--print "<prompt>"` 行為保持不變
+- 權限提示在 auto 模式下不顯示 "auto-approved" 字串
+- 非 TTY 管道執行時不顯示控制字符
+（對應 SA-200）
+
+### 設定載入選項（SA-011）
+
+ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔或指定設定來源。
+
+- `--settings <file-or-json>`：載入設定檔或 JSON 字串。若為檔案路徑，必須是有效的 JSON；若為 JSON 字串，必須以 `{` 開頭。
+- `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
+- 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
+
+使用範例：
+```bash
+ommd --settings ./custom-settings.json --print "測試"
+ommd --setting-sources user,project --print "測試"
+ommd --settings '{"theme":"dark"}' --print "測試"
+ommd --settings ./settings.json --setting-sources user --print "測試"
+```
+
+### 計畫模式（SA-203）
+
+ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
+
+- `/plan` 斜線命令：切換計畫模式的開啟與關閉。
+- `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
+- 在計畫模式下：
+  * 只讀工具（Read、WebFetch）正常執行。
+  * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
+- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
+
+使用範例：
+```bash
+ommd /plan
+ommd --permission-mode plan
+```
+
+### 除錯旗標（SA-206）
+
+ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+- `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
+

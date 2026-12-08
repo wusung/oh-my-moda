@@ -88,7 +88,14 @@ fn ac_056_03_terminal_title_contains_name() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440200";
     ommd(dir.path())
-        .args(["--name", "mysession", "--session-id", uuid, "--print", "test"])
+        .args([
+            "--name",
+            "mysession",
+            "--session-id",
+            uuid,
+            "--print",
+            "test",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("\x1b]0;mysession\x1b\\"));
@@ -100,13 +107,21 @@ fn ac_056_02_session_store_name_persisted() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440201";
     ommd(dir.path())
-        .args(["--name", "mysession", "--session-id", uuid, "--print", "test"])
+        .args([
+            "--name",
+            "mysession",
+            "--session-id",
+            uuid,
+            "--print",
+            "test",
+        ])
         .assert()
         .success();
 
     let raw = std::fs::read_to_string(dir.path().join(format!("{uuid}.json")))
         .expect("session store file must exist");
-    let record: serde_json::Value = serde_json::from_str(&raw).expect("store file must be valid JSON");
+    let record: serde_json::Value =
+        serde_json::from_str(&raw).expect("store file must be valid JSON");
     assert_eq!(
         record.get("name").and_then(|v| v.as_str()),
         Some("mysession"),
@@ -159,14 +174,20 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
             let mut line = String::new();
             reader.read_line(&mut line)?;
             if line.is_empty() {
-                return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "empty handshake"));
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "empty handshake",
+                ));
             }
             Ok(line)
         })();
         match attempt {
             Ok(l) => break l,
             Err(e) => {
-                assert!(Instant::now() < deadline, "remote-control handshake did not succeed within 15s: {e}");
+                assert!(
+                    Instant::now() < deadline,
+                    "remote-control handshake did not succeed within 15s: {e}"
+                );
                 if let Some(status) = child.try_wait().expect("try_wait") {
                     panic!("ommd --remote-control exited early with {status}");
                 }

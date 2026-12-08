@@ -1,4 +1,4 @@
 #!/usr/bin/env bash
-# git 端防護（2026-12-07 安全審查）：只有 scripts/push-remote.sh（先跑 gitleaks）能 push；agent 一律不得 push（AGENTS.md Git Worktree §6）。
+# git 端防護（2026-12-07 安全審查）：只有 scripts/push-remote.sh（先跑 gitleaks）能 push；agent 一律不得 push（skill reference/release.md 原 Git Worktree §6）。
 [ "${OMMD_PUSH_OK:-}" = 1 ] || { echo "pre-push: 只能由 scripts/push-remote.sh 推送（agent 不得 push）" >&2; exit 1; }
 exit 0

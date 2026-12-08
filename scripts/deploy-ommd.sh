@@ -49,7 +49,7 @@ RS=oh-my-moda; [ -d "$wt/$RS/crates" ] || RS=oh-my-moda   # 改名期間兩者�
 crate=$wt/$RS/crates/$RS-cli
 name=$(awk '/^\[\[bin\]\]/{b=1} b&&/^name/{gsub(/[" ]/,"",$3);print $3;exit}' "$crate/Cargo.toml"); [ -n "$name" ] || fail "讀不到 $crate/Cargo.toml 的 [[bin]] name"
 BIN=$HOME/.cargo/bin/$name; [ -n "$LROOT" ] && BIN=$LROOT/bin/$name
-# 版號（2026-12-07 起由 release.sh 決定，見 AGENTS.md Git Worktree §6）：只有帶 SEMVER_SET（X.Y.Z-rc.N）時才以 OMMD_VERSION 帶入並打 v tag。
+# 版號（2026-12-07 起由 release.sh 決定，見 skill reference/release.md 原 Git Worktree §6）：只有帶 SEMVER_SET（X.Y.Z-rc.N）時才以 OMMD_VERSION 帶入並打 v tag。
 #   手動部署（不帶 SEMVER_SET）不打 v tag、不算版號——正式版 vX.Y.Z 只由 release.sh --promote 在 qa 通過後打（審查 P0-4：手動部署曾自動打出正式版格式的 tag）。
 semver=${SEMVER_SET:-}
 if [ -n "$semver" ]; then

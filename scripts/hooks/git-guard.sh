@@ -3,7 +3,7 @@
 # 起因：2026-12-05 03:14 swe-1048 在主 working tree 執行 `git reset --hard origin/main && git clean -f -d`
 #       （origin/main 是 22:52 的舊 GitHub 遠端），並 `git rebase origin/main` 改寫 main 歷史；
 #       2026-12-04 22:52 有 swe 在主 tree 切到自己的分支，coordinator 的 commit 落到 swe 分支後被 reset 掉。
-# 規則（AGENTS.md Git Worktree §7）：
+# 規則（skill reference/guards.md 原 Git Worktree §7）：
 #   1 任何位置：reset --hard、clean、stash、checkout/restore 整個目錄、碰遠端（fetch/pull/push、origin/）、
 #     改 main/develop 參照（branch -f、update-ref、refs/heads/main|develop）
 #   2 主 working tree：switch、checkout 切分支、rebase、reset、commit --amend、merge（--abort 與 PM 的 changelog-* 分支 --ff-only 除外）、
@@ -23,24 +23,24 @@ dir=$(jq -r '.cwd // empty' <<<"$in")
 # GitHub PR 只由 scripts/pr-merge.sh（batch-done.sh）建立與合併；agent 直接 gh 合併／改遠端會繞過批次驗證（使用者 2026-12-07 改用 PR 合入 main）
 deny_json() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
 grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c" \
-  && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（AGENTS.md Git Worktree §4）"
+  && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（skill reference/lifecycle.md 原 Git Worktree §4）"
 # Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
 grep -qP '(\.cargo/bin/cargo\b|\bCARGO_LIMIT(_HELD|_REAL|_DIR)?=|\bCARGO_LIMIT\b.*=)' <<<"$c" \
-  && deny_json "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（AGENTS.md Notes）"
+  && deny_json "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
 # review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
 [ "${OMMD_AGENT_ROLE:-}" = review ] && grep -qP '(^|[;&|(\s])gh\s' <<<"$c" \
   && deny_json "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
 # backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
 if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <<<"$c" && grep -qP -- '-backport-v\d' <<<"$c" \
    && grep -qP '\bgit\b.*\b(worktree\s+add|update-ref|(checkout|switch)\b.*\s-[bBcC]\b)|\bgit\b(?!.*\s(-[dDlavr]|-vv|--delete|--list|--contains|--show-current)\b).*\bbranch\b' <<<"$c"; then
-  deny_json "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（AGENTS.md Git Worktree §6）"
+  deny_json "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（skill reference/release.md 原 Git Worktree §6）"
 fi
 grep -qE '\bgit\b' <<<"$c" || exit 0
 ROOT=/home/ubuntu/Workspace/oh-my-moda
 DEVWT=$ROOT-wt/develop
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" >> $ROOT/docs/coordination/unexecuted-cmd.log
-  deny_json "已攔截：$1（AGENTS.md Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。"
+  deny_json "已攔截：$1（skill reference/guards.md 原 Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。"
 }
 # 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
 grep -qE 'OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|core\.hooksPath|hooksPath|--no-verify' <<<"$c" && deny "agent 不得自行設定出版旗標或停用 git hooks（push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行）"
@@ -112,7 +112,7 @@ while IFS= read -r seg; do
       case "$sub" in switch|rebase|reset) deny "主 working tree 禁止 git $sub" ;; esac
       [ "$sub" = checkout ] && ! grep -qE '^\s+--\s+\S' <<<"$rest" && deny "主 working tree 禁止 git checkout 切分支（只能 git checkout -- <指定檔案>）"
       [ "$sub" = commit ] && grep -qE -- '--amend\b' <<<"$rest" && deny "主 working tree 禁止 commit --amend"
-      # 2026-12-06 11:30 主 tree 的 index 已被別人整批改壞，有人 commit 時沒指定路徑，把 105 個檔案的舊版一起提交（AGENTS.md §4.1 B.7）
+      # 2026-12-06 11:30 主 tree 的 index 已被別人整批改壞，有人 commit 時沒指定路徑，把 105 個檔案的舊版一起提交（skill reference/handoff.md §4.1 B.7）
       [ "$sub" = commit ] && ! grep -qE '(^|\s)--(\s|$)' <<<"$rest" && deny "主 working tree 的 git commit 必須指定自己的檔案：git -C $ROOT commit -m \"<msg>\" -- <檔案…>（index 可能有別人的改動）"
       [ "$sub" = commit ] && grep -qE -- '(^|\s)(-a|--all|-[a-zA-Z]*a[a-zA-Z]*)(\s|$)' <<<"${rest%% -- *}" && deny "主 working tree 禁止 git commit -a"
       [ "$sub" = add ] && grep -qE -- '(^|\s)(-A|--all|-u|--update|\.|:/|\*)(\s|$)' <<<"$rest" && deny "主 working tree 禁止 git add -A／-u／.（只 add 自己的檔案）"

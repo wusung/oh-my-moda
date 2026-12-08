@@ -12,7 +12,7 @@ br=$(git symbolic-ref --short -q HEAD) || exit 0
 . "$(dirname "$(readlink -f "$0")")/../lib-batch.sh" || { echo "commit-msg: 找不到 scripts/lib-batch.sh" >&2; exit 1; }
 msg=$(grep -m1 -v '^#' "$1")
 if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
-  [ "${OMMD_BATCH_MERGE:-}" = 1 ] || { echo "commit-msg: 批次分支 $br 的合併只能由 scripts/batch-merge.sh（任務）或 batch-done.sh 執行；衝突一律 git merge --abort 並寫 verify-fail，不得手動解衝突後 commit（AGENTS.md Git Worktree §4）" >&2; exit 1; }
+  [ "${OMMD_BATCH_MERGE:-}" = 1 ] || { echo "commit-msg: 批次分支 $br 的合併只能由 scripts/batch-merge.sh（任務）或 batch-done.sh 執行；衝突一律 git merge --abort 並寫 verify-fail，不得手動解衝突後 commit（skill reference/lifecycle.md 原 Git Worktree §4）" >&2; exit 1; }
   batch_msg_ok "$msg" "$br" || { echo "commit-msg: 批次分支的合併訊息須為 \"Merge branch '<分支>' into $br\"（release.sh 依此辨識任務），實際：$msg" >&2; exit 1; }
   exit 0
 fi
