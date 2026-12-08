@@ -19,7 +19,7 @@ HOOKS=(edit-guard git-guard herdr-prompt-guard ommd-run-guard path-typo-guard un
 for t in bash git jq perl grep sed awk mktemp stat cat sort comm sha256sum; do command -v "$t" >/dev/null || abort "缺少相依工具 $t（PATH=$PATH）"; done
 grep -qP '\d' <<<1 2>/dev/null || abort "grep 不支援 -P（需要 GNU grep＋PCRE）"
 for h in "${HOOKS[@]}" lib-hook; do [ -f "$SRC/scripts/hooks/$h.sh" ] || abort "缺少 $SRC/scripts/hooks/$h.sh"; done
-for s in lib-roles.sh lib-batch.sh tests/fake-bin/rg; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh tests/fake-bin/rg tests/gen-transcript.pl; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
 
 # ── SAFE 基準：只讀被測來源檔；不讀寫真 repo 的 docs/coordination、不看 git status（其他 agent 同時寫入不影響本測試）──
 src_sum() { (cd "$SRC/scripts" && cat hooks/*.sh lib-roles.sh lib-batch.sh tests/fake-bin/rg | sha256sum); }
@@ -618,6 +618,33 @@ chk "unexecuted-cmd-guard：jq 完全損壞 → 不得靜默放行（實得 $v�
 OUT=$(env "${CJQ[@]}" bash "$H/$UC.sh" --audit "$TR/a.jsonl" 2>&1); RC=$?
 chk "unexecuted-cmd-guard --audit：jq 編譯錯誤 → exit≠0 且報錯" eval '[ $RC -ne 0 ] && grep -q "jq 處理" <<<"$OUT"'
 expect allow "jq 正常時 git-guard 放行一般指令（對照）" $GH "$(bj 'ls' "$W")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec "unexecuted-cmd-guard 效能"
+# 2026-12-09：Stop 時 jq -R -s 讀整份長 transcript（168 MB RSS、單核 50%、swap 滿）→ 只解析尾端（2 MB 起、找不到最後一輪起點就 ×4，上限 32 MB）
+GEN=$SRC/scripts/tests/gen-transcript.pl
+for m in tail cross ok; do perl "$GEN" 50 $m > "$T/big-$m.jsonl" || abort "產生合成 transcript 失敗"; done
+if [ -x /usr/bin/time ]; then
+  for m in tail cross ok; do
+    printf '%s' "$(sj "$T/big-$m.jsonl")" | env "${BASE[@]}" /usr/bin/time -v -o "$T/tv-$m" bash "$H/$UC.sh" > "$T/out-$m" 2>/dev/null; RC=$?
+    OUT=$(cat "$T/out-$m"); el=$(grep -oP 'Elapsed.*: \K.*' "$T/tv-$m"); kb=$(grep -oP 'Maximum resident set size \(kbytes\): \K\d+' "$T/tv-$m")
+    secs=$(awk -F: '{s=0; for(i=1;i<=NF;i++) s=s*60+$i; print s}' <<<"$el")
+    chk "50 MB transcript（$m）：完成時間 < 3 秒（實測 ${secs}s）" awk -v s="$secs" 'BEGIN{exit !(s < 3)}'
+    chk "50 MB transcript（$m）：RSS < 100 MB（實測 $((kb / 1024)) MB）" [ "$kb" -lt 102400 ]
+  done
+else pass "（略過計時：本機沒有 /usr/bin/time）"; fi
+expect deny "50 MB：最後一輪在檔案尾端、列出 git commit 未執行 → 擋" $UC "$(sj "$T/big-tail.jsonl")"; why "列出的是最後一輪的指令" "/tmp/last"
+expect deny "50 MB：最後一輪起點在 2 MB 截斷點之前（上一輪執行過、本輪重新列出）→ 擋" $UC "$(sj "$T/big-cross.jsonl")"; why "跨截斷點仍找到本輪起點" "/tmp/w0"
+expect allow "50 MB：最後一輪有執行 → 放行" $UC "$(sj "$T/big-ok.jsonl")"
+# 小範圍覆寫：最後一輪起點在 64 KB 之前 → 範圍自動放大仍判定正確；--audit 維持全檔解析
+PAD=$(printf 'y%.0s' $(seq 1 200)); MID=()
+for i in $(seq 1 400); do MID+=("$(printf '{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"x","name":"Bash","input":{"command":"ls /tmp/%s %s"}}]}}' "$i" "$PAD")"); done
+small=$(tr_ s "$(u 做一件)" "$(ab 'git -C /tmp/a commit -m x')" "$(ures)" "$(at '已執行 git -C /tmp/a commit -m x')" "$(u 再做)" "${MID[@]}" "$(at '接著：git -C /tmp/a commit -m x')")
+chk "小範圍案例的 transcript 大於 64 KB（本輪起點在範圍外）" [ "$(stat -c %s "$small")" -gt 70000 ]
+expect deny "截斷範圍 64 KB：本輪起點在範圍外 → 放大範圍後仍擋" $UC "$(sj "$small")" OMMD_UCG_CHUNK=65536
+OUT=$(env "${BASE[@]}" bash "$H/$UC.sh" --audit "$small" 2>&1 | tail -1); RC=$?
+chk "--audit 全檔解析：列出最後一輪的未執行指令" grep -q '/tmp/a commit' <<<"$OUT"
+rm -f "$T"/big-*.jsonl
 
 # ════════════════════════════════════════════════════════════════════════
 sec "安全審查 2026-12-08"

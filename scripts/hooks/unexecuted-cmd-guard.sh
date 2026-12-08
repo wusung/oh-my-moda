@@ -59,7 +59,22 @@ tp=$(jq -r '.transcript_path // empty' <<<"$in" 2>&1) || jqerr "讀取 hook 輸�
 [ -f "$tp" ] || exit 0
 lam=$(jq -r '.last_assistant_message // empty' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$lam"
 errf=$(mktemp) || jqerr "mktemp" "無法建立暫存檔"
-miss=$(jq -R -s -r --arg lam "$lam" "$JQ_TURNS"' | (.[-1].missing // []) | .[]' "$tp" 2>"$errf"); r=$?
+# 只解析尾端（2026-12-09 效能：jq -R -s 讀整份長 transcript 曾吃 168 MB、單核 50%，主機 swap 已滿）。
+# Stop 只判斷最後一輪：從尾端 2 MB 開始解析（截斷後丟掉第一行不完整的 JSON），尾端內沒有任何「真正的 user 輸入」（最後一輪的起點在更前面）
+# 就把範圍乘 4 重試，上限 32 MB；到上限仍找不到起點 → 以上限內的內容判斷（該輪本身超過 32 MB，視為放行）。檔案比範圍小就整份解析（行為同舊版）。
+# OMMD_UCG_CHUNK／OMMD_UCG_MAX（位元組）只給 hooks-test 覆寫。--audit 維持全檔解析。
+sz=$(stat -c %s -- "$tp" 2>/dev/null || echo 0)
+c=${OMMD_UCG_CHUNK:-2097152}; cap=${OMMD_UCG_MAX:-33554432}
+while :; do
+  if [ "$sz" -le "$c" ]; then whole=1; else whole=0; fi
+  res=$( { if [ "$whole" = 1 ]; then cat -- "$tp"; else tail -c "$c" -- "$tp" | tail -n +2; fi; } \
+         | jq -R -s -c --arg lam "$lam" "$JQ_TURNS"' | {n: length, m: (.[-1].missing // [])}' 2>"$errf"); r=$?
+  [ $r -eq 0 ] || break
+  n=$(jq -r '.n' <<<"$res" 2>>"$errf") || { r=1; break; }
+  { [ "$n" -gt 0 ] || [ "$whole" = 1 ] || [ "$c" -ge "$cap" ]; } && break
+  c=$((c * 4)); [ "$c" -gt "$cap" ] && c=$cap
+done
+[ $r -eq 0 ] && { miss=$(jq -r '.m[]' <<<"$res" 2>>"$errf") || r=1; }
 err=$(cat "$errf"); rm -f "$errf"
 [ $r -eq 0 ] || jqerr "分析 transcript（exit $r）" "$err"
 [ -n "$miss" ] || exit 0
