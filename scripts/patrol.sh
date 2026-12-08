@@ -72,7 +72,7 @@ for r in test qa; do c=$(role_count $r); [ "$c" -gt 0 ] && over+="$r=$c(已停�
 if [ -n "$over" ]; then
   f=$COORD/.patrol-over; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
   if [ $(( now - last )) -ge 1800 ]; then
-    herdr agent prompt "${RESIDENT[lead]}" "巡檢（實測）：實例超過上限 $CAP：$over。請依 AGENTS.md 關閉多餘或已完工的實例（先保存 WIP），回覆 herdr tab list 實際輸出。不要 prompt 自己。$NS" >/dev/null 2>&1 \
+    herdr agent prompt "${RESIDENT[lead]}" "巡檢（實測）：實例超過上限 $CAP：$over。請依 skill reference/roles.md（swe-N、原 §8）關閉多餘或已完工的實例（先保存 WIP），回覆 herdr tab list 實際輸出。不要 prompt 自己。$NS" >/dev/null 2>&1 \
       && { touch "$f"; log patrol "超量 $over → 通知 lead"; }
   else log patrol "超量 $over（冷卻中）"; fi
 fi

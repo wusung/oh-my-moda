@@ -5,7 +5,7 @@ description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator�
 
 # oh-my-moda 工作流
 
-**正本是 `/home/ubuntu/Workspace/oh-my-moda/AGENTS.md`**（本 skill 是導覽與操作速查；兩者衝突時以 AGENTS.md 為準；AGENTS.md 與腳本實際行為衝突時以腳本為準。發現衝突都回報 coordinator 修正）。coordinator 規則在 `tasks/coordinator.md`，歷次事件在 `tasks/evidence-history.md`。
+**規則正本分工**：產品原則在 `/home/ubuntu/Workspace/oh-my-moda/AGENTS.md`（只放原則與索引）；流程、角色、交接、出版、防護、自動化的正本是本 skill 的 `reference/*.md`（AGENTS.md 不再重複）。文件與腳本實際行為衝突時以腳本為準；發現衝突回報 coordinator 修正。coordinator 規則在 `tasks/coordinator.md`，歷次事件在 `tasks/evidence-history.md`。
 
 ## 先找到自己的角色
 
@@ -47,7 +47,7 @@ flowchart LR
 
 狀態：`Pending → In Progress → Deployed → Done`（失敗 `Redo`）。詳見 [reference/lifecycle.md](reference/lifecycle.md)。
 
-## 十條不能違反的規則
+## 不能違反的規則
 
 1. **事實優先**：宣稱完成要附 tool 的真實輸出；報告不可盡信，以原始碼、`cargo test`、已部署執行檔實測為準。
 2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；Edit 前先 Read，old_string 逐字複製。
@@ -56,10 +56,8 @@ flowchart LR
 5. **main 的程式碼只由 `batch-done.sh` 經 GitHub PR 合入，review 通過才合併（`pr-merge.sh`，merge commit）**：review agent（`review` tab）PASS 或使用者按 Merge 即合併；review agent FAIL 逐任務寫 verify-fail 並撤下批次；使用者退回交 PM 裁決。agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
 6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 Edit tool 改（sed／重導向會被擋）；changelog 只由 PM 寫。
 7. **git 禁區**：clean／stash／reset --hard／整目錄還原／碰遠端／改 main 參照／刪改 tag／push；主 tree commit 只提交自己的檔案（`git commit -- <路徑>`）。
-8. **憑證**：不讀不印不傳 master_key 與 claude-oauth；不把 `env` 輸出寫進任何檔案。
-9. **需求與技術由 PM／Lead 決定**，不問使用者；只有權限、破壞性不可逆、資源上限才 `【上報使用者】`。
-10. **監看用事件觸發＋長間隔 loop 備援**，不得只用短間隔輪詢。
-11. **不以「換模型」當解法上報**（模型由使用者決定）；遇到幻覺就核對事實、拆小任務、每步附輸出。
+8. **產品原則**（對標 Claude Code、需求與技術由 PM／Lead 決定、模型由使用者決定、報告不可盡信、憑證不讀不印不傳）：見 AGENTS.md「產品原則」。
+9. **監看用事件觸發＋長間隔 loop 備援**，不得只用短間隔輪詢。
 
 ## 常用查詢（唯讀）
 

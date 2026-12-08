@@ -171,7 +171,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
   if [ "$age" -ge "${BATCH_WAIT:-600}" ] || [ -z "${devs// }" ]; then
     if is_idle "$PLAT"; then
       bf=$(batch_write "${pend[@]}")
-      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；skill reference/lifecycle.md 原 Git Worktree §4）。$NS"
       FINISHING+="$(basename "$bf" .md) "
     fi
   else
@@ -267,7 +267,7 @@ done
 # 4 pm：REQ 檔中尚未出現在 backlog 的
 miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u); do
          rg -q "(REQ|SA)-$r\b" "$BACKLOG" || echo "REQ-$r"; done | tr '\n' ' ')
-[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（AGENTS.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
+[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（skill reference/handoff.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
 
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
@@ -326,12 +326,12 @@ dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main 
      | awk -F'|' -v c="$(date -d '2026-12-07 06:50' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，AGENTS.md Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
+  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，skill reference/lifecycle.md 原 Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
-[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
 
 # 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
 #   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。

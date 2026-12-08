@@ -5,7 +5,7 @@
 # 用法：batch-merge.sh <batch id> [--exclude <TaskID|分支>…]
 #       batch-merge.sh <batch id> --empty（只把批次 worktree 設為 main、記下基準 main，跑基準測試用）
 #   依 handoff/BATCH-<id>-platform.md 的任務表格（只認第一個「| Task ID |」表頭的表格），把批次 worktree $ROOT-wt/batch-<id>
-#   重設為 main（reset --hard＋clean；不加 -x，保留 target/ 編譯快取；AGENTS.md §7 的腳本例外），再逐一：
+#   重設為 main（reset --hard＋clean；不加 -x，保留 target/ 編譯快取；skill reference/guards.md 原 Git Worktree §7 的腳本例外），再逐一：
 #     修正分支（DEVELOP-REGRESS-*／REGRESS-*／RELEASE-v*／INTEGRATE-*）先合，其餘依表格順序；同一分支或同一 Task ID 只合一次；
 #     merge-guard.sh FAIL → 寫／追加 verify-fail（分類：實作缺陷），跳過；
 #     git merge --no-ff --no-edit（標準訊息；OMMD_BATCH_MERGE=1 讓 git hook commit-msg 放行）；

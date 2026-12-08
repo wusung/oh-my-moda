@@ -2,7 +2,7 @@
 # 驗收回歸（使用者 2026-12-06：「好，照建議改，回歸和沙盒清理一起做」）。
 # 部署 PASS 後，用已部署的 ommd 在新沙盒重跑 qa 納管的所有驗收腳本 oh-my-moda/tests/acceptance/<TaskID>.sh，
 # 抓出已驗收功能被後來的改動弄壞（例：2026-12-06 34f2efa 起每次送出都回 model=moda）。
-# 觸發：推進器規則 6b（事件帶動 pump，600 秒定時備援；AGENTS.md「事件觸發為主、loop 備援」）在
+# 觸發：推進器規則 6b（事件帶動 pump，600 秒定時備援；skill reference/automation.md「事件觸發為主、loop 備援」）在
 #       deployed.json 的 hash 尚無回歸報告時以 setsid 背景執行；同一部署 hash 只跑一次（--force 可重跑）。
 # 腳本介面（handoff/ACCEPT-procedure-qa.md）：bash <腳本> <沙盒路徑> <執行檔名>；每條條件印一行 PASS|FAIL|SKIP <#> <說明>；
 #       有 FAIL 時 exit 1。
@@ -62,7 +62,7 @@ for s in "${S[@]}"; do
   if [ "$r" != PASS ]; then
     nfail=$((nfail+1))
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
-    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（AGENTS.md §6；審查 P0-2）
+    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）
     if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
     else grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "; fi
   fi

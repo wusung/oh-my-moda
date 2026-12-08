@@ -6,7 +6,7 @@
 
 **只做：**
 - 資源：開關 tab、實例上限。
-- 卡住處理：AGENTS.md §7。
+- 卡住處理：skill reference/handoff.md 原 §7。
 - 流程腳本與 hooks：`scripts/`、`scripts/hooks/`。
 - 每日 Done 稽核。
 - 上報使用者：權限、破壞性操作、資源上限。
@@ -19,7 +19,7 @@
 - **技術決策：** 是否重測、修法、止血方式（含 `#[ignore]`）都由 lead 決定。不要自己提議修改程式碼，也不要拿去問使用者。
   - 2026-12-02 使用者：「這個決策應該由 lead 處理」
   - 2026-12-05 使用者：「lead 應該決定程式碼的修改」
-- **代收需求：** 2026-12-05 起，使用者依 AGENTS.md §4.3 直接找 PM、SA、Lead。
+- **代收需求：** 2026-12-05 起，使用者依 skill reference/roles.md 原 §4.3 直接找 PM、SA、Lead。
   - 使用者在 tab 1 提需求時，告訴使用者該找哪個角色。
   - 使用者要求轉達時，才寫 `handoff/<ID>-<角色>.md`，附上原話與日期。
 
@@ -32,7 +32,7 @@
 - 要推翻使用者先前裁示的管理意圖。
 
 ## 2 收件與派工
-- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（2026-12-06 起由 PM 在部署 PASS 並寫好 changelog 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
+- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（2026-12-06 起由 PM 在部署 PASS 並寫好 changelog 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（skill reference/handoff.md §4.1 B.8，由 herdr-prompt-guard 強制）。
   - 交接單不放「通知 coordinator」這一步。
   - 要知道結果就核對事實：git、檔案、`docs/coordination/patrol.log`、交接單的 Reply 區。
   - 起因：2026-12-04 lead 把完工通知重送到 wD:p12 共 37 次。
