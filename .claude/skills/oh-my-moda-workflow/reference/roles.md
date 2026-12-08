@@ -54,10 +54,11 @@
 - **triage 分工**：擋部署的缺陷（release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 非批次變動、MERGE-UNKNOWN、push 失敗、`PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）歸 triage；lead 專注需求、Pending 派工、架構與 QA 抽審。同一任務掛著這些失敗單時歸 triage。
 - **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。
 - 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab 或退回，再指派新 swe-N（附原 Task ID）。
+- **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
 - 決定寫在交接單 `## Reply`，附理由。
 
 ## pm（wD:pW）
-- 做：backlog 登錄與排序（狀態 Deployed 由 lead 標，其餘由 PM）（Source 欄：user／sa／defect／internal／change）、寫 proposal、定範圍與驗收條件、驗收判定（`ACCEPT-procedure-pm.md`）、需求釐清（`CLARIFY-procedure-pm.md`）、定版號與排除（`RELEASE-PLAN-procedure-pm.md`，**一律 `scripts/release-plan.sh`**）、changelog 與【版本更新】（`RELEASE-NOTES-procedure-pm.md`，`changelog-<hash>` worktree → `merge --ff-only`）。
+- 做：backlog 登錄與排序（狀態 Deployed 由 lead 標，其餘由 PM）（Source 欄：user／sa／defect／internal／change）、寫 proposal、定範圍與驗收條件、驗收判定（`ACCEPT-procedure-pm.md`）、需求釐清（`CLARIFY-procedure-pm.md`）、定版號與排除（`RELEASE-PLAN-procedure-pm.md`，**一律 `scripts/release-plan.sh`**；問題任務「排除或修到好」由 lead／triage 裁決，PM 收到 `*-exclude-pm.md` 照做不重新裁決）、changelog 與【版本更新】（`RELEASE-NOTES-procedure-pm.md`，`changelog-<hash>` worktree → `merge --ff-only`）。
 - PR 裁決：批次 PR 被使用者退回（或 review 清單無法採用）時執行 `handoff/PR-<n>-review-fail-pm.md`：逐任務修正（寫或追加 verify-fail＋分類）／放行／撤下，需求面協同 SA；Reply 區最後寫 `**裁決完成：**`，推進器隨即撤下批次。
 - 不做：設計技術方案、寫 code、執行或重測、撰寫業務需求／系統規格（SA）。
 - 輸入：使用者（合約、成本、時程）、SA（REQ）、lead（可行性、架構影響）。DoD：proposal 經 lead 與 coordinator 核准、需求可追溯。
@@ -71,7 +72,7 @@
 
 ## triage（wD:pF8）
 - 收：`*-triage.md`（RELEASE-fail、REGRESS、BATCH-test-fail、PREPUSH、push 失敗、合併衝突、主 tree 未提交程式碼、main 非批次變動、ommd 缺陷、自動開 dev 失敗的 verify-fail、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`；含 DEVELOP-TEST／INTEGRATE 失敗單）。過期 PR 已在 GitHub 合併屬使用者決策，以【上報使用者】送 coordinator。
-- 決策權同 lead，修好不交還 lead；程序 `handoff/TRIAGE-procedure.md`。
+- 決策權同 lead（含「排除或修到好」：依資源與需求重要性自行決定，排除時寫 `*-exclude-pm.md` 交 PM 執行），修好不交還 lead；程序 `handoff/TRIAGE-procedure.md`。
 - **出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 同樣適用）先於其他工作處理，15 分鐘內派出修正，必要時先 revert 肇事任務或請 PM 排除，恢復出版。未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。規則 3d 只對 `RELEASE-fail-*`、`INTEGRATE-fail-*`、`DEVELOP-TEST-fail-*`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 生效；`<TaskID>-deploy-fail.md` 與 `REGRESS-*` 走規則 3／3c 一般推送。
 - 改寫歷史等破壞性操作一律【上報使用者】。
 
