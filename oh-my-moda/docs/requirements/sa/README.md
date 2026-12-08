@@ -212,6 +212,7 @@
 | 標記會話與 PR 識別符 (--pr <PR>) | Tag the session loaded/created via --session-id with a PR identifier (number or URL)【來源: ommd --help】 | 未實作 | M2 | REQ-209-pr-flag.md |
 | ommd instance 子命令 | Manage Herdr agent instances including list, start, stop, restart, logs【來源: ommd --help】 | 未實作 | M2 | REQ-215-instance.md |
 | forward-subagent 子命令 | Forward a prompt to a subagent【來源: ommd --help forward-subagent】 | 未實作 | M2 | REQ-218-forward-subagent.md |
+| subagent 子命令 | Manage subagents including list, get, create, and terminate【來源: ommd --help subagent】 | 未實作 | M2 | REQ-236-subagent-command.md |
 
 ## 無障礙功能
 | 螢幕閱讀器支援 | 提供螢幕閱讀器相容性的工具和功能【來源: ommd --help】 | 未實作 | M2 | REQ-020-ax_screen_reader.md |
