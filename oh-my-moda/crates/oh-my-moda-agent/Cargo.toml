@@ -28,6 +28,7 @@ zip = { workspace = true }
 tempfile = { workspace = true }
 clap = { workspace = true }
 dirs = { workspace = true }
+chrono = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["full"] }
@@ -35,3 +36,7 @@ tokio = { workspace = true, features = ["full"] }
 [[test]]
 name = "agent_validation_test"
 path = "tests/tool/agent_validation_test.rs"
+
+[[test]]
+name = "test_plan_mode"
+path = "tests/test_plan_mode.rs"
