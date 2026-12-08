@@ -14,11 +14,13 @@ fi
 TASK_ID=$(grep "^task=" "$SESSION_FILE" | cut -d'=' -f2)
 CWD=$(grep "^cwd=" "$SESSION_FILE" | cut -d'=' -f2)
 
-# Check if worktree-internal handoff directory exists and has .md files
+# Check for handoff files the agent actually created/modified in the worktree.
+# Files tracked in git that shipped with the worktree checkout are NOT violations.
 WORKTREE_HANDOFF_DIR="$CWD/handoff"
-if [ -d "$WORKTREE_HANDOFF_DIR" ] && [ "$(ls -A $WORKTREE_HANDOFF_DIR/*.md 2>/dev/null)" ]; then
-    # Found handoff files in worktree-internal directory - this is a violation
-    VIOLATION_FILES=$(ls $WORKTREE_HANDOFF_DIR/*.md 2>/dev/null | xargs -I {} basename {} | tr '\n' ',' | sed 's/,$//')
+CHANGED=$(git -C "$CWD" status --porcelain -- handoff/ 2>/dev/null)
+if [ -n "$CHANGED" ]; then
+    # Found untracked/modified handoff files in worktree-internal directory - this is a violation
+    VIOLATION_FILES=$(printf '%s\n' "$CHANGED" | awk '{print $NF}' | xargs -n1 basename | tr '\n' ',' | sed 's/,$//')
 
     if [ -n "$VIOLATION_FILES" ]; then
         # Log the violation to ommd-watch.md

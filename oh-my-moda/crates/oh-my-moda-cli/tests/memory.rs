@@ -21,11 +21,18 @@ fn test_memory_list() {
 
     // Mock get_memory_dir to return temp_dir
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.arg("memory").arg("list").arg("--project").arg(temp_dir.path().to_str().unwrap());
+    cmd.arg("memory")
+        .arg("list")
+        .arg("--project")
+        .arg(temp_dir.path().to_str().unwrap());
     cmd.assert()
         .success()
-        .stdout(predicate::str::contains("- [test1](test1.md) — Test memory 1"))
-        .stdout(predicate::str::contains("- [test2](test2.md) — Test memory 2"));
+        .stdout(predicate::str::contains(
+            "- [test1](test1.md) — Test memory 1",
+        ))
+        .stdout(predicate::str::contains(
+            "- [test2](test2.md) — Test memory 2",
+        ));
 }
 
 #[test]
@@ -37,10 +44,15 @@ fn test_memory_read() {
     fs::write(
         memory_dir.join("test.md"),
         "---\nname: test\ndescription: Test memory\nmetadata:\n  type: reference\n---\nContent",
-    ).unwrap();
+    )
+    .unwrap();
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.arg("memory").arg("read").arg("test").arg("--project").arg(temp_dir.path().to_str().unwrap());
+    cmd.arg("memory")
+        .arg("read")
+        .arg("test")
+        .arg("--project")
+        .arg(temp_dir.path().to_str().unwrap());
     cmd.assert()
         .success()
         .stdout(predicate::str::contains("Content"));
@@ -52,10 +64,13 @@ fn test_memory_write() {
     let memory_dir = temp_dir.path().join("memory");
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.arg("memory").arg("write")
+    cmd.arg("memory")
+        .arg("write")
         .arg("test")
-        .arg("--content").arg("New content")
-        .arg("--project").arg(temp_dir.path().to_str().unwrap());
+        .arg("--content")
+        .arg("New content")
+        .arg("--project")
+        .arg(temp_dir.path().to_str().unwrap());
     cmd.assert().success();
 
     let content = fs::read_to_string(memory_dir.join("test.md")).unwrap();
@@ -72,10 +87,15 @@ fn test_memory_delete() {
     fs::write(
         memory_dir.join("test.md"),
         "---\nname: test\ndescription: Test memory\nmetadata:\n  type: reference\n---\nContent",
-    ).unwrap();
+    )
+    .unwrap();
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.arg("memory").arg("delete").arg("test").arg("--project").arg(temp_dir.path().to_str().unwrap());
+    cmd.arg("memory")
+        .arg("delete")
+        .arg("test")
+        .arg("--project")
+        .arg(temp_dir.path().to_str().unwrap());
     cmd.assert().success();
 
     assert!(!memory_dir.join("test.md").exists());
@@ -86,9 +106,7 @@ fn test_memory_list_without_project_uses_current_dir() {
     let temp_home = tempdir().unwrap();
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.env("HOME", temp_home.path())
-        .arg("memory")
-        .arg("list");
+    cmd.env("HOME", temp_home.path()).arg("memory").arg("list");
     // Must not panic (exit 101); success implies exit 0.
     cmd.assert().success();
 }
@@ -113,10 +131,13 @@ fn test_invalid_memory_name() {
     let temp_dir = tempdir().unwrap();
 
     let mut cmd = Command::cargo_bin("ommd").unwrap();
-    cmd.arg("memory").arg("write")
+    cmd.arg("memory")
+        .arg("write")
         .arg("Invalid_Name")
-        .arg("--content").arg("Content")
-        .arg("--project").arg(temp_dir.path().to_str().unwrap());
+        .arg("--content")
+        .arg("Content")
+        .arg("--project")
+        .arg(temp_dir.path().to_str().unwrap());
     cmd.assert()
         .success()
         .stderr(predicate::str::contains("Memory name must be kebab-case"));
