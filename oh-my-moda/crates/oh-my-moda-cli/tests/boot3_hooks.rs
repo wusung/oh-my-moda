@@ -432,7 +432,7 @@ fn a4_real_git_guard_blocks_git_stash() {
                         "matcher": "Bash",
                         "hooks": [{
                             "type": "command",
-                            "command": "OMMD_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh"
+                            "command": "ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh"
                         }]
                     }
                 ]
