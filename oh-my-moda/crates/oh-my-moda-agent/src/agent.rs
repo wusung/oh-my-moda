@@ -440,7 +440,7 @@ impl Agent {
 
             Some(full_prompt)
         } else {
-            Some(system_parts.join("\\n\\n"))
+            Some(system_parts.join("\n\n"))
         };
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
