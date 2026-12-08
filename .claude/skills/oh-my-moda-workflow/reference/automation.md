@@ -1,6 +1,13 @@
 # 自動化（watchdog 與推進器）
 
-**原則**：事件觸發為主、長間隔 loop 備援（≥5 分鐘）；處理邏輯以事實核對為準、必須冪等。新增監看功能要寫明「觸發事件」與「備援間隔」。
+本檔為自動化規則正本（原 AGENTS.md 產品原則「事件觸發為主、loop 備援」、§6 watchdog 與推進器規則）。
+
+## 監看原則（原 產品原則：事件觸發為主）
+要持續看資訊時：**事件觸發為主、loop 備援，不得只用 loop**。適用所有腳本、hooks 與各角色的監看／等待。
+- **主路徑用事件**：herdr `events.subscribe`（agent 狀態、tab／pane 增減）、`herdr agent wait`／`herdr pane wait-output`、herdr `pane.output_matched`、inotify（`inotifywait` 監看檔案與 git refs）。事件只負責「觸發」，處理邏輯以事實核對為準（事件可能遺漏或重複，處理須冪等）。
+- **備援 loop**：間隔長（≥ 5 分鐘，例：推進器 `PUMP_FALLBACK`、巡邏 `PATROL_INTERVAL` 600 秒），只補事件漏掉的情況與時間型規則（逾時、冷卻）；不得用短間隔 `sleep` 輪詢取代事件。
+- **新增監看功能**：交付須寫明「觸發事件」與「備援間隔」兩項；只有 loop、沒有事件來源的設計退回修改（確實沒有事件可用時，在設計中寫明原因）。
+- **現行實作**：`scripts/coordinator-watch.sh`（event-watch herdr／files → pump；600 秒定時備援；patrol 600 秒安全網）。
 
 ## watchdog（tab `watchdog`，`scripts/coordinator-watch.sh` 前景常駐）
 | 層 | 腳本 | 觸發 |

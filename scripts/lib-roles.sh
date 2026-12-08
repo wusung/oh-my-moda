@@ -12,12 +12,12 @@ HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 DEV=$ROOT-wt/develop   # 2026-12-07 起 develop 退役凍結（main 主幹＋release 分支）；保留變數僅供唯讀查詢
 LOG=$COORD/patrol.log
-NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；Edit 前先 Read，old_string 從 Read 輸出逐字複製。派工與執行寫法依 AGENTS.md §4.1。"
+NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；Edit 前先 Read，old_string 從 Read 輸出逐字複製。派工與執行寫法依 skill reference/handoff.md §4.1。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
-CAP=3   # swe 同時存在上限（AGENTS.md；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
+CAP=3   # swe 同時存在上限（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
 log() { echo "$(ts) [$1] ${*:2}" >> "$LOG"; }
@@ -127,7 +127,7 @@ lead_msg() {
   local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 AGENTS.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 只改程式碼→cargo check --workspace 通過→commit→寫合併單 $ROOT/handoff/<TaskID>-merge-platform.md（不 prompt platform，推進器收集後開批次）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（platform 定期把多張合併單一起批次合併測試，PASS 才合入 main，release.sh 再出版）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 AGENTS.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 只改程式碼→cargo check --workspace 通過→commit→寫合併單 $ROOT/handoff/<TaskID>-merge-platform.md（不 prompt platform，推進器收集後開批次）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（platform 定期把多張合併單一起批次合併測試，PASS 才合入 main，release.sh 再出版）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
     echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；swe 完工＝已 commit 且已交合併單 handoff/<TaskID>-merge-platform.md（推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→cargo check→commit→交合併單；platform 驗證 FAIL 的 handoff/*-verify-fail.md 由你派 swe 接續同一分支。不要 prompt 自己。$NS"
   fi
@@ -272,7 +272,7 @@ batch_write() {   # 依待驗證的合併單寫批次交接單，印出路徑。
   { echo "**Task ID:** BATCH-$id"
     echo "**From:** 推進器（pump.sh 規則 10，自動產生）"
     echo "**To:** platform（wD:pZ）"
-    echo "**Background:** 本輪收集到 $# 張合併單：從 main 切批次 worktree，合併＋build＋test＋逐項驗收，**只有通過的任務才合入 main（主幹）**；沒過的在合入前擋下、退回 dev-N。合入 main 後 batch-done.sh 觸發 release.sh 出版（2026-12-07 起 develop 退役：main 主幹＋release 分支＋rc／正式版 tag）。流程見 AGENTS.md Git Worktree §4。"
+    echo "**Background:** 本輪收集到 $# 張合併單：從 main 切批次 worktree，合併＋build＋test＋逐項驗收，**只有通過的任務才合入 main（主幹）**；沒過的在合入前擋下、退回 dev-N。合入 main 後 batch-done.sh 觸發 release.sh 出版（2026-12-07 起 develop 退役：main 主幹＋release 分支＋rc／正式版 tag）。流程見 skill reference/lifecycle.md 原 Git Worktree §4。"
     echo; echo "| Task ID | 合併單 | 分支 | worktree |"; echo "|---|---|---|---|"
     for mr in "$@"; do
       m=$(basename "$mr" -merge-platform.md); ids+="$m "

@@ -21,7 +21,7 @@ if [[ "$cmd" == *"herdr tab create"* ]]; then
     [[ "$lb" == swe-* ]] || continue; [ "$lb" = swe-ommd ] && continue
     [[ "$lb" =~ ^swe-[0-9]+$ ]] || deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$lb 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
     . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
-    n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（AGENTS.md），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
+    n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
   done
   exit 0
 fi

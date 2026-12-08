@@ -38,7 +38,7 @@ cat > "$H" <<EOF
 3. 在 $WT 修正（Edit 前先 Read，用 worktree 下的絕對路徑）；\`cd $WT/$RS && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
 4. 用 Write 寫合併單 $HANDOFF_DIR/$id-merge-platform.md（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、cargo check 最後 5 行、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件）。
 5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
-**Notes:** 不要載入任何 skill；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
+**Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
 EOF
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$WT/$RS" --no-focus | jq -r .result.root_pane.pane_id)
 [ -n "$pane" ] && [ "$pane" != null ] || { echo "SWE-REDO SKIP 建立 tab 失敗"; exit 1; }

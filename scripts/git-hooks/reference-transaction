@@ -9,7 +9,7 @@ z=0000000000000000000000000000000000000000
 while read -r old new ref; do
   case "$ref" in refs/tags/v*|refs/tags/deploy-*) ;; *) continue ;; esac
   # 舊值非零＝覆寫；新值為零＝刪除（git tag -d 傳的舊值可能是零）
-  if [ -n "${old//0/}" ] || [ -z "${new//0/}" ]; then echo "reference-transaction: 禁止覆寫或刪除出版 tag $ref（AGENTS.md Git Worktree §7）" >&2; exit 1; fi
+  if [ -n "${old//0/}" ] || [ -z "${new//0/}" ]; then echo "reference-transaction: 禁止覆寫或刪除出版 tag $ref（skill reference/guards.md 原 Git Worktree §7）" >&2; exit 1; fi
   [ "${OMMD_RELEASE_TAG:-}" = 1 ] || { echo "reference-transaction: 出版 tag $ref 只能由 release.sh／deploy-ommd.sh 建立" >&2; exit 1; }
 done
 exit 0
