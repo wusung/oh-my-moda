@@ -39,7 +39,10 @@
 | 12／12b | swe-ommd 換版；左 pane 被改跑 moda 或回到 shell → 換回 ommd（30 分鐘最多 3 次） |
 | 13 | 主 tree 未追蹤／未提交檔 → lead |
 | 10b | 進行中批次的 PR（`pr-merge.sh --check`）。觸發事件：批次分支 ref 變動、handoff 寫入（review 單比快取新且已有 `**Review：**` 行即重查）；備援間隔：每 180 秒最多查一次（GitHub 端無本機事件）；結果含 FAIL 一律走快取，狀態改變才寫 log。WAIT 且目前 PR head 沒有成立的判定、review tab 沒在跑 → 背景 `review-start.sh`（同一 head 600 秒最多試一次）；MERGED／APPROVED（review agent PASS、使用者 Merge、其他帳號 Approve）→ 推進器背景執行 `batch-done.sh`（同一批次 600 秒最多啟動一次，batch-done.sh 自帶 flock）並通知 platform；REJECTED：review agent 逐任務退回（`PR-<n>-review.md`，verify-fail 已寫）→ 直接 `batch-abandon.sh`；交 PM（`PR-<n>-review-fail-pm.md`）→ 推 PM 裁決，Reply 區出現 `**裁決完成：**` 後 `batch-abandon.sh`；PR FAIL → 推 triage（同一原因 1 小時一次），不催 platform |
+| 10（逾時） | 批次分支存在且 `PR NONE`、自批次 id 時間超過 `BATCH_MAX`（3 小時）→ esc platform（批次 worktree 有 cargo／rustc 在跑就延後，最多再 1 小時）、寫 `BATCH-<id>-timeout-triage.md` 推 triage（冷卻 30 分）。等 review、PR 合併後的收尾不算。純時間型：推進器 600 秒定時觸發 |
 | 10c | review tab（以開工紀錄 `.review-started` 的 pane 辨識，不看 label）。觸發事件：handoff 寫入、herdr agent idle；備援間隔：推進器 600 秒定時。判定成立、或批次已結束且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。review tab 不由 bypass-guard／restart-tabs 重啟 |
 | 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
 
 規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。
+
+巡邏另清批次殘留：main 已有 `docs/batches/<id>.md` 但本機仍有 `batch-<id>` 分支或 worktree → `batch-abandon.sh <id> --cleanup-only`（只清本機殘留；PR 仍開著或無法確認就不清），清不掉推 triage（每天一次）。沒有報告也沒有批次單、超過 24 小時的 `batch-*` 分支／worktree 只告警 triage，不刪。

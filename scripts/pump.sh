@@ -144,7 +144,26 @@ if [ -n "$bf" ]; then
       esac ;;
     "PR FAIL"*)
       push "triage-prfail-$bid-$(cksum <<<"${prs%%（*}" | cut -d' ' -f1)" 3600 "$TRIAGE" "推進器（事實核對）：批次 $bid 的 PR 狀態檢查失敗：${prs#PR FAIL }。請查明處理；GitHub 上已合併過期內容或需改寫歷史屬使用者決策，以【上報使用者】送 coordinator。不要自行 gh pr merge／close。$NS" ;;
-    *) push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS" ;;
+    *) # 批次逾時（使用者 2026-12-08：批次 1854 platform 違規操作 14 小時無人察覺）：批次分支存在且尚未開 PR（PR NONE）的 platform 階段，
+       #   自批次 id 的時間起算超過 BATCH_MAX（預設 3 小時）→ 中斷 platform、寫 BATCH-<id>-timeout-triage.md 交 triage（triage 續做或撤下）。
+       #   批次 worktree 內有 cargo／rustc 在跑時先不中斷，但超過 BATCH_MAX＋1 小時就不再等。等 review、PR 合併後的收尾不算逾時。
+       #   純時間型規則：由推進器 600 秒定時備援觸發（另隨批次分支 refs、handoff、agent 狀態事件順帶檢查）。
+       bts=$(date -d "${bid:0:8} ${bid:9:2}:${bid:11:2}" +%s 2>/dev/null || echo 0); bage=$(( $(date +%s) - bts )); bmax=${BATCH_MAX:-10800}
+       if [ "$prs" = "PR NONE" ] && [ "$bts" -gt 0 ] && [ "$bage" -ge "$bmax" ]; then
+         tf=$HANDOFF_DIR/BATCH-$bid-timeout-triage.md
+         busy=$(for p in $(pgrep -x 'cargo|rustc'); do [[ "$(readlink /proc/$p/cwd 2>/dev/null)" == "$ROOT-wt/batch-$bid"* ]] && echo "$p"; done | head -1)
+         if [ -n "$busy" ] && [ "$bage" -lt $(( bmax + 3600 )) ]; then log pump "批次 $bid 已 $((bage/60)) 分鐘，批次 worktree 有 cargo 在跑（pid $busy），本輪不中斷"
+         else
+           if [ ! -f "$tf" ]; then
+             herdr agent send-keys "$PLAT" esc >/dev/null 2>&1
+             batch_timeout_write "$bid" "$bage" "$bmax" "$tf"
+             log pump "批次 $bid 逾時（$((bage/60)) 分鐘）→ esc platform、$(basename "$tf") 交 triage"
+           fi
+           push "triage-batch-timeout-$bid" 1800 "$TRIAGE" "請執行 $tf（批次 $bid 逾時 $((bage/60)) 分鐘，出版阻斷優先）。$NS"
+         fi
+       else
+         push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
+       fi ;;
   esac
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N

@@ -31,7 +31,7 @@
 - 改寫歷史等破壞性操作一律【上報使用者】。
 
 ## platform（wD:pZ）
-- 做：執行 `handoff/BATCH-<id>-platform.md`：merge-guard → 合併 → build → `cargo test --workspace --no-fail-fast` → 逐項驗收 → 測試報告／QA 報告 → `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入並通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
+- 做：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（基準用 `--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ build → `cargo test --workspace --no-fail-fast` → 逐項驗收 → 測試報告／QA 報告 → `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入並通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh。
 - 不做：改程式碼、寫 changelog、送【版本更新】。
 

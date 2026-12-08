@@ -80,3 +80,27 @@ fi
 # 每日 Done 稽核（24h 一次）：backlog Done 項目逐項以事實核對，不一致通知 lead。
 f=$COORD/.done-audit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
 if [ $(( now - last )) -ge 86400 ]; then touch "$f"; "$(dirname "$0")/done-audit.sh" >/dev/null 2>&1; log patrol "done-audit 執行"; fi
+
+# 批次殘留（使用者 2026-12-08：批次 1854 撤下時只寫了報告、分支與 worktree 沒刪，triage 卻回報已撤下）：
+#   ① main 已有 docs/batches/<id>.md、本機卻還有 batch-<id> 分支或 worktree → batch-abandon.sh <id> --cleanup-only（只清本機殘留；
+#      PR 仍開著或狀態無法確認就不清，回 FAIL 交 triage；其他批次腳本持鎖中就 SKIP）。
+#   ② 沒有報告、也沒有批次單（handoff/BATCH-<id>-platform.md）且超過 24 小時的 batch-* 分支／worktree（含名稱不合規者）→ 只告警 triage（每天一次），不刪。
+#   觸發：本巡邏（PATROL_INTERVAL，時間型安全網；批次報告 commit 不另設事件，清理不急）。
+for b in $( { git -C $ROOT for-each-ref --format='%(refname:short)' 'refs/heads/batch-*'; git -C $ROOT worktree list --porcelain | sed -n 's#^worktree .*/\(batch-[^/]*\)$#\1#p'; } | sort -u); do
+  id=${b#batch-}
+  if [[ $id =~ ^[0-9]{8}-[0-9]{4}$ ]] && git -C $ROOT cat-file -e "main:docs/batches/$id.md" 2>/dev/null; then
+    r=$(bash "$(dirname "$0")/batch-abandon.sh" "$id" --cleanup-only 2>&1 | tail -1)
+    case "$r" in "BATCH-ABANDON OK $id（報告已存在，沒有殘留）"|"BATCH-ABANDON SKIP"*) ;; "BATCH-ABANDON OK"*) log patrol "批次殘留清理 $id：$r" ;;
+      *) log patrol "批次殘留清理失敗 $id：$r"
+         m=$COORD/.patrol-batchleft-$id; [ $(( $(date +%s) - $(stat -c %Y "$m" 2>/dev/null || echo 0) )) -ge 86400 ] && { touch "$m"
+           herdr agent prompt "${RESIDENT[triage]}" "巡邏（事實核對）：批次 $id 的報告已在 main，但本機 batch-$id 分支／worktree 清不掉：$r。請查明（不要宣稱已清除，附 git -C $ROOT worktree list | grep batch-$id 的真實輸出）。" >/dev/null 2>&1; } ;;
+    esac
+  elif [ ! -f "$HANDOFF_DIR/BATCH-$id-platform.md" ]; then
+    t=$(git -C $ROOT log -1 --format=%ct "refs/heads/$b" 2>/dev/null || stat -c %Y "$ROOT-wt/$b" 2>/dev/null || echo 0)
+    m=$COORD/.patrol-batchorphan-$id
+    if [ $(( $(date +%s) - t )) -ge 86400 ] && [ $(( $(date +%s) - $(stat -c %Y "$m" 2>/dev/null || echo 0) )) -ge 86400 ]; then touch "$m"
+      log patrol "批次孤兒 $b：沒有報告也沒有批次單，超過 24 小時"
+      herdr agent prompt "${RESIDENT[triage]}" "巡邏（事實核對）：$b 沒有 main 上的批次報告、也沒有 handoff/BATCH-$id-platform.md，已超過 24 小時。請確認是否為廢棄批次：是 → git -C $ROOT worktree remove --force $ROOT-wt/$b（若存在）與 git -C $ROOT branch -D $b，附真實輸出；否 → Reply 寫明用途。" >/dev/null 2>&1
+    fi
+  fi
+done
