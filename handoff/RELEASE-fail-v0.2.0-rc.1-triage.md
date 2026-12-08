@@ -50,7 +50,7 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-**AGENTS.md:** hash=ee36e8a4, 行數=31
+**AGENTS.md:** hash=4b705914, 行數=31
 **Decision:** 出版 v0.2.0-rc.1 被 8 個測試失敗所阻斷（來自 batch 0835）。已建立修正任務 FIX-LOOP-TEST-FAILURES-001 來調查並修復失敗的測試：loop_::tests::test_max_iterations_env_override_and_progress_summary, loop_::tests::test_no_progress_limit_env_override, loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls, ac200_07_user_mode_keeps_y_n_prompt, sa012_error_max_turns, ac154_01_pretyped_line_echoed_once_and_answered, ac154_03_block_structure_and_exactly_once, ac154_multi_line_pretype_in_order。當前 swe-N 名額已滿（swe-1320, swe-1321, swe-1322 正在處理中），此修正任務將在 swe 名額釋放時由 triage 調度。triage 將監控進度並在適當時候將此任務分配給具體的 swe-N。
 **派給誰:** swe-N（將由 triage 調度分配具體編號）
 **交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-LOOP-TEST-FAILURES-001.md
