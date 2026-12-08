@@ -4457,4 +4457,7 @@ mod tests {
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
+}
+}
+}
 
