@@ -48,27 +48,7 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 }
 
 /// Display welcome message matching Claude Code style
-fn display_welcome_screen() {
-    // Get current directory
-    let current_dir = env::current_dir()
-        .map(|dir| {
-            // Try to make the path relative to home directory for cleaner display
-            if let Some(home) = dirs::home_dir() {
-                if let Ok(relative) = dir.strip_prefix(&home) {
-                    format!("~/{}", relative.display())
-                } else {
-                    dir.display().to_string()
-                }
-            } else {
-                dir.display().to_string()
-            }
-        })
-        .unwrap_or_else(|_| ".".to_string());
-
-    // Get model name (we'll use "moda" as placeholder since the actual model
-    // is determined later in the initialization process)
-    let model_name = "moda";
-
+fn display_welcome_screen(current_dir: &str, model_name: &str) {
     // Welcome screen matching Claude Code style exactly
     let welcome = format!(
         "╭────────────────────────────────────────────────────────────╮\n\
@@ -3989,8 +3969,22 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             std::process::exit(1);
         }
     }
-    // Display welcome message matching Claude Code style
-    display_welcome_screen();
+    // Get current directory for welcome screen
+    let current_dir = env::current_dir()
+        .map(|dir| {
+            // Try to make the path relative to home directory for cleaner display
+            if let Some(home) = dirs::home_dir() {
+                if let Ok(relative) = dir.strip_prefix(&home) {
+                    format!("~/{}", relative.display())
+                } else {
+                    dir.display().to_string()
+                }
+            } else {
+                dir.display().to_string()
+            }
+        })
+        .unwrap_or_else(|_| ".".to_string());
+
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
@@ -4002,6 +3996,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // (e.g., from the Claude Code session powering this tool)
         "moda".to_string()
     };
+
+    // Display welcome message matching Claude Code style
+    display_welcome_screen(&current_dir, &model_name);
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone());
@@ -4092,6 +4089,12 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 None => print!("{}", render::prompt(None)),
             }
             io::stdout().flush().unwrap();
+
+            // Show bottom bar with permission mode, interrupt instructions, and agent count
+            let agent_lock = agent.lock().unwrap();
+            let permission_mode = agent_lock.settings.permissions.mode;
+            let agent_count = agent_lock.subagent_manager.list_subagents().len();
+            render::bottom_bar(permission_mode, agent_count);
         }
 
         let mut input = String::new();
