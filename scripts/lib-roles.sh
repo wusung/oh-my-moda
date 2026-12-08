@@ -311,6 +311,155 @@ batch_timeout_write() {   # <bid> <已過秒數> <上限秒數> <檔案>：批�
     echo "3. 結果寫在本檔 Reply 區（附真實輸出；未執行的不要寫成已執行）。"; echo; echo "## Reply"; } > "$tf"
 }
 
+# ── 推進器規則 3e：閒置的出版阻斷修正單（使用者 2026-12-08：「pump 自動偵測閒置的出版阻斷單也一起做」；
+#    起因 FIX-LOOP-TEST-FAILURES-001 To: swe-N「to be assigned by triage」約 10 小時沒派出，沒有任何規則偵測到）。
+#    規則正本：skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」、reference/automation.md 規則 3e。
+#    辨識（出版阻斷修正單＝派給 swe 的單）：handoff/ 頂層 *.md、**To:**／**Assignee:** 指向 swe（swe-N、swe-<數字>；swe-ommd 試跑單除外），且符合其一：
+#      ① 列在出版阻斷單（RELEASE-fail-*-triage、INTEGRATE-fail-*、DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、*-deploy-fail）Reply 區的派工單路徑；
+#      ② 單內引用上述單名或含 BLOCKER_REF_RE 字樣（triage 派出的單未必回填 Reply，FIX-LOOP… 只寫「publication is blocked」）。
+#    建立時間＝git 首次加入 main 的 commit 時間與 mtime 較早者（mtime 會因改單而變新；規則 11 每 5 分鐘自動 commit，未 commit 時只有 mtime）。
+#    只看建立 BLOCKER_FIX_WINDOW 秒（預設 72 小時，同規則 3d）內的單。
+BLOCKER_REF_RE='RELEASE-fail-|INTEGRATE-fail-|DEVELOP-TEST-fail-|-test-fail-triage|-deploy-fail|出版阻斷|卡出版|擋出版|阻斷出版|(?i:(publication|release) (is )?blocked|blocks? (the )?(publication|release))'
+blk_tid() {   # <交接單> → Task ID（**Task ID:** 欄；沒有則檔名去掉 -swe-<n>）
+  local t; t=$(grep -m1 -oP '^\*\*Task ID(:|：)\*\*\s*\K[A-Za-z0-9][A-Za-z0-9._-]*' "$1" 2>/dev/null)
+  [ -n "$t" ] || { t=$(basename "$1" .md); t=${t%-swe-[0-9]*}; }; echo "$t"; }
+blk_to_swe() { grep -qP '^\*\*(To|Assignee)(:|：)\*\*.*\bswe-(?!ommd\b)' "$1" 2>/dev/null; }
+blk_created() {   # <交接單> → epoch（git 首次加入 main 與 mtime 取較早者）
+  local m g; m=$(stat -c %Y "$1" 2>/dev/null || echo 0)
+  g=$(git -C $ROOT log main --diff-filter=A --format=%ct -- "handoff/$(basename "$1")" 2>/dev/null | tail -1)
+  [ -n "$g" ] && [ "$g" -lt "$m" ] && m=$g; echo "$m"; }
+blk_roots() {   # 出版阻斷單（規則 3d 同一組，含已回覆者；派生單路徑從它們的 Reply 取）
+  find "$HANDOFF_DIR" -maxdepth 1 \( -name 'RELEASE-fail-*-triage.md' -o -name 'INTEGRATE-fail-*.md' -o -name 'DEVELOP-TEST-fail-*-triage.md' \
+    -o -name 'BATCH-*-test-fail-triage.md' -o -name '*-deploy-fail.md' \) -newermt "@$(( $(date +%s) - ${BLOCKER_FIX_WINDOW:-259200} ))" 2>/dev/null; }
+blocker_fix_tickets() {   # → 每行：<Task ID>\t<交接單>\t<建立 epoch>\t<triage 相關 0|1>（同一 Task ID 取最早的單）
+  local src f c tri now lim r; now=$(date +%s); lim=$(( now - ${BLOCKER_FIX_WINDOW:-259200} ))
+  local -A cand=() mark=()
+  # 候選：視窗內 handoff/ 頂層單（S）＋出版阻斷單 Reply 區列出的派工單（R）；排除合併單、退回單、試跑單與交給其他角色的單
+  for r in $(blk_roots); do for f in $(reply_section "$r" | grep -oP "\Q$HANDOFF_DIR/\E[^/\s\`'\"）)]+\.md"); do cand[$f]=R; done; done
+  while IFS= read -r f; do [ -n "${cand[$f]:-}" ] || cand[$f]=S; done < <(find "$HANDOFF_DIR" -maxdepth 1 -name '*.md' -newermt "@$lim" 2>/dev/null)
+  for f in "${!cand[@]}"; do
+    case "${f##*/}" in *-merge-platform.md|*-verify-fail.md|*-swe-ommd.md|*-triage.md|*-deploy-fail.md|*-pm.md|*-lead.md|BATCH-*|PR-*|RELEASE-PLAN-*) unset "cand[$f]" ;; esac
+  done
+  [ ${#cand[@]} -gt 0 ] || return 0
+  # 一次 grep 多檔（逐檔呼叫在真 handoff/ 數百張單時要十幾秒）
+  while IFS= read -r f; do mark[$f]=1; done < <(printf '%s\0' "${!cand[@]}" | xargs -0 -r grep -lP '^\*\*(To|Assignee)(:|：)\*\*.*\bswe-(?!ommd\b)' 2>/dev/null)
+  local -A ref=()
+  while IFS= read -r f; do ref[$f]=1; done < <(printf '%s\0' "${!mark[@]}" | xargs -0 -r grep -lP -- "$BLOCKER_REF_RE" 2>/dev/null)
+  for f in "${!mark[@]}"; do
+    src=${cand[$f]}; [ -f "$f" ] || continue
+    [ "$src" = R ] || [ -n "${ref[$f]:-}" ] || continue
+    c=$(blk_created "$f"); [ "$c" -ge "$lim" ] || continue
+    tri=0; { [ "$src" = R ] || grep -qiP '^\*\*(From|To|Assignee)(:|：)\*\*.*triage' "$f"; } && tri=1
+    printf '%s\t%s\t%s\t%s\n' "$(blk_tid "$f")" "$f" "$c" "$tri"
+  done | sort -t$'\t' -k1,1 -k3,3n | awk -F'\t' '!s[$1]++'; }
+
+blk_closed() {   # <Task ID> <交接單>：已結＝已交合併單（批次流程接手）、main 已有其程式碼 commit、backlog Done／Deployed、單的 Reply 寫結案、或已被取代（見下）
+  local id=$1 f=$2
+  [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
+  git -C $ROOT log main -1 -F --grep "$id" --format=%h -- "$RS/crates" 2>/dev/null | grep -q . && return 0
+  case "$(backlog_status "$id" 2>/dev/null)" in Done|Deployed|Verified) return 0 ;; esac
+  reply_section "$f" | grep -qP '^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*' && return 0
+  # 已被後續事實取代：單（Task ID 與內文）提到的候選版全都已出版（tag 存在）；或提到的出版阻斷單全都在 Reply 判「**不需修：**」
+  #   （2026-12-08 真系統試算：RELEASE-fail-v0.1.4-rc.3-swe-fix 在 rc.3 出版後、INTEGRATE-fail-8cb5941-fix 在原單判不需修後仍會被誤判閒置）
+  local txt v r n=0 ok=0 rf; txt="$id $(cat "$f" 2>/dev/null)"
+  for v in $(grep -oP '\bv\d+\.\d+\.\d+-rc\.\d+\b' <<<"$txt" | sort -u); do
+    n=$((n+1)); git -C $ROOT rev-parse -q --verify "refs/tags/$v" >/dev/null && ok=$((ok+1)); done
+  [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
+  n=0; ok=0
+  for r in $(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u); do
+    for rf in "$HANDOFF_DIR/$r-triage.md" "$HANDOFF_DIR/$r.md" "$HANDOFF_DIR/$r-test-fail-triage.md" ""; do [ -f "$rf" ] && break; done
+    [ -n "$rf" ] || continue
+    n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1)); done
+  [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
+  return 1; }
+swe_labels() { herdr tab list --workspace $WS 2>/dev/null | jq -r '.result.tabs[].label' | grep -P '^swe-.+$' | grep -vx 'swe-ommd'; }
+swe_wt() {   # <label> <Task ID> → 該 swe 的 worktree（swe_facts 同一順序；swe-ommd 試跑 worktree 不算）
+  local wts w; wts=$(git -C $ROOT worktree list --porcelain | sed -n 's#^worktree ##p' | grep -v -- '-swe-ommd\(/[^/]*\)\?$')
+  w=$(grep -E -- "/$2-$1(/[^/]+)?\$" <<<"$wts" | head -1); [ -n "$w" ] || w=$(grep -E -- "/$2-[^/]+(/[^/]+)?\$" <<<"$wts" | head -1)
+  [ -n "$w" ] || w=$(grep -E -- "/$2(/[^/]+)?\$" <<<"$wts" | head -1)   # swe-fix-start.sh 的修正單以分支名為 ID（worktree 名＝ID）
+  [ -n "$w" ] || w=$(mr_wt "$HANDOFF_DIR/$2-merge-platform.md" "$2")
+  [ -n "$w" ] || w=$(grep -E -- "/[^/]+-$1(/[^/]+)?\$" <<<"$wts" | head -1); echo "$w"; }
+backlog_prio() {   # <Task ID> → backlog Priority 欄（依表頭找欄位；修正單 ID 如 SA-206-swe-1197 找不到時改查 SA-206；都找不到印空）
+  local b; b=$(grep -oP '^[A-Z]+-[0-9]+[a-z]?' <<<"$1")
+  awk -F'|' -v id="$1" -v b="$b" 'function t(s){gsub(/^[ \t]+|[ \t]+$/,"",s);return s}
+    !c{for(i=2;i<=NF;i++) if(t($i)=="Priority") c=i; next} t($2)==id{print t($c); f=1; exit} b!="" && t($2)==b && p==""{p=t($c)}
+    END{if(!f && p!="") print p}' "$BACKLOG" 2>/dev/null; }
+prio_rank() { case "$1" in P0|Critical|Highest|Urgent) echo 4 ;; High|P1) echo 3 ;; Medium|P2) echo 2 ;; Low|P3) echo 1 ;; *) echo 0 ;; esac; }
+swe_slots() {   # <出版阻斷 Task ID 清單（空白分隔）> → 每個 swe-* tab（swe-ommd 除外）一行：
+  #   <label>\t<stage>\t<Task ID>\t<Priority|?>\t<rank>\t<commits>\t<blocker 0|1>\t<最新派工單>
+  local blk=" $1 " l st id rest p wt n h b
+  for l in $(swe_labels); do
+    IFS=$'\t' read -r st id rest <<<"$(swe_facts "$l")"
+    p=$(backlog_prio "$id"); wt=$(swe_wt "$l" "$id"); n=0
+    [ -n "$wt" ] && n=$(git -C "$wt" rev-list --count main..HEAD 2>/dev/null || echo 0)
+    h=$(ls -t "$HANDOFF_DIR"/*-"$l".md 2>/dev/null | head -1); b=0
+    { [[ "$blk" == *" $id "* ]] || { [ -n "$h" ] && grep -qP -- "$BLOCKER_REF_RE" "$h"; }; } && b=1
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$l" "$st" "$id" "${p:-?}" "$(prio_rank "$p")" "$n" "$b" "${h:--}"
+  done; }
+preempt_pick() {   # stdin：swe_slots 輸出 → 建議搶佔的一行（非出版阻斷、還在開發〔start／dev／handoff／fix〕、優先序最低、同優先序 commit 最少；再同取編號小者）
+  awk -F'\t' '$7==0 && $2~/^(start|dev|handoff|fix)$/' | sort -t$'\t' -k5,5n -k6,6n -k1,1V | head -1; }
+swe_busy_ids() {   # stdin：swe_slots 輸出 → 正在被 swe 處理的 Task ID（swe_facts 的 ID、最新派工單的 Task ID）與 swe label，空白分隔
+  local l st id p r n b h; while IFS=$'\t' read -r l st id p r n b h; do
+    printf ' %s %s ' "$id" "$l"; [ -f "$h" ] && printf '%s ' "$(blk_tid "$h")"; done; echo; }
+blocker_idle_scan() {   # → 每行：<Task ID>\t<交接單>\t<閒置秒>\t<triage 相關 0|1>（建立 ≥ BLOCKER_IDLE_GRACE 秒〔預設 900〕、沒有 swe 在做、尚未結）
+  #   參數：選填 swe_slots 輸出（省略則自行計算）
+  local slots=${1-} busy now id f c tri to
+  [ $# -gt 0 ] || slots=$(swe_slots "$(blocker_fix_tickets | cut -f1 | paste -sd' ')")
+  busy=$(swe_busy_ids <<<"$slots"); now=$(date +%s)
+  blocker_fix_tickets | while IFS=$'\t' read -r id f c tri; do
+    [ $(( now - c )) -ge "${BLOCKER_IDLE_GRACE:-900}" ] || continue
+    [[ "$busy" == *" $id "* ]] && continue
+    # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
+    to=$(grep -m1 -oP '^\*\*(To|Assignee)(:|：)\*\*.*\bswe-\K[0-9]+' "$f"); [ -n "$to" ] && [[ "$busy" == *" swe-$to "* ]] && continue
+    blk_closed "$id" "$f" && continue
+    printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
+  done; }
+blocker_idle_msg() {   # <Task ID> <交接單> <閒置秒> <swe_slots 輸出> → 給 lead／triage 的事實核對訊息
+  local id=$1 f=$2 s=$3 slots=$4 n list pick pl
+  n=$(role_count swe)
+  list=$(awk -F'\t' 'NF{printf "%s %s（%s，優先序 %s，%s commits%s）；", $1, $3, $2, $4, $6, ($7==1?"，出版阻斷":"")}' <<<"$slots")
+  printf '推進器【出版阻斷單閒置】（事實核對）：%s（Task ID %s）建立已 %s 分鐘，沒有 swe 在做、尚未交合併單。swe 名額 %s/%s：%s' "$f" "$id" $((s/60)) "$n" "$CAP" "${list:-無}"
+  if [ "$n" -lt "$CAP" ]; then
+    printf '名額有空，請立即派工：以 next_n swe 取號開新 swe 派 %s（出版阻斷優先，不得等待）。' "$f"
+  else
+    pick=$(preempt_pick <<<"$slots")
+    if [ -n "$pick" ]; then
+      IFS=$'\t' read -r pl _ pid pp _ pn _ <<<"$pick"
+      printf '名額已滿。依 skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」，15 分鐘內搶佔；建議對象（腳本依「非出版阻斷、優先序最低、同優先序 commit 數最少」算出）：%s（%s，優先序 %s，%s commits）。步驟：1. 半成品 diff 存到 %s/backup/%s/ 2. 關 %s tab 3. backlog 的 %s 退回 Pending，Notes 記「被出版阻斷 %s 搶佔」 4. 以 next_n swe 開新 swe 派 %s 5. Reply 寫被搶佔的 swe／任務與理由。推進器不自動搶佔。' \
+        "$pl" "$pid" "$pp" "$pn" "$HANDOFF_DIR" "$pid" "$pl" "$pid" "$id" "$f"
+    else
+      printf '名額已滿，但沒有可搶佔的一般任務 swe（皆為出版阻斷或已交合併單；後者閒置時由規則 2 關 tab）。名額一釋出立即派 %s。' "$f"
+    fi
+  fi
+  printf '%s' "$NS"; }
+blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（triage 相關時同時給 triage）；同一張單 BLOCKER_NUDGE_EVERY 秒（預設 1800）最多一次；
+  #   連續催 3 次（或閒置超過 BLOCKER_ESCALATE_AFTER 秒，預設 6300＝15＋3×30 分鐘，防 lead 一直忙收不到）仍閒置 → 【上報使用者】送 coordinator（每張單一次）。
+  #   狀態檔 $COORD/.pump/blkidle-<ID>（內容＝已催次數，mtime＝上次催）、.esc（已上報）；單不再閒置即清除（「連續」重新計）。
+  #   收件者忙碌（非 idle／done）時不送、不計次（同推進器 push）。不自動搶佔、不關 tab、不改 backlog。
+  #   參數：選填「本輪已推過的 pane」（空白分隔，避免同輪重複推同一 pane）。輸出：每送出一則印一行「SENT <pane> <Task ID>」。
+  local skip=" ${1-} " cd=$COORD/.pump slots idle id f s tri st cnt last now msg p sent k
+  mkdir -p "$cd"; now=$(date +%s)
+  slots=$(swe_slots "$(blocker_fix_tickets | cut -f1 | paste -sd' ')")
+  idle=$(blocker_idle_scan "$slots")
+  for st in "$cd"/blkidle-*; do [ -e "$st" ] || continue; k=${st##*/blkidle-}; k=${k%.esc}
+    awk -F'\t' -v k="$k" '$1==k{f=1} END{exit !f}' <<<"$idle" || rm -f "$st"; done
+  while IFS=$'\t' read -r id f s tri; do
+    [ -n "$id" ] || continue
+    st=$cd/blkidle-${id//[^A-Za-z0-9._-]/_}; cnt=$(cat "$st" 2>/dev/null || echo 0); last=$(stat -c %Y "$st" 2>/dev/null || echo 0)
+    if [ ! -e "$st.esc" ] && { [ "$cnt" -ge 3 ] && [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ] || [ "$s" -ge "${BLOCKER_ESCALATE_AFTER:-6300}" ]; }; then
+      herdr agent prompt "${BLOCKER_COORD_PANE:-wD:p12}" "【上報使用者】推進器規則 3e：出版阻斷修正單 $f（Task ID $id）已閒置 $((s/60)) 分鐘，已催 lead／triage $cnt 次仍沒有 swe 在做。請上報使用者並查明 lead／triage 為何未依 roles.md「出版阻斷單搶佔 swe 名額」派工。" >/dev/null 2>&1 \
+        && { touch "$st.esc"; echo "SENT ${BLOCKER_COORD_PANE:-wD:p12} $id"; log pump "出版阻斷單 $id 閒置 $((s/60)) 分鐘、已催 $cnt 次 → 【上報使用者】coordinator"; }
+    fi
+    [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ] || continue
+    msg=$(blocker_idle_msg "$id" "$f" "$s" "$slots"); sent=0
+    for p in "${RESIDENT[lead]}" $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}"); do
+      [[ "$skip" == *" $p "* ]] && continue
+      case "$(status_of "$p")" in idle|done) ;; *) continue ;; esac
+      herdr agent prompt "$p" "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }
+    done
+    [ "$sent" = 1 ] && { echo $(( cnt + 1 )) > "$st"; log pump "出版阻斷單 $id 閒置 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')（第 $((cnt+1)) 次）"; }
+  done <<<"$idle"; }
+
 # 後端額度不足（402 InsufficientQuotaError）時不再催促：目標 pane 最後輸出是額度錯誤就略過，
 # 但每 pane 每小時放行一次作為試探，加值後最慢 1 小時自動恢復。只影響本腳本集，不影響手動 herdr。
 herdr() {
