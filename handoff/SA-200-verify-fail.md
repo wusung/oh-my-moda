@@ -23,9 +23,10 @@
 ## 重驗：批次 20261208-1107 合併（batch-merge.sh，2026-12-08 11:14:06）
 
 **分類：** 實作缺陷
-- 測試失敗：d023_interactive_tool_rendering, sa012_output_format, sa154_interactive_rendering
-> error: 4 targets failed:
+- 測試失敗：d018_input_echo, d023_interactive_tool_rendering, sa012_output_format, sa154_interactive_rendering
+> error: 5 targets failed:
 >     `-p oh-my-moda-agent --lib`
+>     `-p oh-my-moda-cli --test d018_input_echo`
 >     `-p oh-my-moda-cli --test d023_interactive_tool_rendering`
 >     `-p oh-my-moda-cli --test sa012_output_format`
 >     `-p oh-my-moda-cli --test sa154_interactive_rendering`
