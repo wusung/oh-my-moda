@@ -33,25 +33,25 @@ case "$p" in
     else
       hint="先用 git -C $ROOT worktree list 找到你自己的 worktree，改用該 worktree 下的絕對路徑（先 Read 該檔）。"
     fi
-    deny "已攔截：$rel 在主 working tree（$ROOT），主 tree 的程式碼不得修改（AGENTS.md Git Worktree §1；別的 swe 也可能同時在改，會互相覆蓋）。$hint 你的 cwd 是 $cwd，相對路徑會落在主 tree，一律用絕對路徑。" "main-tree" ;;
+    deny "已攔截：$rel 在主 working tree（$ROOT），主 tree 的程式碼不得修改（skill reference/lifecycle.md 原 Git Worktree §1；別的 swe 也可能同時在改，會互相覆蓋）。$hint 你的 cwd 是 $cwd，相對路徑會落在主 tree，一律用絕對路徑。" "main-tree" ;;
 esac
 
 # 1b changelog 只由 PM 改，在自己從 main 開的 changelog-* worktree 改完直接 ff 合入 main（使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit。開 WT 改完直接 merge. 不跑其他流程」）
 case "$p" in
   */changelog.md|*/CHANGELOG.md)
     lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
-    [ "$lbl" = pm ] || deny "已攔截：changelog 只能由 PM 修改（使用者 2026-12-06；AGENTS.md 產品原則與共通規則）。你的 tab 是「${lbl:-未知}」：不要改 changelog，需要記錄的使用者可見變化寫在批次報告或交接單，由 PM 統一寫入。" "changelog-not-pm"
+    [ "$lbl" = pm ] || deny "已攔截：changelog 只能由 PM 修改（使用者 2026-12-06；skill reference/release.md「changelog 與版本更新」）。你的 tab 是「${lbl:-未知}」：不要改 changelog，需要記錄的使用者可見變化寫在批次報告或交接單，由 PM 統一寫入。" "changelog-not-pm"
     [[ "$p" =~ ^$ROOT-wt/changelog-[A-Za-z0-9._-]+/docs/changelog\.md$ ]] || deny "已攔截：changelog 要在從 main 開的 changelog worktree 改：git -C $ROOT worktree add -b changelog-<部署hash> $ROOT-wt/changelog-<部署hash> main，改 $ROOT-wt/changelog-<部署hash>/docs/changelog.md，commit 後 git -C $ROOT merge --ff-only changelog-<部署hash>，再移除 worktree 與分支；不跑批次／整合（使用者 2026-12-06：「開 WT 改完直接 merge. 不跑其他流程」）。程序見 $ROOT/handoff/RELEASE-NOTES-procedure-pm.md。" "changelog-path" ;;
 esac
 
 # 1d 出版計畫 docs/releases/next.md 只由 PM 改（release.sh 只讀 main 上已 commit 的版本；PM 一律用 scripts/release-plan.sh）；
-#    出版狀態 ~/.local/state/oh-my-moda/release/（hold、manifest、backport 登記）只由腳本寫
+#    出版狀態 ~/.local/state/oh-my-moda/release/（hold、manifest、切點紀錄 cut/、backport 登記）只由腳本寫
 case "$p" in
   "$ROOT"/docs/releases/next.md|"$ROOT"-wt/*/docs/releases/next.md)
     lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
     [ "$lbl" = pm ] || deny "已攔截：出版計畫 docs/releases/next.md 只由 PM 以 scripts/release-plan.sh 修改（排除、納入、略過、Hotfix、放棄、版號）。你的 tab 是「${lbl:-未知}」：需要改計畫請寫交接單給 PM。" "plan-not-pm" ;;
   "$HOME"/.local/state/oh-my-moda/release/*|/home/ubuntu/.local/state/oh-my-moda/release/*)
-    deny "已攔截：~/.local/state/oh-my-moda/release/ 是出版狀態（hold、合併清單 manifest、backport 登記），只由 release.sh／backport-register.sh 寫入；暫停出版由 coordinator 處理。" "release-state" ;;
+    deny "已攔截：~/.local/state/oh-my-moda/release/ 是出版狀態（hold、合併清單 manifest、切點紀錄 cut/、backport 登記），只由 release.sh／backport-register.sh 寫入；暫停出版由 coordinator 處理。" "release-state" ;;
 esac
 # 1c review 單 handoff/PR-<n>-review.md 只由 review tab（review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda）寫，且只能寫開工紀錄那個 PR 的；
 #    review tab 不能寫其他任何檔案（review 判定決定是否合入 main，其他角色寫入等於偽造判定）

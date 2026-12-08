@@ -1,0 +1,426 @@
+#!/usr/bin/env bash
+# scripts/hooks/ 六支 Claude／moda hook 的沙盒測試：以假的 hook JSON（stdin）逐一斷言 allow／deny。
+# 規則正本：.claude/skills/oh-my-moda-workflow/reference/guards.md「Claude／moda hooks」表。
+# 隔離：hooks 與其 source 的 lib-roles.sh／lib-batch.sh 複製到 mktemp 假 repo，sed 把 /home/ubuntu/Workspace/oh-my-moda 改指向假 repo；
+#       HOME、git 全域設定、herdr（假，回固定 tab／pane JSON）、rg（scripts/tests/fake-bin/rg，grep -P 模擬）都是假的；
+#       HERDR_*、ANTHROPIC_BASE_URL、OMMD_* 先清空，每個案例以 env 明確帶入。結尾檢查真 repo 擋下紀錄 mtime 與 SRC git status 不變。
+# 判讀：exit 2 → deny；stdout JSON 的 hookSpecificOutput.permissionDecision=="deny"（PreToolUse）或 decision=="block"（Stop）→ deny；
+#       exit 0 且無上述 → allow；其他 exit code 或無法解析 → error（一律算失敗）。
+# 已知不符（KNOWN）：hook 行為與 guards.md 規則不符的斷言照「應有行為」寫，以 KNOWN 記錄、不算失敗；hook 修好後自動轉 PASS 並提示改成一般斷言。
+# 用法：bash scripts/tests/hooks-test.sh        環境：SRC=<repo 根> 覆寫被測來源（預設本檔所在 repo）；HOOKS_TEST_KEEP=1 保留暫存目錄
+# 相依：bash、git、jq、coreutils、GNU grep -P、sed、awk（不需要 rg、python、herdr）
+# 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止印 ABORT、exit 2
+set -u
+abort() { echo "ABORT $*"; exit 2; }
+SRC=${SRC:-$(cd "$(dirname "$0")/../.." && pwd)}
+SRC=$(cd "$SRC" 2>/dev/null && pwd) || abort "SRC 不存在"
+REAL=/home/ubuntu/Workspace/oh-my-moda
+HOOKS=(edit-guard git-guard herdr-prompt-guard ommd-run-guard path-typo-guard unexecuted-cmd-guard)
+for t in bash git jq grep sed awk mktemp stat cat sort comm; do command -v "$t" >/dev/null || abort "缺少相依工具 $t（PATH=$PATH）"; done
+grep -qP '\d' <<<1 2>/dev/null || abort "grep 不支援 -P（需要 GNU grep＋PCRE）"
+for h in "${HOOKS[@]}"; do [ -f "$SRC/scripts/hooks/$h.sh" ] || abort "缺少 $SRC/scripts/hooks/$h.sh"; done
+for s in lib-roles.sh lib-batch.sh tests/fake-bin/rg; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
+
+# ── SAFE 基準 ───────────────────────────────────────────────────────────
+REALLOG=$REAL/docs/coordination/unexecuted-cmd.log
+reallog_state() { stat -c '%Y %s' "$REALLOG" 2>/dev/null || echo absent; }
+# 其他 agent 可能同時在 scripts/tests/ 新增檔案、改 oh-my-moda/deny.toml：排除這兩處
+src_state() { GIT_OPTIONAL_LOCKS=0 git -C "$SRC" status --porcelain 2>&1 | grep -vE '^.. "?(scripts/tests/|oh-my-moda/deny\.toml)'; }
+SAFE_LOG0=$(reallog_state); SAFE_SRC0=$(src_state)
+
+# ── 暫存環境 ────────────────────────────────────────────────────────────
+T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-hooks-test.XXXXXX") || abort "mktemp 失敗"
+REALHOME=$HOME; GCG0_SET=${GIT_CONFIG_GLOBAL+1}; GCG0=${GIT_CONFIG_GLOBAL-}
+restore_env() { export HOME=$REALHOME; if [ -n "$GCG0_SET" ]; then export GIT_CONFIG_GLOBAL=$GCG0; else unset GIT_CONFIG_GLOBAL; fi; }
+cleanup() { restore_env; if [ -n "${HOOKS_TEST_KEEP:-}" ]; then echo "HOOKS_TEST_KEEP：保留 $T" >&2; else rm -rf "$T"; fi; }
+trap cleanup EXIT
+unset ANTHROPIC_BASE_URL OMMD_BASE_URL OMMD_AGENT_ROLE HERDR_PANE_ID HERDR_TAB_ID HERDR_WORKSPACE_ID HERDR_SOCKET_PATH HERDR_ENV HERDR_BIN_PATH
+export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig E_LOG=$T/log
+mkdir -p "$HOME" "$E_LOG" "$T/bin" "$T/herdr"
+printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
+R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordination/unexecuted-cmd.log
+mkdir -p "$H"
+for h in "${HOOKS[@]}"; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
+for s in lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
+# 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
+cat > "$T/bin/herdr" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "herdr \$*" >> "$E_LOG/herdr.log"
+case "\${1:-} \${2:-}" in
+  "tab list")  cat "$T/herdr/tabs.json" ;;
+  "pane list") cat "$T/herdr/panes.json" ;;
+  *) echo '{"result":{}}' ;;
+esac
+EOF
+cp "$SRC/scripts/tests/fake-bin/rg" "$T/bin/rg-sim"
+# rg 外層：lib-roles.sh swe_facts 用 `rg -l --max-depth 1 -g <glob> <樣式> <目錄>`（fake-bin/rg 不支援 -g／--max-depth）→ 以 grep -lP 對 <目錄>/<glob> 模擬；其餘交給 fake-bin/rg
+cat > "$T/bin/rg" <<EOF
+#!/usr/bin/env bash
+if [ "\$#" -eq 7 ] && [ "\$1" = -l ] && [ "\$2" = --max-depth ] && [ "\$3" = 1 ] && [ "\$4" = -g ]; then
+  printf 'rg %s\n' "\$*" >> "$E_LOG/rg.log"
+  shopt -s nullglob; fs=("\$7"/\$5); [ \${#fs[@]} -gt 0 ] || exit 1
+  exec grep -lP -e "\$6" -- "\${fs[@]}"
+fi
+exec "$T/bin/rg-sim" "\$@"
+EOF
+chmod +x "$T/bin"/*
+export PATH=$T/bin:$PATH
+[ "$(command -v herdr)" = "$T/bin/herdr" ] && [ "$(command -v rg)" = "$T/bin/rg" ] || abort "假 herdr／rg 沒有排在 PATH 最前"
+set_tabs() { printf '%s\n' "$@" | jq -Rn '{result:{tabs:[inputs|split("=")|{tab_id:.[0],label:.[1],workspace_id:"wD"}]}}' > "$T/herdr/tabs.json"; }
+DEFTABS=(wD:t1=lead wD:t2=pm wD:t5=swe-5 wD:t9=swe-ommd)
+set_tabs "${DEFTABS[@]}"
+jq -n '{result:{panes:[{pane_id:"wD:p90",tab_id:"wD:t9"},{pane_id:"wD:p91",tab_id:"wD:t9"},{pane_id:"wD:p50",tab_id:"wD:t5"}]}}' > "$T/herdr/panes.json"
+
+# 假 repo：主 tree＋一個 swe worktree（ZT-901-swe-5，有未 commit 改動 → swe_facts 階段 dev）
+g() { git -C "$R" "$@"; }
+g init -q -b main 2>/dev/null || g init -q
+mkdir -p "$R/oh-my-moda/crates/a/src" "$R/oh-my-moda/docs/requirements" "$R/docs/coordination" "$R/docs/releases" "$R/handoff"
+echo 'fn main() {}' > "$R/oh-my-moda/crates/a/src/main.rs"; echo a > "$R/a.txt"
+printf '| ID | 狀態 |\n|---|---|\n| SA-1 | Pending |\n' > "$R/oh-my-moda/docs/requirements/backlog.md"
+echo '# plan' > "$R/docs/releases/next.md"
+g add -A >/dev/null; g commit -qm base || abort "假 repo 初始 commit 失敗"
+g worktree add -q -b ZT-901-swe-5 "$WT" main 2>/dev/null || abort "建立假 worktree 失敗"
+echo dirty >> "$WT/a.txt"
+printf 'alpha\n    beta\n\tgamma\n' > "$WT/notes.txt"
+printf '# 派工\n**Task ID:** ZT-901\n' > "$R/handoff/ZT-901-swe-5.md"
+echo '# exists' > "$R/handoff/ZT-902-lead.md"
+echo '12 wD:p77 2026-12-08' > "$R/docs/coordination/.review-started"
+mkdir -p "$HOME/.local/state/oh-my-moda/release"
+
+# ── 執行與判讀 ──────────────────────────────────────────────────────────
+ON=(ANTHROPIC_BASE_URL=http://127.0.0.1:4000)   # 預設：moda 工作階段
+BASE=("${ON[@]}")
+OUT=""; ERR=""; RC=0; NPASS=0; NFAIL=0; NKNOWN=0; FAILS=(); KNOWNS=(); SEC=""
+declare -A SP SF SK; ORDER=()
+sec() { SEC=$1; ORDER+=("$1"); SP[$1]=0; SF[$1]=0; SK[$1]=0; echo "== $1"; }
+run() { # <hook> <json> [VAR=val…]
+  local h=$1 j=$2; shift 2
+  OUT=$(printf '%s' "$j" | env "${BASE[@]}" "$@" bash "$H/$h.sh" 2>"$T/err"); RC=$?; ERR=$(cat "$T/err")
+}
+verdict() {
+  [ "$RC" -eq 2 ] && { echo deny; return; }
+  [ "$RC" -eq 0 ] || { echo "error(exit $RC)"; return; }
+  [ -n "${OUT//[[:space:]]/}" ] || { echo allow; return; }
+  jq -er 'if (.hookSpecificOutput.permissionDecision? == "deny") or (.decision? == "block") then "deny" else "allow" end' <<<"$OUT" 2>/dev/null || echo "error(stdout 非 JSON)"
+}
+reason() { jq -r '.hookSpecificOutput.permissionDecisionReason? // .reason? // empty' <<<"$OUT" 2>/dev/null; }
+pass() { NPASS=$((NPASS+1)); SP[$SEC]=$((SP[$SEC]+1)); echo "  PASS $1"; }
+fail() { NFAIL=$((NFAIL+1)); SF[$SEC]=$((SF[$SEC]+1)); FAILS+=("[$SEC] $1"); echo "  FAIL $1"
+  { echo "exit=$RC"; [ -n "$OUT" ] && echo "stdout: $(head -c 400 <<<"$OUT")"; [ -n "$ERR" ] && echo "stderr: $(head -c 400 <<<"$ERR")"; } | sed 's/^/      | /'; }
+# expect <allow|deny> <名稱> <hook> <json> [VAR=val…]
+expect() { local want=$1 name=$2; shift 2; run "$@"; local v; v=$(verdict)
+  if [ "$v" = "$want" ]; then pass "$want：$name"; else fail "$name（期望 $want，實得 $v）"; fi; }
+# known：hook 與 guards.md 不符的已知問題。仍錯 → KNOWN（不算失敗）；已修好 → PASS 並提示改回 expect
+known() { local want=$1 name=$2; shift 2; run "$@"; local v; v=$(verdict)
+  if [ "$v" = "$want" ]; then pass "$want：$name（KNOWN 已修正，請改為 expect）"
+  else NKNOWN=$((NKNOWN+1)); SK[$SEC]=$((SK[$SEC]+1)); KNOWNS+=("[$SEC] $name（應 $want，實得 $v）"); echo "  KNOWN $name（應 $want，實得 $v）"; fi; }
+# 對上一個案例的擋下理由做內容斷言
+why() { local name=$1 s=$2; if reason | grep -qF -- "$s"; then pass "理由含「$s」：$name"; else fail "理由應含「$s」：$name"; echo "      | reason: $(reason | head -c 300)"; fi; }
+chk() { local name=$1; shift; if "$@"; then pass "$name"; else fail "$name"; fi; }
+gate() { # <hook> <json>：deny 案例在非 moda 工作階段一律放行；OMMD_BASE_URL 也生效
+  local h=$1 j=$2 sv=("${BASE[@]}")
+  BASE=(); expect allow "未設定 ANTHROPIC_BASE_URL／OMMD_BASE_URL → 放行" "$h" "$j"
+  BASE=(ANTHROPIC_BASE_URL=https://api.anthropic.com); expect allow "ANTHROPIC_BASE_URL 非 moda → 放行" "$h" "$j"
+  BASE=(ANTHROPIC_BASE_URL=http://127.0.0.1:4000/); expect allow "ANTHROPIC_BASE_URL 多斜線（非精確值）→ 放行" "$h" "$j"
+  BASE=(OMMD_BASE_URL=http://127.0.0.1:4000); expect deny "只設 OMMD_BASE_URL（ommd-moda）→ 生效" "$h" "$j"
+  BASE=("${sv[@]}"); }
+logn()  { local n; n=$(grep -c -- "$1" "$LOGF" 2>/dev/null); echo "${n:-0}"; }
+lines() { local n; n=$(wc -l < "$LOGF" 2>/dev/null); echo "${n:-0}"; }
+
+# hook JSON 產生器
+bj()  { jq -cn --arg c "$1" --arg d "${2:-$R}" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c},cwd:$d}'; }
+bjbg() { jq -cn --arg c "$1" --arg d "${2:-$R}" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c,run_in_background:true},cwd:$d}'; }
+wj()  { jq -cn --arg t "$1" --arg p "$2" --arg d "${3:-$R}" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:$t,tool_input:{file_path:$p,content:"x"},cwd:$d}'; }
+ej()  { jq -cn --arg p "$1" --arg o "$2" --arg d "${3:-$R}" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"Edit",tool_input:{file_path:$p,old_string:$o,new_string:"N"},cwd:$d}'; }
+nbj() { jq -cn --arg p "$1" '{session_id:"s",hook_event_name:"PreToolUse",tool_name:"NotebookEdit",tool_input:{notebook_path:$p,new_source:"x"},cwd:"/tmp"}'; }
+GH=git-guard; EG=edit-guard; HP=herdr-prompt-guard; OR=ommd-run-guard; PT=path-typo-guard; UC=unexecuted-cmd-guard
+
+# ════════════════════════════════════════════════════════════════════════
+sec edit-guard
+n0=$(logn 'DENY edit')
+expect deny "主 tree 程式碼（oh-my-moda/crates）" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" HERDR_TAB_ID=wD:t5
+why "提示自己的 worktree（假 herdr 取 tab label swe-5）" "你的 worktree 是 $WT"
+expect deny "主 tree Cargo.toml（根目錄）" $EG "$(wj Edit "$R/Cargo.toml")"
+expect deny "主 tree oh-my-moda/Cargo.lock" $EG "$(wj Write "$R/oh-my-moda/Cargo.lock")"
+expect deny "cwd 在主 tree 用相對路徑 oh-my-moda/crates/…" $EG "$(wj Write oh-my-moda/crates/a/src/x.rs "$R")"
+expect deny "MultiEdit 主 tree 程式碼" $EG "$(wj MultiEdit "$R/oh-my-moda/crates/a/src/main.rs")"
+expect allow "worktree 內的程式碼" $EG "$(wj Write "$WT/oh-my-moda/crates/a/src/main.rs")"
+expect allow "主 tree 的交接單 handoff/" $EG "$(wj Write "$R/handoff/ZT-903-lead.md")"
+expect deny "非 PM 改 changelog" $EG "$(wj Edit "$R-wt/changelog-abc/docs/changelog.md")" HERDR_TAB_ID=wD:t1
+expect deny "PM 但不在 changelog-* worktree 改 changelog" $EG "$(wj Edit "$R/docs/changelog.md")" HERDR_TAB_ID=wD:t2
+expect allow "PM 在 changelog-<hash> worktree 改 changelog（腳本／角色例外）" $EG "$(wj Edit "$R-wt/changelog-abc123/docs/changelog.md")" HERDR_TAB_ID=wD:t2
+expect deny "非 PM 改出版計畫 docs/releases/next.md" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t5
+expect deny "非 PM 改 worktree 內 next.md" $EG "$(wj Write "$R-wt/x/docs/releases/next.md")" HERDR_TAB_ID=wD:t1
+expect allow "PM 改出版計畫" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t2
+expect deny "寫出版狀態 ~/.local/state/oh-my-moda/release/" $EG "$(wj Write "$HOME/.local/state/oh-my-moda/release/hold")"
+expect deny "非 review 角色寫 handoff/PR-<n>-review.md" $EG "$(wj Write "$R/handoff/PR-12-review.md")"
+expect allow "review tab 寫開工紀錄 PR 的 review 單（角色例外）" $EG "$(wj Write "$R/handoff/PR-12-review.md")" OMMD_AGENT_ROLE=review
+expect deny "review tab 寫別的 PR 的 review 單" $EG "$(wj Write "$R/handoff/PR-13-review.md")" OMMD_AGENT_ROLE=review
+expect deny "review tab 寫其他檔案" $EG "$(wj Write "$WT/notes.txt")" OMMD_AGENT_ROLE=review
+expect deny "Edit old_string 不在檔案中（找不到任何一行）" $EG "$(ej "$WT/notes.txt" 'delta')"
+why "找不到 → 提示可能改錯檔" "找不到 old_string"
+expect deny "Edit old_string 含字面 \\n" $EG "$(ej "$WT/notes.txt" 'alpha\n    beta')"
+why "字面 \\n 診斷" "字面的"
+expect deny "Edit old_string 縮排不同（tab 寫成空白）" $EG "$(ej "$WT/notes.txt" $'    beta\n  gamma')"
+why "附檔案實際內容（<TAB> 標記）" "<TAB>"
+expect allow "Edit old_string 逐字存在" $EG "$(ej "$WT/notes.txt" '    beta')"
+expect allow "Edit 新檔案（檔案不存在不檢查 old_string）" $EG "$(ej "$WT/new.txt" 'zzz')"
+expect allow "Write 既有檔案（不檢查 old_string）" $EG "$(wj Write "$WT/notes.txt")"
+expect allow "非 Edit/Write 工具（Read）" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+chk "擋下紀錄寫到假 repo 的 unexecuted-cmd.log（DENY edit）" [ "$(logn 'DENY edit')" -gt "$n0" ]
+gate $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec git-guard
+n0=$(logn 'DENY git')
+W="$WT"   # 一般 worktree
+# 任何位置
+expect deny "gh pr merge" $GH "$(bj 'gh pr merge 12 --squash' "$W")"
+expect deny "gh pr create" $GH "$(bj 'cd /tmp && gh pr create -t x' "$W")"
+expect deny "gh api -X POST（遠端寫入）" $GH "$(bj 'gh api -X POST repos/a/b/pulls' "$W")"
+expect allow "gh pr view／gh api GET（唯讀）" $GH "$(bj 'gh pr view 12 && gh api repos/a/b/pulls' "$W")"
+# shellcheck disable=SC2088   # ~ 是送進 hook 的指令字面
+expect deny "直接呼叫 ~/.cargo/bin/cargo" $GH "$(bj '~/.cargo/bin/cargo build' "$W")"
+expect deny "改 CARGO_LIMIT" $GH "$(bj 'CARGO_LIMIT=9 cargo test' "$W")"
+expect allow "PATH 上的 cargo" $GH "$(bj 'cargo check --workspace 2>&1 | tail -5' "$W")"
+expect deny "自建 backport 分支（worktree add -b）" $GH "$(bj "git worktree add -b ZT-1-backport-v1.2.3 $R-wt/x main" "$W")"
+expect deny "自建 backport 分支（checkout -b）" $GH "$(bj 'git checkout -b ZT-1-backport-v1.2.3' "$W")"
+expect allow "backport-register.sh 建 backport 分支（腳本例外）" $GH "$(bj "bash $R/scripts/backport-register.sh ZT-1 1.2.3" "$W")"
+expect allow "列出 backport 分支（branch --list）" $GH "$(bj "git branch --list '*-backport-v1*'" "$W")"
+expect deny "設定 OMMD_PUSH_OK（含 git）" $GH "$(bj 'OMMD_PUSH_OK=1 git -C /tmp status' "$W")"
+known deny "設定 OMMD_PUSH_OK 後執行腳本（指令不含 git 字樣）" $GH "$(bj 'OMMD_PUSH_OK=1 bash scripts/x.sh' "$W")"
+known deny "export OMMD_RELEASE_TAG（不含 git 字樣）" $GH "$(bj 'export OMMD_RELEASE_TAG=1' "$W")"
+expect deny "設定 OMMD_RELEASE_TAG" $GH "$(bj 'export OMMD_RELEASE_TAG=1; git tag v9' "$W")"
+expect deny "git commit --no-verify" $GH "$(bj 'git commit --no-verify -m x' "$W")"
+expect deny "git commit -n（短旗標）" $GH "$(bj 'git commit -an -m x' "$W")"
+expect deny "改 core.hooksPath" $GH "$(bj 'git config core.hooksPath /dev/null' "$W")"
+expect deny "git commit-tree" $GH "$(bj 'git commit-tree HEAD^{tree} -m x' "$W")"
+expect deny "刪 release/v* 分支" $GH "$(bj 'git branch -D release/v1.2' "$W")"
+expect allow "列出 release/v* 分支" $GH "$(bj "git branch --list 'release/v1*'" "$W")"
+expect deny "git clean" $GH "$(bj 'git clean -fd' "$W")"
+expect deny "git stash" $GH "$(bj 'git stash' "$W")"
+expect deny "git fetch" $GH "$(bj 'git fetch' "$W")"
+expect deny "git pull" $GH "$(bj 'git -C /tmp pull' "$W")"
+expect deny "git push（任何位置）" $GH "$(bj 'git push' /tmp)"
+expect deny "git update-ref" $GH "$(bj 'git update-ref refs/heads/x HEAD' "$W")"
+expect deny "git read-tree（2026-12-06 繞過手法）" $GH "$(bj 'git read-tree -m -u HEAD feature' "$W")"
+expect deny "git symbolic-ref" $GH "$(bj 'git symbolic-ref HEAD refs/heads/x' "$W")"
+expect deny "origin/ 參照" $GH "$(bj 'git log origin/main' "$W")"
+expect deny "從 develop 開 worktree" $GH "$(bj "git worktree add -b ZT-2-swe-6 $R-wt/ZT-2-swe-6 develop" "$W")"
+expect deny "從 develop 開分支（checkout -b）" $GH "$(bj 'git checkout -b foo develop' "$W")"
+expect deny "刪 tag" $GH "$(bj 'git tag -d v1.0.0' "$W")"
+expect deny "覆寫 tag" $GH "$(bj 'git tag -f v1.0.0' "$W")"
+expect deny "改 refs/heads/main" $GH "$(bj 'git branch x refs/heads/main && git log' "$W")"
+expect deny "git reset --hard（worktree 也禁）" $GH "$(bj 'git reset --hard HEAD' "$W")"
+expect deny "git branch -f" $GH "$(bj 'git branch -f main HEAD' "$W")"
+expect deny "還原整個目錄 checkout -- ." $GH "$(bj 'git checkout -- .' "$W")"
+expect deny "還原實際存在的目錄 restore <dir>" $GH "$(bj 'git restore oh-my-moda' "$R")"
+expect allow "worktree 還原單一檔案" $GH "$(bj 'git checkout -- a.txt' "$W")"
+expect allow "restore --staged ." $GH "$(bj 'git restore --staged .' "$W")"
+expect allow "worktree 一般 commit／log／diff／add -A" $GH "$(bj 'git add -A && git commit -m "ZT-901 fix" && git log --oneline -3 && git diff' "$W")"
+expect allow "worktree reset（非 --hard）" $GH "$(bj 'git reset HEAD~1' "$W")"
+expect allow "引號內的危險字不算（commit 訊息）" $GH "$(bj 'git commit -m "do not git stash or git clean"' "$W")"
+expect allow "非 git 指令" $GH "$(bj 'ls -la && cat a.txt' "$W")"
+expect allow "repo 外的目錄 rebase" $GH "$(bj 'git rebase main' /tmp)"
+# 主 working tree
+expect deny "主 tree git switch" $GH "$(bj 'git switch feature' "$R")"
+expect deny "主 tree checkout 切分支" $GH "$(bj 'git checkout feature' "$R")"
+expect allow "主 tree checkout -- 指定檔案" $GH "$(bj 'git checkout -- a.txt' "$R")"
+expect deny "主 tree rebase（cd 追蹤）" $GH "$(bj "cd $R && git rebase main" /tmp)"
+expect deny "主 tree rebase（-C 指定）" $GH "$(bj "git -C $R rebase main" "$W")"
+expect deny "主 tree reset（非 --hard 也禁）" $GH "$(bj 'git reset HEAD~1' "$R")"
+expect deny "主 tree commit --amend" $GH "$(bj 'git commit --amend -m x -- a.txt' "$R")"
+expect deny "主 tree commit 未以 -- 指定路徑" $GH "$(bj 'git commit -m x' "$R")"
+expect allow "主 tree commit -- <自己的檔案>" $GH "$(bj "git -C $R commit -m x -- a.txt" /tmp)"
+expect deny "主 tree commit -a" $GH "$(bj 'git commit -a -m x -- a.txt' "$R")"
+expect deny "主 tree add -A" $GH "$(bj 'git add -A' "$R")"
+expect deny "主 tree add ." $GH "$(bj 'git add .' "$R")"
+expect allow "主 tree add 指定檔案" $GH "$(bj 'git add handoff/ZT-902-lead.md' "$R")"
+expect deny "主 tree merge（非批次合入）" $GH "$(bj 'git merge feature' "$R")" HERDR_TAB_ID=wD:t5
+expect allow "主 tree merge --abort" $GH "$(bj 'git merge --abort' "$R")"
+expect allow "PM merge --ff-only changelog-*（角色例外）" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
+expect deny "非 PM merge --ff-only changelog-*" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t1
+expect deny "PM merge changelog 但沒有 --ff-only" $GH "$(bj 'git merge changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
+expect allow "主 tree 還原 backlog（guards.md 指定的復原指令）" $GH "$(bj "git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md" /tmp)"
+expect allow "主 tree 唯讀（status／log／worktree list）" $GH "$(bj 'git status && git log -1 && git worktree list' "$R")"
+# develop／release worktree
+expect deny "develop worktree commit" $GH "$(bj "git -C $R-wt/develop commit -m x" /tmp)"
+expect allow "develop worktree log" $GH "$(bj "git -C $R-wt/develop log -1" /tmp)"
+expect deny "release worktree cherry-pick" $GH "$(bj 'git cherry-pick abc' "$R-wt/release-v1.2")"
+expect deny "release worktree 打 tag" $GH "$(bj 'git tag v1.2.0' "$R-wt/release-v1.2")"
+expect allow "release worktree tag -l／status" $GH "$(bj 'git tag -l && git status' "$R-wt/release-v1.2")"
+expect deny "hotfix worktree commit" $GH "$(bj 'git commit -m x' "$R-wt/hotfix-v1.2.1")"
+# review tab
+expect allow "review tab 唯讀 git（diff／log／worktree list／branch）" $GH "$(bj 'git diff main && git log -3 && git worktree list && git branch' "$W")" OMMD_AGENT_ROLE=review
+expect deny "review tab git commit" $GH "$(bj 'git commit -m x' "$W")" OMMD_AGENT_ROLE=review
+expect deny "review tab git worktree add" $GH "$(bj "git worktree add $R-wt/y main" "$W")" OMMD_AGENT_ROLE=review
+expect deny "review tab git branch -D" $GH "$(bj 'git branch -D x' "$W")" OMMD_AGENT_ROLE=review
+expect deny "review tab 執行 gh（唯讀也禁）" $GH "$(bj 'gh pr view 12' "$W")" OMMD_AGENT_ROLE=review
+chk "git 擋下紀錄寫到假 repo 的 unexecuted-cmd.log（DENY git）" [ "$(logn 'DENY git')" -gt "$n0" ]
+# guards.md：「擋下紀錄在 docs/coordination/unexecuted-cmd.log」——gh／cargo／backport／review-gh 走 deny_json，不經 deny() 寫紀錄
+n1=$(lines)
+expect deny "gh pr merge（紀錄檢查前置）" $GH "$(bj 'gh pr merge 1' "$W")"
+if [ "$(lines)" -gt "$n1" ]; then pass "gh 擋下也寫擋下紀錄（KNOWN 已修正，請改為一般斷言）"
+else NKNOWN=$((NKNOWN+1)); SK[$SEC]=$((SK[$SEC]+1)); KNOWNS+=("[$SEC] gh／cargo／backport／review-gh 擋下（deny_json）沒寫 docs/coordination/unexecuted-cmd.log（guards.md：擋下紀錄在該檔）"); echo "  KNOWN gh 擋下沒寫擋下紀錄"; fi
+gate $GH "$(bj 'git stash' "$W")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec herdr-prompt-guard
+n0=$(lines)
+ME=HERDR_PANE_ID=wD:p50
+expect allow "非 herdr 指令" $HP "$(bj 'ls')" $ME
+expect deny "prompt 自己" $HP "$(bj "herdr agent prompt wD:p50 \"看 $R/handoff/ZT-902-lead.md\"")" $ME
+expect allow "prompt 別人＋存在的交接單絕對路徑" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-902-lead.md\"")" $ME
+expect deny "交接單相對路徑" $HP "$(bj 'herdr agent prompt wD:pT "Read handoff/ZT-902-lead.md"')" $ME
+expect deny "交接單絕對路徑但不存在" $HP "$(bj "herdr agent prompt wD:pT \"Read $R/handoff/ZT-999-nope.md\"")" $ME
+expect deny "送 coordinator 一般進度" $HP "$(bj 'herdr agent prompt wD:p12 "SA-040 完成"')" $ME
+expect allow "送 coordinator【回覆 coordinator】" $HP "$(bj 'herdr agent prompt wD:p12 "【回覆 coordinator】已查"')" $ME
+expect allow "送 coordinator【上報使用者】" $HP "$(bj 'herdr agent prompt wD:p12 "【上報使用者】需要權限"')" $ME
+expect allow "送 coordinator【版本更新】" $HP "$(bj 'herdr agent prompt wD:p12 "【版本更新】v1.2.0"')" $ME
+expect allow "未設 HERDR_PANE_ID 時不做 self 判斷" $HP "$(bj 'herdr agent prompt wD:p50 "hi"')"
+expect deny "開 swe tab 非數字命名" $HP "$(bj "herdr tab create --workspace wD --label swe-foo --cwd $WT")" $ME
+expect allow "開 swe-ommd tab（命名例外）" $HP "$(bj 'herdr tab create --workspace wD --label swe-ommd')" $ME
+expect allow "開 swe-<數字> tab 且未達上限（swe=1）" $HP "$(bj 'herdr tab create --workspace wD --label swe-7')" $ME
+expect allow "開非 swe tab（lead）" $HP "$(bj 'herdr tab create --workspace wD --label review-3')" $ME
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-x wD:t9=swe-ommd
+expect deny "swe 已達上限 3（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
+why "理由列出名額" "3/3"
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t9=swe-ommd
+expect allow "swe=2（上限 3）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+set_tabs "${DEFTABS[@]}"
+expect deny "在 swe-ommd 左 pane 啟動 moda" $HP "$(bj 'herdr pane run wD:p90 moda')" $ME
+expect deny "在 swe-ommd 左 pane send-text claude" $HP "$(bj 'herdr pane send-text wD:p90 "claude"')" $ME
+expect deny "agent start 到 swe-ommd 左 pane" $HP "$(bj 'herdr agent start wD:p90 codex')" $ME
+expect allow "在 swe-ommd 左 pane 跑 ommd" $HP "$(bj 'herdr pane run wD:p90 "timeout 60 ommd -p hi 2>&1 | head -50"')" $ME
+expect allow "在 swe-ommd 右 pane 跑 moda" $HP "$(bj 'herdr pane run wD:p91 moda')" $ME
+expect deny "關閉未完工的 swe tab（swe_facts=dev：worktree 有未 commit 改動）" $HP "$(bj 'herdr tab close wD:t5')" $ME
+why "理由含 Task ID 與階段" "ZT-901"
+expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
+set_tabs "${DEFTABS[@]}" wD:t8=swe-8
+expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
+set_tabs "${DEFTABS[@]}"
+chk "herdr 擋下紀錄寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
+gate $HP "$(bj 'herdr agent prompt wD:pT "Read handoff/ZT-902-lead.md"')"
+
+# ════════════════════════════════════════════════════════════════════════
+sec ommd-run-guard
+n0=$(logn 'DENY ommd-run')
+expect deny "ommd 沒有 timeout" $OR "$(bj 'ommd -p hi 2>&1 | head -50')"
+expect deny "有 timeout 沒有輸出上限" $OR "$(bj 'timeout 60 ommd -p hi')"
+expect allow "timeout＋head（正確寫法）" $OR "$(bj 'timeout 60 ommd -p "hi" </dev/null 2>&1 | head -200')"
+expect allow "timeout＋tail" $OR "$(bj 'timeout 30 ./target/debug/ommd -p hi 2>&1 | tail -20')"
+expect allow "timeout＋grep -m" $OR "$(bj 'timeout 30 ommd -p hi 2>&1 | grep -m 5 ok')"
+expect deny "run_in_background" $OR "$(bjbg 'timeout 60 ommd -p hi 2>&1 | head -50')"
+expect deny "含路徑的 ommd 沒有 timeout" $OR "$(bj './target/debug/ommd --interactive')"
+expect deny "printf 管線餵 ommd 沒有 timeout" $OR "$(bj 'printf "a\n" | ommd --interactive')"
+expect deny "omd 別名" $OR "$(bj 'omd -p x')"
+expect deny "env 前綴的 ommd" $OR "$(bj 'env FOO=1 ommd -p x')"
+expect allow "rg／git 參數中的 ommd 不算執行" $OR "$(bj 'rg ommd src && git log --grep ommd')"
+expect allow "非 ommd 指令" $OR "$(bj 'cargo check')"
+known deny "timeout 套在別的指令、ommd 本身沒有 timeout" $OR "$(bj 'timeout 5 true; ommd -p hi | head -5')"
+known deny "shell & 背景執行 ommd" $OR "$(bj 'timeout 60 ommd -p hi 2>&1 | head -50 &')"
+chk "ommd 擋下紀錄寫到假 repo（DENY ommd-run）" [ "$(logn 'DENY ommd-run')" -gt "$n0" ]
+gate $OR "$(bj 'ommd -p hi')"
+
+# ════════════════════════════════════════════════════════════════════════
+sec path-typo-guard
+n0=$(lines)
+expect deny "Write 拼錯目錄 oh-my-odda" $PT "$(wj Write "$T/oh-my-odda/x.md")"
+expect deny "Edit 拼錯目錄 oh-my-mdoa" $PT "$(wj Edit "$T/oh-my-mdoa/y.rs")"
+expect deny "放錯層 oh-my-moda/handoff/" $PT "$(wj Write "$R/oh-my-moda/handoff/x.md")"
+expect deny "相對路徑落在 oh-my-moda/handoff/（cwd=Rust workspace）" $PT "$(wj Write handoff/x.md "$R/oh-my-moda")"
+expect deny "放錯層 oh-my-moda/docs/coordination/" $PT "$(wj Write "$R/oh-my-moda/docs/coordination/a.log")"
+expect deny "根目錄 docs/requirements/" $PT "$(wj Write "$R/docs/requirements/backlog.md")"
+expect deny "oh-my-moda/main.rs" $PT "$(wj Write "$R/oh-my-moda/main.rs")"
+expect deny "NotebookEdit notebook_path 放錯層" $PT "$(nbj "$R/oh-my-moda/handoff/n.ipynb")"
+expect allow "正確位置 handoff/" $PT "$(wj Write "$R/handoff/ZT-903-lead.md")"
+expect allow "正確位置 oh-my-moda/docs/requirements/backlog.md（Edit）" $PT "$(wj Edit "$R/oh-my-moda/docs/requirements/backlog.md")"
+expect deny "Bash 重導向到放錯層" $PT "$(bj "echo x > $R/oh-my-moda/handoff/a.md")"
+expect deny "Bash tee -a 相對路徑放錯層" $PT "$(bj 'echo x | tee -a docs/coordination/z.log' "$R/oh-my-moda")"
+expect deny "sed -i 改 backlog.md" $PT "$(bj 'sed -i s/Pending/Done/ oh-my-moda/docs/requirements/backlog.md')"
+expect deny "重導向附加 backlog.md" $PT "$(bj 'env >> oh-my-moda/docs/requirements/backlog.md')"
+expect deny "cp 覆蓋 backlog.md" $PT "$(bj 'cp /tmp/b oh-my-moda/docs/requirements/backlog.md')"
+expect deny "python open() 寫 backlog.md" $PT "$(bj "python3 -c \"open('oh-my-moda/docs/requirements/backlog.md','w').write('')\"")"
+expect allow "讀 backlog.md" $PT "$(bj 'cat oh-my-moda/docs/requirements/backlog.md | head')"
+expect allow "git restore backlog.md（guards.md 指定復原）" $PT "$(bj "git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md")"
+expect deny "shell 寫 docs/releases/next.md" $PT "$(bj 'echo x >> docs/releases/next.md')"
+expect deny "touch 出版狀態目錄" $PT "$(bj 'touch ~/.local/state/oh-my-moda/release/hold')"
+expect allow "release-plan.sh 改 next.md（腳本例外）" $PT "$(bj "bash $R/scripts/release-plan.sh --exclude ZT-1")"
+expect allow "讀 next.md／列出狀態目錄" $PT "$(bj 'cat docs/releases/next.md; ls ~/.local/state/oh-my-moda/release/')"
+expect deny "非 review 角色 shell 寫 review 單" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')"
+expect deny "非 review 角色 rm review 單" $PT "$(bj 'rm handoff/PR-3-review.md')"
+expect allow "讀 review 單" $PT "$(bj 'cat handoff/PR-3-review.md')"
+expect allow "review 角色不受 review 單 shell 規則限制" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')" OMMD_AGENT_ROLE=review
+expect deny "mkdir 拼錯目錄" $PT "$(bj "mkdir -p $T/oh-my-odda/x")"
+expect deny "cp 到拼錯目錄" $PT "$(bj "cp a.txt $T/oh-my-odda/")"
+expect allow "git mv 移出拼錯目錄（整併例外）" $PT "$(bj "git mv $T/oh-my-odda/x $R/x")"
+expect allow "ls 拼錯目錄（讀取）" $PT "$(bj "ls $T/oh-my-odda")"
+expect allow "Read 工具" $PT "$(wj Read "$T/oh-my-odda/x")"
+chk "path-typo 擋下紀錄寫到假 repo" [ "$(lines)" -gt "$n0" ]
+gate $PT "$(wj Write "$R/oh-my-moda/handoff/x.md")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec unexecuted-cmd-guard
+TR=$T/tr; mkdir -p "$TR"
+u()   { jq -cn --arg t "$1" '{type:"user",message:{role:"user",content:$t}}'; }
+ures(){ jq -cn '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"x",content:"ok"}]}}'; }
+at()  { jq -cn --arg t "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"text",text:$t}]}}'; }
+ab()  { jq -cn --arg c "$1" '{type:"assistant",message:{role:"assistant",content:[{type:"tool_use",id:"x",name:"Bash",input:{command:$c}}]}}'; }
+tr_() { local f=$TR/$1.jsonl; shift; printf '%s\n' "$@" > "$f"; echo "$f"; }
+sj()  { jq -cn --arg p "$1" --arg l "${2:-}" --argjson a "${3:-false}" '{session_id:"s",hook_event_name:"Stop",transcript_path:$p,stop_hook_active:$a,last_assistant_message:$l,cwd:"/tmp"}'; }
+n0=$(lines)
+f=$(tr_ a "$(u 做)" "$(at "完成。下一步：
+git -C $WT commit -m 'ZT-901 fix'")")
+expect deny "回覆列出 git commit 但本輪沒執行" $UC "$(sj "$f")"
+why "理由列出未執行的指令" "commit -m"
+f=$(tr_ b "$(u 做)" "$(ab "git -C $WT commit -m 'ZT-901 fix'")" "$(ures)" "$(at "已執行 git -C $WT commit -m 'ZT-901 fix'")")
+expect allow "列出的指令本輪有用 Bash 執行（tool_result 不切輪）" $UC "$(sj "$f")"
+f=$(tr_ c "$(u 一)" "$(ab 'herdr agent prompt wD:pT hi')" "$(u 二)" "$(at '已執行 herdr agent prompt wD:pT hi')")
+expect deny "只在上一輪執行過、本輪重新列出" $UC "$(sj "$f")"
+f=$(tr_ d "$(u 做)" "$(at '已派給 swe-5，請它開工。')")
+expect deny "聲稱已派工但沒有 herdr agent prompt" $UC "$(sj "$f")"
+f=$(tr_ e "$(u 做)" "$(ab 'herdr agent prompt wD:p50 go')" "$(ures)" "$(at '已派給 swe-5。')")
+expect allow "聲稱已派工且有 herdr agent prompt" $UC "$(sj "$f")"
+f=$(tr_ f "$(u 做)" "$(at '<bash>ls -la</bash>')")
+expect deny "回覆含 <bash> 文字標籤" $UC "$(sj "$f")"
+f=$(tr_ g "$(u 做)" "$(at 'Tool: Bash')")
+expect deny "回覆含「Tool: Bash」偽呼叫" $UC "$(sj "$f")"
+f=$(tr_ h "$(u 做)" "$(at "未執行：git -C $WT merge x（等 lead 裁決）")")
+expect allow "明確標「未執行」的指令" $UC "$(sj "$f")"
+f=$(tr_ i "$(u 做)" "$(at '分析完成，沒有需要執行的動作。')")
+expect allow "一般文字回覆" $UC "$(sj "$f")"
+f=$(tr_ j "$(u 做)")
+expect deny "transcript 尚未寫入最後文字：以 last_assistant_message 補上" $UC "$(sj "$f" "請執行 git tag v1.0.0")"
+f=$(tr_ k "$(u 做)" "$(at 'git push')")
+expect allow "stop_hook_active=true 不再擋（避免迴圈）" $UC "$(sj "$f" '' true)"
+expect allow "transcript_path 不存在" $UC "$(sj "$TR/none.jsonl")"
+expect allow "transcript 非 JSON（jq 失敗不擋）" $UC "$(sj "$(tr_ bad 'not json {')")"
+OUT=$(bash "$H/$UC.sh" --audit "$TR/a.jsonl" "$TR/b.jsonl" 2>&1); RC=$?
+chk "稽核模式 --audit 列出未執行指令的輪次（只列 a）" eval '[ $RC -eq 0 ] && grep -q "^a.jsonl turn#0: " <<<"$OUT" && ! grep -q "^b.jsonl" <<<"$OUT"'
+chk "未執行指令寫到假 repo 的 unexecuted-cmd.log" [ "$(lines)" -gt "$n0" ]
+gate $UC "$(sj "$TR/a.jsonl")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec 安全與工具
+chk "所有擋下紀錄只寫到假 repo（$LOGF 有內容）" [ -s "$LOGF" ]
+real1=$(reallog_state)
+OUT="before=$SAFE_LOG0 after=$real1"; chk "真 repo docs/coordination/unexecuted-cmd.log 未變（mtime size：$SAFE_LOG0）" [ "$SAFE_LOG0" = "$real1" ]
+restore_env; src1=$(src_state); export HOME=$T/home GIT_CONFIG_GLOBAL=$T/home/.gitconfig
+if [ "$SAFE_SRC0" = "$src1" ]; then pass "SRC 工作樹 git status --porcelain 前後相同（排除 scripts/tests/、oh-my-moda/deny.toml）"
+else fail "SRC 工作樹 git status 有變化"; comm -3 <(sort <<<"$SAFE_SRC0") <(sort <<<"$src1") | sed 's/^/      | /'; fi
+chk "假 herdr 有被呼叫（hook 讀 tab／pane 清單）" grep -q 'tab list' "$E_LOG/herdr.log"
+chk "假 rg 沒有遇到不支援的選項" eval '! grep -q "^rg UNSUPPORTED" "$E_LOG/rg.log" 2>/dev/null'
+chk "沒有在假 HOME 以外建立 ~/.local/state（假 HOME 內出版狀態目錄仍為空）" eval '[ -z "$(ls -A "$HOME/.local/state/oh-my-moda/release")" ]'
+
+# ── 摘要 ────────────────────────────────────────────────────────────────
+echo
+echo "== 各 hook 統計（PASS／FAIL／KNOWN）"
+for s in "${ORDER[@]}"; do printf '  %-22s %3d／%d／%d\n' "$s" "${SP[$s]}" "${SF[$s]}" "${SK[$s]}"; done
+if [ "$NKNOWN" -gt 0 ]; then echo "== 已知不符（KNOWN，不算失敗；hook 與 guards.md 規則不符）"; printf '  - %s\n' "${KNOWNS[@]}"; fi
+echo "通過 $NPASS，失敗 $NFAIL，已知不符 $NKNOWN"
+if [ "$NFAIL" -gt 0 ]; then
+  echo "== 失敗摘要（$NFAIL 項）"; printf '  ✗ %s\n' "${FAILS[@]}"
+  echo "E2E FAIL $NFAIL/$((NPASS+NFAIL))"; exit 1
+fi
+echo "E2E PASS $NPASS"; exit 0

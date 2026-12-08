@@ -28,3 +28,7 @@ docs/coordination/done-audit.md
 docs/coordination/push-last.log
 .monitor_job_id
 .monitor_job_id
+
+# Python cache directories
+__pycache__/
+oh-my-moda/handoff/SA-206-swe-1197-merge-platform.md

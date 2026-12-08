@@ -1,7 +1,7 @@
 **Task ID:** RELEASE-PLAN-v{{VER}}
 **From:** 推進器（規則 1e，{{DATE}}）
 **To:** pm（wD:pW）
-**Background:** 上一條線已出 rc（{{LASTRC}}），功能凍結；之後合入 main 的新任務歸開放線 **v{{VER}}**。使用者：「版本有 rc 的時候，就可以規劃新版本了」。規則正本：/home/ubuntu/Workspace/oh-my-moda/AGENTS.md Git Worktree §6；計畫指令見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-procedure-pm.md。
+**Background:** 上一條線已切 rc（第一次切 rc 即凍結，不論 rc.1 成不成功；最新 rc tag：{{LASTRC}}），功能凍結；之後合入 main 的新任務歸開放線 **v{{VER}}**。使用者：「版本有 rc 的時候，就可以規劃新版本了」。規則正本：/home/ubuntu/Workspace/oh-my-moda/skill reference/release.md 原 Git Worktree §6；計畫指令見 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-procedure-pm.md。
 **Scope:** 決定 v{{VER}} 出什麼、不出什麼。**你在 Reply 區寫 `**規劃完成：**` 之前，release.sh 不會切 v{{VER}}-rc.1**（待正式線、hotfix 照常）。
 **Acceptance Criteria:** Reply 區有下列各欄；有改計畫就附 `PLAN OK` 那一行真實輸出；最後一行 `**規劃完成：** <日期>`。
 

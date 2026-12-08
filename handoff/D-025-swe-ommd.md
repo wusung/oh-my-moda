@@ -2,20 +2,26 @@
 **From:** ommd-watch (monitoring)
 **To:** swe-N
 **Assignee:** swe-N (the agent currently working on D-025-swe-ommd)
-**Background:** The ommd Edit tool was found to have a bug where it reports "Missing or invalid 'new_string' argument" when attempting to edit main.rs, as evidenced by ommd-watch.md records from SA-204-swe-ommd trial failure (see backlog D-025). This prevents ommd from performing edit operations on main.rs.
-**Scope:** Fix the ommd Edit tool logic to correctly handle the new_string argument when editing files, particularly main.rs, ensuring that the Edit tool works as expected without missing or invalid argument errors.
+**Background:** The ommd agent is writing handoff files to worktree-internal handoff/ directories (e.g., /home/ubuntu/Workspace/oh-my-moda-wt/D-025-swe-ommd/oh-my-moda/handoff/) instead of the repository root handoff/ directory, violating AGENTS.md §4.1 B.7 and the handoff mechanism which requires handoff files to be stored in the project root handoff/ directory. This is evidenced by ommd-watch.md records showing handoff files being placed in incorrect locations.
+**Scope:** Fix the ommd agent's handoff file placement logic to ensure all handoff files are written to the repository root handoff/ directory rather than worktree-internal directories.
 **Acceptance Criteria:** 
-- After fix, ommd agent can successfully execute Edit tool on main.rs with appropriate old_string and new_string arguments without reporting "Missing or invalid 'new_string' argument".
-- Verify by attempting to edit a test file in the worktree and confirming the edit succeeds.
+- All handoff files are written to /home/ubuntu/Workspace/oh-my-moda/handoff/ directory
+- No handoff files are written to worktree-internal handoff/ directories
+- Handoff mechanism functions correctly with files in the correct location
+- Compliance with AGENTS.md §4.1 B.7
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/D-025-swe-ommd/oh-my-moda
 **Steps:** 
-1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/tool/edit.rs to understand the Edit tool implementation.
-2. Identify where the new_string argument validation occurs and why it may be incorrectly flagged as missing or invalid.
-3. Implement fix: ensure that new_string is properly passed and validated, and that the Edit tool can handle empty strings if allowed.
-4. Test by attempting to edit a simple file (e.g., a temporary test file) with Edit tool and verify success.
-5. Bash: cd /home/ubuntu/Workspace/oh-my-moda-wt/D-025-swe-ommd/oh-my-moda && cargo check --workspace
-6. 若 cargo check 通過，則 git add 自己改的檔案並 commit，訊息以 `D-025-swe-ommd:` 開頭。
-7. 重複步驟 1-7，直到實作完成並符合驗收條件。
+1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/src/handoff_writer.rs to understand how ommd determines where to write handoff files
+2. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/src/file_path_resolver.rs to understand how ommd resolves file paths
+3. Identify why ommd is using worktree-relative paths instead of repository-root absolute paths for handoff files
+4. Fix the handoff file placement logic to always use the repository root handoff/ directory:
+   - Determine repository root location regardless of current worktree
+   - Construct absolute path to /home/ubuntu/Workspace/oh-my-moda/handoff/ for all handoff files
+   - Ensure directory exists before writing files
+5. Test by triggering ommd to generate handoff files and verifying they appear in the correct location
+6. Verify that the push mechanism (which commits handoff/ files every 5 minutes) now correctly detects and processes the handoff files
+7. Verify fix by checking that OMMD-WATCH no longer reports handoff file placement issues
+8. Report findings back to triage via herdr agent prompt
 **Notes:** 試跑：做到哪算哪；只改本 worktree、cargo check、commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform.
 
 ## Reply

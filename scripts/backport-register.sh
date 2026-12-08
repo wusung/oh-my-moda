@@ -12,15 +12,18 @@
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"
+PLAN_TEXT=$(git -C $ROOT show main:docs/releases/next.md 2>/dev/null)   # 計畫以 main 上已 commit 的版本為準（同 release.sh）
 g() { git -C $ROOT "$@"; }
 die() { echo "BACKPORT FAIL $*"; exit 1; }
-base_of() { # <X.Y.Z> → 基底 tag
+base_of() { # <X.Y.Z> → 基底 tag（凍結線沒有 rc 時＝切點 main commit）
   local v=$1 ser f r
   if is_hotfix "$v"; then ser=${v%.*}
     f=$(g tag -l "v$ser.*" | grep -oP '^v\K\d+\.\d+\.\d+$' | while read -r f; do vgt "$v" "$f" && echo "$f"; done | sort -V | tail -1)
     [ -n "$f" ] || return 1; echo "v$f"; return 0; fi
   g rev-parse -q --verify "refs/tags/v$v" >/dev/null && return 1   # 已是正式版
-  r=$(g tag -l "v$v-rc.*" | sort -V | tail -1); [ -n "$r" ] || return 1; echo "$r"; }
+  plan_field 放棄 | grep -oP '\d+\.\d+\.\d+' | grep -qxF "$v" && return 1   # 計畫放棄的線不再出 rc
+  r=$(g tag -l "v$v-rc.*" | sort -V | tail -1); [ -n "$r" ] && { echo "$r"; return 0; }
+  cut_main "$v"; }   # 凍結但 rc.1 尚未成功：基底＝切點紀錄的 main commit
 
 if [ "${1:-}" = --seal ]; then
   br=${2:-}; flags=-; [ "${3:-}" = --allow-sensitive ] && flags=allow-sensitive
@@ -45,7 +48,7 @@ if [[ $key =~ ^[A-Z]+-[0-9]+[a-z]?$ ]]; then
 elif [[ $key =~ ^[0-9a-f]{7,40}$ ]]; then
   c=$(main_merge "$key") || die "$key 不是 main 上的合併"; key=${c:0:12}
 else die "第一個參數須為 TaskID 或 main 上的合併 sha：${key:-（空）}"; fi
-bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線（開放線 rc.1 從 main 切，不需要 backport）"
+bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線（開放線尚未切分支，不需要 backport）"
 br=$key-backport-v$v; wt=$ROOT-wt/$br
 g rev-parse -q --verify "refs/heads/$br" >/dev/null && die "分支 $br 已存在（要重做請先由 lead 刪除該分支與 worktree）"
 g worktree add -b "$br" "$wt" "$bt" >/dev/null 2>&1 || die "無法從 $bt 建立 $br"

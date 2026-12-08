@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# 假 herdr（e2e 用）：只記錄呼叫到 $E_LOG/herdr.log，回空結果；不連任何真 herdr。
+log=${E_LOG:?fake herdr：E_LOG 未設定（只在 e2e 暫存目錄內使用）}
+printf '%s\n' "herdr $*" >> "$log/herdr.log"; echo '{"result":{}}'
