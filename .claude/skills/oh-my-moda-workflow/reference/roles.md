@@ -83,8 +83,8 @@
 - 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
   1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`；部署 release 分支加 `DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
-  2. 腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名）→ `DEPLOYMENTS.md` 條目並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
-  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
+  2. 腳本固定做：以 main 建臨時 worktree → 取執行檔：**優先用該 commit 的 GitHub Actions `release-bin` artifact**（使用者 2026-12-08：「部署改用 CI 執行檔」，降低本機編譯負載；只有推 `release/v*`、`hotfix/v*` 才建，來源驗證規則見 scripts.md `deploy-ommd.sh`），驗證任一項不過或沒有 artifact → 本機 `cargo install --locked --force`（log 寫原因）→ `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名、sha256、`source`）→ `DEPLOYMENTS.md` 條目（含「來源」）並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。手動重試 main（非 release 分支）沒有 CI artifact，一律本機建置。
+  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>（來源：CI run <id>｜本機 cargo install（<原因>）；sha256 <前 16 碼>）` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
   4. FAIL：舊版自動保留為 `~/.cargo/bin/<執行檔>.prev`；執行 `deploy-ommd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**；swe tab／worktree 已清理，由 lead 指派新 swe-N（附原 Task ID）。
   5. 查部署版本：`deploy-ommd.sh --status`；每日 Done 稽核第 ⑥ 項以此核對是否已實際部署。
   6. `handoff/DEPLOY-definition.md` 不再使用，以本節為準。

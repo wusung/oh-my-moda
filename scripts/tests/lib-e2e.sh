@@ -40,6 +40,7 @@ e2e_init() {
     cp "$SCRIPT_DIR/fake-bin/$f" "$E/bin/$f"; chmod +x "$E/bin/$f"
   done
   export PATH=$E/bin:$PATH
+  export DEPLOY_CI=0   # deploy-ommd.sh 一律走本機（假 cargo）；CI 執行檔路徑由 tests/deploy-ci-test.sh 測
   export GIT_CONFIG_NOSYSTEM=1
   SRC_REPO=$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null || echo "$SRC")
   NPASS=0; NFAIL=0; FAILS=(); OUT=""               # OUT＝最近一次被測指令的完整輸出（chk 失敗時印末 12 行）

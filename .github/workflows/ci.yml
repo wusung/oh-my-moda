@@ -85,6 +85,56 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
+  # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 驗證來源後優先採用，失敗退回本機 cargo install。
+  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑；與 build-test 並行，不在 ci-result.sh 的判定內。
+  # OMMD_VERSION＝分支版號＋下一個 rc 序號（GitHub 上 v<X.Y.Z>-rc.* tag 最大值＋1，同 release.sh next_rc）；
+  #   與 release.sh 實際的 rc 不符時 deploy-ommd.sh 驗 --version 不過，改本機建置。
+  # 全新 target 目錄（不沿用持久快取）；artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）是 deploy-ommd.sh 的驗證依據，改名要一起改
+  release-bin:
+    needs: runner-check
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
+    runs-on: [self-hosted, Linux, X64, mxl]
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # 要 v* tag 算 rc 序號
+      - name: version
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          [[ $REF_NAME =~ ^(release|hotfix)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
+          v=${BASH_REMATCH[2]}
+          n=$(git tag -l "v$v-rc.*" | sed -E 's/.*-rc\.//' | grep -E '^[0-9]+$' | sort -n | tail -1)
+          echo "OMMD_VERSION=$v-rc.$(( ${n:-0} + 1 ))" | tee -a "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
+      - name: toolchain
+        run: bash ../scripts/ci-rust-toolchain.sh
+      - name: cargo build --release
+        run: cargo build --release -p oh-my-moda-cli --bin ommd
+      - name: package
+        run: |
+          d=$RUNNER_TEMP/release-bin; rm -rf "$d"; mkdir -p "$d"
+          install -m 0755 "$CARGO_TARGET_DIR/release/ommd" "$d/ommd"
+          v=$("$d/ommd" --version)
+          [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || { echo "::error::--version 不符：$v"; exit 1; }
+          printf 'commit=%s\nrun=%s\nversion=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$OMMD_VERSION" > "$d/BUILDINFO"
+          (cd "$d" && sha256sum ommd BUILDINFO > SHA256SUMS && cat SHA256SUMS BUILDINFO)
+      - name: upload ommd-release
+        uses: actions/upload-artifact@v4
+        with:
+          name: ommd-release
+          path: ${{ runner.temp }}/release-bin/
+          retention-days: 7
+          if-no-files-found: error
+      - name: cleanup
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/target-release-bin" "$RUNNER_TEMP/release-bin"
+
   # 出版腳本 e2e（沙盒：假 repo／假 HOME／假 cargo、herdr、gh；不碰 runner 的真 HOME）。
   # 只在 scripts/、.github/workflows/、.claude/skills/ 有變動時跑（基準見 scripts/ci-diff-base.sh）；workflow_dispatch 一律跑
   scripts-e2e:
@@ -126,6 +176,9 @@ jobs:
       - name: ci-result.sh 離線測試
         if: steps.chg.outputs.run == 'true'
         run: bash scripts/tests/ci-result-test.sh 2>&1 | tee "$RUNNER_TEMP/ci-result-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: deploy-ommd.sh 執行檔來源測試
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: bash scripts/tests/deploy-ci-test.sh 2>&1 | tee "$RUNNER_TEMP/deploy-ci-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: push-remote.sh --branch 沙盒測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/push-remote-branch-test.sh 2>&1 | tee "$RUNNER_TEMP/push-remote-branch-test.log" | tail -40; exit "${PIPESTATUS[0]}"
@@ -170,7 +223,7 @@ jobs:
         run: |
           {
             echo "### scripts-e2e"
-            for f in ci-result-test push-remote-branch-test hooks-test smoke-test cargo-limit-test wt-cleanup-test release-e2e golive-e2e; do
+            for f in ci-result-test deploy-ci-test push-remote-branch-test hooks-test smoke-test cargo-limit-test wt-cleanup-test release-e2e golive-e2e; do
               echo "- $f：\`$(tail -1 "$RUNNER_TEMP/$f.log" 2>/dev/null | tr -d '`')\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"
