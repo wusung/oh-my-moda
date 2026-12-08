@@ -3,7 +3,11 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129
 **Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-swe-1129.md
 **cargo check --workspace:**
-error: could not find `Cargo.toml` in `/home/ubuntu/Workspace/oh-my-moda` or any parent directory
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+help: consider removing the dependency on `markdown`
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
 f6aafec SA-061: Update merge platform file after cargo check
 a779090 SA-061: Update merge platform file after cargo check
