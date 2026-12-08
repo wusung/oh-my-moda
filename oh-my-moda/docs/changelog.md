@@ -1,13 +1,39 @@
+## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- D-005: Fixed agentic loop iteration limit, now exits gracefully with progress summary when limit reached.
+- D-023: Fixed interactive tool output readability, removed contradictory permission messages and added TTY-based rendering with spinner delay.
+- SA-011: Implemented --settings and --setting-sources command line arguments for config layers.
+- SA-049: Added --replay-user-messages flag to prevent conflict with stdin input.
+- SA-053: Improved teleport feature, fixed positional arguments and stdin handling.
+- SA-063: Implemented full plugin command lifecycle (install, update, remove, list, etc.).
+- SA-153: Aligned non-interactive permission model with Claude Code, ensuring deny rules take effect under auto-approve and fixing settings parsing.
+- SA-202: Aligned agent loop with Claude Code, added missing tool registrations and adjusted base system prompt.
+- SA-203: Completed plan mode semantics, added EnterPlanMode/ExitPlanMode built-in tools and plan file persistence.
+- SA-204: Disabled built-in tools by default (only bash available), added --tools flag to enable others, matching Claude Code behavior.
+
+## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0730，部署 d4d0cc5）
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
+- D-023: 修正互動工具調用渲染，啟用 render_tool_events 基於 TTY 狀態並添加 spinner 延遲防止閃爍
+- SA-011: 實作 --settings 和 --setting-sources 命令行參數，支持配置檔案載入
+- SA-016: 恢復合併時意外刪除的 551 行程式碼（工具呈現、權限通知等內容）
+- SA-039: 修正 forward-subagent 子命令，確實執行 subagent 並轉送其輸出
+- SA-049: 實作 --replay-user-messages 旗標，防止與 stdin 讀取互搶輸入
+- SA-061: 實作 --fork-session 旗標，支援 --resume/--continue 並使 atomic_write 公開
+- SA-062: 實作背景會話管理子命令，修正 teleport_mode 文件並解決合併衝突
+- SA-063: 實作 plugin command 子命令及其 subcommands
+- SA-153: 添加 permission gate 拒絕優先級檢查
+- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統促pt listing
+- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
+
 ## 2026-12-06 BATCH-20261206-0451（部署 5528477）
 - SA-204: 內建工具預設停用（僅 bash 可用），新增 --tools 旗標以啟用其他內建工具，與 Claude Code 語意一致。
 ## 2026-12-05 BATCH-20261205-2316（未部署：INTEGRATE FAIL，main 合入衝突，交 lead 處理）
 - SA-184: ommd 設定環境變數改為 `OMMD_*` 前綴（`OMD_*`／`ANTHROPIC_*` 後備仍可用並一次性警告）；本批次已合入 develop 但**未部署**——main 合入 develop 快照時 `docs/changelog.md`、`oh-my-moda/docs/requirements/backlog.md` 衝突，待 lead 派工修正後重跑整合。部署前使用者無法使用新變數。
 
-## 2026-12-05 BATCH-20261205-2238（無新部署：INTEGRATE SKIP，develop 無新程式碼）
+## 2026-12-05 BATCH-20261205-2238（無新部洲：INTEGRATE SKIP，develop 無新程式碼）
 - BOOT-4: 無使用者可見變化（no-op 四驗；已於 BATCH-20261205-2156 出貨）。
 - SA-184: 未通過驗收（`sa184_ommd_naming` 別名解析測試失敗），未合入、未部署；修正後再議。
 
-## 2026-12-05 BATCH-20261205-2233（無新部署：INTEGRATE SKIP，develop 無新程式碼）
+## 2026-12-05 BATCH-20261205-2233（無新部洲：INTEGRATE SKIP，develop 無新程式碼）
 - BOOT-4: 無使用者可見變化（重複合併單 no-op 三驗；已於 BATCH-20261205-2156 出貨，BATCH-20261205-2223 複驗）。
 
 ## 2026-12-05 BATCH-20261205-2223（部署 8a95f74）
@@ -15,7 +41,7 @@
 - BOOT-4: 無使用者可見變化（已於 BATCH-20261205-2156 出貨；本輪為 no-op 重驗）。
 
 ## 2026-12-05 BATCH-20261205-2156（部署 b698873）
-- SA-174：新增 `fallbackModel` 備援模型鏈——模型請求遇 HTTP 5xx 時依序切換備援模型（去重、上限 3 個、`default` 展開為當前 model.name、managed settings 整體取代 file 層、鏈上條目同樣受 availableModels／deniedModels 政策過濾）；同一輪（turn）內黏著、下一輪回主模型；切換通知走 stderr 單行（`notice: model-fallback from=<a> to=<b> reason=http_<status>`），不污染 stdout；鏈全滅時錯誤訊息列出各模型與狀態碼。僅 5xx 觸發，401／403／429／連線失敗不觸發。可用 `--fallback-model a,b,c`（僅本次 session）或 settings `fallbackModel` 設定。
+- SA-174：新增 `fallbackModel` 備援模型鏈——模型請求遇 HTTP 5xx 時依序切換備援模型（去重、上限 3 個、`default` 展開為當前 model.name、managed services 整體取代 file 層、鏈上條目同樣受 availableModels／deniedModels 政策過濾）；同一輪（turn）內黏著、下一輪回主模型；切換通知走 stderr 單行（`notice: model-fallback from=<a> to=<b> reason=http_<status>`），不污染 stdout；鏈全滅時錯誤訊息列出各模型與狀態碼。僅 5xx 觸發，401／403／429／連線失敗不觸發。可用 `--fallback-model a,b,c`（僅本次 session）或 settings `fallbackModel` 設定。
 - BOOT-4：ommd 自舉驗證——已部署的 ommd 自行執行一張 swe 交接單（移除 fs.rs 未使用 import，commit `4d25ed6`），產出可合入的 commit；無使用者可見變化。
 
 ## 2026-12-05 BATCH-20261205-2123（部署 037e1d4）
@@ -27,6 +53,6 @@
 
 - SA-046: `ommd` agent 結束時自動將當輪對話中的關鍵決策（`"summary": "..."` 欄位）寫入 project memory（`memory/<slug>.md`，frontmatter `type: project`）並更新 `MEMORY.md` 索引；同名記憶更新而不重複；無 summary 時不寫入；失敗不影響 agent run；可用 `OMD_MEMORY_DIR` 覆寫目標目錄（測試用）。
 - SA-045: 新增 `--plugin-url <url>` 選項，從 HTTP(S) URL 下載 plugin .zip 並於本次 session 載入；下載一次後即走 SA-044 的 zip 載入路徑（skill bundle → SkillManager session registry，`/skill <name>` 可用）；僅接受 http/https、30 秒逾時、50 MiB 上限；無效 URL／非 2xx 狀態／非 zip 內容皆以 exit 1 與明確錯誤訊息結束；zip-slip 防護與暫存目錄清理由既有機制繼承。
-- SA-044: 新增 `--plugin-dir <path>` 選項，支援從目錄或 .zip 載入 plugin（skill bundle：目錄內含 `SKILL.md`）；載入的 plugin 註冊至 session registry 並可立即透過 `/skill <name>` 使用；無效路徑以 exit 1 與明確錯誤訊息結束；zip 解壓含 zip-slip 防護、解壓目錄隨 agent 生命週期自動清理。
+- SA-044: 新增 `--plugin-dir <path>` 選項，支援從目錄或 .zip 載入 plugin（skill bundle：目錄內含 `SKILL.md`）；載入的 plugin 註冊至 session registry 並可立即透過 `/skill <name>` 使用；無效路徑由 exit 1 與明確錯誤訊息結束；zip 解壓含 zip-slip 防護、解壓目錄隨 agent 生命週期自動清理。
 - SA-006: 新增 `ommd agent prompt` 指令，支援 `--label` 選項過濾 agent 名稱（模糊比對），並預設輸出 JSON 格式。
-- SA-006（重作）：依 REQ-006-subagents.md 實作 `--agent`／`--agents`（JSON 字串或檔案、單物件或陣列、同名覆蓋內建）、背景代理建立（UUID、isolation none/worktree/remote）、訊息傳遞與查詢（send_message／get_subagent）、生命週期管理（create/list/get/terminate，terminate 改為標記 Terminated）；註冊 create_subagent／list_subagents／get_subagent／terminate_subagent 四個工具於 Agent 初始化。取代 321c239 的錯誤實作（該 commit 的 `agent-prompt` 指令保留，不受影響）。
+- SA-006（重作）：依 REQ-006-subagents.md 實作 `--agent`／`--agents`（JSON 字串或檔案、單物件或陣列、同名覆蓋內建）、背景代理建立（UUID、isolation none/worktree/route）、訊息傳遞與查詢（send_message／get_subagent）、生命週期管理（create/list/get/terminate，terminate 改為標記 Terminated）；註冊 create_subagent／list_subagents／get_subagent／terminate_subagent 四個工具於 Agent 初始化。取代 321c239 的錯誤實作（該 commit 的 `agent-prompt` 指令保留，不受影響）。

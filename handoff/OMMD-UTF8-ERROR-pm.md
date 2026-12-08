@@ -1,0 +1,14 @@
+**Task ID:** OMMD-UTF8-ERROR
+**From:** coordinator
+**To:** pm (wD:pW)
+**Background:** 監控發現 ommd 遇到 UTF-8 編碼錯誤：Grep(SA-207) 返回 'stream did not contain valid UTF-8'。見 docs/bootstrap/ommd-watch.md 2026-12-07 11:41:28 條目。
+**Scope:** 請 PM 在 backlog 中登錄此缺陷，以便後續派工修正。
+**Acceptance Criteria:** backlog (oh-my-moda/oh-my-moda/docs/requirements/backlog.md) 新增一條記錄，Source=defect，Task ID=OMMD-UTF8-ERROR，描述包含上述監控發現的關鍵點，並由 PM 排序。
+**Steps:**
+1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md 確認無重複條目。
+2. 在適當位置（依優勢排序）新增一行：
+   | OMMD-UTF8-ERROR | defect | ommd 遇到 UTF-8 編碼錯誤：Grep(SA-207) 返回 'stream did not contain valid UTF-8' | PM | 2026-12-07 |
+3. 使用 Write tool 寫回該檔案。
+4. 使用 Git 提交（僅提交該檔案）並附上 commit 訊息含 Task ID。
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md
+**Notes:** 無需載入任何 skill；僅需執行 Read、Write、Git 操作。

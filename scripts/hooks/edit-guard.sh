@@ -6,9 +6,10 @@
 # 2 Edit 的 old_string 不在檔案中：提前擋下並附檔案中最接近的實際內容，要求先 Read 再逐字複製
 #   （模型常憑記憶寫 old_string：縮排不同、把換行寫成字面 \n）。
 # 1b changelog 只准 PM 在 changelog-* worktree 改（2026-12-06），改完 ff 合入 main。
+# 1c review 單 handoff/PR-<n>-review.md 只由 review tab（OMMD_AGENT_ROLE=review）寫、且限開工紀錄的 PR；review tab 不能寫其他檔案。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 tool=$(jq -r '.tool_name // empty' <<<"$in")
 case "$tool" in Edit|Write|MultiEdit) ;; *) exit 0 ;; esac
 ROOT=/home/ubuntu/Workspace/oh-my-moda
@@ -42,6 +43,24 @@ case "$p" in
     [ "$lbl" = pm ] || deny "已攔截：changelog 只能由 PM 修改（使用者 2026-12-06；AGENTS.md 產品原則與共通規則）。你的 tab 是「${lbl:-未知}」：不要改 changelog，需要記錄的使用者可見變化寫在批次報告或交接單，由 PM 統一寫入。" "changelog-not-pm"
     [[ "$p" =~ ^$ROOT-wt/changelog-[A-Za-z0-9._-]+/docs/changelog\.md$ ]] || deny "已攔截：changelog 要在從 main 開的 changelog worktree 改：git -C $ROOT worktree add -b changelog-<部署hash> $ROOT-wt/changelog-<部署hash> main，改 $ROOT-wt/changelog-<部署hash>/docs/changelog.md，commit 後 git -C $ROOT merge --ff-only changelog-<部署hash>，再移除 worktree 與分支；不跑批次／整合（使用者 2026-12-06：「開 WT 改完直接 merge. 不跑其他流程」）。程序見 $ROOT/handoff/RELEASE-NOTES-procedure-pm.md。" "changelog-path" ;;
 esac
+
+# 1d 出版計畫 docs/releases/next.md 只由 PM 改（release.sh 只讀 main 上已 commit 的版本；PM 一律用 scripts/release-plan.sh）；
+#    出版狀態 ~/.local/state/oh-my-moda/release/（hold、manifest、backport 登記）只由腳本寫
+case "$p" in
+  "$ROOT"/docs/releases/next.md|"$ROOT"-wt/*/docs/releases/next.md)
+    lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
+    [ "$lbl" = pm ] || deny "已攔截：出版計畫 docs/releases/next.md 只由 PM 以 scripts/release-plan.sh 修改（排除、納入、略過、Hotfix、放棄、版號）。你的 tab 是「${lbl:-未知}」：需要改計畫請寫交接單給 PM。" "plan-not-pm" ;;
+  "$HOME"/.local/state/oh-my-moda/release/*|/home/ubuntu/.local/state/oh-my-moda/release/*)
+    deny "已攔截：~/.local/state/oh-my-moda/release/ 是出版狀態（hold、合併清單 manifest、backport 登記），只由 release.sh／backport-register.sh 寫入；暫停出版由 coordinator 處理。" "release-state" ;;
+esac
+# 1c review 單 handoff/PR-<n>-review.md 只由 review tab（review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda）寫，且只能寫開工紀錄那個 PR 的；
+#    review tab 不能寫其他任何檔案（review 判定決定是否合入 main，其他角色寫入等於偽造判定）
+rvn=$(awk '{print $1}' "$ROOT/docs/coordination/.review-started" 2>/dev/null)
+if [ "${OMMD_AGENT_ROLE:-}" = review ]; then
+  [[ -n "$rvn" && "$p" == "$ROOT/handoff/PR-$rvn-review.md" ]] || deny "已攔截：review tab 只讀，唯一可寫的檔案是 $ROOT/handoff/PR-${rvn:-<n>}-review.md（判定寫在 Reply 區）。發現的問題寫進判定，不要改程式碼或其他檔案。" "review-readonly"
+elif [[ "$p" =~ /handoff/PR-[0-9]+-review\.md$ ]]; then
+  deny "已攔截：$p 是 review agent 的判定單，只有推進器開的 review tab 可以寫（其他角色寫入等於偽造判定）。要退回或放行請在 GitHub 操作或寫 PM 裁決單。" "review-file-not-review"
+fi
 
 # 2 Edit 的 old_string 必須逐字存在
 [ "$tool" = Edit ] && [ -f "$p" ] || exit 0

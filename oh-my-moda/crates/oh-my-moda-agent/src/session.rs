@@ -3,7 +3,6 @@ use crate::subagent::SubagentManager;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
-use oh_my_moda_config::settings::Settings;
 use clap;
 
 /// Represents a background session
@@ -27,6 +26,8 @@ pub struct BackgroundSession {
     pub created_at: std::time::SystemTime,
     /// Timestamp when session was last accessed
     pub last_accessed: std::time::SystemTime,
+    /// Whether the session is in teleport mode (used for --teleport flag)
+    pub teleport_mode: bool,
 }
 
 /// Status of a background session
@@ -71,6 +72,15 @@ impl SessionManager {
         }
     }
 
+    /// Get the most recent session (by last_accessed time) that is idle or active
+    pub fn get_most_recent_session(&self) -> Option<BackgroundSession> {
+        let sessions = self.sessions.lock().map_err(|_| "lock poisoned").ok()?;
+        sessions.values()
+            .filter(|s| matches!(s.status, SessionStatus::Idle | SessionStatus::Active))
+            .max_by_key(|s| s.last_accessed)
+            .cloned()
+    }
+
     /// Create a new background session
     pub fn create_session(&self,
                          name: Option<String>,
@@ -91,6 +101,7 @@ impl SessionManager {
             isolation: isolation.unwrap_or(IsolationMode::None),
             created_at: std::time::SystemTime::now(),
             last_accessed: std::time::SystemTime::now(),
+            teleport_mode: false,
         };
 
         let mut sessions = self.sessions.lock().map_err(|_| "lock poisoned")?;
@@ -300,43 +311,39 @@ mod tests {
 #[derive(Debug, clap::Subcommand)]
 pub enum SessionCommands {
     /// List all background sessions
-    List,
+    Agents,
     /// Attach to a background session
     Attach {
-        /// UUID of the session to attach to
+        /// UUID or name of the session to attach to
         id: String,
     },
     /// Get logs for a background session
     Logs {
-        /// UUID of the session
+        /// UUID or name of the session
         id: String,
     },
     /// Stop a background session
     Stop {
-        /// UUID of the session to stop
+        /// UUID or name of the session to stop
         id: String,
     },
-    /// Kill a background session (terminate it)
+    /// Kill a background session (alias for stop)
     Kill {
-        /// UUID of the session to kill
+        /// UUID or name of the session to kill
         id: String,
     },
     /// Remove a background session completely
     Rm {
-        /// UUID of the session to remove
+        /// UUID or name of the session to remove
         id: String,
     },
-    /// Respawn all stopped sessions
-    Respawn,
-    /// Respawn a specific stopped session
-    RespawnOne {
-        /// UUID of the session to respawn
-        id: String,
-    },
-    /// Create a new background session
-    Create {
-        /// Optional name for the session
+    /// Respawn a background session, or all with --all
+    Respawn {
+        /// UUID or name of the session to respawn; if omitted, respawn all stopped sessions
         #[clap(long)]
-        name: Option<String>,
+        id: Option<String>,
+        /// Respawn all stopped sessions
+        #[clap(long)]
+        all: bool,
     },
 }

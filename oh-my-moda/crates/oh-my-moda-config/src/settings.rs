@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -138,6 +139,20 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
+
+    /// Allowed tools list (from `--allowed-tools` CLI).
+    /// None means no allowlist restriction (all tools allowed unless denied).
+    /// Some(Vec) means only these tools are allowed (after applying denylist).
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_tools")]
+    pub allowed_tools: Option<Vec<String>>,
+
+    /// Disallowed tools list (from `--disallowed-tools` CLI).
+    /// None means no denylist restriction.
+    /// Some(Vec) means these tools are disallowed.
+    #[serde(default)]
+    #[serde(deserialize_with = "deserialize_tools")]
+    pub disallowed_tools: Option<Vec<String>>,
 }
 
 impl Default for Settings {
@@ -156,6 +171,8 @@ impl Default for Settings {
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
+                allowed_tools: None,
+                disallowed_tools: None,
         }
     }
 }
@@ -372,7 +389,7 @@ impl Default for HookCommand {
 }
 
 /// Permission mode for the agent.
-#[derive(Debug, Deserialize, Clone, Copy, Default)]
+#[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
 pub enum PermissionMode {
     /// Require approval for each tool invocation.
     #[default]
@@ -915,6 +932,8 @@ impl Settings {
             // per-層解析在 merge_and_validate 合併後填入
             fallback_model: None,
             tools: parse_tools_value(obj.get("tools")),
+            allowed_tools: None,
+            disallowed_tools: None,
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
@@ -1272,14 +1291,34 @@ fn merge_and_validate(
         enforce,
     };
     // Merge tools: managed overrides file, if both are None then None.
-    let tools = if let Some((_, _, m, _)) = managed {
+    let tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.tools.clone()
-    } else if let Some((_, _, f, _)) = file_layer {
+    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
         f.tools.clone()
     } else {
         None
     };
     settings.tools = tools;
+
+    // Merge allowed_tools: managed overrides file, if both are None then None.
+    let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
+        m.allowed_tools.clone()
+    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
+        f.allowed_tools.clone()
+    } else {
+        None
+    };
+    settings.allowed_tools = allowed_tools;
+
+    // Merge disallowed_tools: managed overrides file, if both are None then None.
+    let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
+        m.disallowed_tools.clone()
+    } else if let Some((_, _, f, _)) = file_layer.as_ref() {
+        f.disallowed_tools.clone()
+    } else {
+        None
+    };
+    settings.disallowed_tools = disallowed_tools;
 
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
@@ -1378,23 +1417,42 @@ fn is_user_claude_settings(path: &Path) -> bool {
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
+    // Custom settings file (from OMMD_SETTINGS_FILE) always has highest priority
     if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
         out.push(("custom".to_string(), PathBuf::from(file)));
     }
-    for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
-        out.push(("project".to_string(), PathBuf::from(f)));
-    }
-    for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
-        out.push(("project".to_string(), PathBuf::from(f)));
-    }
-    if let Some(home) = home_dir() {
-        for f in ["settings.json", "settings.yaml", "settings.yml"] {
-            out.push(("user".to_string(), home.join(".ommd").join(f)));
+    // Parse setting sources filter
+    let allowed_sources = if let Some(sources) = crate::env::lookup_env("OMMD_SETTING_SOURCES") {
+        sources
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect::<HashSet<String>>()
+    } else {
+        // Default: all sources allowed
+        HashSet::from(["user".to_string(), "project".to_string(), "local".to_string()])
+    };
+    // Project sources
+    if allowed_sources.contains(&"project".to_string()) {
+        for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
+            out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in ["settings.json", "settings.yaml", "settings.yml"] {
-            out.push(("user".to_string(), home.join(".claude").join(f)));
+        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+            out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
+    // User sources
+    if allowed_sources.contains(&"user".to_string()) {
+        if let Some(home) = home_dir() {
+            for f in ["settings.json", "settings.yaml", "settings.yml"] {
+                out.push(("user".to_string(), home.join(".ommd").join(f)));
+            }
+            for f in ["settings.json", "settings.yaml", "settings.yml"] {
+                out.push(("user".to_string(), home.join(".claude").join(f)));
+            }
+        }
+    }
+    // Local source (if needed) - we ignore for now as not implemented
     out
 }
 

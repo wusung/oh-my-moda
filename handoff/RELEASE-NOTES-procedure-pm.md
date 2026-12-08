@@ -13,7 +13,7 @@
 
 **Steps:**（推進器訊息會附「部署 <hash>」）
 1. 取得部署資訊：
-   - Bash：`jq -c . ~/.local/state/oh-my-moda/deployed.json`，取 hash、tasks、version。
+   - Bash：`jq -c . ~/.local/state/oh-my-moda/deployed.json`，取 hash、tasks、semver（版號，如 0.2.0；2026-12-06 起由 deploy-ommd.sh 依 semver 計算並打 `v<semver>` tag）。
    - Bash：`git -C /home/ubuntu/Workspace/oh-my-moda tag --points-at <hash> | grep ^deploy-`，取實際 tag 名稱。
 2. Read 最新的批次報告：`ls -t /home/ubuntu/Workspace/oh-my-moda/docs/batches/ | head -1`。
    - 取各 PASS 任務的「使用者看得到的變化」。
@@ -21,7 +21,11 @@
 3. 開 worktree：Bash `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b changelog-<hash> /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> main`，貼輸出。
    寫入 changelog：Read `/home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash>/docs/changelog.md` 前 10 行，用 Edit 在最上方插入一節。格式：
    ```
-   ## <YYYY-MM-DD> BATCH-<id>（部署 <hash>）
+   ## v<semver>（<YYYY-MM-DD>，BATCH-<id>，部署 <hash>）
+   ```
+   （semver 為空＝舊流程部署，標題沿用 `## <YYYY-MM-DD> BATCH-<id>（部署 <hash>）`）
+   （2026-12-07 起：部署的是候選版，semver 形如 `0.1.4-rc.1`，標題照寫 `## v0.1.4-rc.1（…）`；出版報告在 `/home/ubuntu/Workspace/oh-my-moda/docs/releases/v<semver>.md`，任務清單以它為準。qa 通過打正式版 `v0.1.4` 時不另寫一節。）
+   ```
    - <TaskID>: <使用者看得到的變化，一句話>
    ```
    - 每個任務一行。
@@ -34,7 +38,7 @@
    - 貼 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline`。
 5. 送 coordinator 版本更新（AGENTS.md §4.1 B.8 ③）：
    ```
-   herdr agent prompt wD:p12 "【版本更新】ommd 部署 <hash>（tag <deploy-tag>），任務 <…>。changelog：<貼上步驟 3 寫入的本節全文>。使用方式教學：/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；退回上一版：bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh --rollback"
+   herdr agent prompt wD:p12 "【版本更新】ommd v<semver>（部署 <hash>，tag v<semver>、<deploy-tag>），任務 <…>。changelog：<貼上步驟 3 寫入的本節全文>。使用方式教學：/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；退回上一版：bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh --rollback"
    ```
    貼回傳 JSON。
 
