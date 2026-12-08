@@ -169,6 +169,14 @@ echo "== 7 DEPLOY_LINE 並行槽走 CI，不碰主執行檔"
 good; cp "$P" "$T/prim"; DEPLOY_LINE=0.2.0 SEMVER_SET=$VER dep ZT-1
 ok "7 並行槽 bin＝artifact、主執行檔不變"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：CI run 9001" && cmp -s "$2" "$3" && cmp -s "$4" "$5"' _ "$OUT" "$ST/lines/v0.2.0/bin/ommd" "$FX/art_9001/ommd" "$P" "$T/prim"
 
+echo "== 7b 驗證後、安裝前被換檔 → 安裝前再驗 sha256 擋下（DEPLOY FAIL，主執行檔不變、無暫存檔）"
+good; cp "$P" "$T/before-swap"; mkelf "$T/evil" "oh-my-moda-cli $VER"; printf 'x' >> "$T/evil"
+DEPLOY_CI_TEST_SWAP=$T/evil SEMVER_SET=$VER dep ZT-1
+ok "7b exit 1、DEPLOY FAIL 安裝 CI 執行檔失敗"  bash -c '[ "$1" = 1 ] && tail -1 <<<"$2" | grep -q "^DEPLOY FAIL 安裝 CI 執行檔失敗"' _ "$RC" "$OUT"
+ok "7b 主執行檔未被換成被竄改的檔"  bash -c 'cmp -s "$1" "$2" && ! cmp -s "$1" "$3"' _ "$P" "$T/before-swap" "$T/evil"
+ok "7b 沒有遺留 .ommd.new.*"  bash -c '[ -z "$(find "$1" -maxdepth 1 -name ".ommd.new.*")" ]' _ "$HOME/.cargo/bin"
+dep --rollback >/dev/null; cp "$T/before-swap" "$P"
+
 echo "== 8 DEPLOY_CI=0 → 不呼叫 gh"
 good; : > "$FX/gh.log"; DEPLOY_CI=0 SEMVER_SET=$VER dep ZT-1
 ok "8 來源＝本機（DEPLOY_CI=0）且 gh 沒被呼叫"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：本機 cargo install（DEPLOY_CI=0）" && [ ! -s "$2" ]' _ "$OUT" "$FX/gh.log"

@@ -13,7 +13,7 @@
 #       40 位 commit、workflow path＝.github/workflows/ci.yml、release-bin job conclusion=success；artifact 未過期且恰好一個；
 #       內容只有 ommd／BUILDINFO／SHA256SUMS 三個一般檔；sha256 與 SHA256SUMS 相符；BUILDINFO 的 commit／run／version 相符；
 #       ELF 64 位元 x86-64；`ommd --version` 完全等於「<package> <SEMVER_SET 或 crate 版本>」。
-#       release-bin 還在跑就等（DEPLOY_CI_WAIT 秒，預設 1200；每 DEPLOY_CI_POLL 秒查，預設 30）。gh 只做唯讀查詢與 run download。
+#       release-bin 還在跑就等（DEPLOY_CI_WAIT 秒，預設 600；每 DEPLOY_CI_POLL 秒查，預設 30）。gh 只做唯讀查詢與 run download。
 #   (b) 任一項不成立 → 本機 cargo install（原流程）；DEPLOY_CI=0＝只用本機。
 # 結果：最後一行為 "DEPLOY PASS <hash>（來源：CI run <id>｜本機 cargo install（<原因>）；sha256 <前 16 碼>）" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
 set -uo pipefail
@@ -72,7 +72,7 @@ want="$pkg ${semver:-$pver}"
 
 # ── 執行檔來源 (a)：CI artifact（驗證規則見檔頭）──
 CI_REPO_FULL=wusung/oh-my-moda; CI_WF=.github/workflows/ci.yml; CI_JOB=release-bin; CI_ART=ommd-release
-DEPLOY_CI_WAIT=${DEPLOY_CI_WAIT:-1200}; DEPLOY_CI_POLL=${DEPLOY_CI_POLL:-30}
+DEPLOY_CI_WAIT=${DEPLOY_CI_WAIT:-600}; DEPLOY_CI_POLL=${DEPLOY_CI_POLL:-30}
 cigh() { timeout 300 gh "$@" 2>/dev/null </dev/null; }
 sum_of() { awk -v f="$2" '$2==f && $1 ~ /^[0-9a-f]{64}$/ {print $1}' "$1"; }
 # ci_fetch：成功 → CIDIR／CIRUN／CISHA（已驗證的 $CIDIR/ommd）；失敗 → 1，CIWHY＝原因（只含本腳本的文字與數字 id，不含 GitHub 自由文字）
@@ -137,6 +137,8 @@ else rm -rf "$CIDIR"; CIDIR=""; SRCNOTE="本機 cargo install（$CIWHY）"; echo
 BIN=$NEWBIN
 if [ -n "$CIDIR" ]; then
   echo "== 安裝 CI 執行檔 → $BIN"
+  # 測試掛點（tests/deploy-ci-test.sh）：DEPLOY_CI_TEST_SWAP=<檔> 在驗證後、安裝前覆蓋已驗證的檔，模擬中途被換；預設未設定、無作用（只複製、不執行）
+  [ -n "${DEPLOY_CI_TEST_SWAP:-}" ] && cp "$DEPLOY_CI_TEST_SWAP" "$CIDIR/ommd"
   # 原子替換：同目錄暫存檔 → 0755 → 再驗 sha256 → mv
   mkdir -p "${BIN%/*}" && tmpb=$(mktemp "${BIN%/*}/.$name.new.XXXXXX") && cp "$CIDIR/ommd" "$tmpb" && chmod 0755 "$tmpb" \
     && [ "$(sha256sum "$tmpb" | cut -d' ' -f1)" = "$CISHA" ] && mv -f "$tmpb" "$BIN" \
