@@ -22,7 +22,7 @@ impl Tool for GrepTool {
     }
 
     fn description(&self) -> &'static str {
-        "Search for content matching a regular expression in files."
+        "Search for content matching a regular expression in files. Prefer over bash grep for content searching."
     }
 
     fn input_schema(&self) -> Value {

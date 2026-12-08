@@ -5,9 +5,9 @@
 #      交接單可能在 worktree 內，接收方 cwd 不同，相對路徑必定找錯地方。
 set -u
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0
+[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
-[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* ]] || exit 0
+[[ "$cmd" == *"herdr agent prompt"* || "$cmd" == *"herdr tab close"* || "$cmd" == *"herdr tab create"* || "$cmd" == *"herdr pane "* || "$cmd" == *"herdr agent start"* ]] || exit 0
 
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1 | ${cmd:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
@@ -15,19 +15,45 @@ deny() {
   exit 0
 }
 
+# -1. 開 swe tab：label 必須是 swe-<數字>（lead 用 next_n 取號；swe-ommd 例外），且 swe 數未達上限 CAP（使用者 2026-12-08：上限 3、非數字命名也算）。
+if [[ "$cmd" == *"herdr tab create"* ]]; then
+  for lb in $(grep -oP -- "herdr tab create[^;&|]*--label[ =]+[\"']?\K[^\s\"';&|]+" <<<"$cmd"); do
+    [[ "$lb" == swe-* ]] || continue; [ "$lb" = swe-ommd ] && continue
+    [[ "$lb" =~ ^swe-[0-9]+$ ]] || deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$lb 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
+    . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
+    n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（AGENTS.md），排隊等現有 swe 交合併單後由推進器關 tab 再開。"
+  done
+  exit 0
+fi
+
+# 0. swe-ommd 的第一個 pane 只能跑 ommd（使用者 2026-12-06：「swe-ommd 還是要用 ommd 跑」；2026-12-07：「左邊固定要開 ommd 相關的操作」）。
+#    起因 2026-12-07 06:30 監控 pane 因 ommd 回 HTTP 400，對左邊 pane 送 Ctrl+C 後輸入 moda 繞過。
+#    擋：對該 pane 以 pane run／send-text 送出 moda／claude，或 agent start 到該 pane。ommd 出錯 → 回報 triage，不換 agent。
+if [[ "$cmd" == *"herdr pane run"* || "$cmd" == *"herdr pane send-text"* || "$cmd" == *"herdr agent start"* ]]; then
+  ot=$(command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r '.result.tabs[]|select(.label=="swe-ommd")|.tab_id')
+  op=$( [ -n "$ot" ] && command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$ot" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')
+  if [ -n "$op" ] && [ "$op" != null ] && grep -qF -- "$op" <<<"$cmd"; then
+    seg=$(grep -oP -- "herdr (pane (run|send-text)|agent start)[^;&|]*" <<<"$cmd" | grep -F -- "$op")
+    if grep -qP '\bagent start\b' <<<"$seg" || grep -qP "(^|[\s\"'])(moda|claude|codex)([\s\"']|$)" <<<"${seg#*$op}"; then
+      deny ommd-pane "已攔截：swe-ommd 的第一個 pane（$op）只能跑 ommd（使用者：「swe-ommd 還是要用 ommd 跑。那個 tab 為的是驗證 ommd 的結果」「左邊固定要開 ommd 相關的操作」）。ommd 出錯請記錄並回報 triage；要重啟 ommd 用 bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-ensure.sh 或 swe-ommd-reload.sh。要用 moda 的任務另開 swe-N。"
+    fi
+  fi
+  exit 0
+fi
+
 # 3. 關閉未完工的 swe tab：agent 狀態 done ≠ 任務完工。以推進器同一套事實核對（lib-roles.sh swe_facts）判斷，
-#    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 develop。
+#    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 main。
 #    舊版以「交接單內容提到 worktree 名稱」判斷，交接單幾乎都寫到 develop，把共用 develop worktree 誤判為 swe 持有（swe-1067、swe-1075 誤擋）。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
 while read -r tab; do
   [ -n "$tab" ] || continue
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
-  [[ "$lbl" =~ ^swe-([0-9]+|ommd)$ ]] || continue
+  [[ "$lbl" =~ ^swe-.+$ ]] || continue
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
   case "$st" in
     done) ;;
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
-    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 develop。請用 herdr agent prompt 催它完成這一步再關。" ;;
+    *) deny tabclose "已攔截：$tab（$lbl，$id）事實核對尚未完工（階段 $st）：$fact agent 狀態 done 只代表閒置。swe 完工＝已 commit 並交合併單 handoff/<TaskID>-merge-platform.md，或已合入 main。請用 herdr agent prompt 催它完成這一步再關。" ;;
   esac
 done < <(grep -oP 'herdr tab close\s+\K[^\s;&|]+' <<<"$cmd" | tr -d "\"'")
 

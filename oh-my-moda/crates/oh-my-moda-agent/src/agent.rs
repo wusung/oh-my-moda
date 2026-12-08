@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -54,6 +54,70 @@ pub struct Agent {
     pub render_tool_events: bool,
 }
 
+/// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
+fn get_ommd_default_tools(
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    vec![
+        // Non-overlapping built-in tools (always available in ommd default)
+        Arc::new(CreateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
+        Arc::new(GetSubagentTool::new(subagent_manager.clone())),
+        Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(AgentTool::with_settings(Arc::clone(&settings))),
+        Arc::new(MemoryTool::from_env()),
+        Arc::new(McpTool::new(Arc::clone(&settings))),
+        // Bash tool (core)
+        Arc::new(BashTool::new()),
+        // File system tools
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(FsTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(WebFetchTool::new()),
+    ]
+}
+
+/// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
+fn get_tools_by_names(
+    tool_names: &[String],
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    let mut tools = Vec::new();
+
+    for name in tool_names {
+        let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
+            "bash" => Some(Arc::new(BashTool::new())),
+            "read" => Some(Arc::new(ReadTool::new())),
+            "write" => Some(Arc::new(WriteTool::new())),
+            "edit" => Some(Arc::new(EditTool::new())),
+            "fs" => Some(Arc::new(FsTool::new())),
+            "glob" => Some(Arc::new(GlobTool::new())),
+            "grep" => Some(Arc::new(GrepTool::new())),
+            "webfetch" => Some(Arc::new(WebFetchTool::new())),
+            "memory" => Some(Arc::new(MemoryTool::from_env())),
+            "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
+            "agent" => Some(Arc::new(AgentTool::with_settings(Arc::clone(&settings)))),
+            "create_subagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
+            "get_subagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
+            "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
+            "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
+            "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            _ => None,
+        };
+
+        if let Some(tool) = tool {
+            tools.push(tool);
+        }
+    }
+
+    tools
+}
+
 impl Agent {
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
@@ -80,19 +144,54 @@ impl Agent {
             render_tool_events: false,
         };
         agent.register_builtin_agent_types();
-        // Register background-subagent management tools (REQ-006).
-        agent.register_tool(CreateSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
-        agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
-        // Register Agent tool for launching new agents
-        agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
-        // Register basic tools
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
+
+        // Determine which tools to register based on configuration
+        let tools_to_register = match &agent.settings.tools {
+            Some(tools) => {
+                // Specific tools requested via settings or --tools flag
+                if tools.is_empty() {
+                    // Empty list means no tools
+                    Vec::new()
+                } else if tools.len() == 1 && tools[0].eq_ignore_ascii_case("default") {
+                    // "default" means use ommd's full tool set (all built-in tools)
+                    get_tools_by_names(
+                        &vec![
+                            "bash".to_string(),
+                            "read".to_string(),
+                            "write".to_string(),
+                            "edit".to_string(),
+                            "fs".to_string(),
+                            "glob".to_string(),
+                            "grep".to_string(),
+                            "webfetch".to_string(),
+                            "memory".to_string(),
+                            "mcp".to_string(),
+                            "agent".to_string(),
+                            "create_subagent".to_string(),
+                            "get_subagent".to_string(),
+                            "list_subagents".to_string(),
+                            "terminate_subagent".to_string(),
+                            "sendmessage".to_string(),
+                        ],
+                        shared_manager.clone(),
+                        agent.settings.clone(),
+                    )
+                } else {
+                    // Specific tool names requested
+                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                }
+            }
+            None => {
+                // No specific tools configured, use ommd's built-in default
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+            }
+        };
+
+        // Register the determined tools
+        for tool in tools_to_register {
+            agent.tools.insert(tool.name().to_string(), tool.clone());
+        }
+
         agent.load_claude_md();
         agent
     }
@@ -162,30 +261,37 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually run the subagent and forward its output
+        // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
-            // Create a new agent instance to run the subagent
+            // Drain and process the messages for this subagent to get the prompt
+            let messages = self.subagent_manager.drain_messages(&subagent_id);
+            if messages.is_empty() {
+                return Err(Error::msg("No messages queued for subagent"));
+            }
+            // We expect exactly one message (the prompt we just queued)
+            let queued_prompt = &messages[0];
+
+            // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().clone();
             let model = self.model.clone();
-            let mut agent = Agent::new(model, Arc::new(settings));
-            agent.set_default_agent_type(Some(subagent_type.to_string()));
+            let mut exec_agent = Agent::new(model, Arc::new(settings));
+            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
 
-            // Run the agent to get the output
-            let agent_output = agent.run(prompt.to_string(), None).await?;
+            // Execute the prompt to get the subagent's output
+            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
-            // Forward the output based on forward_target
+            // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
-                        // For stdout, use forward_text to get the formatting
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                        // For stdout, we just print it (it will go to stdout)
+                        println!("{}", agent_output);
                     }
                     ForwardTarget::File(path) => {
-                        // For file, write the raw output directly (overwrite, not append)
+                        // For file, write the output to the file
                         use std::fs::OpenOptions;
                         use std::io::Write;
                         let mut file = OpenOptions::new()
@@ -196,7 +302,7 @@ impl Agent {
                         file.write_all(agent_output.as_bytes())?;
                     }
                     ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, use forward_text
+                        // For subagent, forward the text to the target subagent
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
                     }
@@ -204,7 +310,7 @@ impl Agent {
                 }
             }
 
-            // Return the actual agent output as JSON instead of the queued result
+            // Return the actual agent output as JSON
             return Ok(serde_json::json!({
                 "output": agent_output,
                 "subagent_id": subagent_id,
@@ -281,15 +387,14 @@ impl Agent {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
-            self.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
 
         // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
-// Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
-// creation) → append (explicit `--append-system-prompt` semantics).
+        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
+        // creation) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         if let Some(block) = agent_type_block {
             system_parts.push(block);
@@ -301,7 +406,65 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            None
+            // Generate base system prompt based on actual registered tools
+            let mut has_read = false;
+            let mut has_edit = false;
+            let mut has_write = false;
+            let mut has_glob = false;
+            let mut has_grep = false;
+            let mut has_webfetch = false;
+
+            for tool in self.tools.values() {
+                match tool.name() {
+                    "read" => has_read = true,
+                    "edit" => has_edit = true,
+                    "write" => has_write = true,
+                    "glob" => has_glob = true,
+                    "grep" => has_grep = true,
+                    "webfetch" => has_webfetch = true,
+                    _ => {}
+                }
+            }
+
+            // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
+            let is_default_mode = !(has_read && has_edit && has_write && has_glob && has_grep && has_webfetch);
+
+            let mut prompt_parts = Vec::new();
+
+            // Tool selection rules
+            if is_default_mode {
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- Prefer using bash for operations; only consider specialized tools when explicitly needed for file operations.".to_string());
+                prompt_parts.push("- Use bash for building, testing, git operations, and package management.".to_string());
+            } else {
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- For file reading, prefer Read tool over bash cat.".to_string());
+                prompt_parts.push("- For file content searches, prefer Grep tool over bash grep/find.".to_string());
+                prompt_parts.push("- For filename searches, prefer Glob tool over bash find/ls.".to_string());
+                prompt_parts.push("- For file modifications, prefer Edit tool over bash sed/awk.".to_string());
+                prompt_parts.push("- For file writing, prefer Write tool over bash redirection.".to_string());
+                prompt_parts.push("- For web fetching, prefer WebFetch tool over bash curl/wget.".to_string());
+                prompt_parts.push("- Use bash only for operations without equivalent specialized tools: building, testing, git, package management.".to_string());
+                prompt_parts.push("- Do not use bash tools (cat, sed, grep, find) to replace available specialized tools.".to_string());
+            }
+
+            // Workflow guidance
+            prompt_parts.push("\nWorkflow:".to_string());
+            prompt_parts.push("1. Explore: First understand the problem and examine relevant files.".to_string());
+            prompt_parts.push("2. Plan: Formulate a clear approach before making changes.".to_string());
+            prompt_parts.push("3. Act: Make small, focused changes.".to_string());
+            prompt_parts.push("4. Verify: Immediately validate changes with tests or checks.".to_string());
+            prompt_parts.push("5. Report: Provide concise evidence of completion.".to_string());
+
+            // Reporting guidelines
+            prompt_parts.push("\nReporting guidelines:".to_string());
+            prompt_parts.push("- Provide concise, step-by-step results; avoid dumping full file contents.".to_string());
+            prompt_parts.push("- Before claiming completion, provide verifiable evidence of what was done and the outputs.".to_string());
+            prompt_parts.push("- Report failures honestly with actual error outputs; do not fabricate success.".to_string());
+
+            Some(prompt_parts.join("\n"))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -362,6 +525,9 @@ impl Agent {
                         budget_label
                     );
                 }
+                // Also output the actual tools list for debugging
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
@@ -527,7 +693,7 @@ mod tests {
         ) -> Result<Generation, anyhow::Error> {
             self.prompts.lock().unwrap().push(prompt.to_string());
             Ok(Generation {
-        usage: None,
+                usage: None,
                 text: "OK".to_string(),
                 tool_calls: Vec::new(),
             })
@@ -585,25 +751,20 @@ mod tests {
         assert!(result.is_ok());
 
         let captured = prompts.lock().unwrap();
-        // Expect two messages: system (with available tools) and user
-        assert_eq!(captured.len(), 2);
+// Expect one captured prompt (which is a JSON array of two messages: system and user)
+        assert_eq!(captured.len(), 1);
         let payload: serde_json::Value =
             serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
         let msgs = payload.as_array().expect("messages must be an array");
         // First message should be system prompt containing available tools info
         assert_eq!(msgs[0]["role"], "system");
         let sys_content = msgs[0]["content"].as_str().unwrap();
-        assert!(sys_content.contains("Available tools:"));
+        assert!(sys_content.contains("available tools"));
         // Second message should be user input
-        let user_payload: serde_json::Value =
-            serde_json::from_str(&captured[1]).expect("prompt must be valid JSON");
-        let user_msgs = user_payload.as_array().expect("messages must be an array");
-        assert_eq!(user_msgs[0]["role"], "user");
-        assert_eq!(user_msgs[0]["content"], "Hello");
+        assert_eq!(msgs[1]["role"], "user");
+        assert_eq!(msgs[1]["content"], "Hello");
         // Ensure no additional system messages beyond the first one
-        let mut all_msgs = msgs.clone();
-        all_msgs.extend(user_msgs.clone());
-        let system_count = all_msgs.iter().filter(|m| m["role"] == "system").count();
+        let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
         assert_eq!(system_count, 1);
     }
 }

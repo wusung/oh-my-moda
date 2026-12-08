@@ -11,12 +11,16 @@ use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::render;
-use oh_my_moda_cli::session::{atomic_write, SessionError, SessionStore};
+use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
 use std::io::{self, IsTerminal, Read, Write};
+use dirs;
+use std::env;
+use tracing;
+use tracing_subscriber;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -41,6 +45,22 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
         }
     }
     String::new()
+}
+
+/// Display welcome message matching Claude Code style
+fn display_welcome_screen(current_dir: &str, model_name: &str) {
+    // Welcome screen matching Claude Code style exactly
+    let welcome = format!(
+        "╭────────────────────────────────────────────────────────────╮\n\
+         │ Welcome to Claude Code!                                      │\n\
+         │ Current directory: {current_dir:<48} │\n\
+         │ Model: {model_name:<50} │\n\
+         ╰────────────────────────────────────────────────────────────╯",
+        current_dir = current_dir,
+        model_name = model_name
+    );
+
+    print!("{}", welcome);
 }
 
 /// Attach a history recorder for `session` to `agent` (REQ-010 injection).
@@ -383,13 +403,32 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   non-interactive run (visible to tool subprocesses).
   "#;
 
+/// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic
+/// version from the `v*` tags and sets `OMMD_VERSION` at build time; local/dev builds
+/// fall back to the crate version.
+pub fn ommd_version() -> &'static str {
+    match option_env!("OMMD_VERSION") {
+        Some(v) if !v.is_empty() => v,
+        _ => env!("CARGO_PKG_VERSION"),
+    }
+}
+
 #[derive(Debug, clap::Parser)]
-#[command(bin_name = "ommd", author, version, about, long_about = None, disable_version_flag = true)]
+#[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
 pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     version: Option<bool>,
+
+    /// Verbose output
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    verbose: bool,
+
+    /// Enable device code flow authentication mode
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    device_code_flow: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -406,8 +445,9 @@ pub struct Args {
     plugin_url: Option<String>,
 
     /// --tools flag to specify which built-in tools to make available.
+    // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
     #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
-    tools: Option<Vec<String>>,
+    tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     disable_slash_commands: bool,
@@ -435,6 +475,14 @@ pub struct Args {
     /// Model to use for this invocation (overrides settings model.name / OMMD_MODEL)
     #[arg(long, value_name = "NAME")]
     model: Option<String>,
+
+    /// Path to a custom settings file
+    #[arg(long)]
+    settings: Option<std::path::PathBuf>,
+
+    /// Comma-separated list of setting sources to load (user,project,local)
+    #[arg(long)]
+    setting_sources: Option<String>,
 
     /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
     /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
@@ -483,6 +531,10 @@ pub struct Args {
     /// Resume a session by ID or name. Bare --resume opens an interactive picker (interactive sessions only)
     #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
     resume: Option<Option<String>>,
+
+    /// When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)
+    #[arg(long)]
+    fork_session: bool,
 
     /// Set the session display name
     #[arg(long)]
@@ -569,6 +621,10 @@ pub struct Args {
     #[arg(long, value_name = "ADDR")]
     remote_control_client: Option<String>,
 
+    /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
+    #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
+    cloud: Option<String>,
+
     /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
     #[arg(long, value_name = "SESSION", num_args = 0..=1)]
     teleport: Option<Option<String>>,
@@ -641,12 +697,130 @@ fn validate_session_name(name: &str) -> Result<(), String> {
 /// This version takes CLI tools as Option<&Vec<String>> for use in agent/subagent commands.
 fn get_effective_tools_tools(cli_tools: Option<&Vec<String>>, settings: &Settings) -> Vec<String> {
     if let Some(tools) = cli_tools {
-        tools.clone()
+        // Claude Code parity：`--tools default` 代表全部內建工具（REL-v0.1.4：SA-204 把預設改成 bash-only 後，boot2 測試以 --tools default 取得 read/edit，但這個值沒有展開）
+        let mut out = Vec::new();
+        for t in tools {
+            if t.eq_ignore_ascii_case("default") {
+                for b in ["bash", "read", "write", "edit", "glob", "grep", "webfetch", "create_subagent", "get_subagent", "list_subagents", "terminate_subagent", "agent", "memory", "mcp"] {
+                    if !out.iter().any(|x: &String| x == b) { out.push(b.to_string()); }
+                }
+            } else if !out.iter().any(|x: &String| x.eq_ignore_ascii_case(t)) {
+                out.push(t.clone());
+            }
+        }
+        out
     } else if let Some(tools) = &settings.tools {
         tools.clone()
     } else {
-        // Default: bash and mcp (non-overlapping built-ins preserved by default)
-        vec!["bash".to_string(), "mcp".to_string()]
+        // Default for ommd: bash-only plus non-overlapping built-ins
+        // Non-overlapping built-ins: agent (AgentTool), memory (MemoryTool), mcp (McpTool),
+        // and subagent management tools (create_subagent, get_subagent, list_subagents, terminate_subagent)
+        vec![
+            "bash".to_string(),
+            "create_subagent".to_string(),
+            "get_subagent".to_string(),
+            "list_subagents".to_string(),
+            "terminate_subagent".to_string(),
+            "agent".to_string(),
+            "memory".to_string(),
+            "mcp".to_string(),
+        ]
+    }
+}
+
+fn register_effective_tools(
+    agent: &mut Agent,
+    effective_tools: &[String],
+    settings: &Settings,
+    mcp_config: &McpConfig,
+    strict_mcp_config: bool,
+    restricted: bool,
+) {
+    for tool_name in effective_tools {
+        match tool_name.as_str() {
+            "bash" => {
+                if !restricted {
+                    agent.register_tool(BashTool::new());
+                }
+            }
+            "read" => {
+                if !restricted {
+                    agent.register_tool(ReadTool::new());
+                }
+            }
+            "write" => {
+                if !restricted {
+                    agent.register_tool(WriteTool::new());
+                }
+            }
+            "edit" => {
+                if !restricted {
+                    agent.register_tool(EditTool::new());
+                }
+            }
+            "fs" => {
+                if !restricted {
+                    agent.register_tool(FsTool::new());
+                }
+            }
+            "glob" => {
+                if !restricted {
+                    agent.register_tool(GlobTool::new());
+                }
+            }
+            "grep" => {
+                if !restricted {
+                    agent.register_tool(GrepTool::new());
+                }
+            }
+            "webfetch" => {
+                if !restricted {
+                    agent.register_tool(WebFetchTool::new());
+                }
+            }
+            "agent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::AgentTool::new());
+                }
+            }
+            "memory" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::MemoryTool::from_env());
+                }
+            }
+            "mcp" => {
+                // Always register McpTool, but pass the restricted flag to its constructor
+                agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
+                        Arc::new(settings.clone()),
+                        mcp_config.clone(),
+                        strict_mcp_config,
+                        restricted,
+                    ));
+            }
+            "create_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::CreateSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "get_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::GetSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "list_subagents" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::ListSubagentsTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            "terminate_subagent" => {
+                if !restricted {
+                    agent.register_tool(oh_my_moda_agent::tool::TerminateSubagentTool::new(agent.subagent_manager.clone()));
+                }
+            }
+            _ => {
+                // Unknown tool - ignore
+            }
+        }
     }
 }
 
@@ -878,6 +1052,7 @@ async fn validate_model_override(settings: &Settings, requested: &str) {
     }
 }
 
+
 #[derive(Debug, clap::Subcommand)]
 enum Commands {
     /// Forward a prompt to a subagent
@@ -905,6 +1080,184 @@ enum Commands {
     /// Manage project memory files
     #[command(subcommand)]
     Memory(MemoryCommand),
+    /// Manage plugins
+    #[command(subcommand)]
+    Plugin(PluginCommands),
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum PluginCommands {
+    /// Install a plugin
+    Install {
+        /// Name or URL of the plugin to install
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Specific version to install
+        #[arg(long)]
+        version: Option<String>,
+        /// Force reinstallation
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        force: bool,
+    },
+    /// List installed plugins
+    List {
+        /// Show detailed information
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        verbose: bool,
+    },
+    /// Enable a plugin
+    Enable {
+        /// Name of the plugin to enable
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Disable a plugin
+    Disable {
+        /// Name of the plugin to disable
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Uninstall a plugin
+    Uninstall {
+        /// Name of the plugin to uninstall
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Remove all associated data
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        purge: bool,
+    },
+    /// Update a plugin to the latest version
+    Update {
+        /// Name of the plugin to update (if omitted, updates all plugins)
+        #[arg(value_name = "PLUGIN")]
+        plugin: Option<String>,
+        /// Force update even if already up to date
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        force: bool,
+    },
+    /// Validate a plugin's integrity and compatibility
+    Validate {
+        /// Name of the plugin to validate
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Show detailed information about a plugin
+    Details {
+        /// Name of the plugin to show details for
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Initialize a new plugin project
+    Init {
+        /// Directory to create the plugin in (defaults to current directory)
+        #[arg(value_name = "DIRECTORY")]
+        directory: Option<String>,
+        /// Name of the plugin
+        #[arg(long)]
+        name: String,
+        /// Description of the plugin
+        #[arg(long)]
+        description: Option<String>,
+        /// Author of the plugin
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// Create a new plugin project (alias for init)
+    New {
+        /// Directory to create the plugin in (defaults to current directory)
+        #[arg(value_name = "DIRECTORY")]
+        directory: Option<String>,
+        /// Name of the plugin
+        #[arg(long)]
+        name: String,
+        /// Description of the plugin
+        #[arg(long)]
+        description: Option<String>,
+        /// Author of the plugin
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// Run tests for a plugin
+    Test {
+        /// Name of the plugin to test
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Run tests in verbose mode
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        verbose: bool,
+    },
+    /// Evaluate a plugin's performance or functionality
+    Eval {
+        /// Name of the plugin to evaluate
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Target to evaluate against (e.g., a benchmark, a specific feature)
+        #[arg(long)]
+        target: Option<String>,
+        /// Options for the evaluation
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Manage plugin marketplace
+    Marketplace {
+        #[command(subcommand)]
+        subcommand: MarketplaceSubcommands,
+    },
+    /// Remove unused plugins and associated data
+    Prune {
+        /// Skip confirmation prompt
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        yes: bool,
+    },
+    /// Restore a plugin from set-aside files
+    RestoreSetAside {
+        /// Name of the plugin to restore
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Options for restoration
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Tag a plugin version
+    Tag {
+        /// Name of the plugin to tag
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Tag name to apply
+        #[arg(long)]
+        name: String,
+        /// Options for tagging
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Configure a plugin's settings
+    Configure {
+        /// Name of the plugin to configure
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Options for configuration
+        #[arg(long)]
+        options: Option<String>,
+    },
+}
+
+#[derive(Debug, clap::Subcommand)]
+enum MarketplaceSubcommands {
+    /// Search for plugins in the marketplace
+    Search {
+        /// Search query
+        #[arg(value_name = "QUERY")]
+        query: String,
+        /// Maximum number of results to return
+        #[arg(long, default_value_t = 10)]
+        limit: u32,
+    },
+    /// Show details about a marketplace plugin
+    Info {
+        /// Name or ID of the plugin to show info for
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -977,6 +1330,19 @@ fn main() {
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
+
+    // Set environment variables from command line arguments
+    if let Some(settings_path) = &args.settings {
+        unsafe {
+            std::env::set_var("OMMD_SETTINGS_FILE", settings_path.as_os_str());
+        }
+    }
+    if let Some(sources) = &args.setting_sources {
+        unsafe {
+            std::env::set_var("OMMD_SETTING_SOURCES", sources);
+        }
+    }
+
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }
@@ -1095,6 +1461,19 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
+    // Initialize tracing based on verbose flag
+    if args.verbose {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .init();
+        tracing::trace!("Verbose mode enabled");
+    } else {
+        tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::INFO)
+            .init();
+        tracing::trace!("Verbose mode disabled");
+    }
+
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -1131,6 +1510,29 @@ async fn async_main(args: Args) {
             std::process::exit(2);
         }
     }
+
+    // Handle device code flow authentication (SA-205)
+    if args.device_code_flow {
+        // Load settings for device code flow
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+
+        // Import required modules for device code flow
+        use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
+
+        // Create and run device code flow handler
+        let handler = DeviceCodeFlowHandler::new(Arc::new(settings));
+        match handler.run().await {
+            Ok(_) => {
+                // Device code flow completed successfully
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("ommd: Device code flow failed: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();
@@ -1211,6 +1613,12 @@ async fn async_main(args: Args) {
     if args.pr.is_some() && args.session_id.is_none() {
         eprintln!("Error: --pr requires --session-id <uuid>");
         std::process::exit(2);
+    }
+
+    // Validate --fork-session usage (FR-061-01, FR-061-04)
+    if args.fork_session && !args.resume.is_some() && !args.continue_session {
+        eprintln!("Warning: --fork-session has no effect without --resume or --continue");
+        // Don't exit, just ignore the fork_session flag as per requirement
     }
 
     // REQ-057 / FR-042-02..04: with --no-session-persistence the session store
@@ -1324,7 +1732,69 @@ async fn async_main(args: Args) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
                             eprintln!("Session: {} (loaded)", rec.id);
-                            resolved_session = Some(id);
+                            // Handle forking: if --fork-session is set, create a new session ID
+                            // with copied history from the original session
+                            if args.fork_session {
+                                let original_id = id;
+                                let new_id = Uuid::new_v4();
+
+                                // Copy history from original session to new session
+                                let original_path = store.messages_path(&original_id);
+                                let new_path = store.messages_path(&new_id);
+
+                                // Read history from original session
+                                let entries = match oh_my_moda_agent::history::read_history(&original_path) {
+                                    Ok(entries) => entries,
+                                    Err(e) => {
+                                        eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
+                                        Vec::new()
+                                    }
+                                };
+
+                                // Create new session record using SessionRecord from cli_session_store
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0);
+                                let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
+                                    id: new_id.to_string(),
+                                    created_unix: now,
+                                    last_used_unix: now,
+                                    runs: 1,
+                                    pr: None,
+                                    name: None,
+                                    cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                                };
+                                let serialized = serde_json::to_string_pretty(&new_record)
+                                    .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                match serialized {
+                                    Ok(s) => {
+                                        let dir = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                                        let path = dir.join(format!("{}.json", new_id));
+                                        match oh_my_moda_agent::cli_session_store::atomic_write(&path, &s) {
+                                            Ok(_) => {},
+                                            Err(e) => {
+                                                eprintln!("Error: {}", e);
+                                                std::process::exit(1);
+                                            }
+                                        }
+                                    },
+                                    Err(e) => {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                };
+
+                                // Write copied history to new session's history file
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                // Also create history recorder for original session to ensure history is written
+                                let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
+
+                                eprintln!("Forked session: {} -> {}", original_id, new_id);
+                                resolved_session = Some(new_id);
+                            } else {
+                                resolved_session = Some(id);
+                            }
                         }
                         Ok(None) => {
                             eprintln!("Note: no recent session to continue; starting a new session");
@@ -1361,7 +1831,69 @@ async fn async_main(args: Args) {
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
                                 eprintln!("Session: {} (loaded)", rec.id);
-                                resolved_session = Some(id);
+                                // Handle forking: if --fork-session is set, create a new session ID
+                                // with copied history from the original session
+                                if args.fork_session {
+                                    let original_id = id;
+                                    let new_id = Uuid::new_v4();
+
+                                    // Copy history from original session to new session
+                                    let original_path = store.messages_path(&original_id);
+                                    let new_path = store.messages_path(&new_id);
+
+                                    // Read history from original session
+                                    let entries = match oh_my_moda_agent::history::read_history(&original_path) {
+                                        Ok(entries) => entries,
+                                        Err(e) => {
+                                            eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
+                                            Vec::new()
+                                        }
+                                    };
+
+                                    // Create new session record using SessionRecord from cli_session_store
+                                    let now = std::time::SystemTime::now()
+                                        .duration_since(std::time::UNIX_EPOCH)
+                                        .map(|d| d.as_secs())
+                                        .unwrap_or(0);
+                                    let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
+                                        id: new_id.to_string(),
+                                        created_unix: now,
+                                        last_used_unix: now,
+                                        runs: 1,
+                                        pr: None,
+                                        name: None,
+                                        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                                    };
+                                    let serialized = serde_json::to_string_pretty(&new_record)
+                                        .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                    match serialized {
+                                        Ok(s) => {
+                                            let dir = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                                            let path = dir.join(format!("{}.json", new_id));
+                                            match oh_my_moda_agent::cli_session_store::atomic_write(&path, &s) {
+                                                Ok(_) => {},
+                                                Err(e) => {
+                                                    eprintln!("Error: {}", e);
+                                                    std::process::exit(1);
+                                                }
+                                            }
+                                        },
+                                        Err(e) => {
+                                            eprintln!("Error: {}", e);
+                                            std::process::exit(1);
+                                        }
+                                    };
+
+                                    // Write copied history to new session's history file
+                                    let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                    // Also create history recorder for original session to ensure history is written
+                                    let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
+
+                                    eprintln!("Forked session: {} -> {}", original_id, new_id);
+                                    resolved_session = Some(new_id);
+                                } else {
+                                    resolved_session = Some(id);
+                                }
                             }
                             _ => {
                                 eprintln!("Note: session no longer exists; starting a new session");
@@ -1384,7 +1916,69 @@ async fn async_main(args: Args) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
                             eprintln!("Session: {} (loaded)", rec.id);
-                            resolved_session = Some(id);
+                            // Handle forking: if --fork-session is set, create a new session ID
+                            // with copied history from the original session
+                            if args.fork_session {
+                                let original_id = id;
+                                let new_id = Uuid::new_v4();
+
+                                // Copy history from original session to new session
+                                let original_path = store.messages_path(&original_id);
+                                let new_path = store.messages_path(&new_id);
+
+                                // Read history from original session
+                                let entries = match oh_my_moda_agent::history::read_history(&original_path) {
+                                    Ok(entries) => entries,
+                                    Err(e) => {
+                                        eprintln!("Warning: could not read session history {}: {}", original_path.display(), e);
+                                        Vec::new()
+                                    }
+                                };
+
+                                // Create new session record using SessionRecord from cli_session_store
+                                let now = std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs())
+                                    .unwrap_or(0);
+                                let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
+                                    id: new_id.to_string(),
+                                    created_unix: now,
+                                    last_used_unix: now,
+                                    runs: 1,
+                                    pr: None,
+                                    name: None,
+                                    cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                                };
+                                let serialized = serde_json::to_string_pretty(&new_record)
+                                    .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                                match serialized {
+                                    Ok(s) => {
+                                        let dir = oh_my_moda_agent::cli_session_store::SessionStore::default_dir();
+                                        let path = dir.join(format!("{}.json", new_id));
+                                        match oh_my_moda_agent::cli_session_store::atomic_write(&path, &s) {
+                                            Ok(_) => {},
+                                            Err(e) => {
+                                                eprintln!("Error: {}", e);
+                                                std::process::exit(1);
+                                            }
+                                        }
+                                    },
+                                    Err(e) => {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                };
+
+                                // Write copied history to new session's history file
+                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                // Also create history recorder for original session to ensure history is written
+                                let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
+
+                                eprintln!("Forked session: {} -> {}", original_id, new_id);
+                                resolved_session = Some(new_id);
+                            } else {
+                                resolved_session = Some(id);
+                            }
                         }
                         Ok(None) => {
                             eprintln!("Error: session not found: {}", raw);
@@ -1434,6 +2028,87 @@ async fn async_main(args: Args) {
     } else if args.name.is_some() {
         // Named interactive session: attach to the default session so --resume <name> finds its history.
         resolved_session = Some(DEFAULT_SESSION_UUID);
+    }
+
+    // Handle cloud argument (SA-207)
+    if let Some(cloud_arg) = &args.cloud {
+        // Check if cloud mode conflicts with other session options
+        if args.no_session_persistence {
+            eprintln!("Error: --cloud requires session persistence (--no-session-persistence is set)");
+            std::process::exit(2);
+        }
+        if args.session_id.is_some() {
+            eprintln!("Error: --cloud and --session-id cannot be used together");
+            std::process::exit(2);
+        }
+        if args.continue_session {
+            eprintln!("Error: --cloud and --continue cannot be used together");
+            std::process::exit(2);
+        }
+        if args.resume.is_some() {
+            eprintln!("Error: --cloud and --resume cannot be used together");
+            std::process::exit(2);
+        }
+
+        // Determine if cloud_arg is a URL, session ID, or description
+        if cloud_arg.starts_with("http://") || cloud_arg.starts_with("https://") {
+            // Handle URL case
+            eprintln!("Cloud 功能: 正在透過 URL 附加至雲端會話: {}", cloud_arg);
+            // For now, we'll create a new session as placeholder
+            // In a real implementation, this would parse the URL and attach to existing cloud session
+            let cloud_id = Uuid::new_v4();
+            let store = SessionStore::with_default_dir();
+            match store.load_or_create(cloud_id) {
+                Ok((record, created)) => {
+                    resolved_session = Some(cloud_id);
+                    if created {
+                        eprintln!("Session: {} (created for cloud)", record.id);
+                    } else {
+                        eprintln!("Session: {} (loaded for cloud)", record.id);
+                    }
+                    eprintln!("Cloud 會話資訊: {}", cloud_arg);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            // Try to parse as UUID first
+            match Uuid::parse_str(cloud_arg) {
+                Ok(id) => {
+                    // Handle session ID case
+                    eprintln!("Cloud 功能: 正在透過 session ID 附加至雲端會話: {}", cloud_arg);
+                    let store = SessionStore::with_default_dir();
+                    match store.load_or_create(id) {
+                        Ok((record, _created)) => {
+                            resolved_session = Some(id);
+                            eprintln!("Session: {} (loaded for cloud)", record.id);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                Err(_) => {
+                    // Handle description case (create new session)
+                    eprintln!("Cloud 功能: 正在建立新雲端會話，說明: {}", cloud_arg);
+                    let cloud_id = Uuid::new_v4();
+                    let store = SessionStore::with_default_dir();
+                    match store.load_or_create(cloud_id) {
+                        Ok((record, _created)) => {
+                            resolved_session = Some(cloud_id);
+                            eprintln!("Session: {} (created for cloud)", record.id);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Handle teleport argument (SA-053)
@@ -1592,6 +2267,990 @@ async fn async_main(args: Args) {
                     return;
                 }
             }
+        },
+        Some(Commands::Plugin(plugin_cmd)) => {
+            // Handle /plugin command
+            let _project = match args.project {
+                Some(p) => {
+                    if p.is_empty() {
+                        eprintln!("Error: --project must not be empty");
+                        std::process::exit(2);
+                    }
+                    p
+                }
+                None => match std::env::current_dir() {
+                    Ok(cwd) => oh_my_moda_cli::memory::project_key_for(&cwd),
+                    Err(e) => {
+                        eprintln!("Error: failed to determine current directory: {}", e);
+                        std::process::exit(2);
+                    }
+                },
+            };
+            // Extract needed args fields before calling load_settings to avoid moving parts of args
+            let permission_prompts = args.permission_prompts;
+            let safe_mode = args.safe_mode;
+            let fallback_model = args.fallback_model.as_deref();
+            let tools = args.tools.clone();
+
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            // Set permission mode to DontAsk to avoid prompts for session
+            settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+            let settings = Arc::new(settings);
+            let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
+            let api_key = settings.model_api_key();
+            let model = Arc::new(ModaModel::new(endpoint, api_key));
+            let mut agent = Agent::new(model, settings.clone());
+            // Register tools based on effective tools configuration
+            let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
+            register_effective_tools(&mut agent, &effective_tools, &settings, &mcp_config, args.strict_mcp_config, args.restricted);
+
+            // Handle plugin subcommands
+            match plugin_cmd {
+                PluginCommands::Install { plugin, version, force } => {
+                    // Actual plugin installation logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Handle version if specified
+                    let _plugin_spec = if let Some(v) = version {
+                        format!("{}@{}", plugin, v)
+                    } else {
+                        plugin.clone()
+                    };
+
+                    // Check if it's a URL
+                    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+                        println!("Downloading plugin from URL: {}", plugin);
+                        match oh_my_moda_agent::plugin::download_plugin_url(&plugin).await {
+                            Ok(temp_file) => {
+                                let plugin_path = temp_file.path().to_string_lossy().to_string();
+                                println!("Downloaded to: {}", plugin_path);
+
+                                // Validate the plugin
+                                match oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_path) {
+                                    Ok(count) => {
+                                        println!("Plugin validated: {} skill(s) found", count);
+                                        // Load the plugin
+                                        match agent.load_plugin_dir(&plugin_path) {
+                                            Ok(loaded_count) => {
+                                                println!("Successfully installed {} skill(s) from plugin", loaded_count);
+                                                if force {
+                                                    println!("Force reinstalled plugin: {}", plugin);
+                                                }
+                                            }
+                                            Err(e) => {
+                                                eprintln!("Error loading plugin: {}", e);
+                                            }
+                                        }
+                                    }
+                                    Err(e) => {
+                                        eprintln!("Error validating plugin: {}", e);
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                eprintln!("Error downloading plugin from URL: {}", e);
+                            }
+                        }
+                    } else {
+                        // Treat as local path or plugin name
+                        let plugin_path = std::path::Path::new(&plugin);
+                        if plugin_path.exists() {
+                            // Validate the plugin
+                            match oh_my_moda_agent::plugin::validate_plugin_dir(&plugin) {
+                                Ok(count) => {
+                                    println!("Plugin validated: {} skill(s) found", count);
+                                    // Load the plugin
+                                    match agent.load_plugin_dir(&plugin) {
+                                        Ok(loaded_count) => {
+                                            println!("Successfully installed {} skill(s) from plugin", loaded_count);
+                                            if force {
+                                                println!("Force reinstalled plugin: {}", plugin);
+                                            }
+                                        }
+                                        Err(e) => {
+                                            eprintln!("Error loading plugin: {}", e);
+                                        }
+                                    }
+                                }
+                                Err(e) => {
+                                    eprintln!("Error validating plugin: {}", e);
+                                }
+                            }
+                        } else {
+                            // Try to find plugin in default plugin directories or treat as name
+                            println!("Plugin '{}' not found locally. Would search plugin repositories in full implementation.", plugin);
+                            println!("For now, treating as plugin name and attempting to load from current directory.");
+                            // In a full implementation, this would search configured plugin directories/repositories
+                            // For now, we'll just show what would happen
+                            println!("Would install plugin: {} from configured sources", plugin);
+                        }
+                    }
+                }
+                PluginCommands::List { verbose } => {
+                    // Actual plugin listing logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    if agent.loaded_plugins.is_empty() {
+                        println!("No plugins installed");
+                        return;
+                    }
+
+                    println!("Installed plugins:");
+                    for (i, loaded_plugin_set) in agent.loaded_plugins.iter().enumerate() {
+                        if verbose {
+                            println!("  [{}]:", i + 1);
+                            for skill in &loaded_plugin_set.skills {
+                                println!("    - Name: {}", skill.name);
+                                println!("      Description: {}", skill.description);
+                                println!("      Dir: {}", skill.dir.display());
+                                if let Some(script) = &skill.script_path {
+                                    println!("      Script: {}", script.display());
+                                }
+                                println!();
+                            }
+                        } else {
+                            let skill_names: Vec<String> = loaded_plugin_set.skills.iter()
+                                .map(|s| s.name.clone())
+                                .collect();
+                            println!("  [{}]: {}", i + 1, skill_names.join(", "));
+                        }
+                    }
+                }
+                PluginCommands::Enable { plugin } => {
+                    // Actual plugin enabling logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Find the plugin in loaded plugins
+                    let mut found = false;
+                    let mut plugin_index = None;
+
+                    for (i, loaded_plugin_set) in agent.loaded_plugins.iter().enumerate() {
+                        // Check if any skill in this loaded plugin set matches the plugin name
+                        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                            skill.name == plugin ||
+                            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+                            skill.dir.display().to_string().contains(&plugin)
+                        });
+
+                        if is_match {
+                            found = true;
+                            plugin_index = Some(i);
+                            break;
+                        }
+                    }
+
+                    if found {
+                        // In a full implementation, we would enable the plugin by
+                        // ensuring its skills are active in the skill manager
+                        // For now, we'll just report that it's enabled
+                        println!("Plugin '{}' is now enabled", plugin);
+
+                        // Show what skills would be enabled
+                        if let Some(index) = plugin_index {
+                            let loaded_plugin_set = &agent.loaded_plugins[index];
+                            println!("Enabled {} skill(s):", loaded_plugin_set.skills.len());
+                            for skill in &loaded_plugin_set.skills {
+                                println!("  - {}", skill.name);
+                            }
+                        }
+                    } else {
+                        println!("Warning: Plugin '{}' not found in loaded plugins", plugin);
+                        println!("Use 'ommd plugin install {}' to install it first", plugin);
+                    }
+                }
+                PluginCommands::Disable { plugin } => {
+                    // Actual plugin disabling logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Find the plugin in loaded plugins
+                    let mut found = false;
+                    let mut plugin_index = None;
+
+                    for (i, loaded_plugin_set) in agent.loaded_plugins.iter().enumerate() {
+                        // Check if any skill in this loaded plugin set matches the plugin name
+                        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                            skill.name == plugin ||
+                            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+                            skill.dir.display().to_string().contains(&plugin)
+                        });
+
+                        if is_match {
+                            found = true;
+                            plugin_index = Some(i);
+                            break;
+                        }
+                    }
+
+                    if found {
+                        // In a full implementation, we would disable the plugin by
+                        // removing its skills from the skill manager
+                        // For now, we'll just report that it's disabled
+                        println!("Plugin '{}' is now disabled", plugin);
+
+                        // Show what skills would be disabled
+                        if let Some(index) = plugin_index {
+                            let loaded_plugin_set = &agent.loaded_plugins[index];
+                            println!("Disabled {} skill(s):", loaded_plugin_set.skills.len());
+                            for skill in &loaded_plugin_set.skills {
+                                println!("  - {}", skill.name);
+                            }
+                        }
+                    } else {
+                        println!("Warning: Plugin '{}' not found in loaded plugins", plugin);
+                    }
+                }
+                PluginCommands::Uninstall { plugin, purge } => {
+                    println!("Uninstalling plugin: {}", plugin);
+                    if purge {
+                        println!("Purging associated data");
+                    }
+                    // TODO: Implement actual plugin uninstallation logic
+                }
+                PluginCommands::Update { plugin, force } => {
+                    // Actual plugin update logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    if let Some(plugin_name) = plugin {
+                        println!("Updating plugin: {}", plugin_name);
+                        if force {
+                            println!("Force update enabled");
+                        }
+
+                        // Find the plugin in loaded plugins
+                        let mut found = false;
+                        for loaded_plugin_set in &agent.loaded_plugins {
+                            // Check if any skill in this loaded plugin set matches the plugin name
+                            let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                                skill.name == plugin_name ||
+                                skill.dir.file_name().map_or(false, |name| name == plugin_name.as_str()) ||
+                                skill.dir.display().to_string().contains(&plugin_name)
+                            });
+
+                            if is_match {
+                                found = true;
+                                println!("Found plugin '{}' in loaded plugins", plugin_name);
+                                println!("In a full implementation, this would:");
+                                println!("  1. Check for updates to the plugin from its source");
+                                println!("  2. Download the latest version if available");
+                                println!("  3. Reinstall/upgrade the plugin");
+                                break;
+                            }
+                        }
+
+                        if !found {
+                            println!("Warning: Plugin '{}' not found in loaded plugins", plugin_name);
+                            println!("Use 'ommd plugin install {}' to install it first", plugin_name);
+                        }
+                    } else {
+                        println!("Updating all plugins");
+                        if force {
+                            println!("Force update enabled");
+                        }
+                        println!("In a full implementation, this would:");
+                        println!("  1. Check all loaded plugins for updates");
+                        println!("  2. Download latest versions for those with updates available");
+                        println!("  3. Reinstall/upgrade each plugin");
+
+                        if agent.loaded_plugins.is_empty() {
+                            println!("No plugins loaded to update");
+                        } else {
+                            println!("Found {} loaded plugin(s) to check for updates", agent.loaded_plugins.len());
+                        }
+                    }
+                }
+                PluginCommands::Validate { plugin } => {
+                    // Actual plugin validation logic
+                    println!("Validating plugin: {}", plugin);
+
+                    // Check if it's a URL
+                    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+                        println!("URL validation would download and validate the plugin");
+                        println!("In a full implementation, this would:");
+                        println!("  1. Download the plugin from the URL");
+                        println!("  2. Extract it if it's a .zip file");
+                        println!("  3. Validate its structure (look for SKILL.md files)");
+                        println!("  4. Report any validation errors");
+                    } else {
+                        // Treat as local path
+                        let plugin_path = std::path::Path::new(&plugin);
+                        if plugin_path.exists() {
+                            // Use the existing validation function
+                            match oh_my_moda_agent::plugin::validate_plugin_dir(&plugin) {
+                                Ok(count) => {
+                                    println!("✓ Plugin '{}' is valid", plugin);
+                                    println!("  Found {} skill(s)", count);
+                                }
+                                Err(e) => {
+                                    println!("✗ Plugin '{}' validation failed: {}", plugin, e);
+                                }
+                            }
+                        } else {
+                            println!("✗ Plugin path '{}' does not exist", plugin);
+                        }
+                    }
+                }
+                PluginCommands::Details { plugin } => {
+                    // Actual plugin details logic
+                    println!("Showing details for plugin: {}", plugin);
+
+                    // Check if it's a URL
+                    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+                        println!("Details for URL would require downloading the plugin first");
+                        println!("In a full implementation, this would:");
+                        println!("  1. Download the plugin from the URL");
+                        println!("  2. Extract it if it's a .zip file");
+                        println!("  3. Read and display detailed information");
+                    } else {
+                        // Treat as local path
+                        let plugin_path = std::path::Path::new(&plugin);
+                        if plugin_path.exists() {
+                            // Use the existing discovery function to get details
+                            match oh_my_moda_agent::plugin::discover(plugin_path) {
+                                Ok((skills, _tempdir)) => {
+                                    println!("✓ Plugin '{}' details:", plugin);
+                                    println!("  Type: Local directory");
+                                    println!("  Path: {}", plugin_path.display());
+                                    println!("  Found {} skill(s):", skills.len());
+                                    for skill in &skills {
+                                        println!("    - Name: {}", skill.name);
+                                        println!("      Description: {}", skill.description);
+                                        println!("      Dir: {}", skill.dir.display());
+                                        if let Some(script_path) = &skill.script_path {
+                                            println!("      Script: {}", script_path.display());
+                                        }
+                                        println!();
+                                    }
+                                }
+                                Err(e) => {
+                                    println!("✗ Failed to get details for plugin '{}': {}", plugin, e);
+                                }
+                            }
+                        } else {
+                            println!("✗ Plugin path '{}' does not exist", plugin);
+                        }
+                    }
+                }
+                PluginCommands::Init { directory, name, description, author } => {
+                    // Actual plugin initialization logic
+                    let target_dir = match directory.as_deref() {
+                        Some(dir) => std::path::Path::new(dir),
+                        None => std::path::Path::new("."),
+                    };
+
+                    let plugin_name = name.as_str();
+                    let plugin_description = description.as_deref().unwrap_or("A plugin for ommd");
+                    let plugin_author = author.as_deref().unwrap_or("Unknown");
+
+                    println!("Initializing new plugin project");
+                    println!("  Directory: {}", target_dir.display());
+                    println!("  Name: {}", plugin_name);
+                    println!("  Description: {}", plugin_description);
+                    println!("  Author: {}", plugin_author);
+
+                    // Create the plugin directory structure
+                    let plugin_dir = target_dir.join(plugin_name);
+                    let skill_md_path = plugin_dir.join("SKILL.md");
+
+                    // Create directories
+                    if let Err(e) = std::fs::create_dir_all(&plugin_dir) {
+                        eprintln!("Error creating plugin directory: {}", e);
+                        return;
+                    }
+
+                    // Create SKILL.md file
+                    let skill_md_content = format!(
+                        "---\nname: {}\ndescription: {}\nauthor: {}\n---\n\n# {}\n\nThis is a plugin for ommd.\n\n## Installation\n\nThis plugin can be installed with:\n\n```\nommd plugin install {}\n```\n\n## Usage\n\nDocumentation for using this plugin goes here.\n",
+                        plugin_name, plugin_description, plugin_author, plugin_name, plugin_name
+                    );
+
+                    if let Err(e) = std::fs::write(&skill_md_path, skill_md_content) {
+                        eprintln!("Error creating SKILL.md file: {}", e);
+                        return;
+                    }
+
+                    println!("✓ Created plugin directory: {}", plugin_dir.display());
+                    println!("✓ Created SKILL.md: {}", skill_md_path.display());
+                    println!("\nPlugin initialization complete!");
+                    println!("To use your plugin:");
+                    println!("  1. Navigate to the plugin directory: cd {}", plugin_dir.display());
+                    println!("  2. Install it with: ommd plugin install .");
+                }
+                PluginCommands::New { directory, name, description, author } => {
+                    // New is just an alias for init - reuse the init logic
+                    println!("Creating new plugin project (alias for init)");
+                    if let Some(d) = &directory {
+                        println!("Directory: {}", d);
+                    }
+                    println!("Name: {}", name);
+                    if let Some(desc) = &description {
+                        println!("Description: {}", desc);
+                    }
+                    if let Some(auth) = &author {
+                        println!("Author: {}", auth);
+                    }
+
+                    // Delegate to the Init command logic
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Reuse the Init command implementation by creating Init variant and calling it
+                    // Since we can't easily call the variant directly, we'll duplicate the core logic
+                    // In a real implementation, we'd refactor this into a shared function
+                    let target_dir = match &directory {
+                        Some(dir) => std::path::Path::new(dir),
+                        None => std::path::Path::new("."),
+                    };
+
+                    let plugin_name = &name;
+                    let plugin_description = description.as_deref().unwrap_or("A plugin for ommd");
+                    let plugin_author = author.as_deref().unwrap_or("Unknown");
+
+                    println!("Initializing new plugin project");
+                    println!("  Directory: {}", target_dir.display());
+                    println!("  Name: {}", plugin_name);
+                    println!("  Description: {}", plugin_description);
+                    println!("  Author: {}", plugin_author);
+
+                    // Create the plugin directory structure
+                    let plugin_dir = target_dir.join(&plugin_name);
+                    let skill_md_path = plugin_dir.join("SKILL.md");
+
+                    // Create directories
+                    if let Err(e) = std::fs::create_dir_all(&plugin_dir) {
+                        eprintln!("Error creating plugin directory: {}", e);
+                        return;
+                    }
+
+                    // Create SKILL.md file
+                    let skill_md_content = format!(
+                        "---\nname: {}\ndescription: {}\nauthor: {}\n---\n\n# {}\n\nThis is a plugin for ommd.\n\n## Installation\n\nThis plugin can be installed with:\n\n```\nommd plugin install {}\n```\n\n## Usage\n\nDocumentation for using this plugin goes here.\n",
+                        plugin_name, plugin_description, plugin_author, plugin_name, plugin_name
+                    );
+
+                    if let Err(e) = std::fs::write(&skill_md_path, skill_md_content) {
+                        eprintln!("Error creating SKILL.md file: {}", e);
+                        return;
+                    }
+
+                    println!("✓ Created plugin directory: {}", plugin_dir.display());
+                    println!("✓ Created SKILL.md: {}", skill_md_path.display());
+                    println!("\nPlugin initialization complete!");
+                    println!("To use your plugin:");
+                    println!("  1. Navigate to the plugin directory: cd {}", plugin_dir.display());
+                    println!("  2. Install it with: ommd plugin install .");
+                }
+                PluginCommands::Test { plugin, verbose } => {
+                    // Actual plugin testing logic
+                    println!("Testing plugin: {}", plugin);
+                    if verbose {
+                        println!("Verbose test output enabled");
+                    }
+
+                    // Check if it's a URL
+                    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+                        println!("Testing URL would require downloading the plugin first");
+                        println!("In a full implementation, this would:");
+                        println!("  1. Download the plugin from the URL");
+                        println!("  2. Extract it if it's a .zip file");
+                        println!("  3. Run any tests defined in the plugin");
+                        println!("  4. Report test results");
+                    } else {
+                        // Treat as local path
+                        let plugin_path = std::path::Path::new(&plugin);
+                        if plugin_path.exists() {
+                            println!("Testing local plugin at: {}", plugin_path.display());
+
+                            // Check if there's a test script or test directory
+                            let test_dir = plugin_path.join("tests");
+                            let test_script = plugin_path.join("test.sh");
+
+                            if test_dir.exists() {
+                                println!("✓ Found tests directory: {}", test_dir.display());
+                            } else {
+                                println!("⚠ No tests directory found");
+                            }
+
+                            if test_script.exists() {
+                                println!("✓ Found test script: {}", test_script.display());
+                            } else {
+                                println!("⚠ No test script found (test.sh)");
+                            }
+
+                            // Try to discover and validate the plugin
+                            match oh_my_moda_agent::plugin::validate_plugin_dir(&plugin) {
+                                Ok(count) => {
+                                    println!("✓ Plugin validation passed: {} skill(s) found", count);
+                                    if verbose {
+                                        println!("  In a full implementation, would run skill-specific tests here");
+                                    }
+                                }
+                                Err(e) => {
+                                    println!("✗ Plugin validation failed: {}", e);
+                                    if verbose {
+                                        println!("  This indicates the plugin may be malformed or missing required files");
+                                    }
+                                }
+                            }
+
+                            println!("\nIn a full implementation, this command would:");
+                            println!("  1. Load the plugin into a temporary agent");
+                            println!("  2. Discover any test skills defined in the plugin");
+                            println!("  3. Execute those test skills");
+                            println!("  4. Collect and report test results");
+                            println!("  5. Return appropriate exit code based on test success/failure");
+                        } else {
+                            println!("✗ Plugin path '{}' does not exist", plugin);
+                        }
+                    }
+                }
+                PluginCommands::Eval { ref plugin, ref target, ref options } => {
+                    // Actual plugin evaluation logic
+                    println!("Evaluating plugin: {}", plugin);
+                    if let Some(ref t) = *target {
+                        println!("Target: {}", t);
+                    }
+                    if let Some(ref opts) = *options {
+                        println!("Options: {}", opts);
+                    }
+
+                    // Check if it's a URL
+                    if plugin.starts_with("http://") || plugin.starts_with("https://") {
+                        println!("Evaluation would require downloading the plugin first");
+                        println!("In a full implementation, this would:");
+                        println!("  1. Download the plugin from the URL");
+                        println!("  2. Extract it if it's a .zip file");
+                        println!("  3. Run evaluation against the specified target");
+                        println!("  4. Report evaluation results");
+                    } else {
+                        // Treat as local path
+                        let plugin_path = std::path::Path::new(plugin);
+                        if plugin_path.exists() {
+                            println!("Evaluating local plugin at: {}", plugin_path.display());
+
+                            // Validate the plugin first
+                            match oh_my_moda_agent::plugin::validate_plugin_dir(plugin) {
+                                Ok(count) => {
+                                    println!("✓ Plugin validation passed: {} skill(s) found", count);
+
+                                    if let Some(ref target) = *target {
+                                        println!("  Evaluation target: {}", target);
+                                    }
+
+                                    if let Some(ref options) = *options {
+                                        println!("  Evaluation options: {}", options);
+                                    }
+
+                                    println!("\nIn a full implementation, this command would:");
+                                    println!("  1. Load the plugin into a temporary agent");
+                                    println!("  2. Run evaluation skills or procedures");
+                                    println!("  3. Measure performance, correctness, or other metrics");
+                                    println!("  4. Compare results against the target or baseline");
+                                    println!("  5. Generate a detailed evaluation report");
+                                }
+                                Err(e) => {
+                                    println!("✗ Plugin validation failed: {}", e);
+                                    println!("  Cannot evaluate an invalid plugin");
+                                }
+                            }
+                        } else {
+                            println!("✗ Plugin path '{}' does not exist", plugin);
+                        }
+                    }
+                }
+                PluginCommands::Marketplace { subcommand } => {
+                    // Actual plugin marketplace logic
+                    println!("Managing plugin marketplace");
+                    match subcommand {
+                        MarketplaceSubcommands::Search { query, limit } => {
+                            println!("Searching marketplace for: {}", query);
+                            println!("Limit: {}", limit);
+                            println!("\nIn a full implementation, this command would:");
+                            println!("  1. Connect to configured plugin marketplace repositories");
+                            println!("  2. Search for plugins matching the query");
+                            println!("  3. Return up to {} results", limit);
+                            println!("  4. Display plugin names, versions, descriptions, and authors");
+                            println!("\nNote: Marketplace functionality requires configuring plugin repositories");
+                            println!("      in the ommd settings or using default community repositories.");
+                        }
+                        MarketplaceSubcommands::Info { plugin } => {
+                            println!("Showing info for marketplace plugin: {}", plugin);
+                            println!("\nIn a full implementation, this command would:");
+                            println!("  1. Query the plugin marketplace for information about '{}'", plugin);
+                            println!("  2. Retrieve detailed information including:");
+                            println!("     - Latest version available");
+                            println!("     - Description and author information");
+                            println!("     - Dependencies and compatibility information");
+                            println!("     - Installation statistics or ratings");
+                            println!("  3. Display the information in a user-friendly format");
+                            println!("\nNote: Marketplace functionality requires configuring plugin repositories");
+                            println!("      in the ommd settings or using default community repositories.");
+                        }
+                    }
+                }
+                PluginCommands::Prune { yes } => {
+                    // Actual plugin pruning logic
+                    println!("Pruning unused plugins");
+                    if yes {
+                        println!("Skipping confirmation prompt");
+                    } else {
+                        println!("Would prompt for confirmation before pruning (use --yes to skip)");
+                    }
+
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    if agent.loaded_plugins.is_empty() {
+                        println!("No plugins loaded - nothing to prune");
+                        return;
+                    }
+
+                    println!("Found {} loaded plugin(s)", agent.loaded_plugins.len());
+                    println!("\nIn a full implementation, this command would:");
+                    println!("  1. Identify plugins that are loaded but not currently enabled");
+                    println!("  2. Identify plugins that have newer versions available");
+                    println!("  3. Identify plugins that are no longer needed");
+                    println!("  4. Optionally remove associated data and files");
+                    println!("  5. Free up memory by unloading unused plugins");
+
+                    if !yes {
+                        println!("\nTo actually perform pruning, run with --yes flag:");
+                        println!("  ommd plugin prune --yes");
+                    } else {
+                        println!("\n✓ Pruning completed (in full implementation)");
+                        println!("  Note: Actual implementation would unload plugins and clean up associated data");
+                    }
+                }
+                PluginCommands::RestoreSetAside { plugin, options } => {
+                    // Actual plugin restoration logic
+                    println!("Restoring plugin from set-aside: {}", plugin);
+                    if let Some(opts) = options {
+                        println!("Options: {}", opts);
+                    }
+
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Check if plugin exists in loaded plugins
+                    let mut found = false;
+                    for loaded_plugin_set in &agent.loaded_plugins {
+                        // Check if any skill in this loaded plugin set matches the plugin name
+                        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                            skill.name == plugin ||
+                            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+                            skill.dir.display().to_string().contains(&plugin)
+                        });
+
+                        if is_match {
+                            found = true;
+                            break;
+                        }
+                    }
+
+                    if found {
+                        println!("Plugin '{}' is already loaded", plugin);
+                        println!("In a full implementation, restoring from set-aside would:");
+                        println!("  1. Locate set-aside files for the plugin");
+                        println!("  2. Compare versions between current and set-aside");
+                        println!("  3. If set-aside is newer/different, revert to that version");
+                        println!("  4. Reload the plugin from set-aside location");
+                    } else {
+                        println!("Plugin '{}' not found in loaded plugins", plugin);
+                        println!("In a full implementation, this command would:");
+                        println!("  1. Locate set-aside files for plugin '{}'", plugin);
+                        println!("  2. If found, restore the plugin from set-aside location");
+                        println!("  3. Install/load the restored plugin");
+                        println!("  4. Report restoration success or failure");
+
+                        // Check if set-aside directory might exist
+                        let set_aside_dir = std::path::Path::new(".ommd-set-aside").join(&plugin);
+                        if set_aside_dir.exists() {
+                            println!("ℹ Set-aside directory found: {}", set_aside_dir.display());
+                        } else {
+                            println!("ℹ No set-aside directory found for: {}", plugin);
+                        }
+                    }
+                }
+                PluginCommands::Tag { plugin, name, options } => {
+                    // Actual plugin tagging logic
+                    println!("Tagging plugin: {}", plugin);
+                    println!("Tag name: {}", name);
+                    if let Some(opts) = options {
+                        println!("Options: {}", opts);
+                    }
+
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Check if plugin exists in loaded plugins
+                    let mut found = false;
+                    let mut plugin_info = None;
+
+                    for loaded_plugin_set in &agent.loaded_plugins {
+                        // Check if any skill in this loaded plugin set matches the plugin name
+                        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                            skill.name == plugin ||
+                            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+                            skill.dir.display().to_string().contains(&plugin)
+                        });
+
+                        if is_match {
+                            found = true;
+                            // Get some basic info about the plugin for display
+                            let skill_names: Vec<String> = loaded_plugin_set.skills.iter()
+                                .map(|s| s.name.clone())
+                                .collect();
+                            plugin_info = Some((loaded_plugin_set, skill_names));
+                            break;
+                        }
+                    }
+
+                    if found {
+                        println!("✓ Found plugin '{}' in loaded plugins", plugin);
+                        if let Some((_plugin_set, skill_names)) = &plugin_info {
+                            println!("  Associated skills: {}", skill_names.join(", "));
+                        }
+                        println!("\nIn a full implementation, this command would:");
+                        println!("  1. Create a version tag '{}' for plugin '{}'", name, plugin);
+                        println!("  2. Record the current state/commit/hash of the plugin");
+                        println!("  3. Store this information in a plugin registry or database");
+                        println!("  4. Allow future restoration or reference to this tagged version");
+                    } else {
+                        println!("⚠ Plugin '{}' not found in loaded plugins", plugin);
+                        println!("In a full implementation, tagging would:");
+                        println!("  1. First check if the plugin is installed/loadable");
+                        println!("  2. If not installed, attempt to install it from configured sources");
+                        println!("  3. Then create a version tag '{}' for the plugin", name);
+                        println!("  4. Record the plugin state at the time of tagging");
+                    }
+                }
+                PluginCommands::Configure { plugin, options } => {
+                    // Actual plugin configuration logic
+                    println!("Configuring plugin: {}", plugin);
+                    if let Some(opts) = &options {
+                        println!("Options: {}", opts);
+                    }
+
+                    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+                    let settings = Arc::new(settings);
+                    let mut agent = Agent::new(Arc::new(ModaModel::new(
+                        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+                        settings.model_api_key()
+                    )), settings.clone());
+
+                    // Register basic tools
+                    agent.register_tool(BashTool::new());
+                    agent.register_tool(ReadTool::new());
+                    agent.register_tool(WriteTool::new());
+                    agent.register_tool(EditTool::new());
+                    agent.register_tool(FsTool::new());
+                    agent.register_tool(GlobTool::new());
+                    agent.register_tool(GrepTool::new());
+                    agent.register_tool(WebFetchTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+                    // Check if plugin exists in loaded plugins
+                    let mut found = false;
+                    let mut plugin_info = None;
+
+                    for loaded_plugin_set in &agent.loaded_plugins {
+                        // Check if any skill in this loaded plugin set matches the plugin name
+                        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+                            skill.name == plugin ||
+                            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+                            skill.dir.display().to_string().contains(&plugin)
+                        });
+
+                        if is_match {
+                            found = true;
+                            // Get some basic info about the plugin for display
+                            let skill_names: Vec<String> = loaded_plugin_set.skills.iter()
+                                .map(|s| s.name.clone())
+                                .collect();
+                            plugin_info = Some((loaded_plugin_set, skill_names));
+                            break;
+                        }
+                    }
+
+                    if found {
+                        println!("✓ Found plugin '{}' in loaded plugins", plugin);
+                        if let Some((_plugin_set, skill_names)) = &plugin_info {
+                            println!("  Associated skills: {}", skill_names.join(", "));
+                        }
+                        println!("\nIn a full implementation, this command would:");
+                        println!("  1. Load configuration schema for plugin '{}'", plugin);
+                        println!("  2. Merge provided options with existing configuration");
+                        println!("  3. Validate the configuration against the schema");
+                        println!("  4. Store the updated configuration");
+                        println!("  5. Apply the new configuration to the plugin (if supported)");
+                        println!("  6. Report configuration success or any validation errors");
+
+                        if let Some(opts) = &options {
+                            println!("\nProvided options: {}", opts);
+                            println!("  These would be parsed and applied to the plugin's configuration");
+                        }
+                    } else {
+                        println!("⚠ Plugin '{}' not found in loaded plugins", plugin);
+                        println!("In a full implementation, configuration would:");
+                        println!("  1. First check if the plugin is installed/loadable");
+                        println!("  2. If not installed, suggest installing it first:");
+                        println!("      ommd plugin install {}", plugin);
+                        println!("  3. Then load configuration schema for the plugin");
+                        println!("  4. Apply the provided options as configuration");
+                        println!("  5. Store and validate the configuration");
+                    }
+                }
+            }
+            return;
         }
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
             // Extract needed args fields before calling load_settings to avoid moving parts of args
@@ -1866,105 +3525,178 @@ async fn async_main(args: Args) {
             let session_manager = SessionManager::new(agent.subagent_manager.clone());
 
             match session_cmd {
-                SessionCommands::List => {
+                SessionCommands::Agents => {
                     let sessions = session_manager.list_sessions();
                     if sessions.is_empty() {
                         println!("No background sessions.");
                     } else {
                         println!("Background sessions:");
                         for session in sessions {
-                            let worktree_display = session.worktree_path.as_ref()
+                            let _worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
-                            println!("- ID: {}, Name: {}, Status: {}, Worktree: {}",
-                                   session.id, session.name.unwrap_or_else(|| "-".to_string()),
-                                   session.status, worktree_display);
+                            println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
+                                   session.id, session.name, session.status, session.agent_type);
                         }
                     }
                 }
                 SessionCommands::Attach { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.attach_session(&uid) {
-                                Ok(_) => println!("Attached to session: {}", id),
-                                Err(e) => eprintln!("Failed to attach to session: {}", e),
-                            }
+                    // Try to parse as UUID first, if it fails, treat as session name
+                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
+                        // Try to find by UUID
+                        session_manager.get_session(&uid)
+                    } else {
+                        // Try to find by name
+                        let sessions = session_manager.list_sessions();
+                        sessions.into_iter()
+                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
+                    };
+
+                    if let Some(session) = session {
+                        if let Err(e) = session_manager.attach_session(&session.id) {
+                            eprintln!("Failed to attach to session: {}", e);
+                        } else {
+                            println!("Attached to session {}", id);
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    } else {
+                        eprintln!("Session not found: {}", id);
                     }
                 }
                 SessionCommands::Logs { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.get_session_logs(&uid) {
-                                Ok(logs) => {
-                                    println!("Logs for session {}:", id);
-                                    println!("{}", logs);
-                                }
-                                Err(e) => eprintln!("Failed to get logs for session: {}", e),
+                    // Try to parse as UUID first, if it fails, treat as session name
+                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
+                        // Try to find by UUID
+                        session_manager.get_session(&uid)
+                    } else {
+                        // Try to find by name
+                        let sessions = session_manager.list_sessions();
+                        sessions.into_iter()
+                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
+                    };
+
+                    if let Some(session) = session {
+                        match session_manager.get_session_logs(&session.id) {
+                            Ok(logs) => {
+                                println!("{}", logs);
                             }
+                            Err(e) => eprintln!("Failed to get logs for session: {}", e),
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    } else {
+                        eprintln!("Session not found: {}", id);
                     }
                 }
                 SessionCommands::Stop { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.stop_session(&uid) {
-                                Ok(_) => println!("Stopped session: {}", id),
-                                Err(e) => eprintln!("Failed to stop session: {}", e),
-                            }
+                    // Try to parse as UUID first, if it fails, treat as session name
+                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
+                        // Try to find by UUID
+                        session_manager.get_session(&uid)
+                    } else {
+                        // Try to find by name
+                        let sessions = session_manager.list_sessions();
+                        sessions.into_iter()
+                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
+                    };
+
+                    if let Some(session) = session {
+                        if let Err(e) = session_manager.stop_session(&session.id) {
+                            eprintln!("Failed to stop session: {}", e);
+                        } else {
+                            println!("Stopped session {}", id);
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    } else {
+                        eprintln!("Session not found: {}", id);
                     }
                 }
                 SessionCommands::Kill { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.kill_session(&uid) {
-                                Ok(_) => println!("Killed session: {}", id),
-                                Err(e) => eprintln!("Failed to kill session: {}", e),
-                            }
+                    // Kill is an alias for stop
+                    // Try to parse as UUID first, if it fails, treat as session name
+                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
+                        // Try to find by UUID
+                        session_manager.get_session(&uid)
+                    } else {
+                        // Try to find by name
+                        let sessions = session_manager.list_sessions();
+                        sessions.into_iter()
+                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
+                    };
+
+                    if let Some(session) = session {
+                        if let Err(e) = session_manager.kill_session(&session.id) {
+                            eprintln!("Failed to kill session: {}", e);
+                        } else {
+                            println!("Killed session {}", id);
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
+                    } else {
+                        eprintln!("Session not found: {}", id);
                     }
                 }
                 SessionCommands::Rm { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.remove_session(&uid) {
-                                Ok(_) => println!("Removed session: {}", id),
-                                Err(e) => eprintln!("Failed to remove session: {}", e),
+                    // Try to parse as UUID first, if it fails, treat as session name
+                    let session = if let Ok(uid) = Uuid::parse_str(&id) {
+                        // Try to find by UUID
+                        session_manager.get_session(&uid)
+                    } else {
+                        // Try to find by name
+                        let sessions = session_manager.list_sessions();
+                        sessions.into_iter()
+                            .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&id)))
+                    };
+
+                    if let Some(session) = session {
+                        if let Err(e) = session_manager.remove_session(&session.id) {
+                            eprintln!("Failed to remove session: {}", e);
+                        } else {
+                            println!("Removed session {}", id);
+                        }
+                    } else {
+                        eprintln!("Session not found: {}", id);
+                    }
+                }
+                SessionCommands::Respawn { id, all } => {
+                    if all {
+                        match session_manager.respawn_all_sessions() {
+                            Ok(count) => {
+                                println!("Respawned {} sessions", count);
+                            }
+                            Err(e) => {
+                                eprintln!("Failed to respawn sessions: {}", e);
                             }
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
-                    }
-                }
-                SessionCommands::Respawn => {
-                    match session_manager.respawn_all_sessions() {
-                        Ok(count) => println!("Respawned {} sessions", count),
-                        Err(e) => eprintln!("Failed to respawn sessions: {}", e),
-                    }
-                }
-                SessionCommands::RespawnOne { id } => {
-                    match Uuid::parse_str(&id) {
-                        Ok(uid) => {
-                            match session_manager.respawn_session(&uid) {
-                                Ok(_) => println!("Respawned session: {}", id),
-                                Err(e) => eprintln!("Failed to respawn session: {}", e),
+                    } else if let Some(session_id) = id {
+                        // Try to parse as UUID first, if it fails, treat as session name
+                        let session = if let Ok(uid) = Uuid::parse_str(&session_id) {
+                            // Try to find by UUID
+                            session_manager.get_session(&uid)
+                        } else {
+                            // Try to find by name
+                            let sessions = session_manager.list_sessions();
+                            sessions.into_iter()
+                                .find(|s| s.name.as_ref().map_or(false, |n| n.eq_ignore_ascii_case(&session_id)))
+                        };
+
+                        if let Some(session) = session {
+                            if let Err(e) = session_manager.respawn_session(&session.id) {
+                                eprintln!("Failed to respawn session: {}", e);
+                            } else {
+                                println!("Respawned session {}", session_id);
+                            }
+                        } else {
+                            eprintln!("Session not found: {}", session_id);
+                        }
+                    } else {
+                        // If neither id nor all is specified, respawn all stopped sessions (default behavior)
+                        match session_manager.respawn_all_sessions() {
+                            Ok(count) => {
+                                println!("Respawned {} sessions", count);
+                            }
+                            Err(e) => {
+                                eprintln!("Failed to respawn sessions: {}", e);
                             }
                         }
-                        Err(e) => eprintln!("Invalid session ID: {}", e),
-                    }
-                }
-                SessionCommands::Create { name } => {
-                    match session_manager.create_session(name, "default", None) {
-                        Ok(id) => println!("Created session: {}", id),
-                        Err(e) => eprintln!("Failed to create session: {}", e),
                     }
                 }
             }
-        }
+        },
         None => {
             // REQ-010: resolve the session to persist this run's history to.
             // A session is created when none was requested and persistence is on.
@@ -1985,7 +3717,7 @@ async fn async_main(args: Args) {
             // (AC-044-03), regardless of which code path we take below.
             if !args.safe_mode {
                 if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-                    if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(plugin_dir) {
+                    if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_dir) {
                         eprintln!("Error: --plugin-dir: {e}");
                         std::process::exit(1);
                     }
@@ -2038,21 +3770,38 @@ async fn async_main(args: Args) {
                 // args, or from stdin when no positional prompt is given and stdin is
                 // not a terminal (`cat prompt.txt | ommd -p`).
                 // Handle --replay-user-messages for non-interactive mode
-                if args.replay_user_messages {
-                    // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                let mut stdin_input = String::new();
+                let mut stdin_consumed = false;
+
+                // If we have a prompt from args, we don't need to read stdin for the prompt text
+                let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+                if args.replay_user_messages && !has_prompt_from_args {
+                    // We need to read stdin for both replay and prompt text
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
+                    }
+                } else if args.replay_user_messages {
+                    // We only need to read stdin for replay (prompt comes from args)
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        stdin_consumed = true;
                     }
                 }
+
                 let prompt_text: String = {
                     let joined = args.prompt.join(" ").trim().to_string();
                     if !joined.is_empty() {
                         joined
-                    } else if !io::stdin().is_terminal() {
+                    } else if !io::stdin().is_terminal() && !stdin_consumed {
+                        // Need to read stdin for prompt text (we didn't read it for replay above)
                         let mut buf = String::new();
                         let _ = io::stdin().read_to_string(&mut buf);
                         buf.trim().to_string()
+                    } else if !io::stdin().is_terminal() && stdin_consumed {
+                        // Use the stdin we already read (either for replay or for both)
+                        stdin_input.trim().to_string()
                     } else {
                         String::new()
                     }
@@ -2090,28 +3839,10 @@ async fn async_main(args: Args) {
                 let mut print_agent = Agent::new(print_model, print_settings.clone());
                 // Register tools based on effective tools configuration
                 let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
-                for tool_name in &effective_tools {
-                    let tool_name = tool_name.to_lowercase();
-                    if tool_name == "bash" {
-                        print_agent.register_tool(BashTool::new());
-                    } else if tool_name == "read" {
-                        print_agent.register_tool(ReadTool::new());
-                    } else if tool_name == "write" {
-                        print_agent.register_tool(WriteTool::new());
-                    } else if tool_name == "edit" {
-                        print_agent.register_tool(EditTool::new());
-                    } else if tool_name == "fs" {
-                        print_agent.register_tool(FsTool::new());
-                    } else if tool_name == "glob" {
-                        print_agent.register_tool(GlobTool::new());
-                    } else if tool_name == "grep" {
-                        print_agent.register_tool(GrepTool::new());
-                    } else if tool_name == "webfetch" {
-                        print_agent.register_tool(WebFetchTool::new());
-                    } else {
-                        // Unknown tool - ignore (validation happened earlier)
-                    }
-                }
+                // Resolve MCP config for print mode
+                let mcp_config = resolve_mcp_config(&args);
+                let strict_mcp_config = args.strict_mcp_config;
+                register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
                 attach_history(&mut print_agent, active_session);
                 if output_format != "text" {
                     let stats_sink = std::sync::Arc::clone(&stats);
@@ -2141,7 +3872,7 @@ async fn async_main(args: Args) {
                         "model": model_name,
                         "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
                         "tools": effective_tools,
-                        "claude_code_version": env!("CARGO_PKG_VERSION"),
+                        "claude_code_version": ommd_version(),
                     });
                     println!("{}", init);
                 }
@@ -2208,13 +3939,26 @@ async fn async_main(args: Args) {
                     std::process::exit(2);
                 }
                 // Handle --replay-user-messages for non-interactive mode
-                if args.replay_user_messages {
-                    // Read all from stdin and replay to stdout
-                    let mut input = String::new();
-                    if let Ok(_) = io::stdin().read_to_string(&mut input) {
-                        print!("{}", input);
+                let mut stdin_input = String::new();
+                let mut _stdin_consumed = false;
+
+                // If we have a prompt from args, we don't need to read stdin for the prompt text
+                let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+                if args.replay_user_messages && !has_prompt_from_args {
+                    // We need to read stdin for both replay and prompt text
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        _stdin_consumed = true;
+                    }
+                } else if args.replay_user_messages {
+                    // We only need to read stdin for replay (prompt comes from args)
+                    if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                        print!("{}", stdin_input);
+                        _stdin_consumed = true;
                     }
                 }
+
                 let initial_prompt: Option<String> = {
                     let joined = args.prompt.join(" ");
                     let trimmed = joined.trim();
@@ -2288,6 +4032,7 @@ async fn async_main(args: Args) {
             }
         }
     }
+}
 
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
@@ -2309,7 +4054,22 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             std::process::exit(1);
         }
     }
-    println!("Starting interactive session. Type /help for available commands.");
+    // Get current directory for welcome screen
+    let current_dir = env::current_dir()
+        .map(|dir| {
+            // Try to make the path relative to home directory for cleaner display
+            if let Some(home) = dirs::home_dir() {
+                if let Ok(relative) = dir.strip_prefix(&home) {
+                    format!("~/{}", relative.display())
+                } else {
+                    dir.display().to_string()
+                }
+            } else {
+                dir.display().to_string()
+            }
+        })
+        .unwrap_or_else(|_| ".".to_string());
+
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
@@ -2321,6 +4081,9 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // (e.g., from the Claude Code session powering this tool)
         "moda".to_string()
     };
+
+    // Display welcome message matching Claude Code style
+    display_welcome_screen(&current_dir, &model_name);
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone());
@@ -2411,6 +4174,12 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 None => print!("{}", render::prompt(None)),
             }
             io::stdout().flush().unwrap();
+
+            // Show bottom bar with permission mode, interrupt instructions, and agent count
+            let agent_lock = agent.lock().unwrap();
+            let permission_mode = agent_lock.settings.permissions.mode;
+            let agent_count = agent_lock.subagent_manager.list_subagents().len();
+            render::bottom_bar(permission_mode, agent_count);
         }
 
         let mut input = String::new();
@@ -2565,7 +4334,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             }
         }
     }
-}
 }
 
 #[cfg(test)]

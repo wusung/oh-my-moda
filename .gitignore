@@ -7,14 +7,24 @@ docs/coordination/.watch-files/
 /oh-my-moda/target-deploy/
 /target-deploy/
 /target-integrate/
+# 任何 target-* 編譯目錄（2026-12-07 SA-203 分支誤提交 oh-my-moda/target-dev/ 3516 檔）
+target-*/
 
 # 協調腳本（pump/integrate/patrol/bypass-guard…）的執行狀態與機器產生檔（2026-12-05 lead 裁決，見 handoff/GITIGNORE-lead.md）
 docs/coordination/.*
 docs/coordination/integrate.log
 docs/coordination/integrate-last.log
+docs/coordination/release.log
+docs/coordination/release-last*.log
+docs/coordination/review-start.log
+docs/coordination/regress-last.log
+/target-release/
 docs/coordination/restart-tabs.out
 docs/coordination/sa-patrol-log.md
 docs/coordination/qa-sample.log
 docs/coordination/misplaced-inner-20261205/
 docs/coordination/unexecuted-cmd.log
 docs/coordination/done-audit.md
+docs/coordination/push-last.log
+.monitor_job_id
+.monitor_job_id
