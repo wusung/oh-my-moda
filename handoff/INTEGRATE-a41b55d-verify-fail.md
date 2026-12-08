@@ -16,3 +16,14 @@ GUARD FAIL INTEGRATE-a41b55d-swe-1081 crates/ 沒有任何改動（程式碼任�
 > Auto-merging oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 > CONFLICT (content): Merge conflict in oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:11:59）
+
+**分類：** 實作缺陷
+- 分支：INTEGRATE-a41b55d-swe-1081
+- 失敗：合併衝突：oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/lib.rs
+> Auto-merging oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> CONFLICT (content): Merge conflict in oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> Automatic merge failed; fix conflicts and then commit the result.
