@@ -20,11 +20,11 @@ deny() {
 }
 
 # -1. tab 命名（使用者 2026-12-08；2026-12-09 補：FIX-LOOP-TEST-FAILURES-001 tab 跑 swe 未被擋）：
-#     moda agent 建立（tab create）或改名（tab rename）tab 時，label 只能是 swe-<數字>、swe-ommd 或常駐角色（lib-roles.sh RESIDENT 與 platform、review、watchdog）；
+#     moda agent 建立（tab create）或改名（tab rename）tab 時，label 只能是 swe-<數字>、swe-ommd 或常駐角色（lib-roles.sh RESIDENT 與 platform、review、qa、watchdog）；
 #     不得 workspace create（另開 workspace 不受 swe 名額管控）；在 tab 內以 pane run／send-text 啟動 moda／claude／codex／ommd，或 agent start，該 tab 的 label 也須符合。
 #     swe-<數字> 另受上限 CAP（非數字命名也算、swe-ommd 不算）。依 lib-hook.sh 詞法逐個簡單指令判斷。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
-TABOK=" ${!RESIDENT[*]} platform review watchdog swe-ommd "
+TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd "
 tab_ok() { [[ $1 =~ ^swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
 TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、swe-ommd 或常駐角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入 swe 名額、推進器也無法核對事實。"
 tab_of_pane() { local t; t=$(command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg p "$1" '[.result.panes[]|select(.pane_id==$p)][0].tab_id // empty'); [ -n "$t" ] && command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$t" '[.result.tabs[]|select(.tab_id==$t)][0].label // empty'; }

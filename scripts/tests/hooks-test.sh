@@ -381,6 +381,7 @@ expect deny "tab create 非規定 label（review-3）" $HP "$(bj 'herdr tab crea
 expect deny "tab create 沒有 --label" $HP "$(bj 'herdr tab create --workspace wD --cwd /tmp')" $ME
 expect deny "tab create 前有其他指令（cd x && herdr tab create）" $HP "$(bj 'cd /tmp && herdr  tab create --workspace wD --label=fix-1')" $ME
 expect allow "tab create 常駐角色 platform" $HP "$(bj 'herdr tab create --workspace wD --label platform')" $ME
+expect allow "tab create qa（qa-start.sh 的 label）" $HP "$(bj 'herdr tab create --workspace wD --label qa')" $ME
 expect deny "tab rename 成非規定 label" $HP "$(bj 'herdr tab rename wD:t5 FIX-1')" $ME
 expect deny "tab rename 成非數字 swe（swe-fix）" $HP "$(bj 'herdr tab rename wD:t5 swe-fix')" $ME
 expect allow "tab rename 成 swe-<數字>（未達上限）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
