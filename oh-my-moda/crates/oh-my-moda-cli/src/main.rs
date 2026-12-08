@@ -1489,12 +1489,16 @@ async fn async_main(args: Args) {
 
     // Handle debug file output
     if let Some(ref file_path) = args.debug_file {
-        let file_appender = tracing_appender::rolling::never(std::fs::File::create(file_path)
-            .unwrap_or_else(|_| {
-                eprintln!("Warning: Failed to create debug log file at {}", file_path);
-                std::io::stdout()
-            }));
-        subscriber = subscriber.with_writer(file_appender);
+        match std::fs::File::create(file_path) {
+            Ok(file) => {
+                let file_appender = tracing_appender::rolling::never(file);
+                subscriber = subscriber.with_writer(file_appender);
+            }
+            Err(e) => {
+                eprintln!("Warning: Failed to create debug log file at {}: {}", file_path, e);
+                // Do not change the writer, so it will remain stdout.
+            }
+        }
     }
 
     // Initialize tracing
