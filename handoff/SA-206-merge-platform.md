@@ -4,11 +4,6 @@
 **Original Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-swe-1197.md
 **本次修正與原因:** Updated merge platform file with latest cargo check output and git log to resolve merge conflict.
 **cargo check output (last 5 lines):**
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
 **git log main..HEAD:**
 de1bbba SA-206: Update merge platform with latest cargo check output and git log
 f2012dc SA-206-swe-1197: Update merge platform with latest cargo check output and git log to resolve merge conflict
