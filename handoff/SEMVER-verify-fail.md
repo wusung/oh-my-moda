@@ -1,7 +1,6 @@
 **Task ID:** SEMVER
-**失敗項目：** merge-guard.sh 檢查失敗：crates/ 沒有任何改動（程式碼任務沒有程式碼）
-**真實輸出：**
-- crates/ 沒有任何改動（程式碼任務沒有程式碼）
-GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
-**建議修正點：** 確認該任務是否應該有程式碼變更；若僅為版本號或設定變更，請更新合併單說明或調整 guard 規則；否則補加必要的程式碼修改後重新提交合併單。
-**分類：** 實作缺陷
+**Failure:** Task ID 格式不符（表格被改過？），交 triage
+**Actual output:**
+FAIL SEMVER Task ID 格式不符（表格被改過？），交 triage
+**Suggested fix:** 請 swe-N 檢查合併單中的 Task ID 欄位是否正確，確保格式符合預期（例如 SEMVER），然後重新提交合併單。
+**分類:** 實作缺陷
