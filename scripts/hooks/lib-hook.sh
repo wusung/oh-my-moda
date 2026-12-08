@@ -59,9 +59,9 @@ sub lex { my ($stop, $tok) = @_;
         $w .= $d; $i++; }
       next; }
     if ($c2 eq "\${") { my $e = index($s, "}", $i); $e = $n - 1 if $e < 0; $w .= substr($s, $i, $e - $i + 1); $i = $e + 1; next; }
-    if ($c2 eq "\$(" || (($c2 eq "<(" || $c2 eq ">(") && !defined $w)) { $flush->(); $i += 2; push @$tok, "O\t\$("; lex(")", $tok); push @$tok, "O\t)"; next; }
+    if ($c2 eq "\$(" || (($c2 eq "<(" || $c2 eq ">(") && !defined $w)) { $i += 2; my @sub; lex(")", \@sub); push @def, "O\tNL", "O\t\$(", @sub, "O\t)"; $w .= "\$()"; next; }
     if ($c eq "`") { if (defined $stop && $stop eq "`") { $flush->(); $i++; return; }
-      $flush->(); $i++; push @$tok, "O\t\$("; lex("`", $tok); push @$tok, "O\t)"; next; }
+      $i++; my @sub; lex("`", \@sub); push @def, "O\tNL", "O\t\$(", @sub, "O\t)"; $w .= "\$()"; next; }
     if ($c eq ")") { $flush->(); $i++; if ($depth > 0) { $depth--; push @$tok, "O\t)"; next; }
       return if defined $stop && $stop eq ")"; push @$tok, "O\t)"; next; }
     if ($c eq "(") { $flush->(); $i++; $depth++; push @$tok, "O\t("; next; }
@@ -133,6 +133,30 @@ hook_log() {
   local r; r=$(sed -zE 's/(([A-Za-z0-9_]*(TOKEN|KEY|token|key|SECRET|secret|PASSWORD|password))=)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:];&|]*)/\1***/g; s/(Bearer|bearer|token|Token)([[:space:]]+)[^[:space:]"'"'"']+/\1\2***/g' <<<"$3")
   r=${r%$'\n'}; r=${r//$'\n'/⏎}
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1${2:+/$2} | ${r:0:200}" 2>/dev/null >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
+}
+
+# ── PreToolUse hook 的 fail-closed 外殼 ─────────────────────────────────────
+# 用法（hook 載入 lib 後、讀 stdin 前）：hook_failclosed <hook 名> "$0" "$@"
+# 外層以 --hook-inner 重跑同一支 hook（stdin 直接繼承），內層結束碼不是 0／2（例：set -u 的 unbound、語法錯、
+# 指令崩潰；Claude Code 對 rc=1 視為非阻擋錯誤＝放行）時，改成 exit 2 擋下、stderr 印「hook 內部錯誤：<行號>」、寫 HOOKERR 紀錄。
+# 測試掛點：OMMD_HOOK_TEST_CRASH=1 時內層必然觸發 unbound（hooks-test 用來斷言 rc=2）。
+hook_failclosed() {
+  local name=$1 self=$2 ef rc ln
+  if [ "${3:-}" = --hook-inner ]; then
+    # shellcheck disable=SC2154   # 刻意引用未設定的變數（測試掛點）
+    [ -z "${OMMD_HOOK_TEST_CRASH:-}" ] || : "$__ommd_hook_test_unbound"
+    return 0
+  fi
+  ef=$(mktemp 2>/dev/null) || { echo "hook 內部錯誤：mktemp 失敗（$name），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
+  /bin/bash "$self" --hook-inner 2>"$ef"; rc=$?
+  [ -s "$ef" ] && cat "$ef" >&2
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 2 ]; then
+    ln=$(grep -oP -m1 "[^/ ]+: line [0-9]+" "$ef" 2>/dev/null)
+    echo "hook 內部錯誤：${ln:-?}（$name rc=$rc），為安全起見擋下；請回報 coordinator 修 hook" >&2
+    hook_log "$name" HOOKERR "rc=$rc line=${ln:-?}"
+    rm -f "$ef"; exit 2
+  fi
+  rm -f "$ef"; exit "$rc"
 }
 
 # ── 簡單指令（不 fork；結果放全域變數）────────────────────────────────────

@@ -13,6 +13,7 @@
 #   指令名支援 brace／glob 展開比對（{ommd,}、omm?、omm[d]）。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "ommd-run-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
+hook_failclosed ommd-run "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）

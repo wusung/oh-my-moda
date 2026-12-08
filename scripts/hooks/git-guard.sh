@@ -19,6 +19,7 @@
 #   cd／pushd 追蹤之後的目錄；-C、--git-dir、--work-tree、GIT_DIR=、GIT_WORK_TREE= 決定 git 作用的目錄。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "git-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
+hook_failclosed git "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
@@ -39,12 +40,18 @@ S=$HSTRUCT; F=$HFULL
 #     名稱後面緊接「=」的字面（例：搜尋樣式 'OMMD_PUSH_OK=1'）一律視為設定。
 # GIT_CONFIG_*：以環境變數注入 git 設定（core.hooksPath、include.path）。例外：GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1 只會關掉設定（乾淨環境跑測試用）。
 FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
-F2=" $F "; F2=${F2// GIT_CONFIG_GLOBAL=\/dev\/null / }; F2=${F2// GIT_CONFIG_NOSYSTEM=1 / }
 FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
-grep -qP "(?<![A-Za-z0-9_\$\{])($FLAGS)\+?=" <<<"$F2" && deny_json flag "$FLAGMSG"
+# 2026-12-08 重播：引號參數內的旗標字樣（sed／grep 的樣式、echo 文字）不算注入。逐字判斷：
+#   ①任何字以「旗標名=」開頭（指令前的設定、env 'X=1'、export 的參數…）→ 擋；
+#   ②不是純資料指令（sed／grep／rg／echo／printf／cat／jq…以外，含 bash -c、eval、env -S、git -c alias）的參數裡，任何位置出現「旗標名=」→ 擋。
+# 殘餘風險：GNU sed 的 e 指令可執行 shell（詞法比對，不是沙盒；見 guards.md）。
+FLAGDATA=' sed grep egrep fgrep rg ag echo printf cat head tail wc sort uniq cut tr ls jq yq diff cmp comm test [ [[ stat touch mkdir cp mv ln chmod tee '
+TA=""; TF=""
 for ((k = 0; k < HCN; k++)); do
   hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
   hook_head; w0=${HW[HH]:-}
+  for a in "${HW[@]}"; do case $a in GIT_CONFIG_GLOBAL=/dev/null|GIT_CONFIG_NOSYSTEM=1) ;; *) TA+=$'\n'$a ;; esac; done
+  [[ -n $w0 && $FLAGDATA == *" ${w0##*/} "* && $HCHAIN != *" env "* ]] || TF+=" ${HW[*]} "
   case $w0 in
     export|declare|typeset|readonly|local|read|mapfile|readarray|unset)
       for a in "${HW[@]:HH+1}"; do [[ $a == -* ]] && continue; grep -qP "^($FLAGS)(=|$)" <<<"$a" && deny_json flag "$FLAGMSG"; done ;;
@@ -54,6 +61,8 @@ for ((k = 0; k < HCN; k++)); do
             done ;;
   esac
 done
+TF=${TF//GIT_CONFIG_GLOBAL=\/dev\/null[^A-Za-z0-9_.\/-]/ }; TF=${TF//GIT_CONFIG_NOSYSTEM=1[^A-Za-z0-9_.\/-]/ }
+{ grep -qP "(?m)^($FLAGS)\+?=" <<<"$TA" || grep -qP "(?<![A-Za-z0-9_\$\{])($FLAGS)\+?=" <<<"$TF"; } && deny_json flag "$FLAGMSG"
 # ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
 GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行（skill reference/lifecycle.md 原 Git Worktree §4）"
 gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法
@@ -76,7 +85,7 @@ gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不�
 }
 for ((k = 0; k < HCN; k++)); do
   hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
-  hook_head; [ "${HW[HH]##*/}" = gh ] || continue
+  hook_head; w0=${HW[HH]:-}; [ "${w0##*/}" = gh ] || continue
   # review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
   [ "${OMMD_AGENT_ROLE:-}" = review ] && deny_json gh "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
   args=("${HW[@]:HH+1}"); pos=(); skip=0
@@ -135,15 +144,18 @@ for ((k = 0; k < HCN; k++)); do
   esac
   [ "${w0##*/}" = git ] || continue
   # 結構字串：含空白或特殊字元的字（commit 訊息等）換成 ''
-  seg=""; for a in "${HW[@]:HH}"; do if [ -z "$a" ] || [[ $a == *[[:space:]\;\&\|\<\>\(\)\`]* ]]; then seg+="'' "; else seg+="$a "; fi; done
+  # 含 $( )／反引號的字：展開結果無法靜態得知，換成 __DYN__；子指令位置是 __DYN__ → 擋，-C／--git-dir 目標是 __DYN__ → 視為主 tree（最嚴）
+  seg=""; dyn=0; for a in "${HW[@]:HH}"; do [[ $a == *'$()'* ]] && { dyn=1; seg+="__DYN__ "; continue; }; if [ -z "$a" ] || [[ $a == *[[:space:]\;\&\|\<\>\(\)\`]* ]]; then seg+="'' "; else seg+="$a "; fi; done
   seg="git ${seg#* }"
   # git 作用的目錄：-C／--work-tree／--git-dir ＞ GIT_DIR=／GIT_WORK_TREE=（同指令或 export）＞ cd 追蹤
   t=$dir; [ -n "$gd" ] && t=$gd
   for a in "${HW[@]:0:HH}"; do case $a in GIT_DIR=*|GIT_WORK_TREE=*) t=$(abspath "${a#*=}"); t=${t%/.git} ;; esac; done
   if [[ "$seg" =~ (-C|--work-tree|--git-dir)(=|[[:space:]]+)([^[:space:]]+) ]]; then t=$(abspath "${BASH_REMATCH[3]}"); t=${t%/.git}; fi
   loc=$(where "$t")
+  [[ $t == *__DYN__* || $t == *'$()'* ]] && loc=main
   sub=$(grep -oP "${G}\K[a-z-]+" <<<"$seg" | head -1)
   rest=$(grep -oP "${G}${sub}\K.*" <<<"$seg" | head -1)
+  [ -z "$sub" ] && [ "$dyn" = 1 ] && deny "git 的子指令由 \$( )／反引號產生，無法判斷是否安全；請直接寫出子指令"
   # 停用 git hooks：-c／--config-env／git config 設定 core.hooksPath 或 include.path／includeIf；--no-verify（含縮寫 --no-v…）
   grep -qiP '(^|\s)--no-v[a-z]*(\s|=|$)' <<<"$seg" && deny "--no-verify 會停用 git hooks，agent 不得使用"
   grep -qiP '((^|\s)-c\s+|--config-env[=\s]|\bconfig\b.*)\b(core\.hookspath|include\.path|includeif\.)' <<<"$seg" && deny "agent 不得改 core.hooksPath／include.path（會停用 git hooks）"
