@@ -15,6 +15,7 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 . "$SCRIPT_DIR/lib-e2e.sh"
 [ $# -eq 0 ] || { echo "用法：bash scripts/tests/pump-blocker-test.sh（不接受參數）" >&2; exit 2; }
 e2e_init ommd-pumpblk-e2e
+export BLOCKER_SINCE=0   # 測試以相對時間建單；develop 退役時間（真系統 2026-12-07）另以 B1 案例測
 
 # ── 可設定回應的假 herdr（同 smoke-test.sh）─────────────────────────────
 FH=$E/fh; mkdir -p "$FH/agent"
@@ -52,6 +53,8 @@ ticket() { printf '**Task ID:** %s\n**From:** triage (wD:pF8)\n**To:** swe-N\n**
 scan() { u 'blocker_idle_scan | cut -f1,4 | paste -sd" "'; }
 nudge() { u 'blocker_idle_nudge'; }
 STF() { echo "$R/docs/coordination/.pump/blkidle-$1"; }
+state() { printf "%s\n" "$2" > "$(STF "$1")"; }   # <ID> "<first> <cnt> <last> <esc> <off> <offs>"
+sfield() { awk -v i="$2" "{print \$i}" "$(STF "$1")" 2>/dev/null; }
 backlog() { { echo '| ID | Source | Item | Status | Priority | Work Stream | Notes |'; echo '|----|--------|------|--------|----------|-------------|-------|'
   echo '| ZT-901 | sa | t901 | In Progress | High | lead | |'; echo '| ZT-902 | sa | t902 | In Progress | Low | lead | |'
   echo '| ZT-903 | sa | t903 | In Progress | Low | lead | |'; echo '| ZT-904 | sa | t904 | In Progress | Medium | lead | |'
@@ -61,43 +64,57 @@ base() { fresh "$1"; backlog; g add -A; g commit -q -m backlog; agent_st wD:pT i
 ########################################################################
 echo "== B0 靜態：語法與 pump.sh 接線"
 for s in pump.sh lib-roles.sh; do OUT=$(bash -n "$SRC/scripts/$s" 2>&1); chk "B0 bash -n $s" eq "$OUT" ""; done
-OUT=$(grep -n 'blocker_idle_nudge\|push "lead-spawn"' "$SRC/scripts/pump.sh")
-chk "B0 pump.sh 呼叫 blocker_idle_nudge，且在規則 3 lead-spawn 之前"  bash -c 'a=$(grep -n "blocker_idle_nudge" "$1" | head -1 | cut -d: -f1); b=$(grep -n "push \"lead-spawn\"" "$1" | head -1 | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$SRC/scripts/pump.sh"
-chk "B0 pump.sh 把規則 3e 送出的 pane 記入 PUSHED"  out_has 'PUSHED[$p]=1; done < <(blocker_idle_nudge'
+P0=$SRC/scripts/pump.sh; OUT=$(grep -n 'blocker_idle_nudge\|push "lead-spawn"\|BLOCKER_POLL\|SWE_FACTS\[\|BLOCKER_WINDOW_S\|BLOCKER_ROOT_GLOBS' "$P0")
+chk "B0 pump.sh 呼叫 blocker_idle_nudge，且在規則 3 lead-spawn 之前"  bash -c 'a=$(grep -n "blocker_idle_nudge" "$1" | head -1 | cut -d: -f1); b=$(grep -n "push \"lead-spawn\"" "$1" | head -1 | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P0"
+chk "B0 pump.sh 把規則 3e 送出的 pane 記入 PUSHED"                     bash -c 'grep -qF "PUSHED[\$p]=1; done < <(BLK_TABS_JSON=" "$1" && grep -qF "blocker_idle_nudge \"\${!PUSHED[*]}\" | grep" "$1"' _ "$P0"
+chk "B0 pump.sh 以 BLOCKER_POLL 節流、規則 2 的 swe_facts 存入 SWE_FACTS"  bash -c 'grep -qF "\${BLOCKER_POLL:-120}" "$1" && grep -qF "SWE_FACTS[\$label]=" "$1"' _ "$P0"
+chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S／BLOCKER_ROOT_GLOBS（3d 不再寫死 72 小時）"  bash -c 'grep -qF "\${BLOCKER_ROOT_GLOBS[@]}" "$1" && grep -qF "BLOCKER_WINDOW_S ))" "$1" && ! grep -qF -- "-72 hours" <(grep -n "^BLOCKERS=" -A2 "$1")' _ "$P0"
 
 ########################################################################
 echo "== B1 閒置判斷（建立時間、已有 swe、已結）"
 base b1
-ticket FIX-ZT-A 10
-scan; chk "B1 建立 10 分鐘（< 15）→ 不算閒置"  eq "$OUT" ""
-touch -d '-20 minutes' "$R/handoff/FIX-ZT-A.md"
-scan; chk "B1 建立 20 分鐘、沒有 swe → 閒置（triage 相關＝1）"  eq "$OUT" "FIX-ZT-A	1"
-# 一般派工單（沒有出版阻斷字樣）不算
+ticket FIX-ZT-A 5
+scan; chk "B1 建立 5 分鐘（< BLOCKER_IDLE_MIN 10）→ 不算閒置"  eq "$OUT" ""
+touch -d '-12 minutes' "$R/handoff/FIX-ZT-A.md"
+scan; chk "B1 建立 12 分鐘、沒有 swe → 閒置（triage 相關＝1）"  eq "$OUT" "FIX-ZT-A	1"
 printf '**Task ID:** ZT-950\n**From:** lead\n**To:** swe-N\n一般任務\n' > "$R/handoff/ZT-950.md"; touch -d '-60 minutes' "$R/handoff/ZT-950.md"
 scan; chk "B1 一般派工單（無出版阻斷引用）不列入"        eq "$OUT" "FIX-ZT-A	1"
-# 派給 triage 的出版阻斷單本身（*-triage.md）不列入（由規則 3d 處理）
 printf '**Task ID:** RELEASE-fail-v0.9.0-rc.1\n**To:** triage\n出版阻斷\n## Reply\n' > "$R/handoff/RELEASE-fail-v0.9.0-rc.1-triage.md"; touch -d '-60 minutes' "$R/handoff/RELEASE-fail-v0.9.0-rc.1-triage.md"
 scan; chk "B1 RELEASE-fail-*-triage.md 本身不列入"        eq "$OUT" "FIX-ZT-A	1"
-# 出版阻斷單 Reply 區列出的派工單：沒有出版阻斷字樣也列入
-printf '**Task ID:** ZT-960\n**From:** lead\n**To:** swe-N\n修 loop\n' > "$R/handoff/ZT-960-fix.md"; touch -d '-30 minutes' "$R/handoff/ZT-960-fix.md"
+# 出版阻斷單 Reply 區列出的派工單：沒有出版阻斷字樣也列入；From／To／Assignee 都沒有 triage → triage 相關＝0
+printf '**Task ID:** ZT-960x\n**From:** lead\n**To:** swe-N\n修 loop\n' > "$R/handoff/ZT-960-fix.md"; touch -d '-30 minutes' "$R/handoff/ZT-960-fix.md"
 printf '\n**派工：** %s\n' "$R/handoff/ZT-960-fix.md" >> "$R/handoff/RELEASE-fail-v0.9.0-rc.1-triage.md"
-scan; chk "B1 出版阻斷單 Reply 列出的派工單列入（無字樣）"  eq "$OUT" "FIX-ZT-A	1 ZT-960	1"
+scan; chk "B1 出版阻斷單 Reply 列出的派工單列入（無字樣；triage 相關只看 From／To／Assignee＝0）"  eq "$OUT" "FIX-ZT-A	1 ZT-960x	0"
 rm -f "$R/handoff/ZT-960-fix.md"
-# swe-ommd 試跑單與 swe-ommd tab 不算「有 swe 在做」
+# 7 天視窗：建立 8 天前的單不列入、6 天前的列入
+ticket FIX-ZT-OLD 11520; ticket FIX-ZT-6D 8640
+scan; chk "B1 視窗 7 天：8 天前不列入、6 天前列入"        eq "$OUT" "FIX-ZT-6D	1 FIX-ZT-A	1"
+rm -f "$R/handoff/FIX-ZT-OLD.md" "$R/handoff/FIX-ZT-6D.md"
+# develop 流程退役前建立的修正單不列入（BLOCKER_SINCE）
+ticket FIX-ZT-DEV 120
+u 'BLOCKER_SINCE=$(( $(date +%s) - 3600 )); blocker_idle_scan | cut -f1 | paste -sd" "'
+chk "B1 建立早於 BLOCKER_SINCE（develop 退役）→ 不列入"   eq "$OUT" "FIX-ZT-A"
+rm -f "$R/handoff/FIX-ZT-DEV.md"
 cp "$R/handoff/FIX-ZT-A.md" "$R/handoff/FIX-ZT-A-swe-ommd.md"; tabs swe-ommd
 scan; chk "B1 swe-ommd 試跑（*-swe-ommd.md＋swe-ommd tab）不算有人在做"  eq "$OUT" "FIX-ZT-A	1"
-# 有 swe-N 的派工單指向該 Task ID → 不閒置
 swe swe-21 FIX-ZT-A 0; tabs swe-ommd swe-21
 scan; chk "B1 swe-21 派工單 Task ID＝FIX-ZT-A → 不閒置"   eq "$OUT" ""
 tabs swe-ommd
 scan; chk "B1 swe-21 tab 關掉（有派工單但沒有 tab）→ 又算閒置"  eq "$OUT" "FIX-ZT-A	1"
-# 單的 To 直接改成 swe-<數字>，且該 tab 存在 → 不閒置
-ticket FIX-ZT-B 30; sed -i 's/^\*\*To:\*\* swe-N/**To:** swe-22/' "$R/handoff/FIX-ZT-B.md"; tabs swe-22
-printf '**Task ID:** ZT-904\n**To:** swe-22\n' > "$R/handoff/ZT-904-swe-22.md"
-scan; chk "B1 單的 To: swe-22 且 swe-22 tab 存在 → FIX-ZT-B 不閒置"  bash -c '! grep -q FIX-ZT-B <<<"$1"' _ "$OUT"
-rm -f "$R/handoff/FIX-ZT-B.md" "$R/handoff/ZT-904-swe-22.md"; tabs
-# 已結：合併單、Reply 作廢、main 已有程式碼 commit、候選版已出版、原出版阻斷單判不需修、backlog Done
-for c in merge reply landed rctag root bdone; do
+# 單的 To 直接改成 swe-<數字>，且該 tab 存在（該 swe 的派工單是別的任務）→ 不閒置；tab 不在 → 閒置
+ticket FIX-ZT-B 30; sed -i 's/^\*\*To:\*\* swe-N/**To:** swe-22/; /^\*\*Assignee/d' "$R/handoff/FIX-ZT-B.md"; touch -d "-30 minutes" "$R/handoff/FIX-ZT-B.md"
+printf '**Task ID:** ZT-904\n**To:** swe-22\n' > "$R/handoff/ZT-904-swe-22.md"; tabs swe-22
+scan; chk "B1 單的 To: swe-22 且 swe-22 tab 存在 → FIX-ZT-B 不閒置"  bash -c '! grep -q FIX-ZT-B <<<"$1" && grep -q FIX-ZT-A <<<"$1"' _ "$OUT"
+tabs
+scan; chk "B1 To: swe-22 但 swe-22 tab 不在 → FIX-ZT-B 閒置"  bash -c 'grep -q FIX-ZT-B <<<"$1"' _ "$OUT"
+rm -f "$R/handoff/FIX-ZT-B.md" "$R/handoff/ZT-904-swe-22.md"
+# herdr tab list 失敗 → 不判定（return 1、無輸出），不得當成沒有 swe
+mv "$FH/tabs.json" "$FH/tabs.json.off"
+u 'blocker_idle_scan; echo "rc=$?"'
+chk "B1 herdr tab list 失敗 → blocker_idle_scan 不輸出、rc≠0"  eq "$OUT" "rc=1"
+mv "$FH/tabs.json.off" "$FH/tabs.json"
+# 已結：合併單、Reply 作廢、main 已有程式碼 commit（整詞）、候選版已出版、原出版阻斷單判不需修
+for c in merge reply landed rctag root; do
   ticket FIX-ZT-C 30
   case $c in
     merge)  echo x > "$R/handoff/FIX-ZT-C-merge-platform.md" ;;
@@ -106,18 +123,29 @@ for c in merge reply landed rctag root bdone; do
     rctag)  sed -i 's/v0.9.0-rc.1/v0.1.3-rc.9/g' "$R/handoff/FIX-ZT-C.md"; g tag v0.1.3-rc.9 ;;
     root)   sed -i 's/RELEASE-fail-v0.9.0-rc.1-triage.md/RELEASE-fail-v0.8.0-rc.2-triage.md/; s/v0.9.0-rc.1 publication/publication/' "$R/handoff/FIX-ZT-C.md"
             printf '**To:** triage\n## Reply\n**不需修：** 已在 main 通過\n' > "$R/handoff/RELEASE-fail-v0.8.0-rc.2-triage.md" ;;
-    bdone)  sed -i 's/^\*\*Task ID:\*\* FIX-ZT-C/**Task ID:** ZT-905/' "$R/handoff/FIX-ZT-C.md" ;;
   esac
-  scan; chk "B1 已結（$c）→ 不列入"  bash -c '! grep -qP "FIX-ZT-C|ZT-905" <<<"$1"' _ "$OUT"
+  scan; chk "B1 已結（$c）→ 不列入"  bash -c '! grep -q "FIX-ZT-C" <<<"$1"' _ "$OUT"
   rm -f "$R/handoff/FIX-ZT-C"*.md "$R/handoff/RELEASE-fail-v0.8.0-rc.2-triage.md"
 done
+# 只用修正單自己的 ID：Task ID＝既有已 Done 任務（ZT-905，且有其合併單與 commit）→ 不借用，以檔名 FIX-ZT-G 判斷 → 仍閒置
+ticket FIX-ZT-G 30; sed -i 's/^\*\*Task ID:\*\* FIX-ZT-G/**Task ID:** ZT-905/' "$R/handoff/FIX-ZT-G.md"; touch -d "-30 minutes" "$R/handoff/FIX-ZT-G.md"
+echo x > "$R/handoff/ZT-905-merge-platform.md"; echo 1 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_905.rs"; g add -A; g commit -q -m "ZT-905: done"
+scan; chk "B1 Task ID＝已 Done 任務 ZT-905（有合併單、commit）→ 不借用，以 FIX-ZT-G 判斷仍閒置"  bash -c 'grep -q "^FIX-ZT-G	" <<<"$(tr " " "\n" <<<"$1")"' _ "$OUT"
+rm -f "$R/handoff/FIX-ZT-G.md" "$R/handoff/ZT-905-merge-platform.md"
+# 整詞比對：ID FIX-ZT-1 是 FIX-ZT-10 的前綴 → FIX-ZT-10 的 commit／合併單不算
+ticket FIX-ZT-1 30; echo x > "$R/handoff/FIX-ZT-10-merge-platform.md"
+echo 1 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_10.rs"; g add -A; g commit -q -m "FIX-ZT-10: other fix"
+scan; chk "B1 ID 為其他 ID 前綴（FIX-ZT-1 vs FIX-ZT-10 的 commit／合併單）→ 仍閒置"  bash -c 'grep -q "FIX-ZT-1	" <<<"$1"' _ "$OUT"
+echo 2 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_1.rs"; g add -A; g commit -q -m "fix loop (FIX-ZT-1)"
+scan; chk "B1 commit 訊息含整詞 FIX-ZT-1 → 已結"         bash -c '! grep -q "FIX-ZT-1	" <<<"$1"' _ "$OUT"
+rm -f "$R/handoff/FIX-ZT-1.md" "$R/handoff/FIX-ZT-10-merge-platform.md"
 ticket FIX-ZT-D 30 '也提到 v0.1.3-rc.9（已出版）'
 scan; chk "B1 提到的候選版只有部分已出版 → 仍閒置"       bash -c 'grep -q FIX-ZT-D <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-D.md"
-# 建立時間：git 首次 commit 時間比 mtime 早 → 以 git 為準（改單不重置閒置時間）
 ticket FIX-ZT-E 1; g add handoff/FIX-ZT-E.md; GIT_COMMITTER_DATE="$(date -d '-40 minutes' -R)" g commit -q -m "handoff" -- handoff/FIX-ZT-E.md; touch "$R/handoff/FIX-ZT-E.md"
 u 'blocker_idle_scan | grep "^FIX-ZT-E" | cut -f3'
-chk "B1 git 首次 commit 40 分鐘前、mtime 剛改 → 閒置秒數以 git 為準（≥ 2300）"  bash -c '[[ $1 =~ ^[0-9]+$ ]] && [ "$1" -ge 2300 ]' _ "$OUT"
+chk "B1 git 首次 commit 40 分鐘前、mtime 剛改 → 建立時間以 git 為準（≥ 2300 秒）"  bash -c '[[ $1 =~ ^[0-9]+$ ]] && [ "$1" -ge 2300 ]' _ "$OUT"
+rm -f "$R/handoff/FIX-ZT-E.md"
 
 ########################################################################
 echo "== B2 名額與建議搶佔對象"
@@ -126,68 +154,105 @@ ticket FIX-ZT-A 20
 swe swe-11 ZT-901 1; swe swe-12 ZT-902 3; swe swe-13 ZT-903 1; tabs swe-11 swe-12 swe-13
 u 'swe_slots "" | cut -f1-7 | paste -sd";"'
 chk "B2 swe_slots：label／stage／Task ID／優先序／rank／commits／blocker"  eq "$OUT" "swe-11	handoff	ZT-901	High	3	1	0;swe-12	handoff	ZT-902	Low	1	3	0;swe-13	handoff	ZT-903	Low	1	1	0"
+u 'declare -A SWE_FACTS=([swe-12]=$'"'"'wait\tZT-902\tx'"'"'); swe_slots "" | cut -f1-3 | paste -sd";"'
+chk "B2 SWE_FACTS（規則 2 已算的 swe_facts）沿用，不重算"  eq "$OUT" "swe-11	handoff	ZT-901;swe-12	wait	ZT-902;swe-13	handoff	ZT-903"
 u 'swe_slots "" | preempt_pick | cut -f1'
 chk "B2 同為 Low：取 commit 最少的 swe-13（不選 High 的 swe-11）"  eq "$OUT" swe-13
 h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
 chk "B2 送出 lead（wD:pT）與 triage（wD:pF8）"            bash -c 'grep -q "^herdr agent prompt wD:pT 推進器【出版阻斷單閒置】" <<<"$1" && grep -q "^herdr agent prompt wD:pF8 推進器【出版阻斷單閒置】" <<<"$1"' _ "$P"
 OUT=$P
-chk "B2 訊息含單路徑、閒置分鐘、名額 3/3"                 bash -c 'grep -qF "$2/handoff/FIX-ZT-A.md（Task ID FIX-ZT-A）建立已 20 分鐘" <<<"$1" && grep -qF "swe 名額 3/3" <<<"$1"' _ "$P" "$R"
+chk "B2 訊息含單路徑、建立分鐘、名額 3/3"                 bash -c 'grep -qF "$2/handoff/FIX-ZT-A.md（Task ID FIX-ZT-A）建立已 20 分鐘" <<<"$1" && grep -qF "swe 名額 3/3" <<<"$1"' _ "$P" "$R"
 chk "B2 訊息列出各 swe 的 Task ID 與優先序"               bash -c 'grep -qF "swe-11 ZT-901（handoff，優先序 High，1 commits）" <<<"$1" && grep -qF "swe-12 ZT-902（handoff，優先序 Low，3 commits）" <<<"$1"' _ "$P"
 chk "B2 訊息建議搶佔 swe-13 並引用 roles.md 規則與步驟"   bash -c 'grep -qF "建議對象（" <<<"$1" && grep -qF "：swe-13（ZT-903，優先序 Low，1 commits）" <<<"$1" && grep -qF "「出版阻斷單搶佔 swe 名額」" <<<"$1" && grep -qF "backup/ZT-903/" <<<"$1" && grep -qF "被出版阻斷 FIX-ZT-A 搶佔" <<<"$1"' _ "$P"
 chk "B2 不自動搶佔：沒有 tab close、backlog 未改"          bash -c '! grep -q "^herdr tab close" "$1/herdr.log" && [ -z "$(git -C "$2" status --porcelain -- oh-my-moda/docs/requirements/backlog.md)" ]' _ "$E_LOG" "$R"
-chk "B2 狀態檔記 1 次"                                    eq "$(cat "$(STF FIX-ZT-A)" 2>/dev/null)" 1
-# swe-13 改做出版阻斷單 → 不可被搶佔，改選 swe-12
+chk "B2 狀態檔記已催 1 次"                                eq "$(sfield FIX-ZT-A 2)" 1
 printf '**Task ID:** ZT-903\n**To:** swe-13\n修 RELEASE-fail-v0.9.0-rc.1-triage.md 的測試（出版阻斷）\n' > "$R/handoff/ZT-903-swe-13.md"
 u 'swe_slots "" | preempt_pick | cut -f1'
 chk "B2 出版阻斷 swe（swe-13）不被選 → swe-12"           eq "$OUT" swe-12
-# swe-12 已交合併單（wait）→ 不可搶佔 → 只剩 High 的 swe-11
 echo "x" > "$R/handoff/ZT-902-merge-platform.md"; touch -d '+1 minute' "$R/handoff/ZT-902-merge-platform.md"
 u 'swe_slots "" | preempt_pick | cut -f1'
 chk "B2 已交合併單的 swe（wait）不被選 → swe-11"          eq "$OUT" swe-11
-# 全部不可搶佔 → 訊息說明無可搶佔對象
+# 優先序未知（backlog 無此項）視為 Medium：High 的 swe-11 與未知的 swe-14 → 選 swe-14；Low 存在時先選 Low
+swe swe-14 ZT-999 0; tabs swe-11 swe-12 swe-13 swe-14
+u 'swe_slots "" | awk -F"\t" "\$1==\"swe-14\"{print \$4, \$5}"'
+chk "B2 優先序未知 → 顯示 ?、rank 2（視為 Medium）"        eq "$OUT" "? 2"
+u 'swe_slots "" | preempt_pick | cut -f1'
+chk "B2 未知（Medium）比 High 先被選"                     eq "$OUT" swe-14
+u 'printf "a\tdev\tX\t?\t2\t0\t0\t-\nb\tdev\tY\tLow\t1\t5\t0\t-\n" | preempt_pick | cut -f1'
+chk "B2 未知（Medium）不比 Low 先被選"                    eq "$OUT" b
+tabs swe-11 swe-12 swe-13
 printf '**Task ID:** ZT-901\n**To:** swe-11\n出版阻斷\n' > "$R/handoff/ZT-901-swe-11.md"
 u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
 chk "B2 無可搶佔對象 → 訊息說明（不給建議對象）"          bash -c 'grep -qF "沒有可搶佔的一般任務 swe" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
-# swe-fix-start.sh 的修正單（ID＝分支名 ZT-904-swe-99，worktree 名＝ID）：優先序取原任務、commit 數取該 worktree
 g worktree add -q -b ZT-904-swe-99 "$R-wt/ZT-904-swe-99" main; echo 1 > "$R-wt/ZT-904-swe-99/oh-my-moda/crates/oh-my-moda-cli/src/zt_904.rs"
 git -C "$R-wt/ZT-904-swe-99" add -A; git -C "$R-wt/ZT-904-swe-99" commit -q -m "ZT-904: fix"
 u 'echo "$(backlog_prio ZT-904-swe-99)|$(backlog_prio ZT-904)|$(backlog_prio ZT-999)|$(swe_wt swe-14 ZT-904-swe-99)"'
 chk "B2 修正單 ID：backlog_prio 退回原任務（Medium）、worktree 名＝ID 找得到"  eq "$OUT" "Medium|Medium||$R-wt/ZT-904-swe-99"
-# 名額未滿
 tabs swe-11 swe-12
 u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
 chk "B2 名額 2/3 → 「名額有空，請立即派工」、不給建議對象"  bash -c 'grep -qF "swe 名額 2/3" <<<"$1" && grep -qF "名額有空，請立即派工" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
 
 ########################################################################
-echo "== B3 節流、忙碌、升級、清除"
+echo "== B3 節流、忙碌、herdr 失敗、上報、計時、清除"
 base b3
 ticket FIX-ZT-A 20
+NOW() { date +%s; }
 h0=$(hlog_n); nudge; n1=$(prompts_since "$h0" | grep -c 'wD:pT')
-chk "B3 第 1 次：催 lead"                                 eq "$n1" 1
+chk "B3 第 1 次：催 lead；狀態記第一次判定閒置時間（≈現在，非建立時間）"  bash -c '[ "$1" = 1 ] && [ $(( $3 - $2 )) -lt 120 ]' _ "$n1" "$(sfield FIX-ZT-A 1)" "$(NOW)"
 h0=$(hlog_n); nudge
 chk "B3 30 分鐘內再跑 → 不再催"                           eq "$(prompts_since "$h0" | wc -l)" 0
-touch -d '-31 minutes' "$(STF FIX-ZT-A)"; h0=$(hlog_n); nudge
-chk "B3 超過 30 分鐘 → 再催，次數 2"                      bash -c '[ "$(grep -c "wD:pT" <<<"$1")" = 1 ] && [ "$2" = 2 ]' _ "$(prompts_since "$h0")" "$(cat "$(STF FIX-ZT-A)")"
-# lead／triage 忙碌 → 不送、不計次
-agent_st wD:pT working; agent_st wD:pF8 working; touch -d '-31 minutes' "$(STF FIX-ZT-A)"; h0=$(hlog_n); nudge
-chk "B3 lead／triage 忙碌 → 不送、次數不變"               bash -c '[ -z "$1" ] && [ "$2" = 2 ]' _ "$(prompts_since "$h0")" "$(cat "$(STF FIX-ZT-A)")"
+F=$(sfield FIX-ZT-A 1); state FIX-ZT-A "$F 1 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge
+chk "B3 超過 30 分鐘 → 再催，次數 2"                      bash -c '[ "$(grep -c "wD:pT" <<<"$1")" = 1 ] && [ "$2" = 2 ]' _ "$(prompts_since "$h0")" "$(sfield FIX-ZT-A 2)"
+agent_st wD:pT working; agent_st wD:pF8 working; state FIX-ZT-A "$F 2 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge
+chk "B3 lead／triage 忙碌 → 不送、次數不變"               bash -c '[ -z "$1" ] && [ "$2" = 2 ]' _ "$(prompts_since "$h0")" "$(sfield FIX-ZT-A 2)"
 agent_st wD:pT idle; agent_st wD:pF8 idle
-# 已推過的 pane（本輪其他規則已推）不重複推
 h0=$(hlog_n); u 'blocker_idle_nudge "wD:pT wD:pF8"'
 chk "B3 參數列出的 pane（同輪已推）略過"                  eq "$(prompts_since "$h0" | wc -l)" 0
-# 連續 3 次後 → 升級 coordinator
-echo 3 > "$(STF FIX-ZT-A)"; touch -d '-31 minutes' "$(STF FIX-ZT-A)"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
-OUT=$P
-chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*已閒置 20 分鐘，已催 lead／triage 3 次" <<<"$1"' _ "$P"
-touch -d '-31 minutes' "$(STF FIX-ZT-A)"; h0=$(hlog_n); nudge
-chk "B3 升級只送一次"                                     bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
-# 次數未滿 3 但閒置超過 BLOCKER_ESCALATE_AFTER（lead 一直忙）→ 也升級
-ticket FIX-ZT-F 120; agent_st wD:pT working; agent_st wD:pF8 working; h0=$(hlog_n); nudge
-chk "B3 閒置 120 分鐘、0 次（lead 忙）→ 依時間升級"       bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-F.*已閒置 120 分鐘" <<<"$1"' _ "$(prompts_since "$h0")"
-agent_st wD:pT idle; agent_st wD:pF8 idle
-# 單不再閒置（交了合併單）→ 狀態清除
-echo x > "$R/handoff/FIX-ZT-A-merge-platform.md"; nudge
-chk "B3 單已結 → 狀態檔（含 .esc）清除"                   bash -c '[ ! -e "$1" ] && [ ! -e "$1.esc" ]' _ "$(STF FIX-ZT-A)"
+# herdr tab list 失敗 → 整輪略過：不送、狀態不變
+S0=$(cat "$(STF FIX-ZT-A)"); mv "$FH/tabs.json" "$FH/tabs.json.off"; h0=$(hlog_n); u 'blocker_idle_nudge; echo "rc=$?"'
+chk "B3 herdr tab list 失敗 → rc≠0、不送、狀態不變"        bash -c '[ "$1" = "rc=1" ] && [ -z "$2" ] && [ "$3" = "$4" ]' _ "$OUT" "$(prompts_since "$h0")" "$S0" "$(cat "$(STF FIX-ZT-A)")"
+mv "$FH/tabs.json.off" "$FH/tabs.json"
+# 連續 3 次後 → 上報 coordinator（只一次）
+state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
+chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
+state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge
+chk "B3 上報只送一次"                                     bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+# 時間型上報：須已催 ≥1 次；計時從第一次判定閒置起算（不是建立時間）
+ticket FIX-ZT-F 200; agent_st wD:pT working; agent_st wD:pF8 working; h0=$(hlog_n); nudge
+chk "B3 建立 200 分鐘、首次判定、0 次（lead 忙）→ 不上報"   bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-F "$(( $(NOW) - 6000 )) 0 0 0 0 0"; h0=$(hlog_n); nudge
+chk "B3 判定閒置 100 分鐘但 0 次 → 不上報（不得出現「已催 0 次」）"  bash -c '! grep -q "wD:p12" <<<"$1" && ! grep -q "已催 lead／triage 0 次" "$2/herdr.log"' _ "$(prompts_since "$h0")" "$E_LOG"
+state FIX-ZT-F "$(( $(NOW) - 600 )) 1 $(NOW) 0 0 0"; h0=$(hlog_n); nudge
+chk "B3 建立 200 分鐘、判定閒置 10 分鐘、1 次 → 不上報（計時從判定閒置起算）"  bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-F "$(( $(NOW) - 5500 )) 1 $(NOW) 0 0 0"; h0=$(hlog_n); nudge
+chk "B3 判定閒置 ≥90 分鐘、已催 1 次（lead 忙）→ 依時間上報"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-F.*自判定閒置起已 91 分鐘.*已催 lead／triage 1 次" <<<"$1"' _ "$(prompts_since "$h0")"
+agent_st wD:pT idle; agent_st wD:pF8 idle; rm -f "$R/handoff/FIX-ZT-F.md" "$(STF FIX-ZT-F)"
+# 清除：不閒置要連續 2 輪且 ≥30 分鐘；swe tab 短暫出現不重置計時
+F=$(( $(NOW) - 3000 )); state FIX-ZT-A "$F 2 $(( $(NOW) - 100 )) 0 0 0"
+swe swe-31 FIX-ZT-A 0; tabs swe-31; nudge
+chk "B3 swe 短暫接手（第 1 輪不閒置）→ 狀態保留（off=1）"  bash -c '[ "$1" = "$2" ] && [ "$3" = 1 ]' _ "$(sfield FIX-ZT-A 1)" "$F" "$(sfield FIX-ZT-A 5)"
+tabs; nudge
+chk "B3 tab 又不見 → 恢復閒置，第一次判定時間與次數沿用、off 歸 0"  bash -c '[ "$1" = "$2" ] && [ "$3" = 2 ] && [ "$4" = 0 ]' _ "$(sfield FIX-ZT-A 1)" "$F" "$(sfield FIX-ZT-A 2)" "$(sfield FIX-ZT-A 5)"
+tabs swe-31; nudge; nudge
+chk "B3 不閒置連續 2 輪但未滿 30 分鐘 → 仍保留"            bash -c '[ -f "$1" ] && [ "$2" -ge 2 ]' _ "$(STF FIX-ZT-A)" "$(sfield FIX-ZT-A 5)"
+state FIX-ZT-A "$F 2 $(( $(NOW) - 100 )) 0 1 $(( $(NOW) - 1900 ))"; nudge
+chk "B3 不閒置第 2 輪且已 ≥30 分鐘 → 清除"                bash -c '[ ! -e "$1" ]' _ "$(STF FIX-ZT-A)"
+
+########################################################################
+echo "== B4 注入防護（控制字元、非標準 ID）"
+base b4
+BAD=$R/handoff/$'FIX-\e[31mZ\x07'.md
+printf '**From:** triage\n**To:** swe-N\npublication is blocked\n' > "$BAD"; touch -d '-30 minutes' "$BAD"
+ticket FIX-ZT-L 30; sed -i "s/^\*\*Task ID:\*\* FIX-ZT-L/**Task ID:** $(printf 'L%.0s' {1..70})/" "$R/handoff/FIX-ZT-L.md"; touch -d "-30 minutes" "$R/handoff/FIX-ZT-L.md"
+scan
+chk "B4 檔名含控制字元、Task ID 超過 64 字 → 兩張都以 (非標準ID)<sha256 前 8 碼> 列出"  bash -c '[ "$(grep -oP "\(非標準ID\)[0-9a-f]{8}\t1" <<<"$1" | sort -u | wc -l)" = 2 ]' _ "$OUT"
+h0=$(hlog_n); nudge
+chk "B4 送出的訊息與 log 不含控制字元"                    bash -c '! tail -n +"$(( $2 + 1 ))" "$1/herdr.log" | grep -qP "[\x00-\x08\x0b-\x1f\x7f]" && ! grep -qP "[\x00-\x08\x0b-\x1f\x7f]" "$3/docs/coordination/patrol.log"' _ "$E_LOG" "$h0" "$R"
+chk "B4 訊息含淨化後的路徑（控制字元已去除）"            bash -c 'tail -n +"$(( $2 + 1 ))" "$1/herdr.log" | grep -qF "handoff/FIX-[31mZ.md（Task ID (非標準ID)"' _ "$E_LOG" "$h0"
+chk "B4 狀態檔名只含 [A-Za-z0-9._-]"                       bash -c 'ls "$1" | grep "^blkidle-" | grep -qvP "^blkidle-[A-Za-z0-9._-]+$" && exit 1; [ "$(ls "$1" | grep -c "^blkidle-")" = 2 ]' _ "$R/docs/coordination/.pump"
+nudge   # 同一輪同一 pane 只推一次：第二張單在這輪才送
+h0=$(hlog_n); nudge
+chk "B4 淨化後的 ID 用於狀態比對 → 兩張都送過後節流生效"          eq "$(prompts_since "$h0" | wc -l)" 0
 
 ########################################################################
 e2e_safe_end

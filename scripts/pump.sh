@@ -11,7 +11,7 @@
 #              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
 #              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
-#  3e lead   ：出版阻斷修正單閒置 ≥15 分鐘（沒有 swe 在做）→ 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次，連續 3 次 → 【上報使用者】coordinator
+#  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續 3 次或判定閒置 ≥90 分鐘）→ 【上報使用者】coordinator
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
 #  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
@@ -36,6 +36,7 @@ push() { # key cooldown_s pane msg
 
 # 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""
+declare -A SWE_FACTS=(); TABS_CHANGED=""   # 規則 3e 沿用：各 swe 的 swe_facts、本輪是否關過 tab
 while IFS=$'\t' read -r tab label; do
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   # swe-ommd 只是試跑（使用者 2026-12-06：「ommd 做的事不算在進度，他有可能做不完這個事。所以單純就是拿工作來試跑。但成果不進系統」）：不算進度、不交合併單、不影響批次時機
@@ -55,6 +56,8 @@ while IFS=$'\t' read -r tab label; do
     continue
   fi
   IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
+  # shellcheck disable=SC2034   # SWE_FACTS 由 lib-roles.sh swe_slots（規則 3e）讀取
+  SWE_FACTS[$label]="$stage"$'\t'"$id"$'\t'"$fact"
   ACTIVE_IDS+="$id "
   case "$stage" in dev|handoff|fix|start) WORKING+="$label " ;; esac
   [ "$stage" = done ] || rm -f "$CD/done-$label"
@@ -63,7 +66,7 @@ while IFS=$'\t' read -r tab label; do
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
     #   wait（已交合併單）／done → 立即關 tab（worktree／分支保留給 platform）；測試沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
     wait|done)
-      herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; log pump "$label $id 已交合併單（$stage）→ tab close（不等批次結果）"; } ;;
+      herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已交合併單（$stage）→ tab close（不等批次結果）"; } ;;
     unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
   esac
@@ -237,12 +240,16 @@ r=$(bash "$(dirname "$0")/backlog-check.sh" | tail -1)
 setsid bash "$(dirname "$0")/push-preflight.sh" >/dev/null 2>&1 < /dev/null &
 
 # 3e 閒置的出版阻斷修正單（使用者 2026-12-08：「pump 自動偵測閒置的出版阻斷單也一起做」；起因 FIX-LOOP-TEST-FAILURES-001 約 10 小時沒派出）：
-#    派給 swe 的出版阻斷修正單建立滿 BLOCKER_IDLE_GRACE（900 秒）、沒有 swe 在做、尚未結 → 催 lead（triage 相關時同時給 triage），附名額 n/CAP、
-#    各 swe 的 Task ID／優先序／commit 數與建議搶佔對象（名額未滿改為「請立即派工」）；同一張單 1800 秒最多一次；連續 3 次仍閒置 → 【上報使用者】送 coordinator。
+#    派給 swe 的出版阻斷修正單建立滿 BLOCKER_IDLE_MIN（10 分鐘）、沒有 swe 在做、尚未結 → 催 lead（From／To／Assignee 含 triage 時同時給 triage），附名額 n/CAP、
+#    各 swe 的 Task ID／優先序／commit 數與建議搶佔對象（名額未滿改為「請立即派工」）；同一張單 1800 秒最多一次；
+#    已催 ≥1 次且（連續 3 次後仍閒置，或自第一次判定閒置起 ≥90 分鐘）→ 【上報使用者】送 coordinator。herdr tab list 失敗 → 本輪略過。
 #    不自動搶佔（不關 tab、不改 backlog）。辨識、閒置、已結的判斷見 lib-roles.sh blocker_fix_tickets／blocker_idle_scan／blk_closed。
-#    觸發事件：handoff/ 寫入、tab 增減、agent idle（event-watch 叫醒推進器）；備援間隔：推進器 600 秒定時（建立滿 15 分鐘、30 分鐘節流屬時間型）。
-#    排在規則 3 lead-spawn 之前：同一輪 lead 先收出版阻斷訊息。
-while read -r _ p _; do PUSHED[$p]=1; done < <(blocker_idle_nudge "${!PUSHED[*]}" | grep '^SENT ')
+#    觸發事件：handoff/ 寫入、tab 增減、agent idle（event-watch 叫醒推進器）；備援間隔：推進器 600 秒定時；本規則另以 BLOCKER_POLL（120 秒）節流（掃 handoff 約 2 秒）。
+#    排在規則 3 lead-spawn 之前：同一輪 lead 先收出版阻斷訊息。規則 2 關過 tab 時不沿用本輪的 tab list（重查）。
+if [ $(( $(date +%s) - $(stat -c %Y "$CD/blocker-poll" 2>/dev/null || echo 0) )) -ge "${BLOCKER_POLL:-120}" ]; then
+  touch "$CD/blocker-poll"
+  while read -r _ p _; do PUSHED[$p]=1; done < <(BLK_TABS_JSON=$([ -z "$TABS_CHANGED" ] && printf '%s' "$tabs") blocker_idle_nudge "${!PUSHED[*]}" | grep '^SENT ')
+fi
 
 # 3 lead／Redo：有 Redo 時保留一個 swe 名額給 Redo 專用 dev（使用者 2026-12-06：「有 redo 要獨佔一個 dev，要保證 redo 要有人處理」）
 s=$(role_count swe); p=$(pending_count); ra=$(redo_active); rn=$(redo_next || true); reserve=0
@@ -266,7 +273,9 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 #    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
 is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
-BLOCKERS=$( { latest 'RELEASE-fail-*-triage.md'; latest 'INTEGRATE-fail-*.md'; latest 'DEVELOP-TEST-fail-*-triage.md'; find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "$(date -d '-72 hours' +%FT%T)"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
+#    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_ROOT_GLOBS、BLOCKER_WINDOW_S）：BATCH-*-test-fail 取視窗內全部、*-deploy-fail 只取 INTEGRATE-*（roles.md triage 一節）、其餘只取最新一張。
+BLOCKERS=$( { for gl in "${BLOCKER_ROOT_GLOBS[@]}"; do case $gl in BATCH-*) ;; '*-deploy-fail.md') ;; *) latest "$gl" ;; esac; done
+              find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
 overdue=""; oldest=0
 for f in $BLOCKERS; do
   age=$(( $(date +%s) - $(stat -c %Y "$f") ))
