@@ -19,8 +19,6 @@
 
 ## Reply
 **AGENTS.md:** hash=8eea4eb, 行數=460
-## Reply
-**AGENTS.md:** hash=8eea4eb, 行數=460
 **Decision:** 經事實核對，commit 6c4b3bb 添加了缺失的 else 分支到 `agent.rs` 中的 system_prompt 生成邏輯，這是修復 agent::tests::agent_run_without_system_prompt_sends_no_system_message 測試失敗所必需的更改。此更改已在 main 分支上驗證，使得 agent::tests::agent_run_without_system_prompt_sends_no_system_message 測試現在通過。
 
 然而，另外兩個測試 loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls 和 loop_::tests::test_no_progress_limit_env_override 目前失敗。經進一步調查，失敗並非由程式邏輯錯誤造成，而是由於測試環境中偵測到舊版環境變數（OMD_*／ANTHROPIC_*），系統因而印出棄用警告至 stderr，這些額外輸出導致斷言失敗（因測試期望特定的輸出格式）。此為環境偵測機制正常運作，並不表示 actual no-progress detection 或 iteration limit 功能有缺損。

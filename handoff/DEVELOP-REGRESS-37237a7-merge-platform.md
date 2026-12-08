@@ -25,6 +25,9 @@ d02485b DEVELOP-REGRESS-37237a7: Fix merge conflict markers and restore no-progr
    - 根據 commit f51d973 的實作恢復了該函式
    - 函式定義：fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool { ... }
 2. 修復後 cargo check --workspace 成功通過，僅顯示預先存在的警告（未使用的依賴和 UI 警告）。
+**大量刪除：**
+- 刪除 loop_.rs.backup 備份檔案（2542 行）：此檔案為解決合併衝突時自動生成的備份，衝突解決完畢後無需保留，可安全刪除。
+- 精簡 loop_.rs（95 行）：移除衝突解決过程中遺留的臨時程式碼和重複內容，僅保留正確修復的函式。
 **驗收條件:**
 - cargo check --workspace 通過
 - 所刪除的函式及其匯入陳述式已恢復：get_tool_display_name、terminal_width、get_tool_call_summary、is_readonly_tool、print_tool_call_header、print_tool_result_summary、show_progress_indicator、should_show_permission_notification、以及 std::io::stderr、std::time::Duration 的使用
