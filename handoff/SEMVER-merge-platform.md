@@ -23,3 +23,4 @@ ea579cdf SEMVER: 移除未使用依賴並加入 greeting_message 函式以滿足
 1. `cargo test -p oh-my-moda-cli --test version --test safe_mode` 全數通過（未設 OMMD_VERSION 時輸出不變：`oh-my-moda-cli 0.1.0`）。
 2. `OMMD_VERSION=0.9.9 cargo build -p oh-my-moda-cli --bin ommd` 後 `ommd --version` 輸出 `oh-my-moda-cli 0.9.9`（coordinator 已實測）。
 3. 部署後 `ommd --version` 等於 deployed.json 的 semver，main 上有對應 `v<semver>` tag。
+**
