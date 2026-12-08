@@ -34,3 +34,34 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 - **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式指示器（⏵⏵）、操作說明（shift+tab to cycle、esc to interrupt）以及當前 agent 數量。
 
 這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
+
+## 新增功能（v0.2.0）
+
+### --verbose 旗標
+提供詳細的診斷資訊。當使用此旗標時，ommd 會輸出追蹤級別的日誌，包括工具呼叫、模型互動等內部操作。預設不啟用，僅在需要除錯時使用。
+（對應 SA-018）
+
+### --cloud <SESSION>
+建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
+- 任意字串：建立新雲端會話並以該字串為會話 ID
+- 現有會話 ID：附加至指定會話
+- URL：解析 URL 並附加至對應會話
+例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
+（對應 SA-207-swe-1199）
+
+### --remote-control-client <HOST:PORT>
+連接至遠端控制伺服器。需要設定環境變數 `OMMD_REMOTE_KEY` 進行身份驗證。例如：
+```bash
+export OMMD_REMOTE_KEY=your_secret_key
+ommd --remote-control-client localhost:15001 -p "test"
+```
+若未設定 `OMMD_REMOTE_KEY`，客戶端仍會嘗試連接，但伺服器會因缺少授權而拒絕連線。
+（對應 SA-212-swe-1230）
+
+### --teleport <SESSION-ID>
+載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。
+（對應 SA-053）
+
+### 預設工具集
+ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
+（對應 SA-001）
