@@ -64,7 +64,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
         usage: None,
-        text: format!("{}{}\n{}", prefix, tool_call_id.clone(), content),
+        text: format!("{}{}\n{}", prefix, tool_call_id, content),
         tool_calls: Vec::new(),
     }
 }
@@ -404,7 +404,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -499,7 +499,7 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-            render_tool_events: false,
+            render_tool_events: crate::tool_render::interactive_tty(),
         }
     }
 
@@ -565,7 +565,7 @@ impl AgenticLoop {
                 "role": "user",
                 "content": [{
                     "type": "tool_result",
-                    "tool_use_id": tool_call_id.clone(),
+                    "tool_use_id": tool_call_id,
                     "content": content,
                     "is_error": is_error,
                 }]
@@ -576,9 +576,9 @@ impl AgenticLoop {
 
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
-        messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
-        self.record_tool_result(tool_call_id.clone(), &content);
-        self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
+        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
+        self.record_tool_result(tool_call_id, &content);
+        self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -712,30 +712,20 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        tool_call_id: &str,
-        hook_cwd: &str,
+        _tool_call_id: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
 
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
-        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-            return Err(anyhow::anyhow!(
-                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                tool_call.name,
-                count,
-                guard.progress.len(),
-                guard.progress_summary()
-            ));
-        }
+        // D-005 no-progress 偵測由呼叫端（run／run_streaming 的 tool_call 迴圈開頭）各做一次，
+        // 這裡不再登錄：原本兩處都登錄，run() 每次呼叫被計兩次（DEVELOP-REGRESS-37237a7）。
 
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
         if render_tool_events {
-            crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
+            print_tool_call_header(&tool_call.name, &tool_call.args);
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
@@ -743,7 +733,7 @@ impl AgenticLoop {
             ToolPermission::Deny(msg) => {
                 guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                 if render_tool_events {
-                    crate::tool_render::render_tool_result(&msg, true);
+                    print_tool_result_summary(&msg, true);
                 }
                 tool_results.push(msg.clone());
                 return Ok(msg);
@@ -763,14 +753,17 @@ impl AgenticLoop {
                         let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
                         guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                         if render_tool_events {
-                            crate::tool_render::render_tool_result(&denied_msg, true);
+                            print_tool_result_summary(&denied_msg, true);
                         }
                         tool_results.push(denied_msg.clone());
                         return Ok(denied_msg);
                     }
                 }
             }
-            ToolPermission::Allow => {}
+            ToolPermission::Allow => {
+                // Tool permission granted, proceed with tool execution
+                guard.record(&tool_call.name, &tool_call.args, "allowed");
+            }
         }
 
         // If we're in plan mode, don't execute
@@ -778,11 +771,12 @@ impl AgenticLoop {
             let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
             guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
             if render_tool_events {
-                crate::tool_render::render_tool_result(&plan_msg, false);
+                print_tool_result_summary(&plan_msg, false);
             }
             tool_results.push(plan_msg.clone());
             return Ok(plan_msg);
         }
+
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
@@ -795,17 +789,19 @@ impl AgenticLoop {
             }
         }
 
-        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
+        // Calculate hook_cwd only when needed (after permission checks)
         let hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
+
+        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
                 guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
                 if render_tool_events {
-                    crate::tool_render::render_tool_result(&deny_msg, true);
+                    print_tool_result_summary(&deny_msg, true);
                 }
                 tool_results.push(deny_msg.clone());
                 return Ok(deny_msg);
@@ -826,11 +822,10 @@ impl AgenticLoop {
                 spinner.stop().await;
             }
             let (result, is_error) = invoke_result;
-
             // Add tool result as a tool message
             let result_string = result.to_string();
             if render_tool_events {
-                crate::tool_render::render_tool_result(&result_string, is_error);
+                print_tool_result_summary(&result_string, is_error);
             }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
@@ -840,7 +835,7 @@ impl AgenticLoop {
             let error_msg = format!("Tool {} not found", tool_call.name);
             guard.record(&tool_call.name, &tool_call.args, "tool not found");
             if render_tool_events {
-                crate::tool_render::render_tool_result(&error_msg, true);
+                print_tool_result_summary(&error_msg, true);
             }
             tool_results.push(error_msg.clone());
             Ok(error_msg)
@@ -1118,30 +1113,14 @@ impl AgenticLoop {
                         ToolPermission::Deny(msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             tool_results.push(msg.clone());
-                            self.push_tool_result(&mut messages, &tool_call_id, msg, true);
+                            self.push_tool_result(&mut messages, &tool_call_id, msg.clone(), true);
                             continue;
                         }
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts
                             if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                                let description = format!(
-                                    "{}：{}",
-                                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                );
-                                match self.prompt_permission(&description).await? {
-                                    true => {
-                                        // User granted permission, proceed with tool execution
-                                    }
-                                    false => {
-                                        // User denied permission
-                                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                        tool_results.push(denied_msg.clone());
-                                        self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
-                                        continue; // Skip the rest of the loop for this tool call
-                                    }
-                                }
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
                                 let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
@@ -1184,14 +1163,9 @@ impl AgenticLoop {
                         }
                     }
 
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1205,7 +1179,8 @@ impl AgenticLoop {
                                    result_string.contains("error:");
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
-            } else {
+            }
+            else {
                 // No tool calls, we assume the model has returned a final answer.
                 let hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
@@ -1341,7 +1316,17 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-
+// D-005: no-progress detection — abort before executing a
+                    // tool call identical (name + args) to the previous N-1 calls.
+                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+                        return Err(anyhow::anyhow!(
+                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                            tool_call.name,
+                            count,
+                            guard.progress.len(),
+                            guard.progress_summary()
+                        ));
+                    }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1352,27 +1337,9 @@ impl AgenticLoop {
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(reason) => {
-                            let description = format!(
-                                "{}：{}",
-                                self.get_tool_description(&tool_call.name, &tool_call.args),
-                                reason
-                            );
-                            match self.prompt_permission(&description).await? {
-                                true => {
-                                    // User granted permission, proceed with tool execution
-                                }
-                                false => {
-                                    // User denied permission
-                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                    self.record_tool_result(&tool_call_id, &denied_msg);
-                                    tool_results.push(denied_msg.clone());
-                                    callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
-                                    continue; // Skip the rest of the loop for this tool call
-                                }
-                            }
+                        ToolPermission::NeedsPrompt(_) => {
+                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                         }
                         ToolPermission::Allow => {}
                     }
@@ -1405,14 +1372,9 @@ impl AgenticLoop {
                         }
                     }
 
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1455,7 +1417,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+                            usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -1468,7 +1430,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         Err(anyhow::anyhow!(
             "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
             guard.max_iterations,
@@ -1503,6 +1464,7 @@ impl AgenticLoop {
                 })
                 .await
         } else {
+            eprintln!("DEBUG: calling model.generate with formatted_prompt length {}", formatted_prompt.len());
             model.generate(formatted_prompt, Some(tool_definitions.to_vec())).await
         }
     }
