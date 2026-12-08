@@ -12,12 +12,12 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 266fb78 SA-200-swe-1121: 添加大量刪除說明以解決 merge-guard 警告，解釋移除過時工作流 skill 文件的原因
 9b5356e SA-200-swe-1121: 添加大量刪除說明以解決 merge-guard 警告，解釋移除過時工作流 skill 文件的原因
 c0ed5f3 SA-200-swe-1121: 添加大量刪除說明以解決 merge-guard 警告，解釋移除過時工作流 skill 文件的原因
-720aee0 SA-200-swe-1121: 添加大量刪除說明以解決 move-guard 警告，解釋移除過時工作流 skill 文件的原因
-dc3d0cf SA-200-swe-1121: 添加大量刪除說明以解決 move-guard 警告，解釋移除過時工作流 skill 文件的原因
+720aee0 SA-200-swe-1121: 添加大量刪除說明以解決 merge-guard 警告，解釋移除過時工作流 skill 文件的原因
+dc3d0cf SA-200-swe-1121: 添加大量刪除說明以解決 merge-guard 警告，解釋移除過時工作流 skill 文件的原因
 f0a8708 Fix syntax errors and update handoff for platform
 9235d44 SA-200-swe-1121: Fixed borrow checker issue in interactive_loop by restructuring agent lock access to prevent concurrent mutable borrows
-da2273b SA-200-swe-1121: 修rof merge-guard 警告，更新合併單並修正 loop_.rs 中的重複 permission_result 變數
-78d6ec0 SA-200-swe-1121: 添加大量刪除說明以通過 move-guard
+da2273b SA-200-swe-1121: 修復 merge-guard 警告，更新合併單並修正 loop_.rs 中的重複 permission_result 變數
+78d6ec0 SA-200-swe-1121: 添加大量刪除說明以通過 merge-guard
 d760ddd SA-200-swe-1121: 修正 cli_session_store 的使用方式，移除未用的匯入及更新 parse_id 函式
 7f51a2a Merge develop into SA-200-swe-1121, resolving conflicts by taking our version for conflicting files
 1855ec2 WIP: Before merging develop
