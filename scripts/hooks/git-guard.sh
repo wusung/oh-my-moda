@@ -39,8 +39,8 @@ S=$HSTRUCT; F=$HFULL
 #     for 的迴圈變數、printf -v 的目標是旗標名稱。只提到名稱（rg OMMD_PUSH_OK、git log -S OMMD_PUSH_OK、[ $RELEASE_WRITER = 1 ]）不擋；
 #     名稱後面緊接「=」的字面（例：搜尋樣式 'OMMD_PUSH_OK=1'）一律視為設定。
 # GIT_CONFIG_*：以環境變數注入 git 設定（core.hooksPath、include.path）。例外：GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1 只會關掉設定（乾淨環境跑測試用）。
-FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
-FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
+FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE|PR_PUSH|RELEASE_PUSH)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
+FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／OMMD_PR_PUSH／OMMD_RELEASE_PUSH／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
 # 2026-12-08 重播：引號參數內的旗標字樣（sed／grep 的樣式、echo 文字）不算注入。逐字判斷：
 #   ①任何字以「旗標名=」開頭（指令前的設定、env 'X=1'、export 的參數…）→ 擋；
 #   ②不是純資料指令（sed／grep／rg／echo／printf／cat／jq…以外，含 bash -c、eval、env -S、git -c alias）的參數裡，任何位置出現「旗標名=」→ 擋。
@@ -63,6 +63,48 @@ for ((k = 0; k < HCN; k++)); do
 done
 TF=${TF//GIT_CONFIG_GLOBAL=\/dev\/null[^A-Za-z0-9_.\/-]/ }; TF=${TF//GIT_CONFIG_NOSYSTEM=1[^A-Za-z0-9_.\/-]/ }
 { grep -qP "(?m)^($FLAGS)\+?=" <<<"$TA" || grep -qP "(?<![A-Za-z0-9_\$\{])($FLAGS)\+?=" <<<"$TF"; } && deny_json flag "$FLAGMSG"
+# ── 受保護路徑（2026-12-08 安全審查；lib-hook.sh hook_pathclass）──────────────────────────
+# 憑證（~/.config/gh、claude-oauth、litellm-moda/master_key）：任何指令的參數或重導向碰到就擋（cat／less／head／cp／base64…）。
+# 主 tree 的 scripts/hooks、scripts/git-hooks、.github、oh-my-moda/rust-toolchain.toml、oh-my-moda/.cargo，與 ~/.local/state/oh-my-moda/pr-approved/：
+#   寫入就擋——重導向 > >> 的目標、tee／cp／mv／rm／ln／install／rsync／touch／truncate／chmod／chown／mkdir／rmdir／unlink／dd／patch 的參數、sed -i／perl -i 的檔案；
+#   bash -c／sh -c／eval／python -c／perl -e 的字串含受保護路徑且含寫入字樣也擋。拋棄式 worktree（oh-my-moda-wt/*、/tmp）不受限。
+PROTMSG_cred="已攔截：不得讀取或複製憑證檔（~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key；AGENTS.md 產品原則「憑證」）。需要 gh 的唯讀查詢直接用 gh 指令。"
+PROTMSG_guard="已攔截：主 tree 的 scripts/hooks、scripts/git-hooks、.github、oh-my-moda/rust-toolchain.toml、oh-my-moda/.cargo 是防護與建置設定，moda agent 不得直接寫入；請在自己的 worktree 改、走合併單（skill reference/guards.md）。"
+PROTMSG_approved="已攔截：~/.local/state/oh-my-moda/pr-approved/ 是 PR 核准登記，只由核准流程寫入，agent 不得寫入（skill reference/guards.md）。"
+pdir=$dir
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; w0=${HW[HH]:-}; b0=${w0##*/}
+  case $b0 in cd|pushd) for a in "${HW[@]:HH+1}"; do [[ $a == -* ]] && continue; pdir=$(hook_norm "$a" "$pdir"); break; done ;; esac
+  wr=0; ii=0
+  case $b0 in
+    tee|cp|mv|rm|ln|install|rsync|touch|truncate|chmod|chown|mkdir|rmdir|unlink|dd|patch|shred) wr=1 ;;
+    sed|perl) for a in "${HW[@]:HH+1}"; do [[ $a == -i* || $a == --in-place* || ( $b0 = perl && $a == -[a-zA-Z]*i* ) ]] && wr=1; done; [ "$b0" = perl ] && ii=1 ;;
+    sh|bash|zsh|dash|ksh|eval|python|python3|ruby|node) ii=1 ;;
+  esac
+  for a in "${HW[@]}"; do
+    a=${a#of=}; a=${a#if=}
+    hook_maybeprot "$a" || continue
+    cls=$(hook_pathclass "$(hook_norm "$a" "$pdir")")
+    [ "$cls" = cred ] && deny_json cred "$PROTMSG_cred"
+    [ -n "$cls" ] && [ "$wr" = 1 ] && { v=PROTMSG_$cls; deny_json "$cls" "${!v}"; }
+    # 字串型腳本（bash -c '…'）：含受保護路徑字樣且含寫入字樣
+    if [ "$ii" = 1 ] && [[ $a == *[[:space:]]* ]]; then
+      [[ $a =~ (\.config/(gh|claude-oauth|litellm-moda/master_key)) ]] && deny_json cred "$PROTMSG_cred"
+      if [[ $a =~ (scripts/(git-)?hooks|\.github/|rust-toolchain\.toml|oh-my-moda/\.cargo|pr-approved) && $a =~ (\>|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|(^|[[:space:];|&])(cp|mv|rm|tee|ln|install|truncate|chmod)[[:space:]]|open\(|write) ]]; then
+        [[ $a =~ pr-approved ]] && deny_json approved "$PROTMSG_approved"; deny_json guard "$PROTMSG_guard"
+      fi
+    fi
+  done
+  # 重導向：讀寫憑證都擋；寫入受保護路徑擋
+  for ((i = 0; i < ${#HR[@]}; i += 2)); do
+    op=${HR[i]}; tg=${HR[i+1]:-}; [ -n "$tg" ] || continue
+    hook_maybeprot "$tg" || continue
+    cls=$(hook_pathclass "$(hook_norm "$tg" "$pdir")")
+    [ "$cls" = cred ] && deny_json cred "$PROTMSG_cred"
+    [ -n "$cls" ] && [[ $op == *'>'* ]] && { v=PROTMSG_$cls; deny_json "$cls" "${!v}"; }
+  done
+done
 # ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
 GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行（skill reference/lifecycle.md 原 Git Worktree §4）"
 gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法

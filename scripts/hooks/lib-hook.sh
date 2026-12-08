@@ -76,6 +76,21 @@ sub lex { my ($stop, $tok) = @_;
   $flush->(); }
 lex(undef, \@out);
 push @out, @def;
+# case … in 的模式清單（`a|b*)`）不是指令：去掉模式、在 `)` 處切開；`;;` 之後回到模式、`esac` 結束（2026-12-08 重播 5907）
+{ my (@o, @cs); my ($pv, $pw, $np) = ("O", "", 0);
+  for my $t (@out) { my ($y, $v) = split /\t/, $t, 2; $v = "" unless defined $v;
+    my $st = @cs ? $cs[-1] : ""; my $start = ($pv eq "O" || ($pv eq "W" && $pw =~ /^(?:!|then|do|else|elif|if|while|until|\{)$/));
+    if ($st eq "pat") {
+      if ($y eq "W" && $v eq "esac" && $np == 0) { pop @cs; push @o, "O\t;"; ($pv, $pw) = ("O", ""); next; }
+      if ($y eq "O" && $v eq ")") { $cs[-1] = "body"; push @o, "O\t;"; ($pv, $pw) = ("O", ""); next; }
+      $np++ if $y eq "W"; next; }
+    if ($st eq "subj" && $y eq "W") { $cs[-1] = "in"; }
+    elsif ($st eq "in" && $y eq "W" && $v eq "in") { push @o, $t, "O\t;"; $cs[-1] = "pat"; $np = 0; ($pv, $pw) = ("O", ""); next; }
+    elsif ($y eq "W" && $start && $v eq "case") { push @cs, "subj"; }
+    elsif ($st eq "body" && $y eq "O" && $v eq ";;") { push @o, $t; $cs[-1] = "pat"; $np = 0; ($pv, $pw) = ("O", ""); next; }
+    elsif ($st eq "body" && $y eq "W" && $start && $v eq "esac") { pop @cs; }
+    push @o, $t; ($pv, $pw) = ($y, $v); }
+  @out = @o; }
 my (@T, @V); for my $t (@out) { my ($y, $v) = split /\t/, $t, 2; $v = "" unless defined $v; $v =~ s/\n/ /g; push @T, $y; push @V, $v; }
 my $N = @T; my (@CS, @K, @ST, @S, @E, @F); my $prev = "O"; my @stk; my $s0 = 0;
 my $DET = qr/^(?:disown|tmux|screen|at|batch|script|daemonize|nohup|setsid|systemd-run|coproc)$/;
@@ -134,6 +149,31 @@ hook_log() {
   r=${r%$'\n'}; r=${r//$'\n'/⏎}
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1${2:+/$2} | ${r:0:200}" 2>/dev/null >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
 }
+
+# ── 受保護路徑（2026-12-08 安全審查）─────────────────────────────────────
+# hook_norm <字> <目錄>：~、$HOME、${HOME} 展開成 /home/ubuntu，相對路徑接在 <目錄> 後，realpath -m 正規化（.. 與符號連結）
+# hook_pathclass <絕對路徑>：cred（憑證，讀寫都擋）／guard（主 tree 的防護與建置設定，寫入擋）／approved（PR 核准登記，寫入擋）／空字串
+# 只防出錯的 agent，擋不住惡意 agent（變數組路徑、腳本檔、cd 進去再用相對路徑讀寫…；見 guards.md 殘餘風險）
+HOOK_HOME=/home/ubuntu
+HOOK_ROOT=/home/ubuntu/Workspace/oh-my-moda
+hook_norm() {
+  local w=$1 d=$2
+  # shellcheck disable=SC2088   # 比對字面的 ~（agent 寫的字）
+  case $w in '~'|'~/'*) w=$HOOK_HOME${w#\~} ;; '$HOME'*) w=$HOOK_HOME${w#\$HOME} ;; '${HOME}'*) w=$HOOK_HOME${w#\$\{HOME\}} ;; esac
+  [[ $w == /* ]] || w=$d/$w
+  realpath -m -- "$w" 2>/dev/null || printf '%s\n' "$w"
+}
+hook_pathclass() {
+  case $1 in
+    "$HOOK_HOME"/.config/gh|"$HOOK_HOME"/.config/gh/*|"$HOOK_HOME"/.config/claude-oauth|"$HOOK_HOME"/.config/claude-oauth/*|\
+    "$HOOK_HOME"/.config/litellm-moda/master_key*|"$HOOK_HOME"/.config/litellm-moda/*[*?[]*) echo cred ;;
+    "$HOOK_ROOT"/scripts/hooks|"$HOOK_ROOT"/scripts/hooks/*|"$HOOK_ROOT"/scripts/git-hooks|"$HOOK_ROOT"/scripts/git-hooks/*|"$HOOK_ROOT"/.github|"$HOOK_ROOT"/.github/*|\
+    "$HOOK_ROOT"/oh-my-moda/rust-toolchain.toml|"$HOOK_ROOT"/oh-my-moda/.cargo|"$HOOK_ROOT"/oh-my-moda/.cargo/*) echo guard ;;
+    "$HOOK_HOME"/.local/state/oh-my-moda/pr-approved|"$HOOK_HOME"/.local/state/oh-my-moda/pr-approved/*) echo approved ;;
+  esac
+}
+# 字可能指向受保護路徑（先用 glob 篩，避免每個字都 fork realpath）
+hook_maybeprot() { [[ $1 == *.config* || $1 == *hooks* || $1 == *.github* || $1 == *rust-toolchain* || $1 == *.cargo* || $1 == *pr-approved* || $1 == *..* ]]; }
 
 # ── PreToolUse hook 的 fail-closed 外殼 ─────────────────────────────────────
 # 用法（hook 載入 lib 後、讀 stdin 前）：hook_failclosed <hook 名> "$0" "$@"
