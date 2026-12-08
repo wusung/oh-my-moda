@@ -2,6 +2,7 @@ use clap::{Parser, Subcommand};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::session::{SessionManager, SessionCommands};
 use oh_my_moda_agent::subagent::SubagentManager;
+use oh_my_moda_agent::tool::jupyter::JupyterTool;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::moda::ModaModel;
 use std::sync::Arc;
@@ -45,6 +46,7 @@ async fn main() {
             // Register basic tools
             agent.register_tool(FsTool::new());
             agent.register_tool(BashTool::new());
+            agent.register_tool(JupyterTool::new());
 
             // For now, run a simple test task: list the current directory
             let prompt = "List the files in the current directory".to_string();
