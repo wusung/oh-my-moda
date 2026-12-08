@@ -1,9 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # Stop hook：攔截「回覆裡列出指令、卻沒用 Bash tool 執行」（Mistral 常見：把寫出指令當成已執行）。
 # 用法：
 #   Stop hook  ：stdin 為 hook JSON；只在 moda 工作階段（ANTHROPIC_BASE_URL=127.0.0.1:4000）生效。
 #   稽核模式  ：unexecuted-cmd-guard.sh --audit <transcript.jsonl>...  逐輪列出未執行指令。
 set -u
+. "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "unexecuted-cmd-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），本輪未檢查（Stop hook fail-open 但可見）；請回報 coordinator 修 hook" >&2; exit 1; }   # 固定 PATH／jq（2026-12-08 審查 H4）
 JQ_TURNS='
   # 輸入以 -R -s 讀整份 transcript：逐行 fromjson?，略過寫到一半或損壞的行（輸入問題不算 hook 失敗；編譯錯誤仍會報錯）
   [ split("\n")[] | fromjson? | objects ] |

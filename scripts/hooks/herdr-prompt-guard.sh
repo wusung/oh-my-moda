@@ -1,9 +1,10 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # PreToolUse(Bash) hook：在 herdr agent prompt 送出「之前」擋下兩類錯誤（只在 moda 工作階段生效）：
 #   1. prompt 自己（目標 = $HERDR_PANE_ID）：等於沒派工。
 #   2. 交接單路徑不可解析：用相對路徑 handoff/...，或絕對路徑指向不存在的檔案。
 #      交接單可能在 worktree 內，接收方 cwd 不同，相對路徑必定找錯地方。
 set -u
+. "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "herdr-prompt-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }   # 固定 PATH／jq（2026-12-08 審查 H4）
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）

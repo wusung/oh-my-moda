@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # PreToolUse(Bash) hook：擋下會丟棄他人改動或改寫 main／develop 歷史的 git 指令。只在 moda 工作階段生效。
 # 起因：2026-12-05 03:14 swe-1048 在主 working tree 執行 `git reset --hard origin/main && git clean -f -d`
 #       （origin/main 是 22:52 的舊 GitHub 遠端），並 `git rebase origin/main` 改寫 main 歷史；
@@ -13,8 +13,12 @@
 #   4 release worktree（$ROOT-wt/release-v*）：只允許唯讀指令（release 分支只由 release.sh 管理）
 #   5 review tab（OMMD_AGENT_ROLE=review）：只允許唯讀 git 子指令、不得執行 gh
 #   6 backport 分支（*-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立
-# 判斷方式：先去掉引號內文字（commit 訊息、rg 樣式不算），再逐段（; && || |）判斷，段內追蹤 cd 後的目錄。
+#   7 gh 只放行唯讀子指令（白名單）；出版旗標不得設定或匯出；停用 git hooks（hooksPath、--no-verify、commit -n）一律擋
+# 判斷方式：lib-hook.sh 的 hook_lex 依 shell 詞法正規化（"git"、g\it、gi""t、$'git'、續行、註解、heredoc 本文），
+#   逐個簡單指令（; && || | & 換行 ( ) $( )）判斷；略過變數設定與包裝指令（env／sudo／xargs／timeout…）找到真正的指令；
+#   cd／pushd 追蹤之後的目錄；-C、--git-dir、--work-tree、GIT_DIR=、GIT_WORK_TREE= 決定 git 作用的目錄。
 set -u
+. "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "git-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
@@ -24,46 +28,92 @@ c=$(jq -r '.tool_input.command // empty' <<<"$in")
 dir=$(jq -r '.cwd // empty' <<<"$in")
 ROOT=/home/ubuntu/Workspace/oh-my-moda
 DEVWT=$ROOT-wt/develop
-# 所有擋下（gh／cargo／backport／出版旗標／git）都寫擋下紀錄（guards.md：擋下紀錄在 docs/coordination/unexecuted-cmd.log；2026-12-08 修正 deny_json 路徑漏記）
-deny_json() {
-  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" 2>/dev/null >> $ROOT/docs/coordination/unexecuted-cmd.log
-  jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
-# 出版旗標只能由腳本內部設定（.git/hooks/pre-push、commit-msg、reference-transaction 以它們放行；2026-12-07 安全審查）。
-# 必須在「指令含 git 字樣」過濾之前檢查：`OMMD_PUSH_OK=1 bash x.sh`、`export OMMD_RELEASE_TAG=1`、`env …`、`declare -x …` 都不含 git 字樣（2026-12-08 修正）。
-# 擋「設定／匯出」：NAME=（含 env、export、引號內）、或 export／declare／typeset／readonly／local／read／mapfile／for／printf -v 後接 NAME。
-# 只提到名稱（rg OMMD_PUSH_OK scripts/）不擋。RELEASE_WRITER（release.sh 寫入模式）與 GIT_CONFIG_COUNT／KEY_n／VALUE_n／PARAMETERS（以環境變數注入 core.hooksPath）同理。
-FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+)'
-grep -qP "(?<![A-Za-z0-9_])($FLAGS)\s*\+?=|\b(export|declare|typeset|readonly|local|read|mapfile|readarray|for|printf\s+-v)\b[^;&|\n]*($FLAGS)\b" <<<"$c" \
-  && deny_json "已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，直接呼叫 bash scripts/<腳本>.sh 即可（skill reference/guards.md）。只是要搜尋這些名稱時，樣式不要帶「=」。"
-# GitHub PR 只由 scripts/pr-merge.sh（batch-done.sh）建立與合併；agent 直接 gh 合併／改遠端會繞過批次驗證（使用者 2026-12-07 改用 PR 合入 main）
-grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c" \
-  && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（skill reference/lifecycle.md 原 Git Worktree §4）"
-# Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
-grep -qP '(\.cargo/bin/cargo\b|\bCARGO_LIMIT(_HELD|_REAL|_DIR)?=|\bCARGO_LIMIT\b.*=)' <<<"$c" \
-  && deny_json "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
-# review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
-[ "${OMMD_AGENT_ROLE:-}" = review ] && grep -qP '(^|[;&|(\s])gh\s' <<<"$c" \
-  && deny_json "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
-# backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
-if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <<<"$c" && grep -qP -- '-backport-v\d' <<<"$c" \
-   && grep -qP '\bgit\b.*\b(worktree\s+add|update-ref|(checkout|switch)\b.*\s-[bBcC]\b)|\bgit\b(?!.*\s(-[dDlavr]|-vv|--delete|--list|--contains|--show-current)\b).*\bbranch\b' <<<"$c"; then
-  deny_json "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（skill reference/release.md 原 Git Worktree §6）"
-fi
-grep -qE '\bgit\b' <<<"$c" || exit 0
-deny() {
-  deny_json "已攔截：$1（skill reference/guards.md 原 Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。"
+# 所有擋下都寫擋下紀錄（類別 gh／cargo／backport／flag／git；憑證值遮蔽，見 lib-hook.sh hook_log）
+deny_json() { hook_log git "$1" "$c"; jq -n --arg r "$2" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+hook_lex "$c"
+S=$HSTRUCT; F=$HFULL
+# ── 出版旗標（2026-12-07 安全審查；2026-12-08 審查 H2：正規化後比對、改在 git 字樣過濾之前）──────────
+# .git/hooks/pre-push、commit-msg、reference-transaction 以這些環境變數放行，只能由腳本內部設定。
+# 擋：任何位置的 NAME=（含 env、引號拆字、env -S "…"）；或 export／declare／typeset／readonly／local／read／mapfile／readarray／unset 當指令時的參數、
+#     for 的迴圈變數、printf -v 的目標是旗標名稱。只提到名稱（rg OMMD_PUSH_OK、git log -S OMMD_PUSH_OK、[ $RELEASE_WRITER = 1 ]）不擋；
+#     名稱後面緊接「=」的字面（例：搜尋樣式 'OMMD_PUSH_OK=1'）一律視為設定。
+# GIT_CONFIG_*：以環境變數注入 git 設定（core.hooksPath、include.path）。例外：GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1 只會關掉設定（乾淨環境跑測試用）。
+FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
+F2=" $F "; F2=${F2// GIT_CONFIG_GLOBAL=\/dev\/null / }; F2=${F2// GIT_CONFIG_NOSYSTEM=1 / }
+FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
+grep -qP "(?<![A-Za-z0-9_\$\{])($FLAGS)\+?=" <<<"$F2" && deny_json flag "$FLAGMSG"
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; w0=${HW[HH]:-}
+  case $w0 in
+    export|declare|typeset|readonly|local|read|mapfile|readarray|unset)
+      for a in "${HW[@]:HH+1}"; do [[ $a == -* ]] && continue; grep -qP "^($FLAGS)(=|$)" <<<"$a" && deny_json flag "$FLAGMSG"; done ;;
+    for) grep -qP "^($FLAGS)$" <<<"${HW[HH+1]:-}" && deny_json flag "$FLAGMSG" ;;
+    printf) for ((j = HH + 1; j < ${#HW[@]}; j++)); do
+              case ${HW[j]} in -v) grep -qP "^($FLAGS)$" <<<"${HW[j+1]:-}" && deny_json flag "$FLAGMSG" ;; -v?*) grep -qP "^($FLAGS)$" <<<"${HW[j]#-v}" && deny_json flag "$FLAGMSG" ;; esac
+            done ;;
+  esac
+done
+# ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
+GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行（skill reference/lifecycle.md 原 Git Worktree §4）"
+gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法
+  local a p="" m=GET skip=""
+  for a in "$@"; do
+    if [ -n "$skip" ]; then case $skip in method) m=$a ;; header) [[ ${a,,} == *method* ]] && return 1 ;; esac; skip=""; continue; fi
+    case $a in
+      -X|--method) skip=method ;;
+      -X?*) m=${a#-X} ;;
+      --method=*) m=${a#*=} ;;
+      -f|-F|--field|--raw-field|--input|-f?*|-F?*|--field=*|--raw-field=*|--input=*) return 1 ;;
+      -H|--header) skip=header ;;
+      --header=*|-H?*) [[ ${a,,} == *method* ]] && return 1 ;;
+      -q|--jq|-t|--template|-p|--preview|--cache|--hostname) skip="val" ;;
+      -*) ;;
+      *) [ -z "$p" ] && p=$a ;;
+    esac
+  done
+  [ "${m^^}" = GET ] && [[ ${p,,} != graphql && ${p,,} != */graphql ]]
 }
-# 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
-grep -qE 'OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|core\.hooksPath|hooksPath|--no-verify' <<<"$c" && deny "agent 不得自行設定出版旗標或停用 git hooks（push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行）"
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; [ "${HW[HH]##*/}" = gh ] || continue
+  # review tab（PR review agent；review-start.sh 以 OMMD_AGENT_ROLE=review 啟動 moda，且不給 Bash）只讀：不得執行 gh
+  [ "${OMMD_AGENT_ROLE:-}" = review ] && deny_json gh "git-guard：review tab 只讀，不執行 gh；審查資料在 review 單列出的檔案，判定只寫在自己的 review 單 Reply 區（pr-merge.sh 讀取後處理 PR）"
+  args=("${HW[@]:HH+1}"); pos=(); skip=0
+  for a in "${args[@]}"; do
+    [ "$skip" = 1 ] && { skip=0; continue; }
+    case $a in -R|--repo) skip=1 ;; -*) ;; *) pos+=("$a") ;; esac
+    [ ${#pos[@]} -ge 2 ] && break
+  done
+  p1=${pos[0]:-}; p2=${pos[1]:-}
+  case $p1:$p2 in
+    pr:view|pr:list|pr:status|pr:diff|pr:checks|issue:view|issue:list|issue:status|run:view|run:list|run:download|run:watch|\
+    repo:view|repo:list|release:view|release:list|release:download|workflow:view|workflow:list|label:list|cache:list|auth:status|\
+    search:*|status:*|help:*|version:*|:*) ;;
+    api:*) for ((j = 0; j < ${#args[@]}; j++)); do [ "${args[j]}" = api ] && break; done
+           gh_api_ok "${args[@]:j+1}" || deny_json gh "$GHMSG" ;;
+    *) deny_json gh "$GHMSG" ;;
+  esac
+done
+# Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
+grep -qP '(\.cargo/bin/cargo\b|(?<![A-Za-z0-9_$])CARGO_LIMIT[A-Z_]*\+?=)' <<<"$F" \
+  && deny_json cargo "git-guard：Rust 編譯同時最多 2 個，一律用 PATH 上的 cargo（cargo-limit.sh 排隊取名額），不得直接呼叫 ~/.cargo/bin/cargo 或改 CARGO_LIMIT*；排隊時等待即可（skill reference/roles.md 原 Notes）"
+# backport 分支（<TaskID|sha>-backport-v<X.Y.Z>）只由 scripts/backport-register.sh 建立與登記：release.sh 只合併登記過、head 相符的分支
+if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <<<"$S" && grep -qP -- '-backport-v\d' <<<"$S" \
+   && grep -qP '\bgit\b.*\b(worktree\s+add|update-ref|(checkout|switch)\b.*\s-[bBcC]\b)|\bgit\b(?!.*\s(-[dDlavr]|-vv|--delete|--list|--contains|--show-current)\b).*\bbranch\b' <<<"$S"; then
+  deny_json backport "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（skill reference/release.md 原 Git Worktree §6）"
+fi
+grep -qE '\bgit\b' <<<"$S" || exit 0
+deny() {
+  deny_json git "已攔截：$1（skill reference/guards.md 原 Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead。"
+}
 # release/*、hotfix/* 分支只由 release.sh 建立與刪除（hotfix 身分、release 分支內容都影響出版；2026-12-07 安全審查）
-grep -qP '\bgit\b.*\b(branch|checkout|switch|worktree|update-ref|tag)\b(?=.*\s(-[bBcCdDmM]|--delete|--move|--force|add|prune|remove)\b).*\b(release|hotfix)/v\d' <<<"$c" \
+grep -qP '\bgit\b.*\b(branch|checkout|switch|worktree|update-ref|tag)\b(?=.*\s(-[bBcCdDmM]|--delete|--move|--force|add|prune|remove)\b).*\b(release|hotfix)/v\d' <<<"$S" \
   && deny "release/*、hotfix/* 分支只由 release.sh 管理，agent 不得建立、刪除或改名"
-# 去掉引號內容（保留引號本身），再以 ; & | 換行切段
-stripped=$(sed -E "s/'[^']*'/''/g; s/\"[^\"]*\"/\"\"/g" <<<"$c")
-G='\bgit((\s+(-C|-c|--git-dir|--work-tree)(=|\s+)\S+)|(\s+--?[a-z][a-z-]*))*\s+'   # git 與全域選項
+G='\bgit((\s+(-C|-c|--git-dir|--work-tree|--namespace|--config-env|--exec-path|--super-prefix)(=|\s+)\S+)|(\s+--?[a-zA-Z][a-zA-Z-]*(=\S+)?))*\s+'   # git 與全域選項（含大寫 -P 等）
 # 停用 hook 的短旗標與低階建 commit（2026-12-08 安全審查：git commit -n／-an 等同 --no-verify；commit-tree 可造出內容不符的合併繞過批次閘門）
-grep -qP "$G"'commit\b[^;&|]*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)' <<<"$stripped" && deny "git commit -n（--no-verify）會停用 git hooks，agent 不得使用"
-grep -qP "$G"'commit-tree\b' <<<"$stripped" && deny "git commit-tree 會繞過 git hooks 與批次合併閘門，agent 不得使用"
+grep -qP "$G"'commit\b[^;&|]*\s-[a-zA-Z]*n[a-zA-Z]*(\s|$)' <<<"$S" && deny "git commit -n（--no-verify）會停用 git hooks，agent 不得使用"
+grep -qP "$G"'commit-tree\b' <<<"$S" && deny "git commit-tree 會繞過 git hooks 與批次合併閘門，agent 不得使用"
 where() { # 路徑 -> main|develop|wt|other
   case "$1" in
     "$DEVWT"|"$DEVWT"/*) echo develop ;;
@@ -73,18 +123,30 @@ where() { # 路徑 -> main|develop|wt|other
     *)                   echo other ;;
   esac
 }
-while IFS= read -r seg; do
-  [ -n "${seg// }" ] || continue
-  # 段內的 cd 改變之後各段的目錄
-  if [[ "$seg" =~ (^|[[:space:]])cd[[:space:]]+([^[:space:]]+) ]]; then d=${BASH_REMATCH[2]}; d=${d/#\~/$HOME}; [[ "$d" = /* ]] && dir=$d || dir=$dir/$d; fi
-  grep -qE "$G" <<<"$seg" || continue
-  t=$dir
-  # 全域 -C/--work-tree 指定的目錄優先
-  if [[ "$seg" =~ (-C|--work-tree)(=|[[:space:]]+)([^[:space:]]+) ]]; then t=${BASH_REMATCH[3]}; fi
+abspath() { local d=${1/#\~/$HOME}; [[ $d == /* ]] && echo "$d" || echo "$dir/$d"; }
+gd=""   # export GIT_DIR／GIT_WORK_TREE 之後各段的目錄
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; w0=${HW[HH]:-}
+  # cd／pushd 改變之後各段的目錄；export GIT_DIR=… 同理
+  case $w0 in
+    cd|pushd) for a in "${HW[@]:HH+1}"; do [[ $a == -* ]] && continue; dir=$(abspath "$a"); break; done; continue ;;
+    export) for a in "${HW[@]:HH+1}"; do case $a in GIT_DIR=*|GIT_WORK_TREE=*) gd=$(abspath "${a#*=}"); gd=${gd%/.git} ;; esac; done; continue ;;
+  esac
+  [ "${w0##*/}" = git ] || continue
+  # 結構字串：含空白或特殊字元的字（commit 訊息等）換成 ''
+  seg=""; for a in "${HW[@]:HH}"; do if [ -z "$a" ] || [[ $a == *[[:space:]\;\&\|\<\>\(\)\`]* ]]; then seg+="'' "; else seg+="$a "; fi; done
+  seg="git ${seg#* }"
+  # git 作用的目錄：-C／--work-tree／--git-dir ＞ GIT_DIR=／GIT_WORK_TREE=（同指令或 export）＞ cd 追蹤
+  t=$dir; [ -n "$gd" ] && t=$gd
+  for a in "${HW[@]:0:HH}"; do case $a in GIT_DIR=*|GIT_WORK_TREE=*) t=$(abspath "${a#*=}"); t=${t%/.git} ;; esac; done
+  if [[ "$seg" =~ (-C|--work-tree|--git-dir)(=|[[:space:]]+)([^[:space:]]+) ]]; then t=$(abspath "${BASH_REMATCH[3]}"); t=${t%/.git}; fi
   loc=$(where "$t")
   sub=$(grep -oP "${G}\K[a-z-]+" <<<"$seg" | head -1)
   rest=$(grep -oP "${G}${sub}\K.*" <<<"$seg" | head -1)
-
+  # 停用 git hooks：-c／--config-env／git config 設定 core.hooksPath 或 include.path／includeIf；--no-verify（含縮寫 --no-v…）
+  grep -qiP '(^|\s)--no-v[a-z]*(\s|=|$)' <<<"$seg" && deny "--no-verify 會停用 git hooks，agent 不得使用"
+  grep -qiP '((^|\s)-c\s+|--config-env[=\s]|\bconfig\b.*)\b(core\.hookspath|include\.path|includeif\.)' <<<"$seg" && deny "agent 不得改 core.hooksPath／include.path（會停用 git hooks）"
   # review tab 只讀：只放行唯讀 git 子指令
   if [ "${OMMD_AGENT_ROLE:-}" = review ]; then
     case "$sub" in
@@ -144,5 +206,5 @@ while IFS= read -r seg; do
            deny "release worktree 只由 release.sh 管理（禁止 git $sub）；修正請從 main 開分支走批次，release.sh 會 cherry-pick 到該線；cherry-pick 衝突時依 RELEASE-fail 單以 scripts/backport-register.sh 開 <TaskID>-backport-v<版號> 分支" ;;
       esac ;;
   esac
-done < <(sed -E 's/(\&\&|\|\||;|\||\&)/\n/g' <<<"$stripped")
+done
 exit 0
