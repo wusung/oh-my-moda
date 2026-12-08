@@ -14,9 +14,3 @@
 
 **Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
 
-## Reply
-**版號：**
-**排除（保留／移除與理由）：**
-**略過（保留／移除與理由）：**
-**本版目標任務：**
-**PLAN OK 輸出（有改計畫時）：**

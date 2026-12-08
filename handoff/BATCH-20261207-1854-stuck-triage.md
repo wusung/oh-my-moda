@@ -20,7 +20,7 @@
 **Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）；完成後不送 coordinator。
 
 ## Reply
-**AGENTS.md:** hash=c752ec74, 行數=31
+**AGENTS.md:** hash=b231a5e9, 行數=31
 
 **Decision:**
 1. 已執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-abandon.sh 20261207-1854`，成功撤下卡住的批次，最後輸出為：
