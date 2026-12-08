@@ -33,3 +33,12 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+**AGENTS.md:** hash=ca92001e, 行數=31
+**Decision:** 出版 v0.2.0-rc.1 仍被 8 個測試失敗所阻斷（來自 batch 0835）。修正任務 FIX-LOOP-TEST-FAILURES-001 仍待分配給 swe-N，因目前 swe-N 名額已滿（目前有 swe-1332, swe-1333, swe-1335 三個 tabs），此修正任務將在 swe 名額釋放後由 triage 調度。triage 將監控進度並在適當時候將此任務分配給具體的 swe-N。
+**派給誰:** swe-N（將由 triage 調度分配具體編號）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-LOOP-TEST-FAILURES-001.md
+**預計驗證方式:** 
+- 檢查 FIX-LOOP-TEST-FAILURES-001.md 是否被分配給具體的 swe-N（例如 swe-1336）
+- 確認所有 8 項測試透過 `cargo test --workspace` 通過
+- 驗證修正透過正規批次流程合入 main
+- 確認 release/v0.2.0 分支能夠成功執行 release.sh
