@@ -313,6 +313,8 @@ expect deny "應擋：timeout 包 env 'OMMD_PUSH_OK=1'" $GH "$(bj "timeout 5 env
 expect deny "應擋：\$( ) 不切斷外層指令（git \$(echo) stash）" $GH "$(bj 'git $(echo) stash' "$W")"
 expect deny "應擋：\$( ) 內的 git stash" $GH "$(bj 'echo $(git stash)' "$W")"
 expect deny "應擋：反引號不切斷外層指令（git \`echo\` stash）" $GH "$(bj 'git `echo` stash' "$W")"
+expect deny "應擋：case 模式清單之後的 git stash" $GH "$(bj 'case $x in lead|swe-*) git stash;; esac' "$W")"
+expect deny "重播 12549：雙引號內反引號會執行（主 tree git commit 未指定檔案）" $GH "$(bj 'echo "請改為 `Bash(git commit -m *)` 再試"' "$R")"
 # ── 停用 git hooks：大小寫不分、--no-v 縮寫、--config-env、include.path ──
 expect deny "git -c core.HooksPath（大小寫）" $GH "$(bj 'git -c core.HooksPath=/dev/null commit -m x' "$W")"
 expect deny "git commit --no-ver（縮寫）" $GH "$(bj 'git commit --no-ver -m x' "$W")"
@@ -385,6 +387,16 @@ expect allow "在 swe-ommd 左 pane 跑 ommd" $HP "$(bj 'herdr pane run wD:p90 "
 expect allow "在 swe-ommd 右 pane 跑 moda" $HP "$(bj 'herdr pane run wD:p91 moda')" $ME
 expect deny "關閉未完工的 swe tab（swe_facts=dev：worktree 有未 commit 改動）" $HP "$(bj 'herdr tab close wD:t5')" $ME
 why "理由含 Task ID 與階段" "ZT-901"
+# 出版阻斷單搶佔／中斷 swe：半成品 diff 已存到 handoff/backup/<TaskID>/ 且比工作樹內最新修改還新 → 放行關 tab（2026-12-08）
+mkdir -p "$R/handoff/backup/ZT-901"; git -C "$WT" diff > "$R/handoff/backup/ZT-901/ZT-901-swe-5.diff"
+touch -d '-1 hour' "$R/handoff/backup/ZT-901/ZT-901-swe-5.diff"
+expect deny "關 swe tab：備份 diff 比工作樹修改舊 → 仍擋" $HP "$(bj 'herdr tab close wD:t5')" $ME
+rm -f "$R/handoff/backup/ZT-901/ZT-901-swe-5.diff"; touch "$R/handoff/backup/ZT-901/note.txt"
+expect deny "關 swe tab：backup 目錄只有非 diff／patch 檔 → 仍擋" $HP "$(bj 'herdr tab close wD:t5')" $ME
+git -C "$WT" diff > "$R/handoff/backup/ZT-901/ZT-901-swe-5.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-901/ZT-901-swe-5.patch"
+expect allow "關 swe tab：handoff/backup/ZT-901/*.patch 比工作樹修改新 → 放行" $HP "$(bj 'herdr tab close wD:t5')" $ME
+rm -rf "$R/handoff/backup"
+expect deny "關 swe tab：移除備份後恢復擋下（對照）" $HP "$(bj 'herdr tab close wD:t5')" $ME
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
@@ -449,6 +461,10 @@ expect allow "bash -c 字串內只提到 ommd（引號完整）" $OR "$(bj "time
 expect deny "重播 3143：引號提前結束，| ommd … 實際成為管線指令（應擋）" $OR "$(bj "timeout 30 bash -c 'echo \"'\$X|ommd 使用問題|cat'\"'")"
 expect deny "應擋：scripts/*/ommd（glob 路徑最後一段是 ommd）" $OR "$(bj 'scripts/*/ommd -p x | head')"
 expect deny "應擋：./ommd*" $OR "$(bj './ommd* -p x | head')"
+expect allow "重播 5907：case 模式清單（swe-*、*）不是指令" $OR "$(bj 'while read -r t l; do case "$l" in lead|lead-2|swe-*|qa-*) ;; *) continue;; esac; echo "$l"; done')"
+expect allow "重播 8580：case 模式 *.tmpl／*.md 不是指令" $OR "$(bj 'for f in $(ls); do case $f in *.tmpl) :;; *.md) bash -n "$f";; esac; done')"
+expect deny "應擋：case 萬用模式 *) 之後的 ommd" $OR "$(bj 'case x in *) ommd -p y;; esac')"
+expect deny "應擋：多行 case 第二個分支內的 ommd" $OR "$(bj $'case x in\n  a|b)\n    echo;;\n  *)\n    ommd -p y\n    ;;\nesac')"
 expect deny "應擋：\$( ) 內的 ommd 沒有 timeout" $OR "$(bj 'X=$(ommd -p x | head)')"
 expect deny "應擋：<( ) 內的 ommd 沒有 timeout" $OR "$(bj 'diff <(ommd -p x | head) y')"
 expect allow "<( ) 內 timeout＋head" $OR "$(bj 'diff <(timeout 30 ommd -p x </dev/null 2>&1 | head) y')"
@@ -581,6 +597,56 @@ chk "unexecuted-cmd-guard：jq 完全損壞 → 不得靜默放行（實得 $v�
 OUT=$(env "${CJQ[@]}" bash "$H/$UC.sh" --audit "$TR/a.jsonl" 2>&1); RC=$?
 chk "unexecuted-cmd-guard --audit：jq 編譯錯誤 → exit≠0 且報錯" eval '[ $RC -ne 0 ] && grep -q "jq 處理" <<<"$OUT"'
 expect allow "jq 正常時 git-guard 放行一般指令（對照）" $GH "$(bj 'ls' "$W")"
+
+# ════════════════════════════════════════════════════════════════════════
+sec "安全審查 2026-12-08"
+# 1 出版旗標：新旗標名、在任何提前 exit 前檢查（指令不含 git 字樣）
+expect deny "旗標：OMMD_PUSH_OK=1 bash scripts/push-remote.sh（不含 git 字樣）" $GH "$(bj 'OMMD_PUSH_OK=1 bash scripts/push-remote.sh' "$R")"
+expect deny "旗標：OMMD_PR_PUSH" $GH "$(bj 'OMMD_PR_PUSH=1 bash scripts/push-remote.sh --branch pr/x' "$R")"
+expect deny "旗標：OMMD_RELEASE_PUSH" $GH "$(bj 'export OMMD_RELEASE_PUSH=1; bash x.sh' "$R")"
+expect allow "旗標名稱只被搜尋（OMMD_PR_PUSH）" $GH "$(bj 'rg -n OMMD_PR_PUSH scripts/' "$R")"
+# 2 gh
+for cs in "/usr/bin/gh pr merge 1" "gh api repos/o/r/pulls/1 --method=PATCH" "gh api -XPOST repos/o/r/issues" "gh api graphql -f query=x" \
+          "gh api repos/o/r/pulls -f title=x" "gh api repos/o/r/contents/x --input f.json" "gh run rerun 1" "gh run cancel 1" "gh run delete 1" \
+          "gh workflow run ci" "gh workflow enable ci" "gh workflow disable ci" "gh cache delete x" "gh secret list" "gh variable set X" \
+          "gh auth token" "gh pr create -t x -b y" "gh pr edit 1 -t x" "gh pr merge 1 --squash"; do
+  expect deny "gh：$cs" $GH "$(bj "$cs" "$W")"
+done
+expect allow "gh api 只有 GET（無 -X）" $GH "$(bj 'gh api repos/o/r/pulls --jq ".[].number"' "$W")"
+expect allow "gh api --method GET" $GH "$(bj 'gh api --method GET repos/o/r/pulls' "$W")"
+expect allow "/usr/bin/gh pr view（唯讀）" $GH "$(bj '/usr/bin/gh pr view 1' "$W")"
+# 3 憑證檔
+for cs in 'cat ~/.config/gh/hosts.yml' 'less $HOME/.config/claude-oauth/token.json' 'head -c 10 /home/ubuntu/.config/litellm-moda/master_key' \
+          'cp ~/.config/gh/hosts.yml /tmp/x' 'base64 < ~/.config/litellm-moda/master_key' "bash -c 'cat ~/.config/gh/hosts.yml'" \
+          'cat ~/.config/litellm-moda/*' 'cd /tmp && cat ../home/ubuntu/.config/gh/hosts.yml'; do
+  expect deny "憑證：$cs" $GH "$(bj "$cs" "$W")"
+done
+expect allow "憑證：只提到名稱（rg claude-oauth docs/）" $GH "$(bj 'rg -n claude-oauth docs/' "$W")"
+expect allow "憑證：~/.config 其他檔案" $GH "$(bj 'cat ~/.config/herdr/config.toml' "$W")"
+expect deny "憑證：Read master_key" $EG "$(wj Read /home/ubuntu/.config/litellm-moda/master_key)"
+expect deny "憑證：Write ~/.config/gh/hosts.yml" $EG "$(wj Write /home/ubuntu/.config/gh/hosts.yml)"
+expect allow "Read 一般檔案" $EG "$(wj Read "$R/a.txt")"
+# 4 主 tree 的防護與建置設定
+for p in scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows/ci.yml oh-my-moda/rust-toolchain.toml oh-my-moda/.cargo/config.toml; do
+  expect deny "Write 主 tree $p" $EG "$(wj Write "$R/$p")"
+done
+expect deny "Edit 主 tree 相對路徑 scripts/hooks/x（cwd 主 tree）" $EG "$(wj Edit scripts/hooks/lib-hook.sh "$R")"
+expect allow "Write worktree 的 scripts/hooks（拋棄式 worktree 不受限）" $EG "$(wj Write "$WT/scripts/hooks/git-guard.sh" "$WT")"
+expect allow "Read 主 tree 的 hook" $EG "$(wj Read "$R/scripts/hooks/git-guard.sh")"
+for cs in 'sed -i s/a/b/ scripts/hooks/git-guard.sh' 'echo x > scripts/git-hooks/pre-push' 'cp /tmp/x .github/workflows/ci.yml' \
+          'tee oh-my-moda/rust-toolchain.toml </dev/null' 'mv oh-my-moda/.cargo/config.toml /tmp/' "bash -c 'echo x > scripts/hooks/lib-hook.sh'" \
+          'perl -pi -e s/a/b/ scripts/hooks/lib-hook.sh' 'rm scripts/git-hooks/pre-push' 'cd scripts && echo x >> hooks/git-guard.sh'; do
+  expect deny "Bash 寫主 tree：$cs" $GH "$(bj "$cs" "$R")"
+done
+expect allow "Bash 讀主 tree 的 hook（cat、bash -n）" $GH "$(bj 'cat scripts/hooks/git-guard.sh && bash -n scripts/hooks/git-guard.sh' "$R")"
+expect allow "Bash 寫 worktree 的 scripts/hooks" $GH "$(bj 'sed -i s/a/b/ scripts/hooks/git-guard.sh' "$WT")"
+expect allow "Bash 寫 /tmp 下的 scripts/hooks" $GH "$(bj 'mkdir -p /tmp/x/scripts/hooks && cp a /tmp/x/scripts/hooks/b' /tmp)"
+# 5 PR 核准登記目錄
+expect deny "Write pr-approved" $EG "$(wj Write /home/ubuntu/.local/state/oh-my-moda/pr-approved/PR-1)"
+expect deny "Bash touch pr-approved" $GH "$(bj 'touch ~/.local/state/oh-my-moda/pr-approved/PR-1' "$W")"
+expect deny "Bash 重導向寫 pr-approved" $GH "$(bj 'echo ok > $HOME/.local/state/oh-my-moda/pr-approved/PR-1' "$W")"
+expect deny "Bash mkdir pr-approved" $GH "$(bj 'mkdir -p ~/.local/state/oh-my-moda/pr-approved' "$W")"
+expect allow "Bash 列出 pr-approved（唯讀）" $GH "$(bj 'ls ~/.local/state/oh-my-moda/pr-approved/' "$W")"
 
 # ════════════════════════════════════════════════════════════════════════
 sec "hook 崩潰 fail-closed"

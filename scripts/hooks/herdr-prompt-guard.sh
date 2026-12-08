@@ -49,11 +49,22 @@ fi
 #    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 main。
 #    舊版以「交接單內容提到 worktree 名稱」判斷，交接單幾乎都寫到 develop，把共用 develop worktree 誤判為 swe 持有（swe-1067、swe-1075 誤擋）。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
+# backup_fresh <TaskID> <worktree>：handoff/backup/<TaskID>/ 最新的 *.diff／*.patch 比 worktree 內未 commit 檔案的最新 mtime 還新
+backup_fresh() {
+  local d=$HANDOFF_DIR/backup/$1 wt=$2 b=0 w=0 m f
+  [ -d "$d" ] && [ -d "$wt" ] || return 1
+  for f in "$d"/*.diff "$d"/*.patch; do [ -f "$f" ] || continue; m=$(stat -c %Y "$f"); [ "$m" -gt "$b" ] && b=$m; done
+  [ "$b" -gt 0 ] || return 1
+  while IFS= read -r f; do f=${f:3}; f=${f#*-> }; [ -e "$wt/$f" ] || continue; m=$(stat -c %Y "$wt/$f"); [ "$m" -gt "$w" ] && w=$m; done < <(git -C "$wt" status --porcelain -uno 2>/dev/null)
+  [ "$b" -gt "$w" ]
+}
 while read -r tab; do
   [ -n "$tab" ] || continue
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
   [[ "$lbl" =~ ^swe-.+$ ]] || continue
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
+  # 出版阻斷單搶佔／中斷 swe（roles.md）：半成品已存到 handoff/backup/<TaskID>/（*.diff／*.patch 比工作樹內最新修改還新）→ 放行關 tab（2026-12-08）
+  if [ "$st" = dev ] && backup_fresh "$id" "${fact%% 有 *}"; then continue; fi
   case "$st" in
     done) ;;
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責
