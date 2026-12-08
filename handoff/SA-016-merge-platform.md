@@ -15,7 +15,7 @@ warning: unused dependency `console`
  --> crates/oh-my-moda-ui/Cargo.toml:8:1
   |
 8 | console = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `console`
 warning: unused dependency `crossterm`
