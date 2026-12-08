@@ -214,7 +214,7 @@ dialog.req .md table.md th { background: color-mix(in srgb, var(--ink) 5%, trans
 
 <section class="map" aria-labelledby="map-h">
   <h3 id="map-h">完整流程</h3>
-  <p class="lede">每個角色、每條退回路徑。dev-N 交出合併單就關 tab，不等結果；合併後測試沒過由推進器自動開新 dev-N 沿用原分支修。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 AGENTS.md Git Worktree §4、§6 與 §4.2 C。</p>
+  <p class="lede">每個角色、每條退回路徑。dev-N 交出合併單就關 tab，不等結果；合併後測試沒過由推進器自動開新 dev-N 沿用原分支修。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 skill reference/lifecycle.md、release.md（原 Git Worktree §4、§6 與 §4.2 C）。</p>
   <div class="mapbox" id="flow">載入中…</div>
 </section>
 
@@ -281,7 +281,10 @@ function stations(D, pipe) {
       trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
     { name: 'main', n: ahead, note: '主幹上未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
-    { name: '候選版', n: dep, note: ig === 'FAIL' ? '出版失敗，交 triage' : '已部署・' + (cur ? '功能凍結' : ''), lamp: ig === 'FAIL' ? 'stop' : 'go', trains: [] },
+    // 候選版站只顯示「還沒轉正式版」的 rc；沒有時顯示下一版正在出的 rc（使用者 2026-12-08：已轉正的 rc 會被誤會成還在候選）
+    cur ? { name: '候選版', n: 'v' + cur.latest_rc, note: (cur.deployed ? '已部署・' : '未部署・') + '功能凍結，等轉正式版', lamp: 'go', trains: [] }
+        : { name: '候選版', n: nxt ? nxt.version + '-rc.1' : '—', note: nxt ? (nxt.rc_fail || '尚未出 rc（' + (nxt.plan || '') + '）') : '目前沒有候選版',
+            lamp: nxt && nxt.rc_fail ? 'stop' : 'idle', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
     { name: '正式版', n: fin ? fin.version : '—', note: nxt ? '下一版 ' + nxt.version + '：' + (nxt.plan || '') : '對外版本', lamp: 'go', trains: [] },
   ];
@@ -337,9 +340,12 @@ function listFor(key, D, pipe) {
       return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 從 main 切批次→合併→build→test→逐項驗收，通過才合入 main 並出版`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
     case 'main': { const rows = D.dev_commits || [];
       return { title: '未出版：main 上次出版後的程式碼 commit', sub: `${pipe['待出版 commit']?.value || 0} 個；目前版號已出 rc 時，新任務會自動延到下一版（功能凍結）`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
-    case '候選版': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
+    case '候選版': { const V = D.versions || [], cur = V.find((v) => v.state.startsWith('候選')), nxt = V.find((v) => v.state.startsWith('開發中')), ln = cur || nxt;
+      const ids = ((ln && ln.tasks) || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
-      return { title: '候選版：' + (d.value || '?') + '（已部署）', sub: (pipe['最近出版']?.detail || '') + '；本版任務如下', lamp: pipe['最近出版']?.value === 'FAIL' ? 'stop' : 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+      const title = cur ? '候選版：v' + cur.latest_rc + '（' + (cur.deployed || '未部署') + '）' : nxt ? '候選版：' + nxt.version + ' 尚未出 rc' : '候選版：無';
+      const sub = cur ? '功能凍結，等回歸與驗收後轉正式版；本版任務如下' : nxt ? (nxt.rc_fail || '尚未出 rc') + '；' + (nxt.plan || '') + '；下一版任務如下' : '線上版本 ' + (pipe['已部署版本']?.value || '?');
+      return { title, sub, lamp: !cur && nxt && nxt.rc_fail ? 'stop' : 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
     case '正式版': return { title: '各版號', sub: '正式版＝對外；候選版＝已出 rc、功能凍結；開發中＝新功能進這一版', body: tbl(VCOLS, sortV(D.versions || [])) };
     case '驗收': { const rows = byStatus('Deployed');
       return { title: '驗收：已部署、待 qa 實測與 PM 判定', sub: `${rows.length} 項；qa 依 REQ 驗收條件在沙盒實測，PM 依證據判定 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
