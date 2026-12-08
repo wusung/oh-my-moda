@@ -15,7 +15,10 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-**Decision:** 工作樹與分支皆存在（worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158，branch: SA-204-swe-1158），main 分支尚未包含該分支的提交（d7462f1 SA-204: 實作內建工具預設停用）。因此屬 pending 狀態，無需作廢，讓推進器在下一輪批次中處理。
-**派給誰:** 無需派工（待推進器處理）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1158-merge-platform.md
-**預計驗證方式:** 工作樹存在且分支有未合入 main 的提交，推進器將在滿足批次條件時進入平台批次。
+**Decision:** 經事實核對，DEVELOP-REGRESS-37237a7-mainfix 的合併單找不到對應的 worktree 或分支，但其變更 (b443cb59, 275f49d1) 已經合入 main 分支。判定為過期單，**作廢**並移至 handoff/archive/。分支已不存在，無需額外刪除。
+**派給誰:** 無需派工（已作廢）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
+**預計驗證方式:** 
+- 確認 handoff/archive/ 中存在 DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
+- 確認 git branch 及 git worktree list 中無 DEVELOP-REGRESS-37237a7-mainfix 蹤跡
+- 確認 main 分支log 包含提交 b443cb59 和 275f49d1（即變更已合入 main）

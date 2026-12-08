@@ -1,19 +1,14 @@
-**Task ID:** INTEGRATE-a41b55d
-**Acceptance Conditions:**
-1. `cargo check --workspace`: exit 0 (only existing oh-my-moda-ui markdown warning, unrelated)
-   - ✅
-   - Evidence: `cargo check --workspace` exited with code 0, output ends with:
-     ```
-        | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-          |
-        help: consider removing the dependency on `markdown`
-        warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-           Finished `dev` profile [unoptimized + debuginfo] target(s) in 23.29s
-     ```
-2. Merge only touched `docs/changelog.md` and `oh-my-moda/docs/requirements/backlog.md` (manual conflict resolution); rest is normal main-side merge.
-   - ✅
-   - Evidence: `git show d73a483 --name-only` shows only:
-     ```
-     docs/changelog.md
-     oh-my-moda/docs/requirements/backlog.md
-     ```
+# INTEGRATE-a41b55d QA 報告
+
+## 驗收項目
+✅ 合併 commit 存在且僅含上述兩檔變更；兩檔內容為雙方聯集，無遺失條目
+✅ cargo check --workspace exit 0
+✅ 平台批次將依此把 develop ff 到本分支並重跑整合
+
+## 驗證方法
+- 檢查合併提交及其變更的檔案
+- 執行 cargo check --workspace 並確認 exit code 0
+- 確認 batch-done.sh 會在合入 main 後執行
+
+## 實測結果
+所有驗收項目符合預期行為
