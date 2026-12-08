@@ -145,7 +145,7 @@
 ## 環境注意事項（原 Notes）
 - 執行 `ommd` 前須先 build（`cargo build --workspace`）。
 - **Rust 編譯同時最多 2 個**（使用者 2026-12-08）：`~/.local/bin/cargo` → `scripts/cargo-limit.sh`（PATH 排在 `~/.cargo/bin` 前），build／check／test／install／clippy 等先取 `~/.local/state/oh-my-moda/cargo-slots/` 名額，滿了排隊（stderr 印「排隊等待名額」與佔用者），cargo 結束即釋放（cargo 以子程序執行、名額鎖 fd 不傳給子孫，cargo test 留下的孤兒行程不會佔住名額）；名額數 `CARGO_LIMIT`。**不得以 `~/.cargo/bin/cargo` 繞過**。
-- **sccache 編譯快取**（使用者 2026-12-08）：cargo-limit.sh 取得名額後，`RUSTC_WRAPPER` 未設且 `~/.local/bin/sccache`（`scripts/sccache-install.sh` 安裝）存在時自動設為 sccache（快取 `~/.cache/sccache`，上限 30G），跨 worktree 共用依賴 crate 的編譯結果；debug incremental 下工作區 crate 不進快取（預期行為，不關 incremental）。要停用時 `RUSTC_WRAPPER= cargo …`。
+- **sccache 編譯快取**（使用者 2026-12-08）：cargo-limit.sh 取得名額後，`RUSTC_WRAPPER` 未設且 `~/.local/bin/sccache`（`scripts/sccache-install.sh` 安裝）存在時自動設為 sccache（快取 `~/.cache/sccache`，上限 30G；伺服器走 `$XDG_RUNTIME_DIR/sccache.sock`、以乾淨環境啟動），跨 worktree 共用依賴 crate 的編譯結果；debug incremental 下工作區 crate 不進快取（預期行為，不關 incremental）。出版／部署建置不用共用快取（deploy-ommd.sh 設 `OMMD_NO_SCCACHE=1`；cwd 在 batch／release／hotfix worktree 也自動停用）。要停用時 `RUSTC_WRAPPER= cargo …`。
 - ommd 需 moda 模型端點與 API key（`~/.claude/settings.json` 或環境變數）。
 - 建立 tab 範例（先確認 `test "${HERDR_ENV:-}" = 1`）：
   ```bash
