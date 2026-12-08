@@ -26,6 +26,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 7. 更新雜項檔案（.gitignore、AGENTS.md、DEPLOYMENTS.md、README.md、docs/ 批次檔案等）以反映會話恢復功能的實作進度及相關文件，這些變更位於 crates/ 目錄外，不影響編譯。
 8. **修正 merge-guard 違規：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案，以符合 platform 批次驗證規範
 
+9. **修正 tool_render.rs 缺失大括號：** 添加缺失的閉合大括號以修正編譯錯誤
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
