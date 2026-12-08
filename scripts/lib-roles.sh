@@ -330,3 +330,14 @@ herdr() {
   fi
   command herdr "$@"
 }
+# ── 非批次 PR（pr/<slug>：pr-open.sh 開、platform 以 pr-land.sh 合併；推進器規則 10d，使用者 2026-12-08）──
+pr_land_actions() { # <platform pane>；stdin：pr-land.sh --scan 輸出；呼叫者提供 push <key> <冷卻秒> <pane> <訊息>（pump.sh）
+  local l n h
+  while IFS= read -r l; do
+    case "$l" in
+      "PR READY #"*) read -r _ _ n h _ <<<"$l"; n=${n#\#}; [[ $n =~ ^[0-9]+$ && $h =~ ^[0-9a-f]{40}$ ]] || continue
+        push "platform-prland-$n-${h:0:12}" 900 "$1" "推進器（事實核對）：coordinator 的 PR #$n（head ${h:0:12}）CI 已通過、可合併。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 合併進 main，貼真實輸出：PR MERGED → 完成；PR WAIT → 結束本輪（推進器會再通知）；PR FAIL → 不要重跑、不要自行 gh pr merge（腳本已通知 coordinator）。$NS" ;;
+      "PR SYNC #"*) n=${l#PR SYNC #}; n=${n%% *}; [[ $n =~ ^[0-9]+$ ]] || continue
+        push "platform-prsync-$n" 1800 "$1" "推進器（事實核對）：PR #$n 已在 GitHub 合併，但本機 main 尚未同步。請 Bash \`bash $ROOT/scripts/pr-land.sh $n 2>&1 | tail -5\` 貼真實輸出；仍是 PR WAIT（主 tree 未提交改動擋住）→ 寫 handoff/PR-$n-sync-triage.md 交 triage 清理，不要 reset／stash。$NS" ;;
+    esac
+  done; }

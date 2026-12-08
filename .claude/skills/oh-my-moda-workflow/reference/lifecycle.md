@@ -176,6 +176,19 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.9 合入定義（原 5）
 任務合入＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
 
+### 3.10 非批次 PR（coordinator 的 `pr/<slug>`）
+使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。
+- **範圍**：coordinator 的腳本、hooks、CI（`.github/`）、流程文件（`.claude/skills/`、`tasks/coordinator.md`、`AGENTS.md`）修改。**不含**程式碼（`oh-my-moda/crates`、`Cargo.toml`、`Cargo.lock` 一律走 swe → 合併單 → 批次；pr-open.sh／pr-land.sh 都拒絕）。
+- **不在此限**（照舊直接 commit 到本機 main）：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告 `docs/batches/`、`docs/usage.md`、PM 的 backlog／changelog／`release-plan.sh`、release.sh／deploy-ommd.sh 的出版紀錄）。
+- **流程**：
+  1. coordinator 在拋棄式 worktree 開分支：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main`（slug：`^[a-z0-9][a-z0-9._-]{0,60}$`），改檔、測試、commit（行為與 reference 檔同一 commit）。
+  2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`：`push-remote.sh --branch pr/<slug> --quiet`（gitleaks；遠端不是本機祖先先刪再推，不 force）→ 沒有 OPEN PR 就 `gh pr create --base main`，有就更新標題與說明。改了再 commit、重跑同一指令即更新 PR。最後一行 `PR OPEN #<n> <url> <head>`。
+  3. GitHub CI（pull_request）跑完後，推進器規則 10d（`pr-land.sh --scan`）判定 READY → 推 platform 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n>`。
+  4. pr-land.sh：只處理 head 分支 `^pr/`、base main、非 fork、OPEN、mergeable 的 PR；CI 以 `ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint` 判定（main 的 build-test 有既知失敗，只擋新失敗；判定的 commit 須＝PR head）；主 tree 有和 PR 重疊的未提交檔 → WAIT；`gh pr merge --merge --match-head-commit <head>`（只用 merge commit）；本機 main 同步（見下）；刪遠端 `pr/` 分支。
+- **本機 main 同步**（不 reset、不改寫歷史）：本機 main 已含 merge commit → 不動；是其祖先 → 主 tree ff；本機 main 有 GitHub 沒有的 commit（規則 11 的交接單等）→ 以 `git merge-tree` 產生「merge commit（第一親代）＋本機 main」的同步 commit，主 tree ff 到它；未提交改動擋住 → `PR WAIT`（已合入 GitHub，留 `docs/coordination/.pr-land-sync/<n>`，規則 10d 提示 platform 清理後重跑）。
+- **結果**：`PR MERGED #<n> <merge commit>`；PENDING／head 變動／mergeable 未知 → `PR WAIT`（等推進器下次通知）；CI FAIL／NEWFAIL／ERROR、衝突、fork、批次或非 `pr/` 分支、動程式碼 → `PR FAIL`，以【回覆 coordinator】通知 coordinator（同一 head 一次）；coordinator 修正後重推。已合併重跑 → `PR MERGED …（已合入）`，只做同步。
+- platform 不得自行 `gh pr merge`；批次 PR（`batch-*`）仍只走 §3.6。
+
 ## 4. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
