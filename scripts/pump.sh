@@ -394,7 +394,7 @@ fi
 # 規則 11：交接單自動 commit（使用者 2026-12-05）。各角色寫交接單後常不 commit，主 tree 未追蹤檔持續累積。
 # 只動 handoff/ 頂層 *.md（含子目錄 backup/ 除外）；只提交這些路徑（git commit -- <paths>），不碰其他人的改動；
 # 每 HANDOFF_COMMIT_EVERY 秒（預設 300）最多一次；index.lock 存在（別人正在 commit）就留到下一輪。
-#   pr-land.sh 執行中（持有 .pr-land.lock：推本機 main → GitHub 合併 → 本機 ff 之間）也留到下一輪，避免本機 main 與 merge commit 分岔（2026-12-08）。
+#   pr-land.sh 執行中（持有 .pr-land.lock：推本機 main → GitHub 合併 → 本機 ff 之間）也留到下一輪，減少本機 main 與 merge commit 分岔（2026-12-08；分岔仍由 pr-land.sh 以同步 commit 處理）。
 f=$COORD/.handoff-commit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
 if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.git/index.lock" ] && flock -n "$COORD/.pr-land.lock" true 2>/dev/null; then
   mapfile -t hp < <(git -C $ROOT status --porcelain -uall -- handoff/ | awk '$1 ~ /^(\?\?|M|A)$/ {print $2}' | grep -E '^handoff/[^/]+\.md$')

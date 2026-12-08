@@ -82,7 +82,7 @@
   - 範圍：`scripts/`（含 hooks、git-hooks、tests）、`.github/`、`.claude/skills/`、`tasks/coordinator.md`、`AGENTS.md` 等流程／CI 修改。
   - 做法：拋棄式 worktree `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main` → 改檔、跑 `scripts/tests/`、commit（行為與 reference 檔同一 commit）→ `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`（最後一行 `PR OPEN #<n> <url> <head>`；說明檔放 `/tmp/claude-1000/` 或 `oh-my-moda-wt/` 底下）→ 審查 PR diff 後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-approve.sh <n> "<審查摘要>"` 登記核准（寫 `~/.local/state/oh-my-moda/pr-approved/<n>`；PR 每次更新都要重新核准）→ 已核准且 CI 通過時推進器規則 10d 通知 platform 以 `pr-land.sh <n>` 合併、同步本機 main、刪遠端分支。
   - REQUIRES-USER：PR 動到白名單（`scripts/` `.claude/skills/` `tasks/` `docs/` `.github/` `AGENTS.md`）外的路徑，或 `scripts/cargo-limit.sh`、`release.sh`、`deploy-ommd.sh`、`ci-rust-toolchain.sh`、`oh-my-moda/**` → 先以【上報使用者】取得使用者核准，再 `pr-approve.sh <n> "<摘要，含使用者原話與日期>" --user-approved`。
-  - `PR SYNC-FAIL`（已合入 GitHub、本機 main 同步失敗）會以【回覆 coordinator】通知；本機 main 分岔（有 GitHub 沒有的 commit）不會自動合併，由我裁決處理。
+  - `PR SYNC-FAIL`（已合入 GitHub、本機 main 同步失敗）會以【回覆 coordinator】通知；本機 main 有 GitHub 沒有的 commit 時 pr-land.sh 自動建同步 commit（不 reset）；只有與 merge commit 真正衝突才 SYNC-FAIL，由我裁決處理。
   - 不再直接 commit 到主 tree 的 main 再 push，也不自己 `gh pr merge`。`PR FAIL` 會以【回覆 coordinator】通知：在同一分支修正、commit 後重跑 pr-open.sh（更新同一 PR）。合併後移除 worktree 與本機 `pr/<slug>` 分支。
   - 不在此限：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／出版計畫、出版與部署紀錄）。coordinator 自己寫的交接單照舊放 `handoff/` 由規則 11 提交。
   - 程式碼（`oh-my-moda/crates`、`Cargo.*`）不經 `pr/`（pr-open.sh／pr-approve.sh／pr-land.sh 拒絕），照舊交角色走批次。
