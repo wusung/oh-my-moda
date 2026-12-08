@@ -32,11 +32,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 03b7d395] SA-010: Fix compilation errors and add missing crossterm dependency
+3. **commit 資訦:** [SA-010-swe-1081 9dd3001f] SA-010: Fix compilation errors and add missing crossterm dependency
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit (03b7d395) 的詳細輸出：
+- 警告詳見最近 commit (9dd3001f) 的詳細輸出：
 ```
   |
 9 | markdown = { workspace = true }
