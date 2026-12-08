@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `\`markdown\`
 warning: \`oh-my-moda-ui\` (manifest) generated 4 warnings
-    Finished \`dev\` profile [unoptimized + debuginfo] target(s) in 0.18s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.83s
 **git log main..HEAD:**
 f2012dc SA-206-swe-1197: Update merge platform with latest cargo check output and git log to resolve merge conflict
 df33146 SA-206: Implement VS Code Insiders built-in editor mode with --vscode-insiders flag
