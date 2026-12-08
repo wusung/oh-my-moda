@@ -25,25 +25,25 @@
 - 步驟 1、3、4、5 不變（v0.3.0 最前面是 SA-210、SA-200，並排截圖驗收）。
 
 ## Reply
-**PM裁決（依使用者補充段採用方案 (b)）**：
-1. 排序：SA-210、SA-200 已調整至 backlog 最前（使用者優先），確認 SA-210 在第 7 行、SA-200 在第 8 行。
-2. 版本歸屬：採用方案 (b) ——用 `release-plan.sh` 把 SA-210、SA-200 從 v0.2.0 排除，v0.2.0 僅出不含互動 UX 的版本；SA-210、SA-200 重做後歸屬 v0.3.0。
-   - 理由：使用者裁決為加快 v0.2.0 出版，僅保留 8 個測試失敗需修；UX 重做留到 v0.3.0。
+**PM裁決（依 coordinator 事實核及使用者補充）**：
+1. 排序：SA-210、SA-200 已調整至 backlog 最前（使用者優先），確認 SA-210 在第 7 行、SA-200 在第 8 行（已於 backlog 中確認）。
+2. 版本歸屬：基於 coordinator 事實核對（v0.2.0 出版阻斷）及使用者補充段，採用方案：SA-210 納入 v0.2.0（取消其排除），SA-200 排除出 v0.2.0，以解決 revert 衝突並加快 v0.2.0 出版。
    - 執行結果：
-     - `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - SA-200 SA-210` 輸出：
+     - `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - SA-200` 輸出：
        ```
-       release.sh --dry-check：RELEASE WOULD-RUN v0.2.0-rc.1 main 35928f32
-       PLAN OK 自動版號 排除 SA-200 SA-210 35928f32
+       release.sh --dry-check：RELEASE WOULD-RUN v0.2.0-rc.1 main b99d6a20
+       PLAN OK 自動版號 排除 SA-200 b99d6a20
        ```
      - `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release.sh --lines` 輸出：
        ```
-       LINE 0.2.0 mainline last=- slot=pending deployed=no tasks=SA-001,SA-016,SA-018,SA-039,SA-061,SA-062,SA-205,SA-207,SA-212 prior=6 deferred=SA-010 base=cut/v0.2.0 cut=c2050b7 picks=3 reverts=3 rc1=pending
-       LINE 0.3.0 open last=- slot=primary deployed=no tasks=SA-010 prior=15 deferred= base=main cut=a41eff79 picks=0 reverts=3
+       LINE 0.2.0 mainline last=- slot=pending deployed=no tasks=SA-001,SA-016,SA-018,SA-039,SA-061,SA-062,SA-205,SA-207,SA-210,SA-212 prior=6 deferred=SA-010 base=cut/v0.2.0 cut=c2050b7 picks=3 reverts=1 rc1=pending
+       LINE 0.3.0 open last=- slot=primary deployed=no tasks=SA-010 prior=16 deferred= base=main cut=b99d6a20 picks=0 reverts=1
        LINES pending=0.2.0 open=v0.3.0 hotfix=無 lastfinal=v0.1.4 abandoned=無
        ```
 3. 驗收方式：qa 驗收必須使用已部署執行檔在沙盒以 pty 實測，**並提供與 Claude Code 同情境並排的截圖比對**（歡迎畫面、對話區、工具呼叫 `● Bash(…)`／`⎿` 摘要、輸入框、底部列、思考中輸入），不得僅看文字輸出或 cargo test。請於 REQ-207／REQ-200 驗收條件或 lead 派工單中註明。
 4. 對使用者的預估：
-   - v0.2.0 將僅包含：不含 SA-200、SA-210 的現有任務（即排除互動 UX 重做後的版本）；具體任務見 `release.sh --lines` 中的 tasks 列表。
-   - v0.3.0 將包含：SA-210、SA-200 的重做（依擴大後的 REQ-207 實作的整體互動 UX 對齊 Claude Code，含建議清單行為加強、工作中輸入框持續顯示及可編輯、思考狀態下的鍵盤行為等）。
+   - v0.2.0 將包含：SA-210 的重做（依擴大後的 REQ-207 實作的整體互動 UX 對齊 Claude Code，含建議清單行為加強、工作中輸入框持續顯示及可編輯、思考狀態下的鍵盤行為等），以及不含 SA-200 的其它現有任務（見 `release.sh --lines` 中的 tasks 列表）。
+   - v0.3.0 將包含：SA-200 的重做（依擴大後的 REQ-200 實作的互動模式工具呼叫與結果呈現對齊 Claude Code）。
    - 前置條件：SA-210／SA-200 重做驗收通過、v0.2.0 rc.1 的 8 個測試失敗由 triage 處理中。
-5. lead：依此裁決派 swe（Redo 優先），派工單路徑請填寫於此 Reply 下方（例如：handoff/SA-210-lead.md）。
+5. lead 已依 coordinator 事實核分配 swe-N 處理 FIX-LOOP-TEST-FAILURES-001（v0.2.0 rc.1 唯一的程式阻斷）：swe-1333（依需求重要性選擇，因其在隊列中且任務為高優先 loop 測試失敗，中斷較低優先任務照 roles.md §8.3 存半成品）。
+6. lead：依此裁決派 swe（Redo 優先），派工單路徑請填寫於此 Reply 下方（例如：handoff/SA-210-lead.md）。
