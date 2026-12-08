@@ -18,7 +18,7 @@ CI FAIL 48049196722 job=scripts-e2e
 失敗包含 baseline 測試（loop、sa012、sa154）與 scripts-e2e、windows-build，無法歸因到 SA-061 或 SEMVER 以外的任務。
 
 ## Reply
-**AGENTS.md:** hash=a2f9032b, 行數=31
+**AGENTS.md:** hash=56bf33ad, 行數=31
 **Decision:** 本批次因 SA-061 分支不存在及 SEMVER Task ID 格式錯誤導致零任務合入，且 CI 中出現 boot3_hooks::a4_real_git_guard_blocks_git_stash 失敗，經核實為 cargo-limit 名額被孤兒佔用所致（孤兒於 19:38 已清除），屬暫時性資源問題，不代表程式碼缺陷。建議放棄此批次，讓 platform 自動重新啟動新批次。
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次。
 **交接單路徑:** N/A (批次將被放棄，無需後續動作)
