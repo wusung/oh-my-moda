@@ -9,9 +9,10 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.50s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
-524f8b90 SA-200: fix merge conflicts; add plan mode tools; correct tool rendering
+3e8598ed SA-200: fix merge conflicts; add plan mode tools; correct tool rendering
+86f0d307 SA-200: fix merge conflicts; add plan mode tools; correct tool rendering
 49d8fddf SA-200: fix duplicate plan mode handling
 a3849ada SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
 d9f42492 SA-200: Remove incorrect no-progress detection that was causing test failures
