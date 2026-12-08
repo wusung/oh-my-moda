@@ -1,6 +1,6 @@
 ### 前向子代理指令
 
-ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的代理協作。
+ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。
 
 - `/forward-subagent <agent_id> <message>`：將 `<message>` 作為工具呼叫傳送給指定的子代理 `<agent_id>`（必須是有效的 UUID）。
   - 子代理必須已經啟動並註冊至主代理的子代理管理器。
@@ -114,3 +114,10 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 ommd /plan
 ommd --permission-mode plan
 ```
+
+### 除錯旗標（SA-206）
+
+ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+- `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
+
