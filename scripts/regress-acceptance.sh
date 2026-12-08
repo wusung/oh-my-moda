@@ -83,7 +83,7 @@ if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then
 **To:** triage（wD:pF8）
 **Background:** 部署 $H（$BIN）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 ${prev:-無} 中為 PASS 或未列）：${newfail% }。報告：$REP。
 **Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 PM 登錄 defect 並派 swe 從 main 修、走批次（修正分支命名 \`REGRESS-$H-<swe>\` 會自動 cherry-pick 到部署 $H 的待正式線與更新的線；用 \`<TaskID>-…\` 命名時該 TaskID 須屬於該線，或請 PM \`release-plan.sh --include <TaskID>@<版號>\`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
-**Notes:** 不要載入任何 skill；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
+**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
 
 ## Reply
 EOF
