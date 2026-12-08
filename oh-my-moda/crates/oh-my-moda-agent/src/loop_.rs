@@ -482,8 +482,8 @@ impl AgenticLoop {
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        tool_call_id: &str,
-        hook_cwd: &str,
+        _tool_call_id: &str,
+        _hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
@@ -509,38 +509,49 @@ impl AgenticLoop {
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-        match self.permission_gate(&tool_call.name, &tool_call.args) {
-            ToolPermission::Deny(msg) => {
-                guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                if render_tool_events {
-                    crate::tool_render::render_tool_result(&msg, true);
-                }
-                tool_results.push(msg.clone());
-                return Ok(msg);
-            }
-            ToolPermission::NeedsPrompt(reason) => {
-                let description = format!(
-                    "{}: {}",
-                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                    reason
-                );
-                match self.prompt_permission(&description).await? {
-                    true => {
-                        // User granted permission, proceed with tool execution
+        // Skip permission processing and rendering in auto mode per FR-200-05
+        let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        } else {
+            // In auto mode with render_tool_events, we still need to check for denials
+            // but we skip permission-related rendering
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        };
+
+        if let Some(permission) = permission_result {
+            match permission {
+                ToolPermission::Deny(msg) => {
+                    guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                    if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                        crate::tool_render::render_tool_result(&msg, true);
                     }
-                    false => {
-                        // User denied permission
-                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                        if render_tool_events {
-                            crate::tool_render::render_tool_result(&denied_msg, true);
+                    tool_results.push(msg.clone());
+                    return Ok(msg);
+                }
+                ToolPermission::NeedsPrompt(reason) => {
+                    let description = format!(
+                        "{}: {}",
+                        self.get_tool_description(&tool_call.name, &tool_call.args),
+                        reason
+                    );
+                    match self.prompt_permission(&description).await? {
+                        true => {
+                            // User granted permission, proceed with tool execution
                         }
-                        tool_results.push(denied_msg.clone());
-                        return Ok(denied_msg);
+                        false => {
+                            // User denied permission
+                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                            guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                            if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                                crate::tool_render::render_tool_result(&denied_msg, true);
+                            }
+                            tool_results.push(denied_msg.clone());
+                            return Ok(denied_msg);
+                        }
                     }
                 }
+                ToolPermission::Allow => {}
             }
-            ToolPermission::Allow => {}
         }
 
         // If we're in plan mode, don't execute
@@ -1436,7 +1447,7 @@ mod tests {
     use async_trait::async_trait;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use futures::{Stream, StreamExt};
+    use futures::Stream;
     use std::pin::Pin;
     use std::any::Any;
     use std::sync::atomic::{AtomicUsize, Ordering};
