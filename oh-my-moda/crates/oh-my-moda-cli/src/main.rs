@@ -48,39 +48,20 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 }
 
 /// Display welcome message matching Claude Code style
-fn display_welcome_screen() {
-    // Get current directory
-    let current_dir = env::current_dir()
-        .map(|dir| {
-            // Try to make the path relative to home directory for cleaner display
-            if let Some(home) = dirs::home_dir() {
-                if let Ok(relative) = dir.strip_prefix(&home) {
-                    format!("~/{}", relative.display())
-                } else {
-                    dir.display().to_string()
-                }
-            } else {
-                dir.display().to_string()
-            }
-        })
-        .unwrap_or_else(|_| ".".to_string());
-
-    // Get model name (we'll use "moda" as placeholder since the actual model
-    // is determined later in the initialization process)
-    let model_name = "moda";
-
+fn display_welcome_screen(current_dir: &str, model_name: &str) {
     // Welcome screen matching Claude Code style exactly
     let welcome = format!(
-        "╭────────────────────────────────────────────────────────────╮\n\
-         │ Welcome to Claude Code!                                      │\n\
-         │ Current directory: {current_dir:<48} │\n\
-         │ Model: {model_name:<50} │\n\
+        "╭────────────────────────────────────────────────────────────╮
+         │ Welcome to Claude Code!                                      │
+         │ Current directory: {current_dir:<48} │
+         │ Model: {model_name:<50} │
          ╰────────────────────────────────────────────────────────────╯",
         current_dir = current_dir,
         model_name = model_name
     );
 
     print!("{}", welcome);
+    std::io::stdout().flush().unwrap()
 }
 
 /// Copy a directory recursively from `src` to `dst`.
@@ -3544,7 +3525,7 @@ async fn async_main(args: Args) {
                             println!("Stopped session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Kill { id } => {
@@ -3567,7 +3548,7 @@ async fn async_main(args: Args) {
                             println!("Killed session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Rm { id } => {
@@ -3589,7 +3570,7 @@ async fn async_main(args: Args) {
                             println!("Removed session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Respawn { id, all } => {
@@ -3621,7 +3602,7 @@ async fn async_main(args: Args) {
                                 println!("Respawned session {}", session_id);
                             }
                         } else {
-                            eprintln!("Session not found: {}", session_id);
+                            eprintln!("Error: background session \"{}\" not found", session_id);
                         }
                     } else {
                         // If neither id nor all is specified, respawn all stopped sessions (default behavior)
@@ -3995,10 +3976,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         }
     }
     // Display welcome message matching Claude Code style
-    display_welcome_screen();
     let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
-    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
-    // Anthropic Messages API model. --model selects the session's initial model.
     let model_name = if let Some(model) = args.model.clone() {
         model
     } else {
@@ -4007,6 +3985,10 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // (e.g., from the Claude Code session powering this tool)
         "moda".to_string()
     };
+    let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).to_string_lossy().into_owned();
+    display_welcome_screen(&current_dir, &model_name);
+    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
+    // Anthropic Messages API model. --model selects the session's initial model.
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone());
