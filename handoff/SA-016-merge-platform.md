@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
 **Git commit log (main..HEAD):**
 4d6b917 SA-016: Add debug CLI arguments (--debug/-d and --debug-file) to resolve verification failure
 fd7642e SA-016: Rebase onto main to resolve verification failure (branch not found)

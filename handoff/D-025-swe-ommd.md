@@ -16,4 +16,14 @@
 5. Bash: cd /home/ubuntu/Workspace/oh-my-moda-wt/D-025-swe-ommd/oh-my-moda && cargo check --workspace
 6. 若 cargo check 通過，則 git add 自己改的檔案並 commit，訊息以 `D-025-swe-ommd:` 開頭。
 7. 重複步驟 1-7，直到實作完成並符合驗收條件。
-**Notes:** 試跑：做到哪算哪；只改本 worktree、cargo check、commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform。
+**Notes:** 試跑：做到哪算哪；只改本 worktree、cargo check、commit 到自己的分支；不寫合併單、不改 backlog／changelog、不通知 platform.
+
+## Reply
+**AGENTS.md:** hash=37fd8bc, 行數=460
+**Decision:** 根據 ommd-watch 監控，ommd agent 在 D-025-swe-ommd worktree 寫入 handoff 檔案到 worktree-internal handoff/ 目錄而非 repository root handoff/ 目錄，違反 AGENTS.md §4.1 B.7。此問題與 SA-060-swe-ommd-handoff-location-defect 相同。我已派發修復任務給 swe-ommd 代理（相同工作樹）以修正 handoff 檔案放置邏輯。
+**派給誰:** swe-ommd (相同工作樹 wD:tCZ)
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-HANDOFF-LOCATION-001.md
+**預計驗證方式:** 
+- 檢查 repository root handoff/ 目錄是否有新增的 merge-platform.md 檔案
+- 確認 worktree-internal handoff/ 目錄中不再產生新的 handoff 檔案
+- OMMD-WATCH 不再報告 D-025-swe-ommd 的 handoff 檔案放置位置違規
