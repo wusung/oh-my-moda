@@ -471,6 +471,10 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     verbose: bool,
 
+    /// Enable device code flow authentication mode
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    device_code_flow: bool,
+
     #[command(subcommand)]
     command: Option<Commands>,
 
