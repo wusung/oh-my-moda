@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
 **git log main..HEAD:**
 f06c0729 SA-206: Update merge platform with latest cargo check output and git log to resolve merge conflict
 de1bbbac SA-206: Update merge platform with latest cargo check output and git log
