@@ -411,7 +411,13 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate base system prompt based on actual registered tools
+            // Generate default system prompt with available tools when no other system prompt is provided
+            let mut tool_descriptions = Vec::new();
+            for (name, tool) in &self.tools {
+                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            }
+
+            // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
             let mut has_read = false;
             let mut has_edit = false;
             let mut has_write = false;
@@ -431,7 +437,6 @@ impl Agent {
                 }
             }
 
-            // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
             let is_default_mode = !(has_read && has_edit && has_write && has_glob && has_grep && has_webfetch);
 
             let mut prompt_parts = Vec::new();
