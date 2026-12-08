@@ -226,6 +226,15 @@ state FIX-ZT-F "$(( $(NOW) - 600 )) 1 $(NOW) 0 0 0"; h0=$(hlog_n); nudge
 chk "B3 建立 200 分鐘、判定閒置 10 分鐘、1 次 → 不上報（計時從判定閒置起算）"  bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
 state FIX-ZT-F "$(( $(NOW) - 5500 )) 1 $(NOW) 0 0 0"; h0=$(hlog_n); nudge
 chk "B3 判定閒置 ≥90 分鐘、已催 1 次（lead 忙）→ 依時間上報"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-F.*自判定閒置起已 91 分鐘.*已催 lead／triage 1 次" <<<"$1"' _ "$(prompts_since "$h0")"
+# 強制上報（e2e E05）：lead／triage 一直忙、次數停在 0 → 判定閒置滿 180 分鐘一律上報，訊息附連續送不出輪數
+state FIX-ZT-F "$(( $(NOW) - 600 )) 0 0 0 0 0 4"; h0=$(hlog_n); nudge
+chk "B3 lead／triage 忙碌、送不出 → 狀態檔記連續送不出輪數（4→5）"  eq "$(sfield FIX-ZT-F 7)" 5
+state FIX-ZT-F "$(( $(NOW) - 179 * 60 )) 0 0 0 0 0 7"; h0=$(hlog_n); nudge
+chk "B3 計次 0、判定閒置 179 分鐘 → 不上報"               bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-F "$(( $(NOW) - 181 * 60 )) 0 0 0 0 0 7"; h0=$(hlog_n); nudge; P=$(prompts_since "$h0"); OUT=$P
+chk "B3 計次 0、判定閒置 181 分鐘 → 上報，附「連續 N 輪送不出」"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-F.*自判定閒置起已 181 分鐘.*已催 lead／triage 0 次（催促連續 7 輪送不出" <<<"$1"' _ "$P"
+h0=$(hlog_n); nudge; nudge
+chk "B3 強制上報只送一次"                                 bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
 agent_st wD:pT idle; agent_st wD:pF8 idle; rm -f "$R/handoff/FIX-ZT-F.md" "$(STF FIX-ZT-F)"
 # 清除：不閒置要連續 2 輪且 ≥30 分鐘；swe tab 短暫出現不重置計時
 F=$(( $(NOW) - 3000 )); state FIX-ZT-A "$F 2 $(( $(NOW) - 100 )) 0 0 0"

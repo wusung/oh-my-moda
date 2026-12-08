@@ -11,7 +11,7 @@
 #              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
 #              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
-#  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續 3 次或判定閒置 ≥90 分鐘）→ 【上報使用者】coordinator
+#  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續 3 次或判定閒置 ≥90 分鐘）或判定閒置 ≥180 分鐘 → 【上報使用者】coordinator
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
 #  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
@@ -242,7 +242,7 @@ setsid bash "$(dirname "$0")/push-preflight.sh" >/dev/null 2>&1 < /dev/null &
 # 3e 閒置的出版阻斷修正單（使用者 2026-12-08：「pump 自動偵測閒置的出版阻斷單也一起做」；起因 FIX-LOOP-TEST-FAILURES-001 約 10 小時沒派出）：
 #    派給 swe 的出版阻斷修正單建立滿 BLOCKER_IDLE_MIN（10 分鐘）、沒有 swe 在做、尚未結 → 催 lead（From／To／Assignee 含 triage 時同時給 triage），附名額 n/CAP、
 #    各 swe 的 Task ID／優先序／commit 數與建議搶佔對象（名額未滿改為「請立即派工」）；同一張單 1800 秒最多一次；
-#    已催 ≥1 次且（連續 3 次後仍閒置，或自第一次判定閒置起 ≥90 分鐘）→ 【上報使用者】送 coordinator。herdr tab list 失敗 → 本輪略過。
+#    已催 ≥1 次且（連續 3 次後仍閒置，或自第一次判定閒置起 ≥90 分鐘），或判定閒置 ≥180 分鐘（不論催促是否送出）→ 【上報使用者】送 coordinator。herdr tab list 失敗 → 本輪略過。
 #    不自動搶佔（不關 tab、不改 backlog）。辨識、閒置、已結的判斷見 lib-roles.sh blocker_fix_tickets／blocker_idle_scan／blk_closed。
 #    觸發事件：handoff/ 寫入、tab 增減、agent idle（event-watch 叫醒推進器）；備援間隔：推進器 600 秒定時；本規則另以 BLOCKER_POLL（120 秒）節流（掃 handoff 約 2 秒）。
 #    排在規則 3 lead-spawn 之前：同一輪 lead 先收出版阻斷訊息。規則 2 關過 tab 時不沿用本輪的 tab list（重查）。

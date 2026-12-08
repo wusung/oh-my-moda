@@ -463,9 +463,10 @@ blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> �
   fi
   printf '%s' "$NS"; }
 blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（triage 相關時同時給 triage）；同一張單 BLOCKER_NUDGE_EVERY 秒（預設 1800）最多一次。
-  #   上報：已實際催過 ≥1 次，且（連續催 3 次後又滿 BLOCKER_NUDGE_EVERY 仍閒置，或自第一次判定閒置起 ≥ BLOCKER_ESCALATE_AFTER 秒〔預設 5400〕）
+  #   上報：已實際催過 ≥1 次，且（連續催 3 次後又滿 BLOCKER_NUDGE_EVERY 仍閒置，或自第一次判定閒置起 ≥ BLOCKER_ESCALATE_AFTER 秒〔預設 5400〕）；
+  #         或自第一次判定閒置起 ≥ BLOCKER_FORCE_ESCALATE 秒（預設 10800＝180 分鐘），不論催促有沒有送出（lead／triage 一直忙、次數停在 0 時仍會上報；e2e E05）
   #         → 【上報使用者】送 coordinator（每張單一次；後者防 lead 一直忙、次數到不了 3）。
-  #   狀態檔 $COORD/.pump/blkidle-<淨化 ID>，一行「<第一次判定閒置 epoch> <已催次數> <上次催 epoch> <已上報 0|1> <連續不閒置輪數> <開始不閒置 epoch>」；
+  #   狀態檔 $COORD/.pump/blkidle-<淨化 ID>，一行「<第一次判定閒置 epoch> <已催次數> <上次催 epoch> <已上報 0|1> <連續不閒置輪數> <開始不閒置 epoch> <連續送不出輪數>」；
   #   不閒置要連續 2 輪且合計 ≥ BLOCKER_CLEAR_AFTER 秒（預設 1800）才清除（swe tab 短暫出現不重置計時）。
   #   herdr tab list 失敗 → 整輪略過（return 1）。收件者忙碌（非 idle／done）時不送、不計次（同推進器 push）。不自動搶佔、不關 tab、不改 backlog。
   #   參數：選填「本輪已推過的 pane」（空白分隔）。輸出：每送出一則印一行「SENT <pane> <ID>」。
@@ -478,16 +479,17 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
   while IFS=$'\t' read -r id _; do [ -n "$id" ] && keys+="$(blk_key "$id") "; done <<<"$idle"
   for st in "$cd"/blkidle-*; do [ -f "$st" ] || continue; k=${st##*/blkidle-}
     [[ "$keys" == *" $k "* ]] && continue
-    read -r first cnt last esc off offs < "$st"; off=$(( ${off:-0} + 1 )); [ "${offs:-0}" -gt 0 ] || offs=$now
+    read -r first cnt last esc off offs fail < "$st"; off=$(( ${off:-0} + 1 )); [ "${offs:-0}" -gt 0 ] || offs=$now
     if [ "$off" -ge 2 ] && [ $(( now - offs )) -ge "${BLOCKER_CLEAR_AFTER:-1800}" ]; then rm -f "$st"
-    else echo "$first $cnt $last $esc $off $offs" > "$st"; fi
+    else echo "$first $cnt $last $esc $off $offs ${fail:-0}" > "$st"; fi
   done
   while IFS=$'\t' read -r id f s tri; do
     [ -n "$id" ] || continue
     st=$cd/blkidle-$(blk_key "$id"); fs=$(blk_safe "$f")
-    first=$now cnt=0 last=0 esc=0; [ -f "$st" ] && read -r first cnt last esc _ _ < "$st"
-    if [ "$esc" = 0 ] && [ "$cnt" -ge 1 ] && { [ "$cnt" -ge 3 ] && [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ] || [ $(( now - first )) -ge "${BLOCKER_ESCALATE_AFTER:-5400}" ]; }; then
-      herdr agent prompt "${BLOCKER_COORD_PANE:-wD:p12}" "【上報使用者】推進器規則 3e：出版阻斷修正單 $fs（Task ID $id）自判定閒置起已 $(( (now - first) / 60 )) 分鐘（建立已 $((s/60)) 分鐘），已催 lead／triage $cnt 次仍沒有 swe 在做。請上報使用者並查明 lead／triage 為何未依 roles.md「出版阻斷單搶佔 swe 名額」派工。" >/dev/null 2>&1 \
+    first=$now cnt=0 last=0 esc=0 fail=0; [ -f "$st" ] && read -r first cnt last esc _ _ fail < "$st"; fail=${fail:-0}
+    if [ "$esc" = 0 ] && { [ "$cnt" -ge 1 ] && { [ "$cnt" -ge 3 ] && [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ] || [ $(( now - first )) -ge "${BLOCKER_ESCALATE_AFTER:-5400}" ]; } \
+         || [ $(( now - first )) -ge "${BLOCKER_FORCE_ESCALATE:-10800}" ]; }; then
+      herdr agent prompt "${BLOCKER_COORD_PANE:-wD:p12}" "【上報使用者】推進器規則 3e：出版阻斷修正單 $fs（Task ID $id）自判定閒置起已 $(( (now - first) / 60 )) 分鐘（建立已 $((s/60)) 分鐘），已催 lead／triage $cnt 次$([ "$fail" -gt 0 ] && echo "（催促連續 $fail 輪送不出：lead／triage 忙碌）")仍沒有 swe 在做。請上報使用者並查明 lead／triage 為何未依 roles.md「出版阻斷單搶佔 swe 名額」派工。" >/dev/null 2>&1 \
         && { esc=1; echo "SENT ${BLOCKER_COORD_PANE:-wD:p12} $id"; log pump "出版阻斷單 $id 閒置 $(( (now - first) / 60 )) 分鐘、已催 $cnt 次 → 【上報使用者】coordinator"; }
     fi
     if [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ]; then
@@ -497,9 +499,10 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
         case "$(status_of "$p")" in idle|done) ;; *) continue ;; esac
         herdr agent prompt "$p" "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }
       done
-      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')（第 $cnt 次）"; }
+      [ "$sent" = 1 ] || fail=$(( fail + 1 ))
+      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')（第 $cnt 次）"; }
     fi
-    echo "$first $cnt $last $esc 0 0" > "$st"
+    echo "$first $cnt $last $esc 0 0 $fail" > "$st"
   done <<<"$idle"; }
 
 # 後端額度不足（402 InsufficientQuotaError）時不再催促：目標 pane 最後輸出是額度錯誤就略過，
