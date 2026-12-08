@@ -13,9 +13,9 @@
       |
   help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.49s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
 **git -C <worktree> log --oneline main..HEAD:**
-a28fc1f9 Fix SA-062: verified no .rs files outside crates/, merge-guard passes, cargo check succeeds
+420eb54b Fix SA-062: verified no .rs files outside crates/, merge-guard passes, cargo check succeeds
 044ae52a Fix SA-062: make plugin::discover public to resolve compilation error
 7b983bc9 Merge branch 'develop' into SA-062-swe-1131
 **Changed files and reasons:**
