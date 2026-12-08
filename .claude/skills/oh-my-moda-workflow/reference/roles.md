@@ -77,7 +77,7 @@
 
 ## platform（wD:pZ，單一實例）
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
-- 批次（Git Worktree §4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（基準用 `--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ build → `cargo test --workspace --no-fail-fast` → 逐項驗收 → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
+- 批次（Git Worktree §4、lifecycle.md §3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 輸入：lead（基礎設施／維運需求）、swe（建置產物）、QA（環境與流程合規需求）。輸出：CI/CD 設定、環境腳本、部署手冊、監控告警、runbook、版本 tag。DoD：環境穩定且有版本、pipeline 綠、部署成功、監控就位、runbook 已寫。
 - 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
@@ -91,7 +91,7 @@
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
 - 開 tab：lead 從 main 建 worktree（Git Worktree §2），`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，取回應 JSON 的 pane ID 後 `herdr pane run <pane_id> moda`。
-- peer review 由 review tab 審批次 PR 取代（原 §1 swe 的「peer review」、Shared Tool 的「經 PR 與 peer review」）。
+- peer review 由 review tab 審批次 PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
 - 做：在 `oh-my-moda-wt/<TaskID>-swe-N` 改 code（含單元測試）→ `cargo check --workspace` → commit（訊息含 Task ID）→ 合併單 `handoff/<TaskID>-merge-platform.md`。
 - 生命週期：交單後**推進器立即關 tab**（不等批次結果；worktree／分支保留給 platform）。verify-fail → 推進器以 `scripts/swe-fix-start.sh <TaskID>` 開新 dev-N，沿用原分支與 worktree，交接單 `handoff/<TaskID>-swe-N.md`；修完重交合併單、同樣交單即關 tab；名額滿則排隊。verify-fail 檔內有 `**暫停：** <理由>` 行時不開 dev-N（coordinator／triage 收斂用；刪除該行即恢復）。
 - **Redo 專用 dev**：backlog 有 Redo 時保留一個 swe 名額；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 main 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe。

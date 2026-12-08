@@ -22,7 +22,7 @@ oh-my-moda 以 herdr 多 tab（workspace `wD`）讓多個 agent 分工開發 omm
 
 | 原章節 | 內容 | 正本 |
 |---|---|---|
-| Status、Overview、Decision vs Implementation、Multi-Instance Roles、Lead、Platform 部署、§1、§4.3、§5、§6、§8、§9、Shared Tool、Notes、Example Session | 角色、pane ID、swe 上限與命名、swe-ommd、使用者對接、升級、規範確認與不得接手、cargo 同時最多 2 個 | `reference/roles.md` |
+| Status、Overview、Decision vs Implementation、Multi-Instance Roles、Lead、Platform 部署、§1、§4.3、§5、§6、§8、§9、Shared Agent Skill/Script、Notes、Example Session | 角色、pane ID、swe 上限與命名、swe-ommd、使用者對接、升級、規範確認與不得接手、cargo 同時最多 2 個 | `reference/roles.md` |
 | Git Worktree §1～5、頂層 §3 Standard Workflow、§4.2 A～D | swe worktree、合併單、platform 批次（batch-merge／PR／review／逾時／撤下）、合入定義、需求入口、變更控制、驗收、QA 抽審 | `reference/lifecycle.md` |
 | Git Worktree §6、changelog | 版號線、release 分支、候選版／正式版、cadence、排除／略過／hotfix、changelog、push | `reference/release.md` |
 | §2、§4、§4.1 A／B、§7 | 交接矩陣、交接機制與範本、派工與 Tool 使用寫法、coordinator 收件三種、卡住的 agent | `reference/handoff.md` |
