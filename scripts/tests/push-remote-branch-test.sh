@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # push-remote.sh --branch 的沙盒測試：假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋假 gh／gitleaks／herdr。
-# 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-* → 拒絕；
+# 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-*／release/v<X.Y.Z>／hotfix/v<X.Y.Z> → 拒絕（含 release/foo、release/v1.2、main）；release／hotfix 推送與重設／重建後先刪再推；
 #       --quiet 失敗不通知 triage、非 quiet 失敗通知；刪除失敗 → FAIL 且遠端不變。
 # 用法：bash scripts/tests/push-remote-branch-test.sh     相依：bash、git、jq、coreutils、flock
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -24,7 +24,7 @@ echo "gh \$*" >> "$L/gh.log"
 case "\$1 \$2" in
   "repo view") echo me/repo ;;
   "api -X") [ -f "$L/gh-delete-fail" ] && exit 1
-    p=\$4; case "\$p" in repos/me/repo/git/refs/heads/batch-*) git --git-dir="$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
+    p=\$4; case "\$p" in repos/me/repo/git/refs/heads/batch-*|repos/me/repo/git/refs/heads/release/v*|repos/me/repo/git/refs/heads/hotfix/v*) git --git-dir="$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
   *) exit 1 ;;
 esac
 EOF
@@ -73,6 +73,37 @@ before=$(rhead "$B"); touch "$L/gh-delete-fail"
 pr --branch "$B" --quiet; ok "PUSH FAIL 刪除失敗" last "^PUSH FAIL 刪除遠端舊批次分支 $B"
 ok "遠端不變" [ "$(rhead "$B")" = "$before" ]
 rm -f "$L/gh-delete-fail"
+
+echo "== 6 release/v<X.Y.Z>（release.sh 出 rc 跑 CI）：推；前進 → 直接推；失敗重設回切點後 → 先刪再推，不 force"
+RB=release/v1.2.0; : > "$L/gh.log"
+g branch -q "$RB" main; g checkout -q "$RB"; echo r1 > "$R/r.txt"; g add r.txt; g commit -qm rc1; g checkout -q main
+pr --branch "$RB" --quiet; ok "PUSH OK release" last "^PUSH OK 分支 $RB$"
+ok "遠端 release＝本機" [ "$(rhead "$RB")" = "$(g rev-parse "$RB")" ]
+g checkout -q "$RB"; echo r2 > "$R/r.txt"; g commit -qam pick; g checkout -q main
+pr --branch "$RB" --quiet; ok "前進：PUSH OK、沒有 DELETE" bash -c '[[ $(tail -1 <<<"$1") == "PUSH OK 分支 $2" ]] && ! grep -q DELETE "$3"' _ "$OUT" "$RB" "$L/gh.log"
+failed=$(rhead "$RB"); g branch -q -f "$RB" main; g checkout -q "$RB"; echo r3 > "$R/r2.txt"; g add r2.txt; g commit -qm retry; g checkout -q main   # fail() 重設回切點後重試
+pr --branch "$RB" --quiet; ok "重設後：PUSH OK" last "^PUSH OK 分支 $RB$"
+ok "重設後：呼叫 DELETE refs/heads/$RB" grep -q "api -X DELETE repos/me/repo/git/refs/heads/$RB" "$L/gh.log"
+ok "重設後：遠端＝本機、舊 head 不是祖先" bash -c '[ "$1" = "$2" ] && ! git -C "$3" merge-base --is-ancestor "$4" "$5"' _ "$(rhead "$RB")" "$(g rev-parse "$RB")" "$R" "$failed" "$RB"
+
+echo "== 7 hotfix/v<X.Y.Z>：推"
+HB=hotfix/v1.1.1; g branch -q "$HB" main; g checkout -q "$HB"; echo h > "$R/h.txt"; g add h.txt; g commit -qm hf; g checkout -q main
+pr --branch "$HB" --quiet; ok "PUSH OK hotfix" last "^PUSH OK 分支 $HB$"
+ok "遠端 hotfix＝本機" [ "$(rhead "$HB")" = "$(g rev-parse "$HB")" ]
+: > "$L/herdr.log"; g branch -q -f "$HB" main; g checkout -q "$HB"; echo h2 > "$R/h2.txt"; g add h2.txt; g commit -qm hf2; g checkout -q main
+before=$(rhead "$HB"); touch "$L/gh-delete-fail"
+pr --branch "$HB" --quiet; ok "hotfix 重建、刪除失敗 → PUSH FAIL（出版分支文字）、遠端不變" bash -c '[[ $(tail -1 <<<"$1") == "PUSH FAIL 刪除遠端舊出版分支 $2"* ]] && [ "$3" = "$4" ]' _ "$OUT" "$HB" "$(rhead "$HB")" "$before"
+ok "--quiet：不通知 triage" bash -c "! grep -q . '$L/herdr.log'"
+rm -f "$L/gh-delete-fail"
+
+echo "== 8 不合格的出版分支名 → 拒絕、不推不刪"
+: > "$L/gh.log"
+for bad in release/foo release/v1.2 release/v1.2.3.4 release/v1.2.3-rc.1 hotfix/1.2.3 hotfix/v1.2 release/v1.2.3/x xrelease/v1.2.3 feature/v1.2.3 v1.2.3; do
+  g branch -q "$bad" main 2>/dev/null
+  pr --branch "$bad" --quiet; ok "拒絕 $bad" last '^PUSH FAIL --branch 只接受 batch-<YYYYMMDD-HHMM>、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：'
+  ok "遠端沒有 $bad" bash -c "! git --git-dir='$O' rev-parse -q --verify 'refs/heads/$bad' >/dev/null"
+done
+ok "拒絕時沒有呼叫 gh" bash -c "! grep -q . '$L/gh.log'"
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }

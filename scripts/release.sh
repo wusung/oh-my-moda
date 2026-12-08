@@ -37,6 +37,10 @@
 #     每個 rc 都從該系列最新正式版 tag 重建 hotfix/v<X.Y.Z+1>，依 main 順序 cherry-pick 任務不在該正式版合併清單裡的合併（任務須已 Done；**略過：** 照樣生效）；
 #     衝突時以 backport-register.sh 從該正式版開 <TaskID>-backport-v<X.Y.Z+1>（規則同上）。
 #   唯讀預覽：release.sh --plan-picks [X.Y.Z]（待正式線、開放線、hotfix 線）。
+# build／test（使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」）：套用後推 release／hotfix 分支
+#   （push-remote.sh --branch … --quiet）→ ci-result.sh --sha <commit> --require ''（不比較基準：任何測試失敗即 FAIL）。
+#   CI FAIL → fail()；分支的 ci.yml 沒有觸發、推送失敗、CI 沒有 run／PENDING（逾時）／ERROR → 本機 cargo（退路，log 與報告寫原因）。
+#   CI 等待累計上限 RELEASE_CI_TIMEOUT 秒（預設 2700）；等 run 出現 RELEASE_CI_APPEAR 秒（預設 600）；RELEASE_CI_TIMEOUT=0＝只用本機。
 # 部署：最新一條主線的 rc＝主執行檔（qa 驗收在此）；較舊主線與 hotfix 裝到 ~/.local/state/oh-my-moda/lines/v<版號>/（回歸用）。
 # 狀態（repo 外 ~/.local/state/oh-my-moda/release/）：hold（暫停出版與正式版）、hotfix-lines（hotfix 版號帳本）、manifest/、cut/（切點紀錄）、backports（登記）。
 # 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now]
@@ -409,9 +413,59 @@ apply_items() {
 # 不可信的工具輸出放進交接單：每行加「> 」，去掉反引號與控制字元
 quote_out() { tail -"${2:-40}" "$1" | tr -d '`\000-\010\013-\037\177' | sed 's/^/> /'; }
 
+# ── build／test：GitHub Actions self-hosted runner 為主、本機 cargo 為退路（只在 release_line 內呼叫；用它的 B WT SHA R OUT fail）──
+RELEASE_CI_TIMEOUT=${RELEASE_CI_TIMEOUT:-2700}; RELEASE_CI_APPEAR=${RELEASE_CI_APPEAR:-600}
+[[ $RELEASE_CI_TIMEOUT =~ ^[0-9]+$ ]] || RELEASE_CI_TIMEOUT=2700; [[ $RELEASE_CI_APPEAR =~ ^[0-9]+$ ]] || RELEASE_CI_APPEAR=600
+# ci_wait <秒>：ci-result.sh 一次（輸出附到 $OUT），印最後一行；外層 timeout 防 gh 卡住；不把出版鎖（fd 9）傳給子程序
+ci_wait() { local o
+  o=$(timeout $(( $1 + 300 )) bash "$ROOT/scripts/ci-result.sh" --sha "$SHA" --timeout "$1" --require '' 9>&- </dev/null 2>&1); printf '%s\n' "$o" >>"$OUT"
+  o=$(tail -1 <<<"$o"); [[ $o =~ ^CI\ (PASS|FAIL|PENDING|ERROR)\  ]] || o="CI ERROR ci-result.sh 輸出無法判讀（$(cut -c1-120 <<<"$o")）"; echo "$o"; }
+ci_url() { local repo; repo=$(timeout 30 gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null)
+  if [[ $repo =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]; then echo "https://github.com/$repo/actions/runs/$1"; else echo "run $1"; fi; }
+# ci_build_test：PASS → 0（BT＝報告行、CINOTE）；FAIL → fail()；退路 → 1（CIWHY＝原因）
+ci_build_test() {
+  local p o run rest keys t0 lim left bk=${B%%/*}   # 不可叫 kind：fail() 讀 release_line 的 $kind
+  [ "$RELEASE_CI_TIMEOUT" -gt 0 ] || { CIWHY="RELEASE_CI_TIMEOUT=0（只用本機）"; return 1; }
+  # GitHub 以被推 commit 裡的 workflow 決定觸發：切點早於 CI 設定的線推了也不會有 run，直接本機（不白等）
+  p=$(git -C "$WT" show "$SHA:.github/workflows/ci.yml" 2>/dev/null)   # 先存變數：pipefail 下 grep -q 提早結束會讓管線失敗
+  grep -qP "^\s*branches:.*\b$bk/v\*" <<<"$p" \
+    || { CIWHY="$B 的 .github/workflows/ci.yml 沒有 push 觸發 $bk/v*（切點早於 CI 設定），不推"; return 1; }
+  say "推 $B @ $R 到 GitHub 跑 CI（push-remote.sh --branch $B --quiet）"
+  p=$(timeout 900 bash "$ROOT/scripts/push-remote.sh" --branch "$B" --quiet 9>&- </dev/null 2>&1); printf '%s\n' "$p" >>"$OUT"
+  [[ $(tail -1 <<<"$p") == "PUSH OK"* ]] || { CIWHY="推送 $B 失敗（$(tail -1 <<<"$p" | cut -c1-200)）"; return 1; }
+  t0=$(date +%s); lim=$(( RELEASE_CI_APPEAR < RELEASE_CI_TIMEOUT ? RELEASE_CI_APPEAR : RELEASE_CI_TIMEOUT ))
+  say "等 CI（ci-result.sh --sha $R --require ''；run 出現上限 ${lim}s、累計上限 ${RELEASE_CI_TIMEOUT}s）"
+  o=$(ci_wait "$lim")
+  if [[ $o == "CI PENDING 無 run"* ]]; then CIWHY="CI 在 ${lim}s 內沒有出現 run：$o"; return 1; fi
+  if [[ $o == "CI PENDING"* ]]; then left=$(( RELEASE_CI_TIMEOUT - ($(date +%s) - t0) )); [ "$left" -gt 0 ] && o=$(ci_wait "$left"); fi
+  run=$(grep -oP '^CI (PASS|FAIL) \K[0-9]+' <<<"$o")
+  [ -n "$run" ] && CINOTE="GitHub Actions run $run（$(ci_url "$run")）：$o"
+  case $o in
+    "CI PASS "*) BT="- build／test：CI PASS（GitHub Actions run $run，$(ci_url "$run")；$B @ $R）"; say "CI PASS run $run（$B @ $R）"; return 0 ;;
+    "CI FAIL "*) rest=${o#"CI FAIL $run "}
+      case $rest in
+        "build cargo build"*) fail "cargo build 失敗（CI run $run）" ;;
+        tests=*) keys=$(cut -d' ' -f2 <<<"$rest" | tr ',' '\n' | grep . | head -8 | tr '\n' ' '); fail "cargo test 失敗（$keys）" ;;
+        abort=*) fail "cargo test 失敗（執行檔中止：${rest#abort=}）" ;;
+        build\ *) fail "cargo test 失敗（${rest#build }）" ;;
+        *) fail "CI 失敗（$rest）" ;;
+      esac ;;
+  esac
+  CIWHY=$o; return 1
+}
+# local_build_test：本機 cargo（CI 退路；原流程）
+local_build_test() {
+  say "本機 cargo build／test --workspace（$B @ $R；CI 退路：$CIWHY）"; CINOTE="未用 CI，本機退路：$CIWHY"
+  export CARGO_TARGET_DIR=$ROOT/target-release
+  ( cd "$WT/$RS" && timeout 1800 cargo build --workspace ) </dev/null >>"$OUT" 2>&1 || fail "cargo build 失敗"
+  ( cd "$WT/$RS" && timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$OUT" 2>&1 \
+    || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$OUT" | sort -u | head -8 | tr '\n' ' ')）"
+  BT="- cargo build／test --workspace --no-fail-fast：PASS（$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$OUT" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')；本機，CI 退路：$CIWHY）"
+}
+
 # release_line <ver> <pending|open|hotfix> [hotfix 基底正式版]：在子 shell 執行，fail 只結束該線
 release_line() {
-  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA summary dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
+  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
   local -A NEWM=()
   if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
     [ ${#PICKS[@]} -gt 0 ] || [ -n "$BPERR" ] || { echo "RELEASE SKIP v$ver hotfix 任務已在 v$base 裡"; return 0; }
@@ -456,6 +510,7 @@ release_line() {
       echo "**From:** release.sh（自動）"
       echo "**To:** triage（出版阻斷優先，TRIAGE-procedure.md 步驟 0）"
         echo "**Background:** 出版 v$rc（$([ "$kind" = hotfix ] && echo "hotfix，基於正式版 v$base" || echo 待正式線)；基底 $bpbase，切點 main ${CUT:0:7}，分支 $B）失敗：$1。主執行檔未變動（$(jq -r '.semver // .hash' "$MAIN_STAMP" 2>/dev/null)）。本線任務：${IDS:-無}；cherry-pick：${pk:-無}；revert：${rv:-無}。"
+        [ -n "$CINOTE" ] && echo "**CI：** $CINOTE（工具輸出見下方 Evidence）"
         [ -n "$cutnote" ] && echo "**凍結：** v$ver 第一次切 release 分支即凍結（$cutnote）；重試 rc.1 從切點開始、只 cherry-pick 屬於本線的修正，不從 main 重切。切點之後合入 main 的新任務歸下一個版號（release.sh --lines 的 open=）。"
         echo "**Scope:** release 分支只切一次，修正一律先從 main 開分支走批次合入 main，release.sh 再 cherry-pick 到本線。修正分支名不是 \`<TaskID>-…\` 時：\`REGRESS-<部署 hash>-…\` 自動歸部署該 hash 的線、\`RELEASE-v$ver-…\` 歸本線；其他名稱（DEVELOP-REGRESS-*、INTEGRATE-* 等）請 PM 執行 \`release-plan.sh --include <該修正在 main 上的合併 sha>@$ver\`，否則不會進本線。main 上直接 \`git revert\` 任務合併會同步 revert 到各待正式線；要從某條線拿掉任務請用排除。"
         echo "cherry-pick 衝突時改做 backport：lead／triage 執行 \`bash $ROOT/scripts/backport-register.sh <TaskID> $ver\`（從 $bpbase 建分支 <TaskID>-backport-v$ver 與 worktree $ROOT-wt/<TaskID>-backport-v$ver），派 swe 在該 worktree 把修正套到本線並 commit（不寫合併單、不合併 main），完成後 \`bash $ROOT/scripts/backport-register.sh --seal <TaskID>-backport-v$ver\`；release.sh 下一輪改合併這個分支（取代登記時 main 上已有的該任務合併）。"
@@ -496,13 +551,8 @@ release_line() {
       apply_items; say "v$rc：$BASETAG＋cherry-pick ${#PICKS[@]} 項（${pk:-無}）、revert ${#REVS[@]} 項（${rv:-無}）" ;;
   esac
   SHA=$(git -C "$WT" rev-parse HEAD); R=${SHA:0:7}
-  say "cargo build／test --workspace（$B @ $R）"
-  export CARGO_TARGET_DIR=$ROOT/target-release
-  ( cd "$WT/$RS" && timeout 1800 cargo build --workspace ) </dev/null >>"$OUT" 2>&1 || fail "cargo build 失敗"
-  ( cd "$WT/$RS" && timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$OUT" 2>&1 \
-    || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$OUT" | sort -u | head -8 | tr '\n' ' ')）"
+  ci_build_test || local_build_test   # CI（推 $B、等 run）為主；FAIL 在內部走 fail()，其餘退回本機 cargo
   [ "$(git -C "$WT" rev-parse HEAD)" = "$SHA" ] || fail "測試期間 $B 被改動（只部署測過的 $R）"
-  summary=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$OUT" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   # 報告「- 任務：」只列這個 rc 真的含有的任務（合併全被略過、尚未進來的不列；main 上沒有批次合併的舊任務照列）
   listed=$(for t in $IDS; do ms=$(awk -v t="$t" '$2==t {print $1}' <<<"$TASKMERGES"); [ -z "$ms" ] && { echo "$t"; continue; }
              for c in $ms; do [ -n "${NEWM[$c]:-}" ] && { echo "$t"; break; }; done; done | paste -sd' ')
@@ -544,7 +594,7 @@ release_line() {
     echo "- 任務：${listed:-無}"
     [ -n "$PRIOR" ] && echo "- 含前版任務：$PRIOR"
     echo "- 排除：${excl:-無}"
-    echo "- cargo build／test --workspace --no-fail-fast：PASS（$summary）"
+    echo "$BT"
     echo "- 部署：$dl；$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽 $LINES/v$ver")；tag v$rc。回歸沒有新失敗且任務皆已判定後打 v$ver（release.sh --promote）"; echo
     echo "## 本版程式碼 commit（$from..$B）"; echo '```'; g log --no-merges --format='%h %s' "$from..$B" -- "${CODE[@]}"; echo '```'; } > "$ROOT/$rep"
   g add -- "$rep" && g commit -q -m "release: v$rc（$B @ $R）PASS（${listed:-無任務}）" -- "$rep" || say "（出版報告 commit 失敗，部署已完成）"
