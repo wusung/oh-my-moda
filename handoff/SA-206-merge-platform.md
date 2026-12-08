@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on ``markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.22s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
 **git log main..HEAD:**
 de1bbbac SA-206: Update merge platform with latest cargo check output and git log
 f2012dc5 SA-206-swe-1197: Update merge platform with latest cargo check output and git log to resolve merge conflict
@@ -16,7 +16,20 @@ df33146d SA-206: Implement VS Code Insiders built-in editor mode with --vscode-i
 cc055b1f SA-206: Add placeholder implementation for VS Code Insiders built-in editor mode
 241f9839 SA-206: Add --vscode-insiders flag to Args struct
 **Changed files and reasons:**
-- /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-merge-platform.md: Updated with latest cargo check output and git log to resolve merge conflict.
+- crates/oh-my-moda-cli/Cargo.toml: Added crossterm = "0.29.0" dependency for terminal manipulation
+- crates/oh-my-moda-cli/src/main.rs: 
+  * Added #[arg(long)] vscode_insiders: bool to Args struct
+  * Implemented handle_vscode_insiders_mode(file_path: Option<std::path::PathBuf>) async function
+  * Added EditorState struct with content, cursor_position, should_exit, mode, status_message, syntax_themes
+  * Defined EditorMode enum (Normal, Insert, Command) with Debug, PartialEq, Eq traits
+  * Created SyntaxThemes struct with rust/common_keywords vectors and apply_syntax_highlighting method
+  * Added get_completions() method for auto-completion suggestions
+  * Implemented update_completion_status() to show suggestions in status line
+  * Enhanced key event handling for all editor modes with syntax-aware status updates
+  * Implemented command mode with :q (quit), :w (write), :wq (write and quit), :help, gd (go to definition), gr (find references), [j] (previous jump), ]j (next jump)
+  * Added AI integration commands: ai get-content, ai get-line, ai set-content, ai insert-line, ai replace-line, ai get-state
+  * Modified interactive_loop() to call handle_vscode_insiders_mode() when args.vscode_insiders is true
+  * Pass first positional argument as file path to editor when using --vscode-insiders
 **Acceptance Criteria (from handoff/SA-206-swe-1197.md):**
 AC-107-01: 給定 `--vscode-insiders` 選項，使用系統應該能夠正確識別並啟用內建程式碼編輯功能
 AC-107-02: 給定一個程式碼檔案，使用內建編輯器應該能夠正確顯示程式碼內容

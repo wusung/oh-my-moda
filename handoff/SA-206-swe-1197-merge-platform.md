@@ -8,14 +8,16 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.29s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 **git log main..HEAD:**
+f06c0729 SA-206: Update merge platform with latest cargo check output and git log to resolve merge conflict
 de1bbbac SA-206: Update merge platform with latest cargo check output and git log
 f2012dc5 SA-206-swe-1197: Update merge platform with latest cargo check output and git log to resolve merge conflict
 df33146d SA-206: Implement VS Code Insiders built-in editor mode with --vscode-insiders flag
 cc055b1f SA-206: Add placeholder implementation for VS Code Insiders built-in editor mode
 241f9839 SA-206: Add --vscode-insiders flag to Args struct
 **Changed files and reasons:**
+- crates/oh-my-moda-cli/Cargo.toml: Added crossterm = "0.29.0" dependency for terminal manipulation
 - crates/oh-my-moda-cli/src/main.rs: 
   * Added VS Code Insiders built-in editor mode support
   * Added crossterm dependency for terminal manipulation
