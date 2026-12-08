@@ -20,7 +20,7 @@ herdr pane run <pane_id> moda
 
 ## 4. 批次（推進器規則 10 → platform）
 - 開一輪：無進行中批次，且（最舊合併單等滿 10 分鐘 或 沒有 swe 在工作）。
-- platform：`worktree add -b batch-<id> … main` → 先測一次記**基準失敗** → 每個分支 `merge-guard.sh` → `merge --no-ff`（衝突 abort 記 FAIL）→ build＋`test --no-fail-fast`＋逐項驗收。
+- platform：`batch-merge.sh <id> --empty`（批次 worktree 設為 main）→ 先測一次記**基準失敗** → `batch-merge.sh <id>`（腳本逐一 merge-guard＋標準訊息合併；衝突／guard FAIL 自動 abort、寫 verify-fail）→ build＋`test --no-fail-fast`＋逐項驗收；排除失敗任務重建用 `batch-merge.sh <id> --exclude <TaskID…>`。platform 不自己 git merge、不解衝突、不在批次分支改程式碼（git hook commit-msg 與 batch-done.sh 檢查）。
 - 新失敗歸因到任務 → `handoff/<TaskID>-verify-fail.md`（含 `**分類：** 實作缺陷|需求待釐清`）→ 排除該任務重建批次。無法歸因 → `BATCH-<id>-test-fail-triage.md`。
 - 通過 → 測試報告 `docs/test-reports/<TaskID>.md`、QA `docs/qa/<TaskID>.md` → `batch-done.sh <id>`：開 GitHub PR，回 WAIT。
 - review（規則 10b／10c）：`review-start.sh` 開只讀 review tab 審查 PR head。PASS 或使用者按 Merge → 推進器背景重跑 batch-done.sh（merge commit 合併、main fast-forward、背景觸發 release.sh）並通知 platform → 清 worktree／分支 → `docs/batches/<id>.md`。review FAIL 逐任務 → pr-merge.sh 寫 verify-fail、batch-abandon.sh 撤下批次。使用者 Close／Request changes／label → PM 裁決單，`**裁決完成：**` 後撤下。
