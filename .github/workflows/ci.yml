@@ -22,7 +22,7 @@ jobs:
   runner-check:
     # fork 來的 PR 不上 self-hosted runner（public repo 安全）
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, rust]
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 10
     steps:
       - name: runner info
@@ -30,13 +30,13 @@ jobs:
           echo "runner=$RUNNER_NAME host=$(hostname) arch=$(uname -m) cpus=$(nproc)"
           free -g | awk '/Mem/{print "mem="$2"G"}'
           df -h "$GITHUB_WORKSPACE" | tail -1
-          . "$HOME/.cargo/env" 2>/dev/null || true
-          cargo --version && rustc --version
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo --version 2>/dev/null || echo "cargo 尚未安裝（build-test 會自動安裝 rustup）"
 
   build-test:
     needs: runner-check
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, linux, rust]
+    runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 90
     defaults:
       run:
@@ -47,9 +47,12 @@ jobs:
           persist-credentials: false
       - name: toolchain
         run: |
-          . "$HOME/.cargo/env" 2>/dev/null || true
+          command -v rustup >/dev/null || [ -x "$HOME/.cargo/bin/rustup" ] \
+            || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
           rustup show active-toolchain || rustup toolchain install stable --profile minimal
+          cargo --version
       - name: cargo build
         run: cargo build --workspace
       - name: cargo test
