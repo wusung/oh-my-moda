@@ -350,7 +350,10 @@ BW=$R-wt/ZT-901-backport-v0.2.0
 printf 'line=A1-bp\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/shared.rs"; printf 'x\n' > "$BW/scripts/evil.sh"; git -C "$BW" add -A; git -C "$BW" commit -q -m "ZT-901: backport + scripts"
 OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
 chk "F3 --seal 改到 scripts/ → FAIL"                       last_re '^BACKPORT FAIL .*受保護路徑：scripts/evil\.sh'
-git -C "$BW" rm -q scripts/evil.sh; git -C "$BW" commit -q -m "ZT-901: 拿掉 scripts"
+git -C "$BW" rm -q scripts/evil.sh; mkdir -p "$BW/.github/workflows"; printf 'x\n' > "$BW/.github/workflows/evil.yml"; git -C "$BW" add -A; git -C "$BW" commit -q -m "ZT-901: 拿掉 scripts、改 workflow"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F3 --seal 改到 .github/ → FAIL（審查 A4）"             last_re '^BACKPORT FAIL .*受保護路徑：\.github/workflows/evil\.yml'
+git -C "$BW" rm -q .github/workflows/evil.yml; git -C "$BW" commit -q -m "ZT-901: 拿掉 workflow"
 OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
 chk "F3 --seal OK"                                         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 '
 task ZT-901 swe-3 a3.rs "A3 after backport"               # 登記之後才合入 main 的同任務修正
@@ -651,6 +654,8 @@ chk "CI1 沒有本機 cargo build／test"                      eq "$(bt)" "$b0"
 chk "CI1 報告記 CI run 與連結"                            grepf "$(RPT v0.2.0-rc.1)" "- build／test：CI PASS（GitHub Actions run 4242，https://github.com/me/repo/actions/runs/4242；release/v0.2.0 @ $(tagc v0.2.0-rc.1 | cut -c1-7)）"
 chk "CI1 報告沒有本機 cargo 行"                           bash -c '! grep -q "^- cargo build／test" "$1"' _ "$(RPT v0.2.0-rc.1)"
 chk "CI1 主執行檔＝v0.2.0-rc.1"                           prim_is 0.2.0-rc.1
+chk "CI1 部署收到 DEPLOY_CI_RUN=4242、DEPLOY_BRANCH=release/v0.2.0、DEPLOY_CI_WAIT≤600（審查 B1）"  bash -c 'n=$(grep -oP "^== 指定 CI run 4242（release\.sh 已判定 CI PASS；分支 release/v0\.2\.0；等 release-bin 上限 \K[0-9]+(?=s）$)" "$1") && [ "$n" -le 600 ]' _ "$R/docs/coordination/release-last-v0.2.0.log"
+chk "CI1 部署走 CI 來源判斷（假 gh 版本低 → 本機；ci_why 不是 DEPLOY_CI=0）"  bash -c 'jq -r .ci_why "$1" | grep -q "^gh 版本 2\.0\.0 低於 2\.63\.1"' _ "$(ST)/deployed.json"
 chk "CI1 FD push-remote --branch／ci-result 子程序沒有 .release.lock（lockfds=0）"  bash -c 'grep -q -- "--branch release/v0.2.0 --quiet OMMD_RELEASE_PUSH=1 lockfds=0$" "$1" && grep -q "lockfds=0" "$2" && ! grep -q "lockfds=[1-9]" "$1" "$2"' _ "$G/push.log" "$G/ci.log"
 for _ in $(seq 20); do grep -q "^push  OMMD_RELEASE_PUSH= lockfds" "$G/push.log" && break; sleep 0.25; done
 chk "CI1 FD 背景 push（main＋tag）沒有 .release.lock"      bash -c 'grep "^push  OMMD_RELEASE_PUSH= lockfds" "$1" | grep -q "lockfds=0$"' _ "$G/push.log"
@@ -707,6 +712,7 @@ chk "CI3 RELEASE PASS v0.2.0-rc.1（本機）"                last_re '^RELEASE 
 chk "CI3 每段 ≤ 600；ci-result 立即回 PENDING 時段數仍有上限（≤ 6）"  bash -c 'set -- $1; [ $# -ge 2 ] && [ $# -le 6 ] && for x; do [ "$x" -le 600 ] || exit 1; done' _ "$(ntmo)"
 chk "CI3 第一段＝600（等 run 出現）"                      bash -c '[ "${1%% *}" = 600 ]' _ "$(ntmo)"
 chk "CI3 本機 cargo build＋test 各一次"                   eq "$(bt)" "$((b0+2))"
+chk "CI3 CI 退路 → 部署 DEPLOY_CI=0（不找 CI 執行檔，審查 B1）"  bash -c '[ "$(jq -r .ci_why "$1")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$(ST)/deployed.json" "$R/docs/coordination/release-last-v0.2.0.log"
 chk "CI3 FD 本機 cargo build／test 與 deploy 的 cargo 沒有 .release.lock（審查 14）"  bash -c 'grep -q "^cargo test .*lockfds=0$" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"
 chk "CI3 報告：本機 PASS＋退路原因"                       bash -c 'grep -q "^- cargo build／test --workspace --no-fail-fast：PASS（passed=3,failed=0,ignored=0；本機，CI 退路：CI PENDING 逾時.*（預算 2700s））" "$1"' _ "$(RPT v0.2.0-rc.1)"
 chk "CI3 log 寫明退路原因"                                bash -c 'grep -q "本機 cargo build／test --workspace（release/v0.2.0 @ [0-9a-f]\{7\}；CI 退路：CI PENDING 逾時" "$1"' _ "$(PLOG)"
@@ -802,6 +808,18 @@ fresh ci8b; e2e_ci_on
 task ZT-901 swe-1 a.rs "A v1"
 RELEASE_CI_TIMEOUT=0 rel
 chk "CI8b RELEASE_CI_TIMEOUT=0 → PASS（本機）、不推不等"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q -- --branch "$2" 2>/dev/null && [ ! -e "$3" ]' _ "$OUT" "$G/push.log" "$G/ci.log"
+
+echo "== CI9 推出版分支前確認上一個 rc tag 已在 origin：在 → 不補推、部署傳 DEPLOY_CI_RUN；不在 → push-remote.sh 補推；仍不在 → DEPLOY_CI=0、記「GitHub tag 落後」（審查 B4）"
+fresh ci9; e2e_ci_on; git init -q --bare "$R-origin.git"; g remote add origin "$R-origin.git"; export PLG; PLG=$(PLOG)
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "CI9 前置 rc.1 PASS（沒有上一個 rc，不檢查）"           bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log"
+g push -q origin v0.2.0-rc.1; task ZT-901 swe-2 a.rs "A v2"; rel   # 同任務修正 → 同一條凍結線出下一個 rc
+chk "CI9 rc.1 已在 origin → 不補推、部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && [ "$(jq -r .ci_why "$3")" != DEPLOY_CI=0 ]' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
+task ZT-901 swe-3 a.rs "A v3"; rel
+chk "CI9 rc.2 不在 origin、補推失敗 → PASS、部署 DEPLOY_CI=0、log 記「GitHub tag 落後」"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.2" "$PLG" && grep -q "GitHub tag 落後（v0.2.0-rc.2 補推失敗" "$PLG" && [ "$(jq -r .ci_why "$3")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
+push_mode TAGS; task ZT-901 swe-4 a.rs "A v4"; rel
+chk "CI9 rc.3 不在 origin、補推成功 → 部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.4$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.3" "$PLG" && ! grep -q "GitHub tag 落後（v0.2.0-rc.3" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && git -C "$4" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json" "$R-origin.git"
+push_mode ""
 
 echo "== FD 全程：release.sh 的所有 cargo 呼叫（本機 build／test、deploy-ommd.sh）都沒有持有 .release.lock（審查 14／15）"
 chk "FD cargo.log 沒有 lockfds≥1、且有記錄"               bash -c 'grep -q "lockfds=0" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"

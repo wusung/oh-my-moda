@@ -40,7 +40,6 @@ e2e_init() {
     cp "$SCRIPT_DIR/fake-bin/$f" "$E/bin/$f"; chmod +x "$E/bin/$f"
   done
   export PATH=$E/bin:$PATH
-  export DEPLOY_CI=0   # deploy-ommd.sh 一律走本機（假 cargo）；CI 執行檔路徑由 tests/deploy-ci-test.sh 測
   export GIT_CONFIG_NOSYSTEM=1
   SRC_REPO=$(git -C "$SRC" rev-parse --show-toplevel 2>/dev/null || echo "$SRC")
   NPASS=0; NFAIL=0; FAILS=(); OUT=""               # OUT＝最近一次被測指令的完整輸出（chk 失敗時印末 12 行）
@@ -149,7 +148,7 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
     for v in $(seq 901 915); do echo "| ZT-$v | task $v | internal | Deployed |"; done; } > "$R/oh-my-moda/docs/requirements/backlog.md"
   printf '# cadence\n' > "$R/docs/releases/cadence.md"
   echo '# DEPLOYMENTS' > "$R/DEPLOYMENTS.md"
-  for f in release.sh release-plan.sh lib-roles.sh lib-release.sh deploy-ommd.sh regress-acceptance.sh backport-register.sh release-status.sh dashboard-data.sh lib-batch.sh; do
+  for f in release.sh release-plan.sh lib-roles.sh lib-release.sh deploy-ommd.sh next-rc.sh regress-acceptance.sh backport-register.sh release-status.sh dashboard-data.sh lib-batch.sh; do
     [ -f "$SRC/scripts/$f" ] || continue
     sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/$f" > "$R/scripts/$f"; done
   # shellcheck disable=SC2016   # 單引號內的 $* 等是寫進假腳本的字面內容
@@ -203,7 +202,7 @@ e2e_ci_on() {
   cat > "$R/scripts/push-remote.sh" <<EOF
 #!/usr/bin/env bash
 echo "push \$* OMMD_RELEASE_PUSH=\${OMMD_RELEASE_PUSH:-} lockfds=\$(ls -l /proc/\$\$/fd 2>/dev/null | grep -c '\.release\.lock')" >> "$G/push.log"
-[ "\${1:-}" = --branch ] || { echo "PUSH SKIP e2e"; exit 0; }
+[ "\${1:-}" = --branch ] || { [ "\$(cat "$G/push-mode" 2>/dev/null)" = TAGS ] && git -C "$R" push -q origin --tags 2>/dev/null; echo "PUSH SKIP e2e"; exit 0; }   # TAGS：一般模式把 tag 推到假 origin（ci_tag_sync）
 case "\$(cat "$G/push-mode" 2>/dev/null)" in
   FAIL) printf 'remote: x\nPUSH FAIL e2e 假推送失敗 \`rm -rf ~\` \033[31m%s\n' "\$(printf 'y%.0s' \$(seq 300))"; exit 1 ;;
   LEAK) echo "PUSH FAIL gitleaks 在 \$2 發現疑似憑證：generic-api-key a.rs@abc1234 \\\`x\\\`"; exit 4 ;;
@@ -243,6 +242,7 @@ mode=$(cat "${GH_MODE_FILE:-/nonexistent}" 2>/dev/null || echo pass); now=$(date
 run() { printf '{"id":%s,"head_sha":"%s","status":"%s","conclusion":null,"event":"push","head_branch":"%s","created_at":"%s","head_repository":{"full_name":"me/repo"}}' "$@"; }
 case "$1 $2" in
   "auth status") exit 0 ;;
+  "--version "*) echo "gh version 2.0.0 (e2e)" ;;   # deploy-ommd.sh：低於 2.63.1 → 本機退路（不連 GitHub）
   "repo view") echo me/repo ;;
   "run view") printf 'build-test\tcargo test\t2026-12-08T09:28:44.4067819Z %s\n' '     Running unittests src/main.rs (target/debug/deps/ommd-0123456789abcdef)' \
                 'test t::real_fail ... FAILED' 'test result: FAILED. 1 passed; 1 failed; 0 ignored' 'error: test failed, to rerun pass `-p oh-my-moda-cli --bin ommd`' ;;

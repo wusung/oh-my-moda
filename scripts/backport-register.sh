@@ -7,7 +7,7 @@
 #       登記當下 main 的位置記下來：backport 只取代那時 main 上已有的該任務（或該合併）合併，之後才合入 main 的修正照常 cherry-pick。
 #   backport-register.sh --seal <分支> [--allow-sensitive]
 #       swe commit 後封存：記下 head。檢查：從基底開出、有新 commit、與 main 的 merge-base 等於基底的切點（不得合併 main）、
-#       沒改到 scripts/、.claude/、build.rs、Cargo.lock（--allow-sensitive 例外，需 lead 判斷）。之後再改分支須重新 --seal。
+#       沒改到 scripts/、.claude/、.github/、build.rs、Cargo.lock（--allow-sensitive 例外，需 lead 判斷）。之後再改分支須重新 --seal。
 # 最後一行：BACKPORT OK <分支> <基底|head> | BACKPORT FAIL <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"

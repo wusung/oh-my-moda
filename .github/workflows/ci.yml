@@ -85,55 +85,66 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 驗證來源後優先採用，失敗退回本機 cargo install。
-  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑；與 build-test 並行，不在 ci-result.sh 的判定內。
-  # OMMD_VERSION＝分支版號＋下一個 rc 序號（GitHub 上 v<X.Y.Z>-rc.* tag 最大值＋1，同 release.sh next_rc）；
-  #   與 release.sh 實際的 rc 不符時 deploy-ommd.sh 驗 --version 不過，改本機建置。
-  # 全新 target 目錄（不沿用持久快取）；artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）是 deploy-ommd.sh 的驗證依據，改名要一起改
+  # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 以 attestation 驗證來源後優先採用，失敗退回本機 cargo install。
+  # coordinator 審查 A1：在 GitHub 代管的一次性 runner（ubuntu-latest）建置——mxl 持久 runner 可能被污染，產物不得用於部署；
+  #   以 actions/attest-build-provenance 簽 build provenance（deploy 端 gh attestation verify --deny-self-hosted-runners）。
+  #   本 job 的 actions 一律釘 commit SHA（tag 在註解）；只開 contents: read、id-token: write、attestations: write。
+  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
+  # OMMD_VERSION＝scripts/next-rc.sh（與 release.sh 共用：GitHub 上 v<X.Y.Z>-rc.* 最大序號＋1）；與 release.sh 實際的 rc 不符時 deploy 退回本機。
+  # Cargo.lock 不在 repo（oh-my-moda/.gitignore）：job 內 cargo generate-lockfile 後 --locked 建置，lockfile 的 sha256 記進 BUILDINFO。
+  # toolchain：與 build-test 同一支 scripts/ci-rust-toolchain.sh（依 oh-my-moda/rust-toolchain.toml）。
+  # artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）與 BUILDINFO 鍵是 deploy-ommd.sh 的驗證依據，改名要一起改
   release-bin:
-    needs: runner-check
+    needs: [build-test, lint]
     if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
-    runs-on: [self-hosted, Linux, X64, mxl]
+    runs-on: ubuntu-latest
     timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     defaults:
       run:
         working-directory: oh-my-moda
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0   # 要 v* tag 算 rc 序號
       - name: version
+        working-directory: .
         env:
           REF_NAME: ${{ github.ref_name }}
         run: |
-          [[ $REF_NAME =~ ^(release|hotfix)/v([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
-          v=${BASH_REMATCH[2]}
-          n=$(git tag -l "v$v-rc.*" | sed -E 's/.*-rc\.//' | grep -E '^[0-9]+$' | sort -n | tail -1)
-          echo "OMMD_VERSION=$v-rc.$(( ${n:-0} + 1 ))" | tee -a "$GITHUB_ENV"
+          [[ $REF_NAME =~ ^(release|hotfix)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
+          ov=$(bash scripts/next-rc.sh "${BASH_REMATCH[2]}") || { echo "::error::next-rc.sh 失敗"; exit 1; }
+          echo "OMMD_VERSION=$ov" | tee -a "$GITHUB_ENV"
           echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
       - name: toolchain
         run: bash ../scripts/ci-rust-toolchain.sh
-      - name: cargo build --release
-        run: cargo build --release -p oh-my-moda-cli --bin ommd
+      - name: cargo generate-lockfile
+        run: cargo generate-lockfile && sha256sum Cargo.lock | tee "$RUNNER_TEMP/lock.sha256"
+      - name: cargo build --release --locked
+        run: cargo build --release --locked -p oh-my-moda-cli --bin ommd
       - name: package
         run: |
           d=$RUNNER_TEMP/release-bin; rm -rf "$d"; mkdir -p "$d"
           install -m 0755 "$CARGO_TARGET_DIR/release/ommd" "$d/ommd"
           v=$("$d/ommd" --version)
           [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || { echo "::error::--version 不符：$v"; exit 1; }
-          printf 'commit=%s\nrun=%s\nversion=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$OMMD_VERSION" > "$d/BUILDINFO"
+          printf 'commit=%s\nrun=%s\nversion=%s\nlock_sha256=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$OMMD_VERSION" "$(cut -d' ' -f1 "$RUNNER_TEMP/lock.sha256")" > "$d/BUILDINFO"
           (cd "$d" && sha256sum ommd BUILDINFO > SHA256SUMS && cat SHA256SUMS BUILDINFO)
+      - name: attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8   # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release-bin/ommd
       - name: upload ommd-release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: ommd-release
           path: ${{ runner.temp }}/release-bin/
           retention-days: 7
           if-no-files-found: error
-      - name: cleanup
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/target-release-bin" "$RUNNER_TEMP/release-bin"
 
   # 出版腳本 e2e（沙盒：假 repo／假 HOME／假 cargo、herdr、gh；不碰 runner 的真 HOME）。
   # 只在 scripts/、.github/workflows/、.claude/skills/ 有變動時跑（基準見 scripts/ci-diff-base.sh）；workflow_dispatch 一律跑
