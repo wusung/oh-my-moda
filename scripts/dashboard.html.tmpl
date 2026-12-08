@@ -94,7 +94,7 @@ body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 48px; color: var(--ink); 
 .list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .list th { position: sticky; top: 0; background: var(--paper); font: 500 12.5px/1 var(--cond); color: var(--ink-2); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
 .list td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
-.list td.id { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
+.list td.id, .list td.idv { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
 .list td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list .empty { color: var(--ink-2); padding: 12px 10px; }
 .bars .k, .bars .t, .bars .v { cursor: pointer; }
@@ -151,6 +151,9 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 /* 需求明細（點任務 ID）*/
 td.id, td.task { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 td.id:hover, td.task:hover { text-decoration-style: solid; }
+.ver { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ver:hover, .ver:focus-visible { text-decoration-style: solid; }
+dialog.req .cl + .cl { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 4px; }
 dialog.req { width: min(920px, 94vw); max-height: 88vh; border: 1px solid var(--rule); border-top: 4px solid var(--track); background: var(--paper); color: var(--ink); padding: 0; }
 dialog.req::backdrop { background: rgb(0 0 0 / .45); }
 dialog.req header { display: flex; gap: 12px; align-items: baseline; padding: 14px 18px 8px; border-bottom: 1px solid var(--rule); }
@@ -249,6 +252,17 @@ document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('cl
 setTheme(localStorage.getItem('ommd-dash-theme') || 'system');
 mq.addEventListener('change', () => { if (!document.documentElement.dataset.theme && LAST) drawFlow(LAST.D, LAST.pipe, true); });
 
+/* ---------- 版號 → changelog ---------- */
+const isVer = (s) => /^v\d+\.\d+\.\d+(-rc\.\d+)?$/.test((s || '').trim());
+function verify(node, stop) {   // 讓顯示版號的元素可點、可用鍵盤開 changelog
+  const v = node.textContent.trim(); if (!isVer(v)) return node;
+  node.classList.add('ver'); node.dataset.v = v; node.tabIndex = 0; node.setAttribute('role', 'button'); node.title = '看 ' + v + ' 的 changelog';
+  const go = (e) => { if (stop) e.stopPropagation(); openChangelog(v); };
+  node.addEventListener('click', go);
+  node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } });
+  return node;
+}
+
 /* ---------- 軌道各站 ---------- */
 function stations(D, pipe) {
   const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
@@ -286,7 +300,8 @@ function drawLine(D, pipe) {
     const lamp = el('div', null, 'lamp ' + s.lamp);
     lamp.setAttribute('role', 'img');
     lamp.setAttribute('aria-label', s.name + '：' + ({ go: '運作中', caution: '注意', stop: '卡住', idle: '閒置' }[s.lamp]));
-    st.append(tr, lamp, el('h2', s.name), el('div', String(s.n), 'n'), el('div', s.note, 'note'));
+    const nn = el('div', String(s.n), 'n'); if (isVer(String(s.n))) verify(nn, true);
+    st.append(tr, lamp, el('h2', s.name), nn, el('div', s.note, 'note'));
     box.append(st);
   });
 }
@@ -298,10 +313,10 @@ const tbl = (cols, rows, empty) => {
   const t = el('table', null, 'list'), h = t.createTHead().insertRow();
   cols.forEach(([label]) => h.append(el('th', label)));
   const b = t.createTBody();
-  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
+  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; if (isVer(td.textContent)) verify(td); }); });
   return t;
 };
-const VCOLS = [['版號', 'version', 'id'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—'], ['下一版規劃', (r) => r.plan || '—']];
+const VCOLS = [['版號', 'version', 'idv'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—'], ['下一版規劃', (r) => r.plan || '—']];
 const sortV = (rows) => rows.slice().sort((a, b) => { const x = a.version.slice(1).split('.').map(Number), y = b.version.slice(1).split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
 function drawVersions(D) { const b = $('vers'); if (b) b.replaceChildren(tbl(VCOLS, sortV(D.versions || []), '還沒有版號資料。')); }
 const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];
@@ -351,8 +366,8 @@ function verdict(D, pipe) {
   const ig = pipe['最近出版'], mFail = D.merges.filter((m) => m.state === 'fail');
   const dep = pipe['已部署版本']?.value || '?', ahead = pipe['待出版 commit']?.value || '0';
   if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '出版'), `：main 有 ${ahead} 個未出版的程式碼 commit 測試沒過，線上仍是 ${dep}。`);
-  else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), `，等 swe 修正；線上版本 ${dep}。`);
-  else v.append('出版線暢通；線上版本 ', el('b', dep), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
+  else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), '，等 swe 修正；線上版本 ', verify(el('b', dep)), '。');
+  else v.append('出版線暢通；線上版本 ', verify(el('b', dep)), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
 }
 
 /* ---------- 要處理的事 ---------- */
@@ -551,6 +566,18 @@ function mdToHtml(src) {
     out += '<p>' + p.map(inline).join('<br>') + '</p>';
   }
   return out;
+}
+/* 點版號 → changelog（GET /changelog?v=）；vX.Y.Z 含其各 rc；可切到全部 */
+async function openChangelog(v) {
+  const dlg = document.getElementById('req'), h = document.getElementById('req-h'), m = document.getElementById('req-meta'), b = document.getElementById('req-body');
+  h.textContent = (v === 'all' ? '全部版本' : v) + '　changelog'; m.textContent = '讀取中…'; b.replaceChildren(); if (!dlg.open) dlg.showModal();
+  let d = null; try { const r = await fetch('/changelog?v=' + encodeURIComponent(v)); d = r.ok ? await r.json() : null; } catch (_) {}
+  m.replaceChildren();
+  if (!d) { m.textContent = '讀不到 changelog。'; return; }
+  m.append(`來源 ${d.file}　${d.sections.length} 段`);
+  if (v !== 'all') { const a = document.createElement('a'); a.href = '#'; a.textContent = '看全部版本'; a.addEventListener('click', (e) => { e.preventDefault(); openChangelog('all'); }); m.append('　', a); }
+  if (!d.sections.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'changelog 還沒有 ' + v + ' 的段落（PM 在部署 PASS 後才寫）。'; b.append(p); return; }
+  d.sections.forEach((s) => { const x = document.createElement('div'); x.className = 'md cl'; x.innerHTML = mdToHtml('## ' + s.title + '\n\n' + s.md); b.append(x); });
 }
 /* 點任務 ID → 需求明細：backlog 該列＋REQ 原文（GET /req?id=） */
 document.addEventListener('click', async (e) => {
