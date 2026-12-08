@@ -49,7 +49,7 @@ ommd_status() {
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
     ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ ^(\[[^]]*\]\ )?\>\ ?$ ]] && echo idle || echo working ;;
-    "❯"*|*"$ ") echo none ;;
+    "❯"*|*"$") echo none ;;   # shell 提示（…$ ）：last 已去尾端空白，比對 $ 結尾（2026-12-08 修正：舊比對 *"$ " 永遠不中）
     *) echo working ;;
   esac
 }

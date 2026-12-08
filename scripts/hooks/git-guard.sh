@@ -17,11 +17,25 @@
 set -u
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
+# jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
+jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "git-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 [ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
 c=$(jq -r '.tool_input.command // empty' <<<"$in")
 dir=$(jq -r '.cwd // empty' <<<"$in")
+ROOT=/home/ubuntu/Workspace/oh-my-moda
+DEVWT=$ROOT-wt/develop
+# 所有擋下（gh／cargo／backport／出版旗標／git）都寫擋下紀錄（guards.md：擋下紀錄在 docs/coordination/unexecuted-cmd.log；2026-12-08 修正 deny_json 路徑漏記）
+deny_json() {
+  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" 2>/dev/null >> $ROOT/docs/coordination/unexecuted-cmd.log
+  jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+# 出版旗標只能由腳本內部設定（.git/hooks/pre-push、commit-msg、reference-transaction 以它們放行；2026-12-07 安全審查）。
+# 必須在「指令含 git 字樣」過濾之前檢查：`OMMD_PUSH_OK=1 bash x.sh`、`export OMMD_RELEASE_TAG=1`、`env …`、`declare -x …` 都不含 git 字樣（2026-12-08 修正）。
+# 擋「設定／匯出」：NAME=（含 env、export、引號內）、或 export／declare／typeset／readonly／local／read／mapfile／for／printf -v 後接 NAME。
+# 只提到名稱（rg OMMD_PUSH_OK scripts/）不擋。RELEASE_WRITER（release.sh 寫入模式）與 GIT_CONFIG_COUNT／KEY_n／VALUE_n／PARAMETERS（以環境變數注入 core.hooksPath）同理。
+FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+)'
+grep -qP "(?<![A-Za-z0-9_])($FLAGS)\s*\+?=|\b(export|declare|typeset|readonly|local|read|mapfile|readarray|for|printf\s+-v)\b[^;&|\n]*($FLAGS)\b" <<<"$c" \
+  && deny_json "已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，直接呼叫 bash scripts/<腳本>.sh 即可（skill reference/guards.md）。只是要搜尋這些名稱時，樣式不要帶「=」。"
 # GitHub PR 只由 scripts/pr-merge.sh（batch-done.sh）建立與合併；agent 直接 gh 合併／改遠端會繞過批次驗證（使用者 2026-12-07 改用 PR 合入 main）
-deny_json() { jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
 grep -qP '(^|[;&|(\s])gh\s+(pr\s+(merge|create|close|edit|reopen|review)|api\b.*(-X|--method)\s*(DELETE|PATCH|PUT|POST)|repo\s+(edit|delete|rename)|release\s+(create|delete|edit))' <<<"$c" \
   && deny_json "git-guard：GitHub PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行，agent 不得直接 gh pr merge／create 或改遠端（skill reference/lifecycle.md 原 Git Worktree §4）"
 # Rust 編譯同時最多 2 個（使用者 2026-12-08）：一律用 PATH 上的 cargo（~/.local/bin/cargo → scripts/cargo-limit.sh 取名額），不得直接呼叫 ~/.cargo/bin/cargo 或關掉名額
@@ -36,10 +50,7 @@ if ! grep -qP '^\s*bash\s+\S*scripts/backport-register\.sh(\s[^;&|`$()<>]*)?$' <
   deny_json "git-guard：backport 分支只由 scripts/backport-register.sh 建立（bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID|main 合併 sha> <X.Y.Z>），swe commit 後由 lead／triage 以 --seal 登記；release.sh 只合併登記過的 backport 分支（skill reference/release.md 原 Git Worktree §6）"
 fi
 grep -qE '\bgit\b' <<<"$c" || exit 0
-ROOT=/home/ubuntu/Workspace/oh-my-moda
-DEVWT=$ROOT-wt/develop
 deny() {
-  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY git | ${c:0:200}" >> $ROOT/docs/coordination/unexecuted-cmd.log
   deny_json "已攔截：$1（skill reference/guards.md 原 Git Worktree §7）。主 working tree 同時有其他角色未提交的改動，這類指令會把它們丟掉或改寫 main／develop 歷史。需要還原請只還原自己改的指定檔案；真的卡住就回報 lead，不要換別的寫法繞過。"
 }
 # 出版旗標只能由腳本內部設定（.git/hooks/pre-push、reference-transaction 以它們放行；2026-12-07 安全審查）
