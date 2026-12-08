@@ -1,3 +1,15 @@
+## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- D-005: Fixed agentic loop iteration limit, now exits gracefully with progress summary when limit reached.
+- D-023: Fixed interactive tool output readability, removed contradictory permission messages and added TTY-based rendering with spinner delay.
+- SA-011: Implemented --settings and --setting-sources command line arguments for config layers.
+- SA-049: Added --replay-user-messages flag to prevent conflict with stdin input.
+- SA-053: Improved teleport feature, fixed positional arguments and stdin handling.
+- SA-063: Implemented full plugin command lifecycle (install, update, remove, list, etc.).
+- SA-153: Aligned non-interactive permission model with Claude Code, ensuring deny rules take effect under auto-approve and fixing settings parsing.
+- SA-202: Aligned agent loop with Claude Code, added missing tool registrations and adjusted base system prompt.
+- SA-203: Completed plan mode semantics, added EnterPlanMode/ExitPlanMode built-in tools and plan file persistence.
+- SA-204: Disabled built-in tools by default (only bash available), added --tools flag to enable others, matching Claude Code behavior.
+
 ## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0730，部署 d4d0cc5）
 - D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
 - D-023: 修正互動工具調用渲染，啟用 render_tool_events 基於 TTY 狀態並添加 spinner 延遲防止閃爍

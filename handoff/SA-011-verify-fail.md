@@ -1,16 +1,25 @@
 **Task ID:** SA-011
-**From:** platform（wD:pZ）
-**To:** lead（wD:pT）
-**Background:** 合併衝突導致失敗
-**Scope:** SA-011 任務的合併驗證
-**Acceptance Criteria:** 合併必須成功且無衝突
-**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-011-verify-fail.md
-**Steps:**
-1. Bash：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/merge-guard.sh SA-011-swe-1090`，貼真實輸出。
-2. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/batch-20261207-0728 merge --no-ff --no-edit SA-011-swe-1090`，貼真實輸出。
-GUARD PASS SA-011-swe-1090（crates/ +335 −232）
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-Automatic merge failed; fix conflicts and then commit the result.
-**Notes:** 合併時在 oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs 發生衝突，導致合併失敗。
+**Failure:** Merge conflict with main on oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+**Actual output:**
+FAIL SA-011 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+**Suggested fix:** 請 swe-N 重新基於最新 main 建立分支，解決衝突後重新提交合併單。
+**分類:** 實作缺陷
+## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:32:43）
+
 **分類：** 實作缺陷
+- 分支：SA-011-fix-permission-prompt
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:35:48）
+
+**分類：** 實作缺陷
+- 分支：SA-011-fix-permission-prompt
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Automatic merge failed; fix conflicts and then commit the result.

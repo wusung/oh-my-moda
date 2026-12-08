@@ -1,13 +1,21 @@
-## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0645，部署 db60b63）
+## v0.1.4-rc.3（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- SA-011: Config layers
+## v0.1.4-rc.2（2026-12-07，BATCH-20261207-0540，部署 307bc6d）
+- SA-062: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-011: 權限提示更易讀，新增 `--allowed-tools` 與 `--disallowed-tools` 旗標
+## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0433，部署 db60b63）
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊除
+- SA-204: 內建工具預設停用，新增 --tools 旗標來控制工具載入
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- SA-039: 修正 forward-subagent 以確實執行子代理並轉發輸出當指定時
+- SA-061: 修復 --fork-session 在所有會話解析路徑中的運作，並使 atomic_write 成為公共 API
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
 - D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
-- D-023: 修正互動工具調用渲染，啟用 render_tool_events 基於 TTY 狀態並添加 spinner 延遲防止閃爍
-- SA-011: 實作 --settings 和 --setting-sources 命令行參數，支持配置檔案載入
 - SA-016: 恢復合併時意外刪除的 551 行程式碼（工具呈現、權限通知等內容）
-- SA-039: 修正 forward-subagent 子命令，確實執行 subagent 並轉送其輸出
-- SA-049: 實作 --replay-user-messages 旗標，防止與 stdin 讀取互搶輸入
-- SA-061: 實作 --fork-session 旗標，支援 --resume/--continue 並使 atomic_write 公開
-- SA-062: 實作背景會話管理子命令，修正 teleport_mode 文件並解決合併衝突
-- SA-063: 實作 plugin command 子命令及其 subcommands
+
+## v0.1.4-rc.2（2026-12-07，BATCH-20261207-0540，部署 307bc6d）
+- SA-062: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-011: 權限提示更易讀，新增 `--allowed-tools` 與 `--disallowed-tools` 旗標
 - SA-153: 添加 permission gate 拒絕優先級檢查
 - SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統促pt listing
 - SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌

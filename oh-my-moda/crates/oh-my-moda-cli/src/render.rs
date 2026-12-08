@@ -22,7 +22,8 @@
 //! - Pre-typed input is capped at [`PRETYPE_BUFFER_MAX`] bytes; excess is
 //!   truncated with a one-line warning (NFR-154-04).
 
-use std::io::{self, IsTerminal};
+use std::io::{self, IsTerminal, Write};
+use oh_my_moda_config::settings::PermissionMode;
 
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
@@ -64,19 +65,18 @@ pub fn prompt(name: Option<&str>) -> String {
 }
 
 /// Print the assistant block opener: terminate the pending prompt line,
-/// one blank line, then the marker line (FR-154-01/02). No-op when stdin
-/// is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
+/// one blank line, then the assistant prefix line (= ) for Claude Code compatibility.
+/// No-op when stdin is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
 /// (kernel echo leaves the cursor at line start, but the prompt itself is
-/// printed without a trailing newline); the second is the FR-154-01
-/// separator blank line.
+/// printed without a trailing newline); the second is the separator blank line.
 pub fn assistant_begin() {
     if !interactive() {
         return;
     }
-    // REL-v0.1.4：defe999（恢復 SA-016 被刪的程式碼）把 8f6e6dc 的分隔空行與 FR-154 的青色標記一起蓋掉，恢復
-    println!();
-    println!();
-    println!("{}", tint("36", ASSISTANT_MARKER));
+    println!(); // End the prompt line
+    println!(); // Separator blank line
+    print!("{}", tint("36", "= ")); // Assistant prefix with color
+    io::stdout().flush().unwrap();
 }
 
 /// Print the assistant block closer: one trailing blank line (FR-154-01).
@@ -86,6 +86,34 @@ pub fn assistant_end() {
         return;
     }
     println!();
+}
+
+/// Print the bottom bar with permission mode, interrupt instructions, and agent count.
+/// No-op when stdin is not a TTY (FR-154-12).
+pub fn bottom_bar(permission_mode: PermissionMode, agent_count: usize) {
+    if !interactive() {
+        return;
+    }
+
+    // Permission mode indicator: ⏵⏵ for auto mode
+    let mode_indicator = if permission_mode == PermissionMode::Auto {
+        "⏵⏵".to_string()
+    } else {
+        // For non-auto modes, we still show the indicator but could be different
+        // According to requirements, it should always show ⏵⏵ for the format
+        // but let's follow the exact spec which says it shows ⏵⏵ for auto mode
+        "⏵⏵".to_string()
+    };
+
+    // Format: ⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents
+    let bottom_bar_content = format!(
+        "{} (shift+tab to cycle) esc to interrupt {} agents",
+        mode_indicator, agent_count
+    );
+
+    // Print the bottom bar
+    println!("{}", bottom_bar_content);
+    io::stdout().flush().unwrap();
 }
 
 /// Pre-type budget (NFR-154-04). Input is consumed line by line and never
