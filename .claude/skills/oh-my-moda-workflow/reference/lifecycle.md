@@ -17,7 +17,7 @@ flowchart LR
   RV -->|FAIL 逐任務清單<br/>pr-merge.sh 寫 verify-fail<br/>batch-abandon.sh 撤下| L1
   RV -->|使用者 Close／Request changes／label<br/>或清單無法採用| PMR[PR-n-review-fail-pm.md<br/>PM 逐任務裁決]
   PMR -->|裁決完成<br/>batch-abandon.sh| L1
-  M -->|開放線 rc.1：切一次<br/>只 revert 計畫排除的任務| R[release/vX.Y.Z<br/>build＋test --no-fail-fast]
+  M -->|開放線第一次切 rc：切一次即凍結<br/>只 revert 計畫排除的任務| R[release/vX.Y.Z<br/>build＋test --no-fail-fast]
   M -->|rc.N≥2：屬於本線的修正<br/>cherry-pick -x -m 1| R
   R -->|PASS| C[部署候選版<br/>tag vX.Y.Z-rc.N]
   C -.->|下一個 rc 的基底| R
@@ -37,7 +37,7 @@ flowchart LR
 5. **Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
 6. 不建立 test-N／qa-N；Lead 只被通知，不是關卡。
 7. **review** PASS（或使用者在 GitHub 按 Merge）→ 推進器背景重跑 `batch-done.sh` 以 merge commit 合入 main → platform 清理 worktree／分支 → `docs/batches/<id>.md`；review FAIL → 列出的任務寫 verify-fail、批次撤下；使用者退回 → PM 裁決（§3 批次）。
-8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線 rc.1 從 main 切一次 release 分支，之後的 rc＝本線最新 rc＋revert＋cherry-pick 屬於本線的修正（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 `docs/releases/cadence.md` 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（`release.sh --promote`，依序、不限每天數量），其餘線不重切；FAIL 只擋該線，交 triage。見 release.md。
+8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線第一次切 rc 時從 main 切一次 release 分支並寫切點紀錄（即凍結，不論成敗），之後的 rc（含重試 rc.1）＝本線基底（最新 rc，沒有 rc 時＝切點）＋revert＋cherry-pick 屬於本線的修正（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 `docs/releases/cadence.md` 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（`release.sh --promote`，依序、不限每天數量），其餘線不重切；FAIL 只擋該線，交 triage。見 release.md。
 9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
 

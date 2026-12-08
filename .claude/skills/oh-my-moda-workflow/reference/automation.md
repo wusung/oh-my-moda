@@ -27,11 +27,11 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
+| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base、切點紀錄的 main commit 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
-| 1e | 下一版規劃：開放線 vX.Y.Z 出現（上一條線已出 rc）→ 建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md` 推 PM；Reply 有 `**規劃完成：**` 前 release.sh 不切該版 rc.1 |
+| 1e | 下一版規劃：開放線 vX.Y.Z 出現（`release.sh --lines` 的 `open=`；上一條線第一次切 rc 寫切點紀錄即凍結，不必等 rc.1 成功；範本 `{{LASTRC}}` 有凍結線時填「凍結線 v<X>（切點 <7 碼>，rc.1 尚未成功；最新 rc tag …）」）→ 建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md` 推 PM；Reply 有 `**規劃完成：**` 前 release.sh 不切該版 rc.1 |
 | 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
 | 3c | `*-triage.md` Reply 空白 → 推 triage |
 | 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |

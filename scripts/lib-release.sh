@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 出版共用函式（release.sh／release-plan.sh／release-status.sh／regress-acceptance.sh／pump.sh／dashboard-data.sh／backport-register.sh）。先 source lib-roles.sh。
-# 計畫欄位、版號比較、任務狀態、部署紀錄驗證、合併清單（manifest）、main 上的批次合併只有這一份。
+# 計畫欄位、版號比較、任務狀態、部署紀錄驗證、合併清單（manifest）、切點紀錄（cut/）、main 上的批次合併只有這一份。
 RSTATE=$HOME/.local/state/oh-my-moda
 MAIN_STAMP=$RSTATE/deployed.json
 LINES=$RSTATE/lines
-RFLAGS=$RSTATE/release            # 出版狀態（hold、hotfix 帳本、manifest/、backports）放在 repo 外，agent 的檔案工具與 git-guard 擋寫入
+RFLAGS=$RSTATE/release            # 出版狀態（hold、hotfix 帳本、manifest/、cut/、backports）放在 repo 外，agent 的檔案工具與 git-guard 擋寫入
 MANI=$RFLAGS/manifest             # 每個 rc／正式版 tag 含哪些 main 合併（release.sh 建 tag 時寫入）
 BPREG=$RFLAGS/backports           # backport 分支登記（backport-register.sh 寫入）
 mkdir -p "$RFLAGS" "$LINES"
@@ -95,11 +95,143 @@ contains()    { local c; c=$(git -C $ROOT rev-parse -q --verify "$1^{commit}") |
 task_in_tag() { local ms; ms=$(task_merges_of "$1"); [ -n "$ms" ] || return 2
   tag_manifest "$2" | awk -v all="${3:-}" 'NR==FNR {m[$1]=1; n++; next} ($1 in m) && !s[$1]++ {f++} END {exit !(all ? f==n : f>0)}' <(printf '%s\n' $ms) - ; }
 
-# ── 切點：main 上最新一個 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）───────────
+# ── 切點紀錄：開放線第一次切 release 分支就凍結（使用者 2026-12-08：「有了 rc 表示該版不會再有新需求 commit，應建新的下一版號收 commits」）──
+# 檔案 $CUTD/v<X.Y.0>.txt，只由 release.sh 寫（RELEASE_WRITER=1；暫存檔寫好、驗證後以 ln 原子換入，既有檔不覆寫）。只有表頭：
+#   # cut v<X.Y.Z>
+#   # main <切點 main commit 40 位>（須為 main 的祖先）
+#   # time <ISO 8601>（不得晚於現在）
+#   # source release.sh | migrate
+#   # tasks <TaskID…>（切分支當時的開放線任務；任務歸屬以它為準，等同 rc 報告「- 任務：」）
+# 不存合併清單（審查 H3：狀態檔在 repo 外、不可盡信）：cut_manifest 一律以 _replay <切點> 重算（承載＝合併本身）；
+#   cut_tasks 只採用切點實際含有其任務批次合併的 TaskID（與 replay 取交集）。
+# 開放線任務（open_line_tasks；write_cut 與遷移共用）：切點含的任務批次合併的 TaskID（在 backlog 中），
+#   扣除最新主線正式版合併清單已出貨的合併（該正式版排除的任務除外：final_excluded）、已出貨任務（shipped_tasks，與 release.sh SHIPPED 同義；其修正屬 PRIOR）、計畫 Hotfix 任務、其他未正式且未放棄的待正式線擁有的任務（rc 報告「- 任務：」與其切點紀錄）；
+#   計畫排除的任務照記（由 revert 處理，取消排除即回本線）。不以「曾在任何 rc 報告出現」排除。
+# 有紀錄的版號＝凍結線：沒有 rc tag 時基底＝切點 main commit，有 rc 時基底＝最新 rc tag（rc.N≥2 規則）。
+# 遷移（一次性，白名單）：release/v<X.Y.0> 分支存在、沒有 v<X.Y.Z>-rc.* tag、不是正式版／hotfix、沒有切點紀錄檔，
+#   版號＝舊算法的開放線版號（計畫版號大於所有 tag 版號時用它，否則 tag 最大版號升 MINOR），
+#   且有舊版開放線切分支的證據（patrol.log／release-last*.log 有「出版 v<X.Y.Z>-rc.1（開放線切分支」，或 handoff（含 archive）有
+#   RELEASE-fail-v<X.Y.Z>-rc.1-triage.md）→ 以 merge-base(release/v<X.Y.Z>, main) 為切點補寫紀錄（source migrate；time＝分支 reflog
+#   建立時間，取不到用分支 tip committer date；唯讀模式只在記憶體推算、不寫檔）。其他殘留 release/v* 分支不遷移（記一次 log）。
+CUTD=$RFLAGS/cut
+declare -gA _CUTC=()
+cut_file() { echo "$CUTD/v$1.txt"; }
+backlog_ids() { grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" 2>/dev/null | sort -u; }
+cut_field() { awk -v k="$2" '$1=="#" && $2==k {$1=$2=""; sub(/^ +/, ""); print; exit}' <<<"$1"; }   # <紀錄全文> <欄位>
+# cut_check <X.Y.Z> <紀錄全文> → 無效時印原因（return 1）
+cut_check() {
+  local v=$1 t=$2 m ts
+  [ -n "$t" ] || { echo "空檔"; return 1; }
+  [[ $v =~ ^[0-9]+\.[0-9]+\.0$ ]] || { echo "版號 $v 不是 X.Y.0"; return 1; }
+  [ "$(cut_field "$t" cut)" = "v$v" ] || { echo "表頭 # cut 不是 v$v"; return 1; }
+  m=$(cut_field "$t" main)
+  [[ $m =~ ^[0-9a-f]{40}$ ]] && git -C $ROOT merge-base --is-ancestor "$m" main 2>/dev/null || { echo "# main「${m:0:40}」不是 main 的祖先"; return 1; }
+  grep -q '^# tasks' <<<"$t" || { echo "缺 # tasks（檔案可能被截斷）"; return 1; }
+  [ -n "$(cut_field "$t" time)" ] && ts=$(date -d "$(cut_field "$t" time)" +%s 2>/dev/null) || { echo "# time 缺少或無法解析"; return 1; }
+  [ "$ts" -le $(( $(date +%s) + 60 )) ] || { echo "# time 晚於現在"; return 1; }
+  grep -qx '# source \(release\.sh\|migrate\)' <<<"$t" || { echo "# source 不合格"; return 1; }; }
+cut_invalid() { local f; f=$(cut_file "$1"); [ -e "$f" ] || return 1; cut_check "$1" "$(cat "$f" 2>/dev/null)" >/dev/null && return 1; cut_check "$1" "$(cat "$f" 2>/dev/null)"; return 0; }
+# legacy_open：舊算法（只看 tag）的開放線版號
+legacy_open() { local maxv=0.0.0 v p MA MI
+  for v in $(git -C $ROOT tag -l 'v*' | grep -oP '^v\K\d+\.\d+\.\d+'); do vgt "$v" "$maxv" && maxv=$v; done
+  p=$(plan_field 版號 | grep -oP '^v?\K[0-9]+\.[0-9]+\.0\b'); [ -n "$p" ] && vgt "$p" "$maxv" && { echo "$p"; return; }
+  IFS=. read -r MA MI _ <<<"$maxv"; echo "$MA.$((MI+1)).0"; }
+# cut_migratable <X.Y.Z>：0＝可遷移；1＝不適用；2＝殘留分支但不在白名單
+cut_migratable() {
+  local v=$1
+  [ -e "$(cut_file "$v")" ] && return 1
+  git -C $ROOT rev-parse -q --verify "refs/heads/release/v$v" >/dev/null || return 1
+  [ -z "$(git -C $ROOT tag -l "v$v-rc.*")" ] || return 1
+  git -C $ROOT rev-parse -q --verify "refs/tags/v$v" >/dev/null && return 1
+  is_hotfix "$v" && return 1
+  [[ $v =~ ^[0-9]+\.[0-9]+\.0$ ]] && [ "$v" = "$(legacy_open)" ] || return 2
+  grep -qsF "出版 v$v-rc.1（開放線切分支" "$LOG" "$COORD/release-last-v$v.log" "$COORD/release-last.log" && return 0
+  [ -e "$HANDOFF_DIR/RELEASE-fail-v$v-rc.1-triage.md" ] || [ -e "$HANDOFF_DIR/archive/RELEASE-fail-v$v-rc.1-triage.md" ] && return 0
+  return 2; }
+# open_line_tasks <X.Y.Z> <切點 commit>
+open_line_tasks() {
+  local v=$1 c=$2 ab others lf fx
+  ab=$(plan_field 放棄 | grep -oP '\d+\.\d+\.\d+')
+  others=$(for x in $( { git -C $ROOT tag -l 'v*-rc.*' | grep -oP '^v\K\d+\.\d+\.\d+(?=-rc\.\d+$)'
+                          for f in "$CUTD"/v*.txt; do [ -f "$f" ] && basename "$f" .txt | grep -oP '^v\K\d+\.\d+\.\d+$'; done; } | sort -uV); do
+             [ "$x" = "$v" ] && continue; git -C $ROOT rev-parse -q --verify "refs/tags/v$x" >/dev/null && continue
+             is_hotfix "$x" && continue; grep -qxF "$x" <<<"$ab" && continue
+             grep -hoP '^- 任務：\K.*' "$ROOT"/docs/releases/v$x-rc.*.md 2>/dev/null; cut_tasks "$x" 2>/dev/null
+           done | grep -oP "$TASK_RE" | sort -u)
+  lf=$(latest_mainline_final); fx=$(final_excluded "$lf")
+  batch_merges | awk '$2=="task" {print $1, $3}' \
+    | awk 'FILENAME==ARGV[1] {m[$1]=1; next} ($1 in m)' <(_replay "$c" | cut -d' ' -f1) - \
+    | awk -v fx=" $fx " 'FILENAME==ARGV[1] {s[$1]=1; next} !($1 in s) || index(fx, " " $2 " ") {print $2}' <( [ -n "$lf" ] && tag_merges "v$lf"; true) - \
+    | sort -u | comm -23 - <(printf '%s\n' $others $(shipped_tasks) $(plan_all Hotfix | grep -oP "$TASK_RE") | sort -u) | grep -xF -f <(backlog_ids) | paste -sd' '; }
+# final_excluded <X.Y.Z>：該正式版（打成正式版的那個 rc）報告的排除／凍結排除任務＝未出貨（合併可能仍在其合併清單裡，以非標準 revert 拿掉）
+final_excluded() { local r; [ -n "$1" ] || return 0; r=$(git -C $ROOT tag -l "v$1-rc.*" | sort -V | tail -1); [ -n "$r" ] || return 0
+  grep -oP '^- (排除|凍結排除)：\K.*' "$ROOT/docs/releases/$r.md" 2>/dev/null | sed -E 's/（.*$//' | grep -oP "$TASK_RE" | sort -u | paste -sd' '; }
+# shipped_tasks：已出貨任務＝各主線正式版（打成正式版的那個 rc）報告「- 任務：」列出的任務，扣除最新主線正式版排除的任務。
+#   與 release.sh 的 SHIPPED 同義（任務層級）：已出貨任務在正式版之後的修正屬修補（PRIOR），不是本線任務。
+shipped_tasks() { local f r all
+  all=$(for f in $(git -C $ROOT tag -l 'v*' | grep -oP '^v\K\d+\.\d+\.\d+$'); do is_hotfix "$f" && continue
+          r=$(git -C $ROOT tag -l "v$f-rc.*" | sort -V | tail -1); [ -n "$r" ] && grep -oP '^- 任務：\K.*' "$ROOT/docs/releases/$r.md" 2>/dev/null | sed -E 's/（.*$//'; done)
+  comm -23 <(grep -oP "$TASK_RE" <<<"$all" | sort -u) <(final_excluded "$(latest_mainline_final)" | tr ' ' '\n' | grep . | sort -u); }
+_cut_text() { # <X.Y.Z> <main commit> <source> <time ISO> <tasks…>
+  local v=$1 c=$2 s=$3 t=$4; shift 4
+  printf '# cut v%s\n# main %s\n# time %s\n# source %s\n# tasks %s\n' "$v" "$c" "$t" "$s" "$*"; }
+# _cut_store <X.Y.Z> <紀錄全文>：暫存檔→驗證→ln 原子換入（既有檔不覆寫）；失敗印原因
+_cut_store() {
+  local v=$1 t=$2 f tmp why; f=$(cut_file "$v"); tmp=$f.tmp.$$
+  [ -n "${RELEASE_WRITER:-}" ] || { echo "非寫入模式"; return 1; }
+  why=$(cut_check "$v" "$t") || { echo "內容無效：$why"; return 1; }
+  mkdir -p "$CUTD" && printf '%s\n' "$t" > "$tmp" || { rm -f "$tmp"; echo "無法寫暫存檔 $tmp"; return 1; }
+  ln "$tmp" "$f" 2>/dev/null || { rm -f "$tmp"; echo "$f 已存在"; return 1; }
+  rm -f "$tmp"
+  why=$(cut_check "$v" "$(cat "$f")") || { echo "寫入後重讀無效：$why"; return 1; }
+  unset "_CUTC[$v]"; return 0; }
+# cut_record <X.Y.Z>：印切點紀錄（有效的檔案、或白名單遷移推算；RELEASE_WRITER 時把遷移結果寫檔）；沒有或無效 → return 1
+cut_record() {
+  local v=$1 f out mb tm r
+  [ -n "${_CUTC[$v]+x}" ] && { [ -n "${_CUTC[$v]}" ] || return 1; printf '%s\n' "${_CUTC[$v]}"; return 0; }
+  f=$(cut_file "$v")
+  if [ -e "$f" ]; then out=$(cat "$f" 2>/dev/null); cut_check "$v" "$out" >/dev/null || { _CUTC[$v]=""; return 1; }
+  else
+    cut_migratable "$v"; r=$?
+    if [ $r = 0 ] && mb=$(git -C $ROOT merge-base "refs/heads/release/v$v" main 2>/dev/null); then
+      tm=$(git -C $ROOT log -g --date=unix --format=%gd "refs/heads/release/v$v" 2>/dev/null | tail -1 | grep -oP '@\{\K\d+(?=\})')
+      tm=$( { [ -n "$tm" ] && date -d "@$tm" -Iseconds; } || git -C $ROOT log -1 --format=%cI "refs/heads/release/v$v")
+      out=$(_cut_text "$v" "$mb" migrate "$tm" $(open_line_tasks "$v" "$mb"))
+      cut_check "$v" "$out" >/dev/null || { _CUTC[$v]=""; return 1; }
+      if [ -n "${RELEASE_WRITER:-}" ]; then
+        if why=$(_cut_store "$v" "$out"); then log release "切點紀錄遷移 v$v：release/v$v 與 main 的 merge-base ${mb:0:7}（沒有 rc tag、沒有紀錄 → 視為已凍結）"
+        else log release "切點紀錄遷移 v$v 失敗：$why"; fi; fi
+    else
+      if [ $r = 2 ] && [ -n "${RELEASE_WRITER:-}" ] && [ ! -e "$CUTD/.skip-v$v" ]; then mkdir -p "$CUTD" && : > "$CUTD/.skip-v$v"
+        log release "release/v$v 殘留分支不遷移（不是舊算法的開放線版號 v$(legacy_open)，或沒有開放線切分支的紀錄）；不視為凍結線"; fi
+      _CUTC[$v]=""; return 1; fi
+  fi
+  _CUTC[$v]=$out; printf '%s\n' "$out"; }
+cut_main()     { local r; r=$(cut_record "$1") || return 1; cut_field "$r" main; }
+# cut_manifest：切點 main commit 含的合併（重算；承載＝合併本身）
+cut_manifest() { local c; c=$(cut_main "$1") || return 1; _replay "$c"; }
+# cut_tasks：紀錄的 # tasks 與切點實際含有的任務批次合併取交集
+cut_tasks() {
+  local r c; r=$(cut_record "$1") || return 1; c=$(cut_field "$r" main)
+  comm -12 <(cut_field "$r" tasks | grep -oP "$TASK_RE" | sort -u) \
+           <(batch_merges | awk '$2=="task" {print $1, $3}' | awk 'FILENAME==ARGV[1] {m[$1]=1; next} ($1 in m) {print $2}' <(_replay "$c" | cut -d' ' -f1) - | sort -u) | paste -sd' '; }
+# cut_versions：有效切點紀錄（或白名單遷移）的版號
+cut_versions() {
+  local v
+  while read -r v; do cut_record "$v" >/dev/null && echo "$v"; done < <(
+    { for f in "$CUTD"/v*.txt; do [ -f "$f" ] && basename "$f" .txt | grep -oP '^v\K\d+\.\d+\.0$'; done
+      git -C $ROOT for-each-ref --format='%(refname:short)' 'refs/heads/release/v*' | grep -oP '^release/v\K\d+\.\d+\.0$'; } 2>/dev/null | sort -uV); }
+# write_cut <X.Y.Z> <main commit>：release.sh 切開放線 release 分支前寫入；失敗印原因
+write_cut() { local v=$1 c=$2; _cut_store "$v" "$(_cut_text "$v" "$c" release.sh "$(date -Iseconds)" $(open_line_tasks "$v" "$c"))"; }
+# known_versions：所有既有版號（tag＋切點紀錄）——開放線版號與計畫版號要大於它們
+known_versions() { { git -C $ROOT tag -l 'v*' | grep -oP '^v\K\d+\.\d+\.\d+'; cut_versions; } | sort -uV; }
+
+# ── 切點：main 上最新一個 release 切點（各 rc／正式版 tag 與 main 的 merge-base、有效切點紀錄檔的 main commit 中最新者）───────────
+#   推進器每輪呼叫：只讀現成的切點紀錄檔（不做遷移推算）
 release_cut() {
-  local t b best="" bn=-1 n
-  for t in $(git -C $ROOT for-each-ref --sort=-creatordate --count=20 --format='%(refname:short)' 'refs/tags/v*'); do
-    b=$(git -C $ROOT merge-base "$t^{commit}" main 2>/dev/null) || continue
+  local t b best="" bn=-1 n f v
+  for b in $(for t in $(git -C $ROOT for-each-ref --sort=-creatordate --count=20 --format='%(refname:short)' 'refs/tags/v*'); do git -C $ROOT merge-base "$t^{commit}" main 2>/dev/null; done
+             for f in "$CUTD"/v*.txt; do [ -f "$f" ] || continue; v=$(basename "$f" .txt); v=${v#v}; cut_check "$v" "$(cat "$f")" >/dev/null && cut_field "$(cat "$f")" main; done); do
     n=$(git -C $ROOT rev-list --count "$b"); [ "$n" -gt "$bn" ] && { best=$b; bn=$n; }
   done; echo "$best"; }
 
@@ -109,7 +241,7 @@ bp_entry() { awk -v b="$1" '$1==b' "$BPREG" 2>/dev/null | tail -1; }
 SENSITIVE_RE='^(scripts/|\.claude/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
 
 # 下一版規劃（使用者 2026-12-08：「新增推進器規則『正式版後規劃下一版』」「有 rc 的時候，就可以規畫新版本了」）
-# 開放線 vX.Y.Z（尚未出 rc）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；
+# 開放線 vX.Y.Z（尚未切 rc；上一條線第一次切 rc 即凍結）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；
 # PM 在 Reply 區寫 `**規劃完成：**` 後，release.sh 才為該版切 rc.1（待正式線與 hotfix 不受影響）。
 plan_review_file() { echo "$HANDOFF_DIR/RELEASE-PLAN-v$1-pm.md"; }
 plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行

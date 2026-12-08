@@ -3,7 +3,8 @@
 #   release-plan.sh <X.Y.0|-> [排除的 TaskID…]   開放線（新功能）版號與排除（排除套用所有版號線）。新功能版號升 MINOR／MAJOR（第三碼須為 0），
 #                                                  須大於所有既有版號；「-」＝不指定（自動升 MINOR）。
 #   release-plan.sh --hotfix v<正式版> [TaskID…]  為用戶手上的正式版出 hotfix（任務須已在 main 驗收 Done）；不給 TaskID＝移除該系列的 Hotfix 行
-#   release-plan.sh --abandon <X.Y.Z>              放棄一條待正式線（不再出 rc、不擋後面的正式版；任務歸下一條更新的待正式線）；--abandon -<X.Y.Z> 取消放棄
+#   release-plan.sh --abandon <X.Y.Z>              放棄一條待正式線（含已凍結但 rc.1 尚未成功的線；不再出 rc、不擋後面的正式版；
+#                                                  任務歸下一條更新的待正式線，沒有才回開放線）；--abandon -<X.Y.Z> 取消放棄
 #   release-plan.sh --skip <sha…>                  main 上不 cherry-pick 到任何主線／hotfix 的合併（取代整個「**略過：**」欄；不給 sha＝清除）。
 #                                                  sha 須為 main 上的合併 commit（7～40 位）；不是批次合併（任務／回歸／出版修正）時只警告；跨版延續直到移除
 #   release-plan.sh --include <TaskID[@X.Y.Z]|sha@X.Y.Z…>
@@ -62,7 +63,7 @@ case "${1:-}" in
       if [[ $x =~ ^([A-Z]+-[0-9]+[a-z]?)(@([0-9]+\.[0-9]+\.[0-9]+))?$ ]]; then check_ids "${BASH_REMATCH[1]}"; ii+=("$x")
       elif [[ $x =~ ^([0-9a-f]{7,40})@([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then v=${BASH_REMATCH[2]}; c=$(merge_sha --include "${BASH_REMATCH[1]}") || { echo "$c"; exit 1; }; ii+=("$c@$v")
       else echo "PLAN FAIL --include 需要 <TaskID>[@X.Y.Z] 或 <main 合併 sha>@X.Y.Z：$x"; exit 1; fi
-      v=${x#*@}; [ "$v" = "$x" ] || [ -n "$(git -C $ROOT tag -l "v$v-rc.*")" ] || echo "（注意：v$v 還沒有 rc，不是待正式線；納入要等它出 rc 才生效）"
+      v=${x#*@}; [ "$v" = "$x" ] || [ -n "$(git -C $ROOT tag -l "v$v-rc.*")" ] || cut_record "$v" >/dev/null || echo "（注意：v$v 還沒切 release 分支，不是待正式線；納入要等它切分支（凍結）才生效）"
     done
     rewrite 納入 "${ii[*]:+**納入：** ${ii[*]}}"
     commit "納入 ${ii[*]:-（清除）}" ;;
@@ -70,7 +71,8 @@ case "${1:-}" in
     a=${2:-}; undo=""; [[ $a == -* ]] && { undo=1; a=${a#-}; }; a=${a#v}
     [[ $a =~ $SEMVER_RE ]] || { echo "PLAN FAIL --abandon 需要版號 X.Y.Z：${2:-（空）}"; exit 1; }
     cur=$(plan_field 放棄 | grep -oP '\d+\.\d+\.\d+' | grep -vxF "$a")
-    [ -n "$undo" ] || { git -C $ROOT tag -l "v$a-rc.*" | grep -q . && ! git -C $ROOT rev-parse -q --verify "refs/tags/v$a" >/dev/null || { echo "PLAN FAIL v$a 不是待正式線（沒有 rc 或已是正式版）"; exit 1; }; cur=$(printf '%s\n%s' "$cur" "$a"); }
+    [ -n "$undo" ] || { { git -C $ROOT tag -l "v$a-rc.*" | grep -q . || cut_record "$a" >/dev/null; } && ! git -C $ROOT rev-parse -q --verify "refs/tags/v$a" >/dev/null \
+      || { echo "PLAN FAIL v$a 不是待正式線（沒有 rc、沒有切點紀錄，或已是正式版）"; exit 1; }; cur=$(printf '%s\n%s' "$cur" "$a"); }
     cur=$(grep . <<<"$cur" | sort -uV | paste -sd' ')
     rewrite 放棄 "${cur:+**放棄：** $cur}"
     commit "$([ -n "$undo" ] && echo 取消放棄 || echo 放棄) v$a" ;;
@@ -78,7 +80,7 @@ case "${1:-}" in
     ver=${1:-}; shift || true
     if [ "$ver" = - ]; then vline=""; else
       [[ $ver =~ ^[0-9]+\.[0-9]+\.0$ ]] || { echo "PLAN FAIL 新功能版號須為 X.Y.0（升 MINOR／MAJOR；hotfix 用 --hotfix）或 -：${ver:-（空）}"; exit 1; }
-      maxv=0.0.0; for v in $(git -C $ROOT tag -l 'v*' | grep -oP '^v\K\d+\.\d+\.\d+'); do vgt "$v" "$maxv" && maxv=$v; done
+      maxv=0.0.0; for v in $(known_versions); do vgt "$v" "$maxv" && maxv=$v; done   # 含凍結線（切點紀錄）
       vgt "$ver" "$maxv" || { echo "PLAN FAIL v$ver 不大於既有最大版號 v$maxv"; exit 1; }
       vline="**版號：** $ver"; fi
     ids=(); for x in "$@"; do x=${x//,/}; [ -n "$x" ] || continue; check_ids "$x"

@@ -46,7 +46,7 @@ case "$tool" in
     if grep -qE 'docs/releases/next\.md|\.local/state/oh-my-moda/release/' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (show|diff|log|add|commit)\b' <<<"$c" \
        && grep -qE "(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*(docs/releases/next\.md|\.local/state/oh-my-moda/release/)|open\([^)]*(next\.md|oh-my-moda/release/)|write_text" <<<"$c"; then
       echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY release-plan-shell | ${c:0:200}" >> $R/docs/coordination/unexecuted-cmd.log
-      jq -n --arg r "已攔截：出版計畫 docs/releases/next.md 只能由 PM 以 bash $R/scripts/release-plan.sh 修改（會驗證並 commit；release.sh 只讀 main 上的版本）；~/.local/state/oh-my-moda/release/（hold、manifest、backport 登記）只由 release.sh／backport-register.sh 寫入。" \
+      jq -n --arg r "已攔截：出版計畫 docs/releases/next.md 只能由 PM 以 bash $R/scripts/release-plan.sh 修改（會驗證並 commit；release.sh 只讀 main 上的版本）；~/.local/state/oh-my-moda/release/（hold、manifest、切點紀錄 cut/、backport 登記）只由 release.sh／backport-register.sh 寫入。" \
         '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0
     fi
     # review 單 handoff/PR-<n>-review.md 只由 review tab 寫（review tab 沒有 Bash；其他角色以 shell 寫入等於偽造判定）
