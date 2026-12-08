@@ -269,7 +269,7 @@ function stations(D, pipe) {
     { name: 'main', n: ahead, note: '主幹上未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
     { name: '候選版', n: dep, note: ig === 'FAIL' ? '出版失敗，交 triage' : '已部署・' + (cur ? '功能凍結' : ''), lamp: ig === 'FAIL' ? 'stop' : 'go', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
-    { name: '正式版', n: fin ? fin.version : '—', note: nxt ? '新功能進 ' + nxt.version : '對外版本', lamp: 'go', trains: [] },
+    { name: '正式版', n: fin ? fin.version : '—', note: nxt ? '下一版 ' + nxt.version + '：' + (nxt.plan || '') : '對外版本', lamp: 'go', trains: [] },
   ];
 }
 function drawLine(D, pipe) {
@@ -301,7 +301,7 @@ const tbl = (cols, rows, empty) => {
   rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
   return t;
 };
-const VCOLS = [['版號', 'version', 'id'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—']];
+const VCOLS = [['版號', 'version', 'id'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—'], ['下一版規劃', (r) => r.plan || '—']];
 const sortV = (rows) => rows.slice().sort((a, b) => { const x = a.version.slice(1).split('.').map(Number), y = b.version.slice(1).split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
 function drawVersions(D) { const b = $('vers'); if (b) b.replaceChildren(tbl(VCOLS, sortV(D.versions || []), '還沒有版號資料。')); }
 const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];

@@ -5,6 +5,7 @@
 # 產出：roles／pipeline／merges／backlog／events 各一份 .csv（第一列為欄名）與 .json（陣列）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
+. "$(dirname "$0")/lib-release.sh"   # plan_review_file／plan_review_done（下一版規劃，推進器規則 1e）
 OUT=${1:?用法：$0 <輸出目錄>}; mkdir -p "$OUT"
 now=$(date +%s)
 emit() {   # 參數：名稱。stdin 為 JSON lines → 寫 <名稱>.csv 與 <名稱>.json（陣列）
@@ -96,10 +97,14 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
     jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$slot" \
       --arg t "${tasks:-}" --arg fx "${fx:-}" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx}'
   done | tac
-  # 開放線（新功能進這一版，尚未出 rc）
-  ol=$(grep -P '^LINE \S+ open ' <<<"$lines")
-  [ -n "$ol" ] && jq -nc --arg v "v$(awk '{print $2}' <<<"$ol")" --arg t "$(grep -oP 'tasks=\K\S*' <<<"$ol" | tr ',' ' ')" \
-    '{version:$v, state:"開放線（新功能進這一版，尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:""}'
+  # 開放線（新功能進這一版，尚未出 rc）：一律列出（沒有任務也列），附下一版規劃狀態（推進器規則 1e）
+  ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$lines")
+  if [ -n "$ov" ]; then
+    ol=$(grep -P "^LINE ${ov//./\\.} open " <<<"$lines"); pf=$(plan_review_file "$ov")
+    if plan_review_done "$ov"; then pst="已規劃（PM 完成，可切 rc.1）"; elif [ -f "$pf" ]; then pst="規劃中：等 PM 寫 規劃完成（$(basename "$pf")）"; else pst="待規劃：推進器將建 $(basename "$pf") 推 PM"; fi
+    jq -nc --arg v "v$ov" --arg t "$(grep -oP 'tasks=\K\S*' <<<"$ol" | tr ',' ' ')" --arg p "$pst" \
+      '{version:$v, state:"開發中（下一版，尚未出 rc）", latest_rc:"", rc_count:0, time:"", deployed:"", tasks:$t, frozen_out:"", plan:$p}'
+  fi
 } | emit versions
 
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"
