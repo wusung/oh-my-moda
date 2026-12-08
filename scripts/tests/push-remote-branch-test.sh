@@ -2,6 +2,7 @@
 # push-remote.sh --branch 的沙盒測試：假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋假 gh／gitleaks／herdr。
 # 覆蓋：遠端沒有分支 → 推；遠端是祖先 → 直接推（不刪）；遠端不是祖先（批次重建）→ 先刪再推（不 force）；非 batch-* → 拒絕；
 #       --quiet 失敗不通知 triage、非 quiet 失敗通知；刪除失敗 → FAIL 且遠端不變。
+#       pr/<slug>（2026-12-08）：OMMD_PR_PUSH=1 才推；拒絕 pr/、pr/A、pr/../x、pr/a/b、pr/a..b、main；重建 → 先刪再推。
 # 用法：bash scripts/tests/push-remote-branch-test.sh     相依：bash、git、jq、coreutils、flock
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
 set -u
@@ -24,7 +25,7 @@ echo "gh \$*" >> "$L/gh.log"
 case "\$1 \$2" in
   "repo view") echo me/repo ;;
   "api -X") [ -f "$L/gh-delete-fail" ] && exit 1
-    p=\$4; case "\$p" in repos/me/repo/git/refs/heads/batch-*) git --git-dir="$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
+    p=\$4; case "\$p" in repos/me/repo/git/refs/heads/batch-*|repos/me/repo/git/refs/heads/pr/*) git --git-dir="$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
   *) exit 1 ;;
 esac
 EOF
@@ -73,6 +74,28 @@ before=$(rhead "$B"); touch "$L/gh-delete-fail"
 pr --branch "$B" --quiet; ok "PUSH FAIL 刪除失敗" last "^PUSH FAIL 刪除遠端舊批次分支 $B"
 ok "遠端不變" [ "$(rhead "$B")" = "$before" ]
 rm -f "$L/gh-delete-fail"
+
+echo "== 6 pr/<slug>（非批次 PR，pr-open.sh 以 OMMD_PR_PUSH=1 呼叫）"
+P=pr/fix-a.1_b; g branch -q "$P" main; g checkout -q "$P"; echo 6 > "$R/e.txt"; g add e.txt; g commit -qm pr1; g checkout -q main
+: > "$L/gh.log"; : > "$L/herdr.log"
+pr --branch "$P" --quiet; ok "沒有 OMMD_PR_PUSH → 拒絕" last "^PUSH FAIL PR 分支 $P 只能由 pr-open.sh 推"
+ok "拒絕時遠端沒有 $P" bash -c "! git --git-dir='$O' rev-parse -q --verify 'refs/heads/$P'"
+export OMMD_PR_PUSH=1
+pr --branch "$P" --quiet; ok "OMMD_PR_PUSH=1 → PUSH OK" last "^PUSH OK 分支 $P$"
+ok "遠端＝本機" [ "$(rhead "$P")" = "$(g rev-parse "$P")" ]
+for bad in pr/ pr/A pr/../x pr/a/b pr/a..b pr/-x main; do
+  g branch -q "$bad" main 2>/dev/null
+  pr --branch "$bad" --quiet; ok "拒絕 $bad" bash -c '[[ $(tail -1 <<<"$1") =~ ^PUSH\ FAIL\ (--branch\ 只接受|PR\ 分支) ]]' _ "$OUT"
+done
+ok "拒絕的名稱都沒推上遠端" bash -c "[ \"\$(git --git-dir='$O' for-each-ref --format='%(refname)' refs/heads/pr/ | grep -vxc 'refs/heads/$P')\" = 0 ]"
+ok "拒絕時沒有呼叫 gh" bash -c "! grep -q . '$L/gh.log'"
+old=$(rhead "$P"); g branch -q -f "$P" main; g checkout -q "$P"; echo 7 > "$R/f.txt"; g add f.txt; g commit -qm pr-rebuilt; g checkout -q main
+pr --branch "$P" --quiet; ok "pr/ 重建 → PUSH OK" last "^PUSH OK 分支 $P$"
+ok "pr/ 重建：呼叫 DELETE refs/heads/$P" grep -q "api -X DELETE repos/me/repo/git/refs/heads/$P" "$L/gh.log"
+ok "pr/ 重建：遠端＝本機" [ "$(rhead "$P")" = "$(g rev-parse "$P")" ]
+ok "pr/ 重建：舊 head 不是新 head 祖先" bash -c "! git -C '$R' merge-base --is-ancestor '$old' '$P'"
+pr --branch "$B" --quiet; ok "OMMD_PR_PUSH 不影響 batch-*" last "^PUSH OK 分支 $B$"
+unset OMMD_PR_PUSH
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }
