@@ -1,11 +1,10 @@
-Task ID: SA-201
-
 **Task ID:** SA-201
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-201-paste-collapse.md：大段貼上折疊（paste collapsing；REQ-201；CC 對齊）：互動輸入中 >800 字元或 >3 行貼上折疊為 `[Pasted text #N +M lines]`，提交時送出完整內容；bracketed paste（DECSET 2004）優先、無則啟發式（同批 stdin ≥2 換行）；佔位符為一般可編輯單元（整段刪除／與文字混排）；paste cache 0600/0700、隨 REQ-176 retention 清除、快取遺失時 shell/`/` 命令或空內容取消提交並保留原文；Enter 移除零寬字元；ommd 現況零 paste 處理。
+**Scope:** 實作 REQ-201-paste-collapse.md：大段貼上折疊
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-ommd/oh-my-moda
+**Acceptance Criteria:** 參考 REQ-201 檔案內容逐項驗收。
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-201-paste-collapse.md
 2. Edit 檔案：依 REQ-201 實作功能（主要涉及相關程式碼）。
