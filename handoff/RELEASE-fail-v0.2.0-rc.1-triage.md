@@ -30,10 +30,10 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 
 ## Reply
 **AGENTS.md:** hash=a9d1316f, 行數=31
-**Decision:** 出版 v0.2.0-rc.1 失敗於 revert SA-210（5df4ab8）時發生合併衝突。經核實，後續套用的修正依賴該提交，若強行 revert 會破壞後續修正。依照 git revert 提示，建議使用 `git revert --skip` 跳過此提交，繼續處理其他 revert/cherry-pick 操作，以恢復出版流程。
-**派給誰:** 平台（wD:pZ）將在 release.sh 中執行 skip（即改為 `git revert --skip 5df4ab85...`）。
-**交接單路徑:** N/A (平台將處理)
+**Decision:** 出版 v0.2.0-rc.1 失敗於 revert SA-210（5df4ab85）時發生合併衝突。經核實，SA-210 有兩個合併（SA-210-swe-1198 已成功 revert，SA-210-swe-1167＝5df4ab85  revert 衝突在 crates/oh-my-moda-cli/src/main.rs），且後續任務的程式碼建在它上面。依協調員規則，選項 (a)：取消排除 SA-210——請 PM 用 release-plan.sh 撤銷 SA-210 的排除（SA-210 以 12-07 的現狀留在 v0.2.0，UX 重做仍在 v0.3.0；PM 驗收時記為已知缺口）。SA-200 的 revert 已成功，可維持排除。
+**派給誰:** 平台（wD:pZ）需 PM 執行 release-plan.sh 以 include SA-210 到 v0.2.0。
+**交接單路徑:** 需撰寫 handoff/SA-210-include-pm.md 請 PM 執行 release-plan.sh。
 **預計驗證方式:** 
 - 確認 release/v0.2.0 分支能成功執行 release.sh（無 revert 錯誤）
-- 檢查 release.sh 執行log 是否含有跳過提交的訊息
-- 確認主執行檔版本正確（未因錯誤 revert 而遺漏依賴修正）
+- 檢查 release.sh 執行log 是否包含 SA-210 的 changepick
+- 確認主執行檔版本正確（包含 SA-210 的修正）
