@@ -65,3 +65,19 @@ ommd --remote-control-client localhost:15001 -p "test"
 ### 預設工具集
 ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
 （對應 SA-001）
+
+### --device-code-flow 啟用 device code flow 認證模式
+啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
+（對應 SA-205）
+
+### 互動模式工具呼叫/結果渲染增強（SA-200）
+增強互動模式下工具呼叫和結果的顯示方式：
+- 工具呼叫顯示為 `● Bash(<command>)` 格式
+- 工具結果顯示為 `⎿ <result>` 格式，超長內容自動省略並顯示行數
+- 錯誤結果包含前 5 行錯誤訊息
+- 工具執行期間顯示 spinner 和經過時間
+- model 文字在工具呼叫之間完整顯示，按生成順序排列
+- `--print "<prompt>"` 行為保持不變
+- 權限提示在 auto 模式下不顯示 "auto-approved" 字串
+- 非 TTY 管道執行時不顯示控制字符
+（對應 SA-200）
