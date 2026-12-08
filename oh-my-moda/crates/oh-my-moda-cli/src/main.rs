@@ -1476,41 +1476,45 @@ async fn async_main(args: Args) {
     // Determine if debug mode should be enabled
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
-    // Set up tracing subscriber
-    let mut subscriber = tracing_subscriber::fmt();
+    let subscriber_builder = tracing_subscriber::fmt()
+        .with_max_level(if args.verbose || debug_enabled {
+            tracing::Level::TRACE
+        } else {
+            tracing::Level::INFO
+        });
 
-    // Configure trace level
-    if args.verbose {
-        subscriber = subscriber.with_level(tracing::Level::TRACE);
-    } else if debug_enabled {
-        subscriber = subscriber.with_level(tracing::Level::TRACE);
-    } else {
-        subscriber = subscriber.with_level(tracing::Level::INFO);
-    }
+        let _guard = if let Some(file_path) = &args.debug_file {
+            match std::fs::File::create(file_path) {
+                Ok(file) => {
+                    let file_appender = tracing_appender::rolling::never(file);
+                    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+                    let subscriber = subscriber_builder.with_writer(non_blocking);
+                    subscriber.init();
+                    Some(guard)
+                }
+                Err(e) => {
+                    eprintln!("Warning: Failed to create debug log file at {}: {}", file_path, e);
+                    let subscriber = subscriber_builder;
+                    subscriber.init();
+                    None
+                }
+            }
+        } else {
+            let subscriber = subscriber_builder;
+            subscriber.init();
+            None
+        };
 
-    // Handle debug file output
-    if let Some(ref file_path) = args.debug_file {
-        let file_appender = tracing_appender::rolling::never(std::fs::File::create(file_path)
-            .unwrap_or_else(|_| {
-                eprintln!("Warning: Failed to create debug log file at {}", file_path);
-                std::io::stdout()
-            }));
-        subscriber = subscriber.with_writer(&file_appender);
-    }
-
-    // Initialize tracing
-    subscriber.init();
-
-    if args.verbose {
-        tracing::trace!("Verbose mode enabled");
-    } else if debug_enabled {
-        tracing::trace!("Debug mode enabled");
-        if args.debug_file.is_some() {
-            tracing::trace!("Debug log file: {}", args.debug_file.as_ref().unwrap());
+        if args.verbose {
+            tracing::trace!("Verbose mode enabled");
+        } else if debug_enabled {
+            tracing::trace!("Debug mode enabled");
+            if args.debug_file.is_some() {
+                tracing::trace!("Debug log file: {}", args.debug_file.as_ref().unwrap());
+            }
+        } else {
+            tracing::trace!("Verbose mode disabled");
         }
-    } else {
-        tracing::trace!("Verbose mode disabled");
-    }
 
     // Handle debug filter if specified
     if let Some(debug_opt) = args.debug {
