@@ -728,3 +728,4 @@ test line
 2026-12-09 02:17:49|SA-200-swe-ommd|ommd 使用問題|ommd agent 在 SA-200-swe-ommd worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage
 2026-12-09 02:18:01|SA-200-swe-ommd|ommd 使用問題|ommd agent 在 SA-200-swe-ommd worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage
 2026-12-09 02:21:01|SA-200-swe-ommd|ommd 使用問題|ommd agent 在 SA-200-swe-ommd worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage
+2026-12-09 02:22:20|SA-200-swe-ommd|ommd 使用問題|ommd agent 在 SA-200-swe-ommd worktree 檢查 handoff 檔案放置位置；未發現違規。| Evidence: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。|triage
