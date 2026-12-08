@@ -1,8 +1,10 @@
-**失敗項目**：分支不存在
-
-**真實輸出**：
-找不到分支 SA-204-swe-1158
-
-**建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
-
+**Task ID:** SA-204-swe-1158
+**失敗項目：** 合併時發生衝突
+**真實輸出：**
+Auto-merging handoff/SA-204-swe-1158-merge-platform.md
+CONFLICT (content): Merge conflict in handoff/SA-204-swe-1158-merge-platform.md
+Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+Automatic merge failed; fix conflicts and then commit the result.
+**建議修正點：** 解決合併衝突後重新提交合併單。
 **分類：** 實作缺陷

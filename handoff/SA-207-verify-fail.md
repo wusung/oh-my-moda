@@ -1,8 +1,11 @@
-**失敗項目**：分支不存在
+**失敗項目**：合併衝突（merge conflict）
 
 **真實輸出**：
-找不到分支 **
+Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+Merge made by the 'ort' strategy.
+ oh-my-moda/crates/oh-my-moda-cli/src/main.rs | 85 ++++++++++++++++++++++++++++
+ 1 file changed, 85 insertions(+)
 
-**建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
+**建議修正點**：請解決合併衝突，正確合併或選擇其中一版後重新提交。
 
 **分類：** 實作缺陷

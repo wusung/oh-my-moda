@@ -1,8 +1,12 @@
-**失敗項目**：分支不存在
+**失敗項目**：合併衝突（merge conflict）
 
 **真實輸出**：
-找不到分支 SA-197-swe-ommd
+Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+Automatic merge failed; fix conflicts and then commit the result.
 
-**建議修正點**：請確認分支是否正確創建，或者任務是否已經被處理。
+**建議修正點**：請解決合併衝突，正確合併或選擇其中一版後重新提交。
 
 **分類：** 實作缺陷

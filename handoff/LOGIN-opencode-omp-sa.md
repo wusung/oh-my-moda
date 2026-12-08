@@ -1,0 +1,26 @@
+**Task ID:** LOGIN-opencode-omp（REQ 待 SA 編號；影響 REQ-064、REQ-079、REQ-101／SA-205、SA-064、SA-084、SA-090、SA-181）
+**From:** coordinator（轉達使用者需求，skill reference/roles.md 原 §4.3 第 4 點）
+**To:** sa（wD:p18）；完成後交 PM 登錄
+**Background:**
+- 使用者原話（2026-12-08）：「是登入哪個 系統？」→「登入則參考 opencode, omp 的交集，都列支援。」
+- 解讀：登入方式以 opencode 與 omp 兩者都支援的登入方式（交集）為範圍，交集內的每一種都要支援。「omp」推定為 oh-my-pi（pi coding agent 分支），請先查證；查不到或有歧義時回 Needs Clarification，由 coordinator 問使用者。
+- 這是對「對標 Claude Code」原則的例外：登入對象不是 Anthropic 帳號體系，而是與 ommd 的 provider 設計一致（使用者先前裁決 provider／model 採 opencode 作法，見 handoff/OMMD-PROVIDER-moda-lead.md）。請在 REQ 記錄理由，並經 PM 核准。
+- 現況事實（coordinator 2026-12-08 核對）：
+  - REQ-101（device code flow）、REQ-064（auth login／logout／status，選項照搬 `--claudeai`／`--console`）、REQ-079（setup-token，要求 Claude 訂閱）都沒有定義要登入哪個系統。
+  - main 上已合入的 SA-205 實作 `oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow.rs` 是模擬：印寫死的 `https://microsoft.com/devicelogin`／`ABCD-EFGH`，sleep 5 秒，印 `Authentication successful!`；沒有任何 HTTP 請求、不存憑證。已另請 PM 從 v0.2.0 排除並標 Redo（handoff/SA-205-exclude-pm.md）。
+
+
+**補充（使用者 2026-12-08）：** 使用者原話：「moda api key 的方式也是預設支援」。
+- moda API key（moda／LiteLLM 端點的 API key）是**預設**登入方式，一律支援，不受「opencode∩omp 交集」限制；未做任何登入時即以它運作（現行行為不得退化）。
+- REQ 需寫明：moda API key 的設定入口（登入命令可輸入／更新／清除 moda API key，也保留現行設定檔與環境變數方式）、優先順序（moda API key 與交集內其他登入方式並存時誰生效）、`auth status` 顯示目前生效的是哪一種。
+
+**Scope:** 寫一份新 REQ（或改寫 REQ-064 並註明取代 REQ-079／REQ-101 的部分），定義 ommd 的登入功能。
+
+**Steps:**
+1. 查證 opencode 與 omp 各自支援的登入方式：provider、流程（瀏覽器 OAuth、裝置碼、貼 API key、長效 token…）、命令與 UI 入口、憑證儲存位置與權限、登出、狀態查詢。每項附來源（官方文件、原始碼路徑或 `--help` 實際輸出）。
+2. 列對照表：opencode｜omp｜交集。交集內每一項都列為「支援」；交集外的列為「不在範圍」並註明來源。
+3. 寫 REQ：FR、NFR（憑證不得出現在日誌、錯誤訊息、環境傾印；檔案權限 600）、可測試的驗收條件（qa 要能用沙盒黑箱實測：真的完成登入、憑證生效、登出後失效）。註明 moda 平台（LiteLLM 端點，API key）如何納入。
+4. 標明與 REQ-064、REQ-079、REQ-101 的關係（取代／合併／作廢），以及 backlog 中 SA-064、SA-084（疑似重複）、SA-090、SA-181、SA-205 應如何處置，交 PM 裁決。
+5. 交 PM 登錄；Reply 區寫 REQ 路徑與對照表摘要。
+
+## Reply
