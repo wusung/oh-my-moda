@@ -38,3 +38,4 @@ f007bcd SA-061: Fix merge platform file with correct branch and worktree
 - When forking, creates new session ID with copied history from original session
 - Original session remains unchanged and可透過 --resume 再次進入
 - Warning message is displayed when `--fork-session` is used without --resum/--continue
+**大量刪除：** 實作 --fork-session 時移除舊的 session 管理程式碼，以簡化程式庫。
