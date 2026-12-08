@@ -473,8 +473,6 @@ impl Agent {
                 Some(joined)
             }
         };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
