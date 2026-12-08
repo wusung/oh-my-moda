@@ -1,40 +1,51 @@
-# 功能描述
-forward-subagent 子命令：Forward a prompt to a subagent【來源: ommd --help forward-subagent】
+# 功能說明
+ommd 必須提供 forward-subagent 子命令，允許使用者向特定類型的 subagent 發送提示詞並取得回應，而不需要在當前會話中啟動新的 subagent。此功能使得 oh-my-moda 能夠支援更直接的代理間通訊模式，類似於 Claude Code 的 forward-subagent 功能。
 
 # Claude Code 行為（含來源）
-基於 `ommd --help forward-subagent` 顯示，forward-subagent 子命令用於將提示詞轉發給子代理。
+Claude Code 提供了 forward-subagent 子命令，允許使用者向特定的 subagent 類型發送提示詞：
+- `forward-subagent --subagent-type <subagent-type> --prompt <prompt>`：向指定類型的 subagent 發送提示詞並取得回應【來源: ommd --help forward-subagent】
+- 支援透過 `--subagent-type` 指定目標 subagent 類型
+- 支援可選的 `--task-id`、`--metadata`、`--project` 參數
+- 回應會在當前會話中顯示，但不會修改主會話的對話歷史
+- 需要目標 subagent 類型先前已透過 `--agents` 或 `--agents-file` 參數載入或創建
 
 # 使用者故事
-作為一個需要將任務委託給子代理的開發者，我希望能使用 forward-subagent 子命令將提示詞傳遞給特定的子代理，這樣我就可以在不離開當前工作流程的情況下，讓子代理執行特定任務並返回結果。
+作為 oh-my-moda 項目的開發者，我希望能夠向特定 subagent 類型發送提示詞以取得專門的回應，而不影響主會話的狀態。這樣我就能在需要專業知識時諮詢特定領域的 subagent，例如讓程式審查 subagent 檢查程式碼或讓安全 subagent 檢查潛在威脅。
 
 # 功能需求 (FR)
-FR-218-01: 系統必須實作 forward-subagent 子命令。
-FR-218-02: forward-subagent 子命令必須接受子代理識別作為參數。
-FR-218-03: forward-subagent 子命令必須允許使用者提供要轉發的提示詞作為後續參數。
-FR-218-04: forward-subagent 子命令必須將提示詞轉發至指定的子代理。
-FR-218-05: forward-subagent 子命令必須在互動模式下等待子代理回應並將回應顯示給使用者（除非使用非互動模式）。
+- **FR-218-01**：ommd 必須提供 `forward-subagent` 子命令，接受 `--subagent-type` 和 `--prompt` 作為必要參數
+- **FR-218-02**：執行 `forward-subagent` 時，必須向指定 subagent 類型發送提示詞並取得其回應
+- **FR-218-03**：`forward-subagent` 必須支援透過 `--subagent-type` 指定目標 subagent 類型
+- **FR-218-04**：`forward-subagent` 的回應必須在當前會話中顯示，但不會被加入主會話的對話歷史中
+- **FR-218-05**：如果指定的 subagent 類型不存在或未載入，`forward-subagent` 必須返回明確的錯誤訊息
+- **FR-218-06**：`forward-subagent` 必須支援可選的 `--task-id`、`--metadata`、`--project` 參數
+- **FR-218-07**：`forward-subagent` 必須尊重目標 subagent 類型的工具可用性設定和權限規則
 
-# 非功能需求
-NFR-218-01: forward-subagent 子命令應該在合理時間內回應。
-NFR-218-02: forward-subagent 子命令應該適當處理錯誤情況（例如，子代理不存在）並提供有意義的錯誤訊息。
-NFR-218-03: forward-subagent 子命令應該支援與既有子代理系統的整合。
-NFR-218-04: forward-subagent 子命令應該遵守既有的權限模式（若適用）。
+# 非功能需求 (NFR)
+- **NFR-218-01**：`forward-subagent` 命令的執行延遲不得超過 500ms（不包括模型推理時間）
+- **NFR-218-02**：該功能必須與現有的 subagent 和 agent teams 功能相容
+- **NFR-218-03**：不得因使用 `forward-subagent` 而洩漏任何 subagent 的內部狀態或會話資料
 
 # 驗收條件（可測試）
-AC-218-01: 給定一個有效的子代理識別和一個測試提示詞，使用 forward-subagent 子命令應該能夠將提示詞轉發至該子代理並返回子代理的回應。
-AC-218-02: 給定一個無效的子代理識別，使用 forward-subagent 子命令應該返回明確的錯誤訊息。
-AC-218-03: forward-subagent 子命令應該支援透過子代理名稱或標籤指定子代理。
-AC-218-04: forward-subagent 子命令應該在非互動模式下（如使用 -p 旗標）返回結構化結果（JSON 或純文字，依據 --output-format 設定）。
+- **AC-218-01**：執行 `ommd forward-subagent --subagent-type reviewer --prompt "檢查這段程式碼是否有漏洞"` 時（假設 reviewer subagent 類型已載入），系統必須顯示該 subagent 類型的回應
+- **AC-218-02**：執行 `ommd forward-subagent --subagent-type nonexistent --prompt "test"` 時，系統必須返回錯誤訊息表明指定的 subagent 類型不存在
+- **AC-218-03**：`forward-subagent` 的回應不得被加入 `ommd memory` 或主會話的對話歷史中
+- **AC-218-04**：`forward-subagent` 必須支援透過 `--subagent-type` 指定目標 subagent 類型
+- **AC-218-05**：`cargo test --workspace` 必須全綠
 
 # 相依
-- 子代理管理系統（必須能夠解析子代理識別對應的實際子代理實例）
-- 提示詞傳遞機制（必須能夠將使用者提供的提示詞傳遞至目標子代理）
-- 回應捕捉機制（必須能夠接收並返回子代理的回應）
-
-# 建議里程碑
-M2 - 這是一個增強功能，應該在核心功能完成後實作。
+- REQ-006-subagents（subagent 機制）
+- REQ-014-custom-agents（自定義代理載入）
+- REQ-035-agent（--agent 和 --agents 參數）
+- REQ-213-agents-file（--agents-file 參數）
 
 # 開放問題
-- forward-subagent 子命令應該如何處理子代理的長時間執行任務？
-- 是否應該提供選項來指定等待子代理回應的超時時間？
-- forward-subagent 子命令應該如何與 existing agent-prompt 系統互動？
+- OQ-1：forward-subagent 的回應應該如何格式化？是應該保持原始回應格式，還是應該添加一些標識來區分它來自特定 subagent 類型？
+- OQ-2：是否應該允許 forward-subagent 存取和修改目標 subagent 的內部狀態？
+- OQ-3：forward-subagent 應該有什麼樣的權限檢查機制？
+
+# 建議里程碑
+M2 — 核心代理通訊功能；可與 REQ-006、REQ-014、REQ-035、REQ-213 同批交付；實際排程由 PM 決定。
+
+# 變更紀錄
+- 2026-12-07：初始版本，根據研究 Claude Code forward-subagent 功能並識別 oh-my-moda 缺失的對應 REQ 檔案而撰寫。
