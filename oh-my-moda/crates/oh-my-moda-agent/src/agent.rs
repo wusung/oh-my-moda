@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -70,6 +70,9 @@ fn get_ommd_default_tools(
         Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
         Arc::new(BashTool::new()),
+        // Plan mode tools
+        Arc::new(EnterPlanMode::new()),
+        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
         // File system tools
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
@@ -458,13 +461,7 @@ impl Agent {
             prompt_parts.push("4. Verify: Immediately validate changes with tests or checks.".to_string());
             prompt_parts.push("5. Report: Provide concise evidence of completion.".to_string());
 
-            // Reporting guidelines
-            prompt_parts.push("\nReporting guidelines:".to_string());
-            prompt_parts.push("- Provide concise, step-by-step results; avoid dumping full file contents.".to_string());
-            prompt_parts.push("- Before claiming completion, provide verifiable evidence of what was done and the outputs.".to_string());
-            prompt_parts.push("- Report failures honestly with actual error outputs; do not fabricate success.".to_string());
-
-            Some(prompt_parts.join("\n"))
+Some(prompt_parts.join("\n"))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -473,8 +470,6 @@ impl Agent {
                 Some(joined)
             }
         };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
