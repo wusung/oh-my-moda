@@ -7,7 +7,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
 **git log:**
 7166f87 SA-203: Remove incorrectly placed test files
 828c183 feat: implement plan mode for REQ-203 (SA-203)
