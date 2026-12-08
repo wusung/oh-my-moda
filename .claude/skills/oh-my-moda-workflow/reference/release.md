@@ -110,4 +110,11 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 只有 `scripts/push-remote.sh`：推 main 與 `v*`（含 rc）tag；不再建立 `deploy-*` tag（既有的保留）。批次分支由 `push-remote.sh --branch` 推：platform 批次每次合併／重建後推一次跑 CI（遠端舊分支不是本機祖先時先刪再推，不 force；lifecycle.md §3.4，2026-12-08），開 PR 時再由 pr-merge.sh 推（合併或撤下後刪除）；release／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。
 - **agent 一律不得 push、不得刪改 tag**（git-guard；pre-push hook 要求 `OMMD_PUSH_OK`，git-guard 擋 agent 設定）。
 - 推進器規則 1c 每輪 `push-preflight.sh` 檢查未推送範圍（憑證、>50MB）→ 問題寫 `PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，上報使用者。
-- GitHub Release 頁面未啟用（對外發布待使用者決定）。
+
+## GitHub Release 頁面規則
+- GitHub Release 頁面已啟用對外發布
+- 只有 `scripts/release.sh` 可建立 GitHub Release（透過 `gh release create`）
+- rc 版本使用 `--prerelease` 標記，正式版使用 `--latest` 標記
+- release notes 取自該版的 changelog 段落
+- 不得手動在 GitHub 上建立或編輯 release
+- agent 一律不得建立或修改 GitHub Release（git-guard 擋）
