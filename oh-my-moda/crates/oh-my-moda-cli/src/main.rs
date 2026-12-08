@@ -21,6 +21,8 @@ use dirs;
 use std::env;
 use tracing;
 use tracing_subscriber;
+use tracing_appender;
+use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -1474,37 +1476,29 @@ async fn async_main(args: Args) {
     // Determine if debug mode should be enabled
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
-    let mut layer = tracing_subscriber::fmt::layer();
-
-    // Handle debug file output
-    if let Some(file_path) = args.debug_file.clone() {
-        match std::fs::File::create(&file_path) {
-            Ok(_) => {
-                let path = std::path::Path::new(&file_path);
-                let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
-                let file_name = path.file_name().unwrap_or_else(|| std::ffi::OsStr::new("debug"));
-                let prefix = file_name.to_string_lossy();
-                let file_appender = tracing_appender::rolling::never(dir, prefix.as_ref());
-                layer = layer.with_writer(file_appender);
-            }
-            Err(e) => {
-                eprintln!("Warning: Failed to create debug log file at {}: {}", file_path, e);
-                // Keep the default writer (stdout)
-            }
-        }
-    }
+    // Set up tracing subscriber
+    let mut subscriber = tracing_subscriber::fmt();
 
     // Configure trace level
     if args.verbose {
-        layer = layer.with_max_level(tracing::Level::TRACE);
+        subscriber = subscriber.with_level(tracing::Level::TRACE);
     } else if debug_enabled {
-        layer = layer.with_max_level(tracing::Level::TRACE);
+        subscriber = subscriber.with_level(tracing::Level::TRACE);
     } else {
-        layer = layer.with_max_level(tracing::Level::INFO);
+        subscriber = subscriber.with_level(tracing::Level::INFO);
+    }
+
+    // Handle debug file output
+    if let Some(ref file_path) = args.debug_file {
+        let file_appender = tracing_appender::rolling::never(std::fs::File::create(file_path)
+            .unwrap_or_else(|_| {
+                eprintln!("Warning: Failed to create debug log file at {}", file_path);
+                std::io::stdout()
+            }));
+        subscriber = subscriber.with_writer(&file_appender);
     }
 
     // Initialize tracing
-    let subscriber = tracing_subscriber::registry().with(layer);
     subscriber.init();
 
     if args.verbose {
@@ -4060,27 +4054,6 @@ async fn async_main(args: Args) {
                 interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session).await;
             }
         }
-        Some(Commands::DebugStatus) => {
-            // Handle debug status command
-            let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
-            let debug_source = if args.debug.is_some() {
-                match args.debug.as_ref().unwrap() {
-                    Some(filter) => format!("--debug={}", filter),
-                    None => "--debug".to_string(),
-                }
-            } else if args.debug_file.is_some() {
-                format!("--debug-file {}", args.debug_file.as_ref().unwrap())
-            } else {
-                "none".to_string()
-            };
-            let debug_filter = args.debug.as_ref().unwrap().unwrap_or_else(|| String::new());
-            let debug_file = args.debug_file.as_ref().unwrap_or_else(|| &"none".to_string());
-
-            println!("Debug mode: {}", if debug_enabled { "enabled" } else { "disabled" });
-            println!("Debug source: {}", debug_source);
-            println!("Debug filter: {}", debug_filter);
-            println!("Debug file: {}", debug_file);
-        }
         Some(Commands::Instance(instance_cmd)) => {
             match instance_cmd {
                 InstanceCommands::List => {
@@ -4406,6 +4379,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 Err(e) => eprintln!("ommd: {}", e),
             }
         }
+    }
 }
 
 #[cfg(test)]
@@ -4464,7 +4438,5 @@ mod tests {
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
-}
-}
-}
 
+}
