@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.25s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.15s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
 9ce4d78a SA-200: 修正 handoff 檔案打字錯誤
 f52107bd SA-200: 更新合併單以解決 merge-guard 大量刪除說明

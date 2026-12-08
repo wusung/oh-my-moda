@@ -1,8 +1,8 @@
 # FIX-LOOP-TEST-FAILURES-001 Merge Platform
 
-**Task ID:** FIX-LOOP-TEST-FAILURES-001  
+**Task ID:** FIX-LOOP-TEST-FAILURES-001
 **Branch:** FIX-LOOP-TEST-FAILURES-001-swe-1341
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/FIX-LOOP-TEST-FAILURES-001-swe-1341  
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/FIX-LOOP-TEST-FAILURES-001-swe-1341/oh-my-moda
 
 ## Test Root Causes and Fixes
 
@@ -80,7 +80,6 @@ test ac154_02_pretyped_slash_command_runs_like_typed ... ok
 test ac154_01_pretyped_line_echoed_once_and_answered ... ok
 test ac154_03_block_structure_and_exactly_once ... ok
 test ac154_no_color_disables_ansi ... ok
-test ac154_05_print_mode_has_no_interactive_decorations ... ok
 test ac154_multi_line_pretype_in_order ... ok
 
 test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
