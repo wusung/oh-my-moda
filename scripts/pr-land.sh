@@ -15,12 +15,13 @@
 #      PENDING → WAIT；CI ERROR → ERROR；其他 → FAIL（同一 (n, head) 快取在 docs/coordination/.pr-land-cache/，不重跑 ci-result）。
 #   5. 核准：~/.local/state/oh-my-moda/pr-approved/<n>（pr-approve.sh 寫）第一行＝PR head；沒有或不符 → PR WAIT #n 未核准。
 #   6. 主 working tree 沒有和 PR 改動重疊的未提交檔（只看重疊：主 tree 長期有他人未提交改動，fast-forward 只在重疊時失敗）→ 否則 WAIT。
-# 合併（一般模式，同 pr-merge.sh 先推 main 的做法）：主 tree 在 main → push-remote.sh 推本機 main（OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main
+# 合併（一般模式，同 pr-merge.sh 先推 main 的做法）：主 tree 在 main → origin/main 不是本機 main 祖先（GitHub 上直接合併過）→ 以合併後的同步方式（見下）先同步 → push-remote.sh 推本機 main（OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main
 #   → git merge-tree --write-tree main <head> 有衝突 → FAIL（不合併）→ 合併前再讀一次 PR（OPEN、base main、head＝登記的 head）
 #   → gh pr merge <n> --merge --match-head-commit <head>（只用 merge commit，理由同 pr-merge.sh）。
 # 合併後（標記 docs/coordination/.pr-land-sync/<n>：merge commit、失敗次數、原因、head；在呼叫 gh pr merge 之前就寫，沒合併成功且 PR 仍 OPEN 才移除——
 #   e2e S11：合併成功後被中斷也找得到；--scan 另兜底列出 GitHub 已 MERGED、merge commit 不在本機 main 的 pr/ PR）：驗證 merge commit（≥2 親代、含 PR head）
-#   → 刪遠端 pr/ 分支（遠端 head 已含於 merge commit 時）→ 主 tree 只做 git merge --ff-only <merge commit>（不 reset、不建同步 commit）。
+#   → 刪遠端 pr/ 分支（遠端 head 已含於 merge commit 時）→ 本機 main 同步：是 merge commit 的祖先 → git merge --ff-only；分岔（本機有 GitHub 沒有的 commit，
+#   推進器規則 11 常態）→ merge-tree 無衝突就建同步 commit（第一親代本機 main、第二親代 merge commit）再 ff，有衝突才 SYNC-FAIL（不 reset、不遺失 commit）。
 #   之後的任何失敗 → PR SYNC-FAIL #n <原因>（與合併前的 FAIL 分開；通知 coordinator「已合入 GitHub，本機同步失敗」；推進器每 30 分鐘推 platform 重跑，連續 3 次上報）。
 # 冪等：PR 已合併 → 只做同步，回「（已合入）」。一般模式 flock（.pr-land.lock；推進器規則 11 在持有期間不自動 commit）。gh 呼叫一律 timeout 60。
 # 通知 coordinator（wD:p12，【回覆 coordinator】）：一般模式與 --scan 的 FAIL（同一 PR head 一次）、SYNC-FAIL（同一原因一次）；
@@ -104,21 +105,32 @@ syncfail() { # <原因>：已合入 GitHub、本機同步失敗
   log pr "pr-land SYNC-FAIL #$n（第 $k 次）${1:0:200}"; echo "PR SYNC-FAIL #$n $1"; exit 3; }
 if [ "$MODE" = run ]; then exec 9>"$COORD/.pr-land.lock"; flock -w 600 9 || wait_ "另一個 pr-land.sh 執行中"; fi
 
-sync_main() { # <merge commit>：主 tree 只 ff；失敗照實回報
-  local out c=0
-  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || syncfail "主 working tree 不在 main（$(git symbolic-ref -q --short HEAD || echo detached HEAD)），無法 ff 本機 main"
-  git merge-base --is-ancestor "$M" main && return 0
-  git merge-base --is-ancestor main "$M" \
-    || syncfail "本機 main 與 merge commit 分岔：本機有 GitHub 沒有的 commit（$(git log --format='%h %s' "$M..main" | head -3 | tr '\n' ';' | cut -c1-200)），不自動合併；請 coordinator 裁決處理後重跑"
-  while :; do
-    out=$(git merge -q --ff-only "$M" 2>&1) && return 0
-    grep -q 'index\.lock' <<<"$out" && [ $((c+=1)) -lt 3 ] && { sleep 2; continue; }
-    break
+SYNC_ERR=
+sync_to() { # <commit> <說明>：本機 main 帶到含 <commit>；本機 main 是祖先 → ff；分岔且 merge-tree 無衝突 → 建同步 commit（第一親代＝本機 main、
+  #   第二親代＝<commit>）再 ff（不 reset、不遺失本機 commit；e2e S11b／S27：推進器規則 11 讓本機 main 幾乎總是領先 GitHub）。成功 0；失敗 1＋SYNC_ERR
+  local T=$1 C t lm out _ c=0
+  for _ in 1 2 3 4 5; do
+    git merge-base --is-ancestor "$T" main && return 0
+    lm=$(git rev-parse main)
+    if git merge-base --is-ancestor "$lm" "$T"; then C=$T
+    elif t=$(git merge-tree --write-tree "$lm" "$T" 2>/dev/null); then
+      C=$(git commit-tree "$(head -1 <<<"$t")" -p "$lm" -p "$T" -m "Merge $2 into main（本機 main 同步，pr-land.sh）" 2>&1) \
+        || { SYNC_ERR="建立本機 main 同步 commit 失敗：$(tail -1 <<<"$C" | cut -c1-200)"; return 1; }
+    else SYNC_ERR="本機 main 與 ${T:0:12}（$2）衝突，無法自動同步：本機有 GitHub 沒有的 commit（$(git log --format='%h %s' "$T..$lm" | head -3 | tr '\n' ';' | cut -c1-200)）；請 coordinator 裁決處理後重跑"; return 1
+    fi
+    out=$(git merge -q --ff-only "$C" 2>&1) && return 0
+    if grep -q 'index\.lock' <<<"$out"; then [ $((c+=1)) -lt 3 ] && { sleep 2; continue; }; break; fi
+    grep -qE 'would be overwritten|untracked working tree files' <<<"$out" && break
+    sleep 1   # main 剛被推進（其他角色 commit）：重算
   done
-  if grep -q 'index\.lock' <<<"$out"; then syncfail "index.lock 存在（另一個 git 程序執行中或殘留）：$(grep -m1 'index\.lock' <<<"$out" | cut -c1-200)"
+  if grep -q 'index\.lock' <<<"$out"; then SYNC_ERR="index.lock 存在（另一個 git 程序執行中或殘留）：$(grep -m1 'index\.lock' <<<"$out" | cut -c1-200)"
   elif grep -qE 'would be overwritten|untracked working tree files' <<<"$out"; then
-    syncfail "主 working tree 未提交改動擋住 ff（$(grep -A3 -E 'would be overwritten|untracked working tree' <<<"$out" | sed -n 2,4p | tr -s ' \t\n' ' ' | cut -c1-200)）：請 triage 清理"
-  else syncfail "git merge --ff-only 失敗：$(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"; fi; }
+    SYNC_ERR="主 working tree 未提交改動擋住本機 main 同步（$(grep -A3 -E 'would be overwritten|untracked working tree' <<<"$out" | sed -n 2,4p | tr -s ' \t\n' ' ' | cut -c1-200)）：請 triage 清理"
+  else SYNC_ERR="git merge --ff-only 失敗：$(tail -2 <<<"$out" | tr '\n' ' ' | cut -c1-200)"; fi
+  return 1; }
+sync_main() { # 本機 main 同步到 merge commit $M；失敗 → SYNC-FAIL
+  [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || syncfail "主 working tree 不在 main（$(git symbolic-ref -q --short HEAD || echo detached HEAD)），無法同步本機 main"
+  sync_to "$M" "PR #$n merge ${M:0:7}" || syncfail "$SYNC_ERR"; }
 
 landed() { # [merge commit] [註記]：已確認 MERGED
   local rh
@@ -160,6 +172,10 @@ case "$st" in
 esac
 if [ "$MODE" = run ]; then   # 合併前：本機 main 推上 GitHub，與 origin/main、GitHub main 一致
   [ "$(git symbolic-ref -q HEAD)" = refs/heads/main ] || wait_ "主 working tree 不在 main，合併後無法 ff 本機 main：請 triage 處理"
+  timeout 120 git fetch -q origin main >/dev/null 2>&1 || true   # e2e S27：GitHub main 有本機沒有的 commit（例：使用者在 GitHub 按合併）→ 先同步再推
+  if git rev-parse -q --verify refs/remotes/origin/main >/dev/null && ! git merge-base --is-ancestor refs/remotes/origin/main main; then
+    sync_to refs/remotes/origin/main "origin/main $(git rev-parse --short refs/remotes/origin/main)" || wait_ "合併前同步 GitHub main 失敗：$SYNC_ERR"
+  fi
   r=$(bash "$ROOT/scripts/push-remote.sh" 2>&1 | tail -1)
   [[ $r == "PUSH OK"* || $r == "PUSH SKIP main 與"* ]] || wait_ "推本機 main 失敗（$(cut -c1-200 <<<"$r")）：合併前本機 main 須先推上 GitHub"
 fi
@@ -207,6 +223,7 @@ ov=$(comm -z -12 <(git status --porcelain=v1 -z -uall | while IFS= read -r -d ''
 [ -z "$ov" ] || wait_ "主 working tree 有和 PR 重疊的未提交改動（$ov），合併後無法 ff 本機 main：請 triage 清理後重跑"
 [ "$MODE" = check ] && { echo "PR READY #$n $HEAD_OID${REQU:+ REQUIRES-USER}"; exit 0; }
 
+[ -e "$(git rev-parse --git-path index.lock)" ] && wait_ "index.lock 存在（另一個 git 程序執行中或殘留），合併後無法同步本機 main：未合併，下一輪重試"   # e2e S06：不先在 GitHub 合併
 lm=$(git rev-parse main); gm=$(timeout 60 git ls-remote origin refs/heads/main 2>/dev/null | cut -f1)
 [ "$lm" = "$gm" ] && [ "$(git rev-parse refs/remotes/origin/main)" = "$lm" ] \
   || wait_ "本機 main ${lm:0:12} 與 origin/main $(git rev-parse --short=12 refs/remotes/origin/main)／GitHub main ${gm:0:12} 不同（推送後又有新 commit？），下一輪重試"

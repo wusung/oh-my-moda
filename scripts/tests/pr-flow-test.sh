@@ -6,7 +6,7 @@
 # 覆蓋：開 PR／重推更新／pr-open 拒絕（slug、moda、crates、說明檔範圍外／過大、gitleaks 命中／沒有 gitleaks）；核准（未登記、head 變動失效、登記後 READY、REQUIRES-USER）；
 #       CI（PENDING、ERROR、NEWFAIL＋快取＋通知一次、job skipped／不存在、run commit≠head）；head 在 CI 判定或合併當下變動；fork／batch-*／非 pr/／base≠main／
 #       CLOSED／不存在；mergeable；含空白路徑的重疊；本機 main 與 PR 衝突（合併前擋下）；合併（先推本機 main、merge commit、ff、刪遠端分支、保留他人暫存檔、清通知）；
-#       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、分岔）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
+#       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、衝突）；分岔自動同步 commit（S11b、S27）；合併前 index.lock → WAIT（S06）；pr-open 先推 main（S26）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
 #       推進器規則 10d 接線（節流、只推已核准、SYNC-FAIL 3 次上報）；e2e S11（合併後寫標記前被 kill → --scan 仍列 SYNC、MERGED 兜底）；SAFE：真 repo 與真 HOME 的相關狀態前後相同。
 # 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38）、jq、coreutils、flock、GNU grep -P
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -113,6 +113,7 @@ mkpr() { # <分支> <檔> <內容>：拋棄式 worktree 建 pr/ 分支並 commit
   mkdir -p "$(dirname "$w/$2")"; echo "$3" > "$w/$2"; git -C "$w" add -A; git -C "$w" commit -qm "$1: $2"; }
 fakepr() { jq -nc --argjson n "$1" "$2"' + {number:$n,url:"https://github.com/me/repo/pull/\($n)"}' > "$L/gh/pr-$1.json"; }
 prset() { jq -c "$2" "$L/gh/pr-$1.json" > "$L/t" && mv "$L/t" "$L/gh/pr-$1.json"; }
+lcommit() { echo "# $2" > "$R/$1"; g add -- "$1"; g commit -qm "handoff: $2（pump 規則 11）" -- "$1"; }   # <檔> <內容>：模擬規則 11 自動提交
 BODY=$W/body.md; echo "改 scripts/foo.sh" > "$BODY"
 OKCI="CI NOREGRESS run=99 base=98 known=3"
 
@@ -290,7 +291,7 @@ rm -f "$R/docs/coordination/.pr-land-sync/8"; g fetch -q origin; g merge -q --ff
 echo "== 16 SYNC-FAIL：使用者在 GitHub 合併，主 tree 未追蹤檔擋住 ff；寫標記失敗"
 mkpr pr/user scripts/user.sh u1; open_ pr/user "user" "$BODY"
 gh pr merge 9 --merge >/dev/null 2>&1; M9=$(omain); echo local > "$R/scripts/user.sh"
-land 9; ok "PR SYNC-FAIL #9 主 tree 未提交改動擋住 ff" last '^PR SYNC-FAIL #9 主 working tree 未提交改動擋住 ff'
+land 9; ok "PR SYNC-FAIL #9 主 tree 未提交改動擋住 ff" last '^PR SYNC-FAIL #9 主 working tree 未提交改動擋住本機 main 同步'
 land --scan; ok "--scan 列出 SYNC-FAIL #9" has "PR SYNC-FAIL #9 count=1"
 rm -f "$R/scripts/user.sh"; land 9; ok "清理後重跑 → PR MERGED #9（已合入）" last "^PR MERGED #9 $M9（已合入）$"
 mkpr pr/mark scripts/mark.sh m1; open_ pr/mark "mark" "$BODY"; gh pr merge 10 --merge >/dev/null 2>&1
@@ -309,12 +310,12 @@ NG=$T/nogh; mkdir -p "$NG"; for x in /usr/bin/* /bin/*; do b=${x##*/}; [ "$b" = 
 OUT=$(PATH=$NG bash "$R/scripts/pr-land.sh" --scan 2>&1)
 ok "沒有 gh → PRLAND SCAN FAIL" last '^PRLAND SCAN FAIL 沒有 gh'
 
-echo "== 18 SYNC-FAIL：本機 main 分岔（本機有 GitHub 沒有的 commit）"
-mkpr pr/div scripts/div.sh d1; open_ pr/div "div" "$BODY"; gh pr merge 11 --merge >/dev/null 2>&1
-echo "# d" > "$R/handoff/D.md"; g add handoff/D.md; g commit -qm "handoff: 自動提交" -- handoff/D.md; Ld=$(g rev-parse main)
-land 11; ok "PR SYNC-FAIL #11 分岔（不自動合併）" last '^PR SYNC-FAIL #11 本機 main 與 merge commit 分岔'
-ok "本機 main 沒被改寫或合併" [ "$(g rev-parse main)" = "$Ld" ]
-g reset -q --hard origin/main   # 測試收尾（沙盒）：丟掉分岔的本機 commit，後續案例從 GitHub main 開分支
+echo "== 18 本機 main 分岔（本機有 GitHub 沒有的 commit，規則 11 常態）、無衝突 → 同步 commit 後 ff"
+mkpr pr/div scripts/div.sh d1; open_ pr/div "div" "$BODY"; gh pr merge 11 --merge >/dev/null 2>&1; M11=$(omain)
+lcommit handoff/D.md d; Ld=$(g rev-parse main)
+land 11; ok "PR MERGED #11（已合入）" last "^PR MERGED #11 $M11（已合入）$"
+ok "同步 commit：第一親代＝原本機 main、第二親代＝merge commit" bash -c '[ "$(git -C "$1" rev-parse main^1)" = "$2" ] && [ "$(git -C "$1" rev-parse main^2)" = "$3" ]' _ "$R" "$Ld" "$M11"
+ok "本機 commit 不遺失、主 tree 有 PR 的檔" bash -c '[ -f "$1/handoff/D.md" ] && [ "$(cat "$1/scripts/div.sh")" = d1 ]' _ "$R"
 
 echo "== 19 推進器規則 10d：pr_land_actions、pr_land_pump（節流、只推已核准）"
 ACT=$(cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %s %s %s\n" "$1" "$2" "$3" "$4"; }; pr_land_actions wD:pZ wD:p12' <<<"PR READY #4 $HR REQUIRES-USER
@@ -357,6 +358,44 @@ mkpr pr/kill2 scripts/kill2.sh k2; open_ pr/kill2 "kill2" "$BODY"; HX2=$(g rev-p
 mkdir -p "$R/docs/coordination/.pr-land-sync"; printf '\n0\n合併中\nhead %s\n' "$HX2" > "$R/docs/coordination/.pr-land-sync/15"   # 模擬：寫標記後、gh pr merge 前被 kill
 land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR READY #15" <<<"$1"' _ "$OUT"
 land 15; ok "重跑 → 正常合併、殘留標記清除" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #15\  ]] && [ ! -e "$2" ]' _ "$OUT" "$R/docs/coordination/.pr-land-sync/15"
+
+echo "== 19c e2e S11b：合併成功後被 kill、重跑前規則 11 又 commit → 重跑以同步 commit 完成（不永久 SYNC-FAIL）"
+mkpr pr/kill3 docs/k3.md k3; open_ pr/kill3 "kill3" "$BODY"; HK3=$(g rev-parse pr/kill3); cires "$HK3" 0 "$OKCI"; approve 16 "ok" >/dev/null
+touch "$L/kill-after-merge"; land 16; M16=$(omain)
+lcommit handoff/K-lead.md k; Lk=$(g rev-parse main)
+land 16; ok "S11b 重跑 → PR MERGED #16（已合入）" last "^PR MERGED #16 $M16（已合入）$"
+ok "S11b 本機 main＝同步 commit（親代：本機 main、merge commit），K-lead 保留" bash -c '[ "$(git -C "$1" rev-parse main^1)" = "$2" ] && [ "$(git -C "$1" rev-parse main^2)" = "$3" ] && [ -f "$1/handoff/K-lead.md" ]' _ "$R" "$Lk" "$M16"
+land 16; ok "S11b 再跑：冪等（本機 main 不變）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #16 ]] && [ "$(git -C "$2" rev-parse main^1)" = "$3" ]' _ "$OUT" "$R" "$Lk"
+
+echo "== 19d e2e S27：使用者在 GitHub 合併 #17 時本機有交接單 commit → #18 合併前先同步 GitHub main 再推；#17 重跑只確認"
+mkpr pr/btn docs/btn.md b; open_ pr/btn "btn" "$BODY"; mkpr pr/next docs/next.md nx; open_ pr/next "next" "$BODY"
+HN=$(g rev-parse pr/next); cires "$HN" 0 "$OKCI"; approve 18 "ok" >/dev/null
+gh pr merge 17 --merge >/dev/null 2>&1; M17=$(omain); lcommit handoff/H-lead.md h; Lh=$(g rev-parse main)
+land 18; M18=$(omain)
+ok "S27 #18 → PR MERGED（沒有卡在推 main）" last "^PR MERGED #18 $M18$"
+ok "S27 本機 main＝GitHub main，含 H-lead commit、#17 與 #18 的 merge commit" bash -c '[ "$(git -C "$1" rev-parse main)" = "$5" ] && for c in "$2" "$3" "$4"; do git -C "$1" merge-base --is-ancestor "$c" main || exit 1; done' _ "$R" "$Lh" "$M17" "$M18" "$M18"
+ok "S27 合併前同步 commit：第一親代＝本機 main（H-lead）、第二親代＝GitHub 的 #17 merge commit" bash -c 'p=$(git -C "$1" rev-parse "$4^1"); [ "$(git -C "$1" rev-parse "$p^1")" = "$2" ] && [ "$(git -C "$1" rev-parse "$p^2")" = "$3" ]' _ "$R" "$Lh" "$M17" "$M18"
+land 17; ok "S27 #17 重跑 → PR MERGED #17（已合入）、本機 main 不變" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #17 $2（已合入）" ]] && [ "$(git -C "$3" rev-parse main)" = "$4" ]' _ "$OUT" "$M17" "$R" "$M18"
+land --scan; ok "S27 --scan 不再列 #17、#18" bash -c '! grep -qE "#1[78]( |$)" <<<"$1"' _ "$OUT"
+
+echo "== 19e e2e S06：合併前 index.lock 已存在 → WAIT、不先在 GitHub 合併、不刪他人 lock"
+mkpr pr/lk docs/lk.md l; open_ pr/lk "lk" "$BODY"; HL=$(g rev-parse pr/lk); cires "$HL" 0 "$OKCI"; approve 19 "ok" >/dev/null
+: > "$R/.git/index.lock"; land 19
+ok "S06 → PR WAIT #19 index.lock 存在（exit 2）" bash -c '[ "$2" = 2 ] && [[ $(tail -1 <<<"$1") == "PR WAIT #19 index.lock 存在"* ]]' _ "$OUT" "$RC"
+ok "S06 沒有呼叫 gh pr merge 19、lock 未被刪" bash -c '[ "$1" = 0 ] && [ -e "$2/.git/index.lock" ]' _ "$(merges 19)" "$R"
+rm -f "$R/.git/index.lock"; land 19; ok "S06 lock 消失後 → PR MERGED #19" last "^PR MERGED #19 $(omain)$"
+
+echo "== 19f 本機 main 與 merge commit 真正衝突 → SYNC-FAIL（不 reset、不建同步 commit）"
+mkpr pr/cf docs/cf.md pr-side; open_ pr/cf "cf" "$BODY"; gh pr merge 20 --merge >/dev/null 2>&1
+mkdir -p "$R/docs"; echo main-side > "$R/docs/cf.md"; g add docs/cf.md; g commit -qm "main 改 cf" -- docs/cf.md; Lc=$(g rev-parse main)
+land 20; ok "PR SYNC-FAIL #20 衝突（exit 3）" bash -c '[ "$2" = 3 ] && [[ $(tail -1 <<<"$1") =~ ^PR\ SYNC-FAIL\ #20\ 本機\ main\ 與\ .*衝突 ]]' _ "$OUT" "$RC"
+ok "衝突時本機 main 不變" [ "$(g rev-parse main)" = "$Lc" ]
+g reset -q --hard origin/main; rm -f "$R/docs/coordination/.pr-land-sync/20"   # 測試收尾（沙盒）：丟掉衝突的本機 commit，後續案例從 GitHub main 開始
+
+echo "== 19g e2e S26：本機 main 領先 → pr-open 先推 main，交接單 commit 不進 PR diff"
+lcommit handoff/G-lead.md g; mkpr pr/after docs/after.md a; open_ pr/after "after" "$BODY"
+ok "S26 pr-open 後 GitHub main＝本機 main" [ "$(omain)" = "$(g rev-parse main)" ]
+ok "S26 PR 不因 handoff/ 被標 REQUIRES-USER" bash -c '[[ $(tail -1 <<<"$1") == "PR OPEN #21 "* ]] && ! grep -q REQUIRES-USER <<<"$1"' _ "$OUT"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]
