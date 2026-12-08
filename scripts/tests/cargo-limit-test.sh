@@ -52,8 +52,16 @@ FAKE_ENVOUT=$T/envout run build >/dev/null
 eq "UDS 與 idle timeout 預設" "$(cat "$T/envout")" "UDS=/run/user/$(id -u)/sccache.sock|IDLE=1800"
 XDG_RUNTIME_DIR=/x/run FAKE_ENVOUT=$T/envout run build >/dev/null
 eq "UDS 依 XDG_RUNTIME_DIR" "$(cut -d'|' -f1 "$T/envout")" "UDS=/x/run/sccache.sock"
+# 期望集合：固定必要變數＋呼叫端有 TMPDIR 時才帶 TMPDIR（PWD 由 /bin/sh 自設）
+want="HOME PATH PWD SCCACHE_CACHE_SIZE SCCACHE_DIR SCCACHE_IDLE_TIMEOUT SCCACHE_SERVER_UDS ${TMPDIR:+TMPDIR }"
+want=$(tr ' ' '\n' <<<"$want" | grep . | sort | tr '\n' ' ')
 rm -f "$HOME/scc-start.env"; SECRET_LEAK=1 ANTHROPIC_BASE_URL=x run build >/dev/null
-eq "伺服器以乾淨環境啟動（只帶必要變數）" "$(tr '\n' ' ' < "$HOME/scc-start.env" 2>/dev/null)" "HOME PATH PWD SCCACHE_CACHE_SIZE SCCACHE_DIR SCCACHE_IDLE_TIMEOUT SCCACHE_SERVER_UDS "
+eq "伺服器以乾淨環境啟動（只帶必要變數${TMPDIR:+，含 TMPDIR}）" "$(tr '\n' ' ' < "$HOME/scc-start.env" 2>/dev/null)" "$want"
+# 憑證類變數（假值）不得傳進常駐伺服器
+rm -f "$HOME/scc-start.env"
+ANTHROPIC_API_KEY=fake-a GH_TOKEN=fake-g GITHUB_TOKEN=fake-h OMMD_API_KEY=fake-o AWS_SECRET_ACCESS_KEY=fake-w run build >/dev/null
+eq "伺服器環境不含 ANTHROPIC_API_KEY／GH_TOKEN 等憑證" "$(grep -cE '^(ANTHROPIC_API_KEY|GH_TOKEN|GITHUB_TOKEN|OMMD_API_KEY|AWS_SECRET_ACCESS_KEY)$' "$HOME/scc-start.env" 2>/dev/null)" 0
+eq "伺服器環境與期望集合相同（帶憑證時）" "$(tr '\n' ' ' < "$HOME/scc-start.env" 2>/dev/null)" "$want"
 eq "OMMD_NO_SCCACHE=1 不設（出版／部署建置）" "$(OMMD_NO_SCCACHE=1 run build | cut -d'|' -f1-3)" "WRAP=<unset>|DIR=<unset>|SIZE=<unset>"
 for d in batch-20991231-0000 release-v9.9.9 hotfix-v9.9.8; do
   mkdir -p "$T/oh-my-moda-wt/$d/oh-my-moda"
