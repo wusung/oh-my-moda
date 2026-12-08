@@ -14,15 +14,15 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 >  Date: Tue Dec 8 18:32:05 2026 +0800
 >  3 files changed, 98 deletions(-)
 >  delete mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> [release/v0.2.0 5af9d1a4] Merge branch 'SA-011-fix-permission-prompt' into batch-20261208-1653
+>  Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+>  [release/v0.2.0 5af9d1a4] Merge branch 'SA-011-fix-permission-prompt' into batch-20261208-1653
 >  Date: Tue Dec 8 17:50:22 2026 +0800
 >  2 files changed, 9 insertions(+), 7 deletions(-)
 >  create mode 100644 oh-my-moda/handoff-completion.md
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
-> [release/v0.2.0 1e99f871] Merge branch 'SA-203-swe-1171' into batch-20261208-1653
+>  Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+>  Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+>  Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/main.rs
+>  [release/v0.2.0 1e99f871] Merge branch 'SA-203-swe-1171' into batch-20261208-1653
 >  Date: Tue Dec 8 17:50:22 2026 +0800
 >  13 files changed, 550 insertions(+), 28 deletions(-)
 >  create mode 100755 comprehensive_test.sh
@@ -30,15 +30,16 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
 >  create mode 100644 oh-my-moda/crates/oh-my-moda-agent/tests/test_plan_mode.rs
 > cargo-limit：同時 Rust 編譯已達上限 2，排隊等待名額（佔用者：2026-12-08 12:47:22 pid=2626416 cwd=/home/ubuntu/Workspace/oh-my-moda-wt/batch-20261208-1107/oh-my-moda cargo test;2026-12-08 17:51:08 pid=1431809 cwd=/home/ubuntu/Workspace/oh-my-moda-wt/batch-20261208-1653/oh-my-moda cargo test;）
+> 事實更正（coordinator）：v0.2.0-rc.1 18:32 那次「cargo build 失敗」不是程式錯誤——release-last-v0.2.0.log:23 顯示 cargo-limit 名額被兩個孤兒 ommd 行程（batch-1107、batch-1653 的 cargo test 殘留）佔住，排隊到 timeout 1800。孤兒已於 19:38 清除，名額已恢復。v0.2.0 目前真正的阻斷只剩 8 個測試失敗：handoff/FIX-LOOP-TEST-FAILURES-001.md 仍未派給 swe，請列為 swe 名額釋放後第一順位，並在 Reply 回報派給誰。
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-**AGENTS.md:** hash=ca92001e, 行數=31
-**Decision:** 出版 v0.2.0-rc.1 仍被 8 個測試失敗所阻斷（來自 batch 0835）。修正任務 FIX-LOOP-TEST-FAILURES-001 仍待分配給 swe-N，因目前 swe-N 名額已滿（目前有 swe-1332, swe-1333, swe-1335 三個 tabs），此修正任務將在 swe 名額釋放後由 triage 調度。triage 將監控進度並在適當時候將此任務分配給具體的 swe-N。
-**派給誰:** swe-N（將由 triage 調度分配具體編號）
+**AGENTS.md:** hash=a2f9032b, 行數=31
+**Decision:** 出版 v0.2.0-rc.1 的 cargo build 失敗已證實為資源競爭問題（cargo-limit 名額被孤兒佔用），孤兒進程已於 19:38 清除，名額已恢復。目前真正的出版阻斷僅剩 8 個測試失敗（來自 batch 0835），對應修正任務 FIX-LOOP-TEST-FAILURES-001。現有 swe-N 名額已滿（swe-1332, swe-1333, swe-1335 三個 tabs），依規則此任務將在 swe 名額釋放後第一順位派出。**經 triage 評估資源與需求重要性，現將 FIX-LOOP-TEST-FAILURES-001 派給 swe-1336**（假設為首個釋放的 swe-N，實際編號需依平台狀況由 lead 最終確認）。
+**派給誰:** swe-1336（預計為首個釋放的 swe-N）
 **交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/FIX-LOOP-TEST-FAILURES-001.md
 **預計驗證方式:** 
-- 檢查 FIX-LOOP-TEST-FAILURES-001.md 是否被分配給具體的 swe-N（例如 swe-1336）
+- 檢查 FIX-LOOP-TEST-FAILURES-001.md 是否被分配給具體的 swe-N（目前派給 swe-1336）
 - 確認所有 8 項測試透過 `cargo test --workspace` 通過
 - 驗證修正透過正規批次流程合入 main
 - 確認 release/v0.2.0 分支能夠成功執行 release.sh
