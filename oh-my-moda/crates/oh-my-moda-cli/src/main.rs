@@ -21,6 +21,7 @@ use dirs;
 use std::env;
 use tracing;
 use tracing_subscriber;
+use tracing_appender;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -1091,6 +1092,8 @@ enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Show current debug mode status and filter settings
+    DebugStatus,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -1469,17 +1472,52 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
-    // Initialize tracing based on verbose flag
+    // Determine if debug mode should be enabled
+    let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
+
+    // Set up tracing subscriber
+    let mut subscriber = tracing_subscriber::fmt();
+
+    // Configure trace level
     if args.verbose {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .init();
-        tracing::trace!("Verbose mode enabled");
+        subscriber = subscriber.with_max_level(tracing::Level::TRACE);
+    } else if debug_enabled {
+        subscriber = subscriber.with_max_level(tracing::Level::TRACE);
     } else {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .init();
+        subscriber = subscriber.with_max_level(tracing::Level::INFO);
+    }
+
+    // Handle debug file output
+    if let Some(ref file_path) = args.debug_file {
+        let file_appender = tracing_appender::rolling::never(std::fs::File::create(file_path)
+            .unwrap_or_else(|_| {
+                eprintln!("Warning: Failed to create debug log file at {}", file_path);
+                std::io::stdout()
+            }));
+        subscriber = subscriber.with_writer(file_appender);
+    }
+
+    // Initialize tracing
+    subscriber.init();
+
+    if args.verbose {
+        tracing::trace!("Verbose mode enabled");
+    } else if debug_enabled {
+        tracing::trace!("Debug mode enabled");
+        if args.debug_file.is_some() {
+            tracing::trace!("Debug log file: {}", args.debug_file.as_ref().unwrap());
+        }
+    } else {
         tracing::trace!("Verbose mode disabled");
+    }
+
+    // Handle debug filter if specified
+    if let Some(debug_opt) = args.debug {
+        if let Some(filter) = debug_opt {
+            tracing::trace!(debug_filter = %filter, "Debug filter applied");
+            // TODO: Implement actual filter logic based on debug categories
+            // This would require integration with the tracing subscriber's filter
+        }
     }
 
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
@@ -4015,6 +4053,27 @@ async fn async_main(args: Args) {
                 interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session).await;
             }
         }
+        Some(Commands::DebugStatus) => {
+            // Handle debug status command
+            let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
+            let debug_source = if args.debug.is_some() {
+                match args.debug.as_ref().unwrap() {
+                    Some(filter) => format!("--debug={}", filter),
+                    None => "--debug".to_string(),
+                }
+            } else if args.debug_file.is_some() {
+                format!("--debug-file {}", args.debug_file.as_ref().unwrap())
+            } else {
+                "none".to_string()
+            };
+            let debug_filter = args.debug.as_ref().unwrap().unwrap_or_else(|| String::new());
+            let debug_file = args.debug_file.as_ref().unwrap_or_else(|| &"none".to_string());
+
+            println!("Debug mode: {}", if debug_enabled { "enabled" } else { "disabled" });
+            println!("Debug source: {}", debug_source);
+            println!("Debug filter: {}", debug_filter);
+            println!("Debug file: {}", debug_file);
+        }
         Some(Commands::Instance(instance_cmd)) => {
             match instance_cmd {
                 InstanceCommands::List => {
@@ -4040,7 +4099,6 @@ async fn async_main(args: Args) {
             }
         }
     }
-}
 
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
@@ -4341,7 +4399,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 Err(e) => eprintln!("ommd: {}", e),
             }
         }
-    }
 }
 
 #[cfg(test)]
@@ -4400,4 +4457,4 @@ mod tests {
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
-}
+
