@@ -1,10 +1,9 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
-use std::collections::HashMap;
 use std::any::Any;
 use std::sync::Arc;
-use crate::subagent::{SubagentManager, IsolationMode};
+use crate::subagent::SubagentManager;
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
@@ -18,10 +17,6 @@ impl SendMessageTool {
     /// Create a new SendMessageTool.
     pub fn new(subagent_manager: Arc<SubagentManager>) -> Self {
         Self { subagent_manager }
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 }
 

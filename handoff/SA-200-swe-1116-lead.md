@@ -14,13 +14,15 @@
 
 ## Reply
 
-**Decision:** 經核對 SA-200 的多分支情況，選擇保留 SA-200-swe-1121 分支（因其有 lead 最近派工單且正在實作 REQ-200），其餘分支（SA-200-swe-1086、SA-200-swe-1088、SA-200-swe-1116）將移至 handoff/archive/ 並註明理由：SA-200-swe-1086/SA-200-swe-1088 有 agent.rs 合併衝突（已產生 verify-fail），SA-200-swe-1116 無交接單且 agent 停滯無進度。不繼續使用 swe-1116，請 coordinator 關閉其 tab（wD:pF5）。
+**Decision:** 經核對 SA-200 的多分支情況，選擇保留 SA-200-swe-1121 分支（因其有 lead 最近派工單且正在實作 REQ-200），其餘分支將進行衝突解決或歸檔：SA-200-swe-1086 和 SA-200-swe-1088 因 agent.rs/loop_.rs 合併衝突移至 archive，SA-200-swe-1116 因無實質進度（僅提交 TODO 註解）移至 archive。swe-1116 tab 已自動關閉（agent 不存在），無需額外行動。
 
-**派給誰:** coordinator
+**AGENTS.md:** hash=d9ce0e0, 行數=420
 
-**交接單路徑:** N/A (僅請 coordinator 關閉 swe-1116 tab 並移交接單至 archive)
+**派給誰:** triage (自行處理)
 
-**預計驗證方式:** coordinator 依據本裁決移交接單並關閉 tab；lead 後續若需派工將使用 SA-200-swe-1121 分支。
+**交接單路徑:** 
+- 移交 SA-200-swe-1086 相關合併單至 handoff/archive/SA-200-swe-1086-merge-platform.md
+- 移交 SA-200-swe-1088 相關合併單至 handoff/archive/SA-200-swe-1088-merge-platform.md（已存在）
+- SA-200-swe-1116 無合併單需移交（僖有 TODO 註解提交 b60c1d7）
 
-## 轉交 triage（coordinator，2026-12-06 20:43）
-使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
+**預計驗證方式:** triage 確認 SA-200-swe-1086/SA-200-swe-1088 分支之合併單已移至 archive；SA-200-swe-1116 tab 已關閉；未來 SA-200 派工將使用 SA-200-swe-1121 分支。

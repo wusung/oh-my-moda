@@ -94,7 +94,7 @@ body { margin: 0; padding: 28px clamp(16px, 4vw, 48px) 48px; color: var(--ink); 
 .list { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .list th { position: sticky; top: 0; background: var(--paper); font: 500 12.5px/1 var(--cond); color: var(--ink-2); text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--rule); }
 .list td { padding: 7px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; overflow-wrap: anywhere; }
-.list td.id { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
+.list td.id, .list td.idv { font: 600 13.5px/1.3 var(--cond); white-space: nowrap; }
 .list td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list .empty { color: var(--ink-2); padding: 12px 10px; }
 .bars .k, .bars .t, .bars .v { cursor: pointer; }
@@ -151,6 +151,9 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 /* 需求明細（點任務 ID）*/
 td.id, td.task { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 td.id:hover, td.task:hover { text-decoration-style: solid; }
+.ver { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ver:hover, .ver:focus-visible { text-decoration-style: solid; }
+dialog.req .cl + .cl { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 4px; }
 dialog.req { width: min(920px, 94vw); max-height: 88vh; border: 1px solid var(--rule); border-top: 4px solid var(--track); background: var(--paper); color: var(--ink); padding: 0; }
 dialog.req::backdrop { background: rgb(0 0 0 / .45); }
 dialog.req header { display: flex; gap: 12px; align-items: baseline; padding: 14px 18px 8px; border-bottom: 1px solid var(--rule); }
@@ -190,6 +193,12 @@ dialog.req .md table.md th { background: color-mix(in srgb, var(--ink) 5%, trans
 <p class="hint" id="hint">點任一站（或下方 Backlog 長條）看該站的清單。</p>
 <section class="detail" id="detail" hidden aria-live="polite"></section>
 
+<section class="map" aria-labelledby="ver-h">
+  <h3 id="ver-h">版號</h3>
+  <p class="lede">多個版號可同時進行：版號第一次切 rc（建 release 分支）就功能凍結——不論那次 build／test 成不成功——新功能進下一個版號（升 MINOR）；舊版號的修正會一路帶到新版號。正式版由最舊的版號依序打。用戶手上的正式版出 hotfix（升 PATCH）。被計畫排除的任務在 PM 移除前不進任何版號。</p>
+  <div class="wrapx" id="vers"></div>
+</section>
+
 <div class="deck">
   <section aria-labelledby="todo-h">
     <h3 id="todo-h">要處理的事</h3>
@@ -205,7 +214,7 @@ dialog.req .md table.md th { background: color-mix(in srgb, var(--ink) 5%, trans
 
 <section class="map" aria-labelledby="map-h">
   <h3 id="map-h">完整流程</h3>
-  <p class="lede">每個角色、每條退回路徑。dev-N 交出合併單就關 tab，不等結果；合併後測試沒過由推進器自動開新 dev-N 沿用原分支修。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 AGENTS.md Git Worktree §4、§6 與 §4.2 C。</p>
+  <p class="lede">每個角色、每條退回路徑。dev-N 交出合併單就關 tab，不等結果；合併後測試沒過由推進器自動開新 dev-N 沿用原分支修。實線是工作流向，虛線是 watchdog 推進器自動觸發；依 skill reference/lifecycle.md、release.md（原 Git Worktree §4、§6 與 §4.2 C）。</p>
   <div class="mapbox" id="flow">載入中…</div>
 </section>
 
@@ -243,7 +252,21 @@ document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('cl
 setTheme(localStorage.getItem('ommd-dash-theme') || 'system');
 mq.addEventListener('change', () => { if (!document.documentElement.dataset.theme && LAST) drawFlow(LAST.D, LAST.pipe, true); });
 
+/* ---------- 版號 → changelog ---------- */
+const isVer = (s) => /^v\d+\.\d+\.\d+(-rc\.\d+)?$/.test((s || '').trim());
+function verify(node, stop) {   // 讓顯示版號的元素可點、可用鍵盤開 changelog
+  const v = node.textContent.trim(); if (!isVer(v)) return node;
+  node.classList.add('ver'); node.dataset.v = v; node.tabIndex = 0; node.setAttribute('role', 'button'); node.title = '看 ' + v + ' 的 changelog';
+  const go = (e) => { if (stop) e.stopPropagation(); openChangelog(v); };
+  node.addEventListener('click', go);
+  node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(e); } });
+  return node;
+}
+
 /* ---------- 軌道各站 ---------- */
+function bumpMinor(v) { const m = /^v?(\d+)\.(\d+)\.\d+/.exec(v || ''); return m ? 'v' + m[1] + '.' + (+m[2] + 1) + '.0' : '下一版'; }
+// 候選版站的版號：待正式（已出 rc）或候選中（凍結、rc.1 尚未成功）中最舊的一條（versions 為新→舊）（審查 M6）
+function curLine(V) { return V.filter((v) => /^(待正式|候選中)/.test(v.state || '')).pop(); }
 function stations(D, pipe) {
   const bl = Object.fromEntries(D.backlog.map((r) => [r.status, r.count]));
   const swe = D.roles.filter((r) => /^swe-/.test(r.role));
@@ -251,6 +274,7 @@ function stations(D, pipe) {
   const mPend = D.merges.filter((m) => m.state === 'pending'), mFail = D.merges.filter((m) => m.state === 'fail');
   const batch = pipe['進行中批次']?.value || '無', ahead = +(pipe['待出版 commit']?.value || 0);
   const ig = pipe['最近出版']?.value || '?', dep = pipe['已部署版本']?.value || '?';
+  const V = D.versions || [], cur = curLine(V), fin = V.find((v) => v.state === '正式版'), nxt = V.find((v) => v.state.startsWith('開發中'));
   return [
     { name: 'Backlog', n: bl.Pending ?? 0, note: 'Pending 待派工', lamp: 'idle', trains: [] },
     { name: '開發', n: dev.length, note: swe.length + ' 個 swe tab', lamp: dev.length ? 'go' : 'idle',
@@ -259,10 +283,17 @@ function stations(D, pipe) {
       lamp: mFail.length ? 'caution' : mPend.length ? 'go' : 'idle',
       trains: [...mFail.filter((m) => !dev.some((r) => r.task === m.task)).map((m) => ({ id: m.task, c: 'stop' })), ...mPend.map((m) => ({ id: m.task, c: '' }))] },   // 已在開發站修正中的不重複列
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
-    { name: 'develop', n: ahead, note: '未出版的程式碼 commit', lamp: ahead ? 'caution' : 'go', trains: [] },
-    { name: '整合', n: ig, note: ig === 'FAIL' ? '合回 main 失敗' : '合回 main', lamp: ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution', trains: [] },
-    { name: '部署', n: dep, note: (pipe['已部署版本']?.detail || '').slice(5, 16), lamp: 'go', trains: [] },
+    // main＝下一個 roadmap 版本（開放線）：合入 main 的任務都進這一版；它第一次切 rc 就凍結，開放線改為下一個 MINOR（使用者 2026-12-08）
+    { name: '下一版（main）', n: nxt ? nxt.version : '—',
+      note: ahead + ' 個未出版 commit・' + (!nxt ? '沒有開放線' : nxt.rc_fail ? nxt.rc_fail : (nxt.plan || '')),
+      lamp: !nxt ? 'idle' : /^已規劃/.test(nxt.plan || '') ? 'go' : 'caution', trains: [] },
+    // 候選版站只顯示「還沒轉正式版」的 rc；沒有時顯示下一版正在出的 rc（使用者 2026-12-08：已轉正的 rc 會被誤會成還在候選）
+    cur && !cur.latest_rc ? { name: '候選版', n: cur.version + '-rc.1', note: (cur.rc_fail || 'rc.1 尚未成功') + '・已凍結，新任務進 ' + (nxt ? nxt.version : bumpMinor(cur.version)), lamp: cur.rc_fail ? 'stop' : 'caution', trains: [] }
+    : cur ? { name: '候選版', n: 'v' + cur.latest_rc, note: (cur.deployed ? '已部署・' : '未部署・') + '功能凍結，等轉正式版', lamp: 'go', trains: [] }
+        : { name: '候選版', n: nxt ? nxt.version + '-rc.1' : '—', note: nxt ? (nxt.rc_fail || '尚未出 rc（' + (nxt.plan || '') + '）') : '目前沒有候選版',
+            lamp: nxt && nxt.rc_fail ? 'stop' : 'idle', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
+    { name: '正式版', n: fin ? fin.version : '—', note: '對外版本（用戶手上）', lamp: 'go', trains: [] },
   ];
 }
 function drawLine(D, pipe) {
@@ -279,7 +310,8 @@ function drawLine(D, pipe) {
     const lamp = el('div', null, 'lamp ' + s.lamp);
     lamp.setAttribute('role', 'img');
     lamp.setAttribute('aria-label', s.name + '：' + ({ go: '運作中', caution: '注意', stop: '卡住', idle: '閒置' }[s.lamp]));
-    st.append(tr, lamp, el('h2', s.name), el('div', String(s.n), 'n'), el('div', s.note, 'note'));
+    const nn = el('div', String(s.n), 'n'); if (isVer(String(s.n))) verify(nn, true);
+    st.append(tr, lamp, el('h2', s.name), nn, el('div', s.note, 'note'));
     box.append(st);
   });
 }
@@ -291,9 +323,12 @@ const tbl = (cols, rows, empty) => {
   const t = el('table', null, 'list'), h = t.createTHead().insertRow();
   cols.forEach(([label]) => h.append(el('th', label)));
   const b = t.createTBody();
-  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; }); });
+  rows.forEach((r) => { const tr = b.insertRow(); cols.forEach(([, k, c]) => { const td = tr.insertCell(); td.textContent = typeof k === 'function' ? k(r) : (r[k] ?? ''); if (c) td.className = c; if (isVer(td.textContent)) verify(td); }); });
   return t;
 };
+const VCOLS = [['版號', 'version', 'idv'], ['狀態', 'state'], ['最新候選版', (r) => r.latest_rc || '—'], ['rc 數', (r) => +r.rc_count || '—', 'num'], ['時間', (r) => r.time || '—'], ['部署', 'deployed'], ['任務', (r) => r.tasks || '—'], ['下一版規劃', (r) => r.plan || '—']];
+const sortV = (rows) => rows.slice().sort((a, b) => { const x = a.version.slice(1).split('.').map(Number), y = b.version.slice(1).split('.').map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; });
+function drawVersions(D) { const b = $('vers'); if (b) b.replaceChildren(tbl(VCOLS, sortV(D.versions || []), '還沒有版號資料。')); }
 const BLCOLS = [['ID', 'id', 'id'], ['項目', 'item'], ['優先度', 'priority'], ['來源', 'source']];
 function listFor(key, D, pipe) {
   const items = D.backlog_items || [];
@@ -310,13 +345,16 @@ function listFor(key, D, pipe) {
     case '合併單': return { title: '合併單：等批次驗證', sub: `${mopen.length} 張未完成（失敗、待驗證、無法判定）`, body: tbl(MCOLS, mopen) };
     case '批次驗證': { const b = pipe['進行中批次']?.value || '無', rows = (D.batch_tasks || []).map((t) => ({ ...t, ...(D.merges.find((m) => m.task === t.task) || {}) }));
       return { title: '批次驗證：' + b, sub: b === '無' ? '沒有進行中的批次' : `本輪 ${rows.length} 張合併單；platform 從 main 切批次→合併→build→test→逐項驗收，通過才合入 main 並出版`, body: tbl([['任務', 'task', 'id'], ['合併單狀態', (r) => r.state || '—'], ['說明', (r) => r.detail || '']], rows, '沒有進行中的批次。') }; }
-    case 'develop': { const rows = D.dev_commits || [];
-      return { title: '未出版：main 上次出版後的程式碼 commit', sub: `${pipe['待出版 commit']?.value || 0} 個（含合併 commit）；下方列非合併 commit，最多 40 筆`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
-    case '整合': { const rows = D.integrations || [];
-      return { title: '出版：release 分支 → 候選版 rc', sub: pipe['最近出版']?.detail || '', lamp: pipe['最近出版']?.value === 'FAIL' ? 'stop' : '', body: tbl([['時間', (r) => r.time.slice(5, 16), 'num'], ['來源', 'tag'], ['內容', 'message']], rows, 'patrol.log 裡沒有整合或批次紀錄。') }; }
-    case '部署': { const d = pipe['已部署版本'] || {}, ids = ((d.detail || '').split('任務 ')[1] || '').split(/\s+/).filter(Boolean);
+    case '下一版（main）': { const rows = D.dev_commits || [], nx = (D.versions || []).find((v) => v.state.startsWith('開發中'));
+      return { title: '下一版 ' + (nx ? nx.version : '—') + '（main 主幹）', sub: (nx ? '規劃：' + (nx.plan || '—') + '；任務：' + (nx.tasks || '（無）') + '。' : '') + `main 上次出版後 ${pipe['待出版 commit']?.value || 0} 個程式碼 commit 如下；這一版第一次切 rc 即凍結（不論成不成功），之後合入 main 的任務歸 ${nx ? bumpMinor(nx.version) : '下一版'}`, body: tbl([['commit', 'hash', 'id'], ['時間', 'time', 'num'], ['說明', 'subject']], rows) }; }
+    case '候選版': { const V = D.versions || [], cur = curLine(V), nxt = V.find((v) => v.state.startsWith('開發中')), ln = cur || nxt;
+      const ids = ((ln && ln.tasks) || '').split(/\s+/).filter(Boolean);
       const rows = ids.map((id) => items.find((r) => r.id === id) || { id, item: '（backlog 無此 ID）', status: '' });
-      return { title: '部署：' + (d.value || '?'), sub: d.detail || '', lamp: 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+      const frozen = cur && !cur.latest_rc;   // 已凍結但 rc.1 尚未成功（切點紀錄）
+      const title = frozen ? '候選版：' + cur.version + '-rc.1 尚未成功（已凍結）' : cur ? '候選版：v' + cur.latest_rc + '（' + (cur.deployed || '未部署') + '）' : nxt ? '候選版：' + nxt.version + ' 尚未出 rc' : '候選版：無';
+      const sub = frozen ? (cur.rc_fail || 'rc.1 尚未成功') + '；本版已凍結，重試從切點開始，新任務進下一版；本版任務如下' : cur ? '功能凍結，等回歸與驗收後轉正式版；本版任務如下' : nxt ? (nxt.rc_fail || '尚未出 rc') + '；' + (nxt.plan || '') + '；下一版任務如下' : '線上版本 ' + (pipe['已部署版本']?.value || '?');
+      return { title, sub, lamp: (frozen && cur.rc_fail) || (!cur && nxt && nxt.rc_fail) ? 'stop' : 'go', body: tbl([['ID', 'id', 'id'], ['項目', 'item'], ['backlog 狀態', 'status']], rows) }; }
+    case '正式版': return { title: '各版號', sub: '正式版＝對外；候選版＝已切 rc、功能凍結（rc.1 尚未成功也算）；開發中＝新功能進這一版', body: tbl(VCOLS, sortV(D.versions || [])) };
     case '驗收': { const rows = byStatus('Deployed');
       return { title: '驗收：已部署、待 qa 實測與 PM 判定', sub: `${rows.length} 項；qa 依 REQ 驗收條件在沙盒實測，PM 依證據判定 Done 或 Redo`, lamp: rows.length ? 'caution' : 'go', body: tbl(BLCOLS, rows) }; }
   }
@@ -342,8 +380,8 @@ function verdict(D, pipe) {
   const ig = pipe['最近出版'], mFail = D.merges.filter((m) => m.state === 'fail');
   const dep = pipe['已部署版本']?.value || '?', ahead = pipe['待出版 commit']?.value || '0';
   if (ig?.value === 'FAIL') v.append('出版線卡在', el('b', '出版'), `：main 有 ${ahead} 個未出版的程式碼 commit 測試沒過，線上仍是 ${dep}。`);
-  else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), `，等 swe 修正；線上版本 ${dep}。`);
-  else v.append('出版線暢通；線上版本 ', el('b', dep), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
+  else if (mFail.length) v.append(el('b', `${mFail.length} 張合併單驗證失敗`), '，等 swe 修正；線上版本 ', verify(el('b', dep)), '。');
+  else v.append('出版線暢通；線上版本 ', verify(el('b', dep)), `，main 有 ${ahead} 個未出版的程式碼 commit。`);
 }
 
 /* ---------- 要處理的事 ---------- */
@@ -412,17 +450,16 @@ function flowText(D, pipe) {
     'VF -->|需求待釐清| CL[' + q('PM／SA 釐清<br/>CLARIFY-procedure-pm') + ']',
     'CL -->|釐清完成：重派 dev-N| SWE',
     'BATCH -->|test＋驗收通過：合入| DEV[' + q('main 主幹<br/>未出版 ' + ahead + ' commit') + ']',
-    'DEV --> DT{' + q('release 分支<br/>build＋test→候選版 rc') + '}',
-    'DT -->|沒過| VF',
-    'DT -->|全部通過：batch-done| INT{' + q('integrate.sh<br/>合回 main<br/>最近 ' + ig) + '}',
-    'INT -->|FAIL| IF[' + q('INTEGRATE-fail<br/>交 lead 派 swe 修') + ']',
-    'IF --> LEAD',
-    'INT -->|PASS| DEP[' + q('deploy-ommd.sh<br/>部署 ' + dep) + ']',
+    'DEV --> INT{' + q('release.sh<br/>切 release 分支→build＋test<br/>功能凍結：第一次切 rc 後新任務延到下一版<br/>最近 ' + ig) + '}',
+    'INT -->|FAIL| IF[' + q('RELEASE-fail<br/>交 triage（卡出版優先）') + ']',
+    'IF --> SWE',
+    'INT -->|PASS| DEP[' + q('候選版 vX.Y.Z-rc.N<br/>部署 ' + dep) + ']',
     'DEP --> GH[' + q('push GitHub<br/>gitleaks 掃描後推 main＋tag') + ']',
     'DEP --> VU[' + q('PM 寫 changelog<br/>送【版本更新】') + ']',
     'DEP --> RL[' + q('swe-ommd<br/>換版並還原 session') + ']',
     'DEP --> ACC[' + q('驗收：qa 實測→PM 判定<br/>Deployed ' + (bl.Deployed ?? 0)) + ']',
     'ACC -->|PASS| DONE[' + q('Done ' + (bl.Done ?? 0)) + ']',
+    'DONE --> FIN[' + q('正式版 vX.Y.Z<br/>回歸無新失敗＋本版皆已判定<br/>每天 cadence 時間後') + ']',
     'ACC -->|FAIL| REDO[' + q('Redo ' + (bl.Redo ?? 0)) + ']',
     'REDO -->|實作缺陷：自動開 Redo dev（保留 1 名額）| SWE',
     'REDO -->|需求待釐清| CL',
@@ -435,10 +472,9 @@ function flowText(D, pipe) {
     'class BATCH ' + (batch !== '無' ? 'go' : 'base'),
     'class VF ' + (mf ? 'stop' : 'base'),
     'class DEV ' + (+ahead > 0 ? 'caution' : 'go'),
-    'class DT ' + (batch !== '無' ? 'go' : 'base'),
     'class INT ' + (ig === 'FAIL' ? 'stop' : ig === 'PASS' ? 'go' : 'caution'),
     'class IF ' + (ig === 'FAIL' ? 'stop' : 'base'),
-    'class DEP,DONE go',
+    'class DEP,DONE,FIN go',
     'class ACC ' + ((bl.Deployed ?? 0) > 0 ? 'caution' : 'go'),
     'class REDO ' + ((bl.Redo ?? 0) > 0 ? 'stop' : 'base'),
   ].join('\n');
@@ -486,7 +522,7 @@ function drawEvents(D) {
 function render(D) {
   const pipe = Object.fromEntries(D.pipeline.map((r) => [r.key, r]));
   LAST = { D, pipe };
-  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D);
+  verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D); drawVersions(D);
   $('src').textContent = '資料收集於 ' + D.generated + '，來源：herdr、git、handoff/、backlog.md、patrol.log（scripts/dashboard-data.sh）。內容有變動時由伺服器即時推送。';
 }
 
@@ -544,6 +580,18 @@ function mdToHtml(src) {
     out += '<p>' + p.map(inline).join('<br>') + '</p>';
   }
   return out;
+}
+/* 點版號 → changelog（GET /changelog?v=）；vX.Y.Z 含其各 rc；可切到全部 */
+async function openChangelog(v) {
+  const dlg = document.getElementById('req'), h = document.getElementById('req-h'), m = document.getElementById('req-meta'), b = document.getElementById('req-body');
+  h.textContent = (v === 'all' ? '全部版本' : v) + '　changelog'; m.textContent = '讀取中…'; b.replaceChildren(); if (!dlg.open) dlg.showModal();
+  let d = null; try { const r = await fetch('/changelog?v=' + encodeURIComponent(v)); d = r.ok ? await r.json() : null; } catch (_) {}
+  m.replaceChildren();
+  if (!d) { m.textContent = '讀不到 changelog。'; return; }
+  m.append(`來源 ${d.file}　${d.sections.length} 段`);
+  if (v !== 'all') { const a = document.createElement('a'); a.href = '#'; a.textContent = '看全部版本'; a.addEventListener('click', (e) => { e.preventDefault(); openChangelog('all'); }); m.append('　', a); }
+  if (!d.sections.length) { const p = document.createElement('p'); p.className = 'empty'; p.textContent = 'changelog 還沒有 ' + v + ' 的段落（PM 在部署 PASS 後才寫）。'; b.append(p); return; }
+  d.sections.forEach((s) => { const x = document.createElement('div'); x.className = 'md cl'; x.innerHTML = mdToHtml('## ' + s.title + '\n\n' + s.md); b.append(x); });
 }
 /* 點任務 ID → 需求明細：backlog 該列＋REQ 原文（GET /req?id=） */
 document.addEventListener('click', async (e) => {

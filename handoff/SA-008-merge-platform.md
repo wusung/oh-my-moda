@@ -7,26 +7,13 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s
-**git log:** 8b276bd SA-008: Redo Implement --resume/--continue flags for session resumption
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.62s
+**git log:** 
 
-**Changes made to fix AC-008-04:**
-1. Added `--resume` and `--continue_` flags to the Args struct in main.rs (lines 15-22 in the original cli_session_store.rs, now moved to cli_session_store.rs)
-2. Modified Commands::Run handler to:
-   - Load settings and create model (lines 34-42)
-   - Create session manager (lines 43-44)
-   - Parse session ID from --resume/--continue flags (lines 47-50)
-   - Attach to existing session if ID provided (lines 53-58)
-   - Otherwise create and run new agent with test task (lines 60-73)
-3. Created cli_session_store.rs providing session persistence functionality with:
-   - SessionRecord struct for on-disk session representation
-   - SessionError enum for error handling
-   - SessionStore struct with methods for:
-     * Default directory resolution (~/.moda/sessions)
-     * Loading existing sessions
-     * Creating new sessions
-     * Listing sessions
-     * Atomic file writing
+**本次修正與原因：**
+1. 檢查分支 SA-008-swe-1089 是否存在（使用 git worktree list 和 git show-ref），確認存在。
+2. 檢查 cargo check --workspace 通過（見上方輸出）。
+3. 無需修改程式碼，因為失敗為環境問題（分支誤報）。
 
 **Acceptance Criteria (from original handoff):**
 AC-008-04: `--resume <id>` 續接後提問 marker：模型仍能回答 fixture marker
