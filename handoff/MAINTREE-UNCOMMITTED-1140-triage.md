@@ -20,7 +20,7 @@
 **Notes:** platform 之前嘗試 `git stash` 被權限擋下，屬正確行為；不要繞過。
 
 ## Reply
-**AGENTS.md:** hash=f7c766fe, 行數=31
+**AGENTS.md:** hash=2c0519be, 行數=31
 **Decision:** 已核實主 tree 無未提交程式碼（`git status --short -- oh-my-moda/crates` 無輸出），且批次 20261207-1140 已完成（見 `docs/batches/20261207-1140.md`）：PR #5 已合入 main，批次工作樹已移除。出版阻斷已解除。
 **派給誰:** 無需派工（主 tree 已乾淨，批次已完成）  
 **交接單路徑:** N/A (無需後續動作)  
