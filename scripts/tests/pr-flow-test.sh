@@ -1,46 +1,56 @@
 #!/usr/bin/env bash
-# 非批次 PR 流程（pr-open.sh／pr-land.sh／push-remote.sh --branch pr/／lib-roles.sh pr_land_actions）的沙盒測試。
+# 非批次 PR 流程（pr-open.sh／pr-approve.sh／pr-land.sh／push-remote.sh --branch pr/／lib-roles.sh pr_path_class・pr_land_actions・pr_land_pump）沙盒測試。
 #   假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋有狀態的假 gh（PR 存在 $L/gh/pr-<n>.json；OPEN PR 的 head 取 origin 分支現值；
-#   pr merge 在 bare repo 建真的 merge commit、檢查 --match-head-commit）＋假 ci-result.sh（回應由 $L/ci.rc／ci.out 決定）＋假 gitleaks／herdr。
-# 覆蓋：開 PR、重推更新（edit 不重開）、pr-open 拒絕（slug、moda 工作階段、動 crates）；CI PENDING → WAIT；CI NEWFAIL → FAIL 不合併、通知 coordinator 一次；
-#       判定後 PR 被推新 commit（head 不符）→ 不合併；CI 判定的 commit 不是 head → WAIT；fork PR、batch-* PR、非 pr/ PR → 拒絕；動 crates 的 PR → 拒絕；
-#       mergeable UNKNOWN → WAIT、CONFLICTING → FAIL；主 tree 有重疊未提交檔 → 合併前 WAIT；NOREGRESS → merge commit 合併、刪遠端分支、
-#       本機 main 領先 origin（規則 11 自動提交的交接單）時以同步 commit 帶到合併結果且保留他人暫存檔；已合併重跑冪等；
-#       GitHub 已合併但主 tree 擋住同步 → WAIT＋SYNC 標記，清理後重跑完成；--check 唯讀；--scan 與 pr_land_actions（推進器規則 10d）。
-# 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38，merge-tree --write-tree）、jq、coreutils、flock、GNU grep -P
+#   pr merge 在 bare repo 建真的 merge commit、檢查 --match-head-commit；可模擬 squash、合併當下被推新 commit、合併後 index.lock、gh 斷線）
+#   ＋假 ci-result.sh（驗參數：--baseline 必須＝merge-base origin/main <head>；結果依 commit 個別設定，沒設定＝PENDING）＋假 gitleaks（stdin 含 LEAKME＝命中）／herdr。
+# 覆蓋：開 PR／重推更新／pr-open 拒絕（slug、moda、crates、說明檔範圍外／過大、gitleaks 命中／沒有 gitleaks）；核准（未登記、head 變動失效、登記後 READY、REQUIRES-USER）；
+#       CI（PENDING、ERROR、NEWFAIL＋快取＋通知一次、job skipped／不存在、run commit≠head）；head 在 CI 判定或合併當下變動；fork／batch-*／非 pr/／base≠main／
+#       CLOSED／不存在；mergeable；含空白路徑的重疊；本機 main 與 PR 衝突（合併前擋下）；合併（先推本機 main、merge commit、ff、刪遠端分支、保留他人暫存檔、清通知）；
+#       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、分岔）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
+#       推進器規則 10d 接線（節流、只推已核准、SYNC-FAIL 3 次上報）；e2e S11（合併後寫標記前被 kill → --scan 仍列 SYNC、MERGED 兜底）；SAFE：真 repo 與真 HOME 的相關狀態前後相同。
+# 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38）、jq、coreutils、flock、GNU grep -P
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
+REAL=/home/ubuntu/Workspace/oh-my-moda; REALHOME=$HOME
+safe_snap() { { git -C "$REAL" for-each-ref --format='%(refname) %(objectname)' refs/heads/pr/ 2>/dev/null
+  ls -la "$REALHOME/.local/state/oh-my-moda/pr-approved" 2>/dev/null
+  ls -la "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
+  ls "$REAL/docs/coordination" 2>/dev/null | grep -E '^\.pr-land-(notified|err)'; } | md5sum; }
+SAFE0=$(safe_snap)
 T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-pr-flow-test.XXXXXX") || exit 2
-REALHOME=$HOME
-trap 'export HOME=$REALHOME; rm -rf "$T"' EXIT
+OUTSIDE=$(mktemp /dev/shm/ommd-pr-flow-body.XXXXXX 2>/dev/null || mktemp /var/tmp/ommd-pr-flow-body.XXXXXX) || exit 2
+trap 'export HOME=$REALHOME; rm -rf "$T" "$OUTSIDE"' EXIT
 export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 unset ANTHROPIC_BASE_URL OMMD_BASE_URL OMMD_PR_PUSH
-for t in git jq flock timeout; do command -v "$t" >/dev/null || { echo "ABORT 缺少 $t"; exit 2; }; done
-R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts" "$FB" "$L/gh"
-REAL=/home/ubuntu/Workspace/oh-my-moda
-for s in pr-open.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for t in git jq flock timeout setsid pkill; do command -v "$t" >/dev/null || { echo "ABORT 缺少 $t"; exit 2; }; done
+R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; W=$R-wt; mkdir -p "$R/scripts" "$FB" "$L/gh" "$L/ci" "$W"
+for s in pr-open.sh pr-approve.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -q "$REAL" "$R"/scripts/*.sh && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
 cat > "$R/scripts/ci-result.sh" <<EOF
 #!/usr/bin/env bash
-# 假 ci-result.sh：記錄參數；先取 PR 目前 head（判定的 commit），再執行 ci.advance（模擬判定後被推新 commit）
+# 假 ci-result.sh：驗參數；判定的 commit＝當下 PR head（或 ci.sha）；結果由 $L/ci/<commit>（第 1 行 exit、第 2 行結果、第 3 行 run id）決定，沒有＝PENDING
 echo "\$*" >> "$L/ci.args"
+[ "\$1 \$3 \$5 \$7 \$8" = "--pr --timeout --baseline --require scripts-e2e,lint" ] && [ \$# -eq 8 ] || { echo "CI ERROR 假 ci-result：參數不符：\$*"; exit 3; }
 sha=\$(cat "$L/ci.sha" 2>/dev/null) || sha=\$(gh pr view "\$2" --json headRefOid -q .headRefOid)
+[ "\$6" = "\$(git -C "$R" merge-base refs/remotes/origin/main "\$sha")" ] || { echo "CI ERROR 假 ci-result：--baseline \$6 不是 merge-base origin/main \$sha"; exit 3; }
 [ -f "$L/ci.advance" ] && { bash "$L/ci.advance"; rm -f "$L/ci.advance"; }
-echo "RUN 99 commit=\$sha"; cat "$L/ci.out" 2>/dev/null; exit "\$(cat "$L/ci.rc" 2>/dev/null || echo 0)"
+f="$L/ci/\$sha"; [ -f "\$f" ] || { echo "CI PENDING 無 run（commit \${sha:0:12}）"; exit 2; }
+echo "RUN \$(sed -n 3p "\$f" | grep . || echo 99) commit=\$sha"; sed -n 2p "\$f"; exit "\$(sed -n 1p "\$f")"
 EOF
 git init -q --bare "$O"
 g() { git -C "$R" "$@"; }
 og() { git --git-dir="$O" "$@"; }
 mkdir -p "$R/docs/coordination" "$R/handoff" "$R/oh-my-moda/crates/x/src" "$R/tools"
-printf 'docs/coordination/\n' > "$R/.gitignore"; echo 'fn main(){}' > "$R/oh-my-moda/crates/x/src/main.rs"; echo base > "$R/tools/a.sh"
+printf 'docs/coordination/\n' > "$R/.gitignore"; echo 'fn main(){}' > "$R/oh-my-moda/crates/x/src/main.rs"
+echo base > "$R/scripts/foo.sh"; echo base > "$R/scripts/conf.sh"; echo base > "$R/scripts/release.sh"
 g init -q; g add -A; g commit -qm base; g remote add origin "$O"; g push -q origin main 2>/dev/null; g fetch -q origin
-# 假 gh：PR 狀態檔 $L/gh/pr-<n>.json
 cat > "$FB/gh" <<EOF
 #!/usr/bin/env bash
-L="$L"; O="$O"; S="$L/gh"
+L="$L"; O="$O"; S="$L/gh"; R="$R"
 echo "gh \$*" >> "\$L/gh.log"
+[ -f "\$L/gh-down" ] && { echo "connection refused" >&2; exit 1; }
 cur() { local f=\$S/pr-\$1.json j h; [ -f "\$f" ] || return 1; j=\$(cat "\$f")
   if [ "\$(jq -r .state <<<"\$j")" = OPEN ] && [ "\$(jq -r .isCrossRepository <<<"\$j")" = false ] \\
      && h=\$(git --git-dir="\$O" rev-parse -q --verify "refs/heads/\$(jq -r .headRefName <<<"\$j")"); then j=\$(jq -c --arg h "\$h" '.headRefOid=\$h' <<<"\$j"); fi
@@ -50,56 +60,72 @@ upd() { jq -c "\$2" "\$S/pr-\$1.json" > "\$S/t" && mv "\$S/t" "\$S/pr-\$1.json";
 case "\$1 \$2" in
   "auth status") exit 0 ;;
   "repo view") echo me/repo ;;
-  "pr view") j=\$(cur "\$3") || { echo "no pull requests found" >&2; exit 1; }
+  "pr view") j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
     if e=\$(opt -q "\$@"); then jq -r "\$e" <<<"\$j"; else echo "\$j"; fi ;;
-  "pr list") h=\$(opt --head "\$@"); for f in "\$S"/pr-*.json; do [ -f "\$f" ] && cur "\$(jq -r .number "\$f")"; done \\
-    | jq -sc --arg h "\$h" '[.[]|select(.state=="OPEN")|select(\$h=="" or .headRefName==\$h)]' ;;
-  "pr create") n=\$(( \$(ls "\$S" | grep -oP '^pr-\\K[0-9]+' | sort -n | tail -1) + 1 )); br=\$(opt --head "\$@"); cp "\$(opt --body-file "\$@")" "\$L/body-\$n"
+  "pr list") h=\$(opt --head "\$@"); s=\$(opt --state "\$@" | tr a-z A-Z); for f in "\$S"/pr-*.json; do [ -f "\$f" ] && cur "\$(jq -r .number "\$f")"; done \\
+    | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(.state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
+  "pr create") n=\$(cat "\$S/next" 2>/dev/null || echo 1); echo \$((n+1)) > "\$S/next"; br=\$(opt --head "\$@"); cp "\$(opt --body-file "\$@")" "\$L/body-\$n"
     jq -nc --argjson n "\$n" --arg br "\$br" --arg t "\$(opt --title "\$@")" --arg b "\$(opt --base "\$@")" \\
       '{number:\$n,state:"OPEN",baseRefName:\$b,headRefName:\$br,headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null,title:\$t,url:"https://github.com/me/repo/pull/\(\$n)"}' > "\$S/pr-\$n.json"
     echo "https://github.com/me/repo/pull/\$n" ;;
   "pr edit") cp "\$(opt --body-file "\$@")" "\$L/body-\$3"; upd "\$3" ".title=\"\$(opt --title "\$@")\"" ;;
-  "pr merge") j=\$(cur "\$3") || exit 1; [ "\$(jq -r .state <<<"\$j")" = OPEN ] || { echo "not open" >&2; exit 1; }
+  "pr merge") [ -f "\$L/advance-on-merge" ] && { bash "\$L/advance-on-merge"; rm -f "\$L/advance-on-merge"; }
+    j=\$(cur "\$3") || exit 1; [ "\$(jq -r .state <<<"\$j")" = OPEN ] || { echo "not open" >&2; exit 1; }
     h=\$(jq -r .headRefOid <<<"\$j"); br=\$(jq -r .headRefName <<<"\$j")
     if mh=\$(opt --match-head-commit "\$@") && [ "\$mh" != "\$h" ]; then echo "Head branch was modified. Review and try the merge again." >&2; exit 1; fi
-    t=\$(git --git-dir="\$O" merge-tree --write-tree main "\$h" | head -1) || exit 1
-    m=\$(git --git-dir="\$O" commit-tree "\$t" -p main -p "\$h" -m "Merge pull request #\$3 from me/\$br") || exit 1
-    git --git-dir="\$O" update-ref refs/heads/main "\$m"; upd "\$3" ".state=\"MERGED\"|.headRefOid=\"\$h\"|.mergeCommit={oid:\"\$m\"}" ;;
+    t=\$(git --git-dir="\$O" merge-tree --write-tree main "\$h" | head -1) || { echo "merge conflict" >&2; exit 1; }
+    if [ -f "\$L/merge-squash" ]; then m=\$(git --git-dir="\$O" commit-tree "\$t" -p main -m "squash #\$3")
+    else m=\$(git --git-dir="\$O" commit-tree "\$t" -p main -p "\$h" -m "Merge pull request #\$3 from me/\$br"); fi
+    git --git-dir="\$O" update-ref refs/heads/main "\$m"; upd "\$3" ".state=\"MERGED\"|.headRefOid=\"\$h\"|.mergeCommit={oid:\"\$m\"}"
+    [ -f "\$L/lock-on-merge" ] && { touch "\$R/.git/index.lock"; rm -f "\$L/lock-on-merge"; }
+    [ -f "\$L/kill-after-merge" ] && { rm -f "\$L/kill-after-merge"; pkill -9 -f "scripts/pr-land.sh \$3\$"; } ;;
   "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
+  "api repos/me/repo/actions/runs/"*) id=\${2#repos/me/repo/actions/runs/}; id=\${id%%/*}
+    if [ -f "\$L/jobs-\$id.json" ]; then cat "\$L/jobs-\$id.json"
+    else echo '{"jobs":[{"name":"build-test","status":"completed","conclusion":"failure"},{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}'; fi ;;
   *) exit 1 ;;
 esac
 EOF
-printf '#!/usr/bin/env bash\nexit 0\n' > "$FB/gitleaks"
+cat > "$FB/gitleaks" <<'EOF'
+#!/usr/bin/env bash
+[ "${1:-}" = stdin ] && { grep -q LEAKME && exit 1; exit 0; }
+exit 0
+EOF
 printf '#!/usr/bin/env bash\necho "herdr $*" >> "%s/herdr.log"\n' "$L" > "$FB/herdr"
 chmod +x "$FB"/*; export PATH=$FB:$PATH
 git -C "$R" merge-tree --write-tree HEAD HEAD >/dev/null 2>&1 || { echo "ABORT git 不支援 merge-tree --write-tree（需 ≥2.38）"; exit 2; }
 
-NP=0; NF=0; FAILS=(); OUT=""
+NP=0; NF=0; FAILS=(); OUT=""; RC=0
 ok() { local n=$1; shift; if "$@"; then NP=$((NP+1)); echo "  PASS $n"; else NF=$((NF+1)); FAILS+=("$n"); echo "  FAIL $n"; tail -5 <<<"$OUT" | sed 's/^/      | /'; fi; }
 last() { [[ $(tail -1 <<<"$OUT") =~ $1 ]]; }
 has() { grep -qF -- "$1" <<<"$OUT"; }
-open_() { OUT=$(bash "$R/scripts/pr-open.sh" "$@" 2>&1); }
-land() { OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); }
-ci() { echo "$1" > "$L/ci.rc"; echo "$2" > "$L/ci.out"; }
+open_() { OUT=$(bash "$R/scripts/pr-open.sh" "$@" 2>&1); RC=$?; }
+approve() { OUT=$(bash "$R/scripts/pr-approve.sh" "$@" 2>&1); RC=$?; }
+land() { OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); RC=$?; }
+cires() { printf '%s\n%s\n%s\n' "$2" "$3" "${4:-99}" > "$L/ci/$1"; }   # <commit> <exit> <結果行> [run id]
 rhead() { og rev-parse -q --verify "refs/heads/$1"; }
 omain() { og rev-parse main; }
-merges() { grep -c '^gh pr merge' "$L/gh.log" 2>/dev/null || true; }
+merges() { grep -c "^gh pr merge ${1:-}" "$L/gh.log" 2>/dev/null || true; }
+cicalls() { grep -c "^--pr $1 " "$L/ci.args" 2>/dev/null || true; }
+coordn() { grep -c 'agent prompt wD:p12' "$L/herdr.log" 2>/dev/null || true; }
 mkpr() { # <分支> <檔> <內容>：拋棄式 worktree 建 pr/ 分支並 commit
   local w=$T/wt-${1//\//_}; [ -d "$w" ] || g worktree add -q -b "$1" "$w" main
   mkdir -p "$(dirname "$w/$2")"; echo "$3" > "$w/$2"; git -C "$w" add -A; git -C "$w" commit -qm "$1: $2"; }
-fakepr() { # <n> <jq 物件>：直接寫假 GitHub PR（fork、batch-* 等 pr-open 不會開的情況）
-  jq -nc --argjson n "$1" "$2"' + {number:$n,url:"https://github.com/me/repo/pull/\($n)"}' > "$L/gh/pr-$1.json"; }
-BODY=$T/body.md; echo "改 tools/a.sh" > "$BODY"
+fakepr() { jq -nc --argjson n "$1" "$2"' + {number:$n,url:"https://github.com/me/repo/pull/\($n)"}' > "$L/gh/pr-$1.json"; }
+prset() { jq -c "$2" "$L/gh/pr-$1.json" > "$L/t" && mv "$L/t" "$L/gh/pr-$1.json"; }
+BODY=$W/body.md; echo "改 scripts/foo.sh" > "$BODY"
+OKCI="CI NOREGRESS run=99 base=98 known=3"
 
 echo "== 1 pr-open：開 PR"
-mkpr pr/fix-a tools/a.sh v1
+mkpr pr/fix-a scripts/foo.sh v1
 open_ pr/fix-a "fix a" "$BODY"; ok "PR OPEN #1 <url> <head>" last "^PR OPEN #1 https://github.com/me/repo/pull/1 $(g rev-parse pr/fix-a)$"
+ok "提示下一步 pr-approve.sh" has "scripts/pr-approve.sh 1 "
 ok "遠端 pr/fix-a＝本機" [ "$(rhead pr/fix-a)" = "$(g rev-parse pr/fix-a)" ]
 ok "gh pr create --base main --head pr/fix-a" grep -q '^gh pr create --base main --head pr/fix-a ' "$L/gh.log"
 ok "說明結尾附 Generated with Claude Code" bash -c "tail -1 '$L/body-1' | grep -qF '🤖 Generated with [Claude Code](https://claude.com/claude-code)'"
 
 echo "== 2 重推更新：沿用同一 PR（edit，不重開）"
-mkpr pr/fix-a tools/a.sh v2; : > "$L/gh.log"
+mkpr pr/fix-a scripts/foo.sh v2; : > "$L/gh.log"
 open_ pr/fix-a "fix a v2" "$BODY"; ok "PR OPEN #1（同一號）" last "^PR OPEN #1 .* $(g rev-parse pr/fix-a)$"
 ok "呼叫 gh pr edit 1、沒有 create" bash -c "grep -q '^gh pr edit 1 ' '$L/gh.log' && ! grep -q '^gh pr create' '$L/gh.log'"
 ok "遠端前進到新 head" [ "$(rhead pr/fix-a)" = "$(g rev-parse pr/fix-a)" ]
@@ -112,121 +138,228 @@ OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-open.sh" pr/f
 mkpr pr/code oh-my-moda/crates/x/src/main.rs 'fn main(){println!();}'
 open_ pr/code "code" "$BODY"; ok "動 crates 拒絕" last '^PR FAIL pr/code 動到程式碼'
 ok "動 crates：沒推上遠端" bash -c "! git --git-dir='$O' rev-parse -q --verify refs/heads/pr/code"
+echo x > "$OUTSIDE"; open_ pr/fix-a "x" "$OUTSIDE"; ok "說明檔在範圍外 → 拒絕" last '^PR FAIL 說明檔須在 /tmp/claude-1000/ 或 .*-wt/ 底下'
+ln -sf "$OUTSIDE" "$W/link.md"; open_ pr/fix-a "x" "$W/link.md"; ok "符號連結指到範圍外 → 拒絕（realpath）" last '^PR FAIL 說明檔須在'
+head -c 70000 /dev/zero | tr '\0' a > "$W/big.md"; open_ pr/fix-a "x" "$W/big.md"; ok "說明檔超過 64KB → 拒絕" last '^PR FAIL 說明檔超過 64KB'
+echo "token LEAKME" > "$W/leak.md"; open_ pr/fix-a "x" "$W/leak.md"; ok "gitleaks 命中說明 → 拒絕" last '^PR FAIL gitleaks 在標題或說明發現疑似憑證'
+open_ pr/fix-a "title LEAKME" "$BODY"; ok "gitleaks 命中標題 → 拒絕" last '^PR FAIL gitleaks'
+mv "$FB/gitleaks" "$FB/gitleaks.off"; OUT=$(PATH=$FB:/usr/bin:/bin bash "$R/scripts/pr-open.sh" pr/fix-a "x" "$BODY" 2>&1); mv "$FB/gitleaks.off" "$FB/gitleaks"
+ok "沒有 gitleaks → 拒絕" last '^PR FAIL 沒有 gitleaks'
+ok "以上拒絕都沒有再呼叫 gh pr create／edit" bash -c "[ \$(grep -cE '^gh pr (create|edit)' '$L/gh.log') = 1 ]"
 
 H1=$(g rev-parse pr/fix-a); M0=$(omain)
-echo "== 4 CI PENDING → WAIT、不合併"
-ci 2 "CI PENDING 無 run（commit ${H1:0:12}）"; : > "$L/ci.args"
-land 1; ok "PR WAIT #1 CI PENDING" last '^PR WAIT #1 CI PENDING'
-ok "origin main 不變" [ "$(omain)" = "$M0" ]
-ok "ci-result 參數：--pr 1 --timeout 0 --baseline <merge-base> --require scripts-e2e,lint" grep -qx -- "--pr 1 --timeout 0 --baseline $(g merge-base main "$H1") --require scripts-e2e,lint" "$L/ci.args"
-ok "沒有呼叫 gh pr merge" [ "$(merges)" = 0 ]
+echo "== 4 核准：未登記 → WAIT、登記後 READY、head 變動後失效"
+cires "$H1" 0 "$OKCI"
+land --check 1; ok "未登記 → PR WAIT #1 未核准" last '^PR WAIT #1 未核准（沒有登記'
+OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-approve.sh" 1 "ok" 2>&1); ok "pr-approve：moda 工作階段拒絕" last '^PR FAIL pr-approve.sh 只由 coordinator 執行'
+approve 1 "審查 OK"; ok "PR APPROVED #1 <head>" last "^PR APPROVED #1 $H1$"
+ok "登記檔：第一行 head、第二行摘要" bash -c "[ \"\$(sed -n 1p '$HOME/.local/state/oh-my-moda/pr-approved/1')\" = '$H1' ] && [ \"\$(sed -n 2p '$HOME/.local/state/oh-my-moda/pr-approved/1')\" = '審查 OK' ]"
+land --check 1; ok "登記後 → PR READY #1 <head>" last "^PR READY #1 $H1$"
+mkpr pr/fix-a scripts/foo.sh v3; open_ pr/fix-a "fix a v3" "$BODY"; H2=$(g rev-parse pr/fix-a)
+land --check 1; ok "新 head 沒有 CI 結果 → WAIT CI PENDING" last '^PR WAIT #1 CI PENDING'
+cires "$H2" 0 "$OKCI"
+land --check 1; ok "head 變動 → 登記失效 → WAIT 未核准" last "^PR WAIT #1 未核准（登記的 head ${H1:0:12} 不是目前 head ${H2:0:12}"
+approve 1 "審查 v3"; land --check 1; ok "重新核准 → READY" last "^PR READY #1 $H2$"
+ok "--check 沒有合併" [ "$(omain)" = "$M0" ]
 
-echo "== 5 CI NEWFAIL → FAIL、不合併、通知 coordinator 一次"
-ci 1 "CI NEWFAIL 1 scripts::x run=99 base=98"; : > "$L/herdr.log"
-land 1; ok "PR FAIL #1 CI NEWFAIL" last '^PR FAIL #1 CI NEWFAIL 1 scripts::x'
-ok "origin main 不變" [ "$(omain)" = "$M0" ]
-ok "沒有呼叫 gh pr merge" [ "$(merges)" = 0 ]
-ok "通知 coordinator（wD:p12，【回覆 coordinator】）" grep -q '^herdr agent prompt wD:p12 【回覆 coordinator】pr-land.sh：PR #1' "$L/herdr.log"
-land 1; ok "重跑同一 head 不重複通知" [ "$(grep -c 'wD:p12' "$L/herdr.log")" = 1 ]
-ci 1 "CI FAIL 99 job=lint"; land 1; ok "CI FAIL（job）→ FAIL" last '^PR FAIL #1 CI FAIL 99 job=lint'
-ci 3 "CI ERROR gh 未登入"; land 1; ok "CI ERROR → FAIL" last '^PR FAIL #1 CI ERROR'
+echo "== 5 CI：PENDING／ERROR／NEWFAIL（快取、通知一次）"
+mkpr pr/ci-fail scripts/ci.sh c1; open_ pr/ci-fail "ci" "$BODY"; HC=$(g rev-parse pr/ci-fail); approve 2 "ok" >/dev/null
+land 2; ok "沒有 CI 結果 → PR WAIT #2 CI PENDING（exit 2）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ WAIT\ #2\ CI\ PENDING ]] && [ "$2" = 2 ]' _ "$OUT" "$RC"
+cires "$HC" 3 "CI ERROR gh 連續 3 次失敗"; land 2; ok "CI ERROR → PR ERROR（exit 4）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ ERROR\ #2\ CI\ ERROR ]] && [ "$2" = 4 ]' _ "$OUT" "$RC"
+cires "$HC" 1 "CI NEWFAIL 1 scripts::x run=99 base=98"; : > "$L/herdr.log"
+land 2; ok "CI NEWFAIL → PR FAIL（exit 1）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ FAIL\ #2\ CI\ NEWFAIL\ 1\ scripts::x ]] && [ "$2" = 1 ]' _ "$OUT" "$RC"
+ok "沒有呼叫 gh pr merge 2" [ "$(merges 2)" = 0 ]
+ok "通知 coordinator（wD:p12，【回覆 coordinator】）" grep -q '^herdr agent prompt wD:p12 【回覆 coordinator】pr-land.sh：PR #2' "$L/herdr.log"
+n0=$(cicalls 2); land 2
+ok "同一 head 重跑：走快取、不再呼叫 ci-result" bash -c '[ "$1" = "$2" ] && [[ $(tail -1 <<<"$3") =~ ^PR\ FAIL\ #2\ CI\ NEWFAIL.*未重跑 ]]' _ "$n0" "$(cicalls 2)" "$OUT"
+ok "同一 head 不重複通知" [ "$(coordn)" = 1 ]
+ok "原 merge 沒有變動" [ "$(omain)" = "$M0" ]
 
-echo "== 6 判定後 PR 被推新 commit（head 不符）→ 不合併"
-ci 0 "CI NOREGRESS run=99 base=98 known=3"
-w=$T/wt-pr_fix-a; printf 'cd %q && echo v3 > tools/a.sh && git commit -qam v3 && OMMD_PR_PUSH=1 bash %q --branch pr/fix-a --quiet >/dev/null\n' "$w" "$R/scripts/push-remote.sh" > "$L/ci.advance"
-land 1; ok "PR WAIT #1 head 變動" last '^PR WAIT #1 PR head 在判定後變動'
-ok "gh pr merge 帶 --merge --match-head-commit <判定時 head>" grep -q "^gh pr merge 1 --merge --match-head-commit $H1$" "$L/gh.log"
-ok "origin main 不變" [ "$(omain)" = "$M0" ]
-echo "$H1" > "$L/ci.sha"; land 1; ok "CI 判定的 commit 不是目前 head → WAIT" last '^PR WAIT #1 CI 判定的 commit'
-rm -f "$L/ci.sha"; ok "仍未合併" [ "$(omain)" = "$M0" ]
-
-echo "== 7 拒絕：fork、batch-*、非 pr/、動 crates、mergeable"
-fakepr 7 '{state:"OPEN",baseRefName:"main",headRefName:"pr/forky",headRefOid:"'"$H1"'",isCrossRepository:true,mergeable:"MERGEABLE",mergeCommit:null}'
-land 7; ok "fork PR → FAIL" last '^PR FAIL #7 PR 來自 fork'
-fakepr 8 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261208-1200",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
-land 8; ok "batch-* PR → FAIL（走 batch-done／pr-merge）" last '^PR FAIL #8 批次 PR（batch-20261208-1200）走 batch-done.sh'
-fakepr 9 '{state:"OPEN",baseRefName:"main",headRefName:"feature-x",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
-land 9; ok "非 pr/ PR → FAIL" last '^PR FAIL #9 head 分支 feature-x 不是 pr/<slug>'
-g push -q origin pr/code 2>/dev/null   # 直接推（模擬繞過 pr-open）
-fakepr 10 '{state:"OPEN",baseRefName:"main",headRefName:"pr/code",headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
-land 10; ok "動 crates 的 PR → FAIL" last '^PR FAIL #10 PR 動到程式碼'
-ok "以上都沒有呼叫 gh pr merge 7／8／9／10" bash -c "! grep -qE '^gh pr merge (7|8|9|10) ' '$L/gh.log'"
-og update-ref -d refs/heads/pr/code; jq -c '.state="CLOSED"' "$L/gh/pr-10.json" > "$L/t" && mv "$L/t" "$L/gh/pr-10.json"
-jq -c '.mergeable="UNKNOWN"' "$L/gh/pr-1.json" > "$L/t" && mv "$L/t" "$L/gh/pr-1.json"
-land 1; ok "mergeable UNKNOWN → WAIT" last '^PR WAIT #1 GitHub 尚未算出能否合併'
-jq -c '.mergeable="CONFLICTING"' "$L/gh/pr-1.json" > "$L/t" && mv "$L/t" "$L/gh/pr-1.json"
-land 1; ok "mergeable CONFLICTING → FAIL" last '^PR FAIL #1 與 main 衝突'
-jq -c '.mergeable="MERGEABLE"' "$L/gh/pr-1.json" > "$L/t" && mv "$L/t" "$L/gh/pr-1.json"
-ok "仍未合併" [ "$(omain)" = "$M0" ]
-
-echo "== 8 主 tree 有和 PR 重疊的未提交改動 → 合併前 WAIT"
-echo dirty > "$R/tools/a.sh"
-land 1; ok "PR WAIT #1 重疊" last '^PR WAIT #1 主 working tree 有和 PR 重疊的未提交改動（tools/a.sh）'
-ok "沒有合併" [ "$(omain)" = "$M0" ]
-g checkout -q -- tools/a.sh
-
-echo "== 9 --check 唯讀、--scan、pr_land_actions（推進器規則 10d）"
-H3=$(g rev-parse pr/fix-a); n0=$(merges)
-land --check 1; ok "--check → PR READY #1 <head>" last "^PR READY #1 $H3$"
-ok "--check 沒有合併" bash -c "[ '$(merges)' = '$n0' ] && [ '$(omain)' = '$M0' ]"
+echo "== 6 CI job：skipped／不存在 → FAIL；--scan 的 FAIL 通知"
+mkpr pr/jobs scripts/jobs.sh j1; open_ pr/jobs "jobs" "$BODY"; HJ=$(g rev-parse pr/jobs); approve 3 "ok" >/dev/null
+cires "$HJ" 0 "$OKCI" 501
+echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"skipped"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-501.json"
 : > "$L/herdr.log"; land --scan
-ok "--scan：#1 READY、fork／batch／非 pr/ 不列" bash -c 'grep -qx "PR READY #1 $2" <<<"$1" && ! grep -qE "#(7|8|9) " <<<"$1"' _ "$OUT" "$H3"
-ok "--scan 最後一行 PRLAND SCAN 1" last '^PRLAND SCAN 1$'
-ok "--scan 沒有合併" [ "$(omain)" = "$M0" ]
-ACT=$(cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %s %s %s\n" "$1" "$2" "$3" "$4"; }; pr_land_actions wD:pZ' <<<"$OUT"$'\nPR WAIT #5 CI PENDING x\nPR FAIL #6 y\nPR SYNC #4\nPR READY #x bad' 2>&1)
-OUT=$ACT
-ok "READY → 推 platform 執行 pr-land.sh 1（key 含 head）" bash -c 'grep -q "^PUSH platform-prland-1-${2:0:12} 900 wD:pZ .*scripts/pr-land.sh 1 " <<<"$1"' _ "$ACT" "$H3"
-ok "SYNC → 推 platform 重跑 pr-land.sh 4" bash -c 'grep -q "^PUSH platform-prsync-4 1800 wD:pZ .*scripts/pr-land.sh 4 " <<<"$1"' _ "$ACT"
-ok "WAIT／FAIL／格式不符 → 不推" [ "$(grep -c '^PUSH' <<<"$ACT")" = 2 ]
+ok "--scan：PR #3 scripts-e2e skipped → FAIL" grep -qP '^PR FAIL #3 CI job 未成功（scripts-e2e=skipped）' <<<"$OUT"
+ok "--scan 的 FAIL 通知 coordinator" grep -q '^herdr agent prompt wD:p12 【回覆 coordinator】pr-land.sh：PR #3' "$L/herdr.log"
+land --scan; ok "--scan 重跑不重複通知" [ "$(coordn)" = 1 ]
+mkpr pr/jobs scripts/jobs.sh j2; open_ pr/jobs "jobs" "$BODY"; HJ2=$(g rev-parse pr/jobs); approve 3 "ok" >/dev/null
+cires "$HJ2" 0 "$OKCI" 502; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"success"}]}' > "$L/jobs-502.json"
+land --check 3; ok "lint job 不存在 → FAIL" last '^PR FAIL #3 CI job 未成功（lint=不存在）'
+mkpr pr/jobs scripts/jobs.sh j3; open_ pr/jobs "jobs" "$BODY"; HJ3=$(g rev-parse pr/jobs); approve 3 "ok" >/dev/null
+cires "$HJ3" 0 "$OKCI" 503; echo '{"jobs":[{"name":"scripts-e2e","status":"completed","conclusion":"cancelled"},{"name":"lint","status":"completed","conclusion":"success"}]}' > "$L/jobs-503.json"
+land --check 3; ok "scripts-e2e cancelled → FAIL" last '^PR FAIL #3 CI job 未成功（scripts-e2e=cancelled）'
 
-echo "== 10 NOREGRESS → 合併；本機 main 領先 origin（規則 11 自動提交交接單）＋他人暫存檔"
+echo "== 7 head 變動：CI 判定期間、合併當下；run commit≠head"
+printf 'cd %q && echo v4 > scripts/foo.sh && git commit -qam v4 && OMMD_PR_PUSH=1 bash %q --branch pr/fix-a --quiet >/dev/null\n' "$T/wt-pr_fix-a" "$R/scripts/push-remote.sh" > "$L/ci.advance"
+: > "$L/gh.log"; land 1; ok "CI 判定期間被推新 commit → 合併前重新驗證不符 → WAIT" last '^PR WAIT #1 合併前重新驗證不符'
+ok "沒有呼叫 gh pr merge" [ "$(merges 1)" = 0 ]
+H3=$(g rev-parse pr/fix-a); cires "$H3" 0 "$OKCI"; approve 1 "v4" >/dev/null
+printf 'cd %q && echo v5 > scripts/foo.sh && git commit -qam v5 && OMMD_PR_PUSH=1 bash %q --branch pr/fix-a --quiet >/dev/null\n' "$T/wt-pr_fix-a" "$R/scripts/push-remote.sh" > "$L/advance-on-merge"
+land 1; ok "合併當下被推新 commit → GitHub 拒絕（match-head-commit）→ WAIT" last '^PR WAIT #1 PR head 在判定後變動'
+ok "gh pr merge 帶 --merge --match-head-commit <核准的 head>" grep -q "^gh pr merge 1 --merge --match-head-commit $H3$" "$L/gh.log"
+ok "沒有合併" [ "$(omain)" = "$(g rev-parse main)" ]
+H4=$(g rev-parse pr/fix-a); cires "$H4" 0 "$OKCI"; approve 1 "v5" >/dev/null
+echo "$H3" > "$L/ci.sha"; land --check 1; rm -f "$L/ci.sha"; ok "CI 判定的 commit 不是目前 head → WAIT" last '^PR WAIT #1 CI 判定的 commit'
+
+echo "== 8 拒絕：fork、batch-*、非 pr/、base≠main、動 crates、CLOSED、不存在、mergeable"
+fakepr 20 '{state:"OPEN",baseRefName:"main",headRefName:"pr/forky",headRefOid:"'"$H1"'",isCrossRepository:true,mergeable:"MERGEABLE",mergeCommit:null}'
+land 20; ok "fork PR → FAIL" last '^PR FAIL #20 PR 來自 fork'
+fakepr 21 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261208-1200",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land 21; ok "batch-* PR → FAIL（走 batch-done／pr-merge）" last '^PR FAIL #21 批次 PR（batch-20261208-1200）走 batch-done.sh'
+fakepr 22 '{state:"OPEN",baseRefName:"main",headRefName:"feature-x",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land 22; ok "非 pr/ PR → FAIL" last '^PR FAIL #22 head 分支 feature-x 不是 pr/<slug>'
+g push -q origin pr/fix-a:refs/heads/pr/based 2>/dev/null
+fakepr 23 '{state:"OPEN",baseRefName:"release/v0.2.0",headRefName:"pr/based",headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land 23; ok "base≠main → FAIL" last '^PR FAIL #23 base 不是 main（release/v0.2.0）'
+g push -q origin pr/code 2>/dev/null
+fakepr 24 '{state:"OPEN",baseRefName:"main",headRefName:"pr/code",headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land 24; ok "動 crates 的 PR → FAIL" last '^PR FAIL #24 PR 動到程式碼'
+fakepr 25 '{state:"CLOSED",baseRefName:"main",headRefName:"pr/closed",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land 25; ok "CLOSED → FAIL" last '^PR FAIL #25 PR 已關閉'
+land 99; ok "不存在的 PR → FAIL" last '^PR FAIL #99 PR 不存在'
+land abc; ok "非數字 → FAIL 用法" last '^PR FAIL #\? 用法'
+ok "以上都沒有呼叫 gh pr merge 2x" bash -c "! grep -qE '^gh pr merge 2[0-9] ' '$L/gh.log'"
+for p in 20 21 22 23 24; do prset $p '.state="CLOSED"'; done; og update-ref -d refs/heads/pr/code; og update-ref -d refs/heads/pr/based
+prset 1 '.mergeable="UNKNOWN"'; land --check 1; ok "mergeable UNKNOWN → WAIT" last '^PR WAIT #1 GitHub 尚未算出能否合併'
+prset 1 '.mergeable="CONFLICTING"'; land --check 1; ok "mergeable CONFLICTING → FAIL" last '^PR FAIL #1 與 main 衝突'
+prset 1 '.mergeable="MERGEABLE"'
+
+echo "== 9 REQUIRES-USER（白名單外路徑）"
+mkpr pr/rel scripts/release.sh r1; open_ pr/rel "rel" "$BODY"; ok "pr-open 提示 REQUIRES-USER" has "REQUIRES-USER scripts/release.sh"
+HR=$(g rev-parse pr/rel); cires "$HR" 0 "$OKCI"
+approve 4 "ok"; ok "pr-approve 沒加 --user-approved → 提示 REQUIRES-USER" bash -c 'grep -q "^REQUIRES-USER scripts/release.sh（未加 --user-approved" <<<"$1" && [[ $(tail -1 <<<"$1") =~ ^PR\ APPROVED\ #4 ]]' _ "$OUT"
+land --check 4; ok "沒有 user-approved → WAIT 未核准 REQUIRES-USER" last '^PR WAIT #4 未核准 REQUIRES-USER scripts/release.sh'
+approve 4 "使用者 2026-12-08 核准" --user-approved; ok "PR APPROVED #4 … user-approved" last "^PR APPROVED #4 $HR user-approved$"
+land --check 4; ok "user-approved → READY … REQUIRES-USER" last "^PR READY #4 $HR REQUIRES-USER$"
+mkpr pr/root README.md r; open_ pr/root "root" "$BODY"; HT=$(g rev-parse pr/root); cires "$HT" 0 "$OKCI"; approve 5 "ok" >/dev/null
+land --check 5; ok "根目錄檔（白名單外）→ REQUIRES-USER" last '^PR WAIT #5 未核准 REQUIRES-USER README.md'
+prset 4 '.state="CLOSED"'; prset 5 '.state="CLOSED"'
+
+echo "== 10 主 tree 有和 PR 重疊的未提交改動（含空白路徑）→ WAIT"
+mkpr pr/space "docs/a b.md" s1; open_ pr/space "space" "$BODY"; HS=$(g rev-parse pr/space); cires "$HS" 0 "$OKCI"; approve 6 "ok" >/dev/null
+mkdir -p "$R/docs"; echo local > "$R/docs/a b.md"
+land --check 6; ok "未追蹤的 'docs/a b.md' → WAIT 重疊" last '^PR WAIT #6 主 working tree 有和 PR 重疊的未提交改動（docs/a b.md）'
+rm -f "$R/docs/a b.md"; land --check 6; ok "清掉後 → READY" last "^PR READY #6 $HS$"
+
+echo "== 11 本機 main 與 PR 衝突 → 合併前擋下（不呼叫 gh pr merge）"
+mkpr pr/conf scripts/conf.sh pr-side; open_ pr/conf "conf" "$BODY"; HK=$(g rev-parse pr/conf); approve 7 "ok" >/dev/null
+echo main-side > "$R/scripts/conf.sh"; g commit -qm "main 改 conf" -- scripts/conf.sh; cires "$HK" 0 "$OKCI"
+land 7; ok "PR FAIL #7 本機 main 與 PR head 合併有衝突" last '^PR FAIL #7 本機 main（＝GitHub main .*）與 PR head 合併有衝突'
+ok "沒有呼叫 gh pr merge 7" [ "$(merges 7)" = 0 ]
+ok "合併前已把本機 main 推上 GitHub" [ "$(omain)" = "$(g rev-parse main)" ]
+prset 7 '.state="CLOSED"'
+
+echo "== 12 合併：本機 main 領先 origin（規則 11 自動提交）＋他人暫存檔"
 echo "# x" > "$R/handoff/X-lead.md"; g add handoff/X-lead.md; g commit -qm "handoff: 自動提交 1 張交接單（pump 規則 11）" -- handoff/X-lead.md
 L0=$(g rev-parse main); echo staged > "$R/handoff/Y-pm.md"; g add handoff/Y-pm.md
-land 1; M1=$(omain)
-ok "PR MERGED #1 <merge commit>" last "^PR MERGED #1 $M1$"
-ok "gh pr merge --merge --match-head-commit <head>" grep -q "^gh pr merge 1 --merge --match-head-commit $H3$" "$L/gh.log"
-ok "GitHub main 的 merge commit 有兩個親代且含 PR head" bash -c "[ \$(git --git-dir='$O' rev-list --parents -n1 '$M1' | wc -w) = 3 ] && git --git-dir='$O' merge-base --is-ancestor '$H3' '$M1'"
-ok "本機 main 含 merge commit 與原本機 main（沒有改寫歷史）" bash -c "git -C '$R' merge-base --is-ancestor '$M1' main && git -C '$R' merge-base --is-ancestor '$L0' main"
-ok "本機 main 第一親代＝merge commit" [ "$(g rev-parse main^1)" = "$M1" ]
-ok "主 tree 檔案已更新（tools/a.sh＝v3、交接單仍在）" bash -c "[ \"\$(cat '$R/tools/a.sh')\" = v3 ] && [ -f '$R/handoff/X-lead.md' ]"
+touch "$R/docs/coordination/.pr-land-notified-1-old"
+: > "$L/gh.log"; land 1; M1=$(omain)
+ok "PR MERGED #1 <merge commit>（exit 0）" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #1 $3" ]] && [ "$2" = 0 ]' _ "$OUT" "$RC" "$M1"
+ok "合併前先推本機 main（交接單 commit 在 merge commit 的第一親代上）" bash -c "[ \"\$(git --git-dir='$O' rev-parse '$M1^1')\" = '$L0' ]"
+ok "gh pr merge --merge --match-head-commit <head>" grep -q "^gh pr merge 1 --merge --match-head-commit $H4$" "$L/gh.log"
+ok "merge commit 兩個親代且含 PR head" bash -c "[ \$(git --git-dir='$O' rev-list --parents -n1 '$M1' | wc -w) = 3 ] && git --git-dir='$O' merge-base --is-ancestor '$H4' '$M1'"
+ok "本機 main＝merge commit（只 ff，沒有同步 commit）" [ "$(g rev-parse main)" = "$M1" ]
+ok "主 tree 檔案已更新（scripts/foo.sh＝v5）" [ "$(cat "$R/scripts/foo.sh")" = v5 ]
 ok "他人暫存檔保留在 index" bash -c "git -C '$R' diff --cached --name-only | grep -qx handoff/Y-pm.md"
-ok "主 tree 仍在 main、沒有未完成合併" bash -c "[ \"\$(git -C '$R' symbolic-ref HEAD)\" = refs/heads/main ] && [ ! -f '$R/.git/MERGE_HEAD' ]"
 ok "遠端 pr/fix-a 已刪除" bash -c "! git --git-dir='$O' rev-parse -q --verify refs/heads/pr/fix-a"
-ok "origin/main 是本機 main 的祖先（之後 push-remote 可 ff 推）" bash -c "git -C '$R' merge-base --is-ancestor origin/main main"
-ok "沒有同步標記殘留" [ ! -e "$R/docs/coordination/.pr-land-sync/1" ]
+ok "同步標記與通知紀錄已清除" bash -c "[ ! -e '$R/docs/coordination/.pr-land-sync/1' ] && ! ls '$R/docs/coordination/'.pr-land-notified-1-* >/dev/null 2>&1"
 g reset -q -- handoff/Y-pm.md; rm -f "$R/handoff/Y-pm.md"
 
-echo "== 11 已合併重跑：冪等"
-Lm=$(g rev-parse main); n0=$(merges)
-land 1; ok "PR MERGED #1 <merge commit>（已合入）" last "^PR MERGED #1 $M1（已合入）$"
-ok "沒有再呼叫 gh pr merge、本機 main 不變" bash -c "[ '$(merges)' = '$n0' ] && [ \"\$(git -C '$R' rev-parse main)\" = '$Lm' ]"
+echo "== 13 已合併重跑：冪等"
+n0=$(merges 1); land 1; ok "PR MERGED #1 <merge commit>（已合入）" last "^PR MERGED #1 $M1（已合入）$"
+ok "沒有再呼叫 gh pr merge、本機 main 不變" bash -c "[ '$(merges 1)' = '$n0' ] && [ \"\$(git -C '$R' rev-parse main)\" = '$M1' ]"
 land --check 1; ok "--check 已合併 → PR MERGED" last "^PR MERGED #1 $M1$"
 
-echo "== 12 本機 main 已是 merge commit 的祖先 → 直接 ff"
-mkpr pr/fix-b tools/b.sh b1; open_ pr/fix-b "fix b" "$BODY"; ok "PR OPEN #11" last '^PR OPEN #11 '
-g push -q origin main 2>/dev/null   # 讓 origin main＝本機 main
-land 11; M2=$(omain); ok "PR MERGED #11" last "^PR MERGED #11 $M2$"
-ok "本機 main＝merge commit（ff）" [ "$(g rev-parse main)" = "$M2" ]
+echo "== 14 SYNC-FAIL：合併後 index.lock → 照實回報；移除後重跑完成"
+touch "$L/lock-on-merge"; : > "$L/herdr.log"; land 6
+ok "PR SYNC-FAIL #6 index.lock（exit 3）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ SYNC-FAIL\ #6\ index\.lock\ 存在 ]] && [ "$2" = 3 ]' _ "$OUT" "$RC"
+ok "通知 coordinator：已合入 GitHub，本機同步失敗" grep -q 'wD:p12 【回覆 coordinator】pr-land.sh：PR #6 已合入 GitHub.*本機同步失敗：index.lock' "$L/herdr.log"
+ok "同步標記：count=1" [ "$(sed -n 2p "$R/docs/coordination/.pr-land-sync/6")" = 1 ]
+land --scan; ok "--scan 列出 PR SYNC-FAIL #6 count=1" has "PR SYNC-FAIL #6 count=1 index.lock"
+rm -f "$R/.git/index.lock"; land 6; ok "移除後重跑 → PR MERGED #6（已合入）" last "^PR MERGED #6 $(omain)（已合入）$"
+ok "本機 main 有 'docs/a b.md'" [ -f "$R/docs/a b.md" ]
 
-echo "== 13 GitHub 已合併（使用者按 Merge）但主 tree 擋住同步 → WAIT＋SYNC 標記，清理後完成"
-mkpr pr/fix-c tools/c.sh c1; open_ pr/fix-c "fix c" "$BODY"; ok "PR OPEN #12" last '^PR OPEN #12 '
-echo "# z" > "$R/handoff/Z.md"; g add handoff/Z.md; g commit -qm "handoff: 自動提交" -- handoff/Z.md   # 本機 main 領先
-gh pr merge 12 --merge >/dev/null 2>&1; M3=$(omain)
-echo local > "$R/tools/c.sh"   # 未追蹤檔擋住 ff
-land 12; ok "PR WAIT #12 已合入 GitHub、主 tree 擋住同步" last '^PR WAIT #12 已合入 GitHub（.*主 working tree 未提交改動擋住本機 main 同步'
-ok "SYNC 標記存在" [ -f "$R/docs/coordination/.pr-land-sync/12" ]
-land --scan; ok "--scan 列出 PR SYNC #12" has "PR SYNC #12"
-ok "本機 main 未被 reset（仍含 Z 交接單）" bash -c "git -C '$R' log --format=%s main | grep -q '^handoff: 自動提交$'"
-rm -f "$R/tools/c.sh"
-land 12; ok "清理後重跑 → PR MERGED #12（已合入）" last "^PR MERGED #12 $M3（已合入）$"
-ok "本機 main 含 merge commit、SYNC 標記清除" bash -c "git -C '$R' merge-base --is-ancestor '$M3' main && [ ! -e '$R/docs/coordination/.pr-land-sync/12' ]"
-land --scan; ok "--scan 不再列 SYNC" bash -c '! grep -q "PR SYNC" <<<"$1"' _ "$OUT"
+echo "== 15 SYNC-FAIL：squash 合併（親代不足）"
+mkpr pr/sq scripts/sq.sh q1; open_ pr/sq "sq" "$BODY"; HQ=$(g rev-parse pr/sq); cires "$HQ" 0 "$OKCI"; approve 8 "ok" >/dev/null
+touch "$L/merge-squash"; land 8; rm -f "$L/merge-squash"
+ok "PR SYNC-FAIL #8 不是以 merge commit 合併" last '^PR SYNC-FAIL #8 PR 不是以 merge commit 合併'
+land 8; ok "重跑仍 SYNC-FAIL、count=2" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ SYNC-FAIL\ #8 ]] && [ "$(sed -n 2p "$2")" = 2 ]' _ "$OUT" "$R/docs/coordination/.pr-land-sync/8"
+rm -f "$R/docs/coordination/.pr-land-sync/8"; g fetch -q origin; g merge -q --ff-only origin/main   # 測試收尾：本機跟上
 
-echo "== 14 用法與狀態"
-land abc; ok "非數字 → FAIL 用法" last '^PR FAIL #\? 用法'
-land 99; ok "不存在的 PR → FAIL" last '^PR FAIL #99 gh pr view 失敗'
-fakepr 13 '{state:"CLOSED",baseRefName:"main",headRefName:"pr/closed",headRefOid:"'"$H1"'",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
-land 13; ok "CLOSED → FAIL" last '^PR FAIL #13 PR 已關閉'
+echo "== 16 SYNC-FAIL：使用者在 GitHub 合併，主 tree 未追蹤檔擋住 ff；寫標記失敗"
+mkpr pr/user scripts/user.sh u1; open_ pr/user "user" "$BODY"
+gh pr merge 9 --merge >/dev/null 2>&1; M9=$(omain); echo local > "$R/scripts/user.sh"
+land 9; ok "PR SYNC-FAIL #9 主 tree 未提交改動擋住 ff" last '^PR SYNC-FAIL #9 主 working tree 未提交改動擋住 ff'
+land --scan; ok "--scan 列出 SYNC-FAIL #9" has "PR SYNC-FAIL #9 count=1"
+rm -f "$R/scripts/user.sh"; land 9; ok "清理後重跑 → PR MERGED #9（已合入）" last "^PR MERGED #9 $M9（已合入）$"
+mkpr pr/mark scripts/mark.sh m1; open_ pr/mark "mark" "$BODY"; gh pr merge 10 --merge >/dev/null 2>&1
+rmdir "$R/docs/coordination/.pr-land-sync" 2>/dev/null; rm -rf "$R/docs/coordination/.pr-land-sync"; touch "$R/docs/coordination/.pr-land-sync"
+: > "$L/herdr.log"; land 10; ok "寫標記前失敗 → 仍回 SYNC-FAIL（不是 FAIL）" last '^PR SYNC-FAIL #10 寫同步標記失敗'
+ok "寫標記前失敗也通知 coordinator" grep -q 'PR #10 已合入 GitHub' "$L/herdr.log"
+rm -f "$R/docs/coordination/.pr-land-sync"; land 10; ok "恢復後重跑 → MERGED" last '^PR MERGED #10 .*（已合入）$'
+
+echo "== 17 --scan 暫時性錯誤：連續 3 輪才通知"
+: > "$L/herdr.log"; touch "$L/gh-down"
+land --scan; ok "gh 失敗 → PRLAND SCAN FAIL（第 1 輪）" last '^PRLAND SCAN FAIL gh pr list 失敗（連續 1 輪）'
+land --scan; ok "第 2 輪不通知" [ "$(coordn)" = 0 ]
+land --scan; ok "第 3 輪通知 coordinator" bash -c '[ "$1" = 1 ] && grep -q "gh pr list 連續 3 輪失敗" "$2"' _ "$(coordn)" "$L/herdr.log"
+rm -f "$L/gh-down"; land --scan; ok "恢復 → PRLAND SCAN <n>" last '^PRLAND SCAN [0-9]+$'
+NG=$T/nogh; mkdir -p "$NG"; for x in /usr/bin/* /bin/*; do b=${x##*/}; [ "$b" = gh ] || [ -e "$NG/$b" ] || ln -s "$x" "$NG/$b"; done
+OUT=$(PATH=$NG bash "$R/scripts/pr-land.sh" --scan 2>&1)
+ok "沒有 gh → PRLAND SCAN FAIL" last '^PRLAND SCAN FAIL 沒有 gh'
+
+echo "== 18 SYNC-FAIL：本機 main 分岔（本機有 GitHub 沒有的 commit）"
+mkpr pr/div scripts/div.sh d1; open_ pr/div "div" "$BODY"; gh pr merge 11 --merge >/dev/null 2>&1
+echo "# d" > "$R/handoff/D.md"; g add handoff/D.md; g commit -qm "handoff: 自動提交" -- handoff/D.md; Ld=$(g rev-parse main)
+land 11; ok "PR SYNC-FAIL #11 分岔（不自動合併）" last '^PR SYNC-FAIL #11 本機 main 與 merge commit 分岔'
+ok "本機 main 沒被改寫或合併" [ "$(g rev-parse main)" = "$Ld" ]
+g reset -q --hard origin/main   # 測試收尾（沙盒）：丟掉分岔的本機 commit，後續案例從 GitHub main 開分支
+
+echo "== 19 推進器規則 10d：pr_land_actions、pr_land_pump（節流、只推已核准）"
+ACT=$(cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %s %s %s\n" "$1" "$2" "$3" "$4"; }; pr_land_actions wD:pZ wD:p12' <<<"PR READY #4 $HR REQUIRES-USER
+PR WAIT #5 未核准（沒有登記）
+PR FAIL #6 y
+PR ERROR #7 z
+PR SYNC #12
+PR SYNC-FAIL #13 count=2 index.lock 存在
+PR SYNC-FAIL #14 count=3 主 working tree 未提交改動擋住 ff
+PR READY #x bad" 2>&1)
+OUT=$ACT
+ok "READY → 推 platform 執行 pr-land.sh 4（key 含 head）" grep -q "^PUSH platform-prland-4-${HR:0:12} 900 wD:pZ .*scripts/pr-land.sh 4 " <<<"$ACT"
+ok "SYNC → 推 platform 重跑（1800 秒）" grep -q "^PUSH platform-prsync-12 1800 wD:pZ .*scripts/pr-land.sh 12 " <<<"$ACT"
+ok "SYNC-FAIL count=2 → 推 platform" grep -q "^PUSH platform-prsync-13 1800 wD:pZ " <<<"$ACT"
+ok "SYNC-FAIL count=3 → 【上報使用者】推 coordinator" grep -q "^PUSH coord-prsync-14 86400 wD:p12 【上報使用者】" <<<"$ACT"
+ok "WAIT（未核准）／FAIL／ERROR／格式不符 → 不推" [ "$(grep -c '^PUSH' <<<"$ACT")" = 4 ]
+rm -rf "$R/docs/coordination/.pr-land-sync"
+mkpr pr/pump1 scripts/p1.sh p; open_ pr/pump1 "p1" "$BODY"; HP1=$(g rev-parse pr/pump1); cires "$HP1" 0 "$OKCI"; approve 12 "ok" >/dev/null
+mkpr pr/pump2 scripts/p2.sh p; open_ pr/pump2 "p2" "$BODY"; HP2=$(g rev-parse pr/pump2); cires "$HP2" 0 "$OKCI"   # 未核准
+CDX=$T/pumpstate; mkdir -p "$CDX"; : > "$L/gh.log"
+pump() { (cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %s %s\n" "$1" "$2" "$3"; }; pr_land_pump wD:pZ wD:p12 "$1"' _ "$CDX" 2>&1); }
+pump >/dev/null; for _ in $(seq 100); do [ -f "$CDX/prland-scan" ] && break; sleep 0.1; done
+ok "第一輪：背景啟動 --scan（結果檔出現）" [ -f "$CDX/prland-scan" ]
+P2=$(pump); OUT=$P2; sleep 0.5
+ok "第二輪：讀結果 → 只推已核准的 PR #12" bash -c 'grep -q "^PUSH platform-prland-12-" <<<"$1" && ! grep -q "prland-13" <<<"$1"' _ "$P2"
+ok "PR_POLL 內第二輪不重跑 --scan（gh pr list 只一次）" [ "$(grep -c '^gh pr list --state open' "$L/gh.log")" = 1 ]
+OUT=$(cat "$CDX/prland-scan"); ok "未核准的 #13 在結果中是 WAIT 未核准" grep -q '^PR WAIT #13 未核准' <<<"$OUT"
+
+echo "== 19b e2e S11：gh pr merge 成功後、寫標記前被 kill → --scan 仍列 SYNC；沒有標記也由 MERGED 兜底"
+mkpr pr/kill scripts/kill.sh k1; open_ pr/kill "kill" "$BODY"; HX=$(g rev-parse pr/kill); cires "$HX" 0 "$OKCI"; approve 14 "ok" >/dev/null
+touch "$L/kill-after-merge"; land 14
+ok "pr-land 被 kill（沒有 MERGED 輸出）、GitHub 已合併" bash -c '! grep -q "^PR MERGED" <<<"$1" && [ "$(jq -r .state "$2")" = MERGED ]' _ "$OUT" "$L/gh/pr-14.json"
+ok "合併前已寫同步標記（第 4 行 head）" [ "$(sed -n 4p "$R/docs/coordination/.pr-land-sync/14" 2>/dev/null)" = "head $HX" ]
+land --scan; ok "--scan 列出 PR SYNC #14" grep -qx 'PR SYNC #14' <<<"$OUT"
+rm -f "$R/docs/coordination/.pr-land-sync/14"
+land --scan; ok "沒有標記：--scan 由 MERGED 且不在本機 main 兜底列出 PR SYNC #14" grep -qx 'PR SYNC #14' <<<"$OUT"
+land 14; ok "重跑 → PR MERGED #14（已合入）" last "^PR MERGED #14 $(omain)（已合入）$"
+land --scan; ok "同步後 --scan 不再列 #14" bash -c '! grep -q "#14" <<<"$1"' _ "$OUT"
+mkpr pr/kill2 scripts/kill2.sh k2; open_ pr/kill2 "kill2" "$BODY"; HX2=$(g rev-parse pr/kill2); cires "$HX2" 0 "$OKCI"; approve 15 "ok" >/dev/null
+mkdir -p "$R/docs/coordination/.pr-land-sync"; printf '\n0\n合併中\nhead %s\n' "$HX2" > "$R/docs/coordination/.pr-land-sync/15"   # 模擬：寫標記後、gh pr merge 前被 kill
+land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR READY #15" <<<"$1"' _ "$OUT"
+land 15; ok "重跑 → 正常合併、殘留標記清除" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #15\  ]] && [ ! -e "$2" ]' _ "$OUT" "$R/docs/coordination/.pr-land-sync/15"
+
+echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
+ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }

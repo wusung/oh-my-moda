@@ -328,17 +328,13 @@ for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
   fi
 done
 
-# 10d 非批次 PR（coordinator 以 pr-open.sh 開的 pr/<slug>；使用者 2026-12-08：「platform 應該是處理 PR merge 到 main」）：
-#   pr-land.sh --scan 列出 OPEN 的 pr/* PR 判定（CI 以 ci-result.sh --baseline）與已合併未同步的 PR；READY → 推 platform 執行 pr-land.sh <n>
-#   （同一 head 900 秒一次）；SYNC → 推 platform 重跑（1800 秒一次）；FAIL 由 pr-land.sh 通知 coordinator（同一 head 一次），不推 platform。
-#   觸發事件：CI 結論在 GitHub 端、沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時；每 PR_POLL（預設 180）秒最多查一次。
-plf=$CD/prland-scan
-if [ $(( $(date +%s) - $(stat -c %Y "$plf" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ]; then
-  bash "$(dirname "$0")/pr-land.sh" --scan > "$plf.tmp" 2>&1
-  cmp -s "$plf.tmp" "$plf" || { grep -q '^PR ' "$plf.tmp" && log pump "非批次 PR：$(grep '^PR ' "$plf.tmp" | cut -c1-120 | paste -sd'；' | cut -c1-400)"; }
-  mv -f "$plf.tmp" "$plf"
-fi
-pr_land_actions "$PLAT" < "$plf" 2>/dev/null
+# 10d 非批次 PR（coordinator 以 pr-open.sh 開的 pr/<slug>；使用者 2026-12-08：「platform 應該是處理 PR merge 到 main」）：lib-roles.sh pr_land_pump
+#   每 PR_POLL（預設 180）秒最多在背景（setsid，flock 防重入）啟動一次 pr-land.sh --scan，本輪讀上一輪的結果（同規則 10b 不阻塞推進器）。
+#   READY（只有 coordinator 以 pr-approve.sh 核准、head 相符、CI 通過才會出現）→ 推 platform 執行 pr-land.sh <n>（同一 head 900 秒一次）；
+#   SYNC／SYNC-FAIL（已合入 GitHub、本機 main 未同步）→ 推 platform 重跑（1800 秒一次），連續 3 次失敗 → 以【上報使用者】推 coordinator；
+#   FAIL 由 pr-land.sh 通知 coordinator（同一 head 一次），不推 platform；WAIT（含未核准）／ERROR 不動作。
+#   觸發事件：CI 結論與核准狀態沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時。
+pr_land_pump "$PLAT" wD:p12 "$CD"
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
@@ -398,8 +394,9 @@ fi
 # 規則 11：交接單自動 commit（使用者 2026-12-05）。各角色寫交接單後常不 commit，主 tree 未追蹤檔持續累積。
 # 只動 handoff/ 頂層 *.md（含子目錄 backup/ 除外）；只提交這些路徑（git commit -- <paths>），不碰其他人的改動；
 # 每 HANDOFF_COMMIT_EVERY 秒（預設 300）最多一次；index.lock 存在（別人正在 commit）就留到下一輪。
+#   pr-land.sh 執行中（持有 .pr-land.lock：推本機 main → GitHub 合併 → 本機 ff 之間）也留到下一輪，避免本機 main 與 merge commit 分岔（2026-12-08）。
 f=$COORD/.handoff-commit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
-if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.git/index.lock" ]; then
+if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.git/index.lock" ] && flock -n "$COORD/.pr-land.lock" true 2>/dev/null; then
   mapfile -t hp < <(git -C $ROOT status --porcelain -uall -- handoff/ | awk '$1 ~ /^(\?\?|M|A)$/ {print $2}' | grep -E '^handoff/[^/]+\.md$')
   if [ ${#hp[@]} -gt 0 ]; then
     touch "$f"
