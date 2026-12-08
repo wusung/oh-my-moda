@@ -20,15 +20,16 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
    - 可測試化的驗收條件
 2. 更新日期至 2026-12-08 和版本至 ommd 0.1.4-rc.2
 3. 保持測試 UUID: b82d3fe1-994c-433f-b86a-5ccf5a83a413
+4. 修復誤刪的測試檔案：resume.rs, boot3_hooks.rs, permissions_noninteractive.rs
 
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 2e088e9] SA-010: REQ-010 Redo — 歷史注入/--continue/--resume 規格 (updated 2026-12-08)
+3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 85214ba7] SA-010: Restore accidentally deleted test files (resume.rs, boot3_hooks.rs, permissions_noninteractive.rs)
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見 commit 2e088e9 的詳細輸出（主要為未使用的匯入和依賴）
+- 警告詳見最新 commit 的詳細輸出（主要為未使用的匯入和依賴）
 - 功能規格已更新以匹配 Claude Code 行為
 
 ## 下一步處理（由 platform 團隊負責）
@@ -38,6 +39,6 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 4. 若 FAIL：寫驗證失敗報告退回 swe-1081 修正
 
 ## 附註
-- 僅變更 1 個檔案：docs/requirements/sa/REQ-010-session-resume.md
-- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在
+- 已修復誤刪的測試檔案：oh-my-moda/crates/oh-my-moda-cli/tests/resume.rs, oh-my-moda/crates/oh-my-moda-cli/tests/boot3_hooks.rs, oh-my-moda/crates/oh-my-moda-cli/tests/permissions_noninteractive.rs
+- 原因：誤將錯誤放置在 crates/ 外的目錄，現在已正確放回測試目錄
 - 已提交變更至分支 SA-010-swe-1081
