@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -70,6 +70,9 @@ fn get_ommd_default_tools(
         Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
         Arc::new(BashTool::new()),
+        // Plan mode tools
+        Arc::new(EnterPlanMode::new()),
+        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
         // File system tools
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
