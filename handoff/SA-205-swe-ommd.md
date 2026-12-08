@@ -1,13 +1,13 @@
 **Task ID:** SA-205-swe-ommd
 **From:** ommd-watch (monitoring)
 **To:** swe-N
-**Assignee:** swe-N (the agent currently working on SA-205-swe-ommd)
-**Background:** Trial task assigned during idle handling of swe-ommd (D-025-swe-ommd was idle for over 10 minutes). No new version available, so dispatched next trial task.
-**Scope:** Implement Device code flow authentication (REQ-101) to allow ommd to authenticate in browser-less or input-constrained environments.
+**Assignee:** swe-N (the agent that will work on SA-205-swe-ommd)
+**Background:** Trial task assigned during idle handling of swe-ommd (previous task was idle for over 10 minutes). No new version available, so dispatched next trial task.
+**Scope:** 實作 REQ-101-device-code-flow.md：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
 **Acceptance Criteria:** 
 - Follow the requirements in REQ-101-device-code-flow.md.
-- Implement --device-code-flow flag and related logic.
-- Ensure compatibility with existing authentication flows.
+- Implement device code flow support and related logic.
+- Ensure compatibility with existing ommd functionality.
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-ommd/oh-my-moda
 **Steps:** 
 1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md to understand the requirement.
