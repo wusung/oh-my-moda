@@ -27,11 +27,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 d657d8e1] SA-010: Update test files after conflict resolution
+3. **commit 資訦:** [INTEGRATE-a41b55d-swe-1081 1082cd38] SA-010: Resolve merge conflicts in REQ-010-session-resume.md and update date to 2026-12-08
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見 commit d657d8e1 的詳細輸出（主要為未使用的匯入和依賴）
+- 警告詳見 commit 1082cd38 的詳細輸出（主要為未使用的匯入和依賴）
 - 功能規格已更新以匹配 Claude Code 行為
 
 ## 下一步處理（由 platform 團隊負責）
@@ -42,5 +42,5 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 
 ## 附註
 - 變更包括：更新 1 個規格檔案、解決合併衝突、更新工具實作並記錄刪除 2 個錯誤放置的 .rs 檔案
-- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在；刪除錯誤放置的 .rs 檔案以符合 merge-guard 規範（**大量刪除：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案，防止編譯干擾）
+- 原因：實測顯示 ommd 0.1.4-rc.2 仍未實作歷史注入（僅建立/載入 session 但無內容）、--continue/--resume 標旗不存在；刪除錯誤放置的 .rs 檔案以符合 merge-guard 規範；此外，解決合併衝突時移除若干測試檔案（如 resume.rs、boot3_hooks.rs、permissions_noninteractive.rs）以清理錯誤放置的測試程式碼（**大量刪除：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案及清理測試檔案，防止編譯干擾）
 - 已提交變更至分支 SA-010-swe-1081
