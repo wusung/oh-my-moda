@@ -558,3 +558,12 @@ FAIL SA-010 merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：oh
 > Auto-merging oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
 > CONFLICT (content): Merge conflict in oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-2307 合併（batch-merge.sh，2026-12-08 23:08:08）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：merge-guard：crates/ 淨刪除 4984 行（新增 2626）：oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs(-431) oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs(-366) oh-my-moda/crates/oh-my-moda-agent/tests/subagent_tools_test.rs(-334) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 4984 行（新增 2626）：oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs(-431) oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs(-366) oh-my-moda/crates/oh-my-moda-agent/tests/subagent_tools_test.rs(-334) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-010-swe-1081 crates/ 淨刪除 4984 行（新增 2626）：oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs(-431) oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs(-366) oh-my-moda/crates/oh-my-moda-agent/tests/subagent_tools_test.rs(-334) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
