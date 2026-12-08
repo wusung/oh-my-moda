@@ -304,3 +304,38 @@ jobs:
           tail -1 "$RUNNER_TEMP/deny-lb.txt"
           echo "- cargo deny licenses／bans：$(tail -1 "$RUNNER_TEMP/deny-lb.txt" | tr -d '`')、exit $rc（阻擋）" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
+
+  # Windows 編譯檢查（x1 self-hosted runner，使用者 2026-12-08「x1 的 Windows runner 也加到 runners 中」）。
+  # 只 build、不跑測試（測試假設 Unix 環境）；不在 ci-result.sh 的 --require 預設清單，不擋批次合併。
+  # rustup 需在 x1 以 runner 服務帳號（NETWORK SERVICE）預先安裝；CI 不自動下載安裝（同 Linux，S4）。
+  windows-build:
+    needs: runner-check
+    if: github.event_name != 'schedule'
+    runs-on: [self-hosted, Windows, X64, x1]
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: oh-my-moda
+    env:
+      GIT_CONFIG_GLOBAL: NUL
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: runner info
+        run: |
+          "runner=$env:RUNNER_NAME host=$env:COMPUTERNAME user=$env:USERNAME cpus=$env:NUMBER_OF_PROCESSORS"
+          $cargo = Join-Path $env:USERPROFILE '.cargo\bin'
+          if (-not (Test-Path (Join-Path $cargo 'rustup.exe'))) {
+            "::error::TOOLCHAIN FAIL 沒有 $cargo\rustup.exe：請在 x1 以 runner 服務帳號安裝 rustup（CI 不自動安裝）"; exit 1
+          }
+          $cargo | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "CARGO_TARGET_DIR=$(Join-Path $env:USERPROFILE ".cache\ommd-ci\target-win-$env:RUNNER_NAME")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: toolchain
+        run: |
+          rustup toolchain install
+          cargo --version
+          rustc --version
+      - name: cargo build
+        run: cargo build --workspace

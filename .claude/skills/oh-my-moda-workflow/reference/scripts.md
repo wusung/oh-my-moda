@@ -41,8 +41,8 @@
 | done-audit.sh | patrol（每 24 小時） | — |
 | coordinator-watch.sh（啟動 watch-files、event-watch、quota-watch、ommd-agent-report；patrol、pump 由其呼叫） | watchdog tab | — |
 
-## CI（`.github/workflows/ci.yml`，self-hosted mxl runner）
-觸發：push `main`／`batch-*`、pull_request（base main）、workflow_dispatch、每日排程（02:00，只跑 runner-check、lint、deps）。fork PR 只在 runner-check 擋，其他 job 都 needs 它。workflow 設 `GIT_CONFIG_GLOBAL=/dev/null`；cargo 的 target 放 `~/.cache/ommd-ci/target-{build,clippy}-<runner>`（持久，`CARGO_INCREMENTAL=0`）。
+## CI（`.github/workflows/ci.yml`，self-hosted mxl runner；Windows 編譯檢查用 x1 runner）
+觸發：push `main`／`batch-*`、pull_request（base main）、workflow_dispatch、每日排程（02:00，只跑 runner-check、lint、deps）。fork PR 只在 runner-check 擋，其他 job 都 needs 它。workflow 設 `GIT_CONFIG_GLOBAL=/dev/null`；cargo 的 target 放 `~/.cache/ommd-ci/target-{build,clippy}-<runner>`（持久，`CARGO_INCREMENTAL=0`）。`windows-build` job（x1：`[self-hosted, Windows, X64, x1]`，使用者 2026-12-08）只跑 `cargo build --workspace`、不跑測試，不在 ci-result.sh `--require` 預設清單（不擋批次）；rustup 需在 x1 以 runner 服務帳號預先安裝。自訂 runner 標籤登記在 `.github/actionlint.yaml`。
 
 | 腳本／job | 用途 | 最後一行 |
 |---|---|---|
