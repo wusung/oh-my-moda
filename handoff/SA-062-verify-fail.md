@@ -63,3 +63,23 @@
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-2124 合併（batch-merge.sh，2026-12-08 21:40:51）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1131
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-2124 合併（batch-merge.sh，2026-12-08 21:41:19）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1131
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Automatic merge failed; fix conflicts and then commit the result.
