@@ -1,6 +1,8 @@
 # oh-my-moda (ommd)
 
-oh-my-moda（ommd）是數位發展部數位產業署（moda）的 AI 算力平台 CLI：以與 Claude Code 一致的操作方式，直接連接 moda 提供的模型，在終端機裡完成 coding 任務。
+oh-my-moda（ommd）是連接數位發展部數位產業署（moda）AI 算力平台的 CLI：以與 Claude Code 一致的操作方式，直接使用 moda 提供的模型，在終端機裡完成 coding 任務。
+
+> **非官方版本**：ommd 是社群／個人開發的非官方專案，**不是**數位發展部或數位產業署的官方產品，也**不是** Anthropic 的官方產品，未經上述機構背書或支援。moda 平台的服務條款、可用模型與額度以 moda 官方公告為準；Claude 與 Claude Code 為 Anthropic 的商標，本專案僅參考其操作方式。使用時請自行評估風險，問題請回報至本 repo 的 Issues，勿向 moda 或 Anthropic 客服反映。
 
 ## 為什麼選擇 ommd
 
