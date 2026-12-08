@@ -1,20 +1,10 @@
-**分類：** 實作缺陷
-Guard output:
-- crates/ 淨刪除 2637 行（新增 7）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup(-2542) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-95) oh-my-moda/crates/oh-my-moda-agent/src/agent.rs(-0) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
-GUARD FAIL DEVELOP-REGRESS-37237a7-mainfix crates/ 淨刪除 2637 行（新增 7）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup(-2542) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-95) oh-my-moda/crates/oh-my-moda-agent/src/agent.rs(-0) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
-
-## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:11:58）
-
-**分類：** 實作缺陷
-- 分支：DEVELOP-REGRESS-37237a7-mainfix
-- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs 
-
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Automatic merge failed; fix conflicts and then commit the result.
-
-## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:21:09）
+**Task ID:** DEVELOP-REGRESS-37237a7-mainfix
+**Failure:** Merge conflict with main on oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+**Actual output:**
+FAIL DEVELOP-REGRESS-37237a7-mainfix 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+**Suggested fix:** 請 swe-N 將分支變基於最新 main（或在批次 worktree 中解決衝突後重新提交合併單），確保不修改已合入 main 的檔案以外的區域，或適當處理衝突。
+**分類:** 實作缺陷
+## 重驗：批次 20261208-1010 合併（batch-merge.sh，2026-12-08 10:32:42）
 
 **分類：** 實作缺陷
 - 分支：DEVELOP-REGRESS-37237a7-mainfix
