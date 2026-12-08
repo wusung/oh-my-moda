@@ -62,9 +62,18 @@ fn interactive_eof_stdin_null_exits_zero() {
     assert!(status.success(), "expected exit code 0, got {}", status);
 
     let mut out = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut out)
+        .unwrap();
     assert!(out.len() < 10_000, "output too large: {} bytes", out.len());
-    assert_eq!(out.matches("Suggestions:").count(), 0, "no suggestion spam after EOF");
+    assert_eq!(
+        out.matches("Suggestions:").count(),
+        0,
+        "no suggestion spam after EOF"
+    );
 }
 
 /// AC-D-003-1: piped stdin that ends with EOF (`printf '/help\n'`) → exits 0,
@@ -93,6 +102,11 @@ fn interactive_eof_after_help_exits_zero() {
     assert!(status.success(), "expected exit code 0, got {}", status);
 
     let mut out = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut out)
+        .unwrap();
     assert!(out.len() < 10_000, "output too large: {} bytes", out.len());
 }

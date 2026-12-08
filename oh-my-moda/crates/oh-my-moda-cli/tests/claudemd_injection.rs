@@ -163,7 +163,11 @@ fn build_fixture(tag: &str) -> Fixture {
     std::fs::write(repo.join("CLAUDE.md"), "XYZZY-PROJECT-111\n").unwrap();
     std::fs::write(repo.join(".claude").join("CLAUDE.md"), "XYZZY-DOTDIR-222\n").unwrap();
     std::fs::write(repo.join("CLAUDE.local.md"), "XYZZY-LOCAL-333\n").unwrap();
-    std::fs::write(repo.join(".claude").join("CLAUDE.local.md"), "XYZZY-DOTLOCAL-555\n").unwrap();
+    std::fs::write(
+        repo.join(".claude").join("CLAUDE.local.md"),
+        "XYZZY-DOTLOCAL-555\n",
+    )
+    .unwrap();
     Fixture { home, repo }
 }
 
@@ -227,7 +231,10 @@ fn ac008_01_print_injects_all_layers() {
     assert_eq!(systems.len(), 1, "expected exactly one model request");
     let system = &systems[0];
     for (marker, pos) in markers_in(system) {
-        assert!(pos.is_some(), "system prompt must contain {marker}, got:\n{system}");
+        assert!(
+            pos.is_some(),
+            "system prompt must contain {marker}, got:\n{system}"
+        );
     }
     assert!(
         !stderr.contains("cannot read CLAUDE.md layer"),
@@ -247,10 +254,15 @@ fn ac008_02_all_layers_missing_exits_zero() {
     let fx = Fixture { home, repo };
 
     let (port, _requests) = start_scripted_mock(vec![text_response("PONG")]);
-    let output = base_command("ac02", &format!("http://127.0.0.1:{port}"), &fx.home, &fx.repo)
-        .args(["--print", "reply with exactly: PONG"])
-        .output()
-        .expect("spawn ommd");
+    let output = base_command(
+        "ac02",
+        &format!("http://127.0.0.1:{port}"),
+        &fx.home,
+        &fx.repo,
+    )
+    .args(["--print", "reply with exactly: PONG"])
+    .output()
+    .expect("spawn ommd");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
@@ -259,7 +271,10 @@ fn ac008_02_all_layers_missing_exits_zero() {
         "exit code must be 0, got {:?}",
         output.status.code()
     );
-    assert!(stdout.contains("PONG"), "stdout must contain PONG, got: {stdout:?}");
+    assert!(
+        stdout.contains("PONG"),
+        "stdout must contain PONG, got: {stdout:?}"
+    );
 }
 
 /// AC-008-03: an unreadable layer produces exactly one stderr warning (no
@@ -315,7 +330,10 @@ fn ac008_03_unreadable_layer_warns_once_others_load() {
         "XYZZY-LOCAL-333",
         "XYZZY-DOTLOCAL-555",
     ] {
-        assert!(system.contains(marker), "remaining layer must be injected: {marker}");
+        assert!(
+            system.contains(marker),
+            "remaining layer must be injected: {marker}"
+        );
     }
 }
 
@@ -328,19 +346,32 @@ fn ac008_04_session_load_injects() {
     let sessions = isolated_dir("ac04-sessions");
 
     let (port1, req1) = start_scripted_mock(vec![text_response("first")]);
-    let first = base_command_with_sessions(&format!("http://127.0.0.1:{port1}"), &fx.home, &fx.repo, &sessions)
-        .args(["--session-id", uuid, "--print", "marker 測試"])
-        .output()
-        .expect("spawn ommd (create)");
+    let first = base_command_with_sessions(
+        &format!("http://127.0.0.1:{port1}"),
+        &fx.home,
+        &fx.repo,
+        &sessions,
+    )
+    .args(["--session-id", uuid, "--print", "marker 測試"])
+    .output()
+    .expect("spawn ommd (create)");
     assert!(first.status.success());
 
     let (port2, req2) = start_scripted_mock(vec![text_response("second")]);
-    let second = base_command_with_sessions(&format!("http://127.0.0.1:{port2}"), &fx.home, &fx.repo, &sessions)
-        .args(["--session-id", uuid, "--print", "marker 測試"])
-        .output()
-        .expect("spawn ommd (load)");
+    let second = base_command_with_sessions(
+        &format!("http://127.0.0.1:{port2}"),
+        &fx.home,
+        &fx.repo,
+        &sessions,
+    )
+    .args(["--session-id", uuid, "--print", "marker 測試"])
+    .output()
+    .expect("spawn ommd (load)");
     let stderr2 = String::from_utf8_lossy(&second.stderr);
-    assert!(second.status.success(), "reload must exit 0; stderr: {stderr2}");
+    assert!(
+        second.status.success(),
+        "reload must exit 0; stderr: {stderr2}"
+    );
     assert!(
         stderr2.contains("(loaded)"),
         "second run must report the session as loaded; stderr: {stderr2}"
@@ -350,7 +381,10 @@ fn ac008_04_session_load_injects() {
     let systems = system_prompts(&req2);
     let system = &systems[0];
     for (marker, pos) in markers_in(system) {
-        assert!(pos.is_some(), "resumed session must inject {marker}, got:\n{system}");
+        assert!(
+            pos.is_some(),
+            "resumed session must inject {marker}, got:\n{system}"
+        );
     }
 }
 
@@ -365,7 +399,11 @@ fn ac008_05_injection_order() {
 
     let systems = system_prompts(&requests);
     let system = &systems[0];
-    let pos = |m: &str| system.find(m).unwrap_or_else(|| panic!("missing {m} in:\n{system}"));
+    let pos = |m: &str| {
+        system
+            .find(m)
+            .unwrap_or_else(|| panic!("missing {m} in:\n{system}"))
+    };
     let ordered = [
         pos("XYZZY-USER-444"),
         pos("XYZZY-PROJECT-111"),
@@ -389,7 +427,11 @@ fn ac008_05_injection_order() {
 #[test]
 fn ac008_06_memory_list_prints_memory_md() {
     let home = isolated_dir("ac06-home");
-    let mem_dir = home.join(".claude").join("projects").join("myproj").join("memory");
+    let mem_dir = home
+        .join(".claude")
+        .join("projects")
+        .join("myproj")
+        .join("memory");
     std::fs::create_dir_all(&mem_dir).unwrap();
     let index = "- [note-one](note-one.md) — 第一則筆記\n- [note-two](note-two.md) — 第二則筆記\n";
     std::fs::write(mem_dir.join("MEMORY.md"), index).unwrap();
@@ -401,7 +443,11 @@ fn ac008_06_memory_list_prints_memory_md() {
         .output()
         .expect("spawn ommd");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(output.status.success(), "stderr: {}", String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
     assert_eq!(
         stdout.as_ref(),
         index,
@@ -409,7 +455,11 @@ fn ac008_06_memory_list_prints_memory_md() {
     );
 
     // Fallback: no MEMORY.md -> scan files and emit CC-format lines.
-    let mem_dir2 = home.join(".claude").join("projects").join("myproj2").join("memory");
+    let mem_dir2 = home
+        .join(".claude")
+        .join("projects")
+        .join("myproj2")
+        .join("memory");
     std::fs::create_dir_all(&mem_dir2).unwrap();
     std::fs::write(
         mem_dir2.join("alpha.md"),
@@ -423,8 +473,15 @@ fn ac008_06_memory_list_prints_memory_md() {
         .output()
         .expect("spawn ommd");
     let stdout2 = String::from_utf8_lossy(&output2.stdout);
-    assert!(output2.status.success(), "stderr: {}", String::from_utf8_lossy(&output2.stderr));
-    assert!(stdout2.contains("- [alpha](alpha.md) — alpha desc"), "fallback output must be CC-format, got: {stdout2:?}");
+    assert!(
+        output2.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output2.stderr)
+    );
+    assert!(
+        stdout2.contains("- [alpha](alpha.md) — alpha desc"),
+        "fallback output must be CC-format, got: {stdout2:?}"
+    );
 }
 
 /// AC-008-07: `--print`, interactive (piped stdin) and session paths produce
@@ -435,20 +492,30 @@ fn ac008_07_three_paths_inject_identically() {
 
     // Path 1: --print
     let (port1, req1) = start_scripted_mock(vec![text_response("ok")]);
-    let out1 = base_command("ac07a", &format!("http://127.0.0.1:{port1}"), &fx.home, &fx.repo)
-        .args(["--print", "marker 測試"])
-        .output()
-        .expect("spawn ommd --print");
+    let out1 = base_command(
+        "ac07a",
+        &format!("http://127.0.0.1:{port1}"),
+        &fx.home,
+        &fx.repo,
+    )
+    .args(["--print", "marker 測試"])
+    .output()
+    .expect("spawn ommd --print");
     assert!(out1.status.success());
 
     // Path 2: interactive loop with piped stdin (stdin is not a TTY, so the
     // process would exit 2 without --interactive; the flag is the supported
     // way to drive the interactive loop non-interactively).
     let (port2, req2) = start_scripted_mock(vec![text_response("ok")]);
-    let mut child = base_command("ac07b", &format!("http://127.0.0.1:{port2}"), &fx.home, &fx.repo)
-        .arg("--interactive")
-        .spawn()
-        .expect("spawn ommd --interactive");
+    let mut child = base_command(
+        "ac07b",
+        &format!("http://127.0.0.1:{port2}"),
+        &fx.home,
+        &fx.repo,
+    )
+    .arg("--interactive")
+    .spawn()
+    .expect("spawn ommd --interactive");
     child
         .stdin
         .as_mut()
@@ -465,10 +532,15 @@ fn ac008_07_three_paths_inject_identically() {
     // Path 3: session load (`--session-id`) + --print
     let (port3, req3) = start_scripted_mock(vec![text_response("ok")]);
     let uuid = "123e4567-e89b-12d3-a456-426655440001";
-    let out3 = base_command("ac07c", &format!("http://127.0.0.1:{port3}"), &fx.home, &fx.repo)
-        .args(["--session-id", uuid, "--print", "marker 測試"])
-        .output()
-        .expect("spawn ommd --session-id");
+    let out3 = base_command(
+        "ac07c",
+        &format!("http://127.0.0.1:{port3}"),
+        &fx.home,
+        &fx.repo,
+    )
+    .args(["--session-id", uuid, "--print", "marker 測試"])
+    .output()
+    .expect("spawn ommd --session-id");
     assert!(out3.status.success());
 
     let sys1 = system_prompts(&req1).remove(0);
