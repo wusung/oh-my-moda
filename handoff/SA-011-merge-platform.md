@@ -7,7 +7,7 @@
      |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
 **git log main..HEAD:**
 	2da9b8b7 SA-011: Fix unclosed delimiter in agent.rs by adding missing else block
 	e4a8f99a SA-011: Fix unclosed delimiter in agent.rs
