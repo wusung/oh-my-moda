@@ -16,6 +16,13 @@ oh-my-moda (ommd) is a CLI for the AI compute platform of Taiwan's Administratio
 
 In development. Available today: one-shot `--print` (BOOT-1 accepted), interactive chat with `--interactive`, and model selection with `--model` / `--list-models`. The tool loop and more features are in progress.
 
+## How it is built: bootstrapped on the moda API
+
+This project bootstraps itself on the moda API: ommd is built by a team of AI agents, and every agent except the main one calls its model through the moda API — the moda platform is used to build ommd itself.
+
+- **Main agent**: Claude Opus 5.5.
+- **Other agents**: handled by the NVIDIA-Nemotron-3-Super-120B-A12B model provided by the moda API.
+
 ## Installation
 
 No public install package has been released yet. To install from source, see the [development and build guide](docs/development.md) (Traditional Chinese).
