@@ -34,15 +34,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
 - 警告詳見最新 commit 的詳細輸出（主要為未使用的匯入和依賴）
   ```
-  help: consider removing the dependency on `crossterm`
-  warning: unused dependency `markdown`
-   --> crates/oh-my-moda-ui/Cargo.toml:9:1
-       |
-     9 | markdown = { workspace = true }
-       |
-   help: consider removing the dependency on `markdown`
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    | 
+  help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.13s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
   ```
 - 功能規格已更新以匹配 Claude Code 行為
 
