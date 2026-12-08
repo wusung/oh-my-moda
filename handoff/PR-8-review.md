@@ -8,6 +8,7 @@
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
+|---|---|---|---|
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-8/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-8/files.txt：記下自動檢查列出的項目與各任務改了哪些檔。
@@ -17,4 +18,6 @@
 5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `5b7f3a0d62164e425f8ca06d840ab65a18176db9`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-8-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
-## Reply（review 判定寫在此行之後）
+## Reply（review 判定寫在此行之后）
+**Head：** 5b7f3a0d62164e425f8ca06d840ab65a18176db9
+**Review：** PASS

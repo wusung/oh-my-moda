@@ -5,9 +5,9 @@
 **cargo check --workspace:**
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
+  help: consider removing the dependency on `markdown`
+  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.50s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
 f6aafec SA-061: Update merge platform file after cargo check
 a779090 SA-061: Update merge platform file after cargo check
@@ -23,7 +23,10 @@ f007bcd SA-061: Fix merge platform file with correct branch and worktree
   - Write session record with atomic_write to session store
   - Copy history file from original to new session
   - Set resolved_session to new ID when forking, otherwise use original ID
+  - Create HistoryRecorder for new session with copied history
+  - Also create HistoryRecorder for original session to ensure history is preserved
 - Updated imports to use `oh_my_moda_agent::cli_session_store` instead of `oh_my_moda_cli::session`
+- Added `pub mod cli_session_store;` to agent/src/lib.rs
 - Made `now_unix` and `atomic_write` public in `cli_session_store`
 - Fixed `--fork-session` to work in all session resolution paths (continue, resume by UUID, resume by name)
 - Fixed the `now_unix` function call in `fork_session` to use the correct module path
