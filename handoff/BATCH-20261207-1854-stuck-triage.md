@@ -20,7 +20,11 @@
 **Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）；完成後不送 coordinator。
 
 ## Reply
-**AGENTS.md:** hash=9c9ade9f, 行數=31
+**AGENTS.md:** hash=73fd2bc3, 行數=31
+Exit code 128
+fatal: ambiguous argument 'main..batch-20261207-1854': unknown revision or path not in the working tree.
+Use '--' to separate paths from revisions, like this:
+'git <command> [<revision>...] -- [<file>...]'
 
 **Decision:**
 1. 已執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-abandon.sh 20261207-1854`，成功撤下卡住的批次，最後輸出為：
