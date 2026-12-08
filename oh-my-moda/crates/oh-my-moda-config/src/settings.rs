@@ -138,6 +138,9 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
+    /// Enable Jupyter kernel integration (from `--jupyter-kernel` CLI).
+    #[serde(default)]
+    pub jupyter_kernel: bool,
 }
 
 impl Default for Settings {
@@ -156,6 +159,7 @@ impl Default for Settings {
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
+                jupyter_kernel: false,
         }
     }
 }
@@ -915,6 +919,7 @@ impl Settings {
             // per-層解析在 merge_and_validate 合併後填入
             fallback_model: None,
             tools: parse_tools_value(obj.get("tools")),
+            jupyter_kernel: false,
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }

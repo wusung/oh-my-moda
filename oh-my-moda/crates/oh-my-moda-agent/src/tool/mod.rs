@@ -11,6 +11,7 @@ pub mod sendmessage;
 pub mod subagent;
 pub mod memory;
 pub mod agent;
+pub mod jupyter;
 
 pub use fs::FsTool;
 pub use memory::MemoryTool;
@@ -25,6 +26,7 @@ pub use mcp::McpTool;
 pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use agent::AgentTool;
+pub use jupyter::JupyterTool;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};

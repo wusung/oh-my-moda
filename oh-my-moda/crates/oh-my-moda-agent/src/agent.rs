@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, JupyterTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -55,6 +55,7 @@ impl Agent {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
         let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
+        let jupyter_kernel = settings.jupyter_kernel;
         let mut agent = Self {
             model,
             tools: HashMap::new(),
@@ -87,6 +88,9 @@ impl Agent {
         agent.register_tool(EditTool::new());
         agent.register_tool(BashTool::new());
         agent.register_tool(FsTool::new());
+        if jupyter_kernel {
+            agent.register_tool(JupyterTool::new());
+        }
         agent.load_claude_md();
         agent
     }

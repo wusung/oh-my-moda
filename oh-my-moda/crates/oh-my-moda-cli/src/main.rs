@@ -6,7 +6,7 @@ use oh_my_moda_config::settings::{PermissionPrompts, Settings, DEFAULT_MODEL_END
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::moda::ModaModel;
-use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, JupyterTool};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
@@ -390,6 +390,9 @@ pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     version: Option<bool>,
+    /// Enable Jupyter kernel integration
+    #[arg(long, default_value_t = false)]
+    jupyter_kernel: bool,
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -793,6 +796,7 @@ fn load_settings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
+    jupyter_kernel: bool,
 ) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     for line in report.warning_lines_once() {
@@ -828,6 +832,7 @@ fn load_settings(
     if settings.permissions.prompts == PermissionPrompts::Auto {
         warn_auto_permission_prompts_once();
     }
+    settings.jupyter_kernel = jupyter_kernel;
     settings
 }
 
@@ -1097,7 +1102,7 @@ fn main() {
 async fn async_main(args: Args) {
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel);
         let client = build_model(&settings, None);
         match client.list_models().await {
             Ok(models) => {
@@ -1114,7 +1119,7 @@ async fn async_main(args: Args) {
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel);
         // REQ-175 FR-175-08(a)：--model 不合規 → 拒絕啟動（fail-closed）。
         if !settings.model_allowed(requested) {
             if let Some(msg) = settings.model_reject_message(requested) {
@@ -1600,7 +1605,7 @@ async fn async_main(args: Args) {
             let fallback_model = args.fallback_model.as_deref();
             let tools = args.tools.clone();
 
-            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.jupyter_kernel);
             // Set permission mode to DontAsk to avoid prompts for agent-prompt
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
@@ -1670,7 +1675,7 @@ async fn async_main(args: Args) {
             let fallback_model = args.fallback_model.as_deref();
             let tools = args.tools.clone();
 
-            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.jupyter_kernel);
             // Set permission mode to DontAsk to avoid prompts for forward-subagent
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
@@ -1714,7 +1719,7 @@ async fn async_main(args: Args) {
             }
         }
         Some(Commands::Subagent(subagent_cmd)) => {
-            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
+            let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel));
             let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
             let api_key = settings.model_api_key();
             let model = Arc::new(ModaModel::new(endpoint, api_key));
@@ -1814,7 +1819,7 @@ async fn async_main(args: Args) {
             let fallback_model = args.fallback_model.as_deref();
             let tools = args.tools.clone();
 
-            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+            let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, args.jupyter_kernel);
             // Set permission mode to DontAsk to avoid prompts for session
             settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
             let settings = Arc::new(settings);
@@ -1971,7 +1976,7 @@ async fn async_main(args: Args) {
             let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
             // REQ-037: process --file specs before any other work
             if !args.file.is_empty() {
-                let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+                let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel);
                 if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
                     eprintln!("{}", e);
                     std::process::exit(1);
@@ -2083,7 +2088,7 @@ async fn async_main(args: Args) {
                         Some(PermissionPrompts::Deny)
                     }
                 };
-                let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+                let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel));
                 // BOOT-2: wire the tool loop based on effective tools configuration
                 let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
                 let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
@@ -2303,14 +2308,14 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel);
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
         }
     }
     println!("Starting interactive session. Type /help for available commands.");
-    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
+    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel));
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     let model_name = if let Some(model) = args.model.clone() {
@@ -2384,7 +2389,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.jupyter_kernel),
         subagent_manager.clone(),
         agent.clone(),
     );
