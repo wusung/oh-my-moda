@@ -21,7 +21,6 @@ use dirs;
 use std::env;
 use tracing;
 use tracing_subscriber;
-use tracing_appender;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -1475,33 +1474,37 @@ async fn async_main(args: Args) {
     // Determine if debug mode should be enabled
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
-    // Set up tracing subscriber
-    let mut subscriber = tracing_subscriber::fmt();
-
-    // Configure trace level
-    if args.verbose {
-        subscriber = subscriber.with_max_level(tracing::Level::TRACE);
-    } else if debug_enabled {
-        subscriber = subscriber.with_max_level(tracing::Level::TRACE);
-    } else {
-        subscriber = subscriber.with_max_level(tracing::Level::INFO);
-    }
+    let mut layer = tracing_subscriber::fmt::layer();
 
     // Handle debug file output
-    if let Some(ref file_path) = args.debug_file {
-        match std::fs::File::create(file_path) {
-            Ok(file) => {
-                let file_appender = tracing_appender::rolling::never(file);
-                subscriber = subscriber.with_writer(file_appender);
+    if let Some(file_path) = args.debug_file.clone() {
+        match std::fs::File::create(&file_path) {
+            Ok(_) => {
+                let path = std::path::Path::new(&file_path);
+                let dir = path.parent().unwrap_or_else(|| std::path::Path::new("."));
+                let file_name = path.file_name().unwrap_or_else(|| std::ffi::OsStr::new("debug"));
+                let prefix = file_name.to_string_lossy();
+                let file_appender = tracing_appender::rolling::never(dir, prefix.as_ref());
+                layer = layer.with_writer(file_appender);
             }
             Err(e) => {
                 eprintln!("Warning: Failed to create debug log file at {}: {}", file_path, e);
-                // Do not change the writer, so it will remain stdout.
+                // Keep the default writer (stdout)
             }
         }
     }
 
+    // Configure trace level
+    if args.verbose {
+        layer = layer.with_max_level(tracing::Level::TRACE);
+    } else if debug_enabled {
+        layer = layer.with_max_level(tracing::Level::TRACE);
+    } else {
+        layer = layer.with_max_level(tracing::Level::INFO);
+    }
+
     // Initialize tracing
+    let subscriber = tracing_subscriber::registry().with(layer);
     subscriber.init();
 
     if args.verbose {
