@@ -621,6 +621,10 @@ pub struct Args {
     #[arg(long, value_name = "ADDR")]
     remote_control_client: Option<String>,
 
+    /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
+    #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
+    cloud: Option<String>,
+
     /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
     #[arg(long, value_name = "SESSION", num_args = 0..=1)]
     teleport: Option<Option<String>>,
@@ -2024,6 +2028,87 @@ async fn async_main(args: Args) {
     } else if args.name.is_some() {
         // Named interactive session: attach to the default session so --resume <name> finds its history.
         resolved_session = Some(DEFAULT_SESSION_UUID);
+    }
+
+    // Handle cloud argument (SA-207)
+    if let Some(cloud_arg) = &args.cloud {
+        // Check if cloud mode conflicts with other session options
+        if args.no_session_persistence {
+            eprintln!("Error: --cloud requires session persistence (--no-session-persistence is set)");
+            std::process::exit(2);
+        }
+        if args.session_id.is_some() {
+            eprintln!("Error: --cloud and --session-id cannot be used together");
+            std::process::exit(2);
+        }
+        if args.continue_session {
+            eprintln!("Error: --cloud and --continue cannot be used together");
+            std::process::exit(2);
+        }
+        if args.resume.is_some() {
+            eprintln!("Error: --cloud and --resume cannot be used together");
+            std::process::exit(2);
+        }
+
+        // Determine if cloud_arg is a URL, session ID, or description
+        if cloud_arg.starts_with("http://") || cloud_arg.starts_with("https://") {
+            // Handle URL case
+            eprintln!("Cloud 功能: 正在透過 URL 附加至雲端會話: {}", cloud_arg);
+            // For now, we'll create a new session as placeholder
+            // In a real implementation, this would parse the URL and attach to existing cloud session
+            let cloud_id = Uuid::new_v4();
+            let store = SessionStore::with_default_dir();
+            match store.load_or_create(cloud_id) {
+                Ok((record, created)) => {
+                    resolved_session = Some(cloud_id);
+                    if created {
+                        eprintln!("Session: {} (created for cloud)", record.id);
+                    } else {
+                        eprintln!("Session: {} (loaded for cloud)", record.id);
+                    }
+                    eprintln!("Cloud 會話資訊: {}", cloud_arg);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            // Try to parse as UUID first
+            match Uuid::parse_str(cloud_arg) {
+                Ok(id) => {
+                    // Handle session ID case
+                    eprintln!("Cloud 功能: 正在透過 session ID 附加至雲端會話: {}", cloud_arg);
+                    let store = SessionStore::with_default_dir();
+                    match store.load_or_create(id) {
+                        Ok((record, _created)) => {
+                            resolved_session = Some(id);
+                            eprintln!("Session: {} (loaded for cloud)", record.id);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                Err(_) => {
+                    // Handle description case (create new session)
+                    eprintln!("Cloud 功能: 正在建立新雲端會話，說明: {}", cloud_arg);
+                    let cloud_id = Uuid::new_v4();
+                    let store = SessionStore::with_default_dir();
+                    match store.load_or_create(cloud_id) {
+                        Ok((record, _created)) => {
+                            resolved_session = Some(cloud_id);
+                            eprintln!("Session: {} (created for cloud)", record.id);
+                        }
+                        Err(e) => {
+                            eprintln!("Error: {}", e);
+                            std::process::exit(1);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     // Handle teleport argument (SA-053)
