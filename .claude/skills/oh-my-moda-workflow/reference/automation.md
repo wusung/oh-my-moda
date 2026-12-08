@@ -35,6 +35,7 @@
 | 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
 | 3c | `*-triage.md` Reply 空白 → 推 triage |
 | 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
+| 3e | 出版阻斷修正單閒置：派給 swe 的修正單（`To:`／`Assignee:` 指向 swe，swe-ommd 試跑單除外；列在 RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／deploy-fail 單 Reply 區，或單內引用這些單名、含「出版阻斷」「publication is blocked」等字樣），建立（git 首次 commit 與 mtime 較早者）≥15 分鐘、沒有 swe-* tab（swe-ommd 除外）的派工單／To 指向它、尚未結（無合併單、main 無其 commit、backlog 非 Done、Reply 無結案、提到的 rc 未全出版、原阻斷單未全判不需修）→ 催 lead（triage 相關時同時給 triage）：名額 n/3、各 swe 的 Task ID／優先序／commit 數、建議搶佔對象（非出版阻斷、仍在開發、優先序最低、同優先序 commit 最少）；名額未滿改「請立即派工」。同一張單 30 分鐘一次（收件者忙碌不送不計次）；連續催 3 次或閒置 ≥105 分鐘仍閒置 → 【上報使用者】送 coordinator（一次）。不自動搶佔（不關 tab、不改 backlog）。觸發事件：handoff 寫入、tab 增減、agent idle；備援間隔：600 秒定時。唯讀試算：source `scripts/lib-roles.sh` 後跑 `blocker_idle_scan`、`swe_slots ""`；測試 `scripts/tests/pump-blocker-test.sh` |
 | 4／5 | REQ 未進 backlog → 推 PM；SA 自驅 |
 | 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 PM；判定了 backlog 沒改 → 推 PM |
 | 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
