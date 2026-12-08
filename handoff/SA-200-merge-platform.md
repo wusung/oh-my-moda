@@ -9,7 +9,7 @@ help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.20s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
-b60c1d7a Update TODO comment with SA-200 [SA-200]
+d9f42492 SA-200: Remove incorrect no-progress detection that was causing test failures
 **驗收條件（從交接單複製）:**
 - AC-200-01: pty driven interactive session, trigger once bash tool (auto mode) → output has exactly one line matching ^● Bash( header; no "Manual 模式" string; no content beyond first line of command.
 - AC-200-02: tool output >10 lines → ⎿ block shows first 3 lines + … +N lines (N matches actual line count).

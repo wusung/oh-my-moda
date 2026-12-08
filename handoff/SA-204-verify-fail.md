@@ -109,3 +109,13 @@ FAIL SA-204 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1653 合併（batch-merge.sh，2026-12-08 17:35:45）
+
+**分類：** 實作缺陷
+- 分支：SA-204-swe-1150
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Automatic merge failed; fix conflicts and then commit the result.
