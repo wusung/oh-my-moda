@@ -78,3 +78,163 @@ FAIL SA-010 merge-guard：crates/ 外的 .rs 有改動（不會被編譯）：oh
 
 > - crates/ 淨刪除 6791 行（新增 6287）：oh-my-moda/crates/oh-my-moda-cli/tests/sa012_output_format.rs(-528) oh-my-moda/crates/oh-my-moda-cli/tests/claudemd_injection.rs(-490) oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs(-431) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
 > GUARD FAIL SA-010-swe-1081 crates/ 淨刪除 6791 行（新增 6287）：oh-my-moda/crates/oh-my-moda-cli/tests/sa012_output_format.rs(-528) oh-my-moda/crates/oh-my-moda-cli/tests/claudemd_injection.rs(-490) oh-my-moda/crates/oh-my-moda-cli/tests/d018_input_echo.rs(-431) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>”
+
+## 重驗：批次 20261208-1600 合併（batch-merge.sh，2026-12-08 16:30:27）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：合併衝突：handoff/SA-010-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs oh-my-moda/crates/oh-my-moda-cli/src/render.rs oh-my-moda/docs/acceptance/D-005.md oh-my-moda/docs/acceptance/SA-153.md oh-my-moda/docs/changelog.md oh-my-moda/docs/qa/SA-049.md oh-my-moda/docs/requirements/sa/README.md oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md oh-my-moda/docs/test-reports/SA-037.md oh-my-moda/docs/test-reports/SA-049.md oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/oh-my-moda/docs/acceptance/D-023.md oh-my-moda/oh-my-moda/docs/acceptance/SA-011.md oh-my-moda/oh-my-moda/docs/acceptance/SA-013.md oh-my-moda/oh-my-moda/docs/acceptance/SA-018.md oh-my-moda/oh-my-moda/docs/acceptance/SA-048.md oh-my-moda/oh-my-moda/docs/acceptance/SA-059.md oh-my-moda/oh-my-moda/docs/acceptance/SA-063.md oh-my-moda/oh-my-moda/docs/acceptance/SA-200.md oh-my-moda/oh-my-moda/docs/acceptance/SA-202.md oh-my-moda/oh-my-moda/docs/acceptance/SA-203.md oh-my-moda/oh-my-moda/docs/acceptance/SA-204.md oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md oh-my-moda/oh-my-moda/docs/integration/1000768.md oh-my-moda/oh-my-moda/docs/integration/12c6e87.md oh-my-moda/oh-my-moda/docs/integration/3f82a7d.md oh-my-moda/oh-my-moda/docs/integration/692411f.md oh-my-moda/oh-my-moda/docs/integration/746c97d.md oh-my-moda/oh-my-moda/docs/integration/c24239f.md oh-my-moda/oh-my-moda/docs/qa/SA-008.md oh-my-moda/oh-my-moda/docs/qa/audit/SA-043.md oh-my-moda/oh-my-moda/docs/qa/audit/T-007.md oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md 
+
+> Auto-merging handoff/SA-010-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/lib.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+> CONFLICT (modify/delete): oh-my-moda/docs/acceptance/D-005.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/acceptance/D-005.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/acceptance/SA-153.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/acceptance/SA-153.md left in tree.
+> Auto-merging oh-my-moda/docs/changelog.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/changelog.md
+> Auto-merging oh-my-moda/docs/qa/SA-049.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/qa/SA-049.md
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/README.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/README.md left in tree.
+> Auto-merging oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> CONFLICT (content): Merge conflict in oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md left in tree.
+> Auto-merging oh-my-moda/docs/test-reports/SA-037.md
+> CONFLICT (content): Merge conflict in oh-my-moda/docs/test-reports/SA-037.md
+> Auto-merging oh-my-moda/docs/test-reports/SA-049.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/test-reports/SA-049.md
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/session_name.rs
+> CONFLICT (file location): oh-my-moda/docs/acceptance/D-023.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/D-023.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-011.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-011.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-013.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-013.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-018.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-018.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-048.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-048.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-059.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-059.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-063.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-063.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-200.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-200.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-202.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-202.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-203.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-203.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-204.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-204.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-210.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/1000768.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/1000768.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/12c6e87.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/12c6e87.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/3f82a7d.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/3f82a7d.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/692411f.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/692411f.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/746c97d.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/746c97d.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/c24239f.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/c24239f.md.
+> Auto-merging oh-my-moda/oh-my-moda/docs/qa/SA-008.md
+> CONFLICT (content): Merge conflict in oh-my-moda/oh-my-moda/docs/qa/SA-008.md
+> CONFLICT (file location): oh-my-moda/docs/qa/audit/SA-043.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/qa/audit/SA-043.md.
+> CONFLICT (file location): oh-my-moda/docs/qa/audit/T-007.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/qa/audit/T-007.md.
+> Auto-merging oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-153-permission-model.md
+> Auto-merging oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
+> CONFLICT (content): Merge conflict in oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261208-1600 合併（batch-merge.sh，2026-12-08 16:31:34）
+
+**分類：** 實作缺陷
+- 分支：SA-010-swe-1081
+- 失敗：合併衝突：handoff/SA-010-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs oh-my-moda/crates/oh-my-moda-cli/src/render.rs oh-my-moda/docs/acceptance/D-005.md oh-my-moda/docs/acceptance/SA-153.md oh-my-moda/docs/changelog.md oh-my-moda/docs/qa/SA-049.md oh-my-moda/docs/requirements/sa/README.md oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md oh-my-moda/docs/test-reports/SA-037.md oh-my-moda/docs/test-reports/SA-049.md oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs oh-my-moda/oh-my-moda/docs/acceptance/D-023.md oh-my-moda/oh-my-moda/docs/acceptance/SA-011.md oh-my-moda/oh-my-moda/docs/acceptance/SA-013.md oh-my-moda/oh-my-moda/docs/acceptance/SA-018.md oh-my-moda/oh-my-moda/docs/acceptance/SA-048.md oh-my-moda/oh-my-moda/docs/acceptance/SA-059.md oh-my-moda/oh-my-moda/docs/acceptance/SA-063.md oh-my-moda/oh-my-moda/docs/acceptance/SA-200.md oh-my-moda/oh-my-moda/docs/acceptance/SA-202.md oh-my-moda/oh-my-moda/docs/acceptance/SA-203.md oh-my-moda/oh-my-moda/docs/acceptance/SA-204.md oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md oh-my-moda/oh-my-moda/docs/integration/1000768.md oh-my-moda/oh-my-moda/docs/integration/12c6e87.md oh-my-moda/oh-my-moda/docs/integration/3f82a7d.md oh-my-moda/oh-my-moda/docs/integration/692411f.md oh-my-moda/oh-my-moda/docs/integration/746c97d.md oh-my-moda/oh-my-moda/docs/integration/c24239f.md oh-my-moda/oh-my-moda/docs/qa/SA-008.md oh-my-moda/oh-my-moda/docs/qa/audit/SA-043.md oh-my-moda/oh-my-moda/docs/qa/audit/T-007.md oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md 
+
+> Auto-merging handoff/SA-010-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-010-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/lib.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/render.rs
+> CONFLICT (modify/delete): oh-my-moda/docs/acceptance/D-005.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/acceptance/D-005.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/acceptance/SA-153.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/acceptance/SA-153.md left in tree.
+> Auto-merging oh-my-moda/docs/changelog.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/changelog.md
+> Auto-merging oh-my-moda/docs/qa/SA-049.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/qa/SA-049.md
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/README.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/README.md left in tree.
+> Auto-merging oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> CONFLICT (content): Merge conflict in oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-172-block-outside-working-directories.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-186-lsp-tool.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-188-notebook-edit.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-189-worktree-tools.md left in tree.
+> CONFLICT (modify/delete): oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md deleted in SA-010-swe-1081 and modified in HEAD.  Version HEAD of oh-my-moda/docs/requirements/sa/REQ-197-scratchpad.md left in tree.
+> Auto-merging oh-my-moda/docs/test-reports/SA-037.md
+> CONFLICT (content): Merge conflict in oh-my-moda/docs/test-reports/SA-037.md
+> Auto-merging oh-my-moda/docs/test-reports/SA-049.md
+> CONFLICT (add/add): Merge conflict in oh-my-moda/docs/test-reports/SA-049.md
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (add/add): Merge conflict in oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/boot1b_model.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/boot2_tool_loop.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/sa154_interactive_rendering.rs
+> Auto-merging oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/tests/session_name.rs
+> CONFLICT (file location): oh-my-moda/docs/acceptance/D-023.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/D-023.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-011.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-011.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-013.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-013.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-018.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-018.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-048.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-048.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-059.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-059.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-063.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-063.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-200.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-200.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-202.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-202.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-203.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-203.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-204.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-204.md.
+> CONFLICT (file location): oh-my-moda/docs/acceptance/SA-210.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/acceptance/SA-210.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/1000768.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/1000768.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/12c6e87.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/12c6e87.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/3f82a7d.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/3f82a7d.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/692411f.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/692411f.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/746c97d.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/746c97d.md.
+> CONFLICT (file location): oh-my-moda/docs/integration/c24239f.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/integration/c24239f.md.
+> Auto-merging oh-my-moda/oh-my-moda/docs/qa/SA-008.md
+> CONFLICT (content): Merge conflict in oh-my-moda/oh-my-moda/docs/qa/SA-008.md
+> CONFLICT (file location): oh-my-moda/docs/qa/audit/SA-043.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/qa/audit/SA-043.md.
+> CONFLICT (file location): oh-my-moda/docs/qa/audit/T-007.md added in HEAD inside a directory that was renamed in SA-010-swe-1081, suggesting it should perhaps be moved to oh-my-moda/oh-my-moda/docs/qa/audit/T-007.md.
+> Auto-merging oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-153-permission-model.md
+> Auto-merging oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
+> CONFLICT (content): Merge conflict in oh-my-moda/oh-my-moda/docs/test-reports/SA-008.md
+> Automatic merge failed; fix conflicts and then commit the result.
