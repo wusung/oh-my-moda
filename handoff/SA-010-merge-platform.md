@@ -25,11 +25,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 f715ba17] SA-010: Update session resume specification to 2026-12-08 Redo
+3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 55658f66] SA-010: Fix merge-guard issues by documenting deleted files and updating handoff
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見 commit f715ba17 的詳細輸出（主要為未使用的匯入和依賴）
+- 警告詳見 commit 55658f66 的詳細輸出（主要為未使用的匯入和依賴）
 - 功能規格已更新以匹配 Claude Code 行為
 
 ## 下一步處理（由 platform 團隊負責）
