@@ -13,10 +13,10 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 
 ## 變更摘要
 1. 更新 REQ-010-session-resume.md 以完整實作會話恢復功能規格：
-   - 會話歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09）
+   - 會話歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09，「歷史注入」節）
    - `--continue` 語意（FR-010-10）  
    - `--resume` 語意（FR-010-11～FR-010-12）
-   - 與 SA-042 的邊界條款
+   - 與 SA-042（`--session-id`）的邊界（「邊界」節）
    - 可測試化的驗收條件
 2. 更新日期至 2026-12-08 和版本至 ommd 0.1.4-rc.2
 3. 保持測試 UUID: b82d3fe1-994c-433f-b86a-5ccf5a83a413
@@ -24,11 +24,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 2e088e96] SA-010: REQ-010 Redo — 歷史注入/--continue/--resume 規格 (updated 2026-12-08)
+3. **commit 資訊:** [INTEGRATE-a41b55d-swe-1081 f715ba17] SA-010: Update session resume specification to 2026-12-08 Redo
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見 commit 2e088e96 的詳細輸出（主要為未使用的匯入和依賴）
+- 警告詳見 commit f715ba17 的詳細輸出（主要為未使用的匯入和依賴）
 - 功能規格已更新以匹配 Claude Code 行為
 
 ## 下一步處理（由 platform 團隊負責）
