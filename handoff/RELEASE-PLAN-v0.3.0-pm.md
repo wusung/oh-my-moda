@@ -14,3 +14,10 @@
 
 **Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
 
+## Reply
+**版號：**：v0.3.0
+**排除（保留／移除與理由）：**：保留｜SA-205｜實作為模擬（device_code_flow.rs 寫死 URL／代碼、無 HTTP），待 SA 依新登入 REQ 重寫後重派
+**略過（保留／移除與理由）：**：保留｜3dfe7c3b3350｜SA-011-fix-permission-prompt 合入後造成 ommd 崩潰，維持排除以避免回歸
+**本版目標任務：**：SA-203, SA-180, SA-184, SA-196, SA-213, SA-214, SA-215, SA-217, SA-216, SA-221
+**：PLAN OK 自動版號 排除 SA-205 ef135a3d
+**規劃完成：** 2026-12-08
