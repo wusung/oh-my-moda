@@ -10,7 +10,7 @@
 ```mermaid
 flowchart LR
   A[swe-N worktree<br/>從 main 開分支<br/>改 code＋cargo check] -->|handoff/TaskID-merge-platform.md| Q[待驗證合併單]
-  Q -->|推進器收集<br/>開 BATCH-id-platform.md| P[platform 批次<br/>從 main 切 batch worktree<br/>merge-guard＋合併＋build＋test＋驗收]
+  Q -->|推進器收集<br/>開 BATCH-id-platform.md| P[platform 批次<br/>從 main 切 batch worktree<br/>merge-guard＋合併＋CI build／test＋驗收]
   P -->|沒過的任務<br/>合入前擋下| L1[TaskID-verify-fail.md<br/>dev-N 在原分支修，下一輪再驗]
   P -->|通過的任務<br/>batch-done.sh → GitHub PR| RV{review tab<br/>review-start.sh<br/>只讀審查 PR head}
   RV -->|PASS 或使用者 Merge<br/>推進器背景 batch-done.sh<br/>merge commit 合併| M[main 主幹]
@@ -34,7 +34,7 @@ flowchart LR
 2. **Lead** 審設計可行性 → 核准（交 **SWE**）或退回 **PM** 釐清。
 3. **SWE** 在自己的 worktree／分支依設計實作。
 4. **SWE** `cargo check --workspace` → commit → 寫 `handoff/<TaskID>-merge-platform.md`（排隊，不直接 prompt）。
-5. **Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
+5. **Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test（推批次分支跑 GitHub CI，`ci-result.sh` 判定；CI 不可用才本機）＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
 6. 不建立 test-N／qa-N；Lead 只被通知，不是關卡。
 7. **review** PASS（或使用者在 GitHub 按 Merge）→ 推進器背景重跑 `batch-done.sh` 以 merge commit 合入 main → platform 清理 worktree／分支 → `docs/batches/<id>.md`；review FAIL → 列出的任務寫 verify-fail、批次撤下；使用者退回 → PM 裁決（§3 批次）。
 8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線第一次切 rc 時從 main 切一次 release 分支並寫切點紀錄（即凍結，不論成敗），之後的 rc（含重試 rc.1）＝本線基底（最新 rc，沒有 rc 時＝切點）＋revert＋cherry-pick 屬於本線的修正（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 `docs/releases/cadence.md` 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（`release.sh --promote`，依序、不限每天數量），其餘線不重切；FAIL 只擋該線，交 triage。見 release.md。
@@ -76,7 +76,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.2 合併只由腳本做
 - 決定：使用者 2026-12-08。起因：批次 20261207-1854 platform 手動合併 14 小時——自寫程式碼 commit、手動解衝突、合併訊息不合規。
 - 指令（`bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-merge.sh …`）：
-  - 基準測試前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main）。
+  - 合併前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main；基準失敗改由 CI 取得，本機退路才在此跑基準測試，見 §3.4）。
   - 合併：`batch-merge.sh <id>`。
   - 排除失敗任務重建：`batch-merge.sh <id> --exclude <TaskID…>`（重設回 main、保留 `target/` 編譯快取）。
 - 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。
@@ -92,20 +92,32 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 - platform 不得自己 `git merge`、解衝突、改合併訊息或在批次分支 commit 程式碼。防護層：
   - git hook `commit-msg` 在 `batch-*` 分支只放行腳本的合併（`OMMD_BATCH_MERGE=1`；git-guard 擋 agent 自設，也擋 `commit -n`、`commit-tree`）與只改測試報告／QA／批次報告／`usage.md` 的 commit（白名單在 `scripts/lib-batch.sh`）。
   - hook 擋不到 cherry-pick、rebase、fast-forward；**最後一道是 batch-done.sh 開 PR 前的歷史檢查**：每個合併訊息須為標準格式、內容須等於兩個父的乾淨合併（`git merge-tree`）、來源分支須在批次單表格且只合一次；一般 commit 只能改報告。不合規 → `BATCH-DONE FAIL`。
-- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住）。
+- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住；CI 的 build-test job 同此）。
 
 ### 3.3 批次逾時與撤下
 - 條件：批次分支存在且尚未開 PR（`PR NONE`），自批次 id 時間起算超過 3 小時（`BATCH_MAX`）。
-- 動作：推進器中斷 platform（批次 worktree 有 cargo 在跑時延後，最多再 1 小時），寫 `BATCH-<id>-timeout-triage.md` 交 triage。等 review、PR 合併後的收尾不算逾時。純時間型規則，推進器 600 秒定時觸發。
+- 動作：推進器中斷 platform（批次 worktree 有 cargo 在跑、或 platform 正以 `ci-result.sh --sha batch-<id>` 等 CI 時延後，最多再 1 小時），寫 `BATCH-<id>-timeout-triage.md` 交 triage。等 review、PR 合併後的收尾不算逾時。純時間型規則，推進器 600 秒定時觸發。
 - triage 續做，或 `batch-abandon.sh <id> --reason "<原因>"` 撤下：
   - 冪等：沒有 PR 也可。
   - 「已合入」以 main 歷史上有沒有該批次的合併判斷。
   - 報告已在 main 時只清殘留分支／worktree；PR 仍開著則不清、交 triage。
 - 巡邏以 `batch-abandon.sh --cleanup-only` 自動清殘留；沒有報告也沒有批次單且超過 24 小時的批次分支只告警 triage。
 
-### 3.4 合入 main 前擋下失敗
-1. 合併前在批次 worktree 先跑一次測試，記下**基準失敗**（合併前就壞的測試，不算本批任務）。
-2. 合併後 build＋test＋逐項驗收；此時尚未合入 main。成功的部分部署，失敗的退回。
+### 3.4 合入 main 前擋下失敗（build／test／lint／scripts-e2e 以 GitHub CI 判定）
+- 決定：coordinator 2026-12-08；使用者裁決「採用提早推送」（批次合併後推 `batch-<id>` 跑 CI；重建後先刪遠端再推，2026-12-08 P2 方案 b）。PR 在測試**之後**才由 batch-done.sh 開，順序不能直接看 PR 的 CI；最小改動＝合併後先以 push-remote.sh 既有的 `--branch batch-<id>` 模式推批次分支（`.github/workflows/ci.yml` 的 push 觸發含 `batch-*`），不開 PR、不動 main，「PR 合併才進 main」不變。
+1. `batch-merge.sh <id> --empty` → `batch-merge.sh <id>` 合併。
+2. 每次合併或重建後推一次：`push-remote.sh --branch batch-<id> --quiet`（gitleaks 後推送；最後一行 `PUSH OK`；`--quiet` 失敗只回報不通知 triage，gitleaks 發現除外）。遠端批次分支不是本機分支的祖先（§3.5 重建後）時，腳本先以 `gh api DELETE` 刪遠端 `refs/heads/batch-<id>` 再一般推送，不 force（使用者 2026-12-08 裁決 P2 方案 b；只限 `batch-*`）。
+3. `ci-result.sh --sha batch-<id> --baseline $(git merge-base main batch-<id>) --timeout 540 --download-bin ~/.cache/oh-my-moda/ci-bin/batch-<id>`（每次最多 9 分鐘，`CI PENDING` 就重跑，累計上限 120 分鐘）：
+   - **基準**＝main 的 push run 中，headSha 是批次 merge-base 祖先（或本身）的最新一個；它還沒跑完就等，不退回更舊（cancelled／沒有 build-test 結果才往更舊找）。`BASEFAIL` 行＝**基準失敗**（不算本批任務）。
+   - 失敗測試鍵＝`<測試執行檔>::<測試名>`（doctest `<crate>-doc::<名稱>`），跨 crate 同名測試不會互相抵銷。
+   - `CI NOREGRESS` → 通過；`CI NEWFAIL <n> <鍵…>`、`CI FAIL <run> build`、`CI FAIL <run> abort=<目標>`（測試執行檔被訊號／exit 中止，其他失敗可能被遮蔽，不比對基準）、`CI FAIL <run> job=lint|scripts-e2e`（`--require` 預設兩者；skipped 不算失敗）→ §3.5。
+   - 同 commit 多個 run：任一 run 的結果可判定即判定；只認本 repo 的 run（fork 同 sha 不等）；queued 超過 30 分鐘標 STALE 略過。
+   - **本機退路**（推送不是 `PUSH OK`、`CI ERROR`、`CI PENDING 無 run`／`只有 STALE run` 超過 15 分鐘、累計逾時）：`--empty` 後本機 `cargo test` 記基準，再合併、本機 `cargo build`／`cargo test`；批次報告註明 CI 不可用的原因。
+4. 逐項驗收：要執行檔時用步驟 3 的 `BIN OK <路徑>`（CI 的 `ommd-bin` artifact，保留 3 天；不佔本機編譯名額）；`BIN FAIL` 或本機退路才本機 `cargo build`。此時尚未合入 main。成功的部分部署，失敗的退回。
+- §3.5 排除重建後：重跑步驟 2～3（推送會先刪遠端舊分支，見上）、等 CI 判定，再做步驟 4；本機退路條件相同。PR 開出後 GitHub 對最終內容再跑一次 CI（`ci-result.sh --pr <n> --baseline main --timeout 0` 可查，資訊用，不擋合併）。
+- 全部任務失敗、不開 PR 的批次：報告 commit 後巡邏的 `batch-abandon.sh --cleanup-only` 連同遠端批次分支一起刪（沒有開著的 PR 才刪）。
+- 批次等 CI 期間（`ci-result.sh --sha batch-<id>` 執行中）推進器規則 10 的逾時比照 cargo 在跑：最多再延 1 小時（§3.3）。
+- concurrency：main 上執行中的 run 不取消，但同 group 只保留一個 pending（較舊的 pending 仍會被取代）；基準採「merge-base 祖先中最新有結果的 run」，不依賴逐 commit 的 run。
 
 ### 3.5 沒過 → 排除並退回
 - build 失敗、基準以外的新失敗測試、驗收不符 → 判斷肇事任務，寫 `handoff/<TaskID>-verify-fail.md`（失敗項目、真實輸出、建議修正點、`**分類：** 實作缺陷|需求待釐清`）。

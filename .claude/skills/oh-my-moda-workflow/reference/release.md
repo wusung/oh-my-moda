@@ -107,7 +107,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 流程（開 WT 改完直接 merge 進 main，不經 platform 批次、不經 integrate.sh、不跑其他流程）：從 main 開 `changelog-<部署hash>` worktree → 只改其中的 `docs/changelog.md` 並 commit → 主 tree `git merge --ff-only changelog-<部署hash>`（主 tree 的 merge 只放行 PM 的 `changelog-*` 分支，`git-guard.sh`）→ 移除 worktree 與分支 → 送 coordinator `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式）。
 
 ## push 到 GitHub
-- 只有 `scripts/push-remote.sh`：推 main 與 `v*`（含 rc）tag；不再建立 `deploy-*` tag（既有的保留）。批次分支只在開 PR 時由 `push-remote.sh --branch` 推（合併後刪除）；release／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。
+- 只有 `scripts/push-remote.sh`：推 main 與 `v*`（含 rc）tag；不再建立 `deploy-*` tag（既有的保留）。批次分支由 `push-remote.sh --branch` 推：platform 批次每次合併／重建後推一次跑 CI（遠端舊分支不是本機祖先時先刪再推，不 force；lifecycle.md §3.4，2026-12-08），開 PR 時再由 pr-merge.sh 推（合併或撤下後刪除）；release／任務分支不推。push 前 gitleaks 掃描；不 `--force`、不 fetch／rebase；失敗只通知 triage。
 - **agent 一律不得 push、不得刪改 tag**（git-guard；pre-push hook 要求 `OMMD_PUSH_OK`，git-guard 擋 agent 設定）。
 - 推進器規則 1c 每輪 `push-preflight.sh` 檢查未推送範圍（憑證、>50MB）→ 問題寫 `PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，上報使用者。
 - GitHub Release 頁面未啟用（對外發布待使用者決定）。
