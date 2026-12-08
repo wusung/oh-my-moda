@@ -34,7 +34,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit 的詳細輸出：
+- 警告詳見最近 commit (77a13f53) 的詳細輸出：
 ```
   |
 9 | markdown = { workspace = true }
