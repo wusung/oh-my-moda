@@ -784,6 +784,16 @@ impl AgenticLoop {
             return Ok(plan_msg);
         }
 
+        // If we're in plan mode, don't execute
+        if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+            let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
+            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+            if render_tool_events {
+                crate::tool_render::render_tool_result(&plan_msg, false);
+            }
+            tool_results.push(plan_msg.clone());
+            return Ok(plan_msg);
+        }
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
