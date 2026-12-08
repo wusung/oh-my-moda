@@ -1,5 +1,5 @@
 **Task ID:** 由推進器 prompt 指定（「請執行 本檔（本輪部署 <hash>）。Task ID：<ID> <ID> …」）
-**From:** coordinator（流程，依 AGENTS.md §4.2 C）
+**From:** coordinator（流程，依 skill reference/lifecycle.md 原 §4.2 C）
 **To:** qa
 **Background:** 使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」。部署後由 qa 依 REQ 驗收條件逐條實測，寫驗收檔；PM 讀驗收檔判定 PASS／FAIL 並標 Done／Redo。qa 只實測、不判定、不改 backlog。
 **Scope:** 只做 prompt 列出的 Task ID；不改程式碼、不重新部署、不改 backlog、不寫判定行。
@@ -50,7 +50,7 @@
    - #n：…（上一輪 ❌ 的條件逐條說明這次是否已修好）
    QA 實測：PASS（待 PM 判定）
    ```
-6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda add oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/tests/acceptance/<ID>.sh && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "驗收實測 <ID>: PASS|FAIL（qa）" -- oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/tests/acceptance/<ID>.sh`，貼 `git log -1 --stat` 真實輸出（AGENTS.md §4.1 B.7）。
+6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda add oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/tests/acceptance/<ID>.sh && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "驗收實測 <ID>: PASS|FAIL（qa）" -- oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/tests/acceptance/<ID>.sh`，貼 `git log -1 --stat` 真實輸出（skill reference/handoff.md §4.1 B.7）。
 7. 全部做完：不必通知任何人。推進器偵測到驗收檔後會推 PM 判定；全部 commit 後自動關本 tab。ommd 缺陷（崩潰、與 Claude Code 明顯不一致）另送 triage 一行：`herdr agent prompt wD:pF8 "驗收實測 <ID> 發現 ommd 缺陷：<一句話>，見 <驗收檔絕對路徑>"`。
 
 **Notes:** 不要載入任何 skill；不 prompt 自己；不送 coordinator；所有指令用 Bash tool 實際執行。本檔是常設程序，不需回覆 Received。
