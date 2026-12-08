@@ -486,14 +486,18 @@ ci_build_test() {
     ci_wait "$(( RELEASE_CI_APPEAR < left ? RELEASE_CI_APPEAR : left ))"
   done
   case $CIRC in
-    0) CIRUN=$(grep -oP '^CI PASS \K[0-9]+' <<<"$CILAST"); CIURL=$(ci_url "$CIRUN")
+    0) CIRUN=$(grep -oP '^CI PASS \K[0-9]+' <<<"$CILAST")
+       [ -n "$CIRUN" ] || { CIWHY="ci-result exit 0 但最後一行不是 CI PASS <run>：${CILAST:0:200}"; return 1; }   # 沒有 CI 證據不得出版
+       CIURL=$(ci_url "$CIRUN")
        BT="- build／test：CI PASS（GitHub Actions run $CIRUN，$CIURL；$B @ $R）"; say "CI PASS run $CIRUN（$B @ $R）"; return 0 ;;
-    1) CIRUN=$(grep -oP '^CI FAIL \K[0-9]+' <<<"$CILAST"); CIURL=$(ci_url "$CIRUN"); rest=${CILAST#"CI FAIL $CIRUN "}
+    1) CIRUN=$(grep -oP '^CI FAIL \K[0-9]+' <<<"$CILAST")
+       [ -n "$CIRUN" ] || { CIWHY="ci-result exit 1 但最後一行不是 CI FAIL <run>：${CILAST:0:200}"; return 1; }
+       CIURL=$(ci_url "$CIRUN"); rest=${CILAST#"CI FAIL $CIRUN "}
        case $rest in
          "build cargo build"*) CIFAIL="cargo build 失敗" ;;
          tests=*) keys=$(cut -d' ' -f2 <<<"$rest" | tr ',' '\n' | grep . | head -8 | paste -sd' '); CIFAIL="cargo test 失敗：$keys" ;;
          abort=*) CIFAIL="cargo test 執行檔中止：${rest#abort=}" ;;
-         *) CIFAIL=$rest ;;
+         *) CIFAIL=${rest#build } ;;
        esac
        CINOTE="GitHub Actions run $CIRUN（$CIURL）：$CILAST"; say "CI FAIL run $CIRUN（$CIFAIL）→ 本機 cargo 複核（CI 失敗可能是 runner 環境差異）"; return 2 ;;
   esac
