@@ -54,5 +54,5 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **派給誰:** 無需派工（已結案）
 **交接單路徑:** N/A (無需後續動作)
 **預計驗證方式:** 
-- 確認 v0.2.0-rc.2 標籤已被撤銷（不存在於 release/v0.2.0 分支）
+- 確認 v0.2.0-rc.2 標籤已被撤銷（不存在於 release/v0.2.0 分支），
 - 確認 SA-200 排除已恢復（參見 commit d7fe5b44），
