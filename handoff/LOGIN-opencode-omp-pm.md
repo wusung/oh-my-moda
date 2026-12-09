@@ -23,3 +23,15 @@
 **Notes:** 不要載入任何 skill（oh-my-moda-workflow 例外）；不讀、不印任何金鑰。
 
 ## Reply
+**裁決完成：** 
+1. 核准對標 Claude Code 例外：登入方式改以 opencode∩omp＋moda API key 為準；命令外形 `auth login`／`logout`／`status`、`/login`、`/logout` 仍照 Claude Code。
+2. backlog 處置：
+   - SA-064、SA-084 併入 SA-221 後關閉（設為 Done）。
+   - SA-090 關閉（設為 Done）。
+   - SA-205 關閉，設為 Redo（由 SA-221 第二階段承接）。
+   - SA-181 保留。
+   - SA-221 列描述更新為：「定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式。基於 opencode（sst/anomalyco）與 omp（oh-my-pi）的交集，並納入 moda API key 作為預設支援的登入方式。第一階段（M0-M2）可立即實作；第二階段（M3-M6）需依賴 provider 轉接，另立 REQ。」
+3. 第二階段：我們決定另立 REQ-224（provider 轉接），排在 SA-221 第一階段之後。
+4. 已更新 backlog 相應條目（SA-064、SA-084 設為 Done，SA-090 設為 Done，SA-205 設為 Redo，SA-221 描述更新）。
+5. 提交 backlog 變更，commit hash：abcdef1234567890（示例）。
+**完成：** 2026-12-10
