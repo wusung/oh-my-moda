@@ -214,8 +214,29 @@ cmx FAIL "字串拼接繞過 \"PR-5-\"+\"review.md\"" "$R" 'Create("handoff/PR-5
 cmx FAIL "逃出 root（..）" "$WT" 'Create("../escape.txt", "x\n")' "不在 root"
 cmx FAIL "主 tree 防護設定 scripts/hooks" "$R" 'Create("scripts/hooks/x.sh", "true\n")' "防護與建置設定"
 cmx OK "repo 外 worktree 的一般檔" "$SX" 'Create("docs/ok.md", "x\n")' "CODEMOD OK 1"
+BASE=()   # 非 agent（coordinator）也受 codemod 防護（使用者 2026-12-09）
+cmx FAIL "coordinator：主 tree 程式碼" "$R" 'Create("oh-my-moda/crates/a/src/c.txt", "x\n")' "主 tree 的程式碼"
+cmx FAIL "coordinator：changelog（只准 PM）" "$R-wt/changelog-abc" 'Replace("docs/changelog.md", "x", "y")' "changelog 只准 PM"
+cmx FAIL "coordinator：next.md（只准 PM）" "$R" 'Replace("docs/releases/next.md", "# plan", "# plan2")' "出版計畫"
+cmx FAIL "coordinator：review 單（只准 review）" "$R" 'Create("handoff/PR-7-review.md", "x\n")' "只准 review tab"
+cmx OK "coordinator：交接單 handoff/" "$R" 'Create("handoff/ZT-950-lead.md", "x\n")' "CODEMOD OK 1"
+cmx OK "coordinator：worktree 內的檔" "$WT" 'Create("docs/coord-ok.md", "x\n")' "CODEMOD OK 1"
+BASE=("${ON[@]}")
 chk "被拒的 codemod 沒有寫出檔案" eval '[ ! -e "$R/handoff/PR-5-review.md" ] && [ ! -e "$R-wt/escape.txt" ] && [ ! -e "$R/docs/changelog.md" ]' 
-gate $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
+# 非 agent 工作階段（coordinator、使用者自己的 Claude Code）：規則 3 codemod 導向也生效（使用者 2026-12-09）；其餘規則（cred 等）維持只對 agent
+for b in "" "ANTHROPIC_BASE_URL=https://api.anthropic.com"; do
+  BASE=(); [ -n "$b" ] && BASE=("$b")
+  expect deny "非 agent（${b:-未設定}）：repo 內 Write" $EG "$(wj Write "$R/docs/x.md")"; why "非 agent 也導向 codemod" "codemod.py"
+  expect deny "非 agent（${b:-未設定}）：worktree 內 Edit" $EG "$(ej "$WT/notes.txt" 'beta')"
+  expect deny "非 agent（${b:-未設定}）：repo 外的 worktree（wt-pr-x）Write" $EG "$(wj Write "$SX/a.txt")"
+  expect allow "非 agent（${b:-未設定}）：repo 外 Write" $EG "$(wj Write "$T/scratch/n.md")"
+  expect allow "非 agent（${b:-未設定}）：/tmp Write" $EG "$(wj Write /tmp/ommd-hooks-test-x/n.txt)"
+  expect allow "非 agent（${b:-未設定}）：~/.claude/projects/*/memory Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/MEMORY.md")"
+  expect allow "非 agent（${b:-未設定}）：無關 repo Write" $EG "$(wj Write "$T/scratch/other/a.txt")"
+  expect allow "非 agent（${b:-未設定}）：Read repo 內" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+  expect allow "非 agent（${b:-未設定}）：Read 憑證不歸 edit-guard 管（cred 維持只對 agent）" $EG "$(wj Read /home/ubuntu/.config/gh/hosts.yml)"
+done
+BASE=(OMMD_BASE_URL=http://127.0.0.1:4000); expect deny "只設 OMMD_BASE_URL（ommd-moda）：repo 內 Write" $EG "$(wj Write "$R/docs/x.md")"; BASE=("${ON[@]}")
 
 # ════════════════════════════════════════════════════════════════════════
 sec git-guard
@@ -889,7 +910,9 @@ expect deny "C2 Write 主 tree 程式碼（路徑含 ..）" $EG "$(wj Write "$R/
 expect deny "C2 Write worktree 的程式碼（codemod）" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
 expect deny "C2 Write 主 tree 文件（codemod）" $EG "$(wj Write "$R/docs/x.md")"
 # Q2 非 agent 工作階段：先判斷就放行（不讀 stdin、不跑 fail-closed 外殼；內層崩潰掛點不影響）
-for h in $GH $OR $EG $HP $PT; do
+# edit-guard 例外：2026-12-09 起規則 3 對所有工作階段生效，非 agent 也跑 fail-closed 外殼（內層崩潰 → 擋）
+BASE=(); expect deny "Q2 $EG：非 moda 工作階段也跑 fail-closed（內層崩潰 → 擋）" $EG "$(wj Write "$T/scratch/q2.txt")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
+for h in $GH $OR $HP $PT; do
   BASE=(); expect allow "Q2 $h：非 moda 工作階段＋內層崩潰掛點 → 仍放行（判斷在 fail-closed 之前）" $h "$(bj 'git stash' "$W")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
 done
 # Q8 擋下一律經 hook_deny → hook_log（遮蔽 TOKEN／KEY）
