@@ -121,3 +121,15 @@ ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器
 
 - `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
 
+
+### 背景會話管理指令（SA-062-swe-1131）
+
+### 背景會話管理指令（SA-062-swe-1131）
+
+ommd 新增背景會話管理指令，可列出、查看日誌、停止、移除及重新啟動背景會話。
+
+- `ommd agents`：列出所有背景會話，顯示會話 ID、名稱（若有）、狀態（running/stopped）、建立時間、工作目錄。
+- `ommd logs <id|name>`：輸出指定背景會話的最近終端輸出，不改變其狀態。
+- `ommd stop <id>`（別名 `kill`）：停止指定背景會話；停止後會話的對話歷史仍可透過 `ommd attach <id>` 或 `ommd --resume <id>` 復用。
+- `ommd rm <id>`：移除背景會話（僅在安全時），刪除會話條目及其工作樹；對話歷史仍可透過 `--resume` 復用。
+- `ommd respawn [id]`：重新啟動指定背景會話，使用目前的 ommd 版本；`--all` 會重新啟動所有背景會話。
