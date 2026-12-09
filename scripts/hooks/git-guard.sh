@@ -39,8 +39,8 @@ S=$HSTRUCT; F=$HFULL
 #     for 的迴圈變數、printf -v 的目標是旗標名稱。只提到名稱（rg OMMD_PUSH_OK、git log -S OMMD_PUSH_OK、[ $RELEASE_WRITER = 1 ]）不擋；
 #     名稱後面緊接「=」的字面（例：搜尋樣式 'OMMD_PUSH_OK=1'）一律視為設定。
 # GIT_CONFIG_*：以環境變數注入 git 設定（core.hooksPath、include.path）。例外：GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1 只會關掉設定（乾淨環境跑測試用）。
-FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE|PR_PUSH|RELEASE_PUSH)|RELEASE_WRITER|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
-FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／OMMD_PR_PUSH／OMMD_RELEASE_PUSH／RELEASE_WRITER）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
+FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE|PR_PUSH|RELEASE_PUSH)|RELEASE_WRITER|PRLAND_REVIEW|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
+FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／OMMD_PR_PUSH／OMMD_RELEASE_PUSH／RELEASE_WRITER／PRLAND_REVIEW）或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"
 # 2026-12-08 重播：引號參數內的旗標字樣（sed／grep 的樣式、echo 文字）不算注入。逐字判斷：
 #   ①任何字以「旗標名=」開頭（指令前的設定、env 'X=1'、export 的參數…）→ 擋；
 #   ②不是純資料指令（sed／grep／rg／echo／printf／cat／jq…以外，含 bash -c、eval、env -S、git -c alias）的參數裡，任何位置出現「旗標名=」→ 擋。
@@ -109,16 +109,18 @@ done
 # a. pr-approve.sh／pr-open.sh：moda agent 不得以任何形式執行——直接、bash／sh／source、env／VAR= 前綴（hook_head 略過包裝與設定）、
 #    cd 後相對路徑或絕對路徑（比對 basename）、glob（pr-appro*.sh）、bash -c／eval 字串；cp／ln／install／rsync／mv 複製成別名也擋。bash -n（只檢查語法）放行。
 # c. pr-land.sh／push-remote.sh：不得在同一則指令以 HOME=／GH_CONFIG_DIR=／XDG_CONFIG_HOME= 改寫環境執行（前綴、env、export 都算；會換掉 gh 帳號與狀態目錄）。
-# 只防出錯的 agent（變數組出的路徑、先寫腳本再執行等擋不住）；pr-approve.sh 另在腳本內拒絕 agent 工作階段與非 coordinator 的 herdr pane。
-COORDONLY_RE='^pr-(approve|open)\.sh$'; ENVSCR_RE='^(pr-land|push-remote)\.sh$'
+# d. pr-merge.sh pr/<slug>：pr/* 的合併只由推進器背景執行（作者、審查者、合併者分開；2026-12-09），moda agent 不得執行（--status 唯讀放行，triage 查狀態用）；
+#    批次（pr-merge.sh <batch id>）照舊。pr-land.sh 帶 PRLAND_REVIEW 由上方 FLAGS 擋（任何 PRLAND_REVIEW= 設定都擋）。
+# 只防出錯的 agent（變數組出的路徑、先寫腳本再執行等擋不住）；pr-approve.sh 已停用（只印已停用並 exit 1），名稱仍列入擋下清單。
+COORDONLY_RE='^pr-(approve|open)\.sh$'; ENVSCR_RE='^(pr-land|push-remote)\.sh$'; PRMERGE_RE='^pr-merge\.sh$'
 scr_match() { # <字> <ERE>：basename 符合；或含 glob 字元且可能展開成符合的腳本名
   local w=${1##*/} x
   [[ $w =~ $2 ]] && return 0
   [[ $w == *[*?[]* ]] || return 1
   # shellcheck disable=SC2053   # 右側不加引號：把字當 glob 樣式比對
-  for x in pr-approve.sh pr-open.sh pr-land.sh push-remote.sh; do [[ $x =~ $2 && $x == $w ]] && return 0; done
+  for x in pr-approve.sh pr-open.sh pr-land.sh push-remote.sh pr-merge.sh; do [[ $x =~ $2 && $x == $w ]] && return 0; done
   return 1; }
-runs_co=0; runs_env=0
+runs_co=0; runs_env=0; runs_prm=0
 for ((k = 0; k < HCN; k++)); do
   hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
   hook_head; w0=${HW[HH]:-}; b0=${w0##*/}; cand=("$w0")
@@ -129,17 +131,20 @@ for ((k = 0; k < HCN; k++)); do
   for a in "${cand[@]}"; do
     scr_match "$a" "$COORDONLY_RE" && runs_co=1
     scr_match "$a" "$ENVSCR_RE" && runs_env=1
+    if scr_match "$a" "$PRMERGE_RE" && [[ " ${HW[*]:HH+1} " != *" --status "* ]]; then for x in "${HW[@]:HH+1}"; do [[ $x == pr/* ]] && runs_prm=1; done; fi
     if [[ $a == *[[:space:]]* ]]; then   # bash -c '…'／eval 的字串
       [[ $a =~ pr-(approve|open)\.sh ]] && runs_co=1
       [[ $a =~ (pr-land|push-remote)\.sh ]] && runs_env=1
+      [[ $a =~ pr-merge\.sh[^\;\|\&]*[[:space:]]pr/ && ! $a =~ pr-merge\.sh[[:space:]]+--status ]] && runs_prm=1
     fi
   done
 done
-[ "$runs_co" = 1 ] && deny_json coord-only "已攔截：pr-approve.sh／pr-open.sh 只由 coordinator 執行（核准與開 PR 是 coordinator 的審查權），moda agent 不得以任何形式執行或複製。程式碼走 swe → 合併單 → platform 批次；腳本／流程文件的修改交 coordinator 開 PR（skill reference/lifecycle.md §3.10）。"
+[ "$runs_prm" = 1 ] && deny_json prmerge-pr "已攔截：pr-merge.sh pr/<slug>（coordinator 的 PR 合併）只由推進器背景執行（review tab 判定 PASS＋auto 後），moda agent 不得執行；作者、審查者、合併者分開（skill reference/lifecycle.md §3.10）。"
+[ "$runs_co" = 1 ] && deny_json coord-only "已攔截：pr-open.sh 只由 coordinator 執行（開 PR 是 coordinator 的職責），moda agent 不得以任何形式執行或複製。程式碼走 swe → 合併單 → platform 批次；腳本／流程文件的修改交 coordinator 開 PR（skill reference/lifecycle.md §3.10）。"
 [ "$runs_env" = 1 ] && grep -qP '(?<![A-Za-z0-9_])(HOME|GH_CONFIG_DIR|XDG_CONFIG_HOME)\+?=' <<<"$F" \
   && deny_json env-override "已攔截：不得以 HOME=／GH_CONFIG_DIR=／XDG_CONFIG_HOME= 改寫環境執行 pr-land.sh／push-remote.sh（會換掉 gh 帳號、狀態目錄與核准登記）；直接 bash /home/ubuntu/Workspace/oh-my-moda/scripts/<腳本>.sh（skill reference/guards.md）。"
 # ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
-GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢、auth status（不得帶 -t／--show-token／--json）…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）、push-remote.sh、pr-open.sh／pr-approve.sh（coordinator）、pr-land.sh（platform）執行（skill reference/lifecycle.md 原 Git Worktree §4、§3.10）"
+GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢、auth status（不得帶 -t／--show-token／--json）…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）、push-remote.sh、pr-open.sh（coordinator）、pr-land.sh（推進器／platform）執行（skill reference/lifecycle.md 原 Git Worktree §4、§3.10）"
 gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法
   local a p="" m=GET skip=""
   for a in "$@"; do

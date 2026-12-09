@@ -80,7 +80,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
         usage: None,
-        text: format!("{}{}\n{}", prefix, tool_call_id.clone(), content),
+        text: format!("{}{}\n{}", prefix, tool_call_id, content),
         tool_calls: Vec::new(),
     }
 }
@@ -353,7 +353,7 @@ impl AgenticLoop {
                 "role": "user",
                 "content": [{
                     "type": "tool_result",
-                    "tool_use_id": tool_call_id.clone(),
+                    "tool_use_id": tool_call_id,
                     "content": content,
                     "is_error": is_error,
                 }]
@@ -364,9 +364,9 @@ impl AgenticLoop {
 
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
-        messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
-        self.record_tool_result(tool_call_id.clone(), &content);
-        self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
+        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
+        self.record_tool_result(tool_call_id, &content);
+        self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -542,7 +542,6 @@ impl AgenticLoop {
             }
         }
 
-        
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {

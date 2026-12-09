@@ -39,3 +39,11 @@
 **Notes:** 不要載入任何 skill（oh-my-moda-workflow 例外）。所有指令用 Bash tool 實際執行，並貼真實輸出。不讀憑證檔。寫檔用 Write／Edit 工具，不用 shell 的 echo／heredoc／$(cat …) 寫整份檔案。
 
 ## Reply
+**結論摘要**
+完成 Claude Code system prompt 行為研究，編寫 REQ-237-core-system-prompt.md、REQ-238-environment-memory-injection.md、REQ-239-subagent-system-prompt.md 並解決重複 FR ID 衝突（已刪除重複的 REQ-237-identity-role.md 和 REQ-238-response-length.md）。
+
+**REQ 清單**
+REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-subagent-system-prompt.md, REQ-240-tool-usage-policy.md, REQ-241-task-management.md, REQ-242-code-conventions.md, REQ-243-git-pr-flow.md
+
+**Commit hash**
+1322e29d

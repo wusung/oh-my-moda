@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "py"))
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "py"))
 import codemod  # noqa: E402
 from codemod import Create, Replace, run  # noqa: E402
 
