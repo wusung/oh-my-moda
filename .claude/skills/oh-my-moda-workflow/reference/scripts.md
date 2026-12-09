@@ -9,8 +9,13 @@
 - **新腳本**一律 Python 3，**只用標準庫**，以 `python3 -I` 執行（shebang `#!/usr/bin/env -S python3 -I`）；不建 venv、不裝第三方套件（使用者全域「Python 先建 uv venv」規則的本 repo 例外，使用者 2026-12-09 選 A）。
 - 外部指令一律 `subprocess.run([...], check=..., timeout=...)` 傳陣列，**不得** `shell=True`；JSON 用 `json`、正規式用 `re`；子程序預設 `close_fds=True`，不得把鎖 fd 傳給子程序。
 - 輸出契約不變：最後一行 `<前綴> OK|FAIL|SKIP …`，結束碼語意同既有腳本；測試用 `unittest`（`python3 -I -m unittest`），放 `scripts/tests/`，接進 CI。
-- **既有 bash** 不全面重寫：要大改（約 50 行以上，或新增 JSON／字串處理）時順便改寫成 Python，保留輸出契約與既有測試（測試改呼叫新腳本後仍須全過）。
-- **維持 bash** 的情況：30 行內的純指令串接；`scripts/hooks/*`（每次工具呼叫都執行，啟動時間敏感）；被大量 bash 腳本 `source` 的 lib。
+- **修改既有 bash＝順便把改到的那一段改成 Python，舊寫法停用**（使用者 2026-12-09）：
+  - 改到哪個函式／區塊，就把那段邏輯移到 Python（`scripts/py/<主題>.py`，標準庫），bash 端改成一行呼叫（`python3 -I "$ROOT/scripts/py/<主題>.py" <子命令> …`），**刪除**原 bash 實作，不得新舊並存。
+  - 不只修 bug 的一行：被改到的整個函式（或自成一段的區塊）一起搬；同一函式在多支腳本重複時一併收斂成同一個 Python 函式。
+  - 整支腳本改動超過約一半時，直接整支改寫成 Python。
+  - 輸出契約（最後一行、結束碼、log 格式）不變；既有測試全過，另以 `unittest` 補 Python 端測試。
+  - 新增 bash 邏輯（新函式、新的 sed／awk／jq 管線）一律不收；review 與 merge-guard 審查時視為缺陷退回。
+- **例外（可維持 bash）**：`scripts/hooks/*` 與 `scripts/git-hooks/*` 的進入點（每次工具呼叫都執行，啟動時間敏感；判斷邏輯變複雜時仍移到 Python，進入點只留非 moda 工作階段的快速放行）；30 行內的純指令串接。被 `source` 的 lib 函式改到時照上面規則搬到 Python。
 
 ## 唯讀查詢（任何角色可跑）
 | 腳本 | 用途 | 最後一行 |
