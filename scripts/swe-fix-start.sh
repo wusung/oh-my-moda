@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 合併後測試沒過 → 開新的 dev-N 修（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）
+# task PR 檢查沒過（merge-guard／CI／review FAIL，PR-PER-TASK 2026-12-09；回退用的批次：合併後測試沒過）→ 開新的 dev-N 修（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）
 # 由推進器規則 10 在合併單判為 fail（verify-fail 比合併單新）且沒有 swe tab 在處理該任務時呼叫。
 # 用法：swe-fix-start.sh <TaskID>
 # 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
@@ -25,19 +25,19 @@ L=$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
 cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
 cn=$(clarify_note "$vf")
 cat > "$H" <<EOF
-**Task ID:** $id（合併後測試沒過，修正）
+**Task ID:** $id（PR 檢查沒過，修正）
 **From:** 推進器（swe-fix-start.sh，自動）
 **To:** $L
-**Background:** platform 批次驗證 $id 沒過（合入 main 前擋下）：$vf。原 dev-N 交接後已關 tab，由你接手修正。
+**Background:** $id 的 task PR 檢查沒過（merge-guard／CI／review，合入 main 前擋下）：$vf。原 dev-N 交接後已關 tab，由你接手修正；PR 保持開著，重推後同一張 PR 更新、重新 review。
 **分支／worktree（沿用，不另開）：** $br ／ $wt
 **需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
-**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在合併單逐條說明未做的原因。
+**範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在 PR 說明逐條說明未做的原因。
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
-2. Read $vf，找出失敗項目與建議修正點；Read 原合併單 $mr 的驗收條件。
+2. Read $vf，找出失敗項目與建議修正點；Read PR 紀錄 $mr 的驗收條件。
 3. 在 $wt 修正（一律用 codemod：python3 -I - <<'PY' … Replace(…) …，root=$wt，看最後一行 CODEMOD OK；Edit／Write 會被 edit-guard 擋）；\`cd $cwd && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
-4. 用 codemod 重寫 $mr（Create(…, overwrite=True)；Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline main..HEAD\`、驗收條件）。
-5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
+4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
+5. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)

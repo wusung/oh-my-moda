@@ -38,7 +38,9 @@ stamp_ok() {
   echo "$sv $h $exe"; }
 
 # ── main 上的批次合併 ────────────────────────────────────────────────────
-# 任務落地方式：任務分支 --no-ff 合入 batch-<id>（「Merge branch '<分支>' into batch-…」），batch 分支再 ff 進 main 或以 PR merge commit 合入。
+# 任務落地方式：任務分支 --no-ff 合入 batch-<id>（「Merge branch '<分支>' into batch-…」），batch 分支再 ff 進 main 或以 PR merge commit 合入；
+#   或（PR-PER-TASK 2026-12-09 起）任務分支直接經 task PR 合入 main：pr_merge.py 以 gh pr merge --subject「Merge pull request #<n> from <owner>/<TaskID>-…」
+#   合併，該 merge commit 與批次合併同樣分類（第二親代＝任務分支）；本機同步 commit（「Merge PR #<n> merge … into main（本機 main 同步，pr_merge.py）」）不算，往第二親代找。
 # 只認 main 第一父鏈上的批次合併；遇到非批次的合併（PR merge、Merge main into batch、Merge GitHub main…）才沿第二父的第一父鏈往下找。
 # 任務分支內部的合併（Merge branch 'main' into SA-x-…、into SA-y）不在第一父鏈上，不算。
 # 印「<合併 40 位> <分類> <鍵>」：task <TaskID>｜regress <hash>（REGRESS-<hash>-…）｜release <X.Y.Z>（RELEASE-v<X.Y.Z>…）｜other <分支名>
@@ -46,8 +48,9 @@ batch_merges() {
   [ -n "${_BM_CACHE+x}" ] || _BM_CACHE=$(git -C $ROOT log --topo-order --format='%H %P%x09%s' main 2>/dev/null | awk -F'\t' '
     { split($1, a, " "); h=a[1]; p1[h]=a[2]; p2[h]=a[3]; s[h]=$2; if (NR==1) tip=h }
     function cls(h,  b) {
-      if (!match(s[h], /^Merge branch \047[^\047]+\047 into batch-/)) return 0
-      b=substr(s[h], 15); b=substr(b, 1, index(b, "\047")-1)
+      if (match(s[h], /^Merge pull request #[0-9]+ from [^ \/]+\/[A-Z]+-[0-9]+[a-z]?-/)) { b=substr(s[h], index(s[h], "/")+1); sub(/[ \t].*$/, "", b) }
+      else if (!match(s[h], /^Merge branch \047[^\047]+\047 into batch-/)) return 0
+      else { b=substr(s[h], 15); b=substr(b, 1, index(b, "\047")-1) }
       if (b=="main" || b ~ /\/main$/) return 0
       if (match(b, /^REGRESS-[0-9a-f]+-/) && RLENGTH>=16) print h, "regress", substr(b, 9, RLENGTH-9)
       else if (match(b, /^RELEASE-v[0-9]+\.[0-9]+\.[0-9]+/)) print h, "release", substr(b, 10, RLENGTH-9)
