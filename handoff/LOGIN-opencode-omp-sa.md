@@ -33,5 +33,3 @@ REQ-221-auth-methods.md
 
 **Commit hash**
 94069884
-
-測試更新
