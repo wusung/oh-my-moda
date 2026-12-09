@@ -7,9 +7,11 @@
 **cargo check --workspace 最後 5 行：```
    |
   
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
+
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) by default
+
+warning: `oh-my-moda-agent` (lib) generated 5 warnings (run `cargo fix --lib -p oh-my-moda-agent` to apply 4 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 ```**
 **git log --oneline main..HEAD：```
 664c379a SEMVER: 修正 Task ID 格式錯誤，更新 greeting_message 函式註解以澄清其目的
