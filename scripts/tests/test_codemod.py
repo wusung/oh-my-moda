@@ -60,6 +60,51 @@ class T(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertFalse(os.path.exists(os.path.join(self.d, "new.json")))
 
+    def _rustfmt_env(self, body, where):
+        """暫時改 PATH／HOME／codemod.HOME；where＝path|home|main|none：假 rustfmt（內容 body）放哪裡。"""
+        base = tempfile.mkdtemp()
+        dirs = {"path": base + "/bin", "home": base + "/h/.cargo/bin", "main": base + "/u/.cargo/bin"}
+        for d in dirs.values():
+            os.makedirs(d)
+        if where in dirs:
+            with open(dirs[where] + "/rustfmt", "w") as f:
+                f.write("#!/bin/sh\n" + body)
+            os.chmod(dirs[where] + "/rustfmt", 0o755)
+        saved = (os.environ.get("PATH"), os.environ.get("HOME"), codemod.HOME)
+        os.environ["PATH"], os.environ["HOME"], codemod.HOME = dirs["path"] + ":/usr/bin:/bin", base + "/h", base + "/u"
+        if where == "none" and shutil.which("rustfmt"):
+            self.skipTest("系統 PATH 有 rustfmt")
+
+        def restore():
+            for k, v in (("PATH", saved[0]), ("HOME", saved[1])):
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+            codemod.HOME = saved[2]
+        self.addCleanup(restore)
+
+    def test_rs_without_rustfmt_fails(self):
+        self._rustfmt_env("", "none")
+        rc, last = self.go([Create("x.rs", "fn a() {}\n")])
+        self.assertEqual(rc, 1)
+        self.assertIn("找不到 rustfmt，無法檢查 .rs 語法", last)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "x.rs")))
+
+    def test_rustfmt_search_order(self):
+        for where in ("path", "home", "main"):
+            self._rustfmt_env("exit 0\n", where)
+            self.assertTrue(codemod.find_rustfmt().endswith("/rustfmt"), where)
+            self.assertIn({"path": "/bin/", "home": "/h/.cargo/", "main": "/u/.cargo/"}[where], codemod.find_rustfmt())
+
+    def test_rustfmt_error_fails(self):
+        self._rustfmt_env("echo 'error: expected one of' >&2\nexit 1\n", "path")
+        rc, last = self.go([Create("y.rs", "fn a( {\n")])
+        self.assertEqual(rc, 1)
+        self.assertIn("error: expected", last)
+        self._rustfmt_env("exit 0\n", "path")
+        self.assertEqual(self.go([Create("z.rs", "fn a() {}\n")])[0], 0)
+
     def test_sh_syntax(self):
         self.w("s.sh", "echo hi\n")
         self.assertEqual(self.go([Replace("s.sh", "echo hi", "if then")])[0], 1)
@@ -204,7 +249,7 @@ class Guard(unittest.TestCase):
         sx = self.t + "/scratch/wt-pr-x"
         self.assertFail([Create("docs/changelog.md", "x\n")], sx, env=AGENT, has="changelog")
         self.assertFail([Create("new/dir/docs/releases/next.md", "x\n")], sx, env=AGENT, has="出版計畫")  # 目錄不存在 → 往上找
-        self.assertOk([Create("oh-my-moda/crates/a/x.rs", "fn a() {}\n")], sx, env=AGENT)   # worktree 不是主 tree，程式碼可改
+        self.assertOk([Create("oh-my-moda/crates/a/x.txt", "a\n")], sx, env=AGENT)   # worktree 不是主 tree，程式碼可改（不用 .rs：不依賴 rustfmt）
 
     def test_unrelated_repo_not_restricted(self):
         self.assertOk([Create("docs/changelog.md", "x\n"), Create("handoff/PR-1-review.md", "x\n")], self.t + "/other", env=AGENT)
