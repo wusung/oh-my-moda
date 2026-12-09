@@ -40,15 +40,10 @@
 
 ## Reply
 **結論摘要**
-研究 Claude Code 的 system prompt 行為，識別身分與語義、回應長度與格式、工具使用政策、任務管理、程式碼慣例遵循、git/PR 流程等六個主要差距，並對應編寫 REQ-237 至 REQ-243。
+完成 Claude Code system prompt 行為研究，並依據差距編寫 REQ-237 至 REQ-243，涵蓋核心系統提示詞、環境資訊注入、子代理差異、身分與語義、回應長度與格式、工具使用政策、任務管理、程式碼慣例遵循及 git/PR 流程。
 
 **REQ 清單**
-REQ-237-identity-role.md
-REQ-238-response-length.md
-REQ-240-tool-usage-policy.md
-REQ-241-task-management.md
-REQ-242-code-conventions.md
-REQ-243-git-pr-flow.md
+REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-subagent-system-prompt.md, REQ-237-identity-role.md, REQ-238-response-length.md, REQ-240-tool-usage-policy.md, REQ-241-task-management.md, REQ-242-code-conventions.md, REQ-243-git-pr-flow.md
 
 **Commit hash**
-cb9bc4be
+755113be
