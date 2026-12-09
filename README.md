@@ -64,10 +64,23 @@ ommd --model <模型名稱> --print "你好"
 
 ## 未來目標
 
-- **各平台桌面版**：提供桌面應用程式版本
-- **Web 版**：瀏覽器即用
-- **desktop use（電腦操作）**：讓 agent 能操作桌面環境
-- **擴大對標範圍**：資源與 token 足夠時，再依序對標 OpenAI Codex、GitHub Copilot、Google Antigravity（AGY）並實作完成；在那之前仍以 Claude Code 為唯一對標
+### 對標產品
+
+| 對標產品 | 廠商 | 狀態 | 啟動條件 |
+|---|---|---|---|
+| Claude Code | Anthropic | ✅ 進行中（唯一對標，行為不一致以它為準） | — |
+| OpenAI Codex | OpenAI | ⏳ 規劃中 | 資源與 token 足夠 |
+| GitHub Copilot | GitHub（Microsoft） | ⏳ 規劃中 | 資源與 token 足夠 |
+| Google Antigravity（AGY） | Google | ⏳ 規劃中 | 資源與 token 足夠 |
+
+### 產品形態
+
+| 形態 | 說明 | 狀態 |
+|---|---|---|
+| CLI（終端機） | 目前的 ommd | ✅ 已提供 |
+| 桌面版 | 各平台桌面應用程式 | ⏳ 規劃中 |
+| Web 版 | 瀏覽器即用 | ⏳ 規劃中 |
+| desktop use（電腦操作） | 讓 agent 能操作桌面環境 | ⏳ 規劃中 |
 
 ## 授權
 
