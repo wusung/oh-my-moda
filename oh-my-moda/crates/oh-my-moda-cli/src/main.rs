@@ -3532,9 +3532,11 @@ async fn async_main(args: Args) {
                                 }
                                 Err(e) => {
                                     println!("✗ Plugin '{}' validation failed: {}", plugin, e);
+                                    std::process::exit(1);
                                 }
                             }
                         } else {
+                            std::process::exit(1);
                             println!("✗ Plugin path '{}' does not exist", plugin);
                         }
                     }
