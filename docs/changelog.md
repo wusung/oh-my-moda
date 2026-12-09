@@ -1,5 +1,5 @@
 ## v0.3.0-rc.1（2026-12-09，BATCH-20261209-0402，部署 dd5f8833）
-- SA-206：併成功，build／test／驗收均通過，寫入測試報告與 QA
+- SA-206：合併成功，build／test／驗收均通過，寫入測試報告與 QA
 
 ## v0.2.0-rc.1（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722）
 - SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
