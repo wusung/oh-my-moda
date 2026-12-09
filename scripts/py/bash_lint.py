@@ -17,7 +17,7 @@ merge commit 的處理：一律跳過（rev-list --no-merges），只看非 merg
   net         單一 .sh 檔在檢查範圍內淨增行（新增−刪除，不計空行、純註解、允許行）> NET_MAX
   new-file    新增 .sh 檔（新腳本應寫 Python）
   bash-ok     `# bash-ok:` 標記理由為空
-允許：刪除；純註解／空行；呼叫 `python3 -I …scripts/py/…` 的行；行尾 `# bash-ok: <理由>` 的行（輸出 BASH-OK 行供審查）。
+允許：刪除；純註解／空行；呼叫 `python3 -I …scripts/py/…` 的行（同一行不得再接 sed／awk／jq／perl／grep -P）；行尾 `# bash-ok: <理由>` 的行（輸出 BASH-OK 行供審查）。
 豁免路徑：scripts/hooks/、scripts/git-hooks/、scripts/tests/。
 
 輸出：`VIOLATION <commit7> <檔案>:<行號> <類別> <內容前 80 字>`、`BASH-OK <commit7> <檔案>:<行號> <理由>`；
@@ -89,12 +89,13 @@ def classify(line):
         if not reason:
             return "bash-ok", None, True
         return None, reason, False
-    if RE_PYCALL.search(line):
-        return None, None, False
     if RE_FUNC.search(line):
         return "function", None, True
     if RE_TOOL.search(line):
+        # 呼叫 scripts/py 的行也不得夾帶 sed／awk／jq／perl／grep -P（例：python … | sed …）
         return "tool", None, True
+    if RE_PYCALL.search(line):
+        return None, None, False
     return None, None, True
 
 

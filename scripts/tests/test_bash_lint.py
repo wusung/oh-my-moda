@@ -165,6 +165,11 @@ class BashLintTest(unittest.TestCase):
         self.r.commit("py")
         self.assertOk(1)
 
+    def test_python_call_line_with_pipe_tool_is_violation(self):
+        self.r.append("scripts/a.sh", 'out=$(python3 -I "$ROOT/scripts/py/foo.py" sub | sed -n 1p)\n')
+        self.r.commit("py+sed")
+        self.assertFail(1, ["tool"])
+
     def test_comments_allowed(self):
         self.r.append("scripts/a.sh", "# foo() { sed awk jq }\n  # function x\n")
         self.r.commit("c")
