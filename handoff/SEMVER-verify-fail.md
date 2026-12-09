@@ -6,3 +6,9 @@ FAIL SEMVER Task ID 格式不符（表格被改過？），交 triage
 **分類：** 實作缺陷
 - 分支：SEMVER-coordinator
 - 失敗：Task ID 格式不符
+
+## 重驗：批次 20261209-1217 合併（batch-merge.sh，2026-12-09 12:17:??）
+**分類：** 實作缺陷
+- 分支：SEMVER-coordinator
+- 失敗：Task ID 格式不符
+> FAIL SEMVER Task ID 格式不符（表格被改過？），交 triage
