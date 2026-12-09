@@ -2,7 +2,7 @@
 # 假 cargo（e2e 用；lib-e2e.sh 複製到暫存目錄並前置 PATH）。每次呼叫記到 $E_LOG/cargo.log。
 #   build → 成功；test → 受測樹的 src/fail.rs 含 BAD 時失敗（模擬測試失敗）；install --root <d> → 寫假 <d>/bin/ommd
 log=${E_LOG:?fake cargo：E_LOG 未設定（只在 e2e 暫存目錄內使用）}
-echo "cargo $* (pwd=$PWD OMMD_VERSION=${OMMD_VERSION:-})" >> "$log/cargo.log"
+echo "cargo $* (pwd=$PWD OMMD_VERSION=${OMMD_VERSION:-}) lockfds=$(ls -l /proc/$$/fd 2>/dev/null | grep -c '\.release\.lock')" >> "$log/cargo.log"
 case "${1:-}" in
   build) exit 0 ;;
   test)
@@ -16,7 +16,7 @@ case "${1:-}" in
     done
     d=${root:-$HOME/.cargo}/bin; mkdir -p "$d"
     # shellcheck disable=SC2016   # 單引號內的 $1 是寫進假 ommd 的字面內容
-    printf '#!/bin/sh\n[ "$1" = --version ] && echo "ommd %s"\nexit 0\n' "${OMMD_VERSION:-dev}" > "$d/ommd"; chmod +x "$d/ommd"
+    printf '#!/bin/sh\n[ "$1" = --version ] && echo "oh-my-moda-cli %s"\nexit 0\n' "${OMMD_VERSION:-0.1.0}" > "$d/ommd"; chmod +x "$d/ommd"
     echo "Installed $d/ommd"; exit 0 ;;
 esac
 exit 0

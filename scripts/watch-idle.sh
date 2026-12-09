@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # 第 2 層：狀態事件（herdr agent wait）。單一常駐角色：working → idle/done 後等 GRACE 秒，仍 idle 才提示。
 # 退避：提示後那輪若很短（<120s，多半是「沒事可做」），下次等待時間加倍，上限 3600s；有實質工作就重置。
-# 用法：watch-idle.sh <label>   (label ∈ lead pm sa)
+# 用法：watch-idle.sh <label>   (label ∈ lead pm；sa 不由本腳本推：閒置推送只由推進器規則 5 sa_rule5 節流，coordinator 2026-12-09 裁決)
 set -u
 . "$(dirname "$0")/lib-roles.sh"
-label=$1; pane=${RESIDENT[$label]:?unknown label}
+label=${1:?用法：watch-idle.sh <label>}
+if [ "$label" = sa ]; then log idle "watch-idle sa 不啟動（sa 由推進器規則 5 推送）"; echo "WATCH-IDLE SKIP sa（由推進器規則 5 推送）"; exit 0; fi
+pane=${RESIDENT[$label]:?unknown label}
 GRACE=300; streak=0; nudged=0
 
 log idle "watch-idle $label($pane) 啟動"
