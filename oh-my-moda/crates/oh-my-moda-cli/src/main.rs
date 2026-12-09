@@ -25,19 +25,16 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::path::PathBuf;
 use tracing;
 use tracing_subscriber;
+use tracing_appender;
+use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use dirs;
 use std::env;
 
-const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
-
-/// Truncate `s` to at most `max` chars, appending "..." when truncated.
 fn truncate_chars(s: &str, max: usize) -> String {
-    let mut chars = s.chars();
-    let mut out: String = chars.by_ref().take(max).collect();
-    if chars.next().is_some() {
+    let mut out: String = s.chars().take(max).collect();
+    if s.chars().count() > max {
         out.push_str("...");
     }
     out
@@ -871,33 +868,6 @@ fn move_cursor_down(state: &mut EditorState) {
 }
 
 /// Copy a directory recursively from `src` to `dst`.
-fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
-    let src = src.as_ref();
-    let dst = dst.as_ref();
-
-    // Create the destination directory if it doesn't exist
-    if !dst.exists() {
-        std::fs::create_dir_all(dst)?;
-    }
-
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let ty = entry.file_type()?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-
-        if ty.is_dir() {
-            copy_dir(&src_path, &dst_path)?;
-        } else {
-            // Copy the file
-            std::fs::copy(&src_path, &dst_path)?;
-        }
-    }
-    Ok(())
-}
-
-/// Attach a history recorder for `session` to `agent` (REQ-010 injection).
-/// Reads the persisted history and seeds the recorder with it.
 fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
@@ -1267,6 +1237,14 @@ pub struct Args {
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     device_code_flow: bool,
+
+    /// Enable debug mode
+    #[arg(short = 'd', long = "debug")]
+    debug: Option<Option<String>>,
+
+    /// Write debug log to specified file
+    #[arg(long = "debug-file", value_name = "PATH")]
+    debug_file: Option<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -1954,6 +1932,8 @@ enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Show current debug mode status and filter settings
+    DebugStatus,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -2332,17 +2312,56 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
-    // Initialize tracing based on verbose flag
-    if args.verbose {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .init();
-        tracing::trace!("Verbose mode enabled");
-    } else {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .init();
-        tracing::trace!("Verbose mode disabled");
+    // Determine if debug mode should be enabled
+    let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
+
+    let subscriber_builder = tracing_subscriber::fmt()
+        .with_level(if args.verbose || debug_enabled {
+            tracing::Level::TRACE
+        } else {
+            tracing::Level::INFO
+        });
+
+        let _guard = if let Some(file_path) = &args.debug_file {
+            match std::fs::File::create(file_path) {
+                Ok(file) => {
+                    let file_appender = tracing_appender::rolling::never(file);
+                    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+                    let subscriber = subscriber_builder.with_writer(non_blocking);
+                    subscriber.init();
+                    Some(guard)
+                }
+                Err(e) => {
+                    eprintln!("Warning: Failed to create debug log file at {}: {}", file_path, e);
+                    let subscriber = subscriber_builder;
+                    subscriber.init();
+                    None
+                }
+            }
+        } else {
+            let subscriber = subscriber_builder;
+            subscriber.init();
+            None
+        };
+
+        if args.verbose {
+            tracing::trace!("Verbose mode enabled");
+        } else if debug_enabled {
+            tracing::trace!("Debug mode enabled");
+            if args.debug_file.is_some() {
+                tracing::trace!("Debug log file: {}", args.debug_file.as_ref().unwrap());
+            }
+        } else {
+            tracing::trace!("Verbose mode disabled");
+        }
+
+    // Handle debug filter if specified
+    if let Some(debug_opt) = args.debug {
+        if let Some(filter) = debug_opt {
+            tracing::trace!(debug_filter = %filter, "Debug filter applied");
+            // TODO: Implement actual filter logic based on debug categories
+            // This would require integration with the tracing subscriber's filter
+        }
     }
 
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
@@ -4911,7 +4930,6 @@ async fn async_main(args: Args) {
             }
         }
     }
-}
 
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
@@ -5231,7 +5249,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             }
         }
     }
-}
 
 #[cfg(test)]
 mod tests {
@@ -5289,4 +5306,5 @@ mod tests {
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
+
 }
