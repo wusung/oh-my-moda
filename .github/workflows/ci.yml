@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     # batch-*：platform 批次第一次合併後以 push-remote.sh --branch 推批次分支跑 CI（scripts/ci-result.sh 判定；skill reference/lifecycle.md §3.4）
-    branches: [main, 'batch-*']
+    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支跑 build／test（使用者 2026-12-08；skill reference/release.md）。
+    #   GitHub 以被推 commit 裡的本檔決定觸發：切點早於這兩行的線不會觸發，release.sh 會先檢查並改走本機 cargo
+    branches: [main, 'batch-*', 'release/v*', 'hotfix/v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -19,157 +21,297 @@ concurrency:
   # 基準不依賴逐 commit 的 run：ci-result.sh --baseline 取「批次 merge-base 的祖先中最新、build-test 有結果」的 main run。
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# 全部 job 跑在 GitHub 代管的一次性 runner（ubuntu-latest／windows-latest；使用者 2026-12-09：repo 為 public，代管 runner 免費）。
+#   不再用自架 runner（mxl／x1）：一次性 runner 沒有持久 HOME／target 被批次任務污染的問題（安全審查「pr/ PR 跑在常駐 runner」已解決）。
+#   所有 uses: 一律釘 40 位 commit SHA，註解寫 tag（tag 以 gh api repos/<owner>/<repo>/git/ref/tags/<tag> 查得）。
+# 提速：Swatinem/rust-cache（只在 main 寫入快取；出版分支不還原快取，保留「出版建置不吃批次留下的狀態」）、mold 連結器、
+#   cargo-nextest（測試）＋cargo test --doc（doctest）、dev profile 不產生 debuginfo、關 incremental。
+# 只改文件（changes job：handoff/**、docs/**、tasks/**、**/*.md）：build-test、fmt、windows-build、lint 的 Rust 步驟、scripts-e2e、deps
+#   以 if: 跳過實際工作，job 仍以 success 結束（不用 workflow 層 paths-ignore，ci-result.sh／batch-done 才等得到 run）。
 env:
   CARGO_TERM_COLOR: never
-  # 持久 target 目錄（Q3）下關掉 incremental：增量快取只對反覆小改有用，CI 每次都是新 checkout，只會讓 target 膨脹
   CARGO_INCREMENTAL: "0"
-  # 隔離 runner 帳號的 ~/.gitconfig（安全審查 S5）
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  # 不讀 runner 帳號的 ~/.gitconfig（安全審查 S5）
   GIT_CONFIG_GLOBAL: /dev/null
 
 jobs:
-  # 自架 runner 健康檢查。fork 來的 PR 不上 self-hosted runner（public repo 安全）：只在這裡擋，其他 job 都 needs 它
-  runner-check:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64]
+  # 變動判定（scripts/ci-changes.sh）：code＝不是只改文件；scripts＝scripts／workflow／skill 有變動（pr/ PR 一律 true）；deps＝Cargo.toml／Cargo.lock 有變動。
+  #   出版分支、workflow_dispatch、schedule、沒有比較基準 → 全 true。
+  changes:
+    runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      code: ${{ steps.chg.outputs.code }}
+      scripts: ${{ steps.chg.outputs.scripts }}
+      deps: ${{ steps.chg.outputs.deps }}
     steps:
-      - name: runner info
-        run: |
-          echo "runner=$RUNNER_NAME host=$(hostname) arch=$(uname -m) cpus=$(nproc)"
-          free -g | awk '/Mem/{print "mem="$2"G"}'
-          df -h "$GITHUB_WORKSPACE" | tail -1
-          "$HOME/.cargo/bin/rustup" --version 2>/dev/null || echo "沒有 rustup：build-test／lint 會失敗，請在 runner 主機以 runner 帳號安裝"
-
-  # job 名 build-test 與步驟名「cargo build」「cargo test」是 scripts/ci-result.sh 的判讀依據，改名要一起改
-  build-test:
-    needs: runner-check
-    if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 90
-    defaults:
-      run:
-        working-directory: oh-my-moda
-    steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
-      - name: toolchain
-        run: |
-          bash ../scripts/ci-rust-toolchain.sh
-          # boot3_hooks a4 以真 scripts/hooks/git-guard.sh 驗證攔截，git-guard.sh 依賴 jq
-          bash ../scripts/ci-install-tools.sh jq
-          # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
-          echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV"
-      - name: cargo build
-        id: build
-        run: cargo build --workspace
-      - name: cargo test
-        run: cargo test --workspace --no-fail-fast 2>&1 | tee "$RUNNER_TEMP/test.log"; exit "${PIPESTATUS[0]}"
-      - name: failed tests
-        if: failure()
-        run: |
-          grep -E '^test .* FAILED$|^error: (doc)?test failed|^error: [0-9]+ targets? failed|process didn.t exit successfully' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true
-      # 批次逐項驗收用的執行檔（ci-result.sh --download-bin；build 成功就上傳，測試失敗也上傳）
-      - name: upload ommd
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: ommd-bin
-          path: ${{ env.CARGO_TARGET_DIR }}/debug/ommd
-          retention-days: 3
-          if-no-files-found: error
-
-  # 出版腳本 e2e（沙盒：假 repo／假 HOME／假 cargo、herdr、gh；不碰 runner 的真 HOME）。
-  # 只在 scripts/、.github/workflows/、.claude/skills/ 有變動時跑（基準見 scripts/ci-diff-base.sh）；workflow_dispatch 一律跑
-  scripts-e2e:
-    needs: runner-check
-    if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 0   # ci-diff-base.sh 需要 origin/main 與 event.before
       - name: changed paths
         id: chg
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          HEAD_REF: ${{ github.head_ref }}
+        run: bash scripts/ci-changes.sh
+
+  # job 名 build-test 與步驟名「cargo build」「cargo test」「略過：只改文件」是 scripts/ci-result.sh 的判讀依據，改名要一起改。
+  # 「cargo test」步驟＝cargo nextest run（每個測試獨立行程）＋cargo test --doc；兩段之間印 ommd-ci: 標記行，ci-result.sh 依標記切換解析格式。
+  build-test:
+    needs: changes
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - name: 略過：只改文件
+        if: needs.changes.outputs.code != 'true'
+        working-directory: .
+        run: echo "只改 handoff／docs／tasks／*.md：略過 build／test（job 以 success 結束；ci-result.sh 判 PASS）"
+      - name: 磁碟空間
+        if: needs.changes.outputs.code == 'true'
+        working-directory: /
         run: |
-          base=$(bash scripts/ci-diff-base.sh)
-          if [ -z "$base" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "沒有比較基準（$EVENT）：一律跑"; exit 0; fi
-          changed=$(git diff --name-only "$base" HEAD -- scripts .github/workflows .claude/skills)
-          printf '%s\n' "$changed" | head -20
-          if [ -n "$changed" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
-          else echo "run=false" >> "$GITHUB_OUTPUT"; echo "scripts／workflow／skill 沒有變動（${base:0:7}..HEAD）：略過 e2e"; fi
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        if: needs.changes.outputs.code == 'true'
+        with:
+          persist-credentials: false
+      - name: toolchain
+        if: needs.changes.outputs.code == 'true'
+        run: bash ../scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+        if: needs.changes.outputs.code == 'true'
+      # 出版分支（release.sh 出 rc）不還原快取：build／test 一律從頭建置（審查 M1：出版判定不吃別處留下的狀態）
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        if: needs.changes.outputs.code == 'true' && !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/hotfix/')
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: build-test
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347   # v2.90.17
+        if: needs.changes.outputs.code == 'true'
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: cargo build
+        id: build
+        if: needs.changes.outputs.code == 'true'
+        run: cargo build --workspace
+      - name: cargo test
+        if: needs.changes.outputs.code == 'true'
+        run: |
+          echo "ommd-ci: nextest" | tee "$RUNNER_TEMP/test.log"
+          cargo nextest run --workspace --no-fail-fast --color never 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rn=${PIPESTATUS[0]}
+          echo "ommd-ci: doctest" | tee -a "$RUNNER_TEMP/test.log"
+          cargo test --workspace --doc --no-fail-fast 2>&1 | tee -a "$RUNNER_TEMP/test.log"; rd=${PIPESTATUS[0]}
+          echo "ommd-ci: end nextest=$rn doctest=$rd"
+          [ "$rn" -eq 0 ] && [ "$rd" -eq 0 ]
+      - name: failed tests
+        if: failure() && needs.changes.outputs.code == 'true'
+        run: |
+          grep -E '^ *(FAIL|FAIL \+ LEAK|LEAK-FAIL|SIG[A-Z0-9]+|ABORT|TIMEOUT) \[|^test .* FAILED$|^error: (doc)?test failed|^error: [0-9]+ targets? failed|process didn.t exit successfully' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true
+      - name: summary
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: |
+          {
+            echo "### build-test"
+            echo "- nextest：\`$(grep -E '^ *Summary \[' "$RUNNER_TEMP/test.log" 2>/dev/null | tail -1 | sed -E 's/^ +//' | tr -d '`')\`"
+            echo "- doctest：$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: ok\." || true) 個 crate ok、$(sed -n "/^ommd-ci: doctest$/,\$p" "$RUNNER_TEMP/test.log" | grep -cE "^test result: FAILED\." || true) 個 FAILED"
+          } >> "$GITHUB_STEP_SUMMARY"
+      # 批次逐項驗收用的執行檔（ci-result.sh --download-bin；build 成功就上傳，測試失敗也上傳）
+      - name: upload ommd
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ommd-bin
+          path: oh-my-moda/target/debug/ommd
+          retention-days: 3
+          if-no-files-found: error
+
+  # 部署用 release 執行檔（使用者 2026-12-08：「部署改用 CI 執行檔」）：scripts/deploy-ommd.sh 以 attestation 驗證來源後優先採用，失敗退回本機 cargo install。
+  # coordinator 審查 A1：在 GitHub 代管的一次性 runner（ubuntu-latest）建置（全 workflow 已改代管 runner；部署端 attestation verify 仍拒絕非代管 runner 的簽章）；
+  #   以 actions/attest-build-provenance 簽 build provenance（deploy 端 gh attestation verify，參數見 scripts/deploy-ommd.sh）。
+  #   本 job 的 actions 一律釘 commit SHA（tag 在註解）；只開 contents: read、id-token: write、attestations: write。
+  # 只在推 release/v*、hotfix/v*（release.sh 出 rc）時跑，needs build-test 與 lint（審查 A3），不在 ci-result.sh 的判定內。
+  # OMMD_VERSION＝scripts/next-rc.sh（與 release.sh 共用：GitHub 上 v<X.Y.Z>-rc.* 最大序號＋1）；與 release.sh 實際的 rc 不符時 deploy 退回本機。
+  # Cargo.lock 不在 repo（oh-my-moda/.gitignore）：job 內 cargo generate-lockfile 後 --locked 建置，lockfile 的 sha256 記進 BUILDINFO。
+  # toolchain：與 build-test 同一支 scripts/ci-rust-toolchain.sh（依 oh-my-moda/rust-toolchain.toml）。
+  # artifact 名、檔名（ommd、BUILDINFO、SHA256SUMS）與 BUILDINFO 鍵是 deploy-ommd.sh 的驗證依據，改名要一起改
+  release-bin:
+    needs: [build-test, lint]
+    if: github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/release/v') || startsWith(github.ref, 'refs/heads/hotfix/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        working-directory: oh-my-moda
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0   # 要 v* tag 算 rc 序號
+      - name: version
+        working-directory: .
+        env:
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          [[ $REF_NAME =~ ^(release|hotfix)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]] || { echo "::error::分支名不是 release|hotfix/vX.Y.Z：$REF_NAME"; exit 1; }
+          ov=$(bash scripts/next-rc.sh "${BASH_REMATCH[2]}") || { echo "::error::next-rc.sh 失敗"; exit 1; }
+          echo "OMMD_VERSION=$ov" | tee -a "$GITHUB_ENV"
+          echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target-release-bin" >> "$GITHUB_ENV"
+      - name: toolchain
+        run: bash ../scripts/ci-rust-toolchain.sh
+      - name: cargo generate-lockfile
+        run: cargo generate-lockfile && sha256sum Cargo.lock | tee "$RUNNER_TEMP/lock.sha256"
+      - name: cargo build --release --locked
+        run: cargo build --release --locked -p oh-my-moda-cli --bin ommd
+      - name: package
+        run: |
+          d=$RUNNER_TEMP/release-bin; rm -rf "$d"; mkdir -p "$d"
+          install -m 0755 "$CARGO_TARGET_DIR/release/ommd" "$d/ommd"
+          v=$("$d/ommd" --version)
+          [ "$v" = "oh-my-moda-cli $OMMD_VERSION" ] || { echo "::error::--version 不符：$v"; exit 1; }
+          printf 'commit=%s\nrun=%s\nversion=%s\nlock_sha256=%s\n' "$GITHUB_SHA" "$GITHUB_RUN_ID" "$OMMD_VERSION" "$(cut -d' ' -f1 "$RUNNER_TEMP/lock.sha256")" > "$d/BUILDINFO"
+          (cd "$d" && sha256sum ommd BUILDINFO > SHA256SUMS && cat SHA256SUMS BUILDINFO)
+      - name: attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8   # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/release-bin/ommd
+      - name: upload ommd-release
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
+        with:
+          name: ommd-release
+          path: ${{ runner.temp }}/release-bin/
+          retention-days: 7
+          if-no-files-found: error
+
+  # 出版腳本 e2e（沙盒：假 repo／假 HOME／假 cargo、herdr、gh；不碰 runner 的真 HOME）。
+  # 只在 changes 的 scripts＝true（scripts/、.github/workflows/、.claude/skills/ 有變動、pr/ PR、沒有比較基準）時實跑；否則只跑「略過」步驟、job 仍 success。
+  scripts-e2e:
+    needs: changes
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 略過：scripts／workflow／skill 沒有變動
+        if: needs.changes.outputs.scripts != 'true'
+        run: echo "scripts／workflow／skill 沒有變動（或只改文件）：略過 e2e（job 以 success 結束）"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        if: needs.changes.outputs.scripts == 'true'
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # 代管機內建 jq、shellcheck、curl、perl、util-linux（flock、setpriv）、procps（pgrep）；缺的用 apt 補：
+      #   ripgrep（hooks 以 /usr/bin 的 rg 判讀，必要）、bubblewrap（deploy-ci-test 用真 bwrap，沒有時退回假 bwrap）
       - name: tools
-        if: steps.chg.outputs.run == 'true'
-        run: bash scripts/ci-install-tools.sh jq
+        if: needs.changes.outputs.scripts == 'true'
+        run: |
+          command -v jq >/dev/null || bash scripts/ci-install-tools.sh jq
+          need=(); command -v rg >/dev/null || need+=(ripgrep); command -v bwrap >/dev/null || need+=(bubblewrap)
+          if [ ${#need[@]} -gt 0 ]; then sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends "${need[@]}" >/dev/null || echo "::warning::apt 安裝 ${need[*]} 失敗"; fi
       - name: e2e 相依檢查
-        if: steps.chg.outputs.run == 'true'
+        if: needs.changes.outputs.scripts == 'true'
         run: |
           miss=""
-          for t in git jq grep sed awk flock md5sum mktemp paste sort comm stat; do
+          for t in git jq rg perl grep sed awk flock md5sum mktemp paste sort comm stat curl setpriv pgrep; do   # curl：cc-changelog-test；setpriv（util-linux）、pgrep：cargo-limit／wt-cleanup 測試用；rg、perl：hooks
             command -v "$t" >/dev/null || miss="$miss $t"
           done
           echo "x" | grep -qP '\w' || miss="$miss grep-P"
           [ -z "$miss" ] || { echo "::error::缺少相依：$miss"; exit 1; }
-          echo "jq=$(command -v jq) $(jq --version)"
+          echo "user=$(id -un) uid=$(id -u) HOME=$HOME；jq=$(command -v jq) $(jq --version)；bwrap=$(command -v bwrap || echo 無)"
+      - name: Python 腳本 unittest（scripts/tests/test_*.py）
+        if: needs.changes.outputs.scripts == 'true'
+        run: python3 -I -m unittest discover -s scripts/tests -p 'test_*.py' 2>&1 | tee "$RUNNER_TEMP/py-unittest.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: ci-result.sh 離線測試
-        if: steps.chg.outputs.run == 'true'
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/ci-result-test.sh 2>&1 | tee "$RUNNER_TEMP/ci-result-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: deploy-ommd.sh 執行檔來源測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/deploy-ci-test.sh 2>&1 | tee "$RUNNER_TEMP/deploy-ci-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: push-remote.sh --branch 沙盒測試
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/push-remote-branch-test.sh 2>&1 | tee "$RUNNER_TEMP/push-remote-branch-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: pr-open／pr-land 非批次 PR 沙盒測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/pr-flow-test.sh 2>&1 | tee "$RUNNER_TEMP/pr-flow-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: 推進器卡點測試（pump-blocker-test）
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/pump-blocker-test.sh 2>&1 | tee "$RUNNER_TEMP/pump-blocker-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: hooks 測試
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/hooks-test.sh 2>&1 | tee "$RUNNER_TEMP/hooks-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: 流程腳本煙霧測試
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/smoke-test.sh 2>&1 | tee "$RUNNER_TEMP/smoke-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: cc-changelog.sh 沙盒測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/cc-changelog-test.sh 2>&1 | tee "$RUNNER_TEMP/cc-changelog-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: cargo-limit.sh 離線測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/cargo-limit-test.sh 2>&1 | tee "$RUNNER_TEMP/cargo-limit-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: wt-cleanup.sh 離線測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/wt-cleanup-test.sh 2>&1 | tee "$RUNNER_TEMP/wt-cleanup-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: coordinator-watch.sh pump 鎖測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
+        run: bash scripts/tests/coordinator-watch-test.sh 2>&1 | tee "$RUNNER_TEMP/coordinator-watch-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: release e2e
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/release-e2e.sh 2>&1 | tee "$RUNNER_TEMP/release-e2e.log" | tail -60; exit "${PIPESTATUS[0]}"
       - name: release go-live e2e（沙盒段）
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/release-golive-e2e.sh 2>&1 | tee "$RUNNER_TEMP/golive-e2e.log" | tail -60; exit "${PIPESTATUS[0]}"
       - name: 失敗細節
-        if: failure() && steps.chg.outputs.run == 'true'
+        if: failure() && needs.changes.outputs.scripts == 'true'
         run: |
           for f in "$RUNNER_TEMP"/*.log; do
             [ -f "$f" ] || continue; echo "== $(basename "$f")"; grep -A14 '^  FAIL ' "$f" | head -200 || true
           done
       - name: upload e2e logs
-        if: failure() && steps.chg.outputs.run == 'true'
-        uses: actions/upload-artifact@v4
+        if: failure() && needs.changes.outputs.scripts == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: e2e-logs
           path: ${{ runner.temp }}/*.log
           retention-days: 7
       - name: summary
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: |
           {
             echo "### scripts-e2e"
-            for f in ci-result-test push-remote-branch-test hooks-test smoke-test release-e2e golive-e2e; do
-              echo "- $f：\`$(tail -1 "$RUNNER_TEMP/$f.log" 2>/dev/null | tr -d '`')\`"
+            for f in "$RUNNER_TEMP"/*.log; do
+              [ -f "$f" ] || continue
+              echo "- $(basename "$f" .log)：\`$(tail -1 "$f" 2>/dev/null | tr -d '`')\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # 靜態檢查。阻擋：bash -n、shellcheck error、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning、cargo fmt
+  # 靜態檢查。阻擋：bash -n、shellcheck error、禁止新增 bash 邏輯（bash_lint.py）、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning。
+  #   shell／bash-lint／文件／gitleaks 每次都跑（只改文件時也跑：交接單可能夾帶憑證、文件交叉引用正是文件變動要驗的）；
+  #   Rust 步驟（toolchain、clippy）只在 changes 的 code＝true 時跑。
   lint:
-    needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    needs: changes
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
         with:
           persist-credentials: false
           fetch-depth: 0   # gitleaks 增量／全歷史、ci-diff-base.sh 需要
       - name: tools
-        run: bash scripts/ci-install-tools.sh jq shellcheck gitleaks
+        run: |
+          for t in jq shellcheck; do command -v "$t" >/dev/null || bash scripts/ci-install-tools.sh "$t"; done   # 代管機內建就不裝
+          bash scripts/ci-install-tools.sh gitleaks
       - name: shell 檔案清單
         run: |
           { git ls-files '*.sh'; git ls-files scripts/git-hooks scripts/tests/fake-bin; } | sort -u \
@@ -194,6 +336,37 @@ jobs:
           grep ': warning:' "$RUNNER_TEMP/sc.txt" | head -50 || true
           echo "- shellcheck：error ${e:-0}（阻擋）、warning ${w:-0}（不阻擋）" >> "$GITHUB_STEP_SUMMARY"
           [ "${e:-0}" -eq 0 ]
+      # 禁止新增 bash 邏輯（scripts/py/bash_lint.py；規則正本 skill reference/scripts.md「撰寫新腳本：預設 Python」）：每次都跑，不受 changes 旗標略過。
+      #   範圍：PR＝base.sha..head.sha；push＝event.before..sha（before 全 0、空或不在本機 → merge-base origin/main）；workflow_dispatch／schedule 無範圍 → 略過。
+      #   只查生效時間後的非 merge commit（生效前既有 bash 不查；merge commit 不重算整支分支）。
+      - name: 禁止新增 bash 邏輯（bash_lint.py，阻擋）
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=$PR_BASE; head=$PR_HEAD ;;
+            push)
+              head=$SHA; base=$BEFORE
+              if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+                base=$(git merge-base origin/main "$head") || { echo "::error::找不到 origin/main 的 merge-base"; exit 1; }
+              fi ;;
+            *) echo "- bash-lint：$EVENT 沒有比較範圍，略過" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+          esac
+          rc=0
+          python3 -I scripts/py/bash_lint.py "$base" "$head" > "$RUNNER_TEMP/bash-lint.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/bash-lint.txt"
+          {
+            echo "- bash-lint（${base:0:7}..${head:0:7}）：\`$(tail -1 "$RUNNER_TEMP/bash-lint.txt" | tr -d '\`')\`"
+            if grep -qE '^(VIOLATION|BASH-OK) ' "$RUNNER_TEMP/bash-lint.txt"; then
+              echo '```'; grep -E '^(VIOLATION|BASH-OK) ' "$RUNNER_TEMP/bash-lint.txt" | head -100; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       - name: 文件交叉引用（阻擋）
         if: ${{ !cancelled() }}
         run: bash scripts/tests/doc-refs-test.sh 2>&1 | tail -40; exit "${PIPESTATUS[0]}"
@@ -218,23 +391,27 @@ jobs:
             exit 1
           fi
           echo "- gitleaks（$scope）：無發現" >> "$GITHUB_STEP_SUMMARY"
+      - name: 略過：只改文件（Rust 步驟）
+        if: needs.changes.outputs.code != 'true'
+        run: echo "只改文件：略過 toolchain／clippy" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 磁碟空間
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / | tail -1
       - name: toolchain
-        if: ${{ !cancelled() }}
-        run: |
-          bash scripts/ci-rust-toolchain.sh
-          echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-clippy-$RUNNER_NAME" >> "$GITHUB_ENV"
-      - name: cargo fmt（不阻擋）
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        working-directory: oh-my-moda
-        run: |
-          rc=0; cargo fmt --all --check > "$RUNNER_TEMP/fmt.txt" 2>&1 || rc=$?
-          n=$(grep -c '^Diff in' "$RUNNER_TEMP/fmt.txt" || true)
-          grep '^Diff in' "$RUNNER_TEMP/fmt.txt" | sed -E "s|^Diff in ${PWD}/||; s|:[0-9]+:\r?\$||" | sort | uniq -c | sort -rn | head -30   # 每個檔案的差異處數
-          echo "- cargo fmt --check：${n:-0} 處差異（不阻擋）" >> "$GITHUB_STEP_SUMMARY"
-          exit "$rc"
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+        run: bash scripts/ci-rust-toolchain.sh
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' && !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/hotfix/') }}
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: lint
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo clippy（error 阻擋）
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         working-directory: oh-my-moda
         run: |
           rc=0; cargo clippy --workspace --message-format=short > "$RUNNER_TEMP/clippy.txt" 2>&1 || rc=$?
@@ -244,42 +421,62 @@ jobs:
           echo "- cargo clippy：warning ${w:-0}（不阻擋）、error ${e:-0}、exit $rc（阻擋）" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-  # 依賴稽核（2026-12-08 使用者裁決）：每日排程、手動，或 Cargo.toml／Cargo.lock 有變動時跑（基準見 scripts/ci-diff-base.sh）。
+  # rustfmt（暫不阻擋：待一次性格式化後改為阻擋）。一次性 cargo fmt --all 屬程式碼改動，走批次（handoff/CI-FMT-BULK-lead.md）；
+  #   合入後把本 job 的 continue-on-error 拿掉、summary 改為「阻擋」。
+  fmt:
+    needs: changes
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 略過：只改文件
+        if: needs.changes.outputs.code != 'true'
+        run: echo "只改文件：略過 cargo fmt --check"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        if: needs.changes.outputs.code == 'true'
+        with:
+          persist-credentials: false
+      - name: toolchain
+        if: needs.changes.outputs.code == 'true'
+        run: bash scripts/ci-rust-toolchain.sh
+      - name: cargo fmt --check（不阻擋；待一次性格式化後改為阻擋）
+        if: needs.changes.outputs.code == 'true'
+        continue-on-error: true
+        working-directory: oh-my-moda
+        run: |
+          rc=0; cargo fmt --all --check > "$RUNNER_TEMP/fmt.txt" 2>&1 || rc=$?
+          n=$(grep -c '^Diff in' "$RUNNER_TEMP/fmt.txt" || true)
+          grep '^Diff in' "$RUNNER_TEMP/fmt.txt" | sed -E "s|^Diff in ${PWD}/||; s|:[0-9]+:\r?\$||" | sort | uniq -c | sort -rn | head -30   # 每個檔案的差異處數
+          echo "- cargo fmt --check：${n:-0} 處差異（不阻擋；待一次性格式化後改為阻擋，見 handoff/CI-FMT-BULK-lead.md）" >> "$GITHUB_STEP_SUMMARY"
+          [ "$rc" -eq 0 ] || echo "::warning::cargo fmt --check 有 ${n:-0} 處差異（暫不阻擋）"
+          exit "$rc"
+
+  # 依賴稽核（2026-12-08 使用者裁決）：每日排程、手動，或 Cargo.toml／Cargo.lock 有變動時跑（changes 的 deps）。
   # Cargo.lock 被 oh-my-moda/.gitignore 排除：job 內先 cargo generate-lockfile（解析到當下最新相容版本）。
   # advisories（cargo audit、cargo deny check advisories）不阻擋、列出結果；licenses、bans 阻擋（設定 oh-my-moda/deny.toml）
   deps:
-    needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    needs: changes
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - name: 略過：Cargo.toml／Cargo.lock 沒有變動
+        if: needs.changes.outputs.deps != 'true'
+        run: echo "Cargo.toml／Cargo.lock 沒有變動：略過依賴稽核（job 以 success 結束）"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        if: needs.changes.outputs.deps == 'true'
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: changed paths
-        id: chg
-        env:
-          EVENT: ${{ github.event_name }}
-          REF: ${{ github.ref }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          base=$(bash scripts/ci-diff-base.sh)
-          if [ -z "$base" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "沒有比較基準（$EVENT）：一律跑"; exit 0; fi
-          changed=$(git diff --name-only "$base" HEAD -- '*Cargo.toml' '*Cargo.lock')
-          printf '%s\n' "$changed" | head -20
-          if [ -n "$changed" ]; then echo "run=true" >> "$GITHUB_OUTPUT"
-          else echo "run=false" >> "$GITHUB_OUTPUT"; echo "Cargo.toml／Cargo.lock 沒有變動（${base:0:7}..HEAD）：略過依賴稽核"; fi
       - name: tools
-        if: steps.chg.outputs.run == 'true'
+        if: needs.changes.outputs.deps == 'true'
         run: |
           bash scripts/ci-install-tools.sh cargo-audit cargo-deny
           bash scripts/ci-rust-toolchain.sh
       - name: cargo generate-lockfile
-        if: steps.chg.outputs.run == 'true'
+        if: needs.changes.outputs.deps == 'true'
         working-directory: oh-my-moda
         run: cargo generate-lockfile
       - name: cargo audit（不阻擋）
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.deps == 'true' && !cancelled()
         continue-on-error: true
         working-directory: oh-my-moda
         run: |
@@ -289,7 +486,7 @@ jobs:
           echo "- cargo audit：$(grep -cE '^ID:' "$RUNNER_TEMP/audit.txt" || true) 筆 advisory、exit $rc（不阻擋）" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
       - name: cargo deny check advisories（不阻擋）
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.deps == 'true' && !cancelled()
         continue-on-error: true
         working-directory: oh-my-moda
         run: |
@@ -298,7 +495,7 @@ jobs:
           echo "- cargo deny advisories：$(grep -oE 'RUSTSEC-[0-9]+-[0-9]+' "$RUNNER_TEMP/deny-adv.txt" | sort -u | paste -sd, -)、exit $rc（不阻擋）" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
       - name: cargo deny check licenses bans（阻擋）
-        if: steps.chg.outputs.run == 'true' && !cancelled()
+        if: needs.changes.outputs.deps == 'true' && !cancelled()
         working-directory: oh-my-moda
         run: |
           rc=0; cargo-deny check licenses bans > "$RUNNER_TEMP/deny-lb.txt" 2>&1 || rc=$?
@@ -307,48 +504,42 @@ jobs:
           echo "- cargo deny licenses／bans：$(tail -1 "$RUNNER_TEMP/deny-lb.txt" | tr -d '`')、exit $rc（阻擋）" >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
 
-  # Windows 編譯檢查（x1 self-hosted runner，使用者 2026-12-08「x1 的 Windows runner 也加到 runners 中」）。
+  # Windows 編譯檢查（GitHub 代管 windows-latest；原 x1 自架 runner 已停用，使用者 2026-12-09）。
   # 只 build、不跑測試（測試假設 Unix 環境）；不在 ci-result.sh 的 --require 預設清單，不擋批次合併。
-  # rustup 需在 x1 以 runner 服務帳號（NETWORK SERVICE）預先安裝；CI 不自動下載安裝（同 Linux，S4）。
   windows-build:
-    needs: runner-check
+    needs: changes
     if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Windows, X64, x1]
+    runs-on: windows-latest
     timeout-minutes: 60
     defaults:
       run:
-        shell: powershell   # x1 只有 Windows PowerShell 5.1（沒有 pwsh 7）
+        shell: pwsh
         working-directory: oh-my-moda
     env:
       GIT_CONFIG_GLOBAL: NUL
     steps:
-      - uses: actions/checkout@v4
-        env:
-          # checkout 要寫 safe.directory 到 global config；NUL 無法加鎖會報錯，這一步改用 job 暫存目錄下的空檔
-          GIT_CONFIG_GLOBAL: ${{ runner.temp }}\gitconfig-checkout
+      - name: 略過：只改文件
+        if: needs.changes.outputs.code != 'true'
+        working-directory: .
+        run: '"只改文件：略過 Windows build（job 以 success 結束）"'
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        if: needs.changes.outputs.code == 'true'
         with:
           persist-credentials: false
-      - name: runner info
-        run: |
-          "runner=$env:RUNNER_NAME host=$env:COMPUTERNAME user=$env:USERNAME cpus=$env:NUMBER_OF_PROCESSORS"
-          # rustup lives under machine-level CARGO_HOME/RUSTUP_HOME (e.g. C:\rust); falls back to USERPROFILE\.cargo
-          $home_ = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
-          $cargo = Join-Path $home_ 'bin'
-          if (-not (Test-Path (Join-Path $cargo 'rustup.exe'))) {
-            "::error::TOOLCHAIN FAIL no $cargo\rustup.exe (install rustup on x1; CI does not install it)"; exit 1
-          }
-          # PS 5.1 Out-File -Encoding utf8 writes a BOM that corrupts GITHUB_PATH/GITHUB_ENV; use .NET (no BOM)
-          [IO.File]::AppendAllText($env:GITHUB_PATH, "$cargo`n")
-          [IO.File]::AppendAllText($env:GITHUB_ENV, "CARGO_TARGET_DIR=$(Join-Path $env:USERPROFILE '.cache\ommd-ci\target-win')-$env:RUNNER_NAME`n")
-      # Windows PowerShell 5.1 + runner 預設 $ErrorActionPreference='stop'：native 程式寫 stderr（rustup info:、cargo Compiling）
-      # 會被包成 NativeCommandError 讓步驟失敗；改 Continue，逐一檢查 $LASTEXITCODE
       - name: toolchain
+        if: needs.changes.outputs.code == 'true'
         run: |
-          $ErrorActionPreference = 'Continue'
-          rustup toolchain install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo --version; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustc --version; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # 代管映像內建 rustup（CARGO_HOME\bin 已在 PATH）；依 rust-toolchain.toml 安裝指定版本
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) { "::error::TOOLCHAIN FAIL 代管映像沒有 rustup"; exit 1 }
+          rustup toolchain install
+          cargo --version
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        if: needs.changes.outputs.code == 'true' && !startsWith(github.ref, 'refs/heads/release/') && !startsWith(github.ref, 'refs/heads/hotfix/')
+        with:
+          workspaces: oh-my-moda -> target
+          shared-key: windows-build
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: cargo build
-        run: |
-          $ErrorActionPreference = 'Continue'
-          cargo build --workspace; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        if: needs.changes.outputs.code == 'true'
+        run: cargo build --workspace
