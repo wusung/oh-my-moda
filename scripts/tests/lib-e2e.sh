@@ -176,6 +176,7 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
 #   - 假 push-remote.sh：呼叫、OMMD_RELEASE_PUSH 與 lockfds（/proc/$$/fd 指向 .release.lock 的數量，應為 0）記到 $G/push.log；--branch 依 $G/push-mode：OK（預設）｜FAIL（含反引號、控制字元、超長的輸出，exit 1）｜
 #     LEAK（gitleaks 發現，exit 4）；一般模式 PUSH SKIP
 #   - 假 ci-result.sh：每次呼叫記到 $G/ci.log（參數、CI_STALE、CI_REPO、lockfds、開始／結束 epoch 秒）；依 $G/ci-mode：PASS（預設）｜FAILTESTS｜FAILBUILD｜ABORT｜
+#     （FAILTESTS／FAILBUILD 另印 cargo 樣式的「test result:」「test … FAILED」雜訊：本機 cargo 的統計與失敗清單不得掃到 CI 輸出，審查 C8）
 #     PENDING（立即）｜SLEEP（照 --timeout 睡滿再 PENDING，同真 ci-result）｜HANG（不理 --timeout 睡 30 秒）｜NORUN｜STALE｜ERROR｜
 #     LIEPASS（印 CI PASS 但 exit 3：驗證以 exit code 判定）｜HOLD（建 hold 檔後 PASS：驗證途中 hold）｜
 #     REAL（改跑假 repo 內真 ci-result.sh 的複本 ci-result-real.sh，搭配假 gh）
@@ -218,8 +219,8 @@ fin() { echo "ci \${args[*]} CI_STALE=\${CI_STALE:-} CI_REPO=\${CI_REPO:-} lockf
 trap 'fin 143' TERM
 case "\$(cat "$G/ci-mode" 2>/dev/null || echo PASS)" in
   PASS)      echo "RUN 4242 commit=\$sha"; echo "CI PASS 4242"; fin 0 ;;
-  FAILTESTS) echo "RUN 4243 commit=\$sha"; echo "FAILED it_two::two"; echo "FAILED oh_my_moda_cli::t::one"; echo "CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one"; fin 1 ;;
-  FAILBUILD) echo "RUN 4244 commit=\$sha"; echo "CI FAIL 4244 build cargo build 失敗"; fin 1 ;;
+  FAILTESTS) echo "RUN 4243 commit=\$sha"; echo "FAILED it_two::two"; echo "FAILED oh_my_moda_cli::t::one"; echo "test result: FAILED. 97 passed; 2 failed; 0 ignored"; echo "CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one"; fin 1 ;;
+  FAILBUILD) echo "RUN 4244 commit=\$sha"; echo "test ci::noise ... FAILED"; echo "CI FAIL 4244 build cargo build 失敗"; fin 1 ;;
   ABORT)     echo "RUN 4245 commit=\$sha"; echo "ABORT oh-my-moda-cli:lib"; echo "CI FAIL 4245 abort=oh-my-moda-cli:lib"; fin 1 ;;
   PENDING)   echo "CI PENDING 逾時（commit \${sha:0:12}：4246=in_progress ）（已等 \${t}s）"; fin 2 ;;
   SLEEP)     sleep "\$t" >/dev/null 2>&1 & wait \$!; echo "CI PENDING 逾時（commit \${sha:0:12}：4246=in_progress ）（已等 \${t}s）"; fin 2 ;;

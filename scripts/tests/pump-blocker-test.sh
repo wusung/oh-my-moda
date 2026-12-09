@@ -68,11 +68,14 @@ P0=$SRC/scripts/pump.sh; OUT=$(grep -n 'blocker_idle_nudge\|push "lead-spawn"\|B
 chk "B0 pump.sh 呼叫 blocker_idle_nudge，且在規則 3 lead-spawn 之前"  bash -c 'a=$(grep -n "blocker_idle_nudge" "$1" | head -1 | cut -d: -f1); b=$(grep -n "push \"lead-spawn\"" "$1" | head -1 | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P0"
 chk "B0 pump.sh 把規則 3e 送出的 pane 記入 PUSHED"                     bash -c 'grep -qF "PUSHED[\$p]=1; done < <(BLK_TABS_JSON=" "$1" && grep -qF "blocker_idle_nudge \"\${!PUSHED[*]}\" | grep" "$1"' _ "$P0"
 chk "B0 pump.sh 以 BLOCKER_POLL 節流、規則 2 的 swe_facts 存入 SWE_FACTS"  bash -c 'grep -qF "\${BLOCKER_POLL:-120}" "$1" && grep -qF "SWE_FACTS[\$label]=" "$1"' _ "$P0"
-chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S／BLOCKER_ROOT_GLOBS（3d 不再寫死 72 小時）"  bash -c 'grep -qF "\${BLOCKER_ROOT_GLOBS[@]}" "$1" && grep -qF "BLOCKER_WINDOW_S ))" "$1" && ! grep -qF -- "-72 hours" <(grep -n "^BLOCKERS=" -A2 "$1")' _ "$P0"
+chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S、BLOCKER_LATEST_GLOBS／BLOCKER_WINDOW_GLOBS（3d 不再寫死 72 小時與檔名）"  bash -c 'grep -qF "\${BLOCKER_LATEST_GLOBS[@]}" "$1" && grep -qF "\${BLOCKER_WINDOW_GLOBS[@]}" "$1" && grep -qF "BLOCKER_WINDOW_S ))" "$1" && ! grep -qF -- "-72 hours" <(grep -n "^BLOCKERS=" -A2 "$1") && ! grep -qF "test-fail-triage.md" <(grep -n "^BLOCKERS=" -A2 "$1")' _ "$P0"
+chk "Q9 lib-roles.sh source 時不 fork date -d；pump.sh 規則 7b 用同一常數"  bash -c '! grep -qF "date -d" "$1/scripts/lib-roles.sh" && grep -qF "\$DEVELOP_RETIRED_EPOCH" "$1/scripts/pump.sh" && ! grep -qF "2026-12-07 06:50\x27" "$1/scripts/pump.sh"' _ "$SRC"
 
 ########################################################################
 echo "== B1 閒置判斷（建立時間、已有 swe、已結）"
 base b1
+u 'echo "${BLOCKER_ROOT_GLOBS[*]}|$DEVELOP_RETIRED_EPOCH|$BLOCKER_SINCE"'
+chk "Q9 BLOCKER_ROOT_GLOBS＝兩組串接；DEVELOP_RETIRED_EPOCH＝2026-12-07 06:50 +0800 常數"  eq "$OUT" "RELEASE-fail-*-triage.md INTEGRATE-fail-*.md DEVELOP-TEST-fail-*-triage.md BATCH-*-test-fail-triage.md *-deploy-fail.md|$(TZ=Asia/Taipei date -d '2026-12-07 06:50' +%s)|0"
 ticket FIX-ZT-A 5
 scan; chk "B1 建立 5 分鐘（< BLOCKER_IDLE_MIN 10）→ 不算閒置"  eq "$OUT" ""
 touch -d '-12 minutes' "$R/handoff/FIX-ZT-A.md"
@@ -217,6 +220,16 @@ state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 1860 )) 0 0 0"; h0=$(hlog_n); nudge; P=$(p
 chk "B3 已催 3 次仍閒置 → 【上報使用者】送 coordinator（wD:p12），附閒置時間與次數"  bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*自判定閒置起已 0 分鐘（建立已 20 分鐘），已催 lead／triage 3 次" <<<"$1"' _ "$P"
 state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"; h0=$(hlog_n); nudge
 chk "B3 上報只送一次"                                     bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+# C3（2026-12-09 審查）：連續催 3 次後再等 BLOCKER_RECHECK（預設 600 秒＝10 分鐘）仍閒置才上報（不是再等 30 分鐘）；邊界 590／610 秒
+state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 590 )) 0 0 0"; h0=$(hlog_n); nudge
+chk "C3 已催 3 次、距上次催 590 秒（<10 分鐘）→ 不上報"    bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 610 )) 0 0 0"; h0=$(hlog_n); nudge
+chk "C3 已催 3 次、距上次催 610 秒（≥10 分鐘）→ 上報"      bash -c 'grep -qP "^herdr agent prompt wD:p12 【上報使用者】.*FIX-ZT-A.*已催 lead／triage 3 次" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-A "$(NOW) 2 $(( $(NOW) - 1700 )) 0 0 0"; h0=$(hlog_n); nudge
+chk "C3 只催 2 次、距上次催 1700 秒 → 不上報（未達 3 次）"  bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-A "$(NOW) 3 $(( $(NOW) - 100 )) 0 0 0"; h0=$(hlog_n); BLOCKER_RECHECK=60 nudge
+chk "C3 BLOCKER_RECHECK 可調（60 秒、距上次 100 秒 → 上報）"  bash -c 'grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"
+state FIX-ZT-A "$(sfield FIX-ZT-A 1) 4 $(( $(NOW) - 1860 )) 1 0 0"
 # 時間型上報：須已催 ≥1 次；計時從第一次判定閒置起算（不是建立時間）
 ticket FIX-ZT-F 200; agent_st wD:pT working; agent_st wD:pF8 working; h0=$(hlog_n); nudge
 chk "B3 建立 200 分鐘、首次判定、0 次（lead 忙）→ 不上報"   bash -c '! grep -q "wD:p12" <<<"$1"' _ "$(prompts_since "$h0")"

@@ -5,19 +5,15 @@
 #      交接單可能在 worktree 內，接收方 cwd 不同，相對路徑必定找錯地方。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "herdr-prompt-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }   # 固定 PATH／jq（2026-12-08 審查 H4）
+hook_is_agent_session || exit 0   # 先判斷工作階段：非 moda／ommd-moda 直接放行（不讀 stdin、不跑 fail-closed 外殼；2026-12-09 審查 Q2）
 hook_failclosed herdr-prompt "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
 jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "herdr-prompt-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 cmd=$(jq -r '.tool_input.command // empty' <<<"$in")
 [[ "$cmd" == *herdr* ]] || exit 0
 
-deny() {
-  echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY $1 | ${cmd:0:200}" >> /home/ubuntu/Workspace/oh-my-moda/docs/coordination/unexecuted-cmd.log
-  jq -n --arg r "$2" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
-  exit 0
-}
+deny() { hook_deny herdr-prompt "$1" "$cmd" "$2"; }   # <類別> <理由>
 
 # -1. tab 命名（使用者 2026-12-08；2026-12-09 補：FIX-LOOP-TEST-FAILURES-001 tab 跑 swe 未被擋）：
 #     moda agent 建立（tab create）或改名（tab rename）tab 時，label 只能是 swe-<數字>、swe-ommd 或常駐角色（lib-roles.sh RESIDENT 與 platform、review、qa、watchdog）；
@@ -79,13 +75,15 @@ fi
 #    2026-12-05 起 swe 完工＝已 commit 並交合併單給 platform（worktree 留給 platform，不算 swe 持有），或已合入 main。
 #    舊版以「交接單內容提到 worktree 名稱」判斷，交接單幾乎都寫到 develop，把共用 develop worktree 誤判為 swe 持有（swe-1067、swe-1075 誤擋）。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
-# backup_fresh <TaskID> <worktree>：handoff/backup/<TaskID>/ 最新的 *.diff／*.patch 比 worktree 內未 commit 檔案的最新 mtime 還新
+# backup_fresh <TaskID> <worktree>：handoff/backup/<TaskID>/ 最新的 *.diff／*.patch 比工作樹還新——
+#   比 worktree 內未 commit 檔案的最新 mtime、也比分支在 main 之後最新的 commit 時間新（handoff／fix 階段已有 commit，2026-12-09 審查 C4）
 backup_fresh() {
   local d=$HANDOFF_DIR/backup/$1 wt=$2 b=0 w=0 m f
-  [ -d "$d" ] && [ -d "$wt" ] || return 1
+  [ -d "$d" ] && [ -n "$wt" ] && [ -d "$wt" ] || return 1
   for f in "$d"/*.diff "$d"/*.patch; do [ -f "$f" ] || continue; m=$(stat -c %Y "$f"); [ "$m" -gt "$b" ] && b=$m; done
   [ "$b" -gt 0 ] || return 1
   while IFS= read -r f; do f=${f:3}; f=${f#*-> }; [ -e "$wt/$f" ] || continue; m=$(stat -c %Y "$wt/$f"); [ "$m" -gt "$w" ] && w=$m; done < <(git -C "$wt" status --porcelain -uno 2>/dev/null)
+  m=$(git -C "$wt" log -1 --format=%ct main..HEAD 2>/dev/null); [ -n "$m" ] && [ "$m" -gt "$w" ] && w=$m
   [ "$b" -gt "$w" ]
 }
 while read -r tab; do
@@ -93,8 +91,9 @@ while read -r tab; do
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
   [[ "$lbl" =~ ^swe-.+$ ]] || continue
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
-  # 出版阻斷單搶佔／中斷 swe（roles.md）：半成品已存到 handoff/backup/<TaskID>/（*.diff／*.patch 比工作樹內最新修改還新）→ 放行關 tab（2026-12-08）
-  if [ "$st" = dev ] && backup_fresh "$id" "${fact%% 有 *}"; then continue; fi
+  # 出版阻斷單搶佔／中斷 swe（roles.md）：半成品已存到 handoff/backup/<TaskID>/（*.diff／*.patch 比工作樹還新）→ 放行關 tab（2026-12-08）；
+  #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）
+  case "$st" in dev|handoff|fix) backup_fresh "$id" "$(swe_wt "$lbl" "$id")" && continue ;; esac
   case "$st" in
     done) ;;
     unknown|start) ;;   # 找不到交接單，或尚未開工（沒有 worktree、沒有改動可遺失）：不擋，派工與否由 lead 負責

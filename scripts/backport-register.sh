@@ -33,7 +33,7 @@ if [ "${1:-}" = --seal ]; then
   bt=$(base_of "$v") || die "v$v 不是待正式線或 hotfix 線"; base=$(g rev-parse "$bt^{commit}")
   [ "$head" != "$base" ] && g merge-base --is-ancestor "$base" "$head" || die "$br 不是從 $bt 開出或沒有新 commit"
   [ "$(g merge-base "$head" main)" = "$(g merge-base "$base" main)" ] || die "$br 合併過 main（與 main 的 merge-base 不等於 $bt 的切點）；請從 $bt 重開，只套該修正"
-  if [ "$flags" = - ] && bad=$(g diff --name-only "$base" "$head" | grep -E "$SENSITIVE_RE"); then die "$br 改到受保護路徑：$(paste -sd' ' <<<"$bad")（確認必要後加 --allow-sensitive）"; fi
+  if [ "$flags" = - ] && bad=$(g diff --no-renames --name-only "$base" "$head" | grep -E "$SENSITIVE_RE"); then die "$br 改到受保護路徑：$(paste -sd' ' <<<"$bad")（確認必要後加 --allow-sensitive）"; fi
   tip=$(awk -v b="$br" '$1==b && $5!="-" {t=$5} END {print t}' "$BPREG" 2>/dev/null)
   [ -n "$tip" ] || tip=$(g rev-parse main)   # 未經本腳本建立的分支：以封存當下的 main 為準
   echo "$br $key $v $head $tip $flags" >> "$BPREG"

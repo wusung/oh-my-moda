@@ -199,11 +199,9 @@ jobs:
       - name: pr-open／pr-land 非批次 PR 沙盒測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/pr-flow-test.sh 2>&1 | tee "$RUNNER_TEMP/pr-flow-test.log" | tail -40; exit "${PIPESTATUS[0]}"
-      - name: 推進器卡點測試（pump-blocker-test，存在才跑）
+      - name: 推進器卡點測試（pump-blocker-test）
         if: steps.chg.outputs.run == 'true' && !cancelled()
-        run: |
-          if [ ! -f scripts/tests/pump-blocker-test.sh ]; then echo "SKIP scripts/tests/pump-blocker-test.sh 不存在" | tee "$RUNNER_TEMP/pump-blocker-test.log"; exit 0; fi
-          bash scripts/tests/pump-blocker-test.sh 2>&1 | tee "$RUNNER_TEMP/pump-blocker-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+        run: bash scripts/tests/pump-blocker-test.sh 2>&1 | tee "$RUNNER_TEMP/pump-blocker-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: hooks 測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/hooks-test.sh 2>&1 | tee "$RUNNER_TEMP/hooks-test.log" | tail -40; exit "${PIPESTATUS[0]}"
@@ -213,17 +211,12 @@ jobs:
       - name: cc-changelog.sh 沙盒測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/cc-changelog-test.sh 2>&1 | tee "$RUNNER_TEMP/cc-changelog-test.log" | tail -40; exit "${PIPESTATUS[0]}"
-      # cargo-limit-test／wt-cleanup-test 來自 coord-sccache：檔案還沒合入時略過（SKIP 也寫 log，summary 才看得到）
       - name: cargo-limit.sh 離線測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
-        run: |
-          [ -f scripts/tests/cargo-limit-test.sh ] || { echo "SKIP 無 cargo-limit-test" | tee "$RUNNER_TEMP/cargo-limit-test.log"; exit 0; }
-          bash scripts/tests/cargo-limit-test.sh 2>&1 | tee "$RUNNER_TEMP/cargo-limit-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+        run: bash scripts/tests/cargo-limit-test.sh 2>&1 | tee "$RUNNER_TEMP/cargo-limit-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: wt-cleanup.sh 離線測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
-        run: |
-          [ -f scripts/tests/wt-cleanup-test.sh ] || { echo "SKIP 無 wt-cleanup-test" | tee "$RUNNER_TEMP/wt-cleanup-test.log"; exit 0; }
-          bash scripts/tests/wt-cleanup-test.sh 2>&1 | tee "$RUNNER_TEMP/wt-cleanup-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+        run: bash scripts/tests/wt-cleanup-test.sh 2>&1 | tee "$RUNNER_TEMP/wt-cleanup-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: release e2e
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/release-e2e.sh 2>&1 | tee "$RUNNER_TEMP/release-e2e.log" | tail -60; exit "${PIPESTATUS[0]}"

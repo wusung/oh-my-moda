@@ -14,7 +14,7 @@ set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 REAL=/home/ubuntu/Workspace/oh-my-moda; REALHOME=$HOME
 safe_snap() { { git -C "$REAL" for-each-ref --format='%(refname) %(objectname)' refs/heads/pr/ 2>/dev/null
-  ls -la "$REALHOME/.local/state/oh-my-moda/pr-approved" 2>/dev/null
+  ls -la "$REALHOME/.local/state/oh-my-moda/pr-approved" /home/ubuntu/.local/state/oh-my-moda/pr-approved 2>/dev/null
   ls -la "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
   ls "$REAL/docs/coordination" 2>/dev/null | grep -E '^\.pr-land-(notified|err)'; } | md5sum; }
 SAFE0=$(safe_snap)
@@ -26,8 +26,9 @@ mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init
 unset ANTHROPIC_BASE_URL OMMD_BASE_URL OMMD_PR_PUSH
 for t in git jq flock timeout setsid pkill; do command -v "$t" >/dev/null || { echo "ABORT 缺少 $t"; exit 2; }; done
 R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; W=$R-wt; mkdir -p "$R/scripts" "$FB" "$L/gh" "$L/ci" "$W"
-for s in pr-open.sh pr-approve.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
-grep -q "$REAL" "$R"/scripts/*.sh && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
+APD=/home/ubuntu/.local/state/oh-my-moda/pr-approved; AP=$T/approved   # 核准登記目錄寫死絕對路徑（不從 $HOME 推）：沙盒改指向 $AP
+for s in pr-open.sh pr-approve.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g; s#$APD#$AP#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+grep -q "$REAL\|$APD" "$R"/scripts/*.sh && { echo "ABORT 複製的腳本仍指向真 repo／真核准登記目錄"; exit 2; }
 cat > "$R/scripts/ci-result.sh" <<EOF
 #!/usr/bin/env bash
 # 假 ci-result.sh：驗參數；判定的 commit＝當下 PR head（或 ci.sha）；結果由 $L/ci/<commit>（第 1 行 exit、第 2 行結果、第 3 行 run id）決定，沒有＝PENDING
@@ -151,7 +152,7 @@ OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-open.sh" pr/f
 mkpr pr/code oh-my-moda/crates/x/src/main.rs 'fn main(){println!();}'
 open_ pr/code "code" "$BODY"; ok "動 crates 拒絕" last '^PR FAIL pr/code 動到程式碼'
 ok "動 crates：沒推上遠端" bash -c "! git --git-dir='$O' rev-parse -q --verify refs/heads/pr/code"
-echo x > "$OUTSIDE"; open_ pr/fix-a "x" "$OUTSIDE"; ok "說明檔在範圍外 → 拒絕" last '^PR FAIL 說明檔須在 /tmp/claude-1000/ 或 .*-wt/ 底下'
+echo x > "$OUTSIDE"; open_ pr/fix-a "x" "$OUTSIDE"; ok "說明檔在範圍外 → 拒絕" last "^PR FAIL 說明檔須在 /tmp/claude-$(id -u)/ 或 .*-wt/ 底下"
 ln -sf "$OUTSIDE" "$W/link.md"; open_ pr/fix-a "x" "$W/link.md"; ok "符號連結指到範圍外 → 拒絕（realpath）" last '^PR FAIL 說明檔須在'
 head -c 70000 /dev/zero | tr '\0' a > "$W/big.md"; open_ pr/fix-a "x" "$W/big.md"; ok "說明檔超過 64KB → 拒絕" last '^PR FAIL 說明檔超過 64KB'
 echo "token LEAKME" > "$W/leak.md"; open_ pr/fix-a "x" "$W/leak.md"; ok "gitleaks 命中說明 → 拒絕" last '^PR FAIL gitleaks 在標題或說明發現疑似憑證'
@@ -166,7 +167,8 @@ cires "$H1" 0 "$OKCI"
 land --check 1; ok "未登記 → PR WAIT #1 未核准" last '^PR WAIT #1 未核准（沒有登記'
 OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-approve.sh" 1 "ok" 2>&1); ok "pr-approve：moda 工作階段拒絕" last '^PR FAIL pr-approve.sh 只由 coordinator 執行'
 approve 1 "審查 OK"; ok "PR APPROVED #1 <head>" last "^PR APPROVED #1 $H1$"
-ok "登記檔：第一行 head、第二行摘要" bash -c "[ \"\$(sed -n 1p '$HOME/.local/state/oh-my-moda/pr-approved/1')\" = '$H1' ] && [ \"\$(sed -n 2p '$HOME/.local/state/oh-my-moda/pr-approved/1')\" = '審查 OK' ]"
+ok "登記檔（寫死的登記目錄）：第一行 head、第二行摘要" bash -c "[ \"\$(sed -n 1p '$AP/1')\" = '$H1' ] && [ \"\$(sed -n 2p '$AP/1')\" = '審查 OK' ]"
+ok "登記不寫到 \$HOME 底下" [ ! -e "$HOME/.local/state/oh-my-moda/pr-approved/1" ]
 land --check 1; ok "登記後 → PR READY #1 <head>" last "^PR READY #1 $H1$"
 mkpr pr/fix-a scripts/foo.sh v3; open_ pr/fix-a "fix a v3" "$BODY"; H2=$(g rev-parse pr/fix-a)
 land --check 1; ok "新 head 沒有 CI 結果 → WAIT CI PENDING" last '^PR WAIT #1 CI PENDING'
@@ -258,9 +260,9 @@ rm -f "$R/docs/a b.md"; land --check 6; ok "清掉後 → READY" last "^PR READY
 echo "== 11 本機 main 與 PR 衝突 → 合併前擋下（不呼叫 gh pr merge）"
 mkpr pr/conf scripts/conf.sh pr-side; open_ pr/conf "conf" "$BODY"; HK=$(g rev-parse pr/conf); approve 7 "ok" >/dev/null
 echo main-side > "$R/scripts/conf.sh"; g commit -qm "main 改 conf" -- scripts/conf.sh; cires "$HK" 0 "$OKCI"
-land 7; ok "PR FAIL #7 本機 main 與 PR head 合併有衝突" last '^PR FAIL #7 本機 main（＝GitHub main .*）與 PR head 合併有衝突'
+land 7; ok "PR FAIL #7 本機 main 與 PR head 合併有衝突" last '^PR FAIL #7 本機 main（[0-9a-f]+）與 PR head 合併有衝突'
 ok "沒有呼叫 gh pr merge 7" [ "$(merges 7)" = 0 ]
-ok "合併前已把本機 main 推上 GitHub" [ "$(omain)" = "$(g rev-parse main)" ]
+ok "判定（merge-tree 衝突）先於推送：沒有推本機 main（C5）" [ "$(omain)" != "$(g rev-parse main)" ]
 prset 7 '.state="CLOSED"'
 
 echo "== 12 合併：本機 main 領先 origin（規則 11 自動提交）＋他人暫存檔"
@@ -420,6 +422,95 @@ ok "S28 commit-tree 共 2 次（第一個同步 commit 作廢、重算一次）"
 L28=$(g rev-parse main); land 22
 ok "S28 重跑冪等：PR MERGED #22（已合入）、本機 main 不變、沒有再 commit-tree" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #22 $2（已合入）" ]] && [ "$(git -C "$3" rev-parse main)" = "$4" ] && [ "$(wc -l < "$5")" = 2 ]' _ "$OUT" "$M22" "$R" "$L28" "$L/ct.log"
 rm -f "$L/ct-on"
+
+echo "== 21 2026-12-09 審查修正：核准登記寫死（S1b）、pr-approve pane 限制（S1d）、路徑分類（S3／C2）、改名（C1）、判定先於推送（C5）、CLOSED 殘留標記（C6）、push-remote 讓 pr-land（C7）、訊息淨化（S5）"
+prn() { tail -1 <<<"$OUT" | grep -oP '^PR OPEN #\K[0-9]+'; }
+mkpr pr/forge docs/forge.md f; open_ pr/forge "forge" "$BODY"; NFG=$(prn); HF=$(g rev-parse pr/forge); cires "$HF" 0 "$OKCI"
+EH=$T/evilhome; mkdir -p "$EH/.local/state/oh-my-moda/pr-approved"; printf '%s\nuser-approved 偽造\n' "$HF" > "$EH/.local/state/oh-my-moda/pr-approved/$NFG"
+OUT=$(HOME=$EH bash "$R/scripts/pr-land.sh" --check "$NFG" 2>&1)
+ok "S1b HOME=<自備目錄含偽造登記> → 仍 WAIT 未核准（登記目錄寫死，不從 \$HOME 推）" last "^PR WAIT #$NFG 未核准（沒有登記"
+OUT=$(HERDR_PANE_ID=wD:pT bash "$R/scripts/pr-approve.sh" "$NFG" "x" 2>&1)
+ok "S1d 在非 coordinator 的 herdr pane（wD:pT）執行 pr-approve → FAIL" last '^PR FAIL pr-approve.sh 只由 coordinator 執行（herdr pane wD:pT 不是 coordinator wD:p12）'
+ok "S1d 拒絕時沒有寫登記" [ ! -e "$AP/$NFG" ]
+OUT=$(HERDR_PANE_ID=wD:p12 bash "$R/scripts/pr-approve.sh" "$NFG" "ok" 2>&1)
+ok "S1d coordinator pane（wD:p12）→ 放行" last "^PR APPROVED #$NFG $HF$"
+prset "$NFG" '.state="CLOSED"'
+
+PC=$(cd "$R" && bash -c '. scripts/lib-roles.sh; printf "%s\0" "$@" | pr_path_class' _ \
+  scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows/ci.yml scripts/lib-roles.sh scripts/lib-batch.sh scripts/push-remote.sh \
+  scripts/pr-land.sh scripts/pr-open.sh scripts/pr-approve.sh scripts/pump.sh .claude/settings.json .claude/settings.local.json \
+  scripts/foo.sh docs/x.md tasks/a.md .claude/skills/s/SKILL.md AGENTS.md \
+  oh-my-moda/crates/x/src/main.rs oh-my-moda/oh-my-moda/crates/y/src/lib.rs oh-my-moda-skills/crates/z/m.txt crates/q/a.txt \
+  Cargo.toml Cargo.lock oh-my-moda/Cargo.toml oh-my-moda-skills/Cargo.lock tools/build.rs scripts/a.rs oh-my-moda/docs/r.md 2>&1)
+OUT=$PC
+for p in scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows/ci.yml scripts/lib-roles.sh scripts/lib-batch.sh scripts/push-remote.sh \
+         scripts/pr-land.sh scripts/pr-open.sh scripts/pr-approve.sh scripts/pump.sh .claude/settings.json .claude/settings.local.json oh-my-moda/docs/r.md; do
+  ok "S3 pr_path_class：$p → USER（需使用者核准）" grep -qxF "USER	$p" <<<"$PC"; done
+for p in scripts/foo.sh docs/x.md tasks/a.md .claude/skills/s/SKILL.md AGENTS.md; do
+  ok "S3 pr_path_class：$p → 白名單（沒有輸出）" bash -c '! grep -qF "	$1" <<<"$2"' _ "$p" "$PC"; done
+for p in oh-my-moda/crates/x/src/main.rs oh-my-moda/oh-my-moda/crates/y/src/lib.rs oh-my-moda-skills/crates/z/m.txt crates/q/a.txt \
+         Cargo.toml Cargo.lock oh-my-moda/Cargo.toml oh-my-moda-skills/Cargo.lock tools/build.rs scripts/a.rs; do
+  ok "C2 pr_path_class：$p → CODE" grep -qxF "CODE	$p" <<<"$PC"; done
+mkpr pr/nested oh-my-moda/oh-my-moda/crates/q/src/lib.rs 'fn x(){}'
+open_ pr/nested "nested" "$BODY"; ok "C2 巢狀 oh-my-moda/oh-my-moda/crates → pr-open 拒絕（程式碼）" last '^PR FAIL pr/nested 動到程式碼（oh-my-moda/oh-my-moda/crates/q/src/lib.rs）'
+
+w=$T/wt-pr_ren; g worktree add -q -b pr/ren "$w" main; git -C "$w" mv oh-my-moda/crates/x/src/main.rs docs/moved.txt; git -C "$w" commit -qm "ren"
+ok "C1 前提：git 預設把這次改動視為 rename（只列新路徑）" bash -c '[ "$(git -C "$1" diff --name-only main pr/ren)" = docs/moved.txt ]' _ "$R"
+open_ pr/ren "ren" "$BODY"; ok "C1 把程式碼改名移出 crates → pr-open 仍判程式碼（--no-renames 列出舊路徑）" last '^PR FAIL pr/ren 動到程式碼（oh-my-moda/crates/x/src/main.rs）'
+g push -q origin pr/ren 2>/dev/null
+fakepr 40 '{state:"OPEN",baseRefName:"main",headRefName:"pr/ren",headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
+land --check 40; ok "C1 pr-land --check 改名移出 crates → FAIL 程式碼" last '^PR FAIL #40 PR 動到程式碼（oh-my-moda/crates/x/src/main.rs）'
+approve 40 "x"; ok "C1 pr-approve 改名移出 crates → FAIL 程式碼" last '^PR FAIL PR #40 動到程式碼（oh-my-moda/crates/x/src/main.rs）'
+prset 40 '.state="CLOSED"'; og update-ref -d refs/heads/pr/ren
+w=$T/wt-pr_ren2; g worktree add -q -b pr/ren2 "$w" main; git -C "$w" mv scripts/release.sh docs/release.txt; git -C "$w" commit -qm "ren2"
+open_ pr/ren2 "ren2" "$BODY"; NR2=$(prn)
+ok "C1 把 scripts/release.sh 改名移到 docs/ → REQUIRES-USER 列出舊路徑" has "REQUIRES-USER scripts/release.sh"
+[ -n "$NR2" ] && prset "$NR2" '.state="CLOSED"'
+
+lcommit handoff/C5.md c5; mkpr pr/c5 docs/c5.md c5; open_ pr/c5 "c5" "$BODY"; NC5=$(prn); HC5=$(g rev-parse pr/c5); cires "$HC5" 0 "$OKCI"
+lcommit handoff/C5b.md c5b; OM=$(omain)
+land "$NC5"; ok "C5 一般模式未核准 → WAIT" last "^PR WAIT #$NC5 未核准（沒有登記"
+ok "C5 判定未過：沒有推本機 main（GitHub main 不變）" bash -c '[ "$1" = "$2" ] && [ "$1" != "$3" ]' _ "$(omain)" "$OM" "$(g rev-parse main)"
+approve "$NC5" "ok" >/dev/null; land "$NC5"; ok "C5 核准後 → MERGED、交接單 commit 一併推上" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #$2\  ]] && git -C "$3" merge-base --is-ancestor "$4" "$(git --git-dir="$5" rev-parse main)"' _ "$OUT" "$NC5" "$R" "$(g rev-parse main^1)" "$O"
+
+mkpr pr/c6 docs/c6.md c6; open_ pr/c6 "c6" "$BODY"; NC6=$(prn); HC6=$(g rev-parse pr/c6)
+mkdir -p "$R/docs/coordination/.pr-land-sync"; printf '\n0\n合併中\nhead %s\n' "$HC6" > "$R/docs/coordination/.pr-land-sync/$NC6"; prset "$NC6" '.state="CLOSED"'
+: > "$L/herdr.log"; land "$NC6"
+ok "C6 PR CLOSED → FAIL 已關閉（未合併）" last "^PR FAIL #$NC6 PR 已關閉（未合併）$"
+ok "C6 殘留同步標記已刪除" [ ! -e "$R/docs/coordination/.pr-land-sync/$NC6" ]
+ok "C6 通知 coordinator 一次（已關閉、刪除標記）" bash -c '[ "$(grep -c "PR #$1 已關閉（未合併），已刪除殘留的同步標記" "$2")" = 1 ]' _ "$NC6" "$L/herdr.log"
+printf '\n0\n合併中\nhead %s\n' "$HC6" > "$R/docs/coordination/.pr-land-sync/$NC6"; land "$NC6"
+ok "C6 再次殘留再刪：不重複通知" bash -c '[ ! -e "$3" ] && [ "$(grep -c "PR #$1 已關閉" "$2")" = 1 ]' _ "$NC6" "$L/herdr.log" "$R/docs/coordination/.pr-land-sync/$NC6"
+mkpr pr/c6s docs/c6s.md c6s; open_ pr/c6s "c6s" "$BODY"; NC6S=$(prn)
+printf '\n0\n合併中\nhead %s\n' "$(g rev-parse pr/c6s)" > "$R/docs/coordination/.pr-land-sync/$NC6S"; prset "$NC6S" '.state="CLOSED"'
+land --scan; ok "C6 --scan：CLOSED 的殘留標記 → PR CLOSED 行、不列 SYNC" bash -c 'grep -q "^PR CLOSED #$1 " <<<"$2" && ! grep -q "^PR SYNC #$1$" <<<"$2"' _ "$NC6S" "$OUT"
+ok "C6 --scan：標記已刪、通知一次" bash -c '[ ! -e "$3" ] && [ "$(grep -c "PR #$1 已關閉" "$2")" = 1 ]' _ "$NC6S" "$L/herdr.log" "$R/docs/coordination/.pr-land-sync/$NC6S"
+land --scan; ok "C6 --scan 再跑：不再列、不再通知" bash -c '! grep -q "#$1 " <<<"$2" && [ "$(grep -c "PR #$1 已關閉" "$3")" = 1 ]' _ "$NC6S" "$OUT" "$L/herdr.log"
+
+lcommit handoff/C7.md c7; OM=$(omain); : > "$L/herdr.log"
+( exec 7>"$R/docs/coordination/.pr-land.lock"; flock 7; exec sleep 60 ) >/dev/null 2>&1 < /dev/null & LKP=$!   # 其他程序持有 pr-land 鎖（sleep 以 exec 接手 fd 7，kill $! 即釋放）
+for _ in $(seq 50); do flock -n "$R/docs/coordination/.pr-land.lock" true 2>/dev/null || break; sleep 0.1; done
+OUT=$(bash "$R/scripts/push-remote.sh" 2>&1); RC=$?
+ok "C7 .pr-land.lock 被持有 → PUSH SKIP（等 pr-land 同步）exit 0" bash -c '[ "$2" = 0 ] && [[ $(tail -1 <<<"$1") == "PUSH SKIP pr-land.sh 執行中"*"等 pr-land 同步"* ]]' _ "$OUT" "$RC"
+ok "C7 鎖被持有：沒有推、沒有通知 triage" bash -c '[ "$1" = "$2" ] && ! grep -q "agent prompt" "$3"' _ "$(omain)" "$OM" "$L/herdr.log"
+mkpr pr/c7o docs/c7o.md c7o; open_ pr/c7o "c7o" "$BODY"; NC7O=$(prn)
+ok "C7 pr-open 遇 PUSH SKIP 照常開 PR" last "^PR OPEN #$NC7O "
+kill "$LKP" 2>/dev/null; wait "$LKP" 2>/dev/null
+prset "$NC7O" '.state="CLOSED"'
+mkpr pr/c7 docs/c7.md c7; open_ pr/c7 "c7" "$BODY"; NC7=$(prn); gh pr merge "$NC7" --merge >/dev/null 2>&1
+lcommit handoff/C7b.md c7b; g fetch -q origin; OM=$(omain); : > "$L/herdr.log"
+OUT=$(bash "$R/scripts/push-remote.sh" 2>&1); RC=$?
+ok "C7 origin/main 不是本機 main 祖先 → PUSH SKIP（等 pr-land 同步）exit 0" bash -c '[ "$2" = 0 ] && [[ $(tail -1 <<<"$1") == "PUSH SKIP origin/main "*"等 pr-land 同步"* ]]' _ "$OUT" "$RC"
+ok "C7 分岔：沒有推、沒有通知 triage" bash -c '[ "$1" = "$2" ] && ! grep -q "agent prompt" "$3"' _ "$(omain)" "$OM" "$L/herdr.log"
+land "$NC7"; ok "C7 pr-land（持鎖、經 fd 9 呼叫 push-remote）不受鎖限制：同步並 MERGED（已合入）" last "^PR MERGED #$NC7 .*（已合入）$"
+
+STX=$(cd "$R" && bash -c '. scripts/lib-roles.sh; safe_text "$1" 50' _ "$(printf 'a\033[31mb\nc\td')$(printf '中%.0s' $(seq 100))")
+OUT=$STX
+ok "S5 safe_text 去控制字元（ESC、換行、tab）" bash -c '! LC_ALL=C grep -qP "[\x00-\x1f\x7f]" <<<"$1"' _ "$STX"
+ok "S5 safe_text 依 UTF-8 字元截 50 字、結果是合法 UTF-8" bash -c '[ "$(LC_ALL=C.UTF-8 bash -c "printf %s \${#1}" _ "$1")" = 50 ] && iconv -f UTF-8 -t UTF-8 <<<"$1" >/dev/null' _ "$STX"
+ok "S5 safe_text 內容正確" [ "$STX" = "a[31mbcd$(printf '中%.0s' $(seq 42))" ]
+FM=$(cd "$R" && bash -c '. scripts/lib-roles.sh; COORD=$1; SYNC=$1; ROOT=$1; eval "$(sed -n "/^fail_msg()/p" scripts/pr-land.sh)"; fail_msg 9 0123456789abcdef "$2"' _ "$T" "$(printf 'x\033]0;evil\007y')$(printf '長%.0s' $(seq 600))")
+ok "S5 fail_msg 原因去控制字元並截 400 字" bash -c '! LC_ALL=C grep -qP "[\x00-\x1f\x7f]" <<<"$1" && [ "$(grep -o 長 <<<"$1" | wc -l)" -le 400 ] && iconv -f UTF-8 -t UTF-8 <<<"$1" >/dev/null' _ "$FM"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]

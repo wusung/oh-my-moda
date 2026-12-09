@@ -224,7 +224,7 @@ line_state() {
     g merge-base --is-ancestor "$BASE" "$cur" || { BPERR+="$br 不是從目前基底 $BASETAG（${BASE:0:7}）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；"; continue; }
     [ "$cur" = "$head" ] || { BPERR+="$br head ${cur:0:7} 與登記的 ${head:0:7} 不符（登記後又有改動，請重新 --seal）；"; continue; }
     mb=$(g merge-base "$head" main); [ "$mb" = "$CUT" ] || { BPERR+="$br 與 main 的 merge-base ${mb:0:7} ≠ 切點 ${CUT:0:7}（backport 分支不得合併 main）；"; continue; }
-    if [[ $flags != *allow-sensitive* ]] && bad=$(g diff --name-only "$BASE" "$head" | grep -E "$SENSITIVE_RE"); then
+    if [[ $flags != *allow-sensitive* ]] && bad=$(g diff --no-renames --name-only "$BASE" "$head" | grep -E "$SENSITIVE_RE"); then   # --no-renames：改名的舊路徑也比對
       BPERR+="$br 改到受保護路徑（$(paste -sd' ' <<<"$bad")；登記時須 --allow-sensitive）；"; continue; fi
     cov=$(for x in "${PICKS[@]}"; do read -r k c lab _ <<<"$x"; [ "$k" = merge ] || continue
             if [[ $bkey =~ ^[0-9a-f]{7,40}$ ]]; then [[ $c == "$bkey"* ]] || continue; else [ "$lab" = "$bkey" ] || continue; fi
@@ -460,15 +460,17 @@ hold_stop() { [ -f "$RFLAGS/hold" ] || return 1
   echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立，v$rc 停在$1）"; }
 # ci_tag_sync：CI 的 release-bin 以 GitHub 上的 v<ver>-rc.* tag 推算 rc 序號（scripts/next-rc.sh）。推 $B 前確認本線最新 rc tag 已在 origin，
 #   缺就以 push-remote.sh（一般模式：推 main 與 v* tag）補推；仍缺 → DEPLOYNOCI＝原因（部署傳 DEPLOY_CI=0，不用 CI 執行檔），寫 log（審查 B4）
-ci_tag_sync() { local lt rh po
+ci_tag_sync() { local lt rh po prc why
   lt=$(last_rc "$ver"); [ -n "$lt" ] || return 0
   rh=$(timeout 60 git -C "$ROOT" ls-remote --tags origin "refs/tags/$lt" 2>/dev/null 9>&-)
   [ -n "$rh" ] && return 0
   say "GitHub 缺 tag $lt（CI 推算 rc 序號要用）：push-remote.sh 補推"
-  po=$(timeout 300 bash "$ROOT/scripts/push-remote.sh" 9>&- </dev/null 2>&1); printf '%s\n' "$po" >>"$OUT"
+  po=$(timeout 300 bash "$ROOT/scripts/push-remote.sh" 9>&- </dev/null 2>&1); prc=$?; printf '%s\n' "$po" >>"$OUT"
   rh=$(timeout 60 git -C "$ROOT" ls-remote --tags origin "refs/tags/$lt" 2>/dev/null 9>&-)
   [ -n "$rh" ] && return 0
-  DEPLOYNOCI="GitHub tag 落後（$lt 補推失敗：$(tail -1 <<<"$po" | san)），本次不用 CI 執行檔"; say "$DEPLOYNOCI"; }
+  # 依 push-remote 的 exit 判斷（0＝OK／SKIP，例：pr-land.sh 同步中 → PUSH SKIP …（等 pr-land 同步）；1／4＝FAIL），不比對字串內容
+  if [ "$prc" = 0 ]; then why="$lt 補推略過"; else why="$lt 補推失敗（exit $prc）"; fi
+  DEPLOYNOCI="GitHub tag 落後（$why：$(tail -1 <<<"$po" | san)），本次不用 CI 執行檔"; say "$DEPLOYNOCI"; }
 # ci_build_test → 0 CI PASS（BT）｜1 退回本機（CIWHY）｜2 CI FAIL，交本機複核（CIFAIL）｜3 hold 途中設立（已印 SKIP）；gitleaks 擋下推送 → fail()
 ci_build_test() {
   local wf po prc pl lim left n=0 rest keys bk=${B%%/*}   # 不可叫 kind：fail() 讀 release_line 的 $kind
@@ -521,10 +523,16 @@ local_build_test() { local why sum
   else why="CI 退路：$CIWHY"; CINOTE="未用 CI，本機退路：$CIWHY"; fi
   say "本機 cargo build／test --workspace（$B @ $R；$why）"
   export CARGO_TARGET_DIR=$ROOT/target-release   # 子程序一律 9>&-：殘留的 rustc／測試執行檔不得持有出版鎖（coordinator e2e 審查 14）
-  ( cd "$WT/$RS" && timeout 1800 cargo build --workspace ) </dev/null >>"$OUT" 2>&1 9>&- || fail "cargo build 失敗"
-  ( cd "$WT/$RS" && timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$OUT" 2>&1 9>&- \
-    || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$OUT" | sort -u | head -8 | tr '\n' ' ')）"
-  sum=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$OUT" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
+  # 本機 cargo 輸出寫獨立 log（$OUT 另含推送／CI 引用等輸出，「test result:」「FAILED」只掃本次 cargo 的輸出；2026-12-09 審查 C8），跑完附到 $OUT
+  local clog=${OUT%.log}.cargo.log crc
+  : > "$clog"
+  ( cd "$WT/$RS" && timeout 1800 cargo build --workspace ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
+  cat "$clog" >>"$OUT"; [ "$crc" = 0 ] || fail "cargo build 失敗"
+  : > "$clog"
+  ( cd "$WT/$RS" && timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
+  cat "$clog" >>"$OUT"
+  [ "$crc" = 0 ] || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$clog" | sort -u | head -8 | tr '\n' ' ')）"
+  sum=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$clog" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
   if [ -n "$CIFAIL" ]; then
     BT="- build／test：CI FAIL（GitHub Actions run $CIRUN，$CIURL，$CIFAIL）→ 本機 PASS（$sum），CI 結果視為環境差異"
     log release "CI 環境差異：v$rc $B @ $R CI run $CIRUN FAIL（$CIFAIL）→ 本機 cargo build／test PASS（$sum）"
