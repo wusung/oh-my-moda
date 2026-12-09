@@ -525,11 +525,12 @@ local_build_test() { local why sum
   export CARGO_TARGET_DIR=$ROOT/target-release   # 子程序一律 9>&-：殘留的 rustc／測試執行檔不得持有出版鎖（coordinator e2e 審查 14）
   # 本機 cargo 輸出寫獨立 log（$OUT 另含推送／CI 引用等輸出，「test result:」「FAILED」只掃本次 cargo 的輸出；2026-12-09 審查 C8），跑完附到 $OUT
   local clog=${OUT%.log}.cargo.log crc
+  # CARGO_LIMIT_CLASS=release：cargo-limit.sh 先用出版專用名額 release.lock，agent 佔滿一般 2 個名額時出版不必排隊（2026-12-09）
   : > "$clog"
-  ( cd "$WT/$RS" && timeout 1800 cargo build --workspace ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
+  ( cd "$WT/$RS" && CARGO_LIMIT_CLASS=release timeout 1800 cargo build --workspace ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
   cat "$clog" >>"$OUT"; [ "$crc" = 0 ] || fail "cargo build 失敗"
   : > "$clog"
-  ( cd "$WT/$RS" && timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
+  ( cd "$WT/$RS" && CARGO_LIMIT_CLASS=release timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
   cat "$clog" >>"$OUT"
   [ "$crc" = 0 ] || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$clog" | sort -u | head -8 | tr '\n' ' ')）"
   sum=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$clog" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')

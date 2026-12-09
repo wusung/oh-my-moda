@@ -242,7 +242,7 @@ if [ -n "$CIDIR" ]; then
   tmpb=""
 else
   echo "== cargo install"
-  OMMD_VERSION=$semver CARGO_TARGET_DIR=$ROOT/target-deploy \
+  OMMD_VERSION=$semver CARGO_LIMIT_CLASS=release CARGO_TARGET_DIR=$ROOT/target-deploy \
     cargo install --locked --force ${LROOT:+--root "$LROOT"} --path "$crate" 2>&1 | tail -5
   [ "${PIPESTATUS[0]}" = 0 ] || fail "cargo install 失敗（$keep）"
 fi
