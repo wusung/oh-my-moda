@@ -19,6 +19,7 @@ eb3c1fe4 SA-204-swe-1150: No changes needed; merge conflicts already resolved in
 **Changed files and reasons:**
 - crates/oh-my-moda-agent/src/loop_.rs: Resolved merge conflict by removing conflict markers and adjusting code to match HEAD version (without OMMD_DEBUG) and fixed unused variable warnings.
 - crates/oh-my-moda-cli/src/main.rs: Resolved merge conflict by removing conflict markers and adjusting the get_effective_tools_tools and async_main function to match the --tools functionality implementation.
+**大量刪除：** 因解決 merge 衝突並實作 --tools 功能，移除衝突標記與未使用的程式碼，導致 crates/ 淨刪除 959 行（新增 305 行）。
 **Acceptance conditions:**
 - Code passes `cargo check --workspace` ✓
 - Handoff file for platform created (`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1150-merge-platform.md`) ✓
