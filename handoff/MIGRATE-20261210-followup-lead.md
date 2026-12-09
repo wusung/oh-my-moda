@@ -14,10 +14,11 @@
 **裁決：**
 1. SA-016：worktree 中的 .claude/skills/oh-my-moda-workflow/reference/lifecycle.md 變更不屬於本任務，請 swe 還原該檔案（git restore ...），然後使用 `task_pr.py open SA-016` 開 PR。
 2. SA-210：保留 SA-210-swe-1167（非 Redo 分支），棄用 SA-210-swe-20261212（Redo）。對於 SA-210-swe-1167，請 swe 將該分支 rebase 於 main，解決衝突後使用 `task_pr.py open SA-210` 開 PR；對於 SA-210-swe-20261212，請 swe 刪除該分支並移除相關 handoff 檔案（若有）至 handoff/archive/。
-3. SA-200：棄用 SA-200-swe-1121（淨刪除 2541 行，無正當理由），保留 SA-200-swe-20261213（Redo）為後續處理。SA-200-swe-1121 分支請 swe 刪除並移除相關 handoff 檔案至 handoff/archive/；SA-200-swe-20261213 依照既有合併單處理。
+3. SA-200：棄用 SA-200-swe-1121（淨刪除 2541 行，無正當理由），保留 SA-200-swe-20261213（Redo）為後續處理。SA-200-swe-1121 分支請 swe 刪除並移除相關 handoff 檔案至 handoff/archive/；SA-200-swe-20261213 依照既有合併單處理。（補充：PR #33 已開）
 4. SEMVER-coordinator：保留該工作，請負責人將分支命名為 SEMVER-coordinator-swe-<label>（<label> 為簡短描述，例如 SEMVER-coordinator-swe-1），然後使用 `task_pr.py open SEMVER-coordinator` 開 PR。若無人認領，則作廢。
+5. SA-204：根據補充裁決，保留 SA-204-swe-1158（小改動、無大量刪除），棄用 SA-204-swe-1150。請將 SA-204-swe-1150 的合併單移至 handoff/archive/。SA-204-swe-1158 可開 PR（PR #31 已修正 migrate 分支判定）。
 
-**派工完成：** 2026-12-10 06:05
+**派工完成：** 2026-12-10 06:20
 SA-016-swe-1404.md
 SA-062-swe-1407.md
-SA-204-swe-1150-swe-1409.md
+(SA-204-swe-1150-swe-1409.md 已取消，改為處理 SA-204-swe-1158)
