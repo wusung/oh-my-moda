@@ -49,7 +49,7 @@ out=$("$BIN" session logs "$ID1" 2>&1)
 if [ $? -eq 0 ]; then
     # logs should succeed and session still running
     agents_out=$("$BIN" session agents 2>&1)
-    if [[ "$agents_out" == *"$ID1"* && "$agents_out"* == *"running"* ]]; then
+    if [[ "$agents_out" == *"$ID1"* && "$agents_out" == *"running"* ]]; then
         ok 2 "logs succeeded and session still running"
     else
         ng 2 "logs succeeded but session not running"
@@ -64,7 +64,7 @@ fi
 "$BIN" session stop "$ID1" 2>&1
 if [ $? -eq 0 ]; then
     agents_out=$("$BIN" session agents 2>&1)
-    if [[ "$agents_out" == *"$ID1"* && "$agents_out"* == *"stopped"* ]]; then
+    if [[ "$agents_out" == *"$ID1"* && "$agents_out" == *"stopped"* ]]; then
         ok 3a "stop succeeded and agents shows stopped"
         # attach test
         "$BIN" session attach "$ID1" 2>&1

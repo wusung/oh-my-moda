@@ -18,3 +18,7 @@
 4. 補 e2e：PR head 必須等於批次驗證過的 commit（或以它為祖先），而且 PR head 的 CI build-test 必須是 success，才能合併；不符就 PR FAIL。
 
 ## Reply
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
+**Decision:** 已查明 PR #14 合入過期批次 head 的根因：流程中未將 PR head 與批次驗證分支綁定，導致壞掉的分支被合入 main。經核實，coordinator 已修復 main（分支 fix/main-compile-20261209），判定為流程缺陷，**需 lead 派工修改批次推送與 PR 合併腳本**，確保 PR head 必須為批次驗證過的分支且 CI build-test 為 success 才允許合併。**派給誰:** lead **交接單路徑:** N/A (lead 將自行派工修改腳本) **預計驗證方式:** 
+- 檢查 batch-done.sh／pr-merge.sh 是否已更新以綁定 PR head 與批次驗證分支
+- 確認未來 PR 合併後 main 能正常編譯
