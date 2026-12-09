@@ -636,9 +636,13 @@ class Migrate(Repo):
         self.branch("SA-50-swe-5", {"oh-my-moda/crates/x/src/i.rs": "\n"})
         self.ticket("SA-50", f"**PR:** #9 u\n**分支：** SA-50-swe-5\n{task_pr.BODY_MARK}\nbody\n", age=300)
         self.ticket("SA-50-swe-5", "**分支：** SA-50-swe-5\n")   # B10：比 PR 紀錄新的舊合併單，同分支 → 重複（不得覆寫已開的 PR）
+        self.branch("SA-51-swe-1", {"oh-my-moda/crates/x/src/j.rs": "\n"})   # 第一個 <ID>-* worktree，已合入
+        self.git("merge", "-q", "--no-ff", "-m", "Merge SA-51-swe-1", "SA-51-swe-1")
+        self.branch("SA-51-swe-9", {"oh-my-moda/crates/x/src/k.rs": "\n"})
+        self.ticket("SA-51", "Branch: SA-51-swe-9\nWorktree: /nonexistent/SA-51-swe-9\n")   # 純文字欄（swe-redo）：以單上分支為準，不取第一個 worktree
 
     WANT = {"SA-40": "有效", "SA-41": "已合入", "SA-42": "不存在", "SA-43": "試跑", "SA-44": "待修", "FIX-CI-MAIN-001": "有效", "SA-45": "已有PR",
-            "SA-40-swe-1": "重複", "SA-46": "無法轉換", "SA-47": "已完成", "SA-48": "待裁決", "SA-49": "待裁決", "SA-50": "已有PR", "SA-50-swe-5": "重複"}
+            "SA-40-swe-1": "重複", "SA-46": "無法轉換", "SA-47": "已完成", "SA-48": "待裁決", "SA-49": "待裁決", "SA-50": "已有PR", "SA-50-swe-5": "重複", "SA-51": "有效"}
 
     def test_classify_and_dry_run_read_only(self):
         self.setup_all()
@@ -648,7 +652,7 @@ class Migrate(Repo):
         self.assertEqual(rc, 0)
         got = {x.split()[2]: x.split()[1] for x in lines[:-1]}
         self.assertEqual(got, self.WANT)
-        self.assertEqual(lines[-1], "MIGRATE DRY-RUN 有效=2 待修=1 待裁決=2 已完成=1 不存在=1 已合入=1 無法轉換=1 試跑=1 已有PR=2 重複=2")
+        self.assertEqual(lines[-1], "MIGRATE DRY-RUN 有效=3 待修=1 待裁決=2 已完成=1 不存在=1 已合入=1 無法轉換=1 試跑=1 已有PR=2 重複=2")
         why = {x.split()[2]: x for x in lines[:-1]}
         self.assertIn("淨只有刪除（−50）", why["SA-48"])
         self.assertIn("淨刪除 190 行", why["SA-49"])
@@ -672,7 +676,7 @@ class Migrate(Repo):
         with mock.patch.object(task_pr, "open_pr", fake_open):
             rc, lines = self.run_mg("--apply")
         self.assertEqual(rc, 0, lines)
-        self.assertEqual(sorted((c[0], c[1]) for c in calls), [("FIX-CI-MAIN-001", "FIX-CI-MAIN-001-coord"), ("SA-40", "SA-40-swe-1")])
+        self.assertEqual(sorted((c[0], c[1]) for c in calls), [("FIX-CI-MAIN-001", "FIX-CI-MAIN-001-coord"), ("SA-40", "SA-40-swe-1"), ("SA-51", "SA-51-swe-9")])
         sa40 = next(c for c in calls if c[0] == "SA-40")
         self.assertEqual(sa40[2], "加入 a 功能")
         self.assertNotIn("OLDTEXT", sa40[3])
@@ -681,7 +685,7 @@ class Migrate(Repo):
         self.assertEqual(next(c for c in calls if c[0] == "FIX-CI-MAIN-001")[2], "FIX-CI-MAIN-001（積存合併單轉換）")
         lead = sorted(self.ctx.handoff.glob("MIGRATE-*-lead.md"))
         self.assertEqual(len(lead), 1)
-        self.assertTrue(lines[-1].startswith(f"MIGRATE APPLY opened=2 failed=0 lead={lead[0]} "), lines[-1])
+        self.assertTrue(lines[-1].startswith(f"MIGRATE APPLY opened=3 failed=0 lead={lead[0]} "), lines[-1])
         text = lead[0].read_text()
         for rid in ("SA-41", "SA-42", "SA-46", "SA-48", "SA-49"):
             self.assertIn(f"| {rid} |", text)
