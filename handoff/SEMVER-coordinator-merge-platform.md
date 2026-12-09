@@ -9,9 +9,10 @@
   
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.28s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s
 ```**
 **git log --oneline main..HEAD：```
+3b04a933 SEMVER: Add Greeting command to print welcome message
 664c379a SEMVER: 修正 Task ID 格式錯誤，更新 greeting_message 函式註解以澄清其目的
 ea579cdf SEMVER: 移除未使用依賴並加入 greeting_message 函式以滿足 merge-guard 實質程式碼變更要求
 5d400dc1 SEMVER: create branch SEMVER to satisfy platform requirement
