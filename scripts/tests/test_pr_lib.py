@@ -347,3 +347,26 @@ class ReviewStartSkip(unittest.TestCase):
                 RS.must(ctx, "rev-parse", "--verify", "nope^{commit}")
             with self.assertRaises(RS.Skip):
                 RS.build(ctx, "pr", "pr/x", "7", "0" * 40)
+
+
+class WorkerEnv(unittest.TestCase):
+    """推進器在 herdr pane 內啟動（真實部署：coordinator-watch.sh）：spawn 的 worker 去掉 pane 變數，才能以 review PASS 合併。"""
+    def test_spawned_child_env_has_no_pane_vars(self):
+        keys = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV")
+        saved = {k: os.environ.get(k) for k in keys}
+        for k in keys:
+            os.environ[k] = "wD:p12"
+        self.addCleanup(lambda: [os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v) for k, v in saved.items()])
+        with tempfile.TemporaryDirectory() as d:
+            out, log = pathlib.Path(d, "env.json"), pathlib.Path(d, "log")
+            pr_pump.spawn([sys.executable, "-I", "-c", f"import json,os;open({str(out)!r},'w').write(json.dumps(dict(os.environ)))"], log)
+            for _ in range(100):
+                if out.exists() and out.stat().st_size:
+                    break
+                time.sleep(0.05)
+            env = json.loads(out.read_text())
+        for k in keys:
+            self.assertNotIn(k, env)
+        self.assertEqual(env.get("OMMD_PUMP_WORKER"), "1")
+        self.assertEqual(L.review_merge_denied(env), "")
+        self.assertTrue(L.review_merge_denied({**env, "ANTHROPIC_BASE_URL": "http://127.0.0.1:4000"}), "moda 工作階段不因去掉 pane 變數而放行")

@@ -71,9 +71,24 @@ def batch_pending(ctx, state):
     return bool(m) and not L.review_verdict(ctx, m.group(1), m.group(2))
 
 
+PANE_VARS = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV")
+
+
+def worker_env(env=None):
+    """背景子程序的環境：去掉 herdr pane 變數並標記 OMMD_PUMP_WORKER=1。
+    推進器（pump.sh）常在 herdr pane 內啟動（coordinator-watch.sh），pane 變數會讓 pr_lib.review_merge_denied 拒絕
+    PRLAND_REVIEW；由推進器 spawn、去掉 pane 變數的 worker 是唯一能以 review PASS 合併的路徑（agent 直接執行
+    pr-merge.sh pr/*／帶 PRLAND_REVIEW 的 pr-land.sh 由 git-guard 擋；moda 工作階段的 base URL 不去掉，仍被拒絕）。
+    HERDR_SOCKET_PATH 保留：review-start.sh 仍可呼叫 herdr。"""
+    e = {k: v for k, v in (os.environ if env is None else env).items() if k not in PANE_VARS}
+    e["OMMD_PUMP_WORKER"] = "1"
+    return e
+
+
 def spawn(cmd, log):
     with open(log, "a") as f:
-        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
+                         env=worker_env())
 
 
 def scan(ctx, batch_state, now=None):
