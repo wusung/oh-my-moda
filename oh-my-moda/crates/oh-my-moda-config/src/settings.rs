@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use dirs::home_dir;
 use serde::Deserialize;
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -1423,23 +1424,42 @@ fn is_user_claude_settings(path: &Path) -> bool {
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
 fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
+    // Custom settings file (from OMMD_SETTINGS_FILE) always has highest priority
     if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
         out.push(("custom".to_string(), PathBuf::from(file)));
     }
-    for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
-        out.push(("project".to_string(), PathBuf::from(f)));
-    }
-    for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
-        out.push(("project".to_string(), PathBuf::from(f)));
-    }
-    if let Some(home) = home_dir() {
-        for f in ["settings.json", "settings.yaml", "settings.yml"] {
-            out.push(("user".to_string(), home.join(".ommd").join(f)));
+    // Parse setting sources filter
+    let allowed_sources = if let Some(sources) = crate::env::lookup_env("OMMD_SETTING_SOURCES") {
+        sources
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect::<HashSet<String>>()
+    } else {
+        // Default: all sources allowed
+        HashSet::from(["user".to_string(), "project".to_string(), "local".to_string()])
+    };
+    // Project sources
+    if allowed_sources.contains(&"project".to_string()) {
+        for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
+            out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in ["settings.json", "settings.yaml", "settings.yml"] {
-            out.push(("user".to_string(), home.join(".claude").join(f)));
+        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+            out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
+    // User sources
+    if allowed_sources.contains(&"user".to_string()) {
+        if let Some(home) = home_dir() {
+            for f in ["settings.json", "settings.yaml", "settings.yml"] {
+                out.push(("user".to_string(), home.join(".ommd").join(f)));
+            }
+            for f in ["settings.json", "settings.yaml", "settings.yml"] {
+                out.push(("user".to_string(), home.join(".claude").join(f)));
+            }
+        }
+    }
+    // Local source (if needed) - we ignore for now as not implemented
     out
 }
 
