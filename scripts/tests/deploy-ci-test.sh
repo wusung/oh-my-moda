@@ -24,7 +24,11 @@ grep -q "$REAL" "$R/scripts/deploy-ommd.sh" && { echo "ABORT 複製的腳本仍�
 printf '#!/usr/bin/env bash\nexit 0\n' > "$R/scripts/swe-ommd-reload.sh"
 # 假 cargo：共用 fake-bin/cargo；$FX/cargo_ver 存在時改印它（測本機路徑的 --version 比對）
 sed 's#"${OMMD_VERSION:-0.1.0}"#"$(cat "$FX/cargo_ver" 2>/dev/null || echo "${OMMD_VERSION:-0.1.0}")"#' "$SRC/scripts/tests/fake-bin/cargo" > "$FB/cargo"; chmod +x "$FB/cargo"
-grep -q 'cargo_ver' "$FB/cargo" || { echo "ABORT 假 cargo 改寫失敗"; exit 2; }
+# 本機路徑：假 cargo 裝的假 ommd 執行時把自己看到的環境寫到 $FX/inst-env.<第一個參數>（審查 e2e 資訊項：安裝後 --version／--help 不帶 TOKEN／KEY）
+sed -i 's|printf '"'"'#!/bin/sh\\n\[|printf '"'"'#!/bin/sh\\nenv > "'"$FX"'/inst-env.$1"\\n[|' "$FB/cargo"
+grep -q 'cargo_ver' "$FB/cargo" && grep -qF "$FX/inst-env." "$FB/cargo" || { echo "ABORT 假 cargo 改寫失敗"; exit 2; }
+# 假 env：env -i 呼叫時把參數記到 $FX/env-i.log（-i 之後的 NAME=VALUE＝子程序的全部環境），再交給真的 env
+printf '#!/bin/sh\n[ "$1" = -i ] && echo "$*" >> "%s/env-i.log"\nexec /usr/bin/env "$@"\n' "$FX" > "$FB/env"; chmod +x "$FB/env"
 C=$R/oh-my-moda/crates/oh-my-moda-cli; mkdir -p "$C/src"
 printf '[package]\nname = "oh-my-moda-cli"\nversion = "0.1.0"\n\n[[bin]]\nname = "ommd"\npath = "src/main.rs"\n' > "$C/Cargo.toml"
 printf 'fn main() { let _ = option_env!("OMMD_VERSION"); }\n' > "$C/src/main.rs"
@@ -194,6 +198,8 @@ ok "1b 主執行檔 inode 改變（rename，不是覆寫原檔）、內容＝art
 ok "1b bwrap（--version 預檢）收到的環境只有 PATH=/usr/bin:/bin，沒有任何 TOKEN／KEY"  bash -c '[ -s "$1" ] && ! grep -qiE "token|key" "$1" && [ "$(grep -v "^PWD=" "$1" | LC_ALL=C sort | paste -sd,)" = "PATH=/usr/bin:/bin" ]' _ "$FX/bwrap-env"
 ok "1b bwrap 隔離參數：--unshare-all --die-with-parent、只唯讀掛 /usr /lib /lib64 與 ommd、/tmp 為 tmpfs"  \
   bash -c '[[ $(cat "$1") =~ ^--unshare-all\ --die-with-parent\ --ro-bind\ /usr\ /usr\ --ro-bind\ /lib\ /lib\ --ro-bind\ /lib64\ /lib64\ --ro-bind\ [^\ ]+/ommd\ /ommd\ --tmpfs\ /tmp\ /ommd\ --version$ ]]' _ "$FX/bwrap-args"
+ok "1b 安裝後 --version／--help 以 env -i 執行，環境只有 PATH、HOME（沒有 TOKEN／KEY／SECRET；審查 e2e 資訊項）"  \
+  bash -c 'for a in --version --help; do l=$(grep -F " $2 $a" "$1" | tail -1); [ "$l" = "-i PATH=/usr/bin:/bin HOME=$3 $2 $a" ] || exit 1; done; ! grep -F " $2 " "$1" | grep -qiE "token|key|secret"' _ "$FX/env-i.log" "$P" "$HOME"
 kill "$RUNPID" 2>/dev/null; wait "$RUNPID" 2>/dev/null
 cp "$T/old-ommd" "$P"; cp "$T/old-stamp" "$ST/deployed.json"; SEMVER_SET=$VER dep ZT-1 >/dev/null; cp "$T/old-ommd" "$P.prev"; cp "$T/old-stamp" "$ST/deployed.json.prev"
 
@@ -206,8 +212,10 @@ good; : > "$FX/gh.log"; dep ZT-1
 ok "3 不帶 SEMVER_SET：本機（原因寫明）、gh.log 為空"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：本機 cargo install（未指定 SEMVER_SET" && [ ! -s "$2" ]' _ "$OUT" "$FX/gh.log"
 good; : > "$FX/gh.log"; DREF=main SEMVER_SET=$VER dep ZT-1
 ok "3b DEPLOY_REF=main：本機（原因寫明）、gh.log 為空"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：本機 cargo install（DEPLOY_REF=main" && [ ! -s "$2" ]' _ "$OUT" "$FX/gh.log"
-good; : > "$FX/gh.log"; DEPLOY_CI=0 SEMVER_SET=$VER dep ZT-1
+good; : > "$FX/gh.log"; GH_TOKEN=ghp_e2e_secret OPENAI_API_KEY=sk-e2e AWS_SECRET_ACCESS_KEY=s DEPLOY_CI=0 SEMVER_SET=$VER dep ZT-1
 ok "3c DEPLOY_CI=0：本機、gh.log 為空"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：本機 cargo install（DEPLOY_CI=0）" && [ ! -s "$2" ]' _ "$OUT" "$FX/gh.log"
+ok "3c 本機路徑：安裝後的 ommd 跑 --version／--help 時看到的環境沒有 TOKEN／KEY／SECRET，只有 PATH、HOME（審查 e2e 資訊項）"  \
+  bash -c 'for a in --version --help; do f="$1/inst-env.$a"; [ -s "$f" ] && ! grep -qiE "token|key|secret" "$f" && grep -qx "PATH=/usr/bin:/bin" "$f" && grep -qx "HOME=$2" "$f" || exit 1; done' _ "$FX" "$HOME"
 
 echo "== 4 來源／完整性驗證失敗 → 本機 cargo install 退路"
 good; { echo "$(printf '%064d' 0)  ommd"; grep ' BUILDINFO$' "$FX/art_$RID/SHA256SUMS"; } > "$FX/x"; mv "$FX/x" "$FX/art_$RID/SHA256SUMS"
@@ -232,6 +240,8 @@ good; setarts $RID "$(artj $RID)" "$(artj $RID)"; fallback "4j2 兩個 artifact"
 good; setarts $RID "$(artj $RID ommd-release false 1000 $RID "$OTHER")"; fallback "4j3 artifact workflow_run.head_sha 不符" "沒有恰好一個可用的 ommd-release artifact"
 good; setarts $RID "$(artj $RID ommd-release false 1000 9999)"; fallback "4j4 artifact workflow_run.id 不符" "沒有恰好一個可用的 ommd-release artifact"
 good; setarts $RID "$(artj $RID ommd-release false $(( 200 * 1024 * 1024 + 1 )))"; fallback "4j5 artifact 大小超過 200 MiB" "超過上限"
+good; setarts $RID "$(artj $RID ommd-release false 600000)"; truncate -s 300M "$FX/art_$RID/ommd"
+  fallback "4j6 zip 約 600 KB、解壓後 ommd 300 MiB（審查 e2e F30b）" "解壓後 ommd 大小 314572800 超過上限"
 good; echo x > "$FX/art_$RID/extra"; fallback "4k artifact 多一個檔" "artifact 內容不符"
 good; mkdir "$FX/art_$RID/sub"; fallback "4k2 artifact 有子目錄" "artifact 內容不符"
 good; ln -s ommd "$FX/art_$RID/link"; fallback "4k3 artifact 有 symlink" "artifact 內容不符"
@@ -324,6 +334,9 @@ for i in 1 2; do SEMVER_SET=$VER dep ZT-1; out_has DEPLOY-CI-NOTIFY && n1=y; don
 DEPLOY_CI=0 SEMVER_SET=$VER dep ZT-1; out_has DEPLOY-CI-NOTIFY && n1=y
 SEMVER_SET=$VER dep ZT-1
 ok "12 第 3 次（不含 DEPLOY_CI=0）才印 DEPLOY-CI-NOTIFY、寫交接單（含原因）"  bash -c '[ -z "$1" ] && grep -qxF "DEPLOY-CI-NOTIFY $2" <<<"$3" && grep -q "attestation 驗證失敗" "$2" && [ "$(cat "$4")" = 3 ]' _ "$n1" "$R/handoff/DEPLOY-CI-FALLBACK-lead.md" "$OUT" "$ST/deploy-ci-streak"
+hf=$R/handoff/DEPLOY-CI-FALLBACK-lead.md; h0=$(stat -c '%y %s' "$hf"; md5sum < "$hf"); sleep 1.1
+DEPLOY_CI=0 SEMVER_SET=$VER dep ZT-1
+ok "12d 計數停在 3 時再跑 DEPLOY_CI=0 → 不重發 DEPLOY-CI-NOTIFY、不重寫交接單（審查 e2e A7.2）"  bash -c '! grep -q DEPLOY-CI-NOTIFY <<<"$1" && [ "$(stat -c "%y %s" "$2"; md5sum < "$2")" = "$3" ] && [ "$(cat "$4")" = 3 ]' _ "$OUT" "$hf" "$h0" "$ST/deploy-ci-streak"
 good; SEMVER_SET=$VER dep ZT-1
 ok "12b CI 成功 → 歸零"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：CI run 9001" && [ "$(cat "$2")" = 0 ]' _ "$OUT" "$ST/deploy-ci-streak"
 ok "12c deploy-ci.log 有記每次來源"  bash -c 'grep -qF "本機 cargo install（" "$1" && grep -qF "CI run 9001" "$1"' _ "$ST/deploy-ci.log"
