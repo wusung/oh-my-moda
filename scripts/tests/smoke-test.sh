@@ -211,6 +211,40 @@ chk "S8 task_status ZT-904＝Redo"                         u '[ "$(task_status Z
 chk "S8 plan_review_file 指向假 repo handoff"             u '[ "$(plan_review_file 0.3.0)" = "$PWD/handoff/RELEASE-PLAN-v0.3.0-pm.md" ]'
 chk "S8 batch_open 無批次單 → 空"                         u '[ -z "$(batch_open)" ]'
 
+echo "== S9 推進器規則 5（lib-roles.sh sa_rule5）：cc-changelog.sh 三種結果分流（push 以假函式記錄，不送 herdr）"
+OUT=$(grep -n 'sa_rule5\|sa-continue' "$SRC/scripts/pump.sh")
+chk "S9 pump.sh 規則 5 呼叫 sa_rule5、不再無條件 push sa-continue"  bash -c 'grep -qx "sa_rule5 .*" "$1" && ! grep -q "sa-continue" "$1"' _ "$SRC/scripts/pump.sh"
+S9=$G/s9; mkdir -p "$S9"
+printf '# Changelog\n\n## 2.1.340\n\n- x\n\n## 2.1.339\n\n- y\n\n## 2.1.337\n\n- z\n' > "$S9/cl.md"
+printf '# 總表\n\n**已比對到 Claude Code：** v2.1.337\n' > "$S9/readme-old.md"
+printf '# 總表\n\n**已比對到 Claude Code：** v2.1.340\n' > "$S9/readme-new.md"
+# r5 <README> <URL>：fresh 快取（CC_CACHE_TTL=0、CC_FAIL_TTL=0）下跑 sa_rule5，假 push 印「PUSH key|冷卻|pane|訊息」
+r5() { u 'push() { printf "PUSH %s|%s|%s|%s\n" "$1" "$2" "$3" "$4"; }; export CC_SA_README='"$1"' CC_CHANGELOG_URL='"$2"' CC_CACHE_TTL=0 CC_FAIL_TTL=0; sa_rule5'; }
+h0=$(hlog_n)
+r5 "$S9/readme-old.md" "file://$S9/cl.md"
+chk "S9 NEW → key sa-changelog-2.1.340、冷卻 900、推 wD:p18"  out_has 'PUSH sa-changelog-2.1.340|900|wD:p18|SA 本輪工作'
+chk "S9 NEW 訊息含 cc-changelog.sh 絕對路徑、快取路徑、SA DONE／SA NO-GAP 交付行與 NS"  bash -c 'grep -qF "bash $1/scripts/cc-changelog.sh" <<<"$2" && grep -qF "$1/docs/coordination/cc-changelog.md" <<<"$2" && grep -qF "SA DONE REQ-" <<<"$2" && grep -qF "SA NO-GAP v" <<<"$2" && grep -qF "不要載入任何 skill" <<<"$2"' _ "$R" "$OUT"
+chk "S9 快取寫在假 repo 的 docs/coordination（gitignore 範圍），不在真 repo"  fexists "$R/docs/coordination/cc-changelog.md"
+r5 "$S9/readme-new.md" "file://$S9/cl.md"
+chk "S9 UPTODATE → key sa-research、冷卻 21600、訊息同 msg_for sa"  out_has 'PUSH sa-research|21600|wD:p18|SA 本輪工作'
+n0=$(grep -c 'cc-changelog 失敗' "$R/docs/coordination/patrol.log" 2>/dev/null)
+r5 "$S9/readme-new.md" "file://$S9/nope.md"
+chk "S9 FAIL → key sa-fallback、冷卻 21600、推原訊息退路（msg_for sa-fallback）"  out_has 'PUSH sa-fallback|21600|wD:p18|巡檢：你已 idle。不用等指派'
+n1=$(grep -c 'cc-changelog 失敗' "$R/docs/coordination/patrol.log" 2>/dev/null)
+r5 "$S9/readme-new.md" "file://$S9/nope.md"
+n2=$(grep -c 'cc-changelog 失敗' "$R/docs/coordination/patrol.log" 2>/dev/null)
+OUT=$(tail -3 "$R/docs/coordination/patrol.log")
+chk "S9 FAIL 記 patrol.log [pump] 一次；同一失敗結果再跑不重複記"  bash -c '[ $(( $2 - $1 )) = 1 ] && [ "$3" = "$2" ]' _ "${n0:-0}" "$n1" "$n2"
+r5 "/nonexistent/README.md" "file://$S9/cl.md"
+chk "S9 標記缺失（README 不存在）也走 FAIL 退路"           out_has 'PUSH sa-fallback|21600|wD:p18|'
+mkfifo "$S9/hang"; t0=$(date +%s)   # file:// 指向沒有寫端的 FIFO：curl 卡在 open，模擬網路卡住
+u 'push() { echo "PUSH $1|$2"; }; export CC_SA_README='"$S9/readme-old.md"' CC_CHANGELOG_URL=file://'"$S9/hang"' CC_CACHE_TTL=0 CC_FAIL_TTL=0 CC_TIMEOUT=2; sa_rule5'
+dt=$(( $(date +%s) - t0 )); timeout 5 sh -c 'echo x > "$1"' _ "$S9/hang" 2>/dev/null   # 放掉殘留的 curl
+chk "S9 cc-changelog 卡住 → CC_TIMEOUT 秒後放棄、走 FAIL 退路（sa-fallback）"  bash -c 'grep -qF "PUSH sa-fallback|21600" <<<"$1" && [ "$2" -le 8 ]' _ "$OUT" "$dt"
+OUT=$(hlog_since "$h0")
+chk "S9 全程沒有 herdr agent prompt（push 為假函式）"     bash -c '! grep -q "^herdr agent prompt" <<<"$1"' _ "$OUT"
+chk "S9 msg_for sa-fallback 保留舊訊息（挑尚未有 REQ 檔）且附 NS"  u 'msg_for sa-fallback | grep -qF "挑尚未有 REQ 檔" && msg_for sa-fallback | grep -qF "不要載入任何 skill"'
+
 ########################################################################
 e2e_safe_end
 e2e_finish

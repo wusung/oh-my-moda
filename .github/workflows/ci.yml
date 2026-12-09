@@ -127,6 +127,9 @@ jobs:
       - name: 流程腳本煙霧測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/smoke-test.sh 2>&1 | tee "$RUNNER_TEMP/smoke-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: cc-changelog.sh 沙盒測試
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: bash scripts/tests/cc-changelog-test.sh 2>&1 | tee "$RUNNER_TEMP/cc-changelog-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: release e2e
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/release-e2e.sh 2>&1 | tee "$RUNNER_TEMP/release-e2e.log" | tail -60; exit "${PIPESTATUS[0]}"
