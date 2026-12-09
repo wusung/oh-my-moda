@@ -39,9 +39,9 @@ stamp_ok() {
 
 # ── main 上的批次合併 ────────────────────────────────────────────────────
 # 印「<合併 40 位> <分類> <鍵>」：task <TaskID>｜regress <hash>（REGRESS-<hash>-…）｜release <X.Y.Z>（RELEASE-v<X.Y.Z>…）｜other <分支名>
-# 實作與規則（批次合併、task／fix PR 的 merge commit、本機同步 commit 不算、REGRESS／修正分支判定與 pr_lib 一致）：scripts/py/main_merges.py 檔頭（2026-12-10 由 awk 搬入）
+# -B：唯讀查詢不寫 scripts/py/__pycache__（release.sh --plan-picks／--lines 保證不改 worktree）。實作與規則（批次合併、task／fix PR 的 merge commit、本機同步 commit 不算、REGRESS／修正分支判定與 pr_lib 一致）：scripts/py/main_merges.py 檔頭（2026-12-10 由 awk 搬入）
 batch_merges() {
-  [ -n "${_BM_CACHE+x}" ] || _BM_CACHE=$(python3 -I "$(dirname "${BASH_SOURCE[0]}")/py/main_merges.py" --root "$ROOT" 2>/dev/null)
+  [ -n "${_BM_CACHE+x}" ] || _BM_CACHE=$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/py/main_merges.py" --root "$ROOT" 2>/dev/null)
   [ -n "$_BM_CACHE" ] && printf '%s\n' "$_BM_CACHE"; }
 task_merges_of() { batch_merges | awk -v t="$1" '$2=="task" && $3==t {print $1}'; }   # <TaskID> → 該任務在 main 上的批次合併
 
