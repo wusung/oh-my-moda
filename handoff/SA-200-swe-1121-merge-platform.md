@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.15s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.29s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
 9ce4d78a SA-200: 修正 handoff 檔案打字錯誤
 f52107bd SA-200: 更新合併單以解決 merge-guard 大量刪除說明
@@ -57,7 +57,7 @@ ed0a0811 SA-200: 實現工具呼叫顯示格式改善，修復合併衝突
 1. 工具呼叫時顯示單行標頭 `● <工具名>(<摘要>)`，摘要截斷至 ≤80 字元
 2. 工具結果顯示前 3 行，如果有更多行則顯示 `… +N lines`
 3. 如果是錯誤結果（is_error=true），顯示前 5 行
-4. 模型說明文字按照 REQ-154 顯示，與工具渲z時間序交錯
+4. 模型說明文字按照 REQ-154 顯示，與工具渲染時間序交錯
 5. spinner + 經過時間顯示（非 TTY 時不印）
 6. auto/accept/dontAsk 自動放行時不印逐條權限行
 7. 本 REQ 新增/更動的字串必須全英文
