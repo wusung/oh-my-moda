@@ -47,21 +47,6 @@ fn tint(code: &str, s: &str) -> String {
         s.to_string()
     }
 }
-
-/// Interactive rendering (prompt, markers) applies only when stdin is a
-/// TTY. Non-TTY stdin keeps the legacy pipe-friendly behaviour (FR-154-12).
-pub fn interactive() -> bool {
-    io::stdin().is_terminal()
-}
-
-/// Build the prompt string (`> ` or `[name] > `), SGR-tinted when colour is
-/// enabled. Callers print it with a `print!` and flush.
-pub fn prompt(name: Option<&str>) -> String {
-    let p = match name {
-        Some(n) => format!("[{n}] > "),
-        None => "> ".to_string(),
-    };
-    tint("32", &p)
 }
 
 /// Print the assistant block opener: terminate the pending prompt line,
