@@ -922,7 +922,7 @@ g commit -q -m "backlog: ZT-901 備註（不改狀態）" -- oh-my-moda/docs/req
 rel --promote --now
 chk "PV rc 之後只改備註、狀態仍是舊 Redo → 仍 WAIT"         bash -c 'tail -1 <<<"$1" | grep -q "^PROMOTE WAIT ZT-901 判定早於 rc（" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0' _ "$OUT" "$R"
 setst ZT-901 Deployed; setst ZT-901 Redo        # rc 部署後 lead 標 Deployed、PM 對這個 rc 判定 Redo
-rel --promote-check
+PROMOTE_AFTER=0 rel --promote-check              # 不受執行當下時刻影響（預設 18:00 前會被時間窗改成 WAIT）
 chk "PV rc 之後才判定 → promote-check OK"                   out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
 rel --promote --now
 chk "PV rc 之後才判定 → PROMOTE PASS v0.2.0"                last_re '^PROMOTE PASS v0\.2\.0 '
