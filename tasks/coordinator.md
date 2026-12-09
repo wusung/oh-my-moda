@@ -71,9 +71,10 @@
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。
 - **寫腳本：** 用 rg 時不要加 `-h`（那是 help）。
-- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效）：
+- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效；例外見下方 edit-guard）：
   - **Stop：** `unexecuted-cmd-guard.sh`。模型常在回覆裡列出指令卻沒呼叫工具，這個 hook 會擋下並要求實際執行。
   - **PreToolUse：** `herdr-prompt-guard`、`path-typo-guard`、`ommd-run-guard`、`git-guard`、`edit-guard`。
+  - **coordinator 也受強制（使用者 2026-12-09）：** edit-guard 的 codemod 導向對 coordinator 工作階段同樣生效——repo 或任何 worktree 內的檔案不得用 Edit／Write 改，一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（`python3 -I - <<'PY'` 從 stdin 執行，暫時腳本放 /tmp/），看最後一行 `CODEMOD OK`。codemod 對 coordinator 也拒寫主 tree 程式碼與防護設定、changelog（只准 PM）、docs/releases/next.md（只准 PM）、review 單（只准 review）；交接單 `handoff/` 與 worktree 內檔案照常可寫。其他 repo 與 repo 外路徑（/tmp、~/.claude memory）不受影響。
   - **攔截紀錄：** 都寫在 `docs/coordination/unexecuted-cmd.log`。
   - **原則：** 看到「已派工／已執行」時，先查 log 與實際狀態再相信。
 

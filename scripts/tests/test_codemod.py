@@ -211,11 +211,11 @@ class Guard(unittest.TestCase):
         for p in (".config/gh/hosts.yml", ".config/claude-oauth/t.json", ".config/litellm-moda/master_key"):
             self.assertFail([Create(p, "x")], self.home, env={}, has="憑證")
 
-    def test_guard_main_tree_agent_only(self):
+    def test_guard_main_tree_all_sessions(self):
         for p in ("scripts/hooks/x.sh", "scripts/git-hooks/pre-push", ".github/workflows/ci.yml",
                   "oh-my-moda/rust-toolchain.toml", "oh-my-moda/.cargo/config.toml"):
             self.assertFail([Create(p, "x")], self.main, env=AGENT, has="防護與建置設定")
-        self.assertOk([Create("scripts/hooks/x.txt", "x\n")], self.main, env={})          # coordinator 不受限
+        self.assertFail([Create("scripts/hooks/x.txt", "x\n")], self.main, env={}, has="防護與建置設定")   # coordinator 也受限
         self.assertOk([Create("scripts/hooks/y.txt", "x\n")], self.wt + "/ZT-1-swe-1", env=AGENT)  # worktree 不受限
 
     def test_state_dirs(self):
@@ -278,9 +278,17 @@ class Guard(unittest.TestCase):
         finally:
             os.environ["PATH"] = old
 
-    def test_ommd_base_url_is_agent(self):
-        self.assertFail([Create("Cargo.lock", "x")], self.main, env={"OMMD_BASE_URL": "http://127.0.0.1:4000"}, has="程式碼")
-        self.assertOk([Create("Cargo.lock", "x\n")], self.main, env={"ANTHROPIC_BASE_URL": "https://api.anthropic.com"})
+    def test_coordinator_session_enforced(self):
+        """非 agent 工作階段（coordinator）：主 tree 程式碼／防護、角色限制檔一律拒寫；交接單與 worktree 照常可寫（使用者 2026-12-09）。"""
+        coord = {"ANTHROPIC_BASE_URL": "https://api.anthropic.com"}
+        self.assertFail([Create("Cargo.lock", "x")], self.main, env=coord, has="程式碼")
+        self.assertFail([Create("docs/changelog.md", "x\n")], self.wt + "/changelog-abc", env=coord, has="changelog 只准 PM")
+        self.assertFail([Create("docs/releases/next.md", "x\n")], self.main, env=coord, has="出版計畫")
+        self.assertFail([Create("handoff/PR-9-review.md", "x\n")], self.main, env=coord, has="只准 review")
+        self.assertFail([Create(".local/state/oh-my-moda/release/hold", "x")], self.home, env=coord, has="只由腳本寫入")
+        self.assertOk([Create("handoff/X-1-lead.md", "x\n")], self.main, env=coord)
+        self.assertOk([Create("oh-my-moda/crates/a/y.txt", "x\n")], self.wt + "/ZT-1-swe-1", env=coord)
+        self.assertOk([Create("docs/changelog.md", "x\n")], self.wt + "/changelog-abc", env=dict(coord, OMMD_AGENT_ROLE="pm"))
 
 
 class Robust(unittest.TestCase):

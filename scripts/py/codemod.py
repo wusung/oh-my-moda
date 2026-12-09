@@ -10,16 +10,17 @@
     ], root="/path/to/worktree")
 
 保證（全有或全無）：
-  0. 路徑防護（edit-guard 把 moda agent 的 Edit／Write 一律導到本函式庫，防護就在這裡；2026-12-09 審查）：
+  0. 路徑防護（edit-guard 把所有工作階段（含 coordinator）的 Edit／Write 一律導到本函式庫，防護就在這裡；2026-12-09 審查）：
      - 每個目標 realpath 後必須落在 realpath(root) 之下（絕對路徑、..、符號連結逃出 root → FAIL）；同一實體檔的多筆修改合併計算。
        以下規則都比對 realpath 後的路徑（"PR-5-"+"review.md" 這類字串拼接也擋得到）。
      - 「本 repo」＝目標所在目錄的 git common dir 等於主 repo 的 .git（主 tree、oh-my-moda-wt/*、scratchpad 的 wt-* 都算）。
      - 一律拒寫憑證檔（~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key*）。
-     - moda agent 工作階段（ANTHROPIC_BASE_URL 或 OMMD_BASE_URL＝http://127.0.0.1:4000，同 lib-hook.sh hook_is_agent_session）另拒寫：
+     - 所有工作階段（moda agent、coordinator、使用者自己的 Claude Code；使用者 2026-12-09 核准 coordinator 也受強制）另拒寫：
        主 tree 的 .git 與防護與建置設定（同 hook_pathclass guard）、~/.local/state/oh-my-moda/pr-approved 與 release/、
        主 tree 的程式碼（is_code_path）、changelog.md（只准 PM 在 changelog-* 分支的 worktree）、docs/releases/next.md（只准 PM）、
        handoff/PR-<n>-review.md 與 docs/coordination/.review-started（只准 review）。
-       角色：OMMD_AGENT_ROLE；未設定時以 HERDR_TAB_ID 查 herdr tab label（pm、review…）。coordinator 工作階段不受角色限制。
+       角色：OMMD_AGENT_ROLE；未設定時以 HERDR_TAB_ID 查 herdr tab label（pm、review…）。沒有角色（例：coordinator）→ 角色限制的檔案一律拒寫；
+       handoff/ 的交接單與 worktree 內其他檔案照常可寫。
   1. precheck：每個 Replace 的 old 在「套用到該步時的內容」中出現次數必須恰為 count；Create 的目標不得已存在（overwrite=True 除外）。
      非 UTF-8（二進位）檔 → FAIL。任一不符 → 不寫任何檔案，最後一行 CODEMOD FAIL <原因>，exit 1。
   2. 寫入（保留換行 CRLF 與檔案權限；先寫暫存檔再 os.replace）後 postcheck：依副檔名驗語法——.py ast.parse、.json json.loads、
@@ -45,7 +46,6 @@ except ImportError:  # pragma: no cover
 
 HOME = "/home/ubuntu"                      # 寫死（同 lib-hook.sh HOOK_HOME），不從 $HOME 推
 MAIN = "/home/ubuntu/Workspace/oh-my-moda"  # 主 tree（hooks-test 以 sed 把此字串改指向假 repo）；worktree 以 git common dir 判定
-AGENT_URL = "http://127.0.0.1:4000"
 
 
 class Replace:
@@ -75,10 +75,6 @@ def is_code_path(rel):
 
 def _under(p, d):
     return p == d or p.startswith(d + "/")
-
-
-def is_agent_session(env):
-    return env.get("ANTHROPIC_BASE_URL") == AGENT_URL or env.get("OMMD_BASE_URL") == AGENT_URL
 
 
 def agent_role(env):
@@ -136,8 +132,6 @@ def policy_error(full, env=None):
     cfg = HOME + "/.config/"
     if _under(full, cfg + "gh") or _under(full, cfg + "claude-oauth") or full.startswith(cfg + "litellm-moda/master_key"):
         return "憑證檔不得寫入（AGENTS.md 產品原則「憑證」）"
-    if not is_agent_session(env):
-        return None
     rmain = os.path.realpath(MAIN)
     for g in (".git", "scripts/hooks", "scripts/git-hooks", ".github", "oh-my-moda/rust-toolchain.toml", "oh-my-moda/.cargo"):
         if _under(full, f"{rmain}/{g}"):
