@@ -14,8 +14,10 @@
   3. <RS>/crates 淨刪除 > max_del（預設 150，環境 GUARD_MAX_DEL）且刪除行數 > 新增行數（疑似解衝突蓋掉他人程式碼）；
      PR 說明有「**大量刪除：** <理由>」（理由不可空白）→ 放行。
   4. 新增 bash 邏輯（scripts/py/bash_lint.py merge-base..head --brief 5）。
-  merge-guard.sh 規則 4（出版線修正分支範圍）不適用：task PR 只收 <TaskID>-… 分支（pr_lib.is_task_branch）。
-用法：task_guard.py [--repo R] [--rs oh-my-moda] [--body-file F] <base> <head>
+  5. 只對出版線修正分支（類別 fix，--fix；merge-guard.sh 規則 4 / lib-batch.sh fix_scope_check 的 Python 版，2026-12-10 C1）：
+     改到 .github/ 或 scripts/，或非新增檔（diff-filter=M）單檔增刪 > fix_max（預設 300，環境 GUARD_FIX_MAX_LINES）→ FAIL（請拆單）。
+路徑清單取自 pr_policy.diff_entries（與分級同一份 diff，-z 不怕空白檔名）；行數用 git diff --numstat。
+用法：task_guard.py [--repo R] [--rs oh-my-moda] [--body-file F] [--fix] <base> <head>
 輸出：失敗時每條一行 `- <原因>`；最後一行 `GUARD PASS <head> crates/ +<增> −<刪>`（exit 0）｜`GUARD FAIL <head> <第一條原因>`（exit 1）｜
   `GUARD ERROR <原因>`（exit 2；git 失敗不當成空 diff）
 """
@@ -24,6 +26,9 @@ import os
 import re
 import subprocess
 import sys
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import pr_policy  # noqa: E402
 
 DEFAULT_RS = "oh-my-moda"
 RE_DOC_ONLY = re.compile(r"^\s*\*\*純文件(?:：|:)\*\*\s*是", re.M)
@@ -46,35 +51,51 @@ def _git(repo, *args):
     return p.stdout
 
 
-def numstat(repo, mb, head, path):
+def numstat(repo, mb, head, opts=(), paths=()):
+    """→ (新增, 刪除, [(增, 刪, 路徑)]，依刪除行數由大到小)；二進位檔（-）不計。"""
     add = dele = 0
     rows = []
-    for line in _git(repo, "diff", "--no-renames", "--numstat", mb, head, "--", path).splitlines():
+    for line in _git(repo, "diff", "--no-renames", "--numstat", *opts, mb, head, "--", *paths).splitlines():
         f = line.split("\t", 2)
         if len(f) == 3 and f[0].isdigit() and f[1].isdigit():
             add, dele = add + int(f[0]), dele + int(f[1])
-            rows.append((int(f[1]), f[2]))
-    return add, dele, sorted(rows, reverse=True)
+            rows.append((int(f[0]), int(f[1]), f[2]))
+    return add, dele, sorted(rows, key=lambda r: r[1], reverse=True)
 
 
-def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True):
-    """→ (失敗原因清單, 新增行數, 刪除行數)；git 失敗 → GuardError。"""
+FIX_SCOPE = (".github/", "scripts/")
+
+
+def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True, fix=False, fix_max=None):
+    """→ (失敗原因清單, 新增行數, 刪除行數)；git 失敗 → GuardError。fix：出版線修正分支，另檢查範圍（規則 5）。"""
     max_del = int(os.environ.get("GUARD_MAX_DEL") or 150) if max_del is None else max_del
+    fix_max = int(os.environ.get("GUARD_FIX_MAX_LINES") or 300) if fix_max is None else fix_max
     body = body or ""
     mb = _git(repo, "merge-base", base, head).strip()
+    try:
+        entries = pr_policy.diff_entries(repo, mb, head)
+    except pr_policy.PolicyError as e:
+        raise GuardError(str(e)) from e
     fails = []
     crates = (f"{rs}/crates/", f"{rs}/{rs}/crates/")
-    stray = [p for p in _git(repo, "diff", "--no-renames", "--name-only", "--diff-filter=d", mb, head, "--", "*.rs").splitlines()
-             if p and not p.startswith(crates)]
+    stray = [p for p, st, _ in entries if st != "D" and p.endswith(".rs") and not p.startswith(crates)]
     if stray:
         fails.append(f"crates/ 外的 .rs 有改動（不會被編譯）：{' '.join(stray[:5])}{' …' if len(stray) > 5 else ''}")
-    code = _git(repo, "diff", "--no-renames", "--name-only", mb, head, "--", f"{rs}/crates", f"{rs}/Cargo.toml", f"{rs}/Cargo.lock").strip()
+    code = [p for p, _, _ in entries if p.startswith(f"{rs}/crates/") or p in (f"{rs}/Cargo.toml", f"{rs}/Cargo.lock")]
     if not code and not RE_DOC_ONLY.search(body):
         fails.append("crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」")
-    add, dele, rows = numstat(repo, mb, head, f"{rs}/crates")
+    add, dele, rows = numstat(repo, mb, head, paths=(f"{rs}/crates",))
     if dele > max_del and dele > add and not RE_BIG_DEL.search(body):
-        top = " ".join(f"{p}(-{d})" for d, p in rows[:3])
+        top = " ".join(f"{p}(-{d})" for _, d, p in rows[:3])
         fails.append(f"crates/ 淨刪除 {dele} 行（新增 {add}）：{top}——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」")
+    if fix:
+        scope = [p for p, _, _ in entries if p.startswith(FIX_SCOPE)]
+        if scope:
+            fails.append(f"出版線修正分支範圍過大：改到 .github/ 或 scripts/：{' '.join(scope[:5])}——請拆單：本分支只留讓出版線恢復的最小修正，"
+                         ".github/、scripts/ 與格式化另開任務走一般流程")
+        big = [f"{p}(+{a} −{d})" for a, d, p in numstat(repo, mb, head, opts=("--diff-filter=M",))[2] if a + d > fix_max]
+        if big:
+            fails.append(f"出版線修正分支範圍過大：非新增檔單檔變動超過 {fix_max} 行（疑似 rustfmt 式整檔格式化）：{' '.join(big[:5])}——請拆單")
     if lint:
         try:
             p = subprocess.run([sys.executable, "-I", BASH_LINT, mb, head, "--repo", repo, "--brief", "5"], capture_output=True, text=True,
@@ -94,12 +115,13 @@ def main(argv, out=sys.stdout):
     ap.add_argument("--repo", default=".")
     ap.add_argument("--rs", default=DEFAULT_RS)
     ap.add_argument("--body-file")
+    ap.add_argument("--fix", action="store_true")
     ap.add_argument("base")
     ap.add_argument("head")
     a = ap.parse_args(argv)
     try:
         body = open(a.body_file, encoding="utf-8", errors="replace").read() if a.body_file else ""
-        fails, add, dele = check(a.repo, a.base, a.head, body, a.rs)
+        fails, add, dele = check(a.repo, a.base, a.head, body, a.rs, fix=a.fix)
     except (OSError, GuardError) as e:
         print(f"GUARD ERROR {e}", file=out)
         return 2

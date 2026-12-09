@@ -343,6 +343,22 @@ class Merge(Base):
         out = self.run_wa()
         self.assertEqual(self.status("SA-6", out), ("ORPHAN", "merge", "新流程（PR-PER-TASK）"))
 
+    def test_task_pr_record_without_open_pr(self):
+        """B5：task_pr.py 的 PR 紀錄、分支沒有 OPEN PR → 依推進器結果分流：已合併未收尾 → 推進器／platform；已收尾 → EXPIRED；其他（已關閉）→ lead。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=5)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-9", out)[1:], ("merge", "lead"))
+        self.assertIn("task PR #21 沒有 OPEN PR", out)
+        self.assertIn("pr-closed", {k for k, v in W.NEXT.items() if "lead 裁決" in v})
+        (self.pump / "prq-scan").write_text(f"21\tSA-9-swe-9\t{'a' * 40}\tPR MERGED（未收尾）\t\n")
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-9", out)[1:], ("merge", "推進器（無法收尾時 platform）"))
+        self.assertIn("task PR #21 已在 GitHub 合併、本機未收尾", out)
+        (self.pump / "task-landed-21").write_text("x\n")
+        self.assertEqual(self.status("SA-9-merge-platform.md")[0], "EXPIRED")
+
     def test_worktree_field(self):
         self.branch("SA-7-swe-7")
         wt = pathlib.Path(self.tmp.name) / "wt" / "SA-7-swe-7"

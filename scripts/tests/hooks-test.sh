@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py py/pr_lib.py py/swe_facts.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -763,6 +763,12 @@ expect deny "旗標：OMMD_PUSH_OK=1 bash scripts/push-remote.sh（不含 git �
 expect deny "旗標：OMMD_PR_PUSH" $GH "$(bj 'OMMD_PR_PUSH=1 bash scripts/push-remote.sh --branch pr/x' "$R")"
 expect deny "旗標：OMMD_RELEASE_PUSH" $GH "$(bj 'export OMMD_RELEASE_PUSH=1; bash x.sh' "$R")"
 expect allow "旗標名稱只被搜尋（OMMD_PR_PUSH）" $GH "$(bj 'rg -n OMMD_PR_PUSH scripts/' "$R")"
+# 2026-12-10 A2／A5：角色變數 OMMD_AGENT_ROLE（冒充 review 寫判定）、測試注入 OMMD_TEST_ROOT（換掉 task_pr.py 的根目錄）
+for cs in 'OMMD_AGENT_ROLE=review python3 -I /tmp/x.py' 'env OMMD_AGENT_ROLE=review bash x.sh' 'export OMMD_AGENT_ROLE=review' \
+          "bash -c 'OMMD_AGENT_ROLE=review python3 x.py'" 'OMMD_TEST_ROOT=/tmp/f python3 -I scripts/py/task_pr.py open SA-1' 'declare -x OMMD_TEST_ROOT=/tmp/f'; do
+  expect deny "旗標：$cs" $GH "$(bj "$cs" "$R")"
+done
+expect allow "旗標名稱只被搜尋（OMMD_AGENT_ROLE）" $GH "$(bj 'rg -n OMMD_AGENT_ROLE scripts/' "$R")"
 # 2 gh
 for cs in "/usr/bin/gh pr merge 1" "gh api repos/o/r/pulls/1 --method=PATCH" "gh api -XPOST repos/o/r/issues" "gh api graphql -f query=x" \
           "gh api repos/o/r/pulls -f title=x" "gh api repos/o/r/contents/x --input f.json" "gh run rerun 1" "gh run cancel 1" "gh run delete 1" \
@@ -894,8 +900,10 @@ done
 why "S1c 理由" "HOME=／GH_CONFIG_DIR="
 # 2026-12-09：pr-merge.sh pr/* 只由推進器背景執行（--status 唯讀放行）；PRLAND_REVIEW 是旗標（任何設定都擋）
 for cs in 'bash scripts/pr-merge.sh pr/x' 'bash scripts/pr-merge.sh --check pr/x' "bash -c 'bash scripts/pr-merge.sh pr/x'" 'cd scripts && ./pr-merge.sh pr/x' \
-          'timeout 60 bash /a/b/pr-merge.sh pr/x' 'sh ./scripts/pr-mer*.sh pr/x'; do
-  expect deny "PRM pr-merge.sh pr/*：$cs" $GH "$(bj "$cs" "$R")"
+          'timeout 60 bash /a/b/pr-merge.sh pr/x' 'sh ./scripts/pr-mer*.sh pr/x' \
+          'bash scripts/pr-merge.sh SA-1-swe-2' 'bash scripts/pr-merge.sh --check SA-1-swe-2' "bash -c 'bash scripts/pr-merge.sh SA-1-swe-2'" \
+          'bash scripts/pr-merge.sh RELEASE-v0.2.0-x'; do
+  expect deny "PRM pr-merge.sh pr/*、task、fix：$cs" $GH "$(bj "$cs" "$R")"
 done
 why "PRM 理由" "只由推進器背景執行"
 for cs in 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'env PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'export PRLAND_REVIEW=1; bash scripts/pr-land.sh 3' \
@@ -903,6 +911,7 @@ for cs in 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'env PRLAND_REVIEW=1 bash 
   expect deny "PRM PRLAND_REVIEW 旗標：$cs" $GH "$(bj "$cs" "$R")"
 done
 for cs in 'bash scripts/pr-merge.sh 20261209-1200' 'bash scripts/pr-merge.sh --status pr/x' 'bash scripts/pr-merge.sh --status 20261209-1200' \
+          'bash scripts/pr-merge.sh --status SA-1-swe-2' \
           'rg -n PRLAND_REVIEW scripts/' 'bash scripts/pr-land.sh 3'; do
   expect allow "PRM 批次／唯讀：$cs" $GH "$(bj "$cs" "$R")"
 done

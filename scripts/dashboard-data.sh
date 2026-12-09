@@ -121,4 +121,6 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
 
 # 10 工作歸屬稽核（推進器規則 15）：未結工作／STALE／ORPHAN／過期合併單（work_audit.py jsonl：只讀 gh 快取，不連網、不寫檔）
 python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" jsonl 2>/dev/null | emit workaudit
+# 11 task PR 上線觀察指標（2026-12-10 C7）：open task／fix PR 數（推進器 worker 上一輪結果）、24 小時內合入數（.pump/task-landed-*）
+python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" metrics 2>/dev/null | emit taskpr
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"
