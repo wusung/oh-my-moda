@@ -43,3 +43,13 @@ CI NEWFAIL 2 d018_input_echo::d018_backspace_edits_line,d018_input_echo::d018_pr
 
 > - crates/ 沒有任何改動（程式碼任務沒有程式碼）
 > GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+## 重驗：批次 20261209-2218 合併（batch-merge.sh，2026-12-09 22:19:51）
+
+**分類：** 實作缺陷
+- 分支：SEMVER-coordinator
+- 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
