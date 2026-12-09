@@ -6,7 +6,7 @@
 # 覆蓋：開 PR／重推更新／pr-open 拒絕（slug、moda、crates、說明檔範圍外／過大、gitleaks 命中／沒有 gitleaks）；核准（未登記、head 變動失效、登記後 READY、REQUIRES-USER）；
 #       CI（PENDING、ERROR、NEWFAIL＋快取＋通知一次、job skipped／不存在、run commit≠head）；head 在 CI 判定或合併當下變動；fork／batch-*／非 pr/／base≠main／
 #       CLOSED／不存在；mergeable；含空白路徑的重疊；本機 main 與 PR 衝突（合併前擋下）；合併（先推本機 main、merge commit、ff、刪遠端分支、保留他人暫存檔、清通知）；
-#       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、衝突）；分岔自動同步 commit（S11b、S27）；合併前 index.lock → WAIT（S06）；pr-open 先推 main（S26）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
+#       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、衝突）；分岔自動同步 commit（S11b、S27）；合併前 index.lock → WAIT（S06）；pr-open 先推 main（S26）；同步期間 main 再前進 → 重算（S28）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
 #       推進器規則 10d 接線（節流、只推已核准、SYNC-FAIL 3 次上報）；e2e S11（合併後寫標記前被 kill → --scan 仍列 SYNC、MERGED 兜底）；SAFE：真 repo 與真 HOME 的相關狀態前後相同。
 # 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38）、jq、coreutils、flock、GNU grep -P
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -77,6 +77,7 @@ case "\$1 \$2" in
     if [ -f "\$L/merge-squash" ]; then m=\$(git --git-dir="\$O" commit-tree "\$t" -p main -m "squash #\$3")
     else m=\$(git --git-dir="\$O" commit-tree "\$t" -p main -p "\$h" -m "Merge pull request #\$3 from me/\$br"); fi
     git --git-dir="\$O" update-ref refs/heads/main "\$m"; upd "\$3" ".state=\"MERGED\"|.headRefOid=\"\$h\"|.mergeCommit={oid:\"\$m\"}"
+    [ -f "\$L/after-merge" ] && { mv "\$L/after-merge" "\$L/after-merge.run"; bash "\$L/after-merge.run"; }
     [ -f "\$L/lock-on-merge" ] && { touch "\$R/.git/index.lock"; rm -f "\$L/lock-on-merge"; }
     [ -f "\$L/kill-after-merge" ] && { rm -f "\$L/kill-after-merge"; pkill -9 -f "scripts/pr-land.sh \$3\$"; } ;;
   "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
@@ -85,6 +86,17 @@ case "\$1 \$2" in
     else echo '{"jobs":[{"name":"build-test","status":"completed","conclusion":"failure"},{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}'; fi ;;
   *) exit 1 ;;
 esac
+EOF
+REALGIT=$(command -v git)   # git 包裝：只在 $L/ct-on 存在時記錄 pr-land.sh 的 commit-tree 次數，ct-hook 在第一次 commit-tree 之後、ff 之前執行一次（e2e S28）
+cat > "$FB/git" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" = commit-tree ] && [ -f "$L/ct-on" ]; then
+  out=\$("$REALGIT" "\$@") || exit \$?
+  echo commit-tree >> "$L/ct.log"
+  [ -f "$L/ct-hook" ] && { mv "$L/ct-hook" "$L/ct-hook.run"; bash "$L/ct-hook.run"; }
+  printf '%s\n' "\$out"; exit 0
+fi
+exec "$REALGIT" "\$@"
 EOF
 cat > "$FB/gitleaks" <<'EOF'
 #!/usr/bin/env bash
@@ -396,6 +408,18 @@ echo "== 19g e2e S26：本機 main 領先 → pr-open 先推 main，交接單 co
 lcommit handoff/G-lead.md g; mkpr pr/after docs/after.md a; open_ pr/after "after" "$BODY"
 ok "S26 pr-open 後 GitHub main＝本機 main" [ "$(omain)" = "$(g rev-parse main)" ]
 ok "S26 PR 不因 handoff/ 被標 REQUIRES-USER" bash -c '[[ $(tail -1 <<<"$1") == "PR OPEN #21 "* ]] && ! grep -q REQUIRES-USER <<<"$1"' _ "$OUT"
+
+echo "== 19h e2e S28：同步期間 main 再前進（合併後 commit X；第一個同步 commit 建好、ff 前 commit Y）→ 重算同步 commit"
+mkpr pr/race docs/race.md r; open_ pr/race "race" "$BODY"; HRC=$(g rev-parse pr/race); cires "$HRC" 0 "$OKCI"; approve 22 "ok" >/dev/null
+printf 'cd %q && echo x > handoff/X28.md && git add handoff/X28.md && git commit -qm "handoff: S28-X" -- handoff/X28.md\n' "$R" > "$L/after-merge"
+printf 'cd %q && echo y > handoff/Y28.md && git add handoff/Y28.md && git commit -qm "handoff: S28-Y" -- handoff/Y28.md\n' "$R" > "$L/ct-hook"
+: > "$L/ct.log"; touch "$L/ct-on"; land 22; M22=$(omain)
+ok "S28 → PR MERGED #22" last "^PR MERGED #22 $M22$"
+ok "S28 main^1＝Y、Y^1＝X、main^2＝merge commit" bash -c '[ "$(git -C "$1" log -1 --format=%s main^1)" = "handoff: S28-Y" ] && [ "$(git -C "$1" log -1 --format=%s main^1^1)" = "handoff: S28-X" ] && [ "$(git -C "$1" rev-parse main^2)" = "$2" ]' _ "$R" "$M22"
+ok "S28 commit-tree 共 2 次（第一個同步 commit 作廢、重算一次）" [ "$(wc -l < "$L/ct.log")" = 2 ]
+L28=$(g rev-parse main); land 22
+ok "S28 重跑冪等：PR MERGED #22（已合入）、本機 main 不變、沒有再 commit-tree" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #22 $2（已合入）" ]] && [ "$(git -C "$3" rev-parse main)" = "$4" ] && [ "$(wc -l < "$5")" = 2 ]' _ "$OUT" "$M22" "$R" "$L28" "$L/ct.log"
+rm -f "$L/ct-on"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]
