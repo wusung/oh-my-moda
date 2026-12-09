@@ -7,10 +7,15 @@
 **cargo check** 最後 5 行真實輸出:
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
+help: consider removing the dependency on `crossterm`
+warning: unused dependency `markdown`
+ --> crates/oh-my-moda-ui/Cargo.toml:9:1
+  |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.36s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
+e97d0c0f SA-200: Fix tool rendering to use stderr instead of stdout for interactive output (fixes D-018 pty test failures)
 dc1e9995 SA-200: Fix merge conflicts and tool rendering calls
 3a9bc907 Resolve merge conflicts for SA-200
 479e646f SA-200: Remove backup file that was causing merge conflicts
@@ -29,6 +34,7 @@ b60c1d7a Update TODO comment with SA-200 [SA-200]
 - oh-my-moda/crates/oh-my-moda-agent/src/agent.rs: resolved merge conflicts by keeping the plan mode tools (EnterPlanMode, ExitPlanMode) and file system tools in the default tool set, and keeping the imports for these tools.
 - oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs: removed backup file that was causing merge conflicts, kept the no-progress detection logic and proper hook_cwd implementation.
 - oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs: kept the plan submission functionality for plan mode.
+- oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs: fixed tool rendering to use stderr instead of stdout for interactive output, added missing bullet_glyph function export (fixes D-018 pty test failures)
 **驗收條件（從交接單複製）:**
 - AC-200-01: pty driven interactive session, trigger once bash tool (auto mode) → output has exactly one line matching ^● Bash( header; no "Manual 模式" string; no content beyond first line of command.
 - AC-200-02: tool output >10 lines → ⎿ block shows first 3 lines + … +N lines (N matches actual line count).
