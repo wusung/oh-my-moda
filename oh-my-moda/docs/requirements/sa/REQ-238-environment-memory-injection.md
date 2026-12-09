@@ -30,9 +30,6 @@ ommd 的 system prompt 必須包含環境資訊注入功能，以提供當前工
 - **AC-238-05（memory／CLAUDE.md 注入）**： 當專案目錄存在 CLAUDE.md 檔案時，透過檢查 system prompt 內容，可以驗證該檔案內容已被納入；當檔案被修改或移除時，system prompt 應相應變化
 - **AC-238-06（輸出風格切換）**： 使用 `/output-style concise` 和 `/output-style detailed` 指令時，ommd 的回應長度和詳細程度必須有明顯差異；透過相關設定選項切換時亦應有相應效果
 
-# 開放問題（不自行裁決）
-- 無
-
 # 相依
 - REQ-008-memory.md（memory：記憶體功能）
 
