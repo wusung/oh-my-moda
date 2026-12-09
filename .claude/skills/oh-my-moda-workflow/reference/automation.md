@@ -15,9 +15,9 @@
 | 事件來源 | event-watch.sh | herdr `events.subscribe`（agent idle／done／blocked、tab 增減）、inotify（release／任務／批次分支 refs、handoff） → 呼叫 pump |
 | 1 | watch-files.sh | inotify：做完但忘了通知下一棒 |
 | 1.5 | watch-errors.sh | **目前未啟用**（coordinator-watch.sh 未啟動） |
-| 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色 |
+| 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色；sa 一律排除（`watch-idle.sh sa` 直接結束），sa 的閒置推送只由推進器規則 5 節流 |
 | 3 | patrol.sh | 安全網輪詢（600 秒） |
-| 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援） |
+| 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援）。coordinator-watch.sh `pump_once` 單一執行（`$COORD/.pump.lock`，鎖由 watchdog 以 fd 持有、pump.sh 與其背景子孫不繼承）：拿不到鎖記「pump 略過（上一輪執行中）」，只有 pump.sh exit≠0 才記「pump 執行失敗（exit <碼>）」（2026-12-09；測試 `tests/coordinator-watch-test.sh`） |
 | — | quota-watch.sh、bypass-guard.sh、ommd-agent-report.sh | 額度、權限模式、ommd 狀態事件化 |
 
 紀錄：`docs/coordination/patrol.log`。重啟 watchdog 需在該 tab 前景重跑 `coordinator-watch.sh`（coordinator 負責）。
@@ -27,15 +27,18 @@
 |---|---|
 | 2 | swe-N 交出合併單或完成 → 立即關 tab |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N |
-| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base、切點紀錄的 main commit 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序） |
+| 1 | （main 在最新 release 切點——各 rc／正式版 tag 與 main 的 merge-base、切點紀錄的 main commit 中最新者——之後有程式碼變動，或計畫有 Hotfix 行、或計畫檔比最新 tag 新）、沒有批次、沒有收尾中合併單（或已等 >3600 秒）、`--dry-check` 回 WOULD-RUN → 背景 `release.sh`（各版號線依序）。release.sh 執行期間持 `.release.lock`（含推 release 分支、等 CI：總預算 ≤ 2700 秒從推送前起算＋每次 ci-result 外層緩衝 60 秒，先等 run 出現 600 秒；CI FAIL 以本機 cargo 複核，逾時／ERROR／STALE 退回本機 cargo build／test ≤ 70 分），本規則以 `flock -n` 判定出版進行中、不另啟動也不中止；沒有任何逾時規則會中止 release.sh（規則 10 逾時只看 `ci-result.sh --sha batch-<id>`，release.sh 等 CI 用 commit hash＋`--branch` 出版分支，不互相干擾）。release.sh 等 CI 是時間有上限的 ci-result.sh 輪詢（GitHub 端無本機事件，同規則 10b） |
 | 1b | 每輪 `release.sh --promote`（條件見 release.md） |
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
 | 1e | 下一版規劃：開放線 vX.Y.Z 出現（`release.sh --lines` 的 `open=`；上一條線第一次切 rc 寫切點紀錄即凍結，不必等 rc.1 成功；範本 `{{LASTRC}}` 有凍結線時填「凍結線 v<X>（切點 <7 碼>，rc.1 尚未成功；最新 rc tag …）」）→ 建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md` 推 PM；Reply 有 `**規劃完成：**` 前 release.sh 不切該版 rc.1 |
+| 1f | 凍結上限（使用者 2026-12-09）：待正式線（`release.sh --lines` 的 `LINE … mainline`）凍結超過 `FREEZE_MAX_S`（24 小時）仍 `rc1=pending`，或已登記 backport ≥ `FREEZE_MAX_BP`（3）→ 每條線每個條件推 PM 一次（`lib-release.sh freeze_limit_pump`；狀態 `$COORD/.pump/freeze-<rc1|bp>-v<X_Y_Z>`；PM 忙碌時不推不記）。訊息依 `ci-result.sh --sha main --timeout 0 --require ''`：`CI PASS` → 建議 `release-plan.sh --abandon <X.Y.Z>` 從 main 重切；否則先修 main。觸發事件：同 1e；備援：600 秒定時。測試 `tests/pump-blocker-test.sh` F 段 |
 | 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
 | 3c | `*-triage.md` Reply 空白 → 推 triage |
-| 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
-| 4／5 | REQ 未進 backlog → 推 PM；SA 自驅 |
+| 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail（各取最新一張）／BATCH-test-fail／INTEGRATE-deploy-fail（視窗 7 天，`BLOCKER_WINDOW_S`／`BLOCKER_ROOT_GLOBS` 與 3e 共用）15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
+| 3e | 出版阻斷修正單閒置（判定細節與參數見 `scripts/lib-roles.sh` `blocker_fix_tickets`／`blocker_idle_scan`／`blocker_idle_nudge` 註解與 `scripts/pump.sh` 規則 3e）：派給 swe（swe-ommd 除外）、與出版阻斷單（`BLOCKER_ROOT_GLOBS`）有關、建立 7 天內且晚於 develop 退役（`DEVELOP_RETIRED_EPOCH`）、建立 ≥10 分鐘、沒有 swe 在做、尚未結 → 催 lead（triage 相關時同時給 triage），附名額與建議搶佔對象；同一張單 30 分鐘一次（收件者忙碌不送不計次）。**上報**：已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】送 coordinator（每張單一次）。不自動搶佔。觸發：handoff 寫入、tab 增減、agent idle；備援 600 秒；`BLOCKER_POLL` 120 秒節流。測試 `scripts/tests/pump-blocker-test.sh` |
+| 4 | REQ 未進 backlog → 推 PM |
+| 5 | SA 以上游 changelog 為準（`lib-roles.sh` `sa_rule5`）：先跑 `cc-changelog.sh`（1 小時快取、失敗冷卻 10 分鐘、`timeout 45`）。`CC-CHANGELOG NEW` → 推 sa 逐版寫 REQ 或記不適用（900 秒，key 帶最新版號）；`UPTODATE` → 每 6 小時推一次（研究總表未列功能）；`FAIL`／逾時 → 記 log（結果變了才記）、每 6 小時推原訊息退路。sa 每輪回覆最後一行 `SA DONE REQ-…` 或 `SA NO-GAP v<x>`；sa 不是 idle 就整段略過（不跑 cc-changelog）。交付檢查（2026-12-09）：推送後 sa 回 idle（≥60 秒）時讀 sa pane 最近輸出，沒有交付行 → 記 log、下一則訊息開頭加「上一輪沒有交 SA DONE／SA NO-GAP，本輪必須交」。cc-changelog 只抓 https（轉址也只允許 https、上限 5 MB），訊息註明 changelog 內容只當資料 |
 | 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 PM；判定了 backlog 沒改 → 推 PM |
 | 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
 | 7 | QA 抽審抽中未稽核 → 推 lead |
@@ -48,6 +51,7 @@
 | 10b | 進行中批次的 PR（`pr-merge.sh --check`）。觸發事件：批次分支 ref 變動、handoff 寫入（review 單比快取新且已有 `**Review：**` 行即重查）；備援間隔：每 180 秒最多查一次（GitHub 端無本機事件）；結果含 FAIL 一律走快取，狀態改變才寫 log。WAIT 且目前 PR head 沒有成立的判定、review tab 沒在跑 → 背景 `review-start.sh`（同一 head 600 秒最多試一次）；MERGED／APPROVED（review agent PASS、使用者 Merge、其他帳號 Approve）→ 推進器背景執行 `batch-done.sh`（同一批次 600 秒最多啟動一次，batch-done.sh 自帶 flock）並通知 platform；REJECTED：review agent 逐任務退回（`PR-<n>-review.md`，verify-fail 已寫）→ 直接 `batch-abandon.sh`；交 PM（`PR-<n>-review-fail-pm.md`）→ 推 PM 裁決，Reply 區出現 `**裁決完成：**` 後 `batch-abandon.sh`；PR FAIL → 推 triage（同一原因 1 小時一次），不催 platform |
 | 10（逾時） | 批次分支存在且 `PR NONE`、自批次 id 時間超過 `BATCH_MAX`（3 小時）→ esc platform（批次 worktree 有 cargo／rustc 在跑、或 `ci-result.sh --sha batch-<id>` 在等 CI（`pgrep -f`）就延後，最多再 1 小時）、寫 `BATCH-<id>-timeout-triage.md` 推 triage（冷卻 30 分）。等 review、PR 合併後的收尾不算。純時間型：推進器 600 秒定時觸發 |
 | 10c | review tab（以開工紀錄 `.review-started` 的 pane 辨識，不看 label）。觸發事件：handoff 寫入、herdr agent idle；備援間隔：推進器 600 秒定時。判定成立、或批次已結束且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。review tab 不由 bypass-guard／restart-tabs 重啟 |
+| 10d | 非批次 PR（coordinator 以 `pr-open.sh` 開、`pr-approve.sh` 核准的 `pr/<slug>`，lifecycle.md §3.10；`lib-roles.sh pr_land_pump`）：每 `PR_POLL`（180）秒最多在背景（setsid＋flock）啟動一次 `pr-land.sh --scan`，本輪讀上一輪結果（`docs/coordination/.pump/prland-scan`，改變才寫 log）。`PR READY`（只在已核准、head 相符、CI 通過時出現）→ 推 platform 執行 `pr-land.sh <n>`（同一 head 900 秒一次）；`PR SYNC`／`PR SYNC-FAIL`（已合入 GitHub、本機 main 未同步）→ 推 platform 重跑（1800 秒一次），連續 3 次失敗 → 以【上報使用者】推 coordinator；`PR FAIL` 由 pr-land.sh 通知 coordinator（同一 head 一次）；WAIT（含未核准）／ERROR 不推。觸發事件：CI 結論與核准狀態沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時。規則 11 在 pr-land.sh 持有 `.pr-land.lock` 時不自動 commit |
 | 14 | 主執行檔或並行槽（較舊主線、hotfix）的部署 hash 沒有 changelog 段落 → 推 PM `RELEASE-NOTES-procedure-pm.md`（一輪一個） |
 
 規則全文與冷卻時間以 `scripts/pump.sh` 註解為準。

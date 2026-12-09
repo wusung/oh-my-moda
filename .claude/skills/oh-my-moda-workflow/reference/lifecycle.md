@@ -79,11 +79,12 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
   - 合併前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main；基準失敗改由 CI 取得，本機退路才在此跑基準測試，見 §3.4）。
   - 合併：`batch-merge.sh <id>`。
   - 排除失敗任務重建：`batch-merge.sh <id> --exclude <TaskID…>`（重設回 main、保留 `target/` 編譯快取）。
-- 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。
+- 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。分支須為 `<TaskID>`、`<TaskID>-…`，或出版線修正的 forward-merge 分支 `RELEASE-v<X.Y.Z>-<slug>`（任何 Task ID 都可配；與 release.sh 的線歸屬一致，lib-batch.sh `batch_branch_of`；使用者 2026-12-09，見 release.md「候選版」第 4 點）。
 - 逐一跑 `merge-guard.sh`（最後一行 `GUARD FAIL` 就不合併）。擋：
   - 實作寫在 crates/ 外不會被編譯的 `.rs`；
   - 程式碼任務 crates/ 無改動（合併單 `**純文件：** 是` 例外）；
-  - crates/ 淨刪除超過 150 行（合併單 `**大量刪除：** <理由>` 例外）。
+  - crates/ 淨刪除超過 150 行（合併單 `**大量刪除：** <理由>` 例外）；
+  - 出版線修正分支（`RELEASE-v*`、`*-backport-v*`）改到 `.github/`、`scripts/`，或非新增檔單檔增刪超過 `GUARD_FIX_MAX_LINES`（預設 300；rustfmt 式整檔格式化）→ 拆單（2026-12-09；backport 分支另由 `backport-register.sh --seal` 擋）。
 - 通過 guard → 以標準訊息 `git merge --no-ff --no-edit` 合併。
 - 結果處理：
   - merge-guard FAIL 或衝突 → `merge --abort`、寫／追加 `<TaskID>-verify-fail.md`（`**分類：** 實作缺陷`）、跳過。
@@ -92,7 +93,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 - platform 不得自己 `git merge`、解衝突、改合併訊息或在批次分支 commit 程式碼。防護層：
   - git hook `commit-msg` 在 `batch-*` 分支只放行腳本的合併（`OMMD_BATCH_MERGE=1`；git-guard 擋 agent 自設，也擋 `commit -n`、`commit-tree`）與只改測試報告／QA／批次報告／`usage.md` 的 commit（白名單在 `scripts/lib-batch.sh`）。
   - hook 擋不到 cherry-pick、rebase、fast-forward；**最後一道是 batch-done.sh 開 PR 前的歷史檢查**：每個合併訊息須為標準格式、內容須等於兩個父的乾淨合併（`git merge-tree`）、來源分支須在批次單表格且只合一次；一般 commit 只能改報告。不合規 → `BATCH-DONE FAIL`。
-- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住；CI 的 build-test job 同此）。
+- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住）。CI 的 build-test job（2026-12-09 起）以 `cargo nextest run --workspace --no-fail-fast`＋`cargo test --workspace --doc --no-fail-fast` 跑，失敗鍵格式與本機 cargo test 相同（ci-result.sh 對應 nextest binary-id）；只改文件（handoff／docs／tasks／*.md）的 push，build-test 以略過步驟結束、ci-result.sh 判 PASS／NOREGRESS（`SKIPPED` 行；沒有 `ommd-bin`，`BIN FAIL`）。
 
 ### 3.3 批次逾時與撤下
 - 條件：批次分支存在且尚未開 PR（`PR NONE`），自批次 id 時間起算超過 3 小時（`BATCH_MAX`）。
@@ -106,7 +107,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.4 合入 main 前擋下失敗（build／test／lint／scripts-e2e 以 GitHub CI 判定）
 - 決定：coordinator 2026-12-08；使用者裁決「採用提早推送」（批次合併後推 `batch-<id>` 跑 CI；重建後先刪遠端再推，2026-12-08 P2 方案 b）。PR 在測試**之後**才由 batch-done.sh 開，順序不能直接看 PR 的 CI；最小改動＝合併後先以 push-remote.sh 既有的 `--branch batch-<id>` 模式推批次分支（`.github/workflows/ci.yml` 的 push 觸發含 `batch-*`），不開 PR、不動 main，「PR 合併才進 main」不變。
 1. `batch-merge.sh <id> --empty` → `batch-merge.sh <id>` 合併。
-2. 每次合併或重建後推一次：`push-remote.sh --branch batch-<id> --quiet`（gitleaks 後推送；最後一行 `PUSH OK`；`--quiet` 失敗只回報不通知 triage，gitleaks 發現除外）。遠端批次分支不是本機分支的祖先（§3.5 重建後）時，腳本先以 `gh api DELETE` 刪遠端 `refs/heads/batch-<id>` 再一般推送，不 force（使用者 2026-12-08 裁決 P2 方案 b；只限 `batch-*`）。
+2. 每次合併或重建後推一次：`push-remote.sh --branch batch-<id> --quiet`（gitleaks 後推送；最後一行 `PUSH OK`；`--quiet` 失敗只回報不通知 triage，gitleaks 發現除外）。遠端批次分支不是本機分支的祖先（§3.5 重建後）時，腳本先以 `gh api DELETE` 刪遠端 `refs/heads/batch-<id>` 再一般推送，不 force（使用者 2026-12-08 裁決 P2 方案 b）。同一先刪再推規則只用於 `batch-*` 與 release.sh 推的 `release/v<X.Y.Z>`／`hotfix/v<X.Y.Z>`（使用者 2026-12-08 裁決「release／hotfix 分支先刪遠端再推」，release.md「候選版」第 3 點）；其他分支一律拒絕。
 3. `ci-result.sh --sha batch-<id> --baseline $(git merge-base main batch-<id>) --timeout 540 --download-bin ~/.cache/oh-my-moda/ci-bin/batch-<id>`（每次最多 9 分鐘，`CI PENDING` 就重跑，累計上限 120 分鐘）：
    - **基準**＝main 的 push run 中，headSha 是批次 merge-base 祖先（或本身）的最新一個；它還沒跑完就等，不退回更舊（cancelled／沒有 build-test 結果才往更舊找）。`BASEFAIL` 行＝**基準失敗**（不算本批任務）。
    - 失敗測試鍵＝`<測試執行檔>::<測試名>`（doctest `<crate>-doc::<名稱>`），跨 crate 同名測試不會互相抵銷。
@@ -176,6 +177,27 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.9 合入定義（原 5）
 任務合入＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
 
+### 3.10 非批次 PR（coordinator 的 `pr/<slug>`）
+使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。
+- **範圍**：coordinator 的腳本、hooks、CI（`.github/`）、流程文件（`.claude/skills/`、`tasks/`、`AGENTS.md`、`docs/`）。**程式碼**（`lib-batch.sh is_code_path`：任何層級的 `crates/`、任何 `Cargo.toml`／`Cargo.lock`、任何 `*.rs`（含 `build.rs`）——含 `oh-my-moda/`、`oh-my-moda-skills/`、巢狀 `oh-my-moda/oh-my-moda/` 與 repo 根）一律走 swe → 合併單 → 批次，pr-open.sh／pr-approve.sh／pr-land.sh 都拒絕；edit-guard 擋主 tree 程式碼用同一定義。
+- **路徑分類**（`lib-roles.sh pr_path_class`，以 `merge-base origin/main <head>` 為準、`git diff --no-renames`：改名的舊路徑也列入，避免把程式碼或受保護檔改名移出分類）：
+  - **白名單**（不需使用者核准）：其餘 `scripts/**`、`.claude/skills/**`、`tasks/**`、`docs/**`、`AGENTS.md`。
+  - **REQUIRES-USER**（仍可走 `pr/`，但須使用者核准：核准登記第二行含 `user-approved`）：防護與流程控制本身——`scripts/hooks/**`、`scripts/git-hooks/**`、`.github/**`、`scripts/lib-roles.sh`、`scripts/lib-hook.sh`、`scripts/lib-batch.sh`、`scripts/push-remote.sh`、`scripts/pr-*.sh`、`scripts/pump.sh`、`.claude/settings*.json`；建置與出版——`scripts/cargo-limit.sh`、`scripts/release.sh`、`scripts/deploy-ommd.sh`、`scripts/ci-rust-toolchain.sh`、`oh-my-moda/**`（含 rust-toolchain.toml、deny.toml、.cargo/）；以及白名單外的一切。理由：這些檔決定誰能核准、合併、推送，coordinator 自己改自己核准等於沒有審查（2026-12-09 審查 S3）。
+- **不在此限**（照舊直接 commit 到本機 main）：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／`release-plan.sh`、出版與部署紀錄）。
+- **流程**：
+  1. coordinator 在拋棄式 worktree 開分支：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main`（slug：`^[a-z0-9][a-z0-9._-]{0,60}$`），改檔、測試、commit（行為與 reference 檔同一 commit）。
+  2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`：說明檔以 realpath 解析須在 `/tmp/claude-<uid>/` 或 `oh-my-moda-wt/` 底下、≤64KB，標題＋說明先過 `gitleaks stdin`（沒有 gitleaks → FAIL）→ 推本機 main（`lib-roles.sh push_main`：push-remote.sh exit 0＝OK／SKIP 才繼續）→ 路徑檢查 → `push-remote.sh --branch pr/<slug> --quiet` → 沒有 OPEN PR 就 `gh pr create --base main`，有就更新。改了再 commit、重跑同一指令即更新 PR。最後一行 `PR OPEN #<n> <url> <head>`。
+  3. **核准**：coordinator 審查 diff 後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-approve.sh <n> "<審查摘要>" [--user-approved]`，把 GitHub 上目前的 head 寫進 `/home/ubuntu/.local/state/oh-my-moda/pr-approved/<n>`（`lib-roles.sh PR_APPROVED_DIR` 寫死絕對路徑，不從 `$HOME` 推：以 `HOME=<自備目錄>` 執行 pr-land.sh 不能偽造登記）。只由 coordinator 執行：腳本拒絕 agent 工作階段與「在 herdr pane 內且不是 coordinator pane（`COORD_PANE`）」；git-guard 另擋 moda agent 以任何形式執行 pr-approve.sh／pr-open.sh、以 `HOME=`／`GH_CONFIG_DIR=`／`XDG_CONFIG_HOME=` 改寫環境執行 pr-land.sh／push-remote.sh。PR 再被推新 commit → 登記失效（`PR WAIT #n 未核准`），須重新核准。`--user-approved` 只在 REQUIRES-USER 且使用者已明確核准時加。
+  4. 推進器規則 10d（`pr-land.sh --scan`，背景）判定 READY（已核准、CI 通過）→ 推 platform 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n>`。
+- **pr-land.sh 判定**：head 分支 `^pr/`、base main、非 fork、OPEN、mergeable；不動程式碼；CI＝`ci-result.sh --pr <n> --timeout 0 --baseline <merge-base origin/main> --require scripts-e2e,lint` 為 PASS／NOREGRESS（main 的 build-test 有既知失敗，只擋新失敗）、判定的 run commit＝PR head，且該 run 的 **scripts-e2e、lint job 都存在且 conclusion＝success**（skipped／cancelled／不存在不算；ci.yml 對 `pr/` PR 一律跑 scripts-e2e）；核准登記相符；主 tree 沒有和 PR 改動重疊的未提交檔。
+  - **只看重疊**的理由：主 tree 長期有其他角色未提交的改動（index 已 add、未追蹤檔），一律要求乾淨會永遠等不到；而 `git merge --ff-only` 只在改動檔與這些檔重疊時才會失敗，所以只擋重疊。
+  - 同一 (PR, head) 的 CI 失敗結果快取，不重跑 ci-result；gh 呼叫一律 timeout 60。
+- **順序**（2026-12-09 審查 C5）：**判定全部通過才寫入**——上述判定（CI、核准、路徑分類、重疊）加上 `git merge-tree --write-tree main <head>` 無衝突（有衝突 → FAIL）、主 tree 在 main，任一不過就結束，不推本機 main、不寫 GitHub。fetch origin main 合併前只做一次（`--scan` 在外層 fetch 一次、子程序沿用，repo 名以 `PRLAND_REPO`／`CI_REPO` 傳入）。
+- **合併**：origin/main 不是本機 main 的祖先（有人在 GitHub 上直接合併過，e2e S27）→ 先以下述同步方式把 GitHub main 併入本機 main（有衝突 → WAIT）→ 推本機 main（`push_main`：exit 0＝OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main → merge-tree 以最新本機 main 再驗一次 → 合併前再讀一次 PR（OPEN、base main、head＝登記的 head）→ **寫同步標記前一刻**檢查 `.git/index.lock`（存在 → WAIT，不先在 GitHub 合併，e2e S06；此後到 `gh pr merge` 之間沒有網路呼叫）→ 寫同步標記 → `gh pr merge --merge --match-head-commit <head>`（只用 merge commit）。推進器規則 11 在 pr-land.sh 持有 `.pr-land.lock` 時不自動 commit，避免推送後到 ff 之間本機 main 分岔；push-remote.sh 一般模式在鎖被其他程序持有、或 origin/main 不是本機 main 祖先時回 `PUSH SKIP …（等 pr-land 同步）` exit 0、不通知 triage（pr-land.sh 自己呼叫時繼承持鎖的 fd，不受限）。
+- **合併後**：呼叫 `gh pr merge` **之前**就寫 `docs/coordination/.pr-land-sync/<n>`（merge commit、失敗次數、原因、head；沒合併成功且 PR 仍 OPEN 才移除），避免合併成功後被中斷就沒人同步；`--scan` 另以兜底列出「GitHub 已 MERGED、merge commit 不在本機 main」的 `pr/` PR（沒有標記也列 SYNC）。確認 MERGED 後→ 驗證 merge commit（≥2 親代、含 head）→ 刪遠端 `pr/` 分支 → 本機 main 同步：本機 main 是 merge commit 的祖先 → `git merge --ff-only`；分岔（本機有 GitHub 沒有的 commit——推進器規則 11 每 5 分鐘自動 commit 交接單，是常態，e2e S11b／S27）→ `git merge-tree --write-tree` 無衝突就建同步 commit（第一親代＝本機 main、第二親代＝merge commit）再 ff，不 reset、不遺失 commit；真正衝突才 SYNC-FAIL。之後任何失敗 → `PR SYNC-FAIL #n <原因>`（照實：index.lock、主 tree 未提交檔擋住、主 tree 不在 main、本機 main 與 merge commit 衝突、squash 合併…），通知 coordinator「已合入 GitHub，本機同步失敗」；推進器每 30 分鐘推 platform 重跑，連續 3 次以【上報使用者】推 coordinator。本機 main 與 merge commit 衝突不自動解，交 coordinator 裁決。
+- **結果**：`PR MERGED #<n> <merge commit>`；PENDING／未核准／head 變動／mergeable 未知／重疊 → `PR WAIT`；gh 暫時失敗、CI ERROR → `PR ERROR`（--scan 連續 3 輪才通知）；CI 失敗、job 未成功、衝突、fork、批次或非 `pr/` 分支、base≠main、動程式碼 → `PR FAIL`，以【回覆 coordinator】通知（同一 head 一次）；已合併重跑 → `PR MERGED …（已合入）`，只做同步。合併成功清除該 PR 的通知與快取紀錄。PR 已 CLOSED（未合併）而留有同步標記 → 刪除標記並通知 coordinator 一次（一般模式與 `--scan` 皆同；`--scan` 印 `PR CLOSED #n …`）。所有通知訊息去控制字元並以 UTF-8 字元安全截斷（`lib-roles.sh safe_text`）。
+- platform 不得自行 `gh pr merge`；批次 PR（`batch-*`）仍只走 §3.6。
+
 ## 4. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
@@ -222,3 +244,16 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 
 ## 6. 出版與部署
 見 [release.md](release.md)（原 Git Worktree §6）。候選版部署後 lead 標 `Deployed`，接 §5 C 驗收。
+
+## 7. Worktree 清理（`scripts/wt-cleanup.sh`）
+- 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。執行者 coordinator：先跑 dry-run（預設、唯讀）審查分類，再 `--apply`；**尚未接上 patrol 定期執行**。
+- 分類（依序判定，每個 worktree 一個）：
+  - **SKIP**：名稱不是 `^[A-Za-z0-9._-]+$`（含 `|`、空白、換行等）→ 一律不處理，只列出。
+  - **KEEP**（不得碰）：`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-backport-v*`（backport-register.sh 登記、release.sh 合併）；HEAD 在 main 上但分支沒有自己的 commit 證據（剛派工尚未 commit）；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。`*-swe-ommd` 是每任務一個的試跑 worktree（roles.md），依一般規則分類。
+  - **ACTIVE**（不動）：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（`oh-my-moda/target`、cargo 產生的 `oh-my-moda/Cargo.lock` 除外；git status 失敗也算）；分支本身有開著的 PR；分支在進行中的批次（`handoff/BATCH-<id>-platform.md` 而 main 沒有 `docs/batches/<id>.md`，或 `batch-<id>` PR 仍開著）；分支未合入且合併單對應本 worktree（待批次，§3；`*-swe-ommd` 試跑合併單不算）；verify-fail 未結（比分支最新 commit 新、之後沒有重交合併單、main 沒有該任務更新的批次合併；單內寫了別的 worktree／分支時不算本 worktree）；派工／fix／redo 單 `handoff/<TaskID>-swe*.md` 指向本 worktree 或分支、比分支最新 commit 新且 backlog 該任務不是 Done；最後修改 < 6 小時。
+  - **MERGED**：分支 HEAD 是 main 的祖先、分支有自己的 commit 已進 main（branch reflog 有 commit 類紀錄，或 main 有 `Merge branch '<分支>'`）、乾淨、非 ACTIVE → `git worktree remove`（不加 --force）＋`git branch -d`。
+  - **STALE**：未合入、乾淨、非 ACTIVE、最後修改 > 24 小時 → 只刪 `<worktree>/oh-my-moda/target`（保留原始碼與分支）。
+  - **ORPHAN**：`oh-my-moda-wt/` 下的目錄不在 `git worktree list` → 只列出，交 coordinator 決定；git 標 prunable（目錄已不存在）且在 `oh-my-moda-wt/` 下 → `--apply` 以 `git worktree remove` 個別清登記（不用全域 `git worktree prune`）。
+- 判準與 lib-roles.sh 一致（`batch_open`、`mr_wt`、`backlog_status`）；不直接 source（lib-roles.sh 寫死 ROOT、source 時會在真 repo 建目錄，無法用拋棄式 repo 測試）。
+- 最後修改＝max（HEAD commit 時間、worktree reflog 最後一筆時間戳、`target/` 與 `.git` 以外檔案 mtime）；不用 reflog 檔 mtime（gc 會整批改寫）。
+- 安全：herdr 或 gh 查詢失敗時拒絕 `--apply`；每個動作前重新收集事實並重跑完整分類，類別變了或查詢失敗就 SKIP；有 SKIP 時最後一行 `WT-CLEANUP PARTIAL`、exit 1；`target` 只接受嚴格的 `oh-my-moda-wt/<名稱>/oh-my-moda/target`（非符號連結、realpath 相同）。git-guard 不擋 `oh-my-moda-wt/` 一般 worktree 的 `worktree remove`，此腳本不需登記為腳本例外。

@@ -71,7 +71,7 @@ while IFS=$'\t' read -r tid mr br; do
   if [[ "$excl" == *" $tid "* || "$excl" == *" $br "* ]]; then res "SKIP $tid 排除"; ns=$((ns+1)); continue; fi
   if ! batch_branch_ok "$br" || ! git -C $ROOT rev-parse -q --verify "refs/heads/$br" >/dev/null; then
     res "FAIL $tid 找不到分支或分支名不合法（${br:-空}）：請 lead 查明"; nf=$((nf+1)); continue; fi
-  [[ $br == "$tid" || $br == "$tid"-* ]] || { res "FAIL $tid 分支 $br 不屬於此 Task ID（表格被改過？），交 triage"; nf=$((nf+1)); continue; }
+  batch_branch_of "$tid" "$br" || { res "FAIL $tid 分支 $br 不屬於此 Task ID（應為 $tid、$tid-… 或出版線修正 RELEASE-v<X.Y.Z>-<slug>；表格被改過？），交 triage"; nf=$((nf+1)); continue; }
   if [[ "$seenb" == *" $br "* || "$seent" == *" $tid "* ]]; then res "SKIP $tid 同一分支或 Task ID 已處理過（表格重複）"; ns=$((ns+1)); continue; fi
   seenb+="$br "; seent+="$tid "
   rmr=$(realpath -m -- "$mr" 2>/dev/null)

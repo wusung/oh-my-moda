@@ -1,5 +1,9 @@
 # Claude Code 功能清單總表
 
+**已比對到 Claude Code：** v2.1.337
+
+（上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
+
 | 功能區 | 說明 (含來源) | oh-my-moda 現況 | 建議里程碑 | 對應 REQ 檔 |
 |--------|--------------|----------------|------------|-------------|
 |內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等)| 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 |REQ-001-builtin-tools.md|

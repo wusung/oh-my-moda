@@ -6,7 +6,7 @@ printf 'rg %s\n' "$*" >> "$log/rg.log"
 args=(); for a in "$@"; do   # 展開合併短選項（-oP → -o -P）
   if [[ $a =~ ^-[A-Za-z]{2,}$ ]]; then for ((i=1; i<${#a}; i++)); do args+=("-${a:i:1}"); done; else args+=("$a"); fi; done
 set -- "${args[@]}"
-o=(); pat=""; havepat=""; files=(); cnt=""; fixed=""; nofn=""; rec=""
+o=(); pat=""; havepat=""; files=(); cnt=""; fixed=""; nofn=""; rec=""; maxd=""; globs=()
 while [ $# -gt 0 ]; do
   case $1 in
     --) shift; break ;;
@@ -16,12 +16,28 @@ while [ $# -gt 0 ]; do
     -I|--no-filename) nofn=1 ;;
     -F|--fixed-strings) fixed=1 ;;
     -e|--regexp) pat=$2; havepat=1; shift ;;
+    --max-depth) maxd=$2; shift ;;   # 只支援 1（目錄只看頂層檔案）
+    -g|--glob) globs+=("$2"); shift ;;   # 只比對檔名（basename），不支援 ! 排除
     -*) echo "fake rg: 不支援的選項 $1" >&2; echo "rg UNSUPPORTED $1" >> "$log/rg.log"; exit 2 ;;
     *) if [ -z "$havepat" ]; then pat=$1; havepat=1; else files+=("$1"); fi ;;
   esac; shift
 done
 if [ -z "$havepat" ] && [ $# -gt 0 ]; then pat=$1; shift; fi
 files+=("$@")
+if [ -n "$maxd" ] && [ "$maxd" != 1 ]; then echo "rg UNSUPPORTED --max-depth $maxd" >> "$log/rg.log"; exit 2; fi
+if [ -n "$maxd" ] || [ ${#globs[@]} -gt 0 ]; then   # 目錄展開成頂層檔案（--max-depth 1）或遞迴檔案，再依 -g 過濾 basename
+  exp=(); for f in "${files[@]}"; do
+    if [ -d "$f" ]; then
+      if [ -n "$maxd" ]; then while IFS= read -r x; do exp+=("$x"); done < <(find "$f" -maxdepth 1 -type f | sort)
+      else while IFS= read -r x; do exp+=("$x"); done < <(find "$f" -type f | sort); fi
+    else exp+=("$f"); fi; done
+  if [ ${#globs[@]} -gt 0 ]; then
+    flt=(); for f in "${exp[@]}"; do for gl in "${globs[@]}"; do
+      case $gl in '!'*) echo "rg UNSUPPORTED -g $gl" >> "$log/rg.log"; exit 2 ;; esac
+      # shellcheck disable=SC2254   # gl 是 glob
+      case "${f##*/}" in $gl) flt+=("$f"); break ;; esac; done; done; exp=("${flt[@]}"); fi
+  files=("${exp[@]}"); [ ${#files[@]} -gt 0 ] || exit 1
+fi
 for f in "${files[@]}"; do [ -d "$f" ] && rec=1; done
 [ -n "$rec" ] && o+=(-r)
 if [ -n "$nofn" ] || { [ ${#files[@]} -le 1 ] && [ -z "$rec" ]; }; then o+=(-h); else o+=(-H); fi

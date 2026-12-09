@@ -43,18 +43,20 @@
 - 做：資源分配（開關 tab、實例上限）、卡住的 agent（§7）、流程腳本與 hooks 維護、轉達【上報使用者】、Done 稽核、AGENTS.md 變更廣播（§8.2）、偵測 lead 越權（§8.4）。
 - 不做：讀或改程式碼、技術決策、測試或維運、代收或轉寫使用者需求。
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
-- 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他）。進度與完工只通知 lead。
+- 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他；`【版本更新】`只能經 `scripts/py/announce.py`）。進度與完工只通知 lead。
+- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` → `pr-approve.sh` → platform `pr-land.sh`；範圍、路徑分類、REQUIRES-USER、判定與合併順序見 lifecycle.md §3.10）。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
+- 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
 - 統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。常駐，不適用「完工即關 tab」（只適用 swe-N）。
 - 做：架構、技術標準、非功能需求、風險評估、tool／框架決策、設計與程式碼品質；技術決策（重測、驗收、修法、續做或捨棄）、backlog **Pending** 派工（最多到 swe 上限 −1，留一個給 Redo）、從 main 建 worktree、MERGE-UNKNOWN 裁決、QA 抽審（`handoff/QA-SAMPLE-procedure-lead.md`，稽核檔是 lead 唯一可自寫的交付物）、部署後把任務在 backlog 標 `Deployed`（§4.2 C.1；用 Edit）。所有交付物以 `herdr agent prompt` 派給對應角色。
 - 不做：寫程式或交付物（越權）、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
 - 輸入：PM（核准的 proposal、範圍、驗收條件）、使用者（技術異常、營運問題）。輸出：架構圖、設計文件、決策紀錄，存 `docs/architecture/`。DoD：設計經 PM 審過、決策附理由。
 - **triage 分工**：擋部署的缺陷（release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 非批次變動、MERGE-UNKNOWN、push 失敗、`PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）歸 triage；lead 專注需求、Pending 派工、架構與 QA 抽審。同一任務掛著這些失敗單時歸 triage。
-- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。
-- **出版阻斷單搶佔 swe 名額**（使用者 2026-12-08：「出版阻斷單可搶佔 swe 名額的規則現在就加」）：出版阻斷的修正單（RELEASE-fail、BATCH-*-test-fail-triage、部署失敗、INTEGRATE-fail／DEVELOP-TEST-fail 衍生的修正，及其派出的 FIX-* 單）優先於所有一般任務取得 swe 名額，**不得因名額已滿而等待**。swe 已滿時，lead（或 triage）在 15 分鐘內選一個正在做一般任務、優先序最低（同優先序取進度最少）的 swe-N 搶佔：依下一條「中斷 swe」先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab，被搶佔任務在 backlog 退回 Pending（Notes 記「被出版阻斷 <單號> 搶佔」），再以 `next_n swe` 開新 swe-N 派出版阻斷單。不得搶佔：同為出版阻斷單的 swe、已交合併單等待批次的 swe（tab 已關不佔名額）。Reply 寫被搶佔的 swe／任務與理由。
-- 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab 或退回，再指派新 swe-N（附原 Task ID）。
+- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。不得用其他 label 開 tab 跑 swe 工作（例：`FIX-…`）：agent 建立或改名 tab 只能用 `swe-<數字>`、`swe-ommd` 或常駐角色 label，不得另開 workspace，啟動 moda／claude／codex／ommd 的 tab 也必須是這些 label，均由 `herdr-prompt-guard.sh` 擋（2026-12-09）。
+- **出版阻斷單搶佔 swe 名額**（使用者 2026-12-08：「出版阻斷單可搶佔 swe 名額的規則現在就加」）：出版阻斷的修正單（RELEASE-fail、BATCH-*-test-fail-triage、部署失敗、INTEGRATE-fail／DEVELOP-TEST-fail 衍生的修正，及其派出的 FIX-* 單）優先於所有一般任務取得 swe 名額，**不得因名額已滿而等待**。swe 已滿時，lead（或 triage）在 15 分鐘內選一個正在做一般任務、優先序最低（同優先序取進度最少）的 swe-N 搶佔：依下一條「中斷 swe」先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab，被搶佔任務在 backlog 退回 Pending（Notes 記「被出版阻斷 <單號> 搶佔」），再以 `next_n swe` 開新 swe-N 派出版阻斷單。不得搶佔：同為出版阻斷單的 swe、已交合併單等待批次的 swe（tab 已關不佔名額）。Reply 寫被搶佔的 swe／任務與理由。推進器規則 3e 在修正單建立滿 10 分鐘仍沒有 swe 在做時催 lead（From／To／Assignee 含 triage 時同時給 triage）並提示搶佔對象（30 分鐘一次）；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】送 coordinator。搶佔本身仍由 lead／triage 執行（規則正本 automation.md 規則 3e）。
+- 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`（`git -C <worktree> diff > handoff/backup/<TaskID>/<TaskID>-swe-N.diff`，副檔名 `.diff` 或 `.patch`），關 tab 或退回（關 tab 防護 herdr-prompt-guard 看到該目錄有比工作樹最新修改還新的 diff／patch 才放行未 commit 的 swe tab；存檔後又改了工作樹就要重存），再指派新 swe-N（附原 Task ID）。
 - **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
 - 決定寫在交接單 `## Reply`，附理由。
 
@@ -67,6 +69,9 @@
 
 ## sa（wD:p18）
 - 做：持續分析 Claude Code 功能與 oh-my-moda 差距，寫 `oh-my-moda/docs/requirements/sa/REQ-NNN-*.md`（README 在同目錄；功能描述、FR、NFR、可測試驗收條件、來源、使用者原話與日期）交 PM。
+- 以上游 changelog 為準：每輪先跑 `bash scripts/cc-changelog.sh`。`CC-CHANGELOG NEW <版本,…>` → Read `docs/coordination/cc-changelog.md` 該版本段落，每條新增／變更功能寫 REQ 並更新 README 總表，或在 README「## Changelog 比對紀錄」記「不適用：<理由>」；全部處理完把 README 的 `**已比對到 Claude Code：** v<x>` 標記改成最新版，commit 只含 README 與新 REQ；每份 REQ 完成即 `herdr agent prompt wD:pW` 通知 PM。`UPTODATE` → 研究總表未列的功能。推進器規則 5 依此結果推送（reference/automation.md）。
+- 每輪交付：回覆最後一行 `SA DONE REQ-xxx,…` 或 `SA NO-GAP v<標記版本>`；「巡檢完成」不算交付。
+- 閒置推送只來自推進器規則 5（watch-idle 不推 sa），節流見 reference/automation.md 規則 5。
 - 輸入：使用者（業務需求、操作流程、系統規格、功能行為）、lead（指派分析批次）、PM（澄清需求）。DoD：PM 接收並排入 backlog。
 - 不做：寫 code、排優先順序（PM）、架構決策（lead）。
 - 原則：與 Claude Code 不一致時以 Claude Code 為目標；例外限 moda 平台需要，經 PM 核准。
@@ -74,23 +79,25 @@
 ## triage（wD:pF8）
 - 收：`*-triage.md`（RELEASE-fail、REGRESS、BATCH-test-fail、PREPUSH、push 失敗、合併衝突、主 tree 未提交程式碼、main 非批次變動、ommd 缺陷、自動開 dev 失敗的 verify-fail、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`；含 DEVELOP-TEST／INTEGRATE 失敗單）。過期 PR 已在 GitHub 合併屬使用者決策，以【上報使用者】送 coordinator。
 - 決策權同 lead（含「排除或修到好」：依資源與需求重要性自行決定，排除時寫 `*-exclude-pm.md` 交 PM 執行），修好不交還 lead；程序 `handoff/TRIAGE-procedure.md`。
-- **出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 同樣適用）先於其他工作處理，15 分鐘內派出修正（swe 名額已滿時依 lead 一節「出版阻斷單搶佔 swe 名額」搶佔，不得等待名額），必要時先 revert 肇事任務或請 PM 排除，恢復出版。未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。規則 3d 只對 `RELEASE-fail-*`、`INTEGRATE-fail-*`、`DEVELOP-TEST-fail-*`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 生效；`<TaskID>-deploy-fail.md` 與 `REGRESS-*` 走規則 3／3c 一般推送。
+- **出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 同樣適用）先於其他工作處理，15 分鐘內派出修正（swe 名額已滿時依 lead 一節「出版阻斷單搶佔 swe 名額」搶佔，不得等待名額；派給 swe 的修正單建立滿 10 分鐘仍沒人做，推進器規則 3e 催 lead／triage，上報條件同該節），必要時先 revert 肇事任務或請 PM 排除，恢復出版。未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。規則 3d 只對 `RELEASE-fail-*`、`INTEGRATE-fail-*`、`DEVELOP-TEST-fail-*`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 生效；`<TaskID>-deploy-fail.md` 與 `REGRESS-*` 走規則 3／3c 一般推送。
 - 改寫歷史等破壞性操作一律【上報使用者】。
 
 ## platform（wD:pZ，單一實例）
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
 - 批次（Git Worktree §4、lifecycle.md §3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 輸入：lead（基礎設施／維運需求）、swe（建置產物）、QA（環境與流程合規需求）。輸出：CI/CD 設定、環境腳本、部署手冊、監控告警、runbook、版本 tag。DoD：環境穩定且有版本、pipeline 綠、部署成功、監控就位、runbook 已寫。
-- 不做：`gh pr merge／create`（git-guard 擋）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
+- 非批次 PR（lifecycle.md §3.10）：推進器規則 10d 推「PR #<n> 已核准、CI 通過」時執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n> 2>&1 | tail -5`，貼最後一行：`PR MERGED` 完成；`PR WAIT`／`PR ERROR` 結束本輪（推進器再通知）；`PR FAIL` 不重跑（腳本已通知 coordinator）；`PR SYNC-FAIL`（已合入 GitHub、本機同步失敗，例：主 tree 未提交檔擋住、index.lock）→ 寫 `handoff/PR-<n>-sync-triage.md` 交 triage 清理後重跑，不 reset／stash（推進器每 30 分鐘提醒，連續 3 次上報）。不自行登記核准（`pr-approve.sh` 只給 coordinator）。只處理 `pr/<slug>` PR，批次 PR 照舊走 batch-done.sh。
+- 不做：直接下 `gh pr merge／create`（git-guard 擋；`pr/` PR 只經 pr-land.sh 合併）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
   1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`；部署 release 分支加 `DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
-  2. 腳本固定做：以 main 建臨時 worktree → `cargo install --locked --force` → `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名）→ `DEPLOYMENTS.md` 條目並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
-  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
+  2. 腳本固定做：先把 `DEPLOY_REF` 解析成 40 位 commit，再以它建臨時 worktree（建立後核對 HEAD）→ 取執行檔：**出版部署優先用該 commit 的 GitHub Actions `release-bin` artifact**（使用者 2026-12-08：「部署改用 CI 執行檔」，降低本機編譯負載；只有推 `release/v*`、`hotfix/v*` 才建，在 GitHub-hosted 一次性 runner 建置並簽 build provenance attestation；部署以 `gh attestation verify` 驗來源，build-test／lint 也須 success；規則見 scripts.md `deploy-ommd.sh`），驗證任一項不過或沒有 artifact → 本機 `cargo install --locked --force`（log、`deployed.json` 的 `ci_why` 寫原因；出版部署連續 3 次退回本機 → 自動交 lead `handoff/DEPLOY-CI-FALLBACK-lead.md`）。手動部署（沒有 `SEMVER_SET`、或 `DEPLOY_REF=main`）一律本機建置、不呼叫 gh→ `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名、完整 64 碼 sha256、`source`、`ci_run`、`ci_why`）→ `DEPLOYMENTS.md` 條目（含「來源」）並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
+  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>（來源：CI run <id>｜本機 cargo install（<原因>）；sha256 <前 16 碼>）` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
   4. FAIL：舊版自動保留為 `~/.cargo/bin/<執行檔>.prev`；執行 `deploy-ommd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）退回 **lead**；swe tab／worktree 已清理，由 lead 指派新 swe-N（附原 Task ID）。
   5. 查部署版本：`deploy-ommd.sh --status`；每日 Done 稽核第 ⑥ 項以此核對是否已實際部署。
   6. `handoff/DEPLOY-definition.md` 不再使用，以本節為準。
 
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
+- 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
 - 開 tab：lead 從 main 建 worktree（Git Worktree §2），`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，取回應 JSON 的 pane ID 後 `herdr pane run <pane_id> moda`。
 - peer review 由 review tab 審批次 PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
@@ -145,7 +152,8 @@
 
 ## 環境注意事項（原 Notes）
 - 執行 `ommd` 前須先 build（`cargo build --workspace`）。
-- **Rust 編譯同時最多 2 個**（使用者 2026-12-08）：`~/.local/bin/cargo` → `scripts/cargo-limit.sh`（PATH 排在 `~/.cargo/bin` 前），build／check／test／install／clippy 等先取 `~/.local/state/oh-my-moda/cargo-slots/` 名額，滿了排隊（stderr 印「排隊等待名額」與佔用者），cargo 結束即釋放；名額數 `CARGO_LIMIT`。**不得以 `~/.cargo/bin/cargo` 繞過**。
+- **Rust 編譯同時最多 2 個**（使用者 2026-12-08）：`~/.local/bin/cargo` → `scripts/cargo-limit.sh`（PATH 排在 `~/.cargo/bin` 前），build／check／test／install／clippy 等先取 `~/.local/state/oh-my-moda/cargo-slots/` 名額，滿了排隊（stderr 印「排隊等待名額」與佔用者），cargo 結束即釋放（cargo 以子程序執行、名額鎖 fd 不傳給子孫，cargo test 留下的孤兒行程不會佔住名額）；名額數 `CARGO_LIMIT`。出版建置（release.sh 本機 build／test、deploy-ommd.sh 本機建置）設 `CARGO_LIMIT_CLASS=release`：先用出版專用名額 `release.lock`、再排一般名額，一般呼叫不得用 release.lock（2026-12-09）；owner 記錄的程序已結束而鎖仍被持有時，排隊訊息印「owner 已結束但鎖仍被持有：<fuser 結果>」。**不得以 `~/.cargo/bin/cargo` 繞過**。
+- **sccache 編譯快取**（使用者 2026-12-08）：cargo-limit.sh 取得名額後，`RUSTC_WRAPPER` 未設且 `~/.local/bin/sccache`（`scripts/sccache-install.sh` 安裝）存在時自動設為 sccache（快取 `~/.cache/sccache`，上限 30G；伺服器走 `$XDG_RUNTIME_DIR/sccache.sock`、以乾淨環境啟動），跨 worktree 共用依賴 crate 的編譯結果；debug incremental 下工作區 crate 不進快取（預期行為，不關 incremental）。出版／部署建置不用共用快取（deploy-ommd.sh 設 `OMMD_NO_SCCACHE=1`；cwd 在 batch／release／hotfix worktree 也自動停用）。要停用時 `RUSTC_WRAPPER= cargo …`。
 - ommd 需 moda 模型端點與 API key（`~/.claude/settings.json` 或環境變數）。
 - 建立 tab 範例（先確認 `test "${HERDR_ENV:-}" = 1`）：
   ```bash
