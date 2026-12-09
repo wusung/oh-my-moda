@@ -61,3 +61,4 @@ REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-
 - SA-243：Pending，High，lead，目標版本 v0.5.0。（git PR flow）
 
 **排定時程：** 依優先序排入 v0.5.0 開放線，SA-237 與 SA-210 同批考慮。
+**完成：** 2026-12-10
