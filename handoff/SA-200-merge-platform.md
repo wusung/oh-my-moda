@@ -1,6 +1,6 @@
 **Task ID:** SA-200（互動模式工具呼叫與結果呈現）
-**From:** lead → **To:** swe-1342
-**Assignee:** swe-1342
+**From:** lead → **To:** swe-1361
+**Assignee:** swe-1361
 **Background:** platform 批次驗證 SA-200 沒過（合入 main 前擋下）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-verify-fail.md。原 dev-N 交接後已關 tab，由你接手修正。
 **分支／worktree（沿用，不另開）：** SA-200-swe-1116 ／ /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116/oh-my-moda
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1116.md
@@ -9,7 +9,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.39s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.69s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
 e06a6178 fix: SA-200 restore missing default mode detection in agent.rs
 9ebe3906 fix: SA-200 resolve merge conflicts and correct tool rendering
