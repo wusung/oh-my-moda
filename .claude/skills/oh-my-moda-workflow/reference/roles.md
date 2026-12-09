@@ -67,7 +67,7 @@
 - PR 裁決：批次 PR 被使用者退回（或 review 清單無法採用）時執行 `handoff/PR-<n>-review-fail-pm.md`：逐任務修正（寫或追加 verify-fail＋分類）／放行／撤下，需求面協同 SA；Reply 區最後寫 `**裁決完成：**`，推進器隨即撤下批次。
 - 不做：設計技術方案、寫 code、執行或重測、撰寫業務需求／系統規格（SA）。
 - 輸入：使用者（合約、成本、時程）、SA（REQ）、lead（可行性、架構影響）。DoD：proposal 經 lead 與 coordinator 核准、需求可追溯。
-- **backlog 只用 Read＋Edit 逐列改**；決議要附執行輸出（例：`PLAN OK …`）。
+- **backlog 只用 codemod.py 逐列改**（`Replace(<backlog>, <原列>, <新列>)`；Edit／Write 被 edit-guard 擋）；決議要附執行輸出（例：`PLAN OK …`）。
 
 ## sa（wD:p18）
 - 做：持續分析 Claude Code 功能與 oh-my-moda 差距，寫 `oh-my-moda/docs/requirements/sa/REQ-NNN-*.md`（README 在同目錄；功能描述、FR、NFR、可測試驗收條件、來源、使用者原話與日期）交 PM。

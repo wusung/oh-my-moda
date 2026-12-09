@@ -54,7 +54,7 @@ flowchart LR
 3. **交接用檔案**：`handoff/<TaskID>-<slug>.md`（專案根目錄、絕對路徑），prompt 只寫「請執行 <路徑>」；不 prompt 自己。寫法見 [reference/handoff.md](reference/handoff.md)。
 4. **swe 只在自己的 worktree**（從 main 開，`<TaskID>-<label>`）；不碰主 tree、不合併、不跑 build/test。
 5. **main 的程式碼只由 `batch-done.sh` 經 GitHub PR 合入，review 通過才合併（`pr-merge.sh`，merge commit）**：review agent（`review` tab）PASS 或使用者按 Merge 即合併；review agent FAIL 逐任務寫 verify-fail 並撤下批次；使用者退回交 PM 裁決。agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
-6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 Edit tool 改（sed／重導向會被擋）；changelog 只由 PM 寫。
+6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 codemod.py 腳本改（Edit／Write、sed／重導向都會被擋）；changelog 只由 PM 寫。
 7. **git 禁區**：clean／stash／reset --hard／整目錄還原／碰遠端／改 main 參照／刪改 tag／push；主 tree commit 只提交自己的檔案（`git commit -- <路徑>`）。
 8. **產品原則**（對標 Claude Code、需求與技術由 PM／Lead 決定、模型由使用者決定、報告不可盡信、憑證不讀不印不傳）：見 AGENTS.md「產品原則」。
 9. **監看用事件觸發＋長間隔 loop 備援**，不得只用短間隔輪詢。

@@ -46,7 +46,7 @@
 
 **B. 執行方（收到交接單的人）**
 1. 每個動作都必須是**真的 tool 呼叫**（Bash／Read／Edit／Write）。回覆中寫 `<bash>`、`<read>`、`<edit>`、`<command>` 等標籤或貼指令文字＝**沒有執行**；Stop hook `scripts/hooks/unexecuted-cmd-guard.sh` 擋下。
-2. **Edit 前必先 Read**：`old_string` 只能從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。Edit 回 `String to replace not found` → 重新 Read 再試，不得改成文字輸出或宣稱已修改。
+2. **改 repo 內檔案一律用 codemod.py 腳本**（edit-guard 擋 Edit／Write；reference/scripts.md「產生 assets 與程式碼」）：`Replace` 的原文從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。看最後一行：`CODEMOD OK` 即完成；`CODEMOD FAIL`（錨點次數不符等）→ 重新 Read 修腳本重跑，不得改成文字輸出或宣稱已修改。
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單不清楚：回 `Needs Clarification` 並列出缺什麼，不猜任務內容（例：不得把 SA-037 解讀成別的 REQ）。

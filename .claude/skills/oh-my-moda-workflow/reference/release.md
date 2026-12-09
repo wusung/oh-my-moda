@@ -55,7 +55,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --include SA-220@
 bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 ```
 - 只 commit `docs/releases/next.md`；最後一行 `PLAN OK …` 必須貼進決議。**release.sh 只讀 main 上已 commit 的計畫**（工作樹未提交的改動不生效；計畫裡的 sha 每次重新驗證，須為 main 上的合併）；計畫檔只由 PM 以本腳本產生並 commit（edit-guard 擋其他角色、path-typo-guard 擋 shell 寫入）。
-- **backlog 只能用 Edit tool 改**（path-typo-guard 擋 sed／重導向／tee／python 寫入）；pre-commit 與推進器規則 1d 以 `scripts/backlog-check.sh` 檢查表格完整性、env 行、ANSI、列數驟減。
+- **backlog 只能用 codemod.py 改**（edit-guard 擋 Edit／Write；path-typo-guard 擋 sed／重導向／tee／python open() 寫入）；pre-commit 與推進器規則 1d 以 `scripts/backlog-check.sh` 檢查表格完整性、env 行、ANSI、列數驟減。
 - `**納入：** <TaskID>[@X.Y.Z] | <合併 sha>@X.Y.Z`：破例歸線（TaskID 不寫 @ 歸最舊的待正式線；sha 給非 `<TaskID>-` 分支的修正，須寫 @）並寫理由。sha 須是 main 上的合併，release.sh 每次重新驗證。
 - **排除＝revert 該任務的批次合併**（`**排除：**` 套用所有版號線）：開放線切分支時 revert；已切的線若最新 rc 含該任務，下一個 rc 在分支上 revert（上一個主線正式版已出貨的不 revert）。正式版後保留、跨版延續，直到 PM 從排除移除；移除後任務回到原本所屬的線（已出現在某條待正式線 rc 的任務；下一個 rc 重新 cherry-pick 它的合併），否則歸開放線（或 `**納入：**` 指定的線）。
 - **放棄整條待正式線**（`--abandon X.Y.Z`；含已凍結但 rc.1 尚未成功的線）：不再出 rc、不擋後面的正式版；它的任務歸下一條更新的待正式線，沒有才回開放線。
@@ -110,7 +110,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 **查狀態用 `bash scripts/release-status.sh`（唯讀）**；`release.sh --promote [--now]` 會在條件成立時真的打 tag。
 
 ## changelog 與版本更新（PM）
-- **changelog 只由 PM 寫**：其他角色不得修改（PreToolUse hook `edit-guard.sh` 擋）；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
+- **changelog 只由 PM 寫**：其他角色不得修改；PM 也以 codemod.py 腳本在 `changelog-*` worktree 改（edit-guard 擋所有角色以 Edit／Write 改 repo 檔；只准 PM 由 git-guard 在 `changelog-*` ff 合入 main 時把關）；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
 - 部署 PASS 後推進器規則 14 偵測 `docs/changelog.md` 沒有該部署 hash 的段落 → 推 PM 執行 `handoff/RELEASE-NOTES-procedure-pm.md`。
 - 流程（開 WT 改完直接 merge 進 main，不經 platform 批次、不經 integrate.sh、不跑其他流程）：從 main 開 `changelog-<部署hash>` worktree → 只改其中的 `docs/changelog.md` 並 commit → 主 tree `git merge --ff-only changelog-<部署hash>`（主 tree 的 merge 只放行 PM 的 `changelog-*` 分支，`git-guard.sh`）→ 移除 worktree 與分支 → 送 coordinator `【版本更新】`。
 - **【版本更新】一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>` 送**（使用者 2026-12-09；先加 `--dry-run` 看全文）：內容自動取 main 的 `docs/changelog.md` `## <tag>` 段落、`deployed.json`（並行槽 `lines/vX.Y.Z/`）、`docs/usage.md` 的教學段落標題，以陣列參數執行 `herdr agent prompt wD:p12 <全文>`，不經 shell。自我檢查不過（找不到段落、字面 `\n`、REQ 路徑不存在、使用者可見任務沒有教學段落、部署紀錄不符）→ `ANNOUNCE FAIL <原因>`、不送：修 changelog／交 platform 補 usage.md 後重跑。
