@@ -14,7 +14,13 @@ CLI（lib-roles.sh 用）：
                                             → pr-land.sh 合併前重新驗證：OK（exit 0）| WAIT／ERROR <原因>（exit 1）
   pr_lib.py --root R handoff-filter <路徑…>  → 推進器規則 11：去掉與開工紀錄對不上的 handoff/PR-<n>-review.md
   pr_lib.py --root R persist <n> <head>     → 判定成立就保存（record_verdict）並印出 PASS｜FAIL｜（空）
+task PR（PR-PER-TASK，使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 的任務分支 `<TaskID>-…`（is_task_branch）各開一張 PR；
+  出版線修正分支（RELEASE-v<X.Y.Z>-…、REGRESS-…、INTEGRATE-…、FIX-…、DEVELOP-…；is_fix_branch，類別 fix）也以 task_pr.py 開 PR 進 main（2026-12-10 C1）。
+  兩者合稱「變更分支」（is_change_branch）：pr_merge.py／pr_pump.py／review_start.py／task_pr.py／migrate_merge_tickets.py／work_audit.py 共用本檔的
+  branch_kind、task_rid、task_record、verify_fail_of、worktree_list、worktree_of、own_task_pr、parse_pr_url、main_root、delete_remote_if、sync_main。
+  pr_lib.py push-kind <分支>（不需 --root）：push-remote.sh --branch 的分支類別 批次｜PR｜出版（一行呼叫）。
 """
+import fcntl
 import json
 import os
 import re
@@ -30,9 +36,19 @@ COORD_PANE = "wD:p12"
 PM_PANE = "wD:pW"
 SA_PANE = "wD:p18"
 TRIAGE_PANE = "wD:pF8"
+LEAD_PANE = "wD:pT"
+PLAT_PANE = "wD:pZ"
 TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
+# 任務分支（swe 的 <TaskID>-<label>；main_merges.py（lib-release.sh batch_merges）的 task 分類同一套判定）
+TASK_BR_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
+# 出版線修正分支（2026-12-10 A5／C1）：不是 task 分支；以 task_pr.py 開 PR（類別 fix）。REGRESS-<hash>- 不論 hash 長相一律算修正分支
+#   （舊判定：REGRESS-1234567-x 合 TASK_BR_RE 而被當成 task、REGRESS-37237a7-x 不合，依 hash 長相不一致）。
+FIX_PREFIX_RE = re.compile(r"^(RELEASE-v|REGRESS-|INTEGRATE-|FIX-|DEVELOP-)")
+FIX_BR_RE = re.compile(r"^(RELEASE-v[0-9]+\.[0-9]+\.[0-9]+|REGRESS|INTEGRATE|FIX|DEVELOP)-[A-Za-z0-9._-]{1,100}$")
+BACKPORT_RE = re.compile(r"-backport-v[0-9]")   # backport 分支在出版線上（backport-register.sh），不進 main
+REL_PUSH_RE = re.compile(r"^(release|hotfix)/v[0-9]+\.[0-9]+\.[0-9]+$")   # 同 lib-batch.sh REL_RE
 # 與 lib-roles.sh REVIEW_FMT 相同（tests/test_pr_lib.py 比對兩者）
 _FMT_HEAD = "「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；"
 _FMT_FAIL = {
@@ -44,8 +60,57 @@ _FMT_FAIL = {
 
 
 def review_fmt(kind="batch"):
-    """review 單的判定格式說明（batch：清單以 Task ID 開頭；pr：以檔案開頭）。"""
-    return _FMT_HEAD + _FMT_FAIL[kind]
+    """review 單的判定格式說明（batch／task：清單以 Task ID 開頭；pr：以檔案開頭）。"""
+    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind]
+
+
+def is_task_branch(b):
+    """task PR 的 head 分支：<TaskID>-…（TASK_BR_RE）。不算：swe-ommd 試跑（*-swe-ommd，成果不進系統）、backport（*-backport-v…）、
+    出版線修正分支（FIX_PREFIX_RE：RELEASE-v／REGRESS-／INTEGRATE-／FIX-／DEVELOP-，即使形狀像 <TaskID>-…）。"""
+    b = b or ""
+    return bool(TASK_BR_RE.match(b)) and not b.endswith("-swe-ommd") and not FIX_PREFIX_RE.match(b) and not BACKPORT_RE.search(b)
+
+
+def is_fix_branch(b):
+    """出版線修正分支（類別 fix）：FIX_BR_RE，backport 除外。"""
+    b = b or ""
+    return bool(FIX_BR_RE.match(b)) and not BACKPORT_RE.search(b)
+
+
+def is_change_branch(b):
+    """task_pr.py 可開 PR 的分支：task 或 fix。"""
+    return is_task_branch(b) or is_fix_branch(b)
+
+
+def task_id(b):
+    """分支開頭的 Task ID（SA-200-swe-1121 → SA-200）；不符 → ""。"""
+    m = re.match(rf"^({TASK_RE})-", b or "")
+    return m.group(1) if m else ""
+
+
+def branch_kind(b):
+    """batch｜pr｜task｜""（pr_merge.py、review_start.py、pr_pump.py 共用）。"""
+    if BATCH_RE.match(b or ""):
+        return "batch"
+    if PR_RE.match(b or ""):
+        return "pr"
+    if is_task_branch(b):
+        return "task"
+    return "fix" if is_fix_branch(b) else ""
+
+
+def push_kind(b):
+    """push-remote.sh --branch 的分支類別：PR（pr/*、task、fix：只由 pr-open.sh／task_pr.py 以 OMMD_PR_PUSH=1 推）｜出版（release/v*、hotfix/v*）｜批次（其他，由 push-remote.sh 再驗格式）。"""
+    if PR_RE.match(b or "") or is_change_branch(b):
+        return "PR"
+    return "出版" if REL_PUSH_RE.match(b or "") else "批次"
+
+
+def task_rid(b):
+    """變更分支的紀錄 ID：task → Task ID（SA-200-swe-1 → SA-200）；fix → 分支名本身；其他 → ""。"""
+    if is_task_branch(b):
+        return task_id(b)
+    return b if is_fix_branch(b) else ""
 
 
 REVIEW_FMT = review_fmt("batch")
@@ -94,6 +159,224 @@ def run(cmd, timeout=120, input=None, cwd=None, env=None):
 def state_key(branch):
     """狀態檔名用：pr/<slug> 的 / 換成 _（batch-<id> 不變，沿用既有檔名）。"""
     return branch.replace("/", "_")
+
+
+RECORD_BRANCH_RE = re.compile(r"^\*\*分支(?:：|:)\*\*\s*`?([^`\s]+)`?\s*$", re.M)
+
+
+def task_record(ctx, branch):
+    """任務分支的 PR 紀錄（task_pr.py 寫的 handoff/<ID>-merge-platform.md，沿用合併單檔名供推進器狀態機判讀）。
+    先看 handoff/<task_rid>-merge-platform.md（「**分支：**」欄＝branch），再掃其他紀錄（swe-fix 以分支名為 ID 的單）；都沒有 → 預設路徑。
+    fix 分支只有 handoff/<分支>-merge-platform.md。"""
+    tid = task_rid(branch)
+    first = ctx.handoff / f"{tid}-merge-platform.md"
+    cands = [first] + (sorted(p for p in ctx.handoff.glob(f"{tid}-*-merge-platform.md")) if is_task_branch(branch) else [])
+    for p in cands:
+        try:
+            m = RECORD_BRANCH_RE.search(p.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        if m and m.group(1) == branch:
+            return p
+    return first
+
+
+def verify_fail_of(ctx, branch):
+    """變更分支的退回檔：PR 紀錄檔名的 -merge-platform.md 換成 -verify-fail.md（swe-fix 以分支名為 ID 的紀錄也對得上）。"""
+    rec = task_record(ctx, branch)
+    return ctx.handoff / (rec.name[:-len("-merge-platform.md")] + "-verify-fail.md")
+
+
+def worktree_list(ctx):
+    """[(worktree 路徑, 分支)]（detached → 分支為 ""）；pr_merge／migrate／swe_facts／work_audit 共用。"""
+    res = []
+    for line in ctx.git("worktree", "list", "--porcelain")[1].splitlines():
+        if line.startswith("worktree "):
+            res.append([line[len("worktree "):], ""])
+        elif line.startswith("branch refs/heads/") and res:
+            res[-1][1] = line[len("branch refs/heads/"):]
+    return [tuple(x) for x in res]
+
+
+def worktree_of(ctx, branch, wts=None):
+    """branch 所在的 worktree 路徑（沒有 → ""）。"""
+    return next((w for w, b in (worktree_list(ctx) if wts is None else wts) if b == branch), "")
+
+
+RID_BRANCH_RE = re.compile(r"(?:分支|[Bb]ranch)[^\n`]*?`?([A-Z][A-Za-z0-9._-]*-[0-9A-Za-z][A-Za-z0-9._-]*)`?")
+
+
+def branch_of_rid(ctx, text, rid, wt, wts):
+    """合併單（或 PR 紀錄）對應的分支：worktree 的分支 → 單上「分支／Branch」欄提到、本機存在的 <rid> 或 <rid>-… →
+    唯一一個 refs/heads/<rid>-*（試跑分支除外；只有試跑分支 → 回傳它，交呼叫端判試跑）。"""
+    if wt:
+        return next((b for w, b in wts if w == wt), "")
+    for m in RID_BRANCH_RE.finditer(text):
+        b = m.group(1)
+        if (b == rid or b.startswith(rid + "-")) and ctx.git("rev-parse", "-q", "--verify", f"refs/heads/{b}")[0] == 0:
+            return b
+    refs = ctx.git("for-each-ref", "--format=%(refname:short)", f"refs/heads/{rid}-*")[1].split()
+    real = [r for r in refs if not r.endswith("-swe-ommd")]
+    if len(real) == 1:
+        return real[0]
+    return refs[0] if refs and not real else ""
+
+
+def own_task_pr(p, me):
+    """task_pr／pr_merge／pr_pump／work_audit 處理的 PR：本 repo 帳號（own_pr）、非 fork、base main、head 為變更分支。"""
+    return own_pr(p, me) and p.get("baseRefName") == "main" and is_change_branch(p.get("headRefName"))
+
+
+def parse_pr_url(text):
+    """gh pr create 的輸出 → (編號字串, URL)；找不到 → None。"""
+    urls = re.findall(r"https://\S+/pull/([0-9]+)", text or "")
+    if not urls:
+        return None
+    return urls[-1], re.findall(r"https://\S+/pull/[0-9]+", text)[-1]
+
+
+MAIN_TREE = "/home/ubuntu/Workspace/oh-my-moda"
+TEST_ROOT_ENV = "OMMD_TEST_ROOT"   # 只給測試注入（git-guard FLAGS 擋 agent 自設）
+
+
+def main_root(script):
+    """task_pr.py／migrate_merge_tickets.py 的 repo 根目錄（2026-12-10 A5：不收 --root）。
+    測試：環境 OMMD_TEST_ROOT。否則腳本必須是主 tree 的那一份（scripts/py/ 在主 tree 之下）：從 worktree 內的副本執行 → ValueError
+    （worktree 的副本可被 swe 改寫，再以 OMMD_PR_PUSH=1 呼叫自己的 push-remote.sh）。"""
+    env = os.environ.get(TEST_ROOT_ENV, "").strip()
+    if env:
+        return Path(env)
+    here = Path(script).resolve().parent.parent.parent
+    rc, o, _ = run(["git", "-C", str(here), "rev-parse", "--path-format=absolute", "--git-common-dir"], timeout=30)
+    if rc or Path(o.strip()) != here / ".git":
+        raise ValueError(f"須執行主 tree 的腳本 {MAIN_TREE}/scripts/py/{Path(script).name}（目前是 {Path(script).resolve()}）")
+    return here
+
+
+def remote_head(ctx, branch):
+    """origin 上 refs/heads/<branch> 的 commit（沒有或查不到 → ""）。"""
+    rc, o, _ = ctx.git("ls-remote", "origin", f"refs/heads/{branch}", timeout=60)
+    return o.split("\t", 1)[0].strip() if rc == 0 else ""
+
+
+def delete_remote_if(ctx, repo, branch, pred):
+    """遠端分支存在且 pred(遠端 head) 為真 → gh api DELETE。→ "none"（遠端沒有）｜"keep"（pred 為假）｜"deleted"｜"fail"。"""
+    rh = remote_head(ctx, branch)
+    if not rh:
+        return "none"
+    if not pred(rh):
+        return "keep"
+    return "fail" if run(["gh", "api", "-X", "DELETE", f"repos/{repo}/git/refs/heads/{branch}"], timeout=60)[0] else "deleted"
+
+
+def changes_requested(reviews, head):
+    """Request changes 只對當時的 head 有效（2026-12-10 B1；GitHub 的 reviewDecision 跨 head 不清除）：
+    reviews（gh --json reviews）中 commit.oid＝head 的審查，每位審查者取最後一筆 APPROVED／CHANGES_REQUESTED／DISMISSED，任一為 CHANGES_REQUESTED → True。"""
+    last = {}
+    for r in reviews if isinstance(reviews, list) else []:
+        if not isinstance(r, dict) or ((r.get("commit") or {}).get("oid") or "") != head:
+            continue
+        st = r.get("state") or ""
+        if st in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            last[(r.get("author") or {}).get("login") or ""] = st
+    return "CHANGES_REQUESTED" in last.values()
+
+
+def pm_ticket(ctx, n):
+    return ctx.handoff / f"PR-{n}-review-fail-pm.md"
+
+
+def pm_override(ctx, n, head):
+    """PM 對此 head 裁決放行：PR-<n>-review-fail-pm.md 的 Reply 區有「**放行：** <head 40 位>」（只對該 head 有效）。"""
+    if not re.fullmatch(r"[0-9a-f]{40}", head or ""):
+        return False
+    return bool(re.search(rf"(?m)^\s*\*\*放行(?:：|:)\*\*\s*`?{head}`?", reply_section(pm_ticket(ctx, n)) or ""))
+
+
+def pm_done(ctx, n, head):
+    """PM 單對此 head 已裁決完成：Reply 區有「**裁決完成：** <head 40 位> …」。"""
+    return bool(re.search(rf"(?m)^\s*\*\*裁決完成(?:：|:)\*\*.*{head}", reply_section(pm_ticket(ctx, n)) or "")) if head else False
+
+
+def batch_skip_taskpr(ctx, rows):
+    """batch-merge.sh 的任務表格過濾（2026-12-10 C3 互斥）：合併單欄（第 2 欄）是 task_pr.py 的 PR 紀錄（含 BODY_MARK）→ 不進批次
+    （task PR 由 pr-merge.sh 合併；hold-batch 被刪也不會重複合併）。→ (保留的行, 略過的 Task ID)。"""
+    keep, skip = [], []
+    for line in rows:
+        f = line.split("\t")
+        try:   # 合併單欄通常是絕對路徑；相對路徑以 repo 根目錄為準
+            text = (ctx.root / f[1]).read_text(encoding="utf-8", errors="replace") if len(f) > 1 and f[1] else ""
+        except OSError:
+            text = ""
+        if BODY_MARK in text:
+            skip.append(f[0])
+        else:
+            keep.append(line)
+    return keep, skip
+
+
+BODY_MARK = "<!-- task_pr.py：以下為 PR 說明 -->"   # task_pr.py 寫的 PR 紀錄標記（task_pr.BODY_MARK 引用本常數）
+
+
+def _lock(path, wait):
+    """flock（與 bash flock 相容）；wait 秒內拿不到 → None。"""
+    f = open(path, "w")
+    end = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if time.time() >= end:
+                f.close()
+                return None
+            time.sleep(1)
+
+
+def sync_main(ctx, target, desc, wait=600):
+    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫）。成功 → ""；失敗 → 原因。
+    持 .pr-land.lock（推進器規則 11 在持鎖期間不自動 commit；push-remote.sh 一般模式回 PUSH SKIP），主 tree 須在 main。
+    本機 main 是 target 祖先 → ff；分岔（本機有 GitHub 沒有的 commit，推進器規則 11 常態）且 merge-tree 無衝突 → 建同步 commit
+    （第一親代本機 main、第二親代 target）再 ff；不 reset、不遺失本機 commit；真衝突才失敗。"""
+    ctx.coord.mkdir(parents=True, exist_ok=True)
+    lk = _lock(ctx.coord / ".pr-land.lock", wait)
+    if lk is None:
+        return "另一個 pr-land.sh／同步執行中（.pr-land.lock），下一輪重試"
+    try:
+        rc, o, _ = ctx.git("symbolic-ref", "-q", "HEAD")
+        if o.strip() != "refs/heads/main":
+            return f"主 working tree 不在 main（{o.strip() or 'detached HEAD'}），無法同步本機 main"
+        out, locks = "", 0
+        for _ in range(8):
+            if ctx.git("merge-base", "--is-ancestor", target, "main")[0] == 0:
+                return ""
+            lm = ctx.git("rev-parse", "main")[1].strip()
+            if ctx.git("merge-base", "--is-ancestor", lm, target)[0] == 0:
+                c = target
+            else:
+                rc, t, e = ctx.git("merge-tree", "--write-tree", lm, target)
+                if rc:
+                    return f"本機 main 與 {target[:12]}（{desc}）衝突，無法自動同步：請 coordinator 裁決處理後重跑"
+                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，pr_merge.py）")
+                c = c.strip()
+                if rc or not c:
+                    return f"建立本機 main 同步 commit 失敗：{last_line(e)[:200]}"
+            rc, o, e = ctx.git("merge", "-q", "--ff-only", c)
+            if rc == 0:
+                return ""
+            out = o + e
+            if "index.lock" in out:
+                locks += 1
+                if locks >= 3:
+                    return f"index.lock 存在（另一個 git 程序執行中或殘留）：{last_line(out)[:200]}"
+                time.sleep(2)
+                continue
+            if "would be overwritten" in out or "untracked working tree files" in out:
+                return f"主 working tree 未提交改動擋住本機 main 同步（{' '.join(out.split())[:200]}）：請 triage 清理"
+            time.sleep(1)   # main 剛被推進（其他角色 commit）：重算
+        return f"git merge --ff-only 失敗：{' '.join(out.split())[:200]}"
+    finally:
+        lk.close()
 
 
 def batch_merges(ctx, ref, first_parent=False):
@@ -320,9 +603,10 @@ def pick_pr(prs):
 def state_cleanup(ctx, n, branch):
     """PR 合入或撤下後清除狀態檔（同 lib-roles.sh 舊 pr_state_cleanup）。"""
     k = state_key(branch)
-    for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}"):
+    for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}", ctx.coord / f".pr-label-{n}-merge-fail"):
         p.unlink(missing_ok=True)
-    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*")):
+    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
+                   (ctx.pump_dir, f"task-guard-{n}-*"), (ctx.pump_dir, f"task-cifail-{n}-*")):
         for p in d.glob(pat):
             p.unlink(missing_ok=True)
 
@@ -431,6 +715,9 @@ def handoff_filter(ctx, paths):
 
 
 def main(argv):
+    if len(argv) == 2 and argv[0] == "push-kind":
+        print(push_kind(argv[1]))
+        return 0
     if len(argv) < 3 or argv[0] != "--root":
         print("用法：pr_lib.py --root <repo> verdict|lines|pick|cleanup|review-running …", file=sys.stderr)
         return 2
@@ -471,6 +758,13 @@ def main(argv):
         r = premerge(ctx, a[0], a[1], a[2], a[3], a[4] == "1", a[5], a[6], a[7])
         print(r)
         return 0 if r == "OK" else 1
+    if cmd == "batch-skip-taskpr" and not a:   # stdin：batch_table 的列（Task ID<TAB>合併單<TAB>分支…）
+        keep, skip = batch_skip_taskpr(ctx, [x for x in sys.stdin.read().splitlines() if x])
+        for x in skip:
+            print(f"SKIP {x} task PR 紀錄（task_pr.py），由 pr-merge.sh 合併，不進批次", file=sys.stderr)
+        for x in keep:
+            print(x)
+        return 0
     if cmd == "handoff-filter":
         for p in handoff_filter(ctx, a):
             print(p)

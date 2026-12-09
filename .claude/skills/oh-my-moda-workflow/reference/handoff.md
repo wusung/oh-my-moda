@@ -71,12 +71,17 @@
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |
 | SA → PM | 需求批次完成 | 更新的 proposal／backlog | PM 更新 proposal／backlog 並回覆 Lead |
-| swe-N → Platform | 改完程式碼＋`cargo check --workspace` 通過並 commit | `handoff/<TaskID>-merge-platform.md`（分支、worktree、check 輸出、驗收條件） | 推進器以 `swe_facts` 核對後關 swe tab；合併單進待驗證佇列 |
+| swe-N → task PR | 改完程式碼＋`cargo check --workspace` 通過並 commit | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
+| 推進器 → swe-N（衝突） | task／fix PR 與 main 衝突、沒有負責的 swe tab | `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷） | 規則 10 以 swe-fix-start.sh 開 swe；swe_facts 判 conflict：`git merge main`、解衝突、重推 |
+| 推進器 → platform（通知） | task／fix PR 被退回或合併失敗 | 一行通知（只記錄、不動作） | 收尾時記入 `docs/qa/<ID>.md` |
+| pr-merge.sh → platform | task／fix PR 合入 main | `handoff/PR-<n>-done-platform.md` | platform 收尾（CI 結果、test-reports、qa、清理、通知 lead），Reply 寫 `**收尾完成：**` |
+| 推進器 → triage（main CI） | 合入後 main 的 CI 相對合併前是新失敗 | `handoff/MAIN-CI-fail-<sha12>-triage.md`（不自動 revert） | triage 裁決修正或 revert（都走 PR） |
+| migrate_merge_tickets.py → Lead | coordinator 執行 `--apply`，有未轉換的積存合併單 | `handoff/MIGRATE-<YYYYMMDD>-lead.md`（不存在／已合入／無法轉換／待裁決） | lead 逐項裁決，Reply 寫 `**裁決完成：**` |
 | 推進器 → Platform | 待驗證合併單累積一段時間（或無 swe 在開發） | `handoff/BATCH-<id>-platform.md` | platform 跑一輪批次 |
 | Platform → main | 批次中 PASS 的任務 | 測試報告、QA 報告、`batch-done.sh` 開 PR；review 通過後推進器背景重跑 batch-done.sh 合入 main、worktree 已清理、`docs/batches/<id>.md` | batch-done.sh 觸發 release.sh |
 | 推進器 → review | 批次 PR 等 review、目前 PR head 沒有成立的判定 | `scripts/review-start.sh` 產生 `handoff/PR-<n>-review.md` 與 `docs/coordination/.review/PR-<n>/` 審查資料，開 review tab | review 在 Reply 區寫判定；pr-merge.sh 驗證判定成立後處理 PR |
 | review → swe-N／PM | review agent FAIL（逐任務清單） | pr-merge.sh 寫／追加 `handoff/<TaskID>-verify-fail.md`（分類照清單）、PR 加 label＋結構化留言；batch-abandon.sh 撤下批次 | 實作缺陷 → 推進器開 swe-N；需求待釐清 → PM 走 CLARIFY（協同 SA） |
-| 使用者 → PM（PR 退回） | 使用者 Close／Request changes／加 label `review-fail`，或 review 清單無法採用 | `handoff/PR-<n>-review-fail-pm.md`（review 意見以 > 引用） | PM 逐任務裁決，Reply 區寫 `**裁決完成：**` 後推進器撤下批次 |
+| 使用者 → PM（PR 退回） | 使用者 Close／Request changes（task／fix：只算此 head 上的）／加 label `review-fail`，或 review 清單無法採用 | `handoff/PR-<n>-review-fail-pm.md`（review 意見以 > 引用；task／fix 依 head 各一段，新 head 再退回追加並重新通知） | PM 裁決：修正（寫 verify-fail）／放行（Reply 寫 `**放行：** <head>`）／撤下；最後一行 `**裁決完成：** <head> <日期>`（批次：推進器撤下批次） |
 | Platform → dev-N | 批次中 FAIL 的任務 | `handoff/<TaskID>-verify-fail.md`（推進器推給原 dev-N；原 dev-N 不在才推 lead） | dev-N 修正後重交合併單，下一輪再驗 |
 | Platform → 部署 | 批次 PASS 並合入 main | `scripts/batch-done.sh <id>` → release.sh（release 分支 build＋test）＋deploy-ommd.sh（候選版 vX.Y.Z-rc.N） | Lead 標 Deployed；dev-N 收下一輪或 close |
 | release.sh → Lead／triage | 出版 PASS／FAIL | PASS：候選版 vX.Y.Z-rc.N、本版 Task ID、`docs/releases/vX.Y.Z-rc.N.md`（通知 lead）；FAIL：`handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`（triage，卡出版優先） | Lead 標 Deployed；triage 依單上預設做法派修正（2026-12-09 起：先 `backport-register.sh <TaskID> <X.Y.Z>` 從最新 rc（無 rc 則切點）在本線修 → `--seal`；同一修正從 main 開 `RELEASE-v<X.Y.Z>-<slug>` `cherry-pick -x` 走一般批次 forward-merge；不得夾帶 `.github/`、`scripts/`、整檔格式化，見 release.md「候選版」第 4 點） |
@@ -108,7 +113,7 @@
 - Lead、PM、SA（單一實例）卡住：coordinator 偵測與處理。
 - swe-N 卡住：Lead 處理；重試兩次仍失敗 → 關該 tab，派新實例（附原 Task ID）。
 - 單一實例角色重派兩次仍失敗：coordinator 上報使用者，由使用者決定「該 pane 換模型」或「coordinator 依 Lead 決策暫代派工」。
-- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下的合併單、無機制的 PR），不得放著。
+- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下沒有 task PR 的合併單：跑 `scripts/py/migrate_merge_tickets.py` 或交 lead；無機制的 PR），不得放著。有對應 task PR 的合併單（PR 紀錄）歸該 PR 的負責方，不算 ORPHAN。
 - 所有卡住事件記在 `docs/coordination/incidents.md`（時間、pane、訊號、處理、結果）。
 
 ## 上報使用者的條件

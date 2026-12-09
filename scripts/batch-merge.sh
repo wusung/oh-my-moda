@@ -12,6 +12,8 @@
 #     衝突 → merge --abort、寫／追加 verify-fail、跳過；分支已在 main（Already up to date）→ SKIP；
 #     其他合併錯誤（非衝突）→ 停止，BATCH-MERGE FAIL 交 triage（不寫 verify-fail，避免派 dev-N 修不存在的缺陷）。
 #   --exclude：排除的任務（批次驗證 FAIL 後重建時用；verify-fail 由 platform 寫）。已開 PR（review 中）的批次拒絕重建。
+#   表格中合併單欄是 task_pr.py 的 PR 紀錄（含 BODY_MARK）的任務一律略過（stderr 印 SKIP；2026-12-10 C3：task PR 由 pr-merge.sh 合併，
+#   hold-batch 被刪也不重複合併；過濾在 scripts/py/pr_lib.py batch-skip-taskpr）。
 # 輸出：每個任務一行 `MERGED <TaskID> <分支>`／`SKIP <TaskID> <原因>`／`FAIL <TaskID> <原因>`；
 #   最後一行 `BATCH-MERGE OK <id> merged=<n> failed=<n> skipped=<n>` 或 `BATCH-MERGE FAIL <原因>`。結果另寫 $COORD/.batch-merge-<id>.txt。
 set -uo pipefail
@@ -24,7 +26,7 @@ B=batch-$id; W=$ROOT-wt/$B; bf=$HANDOFF_DIR/BATCH-$id-platform.md; out=$COORD/.b
 [ -f "$bf" ] || { echo "BATCH-MERGE FAIL 沒有批次單 $bf"; exit 1; }
 git -C $ROOT cat-file -e "main:docs/batches/$id.md" 2>/dev/null && { echo "BATCH-MERGE FAIL 批次 $id 已結束（main 有 docs/batches/$id.md）"; exit 1; }
 exec 7>"$(batch_lock_file "$COORD" "$id")"; flock -n 7 || { echo "BATCH-MERGE FAIL 批次 $id 有其他腳本執行中（batch-merge／batch-done／batch-abandon）"; exit 1; }
-rows=$(batch_table "$bf"); [ -n "$rows" ] || { echo "BATCH-MERGE FAIL 批次單沒有任務表格（| Task ID | 合併單 | 分支 | worktree |）"; exit 1; }
+rows=$(batch_table "$bf" | python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" batch-skip-taskpr); [ -n "$rows" ] || { echo "BATCH-MERGE FAIL 批次單沒有任務表格（| Task ID | 合併單 | 分支 | worktree |）"; exit 1; }
 
 # 已開 PR（review 中）的批次不重建
 if git -C $ROOT rev-parse -q --verify "refs/heads/$B" >/dev/null; then

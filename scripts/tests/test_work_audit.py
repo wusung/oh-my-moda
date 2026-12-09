@@ -303,7 +303,61 @@ class Merge(Base):
                        "isCrossRepository": False, "baseRefName": "main", "updatedAt": "2026-12-09T00:00:00Z"}])
         out = self.run_wa()
         self.assertEqual(self.status("SA-1", out), ("ORPHAN", "merge", "新流程（PR-PER-TASK）"))
-        self.assertEqual(self.status("SA-2", out)[2], "PR 流程")
+        self.assertEqual(self.status("SA-2", out), ("QUEUED", "merge", "推進器（開 review tab）（task PR #9）"))
+        self.assertIn("migrate_merge_tickets.py", out)
+
+    def test_task_pr_record_goes_to_pr_owner(self):
+        """PR-PER-TASK：有對應 task PR 的紀錄歸 PR 的負責方（不分 hold-batch），分支已不在本機也不判 EXPIRED。"""
+        self.branch("SA-3-swe-3")
+        rec = "**Task ID:** SA-3\n**PR:** #11 u\n**分支：** SA-3-swe-3\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-3-merge-platform.md", body=rec, age_min=300)
+        self.ticket("SA-4-merge-platform.md", body="**分支：** SA-4-swe-4", age_min=300)   # 本機沒有分支、PR 開著
+        self.ticket("SA-5-merge-platform.md", body="**分支：** SA-5-swe-5", age_min=300)   # 本機沒有分支、沒有 PR → 照舊 EXPIRED
+        self.set_prs([pr(11, "SA-3-swe-3", now=self.now), pr(12, "SA-4-swe-4", now=self.now)])
+        (self.pump / "prq-scan").write_text(f"12\tSA-4-swe-4\t{'a' * 40}\tPR WAIT #12 u {'a' * 40} user-merge（敏感路徑：.github/x）\t\n")
+        for hold in (False, True):
+            with self.subTest(hold=hold):
+                if hold:
+                    (self.pump / "hold-batch").write_text("")
+                out = self.run_wa()
+                self.assertEqual(self.status("SA-3", out), ("QUEUED", "merge", "推進器（開 review tab）（task PR #11）"))
+                self.assertEqual(self.status("SA-4", out), ("QUEUED", "merge", "使用者（task PR #12）"))
+                self.assertEqual(self.status("SA-5-merge-platform.md", out)[0], "EXPIRED")
+                self.assertEqual(self.status("PR #11", out), ("OK", "pr", "推進器（開 review tab）"), "task PR 由 10b-pr 負責，不是 ORPHAN")
+                self.assertNotIn("ORPHAN\tmerge", out)
+
+    def test_hold_batch_without_task_pr(self):
+        """hold-batch 存在、task PR 流程已上線：沒有 PR 的合併單 ORPHAN（下一步 migrate／lead）；外部帳號的同名 PR 不算 task PR；verify-fail 待修 → triage。"""
+        self.branch("SA-6-swe-6")
+        self.branch("SA-7-swe-7")
+        self.ticket("SA-6-merge-platform.md", body="**分支：** SA-6-swe-6", age_min=5)
+        self.ticket("SA-7-merge-platform.md", body="**分支：** SA-7-swe-7", age_min=30)
+        self.ticket("SA-7-verify-fail.md", body="x", age_min=5)
+        self.set_prs([pr(13, "SA-6-swe-6", login="other", now=self.now)])
+        (self.pump / "hold-batch").write_text("")
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-6", out), ("OK", "merge", "PR 流程"), "非本帳號 PR：交 pr 項（ORPHAN）判定")
+        self.assertEqual(self.status("PR #13", out)[0], "ORPHAN")
+        self.assertEqual(self.status("SA-7", out), ("OK", "merge", "triage"))
+        self.set_prs([])
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-6", out), ("ORPHAN", "merge", "新流程（PR-PER-TASK）"))
+
+    def test_task_pr_record_without_open_pr(self):
+        """B5：task_pr.py 的 PR 紀錄、分支沒有 OPEN PR → 依推進器結果分流：已合併未收尾 → 推進器／platform；已收尾 → EXPIRED；其他（已關閉）→ lead。"""
+        self.branch("SA-9-swe-9")
+        rec = "**Task ID:** SA-9\n**PR:** #21 u\n**分支：** SA-9-swe-9\n<!-- task_pr.py：以下為 PR 說明 -->\nbody"
+        self.ticket("SA-9-merge-platform.md", body=rec, age_min=5)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-9", out)[1:], ("merge", "lead"))
+        self.assertIn("task PR #21 沒有 OPEN PR", out)
+        self.assertIn("pr-closed", {k for k, v in W.NEXT.items() if "lead 裁決" in v})
+        (self.pump / "prq-scan").write_text(f"21\tSA-9-swe-9\t{'a' * 40}\tPR MERGED（未收尾）\t\n")
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-9", out)[1:], ("merge", "推進器（無法收尾時 platform）"))
+        self.assertIn("task PR #21 已在 GitHub 合併、本機未收尾", out)
+        (self.pump / "task-landed-21").write_text("x\n")
+        self.assertEqual(self.status("SA-9-merge-platform.md")[0], "EXPIRED")
 
     def test_worktree_field(self):
         self.branch("SA-7-swe-7")
@@ -334,6 +388,11 @@ class Pr(Base):
         self.assertEqual(self.status("PR #4", out)[0], "ORPHAN")
         self.assertEqual(self.status("PR #5", out), ("OK", "pr", "使用者"), "user-merge 門檻 1440 分")
         self.assertIsNone(self.status("PR #6", out), "已結（不在 OPEN 清單）不列")
+
+    def test_task_pr_conflict(self):
+        self.set_prs([pr(8, "SA-9-swe-9", now=self.now)])
+        (self.pump / "prq-scan").write_text(f"8\tSA-9-swe-9\t{'a' * 40}\tPR WAIT #8 u {'a' * 40} conflict（與 main 衝突）\t\n")
+        self.assertEqual(self.status("PR #8"), ("OK", "pr", "swe（無 tab 時 lead）解衝突"))
 
     def test_rejected_goes_to_coordinator(self):
         self.set_prs([pr(7, "pr/e", upd_min=90, now=self.now)])
