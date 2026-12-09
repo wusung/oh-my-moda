@@ -67,6 +67,7 @@ ommd --model <模型名稱> --print "你好"
 - **各平台桌面版**：提供桌面應用程式版本
 - **Web 版**：瀏覽器即用
 - **desktop use（電腦操作）**：讓 agent 能操作桌面環境
+- **擴大對標範圍**：資源與 token 足夠時，再依序對標 OpenAI Codex、GitHub Copilot、Google Antigravity（AGY）並實作完成；在那之前仍以 Claude Code 為唯一對標
 
 ## 授權
 
@@ -75,5 +76,6 @@ ommd --model <模型名稱> --print "你好"
 ## 商標與免責聲明
 
 - Claude 與 Claude Code 為 Anthropic 的商標；本專案僅參考其操作方式，與 Anthropic 無關，未經其背書或支援。
+- OpenAI Codex、GitHub Copilot、Google Antigravity 分屬 OpenAI、GitHub（Microsoft）、Google 的商標；未來目標中提及僅為說明對標方向，本專案與上述公司無關。
 - 本專案與數位發展部、數位產業署無隸屬關係，未經其背書或支援；moda 平台的服務條款、可用模型與額度以 moda 官方公告為準。
 - 使用時請自行評估風險；問題請回報至本 repo 的 Issues，勿向 moda 或 Anthropic 客服反映。
