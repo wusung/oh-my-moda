@@ -10,6 +10,8 @@
 # 結果：最後一行為 "DEPLOY PASS <hash>" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
 set -uo pipefail
 ROOT=/home/ubuntu/Workspace/oh-my-moda
+# 部署建置不用 agent 共用的 sccache 快取（信任邊界：快取可被任何 agent 的建置寫入；cargo-limit.sh 看到此變數就不設 RUSTC_WRAPPER，2026-12-08 審查 H6）
+export OMMD_NO_SCCACHE=1; unset RUSTC_WRAPPER   # 外層（例：巢狀呼叫）帶進來的 sccache wrapper 也不沿用
 STATE=$HOME/.local/state/oh-my-moda; mkdir -p "$STATE"
 STAMP=$STATE/deployed.json                    # 部署紀錄固定位置（不隨執行檔名變動）
 [ -f "$STAMP" ] || { [ -f "$HOME/.cargo/bin/ommd.deployed" ] && cp -p "$HOME/.cargo/bin/ommd.deployed" "$STAMP"; }
