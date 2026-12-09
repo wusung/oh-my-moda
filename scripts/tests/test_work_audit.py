@@ -1,0 +1,513 @@
+"""scripts/py/work_audit.py 的 unittest（工作歸屬稽核：各類型的未結／STALE／ORPHAN／已結、角色對照與 reference/roles.md 交叉比對、推進器動作與升級）。
+gh、herdr 一律用假的（暫存目錄的 PATH 前置假指令）；不連網、不送 herdr 訊息。
+執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
+"""
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
+REPO = SCRIPTS.parent
+sys.path.append(str(SCRIPTS / "py"))
+import work_audit as W  # noqa: E402
+
+GENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+RESIDENT = {"1": "wD:p12", "lead": "wD:pT", "pm": "wD:pW", "sa": "wD:p18", "platform": "wD:pZ", "triage": "wD:pF8"}
+BACKLOG_HEAD = "# Backlog\n\n| ID | Source | Item | Status | Priority | Work Stream | Notes |\n|----|----|----|----|----|----|----|\n"
+FAKE_HERDR = """#!/bin/sh
+case "$1 $2" in
+  "tab list") cat "$FAKE_TABS" ;;
+  "pane list") cat "$FAKE_PANES" ;;
+  *) echo "herdr $*" >> "$FAKE_LOG"; exit 1 ;;
+esac
+"""
+FAKE_GH = """#!/bin/sh
+echo "gh $*" >> "$FAKE_LOG"
+case "$1 $2" in
+  "pr list") cat "$FAKE_GH_PRS" ;;
+  "api user") echo "${FAKE_GH_LOGIN:-me}" ;;
+  *) exit 1 ;;
+esac
+"""
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = pathlib.Path(self.tmp.name)
+        self.root = t / "repo"
+        self.h = self.root / "handoff"
+        self.bin = t / "bin"
+        self.pump = self.root / "docs" / "coordination" / ".pump"
+        for d in (self.h, self.bin, self.pump, self.root / "oh-my-moda" / "crates", self.root / "oh-my-moda" / "docs" / "requirements"):
+            d.mkdir(parents=True, exist_ok=True)
+        for n, s in (("herdr", FAKE_HERDR), ("gh", FAKE_GH)):
+            (self.bin / n).write_text(s)
+            (self.bin / n).chmod(0o755)
+        self.now = int(time.time())
+        self.log = t / "fake.log"
+        self.files = {"tabs": t / "tabs.json", "panes": t / "panes.json", "prs": t / "prs.json"}
+        self.set_tabs(RESIDENT)
+        self.set_prs([])
+        self.backlog([])
+        (self.root / "oh-my-moda" / "crates" / "a.rs").write_text("fn a() {}\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "init")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *a):
+        return subprocess.run(["git", "-C", str(self.root), *a], env={**os.environ, **GENV}, capture_output=True, text=True, check=True).stdout
+
+    def env(self, **kw):
+        return {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp.name, "FAKE_TABS": str(self.files["tabs"]),
+                "FAKE_PANES": str(self.files["panes"]), "FAKE_GH_PRS": str(self.files["prs"]), "FAKE_LOG": str(self.log),
+                "WORKAUDIT_NOW": str(self.now), **GENV, **kw}
+
+    def set_tabs(self, tabs):
+        """tabs：label → pane（None＝tab 在但沒有 pane 資訊）。"""
+        self.files["tabs"].write_text(json.dumps({"result": {"tabs": [{"tab_id": f"t{i}", "label": k} for i, k in enumerate(tabs)]}}))
+        self.files["panes"].write_text(json.dumps({"result": {"panes": [{"pane_id": p, "tab_id": f"t{i}"} for i, (k, p) in enumerate(tabs.items()) if p]}}))
+
+    def set_prs(self, prs):
+        self.files["prs"].write_text(json.dumps(prs))
+
+    def backlog(self, rows):
+        body = "".join(f"| {i} | sa | item {i} | {st} | High | lead | n |\n" for i, st in rows)
+        (self.root / "oh-my-moda" / "docs" / "requirements" / "backlog.md").write_text(BACKLOG_HEAD + body)
+
+    def ticket(self, name, body="", age_min=10, reply=None):
+        p = self.h / name
+        txt = f"# {name}\n\n**From：** coordinator　**To：** x\n\n{body}\n"
+        if reply is not None:
+            txt += f"\n## Reply\n{reply}\n"
+        p.write_text(txt)
+        self.age(p, age_min)
+        return p
+
+    def age(self, p, age_min):
+        t = self.now - age_min * 60
+        os.utime(p, (t, t))
+
+    def run_wa(self, cmd="report", **kw):
+        r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "work_audit.py"), "--root", str(self.root), cmd],
+                           capture_output=True, text=True, env=self.env(**kw), timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return r.stdout
+
+    def rows(self, out=None):
+        out = self.run_wa() if out is None else out
+        return [ln.split("\t") for ln in out.splitlines() if not ln.startswith(("#", "WORKAUDIT"))]
+
+    def status(self, id_, out=None):
+        """id 的 (狀態, 類型, 負責)；沒有列出 → None。"""
+        for r in self.rows(out):
+            if len(r) >= 4 and r[2] == id_:
+                return r[0], r[1], r[3]
+            if len(r) >= 3 and r[0] == "EXPIRED" and r[2] == id_:
+                return "EXPIRED", r[1], ""
+        return None
+
+    def age_branch_tip(self, b, age_min):
+        t = self.now - age_min * 60
+        self.git("checkout", "-q", b)
+        env = {**os.environ, **GENV, "GIT_COMMITTER_DATE": f"@{t} +0000", "GIT_AUTHOR_DATE": f"@{t} +0000"}
+        subprocess.run(["git", "-C", str(self.root), "commit", "-q", "--allow-empty", "-m", "old"], env=env, check=True)
+        self.git("checkout", "-q", "main")
+
+    def branch(self, name, merged=False):
+        self.git("checkout", "-q", "-b", name)
+        if not merged:
+            (self.root / "oh-my-moda" / "crates" / f"{name}.rs").write_text("fn b() {}\n")
+            self.git("add", f"oh-my-moda/crates/{name}.rs")
+            self.git("commit", "-q", "-m", f"{name} work")
+        self.git("checkout", "-q", "main")
+
+
+class Handoff(Base):
+    def test_open_stale_closed(self):
+        self.ticket("A-lead.md", age_min=10)
+        self.ticket("B-lead.md", age_min=90)
+        self.ticket("C-lead.md", age_min=90, reply="**Done：** 已處理")
+        self.ticket("D-lead.md", age_min=90, reply=f"已派 {self.h}/D-swe-1.md")
+        self.ticket("E-lead.md", age_min=90, reply="**決策：** 先做 X，之後再派工")   # 只有決策、沒有派出 → 仍未結（PR-PER-TASK 情境）
+        self.ticket("F-lead.md", age_min=90, reply=f"見 {self.h}/F-lead.md")           # 只引用自己 → 不算派出
+        out = self.run_wa()
+        self.assertEqual(self.status("A-lead", out), ("OK", "handoff", "lead"))
+        self.assertEqual(self.status("B-lead", out), ("STALE", "handoff", "lead"))
+        self.assertIsNone(self.status("C-lead", out))
+        self.assertIsNone(self.status("D-lead", out))
+        self.assertEqual(self.status("E-lead", out)[0], "STALE")
+        self.assertEqual(self.status("F-lead", out)[0], "STALE")
+
+    def test_orphan_when_role_pane_missing(self):
+        self.ticket("A-pm.md", age_min=5)
+        self.set_tabs({k: v for k, v in RESIDENT.items() if k != "pm"})
+        self.assertEqual(self.status("A-pm"), ("ORPHAN", "handoff", "pm"))
+
+    def test_herdr_failure_is_not_orphan(self):
+        self.ticket("A-pm.md", age_min=5)
+        self.files["tabs"].write_text("not json")
+        out = self.run_wa()
+        self.assertEqual(self.status("A-pm", out)[0], "OK")
+        self.assertIn("herdr tab／pane list 失敗", out)
+
+    def test_progress_evidence_derived_swe_ticket(self):
+        self.ticket("X-PLAN-lead.md", age_min=120)
+        self.ticket("SA-9-swe-3.md", body=f"**Task ID:** SA-9\n來源：{self.h}/X-PLAN-lead.md", age_min=5)
+        out = self.run_wa()
+        st = self.status("X-PLAN-lead", out)
+        self.assertEqual(st[0], "OK", out)
+        self.assertIn("衍生 swe 單 SA-9-swe-3.md", out)
+
+    def test_progress_evidence_commit(self):
+        self.ticket("Y-FIX-lead.md", age_min=120)
+        (self.root / "x.txt").write_text("x")
+        self.git("add", "x.txt")
+        self.git("commit", "-q", "-m", "Y-FIX 實作")
+        self.assertEqual(self.status("Y-FIX-lead")[0], "OK")
+
+    def test_triage_uses_is_reply_done(self):
+        self.ticket("T1-triage.md", age_min=90, reply="**Done：** 只寫 Done 不算（規則 3c 要絕對路徑或不需修）")
+        self.ticket("T2-triage.md", age_min=90, reply="**不需修：** 誤報")
+        self.ticket("T3-triage.md", age_min=90, reply=f"派 {self.h}/T3-fix-swe-2.md")
+        self.ticket("T4-triage.md", age_min=90, reply="處理中\n## 補充\n**不需修：** 寫在 Reply 之後的段落不算")
+        out = self.run_wa()
+        self.assertEqual(self.status("T1-triage", out)[0], "STALE")
+        self.assertIsNone(self.status("T2-triage", out))
+        self.assertIsNone(self.status("T3-triage", out))
+        self.assertEqual(self.status("T4-triage", out)[0], "STALE")
+
+    def test_window_and_skipped_names(self):
+        self.ticket("OLD-lead.md", age_min=73 * 60)
+        self.ticket("ACCEPT-procedure-pm.md", age_min=90)
+        self.ticket("X-update.md", age_min=90)
+        self.ticket("SA-1-swe-ommd.md", age_min=90)
+        out = self.run_wa()
+        for i in ("OLD-lead", "ACCEPT-procedure-pm", "X-update", "SA-1-swe-ommd"):
+            self.assertIsNone(self.status(i, out), i)
+
+    def test_batch_ticket(self):
+        self.ticket("BATCH-20261209-1000-platform.md", age_min=90)
+        self.ticket("BATCH-20261209-1100-platform.md", age_min=90)
+        self.branch("batch-20261209-1000")
+        self.age_branch_tip("batch-20261209-1000", 90)
+        out = self.run_wa()
+        self.assertEqual(self.status("BATCH-20261209-1000-platform", out), ("STALE", "batch", "platform"))
+        self.assertEqual(self.status("BATCH-20261209-1100-platform.md", out)[0], "EXPIRED")
+
+
+class Swe(Base):
+    def test_four_states(self):
+        self.set_tabs({**RESIDENT, "swe-1": "wD:pS1", "swe-2": "wD:pS2"})
+        self.ticket("SA-1-swe-1.md", body="**Task ID:** SA-1", age_min=10)
+        self.ticket("SA-2-swe-2.md", body="**Task ID:** SA-2", age_min=90)
+        self.ticket("SA-3-swe-3.md", body="**Task ID:** SA-3", age_min=10)
+        self.ticket("SA-4-swe-4.md", body="**Task ID:** SA-4", age_min=10)
+        self.ticket("SA-4-merge-platform.md", body="**Branch:** SA-4-swe-4", age_min=5)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-1-swe-1", out), ("OK", "swe", "swe-1（lead 督導）"))
+        self.assertEqual(self.status("SA-2-swe-2", out), ("STALE", "swe", "swe-2（lead 督導）"))
+        self.assertEqual(self.status("SA-3-swe-3", out)[0], "ORPHAN")
+        self.assertIsNone(self.status("SA-4-swe-4", out))
+
+    def test_superseded_and_backlog_closed(self):
+        self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
+        self.ticket("SA-5-swe-1.md", body="**Task ID:** SA-5", age_min=90)
+        self.ticket("SA-6-swe-1.md", body="**Task ID:** SA-6", age_min=90)
+        self.ticket("SA-6-swe-2.md", body="**Task ID:** SA-6", age_min=80)
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-5-swe-1", out), "backlog 退回 Pending：由 backlog 項負責")
+        self.assertIsNone(self.status("SA-6-swe-1", out), "同一 Task ID 有較新的派工單")
+        self.assertEqual(self.status("SA-6-swe-2", out)[0], "ORPHAN")
+
+    def test_non_backlog_task_id(self):
+        # 派工單 Task ID 不是 backlog 格式（同 blk_tid）：同 ID 的較新派工單取代舊單；沒有 Task ID 欄時以檔名去掉 -swe-<n> 為 ID
+        # 檔名主幹與 Task ID 不同（重派時另名）：只能靠 Task ID 欄認出同一任務
+        self.ticket("DEV-REGRESS-abc1234-swe-7.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=90)
+        self.ticket("DEV-REGRESS-abc1234-retry-swe-8.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=80)
+        self.ticket("NOID-swe-9.md", body="無 Task ID 欄", age_min=90)
+        self.ticket("NOID-merge-platform.md", body="**Branch:** NOID-swe-9", age_min=5)
+        out = self.run_wa()
+        self.assertIsNone(self.status("DEV-REGRESS-abc1234-swe-7", out), "同一（非 backlog）Task ID 有較新的派工單")
+        self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
+        self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
+
+    def test_merge_ticket_named_differently(self):
+        # 合併單檔名與 Task ID 不同（SA-205-merge-platform.md 交 SA-205-x-defect）：以合併單的 Task ID 欄認定已交
+        self.ticket("SA-9-x-defect-swe-5.md", body="**Task ID:** SA-9-x-defect", age_min=90)
+        self.ticket("SA-9-merge-platform.md", body="**Task ID:** SA-9-x-defect\n**Branch:** SA-9-swe-5", age_min=5)
+        self.ticket("SA-8-y-defect-swe-6.md", body="**Task ID:** SA-8-y-defect", age_min=90)
+        self.ticket("SA-8-merge-platform.md", body="**Task ID:** SA-8\n**Branch:** SA-8-swe-6", age_min=5)
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-9-x-defect-swe-5", out))
+        self.assertEqual(self.status("SA-8-y-defect-swe-6", out)[0], "ORPHAN", "合併單 Task ID 不同 → 未交")
+
+
+class Blocker(Base):
+    def test_four_states_and_30_min_threshold(self):
+        self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=20)
+        out = self.run_wa()
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage", out), ("OK", "blocker", "triage"))
+        self.age(self.h / "RELEASE-fail-v0.1.0-rc.1-triage.md", 45)   # 一般單 60 分才逾時；出版阻斷 30 分
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage")[0], "STALE")
+        self.set_tabs({k: v for k, v in RESIDENT.items() if k != "triage"})
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage")[0], "ORPHAN")
+        self.set_tabs(RESIDENT)
+        self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=45, reply="**不需修：** flaky")
+        self.assertIsNone(self.status("RELEASE-fail-v0.1.0-rc.1-triage"))
+
+    def test_rule3d_set(self):
+        self.ticket("DEVELOP-TEST-fail-aaaaaaa-triage.md", age_min=200)
+        self.ticket("DEVELOP-TEST-fail-bbbbbbb-triage.md", age_min=100)
+        self.ticket("REGRESS-1234567-triage.md", age_min=100)
+        out = self.run_wa()
+        self.assertEqual(self.status("DEVELOP-TEST-fail-bbbbbbb-triage", out)[1], "blocker")
+        self.assertEqual(self.status("DEVELOP-TEST-fail-aaaaaaa-triage", out)[1], "handoff", "非最新一張不算出版阻斷（規則 3d）")
+        self.assertEqual(self.status("REGRESS-1234567-triage", out)[1], "blocker", "release-status.sh 列出的")
+
+
+class Merge(Base):
+    def test_states_without_hold(self):
+        self.branch("SA-1-swe-1")
+        self.branch("SA-2-swe-2")
+        self.branch("SA-3-swe-3", merged=True)
+        self.ticket("SA-1-merge-platform.md", body="**Branch:** SA-1-swe-1", age_min=10)
+        self.ticket("SA-2-merge-platform.md", body="- **分支**：`SA-2-swe-2`", age_min=90)
+        self.age_branch_tip("SA-2-swe-2", 90)
+        self.ticket("SA-3-merge-platform.md", body="**Branch:** SA-3-swe-3", age_min=90)
+        self.ticket("SA-4-merge-platform.md", body="**Branch:** SA-4-swe-4", age_min=90)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-1", out), ("OK", "merge", "platform"))
+        self.assertEqual(self.status("SA-2", out), ("STALE", "merge", "platform"))
+        self.assertEqual(self.status("SA-3-merge-platform.md", out)[0], "EXPIRED")
+        self.assertEqual(self.status("SA-4-merge-platform.md", out)[0], "EXPIRED")
+        self.assertIn("EXPIRED 2", out.splitlines()[-1])
+
+    def test_hold_batch_is_orphan_unless_pr(self):
+        self.branch("SA-1-swe-1")
+        self.branch("SA-2-swe-2")
+        self.ticket("SA-1-merge-platform.md", body="**Branch:** SA-1-swe-1", age_min=5)
+        self.ticket("SA-2-merge-platform.md", body="**Branch:** SA-2-swe-2", age_min=5)
+        (self.pump / "hold-batch").write_text("")
+        self.set_prs([{"number": 9, "title": "SA-2", "headRefName": "SA-2-swe-2", "headRefOid": "a" * 40, "author": {"login": "me"},
+                       "isCrossRepository": False, "baseRefName": "main", "updatedAt": "2026-12-09T00:00:00Z"}])
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-1", out), ("ORPHAN", "merge", "新流程（PR-PER-TASK）"))
+        self.assertEqual(self.status("SA-2", out)[2], "PR 流程")
+
+    def test_worktree_field(self):
+        self.branch("SA-7-swe-7")
+        wt = pathlib.Path(self.tmp.name) / "wt" / "SA-7-swe-7"
+        self.git("worktree", "add", "-q", str(wt), "SA-7-swe-7")
+        self.ticket("SA-7-merge-platform.md", body=f"**Worktree path:** {wt}/oh-my-moda", age_min=5)
+        self.ticket("SA-8-swe-ommd-merge-platform.md", body="**Branch:** SA-8-swe-ommd", age_min=5)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-7", out)[0], "OK")
+        self.assertEqual(self.status("SA-8-swe-ommd-merge-platform.md", out)[0], "EXPIRED")
+
+
+def pr(n, ref, login="me", upd_min=10, now=None, cross=False):
+    t = time.gmtime((now or time.time()) - upd_min * 60)
+    return {"number": n, "title": f"t{n}", "headRefName": ref, "headRefOid": "a" * 40, "author": {"login": login},
+            "isCrossRepository": cross, "baseRefName": "main", "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", t)}
+
+
+class Pr(Base):
+    def test_states(self):
+        self.set_prs([pr(1, "pr/a", now=self.now), pr(2, "pr/b", upd_min=90, now=self.now), pr(3, "feature-x", now=self.now),
+                      pr(4, "pr/c", login="other", now=self.now), pr(5, "pr/d", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(f"5\tpr/d\t{'a' * 40}\tPR WAIT #5 {'a' * 40} user-merge（scripts/pump.sh）\t\n")
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #1", out)[0], "OK")
+        self.assertEqual(self.status("PR #2", out)[0], "STALE")
+        self.assertEqual(self.status("PR #3", out)[0], "ORPHAN")
+        self.assertEqual(self.status("PR #4", out)[0], "ORPHAN")
+        self.assertEqual(self.status("PR #5", out), ("OK", "pr", "使用者"), "user-merge 門檻 1440 分")
+        self.assertIsNone(self.status("PR #6", out), "已結（不在 OPEN 清單）不列")
+
+    def test_rejected_goes_to_coordinator(self):
+        self.set_prs([pr(7, "pr/e", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(f"7\tpr/e\t{'a' * 40}\tPR REJECTED #7 {self.h}/PR-7-review-fail-coordinator.md\t\n")
+        self.assertEqual(self.status("PR #7"), ("STALE", "pr", "coordinator"))
+
+
+class Backlog(Base):
+    def test_four_states(self):
+        self.backlog([("SA-1", "Pending"), ("SA-2", "Done"), ("SA-3", "Pending")])
+        self.ticket("ZZ-9-swe-9.md", body="**Task ID:** ZZ-9", age_min=10)   # 最近一次派工 10 分前
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-1", out), ("OK", "backlog", "lead"))
+        self.assertIsNone(self.status("SA-2", out))
+        self.age(self.h / "ZZ-9-swe-9.md", 90)
+        out = self.run_wa()
+        self.assertEqual(self.status("SA-1", out)[0], "STALE")
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a", "swe-2": "wD:b", "swe-3": "wD:c"})
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-1", out), "名額滿：排隊，只列在 QUEUED 彙總行")
+        self.assertIn("QUEUED\tbacklog\t2 項排隊", out)
+        self.set_tabs({k: v for k, v in RESIDENT.items() if k != "lead"})
+        self.assertEqual(self.status("SA-1")[0], "ORPHAN")
+
+    def test_dispatched_and_clarify(self):
+        self.backlog([("SA-1", "Pending"), ("SA-2", "Redo")])
+        self.set_tabs({**RESIDENT, "swe-4": "wD:x"})
+        self.ticket("SA-1-swe-4.md", body="**Task ID:** SA-1", age_min=90)
+        acc = self.root / "oh-my-moda" / "docs" / "acceptance"
+        acc.mkdir(parents=True)
+        (acc / "SA-2.md").write_text("驗收\n**分類：** 需求待釐清\n")
+        self.age(acc / "SA-2.md", 90)
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-1", out), "swe tab 的派工單在做")
+        self.assertEqual(self.status("SA-2", out), ("STALE", "backlog", "pm"))
+
+
+class RoleMap(unittest.TestCase):
+    """角色對照與 reference/roles.md、lib-roles.sh、pr_lib.py 一致。"""
+    ROLES_MD = REPO / ".claude" / "skills" / "oh-my-moda-workflow" / "reference" / "roles.md"
+
+    def test_roles_md_pane_table(self):
+        tab = {}
+        for ln in self.ROLES_MD.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^\|\s*([a-z]+)[^|]*\|\s*`(wD:p[0-9A-Za-z]+)`\s*\|", ln)
+            if m:
+                tab[m.group(1)] = m.group(2)
+        for role, pane in W.ROLE_PANES.items():
+            self.assertEqual(tab.get(role), pane, role)
+
+    def test_roles_md_has_section_for_every_suffix_role(self):
+        text = self.ROLES_MD.read_text(encoding="utf-8")
+        alts = re.search(r"-\(([^)]*)\)", W.SUFFIX_RE.pattern).group(1).split("|")
+        for a in alts:
+            role = "swe-N" if a.startswith("swe-") else a
+            self.assertRegex(text, rf"(?m)^## {re.escape(role)}（", role)
+            if role in W.ROLE_PANES:
+                self.assertRegex(text, rf"(?m)^## {role}（{re.escape(W.ROLE_PANES[role])}", role)
+        for e in W.EPHEMERAL_ROLES:
+            self.assertRegex(text, rf"(?m)^## {re.escape(e)}（", e)
+
+    def test_lib_roles_sh(self):
+        lib = (REPO / "scripts" / "lib-roles.sh").read_text(encoding="utf-8")
+        res = dict(re.findall(r"\[([a-z]+)\]=(wD:p[0-9A-Za-z]+)", re.search(r"declare -A RESIDENT=\(([^)]*)\)", lib).group(1)))
+        res["coordinator"] = re.search(r"^COORD_PANE=(\S+)", lib, re.M).group(1)
+        res["platform"] = re.search(r"^PLAT_PANE=(\S+)", lib, re.M).group(1)
+        self.assertEqual(res, W.ROLE_PANES)
+        self.assertEqual(int(re.search(r"^CAP=([0-9]+)", lib, re.M).group(1)), W.CAP)
+
+    def test_role_of(self):
+        cases = {"PR-PER-TASK-design-lead.md": "lead", "X-pm.md": "pm", "REQ-1-sa.md": "sa", "RELEASE-fail-v1.0.0-rc.1-triage.md": "triage",
+                 "BATCH-20261209-1000-platform.md": "platform", "PR-24-review-fail-coordinator.md": "coordinator", "ACC-qa.md": "qa",
+                 "SA-1-swe-12.md": "swe-12", "SA-1-merge-platform.md": None, "SA-1-swe-ommd.md": None, "PR-3-review.md": None,
+                 "ACCEPT-procedure-pm.md": None, "RELEASE-PLAN-next-template.md": None, "X-update.md": None, "SA-1-verify-fail.md": None}
+        for n, r in cases.items():
+            self.assertEqual(W.role_of(n), r, n)
+
+    def test_thresholds(self):
+        self.assertEqual(W.STALE_MIN["handoff"], 60)
+        self.assertEqual(W.STALE_MIN["blocker"], 30)
+        self.assertTrue(all(v >= 30 for v in W.STALE_MIN.values()))
+
+
+class Pump(Base):
+    def acts(self, **kw):
+        out = self.run_wa("pump", WORKAUDIT_POLL="0", **kw)
+        return [ln.split("\t") for ln in out.splitlines() if ln]
+
+    def test_stale_pushes_owner(self):
+        self.ticket("PR-PER-TASK-design-lead.md", age_min=119)
+        self.ticket("PROMOTE-STALE-VERDICT-lead.md", age_min=72)
+        a = self.acts()
+        self.assertEqual([x[:3] for x in a], [["workaudit-lead", "3600", "wD:pT"]])
+        self.assertIn("PR-PER-TASK-design-lead", a[0][3])
+        self.assertIn("PROMOTE-STALE-VERDICT-lead", a[0][3])
+        self.assertIn("分前", a[0][3])
+        self.assertIn("Reply", a[0][3])
+        self.assertLess(a[0][3].index("PROMOTE"), a[0][3].index("PR-PER-TASK"), "新開的在前")
+        self.assertNotIn("\n", a[0][3])
+        self.assertIn("工作歸屬稽核：WORKAUDIT STALE 2", (self.root / "docs" / "coordination" / "patrol.log").read_text())
+
+    def test_escalation_after_push(self):
+        self.ticket("A-lead.md", age_min=150)          # 2.5 倍門檻
+        a = self.acts()
+        self.assertEqual([x[0] for x in a], ["workaudit-lead"], "還沒推過 → 不升級")
+        mk = self.pump / "workaudit-lead"
+        mk.write_text("")
+        self.age(mk, 60)                                # 在「最後進展＋門檻」（90 分前）之後推過
+        a = self.acts()
+        self.assertEqual([x[0] for x in a], ["workaudit-lead", "workaudit-coordinator"])
+        self.assertTrue(a[1][3].startswith("【回覆 coordinator】"))
+        self.assertIn("[升級] handoff A-lead", a[1][3])
+        self.assertEqual(a[1][2], "wD:p12")
+        self.age(mk, 100)                               # 推送早於逾時（不是因逾時而推）→ 不升級
+        self.assertEqual([x[0] for x in self.acts()], ["workaudit-lead"])
+
+    def test_force_escalation_and_orphan(self):
+        self.ticket("A-lead.md", age_min=250)          # ≥ 4 倍門檻一律交 coordinator
+        self.ticket("B-pm.md", age_min=5)
+        self.set_tabs({k: v for k, v in RESIDENT.items() if k != "pm"})
+        a = self.acts()
+        c = [x for x in a if x[0] == "workaudit-coordinator"][0]
+        self.assertIn("[ORPHAN] handoff B-pm", c[3])
+        self.assertIn("[升級] handoff A-lead", c[3])
+        self.assertLess(c[3].index("[ORPHAN]"), c[3].index("[升級]"))
+
+    def test_hold_batch_orphan_to_coordinator(self):
+        self.branch("SA-1-swe-1")
+        self.ticket("SA-1-merge-platform.md", body="**Branch:** SA-1-swe-1", age_min=5)
+        (self.pump / "hold-batch").write_text("")
+        a = self.acts()
+        self.assertEqual(len(a), 1)
+        self.assertEqual(a[0][:3], ["workaudit-coordinator", "3600", "wD:p12"])
+        self.assertIn("hold-batch", a[0][3])
+
+    def test_blocker_cooldown_and_quiet(self):
+        self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=45)
+        a = self.acts()
+        self.assertEqual(a[0][:3], ["workaudit-triage", "1800", "wD:pF8"])
+        self.age(self.h / "RELEASE-fail-v0.1.0-rc.1-triage.md", 5)
+        self.assertEqual(self.acts(), [], "沒有逾時就不推")
+
+    def test_poll_throttle(self):
+        self.ticket("A-lead.md", age_min=90)
+        self.assertTrue(self.run_wa("pump"))
+        self.assertEqual(self.run_wa("pump"), "", "POLL_S 內第二次不動作")
+
+    def test_no_herdr_send(self):
+        self.ticket("A-lead.md", age_min=90)
+        self.acts()
+        log = self.log.read_text() if self.log.exists() else ""
+        self.assertNotRegex(log, r"herdr (agent|pane run|pane send|tab close)")
+
+
+class Output(Base):
+    def test_last_line(self):
+        self.ticket("A-lead.md", age_min=5)
+        self.assertEqual(self.run_wa().splitlines()[-1], "WORKAUDIT OK 1")
+        self.ticket("B-lead.md", age_min=90)
+        self.assertEqual(self.run_wa().splitlines()[-1], "WORKAUDIT STALE 1 ORPHAN 0 OPEN 2 EXPIRED 0")
+
+    def test_jsonl_readonly(self):
+        self.ticket("A-lead.md", age_min=90)
+        before = sorted(p.name for p in self.pump.iterdir())
+        out = self.run_wa("jsonl")
+        rows = [json.loads(x) for x in out.splitlines()]
+        self.assertEqual(rows[0]["status"], "STALE")
+        self.assertEqual(before, sorted(p.name for p in self.pump.iterdir()), "jsonl 不寫檔")
+        self.assertNotIn("gh pr list", self.log.read_text() if self.log.exists() else "", "jsonl 只讀 gh 快取，不連網")
+
+    def test_usage(self):
+        r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "work_audit.py"), "--root", "/x", "bogus"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
