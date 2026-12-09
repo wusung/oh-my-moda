@@ -1,3 +1,6 @@
+## v0.4.0（2026-12-09，BATCH-20261209-2151，部署 d74673744e54f77fccd2ce5172900f72df7a63f3）
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering；REQ-200；GitHub issue wusung/oh-my-moda#4；D-023 規格化）：工具呼叫單行標頭 `● <工具名>(<摘要>)`（指令首行、≤80 字元截斷）；⎿ 結果摘要（前 3 行＋`… +N lines`；is_error 前 5 行）；模型說明文字照 REQ-154 顯示、與工具渲麼時間序交錯；spinner＋經過時間（非 TTY 不印）；auto/accept/dontAsk 自動放行不印逐條權限行；本 REQ 新增/更動字串全英文；`-p` 輸出不受影響。
+
 ## v0.3.0（2026-12-09，BATCH-20261209-0402，部署 dd5f8833，tag v0.3.0）
 - SA-206: `--list-models` 驗收通過（功能自 v0.1.4 起已存在）；新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
 
