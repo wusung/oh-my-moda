@@ -15,10 +15,7 @@
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
 
 ## Reply
-**Decision:** 經事實核對，DEVELOP-REGRESS-37237a7-mainfix 的合併單找不到對應的 worktree 或分支，但其變更 (b443cb59, 275f49d1) 已經合入 main 分支。判定為過期單，**作廢**並移至 handoff/archive/。分支已不存在，無需額外刪除。
-**派給誰:** 無需派工（已作廢）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
-**預計驗證方式:** 
-- 確認 handoff/archive/ 中存在 DEVELOP-REGRESS-37237a7-mainfix-merge-platform.md
-- 確認 git branch 及 git worktree list 中無 DEVELOP-REGRESS-37237a7-mainfix 蹤跡
-- 確認 main 分支log 包含提交 b443cb59 和 275f49d1（即變更已合入 main）
+**Decision:** 經事實核對，SA-206-swe-ommd 的合併單有對應的 worktree (`/home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd`) 和分支 (`SA-206-swe-ommd`)，且該分支有 未合入 main 的程式碼提交 (b46e396d, f4eaa0b6, 90a41d97)。判定為有未合併的變更，**續做**並保留 worktree 供後續處理。**派給誰:** 無需派工（worktree 已存在） **交接單路徑:** N/A (工作樹維持不變) **預計驗證方式:** 
+- 確認 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd` 存在
+- 確認分支 `SA-206-swe-ommd` 存在
+- 確認 main 分支不包含提交 b46e396d, f4eaa0b6, 90a41d97
