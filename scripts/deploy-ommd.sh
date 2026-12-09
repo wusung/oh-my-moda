@@ -180,6 +180,9 @@ ci_fetch() {
   # 4. 完整性：內容清單、SHA256SUMS、BUILDINFO（嚴格）、ELF
   [ "$(cd "$CIDIR" && find . -mindepth 1 -printf '%y %P\n' | LC_ALL=C sort | paste -sd,)" = "f BUILDINFO,f SHA256SUMS,f ommd" ] \
     || { CIWHY="run $CIRUN artifact 內容不符（只能有 ommd、BUILDINFO、SHA256SUMS 三個一般檔）"; return 1; }
+  # 解壓後大小也要在上限內（壓縮前的 size_in_bytes 擋不住高壓縮比的檔，審查 e2e F30b）
+  size=$(stat -c %s "$CIDIR/ommd" 2>/dev/null)
+  [[ $size =~ ^[0-9]+$ ]] && [ "$size" -le "$CI_MAX_BYTES" ] || { CIWHY="run $CIRUN 解壓後 ommd 大小 ${size:-?} 超過上限 $CI_MAX_BYTES"; return 1; }
   CISHA=$(sha256sum "$CIDIR/ommd" | cut -d' ' -f1)
   [ "$(wc -l < "$CIDIR/SHA256SUMS")" = 2 ] && [ "$(sum_of "$CIDIR/SHA256SUMS" ommd)" = "$CISHA" ] \
     && [ "$(sum_of "$CIDIR/SHA256SUMS" BUILDINFO)" = "$(sha256sum "$CIDIR/BUILDINFO" | cut -d' ' -f1)" ] \
@@ -229,9 +232,10 @@ else
 fi
 
 echo "== 驗證"
-v=$("$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
+# 安裝後的 --version／--help 也不帶呼叫端環境（不外漏 TOKEN／KEY；CI 與本機兩條路徑都是，審查 e2e 資訊項）
+v=$(env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
 [ -z "$semver" ] || [ "$v" = "$want" ] || fail "$name --version 不符（預期「$want」）"
-"$BIN" --help >/dev/null 2>&1 || fail "$name --help 失敗"
+env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --help >/dev/null 2>&1 || fail "$name --help 失敗"
 # 改名後：移除舊執行檔 ommd 與舊套件註冊（新版已驗證可用才移除）
 if [ -z "$LROOT" ] && [ "$name" != ommd ] && cargo install --list | grep -q '^oh-my-moda-cli '; then cargo uninstall oh-my-moda-cli >/dev/null 2>&1 && echo "已移除舊版 ommd（oh-my-moda-cli）"; fi
 sha64=$(sha256sum "$BIN" | cut -d' ' -f1); sha=${sha64:0:16}; now=$(date '+%F %T')
@@ -248,9 +252,10 @@ git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo
 # 出版部署連續退回本機（原因不是 DEPLOY_CI=0）→ 每累計 3 次寫交接單給 lead（審查 C12；release.sh 見到 DEPLOY-CI-NOTIFY 行即通知 lead）
 if [ -n "$semver" ]; then
   sf=$STATE/deploy-ci-streak; n=$(cat "$sf" 2>/dev/null); [[ $n =~ ^[0-9]+$ ]] || n=0
-  if [ -n "$CIDIR" ]; then n=0; elif [ "$CIWHY" != DEPLOY_CI=0 ]; then n=$(( n + 1 )); fi
+  inc=0   # 只有這次真的 +1 才判斷是否通知（DEPLOY_CI=0 不計、不重發，審查 e2e A7.2）
+  if [ -n "$CIDIR" ]; then n=0; elif [ "$CIWHY" != DEPLOY_CI=0 ]; then n=$(( n + 1 )); inc=1; fi
   echo "$n" > "$sf"
-  if [ "$n" -ge 3 ] && [ $(( n % 3 )) = 0 ]; then
+  if [ "$inc" = 1 ] && [ "$n" -ge 3 ] && [ $(( n % 3 )) = 0 ]; then
     hf=$ROOT/handoff/DEPLOY-CI-FALLBACK-lead.md; mkdir -p "$ROOT/handoff"
     { echo "**Task ID:** DEPLOY-CI-FALLBACK（出版部署連續 $n 次沒用到 CI 執行檔）"
       echo "**From:** deploy-ommd.sh（自動）"; echo "**To:** lead"
