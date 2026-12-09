@@ -187,7 +187,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
             .or_else(|| str_arg("command"))
             .or_else(|| str_arg("id")),
     };
-    summary.map(|s| s.lines().next().unwrap_or("").trim().to_string())
+    summary.map(|s| s.lines().next().unwrap_or("").trim().replace('\n', " ").replace('\r', " "))
 }
 
 /// FR-200-01: `● <Name>(<summary>)` header line (no-op off a TTY).
