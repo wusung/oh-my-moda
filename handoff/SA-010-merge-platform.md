@@ -37,7 +37,6 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
 - 警告詳見最近 commit (9dd3001f) 的詳細輸出：
-```
 warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
   |
   = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
@@ -105,7 +104,7 @@ warning: unused import: `oh_my_moda_config::settings::Settings`
 41 | use oh_my_moda_config::settings::Settings;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+   = note: `#[warn(unused_inputs)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `anyhow::Result`
   --> crates/oh-my-moda-skills/src/lib.rs:44:5
@@ -123,15 +122,15 @@ warning: `oh-my-moda-skills` (lib) generated 3 warnings (run `cargo fix --lib -p
 warning: unused import: `std::path::PathBuf`
   --> crates/oh-my-moda-cli/src/main.rs:28:5
    |
-28 | use std::path::PathBuf;
+28 | use std::path:PathBuf;
    |     ^^^^^^^^^^^^^^^^^^
    |
-   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+   = note: `#[warn(unused_inputs)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `copy_dir` is never used
    --> crates/oh-my-moda-cli/src/main.rs:874:4
     |
-874 | fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
+874 | fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io:Result<()> {
     |    ^^^^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
