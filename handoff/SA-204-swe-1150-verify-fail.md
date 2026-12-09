@@ -76,3 +76,12 @@ FAIL SA-204-swe-1150 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/loop_
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-0829 合併（batch-merge.sh，2026-12-09 08:30:07）
+
+**分類：** 實作缺陷
+- 分支：SA-204-swe-1150
+- 失敗：merge-guard：crates/ 淨刪除 959 行（新增 305）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 959 行（新增 305）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-204-swe-1150 crates/ 淨刪除 959 行（新增 305）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
