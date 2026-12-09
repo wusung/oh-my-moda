@@ -32,11 +32,11 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 9dd3001f] SA-010: Fix compilation errors and add missing crossterm dependency
+3. **commit 資訦:** [SA-010-swe-1081 c2ec2a0c] SA-010: Resolve merge conflicts in changelog.md by adopting main version
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit (9dd3001f) 的詳細輸出：
+- 警告詳見最近 commit (c2ec2a0c) 的詳細輸出：
 warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
   |
   = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
@@ -90,7 +90,7 @@ warning: call to `.clone()` on a reference in this situation does nothing
    = note: `#[warn(noop_method_call)]` on by default
 
 warning: call to `.clone()` on a reference in this situation does nothing
-   --> crates/oh-my-moda-agent/src/loop_.rs:340:48
+  --> crates/oh-my-moda-agent/src/loop_.rs:340:48
     |
 340 |                     "tool_use_id": tool_call_id.clone(),
     |                                                ^^^^^^^^ help: remove this redundant call
@@ -104,7 +104,7 @@ warning: unused import: `oh_my_moda_config::settings::Settings`
 41 | use oh_my_moda_config::settings::Settings;
    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: `#[warn(unused_inputs)]` (part of `#[warn(unused)]`) on by default
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: unused import: `anyhow::Result`
   --> crates/oh-my-moda-skills/src/lib.rs:44:5
@@ -115,22 +115,22 @@ warning: unused import: `anyhow::Result`
 warning: unused import: `std::sync::Arc`
   --> crates/oh-my-moda-skills/src/lib.rs:46:5
    |
-46 | use std::sync::Arc;
+46 | use std::sync:Arc;
    |     ^^^^^^^^^^^^^^
 
 warning: `oh-my-moda-skills` (lib) generated 3 warnings (run `cargo fix --lib -p oh-my-moda-skills` to apply 3 suggestions)
 warning: unused import: `std::path::PathBuf`
   --> crates/oh-my-moda-cli/src/main.rs:28:5
    |
-28 | use std::path:PathBuf;
+28 | use std::path::PathBuf;
    |     ^^^^^^^^^^^^^^^^^^
    |
-   = note: `#[warn(unused_inputs)]` (part of `#[warn(unused)]`) on by default
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `copy_dir` is never used
    --> crates/oh-my-moda-cli/src/main.rs:874:4
     |
-874 | fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io:Result<()> {
+874 | fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path:Path>>(src: P, dst: Q) -> std::io:Result<()> {
     |    ^^^^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
