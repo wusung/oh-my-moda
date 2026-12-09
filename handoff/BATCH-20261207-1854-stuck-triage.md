@@ -20,7 +20,7 @@
 **Notes:** 不要載入任何 skill（例外：oh-my-moda-workflow）；完成後不送 coordinator.
 
 ## Reply
-**AGENTS.md:** hash=cc40d936a14d76a9b30eae8c5e41e61d051657e1, 行數=31
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 Exit code 128
 fatal: ambiguous argument 'main..batch-20261207-1854': unknown revision or path not in the working tree.
 Use '--' to separate paths from revisions, like this:
