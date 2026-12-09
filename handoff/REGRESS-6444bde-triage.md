@@ -6,10 +6,9 @@
 **Notes:** 不要載入任何 skill；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
-
-**不需修：** coordinator 2026-12-07 查證——不是 v0.1.3 回歸（使用者指示 v0.1.3 全由 coordinator 處理，不交 triage）。
-1. D-023 check 1 在 35de844（v0.1.2）的回歸同樣 FAIL；先前誤判為「新出現」，是因為 regress-acceptance.sh 的報告目錄 oh-my-moda/docs/bootstrap/ 不存在，報告從未寫出（已修：先 mkdir -p）。
-2. 失敗原因是環境：回歸環境沒有 ommd key，沙盒內 ommd 回「no API key configured」；手動帶 .env TOKEN 時，本機 litellm 查 /v1/models 回 HTTP 400「No connected db」，ommd.prev（0.1.2）與 ommd（0.1.3）結果相同。
-3. 腳本本身不穩定：以提示詞「go」期待模型呼叫 Bash，模型不一定會呼叫。下次 qa 驗收 D-023 時改成明確要求執行指令。
-待辦（交使用者決定）：回歸／驗收腳本的 ommd key 接線與本機 litellm 的 DB 狀態。
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
+**Decision:** 已失效，等待使用者決策超時，結案。
+**派給誰:** 無需派工（已結案）
+**交接單路徑:** N/A
+**預計驗證方式:** 
+- 無需驗證（已結案），
