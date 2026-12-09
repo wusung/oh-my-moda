@@ -34,3 +34,12 @@ CI NEWFAIL 2 d018_input_echo::d018_backspace_edits_line,d018_input_echo::d018_pr
 
 > - crates/ 沒有任何改動（程式碼任務沒有程式碼）
 > GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+## 重驗：批次 20261209-1655 合併（batch-merge.sh，2026-12-09 18:48:22）
+
+**分類：** 實作缺陷
+- 分支：SEMVER-coordinator
+- 失敗：merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+> - crates/ 沒有任何改動（程式碼任務沒有程式碼）
+> GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
