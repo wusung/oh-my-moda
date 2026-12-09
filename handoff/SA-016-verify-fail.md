@@ -160,3 +160,10 @@ help: trait `SubscriberExt` which provides `with` is implemented but not in scop
 **分類：** 實作缺陷
 - 分支：SA-016-swe-1092
 - 失敗：合併衝突：oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+## 重驗：批次 20261209-1005（coordinator 重建，2026-12-09 11:1x）
+
+**分類：** 實作缺陷
+- 分支：SA-016-swe-1092
+- 失敗：與 main 自動合併（無文字衝突）後 `crates/oh-my-moda-cli/src/main.rs:5304: error: this file contains an unclosed delimiter`，build-test／lint 失敗（CI run 48206405246，批次 0931）。同一批不含 SA-016 時（批次 0829，run 48196982179）build-test 成功。
+**建議修正點：** 在 worktree 先 `git merge main`，修正 main.rs 括號不平衡（多半是解衝突時刪掉或重複了一段區塊），`cargo check --workspace` 通過後重交合併單。不得刪除 main 既有程式碼。
