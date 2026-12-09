@@ -44,3 +44,19 @@ FAIL SA-204-swe-1150 merge-guard：crates/ 淨刪除 959 行（新增 305）：o
 > Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1527 合併（batch-merge.sh，2026-12-09 15:35:58）
+
+**分類：** 實作缺陷
+- 分支：SA-204-swe-1150
+- 失敗：合併衝突：handoff/SA-204-swe-1150-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-cli/Cargo.toml oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-204-swe-1150-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-204-swe-1150-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/Cargo.toml
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/Cargo.toml
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
