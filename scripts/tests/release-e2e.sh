@@ -825,6 +825,76 @@ push_mode TAGS; task ZT-901 swe-4 a.rs "A v4"; rel
 chk "CI9 rc.3 不在 origin、補推成功 → 部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.4$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.3" "$PLG" && ! grep -q "GitHub tag 落後（v0.2.0-rc.3" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && git -C "$4" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json" "$R-origin.git"
 push_mode ""
 
+echo "== RF 出版阻斷修正以本線為基底（使用者 2026-12-09）：先 backport（main 尚無該任務合併）→ 下一個 rc；再以 RELEASE-v<X.Y.Z>-<slug> forward-merge 到 main → cherry-pick 回本線不衝突"
+fresh rf
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "RF 前置 rc.1 PASS"                                    last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-905 0.2.0 2>&1)
+chk "RF main 上沒有該任務合併也可登記（從最新 rc 開）"     last_re '^BACKPORT OK ZT-905-backport-v0\.2\.0 v0\.2\.0-rc\.1$'
+chk "RF 登記輸出提示 forward-merge 分支 RELEASE-v0.2.0-<slug>"  out_has "RELEASE-v0.2.0-<slug>"
+BW=$R-wt/ZT-905-backport-v0.2.0
+printf 'line=fix\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs"; git -C "$BW" add -A; git -C "$BW" commit -q -m "ZT-905: 修本線"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-905-backport-v0.2.0 2>&1)
+chk "RF --seal OK"                                         last_re '^BACKPORT OK ZT-905-backport-v0\.2\.0 [0-9a-f]{12}$'
+g worktree remove --force "$BW"
+rel --plan-picks 0.2.0
+chk "RF --plan-picks 採用先修本線的 backport"              out_has "MERGE  ZT-905-backport-v0.2.0@"
+rel
+chk "RF rc.2 PASS 且含修正（main 尚無該修正）"             bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && git -C "$2" show v0.2.0-rc.2:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix && ! git -C "$2" cat-file -e main:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs' _ "$OUT" "$R"
+rel
+chk "RF 重跑：backport 已在本線，不重複合併"               out_has "RELEASE SKIP v0.2.0 沒有新的相關變動"
+# forward-merge：從 main 開 RELEASE-v0.2.0-zt905，cherry-pick -x backport commit，一般批次合入 main
+FW=$R-wt/fw; g worktree add -q -b RELEASE-v0.2.0-zt905 "$FW" main; git -C "$FW" cherry-pick -x ZT-905-backport-v0.2.0 >/dev/null
+chk "RF batch_branch_of：任何 Task ID 配 RELEASE-v<X.Y.Z>-<slug>"  bash -c '. "$1/scripts/lib-batch.sh"; batch_branch_of ZT-905 RELEASE-v0.2.0-zt905 && batch_branch_of FIX-LOOP-TEST-FAILURES-001 RELEASE-v0.2.0-fix-loop-tests && ! batch_branch_of ZT-905 RELEASE-v0.2-x && ! batch_branch_of ZT-905 RELEASE-v0.2.0 && ! batch_branch_of ZT-905 ZT-906-x' _ "$R"
+OUT=$(cd "$R" && bash scripts/merge-guard.sh RELEASE-v0.2.0-zt905 2>&1)
+chk "RF merge-guard：forward-merge 分支 PASS"              last_re '^GUARD PASS RELEASE-v0\.2\.0-zt905'
+BN=$((BN+1)); BWB=$R-wt/batch-$BN; g worktree add -q -b "batch-$BN" "$BWB" main
+git -C "$BWB" merge -q --no-ff RELEASE-v0.2.0-zt905 -m "Merge branch 'RELEASE-v0.2.0-zt905' into batch-$BN"; g merge -q --ff-only "batch-$BN"
+g worktree remove --force "$FW"; g worktree remove --force "$BWB"; g branch -q -D "batch-$BN"
+rel --plan-picks 0.2.0
+chk "RF release.sh 把 RELEASE-v0.2.0-zt905 的合併歸本線（與 batch_branch_of 一致）"  out_has "RELEASE-v0.2.0"
+rel
+chk "RF forward-merge 挑回本線：不衝突、出 rc.3、內容不變"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3 " <<<"$1" && git -C "$2" show v0.2.0-rc.3:oh-my-moda/crates/oh-my-moda-cli/src/zt905.rs | grep -qx line=fix' _ "$OUT" "$R"
+
+echo "== RG merge-guard 第 4 項：RELEASE-v*／*-backport-v* 改 .github／scripts 或非新增檔單檔 >300 行 → FAIL 拆單（GUARD_FIX_MAX_LINES 可調）"
+mkbr() { # <分支> <基底> <動作…>：從基底開分支、執行動作（在 worktree 內）、commit
+  local b=$1 base=$2 w=$R-wt/mg-$1; shift 2
+  g worktree add -q -b "$b" "$w" "$base"; ( cd "$w" && eval "$*" ); git -C "$w" add -A; git -C "$w" commit -q -m "$b"; g worktree remove --force "$w"; }
+SRCF=oh-my-moda/crates/oh-my-moda-cli/src
+mg() { OUT=$(cd "$R" && env "$@" 2>&1); }
+mkbr RELEASE-v0.2.0-scripts main "printf 'x\n' > scripts/evil.sh; printf 'y\n' > $SRCF/rg.rs"
+mg bash scripts/merge-guard.sh RELEASE-v0.2.0-scripts
+chk "RG 改 scripts/ → GUARD FAIL 拆單"                     bash -c 'tail -1 <<<"$1" | grep -q "^GUARD FAIL RELEASE-v0.2.0-scripts 出版線修正分支範圍過大：改到 .github/ 或 scripts/：scripts/evil.sh——請拆單"' _ "$OUT"
+mkbr RELEASE-v0.2.0-gh main "mkdir -p .github/workflows; printf 'x\n' > .github/workflows/x.yml; printf 'y\n' > $SRCF/rg.rs"
+mg bash scripts/merge-guard.sh RELEASE-v0.2.0-gh
+chk "RG 改 .github/ → GUARD FAIL"                          last_re '^GUARD FAIL RELEASE-v0\.2\.0-gh 出版線修正分支範圍過大：改到 \.github/'
+mkbr RELEASE-v0.2.0-fmt main "seq 301 | sed 's/^/line=/' > $SRCF/shared.rs"
+mg bash scripts/merge-guard.sh RELEASE-v0.2.0-fmt
+chk "RG 既有檔 +301 −1（>300）→ GUARD FAIL 疑似 rustfmt"   bash -c 'tail -1 <<<"$1" | grep -q "^GUARD FAIL RELEASE-v0.2.0-fmt 出版線修正分支範圍過大：非新增檔單檔變動超過 300 行（疑似 rustfmt 式整檔格式化）：oh-my-moda/crates/oh-my-moda-cli/src/shared.rs(+301 −1)"' _ "$OUT"
+mg GUARD_FIX_MAX_LINES=400 bash scripts/merge-guard.sh RELEASE-v0.2.0-fmt
+chk "RG GUARD_FIX_MAX_LINES=400 → PASS（上限可調）"       last_re '^GUARD PASS RELEASE-v0\.2\.0-fmt'
+mkbr RELEASE-v0.2.0-edge main "seq 299 | sed 's/^/line=/' > $SRCF/shared.rs"
+mg bash scripts/merge-guard.sh RELEASE-v0.2.0-edge
+chk "RG 既有檔 +299 −1（＝300，不超過）→ PASS"            last_re '^GUARD PASS RELEASE-v0\.2\.0-edge'
+mkbr RELEASE-v0.2.0-new main "seq 500 > $SRCF/zt906.rs"
+mg bash scripts/merge-guard.sh RELEASE-v0.2.0-new
+chk "RG 新增檔 500 行不算整檔變動 → PASS"                  last_re '^GUARD PASS RELEASE-v0\.2\.0-new'
+mkbr ZT-906-swe-1 main "printf 'x\n' > scripts/ok.sh; seq 400 > $SRCF/shared.rs"
+mg bash scripts/merge-guard.sh ZT-906-swe-1
+chk "RG 一般任務分支不受第 4 項限制"                       last_re '^GUARD PASS ZT-906-swe-1'
+mkbr ZT-907-backport-v0.2.0 release/v0.2.0 "printf 'z\n' > scripts/bp.sh; printf 'q\n' > $SRCF/zt907.rs"
+mg bash scripts/merge-guard.sh ZT-907-backport-v0.2.0
+chk "RG backport 分支改 scripts/ → GUARD FAIL（基準＝release/v0.2.0，不算本線既有 cherry-pick）"  bash -c 'tail -1 <<<"$1" | grep -q "^GUARD FAIL ZT-907-backport-v0.2.0 出版線修正分支範圍過大：改到 .github/ 或 scripts/：scripts/bp.sh——"' _ "$OUT"
+g branch -q -D ZT-907-backport-v0.2.0
+# backport-register --seal 也擋整檔變動（backport 分支不經 merge-guard）
+OUT=$(cd "$R" && bash scripts/backport-register.sh ZT-901 0.2.0 2>&1); BW=$R-wt/ZT-901-backport-v0.2.0
+seq 400 > "$BW/$SRCF/shared.rs"; git -C "$BW" commit -q -am "ZT-901: 整檔"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "RG --seal：非新增檔 >300 行 → BACKPORT FAIL 拆單"     bash -c 'tail -1 <<<"$1" | grep -q "^BACKPORT FAIL ZT-901-backport-v0.2.0 非新增檔單檔變動超過 300 行.*請拆單"' _ "$OUT"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 --allow-sensitive 2>&1)
+chk "RG --seal --allow-sensitive 放行（lead 判斷）"         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 '
+g worktree remove --force "$BW"
+
 echo "== FD 全程：release.sh 的所有 cargo 呼叫（本機 build／test、deploy-ommd.sh）都沒有持有 .release.lock（審查 14／15）"
 chk "FD cargo.log 沒有 lockfds≥1、且有記錄"               bash -c 'grep -q "lockfds=0" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"
 e2e_safe_end

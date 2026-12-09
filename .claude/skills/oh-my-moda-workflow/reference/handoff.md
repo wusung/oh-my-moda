@@ -79,7 +79,7 @@
 | 使用者 → PM（PR 退回） | 使用者 Close／Request changes／加 label `review-fail`，或 review 清單無法採用 | `handoff/PR-<n>-review-fail-pm.md`（review 意見以 > 引用） | PM 逐任務裁決，Reply 區寫 `**裁決完成：**` 後推進器撤下批次 |
 | Platform → dev-N | 批次中 FAIL 的任務 | `handoff/<TaskID>-verify-fail.md`（推進器推給原 dev-N；原 dev-N 不在才推 lead） | dev-N 修正後重交合併單，下一輪再驗 |
 | Platform → 部署 | 批次 PASS 並合入 main | `scripts/batch-done.sh <id>` → release.sh（release 分支 build＋test）＋deploy-ommd.sh（候選版 vX.Y.Z-rc.N） | Lead 標 Deployed；dev-N 收下一輪或 close |
-| release.sh → Lead／triage | 出版 PASS／FAIL | PASS：候選版 vX.Y.Z-rc.N、本版 Task ID、`docs/releases/vX.Y.Z-rc.N.md`（通知 lead）；FAIL：`handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`（triage，卡出版優先） | Lead 標 Deployed；triage 派 swe 修正 |
+| release.sh → Lead／triage | 出版 PASS／FAIL | PASS：候選版 vX.Y.Z-rc.N、本版 Task ID、`docs/releases/vX.Y.Z-rc.N.md`（通知 lead）；FAIL：`handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`（triage，卡出版優先） | Lead 標 Deployed；triage 依單上預設做法派修正（2026-12-09 起：先 `backport-register.sh <TaskID> <X.Y.Z>` 從最新 rc（無 rc 則切點）在本線修 → `--seal`；同一修正從 main 開 `RELEASE-v<X.Y.Z>-<slug>` `cherry-pick -x` 走一般批次 forward-merge；不得夾帶 `.github/`、`scripts/`、整檔格式化，見 release.md「候選版」第 4 點） |
 | Coordinator ↔ 所有角色 | 需要釐清或狀態更新 | 釐清請求、狀態更新、會議紀錄 | 該角色回覆並更新產出物 |
 | swe-N → Lead（缺陷） | 實作中發現缺陷 | 缺陷報告、重現步驟 | Lead 評估對設計的影響並指示修正 |
 | Platform → Lead（基礎設施） | 環境／CI 問題影響 build | 事件描述、log、影響評估 | Lead 決定架構或流程上的緩解 |

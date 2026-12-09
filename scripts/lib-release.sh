@@ -248,3 +248,40 @@ plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊
   local f; f=$(plan_review_file "$1"); [ -f "$f" ] || return 1
   awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)\*\*/{ok=1} END{exit !ok}' "$f"
 }
+
+# 推進器規則 1f 凍結上限（使用者 2026-12-09；起因 v0.2.0 FIX-LOOP：凍結線修正一再 cherry-pick 衝突，rc.1 卡十多小時）：
+#   待正式線（release.sh --lines 的 LINE … mainline）滿足任一條件 → 每條線每個條件只推 PM 一次：
+#     rc1 ：已凍結（切點紀錄 # time）超過 FREEZE_MAX_S（預設 86400＝24 小時）仍 rc1=pending
+#     bp  ：已登記的 backport 分支（$BPREG，不分是否封存）≥ FREEZE_MAX_BP（預設 3）
+#   狀態＝push 的 key 檔 $COORD/.pump/freeze-<條件>-v<X.Y.Z>（冷卻 FREEZE_ONCE_S 約 10 年＝只推一次；PM 忙碌時不推、不記，下輪再試）。
+#   訊息依 main 的 CI build-test：ci-result.sh --sha main --timeout 0 --require ''（只看 build-test）最後一行 CI PASS → 建議
+#     release-plan.sh --abandon <X.Y.Z> 後由 release.sh 從 main 重切新線；否則（FAIL／PENDING／ERROR）→ 先修 main 再考慮放棄重切。
+#   放在 lib-release.sh（用 cut_record／cut_field／BPREG；lib-roles.sh source 時不得有 date -d，smoke Q9）；需要呼叫端的 push。觸發事件：同規則 1e（release refs、handoff 寫入）；備援：推進器 600 秒定時。
+freeze_limit_pump() {   # <release.sh --lines 輸出> <PM pane>
+  local rl=$1 pm=$2 v r ts n cond key ci why now; now=$(date +%s)
+  mkdir -p "$COORD/.pump"
+  while read -r v; do
+    [ -n "$v" ] || continue
+    for cond in rc1 bp; do
+      key=freeze-$cond-v${v//./_}; [ -f "$COORD/.pump/$key" ] && continue   # push 的 key 檔名把 . 換成 _
+      case $cond in
+        rc1) grep -qP "^LINE ${v//./\\.} mainline .*\brc1=pending\b" <<<"$rl" || continue
+             r=$(cut_record "$v" 2>/dev/null) || continue
+             ts=$(date -d "$(cut_field "$r" time)" +%s 2>/dev/null) || continue
+             [ $(( now - ts )) -ge "${FREEZE_MAX_S:-86400}" ] || continue
+             why="凍結 $(( (now - ts) / 3600 )) 小時（切點 $(cut_field "$r" time)）仍沒有成功的 rc.1" ;;
+        bp)  n=$(awk -v v="$v" '!/^#/ && NF>=6 && $3==v && !b[$1]++ {n++} END {print n+0}' "$BPREG" 2>/dev/null)
+             [ "${n:-0}" -ge "${FREEZE_MAX_BP:-3}" ] || continue
+             why="已登記 $n 個 backport 分支（$(awk -v v="$v" '!/^#/ && NF>=6 && $3==v && !s[$1]++ {printf "%s ", $1}' "$BPREG")）" ;;
+      esac
+      is_idle "$pm" || continue
+      ci=$(timeout 120 bash "$ROOT/scripts/ci-result.sh" --sha main --timeout 0 --require '' 2>/dev/null </dev/null | tail -1)
+      if [[ $ci == "CI PASS"* ]]; then
+        push "$key" "${FREEZE_ONCE_S:-315360000}" "$pm" "推進器（事實核對，規則 1f 凍結上限）：待正式線 v$v $why。main 的 CI build-test 成功（$ci），建議放棄本線、從 main 重切：Bash \`bash $ROOT/scripts/release-plan.sh --abandon $v\`（任務歸下一條較新的待正式線，沒有就回開放線，release.sh 下一輪從 main 切新線），並在 $ROOT/docs/releases/next.md 記理由；不放棄就在 Reply 寫明繼續修本線的理由與期限。$NS"
+      else
+        push "$key" "${FREEZE_ONCE_S:-315360000}" "$pm" "推進器（事實核對，規則 1f 凍結上限）：待正式線 v$v $why。main 的 CI build-test 目前不是成功（${ci:-ci-result.sh 沒有輸出}），從 main 重切也出不了版：先請 lead 修好 main（交接單寫明 CI run），main 綠了再評估 \`bash $ROOT/scripts/release-plan.sh --abandon $v\` 重切。$NS"
+      fi
+      [ -f "$COORD/.pump/$key" ] && log pump "凍結上限 v$v（$cond）→ PM：$why；main CI：${ci:-無輸出}"
+    done
+  done < <(grep -oP '^LINE \K[0-9]+\.[0-9]+\.[0-9]+(?= mainline )' <<<"$rl")
+}

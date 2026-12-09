@@ -233,6 +233,10 @@ if [ -n "$ov" ] && ! plan_review_done "$ov"; then
   push "pm-plan-v$ov" 1800 "$PM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
 fi
 
+# 1f 凍結上限（使用者 2026-12-09）：待正式線凍結超過 24 小時仍無 rc.1、或已登記 backport ≥3 → 每線每條件推 PM 一次（建議 --abandon 從 main 重切，或先修 main）；
+#    規則本體 lib-release.sh freeze_limit_pump（狀態 $COORD/.pump/freeze-<rc1|bp>-v<X_Y_Z>）
+freeze_limit_pump "$rl" "$PM"
+
 # 1d backlog 完整性（2026-12-07：PM 以 sed 改壞 working copy 的 backlog，推進器與 promote 讀不到任務狀態）：壞了立刻推 PM 還原（30 分鐘一次）
 r=$(bash "$(dirname "$0")/backlog-check.sh" | tail -1)
 [[ $r == "BACKLOG OK"* ]] || { log pump "backlog 損壞：$r"; push "backlog-broken" 1800 "${RESIDENT[pm]}" "推進器（事實核對）：主 tree 的 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md 損壞：$r。請先還原：git -C /home/ubuntu/Workspace/oh-my-moda restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md，再用 Read＋Edit 逐列修改（不得用 sed／重導向）。$NS"; }

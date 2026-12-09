@@ -79,11 +79,12 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
   - 合併前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main；基準失敗改由 CI 取得，本機退路才在此跑基準測試，見 §3.4）。
   - 合併：`batch-merge.sh <id>`。
   - 排除失敗任務重建：`batch-merge.sh <id> --exclude <TaskID…>`（重設回 main、保留 `target/` 編譯快取）。
-- 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。
+- 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。分支須為 `<TaskID>`、`<TaskID>-…`，或出版線修正的 forward-merge 分支 `RELEASE-v<X.Y.Z>-<slug>`（任何 Task ID 都可配；與 release.sh 的線歸屬一致，lib-batch.sh `batch_branch_of`；使用者 2026-12-09，見 release.md「候選版」第 4 點）。
 - 逐一跑 `merge-guard.sh`（最後一行 `GUARD FAIL` 就不合併）。擋：
   - 實作寫在 crates/ 外不會被編譯的 `.rs`；
   - 程式碼任務 crates/ 無改動（合併單 `**純文件：** 是` 例外）；
-  - crates/ 淨刪除超過 150 行（合併單 `**大量刪除：** <理由>` 例外）。
+  - crates/ 淨刪除超過 150 行（合併單 `**大量刪除：** <理由>` 例外）；
+  - 出版線修正分支（`RELEASE-v*`、`*-backport-v*`）改到 `.github/`、`scripts/`，或非新增檔單檔增刪超過 `GUARD_FIX_MAX_LINES`（預設 300；rustfmt 式整檔格式化）→ 拆單（2026-12-09；backport 分支另由 `backport-register.sh --seal` 擋）。
 - 通過 guard → 以標準訊息 `git merge --no-ff --no-edit` 合併。
 - 結果處理：
   - merge-guard FAIL 或衝突 → `merge --abort`、寫／追加 `<TaskID>-verify-fail.md`（`**分類：** 實作缺陷`）、跳過。

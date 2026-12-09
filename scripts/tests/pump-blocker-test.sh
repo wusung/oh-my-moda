@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# pump-blocker-test.sh — 推進器規則 3e（閒置的出版阻斷修正單 → 催 lead／triage 搶佔 swe 名額）沙盒測試
+# pump-blocker-test.sh — 推進器規則 3e（閒置的出版阻斷修正單 → 催 lead／triage 搶佔 swe 名額）與規則 1f（凍結上限 → 推 PM 一次）沙盒測試
 #
 # 用法：
 #   bash scripts/tests/pump-blocker-test.sh                 # 測本 repo 工作樹的 scripts/
@@ -275,6 +275,49 @@ chk "B4 狀態檔名只含 [A-Za-z0-9._-]"                       bash -c 'ls "$1
 nudge   # 同一輪同一 pane 只推一次：第二張單在這輪才送
 h0=$(hlog_n); nudge
 chk "B4 淨化後的 ID 用於狀態比對 → 兩張都送過後節流生效"          eq "$(prompts_since "$h0" | wc -l)" 0
+
+########################################################################
+echo "== F 規則 1f 凍結上限（lib-release.sh freeze_limit_pump；使用者 2026-12-09）：rc.1 凍結 >24h 或 backport ≥3 → 每線每條件推 PM 一次"
+P1=$SRC/scripts/pump.sh
+chk "F0 pump.sh 在 --lines（rl=）之後呼叫 freeze_limit_pump \"\$rl\" \"\$PM\""  bash -c 'a=$(grep -n "^rl=\$(bash \"\$ROOT/scripts/release.sh\" --lines" "$1" | cut -d: -f1); b=$(grep -nx "freeze_limit_pump \"\$rl\" \"\$PM\"" "$1" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P1"
+base f1; agent_st wD:pW idle
+CUTF=$HOME/.local/state/oh-my-moda/release/cut; BPF=$HOME/.local/state/oh-my-moda/release/backports; mkdir -p "$CUTF"
+cutrec() { printf '# cut v%s\n# main %s\n# time %s\n# source release.sh\n# tasks ZT-901\n' "$1" "$(g rev-parse main)" "$(date -d "-$2 hours" -Iseconds)" > "$CUTF/v$1.txt"; }   # <X.Y.Z> <幾小時前>
+printf '#!/usr/bin/env bash\necho "$*" >> "%s/ci-args"; cat "%s/ci-out"\n' "$G" "$G" > "$R/scripts/ci-result.sh"
+ciout() { printf '%s\n' "$1" > "$G/ci-out"; }
+RL='LINES open=v0.10.0
+LINE 0.9.0 mainline last=- slot=- deployed=no tasks=ZT-901 prior=0 deferred= base=- cut=abc1234 picks=0 reverts=0 rc1=pending
+LINE 0.8.0 mainline last=v0.8.0-rc.2 slot=1 deployed=side tasks=ZT-902 prior=0 deferred= base=v0.8.0-rc.2 cut=abc1234 picks=0 reverts=0 rc1=ok'
+fzr() { OUT=$(cd "$R" && bash -c '. scripts/lib-roles.sh; . scripts/lib-release.sh; push() { printf "PUSH %s|%s|%s|%s\n" "$1" "$2" "$3" "$4"; touch "$COORD/.pump/${1//[^A-Za-z0-9_-]/_}"; }; freeze_limit_pump "$1" wD:pW' _ "$RL" 2>&1); }
+cutrec 0.9.0 25; cutrec 0.8.0 100; ciout "CI PASS 4242"
+fzr
+chk "F1 凍結 25h 仍 rc1=pending、main CI PASS → 推 PM（key freeze-rc1-v0_9_0），建議 --abandon 0.9.0 從 main 重切"  bash -c 'grep -q "^PUSH freeze-rc1-v0_9_0|315360000|wD:pW|.*待正式線 v0.9.0 凍結 2[45] 小時.*main 的 CI build-test 成功（CI PASS 4242）.*release-plan.sh --abandon 0.9.0" <<<"$1"' _ "$OUT"
+chk "F1 只看 build-test：ci-result.sh --sha main --timeout 0 --require ''"  bash -c 'grep -qx -- "--sha main --timeout 0 --require " "$1"' _ "$G/ci-args"
+chk "F1 rc1=ok 的線（v0.8.0）即使切點很舊也不推；條件不成立的 bp 不推"  bash -c '[ "$(grep -c "^PUSH" <<<"$1")" = 1 ]' _ "$OUT"
+chk "F1 記 patrol.log [pump] 凍結上限"                       bash -c 'grep -q "\[pump\] 凍結上限 v0.9.0（rc1）→ PM" "$1"' _ "$R/docs/coordination/patrol.log"
+chk "F1 狀態檔在 \$COORD/.pump/"                             test -e "$R/docs/coordination/.pump/freeze-rc1-v0_9_0"
+: > "$G/ci-args"; fzr
+chk "F2 同一線同一條件只推一次（也不再查 CI）"             bash -c '[ -z "$1" ] && [ ! -s "$2" ]' _ "$OUT" "$G/ci-args"
+rm -f "$R/docs/coordination/.pump/freeze-"*; cutrec 0.9.0 23; fzr
+chk "F3 凍結 23h（< 24h）→ 不推"                            eq "$OUT" ""
+FREEZE_MAX_S=3600 fzr
+chk "F3 FREEZE_MAX_S 可調（1h）→ 推"                        out_has "PUSH freeze-rc1-v0_9_0|"
+rm -f "$R/docs/coordination/.pump/freeze-"*; cutrec 0.9.0 30; ciout "CI FAIL 4243 tests=a::b"; fzr
+chk "F4 main CI 不是成功 → 訊息要先修 main，不直接建議 --abandon"  bash -c 'grep -q "^PUSH freeze-rc1-v0_9_0|.*main 的 CI build-test 目前不是成功（CI FAIL 4243 tests=a::b）.*先請 lead 修好 main" <<<"$1"' _ "$OUT"
+rm -f "$R/docs/coordination/.pump/freeze-"*; ciout ""; fzr
+chk "F4 ci-result 沒有輸出也算不是成功"                    out_has "（ci-result.sh 沒有輸出）"
+rm -f "$R/docs/coordination/.pump/freeze-"* "$CUTF/v0.9.0.txt"; ciout "CI PASS 4244"
+{ echo "# branch key ver head main flags"
+  echo "ZT-901-backport-v0.9.0 ZT-901 0.9.0 - $(g rev-parse main) -"; echo "ZT-901-backport-v0.9.0 ZT-901 0.9.0 $(g rev-parse main) $(g rev-parse main) -"
+  echo "ZT-902-backport-v0.9.0 ZT-902 0.9.0 - $(g rev-parse main) -"; echo "ZT-903-backport-v0.8.0 ZT-903 0.8.0 - $(g rev-parse main) -"; } > "$BPF"
+fzr
+chk "F5 backport 2 個（同分支重複登記算 1、別條線不算）→ 不推"  eq "$OUT" ""
+echo "ZT-904-backport-v0.9.0 ZT-904 0.9.0 - $(g rev-parse main) -" >> "$BPF"; fzr
+chk "F5 backport 3 個 → 推 PM（key freeze-bp-v0_9_0），列出分支、建議 --abandon"  bash -c 'grep -q "^PUSH freeze-bp-v0_9_0|.*已登記 3 個 backport 分支（ZT-901-backport-v0.9.0 ZT-902-backport-v0.9.0 ZT-904-backport-v0.9.0 ）.*--abandon 0.9.0" <<<"$1"' _ "$OUT"
+rm -f "$R/docs/coordination/.pump/freeze-"*; agent_st wD:pW working; : > "$G/ci-args"; fzr
+chk "F6 PM 忙碌 → 不推、不記狀態、不查 CI（下一輪再試）"   bash -c '[ -z "$1" ] && [ ! -e "$2" ] && [ ! -s "$3" ]' _ "$OUT" "$R/docs/coordination/.pump/freeze-bp-v0_9_0" "$G/ci-args"
+agent_st wD:pW idle; fzr
+chk "F6 PM 回到 idle → 推"                                 out_has "PUSH freeze-bp-v0_9_0|"
 
 ########################################################################
 e2e_safe_end
