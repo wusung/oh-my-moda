@@ -23,7 +23,7 @@ impl Renderer {
 
     /// Render a progress bar (placeholder).
     pub fn render_progress(&self, _percent: f32) -> io::Result<()> {
-        // TODO: Implement a real progress bar.
+        // TODO: Implement a real progress bar. [SA-200]
         Ok(())
     }
 }
