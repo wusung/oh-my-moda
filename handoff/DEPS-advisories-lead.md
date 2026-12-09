@@ -17,11 +17,4 @@
 6. 走正常合併單 → 批次流程；Reply 附 cargo audit 前後輸出與 commit。
 
 ## Reply
-**決策：** 依照 Steps
- 處理：
-1. zip：升級至修補版本（如有），或替換為其他 crate；先
-檢查 Cargo.tree 確定依賴關係。
-2. daemonize：評估是否可用 std::process::Command 或其他維護 crate 替換；若無則自行以 std／nix 實作，行為不退化。
-3. unsafe-libyaml：檢查來源（如 serde_yaml），評估替代方案（serde_yml 等）；若無合適替代，在 deny.toml 加 ignore 並註明理由與追蹤期限。
-因此派 swe
- 執行上述步驟，完成後產出合併單並回報。
+**決策：** 依照 Steps 處理，已派出 swe 執行依賴漏洞修復：handoff/DEPS-ADV-swe-deps-fix.md

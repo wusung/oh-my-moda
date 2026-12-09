@@ -13,8 +13,4 @@
 4. 走正常 swe → 合併單 → 批次流程；Reply 區附 commit 與 CI run 連結。
 
 ## Reply
-**決策：** 依照 Steps 處理：
-1. 在乾淨環境中重現問題以確認根因。
-2. 修正測試使其不依賴本機環境，而是自行準備所需的 hook 檔案作為 fixture。
-3. 驗證修正後在本機和 CI 皆能通過。
-因此派 swe 執行上述步驟，完成後產出合併單並回報。
+**決策：** 依照 Steps 處理，已派出 swe 執行測試修復：handoff/CI-a4-swe-test-fix.md
