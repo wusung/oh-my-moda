@@ -1,19 +1,14 @@
 ## v0.3.0（2026-12-09，BATCH-20261209-0402，部署 dd5f8833，tag v0.3.0）
-- SA-206: 新增 ommd --list-models：列出目前端點的可用模型 ID（每行一個）後結束。
+- SA-206: `--list-models` 驗收通過（功能自 v0.1.4 起已存在）；新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
 
 ## v0.2.0（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722，tag v0.2.0）
 - SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
-- SA-016: 偵錯模式：透過 --debug 選項啟用詳細偵錯輸出，可過濾特定類別的偵錯訊息。
 - SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
-- SA-039: 前向子代理文字轉發：`--forward-subagent-text` 選項將子代理的 text/thinking 訊息轉為 assistant/user 訊息（僅在 --print 和 --output-format=stream-json 下生效）。
 - SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
-- SA-062: ommd agents、ommd logs、ommd stop、ommd rm、ommd attach、ommd --resume 等子命令組，用於管理由 --background 啟動的背景會話：列出、連接、檢視輸出、停止、移除與重啟。背景會話會在終端之外持續執行，並可在之後重新接回。
 - SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
   REQ：oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
 - SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
   REQ：oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md（SA 2026-12-06）
-- SA-210: 互動版面配置對齊（interactive layout；REQ-207）：oh-my-moda 互動模式的終端機佈局與視覺呈現需與 Claude Code 對齊，包括啟動歡迎畫面、對話區／輸入區／底部列的版面分區、工作中進度指示、以及建議清單行為。
-  REQ：oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md（SA 2026-12-06）
 - SA-212: 遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
   REQ：oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06）
 
