@@ -232,13 +232,14 @@ class Swe(Base):
 
     def test_non_backlog_task_id(self):
         # 派工單 Task ID 不是 backlog 格式（同 blk_tid）：同 ID 的較新派工單取代舊單；沒有 Task ID 欄時以檔名去掉 -swe-<n> 為 ID
-        self.ticket("DEV-REGRESS-abc1234-fix-swe-7.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=90)
-        self.ticket("DEV-REGRESS-abc1234-fix-swe-8.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=80)
+        # 檔名主幹與 Task ID 不同（重派時另名）：只能靠 Task ID 欄認出同一任務
+        self.ticket("DEV-REGRESS-abc1234-swe-7.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=90)
+        self.ticket("DEV-REGRESS-abc1234-retry-swe-8.md", body="**Task ID:** DEV-REGRESS-abc1234-fix（修正）", age_min=80)
         self.ticket("NOID-swe-9.md", body="無 Task ID 欄", age_min=90)
         self.ticket("NOID-merge-platform.md", body="**Branch:** NOID-swe-9", age_min=5)
         out = self.run_wa()
-        self.assertIsNone(self.status("DEV-REGRESS-abc1234-fix-swe-7", out), "同一（非 backlog）Task ID 有較新的派工單")
-        self.assertEqual(self.status("DEV-REGRESS-abc1234-fix-swe-8", out)[0], "ORPHAN")
+        self.assertIsNone(self.status("DEV-REGRESS-abc1234-swe-7", out), "同一（非 backlog）Task ID 有較新的派工單")
+        self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
         self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
 
 
