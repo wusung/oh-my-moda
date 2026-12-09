@@ -17,3 +17,4 @@
 6. 走正常合併單 → 批次流程；Reply 附 cargo audit 前後輸出與 commit。
 
 ## Reply
+**決策：** 依照 Steps 處理，已派出 swe 執行依賴漏洞修復：handoff/DEPS-ADV-swe-deps-fix.md

@@ -20,7 +20,7 @@
 **Artifact Location:** <絕對路徑>
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
-2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
+2. Bash：codemod 改同檔（python3 -I - <<'PY' … Replace("<相對路徑>", "<原文：從步驟 1 的 Read 輸出逐字複製 1～3 行>", "<新文>") … root=<worktree>），貼最後一行 CODEMOD OK
 3. Bash：cd <worktree>/oh-my-moda && cargo check --workspace 2>&1 | tail -5，貼真實輸出
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
 
@@ -37,7 +37,7 @@
 1. prompt 只放一句 `請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 塞長說明。
 2. `Steps` 每步寫成「tool＋絕對路徑＋動作＋證據」，不寫抽象目標。
    - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
-   - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`
+   - ✅ `2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製 1～3 行，貼最後一行 CODEMOD OK`（新建交接單用 `Create(…)`、回 Reply 區用 `Replace`）
    - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
@@ -46,7 +46,7 @@
 
 **B. 執行方（收到交接單的人）**
 1. 每個動作都必須是**真的 tool 呼叫**（Bash／Read／Edit／Write）。回覆中寫 `<bash>`、`<read>`、`<edit>`、`<command>` 等標籤或貼指令文字＝**沒有執行**；Stop hook `scripts/hooks/unexecuted-cmd-guard.sh` 擋下。
-2. **Edit 前必先 Read**：`old_string` 只能從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。Edit 回 `String to replace not found` → 重新 Read 再試，不得改成文字輸出或宣稱已修改。
+2. **改 repo 內檔案一律用 codemod.py 腳本**（edit-guard 擋 Edit／Write；reference/scripts.md「產生 assets 與程式碼」）：`Replace` 的原文從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。看最後一行：`CODEMOD OK` 即完成；`CODEMOD FAIL`（錨點次數不符等）→ 重新 Read 修腳本重跑，不得改成文字輸出或宣稱已修改。
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單不清楚：回 `Needs Clarification` 並列出缺什麼，不猜任務內容（例：不得把 SA-037 解讀成別的 REQ）。
@@ -55,7 +55,7 @@
 8. **coordinator（wD:p12）只收三種訊息**：
    - ① 回答 coordinator 本人的問題，開頭 `【回覆 coordinator】`；
    - ② 需要使用者決策／資源（權限、破壞性操作、實例上限），開頭 `【上報使用者】`；
-   - ③ 部署 PASS 後由 **PM** 寫好 changelog 並送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式）。
+   - ③ 部署 PASS 後由 **PM** 寫好 changelog 並以 `scripts/py/announce.py <tag>` 送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式；直接 `herdr agent prompt` 送會被擋，release.md）。
    - 進度、完工、驗收結果**只通知 lead 一次**，不另送 coordinator（coordinator 以推進器的事實核對掌握進度）。其他送往 wD:p12 的 prompt 由 `herdr-prompt-guard.sh` 擋下；被擋時不要重送，直接結束本輪。
 
 ## 收到交接單
@@ -71,15 +71,20 @@
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |
 | SA → PM | 需求批次完成 | 更新的 proposal／backlog | PM 更新 proposal／backlog 並回覆 Lead |
-| swe-N → Platform | 改完程式碼＋`cargo check --workspace` 通過並 commit | `handoff/<TaskID>-merge-platform.md`（分支、worktree、check 輸出、驗收條件） | 推進器以 `swe_facts` 核對後關 swe tab；合併單進待驗證佇列 |
+| swe-N → task PR | 改完程式碼＋`cargo check --workspace` 通過並 commit | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
+| 推進器 → swe-N（衝突） | task／fix PR 與 main 衝突、沒有負責的 swe tab | `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷） | 規則 10 以 swe-fix-start.sh 開 swe；swe_facts 判 conflict：`git merge main`、解衝突、重推 |
+| 推進器 → platform（通知） | task／fix PR 被退回或合併失敗 | 一行通知（只記錄、不動作） | 收尾時記入 `docs/qa/<ID>.md` |
+| pr-merge.sh → platform | task／fix PR 合入 main | `handoff/PR-<n>-done-platform.md` | platform 收尾（CI 結果、test-reports、qa、清理、通知 lead），Reply 寫 `**收尾完成：**` |
+| 推進器 → triage（main CI） | 合入後 main 的 CI 相對合併前是新失敗 | `handoff/MAIN-CI-fail-<sha12>-triage.md`（不自動 revert） | triage 裁決修正或 revert（都走 PR） |
+| migrate_merge_tickets.py → Lead | coordinator 執行 `--apply`，有未轉換的積存合併單 | `handoff/MIGRATE-<YYYYMMDD>-lead.md`（不存在／已合入／無法轉換／待裁決） | lead 逐項裁決，Reply 寫 `**裁決完成：**` |
 | 推進器 → Platform | 待驗證合併單累積一段時間（或無 swe 在開發） | `handoff/BATCH-<id>-platform.md` | platform 跑一輪批次 |
 | Platform → main | 批次中 PASS 的任務 | 測試報告、QA 報告、`batch-done.sh` 開 PR；review 通過後推進器背景重跑 batch-done.sh 合入 main、worktree 已清理、`docs/batches/<id>.md` | batch-done.sh 觸發 release.sh |
 | 推進器 → review | 批次 PR 等 review、目前 PR head 沒有成立的判定 | `scripts/review-start.sh` 產生 `handoff/PR-<n>-review.md` 與 `docs/coordination/.review/PR-<n>/` 審查資料，開 review tab | review 在 Reply 區寫判定；pr-merge.sh 驗證判定成立後處理 PR |
 | review → swe-N／PM | review agent FAIL（逐任務清單） | pr-merge.sh 寫／追加 `handoff/<TaskID>-verify-fail.md`（分類照清單）、PR 加 label＋結構化留言；batch-abandon.sh 撤下批次 | 實作缺陷 → 推進器開 swe-N；需求待釐清 → PM 走 CLARIFY（協同 SA） |
-| 使用者 → PM（PR 退回） | 使用者 Close／Request changes／加 label `review-fail`，或 review 清單無法採用 | `handoff/PR-<n>-review-fail-pm.md`（review 意見以 > 引用） | PM 逐任務裁決，Reply 區寫 `**裁決完成：**` 後推進器撤下批次 |
+| 使用者 → PM（PR 退回） | 使用者 Close／Request changes（task／fix：只算此 head 上的）／加 label `review-fail`，或 review 清單無法採用 | `handoff/PR-<n>-review-fail-pm.md`（review 意見以 > 引用；task／fix 依 head 各一段，新 head 再退回追加並重新通知） | PM 裁決：修正（寫 verify-fail）／放行（Reply 寫 `**放行：** <head>`）／撤下；最後一行 `**裁決完成：** <head> <日期>`（批次：推進器撤下批次） |
 | Platform → dev-N | 批次中 FAIL 的任務 | `handoff/<TaskID>-verify-fail.md`（推進器推給原 dev-N；原 dev-N 不在才推 lead） | dev-N 修正後重交合併單，下一輪再驗 |
 | Platform → 部署 | 批次 PASS 並合入 main | `scripts/batch-done.sh <id>` → release.sh（release 分支 build＋test）＋deploy-ommd.sh（候選版 vX.Y.Z-rc.N） | Lead 標 Deployed；dev-N 收下一輪或 close |
-| release.sh → Lead／triage | 出版 PASS／FAIL | PASS：候選版 vX.Y.Z-rc.N、本版 Task ID、`docs/releases/vX.Y.Z-rc.N.md`（通知 lead）；FAIL：`handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`（triage，卡出版優先） | Lead 標 Deployed；triage 派 swe 修正 |
+| release.sh → Lead／triage | 出版 PASS／FAIL | PASS：候選版 vX.Y.Z-rc.N、本版 Task ID、`docs/releases/vX.Y.Z-rc.N.md`（通知 lead）；FAIL：`handoff/RELEASE-fail-vX.Y.Z-rc.N-triage.md`（triage，卡出版優先） | Lead 標 Deployed；triage 依單上預設做法派修正（2026-12-09 起：先 `backport-register.sh <TaskID> <X.Y.Z>` 從最新 rc（無 rc 則切點）在本線修 → `--seal`；同一修正從 main 開 `RELEASE-v<X.Y.Z>-<slug>` `cherry-pick -x` 走一般批次 forward-merge；不得夾帶 `.github/`、`scripts/`、整檔格式化，見 release.md「候選版」第 4 點） |
 | Coordinator ↔ 所有角色 | 需要釐清或狀態更新 | 釐清請求、狀態更新、會議紀錄 | 該角色回覆並更新產出物 |
 | swe-N → Lead（缺陷） | 實作中發現缺陷 | 缺陷報告、重現步驟 | Lead 評估對設計的影響並指示修正 |
 | Platform → Lead（基礎設施） | 環境／CI 問題影響 build | 事件描述、log、影響評估 | Lead 決定架構或流程上的緩解 |
@@ -90,6 +95,7 @@
 |---|---|---|
 | 迴圈 | `herdr agent read <pane> --source recent-unwrapped --lines 60` | 同一 tool 呼叫連續 ≥3 次且沒有輸出 |
 | 無進度 | — | 工作 >10 分鐘，沒有產出也沒有派工紀錄 |
+| 工作無進展（agent 有反應但工作沒動） | `python3 -I scripts/py/work_audit.py --root /home/ubuntu/Workspace/oh-my-moda report`（唯讀；推進器規則 15 每輪自動跑） | 未結工作項超過門檻沒有進展（STALE：交接單／合併單／PR／待派工 60 分、出版阻斷 30 分）或沒有負責者（ORPHAN）。agent 閒置不代表沒事：以工作項的事實（Reply、衍生單、PR、commit）判斷 |
 | 越權 | — | Lead 編輯檔案／寫程式碼 |
 | 破壞性編輯 | diff 備份、`wc -l`、`rg 'remains unchanged'` | 檔案含佔位文字或行數異常減少 |
 | 空 pane | `herdr agent get <pane>` | 回 `agent_not_found`，或 pane list 中 agent 為 null |
@@ -107,6 +113,7 @@
 - Lead、PM、SA（單一實例）卡住：coordinator 偵測與處理。
 - swe-N 卡住：Lead 處理；重試兩次仍失敗 → 關該 tab，派新實例（附原 Task ID）。
 - 單一實例角色重派兩次仍失敗：coordinator 上報使用者，由使用者決定「該 pane 換模型」或「coordinator 依 Lead 決策暫代派工」。
+- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下沒有 task PR 的合併單：跑 `scripts/py/migrate_merge_tickets.py` 或交 lead；無機制的 PR），不得放著。有對應 task PR 的合併單（PR 紀錄）歸該 PR 的負責方，不算 ORPHAN。
 - 所有卡住事件記在 `docs/coordination/incidents.md`（時間、pane、訊號、處理、結果）。
 
 ## 上報使用者的條件

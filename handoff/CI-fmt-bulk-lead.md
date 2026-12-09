@@ -13,3 +13,4 @@
 5. Reply 區附：合入 main 的 commit、`cargo fmt --all --check` 輸出、測試失敗清單比對。
 
 ## Reply
+Decision: 暫時保持不執行，等待無進行中批次及 swe 最少時再執行整批 cargo fmt。

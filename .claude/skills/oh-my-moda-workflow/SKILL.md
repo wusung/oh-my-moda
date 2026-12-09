@@ -1,6 +1,6 @@
 ---
 name: oh-my-moda-workflow
-description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator／lead／pm／sa／swe-N／platform／triage／qa／swe-ommd）的完整操作手冊——需求→backlog→派工→swe worktree→合併單→platform 批次→main→release 分支候選版 rc→部署→qa 驗收／PM 判定→回歸→正式版→changelog→push，以及各角色職責、交接單寫法、防護 hooks、推進器規則、腳本輸出契約。在 oh-my-moda repo 內處理派工、交接、合併、出版、版號、驗收、backlog、卡住的 agent、或查「為什麼還沒出版」時使用。
+description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator／lead／pm／sa／swe-N／platform／triage／qa／swe-ommd）的完整操作手冊——需求→backlog→派工→swe worktree→task PR（task_pr.py）→review／CI→main→release 分支候選版 rc→部署→qa 驗收／PM 判定→回歸→正式版→changelog→push，以及各角色職責、交接單寫法、防護 hooks、推進器規則、腳本輸出契約。在 oh-my-moda repo 內處理派工、交接、合併、出版、版號、驗收、backlog、卡住的 agent、或查「為什麼還沒出版」時使用。
 ---
 
 # oh-my-moda 工作流
@@ -16,10 +16,10 @@ description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator�
 | pm | wD:pW | backlog 唯一登錄者、排序、驗收判定、定版號、寫 changelog | [roles](reference/roles.md)・[release](reference/release.md) |
 | sa | wD:p18 | 對標 Claude Code 寫 REQ | [roles](reference/roles.md) |
 | triage | wD:pF8 | 擋出版／部署的缺陷，決策權同 lead | [roles](reference/roles.md) |
-| platform | wD:pZ | 批次合併＋build＋test＋驗收 → batch-done.sh 合入 main | [lifecycle](reference/lifecycle.md) |
-| swe-N | 臨時 | 在自己的 worktree 改 code＋`cargo check`，交合併單即關 tab | [lifecycle](reference/lifecycle.md) |
+| platform | wD:pZ | task PR 合入後收尾（報告、QA、清理、通知 lead）；批次流程僅回退用 | [lifecycle](reference/lifecycle.md) |
+| swe-N | 臨時 | 在自己的 worktree 改 code＋`cargo check`，在該 worktree 內以 `task_pr.py open <ID>` 開 task PR 即關 tab | [lifecycle](reference/lifecycle.md) |
 | qa | 臨時 | 用已部署的 ommd 在沙盒逐條實測 REQ 驗收條件 | [lifecycle](reference/lifecycle.md) |
-| review | 臨時 | 只讀審查批次 PR（沒有 Bash），判定寫回 `handoff/PR-<n>-review.md`（PASS 合併；FAIL 逐任務退回） | [roles](reference/roles.md)・[automation](reference/automation.md) |
+| review | 臨時 | 只讀審查 task／fix PR（回退用批次 PR、coordinator 的 pr/* 同）（沒有 Bash），判定寫回 `handoff/PR-<n>-review.md`（PASS 合併；FAIL 逐任務退回） | [roles](reference/roles.md)・[automation](reference/automation.md) |
 | swe-ommd | 常駐 | ommd 試跑，成果不進系統 | [roles](reference/roles.md) |
 
 ## 整體流程
@@ -30,12 +30,13 @@ flowchart LR
   U -->|合約/時程| PM
   U -->|技術異常| Lead
   PM -->|backlog Pending| Lead -->|worktree＋交接單| SWE[swe-N]
-  SWE -->|合併單| PF[platform 批次]
-  PF -->|FAIL verify-fail| SWE2[新 dev-N 同分支修]
-  PF -->|PASS batch-done.sh → GitHub PR| RV{review tab 只讀審查}
-  RV -->|PASS／使用者 Merge：推進器背景 batch-done.sh| M[main]
-  RV -->|FAIL 逐任務：verify-fail＋撤下批次| SWE2
-  RV -->|使用者退回／清單無法採用| PMR[PM 裁決 PR-n-review-fail-pm.md]
+  SWE -->|task_pr.py open：task／fix PR| PG[pr-merge.sh：merge-guard→衝突]
+  PG -->|FAIL／衝突：verify-fail| SWE2[新 dev-N 同分支修]
+  PG --> RV{review tab 只讀審查}
+  RV -->|PASS＋白名單＋CI：推進器背景 gh pr merge／使用者 Merge| M[main]
+  RV -->|FAIL 逐任務：verify-fail| SWE2
+  RV -->|使用者退回／清單無法採用| PMR[PM 裁決 PR-n-review-fail-pm.md（依 head）]
+  M -->|PR-n-done-platform.md| PF[platform 收尾]
   M -->|release.sh：第一次切 rc 即凍結（切點紀錄）<br/>之後 revert＋cherry-pick 本線修正| RC[release/vX.Y.Z → rc.N 部署]
   RC -->|FAIL| TR[triage]
   RC --> QA[qa 實測] --> PMJ[PM 判定 Done/Redo]
@@ -50,11 +51,11 @@ flowchart LR
 ## 不能違反的規則
 
 1. **事實優先**：宣稱完成要附 tool 的真實輸出；報告不可盡信，以原始碼、`cargo test`、已部署執行檔實測為準。
-2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；Edit 前先 Read，old_string 逐字複製。
+2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；改 repo 檔一律用 codemod.py（Edit／Write 被 edit-guard 擋），Replace 原文從 Read 輸出逐字複製，看最後一行 `CODEMOD OK`。
 3. **交接用檔案**：`handoff/<TaskID>-<slug>.md`（專案根目錄、絕對路徑），prompt 只寫「請執行 <路徑>」；不 prompt 自己。寫法見 [reference/handoff.md](reference/handoff.md)。
-4. **swe 只在自己的 worktree**（從 main 開，`<TaskID>-<label>`）；不碰主 tree、不合併、不跑 build/test。
-5. **main 的程式碼只由 `batch-done.sh` 經 GitHub PR 合入，review 通過才合併（`pr-merge.sh`，merge commit）**：review agent（`review` tab）PASS 或使用者按 Merge 即合併；review agent FAIL 逐任務寫 verify-fail 並撤下批次；使用者退回交 PM 裁決。agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
-6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 Edit tool 改（sed／重導向會被擋）；changelog 只由 PM 寫。
+4. **swe 只在自己的 worktree**（從 main 開，`<TaskID>-<label>`）；不碰主 tree、不合併、不跑 build/test。完成後在該 worktree 內執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <ID> --title "<摘要>" --body-file -`（不收 `--root`／`--branch`；出版線修正分支 `RELEASE-v*`／`REGRESS-*`／`INTEGRATE-*`／`FIX-*`／`DEVELOP-*` 同樣開 fix PR）。
+5. **main 的程式碼只由 task／fix PR 合入（推進器背景 `pr-merge.sh` 以 `gh pr merge` merge commit；batch-done.sh 只在回退時用）**：merge-guard（fix 另加規則 4）→ 衝突退回 swe → review agent（`review` tab）PASS → 分級白名單（只有 `oh-my-moda/crates/**`、`Cargo.toml`、`Cargo.lock`、`oh-my-moda/docs/**` 自動合併，其他等使用者 Merge）→ CI 通過才合併；FAIL 寫 verify-fail 交 swe-fix；使用者退回交 PM 依 head 裁決（`**放行：** <head>`）。agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
+6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 codemod.py 腳本改（Edit／Write、sed／重導向都會被擋）；changelog 只由 PM 在 `changelog-*` 分支的 worktree 寫（codemod.py 依角色強制，其他角色回 `CODEMOD FAIL … 已拒寫`）。
 7. **git 禁區**：clean／stash／reset --hard／整目錄還原／碰遠端／改 main 參照／刪改 tag／push；主 tree commit 只提交自己的檔案（`git commit -- <路徑>`）。
 8. **產品原則**（對標 Claude Code、需求與技術由 PM／Lead 決定、模型由使用者決定、報告不可盡信、憑證不讀不印不傳）：見 AGENTS.md「產品原則」。
 9. **監看用事件觸發＋長間隔 loop 備援**，不得只用短間隔輪詢。

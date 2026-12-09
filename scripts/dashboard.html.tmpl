@@ -285,12 +285,16 @@ function stations(D, pipe) {
     { name: '批次驗證', n: batch === '無' ? 0 : 1, note: batch === '無' ? '沒有進行中的批次' : batch.replace('BATCH-', ''), lamp: batch === '無' ? 'idle' : 'go', trains: [] },
     // main＝下一個 roadmap 版本（開放線）：合入 main 的任務都進這一版；它第一次切 rc 就凍結，開放線改為下一個 MINOR（使用者 2026-12-08）
     { name: '下一版（main）', n: nxt ? nxt.version : '—',
-      note: ahead + ' 個未出版 commit・' + (!nxt ? '沒有開放線' : nxt.rc_fail ? nxt.rc_fail : (nxt.plan || '')),
-      lamp: !nxt ? 'idle' : /^已規劃/.test(nxt.plan || '') ? 'go' : 'caution', trains: [] },
+      // 0 個未出版 commit 時不寫「可切 rc.1」：沒有新改動就不會出 rc（使用者 2026-12-09：畫面要寫清楚）
+      note: !nxt ? '沒有開放線' : nxt.rc_fail ? ahead + ' 個 commit 尚未出版・' + nxt.rc_fail
+        : !ahead ? (fin ? fin.version + ' 之後' : '上次出版後') + ' main 沒有新改動，暫不出 rc' : ahead + ' 個 commit 尚未出版・' + (nxt.plan || ''),
+      lamp: !nxt ? 'idle' : nxt.rc_fail ? 'stop' : !ahead ? 'idle' : /^已規劃/.test(nxt.plan || '') ? 'go' : 'caution', trains: [] },
     // 候選版站只顯示「還沒轉正式版」的 rc；沒有時顯示下一版正在出的 rc（使用者 2026-12-08：已轉正的 rc 會被誤會成還在候選）
-    cur && !cur.latest_rc ? { name: '候選版', n: cur.version + '-rc.1', note: (cur.rc_fail || 'rc.1 尚未成功') + '・已凍結，新任務進 ' + (nxt ? nxt.version : bumpMinor(cur.version)), lamp: cur.rc_fail ? 'stop' : 'caution', trains: [] }
+    // 大字只放「已存在」的 rc；還沒出成功的 rc 版號寫在說明裡，避免被當成已出版（使用者 2026-12-09）
+    cur && !cur.latest_rc ? { name: '候選版', n: '無', note: cur.version + '-rc.1 還沒出成功（' + (cur.rc_fail || '等重試') + '）・' + cur.version + ' 已凍結，新任務進 ' + (nxt ? nxt.version : bumpMinor(cur.version)), lamp: cur.rc_fail ? 'stop' : 'caution', trains: [] }
     : cur ? { name: '候選版', n: 'v' + cur.latest_rc, note: (cur.deployed ? '已部署・' : '未部署・') + '功能凍結，等轉正式版', lamp: 'go', trains: [] }
-        : { name: '候選版', n: nxt ? nxt.version + '-rc.1' : '—', note: nxt ? (nxt.rc_fail || '尚未出 rc（' + (nxt.plan || '') + '）') : '目前沒有候選版',
+        : { name: '候選版', n: '無', note: !nxt ? '目前沒有候選版' : nxt.rc_fail ? nxt.version + '-rc.1 出版失敗：' + nxt.rc_fail
+            : '目前沒有候選版。下一個 rc 會是 ' + nxt.version + '-rc.1' + (ahead ? '，' + (nxt.plan || '') : '，等 main 有新改動才會切'),
             lamp: nxt && nxt.rc_fail ? 'stop' : 'idle', trains: [] },
     { name: '驗收', n: bl.Deployed ?? 0, note: '已部署待 qa 實測、PM 判定', lamp: (bl.Deployed ?? 0) ? 'caution' : 'go', trains: [] },
     { name: '正式版', n: fin ? fin.version : '—', note: '對外版本（用戶手上）', lamp: 'go', trains: [] },
@@ -398,6 +402,11 @@ function drawTodo(D, pipe) {
   D.roles.filter((r) => /^swe-/.test(r.role) && r.stage === 'unknown').forEach((r) => add('', `${r.role} 閒置且找不到交接單`, 'lead', r.detail));
   const unk = D.merges.filter((m) => m.state === 'unknown');
   if (unk.length) add('', `${unk.length} 張合併單狀態無法判定`, 'lead', unk.map((m) => m.task + (m.pushed ? `（${m.pushed} 已推 lead）` : `（觀察中，${30} 分鐘後推 lead）`)).join('、') + '；lead 依 MERGE-UNKNOWN-procedure-lead.md 裁決作廢或續做。');
+  const wa = D.workaudit || [];   // 工作歸屬稽核（推進器規則 15）：ORPHAN／STALE 逐項，過期合併單彙總
+  wa.filter((w) => w.status === 'ORPHAN').forEach((w) => add('stop', `${w.id} 沒有負責機制（ORPHAN）`, 'coordinator', `${w.kind}；${w.note || w.evidence}；${w.next}`));
+  wa.filter((w) => w.status === 'STALE').forEach((w) => add('', `${w.id} 超過 ${w.threshold_min} 分鐘沒有進展`, w.owner, `${w.kind}；最後進展 ${w.progress}：${w.evidence}；${w.next}`));
+  const wexp = wa.filter((w) => w.status === 'EXPIRED');
+  if (wexp.length) add('', `${wexp.length} 張過期合併單可清理`, 'coordinator', '分支已合入 main、已不存在或是 swe-ommd 試跑；清單見 work_audit.py report（只列出，不自動刪）。');
   const redo = D.backlog.find((r) => r.status === 'Redo');
   if (redo?.count) add('', `Backlog 有 ${redo.count} 項 Redo`, 'pm／lead', '驗收失敗退回；推進器保留 1 個 swe 名額，自動開 Redo 專用 dev 依 backlog 順序逐項處理。');
   if (!ul.children.length) add('ok', '沒有待處理的事', '', '各站都在正常運作。');

@@ -22,7 +22,10 @@
 3. Esc 取消思考會話並返回編輯模式
 4. 方向鍵在思考緩衝內導航
 已更新 REQ-207-interactive-layout.md 新增 FR-207-11、FR-207-12 與對應 AC-207-11、AC-207-12，commit hash: 65a1273
+**驗證狀況**：2026-12-10 01:47:19 再次確認 REQ-207-interactive-layout.md 已包含 FR-207-11、FR-207-12、AC-207-11、AC-207-12。
 
 【coordinator 轉達使用者裁決 2026-12-07 10:31】PM 已執行 release-plan.sh：
 release.sh --dry-check：RELEASE SKIP 距上一版 v0.1.4-rc.2 未滿 120 分鐘（還要 26 分鐘；hotfix 例外）
 PLAN OK v0.1.4 排除:D-023 SA-011 SA-016 SA-039 SA-049 SA-061 SA-062 SA-203 SA-212 b5f13f1
+
+**Done：** REQ-207 補充完成，FR-207-11、FR-207-12 與 AC-207-11、AC-207-12 已加入 REQ-207-interactive-layout.md（commit 65a1273）。

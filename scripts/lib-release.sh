@@ -38,25 +38,10 @@ stamp_ok() {
   echo "$sv $h $exe"; }
 
 # ── main 上的批次合併 ────────────────────────────────────────────────────
-# 任務落地方式：任務分支 --no-ff 合入 batch-<id>（「Merge branch '<分支>' into batch-…」），batch 分支再 ff 進 main 或以 PR merge commit 合入。
-# 只認 main 第一父鏈上的批次合併；遇到非批次的合併（PR merge、Merge main into batch、Merge GitHub main…）才沿第二父的第一父鏈往下找。
-# 任務分支內部的合併（Merge branch 'main' into SA-x-…、into SA-y）不在第一父鏈上，不算。
 # 印「<合併 40 位> <分類> <鍵>」：task <TaskID>｜regress <hash>（REGRESS-<hash>-…）｜release <X.Y.Z>（RELEASE-v<X.Y.Z>…）｜other <分支名>
+# -B：唯讀查詢不寫 scripts/py/__pycache__（release.sh --plan-picks／--lines 保證不改 worktree）。實作與規則（批次合併、task／fix PR 的 merge commit、本機同步 commit 不算、REGRESS／修正分支判定與 pr_lib 一致）：scripts/py/main_merges.py 檔頭（2026-12-10 由 awk 搬入）
 batch_merges() {
-  [ -n "${_BM_CACHE+x}" ] || _BM_CACHE=$(git -C $ROOT log --topo-order --format='%H %P%x09%s' main 2>/dev/null | awk -F'\t' '
-    { split($1, a, " "); h=a[1]; p1[h]=a[2]; p2[h]=a[3]; s[h]=$2; if (NR==1) tip=h }
-    function cls(h,  b) {
-      if (!match(s[h], /^Merge branch \047[^\047]+\047 into batch-/)) return 0
-      b=substr(s[h], 15); b=substr(b, 1, index(b, "\047")-1)
-      if (b=="main" || b ~ /\/main$/) return 0
-      if (match(b, /^REGRESS-[0-9a-f]+-/) && RLENGTH>=16) print h, "regress", substr(b, 9, RLENGTH-9)
-      else if (match(b, /^RELEASE-v[0-9]+\.[0-9]+\.[0-9]+/)) print h, "release", substr(b, 10, RLENGTH-9)
-      else if (match(b, /^[A-Z]+-[0-9]+[a-z]?-/)) print h, "task", substr(b, 1, RLENGTH-1)
-      else print h, "other", b
-      return 1 }
-    END { n=0; for (h=tip; h!=""; h=p1[h]) { fp[h]=1; q[++n]=h }
-      for (i=1; i<=n; i++) { h=q[i]; if (cls(h) || p2[h]=="") continue
-        for (x=p2[h]; x!="" && !(x in fp) && !(x in seen); x=p1[x]) { seen[x]=1; if (!cls(x) && p2[x]!="") q[++n]=x } } }' | sort -u -k1,1)
+  [ -n "${_BM_CACHE+x}" ] || _BM_CACHE=$(python3 -I -B "$(dirname "${BASH_SOURCE[0]}")/py/main_merges.py" --root "$ROOT" 2>/dev/null)
   [ -n "$_BM_CACHE" ] && printf '%s\n' "$_BM_CACHE"; }
 task_merges_of() { batch_merges | awk -v t="$1" '$2=="task" && $3==t {print $1}'; }   # <TaskID> → 該任務在 main 上的批次合併
 
@@ -238,7 +223,7 @@ release_cut() {
 # ── backport 登記（backport-register.sh 寫入；release.sh 只採用已封存且 head 相符的）──────────────
 # 格式：<分支> <鍵（TaskID 或 main 合併 sha12）> <版號> <head|-> <登記時 main> <flags|->
 bp_entry() { awk -v b="$1" '$1==b' "$BPREG" 2>/dev/null | tail -1; }
-SENSITIVE_RE='^(scripts/|\.claude/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
+SENSITIVE_RE='^(scripts/|\.claude/|\.github/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
 
 # 下一版規劃（使用者 2026-12-08：「新增推進器規則『正式版後規劃下一版』」「有 rc 的時候，就可以規畫新版本了」）
 # 開放線 vX.Y.Z（尚未切 rc；上一條線第一次切 rc 即凍結）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；
@@ -247,4 +232,41 @@ plan_review_file() { echo "$HANDOFF_DIR/RELEASE-PLAN-v$1-pm.md"; }
 plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行
   local f; f=$(plan_review_file "$1"); [ -f "$f" ] || return 1
   awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)\*\*/{ok=1} END{exit !ok}' "$f"
+}
+
+# 推進器規則 1f 凍結上限（使用者 2026-12-09；起因 v0.2.0 FIX-LOOP：凍結線修正一再 cherry-pick 衝突，rc.1 卡十多小時）：
+#   待正式線（release.sh --lines 的 LINE … mainline）滿足任一條件 → 每條線每個條件只推 PM 一次：
+#     rc1 ：已凍結（切點紀錄 # time）超過 FREEZE_MAX_S（預設 86400＝24 小時）仍 rc1=pending
+#     bp  ：已登記的 backport 分支（$BPREG，不分是否封存）≥ FREEZE_MAX_BP（預設 3）
+#   狀態＝push 的 key 檔 $COORD/.pump/freeze-<條件>-v<X.Y.Z>（冷卻 FREEZE_ONCE_S 約 10 年＝只推一次；PM 忙碌時不推、不記，下輪再試）。
+#   訊息依 main 的 CI build-test：ci-result.sh --sha main --timeout 0 --require ''（只看 build-test）最後一行 CI PASS → 建議
+#     release-plan.sh --abandon <X.Y.Z> 後由 release.sh 從 main 重切新線；否則（FAIL／PENDING／ERROR）→ 先修 main 再考慮放棄重切。
+#   放在 lib-release.sh（用 cut_record／cut_field／BPREG；lib-roles.sh source 時不得有 date -d，smoke Q9）；需要呼叫端的 push。觸發事件：同規則 1e（release refs、handoff 寫入）；備援：推進器 600 秒定時。
+freeze_limit_pump() {   # <release.sh --lines 輸出> <PM pane>
+  local rl=$1 pm=$2 v r ts n cond key ci why now; now=$(date +%s)
+  mkdir -p "$COORD/.pump"
+  while read -r v; do
+    [ -n "$v" ] || continue
+    for cond in rc1 bp; do
+      key=freeze-$cond-v${v//./_}; [ -f "$COORD/.pump/$key" ] && continue   # push 的 key 檔名把 . 換成 _
+      case $cond in
+        rc1) grep -qP "^LINE ${v//./\\.} mainline .*\brc1=pending\b" <<<"$rl" || continue
+             r=$(cut_record "$v" 2>/dev/null) || continue
+             ts=$(date -d "$(cut_field "$r" time)" +%s 2>/dev/null) || continue
+             [ $(( now - ts )) -ge "${FREEZE_MAX_S:-86400}" ] || continue
+             why="凍結 $(( (now - ts) / 3600 )) 小時（切點 $(cut_field "$r" time)）仍沒有成功的 rc.1" ;;
+        bp)  n=$(awk -v v="$v" '!/^#/ && NF>=6 && $3==v && !b[$1]++ {n++} END {print n+0}' "$BPREG" 2>/dev/null)
+             [ "${n:-0}" -ge "${FREEZE_MAX_BP:-3}" ] || continue
+             why="已登記 $n 個 backport 分支（$(awk -v v="$v" '!/^#/ && NF>=6 && $3==v && !s[$1]++ {printf "%s ", $1}' "$BPREG")）" ;;
+      esac
+      is_idle "$pm" || continue
+      ci=$(timeout 120 bash "$ROOT/scripts/ci-result.sh" --sha main --timeout 0 --require '' 2>/dev/null </dev/null | tail -1)
+      if [[ $ci == "CI PASS"* ]]; then
+        push "$key" "${FREEZE_ONCE_S:-315360000}" "$pm" "推進器（事實核對，規則 1f 凍結上限）：待正式線 v$v $why。main 的 CI build-test 成功（$ci），建議放棄本線、從 main 重切：Bash \`bash $ROOT/scripts/release-plan.sh --abandon $v\`（任務歸下一條較新的待正式線，沒有就回開放線，release.sh 下一輪從 main 切新線），並在 $ROOT/docs/releases/next.md 記理由；不放棄就在 Reply 寫明繼續修本線的理由與期限。$NS"
+      else
+        push "$key" "${FREEZE_ONCE_S:-315360000}" "$pm" "推進器（事實核對，規則 1f 凍結上限）：待正式線 v$v $why。main 的 CI build-test 目前不是成功（${ci:-ci-result.sh 沒有輸出}），從 main 重切也出不了版：先請 lead 修好 main（交接單寫明 CI run），main 綠了再評估 \`bash $ROOT/scripts/release-plan.sh --abandon $v\` 重切。$NS"
+      fi
+      [ -f "$COORD/.pump/$key" ] && log pump "凍結上限 v$v（$cond）→ PM：$why；main CI：${ci:-無輸出}"
+    done
+  done < <(grep -oP '^LINE \K[0-9]+\.[0-9]+\.[0-9]+(?= mainline )' <<<"$rl")
 }

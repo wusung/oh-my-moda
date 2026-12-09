@@ -18,9 +18,17 @@ fn stdin_echo_suspended() -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
-    let mut t: libc::termios = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-    rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    #[cfg(unix)]
+    {
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
+        rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    }
+    // No termios on non-unix: assume echo is on (the interactive default, D-018).
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 /// Main argument of a tool used for deny-rule pattern matching
@@ -80,7 +88,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
         usage: None,
-        text: format!("{}{}\n{}", prefix, tool_call_id.clone(), content),
+        text: format!("{}{}\n{}", prefix, tool_call_id, content),
         tool_calls: Vec::new(),
     }
 }
@@ -353,7 +361,7 @@ impl AgenticLoop {
                 "role": "user",
                 "content": [{
                     "type": "tool_result",
-                    "tool_use_id": tool_call_id.clone(),
+                    "tool_use_id": tool_call_id,
                     "content": content,
                     "is_error": is_error,
                 }]
@@ -364,9 +372,9 @@ impl AgenticLoop {
 
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
-        messages.push(tool_result_message(tool_call_id.clone(), content.clone(), is_error));
-        self.record_tool_result(tool_call_id.clone(), &content);
-        self.emit_tool_result_event(tool_call_id.clone(), &content, is_error);
+        messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
+        self.record_tool_result(tool_call_id, &content);
+        self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
 
     /// Append an entry to the session history file (if recording is enabled).
@@ -542,7 +550,6 @@ impl AgenticLoop {
             }
         }
 
-        
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
@@ -945,9 +952,6 @@ impl AgenticLoop {
 
         // Format messages for the model API one last time
         let formatted_prompt = self.format_messages_for_openai(&messages);
-        let hook_cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
 
         // Collect tool definitions for the model
         let mut tool_definitions = Vec::new();
@@ -975,13 +979,39 @@ impl AgenticLoop {
         if let Some(spinner) = model_spinner {
             spinner.stop().await;
         }
-        let generation = gen_result?;
+        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
+        // success — the run still ends with the max-iterations error (non-zero
+        // exit, `error_max_turns` in json/stream-json), now carrying the
+        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
+        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
+        // the max-iterations error instead of masking it.
+        let wrap_up = match gen_result {
+            Ok(generation) => {
+                if !generation.tool_calls.is_empty() {
+                    eprintln!(
+                        "warning: ignored {} tool call(s) in the max-iterations wrap-up turn",
+                        generation.tool_calls.len()
+                    );
+                }
+                let text_only = Generation {
+                    usage: None,
+                    text: generation.text,
+                    tool_calls: Vec::new(),
+                };
+                self.record_assistant(&text_only);
+                text_only.text
+            }
+            Err(e) => format!("(wrap-up unavailable: {e})"),
+        };
 
-        // Record the assistant's response
-        self.record_assistant(&generation);
-
-        // Return the wrap-up message as the final output
-        Ok(generation.text)
+        Err(anyhow::anyhow!(
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.\nWrap-up:\n{}",
+            guard.max_iterations,
+            guard.progress.len(),
+            guard.progress_summary(),
+            guard.max_iterations,
+            wrap_up
+        ))
     }
 
     /// Run the agentic loop with streaming output via callback.
@@ -2005,6 +2035,9 @@ mod tests {
         assert!(msg.contains("echo 0"), "msg: {msg}");
         assert!(msg.contains("echo 1"), "msg: {msg}");
         assert!(msg.contains("Not completed"), "msg: {msg}");
+        // FR-196-05: the 3rd model response is the wrap-up turn; its text is
+        // carried in the error and its tool call is not executed.
+        assert!(msg.contains("Wrap-up:\ncalling 2"), "msg: {msg}");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 

@@ -13,6 +13,7 @@
 
 use std::io::{self, IsTerminal, Write};
 use std::sync::Arc;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
@@ -77,8 +78,9 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Terminal column count via ioctl(TIOCGWINSZ); fallbacks: `COLUMNS`, then 80.
+/// Terminal column count via ioctl(TIOCGWINSZ) on unix; fallbacks: `COLUMNS`, then 80.
 fn terminal_width() -> usize {
+    #[cfg(unix)]
     unsafe {
         let mut ws: libc::winsize = std::mem::zeroed();
         if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
@@ -108,6 +110,13 @@ fn ellipsis() -> &'static str {
     } else {
         ELLIPSIS_ASCII
     }
+}
+
+/// Bullet glyph shared by tool headers (FR-200-01) and the interactive
+/// assistant prefix (REQ-207 FR-207-02): `●`, or `*` without a UTF-8 locale
+/// (OQ-1).
+pub fn bullet_glyph() -> &'static str {
+    if cached_utf8_locale() { "●" } else { "*" }
 }
 
 /// Truncate `s` to at most `max` chars, appending a single ellipsis when
@@ -217,7 +226,7 @@ pub(crate) fn display_text(raw: &str) -> String {
             // Check for exec-shaped object (bash tool): status must be integer,
             // stdout and stderr must be strings (if present).
             let mut is_exec_shape = false;
-            if let Some(_status) = map.get("status").and_then(Value::as_i64) {
+            if let Some(status) = map.get("status").and_then(Value::as_i64) {
                 let stdout_is_string = map.get("stdout").and_then(Value::as_str).is_some();
                 let stderr_is_string = map.get("stderr").and_then(Value::as_str).is_some();
                 // If status is present and at least one of stdout/stderr is a string, treat as exec shape.
@@ -304,7 +313,7 @@ pub(crate) fn format_result_lines(text: &str, is_error: bool, utf8: bool) -> Vec
     for (i, line) in lines[..show].iter().enumerate() {
         let sanitized = sanitize_for_terminal(line);
         let capped = if sanitized.chars().count() > 500 {
-            let chars = sanitized.chars();
+            let mut chars = sanitized.chars();
             let keep: String = chars.take(500).collect();
             format!("{keep}{ell}")
         } else {

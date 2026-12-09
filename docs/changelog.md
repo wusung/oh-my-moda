@@ -1,3 +1,22 @@
+## v0.4.0（2026-12-09，BATCH-20261209-2151，部署 d74673744e54f77fccd2ce5172900f72df7a63f3）
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering；REQ-200；GitHub issue wusung/oh-my-moda#4；D-023 規格化）：工具呼叫單行標頭 `● <工具名>(<摘要>)`（指令首行、≤80 字元截斷）；⎿ 結果摘要（前 3 行＋`… +N lines`；is_error 前 5 行）；模型說明文字照 REQ-154 顯示、與工具渲染時間序交錯；spinner＋經過時間（非 TTY 不印）；auto/accept/dontAsk 自動放行不印逐條權限行；本 REQ 新增/更動字串全英文；`-p` 輸出不受影響。
+  註：SA-200 未經本版（v0.4.0-rc.1）驗收；最近一次驗收為 2026-12-07 判定 FAIL（Redo），待重做後於後續版本重新驗收。
+
+## v0.3.0（2026-12-09，BATCH-20261209-0402，部署 dd5f8833，tag v0.3.0）
+- SA-206: `--list-models` 驗收通過（功能自 v0.1.4 起已存在）；新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+## v0.2.0（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722，tag v0.2.0）
+- SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
+- SA-011: 新增 `--settings` 與 `--setting-sources` 選項，允許載入自訂設定檔或指定設定來源。
+- SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
+- SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+- SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
+- SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md（SA 2026-12-06）
+- SA-212: 遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06）
+
 ## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
 - D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
 - D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍

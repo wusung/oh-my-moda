@@ -8,6 +8,7 @@ use log::{error, info};
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::loop_::AgenticLoop;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
+use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_model::moda::ModaModel;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -133,7 +134,7 @@ async fn handle_connection(
         eprintln!("{line}");
     }
     let settings = Arc::new(report.settings);
-    let endpoint = settings.model_endpoint().unwrap_or_else(|| oh_my_moda_config::settings::DEFAULT_MODEL_ENDPOINT.to_string());
+    let endpoint = settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
     let api_key = settings.model_api_key();
     let model = Arc::new(ModaModel::new(endpoint, api_key));
 

@@ -25,10 +25,9 @@ use crossterm::{
     ExecutableCommand,
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
+use std::path::PathBuf;
 use tracing;
 use tracing_subscriber;
-use tracing_appender;
-use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use dirs;
 use std::env;
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
@@ -871,6 +870,33 @@ fn move_cursor_down(state: &mut EditorState) {
 }
 
 /// Copy a directory recursively from `src` to `dst`.
+fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
+    let src = src.as_ref();
+    let dst = dst.as_ref();
+
+    // Create the destination directory if it doesn't exist
+    if !dst.exists() {
+        std::fs::create_dir_all(dst)?;
+    }
+
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let src_path = entry.path();
+        let dst_path = dst.join(entry.file_name());
+
+        if ty.is_dir() {
+            copy_dir(&src_path, &dst_path)?;
+        } else {
+            // Copy the file
+            std::fs::copy(&src_path, &dst_path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Attach a history recorder for `session` to `agent` (REQ-010 injection).
+/// Reads the persisted history and seeds the recorder with it.
 fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
@@ -1234,14 +1260,6 @@ pub struct Args {
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     device_code_flow: bool,
-
-    /// Enable debug mode
-    #[arg(short = 'd', long = "debug")]
-    debug: Option<Option<String>>,
-
-    /// Write debug log to specified file
-    #[arg(long = "debug-file", value_name = "PATH")]
-    debug_file: Option<String>,
 
     #[command(subcommand)]
     command: Option<Commands>,
@@ -1929,8 +1947,6 @@ enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
-    /// Show current debug mode status and filter settings
-    DebugStatus,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -2254,52 +2270,62 @@ fn main() {
     }
 
     if args.background {
-        use std::io::Write as _;
-
-        // Machine-readable stdout (subcommand path) keeps stdout clean; banner goes to stderr.
-        if args.command.is_some() {
-            eprintln!("Background mode started");
-        } else {
-            println!("Background mode started");
-            let _ = std::io::stdout().flush();
-        }
-
-        use daemonize::{Daemonize, Stdio};
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-        // logs/ 與 ommd.log 以 0700/0600 建立（daemon 在 fork 前以呼叫者權限執行）
-        let log_dir = cwd.join("logs");
-        if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&log_dir) {
-            eprintln!("Warning: cannot create {}: {}", log_dir.display(), e);
-        }
-        let daemon = match std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .mode(0o600)
-            .open(log_dir.join("ommd.log"))
+        // daemonize (fork/setsid) is unix-only; other platforms get a clear error
+        // instead of a build failure.
+        #[cfg(not(unix))]
         {
-            Ok(log_file) => Daemonize::new().stderr(Stdio::from(log_file)),
-            Err(e) => {
-                eprintln!("Warning: cannot open {}: {} (daemon stderr will go to /dev/null)", log_dir.join("ommd.log").display(), e);
-                Daemonize::new()
-            }
+            eprintln!("Error: background sessions (--background) are currently supported only on Linux/macOS");
+            std::process::exit(1);
         }
-        // Unique pid file per invocation: a shared fixed path makes concurrent
-        // invocations fail the lock (ENOLCK), which silently killed the grandchild.
-        // Note: file name uses the pre-fork pid; the file CONTENT is the grandchild pid.
-        .pid_file(log_dir.join(format!("ommd-{}.pid", std::process::id())))
-        .working_directory(&cwd)
-        .umask(0o027)
-        // stdout is inherited so the daemon's stdout matches non-background output (AC-036-01);
-        // stdin goes to /dev/null (built-in) and stderr to logs/ommd.log.
-        .stdout(Stdio::keep());
+        #[cfg(unix)]
+        {
+            use std::io::Write as _;
 
-        match daemon.start() {
-            // Parent process exits inside start(); the grandchild continues into async_main.
-            Ok(_) => {}
-            Err(e) => {
-                eprintln!("Failed to daemonize: {}", e);
-                std::process::exit(1);
+            // Machine-readable stdout (subcommand path) keeps stdout clean; banner goes to stderr.
+            if args.command.is_some() {
+                eprintln!("Background mode started");
+            } else {
+                println!("Background mode started");
+                let _ = std::io::stdout().flush();
+            }
+
+            use daemonize::{Daemonize, Stdio};
+            use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+            let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+            // logs/ 與 ommd.log 以 0700/0600 建立（daemon 在 fork 前以呼叫者權限執行）
+            let log_dir = cwd.join("logs");
+            if let Err(e) = std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&log_dir) {
+                eprintln!("Warning: cannot create {}: {}", log_dir.display(), e);
+            }
+            let daemon = match std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .mode(0o600)
+                .open(log_dir.join("ommd.log"))
+            {
+                Ok(log_file) => Daemonize::new().stderr(Stdio::from(log_file)),
+                Err(e) => {
+                    eprintln!("Warning: cannot open {}: {} (daemon stderr will go to /dev/null)", log_dir.join("ommd.log").display(), e);
+                    Daemonize::new()
+                }
+            }
+            // Unique pid file per invocation: a shared fixed path makes concurrent
+            // invocations fail the lock (ENOLCK), which silently killed the grandchild.
+            // Note: file name uses the pre-fork pid; the file CONTENT is the grandchild pid.
+            .pid_file(log_dir.join(format!("ommd-{}.pid", std::process::id())))
+            .working_directory(&cwd)
+            .umask(0o027)
+            // stdout is inherited so the daemon's stdout matches non-background output (AC-036-01);
+            // stdin goes to /dev/null (built-in) and stderr to logs/ommd.log.
+            .stdout(Stdio::keep());
+
+            match daemon.start() {
+                // Parent process exits inside start(); the grandchild continues into async_main.
+                Ok(_) => {}
+                Err(e) => {
+                    eprintln!("Failed to daemonize: {}", e);
+                    std::process::exit(1);
+                }
             }
         }
     }
@@ -3553,9 +3579,11 @@ async fn async_main(args: Args) {
                                 }
                                 Err(e) => {
                                     println!("✗ Plugin '{}' validation failed: {}", plugin, e);
+                                    std::process::exit(1);
                                 }
                             }
                         } else {
+                            std::process::exit(1);
                             println!("✗ Plugin path '{}' does not exist", plugin);
                         }
                     }
@@ -3604,8 +3632,14 @@ async fn async_main(args: Args) {
                 PluginCommands::Init { directory, name, description, author } => {
                     // Actual plugin initialization logic
                     let target_dir = match directory.as_deref() {
+                        // If directory is specified, use it (for backwards compatibility)
                         Some(dir) => std::path::Path::new(dir),
-                        None => std::path::Path::new("."),
+                        // If no directory specified, use the default skills directory ~/.claude/skills/
+                        None => {
+                            dirs::home_dir()
+                                .map(|home| home.join(".claude").join("skills"))
+                                .unwrap_or_else(|| std::path::Path::new(".skills").to_path_buf())
+                        }
                     };
 
                     let plugin_name = name.as_str();
@@ -4942,6 +4976,7 @@ async fn async_main(args: Args) {
             }
         },
     }
+}
 
 }
 /// Interactive loop for handling slash commands.
@@ -5319,5 +5354,4 @@ mod tests {
         assert!(validate_session_name(&ok_mb).is_ok());
         assert!(validate_session_name(&too_long_mb).is_err());
     }
-
 }
