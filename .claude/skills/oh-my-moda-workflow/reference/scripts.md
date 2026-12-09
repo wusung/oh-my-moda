@@ -39,7 +39,7 @@
   - 編譯與測試（cargo build／test、e2e）仍照常執行，那是行為驗證，不是重新檢查改動。
   - review 與 merge-guard：手改產生器管理的區塊、或該用產生器卻手寫大量重複程式碼，視為缺陷退回。
 - **不得**：用 shell 的 `echo`／heredoc／`$(cat …)`／`sed -i` 重寫整份 asset；用 Write 工具整份覆寫由產生器管理的檔案（要改內容就改來源資料或產生器）。
-- **文字類文件也一律**：REQ、交接單、changelog、usage.md 同樣用 codemod 腳本建立或修改（`Create` 新檔、`Replace` 局部改）；文字內容由 LLM 撰寫成腳本裡的字串，但寫入、錨點與格式檢查交給腳本（例：announce.py、backlog-check.sh）。
+- **文字類文件也一律**：REQ、交接單、changelog、usage.md 同樣用 codemod 腳本建立或修改（`Create` 新檔、`Replace` 局部改）；文字內容由 LLM 撰寫成腳本裡的字串，但寫入、錨點與格式檢查交給腳本（例：announce.py、backlog-check.sh）。codemod 對 .md／.txt 另擋三種常見失誤：新增未展開的 `$(cat …)`／`` `$(…)` ``、新增字面 `\n`、內容縮到原本 20% 以下（疑似被清空；確定要整份重寫用 `Create(overwrite=True)`）。文件本身需要寫出這些字樣時（例：本段），該操作加 `allow_text_traps=True`。
 
 ## 唯讀查詢（任何角色可跑）
 | 腳本 | 用途 | 最後一行 |
