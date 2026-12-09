@@ -64,9 +64,18 @@ ommd --model <模型名稱> --print "你好"
 
 ## 未來目標
 
-- **各平台桌面版**：提供桌面應用程式版本
-- **Web 版**：瀏覽器即用
-- **desktop use（電腦操作）**：讓 agent 能操作桌面環境
+| 對標產品 | CLI | IDE 擴充 | 桌面 App | Web | 雲端 | 啟動條件 |
+|---|---|---|---|---|---|---|
+| Claude Code | ✅ | ❌ | ⏳ | ⏳ | ⏳ | 目前唯一對標 |
+| OpenAI Codex | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+| GitHub Copilot | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+| Cursor | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+
+圖例：✅ 已提供　⏳ 規劃中　❌ 不規劃
+
+- Web：瀏覽器即用的介面。
+- 雲端：agent 在遠端隔離環境執行，可從網頁、GitHub 等入口派工。
+- desktop use：讓 agent 能操作桌面環境。
 
 ## 授權
 
@@ -75,5 +84,6 @@ ommd --model <模型名稱> --print "你好"
 ## 商標與免責聲明
 
 - Claude 與 Claude Code 為 Anthropic 的商標；本專案僅參考其操作方式，與 Anthropic 無關，未經其背書或支援。
+- OpenAI Codex、GitHub Copilot、Cursor 分屬 OpenAI、GitHub（Microsoft）、Anysphere 的商標；未來目標中提及僅為說明對標方向，本專案與上述公司無關。
 - 本專案與數位發展部、數位產業署無隸屬關係，未經其背書或支援；moda 平台的服務條款、可用模型與額度以 moda 官方公告為準。
 - 使用時請自行評估風險；問題請回報至本 repo 的 Issues，勿向 moda 或 Anthropic 客服反映。

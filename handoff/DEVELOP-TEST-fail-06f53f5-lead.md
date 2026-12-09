@@ -7,7 +7,7 @@
 使用者 2026-12-06 新設 triage（wD:pF8，決策權同 lead）專責擋部署的缺陷：本單改由 triage 依 handoff/TRIAGE-procedure.md 裁決，結果寫在上方 Reply；lead 不再處理。
 
 ## Reply
-**AGENTS.md:** hash=cc40d936a14d76a9b30eae8c5e41e61d051657e1, 行數=31
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 **Decision:** 批次無任務合入（失敗皆為既有問題或環境變數棄用警告），不引入新出版阻斷。建議放棄此批次讓平台重開，或重試 CI 忽略既有不穩定性。
 **派給誰:** 平台（wD:pZ）需依標準批次流程處理（重新開批次或重試）。
 **交接單路徑:** N/A (決策已作出，無需立即變更；平台將透過 batch 流程處理)

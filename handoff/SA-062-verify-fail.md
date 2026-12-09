@@ -31,3 +31,182 @@ FAIL SA-062 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1144 合併（batch-merge.sh，2026-12-09 11:45:50）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-swe-1229.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-swe-1229.md
+> CONFLICT (add/add): Merge conflict in handoff/SA-062-swe-1229.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1144 合併（batch-merge.sh，2026-12-09 11:56:09）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-swe-1229.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-swe-1229.md
+> CONFLICT (add/add): Merge conflict in handoff/SA-062-swe-1229.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1144 合併（batch-merge.sh，2026-12-09 12:00:36）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-swe-1229.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-swe-1229.md
+> CONFLICT (add/add): Merge conflict in handoff/SA-062-swe-1229.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1310 合併（batch-merge.sh，2026-12-09 13:11:24）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：merge-guard：crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-062-swe-1229 crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：批次 20261209-1410 合併（batch-merge.sh，2026-12-09 14:10:36）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：merge-guard：crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-062-swe-1229 crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：批次 20261209-1527 合併（batch-merge.sh，2026-12-09 15:28:57）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：merge-guard：crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-062-swe-1229 crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:02:50）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:03:57）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:04:24）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:09:10）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:10:27）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:18:50）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:22:02）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:41:10）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:47:58）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md oh-my-moda/crates/oh-my-moda-cli/src/main.rs 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/main.rs
+> Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:50:04）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：合併衝突：handoff/SA-062-merge-platform.md 
+
+> Auto-merging handoff/SA-062-merge-platform.md
+> CONFLICT (content): Merge conflict in handoff/SA-062-merge-platform.md
+> Automatic merge failed; fix conflicts and then commit the result.

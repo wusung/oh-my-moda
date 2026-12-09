@@ -6,6 +6,7 @@
 **Notes:** 不要載入任何 skill；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 
 **不需修：** coordinator 2026-12-07 查證——不是 v0.1.3 回歸（使用者指示 v0.1.3 全由 coordinator 處理，不交 triage）。
 1. D-023 check 1 在 35de844（v0.1.2）的回歸同樣 FAIL；先前誤判為「新出現」，是因為 regress-acceptance.sh 的報告目錄 oh-my-moda/docs/bootstrap/ 不存在，報告從未寫出（已修：先 mkdir -p）。
