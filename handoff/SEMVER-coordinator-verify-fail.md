@@ -17,3 +17,20 @@ BIN OK /home/ubuntu/.cache/oh-my-moda/ci-bin/batch-20261209-1217/ommd
 BASE 48223454355 failed=0
 CI NEWFAIL 2 d018_input_echo::d018_backspace_edits_line,d018_input_echo::d018_pretyped_input_not_double_echoed run=48228808161 base=48223454355
 - 建議修正點：檢查 greeting_message() 函式添加是否造成 input echo 相關測試失敗，或移除未使用依賴時意外影響了其他依賴
+## 重驗：批次 20261209-1655 合併（batch-merge.sh，2026-12-09 18:42:08）
+
+**分類：** 實作缺陷
+- 分支：SEMVER-coordinator
+- 失敗：merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+> - crates/ 沒有任何改動（程式碼任務沒有程式碼）
+> GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+## 重驗：批次 20261209-1655 合併（batch-merge.sh，2026-12-09 18:44:18）
+
+**分類：** 實作缺陷
+- 分支：SEMVER-coordinator
+- 失敗：merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+> - crates/ 沒有任何改動（程式碼任務沒有程式碼）
+> GUARD FAIL SEMVER-coordinator crates/ 沒有任何改動（程式碼任務沒有程式碼）
