@@ -1,5 +1,0 @@
-self-hosted-runner:
-  # 自架 runner 的自訂標籤（mxl：Linux；x1：Windows）
-  labels:
-    - mxl
-    - x1
