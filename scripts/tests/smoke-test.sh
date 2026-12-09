@@ -244,6 +244,12 @@ chk "S9 cc-changelog 卡住 → CC_TIMEOUT 秒後放棄、走 FAIL 退路（sa-f
 OUT=$(hlog_since "$h0")
 chk "S9 全程沒有 herdr agent prompt（push 為假函式）"     bash -c '! grep -q "^herdr agent prompt" <<<"$1"' _ "$OUT"
 chk "S9 msg_for sa-fallback 保留舊訊息（挑尚未有 REQ 檔）且附 NS"  u 'msg_for sa-fallback | grep -qF "挑尚未有 REQ 檔" && msg_for sa-fallback | grep -qF "不要載入任何 skill"'
+sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/watch-idle.sh" > "$R/scripts/watch-idle.sh"
+agent_st wD:p18 claude idle; h0=$(hlog_n)
+OUT=$(cd "$R" && timeout 10 bash scripts/watch-idle.sh sa 2>&1); rc=$?
+chk "S9 watch-idle.sh sa：sa idle 時立即結束（exit 0、WATCH-IDLE SKIP sa），節流只留規則 5"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -q "^WATCH-IDLE SKIP sa"' _ "$rc" "$OUT"
+OUT=$(hlog_since "$h0")
+chk "S9 watch-idle.sh sa 沒有對 sa 送 agent prompt／agent wait"  bash -c '! grep -qP "^herdr agent (prompt|wait) wD:p18" <<<"$1"' _ "$OUT"
 
 ########################################################################
 e2e_safe_end

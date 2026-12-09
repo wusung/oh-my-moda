@@ -15,7 +15,7 @@
 | 事件來源 | event-watch.sh | herdr `events.subscribe`（agent idle／done／blocked、tab 增減）、inotify（release／任務／批次分支 refs、handoff） → 呼叫 pump |
 | 1 | watch-files.sh | inotify：做完但忘了通知下一棒 |
 | 1.5 | watch-errors.sh | **目前未啟用**（coordinator-watch.sh 未啟動） |
-| 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色 |
+| 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色；sa 一律排除（`watch-idle.sh sa` 直接結束），sa 的閒置推送只由推進器規則 5 節流 |
 | 3 | patrol.sh | 安全網輪詢（600 秒） |
 | 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援） |
 | — | quota-watch.sh、bypass-guard.sh、ommd-agent-report.sh | 額度、權限模式、ommd 狀態事件化 |

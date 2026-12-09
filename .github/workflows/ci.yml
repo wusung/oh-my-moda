@@ -109,7 +109,7 @@ jobs:
         if: steps.chg.outputs.run == 'true'
         run: |
           miss=""
-          for t in git jq grep sed awk flock md5sum mktemp paste sort comm stat; do
+          for t in git jq grep sed awk flock md5sum mktemp paste sort comm stat curl; do
             command -v "$t" >/dev/null || miss="$miss $t"
           done
           echo "x" | grep -qP '\w' || miss="$miss grep-P"
