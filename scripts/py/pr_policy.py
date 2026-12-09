@@ -5,7 +5,12 @@
   auto       → scripts/pr-merge.sh 以 merge commit 合併；
   user-merge → 只審不合：pr-merge.sh 回 `PR WAIT … user-merge（敏感路徑：…）`，等使用者在 GitHub 按 Merge
                （只能選 Create a merge commit）。
-批次 PR（batch-*）與 coordinator 的 pr/* PR 套用同一份清單。
+批次 PR（batch-*）、coordinator 的 pr/* PR 套用下列敏感清單；pr 另加 README／path_class。
+類別 task（swe 的 <TaskID>-…）與 fix（出版線修正分支 RELEASE-v*／REGRESS-*／INTEGRATE-*／FIX-*／DEVELOP-*）改用白名單（2026-12-10 A1／C1）：
+  先套敏感清單；未命中者只有 `oh-my-moda/crates/**`、`oh-my-moda/Cargo.toml`、`oh-my-moda/Cargo.lock`、`oh-my-moda/docs/**`
+  （basename next.md／changelog.md 除外：出版文件只由 PM 寫）是 auto，其他一律 user-merge（例：scripts/release.sh、scripts/ci-changes.sh、
+  docs/releases/next.md、根目錄 README）。fix 與 task 同一份白名單（理由：fix 的合併前檢查另有 merge-guard 規則 4——不得改 .github/、scripts/、
+  單檔變動 ≤300 行——白名單內的程式碼修正與 task PR 風險相同；一律 user-merge 會讓每個出版阻斷修正都卡在使用者手動合併，違反出版 cadence）。
 
 範圍：PR diff＝merge-base(<base>, <head>)..<head>，`git diff --no-renames`（改名的舊路徑與新路徑都檢查）。
 任何一個路徑命中下列任一項 → user-merge（pr/* 與批次都適用；2026-12-09 五方審查補漏）：
@@ -20,7 +25,7 @@
   - 只對 pr/*：任何層級的 `README*`（對外文件），以及既有非批次 PR 路徑分類 path_class（原 lib-roles.sh pr_path_class，
     2026-12-09 收斂到本檔、語意不變）有輸出者——
     CODE（程式碼：任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path，codemod.py 也引用本函式）：pr-open.sh 拒絕推送、pr-land.sh FAIL，
-      程式碼只走批次；本檔把它判 user-merge 是最後一道防線（萬一有含程式碼的 pr/* PR，review PASS 也不自動合併）；
+      程式碼只走 task PR（回退時走批次）；本檔把它判 user-merge 是最後一道防線（萬一有含程式碼的 pr/* PR，review PASS 也不自動合併）；
     USER（pr-land.sh 的 REQUIRES-USER：hooks、CI、lib-*.sh、push-remote、pr-*.sh、pump.sh、settings、建置與出版腳本、
       Rust workspace、白名單外的一切，例如根目錄 README.md、handoff/）。也就是 pr/* 的 user-merge＝README ∪ CODE ∪ REQUIRES-USER ∪ 上列清單。
 其餘 → auto。空 diff → auto（沒有改動可合；由 review 判斷）。
@@ -29,7 +34,7 @@ path_class（pr-open.sh／pr-land.sh 經 lib-roles.sh pr_path_class 一行呼叫
   stdin 為 NUL 分隔路徑 → 每行「CODE<TAB>路徑」或「USER<TAB>路徑」；白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）沒有輸出。
   比對沿用 bash case 的 glob 語意（* 可跨 /）。
 
-用法：pr_policy.py classify --kind batch|pr [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
+用法：pr_policy.py classify --kind batch|pr|task|fix [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
       pr_policy.py path-class [--rs <Rust workspace 目錄>] < NUL 分隔路徑
   最後一行：`POLICY auto` | `POLICY user-merge <命中數> <前 3 個路徑，以「、」分隔>` | `POLICY ERROR <原因>`（exit 2）
 """
@@ -55,7 +60,10 @@ RE_SECRET_NAME = re.compile(r"secret|token|credential|key", re.IGNORECASE)   # �
 RE_README = re.compile(r"^README", re.IGNORECASE)
 LINK_MODE = "120000"
 DEFAULT_RS = "oh-my-moda"
-# path_class 的 bash case 樣式（原 lib-roles.sh pr_path_class，順序即優先序）
+KINDS = ("batch", "pr", "task", "fix")   # task／fix：敏感清單＋白名單（task_whitelisted）；sensitive_reason 只對 pr 加 README／path_class
+TASK_AUTO_FILES = frozenset({f"{DEFAULT_RS}/Cargo.toml", f"{DEFAULT_RS}/Cargo.lock"})
+TASK_AUTO_PREFIXES = (f"{DEFAULT_RS}/crates/", f"{DEFAULT_RS}/docs/")
+RE_TASK_AUTO_EXCLUDE = re.compile(r"(^|/)(next|changelog)\.md$", re.IGNORECASE)
 USER_GLOBS = ("scripts/hooks/*", "scripts/git-hooks/*", ".github/*", "scripts/lib-roles.sh", "scripts/lib-hook.sh", "scripts/lib-batch.sh",
               "scripts/push-remote.sh", "scripts/pr-*.sh", "scripts/pump.sh", ".claude/settings*.json", "scripts/cargo-limit.sh",
               "scripts/release.sh", "scripts/deploy-ommd.sh", "scripts/ci-rust-toolchain.sh")
@@ -66,6 +74,11 @@ def is_code_path(path):
     """程式碼（只走 swe → 合併單 → platform 批次）：任何層級的 crates/、任何 Cargo.toml／Cargo.lock、任何 *.rs（含 build.rs）。
     唯一正本（2026-12-09 收斂）：codemod.py 主 tree 程式碼防護與 path_class 都呼叫本函式；原 lib-batch.sh bash 版已無呼叫端而刪除。"""
     return path.startswith("crates/") or "/crates/" in path or path.endswith(("Cargo.toml", "Cargo.lock", ".rs"))
+
+
+def task_whitelisted(path):
+    """task／fix 可自動合併的路徑（白名單）。"""
+    return (path in TASK_AUTO_FILES or path.startswith(TASK_AUTO_PREFIXES)) and not RE_TASK_AUTO_EXCLUDE.search(path)
 
 
 def path_class(path, rs=DEFAULT_RS):
@@ -110,13 +123,15 @@ def sensitive_reason(path, kind, rs=DEFAULT_RS, link=False):
             return "程式碼（pr/* 不得含程式碼，應走批次）"
         if c == "USER":
             return "REQUIRES-USER（path_class）"
+    if kind in ("task", "fix") and not task_whitelisted(path):
+        return "task／fix 白名單外（只有 oh-my-moda/crates、Cargo.toml、Cargo.lock、oh-my-moda/docs 可自動合併）"
     return None
 
 
 def classify_paths(paths, kind, rs=DEFAULT_RS, links=()):
     """paths：可迭代的 repo 相對路徑 → ("auto"|"user-merge", [命中路徑，依輸入順序去重])。links：符號連結改動的路徑集合。"""
-    if kind not in ("batch", "pr"):
-        raise ValueError(f"kind 須為 batch 或 pr：{kind}")
+    if kind not in KINDS:
+        raise ValueError(f"kind 須為 batch、pr、task 或 fix：{kind}")
     links = set(links)
     hits, seen = [], set()
     for p in paths:
@@ -176,7 +191,7 @@ def main(argv):
     pc.add_argument("--rs", default=DEFAULT_RS)
     c = sub.add_parser("classify")
     c.add_argument("--rs", default=DEFAULT_RS)
-    c.add_argument("--kind", choices=("batch", "pr"), required=True)
+    c.add_argument("--kind", choices=KINDS, required=True)
     c.add_argument("--repo", default=".")
     c.add_argument("base")
     c.add_argument("head")
