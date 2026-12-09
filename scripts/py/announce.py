@@ -1,0 +1,202 @@
+#!/usr/bin/env -S python3 -I
+"""送 coordinator【版本更新】（PM 用；只用標準庫）。
+
+用法：announce.py <tag> [--to wD:p12] [--dry-run] [--repo <路徑>]
+
+內容全部取自事實來源，不經 shell 組字串（changelog 的反引號、$()、引號原樣送達）：
+  - changelog：<repo> 的 main 上 docs/changelog.md 的 `## <tag>` 段落（release_notes.notes）
+  - 部署：~/.local/state/oh-my-moda/deployed.json，或並行槽 lines/vX.Y.Z/deployed.json
+    （rc tag 須 semver 完全相同；正式版 tag 須 X.Y.Z 相同）
+  - 教學：main 上 docs/usage.md 中提到本版各任務 ID 的段落標題
+送出：subprocess 以陣列參數執行 `herdr agent prompt <pane> <全文>`；--dry-run 只印全文。
+
+送出前自我檢查，任一項不符 → `ANNOUNCE FAIL <原因>`（exit 1），不送：
+  找不到該版 changelog 段落／段落內沒有任務行／找不到相符的部署紀錄／段落標題的部署 hash 與部署紀錄不符／
+  全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落。
+最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）]` 或 `ANNOUNCE FAIL <原因>`。
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import release_notes  # noqa: E402
+
+ROOT = "/home/ubuntu/Workspace/oh-my-moda"
+REF = "main"
+TASK_RE = re.compile(r"^\s*-\s+([A-Z][A-Z0-9]*(?:-[A-Za-z0-9]+)+)\s*[:：]", re.M)
+REQ_RE = re.compile(r"[\w./-]*REQ-[\w.-]*\.md")
+HEAD_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
+INTERNAL = "無使用者可見變化"
+
+
+class Fail(Exception):
+    pass
+
+
+def git(repo, *args):
+    return subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, timeout=30, check=False)
+
+
+def show(repo, path):
+    r = git(repo, "show", f"{REF}:{path}")
+    if r.returncode != 0:
+        raise Fail(f"讀不到 {REF}:{path}")
+    return r.stdout
+
+
+def task_lines(body):
+    """段落中 `- <TaskID>: …` 行，依出現順序 {TaskID: 該行}（同一 ID 取第一行）。"""
+    out = {}
+    for m in TASK_RE.finditer(body):
+        out.setdefault(m.group(1), body[m.start():].split("\n", 1)[0])
+    return out
+
+
+def id_pattern(task):
+    return re.compile(r"(?<![A-Za-z0-9-])" + re.escape(task) + r"(?![A-Za-z0-9])")
+
+
+def usage_titles(usage, task):
+    """回傳 usage.md 中標題或內文提到 task 的段落標題（去重、依出現順序）；程式碼區塊內的 # 不算標題。"""
+    pat, titles, cur, fence = id_pattern(task), [], None, False
+    for line in usage.splitlines():
+        if line.lstrip().startswith("```"):
+            fence = not fence
+        m = None if fence else HEAD_RE.match(line)
+        if m:
+            cur = m.group(2)
+        if cur is not None and pat.search(line) and cur not in titles:
+            titles.append(cur)
+    return titles
+
+
+def find_deploy(state, tag):
+    (x, y, z), rc = release_notes.parse(tag)
+    base = f"{x}.{y}.{z}"
+    for path in (os.path.join(state, "deployed.json"), os.path.join(state, "lines", f"v{base}", "deployed.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        semver = str(d.get("semver", ""))
+        if (semver == tag[1:]) if rc is not None else (semver.split("-")[0] == base):
+            return path, d
+    raise Fail(f"找不到 {tag} 的部署紀錄（{state}/deployed.json 或 lines/v{base}/deployed.json 的 semver 不符）")
+
+
+def req_missing(repo, body):
+    missing = []
+    for p in sorted(set(REQ_RE.findall(body))):
+        if p.startswith("/"):
+            rel = os.path.relpath(p, repo) if p.startswith(repo.rstrip("/") + "/") else None
+            ok = git(repo, "cat-file", "-e", f"{REF}:{rel}").returncode == 0 if rel else os.path.isfile(p)
+        else:
+            ok = git(repo, "cat-file", "-e", f"{REF}:{p}").returncode == 0
+        if not ok:
+            missing.append(p)
+    return missing
+
+
+def build(tag, repo, state):
+    if release_notes.parse(tag) is None:
+        raise Fail(f"tag 格式不符：{tag!r}（須為 vX.Y.Z 或 vX.Y.Z-rc.N）")
+    changelog = show(repo, "docs/changelog.md")
+    body = release_notes.notes(tag, changelog)
+    if body is None:
+        raise Fail(f"{REF}:docs/changelog.md 找不到 ## {tag} 段落")
+    if "\\n" in body:
+        raise Fail(f"## {tag} 段落含字面 \\n（應為真換行）")
+    head = re.compile(r"^## " + re.escape(tag) + r"(?=$|[\s（(])")
+    heading = next(ln for ln in changelog.splitlines() if head.match(ln))
+    tlines = task_lines(body)
+    ids = list(tlines)
+    if not ids:
+        raise Fail(f"## {tag} 段落沒有任務行（- <TaskID>: …）")
+
+    dpath, dep = find_deploy(state, tag)
+    dhash = str(dep.get("hash", ""))
+    if not dhash:
+        raise Fail(f"{dpath} 沒有 hash")
+    m = re.search(r"部署\s+([0-9a-f]{7,40})", heading)
+    if m and not (m.group(1).startswith(dhash) or dhash.startswith(m.group(1))):
+        raise Fail(f"changelog 標題的部署 {m.group(1)} 與部署紀錄 {dhash}（{dpath}）不符")
+
+    missing = req_missing(repo, body)
+    if missing:
+        raise Fail(f"REQ 路徑不存在：{'、'.join(missing)}")
+
+    usage = show(repo, "docs/usage.md")
+    teach, noteach = [], []
+    for t in ids:
+        if INTERNAL in tlines[t]:
+            continue
+        titles = usage_titles(usage, t)
+        if titles:
+            teach.append("、".join(f"「{x}」" for x in titles) + f"（{t}）")
+        else:
+            noteach.append(t)
+    if noteach:
+        raise Fail(f"{REF}:docs/usage.md 沒有使用方式教學段落：{'、'.join(noteach)}")
+
+    tags = [tag]
+    tr = git(repo, "tag", "--points-at", dhash)
+    tags += [x for x in tr.stdout.split() if x.startswith("deploy-")] if tr.returncode == 0 else []
+    line_slot = dpath != os.path.join(state, "deployed.json")
+    binpath = dep.get("path") or "~/.cargo/bin/ommd"
+    rollback = ("並行槽部署不支援 --rollback" if line_slot
+                else f"退回上一版：bash {repo}/scripts/deploy-ommd.sh --rollback")
+    text = (
+        f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids)}。\n"
+        f"changelog：\n{heading}\n{body}\n"
+        f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"
+        f"下載／安裝：本機已更新 {binpath}（{binpath} --version 確認）；{rollback}"
+    )
+    if "\\n" in text:
+        raise Fail("全文含字面 \\n（changelog 段落應為真換行）")
+    return text
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise Fail(f"用法：announce.py <tag> [--to wD:p12] [--dry-run]（{message}）")
+
+
+def main(argv):
+    ap = Parser(prog="announce.py", add_help=False)
+    ap.add_argument("tag")
+    ap.add_argument("--to", default="wD:p12")
+    ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--repo", default=ROOT)
+    try:
+        a = ap.parse_args(argv)
+        if not re.fullmatch(r"[\w-]+:[\w-]+", a.to):
+            raise Fail(f"--to 格式不符：{a.to!r}")
+        state = os.path.join(os.path.expanduser("~"), ".local", "state", "oh-my-moda")
+        text = build(a.tag, os.path.abspath(a.repo), state)
+        print(text)
+        if a.dry_run:
+            print(f"ANNOUNCE OK {a.tag} → {a.to}（dry-run，未送出）")
+            return 0
+        try:
+            r = subprocess.run(["herdr", "agent", "prompt", a.to, text], capture_output=True, text=True,
+                               timeout=60, check=False)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            raise Fail(f"herdr 執行失敗：{e}")
+        if r.stdout.strip():
+            print(r.stdout.strip())
+        if r.returncode != 0:
+            raise Fail(f"herdr exit {r.returncode}：{r.stderr.strip()[:200]}")
+        print(f"ANNOUNCE OK {a.tag} → {a.to}")
+        return 0
+    except Fail as e:
+        print(f"ANNOUNCE FAIL {e}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
