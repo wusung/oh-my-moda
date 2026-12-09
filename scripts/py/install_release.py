@@ -237,7 +237,10 @@ def sandbox_version(exe, workdir):
         argv += ["--ro-bind", exe, "/ommd", "--tmpfs", "/tmp", "--chdir", "/tmp", "/ommd", "--version"]
     else:
         argv, env["HOME"] = [exe, "--version"], workdir
-    r = run(argv, timeout=30, env=env, cwd=workdir)
+    try:
+        r = run(argv, timeout=30, env=env, cwd=workdir)
+    except Wait as e:   # 卡住的執行檔不是暫時性問題
+        raise Fail(f"暫存目錄內 ommd --version 逾時（{e}）") from e
     if r.returncode != 0:
         raise Fail(f"暫存目錄內 ommd --version 失敗（exit {r.returncode}：{first_line(r.stderr or r.stdout, 80)}）")
     return r.stdout.strip()
@@ -322,8 +325,11 @@ def fetch_verify(p, ver, commit, work):
 # ── 安裝 ────────────────────────────────────────────────────────────────────
 def install(p, ver, commit, got, old):
     """沿用 deploy-ommd.sh 的 .prev 機制；原子替換主執行檔與 deployed.json。回傳新紀錄。"""
-    copy_atomic(p.binpath, p.binpath + ".prev")
-    copy_atomic(p.stamp, p.stamp + ".prev")
+    try:
+        copy_atomic(p.binpath, p.binpath + ".prev")
+        copy_atomic(p.stamp, p.stamp + ".prev")
+    except OSError as e:
+        raise Fail(f"備份 .prev 失敗（{e}），主執行檔未變動") from e
     fd, tmp = tempfile.mkstemp(prefix=f".{BIN}.new.", dir=p.bindir)
     os.close(fd)
     try:
@@ -344,7 +350,11 @@ def install(p, ver, commit, got, old):
            "version": got["version"], "semver": ver, "tasks": str(old.get("tasks") or f"RELEASE-v{ver}"),
            "source": f"github-release-v{ver}", "ci_run": "", "ci_why": "", "release_asset": got["asset"],
            "promoted_from": str(old.get("semver") or "")}
-    write_atomic(p.stamp, (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+    try:
+        write_atomic(p.stamp, (json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+    except OSError as e:   # 執行檔與紀錄不一致會讓之後每輪都判定「被手動替換」→ 還原執行檔
+        copy_atomic(p.binpath + ".prev", p.binpath)
+        raise Fail(f"寫入 {p.stamp} 失敗（{e}），已還原主執行檔") from e
     return rec
 
 
