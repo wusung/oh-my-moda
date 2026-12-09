@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 非批次 PR 流程（pr-open.sh／pr-approve.sh／pr-land.sh／push-remote.sh --branch pr/／lib-roles.sh pr_path_class・pr_land_actions・pr_land_pump）沙盒測試。
+# 非批次 PR 流程（pr-open.sh／pr-approve.sh（已停用）／pr-land.sh／push-remote.sh --branch pr/／lib-roles.sh pr_path_class・pr_land_actions・pr_land_pump）沙盒測試。
 #   假 repo（被測腳本複製後改指向它）＋本機 bare repo 當 origin＋有狀態的假 gh（PR 存在 $L/gh/pr-<n>.json；OPEN PR 的 head 取 origin 分支現值；
 #   pr merge 在 bare repo 建真的 merge commit、檢查 --match-head-commit；可模擬 squash、合併當下被推新 commit、合併後 index.lock、gh 斷線）
 #   ＋假 ci-result.sh（驗參數：--baseline 必須＝merge-base origin/main <head>；結果依 commit 個別設定，沒設定＝PENDING）＋假 gitleaks（stdin 含 LEAKME＝命中）／herdr。
@@ -14,20 +14,22 @@ set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 REAL=/home/ubuntu/Workspace/oh-my-moda; REALHOME=$HOME
 safe_snap() { { git -C "$REAL" for-each-ref --format='%(refname) %(objectname)' refs/heads/pr/ 2>/dev/null
-  ls -la "$REALHOME/.local/state/oh-my-moda/pr-approved" /home/ubuntu/.local/state/oh-my-moda/pr-approved 2>/dev/null
-  ls -la "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
+  ls -lA "$REALHOME/.local/state/oh-my-moda/pr-approved" /home/ubuntu/.local/state/oh-my-moda/pr-approved 2>/dev/null
+  ls -lA "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
   ls "$REAL/docs/coordination" 2>/dev/null | grep -E '^\.pr-land-(notified|err)'; } | md5sum; }
 SAFE0=$(safe_snap)
 T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-pr-flow-test.XXXXXX") || exit 2
 OUTSIDE=$(mktemp /dev/shm/ommd-pr-flow-body.XXXXXX 2>/dev/null || mktemp /var/tmp/ommd-pr-flow-body.XXXXXX) || exit 2
 trap 'export HOME=$REALHOME; rm -rf "$T" "$OUTSIDE"' EXIT
 export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
+unset HERDR_PANE_ID ANTHROPIC_BASE_URL OMMD_BASE_URL PRLAND_REVIEW PR_GH_LOGIN PRLAND_REPO   # 推進器背景程序的環境（PRLAND_REVIEW 只放行沒有 herdr pane 的程序）
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
 unset ANTHROPIC_BASE_URL OMMD_BASE_URL OMMD_PR_PUSH
 for t in git jq flock timeout setsid pkill; do command -v "$t" >/dev/null || { echo "ABORT 缺少 $t"; exit 2; }; done
 R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; W=$R-wt; mkdir -p "$R/scripts" "$FB" "$L/gh" "$L/ci" "$W"
 APD=/home/ubuntu/.local/state/oh-my-moda/pr-approved; AP=$T/approved   # 核准登記目錄寫死絕對路徑（不從 $HOME 推）：沙盒改指向 $AP
-for s in pr-open.sh pr-approve.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g; s#$APD#$AP#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in pr-open.sh pr-approve.sh pr-land.sh push-remote.sh lib-roles.sh lib-batch.sh pr-merge.sh review-start.sh; do sed "s#$REAL#$R#g; s#$APD#$AP#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+mkdir -p "$R/scripts/py"; cp "$SRC"/scripts/py/*.py "$R/scripts/py/"   # pr-merge／review-start／lib-roles 的 Python 實作（ROOT 由 --root 傳入）
 grep -q "$REAL\|$APD" "$R"/scripts/*.sh && { echo "ABORT 複製的腳本仍指向真 repo／真核准登記目錄"; exit 2; }
 cat > "$R/scripts/ci-result.sh" <<EOF
 #!/usr/bin/env bash
@@ -58,18 +60,24 @@ cur() { local f=\$S/pr-\$1.json j h; [ -f "\$f" ] || return 1; j=\$(cat "\$f")
   echo "\$j"; }
 opt() { local k=\$1; shift; while [ \$# -gt 0 ]; do [ "\$1" = "\$k" ] && { echo "\$2"; return 0; }; shift; done; return 1; }
 upd() { jq -c "\$2" "\$S/pr-\$1.json" > "\$S/t" && mv "\$S/t" "\$S/pr-\$1.json"; }
+bf() { local f; f=\$(opt --body-file "\$@"); [ "\$f" = - ] && f=/dev/stdin; cat "\$f"; }   # --body-file -：內容從 stdin（pr_merge.py）
 case "\$1 \$2" in
   "auth status") exit 0 ;;
   "repo view") echo me/repo ;;
   "pr view") j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
     if e=\$(opt -q "\$@"); then jq -r "\$e" <<<"\$j"; else echo "\$j"; fi ;;
   "pr list") h=\$(opt --head "\$@"); s=\$(opt --state "\$@" | tr a-z A-Z); for f in "\$S"/pr-*.json; do [ -f "\$f" ] && cur "\$(jq -r .number "\$f")"; done \\
-    | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(.state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
-  "pr create") n=\$(cat "\$S/next" 2>/dev/null || echo 1); echo \$((n+1)) > "\$S/next"; br=\$(opt --head "\$@"); cp "\$(opt --body-file "\$@")" "\$L/body-\$n"
+    | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(\$s=="ALL" or .state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
+  "pr create") n=\$(cat "\$S/next" 2>/dev/null || echo 1); echo \$((n+1)) > "\$S/next"; br=\$(opt --head "\$@"); bf "\$@" > "\$L/body-\$n"
     jq -nc --argjson n "\$n" --arg br "\$br" --arg t "\$(opt --title "\$@")" --arg b "\$(opt --base "\$@")" \\
-      '{number:\$n,state:"OPEN",baseRefName:\$b,headRefName:\$br,headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null,title:\$t,url:"https://github.com/me/repo/pull/\(\$n)"}' > "\$S/pr-\$n.json"
+      '{number:\$n,state:"OPEN",baseRefName:\$b,headRefName:\$br,headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",statusCheckRollup:[],mergeable:"MERGEABLE",mergeCommit:null,title:\$t,url:"https://github.com/me/repo/pull/\(\$n)"}' > "\$S/pr-\$n.json"
     echo "https://github.com/me/repo/pull/\$n" ;;
-  "pr edit") cp "\$(opt --body-file "\$@")" "\$L/body-\$3"; upd "\$3" ".title=\"\$(opt --title "\$@")\"" ;;
+  "pr edit") if a=\$(opt --add-label "\$@"); then upd "\$3" ".labels=((.labels // [])+[{name:\"\$a\"}])"
+    elif a=\$(opt --remove-label "\$@"); then upd "\$3" ".labels=[(.labels // [])[]|select(.name!=\"\$a\")]"
+    else bf "\$@" > "\$L/body-\$3"; upd "\$3" ".title=\"\$(opt --title "\$@")\""; fi ;;
+  "pr comment") bf "\$@" > "\$L/comment-\$3-\$(date +%s%N)" ;;
+  "label create") exit 0 ;;
+  "api user") echo me ;;
   "pr merge") [ -f "\$L/advance-on-merge" ] && { bash "\$L/advance-on-merge"; rm -f "\$L/advance-on-merge"; }
     j=\$(cur "\$3") || exit 1; [ "\$(jq -r .state <<<"\$j")" = OPEN ] || { echo "not open" >&2; exit 1; }
     h=\$(jq -r .headRefOid <<<"\$j"); br=\$(jq -r .headRefName <<<"\$j")
@@ -80,8 +88,9 @@ case "\$1 \$2" in
     git --git-dir="\$O" update-ref refs/heads/main "\$m"; upd "\$3" ".state=\"MERGED\"|.headRefOid=\"\$h\"|.mergeCommit={oid:\"\$m\"}"
     [ -f "\$L/after-merge" ] && { mv "\$L/after-merge" "\$L/after-merge.run"; bash "\$L/after-merge.run"; }
     [ -f "\$L/lock-on-merge" ] && { touch "\$R/.git/index.lock"; rm -f "\$L/lock-on-merge"; }
-    [ -f "\$L/kill-after-merge" ] && { rm -f "\$L/kill-after-merge"; pkill -9 -f "scripts/pr-land.sh \$3\$"; } ;;
-  "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
+    [ -f "\$L/kill-after-merge" ] && { rm -f "\$L/kill-after-merge"; pkill -9 -f "scripts/pr-land.sh \$3\$"; }
+    : ;;
+  "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*|repos/me/repo/git/refs/heads/batch-*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
   "api repos/me/repo/actions/runs/"*) id=\${2#repos/me/repo/actions/runs/}; id=\${id%%/*}
     if [ -f "\$L/jobs-\$id.json" ]; then cat "\$L/jobs-\$id.json"
     else echo '{"jobs":[{"name":"build-test","status":"completed","conclusion":"failure"},{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}'; fi ;;
@@ -104,7 +113,17 @@ cat > "$FB/gitleaks" <<'EOF'
 [ "${1:-}" = stdin ] && { grep -q LEAKME && exit 1; exit 0; }
 exit 0
 EOF
-printf '#!/usr/bin/env bash\necho "herdr $*" >> "%s/herdr.log"\n' "$L" > "$FB/herdr"
+# 假 herdr：記錄呼叫；review-start 需要 tab create／agent get 的 JSON；pane list 在 $L/panes-on 存在時列出 review pane（模擬 review tab 在跑）
+cat > "$FB/herdr" <<EOF
+#!/usr/bin/env bash
+echo "herdr \$*" >> "$L/herdr.log"
+case "\$1 \$2" in
+  "tab create") echo '{"result":{"root_pane":{"pane_id":"wD:pR9"}}}' ;;
+  "agent get") echo '{"result":{"agent":{"agent_status":"idle"}}}' ;;
+  "pane list") if [ -f "$L/panes-on" ]; then echo '{"result":{"panes":[{"pane_id":"wD:pR9","tab_id":"t9"}]}}'; else echo '{"result":{"panes":[]}}'; fi ;;
+esac
+exit 0
+EOF
 chmod +x "$FB"/*; export PATH=$FB:$PATH
 git -C "$R" merge-tree --write-tree HEAD HEAD >/dev/null 2>&1 || { echo "ABORT git 不支援 merge-tree --write-tree（需 ≥2.38）"; exit 2; }
 
@@ -113,8 +132,15 @@ ok() { local n=$1; shift; if "$@"; then NP=$((NP+1)); echo "  PASS $n"; else NF=
 last() { [[ $(tail -1 <<<"$OUT") =~ $1 ]]; }
 has() { grep -qF -- "$1" <<<"$OUT"; }
 open_() { OUT=$(bash "$R/scripts/pr-open.sh" "$@" 2>&1); RC=$?; }
-approve() { OUT=$(bash "$R/scripts/pr-approve.sh" "$@" 2>&1); RC=$?; }
-land() { OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); RC=$?; }
+approve() { # <PR 編號>：真實流程的核准＝review tab 對目前 head 判定 PASS（開工紀錄＋review 單 Reply 區）→ pr_merge 判定成立時保存（persist）。
+  # 只有 persist 真的讀到 PASS 才算核准（避免假陽性）；pr-approve.sh 與 GitHub Approve 已停用／移除（2026-12-09）
+  local h br v; h=$(gh pr view "$1" -q .headRefOid 2>/dev/null); br=$(gh pr view "$1" -q .headRefName 2>/dev/null)
+  echo "$1 $h - $(date +%s) $br" > "$R/docs/coordination/.review-started"; touch -d '-5 sec' "$R/docs/coordination/.review-started"
+  printf '# PR-%s-review\n\n## Reply\n**Head：** %s\n**Review：** PASS\n' "$1" "$h" > "$R/handoff/PR-$1-review.md"
+  v=$(python3 -I "$R/scripts/py/pr_lib.py" --root "$R" persist "$1" "$h")
+  if [ "$v" = PASS ]; then OUT="PR APPROVED #$1 $h"; RC=0; else OUT="APPROVE FAIL #$1（persist=${v:-空}）"; RC=1; fi; }
+land() { if [ "${1:-}" = --scan ]; then OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); else OUT=$(PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" "$@" 2>&1); fi; RC=$?; }   # 非 --scan＝pr-merge.sh 呼叫的方式（推進器背景）
+land0() { OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); RC=$?; }   # 不帶 PRLAND_REVIEW（規則 10d／platform 的呼叫方式）
 cires() { printf '%s\n%s\n%s\n' "$2" "$3" "${4:-99}" > "$L/ci/$1"; }   # <commit> <exit> <結果行> [run id]
 rhead() { og rev-parse -q --verify "refs/heads/$1"; }
 omain() { og rev-parse main; }
@@ -133,7 +159,7 @@ OKCI="CI NOREGRESS run=99 base=98 known=3"
 echo "== 1 pr-open：開 PR"
 mkpr pr/fix-a scripts/foo.sh v1
 open_ pr/fix-a "fix a" "$BODY"; ok "PR OPEN #1 <url> <head>" last "^PR OPEN #1 https://github.com/me/repo/pull/1 $(g rev-parse pr/fix-a)$"
-ok "提示下一步 pr-approve.sh" has "scripts/pr-approve.sh 1 "
+ok "提示下一步：review tab（pr-approve 已停用）" has "推進器規則 10b-pr 自動開 review tab 審查 PR #1"
 ok "遠端 pr/fix-a＝本機" [ "$(rhead pr/fix-a)" = "$(g rev-parse pr/fix-a)" ]
 ok "gh pr create --base main --head pr/fix-a" grep -q '^gh pr create --base main --head pr/fix-a ' "$L/gh.log"
 ok "說明結尾附 Generated with Claude Code" bash -c "tail -1 '$L/body-1' | grep -qF '🤖 Generated with [Claude Code](https://claude.com/claude-code)'"
@@ -164,16 +190,27 @@ ok "以上拒絕都沒有再呼叫 gh pr create／edit" bash -c "[ \$(grep -cE '
 H1=$(g rev-parse pr/fix-a); M0=$(omain)
 echo "== 4 核准：未登記 → WAIT、登記後 READY、head 變動後失效"
 cires "$H1" 0 "$OKCI"
-land --check 1; ok "未登記 → PR WAIT #1 未核准" last '^PR WAIT #1 未核准（沒有登記'
-OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash "$R/scripts/pr-approve.sh" 1 "ok" 2>&1); ok "pr-approve：moda 工作階段拒絕" last '^PR FAIL pr-approve.sh 只由 coordinator 執行'
-approve 1 "審查 OK"; ok "PR APPROVED #1 <head>" last "^PR APPROVED #1 $H1$"
-ok "登記檔（寫死的登記目錄）：第一行 head、第二行摘要" bash -c "[ \"\$(sed -n 1p '$AP/1')\" = '$H1' ] && [ \"\$(sed -n 2p '$AP/1')\" = '審查 OK' ]"
+land --check 1; ok "未登記 → PR WAIT #1 未核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+OUT=$(HERDR_PANE_ID=wD:p12 bash "$R/scripts/pr-approve.sh" 1 "ok" 2>&1); RC=$?
+ok "pr-approve.sh 已停用（coordinator pane 也一樣）→ PR FAIL、exit 1、不寫登記" bash -c '[[ $(tail -1 <<<"$1") == "PR FAIL pr-approve.sh 已停用，改由 review tab"* ]] && [ "$2" = 1 ] && [ ! -e "$3" ]' _ "$OUT" "$RC" "$AP/1"
+mkdir -p "$AP"; printf '%s\nuser-approved 舊登記\n' "$H1" > "$AP/1"   # 停用前留下的舊登記（head 相符、含 user-approved）
+land --check 1; land0 --check 1
+ok "M4 舊登記檔（head 相符）一律忽略 → 仍 WAIT 未核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+ok "R10 --check 不寫舊登記的 log 與標記檔" bash -c '! grep -q "忽略舊核准登記" "$1" 2>/dev/null && ! ls "$2"/.pr-land-legacy-approval-* >/dev/null 2>&1' _ "$R/docs/coordination/patrol.log" "$R/docs/coordination"
+land 1; land 1
+ok "M4 一般模式仍 WAIT 未核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+ok "M4 忽略舊登記只記一行 log（同內容不重複）" [ "$(grep -c 'pr-land #1 忽略舊核准登記' "$R/docs/coordination/patrol.log")" = 1 ]
+ok "M4 舊登記檔不刪（使用者資料）" [ -f "$AP/1" ]
+approve 1 "審查 OK"; ok "review tab 判定 PASS 並保存 → PR APPROVED #1 <head>" last "^PR APPROVED #1 $H1$"
+land0 --check 1; ok "不帶 PRLAND_REVIEW（規則 10d／platform）→ review PASS 也不核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+OUT=$(HERDR_PANE_ID=wD:pT PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check 1 2>&1); ok "PRLAND_REVIEW＋在 herdr pane 內（agent）→ 不核准" last '^PR WAIT #1 PRLAND_REVIEW 只放行推進器背景程序'
+OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check 1 2>&1); ok "PRLAND_REVIEW＋moda 工作階段 → 不核准" last '^PR WAIT #1 PRLAND_REVIEW 只放行推進器背景程序'
 ok "登記不寫到 \$HOME 底下" [ ! -e "$HOME/.local/state/oh-my-moda/pr-approved/1" ]
 land --check 1; ok "登記後 → PR READY #1 <head>" last "^PR READY #1 $H1$"
 mkpr pr/fix-a scripts/foo.sh v3; open_ pr/fix-a "fix a v3" "$BODY"; H2=$(g rev-parse pr/fix-a)
 land --check 1; ok "新 head 沒有 CI 結果 → WAIT CI PENDING" last '^PR WAIT #1 CI PENDING'
 cires "$H2" 0 "$OKCI"
-land --check 1; ok "head 變動 → 登記失效 → WAIT 未核准" last "^PR WAIT #1 未核准（登記的 head ${H1:0:12} 不是目前 head ${H2:0:12}"
+land --check 1; ok "head 變動 → 舊 head 的 review PASS 不適用 → WAIT 未核准" last "^PR WAIT #1 未核准（review tab 尚未判定 PASS"
 approve 1 "審查 v3"; land --check 1; ok "重新核准 → READY" last "^PR READY #1 $H2$"
 ok "--check 沒有合併" [ "$(omain)" = "$M0" ]
 
@@ -243,12 +280,10 @@ prset 1 '.mergeable="MERGEABLE"'
 echo "== 9 REQUIRES-USER（白名單外路徑）"
 mkpr pr/rel scripts/release.sh r1; open_ pr/rel "rel" "$BODY"; ok "pr-open 提示 REQUIRES-USER" has "REQUIRES-USER scripts/release.sh"
 HR=$(g rev-parse pr/rel); cires "$HR" 0 "$OKCI"
-approve 4 "ok"; ok "pr-approve 沒加 --user-approved → 提示 REQUIRES-USER" bash -c 'grep -q "^REQUIRES-USER scripts/release.sh（未加 --user-approved" <<<"$1" && [[ $(tail -1 <<<"$1") =~ ^PR\ APPROVED\ #4 ]]' _ "$OUT"
-land --check 4; ok "沒有 user-approved → WAIT 未核准 REQUIRES-USER" last '^PR WAIT #4 未核准 REQUIRES-USER scripts/release.sh'
-approve 4 "使用者 2026-12-08 核准" --user-approved; ok "PR APPROVED #4 … user-approved" last "^PR APPROVED #4 $HR user-approved$"
-land --check 4; ok "user-approved → READY … REQUIRES-USER" last "^PR READY #4 $HR REQUIRES-USER$"
-mkpr pr/root README.md r; open_ pr/root "root" "$BODY"; HT=$(g rev-parse pr/root); cires "$HT" 0 "$OKCI"; approve 5 "ok" >/dev/null
-land --check 5; ok "根目錄檔（白名單外）→ REQUIRES-USER" last '^PR WAIT #5 未核准 REQUIRES-USER README.md'
+land --check 4; ok "REQUIRES-USER、未判定 → WAIT 未核准 … REQUIRES-USER" last '^PR WAIT #4 未核准（.*REQUIRES-USER scripts/release.sh'
+approve 4 >/dev/null; land --check 4; ok "review PASS 也不合併 REQUIRES-USER → WAIT user-merge（等使用者在 GitHub 按 Merge）" last '^PR WAIT #4 user-merge：review 通過，但改到敏感路徑（scripts/release.sh），等使用者在 GitHub 按 Merge$'
+mkpr pr/root README.md r; open_ pr/root "root" "$BODY"; HT=$(g rev-parse pr/root); cires "$HT" 0 "$OKCI"
+land --check 5; ok "根目錄檔（白名單外）→ REQUIRES-USER" last '^PR WAIT #5 未核准（.*REQUIRES-USER README.md'
 prset 4 '.state="CLOSED"'; prset 5 '.state="CLOSED"'
 
 echo "== 10 主 tree 有和 PR 重疊的未提交改動（含空白路徑）→ WAIT"
@@ -333,7 +368,7 @@ ok "本機 commit 不遺失、主 tree 有 PR 的檔" bash -c '[ -f "$1/handoff/
 
 echo "== 19 推進器規則 10d：pr_land_actions、pr_land_pump（節流、只推已核准）"
 ACT=$(cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %s %s %s\n" "$1" "$2" "$3" "$4"; }; pr_land_actions wD:pZ wD:p12' <<<"PR READY #4 $HR REQUIRES-USER
-PR WAIT #5 未核准（沒有登記）
+PR WAIT #5 未核准（review tab 尚未判定 PASS）
 PR FAIL #6 y
 PR ERROR #7 z
 PR SYNC #12
@@ -354,9 +389,9 @@ pump() { (cd "$R" && bash -c '. scripts/lib-roles.sh; push() { printf "PUSH %s %
 pump >/dev/null; for _ in $(seq 100); do [ -f "$CDX/prland-scan" ] && break; sleep 0.1; done
 ok "第一輪：背景啟動 --scan（結果檔出現）" [ -f "$CDX/prland-scan" ]
 P2=$(pump); OUT=$P2; sleep 0.5
-ok "第二輪：讀結果 → 只推已核准的 PR #12" bash -c 'grep -q "^PUSH platform-prland-12-" <<<"$1" && ! grep -q "prland-13" <<<"$1"' _ "$P2"
+ok "第二輪：讀結果 → review PASS 的 #12 也不推 platform（10d 只處理 SYNC；review PASS 由推進器以 pr-merge.sh 合併）" bash -c '! grep -q "prland-1[23]" <<<"$1"' _ "$P2"
 ok "PR_POLL 內第二輪不重跑 --scan（gh pr list 只一次）" [ "$(grep -c '^gh pr list --state open' "$L/gh.log")" = 1 ]
-OUT=$(cat "$CDX/prland-scan"); ok "未核准的 #13 在結果中是 WAIT 未核准" grep -q '^PR WAIT #13 未核准' <<<"$OUT"
+OUT=$(cat "$CDX/prland-scan"); ok "--scan 不帶 PRLAND_REVIEW：#12、#13 都是 WAIT 未核准" bash -c 'grep -q "^PR WAIT #12 未核准" <<<"$1" && grep -q "^PR WAIT #13 未核准" <<<"$1"' _ "$OUT"
 
 echo "== 19b e2e S11：gh pr merge 成功後、寫標記前被 kill → --scan 仍列 SYNC；沒有標記也由 MERGED 兜底"
 mkpr pr/kill scripts/kill.sh k1; open_ pr/kill "kill" "$BODY"; HX=$(g rev-parse pr/kill); cires "$HX" 0 "$OKCI"; approve 14 "ok" >/dev/null
@@ -370,7 +405,7 @@ land 14; ok "重跑 → PR MERGED #14（已合入）" last "^PR MERGED #14 $(oma
 land --scan; ok "同步後 --scan 不再列 #14" bash -c '! grep -q "#14" <<<"$1"' _ "$OUT"
 mkpr pr/kill2 scripts/kill2.sh k2; open_ pr/kill2 "kill2" "$BODY"; HX2=$(g rev-parse pr/kill2); cires "$HX2" 0 "$OKCI"; approve 15 "ok" >/dev/null
 mkdir -p "$R/docs/coordination/.pr-land-sync"; printf '\n0\n合併中\nhead %s\n' "$HX2" > "$R/docs/coordination/.pr-land-sync/15"   # 模擬：寫標記後、gh pr merge 前被 kill
-land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR READY #15" <<<"$1"' _ "$OUT"
+land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR WAIT #15 未核准" <<<"$1"' _ "$OUT"
 land 15; ok "重跑 → 正常合併、殘留標記清除" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #15\  ]] && [ ! -e "$2" ]' _ "$OUT" "$R/docs/coordination/.pr-land-sync/15"
 
 echo "== 19c e2e S11b：合併成功後被 kill、重跑前規則 11 又 commit → 重跑以同步 commit 完成（不永久 SYNC-FAIL）"
@@ -428,12 +463,10 @@ prn() { tail -1 <<<"$OUT" | grep -oP '^PR OPEN #\K[0-9]+'; }
 mkpr pr/forge docs/forge.md f; open_ pr/forge "forge" "$BODY"; NFG=$(prn); HF=$(g rev-parse pr/forge); cires "$HF" 0 "$OKCI"
 EH=$T/evilhome; mkdir -p "$EH/.local/state/oh-my-moda/pr-approved"; printf '%s\nuser-approved 偽造\n' "$HF" > "$EH/.local/state/oh-my-moda/pr-approved/$NFG"
 OUT=$(HOME=$EH bash "$R/scripts/pr-land.sh" --check "$NFG" 2>&1)
-ok "S1b HOME=<自備目錄含偽造登記> → 仍 WAIT 未核准（登記目錄寫死，不從 \$HOME 推）" last "^PR WAIT #$NFG 未核准（沒有登記"
+ok "S1b HOME=<自備目錄含偽造登記> → 仍 WAIT 未核准（登記目錄寫死，不從 \$HOME 推）" last "^PR WAIT #$NFG 未核准（review tab 尚未判定 PASS"
 OUT=$(HERDR_PANE_ID=wD:pT bash "$R/scripts/pr-approve.sh" "$NFG" "x" 2>&1)
-ok "S1d 在非 coordinator 的 herdr pane（wD:pT）執行 pr-approve → FAIL" last '^PR FAIL pr-approve.sh 只由 coordinator 執行（herdr pane wD:pT 不是 coordinator wD:p12）'
-ok "S1d 拒絕時沒有寫登記" [ ! -e "$AP/$NFG" ]
-OUT=$(HERDR_PANE_ID=wD:p12 bash "$R/scripts/pr-approve.sh" "$NFG" "ok" 2>&1)
-ok "S1d coordinator pane（wD:p12）→ 放行" last "^PR APPROVED #$NFG $HF$"
+ok "S1d pr-approve 已停用（任何 pane）→ FAIL" last '^PR FAIL pr-approve.sh 已停用'
+ok "S1d 沒有寫登記" [ ! -e "$AP/$NFG" ]
 prset "$NFG" '.state="CLOSED"'
 
 PC=$(cd "$R" && bash -c '. scripts/lib-roles.sh; printf "%s\0" "$@" | pr_path_class' _ \
@@ -460,7 +493,6 @@ open_ pr/ren "ren" "$BODY"; ok "C1 把程式碼改名移出 crates → pr-open �
 g push -q origin pr/ren 2>/dev/null
 fakepr 40 '{state:"OPEN",baseRefName:"main",headRefName:"pr/ren",headRefOid:"",isCrossRepository:false,mergeable:"MERGEABLE",mergeCommit:null}'
 land --check 40; ok "C1 pr-land --check 改名移出 crates → FAIL 程式碼" last '^PR FAIL #40 PR 動到程式碼（oh-my-moda/crates/x/src/main.rs）'
-approve 40 "x"; ok "C1 pr-approve 改名移出 crates → FAIL 程式碼" last '^PR FAIL PR #40 動到程式碼（oh-my-moda/crates/x/src/main.rs）'
 prset 40 '.state="CLOSED"'; og update-ref -d refs/heads/pr/ren
 w=$T/wt-pr_ren2; g worktree add -q -b pr/ren2 "$w" main; git -C "$w" mv scripts/release.sh docs/release.txt; git -C "$w" commit -qm "ren2"
 open_ pr/ren2 "ren2" "$BODY"; NR2=$(prn)
@@ -469,7 +501,7 @@ ok "C1 把 scripts/release.sh 改名移到 docs/ → REQUIRES-USER 列出舊路�
 
 lcommit handoff/C5.md c5; mkpr pr/c5 docs/c5.md c5; open_ pr/c5 "c5" "$BODY"; NC5=$(prn); HC5=$(g rev-parse pr/c5); cires "$HC5" 0 "$OKCI"
 lcommit handoff/C5b.md c5b; OM=$(omain)
-land "$NC5"; ok "C5 一般模式未核准 → WAIT" last "^PR WAIT #$NC5 未核准（沒有登記"
+land "$NC5"; ok "C5 一般模式未核准 → WAIT" last "^PR WAIT #$NC5 未核准（review tab 尚未判定 PASS"
 ok "C5 判定未過：沒有推本機 main（GitHub main 不變）" bash -c '[ "$1" = "$2" ] && [ "$1" != "$3" ]' _ "$(omain)" "$OM" "$(g rev-parse main)"
 approve "$NC5" "ok" >/dev/null; land "$NC5"; ok "C5 核准後 → MERGED、交接單 commit 一併推上" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #$2\  ]] && git -C "$3" merge-base --is-ancestor "$4" "$(git --git-dir="$5" rev-parse main)"' _ "$OUT" "$NC5" "$R" "$(g rev-parse main^1)" "$O"
 
@@ -511,6 +543,145 @@ ok "S5 safe_text 依 UTF-8 字元截 50 字、結果是合法 UTF-8" bash -c '[ 
 ok "S5 safe_text 內容正確" [ "$STX" = "a[31mbcd$(printf '中%.0s' $(seq 42))" ]
 FM=$(cd "$R" && bash -c '. scripts/lib-roles.sh; COORD=$1; SYNC=$1; ROOT=$1; eval "$(sed -n "/^fail_msg()/p" scripts/pr-land.sh)"; fail_msg 9 0123456789abcdef "$2"' _ "$T" "$(printf 'x\033]0;evil\007y')$(printf '長%.0s' $(seq 600))")
 ok "S5 fail_msg 原因去控制字元並截 400 字" bash -c '! LC_ALL=C grep -qP "[\x00-\x1f\x7f]" <<<"$1" && [ "$(grep -o 長 <<<"$1" | wc -l)" -le 400 ] && iconv -f UTF-8 -t UTF-8 <<<"$1" >/dev/null' _ "$FM"
+
+echo "== 22 pr-merge.sh：pr/* PR（review tab 判定 → 腳本合併）與敏感路徑分級（pr_policy.py；user-merge 只審不合）"
+pm() { OUT=$(bash "$R/scripts/pr-merge.sh" "$@" 2>&1); RC=$?; }
+REC=$R/docs/coordination/.review-started
+verdict() { # <n> <head> PASS|FAIL [其他 Reply 行]：寫開工紀錄（較舊）＋review 單（較新）＝成立的判定
+  printf '%s %s wD:pR9 %s x\n' "$1" "$2" "$(date +%s)" > "$REC"; touch -d '-20 sec' "$REC"
+  printf '# PR\n\n## Reply（review 判定寫在此行之後）\n**Head：** %s\n**Review：** %s\n%s\n' "$2" "$3" "${4:-}" > "$R/handoff/PR-$1-review.md"; }
+ci_ok() { cires "$1" 0 "$OKCI"; }   # <PR head>：pr-land.sh 的 CI 判定（假 ci-result.sh＋預設 jobs 皆 success）
+ncom() { find "$L" -maxdepth 1 -name "comment-$1-*" | wc -l; }
+labels() { jq -r '[.labels[]?.name]|join(",")' "$L/gh/pr-$1.json"; }
+
+# A：auto＋PASS → MERGED
+mkpr pr/auto-a docs/auto-a.md a1; open_ pr/auto-a "auto a" "$BODY"; NA=$(prn); HA=$(g rev-parse pr/auto-a)
+pm --check pr/auto-a; ok "A 無判定 → PR WAIT #n <url> <head>（--check）" last "^PR WAIT #$NA https://github.com/me/repo/pull/$NA $HA$"
+pm pr/auto-a; ok "A 無判定的一般模式也只 WAIT：不推、不開、不合併" bash -c '[[ $(tail -1 <<<"$1") == "PR WAIT #'"$NA"' "* ]] && [ "$2" = 0 ] && [ "$(grep -c "^gh pr create --base main --head pr/auto-a" "$3")" = 1 ]' _ "$OUT" "$(merges "$NA")" "$L/gh.log"
+verdict "$NA" "$HA" PASS
+pm --check pr/auto-a; ok "A PASS 但 CI 尚無結果 → 接 pr-land.sh --check：PR WAIT … pr-land：PR WAIT（CI PENDING）" last "^PR WAIT #$NA \S+ $HA pr-land：PR WAIT #$NA CI PENDING"
+ci_ok "$HA"
+ok "R4 pr-merge 判定成立時保存 .pump/review-verdict-<n>-<head12>" [ "$(cat "$R/docs/coordination/.pump/review-verdict-$NA-${HA:0:12}" 2>/dev/null)" = "PASS $HA" ]
+printf '999 %s wD:pR9 %s pr/other\n' "$(printf 'c%.0s' $(seq 40))" "$(date +%s)" > "$REC"   # R4：下一個 PR 的 review 開工（開工紀錄被覆寫）
+land0 --check "$NA"; ok "A 規則 10d 的 pr-land（不帶 PRLAND_REVIEW）不把 review PASS 當核准 → 仍 WAIT 未核准（不推 platform）" last "^PR WAIT #$NA 未核准（review tab 尚未判定 PASS"
+OUT=$(PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check "$NA" 2>&1); ok "A PRLAND_REVIEW=1＋review PASS → pr-land READY" last "^PR READY #$NA $HA$"
+pm --check pr/auto-a; ok "A PASS＋auto＋CI 通過：--check → PR APPROVED、不合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR APPROVED #'"$NA"'" ] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NA")"
+pm --status pr/auto-a; ok "A --status → PR APPROVED（唯讀）" last "^PR APPROVED #$NA$"
+pm pr/auto-a; MA=$(tail -1 <<<"$OUT" | grep -oP '^PR MERGED #[0-9]+ \K[0-9a-f]{40}$')
+ok "A 一般模式 → PR MERGED <merge commit>" last "^PR MERGED #$NA [0-9a-f]{40}$"
+ok "A 以 merge commit 合併（--match-head-commit＝判定的 head；第二親代＝head；GitHub main＝merge commit）" bash -c 'grep -q "^gh pr merge '"$NA"' --merge --match-head-commit '"$HA"'$" "$1" && [ "$(git --git-dir="$2" rev-list --parents -n1 "$3" | cut -d" " -f3)" = "'"$HA"'" ] && [ "$(git --git-dir="$2" rev-parse main)" = "$3" ]' _ "$L/gh.log" "$O" "$MA"
+ok "A 遠端 pr/auto-a 已刪除；PASS 結構化留言一次" bash -c '[ -z "$1" ] && [ "$2" = 1 ] && grep -q "Review agent：PASS" "$3"/comment-'"$NA"'-*' _ "$(rhead pr/auto-a)" "$(ncom "$NA")" "$L"
+pm pr/auto-a; ok "A 已合併重跑：冪等 PR MERGED、不再留言／合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR MERGED #'"$NA $MA"'" ] && [ "$2" = 1 ] && [ "$3" = 1 ]' _ "$OUT" "$(ncom "$NA")" "$(merges "$NA")"
+
+# B：user-merge（敏感路徑）＋PASS → WAIT、不合併、只留言一次
+mkpr pr/um-b AGENTS.md b1; open_ pr/um-b "um b" "$BODY"; NB=$(prn); HB=$(g rev-parse pr/um-b); verdict "$NB" "$HB" PASS; ci_ok "$HB"
+pm --check pr/um-b; ok "B 動 AGENTS.md：--check → PR WAIT … user-merge（敏感路徑：AGENTS.md）" last "^PR WAIT #$NB https://github.com/me/repo/pull/$NB $HB user-merge（敏感路徑：AGENTS.md）$"
+pm pr/um-b; ok "B 一般模式同樣 WAIT user-merge、不呼叫 gh pr merge" bash -c '[[ $(tail -1 <<<"$1") == *" user-merge（敏感路徑：AGENTS.md）" ]] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NB")"
+pm --check pr/um-b
+ok "B user-merge 留言同一 head 只一次，說明只能 Create a merge commit" bash -c '[ "$1" = 1 ] && grep -q "Create a merge commit" "$2"/comment-'"$NB"'-* && grep -q "AGENTS.md" "$2"/comment-'"$NB"'-*' _ "$(ncom "$NB")" "$L"
+pm --status pr/um-b; ok "B --status 唯讀：WAIT user-merge、不留言" bash -c '[[ $(tail -1 <<<"$1") == *"user-merge"* ]] && [ "$2" = 1 ]' _ "$OUT" "$(ncom "$NB")"
+OUT=$(PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" "$NB" 2>&1)
+ok "B 直接以 PRLAND_REVIEW=1 執行 pr-land.sh 也繞不過敏感路徑（AGENTS.md 在 pr-land 白名單內）→ WAIT user-merge、不合併" bash -c '[[ $(tail -1 <<<"$1") == "PR WAIT #'"$NB"' user-merge："*"AGENTS.md"* ]] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NB")"
+
+# C：review FAIL → label＋留言＋coordinator 單；新 head 重審
+mkpr pr/fail-c docs/c.md c1; open_ pr/fail-c "fail c" "$BODY"; NCC=$(prn); HC=$(g rev-parse pr/fail-c)
+verdict "$NCC" "$HC" FAIL "- docs/c.md｜實作缺陷｜理由甲"
+CF=$R/handoff/PR-$NCC-review-fail-coordinator.md
+pm --check pr/fail-c; ok "C FAIL → PR REJECTED #n review agent FAIL <coordinator 單>" last "^PR REJECTED #$NCC review agent FAIL $CF$"
+ok "C coordinator 單：To coordinator、head、> 引用的理由；label review-fail；留言一次" bash -c 'grep -q "^\*\*To:\*\* coordinator（wD:p12）" "$1" && grep -q "（head '"$HC"'）" "$1" && grep -q "^> .*理由甲" "$1" && [ "$2" = review-fail ] && [ "$3" = 1 ]' _ "$CF" "$(labels "$NCC")" "$(ncom "$NCC")"
+pm --check pr/fail-c; pm pr/fail-c
+ok "C 重跑冪等：單只一段、留言仍一次、不合併" bash -c '[ "$(grep -c "^## 退回" "$1")" = 1 ] && [ "$2" = 1 ] && [ "$3" = 0 ] && [[ $(tail -1 <<<"$4") == "PR REJECTED #'"$NCC"' "* ]]' _ "$CF" "$(ncom "$NCC")" "$(merges "$NCC")" "$OUT"
+mkpr pr/fail-c docs/c.md c2; open_ pr/fail-c "fail c" "$BODY"; HC2=$(g rev-parse pr/fail-c)
+pm --check pr/fail-c; ok "C coordinator 重推新 head：本腳本加的 label 不算使用者退回 → WAIT 等新的 review" last "^PR WAIT #$NCC \S+ $HC2$"
+verdict "$NCC" "$HC2" FAIL "- docs/c.md｜實作缺陷｜理由乙"; pm --check pr/fail-c
+ok "C 新 head 再 FAIL → 追加一段（Reply 區仍在最後）" bash -c '[ "$(grep -c "^## 退回" "$1")" = 2 ] && grep -q "理由乙" "$1" && [ "$(tail -1 "$1")" = "## Reply" ]' _ "$CF"
+verdict "$NCC" "$HC2" PASS; ci_ok "$HC2"; pm pr/fail-c
+ok "C 新 head PASS → 移除本腳本加的 label 後合併" bash -c '[[ $(tail -1 <<<"$1") == "PR MERGED #'"$NCC"' "* ]] && grep -q "^gh pr edit '"$NCC"' --remove-label review-fail$" "$2"' _ "$OUT" "$L/gh.log"
+
+# D：使用者加 label review-fail → 交 coordinator；E：作者不是本 repo 帳號 → FAIL；F：沒有 PR → NONE（不推不開）；G：分支名
+mkpr pr/lbl-d docs/d.md d; open_ pr/lbl-d "d" "$BODY"; ND=$(prn); prset "$ND" '.labels=[{"name":"review-fail"}]'
+pm --check pr/lbl-d; ok "D 使用者 label review-fail → PR REJECTED label review-fail（交 coordinator）" last "^PR REJECTED #$ND label review-fail $R/handoff/PR-$ND-review-fail-coordinator.md$"
+mkpr pr/auth-e docs/e.md e; open_ pr/auth-e "e" "$BODY"; NE=$(prn); prset "$NE" '.author={"login":"someone"}'
+pm --check pr/auth-e; ok "E 作者不是 gh 登入帳號 → PR FAIL（持續性）" last "^PR FAIL PR #$NE（pr/auth-e）的作者 someone 不是本 repo 帳號 me：.*（持續性"
+mkpr pr/none-f docs/f.md f
+pm pr/none-f; ok "F pr/* 沒有 PR：一般模式也 PR NONE，不推分支、不開 PR" bash -c '[ "$(tail -1 <<<"$1")" = "PR NONE" ] && [ -z "$2" ] && ! grep -q "^gh pr create .*--head pr/none-f" "$3"' _ "$OUT" "$(rhead pr/none-f)" "$L/gh.log"
+pm --check pr/Bad; ok "G 分支名不合 → PR FAIL" last "^PR FAIL 分支名須為 batch-<YYYYMMDD-HHMM> 或 pr/<slug>"
+
+# H：批次 PR（同一分級）
+mkbatch() { # <batch> <TaskID> <檔> → 批次分支（標準任務合併）推到 origin
+  local w=$T/wt-$1; g worktree add -q -b "$2-swe-1" "$T/wt-$2" main; mkdir -p "$(dirname "$T/wt-$2/$3")"; echo "$2" > "$T/wt-$2/$3"
+  git -C "$T/wt-$2" add -A; git -C "$T/wt-$2" commit -qm "$2: x"; g worktree add -q -b "$1" "$w" main
+  git -C "$w" merge -q --no-ff "$2-swe-1" -m "Merge branch '$2-swe-1' into $1"; g push -q origin "$1"; }
+mkbatch batch-20261209-1200 SA-901 docs/t901.md; HB1=$(g rev-parse batch-20261209-1200)
+fakepr 91 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1200",headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",mergeCommit:null}'
+verdict 91 "$HB1" PASS
+pm --check batch-20261209-1200; ok "H 批次 auto＋PASS：--check → PR APPROVED #91（批次不看 CI rollup）" last "^PR APPROVED #91$"
+pm batch-20261209-1200; ok "H 批次 auto＋PASS：一般模式 → PR MERGED（merge commit 含批次 head）" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #91\ ([0-9a-f]{40})$ ]] && git --git-dir="$2" merge-base --is-ancestor "$3" "${BASH_REMATCH[1]}"' _ "$OUT" "$O" "$HB1"
+HXS=scripts/hooks/x.sh; mkbatch batch-20261209-1300 SA-902 "$HXS"; HB2=$(g rev-parse batch-20261209-1300)
+fakepr 92 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1300",headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",mergeCommit:null}'
+verdict 92 "$HB2" PASS
+pm --check batch-20261209-1300; ok "H 批次碰 scripts/hooks/ → --check 不回 APPROVED，回 WAIT user-merge" last "^PR WAIT #92 \S+ $HB2 user-merge（敏感路徑：$HXS）$"
+pm batch-20261209-1300; ok "H 批次 user-merge：一般模式不合併、留言一次" bash -c '[[ $(tail -1 <<<"$1") == *"user-merge（敏感路徑：$4）" ]] && [ "$2" = 0 ] && [ "$3" = 1 ]' _ "$OUT" "$(merges 92)" "$(ncom 92)" "$HXS"
+mkbatch batch-20261209-1500 SA-904 docs/t904.md; HB4=$(g rev-parse batch-20261209-1500)
+fakepr 94 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1500",headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"APPROVED",mergeCommit:null}'
+pm --check batch-20261209-1500; ok "R3 批次 reviewDecision＝APPROVED 但沒有 review 判定 → 不算通過（WAIT）" last "^PR WAIT #94 \S+ $HB4$"
+prset 94 '.state="CLOSED"'
+mkbatch batch-20261209-1600 SA-905 docs/t905.md; HB5=$(g rev-parse batch-20261209-1600)
+fakepr 95 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1600",headRefOid:"",isCrossRepository:true,author:{login:"me"},labels:[],reviewDecision:"",mergeCommit:null}'
+fakepr 96 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1600",headRefOid:"",isCrossRepository:false,author:{login:"evil"},labels:[],reviewDecision:"",mergeCommit:null}'
+verdict 95 "$HB5" PASS
+: > "$L/gh.log"; pm --check batch-20261209-1600; ok "R8 批次同名分支的 fork PR／他人 PR 不挑（PR NONE）" last "^PR NONE$"
+ok "R8 不關閉、不合併、不留言 fork／他人 PR" bash -c '! grep -qE "^gh pr (close|merge|comment|edit) (95|96)" "$1"' _ "$L/gh.log"
+for f in "$L"/gh/pr-*.json; do [ "$(jq -r .headRefName "$f")" = batch-20261209-1600 ] && prset "$(jq -r .number "$f")" '.state="CLOSED"'; done
+mkbatch batch-20261209-1400 SA-903 docs/t903.md; HB3=$(g rev-parse batch-20261209-1400)
+pm --status batch-20261209-1400; ok "H 批次沒有 PR：--status → PR NONE" last "^PR NONE$"
+fakepr 93 '{state:"OPEN",baseRefName:"main",headRefName:"batch-20261209-1400",headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",mergeCommit:null}'
+verdict 93 "$HB3" FAIL "- SA-903｜實作缺陷｜批次理由
+- ZZ-1｜實作缺陷｜不在本批，忽略"
+pm --check batch-20261209-1400; ok "H 批次 FAIL 逐任務：PR REJECTED（review 單）、寫 SA-903 verify-fail、label" bash -c '[ "$(tail -1 <<<"$1")" = "PR REJECTED #93 review agent FAIL（退回：SA-903） '"$R"'/handoff/PR-93-review.md" ] && grep -q "^\*\*分類：\*\* 實作缺陷" "$2" && [ "$3" = review-fail ] && [ ! -e "$4" ]' _ "$OUT" "$R/handoff/SA-903-verify-fail.md" "$(labels 93)" "$R/handoff/ZZ-1-verify-fail.md"
+
+# I：review-start.sh 支援 pr/*
+mkpr pr/rv-i scripts/rv.sh rv; open_ pr/rv-i "rv" "$BODY"; NI=$(prn); HI=$(g rev-parse pr/rv-i); rm -f "$REC" "$L/panes-on"
+OUT=$(bash "$R/scripts/review-start.sh" pr/rv-i "$NI" "$HI" 2>&1)
+ok "I review-start pr/* → REVIEW STARTED（開工紀錄第 5 欄＝分支）" bash -c '[ "$(tail -1 <<<"$1")" = "REVIEW STARTED wD:pR9 PR #'"$NI"'" ] && [ "$(cut -d" " -f1,2,3,5 "$2")" = "'"$NI $HI"' wD:pR9 pr/rv-i" ]' _ "$OUT" "$REC"
+RDI=$R/docs/coordination/.review/PR-$NI
+ok "I 審查資料：PR.diff（PR 完整 diff）、files.txt 有 commit 清單、review 單格式同批次（任務欄 —）" bash -c 'grep -q "scripts/rv.sh" "$1/PR.diff" && grep -q "pr/rv-i: scripts/rv.sh" "$1/files.txt" && grep -q "coordinator 的基礎設施 PR #'"$NI"'" "$2" && grep -q "^| —（pr/\* 沒有任務） | — | $1/PR.diff |" "$2" && [ "$(tail -1 "$2")" = "## Reply（review 判定寫在此行之後）" ]' _ "$RDI" "$R/handoff/PR-$NI-review.md"
+ok "I herdr：以審查目錄為 cwd 開 review tab、無 Bash、派工" bash -c 'grep -q "^herdr tab create --workspace wD --label review --cwd $1 --no-focus" "$2" && grep -q "disallowedTools .Bash," "$2" && grep -q "^herdr agent prompt wD:pR9 請執行 .*PR-'"$NI"'-review.md" "$2"' _ "$RDI" "$L/herdr.log"
+OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
+ok "R4 review-start：head 已有保存的判定 → REVIEW SKIP（不重審）" last "^REVIEW SKIP PR #$NB head ${HB:0:7} 已有判定"
+rm -f "$R"/docs/coordination/.pump/review-verdict-*   # 以下驗 review-start 本身：清掉前面各段保存的判定
+touch "$L/panes-on"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
+ok "I review tab 在跑 → REVIEW SKIP（單一實例）" last "^REVIEW SKIP review tab 已存在"
+rm -f "$L/panes-on" "$REC"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
+ok "I checks.md 列出敏感路徑（PASS 後改由使用者合併）" bash -c 'grep -q "敏感路徑" "$1" && grep -q "AGENTS.md（規則文件）" "$1"' _ "$R/docs/coordination/.review/PR-$NB/checks.md"
+rm -f "$REC"; OUT=$(bash "$R/scripts/review-start.sh" 20261209-1400 93 "$HB3" 2>&1)
+ok "I 批次 review-start 照舊：逐任務 diff 與合併單欄" bash -c '[ "$(tail -1 <<<"$1")" = "REVIEW STARTED wD:pR9 PR #93" ] && [ -f "$2/SA-903.diff" ] && grep -q "^### SA-903" "$2/files.txt" && grep -q "^| SA-903 | .*SA-903-merge-platform.md | $2/SA-903.diff | 1／0 |" "$3"' _ "$OUT" "$R/docs/coordination/.review/PR-93" "$R/handoff/PR-93-review.md"
+
+# J：推進器規則 10b-pr（pr_pump.py worker／scan）與 pump.sh 接線
+for f in "$L"/gh/pr-*.json; do n=${f##*/pr-}; n=${n%.json}; [ "$(jq -r .state "$f")" = OPEN ] && prset "$n" '.state="CLOSED"'; done
+rm -f "$REC" "$L/panes-on" "$R"/docs/coordination/.pump/prq-scan* "$R"/docs/coordination/.pump/review-try-*
+mkpr pr/q1 docs/q1.md q1; open_ pr/q1 q1 "$BODY"; N1=$(prn); H1Q=$(g rev-parse pr/q1)
+mkpr pr/q2 docs/q2.md q2; open_ pr/q2 q2 "$BODY"; N2=$(prn)
+mkpr pr/q3 docs/q3.md q3; open_ pr/q3 q3 "$BODY"; N3=$(prn); prset "$N3" '.author={"login":"someone"}'
+worker() { OUT=$(cd "$R" && python3 -I "$R/scripts/py/pr_pump.py" --root "$R" worker --batch-pending "$1" 2>&1; echo "rc=$?"; cat "$R/docs/coordination/.pump/prq-scan" 2>&1); }
+tabs() { grep -c '^herdr tab create' "$L/herdr.log" 2>/dev/null || true; }
+T0=$(tabs); worker 1; sleep 1
+ok "J 批次 PR 待審（--batch-pending 1）→ 不開 review tab；結果只含本帳號的 pr/*" bash -c '[ "$3" = "$1" ] && cut -f2 "$2" | grep -qx pr/q1 && cut -f2 "$2" | grep -qx pr/q2 && ! cut -f2 "$2" | grep -qx pr/q3' _ "$T0" "$R/docs/coordination/.pump/prq-scan" "$(tabs)"
+worker 0; for _ in $(seq 1 20); do [ "$(tabs)" -gt "$T0" ] && grep -q "PR #$N1 " "$L/herdr.log" && break; sleep 0.5; done; sleep 1
+ok "J 沒有批次待審 → 只開一個 review tab（編號小的 pr/q1 先），開工紀錄第 5 欄 pr/q1" bash -c '[ "$3" = $(( $1 + 1 )) ] && [ "$(cut -d" " -f1,5 "$2")" = "'"$N1"' pr/q1" ]' _ "$T0" "$REC" "$(tabs)"
+touch "$L/panes-on"; worker 0; sleep 1
+ok "J review tab 在跑 → 下一輪也不開第二個（排隊）" [ "$(tabs)" = $(( T0 + 1 )) ]
+rm -f "$L/panes-on"; verdict "$N1" "$H1Q" PASS; ci_ok "$H1Q"; worker 0
+ok "J q1 PASS＋auto＋CI → worker 以 pr-merge.sh 合併（結果列 PR MERGED）" bash -c 'grep -qP "^'"$N1"'\tpr/q1\t[0-9a-f]{40}\tPR APPROVED #'"$N1"'\tPR MERGED #'"$N1"' [0-9a-f]{40}$" "$1"' _ "$R/docs/coordination/.pump/prq-scan"
+for _ in $(seq 1 40); do pgrep -f "$R/scripts/py/review_start.py" >/dev/null || break; sleep 0.5; done   # 背景 review-start 收尾後才清暫存
+# J2：真實部署——推進器在 herdr pane 內（coordinator-watch.sh，環境帶 HERDR_PANE_ID／HERDR_TAB_ID／HERDR_ENV）執行規則 10b-pr 的 scan
+prset "$N2" '.state="CLOSED"'   # 只留 q4，避免背景 review-start 改寫開工紀錄
+mkpr pr/q4 docs/q4.md q4; open_ pr/q4 q4 "$BODY"; N4=$(prn); H4Q=$(g rev-parse pr/q4); verdict "$N4" "$H4Q" PASS; ci_ok "$H4Q"
+rm -f "$R"/docs/coordination/.pump/prq-scan* "$R"/docs/coordination/.pump/prmerge-try-*
+OUT=$(cd "$R" && HERDR_PANE_ID=wD:p12 HERDR_TAB_ID=wD:t1 HERDR_ENV=1 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
+for _ in $(seq 1 120); do grep -qP "^$N4\t" "$R/docs/coordination/.pump/prq-scan" 2>/dev/null && ! pgrep -f "pr_pump.py --root $R worker" >/dev/null && break; sleep 0.5; done
+ok "J2 推進器帶 HERDR_PANE_ID 執行 scan → worker 去掉 pane 變數 → review PASS 的 PR 仍合併（PR MERGED）" bash -c 'grep -qP "^'"$N4"'\tpr/q4\t[0-9a-f]{40}\tPR APPROVED #'"$N4"'\tPR MERGED #'"$N4"' [0-9a-f]{40}$" "$1"' _ "$R/docs/coordination/.pump/prq-scan"
+ok "J pump.sh 接線：規則 10b-pr 以 scan 輸出推送、10c 以 review-tab 判斷" bash -c 'grep -qF "done < <(python3 -I \"\$ROOT/scripts/py/pr_pump.py\" --root \"\$ROOT\" scan --batch-state \"\${prs:-}\")" "$1" && grep -qF "pr_pump.py\" --root \"\$ROOT\" review-tab --batch-file \"\${bf:-}\")" "$1"' _ "$SRC/scripts/pump.sh"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]

@@ -6,7 +6,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "..", "py", "release_notes.py")
-sys.path.insert(0, os.path.join(HERE, "..", "py"))
+sys.path.append(os.path.join(HERE, "..", "py"))
 import release_notes as rn  # noqa: E402
 
 CHANGELOG = """## v0.3.0（2026-12-09，部署 dd5f8833，tag v0.3.0）
