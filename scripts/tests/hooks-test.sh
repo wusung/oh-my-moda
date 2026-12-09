@@ -804,6 +804,20 @@ for cs in 'HOME=/tmp/h bash scripts/pr-land.sh 3' 'env HOME=/tmp/h bash scripts/
   expect deny "S1c 改寫環境執行：$cs" $GH "$(bj "$cs" "$R")"
 done
 why "S1c 理由" "HOME=／GH_CONFIG_DIR="
+# 2026-12-09：pr-merge.sh pr/* 只由推進器背景執行（--status 唯讀放行）；PRLAND_REVIEW 是旗標（任何設定都擋）
+for cs in 'bash scripts/pr-merge.sh pr/x' 'bash scripts/pr-merge.sh --check pr/x' "bash -c 'bash scripts/pr-merge.sh pr/x'" 'cd scripts && ./pr-merge.sh pr/x' \
+          'timeout 60 bash /a/b/pr-merge.sh pr/x' 'sh ./scripts/pr-mer*.sh pr/x'; do
+  expect deny "PRM pr-merge.sh pr/*：$cs" $GH "$(bj "$cs" "$R")"
+done
+why "PRM 理由" "只由推進器背景執行"
+for cs in 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'env PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'export PRLAND_REVIEW=1; bash scripts/pr-land.sh 3' \
+          "bash -c 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3'"; do
+  expect deny "PRM PRLAND_REVIEW 旗標：$cs" $GH "$(bj "$cs" "$R")"
+done
+for cs in 'bash scripts/pr-merge.sh 20261209-1200' 'bash scripts/pr-merge.sh --status pr/x' 'bash scripts/pr-merge.sh --status 20261209-1200' \
+          'rg -n PRLAND_REVIEW scripts/' 'bash scripts/pr-land.sh 3'; do
+  expect allow "PRM 批次／唯讀：$cs" $GH "$(bj "$cs" "$R")"
+done
 expect allow "S1c HOME= 執行其他指令" $GH "$(bj 'HOME=/tmp/h ls' "$R")"
 expect allow "S1c 正常執行 pr-land.sh --check" $GH "$(bj 'bash scripts/pr-land.sh --check 3 2>&1 | tail -3' "$R")"
 # S2 gh auth status 不得印 token
