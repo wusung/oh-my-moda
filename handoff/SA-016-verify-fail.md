@@ -183,3 +183,11 @@ JOB lint in_progress
 JOB scripts-e2e in_progress
 CI FAIL 48232417797 build cargo build 失敗
 - 建議修正點：參考之前的建議修正 tracing-subscriber API 使用錯誤，並檢查是否有其他編譯錯誤導致 build 失敗。
+## 重驗：批次 20261209-1655 合併（batch-merge.sh，2026-12-09 18:44:18）
+
+**分類：** 實作缺陷
+- 分支：SA-016-swe-1092
+- 失敗：merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+
+> - crates/ 沒有任何改動（程式碼任務沒有程式碼）
+> GUARD FAIL SA-016-swe-1092 crates/ 沒有任何改動（程式碼任務沒有程式碼）
