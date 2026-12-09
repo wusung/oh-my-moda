@@ -14,8 +14,8 @@
 | windows-build（daemonize 修掉後才浮現）：oh-my-moda-agent libc termios/tcgetattr/ECHO、winsize/ioctl/TIOCGWINSZ 不存在 | loop_.rs stdin_echo_suspended、tool_render.rs terminal_width 用 unix-only libc API | 以 `#[cfg(unix)]` 隔離；非 unix：echo 視為開啟（false）、寬度走 COLUMNS → 80 既有 fallback |
 
 其他「寫腳本後立即執行」處檢查（rg 'Permissions::from_mode|set_permissions' crates）：
-- agent/tests/skills_test.rs write_skill：經 Agent→execute_skill，已由同一 retry 涵蓋。
-- cli/tests/ide_flag.rs：腳本由 ommd 子行程（另一個行程）在啟動後才 exec，寫入 fd 早已關閉，fork 繼承窗口僅 μs 級，未改。
+- agent/tests/skills_test.rs write_skill：經 Agent→execute_skill，已由同一 retry 櫻蓋。
+- cli/tests/ide_flag.rs：腳本由 ommd 子行程（另一個行程）在啟動後才 exec，寫入 fd 早已關死了，fork 繼承窗口僅 μs 級，未改。
 - agent/src/tool/exit_plan_mode.rs：只 chmod 0600 計畫檔，不執行，不相關。
 
 ## 驗收條件與實測（worktree 內）
@@ -37,13 +37,13 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.19s
 ```
 
 **git log --oneline main..HEAD:**
 5e505194 FIX-CI-MAIN-001: retry skill spawn on ETXTBSY; gate unix-only code for windows-build
 
-## 備註
+## Bemerkungen
 - windows 交叉檢查只到 check/build（無 Windows 執行環境）；`--background` 在 Windows 的錯誤路徑未實跑，依 cfg 分支靜態確認。
 - 交叉檢查剩餘 warning（main.rs:28 unused PathBuf、remote_control.rs:11 unused Settings、copy_dir 未使用等）為既有程式在 windows cfg 下的 dead code，CI 無 -D warnings，不影響。
 
