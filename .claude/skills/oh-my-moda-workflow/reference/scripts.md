@@ -42,6 +42,25 @@
 - **不得**：用 shell 的 `echo`／heredoc／`$(cat …)`／`sed -i` 重寫整份 asset；用 Create(overwrite=True) 整份覆寫由產生器管理的檔案（要改內容就改來源資料或產生器）。
 - **文字類文件也一律**：REQ、交接單、changelog、usage.md 同樣用 codemod 腳本建立或修改（`Create` 新檔、`Replace` 局部改）；文字內容由 LLM 撰寫成腳本裡的字串，但寫入、錨點與格式檢查交給腳本（例：announce.py、backlog-check.sh）。codemod 對 .md／.txt 另擋三種常見失誤：新增未展開的 `$(cat …)`／`` `$(…)` ``、新增字面 `\n`、內容縮到原本 20% 以下（疑似被清空；確定要整份重寫用 `Create(overwrite=True)`）。文件本身需要寫出這些字樣時（例：本段），該操作加 `allow_text_traps=True`。
 
+### 何時用 Python（codemod）、何時用 Edit／Update 工具（使用者 2026-12-09 要求記錄）
+
+實測：codemod 改一個檔約 0.05 秒（.md）、0.07 秒（.rs，含 rustfmt 檢查）；Edit 不必啟動行程，更快，但兩者都在 0.1 秒內。整體耗時取決於來回輪數（讀檔、複查、修補），不是工具本身。
+
+| 情境 | 用 | 理由 |
+|---|---|---|
+| repo 或 worktree 內的任何檔案（程式碼、測試、文件、交接單、合併單、changelog、backlog、設定） | **codemod** | 規則強制（edit-guard 擋 Edit／Write）；有路徑與角色防護、語法檢查、全有或全無 |
+| 一次改多個檔，或同一檔改多處 | **codemod** | 一次呼叫完成，任一處失敗就全部還原；Edit 要逐處呼叫，失敗時只會留下改到一半的狀態 |
+| 程式碼（.rs、.py、.sh、.json、.toml） | **codemod** | 寫入後驗語法（大括號不閉合、JSON 壞掉直接 FAIL 並還原），不用再 Read 複查 |
+| 含反引號、`$(…)`、跳脫字元的文字（公告、usage.md、表格列） | **codemod**（heredoc 用 `<<'PY'`） | 擋未展開的 `$(cat …)`、字面 `\n`、整份被清空；文件本身要寫出這些字樣時加 `allow_text_traps=True`（本段就是） |
+| 機械性、由資料決定的內容 | **產生器** `scripts/py/gen_<主題>.py` | 可重跑、可 `--check`，不由 LLM 逐字寫出 |
+| review tab 寫自己的 `handoff/PR-<n>-review.md` | **Edit／Write** | review tab 沒有 Bash；edit-guard 唯一的 repo 內例外 |
+| repo 外的檔案：memory（`~/.claude/projects/*/memory/`）、`/tmp` 與 scratchpad 的暫存檔 | **Edit／Write** | 不在規則範圍；單處修改最快 |
+| 使用者個人設定（`~/.claude/settings.json` 等） | **Python 腳本**（讀 JSON、驗證、改、寫回、先備份） | 結構化資料用程式改，避免 JSON 被寫壞；只在使用者授權的範圍內改 |
+
+- 不論用哪一種，暫時腳本都不進 repo（放 /tmp 或用 stdin）。
+- 不確定時用 codemod：多花不到 0.1 秒，換來 precheck 和自動還原。
+
+
 ## 唯讀查詢（任何角色可跑）
 | 腳本 | 用途 | 最後一行 |
 |---|---|---|
