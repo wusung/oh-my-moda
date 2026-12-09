@@ -7,3 +7,5 @@
 **Notes:** 不要載入任何 skill。litellm virtual key（設預算與限定模型）需要 litellm 接資料庫，現在的 proxy 沒有 DB（/v1/models 以非 master key 會回「No connected db」），暫不採用；如要做屬資源決策，上報使用者。
 
 ## Reply
+
+**Done：** 已在 backlog 中登錄 SEC-ommd-env 缺陷（第 328 行），描述正確，排序為 Pending High lead。

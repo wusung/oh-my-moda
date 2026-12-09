@@ -10,3 +10,8 @@
 1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md
 2. Confirm receipt and note any potential impact on current swe work.
 **Notes:** The REQ update adds Model field to welcome screen and clarifies certain behaviors; does not change priority.
+
+## Reply
+
+**完成：** 2026-12-10
+Lead 已確認收到 REQ-207-interactive-layout.md 更新，無需即時行動。

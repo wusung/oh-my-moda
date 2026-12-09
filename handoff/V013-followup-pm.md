@@ -34,3 +34,5 @@
    - 目前無lead判定要修model=moda HTTP 400或D-023腳本／key接線的請求
 
 4. REQ-207狀態：仍待登錄（handoff/REQ-207-align-sa.md）
+
+**完成：** 2026-12-10
