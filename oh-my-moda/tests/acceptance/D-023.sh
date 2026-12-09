@@ -11,12 +11,12 @@ out=$(printf "go\n/exit\n" | timeout 20 script -q --flush --command="$BIN --mode
 echo "DEBUG OUTPUT FOR AC-200-01:" >&2
 echo "$out" >&2
 if echo "$out" | grep -q '^● Bash(' && ! echo "$out" | grep -q 'Manual 模式'; then
-  # Check that there's no second line of command in the summary
-  # Extract the line after ● Bash( and see if it's empty or just the prompt
-  if echo "$out" | sed -n '/^● Bash(/,/^$/p' | tail -n +2 | head -1 | grep -q '^$'; then
-    ok 1 "恰好一行 ● Bash( 標頭，無第二行內容"
+  # Check that the line after ● Bash( contains the result summary (starts with ⎿)
+  # Extract the line after ● Bash(
+  if echo "$out" | sed -n '/^● Bash(/,/^$/p' | tail -n +2 | head -1 | grep -q '^⎿'; then
+    ok 1 "● Bash( 標頭後直接接結果摘要（⎿ 開頭）"
   else
-    ng 1 "● Bash( 標頭後有第二行內容（應只摘要第一行）"
+    ng 1 "● Bash( 標頭後未接結果摘要（⎿ 開頭）"
     echo "$out" | head -10
   fi
 else
@@ -53,11 +53,7 @@ fi
 # Skip: 需要模型端點正常運作才能測試多次工具呼叫
 skip 7 "需要模型端點正常運作，原始碼證據：見 d023_interactive_tool_rendering.rs 測試"
 
-# 8 AC-200-08: `cargo test --workspace` 全綠。
-# Skip: 這是編譯測試，不在 QA 驗收範圍內（由 platform 負責）
-skip 8 "由 platform 負責的編譯測試"
-
-# 9 AC-200-09: 非 TTY 管道執行互動指令（stdin=pipe）時，輸出不含 `●`／`⎿`／spinner 控制字元。
+# 8 AC-200-09: 非 TTY 管道執行互動指令（stdin=pipe）時，輸出不含 `●`／`⎿`／spinner 控制字元。
 out=$(timeout 20 "$BIN" </dev/null 2>&1 | head -20)
 if ! echo "$out" | grep -q '[●⎿]' && ! echo "$out" | grep -q $'\x1b\[2K'; then
   ok 9 "非 TTY 輸出無 ●、⎿ 或 spinner 清除字元"

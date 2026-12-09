@@ -28,7 +28,10 @@ fn isolated_dir(tag: &str) -> std::path::PathBuf {
 
 /// Spawn a mock Anthropic Messages API endpoint on 127.0.0.1:0.
 /// Responds with a fixed `content: [{type:"text", text:"2"}]` and records request bodies.
-fn start_mock() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>) {
+fn start_mock() -> (
+    u16,
+    std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>>,
+) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let port = listener.local_addr().expect("local addr").port();
     let bodies = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -65,8 +68,12 @@ fn start_mock() -> (u16, std::sync::Arc<std::sync::Mutex<Vec<serde_json::Value>>
                 let head = String::from_utf8_lossy(&buf[..header_end]).to_string();
                 let request_line = head.lines().next().unwrap_or("").to_string();
                 let body_bytes = &buf[header_end.min(buf.len())..];
-                let (status, body) = if request_line.starts_with("POST") && request_line.contains("/v1/messages") {
-                    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii()) {
+                let (status, body) = if request_line.starts_with("POST")
+                    && request_line.contains("/v1/messages")
+                {
+                    if let Ok(v) =
+                        serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii())
+                    {
                         bodies.lock().expect("lock").push(v);
                     }
                     (
@@ -135,13 +142,21 @@ fn bare_ommd_non_tty_exits_2() {
     let output = base_command("non-tty", "http://127.0.0.1:1")
         .output()
         .expect("spawn ommd");
-    assert_eq!(output.status.code(), Some(2), "expected exit 2, got {:?}", output.status);
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "expected exit 2, got {:?}",
+        output.status
+    );
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
         stderr.contains("not a terminal"),
         "stderr must explain the TTY requirement, got: {stderr:?}"
     );
-    assert!(!stderr.to_lowercase().contains("panic"), "must not panic, got: {stderr:?}");
+    assert!(
+        !stderr.to_lowercase().contains("panic"),
+        "must not panic, got: {stderr:?}"
+    );
 }
 
 /// AC1/AC5 (mocked): `ommd "<prompt>"` enters interactive mode, delivers the
@@ -160,13 +175,32 @@ fn positional_prompt_enters_interactive_and_answers() {
     }
     let status = wait_with_deadline(&mut child);
     let mut stdout = String::new();
-    child.stdout.take().expect("stdout").read_to_string(&mut stdout).expect("read stdout");
+    child
+        .stdout
+        .take()
+        .expect("stdout")
+        .read_to_string(&mut stdout)
+        .expect("read stdout");
     let mut stderr = String::new();
-    child.stderr.take().expect("stderr").read_to_string(&mut stderr).expect("read stderr");
+    child
+        .stderr
+        .take()
+        .expect("stderr")
+        .read_to_string(&mut stderr)
+        .expect("read stderr");
     assert_eq!(status.code(), Some(0), "expected exit 0, stderr: {stderr}");
-    assert!(stdout.contains('2'), "stdout must contain the model answer '2', got: {stdout:?}");
-    assert!(stdout.contains("請只回答數字"), "stdout must echo the initial prompt, got: {stdout:?}");
-    assert!(stdout.contains("Goodbye!"), "/exit must terminate the session, got: {stdout:?}");
+    assert!(
+        stdout.contains('2'),
+        "stdout must contain the model answer '2', got: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("請只回答數字"),
+        "stdout must echo the initial prompt, got: {stdout:?}"
+    );
+    assert!(
+        stdout.contains("Goodbye!"),
+        "/exit must terminate the session, got: {stdout:?}"
+    );
     let bodies = bodies.lock().expect("lock");
     assert_eq!(bodies.len(), 1, "exactly one /v1/messages POST expected");
     let content = bodies[0]["messages"][0]["content"]
@@ -178,7 +212,10 @@ fn positional_prompt_enters_interactive_and_answers() {
                 .collect::<String>()
         })
         .unwrap_or_default();
-    assert!(content.contains("1+1"), "first message must carry the positional prompt, got: {content:?}");
+    assert!(
+        content.contains("1+1"),
+        "first message must carry the positional prompt, got: {content:?}"
+    );
 }
 
 /// AC3/AC5: `--print` keeps the BOOT-1 behaviour (answer, exit 0).
@@ -189,9 +226,16 @@ fn print_flag_still_works() {
         .args(["--print", "請只回答數字：1+1=?"])
         .output()
         .expect("spawn ommd");
-    assert!(output.status.success(), "expected exit 0, got {:?}", output.status);
+    assert!(
+        output.status.success(),
+        "expected exit 0, got {:?}",
+        output.status
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains('2'), "stdout must contain '2', got: {stdout:?}");
+    assert!(
+        stdout.contains('2'),
+        "stdout must contain '2', got: {stdout:?}"
+    );
     assert_eq!(bodies.lock().expect("lock").len(), 1);
 }
 
@@ -204,5 +248,8 @@ fn help_shows_ommd_usage() {
         .expect("spawn ommd");
     assert!(output.status.success(), "expected exit 0");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains("Usage: ommd"), "usage line must name ommd, got: {stdout:?}");
+    assert!(
+        stdout.contains("Usage: ommd"),
+        "usage line must name ommd, got: {stdout:?}"
+    );
 }

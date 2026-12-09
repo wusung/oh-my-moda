@@ -1,5 +1,9 @@
 **Task ID:** SA-016
-**Failure:** Merge conflict in oh-my-moda/main.rs
-**Details:** When merging branch SA-016-swe-1092 into batch-20261206-2247, content conflicts occurred in oh-my-moda/main.rs.
-**Suggested fix:** Resolve the conflict by editing oh-my-moda/main.rs to incorporate changes from both branches.
+**日期:** 2026-12-09
 **分類：** 實作缺陷
+- **失敗：** merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+- **真實輸出：**
+```
+FAIL SA-016 merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
+```
+- **建議修正點：** 任務分支應該對 crates/ 下的源碼有所修改；檢查是否漏掉了必要的程式碼變更。

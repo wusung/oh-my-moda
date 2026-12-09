@@ -12,10 +12,9 @@
    - **作廢**（分支已合入 main、改動已過期、或只改文件）：Bash `mkdir -p /home/ubuntu/Workspace/oh-my-moda/handoff/archive && git -C /home/ubuntu/Workspace/oh-my-moda mv handoff/<ID>-merge-platform.md handoff/archive/`，再用 Bash heredoc 在 archive 檔末尾追加「## 封存（lead，<日期>）」與理由；分支不再需要時 `git -C /home/ubuntu/Workspace/oh-my-moda branch -D <分支>`（只限該任務分支，不得動 main／release／develop）。commit：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "<ID>: 封存過期合併單" -- handoff/<ID>-merge-platform.md handoff/archive/<ID>-merge-platform.md`。
    - **續做**（分支有尚未合入 main 的程式碼）：分支沒有 worktree → `git -C /home/ubuntu/Workspace/oh-my-moda worktree add /home/ubuntu/Workspace/oh-my-moda-wt/<分支> <分支>`；在合併單補一行 `**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/<分支>`（Read 後 Edit）。推進器下一輪會判為 pending 進批次。
 5. Bash：`bash -c '. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh; merge_facts /home/ubuntu/Workspace/oh-my-moda/handoff/<ID>-merge-platform.md'`（作廢則檔案已不在，貼 `ls handoff/archive/<ID>-merge-platform.md`），貼真實輸出為證。
-**Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received。
-
+**Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received.
 ## Reply
-**Decision:** 工作樹與分支皆存在（worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158，branch: SA-204-swe-1158），main 分支尚未包含該分支的提交（d7462f1 SA-204: 實作內建工具預設停用）。因此屬 pending 狀態，無需作廢，讓推進器在下一輪批次中處理。
-**派給誰:** 無需派工（待推進器處理）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1158-merge-platform.md
-**預計驗證方式:** 工作樹存在且分支有未合入 main 的提交，推進器將在滿足批次條件時進入平台批次。
+**Decision:** 經事實核對，SA-207-swe-ommd 的合併單有對應的 worktree (`/home/ubuntu/Workspace/oh-my-moda-wt/SA-207-swe-ommd`) 和分支 (`SA-207-swe-ommd`)，且該分支有 未合入 main 的程式碼提交 (c7bf3e05, 51463eb6, 21d50e41, 726fc2be)。判定為有未合併的變更，**續做**並保留 worktree 供後續處理。**派給誰:** 無需派工（worktree 已存在） **交接單路徑:** N/A (工作樹維持不變) **預計驗證方式:** 
+- 確認 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-207-swe-ommd` 存在
+- 確認分支 `SA-207-swe-ommd` 存在
+- 確認 main 分支不包含提交 c7bf3e05, 51463eb6, 21d50e41, 726fc2be

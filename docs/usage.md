@@ -1,6 +1,6 @@
 ### 前向子代理指令
 
-ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的代理協作。
+ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。
 
 - `/forward-subagent <agent_id> <message>`：將 `<message>` 作為工具呼叫傳送給指定的子代理 `<agent_id>`（必須是有效的 UUID）。
   - 子代理必須已經啟動並註冊至主代理的子代理管理器。
@@ -24,3 +24,120 @@ ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，
 - 在 `--permission-prompts auto` 模式下，系統會自動允許符合 `--allowed-tools` 且不符合 `--disallowed-tools` 的工具，減少彈出提示頻率。
 
 這些功能使得在自動化環境中可以更安全地限制 ommd 能使用的工具，同時在互動模式下提供清晰的操作預覽。
+
+### 互動版面配置
+
+ommd 的互動模式現在提供了更友好的版面配置，以提升使用體驗：
+
+- **啟動歡迎畫面**：啟動 ommd 互動模式時，會顯示歡迎訊息框架，包含當前工作目錄和模型資訊。
+- **對話區佈局**：助手回應使用「assistant」標記，並在標記前後各有一個空行，以清晰區分使用者輸入與助手輸出。
+- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式指示器（⏵⏵）、操作說明（shift+tab to cycle、esc to interrupt）以及當前 agent 數量。
+
+這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
+
+## 新增功能（v0.2.0）
+
+### --verbose 旗標
+提供詳細的診斷資訊。當使用此旗標時，ommd 會輸出追蹤級別的日誌，包括工具呼叫、模型互動等內部操作。預設不啟用，僅在需要除錯時使用。
+（對應 SA-018）
+
+### --cloud <SESSION>
+建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
+- 任意字串：建立新雲端會話並以該字串為會話 ID
+- 現有會話 ID：附加至指定會話
+- URL：解析 URL 並附加至指定會話
+例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
+（對應 SA-207-swe-1199）
+
+### --remote-control-client <HOST:PORT>
+連接至遠端控制伺服器。需要設定環境變數 `OMMD_REMOTE_KEY` 進行身份驗證。例如：
+```bash
+export OMMD_REMOTE_KEY=your_secret_key
+ommd --remote-control-client localhost:15001 -p "test"
+```
+若未設定 `OMMD_REMOTE_KEY`，客戶端仍會嘗試連接，但伺服器會因缺少授權而拒絕連線。
+（對應 SA-212-swe-1230）
+
+### --teleport <SESSION-ID>
+載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。
+（對應 SA-053）
+
+### 預設工具集
+ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
+（對應 SA-001）
+
+### --device-code-flow 啟用 device code flow 認證模式
+啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
+（對應 SA-205）
+
+### 互動模式工具呼叫/結果渲染增強（SA-200）
+增強互動模式下工具呼叫和結果的顯示方式：
+- 工具呼叫顯示為 `● Bash(<command>)` 格式
+- 工具結果顯示為 `⎿ <result>` 格式，超長內容自動省略並顯示行數
+- 錯誤結果包含前 5 行錯誤訊息
+- 工具執行期間顯示 spinner 和經過時間
+- model 文字在工具呼叫之間完整顯示，按生成順序排列
+- `--print "<prompt>"` 行為保持不變
+- 權限提示在 auto 模式下不顯示 "auto-approved" 字串
+- 非 TTY 管道執行時不顯示控制字符
+（對應 SA-200）
+
+### 設定載入選項（SA-011）
+
+ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔或指定設定來源。
+
+- `--settings <file-or-json>`：載入設定檔或 JSON 字串。若為檔案路徑，必須是有效的 JSON；若為 JSON 字串，必須以 `{` 開頭。
+- `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
+- 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
+
+使用範例：
+```bash
+ommd --settings ./custom-settings.json --print "測試"
+ommd --setting-sources user,project --print "測試"
+ommd --settings '{"theme":"dark"}' --print "測試"
+ommd --settings ./settings.json --setting-sources user --print "測試"
+```
+
+### --fork-session 旗標
+
+ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+
+（對應 SA-061）
+
+### 計畫模式（SA-203）
+
+ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
+
+- `/plan` 斜線命令：切換計畫模式的開啟與關閉。
+- `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
+- 在計畫模式下：
+  * 只讀工具（Read、WebFetch）正常執行。
+  * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
+- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
+
+使用範例：
+```bash
+ommd /plan
+ommd --permission-mode plan
+```
+
+### --vscode-insiders 旗標（對應 SA-206）
+
+ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+- `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
+
+### --list-models
+
+ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
+
+
+### 背景會話管理指令（SA-062-swe-1131）
+
+ommd 新增背景會話管理指令，可列出、查看日誌、停止、移除及重新啟動背景會話。
+
+- `ommd session agents`：列出所有背景會話，顯示會話 ID、名稱（若有）、狀態（running/stopped）、建立時間、工作目錄。
+- `ommd session logs <id|name>`：輸出指定背景會話的最近終端輸出，不改變其狀態。
+- `ommd session stop <id>`（別名 `kill`）：停止指定背景會話；停止後會話的對話歷史仍可透過 `ommd attach <id>` 或 `ommd --resume <id>` 復用。
+- `ommd session rm <id>`：移除背景會話（僅在安全時），刪除會話條目及其工作樹；對話歷史仍可透過 `--resume` 復用。
+- `ommd session respawn [id]`：重新啟動指定背景會話，使用目前的 ommd 版本；`--all` 會重新啟動所有背景會話。

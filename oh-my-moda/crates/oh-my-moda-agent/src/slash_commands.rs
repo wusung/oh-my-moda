@@ -145,6 +145,7 @@ impl SkillManager {
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
+            "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts).await,
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
@@ -249,6 +250,29 @@ impl SkillManager {
             Ok(Some(format!("Permission mode would be set to: {:?}", new_mode)))
         } else {
             Ok(Some("Too many arguments for /permission-mode".to_string()))
+        }
+    }
+
+    /// Handle the /plan command.
+    async fn handle_plan(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        if parts.len() == 1 {
+            // Toggle plan mode
+            if matches!(agent.settings.permissions.mode, PermissionMode::Plan) {
+                // Switch back to previous mode or default to Manual
+                // In a real implementation, we would store the previous mode
+                // For now, we'll switch to Manual mode
+                let mut settings = (*agent.settings).clone();
+                settings.permissions.mode = PermissionMode::Manual;
+                agent.settings = Arc::new(settings);
+                Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
+            } else {
+                let mut settings = (*agent.settings).clone();
+                settings.permissions.mode = PermissionMode::Plan;
+                agent.settings = Arc::new(settings);
+                Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
+            }
+        } else {
+            Ok(Some("Usage: /plan - Toggle plan mode".to_string()))
         }
     }
 
@@ -421,7 +445,7 @@ impl SkillManager {
     }
 
     /// Handle the /teleport command.
-    async fn handle_teleport_subcommand(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+    async fn handle_teleport_subcommand(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
         // For now, just return a placeholder response
         Ok(Some(format!("Teleport command invoked with args: {:?}", &parts[1..])))
     }

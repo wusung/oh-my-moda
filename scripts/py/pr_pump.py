@@ -1,0 +1,482 @@
+#!/usr/bin/env -S python3 -I
+"""推進器規則 10b（pr/* 部分）與 10c（review tab 去留判斷）的實作；pump.sh 只留一行呼叫（使用者 2026-12-09）。
+
+規則 10b-pr：coordinator 的基礎設施 PR（head 分支 pr/<slug>）也走「review tab 判定 → 推進器以腳本合併」，與批次 PR 相同。
+  scan（pump.sh 每輪前景呼叫，不阻塞）：
+    - 每 PR_POLL（預設 180）秒最多在背景（setsid）啟動一次 worker；上一輪結果中任一 PR 的 review 單比結果檔新、且 Reply 區已有
+      「**Review：**」行 → 立即啟動（判定寫回後不必等 180 秒）。
+    - 讀上一輪 worker 的結果檔 docs/coordination/.pump/prq-scan，印推送指令（pump.sh 的 push）：每行 `<key>\\t<冷卻秒>\\t<pane>\\t<訊息>`：
+        PR REJECTED（交 coordinator 單）→ 【回覆 coordinator】推 coordinator（key 含 PR 編號與 head，同一 head 一次／24 小時）；
+        PR FAIL → 推 triage（同一原因 1 小時一次）。
+  worker（背景，flock 單一實例）：
+    - 「作者為本 repo 帳號」＝ PR author.login 等於 `gh api user` 的登入帳號（所有 agent 與 coordinator 共用使用者的 GitHub 帳號；
+      外部帳號或 fork 開的同名 pr/* 分支一律不處理），且非 fork（isCrossRepository=false）、base main、head 分支符合 PR_RE。
+    - 依 PR 編號由小到大：pr-merge.sh --check pr/<slug>：
+        PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。單一實例：review tab 在跑、本輪已開過一個、
+          或批次 PR 正在等 review（--batch-state 為 WAIT 且無判定：批次優先）→ 不開，排到下一輪（依編號順序，舊的先審）；
+          同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）。
+        PR APPROVED（review PASS、auto、PRLAND_REVIEW=1 pr-land.sh --check 為 READY）→ pr-merge.sh pr/<slug>（一般模式：
+          PRLAND_REVIEW=1 pr-land.sh <n> 合併並同步本機 main；同一 PR 每 600 秒最多一次）。
+        PR WAIT … user-merge／pr-land：…、PR REJECTED、PR FAIL → 只記錄（狀態改變才寫 log）。
+規則 10b-pr 也處理變更分支的 PR（swe 的 task PR <TaskID>-… 與出版線修正分支的 fix PR，pr_lib.is_change_branch；PR-PER-TASK，使用者 2026-12-09）：
+  沿用同一個 review tab、判定保存、worker_env、節流；pr-merge.sh 的 task 流程見 pr_merge.py 檔頭。另外：
+    - worker 另查已合併的變更分支 PR（gh pr list --state merged --limit 200，只取 pr_lib.own_task_pr；mergedAt 7 天內；mergedAt 解析不到 →
+      記警告、跳過，不當成剛合併；2026-12-10 B8），沒有收尾標記 .pump/task-landed-<n> 的 → pr-merge.sh <分支>（一般模式：同步本機 main、
+      寫 platform 收尾單、觸發出版；同一 PR 600 秒一次）。涵蓋使用者在 GitHub 按 Merge（user-merge）與合併後被中斷。
+    - worker 另查合入後 main 的 CI（2026-12-10 C4）：.pump/task-landed-<n>（內容＝merge commit M，7 天內）→ ci-result.sh --sha M --timeout 0
+      --baseline M^1（600 秒一次）：PASS／NOREGRESS → 記 .pump/task-mainci-<n>；FAIL／NEWFAIL（main push 的 run 失敗，且相對合併前的基準是新失敗）
+      → 寫 handoff/MAIN-CI-fail-<M 前 12 碼>-triage.md 交 triage（不自動 revert）；PENDING／ERROR → 下一輪再查。
+    - scan 依結果推送：PR WAIT … conflict → 開著的 swe tab 中，最新派工單（handoff/*-<label>.md）指向的分支＝此分支者（2026-12-10 B2：依派工單內容，
+      不依檔名或 label）→ 推它在自己的 worktree 併 main、解衝突、以 task_pr.py 重推（同一 head 30 分鐘一次）；沒有 → 寫衝突退回單
+      （<ID>-verify-fail.md 追加一段，「**退回原因：** 衝突」，同一 head 一次），推進器規則 10 以 swe-fix-start.sh 開 swe（swe_facts 階段 conflict）。
+      PR REJECTED … PR-<n>-review-fail-pm.md（使用者退回）→ 推 PM（key 含 head；Reply 區有該 head 的「**裁決完成：** <head>」就停）。
+      PR REJECTED … verify-fail（merge-guard／CI／review FAIL）→ 推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe 修；
+      PR REJECTED 與 PR FAIL（變更分支）另通知 platform（只記錄、不動作，收尾時一併寫進 docs/qa；2026-12-10 C5）。
+    - scan 另掃 handoff/PR-<n>-done-platform.md（pr_merge.py 合入後寫）：Reply 區沒有「**收尾完成：**」→ 推 platform 執行（30 分鐘一次）。
+  main-direct（規則 7b，2026-12-10 A6 由 pump.sh 的 awk 搬入）：最近 24 小時 main 第一親代上動到程式碼（<RS>/crates、Cargo.toml、Cargo.lock）的 commit，
+    不是下列之一 → 印「HH:MM <hash7>「<標題前 60 字>」；」串接（空＝沒有）：
+      ① 第二親代＝某張 PR 紀錄（handoff/*-merge-platform.md 與 archive/，含 BODY_MARK）的「**Head：**」——task／fix PR 的 merge commit；
+      ② commit 本身或其第二親代是 .pump/task-landed-<n> 記錄的 merge commit（ff 到 GitHub 的 merge commit、本機同步 commit）；
+      ③ 批次回退流程的合併（標題含 batch-<id>）與舊 develop 合併（標題 Merge branch 'develop'）——這兩類不是 PR，沿用標題判定。
+    task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
+  metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
+    "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
+  review-tab（規則 10c 的判斷；pump.sh 負責 herdr 關 tab／推送）：讀開工紀錄 → 印 close｜nudge｜none：
+    判定已成立 → close；審查對象已不在進行中且 tab 已開 ≥120 秒 → close（批次：handoff/BATCH-<id>-platform.md 不是進行中的批次單；
+    pr/*：上一輪結果中該 PR 已不是 OPEN 或 head 已變動；結果檔不存在 → 視為進行中）；未判定且已開 ≥120 秒 → nudge；其他 → none。
+用法：pr_pump.py --root R scan --batch-state "<批次 PR 狀態行>"
+      pr_pump.py --root R worker --batch-pending 0|1
+      pr_pump.py --root R review-tab --batch-file "<進行中的批次交接單>"
+      pr_pump.py --root R main-direct --since-epoch <epoch>
+      pr_pump.py --root R metrics
+"""
+import datetime
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import zlib
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import pr_lib as L  # noqa: E402
+
+RE_WAIT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40})$")
+RE_CONFLICT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40}) conflict")
+MERGED_DAYS = 7
+CONFLICT_MARK = "**退回原因：** 衝突"   # 衝突退回單（verify-fail 的一段）；swe_facts.py 依此判 conflict 階段
+
+
+def results_path(ctx):
+    return ctx.pump_dir / "prq-scan"
+
+
+def read_results(ctx):
+    """[(n, 分支, head, --check 結果, 動作結果)]；沒有 → None。"""
+    try:
+        text = results_path(ctx).read_text(encoding="utf-8")
+    except OSError:
+        return None
+    rows = []
+    for line in text.splitlines():
+        f = line.split("\t")
+        if len(f) == 5 and f[0].isdigit():
+            rows.append(tuple(f))
+    return rows
+
+
+def older_than(p, sec, now):
+    try:
+        return now - p.stat().st_mtime >= sec
+    except OSError:
+        return True
+
+
+def batch_pending(ctx, state):
+    m = RE_WAIT.match(state or "")
+    return bool(m) and not L.review_verdict(ctx, m.group(1), m.group(2))
+
+
+PANE_VARS = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV")
+
+
+def worker_env(env=None):
+    """背景子程序的環境：去掉 herdr pane 變數並標記 OMMD_PUMP_WORKER=1。
+    推進器（pump.sh）常在 herdr pane 內啟動（coordinator-watch.sh），pane 變數會讓 pr_lib.review_merge_denied 拒絕
+    PRLAND_REVIEW；由推進器 spawn、去掉 pane 變數的 worker 是唯一能以 review PASS 合併的路徑（agent 直接執行
+    pr-merge.sh pr/*／帶 PRLAND_REVIEW 的 pr-land.sh 由 git-guard 擋；moda 工作階段的 base URL 不去掉，仍被拒絕）。
+    HERDR_SOCKET_PATH 保留：review-start.sh 仍可呼叫 herdr。"""
+    e = {k: v for k, v in (os.environ if env is None else env).items() if k not in PANE_VARS}
+    e["OMMD_PUMP_WORKER"] = "1"
+    return e
+
+
+def spawn(cmd, log):
+    with open(log, "a") as f:
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True,
+                         env=worker_env())
+
+
+def scan(ctx, batch_state, now=None):
+    now = now or time.time()
+    ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+    started = ctx.pump_dir / "prq-scan.started"
+    rows = read_results(ctx) or []
+    res = results_path(ctx)
+    fresh = any(ctx.review_file(r[0]).exists() and (not res.exists() or ctx.review_file(r[0]).stat().st_mtime > res.stat().st_mtime)
+                and L.has_review_line(ctx, r[0]) for r in rows)
+    if (fresh and older_than(started, 30, now)) or older_than(started, int(os.environ.get("PR_POLL") or 180), now):
+        started.touch()
+        spawn([sys.executable, "-I", str(Path(__file__).resolve()), "--root", str(ctx.root), "worker",
+               "--batch-pending", "1" if batch_pending(ctx, batch_state) else "0"], ctx.pump_dir / "prq-worker.log")
+    out = []
+    herdr = {}   # tab／pane 清單：本輪第一次需要時查一次（D：herdr 查詢移出迴圈）
+    for n, br, h, chk, act in rows:
+        last = act or chk
+        change = L.is_change_branch(br)
+        if last.startswith("PR REJECTED") and last.endswith("-review-fail-coordinator.md"):
+            f = last.rsplit(" ", 1)[-1]
+            out.append((f"coord-prfail-{n}-{h[:12]}", 86400, L.COORD_PANE,
+                        f"【回覆 coordinator】推進器（事實核對）：你的 PR #{n}（{br}，head {h[:12]}）review 不通過：{L.safe_text(last[len('PR REJECTED '):], 200)}。"
+                        f"請 Read {f} 處理：在原分支修正後以 pr-open.sh 重推（新 head 會自動重新 review），或在 GitHub 關閉。合併只由 pr-merge.sh 執行，不要自行 gh pr merge。"))
+        elif last.startswith("PR REJECTED") and last.endswith("-review-fail-pm.md") and change:
+            f = Path(last.rsplit(" ", 1)[-1])
+            if not L.pm_done(ctx, n, h):
+                out.append((f"pm-taskprfail-{n}-{h[:12]}", 3600, L.PM_PANE,
+                            f"請執行 {f}（分支 {br} 的 PR #{n} 在 head {h} 不合併：對最新一段裁決修正（寫 verify-fail＋分類）／放行（Reply 寫「**放行：** {h}」）／撤下；"
+                            f"需求面問題協同 SA；完成後在 Reply 區最後寫「**裁決完成：** {h} <日期時間>」）。不要自行 gh pr merge／close。"))
+        elif RE_CONFLICT.match(chk) and change:
+            if not herdr:
+                herdr.update(herdr_lists())
+            pane, label = swe_pane(ctx, br, herdr["tabs"], herdr["panes"])
+            wt = L.worktree_of(ctx, br) or f"{ctx.root}-wt/{br}"
+            rid = L.task_record(ctx, br).name[:-len("-merge-platform.md")]
+            if pane:
+                out.append((f"swe-taskconflict-{n}-{h[:12]}", 1800, pane,
+                            f"推進器（事實核對）：你的分支 {br} 的 PR #{n}（head {h[:12]}）與 main 衝突，GitHub 無法合併。{conflict_steps(ctx, wt, rid)}"))
+            else:
+                conflict_return(ctx, br, n, h, wt, rid)
+        elif last.startswith("PR FAIL"):
+            k = zlib.crc32(last.split("（", 1)[0].encode())
+            who = "變更分支的" if change else "coordinator 的"
+            out.append((f"triage-prfail-{n}-{k}", 3600, L.TRIAGE_PANE,
+                        f"推進器（事實核對）：{who} PR #{n}（{br}）狀態檢查失敗：{L.safe_text(last[len('PR FAIL '):], 300)}。請查明處理（bash {ctx.root}/scripts/pr-merge.sh --status {br}）；"
+                        "需使用者決策者以【上報使用者】送 coordinator。不要自行 gh pr merge／close。"))
+        if change and (last.startswith("PR REJECTED") or last.startswith("PR FAIL")):
+            k = zlib.crc32(last.split("（", 1)[0].encode())
+            out.append((f"platform-taskfail-{n}-{h[:12]}-{k}", 3600, L.PLAT_PANE,
+                        f"通知（只記錄、不動作）：分支 {br} 的 PR #{n}（head {h[:12]}）{'退回' if last.startswith('PR REJECTED') else '合併失敗'}："
+                        f"{L.safe_text(last.split(' ', 2)[-1], 200)}。推進器已交負責方（swe-fix／PM／triage）。platform 不修、不合併、不 gh；"
+                        f"之後收尾時在 docs/qa/{L.task_rid(br)}.md 一併記下這次退回。"))
+    for f in sorted(ctx.handoff.glob("PR-*-done-platform.md")):
+        if "**收尾完成" not in (L.reply_section(f) or ""):
+            out.append((f"platform-{f.stem}", 1800, L.PLAT_PANE,
+                        f"請執行 {f}（task PR 已由腳本合入 main：只做收尾——報告、清理任務 worktree／分支、通知 lead；不合併、不 build／test）。完成後在 Reply 區寫「**收尾完成：**」。"))
+    for k, c, p, m in out:
+        print(f"{k}\t{c}\t{p}\t{m}")
+    return 0
+
+
+def herdr_lists():
+    """{"tabs": [...], "panes": [...]}（查不到 → 空清單）。"""
+    tabs = ((L.run_json(["herdr", "tab", "list", "--workspace", L.WS]) or {}).get("result") or {}).get("tabs") or []
+    panes = ((L.run_json(["herdr", "pane", "list", "--workspace", L.WS]) or {}).get("result") or {}).get("panes") or []
+    return {"tabs": tabs if isinstance(tabs, list) else [], "panes": panes if isinstance(panes, list) else []}
+
+
+def conflict_steps(ctx, wt, rid):
+    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（codemod 改檔），`cd {wt}/{ctx.rs} && cargo check --workspace`，"
+            f"`git -C {wt} commit`，再在該 worktree 內 `python3 -I {ctx.root}/scripts/py/task_pr.py open {rid}` 重推（同一張 PR 更新，review 重審新 head）。"
+            "腳本與 platform 不代解衝突；不要自行 gh。")
+
+
+def dispatch_branch(ctx, lb, wts):
+    """swe tab <lb> 的最新派工單（handoff/*-<lb>.md，依修改時間）指向的分支：單上「分支」欄提到、本機存在的分支 →
+    「**Worktree:**」欄的 worktree 分支 → 「Task ID」＋ refs/heads/<TaskID>-<lb>。找不到 → ""。"""
+    cands = sorted((p for p in ctx.handoff.glob(f"*-{lb}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not cands:
+        return ""
+    text = cands[0].read_text(encoding="utf-8", errors="replace")
+    for m in L.RID_BRANCH_RE.finditer(text):
+        if ctx.git("rev-parse", "-q", "--verify", f"refs/heads/{m.group(1)}")[0] == 0:
+            return m.group(1)
+    m = re.search(r"(?m)^\*\*Worktree(?: path)?(?:：|:)\*\*\s*`?([^`\s]+)", text)
+    if m:
+        w = m.group(1).rstrip("/")
+        w = w[:-len("/" + ctx.rs)] if w.endswith("/" + ctx.rs) else w
+        b = next((b for x, b in wts if x == w), "")
+        if b:
+            return b
+    m = re.search(rf"Task ID:\**\s*({L.TASK_RE})", text)
+    if m and ctx.git("rev-parse", "-q", "--verify", f"refs/heads/{m.group(1)}-{lb}")[0] == 0:
+        return f"{m.group(1)}-{lb}"
+    return ""
+
+
+def swe_pane(ctx, br, tabs, panes):
+    """負責分支 br 的 swe tab → (pane, label)；沒有 → ("", "")。只認最新派工單指向 br 的開著的 swe tab（swe-ommd 試跑除外；2026-12-10 B2）。"""
+    wts = L.worktree_list(ctx)
+    for t in tabs:
+        lb = (t or {}).get("label") or "" if isinstance(t, dict) else ""
+        if not re.fullmatch(r"swe-[A-Za-z0-9._-]+", lb) or lb == "swe-ommd" or dispatch_branch(ctx, lb, wts) != br:
+            continue
+        pane = next((p.get("pane_id") for p in panes if isinstance(p, dict) and p.get("tab_id") == t.get("tab_id")), "")
+        if pane:
+            return pane, lb
+    return "", ""
+
+
+def conflict_return(ctx, br, n, h, wt, rid):
+    """沒有 swe tab 負責 → 在 <ID>-verify-fail.md 追加衝突退回段（同一 head 一次）；推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe。"""
+    vf = L.verify_fail_of(ctx, br)
+    mark = f"PR #{n} 與 main 衝突（head {h}）"
+    try:
+        old = vf.read_text(encoding="utf-8")
+    except OSError:
+        old = None
+    if old is not None and mark in old:
+        return
+    block = "\n".join([
+        f"**來源：** 推進器（pr_pump.py scan）：分支 `{br}` 的 {mark}，GitHub 無法合併；沒有開著的 swe tab 負責此分支", CONFLICT_MARK, "",
+        f"**建議修正點**：{conflict_steps(ctx, wt, rid)}", "", "**分類：** 實作缺陷", ""])
+    if old is None:
+        vf.write_text(f"**Task ID:** {rid}\n" + block, encoding="utf-8")
+    else:
+        with open(vf, "a", encoding="utf-8") as f:
+            f.write(f"\n## 重驗：{mark}\n" + block)
+    ctx.log("pump", f"{br} PR #{n} 與 main 衝突、沒有 swe tab → 衝突退回單 {vf}（規則 10 以 swe-fix-start.sh 開 swe）")
+
+
+def worker(ctx, pending, now=None):
+    ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+    lock = open(ctx.pump_dir / "prq.lock", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return 0
+    now = now or time.time()
+    old = {r[0]: r for r in (read_results(ctx) or [])}
+    me = L.gh_login()
+    rc = 0 if me else 1
+    prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
+                      "number,headRefName,headRefOid,author,isCrossRepository,baseRefName"], timeout=120)
+    if rc or not me or not isinstance(prs, list):
+        ctx.log("pump", f"pr/* PR 掃描失敗（gh api user rc={rc}、gh pr list {'OK' if isinstance(prs, list) else '失敗'}），沿用上一輪結果")
+        return 1
+    cand = sorted((p for p in prs if L.own_task_pr(p, me) or (L.PR_RE.match(p.get("headRefName") or "") and p.get("baseRefName") == "main" and L.own_pr(p, me))),
+                  key=lambda p: int(p["number"]))
+    os.environ["PR_GH_LOGIN"] = me   # 子程序（pr-merge.sh／pr-land.sh）沿用，不再各自查 gh api user／repo view
+    repo = L.gh_repo()
+    if repo:
+        os.environ["PRLAND_REPO"] = repo
+    pr_merge = str(ctx.root / "scripts" / "pr-merge.sh")
+    review_start = str(ctx.root / "scripts" / "review-start.sh")
+    busy = None   # 單一實例：需要開 review 時才查（review_running 會呼叫 herdr）
+    rows = []
+    for p in cand:
+        n, br = str(p["number"]), p["headRefName"]
+        chk = L.last_line(L.run(["bash", pr_merge, "--check", br], timeout=600)[1])
+        act = ""
+        m = RE_WAIT.match(chk)
+        if m and m.group(1) == n and not L.review_verdict(ctx, n, m.group(2)):
+            h = m.group(2)
+            rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
+            if busy is None:
+                busy = pending or L.review_running(ctx)
+            if busy:
+                act = ""   # 單一實例：排到下一輪
+            elif older_than(rtry, 600, now):
+                rtry.touch()
+                busy = True
+                spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
+                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景）")
+        elif chk == f"PR APPROVED #{n}":
+            mtry = ctx.pump_dir / f"prmerge-try-{n}"
+            if older_than(mtry, 600, now):
+                mtry.touch()
+                act = L.last_line(L.run(["bash", pr_merge, br], timeout=900)[1])
+                ctx.log("pump", f"pr/* PR #{n}（{br}）review 通過 → pr-merge.sh：{act[:300]}")
+        h = p.get("headRefOid") or ""
+        if n not in old or old[n][3] != chk:
+            ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
+        rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
+    rows += land_merged_tasks(ctx, me, pr_merge, now)
+    main_ci(ctx, now)
+    tmp = results_path(ctx).with_suffix(".tmp")
+    tmp.write_text("".join("\t".join(r) + "\n" for r in rows), encoding="utf-8")
+    os.replace(tmp, results_path(ctx))
+    return 0
+
+
+def merged_age(s, now):
+    """GitHub mergedAt（ISO 8601）→ 距今秒數；解析不到 → None（2026-12-10 B8：不當成 0）。"""
+    try:
+        t = datetime.datetime.fromisoformat((s or "").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return None if t.tzinfo is None else now - t.timestamp()
+
+
+def land_merged_tasks(ctx, me, pr_merge, now):
+    """最近合併、還沒收尾（.pump/task-landed-<n> 不存在）的變更分支 PR → pr-merge.sh <分支>（同步本機 main、platform 收尾單、觸發出版）。
+    只取 own_task_pr（head 為 task／fix 分支；pr/* 由 pr-land.sh 處理）；--limit 200（30 筆在 pr/* 合併多時會漏）。"""
+    prs = L.run_json(["gh", "pr", "list", "--state", "merged", "--base", "main", "--limit", "200", "--json",
+                      "number,headRefName,headRefOid,author,isCrossRepository,baseRefName,mergedAt"], timeout=120)
+    rows = []
+    for p in prs if isinstance(prs, list) else []:
+        br, n = p.get("headRefName") or "", str(p.get("number") or "")
+        if not (n.isdigit() and L.own_task_pr(p, me)) or (ctx.pump_dir / f"task-landed-{n}").exists():
+            continue
+        age = merged_age(p.get("mergedAt"), now)
+        if age is None:
+            warn = ctx.pump_dir / f"task-mergedat-warn-{n}"
+            if not warn.exists():
+                warn.touch()
+                ctx.log("pump", f"警告：task PR #{n}（{br}）的 mergedAt 無法解析（{L.safe_text(str(p.get('mergedAt')), 40)}），不自動收尾；請 platform 查明後手動 bash {ctx.root}/scripts/pr-merge.sh {br}")
+            continue
+        if age > MERGED_DAYS * 86400:
+            continue
+        act, mtry = "", ctx.pump_dir / f"prmerge-try-{n}"
+        if older_than(mtry, 600, now):
+            mtry.touch()
+            act = L.last_line(L.run(["bash", pr_merge, br], timeout=900)[1])
+            ctx.log("pump", f"task PR #{n}（{br}）已在 GitHub 合併 → pr-merge.sh 收尾：{act[:300]}")
+        rows.append((n, br, p.get("headRefOid") or "", "PR MERGED（未收尾）", act.replace("\t", " ")))
+    return rows
+
+
+def main_ci(ctx, now):
+    """合入後 main 的 CI（2026-12-10 C4）：task-landed-<n> 記錄的 merge commit 的 main push run 失敗、且相對合併前基準是新失敗 → triage 單。不自動 revert。"""
+    for mk in sorted(ctx.pump_dir.glob("task-landed-*")):
+        n = mk.name[len("task-landed-"):]
+        done, tr = ctx.pump_dir / f"task-mainci-{n}", ctx.pump_dir / f"task-mainci-try-{n}"
+        if not n.isdigit() or done.exists() or now - mk.stat().st_mtime > MERGED_DAYS * 86400 or not older_than(tr, 600, now):
+            continue
+        M = mk.read_text(encoding="utf-8", errors="replace").strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", M):
+            continue
+        tr.touch()
+        rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "ci-result.sh"), "--sha", M, "--timeout", "0", "--baseline", f"{M}^1"], timeout=600)
+        last = L.safe_text(L.last_line(o or e), 300)
+        if rc == 0:
+            done.write_text(f"PASS {last}\n", encoding="utf-8")
+        elif rc == 1:
+            t = ctx.handoff / f"MAIN-CI-fail-{M[:12]}-triage.md"
+            if not t.exists():
+                t.write_text("\n".join([
+                    f"**Task ID:** MAIN-CI-fail-{M[:12]}", "**From:** 推進器（pr_pump.py worker，自動）", f"**To:** triage（{L.TRIAGE_PANE}）",
+                    f"**Background:** task／fix PR #{n} 合入 main（merge commit {M}）後，main push 的 CI 失敗，且相對合併前的基準（{M}^1）是新失敗：",
+                    f"> {last}", "推進器不自動 revert。",
+                    "**Steps:**",
+                    f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --sha {M} --timeout 0 --baseline {M}^1 2>&1 | tail -30`，貼真實輸出。",
+                    f"2. 裁決：修正（派 swe 開新任務或 fix 分支，以 task_pr.py 開 PR）或 revert（revert 也走 PR）；`git -C {ctx.root} show --stat {M}` 看合入內容。",
+                    "3. 裁決與派出的單寫在本單 Reply。", "", "## Reply", ""]), encoding="utf-8")
+                ctx.log("pump", f"main CI 在 PR #{n} 合入（{M[:7]}）後轉紅：{last} → {t}")
+            done.write_text(f"FAIL {last}\n", encoding="utf-8")
+
+
+def record_heads(ctx):
+    """PR 紀錄（handoff/ 與 handoff/archive/ 的 *-merge-platform.md，含 BODY_MARK）的「**Head：**」集合。"""
+    out = set()
+    for d in (ctx.handoff, ctx.handoff / "archive"):
+        for p in d.glob("*-merge-platform.md"):
+            try:
+                text = p.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if L.BODY_MARK in text:
+                out.update(re.findall(r"(?m)^\*\*Head(?:：|:)\*\*\s*([0-9a-f]{40})\s*$", text.partition(L.BODY_MARK)[0]))
+    return out
+
+
+def landed_merges(ctx):
+    out = set()
+    for p in ctx.pump_dir.glob("task-landed-*"):
+        try:
+            out.add(p.read_text(encoding="utf-8", errors="replace").strip())
+        except OSError:
+            pass
+    return out
+
+
+def main_direct(ctx, since):
+    """規則 7b：最近 24 小時 main 第一親代上非經 PR／批次合入的程式碼變動（見檔頭 main-direct）。→ 串接的摘要（空＝沒有）。"""
+    rs = ctx.rs
+    rc, o, _ = ctx.git("log", "--first-parent", "--since=24.hours", "--format=%ct%x09%H%x09%s", "main", "--", f"{rs}/crates", f"{rs}/Cargo.toml", f"{rs}/Cargo.lock")
+    if rc:
+        return ""
+    heads, landed, out = None, None, []
+    for line in o.splitlines():
+        f = line.split("\t", 2)
+        if len(f) < 3 or not f[0].isdigit() or int(f[0]) < since:
+            continue
+        ct, c, subj = int(f[0]), f[1], f[2]
+        if re.search(r"batch-[0-9]{8}-[0-9]{4}", subj) or re.match(r"^Merge branch .develop.", subj):
+            continue
+        if heads is None:
+            heads, landed = record_heads(ctx), landed_merges(ctx)
+        ps = ctx.git("rev-list", "--parents", "-n1", c)[1].split()[1:]
+        p2 = ps[1] if len(ps) > 1 else ""
+        if c in landed or p2 in heads or p2 in landed:
+            continue
+        out.append(f"{time.strftime('%H:%M', time.localtime(ct))} {c[:7]}「{subj[:60]}」；")
+    return "".join(out)
+
+
+def metrics(ctx, now=None):
+    now = now or time.time()
+    rows = read_results(ctx) or []
+    open_n = sum(1 for r in rows if L.is_change_branch(r[1]) and not r[3].startswith("PR MERGED"))
+    merged = sum(1 for p in ctx.pump_dir.glob("task-landed-*") if now - p.stat().st_mtime < 86400)
+    return json.dumps({"open_task_prs": open_n, "merged_24h": merged}, ensure_ascii=False)
+
+
+def review_tab(ctx, batch_file, now=None):
+    rec = L.read_rec(ctx)
+    if not rec or rec[2] == "-":
+        return "none"
+    n, h, t = rec[0], rec[1], rec[3]
+    who = rec[4] if len(rec) > 4 else ""
+    try:
+        age = (now or time.time()) - int(t)
+    except ValueError:
+        age = 0
+    if L.review_verdict(ctx, n, h):
+        return "close"
+    if L.PR_RE.match(who) or L.is_change_branch(who):
+        rows = read_results(ctx)
+        active = rows is None or any(r[0] == n and r[2] == h for r in rows)
+    else:
+        active = batch_file == str(ctx.handoff / f"BATCH-{who}-platform.md")
+    if age >= 120:
+        return "nudge" if active else "close"
+    return "none"
+
+
+def main(argv):
+    if len(argv) < 3 or argv[0] != "--root":
+        print("用法：pr_pump.py --root R scan|worker|review-tab …", file=sys.stderr)
+        return 2
+    ctx, cmd, a = L.Ctx(argv[1]), argv[2], argv[3:]
+    if cmd == "scan" and len(a) == 2 and a[0] == "--batch-state":
+        return scan(ctx, a[1])
+    if cmd == "worker" and len(a) == 2 and a[0] == "--batch-pending":
+        return worker(ctx, a[1] == "1")
+    if cmd == "review-tab" and len(a) == 2 and a[0] == "--batch-file":
+        print(review_tab(ctx, a[1]))
+        return 0
+    if cmd == "main-direct" and len(a) == 2 and a[0] == "--since-epoch" and a[1].isdigit():
+        print(main_direct(ctx, int(a[1])))
+        return 0
+    if cmd == "metrics" and not a:
+        print(metrics(ctx))
+        return 0
+    print(f"pr_pump.py：未知子命令或參數不符：{cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
