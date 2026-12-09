@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # 讀 GitHub Actions「ci」workflow 的結果。只讀：gh auth status／repo view／pr view／api GET／run view／run download（下載到本機目錄），
 #   不改 GitHub 狀態。用途：platform 批次以 CI 判定 build／test（skill reference/lifecycle.md §3.4）；本機 cargo 只在 CI 不可用時當退路。
-# 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/ci-result.sh (--pr <n> | --sha <commit|分支>) [--timeout <秒>]
+# 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/ci-result.sh (--pr <n> | --sha <commit|分支> [--branch <分支>]) [--timeout <秒>]
 #         [--baseline <commit>|main] [--require <job,…>] [--download-bin <dir>]
 #   --pr <n>          PR head 的 run：event=pull_request、head 分支＝PR 分支、head repo＝本 repo（fork PR → CI ERROR）
 #   --sha <x>         該 commit 的 run，只認本 repo 的 run；給分支名（如 batch-<id>）時優先 event=push 且 head 分支＝該分支
+#   --branch <B>      嚴格模式（release.sh 出版用，2026-12-08 審查 H1）：只認 event=push、head_branch＝B、head_sha＝該 commit、本 repo 的 run；
+#                     依新到舊，最新一個還沒有結果就等（不往較舊的 run 或其他分支／main 的同 commit run 退）
 #   --timeout <秒>    等 run 出現並可判定的上限（預設 CI_TIMEOUT 或 5400；0＝只看現況）；每 CI_POLL（預設 60）秒查一次
 #   --baseline <c>    基準＝main 的 push run 中，headSha 是 <c>（批次傳 `git merge-base main batch-<id>`）祖先或本身、最新的一個；
 #                     它還沒跑完就等（同一個 --timeout），cancelled／沒有 build-test 結果才往更舊找。`main`＝本機 main。
@@ -26,13 +28,14 @@
 set -uo pipefail
 WF=${CI_WORKFLOW:-ci.yml}; JOB=${CI_JOB:-build-test}; POLL=${CI_POLL:-60}; TIMEOUT=${CI_TIMEOUT:-5400}; STALE=${CI_STALE:-1800}
 ART=${CI_BIN_ARTIFACT:-ommd-bin}; SB="cargo build"; ST="cargo test"
-PR=""; SHA=""; BASE=""; REQ="scripts-e2e,lint"; BIN=""
+PR=""; SHA=""; BASE=""; REQ="scripts-e2e,lint"; BIN=""; STRICT=""
 clean() { tr -d '`\000-\010\013-\037\177' | cut -c1-300; }   # GitHub 來的自由文字：去反引號與控制字元
-usage() { echo "CI ERROR 用法：ci-result.sh (--pr <n> | --sha <commit>) [--timeout <秒>] [--baseline <commit>|main] [--require <job,…>] [--download-bin <dir>]"; exit 3; }
+usage() { echo "CI ERROR 用法：ci-result.sh (--pr <n> | --sha <commit> [--branch <分支>]) [--timeout <秒>] [--baseline <commit>|main] [--require <job,…>] [--download-bin <dir>]"; exit 3; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --pr) PR=${2:-}; shift 2 || usage ;;
     --sha) SHA=${2:-}; shift 2 || usage ;;
+    --branch) STRICT=${2:-}; shift 2 || usage ;;
     --timeout) TIMEOUT=${2:-}; shift 2 || usage ;;
     --baseline) BASE=${2:-}; shift 2 || usage ;;
     --require) REQ=${2-}; shift 2 || usage ;;
@@ -43,6 +46,7 @@ done
 if [ -z "$PR$SHA" ] || { [ -n "$PR" ] && [ -n "$SHA" ]; }; then usage; fi   # --pr 與 --sha 恰好一個
 [[ $TIMEOUT =~ ^[0-9]+$ && $POLL =~ ^[0-9]+$ && $STALE =~ ^[0-9]+$ ]] || usage
 [ -z "$PR" ] || [[ $PR =~ ^[0-9]+$ ]] || usage
+[ -z "$STRICT" ] || { [ -z "$PR" ] && [[ $STRICT =~ ^[A-Za-z0-9_.][A-Za-z0-9_./-]*$ ]]; } || usage   # --branch 只配 --sha
 [[ $REQ =~ ^[A-Za-z0-9_,.-]*$ ]] || usage
 cd "$(dirname "$0")/.." 2>/dev/null || { echo "CI ERROR 找不到 repo 目錄"; exit 3; }
 command -v gh >/dev/null || { echo "CI ERROR 沒有 gh"; exit 3; }
@@ -89,6 +93,7 @@ if [ -n "$PR" ]; then
   SHA=$(jq -r .headRefOid <<<"$p"); BR=$(jq -r .headRefName <<<"$p"); EVPREF=pull_request
 else
   git show-ref -q --verify "refs/heads/$SHA" && BR=$SHA
+  [ -n "$STRICT" ] && BR=$STRICT
   s=$(resolve "$SHA") || { echo "CI ERROR 無法解析 commit $SHA"; exit 3; }; SHA=$s
 fi
 [[ $SHA =~ ^[0-9a-f]{40}$ ]] || { echo "CI ERROR commit 不是 40 位 hash"; exit 3; }
@@ -97,9 +102,10 @@ fi
 while :; do f0=$GHFAIL
   ghq rl api "repos/$REPO/actions/workflows/$WF/runs?head_sha=$SHA&per_page=50" || { wait_or "gh 查詢失敗"; continue; }
   now=$(date +%s)
-  cands=$(jq -r --arg repo "$REPO" --arg br "$BR" --arg ev "$EVPREF" --argjson now "$now" --argjson stale "$STALE" '
+  cands=$(jq -r --arg repo "$REPO" --arg br "$BR" --arg ev "$EVPREF" --arg sha "$SHA" --arg strict "${STRICT:+1}" --argjson now "$now" --argjson stale "$STALE" '
     [.workflow_runs[]|select(.head_repository.full_name==$repo)
      |select(if $ev=="pull_request" then .event=="pull_request" and .head_branch==$br else true end)
+     |select(if $strict=="1" then .event=="push" and .head_branch==$br and .head_sha==$sha else true end)
      |. + {rank: (if .event==$ev and ($br=="" or .head_branch==$br) then 0 elif .event=="push" then 1 else 2 end),
            stale: (.status=="queued" and ($now - (.created_at|fromdateiso8601)) > $stale)}]
     | sort_by(.rank, (-(.created_at|fromdateiso8601))) | .[] | "\(.id) \(.stale) \(.status)"' <<<"$rl")
@@ -111,7 +117,7 @@ while :; do f0=$GHFAIL
     case "$(jq -r .st <<<"$S")" in
       decided) RUN=$id; RS=$S; break ;;
       none) notes+="$id=無結果 " ;;
-      *) notes+="$id=$st "; nwait=$((nwait+1)) ;;
+      *) notes+="$id=$st "; nwait=$((nwait+1)); [ -n "$STRICT" ] && break ;;   # 嚴格模式：較新的 run 還在跑就等它，不往下採用
     esac
   done <<<"$cands"
   [ -n "$RUN" ] && break
