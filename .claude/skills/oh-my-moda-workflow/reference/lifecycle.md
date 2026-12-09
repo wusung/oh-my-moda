@@ -176,6 +176,24 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ### 3.9 合入定義（原 5）
 任務合入＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
 
+### 3.10 非批次 PR（coordinator 的 `pr/<slug>`）
+使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。
+- **範圍**：coordinator 的腳本、hooks、CI（`.github/`）、流程文件（`.claude/skills/`、`tasks/`、`AGENTS.md`、`docs/`）。**程式碼**（`oh-my-moda/crates`、`Cargo.toml`、`Cargo.lock`）一律走 swe → 合併單 → 批次，pr-open.sh／pr-approve.sh／pr-land.sh 都拒絕。
+- **路徑白名單**（`lib-roles.sh pr_path_class`，以 `merge-base origin/main <head>` 為準）：`scripts/**`、`.claude/skills/**`、`tasks/**`、`docs/**`、`.github/**`、`AGENTS.md`。白名單外、或 `scripts/cargo-limit.sh`、`scripts/release.sh`、`scripts/deploy-ommd.sh`、`scripts/ci-rust-toolchain.sh`、`oh-my-moda/**`（含 rust-toolchain.toml、deny.toml、.cargo/）→ **REQUIRES-USER**：仍可走 `pr/`，但須使用者核准（核准登記第二行含 `user-approved`）。
+- **不在此限**（照舊直接 commit 到本機 main）：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／`release-plan.sh`、出版與部署紀錄）。
+- **流程**：
+  1. coordinator 在拋棄式 worktree 開分支：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main`（slug：`^[a-z0-9][a-z0-9._-]{0,60}$`），改檔、測試、commit（行為與 reference 檔同一 commit）。
+  2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`：說明檔以 realpath 解析須在 `/tmp/claude-1000/` 或 `oh-my-moda-wt/` 底下、≤64KB，標題＋說明先過 `gitleaks stdin`（沒有 gitleaks → FAIL）→ 推本機 main（同 pr-merge.sh）→ 路徑檢查 → `push-remote.sh --branch pr/<slug> --quiet` → 沒有 OPEN PR 就 `gh pr create --base main`，有就更新。改了再 commit、重跑同一指令即更新 PR。最後一行 `PR OPEN #<n> <url> <head>`。
+  3. **核准**：coordinator 審查 diff 後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-approve.sh <n> "<審查摘要>" [--user-approved]`，把 GitHub 上目前的 head 寫進 `~/.local/state/oh-my-moda/pr-approved/<n>`。PR 再被推新 commit → 登記失效（`PR WAIT #n 未核准`），須重新核准。`--user-approved` 只在 REQUIRES-USER 且使用者已明確核准時加。
+  4. 推進器規則 10d（`pr-land.sh --scan`，背景）判定 READY（已核准、CI 通過）→ 推 platform 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n>`。
+- **pr-land.sh 判定**：head 分支 `^pr/`、base main、非 fork、OPEN、mergeable；不動程式碼；CI＝`ci-result.sh --pr <n> --timeout 0 --baseline <merge-base origin/main> --require scripts-e2e,lint` 為 PASS／NOREGRESS（main 的 build-test 有既知失敗，只擋新失敗）、判定的 run commit＝PR head，且該 run 的 **scripts-e2e、lint job 都存在且 conclusion＝success**（skipped／cancelled／不存在不算；ci.yml 對 `pr/` PR 一律跑 scripts-e2e）；核准登記相符；主 tree 沒有和 PR 改動重疊的未提交檔。
+  - **只看重疊**的理由：主 tree 長期有其他角色未提交的改動（index 已 add、未追蹤檔），一律要求乾淨會永遠等不到；而 `git merge --ff-only` 只在改動檔與這些檔重疊時才會失敗，所以只擋重疊。
+  - 同一 (PR, head) 的 CI 失敗結果快取，不重跑 ci-result；gh 呼叫一律 timeout 60。
+- **合併**（同 pr-merge.sh 先推 main 的做法）：origin/main 不是本機 main 的祖先（有人在 GitHub 上直接合併過，e2e S27）→ 先以下述同步方式把 GitHub main 併入本機 main（有衝突 → WAIT）→ 推本機 main（OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main → `git merge-tree --write-tree main <head>` 有衝突 → FAIL（不合併）→ 合併前再讀一次 PR（OPEN、base main、head＝登記的 head）→ `.git/index.lock` 存在 → WAIT（不先在 GitHub 合併，e2e S06）→ `gh pr merge --merge --match-head-commit <head>`（只用 merge commit）。推進器規則 11 在 pr-land.sh 持有 `.pr-land.lock` 時不自動 commit，避免推送後到 ff 之間本機 main 分岔。
+- **合併後**：呼叫 `gh pr merge` **之前**就寫 `docs/coordination/.pr-land-sync/<n>`（merge commit、失敗次數、原因、head；沒合併成功且 PR 仍 OPEN 才移除），避免合併成功後被中斷就沒人同步；`--scan` 另以兜底列出「GitHub 已 MERGED、merge commit 不在本機 main」的 `pr/` PR（沒有標記也列 SYNC）。確認 MERGED 後→ 驗證 merge commit（≥2 親代、含 head）→ 刪遠端 `pr/` 分支 → 本機 main 同步：本機 main 是 merge commit 的祖先 → `git merge --ff-only`；分岔（本機有 GitHub 沒有的 commit——推進器規則 11 每 5 分鐘自動 commit 交接單，是常態，e2e S11b／S27）→ `git merge-tree --write-tree` 無衝突就建同步 commit（第一親代＝本機 main、第二親代＝merge commit）再 ff，不 reset、不遺失 commit；真正衝突才 SYNC-FAIL。之後任何失敗 → `PR SYNC-FAIL #n <原因>`（照實：index.lock、主 tree 未提交檔擋住、主 tree 不在 main、本機 main 與 merge commit 衝突、squash 合併…），通知 coordinator「已合入 GitHub，本機同步失敗」；推進器每 30 分鐘推 platform 重跑，連續 3 次以【上報使用者】推 coordinator。本機 main 與 merge commit 衝突不自動解，交 coordinator 裁決。
+- **結果**：`PR MERGED #<n> <merge commit>`；PENDING／未核准／head 變動／mergeable 未知／重疊 → `PR WAIT`；gh 暫時失敗、CI ERROR → `PR ERROR`（--scan 連續 3 輪才通知）；CI 失敗、job 未成功、衝突、fork、批次或非 `pr/` 分支、base≠main、動程式碼 → `PR FAIL`，以【回覆 coordinator】通知（同一 head 一次）；已合併重跑 → `PR MERGED …（已合入）`，只做同步。合併成功清除該 PR 的通知與快取紀錄。
+- platform 不得自行 `gh pr merge`；批次 PR（`batch-*`）仍只走 §3.6。
+
 ## 4. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
