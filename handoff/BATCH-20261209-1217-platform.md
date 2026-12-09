@@ -5,7 +5,7 @@
 
 | Task ID | 合併單 | 分支 | worktree |
 |---|---|---|---|
-| SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-merge-platform.md | SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator |
+| SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-coordinator-merge-platform.md | SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator |
 
 **Steps:**（main 只收通過的任務；測試在合入 main 之前做）
 1. 基準：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-merge.sh 20261209-1217 --empty`（把批次 worktree 設為 main，最後一行 BATCH-MERGE OK）。基準失敗測試（合併前 main 就失敗，不算本批任務的錯，交 triage 的單另列）改由 GitHub CI 取得：步驟 3 輸出的 BASEFAIL 行（main 最新一次跑完的 CI）；只有走步驟 3 的本機退路才在本機跑基準。
