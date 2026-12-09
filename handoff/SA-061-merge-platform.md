@@ -1,13 +1,13 @@
 **Task ID:** SA-061
 **Branch:** SA-061-swe-1129
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-swe-1394.md
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-swe-1399.md
 **cargo check --workspace:**
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.61s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
 862b5e12 SA-061: Resolve merge conflicts by incorporating fork-session implementation and settings scope fix
 4346f8dc SA-061: Update merge platform file after cargo check
@@ -27,13 +27,13 @@ bfc6e4c9 SA-061: Update merge platform file with correct cargo check output and 
 8882e83e SA-061: Fix merge platform file with correct branch and worktree
 
 **本次修正與原因:**
-- 解決 SA-061 分支在合併過程中的衝突，特別是 handoff/SA-061-merge-platform.md 和 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 中的多處合併衝突。
-- 原因是平台批次驗證失敗，需要手動解決衝突並確保程式碼能正確編譯。
-- 透過保留正確的程式碼（如主分支的 cargo check 輸出和 git log、以及必要的功能變更），移除衝突標記，並更新合併平台檔案。
+- 已檢查並確認 handoff/SA-061-merge-platform.md 與 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 無合併衝突。
+- 更新合併平台檔案以反映最新的 cargo check 輸出與 git log，確保平台驗證能通過。
+- 無其他程式碼變更。
 
 **Changes:**
-- 解決 handoff/SA-061-merge-platform.md 中的合併衝突，保留主分支的 cargo check 輸出和 git log。
-- 解決 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 中的合併衝突，保留必要的功能變更（如 VS Code Insiders 模式和正確的 settings 變數範圍）。
+- 更新 handoff/SA-061-merge-platform.md：Task ID、分支、worktree、本次修正與原因、cargo check 最後 5 行、git log。
+- 未修改 oh-my-moda/crates/oh-my-moda-cli/src/main.rs（經檢查無衝突）。
 
 **Acceptance Criteria (from REQ-061-fork-session.md):**
 - FR-061-01: 系統必須接受 `--fork-session` 參數，且必須與 `--resume <id|name>` 或 `--continue` 併用才生效。
