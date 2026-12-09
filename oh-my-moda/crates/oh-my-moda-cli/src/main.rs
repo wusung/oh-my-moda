@@ -31,10 +31,13 @@ use tracing_appender;
 use tracing_subscriber::prelude::__tracing_subscriber_SubscriberExt;
 use dirs;
 use std::env;
+const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
+/// Truncate `s` to at most `max` chars, appending "..." when truncated.
 fn truncate_chars(s: &str, max: usize) -> String {
-    let mut out: String = s.chars().take(max).collect();
-    if s.chars().count() > max {
+    let mut chars = s.chars();
+    let mut out: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
         out.push_str("...");
     }
     out
@@ -2310,7 +2313,7 @@ async fn async_main(args: Args) {
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
     let subscriber_builder = tracing_subscriber::fmt()
-        .with_level(if args.verbose || debug_enabled {
+        .with_max_level(if args.verbose || debug_enabled {
             tracing::Level::TRACE
         } else {
             tracing::Level::INFO
@@ -2319,8 +2322,7 @@ async fn async_main(args: Args) {
         let _guard = if let Some(file_path) = &args.debug_file {
             match std::fs::File::create(file_path) {
                 Ok(file) => {
-                    let file_appender = tracing_appender::rolling::never(file);
-                    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+                    let file_appender = {                        let path = ::std::path::Path::new(file_path);                        tracing_appender::rolling::never(                            path.parent().unwrap_or_else(|| ::std::path::Path::new(".")),                            path.file_name().expect("debug file path must have a file name")                        )                    };                    let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
                     let subscriber = subscriber_builder.with_writer(non_blocking);
                     subscriber.init();
                     Some(guard)
@@ -4923,8 +4925,25 @@ async fn async_main(args: Args) {
                 }
             }
         }
+        Some(Commands::DebugStatus) => {
+            // Show current debug mode status and filter settings
+            let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
+            println!("Debug mode: {}", debug_enabled);
+            println!("Verbose mode: {}", args.verbose);
+            if let Some(ref debug_file) = args.debug_file {
+                println!("Debug file: {}", debug_file);
+            } else {
+                println!("Debug file: none");
+            }
+            if let Some(ref debug_filter) = args.debug {
+                println!("Debug filter: {:?}", debug_filter);
+            } else {
+                println!("Debug filter: none");
+            }
+        },
     }
 
+}
 /// Interactive loop for handling slash commands.
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
 /// (downloaded in the `None` branch so failure exits before entering the UI).
@@ -5243,7 +5262,7 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             }
         }
     }
-
+}
 #[cfg(test)]
 mod tests {
     use super::*;
