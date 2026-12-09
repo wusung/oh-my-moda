@@ -2,7 +2,7 @@
 """Create REQ files for Claude Code system prompt study"""
 
 import sys
-sys.path.insert(0, "/home/ubuntu/Workspace/oh-my-moda/scripts/py")
+sys.path.append("/home/ubuntu/Workspace/oh-my-moda/scripts/py")
 from codemod import Create, run
 
 # REQ-237: Core system prompt specification
