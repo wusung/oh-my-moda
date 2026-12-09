@@ -325,6 +325,39 @@ esac''')
         self.assertIn("驗收條件：x", (pathlib.Path(self.tmp.name) / "body").read_text())
 
 
+class BatchMergesTaskPR(Repo):
+    """lib-release.sh batch_merges（release.sh 本線任務、rc 報告「- 任務：」→ promote_gate.py --ids 的唯一來源）認得 task PR 的 merge commit。
+    promote_gate.py／release_notes.py 不自己解析 merge commit（任務清單由 release.sh 傳入／讀 changelog），Python 端沒有另一套取法。"""
+    def merges(self):
+        env = {**os.environ, "HOME": str(pathlib.Path(self.tmp.name) / "home"), "ROOT": str(self.root)}
+        p = subprocess.run(["bash", "-c", f'. "{SCRIPTS}/lib-release.sh"; batch_merges; echo "@"; task_merges_of SA-951'],
+                           capture_output=True, text=True, env=env, check=True)
+        a, _, b = p.stdout.partition("@\n")
+        return sorted(tuple(x.split()) for x in a.splitlines()), b.split()
+
+    def gh_merge(self, br, n):
+        self.git("checkout", "-q", "-b", f"gh{n}", "main")
+        self.git("merge", "-q", "--no-ff", "-m", f"Merge pull request #{n} from me/{br}", br)
+        m = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", "main")
+        return m
+
+    def test_task_pr_merge_and_local_sync_commit(self):
+        self.branch("SA-951-swe-21", {"oh-my-moda/crates/x/src/a.rs": "\n"})
+        m1 = self.gh_merge("SA-951-swe-21", 5)
+        self.write("handoff/x.md", "x\n")
+        self.commit("handoff: x（pump 規則 11）")
+        self.assertEqual(L.sync_main(self.ctx, m1, f"PR #5 merge {m1[:7]}"), "")   # 分岔 → 本機同步 commit（第一親代鏈上不是 task 合併）
+        self.branch("pr-x", {"docs/y.md": "y\n"})
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #6 from me/pr/x", "pr-x")   # 非任務 PR：不算任務
+        self.branch("SA-952-swe-22", {"oh-my-moda/crates/x/src/b.rs": "\n"})
+        m2 = self.gh_merge("SA-952-swe-22", 7)
+        self.git("merge", "-q", "--ff-only", m2)   # 本機 main ff 到 GitHub merge commit
+        got, sa951 = self.merges()
+        self.assertEqual(got, sorted([(m1, "task", "SA-951"), (m2, "task", "SA-952")]))
+        self.assertEqual(sa951, [m1])
+
+
 class Migrate(Repo):
     def ticket(self, rid, text):
         p = self.ctx.handoff / f"{rid}-merge-platform.md"
