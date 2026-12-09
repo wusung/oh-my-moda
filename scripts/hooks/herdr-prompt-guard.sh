@@ -112,8 +112,13 @@ fi
 # 4. 一般進度通知不送 coordinator（使用者 2026-12-04：「通知 lead 的，就不要再通知 coordinator」）。
 #    使用者：「coordinator 應該只收到他自己問題，與需要做決策/資源方面的事」。只放行兩種開頭：
 #    「【回覆 coordinator】」＝回答 coordinator 本人提出的問題；「【上報使用者】」＝需使用者決策／資源（權限、破壞性操作、實例上限）。起因：lead 迴圈重送「SA-040 完成」到 wD:p12 共 37 次。
-if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator|版本更新)】' <<<"$cmd"; then
-  deny coord "已攔截：不要把進度／完工通知送給 coordinator（wD:p12）。完工通知只送 lead（wD:pT）一次即可；coordinator 會以事實核對自行掌握進度。coordinator 只收兩種訊息：回答 coordinator 本人提出的問題（訊息以「【回覆 coordinator】」開頭），或需要使用者決策／資源（權限、破壞性操作、實例上限，以「【上報使用者】」開頭）。這則不用重送，直接結束本輪。"
+# 【版本更新】只能由 scripts/py/announce.py 送（使用者 2026-12-09：PM 在 Bash 自組 herdr prompt，changelog 的反引號在雙引號內被 shell 執行而吃掉）；
+#   announce.py 以 subprocess 陣列參數呼叫 herdr，不經 Bash 工具，hook 看不到——所以 Bash 指令中出現的一律擋。
+if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && grep -qF '【版本更新】' <<<"$cmd"; then
+  deny announce "已攔截：【版本更新】不得自己用 herdr agent prompt 組字串送（changelog 的反引號、\$() 會被 shell 執行而吃掉，也是注入風險）。一律改用：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>（先加 --dry-run 檢查全文；內容自動取 main 的 changelog、deployed.json、usage.md）。"
+fi
+if grep -qP 'herdr agent prompt\s+["'"'"']?wD:p12\b' <<<"$cmd" && ! grep -qE '【(上報使用者|回覆 coordinator)】' <<<"$cmd"; then
+  deny coord "已攔截：不要把進度／完工通知送給 coordinator（wD:p12）。完工通知只送 lead（wD:pT）一次即可；coordinator 會以事實核對自行掌握進度。coordinator 只收兩種訊息：回答 coordinator 本人提出的問題（訊息以「【回覆 coordinator】」開頭），或需要使用者決策／資源（權限、破壞性操作、實例上限，以「【上報使用者】」開頭）；【版本更新】只能用 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag> 送。這則不用重送，直接結束本輪。"
 fi
 
 rel=$(grep -oP '(?<![\w./-])handoff/[^\s"'"'"'`，。）]+\.md' <<<"$cmd" | sort -u)

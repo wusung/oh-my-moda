@@ -55,7 +55,7 @@
 8. **coordinator（wD:p12）只收三種訊息**：
    - ① 回答 coordinator 本人的問題，開頭 `【回覆 coordinator】`；
    - ② 需要使用者決策／資源（權限、破壞性操作、實例上限），開頭 `【上報使用者】`；
-   - ③ 部署 PASS 後由 **PM** 寫好 changelog 並送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式）。
+   - ③ 部署 PASS 後由 **PM** 寫好 changelog 並以 `scripts/py/announce.py <tag>` 送的 `【版本更新】`（版本、changelog 本節全文、教學段落與下載方式；直接 `herdr agent prompt` 送會被擋，release.md）。
    - 進度、完工、驗收結果**只通知 lead 一次**，不另送 coordinator（coordinator 以推進器的事實核對掌握進度）。其他送往 wD:p12 的 prompt 由 `herdr-prompt-guard.sh` 擋下；被擋時不要重送，直接結束本輪。
 
 ## 收到交接單
