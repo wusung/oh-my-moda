@@ -64,23 +64,37 @@ ommd --model <模型名稱> --print "你好"
 
 ## 未來目標
 
-### 對標產品
+每個對標產品各自一張矩陣：橫軸是**介面**（使用者從哪裡用），縱軸是**能力**（agent 能做什麼）。
 
-| 對標產品 | 廠商 | 狀態 | 啟動條件 |
+圖例：✅ 已提供　🚧 進行中　⏳ 規劃中
+
+### Claude Code（Anthropic）— 目前唯一對標，行為不一致以它為準
+
+| 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
 |---|---|---|---|
-| Claude Code | Anthropic | ✅ 進行中（唯一對標，行為不一致以它為準） | — |
-| OpenAI Codex | OpenAI | ⏳ 規劃中 | 資源與 token 足夠 |
-| GitHub Copilot | GitHub（Microsoft） | ⏳ 規劃中 | 資源與 token 足夠 |
-| Google Antigravity（AGY） | Google | ⏳ 規劃中 | 資源與 token 足夠 |
+| coding | ✅ 已提供 | ⏳ 規劃中 | ⏳ 規劃中 |
+| desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 
-### 產品形態
+### OpenAI Codex（OpenAI） — 資源與 token 足夠時啟動
 
-| 形態 | 說明 | 狀態 |
-|---|---|---|
-| CLI（終端機） | 目前的 ommd | ✅ 已提供 |
-| 桌面版 | 各平台桌面應用程式 | ⏳ 規劃中 |
-| Web 版 | 瀏覽器即用 | ⏳ 規劃中 |
-| desktop use（電腦操作） | 讓 agent 能操作桌面環境 | ⏳ 規劃中 |
+| 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
+|---|---|---|---|
+| coding | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
+| desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
+
+### GitHub Copilot（GitHub／Microsoft） — 資源與 token 足夠時啟動
+
+| 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
+|---|---|---|---|
+| coding | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
+| desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
+
+### Google Antigravity（AGY，Google） — 資源與 token 足夠時啟動
+
+| 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
+|---|---|---|---|
+| coding | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
+| desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 
 ## 授權
 
