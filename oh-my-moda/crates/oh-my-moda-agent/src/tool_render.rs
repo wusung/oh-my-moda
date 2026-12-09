@@ -77,8 +77,9 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Terminal column count via ioctl(TIOCGWINSZ); fallbacks: `COLUMNS`, then 80.
+/// Terminal column count via ioctl(TIOCGWINSZ) on unix; fallbacks: `COLUMNS`, then 80.
 fn terminal_width() -> usize {
+    #[cfg(unix)]
     unsafe {
         let mut ws: libc::winsize = std::mem::zeroed();
         if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
