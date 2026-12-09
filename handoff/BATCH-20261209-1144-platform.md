@@ -10,8 +10,7 @@
 | SA-061 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-061-merge-platform.md | SA-061-swe-1129 | /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 |
 | SA-200-swe-1121 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1121-merge-platform.md | SA-200-swe-1121 | /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 |
 | SA-204-swe-1150 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1150-merge-platform.md | SA-204-swe-1150 | /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150 |
-| SEMVER | /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-merge-platform.md | SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator |
-
+| SEMVER-1369 | /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-merge-platform.md | SEMVER-coordinator | /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator |
 **Steps:**（main 只收通過的任務；測試在合入 main 之前做）
 1. 基準：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-merge.sh 20261209-1144 --empty`（把批次 worktree 設為 main，最後一行 BATCH-MERGE OK）。基準失敗測試（合併前 main 就失敗，不算本批任務的錯，交 triage 的單另列）改由 GitHub CI 取得：步驟 3 輸出的 BASEFAIL 行（main 最新一次跑完的 CI）；只有走步驟 3 的本機退路才在本機跑基準。
 2. 合併（**只用腳本，不要自己 git merge／解衝突／改合併訊息**）：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-merge.sh 20261209-1144 2>&1 | tail -30`，貼真實輸出。腳本依上表順序（修正分支先）逐一跑 merge-guard 並以標準訊息 `git merge --no-ff --no-edit` 合併；merge-guard FAIL 或衝突的任務自動 merge --abort、寫／追加 /home/ubuntu/Workspace/oh-my-moda/handoff/<TaskID>-verify-fail.md、跳過。每行 MERGED／FAIL／SKIP，最後一行 `BATCH-MERGE OK 20261209-1144 merged=… failed=…`；有 WARN（基準後 main 變動）就重跑步驟 1；最後一行不是 OK 就停下交 triage（Write /home/ubuntu/Workspace/oh-my-moda/handoff/BATCH-20261209-1144-merge-fail-triage.md 附輸出）。批次分支的 git hook 會擋：非腳本的合併、改程式碼的 commit。
