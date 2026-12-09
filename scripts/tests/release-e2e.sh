@@ -906,6 +906,27 @@ mg BASH_LINT_EFFECTIVE=2999-01-01T00:00:00+00:00 bash scripts/merge-guard.sh ZT-
 chk "RH 生效時間之後才算：commit 早於生效時間 → GUARD PASS"  last_re '^GUARD PASS ZT-908-swe-1'
 g branch -q -D ZT-908-swe-1 ZT-909-swe-1
 
+echo "== PV 正式版判定須晚於本線最新 rc 的部署（handoff/PROMOTE-STALE-VERDICT-lead.md：v0.4.0 以兩天前的 Redo 放行）"
+fresh pv
+task ZT-901 swe-1 zt901.rs "A v1"
+setst ZT-901 Redo; sleep 1                      # 舊判定（對舊程式碼），早於 rc
+rel
+chk "PV 前置 RELEASE PASS v0.2.0-rc.1（任務 ZT-901）"     bash -c 'grep -q "^RELEASE PASS v0\.2\.0-rc\.1$" <<<"$1" && grep -q "^- 任務：ZT-901" "$2"' _ "$OUT" "$R/docs/releases/v0.2.0-rc.1.md"
+regress_ok "$(ST)/deployed.json"
+rel --promote-check
+chk "PV 舊 Redo＋新 rc → promote-check WAIT 判定早於 rc"  out_has "PCHECK 0.2.0 mainline WAIT ZT-901 判定早於 rc（判定 "
+rel --promote --now
+chk "PV 舊 Redo＋新 rc → PROMOTE WAIT、不打 v0.2.0"        bash -c 'tail -1 <<<"$1" | grep -q "^PROMOTE WAIT ZT-901 判定早於 rc（.*v0\.2\.0-rc\.1 部署 " && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0' _ "$OUT" "$R"
+sed -i -E 's/^\| ZT-901 \| task 901 \|/| ZT-901 | task 901 備註修正 |/' "$R/oh-my-moda/docs/requirements/backlog.md"
+g commit -q -m "backlog: ZT-901 備註（不改狀態）" -- oh-my-moda/docs/requirements/backlog.md
+rel --promote --now
+chk "PV rc 之後只改備註、狀態仍是舊 Redo → 仍 WAIT"         bash -c 'tail -1 <<<"$1" | grep -q "^PROMOTE WAIT ZT-901 判定早於 rc（" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0' _ "$OUT" "$R"
+setst ZT-901 Deployed; setst ZT-901 Redo        # rc 部署後 lead 標 Deployed、PM 對這個 rc 判定 Redo
+PROMOTE_AFTER=0 rel --promote-check              # 不受執行當下時刻影響（預設 18:00 前會被時間窗改成 WAIT）
+chk "PV rc 之後才判定 → promote-check OK"                   out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
+rel --promote --now
+chk "PV rc 之後才判定 → PROMOTE PASS v0.2.0"                last_re '^PROMOTE PASS v0\.2\.0 '
+
 echo "== FD 全程：release.sh 的所有 cargo 呼叫（本機 build／test、deploy-ommd.sh）都沒有持有 .release.lock（審查 14／15）"
 chk "FD cargo.log 沒有 lockfds≥1、且有記錄"               bash -c 'grep -q "lockfds=0" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"
 e2e_safe_end
