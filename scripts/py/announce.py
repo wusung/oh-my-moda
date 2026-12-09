@@ -8,6 +8,8 @@
   - 部署：~/.local/state/oh-my-moda/deployed.json，或並行槽 lines/vX.Y.Z/deployed.json
     （rc tag 須 semver 完全相同；正式版 tag 須 X.Y.Z 相同）
   - 教學：main 上 docs/usage.md 中提到本版各任務 ID 的段落標題
+  - 下載／安裝（正式版 tag、主執行檔）：部署紀錄 semver＝X.Y.Z → 已換成 GitHub Release 正式版 asset；
+    仍是 rc → 列正式版 asset 網址與 --version，說明推進器規則 1g（install_release.py）驗證後換版。rc tag 與並行槽照舊。
 送出：subprocess 以陣列參數執行 `herdr agent prompt <pane> <全文>`；--dry-run 只印全文。
 
 送出前自我檢查，任一項不符 → `ANNOUNCE FAIL <原因>`（exit 1），不送：
@@ -23,6 +25,7 @@ import subprocess
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import install_release  # noqa: E402
 import release_notes  # noqa: E402
 
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
@@ -150,11 +153,22 @@ def build(tag, repo, state):
     binpath = dep.get("path") or "~/.cargo/bin/ommd"
     rollback = ("並行槽部署不支援 --rollback" if line_slot
                 else f"退回上一版：bash {repo}/scripts/deploy-ommd.sh --rollback")
+    install = f"本機已更新 {binpath}（{binpath} --version 確認）"
+    if not line_slot and release_notes.parse(tag)[1] is None:   # 正式版：主執行檔應是 GitHub Release 的正式版 asset
+        asset = f"ommd-{tag}-{install_release.TRIPLE}.tar.gz"
+        url = f"https://github.com/{install_release.REPO}/releases/download/{tag}/{asset}"
+        pkg = str(dep.get("version") or "").split(" ")[0] or install_release.PKG
+        if str(dep.get("semver", "")) == tag[1:]:
+            install = (f"本機主執行檔已換成正式版 {binpath}（{dep.get('version', '?')}；來源 GitHub Release {tag} 的 {asset}，"
+                       f"已驗 sha256／attestation）")
+        else:
+            install = (f"正式版 asset {url}（--version 為 {pkg} {tag[1:]}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
+                       f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
         f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids)}。\n"
         f"changelog：\n{heading}\n{body}\n"
         f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"
-        f"下載／安裝：本機已更新 {binpath}（{binpath} --version 確認）；{rollback}"
+        f"下載／安裝：{install}；{rollback}"
     )
     if "\\n" in text:
         raise Fail("全文含字面 \\n（changelog 段落應為真換行）")
