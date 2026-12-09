@@ -22,7 +22,7 @@ flowchart LR
   R -->|PASS| C[部署候選版<br/>tag vX.Y.Z-rc.N]
   C -.->|下一個 rc 的基底| R
   R -->|FAIL| T[RELEASE-fail-…-triage.md<br/>卡出版，triage 優先]
-  C --> QA{回歸 regress-acceptance.sh<br/>＋本版任務皆已驗收判定}
+  C --> QA{回歸 regress-acceptance.sh<br/>＋本版任務皆已驗收判定<br/>（判定晚於 rc 部署）}
   QA -->|依序，最舊的線先<br/>release.sh --promote| F[同一 commit 打正式版 vX.Y.Z<br/>對外版本；其餘線不重切]
   QA -->|新失敗| T2[REGRESS-…-triage.md<br/>修正後出 rc.N+1]
   F -->|用戶回報缺陷<br/>修正先進 main| HF[hotfix/vX.Y.Z+1<br/>cherry-pick → rc → 正式版]

@@ -33,6 +33,28 @@ CHANGELOG = f"""# Changelog
 
 ## v9.4.0（2026-12-09，部署 44444444）
 - SA-930: 沒有教學段落的功能
+
+## v9.5.0（2026-12-09，部署 55555555）
+- SA-900: 本版功能
+- SA-950: 驗收未通過、沒有教學段落
+  註：寫在功能清單
+
+## v9.6.0（2026-12-09，部署 66666666）
+- SA-900: 本版功能
+
+### 未通過驗收，待重做
+- SA-950: 驗收未通過、沒有教學段落
+
+## v9.5.0-rc.1（2026-12-09，部署 55555555）
+- SA-950: rc 尚未驗收
+"""
+
+BACKLOG = """| ID | Title | Status |
+|---|---|---|
+| SA-900 | a | Done |
+| SA-901 | b | Done |
+| D-902 | c | Done |
+| SA-950 | d | Redo |
 """
 
 USAGE = """# 使用方式
@@ -71,7 +93,7 @@ class AnnounceTest(unittest.TestCase):
         os.makedirs(os.path.join(state, "lines", "v9.2.0"))
         # 主槽＝v9.1.0（候選版 rc.1，tasks 多列了 changelog 沒有的 SA-998）；其他版本放並行槽
         self.dump(os.path.join(state, "deployed.json"), deployed("abcdef12", "9.1.0-rc.1", "SA-900 SA-901 D-902 SA-998"))
-        for v, h in (("9.2.0", "22222222"), ("9.3.0", "33333333"), ("9.4.0", "44444444")):
+        for v, h in (("9.2.0", "22222222"), ("9.3.0", "33333333"), ("9.4.0", "44444444"), ("9.5.0", "55555555"), ("9.6.0", "66666666")):
             os.makedirs(os.path.join(state, "lines", f"v{v}"), exist_ok=True)
             self.dump(os.path.join(state, "lines", f"v{v}", "deployed.json"), deployed(h, f"{v}-rc.1", "x"))
         herdr = os.path.join(self.bin, "herdr")
@@ -101,6 +123,8 @@ class AnnounceTest(unittest.TestCase):
         for name, text in (("changelog.md", changelog), ("usage.md", usage)):
             with open(os.path.join(self.repo, "docs", name), "w", encoding="utf-8") as f:
                 f.write(text)
+        with open(os.path.join(self.repo, "oh-my-moda", "docs", "requirements", "backlog.md"), "w", encoding="utf-8") as f:
+            f.write(BACKLOG)
         if not os.path.isdir(os.path.join(self.repo, ".git")):
             self.git("init", "-q", "-b", "main")
         self.git("add", "-A")
@@ -176,6 +200,29 @@ class AnnounceTest(unittest.TestCase):
 
     def test_deploy_mismatch_fails(self):
         self.assertFail(self.run_announce("v9.0.0"), "找不到 v9.0.0 的部署紀錄")
+
+    # ── Redo 的任務不寫成本版功能（handoff/PROMOTE-STALE-VERDICT-lead.md）──
+    def test_final_redo_in_feature_list_fails(self):
+        self.assertFail(self.run_announce("v9.5.0"), "SA-950 在 backlog 是 Redo（驗收未通過），不得列為本版功能")
+
+    def test_final_redo_listed_separately(self):
+        r = self.run_announce("v9.6.0", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        first = r.stdout.splitlines()[0]
+        self.assertTrue(first.endswith("任務 SA-900；未通過驗收，待重做：SA-950。"), first)
+        self.assertIn("### 未通過驗收，待重做\n以下任務本版驗收未通過（backlog：Redo），不是本版功能，下一版重做。\n- SA-950:", r.stdout)
+        self.assertNotIn("（SA-950）", r.stdout)            # 不查／不列教學段落
+
+    def test_rc_not_filtered_by_old_redo(self):
+        self.dump(os.path.join(self.home, ".local", "state", "oh-my-moda", "lines", "v9.5.0", "deployed.json"),
+                  deployed("55555555", "9.5.0-rc.1", "SA-950"))
+        r = self.run_announce("v9.5.0-rc.1", "--dry-run")
+        self.assertFail(r, "沒有使用方式教學段落：SA-950")   # 照一般任務檢查，不因 backlog 的舊 Redo 被移走
+
+    def test_final_requires_backlog(self):
+        self.git("rm", "-q", "oh-my-moda/docs/requirements/backlog.md")
+        self.git("commit", "-qm", "rm backlog")
+        self.assertFail(self.run_announce("v9.1.0"), "讀不到 main:oh-my-moda/docs/requirements/backlog.md")
 
     def install_line(self, r):
         self.assertEqual(r.returncode, 0, r.stdout)
