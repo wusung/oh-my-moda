@@ -32,15 +32,17 @@ except ImportError:  # pragma: no cover
 
 
 class Replace:
-    def __init__(self, path, old, new, count=1):
+    def __init__(self, path, old, new, count=1, allow_text_traps=False):
         if not old:
             raise ValueError("old 不可為空")
         self.path, self.old, self.new, self.count = path, old, new, count
+        self.allow_text_traps = allow_text_traps  # 文件本身要寫出 $(cat …)／\\n 字樣時（例：說明這些檢查）才設 True
 
 
 class Create:
-    def __init__(self, path, content, overwrite=False):
+    def __init__(self, path, content, overwrite=False, allow_text_traps=False):
         self.path, self.content, self.overwrite = path, content, overwrite
+        self.allow_text_traps = allow_text_traps
 
 
 class Fail(Exception):
@@ -125,6 +127,7 @@ def run(ops, root=".", out=sys.stdout):
         return 1
     written = []
     by_path = {op.path: op for op in ops if isinstance(op, Create)}
+    allow = {op.path for op in ops if op.allow_text_traps}
     try:
         for p, (orig, new) in changes.items():
             if orig == new:
@@ -135,7 +138,8 @@ def run(ops, root=".", out=sys.stdout):
                 f.write(new)
             written.append((p, orig))
             err = syntax_error(full, new)
-            if not err and os.path.splitext(p)[1] in (".md", ".txt") and not getattr(by_path.get(p), "overwrite", False):
+            if not err and os.path.splitext(p)[1] in (".md", ".txt") and p not in allow \
+                    and not getattr(by_path.get(p), "overwrite", False):
                 err = text_trap(orig, new)
             if err:
                 raise Fail(f"{p} 語法錯誤：{err.splitlines()[0][:160]}")
