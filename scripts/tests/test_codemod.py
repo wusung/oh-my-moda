@@ -62,6 +62,22 @@ class T(unittest.TestCase):
         self.assertEqual(self.go([Replace("s.sh", "echo hi", "if then")])[0], 1)
         self.assertEqual(self.r("s.sh"), "echo hi\n")
 
+    def test_md_traps(self):
+        self.w("u.md", "### 標題\n" + "說明文字。" * 100 + "\n")
+        for bad in ["$(cat /tmp/x)", "第一行\\n第二行"]:
+            rc, last = self.go([Replace("u.md", "### 標題", "### 標題 " + bad)])
+            self.assertEqual(rc, 1, bad)
+            self.assertIn("CODEMOD FAIL", last)
+        self.assertNotIn("$(cat", self.r("u.md"))
+
+    def test_md_wipe_detected(self):
+        body = "說明文字。" * 100
+        self.w("v.md", "### A\n" + body + "\n")
+        rc, last = self.go([Replace("v.md", body, "x")])
+        self.assertEqual(rc, 1)
+        self.assertIn("疑似被清空", last)
+        self.assertEqual(self.go([Create("v.md", "x\n", overwrite=True)])[0], 0)
+
     def test_sequential_replaces_see_previous(self):
         rc, _ = self.go([Replace("a.py", "return 1", "return 2"), Replace("a.py", "return 2", "return 3")])
         self.assertEqual(rc, 0)

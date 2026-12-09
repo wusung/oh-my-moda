@@ -56,6 +56,23 @@ def _rust_check(path):
     return err or None
 
 
+# 文字檔（.md／.txt）常見的 LLM／shell 失誤：只在「新增」時判錯（既有內容不追溯）
+TEXT_TRAPS = [
+    ("$(cat ", "含未展開的 $(cat …)（shell 跳脫失誤）"),
+    ("\\n", "含字面 \\n（應為換行）"),
+    ("`$(", "含未展開的 `$(…)`"),
+]
+
+
+def text_trap(orig, new):
+    for pat, why in TEXT_TRAPS:
+        if new.count(pat) > (orig or "").count(pat):
+            return why
+    if orig and len(orig) > 200 and len(new) < len(orig) * 0.2:
+        return f"內容從 {len(orig)} 字縮成 {len(new)} 字（疑似被清空；確定要刪就用 Create(overwrite=True) 並在腳本註明）"
+    return None
+
+
 def syntax_error(path, text):
     """回傳語法錯誤字串；沒有錯誤或不支援的型別回 None。path 是已寫入的實體檔（.sh／.rs 需要）。"""
     ext = os.path.splitext(path)[1]
@@ -107,6 +124,7 @@ def run(ops, root=".", out=sys.stdout):
         print(f"CODEMOD FAIL {e}", file=out)
         return 1
     written = []
+    by_path = {op.path: op for op in ops if isinstance(op, Create)}
     try:
         for p, (orig, new) in changes.items():
             if orig == new:
@@ -117,6 +135,8 @@ def run(ops, root=".", out=sys.stdout):
                 f.write(new)
             written.append((p, orig))
             err = syntax_error(full, new)
+            if not err and os.path.splitext(p)[1] in (".md", ".txt") and not getattr(by_path.get(p), "overwrite", False):
+                err = text_trap(orig, new)
             if err:
                 raise Fail(f"{p} 語法錯誤：{err.splitlines()[0][:160]}")
     except Fail as e:
