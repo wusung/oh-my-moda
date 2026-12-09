@@ -164,7 +164,10 @@ jobs:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           BEFORE: ${{ github.event.before }}
+          HEAD_REF: ${{ github.head_ref }}
         run: |
+          # pr/<slug>（非批次 PR）一律跑：pr-land.sh 要求 scripts-e2e 為 success，skipped 不算通過（2026-12-08）
+          if [ "$EVENT" = pull_request ] && [[ "$HEAD_REF" == pr/* ]]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "pr/ PR：一律跑"; exit 0; fi
           base=$(bash scripts/ci-diff-base.sh)
           if [ -z "$base" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; echo "沒有比較基準（$EVENT）：一律跑"; exit 0; fi
           changed=$(git diff --name-only "$base" HEAD -- scripts .github/workflows .claude/skills)
@@ -193,6 +196,14 @@ jobs:
       - name: push-remote.sh --branch 沙盒測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/push-remote-branch-test.sh 2>&1 | tee "$RUNNER_TEMP/push-remote-branch-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: pr-open／pr-land 非批次 PR 沙盒測試
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: bash scripts/tests/pr-flow-test.sh 2>&1 | tee "$RUNNER_TEMP/pr-flow-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: 推進器卡點測試（pump-blocker-test，存在才跑）
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: |
+          if [ ! -f scripts/tests/pump-blocker-test.sh ]; then echo "SKIP scripts/tests/pump-blocker-test.sh 不存在" | tee "$RUNNER_TEMP/pump-blocker-test.log"; exit 0; fi
+          bash scripts/tests/pump-blocker-test.sh 2>&1 | tee "$RUNNER_TEMP/pump-blocker-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: hooks 測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/hooks-test.sh 2>&1 | tee "$RUNNER_TEMP/hooks-test.log" | tail -40; exit "${PIPESTATUS[0]}"
@@ -237,8 +248,9 @@ jobs:
         run: |
           {
             echo "### scripts-e2e"
-            for f in ci-result-test deploy-ci-test push-remote-branch-test hooks-test smoke-test cargo-limit-test wt-cleanup-test release-e2e golive-e2e; do
-              echo "- $f：\`$(tail -1 "$RUNNER_TEMP/$f.log" 2>/dev/null | tr -d '`')\`"
+            for f in "$RUNNER_TEMP"/*.log; do
+              [ -f "$f" ] || continue
+              echo "- $(basename "$f" .log)：\`$(tail -1 "$f" 2>/dev/null | tr -d '`')\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
