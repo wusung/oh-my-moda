@@ -48,6 +48,7 @@
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
+- 寫新腳本預設 Python（標準庫、`python3 -I`），規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
 - 統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。常駐，不適用「完工即關 tab」（只適用 swe-N）。
 - 做：架構、技術標準、非功能需求、風險評估、tool／框架決策、設計與程式碼品質；技術決策（重測、驗收、修法、續做或捨棄）、backlog **Pending** 派工（最多到 swe 上限 −1，留一個給 Redo）、從 main 建 worktree、MERGE-UNKNOWN 裁決、QA 抽審（`handoff/QA-SAMPLE-procedure-lead.md`，稽核檔是 lead 唯一可自寫的交付物）、部署後把任務在 backlog 標 `Deployed`（§4.2 C.1；用 Edit）。所有交付物以 `herdr agent prompt` 派給對應角色。
 - 不做：寫程式或交付物（越權）、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
@@ -96,6 +97,7 @@
   6. `handoff/DEPLOY-definition.md` 不再使用，以本節為準。
 
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
+- 寫新腳本預設 Python（標準庫、`python3 -I`），規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
 - 開 tab：lead 從 main 建 worktree（Git Worktree §2），`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，取回應 JSON 的 pane ID 後 `herdr pane run <pane_id> moda`。
 - peer review 由 review tab 審批次 PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
