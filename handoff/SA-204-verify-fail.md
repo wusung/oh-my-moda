@@ -107,3 +107,12 @@ CI FAIL 48185589813 build cargo build 失敗
 
 > - crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
 > GUARD FAIL SA-204-swe-1150 crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：批次 20261209-1601 合併（batch-merge.sh，2026-12-09 16:18:50）
+
+**分類：** 實作缺陷
+- 分支：SA-204-swe-1150
+- 失敗：merge-guard：crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-204-swe-1150 crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
