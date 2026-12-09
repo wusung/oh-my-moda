@@ -1,0 +1,485 @@
+"""PR 流程共用（pr_merge.py、review_start.py、pr_pump.py；lib-roles.sh 的 pr_review_*／pr_pick／pr_state_cleanup／review_running 以一行呼叫本檔 CLI）。
+
+只用標準庫；外部指令一律陣列、不經 shell。ROOT 由呼叫端以 --root 傳入（bash 端是 lib-roles.sh 的 $ROOT；測試沙盒改指向假 repo）。
+CLI（lib-roles.sh 用）：
+  pr_lib.py --root R verdict <n> <head>     → PASS｜FAIL｜（空）
+  pr_lib.py --root R lines <n>              → 比對用的 Reply 區行
+  pr_lib.py --root R pick <gh json> <sha>   → 有效批次 PR 的 JSON（沒有→空）
+  pr_lib.py --root R cleanup <n> <分支>     → 清狀態檔
+  pr_lib.py --root R review-running         → exit 0（在跑）／1
+  pr_lib.py --root R approval <登記目錄> <n> <head> <REQUIRES-USER 路徑（空白分隔，可空）> <PRLAND_REVIEW（1 或空）> <merge-base> [<pr-land 模式 run|check>]
+                                            → pr-land.sh 的核准判定（見 approval）：`OK review` | `WAIT <原因>`；模式 run 才寫舊登記的 log 標記
+  pr_lib.py --root R land-fail-msg <n> <head> <原因>   → pr-land.sh 的 FAIL 通知文字
+  pr_lib.py --root R premerge <n> <head> <登記目錄> <REQUIRES-USER> <PRLAND_REVIEW> <merge-base> <模式> <先前核准結果>
+                                            → pr-land.sh 合併前重新驗證：OK（exit 0）| WAIT／ERROR <原因>（exit 1）
+  pr_lib.py --root R handoff-filter <路徑…>  → 推進器規則 11：去掉與開工紀錄對不上的 handoff/PR-<n>-review.md
+  pr_lib.py --root R persist <n> <head>     → 判定成立就保存（record_verdict）並印出 PASS｜FAIL｜（空）
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄：同目錄的 pr_policy
+
+WS = "wD"
+COORD_PANE = "wD:p12"
+PM_PANE = "wD:pW"
+SA_PANE = "wD:p18"
+TRIAGE_PANE = "wD:pF8"
+TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
+BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
+PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
+# 與 lib-roles.sh REVIEW_FMT 相同（tests/test_pr_lib.py 比對兩者）
+_FMT_HEAD = "「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；"
+_FMT_FAIL = {
+    "batch": ("FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」"
+              "（沒問題的任務不列，摘要寫成一般段落、不用清單符號）"),
+    "pr": ("FAIL 時每個問題一行「- <檔案>｜實作缺陷｜<理由>」或「- <檔案>｜需求待釐清｜<理由>」"
+           "（沒問題的不列，摘要寫成一般段落、不用清單符號）"),
+}
+
+
+def review_fmt(kind="batch"):
+    """review 單的判定格式說明（batch：清單以 Task ID 開頭；pr：以檔案開頭）。"""
+    return _FMT_HEAD + _FMT_FAIL[kind]
+
+
+REVIEW_FMT = review_fmt("batch")
+
+
+class Ctx:
+    def __init__(self, root):
+        self.root = Path(root)
+        self.coord = self.root / "docs" / "coordination"
+        self.handoff = self.root / "handoff"
+        self.rs = "oh-my-moda"
+        self.sa_dir = self.root / self.rs / "docs" / "requirements" / "sa"
+        self.log_file = self.coord / "patrol.log"
+        self.review_rec = self.coord / ".review-started"
+        self.pump_dir = self.coord / ".pump"
+
+    def log(self, tag, msg):
+        try:
+            self.coord.mkdir(parents=True, exist_ok=True)
+            with open(self.log_file, "a", encoding="utf-8") as f:
+                f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} [{tag}] {msg}\n")
+        except OSError:
+            pass
+
+    def git(self, *args, timeout=120, input=None):
+        return run(["git", "-C", str(self.root), "-c", "core.quotePath=false", *args], timeout=timeout, input=input)
+
+    def review_file(self, n):
+        return self.handoff / f"PR-{n}-review.md"
+
+
+def run(cmd, timeout=120, input=None, cwd=None, env=None):
+    """回傳 (returncode, stdout, stderr)；找不到指令 127、逾時 124。env：在目前環境上追加的變數。"""
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout,
+                           input=input, cwd=cwd, check=False, env={**os.environ, **env} if env else None)
+    except FileNotFoundError as e:
+        return 127, "", str(e)
+    except subprocess.TimeoutExpired:
+        return 124, "", f"逾時 {timeout}s"
+    except OSError as e:
+        return 126, "", str(e)
+    return p.returncode, p.stdout, p.stderr
+
+
+def state_key(branch):
+    """狀態檔名用：pr/<slug> 的 / 換成 _（batch-<id> 不變，沿用既有檔名）。"""
+    return branch.replace("/", "_")
+
+
+def batch_merges(ctx, ref, first_parent=False):
+    """main..ref 的 merge commit：[(sha, subject)]（git 失敗 → []）。批次任務辨識（batch_tasks、pr_merge、review_start）共用。"""
+    rc, out, _ = ctx.git("log", "--merges", *(["--first-parent"] if first_parent else []), "--format=%H%x09%s", f"main..{ref}")
+    if rc:
+        return []
+    return [tuple(x.split("\t", 1)) for x in out.splitlines() if "\t" in x]
+
+
+def batch_tasks(ctx, branch):
+    """同 lib-roles.sh batch_tasks：批次內「Merge branch '<TaskID>-…'」的 Task ID（排序、去重，空白分隔）。"""
+    ids = {m.group(1) for _, s in batch_merges(ctx, branch) if (m := re.match(rf"^Merge branch '({TASK_RE})(?=-)", s))}
+    return " ".join(sorted(ids))
+
+
+def ensure_commit(ctx, sha, branch=None):
+    """本機有 sha 這個 commit → True；沒有且給了分支 → fetch origin refs/heads/<branch> 後再查。"""
+    if ctx.git("cat-file", "-e", f"{sha}^{{commit}}")[0] == 0:
+        return True
+    if branch:
+        ctx.git("fetch", "-q", "origin", f"refs/heads/{branch}", timeout=120)
+    return ctx.git("cat-file", "-e", f"{sha}^{{commit}}")[0] == 0
+
+
+def reply_section(path):
+    """最後一個「## Reply」開頭的行之後的原文（同 lib-roles.sh reply_section）。"""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    buf = []
+    for line in text.split("\n")[:-1] if text.endswith("\n") else text.split("\n"):
+        if line.startswith("## Reply"):
+            buf = []
+            continue
+        buf.append(line)
+    return "\n".join(buf) + ("\n" if buf else "")
+
+
+def review_raw(ctx, n):
+    return reply_section(ctx.review_file(n))
+
+
+def review_lines(ctx, n):
+    """比對用：Reply 區去掉 ``` / ~~~ 區塊與 > 引用行，全形「｜：」正規化為半形。"""
+    raw = review_raw(ctx, n)
+    if raw is None:
+        return []
+    out, fence = [], False
+    for line in raw.replace("｜", "|").replace("：", ":").splitlines():
+        if re.match(r"^\s*(```|~~~)", line):
+            fence = not fence
+            continue
+        if not fence and not re.match(r"^\s*>", line):
+            out.append(line)
+    return out
+
+
+def read_rec(ctx):
+    """開工紀錄 <n> <head> <pane|-> <epoch> <batch id|pr/slug> → list（讀不到 → None）。"""
+    try:
+        first = ctx.review_rec.read_text(encoding="utf-8", errors="replace").split("\n", 1)[0]
+    except OSError:
+        return None
+    f = first.split()
+    return f if len(f) >= 4 else None
+
+
+def verdict_file(ctx, n, head):
+    return ctx.pump_dir / f"review-verdict-{n}-{head[:12]}"
+
+
+def record_verdict(ctx, n, head, v):
+    """判定成立時保存（每個 PR、每個 head 各一份；開工紀錄 .review-started 只有一格，下一個 review 開工就會蓋掉前一個 PR 的依據）。
+    寫入者：pr_merge.py（判定成立時）、review_start.py（覆寫開工紀錄前保存前一個 PR 的判定）。內容「<PASS|FAIL> <head 40 位>」。"""
+    if v not in ("PASS", "FAIL") or not re.fullmatch(r"[0-9a-f]{40}", head or ""):
+        return
+    f = verdict_file(ctx, n, head)
+    try:
+        if f.read_text(encoding="utf-8").split() == [v, head]:
+            return
+    except OSError:
+        pass
+    try:
+        ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        t = f.with_name(f.name + ".tmp")
+        t.write_text(f"{v} {head}\n", encoding="utf-8")
+        t.replace(f)
+    except OSError:
+        pass
+
+
+def review_verdict(ctx, n, head):
+    """PASS｜FAIL｜""。review 單的判定（ticket_verdict，開工紀錄仍是這個 PR／head 時最新）優先；不成立（例：下一個 review
+    開工蓋掉開工紀錄）才讀保存的判定（record_verdict）。"""
+    v = ticket_verdict(ctx, n, head)
+    if v:
+        return v
+    try:
+        t = verdict_file(ctx, n, head).read_text(encoding="utf-8").split()
+        if len(t) == 2 and t[0] in ("PASS", "FAIL") and t[1] == head:
+            return t[0]
+    except OSError:
+        pass
+    return ""
+
+
+def ticket_verdict(ctx, n, head):
+    """review 單的判定：PASS｜FAIL｜""（無開工紀錄、早於開工、開工紀錄不是這個 PR／head、Head 不符、重複或矛盾 → ""）。"""
+    f = ctx.review_file(n)
+    try:
+        if f.stat().st_mtime_ns <= ctx.review_rec.stat().st_mtime_ns:
+            return ""
+    except OSError:
+        return ""
+    rec = read_rec(ctx)
+    if not rec or rec[0] != str(n) or rec[1] != head:
+        return ""
+    lines = review_lines(ctx, n)
+    hl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Head:\*\*", x)]
+    rl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Review:\*\*", x)]
+    if len(hl) != 1 or len(rl) != 1 or rl[0] != hl[0] + 1:
+        return ""
+    m = re.match(r"^\s*\*\*Head:\*\*\s*`?([0-9a-f]{40})`?\s*$", lines[hl[0]])
+    if not m or m.group(1) != head:
+        return ""
+    m = re.match(r"^\s*\*\*Review:\*\*\s*`?(PASS|FAIL)`?\s*$", lines[rl[0]])
+    return m.group(1) if m else ""
+
+
+def has_review_line(ctx, n):
+    return any(re.match(r"^\s*\*\*Review:\*\*", x) for x in review_lines(ctx, n))
+
+
+def review_running(ctx, now=None):
+    """review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）。"""
+    rec = read_rec(ctx)
+    if not rec:
+        return False
+    pane, t = rec[2], rec[3]
+    if pane == "-":
+        try:
+            return (now or time.time()) - int(t) < 300
+        except ValueError:
+            return False
+    rc, out, _ = run(["herdr", "pane", "list", "--workspace", WS], timeout=30)
+    if rc:
+        return False
+    try:
+        return any(p.get("pane_id") == pane for p in json.loads(out)["result"]["panes"])
+    except (ValueError, KeyError, TypeError):
+        return False
+
+
+_CACHE = {}
+AGENT_URL = "http://127.0.0.1:4000"
+
+
+def is_agent_session(env=None):
+    """moda／ommd-moda 工作階段（同 lib-roles.sh is_agent_session）。"""
+    env = os.environ if env is None else env
+    return AGENT_URL in (env.get("ANTHROPIC_BASE_URL", ""), env.get("OMMD_BASE_URL", ""))
+
+
+def review_merge_denied(env=None):
+    """review PASS 合併（pr-merge.sh pr/*、PRLAND_REVIEW=1）只放行推進器的背景程序：agent 工作階段或在 herdr pane 內（有 HERDR_PANE_ID）→ 原因；否則 ""。"""
+    env = os.environ if env is None else env
+    if is_agent_session(env):
+        return "偵測到 moda agent 工作階段"
+    if env.get("HERDR_PANE_ID"):
+        return f"在 herdr pane {env.get('HERDR_PANE_ID')[:40]} 內執行"
+    return ""
+
+
+def gh_login():
+    """本 repo 帳號（gh 登入帳號）；環境 PR_GH_LOGIN 優先（推進器 worker 查一次往下傳），同一程序只查一次。查不到 → ""。"""
+    if "login" not in _CACHE:
+        v = os.environ.get("PR_GH_LOGIN", "").strip()
+        if not v:
+            rc, o, _ = run(["gh", "api", "user", "-q", ".login"], timeout=60)
+            v = o.strip() if rc == 0 else ""
+        _CACHE["login"] = v
+    return _CACHE["login"]
+
+
+def gh_repo():
+    """owner/name；環境 PRLAND_REPO 優先，同一程序只查一次。查不到 → ""。"""
+    if "repo" not in _CACHE:
+        v = os.environ.get("PRLAND_REPO", "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", v):
+            rc, o, _ = run(["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"], timeout=60)
+            v = o.strip() if rc == 0 and re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", o.strip()) else ""
+        _CACHE["repo"] = v
+    return _CACHE["repo"]
+
+
+def own_pr(p, me):
+    """本 repo（非 fork）且作者＝本 repo 帳號 me 的 PR（me 為空 → False，fail-closed）。"""
+    return isinstance(p, dict) and p.get("isCrossRepository") is False and bool(me) and (p.get("author") or {}).get("login") == me
+
+
+def valid_head(ctx, head, sha):
+    return (ctx.git("cat-file", "-e", f"{head}^{{commit}}")[0] == 0
+            and ctx.git("merge-base", "--is-ancestor", head, sha)[0] == 0)
+
+
+def pick_batch(ctx, prs, sha, me=None):
+    """有效批次 PR：本 repo 帳號的非 fork PR（own_pr；fork 或他人開的同名分支 PR 不算），且 head 是本機批次 commit 的祖先；
+    OPEN 優先，其次編號最大。me 省略 → gh_login()。"""
+    me = gh_login() if me is None else me
+    ok = [p for p in prs if own_pr(p, me) and isinstance(p.get("headRefOid"), str) and valid_head(ctx, p["headRefOid"], sha)]
+    ok.sort(key=lambda p: (p.get("state") != "OPEN", -int(p.get("number", 0))))
+    return ok[0] if ok else None
+
+
+def pick_pr(prs):
+    """pr/*：本 repo（非 fork）、base main；OPEN 優先，其次編號最大。"""
+    ok = [p for p in prs if p.get("isCrossRepository") is False and p.get("baseRefName") == "main"]
+    ok.sort(key=lambda p: (p.get("state") != "OPEN", -int(p.get("number", 0))))
+    return ok[0] if ok else None
+
+
+def state_cleanup(ctx, n, branch):
+    """PR 合入或撤下後清除狀態檔（同 lib-roles.sh 舊 pr_state_cleanup）。"""
+    k = state_key(branch)
+    for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}"):
+        p.unlink(missing_ok=True)
+    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*")):
+        for p in d.glob(pat):
+            p.unlink(missing_ok=True)
+
+
+def legacy_registry(ctx, apd, n):
+    """舊 pr-approve.sh 登記檔（已停用）：存在就忽略，同一內容只記一行 log；不刪使用者的資料。"""
+    f = Path(apd) / str(n)
+    try:
+        first = f.read_text(encoding="utf-8", errors="replace").split("\n")[0][:40]
+    except OSError:
+        return
+    mark = ctx.coord / f".pr-land-legacy-approval-{n}"
+    try:
+        if mark.read_text(encoding="utf-8").strip() == first:
+            return
+    except OSError:
+        pass
+    ctx.log("pr", f"pr-land #{n} 忽略舊核准登記 {f}（head {first[:12]}）：pr-approve 已停用（2026-12-09），核准只認推進器背景的 review PASS＋auto")
+    try:
+        ctx.coord.mkdir(parents=True, exist_ok=True)
+        mark.write_text(first + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def approval(ctx, apd, n, head, requ, use_review, mb="", write=False):
+    """pr-land.sh 判定第 5 項「核准」（2026-12-09 coordinator 裁決：作者、審查者、合併者分開）。
+    唯一來源：use_review（只有 pr-merge.sh 以 PRLAND_REVIEW=1 呼叫；推進器規則 10d 的 --scan 不帶）且 review 判定
+    （review_verdict：保存的判定或 review 單）對此 head 為 PASS，且 PR diff（mb..head）依 pr_policy.py 分級為 auto。
+    敏感路徑（REQUIRES-USER 或敏感清單）→ WAIT user-merge：只等使用者在 GitHub 按 Merge（PR 變 MERGED 後 pr-land.sh 只做同步）。
+    已移除：pr-approve.sh 登記（舊登記檔一律忽略；write＝一般模式時同一內容只記一行 log，--check／--scan 不寫標記）、
+    使用者 GitHub Approve（repo 只有作者一個 collaborator，GitHub 不允許作者 Approve 自己的 PR，且不檢查 approver 身分）。"""
+    req = f" REQUIRES-USER {requ}" if requ else ""
+    if write:
+        legacy_registry(ctx, apd, n)
+    if use_review and review_merge_denied():
+        return f"WAIT PRLAND_REVIEW 只放行推進器背景程序（{review_merge_denied()}），不核准"
+    if not (use_review and review_verdict(ctx, n, head) == "PASS"):
+        return f"WAIT 未核准（review tab 尚未判定 PASS；敏感路徑等使用者在 GitHub 按 Merge）{req}"
+    if requ:
+        return f"WAIT user-merge：review 通過，但改到敏感路徑（{requ}），等使用者在 GitHub 按 Merge"
+    import pr_policy  # noqa: E402（避免 pr_policy 被所有 pr_lib 呼叫端載入）
+    try:
+        cls, hits = pr_policy.classify(str(ctx.root), mb or pr_policy.diff_base(lambda *a: ctx.git(*a)[0] == 0), head, "pr", ctx.rs)
+    except pr_policy.PolicyError as e:
+        return f"WAIT 敏感路徑分級失敗：{e}"
+    if cls != "auto":
+        return f"WAIT user-merge：review 通過，但改到敏感路徑（{pr_policy.summary(hits)}），等使用者在 GitHub 按 Merge"
+    return "OK review"
+
+
+def safe_text(s, k=400):
+    """同 lib-roles.sh safe_text：去控制字元、取前 k 個字元（Python 字串以字元計，不會切壞 UTF-8）。"""
+    return "".join(ch for ch in (s or "") if ch.isprintable())[:k]
+
+
+def last_line(text):
+    return ((text or "").strip().splitlines() or [""])[-1]
+
+
+def run_json(cmd, timeout=60, cwd=None):
+    """執行並解析 stdout 的 JSON；失敗 → None。"""
+    rc, o, _ = run(cmd, timeout=timeout, cwd=cwd)
+    if rc:
+        return None
+    try:
+        return json.loads(o)
+    except ValueError:
+        return None
+
+
+def land_fail_msg(ctx, n, head, why):
+    """pr-land.sh 的 FAIL 通知（2026-12-09 由 bash fail_msg 搬入）。"""
+    return (f"【回覆 coordinator】pr-land.sh：PR #{n}（head {head[:12]}）不合併：{safe_text(why, 400)}。"
+            f"請在 pr/ 分支修正、commit 後執行 bash {ctx.root}/scripts/pr-open.sh 重推，review tab 會重新審查新 head（PASS＋auto 由推進器以 pr-merge.sh 合併）。")
+
+
+def premerge(ctx, n, head, apd, requ, use_review, mb, mode, ap):
+    """pr-land.sh 合併前重新驗證（2026-12-09 由 bash 的 jq 重驗行搬入）：重讀 PR（OPEN、base main、head＝判定的 head）且核准結果不變。
+    → "OK" | "WAIT <原因>" | "ERROR <原因>"。"""
+    j = run_json(["gh", "pr", "view", str(n), "--json", "state,baseRefName,headRefOid"], cwd=str(ctx.root))
+    if not isinstance(j, dict):
+        return "ERROR 合併前重讀 PR 失敗"
+    st, base, h = (safe_text(str(j.get(k) or ""), 60) for k in ("state", "baseRefName", "headRefOid"))
+    apr = approval(ctx, apd, n, head, requ, use_review, mb, mode == "run")
+    if (st, base, h) == ("OPEN", "main", head) and apr == ap:
+        return "OK"
+    return f"WAIT 合併前重新驗證不符（{st} base={base} head={h[:12]}；判定 head＝{head[:12]}；核准：{safe_text(apr, 120)}），未合併"
+
+
+def handoff_filter(ctx, paths):
+    """推進器規則 11 自動 commit 的過濾：handoff/PR-<n>-review.md 只在開工紀錄是這個 PR、且單內含紀錄的 head 時保留；其他路徑原樣保留。"""
+    rec = read_rec(ctx)
+    out = []
+    for p in paths:
+        m = re.fullmatch(r"handoff/PR-([0-9]+)-review\.md", p)
+        if m:
+            try:
+                ok = bool(rec) and rec[0] == m.group(1) and len(rec[1]) == 40 and rec[1] in (ctx.root / p).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                ok = False
+            if not ok:
+                continue
+        out.append(p)
+    return out
+
+
+def main(argv):
+    if len(argv) < 3 or argv[0] != "--root":
+        print("用法：pr_lib.py --root <repo> verdict|lines|pick|cleanup|review-running …", file=sys.stderr)
+        return 2
+    ctx, cmd, a = Ctx(argv[1]), argv[2], argv[3:]
+    if cmd == "verdict" and len(a) == 2:
+        v = review_verdict(ctx, a[0], a[1])
+        if v:
+            print(v)
+        return 0
+    if cmd == "lines" and len(a) == 1:
+        for x in review_lines(ctx, a[0]):
+            print(x)
+        return 0
+    if cmd == "pick" and len(a) == 2:
+        try:
+            prs = json.loads(a[0] or "[]")
+        except ValueError:
+            return 0
+        p = pick_batch(ctx, prs if isinstance(prs, list) else [], a[1])
+        if p:
+            print(json.dumps(p, ensure_ascii=False, separators=(",", ":")))
+        return 0
+    if cmd == "cleanup" and len(a) == 2:
+        state_cleanup(ctx, a[0], a[1])
+        return 0
+    if cmd == "approval" and len(a) in (6, 7):
+        print(approval(ctx, a[0], a[1], a[2], a[3], a[4] == "1", a[5], len(a) == 7 and a[6] == "run"))
+        return 0
+    if cmd == "persist" and len(a) == 2:   # 測試與 pr_merge 共用：review 單的判定成立 → 保存並印出
+        v = review_verdict(ctx, a[0], a[1])
+        record_verdict(ctx, a[0], a[1], v)
+        print(v)
+        return 0
+    if cmd == "land-fail-msg" and len(a) == 3:
+        print(land_fail_msg(ctx, *a))
+        return 0
+    if cmd == "premerge" and len(a) == 8:
+        r = premerge(ctx, a[0], a[1], a[2], a[3], a[4] == "1", a[5], a[6], a[7])
+        print(r)
+        return 0 if r == "OK" else 1
+    if cmd == "handoff-filter":
+        for p in handoff_filter(ctx, a):
+            print(p)
+        return 0
+    if cmd == "review-running" and not a:
+        return 0 if review_running(ctx) else 1
+    print(f"pr_lib.py：未知子命令或參數數目不符：{cmd}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

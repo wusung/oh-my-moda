@@ -55,7 +55,7 @@ flowchart LR
    - 交接單 `handoff/<TaskID>-swe-N.md`（寫法見 handoff.md），`herdr agent prompt <pane> "請執行 <絕對路徑>"`。
    - swe 的 Received 回覆須附 worktree 路徑與分支名。
    - commit 訊息必含 Task ID（出版與稽核以此辨識任務）。
-   - 編輯一律用 worktree 下的絕對路徑（edit-guard 擋主 tree 的程式碼）。
+   - 編輯一律用 worktree 下的絕對路徑（主 tree 程式碼寫入由防護擋下，見 guards.md）。
    - CLI 程式碼在 `oh-my-moda/crates/oh-my-moda-cli/src/main.rs`；`oh-my-moda/main.rs` 不屬任何 crate、不會被編譯（path-typo-guard 擋寫入）。
    - backlog 正本只有 `oh-my-moda/docs/requirements/backlog.md`（根目錄 `docs/requirements/` 被擋）。
 3. **swe-N 的工作**：改程式碼（含單元測試程式碼）→ `cargo check --workspace` 通過 → commit 到自己的分支 → 寫合併單 → 交 platform。
@@ -133,18 +133,22 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
    - 把 main 的新文件 commit 合入批次分支；
    - **開 GitHub PR，review 通過才合入**（`scripts/pr-merge.sh`：先推 main、gitleaks 後推批次分支、`gh pr create`）；batch-done 回 `WAIT` 等 review，platform 本輪停在這步。
 - **PR 挑選**：同名批次分支有多個 PR 時只認 head 是本機批次 commit 祖先的 PR（OPEN 優先）。批次重建後的過期 OPEN PR 自動留言關閉；開新 PR 前，遠端批次分支若不屬於本機批次就先刪除。過期 PR 已在 GitHub 合併 → `PR FAIL`（持續性）交 triage 上報使用者裁決。
-- **review agent**（推進器規則 10b）：PR 等 review 且目前 PR head 沒有成立的判定時，以 `scripts/review-start.sh <batch id> <PR 編號> <PR head>` 開非常駐 `review` tab：
-  - 先寫開工紀錄 `docs/coordination/.review-started`（PR 編號、head、pane、時間、批次）；
-  - 審查資料（改動檔案、自動檢查、各任務完整 diff）產生到 `docs/coordination/.review/PR-<n>/` 並以該目錄為 cwd；重產交接單 `handoff/PR-<n>-review.md`。
+- **作者、審查者、合併者分開**（使用者 2026-12-09）：作者（platform 批次、coordinator 的 `pr/*`）開 PR；review tab 判定；合併只由 `scripts/pr-merge.sh`（腳本，推進器規則 10b 呼叫）執行，不由任何 agent；碰敏感路徑的 PR 只審不合，由使用者在 GitHub 按 Merge。
+- **review agent**（推進器規則 10b）：PR 等 review 且目前 PR head 沒有成立的判定時，以 `scripts/review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head>`（實作 `scripts/py/review_start.py`）開非常駐 `review` tab（批次 PR 與 `pr/*` PR 共用、單一實例，兩者都在等時批次優先，見 §3.10）：
+  - 先寫開工紀錄 `docs/coordination/.review-started`（PR 編號、head、pane、時間、批次 id 或 `pr/<slug>`）；
+  - 審查資料（改動檔案、自動檢查含敏感路徑分級、各任務完整 diff；`pr/*` 為 PR 完整 diff `PR.diff`）產生到 `docs/coordination/.review/PR-<n>/` 並以該目錄為 cwd；重產交接單 `handoff/PR-<n>-review.md`。
   - 啟動：`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`；沒有 Bash，只能 Read／Grep／Glob／Edit／Write。
   - edit-guard 只准 review 寫開工紀錄那個 PR 的 review 單；其他角色一律不得寫 review 單（edit-guard、path-typo-guard 擋 Edit/Write 與 shell 寫入）。
   - 判定格式：Reply 區 `**Head：** <PR head 40 位>`，下一行 `**Review：** PASS|FAIL`；FAIL 另列 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`。
   - 判定只在**全部**成立時採用：開工紀錄的 PR 與 head 相符、review 單比開工紀錄新、Reply 區（``` 區塊與 > 引用以外）Head 與 Review 各恰好一行且相鄰；否則視同沒有判定。
+  - **判定保存**：判定成立時 pr-merge.sh（`--status` 除外）寫 `docs/coordination/.pump/review-verdict-<n>-<head 前 12 位>`（內容 `PASS|FAIL <head>`）；review-start.sh 覆寫開工紀錄前也先保存上一個 PR 的判定。review 單的判定不成立時改讀保存檔（head 須相符），所以下一個 review 開工不會讓前一個 PR 的 PASS 失效；review-start.sh 對已有判定（含保存檔）的 head 不再開 review；PR 合併或關閉時隨狀態檔清除。推進器規則 11 只提交與開工紀錄相符的 `handoff/PR-<n>-review.md`（`pr_lib.py handoff-filter`），其他 review 單不自動 commit。
   - review tab 不需回報 AGENTS.md hash（非常駐工具角色，§8.1 例外）；不重啟（判定後關 tab，需要時重開）。
-- **通過**＝以下任一 → 推進器規則 10b 在背景執行 `batch-done.sh`（同一批次 flock 序列化），以 `gh pr merge --merge --match-head-commit` 合併、本機 main fast-forward 到合併結果，並通知 platform 看結果做清理與後續：
+- **合併分級**（`scripts/py/pr_policy.py`，敏感路徑清單的正本，本文件不重抄；批次與 `pr/*` 同一份）：PR diff（`merge-base(origin/main, head)..head`，`--no-renames`）碰到 `.github/**`、`scripts/hooks/**`、`scripts/git-hooks/**`、`scripts/py/**`（含合併閘 `pr_merge.py`／`pr_lib.py`／`review_start.py`／`pr_policy.py` 與 `bash_lint.py`）、`scripts/lib-*.sh`、`scripts/pr-*.sh`、`scripts/pump.sh`、`scripts/ci-result.sh`、`scripts/review-start.sh`、`push-remote.sh`、`merge-guard.sh`、`.claude/**`、任何層級的 `.gitattributes`／`.gitmodules`、規則文件（任何層級的 `AGENTS.md`／`CLAUDE.md`、`tasks/coordinator.md`）、檔名含 secret／token／credential／key（不分大小寫子字串，寧可誤判）、新增或改動的符號連結（mode 120000）任一項 → **user-merge**（批次與 `pr/*` 都是；`pr/*` 另加任何層級的 `README*` 與下方 §3.10 路徑分類的 REQUIRES-USER）；其餘 **auto**。git diff 失敗一律視為分級失敗（不當成空 diff）。
+  - review PASS 且 auto → 下述合併；user-merge → **不合併**：`pr-merge.sh` 回 `PR WAIT #<n> <url> <head> user-merge（敏感路徑：<前 3 個>）`，並在 PR 留一次結構化留言（同一 head 一次，狀態檔 `docs/coordination/.pr-comment-<n>-usermerge-<head>`），等使用者在 GitHub 按 Merge（**只能選 Create a merge commit**）；使用者合併後推進器照「已合併」處理。
+- **通過**＝以下任一（且分級為 auto；user-merge 只認使用者在 GitHub 合併）→ 推進器規則 10b 在背景執行 `batch-done.sh`（同一批次 flock 序列化），以 `gh pr merge --merge --match-head-commit` 合併、本機 main fast-forward 到合併結果，並通知 platform 看結果做清理與後續：
   - review agent PASS（pr-merge.sh 只留結構化留言：Head 與 PASS）；
-  - 使用者在 GitHub 按 Merge（只能選 Create a merge commit；squash／rebase 會破壞 release.sh 依 `Merge branch '<TaskID>-…'` 的任務辨識，腳本偵測到即 FAIL 交 triage）；
-  - 其他帳號 Approve。
+  - 使用者在 GitHub 按 Merge（只能選 Create a merge commit；squash／rebase 會破壞 release.sh 依 `Merge branch '<TaskID>-…'` 的任務辨識，腳本偵測到即 FAIL 交 triage）。
+  - GitHub 上的 Approve（`reviewDecision`）不是核准來源（2026-12-09 coordinator 裁決移除）。
   - 主 tree 不做真合併；主 tree 有未提交程式碼時回 WAIT，清理後重跑沿用同一個 PR。已合入後重跑 batch-done.sh 回報 PASS（已合入）。
 - **使用者退回優先**：Close PR、Request changes 或使用者加 label `review-fail` → 自動寫 `handoff/PR-<n>-review-fail-pm.md`（GitHub 意見與 review 判定以 > 引用），推 PM 逐任務裁決（需求面協同 SA）：修正（寫或追加 `<TaskID>-verify-fail.md`＋分類）、放行（下一輪重送）、撤下。PM 在 Reply 區最後寫 `**裁決完成：**` 後，推進器以 `batch-abandon.sh` 撤下批次。
 - **review agent FAIL**：
@@ -152,14 +156,14 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
   - 分類照清單：實作缺陷 → 推進器開 swe-N 在原分支修；需求待釐清 → PM 走 CLARIFY 程序（需要改 REQ 時協同 SA）。
   - 推進器隨即以 `batch-abandon.sh` 關 PR、撤下批次並寫報告；未列出的任務下一輪重新批次；不需人工裁決。
   - 清單中不在本批的 Task ID 忽略；清單有無法解析的行或沒列任務 → 改走 PM 裁決單。
-- **模式**：一般模式（batch-done.sh）推送、開 PR、合併；`--check`（推進器）不推、不開、不合併，只做冪等的自動整理（關閉過期 OPEN PR、套用 review FAIL）；`--status` 完全唯讀。
+- **模式**：一般模式（batch-done.sh）推送、開 PR、合併；`--check`（推進器）不推、不開、不合併，只做冪等的自動整理（關閉過期 OPEN PR、套用 review FAIL、user-merge 留言）；`--status` 完全唯讀。實作 `scripts/py/pr_merge.py`（`pr-merge.sh` 只留一行呼叫；檔頭為完整規格）。
 - **失敗**：`PR FAIL` 標明
   - 持續性（過期 PR 已合併、gh 未登入等 `--check` 也會看到的原因）→ 交 triage，原因排除前不要重跑；
   - 暫時性（推送、開 PR、合併、刪遠端分支）→ 可重跑；連續 3 次寫 `handoff/BATCH-<id>-pr-fail-triage.md` 交 triage。
   - 同一原因只記一次 log。
 - **觸發事件與備援間隔**：
   - 規則 10b：觸發＝批次分支 ref 變動、handoff 寫入（review 單比快取新且已有 `**Review：**` 行即重查）；GitHub 端沒有本機事件來源，備援每 3 分鐘最多查一次；結果（含 `PR FAIL`）一律走快取、狀態改變才寫 log；`PR FAIL` 推 triage、不催 platform。
-  - 規則 10c（關 review tab）：觸發＝handoff 寫入、herdr agent idle 事件；備援＝推進器 600 秒定時。以開工紀錄的 pane 辨識 review tab；判定成立、或批次已結束且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定且已開 ≥120 秒 → 推它補完。
+  - 規則 10c（關 review tab）：觸發＝handoff 寫入、herdr agent idle 事件；備援＝推進器 600 秒定時。以開工紀錄的 pane 辨識 review tab；判定成立、或審查對象已結束（批次單不再進行中；`pr/*` PR 已不是 OPEN 或 head 已變動）且 tab 已開 ≥120 秒 → 閒置時關 tab；未判定且已開 ≥120 秒 → 推它補完（判斷在 `scripts/py/pr_pump.py review-tab`）。
 - 合入 main 後 batch-done.sh 執行 `release.sh`（release.md）。最後一行 `BATCH-DONE PASS／FAIL／WAIT`。
 - agent 不得自行 `gh pr merge／create` 或以 `gh api` 改遠端（git-guard 擋）。
 - 之後移除通過任務的 worktree／分支與批次 worktree。
@@ -179,21 +183,31 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 
 ### 3.10 非批次 PR（coordinator 的 `pr/<slug>`）
 使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。
-- **範圍**：coordinator 的腳本、hooks、CI（`.github/`）、流程文件（`.claude/skills/`、`tasks/`、`AGENTS.md`、`docs/`）。**程式碼**（`lib-batch.sh is_code_path`：任何層級的 `crates/`、任何 `Cargo.toml`／`Cargo.lock`、任何 `*.rs`（含 `build.rs`）——含 `oh-my-moda/`、`oh-my-moda-skills/`、巢狀 `oh-my-moda/oh-my-moda/` 與 repo 根）一律走 swe → 合併單 → 批次，pr-open.sh／pr-approve.sh／pr-land.sh 都拒絕；edit-guard 擋主 tree 程式碼用同一定義。
-- **路徑分類**（`lib-roles.sh pr_path_class`，以 `merge-base origin/main <head>` 為準、`git diff --no-renames`：改名的舊路徑也列入，避免把程式碼或受保護檔改名移出分類）：
+- **review 與合併（使用者 2026-12-09 核准，作者、審查者、合併者分開）**：`pr/*` PR 與批次 PR 相同——review tab 判定 → 推進器以 `scripts/pr-merge.sh pr/<slug>` 合併；合併**接在既有的 pr-land.sh 上**（review 判定 PASS 視同核准登記，其餘判定——CI、先推 main、merge commit、index.lock、本機 main 同步——全部沿用 pr-land.sh，不另寫一套）；碰敏感路徑只審不合。`pr/*` 的 user-merge＝下方路徑分類的 REQUIRES-USER ∪ §3.6「合併分級」清單（兩者同在 `scripts/py/pr_policy.py`），等使用者在 GitHub 按 Merge（只能選 Create a merge commit；合併後規則 10d 列 SYNC、推 platform 執行 pr-land.sh 同步本機 main）。
+  - 推進器規則 10b-pr（`scripts/py/pr_pump.py`，背景掃描，每 `PR_POLL`＝180 秒最多一次；review 單寫回且有 `**Review：**` 行時 30 秒內重掃）：掃 GitHub 上 OPEN、head 分支符合 `PR_RE`、非 fork、base main、**作者＝`gh api user` 的登入帳號**（所有角色共用使用者的帳號；其他帳號或 fork 的同名分支不處理）的 PR，依編號由小到大 `pr-merge.sh --check`：
+    - `PR WAIT`（無附註）且目前 head 沒有成立的判定 → `review-start.sh pr/<slug> <n> <head>` 開 review tab。**單一實例**：review tab 在跑、本輪已開過一個、或批次 PR 正在等 review（批次優先）→ 不開，下一輪再排（舊的先審）；同一 head 600 秒最多試一次。
+    - `PR APPROVED`（review PASS、auto，且 `PRLAND_REVIEW=1 pr-land.sh --check <n>` 為 READY）→ 背景 `pr-merge.sh pr/<slug>`（一般模式）→ `PRLAND_REVIEW=1 pr-land.sh <n>` 合併並同步本機 main。
+    - `PR WAIT … user-merge（敏感路徑：…）`／`PR WAIT … pr-land：<pr-land 的 WAIT／FAIL>`（CI 未完成、衝突、重疊…；FAIL 由 pr-land.sh 通知 coordinator）→ 不動作（user-merge 已在 PR 留言一次）。
+    - **核准來源**（`pr_lib.py approval`，pr-land.sh 判定第 5 項；2026-12-09 coordinator 裁決停用 pr-approve 自行核准、移除 GitHub Approve）只有一種：環境 `PRLAND_REVIEW=1` 且 review 判定 PASS 且 PR diff 依 pr_policy 為 auto。`PRLAND_REVIEW=1` 只由推進器背景程序的 pr-merge.sh 帶：pr_merge.py 與 pr-land.sh 偵測到 moda agent 工作階段（`ANTHROPIC_BASE_URL`／`OMMD_BASE_URL`＝127.0.0.1:4000）或 herdr pane（`HERDR_PANE_ID`）一律不核准；git-guard 也擋 agent 執行 `pr-merge.sh pr/*` 與設定 `PRLAND_REVIEW`（guards.md）。推進器在 herdr pane 內啟動（例：coordinator-watch.sh）也沒關係：`pr_pump.py` spawn 的背景 worker（與它啟動的 review-start.sh）會去掉 `HERDR_PANE_ID`／`HERDR_TAB_ID`／`HERDR_ENV` 並標記 `OMMD_PUMP_WORKER=1`（保留 `HERDR_SOCKET_PATH`，仍可呼叫 herdr），這是唯一能以 review PASS 合併的路徑。規則 10d 的 `--scan` 不帶旗標，所以 10d 只處理同步。直接以 `PRLAND_REVIEW=1` 執行 pr-land.sh 也繞不過敏感路徑。敏感路徑只等使用者在 GitHub 按 Merge → PR 為 MERGED，pr-land.sh 只做本機同步。舊登記檔 `/home/ubuntu/.local/state/oh-my-moda/pr-approved/<n>` 一律忽略：只在一般模式（非 `--check`／`--scan`）同一內容記一行 log（`pr-land #<n> 忽略舊核准登記 …`），不刪。
+    - review FAIL → `pr-merge.sh` 加 label `review-fail`＋結構化留言（同一 head 一次）＋寫 `handoff/PR-<n>-review-fail-coordinator.md`（新 head 再被退回就追加一段）→ 推進器以【回覆 coordinator】推 coordinator（同一 head 一次）。coordinator 在原分支修正後以 pr-open.sh 重推，新 head 自動重審；本腳本加的 label 在新 head 通過時移除。使用者 Close／Request changes／自己加 label → 同樣寫 coordinator 單。
+    - `PR FAIL`（作者不符、gh 未登入…）→ 推 triage（同一原因 1 小時一次）。
+  - `pr-merge.sh` 對 `pr/*` 只做 `--check`／`--status`／合併：分支由作者自己推、PR 由作者以 pr-open.sh 開，沒有 PR → `PR NONE`（一般模式也不推不開）；批次專屬步驟（過期 PR、verify-fail、撤下批次）不適用。
+  - 2026-12-08 的舊路徑（coordinator 以 pr-approve.sh 自己核准、規則 10d 推 platform 合併）與「作者、審查者、合併者分開」衝突，2026-12-09 coordinator 裁決停用：`pr-approve.sh` 只印「已停用，改由 review tab」並 exit 1。
+- **範圍**：coordinator 的腳本、hooks、CI（`.github/`）、流程文件（`.claude/skills/`、`tasks/`、`AGENTS.md`、`docs/`）。**程式碼**（`lib-batch.sh is_code_path`：任何層級的 `crates/`、任何 `Cargo.toml`／`Cargo.lock`、任何 `*.rs`（含 `build.rs`）——含 `oh-my-moda/`、`oh-my-moda-skills/`、巢狀 `oh-my-moda/oh-my-moda/` 與 repo 根）一律走 swe → 合併單 → 批次，pr-open.sh／pr-land.sh 都拒絕（pr_policy 另把程式碼列為 `pr/*` 的 user-merge，作為縱深防護；正常流程在 pr-open.sh 就被擋下）；主 tree 程式碼寫入由防護擋下（見 guards.md），用同一定義。
+- **路徑分類**（`lib-roles.sh pr_path_class`，實作 `scripts/py/pr_policy.py path_class`，2026-12-09 收斂、語意不變；以 `merge-base origin/main <head>` 為準、`git diff --no-renames`：改名的舊路徑也列入，避免把程式碼或受保護檔改名移出分類）：
   - **白名單**（不需使用者核准）：其餘 `scripts/**`、`.claude/skills/**`、`tasks/**`、`docs/**`、`AGENTS.md`。
-  - **REQUIRES-USER**（仍可走 `pr/`，但須使用者核准：核准登記第二行含 `user-approved`）：防護與流程控制本身——`scripts/hooks/**`、`scripts/git-hooks/**`、`.github/**`、`scripts/lib-roles.sh`、`scripts/lib-hook.sh`、`scripts/lib-batch.sh`、`scripts/push-remote.sh`、`scripts/pr-*.sh`、`scripts/pump.sh`、`.claude/settings*.json`；建置與出版——`scripts/cargo-limit.sh`、`scripts/release.sh`、`scripts/deploy-ommd.sh`、`scripts/ci-rust-toolchain.sh`、`oh-my-moda/**`（含 rust-toolchain.toml、deny.toml、.cargo/）；以及白名單外的一切。理由：這些檔決定誰能核准、合併、推送，coordinator 自己改自己核准等於沒有審查（2026-12-09 審查 S3）。
+  - **REQUIRES-USER**（仍可走 `pr/`，但 review PASS 不自動合併，須使用者在 GitHub 按 Merge；`AGENTS.md`、`scripts/py/**`、`.claude/**` 等雖在路徑白名單內，仍在 pr_policy 敏感清單，同樣 user-merge）：防護與流程控制本身——`scripts/hooks/**`、`scripts/git-hooks/**`、`.github/**`、`scripts/lib-roles.sh`、`scripts/lib-hook.sh`、`scripts/lib-batch.sh`、`scripts/push-remote.sh`、`scripts/pr-*.sh`、`scripts/pump.sh`、`.claude/settings*.json`；建置與出版——`scripts/cargo-limit.sh`、`scripts/release.sh`、`scripts/deploy-ommd.sh`、`scripts/ci-rust-toolchain.sh`、`oh-my-moda/**`（含 rust-toolchain.toml、deny.toml、.cargo/）；以及白名單外的一切。理由：這些檔決定誰能核准、合併、推送，coordinator 自己改自己核准等於沒有審查（2026-12-09 審查 S3）。
 - **不在此限**（照舊直接 commit 到本機 main）：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／`release-plan.sh`、出版與部署紀錄）。
 - **流程**：
   1. coordinator 在拋棄式 worktree 開分支：`git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main`（slug：`^[a-z0-9][a-z0-9._-]{0,60}$`），改檔、測試、commit（行為與 reference 檔同一 commit）。
   2. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`：說明檔以 realpath 解析須在 `/tmp/claude-<uid>/` 或 `oh-my-moda-wt/` 底下、≤64KB，標題＋說明先過 `gitleaks stdin`（沒有 gitleaks → FAIL）→ 推本機 main（`lib-roles.sh push_main`：push-remote.sh exit 0＝OK／SKIP 才繼續）→ 路徑檢查 → `push-remote.sh --branch pr/<slug> --quiet` → 沒有 OPEN PR 就 `gh pr create --base main`，有就更新。改了再 commit、重跑同一指令即更新 PR。最後一行 `PR OPEN #<n> <url> <head>`。
-  3. **核准**：coordinator 審查 diff 後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-approve.sh <n> "<審查摘要>" [--user-approved]`，把 GitHub 上目前的 head 寫進 `/home/ubuntu/.local/state/oh-my-moda/pr-approved/<n>`（`lib-roles.sh PR_APPROVED_DIR` 寫死絕對路徑，不從 `$HOME` 推：以 `HOME=<自備目錄>` 執行 pr-land.sh 不能偽造登記）。只由 coordinator 執行：腳本拒絕 agent 工作階段與「在 herdr pane 內且不是 coordinator pane（`COORD_PANE`）」；git-guard 另擋 moda agent 以任何形式執行 pr-approve.sh／pr-open.sh、以 `HOME=`／`GH_CONFIG_DIR=`／`XDG_CONFIG_HOME=` 改寫環境執行 pr-land.sh／push-remote.sh。PR 再被推新 commit → 登記失效（`PR WAIT #n 未核准`），須重新核准。`--user-approved` 只在 REQUIRES-USER 且使用者已明確核准時加。
-  4. 推進器規則 10d（`pr-land.sh --scan`，背景）判定 READY（已核准、CI 通過）→ 推 platform 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n>`。
-- **pr-land.sh 判定**：head 分支 `^pr/`、base main、非 fork、OPEN、mergeable；不動程式碼；CI＝`ci-result.sh --pr <n> --timeout 0 --baseline <merge-base origin/main> --require scripts-e2e,lint` 為 PASS／NOREGRESS（main 的 build-test 有既知失敗，只擋新失敗）、判定的 run commit＝PR head，且該 run 的 **scripts-e2e、lint job 都存在且 conclusion＝success**（skipped／cancelled／不存在不算；ci.yml 對 `pr/` PR 一律跑 scripts-e2e）；核准登記相符；主 tree 沒有和 PR 改動重疊的未提交檔。
+  3. **審查與核准**：推進器規則 10b-pr 開 review tab 審查（見上）；PASS＋auto → `pr-merge.sh` 經 `PRLAND_REVIEW=1 pr-land.sh` 合併。coordinator 不核准（`pr-approve.sh` 已停用）。git-guard 仍擋 moda agent 執行 pr-open.sh、以 `HOME=`／`GH_CONFIG_DIR=`／`XDG_CONFIG_HOME=` 改寫環境執行 pr-land.sh／push-remote.sh。
+  4. user-merge：使用者在 GitHub 按 Merge（只能選 Create a merge commit）→ 推進器規則 10d（`pr-land.sh --scan`，背景，不帶 `PRLAND_REVIEW`）列 `PR SYNC #<n>` → 推 platform 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n>` 同步本機 main。
+- **pr-land.sh 判定**：head 分支 `^pr/`、base main、非 fork、OPEN、mergeable；不動程式碼；CI＝`ci-result.sh --pr <n> --timeout 0 --baseline <merge-base origin/main> --require scripts-e2e,lint` 為 PASS／NOREGRESS（main 的 build-test 有既知失敗，只擋新失敗）、判定的 run commit＝PR head，且該 run 的 **scripts-e2e、lint job 都存在且 conclusion＝success**（skipped／cancelled／不存在不算；ci.yml 對 `pr/` PR 一律跑 scripts-e2e）；核准（`PRLAND_REVIEW=1`＋review PASS＋auto，見上）；主 tree 沒有和 PR 改動重疊的未提交檔。
   - **只看重疊**的理由：主 tree 長期有其他角色未提交的改動（index 已 add、未追蹤檔），一律要求乾淨會永遠等不到；而 `git merge --ff-only` 只在改動檔與這些檔重疊時才會失敗，所以只擋重疊。
   - 同一 (PR, head) 的 CI 失敗結果快取，不重跑 ci-result；gh 呼叫一律 timeout 60。
 - **順序**（2026-12-09 審查 C5）：**判定全部通過才寫入**——上述判定（CI、核准、路徑分類、重疊）加上 `git merge-tree --write-tree main <head>` 無衝突（有衝突 → FAIL）、主 tree 在 main，任一不過就結束，不推本機 main、不寫 GitHub。fetch origin main 合併前只做一次（`--scan` 在外層 fetch 一次、子程序沿用，repo 名以 `PRLAND_REPO`／`CI_REPO` 傳入）。
-- **合併**：origin/main 不是本機 main 的祖先（有人在 GitHub 上直接合併過，e2e S27）→ 先以下述同步方式把 GitHub main 併入本機 main（有衝突 → WAIT）→ 推本機 main（`push_main`：exit 0＝OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main → merge-tree 以最新本機 main 再驗一次 → 合併前再讀一次 PR（OPEN、base main、head＝登記的 head）→ **寫同步標記前一刻**檢查 `.git/index.lock`（存在 → WAIT，不先在 GitHub 合併，e2e S06；此後到 `gh pr merge` 之間沒有網路呼叫）→ 寫同步標記 → `gh pr merge --merge --match-head-commit <head>`（只用 merge commit）。推進器規則 11 在 pr-land.sh 持有 `.pr-land.lock` 時不自動 commit，避免推送後到 ff 之間本機 main 分岔；push-remote.sh 一般模式在鎖被其他程序持有、或 origin/main 不是本機 main 祖先時回 `PUSH SKIP …（等 pr-land 同步）` exit 0、不通知 triage（pr-land.sh 自己呼叫時繼承持鎖的 fd，不受限）。
+- **合併**：origin/main 不是本機 main 的祖先（有人在 GitHub 上直接合併過，e2e S27）→ 先以下述同步方式把 GitHub main 併入本機 main（有衝突 → WAIT）→ 推本機 main（`push_main`：exit 0＝OK／SKIP 才繼續，否則 WAIT）→ 本機 main＝origin/main＝GitHub main → merge-tree 以最新本機 main 再驗一次 → 合併前再讀一次 PR（OPEN、base main、head＝判定的 head、核准結果不變）→ **寫同步標記前一刻**檢查 `.git/index.lock`（存在 → WAIT，不先在 GitHub 合併，e2e S06；此後到 `gh pr merge` 之間沒有網路呼叫）→ 寫同步標記 → `gh pr merge --merge --match-head-commit <head>`（只用 merge commit）。推進器規則 11 在 pr-land.sh 持有 `.pr-land.lock` 時不自動 commit，避免推送後到 ff 之間本機 main 分岔；push-remote.sh 一般模式在鎖被其他程序持有、或 origin/main 不是本機 main 祖先時回 `PUSH SKIP …（等 pr-land 同步）` exit 0、不通知 triage（pr-land.sh 自己呼叫時繼承持鎖的 fd，不受限）。
 - **合併後**：呼叫 `gh pr merge` **之前**就寫 `docs/coordination/.pr-land-sync/<n>`（merge commit、失敗次數、原因、head；沒合併成功且 PR 仍 OPEN 才移除），避免合併成功後被中斷就沒人同步；`--scan` 另以兜底列出「GitHub 已 MERGED、merge commit 不在本機 main」的 `pr/` PR（沒有標記也列 SYNC）。確認 MERGED 後→ 驗證 merge commit（≥2 親代、含 head）→ 刪遠端 `pr/` 分支 → 本機 main 同步：本機 main 是 merge commit 的祖先 → `git merge --ff-only`；分岔（本機有 GitHub 沒有的 commit——推進器規則 11 每 5 分鐘自動 commit 交接單，是常態，e2e S11b／S27）→ `git merge-tree --write-tree` 無衝突就建同步 commit（第一親代＝本機 main、第二親代＝merge commit）再 ff，不 reset、不遺失 commit；真正衝突才 SYNC-FAIL。之後任何失敗 → `PR SYNC-FAIL #n <原因>`（照實：index.lock、主 tree 未提交檔擋住、主 tree 不在 main、本機 main 與 merge commit 衝突、squash 合併…），通知 coordinator「已合入 GitHub，本機同步失敗」；推進器每 30 分鐘推 platform 重跑，連續 3 次以【上報使用者】推 coordinator。本機 main 與 merge commit 衝突不自動解，交 coordinator 裁決。
 - **結果**：`PR MERGED #<n> <merge commit>`；PENDING／未核准／head 變動／mergeable 未知／重疊 → `PR WAIT`；gh 暫時失敗、CI ERROR → `PR ERROR`（--scan 連續 3 輪才通知）；CI 失敗、job 未成功、衝突、fork、批次或非 `pr/` 分支、base≠main、動程式碼 → `PR FAIL`，以【回覆 coordinator】通知（同一 head 一次）；已合併重跑 → `PR MERGED …（已合入）`，只做同步。合併成功清除該 PR 的通知與快取紀錄。PR 已 CLOSED（未合併）而留有同步標記 → 刪除標記並通知 coordinator 一次（一般模式與 `--scan` 皆同；`--scan` 印 `PR CLOSED #n …`）。所有通知訊息去控制字元並以 UTF-8 字元安全截斷（`lib-roles.sh safe_text`）。
 - platform 不得自行 `gh pr merge`；批次 PR（`batch-*`）仍只走 §3.6。
