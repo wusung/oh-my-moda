@@ -6,3 +6,4 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> /home/ubuntu/.cargo/bin/ommd`。
 
 ## Reply
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31

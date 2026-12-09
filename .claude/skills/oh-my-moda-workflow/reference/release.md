@@ -72,7 +72,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 觸發事件：release／任務分支 refs、handoff 寫入；備援：推進器 600 秒定時。
 
 ## 出版頻率（cadence）
-- 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（預設 18 點）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）。
+- 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（腳本預設 18；目前設 0＝整合 OK 就出，使用者 2026-12-09）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）。
 - 間隔內的批次合成一版；例外（不等間隔）：有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`（各線細節見「候選版」第 1 點）。
 
 ## 候選版（release.sh）
