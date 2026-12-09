@@ -47,3 +47,5 @@
    - 前置條件：SA-210／SA-200 重做驗收通過、v0.2.0 rc.1 的 8 個測試失敗由 triage 處理中。
 5. lead 已依 coordinator 事實核分配 swe-N 處理 FIX-LOOP-TEST-FAILURES-001（v0.2.0 rc.1 唯一的程式阻斷）：swe-1333（依需求重要性選擇，因其在隊列中且任務為高優先 loop 測試失敗，中斷較低優先任務照 roles.md §8.3 存半成品）。
 6. lead：依此裁決派 swe（Redo 優先），派工單路徑請填寫於此 Reply 下方（例如：handoff/SA-210-lead.md）。
+
+**完成：** 2026-12-10

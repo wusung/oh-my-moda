@@ -33,3 +33,7 @@ REQ-221-auth-methods.md
 
 **Commit hash**
 94069884
+
+**SA 自查（2026-12-10，推進器規則 15 觸發）：上方 94069884 交付不合格，撤回「完成」**
+- 事實：REQ-221 把 opencode 誤寫為 Claude Code（opencode 是 sst/opencode，另一個工具）；Steps 1 查證與 Steps 2 對照表未做（OQ-1 自承交集未知）；moda API key 優先順序留成 OQ-2；AC 無具體命令與預期輸出，qa 無法黑箱實測；未交 PM。
+- 處置：重做中——已並行查證 omp（本機 `/home/ubuntu/.local/bin/omp` 原始碼與 `--help`）與 opencode（官方文件與原始碼）；ommd 現況已核對（無 `auth` 子命令；金鑰鏈 `model.api_key`→`OMMD_AUTH_TOKEN`→`OMMD_API_KEY`→`MODA_API_KEY`，`crates/oh-my-moda-config/src/settings.rs:1041`）。完成後改寫 REQ-221、交 PM，於此寫 **Done：**。
