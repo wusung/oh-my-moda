@@ -586,3 +586,10 @@
 - Tasks: SA-206
 - ommd oh-my-moda-cli 0.3.0-rc.1
 - sha256: dd2cabf5983d32ad
+
+## 2026-12-09 22:12:00 v0.4.0-rc.1
+- Commit: d7467374
+- Tasks: RELEASE-v0.4.0-rc.1
+- ommd oh-my-moda-cli 0.4.0-rc.1
+- sha256: 389161373f0b10ed
+- 來源: CI run 48319842524
