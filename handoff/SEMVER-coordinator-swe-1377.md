@@ -12,3 +12,10 @@
 4. 用 Write 重寫 /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-coordinator-merge-platform.md（Task ID、分支 SEMVER-coordinator、worktree /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator、本次修正與原因、cargo check 最後 5 行、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator log --oneline main..HEAD`、驗收條件）。
 5. 寫完合併單本輪結束：不跑 cargo test、不合併、不移除 worktree、不 prompt platform；推進器收單後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+## Reply
+
+**調查結果：**
+- SEMVER-coordinator 分支與 worktree 是由我（Claude Code）在此 session 中依據 coordinator 的 STALE-list
+ 指令創建的，非 swe 分派，也非使用者授權的 swe 分派。
+- 根據 coordinator 最新指示（新 PR-per-task 流程尚未上線），此類一次性格式化應該等待 PR-per-task 流程或使用者審核後再合併，暫時保持分支不合併。
