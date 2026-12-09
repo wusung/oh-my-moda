@@ -493,7 +493,7 @@ impl AgenticLoop {
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
         if render_tool_events {
-            print_tool_call_header(&tool_call.name, &tool_call.args);
+            crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
@@ -542,7 +542,6 @@ impl AgenticLoop {
             }
         }
 
->>>>>>> main
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
@@ -568,7 +567,7 @@ impl AgenticLoop {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
                 guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
                 if render_tool_events {
-                    print_tool_result_summary(&deny_msg, true);
+                    crate::tool_render::render_tool_result(&deny_msg, true);
                 }
                 tool_results.push(deny_msg.clone());
                 return Ok(deny_msg);
@@ -593,7 +592,7 @@ impl AgenticLoop {
             // Add tool result as a tool message
             let result_string = result.to_string();
             if render_tool_events {
-                print_tool_result_summary(&result_string, is_error);
+                crate::tool_render::render_tool_result(&result_string, is_error);
             }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
@@ -603,7 +602,7 @@ impl AgenticLoop {
             let error_msg = format!("Tool {} not found", tool_call.name);
             guard.record(&tool_call.name, &tool_call.args, "tool not found");
             if render_tool_events {
-                print_tool_result_summary(&error_msg, true);
+                crate::tool_render::render_tool_result(&error_msg, true);
             }
             tool_results.push(error_msg.clone());
             Ok(error_msg)
