@@ -49,8 +49,10 @@ ommd_status() {
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
     ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ ^(\[[^]]*\]\ )?\>\ ?$ ]] && echo idle || echo working ;;
-    "❯"*|*"$ ") echo none ;;
-    *) echo working ;;
+    "❯"*) echo none ;;
+    *) # shell 提示（last 已去尾端空白）：只認明確樣式——「$」、bash 預設「user@host:路徑$」（現場 PS1，2026-12-08 確認）、「…~/路徑$」、root「…#」；
+       # fish 在本機 prompt 為空，認不出（判 working）。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
+       if [[ $last == '$' || $last =~ ^[^\ ]+@[^\ ]+:.*[\$#]$ || $last =~ ^[^\ ]*[~/][^\ ]*\$$ ]]; then echo none; else echo working; fi ;;
   esac
 }
 status_of() { if is_ommd_pane "$1"; then ommd_status "$1"; else command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent_status // "none"'; fi; }

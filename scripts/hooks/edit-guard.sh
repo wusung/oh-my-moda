@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # PreToolUse(Edit|Write|MultiEdit) hook。只在 moda 工作階段生效。
 # 1 禁止改主 working tree 的程式碼（oh-my-moda/crates、Cargo.*）：swe 必須在自己的 worktree 改。
 #   起因：2026-12-05 swe-1047、swe-1048 的 cwd 在主 tree，用相對路徑 crates/... 同時改主 tree 的 session.rs，
@@ -8,18 +8,32 @@
 # 1b changelog 只准 PM 在 changelog-* worktree 改（2026-12-06），改完 ff 合入 main。
 # 1c review 單 handoff/PR-<n>-review.md 只由 review tab（OMMD_AGENT_ROLE=review）寫、且限開工紀錄的 PR；review tab 不能寫其他檔案。
 set -u
+. "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "edit-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }   # 固定 PATH／jq（2026-12-08 審查 H4）
+hook_failclosed edit "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
 [ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
+# jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
+jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "edit-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 tool=$(jq -r '.tool_name // empty' <<<"$in")
-case "$tool" in Edit|Write|MultiEdit) ;; *) exit 0 ;; esac
+case "$tool" in Edit|Write|MultiEdit|NotebookEdit|Read) ;; *) exit 0 ;; esac   # Read／NotebookEdit 只做下面的受保護路徑檢查（settings.json 的 matcher 需含這兩個工具才會生效）
 ROOT=/home/ubuntu/Workspace/oh-my-moda
-p=$(jq -r '.tool_input.file_path // empty' <<<"$in"); cwd=$(jq -r '.cwd // empty' <<<"$in")
+p=$(jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' <<<"$in"); cwd=$(jq -r '.cwd // empty' <<<"$in")
 [[ "$p" = /* ]] || p=$cwd/$p
 deny() {
   echo "$(date '+%F %T') ${HERDR_PANE_ID:-?} DENY edit | $tool $p | ${2:-}" >> $ROOT/docs/coordination/unexecuted-cmd.log
   jq -n --arg r "$1" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
   exit 0
 }
+
+# 0 受保護路徑（2026-12-08 安全審查；lib-hook.sh hook_pathclass）：憑證讀寫都擋；主 tree 的防護與建置設定、PR 核准登記寫入擋
+cls=$(hook_pathclass "$(hook_norm "$p" "${cwd:-/}")")
+case $cls in
+  cred) deny "已攔截：不得讀取或寫入憑證檔（~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key；AGENTS.md 產品原則「憑證」）。" "cred" ;;
+  guard) [ "$tool" = Read ] || deny "已攔截：主 tree 的 scripts/hooks、scripts/git-hooks、.github、oh-my-moda/rust-toolchain.toml、oh-my-moda/.cargo 是防護與建置設定，moda agent 不得直接寫入；請在自己的 worktree 改、走合併單（skill reference/guards.md）。" "guard" ;;
+  approved) [ "$tool" = Read ] || deny "已攔截：~/.local/state/oh-my-moda/pr-approved/ 是 PR 核准登記，只由核准流程寫入，agent 不得寫入（skill reference/guards.md）。" "approved" ;;
+esac
+[ "$tool" = Read ] && exit 0
+[ "$tool" = NotebookEdit ] && exit 0
 
 # 1 主 working tree 的程式碼
 case "$p" in
