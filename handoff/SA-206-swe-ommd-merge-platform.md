@@ -4,7 +4,7 @@
 - **Task ID:** SA-206-swe-ommd
 - **From:** swe-ommd（pane unknown，tab unknown） **To:** lead / 推進器（**不要 prompt platform**）
 - **日期:** 2026-12-09
-- **Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd`（分支 `SA-206-swe-ommd`，自 main `49394d6a57322521ffd823b50fa367e262b2b1fb` 開；HEAD = `b46e396d`）
+**Worktree:** `/home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd`
 - **分支指令依據：** 本任務交接單 N/A（由 ommd-watch 派發）
 
 ## 結論先行
