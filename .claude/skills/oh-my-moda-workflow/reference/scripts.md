@@ -2,6 +2,16 @@
 
 判讀一律看**最後一行**。
 
+## 撰寫新腳本：預設 Python（使用者 2026-12-09）
+
+起因：bash 的跳脫與引號問題反覆造成缺陷（changelog 字面 `\n`、sed／perl 多層轉義、herdr／gh 參數引號、子程序繼承鎖 fd 卡住名額）。
+
+- **新腳本**一律 Python 3，**只用標準庫**，以 `python3 -I` 執行（shebang `#!/usr/bin/env -S python3 -I`）；不建 venv、不裝第三方套件（使用者全域「Python 先建 uv venv」規則的本 repo 例外，使用者 2026-12-09 選 A）。
+- 外部指令一律 `subprocess.run([...], check=..., timeout=...)` 傳陣列，**不得** `shell=True`；JSON 用 `json`、正規式用 `re`；子程序預設 `close_fds=True`，不得把鎖 fd 傳給子程序。
+- 輸出契約不變：最後一行 `<前綴> OK|FAIL|SKIP …`，結束碼語意同既有腳本；測試用 `unittest`（`python3 -I -m unittest`），放 `scripts/tests/`，接進 CI。
+- **既有 bash** 不全面重寫：要大改（約 50 行以上，或新增 JSON／字串處理）時順便改寫成 Python，保留輸出契約與既有測試（測試改呼叫新腳本後仍須全過）。
+- **維持 bash** 的情況：30 行內的純指令串接；`scripts/hooks/*`（每次工具呼叫都執行，啟動時間敏感）；被大量 bash 腳本 `source` 的 lib。
+
 ## 唯讀查詢（任何角色可跑）
 | 腳本 | 用途 | 最後一行 |
 |---|---|---|
