@@ -6,6 +6,8 @@
 #       非編譯子命令不取名額也不設；巢狀（CARGO_LIMIT_HELD）沿用環境；名額：同時最多 N 個（以 flock 狀態判定）；
 #       結束碼與 stdin 透傳；cargo 的孤兒子孫不持有名額鎖；TERM 轉送；Ctrl-C（INT 送整個 process group）停得掉 cargo；
 #       包裝程序被 SIGKILL 時 cargo 2 秒內結束（setpriv --pdeathsig）。
+#       出版類別（2026-12-09）：fork 的 sleep 不佔名額、release 類別先用 release.lock（一般呼叫不用）、release.lock 被佔退回一般名額、巢狀仍放行、
+#       owner pid 已結束但鎖仍被持有 → 排隊訊息印 fuser 結果。
 # 用法：bash scripts/tests/cargo-limit-test.sh   最後一行：CARGO-LIMIT-TEST PASS <n> | CARGO-LIMIT-TEST FAIL <失敗數>/<總數>
 set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
@@ -148,6 +150,50 @@ if command -v setpriv >/dev/null; then
   eq "KILL 包裝後名額 0 可取" "$(flock -n "$T/slots/0.lock" true && echo free)" free
   wait "$wp" 2>/dev/null
 else ng "KILL 案例" "沒有 setpriv（util-linux）"; fi
+
+# 17 假 cargo fork 的 sleep 不佔名額：N=1，第一個 cargo 留下孤兒後結束，第二個立刻拿到名額 0（不排隊）
+rm -rf "$T/slots"
+FAKE_ORPHAN=30 FAKE_ORPHAN_PID=$T/orphan2.pid run test >/dev/null; op=$(cat "$T/orphan2.pid"); BGP+=("$op")
+o=$(env CARGO_LIMIT=1 CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 5 bash "$CL" build 2>"$T/e17")
+eq "孤兒在時下一個 cargo 拿到名額 0" "$(sed -n 's/.*HELD=\([^|]*\).*/\1/p' <<<"$o")" 0
+eq "孤兒在時下一個 cargo 不排隊" "$(grep -c 排隊 "$T/e17")" 0
+eq "owner 檔記持鎖程序 pid 與類別" "$(grep -cE '^[0-9-]+ [0-9:]+ pid=[0-9]+ cwd=.* cargo build class=general$' "$T/slots/0.owner")" 1
+kill "$op" 2>/dev/null
+
+# 18 出版類別：一般名額 0、1 都被佔 → CARGO_LIMIT_CLASS=release 立刻拿 release.lock；一般呼叫不用 release.lock
+rm -rf "$T/slots"
+for k in 1 2; do
+  env CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" FAKE_SLEEP=6 bash "$CL" build >"$T/g$k" 2>&1 & BGP+=($!)
+  for _ in $(seq 50); do [ -s "$T/g$k" ] && break; sleep 0.1; done
+done
+o=$(env CARGO_LIMIT_CLASS=release CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 5 bash "$CL" build 2>"$T/e18")
+eq "release 類別拿專用名額" "$(sed -n 's/.*HELD=\([^|]*\).*/\1/p' <<<"$o")" release
+eq "release 類別不排隊" "$(grep -c 排隊 "$T/e18")" 0
+eq "release owner 記 class=release" "$(grep -c 'class=release$' "$T/slots/release.owner")" 1
+env CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 2 bash "$CL" build >"$T/o18g" 2>"$T/e18g"; r=$?
+eq "一般呼叫在 0、1 被佔時排隊（不用空著的 release.lock）" "$r|$(cat "$T/o18g")|$(grep -c 排隊等待名額 "$T/e18g")" "124||1"
+eq "一般呼叫的排隊訊息不列 release 名額" "$(grep -c '\[release\]' "$T/e18g")" 0
+# release.lock 被佔 → release 類別退回一般名額
+( exec 9>>"$T/slots/release.lock"; flock 9; exec sleep 30 ) & BGP+=($!)
+for _ in $(seq 50); do flock -n "$T/slots/release.lock" true 2>/dev/null || break; sleep 0.1; done
+wait "${BGP[@]: -3:1}" "${BGP[@]: -2:1}" 2>/dev/null   # 等一般的兩個結束（名額 0、1 釋放）
+o=$(env CARGO_LIMIT_CLASS=release CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 5 bash "$CL" build 2>/dev/null)
+eq "release.lock 被佔時 release 類別退回一般名額 0" "$(sed -n 's/.*HELD=\([^|]*\).*/\1/p' <<<"$o")" 0
+# 19 巢狀仍放行（含 release 類別）
+eq "巢狀 CARGO_LIMIT_HELD=release 直接放行" "$(CARGO_LIMIT_CLASS=release CARGO_LIMIT_HELD=release run build | cut -d'|' -f4)" "HELD=release"
+
+# 20 owner pid 已結束但鎖仍被持有（例：子孫繼承了鎖 fd）→ 排隊訊息明示 fuser 結果
+rm -rf "$T/slots"; mkdir -p "$T/slots"
+( exec 9>>"$T/slots/0.lock"; flock 9; exec -a "$FAKE_TAG-holder" sleep 30 ) & hp=$!; BGP+=("$hp")
+for _ in $(seq 50); do flock -n "$T/slots/0.lock" true 2>/dev/null || break; sleep 0.1; done
+true & dp=$!; wait "$dp"   # 已結束的 pid
+echo "2026-12-09 00:00:00 pid=$dp cwd=/x cargo test class=general" > "$T/slots/0.owner"
+env CARGO_LIMIT=1 CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 4 bash "$CL" build >/dev/null 2>"$T/e20"
+eq "排隊訊息：owner 已結束但鎖仍被持有＋持有者 pid" "$(grep -c "owner 已結束但鎖仍被持有：$hp(" "$T/e20")" 1
+echo "2026-12-09 00:00:00 pid=$hp cwd=/x cargo test class=general" > "$T/slots/0.owner"
+env CARGO_LIMIT=1 CARGO_LIMIT_REAL="$FAKE" CARGO_LIMIT_DIR="$T/slots" timeout 2 bash "$CL" build >/dev/null 2>"$T/e20b"
+eq "owner 仍在 → 列 owner 紀錄、不說已結束" "$(grep -c 'owner 已結束' "$T/e20b")|$(grep -c "pid=$hp cwd=/x" "$T/e20b")" "0|1"
+kill "$hp" 2>/dev/null
 
 total=$((pass + fail))
 if [ $fail = 0 ]; then echo "CARGO-LIMIT-TEST PASS $total"; exit 0; fi

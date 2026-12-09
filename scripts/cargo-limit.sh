@@ -6,6 +6,8 @@
 #   訊號：Ctrl-C（INT／QUIT）送到整個 process group，cargo 自己收得到，不轉送（轉送會收兩次）；TERM／HUP 轉送給 cargo；
 #   本程序被 SIGKILL 時 cargo 經 setpriv --pdeathsig KILL 一起結束（名額不會在 cargo 仍執行時被別人拿走；rustc 等孫程序跑完當次編譯即結束）。
 # 只限會編譯的子命令；其他（metadata、fmt、--version…）直接放行。巢狀呼叫（測試或 build script 內再跑 cargo）以 CARGO_LIMIT_HELD 放行，避免死結。
+# 出版類別（2026-12-09）：CARGO_LIMIT_CLASS=release（release.sh 本機 build／test、deploy-ommd.sh 本機建置）先試專用名額 release.lock，再排一般名額；
+#   一般呼叫不用 release.lock（一般上限仍是 CARGO_LIMIT）。owner 檔記持鎖程序 pid；排隊訊息遇 owner pid 已不存在而鎖仍被持有時印「owner 已結束但鎖仍被持有：<fuser 結果>」。
 # 觸發事件：無（同步鎖，不是監看）；等待時每 3 秒重試一次名額（flock 無法同時等多個檔）。
 # sccache（使用者 2026-12-08「sccache 也做」）：拿到名額後，RUSTC_WRAPPER 未設、OMMD_NO_SCCACHE 未設且 ${SCCACHE_BIN:-~/.local/bin/sccache} 可執行時：
 #   export RUSTC_WRAPPER＝該檔、SCCACHE_DIR（預設 ~/.cache/sccache）、SCCACHE_CACHE_SIZE（預設 30G）、SCCACHE_SERVER_UDS（預設 $XDG_RUNTIME_DIR/sccache.sock，
@@ -36,12 +38,30 @@ esac
 N=${CARGO_LIMIT:-2}
 D=${CARGO_LIMIT_DIR:-$HOME/.local/state/oh-my-moda/cargo-slots}
 mkdir -p "$D"
+# 名額順序：release 類別先試專用名額 release.lock，再排一般名額 0..N-1；一般呼叫只用一般名額（不得用 release.lock）
+SLOTS=(); [ "${CARGO_LIMIT_CLASS:-}" = release ] && SLOTS+=(release)
+for ((i = 0; i < N; i++)); do SLOTS+=("$i"); done
+# holders <鎖檔>：目前持有該鎖檔的行程（pid 與指令名）；有 fuser 就用 fuser，否則掃 /proc/*/fd
+holders() {
+  local f=$1 p o=""
+  if command -v fuser >/dev/null 2>&1; then o=$(fuser "$f" 2>/dev/null | tr -s ' ' '\n' | grep -E '^[0-9]+$')
+  else o=$(find /proc/[0-9]*/fd -maxdepth 1 -lname "$(readlink -f "$f")" 2>/dev/null | cut -d/ -f3 | sort -u); fi
+  for p in $o; do printf '%s(%s) ' "$p" "$(cat "/proc/$p/comm" 2>/dev/null || echo ?)"; done; }
+# busy_note：排隊訊息的佔用者說明。owner 檔記的持鎖程序已不存在、鎖卻仍被持有（例：舊版把鎖 fd 傳給孫程序）→ 明示 fuser 結果
+busy_note() {
+  local s pid line out=""
+  for s in "${SLOTS[@]}"; do
+    line=$(head -1 "$D/$s.owner" 2>/dev/null); pid=$(sed -n 's/.* pid=\([0-9]*\) .*/\1/p' <<<"$line")
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then out+="[$s] owner 已結束但鎖仍被持有：$(holders "$D/$s.lock")；"
+    else out+="[$s] ${line:-（無 owner 紀錄）}；"; fi
+  done; printf '%s' "$out"; }
 said=0; start=$(date +%s)
 while :; do
-  for ((i = 0; i < N; i++)); do
+  for i in "${SLOTS[@]}"; do
     exec 9>>"$D/$i.lock"
     if flock -n 9; then
-      printf '%s pid=%s cwd=%s cargo %s\n' "$(date '+%F %T')" "$$" "$PWD" "$sub" > "$D/$i.owner"
+      # 持鎖程序＝本程序（pid=$$）：cargo 以子程序執行且不帶 fd 9（等同 flock -o），cargo 結束、本程序退出即釋放
+      printf '%s pid=%s cwd=%s cargo %s class=%s\n' "$(date '+%F %T')" "$$" "$PWD" "$sub" "${CARGO_LIMIT_CLASS:-general}" > "$D/$i.owner"
       [ $said = 1 ] && echo "cargo-limit：取得 build 名額 $i（等了 $(( $(date +%s) - start )) 秒）" >&2
       export CARGO_LIMIT_HELD=$i
       # 出版／批次 worktree（release.sh、hotfix、batch-*）內的建置一律不用共用快取（OMMD_NO_SCCACHE 之外的第二道，不靠呼叫端記得設）
@@ -69,7 +89,7 @@ while :; do
     exec 9>&-
   done
   if [ $said = 0 ]; then
-    echo "cargo-limit：同時 Rust 編譯已達上限 $N，排隊等待名額（佔用者：$(cat "$D"/*.owner 2>/dev/null | tr '\n' ';')）" >&2
+    echo "cargo-limit：同時 Rust 編譯已達上限 $N${CARGO_LIMIT_CLASS:+（類別 $CARGO_LIMIT_CLASS）}，排隊等待名額（佔用者：$(busy_note)）" >&2
     said=1
   fi
   sleep 3
