@@ -32,34 +32,34 @@
 **決策：**
 1. platform 角色：僅保留「呼叫合併腳本與收尾」負責調用 gh pr merge 並處理結果通知，不執行任何 git merge、build 或 test。平台工作流簡化為：監控 PR 狀態 → 調用合併腳本 → 處理結果（成功/失敗通知）。
 
-2. 規則遷移：batch-merge.sh 中的合併邏輯移至新腳本 scripts/pr-merge-per-task.py；merge-guard.sh 規則轉為 PR 前檢查的 GitHub Actions workflow（.github/workflows/pr-check.yml），其中：
+2. 規則遷移：batch-merge.sh 中的合併邏輯移至腳本 scripts/py/pr_merge.py 和 pr_policy.py，在其中加上 task 類別；merge-guard.sh 規則轉為 PR 前檢查的 GitHub Actions workflow（.github/workflows/pr-check.yml），其中：
    - crates/ 外的 .rs 檔案修改觸發失敗
-   - 大量刪除（超過 500 行）需要額外說明
+   - 大量刪除（超過 150 行）需要額外說明，格式為 `**大量刪除：** <理由>`
    - 所有檢查失敗時自動加 label "merge-fail" 並留言詳細原因
 
-3. 出版線對應：維護 release-next 分支作為準出版線，每個合入 main 的 PR 自動觸發候選版本號遞增（patch 級別）。切點由 release-plan.sh 決定，當累積達到次版功能時創建 release/vX.Y.0 分支。
+3. 出版線對應：保持現行的 release.sh 流程不變，多版號線、MINOR 開放線、凍結、rc 120 分鐘間隔均維持。出版切點仍由 release.sh 依 main 分支決定，PR 合入 main 與批次合入 main 在出版流程中視為同一件事。
 
 4. 過渡方式：完成當前進行中的批次（BATCH-20261209-2044）後：
    - 對於已合併的任務：直接記錄為完成
-   - 對於衝突任務（如 SA-200-swe-1121）：創建臨時 PR 解決衝突後合入
-   - 未開始任務：直接按新流程創建 PR
+   - 對於衝突任務（如 SA-200-swe-1121）：退回該 swe 在其自身 worktree 中解決衝突後重新推送 PR
+   - 未開始任務：直接按新流程創建 PR（從其應有的 swe 分支）
    - 建立 docs/coordination/.pump/hold-batch 旗標暫停新批次創建
 
-5. 時程：待 pr/pr-auto-merge 合入 main 後（預計 2026-12-10），於次日開始實作 PR-PER-TASK 流程，共享其審查基礎設施。
+5. 時程：pr/pr-auto-merge 合入 main 後即開始實作 PR-PER-TASK 流程，共享其審查基礎設施（pr_policy.py、pr_merge.py）。
 
 **積存合併單轉換流程（依 coordinator 補充 PR-PER-TASK）:**
 1. 為每個存在的 handoff/<TaskID>-merge-platform.md 創建對應的 PR
 2. PR 標題：[TaskID] <Task Description>
 3. PR 描述：包含原始合併單內容及基於該提交的變更摘要
 4. 基礎分支：main
-5. 頭部分支：swe 分支（若不存在則從 main 創建臨時分支並應用變更）
+5. 頭部分支：對應的 swe 分支（必須存在，否則請 lead 重新派工創建該分支）
 6. 觸發標準 PR 流程（CI + review → 合併）
 
 **新流程上線驗收條件（依 coordinator 補充 PR-PER-TASK）:**
 1. PR-PER-TASK 流程運行 24 小時內成功處理至少 3 個任務
 2. 所有處理的任務 CI 必須綠色且 review 必須通過
 3. 沒有因平台錯誤導致的 PR 失敗（所有失敗必須是實際代碼或政策問題）
-4. 主分支 main 在 48 小時內未因合併問題回滾
+4. 上線後觀察：主分支 main 在合併後應無需因衝突回滾（衝突應在 PR 階段由 swe 解決）
 5. 平台腳本（如 ommd-watch-monitor.sh）正確反映新流程狀態
 
-**排序資訊：** 高優先，預計 2026-12-11 開始實作，依賴 pr/pr-auto-merge 完成。
+**排序資訊：** 高優先，pr/pr-auto-merge 合入 main 後即可開始實作。
