@@ -49,5 +49,5 @@ error: 3 targets failed:
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。
 
 ## Reply
-
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 **不需修：** The three failing tests (boot2_tool_loop, from_pr, sa154_interactive_rendering) now pass on main branch (commit 504c034). The failures reported earlier have been resolved, likely by recent changes. No further action required.

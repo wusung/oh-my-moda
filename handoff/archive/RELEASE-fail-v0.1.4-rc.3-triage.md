@@ -49,8 +49,7 @@ warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **Notes:** 不要載入任何 skill；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-
-**AGENTS.md:** hash=b88446e, 行數=448
+**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 **Decision:** 經事實核對，coordinator 已依使用者指示處理：模擬 revert 確認 SA-011、SA-049、SA-203 移出排除即無衝突，計畫已更新為 b88446e（排除 SA-016 SA-039 SA-061 SA-062 SA-212），出版已重新啟動。因此不需再派工。
 **派給誰:** 無需派工
 **交接單路徑:** N/A
