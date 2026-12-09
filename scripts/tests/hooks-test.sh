@@ -203,7 +203,7 @@ cmx() { local want=$1 name=$2 root=$3 ops=$4 has=$5; shift 5
         | env "${BASE[@]}" "$@" python3 -I - "$R/scripts/py" "$root" 2>&1 | tail -1); RC=0; ERR=""
   if [[ $OUT == "CODEMOD $want"* && $OUT == *"$has"* ]]; then pass "codemod $want：$name"; else fail "codemod $name（期望 $want 含「$has」）"; fi; }
 cmx FAIL "主 tree 程式碼（main-tree）" "$R" 'Replace("oh-my-moda/crates/a/src/main.rs", "fn main() {}", "fn main() { }")' "主 tree 的程式碼"
-cmx OK "worktree 的程式碼" "$WT" 'Replace("oh-my-moda/crates/a/src/main.rs", "fn main() {}", "fn main() { }")' "CODEMOD OK 1"
+cmx OK "worktree 的程式碼（非 .rs，不依賴 rustfmt）" "$WT" 'Create("oh-my-moda/crates/a/README.md", "a\n")' "CODEMOD OK 1"
 cmx FAIL "非 PM 改 changelog（changelog-not-pm；herdr label lead）" "$R-wt/changelog-abc" 'Create("docs/changelog.md", "x\n")' "changelog 只准 PM" HERDR_TAB_ID=wD:t1
 cmx FAIL "PM 不在 changelog-* worktree 改 changelog（changelog-path）" "$R" 'Create("docs/changelog.md", "x\n")' "changelog 只准 PM" OMMD_AGENT_ROLE=pm
 cmx OK "PM 在 changelog-* worktree 改 changelog（herdr label pm）" "$R-wt/changelog-abc" 'Create("docs/changelog.md", "x\n")' "CODEMOD OK 1" HERDR_TAB_ID=wD:t2

@@ -23,7 +23,7 @@
   1. precheck：每個 Replace 的 old 在「套用到該步時的內容」中出現次數必須恰為 count；Create 的目標不得已存在（overwrite=True 除外）。
      非 UTF-8（二進位）檔 → FAIL。任一不符 → 不寫任何檔案，最後一行 CODEMOD FAIL <原因>，exit 1。
   2. 寫入（保留換行 CRLF 與檔案權限；先寫暫存檔再 os.replace）後 postcheck：依副檔名驗語法——.py ast.parse、.json json.loads、
-     .toml tomllib、.sh bash -n、.rs rustfmt 解析（有 rustfmt 時）；.md／.txt 擋新增的 $(cat …)、字面 \\n、內容被清空（allow_text_traps=True 豁免）。
+     .toml tomllib、.sh bash -n、.rs rustfmt 解析（找不到 rustfmt → FAIL）；.md／.txt 擋新增的 $(cat …)、字面 \\n、內容被清空（allow_text_traps=True 豁免）。
      任一失敗或 OSError → 還原所有檔案、刪除新建的目錄，CODEMOD FAIL <原因>，exit 1。
   3. 成功：每檔一行 `CHANGED <檔> +<增> -<減>`，最後一行 CODEMOD OK <檔數>。
 判讀只看最後一行；OK 即完成，不需再讀檔確認。
@@ -164,10 +164,18 @@ def policy_error(full, env=None):
     return None
 
 
+def find_rustfmt():
+    """依序找 PATH、$HOME/.cargo/bin、/home/ubuntu/.cargo/bin 的 rustfmt；找不到回 None。"""
+    for c in (shutil.which("rustfmt"), os.path.join(os.environ.get("HOME", ""), ".cargo/bin/rustfmt"), HOME + "/.cargo/bin/rustfmt"):
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
 def _rust_check(path):
-    rf = shutil.which("rustfmt") or os.path.expanduser("~/.cargo/bin/rustfmt")
-    if not os.path.exists(rf):
-        return None
+    rf = find_rustfmt()
+    if not rf:   # fail-closed：沒有 rustfmt 就不能宣稱 .rs 語法正確（2026-12-09 e2e K6）
+        return "找不到 rustfmt，無法檢查 .rs 語法"
     r = subprocess.run([rf, "--edition", "2021", "--check", path], capture_output=True, text=True, timeout=60)
     err = "\n".join(l for l in r.stderr.splitlines() if l.startswith("error"))
     return err or None
