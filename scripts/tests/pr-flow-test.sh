@@ -14,8 +14,8 @@ set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 REAL=/home/ubuntu/Workspace/oh-my-moda; REALHOME=$HOME
 safe_snap() { { git -C "$REAL" for-each-ref --format='%(refname) %(objectname)' refs/heads/pr/ 2>/dev/null
-  ls -la "$REALHOME/.local/state/oh-my-moda/pr-approved" /home/ubuntu/.local/state/oh-my-moda/pr-approved 2>/dev/null
-  ls -la "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
+  ls -lA "$REALHOME/.local/state/oh-my-moda/pr-approved" /home/ubuntu/.local/state/oh-my-moda/pr-approved 2>/dev/null
+  ls -lA "$REAL/docs/coordination/.pr-land-sync" "$REAL/docs/coordination/.pr-land-cache" 2>/dev/null
   ls "$REAL/docs/coordination" 2>/dev/null | grep -E '^\.pr-land-(notified|err)'; } | md5sum; }
 SAFE0=$(safe_snap)
 T=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ommd-pr-flow-test.XXXXXX") || exit 2
