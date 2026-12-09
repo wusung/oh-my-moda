@@ -6,7 +6,7 @@
 #   release-plan.sh --abandon <X.Y.Z>              放棄一條待正式線（含已凍結但 rc.1 尚未成功的線；不再出 rc、不擋後面的正式版；
 #                                                  任務歸下一條更新的待正式線，沒有才回開放線）；--abandon -<X.Y.Z> 取消放棄
 #   release-plan.sh --skip <sha…>                  main 上不 cherry-pick 到任何主線／hotfix 的合併（取代整個「**略過：**」欄；不給 sha＝清除）。
-#                                                  sha 須為 main 上的合併 commit（7～40 位）；不是批次合併（任務／回歸／出版修正）時只警告；跨版延續直到移除
+#                                                  sha 須為 main 上的合併 commit（7～40 位）；不是任務合併（task／fix PR 或批次合併：任務／回歸／出版修正）時只警告；跨版延續直到移除
 #   release-plan.sh --include <TaskID[@X.Y.Z]|sha@X.Y.Z…>
 #                                                  破例歸線（取代整個「**納入：**」欄；不給＝清除）：TaskID 不寫 @ 歸最舊的待正式線；
 #                                                  sha＝main 上的合併（例：DEVELOP-REGRESS-*、INTEGRATE-* 等非 <TaskID>- 分支的修正），須寫 @版號

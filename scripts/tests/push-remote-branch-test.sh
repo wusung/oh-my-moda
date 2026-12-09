@@ -12,10 +12,10 @@ REALHOME=$HOME
 trap 'export HOME=$REALHOME; rm -rf "$T"' EXIT
 export HOME=$T/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=$T/home/.gitconfig
 mkdir -p "$HOME"; printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch = main\n' > "$GIT_CONFIG_GLOBAL"
-R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts" "$FB" "$L"
+R=$T/repo; O=$T/origin.git; FB=$T/bin; L=$T/log; mkdir -p "$R/scripts/py" "$FB" "$L"
 REAL=/home/ubuntu/Workspace/oh-my-moda
-for s in push-remote.sh lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
-grep -q "$REAL" "$R/scripts/push-remote.sh" "$R/scripts/lib-roles.sh" "$R/scripts/lib-batch.sh" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
+for s in push-remote.sh lib-roles.sh lib-batch.sh py/pr_lib.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+grep -q "$REAL" "$R/scripts/push-remote.sh" "$R/scripts/lib-roles.sh" "$R/scripts/lib-batch.sh" "$R/scripts/py/pr_lib.py" && { echo "ABORT 複製的腳本仍指向真 repo"; exit 2; }
 git init -q --bare "$O"
 g() { git -C "$R" "$@"; }
 g init -q; mkdir -p "$R/docs/coordination" "$R/handoff" "$R/oh-my-moda/crates"; echo x > "$R/a.txt"; g add -A; g commit -qm base; g remote add origin "$O"
@@ -79,7 +79,11 @@ rm -f "$L/gh-delete-fail"
 echo "== 6 pr/<slug>（非批次 PR，pr-open.sh 以 OMMD_PR_PUSH=1 呼叫）"
 P=pr/fix-a.1_b; g branch -q "$P" main; g checkout -q "$P"; echo 6 > "$R/e.txt"; g add e.txt; g commit -qm pr1; g checkout -q main
 : > "$L/gh.log"; : > "$L/herdr.log"
-pr --branch "$P" --quiet; ok "沒有 OMMD_PR_PUSH → 拒絕" last "^PUSH FAIL PR 分支 $P 只能由 pr-open.sh 推"
+pr --branch "$P" --quiet; ok "沒有 OMMD_PR_PUSH → 拒絕" last "^PUSH FAIL PR 分支 $P 只能由 pr-open.sh／task_pr.py 推"
+# task／fix 分支（task_pr.py；分類 scripts/py/pr_lib.py push-kind）同 pr/*：沒有 OMMD_PR_PUSH 拒絕；backport 不是 PR 分支 → 格式不合拒絕
+for tb in SA-1-swe-2 RELEASE-v0.2.0-x SA-1-backport-v0.2.0; do g branch -q "$tb" main; pr --branch "$tb" --quiet; ok "沒有 OMMD_PR_PUSH → 拒絕 $tb" last '^PUSH FAIL (PR 分支|--branch 只接受)'; done
+OMMD_PR_PUSH=1 pr --branch SA-1-backport-v0.2.0 --quiet; ok "OMMD_PR_PUSH=1 也拒絕 backport" last '^PUSH FAIL --branch 只接受'
+OMMD_PR_PUSH=1 pr --branch RELEASE-v0.2.0-x --quiet; ok "OMMD_PR_PUSH=1 → fix 分支 PUSH OK" last '^PUSH OK 分支 RELEASE-v0.2.0-x$'
 ok "拒絕時遠端沒有 $P" bash -c "! git --git-dir='$O' rev-parse -q --verify 'refs/heads/$P'"
 export OMMD_PR_PUSH=1
 pr --branch "$P" --quiet; ok "OMMD_PR_PUSH=1 → PUSH OK" last "^PUSH OK 分支 $P$"
@@ -126,7 +130,7 @@ echo "== 9 不合格的出版分支名 → 拒絕、不推不刪"
 : > "$L/gh.log"
 for bad in release/foo release/v1.2 release/v01.2.3 release/v1.02.3 hotfix/v1.2.03 release/v1.2.3.4 release/v1.2.3-rc.1 hotfix/1.2.3 hotfix/v1.2 release/v1.2.3/x xrelease/v1.2.3 feature/v1.2.3 v1.2.3; do
   g branch -q "$bad" main 2>/dev/null
-  rpr --branch "$bad" --quiet; ok "拒絕 $bad" last '^PUSH FAIL --branch 只接受 batch-<YYYYMMDD-HHMM>、pr/<slug>、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：'
+  rpr --branch "$bad" --quiet; ok "拒絕 $bad" last '^PUSH FAIL --branch 只接受 batch-<YYYYMMDD-HHMM>、pr/<slug>、<TaskID>-…、出版線修正分支、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：'
   ok "遠端沒有 $bad" bash -c "! git --git-dir='$O' rev-parse -q --verify 'refs/heads/$bad' >/dev/null"
 done
 ok "拒絕時沒有呼叫 gh" bash -c "! grep -q . '$L/gh.log'"
