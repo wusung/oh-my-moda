@@ -49,7 +49,7 @@
 
 ## lead（wD:pT，單一實例、常駐）
 - 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
-- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；規則見 `reference/scripts.md`「產生 assets」。
+- 產生 assets 與機械性程式碼（fixtures、資料、HTML／圖片、表格、報告、重複結構、旗標／列舉定義、表格驅動測試、多檔機械式修改）先寫 `scripts/py/gen_*.py` 產生器或改寫腳本再產出，不由 LLM 直接寫出；一般邏輯程式碼用 Edit 局部修改。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
 - 統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。常駐，不適用「完工即關 tab」（只適用 swe-N）。
 - 做：架構、技術標準、非功能需求、風險評估、tool／框架決策、設計與程式碼品質；技術決策（重測、驗收、修法、續做或捨棄）、backlog **Pending** 派工（最多到 swe 上限 −1，留一個給 Redo）、從 main 建 worktree、MERGE-UNKNOWN 裁決、QA 抽審（`handoff/QA-SAMPLE-procedure-lead.md`，稽核檔是 lead 唯一可自寫的交付物）、部署後把任務在 backlog 標 `Deployed`（§4.2 C.1；用 Edit）。所有交付物以 `herdr agent prompt` 派給對應角色。
 - 不做：寫程式或交付物（越權）、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
@@ -62,7 +62,7 @@
 - 決定寫在交接單 `## Reply`，附理由。
 
 ## pm（wD:pW）
-- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets」。
+- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
 - 做：backlog 登錄與排序（狀態 Deployed 由 lead 標，其餘由 PM）（Source 欄：user／sa／defect／internal／change）、寫 proposal、定範圍與驗收條件、驗收判定（`ACCEPT-procedure-pm.md`）、需求釐清（`CLARIFY-procedure-pm.md`）、定版號與排除（`RELEASE-PLAN-procedure-pm.md`，**一律 `scripts/release-plan.sh`**；問題任務「排除或修到好」由 lead／triage 裁決，PM 收到 `*-exclude-pm.md` 照做不重新裁決）、changelog 與【版本更新】（`RELEASE-NOTES-procedure-pm.md`，`changelog-<hash>` worktree → `merge --ff-only`）。
 - PR 裁決：批次 PR 被使用者退回（或 review 清單無法採用）時執行 `handoff/PR-<n>-review-fail-pm.md`：逐任務修正（寫或追加 verify-fail＋分類）／放行／撤下，需求面協同 SA；Reply 區最後寫 `**裁決完成：**`，推進器隨即撤下批次。
 - 不做：設計技術方案、寫 code、執行或重測、撰寫業務需求／系統規格（SA）。
@@ -85,7 +85,7 @@
 - 改寫歷史等破壞性操作一律【上報使用者】。
 
 ## platform（wD:pZ，單一實例）
-- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets」。
+- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
 - 批次（Git Worktree §4、lifecycle.md §3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 輸入：lead（基礎設施／維運需求）、swe（建置產物）、QA（環境與流程合規需求）。輸出：CI/CD 設定、環境腳本、部署手冊、監控告警、runbook、版本 tag。DoD：環境穩定且有版本、pipeline 綠、部署成功、監控就位、runbook 已寫。
@@ -101,7 +101,7 @@
 
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
 - 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
-- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；規則見 `reference/scripts.md`「產生 assets」。
+- 產生 assets 與機械性程式碼（fixtures、資料、HTML／圖片、表格、報告、重複結構、旗標／列舉定義、表格驅動測試、多檔機械式修改）先寫 `scripts/py/gen_*.py` 產生器或改寫腳本再產出，不由 LLM 直接寫出；一般邏輯程式碼用 Edit 局部修改。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
 - 開 tab：lead 從 main 建 worktree（Git Worktree §2），`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，取回應 JSON 的 pane ID 後 `herdr pane run <pane_id> moda`。
 - peer review 由 review tab 審批次 PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
@@ -115,7 +115,7 @@
 - 輸入：lead（設計規格、tool／框架決策）、PM（細化需求）、缺陷回報。輸出：程式碼、單元／整合測試程式碼、必要文件。DoD：經 platform 批次 build／test／review 合入 main（見 lifecycle）。
 
 ## qa（臨時 tab `qa`，單一）
-- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets」。
+- 產生 assets（fixtures、資料、HTML／圖片、表格、報告）先寫 `scripts/py/gen_*.py` 產生器再產出，不由 LLM 直接寫出整份檔案；文字類（changelog 說明、usage 教學段落）用 Edit 局部改，不整份覆寫。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
 - 驗收：`ACCEPT-procedure-qa.md`——用**已部署的 ommd** 在 `boot-sandbox.sh` 沙盒逐條實測，寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`）與可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`。不判定、不改 backlog。由推進器規則 6 以 `qa-start.sh ACCEPT-procedure-qa.md` 自動開。
 - 自舉：lead 收到 release（部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab，交接單 `handoff/BOOT-PROBE-qa.md`，在沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器規則 9 自動關 tab；同一部署 hash 不重測；失敗由 lead 判斷（技術異常）。
 - 使用方式：`qa-start.sh USAGE-PROBE-qa.md` 實測 `docs/usage.md` 教學與依 SA REQ 驗收，報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead。
