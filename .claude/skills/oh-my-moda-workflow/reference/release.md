@@ -72,7 +72,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 觸發事件：release／任務分支 refs、handoff 寫入；備援：推進器 600 秒定時。
 
 ## 出版頻率（cadence）
-- 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（預設 18 點）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）。
+- 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（腳本預設 18；目前設 0＝整合 OK 就出，使用者 2026-12-09）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）。
 - 間隔內的批次合成一版；例外（不等間隔）：有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`（各線細節見「候選版」第 1 點）。
 
 ## 候選版（release.sh）
@@ -119,10 +119,10 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - **agent 一律不得 push、不得刪改 tag**（git-guard；pre-push hook 要求 `OMMD_PUSH_OK`，git-guard 擋 agent 設定）。
 - 推進器規則 1c 每輪 `push-preflight.sh` 檢查未推送範圍（憑證、>50MB）→ 問題寫 `PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，上報使用者。
 
-## GitHub Release 頁面規則
-- GitHub Release 頁面已啟用對外發布
-- 只有 `scripts/release.sh` 可建立 GitHub Release（透過 `gh release create`）
-- rc 版本使用 `--prerelease` 標記，正式版使用 `--latest` 標記
-- release notes 取自該版的 changelog 段落
-- 不得手動在 GitHub 上建立或編輯 release
-- agent 一律不得建立或修改 GitHub Release（git-guard 擋）
+## GitHub Release 頁面規則（使用者 2026-12-09：打 tag＝出版）
+- **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號，不同於本機部署沿用 rc 執行檔）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
+- rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
+- 內文＝main 上 `docs/changelog.md` 的 `## <tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
+- 補建或重建：`gh workflow run release.yml -f tag=<tag>`（既有 Release 會覆蓋附件並更新內文）。
+- agent 不得 `gh release create／edit／delete`（git-guard 擋）；Release 只由上述 workflow 建立與更新。
+- 過去（2026-12-09 前）本節寫「由 release.sh 以 gh release create 建立」，但 release.sh 從未實作，v0.1.x～v0.3.0 都沒有 Release 頁；v0.2.0、v0.3.0 已由 workflow 補建。

@@ -41,6 +41,22 @@ if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$
 prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 'regress-[0-9a-f]+\.md$' | grep -v "regress-$H.md" \
        | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
+# 基準執行檔（2026-12-09 REGRESS-63125722 誤判：新納管的腳本在基準報告「未列」就被當成新失敗）：
+#   上一個正式版 $lf 的執行檔＝<BIN>.prev（BIN 為相對名稱時在 ~/.cargo/bin）且其 --version 的版號 tag 與 $lf 指向同一 commit（REGRESS_BASEBIN 可覆寫，測試用）。
+#   基準報告未列的任務 FAIL 時，用基準執行檔在新沙盒重跑；基準也 FAIL → 既有缺口，不算新失敗。找不到基準執行檔 → 照舊算新失敗。
+BASEBIN=${REGRESS_BASEBIN:-}
+case $BIN in /*) pbin=$BIN.prev ;; *) pbin=$HOME/.cargo/bin/$BIN.prev ;; esac
+if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
+  bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | awk 'NR==1{print $2}')
+  [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
+    && BASEBIN=$pbin
+fi
+base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
+  [ -n "$BASEBIN" ] || return 1
+  local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
+  [ -d "$bsb" ] || return 1
+  out=$(cd "$bsb" && timeout "${REGRESS_TIMEOUT:-300}" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  grep -q '^FAIL' <<<"$out"; }
 rows=""; detail=""; nfail=0; newfail=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
 #   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
@@ -64,7 +80,9 @@ for s in "${S[@]}"; do
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
     # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）
     if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
-    else grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "; fi
+    elif grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
+    elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
+    else newfail+="$id "; fi
   fi
 done
 { echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
