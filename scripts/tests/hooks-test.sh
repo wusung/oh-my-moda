@@ -368,7 +368,12 @@ expect deny "交接單絕對路徑但不存在" $HP "$(bj "herdr agent prompt wD
 expect deny "送 coordinator 一般進度" $HP "$(bj 'herdr agent prompt wD:p12 "SA-040 完成"')" $ME
 expect allow "送 coordinator【回覆 coordinator】" $HP "$(bj 'herdr agent prompt wD:p12 "【回覆 coordinator】已查"')" $ME
 expect allow "送 coordinator【上報使用者】" $HP "$(bj 'herdr agent prompt wD:p12 "【上報使用者】需要權限"')" $ME
-expect allow "送 coordinator【版本更新】" $HP "$(bj 'herdr agent prompt wD:p12 "【版本更新】v1.2.0"')" $ME
+expect deny "直接 herdr prompt 送 coordinator【版本更新】（須經 announce.py）" $HP "$(bj 'herdr agent prompt wD:p12 "【版本更新】ommd v1.2.0：新增 `--list-models` 旗標"')" $ME
+why "【版本更新】指示改用 announce.py" "組字串送（changelog 的反引號"
+why "【版本更新】附 announce.py 絕對路徑" "python3 -I $R/scripts/py/announce.py <tag>（先加 --dry-run"
+expect deny "【版本更新】tag 加引號、前接其他指令" $HP "$(bj "cd /tmp && herdr agent prompt 'wD:p12' '【版本更新】v1.2.0'")" $ME
+expect allow "經 announce.py 送【版本更新】（herdr 在子程序，hook 不觸發）" $HP "$(bj "python3 -I $R/scripts/py/announce.py v1.2.0")" $ME
+expect allow "announce.py --dry-run" $HP "$(bj "python3 -I $R/scripts/py/announce.py v1.2.0 --dry-run --to wD:p12")" $ME
 expect allow "未設 HERDR_PANE_ID 時不做 self 判斷" $HP "$(bj 'herdr agent prompt wD:p50 "hi"')"
 expect deny "開 swe tab 非數字命名" $HP "$(bj "herdr tab create --workspace wD --label swe-foo --cwd $WT")" $ME
 expect allow "開 swe-ommd tab（命名例外）" $HP "$(bj 'herdr tab create --workspace wD --label swe-ommd')" $ME

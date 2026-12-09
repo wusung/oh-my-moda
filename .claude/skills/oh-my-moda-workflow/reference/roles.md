@@ -43,7 +43,7 @@
 - 做：資源分配（開關 tab、實例上限）、卡住的 agent（§7）、流程腳本與 hooks 維護、轉達【上報使用者】、Done 稽核、AGENTS.md 變更廣播（§8.2）、偵測 lead 越權（§8.4）。
 - 不做：讀或改程式碼、技術決策、測試或維運、代收或轉寫使用者需求。
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
-- 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他）。進度與完工只通知 lead。
+- 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他；`【版本更新】`只能經 `scripts/py/announce.py`）。進度與完工只通知 lead。
 - **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` → `pr-approve.sh` → platform `pr-land.sh`；範圍、路徑分類、REQUIRES-USER、判定與合併順序見 lifecycle.md §3.10）。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
 - 規則全文：`tasks/coordinator.md`。
 
