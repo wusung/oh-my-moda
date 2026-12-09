@@ -177,6 +177,37 @@ class AnnounceTest(unittest.TestCase):
     def test_deploy_mismatch_fails(self):
         self.assertFail(self.run_announce("v9.0.0"), "找不到 v9.0.0 的部署紀錄")
 
+    def install_line(self, r):
+        self.assertEqual(r.returncode, 0, r.stdout)
+        return next(ln for ln in r.stdout.splitlines() if ln.startswith("下載／安裝："))
+
+    def test_final_tag_rc_deployed_points_to_release_asset(self):
+        line = self.install_line(self.run_announce("v9.1.0", "--dry-run"))
+        self.assertIn("https://github.com/wusung/oh-my-moda/releases/download/v9.1.0/"
+                      "ommd-v9.1.0-x86_64-unknown-linux-gnu.tar.gz", line)
+        self.assertIn("--version 為 oh-my-moda-cli 9.1.0）", line)
+        self.assertIn("目前仍是 oh-my-moda-cli 9.1.0-rc.1", line)
+        self.assertIn("install_release.py", line)
+        self.assertNotIn("本機已更新", line)
+
+    def test_final_tag_installed_says_release_binary(self):
+        state = os.path.join(self.home, ".local", "state", "oh-my-moda")
+        self.dump(os.path.join(state, "deployed.json"), deployed("abcdef12", "9.1.0", "SA-900 SA-901 D-902"))
+        line = self.install_line(self.run_announce("v9.1.0", "--dry-run"))
+        self.assertIn("本機主執行檔已換成正式版 /home/x/.cargo/bin/ommd（oh-my-moda-cli 9.1.0；來源 GitHub Release v9.1.0 的 "
+                      "ommd-v9.1.0-x86_64-unknown-linux-gnu.tar.gz", line)
+        self.assertIn("deploy-ommd.sh --rollback", line)
+        self.assertNotIn("rc.", line)
+
+    def test_line_slot_install_text_unchanged(self):
+        self.dump(os.path.join(self.home, ".local", "state", "oh-my-moda", "deployed.json"), deployed("abcdef12", "9.0.9-rc.1", "x"))
+        os.makedirs(os.path.join(self.home, ".local", "state", "oh-my-moda", "lines", "v9.1.0"), exist_ok=True)
+        self.dump(os.path.join(self.home, ".local", "state", "oh-my-moda", "lines", "v9.1.0", "deployed.json"),
+                  deployed("abcdef12", "9.1.0-rc.1", "x"))
+        line = self.install_line(self.run_announce("v9.1.0", "--dry-run"))
+        self.assertTrue(line.startswith("下載／安裝：本機已更新 /home/x/.cargo/bin/ommd"), line)
+        self.assertIn("並行槽部署不支援 --rollback", line)
+
 
 if __name__ == "__main__":
     unittest.main()
