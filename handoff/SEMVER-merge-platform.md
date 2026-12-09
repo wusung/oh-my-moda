@@ -5,7 +5,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SEMVER-lead.md（Reply 有規則）
 **cargo check --workspace 最後 5 行：```
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
   
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
