@@ -49,7 +49,7 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 計畫誤改所致，已撤銷，結案。
 **派給誰:** 無需派工（已結案）
 **交接單路徑:** N/A (無需後續動作)
