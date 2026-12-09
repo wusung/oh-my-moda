@@ -14,6 +14,6 @@ This failure is not attributable to any task in the current batch (BATCH-2026120
 **AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 已失效，規則15稽核，結案。
 **派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**不需修:** 批次被放弃，无需修复，因为失归因于既知问题（已失效，规则15稽核，结案）
 **預計驗證方式:** 
 - 無需驗證（已結案），
