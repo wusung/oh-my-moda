@@ -76,3 +76,12 @@ FAIL SA-062 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs
 
 > - crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
 > GUARD FAIL SA-062-swe-1229 crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：批次 20261209-1410 合併（batch-merge.sh，2026-12-09 14:10:36）
+
+**分類：** 實作缺陷
+- 分支：SA-062-swe-1229
+- 失敗：merge-guard：crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+> - crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+> GUARD FAIL SA-062-swe-1229 crates/ 淨刪除 1049 行（新增 56）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1045) oh-my-moda/crates/oh-my-moda-agent/src/session.rs(-4) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
