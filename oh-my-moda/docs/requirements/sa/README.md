@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.337
+**已比對到 Claude Code：** v2.1.340
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -256,3 +256,9 @@
 
 ## 認證功能
 | 認證方法管理 | 定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式【來源: ommd --help】 | 未實作 | M1 | REQ-221-auth-methods.md |
+|身分與語義|TODO: 從 claude --help 獲取|未實作|M2|REQ-237-identity-role.md|
+|回應長度與格式|TODO: 從 claude --help 獲取|未實作|M2|REQ-238-response-length.md|
+|工具使用政策|TODO: 從 claude --help 獲取|未實作|M2|REQ-240-tool-usage-policy.md|
+|任務管理|TODO: 從 claude --help 獲取|未實作|M2|REQ-241-task-management.md|
+|程式碼慣例遵循|TODO: 從 claude --help 獲取|未實作|M2|REQ-242-code-conventions.md|
+|git/PR 流程|TODO: 從 claude --help 獲取|未實作|M2|REQ-243-git-pr-flow.md|
