@@ -21,6 +21,7 @@ use dirs;
 use oh_my_moda_agent::skills;
 use std::env;
 use std::path::PathBuf;
+use unicode_width::UnicodeWidthStr;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -48,7 +49,10 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 }
 
 /// Display welcome message matching Claude Code style
+
 fn display_welcome_screen() {
+    use unicode_width::UnicodeWidthStr;
+
     // Get current directory
     let current_dir = env::current_dir()
         .map(|dir| {
@@ -69,20 +73,43 @@ fn display_welcome_screen() {
     // is determined later in the initialization process)
     let model_name = "moda";
 
-    // Welcome screen matching Claude Code style exactly
+    // Define the content lines (without borders, but with the spaces that are inside the box)
+    let line1 = " Welcome to Claude Code! ";
+    let line2 = format!(" Current directory: {} ", current_dir);
+    let line3 = format!(" Model: {} ", model_name);
+
+    // Compute the display width of each line
+    let width1 = line1.width();
+    let width2 = line2.width();
+    let width3 = line3.width();
+    let max_width = width1.max(width2).max(width3);
+
+    // Pad each line to max_width with spaces (on the right)
+    let pad_to_width = |s: &str, width: usize| {
+        let mut res = s.to_string();
+        let current = s.width();
+        if current >= width {
+            return res;
+        }
+        res.push_str(&" ".repeat(width - current));
+        res
+    };
+
+    let line1_padded = pad_to_width(&line1, max_width);
+    let line2_padded = pad_to_width(&line2, max_width);
+    let line3_padded = pad_to_width(&line3, max_width);
+
+    // Build the box
+    let top = format!("╭{}╮", "─".repeat(max_width));
+    let bottom = format!("╰{}╯", "─".repeat(max_width));
+
     let welcome = format!(
-        "╭────────────────────────────────────────────────────────────╮\n\
-         │ Welcome to Claude Code!                                      │\n\
-         │ Current directory: {current_dir:<48} │\n\
-         │ Model: {model_name:<50} │\n\
-         ╰────────────────────────────────────────────────────────────╯",
-        current_dir = current_dir,
-        model_name = model_name
+        "{}\n│{}│\n│{}│\n│{}│\n{}",
+        top, line1_padded, line2_padded, line3_padded, bottom
     );
 
     print!("{}", welcome);
 }
-
 /// Copy a directory recursively from `src` to `dst`.
 fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
     let src = src.as_ref();
@@ -5094,15 +5121,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
 
     let mut pending_prompt = initial_prompt;
     loop {
-        // Show prompt suggestions if enabled
-        if agent.lock().unwrap().prompt_suggestions {
-            if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
-                println!("Suggestions:");
-                for (i, suggestion) in suggestions.iter().enumerate() {
-                    println!("  {}. {}", i + 1, suggestion);
-                }
-            }
-        }
         // Show session name in prompt if set (TTY only; FR-154-12)
         if render::interactive() {
             match &args.name {
