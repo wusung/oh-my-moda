@@ -25,6 +25,16 @@
   - 豁免路徑：`scripts/hooks/*`、`scripts/git-hooks/*`（進入點，見上一條例外）、`scripts/tests/*`（既有 bash e2e 測試**暫時豁免**；新測試仍應寫 `unittest`）。
   - 測試：`scripts/tests/test_bash_lint.py`（CI scripts-e2e：`python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`）；merge-guard 案例在 `tests/release-e2e.sh` RH 段。
 
+## 產生 assets：先寫 Python 產生器，不由 LLM 直接寫出（使用者 2026-12-09）
+
+起因：LLM 直接寫出整份檔案反覆出錯——docs/usage.md 被寫成字面 `$(cat /tmp/usage.md.new)` 清空（6ebd7e80）、公告反引號被吃、backlog 列被換行拆成 9 份、changelog 字面 `\n`。
+
+- **assets＝由資料或規則決定內容的檔案**：測試 fixtures／樣本資料、JSON／YAML／TOML 資料與設定、HTML／SVG／圖片、清單與表格（backlog 列、報告表格、對照表）、由程式碼或 changelog 衍生的文件段落、批次報告、公告全文。
+- **做法**：先寫 `scripts/py/gen_<主題>.py`（標準庫、`python3 -I`），由它讀來源資料、產生 asset；產生器與產出一起 commit。LLM 只寫產生器與來源資料，不直接寫出 asset 內容。
+- **可重現**：同一來源重跑產生器，輸出逐位元組相同（排序固定、不嵌時間戳，必要時由參數帶入）；有對應 unittest。產生器支援 `--check`：比對既有檔案，不符時 `GEN FAIL <檔案>`（exit 1），供 CI／merge-guard 檢查「asset 有沒有被手改」。
+- **不得**：用 shell 的 `echo`／heredoc／`$(cat …)`／`sed -i` 重寫整份 asset；用 Write 工具整份覆寫由產生器管理的檔案（要改內容就改來源資料或產生器）。
+- **例外（仍由人或 LLM 撰寫的文字）**：需求文件（REQ）、交接單、changelog 每條的功能說明文字、usage.md 的教學說明段落。這類檔案用 Edit 工具局部修改，不整份覆寫；其中的表格、清單、路徑引用仍應由產生器或腳本驗證（例：announce.py、backlog-check.sh）。
+
 ## 唯讀查詢（任何角色可跑）
 | 腳本 | 用途 | 最後一行 |
 |---|---|---|
