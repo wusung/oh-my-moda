@@ -1,6 +1,6 @@
 **Task ID:** SA-200（互動模式工具呼叫與結果呈現）
-**From:** lead → **To:** swe-1368
-**Assignee:** swe-1368
+**From:** lead → **To:** swe-1378
+**Assignee:** swe-1378
 **Background:** platform 批次驗證 SA-200 沒過（合入 main 前擋下）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-verify-fail.md。原 dev-N 交接後已關 tab，由你接手修正。
 **分支／worktree（沿用，不另開）：** SA-200-swe-1116 ／ /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116/oh-my-moda
 **Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1116.md
@@ -11,7 +11,7 @@
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
 5a392850 SA-200: update merge platform file after fixing merge conflicts
-35dbeb53 SA-200: resolve merge conflicts by keeping plan mode tools and file system tools in default tool set
+35dbeb53 SA-200: resolve merge conflicts by keeping plan mode tools and file system tools in the default tool set
 e06a6178 fix: SA-200 restore missing default mode detection in agent.rs
 9ebe3906 fix: SA-200 resolve merge conflicts and correct tool rendering
 cc2a550a SA-200: fix merge conflicts; add plan mode tools; correct tool rendering; update handoff
