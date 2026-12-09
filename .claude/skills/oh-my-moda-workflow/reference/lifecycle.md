@@ -5,18 +5,23 @@
 ## 0. 總覽（原 §3 Standard Workflow）
 - **main 主幹**（程式碼＋文件）。出版前先定版號，每個版號在第一個候選版時從 main 切一次 **release 分支**，之後該版號的修正以 cherry-pick 從 main 拉進該分支（branch for release）。版本標記用 semver pre-release：**候選版 `vX.Y.Z-rc.N`**（測試通過、已部署）、**正式版 `vX.Y.Z`**（qa 回歸整版通過，對外版本）。細節見 [release.md](release.md)（原 Git Worktree §6）。
 - develop（`/home/ubuntu/Workspace/oh-my-moda-wt/develop`）凍結唯讀：不開分支、不合入。
-- dev-N（swe-N）只改 code＋`cargo check`；合併後測試與 QA 由 platform 做。
+- dev-N（swe-N）只改 code＋`cargo check`，完成後以 `task_pr.py` 開 task PR（一個任務一張 PR，§3.0）；build／test 由 GitHub CI 判定，合併只由腳本執行 `gh pr merge`，platform 只做收尾。batch-merge 批次流程已停用（§3.0.1）。
 
 ```mermaid
 flowchart LR
-  A[swe-N worktree<br/>從 main 開分支<br/>改 code＋cargo check] -->|handoff/TaskID-merge-platform.md| Q[待驗證合併單]
-  Q -->|推進器收集<br/>開 BATCH-id-platform.md| P[platform 批次<br/>從 main 切 batch worktree<br/>merge-guard＋合併＋CI build／test＋驗收]
-  P -->|沒過的任務<br/>合入前擋下| L1[TaskID-verify-fail.md<br/>dev-N 在原分支修，下一輪再驗]
-  P -->|通過的任務<br/>batch-done.sh → GitHub PR| RV{review tab<br/>review-start.sh<br/>只讀審查 PR head}
-  RV -->|PASS 或使用者 Merge<br/>推進器背景 batch-done.sh<br/>merge commit 合併| M[main 主幹]
-  RV -->|FAIL 逐任務清單<br/>pr-merge.sh 寫 verify-fail<br/>batch-abandon.sh 撤下| L1
-  RV -->|使用者 Close／Request changes／label<br/>或清單無法採用| PMR[PR-n-review-fail-pm.md<br/>PM 逐任務裁決]
-  PMR -->|裁決完成<br/>batch-abandon.sh| L1
+  A[swe-N worktree<br/>從 main 開分支<br/>改 code＋cargo check] -->|task_pr.py open<br/>推分支、開 PR| Q[task PR<br/>TaskID-…→main]
+  Q -->|pr_merge.py：merge-guard<br/>task_guard.py| G{merge-guard}
+  G -->|FAIL| L1[TaskID-verify-fail.md<br/>swe 在原分支修、重推]
+  G -->|CONFLICTING| CF[推 swe tab（無則 lead）<br/>在自己的 worktree 併 main 解衝突、重推]
+  CF --> Q
+  G -->|通過| RV{review tab<br/>review-start.sh<br/>只讀審查 PR head}
+  RV -->|PASS＋auto＋CI 綠<br/>推進器背景 gh pr merge<br/>merge commit| M[main 主幹]
+  RV -->|PASS＋敏感路徑| UM[user-merge<br/>使用者在 GitHub 按 Merge] --> M
+  RV -->|FAIL 清單／CI FAIL<br/>pr-merge.sh 寫 verify-fail| L1
+  RV -->|使用者 Close／Request changes／label<br/>或清單無法採用| PMR[PR-n-review-fail-pm.md<br/>PM 裁決]
+  PMR -->|修正：寫 verify-fail| L1
+  L1 --> Q
+  M -->|本機 main 同步、release.sh<br/>PR-n-done-platform.md| PL[platform 收尾<br/>報告、清理、通知 lead]
   M -->|開放線第一次切 rc：切一次即凍結<br/>只 revert 計畫排除的任務| R[release/vX.Y.Z<br/>build＋test --no-fail-fast]
   M -->|rc.N≥2：屬於本線的修正<br/>cherry-pick -x -m 1| R
   R -->|PASS| C[部署候選版<br/>tag vX.Y.Z-rc.N]
@@ -33,10 +38,10 @@ flowchart LR
 1. **PM** 登錄 backlog（含 Source 欄）、寫 proposal → 交 **Lead**。
 2. **Lead** 審設計可行性 → 核准（交 **SWE**）或退回 **PM** 釐清。
 3. **SWE** 在自己的 worktree／分支依設計實作。
-4. **SWE** `cargo check --workspace` → commit → 寫 `handoff/<TaskID>-merge-platform.md`（排隊，不直接 prompt）。
-5. **Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test（推批次分支跑 GitHub CI，`ci-result.sh` 判定；CI 不可用才本機）＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
+4. **SWE** `cargo check --workspace` → commit → `task_pr.py open <TaskID>` 推分支、開 task PR（腳本寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`；不直接 prompt、不直接用 gh）。
+5. **task PR 檢查**（§3.0，現行）：推進器規則 10b-pr 背景跑 `pr-merge.sh <TaskID>-…`：merge-guard → 衝突退回 swe → review tab → 分級 → CI → `gh pr merge`；FAIL → `handoff/<TaskID>-verify-fail.md` → 推進器開 swe 在原分支修。以下批次步驟已停用（§3.0.1，回退用）：**Platform** 跑批次 `handoff/BATCH-<id>-platform.md`：從 main 切、merge-guard＋合併＋build＋test（推批次分支跑 GitHub CI，`ci-result.sh` 判定；CI 不可用才本機）＋驗收（合入前）、`docs/test-reports/<TaskID>.md`＋`docs/qa/<TaskID>.md`；FAIL → `handoff/<TaskID>-verify-fail.md` → 回同一個 dev-N → 下一輪；PASS → `scripts/batch-done.sh <id>` 開 GitHub PR，推進器以 `review-start.sh` 開只讀 **review** tab 審 PR head。
 6. 不建立 test-N／qa-N；Lead 只被通知，不是關卡。
-7. **review** PASS（或使用者在 GitHub 按 Merge）→ 推進器背景重跑 `batch-done.sh` 以 merge commit 合入 main → platform 清理 worktree／分支 → `docs/batches/<id>.md`；review FAIL → 列出的任務寫 verify-fail、批次撤下；使用者退回 → PM 裁決（§3 批次）。
+7. **review** PASS（或使用者在 GitHub 按 Merge）→ task PR：推進器背景 `pr-merge.sh` 以 `gh pr merge` 合入 main、同步本機 main、觸發 release.sh、寫 `PR-<n>-done-platform.md` 由 platform 收尾（報告、清理、通知 lead）；（回退用批次：）推進器背景重跑 `batch-done.sh` 以 merge commit 合入 main → platform 清理 worktree／分支 → `docs/batches/<id>.md`；review FAIL → 列出的任務寫 verify-fail、批次撤下；使用者退回 → PM 裁決（§3 批次）。
 8. **出版**（`scripts/release.sh`，batch-done.sh／推進器觸發）：多版號線並行（新功能升 MINOR、hotfix 升 PATCH）→ 每條線第一次切 rc 時從 main 切一次 release 分支並寫切點紀錄（即凍結，不論成敗），之後的 rc（含重試 rc.1）＝本線基底（最新 rc，沒有 rc 時＝切點）＋revert＋cherry-pick 屬於本線的修正（hotfix 從正式版 tag 切）→ build＋test → 部署候選版 vX.Y.Z-rc.N（最新主線放主執行檔，其餘放並行槽；頻率由 lead／PM 在 `docs/releases/cadence.md` 決定）；最舊的待正式線回歸沒有新失敗＋任務皆已判定 → 正式版 vX.Y.Z（`release.sh --promote`，依序、不限每天數量），其餘線不重切；FAIL 只擋該線，交 triage。見 release.md。
 9. **驗收**（§4.2 C）：DEPLOY PASS 後 **qa** 對照 REQ 驗收條件逐條實測，寫 `docs/acceptance/<TaskID>.md`；**PM** 依證據判定，PASS 才標 Done，FAIL 標 Redo 退回 Lead。Lead 不標 Done（DEPLOY PASS 後標 `Deployed`）。
 10. **Coordinator** 只管資源、卡住處理與流程腳本；不在需求路徑上（§4.3）。
@@ -44,7 +49,7 @@ flowchart LR
 **退回路徑**：任何角色在驗收條件不符時可退回前一個角色（例：Test → SWE 缺陷、QA → SWE／流程不符、Lead → PM 範圍不符）。具體自動退回見 §4。
 
 ## 1. Worktree 與 swe 的工作（原 Git Worktree §1～3）
-1. **隔離**：swe-N 一律在自己的 git worktree 工作，**不得修改**主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）、release worktree（`oh-my-moda-wt/release-v*`）與凍結的 develop worktree。**swe 不合併、不跑測試、不寫測試報告與 QA**；main 的程式碼只由 `scripts/batch-done.sh` 合入。
+1. **隔離**：swe-N 一律在自己的 git worktree 工作，**不得修改**主 working tree（`/home/ubuntu/Workspace/oh-my-moda`）、release worktree（`oh-my-moda-wt/release-v*`）與凍結的 develop worktree。**swe 不合併、不跑測試、不寫測試報告與 QA**；main 的程式碼只由 task PR 經 `scripts/pr-merge.sh`（`gh pr merge`）合入（回退用：`scripts/batch-done.sh`）。
 2. **開工**（lead）：從 **main** 建 worktree 與分支（命名 `<TaskID>-<label>`），再以該 worktree 為 cwd 開 swe tab：
    ```bash
    git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b <TaskID>-<label> /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-<label> main
@@ -58,16 +63,34 @@ flowchart LR
    - 編輯一律用 worktree 下的絕對路徑（主 tree 程式碼寫入由防護擋下，見 guards.md）。
    - CLI 程式碼在 `oh-my-moda/crates/oh-my-moda-cli/src/main.rs`；`oh-my-moda/main.rs` 不屬任何 crate、不會被編譯（path-typo-guard 擋寫入）。
    - backlog 正本只有 `oh-my-moda/docs/requirements/backlog.md`（根目錄 `docs/requirements/` 被擋）。
-3. **swe-N 的工作**：改程式碼（含單元測試程式碼）→ `cargo check --workspace` 通過 → commit 到自己的分支 → 寫合併單 → 交 platform。
-   - `cargo check --workspace` 失敗就修到通過；不跑 `cargo build`／`cargo test`（交給 platform）。
-   - 合併單 `handoff/<TaskID>-merge-platform.md`（絕對路徑），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行真實輸出、`git -C <worktree> log --oneline main..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。純文件任務加 `**純文件：** 是`；crates/ 淨刪 >150 行加 `**大量刪除：** <理由>`（見 §3.2 merge-guard）。
-   - **不 prompt platform**：合併單由推進器收集，定期開批次（§3）。寫完合併單本輪結束：不改分支、不移除 worktree、不刪分支（platform 要用）；推進器隨即關 tab（不等批次結果）。
+3. **swe-N 的工作**：改程式碼（含單元測試程式碼）→ `cargo check --workspace` 通過 → commit 到自己的分支 → `task_pr.py open <TaskID>` 開 task PR（§3.0）。
+   - `cargo check --workspace` 失敗就修到通過；不跑 `cargo build`／`cargo test`（交給 GitHub CI）。
+   - PR 說明（`--body-file -` 從 stdin 餵；腳本另寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`），內容：Task ID、分支名、worktree 路徑、原交接單路徑、`cargo check` 最後 5 行真實輸出、`git -C <worktree> log --oneline main..HEAD`、改了哪些檔與原因、驗收條件（從交接單複製）。純文件任務加 `**純文件：** 是`；crates/ 淨刪 >150 行加 `**大量刪除：** <理由>`（見 §3.0 merge-guard）。
+   - **不 prompt platform、不直接用 gh**：`TASKPR OPEN` 後本輪結束：不改分支、不移除 worktree、不刪分支；推進器隨即關 tab（不等 review 結果）。衝突或退回時推進器另開／推 swe 在原分支處理。
 
 ## 2. 需求入口與派工前提
 見 §5 A／B（原 §4.2 A～B）。lead 只派 backlog 裡存在的任務。
 
 ## 3. 批次驗證（原 AGENTS.md Git Worktree §4）
-platform 不逐一測單一分支，收集一段時間的合併單一起測；有問題回饋，沒問題接下一輪。
+現行流程為 §3.0 task PR；§3.1～3.9 的批次流程已停用、保留作回退（§3.0.1）。
+
+### 3.0 task PR（現行流程，PR-PER-TASK 2026-12-09）
+使用者 2026-12-09：「platform 合併工作應該是單純呼 gh merge，而不是自己處理」「先修流程後，再重新用新流程跑」。**一個任務一張 PR，base main**；設計與裁決見 `handoff/PR-PER-TASK-design-lead.md`。
+- **swe 開 PR**：`cargo check --workspace` 通過、commit 後執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> --title "<摘要>" --body-file -`（PR 說明從 stdin 餵，內容同舊合併單）。腳本推本機 main、以 `OMMD_PR_PUSH=1 push-remote.sh --branch <TaskID>-…` 推分支（gitleaks、遠端非祖先先刪再推）、開或更新 PR（標題 `[<TaskID>] <摘要>`），並寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`（沿用合併單檔名，推進器狀態機照舊判讀）。agent 不直接執行 gh（git-guard 擋），也不得自設 `OMMD_PR_PUSH`。最後一行 `TASKPR OPEN #<n> <url> <head>`。
+- **檢查（`scripts/py/pr_merge.py` 的 task 流程，推進器規則 10b-pr 背景執行）**，依序：
+  1. **merge-guard**（`scripts/py/task_guard.py`，合併前檢查，每輪重讀 PR 說明）：crates/ 外不會編譯的 `.rs`、程式碼任務 crates 沒有改動（`**純文件：** 是` 豁免）、crates 淨刪除 >150 行且刪多於增時 PR 說明須有 `**大量刪除：** <理由>`、新增 bash 邏輯（bash_lint）。放在合併前檢查而不放 CI workflow：例外標記寫在 PR 說明，改說明不會重跑 CI；失敗要寫 verify-fail 交 swe，和 review FAIL 走同一條退回路徑。FAIL → `handoff/<ID>-verify-fail.md`（實作缺陷）＋label＋留言。
+  2. **衝突**：GitHub `mergeable=CONFLICTING` → `PR WAIT … conflict`。推進器推該任務的 swe tab，請它在自己的 worktree 執行 `git merge main`（不 rebase、不 force）、解衝突、commit，再以 task_pr.py 重推；swe tab 不存在就推 lead 派 swe。腳本與 platform **不代解衝突**。
+  3. **review**：沿用 review tab（`review-start.sh <TaskID>-… <n> <head>`，單一實例，判定保存同 pr/*）；FAIL 清單格式同批次（`- <TaskID>｜實作缺陷|需求待釐清｜<理由>`）→ verify-fail；使用者退回（Close、Request changes、label review-fail）或清單無法採用 → `PR-<n>-review-fail-pm.md` 交 PM。
+  4. **分級**：`pr_policy.py --kind task`（清單同批次）：程式碼可自動合併，敏感路徑 user-merge（只審不合，等使用者在 GitHub 按 Merge）。
+  5. **CI**：`ci-result.sh --pr <n> --require scripts-e2e,lint` 對 merge-base 基準為 PASS／NOREGRESS，且 run commit＝PR head；FAIL → verify-fail。
+  6. **合併**：只由推進器背景 worker 執行 `gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"`（lib-release.sh `batch_merges` 依此辨識任務）。
+- **合入後**（與批次 batch-done.sh 合入後等價；使用者在 GitHub 按 Merge 的 task PR 由 worker 掃 7 天內已合併、未收尾者補做，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步（`pr_lib.sync_main`，持 `.pr-land.lock`）→ `release.sh --dry-check`，WOULD-RUN 就背景出版 → 寫 `handoff/PR-<n>-done-platform.md` 推 platform 收尾（CI 結果、測試報告／QA、usage 教學、清理 worktree／分支、通知 lead）。驗收（§5 C）、QA 抽審照舊。
+- 退回後：推進器規則 10 依 verify-fail 以 `swe-fix-start.sh` 開 swe 在原分支修，重推後同一張 PR 更新、重新 review。
+- 積存合併單：上線時由 coordinator 執行 `scripts/py/migrate_merge_tickets.py`（預設 dry-run；`--apply` 對有效單推分支開 task PR；過期單只列出、不刪）。
+
+### 3.0.1 batch-merge 批次流程（已停用，回退用）
+- **batch-merge 批次流程已停用**（PR-PER-TASK 2026-12-09）。`docs/coordination/.pump/hold-batch` **保留**作為回退手段：存在時推進器不開新批次；刪除即回到下列 §3.1～3.9 的批次流程（屆時 task PR 紀錄也會被當成合併單收進批次，回退前先關閉開著的 task PR）。
+- 以下 §3.1～3.9 只在回退時適用。
 
 ### 3.1 開一輪（推進器規則 10）
 - 條件：「沒有進行中的批次」且「有待驗證的合併單」，且以下**任一**成立：①最舊一張已等 10 分鐘（`BATCH_WAIT`）；②目前沒有 dev-N 在工作。
@@ -179,7 +202,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 推進器判為 unknown（無任務 worktree、main 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 lead 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`：作廢就移到 `handoff/archive/`（附理由）；續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。
 
 ### 3.9 合入定義（原 5）
-任務合入＝在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main、worktree／分支已清理；之後由出版流程處理。
+任務合入＝task PR 的 merge-guard、CI、review 通過，經 pr-merge.sh 以 `gh pr merge` 合入 main、本機 main 已同步、platform 收尾完成（worktree／分支已清理）；之後由出版流程處理（回退用批次：在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main）。
 
 ### 3.10 非批次 PR（coordinator 的 `pr/<slug>`）
 使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。
@@ -215,7 +238,9 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 ## 4. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
-| review agent FAIL（逐任務清單） | 照清單 | pr-merge.sh 寫／追加 verify-fail（下兩列處理），batch-abandon.sh 撤下批次 |
+| task PR merge-guard／CI FAIL | 實作缺陷 | pr-merge.sh 寫／追加 verify-fail（下兩列處理），PR 保持開著 |
+| task PR 與 main 衝突（CONFLICTING） | — | 推該任務的 swe tab 在自己的 worktree 併 main 解衝突重推；沒有 swe tab → 推 lead |
+| review agent FAIL（逐任務清單） | 照清單 | pr-merge.sh 寫／追加 verify-fail（下兩列處理）；批次（回退用）另以 batch-abandon.sh 撤下 |
 | 使用者退回 PR／清單無法採用 | — | 推 PM 執行 `PR-<n>-review-fail-pm.md`，`**裁決完成：**` 後撤下批次 |
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |
 | 同上 | 需求待釐清 | 推 PM 執行 `CLARIFY-procedure-pm.md`，出現 `**釐清完成：**` 後才派 |

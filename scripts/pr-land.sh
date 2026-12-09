@@ -195,7 +195,7 @@ git cat-file -e "$HEAD_OID^{commit}" 2>/dev/null || err_ "本機沒有 PR head $
 mb=$(git merge-base origin/main "$HEAD_OID") || fail "PR head 與 origin/main 沒有共同祖先"
 cls=$(git diff -z --no-renames --name-only "$mb" "$HEAD_OID" | pr_path_class)   # --no-renames：改名的舊路徑也檢查
 code=$(grep -P '^CODE\t' <<<"$cls" | cut -f2 | head -3 | paste -sd' ')
-[ -z "$code" ] || fail "PR 動到程式碼（$code）：程式碼只走 platform 批次（swe → 合併單），不經 pr/ PR"
+[ -z "$code" ] || fail "PR 動到程式碼（$code）：程式碼只走 task PR（swe → task_pr.py），不經 pr/ PR"
 REQU=$(grep -P '^USER\t' <<<"$cls" | cut -f2 | head -5 | paste -sd' ')
 case "$mergeable" in
   MERGEABLE) ;;
