@@ -141,3 +141,8 @@ ommd 新增背景會話管理指令，可列出、查看日誌、停止、移除
 - `ommd session stop <id>`（別名 `kill`）：停止指定背景會話；停止後會話的對話歷史仍可透過 `ommd attach <id>` 或 `ommd --resume <id>` 復用。
 - `ommd session rm <id>`：移除背景會話（僅在安全時），刪除會話條目及其工作樹；對話歷史仍可透過 `--resume` 復用。
 - `ommd session respawn [id]`：重新啟動指定背景會話，使用目前的 ommd 版本；`--all` 會重新啟動所有背景會話。
+
+### plugin init 指令 (SA-063)
+
+- 預設安裝目錄變更為 `~/.claude/skills/`，使得 `ommd plugin init <name>` 會直接將插件安裝到該目錄。
+- 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
