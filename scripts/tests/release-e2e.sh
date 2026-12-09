@@ -879,7 +879,7 @@ chk "RG 既有檔 +299 −1（＝300，不超過）→ PASS"            last_re 
 mkbr RELEASE-v0.2.0-new main "seq 500 > $SRCF/zt906.rs"
 mg bash scripts/merge-guard.sh RELEASE-v0.2.0-new
 chk "RG 新增檔 500 行不算整檔變動 → PASS"                  last_re '^GUARD PASS RELEASE-v0\.2\.0-new'
-mkbr ZT-906-swe-1 main "printf 'x\n' > scripts/ok.sh; seq 400 > $SRCF/shared.rs"
+mkbr ZT-906-swe-1 main "printf 'x\n' > scripts/ok.py; seq 400 > $SRCF/shared.rs"
 mg bash scripts/merge-guard.sh ZT-906-swe-1
 chk "RG 一般任務分支不受第 4 項限制"                       last_re '^GUARD PASS ZT-906-swe-1'
 mkbr ZT-907-backport-v0.2.0 release/v0.2.0 "printf 'z\n' > scripts/bp.sh; printf 'q\n' > $SRCF/zt907.rs"
@@ -894,6 +894,17 @@ chk "RG --seal：非新增檔 >300 行 → BACKPORT FAIL 拆單"     bash -c 'ta
 OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 --allow-sensitive 2>&1)
 chk "RG --seal --allow-sensitive 放行（lead 判斷）"         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 '
 g worktree remove --force "$BW"
+
+echo "== RH merge-guard 第 5 項：任務分支新增 bash 函式 → GUARD FAIL（bash_lint.py；生效時間以 BASH_LINT_EFFECTIVE 固定）"
+mkbr ZT-908-swe-1 main "printf 'newfn() {\n  echo hi\n}\n' >> scripts/lib-batch.sh; printf 'y\n' > $SRCF/zt908.rs"
+mg BASH_LINT_EFFECTIVE=2000-01-01T00:00:00+00:00 bash scripts/merge-guard.sh ZT-908-swe-1
+chk "RH 新增 bash 函式 → GUARD FAIL 列違規"                bash -c 'tail -1 <<<"$1" | grep -q "^GUARD FAIL ZT-908-swe-1 新增 bash 邏輯.*BASH-LINT FAIL 1 [0-9a-f]\{7\} scripts/lib-batch.sh:[0-9]* function newfn() {"' _ "$OUT"
+mkbr ZT-909-swe-1 main "printf 'x=\$(python3 -I \"\$ROOT/scripts/py/foo.py\" a)\n' >> scripts/lib-batch.sh; printf 'y\n' > $SRCF/zt909.rs"
+mg BASH_LINT_EFFECTIVE=2000-01-01T00:00:00+00:00 bash scripts/merge-guard.sh ZT-909-swe-1
+chk "RH 只加一行 python3 -I scripts/py 呼叫 → GUARD PASS"   last_re '^GUARD PASS ZT-909-swe-1'
+mg BASH_LINT_EFFECTIVE=2999-01-01T00:00:00+00:00 bash scripts/merge-guard.sh ZT-908-swe-1
+chk "RH 生效時間之後才算：commit 早於生效時間 → GUARD PASS"  last_re '^GUARD PASS ZT-908-swe-1'
+g branch -q -D ZT-908-swe-1 ZT-909-swe-1
 
 echo "== FD 全程：release.sh 的所有 cargo 呼叫（本機 build／test、deploy-ommd.sh）都沒有持有 .release.lock（審查 14／15）"
 chk "FD cargo.log 沒有 lockfds≥1、且有記錄"               bash -c 'grep -q "lockfds=0" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"

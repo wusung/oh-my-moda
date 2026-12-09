@@ -11,6 +11,7 @@
 #      合併單寫「**大量刪除：** <理由>」者放行
 #   4. 出版線修正分支（RELEASE-v<X.Y.Z>-<slug>、<key>-backport-v<X.Y.Z>；使用者 2026-12-09）：改到 .github/、scripts/，或非新增檔單檔增刪 > GUARD_FIX_MAX_LINES
 #      （預設 300，疑似 rustfmt 式整檔格式化）→ FAIL，請拆單（lib-batch.sh fix_scope_check；FIX-LOOP cherry-pick 衝突起因）
+#   5. 新增 bash 邏輯（scripts/py/bash_lint.py，merge-base..分支、生效時間後的非 merge commit）→ FAIL，原因列前 5 筆違規
 #   分支名：<TaskID>-…，或 RELEASE-v<X.Y.Z>-<slug>（配任何 Task ID；合併單路徑由 batch-merge.sh 以 MERGE_DOC 傳入）
 # 最後一行：GUARD PASS <分支> | GUARD FAIL <分支> <原因>
 set -uo pipefail
@@ -41,5 +42,6 @@ fi
 if fix_branch_scoped "$br"; then
   while IFS= read -r x; do [ -n "$x" ] && fails+=("出版線修正分支範圍過大：$x——請拆單：本分支只留讓出版線恢復的最小修正，.github/、scripts/ 與格式化另開任務走 main 的一般流程（不進出版線）"); done < <(fix_scope_check $ROOT "$sb" "$br")
 fi
+bl=$(python3 -I "$ROOT/scripts/py/bash_lint.py" "$mb" "$br" --repo "$ROOT" --brief 5) || fails+=("新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：$bl")   # 5. merge-base(main, 分支)..分支
 if [ ${#fails[@]} -eq 0 ]; then echo "GUARD PASS $br（crates/ +$add −$del）"; exit 0; fi
 printf -- '- %s\n' "${fails[@]}"; echo "GUARD FAIL $br ${fails[0]}"; exit 1

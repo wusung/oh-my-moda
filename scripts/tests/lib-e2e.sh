@@ -151,6 +151,7 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
   for f in release.sh release-plan.sh lib-roles.sh lib-release.sh deploy-ommd.sh next-rc.sh regress-acceptance.sh backport-register.sh release-status.sh dashboard-data.sh lib-batch.sh cc-changelog.sh merge-guard.sh; do
     [ -f "$SRC/scripts/$f" ] || continue
     sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/$f" > "$R/scripts/$f"; done
+  mkdir -p "$R/scripts/py"; cp "$SRC/scripts/py/bash_lint.py" "$R/scripts/py/"   # merge-guard 第 5 項（禁止新增 bash 邏輯）
   # shellcheck disable=SC2016   # 單引號內的 $* 等是寫進假腳本的字面內容
   printf '#!/usr/bin/env bash\necho "push $*" >> "%s/push.log"\n' "$E_LOG" > "$R/scripts/push-remote.sh"
   # shellcheck disable=SC2016
