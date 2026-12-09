@@ -317,29 +317,38 @@ jobs:
     timeout-minutes: 60
     defaults:
       run:
-        shell: pwsh
+        shell: powershell   # x1 只有 Windows PowerShell 5.1（沒有 pwsh 7）
         working-directory: oh-my-moda
     env:
       GIT_CONFIG_GLOBAL: NUL
     steps:
       - uses: actions/checkout@v4
+        env:
+          # checkout 要寫 safe.directory 到 global config；NUL 無法加鎖會報錯，這一步改用 job 暫存目錄下的空檔
+          GIT_CONFIG_GLOBAL: ${{ runner.temp }}\gitconfig-checkout
         with:
           persist-credentials: false
       - name: runner info
         run: |
           "runner=$env:RUNNER_NAME host=$env:COMPUTERNAME user=$env:USERNAME cpus=$env:NUMBER_OF_PROCESSORS"
-          # rustup 安裝在共用路徑（系統環境變數 CARGO_HOME／RUSTUP_HOME，例 C:\rust）；未設時退回服務帳號的 USERPROFILE\.cargo
+          # rustup lives under machine-level CARGO_HOME/RUSTUP_HOME (e.g. C:\rust); falls back to USERPROFILE\.cargo
           $home_ = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
           $cargo = Join-Path $home_ 'bin'
           if (-not (Test-Path (Join-Path $cargo 'rustup.exe'))) {
-            "::error::TOOLCHAIN FAIL 沒有 $cargo\rustup.exe：請在 x1 安裝 rustup（CI 不自動安裝）"; exit 1
+            "::error::TOOLCHAIN FAIL no $cargo\rustup.exe (install rustup on x1; CI does not install it)"; exit 1
           }
-          $cargo | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          "CARGO_TARGET_DIR=$(Join-Path $env:USERPROFILE ".cache\ommd-ci\target-win-$env:RUNNER_NAME")" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          # PS 5.1 Out-File -Encoding utf8 writes a BOM that corrupts GITHUB_PATH/GITHUB_ENV; use .NET (no BOM)
+          [IO.File]::AppendAllText($env:GITHUB_PATH, "$cargo`n")
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "CARGO_TARGET_DIR=$(Join-Path $env:USERPROFILE '.cache\ommd-ci\target-win')-$env:RUNNER_NAME`n")
+      # Windows PowerShell 5.1 + runner 預設 $ErrorActionPreference='stop'：native 程式寫 stderr（rustup info:、cargo Compiling）
+      # 會被包成 NativeCommandError 讓步驟失敗；改 Continue，逐一檢查 $LASTEXITCODE
       - name: toolchain
         run: |
-          rustup toolchain install
-          cargo --version
-          rustc --version
+          $ErrorActionPreference = 'Continue'
+          rustup toolchain install; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo --version; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          rustc --version; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: cargo build
-        run: cargo build --workspace
+        run: |
+          $ErrorActionPreference = 'Continue'
+          cargo build --workspace; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
