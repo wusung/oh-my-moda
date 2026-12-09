@@ -51,10 +51,9 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 
 
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
-**Decision:** 經核實，上述失敗（ac154_01、ac154_03、ac154_multi_line、ac200_07、loop_::tests::test_max_iterations_env_override_and_progress_summary、loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls、loop_::tests::test_no_progress_limit_env_override、sa012_error_max_turns）均為既有問題，主要由 OMD_*/ANTHROPIC_* 環境變數棄用警告導致斷言失敗，非功能缺陷；主執行檔未變動（0.1.4-rc.3），本次失敗未由新修改引入。因此本次出版未引入新出版阻斷，建議直接進行 v0.2.0-rc.1 出版。
-**派給誰:** PM（依 release-plan.sh 進行出版）
-**交接單路徑:** N/A (出版決策已完成)
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
+**Decision:** 已失效，規則15稽核，結案。
+**派給誰:** 無需派工（已結案）
+**交接單路徑:** N/A
 **預計驗證方式:** 
-- 確認 release/v0.2.0 分支中 v0.2.0-rc.1 標籤存在且測試通過
-- 檢查 release.sh 日誌顯示 BATCH-DONE PASS
+- 無需驗證（已結案），
