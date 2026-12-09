@@ -7,3 +7,10 @@
 FAIL SA-016 merge-guard：crates/ 沒有任何改動（程式碼任務沒有程式碼）
 ```
 - **建議修正點：** 任務分支應該對 crates/ 下的源碼有所修改；檢查是否漏掉了必要的程式碼變更。
+## 重驗：PR #34 與 main 衝突（head 26f5bdefddee8787d5835f9c93c39aea8af551ba）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-016-swe-1092` 的 PR #34 與 main 衝突（head 26f5bdefddee8787d5835f9c93c39aea8af551ba），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092 merge main`（不要 rebase／force），解衝突（codemod 改檔），`cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092/oh-my-moda && cargo check --workspace`，`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-016` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
