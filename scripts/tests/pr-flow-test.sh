@@ -536,6 +536,17 @@ ok "C7 origin/main 不是本機 main 祖先 → PUSH SKIP（等 pr-land 同步�
 ok "C7 分岔：沒有推、沒有通知 triage" bash -c '[ "$1" = "$2" ] && ! grep -q "agent prompt" "$3"' _ "$(omain)" "$OM" "$L/herdr.log"
 land "$NC7"; ok "C7 pr-land（持鎖、經 fd 9 呼叫 push-remote）不受鎖限制：同步並 MERGED（已合入）" last "^PR MERGED #$NC7 .*（已合入）$"
 
+echo "== C8 push-remote 推 main 前擋敏感路徑（push_policy.py，使用者 2026-12-09）"
+lcommit handoff/C8.md c8; mkdir -p "$R/.claude/skills/x"; echo x > "$R/.claude/skills/x/SKILL.md"; echo x > "$R/scripts/pump.sh"
+g add -- .claude/skills/x/SKILL.md scripts/pump.sh; g commit -qm "直接改 skill 與 pump" -- .claude/skills/x/SKILL.md scripts/pump.sh
+OM=$(omain); : > "$L/herdr.log"
+OUT=$(bash "$R/scripts/push-remote.sh" 2>&1); RC=$?
+ok "C8 本機 main 含敏感路徑 → PUSH FAIL「敏感路徑須走 PR，由使用者合併」列出檔案、exit 1" bash -c '[ "$2" = 1 ] && l=$(tail -1 <<<"$1") && [[ $l == "PUSH FAIL PUSHPOLICY DENY 敏感路徑須走 PR，由使用者合併：2 個（"* ]] && [[ $l == *.claude/skills/x/SKILL.md* ]] && [[ $l == *scripts/pump.sh* ]] && [[ $l != *handoff/C8.md* ]]' _ "$OUT" "$RC"
+ok "C8 拒推：origin main 未變、通知 triage" bash -c '[ "$1" = "$2" ] && grep -q "agent prompt" "$3"' _ "$(omain)" "$OM" "$L/herdr.log"
+g reset -q --hard HEAD~1
+OUT=$(bash "$R/scripts/push-remote.sh" 2>&1); RC=$?
+ok "C8 只有交接單 → PUSH OK、origin main 前進" bash -c '[ "$2" = 0 ] && [[ $(tail -1 <<<"$1") == "PUSH OK "* ]] && [ "$(git -C "$3" rev-parse main)" = "$4" ]' _ "$OUT" "$RC" "$O" "$(g rev-parse main)"
+
 STX=$(cd "$R" && bash -c '. scripts/lib-roles.sh; safe_text "$1" 50' _ "$(printf 'a\033[31mb\nc\td')$(printf '中%.0s' $(seq 100))")
 OUT=$STX
 ok "S5 safe_text 去控制字元（ESC、換行、tab）" bash -c '! LC_ALL=C grep -qP "[\x00-\x1f\x7f]" <<<"$1"' _ "$STX"

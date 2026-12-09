@@ -19,10 +19,10 @@ HOOKS=(edit-guard git-guard herdr-prompt-guard ommd-run-guard path-typo-guard un
 for t in bash git jq perl grep sed awk mktemp stat cat sort comm sha256sum python3; do command -v "$t" >/dev/null || abort "缺少相依工具 $t（PATH=$PATH）"; done
 grep -qP '\d' <<<1 2>/dev/null || abort "grep 不支援 -P（需要 GNU grep＋PCRE）"
 for h in "${HOOKS[@]}" lib-hook; do [ -f "$SRC/scripts/hooks/$h.sh" ] || abort "缺少 $SRC/scripts/hooks/$h.sh"; done
-for s in lib-roles.sh lib-batch.sh py/codemod.py tests/fake-bin/rg tests/gen-transcript.pl; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py tests/fake-bin/rg tests/gen-transcript.pl; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
 
 # ── SAFE 基準：只讀被測來源檔；不讀寫真 repo 的 docs/coordination、不看 git status（其他 agent 同時寫入不影響本測試）──
-src_sum() { (cd "$SRC/scripts" && cat hooks/*.sh lib-roles.sh lib-batch.sh py/codemod.py tests/fake-bin/rg | sha256sum); }
+src_sum() { (cd "$SRC/scripts" && cat hooks/*.sh lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py tests/fake-bin/rg | sha256sum); }
 SAFE_SRC0=$(src_sum)
 
 # ── 暫存環境 ────────────────────────────────────────────────────────────
@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/codemod.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -147,7 +147,7 @@ n0=$(logn 'DENY edit')
 expect deny "主 tree 程式碼（oh-my-moda/crates）" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
 why "類別 codemod" "codemod"
 why "附可照抄的腳本" "from codemod import Replace, Create, run"
-why "附可照抄的腳本（引號未跳脫）" 'sys.path.insert(0, "'
+why "附可照抄的腳本（引號未跳脫）" 'sys.path.append("'
 why "說明防護由 codemod 執行" "路徑防護由 codemod 執行"
 why "說明看最後一行即完成" "CODEMOD OK 即完成"
 why "說明 allow_text_traps" "allow_text_traps=True"
@@ -188,7 +188,7 @@ expect allow "Write /tmp/*.py 暫時腳本" $EG "$(wj Write /tmp/ommd-mod-x-1.py
 expect deny "Write worktree 的暫時腳本 tmp_fix.py" $EG "$(wj Write "$WT/tmp_fix.py")"; why "暫時腳本指向 /tmp" "/tmp"
 why "暫時腳本寫到 /tmp 或 stdin" "暫時腳本請寫到 /tmp/"
 expect allow "Edit repo 外的檔" $EG "$(ej "$T/scratch/x.md" 'zzz')"
-expect allow "~/.claude memory 的 Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/a.md")"
+expect allow "家目錄 .claude memory 的 Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/a.md")"
 expect allow "NotebookEdit repo 外" $EG "$(nbj /tmp/ommd-hooks-test-x/n.ipynb)"
 expect allow "名稱相近的目錄 oh-my-moda-x（不是 repo）" $EG "$(wj Write "$R-x/a.txt")"
 expect allow "無關的 git repo（common dir 不是主 repo）" $EG "$(wj Write "$T/scratch/other/a.txt")"
@@ -199,7 +199,7 @@ chk "擋下紀錄類別 edit/codemod" grep -q "DENY edit/codemod | " "$LOGF"
 # codemod.py 的路徑防護（edit-guard 把寫檔導到 codemod，原 edit-guard 規則 1／1b／1c／1d 改在這裡執行）：
 # cmx <OK|FAIL> <名稱> <root> <ops 運算式> <最後一行須含> [VAR=val…]——在 moda 工作階段（BASE）以 python3 -I 執行
 cmx() { local want=$1 name=$2 root=$3 ops=$4 has=$5; shift 5
-  OUT=$(printf 'import sys; sys.path.insert(0, sys.argv[1])\nfrom codemod import Replace, Create, run\nsys.exit(run([%s], root=sys.argv[2]))\n' "$ops" \
+  OUT=$(printf 'import sys; sys.path.append(sys.argv[1])\nfrom codemod import Replace, Create, run\nsys.exit(run([%s], root=sys.argv[2]))\n' "$ops" \
         | env "${BASE[@]}" "$@" python3 -I - "$R/scripts/py" "$root" 2>&1 | tail -1); RC=0; ERR=""
   if [[ $OUT == "CODEMOD $want"* && $OUT == *"$has"* ]]; then pass "codemod $want：$name"; else fail "codemod $name（期望 $want 含「$has」）"; fi; }
 cmx FAIL "主 tree 程式碼（main-tree）" "$R" 'Replace("oh-my-moda/crates/a/src/main.rs", "fn main() {}", "fn main() { }")' "主 tree 的程式碼"
@@ -916,7 +916,7 @@ done
 for cs in 'gh auth status' 'gh auth status -h github.com' 'gh auth status --hostname github.com' 'gh auth status -a'; do
   expect allow "S2 gh：$cs" $GH "$(bj "$cs" "$W")"
 done
-# C2 程式碼定義（lib-batch.sh is_code_path）：任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs
+# C2 程式碼定義（pr_policy.py is_code_path）：任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs
 for p in oh-my-moda/oh-my-moda/crates/x/src/lib.rs oh-my-moda-skills/crates/y/a.txt Cargo.lock Cargo.toml oh-my-moda/Cargo.lock tools/build.rs scripts/x.rs crates/z/README.md; do
   expect deny "C2 Write 主 tree 程式碼 $p" $EG "$(wj Write "$R/$p")"
 done

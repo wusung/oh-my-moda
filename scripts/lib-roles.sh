@@ -567,7 +567,7 @@ herdr() {
 #   （moda agent 以 HOME=<自備目錄> 執行 pr-land.sh 就能偽造登記；2026-12-09 審查 S1）
 PR_APPROVED_DIR=/home/ubuntu/.local/state/oh-my-moda/pr-approved
 # pr_path_class（實作 scripts/py/pr_policy.py path_class，2026-12-09 收斂；pr/* 的 user-merge 分級也用它）：stdin 為 NUL 分隔的改動路徑（呼叫端一律 git diff --no-renames，改名的舊路徑也要列出）→ 每行
-#   「CODE<TAB>路徑」：程式碼（lib-batch.sh is_code_path），只走批次，拒絕；
+#   「CODE<TAB>路徑」：程式碼（pr_policy.py is_code_path），只走批次，拒絕；
 #   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——防護與流程控制本身（hooks、git hooks、CI、
 #     角色／hook／批次共用函式庫、push-remote、pr-*.sh、推進器、.claude/settings*.json）、建置與出版腳本、Rust workspace 其他檔、白名單外；
 #   沒有輸出：白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）。

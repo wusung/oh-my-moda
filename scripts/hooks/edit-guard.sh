@@ -64,7 +64,7 @@ esac
 IFS= read -r -d '' msg <<EOF || true
 已攔截：repo 與 worktree 內的檔案（程式碼、assets、設定、文件）不得用 $tool 直接改，一律寫 Python 腳本以 codemod.py 套用（使用者 2026-12-09；coordinator 也適用；skill reference/scripts.md「產生 assets 與程式碼」）。用 Bash 執行：
 python3 -I - <<'PY'
-import sys; sys.path.insert(0, "$ROOT/scripts/py")
+import sys; sys.path.append("$ROOT/scripts/py")
 from codemod import Replace, Create, run
 sys.exit(run([Replace("<相對 root 的檔>", "<原文>", "<新文>")], root="<你的 worktree；交接單用 $ROOT>"))
 PY
