@@ -69,7 +69,7 @@ ommd --model <模型名稱> --print "你好"
 | Claude Code | ✅ | ❌ | ⏳ | ⏳ | ⏳ | 目前唯一對標 |
 | OpenAI Codex | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
 | GitHub Copilot | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
-| Google Antigravity | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+| Cursor | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
 
 圖例：✅ 已提供　⏳ 規劃中　❌ 不規劃
 
@@ -84,6 +84,6 @@ ommd --model <模型名稱> --print "你好"
 ## 商標與免責聲明
 
 - Claude 與 Claude Code 為 Anthropic 的商標；本專案僅參考其操作方式，與 Anthropic 無關，未經其背書或支援。
-- OpenAI Codex、GitHub Copilot、Google Antigravity 分屬 OpenAI、GitHub（Microsoft）、Google 的商標；未來目標中提及僅為說明對標方向，本專案與上述公司無關。
+- OpenAI Codex、GitHub Copilot、Cursor 分屬 OpenAI、GitHub（Microsoft）、Anysphere 的商標；未來目標中提及僅為說明對標方向，本專案與上述公司無關。
 - 本專案與數位發展部、數位產業署無隸屬關係，未經其背書或支援；moda 平台的服務條款、可用模型與額度以 moda 官方公告為準。
 - 使用時請自行評估風險；問題請回報至本 repo 的 Issues，勿向 moda 或 Anthropic 客服反映。
