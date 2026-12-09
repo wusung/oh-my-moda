@@ -75,21 +75,21 @@ ommd --model <模型名稱> --print "你好"
 | coding | ✅ 已提供 | ⏳ 規劃中 | ⏳ 規劃中 |
 | desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 
-### OpenAI Codex（OpenAI） — 資源與 token 足夠時啟動
+### OpenAI Codex（OpenAI）— 資源與 token 足夠時啟動
 
 | 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
 |---|---|---|---|
 | coding | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 | desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 
-### GitHub Copilot（GitHub／Microsoft） — 資源與 token 足夠時啟動
+### GitHub Copilot（GitHub／Microsoft）— 資源與 token 足夠時啟動
 
 | 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
 |---|---|---|---|
 | coding | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 | desktop use（電腦操作） | ⏳ 規劃中 | ⏳ 規劃中 | ⏳ 規劃中 |
 
-### Google Antigravity（AGY，Google） — 資源與 token 足夠時啟動
+### Google Antigravity（AGY，Google）— 資源與 token 足夠時啟動
 
 | 能力 ＼ 介面 | CLI（終端機） | 桌面 App | Web |
 |---|---|---|---|
