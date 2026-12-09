@@ -39,3 +39,16 @@
 **Notes:** 不要載入任何 skill（oh-my-moda-workflow 例外）。所有指令用 Bash tool 實際執行，並貼真實輸出。不讀憑證檔。寫檔用 Write／Edit 工具，不用 shell 的 echo／heredoc／$(cat …) 寫整份檔案。
 
 ## Reply
+**結論摘要**
+研究 Claude Code 的 system prompt 行為，識別身分與語義、回應長度與格式、工具使用政策、任務管理、程式碼慣例遵循、git/PR 流程等六個主要差距，並對應編寫 REQ-237 至 REQ-243。
+
+**REQ 清單**
+REQ-237-identity-role.md
+REQ-238-response-length.md
+REQ-240-tool-usage-policy.md
+REQ-241-task-management.md
+REQ-242-code-conventions.md
+REQ-243-git-pr-flow.md
+
+**Commit hash**
+cb9bc4be
