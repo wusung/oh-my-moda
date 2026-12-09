@@ -4,14 +4,15 @@
 # 0 受保護路徑（lib-hook.sh hook_pathclass）：憑證讀寫都擋（cred）；主 tree 防護與建置設定（guard）、PR 核准登記（approved）寫入擋。Read 到此為止。
 # 1c review tab（OMMD_AGENT_ROLE=review，沒有 Bash）只准寫開工紀錄那個 PR 的 handoff/PR-<n>-review.md，其他檔一律擋（review-readonly）。
 # 1d ~/.local/state/oh-my-moda/release/ 只由 release.sh／backport-register.sh 寫（release-state）。
-# 3 codemod（使用者 2026-12-09）：Edit／Write／MultiEdit／NotebookEdit 寫 repo 或 worktree（正規化後在 oh-my-moda/、oh-my-moda-wt/ 底下）一律擋，
+# 3 codemod（使用者 2026-12-09）：Edit／Write／MultiEdit／NotebookEdit 寫 repo 或 worktree（正規化後在 oh-my-moda/、oh-my-moda-wt/ 底下，或 git common dir 是主 repo 的 .git）一律擋，
 #   改由 LLM 寫 Python 腳本以 scripts/py/codemod.py 套用（precheck＋語法檢查＋全有或全無，看最後一行 CODEMOD OK 即完成）。
 #   起因（2026-12-09 同一天）：docs/usage.md 被寫成字面 $(cat …)、main.rs 出現未閉合的大括號、公告反引號被吃掉、backlog 一列被拆成多份。
 #   repo 外（scratchpad、/tmp、~/.claude memory）照舊放行。
 # 已併入規則 3、不再執行的舊規則（擋下紀錄 DENY edit/<類別> 判讀用；2026-12-09 前的紀錄仍會出現）：
 #   main-tree（1，主 tree 程式碼）、changelog-not-pm／changelog-path（1b，changelog 只准 PM 在 changelog-* worktree）、
 #   plan-not-pm（1d，docs/releases/next.md 只准 PM）、review-file-not-review（1c，非 review 角色寫 review 單）、old-not-found（2，Edit 的 old_string 不在檔案中）。
-#   角色限制改由 path-typo-guard（shell／codemod 寫 next.md、review 單）、git-guard（changelog-* 只准 PM ff 合入）承擔。
+#   這些限制（含逃出 root、憑證、主 tree 程式碼與防護設定、changelog／next.md 只准 PM、review 單只准 review）改由 scripts/py/codemod.py policy_error 執行；
+#   本 hook 只負責把寫檔導到 codemod。Bash 直接寫檔（sed、重導向…）仍是「只防出錯」的既知缺口（guards.md 殘餘風險）。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "edit-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }   # 固定 PATH／jq（2026-12-08 審查 H4）
 hook_is_agent_session || exit 0   # 先判斷工作階段：非 moda／ommd-moda 直接放行（不讀 stdin、不跑 fail-closed 外殼；2026-12-09 審查 Q2）
@@ -47,14 +48,21 @@ case "$pn" in "$HOME"/.local/state/oh-my-moda/release/*|/home/ubuntu/.local/stat
   deny "已攔截：~/.local/state/oh-my-moda/release/ 是出版狀態（hold、合併清單 manifest、切點紀錄 cut/、backport 登記），只由 release.sh／backport-register.sh 寫入；暫停出版由 coordinator 處理。" "release-state" ;;
 esac
 
-# 3 repo／worktree 內的檔案一律用 codemod 腳本改
-case "$pn" in "$ROOT"|"$ROOT"/*|"$ROOT"-wt/*)
-  deny "已攔截：repo 與 worktree 內的檔案（程式碼、assets、設定、文件）不得用 $tool 直接改，一律寫 Python 腳本以 codemod.py 套用（使用者 2026-12-09；skill reference/scripts.md「產生 assets 與程式碼」）。用 Bash 執行：
-python3 -I - <<'PY'
-import sys; sys.path.insert(0,\"$ROOT/scripts/py\")
-from codemod import Replace, Create, run
-sys.exit(run([Replace(\"<相對 root 的檔>\", \"<原文>\", \"<新文>\")], root=\"<你的 worktree；交接單用 $ROOT>\"))
-PY
-暫時腳本請寫到 /tmp/（例：/tmp/ommd-mod-<主題>.py）或用 stdin（如上），不要放進 repo 或 worktree。新檔用 Create(\"<檔>\", \"<內容>\")；多處修改放進同一個 list（全有或全無）。看最後一行：CODEMOD OK 即完成，不必再 Read 複查；CODEMOD FAIL 就修腳本重跑。.md／.txt 會擋新增的 \$(cat …)、字面 \\n、內容被清空；文件本身確實要寫出這些字樣時，該筆 Replace／Create 加 allow_text_traps=True。主 tree 的程式碼仍不得改（用自己的 worktree）。" "codemod" ;;
+# 3 repo／worktree 內的檔案一律用 codemod 腳本改。本 repo＝路徑在 $ROOT、$ROOT-wt/ 底下，或所在目錄（不存在就往上找）的 git common dir 是 $ROOT/.git
+#   （任何位置的 worktree 都算，例：scratchpad 的 wt-*；2026-12-09 審查）
+case "$pn" in "$ROOT"|"$ROOT"/*|"$ROOT"-wt/*) ;; *)
+  d=$pn; while [ ! -d "$d" ]; do d=${d%/*}; d=${d:-/}; done
+  gcd=$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_COMMON_DIR git -C "$d" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  [ -n "$gcd" ] && [ "$(realpath -m -- "$gcd")" = "$(realpath -m -- "$ROOT/.git")" ] || exit 0 ;;
 esac
-exit 0
+IFS= read -r -d '' msg <<EOF || true
+已攔截：repo 與 worktree 內的檔案（程式碼、assets、設定、文件）不得用 $tool 直接改，一律寫 Python 腳本以 codemod.py 套用（使用者 2026-12-09；skill reference/scripts.md「產生 assets 與程式碼」）。用 Bash 執行：
+python3 -I - <<'PY'
+import sys; sys.path.insert(0, "$ROOT/scripts/py")
+from codemod import Replace, Create, run
+sys.exit(run([Replace("<相對 root 的檔>", "<原文>", "<新文>")], root="<你的 worktree；交接單用 $ROOT>"))
+PY
+暫時腳本請寫到 /tmp/（例：/tmp/ommd-mod-<主題>.py）或用 stdin（如上），不要放進 repo 或 worktree。新檔用 Create("<檔>", "<內容>")；多處修改放進同一個 list（全有或全無）。看最後一行：CODEMOD OK 即完成，不必再 Read 複查；CODEMOD FAIL 就修腳本重跑。.md／.txt 會擋新增的 \$(cat …)、字面 \\n、內容被清空；文件本身確實要寫出這些字樣時，該筆 Replace／Create 加 allow_text_traps=True。
+路徑防護由 codemod 執行：逃出 root、憑證、主 tree 的程式碼與防護設定、出版狀態、changelog（只准 PM 在 changelog-* worktree）、docs/releases/next.md（只准 PM）、review 單（只准 review）會回 CODEMOD FAIL 已拒寫；被拒時改在自己的 worktree 做或交給對應角色。
+EOF
+deny "${msg%$'\n'}" "codemod"

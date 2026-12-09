@@ -20,7 +20,7 @@
 **Artifact Location:** <絕對路徑>
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
-2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
+2. Bash：codemod 改同檔（python3 -I - <<'PY' … Replace("<相對路徑>", "<原文：從步驟 1 的 Read 輸出逐字複製 1～3 行>", "<新文>") … root=<worktree>），貼最後一行 CODEMOD OK
 3. Bash：cd <worktree>/oh-my-moda && cargo check --workspace 2>&1 | tail -5，貼真實輸出
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
 
@@ -37,7 +37,7 @@
 1. prompt 只放一句 `請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 塞長說明。
 2. `Steps` 每步寫成「tool＋絕對路徑＋動作＋證據」，不寫抽象目標。
    - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
-   - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`
+   - ✅ `2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製 1～3 行，貼最後一行 CODEMOD OK`（新建交接單用 `Create(…)`、回 Reply 區用 `Replace`）
    - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
