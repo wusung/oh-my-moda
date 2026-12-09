@@ -38,3 +38,15 @@
 | 無法轉換 | SEMVER-coordinator | SEMVER-coordinator | 未合入（3 個 commit），但不是 SEMVER-coordinator／SEMVER-coordinator-… 的 task／fix 分支：交 lead 裁決 |
 
 ## Reply
+
+**裁決：**
+1. SA-010：分支僅有
+晶片外 .rs 改動（不會被編譯），不屬於本任務，棄用該分支並移除相關 handoff 檔案至 handoff/archive/。
+2. SA-062：保留分支，請 swe 將分支更新至 main（git merge main），在 PR 說明中加入「**大量刪除：** <理由>」並使用 `task_pr.py open SA-062` 開 PR。
+3. SA-200-swe-1121：棄用該分支（淨刪除 2541 行，無正當理由），移除相關 handoff 檔案至 handoff/archive/；保留 SA-200-swe-20261213 依照既有合併單處理。
+4. SA-202：分支僅新增 bash 邏輯（違反預設 Python 原則），棄用該分支並移除相關 handoff 檔案至 handoff/archive/。
+5. SA-204-swe-1150：保留分支，請 swe 將分支更新至 main（git merge main），在 PR 說明中加入「**大量刪除：** <理由>」並使用 `task_pr.py open SA-204` 開 PR。
+6. SEMVER-coordinator：保留該工作，請負責人將分支命名為 SEMVER-coordinator-swe-<label>（<label> 為簡短描述，例如 SEMVER-coordinator-swe-1），然後使用 `task_pr.py open SEMVER-coordinator` 開 PR。若無人認領，則作廢。
+7. 其他項目（不存在／已合入）：無需進一步動作，視為已完成或無效。
+
+**裁決完成：** 2026-12-10 05:30
