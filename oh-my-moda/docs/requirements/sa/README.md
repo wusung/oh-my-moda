@@ -256,7 +256,7 @@
 | 內部代理通訊 | 在內部代理間進行通訊的機制【來源: ommd --help】 | 未實作 | M2 | REQ-216-internal-agent-communication.md |
 
 ## 認證功能
-| 認證方法管理 | 定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式【來源: ommd --help】 | 未實作 | M1 | REQ-221-auth-methods.md |
+| 登入功能（opencode ∩ omp，moda API key 預設） | `ommd auth login`／`logout`／`status`、`/login`、`/logout`；方式＝moda API key（預設）＋API key／env＋Copilot 裝置碼＋ChatGPT OAuth＋GitLab OAuth＋xAI 裝置碼；取代 REQ-064、作廢 REQ-079／REQ-101【來源: opencode v2.5.0、omp 19.4.1 原始碼與 --help；使用者 2026-12-08】 | 未實作（`--device-code-flow` 為模擬） | M1（第一階段）／M2（第二階段） | REQ-221-auth-methods.md |
 |身分與語義|TODO: 從 claude --help 獲取|未實作|M2|REQ-237-core-system-prompt.md|
 |回應長度與格式|TODO: 從 claude --help 獲取|未實作|M2|REQ-238-environment-memory-injection.md|
 |工具使用政策|TODO: 從 claude --help 獲取|未實作|M2|REQ-240-tool-usage-policy.md|
