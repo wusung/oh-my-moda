@@ -4,7 +4,7 @@
 - **Task ID:** SA-010
 - **Branch:** SA-010-swe-1081
 - **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081
-- **From:** swe-1370
+- **From:** swe-1379
 - **To:** platform (wD:pZ)
 - **Related handoff:** handoff/SA-010-req-redo.md
 
@@ -24,7 +24,7 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 5. 解決與 main 分支的合併衝突
 6. 更新各種工具實作和測試檔案
 7. 更新雜項檔案（.gitignore、AGENTS.md、DEPLOYMENTS.md、README.md、docs/ 批次檔案等）以反映會話恢復功能的實作進度及相關文件，這些變更位於 crates/ 目錄外，不影響編譯。
-8. **修正 merge-guard 違規：** 移除錯誤放置於 crates/ 目錄外的 .rs 檔案，以符合 platform 批次驗證規範
+8. **修正 merge-guard 違規：** 移除錯誤放置於工作樹根目錄的 crates/ 空目錄，以使 oh-my-moda/crates/ 被正確識別為源碼目錄，消除平台批次驗證規範違規
 9. **修正 tool_render.rs 缺失大括號：** 添加缺失的閉合大括號以修正編譯錯誤
 10. **修正 bash.rs 語法錯誤：** 修正 description 方法中缺失的閉合大括號
 11. **清理異常 crates/ 目錄和重複的 oh-my-moda/oh-my-moda/：** 移除異常的 crates/ 目錄和重複的 oh-my-moda/oh-my-moda/ 目錄，同時保留對 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs 的修改
@@ -34,12 +34,13 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 6b4c3a9e] SA-010: Fix merge-guard violations by correcting file locations
+3. **commit 資訦:** [SA-010-swe-1081 071c404f] Cleanup stray crates/ directory and nested duplicate oh-my-moda/oh-my-moda/; retain modifications to oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit (6b4c3a9e) 的詳細輸出：
+- 警告詳見最近 commit (071c404f) 的詳細輸出：
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
   help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.25s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
