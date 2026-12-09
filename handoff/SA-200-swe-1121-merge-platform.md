@@ -8,7 +8,7 @@
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.50s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.60s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1121 log --oneline main..HEAD:**
 be637cad SA-200-swe-1121: Update merge platform with explanation for large deletions and cargo check output
 19fded6f SA-200-swe-1121: 更新 cargo check 時間並修正大量刪除說明以通過 merge-guard 檢查
