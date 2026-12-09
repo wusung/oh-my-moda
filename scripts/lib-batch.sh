@@ -6,7 +6,7 @@
 BATCH_DOC_RE='^(oh-my-moda/)?docs/(test-reports|qa|batches)/[^/]+\.md$|^(oh-my-moda/)?docs/usage\.md$'
 # 修正分支（不是 <TaskID>-… 的）：batch-merge.sh 先合
 BATCH_FIX_RE='^(DEVELOP-REGRESS|REGRESS|RELEASE-v|INTEGRATE)-'
-# 非批次 PR 分支（pr-open.sh／pr-approve.sh／pr-land.sh／push-remote.sh --branch 共用；2026-12-08）
+# 非批次 PR 分支（pr-open.sh／pr-land.sh／pr-merge.sh／push-remote.sh --branch 共用；2026-12-08）
 PR_RE='^pr/[a-z0-9][a-z0-9._-]{0,60}$'
 # 出版分支（push-remote.sh --branch；SemVer 每段不得有前導零）
 REL_RE='^(release|hotfix)/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'

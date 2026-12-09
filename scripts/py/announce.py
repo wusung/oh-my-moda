@@ -22,7 +22,7 @@ import re
 import subprocess
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import release_notes  # noqa: E402
 
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"

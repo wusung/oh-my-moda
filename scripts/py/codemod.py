@@ -2,7 +2,7 @@
 """改檔腳本共用函式庫（使用者 2026-12-09：程式碼與 assets 一律由 LLM 寫 Python 腳本改，腳本自己 precheck，不必 LLM 再檢查一次）。
 
 用法（一次性腳本放 /tmp/ 或用 stdin：python3 -I - <<'PY' … PY）：
-    import sys; sys.path.insert(0, "/home/ubuntu/Workspace/oh-my-moda/scripts/py")
+    import sys; sys.path.append("/home/ubuntu/Workspace/oh-my-moda/scripts/py")
     from codemod import Replace, Create, run
     run([
         Replace("oh-my-moda/crates/x/src/a.rs", "fn old(", "fn new(", count=1),

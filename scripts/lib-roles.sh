@@ -131,36 +131,23 @@ acc_latest() { awk '/^## 重驗/{buf=""} {buf=buf $0 "\n"} END{printf "%s", buf}
 needs_clarify() { [ -f "$1" ] && acc_latest <"$1" | grep -qP '^\s*\*\*分類：\*\*\s*需求待釐清' && ! acc_latest <"$1" | grep -qP '^\s*\*\*釐清完成：\*\*'; }
 clarify_note() { [ -f "$1" ] && acc_latest <"$1" | grep -oP '^\s*\*\*釐清完成：\*\*\s*\K.*' | tail -1; }
 no_redispatch() { clarify_note "$1" | grep -q '不需重派'; }
-# ── 批次 PR（pr-merge.sh、review-start.sh、batch-abandon.sh、pump.sh 規則 10b／10c 共用）──
+# ── 批次 PR／pr/* PR（pr-merge.sh、review-start.sh、batch-abandon.sh、pump.sh 規則 10b／10c 共用；邏輯在 scripts/py/pr_lib.py，這裡只留一行呼叫）──
 TASK_RE='[A-Z]+-[0-9]+[a-z]?'   # Task ID；批次內以「Merge branch '<TaskID>-…'」辨識
 batch_tasks() { git -C $ROOT log --merges --format=%s "main..$1" 2>/dev/null | grep -oP "^Merge branch '\K$TASK_RE(?=-)" | sort -u | paste -sd' '; }
-pr_valid_head() { git -C $ROOT cat-file -e "$1^{commit}" 2>/dev/null && git -C $ROOT merge-base --is-ancestor "$1" "$2"; }   # <PR head> <本機批次 commit>
 pr_pick() { # <gh pr list 的 JSON> <本機批次 commit> → 有效 PR（head 是本機批次 commit 的祖先）的 JSON；OPEN 優先，其次編號最大
-  local p; jq -c '.[]' <<<"$1" | while IFS= read -r p; do pr_valid_head "$(jq -r .headRefOid <<<"$p")" "$2" && printf '%s\n' "$p"; done \
-    | jq -sc 'sort_by(.state!="OPEN", -.number)|.[0] // empty'; }
+  python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" pick "$1" "$2"; }
 pr_state_cleanup() { # <PR 編號> <批次分支>：PR 合入或撤下後清除狀態檔
-  rm -f "$COORD/.pr-fail-$2" "$COORD/.pr-transient-$2" "$COORD/.pr-label-$1" "$COORD"/.pr-comment-"$1"-* "$COORD"/.pump/review-try-"$1"-*; }
+  python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" cleanup "$1" "$2"; }
 reply_section() { awk '/^## Reply/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' "$1" 2>/dev/null; }   # 最後一個「## Reply」標題之後的原文
-# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並寫開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id>）
+# review 單 handoff/PR-<n>-review.md：review agent（review tab）寫判定；review-start.sh 產生並寫開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>）
 REVIEW_REC=$COORD/.review-started
 REVIEW_FMT='「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）'
-pr_review_raw() { [ -f "$HANDOFF_DIR/PR-$1-review.md" ] && reply_section "$HANDOFF_DIR/PR-$1-review.md"; }   # 原文（輸出用）
 pr_review_lines() { # 比對用：Reply 區去掉 ``` 區塊與 > 引用行，全形「｜：」正規化為半形
-  pr_review_raw "$1" | sed 's/｜/|/g; s/：/:/g' | awk '/^[[:space:]]*(```|~~~)/{f=!f; next} !f && !/^[[:space:]]*>/'; }
+  python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" lines "$1"; }
 pr_review_verdict() { # <PR 編號> <PR head 40 位> → PASS|FAIL；不成立（無開工紀錄、早於開工、Head 不符、重複或矛盾）→ 空
-  local f=$HANDOFF_DIR/PR-$1-review.md rn rh l hl rl h
-  [ -f "$f" ] && [ -f "$REVIEW_REC" ] && [ "$f" -nt "$REVIEW_REC" ] || return 0
-  read -r rn rh _ < "$REVIEW_REC"; [ "$rn" = "$1" ] && [ "$rh" = "$2" ] || return 0
-  l=$(pr_review_lines "$1")
-  [ "$(grep -cP '^\s*\*\*Head:\*\*' <<<"$l")" = 1 ] && [ "$(grep -cP '^\s*\*\*Review:\*\*' <<<"$l")" = 1 ] || return 0
-  hl=$(grep -nP '^\s*\*\*Head:\*\*' <<<"$l" | cut -d: -f1); rl=$(grep -nP '^\s*\*\*Review:\*\*' <<<"$l" | cut -d: -f1)
-  [ "$rl" = $(( hl + 1 )) ] || return 0
-  h=$(grep -oP '^\s*\*\*Head:\*\*\s*`?\K[0-9a-f]{40}(?=`?\s*$)' <<<"$l"); [ "$h" = "$2" ] || return 0
-  grep -oP '^\s*\*\*Review:\*\*\s*`?\K(PASS|FAIL)(?=`?\s*$)' <<<"$l"; }
+  python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" verdict "$1" "$2"; }
 review_running() { # review tab 是否在跑：開工紀錄的 pane 還在（建立中 pane 為 -，300 秒內視為在跑）
-  local n h p t; read -r n h p t _ 2>/dev/null < "$REVIEW_REC" || return 1
-  if [ "$p" = - ]; then [ $(( $(date +%s) - ${t:-0} )) -lt 300 ]
-  else command herdr pane list --workspace $WS 2>/dev/null | jq -e --arg p "$p" '.result.panes[]|select(.pane_id==$p)' >/dev/null; fi; }
+  python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" review-running; }
 redo_clarify_ids() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && echo "$i"; done | tr '\n' ' '; }
 redo_next() { local i a; for i in $(redo_ids); do a=$(acc_file "$i"); needs_clarify "$a" && continue; no_redispatch "$a" && continue
   redo_handled "$i" || { echo "$i"; return 0; }; done; return 1; }
@@ -575,27 +562,18 @@ herdr() {
   fi
   command herdr "$@"
 }
-# ── 非批次 PR（pr/<slug>：pr-open.sh 開、coordinator 以 pr-approve.sh 核准、platform 以 pr-land.sh 合併；推進器規則 10d，2026-12-08）──
-# 核准登記 <n>：第一行 head 40 位、第二行審查摘要（需使用者核准的路徑須含 user-approved）。寫死絕對路徑，不從 $HOME 推
+# ── 非批次 PR（pr/<slug>：pr-open.sh 開、review tab 審查（規則 10b-pr）、pr-land.sh 合併；推進器規則 10d，2026-12-08）──
+# 舊核准登記目錄（pr-approve.sh 已於 2026-12-09 停用；pr-land.sh 只偵測舊檔並記 log、一律忽略、不刪）。寫死絕對路徑，不從 $HOME 推
 #   （moda agent 以 HOME=<自備目錄> 執行 pr-land.sh 就能偽造登記；2026-12-09 審查 S1）
 PR_APPROVED_DIR=/home/ubuntu/.local/state/oh-my-moda/pr-approved
-# pr_path_class：stdin 為 NUL 分隔的改動路徑（呼叫端一律 git diff --no-renames，改名的舊路徑也要列出）→ 每行
+# pr_path_class（實作 scripts/py/pr_policy.py path_class，2026-12-09 收斂；pr/* 的 user-merge 分級也用它）：stdin 為 NUL 分隔的改動路徑（呼叫端一律 git diff --no-renames，改名的舊路徑也要列出）→ 每行
 #   「CODE<TAB>路徑」：程式碼（lib-batch.sh is_code_path），只走批次，拒絕；
-#   「USER<TAB>路徑」：需使用者核准（pr-approve.sh --user-approved）——防護與流程控制本身（hooks、git hooks、CI、
+#   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——防護與流程控制本身（hooks、git hooks、CI、
 #     角色／hook／批次共用函式庫、push-remote、pr-*.sh、推進器、.claude/settings*.json）、建置與出版腳本、Rust workspace 其他檔、白名單外；
 #   沒有輸出：白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）。
 #   與 lib-release.sh SENSITIVE_RE（release／backport 的受保護路徑）用途不同，見 skill reference/guards.md「敏感路徑的兩套定義」。
 pr_path_class() {
-  local p
-  while IFS= read -r -d '' p; do
-    if is_code_path "$p"; then printf 'CODE\t%s\n' "$p"; continue; fi
-    case "$p" in
-      scripts/hooks/*|scripts/git-hooks/*|.github/*|scripts/lib-roles.sh|scripts/lib-hook.sh|scripts/lib-batch.sh|scripts/push-remote.sh|scripts/pr-*.sh|scripts/pump.sh|\
-      .claude/settings*.json|scripts/cargo-limit.sh|scripts/release.sh|scripts/deploy-ommd.sh|scripts/ci-rust-toolchain.sh|"$RS"/*) printf 'USER\t%s\n' "$p" ;;
-      scripts/*|.claude/skills/*|tasks/*|docs/*|AGENTS.md) ;;
-      *) printf 'USER\t%s\n' "$p" ;;
-    esac
-  done; }
+  python3 -I "$ROOT/scripts/py/pr_policy.py" path-class --rs "$RS"; }
 pr_land_actions() { # <platform pane> <coordinator pane>；stdin：pr-land.sh --scan 輸出；呼叫者提供 push <key> <冷卻秒> <pane> <訊息>（pump.sh）
   local l n h k
   while IFS= read -r l; do

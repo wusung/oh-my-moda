@@ -6,7 +6,8 @@
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
-#  10c review：判定成立或批次結束 → 關 review tab（以開工紀錄的 pane 辨識）
+#            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS 由 pr-merge.sh 合併；碰敏感路徑（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
+#  10c review：判定成立或批次／pr/* PR 結束 → 關 review tab（以開工紀錄的 pane 辨識）
 #  10d 非批次 PR：coordinator 的 pr/<slug> PR CI 通過（pr-land.sh --scan READY）→ 推 platform 執行 pr-land.sh；已合併未同步 → 推 platform 重跑
 #   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
 #              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
@@ -172,6 +173,8 @@ if [ -n "$bf" ]; then
          push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
        fi ;;
   esac
+elif [ ${#pend[@]} -gt 0 ] && [ -e "$COORD/.pump/hold-batch" ]; then
+  log pump "批次暫停（$COORD/.pump/hold-batch 存在；使用者 2026-12-09：改每任務 PR 流程前不再本機合併）：待驗證合併單 ${#pend[@]} 張"
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N
   age=$(( $(date +%s) - oldest ))
@@ -185,6 +188,10 @@ elif [ ${#pend[@]} -gt 0 ]; then
     FINISHING+="pending-merge "   # 還在收集：整合先等（最多 INTEGRATE_MAX_WAIT）
   fi
 fi
+# 10b-pr coordinator 的 pr/* PR（使用者 2026-12-09：作者、審查者、合併者分開）：OPEN、head 分支 pr/*、作者＝gh 登入帳號、非 fork → 沒有判定開 review tab（單一實例，
+#   批次 PR 待審時批次優先）、review PASS＋auto＋CI 通過 → pr-merge.sh 合併；user-merge 只審不合；FAIL → 交接單推 coordinator。實作與節流：scripts/py/pr_pump.py 檔頭。
+#   觸發事件：handoff/ 寫入（review 單寫回）叫醒推進器；備援間隔：GitHub 端沒有本機事件來源，背景掃描每 PR_POLL（180）秒最多一次。
+while IFS=$'\t' read -r qk qc qp qm; do push "$qk" "$qc" "$qp" "$qm"; done < <(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" scan --batch-state "${prs:-}")
 
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
@@ -353,7 +360,7 @@ done
 
 # 10d 非批次 PR（coordinator 以 pr-open.sh 開的 pr/<slug>；使用者 2026-12-08：「platform 應該是處理 PR merge 到 main」）：lib-roles.sh pr_land_pump
 #   每 PR_POLL（預設 180）秒最多在背景（setsid，flock 防重入）啟動一次 pr-land.sh --scan，本輪讀上一輪的結果（同規則 10b 不阻塞推進器）。
-#   READY（只有 coordinator 以 pr-approve.sh 核准、head 相符、CI 通過才會出現）→ 推 platform 執行 pr-land.sh <n>（同一 head 900 秒一次）；
+#   READY（--scan 不帶 PRLAND_REVIEW，正常不會出現：pr-approve 與 GitHub Approve 已停用／移除）→ 推 platform 執行 pr-land.sh <n>（同一 head 900 秒一次）；
 #   SYNC／SYNC-FAIL（已合入 GitHub、本機 main 未同步）→ 推 platform 重跑（1800 秒一次），連續 3 次失敗 → 以【上報使用者】推 coordinator；
 #   FAIL 由 pr-land.sh 通知 coordinator（同一 head 一次），不推 platform；WAIT（含未核准）／ERROR 不動作。
 #   觸發事件：CI 結論與核准狀態沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時。
@@ -378,15 +385,15 @@ dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/de
 
 # 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
 #   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。
-#   該 PR head 的判定已成立 → 閒置時關 tab；批次已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
+#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
 #   還沒判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。紀錄的 pane 為 -（建立中）或已不存在 → 不動作。
-if read -r rvn rvh rvp rvt rvb 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
+if read -r rvn rvh rvp _ 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
   rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
   if [ -n "$rvtab" ]; then
-    rvage=$(( $(date +%s) - ${rvt:-0} ))
-    if [ -n "$(pr_review_verdict "$rvn" "$rvh")" ] || { [ "${bf:-}" != "$HANDOFF_DIR/BATCH-$rvb-platform.md" ] && [ "$rvage" -ge 120 ]; }; then
-      is_idle "$rvp" && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或批次已結束 → tab close"
-    elif [ "$rvage" -ge 120 ] && is_idle "$rvp"; then
+    rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none
+    if [ "$rva" = close ]; then
+      is_idle "$rvp" && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
+    elif [ "$rva" = nudge ] && is_idle "$rvp"; then
       push "review-left-$rvn-${rvh:0:12}" 900 "$rvp" "推進器（事實核對）：$HANDOFF_DIR/PR-$rvn-review.md 的 Reply 區還沒有 PR head $rvh 成立的判定。格式：$REVIEW_FMT。請繼續執行該單步驟 3～6；只讀，不改其他檔案。"
     fi
   fi
@@ -416,11 +423,13 @@ fi
 
 # 規則 11：交接單自動 commit（使用者 2026-12-05）。各角色寫交接單後常不 commit，主 tree 未追蹤檔持續累積。
 # 只動 handoff/ 頂層 *.md（含子目錄 backup/ 除外）；只提交這些路徑（git commit -- <paths>），不碰其他人的改動；
+#   handoff/PR-<n>-review.md 只在和 review 開工紀錄（.review-started 的 PR 編號與 head）對得上時才提交（pr_lib.py handoff-filter，2026-12-09 審查）；
 # 每 HANDOFF_COMMIT_EVERY 秒（預設 300）最多一次；index.lock 存在（別人正在 commit）就留到下一輪。
 #   pr-land.sh 執行中（持有 .pr-land.lock：推本機 main → GitHub 合併 → 本機 ff 之間）也留到下一輪，減少本機 main 與 merge commit 分岔（2026-12-08；分岔仍由 pr-land.sh 以同步 commit 處理）。
 f=$COORD/.handoff-commit; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)
 if [ $(( now - last )) -ge "${HANDOFF_COMMIT_EVERY:-300}" ] && [ ! -e "$ROOT/.git/index.lock" ] && flock -n "$COORD/.pr-land.lock" true 2>/dev/null; then
   mapfile -t hp < <(git -C $ROOT status --porcelain -uall -- handoff/ | awk '$1 ~ /^(\?\?|M|A)$/ {print $2}' | grep -E '^handoff/[^/]+\.md$')
+  mapfile -t hp < <(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" handoff-filter "${hp[@]}")   # 排除與開工紀錄對不上的 handoff/PR-<n>-review.md（防偽造判定進 main）
   if [ ${#hp[@]} -gt 0 ]; then
     touch "$f"
     if git -C $ROOT add -- "${hp[@]}" 2>/dev/null && git -C $ROOT commit -q -m "handoff: 自動提交 ${#hp[@]} 張交接單（pump 規則 11）" -- "${hp[@]}" 2>/dev/null; then

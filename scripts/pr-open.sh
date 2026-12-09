@@ -9,7 +9,7 @@
 #      → 推分支：OMMD_PR_PUSH=1 push-remote.sh --branch pr/<slug> --quiet（gitleaks；遠端不是本機祖先 → 先刪遠端再推，不 force）。
 #   3. 沒有 OPEN 的 PR（本 repo、head＝此分支）→ gh pr create --base main --head pr/<slug>；已有 → gh pr edit 更新標題與說明（重推即更新 PR）。
 #      說明結尾自動附「🤖 Generated with [Claude Code](https://claude.com/claude-code)」（已有就不重複）。
-# 之後：coordinator 審查後 pr-approve.sh <n> 登記核准；推進器規則 10d 在已核准且 CI 通過時通知 platform 執行 pr-land.sh（skill reference/lifecycle.md §3.10）。
+# 之後：推進器規則 10b-pr 開 review tab 審查；PASS＋auto 由 pr-merge.sh 經 pr-land.sh 合併，敏感路徑等使用者在 GitHub 按 Merge（skill reference/lifecycle.md §3.10；pr-approve.sh 已停用）。
 # 最後一行：PR OPEN #<n> <url> <head 40 位> | PR FAIL <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
@@ -54,6 +54,6 @@ else
   log pr "pr-open $br → PR #$n（head ${head:0:7}）"
 fi
 u=$(grep -P '^USER\t' <<<"$cls" | cut -f2 | head -5 | paste -sd' ')
-[ -n "$u" ] && echo "REQUIRES-USER $u（需使用者核准的路徑，見 lib-roles.sh pr_path_class：取得核准後 pr-approve.sh 加 --user-approved）"
-echo "下一步：審查後執行 bash $ROOT/scripts/pr-approve.sh $n \"<審查摘要>\"（PR 更新後須重新核准）"
+[ -n "$u" ] && echo "REQUIRES-USER $u（需使用者核准的路徑，見 scripts/py/pr_policy.py：review PASS 也不自動合併，等使用者在 GitHub 按 Merge）"
+echo "下一步：推進器規則 10b-pr 自動開 review tab 審查 PR #$n（pr-approve.sh 已停用；PR 更新後重新審查）"
 echo "PR OPEN #$n $url $head"

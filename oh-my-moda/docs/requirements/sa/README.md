@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.337
+**已比對到 Claude Code：** v2.1.340
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -13,6 +13,7 @@
 |hooks| `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 |REQ-004-hooks.md|
 |MCP (Model Context Protocol)| `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 |REQ-005-mcp.md|
 |subagents| `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 |REQ-006-subagents.md|
+|子代理系統提示詞| ommd 的子代理 system prompt 必須與主代理保持行為一致，但需明確標示為子代理，且不自動繼承使用者的記憶體上下文（除非另行傳遞。）|未實作|M3|REQ-239-subagent-system-prompt.md|
 |skills| `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 |REQ-007-skills.md|
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
@@ -256,3 +257,9 @@
 
 ## 認證功能
 | 認證方法管理 | 定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式【來源: ommd --help】 | 未實作 | M1 | REQ-221-auth-methods.md |
+|身分與語義|TODO: 從 claude --help 獲取|未實作|M2|REQ-237-core-system-prompt.md|
+|回應長度與格式|TODO: 從 claude --help 獲取|未實作|M2|REQ-238-environment-memory-injection.md|
+|工具使用政策|TODO: 從 claude --help 獲取|未實作|M2|REQ-240-tool-usage-policy.md|
+|任務管理|TODO: 從 claude --help 獲取|未實作|M2|REQ-241-task-management.md|
+|程式碼慣例遵循|TODO: 從 claude --help 獲取|未實作|M2|REQ-242-code-conventions.md|
+|git/PR 流程|TODO: 從 claude --help 獲取|未實作|M2|REQ-243-git-pr-flow.md|
