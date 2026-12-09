@@ -44,7 +44,7 @@ run() { # <id> <sha> <status> <event> <branch> [created] [repo]
 runs() { local f=$1; shift; { printf '{"workflow_runs":['; local IFS=,; printf '%s' "$*"; printf ']}'; } > "$FX/$f"; }
 jobs() { # <run> <build> <test> [lint concl] [e2e concl] [build-test job id]
   local jid=${6:-$1}
-  printf '{"jobs":[{"id":1,"name":"runner-check","status":"completed","conclusion":"success","steps":[]},{"id":%s,"name":"build-test","status":"completed","conclusion":"x","steps":[{"name":"cargo build","status":"completed","conclusion":"%s"},{"name":"cargo test","status":"completed","conclusion":"%s"}]},{"id":3,"name":"lint","status":"completed","conclusion":"%s"},{"id":4,"name":"scripts-e2e","status":"completed","conclusion":"%s"}]}' \
+  printf '{"jobs":[{"id":1,"name":"changes","status":"completed","conclusion":"success","steps":[]},{"id":%s,"name":"build-test","status":"completed","conclusion":"x","steps":[{"name":"cargo build","status":"completed","conclusion":"%s"},{"name":"cargo test","status":"completed","conclusion":"%s"}]},{"id":3,"name":"lint","status":"completed","conclusion":"%s"},{"id":4,"name":"scripts-e2e","status":"completed","conclusion":"%s"}]}' \
     "$jid" "$2" "$3" "${4:-success}" "${5:-skipped}" > "$FX/jobs_$1.json"; }
 logf() { # <job id> <cargo test 輸出行…>：轉成 gh run view --log 格式
   local id=$1; shift; printf '%s\n' "$@" | sed 's/^/build-test\tcargo test\t2026-12-08T09:28:44.4067819Z /' > "$FX/log_$id.txt"; }
@@ -104,7 +104,7 @@ ci --sha "$C4" --timeout 0; chk "fork run 不等" '^CI PENDING 無 run' 2
 echo "== 6 S1 注入名稱 → <invalid>、JOB 名過濾"
 reset; runs "runs_$C4.json" "$(run 40 "$C4" completed push batch-x)"; jobs 40 success failure
 logf 40 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' 'test evil`rm -rf ~`::x ... FAILED' "$(printf 'test bad\033[31m ... FAILED')" 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
-sed -i 's/"name":"runner-check"/"name":"runner`id`-check"/' "$FX/jobs_40.json"
+sed -i 's/"name":"changes"/"name":"chan`id`ges"/' "$FX/jobs_40.json"
 ci --sha "$C4" --timeout 0; chk "<invalid>" '^CI FAIL 40 tests=1 a::<invalid>$' 1
 lacks "沒有反引號" '`'; lacks "沒有 ESC" $'\033'
 
@@ -175,6 +175,82 @@ printf '{"jobs":[{"id":105,"name":"build-test","status":"in_progress","conclusio
 ci --sha "$C4" --timeout 0 --branch "$RB" --require ''; chk "嚴格：較新 run 105 在跑 → PENDING（不退回 104）" '^CI PENDING ' 2
 ci --branch "$RB" --pr 8 --timeout 0; chk "--branch 不能配 --pr" '^CI ERROR 用法' 3
 ci --sha "$C4" --branch 'a b' --timeout 0; chk "--branch 名稱白名單" '^CI ERROR 用法' 3
+
+echo "== 13 只改文件（ci.yml changes job）：build-test job success、cargo build／test skipped、「略過：只改文件」success → PASS"
+jobs_skip() { # <run> [略過步驟 conclusion，none＝沒有這一步] [job conclusion] [lint concl] [e2e concl]
+  local mk=""; [ "${2:-success}" = none ] || mk=$(printf ',{"name":"略過：只改文件","status":"completed","conclusion":"%s"}' "${2:-success}")
+  printf '{"jobs":[{"id":%s,"name":"build-test","status":"completed","conclusion":"%s","steps":[{"name":"Set up job","status":"completed","conclusion":"success"}%s,{"name":"cargo build","status":"completed","conclusion":"skipped"},{"name":"cargo test","status":"completed","conclusion":"skipped"}]},{"id":3,"name":"lint","status":"completed","conclusion":"%s"},{"id":4,"name":"scripts-e2e","status":"completed","conclusion":"%s"}]}' \
+    "$1" "${3:-success}" "$mk" "${4:-success}" "${5:-success}" > "$FX/jobs_$1.json"; }
+reset; runs "runs_$C4.json" "$(run 110 "$C4" completed push batch-x)"; jobs_skip 110
+ci --sha "$C4" --timeout 0; chk "只改文件 → CI PASS" '^CI PASS 110$' 0
+has "SKIPPED 資訊行" '^SKIPPED 110 build-test 只改文件'
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "只改文件＋--baseline → NOREGRESS（不找基準）" '^CI NOREGRESS run=110 base=- known=0$' 0
+ci --sha "$C4" --timeout 0 --download-bin "$T/bin-skip"; chk "只改文件＋--download-bin 仍 PASS" '^CI PASS 110$' 0
+has "只改文件沒有執行檔 → BIN FAIL" '^BIN FAIL run 110 只改文件'
+jobs_skip 110 success success failure
+ci --sha "$C4" --timeout 0; chk "只改文件但 lint failure → job=lint" '^CI FAIL 110 job=lint$' 1
+jobs_skip 110 none
+ci --sha "$C4" --timeout 0; chk "沒有「略過」步驟的 skipped → 沒有結果（ERROR）" '^CI ERROR .*沒有 build／test 結果' 3
+jobs_skip 110 success failure
+ci --sha "$C4" --timeout 0; chk "job 不是 success（前一步失敗造成的 skipped）→ 沒有結果" '^CI ERROR .*沒有 build／test 結果' 3
+echo "== 13b 只改文件的 main run 不當基準（往更舊找有 build／test 結果的 run）"
+reset; runs "runs_$C4.json" "$(run 111 "$C4" completed push batch-x)"; jobs 111 success failure
+logf 111 'ommd-ci: nextest' '        FAIL [   0.004s] (1/9) a t::x' 'ommd-ci: doctest' 'ommd-ci: end nextest=100 doctest=0'
+runs runs_main.json "$(run 121 "$C3" completed push main "$M1")" "$(run 120 "$C2" completed push main "$M2")"
+jobs_skip 121; jobs 120 success failure; logf 120 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' 'test t::x ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
+ci --sha "$C4" --timeout 0 --baseline "$C3"; chk "基準跳過只改文件的 121、取 120；libtest 舊鍵與 nextest 新鍵相同 → NOREGRESS" '^CI NOREGRESS run=111 base=120 known=1$' 0
+
+echo "== 14 nextest 格式（ommd-ci: nextest 標記後）：狀態行、計數／重試欄、binary-id 對應、STDOUT 內的 libtest 行不算"
+reset; runs "runs_$C4.json" "$(run 130 "$C4" completed push batch-x)"; jobs 130 success failure
+logf 130 '    Starting 40 tests across 9 binaries' 'ommd-ci: nextest' \
+  '        PASS [   0.010s] (  1/40) oh-my-moda-agent tests::ok' \
+  '        FAIL [   0.004s] (  2/40) oh-my-moda-agent tests::bad' \
+  '──── STDOUT:             oh-my-moda-agent tests::bad' '' 'running 1 test' 'test tests::bad ... FAILED' 'test result: FAILED. 0 passed; 1 failed' \
+  '     SIGSEGV [   0.100s] (  3/40) oh-my-moda-cli::bin/ommd t::crash' \
+  '        FAIL [   1.000s] [2/2] ( 4/40) oh-my-moda-cli::boot2_tool_loop loop::runs' \
+  '     TIMEOUT [ 120.001s] oh-my-moda-skills::skills-test s::slow' \
+  '   FLAKY 2/2 [   2.000s] oh-my-moda-agent tests::flaky' \
+  '        LEAK [   0.200s] oh-my-moda-agent tests::leak' \
+  '     Summary [   5.000s] 40 tests run: 35 passed, 4 failed, 1 skipped' \
+  '        FAIL [   0.004s] (  2/40) oh-my-moda-agent tests::bad' \
+  '        FAIL [   0.004s] oh-my-moda-agent evil`id`' \
+  'error: test run failed' 'ommd-ci: doctest' \
+  '   Doc-tests oh_my_moda_agent' 'test src/lib.rs - foo (line 3) ... FAILED' 'test result: FAILED.' 'error: doctest failed, to rerun pass `-p oh-my-moda-agent --doc`' \
+  'ommd-ci: end nextest=100 doctest=101'
+ci --sha "$C4" --timeout 0
+chk "nextest＋doctest 失敗 6 個（排序依 locale，逐一檢查）" '^CI FAIL 130 tests=6 ' 1
+for k in boot2_tool_loop::loop::runs oh_my_moda_agent-doc::src/lib.rs::foo 'oh_my_moda_agent::<invalid>' oh_my_moda_agent::tests::bad ommd::t::crash skills_test::s::slow; do
+  has "nextest 鍵 $k" "^FAILED $k\$"; done
+lacks "STDOUT 內的 libtest 行不產生空執行檔鍵" '^FAILED ::'
+lacks "FLAKY／LEAK／PASS 不算失敗" 'tests::(ok|flaky|leak)'
+lacks "nextest 段不算中止" '^ABORT '
+echo "== 14b 沒有標記的舊 log 照 libtest 解析（基準 run 可能是改版前的）"
+logf 130 '     Running unittests src/lib.rs (target/debug/deps/a-0123456789abcdef)' '        FAIL [   0.004s] a t::y' 'test t::x ... FAILED' 'test result: FAILED.' 'error: test failed, to rerun pass `-p a --lib`'
+ci --sha "$C4" --timeout 0; chk "無標記：只認 libtest 行" '^CI FAIL 130 tests=1 a::t::x$' 1
+
+echo "== 15 ci-changes.sh（changes job）：只改文件 → code=false；scripts／deps 依路徑；出版分支、無基準、pr/ PR 的規則"
+CR=$T/chg; mkdir -p "$CR/scripts"; cp "$SRC/scripts/ci-changes.sh" "$SRC/scripts/ci-diff-base.sh" "$CR/scripts/"
+gc() { git -C "$CR" -c user.name=t -c user.email=t@example.invalid "$@"; }
+gc init -q -b main; gc add -A; gc commit -q -m base; gc update-ref refs/remotes/origin/main HEAD; CB=$(gc rev-parse HEAD)
+chg() { # <檔案…>：在新分支上改這些檔，跑 ci-changes.sh（EVENT/REF/HEAD_REF 由呼叫端環境給）→ OUT＝code/scripts/deps 三行合併
+  gc checkout -q -B "t$RANDOM" "$CB"; local f; for f in "$@"; do mkdir -p "$CR/$(dirname "$f")"; echo "$RANDOM" >> "$CR/$f"; done
+  gc add -A; gc commit -q -m c; OUT=$(cd "$CR" && GITHUB_OUTPUT=$T/gho bash scripts/ci-changes.sh | grep -v '^#' | paste -sd' '); }
+cchk() { if [ "$OUT" = "$2" ]; then NP=$((NP+1)); echo "  PASS $1"; else NF=$((NF+1)); FAILS+=("$1"); echo "  FAIL $1（期望 [$2] 實得 [$OUT]）"; fi; }
+export EVENT=push REF=refs/heads/batch-x HEAD_REF=""
+chg handoff/A-1-lead.md docs/x.md tasks/t.md README.md oh-my-moda/docs/u.md; cchk "只改文件 → code=false" "code=false scripts=false deps=false"
+eq_gho=$(grep -c '^code=false$' "$T/gho" 2>/dev/null); rm -f "$T/gho"
+[ "$eq_gho" -ge 1 ] && { NP=$((NP+1)); echo "  PASS GITHUB_OUTPUT 也寫入"; } || { NF=$((NF+1)); FAILS+=("GITHUB_OUTPUT"); echo "  FAIL GITHUB_OUTPUT 沒寫入"; }
+chg docs/x.md oh-my-moda/crates/a/README.md; cchk "crates/ 內的 .md 不算文件" "code=true scripts=false deps=false"
+chg docs/x.md oh-my-moda/crates/a/src/lib.rs; cchk "文件＋程式碼 → code=true" "code=true scripts=false deps=false"
+chg .claude/skills/x/SKILL.md; cchk "skill 文件：code=false、scripts=true" "code=false scripts=true deps=false"
+chg scripts/x.sh; cchk "scripts → code=true、scripts=true" "code=true scripts=true deps=false"
+chg oh-my-moda/Cargo.toml; cchk "Cargo.toml → deps=true" "code=true scripts=false deps=true"
+REF=refs/heads/release/v9.9.9 chg docs/x.md; cchk "出版分支只改文件仍 code=true" "code=true scripts=false deps=false"
+EVENT=pull_request REF=refs/pull/1/merge HEAD_REF=pr/fix-a chg docs/x.md; cchk "pr/ PR：scripts 一律 true" "code=false scripts=true deps=false"
+EVENT=workflow_dispatch chg docs/x.md; cchk "workflow_dispatch → 全跑" "code=true scripts=true deps=true"
+gc checkout -q -B empty "$CB"; OUT=$(cd "$CR" && bash scripts/ci-changes.sh | grep -v '^#' | paste -sd' '); cchk "沒有差異 → 全跑" "code=true scripts=true deps=true"
+EVENT=push REF=refs/heads/main BEFORE=0000000000000000000000000000000000000000 chg docs/x.md; cchk "push main、before 無效 → 全跑" "code=true scripts=true deps=true"
+unset EVENT REF HEAD_REF
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }

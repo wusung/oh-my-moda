@@ -291,9 +291,17 @@ OUT=$(hlog_since "$h0")
 chk "S9 watch-idle.sh sa 沒有對 sa 送 agent prompt／agent wait"  bash -c '! grep -qP "^herdr agent (prompt|wait) wD:p18" <<<"$1"' _ "$OUT"
 
 echo "== S10 ci.yml：scripts-e2e 的測試步驟一律執行（2026-12-09 審查 C12：不因測試檔不存在而 SKIP）"
-for t in pump-blocker-test cargo-limit-test wt-cleanup-test; do
+for t in pump-blocker-test cargo-limit-test wt-cleanup-test coordinator-watch-test; do
   chk "C12 ci.yml 直接執行 $t.sh（沒有「不存在就 SKIP」）"  bash -c 'grep -qE "^        run: bash scripts/tests/$2\.sh 2>&1 \| tee" "$1" && ! grep -qE "SKIP.*$2|\[ -f scripts/tests/$2\.sh \]|! -f scripts/tests/$2\.sh" "$1"' _ "$SRC/.github/workflows/ci.yml" "$t"
 done
+CIY=$SRC/.github/workflows/ci.yml
+echo "== S11 ci.yml 代管 runner（使用者 2026-12-09）：沒有自架 runner、所有 uses 釘 SHA、只改文件的略過步驟"
+chk "S11 .github 沒有 self-hosted 字樣（runner 移除的觸發條件）"  bash -c '! grep -rq "self-hosted" "$1/.github"' _ "$SRC"
+chk "S11 runs-on 只有 ubuntu-latest／windows-latest"  bash -c '[ -z "$(grep -E "^ +runs-on:" "$1" | grep -vE "^ +runs-on: (ubuntu-latest|windows-latest)$")" ]' _ "$CIY"
+chk "S11 每個 uses 都釘 40 位 commit SHA 並在註解寫 tag"  bash -c 'n=$(grep -cE "^ +(- )?uses:" "$1"); [ "$n" -ge 10 ] && [ "$(grep -cE "^ +(- )?uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+@[0-9a-f]{40} +# v[0-9]" "$1")" = "$n" ]' _ "$CIY"
+chk "S11 build-test 有「略過：只改文件」步驟（ci-result.sh 的判讀依據，名稱一致）"  bash -c 'grep -qF "SK=\"略過：只改文件\"" "$2" && awk "/^  build-test:\$/ {f=1; next} f && /^  [A-Za-z0-9_-]+:\$/ {exit} f" "$1" | grep -qx "      - name: 略過：只改文件"' _ "$CIY" "$SRC/scripts/ci-result.sh"
+chk "S11 Rust job 與 scripts-e2e 都 needs changes，沒有 workflow 層 paths-ignore"  bash -c 'for j in build-test lint fmt deps windows-build scripts-e2e; do awk -v j="$j" "\$0 == \"  \" j \":\" {f=1; next} f && /^  [A-Za-z0-9_-]+:\$/ {exit} f" "$1" | grep -qx "    needs: changes" || exit 1; done; ! grep -vE "^ *#" "$1" | grep -qE "paths-ignore|^ +paths:"' _ "$CIY"
+chk "S11 fmt job 暫不阻擋（continue-on-error），有交接單 handoff/CI-FMT-BULK-lead.md"  bash -c 'awk "/^  fmt:\$/ {f=1; next} f && /^  [A-Za-z0-9_-]+:\$/ {exit} f" "$1" | grep -qx "        continue-on-error: true" && [ -f "$2/handoff/CI-FMT-BULK-lead.md" ]' _ "$CIY" "$SRC"
 
 ########################################################################
 e2e_safe_end
