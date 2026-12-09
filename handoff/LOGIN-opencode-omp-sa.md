@@ -24,3 +24,14 @@
 5. 交 PM 登錄；Reply 區寫 REQ 路徑與對照表摘要。
 
 ## Reply
+
+**結論摘要**
+完成 LOGIN-opencode-omp-sa 需求分析，參考現有 REQ-221-auth-methods.md 已涵蓋核心功能，並已更新以 clarify 與 REQ-064、REQ-079、REQ-101 的關係以及 backlog 處置建議。
+
+**REQ 清單**
+REQ-221-auth-methods.md
+
+**Commit hash**
+94069884
+
+測試更新
