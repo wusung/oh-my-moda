@@ -90,6 +90,7 @@
 |---|---|---|
 | 迴圈 | `herdr agent read <pane> --source recent-unwrapped --lines 60` | 同一 tool 呼叫連續 ≥3 次且沒有輸出 |
 | 無進度 | — | 工作 >10 分鐘，沒有產出也沒有派工紀錄 |
+| 工作無進展（agent 有反應但工作沒動） | `python3 -I scripts/py/work_audit.py --root /home/ubuntu/Workspace/oh-my-moda report`（唯讀；推進器規則 15 每輪自動跑） | 未結工作項超過門檻沒有進展（STALE：交接單／合併單／PR／待派工 60 分、出版阻斷 30 分）或沒有負責者（ORPHAN）。agent 閒置不代表沒事：以工作項的事實（Reply、衍生單、PR、commit）判斷 |
 | 越權 | — | Lead 編輯檔案／寫程式碼 |
 | 破壞性編輯 | diff 備份、`wc -l`、`rg 'remains unchanged'` | 檔案含佔位文字或行數異常減少 |
 | 空 pane | `herdr agent get <pane>` | 回 `agent_not_found`，或 pane list 中 agent 為 null |
@@ -107,6 +108,7 @@
 - Lead、PM、SA（單一實例）卡住：coordinator 偵測與處理。
 - swe-N 卡住：Lead 處理；重試兩次仍失敗 → 關該 tab，派新實例（附原 Task ID）。
 - 單一實例角色重派兩次仍失敗：coordinator 上報使用者，由使用者決定「該 pane 換模型」或「coordinator 依 Lead 決策暫代派工」。
+- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下的合併單、無機制的 PR），不得放著。
 - 所有卡住事件記在 `docs/coordination/incidents.md`（時間、pane、訊號、處理、結果）。
 
 ## 上報使用者的條件

@@ -124,7 +124,9 @@ MANIF()       { echo "$HOME/.local/state/oh-my-moda/release/manifest/$1.txt"; }
 cutfield()    { awk -v k="$2" '$1=="#" && $2==k {$1=$2=""; sub(/^ +/, ""); print; exit}' "$(CUTF "$1")" 2>/dev/null; }
 mergeof()     { g log --merges --format=%H --grep "^Merge branch '$1-$2'" main | head -1; }   # <TaskID> <swe 後綴>
 setplan()     { { printf '# 出版計畫（e2e）\n\n'; printf '%s\n' "$@"; } > "$R/docs/releases/next.md"; g add docs/releases/next.md; g commit -q -m "release plan: e2e" -- docs/releases/next.md; }
-setst()       { sed -i -E "s/^\| $1 \|(.*)\| [A-Za-z ]+ \|$/| $1 |\1| $2 |/" "$R/oh-my-moda/docs/requirements/backlog.md"; }
+# setst <TaskID> <狀態>：改 backlog 狀態並 commit 到 main（同 PM「Accept …」；正式版條件以 main 上該列狀態變更的 commit 時間為判定時間）
+setst()       { sed -i -E "s/^\| $1 \|(.*)\| [A-Za-z ]+ \|$/| $1 |\1| $2 |/" "$R/oh-my-moda/docs/requirements/backlog.md"
+                g commit -q -m "Accept $1: $2（e2e）" -- oh-my-moda/docs/requirements/backlog.md >/dev/null 2>&1 || true; }
 regress_ok() { # <deployed.json>：在 main commit 回歸報告（REGRESS PASS）
   local h; h=$(jq -r .hash "$1"); printf '# 驗收回歸 %s\n\nREGRESS PASS\n' "$h" > "$R/oh-my-moda/docs/bootstrap/regress-$h.md"
   g add "oh-my-moda/docs/bootstrap/regress-$h.md"; g commit -q -m "驗收回歸 $h: PASS" -- "oh-my-moda/docs/bootstrap/regress-$h.md"; }

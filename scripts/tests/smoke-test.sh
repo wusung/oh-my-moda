@@ -94,7 +94,7 @@ chk "S1 唯讀：假 repo 的 ref／HEAD／status／handoff 不變"  eq "$s0" "$
 OUT=$hcalls
 chk "S1 只查詢 herdr（沒有 agent prompt／pane run／send-text／tab close）"  bash -c '! grep -qP "^herdr (agent prompt|pane run|pane send-|tab close|tab create)" <<<"$1"' _ "$hcalls"
 chk "S1 有呼叫 herdr tab list／pane list"                 bash -c 'grep -q "^herdr tab list" <<<"$1" && grep -q "^herdr pane list" <<<"$1"' _ "$hcalls"
-for n in roles merges pipeline backlog events integrations backlog_items dev_commits batch_tasks versions; do
+for n in roles merges pipeline backlog events integrations backlog_items dev_commits batch_tasks versions workaudit; do
   OUT=$(jq -c 'type' "$D/$n.json" 2>&1)
   chk "S1 $n.json 可被 jq 解析且為陣列"                  jqf "$D/$n.json" 'type=="array"'
   OUT=$(head -1 "$D/$n.csv" 2>&1)
