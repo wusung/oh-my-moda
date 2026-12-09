@@ -64,15 +64,16 @@ ommd --model <模型名稱> --print "你好"
 
 ## 未來目標
 
-| 對標產品 | CLI | IDE 擴充 | 桌面 App | 雲端 | 啟動條件 |
-|---|---|---|---|---|---|
-| Claude Code | ✅ | ❌ | ⏳ | ⏳ | 目前唯一對標 |
-| OpenAI Codex | ⏳ | ❌ | ⏳ | ⏳ | 資源與 token 足夠 |
-| GitHub Copilot | ⏳ | ❌ | ⏳ | ⏳ | 資源與 token 足夠 |
-| Google Antigravity | ⏳ | ❌ | ⏳ | ⏳ | 資源與 token 足夠 |
+| 對標產品 | CLI | IDE 擴充 | 桌面 App | Web | 雲端 | 啟動條件 |
+|---|---|---|---|---|---|---|
+| Claude Code | ✅ | ❌ | ⏳ | ⏳ | ⏳ | 目前唯一對標 |
+| OpenAI Codex | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+| GitHub Copilot | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
+| Google Antigravity | ⏳ | ❌ | ⏳ | ⏳ | ⏳ | 資源與 token 足夠 |
 
 圖例：✅ 已提供　⏳ 規劃中　❌ 不規劃
 
+- Web：瀏覽器即用的介面。
 - 雲端：agent 在遠端隔離環境執行，可從網頁、GitHub 等入口派工。
 - desktop use：讓 agent 能操作桌面環境。
 
