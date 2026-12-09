@@ -934,9 +934,6 @@ impl AgenticLoop {
 
         // Format messages for the model API one last time
         let formatted_prompt = self.format_messages_for_openai(&messages);
-        let hook_cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
 
         // Collect tool definitions for the model
         let mut tool_definitions = Vec::new();
@@ -964,13 +961,39 @@ impl AgenticLoop {
         if let Some(spinner) = model_spinner {
             spinner.stop().await;
         }
-        let generation = gen_result?;
+        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
+        // success — the run still ends with the max-iterations error (non-zero
+        // exit, `error_max_turns` in json/stream-json), now carrying the
+        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
+        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
+        // the max-iterations error instead of masking it.
+        let wrap_up = match gen_result {
+            Ok(generation) => {
+                if !generation.tool_calls.is_empty() {
+                    eprintln!(
+                        "warning: ignored {} tool call(s) in the max-iterations wrap-up turn",
+                        generation.tool_calls.len()
+                    );
+                }
+                let text_only = Generation {
+                    usage: None,
+                    text: generation.text,
+                    tool_calls: Vec::new(),
+                };
+                self.record_assistant(&text_only);
+                text_only.text
+            }
+            Err(e) => format!("(wrap-up unavailable: {e})"),
+        };
 
-        // Record the assistant's response
-        self.record_assistant(&generation);
-
-        // Return the wrap-up message as the final output
-        Ok(generation.text)
+        Err(anyhow::anyhow!(
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.\nWrap-up:\n{}",
+            guard.max_iterations,
+            guard.progress.len(),
+            guard.progress_summary(),
+            guard.max_iterations,
+            wrap_up
+        ))
     }
 
     /// Run the agentic loop with streaming output via callback.
@@ -1994,6 +2017,9 @@ mod tests {
         assert!(msg.contains("echo 0"), "msg: {msg}");
         assert!(msg.contains("echo 1"), "msg: {msg}");
         assert!(msg.contains("Not completed"), "msg: {msg}");
+        // FR-196-05: the 3rd model response is the wrap-up turn; its text is
+        // carried in the error and its tool call is not executed.
+        assert!(msg.contains("Wrap-up:\ncalling 2"), "msg: {msg}");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
