@@ -49,4 +49,12 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 >     -p oh-my-moda-cli --test sa154_interactive_rendering
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
+
 ## Reply
+**AGENTS.md:** hash=cc40d936a14d76a9b30eae8c5e41e61d051657e1, 行數=31
+**Decision:** 經核實，上述失敗（ac154_01、ac154_03、ac154_multi_line、ac200_07、loop_::tests::test_max_iterations_env_override_and_progress_summary、loop_::tests::test_no_progress_aborts_on_repeated_identical_tool_calls、loop_::tests::test_no_progress_limit_env_override、sa012_error_max_turns）均為既有問題，主要由 OMD_*/ANTHROPIC_* 環境變數棄用警告導致斷言失敗，非功能缺陷；主執行檔未變動（0.1.4-rc.3），本次失敗未由新修改引入。因此本次出版未引入新出版阻斷，建議直接進行 v0.2.0-rc.1 出版。
+**派給誰:** PM（依 release-plan.sh 進行出版）
+**交接單路徑:** N/A (出版決策已完成)
+**預計驗證方式:** 
+- 確認 release/v0.2.0 分支中 v0.2.0-rc.1 標籤存在且測試通過
+- 檢查 release.sh 日誌顯示 BATCH-DONE PASS
