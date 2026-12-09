@@ -17,4 +17,7 @@
 3. SA-200：棄用 SA-200-swe-1121（淨刪除 2541 行，無正當理由），保留 SA-200-swe-20261213（Redo）為後續處理。SA-200-swe-1121 分支請 swe 刪除並移除相關 handoff 檔案至 handoff/archive/；SA-200-swe-20261213 依照既有合併單處理。
 4. SEMVER-coordinator：保留該工作，請負責人將分支命名為 SEMVER-coordinator-swe-<label>（<label> 為簡短描述，例如 SEMVER-coordinator-swe-1），然後使用 `task_pr.py open SEMVER-coordinator` 開 PR。若無人認領，則作廢。
 
-**裁決完成：** 2026-12-10 05:20
+**派工完成：** 2026-12-10 06:05
+SA-016-swe-1404.md
+SA-062-swe-1407.md
+SA-204-swe-1150-swe-1409.md
