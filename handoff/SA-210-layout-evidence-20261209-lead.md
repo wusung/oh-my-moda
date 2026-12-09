@@ -19,14 +19,14 @@
 - 完成後走正常批次→rc→QA；QA 驗收須用截圖比對，不得只看文字。
 
 ## Reply
-派工: swe（工作樹：SA-210-swe-1167）
-預計批次: BATCH-20261209-1700
-**更新（lead 決定）：** 經檢查 SA-210-swe-1167 工作樹，發現以下問題尚未修正：
-1. `println!("Suggestions:");` 在 crates/oh-my-moda-cli/src/main.rs:5100 後接著印出編號清單（違反 FR-207-07）。
-2. `prompt()` 在 crates/oh-my-moda-cli/src/render.rs:59 回傳 `format!("[{n}] > ")` 當有 session 名稱時（應為 bare `> `）。
-3. 此外，歡迎框的寬度計算和右框線錯位問題仍需確認（需檢查 display_welcome_screen 函式）。
+
+**更新（lead 決定）：** 經檢查 SA-210-swe-1167 工作樹，發現以下問題尚未解決：
+1. 工作樹存在合併衝突（<<<<<<<、=======、>>>>>>> 標記），需先解決衝突。
+2. `println!("Suggestions:");` 仍在 crates/oh-my-moda-cli/src/main.rs:4076，且後續印出編號清單（違反 FR-207-07）。
+3. 歡迎框寬度計算仍使用字元寬度而非顯示寬度（需使用 unicode-width 計算並補齊）。
 因此決定延伸現有 swe 工作，在同一工作樹上進行以下修正：
-- 移除編號清單，只保留單則灰色 ghost text（需修改 main.rs 的建議列印邏輯）。
-- 修正 prompt 函式，使其在有 session 名稱時仍只返回 `> `。
+- 解決合併衝突，保留 unicode_width::UnicodeWidthStr 導入並移除多餘導入。
+- 移除編號清單，只保留單則灰色 ghost text（需修改 main.rs 的建議列印邏輯：不印「Suggestions:\」及編號列表）。
+- 修正 prompt 函式（已在主樹修正，需同步到工作樹）。
 - 檢查並修正歡迎框寬度計算（以顯示寬度而非 byte/char 計，並補齊所有行至同一寬度）。
 完成後重新提交並產出合併單。
