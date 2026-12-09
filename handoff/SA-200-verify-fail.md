@@ -1,78 +1,31 @@
-**失敗項目：** 合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-**真實輸出：**
-FAIL SA-200 合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-**建議修正點：** 請解決合併衝突，或如果這些變更不必要，考慮調整分支內容。
-## 重驗：批次 20261209-0829 合併（batch-merge.sh，2026-12-09 08:29:??）
+**Task ID:** SA-200
+**日期:** 2026-12-09
 **分類：** 實作缺陷
-- 分支：SA-200-swe-1116
-- 失敗：合併衝突
+- **失敗：** 驗收條件 AC-200-08 不符（cargo test --workspace 失敗）
+- **真實輸出：**
+```
+test d018_backspace_edits_line ... FAILED
+test d018_pretyped_input_not_double_echoed ... FAILED
 
-## 重驗：批次 20261209-1248 合併（batch-merge.sh，2026-12-09 12:49:12）
+failures:
+---- d018_backspace_edits_line stdout ----
 
-**分類：** 實作缺陷
-- 分支：SA-200-swe-1116
-- 失敗：合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs 
+thread 'd018_backspace_edits_line' (332329) panicked at crates/oh-my-moda-cli/tests/d018_input_echo.rs:337:5:
+prompt never appeared; output: ""
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
-> Auto-merging handoff/SA-200-merge-platform.md
-> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-config/src/settings.rs
-> Automatic merge failed; fix conflicts and then commit the result.
+---- d018_pretyped_input_not_double_echoed stdout ----
 
-## 重驗：批次 20261209-1352 合併（batch-merge.sh，2026-12-09 13:52:37）
+thread 'd018_pretyped_input_not_double_echoed' (332332) panicked at crates/oh-my-moda-cli/tests/d018_input_echo.rs:294:17:
+ommd did not exit within 20s; output so far: "2+3=?\n/exit\n"
 
-**分類：** 實作缺陷
-- 分支：SA-200-swe-1116
-- 失敗：合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs 
 
-> Auto-merging handoff/SA-200-merge-platform.md
-> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-config/src/settings.rs
-> Automatic merge failed; fix conflicts and then commit the result.
+failures:
+    d018_backspace_edits_line
+    d018_pretyped_input_not_double_echoed
 
-## 重驗：批次 20261209-1352 合併（batch-merge.sh，2026-12-09 13:56:37）
+test result: FAILED. 2 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.01s
 
-**分類：** 實作缺陷
-- 分支：SA-200-swe-1116
-- 失敗：合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs 
-
-> Auto-merging handoff/SA-200-merge-platform.md
-> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-config/src/settings.rs
-> Automatic merge failed; fix conflicts and then commit the result.
-
-## 重驗：批次 20261209-1435 合併（batch-merge.sh，2026-12-09 14:37:17）
-
-**分類：** 實作缺陷
-- 分支：SA-200-swe-1116
-- 失敗：合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.orig oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs 
-
-> Auto-merging handoff/SA-200-merge-platform.md
-> CONFLICT (content): Merge conflict in handoff/SA-200-merge-platform.md
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup
-> CONFLICT (rename/rename): oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.backup renamed to oh-my-moda/oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs in HEAD and to oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.orig in SA-200-swe-1116.
-> Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> CONFLICT (add/add): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
-> Auto-merging oh-my-moda/crates/oh-my-moda-config/src/settings.rs
-> Automatic merge failed; fix conflicts and then commit the result.
+error: test failed, to rerun pass `-p oh-my-moda-cli --test d018_input_echo`
+```
+- **建議修正點：** 檢查最近的變更是否影響了 input echo 行為，特別是與端末狀態復原或縮排處理相關的程式碼。
