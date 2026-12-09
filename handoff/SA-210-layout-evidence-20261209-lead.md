@@ -21,3 +21,12 @@
 ## Reply
 派工: swe（工作樹：SA-210-swe-1167）
 預計批次: BATCH-20261209-1700
+**更新（lead 決定）：** 經檢查 SA-210-swe-1167 工作樹，發現以下問題尚未修正：
+1. `println!("Suggestions:");` 在 crates/oh-my-moda-cli/src/main.rs:5100 後接著印出編號清單（違反 FR-207-07）。
+2. `prompt()` 在 crates/oh-my-moda-cli/src/render.rs:59 回傳 `format!("[{n}] > ")` 當有 session 名稱時（應為 bare `> `）。
+3. 此外，歡迎框的寬度計算和右框線錯位問題仍需確認（需檢查 display_welcome_screen 函式）。
+因此決定延伸現有 swe 工作，在同一工作樹上進行以下修正：
+- 移除編號清單，只保留單則灰色 ghost text（需修改 main.rs 的建議列印邏輯）。
+- 修正 prompt 函式，使其在有 session 名稱時仍只返回 `> `。
+- 檢查並修正歡迎框寬度計算（以顯示寬度而非 byte/char 計，並補齊所有行至同一寬度）。
+完成後重新提交並產出合併單。
