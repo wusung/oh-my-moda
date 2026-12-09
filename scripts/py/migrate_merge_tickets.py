@@ -40,10 +40,12 @@ import task_pr  # noqa: E402
 CATS = ("有效", "待修", "待裁決", "已完成", "不存在", "已合入", "無法轉換", "試跑", "已有PR", "重複")
 LIVE = ("有效", "待修", "待裁決", "無法轉換")   # 分支存在、未合入 main
 TO_LEAD = ("不存在", "已合入", "無法轉換", "待裁決")
-RE_WT = re.compile(r"^\*\*Worktree(?: path)?(?:：|:)\*\*\s*`?([^`\s]+)", re.M)
+RE_WT = re.compile(r"^(?:\*\*)?Worktree(?: path)?(?:：|:)(?:\*\*)?\s*`?([^`\s]+)", re.M)   # **Worktree:** 或純文字 Worktree:（swe-redo 合併單）
 
 
-def mr_wt(text, rid, wts):
+def mr_wt(text, rid, wts, br=""):
+    """Worktree 欄（實際存在者）→ 單上分支欄指名的本機分支（br）的 worktree → <ID>-*（swe-ommd 排最後）。
+    2026-12-10：SA-200 有 4 個 worktree，單上寫 Branch: SA-200-swe-20261213，舊寫法取第一個 <ID>-* → 誤判已合入。"""
     paths = [w for w, _ in wts]
     m = RE_WT.search(text)
     if m:
@@ -51,6 +53,8 @@ def mr_wt(text, rid, wts):
         w = w[:-len("/oh-my-moda")] if w.endswith("/oh-my-moda") else w
         if w in paths:
             return w
+    if br:
+        return next((w for w, b in wts if b == br), "")
     cand = [w for w in paths if re.search(rf"/{re.escape(rid)}-[^/]+$", w)]
     cand.sort(key=lambda w: w.endswith("-swe-ommd"))
     return cand[0] if cand else ""
@@ -105,7 +109,9 @@ def classify(ctx, mr, wts, bl):
     if task_pr.BODY_MARK in text:
         m = L.RECORD_BRANCH_RE.search(text)
         return "已有PR", rid, (m.group(1) if m else "-"), "已是 task_pr.py 的 PR 紀錄"
-    wt = mr_wt(text, rid, wts)
+    named = next((m.group(1) for m in L.RID_BRANCH_RE.finditer(text) if (m.group(1) == rid or m.group(1).startswith(rid + "-"))
+                  and ctx.git("rev-parse", "-q", "--verify", f"refs/heads/{m.group(1)}")[0] == 0), "")
+    wt = mr_wt(text, rid, wts, named)
     br = L.branch_of_rid(ctx, text, rid, wt, wts)
     st = bl.get(backlog_id(rid, br), ("", ""))[0]
     if st == "Done":
