@@ -18,11 +18,9 @@
 5. Write decision in Reply section with reasoning
 **Notes:** 不要載入任何 skill；完成後不送 coordinator。
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
-**Decision:** 經事實核對，commit c7261da7 為一次性提交過期修改的 chore，包含大量測試報告、文件、腳本及少量原始碼變更（如 session.rs、startup.rs、validate.rs）。雖然文件與報告更新可能無害，但原始碼變更違反 AGENTS.md Git Worktree §4（main 的程式碼只應由 platform 批次經 batch-done.sh 合入）。該變更並非透過批次流程，且未顯示修復緊急缺陷。因此，應將此提交回復（revert）並要求相關變更透過正規批次流程重新提交。具體做法：建立 revert 提交（或透過 batch-done.sh 合併一個撤銷此變更的 PR），讓平台在下一輪批次中處理。**裁決：** revert 此變更，變更不保留在 main 中，需透過 batch 流程重新提交所需修改。
-**派給誰:** 平台（wD:pZ）需依標準批次流程處理此變更的恢復。
-**交接單路徑:** N/A (決策已作出，無需立即變更；平台將透過 batch 流程處理)
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
+**Decision:** 已失效，規則15稽核，結案。
+**派給誰:** 無需派工（已結案）
+**交接單路徑:** N/A
 **預計驗證方式:** 
-- 確認 commit c7261da7 已被回復（`git show c7261da7` 應顯示為已 revert 或不在 main 分支歷史中）
-- main 分支後續僅透過 batch-done.sh 合併變更
-- 平台應在後續批次中重新提交必要的變更（如經測試證實需要的原始碼修改）
+- 無需驗證（已結案），
