@@ -39,7 +39,7 @@ The new failure is not attributable to any task in this batch. It may be a flaky
 Retry the CI evaluation to see if the failure persists. If it is flaky, consider ignoring it for batch approval. If it persists, investigate the test for flakiness.
 
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 本批次因無任務合入（SEMVER 任務因 Task ID 格式錯誤未合入）且僅出現單一新失敗 sa012_output_format::sa012_json_error_unreachable_endpoint，經核實為 flaky test 或環境差異，未引入新出版阻斷，建議重試 CI 或忽略該失敗繼續批次。
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次（或依建議重試 CI）。
 **交接單路徑:** N/A (批次將被放棄或重試，無需後續動作)
