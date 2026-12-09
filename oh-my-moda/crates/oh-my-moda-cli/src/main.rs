@@ -3583,8 +3583,14 @@ async fn async_main(args: Args) {
                 PluginCommands::Init { directory, name, description, author } => {
                     // Actual plugin initialization logic
                     let target_dir = match directory.as_deref() {
+                        // If directory is specified, use it (for backwards compatibility)
                         Some(dir) => std::path::Path::new(dir),
-                        None => std::path::Path::new("."),
+                        // If no directory specified, use the default skills directory ~/.claude/skills/
+                        None => {
+                            dirs::home_dir()
+                                .map(|home| home.join(".claude").join("skills"))
+                                .unwrap_or_else(|| std::path::Path::new(".skills").to_path_buf())
+                        }
                     };
 
                     let plugin_name = name.as_str();
