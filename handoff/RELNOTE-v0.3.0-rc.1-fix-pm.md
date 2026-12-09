@@ -22,3 +22,5 @@
   4. 公告重發時「使用方式教學」已指向 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md` 的 `### --list-models` 區段。
 
 **完成：** 2026-12-10
+
+**最後檢查：** 2026-12-10 05:00
