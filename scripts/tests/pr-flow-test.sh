@@ -674,6 +674,13 @@ ok "J review tab 在跑 → 下一輪也不開第二個（排隊）" [ "$(tabs)"
 rm -f "$L/panes-on"; verdict "$N1" "$H1Q" PASS; ci_ok "$H1Q"; worker 0
 ok "J q1 PASS＋auto＋CI → worker 以 pr-merge.sh 合併（結果列 PR MERGED）" bash -c 'grep -qP "^'"$N1"'\tpr/q1\t[0-9a-f]{40}\tPR APPROVED #'"$N1"'\tPR MERGED #'"$N1"' [0-9a-f]{40}$" "$1"' _ "$R/docs/coordination/.pump/prq-scan"
 for _ in $(seq 1 40); do pgrep -f "$R/scripts/py/review_start.py" >/dev/null || break; sleep 0.5; done   # 背景 review-start 收尾後才清暫存
+# J2：真實部署——推進器在 herdr pane 內（coordinator-watch.sh，環境帶 HERDR_PANE_ID／HERDR_TAB_ID／HERDR_ENV）執行規則 10b-pr 的 scan
+prset "$N2" '.state="CLOSED"'   # 只留 q4，避免背景 review-start 改寫開工紀錄
+mkpr pr/q4 docs/q4.md q4; open_ pr/q4 q4 "$BODY"; N4=$(prn); H4Q=$(g rev-parse pr/q4); verdict "$N4" "$H4Q" PASS; ci_ok "$H4Q"
+rm -f "$R"/docs/coordination/.pump/prq-scan* "$R"/docs/coordination/.pump/prmerge-try-*
+OUT=$(cd "$R" && HERDR_PANE_ID=wD:p12 HERDR_TAB_ID=wD:t1 HERDR_ENV=1 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
+for _ in $(seq 1 120); do grep -qP "^$N4\t" "$R/docs/coordination/.pump/prq-scan" 2>/dev/null && ! pgrep -f "pr_pump.py --root $R worker" >/dev/null && break; sleep 0.5; done
+ok "J2 推進器帶 HERDR_PANE_ID 執行 scan → worker 去掉 pane 變數 → review PASS 的 PR 仍合併（PR MERGED）" bash -c 'grep -qP "^'"$N4"'\tpr/q4\t[0-9a-f]{40}\tPR APPROVED #'"$N4"'\tPR MERGED #'"$N4"' [0-9a-f]{40}$" "$1"' _ "$R/docs/coordination/.pump/prq-scan"
 ok "J pump.sh 接線：規則 10b-pr 以 scan 輸出推送、10c 以 review-tab 判斷" bash -c 'grep -qF "done < <(python3 -I \"\$ROOT/scripts/py/pr_pump.py\" --root \"\$ROOT\" scan --batch-state \"\${prs:-}\")" "$1" && grep -qF "pr_pump.py\" --root \"\$ROOT\" review-tab --batch-file \"\${bf:-}\")" "$1"' _ "$SRC/scripts/pump.sh"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
