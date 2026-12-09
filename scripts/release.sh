@@ -27,7 +27,7 @@
 #              （main 上的標準 revert 會同步到各待正式線，避免舊線帶著 main 已拿掉的東西）。
 #     切點＝merge-base(本線最新 rc tag, main)。cherry-pick 衝突 → triage 單；lead 以 backport-register.sh 從本線最新 rc 開
 #     <TaskID>-backport-v<版號>，swe commit 後 --seal 登記；release.sh 只合併登記過、head 相符、merge-base 等於切點、
-#     沒改到受保護路徑（scripts/、.claude/、build.rs、Cargo.lock；登記時 --allow-sensitive 例外）的 backport 分支，
+#     沒改到受保護路徑（scripts/、.claude/、.github/、build.rs、Cargo.lock；登記時 --allow-sensitive 例外）的 backport 分支，
 #     取代登記時 main 上已有的該任務合併（之後才合入 main 的同任務修正照常 cherry-pick）。
 #     release 分支一律保留（tip＝本線基底：最新 rc，沒有 rc 時＝切點；出版失敗時重設回基底）。舊線打正式版後其他線不重切。
 #   開放線：尚未歸屬的新任務。rc.1＝在 main 寫切點紀錄並切 release 分支（此刻即凍結、成為待正式線），只 revert 計畫排除的任務（上一個主線正式版已出貨的除外）。
@@ -68,7 +68,7 @@ HOTFIX_SUPPORT=${HOTFIX_SUPPORT:-$(plan_field 'Hotfix 支援正式版數' "$CAD"
 M=$(git -C $ROOT rev-parse --short main)
 g() { git -C $ROOT "$@" 9>&-; }   # 9>&-：git 可能在背景跑 gc --auto，不得持有出版鎖
 last_rc() { g tag -l "v$1-rc.*" | sort -V | tail -1; }
-next_rc() { local n; n=$(g tag -l "v$1-rc.*" | sed -E 's/.*-rc\.//' | sort -n | tail -1); echo "$1-rc.$(( ${n:-0} + 1 ))"; }
+next_rc() { bash "$ROOT/scripts/next-rc.sh" "$1" "$ROOT" 9>&-; }   # 與 ci.yml release-bin 共用（審查 B4）
 tag_ts()  { g for-each-ref --format='%(creatordate:unix)' "refs/tags/$1"; }
 in_backlog() { grep -xF -f <(grep -oP '^\|\s*\K[A-Z]+-[0-9]+[a-z]?(?=\s*\|)' "$BACKLOG" | sort -u); }
 uniq_ids() { tr ' ' '\n' | grep -oP "$TASK_RE" | sort -u | paste -sd' '; }
@@ -458,6 +458,17 @@ hold_stop() { [ -f "$RFLAGS/hold" ] || return 1
   [ "$kind" = pending ] && { g worktree remove --force "$WT" >/dev/null 2>&1; g branch -f "$B" "$BASE" >/dev/null 2>&1; }
   say "hold 於出版途中設立（$RFLAGS/hold）：v$rc 停在$1，不推、不打 tag"
   echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立，v$rc 停在$1）"; }
+# ci_tag_sync：CI 的 release-bin 以 GitHub 上的 v<ver>-rc.* tag 推算 rc 序號（scripts/next-rc.sh）。推 $B 前確認本線最新 rc tag 已在 origin，
+#   缺就以 push-remote.sh（一般模式：推 main 與 v* tag）補推；仍缺 → DEPLOYNOCI＝原因（部署傳 DEPLOY_CI=0，不用 CI 執行檔），寫 log（審查 B4）
+ci_tag_sync() { local lt rh po
+  lt=$(last_rc "$ver"); [ -n "$lt" ] || return 0
+  rh=$(timeout 60 git -C "$ROOT" ls-remote --tags origin "refs/tags/$lt" 2>/dev/null 9>&-)
+  [ -n "$rh" ] && return 0
+  say "GitHub 缺 tag $lt（CI 推算 rc 序號要用）：push-remote.sh 補推"
+  po=$(timeout 300 bash "$ROOT/scripts/push-remote.sh" 9>&- </dev/null 2>&1); printf '%s\n' "$po" >>"$OUT"
+  rh=$(timeout 60 git -C "$ROOT" ls-remote --tags origin "refs/tags/$lt" 2>/dev/null 9>&-)
+  [ -n "$rh" ] && return 0
+  DEPLOYNOCI="GitHub tag 落後（$lt 補推失敗：$(tail -1 <<<"$po" | san)），本次不用 CI 執行檔"; say "$DEPLOYNOCI"; }
 # ci_build_test → 0 CI PASS（BT）｜1 退回本機（CIWHY）｜2 CI FAIL，交本機複核（CIFAIL）｜3 hold 途中設立（已印 SKIP）；gitleaks 擋下推送 → fail()
 ci_build_test() {
   local wf po prc pl lim left n=0 rest keys bk=${B%%/*}   # 不可叫 kind：fail() 讀 release_line 的 $kind
@@ -466,6 +477,7 @@ ci_build_test() {
   ci_triggers "$bk" <<<"$wf" || { CIWHY="$B 的 .github/workflows/ci.yml 的 on.push.branches 沒有 $bk/v*（切點早於 CI 設定），不推"; return 1; }
   hold_stop "推送 $B 前" && return 3
   CIT0=$(date +%s)   # 預算（RELEASE_CI_TIMEOUT）從推送前起算，含 gh、推送、等 CI
+  ci_tag_sync
   CIREPO=$(timeout 30 gh repo view --json nameWithOwner -q .nameWithOwner 2>/dev/null); [[ $CIREPO =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || CIREPO=""
   pl=$(ci_left); [ "$pl" -gt 900 ] && pl=900
   [ "$pl" -gt 0 ] || { CIWHY="CI 預算 ${RELEASE_CI_TIMEOUT}s 在推送前已用完"; return 1; }
@@ -521,8 +533,8 @@ local_build_test() { local why sum
 
 # release_line <ver> <pending|open|hotfix> [hotfix 基底正式版]：在子 shell 執行，fail 只結束該線
 release_line() {
-  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
-  local -A NEWM=()
+  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" DEPLOYNOCI="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
+  local -A NEWM=(); local -a DENV=(DEPLOY_CI=0); local dstart=0 dw=0
   [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立）"; return 0; }   # 前一條線跑的期間設了 hold
   if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
     [ ${#PICKS[@]} -gt 0 ] || [ -n "$BPERR" ] || { echo "RELEASE SKIP v$ver hotfix 任務已在 v$base 裡"; return 0; }
@@ -611,6 +623,10 @@ release_line() {
   SHA=$(git -C "$WT" rev-parse HEAD); R=${SHA:0:7}
   ci_build_test; x=$?   # CI（推 $B、等 run）為主；CI FAIL 交本機複核，CI 不可用退回本機；gitleaks 在內部走 fail()
   [ "$x" = 3 ] && return 0
+  # 部署的執行檔來源（審查 B1）：CI PASS → 只認該 run（DEPLOY_CI_RUN），等 release-bin 最多 min(600, CI 剩餘預算)；其他情況一律本機
+  if [ "$x" = 0 ] && [ -z "$DEPLOYNOCI" ]; then dw=$(ci_left); [ "$dw" -gt 600 ] && dw=600; [ "$dw" -gt 0 ] || dw=0
+    DENV=(DEPLOY_CI_RUN="$CIRUN" DEPLOY_BRANCH="$B" DEPLOY_CI_WAIT="$dw")
+  else DENV=(DEPLOY_CI=0); fi
   [ "$x" = 0 ] || local_build_test
   [ "$(git -C "$WT" rev-parse HEAD)" = "$SHA" ] || fail "測試期間 $B 被改動（只部署測過的 $R）"
   # 報告「- 任務：」只列這個 rc 真的含有的任務（合併全被略過、尚未進來的不列；main 上沒有批次合併的舊任務照列）
@@ -626,12 +642,17 @@ release_line() {
         mkdir -p "$LINES/v$cv/bin" && cp -p "$HOME/.cargo/bin/$bin" "$LINES/v$cv/bin/$bin" && jq --arg p "$LINES/v$cv/bin/$bin" '.path=$p' "$MAIN_STAMP" > "$LINES/v$cv/deployed.json" \
           && say "主執行檔 v$cur 移到並行槽 $LINES/v$cv"; fi; fi
     say "deploy-ommd.sh（$B @ $R → v$rc，主執行檔）"
-    DEPLOY_REF=$SHA SEMVER_SET=$rc bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
+    dstart=$(wc -l < "$OUT")
+    env "${DENV[@]}" DEPLOY_REF="$SHA" SEMVER_SET="$rc" bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
   else
     say "deploy-ommd.sh（$B @ $R → v$rc，並行槽 $LINES/v$ver）"
-    DEPLOY_LINE=$ver DEPLOY_REF=$SHA SEMVER_SET=$rc bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
+    dstart=$(wc -l < "$OUT")
+    env "${DENV[@]}" DEPLOY_LINE="$ver" DEPLOY_REF="$SHA" SEMVER_SET="$rc" bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
   fi
   dl=$(tail -1 "$OUT")
+  # 出版部署連續退回本機 → deploy-ommd.sh 寫交接單並印 DEPLOY-CI-NOTIFY（每累計 3 次一次），這裡通知 lead
+  x=$(tail -n +$(( dstart + 1 )) "$OUT" | grep -oP '^DEPLOY-CI-NOTIFY \K/\S+\.md$' | tail -1)
+  [ -n "$x" ] && command herdr agent prompt "${RESIDENT[lead]}" "部署連續沒用到 CI 執行檔（退回本機建置），請執行 $x。$NS" >/dev/null 2>&1 9>&-
   if [[ "$dl" != "DEPLOY PASS"* ]]; then
     [ "$slot" = primary ] && { bash $ROOT/scripts/deploy-ommd.sh --rollback >>"$OUT" 2>&1 9>&-; dl="$dl（已自動 --rollback：$(tail -1 "$OUT")）"; }
     fail "部署失敗：$dl"
