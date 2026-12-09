@@ -36,11 +36,11 @@
    - `git -C /home/ubuntu/Workspace/oh-my-moda merge --ff-only changelog-<hash>`（不能 ff 時：在 worktree 內 `git merge main` 後再試一次）
    - `git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> && git -C /home/ubuntu/Workspace/oh-my-moda branch -d changelog-<hash>`
    - 貼 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline`。
-5. 送 coordinator 版本更新（skill reference/handoff.md §4.1 B.8 ③）：
-   ```
-   herdr agent prompt wD:p12 "【版本更新】ommd v<semver>（部署 <hash>，tag v<semver>、<deploy-tag>），任務 <…>。changelog：<貼上步驟 3 寫入的本節全文>。使用方式教學：/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；退回上一版：bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh --rollback"
-   ```
-   貼回傳 JSON。
+5. 送 coordinator 版本更新（skill reference/handoff.md §4.1 B.8 ③、reference/release.md「changelog 與版本更新（PM）」）——**一律用 announce.py，不得自己組 herdr agent prompt**（herdr-prompt-guard 會擋；起因 2026-12-09：本步驟舊範本用雙引號組指令，changelog 的反引號被 shell 當命令替換吃掉，使用者收到「新增  旗標」）：
+   - 先預覽：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver> --dry-run`，貼全文與最後一行。
+   - 確認無誤後送出：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver>`，貼 herdr 回傳 JSON 與最後一行 `ANNOUNCE OK v<semver> → wD:p12`。
+   - 內容由腳本自動取 main 的 docs/changelog.md `## v<semver>` 段落、deployed.json（並行槽 lines/vX.Y.Z/）、docs/usage.md 教學段落標題；標頭任務只列 changelog 段落內的 Task ID。
+   - `ANNOUNCE FAIL <原因>` 時不會送出：段落不存在或含字面 \n → 回步驟 3 修 changelog；REQ 路徑不存在 → 修正 changelog 的路徑；使用者可見任務沒有教學段落 → 寫交接單請 platform 補 docs/usage.md，補好後重跑；部署紀錄不符 → 核對 deployed.json 與 changelog 標題的部署 hash。
 
 **一次性待辦（第一次執行本程序時處理）：** 目前有兩份 changelog：
 - `docs/changelog.md`：正本。
@@ -50,10 +50,5 @@
 
 **Notes:** 不要載入任何 skill；只改 docs/changelog.md（與上述一次性處置的檔案）。
 
-## GitHub Release 頁面規則（PM 新增）
-- GitHub Release 頁面已啟用對外發布
-- 只有 `scripts/release.sh` 可建立 GitHub Release（透過 `gh release create`）
-- rc 版本使用 `--prerelease` 標記，正式版使用 `--latest` 標記
-- release notes 取自該版的 changelog 段落
-- 不得手動在 GitHub 上建立或編輯 release
-- agent 一律不得建立或修改 GitHub Release（git-guard 擋）
+## GitHub Release 頁面
+- 正本：skill `reference/release.md`「GitHub Release 頁面規則」。tag 推上 GitHub 即由 `.github/workflows/release.yml` 建立 Release；內文＝docs/changelog.md 該版段落，changelog 推上 main 後由 release-notes-sync 自動更新。**改 Release 內文＝改 changelog**；PM 不需要、也不得用 gh 操作 Release。
