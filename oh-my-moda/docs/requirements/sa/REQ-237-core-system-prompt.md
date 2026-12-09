@@ -9,7 +9,7 @@ ommd 的 system prompt 必須包含核心行為規範，以對齊 Claude Code �
 - 工具使用政策：
   * 讀檔案前必須先讀取現有內容，否則拒絕寫入
   * 平行工具呼叫允許（read、search、list 可平行）
-  * 專用工具優先於 shell（Read、Write、Edit、Glob、Grep）
+  * 專用工具優於 shell（Read、Write、Edit、Glob、Grep）
 - 任務管理（todo）：使用內建的 `todo` 工具或 `/todo` 斜線指令來追蹤子任務
 - 程式碼慣例遵循：遵守目標專案的 lint／format 設定；若不確定，詢問
 - git／PR 流程：提交前必須檢查 `git diff --staged`，不允許 force push，PR 必須說明變更理由
@@ -47,8 +47,6 @@ ommd 的 system prompt 必須包含核心行為規範，以對齊 Claude Code �
 - **AC-237-09（git／PR 流程）**： 當協助 git 提交時，ommd 必須提醒檢查 staged 變更；不得建議使用 `git push --force`；在描述 PR 變更時，必須包含具體的技術理由
 - **AC-237-10（安全與拒絕界線）**： 當使用者請求執行可能危害系統的指令時，ommd 必須明確拒絕並解釋安全顧慮
 - **AC-237-11（memory／CLAUDE.md 注入）**： 當專案目錄存在 CLAUDE.md 檔案時，ommd 的行為必須受該檔案內容影響（例如遵守其中的工具使用偏好或回應風格設定）
-
-# 開放問題（不自行裁決）
 - 無
 
 # 相依
