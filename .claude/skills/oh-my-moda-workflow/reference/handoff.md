@@ -20,7 +20,7 @@
 **Artifact Location:** <絕對路徑>
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
-2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
+2. Bash：codemod 改同檔（python3 -I - <<'PY' … Replace("<相對路徑>", "<原文：從步驟 1 的 Read 輸出逐字複製 1～3 行>", "<新文>") … root=<worktree>），貼最後一行 CODEMOD OK
 3. Bash：cd <worktree>/oh-my-moda && cargo check --workspace 2>&1 | tail -5，貼真實輸出
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
 
@@ -37,7 +37,7 @@
 1. prompt 只放一句 `請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 塞長說明。
 2. `Steps` 每步寫成「tool＋絕對路徑＋動作＋證據」，不寫抽象目標。
    - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
-   - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`
+   - ✅ `2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製 1～3 行，貼最後一行 CODEMOD OK`（新建交接單用 `Create(…)`、回 Reply 區用 `Replace`）
    - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
@@ -46,7 +46,7 @@
 
 **B. 執行方（收到交接單的人）**
 1. 每個動作都必須是**真的 tool 呼叫**（Bash／Read／Edit／Write）。回覆中寫 `<bash>`、`<read>`、`<edit>`、`<command>` 等標籤或貼指令文字＝**沒有執行**；Stop hook `scripts/hooks/unexecuted-cmd-guard.sh` 擋下。
-2. **Edit 前必先 Read**：`old_string` 只能從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。Edit 回 `String to replace not found` → 重新 Read 再試，不得改成文字輸出或宣稱已修改。
+2. **改 repo 內檔案一律用 codemod.py 腳本**（edit-guard 擋 Edit／Write；reference/scripts.md「產生 assets 與程式碼」）：`Replace` 的原文從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。看最後一行：`CODEMOD OK` 即完成；`CODEMOD FAIL`（錨點次數不符等）→ 重新 Read 修腳本重跑，不得改成文字輸出或宣稱已修改。
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單不清楚：回 `Needs Clarification` 並列出缺什麼，不猜任務內容（例：不得把 SA-037 解讀成別的 REQ）。
