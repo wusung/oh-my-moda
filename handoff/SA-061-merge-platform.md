@@ -6,9 +6,10 @@
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
-  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.49s
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-061-swe-1129 log --oneline main..HEAD:**
+97f324ae SA-061: Fix variable scope and missing semicolon
 c35cd15b SA-061: Fix merge conflicts and update merge platform file after rebasing onto main
 cff7980b SA-061: Update merge platform file after cargo check
 a06645b0 SA-061: Update merge platform file after cargo check
