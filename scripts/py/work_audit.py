@@ -24,7 +24,7 @@
            沒有 task PR：verify-fail 比合併單新 → triage（推進器規則 10 以 swe-fix-start.sh 開 swe）；
            docs/coordination/.pump/hold-batch 存在（批次停用、task PR 流程上線）→ ORPHAN（應以 migrate_merge_tickets.py 轉 task PR 或交 lead）；
            否則平常 platform（規則 10 批次，回退用）。
-  pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…，pr_lib.is_task_branch；
+  pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…／出版線修正分支，pr_lib.own_task_pr；
            本 repo 帳號、非 fork、base main）→ 規則 10b-pr（狀態讀 .pump/prq-scan）。task PR 的 `PR WAIT … conflict` → swe（無 swe tab 時 lead）在原 worktree 解衝突。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
            REJECTED → 交接單的角色（-coordinator／-pm）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
@@ -92,7 +92,9 @@ NEXT = {
     "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
     "merge-hold": "批次已停用（hold-batch）、task PR 流程已上線，但此合併單沒有 task PR：coordinator 執行 scripts/py/migrate_merge_tickets.py 轉成 task PR，或交 lead 裁決（作廢／派 swe 以 task_pr.py 開 PR）",
     "merge-pr": "由對應的 task PR 負責（見同分支的 pr 項）；推送與逾時以 pr 項為準",
-    "pr-conflict": "task PR 與 main 衝突：推進器已推該任務的 swe tab（沒有則 lead）在原 worktree git merge main、解衝突、task_pr.py 重推；不得代解",
+    "pr-conflict": "task PR 與 main 衝突：推進器推負責該分支的 swe tab；沒有 → 寫衝突退回單，規則 10 以 swe-fix-start.sh 開 swe 在原 worktree git merge main、解衝突、task_pr.py 重推；不得代解",
+    "pr-merged-unsynced": "task PR 已在 GitHub 合併、本機尚未收尾：推進器 worker（land_merged_tasks）每輪自動以 pr-merge.sh 收尾；持續失敗 → platform 依 patrol.log 的 [pr] FAIL 行處理、必要時交 triage",
+    "pr-closed": "task PR 已關閉（未合併），也沒有新的 OPEN PR：lead 裁決——續做（派 swe 在原 worktree 以 task_pr.py open 重開）或撤下（backlog 寫理由、PR 紀錄移 handoff/archive/）",
     "batch": "依批次單從尚未完成的步驟繼續",
     "backlog": "依 backlog 順序派工（next_n swe 開 swe tab＋派工單）",
     "backlog-clarify": "依 CLARIFY-procedure-pm.md 釐清，Reply 寫 **釐清完成：**",
@@ -365,10 +367,28 @@ def merge_branch(f, path, id_):
 
 
 def task_prs(f):
-    """本 repo 帳號、非 fork、base main 的 OPEN task PR：head 分支 → PR（同 pr_pump.worker 的候選條件）。"""
-    return {p.get("headRefName"): p for p in (f.prs or [])
-            if L.is_task_branch(p.get("headRefName")) and p.get("isCrossRepository") is False
-            and p.get("baseRefName") == "main" and L.own_pr(p, f.login)}
+    """本 repo 帳號、非 fork、base main 的 OPEN 變更分支 PR（task／fix）：head 分支 → PR（同 pr_pump.worker 的候選條件 pr_lib.own_task_pr）。"""
+    return {p.get("headRefName"): p for p in (f.prs or []) if L.own_task_pr(p, f.login)}
+
+
+RECORD_PR_RE = re.compile(r"^\*\*PR(?::|：)\*\*\s*#([0-9]+)", re.M)
+
+
+def task_record_item(f, path, id_, prq):
+    """task_pr.py 的 PR 紀錄、但分支沒有 OPEN PR（2026-12-10 B5）→ Item 或 None（已收尾 → None，由呼叫端列 EXPIRED）。
+    依推進器 worker 的結果（prq-scan）與收尾標記判斷，不另查 GitHub：
+      .pump/task-landed-<n> 存在 → 已合入並收尾；prq-scan 有「PR MERGED（未收尾）」→ 已合併未同步，交推進器／platform；
+      其他（PR 已關閉、或合併超過 7 天仍未收尾）→ 交 lead 裁決。"""
+    m = RECORD_PR_RE.search(read(path))
+    n = m.group(1) if m else ""
+    if n and (f.ctx.pump_dir / f"task-landed-{n}").exists():
+        return None
+    r = prq.get(n)
+    if r and r[3].startswith("PR MERGED"):
+        return Item("merge", id_, "推進器（無法收尾時 platform）", ROLE_PANES["platform"], mtime(path), mtime(path),
+                    f"task PR #{n} 已在 GitHub 合併、本機未收尾", STALE_MIN["merge"], NEXT["pr-merged-unsynced"], path=str(path))
+    return Item("merge", id_, "lead", ROLE_PANES["lead"], mtime(path), mtime(path),
+                f"task PR #{n or '?'} 沒有 OPEN PR（已關閉，或合併後超過 7 天未收尾）", STALE_MIN["merge"], NEXT["pr-closed"], path=str(path))
 
 
 def audit_merges(f, items, expired):
@@ -389,6 +409,13 @@ def audit_merges(f, items, expired):
                       f"task PR #{n}（head {b}）", STALE_MIN["merge"], NEXT["merge-pr"], path=str(path))
             it.status, it.note = "QUEUED", f"由 task PR #{n} 負責（見 PR #{n} 項）"
             items.append(it)
+            continue
+        if L.BODY_MARK in read(path) and f.prs is not None:   # task PR 紀錄、沒有 OPEN PR：已合併未同步／已關閉（不叫人跑 migrate）
+            it = task_record_item(f, path, id_, prq)
+            if it is None:
+                expired.append((path, f"task PR 已合入並收尾（{b or '分支已刪'}）"))
+            else:
+                items.append(it)
             continue
         if b.endswith("-swe-ommd"):
             expired.append((path, f"swe-ommd 試跑分支 {b}（成果不進系統）"))
@@ -580,7 +607,7 @@ def audit_prs(f, items):
             st = read(f.ctx.pump_dir / f"prstate-{ref[6:]}").strip()
             who, pane, nx, tk = pr_owner(f, st, n, head)
             ev = f"PR 更新／review 單；規則 10b 狀態 {st[:60] or '未查'}"
-        elif (L.PR_RE.match(ref) or L.is_task_branch(ref)) and p.get("baseRefName") == "main" and L.own_pr(p, f.login):
+        elif (L.PR_RE.match(ref) and p.get("baseRefName") == "main" and L.own_pr(p, f.login)) or L.own_task_pr(p, f.login):
             r = prq.get(n)
             st = (r[4] or r[3]) if r else ""
             who, pane, nx, tk = pr_owner(f, st, n, head)

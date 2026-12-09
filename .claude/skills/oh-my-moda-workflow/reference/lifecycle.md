@@ -76,17 +76,17 @@ flowchart LR
 
 ### 3.0 task PR（現行流程，PR-PER-TASK 2026-12-09）
 使用者 2026-12-09：「platform 合併工作應該是單純呼 gh merge，而不是自己處理」「先修流程後，再重新用新流程跑」。**一個任務一張 PR，base main**；設計與裁決見 `handoff/PR-PER-TASK-design-lead.md`。
-- **swe 開 PR**：`cargo check --workspace` 通過、commit 後執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> --title "<摘要>" --body-file -`（PR 說明從 stdin 餵，內容同舊合併單）。腳本推本機 main、以 `OMMD_PR_PUSH=1 push-remote.sh --branch <TaskID>-…` 推分支（gitleaks、遠端非祖先先刪再推）、開或更新 PR（標題 `[<TaskID>] <摘要>`），並寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`（沿用合併單檔名，推進器狀態機照舊判讀）。agent 不直接執行 gh（git-guard 擋），也不得自設 `OMMD_PR_PUSH`。最後一行 `TASKPR OPEN #<n> <url> <head>`。
+- **swe 開 PR**：`cargo check --workspace` 通過、commit 後**在任務 worktree 內**執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> --title "<摘要>" --body-file -`（PR 說明從 stdin 餵，內容同舊合併單；不收 `--root`／`--branch`，只操作目前 worktree 的分支；`--body-file` 只收 `-` 或 worktree／scratchpad 內的檔案）。出版線修正分支（`RELEASE-v*`／`REGRESS-*`／`INTEGRATE-*`／`FIX-*`／`DEVELOP-*`，類別 fix）同樣以 task_pr.py 開 fix PR。退回檔針對目前 head 時拒絕重推（先修出新 head）；同分支已有別的 ID 的 OPEN task PR 時拒絕（不覆寫）；遠端分支被刪除重建時等舊 PR CLOSED 才開新 PR。腳本推本機 main、以 `OMMD_PR_PUSH=1 push-remote.sh --branch <TaskID>-…` 推分支（gitleaks、遠端非祖先先刪再推）、開或更新 PR（標題 `[<TaskID>] <摘要>`），並寫 PR 紀錄 `handoff/<TaskID>-merge-platform.md`（沿用合併單檔名，推進器狀態機照舊判讀）。agent 不直接執行 gh（git-guard 擋），也不得自設 `OMMD_PR_PUSH`。最後一行 `TASKPR OPEN #<n> <url> <head>`。
 - **檢查（`scripts/py/pr_merge.py` 的 task 流程，推進器規則 10b-pr 背景執行）**，依序：
-  1. **merge-guard**（`scripts/py/task_guard.py`，合併前檢查，每輪重讀 PR 說明）：crates/ 外不會編譯的 `.rs`、程式碼任務 crates 沒有改動（`**純文件：** 是` 豁免）、crates 淨刪除 >150 行且刪多於增時 PR 說明須有 `**大量刪除：** <理由>`、新增 bash 邏輯（bash_lint）。放在合併前檢查而不放 CI workflow：例外標記寫在 PR 說明，改說明不會重跑 CI；失敗要寫 verify-fail 交 swe，和 review FAIL 走同一條退回路徑。FAIL → `handoff/<ID>-verify-fail.md`（實作缺陷）＋label＋留言。
-  2. **衝突**：GitHub `mergeable=CONFLICTING` → `PR WAIT … conflict`。推進器推該任務的 swe tab，請它在自己的 worktree 執行 `git merge main`（不 rebase、不 force）、解衝突、commit，再以 task_pr.py 重推；swe tab 不存在就推 lead 派 swe。腳本與 platform **不代解衝突**。
-  3. **review**：沿用 review tab（`review-start.sh <TaskID>-… <n> <head>`，單一實例，判定保存同 pr/*）；FAIL 清單格式同批次（`- <TaskID>｜實作缺陷|需求待釐清｜<理由>`）→ verify-fail；使用者退回（Close、Request changes、label review-fail）或清單無法採用 → `PR-<n>-review-fail-pm.md` 交 PM。
-  4. **分級**：`pr_policy.py --kind task`（清單同批次）：程式碼可自動合併，敏感路徑 user-merge（只審不合，等使用者在 GitHub 按 Merge）。
-  5. **CI**：`ci-result.sh --pr <n> --require scripts-e2e,lint` 對 merge-base 基準為 PASS／NOREGRESS，且 run commit＝PR head；FAIL → verify-fail。
+  1. **merge-guard**（`scripts/py/task_guard.py`，合併前檢查，每輪重讀 PR 說明）：crates/ 外不會編譯的 `.rs`、程式碼任務 crates 沒有改動（`**純文件：** 是` 豁免）、crates 淨刪除 >150 行且刪多於增時 PR 說明須有 `**大量刪除：** <理由>`、新增 bash 邏輯（bash_lint）。放在合併前檢查而不放 CI workflow：例外標記寫在 PR 說明，改說明不會重跑 CI；失敗要寫 verify-fail 交 swe，和 review FAIL 走同一條退回路徑。FAIL → `handoff/<ID>-verify-fail.md`（實作缺陷）＋label `merge-fail`（與 review／CI 的 `review-fail` 分開）＋留言。fix 分支另加規則 4：不改 `.github/`、`scripts/`，非新增檔單檔變動 ≤300 行。PASS 依 head＋PR 說明 crc 快取。
+  2. **衝突**：GitHub `mergeable=CONFLICTING` → `PR WAIT … conflict`。推進器推該任務的 swe tab，請它在自己的 worktree 執行 `git merge main`（不 rebase、不 force）、解衝突、commit，再以 task_pr.py 重推（推最新派工單指向該分支的 swe tab）；沒有這樣的 tab → 在 verify-fail 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷，同一 head 一次），規則 10 以 swe-fix-start.sh 開 swe，swe_facts 判 conflict 階段。腳本與 platform **不代解衝突**。
+  3. **review**：沿用 review tab（`review-start.sh <TaskID>-… <n> <head>`，單一實例，判定保存同 pr/*）；FAIL 清單格式同批次（`- <TaskID>｜實作缺陷|需求待釐清｜<理由>`）→ verify-fail；使用者退回（Close、此 head 上的 Request changes、使用者加的 label review-fail）或清單無法採用 → `PR-<n>-review-fail-pm.md` 交 PM（依 head 續寫一段、重新通知；PM 在 Reply 寫 `**放行：** <head>` → 此 head 不再因上述訊號退回，`**裁決完成：** <head> <日期>` → 停止通知）。
+  4. **分級**：`pr_policy.py --kind task|fix` 白名單（2026-12-10 A1）：只有 `oh-my-moda/crates/**`、`oh-my-moda/Cargo.toml`、`Cargo.lock`、`oh-my-moda/docs/**`（不含 next.md、changelog.md）自動合併，其他 user-merge（只審不合，等使用者在 GitHub 按 Merge）。
+  5. **CI**：`ci-result.sh --pr <n> --require scripts-e2e,lint` 對 merge-base 基準為 PASS／NOREGRESS，且 run commit＝PR head；FAIL → verify-fail（`CI FAIL（run <id>）`，每輪重查，同一 head 重跑 CI 通過即恢復）。
   6. **合併**：只由推進器背景 worker 執行 `gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"`（lib-release.sh `batch_merges` 依此辨識任務）。
-- **合入後**（與批次 batch-done.sh 合入後等價；使用者在 GitHub 按 Merge 的 task PR 由 worker 掃 7 天內已合併、未收尾者補做，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步（`pr_lib.sync_main`，持 `.pr-land.lock`）→ `release.sh --dry-check`，WOULD-RUN 就背景出版 → 寫 `handoff/PR-<n>-done-platform.md` 推 platform 收尾（CI 結果、測試報告／QA、usage 教學、清理 worktree／分支、通知 lead）。驗收（§5 C）、QA 抽審照舊。
+- **合入後**（與批次 batch-done.sh 合入後等價；使用者在 GitHub 按 Merge 的 task PR 由 worker 掃 7 天內已合併、未收尾者補做，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步（`pr_lib.sync_main`，持 `.pr-land.lock`）→ `release.sh --dry-check`，WOULD-RUN 就背景出版 → 寫 `handoff/PR-<n>-done-platform.md` 推 platform 收尾（CI 結果、測試報告／QA、usage 教學、清理 worktree／分支、通知 lead）。合入與收尾只放行推進器背景程序（agent 工作階段或 herdr pane 內執行 → WAIT）。合入後 main 的 CI 轉紅（相對合併前基準是新失敗）→ `handoff/MAIN-CI-fail-<sha12>-triage.md`，不自動 revert。驗收（§5 C）、QA 抽審照舊。
 - 退回後：推進器規則 10 依 verify-fail 以 `swe-fix-start.sh` 開 swe 在原分支修，重推後同一張 PR 更新、重新 review。
-- 積存合併單：上線時由 coordinator 執行 `scripts/py/migrate_merge_tickets.py`（預設 dry-run；`--apply` 對有效單推分支開 task PR；過期單只列出、不刪）。
+- 積存合併單：上線時由 coordinator 執行 `scripts/py/migrate_merge_tickets.py`（預設 dry-run；`--apply` 對有效單推分支開 task PR，有進行中批次時拒絕；backlog 已 Done 不轉；淨只有刪除或 task_guard FAIL 判「待裁決」；不存在／已合入／無法轉換／待裁決彙整到 `handoff/MIGRATE-<日期>-lead.md` 交 lead；同分支已有 PR 紀錄的舊單判「重複」，不覆寫已開的 PR；合併單只列出、不刪）。
 
 ### 3.0.1 batch-merge 批次流程（已停用，回退用）
 - **batch-merge 批次流程已停用**（PR-PER-TASK 2026-12-09）。`docs/coordination/.pump/hold-batch` **保留**作為回退手段：存在時推進器不開新批次；刪除即回到下列 §3.1～3.9 的批次流程（屆時 task PR 紀錄也會被當成合併單收進批次，回退前先關閉開著的 task PR）。
@@ -238,8 +238,8 @@ flowchart LR
 ## 4. 退回
 | 來源 | 分類 | 推進器動作 |
 |---|---|---|
-| task PR merge-guard／CI FAIL | 實作缺陷 | pr-merge.sh 寫／追加 verify-fail（下兩列處理），PR 保持開著 |
-| task PR 與 main 衝突（CONFLICTING） | — | 推該任務的 swe tab 在自己的 worktree 併 main 解衝突重推；沒有 swe tab → 推 lead |
+| task／fix PR merge-guard／CI FAIL | 實作缺陷 | pr-merge.sh 寫／追加 verify-fail（下兩列處理），label `merge-fail`（merge-guard）／`review-fail`（CI），PR 保持開著；同時通知 platform |
+| task PR 與 main 衝突（CONFLICTING） | 實作缺陷 | 推負責該分支的 swe tab 在自己的 worktree 併 main 解衝突重推；沒有 swe tab → 衝突退回段寫入 verify-fail，規則 10 swe-fix |
 | review agent FAIL（逐任務清單） | 照清單 | pr-merge.sh 寫／追加 verify-fail（下兩列處理）；批次（回退用）另以 batch-abandon.sh 撤下 |
 | 使用者退回 PR／清單無法採用 | — | 推 PM 執行 `PR-<n>-review-fail-pm.md`，`**裁決完成：**` 後撤下批次 |
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |

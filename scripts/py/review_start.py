@@ -3,8 +3,8 @@
 
 非常駐、單一實例、不佔 swe 名額；判定寫回後由推進器規則 10c 關 tab，不重啟。由推進器規則 10b 在 PR 為 WAIT、且目前 PR head 沒有成立的判定時呼叫
 （批次 PR 與 coordinator 的 pr/* PR 共用同一個 review tab；兩者都在等時批次優先，見 pr_pump.py）。
-用法：review-start.sh <batch id（YYYYMMDD-HHMM）| pr/<slug> | <TaskID>-…> <PR 編號> <PR head 40 位>
-  task PR（<TaskID>-…，PR-PER-TASK 2026-12-09）：審查資料同 pr/*（PR.diff＝merge-base(origin/main, head)..head），review 單另列該任務的
+用法：review-start.sh <batch id（YYYYMMDD-HHMM）| pr/<slug> | <TaskID>-… | 出版線修正分支（RELEASE-v*／REGRESS-*／INTEGRATE-*／FIX-*／DEVELOP-*）> <PR 編號> <PR head 40 位>
+  task PR（<TaskID>-…，PR-PER-TASK 2026-12-09）與 fix PR（出版線修正分支，2026-12-10）：審查資料同 pr/*（PR.diff＝merge-base(origin/main, head)..head），review 單另列該任務的
   PR 紀錄（handoff/<ID>-merge-platform.md，含驗收條件）；判定格式同批次（FAIL 清單以 Task ID 開頭，pr_merge.py 據此寫 verify-fail）。
 做法：
   ① 開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>）在建立 tab 之前寫入；判定只在 review 單比紀錄新、且 n／head 相符時成立
@@ -18,7 +18,6 @@
 最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW SKIP <原因>
 """
 import fcntl
-import json
 import os
 import re
 import shutil
@@ -128,7 +127,7 @@ def build(ctx, kind, B, n, H):
         mb = must(ctx, "merge-base", base, H).strip()
         parts = write_split(RD / "PR", must(ctx, "diff", mb, H), split)
         if kind == "task":
-            rows.append(f"| {L.task_id(B)} | {L.task_record(ctx, B)} | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
+            rows.append(f"| {L.task_rid(B)} | {L.task_record(ctx, B)} | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
         else:
             rows.append(f"| —（pr/* 沒有任務） | — | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
     (RD / "files.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
@@ -197,15 +196,11 @@ def ticket(ctx, kind, B, n, H, RD, rows):
 
 
 def herdr_json(*args):
-    rc, out, _ = L.run(["herdr", *args], timeout=60)
-    try:
-        return json.loads(out) if rc == 0 else None
-    except ValueError:
-        return None
+    return L.run_json(["herdr", *args], timeout=60)
 
 
 def start(ctx, who, n, H):
-    kind = "pr" if L.PR_RE.match(who) else ("task" if L.is_task_branch(who) else "batch")
+    kind = "pr" if L.PR_RE.match(who) else ("task" if L.is_change_branch(who) else "batch")   # fix 分支的審查格式同 task
     B = who if kind != "batch" else f"batch-{who}"
     lock = open(ctx.coord / ".review-start.lock", "w")
     try:
@@ -246,12 +241,12 @@ def start(ctx, who, n, H):
 
 def main(argv):
     if len(argv) != 5 or argv[0] != "--root":
-        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head 40 位>")
+        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>|<TaskID>-…|出版線修正分支> <PR 編號> <PR head 40 位>")
         return 1
     ctx = L.Ctx(argv[1])
     who, n, H = argv[2:]
-    if not ((re.fullmatch(r"[0-9]{8}-[0-9]{4}", who) or L.PR_RE.match(who) or L.is_task_branch(who)) and re.fullmatch(r"[0-9]+", n) and re.fullmatch(r"[0-9a-f]{40}", H)):
-        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head 40 位>")
+    if not ((re.fullmatch(r"[0-9]{8}-[0-9]{4}", who) or L.PR_RE.match(who) or L.is_change_branch(who)) and re.fullmatch(r"[0-9]+", n) and re.fullmatch(r"[0-9a-f]{40}", H)):
+        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>|<TaskID>-…|出版線修正分支> <PR 編號> <PR head 40 位>")
         return 1
     ctx.coord.mkdir(parents=True, exist_ok=True)
     try:

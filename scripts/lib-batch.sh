@@ -8,8 +8,6 @@ BATCH_DOC_RE='^(oh-my-moda/)?docs/(test-reports|qa|batches)/[^/]+\.md$|^(oh-my-m
 BATCH_FIX_RE='^(DEVELOP-REGRESS|REGRESS|RELEASE-v|INTEGRATE)-'
 # 非批次 PR 分支（pr-open.sh／pr-land.sh／pr-merge.sh／push-remote.sh --branch 共用；2026-12-08）
 PR_RE='^pr/[a-z0-9][a-z0-9._-]{0,60}$'
-# 任務分支（swe 的 task PR，PR-PER-TASK 2026-12-09；task_pr.py 經 push-remote.sh --branch 推；*-swe-ommd 試跑除外）。正本 scripts/py/pr_lib.py TASK_BR_RE
-TASK_BR_RE='^[A-Z]+-[0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$'
 # 出版分支（push-remote.sh --branch；SemVer 每段不得有前導零）
 REL_RE='^(release|hotfix)/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
 # 程式碼判定（任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs）唯一正本：scripts/py/pr_policy.py is_code_path（2026-12-09 收斂，bash 版已無呼叫端而刪除）

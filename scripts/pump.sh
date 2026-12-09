@@ -95,7 +95,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
           case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
-            push "lead-verifyfail-$mid" 1800 "$TRIAGE" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後重交合併單。$NS" ;; esac ;;
+            push "lead-verifyfail-$mid" 1800 "$TRIAGE" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
   esac
 done
 for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
@@ -374,10 +374,10 @@ pr_land_pump "$PLAT" "$COORD_PANE" "$CD"
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
 [ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"
 
-# 7b main 的程式碼只由 batch-done.sh 或 task PR（pr-merge.sh，PR-PER-TASK 2026-12-09）合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
-#    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」、task PR 的「Merge pull request #<n> from <owner>/<TaskID>-…」或其本機同步 commit 的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
-dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" 2>/dev/null \
-     | awk -F'|' -v c="$DEVELOP_RETIRED_EPOCH" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ && $3 !~ /^Merge pull request #[0-9]+ from [^ \/]+\/[A-Z]+-[0-9]+[a-z]?-/ && $3 !~ /本機 main 同步，pr_merge\.py/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')   # bash-ok: 既有 awk 篩選只加 task PR 合併與其本機同步 commit 兩個排除條件（PR-PER-TASK）
+# 7b main 的程式碼只由 task／fix PR（pr-merge.sh，PR-PER-TASK 2026-12-09）或回退用的 batch-done.sh 合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
+#    最近 24 小時 main 第一親代上動到程式碼、卻不是經 PR 合入（merge 的第二親代＝PR 紀錄的 head，或 pr-merge.sh 記錄的 merge commit／其本機同步 commit）或批次合併的 commit
+#    → 彙整推 triage 裁決，以最新一筆 hash 為 key。判定在 scripts/py/pr_pump.py main-direct（2026-12-10 A6：不再比對 PR 合併的標題）
+dd=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" main-direct --since-epoch "$DEVELOP_RETIRED_EPOCH" 2>/dev/null)
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
   push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次／非 task PR 方式變動：$dd（main 程式碼只由 task PR 經 pr-merge.sh 合入（或回退用的批次 batch-done.sh），skill reference/lifecycle.md §3）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"

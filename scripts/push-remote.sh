@@ -6,7 +6,8 @@
 #     遠端批次分支不是本機分支的祖先（批次重建後）→ 先以 gh api DELETE 刪遠端 refs/heads/batch-<id> 再一般推送（不 force；2026-12-08 使用者裁決）。
 #     --quiet 失敗只回報不 prompt triage（gitleaks 發現仍通知）。
 #   - --branch pr/<slug> [--quiet]：非批次 PR 分支（使用者 2026-12-08：「現在修改應該都是送 PR」；只由 pr-open.sh 推，OMMD_PR_PUSH=1）。
-#   - --branch <TaskID>-… [--quiet]：swe 的任務分支（task PR，PR-PER-TASK 2026-12-09；lib-batch.sh TASK_BR_RE，*-swe-ommd 除外）。規則同 pr/<slug>：
+#   - --branch <TaskID>-…｜出版線修正分支 [--quiet]：task／fix PR 的分支（PR-PER-TASK 2026-12-09；判定 scripts/py/pr_lib.py push-kind＝is_change_branch，
+#     *-swe-ommd、*-backport-v… 除外）。規則同 pr/<slug>：
 #     只由 scripts/py/task_pr.py 推（OMMD_PR_PUSH=1，git-guard 擋 agent 自設）、check-ref-format、gitleaks、遠端非祖先先刪再推（不 force）。
 #     slug 白名單 ^pr/[a-z0-9][a-z0-9._-]{0,60}$＋git check-ref-format；gitleaks、遠端非祖先先刪再推（不 force）同 batch-*。
 #   - --branch release/v<X.Y.Z>｜hotfix/v<X.Y.Z> [--quiet]：出版分支（release.sh 出 rc 時推上 GitHub 跑 CI，使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」）。
@@ -44,10 +45,10 @@ leaks() { local what=${*: -1} rep=$COORD/.push-gitleaks.json hits
 # --branch batch-<id>：批次分支推上 GitHub 開 PR（使用者 2026-12-07：「這一段進 main 改用發 gh PR 送 merge」；pr-merge.sh 呼叫）或跑 CI（platform 批次步驟 3，2026-12-08）
 if [ "${1:-}" = --branch ]; then
   # PR_RE（非批次 PR 分支）、REL_RE（出版分支）：lib-batch.sh
-  br=${2:-}; BK=批次; [[ $br =~ $PR_RE || ( $br =~ $TASK_BR_RE && $br != *-swe-ommd ) ]] && BK=PR; [[ $br =~ $REL_RE ]] && BK=出版   # 出版分支：只由 release.sh 出 rc 時推（跑 CI；OMMD_RELEASE_PUSH=1）
+  br=${2:-}; BK=$(python3 -I "$(dirname "$0")/py/pr_lib.py" push-kind "$br")   # 批次｜PR（pr/*、task、fix）｜出版（只由 release.sh 出 rc 時推，OMMD_RELEASE_PUSH=1）
   WHAT="push ${BK}分支 ${br:-?} 到 GitHub"; [ "${3:-}" = --quiet ] && QUIET=1
   [[ $br =~ ^batch-[0-9]{8}-[0-9]{4}$ || $BK == PR || $br =~ $REL_RE ]] \
-    || fail "--branch 只接受 batch-<YYYYMMDD-HHMM>、pr/<slug>、<TaskID>-…、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：${br:-（空）}"
+    || fail "--branch 只接受 batch-<YYYYMMDD-HHMM>、pr/<slug>、<TaskID>-…、出版線修正分支、release/v<X.Y.Z>、hotfix/v<X.Y.Z>：${br:-（空）}"
   [ "$BK" != PR ] || { git check-ref-format "refs/heads/$br" && [ "${OMMD_PR_PUSH:-}" = 1 ]; } \
     || fail "PR 分支 $br 只能由 pr-open.sh／task_pr.py 推（OMMD_PR_PUSH=1），且須為合法分支名"
   [ "$BK" != 出版 ] || [ "${OMMD_RELEASE_PUSH:-}" = 1 ] || fail "出版分支 $br 只能由 release.sh 推（OMMD_RELEASE_PUSH=1；agent 不得推）"

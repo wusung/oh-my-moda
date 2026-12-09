@@ -5,8 +5,9 @@
 #
 # 計畫：一律讀 main 上已 commit 的 docs/releases/next.md（git show main:…；工作樹未提交的改動不生效）。
 #   唯讀模式（--dry-check／--lines／--plan-picks／--promote-check）可用環境變數 PLAN=<檔案> 預覽另一份計畫。
-# main 上的合併：只認批次合併（main 第一父鏈上的「Merge branch '<分支>' into batch-…」，PR merge 往第二父鏈找；lib-release.sh batch_merges）。
-#   任務合併＝分支 <TaskID>-…；回歸修正＝REGRESS-<部署 hash>-…（歸部署該 hash 的待正式線，找不到時歸最舊的待正式線）；
+# main 上的合併：只認任務合併（main 第一父鏈上的 task／fix PR merge commit「Merge pull request #<n> from <owner>/<分支>」與回退用批次的
+#   「Merge branch '<分支>' into batch-…」；pr/* PR 與本機同步 commit 往第二父鏈找；lib-release.sh batch_merges → scripts/py/main_merges.py）。
+#   任務合併＝分支 <TaskID>-…；回歸修正＝REGRESS-<部署 hash 7 位以上>-…（歸部署該 hash 的待正式線，找不到時歸最舊的待正式線）；
 #   出版修正＝RELEASE-v<X.Y.Z>…（歸該線）；其他分支名（DEVELOP-REGRESS-*、INTEGRATE-* 等）只在計畫 **納入：** <merge sha>@<X.Y.Z> 時挑。
 #   以上都「歸該線＋所有更新的待正式線」。任務分支內部的合併（Merge branch 'main' into …）不算。
 # 合併清單（manifest，$RFLAGS/manifest/<tag>.txt）：release.sh 建 rc／正式版 tag 時記下該 tag 含哪些 main 合併；
@@ -30,7 +31,7 @@
 #     沒改到受保護路徑（scripts/、.claude/、.github/、build.rs、Cargo.lock；登記時 --allow-sensitive 例外）的 backport 分支，
 #     取代登記時 main 上已有的該任務合併（之後才合入 main 的同任務修正照常 cherry-pick）。
 #     出版阻斷修正以本線為基底（使用者 2026-12-09）：登記時 main 上還沒有該任務合併的 backport（先修本線）也採用，排在本輪最後合併；
-#     同一修正之後以 RELEASE-v<X.Y.Z>-<slug> 走批次 forward-merge 到 main，下一輪 cherry-pick 回本線（內容相同 → 空 commit，--keep-redundant-commits）。
+#     同一修正之後以 RELEASE-v<X.Y.Z>-<slug> 開 fix PR（task_pr.py）forward-merge 到 main，下一輪 cherry-pick 回本線（內容相同 → 空 commit，--keep-redundant-commits）。
 #     release 分支一律保留（tip＝本線基底：最新 rc，沒有 rc 時＝切點；出版失敗時重設回基底）。舊線打正式版後其他線不重切。
 #   開放線：尚未歸屬的新任務。rc.1＝在 main 寫切點紀錄並切 release 分支（此刻即凍結、成為待正式線），只 revert 計畫排除的任務（上一個主線正式版已出貨的除外）。
 #     版號＝計畫「**版號：**」（須為 X.Y.0、大於所有既有版號與切點紀錄的版號），否則自動升 MINOR；
