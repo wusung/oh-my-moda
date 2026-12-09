@@ -8,13 +8,17 @@
   - 部署：~/.local/state/oh-my-moda/deployed.json，或並行槽 lines/vX.Y.Z/deployed.json
     （rc tag 須 semver 完全相同；正式版 tag 須 X.Y.Z 相同）
   - 教學：main 上 docs/usage.md 中提到本版各任務 ID 的段落標題
+  - 任務狀態（正式版）：main 上 oh-my-moda/docs/requirements/backlog.md。Redo 的任務不是本版功能：段落以 release_notes.render
+    集中到「### 未通過驗收，待重做」，第一行「任務」只列功能、另列「未通過驗收，待重做」，不查教學段落
   - 下載／安裝（正式版 tag、主執行檔）：部署紀錄 semver＝X.Y.Z → 已換成 GitHub Release 正式版 asset；
     仍是 rc → 列正式版 asset 網址與 --version，說明推進器規則 1g（install_release.py）驗證後換版。rc tag 與並行槽照舊。
 送出：subprocess 以陣列參數執行 `herdr agent prompt <pane> <全文>`；--dry-run 只印全文。
 
 送出前自我檢查，任一項不符 → `ANNOUNCE FAIL <原因>`（exit 1），不送：
   找不到該版 changelog 段落／段落內沒有任務行／找不到相符的部署紀錄／段落標題的部署 hash 與部署紀錄不符／
-  全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落。
+  全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落／
+  正式版段落把 backlog 為 Redo 的任務寫在功能清單（須由 PM 移到「### 未通過驗收，待重做」下，凍結在 changelog；
+  否則任務日後改 Done 時 Release 內文會把它當成本版功能）。
 最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）]` 或 `ANNOUNCE FAIL <原因>`。
 """
 import argparse
@@ -25,6 +29,7 @@ import subprocess
 import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import backlog  # noqa: E402
 import install_release  # noqa: E402
 import release_notes  # noqa: E402
 
@@ -116,9 +121,15 @@ def build(tag, repo, state):
         raise Fail(f"## {tag} 段落含字面 \\n（應為真換行）")
     head = re.compile(r"^## " + re.escape(tag) + r"(?=$|[\s（(])")
     heading = next(ln for ln in changelog.splitlines() if head.match(ln))
-    tlines = task_lines(body)
+    status = backlog.statuses(show(repo, backlog.PATH)) if release_notes.parse(tag)[1] is None else None
+    main, _, redo_ids, moved = release_notes.split_redo(body, status)
+    if moved:
+        raise Fail(f"{'、'.join(moved)} 在 backlog 是 Redo（驗收未通過），不得列為本版功能："
+                   f"請在 ## {tag} 段落把它移到「### {release_notes.REDO_TITLE}」下")
+    body = release_notes.render(tag, body, status)
+    tlines = task_lines(main)
     ids = list(tlines)
-    if not ids:
+    if not ids and not redo_ids:
         raise Fail(f"## {tag} 段落沒有任務行（- <TaskID>: …）")
 
     dpath, dep = find_deploy(state, tag)
@@ -165,7 +176,8 @@ def build(tag, repo, state):
             install = (f"正式版 asset {url}（--version 為 {pkg} {tag[1:]}）；本機 {binpath} 目前仍是 {dep.get('version', '?')}，"
                        f"推進器規則 1g（scripts/py/install_release.py）驗證後換成正式版")
     text = (
-        f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids)}。\n"
+        f"【版本更新】ommd {tag}（部署 {dhash}，執行檔 {dep.get('version', '?')}，tag {'、'.join(tags)}），任務 {'、'.join(ids) or '無'}"
+        f"{'；' + release_notes.REDO_TITLE + '：' + '、'.join(redo_ids) if redo_ids else ''}。\n"
         f"changelog：\n{heading}\n{body}\n"
         f"使用方式教學：{repo}/docs/usage.md 的 {'；'.join(teach) if teach else '（本版無使用者可見變化，無教學段落）'}。\n"
         f"下載／安裝：{install}；{rollback}"

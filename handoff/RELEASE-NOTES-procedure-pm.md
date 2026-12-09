@@ -30,6 +30,7 @@
    ```
    - 每個任務一行。
    - 純內部修正寫「無使用者可見變化」。
+   - 正式版段落：backlog 為 Redo 的任務不是本版功能，不得寫在功能清單；寫在段落最後的 `### 未通過驗收，待重做` 小節（或不列）。announce.py 會擋（reference/release.md「changelog 與版本更新」）。
    - 不實測、不附操作步驟（操作步驟在 docs/usage.md，由 platform 寫）。
 4. Commit 並直接合入 main（只提交這一個檔，不跑其他流程）：
    - `git -C /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> commit -m "changelog: 部署 <hash>" -- docs/changelog.md`
@@ -40,7 +41,7 @@
    - 先預覽：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver> --dry-run`，貼全文與最後一行。
    - 確認無誤後送出：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py v<semver>`，貼 herdr 回傳 JSON 與最後一行 `ANNOUNCE OK v<semver> → wD:p12`。
    - 內容由腳本自動取 main 的 docs/changelog.md `## v<semver>` 段落、deployed.json（並行槽 lines/vX.Y.Z/）、docs/usage.md 教學段落標題；標頭任務只列 changelog 段落內的 Task ID。
-   - `ANNOUNCE FAIL <原因>` 時不會送出：段落不存在或含字面 \n → 回步驟 3 修 changelog；REQ 路徑不存在 → 修正 changelog 的路徑；使用者可見任務沒有教學段落 → 寫交接單請 platform 補 docs/usage.md，補好後重跑；部署紀錄不符 → 核對 deployed.json 與 changelog 標題的部署 hash。
+   - `ANNOUNCE FAIL <原因>` 時不會送出：段落不存在或含字面 \n → 回步驟 3 修 changelog；REQ 路徑不存在 → 修正 changelog 的路徑；使用者可見任務沒有教學段落 → 寫交接單請 platform 補 docs/usage.md，補好後重跑；部署紀錄不符 → 核對 deployed.json 與 changelog 標題的部署 hash；`… 在 backlog 是 Redo …不得列為本版功能` → 回步驟 3 把該任務移到 `### 未通過驗收，待重做` 小節。
 
 **一次性待辦（第一次執行本程序時處理）：** 目前有兩份 changelog：
 - `docs/changelog.md`：正本。
