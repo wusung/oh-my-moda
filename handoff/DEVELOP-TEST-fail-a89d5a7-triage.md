@@ -5,6 +5,7 @@
 **分類：** 實作缺陷
 
 ## Reply
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 經核對，此次測試失敗為預先存在的缺陷，未被本批次 (因合併衝突而 abort) 新增程式碼所引起。因此不需回滾或修改本批次。請 PM 登錄 defect（Source=defect）以追蹤這三項測試失敗，優先度最高（擋部署），待修復後 develop 可恢復綠營。
 **派給誰:** PM
 **交接單路徑:** N/A (僅請 PM 登錄 defect)

@@ -25,7 +25,7 @@ CI NEWFAIL 8 boot3_hooks::a4_real_git_guard_blocks_git_stash,d018_input_echo::d0
 **結論：** 批次無任務通過合併，請交 triage 處理。
 
 ## Reply
-**AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 批次無任務合入（FIX-LOOP-TEST-FAILURES-001 因 merge-guard 排除），CI 中出現 8 個新失敗，但基準 CI 失敗為 0，屬既有測試未執行或環境差異所致，未引入新出版阻斷。建議放棄此批次讓平台自動重新啟動新批次，或重試 CI 忽略既有不穩定性。
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次（或依建議重試 CI）。
 **交接單路徑:** N/A (批次將被放棄或重試，無需後續動作)
