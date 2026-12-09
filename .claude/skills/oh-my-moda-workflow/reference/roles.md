@@ -44,7 +44,7 @@
 - 不做：讀或改程式碼、技術決策、測試或維運、代收或轉寫使用者需求。
 - 輸入：使用者（資源、流程、卡住處理）、lead（決策、架構更新）、pm（proposal 狀態）、其他角色（進度、阻塞）。輸出：紀錄、狀態更新、決策轉達紀錄（`docs/coordination/`）。
 - 只收三種 prompt：`【回覆 coordinator】`、`【上報使用者】`、`【版本更新】`（herdr-prompt-guard 擋其他；`【版本更新】`只能經 `scripts/py/announce.py`）。進度與完工只通知 lead。
-- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` → `pr-approve.sh` → platform `pr-land.sh`；範圍、路徑分類、REQUIRES-USER、判定與合併順序見 lifecycle.md §3.10）。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
+- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」）：腳本、hooks、CI、流程文件的修改走非批次 PR（`pr-open.sh` 開 PR → 推進器規則 10b-pr 開 review tab 審查 → `pr-merge.sh` 經既有 `pr-land.sh` 合併（`PRLAND_REVIEW=1`，review PASS 視同核准）；範圍、判定與合併見 lifecycle.md §3.10）。**作者、審查者、合併者分開**（使用者 2026-12-09）：coordinator 只開 PR、不自行合併；碰敏感路徑（正本 `scripts/py/pr_policy.py`）的 PR 只審不合，由使用者在 GitHub 按 Merge（只能選 Create a merge commit）；review FAIL 收 `handoff/PR-<n>-review-fail-coordinator.md`（【回覆 coordinator】），修正後以 pr-open.sh 重推即重審。舊的 `pr-approve.sh` → platform `pr-land.sh` 核准路徑已停用（2026-12-09），GitHub Approve 也不是核准來源。不再直接 commit 到本機 main 再 push；推進器規則 11 自動提交的交接單與各角色依程序 commit 的文件不在此限。`PR FAIL` 以【回覆 coordinator】通知，修正後重推。
 - 規則全文：`tasks/coordinator.md`。
 
 ## lead（wD:pT，單一實例、常駐）
@@ -89,7 +89,7 @@
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
 - 批次（Git Worktree §4、lifecycle.md §3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
 - 輸入：lead（基礎設施／維運需求）、swe（建置產物）、QA（環境與流程合規需求）。輸出：CI/CD 設定、環境腳本、部署手冊、監控告警、runbook、版本 tag。DoD：環境穩定且有版本、pipeline 綠、部署成功、監控就位、runbook 已寫。
-- 非批次 PR（lifecycle.md §3.10）：推進器規則 10d 推「PR #<n> 已核准、CI 通過」時執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n> 2>&1 | tail -5`，貼最後一行：`PR MERGED` 完成；`PR WAIT`／`PR ERROR` 結束本輪（推進器再通知）；`PR FAIL` 不重跑（腳本已通知 coordinator）；`PR SYNC-FAIL`（已合入 GitHub、本機同步失敗，例：主 tree 未提交檔擋住、index.lock）→ 寫 `handoff/PR-<n>-sync-triage.md` 交 triage 清理後重跑，不 reset／stash（推進器每 30 分鐘提醒，連續 3 次上報）。不自行登記核准（`pr-approve.sh` 只給 coordinator）。只處理 `pr/<slug>` PR，批次 PR 照舊走 batch-done.sh。
+- 非批次 PR（lifecycle.md §3.10）：推進器規則 10d 推 `PR SYNC`／`PR SYNC-FAIL`（使用者已在 GitHub 按 Merge、本機 main 未同步）時執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n> 2>&1 | tail -5`，貼最後一行：`PR MERGED` 完成；`PR WAIT`／`PR ERROR` 結束本輪（推進器再通知）；`PR FAIL` 不重跑（腳本已通知 coordinator）；`PR SYNC-FAIL`（已合入 GitHub、本機同步失敗，例：主 tree 未提交檔擋住、index.lock）→ 寫 `handoff/PR-<n>-sync-triage.md` 交 triage 清理後重跑，不 reset／stash（推進器每 30 分鐘提醒，連續 3 次上報）。規則 10d 的 `--scan` 不帶 `PRLAND_REVIEW`，不會推 READY 合併（review PASS 的 pr/* 由推進器背景的 pr-merge.sh 直接呼叫 pr-land.sh，不經 platform）；`pr-approve.sh` 已停用。只處理 `pr/<slug>` PR，批次 PR 照舊走 batch-done.sh。
 - 不做：直接下 `gh pr merge／create`（git-guard 擋；`pr/` PR 只經 pr-land.sh 合併）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
   1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`；部署 release 分支加 `DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
@@ -121,8 +121,8 @@
 - 使用方式：`qa-start.sh USAGE-PROBE-qa.md` 實測 `docs/usage.md` 教學與依 SA REQ 驗收，報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead。
 
 ## review（臨時 tab `review`，單一實例、不佔 swe 名額）
-- 由推進器規則 10b 以 `review-start.sh <batch id> <PR 編號> <PR head>` 開（cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
-- 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`）。
+- 由推進器規則 10b 以 `review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head>` 開（批次 PR 與 coordinator 的 `pr/*` PR 共用；單一實例，批次優先；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
+- 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`；`pr/*` 沒有任務，逐問題 `- <檔案>｜…｜<理由>`）。只審不合：作者、審查者、合併者分開，PASS 後由 `pr-merge.sh` 合併，碰敏感路徑（`scripts/py/pr_policy.py`）則由使用者在 GitHub 按 Merge。
 - 不做：Bash、gh、改其他檔案（edit-guard 只准寫開工紀錄那個 PR 的 review 單）；不回報 AGENTS.md hash（§8.1 例外）。判定後由規則 10c 關 tab，不重啟（bypass-guard 與 restart-tabs 不處理，關閉後由推進器重開）。
 
 ## swe-ommd（常駐試跑，原 Status）
