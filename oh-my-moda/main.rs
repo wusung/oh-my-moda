@@ -12,6 +12,8 @@ use tokio;
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Args {
+    #[arg(long)]
+    jupyter_kernel: bool,
     #[command(subcommand)]
     command: Commands,
 }
@@ -48,8 +50,12 @@ async fn main() {
             agent.register_tool(BashTool::new());
             agent.register_tool(JupyterTool::new());
 
-            // For now, run a simple test task: list the current directory
-            let prompt = "List the files in the current directory".to_string();
+            let prompt = if args.jupyter_kernel {
+                "Please install Jupyter core, start a notebook server in the current directory, execute a code cell that prints 'hello world', and then shutdown the server.".to_string()
+            } else {
+                "List the files in the current directory".to_string()
+            };
+
             match agent.run(prompt).await {
                 Ok(result) => {
                     println!("Agent result:");
