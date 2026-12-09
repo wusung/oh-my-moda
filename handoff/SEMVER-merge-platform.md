@@ -1,5 +1,5 @@
-**Task ID:** SEMVER-1369
-**From:** swe-1369
+**Task ID:** SEMVER-20261210-0107
+**From:** swe-20261210-0107
 **To:** platform（批次）
 **Branch:** SEMVER-coordinator
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SEMVER-coordinator
