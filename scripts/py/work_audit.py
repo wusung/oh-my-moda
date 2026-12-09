@@ -1,0 +1,791 @@
+#!/usr/bin/env -S python3 -I
+"""工作歸屬稽核（使用者 2026-12-09：「怎麼加上確認：各項工作都有角色去確認是否有工作要做」）。
+
+起因：coordinator 21:44 開 handoff/PR-PER-TASK-design-lead.md、22:34 開 handoff/PROMOTE-STALE-VERDICT-lead.md，到 23:36 lead 已閒置、
+兩張單都沒有派出 swe 單，推進器沒有發現（既有規則只看「agent 有沒有反應」，不看「工作有沒有進展」）；hold-batch 存在時合併單沒有任何角色負責。
+
+只依事實推導，不新增人工維護的登記表。每個「未結的工作項」標出：類型、負責角色、開立時間、最後進展時間、進展證據、狀態。
+工作項類型與判定（沿用既有腳本的判定，出處寫在各函式註解）：
+  handoff  交接單 handoff/*-<角色>.md（角色依檔名尾碼，ROLE_PANES／EPHEMERAL_ROLES；tests/test_work_audit.py 與 reference/roles.md 交叉測試）。
+           範圍：建立（git 首次加入 main 與 mtime 取較早者，同 lib-roles.sh blk_created）在 HANDOFF_WINDOW_S 內。
+           未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修，
+           規則 1e 的規劃完成、10b 的裁決完成、needs_clarify 的釐清完成），也沒有引用其他交接單的絕對路徑（已派出／轉交，同 is_reply_done）。
+           *-triage.md 只用 is_reply_done（規則 3c）。*-exclude-pm.md 另認 PLAN OK（roles.md pm 一節）。
+           *-swe-N.md（派工單）另認：已交合併單、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單。
+           BATCH-<id>-platform.md：main 有 docs/batches/<id>.md 即結（同 batch_open）；沒有但 batch-<id> 分支已不在 → 過期。
+           進展證據：單本身的更新（mtime）、衍生單（其他交接單提到本單主幹）、相關 PR（標題／分支含主幹）、相關 commit（任一分支，標題含主幹）。
+  blocker  出版阻斷單：release-status.sh 列出的 RELEASE-fail-*-triage.md、REGRESS-*-triage.md，加上規則 3d 的 BLOCKER 集合
+           （RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail 各取最新、BATCH-*-test-fail-triage 與 INTEGRATE-*-deploy-fail 取 7 天內）。
+           負責 triage；未結＝is_reply_done 不成立。
+  merge    合併單 handoff/*-merge-platform.md：分支（**Branch:**／分支欄 → **Worktree:** 欄的 worktree 分支 → <TaskID>-* worktree，同 mr_wt）
+           存在且不是 main 祖先 → 未結；分支已合入或不存在 → 過期（只列可清理清單，不刪）；swe-ommd 試跑分支 → 過期（成果不進系統）。
+           負責：平常 platform（規則 10 批次）；docs/coordination/.pump/hold-batch 存在時批次暫停，負責機制改為新流程（PR-PER-TASK）：
+           該分支有 OPEN PR → 由 PR 流程負責；沒有 → ORPHAN（沒有任何機制會處理）。
+  pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/*（本 repo 帳號、非 fork、base main）→ 規則 10b-pr
+           （狀態讀 .pump/prq-scan）。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
+           REJECTED → 交接單的角色（-coordinator／-pm）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
+  backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
+           Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
+           名額（CAP 3，Redo 保留 1，同規則 3）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
+           最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
+狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
+      EXPIRED（過期，只列清單）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
+門檻（STALE_MIN，分鐘）：預設 60——各角色一輪工作（讀單、裁決、派工）在 1 小時內應有可見產出，且長於推進器既有催促冷卻（600～1800 秒），
+  避免與規則 3／3c 的催促重疊；出版阻斷 30——同規則 3d／3e 的 1800 秒催促與「出版阻斷優先」；使用者合併（user-merge）1440——等使用者在
+  GitHub 按 Merge，使用者不在場時不應每小時催，一天提醒 coordinator 一次。
+推進器規則（pump.sh 一行呼叫 `pump` 子命令，push 由 bash 端既有 push() 執行，冷卻沿用 push 的 key 檔）：
+  STALE → 推負責角色（每個角色一則彙整訊息，key workaudit-<角色>，冷卻＝該角色項目的最小門檻）；
+  已推過（key 檔時間晚於「最後進展＋門檻」）仍 STALE 且逾時 ≥ 門檻×ESCALATE_X（2）→ 【回覆 coordinator】交 coordinator；
+  逾時 ≥ 門檻×FORCE_ESCALATE_X（4）一律交 coordinator（負責角色一直忙碌、push 送不出時，同規則 3e「一律上報」）；
+  負責方不是 pane（使用者、推進器）→ STALE 直接交 coordinator；ORPHAN → 直接交 coordinator（key workaudit-coordinator，冷卻 COORD_COOLDOWN_S）。
+  觸發：推進器每輪（事件＋600 秒備援）；本子命令自帶 POLL_S（300 秒）節流（門檻以 30 分鐘起跳，5 分鐘粒度足夠）。gh 結果快取 GH_TTL_S（600 秒）。
+用法：work_audit.py --root R [report]   人讀報告；最後一行 `WORKAUDIT OK <未結數>` | `WORKAUDIT STALE <k> ORPHAN <j> OPEN <n> EXPIRED <m>`
+      work_audit.py --root R pump       推進器：每行 `<key>\\t<冷卻秒>\\t<pane>\\t<訊息>`（沒有動作不印）
+      work_audit.py --root R jsonl      dashboard：每項一行 JSON（只讀 gh 快取，不連網、不寫檔）
+結束碼：0（含有 STALE／ORPHAN）；2 參數錯誤。唯讀：只讀 git／檔案／herdr list／gh；pump 子命令只寫 .pump/workaudit-* 狀態檔與 patrol.log。
+"""
+import calendar
+import json
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import pr_lib as L  # noqa: E402
+import pr_pump as P  # noqa: E402
+
+STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
+ESCALATE_X = 2
+FORCE_ESCALATE_X = 4
+HANDOFF_WINDOW_S = 72 * 3600      # 同規則 3c 的 72 小時
+BLOCKER_WINDOW_S = 7 * 86400      # 同 lib-roles.sh BLOCKER_WINDOW_S
+POLL_S = 300
+GH_TTL_S = 600
+COORD_COOLDOWN_S = 3600
+MSG_MAX_ITEMS = 8
+CAP = 3                           # 同 lib-roles.sh CAP
+
+# 常駐角色 → pane（正本 reference/roles.md「Pane ID」表；lib-roles.sh RESIDENT／COORD_PANE／PLAT_PANE；測試交叉比對）
+ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE}
+# 臨時角色：以 tab label 辨識（qa：tab qa；review：開工紀錄的 pane；swe-N：tab swe-<N>）
+EPHEMERAL_ROLES = ("qa", "review", "swe-N")
+SUFFIX_RE = re.compile(r"-(lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
+SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
+CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
+TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")
+BRANCH_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(?:Branch(?: name)?|分支)\**\s*(?::|：)\s*\**\s*`?([A-Za-z0-9][A-Za-z0-9._/-]*)", re.M)
+WT_RE = re.compile(r"^\s*(?:[-*]\s*)?\**Worktree(?: path)?\**\s*(?::|：)\s*\**\s*`?(/[^`\s（(]+)", re.M)
+BLOCKER_LATEST = ("RELEASE-fail-*-triage.md", "INTEGRATE-fail-*.md", "DEVELOP-TEST-fail-*-triage.md")   # 同 BLOCKER_LATEST_GLOBS
+BLOCKER_WINDOW = ("BATCH-*-test-fail-triage.md", "INTEGRATE-*-deploy-fail.md")                           # 同 BLOCKER_WINDOW_GLOBS（3d 只取 INTEGRATE-*）
+BLOCKER_STATUS = ("RELEASE-fail-*-triage.md", "REGRESS-*-triage.md")                                    # release-status.sh 列出的
+NEXT = {
+    "handoff": "Read 該單，依單上要求裁決／派工／執行；完成在 Reply 寫結案（**Done：**…）或派出的交接單絕對路徑",
+    "swe": "依派工單繼續：改 code → cargo check → commit → 交合併單",
+    "blocker": "依 TRIAGE-procedure.md 處理，裁決與派出的修正單絕對路徑寫在該單 Reply",
+    "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
+    "merge-hold": "hold-batch 暫停本機批次，PR-PER-TASK 尚未接手：請決定由誰把這些分支開成每任務 PR，或解除 hold-batch",
+    "batch": "依批次單從尚未完成的步驟繼續",
+    "backlog": "依 backlog 順序派工（next_n swe 開 swe tab＋派工單）",
+    "backlog-clarify": "依 CLARIFY-procedure-pm.md 釐清，Reply 寫 **釐清完成：**",
+    "pr-review": "review tab 依 PR-<n>-review.md 寫判定（推進器規則 10b／10b-pr 會開 review tab）",
+    "pr-user": "等使用者在 GitHub 按 Merge；必要時以【上報使用者】提醒",
+    "pr-pump": "推進器規則 10b／10b-pr 應已自動處理，請查 patrol.log 與 .pump/prq-scan",
+    "pr-orphan": "此 PR 的 head 不是 batch-*／pr/*（或非本 repo 帳號），沒有推進器規則處理：決定由誰審查合併或關閉",
+}
+
+
+def now_ts():
+    v = os.environ.get("WORKAUDIT_NOW", "").strip()
+    return float(v) if re.fullmatch(r"[0-9]+(\.[0-9]+)?", v) else time.time()
+
+
+def mtime(p):
+    try:
+        return Path(p).stat().st_mtime
+    except OSError:
+        return 0.0
+
+
+def read(p):
+    try:
+        return Path(p).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def reply_region(text):
+    """同 pump.sh is_reply_done 的 awk：「## Reply」開頭的行之後、到下一個「## 」標題之前（可有多段）。"""
+    out, on = [], False
+    for line in text.splitlines():
+        if line.startswith("## Reply"):
+            on = True
+            continue
+        if line.startswith("## "):
+            on = False
+            continue
+        if on:
+            out.append(line)
+    return out
+
+
+def reply_done_triage(text, hdir):
+    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**。"""
+    return any(hdir in ln or "**不需修：**" in ln for ln in reply_region(text))
+
+
+def reply_closed(text, hdir, self_path, name=""):
+    """一般交接單：Reply 區有結案標記（CLOSE_RE），或引用其他交接單的絕對路徑（已派出／轉交）。"""
+    for ln in reply_region(text):
+        if CLOSE_RE.match(ln):
+            return True
+        if hdir in ln and ln.replace(self_path, "").find(hdir) >= 0:
+            return True
+        if name.endswith("-exclude-pm.md") and "PLAN OK" in ln:
+            return True
+    return False
+
+
+def role_of(name):
+    """交接單檔名 → 負責角色（swe-<N> 原樣回傳）；不是工作單（合併單、試跑、退回檔、review 單、程序與範本）或尾碼不對 → None。"""
+    if SKIP_RE.search(name):
+        return None
+    m = SUFFIX_RE.search(name)
+    return m.group(1) if m else None
+
+
+def word_re(token):
+    return re.compile(r"(?<![A-Za-z0-9_-])" + re.escape(token) + r"(?![A-Za-z0-9_])")
+
+
+def fmt_t(t, now):
+    if not t:
+        return "—"
+    return f"{time.strftime('%m-%d %H:%M', time.localtime(t))}（{int((now - t) // 60)} 分前）"
+
+
+class Item:
+    __slots__ = ("kind", "id", "owner", "pane", "opened", "progress", "evidence", "status", "note", "thr", "next", "path")
+
+    def __init__(self, kind, id_, owner, pane, opened, progress, evidence, thr, next_, note="", path=""):
+        self.kind, self.id, self.owner, self.pane = kind, id_, owner, pane
+        self.opened, self.progress, self.evidence = opened, progress, evidence
+        self.thr, self.next, self.note, self.path = thr, next_, note, path
+        self.status = "OK"
+
+    def age_min(self, now):
+        return int((now - self.progress) // 60)
+
+
+class Facts:
+    """一次收集本輪需要的事實（git／檔案／herdr／gh），各類型判定共用。"""
+
+    def __init__(self, root, now, gh_mode="live"):
+        self.ctx = L.Ctx(root)
+        self.root, self.now = Path(root), now
+        self.hdir = str(self.ctx.handoff) + "/"
+        self.notes = []
+        self.rs = self.ctx.rs
+        self._herdr()
+        self._git()
+        self._gh(gh_mode)
+        self.backlog = self._backlog()
+        self.hold = (self.ctx.pump_dir / "hold-batch").exists()
+
+    # ── herdr ──
+    def _herdr(self):
+        tabs = L.run_json(["herdr", "tab", "list", "--workspace", L.WS], timeout=30)
+        panes = L.run_json(["herdr", "pane", "list", "--workspace", L.WS], timeout=30)
+        try:
+            self.tabs = {t["label"]: t["tab_id"] for t in tabs["result"]["tabs"]}
+            self.panes = {p["pane_id"] for p in panes["result"]["panes"]}
+        except (TypeError, KeyError):
+            self.tabs = self.panes = None
+            self.notes.append("herdr tab／pane list 失敗：本輪不判定 tab 是否存在")
+
+    def tab_exists(self, label):
+        return None if self.tabs is None else label in self.tabs
+
+    def pane_exists(self, pane):
+        return None if self.panes is None else pane in self.panes
+
+    # ── git ──
+    def _git(self):
+        g = self.ctx.git
+        self.has_main = g("rev-parse", "-q", "--verify", "refs/heads/main")[0] == 0
+        rc, out, _ = g("worktree", "list", "--porcelain")
+        self.wts, cur = {}, None
+        for ln in out.splitlines() if rc == 0 else []:
+            if ln.startswith("worktree "):
+                cur = ln[9:]
+                self.wts[cur] = ""
+            elif ln.startswith("branch refs/heads/") and cur:
+                self.wts[cur] = ln[18:]
+        rc, out, _ = g("for-each-ref", "refs/heads", "--format=%(refname:short)%09%(committerdate:unix)")
+        self.branches = {}
+        for ln in out.splitlines() if rc == 0 else []:
+            b, _, t = ln.partition("\t")
+            self.branches[b] = float(t or 0)
+        rc, out, _ = g("branch", "--merged", "main", "--format=%(refname:short)") if self.has_main else (1, "", "")
+        self.merged = set(out.split()) if rc == 0 else set()
+        lim = int(self.now - BLOCKER_WINDOW_S - 3600)
+        rc, out, _ = g("log", "main", f"--since=@{lim}", "--format=%ct%x09%s", "--", f"{self.rs}/crates") if self.has_main else (1, "", "")
+        self.code_commits = [(float(a), s) for a, _, s in (ln.partition("\t") for ln in out.splitlines())] if rc == 0 else []
+        rc, out, _ = g("log", "--all", f"--since=@{int(self.now - HANDOFF_WINDOW_S - 3600)}", "--format=%ct%x09%h%x09%s")
+        self.all_commits = []
+        for ln in out.splitlines() if rc == 0 else []:
+            f = ln.split("\t", 2)
+            if len(f) == 3:
+                self.all_commits.append((float(f[0]), f[1], f[2]))
+        rc, out, _ = g("log", "main", "--diff-filter=A", f"--since=@{lim}", "--name-only", "--format=@%ct", "--", "handoff") if self.has_main else (1, "", "")
+        self.added, t = {}, 0.0
+        for ln in out.splitlines() if rc == 0 else []:
+            if ln.startswith("@"):
+                t = float(ln[1:])
+            elif ln.startswith("handoff/"):
+                n = ln[8:]
+                self.added[n] = min(self.added.get(n, t), t)
+        rc, out, _ = g("ls-tree", "--name-only", "main", "handoff/") if self.has_main else (1, "", "")
+        self.on_main = {x[8:] for x in out.split("\n") if x.startswith("handoff/")} if rc == 0 else set()
+        rc, out, _ = g("ls-tree", "--name-only", "main", "docs/batches/") if self.has_main else (1, "", "")
+        self.batch_reports = {Path(x).stem for x in out.split("\n") if x} if rc == 0 else set()
+
+    def created(self, path):
+        """同 lib-roles.sh blk_created：git 首次加入 main 與 mtime 取較早者；在 main 上但視窗內沒有加入紀錄 → 0（早於視窗）。"""
+        name, m = Path(path).name, mtime(path)
+        g = self.added.get(name)
+        if g is None:
+            return 0.0 if name in self.on_main else m
+        return min(g, m)
+
+    def branch_open(self, b):
+        """分支存在且不是 main 的祖先。"""
+        return b in self.branches and b not in self.merged
+
+    def code_landed(self, id_, since):
+        """同 blk_closed：main 在 since−3600 之後有標題含該 ID（整詞）的程式碼 commit。"""
+        r = word_re(id_)
+        return any(t >= since - 3600 and r.search(s) for t, s in self.code_commits)
+
+    # ── gh ──
+    def _gh(self, mode):
+        cache = self.ctx.pump_dir / "workaudit-gh.json"
+        data = None
+        try:
+            data = json.loads(cache.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = None
+        fresh = data is not None and self.now - mtime(cache) < GH_TTL_S
+        if mode == "live" or (mode == "cache-refresh" and not fresh):
+            prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
+                              "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt"], timeout=60, cwd=str(self.root))
+            if isinstance(prs, list):
+                data = {"login": L.gh_login(), "prs": prs}
+                if mode == "cache-refresh":
+                    try:
+                        cache.parent.mkdir(parents=True, exist_ok=True)
+                        tmp = cache.with_suffix(".tmp")
+                        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                        os.replace(tmp, cache)
+                    except OSError:
+                        pass
+            elif data is not None:
+                self.notes.append("gh pr list 失敗：沿用上一輪快取")
+        if not isinstance(data, dict) or not isinstance(data.get("prs"), list):
+            self.prs, self.login = None, ""
+            self.notes.append("沒有 gh PR 資料：本輪不稽核 PR")
+        else:
+            self.prs, self.login = data["prs"], data.get("login") or ""
+
+    def pr_time(self, p):
+        try:
+            return float(calendar.timegm(time.strptime(p.get("updatedAt") or "", "%Y-%m-%dT%H:%M:%SZ")))
+        except (ValueError, TypeError):
+            return 0.0
+
+    # ── backlog ──
+    def _backlog(self):
+        """[(ID, Status, 順序)]：依表頭找 Status 欄（找不到退回 lib-roles.sh backlog_status 的寫法：ID 後 1～2 欄）。"""
+        rows, col = [], None
+        for ln in read(self.root / self.rs / "docs" / "requirements" / "backlog.md").splitlines():
+            if not ln.startswith("|"):
+                continue
+            cells = [c.strip() for c in ln.strip().strip("|").split("|")]
+            if cells and cells[0] == "ID" and "Status" in cells:
+                col = cells.index("Status")
+                continue
+            if not cells or not re.fullmatch(r"[A-Za-z]+-[0-9A-Za-z-]+", cells[0]):
+                continue
+            st = cells[col] if col is not None and col < len(cells) else next(
+                (c for c in cells[2:4] if c in ("Pending-Impact", "Pending", "In Progress", "Deployed", "Done", "Redo", "Verified")), "")
+            rows.append((cells[0], st, len(rows)))
+        return rows
+
+    def backlog_status(self, id_):
+        return next((s for i, s, _ in self.backlog if i == id_), None)
+
+
+# ── 各類型 ─────────────────────────────────────────────────────────────
+
+def handoff_files(f):
+    try:
+        return sorted(p for p in f.ctx.handoff.iterdir() if p.is_file() and p.suffix == ".md")
+    except OSError:
+        return []
+
+
+def merge_branch(f, path, id_):
+    """合併單的分支：**Branch:**／分支欄 → **Worktree:** 欄的 worktree 分支 → <TaskID>-* worktree（同 mr_wt，swe-ommd 排最後）。"""
+    text = read(path)
+    m = BRANCH_RE.search(text)
+    if m:
+        return m.group(1)
+    m = WT_RE.search(text)
+    if m:
+        w = m.group(1).rstrip("/")
+        w = w[: -len("/" + f.rs)] if w.endswith("/" + f.rs) else w
+        if w in f.wts:
+            return f.wts[w]
+    c = sorted((w for w in f.wts if Path(w).name.startswith(id_ + "-")), key=lambda w: w.endswith("-swe-ommd"))
+    return f.wts[c[0]] if c else ""
+
+
+def audit_merges(f, items, expired):
+    open_heads = {p.get("headRefName") for p in (f.prs or [])}
+    for path in handoff_files(f):
+        if not path.name.endswith("-merge-platform.md"):
+            continue
+        id_ = path.name[: -len("-merge-platform.md")]
+        b = merge_branch(f, path, id_)
+        if b.endswith("-swe-ommd"):
+            expired.append((path, f"swe-ommd 試跑分支 {b}（成果不進系統）"))
+            continue
+        if not b or b not in f.branches:
+            expired.append((path, f"分支 {b or '（查不到）'} 不存在"))
+            continue
+        if not f.branch_open(b):
+            expired.append((path, f"分支 {b} 已合入 main"))
+            continue
+        vf = f.ctx.handoff / f"{id_}-verify-fail.md"
+        prog = max(mtime(path), f.branches.get(b, 0), mtime(vf))
+        ev = f"分支 {b} 最新 commit／合併單更新"
+        if f.hold:
+            if b in open_heads:
+                it = Item("merge", id_, "PR 流程", None, mtime(path), prog, ev + f"；分支有 OPEN PR", STALE_MIN["merge"], NEXT["merge"], path=str(path))
+                it.note = "hold-batch：由該分支的 PR 負責（見 pr 項）"
+                items.append(it)
+                continue
+            it = Item("merge", id_, "新流程（PR-PER-TASK）", None, mtime(path), prog, ev, STALE_MIN["merge"], NEXT["merge-hold"], path=str(path))
+            it.status = "ORPHAN"
+            it.note = "hold-batch 暫停本機批次，分支沒有 PR，PR-PER-TASK 尚未有負責機制"
+            items.append(it)
+            continue
+        if mtime(vf) > mtime(path):
+            items.append(Item("merge", id_, "triage", ROLE_PANES["triage"], mtime(path), prog, ev + "；verify-fail 待修",
+                              STALE_MIN["merge"], "推進器規則 10 應以 swe-fix-start.sh 開 dev-N；未開成請派 swe 接續同一分支", path=str(path)))
+        else:
+            items.append(Item("merge", id_, "platform", ROLE_PANES["platform"], mtime(path), prog, ev, STALE_MIN["merge"], NEXT["merge"], path=str(path)))
+
+
+def blocker_set(f):
+    """出版阻斷單路徑集合：規則 3d（最新／視窗）＋ release-status.sh 列出的。"""
+    files = handoff_files(f)
+    out = set()
+    lim = f.now - BLOCKER_WINDOW_S
+    for g in BLOCKER_LATEST:
+        c = [p for p in files if Path(p).match(g)]
+        if c:
+            out.add(max(c, key=mtime))
+    for g in BLOCKER_WINDOW:
+        out |= {p for p in files if Path(p).match(g) and mtime(p) >= lim}
+    for g in BLOCKER_STATUS:
+        out |= {p for p in files if Path(p).match(g)}
+    return out
+
+
+def evidence(f, path, stem, created, texts):
+    """最後進展與證據：單本身更新、衍生單、相關 PR、相關 commit。"""
+    best = (mtime(path), "單本身更新")
+    r = word_re(stem)
+    derived_swe = []
+    for p, (t, txt) in texts.items():
+        if p == path or t < created or not r.search(txt):
+            continue
+        lab = "衍生 swe 單" if re.search(r"-swe-[0-9]+\.md$", p.name) else "衍生單"
+        if lab == "衍生 swe 單":
+            derived_swe.append(p.name)
+        if t > best[0]:
+            best = (t, f"{lab} {p.name}")
+    for p in f.prs or []:
+        if stem.lower() in ((p.get("title") or "") + " " + (p.get("headRefName") or "")).lower():
+            t = f.pr_time(p)
+            if t > best[0]:
+                best = (t, f"PR #{p.get('number')}")
+    for t, h, s in f.all_commits:
+        if t >= created and r.search(s) and t > best[0]:
+            best = (t, f"commit {h} {L.safe_text(s, 40)}")
+    return best[0], best[1] + (f"（已有 swe 單：{', '.join(derived_swe[:3])}）" if derived_swe else "")
+
+
+def audit_handoffs(f, items, expired, blockers):
+    files = handoff_files(f)
+    lim = f.now - HANDOFF_WINDOW_S
+    texts = {}
+    for p in files:
+        t = mtime(p)
+        if t >= lim:
+            texts[p] = (t, read(p))
+    by_task = {}
+    for p in files:
+        if re.search(r"-swe-[0-9]+\.md$", p.name) and p in texts:
+            m = TASK_ID_RE.search(texts[p][1])
+            by_task.setdefault(m.group(1) if m else "", []).append(p)
+    for path in files:
+        name = path.name
+        if path in blockers:
+            continue
+        role = role_of(name)
+        if not role:
+            continue
+        c = f.created(path)
+        if c < lim:
+            continue
+        text = texts.get(path, (0, read(path)))[1]
+        stem = name[: -len(f"-{role}.md")]
+        kind = "handoff"
+        if role == "platform" and re.fullmatch(r"BATCH-[0-9]{8}-[0-9]{4}", stem):
+            bid = stem[6:]
+            if bid in f.batch_reports:
+                continue
+            if f"batch-{bid}" not in f.branches:
+                expired.append((path, f"批次 {bid} 沒有報告且 batch-{bid} 分支已不在（已撤下）"))
+                continue
+            kind = "batch"
+        if role == "triage":
+            if reply_done_triage(text, f.hdir):
+                continue
+        elif reply_closed(text, f.hdir, str(path), name):
+            continue
+        if role.startswith("swe-"):
+            m = TASK_ID_RE.search(text)
+            tid = m.group(1) if m else stem
+            if (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
+                continue
+            if f.code_landed(tid, c):
+                continue
+            st = f.backlog_status(tid)
+            if st is not None and st != "In Progress":
+                continue
+            if any(mtime(q) > mtime(path) for q in by_task.get(tid, []) if q != path):
+                continue
+            kind = "swe"
+            stem = tid
+        prog, ev = evidence(f, path, stem, c, texts)
+        if kind == "batch":
+            bid = stem[6:]
+            prog = max(prog, f.branches.get(f"batch-{bid}", 0), mtime(f.ctx.coord / f".batch-done-{bid}.log"))
+        pane = ROLE_PANES.get(role)
+        it = Item(kind, name[:-3], role, pane, c, max(prog, c), ev, STALE_MIN[kind], NEXT[kind], path=str(path))
+        if role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
+            ex = f.tab_exists(role)
+            it.pane, it.owner = ROLE_PANES["lead"], f"{role}（lead 督導）"
+            if ex is False:
+                it.status, it.note = "ORPHAN", f"{role} tab 不存在"
+            elif ex is None:
+                it.note = "herdr 查不到 tab"
+        items.append(it)
+    return texts
+
+
+def audit_blockers(f, items, blockers, texts):
+    for path in sorted(blockers):
+        text = read(path)
+        if reply_done_triage(text, f.hdir):
+            continue
+        c = f.created(path) or mtime(path)
+        stem = path.name[:-3]
+        stem = stem[: -len("-triage")] if stem.endswith("-triage") else stem
+        prog, ev = evidence(f, path, stem, c, texts)
+        items.append(Item("blocker", path.name[:-3], "triage", ROLE_PANES["triage"], c, max(prog, c), ev, STALE_MIN["blocker"], NEXT["blocker"], path=str(path)))
+
+
+def pr_owner(f, kind_state, n, head):
+    """PR 狀態行 → (負責方, pane, 下一步 key, 門檻 key)。"""
+    s = kind_state or ""
+    if s.startswith("PR WAIT") and "user-merge" in s:
+        return "使用者", None, "pr-user", "pr-user"
+    if s.startswith("PR WAIT") or not s:
+        if head and L.review_verdict(f.ctx, n, head):
+            return "推進器", None, "pr-pump", "pr"
+        rec = L.read_rec(f.ctx)
+        if rec and rec[0] == str(n) and rec[2] != "-" and f.pane_exists(rec[2]):
+            return "review", rec[2], "pr-review", "pr"
+        return "推進器（開 review tab）", None, "pr-review", "pr"
+    if s.startswith("PR REJECTED"):
+        if s.endswith("-coordinator.md"):
+            return "coordinator", ROLE_PANES["coordinator"], "pr-pump", "pr"
+        if s.endswith("-pm.md"):
+            return "pm", ROLE_PANES["pm"], "pr-pump", "pr"
+        return "推進器", None, "pr-pump", "pr"
+    if s.startswith("PR FAIL"):
+        return "triage", ROLE_PANES["triage"], "pr-pump", "pr"
+    return "推進器", None, "pr-pump", "pr"
+
+
+def audit_prs(f, items):
+    if f.prs is None:
+        return
+    prq = {r[0]: r for r in (P.read_results(f.ctx) or [])}
+    for p in f.prs:
+        n, head, ref = str(p.get("number")), p.get("headRefOid") or "", p.get("headRefName") or ""
+        prog = max(f.pr_time(p), mtime(f.ctx.review_file(n)))
+        if L.BATCH_RE.match(ref):
+            st = read(f.ctx.pump_dir / f"prstate-{ref[6:]}").strip()
+            who, pane, nx, tk = pr_owner(f, st, n, head)
+            ev = f"PR 更新／review 單；規則 10b 狀態 {st[:60] or '未查'}"
+        elif L.PR_RE.match(ref) and p.get("baseRefName") == "main" and L.own_pr(p, f.login):
+            r = prq.get(n)
+            st = (r[4] or r[3]) if r else ""
+            who, pane, nx, tk = pr_owner(f, st, n, head)
+            ev = f"PR 更新／review 單；規則 10b-pr 狀態 {st[:60] or '未掃描'}"
+        else:
+            it = Item("pr", f"PR #{n}", "（無）", None, f.pr_time(p), prog, f"head {ref}", STALE_MIN["pr"], NEXT["pr-orphan"])
+            it.status, it.note = "ORPHAN", "沒有負責機制（head 不是 batch-*／pr/*、非本 repo 帳號、fork 或 base 不是 main）"
+            items.append(it)
+            continue
+        items.append(Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], NEXT[nx], note=L.safe_text(p.get("title"), 60)))
+
+
+def acc_text(f, id_):
+    for d in (f.root, f.root / f.rs):
+        p = d / "docs" / "acceptance" / f"{id_}.md"
+        if p.exists():
+            return p, read(p)
+    return None, ""
+
+
+def acc_latest(text):
+    """同 lib-roles.sh acc_latest：最後一個「## 重驗」起的內容（沒有就全文）。"""
+    m = None
+    for m in re.finditer(r"(?m)^## 重驗", text):
+        pass
+    return text[m.start():] if m else text
+
+
+def audit_backlog(f, items):
+    tab_tasks = set()
+    for lab in (f.tabs or {}):
+        if re.fullmatch(r"swe-.+", lab) and lab != "swe-ommd":
+            c = sorted(f.ctx.handoff.glob(f"*-{lab}.md"), key=mtime)
+            if c:
+                m = TASK_ID_RE.search(read(c[-1]))
+                tab_tasks.add(m.group(1) if m else c[-1].name[: -len(f"-{lab}.md")])
+            for w, b in f.wts.items():
+                if Path(w).name.endswith("-" + lab):
+                    tab_tasks.add(Path(w).name[: -len("-" + lab)])
+    heads = {p.get("headRefName") or "" for p in f.prs or []}
+
+    def dispatched(id_):
+        if id_ in tab_tasks:
+            return True
+        if any(Path(w).name.startswith(id_ + "-") and not w.endswith("-swe-ommd") and f.branch_open(b) for w, b in f.wts.items()):
+            return True
+        if any(h.startswith(id_ + "-") for h in heads):
+            return True
+        return False
+
+    def redo_handled(id_):
+        mk = f.ctx.coord / f".redo-{id_}"
+        try:
+            t = float(mk.read_text().strip() or 0)
+        except (OSError, ValueError):
+            return False
+        return not any(mtime(d / "docs" / sub / f"{id_}.md") > t for d in (f.root, f.root / f.rs) for sub in ("acceptance", "qa/audit"))
+
+    swe_n = None if f.tabs is None else sum(1 for lab in f.tabs if re.fullmatch(r"swe-.+", lab) and lab != "swe-ommd")
+    last = max([mtime(p) for p in f.ctx.handoff.glob("*-swe-*.md") if re.search(r"-swe-[0-9]+\.md$", p.name)]
+               + [mtime(p) for p in f.ctx.handoff.glob("*-merge-platform.md")] + [0.0])
+    redo, pend = [], []
+    for id_, st, _ in f.backlog:
+        if st not in ("Pending", "Redo") or dispatched(id_):
+            continue
+        if st == "Redo":
+            ap, at = acc_text(f, id_)
+            lat = acc_latest(at)
+            if re.search(r"^\s*\*\*釐清完成：\*\*.*不需重派", lat, re.M):
+                continue
+            if re.search(r"^\s*\*\*分類：\*\*\s*需求待釐清", lat, re.M) and not re.search(r"^\s*\*\*釐清完成：\*\*", lat, re.M):
+                items.append(Item("backlog", id_, "pm", ROLE_PANES["pm"], mtime(ap), mtime(ap), f"驗收檔 {ap.name if ap else '?'}（需求待釐清）",
+                                  STALE_MIN["backlog"], NEXT["backlog-clarify"]))
+                continue
+            if redo_handled(id_):
+                continue
+            redo.append(id_)
+        else:
+            pend.append(id_)
+    reserve = 1 if redo else 0
+    free_redo = 0 if swe_n is None else (1 if redo and swe_n < CAP else 0)
+    free = 0 if swe_n is None else max(0, CAP - reserve - swe_n)
+    ev = f"最近一次派工或交合併單（名額空出）；swe {swe_n if swe_n is not None else '?'}/{CAP}"
+    for i, id_ in enumerate(redo):
+        it = Item("backlog", id_, "lead", ROLE_PANES["lead"], last, last, ev + "（Redo）", STALE_MIN["backlog"], NEXT["backlog"])
+        if i >= free_redo:
+            it.status, it.note = "QUEUED", "Redo 排隊（保留名額已在使用或 swe 已滿）" if swe_n is not None else "herdr 查不到 tab，不判定名額"
+        items.append(it)
+    for i, id_ in enumerate(pend):
+        it = Item("backlog", id_, "lead", ROLE_PANES["lead"], last, last, ev, STALE_MIN["backlog"], NEXT["backlog"])
+        if i >= free:
+            it.status, it.note = "QUEUED", "排隊：swe 名額已滿或排在後面" if swe_n is not None else "herdr 查不到 tab，不判定名額"
+        items.append(it)
+
+
+def judge(f, items):
+    """門檻與 ORPHAN（tab 不存在）判定；已是 ORPHAN／QUEUED 的不變。"""
+    for it in items:
+        if it.status in ("ORPHAN", "QUEUED"):
+            continue
+        role = it.owner
+        if role in ROLE_PANES and f.pane_exists(ROLE_PANES[role]) is False:
+            it.status, it.note = "ORPHAN", f"{role} 的 pane {ROLE_PANES[role]} 不存在"
+            continue
+        if f.now - it.progress >= it.thr * 60:
+            it.status = "STALE"
+
+
+def collect(root, now, gh_mode):
+    f = Facts(root, now, gh_mode)
+    items, expired = [], []
+    blockers = blocker_set(f)
+    texts = audit_handoffs(f, items, expired, blockers)
+    audit_blockers(f, items, blockers, texts)
+    audit_merges(f, items, expired)
+    audit_prs(f, items)
+    audit_backlog(f, items)
+    judge(f, items)
+    return f, items, expired
+
+
+def summary(items, expired):
+    k = sum(1 for i in items if i.status == "STALE")
+    j = sum(1 for i in items if i.status == "ORPHAN")
+    if k == 0 and j == 0:
+        return f"WORKAUDIT OK {len(items)}"
+    return f"WORKAUDIT STALE {k} ORPHAN {j} OPEN {len(items)} EXPIRED {len(expired)}"
+
+
+def report(f, items, expired):
+    order = {"ORPHAN": 0, "STALE": 1, "OK": 2, "QUEUED": 3}
+    q = [i for i in items if i.status == "QUEUED"]
+    for it in sorted((i for i in items if i.status != "QUEUED"), key=lambda i: (order[i.status], i.kind, i.progress)):
+        print("\t".join([it.status, it.kind, it.id, it.owner, f"開立 {fmt_t(it.opened, f.now)}", f"最後進展 {fmt_t(it.progress, f.now)}",
+                         f"證據：{it.evidence}", f"門檻 {it.thr} 分", it.note]).rstrip("\t"))
+    if q:
+        print(f"QUEUED\tbacklog\t{len(q)} 項排隊（{' '.join(i.id for i in q[:15])}{' …' if len(q) > 15 else ''}）")
+    for p, why in expired:
+        print(f"EXPIRED\tmerge\t{Path(p).name}\t{why}")
+    if expired:
+        print(f"# 過期可清理（只列出、不刪）{len(expired)} 張：handoff/ 下上列 EXPIRED 檔")
+    for n in f.notes:
+        print(f"# {n}")
+    print(summary(items, expired))
+
+
+def line(it, now):
+    return f"{it.kind} {it.id}（{it.owner}；最後進展 {it.age_min(now)} 分前：{L.safe_text(it.evidence, 80)}；門檻 {it.thr} 分）→ {it.next}"
+
+
+def actions(f, items):
+    """推進器動作：[(key, 冷卻秒, pane, 訊息)]。每個 pane 一則（push 同一輪同一 pane 只送一次）。"""
+    now, cd = f.now, f.ctx.pump_dir
+    by_role, coord = {}, []
+    for it in items:
+        if it.status == "ORPHAN":
+            coord.append(("ORPHAN", it))
+        elif it.status == "STALE":
+            over = now - it.progress
+            if it.pane is None or it.owner == "coordinator":
+                coord.append(("STALE", it))
+                continue
+            key_role = next((r for r, p in ROLE_PANES.items() if p == it.pane), it.owner)
+            by_role.setdefault((key_role, it.pane), []).append(it)
+            pushed = cd / f"workaudit-{key_role}"
+            if over >= it.thr * 60 * FORCE_ESCALATE_X or (over >= it.thr * 60 * ESCALATE_X and mtime(pushed) >= it.progress + it.thr * 60):
+                coord.append(("升級", it))
+    out = []
+    for (role, pane), its in sorted(by_role.items()):
+        its.sort(key=lambda i: -i.opened)   # 新開的在前：最近才逾時的最可能還能推進（舊單由升級交 coordinator）
+        body = "；".join(f"{n + 1}. {line(i, now)}" for n, i in enumerate(its[:MSG_MAX_ITEMS]))
+        more = f"；另有 {len(its) - MSG_MAX_ITEMS} 項" if len(its) > MSG_MAX_ITEMS else ""
+        msg = (f"推進器（工作歸屬稽核，事實核對）：下列 {len(its)} 項工作超過門檻沒有進展：{body}{more}。"
+               f"請逐項處理並在原單 Reply 寫結果（或派出的交接單絕對路徑）；完整清單 Bash `python3 -I {f.root}/scripts/py/work_audit.py --root {f.root} report`。"
+               f"超過門檻 {ESCALATE_X} 倍仍無進展會交 coordinator。")
+        out.append((f"workaudit-{role}", min(i.thr for i in its) * 60, pane, L.safe_text(msg, 1800)))
+    if coord:
+        coord.sort(key=lambda x: ({"ORPHAN": 0, "升級": 1, "STALE": 2}[x[0]], -x[1].opened))
+        body = "；".join(f"{n + 1}. [{tag}] {line(i, now)}{('（' + i.note + '）') if i.note else ''}" for n, (tag, i) in enumerate(coord[:MSG_MAX_ITEMS]))
+        more = f"；另有 {len(coord) - MSG_MAX_ITEMS} 項" if len(coord) > MSG_MAX_ITEMS else ""
+        cnt = {t: sum(1 for x, _ in coord if x == t) for t in ("ORPHAN", "升級", "STALE")}
+        msg = (f"【回覆 coordinator】推進器（工作歸屬稽核）：ORPHAN {cnt['ORPHAN']}、逾時升級 {cnt['升級']}、需 coordinator 處理的逾時 {cnt['STALE']}：{body}{more}。"
+               f"完整清單 Bash `python3 -I {f.root}/scripts/py/work_audit.py --root {f.root} report`。")
+        out.append(("workaudit-coordinator", COORD_COOLDOWN_S, ROLE_PANES["coordinator"], L.safe_text(msg, 1800)))
+    return out
+
+
+def pump(root, now):
+    ctx = L.Ctx(root)
+    poll = ctx.pump_dir / "workaudit-poll"
+    if now - mtime(poll) < int(os.environ.get("WORKAUDIT_POLL") or POLL_S):
+        return 0
+    try:
+        ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        poll.touch()
+        os.utime(poll, (now, now))
+    except OSError:
+        return 0
+    f, items, expired = collect(root, now, "cache-refresh")
+    s = summary(items, expired)
+    last = ctx.pump_dir / "workaudit-last"
+    if read(last).strip() != s:
+        ctx.log("pump", f"工作歸屬稽核：{s}")
+        try:
+            last.write_text(s + "\n", encoding="utf-8")
+        except OSError:
+            pass
+    for k, c, p, m in actions(f, items):
+        print(f"{k}\t{c}\t{p}\t{m}")
+    return 0
+
+
+def jsonl(root, now):
+    f, items, expired = collect(root, now, "cache")
+    for it in items:
+        print(json.dumps({"status": it.status, "kind": it.kind, "id": it.id, "owner": it.owner, "opened": fmt_t(it.opened, now),
+                          "progress": fmt_t(it.progress, now), "evidence": it.evidence, "threshold_min": it.thr, "next": it.next,
+                          "note": it.note}, ensure_ascii=False))
+    for p, why in expired:
+        print(json.dumps({"status": "EXPIRED", "kind": "merge", "id": Path(p).name[:-3], "owner": "", "opened": "", "progress": "",
+                          "evidence": why, "threshold_min": 0, "next": "可清理（只列出）", "note": ""}, ensure_ascii=False))
+    return 0
+
+
+def main(argv):
+    if len(argv) < 2 or argv[0] != "--root":
+        print("用法：work_audit.py --root R [report|pump|jsonl]", file=sys.stderr)
+        return 2
+    root, cmd = argv[1], (argv[2] if len(argv) > 2 else "report")
+    if len(argv) > 3 or cmd not in ("report", "pump", "jsonl"):
+        print(f"work_audit.py：未知子命令或參數不符：{' '.join(argv[2:])}", file=sys.stderr)
+        return 2
+    now = now_ts()
+    if cmd == "pump":
+        return pump(root, now)
+    if cmd == "jsonl":
+        return jsonl(root, now)
+    f, items, expired = collect(root, now, "live")
+    report(f, items, expired)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
