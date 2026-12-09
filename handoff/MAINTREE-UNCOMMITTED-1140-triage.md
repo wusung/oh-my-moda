@@ -20,4 +20,11 @@
 **Notes:** platform 之前嘗試 `git stash` 被權限擋下，屬正確行為；不要繞過。
 
 ## Reply
-**Decision:** 主 tree 上的 5 個未提交程式碼檔案是因為我們之前的跨工作樹寫入錯誤所致，並不屬於任何任務的半成品。已將 diff 備份至 handoff/backup/MAINTREE-UNCOMMITTED-1140.diff（18 行），並已還原主 tree 檔案。已將 moda.rs.backup 移至 handoff/backup/。已重跑 batch-done.sh 20261207-1140，最後一行輸出為：BATCH-DONE WAIT #5 https://github.com/wusung/oh-my-moda/pull/5 等 review：通過（Merge 或 Approve）後推進器會請你重跑本腳本，之前不要做後續步驟。因此目前狀態為 WAIT，待 PR 合入後才能再跑以求 PASS。出版阻斷已解除（主 tree 已乾淨），等待 PR 審核通過後再推進。
+**AGENTS.md:** hash=cc40d936a14d76a9b30eae8c5e41e61d051657e1, 行數=31
+**Decision:** 已核實主 tree 無未提交程式碼在 oh-my-moda/crates/oh-my-moda-cli/src/main.rs（`git status --short -- oh-my-moda/crates/oh-my-moda-cli/src/main.rs` 無輸出），這是當初阻撓批次 20261207-1140 的關鍵檔案。批次 20261207-1140 已完成（見 `docs/batches/20261207-1140.md`）：PR #5 已合入 main（commit 79deaf9），批次工作樹已移除。出版阻斷已解除。
+**派給誰:** 無需派工（main tree 中關鍵檔案已乾淨，批次已完成）  
+**交接單路徑:** N/A (無需後續動作)  
+**預計驗證方式:** 
+- 已確認 main tree 中 oh-my-moda/crates/oh-my-moda-cli/src/main.rs 淨（`git status --short -- oh-my-moda/crates/oh-my-moda-cli/src/main.rs` 無輸出）
+- 已確認無 batch-20261207-1140 worktree 或分支（`git worktree list` 及 `git branch --list` 均無顯示）
+- docs/batches/20261207-1140.md 顯示 PR #5 已合入 main

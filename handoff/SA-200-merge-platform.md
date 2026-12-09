@@ -1,25 +1,28 @@
-**Task ID:** SA-200
-**Branch:** SA-200-swe-1086
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086
-**Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1086.md
-**本次修正與原因:** feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
-**cargo check 最後 5 行真實輸出:**
+**Task ID:** SA-200（互動模式工具呼叫與結果呈現）
+**From:** lead → **To:** swe-1368
+**Assignee:** swe-1368
+**Background:** platform 批次驗證 SA-200 沒過（合入 main 前擋下）：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-verify-fail.md。原 dev-N 交接後已關 tab，由你接手修正。
+**分支／worktree（沿用，不另開）：** SA-200-swe-1116 ／ /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116/oh-my-moda
+**Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-200-swe-1116.md
+**cargo check** 最後 5 行真實輸出:
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1086 log --oneline main..HEAD:**
-5f63bc6 feat: implement interactive mode tool call/result rendering (REQ-200) for SA-200
-**改了哪些檔與原因:**
-1. oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-   - Simplified tool registration and agent initialization (REQ-006, REQ-195, etc.) to match Claude Code behavior and fix interactive mode tool call/result rendering (REQ-200)
-2. oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-   - Implemented tool call header rendering (● <tool name>(<summary>)) and result summary rendering (⎿ ...) for interactive mode
-   - Removed duplicate permission handling and fixed auto/accept/dontAsk mode to suppress permission prompts
-   - Added spinner and elapsed time display during tool execution
-   - Ensured model text between tool calls is preserved and displayed correctly
-   - Ensured --print output is unaffected
-   - Ensured non-TTY mode produces no extra control characters
+  help: consider removing the dependency on `markdown`
+  warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-1116 log --oneline main..HEAD:**
+5a392850 SA-200: update merge platform file after fixing merge conflicts
+35dbeb53 SA-200: resolve merge conflicts by keeping plan mode tools and file system tools in default tool set
+e06a6178 fix: SA-200 restore missing default mode detection in agent.rs
+9ebe3906 fix: SA-200 resolve merge conflicts and correct tool rendering
+cc2a550a SA-200: fix merge conflicts; add plan mode tools; correct tool rendering; update handoff
+3e8598ed SA-200: fix merge conflicts; add plan mode tools; correct tool rendering
+86f0d307 SA-200: fix merge conflicts; add plan mode tools; correct tool rendering
+49d8fddf SA-200: fix duplicate plan mode handling
+a3849ada SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
+d9f42492 SA-200: Remove incorrect no-progress detection that was causing test failures
+b60c1d7a Update TODO comment with SA-200 [SA-200]
+**Changed files and reason:**
+- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs: resolved merge conflicts by keeping the plan mode tools (EnterPlanMode, ExitPlanMode) and file system tools in the default tool set, and keeping the imports for these tools.
 **驗收條件（從交接單複製）:**
 - AC-200-01: pty driven interactive session, trigger once bash tool (auto mode) → output has exactly one line matching ^● Bash( header; no "Manual 模式" string; no content beyond first line of command.
 - AC-200-02: tool output >10 lines → ⎿ block shows first 3 lines + … +N lines (N matches actual line count).

@@ -92,7 +92,9 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
                 let (status, body) = if request_line.starts_with("POST")
                     && request_line.contains("/v1/messages")
                 {
-                    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii()) {
+                    if let Ok(v) =
+                        serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii())
+                    {
                         bodies.lock().expect("lock").push(v);
                     }
                     (
@@ -135,7 +137,10 @@ impl PtySession {
 
         let mut envs: Vec<(String, String)> = vec![
             ("HOME".into(), home.to_string_lossy().into_owned()),
-            ("OMD_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned()),
+            (
+                "OMD_SESSIONS_DIR".into(),
+                sessions.to_string_lossy().into_owned(),
+            ),
             ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
             ("NO_COLOR".into(), "1".into()),
         ];
@@ -194,7 +199,13 @@ impl PtySession {
             let flags = libc::fcntl(master, libc::F_GETFL);
             libc::fcntl(master, libc::F_SETFL, flags | libc::O_NONBLOCK);
 
-            PtySession { master, slave, slave_name, pid, out: Vec::new() }
+            PtySession {
+                master,
+                slave,
+                slave_name,
+                pid,
+                out: Vec::new(),
+            }
         }
     }
 
@@ -234,7 +245,11 @@ impl PtySession {
         let mut written = 0usize;
         while written < bytes.len() {
             let n = unsafe {
-                libc::write(self.master, bytes[written..].as_ptr() as *const _, bytes.len() - written)
+                libc::write(
+                    self.master,
+                    bytes[written..].as_ptr() as *const _,
+                    bytes.len() - written,
+                )
             };
             if n > 0 {
                 written += n as usize;
@@ -255,9 +270,8 @@ impl PtySession {
                 // Drain whatever the child wrote before exiting.
                 loop {
                     let mut buf = [0u8; 4096];
-                    let n = unsafe {
-                        libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len())
-                    };
+                    let n =
+                        unsafe { libc::read(self.master, buf.as_mut_ptr() as *mut _, buf.len()) };
                     if n > 0 {
                         self.out.extend_from_slice(&buf[..n as usize]);
                     } else {
@@ -416,7 +430,12 @@ fn d018_echo_restored_after_session_exit() {
     );
 
     // Independent cross-check with `stty -a` when available.
-    if let Ok(out_stty) = Command::new("stty").arg("-F").arg(&slave_name).arg("-a").output() {
+    if let Ok(out_stty) = Command::new("stty")
+        .arg("-F")
+        .arg(&slave_name)
+        .arg("-a")
+        .output()
+    {
         if out_stty.status.success() {
             let text = String::from_utf8_lossy(&out_stty.stdout);
             assert!(

@@ -37,11 +37,11 @@
 //!
 //! See the `examples/register_example.rs` for a minimal registration demonstration.
 //!
+use anyhow::Result;
+use async_trait::async_trait;
 use oh_my_moda_agent::{Agent, tool::Tool};
 use oh_my_moda_config::settings::Settings;
-use async_trait::async_trait;
-use serde_json::{json, Value};
-use anyhow::Result;
+use serde_json::{Value, json};
 use std::any::Any;
 use std::sync::Arc;
 
@@ -77,9 +77,12 @@ impl Tool for ExampleTool {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        let message = args.get("message")
+        let message = args
+            .get("message")
             .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'message' argument for example tool"))?;
+            .ok_or_else(|| {
+                anyhow::anyhow!("Missing or invalid 'message' argument for example tool")
+            })?;
         Ok(json!({ "echo": message }))
     }
 

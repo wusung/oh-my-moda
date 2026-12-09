@@ -17,3 +17,7 @@
 1. 實際執行 `cargo test`（相關 target），而且全部通過。
 2. 部署後用已部署的執行檔確認新旗標或子命令存在，並實測行為。
 3. 報告、QA、交接單互相矛盾，或報告自承失敗卻仍要求部署時：不部署，交回 lead。
+
+## 2026-12-09 06:26 FIX-LOOP 由 coordinator 直接派工
+- 使用者 2026-12-09 授權（lead 4 次未依出版阻斷搶佔規則派工；swe-1344 交出無 commit 的合併單，半成品閒置約 7 小時）。
+- 搶佔 swe-1353（SA-016 重複實例、context 用滿停擺、工作樹乾淨），開 swe-1354 沿用 RELEASE-v0.2.0-fix-loop-tests；半成品備份 handoff/backup/FIX-LOOP-TEST-FAILURES-001/。

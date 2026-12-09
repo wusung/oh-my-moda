@@ -36,7 +36,7 @@
    - `git -C /home/ubuntu/Workspace/oh-my-moda merge --ff-only changelog-<hash>`（不能 ff 時：在 worktree 內 `git merge main` 後再試一次）
    - `git -C /home/ubuntu/Workspace/oh-my-moda worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/changelog-<hash> && git -C /home/ubuntu/Workspace/oh-my-moda branch -d changelog-<hash>`
    - 貼 `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline`。
-5. 送 coordinator 版本更新（AGENTS.md §4.1 B.8 ③）：
+5. 送 coordinator 版本更新（skill reference/handoff.md §4.1 B.8 ③）：
    ```
    herdr agent prompt wD:p12 "【版本更新】ommd v<semver>（部署 <hash>，tag v<semver>、<deploy-tag>），任務 <…>。changelog：<貼上步驟 3 寫入的本節全文>。使用方式教學：/home/ubuntu/Workspace/oh-my-moda/docs/usage.md 的 <段落標題…>。下載／安裝：本機已更新 ~/.cargo/bin/ommd（ommd --version 確認）；退回上一版：bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh --rollback"
    ```
@@ -49,3 +49,11 @@
 請 PM 決定把後者的獨有內容併入正本後，刪除後者，或改成一行「已移至 /docs/changelog.md」；同樣在 changelog worktree 改完 ff 合入 main。
 
 **Notes:** 不要載入任何 skill；只改 docs/changelog.md（與上述一次性處置的檔案）。
+
+## GitHub Release 頁面規則（PM 新增）
+- GitHub Release 頁面已啟用對外發布
+- 只有 `scripts/release.sh` 可建立 GitHub Release（透過 `gh release create`）
+- rc 版本使用 `--prerelease` 標記，正式版使用 `--latest` 標記
+- release notes 取自該版的 changelog 段落
+- 不得手動在 GitHub 上建立或編輯 release
+- agent 一律不得建立或修改 GitHub Release（git-guard 擋）

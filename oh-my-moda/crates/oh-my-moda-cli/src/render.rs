@@ -65,7 +65,9 @@ pub fn prompt(name: Option<&str>) -> String {
 }
 
 /// Print the assistant block opener: terminate the pending prompt line,
-/// one blank line, then the assistant prefix line (modified for Claude Code compatibility).
+/// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
+/// standalone `assistant` label line, FR-207-07; `* ` without a UTF-8 locale,
+/// same fallback as the tool headers, REQ-200 OQ-1).
 /// No-op when stdin is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
 /// (kernel echo leaves the cursor at line start, but the prompt itself is
 /// printed without a trailing newline); the second is the separator blank line.
@@ -75,7 +77,8 @@ pub fn assistant_begin() {
     }
     println!(); // End the prompt line
     println!(); // Separator blank line
-    println!("{}", tint("36", ASSISTANT_MARKER)); // Assistant marker with color
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
     io::stdout().flush().unwrap();
 }
 
