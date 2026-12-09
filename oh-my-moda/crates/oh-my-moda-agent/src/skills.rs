@@ -223,6 +223,35 @@ pub fn list_installed_skills(paths: &[PathBuf]) -> (Vec<SkillDefinition>, Vec<St
     (skills, warnings)
 }
 
+/// `ETXTBSY` ("Text file busy"): exec of a file that some process still has
+/// open for writing.
+const ETXTBSY: i32 = 26;
+/// Maximum number of spawn attempts when exec fails with `ETXTBSY`.
+const ETXTBSY_MAX_ATTEMPTS: u32 = 5;
+
+/// Run `spawn`, retrying with a short backoff (20, 40, 60, 80 ms) while it
+/// fails with `ETXTBSY`.
+///
+/// On Linux, a script that was just written can transiently fail to exec
+/// when another thread of the same process forked while the script's write
+/// fd was open: the forked child keeps the fd until its own exec closes it
+/// (O_CLOEXEC). The window is short, so a bounded retry resolves it. Other
+/// errors are returned immediately.
+pub(crate) async fn retry_on_etxtbsy<T>(
+    mut spawn: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut attempt = 1;
+    loop {
+        match spawn() {
+            Err(e) if e.raw_os_error() == Some(ETXTBSY) && attempt < ETXTBSY_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(20 * u64::from(attempt))).await;
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Execute a skill with the given arguments.
 ///
 /// Script-backed skills run with a sanitised environment (NFR-007-03);
@@ -264,12 +293,12 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
         cmd
     };
 
-    let child = match spawn(false).spawn() {
+    let child = match retry_on_etxtbsy(|| spawn(false).spawn()).await {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             // Script without the executable bit: fall back to `sh <script>`.
-            spawn(true)
-                .spawn()
+            retry_on_etxtbsy(|| spawn(true).spawn())
+                .await
                 .map_err(|e2| anyhow::anyhow!("failed to spawn skill script {}: {e2}", script.display()))?
         }
         Err(e) => anyhow::bail!("failed to spawn skill script {}: {e}", script.display()),
@@ -394,6 +423,46 @@ mod tests {
         let msg = format!("{err}");
         assert!(msg.contains("exit 3"), "unexpected error: {msg}");
         assert!(msg.contains("some-error"), "unexpected error: {msg}");
+    }
+
+    #[tokio::test]
+    async fn retry_on_etxtbsy_retries_then_succeeds() {
+        let mut calls = 0;
+        let res = retry_on_etxtbsy(|| {
+            calls += 1;
+            if calls < 3 {
+                Err(std::io::Error::from_raw_os_error(ETXTBSY))
+            } else {
+                Ok(calls)
+            }
+        })
+        .await;
+        assert_eq!(res.unwrap(), 3);
+        assert_eq!(calls, 3);
+    }
+
+    #[tokio::test]
+    async fn retry_on_etxtbsy_gives_up_after_max_attempts() {
+        let mut calls = 0;
+        let res: std::io::Result<()> = retry_on_etxtbsy(|| {
+            calls += 1;
+            Err(std::io::Error::from_raw_os_error(ETXTBSY))
+        })
+        .await;
+        assert_eq!(res.unwrap_err().raw_os_error(), Some(ETXTBSY));
+        assert_eq!(calls, ETXTBSY_MAX_ATTEMPTS);
+    }
+
+    #[tokio::test]
+    async fn retry_on_etxtbsy_does_not_retry_other_errors() {
+        let mut calls = 0;
+        let res: std::io::Result<()> = retry_on_etxtbsy(|| {
+            calls += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::NotFound))
+        })
+        .await;
+        assert_eq!(res.unwrap_err().kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(calls, 1);
     }
 
     #[tokio::test]

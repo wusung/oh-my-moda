@@ -18,9 +18,17 @@ fn stdin_echo_suspended() -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
-    let mut t: libc::termios = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-    rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    #[cfg(unix)]
+    {
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
+        rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    }
+    // No termios on non-unix: assume echo is on (the interactive default, D-018).
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 /// Main argument of a tool used for deny-rule pattern matching
