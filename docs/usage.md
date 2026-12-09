@@ -121,7 +121,7 @@ ommd /plan
 ommd --permission-mode plan
 ```
 
-### --vscode-insiders 旗標
+### --vscode-insiders 旗標（對應 SA-206）
 
 ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
 
