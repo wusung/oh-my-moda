@@ -32,6 +32,7 @@
 | 1c | `push-preflight.sh`（未推送範圍：憑證、大檔） |
 | 1d | `backlog-check.sh`（working copy 損壞 → 推 PM） |
 | 1e | 下一版規劃：開放線 vX.Y.Z 出現（`release.sh --lines` 的 `open=`；上一條線第一次切 rc 寫切點紀錄即凍結，不必等 rc.1 成功；範本 `{{LASTRC}}` 有凍結線時填「凍結線 v<X>（切點 <7 碼>，rc.1 尚未成功；最新 rc tag …）」）→ 建 `handoff/RELEASE-PLAN-vX.Y.Z-pm.md` 推 PM；Reply 有 `**規劃完成：**` 前 release.sh 不切該版 rc.1 |
+| 1f | 凍結上限（使用者 2026-12-09）：待正式線（`release.sh --lines` 的 `LINE … mainline`）凍結超過 `FREEZE_MAX_S`（24 小時）仍 `rc1=pending`，或已登記 backport ≥ `FREEZE_MAX_BP`（3）→ 每條線每個條件推 PM 一次（`lib-release.sh freeze_limit_pump`；狀態 `$COORD/.pump/freeze-<rc1|bp>-v<X_Y_Z>`；PM 忙碌時不推不記）。訊息依 `ci-result.sh --sha main --timeout 0 --require ''`：`CI PASS` → 建議 `release-plan.sh --abandon <X.Y.Z>` 從 main 重切；否則先修 main。觸發事件：同 1e；備援：600 秒定時。測試 `tests/pump-blocker-test.sh` F 段 |
 | 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
 | 3c | `*-triage.md` Reply 空白 → 推 triage |
 | 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail（各取最新一張）／BATCH-test-fail／INTEGRATE-deploy-fail（視窗 7 天，`BLOCKER_WINDOW_S`／`BLOCKER_ROOT_GLOBS` 與 3e 共用）15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |

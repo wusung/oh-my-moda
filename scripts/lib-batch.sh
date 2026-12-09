@@ -16,6 +16,25 @@ is_code_path() { case "$1" in crates/*|*/crates/*|*Cargo.toml|*Cargo.lock|*.rs) 
 # 表格 Task ID：大寫開頭、不含 / 與 ..（寫入 handoff/<TaskID>-verify-fail.md，防路徑穿越）
 BATCH_TID_RE='^[A-Z][A-Z0-9]*-[A-Za-z0-9._-]+$'
 
+# 出版線修正的 forward-merge 分支（使用者 2026-12-09）：RELEASE-v<X.Y.Z>-<slug> 可配任何 Task ID（release.sh batch_merges 歸 X.Y.Z 線）
+BATCH_RELFIX_RE='^RELEASE-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-[A-Za-z0-9._-]+$'
+# batch_branch_of <TaskID> <分支>：批次表格的分支屬於此列——<TaskID> 本身、<TaskID>-…，或 RELEASE-v<X.Y.Z>-<slug>
+batch_branch_of() { [[ $2 == "$1" || $2 == "$1"-* || $2 =~ $BATCH_RELFIX_RE ]]; }
+
+# 出版線修正分支（RELEASE-v*、*-backport-v*）的範圍限制（merge-guard.sh；使用者 2026-12-09，FIX-LOOP cherry-pick 衝突起因）：
+#   不得改 .github/、scripts/；非新增檔單檔增刪合計 > 上限（GUARD_FIX_MAX_LINES，預設 300）視為 rustfmt 式整檔變動
+FIX_SCOPE_RE='^(\.github/|scripts/)'
+fix_branch_scoped() { [[ $1 =~ ^RELEASE-v[0-9] || $1 == *-backport-v[0-9]* ]]; }
+# fix_scope_check <repo> <基準> <分支> [上限]：印出違規項目（沒有輸出＝符合）
+fix_scope_check() {
+  local repo=$1 a=$2 b=$3 max=${4:-${GUARD_FIX_MAX_LINES:-300}} x
+  x=$(git -C "$repo" diff --no-renames --name-only "$a" "$b" | grep -E "$FIX_SCOPE_RE" | head -5 | paste -sd' ')
+  [ -n "$x" ] && echo "改到 .github/ 或 scripts/：$x"
+  x=$(git -C "$repo" diff --no-renames --numstat --diff-filter=M "$a" "$b" | awk -v m="$max" '$1 != "-" && $1 + $2 > m {printf "%s(+%s −%s) ", $3, $1, $2}')
+  [ -n "$x" ] && echo "非新增檔單檔變動超過 $max 行（疑似 rustfmt 式整檔格式化）：$x"
+  return 0
+}
+
 batch_lock_file() { echo "$1/.batch-$2.lock"; }   # <COORD> <id>：batch-merge／batch-done／batch-abandon 共用一把鎖
 
 batch_msg_ok() {   # <subject> <batch 分支>：腳本產生的標準合併訊息

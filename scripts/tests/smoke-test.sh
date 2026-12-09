@@ -133,6 +133,9 @@ chk "S2 batch_branch_ok 擋選項、空字串、..、空白"         u '! batch_
 chk "S2 batch_msg_ok 標準合併訊息"                        u "batch_msg_ok \"Merge branch 'ZT-1-swe-1' into batch-1\" batch-1 && batch_msg_ok 'Merge main into batch-1（同步）' batch-1"
 chk "S2 batch_msg_ok 拒絕非標準訊息與別的批次"            u "! batch_msg_ok 'fix stuff' batch-1 && ! batch_msg_ok \"Merge branch 'ZT-1-swe-1' into batch-2\" batch-1"
 chk "S2 batch_lock_file"                                  u '[ "$(batch_lock_file /c 7)" = /c/.batch-7.lock ]'
+chk "S2 batch_branch_of：<TaskID>、<TaskID>-…、任何 Task ID 配 RELEASE-v<X.Y.Z>-<slug>（2026-12-09）"  u 'batch_branch_of ZT-1 ZT-1 && batch_branch_of ZT-1 ZT-1-swe-2 && batch_branch_of FIX-LOOP-TEST-FAILURES-001 RELEASE-v0.2.0-fix-loop-tests && batch_branch_of ZT-1 RELEASE-v10.20.3-a.b_c'
+chk "S2 batch_branch_of 擋：別的 Task ID、RELEASE-v 沒有 slug／版號不完整／前導零、前綴相同的 ID"  u '! batch_branch_of ZT-1 ZT-2-x && ! batch_branch_of ZT-1 RELEASE-v0.2.0 && ! batch_branch_of ZT-1 RELEASE-v0.2-x && ! batch_branch_of ZT-1 RELEASE-v0.02.0-x && ! batch_branch_of ZT-1 ZT-10-x && ! batch_branch_of ZT-1 xRELEASE-v0.2.0-a'
+chk "S2 batch-merge.sh 以 batch_branch_of 判斷分支歸屬（不再寫死 <TaskID>-*）"  bash -c 'grep -q "^  batch_branch_of \"\$tid\" \"\$br\" ||" "$1" && ! grep -qF "\$br == \"\$tid\"-*" "$1"' _ "$SRC/scripts/batch-merge.sh"
 chk "S2 quote_text 去反引號與控制字元並加 > 前綴"         u '[ "$(printf "a\`b\x01c\nd\n" | quote_text)" = "$(printf "> abc\n> d")" ]'
 
 echo "== S3 lib-roles.sh：source 無副作用、訊息與歸屬"
@@ -140,6 +143,7 @@ h0=$(hlog_n); l0=$(wc -l < "$R/docs/coordination/patrol.log")
 chk "S3 source 成功、ROOT 指向假 repo、WS＝wD"            u '[ "$ROOT" = "$PWD" ] && [ "$WS" = wD ] && [ "${RESIDENT[lead]}" = wD:pT ] && [ "$CAP" -ge 1 ]'
 chk "S3 source 時不呼叫 herdr、不寫 patrol.log"           bash -c '[ "$(wc -l < "$1/herdr.log")" = "$2" ] && [ "$(wc -l < "$3")" = "$4" ]' _ "$E_LOG" "$h0" "$R/docs/coordination/patrol.log" "$l0"
 chk "S3 msg_for pm／sa／triage 含路徑與 NS 附註"          u 'msg_for pm | grep -qF "$BACKLOG" && msg_for sa | grep -qF "$SA_DIR/README.md" && msg_for triage | grep -qF "$HANDOFF_DIR" && msg_for pm | grep -qF "不要載入任何 skill"'
+chk "S3 msg_for triage：RELEASE-fail 預設以出版線為基底修（backport-register.sh＋RELEASE-v<X.Y.Z>-<slug> forward-merge）"  u 'msg_for triage | grep -qF "backport-register.sh <TaskID> <X.Y.Z>" && msg_for triage | grep -qF "RELEASE-v<X.Y.Z>-<slug>"'
 chk "S3 msg_for 未知角色回 1"                             u '! msg_for swe-1'
 chk "S3 owner_for swe-*/test-*/qa-* → wD:pT；常駐角色回 1"  u '[ "$(owner_for swe-3)" = wD:pT ] && [ "$(owner_for qa-1)" = wD:pT ] && ! owner_for lead'
 chk "S3 log 寫入 patrol.log（時間＋[tag]）"               u 'log smoke "hello e2e" && tail -1 "$LOG" | grep -qP "^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[smoke\] hello e2e$"'
