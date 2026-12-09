@@ -39,6 +39,9 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本目錄：同目錄的 pr_policy
+from pr_policy import is_code_path  # noqa: E402  程式碼定義唯一正本（2026-12-09 收斂；lib-batch.sh bash 版已刪）
+
 try:
     import tomllib
 except ImportError:  # pragma: no cover
@@ -64,13 +67,6 @@ class Create:
 
 class Fail(Exception):
     pass
-
-
-def is_code_path(rel):
-    """程式碼（只走 swe → 合併單 → platform 批次）：任何層級的 crates/、任何 Cargo.toml／Cargo.lock、任何 *.rs。
-    與 scripts/lib-batch.sh is_code_path（case crates/*|*/crates/*|*Cargo.toml|*Cargo.lock|*.rs）逐條一致，test_codemod 以一致性測試比對。
-    待辦（coordinator 2026-12-09）：本 PR 與 pr/pr-auto-merge 都合入後，統一收斂到 scripts/py/pr_policy.py is_code_path。"""
-    return rel.startswith("crates/") or "/crates/" in rel or rel.endswith(("Cargo.toml", "Cargo.lock", ".rs"))
 
 
 def _under(p, d):

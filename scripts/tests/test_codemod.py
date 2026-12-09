@@ -133,7 +133,6 @@ class T(unittest.TestCase):
 
 
 AGENT = {"ANTHROPIC_BASE_URL": "http://127.0.0.1:4000"}
-LIB_BATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib-batch.sh")
 
 
 class Guard(unittest.TestCase):
@@ -344,17 +343,12 @@ class Robust(unittest.TestCase):
         self.assertIn("不是 UTF-8", last)
 
 
-class CodePathParity(unittest.TestCase):
-    """codemod.is_code_path 與 lib-batch.sh is_code_path 必須一致（兩張 PR 合入後收斂到 pr_policy.is_code_path）。"""
+class CodePathSource(unittest.TestCase):
+    """程式碼定義唯一正本是 pr_policy.is_code_path（2026-12-09 收斂），codemod 不得自帶一份。"""
 
-    def test_parity_with_bash(self):
-        paths = ["crates/a/x.txt", "oh-my-moda/crates/a/src/main.rs", "oh-my-moda-skills/crates/y/a.txt", "Cargo.toml", "Cargo.lock",
-                 "oh-my-moda/Cargo.lock", "tools/build.rs", "scripts/x.rs", "docs/x.md", "scripts/hooks/a.sh", "mycrates/a.txt",
-                 "crates", "a/crates", "Cargo.toml.bak", "x.rsx", "README.md", "oh-my-moda/docs/requirements/backlog.md", "xCargo.toml"]
-        script = '. "$1"; shift; for p in "$@"; do if is_code_path "$p"; then echo 1; else echo 0; fi; done'
-        out = subprocess.run(["bash", "-c", script, "_", LIB_BATCH, *paths], capture_output=True, text=True, check=True).stdout.split()
-        self.assertEqual(out, ["1" if codemod.is_code_path(p) else "0" for p in paths])
-
+    def test_is_pr_policy(self):
+        import pr_policy
+        self.assertIs(codemod.is_code_path, pr_policy.is_code_path)
 
 if __name__ == "__main__":
     unittest.main()

@@ -10,9 +10,7 @@ BATCH_FIX_RE='^(DEVELOP-REGRESS|REGRESS|RELEASE-v|INTEGRATE)-'
 PR_RE='^pr/[a-z0-9][a-z0-9._-]{0,60}$'
 # 出版分支（push-remote.sh --branch；SemVer 每段不得有前導零）
 REL_RE='^(release|hotfix)/v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-# is_code_path <repo 相對路徑>：程式碼（只走 swe → 合併單 → platform 批次）。pr_path_class（lib-roles.sh）使用（edit-guard 2026-12-09 起改為 repo 內一律 codemod，不再引用）：
-#   任何層級的 crates/ 目錄（repo 根、oh-my-moda/、oh-my-moda/oh-my-moda/、oh-my-moda-skills/…）、任何 Cargo.toml／Cargo.lock、任何 *.rs（含 build.rs）
-is_code_path() { case "$1" in crates/*|*/crates/*|*Cargo.toml|*Cargo.lock|*.rs) return 0 ;; esac; return 1; }
+# 程式碼判定（任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs）唯一正本：scripts/py/pr_policy.py is_code_path（2026-12-09 收斂，bash 版已無呼叫端而刪除）
 # 表格 Task ID：大寫開頭、不含 / 與 ..（寫入 handoff/<TaskID>-verify-fail.md，防路徑穿越）
 BATCH_TID_RE='^[A-Z][A-Z0-9]*-[A-Za-z0-9._-]+$'
 
