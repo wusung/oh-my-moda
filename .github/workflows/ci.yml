@@ -56,6 +56,8 @@ jobs:
       - name: toolchain
         run: |
           bash ../scripts/ci-rust-toolchain.sh
+          # boot3_hooks a4 以真 scripts/hooks/git-guard.sh 驗證攔截，git-guard.sh 依賴 jq
+          bash ../scripts/ci-install-tools.sh jq
           # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
           echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV"
       - name: cargo build

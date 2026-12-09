@@ -20,6 +20,15 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
 const ANSWER: &str = "MOCK_ANSWER_154";
+/// REQ-207 FR-207-02/07 (2026-12-08, supersedes the REQ-154 `assistant`
+/// marker line): the assistant reply starts with `● ` on its own line and no
+/// standalone `assistant` role-label line is printed. `mock_env` sets a
+/// UTF-8 locale; without one the bullet degrades to `*` (REQ-200 OQ-1).
+const ASSISTANT_PREFIX: &str = "● ";
+
+fn has_standalone_assistant_label(text: &str) -> bool {
+    text.lines().any(|l| l.trim() == "assistant")
+}
 
 fn isolated_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -248,6 +257,7 @@ fn mock_env(base_url: &str) -> Vec<(&'static str, String)> {
     vec![
         ("OMMD_BASE_URL", base_url.to_string()),
         ("NO_COLOR", "1".to_string()),
+        ("LC_ALL", "C.UTF-8".to_string()),
     ]
 }
 
@@ -274,13 +284,18 @@ fn ac154_01_pretyped_line_echoed_once_and_answered() {
         "input must be echoed exactly once:\n{}",
         run.text
     );
-    // Assistant block: blank line, marker, answer, blank line.
+    // Assistant block: blank line, `● ` + answer, blank line (FR-207-02).
     assert!(
-        run.text.contains("\n\nassistant\n"),
-        "marker block missing:\n{}",
+        run.text.contains(&format!("\n\n{ASSISTANT_PREFIX}{ANSWER}\n")),
+        "assistant block missing:\n{}",
         run.text
     );
-    assert_eq!(run.text.matches("assistant").count(), 1);
+    assert_eq!(run.text.matches(ASSISTANT_PREFIX).count(), 1);
+    assert!(
+        !has_standalone_assistant_label(&run.text),
+        "no standalone `assistant` label line (FR-207-07):\n{}",
+        run.text
+    );
     assert!(
         run.text.contains(ANSWER),
         "model answer missing:\n{}",
@@ -289,7 +304,7 @@ fn ac154_01_pretyped_line_echoed_once_and_answered() {
     // Echo precedes the assistant block (FR-154-04); buffered input does not
     // reappear after the answer (AC-154-04).
     let echo_at = run.text.find("2+3=?").expect("echo present");
-    let marker_at = run.text.find("assistant").expect("marker present");
+    let marker_at = run.text.find(ASSISTANT_PREFIX).expect("marker present");
     assert!(
         echo_at < marker_at,
         "echo must precede assistant block:\n{}",
@@ -344,9 +359,10 @@ fn ac154_03_block_structure_and_exactly_once() {
         b"2+3=?\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    // Blank line before the marker, blank line after the answer (FR-154-01).
+    // Blank line before the `● ` reply, blank line after the answer
+    // (FR-154-01 spacing, FR-207-02 prefix).
     assert!(
-        run.text.contains("\n\nassistant\n"),
+        run.text.contains(&format!("\n\n{ASSISTANT_PREFIX}{ANSWER}\n")),
         "missing blank line before marker:\n{}",
         run.text
     );
@@ -376,7 +392,7 @@ fn ac154_multi_line_pretype_in_order() {
         run.text
     );
     assert_eq!(
-        run.text.matches("assistant").count(),
+        run.text.matches(ASSISTANT_PREFIX).count(),
         2,
         "two answers expected:\n{}",
         run.text
@@ -385,7 +401,7 @@ fn ac154_multi_line_pretype_in_order() {
     // D-018: with kernel echo on, pre-typed lines are echoed at type time,
     // i.e. before the first answer; they must still arrive in order.
     let first_echo = run.text.find("2+3=?").unwrap();
-    let first_marker = run.text.find("assistant").unwrap();
+    let first_marker = run.text.find(ASSISTANT_PREFIX).unwrap();
     assert!(
         first_echo < first_marker,
         "kernel echo happens at type time:\n{}",
@@ -481,6 +497,10 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
     assert!(
         !text.contains("assistant"),
         "--print must not print the marker: {text:?}"
+    );
+    assert!(
+        !text.contains(ASSISTANT_PREFIX),
+        "--print must not print the assistant prefix: {text:?}"
     );
     assert!(
         !text.contains('\x1b'),

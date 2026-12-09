@@ -182,12 +182,19 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
     summary.map(|s| s.lines().next().unwrap_or("").trim().to_string())
 }
 
+/// Bullet glyph shared by tool headers (FR-200-01) and the interactive
+/// assistant prefix (REQ-207 FR-207-02): `●`, or `*` without a UTF-8 locale
+/// (OQ-1).
+pub fn bullet_glyph() -> &'static str {
+    if cached_utf8_locale() { "●" } else { "*" }
+}
+
 /// FR-200-01: `● <Name>(<summary>)` header line (no-op off a TTY).
 pub(crate) fn render_tool_call(tool_name: &str, args: &Value) {
     if !interactive_tty() {
         return;
     }
-    let bullet = if cached_utf8_locale() { "●" } else { "*" };
+    let bullet = bullet_glyph();
     let name = display_name(tool_name);
     let sanitized_name = sanitize_for_terminal(&name);
     // Cap tool name length to 64 chars (security I-2)
