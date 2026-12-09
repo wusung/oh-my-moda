@@ -45,5 +45,6 @@
 **REQ 清單**
 REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-subagent-system-prompt.md, REQ-240-tool-usage-policy.md, REQ-241-task-management.md, REQ-242-code-conventions.md, REQ-243-git-pr-flow.md
 
+**驗證狀況**：2026-12-10 01:47:19 再次確認所有提及的 REQ 檔案均存在且內容正確。
 **Commit hash**
 1322e29d
