@@ -140,11 +140,11 @@ for ((k = 0; k < HCN; k++)); do
   done
 done
 [ "$runs_prm" = 1 ] && deny_json prmerge-pr "已攔截：pr-merge.sh pr/<slug>（coordinator 的 PR 合併）只由推進器背景執行（review tab 判定 PASS＋auto 後），moda agent 不得執行；作者、審查者、合併者分開（skill reference/lifecycle.md §3.10）。"
-[ "$runs_co" = 1 ] && deny_json coord-only "已攔截：pr-open.sh 只由 coordinator 執行（開 PR 是 coordinator 的職責），moda agent 不得以任何形式執行或複製。程式碼走 swe → 合併單 → platform 批次；腳本／流程文件的修改交 coordinator 開 PR（skill reference/lifecycle.md §3.10）。"
+[ "$runs_co" = 1 ] && deny_json coord-only "已攔截：pr-open.sh 只由 coordinator 執行（開 PR 是 coordinator 的職責），moda agent 不得以任何形式執行或複製。程式碼走 swe → task_pr.py 開 task PR → review → pr-merge.sh 合併；腳本／流程文件的修改交 coordinator 開 PR（skill reference/lifecycle.md §3.10）。"
 [ "$runs_env" = 1 ] && grep -qP '(?<![A-Za-z0-9_])(HOME|GH_CONFIG_DIR|XDG_CONFIG_HOME)\+?=' <<<"$F" \
   && deny_json env-override "已攔截：不得以 HOME=／GH_CONFIG_DIR=／XDG_CONFIG_HOME= 改寫環境執行 pr-land.sh／push-remote.sh（會換掉 gh 帳號、狀態目錄與核准登記）；直接 bash /home/ubuntu/Workspace/oh-my-moda/scripts/<腳本>.sh（skill reference/guards.md）。"
 # ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
-GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢、auth status（不得帶 -t／--show-token／--json）…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）、push-remote.sh、pr-open.sh（coordinator）、pr-land.sh（推進器／platform）執行（skill reference/lifecycle.md 原 Git Worktree §4、§3.10）"
+GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢、auth status（不得帶 -t／--show-token／--json）…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）、push-remote.sh、scripts/py/task_pr.py（swe 開 task PR）、pr-open.sh（coordinator）、pr-land.sh（推進器／platform）執行（skill reference/lifecycle.md 原 Git Worktree §4、§3.10）"
 gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法
   local a p="" m=GET skip=""
   for a in "$@"; do

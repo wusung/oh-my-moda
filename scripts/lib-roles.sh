@@ -12,7 +12,7 @@ HANDOFF_DIR=$ROOT/handoff
 COORD=$ROOT/docs/coordination
 DEV=$ROOT-wt/develop   # 2026-12-07 起 develop 退役凍結（main 主幹＋release 分支）；保留變數僅供唯讀查詢
 LOG=$COORD/patrol.log
-NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；改 repo 內任何檔案（含交接單、合併單、報告）一律用 codemod.py 腳本（新檔 Create、改既有檔 Replace，原文從 Read 輸出逐字複製；handoff/ 的交接單與合併單 root 用主 tree /home/ubuntu/Workspace/oh-my-moda，程式碼 root 用自己的 worktree；Edit／Write 會被 edit-guard 擋），看最後一行 CODEMOD OK。派工與執行寫法依 skill reference/handoff.md §4.1。"
+NS="不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）。所有指令必須用 Bash tool 實際執行並貼真實輸出；只寫在回覆裡不算執行。交接單一律用絕對路徑。寫 <bash>/<read>/<edit> 標籤＝沒執行；改 repo 內任何檔案（含交接單、報告）一律用 codemod.py 腳本（新檔 Create、改既有檔 Replace，原文從 Read 輸出逐字複製；handoff/ 的交接單 root 用主 tree /home/ubuntu/Workspace/oh-my-moda，程式碼 root 用自己的 worktree；Edit／Write 會被 edit-guard 擋），看最後一行 CODEMOD OK。swe 完工開 PR 一律 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>（推分支、開 task PR、寫 PR 紀錄；不再手寫合併單、不直接執行 gh）。派工與執行寫法依 skill reference/handoff.md §4.1。"
 mkdir -p "$COORD"
 
 # 常駐角色 label → pane（由事件層 watch-idle 負責）

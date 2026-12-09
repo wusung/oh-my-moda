@@ -348,6 +348,8 @@ class Migrate(Repo):
         self.branch("FIX-CI-MAIN-001-coord", {"oh-my-moda/crates/x/src/e.rs": "\n"})
         self.ticket("FIX-CI-MAIN-001", "x\n")
         self.ticket("SA-45", f"**PR:** #3 u\n{task_pr.BODY_MARK}\nbody\n")
+        old = self.ticket("SA-40-swe-1", "**分支：** SA-40-swe-1\n")   # 同分支較舊的另一張 → 重複
+        os.utime(old, (time.time() - 200, time.time() - 200))
         before = {p.name: p.read_text() for p in self.ctx.handoff.iterdir()}
         refs = self.git("for-each-ref")
         out = io.StringIO()
@@ -355,8 +357,15 @@ class Migrate(Repo):
         lines = out.getvalue().splitlines()
         got = {x.split()[2]: x.split()[1] for x in lines[:-1]}
         self.assertEqual(got, {"SA-40": "有效", "SA-41": "過期", "SA-42": "過期", "SA-43": "試跑", "SA-44": "待修",
-                               "FIX-CI-MAIN-001": "無法轉換", "SA-45": "已有PR"})
-        self.assertEqual(lines[-1], "MIGRATE DRY-RUN 有效=1 待修=1 過期=2 無法轉換=1 試跑=1 已有PR=1")
+                               "FIX-CI-MAIN-001": "無法轉換", "SA-45": "已有PR", "SA-40-swe-1": "重複"})
+        self.assertEqual(lines[-1], "MIGRATE DRY-RUN 有效=1 待修=1 過期=2 無法轉換=1 試跑=1 已有PR=1 重複=1")
+        vf40 = self.ctx.handoff / "SA-40-swe-1-verify-fail.md"   # 舊單的 verify-fail 比最新單新 → 最新單改判待修
+        vf40.write_text("x\n")
+        os.utime(self.ctx.handoff / "SA-40-merge-platform.md", (time.time() - 50, time.time() - 50))
+        out = io.StringIO()
+        MG.main(["--root", str(self.root)], out=out)
+        self.assertIn("MIGRATE 待修 SA-40 SA-40-swe-1 ", out.getvalue())
+        vf40.unlink()
         self.assertEqual({p.name: p.read_text() for p in self.ctx.handoff.iterdir()}, before)   # 不寫、不刪合併單
         self.assertEqual(self.git("for-each-ref"), refs)
         self.assertEqual(MG.title_of(self.ctx.handoff / "SA-40-merge-platform.md", "SA-40"), "SA-40 加 a")

@@ -11,8 +11,10 @@
   無法轉換 ：分支存在、未合入，但不是 <ID> 或 <ID>-… 的 task 分支（例：DEVELOP-REGRESS-*、INTEGRATE-*、名稱不合 TASK_BR_RE）→ 交 lead 裁決
   待修     ：verify-fail 比合併單新（推進器 swe-fix 處理中）→ 不轉換；修完後 swe 以 task_pr.py open 開 PR
   有效     ：分支存在、未合入 main、task 分支 → --apply 時開 task PR
+  重複     ：同一分支有多張合併單（例：SA-204 與 swe-fix 的 SA-204-swe-1150）→ 以最新一張為準，其餘只列出；
+             任一張的 verify-fail 比最新一張新 → 最新那張改判「待修」（避免開 PR 時改寫紀錄蓋掉待修狀態）
 輸出：每張一行 `MIGRATE <分類> <ID> <分支|-> <說明>`；最後一行
-  `MIGRATE DRY-RUN 有效=<n> 待修=<n> 過期=<n> 無法轉換=<n> 試跑=<n> 已有PR=<n>`（exit 0）
+  `MIGRATE DRY-RUN 有效=<n> 待修=<n> 過期=<n> 無法轉換=<n> 試跑=<n> 已有PR=<n> 重複=<n>`（exit 0）
   | `MIGRATE APPLY opened=<n> failed=<n> …`（有失敗 exit 1）| `MIGRATE ERROR <原因>`（exit 2）
 """
 import argparse
@@ -24,7 +26,8 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import task_pr  # noqa: E402
 
-CATS = ("有效", "待修", "過期", "無法轉換", "試跑", "已有PR")
+CATS = ("有效", "待修", "過期", "無法轉換", "試跑", "已有PR", "重複")
+LIVE = ("有效", "待修", "無法轉換")   # 分支存在、未合入 main
 RE_WT = re.compile(r"^\*\*Worktree(?: path)?(?:：|:)\*\*\s*`?([^`\s]+)", re.M)
 RE_BRANCH = re.compile(r"(?:分支|[Bb]ranch)[^\n`]*?`?([A-Z][A-Za-z0-9._-]*-[0-9][A-Za-z0-9._-]*)`?")
 RE_HEADING = re.compile(r"^#+\s+(.+)$", re.M)
@@ -91,6 +94,31 @@ def classify(ctx, mr, wts):
     return "有效", rid, br, f"{ahead} 個 commit，worktree {wt or '無'} → 開 task PR"
 
 
+def dedupe(ctx, rows):
+    """同一分支的多張「分支存在、未合入」合併單：最新一張為準（任一張的 verify-fail 比它新 → 待修），其餘改判「重複」。"""
+    def mt(p):
+        try:
+            return p.stat().st_mtime
+        except OSError:
+            return 0.0
+    groups = {}
+    for i, (cat, rid, br, _) in enumerate(rows):
+        if cat in LIVE:
+            groups.setdefault(br, []).append(i)
+    rows = list(rows)
+    for br, idx in groups.items():
+        if len(idx) < 2:
+            continue
+        idx.sort(key=lambda i: mt(ctx.handoff / f"{rows[i][1]}-merge-platform.md"), reverse=True)
+        top = idx[0]
+        newest = mt(ctx.handoff / f"{rows[top][1]}-merge-platform.md")
+        if rows[top][0] == "有效" and any(mt(ctx.handoff / f"{rows[i][1]}-verify-fail.md") > newest for i in idx):
+            rows[top] = ("待修", rows[top][1], br, "同分支另一張合併單的 verify-fail 比最新合併單新：swe 修完後以 task_pr.py open 開 PR")
+        for i in idx[1:]:
+            rows[i] = ("重複", rows[i][1], br, f"同分支 {br} 另有較新的合併單 {rows[top][1]}（以它為準，本張只列出、不刪）")
+    return rows
+
+
 def pr_body(ctx, mr, br):
     text = mr.read_text(encoding="utf-8", errors="replace")[:48000]
     stat = ctx.git("diff", "--stat=120", f"main...refs/heads/{br}")[1][:12000]
@@ -120,7 +148,7 @@ def main(argv, out=sys.stdout):
         print(f"MIGRATE ERROR 沒有 {ctx.handoff}", file=out)
         return 2
     wts = worktrees(ctx)
-    rows = [classify(ctx, mr, wts) for mr in sorted(ctx.handoff.glob("*-merge-platform.md"))]
+    rows = dedupe(ctx, [classify(ctx, mr, wts) for mr in sorted(ctx.handoff.glob("*-merge-platform.md"))])
     count = {c: 0 for c in CATS}
     for cat, rid, br, why in rows:
         count[cat] += 1
