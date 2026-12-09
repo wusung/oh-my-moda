@@ -172,6 +172,8 @@ if [ -n "$bf" ]; then
          push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
        fi ;;
   esac
+elif [ ${#pend[@]} -gt 0 ] && [ -e "$COORD/.pump/hold-batch" ]; then
+  log pump "批次暫停（$COORD/.pump/hold-batch 存在；使用者 2026-12-09：改每任務 PR 流程前不再本機合併）：待驗證合併單 ${#pend[@]} 張"
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N
   age=$(( $(date +%s) - oldest ))
