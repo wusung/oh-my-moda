@@ -28,15 +28,16 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 9. **修正 tool_render.rs 缺失大括號：** 添加缺失的閉合大括號以修正編譯錯誤
 10. **修正 bash.rs 語法錯誤：** 修正 description 方法中缺失的閉合大括號
 11. **清理異常 crates/ 目錄和重複的 oh-my-moda/oh-my-moda/：** 移除異常的 crates/ 目錄和重複的 oh-my-moda/oh-my-moda/ 目錄，同時保留對 oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs 的修改
+12. **修正 source tree 結構：** 將錯誤放置於 repo 根目錄的 crates/ 目錄及相關檔案移回正確位置 under oh-my-moda/，以消除 merge-guard 違規
 
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 c2ec2a0c] SA-010: Resolve merge conflicts in changelog.md by adopting main version
+3. **commit 資訦:** [SA-010-swe-1081 eb40d2e1] SA-010: Fix merge-guard violations by restoring correct source tree structure
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit (c2ec2a0c) 的詳細輸出：
+- 警告詳見最近 commit (eb40d2e1) 的詳細輸出：
 warning: virtual workspace defaulting to `resolver = "1"` despite one or more workspace members being on edition 2024 which implies `resolver = "3"`
   |
   = note: to keep the current resolver, specify `workspace.resolver = "1"` in the workspace root's manifest
@@ -198,6 +199,7 @@ warning: unused dependency `markdown`
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.18s
 ```
 - 功能規格已更新以匹配 Claude Code 行為
 
