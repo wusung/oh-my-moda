@@ -98,7 +98,12 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - **主線依序**：只打最舊的待正式線（rc.1 尚未成功的凍結線也算：`PCHECK … SKIP v<版號> 沒有候選版（已凍結，rc.1 尚未成功）`，擋住較新的線；要跳過用 `--abandon`）；不限每天數量（cadence `**每天正式版上限：**` 0＝不限）。條件：①最新 rc 已部署（主執行檔或並行槽）②最新 rc 的合併清單不含計畫排除的任務合併（上一個主線正式版已出貨的除外，與 revert 規則相同），也不含 main 已 revert 的合併——有的話等下一個 rc 在分支上 revert ③已過 `**正式版時間（每天幾點後）：**` ④該部署回歸沒有新失敗（基準＝該線之前最新的正式版；合併清單不含的任務腳本記「不在此版」）⑤本線任務在 backlog 皆已判定 Done 或 Redo。正式版 tag 打在 rc tag 的同一 commit 上，合併清單照抄。
 - 打完：main 上的計畫複製為 `docs/releases/vX.Y.Z-plan.md`（版號用完刪除該行，排除／納入／略過／Hotfix 保留）、背景 push、通知 lead 與 PM。
 - 回歸有新失敗 → `handoff/REGRESS-<hash>-triage.md`；修正分支命名 `REGRESS-<hash>-…`（自動歸該線）走批次，再出 rc.N+1。單一任務驗收 FAIL 只把該任務標 Redo，不擋正式版。
-- 注意：正式版執行檔的 `--version` 仍顯示建置時的 `X.Y.Z-rc.N`。
+- **正式版安裝（推進器規則 1g，使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）**：promote 只打 tag、不重新部署；tag 推上 GitHub 後 `release.yml` 從同一個 commit 建出 `--version`＝`oh-my-moda-cli X.Y.Z` 的 asset（見「GitHub Release 頁面規則」）。推進器每輪呼叫 `python3 -I scripts/py/install_release.py`，直到 OK：
+  - 目標＝本機最新的主線正式版 tag（扣除 hotfix 帳本的版號）；只換主執行檔 `~/.cargo/bin/ommd`，並行槽不換。
+  - **不覆蓋較新的部署**：以 `deployed.json` 的 semver 判斷（主執行檔 sha256 須與紀錄相符，否則 FAIL 不覆蓋），semver 優先序 `X.Y.Z-rc.N` < `X.Y.Z`：目前＜目標才安裝；＝目標記已安裝；＞目標（例：下一版 rc 已部署到主執行檔）或 semver 空（手動部署）→ 不覆蓋。安裝前在 `.release.lock` 內重判一次（鎖被占用 → WAIT）。
+  - 驗證（任一不過 → FAIL，現有執行檔不動）：Release 與 asset（`.tar.gz`＋`.sha256`）已上傳（否則 WAIT，下一輪重試）、GitHub tag 指向的 commit＝本機正式版 tag commit、sha256（`.sha256` 檔與 GitHub asset digest）、`gh attestation verify --repo wusung/oh-my-moda`（簽署者＝本 repo `release.yml`）、tar 內恰好一個 `ommd`、只在暫存目錄（bwrap 隔離）跑 `--version` 且完全等於 `oh-my-moda-cli X.Y.Z`。
+  - 安裝沿用 `deploy-ommd.sh` 的回滾機制：`ommd`→`ommd.prev`、`deployed.json`→`deployed.json.prev`，暫存檔＋rename 原子替換；新紀錄 hash 不變（同一 commit，回歸／changelog 規則不重跑）、`semver`＝`X.Y.Z`、`source`＝`github-release-vX.Y.Z`。`deploy-ommd.sh --rollback` 退回 rc；回滾後狀態檔仍是已安裝，不會自動裝回。之後背景 `swe-ommd-reload.sh`（`SWE_OMMD_RELOAD_FORCE=1`）讓 swe-ommd 換上正式版。
+  - 狀態檔 `~/.local/state/oh-my-moda/release-install.json`；log `[release] 正式版安裝 vX.Y.Z：…`（patrol.log）；FAIL 後 30 分鐘內不重試。人工唯讀實測：`install_release.py --verify-only`（下載＋驗證，不安裝、不寫狀態）。
 
 ## Hotfix（用戶手上的正式版）
 1. upstream first：修正先照正常流程進 main 並驗收 Done（保證所有更新的線都有）。
@@ -113,7 +118,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - **changelog 只由 PM 寫**：其他角色不得修改（PreToolUse hook `edit-guard.sh` 擋）；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
 - 部署 PASS 後推進器規則 14 偵測 `docs/changelog.md` 沒有該部署 hash 的段落 → 推 PM 執行 `handoff/RELEASE-NOTES-procedure-pm.md`。
 - 流程（開 WT 改完直接 merge 進 main，不經 platform 批次、不經 integrate.sh、不跑其他流程）：從 main 開 `changelog-<部署hash>` worktree → 只改其中的 `docs/changelog.md` 並 commit → 主 tree `git merge --ff-only changelog-<部署hash>`（主 tree 的 merge 只放行 PM 的 `changelog-*` 分支，`git-guard.sh`）→ 移除 worktree 與分支 → 送 coordinator `【版本更新】`。
-- **【版本更新】一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>` 送**（使用者 2026-12-09；先加 `--dry-run` 看全文）：內容自動取 main 的 `docs/changelog.md` `## <tag>` 段落、`deployed.json`（並行槽 `lines/vX.Y.Z/`）、`docs/usage.md` 的教學段落標題，以陣列參數執行 `herdr agent prompt wD:p12 <全文>`，不經 shell。自我檢查不過（找不到段落、字面 `\n`、REQ 路徑不存在、使用者可見任務沒有教學段落、部署紀錄不符）→ `ANNOUNCE FAIL <原因>`、不送：修 changelog／交 platform 補 usage.md 後重跑。
+- **【版本更新】一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>` 送**（使用者 2026-12-09；先加 `--dry-run` 看全文）：內容自動取 main 的 `docs/changelog.md` `## <tag>` 段落、`deployed.json`（並行槽 `lines/vX.Y.Z/`）、`docs/usage.md` 的教學段落標題，以陣列參數執行 `herdr agent prompt wD:p12 <全文>`，不經 shell。自我檢查不過（找不到段落、字面 `\n`、REQ 路徑不存在、使用者可見任務沒有教學段落、部署紀錄不符）→ `ANNOUNCE FAIL <原因>`、不送：修 changelog／交 platform 補 usage.md 後重跑。正式版 tag 的「下載／安裝」段落：主執行檔已是正式版（deployed.json semver＝X.Y.Z）→ 寫正式版執行檔與 GitHub Release asset；仍是 rc → 寫正式版 asset 網址與 `--version`，並註明由推進器規則 1g 換版。
   - 起因：PM 在 Bash 自組 `herdr agent prompt wD:p12 "…"`，changelog 的反引號（`--list-models`、`--fork-session`）在雙引號內被當成命令替換執行而吃掉，使用者收到「新增  旗標」；同時是注入風險。herdr-prompt-guard 擋 Bash 中直接送往 wD:p12 的【版本更新】（guards.md）。
 
 ## push 到 GitHub
@@ -122,7 +127,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 - 推進器規則 1c 每輪 `push-preflight.sh` 檢查未推送範圍（憑證、>50MB）→ 問題寫 `PREPUSH-<hash>-triage.md`；改寫歷史屬破壞性操作，上報使用者。
 
 ## GitHub Release 頁面規則（使用者 2026-12-09：打 tag＝出版）
-- **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號，不同於本機部署沿用 rc 執行檔）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
+- **tag 推上 GitHub 就自動建立 Release**：`.github/workflows/release.yml`（`push` `v*` tag 觸發）在代管 runner 以該 tag 原始碼建置 `ommd`（`OMMD_VERSION`＝tag 版號，所以 Release 附的執行檔 `--version` 是正式版號；正式版的 asset 由推進器規則 1g 驗證後裝成本機主執行檔，見「正式版」節）、附 build provenance、上傳 `ommd-<tag>-x86_64-unknown-linux-gnu.tar.gz`＋`.sha256`。
 - rc → `--prerelease`；正式版 → 只有最大的正式版標 latest（補建舊版不搶）。
 - 內文＝main 上 `docs/changelog.md` 的 `## <tag>` 段落（`scripts/py/release_notes.py notes`）；changelog 晚於 tag 時先放預設說明，PM 寫入 main 後 `.github/workflows/release-notes-sync.yml` 自動更新所有 Release 內文。**改 Release 內文＝改 changelog**，不得在 GitHub 上手改。
 - 補建或重建：`gh workflow run release.yml -f tag=<tag>`（既有 Release 會覆蓋附件並更新內文）。
