@@ -51,8 +51,8 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 ## Reply
 **AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
 **Decision:** 計畫誤改所致，已撤銷，結案。
-**派給誰:** PM（依 release-plan.sh 進行出版）
-**交接單路徑:** N/A (出版決策已完成)
+**派給誰:** 無需派工（已結案）
+**交接單路徑:** N/A (無需後續動作)
 **預計驗證方式:** 
-- 確認 release/v0.2.0 分支中 v0.2.0-rc.2 標籤存在且測試通過
-- 檢查 release.sh 日誌顯示 BATCH-DONE PASS
+- 確認 v0.2.0-rc.2 標籤已被撤銷（不存在於 release/v0.2.0 分支）
+- 確認 SA-200 排除已恢復（參見 commit d7fe5b44）
