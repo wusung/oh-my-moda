@@ -21,12 +21,8 @@
 
 ## Reply
 **AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-abandon.sh 20261207-1854`，成功撤下卡住的批次，最後輸出為：BATCH-ABANDON OK 20261207-1854（報告已存在，沒有本機殘留）。經核對，批次分支已不存在，平台將依標準流程自動偵測待驗證的合併單並重新開始批次。
-**派給誰:** 無需派工（已撤下批次，平台將自動處理）
-**交接單路徑:** N/A (批次已撤下)
+**Decision:** 已失效，規則15稽核，結案。
+**派給誰:** 無需派工（已結案）
+**交接單路徑:** N/A
 **預計驗證方式:** 
-- 確認無進行中的批次分支（`git worktree list` 不應顯示 batch-*）
-- 觀察平台自動啟動新批次（手寫 handoff/BATCH-<新id>-platform.md）
-- 新批次合併訊息應符合 `Merge branch '<分支>' into batch-<id>` 標準格式
-- 平台不應在批次 worktree 中提交程式碼（僅允許測試報告、QA 報告等 artefact）
-- 已驗證：`git branch --list batch-20261207-1854` 無輸出；`git worktree list | grep batch-20261207-1854` 無輸出。
+- 無需驗證（已結案），
