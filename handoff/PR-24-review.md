@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-24-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a02c59545f4d3fbb4e0af8c1cc98f454ca4a32ba
+**Review：** FAIL
+- scripts/hooks/edit-guard.sh｜實作缺陷｜編輯守衛在讀取憑證檔時提前放行（Read 工具直接 exit 0），導致代理工作階段可讀取 ~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key 等憑證檔，與 guards.md 描述及原始行為不符，可能造成憑證外洩。
