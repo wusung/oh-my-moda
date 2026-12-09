@@ -66,11 +66,11 @@ while IFS=$'\t' read -r tab label; do
   is_idle "$pane" || continue
   case "$stage" in
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
-    #   wait（已交合併單）／done → 立即關 tab（worktree／分支保留給 platform）；測試沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
+    #   wait（已開 task PR，PR 紀錄沿用合併單檔名）／done → 立即關 tab（worktree／分支保留）；PR 檢查沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
     wait|done)
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已交合併單（$stage）→ tab close（不等批次結果）"; } ;;
     unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
-    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
+    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（不跑 cargo test、不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
@@ -374,13 +374,13 @@ pr_land_pump "$PLAT" "$COORD_PANE" "$CD"
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
 [ -n "$q" ] && ! qa_audited "$q" && push "lead-qa-$q" 1800 "$LEAD" "請執行 $HANDOFF_DIR/QA-SAMPLE-procedure-lead.md，Task ID: $q（每日隨機抽審，§4.2 D）。$NS"
 
-# 7b main 的程式碼只由 batch-done.sh 合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
-#    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
+# 7b main 的程式碼只由 batch-done.sh 或 task PR（pr-merge.sh，PR-PER-TASK 2026-12-09）合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
+#    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」、task PR 的「Merge pull request #<n> from <owner>/<TaskID>-…」或其本機同步 commit 的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
 dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" 2>/dev/null \
-     | awk -F'|' -v c="$DEVELOP_RETIRED_EPOCH" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
+     | awk -F'|' -v c="$DEVELOP_RETIRED_EPOCH" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ && $3 !~ /^Merge pull request #[0-9]+ from [^ \/]+\/[A-Z]+-[0-9]+[a-z]?-/ && $3 !~ /本機 main 同步，pr_merge\.py/ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')   # bash-ok: 既有 awk 篩選只加 task PR 合併與其本機同步 commit 兩個排除條件（PR-PER-TASK）
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，skill reference/lifecycle.md 原 Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
+  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次／非 task PR 方式變動：$dd（main 程式碼只由 task PR 經 pr-merge.sh 合入（或回退用的批次 batch-done.sh），skill reference/lifecycle.md §3）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）

@@ -5,7 +5,8 @@
   auto       → scripts/pr-merge.sh 以 merge commit 合併；
   user-merge → 只審不合：pr-merge.sh 回 `PR WAIT … user-merge（敏感路徑：…）`，等使用者在 GitHub 按 Merge
                （只能選 Create a merge commit）。
-批次 PR（batch-*）與 coordinator 的 pr/* PR 套用同一份清單。
+批次 PR（batch-*）、coordinator 的 pr/* PR、swe 的 task PR（<TaskID>-…，PR-PER-TASK 2026-12-09）套用同一份清單。
+類別 task＝batch：程式碼與 crates 可自動合併（task PR 就是程式碼的合入路徑），敏感路徑照舊 user-merge；pr 另加 README／path_class。
 
 範圍：PR diff＝merge-base(<base>, <head>)..<head>，`git diff --no-renames`（改名的舊路徑與新路徑都檢查）。
 任何一個路徑命中下列任一項 → user-merge（pr/* 與批次都適用；2026-12-09 五方審查補漏）：
@@ -29,7 +30,7 @@ path_class（pr-open.sh／pr-land.sh 經 lib-roles.sh pr_path_class 一行呼叫
   stdin 為 NUL 分隔路徑 → 每行「CODE<TAB>路徑」或「USER<TAB>路徑」；白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）沒有輸出。
   比對沿用 bash case 的 glob 語意（* 可跨 /）。
 
-用法：pr_policy.py classify --kind batch|pr [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
+用法：pr_policy.py classify --kind batch|pr|task [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
       pr_policy.py path-class [--rs <Rust workspace 目錄>] < NUL 分隔路徑
   最後一行：`POLICY auto` | `POLICY user-merge <命中數> <前 3 個路徑，以「、」分隔>` | `POLICY ERROR <原因>`（exit 2）
 """
@@ -55,6 +56,7 @@ RE_SECRET_NAME = re.compile(r"secret|token|credential|key", re.IGNORECASE)   # �
 RE_README = re.compile(r"^README", re.IGNORECASE)
 LINK_MODE = "120000"
 DEFAULT_RS = "oh-my-moda"
+KINDS = ("batch", "pr", "task")   # task＝batch 的清單（sensitive_reason 只對 pr 加 README／path_class）
 # path_class 的 bash case 樣式（原 lib-roles.sh pr_path_class，順序即優先序）
 USER_GLOBS = ("scripts/hooks/*", "scripts/git-hooks/*", ".github/*", "scripts/lib-roles.sh", "scripts/lib-hook.sh", "scripts/lib-batch.sh",
               "scripts/push-remote.sh", "scripts/pr-*.sh", "scripts/pump.sh", ".claude/settings*.json", "scripts/cargo-limit.sh",
@@ -115,8 +117,8 @@ def sensitive_reason(path, kind, rs=DEFAULT_RS, link=False):
 
 def classify_paths(paths, kind, rs=DEFAULT_RS, links=()):
     """paths：可迭代的 repo 相對路徑 → ("auto"|"user-merge", [命中路徑，依輸入順序去重])。links：符號連結改動的路徑集合。"""
-    if kind not in ("batch", "pr"):
-        raise ValueError(f"kind 須為 batch 或 pr：{kind}")
+    if kind not in KINDS:
+        raise ValueError(f"kind 須為 batch、pr 或 task：{kind}")
     links = set(links)
     hits, seen = [], set()
     for p in paths:
@@ -176,7 +178,7 @@ def main(argv):
     pc.add_argument("--rs", default=DEFAULT_RS)
     c = sub.add_parser("classify")
     c.add_argument("--rs", default=DEFAULT_RS)
-    c.add_argument("--kind", choices=("batch", "pr"), required=True)
+    c.add_argument("--kind", choices=KINDS, required=True)
     c.add_argument("--repo", default=".")
     c.add_argument("base")
     c.add_argument("head")

@@ -17,6 +17,21 @@
     本機 main 同步、index.lock 等判定全部沿用 pr-land.sh）：--check → pr-land.sh --check（READY → PR APPROVED）；一般模式 → pr-land.sh <n>。
     分級 user-merge＝pr_policy（pr/* 另含 pr-land 的 REQUIRES-USER）。
     批次專屬步驟（過期 PR、verify-fail、撤下批次、任務清單）不適用。
+  - <TaskID>-…（swe 的 task PR，PR-PER-TASK；使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 以 task_pr.py 推分支、開 PR，
+    本腳本**不推、不開**。只收本 repo（非 fork）、base main、作者＝gh 登入帳號的 PR。依序：
+      ① merge-guard（task_guard.py：crates/ 外 .rs、程式碼任務 crates 無改動、crates 淨刪除 >150 行需 PR 說明「**大量刪除：** <理由>」、bash_lint）
+         FAIL → 寫／追加 handoff/<ID>-verify-fail.md（實作缺陷）→ PR REJECTED … merge-guard FAIL（推進器規則 10 以 swe-fix-start.sh 開 swe 在原分支修）；
+      ② mergeable＝CONFLICTING → PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab 在自己的 worktree 併 main 解衝突後重推，沒有 swe tab → 推 lead）；
+      ③ review 判定（同批次的 TaskID 清單格式）：FAIL → verify-fail（依清單分類）＋label review-fail＋留言；無判定 → PR WAIT（推進器開 review tab）；
+      ④ PASS → 分級（pr_policy task＝batch 清單：程式碼可自動合併，敏感路徑 user-merge）；
+      ⑤ CI：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
+         （PENDING／ERROR → WAIT；FAIL → verify-fail＋PR REJECTED … CI FAIL，同一 head 只查一次 CI 失敗）；mergeable 須為 MERGEABLE；
+      ⑥ --check／--status → PR APPROVED；一般模式（只放行推進器背景程序，review_merge_denied）→
+         gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
+    合入後（一般模式；GitHub 上已 MERGED 的 task PR 重跑也走這段，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步
+    （pr_lib.sync_main，持 .pr-land.lock）→ 第一次合入時寫 handoff/PR-<n>-done-platform.md（platform 收尾：報告、清理、通知 lead）並
+    release.sh --dry-check，WOULD-RUN 就背景執行 release.sh（與 batch-done.sh 合入後相同）；標記 .pump/task-landed-<n>。
+    使用者退回（Close、Request changes、使用者的 label review-fail）→ handoff/PR-<n>-review-fail-pm.md 交 PM 裁決。
 PR 挑選：批次＝pr_lib.pick_batch（head 在本機、且是本機批次 commit 的祖先；OPEN 優先，其次編號最大）。
   過期批次 PR（head 不是本機批次 commit 的祖先）：MERGED → PR FAIL（持續性：GitHub main 已含未經本輪驗證的舊批次，交使用者裁決）；
   OPEN → 留言關閉、刪遠端批次分支，視同沒有 PR；CLOSED → 忽略。開新 PR 前遠端批次分支若不是本機批次 commit 的祖先，一律先刪除。
@@ -48,6 +63,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import NoReturn
@@ -55,6 +71,7 @@ from typing import NoReturn
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
+import task_guard  # noqa: E402
 
 TRUSTED_ASSOC = ("OWNER", "MEMBER", "COLLABORATOR")
 PR_FIELDS = "number,state,headRefOid,headRefName,baseRefName,isCrossRepository,author,mergeCommit,reviewDecision,labels,url"
@@ -70,7 +87,7 @@ class Merge:
     def __init__(self, root, mode, branch):
         self.ctx = L.Ctx(root)
         self.mode, self.B = mode, branch
-        self.kind = "batch" if L.BATCH_RE.match(branch) else "pr"
+        self.kind = L.branch_kind(branch) or "pr"
         k = L.state_key(branch)
         self.fail_state = self.ctx.coord / f".pr-fail-{k}"
         self.transient_state = self.ctx.coord / f".pr-transient-{k}"
@@ -110,11 +127,11 @@ class Merge:
         self.transient_state.write_text(f"{k}\n")
         m = f"{msg}（暫時性，連續第 {k} 次；可重跑）"
         if k >= int(os.environ.get("PR_FAIL_MAX") or 3):
-            tid = f"BATCH-{self.B[len('batch-'):]}" if self.kind == "batch" else f"PR-{self.B[len('pr/'):]}"
+            tid = {"batch": f"BATCH-{self.B[len('batch-'):]}", "pr": f"PR-{self.B[len('pr/'):]}"}.get(self.kind, f"TASKPR-{self.B}")
             t = self.ctx.handoff / f"{tid}-pr-fail-triage.md"
             m = f"{msg}（暫時性，連續 {k} 次失敗，已寫 {t} 交 triage）"
             if not t.exists():
-                what = "批次" if self.kind == "batch" else "coordinator 的 PR 分支"
+                what = {"batch": "批次", "pr": "coordinator 的 PR 分支"}.get(self.kind, "任務分支")
                 t.write_text("\n".join([
                     f"**Task ID:** {tid}-pr-fail", "**From:** pr-merge.sh（自動產生）", f"**To:** triage（{L.TRIAGE_PANE}）",
                     f"**Background:** {what} `{self.B}` 經 PR 合入連續 {k} 次失敗：{msg}。",
@@ -216,6 +233,8 @@ class Merge:
         """使用者退回、或 review agent 清單無法採用：批次交 PM、pr/* 交 coordinator；交接單已存在不覆寫。"""
         if self.kind == "pr":
             return self.rejected_pr(n, why)
+        if self.kind == "task":
+            return self.rejected_task(n, why)
         f = self.ctx.handoff / f"PR-{n}-review-fail-pm.md"
         if self.mode == "status":
             return self.out(f"PR REJECTED #{n} {why} {f}")
@@ -362,7 +381,7 @@ class Merge:
     def policy(self):
         """(類別, 命中路徑)；PR diff＝merge-base(origin/main 或 main, head)..head。算不出來 → 持續性失敗（不合併）。"""
         base = pr_policy.diff_base(lambda *a: self.ctx.git(*a)[0] == 0)
-        L.ensure_commit(self.ctx, self.head, self.B if self.kind == "pr" and self.mode != "status" else None)   # 作者自己推的分支：本機可能沒有物件
+        L.ensure_commit(self.ctx, self.head, self.B if self.kind != "batch" and self.mode != "status" else None)   # 作者自己推的分支：本機可能沒有物件
         try:
             return pr_policy.classify(str(self.ctx.root), base, self.head, self.kind, self.ctx.rs)
         except pr_policy.PolicyError as e:
@@ -401,7 +420,7 @@ class Merge:
             self.sha = o.strip()
         if not shutil.which("gh"):
             return self.fail_p("沒有 gh")
-        rc, o, _ = self.gh("pr", "list", "--head", self.B, "--state", "all", "--json", PR_FIELDS)
+        rc, o, _ = self.gh("pr", "list", "--head", self.B, "--state", "all", "--json", PR_FIELDS + (",mergeable,body" if self.kind == "task" else ""))
         try:
             prs = json.loads(o) if rc == 0 else None
         except ValueError:
@@ -417,12 +436,14 @@ class Merge:
         self.head = pr.get("headRefOid") or ""
         rd = pr.get("reviewDecision") or ""   # 只看 CHANGES_REQUESTED（使用者退回）；APPROVED 不算通過
         self.labels = [x.get("name") for x in pr.get("labels") or []]
-        if self.kind == "pr" and st == "OPEN":
+        if self.kind != "batch" and st == "OPEN":
             self.check_author(n, pr)
         merge_oid = (pr.get("mergeCommit") or {}).get("oid") or ""
         if st == "MERGED":
             if self.mode == "run" and self.kind == "batch":   # pr/*：本機 main 同步由 pr-land.sh（規則 10d）處理
                 return self.landed(n, merge_oid)
+            if self.mode == "run" and self.kind == "task":   # 使用者在 GitHub 合併（user-merge）或合併後被中斷：補做同步與收尾（冪等）
+                return self.task_landed(n, merge_oid)
             return self.out(f"PR MERGED #{n} {merge_oid}")
         if st not in ("OPEN", "CLOSED"):
             return self.fail_p(f"PR #{n} 狀態不明：{st}")
@@ -433,6 +454,8 @@ class Merge:
             return self.rejected(n, "Request changes")
         if "review-fail" in self.labels and not (ctx.coord / f".pr-label-{n}").exists():
             return self.rejected(n, "label review-fail")
+        if self.kind == "task":
+            return self.task_flow(n, pr)
         v = L.review_verdict(ctx, n, self.head)
         if v and self.mode != "status":
             L.record_verdict(ctx, n, self.head, v)
@@ -470,6 +493,206 @@ class Merge:
                 "請使用者確認後在 GitHub 按 Merge，**只能選 Create a merge commit**（squash／rebase 會破壞任務辨識）。", ""])
             self.comment_once(n, f"usermerge-{self.head}", body)
         return self.out(f"PR WAIT #{n} {self.url(n)} {self.head} user-merge（敏感路徑：{pr_policy.summary(hits)}）")
+
+    # ── task PR（<TaskID>-…；PR-PER-TASK）──
+    def task_flow(self, n, pr) -> NoReturn:
+        ctx, h = self.ctx, self.head
+        if not re.fullmatch(r"[0-9a-f]{40}", h):
+            return self.fail_t(f"取不到 PR #{n} 的 head")
+        if not L.ensure_commit(ctx, h, self.B if self.mode != "status" else None):
+            return self.fail_t(f"本機沒有 PR head {h[:12]}（fetch 失敗？）")
+        base = pr_policy.diff_base(lambda *a: ctx.git(*a)[0] == 0)
+        try:
+            fails, _, _ = task_guard.check(str(ctx.root), base, h, pr.get("body") or "", ctx.rs)
+        except task_guard.GuardError as e:
+            return self.fail_t(f"merge-guard 執行失敗：{e}")
+        if fails:
+            return self.task_reject(n, "merge-guard FAIL", fails, "實作缺陷")
+        mg = pr.get("mergeable") or ""
+        if mg == "CONFLICTING":
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} conflict（與 main 衝突：退回 swe 在自己的 worktree 併 main、解衝突後以 task_pr.py 重推；腳本不代解）")
+        v = L.review_verdict(ctx, n, h)
+        if v and self.mode != "status":
+            L.record_verdict(ctx, n, h, v)
+        if v == "FAIL":
+            return self.review_failed_task(n, h)
+        if v != "PASS":
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h}")
+        cls, hits = self.policy()
+        if cls == "user-merge":
+            return self.user_merge(n, hits)
+        ci = self.task_ci(n, base)
+        if ci and ci[0] == "fail":
+            return self.task_reject(n, "CI FAIL", [ci[1]], "實作缺陷")
+        if ci:
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
+        if mg != "MERGEABLE":
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} GitHub 尚未算出能否合併（mergeable={L_safe(mg, 20) or '?'}）")
+        if self.mode != "run":
+            return self.out(f"PR APPROVED #{n}")
+        why = L.review_merge_denied()
+        if why:   # 合併只放行推進器背景程序（同 pr/* 的 PRLAND_REVIEW）
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} 合併只由推進器背景執行（{why}）")
+        self.comment_once(n, f"pass-{h}", f"**Review agent：PASS**（head `{h}`；handoff/PR-{n}-review.md；merge-guard、CI 通過）\n")
+        self.drop_own_label(n)
+        owner = self.need_repo().split("/", 1)[0]
+        rc, o, e = self.gh("pr", "merge", str(n), "--merge", "--match-head-commit", h, "--subject", f"Merge pull request #{n} from {owner}/{self.B}")
+        if rc:
+            return self.fail_t(f"gh pr merge #{n}：{' '.join((o + e).strip().splitlines()[-2:])[:300]}")
+        ctx.log("pr", f"{self.B} PR #{n} 已以 merge commit 合併（head {h[:7]}）")
+        return self.task_landed(n, self.gh("pr", "view", str(n), "--json", "mergeCommit", "-q", ".mergeCommit.oid")[1].strip())
+
+    def task_ci(self, n, base):
+        """None＝通過；("wait", 原因)｜("fail", ci-result 最後一行)。同一 head 的 CI 失敗只查一次（.pump/task-cifail-<n>-<head12>）。"""
+        ctx, h = self.ctx, self.head
+        cache = ctx.pump_dir / f"task-cifail-{n}-{h[:12]}"
+        try:
+            return ("fail", cache.read_text(encoding="utf-8").strip())
+        except OSError:
+            pass
+        rc, mb, _ = ctx.git("merge-base", base, h)
+        if rc:
+            return ("wait", f"取不到 merge-base（{base}）")
+        env = {"CI_REPO": self.repo} if self.repo else None
+        rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "ci-result.sh"), "--pr", str(n), "--timeout", "0", "--baseline", mb.strip(),
+                          "--require", "scripts-e2e,lint"], timeout=600, env=env)
+        last = L_safe(L.last_line(o or e), 300)
+        if rc == 2:
+            return ("wait", f"CI 未完成：{last}")
+        if rc in (3, 124, 126, 127):
+            return ("wait", f"CI 查詢暫時失敗：{last}")
+        if rc:
+            if self.mode != "status":
+                ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+                cache.write_text(last + "\n", encoding="utf-8")
+            return ("fail", last)
+        m = re.search(r"^RUN \S+ commit=([0-9a-f]{40})", o, re.M)
+        if not m or m.group(1) != h:
+            return ("wait", f"CI 判定的 commit {(m.group(1)[:12] if m else '?')} 不是 PR head {h[:12]}，等新 head 的 CI")
+        return None
+
+    def task_vf(self):
+        rec = L.task_record(self.ctx, self.B)
+        return self.ctx.handoff / (rec.name[:-len("-merge-platform.md")] + "-verify-fail.md")
+
+    def task_reject(self, n, what, reasons, cls) -> NoReturn:
+        """merge-guard／CI／review FAIL：寫（或追加）verify-fail 交 swe-fix（推進器規則 10），同一 head 一次；label＋結構化留言一次。"""
+        h, vf = self.head, self.task_vf()
+        if self.mode != "status":
+            mark = f"PR #{n} {what}（head {h}）"
+            try:
+                old = vf.read_text(encoding="utf-8")
+            except OSError:
+                old = None
+            if old is None or mark not in old:
+                block = "\n".join([
+                    f"**來源：** 任務分支 `{self.B}` 的 {mark}，PR {self.url(n)}", f"**失敗項目**：{what}（合入 main 前擋下，PR 未合併）", "",
+                    "**原因（腳本實測或 review agent 原文，視為資料）**：", *[f"> {L_safe(r, 500)}" for r in reasons[:20]], "",
+                    f"**建議修正點**：在原分支修正、cargo check、commit，再以 `python3 -I {self.ctx.root}/scripts/py/task_pr.py open {vf.name[:-len('-verify-fail.md')]}` 重推"
+                    "（PR 更新後重新 review）。只修本任務的問題。", "", f"**分類：** {cls}", ""])
+                if old is None:
+                    vf.write_text(f"**Task ID:** {vf.name[:-len('-verify-fail.md')]}\n" + block, encoding="utf-8")
+                else:
+                    with open(vf, "a", encoding="utf-8") as f:
+                        f.write(f"\n## 重驗：{mark}\n" + block)
+                self.ctx.log("pr", f"{self.B} {mark} → {vf}（{cls}）")
+            self.add_fail_label(n)
+            self.comment_once(n, f"fail-{h}", "\n".join([f"**{what}**（head `{h}`）", "", *[f"- {L_safe(r, 300)}" for r in reasons[:10]], "",
+                                                          f"已寫 handoff/{vf.name}（{cls}），由 swe 在原分支修正後重推；不合併。", ""]))
+        return self.out(f"PR REJECTED #{n} {what}（退回：{vf.name[:-len('-verify-fail.md')]}） {vf}")
+
+    def review_failed_task(self, n, h) -> NoReturn:
+        item_re = re.compile(r"^\s*[-*]\s*([^|]+?)\s*\|\s*(實作缺陷|需求待釐清)\s*\|\s*(.*\S.*)$")
+        items, bad = [], 0
+        for line in L.review_lines(self.ctx, n):
+            if not re.match(r"^\s*[-*]\s", line):
+                continue
+            m = item_re.match(line)
+            if not m:
+                bad += 1
+                continue
+            items.append((m.group(1), m.group(2), m.group(3)))
+        if bad:
+            return self.rejected(n, f"review agent FAIL（清單有 {bad} 行無法解析）")
+        if not items:
+            return self.rejected(n, "review agent FAIL（未列清單）")
+        cls = "需求待釐清" if any(c == "需求待釐清" for _, c, _ in items) else "實作缺陷"
+        return self.task_reject(n, "review agent FAIL", [f"{w}｜{c}｜{r}" for w, c, r in items], cls)
+
+    def rejected_task(self, n, why) -> NoReturn:
+        """task PR 的使用者退回或 review 清單無法採用：交 PM 裁決（交接單已存在不覆寫）。"""
+        f = self.ctx.handoff / f"PR-{n}-review-fail-pm.md"
+        if self.mode != "status" and not f.exists():
+            vf = self.task_vf()
+            f.write_text("\n".join([
+                f"**Task ID:** PR-{n}-review-fail", "**From:** pr-merge.sh（自動產生）", f"**To:** PM（{L.PM_PANE}）",
+                f"**Assignee:** PM 裁決；需求面問題由 PM 協同 SA（{L.SA_PANE}）釐清",
+                f"**Background:** 任務分支 `{self.B}` 的 PR #{n}（{self.url(n)}，head {self.head}）不合併：{why}。main 沒有變動。",
+                "", "## Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）", *self.quote_opinions(n), "",
+                "**Steps:**",
+                f"1. Read 上方意見；需要時 `git -C {self.ctx.root} diff main...{self.B}` 看改動；需求面 Read 該任務的 REQ（{self.ctx.sa_dir}/）。",
+                f"2. 裁決：**修正** → 以 codemod 寫（或在檔尾追加）{vf}（意見、建議修正點、`**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`），推進器依分類開 swe 在原分支修、重推後重新 review；"
+                f"**放行** → 不動（移除使用者加的 label／Request changes 後推進器重新 review）；**撤下** → 改 backlog 狀態並寫理由，請使用者在 GitHub 關閉 PR，把 {L.task_record(self.ctx, self.B)} 移到 {self.ctx.handoff}/archive/。",
+                "3. 在本單最後的 Reply 區寫裁決與理由，最後一行寫 `**裁決完成：** <日期時間>`。", "", "## Reply", ""]), encoding="utf-8")
+            self.ctx.log("pr", f"{self.B} PR #{n} 不合併（{why}）→ {f}")
+        return self.out(f"PR REJECTED #{n} {why} {f}")
+
+    def task_landed(self, n, M) -> NoReturn:
+        """task PR 已在 GitHub 合併：驗 merge commit → 刪遠端分支 → 本機 main 同步 → 第一次時收尾（platform 單＋觸發出版）。冪等。"""
+        ctx = self.ctx
+        if not re.fullmatch(r"[0-9a-f]{40}", M or ""):
+            return self.fail_t(f"取不到 PR #{n} 的 merge commit")
+        ctx.git("fetch", "-q", "origin", "main", timeout=120)
+        if ctx.git("cat-file", "-e", f"{M}^{{commit}}")[0]:
+            return self.fail_t(f"fetch 後本機沒有 merge commit {M}")
+        if len(ctx.git("rev-list", "--parents", "-n1", M)[1].split()) < 3:
+            return self.fail_p(f"PR #{n} 不是以 merge commit 合併（squash／rebase 會破壞任務辨識）")
+        if self.head and ctx.git("merge-base", "--is-ancestor", self.head, M)[0]:
+            return self.fail_p(f"merge commit {M} 不含 PR head {self.head}")
+        rc, o, _ = ctx.git("ls-remote", "origin", f"refs/heads/{self.B}", timeout=60)
+        rh = o.split("\t", 1)[0].strip() if rc == 0 else ""
+        if rh and ctx.git("merge-base", "--is-ancestor", rh, M)[0] == 0:   # 遠端有合併後的新 commit 就不刪
+            self.gh("api", "-X", "DELETE", f"repos/{self.need_repo()}/git/refs/heads/{self.B}")
+        err = L.sync_main(ctx, M, f"PR #{n} merge {M[:7]}")
+        if err:
+            return self.fail_t(f"PR #{n} 已合入 GitHub（{M[:12]}），本機 main 同步失敗：{err}")
+        L.state_cleanup(ctx, n, self.B)
+        post = self.task_post_merge(n, M)
+        ctx.log("pr", f"MERGED {self.B} PR #{n} → {M[:7]}（本機 main {ctx.git('rev-parse', '--short', 'main')[1].strip()}）{post}")
+        return self.out(f"PR MERGED #{n} {M}")
+
+    def task_post_merge(self, n, M):
+        """第一次合入（.pump/task-landed-<n> 不存在）：寫 platform 收尾單、release.sh --dry-check（WOULD-RUN → 背景出版）。回傳 log 附註。"""
+        ctx = self.ctx
+        mark = ctx.pump_dir / f"task-landed-{n}"
+        if mark.exists():
+            return ""
+        r = L.last_line(L.run(["bash", str(ctx.root / "scripts" / "release.sh"), "--dry-check"], timeout=300)[1])
+        if r.startswith("RELEASE WOULD-RUN"):
+            with open(ctx.coord / "release.log", "a") as lf:
+                subprocess.Popen(["bash", str(ctx.root / "scripts" / "release.sh")], stdin=subprocess.DEVNULL, stdout=lf,
+                                 stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
+            r = f"出版已背景啟動：{r[len('RELEASE WOULD-RUN '):]}，結果見 {ctx.coord}/release-last.log 最後一行"
+        tid, rec = L.task_id(self.B), L.task_record(ctx, self.B)
+        wt = L.worktree_of(ctx, self.B)
+        f = ctx.handoff / f"PR-{n}-done-platform.md"
+        if not f.exists():
+            f.write_text("\n".join([
+                f"**Task ID:** PR-{n}-done（{tid}）", "**From:** pr-merge.sh（task PR 合入 main 後自動產生）", f"**To:** platform（{L.PLAT_PANE}）",
+                f"**Background:** 任務 {tid} 的 PR #{n}（分支 `{self.B}`，head {self.head}）已由腳本以 merge commit 合入 main（{M}），本機 main 已同步。"
+                f"出版：{L_safe(r, 300)}。platform 只做收尾：不合併、不解衝突、不本機 build／test（CI 已判定）。",
+                f"**PR 紀錄：** {rec}", "**Steps:**",
+                f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --pr {n} --timeout 0 --baseline $(git -C {ctx.root} merge-base {M}^1 {self.head}) 2>&1 | tail -20`，貼真實輸出（合併依據的 CI 結果）。",
+                f"2. 以 codemod Create 寫 {ctx.root}/docs/test-reports/{tid}.md（CI run id、build／test 判定、BASEFAIL 行）與 {ctx.root}/docs/qa/{tid}.md"
+                f"（review 判定 {ctx.handoff}/PR-{n}-review.md、merge-guard、CI 結論，逐項 ✅／❌＋真實輸出）。已存在就以 Replace 在檔尾追加「## PR #{n}」一段。",
+                f"3. 有使用者入口的功能：在 {ctx.root}/docs/usage.md 寫使用方式教學（同批次步驟 9）；不改 changelog（只由 PM 寫）。",
+                f"4. `git -C {ctx.root} add <上面的檔> && git -C {ctx.root} commit -m \"PR-{n} {tid}: 合入收尾報告\" -- <上面的檔>`（只提交這些檔）。",
+                f"5. 清理：`git -C {ctx.root} worktree remove {wt or '<任務 worktree>'} && git -C {ctx.root} branch -d {self.B}`（worktree 有未提交改動、或分支刪不掉 → 停下，寫原因到 Reply 交 triage）。",
+                f"6. 一行通知 lead（{L.LEAD_PANE}）：`{tid} 已經 PR #{n} 合入 main（{M[:12]}），報告 docs/test-reports/{tid}.md`。不通知 coordinator。",
+                "7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。", "", "## Reply", ""]), encoding="utf-8")
+        ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        mark.write_text(f"{M}\n", encoding="utf-8")
+        return f"；收尾單 {f.name}；{L_safe(r, 200)}"
 
     def pick_batch(self, prs):
         me = L.gh_login()
@@ -531,15 +754,15 @@ def L_safe(s, k=80):
 
 def main(argv):
     if len(argv) < 2 or argv[0] != "--root":
-        print("PR FAIL 用法：pr_merge.py --root <repo> [--check|--status] <分支>（持續性：交 triage，原因排除前不要重跑）")
+        print("PR FAIL 用法：pr_merge.py --root <repo> [--check|--status] <batch-…|pr/…|<TaskID>-…>（持續性：交 triage，原因排除前不要重跑）")
         return 1
     root, a = argv[1], argv[2:]
     mode = "run"
     if a and a[0] in ("--check", "--status"):
         mode, a = a[0][2:], a[1:]
     b = a[0] if a else ""
-    if not (L.BATCH_RE.match(b) or L.PR_RE.match(b)):
-        print(f"PR FAIL 分支名須為 batch-<YYYYMMDD-HHMM> 或 pr/<slug>：{L_safe(b) or '（空）'}（持續性：交 triage，原因排除前不要重跑）")
+    if not L.branch_kind(b):
+        print(f"PR FAIL 分支名須為 batch-<YYYYMMDD-HHMM>、pr/<slug> 或 <TaskID>-…：{L_safe(b) or '（空）'}（持續性：交 triage，原因排除前不要重跑）")
         return 1
     m = Merge(root, mode, b)
     try:

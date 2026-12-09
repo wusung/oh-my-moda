@@ -14,7 +14,10 @@ CLI（lib-roles.sh 用）：
                                             → pr-land.sh 合併前重新驗證：OK（exit 0）| WAIT／ERROR <原因>（exit 1）
   pr_lib.py --root R handoff-filter <路徑…>  → 推進器規則 11：去掉與開工紀錄對不上的 handoff/PR-<n>-review.md
   pr_lib.py --root R persist <n> <head>     → 判定成立就保存（record_verdict）並印出 PASS｜FAIL｜（空）
+task PR（PR-PER-TASK，使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 的任務分支 `<TaskID>-…`（is_task_branch）各開一張 PR，
+  pr_merge.py／pr_pump.py／review_start.py／task_pr.py 共用本檔的 is_task_branch、task_id、task_record、worktree_of、sync_main。
 """
+import fcntl
 import json
 import os
 import re
@@ -30,9 +33,13 @@ COORD_PANE = "wD:p12"
 PM_PANE = "wD:pW"
 SA_PANE = "wD:p18"
 TRIAGE_PANE = "wD:pF8"
+LEAD_PANE = "wD:pT"
+PLAT_PANE = "wD:pZ"
 TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
+# 任務分支（swe 的 <TaskID>-<label>；同 lib-batch.sh TASK_BR_RE、lib-release.sh batch_merges 的 task 分類）
+TASK_BR_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
 # 與 lib-roles.sh REVIEW_FMT 相同（tests/test_pr_lib.py 比對兩者）
 _FMT_HEAD = "「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；"
 _FMT_FAIL = {
@@ -44,8 +51,28 @@ _FMT_FAIL = {
 
 
 def review_fmt(kind="batch"):
-    """review 單的判定格式說明（batch：清單以 Task ID 開頭；pr：以檔案開頭）。"""
-    return _FMT_HEAD + _FMT_FAIL[kind]
+    """review 單的判定格式說明（batch／task：清單以 Task ID 開頭；pr：以檔案開頭）。"""
+    return _FMT_HEAD + _FMT_FAIL["batch" if kind == "task" else kind]
+
+
+def is_task_branch(b):
+    """task PR 的 head 分支：<TaskID>-…（TASK_BR_RE）；swe-ommd 試跑分支（*-swe-ommd）不算（成果不進系統）。"""
+    return bool(TASK_BR_RE.match(b or "")) and not b.endswith("-swe-ommd")
+
+
+def task_id(b):
+    """分支開頭的 Task ID（SA-200-swe-1121 → SA-200）；不符 → ""。"""
+    m = re.match(rf"^({TASK_RE})-", b or "")
+    return m.group(1) if m else ""
+
+
+def branch_kind(b):
+    """batch｜pr｜task｜""（pr_merge.py、review_start.py、pr_pump.py 共用）。"""
+    if BATCH_RE.match(b or ""):
+        return "batch"
+    if PR_RE.match(b or ""):
+        return "pr"
+    return "task" if is_task_branch(b) else ""
 
 
 REVIEW_FMT = review_fmt("batch")
@@ -94,6 +121,97 @@ def run(cmd, timeout=120, input=None, cwd=None, env=None):
 def state_key(branch):
     """狀態檔名用：pr/<slug> 的 / 換成 _（batch-<id> 不變，沿用既有檔名）。"""
     return branch.replace("/", "_")
+
+
+RECORD_BRANCH_RE = re.compile(r"^\*\*分支(?:：|:)\*\*\s*`?([^`\s]+)`?\s*$", re.M)
+
+
+def task_record(ctx, branch):
+    """任務分支的 PR 紀錄（task_pr.py 寫的 handoff/<ID>-merge-platform.md，沿用合併單檔名供推進器狀態機判讀）。
+    先看 handoff/<task_id>-merge-platform.md（「**分支：**」欄＝branch），再掃其他紀錄（swe-fix 以分支名為 ID 的單）；都沒有 → 預設路徑。"""
+    tid = task_id(branch)
+    first = ctx.handoff / f"{tid}-merge-platform.md"
+    cands = [first] + sorted(p for p in ctx.handoff.glob(f"{tid}-*-merge-platform.md"))
+    for p in cands:
+        try:
+            m = RECORD_BRANCH_RE.search(p.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+        if m and m.group(1) == branch:
+            return p
+    return first
+
+
+def worktree_of(ctx, branch):
+    """branch 所在的 worktree 路徑（沒有 → ""）。"""
+    w = None
+    for line in ctx.git("worktree", "list", "--porcelain")[1].splitlines():
+        if line.startswith("worktree "):
+            w = line[len("worktree "):]
+        elif line == f"branch refs/heads/{branch}" and w:
+            return w
+    return ""
+
+
+def _lock(path, wait):
+    """flock（與 bash flock 相容）；wait 秒內拿不到 → None。"""
+    f = open(path, "w")
+    end = time.time() + wait
+    while True:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        except OSError:
+            if time.time() >= end:
+                f.close()
+                return None
+            time.sleep(1)
+
+
+def sync_main(ctx, target, desc, wait=600):
+    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫）。成功 → ""；失敗 → 原因。
+    持 .pr-land.lock（推進器規則 11 在持鎖期間不自動 commit；push-remote.sh 一般模式回 PUSH SKIP），主 tree 須在 main。
+    本機 main 是 target 祖先 → ff；分岔（本機有 GitHub 沒有的 commit，推進器規則 11 常態）且 merge-tree 無衝突 → 建同步 commit
+    （第一親代本機 main、第二親代 target）再 ff；不 reset、不遺失本機 commit；真衝突才失敗。"""
+    ctx.coord.mkdir(parents=True, exist_ok=True)
+    lk = _lock(ctx.coord / ".pr-land.lock", wait)
+    if lk is None:
+        return "另一個 pr-land.sh／同步執行中（.pr-land.lock），下一輪重試"
+    try:
+        rc, o, _ = ctx.git("symbolic-ref", "-q", "HEAD")
+        if o.strip() != "refs/heads/main":
+            return f"主 working tree 不在 main（{o.strip() or 'detached HEAD'}），無法同步本機 main"
+        out, locks = "", 0
+        for _ in range(8):
+            if ctx.git("merge-base", "--is-ancestor", target, "main")[0] == 0:
+                return ""
+            lm = ctx.git("rev-parse", "main")[1].strip()
+            if ctx.git("merge-base", "--is-ancestor", lm, target)[0] == 0:
+                c = target
+            else:
+                rc, t, e = ctx.git("merge-tree", "--write-tree", lm, target)
+                if rc:
+                    return f"本機 main 與 {target[:12]}（{desc}）衝突，無法自動同步：請 coordinator 裁決處理後重跑"
+                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，pr_merge.py）")
+                c = c.strip()
+                if rc or not c:
+                    return f"建立本機 main 同步 commit 失敗：{last_line(e)[:200]}"
+            rc, o, e = ctx.git("merge", "-q", "--ff-only", c)
+            if rc == 0:
+                return ""
+            out = o + e
+            if "index.lock" in out:
+                locks += 1
+                if locks >= 3:
+                    return f"index.lock 存在（另一個 git 程序執行中或殘留）：{last_line(out)[:200]}"
+                time.sleep(2)
+                continue
+            if "would be overwritten" in out or "untracked working tree files" in out:
+                return f"主 working tree 未提交改動擋住本機 main 同步（{' '.join(out.split())[:200]}）：請 triage 清理"
+            time.sleep(1)   # main 剛被推進（其他角色 commit）：重算
+        return f"git merge --ff-only 失敗：{' '.join(out.split())[:200]}"
+    finally:
+        lk.close()
 
 
 def batch_merges(ctx, ref, first_parent=False):

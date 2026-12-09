@@ -161,9 +161,9 @@ lead_msg() {
   local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 codemod Create 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md（CODEMOD OK 即完成），ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 只改程式碼→cargo check --workspace 通過→commit→寫合併單 $ROOT/handoff/<TaskID>-merge-platform.md（不 prompt platform，推進器收集後開批次）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（platform 定期把多張合併單一起批次合併測試，PASS 才合入 main，release.sh 再出版）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 codemod Create 寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md（CODEMOD OK 即完成），ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 只改程式碼→cargo check --workspace 通過→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；swe 完工＝已 commit 且已交合併單 handoff/<TaskID>-merge-platform.md（推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→cargo check→commit→交合併單；platform 驗證 FAIL 的 handoff/*-verify-fail.md 由你派 swe 接續同一分支。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→cargo check→commit→task_pr.py 開 PR；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
   fi
 }
 
@@ -243,20 +243,20 @@ swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單
   if [ -n "$wt" ]; then
     br=$(git -C "$wt" branch --show-current); n=$(git -C "$wt" rev-list --count main..HEAD); dirty=$(git -C "$wt" status --porcelain -uno | wc -l)
     if handed && newer "$vf" "$mr"; then
-      printf 'fix\t%s\tplatform 批次驗證 FAIL：%s。下一步：Read 該檔 → 在 %s 修正 → cd %s/oh-my-moda && cargo check --workspace → commit（訊息含 %s）→ 用 codemod 重寫 %s（Create(…, overwrite=True)，附本次修正與 check 輸出；看最後一行 CODEMOD OK），下一輪批次會再驗。\n' "$id" "$vf" "$wt" "$wt" "$id" "$mr"
+      printf 'fix\t%s\tPR 檢查 FAIL（merge-guard／CI／review）：%s。下一步：Read 該檔 → 在 %s 修正 → cd %s/oh-my-moda && cargo check --workspace → commit（訊息含 %s）→ python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open %s 重推（沿用 PR 紀錄 %s 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。\n' "$id" "$vf" "$wt" "$wt" "$id" "$id" "$mr"
     elif [ "$dirty" -gt 0 ]; then
       printf 'dev\t%s\t%s 有 %s 個未 commit 的改動。下一步：改完後 cd %s/oh-my-moda && cargo check --workspace，通過後 git -C %s commit（訊息含 %s）。\n' "$id" "$wt" "$dirty" "$wt" "$wt" "$id"
     elif [ "$n" -eq 0 ] && handed; then
-      printf 'wait\t%s\t分支已合入 main，等 platform 在 main 上 test／驗收（%s）；這段時間不要改分支。\n' "$id" "$mr"
+      printf 'wait\t%s\t分支已合入 main（PR 已合併，紀錄 %s），等收尾與出版；這段時間不要改分支。\n' "$id" "$mr"
     elif [ "$n" -eq 0 ]; then
       printf 'dev\t%s\t%s（分支 %s）尚無 commit。下一步：依交接單 %s 改程式碼，cargo check --workspace 通過後 commit（訊息含 %s）。\n' "$id" "$wt" "$br" "$h" "$id"
     elif handed; then
-      printf 'wait\t%s\t已交合併單 %s，等 platform 批次驗證結果；這段時間不要改分支。\n' "$id" "$mr"
+      printf 'wait\t%s\t已開 task PR（紀錄 %s），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。\n' "$id" "$mr"
     else
-      printf 'handoff\t%s\t分支 %s 已有 %s 個 commit，但沒有比交接單新的合併單。下一步：cd %s/oh-my-moda && cargo check --workspace 通過 → 用 codemod Create 寫 %s（Task ID、分支、worktree、交接單路徑、check 最後 5 行輸出、git log --oneline main..HEAD、驗收條件）。不 prompt platform（推進器收集後開批次）、不跑 cargo test、不合併、不移除 worktree。\n' "$id" "$br" "$n" "$wt" "$mr"
+      printf 'handoff\t%s\t分支 %s 已有 %s 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 %s）。下一步：cd %s/oh-my-moda && cargo check --workspace 通過 → python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open %s --title "<一句摘要>" --body-file -，PR 說明從 stdin 餵（heredoc，結束標記加引號；內容：Task ID、分支、worktree、交接單路徑、check 最後 5 行輸出、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），看最後一行 TASKPR OPEN。不直接執行 gh、不 prompt platform、不跑 cargo test、不合併、不移除 worktree。\n' "$id" "$br" "$n" "$mr" "$wt" "$id"
     fi
   elif landed && { handed || git -C $ROOT log -1 main --since="@$(stat -c %Y "$h")" --grep "$id" --format=%h -- "$RS/crates" | grep -q .; }; then
-    printf 'done\t%s\t批次驗證 PASS、已合入 main、worktree 已清理。\n' "$id"
+    printf 'done\t%s\tPR 已合入 main、worktree 已清理。\n' "$id"
   else
     printf 'start\t%s\t沒有 %s 的 worktree。下一步：git -C %s worktree add -b %s-%s /home/ubuntu/Workspace/oh-my-moda-wt/%s-%s main，貼輸出後依交接單 %s 開發（之後一律用該 worktree 的絕對路徑）。\n' "$id" "$id" "$ROOT" "$id" "$lbl" "$id" "$lbl" "$h"
   fi
