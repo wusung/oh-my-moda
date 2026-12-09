@@ -2,7 +2,7 @@
 # 驗收回歸（使用者 2026-12-06：「好，照建議改，回歸和沙盒清理一起做」）。
 # 部署 PASS 後，用已部署的 ommd 在新沙盒重跑 qa 納管的所有驗收腳本 oh-my-moda/tests/acceptance/<TaskID>.sh，
 # 抓出已驗收功能被後來的改動弄壞（例：2026-12-06 34f2efa 起每次送出都回 model=moda）。
-# 觸發：推進器規則 6b（事件帶動 pump，600 秒定時備援；AGENTS.md「事件觸發為主、loop 備援」）在
+# 觸發：推進器規則 6b（事件帶動 pump，600 秒定時備援；skill reference/automation.md「事件觸發為主、loop 備援」）在
 #       deployed.json 的 hash 尚無回歸報告時以 setsid 背景執行；同一部署 hash 只跑一次（--force 可重跑）。
 # 腳本介面（handoff/ACCEPT-procedure-qa.md）：bash <腳本> <沙盒路徑> <執行檔名>；每條條件印一行 PASS|FAIL|SKIP <#> <說明>；
 #       有 FAIL 時 exit 1。
@@ -42,8 +42,12 @@ prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 're
        | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
 rows=""; detail=""; nfail=0; newfail=""
-# 本版不含的任務（合併不在 H 的歷史、或在 H 裡已被 revert；hotfix 以 cherry-pick 紀錄為準）→ 跳過，不算失敗
-contained() { local c ms; ms=$(git -C $ROOT log --merges --format=%H --grep "^Merge branch '$1-" main 2>/dev/null); [ -n "$ms" ] || return 0
+# 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
+#   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
+RTAG=""; [ -n "${SVL:-}" ] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$(jq -r '.semver // ""' "$DJ" 2>/dev/null)^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$H^{commit}" 2>/dev/null)" ] && RTAG=v$(jq -r .semver "$DJ")
+contained() { local c ms r
+  if [ -n "$RTAG" ]; then task_in_tag "$1" "$RTAG"; r=$?; [ "$r" = 2 ] && return 0; return "$r"; fi
+  ms=$(git -C $ROOT log --merges --format=%H --grep "^Merge branch '$1-" main 2>/dev/null); [ -n "$ms" ] || return 0
   for c in $ms; do
     git -C $ROOT log --format=%H --grep "cherry picked from commit $c" "$H" 2>/dev/null | grep -q . && return 0
     git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
@@ -58,7 +62,7 @@ for s in "${S[@]}"; do
   if [ "$r" != PASS ]; then
     nfail=$((nfail+1))
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
-    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（AGENTS.md §6；審查 P0-2）
+    # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）
     if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
     else grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "; fi
   fi
@@ -78,8 +82,8 @@ if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then
 **From:** regress-acceptance.sh（自動）
 **To:** triage（wD:pF8）
 **Background:** 部署 $H（$BIN）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 ${prev:-無} 中為 PASS 或未列）：${newfail% }。報告：$REP。
-**Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 PM 登錄 defect 並派 swe 修；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
-**Notes:** 不要載入任何 skill；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
+**Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 PM 登錄 defect 並派 swe 從 main 修、走批次（修正分支命名 \`REGRESS-$H-<swe>\` 會自動 cherry-pick 到部署 $H 的待正式線與更新的線；用 \`<TaskID>-…\` 命名時該 TaskID 須屬於該線，或請 PM \`release-plan.sh --include <TaskID>@<版號>\`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
+**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
 
 ## Reply
 EOF

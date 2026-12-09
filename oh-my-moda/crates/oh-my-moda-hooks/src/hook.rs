@@ -118,9 +118,8 @@ impl Hooks {
                     }
                 }
                 HookOutcome::Exit2 { stderr } => {
-                    let reason = non_empty(stderr).unwrap_or_else(|| {
-                        "denied by PreToolUse hook (exit 2)".to_string()
-                    });
+                    let reason = non_empty(stderr)
+                        .unwrap_or_else(|| "denied by PreToolUse hook (exit 2)".to_string());
                     return PreToolUseDecision::Deny(reason);
                 }
                 HookOutcome::Failed { code, stderr } => {
@@ -266,7 +265,10 @@ async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
     if hook.kind != "command" {
         return HookOutcome::Failed {
             code: None,
-            stderr: format!("unsupported hook type {:?} (only \"command\" is supported)", hook.kind),
+            stderr: format!(
+                "unsupported hook type {:?} (only \"command\" is supported)",
+                hook.kind
+            ),
         };
     }
     let command = hook.command.trim();
@@ -291,7 +293,7 @@ async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
             return HookOutcome::Failed {
                 code: None,
                 stderr: format!("failed to spawn hook {command:?}: {e}"),
-            }
+            };
         }
     };
 
@@ -459,7 +461,8 @@ mod tests {
     async fn pre_tool_use_receives_context_json_on_stdin() {
         let captured = temp_path("stdin-capture");
         let captured_s = captured.to_str().unwrap().to_string();
-        let settings = settings_with_hooks("PreToolUse", "Bash", &format!("cat > {captured_s}; exit 0"));
+        let settings =
+            settings_with_hooks("PreToolUse", "Bash", &format!("cat > {captured_s}; exit 0"));
         let hooks = Hooks::new(settings);
         let decision = hooks
             .run_pre_tool_use(
@@ -490,8 +493,11 @@ mod tests {
 
     #[tokio::test]
     async fn stop_hook_blocks_on_stdout_decision_block() {
-        let settings =
-            settings_with_hooks("Stop", "*", r#"echo '{"decision":"block","reason":"keep going"}'"#);
+        let settings = settings_with_hooks(
+            "Stop",
+            "*",
+            r#"echo '{"decision":"block","reason":"keep going"}'"#,
+        );
         let hooks = Hooks::new(settings);
         let decision = hooks.run_stop("sess", "/tmp").await;
         assert_eq!(decision, StopDecision::Block("keep going".to_string()));
@@ -527,7 +533,9 @@ mod tests {
             }],
         );
         let hooks = Hooks::new(settings);
-        let decision = hooks.run_pre_tool_use("bash", &json!({}), "sess", "/tmp").await;
+        let decision = hooks
+            .run_pre_tool_use("bash", &json!({}), "sess", "/tmp")
+            .await;
         assert!(matches!(decision, PreToolUseDecision::Deny(_)));
     }
 }

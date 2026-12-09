@@ -1,11 +1,8 @@
-**失敗項目**：合併衝突（merge conflict）
-
-**真實輸出**：
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
-Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs
-Automatic merge failed; fix conflicts and then commit the result.
-
-**建議修正點**：請解決合併衝突，正確合併或選擇其中一版後重新提交。
-
+**失敗項目：** 合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
+**真實輸出：**
+FAIL SA-200 合併衝突：handoff/SA-200-merge-platform.md oh-my-moda/crates/oh-my-moda-agent/src/agent.rs oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs
+**建議修正點：** 請解決合併衝突，或如果這些變更不必要，考慮調整分支內容。
+## 重驗：批次 20261209-0829 合併（batch-merge.sh，2026-12-09 08:29:??）
 **分類：** 實作缺陷
+- 分支：SA-200-swe-1116
+- 失敗：合併衝突

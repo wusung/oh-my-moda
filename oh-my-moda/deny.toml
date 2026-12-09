@@ -1,0 +1,72 @@
+# cargo-deny 設定（CI job `deps`：cargo deny check advisories licenses bans；2026-12-08 使用者裁決）。
+# 本專案以 MIT 授權（repo 根 LICENSE）散布；下列白名單只收與 MIT 散布相容的授權（寬鬆授權＋檔案層級 copyleft 的 MPL-2.0）。
+# 2026-12-08 依 `cargo metadata` 盤點現有依賴授權後設定：除下列外沒有其他授權；GPL／AGPL／LGPL 只可能出現在 OR 選項
+#   （r-efi：MIT OR Apache-2.0 OR LGPL-2.1-or-later → 取 MIT），不列入白名單。
+# advisories 在 CI 不阻擋（continue-on-error，結果列在 job 摘要）；licenses、bans 阻擋。
+
+[graph]
+all-features = false
+
+[advisories]
+# 預設 db-path（$CARGO_HOME/advisory-dbs）；CI runner 為持久 HOME，資料庫會快取
+ignore = []
+
+[licenses]
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "ISC",
+  "Zlib",
+  "0BSD",
+  "BSL-1.0",
+  "CC0-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+  "CDLA-Permissive-2.0",   # webpki-roots（Mozilla 根憑證資料）
+  "MPL-2.0",               # option-ext（檔案層級 copyleft，不修改其原始碼即可隨 MIT 散布）
+]
+confidence-threshold = 0.8
+
+# 工作區自家 crate 沒有 license 欄位且未設 publish = false：以 clarify 標為 MIT（整個 repo 以 MIT 授權；不改 crates 的 Cargo.toml）
+[[licenses.clarify]]
+crate = "oh-my-moda-agent"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-cli"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-config"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-hooks"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-model"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-skills"
+expression = "MIT"
+license-files = []
+
+[[licenses.clarify]]
+crate = "oh-my-moda-ui"
+expression = "MIT"
+license-files = []
+
+[bans]
+multiple-versions = "warn"
+wildcards = "allow"
+deny = []

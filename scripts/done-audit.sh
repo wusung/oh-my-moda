@@ -4,7 +4,7 @@
 # 檢查：①main 有含 ID 的程式碼 commit（oh-my-moda/crates 或舊名 oh-my-moda/crates）②main 有 docs/test-reports/<ID>.md
 #       ③main 有 docs/qa/<ID>.md ④無殘留 worktree/分支 <ID>-* ⑤經整合：main 上 docs/integration/*.md 列有此 ID（2026-12-05 前的任務：release 交接單存在且 platform 已收到）
 #       ⑥~/.local/state/oh-my-moda/deployed.json 記錄的部署 hash 包含該 ID 最後的程式碼 commit
-#       ⑦驗收檔 docs/acceptance/<ID>.md 在 main 且 PM 判定 ACCEPTANCE PASS（qa 實測、PM 判定；AGENTS.md §4.2 C）
+#       ⑦驗收檔 docs/acceptance/<ID>.md 在 main 且 PM 判定 ACCEPTANCE PASS（qa 實測、PM 判定；skill reference/lifecycle.md 原 §4.2 C）
 # 另：每次隨機抽 1 個未抽過的 Done 任務記入 qa-sample.log，由推進器推 lead 做獨立 QA 抽審（§4.2 D）。
 # 產出 docs/coordination/done-audit.md；有不一致即通知 lead。用法：done-audit.sh [--no-notify]
 set -u

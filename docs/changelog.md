@@ -1,8 +1,44 @@
-## v0.1.4-rc.2（2026-12-07，BATCH-20261207-0540，部署 307bc6d）
-- SA-062: 新增 `/forward-subagent <agent_id> <message>` 指令
-- SA-011: 權限提示更易讀，新增 `--allowed-tools` 與 `--disallowed-tools` 旗標
+## v0.2.0-rc.1（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722）
+- SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
+- SA-016: 偵錯模式：透過 --debug 選項啟用詳細偵錯輸出，可過濾特定類別的偵錯訊息。
+- SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
+- SA-039: 前向子代理文字轉發：`--forward-subagent-text` 選項將子代理的 text/thinking 訊息轉為 assistant/user 訊息（僅在 --print 和 --output-format=stream-json 下生效）。
+- SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+- SA-062: ommd agents、ommd logs、ommd stop、ommd rm、ommd attach、ommd --resume 等子命令組，用於管理由 --background 啟動的背景會話：列出、連接、檢視輸出、停止、移除與重啟。背景會話會在終端之外持續執行，並可在之後重新接回。
+- SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
+- SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md（SA 2026-12-06）
+- SA-210: 互動版面配置對齊（interactive layout；REQ-207）：oh-my-moda 互動模式的終端機佈局與視覺呈現需與 Claude Code 對齊，包括啟動歡迎畫面、對話區／輸入區／底部列的版面分區、工作中進度指示、以及建議清單行為。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md（SA 2026-12-06）
+- SA-212: 遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06）
+
+## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- SA-011: Config layers
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
+- SA-053: 新增 `--teleport` 旗標
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- SA-153: 添加 permission gate 拒絕優先級檢查
+- SA-202: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統提示
+- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
+
+## v0.1.4-rc.3（2026-12-07，BATCH-20261207-2032，部署 4026124）
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- SA-053: 新增 `--teleport` 旗標
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
+- SA-011: Config layers
+- SA-153: 添加 permission gate 拒絕優先級檢查
+- SA-202: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統提示
+- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
 ## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0433，部署 db60b63）
-- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊除
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
 - SA-204: 內建工具預設停用，新增 --tools 旗標來控制工具載入
 - D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
 - SA-039: 修正 forward-subagent 以確實執行子代理並轉發輸出當指定時
@@ -11,12 +47,6 @@
 - D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
 - SA-016: 恢復合併時意外刪除的 551 行程式碼（工具呈現、權限通知等內容）
 
-## v0.1.4-rc.2（2026-12-07，BATCH-20261207-0540，部署 307bc6d）
-- SA-062: 新增 `/forward-subagent <agent_id> <message>` 指令
-- SA-011: 權限提示更易讀，新增 `--allowed-tools` 與 `--disallowed-tools` 旗標
-- SA-153: 添加 permission gate 拒絕優先級檢查
-- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統促pt listing
-- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
 ## v0.1.3（2026-12-07，coordinator 收斂，部署 6444bde，tag v0.1.3）
 - SA-013: 新增 `--allowed-tools`／`--disallowed-tools`，可指定允許或禁止的工具。
 - SA-018: 新增 `--verbose`，輸出較詳細的執行資訊。

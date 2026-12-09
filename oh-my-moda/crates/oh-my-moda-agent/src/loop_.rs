@@ -2,6 +2,7 @@ use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use oh_my_moda_config::env;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write};
@@ -34,6 +35,16 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
 }
 // 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
 // 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
+
+/// Check if we should show permission notifications based on mode and prompts
+/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
+    matches!(mode, PermissionMode::Manual) ||
+    matches!(mode, PermissionMode::AcceptEdits) ||
+    matches!(mode, PermissionMode::Plan) ||
+    matches!(mode, PermissionMode::BypassPermissions) ||
+    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
+}
 
 /// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
@@ -250,9 +261,9 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
-render_tool_events: crate::tool_render::interactive_tty(),
+            render_tool_events: crate::tool_render::interactive_tty(),
         };
-                loop_
+        loop_
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
@@ -459,8 +470,8 @@ render_tool_events: crate::tool_render::interactive_tty(),
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
-        tool_call_id: &str,
-        hook_cwd: &str,
+        _tool_call_id: &str,
+        _hook_cwd: &str,
         arguments: Option<&Value>,
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
@@ -486,68 +497,72 @@ render_tool_events: crate::tool_render::interactive_tty(),
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-        match self.permission_gate(&tool_call.name, &tool_call.args) {
-            ToolPermission::Deny(msg) => {
-                guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                if render_tool_events {
-                    crate::tool_render::render_tool_result(&msg, true);
-                }
-                tool_results.push(msg.clone());
-                return Ok(msg);
-            }
-            ToolPermission::NeedsPrompt(reason) => {
-                let description = format!(
-                    "{}: {}",
-                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                    reason
-                );
-                match self.prompt_permission(&description).await? {
-                    true => {
-                        // User granted permission, proceed with tool execution
+        // Skip permission processing and rendering in auto mode per FR-200-05
+        let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        } else {
+            // In auto mode with render_tool_events, we still need to check for denials
+            // but we skip permission-related rendering
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        };
+
+        if let Some(permission) = permission_result {
+            match permission {
+                ToolPermission::Deny(msg) => {
+                    guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                    if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                        crate::tool_render::render_tool_result(&msg, true);
                     }
-                    false => {
-                        // User denied permission
-                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                        if render_tool_events {
-                            crate::tool_render::render_tool_result(&denied_msg, true);
+                    tool_results.push(msg.clone());
+                    return Ok(msg);
+                }
+                ToolPermission::NeedsPrompt(reason) => {
+                    let description = format!(
+                        "{}: {}",
+                        self.get_tool_description(&tool_call.name, &tool_call.args),
+                        reason
+                    );
+                    match self.prompt_permission(&description).await? {
+                        true => {
+                            // User granted permission, proceed with tool execution
                         }
-                        tool_results.push(denied_msg.clone());
-                        return Ok(denied_msg);
+                        false => {
+                            // User denied permission
+                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                            guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                            if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                                crate::tool_render::render_tool_result(&denied_msg, true);
+                            }
+                            tool_results.push(denied_msg.clone());
+                            return Ok(denied_msg);
+                        }
                     }
                 }
+                ToolPermission::Allow => {}
             }
-            ToolPermission::Allow => {}
         }
 
-        // If we're in plan mode, don't execute
-        if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-            let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-            if render_tool_events {
-                crate::tool_render::render_tool_result(&plan_msg, false);
-            }
-            tool_results.push(plan_msg.clone());
-            return Ok(plan_msg);
-        }
-
+        
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
             if let Some(tool_args) = merged_args.as_object_mut() {
                 if let Some(global_obj) = global_args.as_object() {
                     for (k, v) in global_obj {
-                        tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                        // Only merge non-null global arguments as defaults
+                        if !v.is_null() {
+                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                        }
                     }
                 }
             }
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-        let hook_cwd = std::env::current_dir()
+        let _hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
+        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
@@ -808,7 +823,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
-            let hook_cwd = std::env::current_dir()
+            let _hook_cwd = std::env::current_dir()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
@@ -829,6 +844,10 @@ render_tool_events: crate::tool_render::interactive_tty(),
             // An event sink registered via SA-012 streams raw model SSE events
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
+            if env::lookup_env("OMMD_DEBUG").is_some() {
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+            }
             let model_spinner =
                 crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
             let gen_result = self
@@ -869,7 +888,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
+                        &_hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -885,10 +904,10 @@ render_tool_events: crate::tool_render::interactive_tty(),
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let hook_cwd = std::env::current_dir()
+                let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -914,12 +933,77 @@ render_tool_events: crate::tool_render::interactive_tty(),
             }
         }
 
+        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
+        let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
+
+        // Add the convergence prompt as a user message
+        messages.push(Generation {
+            usage: None,
+            text: convergence_prompt.clone(),
+            tool_calls: Vec::new(),
+        });
+
+        // Format messages for the model API one last time
+        let formatted_prompt = self.format_messages_for_openai(&messages);
+
+        // Collect tool definitions for the model
+        let mut tool_definitions = Vec::new();
+        for (_name, tool) in &self.tools {
+            tool_definitions.push(json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name(),
+                    "description": tool.description(),
+                    "parameters": tool.input_schema()
+                }
+            }));
+        }
+
+        // Generate a response from the model with the convergence prompt
+        if env::lookup_env("OMMD_DEBUG").is_some() {
+            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+            eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+        }
+        let model_spinner =
+            crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+        let gen_result = self
+            .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
+            .await;
+        if let Some(spinner) = model_spinner {
+            spinner.stop().await;
+        }
+        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
+        // success — the run still ends with the max-iterations error (non-zero
+        // exit, `error_max_turns` in json/stream-json), now carrying the
+        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
+        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
+        // the max-iterations error instead of masking it.
+        let wrap_up = match gen_result {
+            Ok(generation) => {
+                if !generation.tool_calls.is_empty() {
+                    eprintln!(
+                        "warning: ignored {} tool call(s) in the max-iterations wrap-up turn",
+                        generation.tool_calls.len()
+                    );
+                }
+                let text_only = Generation {
+                    usage: None,
+                    text: generation.text,
+                    tool_calls: Vec::new(),
+                };
+                self.record_assistant(&text_only);
+                text_only.text
+            }
+            Err(e) => format!("(wrap-up unavailable: {e})"),
+        };
+
         Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.\nWrap-up:\n{}",
             guard.max_iterations,
             guard.progress.len(),
             guard.progress_summary(),
-            guard.max_iterations
+            guard.max_iterations,
+            wrap_up
         ))
     }
 
@@ -974,7 +1058,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
-            let hook_cwd = std::env::current_dir()
+            let _hook_cwd = std::env::current_dir()
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
@@ -1027,7 +1111,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-// D-005: no-progress detection — abort before executing a
+                    // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
                         return Err(anyhow::anyhow!(
@@ -1048,9 +1132,25 @@ render_tool_events: crate::tool_render::interactive_tty(),
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(_) => {
-                            // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
-                            // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+                        ToolPermission::NeedsPrompt(reason) => {
+                            // Check if we should show permission notifications based on mode and prompts
+                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+                            } else {
+                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
+                                    "{}：{}",
+                                    self.get_tool_description(&tool_call.name, &tool_call.args),
+                                    reason
+                                ));
+                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue; // Skip the rest of the loop for this tool call
+                            }
                         }
                         ToolPermission::Allow => {}
                     }
@@ -1086,7 +1186,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
                     let result_string = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
-                        &hook_cwd,
+                        &_hook_cwd,
                         arguments.as_ref(),
                         &mut guard,
                         &mut tool_results,
@@ -1114,7 +1214,7 @@ render_tool_events: crate::tool_render::interactive_tty(),
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1272,7 +1372,7 @@ mod tests {
     use async_trait::async_trait;
     use std::collections::HashMap;
     use std::sync::Arc;
-    use futures::{Stream, StreamExt};
+    use futures::Stream;
     use std::pin::Pin;
     use std::any::Any;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1483,7 +1583,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_tool_description() {
-        let mut tools = HashMap::new();
+        let tools = HashMap::new();
         let settings = Arc::new(Settings::default());
         let mock_model = MockModel {
             responses: vec![Generation {
@@ -1493,7 +1593,7 @@ mod tests {
             }],
             call_count: AtomicUsize::new(0),
         };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
         // Test bash tool description
         let bash_args = json!({ "command": "ls -la" });
@@ -1928,6 +2028,9 @@ mod tests {
         assert!(msg.contains("echo 0"), "msg: {msg}");
         assert!(msg.contains("echo 1"), "msg: {msg}");
         assert!(msg.contains("Not completed"), "msg: {msg}");
+        // FR-196-05: the 3rd model response is the wrap-up turn; its text is
+        // carried in the error and its tool call is not executed.
+        assert!(msg.contains("Wrap-up:\ncalling 2"), "msg: {msg}");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 

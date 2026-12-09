@@ -1,5 +1,5 @@
 **Task ID:** 由推進器 prompt 指定（「請執行 本檔，Task ID: <ID>」）
-**From:** coordinator（流程，依 AGENTS.md §4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
+**From:** coordinator（流程，依 skill reference/lifecycle.md 原 §4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
 **To:** pm
 **Assignee:** pm（wD:pW）
 **Background:** qa 已在沙盒用已部署的 ommd 逐條實測並 commit 驗收檔。PM 是需求擁有者，**不重測**，只核對 qa 的證據是否足以支持結論，並判定 PASS／FAIL；FAIL 時再判斷退回原因是「實作缺陷」還是「需求待釐清」（使用者 2026-12-06：「把問題由 sa/pm 釐清楚，重派 dev-N，或是很單純也可以直接重派 dev-N 處理」）。
@@ -21,6 +21,6 @@
    ACCEPTANCE PASS|FAIL
    ```
 5. Read backlog 該列 → Edit 狀態欄（old_string 從 Read 輸出逐字複製）：PASS 改 `Done`；FAIL 改 `Redo` 並在 Notes 加「驗收 FAIL：條件 #n（<分類>），見 docs/acceptance/<ID>.md」。
-6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "Accept <ID>: PASS|FAIL（PM 判定）" -- oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/docs/requirements/backlog.md`，貼 `git log -1 --stat` 真實輸出（AGENTS.md §4.1 B.7）。
+6. Bash：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "Accept <ID>: PASS|FAIL（PM 判定）" -- oh-my-moda/docs/acceptance/<ID>.md oh-my-moda/docs/requirements/backlog.md`，貼 `git log -1 --stat` 真實輸出（skill reference/handoff.md §4.1 B.7）。
 7. 不必通知 lead：Redo 由推進器自動處理（實作缺陷 → 開 dev-N；需求待釐清 → 推你釐清）。
 **Notes:** 不要載入任何 skill；不 prompt 自己；不送 coordinator；所有指令用 Bash tool 實際執行。本檔是常設程序，不需回覆 Received；每次只處理 prompt 指定的 Task ID。

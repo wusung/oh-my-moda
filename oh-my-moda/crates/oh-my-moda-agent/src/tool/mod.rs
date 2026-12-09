@@ -11,6 +11,8 @@ pub mod sendmessage;
 pub mod subagent;
 pub mod memory;
 pub mod agent;
+pub mod enter_plan_mode;
+pub mod exit_plan_mode;
 
 pub use fs::FsTool;
 pub use memory::MemoryTool;
@@ -25,6 +27,8 @@ pub use mcp::McpTool;
 pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use agent::AgentTool;
+pub use enter_plan_mode::EnterPlanMode;
+pub use exit_plan_mode::ExitPlanMode;
 
 use async_trait::async_trait;
 use serde_json::{json, Value};

@@ -5,8 +5,11 @@
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
-#   1 出版   ：main 的程式碼與最新 v* tag 不同（有未出版的任務），且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
-#              → 背景執行 release.sh（定版號→切 release 分支→build＋test→部署候選版 vX.Y.Z-rc.N；2026-12-07 起取代 integrate.sh，develop 退役）
+#  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
+#  10c review：判定成立或批次結束 → 關 review tab（以開工紀錄的 pane 辨識）
+#   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
+#              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
+#              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
@@ -63,7 +66,7 @@ while IFS=$'\t' read -r tab label; do
     unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到交出合併單（不跑 cargo test、不合併）。$NS" ;;
   esac
-done < <(jq -r '.result.tabs[]|select(.label|test("^swe-([0-9]+|ommd)$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
+done < <(jq -r '.result.tabs[]|select(.label|test("^swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
 
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
@@ -94,26 +97,75 @@ for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
 bf=$(batch_open)
 if [ -n "$bf" ]; then
   FINISHING+="$(basename "$bf" .md) "
-  # 10b 批次 PR 的 review 狀態。GitHub review 沒有本機事件來源（webhook 需對外端點），以推進器輪詢、每 PR_POLL 秒（預設 180）最多查一次
+  # 10b 批次 PR 的 review 狀態（pr-merge.sh --check）與 review agent（review tab）
+  #   觸發事件：批次分支 ref 變動、handoff/ 寫入由 event-watch 叫醒推進器；review 單比快取新且 Reply 區已有「**Review：**」行 → 立即重查。
+  #   備援間隔：GitHub 端（使用者按 Merge／Close／label）沒有本機事件來源（webhook 需對外端點），每 PR_POLL 秒（預設 180）最多查一次。
+  #   查詢結果（含 PR FAIL）一律走同一快取；狀態改變才寫 log。
+  #   WAIT 且目前 PR head 沒有成立的判定、review tab 沒在跑 → 背景 review-start.sh（同一 head 每 600 秒最多試一次）
+  #   MERGED／APPROVED → 推進器在背景執行 batch-done.sh 合入（同一批次每 600 秒最多啟動一次、batch-done.sh 自帶 flock），並通知 platform 等結果做清理與步驟 8～10
+  #   REJECTED：review agent 逐任務退回（PR-<n>-review.md；verify-fail 已由 pr-merge.sh 寫好）→ 直接 batch-abandon.sh；
+  #             交 PM（PR-<n>-review-fail-pm.md）→ 推 PM 逐任務裁決，Reply 區出現「**裁決完成：**」後 batch-abandon.sh
+  #   PR FAIL → 推 triage（同一原因 1 小時一次），不催 platform 重跑
   bid=$(basename "$bf" -platform.md); bid=${bid#BATCH-}; prf=$CD/prstate-$bid; prs=""
   if git -C $ROOT rev-parse -q --verify "refs/heads/batch-$bid" >/dev/null; then
-    if [ $(( $(date +%s) - $(stat -c %Y "$prf" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ]; then
+    old=$(cat "$prf" 2>/dev/null); pn=$(grep -oP '^PR \S+ #\K[0-9]+' <<<"$old")
+    if [ $(( $(date +%s) - $(stat -c %Y "$prf" 2>/dev/null || echo 0) )) -ge "${PR_POLL:-180}" ] \
+       || { [ -n "$pn" ] && [ "$HANDOFF_DIR/PR-$pn-review.md" -nt "$prf" ] && pr_review_lines "$pn" | grep -qP '^\s*\*\*Review:\*\*'; }; then
       prs=$(bash "$(dirname "$0")/pr-merge.sh" --check "batch-$bid" 2>&1 | tail -1); echo "$prs" > "$prf"
-    else prs=$(cat "$prf" 2>/dev/null); fi
+      [ "$prs" = "$old" ] || log pump "批次 $bid PR 狀態：${prs:0:300}"
+    else prs=$old; fi
   fi
   case "$prs" in
-    "PR WAIT"*) ;;   # 等 review：不催 platform
-    "PR MERGED"*|"PR APPROVED"*)
-      push "platform-pr-$bid" 900 "$PLAT" "推進器（事實核對）：批次 $bid 的 PR 已通過 review（${prs%% http*}）。請重跑 \`bash $ROOT/scripts/batch-done.sh $bid 2>&1 | tail -15\`，PASS 後完成 $bf 步驟 7 的清理與步驟 8～10，每步貼真實輸出。$NS" ;;
-    "PR REJECTED"*)
-      rf=$(grep -oP '\S+-review-fail-lead-pm\.md$' <<<"$prs")
-      if [ -f "$rf" ] && grep -qP '^\*\*裁決完成[：:]\*\*' "$rf"; then
-        r=$(bash "$(dirname "$0")/batch-abandon.sh" "$bid" 2>&1 | tail -1); log pump "批次 $bid review 不通過已裁決 → $r"; rm -f "$prf"
-      elif [ -f "$rf" ]; then
-        push "lead-prfail-$bid" 3600 "$LEAD" "請執行 $rf（批次 $bid 的 PR review 不通過，逐任務裁決：修正寫 verify-fail 交 swe-N、放行、或撤下；完成後寫「**裁決完成：**」行）。$NS"
-        push "pm-prfail-$bid" 3600 "$PM" "請看 $rf（批次 $bid 的 PR review 不通過）：需求面的任務請在 ## Reply 寫裁決（需求待釐清的走 CLARIFY-procedure-pm.md）；最後的「**裁決完成：**」由 lead 寫。$NS"
+    "PR WAIT"*)   # 等 review：不催 platform；目前 head 沒有判定 → 開 review tab
+      read -r _ _ pn _ ph <<<"$prs"; pn=${pn#\#}; rtry=$CD/review-try-$pn-${ph:0:12}
+      if [[ $pn =~ ^[0-9]+$ && $ph =~ ^[0-9a-f]{40}$ ]] && [ -z "$(pr_review_verdict "$pn" "$ph")" ] && ! review_running \
+         && [ $(( $(date +%s) - $(stat -c %Y "$rtry" 2>/dev/null || echo 0) )) -ge 600 ]; then
+        touch "$rtry"; setsid bash "$(dirname "$0")/review-start.sh" "$bid" "$pn" "$ph" >> "$COORD/review-start.log" 2>&1 < /dev/null &
+        log pump "批次 $bid PR #$pn 等 review → review-start.sh（背景）"
       fi ;;
-    *) push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS" ;;
+    "PR MERGED"*|"PR APPROVED"*)   # review 通過：推進器自己合入，不靠 platform
+      btry=$CD/batchdone-try-$bid; bdl=$COORD/.batch-done-$bid.log
+      if ! git -C $ROOT merge-base --is-ancestor "batch-$bid" main 2>/dev/null \
+         && [ $(( $(date +%s) - $(stat -c %Y "$btry" 2>/dev/null || echo 0) )) -ge 600 ]; then
+        touch "$btry"; setsid bash "$(dirname "$0")/batch-done.sh" "$bid" >> "$bdl" 2>&1 < /dev/null &
+        log pump "批次 $bid PR 已通過 review（${prs%% http*}）→ batch-done.sh（背景，輸出 $bdl）"
+      fi
+      push "platform-pr-$bid" 900 "$PLAT" "推進器（事實核對）：批次 $bid 的 PR 已通過 review（${prs%% http*}），推進器已在背景執行 batch-done.sh 合入 main（輸出 $bdl，最後一行 BATCH-DONE PASS／FAIL／WAIT）。請 Bash \`tail -3 $bdl\` 貼真實輸出：PASS → 完成 $bf 步驟 7 的清理與步驟 8～10；FAIL 標示暫時性 → 可重跑 \`bash $ROOT/scripts/batch-done.sh $bid 2>&1 | tail -15\`；標示持續性 → 不要重跑（推進器已交 triage）。不要自行 gh pr merge。$NS" ;;
+    "PR REJECTED"*)
+      rf=$(grep -oP '\S+\.md$' <<<"$prs")
+      case "$rf" in
+        */PR-*-review.md)   # review agent 逐任務退回：verify-fail 已寫好（推進器規則 10 依分類開 swe-N 或推 PM 釐清），直接撤下批次
+          r=$(bash "$(dirname "$0")/batch-abandon.sh" "$bid" 2>&1 | tail -1); log pump "批次 $bid review agent FAIL → $r"; rm -f "$prf" ;;
+        *) if [ -f "$rf" ] && reply_section "$rf" | grep -qP '^\*\*裁決完成(：|:)\*\*'; then
+             r=$(bash "$(dirname "$0")/batch-abandon.sh" "$bid" 2>&1 | tail -1); log pump "批次 $bid review 不通過已裁決 → $r"; rm -f "$prf"
+           elif [ -f "$rf" ]; then
+             push "pm-prfail-$bid" 3600 "$PM" "請執行 $rf（批次 $bid 的 PR review 不通過：逐任務裁決修正（寫 verify-fail＋分類）／放行／撤下；需求面問題協同 SA；完成後在 Reply 區最後寫「**裁決完成：**」行，推進器隨即撤下批次）。$NS"
+           fi ;;
+      esac ;;
+    "PR FAIL"*)
+      push "triage-prfail-$bid-$(cksum <<<"${prs%%（*}" | cut -d' ' -f1)" 3600 "$TRIAGE" "推進器（事實核對）：批次 $bid 的 PR 狀態檢查失敗：${prs#PR FAIL }。請查明處理；GitHub 上已合併過期內容或需改寫歷史屬使用者決策，以【上報使用者】送 coordinator。不要自行 gh pr merge／close。$NS" ;;
+    *) # 批次逾時（使用者 2026-12-08：批次 1854 platform 違規操作 14 小時無人察覺）：批次分支存在且尚未開 PR（PR NONE）的 platform 階段，
+       #   自批次 id 的時間起算超過 BATCH_MAX（預設 3 小時）→ 中斷 platform、寫 BATCH-<id>-timeout-triage.md 交 triage（triage 續做或撤下）。
+       #   批次 worktree 內有 cargo／rustc 在跑、或 platform 正在等 CI（ci-result.sh --sha batch-<id>）時先不中斷，但超過 BATCH_MAX＋1 小時就不再等。等 review、PR 合併後的收尾不算逾時。
+       #   純時間型規則：由推進器 600 秒定時備援觸發（另隨批次分支 refs、handoff、agent 狀態事件順帶檢查）。
+       bts=$(date -d "${bid:0:8} ${bid:9:2}:${bid:11:2}" +%s 2>/dev/null || echo 0); bage=$(( $(date +%s) - bts )); bmax=${BATCH_MAX:-10800}
+       if [ "$prs" = "PR NONE" ] && [ "$bts" -gt 0 ] && [ "$bage" -ge "$bmax" ]; then
+         tf=$HANDOFF_DIR/BATCH-$bid-timeout-triage.md
+         busy=$(for p in $(pgrep -x 'cargo|rustc'); do [[ "$(readlink /proc/$p/cwd 2>/dev/null)" == "$ROOT-wt/batch-$bid"* ]] && echo "$p"; done | head -1)
+         # 2026-12-08：platform 正在等 GitHub CI（ci-result.sh --sha batch-<id> 執行中）也算忙碌，同樣最多再等 1 小時
+         [ -n "$busy" ] || busy=$(pgrep -f -- "ci-result\.sh --sha batch-$bid( |$)" | head -1)
+         if [ -n "$busy" ] && [ "$bage" -lt $(( bmax + 3600 )) ]; then log pump "批次 $bid 已 $((bage/60)) 分鐘，批次 worktree 有 cargo 在跑或正在等 CI（pid $busy），本輪不中斷"
+         else
+           if [ ! -f "$tf" ]; then
+             herdr agent send-keys "$PLAT" esc >/dev/null 2>&1
+             batch_timeout_write "$bid" "$bage" "$bmax" "$tf"
+             log pump "批次 $bid 逾時（$((bage/60)) 分鐘）→ esc platform、$(basename "$tf") 交 triage"
+           fi
+           push "triage-batch-timeout-$bid" 1800 "$TRIAGE" "請執行 $tf（批次 $bid 逾時 $((bage/60)) 分鐘，出版阻斷優先）。$NS"
+         fi
+       else
+         push "platform-$(basename "$bf" .md)" 900 "$PLAT" "推進器（事實核對）：批次 $bf 尚未完成（main 上還沒有對應的 docs/batches 報告）。請執行 $bf，從尚未完成的步驟繼續，每步貼真實輸出。$NS"
+       fi ;;
   esac
 elif [ ${#pend[@]} -gt 0 ]; then
   devs=$WORKING   # 規則 2 算出的 dev/handoff/fix/start 階段 dev-N
@@ -121,7 +173,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
   if [ "$age" -ge "${BATCH_WAIT:-600}" ] || [ -z "${devs// }" ]; then
     if is_idle "$PLAT"; then
       bf=$(batch_write "${pend[@]}")
-      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；AGENTS.md Git Worktree §4）。$NS"
+      push "platform-$(basename "$bf" .md)" 900 "$PLAT" "請執行 $bf（本輪批次 ${#pend[@]} 張合併單：合併→一次 build/test→逐項驗收→PASS 的經 batch-done.sh 合入 main 並出版、FAIL 寫 verify-fail；skill reference/lifecycle.md 原 Git Worktree §4）。$NS"
       FINISHING+="$(basename "$bf" .md) "
     fi
   else
@@ -132,24 +184,48 @@ fi
 # 1 出版（放在 swe、platform 之後：要知道是否有合併單正在驗證）。正常由 batch-done.sh 觸發，這裡補漏（例：手動合入、出版失敗後修正）
 if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.sh 持有同一把鎖）
   lt=$(git -C $ROOT for-each-ref --sort=-taggerdate --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*')
-  # 多版號線（2026-12-07）：計畫檔有 Hotfix 行、正式版後要 rebase、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷
-  if ! git -C $ROOT diff --quiet "${lt:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
-     || plan_all Hotfix | grep -q . || [ -f "$RFLAGS/rebase" ] \
+  # tag 打在 release 分支上（不在 main），比較基準改用 main 上最新的切點：rc tag 與 main 的 merge-base 中最新者
+  lcut=$(release_cut); lcut=${lcut:-$(git -C $ROOT rev-list --max-parents=0 main | tail -1)}
+  # 計畫檔有 Hotfix 行、或計畫檔比最新 tag 新時，main 程式碼沒變也要讓 release.sh 判斷（新的 rc 可能來自 cherry-pick 修正、排除或略過的變更）
+  if ! git -C $ROOT diff --quiet "$lcut" main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" \
+     || plan_all Hotfix | grep -q . \
      || { [ -n "$lt" ] && [ "$(git -C $ROOT log -1 --format=%ct main -- docs/releases/next.md 2>/dev/null || echo 0)" -gt "$(git -C $ROOT for-each-ref --format='%(creatordate:unix)' "refs/tags/$lt")" ]; }; then
-    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "${lt:+$lt..}main" -- "$RS/crates" | head -1)
+    oldest=$(git -C $ROOT log --no-merges --reverse --format=%ct "$lcut..main" -- "$RS/crates" | head -1)
     age=$(( $(date +%s) - ${oldest:-$(date +%s)} ))
     # 批次進行中一律不啟動：批次通過後由 batch-done.sh 觸發。間隔、指紋、版號檢查都由 release.sh --dry-check 判斷（頻率由 lead／PM 在 docs/releases/cadence.md 決定）
     if [ -z "$(batch_open)" ] && { [ -z "$FINISHING" ] || [ "$age" -gt "${RELEASE_MAX_WAIT:-3600}" ]; }; then
       r=$(bash "$ROOT/scripts/release.sh" --dry-check 2>/dev/null | tail -1)
       case "$r" in "RELEASE WOULD-RUN"*)
         setsid nohup bash "$ROOT/scripts/release.sh" >>"$COORD/release.log" 2>&1 </dev/null &
-        log pump "release 啟動：${r#RELEASE WOULD-RUN }（$lt 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
+        log pump "release 啟動：${r#RELEASE WOULD-RUN }（切點 ${lcut:0:7} 之後最舊 ${age}s；收尾中：${FINISHING:-無}）" ;;
       esac
     fi
   fi
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
   r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
+  # 最舊的待正式線已凍結但 rc.1 尚未成功 → 正式版依序停擺；狀態改變才記 log（不另推 triage：已有 RELEASE-fail 單）（審查 M2）
+  pf=$COORD/.pump/promote-frozen; mkdir -p "$COORD/.pump"
+  if [[ $r == "PROMOTE SKIP"*已凍結* ]]; then [ "$(cat "$pf" 2>/dev/null)" = "$r" ] || { log pump "正式版停擺：${r#PROMOTE SKIP }（較新的線要等它 rc.1 成功或 PM --abandon）"; printf '%s\n' "$r" > "$pf"; }
+  else rm -f "$pf"; fi
+fi
+
+# 1e 下一版規劃（使用者 2026-12-08：「版本有 rc 的時候，就可以規劃新版本了」）：開放線 vX.Y.Z（尚未切 release 分支）出現 → 建規劃單推 PM；
+#    上一版第一次切 rc（寫切點紀錄）就凍結，--lines 的 open= 隨即改為下一個 MINOR（不必等 rc.1 成功）；
+#    PM 在 Reply 寫 **規劃完成：** 前 release.sh 不為它切 rc.1。觸發事件：release／任務分支 refs、handoff 寫入（event-watch files）；備援：推進器 600 秒定時，推 PM 冷卻 1800 秒
+rl=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
+ov=$(grep -oP '^LINES .*\bopen=v\K[0-9]+\.[0-9]+\.[0-9]+' <<<"$rl")
+if [ -n "$ov" ] && ! plan_review_done "$ov"; then
+  pf=$(plan_review_file "$ov")
+  if [ ! -f "$pf" ]; then
+    lf=$(git -C $ROOT for-each-ref --sort=-creatordate --count=1 --format='%(refname:short)' 'refs/tags/v*-rc.*')
+    # 有凍結但 rc.1 尚未成功的線時，範本的 {{LASTRC}} 改填它（審查 L4）
+    fz=$(grep -oP '^LINE \K\S+(?= mainline .*\brc1=pending\b)' <<<"$rl" | tail -1)
+    [ -n "$fz" ] && lf="凍結線 v$fz（切點 $(grep -oP "^LINE ${fz//./\\.} mainline .*\bcut=\K[0-9a-f]+" <<<"$rl")，rc.1 尚未成功；最新 rc tag ${lf:-無}）"
+    sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
+      && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
+  fi
+  push "pm-plan-v$ov" 1800 "$PM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
 fi
 
 # 1d backlog 完整性（2026-12-07：PM 以 sed 改壞 working copy 的 backlog，推進器與 promote 讀不到任務狀態）：壞了立刻推 PM 還原（30 分鐘一次）
@@ -202,7 +278,7 @@ done
 # 4 pm：REQ 檔中尚未出現在 backlog 的
 miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u); do
          rg -q "(REQ|SA)-$r\b" "$BACKLOG" || echo "REQ-$r"; done | tr '\n' ' ')
-[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（AGENTS.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
+[ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（skill reference/handoff.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
 
 # 5 sa
 push "sa-continue" 900 "$SA" "$(msg_for sa)"
@@ -261,12 +337,28 @@ dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main 
      | awk -F'|' -v c="$(date -d '2026-12-07 06:50' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，AGENTS.md Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
+  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，skill reference/lifecycle.md 原 Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
 # 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
-[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（AGENTS.md Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+
+# 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
+#   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。
+#   該 PR head 的判定已成立 → 閒置時關 tab；批次已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
+#   還沒判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。紀錄的 pane 為 -（建立中）或已不存在 → 不動作。
+if read -r rvn rvh rvp rvt rvb 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
+  rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
+  if [ -n "$rvtab" ]; then
+    rvage=$(( $(date +%s) - ${rvt:-0} ))
+    if [ -n "$(pr_review_verdict "$rvn" "$rvh")" ] || { [ "${bf:-}" != "$HANDOFF_DIR/BATCH-$rvb-platform.md" ] && [ "$rvage" -ge 120 ]; }; then
+      is_idle "$rvp" && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或批次已結束 → tab close"
+    elif [ "$rvage" -ge 120 ] && is_idle "$rvp"; then
+      push "review-left-$rvn-${rvh:0:12}" 900 "$rvp" "推進器（事實核對）：$HANDOFF_DIR/PR-$rvn-review.md 的 Reply 區還沒有 PR head $rvh 成立的判定。格式：$REVIEW_FMT。請繼續執行該單步驟 3～6；只讀，不改其他檔案。"
+    fi
+  fi
+fi
 
 # 9 qa（原 boot-test）（2026-12-05 使用者：測完關 tab，lead 通知 release 後才以 scripts/qa-start.sh 重開）
 #   開 tab（.qa-started）之後 main 有新的 docs/bootstrap/ 報告 commit（probe／usage／accept／tools-parity…，不含 ommd-watch.md），且 qa 閒置 → 關 tab
