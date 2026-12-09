@@ -1,14 +1,18 @@
-## v0.2.0-rc.1（2026-12-09，BATCH-20261209-1005，部署 63125722）
-- SA-001: Builtin tools
-- SA-016: Debug
-- SA-018: Verbose
-- SA-039: Forward subagent text
+## v0.2.0-rc.1（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722）
+- SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
+- SA-016: 偵錯模式：透過 --debug 選項啟用詳細偵錯輸出，可過濾特定類別的偵錯訊息。
+- SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
+- SA-039: 前向子代理文字轉發：`--forward-subagent-text` 選項將子代理的 text/thinking 訊息轉為 assistant/user 訊息（僅在 --print 和 --output-format=stream-json 下生效）。
 - SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
-- SA-062: `claude agents`、`attach`、`logs`、`stop`、`rm`、`respawn` 子命令組，用於管理由 `--background` 啟動的背景會話（background sessions）：列出、連接、檢視輸出、停止、移除與重啟。背景會話會在終端之外持續執行，並可在之後重新接回。
-- SA-205: Device code flow authentication (Device Code Flow；REQ-101)：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。\nREQ：docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
-- SA-207: Cloud 功能（Cloud；REQ-205\)\\nREQ：docs/requirements/sa/REQ-205-cloud.md（SA 2026-12-06）
-- SA-210: Interactive layout alignment (interactive layout；REQ-207)：oh-my-moda 互動模式的終端機佈局與視覺呈現需與 Claude Code 對齊，包括啟動歡迎畫面、對話區／輸入區／底部列的版面分區、工作中進度指示、以及建議清單行為。\nREQ：docs/requirements/sa/REQ-207-interactive-layout.md（SA 2026-12-06）
-- SA-212: Remote control client (remote control；REQ-208)：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
+- SA-062: ommd agents、ommd logs、ommd stop、ommd rm、ommd attach、ommd --resume 等子命令組，用於管理由 --background 啟動的背景會話：列出、連接、檢視輸出、停止、移除與重啟。背景會話會在終端之外持續執行，並可在之後重新接回。
+- SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
+- SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md（SA 2026-12-06）
+- SA-210: 互動版面配置對齊（interactive layout；REQ-207）：oh-my-moda 互動模式的終端機佈局與視覺呈現需與 Claude Code 對齊，包括啟動歡迎畫面、對話區／輸入區／底部列的版面分區、工作中進度指示、以及建議清單行為。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md（SA 2026-12-06）
+- SA-212: 遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06）
 
 ## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
 - D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
