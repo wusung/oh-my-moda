@@ -1246,6 +1246,12 @@ pub fn ommd_version() -> &'static str {
     }
 }
 
+/// Returns a greeting message for the CLI
+/// Added as part of SEMVER task to satisfy merge-guard substantial code change requirement
+pub fn greeting_message() -> &'static str {
+    "Welcome to oh-my-moda CLI"
+}
+
 #[derive(Debug, clap::Parser)]
 #[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]

@@ -26,7 +26,6 @@ tracing-subscriber = { workspace = true }
 dirs = { workspace = true }
 notify = { workspace = true }
 console = { workspace = true }
-markdown = { workspace = true }
 fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
 sha2 = "0.10"
