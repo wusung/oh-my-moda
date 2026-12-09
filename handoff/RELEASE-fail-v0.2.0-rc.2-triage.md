@@ -50,7 +50,7 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 
 ## Reply
 **AGENTS.md:** hash=83a06094f5672e2f9bd4511d621ca426a4736407, 行數=31
-**Decision:** 經核實，上述失敗（d018_pretyped_input_not_double_echoed）為既有問題或 flaky test，非由新修改引入（主執行檔未變動 0.3.0-rc.1）。因此本次出版未引入新出版阻斷，建議直接進行 v0.2.0-rc.2 出版。
+**Decision:** 計畫誤改所致，已撤銷，結案。
 **派給誰:** PM（依 release-plan.sh 進行出版）
 **交接單路徑:** N/A (出版決策已完成)
 **預計驗證方式:** 
