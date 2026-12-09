@@ -416,7 +416,7 @@ apply_items() {
 # 不可信的工具輸出放進交接單：每行加「> 」，去掉反引號與控制字元
 quote_out() { tail -"${2:-40}" "$1" | tr -d '`\000-\010\013-\037\177' | sed 's/^/> /'; }
 
-# ── build／test：GitHub Actions self-hosted runner 為主、本機 cargo 為最終判定與退路 ──────────────
+# ── build／test：GitHub Actions（代管 runner）為主、本機 cargo 為最終判定與退路 ──────────────
 #   只在 release_line 內呼叫：讀它的 B WT SHA R OUT kind ver rc BASE、呼叫它的 fail()；
 #   設它的 local：BT（報告行）、CINOTE（triage／報告的 CI 說明）、CIWHY（本機退路原因）、CIQUOTE（推送輸出，不可信，已清理）、
 #   CIFAIL（CI FAIL 的失敗說明：交本機複核）、CIRUN／CIURL、CIREPO、CIT0、CIRC／CILAST（最近一次 ci-result 的 exit code 與最後一行）

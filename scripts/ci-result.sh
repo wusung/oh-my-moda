@@ -15,19 +15,26 @@
 # 判定：
 #   - 同一 commit 有多個 run：任一 run 的 build-test（與 --require 的 job）已有結果就判定（依上面的優先序、新到舊）；
 #     queued 超過 CI_STALE（預設 1800）秒的 run 標 STALE 略過。gh 查詢連續失敗 3 次才 CI ERROR。
-#   - build-test job 的步驟名固定為「cargo build」「cargo test」（不可覆寫；改 ci.yml 時一起改本腳本）。
-#   - 失敗測試鍵＝<測試執行檔名>::<測試名>（執行檔名取自 cargo 的「Running … (…/<bin>-<hash>)」，去 hash；doctest 為 <crate>-doc::<名稱>，去「(line N)」）。
-#     名稱不符白名單 → 計為 <invalid>。
-#   - 執行檔被訊號／exit 中止（區塊沒有「test result:」就出現「error: test failed, to rerun pass …」，或「N targets failed」多於可歸因的目標）
+#   - build-test job 的步驟名固定為「cargo build」「cargo test」「略過：只改文件」（不可覆寫；改 ci.yml 時一起改本腳本）。
+#   - 只改文件（ci.yml changes job，2026-12-09）：build-test job success、「cargo build」「cargo test」都 skipped、「略過：只改文件」步驟 success
+#     → 視為 PASS（印 SKIPPED 行；加 --baseline 時為 CI NOREGRESS run=<run> base=- known=0；--download-bin 印 BIN FAIL）。
+#     少了「略過」步驟的 skipped（例：前一步失敗、job 被取消）不算，照舊是沒有結果。
+#   - 「cargo test」步驟＝cargo nextest run＋cargo test --doc（2026-12-09）：log 有「ommd-ci: nextest」標記行之後到「ommd-ci: doctest」之前
+#     以 nextest 格式解析（狀態行 FAIL／FAIL + LEAK／LEAK-FAIL／SIG*／ABORT／TIMEOUT `[時間] [重試] (計數) <binary-id> <測試名>`；
+#     每個測試獨立行程，訊號中止也歸到該測試），其餘（doctest 段、沒有標記的舊 log）以 cargo test（libtest）格式解析。
+#   - 失敗測試鍵＝<測試執行檔名>::<測試名>（libtest：執行檔名取自 cargo 的「Running … (…/<bin>-<hash>)」，去 hash；
+#     nextest：binary-id <crate> → crate 名（- 換 _）、<crate>::bin/<名> → <名>、<crate>::<整合測試> → <整合測試>（- 換 _），與 libtest 的鍵相同；
+#     doctest 為 <crate>-doc::<名稱>，去「(line N)」）。名稱不符白名單 → 計為 <invalid>。
+#   - 執行檔被訊號／exit 中止（libtest：區塊沒有「test result:」就出現「error: test failed, to rerun pass …」，或「N targets failed」多於可歸因的目標）
 #     → CI FAIL <run> abort=<目標>，不比對基準（失敗會被遮蔽）。
-# 輸出：資訊行 RUN／SKIPRUN／JOB／FAILED／ABORT／BASE／BASEFAIL／FIXED／BIN；最後一行：
+# 輸出：資訊行 RUN／SKIPRUN／JOB／SKIPPED／FAILED／ABORT／BASE／BASEFAIL／FIXED／BIN；最後一行：
 #   CI PASS <run> | CI FAIL <run> build <說明> | CI FAIL <run> abort=<目標,…> | CI FAIL <run> job=<job,…>
 #   | CI FAIL <run> tests=<n> <鍵,…> | CI PENDING <原因> | CI ERROR <原因>
 #   加 --baseline（build／abort／job 失敗與 PENDING／ERROR 同上）：CI NOREGRESS run=<run> base=<run> known=<n> | CI NEWFAIL <n> <鍵,…> run=<run> base=<run>
 # exit：PASS／NOREGRESS 0；FAIL／NEWFAIL 1；PENDING 2；ERROR 3
 set -uo pipefail
 WF=${CI_WORKFLOW:-ci.yml}; JOB=${CI_JOB:-build-test}; POLL=${CI_POLL:-60}; TIMEOUT=${CI_TIMEOUT:-5400}; STALE=${CI_STALE:-1800}
-ART=${CI_BIN_ARTIFACT:-ommd-bin}; SB="cargo build"; ST="cargo test"
+ART=${CI_BIN_ARTIFACT:-ommd-bin}; SB="cargo build"; ST="cargo test"; SK="略過：只改文件"
 PR=""; SHA=""; BASE=""; REQ="scripts-e2e,lint"; BIN=""; STRICT=""
 clean() { tr -d '`\000-\010\013-\037\177' | cut -c1-300; }   # GitHub 來的自由文字：去反引號與控制字元
 usage() { echo "CI ERROR 用法：ci-result.sh (--pr <n> | --sha <commit> [--branch <分支>]) [--timeout <秒>] [--baseline <commit>|main] [--require <job,…>] [--download-bin <dir>]"; exit 3; }
@@ -68,18 +75,20 @@ wait_or() { # <PENDING 原因>：還有時間就睡一輪，否則 CI PENDING
   sleep "$(( POLL < TIMEOUT - el ? POLL : TIMEOUT - el ))"; }
 resolve() { [[ $1 =~ ^[0-9a-f]{40}$ ]] && { echo "$1"; return; }; git rev-parse -q --verify "$1^{commit}" 2>/dev/null; }
 
-run_state() { # <run_id> <run status>：設定 S＝{st: decided|wait|none, build, test, test_job, req_open, req_fail:[…], jobs:[…]}（jobs 只抓一次）
+run_state() { # <run_id> <run status>：設定 S＝{st: decided|wait|none, build, test, skip, test_job, req_open, req_fail:[…], jobs:[…]}（jobs 只抓一次）
   local j; ghq j api "repos/$REPO/actions/runs/$1/jobs?per_page=100" || return 1
-  S=$(jq -c --arg j "$JOB" --arg sb "$SB" --arg st "$ST" --arg req "$REQ" --arg rs "$2" '
+  S=$(jq -c --arg j "$JOB" --arg sb "$SB" --arg st "$ST" --arg sk "$SK" --arg req "$REQ" --arg rs "$2" '
     def step($n): ([.steps[]?|select(.name==$n)][0] // {}) | (.conclusion // .status // "");
     ($req|split(",")|map(select(length>0))) as $rq
     | ([.jobs[]|select(.name==$j)][0] // {}) as $b
     | [.jobs[]|select(.name as $n|$rq|index($n))] as $r
     | {build: ($b|step($sb)), test: ($b|step($st)), test_job: ($b.id // null),
+       skip: (($b.conclusion // "")=="success" and ($b|step($sb))=="skipped" and ($b|step($st))=="skipped" and ($b|step($sk))=="success"),
        req_open: ([$r[]|select(.status!="completed")]|length),
        req_fail: [$r[]|select(.conclusion=="failure" or .conclusion=="timed_out")|.name],
        jobs: [.jobs[]|"\(.name) \(.conclusion // .status)"]}
-    | .st = (if .build=="failure" then "decided"
+    | .st = (if .skip then (if .req_open>0 then "wait" else "decided" end)
+             elif .build=="failure" then "decided"
              elif .build=="success" and (.test=="success" or .test=="failure") then (if .req_open>0 then "wait" else "decided" end)
              elif $rs=="completed" or ($b.status // "")=="completed" then "none"
              else "wait" end)' <<<"$j")
@@ -89,7 +98,7 @@ run_state() { # <run_id> <run status>：設定 S＝{st: decided|wait|none, build
 BR=""; EVPREF=push
 if [ -n "$PR" ]; then
   ghq p pr view "$PR" -R "$REPO" --json headRefOid,headRefName,isCrossRepository || { echo "CI ERROR gh pr view $PR 失敗（PR 不存在？）"; exit 3; }
-  [ "$(jq -r .isCrossRepository <<<"$p")" = false ] || { echo "CI ERROR PR #$PR 來自 fork，不在 self-hosted runner 上跑 CI"; exit 3; }
+  [ "$(jq -r .isCrossRepository <<<"$p")" = false ] || { echo "CI ERROR PR #$PR 來自 fork，不納入判定（只認本 repo 分支的 PR）"; exit 3; }
   SHA=$(jq -r .headRefOid <<<"$p"); BR=$(jq -r .headRefName <<<"$p"); EVPREF=pull_request
 else
   git show-ref -q --verify "refs/heads/$SHA" && BR=$SHA
@@ -131,8 +140,18 @@ echo "RUN $RUN commit=$SHA${BR:+ branch=$BR}" | clean
 [ -n "${notes:-}" ] && echo "SKIPRUN $notes"
 jq -r '.jobs[]' <<<"$RS" | tr -cd 'A-Za-z0-9_. \n-' | sed 's/^/JOB /'
 # 4. 解析 cargo test 的 log
-parse_log() { # stdin：gh run view --log-failed；輸出 F <鍵>｜A <目標>｜T <失敗目標總數>
+parse_log() { # stdin：gh run view --log-failed；輸出 F <鍵>｜A <目標>｜T <失敗目標總數>（nextest 段與 libtest 段見檔頭）
   awk -F'\t' -v st="$ST" '$2==st{print $3}' | sed -E 's/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]+Z //; s/\r$//' | awk '
+    function nxbin(b) { if (b ~ /::bin\//) sub(/^.*::bin\//, "", b); else if (b ~ /::/) { sub(/^[^:]*::/, "", b); sub(/^(test|example|bench)\//, "", b) }
+                        gsub(/-/, "_", b); return (b ~ /^[A-Za-z0-9_]+$/) ? b : "<invalid>" }
+    /^ommd-ci: nextest$/ { nx=1; next }
+    /^ommd-ci: (doctest|end)/ { nx=0; cur=""; res=0; doc=0; next }
+    nx && /^ *(FAIL|FAIL \+ LEAK|LEAK-FAIL|SIG[A-Z0-9]+|ABORT|ABORT SIG [0-9]+|TIMEOUT) \[[^]]*\] / {
+                               l=$0; sub(/^ *(FAIL \+ LEAK|LEAK-FAIL|ABORT SIG [0-9]+|FAIL|SIG[A-Z0-9]+|ABORT|TIMEOUT) \[[^]]*\] /, "", l)
+                               sub(/^\[[^]]*\] /, "", l); sub(/^\([^)]*\) /, "", l)
+                               n=split(l, a, " "); if (n != 2) { print "F <invalid>::<invalid>"; next }
+                               print "F " nxbin(a[1]) "::" ((a[2] ~ /^[A-Za-z0-9_:]+$/) ? a[2] : "<invalid>"); next }
+    nx { next }   # nextest 段的其他行（含失敗測試的 STDOUT／STDERR，其中有 libtest 的「test … FAILED」）不解析
     function tgt(s) { gsub(/`/,"",s); sub(/^-p /,"",s); gsub(/ --?/,":",s); gsub(/ /,":",s); if (s !~ /^[A-Za-z0-9_.:-]+$/) s="<invalid>"; return s }
     /^ *Running .* \(.*\)$/ { p=$0; sub(/.*\(/,"",p); sub(/\)$/,"",p); n=split(p,a,"/"); b=a[n]; sub(/-[0-9a-f]+$/,"",b)
                               if (b !~ /^[A-Za-z0-9_-]+$/) b="<invalid>"; cur=b; res=0; doc=0; next }
@@ -149,6 +168,14 @@ parse_log() { # stdin：gh run view --log-failed；輸出 F <鍵>｜A <目標>�
 }
 B_=$(jq -r .build <<<"$RS"); T_=$(jq -r .test <<<"$RS")
 FT=""; AB=""
+if [ "$(jq -r .skip <<<"$RS")" = true ]; then   # 只改文件：build／test 以 if: 略過、job success（ci.yml changes job）
+  echo "SKIPPED $RUN build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行"
+  [ -n "$BIN" ] && echo "BIN FAIL run $RUN 只改文件，沒有建置執行檔"
+  rf=$(jq -r '.req_fail[]' <<<"$RS" | tr -cd 'A-Za-z0-9_.\n-')
+  [ -n "$rf" ] && { echo "CI FAIL $RUN job=$(paste -sd, - <<<"$rf")"; exit 1; }
+  if [ -z "$BASE" ]; then echo "CI PASS $RUN"; else echo "CI NOREGRESS run=$RUN base=- known=0"; fi
+  exit 0
+fi
 if [ "$B_" = failure ]; then echo "CI FAIL $RUN build cargo build 失敗"; exit 1; fi
 if [ "$T_" = failure ]; then
   ghq lg run view -R "$REPO" --job "$(jq -r .test_job <<<"$RS")" --log-failed || { echo "CI ERROR 讀不到 run $RUN 的 cargo test log"; exit 3; }

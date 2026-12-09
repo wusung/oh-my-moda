@@ -92,7 +92,7 @@ platform 不逐一測單一分支，收集一段時間的合併單一起測；�
 - platform 不得自己 `git merge`、解衝突、改合併訊息或在批次分支 commit 程式碼。防護層：
   - git hook `commit-msg` 在 `batch-*` 分支只放行腳本的合併（`OMMD_BATCH_MERGE=1`；git-guard 擋 agent 自設，也擋 `commit -n`、`commit-tree`）與只改測試報告／QA／批次報告／`usage.md` 的 commit（白名單在 `scripts/lib-batch.sh`）。
   - hook 擋不到 cherry-pick、rebase、fast-forward；**最後一道是 batch-done.sh 開 PR 前的歷史檢查**：每個合併訊息須為標準格式、內容須等於兩個父的乾淨合併（`git merge-tree`）、來源分支須在批次單表格且只合一次；一般 commit 只能改報告。不合規 → `BATCH-DONE FAIL`。
-- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住；CI 的 build-test job 同此）。
+- 測試一律 `cargo test --workspace --no-fail-fast`（不加時第一個失敗的 crate 就停，後面 crate 的失敗被遮住）。CI 的 build-test job（2026-12-09 起）以 `cargo nextest run --workspace --no-fail-fast`＋`cargo test --workspace --doc --no-fail-fast` 跑，失敗鍵格式與本機 cargo test 相同（ci-result.sh 對應 nextest binary-id）；只改文件（handoff／docs／tasks／*.md）的 push，build-test 以略過步驟結束、ci-result.sh 判 PASS／NOREGRESS（`SKIPPED` 行；沒有 `ommd-bin`，`BIN FAIL`）。
 
 ### 3.3 批次逾時與撤下
 - 條件：批次分支存在且尚未開 PR（`PR NONE`），自批次 id 時間起算超過 3 小時（`BATCH_MAX`）。
