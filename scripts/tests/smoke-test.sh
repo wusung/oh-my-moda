@@ -232,6 +232,7 @@ printf '# 總表\n\n**已比對到 Claude Code：** v2.1.337\n' > "$S9/readme-ol
 printf '# 總表\n\n**已比對到 Claude Code：** v2.1.340\n' > "$S9/readme-new.md"
 # r5 <README> <URL>：fresh 快取（CC_CACHE_TTL=0、CC_FAIL_TTL=0）下跑 sa_rule5，假 push 印「PUSH key|冷卻|pane|訊息」
 r5() { u 'push() { printf "PUSH %s|%s|%s|%s\n" "$1" "$2" "$3" "$4"; }; export CC_SA_README='"$1"' CC_CHANGELOG_URL='"$2"' CC_CACHE_TTL=0 CC_FAIL_TTL=0; sa_rule5'; }
+agent_st wD:p18 claude idle
 h0=$(hlog_n)
 r5 "$S9/readme-old.md" "file://$S9/cl.md"
 chk "S9 NEW → key sa-changelog-2.1.340、冷卻 900、推 wD:p18"  out_has 'PUSH sa-changelog-2.1.340|900|wD:p18|SA 本輪工作'
@@ -256,12 +257,43 @@ chk "S9 cc-changelog 卡住 → CC_TIMEOUT 秒後放棄、走 FAIL 退路（sa-f
 OUT=$(hlog_since "$h0")
 chk "S9 全程沒有 herdr agent prompt（push 為假函式）"     bash -c '! grep -q "^herdr agent prompt" <<<"$1"' _ "$OUT"
 chk "S9 msg_for sa-fallback 保留舊訊息（挑尚未有 REQ 檔）且附 NS"  u 'msg_for sa-fallback | grep -qF "挑尚未有 REQ 檔" && msg_for sa-fallback | grep -qF "不要載入任何 skill"'
+# Q10（2026-12-09 審查）：sa 忙碌 → sa_rule5 整段略過（不跑 cc-changelog、不推）
+agent_st wD:p18 claude working; touch -d '-1 hour' "$R/docs/coordination/.cc-changelog-last"; m0=$(stat -c %Y "$R/docs/coordination/.cc-changelog-last")
+r5 "$S9/readme-old.md" "file://$S9/cl.md"
+chk "Q10 sa working → 不推、不跑 cc-changelog（.cc-changelog-last 未更新）"  bash -c '[ -z "$1" ] && [ "$2" = "$(stat -c %Y "$3")" ]' _ "$OUT" "$m0" "$R/docs/coordination/.cc-changelog-last"
+agent_st wD:p18 claude idle
+# C10（2026-12-09 審查）：推給 sa 後，sa 回 idle 時讀 pane；最近輸出沒有 SA DONE／SA NO-GAP 交付行 → 記 log、下一則訊息開頭要求補交
+r5c() { u 'declare -A PUSHED=(); push() { PUSHED[$3]=1; printf "PUSH %s|%s\n" "$1" "$4"; }; export CC_SA_README='"$S9/readme-old.md"' CC_CHANGELOG_URL=file://'"$S9/cl.md"' CC_CACHE_TTL=0 CC_FAIL_TTL=0; sa_rule5'; }
+PD=$R/docs/coordination/.pump; SCR=$FH/screen/$(fk wD:p18); rm -f "$PD/sa-await" "$PD/sa-missing"
+r5c
+chk "C10 首輪推送 → 記 sa-await、訊息沒有補交前綴"          bash -c '[ -e "$1/sa-await" ] && grep -q "^PUSH sa-changelog-2.1.340|SA 本輪工作" <<<"$2"' _ "$PD" "$OUT"
+printf '● 已寫 REQ-300\n  巡檢完成\n> \n' > "$SCR"; touch -d '-2 minutes' "$PD/sa-await"; n0=$(grep -c 'SA DONE／SA NO-GAP 交付行' "$R/docs/coordination/patrol.log")
+r5c
+chk "C10 上一輪最近輸出沒有交付行 → 記 log、本則訊息開頭「上一輪沒有交 SA DONE／SA NO-GAP，本輪必須交」"  bash -c 'grep -q "^PUSH sa-changelog-2.1.340|上一輪沒有交 SA DONE／SA NO-GAP，本輪必須交。SA 本輪工作" <<<"$1" && [ "$(grep -c "SA DONE／SA NO-GAP 交付行" "$2")" = $(( $3 + 1 )) ]' _ "$OUT" "$R/docs/coordination/patrol.log" "$n0"
+chk "C10 補交要求送出後清除 sa-missing、重新等待（sa-await）"  bash -c '[ ! -e "$1/sa-missing" ] && [ -e "$1/sa-await" ]' _ "$PD"
+printf '● REQ-301 完成\n  SA DONE REQ-301\n> \n' > "$SCR"; touch -d '-2 minutes' "$PD/sa-await"
+r5c
+chk "C10 最近輸出有「SA DONE REQ-301」→ 不加前綴"           bash -c 'grep -q "^PUSH sa-changelog-2.1.340|SA 本輪工作" <<<"$1"' _ "$OUT"
+printf '│ SA NO-GAP v2.1.340\n> \n' > "$SCR"; touch -d '-2 minutes' "$PD/sa-await"; r5c
+chk "C10 「SA NO-GAP v…」（含框線前綴）也算交付"           bash -c 'grep -q "^PUSH sa-changelog-2.1.340|SA 本輪工作" <<<"$1"' _ "$OUT"
+printf 'nothing\n' > "$SCR"; touch "$PD/sa-await"; r5c
+chk "C10 推送後未滿 60 秒（SA_AWAIT_MIN）→ 不判定、不加前綴"  bash -c 'grep -q "^PUSH sa-changelog-2.1.340|SA 本輪工作" <<<"$1" && [ ! -e "$2/sa-missing" ]' _ "$OUT" "$PD"
+rm -f "$SCR"; touch -d '-2 minutes' "$PD/sa-await"; u 'push() { :; }; export CC_SA_README='"$S9/readme-old.md"' CC_CHANGELOG_URL=file://'"$S9/cl.md"'; sa_rule5'
+chk "C10 pane read 失敗 → 不判定、保留 sa-await 下輪再讀"   bash -c '[ -e "$1/sa-await" ] && [ ! -e "$1/sa-missing" ]' _ "$PD"
+printf 'x\n' > "$SCR"; u 'push() { :; }; export CC_SA_README='"$S9/readme-old.md"' CC_CHANGELOG_URL=file://'"$S9/cl.md"'; sa_rule5'
+chk "C10 推送沒送出（push 未記 PUSHED）→ 留 sa-missing，下一輪再要求"  bash -c '[ -e "$1/sa-missing" ] && [ ! -e "$1/sa-await" ]' _ "$PD"
+rm -f "$PD/sa-await" "$PD/sa-missing" "$SCR"
 sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/watch-idle.sh" > "$R/scripts/watch-idle.sh"
 agent_st wD:p18 claude idle; h0=$(hlog_n)
 OUT=$(cd "$R" && timeout 10 bash scripts/watch-idle.sh sa 2>&1); rc=$?
 chk "S9 watch-idle.sh sa：sa idle 時立即結束（exit 0、WATCH-IDLE SKIP sa），節流只留規則 5"  bash -c '[ "$1" = 0 ] && tail -1 <<<"$2" | grep -q "^WATCH-IDLE SKIP sa"' _ "$rc" "$OUT"
 OUT=$(hlog_since "$h0")
 chk "S9 watch-idle.sh sa 沒有對 sa 送 agent prompt／agent wait"  bash -c '! grep -qP "^herdr agent (prompt|wait) wD:p18" <<<"$1"' _ "$OUT"
+
+echo "== S10 ci.yml：scripts-e2e 的測試步驟一律執行（2026-12-09 審查 C12：不因測試檔不存在而 SKIP）"
+for t in pump-blocker-test cargo-limit-test wt-cleanup-test; do
+  chk "C12 ci.yml 直接執行 $t.sh（沒有「不存在就 SKIP」）"  bash -c 'grep -qE "^        run: bash scripts/tests/$2\.sh 2>&1 \| tee" "$1" && ! grep -qE "SKIP.*$2|\[ -f scripts/tests/$2\.sh \]|! -f scripts/tests/$2\.sh" "$1"' _ "$SRC/.github/workflows/ci.yml" "$t"
+done
 
 ########################################################################
 e2e_safe_end

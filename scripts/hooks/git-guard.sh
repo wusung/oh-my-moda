@@ -19,9 +19,9 @@
 #   cd／pushd 追蹤之後的目錄；-C、--git-dir、--work-tree、GIT_DIR=、GIT_WORK_TREE= 決定 git 作用的目錄。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "git-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
+hook_is_agent_session || exit 0   # 先判斷工作階段：非 moda／ommd-moda 直接放行（不讀 stdin、不跑 fail-closed 外殼；2026-12-09 審查 Q2）
 hook_failclosed git "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
 jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "git-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 [ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
@@ -30,7 +30,7 @@ dir=$(jq -r '.cwd // empty' <<<"$in")
 ROOT=/home/ubuntu/Workspace/oh-my-moda
 DEVWT=$ROOT-wt/develop
 # 所有擋下都寫擋下紀錄（類別 gh／cargo／backport／flag／git；憑證值遮蔽，見 lib-hook.sh hook_log）
-deny_json() { hook_log git "$1" "$c"; jq -n --arg r "$2" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
+deny_json() { hook_deny git "$1" "$c" "$2"; }
 hook_lex "$c"
 S=$HSTRUCT; F=$HFULL
 # ── 出版旗標（2026-12-07 安全審查；2026-12-08 審查 H2：正規化後比對、改在 git 字樣過濾之前）──────────
@@ -105,8 +105,41 @@ for ((k = 0; k < HCN; k++)); do
     [ -n "$cls" ] && [[ $op == *'>'* ]] && { v=PROTMSG_$cls; deny_json "$cls" "${!v}"; }
   done
 done
+# ── coordinator 專用腳本與狀態覆寫（2026-12-09 審查 S1）──────────────────────────────
+# a. pr-approve.sh／pr-open.sh：moda agent 不得以任何形式執行——直接、bash／sh／source、env／VAR= 前綴（hook_head 略過包裝與設定）、
+#    cd 後相對路徑或絕對路徑（比對 basename）、glob（pr-appro*.sh）、bash -c／eval 字串；cp／ln／install／rsync／mv 複製成別名也擋。bash -n（只檢查語法）放行。
+# c. pr-land.sh／push-remote.sh：不得在同一則指令以 HOME=／GH_CONFIG_DIR=／XDG_CONFIG_HOME= 改寫環境執行（前綴、env、export 都算；會換掉 gh 帳號與狀態目錄）。
+# 只防出錯的 agent（變數組出的路徑、先寫腳本再執行等擋不住）；pr-approve.sh 另在腳本內拒絕 agent 工作階段與非 coordinator 的 herdr pane。
+COORDONLY_RE='^pr-(approve|open)\.sh$'; ENVSCR_RE='^(pr-land|push-remote)\.sh$'
+scr_match() { # <字> <ERE>：basename 符合；或含 glob 字元且可能展開成符合的腳本名
+  local w=${1##*/} x
+  [[ $w =~ $2 ]] && return 0
+  [[ $w == *[*?[]* ]] || return 1
+  # shellcheck disable=SC2053   # 右側不加引號：把字當 glob 樣式比對
+  for x in pr-approve.sh pr-open.sh pr-land.sh push-remote.sh; do [[ $x =~ $2 && $x == $w ]] && return 0; done
+  return 1; }
+runs_co=0; runs_env=0
+for ((k = 0; k < HCN; k++)); do
+  hook_words "$k"; [ ${#HW[@]} -gt 0 ] || continue
+  hook_head; w0=${HW[HH]:-}; b0=${w0##*/}; cand=("$w0")
+  case $b0 in
+    bash|sh|zsh|dash|ksh) [[ " ${HW[*]:HH+1} " == *" -n "* ]] || cand+=("${HW[@]:HH+1}") ;;
+    source|.|eval|exec|cp|ln|install|rsync|mv|perl|python|python3) cand+=("${HW[@]:HH+1}") ;;
+  esac
+  for a in "${cand[@]}"; do
+    scr_match "$a" "$COORDONLY_RE" && runs_co=1
+    scr_match "$a" "$ENVSCR_RE" && runs_env=1
+    if [[ $a == *[[:space:]]* ]]; then   # bash -c '…'／eval 的字串
+      [[ $a =~ pr-(approve|open)\.sh ]] && runs_co=1
+      [[ $a =~ (pr-land|push-remote)\.sh ]] && runs_env=1
+    fi
+  done
+done
+[ "$runs_co" = 1 ] && deny_json coord-only "已攔截：pr-approve.sh／pr-open.sh 只由 coordinator 執行（核准與開 PR 是 coordinator 的審查權），moda agent 不得以任何形式執行或複製。程式碼走 swe → 合併單 → platform 批次；腳本／流程文件的修改交 coordinator 開 PR（skill reference/lifecycle.md §3.10）。"
+[ "$runs_env" = 1 ] && grep -qP '(?<![A-Za-z0-9_])(HOME|GH_CONFIG_DIR|XDG_CONFIG_HOME)\+?=' <<<"$F" \
+  && deny_json env-override "已攔截：不得以 HOME=／GH_CONFIG_DIR=／XDG_CONFIG_HOME= 改寫環境執行 pr-land.sh／push-remote.sh（會換掉 gh 帳號、狀態目錄與核准登記）；直接 bash /home/ubuntu/Workspace/oh-my-moda/scripts/<腳本>.sh（skill reference/guards.md）。"
 # ── gh：只放行唯讀子指令（白名單；2026-12-08 審查 H1／M4）。PR／遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行 ─────
-GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）與 push-remote.sh 執行（skill reference/lifecycle.md 原 Git Worktree §4）"
+GHMSG="已攔截：gh 只能用唯讀子指令（pr view／list／status／diff／checks、run view／list／download、gh api 的 GET 查詢、auth status（不得帶 -t／--show-token／--json）…）；PR 建立合併、留言、workflow、secret、release、repo 設定等遠端變更只由 scripts/pr-merge.sh（batch-done.sh）、push-remote.sh、pr-open.sh／pr-approve.sh（coordinator）、pr-land.sh（platform）執行（skill reference/lifecycle.md 原 Git Worktree §4、§3.10）"
 gh_api_ok() { # gh api 的參數：只允許 GET、不帶欄位或輸入、不得 graphql、不得覆寫方法
   local a p="" m=GET skip=""
   for a in "$@"; do
@@ -139,8 +172,13 @@ for ((k = 0; k < HCN; k++)); do
   p1=${pos[0]:-}; p2=${pos[1]:-}
   case $p1:$p2 in
     pr:view|pr:list|pr:status|pr:diff|pr:checks|issue:view|issue:list|issue:status|run:view|run:list|run:download|run:watch|\
-    repo:view|repo:list|release:view|release:list|release:download|workflow:view|workflow:list|label:list|cache:list|auth:status|\
+    repo:view|repo:list|release:view|release:list|release:download|workflow:view|workflow:list|label:list|cache:list|\
     search:*|status:*|help:*|version:*|:*) ;;
+    auth:status)   # 2026-12-09 審查 S2：-t／--show-token（含 =）會印出 token；--json／--jq／--template 可取出 token 欄位
+      for a in "${args[@]}"; do
+        case $a in --show-token|--show-token=*|--json|--json=*|--jq|--jq=*|--template|--template=*) deny_json gh "$GHMSG" ;; esac
+        [[ $a =~ ^-[a-zA-Z]*[tq] ]] && deny_json gh "$GHMSG"   # -t、-q 與合併短旗標（-at、-th）
+      done ;;
     api:*) for ((j = 0; j < ${#args[@]}; j++)); do [ "${args[j]}" = api ] && break; done
            gh_api_ok "${args[@]:j+1}" || deny_json gh "$GHMSG" ;;
     *) deny_json gh "$GHMSG" ;;

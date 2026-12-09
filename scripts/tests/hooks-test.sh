@@ -418,6 +418,23 @@ git -C "$WT" diff > "$R/handoff/backup/ZT-901/ZT-901-swe-5.patch"; touch -d '+1 
 expect allow "關 swe tab：handoff/backup/ZT-901/*.patch 比工作樹修改新 → 放行" $HP "$(bj 'herdr tab close wD:t5')" $ME
 rm -rf "$R/handoff/backup"
 expect deny "關 swe tab：移除備份後恢復擋下（對照）" $HP "$(bj 'herdr tab close wD:t5')" $ME
+# 2026-12-09 審查 C4：搶佔對象可在 handoff、fix 階段（preempt_pick）→ 同 dev：有比工作樹（未 commit 改動與分支最新 commit）新的 backup 就放行
+W6=$R-wt/ZT-903-swe-6; g worktree add -q -b ZT-903-swe-6 "$W6" main; echo c > "$W6/c6.txt"; git -C "$W6" add c6.txt; git -C "$W6" commit -qm "ZT-903: c6"
+printf '# 派工\n**Task ID:** ZT-903\n' > "$R/handoff/ZT-903-swe-6.md"; touch -d '-2 hours' "$R/handoff/ZT-903-swe-6.md"
+set_tabs "${DEFTABS[@]}" wD:t6=swe-6
+expect deny "C4 關 swe tab（handoff 階段：有 commit、沒交合併單）、沒有備份 → 擋" $HP "$(bj 'herdr tab close wD:t6')" $ME
+why "C4 理由含階段 handoff" "階段 handoff"
+mkdir -p "$R/handoff/backup/ZT-903"; git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.diff"; touch -d '-1 hour' "$R/handoff/backup/ZT-903/ZT-903.diff"
+expect deny "C4 handoff 階段：備份比分支最新 commit 舊 → 仍擋" $HP "$(bj 'herdr tab close wD:t6')" $ME
+touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.diff"
+expect allow "C4 handoff 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
+printf '# merge\n' > "$R/handoff/ZT-903-merge-platform.md"; touch -d '-30 minutes' "$R/handoff/ZT-903-merge-platform.md"; printf '# fail\n' > "$R/handoff/ZT-903-verify-fail.md"
+rm -f "$R/handoff/backup/ZT-903/ZT-903.diff"
+expect deny "C4 關 swe tab（fix 階段：批次驗證 FAIL 退回）、沒有備份 → 擋" $HP "$(bj 'herdr tab close wD:t6')" $ME
+why "C4 理由含階段 fix" "階段 fix"
+git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.patch"
+expect allow "C4 fix 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
+rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
@@ -759,6 +776,57 @@ done
 n1=$(logn HOOKERR)
 expect deny "$EG：內部 unbound → rc=2" $EG "$(wj Write "$WT/x.txt")" OMMD_HOOK_TEST_CRASH=1
 chk "$EG：rc 為 2、寫 HOOKERR" eval '[ "$RC" -eq 2 ] && [ "$(logn HOOKERR)" -gt "$n1" ]'
+
+# ════════════════════════════════════════════════════════════════════════
+sec "審查 2026-12-09"
+# S1a pr-approve.sh／pr-open.sh：moda agent 以任何形式執行都擋
+for cs in 'bash scripts/pr-approve.sh 1 ok' 'scripts/pr-approve.sh 1 ok' "$R/scripts/pr-open.sh pr/x t /tmp/b.md" 'env -u FOO bash scripts/pr-approve.sh 1 ok' \
+          'X= bash scripts/pr-approve.sh 1 ok' 'FOO=1 scripts/pr-open.sh pr/x t b' 'cd scripts && ./pr-approve.sh 1 ok' 'cd scripts; bash pr-open.sh pr/x t b' \
+          'sh ./scripts/pr-appro*.sh 1 ok' "bash -c 'bash scripts/pr-approve.sh 1 ok'" 'source scripts/pr-open.sh' '. scripts/pr-approve.sh' \
+          'cp scripts/pr-approve.sh /tmp/a.sh' 'timeout 60 bash scripts/pr-approve.sh 1 ok' 'nohup bash /x/y/pr-open.sh a b c' 'eval "bash scripts/pr-approve.sh 1 ok"' \
+          'ls; bash scripts/pr-approve.sh 1 ok' 'echo $(bash scripts/pr-approve.sh 1 ok)'; do
+  expect deny "S1a 執行 coordinator 專用腳本：$cs" $GH "$(bj "$cs" "$R")"
+done
+why "S1a 理由" "只由 coordinator 執行"
+for cs in 'cat scripts/pr-approve.sh' 'bash -n scripts/pr-approve.sh' 'rg -n pr-approve scripts/' 'bash scripts/pr-land.sh 3' 'bash scripts/push-remote.sh' 'sed -n 1,5p scripts/pr-open.sh'; do
+  expect allow "S1a 唯讀或其他腳本：$cs" $GH "$(bj "$cs" "$R")"
+done
+gate $GH "$(bj 'bash scripts/pr-approve.sh 1 ok' "$R")"
+# S1c HOME／GH_CONFIG_DIR／XDG_CONFIG_HOME 改寫環境執行 pr-land.sh／push-remote.sh
+for cs in 'HOME=/tmp/h bash scripts/pr-land.sh 3' 'env HOME=/tmp/h bash scripts/pr-land.sh 3' 'GH_CONFIG_DIR=/tmp/g bash scripts/push-remote.sh' \
+          'export HOME=/tmp/h; bash scripts/pr-land.sh 3' 'XDG_CONFIG_HOME=/x bash scripts/pr-land.sh 1' "HOME=/x bash -c 'bash scripts/pr-land.sh 1'" \
+          'env -i HOME=/x PATH=/usr/bin bash /a/b/push-remote.sh --branch pr/x'; do
+  expect deny "S1c 改寫環境執行：$cs" $GH "$(bj "$cs" "$R")"
+done
+why "S1c 理由" "HOME=／GH_CONFIG_DIR="
+expect allow "S1c HOME= 執行其他指令" $GH "$(bj 'HOME=/tmp/h ls' "$R")"
+expect allow "S1c 正常執行 pr-land.sh --check" $GH "$(bj 'bash scripts/pr-land.sh --check 3 2>&1 | tail -3' "$R")"
+# S2 gh auth status 不得印 token
+for cs in 'gh auth status -t' 'gh auth status --show-token' 'gh auth status --show-token=true' 'gh auth status --json token' 'gh auth status --json=token' \
+          'gh auth status -at' 'gh auth status -th github.com' 'gh auth status --jq .x' 'gh auth status -q .x' 'gh auth status --hostname github.com -t'; do
+  expect deny "S2 gh：$cs" $GH "$(bj "$cs" "$W")"
+done
+for cs in 'gh auth status' 'gh auth status -h github.com' 'gh auth status --hostname github.com' 'gh auth status -a'; do
+  expect allow "S2 gh：$cs" $GH "$(bj "$cs" "$W")"
+done
+# C2 程式碼定義（lib-batch.sh is_code_path）：任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs
+for p in oh-my-moda/oh-my-moda/crates/x/src/lib.rs oh-my-moda-skills/crates/y/a.txt Cargo.lock Cargo.toml oh-my-moda/Cargo.lock tools/build.rs scripts/x.rs crates/z/README.md; do
+  expect deny "C2 Write 主 tree 程式碼 $p" $EG "$(wj Write "$R/$p")"
+done
+expect deny "C2 Write 主 tree 程式碼（路徑含 ..）" $EG "$(wj Write "$R/docs/../oh-my-moda/crates/a/src/main.rs")"
+expect allow "C2 Write worktree 的程式碼" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
+expect allow "C2 Write 主 tree 文件" $EG "$(wj Write "$R/docs/x.md")"
+# Q2 非 agent 工作階段：先判斷就放行（不讀 stdin、不跑 fail-closed 外殼；內層崩潰掛點不影響）
+for h in $GH $OR $EG $HP $PT; do
+  BASE=(); expect allow "Q2 $h：非 moda 工作階段＋內層崩潰掛點 → 仍放行（判斷在 fail-closed 之前）" $h "$(bj 'git stash' "$W")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
+done
+# Q8 擋下一律經 hook_deny → hook_log（遮蔽 TOKEN／KEY）
+expect deny "Q8 herdr-prompt-guard 擋下（含 GH_TOKEN 值的指令）" $HP "$(bj 'GH_TOKEN=q8secretvalue herdr agent prompt wD:p12 進度回報')" $ME
+chk "Q8 擋下紀錄有類別 herdr-prompt/coord、TOKEN 值已遮蔽" bash -c 'grep -q "DENY herdr-prompt/coord | GH_TOKEN=\*\*\*" "$1" && ! grep -q q8secretvalue "$1"' _ "$LOGF"
+expect deny "Q8 path-typo-guard 擋下（含 API_KEY 值）" $PT "$(bj 'API_KEY=q8keyvalue mkdir /tmp/oh-my-odda' "$W")"
+chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮蔽）" bash -c 'grep -q "DENY path-typo/typo-path | API_KEY=\*\*\*" "$1" && ! grep -q q8keyvalue "$1"' _ "$LOGF"
+expect deny "Q8 edit-guard 擋下" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
+chk "Q8 edit-guard 紀錄經 hook_log（類別 edit/main-tree）" grep -q "DENY edit/main-tree | Write $R/oh-my-moda/crates/a/src/main.rs" "$LOGF"
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

@@ -354,6 +354,10 @@ git -C "$BW" rm -q scripts/evil.sh; mkdir -p "$BW/.github/workflows"; printf 'x\
 OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
 chk "F3 --seal 改到 .github/ → FAIL（審查 A4）"             last_re '^BACKPORT FAIL .*受保護路徑：\.github/workflows/evil\.yml'
 git -C "$BW" rm -q .github/workflows/evil.yml; git -C "$BW" commit -q -m "ZT-901: 拿掉 workflow"
+sf=$(git -C "$BW" ls-files scripts | grep -m1 '\.sh$'); git -C "$BW" mv "$sf" moved-out.txt; git -C "$BW" commit -q -m "ZT-901: 把 scripts 檔改名移出"
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
+chk "F3 --seal 把 scripts/ 檔改名移出（rename）→ FAIL（diff --no-renames 列出舊路徑，審查 C1）"  last_re "^BACKPORT FAIL .*受保護路徑：.*${sf//./\\.}"
+git -C "$BW" mv moved-out.txt "$sf"; git -C "$BW" commit -q -m "ZT-901: 改回"
 OUT=$(cd "$R" && bash scripts/backport-register.sh --seal ZT-901-backport-v0.2.0 2>&1)
 chk "F3 --seal OK"                                         last_re '^BACKPORT OK ZT-901-backport-v0\.2\.0 '
 task ZT-901 swe-3 a3.rs "A3 after backport"               # 登記之後才合入 main 的同任務修正
@@ -816,7 +820,7 @@ chk "CI9 前置 rc.1 PASS（沒有上一個 rc，不檢查）"           bash -c
 g push -q origin v0.2.0-rc.1; task ZT-901 swe-2 a.rs "A v2"; rel   # 同任務修正 → 同一條凍結線出下一個 rc
 chk "CI9 rc.1 已在 origin → 不補推、部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && [ "$(jq -r .ci_why "$3")" != DEPLOY_CI=0 ]' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
 task ZT-901 swe-3 a.rs "A v3"; rel
-chk "CI9 rc.2 不在 origin、補推失敗 → PASS、部署 DEPLOY_CI=0、log 記「GitHub tag 落後」"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.2" "$PLG" && grep -q "GitHub tag 落後（v0.2.0-rc.2 補推失敗" "$PLG" && [ "$(jq -r .ci_why "$3")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
+chk "CI9 rc.2 不在 origin、補推回 PUSH SKIP（exit 0，例：pr-land 同步中）→ PASS、部署 DEPLOY_CI=0、log 記「GitHub tag 落後」"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.2" "$PLG" && grep -q "GitHub tag 落後（v0.2.0-rc.2 補推略過：PUSH SKIP" "$PLG" && [ "$(jq -r .ci_why "$3")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
 push_mode TAGS; task ZT-901 swe-4 a.rs "A v4"; rel
 chk "CI9 rc.3 不在 origin、補推成功 → 部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.4$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.3" "$PLG" && ! grep -q "GitHub tag 落後（v0.2.0-rc.3" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && git -C "$4" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json" "$R-origin.git"
 push_mode ""

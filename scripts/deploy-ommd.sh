@@ -10,13 +10,15 @@
 # 執行檔來源（使用者 2026-12-08：「部署改用 CI 執行檔」，降低本機編譯負載；coordinator 審查 A1～A3、B、C）：
 #   (a) 該 commit 的 GitHub Actions job release-bin（GitHub 代管一次性 runner ubuntu-latest 建置、附 build provenance attestation）的 artifact ommd-release
 #       （ommd＋BUILDINFO＋SHA256SUMS）。只在出版部署（SEMVER_SET＝X.Y.Z-rc.N、DEPLOY_REF＝40 位 hash）時找；手動部署 main／不帶 SEMVER_SET 一律本機、不呼叫 gh。
-#       信任依據＝`gh attestation verify`（--repo、--signer-workflow ci.yml、--source-digest＝本 commit、--source-ref＝refs/heads/<分支>、
-#       --deny-self-hosted-runners）；gh 版本須 ≥ 2.63.1。SHA256SUMS／BUILDINFO 只做完整性檢查。全部條件：
+#       信任依據＝`gh attestation verify`（--repo、--cert-identity＝https://github.com/<repo>/.github/workflows/ci.yml@refs/heads/<分支>〔憑證 SAN 完全比對〕、
+#       --source-digest＝本 commit、--source-ref＝refs/heads/<分支>〔必帶〕、--deny-self-hosted-runners）；gh 版本須 ≥ 2.63.1，且 verify 須支援
+#       --source-ref 與 --cert-identity（不支援 → 退回本機建置、ci_why 記原因，不省略）。SHA256SUMS／BUILDINFO 只做完整性檢查。全部條件：
 #       run：repository 與 head_repository 皆 wusung/oh-my-moda、event=push、head_sha＝本 commit、path＝.github/workflows/ci.yml、
 #            head_branch＝DEPLOY_BRANCH（未給時＝release|hotfix/v<SEMVER_SET 的 X.Y.Z>）；DEPLOY_CI_RUN 有給時只認那個 run（不查 run 清單），
 #            沒給時只看最新的那個 run（未完成就等，不退回較舊的 run）；
 #       jobs：build-test、lint、release-bin 的 head_sha／run_id 相符且 conclusion=success；
-#       artifact：名稱 ommd-release、未過期、workflow_run.id／head_sha 相符、恰好一個、size_in_bytes ≤ 200 MiB；
+#       artifact：名稱 ommd-release、未過期、workflow_run.id／head_sha 相符、恰好一個、size_in_bytes ≤ 200 MiB；下載解壓在 ulimit -f（200 MiB＋1 MiB）下執行、
+#            解壓後 ommd ≤ 200 MiB；
 #       內容：只有 ommd／BUILDINFO／SHA256SUMS 三個一般檔（無子目錄、symlink、隱藏檔）；SHA256SUMS 恰好兩行且相符；
 #       BUILDINFO 恰好 commit／run／version／lock_sha256 四鍵各一次（commit、run、version 相符）；ELF 64 位元 little-endian x86-64；
 #       `ommd --version` 在 bwrap 隔離環境（--unshare-all、唯讀 /usr /lib /lib64、無 HOME）執行且完全等於「<package> <SEMVER_SET>」。
@@ -83,8 +85,8 @@ if [ -n "$semver" ]; then
 else
   echo "== 未指定 SEMVER_SET：不打 v tag（版號由 release.sh 決定）"
 fi
-x=${DEPLOY_CI_RUN:-}; y=${DEPLOY_BRANCH:-}; z=${DEPLOY_CI_WAIT:-600}
-[ -n "$x" ] && echo "== 指定 CI run ${x//[^0-9]/}（release.sh 已判定 CI PASS；分支 ${y//[^A-Za-z0-9.\/_-]/}；等 release-bin 上限 ${z//[^0-9]/}s）"
+ci_run_in=${DEPLOY_CI_RUN:-}; ci_br_in=${DEPLOY_BRANCH:-}; ci_wait_in=${DEPLOY_CI_WAIT:-600}
+[ -n "$ci_run_in" ] && echo "== 指定 CI run ${ci_run_in//[^0-9]/}（release.sh 已判定 CI PASS；分支 ${ci_br_in//[^A-Za-z0-9.\/_-]/}；等 release-bin 上限 ${ci_wait_in//[^0-9]/}s）"
 # 預期的 --version（clap：<package name> <SEMVER_SET>）；兩條來源路徑都比對（審查 C10）
 pkg=$(awk -F'"' '/^\[/{p=($0=="[package]")} p&&/^name *=/{print $2; exit}' "$crate/Cargo.toml")
 want="$pkg $semver"
@@ -92,6 +94,7 @@ want="$pkg $semver"
 # ── 執行檔來源 (a)：CI artifact（規則見檔頭）──────────────────────────────────────
 CI_REPO_FULL=wusung/oh-my-moda; CI_WF=.github/workflows/ci.yml; CI_JOB=release-bin; CI_ART=ommd-release; CI_NEED="build-test lint"
 CI_MAX_BYTES=$(( 200 * 1024 * 1024 )); GH_MIN=2.63.1
+CI_FSIZE_KIB=$(( (CI_MAX_BYTES + 1024 * 1024) / 1024 ))   # ulimit -f：上限＋1 MiB 餘裕（審查 C11）。bash 的 ulimit -f 單位是 1024 位元組（只有 POSIX 模式是 512）
 ELF_MAGIC=7f454c46; ELF_CLASS64=02; ELF_DATA_LE=01; ELF_MACH_X86_64=3e00; EI_CLASS=4; EI_DATA=5; E_MACHINE=18   # ELF 標頭位移（位元組）
 DEPLOY_CI_WAIT=${DEPLOY_CI_WAIT:-600}; DEPLOY_CI_POLL=${DEPLOY_CI_POLL:-30}
 CIRUN=""; CISHA=""; CIWHY=""; CIT0=0; CIDL=0
@@ -114,14 +117,14 @@ job_state() { jq -r --arg j "$3" --arg s "$full" --argjson id "$2" '[.jobs[]? | 
   | if length==0 then "none" elif length>1 then "mismatch" else .[0] | if .head_sha!=$s or .run_id!=$id then "mismatch"
     elif .status!="completed" then "pending" else (.conclusion // "null") end end' <<<"$1" 2>/dev/null | tr -cd 'a-z_'; }
 ci_fetch() {
-  local rl rj c id st jb s j note pend bad art n size h v bv ghv bw a x
+  local rl rj c id st jb s j note pend bad art n size h v bv ghv bw a line_ver dl ahelp i
   [ "${DEPLOY_CI:-1}" != 0 ] || { CIWHY="DEPLOY_CI=0"; return 1; }
   [ -n "$semver" ] || { CIWHY="未指定 SEMVER_SET（手動部署），不找 CI 執行檔"; return 1; }
   [ "$REF" != main ] || { CIWHY="DEPLOY_REF=main（手動部署），不找 CI 執行檔"; return 1; }
   [[ $semver == *-rc.* ]] || { CIWHY="SEMVER_SET=$semver 不是候選版，不找 CI 執行檔"; return 1; }
   [[ $DEPLOY_CI_WAIT =~ ^[0-9]+$ && $DEPLOY_CI_POLL =~ ^[1-9][0-9]*$ ]] || { CIWHY="DEPLOY_CI_WAIT／DEPLOY_CI_POLL 格式錯誤"; return 1; }
   [ -z "${DEPLOY_CI_RUN:-}" ] || [[ $DEPLOY_CI_RUN =~ ^[1-9][0-9]*$ ]] || { CIWHY="DEPLOY_CI_RUN 格式錯誤"; return 1; }
-  CIBR=""; x=${semver%-rc.*}; BRRE="^(release|hotfix)/v${x//./\\.}\$"
+  CIBR=""; line_ver=${semver%-rc.*}; BRRE="^(release|hotfix)/v${line_ver//./\\.}\$"
   if [ -n "${DEPLOY_BRANCH:-}" ]; then [[ $DEPLOY_BRANCH =~ $BRRE ]] || { CIWHY="DEPLOY_BRANCH 與 SEMVER_SET 不符"; return 1; }
     BRRE="^${DEPLOY_BRANCH//./\\.}\$"; fi
   [ "$name" = ommd ] || { CIWHY="執行檔名 $name 不是 CI artifact 的 ommd"; return 1; }
@@ -137,11 +140,11 @@ ci_fetch() {
     if [ -n "${DEPLOY_CI_RUN:-}" ]; then   # 不查 run 清單
       cig rj api "repos/$CI_REPO_FULL/actions/runs/$DEPLOY_CI_RUN" || { CIWHY="gh api 查 run $DEPLOY_CI_RUN 失敗（3 次）"; return 1; }
       c=$(run_ok <<<"$rj")
-      [ "$(cut -d' ' -f2 <<<"$c")" = "$DEPLOY_CI_RUN" ] || { CIWHY="run $DEPLOY_CI_RUN 不符來源條件（本 repo、push、ci.yml、commit ${full:0:12}、分支 ${DEPLOY_BRANCH:-release|hotfix/v$x}）"; return 1; }
+      [ "$(cut -d' ' -f2 <<<"$c")" = "$DEPLOY_CI_RUN" ] || { CIWHY="run $DEPLOY_CI_RUN 不符來源條件（本 repo、push、ci.yml、commit ${full:0:12}、分支 ${DEPLOY_BRANCH:-release|hotfix/v$line_ver}）"; return 1; }
     else
       cig rl api "repos/$CI_REPO_FULL/actions/workflows/ci.yml/runs?head_sha=$full&event=push&per_page=30" || { CIWHY="gh api 查 run 失敗（3 次）"; return 1; }
       c=$(jq -c '.workflow_runs[]?' <<<"$rl" 2>/dev/null | run_ok | LC_ALL=C sort | tail -1)   # 只看最新的一個（審查 B2：不退回較舊的 run）
-      [ -n "$c" ] || { CIWHY="commit ${full:0:12} 沒有符合來源條件的 run（本 repo、push、ci.yml、${DEPLOY_BRANCH:-release|hotfix/v$x}）"; return 1; }
+      [ -n "$c" ] || { CIWHY="commit ${full:0:12} 沒有符合來源條件的 run（本 repo、push、ci.yml、${DEPLOY_BRANCH:-release|hotfix/v$line_ver}）"; return 1; }
     fi
     read -r _ id st CIBR <<<"$c"
     # 2. 同一個 run 的 build-test、lint、release-bin
@@ -172,13 +175,19 @@ ci_fetch() {
   [[ $size =~ ^[0-9]+$ ]] && [ "$size" -le "$CI_MAX_BYTES" ] || { CIWHY="run $CIRUN artifact 大小 ${size:-?} 超過上限 $CI_MAX_BYTES"; return 1; }
   if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then CIDIR=$(mktemp -d "$XDG_RUNTIME_DIR/ommd-ci.XXXXXX"); else CIDIR=$(mktemp -d); fi \
     || { CIWHY="mktemp 失敗"; return 1; }
-  for x in 1 2 3; do
+  # 解壓寫檔上限（2026-12-09 審查 C11）：子程序 ulimit -f＝CI_MAX_BYTES＋1 MiB 餘裕（bash 單位 1 KiB）；超過就寫不出去（gh 得 EFBIG、
+  #   其他程式收 SIGXFSZ），高壓縮比的 zip 在解壓途中就中止，不會先寫滿磁碟；解壓後仍以 stat 檢查大小（下方第 4 步）。
+  dl=""
+  for i in 1 2 3; do
     find "$CIDIR" -mindepth 1 -delete 2>/dev/null
     h=$(ci_left); [ "$h" -gt 60 ] && h=60; [ "$h" -gt 0 ] || break
-    timeout "$h" gh run download "$CIRUN" -R "$CI_REPO_FULL" -n "$CI_ART" -D "$CIDIR" >/dev/null 2>&1 </dev/null && { x=ok; break; }
+    ( ulimit -f "$CI_FSIZE_KIB" && exec timeout "$h" gh run download "$CIRUN" -R "$CI_REPO_FULL" -n "$CI_ART" -D "$CIDIR" >/dev/null 2>&1 </dev/null ) && { dl=ok; break; }
+    # 超過上限不重試：exit 153（SIGXFSZ，128＋25）或已寫到上限的檔（gh 是 Go，忽略 SIGXFSZ、寫到上限得 EFBIG）
+    [ $? = 153 ] || [ -n "$(find "$CIDIR" -type f -size +"$CI_MAX_BYTES"c -print -quit 2>/dev/null)" ] && { dl=big; break; }
     sleep 1
   done
-  [ "$x" = ok ] || { CIWHY="gh run download run $CIRUN 失敗（3 次）"; return 1; }
+  [ "$dl" = big ] && { CIWHY="run $CIRUN 解壓途中超過上限 $CI_MAX_BYTES（ulimit -f 中止下載）"; return 1; }
+  [ "$dl" = ok ] || { CIWHY="gh run download run $CIRUN 失敗（3 次）"; return 1; }
   # 4. 完整性：內容清單、SHA256SUMS、BUILDINFO（嚴格）、ELF
   [ "$(cd "$CIDIR" && find . -mindepth 1 -printf '%y %P\n' | LC_ALL=C sort | paste -sd,)" = "f BUILDINFO,f SHA256SUMS,f ommd" ] \
     || { CIWHY="run $CIRUN artifact 內容不符（只能有 ommd、BUILDINFO、SHA256SUMS 三個一般檔）"; return 1; }
@@ -205,9 +214,14 @@ ci_fetch() {
     && [ "$(byte_at "$CIDIR/ommd" $EI_DATA 1)" = $ELF_DATA_LE ] && [ "$(byte_at "$CIDIR/ommd" $E_MACHINE 2)" = $ELF_MACH_X86_64 ] \
     || { CIWHY="run $CIRUN ommd 不是 ELF 64 位元 little-endian x86-64"; return 1; }
   # 5. 信任依據：build provenance attestation（GitHub 代管 runner、本 repo ci.yml、本 commit、本分支）
-  a=(attestation verify "$CIDIR/ommd" --repo "$CI_REPO_FULL" --signer-workflow "$CI_REPO_FULL/$CI_WF" --source-digest "$full" --deny-self-hosted-runners)
-  cig x attestation verify --help && grep -q -- '--source-ref' <<<"$x" && a+=(--source-ref "refs/heads/$CIBR")
-  cig x "${a[@]}" || { CIWHY="run $CIRUN ommd 的 attestation 驗證失敗"; return 1; }
+  #   2026-12-09 審查 S6：--source-ref 必帶（gh 不支援 → 退回本機建置並記 ci_why，不得默默省略）；簽署 workflow 以 --cert-identity
+  #   完全比對憑證 SAN（https://github.com/<repo>/<ci.yml 路徑>@refs/heads/<分支>）——--signer-workflow 只是前綴比對，ci.yml 之後接任何字都會過。
+  cig ahelp attestation verify --help || { CIWHY="gh attestation verify --help 失敗（3 次）"; return 1; }
+  grep -q -- '--source-ref' <<<"$ahelp" && grep -q -- '--cert-identity ' <<<"$ahelp" \
+    || { CIWHY="gh ${ghv} 的 attestation verify 不支援 --source-ref／--cert-identity（無法驗分支與簽署 workflow）"; return 1; }
+  a=(attestation verify "$CIDIR/ommd" --repo "$CI_REPO_FULL" --cert-identity "https://github.com/$CI_REPO_FULL/$CI_WF@refs/heads/$CIBR"
+     --source-digest "$full" --source-ref "refs/heads/$CIBR" --deny-self-hosted-runners)
+  cig v "${a[@]}" || { CIWHY="run $CIRUN ommd 的 attestation 驗證失敗"; return 1; }
   # 6. --version：bwrap 隔離（無網路、無 HOME、唯讀系統目錄）
   chmod 0755 "$CIDIR/ommd"
   v=$(env -i PATH=/usr/bin:/bin timeout 30 "$bw" --unshare-all --die-with-parent --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 \

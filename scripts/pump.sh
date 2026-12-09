@@ -12,7 +12,7 @@
 #              且沒有批次進行中、沒有合併單在收集（或最舊已等超過 RELEASE_MAX_WAIT 秒）
 #              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
-#  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續 3 次或判定閒置 ≥90 分鐘）或判定閒置 ≥180 分鐘 → 【上報使用者】coordinator
+#  3e lead   ：出版阻斷修正單建立 ≥10 分鐘仍沒有 swe 在做 → 催 lead／triage 派工或搶佔 swe 名額（附建議對象）；30 分鐘一次；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】coordinator
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：先跑 cc-changelog.sh（1 小時快取，timeout 45）：上游 changelog 有比 SA 總表標記新的版本（NEW）→ 推 sa 逐版寫 REQ／記不適用（900 秒，key 帶最新版號）；
 #              UPTODATE → 每 6 小時推一次（研究總表未列功能）；FAIL → 記 log、每 6 小時推原訊息退路（lib-roles.sh sa_rule5）
@@ -25,9 +25,8 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
-LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=wD:pZ
+LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE
 declare -A PUSHED=()
-is_idle() { local s; s=$(status_of "$1"); [ "$s" = idle ] || [ "$s" = "done" ]; }
 push() { # key cooldown_s pane msg
   local f=$CD/${1//[^A-Za-z0-9_-]/_} now; now=$(date +%s)
   [ $(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) )) -lt "$2" ] && return 0
@@ -244,7 +243,7 @@ setsid bash "$(dirname "$0")/push-preflight.sh" >/dev/null 2>&1 < /dev/null &
 # 3e 閒置的出版阻斷修正單（使用者 2026-12-08：「pump 自動偵測閒置的出版阻斷單也一起做」；起因 FIX-LOOP-TEST-FAILURES-001 約 10 小時沒派出）：
 #    派給 swe 的出版阻斷修正單建立滿 BLOCKER_IDLE_MIN（10 分鐘）、沒有 swe 在做、尚未結 → 催 lead（From／To／Assignee 含 triage 時同時給 triage），附名額 n/CAP、
 #    各 swe 的 Task ID／優先序／commit 數與建議搶佔對象（名額未滿改為「請立即派工」）；同一張單 1800 秒最多一次；
-#    已催 ≥1 次且（連續 3 次後仍閒置，或自第一次判定閒置起 ≥90 分鐘），或判定閒置 ≥180 分鐘（不論催促是否送出）→ 【上報使用者】送 coordinator。herdr tab list 失敗 → 本輪略過。
+#    已催 ≥1 次且（連續催 3 次後 10 分鐘〔BLOCKER_RECHECK〕仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報（不論催促是否送出）→ 【上報使用者】送 coordinator。herdr tab list 失敗 → 本輪略過。
 #    不自動搶佔（不關 tab、不改 backlog）。辨識、閒置、已結的判斷見 lib-roles.sh blocker_fix_tickets／blocker_idle_scan／blk_closed。
 #    觸發事件：handoff/ 寫入、tab 增減、agent idle（event-watch 叫醒推進器）；備援間隔：推進器 600 秒定時；本規則另以 BLOCKER_POLL（120 秒）節流（掃 handoff 約 2 秒）。
 #    排在規則 3 lead-spawn 之前：同一輪 lead 先收出版阻斷訊息。規則 2 關過 tab 時不沿用本輪的 tab list（重查）。
@@ -275,9 +274,10 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 #    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
 is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
-#    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_ROOT_GLOBS、BLOCKER_WINDOW_S）：BATCH-*-test-fail 取視窗內全部、*-deploy-fail 只取 INTEGRATE-*（roles.md triage 一節）、其餘只取最新一張。
-BLOCKERS=$( { for gl in "${BLOCKER_ROOT_GLOBS[@]}"; do case $gl in BATCH-*) ;; '*-deploy-fail.md') ;; *) latest "$gl" ;; esac; done
-              find "$HANDOFF_DIR" -maxdepth 1 \( -name 'BATCH-*-test-fail-triage.md' -o -name 'INTEGRATE-*-deploy-fail.md' \) -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
+#    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_LATEST_GLOBS 只取最新一張、BLOCKER_WINDOW_GLOBS 取視窗內全部〔*-deploy-fail 只取 INTEGRATE-*，roles.md triage 一節〕、BLOCKER_WINDOW_S）。
+BLOCKERS=$( { for gl in "${BLOCKER_LATEST_GLOBS[@]}"; do latest "$gl"; done
+              for gl in "${BLOCKER_WINDOW_GLOBS[@]}"; do find "$HANDOFF_DIR" -maxdepth 1 -name "$gl" -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; done \
+                | awk -F/ '$NF !~ /-deploy-fail\.md$/ || $NF ~ /^INTEGRATE-/'; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
 overdue=""; oldest=0
 for f in $BLOCKERS; do
   age=$(( $(date +%s) - $(stat -c %Y "$f") ))
@@ -353,7 +353,7 @@ done
 #   SYNC／SYNC-FAIL（已合入 GitHub、本機 main 未同步）→ 推 platform 重跑（1800 秒一次），連續 3 次失敗 → 以【上報使用者】推 coordinator；
 #   FAIL 由 pr-land.sh 通知 coordinator（同一 head 一次），不推 platform；WAIT（含未核准）／ERROR 不動作。
 #   觸發事件：CI 結論與核准狀態沒有本機事件來源，隨其他事件順帶檢查；備援間隔：推進器 600 秒定時。
-pr_land_pump "$PLAT" wD:p12 "$CD"
+pr_land_pump "$PLAT" "$COORD_PANE" "$CD"
 
 # 7 lead QA 抽審（§4.2 D）：done-audit 抽中但尚無稽核檔
 q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.log" 2>/dev/null | tail -1)   # 只認 done-audit 寫的 sample 行；lead 追加的文字不算
@@ -362,7 +362,7 @@ q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.l
 # 7b main 的程式碼只由 batch-done.sh 合入（2026-12-07 起 main 為主幹；起因同 2026-12-06 swe-1082 自行合入 develop 繞過批次驗證）：
 #    最近 24 小時 main 第一親代上動到程式碼、卻不是「Merge …batch-<id>」的 commit → 彙整推 triage 裁決，以最新一筆 hash 為 key
 dd=$(git -C $ROOT log --first-parent --since=24.hours --format='%ct|%h|%s' main -- "$RS/crates" "$RS/Cargo.toml" "$RS/Cargo.lock" 2>/dev/null \
-     | awk -F'|' -v c="$(date -d '2026-12-07 06:50' +%s)" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
+     | awk -F'|' -v c="$DEVELOP_RETIRED_EPOCH" '$1>=c && $3 !~ /batch-[0-9]{8}-[0-9]{4}/ && $3 !~ /^Merge branch .develop./ {printf "%s %s「%s」；", strftime("%H:%M",$1), $2, substr($3,1,60)}')
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
   push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次方式變動：$dd（main 程式碼只由 platform 批次經 batch-done.sh 合入，skill reference/lifecycle.md 原 Git Worktree §4）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"

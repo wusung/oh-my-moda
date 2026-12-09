@@ -4,7 +4,9 @@
 #   Stop hook  ：stdin 為 hook JSON；只在 moda 工作階段（ANTHROPIC_BASE_URL=127.0.0.1:4000）生效。
 #   稽核模式  ：unexecuted-cmd-guard.sh --audit <transcript.jsonl>...  逐輪列出未執行指令。
 set -u
+[ "${1:-}" = --audit ] && HOOK_LIB_FULL=1   # 稽核模式在任何工作階段都完整載入 lib
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "unexecuted-cmd-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），本輪未檢查（Stop hook fail-open 但可見）；請回報 coordinator 修 hook" >&2; exit 1; }   # 固定 PATH／jq（2026-12-08 審查 H4）
+[ "${1:-}" = --audit ] || hook_is_agent_session || exit 0   # 先判斷工作階段：非 moda／ommd-moda 直接放行（不讀 stdin、不跑 fail-closed 外殼；2026-12-09 審查 Q2）
 JQ_TURNS='
   # 輸入以 -R -s 讀整份 transcript：逐行 fromjson?，略過寫到一半或損壞的行（輸入問題不算 hook 失敗；編譯錯誤仍會報錯）
   [ split("\n")[] | fromjson? | objects ] |
@@ -52,7 +54,6 @@ jqerr() {
   exit 1
 }
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 sha=$(jq -r '.stop_hook_active // false' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$sha"
 [ "$sha" = true ] && exit 0
 tp=$(jq -r '.transcript_path // empty' <<<"$in" 2>&1) || jqerr "讀取 hook 輸入" "$tp"

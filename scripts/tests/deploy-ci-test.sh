@@ -67,12 +67,12 @@ case "$1" in
     mkdir -p "$d" && cp -a "$FX/art_$id/." "$d/" ;;
   attestation)
     [ "$2" = verify ] || w "$@"
-    [ "${3:-}" = --help ] && { echo "Flags: --repo --signer-workflow --source-digest --source-ref --deny-self-hosted-runners"; exit 0; }
+    [ "${3:-}" = --help ] && { [ -f "$FX/nosrcref" ] && echo "Flags: --repo --signer-workflow --cert-identity string --source-digest --deny-self-hosted-runners" || echo "Flags: --repo --signer-workflow --cert-identity string --source-digest --source-ref --deny-self-hosted-runners"; exit 0; }
     f=$3; shift 3; declare -A A=(); dsh=""
     while [ $# -gt 0 ]; do case $1 in --deny-self-hosted-runners) dsh=1 ;; --*) A[$1]=$2; shift ;; esac; shift; done
-    echo "verify $f repo=${A[--repo]:-} wf=${A[--signer-workflow]:-} digest=${A[--source-digest]:-} ref=${A[--source-ref]:-} deny=$dsh" >> "$FX/attest.log"
+    echo "verify $f repo=${A[--repo]:-} wf=${A[--signer-workflow]:-} id=${A[--cert-identity]:-} digest=${A[--source-digest]:-} ref=${A[--source-ref]:-} deny=$dsh" >> "$FX/attest.log"
     [ -f "$FX/attest_fail" ] && exit 1
-    [ "${A[--repo]:-}" = wusung/oh-my-moda ] && [ "${A[--signer-workflow]:-}" = wusung/oh-my-moda/.github/workflows/ci.yml ] \
+    [ "${A[--repo]:-}" = wusung/oh-my-moda ] && [ -z "${A[--signer-workflow]:-}" ] && [ "${A[--cert-identity]:-}" = "https://github.com/wusung/oh-my-moda/.github/workflows/ci.yml@refs/heads/$(cat "$FX/expect_br")" ] \
       && [ "${A[--source-digest]:-}" = "$(cat "$FX/expect_sha")" ] && [ "${A[--source-ref]:-}" = "refs/heads/$(cat "$FX/expect_br")" ] && [ "$dsh" = 1 ] \
       && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$FX/attested")" ] || exit 1 ;;
   *) w "$@" ;;
@@ -185,8 +185,8 @@ ok "1 主執行檔＝artifact 的 ommd、權限 0755"  bash -c 'cmp -s "$1" "$2"
 ok "1 舊版保留為 .prev"  cmp -s "$P.prev" "$T/old-ommd"
 ok "1 deployed.json：source、ci_run、ci_why 空、sha256 完整 64 碼"  bash -c '[ "$(jq -r .source "$1")" = ci-run-9001 ] && [ "$(jq -r .ci_run "$1")" = 9001 ] && [ "$(jq -r .ci_why "$1")" = "" ] && [ "$(jq -r .sha256 "$1")" = "$(sha256sum "$2" | cut -d" " -f1)" ]' _ "$ST/deployed.json" "$P"
 ok "1 DEPLOYMENTS.md 記來源、tag v$VER 指向部署 commit"  bash -c 'grep -qF -- "- 來源: CI run 9001" "$1" && [ "$(git -C "$2" rev-parse "v$3^{commit}")" = "$4" ]' _ "$R/DEPLOYMENTS.md" "$R" "$VER" "$SHA"
-ok "1 attestation verify 參數：repo、signer-workflow、source-digest＝commit、source-ref＝refs/heads/$BR、deny-self-hosted"  \
-  grep -qxF "verify $XDG_RUNTIME_DIR/$(sed -n 's#^download-dir '"$XDG_RUNTIME_DIR"'/##p' "$FX/gh.log" | head -1)/ommd repo=wusung/oh-my-moda wf=wusung/oh-my-moda/.github/workflows/ci.yml digest=$SHA ref=refs/heads/$BR deny=1" "$FX/attest.log"
+ok "1 attestation verify 參數：repo、cert-identity＝ci.yml@refs/heads/$BR（完全比對，不用前綴比對的 signer-workflow）、source-digest＝commit、source-ref＝refs/heads/$BR、deny-self-hosted"  \
+  grep -qxF "verify $XDG_RUNTIME_DIR/$(sed -n 's#^download-dir '"$XDG_RUNTIME_DIR"'/##p' "$FX/gh.log" | head -1)/ommd repo=wusung/oh-my-moda wf= id=https://github.com/wusung/oh-my-moda/.github/workflows/ci.yml@refs/heads/$BR digest=$SHA ref=refs/heads/$BR deny=1" "$FX/attest.log"
 ok "1 下載到 XDG_RUNTIME_DIR（不在 state 目錄），結束後暫存目錄與 .ommd.new.* 都清掉"  bash -c 'grep -q "^download-dir $1/ommd-ci\." "$2" && [ -z "$(ls -A "$1")" ] && [ -z "$(find "$3" "$4" -maxdepth 1 \( -name ".ci-bin.*" -o -name "ommd-ci.*" -o -name ".ommd.new.*" \))" ]' _ "$XDG_RUNTIME_DIR" "$FX/gh.log" "$ST" "$HOME/.cargo/bin"
 ok "1 有查 build-test、lint、release-bin（jobs）與 artifact；沒有 runs/<id> 單筆查詢（未給 DEPLOY_CI_RUN）"  bash -c '[ "$(grep -c "runs/9001/jobs" "$1")" -ge 1 ] && grep -q "runs/9001/artifacts" "$1" && ! grep -qE "actions/runs/9001\$" "$1"' _ "$FX/gh.log"
 
@@ -241,7 +241,12 @@ good; setarts $RID "$(artj $RID ommd-release false 1000 $RID "$OTHER")"; fallbac
 good; setarts $RID "$(artj $RID ommd-release false 1000 9999)"; fallback "4j4 artifact workflow_run.id 不符" "沒有恰好一個可用的 ommd-release artifact"
 good; setarts $RID "$(artj $RID ommd-release false $(( 200 * 1024 * 1024 + 1 )))"; fallback "4j5 artifact 大小超過 200 MiB" "超過上限"
 good; setarts $RID "$(artj $RID ommd-release false 600000)"; truncate -s 300M "$FX/art_$RID/ommd"
-  fallback "4j6 zip 約 600 KB、解壓後 ommd 300 MiB（審查 e2e F30b）" "解壓後 ommd 大小 314572800 超過上限"
+  fallback "4j6 zip 約 600 KB、解壓後 ommd 300 MiB（審查 e2e F30b）→ ulimit -f 在解壓途中中止（審查 C11）" "解壓途中超過上限 209715200（ulimit -f 中止下載）"
+ok "4j6 超過上限不重試下載"  [ "$(ghn '^download-dir')" = 1 ]
+good; setarts $RID "$(artj $RID ommd-release false 600000)"; head -c $(( 200 * 1024 * 1024 + 4096 )) /dev/zero > "$FX/art_$RID/ommd"
+  fallback "4j7 解壓後 200 MiB＋4 KiB（在 ulimit 餘裕內）→ 解壓後 stat 檢查仍擋" "解壓後 ommd 大小 209719296 超過上限"
+chk_ulimit() { grep -qF 'ulimit -f "$CI_FSIZE_KIB"' "$1" && grep -qF 'CI_FSIZE_KIB=$(( (CI_MAX_BYTES + 1024 * 1024) / 1024 ))' "$1" && [ "$(bash -c 'ulimit -f 2; head -c 4096 /dev/zero > "$0"; stat -c %s "$0"' "$2/ulprobe" 2>/dev/null)" = 2048 ]; }
+ok "4j8 deploy-ommd.sh 以 ulimit -f（bash 單位 1 KiB；200 MiB＋1 MiB）包住 gh run download"  chk_ulimit "$R/scripts/deploy-ommd.sh" "$FX"
 good; echo x > "$FX/art_$RID/extra"; fallback "4k artifact 多一個檔" "artifact 內容不符"
 good; mkdir "$FX/art_$RID/sub"; fallback "4k2 artifact 有子目錄" "artifact 內容不符"
 good; ln -s ommd "$FX/art_$RID/link"; fallback "4k3 artifact 有 symlink" "artifact 內容不符"
@@ -263,6 +268,8 @@ good; setart $RID "oh-my-moda-cli 0.2.0-rc.9"; fallback "4o --version 不符" "-
 good; touch "$FX/attest_fail"; fallback "4s attestation 驗證失敗" "attestation 驗證失敗"
 good; echo release/v9.9.9 > "$FX/expect_br"; fallback "4s2 attestation 的 source-ref 不符" "attestation 驗證失敗"
 good; echo 2.63.0 > "$FX/ghver"; fallback "4t gh 版本過低（2.63.0）" "gh 版本 2.63.0 低於 2.63.1"
+good; touch "$FX/nosrcref"; fallback "4t2 gh attestation verify 不支援 --source-ref → 退回本機並記 ci_why（不得默默省略，審查 S6）" "不支援 --source-ref／--cert-identity"
+ok "4t2 不支援 --source-ref 時沒有執行 attestation verify"  bash -c '! grep -q "^verify " "$1" 2>/dev/null' _ "$FX/attest.log"
 good; fallback_nobw() { local c0; c0=$(cargo_n); OUT=$(cd "$R" && PATH=$FB:$NOBW DEPLOY_REF=$SHA SEMVER_SET=$VER bash "$R/scripts/deploy-ommd.sh" ZT-1 2>&1 </dev/null); }
   fallback_nobw; ok "4u 沒有 bwrap → 本機（原因寫明）"  bash -c 'tail -1 <<<"$1" | grep -qF "來源：本機 cargo install（沒有 bwrap"' _ "$OUT"
 good; DEPLOY_CI_WAIT=abc fallback "4v DEPLOY_CI_WAIT 格式錯誤" "DEPLOY_CI_WAIT／DEPLOY_CI_POLL 格式錯誤"

@@ -13,9 +13,9 @@
 #   指令名支援 brace／glob 展開比對（{ommd,}、omm?、omm[d]）。
 set -u
 . "${BASH_SOURCE[0]%/*}/lib-hook.sh" 2>/dev/null || { echo "ommd-run-guard：lib-hook.sh 載入失敗（檔案或 /usr/bin/perl 缺少），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
+hook_is_agent_session || exit 0   # 先判斷工作階段：非 moda／ommd-moda 直接放行（不讀 stdin、不跑 fail-closed 外殼；2026-12-09 審查 Q2）
 hook_failclosed ommd-run "$0" "$@"   # 內層崩潰（rc 非 0／2）→ exit 2 擋下
 in=$(cat)
-[ "${ANTHROPIC_BASE_URL:-}" = "http://127.0.0.1:4000" ] || [ "${OMMD_BASE_URL:-}" = "http://127.0.0.1:4000" ] || exit 0   # moda 與 ommd-moda（swe-ommd）都受防護（2026-12-07 安全審查）
 # jq 缺少、損壞或輸入非 JSON → fail-closed（exit 2＝擋下，stderr 給 agent 看）；不得因 jq 失敗靜默放行（2026-12-08）
 jq -e 'type=="object"' >/dev/null 2>&1 <<<"$in" || { echo "ommd-run-guard：jq 無法解析 hook 輸入（jq 缺少／損壞或輸入非 JSON），為安全起見擋下；請回報 coordinator 修 hook" >&2; exit 2; }
 [ "$(jq -r '.tool_name // empty' <<<"$in")" = Bash ] || exit 0
@@ -23,11 +23,7 @@ c=$(jq -r '.tool_input.command // empty' <<<"$in")
 bg=$(jq -r '.tool_input.run_in_background // false' <<<"$in")
 # 快速放行：原字串沒有 m、\、glob 字元就不可能拼出或展開成 ommd/omd（$'\x6d' 這類跳脫含 \，一律詳查）
 [[ $c == *[mM\\*?[]* ]] || exit 0
-deny() {
-  hook_log ommd-run "" "$c"
-  jq -n --arg r "已攔截：$1 規定：執行 ommd/omd 一律 \`timeout 60 <ommd 指令> </dev/null 2>&1 | head -200\`（互動模式用 printf 餵輸入時同樣要 timeout＋head；每個 ommd 呼叫各自緊接 timeout），只在沙盒、前景執行，不得 run_in_background、\`&\`、nohup／setsid。原因：ommd 互動模式讀到 EOF 不結束會無限輸出（缺陷 D-002），2026-12-04 曾寫出 5.4G 檔案造成主機 OOM。" \
-    '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'
-  exit 0
+deny() { hook_deny ommd-run "" "$c" "已攔截：$1 規定：執行 ommd/omd 一律 \`timeout 60 <ommd 指令> </dev/null 2>&1 | head -200\`（互動模式用 printf 餵輸入時同樣要 timeout＋head；每個 ommd 呼叫各自緊接 timeout），只在沙盒、前景執行，不得 run_in_background、\`&\`、nohup／setsid。原因：ommd 互動模式讀到 EOF 不結束會無限輸出（缺陷 D-002），2026-12-04 曾寫出 5.4G 檔案造成主機 OOM。"
 }
 # is_ommd <字>：basename 是 ommd/omd，或 brace／glob 展開後可能是（只對安全字元集合做 brace 展開，不執行任何東西）
 is_ommd() {

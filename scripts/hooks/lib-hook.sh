@@ -6,6 +6,11 @@
 # 測試覆寫（只給 scripts/tests/hooks-test.sh 用；hook 的環境來自 moda 啟動程序，agent 的 Bash tool 無法改）：
 #   OMMD_HOOK_JQ=<jq 絕對路徑>   以指定 jq 執行（測 jq 1.7.1／損壞 jq）。不用 PATH 覆寫的理由：PATH 已固定 /usr/bin 優先，系統 jq 一定勝出。
 #   OMMD_HOOK_BIN=<目錄>         取代 ~/.local/bin（測試的假 herdr）；排在 /usr/bin:/bin 之後，不能遮蔽系統工具。
+# 工作階段判斷（2026-12-09 審查 Q2）：moda／ommd-moda agent＝ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm（與 lib-roles.sh is_agent_session 同義）。
+#   hook 載入本檔後第一件事就是 `hook_is_agent_session || exit 0`；非 agent 工作階段載入到這裡就返回（不設 PATH、不檢查 perl、不讀 stdin、不跑 fail-closed 外殼）。
+#   HOOK_LIB_FULL=1：一律完整載入（unexecuted-cmd-guard --audit 在非 agent 工作階段使用）。
+hook_is_agent_session() { [ "${ANTHROPIC_BASE_URL:-}" = http://127.0.0.1:4000 ] || [ "${OMMD_BASE_URL:-}" = http://127.0.0.1:4000 ]; }
+hook_is_agent_session || [ -n "${HOOK_LIB_FULL:-}" ] || return 0
 PATH=/usr/bin:/bin:${OMMD_HOOK_BIN:-/home/ubuntu/.local/bin}
 export PATH
 HOOK_JQ=/usr/bin/jq
@@ -143,6 +148,9 @@ hook_lex() {
   HFULL=${HCL[HCN+1]:-}; HFULL=${HFULL//$'\x1f'/$'\n'}; HSTRUCT=${HCL[HCN+2]:-}; HSTRUCT=${HSTRUCT//$'\x1f'/$'\n'}
 }
 
+# hook_deny <hook 名> <類別> <紀錄內容（原指令或「工具 路徑」）> <理由>：寫擋下紀錄（經 hook_log 遮蔽 TOKEN／KEY）並輸出 PreToolUse deny JSON，exit 0。
+#   5 支 PreToolUse hook 一律經此擋下（2026-12-09 審查 Q8）
+hook_deny() { hook_log "$1" "$2" "$3"; jq -n --arg r "$4" '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:"deny",permissionDecisionReason:$r}}'; exit 0; }
 # hook_log <hook 名> <類別> <原指令>：寫一行擋下紀錄；GH_TOKEN／*_TOKEN／*KEY／Bearer 值遮成 ***，換行轉 ⏎，截 200 字
 hook_log() {
   local r; r=$(sed -zE 's/(([A-Za-z0-9_]*(TOKEN|KEY|token|key|SECRET|secret|PASSWORD|password))=)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^[:space:];&|]*)/\1***/g; s/(Bearer|bearer|token|Token)([[:space:]]+)[^[:space:]"'"'"']+/\1\2***/g' <<<"$3")
