@@ -3,6 +3,7 @@
 
 ## v0.2.0（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722，tag v0.2.0）
 - SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
+- SA-011: 新增 `--settings` 與 `--setting-sources` 選項，允許載入自訂設定檔或指定設定來源。
 - SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
 - SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
 - SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
