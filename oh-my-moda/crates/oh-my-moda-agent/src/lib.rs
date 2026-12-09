@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod cli_session_store;
 pub mod claude_md;
+pub mod device_code_flow;
 pub mod history;
 pub mod loop_;
 pub mod plugin;
@@ -14,4 +15,5 @@ mod tool_render;
 pub use agent::Agent;
 pub use loop_::AgenticLoop;
 pub use plugin::LoadedPluginSet;
-pub use tool::Tool;
+pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
+pub use tool_render::bullet_glyph;

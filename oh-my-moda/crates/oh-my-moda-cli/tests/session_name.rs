@@ -88,7 +88,14 @@ fn ac_056_03_terminal_title_contains_name() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440200";
     ommd(dir.path())
-        .args(["--name", "mysession", "--session-id", uuid, "--print", "test"])
+        .args([
+            "--name",
+            "mysession",
+            "--session-id",
+            uuid,
+            "--print",
+            "test",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("\x1b]0;mysession\x1b\\"));
@@ -100,13 +107,21 @@ fn ac_056_02_session_store_name_persisted() {
     let dir = tempfile::tempdir().unwrap();
     let uuid = "123e4567-e89b-12d3-a456-426655440201";
     ommd(dir.path())
-        .args(["--name", "mysession", "--session-id", uuid, "--print", "test"])
+        .args([
+            "--name",
+            "mysession",
+            "--session-id",
+            uuid,
+            "--print",
+            "test",
+        ])
         .assert()
         .success();
 
     let raw = std::fs::read_to_string(dir.path().join(format!("{uuid}.json")))
         .expect("session store file must exist");
-    let record: serde_json::Value = serde_json::from_str(&raw).expect("store file must be valid JSON");
+    let record: serde_json::Value =
+        serde_json::from_str(&raw).expect("store file must be valid JSON");
     assert_eq!(
         record.get("name").and_then(|v| v.as_str()),
         Some("mysession"),
@@ -146,27 +161,40 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         .spawn()
         .expect("spawn ommd --remote-control");
 
-    // Wait for the server to accept connections (deadline 15s).
+    // Wait for the server to accept connections and answer the handshake (deadline 15s).
+    // REL-v0.1.4：高負載下 listener 剛起來時可能先 reset 第一個連線（load 36 時 4 次失敗 1 次），重連到期限內為止。
     let deadline = Instant::now() + Duration::from_secs(15);
-    let stream = loop {
-        match TcpStream::connect(("127.0.0.1", port)) {
-            Ok(s) => break s,
-            Err(_) => {
-                assert!(Instant::now() < deadline, "remote-control server did not start within 15s");
+    let line = loop {
+        let attempt = (|| -> std::io::Result<String> {
+            let stream = TcpStream::connect(("127.0.0.1", port))?;
+            let mut reader = BufReader::new(stream.try_clone()?);
+            let mut writer = stream;
+            writer.write_all(b"AUTH test-key\n")?;
+            writer.flush()?;
+            let mut line = String::new();
+            reader.read_line(&mut line)?;
+            if line.is_empty() {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::UnexpectedEof,
+                    "empty handshake",
+                ));
+            }
+            Ok(line)
+        })();
+        match attempt {
+            Ok(l) => break l,
+            Err(e) => {
+                assert!(
+                    Instant::now() < deadline,
+                    "remote-control handshake did not succeed within 15s: {e}"
+                );
                 if let Some(status) = child.try_wait().expect("try_wait") {
                     panic!("ommd --remote-control exited early with {status}");
                 }
-                std::thread::sleep(Duration::from_millis(50));
+                std::thread::sleep(Duration::from_millis(100));
             }
         }
     };
-
-    let mut reader = BufReader::new(stream.try_clone().expect("clone stream"));
-    let mut writer = stream;
-    writer.write_all(b"AUTH test-key\n").expect("send auth");
-    writer.flush().expect("flush auth");
-    let mut line = String::new();
-    reader.read_line(&mut line).expect("read handshake response");
 
     let _ = child.kill();
     let _ = child.wait();

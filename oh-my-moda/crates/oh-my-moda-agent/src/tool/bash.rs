@@ -5,7 +5,7 @@ use std::any::Any;
 use std::time::Duration;
 use tokio::time::timeout;
 
-/// A tool for executing bash commands.
+/// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
 pub struct BashTool;
 
 /// Default timeout for bash commands, per NFL-001.01.
@@ -45,7 +45,7 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> &'static str {
-        "A tool for executing bash commands."
+        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management."
     }
 
     fn input_schema(&self) -> Value {

@@ -1,5 +1,5 @@
-pub mod renderer;
 pub mod input;
+pub mod renderer;
 
-pub use renderer::Renderer;
 pub use input::Input;
+pub use renderer::Renderer;

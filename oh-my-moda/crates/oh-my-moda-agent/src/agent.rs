@@ -1,7 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
-use crate::tool::enter_plan_mode::EnterPlanMode;
-use crate::tool::exit_plan_mode::ExitPlanMode;
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -411,10 +409,24 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate default system prompt with available tools when no other system prompt is provided
-            let mut tool_descriptions = Vec::new();
-            for (name, tool) in &self.tools {
-                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            // Generate base system prompt based on actual registered tools
+            let mut has_read = false;
+            let mut has_edit = false;
+            let mut has_write = false;
+            let mut has_glob = false;
+            let mut has_grep = false;
+            let mut has_webfetch = false;
+
+            for tool in self.tools.values() {
+                match tool.name() {
+                    "read" => has_read = true,
+                    "edit" => has_edit = true,
+                    "write" => has_write = true,
+                    "glob" => has_glob = true,
+                    "grep" => has_grep = true,
+                    "webfetch" => has_webfetch = true,
+                    _ => {}
+                }
             }
 
             // Determine if we're in default mode (bash-only) or --tools default mode (all tools)

@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# smoke-test.sh — 流程腳本煙霧測試：dashboard-data.sh（假 repo 實跑、驗 JSON）、patrol.sh／pump.sh（語法＋可 source 的函式單測）
+#
+# 用法：
+#   bash scripts/tests/smoke-test.sh                 # 測本 repo 工作樹的 scripts/
+#   SRC=<repo 根> bash scripts/tests/smoke-test.sh   # 測別的 checkout 的 scripts/（只讀）
+#   E2E_KEEP=1 …                                     # 保留暫存目錄（路徑印到 stderr）
+#   SMOKE_SRC_IGNORE=<PCRE> …                        # SAFE 的 SRC git status 比對再多排除的路徑（其他 agent 同時改檔時用）
+# 隔離（共用框架 scripts/tests/lib-e2e.sh）：
+#   - 假 repo＋假 HOME（fresh）；被測腳本複製進假 repo 並改指向假 repo；PATH 前置假 cargo／herdr／rg。
+#   - 本檔另在暫存目錄放一支「可設定回應」的假 herdr（tab／pane list、agent get、pane read、agent read 由 $FH 目錄的檔案決定），
+#     其餘子指令交給 fake-bin/herdr；全部呼叫都記到 $E_LOG/herdr.log。不連任何真 herdr。
+#   - patrol.sh／pump.sh 沒有 dry-run／唯讀旗標，主流程會 prompt herdr、改 main ref、關 tab → 不跑主流程，
+#     只做 bash -n、靜態檢查，並 source lib-roles.sh／lib-batch.sh／lib-release.sh 對兩支共用的純函式與 herdr 包裝做單測。
+#   - SAFE：SRC git status（排除其他 agent 會同時新增的 scripts/tests/ 與 oh-my-moda/deny.toml）、真 HOME 出版狀態、
+#     真 repo /home/ubuntu/Workspace/oh-my-moda 的 e2e 痕跡（存在時）前後比對。
+# 相依：bash、git、jq、coreutils、GNU grep（-P）、sed、awk、flock。不需要 rg、python、herdr、cargo。
+# 契約：最後一行 `E2E PASS <n>` 或 `E2E FAIL <失敗數>/<總數>`；exit 0／1；ABORT exit 2。
+set -u
+SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
+# shellcheck source=scripts/tests/lib-e2e.sh
+. "$SCRIPT_DIR/lib-e2e.sh"
+[ $# -eq 0 ] || { echo "用法：bash scripts/tests/smoke-test.sh（不接受參數；環境變數見檔頭）" >&2; exit 2; }
+# SRC 工作樹比對排除其他 agent 同時新增／修改的路徑（覆寫 lib-e2e.sh 的版本；e2e_init／e2e_safe_end 都呼叫它）
+SMOKE_SRC_IGNORE=${SMOKE_SRC_IGNORE:-}   # 額外排除的路徑（PCRE，相對 repo 根），例：'scripts/ci-[^/]*\.sh'
+e2e_src_status() { GIT_OPTIONAL_LOCKS=0 git -C "$SRC" status --porcelain 2>&1 | grep -vP "^.. \"?(scripts/tests/|oh-my-moda/deny\.toml${SMOKE_SRC_IGNORE:+|$SMOKE_SRC_IGNORE})"; }
+e2e_init ommd-smoke-e2e
+
+# ── 可設定回應的假 herdr ────────────────────────────────────────────────
+FH=$E/fh; mkdir -p "$FH/agent" "$FH/screen" "$FH/aread"
+mv "$E/bin/herdr" "$E/bin/herdr.base"
+cat > "$E/bin/herdr" <<'EOF'
+#!/usr/bin/env bash
+# 假 herdr（smoke-test 用）：讀 $FH 下的檔案回應；沒有對應檔案就交給 herdr.base（只記錄、回空結果）。
+log=${E_LOG:?}; d=${FH:?}
+k() { printf '%s' "${1//[^A-Za-z0-9]/_}"; }
+case "${1:-} ${2:-}" in
+  "tab list")   [ -f "$d/tabs.json" ]  && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$d/tabs.json"; exit 0; } ;;
+  "pane list")  [ -f "$d/panes.json" ] && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$d/panes.json"; exit 0; } ;;
+  "agent get")  f=$d/agent/$(k "${3:-}");  [ -f "$f" ] && { printf '%s\n' "herdr $*" >> "$log/herdr.log"; cat "$f"; exit 0; } ;;
+  "pane read")  f=$d/screen/$(k "${3:-}"); printf '%s\n' "herdr $*" >> "$log/herdr.log"; [ -f "$f" ] && { cat "$f"; exit 0; }; exit 1 ;;
+  "agent read") f=$d/aread/$(k "${3:-}");  printf '%s\n' "herdr $*" >> "$log/herdr.log"; [ -f "$f" ] && cat "$f"; exit 0 ;;
+esac
+exec "$(dirname "$0")/herdr.base" "$@"
+EOF
+chmod +x "$E/bin/herdr"; export FH
+fk() { printf '%s' "${1//[^A-Za-z0-9]/_}"; }
+agent_st() { printf '{"result":{"agent":{"agent":"%s","agent_status":"%s"}}}\n' "$2" "$3" > "$FH/agent/$(fk "$1")"; }   # <pane> <agent> <status>
+hlog_n() { wc -l < "$E_LOG/herdr.log" 2>/dev/null || echo 0; }
+hlog_since() { tail -n +"$(( $1 + 1 ))" "$E_LOG/herdr.log" 2>/dev/null; }
+
+# u '<snippet>'：在假 repo 內新開 bash，source lib-roles.sh＋lib-release.sh 後執行 snippet；輸出存 OUT，回傳 snippet 的結束碼
+u() { local rc; OUT=$(cd "$R" && bash -c '. scripts/lib-roles.sh && . scripts/lib-release.sh || exit 99; '"$1" 2>&1); rc=$?; return $rc; }
+fexists() { [ -e "$1" ]; }
+jqf() { jq -e "$2" "$1" >/dev/null 2>&1; }   # <檔案> <jq 條件>
+pf()  { jq -r --arg k "$1" '.[] | select(.key==$k) | .value' "$D/pipeline.json"; }
+vf()  { jq -r --arg v "$1" ".[] | select(.version==\$v) | .$2" "$D/versions.json"; }
+
+########################################################################
+echo "== S0 靜態：被測腳本語法與 dry-run 旗標"
+for s in dashboard-data.sh patrol.sh pump.sh lib-roles.sh lib-batch.sh lib-release.sh; do
+  OUT=$(bash -n "$SRC/scripts/$s" 2>&1)
+  chk "S0 bash -n $s"  eq "$OUT" ""
+done
+for s in patrol.sh pump.sh; do
+  OUT=$(grep -nP -- '--dry|DRY_RUN|--read-only|getopts' "$SRC/scripts/$s")
+  chk "S0 $s 沒有 dry-run／唯讀旗標（因此只做語法與函式單測，不跑主流程）"  bash -c '! grep -qP -- "(^|[^-])--dry-run|DRY_RUN|--read-only|getopts" "$1"' _ "$SRC/scripts/$s"
+  OUT=$(grep -n 'lib-roles.sh' "$SRC/scripts/$s")
+  chk "S0 $s 以 \$(dirname \"\$0\")/lib-roles.sh 載入共用設定（複製到假 repo 後不會回指真 repo）"  out_has '. "$(dirname "$0")/lib-roles.sh"'
+done
+
+########################################################################
+echo "== S1 dashboard-data.sh：假 repo 出版 rc.1 後產出 JSON"
+fresh s1
+task ZT-901 swe-1 a.rs "A v1"; rel
+chk "S1 前置：release.sh 出 v0.2.0-rc.1"                 last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+task ZT-902 swe-1 b.rs "B v1"                    # 開放線 v0.3.0 的未出版任務
+setst ZT-903 Pending; setst ZT-904 Redo
+printf '%s [release] PASS v0.2.0-rc.1\n%s [batch] e2e 批次紀錄\n%s [patrol] e2e 巡邏\n' "$(date '+%F %T')" "$(date '+%F %T')" "$(date '+%F %T')" >> "$R/docs/coordination/patrol.log"
+cat > "$FH/tabs.json" <<'EOF'
+{"result":{"tabs":[{"tab_id":"t1","label":"1"},{"tab_id":"t2","label":"lead"},{"tab_id":"t3","label":"pm"},{"tab_id":"t4","label":"platform"}]}}
+EOF
+cat > "$FH/panes.json" <<'EOF'
+{"result":{"panes":[{"pane_id":"wD:p1","tab_id":"t1","agent":null},{"pane_id":"wD:pT","tab_id":"t2","agent":"claude","agent_status":"idle"},
+{"pane_id":"wD:pW","tab_id":"t3","agent":"claude","agent_status":"working"},{"pane_id":"wD:pZ","tab_id":"t4","agent":"claude","agent_status":"done"}]}}
+EOF
+agent_st wD:pT claude idle; agent_st wD:pW claude working; agent_st wD:pZ claude "done"
+D=$G/dash; mkdir -p "$D"; s0=$(snap); h0=$(hlog_n)
+OUT=$(cd "$R" && bash scripts/dashboard-data.sh "$D" 2>&1); rc=$?
+s1=$(snap); hcalls=$(hlog_since "$h0")
+chk "S1 dashboard-data 結束碼 0"                          eq "$rc" 0
+chk "S1 最後一行 DASHBOARD-DATA <輸出目錄>"               last_re "^DASHBOARD-DATA \Q$D\E \d{4}-\d\d-\d\d \d\d:\d\d:\d\d$"
+chk "S1 唯讀：假 repo 的 ref／HEAD／status／handoff 不變"  eq "$s0" "$s1"
+OUT=$hcalls
+chk "S1 只查詢 herdr（沒有 agent prompt／pane run／send-text／tab close）"  bash -c '! grep -qP "^herdr (agent prompt|pane run|pane send-|tab close|tab create)" <<<"$1"' _ "$hcalls"
+chk "S1 有呼叫 herdr tab list／pane list"                 bash -c 'grep -q "^herdr tab list" <<<"$1" && grep -q "^herdr pane list" <<<"$1"' _ "$hcalls"
+for n in roles merges pipeline backlog events integrations backlog_items dev_commits batch_tasks versions; do
+  OUT=$(jq -c 'type' "$D/$n.json" 2>&1)
+  chk "S1 $n.json 可被 jq 解析且為陣列"                  jqf "$D/$n.json" 'type=="array"'
+  OUT=$(head -1 "$D/$n.csv" 2>&1)
+  chk "S1 $n.csv 存在"                                   fexists "$D/$n.csv"
+done
+OUT=$(cat "$D/pipeline.json")
+chk "S1 pipeline 六個 key 齊全且都是字串"                 jqf "$D/pipeline.json" '([.[].key]|sort)==(["main","上次出版","已部署版本","待出版 commit","最近出版","進行中批次"]|sort) and all(.[]; (.value|type)=="string" and (.detail|type)=="string")'
+chk "S1 pipeline 已部署版本＝v0.2.0-rc.1"                 eq "$(pf 已部署版本)" v0.2.0-rc.1
+chk "S1 pipeline main＝main 的短 hash"                    eq "$(pf main)" "$(g log -1 --format=%h main)"
+chk "S1 pipeline 上次出版＝v0.2.0-rc.1"                   eq "$(pf 上次出版)" v0.2.0-rc.1
+chk "S1 pipeline 待出版 commit 為非負整數且 ≥1"           bash -c '[[ $1 =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ]' _ "$(pf '待出版 commit')"
+chk "S1 pipeline 進行中批次＝無"                          eq "$(pf 進行中批次)" 無
+OUT=$(cat "$D/versions.json")
+chk "S1 versions 每列欄位型別（version 版號字串、rc_count 數字、其餘字串）"  jqf "$D/versions.json" 'length>=2 and all(.[]; (.version|test("^v[0-9]+\\.[0-9]+\\.[0-9]+$")) and (.rc_count|type)=="number" and (.state|type)=="string" and (.latest_rc|type)=="string" and (.tasks|type)=="string" and (.deployed|type)=="string")'
+chk "S1 versions v0.2.0：待正式（功能凍結）、latest_rc＝0.2.0-rc.1、rc_count＝1"  bash -c '[ "$1|$2|$3" = "待正式（功能凍結）|0.2.0-rc.1|1" ]' _ "$(vf v0.2.0 state)" "$(vf v0.2.0 latest_rc)" "$(vf v0.2.0 rc_count)"
+chk "S1 versions v0.2.0 deployed＝主執行檔 0.2.0-rc.1、tasks 含 ZT-901"  bash -c '[ "$1" = "主執行檔 0.2.0-rc.1" ] && grep -qw ZT-901 <<<"$2"' _ "$(vf v0.2.0 deployed)" "$(vf v0.2.0 tasks)"
+chk "S1 versions 開放線 v0.3.0：開發中、tasks＝ZT-902、有 plan 欄"  bash -c '[ "$1" = "開發中（下一版，尚未出 rc）" ] && [ "$2" = ZT-902 ] && [ -n "$3" ]' _ "$(vf v0.3.0 state)" "$(vf v0.3.0 tasks)" "$(vf v0.3.0 plan)"
+OUT=$(cat "$D/backlog.json")
+chk "S1 backlog 各狀態 count 為數字、總和＝15"            jqf "$D/backlog.json" 'all(.[]; (.count|type)=="number" and (.status|type)=="string") and (map(.count)|add)==15'
+chk "S1 backlog Pending＝1、Redo＝1、Deployed＝13"        jqf "$D/backlog.json" '(map({(.status):.count})|add) == {"Deployed":13,"Pending":1,"Redo":1}'
+chk "S1 backlog_items 15 項，第一項 ZT-901、欄位齊全"     jqf "$D/backlog_items.json" 'length==15 and .[0].id=="ZT-901" and all(.[]; has("id") and has("source") and has("item") and has("status") and has("priority"))'
+OUT=$(cat "$D/dev_commits.json")
+chk "S1 dev_commits 含 ZT-902（hash 為 7+ 位 hex）"       jqf "$D/dev_commits.json" 'length>=1 and any(.[]; .subject|test("ZT-902")) and all(.[]; .hash|test("^[0-9a-f]{7,}$"))'
+OUT=$(cat "$D/roles.json")
+chk "S1 roles：略過 tab「1」，lead／pm／platform 三列（常駐、moda、狀態取自 herdr）"  jqf "$D/roles.json" 'length==3 and (map(.role)==["lead","pm","platform"]) and all(.[]; .kind=="常駐" and .runner=="moda") and (map(.status)==["idle","working","done"])'
+chk "S1 roles.csv 第一列為欄名"                           bash -c '[ "$(head -1 "$1")" = "\"role\",\"kind\",\"pane\",\"runner\",\"status\",\"task\",\"stage\",\"detail\"" ]' _ "$D/roles.csv"
+OUT=$(cat "$D/events.json")
+chk "S1 events 取自 patrol.log（最新在前、有 time／tag／message）"  jqf "$D/events.json" 'length>=3 and .[0].tag=="patrol" and all(.[]; has("time") and has("tag") and has("message"))'
+chk "S1 integrations 只收 [integrate]／[batch]"           jqf "$D/integrations.json" 'length>=1 and all(.[]; .tag=="batch" or .tag=="integrate")'
+chk "S1 merges／batch_tasks 無合併單時為空陣列"           bash -c 'jq -e "length==0" "$1" >/dev/null && jq -e "length==0" "$2" >/dev/null' _ "$D/merges.json" "$D/batch_tasks.json"
+
+########################################################################
+echo "== S2 lib-batch.sh 純函式（batch-merge／batch-done／pump 共用）"
+chk "S2 batch_branch_ok 合法分支"                         u 'batch_branch_ok batch-20261208-1653'
+chk "S2 batch_branch_ok 擋選項、空字串、..、空白"         u '! batch_branch_ok -x && ! batch_branch_ok "" && ! batch_branch_ok "a..b" && ! batch_branch_ok "a b"'
+chk "S2 batch_msg_ok 標準合併訊息"                        u "batch_msg_ok \"Merge branch 'ZT-1-swe-1' into batch-1\" batch-1 && batch_msg_ok 'Merge main into batch-1（同步）' batch-1"
+chk "S2 batch_msg_ok 拒絕非標準訊息與別的批次"            u "! batch_msg_ok 'fix stuff' batch-1 && ! batch_msg_ok \"Merge branch 'ZT-1-swe-1' into batch-2\" batch-1"
+chk "S2 batch_lock_file"                                  u '[ "$(batch_lock_file /c 7)" = /c/.batch-7.lock ]'
+chk "S2 quote_text 去反引號與控制字元並加 > 前綴"         u '[ "$(printf "a\`b\x01c\nd\n" | quote_text)" = "$(printf "> abc\n> d")" ]'
+
+echo "== S3 lib-roles.sh：source 無副作用、訊息與歸屬"
+h0=$(hlog_n); l0=$(wc -l < "$R/docs/coordination/patrol.log")
+chk "S3 source 成功、ROOT 指向假 repo、WS＝wD"            u '[ "$ROOT" = "$PWD" ] && [ "$WS" = wD ] && [ "${RESIDENT[lead]}" = wD:pT ] && [ "$CAP" -ge 1 ]'
+chk "S3 source 時不呼叫 herdr、不寫 patrol.log"           bash -c '[ "$(wc -l < "$1/herdr.log")" = "$2" ] && [ "$(wc -l < "$3")" = "$4" ]' _ "$E_LOG" "$h0" "$R/docs/coordination/patrol.log" "$l0"
+chk "S3 msg_for pm／sa／triage 含路徑與 NS 附註"          u 'msg_for pm | grep -qF "$BACKLOG" && msg_for sa | grep -qF "$SA_DIR/README.md" && msg_for triage | grep -qF "$HANDOFF_DIR" && msg_for pm | grep -qF "不要載入任何 skill"'
+chk "S3 msg_for 未知角色回 1"                             u '! msg_for swe-1'
+chk "S3 owner_for swe-*/test-*/qa-* → wD:pT；常駐角色回 1"  u '[ "$(owner_for swe-3)" = wD:pT ] && [ "$(owner_for qa-1)" = wD:pT ] && ! owner_for lead'
+chk "S3 log 寫入 patrol.log（時間＋[tag]）"               u 'log smoke "hello e2e" && tail -1 "$LOG" | grep -qP "^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[smoke\] hello e2e$"'
+
+echo "== S4 lib-roles.sh：驗收檔／交接單解析"
+A=$G/acc.md; printf '# 驗收\n**分類：** 實作缺陷\nACCEPTANCE FAIL\n## 重驗（部署 abc）\n**分類：** 需求待釐清\n' > "$A"
+chk "S4 acc_latest 只取最後一個「## 重驗」之後"           u "acc_latest < '$A' | head -1 | grep -q '^## 重驗' && ! acc_latest < '$A' | grep -q 實作缺陷"
+chk "S4 needs_clarify：最新一輪待釐清 → 真"               u "needs_clarify '$A'"
+printf '**釐清完成：** 不需重派，PM 已回覆\n' >> "$A"
+chk "S4 釐清完成後 needs_clarify 假、clarify_note／no_redispatch"  u "! needs_clarify '$A' && [ \"\$(clarify_note '$A')\" = '不需重派，PM 已回覆' ] && no_redispatch '$A'"
+chk "S4 needs_clarify 檔案不存在 → 假"                    u "! needs_clarify '$G/none.md'"
+H=$G/h.md; printf '# 單\n## Reply\nold\n## Reply\nnew1\nnew2\n' > "$H"
+chk "S4 reply_section 取最後一個 ## Reply 之後"           u "[ \"\$(reply_section '$H')\" = \"\$(printf 'new1\nnew2')\" ]"
+
+echo "== S5 lib-roles.sh：backlog 查詢（經假 rg）"
+chk "S5 pending_count＝1"                                 u '[ "$(pending_count)" = 1 ]'
+chk "S5 redo_ids＝ZT-904"                                 u '[ "$(redo_ids)" = "ZT-904 " ]'
+chk "S5 backlog_status ZT-901＝Deployed、ZT-903＝Pending"  u '[ "$(backlog_status ZT-901)" = Deployed ] && [ "$(backlog_status ZT-903)" = Pending ]'
+
+echo "== S6 lib-roles.sh：herdr 狀態判讀（假 herdr）"
+cat > "$FH/tabs.json" <<'EOF'
+{"result":{"tabs":[{"tab_id":"t2","label":"lead"},{"tab_id":"t5","label":"swe-1"},{"tab_id":"t6","label":"swe-foo"},{"tab_id":"t7","label":"swe-ommd"},{"tab_id":"t8","label":"qa-1"}]}}
+EOF
+cat > "$FH/panes.json" <<'EOF'
+{"result":{"panes":[{"pane_id":"wD:pT","tab_id":"t2"},{"pane_id":"wD:p5","tab_id":"t5"},{"pane_id":"wD:p6","tab_id":"t6"},{"pane_id":"wD:p7","tab_id":"t7"},{"pane_id":"wD:p8","tab_id":"t8"}]}}
+EOF
+chk "S6 role_count swe＝2（swe-ommd 除外、非數字命名也算）"  u '[ "$(role_count swe)" = 2 ]'
+chk "S6 role_count qa＝1、test＝0"                        u '[ "$(role_count qa)" = 1 ] && [ "$(role_count test)" = 0 ]'
+scr() { printf '%b' "$2" > "$FH/screen/$(fk "$1")"; }
+scr wD:p7 'ommd 輸出\n\n> '
+chk "S6 ommd_status 提示「> 」→ idle"                     u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'xx\n[swe-ommd] > '
+chk "S6 ommd_status「[名稱] > 」→ idle"                   u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'Edit foo?\nAllow this action? [y/n]'
+chk "S6 ommd_status 權限詢問 → blocked"                   u '[ "$(ommd_status wD:p7)" = blocked ]'
+scr wD:p7 'bye\n❯ '   # 註：「…$ 」型 shell 提示在 ommd_status 先去尾端空白後永遠比不到 *"$ "（既有缺陷），這裡只測 ❯ 分支
+chk "S6 ommd_status 回到 shell → none"                    u '[ "$(ommd_status wD:p7)" = none ]'
+scr wD:p7 '> 正在思考…'
+chk "S6 ommd_status 其他輸出 → working"                   u '[ "$(ommd_status wD:p7)" = working ]'
+chk "S6 ommd_status pane read 失敗 → none"                u '[ "$(ommd_status wD:p99)" = none ]'
+chk "S6 is_ommd_pane：沒有標記檔 → 假"                    u '! is_ommd_pane wD:p7'
+: > "$R/docs/coordination/.ommd-tab-swe-ommd"
+scr wD:p7 'x\n> '
+chk "S6 is_ommd_pane：標記檔＋herdr 認不出 → 真；status_of 走畫面判讀"  u 'is_ommd_pane wD:p7 && [ "$(status_of wD:p7)" = idle ]'
+agent_st wD:p5 claude blocked
+chk "S6 status_of 一般 pane 取 agent_status；未知 pane → none"  u '[ "$(status_of wD:p5)" = blocked ] && [ "$(status_of wD:p98)" = none ]'
+chk "S6 label_of_pane wD:p6 → swe-foo"                    u '[ "$(label_of_pane wD:p6)" = swe-foo ]'
+
+echo "== S7 lib-roles.sh：herdr 包裝（patrol／pump 的 prompt 都經過它）"
+h0=$(hlog_n)
+chk "S7 一般 pane：先 agent read 查額度，再 agent prompt"  u 'herdr agent prompt wD:p5 "hi e2e" >/dev/null'
+OUT=$(hlog_since "$h0")
+chk "S7 herdr.log：agent read wD:p5 → agent prompt wD:p5 hi e2e"  bash -c 'grep -q "^herdr agent read wD:p5 " <<<"$1" && grep -qx "herdr agent prompt wD:p5 hi e2e" <<<"$1"' _ "$OUT"
+printf 'x\nInsufficientQuotaError: 402\n' > "$FH/aread/$(fk wD:p6)"
+h0=$(hlog_n)
+chk "S7 額度不足：第一次放行（試探）"                     u 'herdr agent prompt wD:p6 "q1" >/dev/null'
+chk "S7 額度不足：一小時內第二次略過（回 1）"             u '! herdr agent prompt wD:p6 "q2" >/dev/null 2>&1'
+OUT=$(hlog_since "$h0"); OUT2=$(tail -2 "$R/docs/coordination/patrol.log")
+chk "S7 只送出 q1、沒送 q2；patrol.log 記 [quota]"        bash -c 'grep -qx "herdr agent prompt wD:p6 q1" <<<"$1" && ! grep -q "q2" <<<"$1" && grep -q "\[quota\] wD:p6 後端額度不足" <<<"$2"' _ "$OUT" "$OUT2"
+h0=$(hlog_n)
+chk "S7 ommd pane：agent prompt 改走 pane send-text＋Enter"  u 'herdr agent prompt wD:p7 "do it" | jq -e ".via" >/dev/null'
+OUT=$(hlog_since "$h0")
+chk "S7 herdr.log：send-text wD:p7 do it、send-keys wD:p7 enter，沒有 agent prompt"  bash -c 'grep -qx "herdr pane send-text wD:p7 do it" <<<"$1" && grep -qx "herdr pane send-keys wD:p7 enter" <<<"$1" && ! grep -q "^herdr agent prompt wD:p7" <<<"$1"' _ "$OUT"
+
+echo "== S8 lib-release.sh 純函式（pump 規則 1／1e 用）"
+chk "S8 vgt 版號比較（0.10.0 > 0.9.0；相等不大於）"       u 'vgt 0.10.0 0.9.0 && ! vgt 0.9.0 0.10.0 && ! vgt 1.2.3 1.2.3'
+chk "S8 plan_field 解析 **排除：**（全形／半形冒號）"     u 'PLAN_TEXT=$(printf "**排除：** ZT-1 ZT-2\n- **納入:** ZT-3@0.2.0\n"); [ "$(plan_field 排除)" = "ZT-1 ZT-2" ] && [ "$(plan_field 納入)" = "ZT-3@0.2.0" ]'
+chk "S8 task_status ZT-904＝Redo"                         u '[ "$(task_status ZT-904)" = Redo ]'
+chk "S8 plan_review_file 指向假 repo handoff"             u '[ "$(plan_review_file 0.3.0)" = "$PWD/handoff/RELEASE-PLAN-v0.3.0-pm.md" ]'
+chk "S8 batch_open 無批次單 → 空"                         u '[ -z "$(batch_open)" ]'
+
+########################################################################
+e2e_safe_end
+e2e_finish

@@ -17,3 +17,12 @@
 1. 實際執行 `cargo test`（相關 target），而且全部通過。
 2. 部署後用已部署的執行檔確認新旗標或子命令存在，並實測行為。
 3. 報告、QA、交接單互相矛盾，或報告自承失敗卻仍要求部署時：不部署，交回 lead。
+
+## 2026-12-09 06:26 FIX-LOOP 由 coordinator 直接派工
+- 使用者 2026-12-09 授權（lead 4 次未依出版阻斷搶佔規則派工；swe-1344 交出無 commit 的合併單，半成品閒置約 7 小時）。
+- 搶佔 swe-1353（SA-016 重複實例、context 用滿停擺、工作樹乾淨），開 swe-1354 沿用 RELEASE-v0.2.0-fix-loop-tests；半成品備份 handoff/backup/FIX-LOOP-TEST-FAILURES-001/。
+
+## 2026-12-09 moda API 金鑰上傳 GitHub secret（使用者授權）
+- 使用者：「要的 授權你直接傳上去」——為了讓驗收回歸（需要模型的腳本）改在 GitHub Actions 執行。
+- coordinator 以管線 `sed -n 's/^TOKEN=//p' /home/ubuntu/Workspace/.env | gh secret set MODA_TOKEN --repo wusung/oh-my-moda` 上傳，值未印出、未寫入任何檔案或對話；`gh secret list` 確認 `MODA_TOKEN` 建立於 2026-12-09T05:25:39Z。
+- 屬 AGENTS.md「憑證不傳遞」的一次性例外（來源是 moda 上游 TOKEN，不是 `~/.config/litellm-moda/master_key`）。使用限制（實作 CI 回歸時必須遵守）：只在本 repo 的 push／tag 事件使用、不得給 `pull_request` 事件、不得 echo 或寫入 artifact；輪換金鑰時同步更新此 secret。

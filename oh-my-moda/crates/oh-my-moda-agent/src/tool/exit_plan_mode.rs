@@ -5,8 +5,8 @@ use oh_my_moda_config::settings::Settings;
 use std::sync::Arc;
 use std::env;
 use std::fs;
-use std::time::SystemTime;
 use uuid::Uuid;
+use chrono::Utc;
 #[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
@@ -72,10 +72,7 @@ impl super::Tool for ExitPlanMode {
 
         // Generate a unique filename using session ID and timestamp
         let session_id = Uuid::new_v4();
-        let timestamp = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .expect("Time went backwards")
-            .as_millis();
+        let timestamp = Utc::now().timestamp_millis();
         let filename = format!("{}-{}.md", session_id, timestamp);
         let filepath = format!("{}/{}", plans_dir, filename);
 

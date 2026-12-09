@@ -20,6 +20,15 @@ use std::time::{Duration, Instant};
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
 const ANSWER: &str = "MOCK_ANSWER_154";
+/// REQ-207 FR-207-02/07 (2026-12-08, supersedes the REQ-154 `assistant`
+/// marker line): the assistant reply starts with `● ` on its own line and no
+/// standalone `assistant` role-label line is printed. `mock_env` sets a
+/// UTF-8 locale; without one the bullet degrades to `*` (REQ-200 OQ-1).
+const ASSISTANT_PREFIX: &str = "● ";
+
+fn has_standalone_assistant_label(text: &str) -> bool {
+    text.lines().any(|l| l.trim() == "assistant")
+}
 
 fn isolated_dir(tag: &str) -> std::path::PathBuf {
     let dir = std::env::temp_dir().join(format!(
@@ -81,7 +90,9 @@ fn start_mock() -> (u16, Arc<Mutex<Vec<serde_json::Value>>>) {
                 let (status, body) = if request_line.starts_with("POST")
                     && request_line.contains("/v1/messages")
                 {
-                    if let Ok(v) = serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii()) {
+                    if let Ok(v) =
+                        serde_json::from_slice::<serde_json::Value>(body_bytes.trim_ascii())
+                    {
                         bodies.lock().expect("lock").push(v);
                     }
                     (
@@ -116,18 +127,16 @@ struct PtyRun {
 /// Spawn `ommd <args>` attached to a fresh pty (default termios, ECHO on),
 /// write `input` immediately, and collect output until the child exits or
 /// the deadline passes.
-fn run_under_pty(
-    tag: &str,
-    args: &[&str],
-    extra_env: &[(&str, &str)],
-    input: &[u8],
-) -> PtyRun {
+fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[u8]) -> PtyRun {
     let home = isolated_dir(&format!("{tag}-home"));
     let sessions = isolated_dir(&format!("{tag}-sessions"));
 
     let mut envs: Vec<(String, String)> = vec![
         ("HOME".into(), home.to_string_lossy().into_owned()),
-        ("OMMD_SESSIONS_DIR".into(), sessions.to_string_lossy().into_owned()),
+        (
+            "OMMD_SESSIONS_DIR".into(),
+            sessions.to_string_lossy().into_owned(),
+        ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
     ];
     if let Ok(path) = std::env::var("PATH") {
@@ -163,15 +172,13 @@ fn run_under_pty(
             for a in args {
                 argv.push(CString::new(*a).unwrap());
             }
-            let mut argv_ptrs: Vec<*const libc::c_char> =
-                argv.iter().map(|c| c.as_ptr()).collect();
+            let mut argv_ptrs: Vec<*const libc::c_char> = argv.iter().map(|c| c.as_ptr()).collect();
             argv_ptrs.push(std::ptr::null());
             let env_c: Vec<CString> = envs
                 .iter()
                 .map(|(k, v)| CString::new(format!("{k}={v}")).unwrap())
                 .collect();
-            let mut env_ptrs: Vec<*const libc::c_char> =
-                env_c.iter().map(|c| c.as_ptr()).collect();
+            let mut env_ptrs: Vec<*const libc::c_char> = env_c.iter().map(|c| c.as_ptr()).collect();
             env_ptrs.push(std::ptr::null());
             libc::execve(argv_ptrs[0], argv_ptrs.as_ptr(), env_ptrs.as_ptr());
             libc::_exit(127);
@@ -185,7 +192,11 @@ fn run_under_pty(
         // Write the (possibly pre-typed) input immediately.
         let mut written = 0usize;
         while written < input.len() {
-            let n = libc::write(master, input[written..].as_ptr() as *const _, input.len() - written);
+            let n = libc::write(
+                master,
+                input[written..].as_ptr() as *const _,
+                input.len() - written,
+            );
             if n > 0 {
                 written += n as usize;
             } else {
@@ -235,7 +246,10 @@ fn run_under_pty(
         }
         libc::close(master);
         let raw = String::from_utf8_lossy(&out).replace('\r', "");
-        PtyRun { exit_code, text: raw }
+        PtyRun {
+            exit_code,
+            text: raw,
+        }
     }
 }
 
@@ -243,6 +257,7 @@ fn mock_env(base_url: &str) -> Vec<(&'static str, String)> {
     vec![
         ("OMMD_BASE_URL", base_url.to_string()),
         ("NO_COLOR", "1".to_string()),
+        ("LC_ALL", "C.UTF-8".to_string()),
     ]
 }
 
@@ -263,18 +278,48 @@ fn ac154_01_pretyped_line_echoed_once_and_answered() {
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
     // Pre-typed line submitted to the model exactly once.
-    assert_eq!(run.text.matches("2+3=?").count(), 1, "input must be echoed exactly once:\n{}", run.text);
-    // Assistant block: blank line, marker, answer, blank line.
-    assert!(run.text.contains("\n\nassistant\n"), "marker block missing:\n{}", run.text);
-    assert_eq!(run.text.matches("assistant").count(), 1);
-    assert!(run.text.contains(ANSWER), "model answer missing:\n{}", run.text);
+    assert_eq!(
+        run.text.matches("2+3=?").count(),
+        1,
+        "input must be echoed exactly once:\n{}",
+        run.text
+    );
+    // Assistant block: blank line, `● ` + answer, blank line (FR-207-02).
+    assert!(
+        run.text.contains(&format!("\n\n{ASSISTANT_PREFIX}{ANSWER}\n")),
+        "assistant block missing:\n{}",
+        run.text
+    );
+    assert_eq!(run.text.matches(ASSISTANT_PREFIX).count(), 1);
+    assert!(
+        !has_standalone_assistant_label(&run.text),
+        "no standalone `assistant` label line (FR-207-07):\n{}",
+        run.text
+    );
+    assert!(
+        run.text.contains(ANSWER),
+        "model answer missing:\n{}",
+        run.text
+    );
     // Echo precedes the assistant block (FR-154-04); buffered input does not
     // reappear after the answer (AC-154-04).
     let echo_at = run.text.find("2+3=?").expect("echo present");
-    let marker_at = run.text.find("assistant").expect("marker present");
-    assert!(echo_at < marker_at, "echo must precede assistant block:\n{}", run.text);
-    assert!(run.text.contains("Goodbye!"), "session must exit cleanly:\n{}", run.text);
-    assert_eq!(bodies.lock().unwrap().len(), 1, "exactly one model call expected");
+    let marker_at = run.text.find(ASSISTANT_PREFIX).expect("marker present");
+    assert!(
+        echo_at < marker_at,
+        "echo must precede assistant block:\n{}",
+        run.text
+    );
+    assert!(
+        run.text.contains("Goodbye!"),
+        "session must exit cleanly:\n{}",
+        run.text
+    );
+    assert_eq!(
+        bodies.lock().unwrap().len(),
+        1,
+        "exactly one model call expected"
+    );
 }
 
 #[test]
@@ -294,7 +339,11 @@ fn ac154_02_pretyped_slash_command_runs_like_typed() {
         "pre-typed /help must execute like a typed /help:\n{}",
         run.text
     );
-    assert_eq!(bodies.lock().unwrap().len(), 0, "/help must not call the model");
+    assert_eq!(
+        bodies.lock().unwrap().len(),
+        0,
+        "/help must not call the model"
+    );
     assert!(run.text.contains("Goodbye!"));
 }
 
@@ -310,8 +359,13 @@ fn ac154_03_block_structure_and_exactly_once() {
         b"2+3=?\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    // Blank line before the marker, blank line after the answer (FR-154-01).
-    assert!(run.text.contains("\n\nassistant\n"), "missing blank line before marker:\n{}", run.text);
+    // Blank line before the `● ` reply, blank line after the answer
+    // (FR-154-01 spacing, FR-207-02 prefix).
+    assert!(
+        run.text.contains(&format!("\n\n{ASSISTANT_PREFIX}{ANSWER}\n")),
+        "missing blank line before marker:\n{}",
+        run.text
+    );
     assert!(
         run.text.contains(&format!("{ANSWER}\n\n")),
         "missing blank line after answer:\n{}",
@@ -331,16 +385,38 @@ fn ac154_multi_line_pretype_in_order() {
         b"2+3=?\n2+3=?\n/exit\n",
     );
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    assert_eq!(run.text.matches("2+3=?").count(), 2, "each pre-typed line echoed exactly once (kernel echo, D-018):\n{}", run.text);
-    assert_eq!(run.text.matches("assistant").count(), 2, "two answers expected:\n{}", run.text);
+    assert_eq!(
+        run.text.matches("2+3=?").count(),
+        2,
+        "each pre-typed line echoed exactly once (kernel echo, D-018):\n{}",
+        run.text
+    );
+    assert_eq!(
+        run.text.matches(ASSISTANT_PREFIX).count(),
+        2,
+        "two answers expected:\n{}",
+        run.text
+    );
     assert_eq!(bodies.lock().unwrap().len(), 2);
     // D-018: with kernel echo on, pre-typed lines are echoed at type time,
     // i.e. before the first answer; they must still arrive in order.
     let first_echo = run.text.find("2+3=?").unwrap();
-    let first_marker = run.text.find("assistant").unwrap();
-    assert!(first_echo < first_marker, "kernel echo happens at type time:\n{}", run.text);
-    let body_texts: Vec<String> = bodies.lock().unwrap().iter().map(|b| b.to_string()).collect();
-    assert!(body_texts.iter().all(|b| b.contains("2+3=?")), "both model calls must carry the pre-typed line");
+    let first_marker = run.text.find(ASSISTANT_PREFIX).unwrap();
+    assert!(
+        first_echo < first_marker,
+        "kernel echo happens at type time:\n{}",
+        run.text
+    );
+    let body_texts: Vec<String> = bodies
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|b| b.to_string())
+        .collect();
+    assert!(
+        body_texts.iter().all(|b| b.contains("2+3=?")),
+        "both model calls must carry the pre-typed line"
+    );
 }
 
 #[test]
@@ -359,7 +435,11 @@ fn ac154_no_color_disables_ansi() {
     // （ESC [ … m）；spinner 的清行 ESC[2K 屬游標控制、FR-200-04 要求保留（d023 ac200_04 在 NO_COLOR 下驗證）。
     // DEVELOP-REGRESS-37237a7：原判準「不得有任何 ESC」自 SA-200 加入 spinner 起即與 ac200_04 衝突，v0.1.2 就失敗。
     let sgr = regex_lite_sgr(&run.text);
-    assert!(sgr.is_empty(), "NO_COLOR must suppress colour (SGR) escapes, found {sgr:?}:\n{:?}", run.text);
+    assert!(
+        sgr.is_empty(),
+        "NO_COLOR must suppress colour (SGR) escapes, found {sgr:?}:\n{:?}",
+        run.text
+    );
 }
 
 #[test]
@@ -371,8 +451,16 @@ fn color_enabled_on_tty_by_default() {
     let refs: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let run = run_under_pty("color", &["--interactive"], &refs, b"2+3=?\n/exit\n");
     assert_eq!(run.exit_code, 0, "output: {}", run.text);
-    assert!(run.text.contains("\x1b[36m"), "marker should be colour-tinted on a TTY:\n{:?}", run.text);
-    assert!(run.text.contains("\x1b[32m"), "prompt should be colour-tinted on a TTY:\n{:?}", run.text);
+    assert!(
+        run.text.contains("\x1b[36m"),
+        "marker should be colour-tinted on a TTY:\n{:?}",
+        run.text
+    );
+    assert!(
+        run.text.contains("\x1b[32m"),
+        "prompt should be colour-tinted on a TTY:\n{:?}",
+        run.text
+    );
 }
 
 /// AC-154-05 / FR-154-08: `--print` output is free of interactive decorations
@@ -401,11 +489,27 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
     let a = run(&home1);
     let b = run(&home2);
     assert!(a.status.success() && b.status.success());
-    assert_eq!(a.stdout, b.stdout, "--print output must be byte-identical across runs");
+    assert_eq!(
+        a.stdout, b.stdout,
+        "--print output must be byte-identical across runs"
+    );
     let text = String::from_utf8_lossy(&a.stdout);
-    assert!(!text.contains("assistant"), "--print must not print the marker: {text:?}");
-    assert!(!text.contains('\x1b'), "--print must not emit ANSI: {text:?}");
-    assert!(!text.contains("> "), "--print must not print the prompt: {text:?}");
+    assert!(
+        !text.contains("assistant"),
+        "--print must not print the marker: {text:?}"
+    );
+    assert!(
+        !text.contains(ASSISTANT_PREFIX),
+        "--print must not print the assistant prefix: {text:?}"
+    );
+    assert!(
+        !text.contains('\x1b'),
+        "--print must not emit ANSI: {text:?}"
+    );
+    assert!(
+        !text.contains("> "),
+        "--print must not print the prompt: {text:?}"
+    );
 }
 
 /// 找出文字中的 SGR 顏色碼（ESC [ 數字;… m），不含 ESC[2K 等游標／清行控制碼。
