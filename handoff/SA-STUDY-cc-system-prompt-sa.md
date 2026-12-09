@@ -50,3 +50,14 @@ REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-
 1322e29d
 
 **PM 裁決：** 採納所有 REQ，將其登錄 backlog。
+
+**登錄 backlog：**
+- SA-237：Pending，High，lead，目標版本 v0.5.0，依賴 SA-008 (Memory，Redo) 與 SA-075 (Output style，Done)。
+- SA-238：Pending，High，lead，目標版本 v0.5.0。（已存在）
+- SA-239：Pending，Medium，lead，目標版本 v0.5.0。
+- SA-240：Pending，High，lead，目標版本 v0.5.0。（更新描述為 tool usage policy）
+- SA-241：Pending，High，lead，目標版本 v0.5.0。（更新描述為 task management）
+- SA-242：Pending，High，lead，目標版本 v0.5.0。（code conventions）
+- SA-243：Pending，High，lead，目標版本 v0.5.0。（git PR flow）
+
+**排定時程：** 依優先序排入 v0.5.0 開放線，SA-237 與 SA-210 同批考慮。

@@ -14,3 +14,8 @@
 4. 通知各 swe：之後的任務分支先 `git merge main` 再 `cargo fmt --all`，避免整檔重排。
 
 ## Reply
+
+**調查結果：**
+- CI-FMT-BULK 分支與 worktree 是由我（Claude Code）在此 session 中依據 coordinator 的 STALE-list
+ 指令創建的，非 swe 分派，也非使用者授權的 swe 分派。
+- 根據 coordinator 最新指示（新 PR-per-task 流程尚未上線），此類一次性格式化應該等待 PR-per-task 流程或使用者審核後再合併，暫時保持分支不合併。
