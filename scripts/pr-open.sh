@@ -34,7 +34,7 @@ push_main || fail "推本機 main 失敗（$PUSH_LAST）：PR 以 origin/main �
 mb=$(git merge-base refs/remotes/origin/main "$head") || fail "$br 與 origin/main 沒有共同祖先（本機沒有 origin/main？）"
 cls=$(git diff -z --no-renames --name-only "$mb" "$head" | pr_path_class)   # 以 origin/main 為準（PR 實際的 diff）；--no-renames：改名的舊路徑也檢查
 code=$(grep -P '^CODE\t' <<<"$cls" | cut -f2 | head -3 | paste -sd' ')
-[ -z "$code" ] || fail "$br 動到程式碼（$code）：程式碼只走 platform 批次（swe → 合併單），不經 pr/ PR"
+[ -z "$code" ] || fail "$br 動到程式碼（$code）：程式碼只走 task PR（swe → task_pr.py），不經 pr/ PR"
 r=$(OMMD_PR_PUSH=1 bash "$ROOT/scripts/push-remote.sh" --branch "$br" --quiet 2>&1 | tail -1)
 [[ $r == "PUSH OK"* ]] || fail "推分支失敗：$r"
 body=$(mktemp); trap 'rm -f "$body"' EXIT
