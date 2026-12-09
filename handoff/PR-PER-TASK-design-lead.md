@@ -41,8 +41,8 @@
 
 4. 過渡方式：完成當前進行中的批次（BATCH-20261209-2044）後：
    - 對於已合併的任務：直接記錄為完成
-   - 對於衝突任務（如 SA-200-swe-1121）：退回該 swe 在其自身 worktree 中解決衝突後重新推送 PR
-   - 未開始任務：直接按新流程創建 PR（從其應有的 swe 分支）
+   - 對於衝突任務：退回該 swe 在其自身 worktree 中合併 main 並解決衝突後，再推送更新 PR
+   - 未開始任務：若對應的 swe 分支存在則直接按新流程創建 PR；否則請 lead 重新派工
    - 建立 docs/coordination/.pump/hold-batch 旗標暫停新批次創建
 
 5. 時程：pr/pr-auto-merge 合入 main 後即開始實作 PR-PER-TASK 流程，共享其審查基礎設施（pr_policy.py、pr_merge.py）。
@@ -52,7 +52,7 @@
 2. PR 標題：[TaskID] <Task Description>
 3. PR 描述：包含原始合併單內容及基於該提交的變更摘要
 4. 基礎分支：main
-5. 頭部分支：對應的 swe 分支（必須存在，否則請 lead 重新派工創建該分支）
+5. 頭部分支：對應的 swe 分支（必須存在，否則請 lead 重新派工）
 6. 觸發標準 PR 流程（CI + review → 合併）
 
 **新流程上線驗收條件（依 coordinator 補充 PR-PER-TASK）:**
