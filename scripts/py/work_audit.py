@@ -52,6 +52,7 @@ import sys
 import time
 from pathlib import Path
 
+sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import pr_pump as P  # noqa: E402
@@ -74,7 +75,8 @@ EPHEMERAL_ROLES = ("qa", "review", "swe-N")
 SUFFIX_RE = re.compile(r"-(lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
-TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")
+TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
+SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
 BRANCH_RE = re.compile(r"^\s*(?:[-*]\s*)?\**(?:Branch(?: name)?|分支)\**\s*(?::|：)\s*\**\s*`?([A-Za-z0-9][A-Za-z0-9._/-]*)", re.M)
 WT_RE = re.compile(r"^\s*(?:[-*]\s*)?\**Worktree(?: path)?\**\s*(?::|：)\s*\**\s*`?(/[^`\s（(]+)", re.M)
 BLOCKER_LATEST = ("RELEASE-fail-*-triage.md", "INTEGRATE-fail-*.md", "DEVELOP-TEST-fail-*-triage.md")   # 同 BLOCKER_LATEST_GLOBS
@@ -153,6 +155,12 @@ def role_of(name):
         return None
     m = SUFFIX_RE.search(name)
     return m.group(1) if m else None
+
+
+def swe_tid(text, name):
+    """派工單 → Task ID（同 lib-roles.sh blk_tid：**Task ID:** 欄；沒有則檔名去掉 -swe-<n>）。"""
+    m = SWE_TID_RE.search(text)
+    return m.group(1) if m else re.sub(r"-swe-[0-9]+\.md$", "", name)
 
 
 def word_re(token):
@@ -439,8 +447,7 @@ def audit_handoffs(f, items, expired, blockers):
     by_task = {}
     for p in files:
         if re.search(r"-swe-[0-9]+\.md$", p.name) and p in texts:
-            m = TASK_ID_RE.search(texts[p][1])
-            by_task.setdefault(m.group(1) if m else "", []).append(p)
+            by_task.setdefault(swe_tid(texts[p][1], p.name), []).append(p)
     for path in files:
         name = path.name
         if path in blockers:
@@ -468,8 +475,7 @@ def audit_handoffs(f, items, expired, blockers):
         elif reply_closed(text, f.hdir, str(path), name):
             continue
         if role.startswith("swe-"):
-            m = TASK_ID_RE.search(text)
-            tid = m.group(1) if m else stem
+            tid = swe_tid(text, name)
             if (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
                 continue
             if f.code_landed(tid, c):
