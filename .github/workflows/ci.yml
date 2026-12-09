@@ -230,8 +230,11 @@ jobs:
           echo "x" | grep -qP '\w' || miss="$miss grep-P"
           [ -z "$miss" ] || { echo "::error::缺少相依：$miss"; exit 1; }
           echo "user=$(id -un) uid=$(id -u) HOME=$HOME；jq=$(command -v jq) $(jq --version)；bwrap=$(command -v bwrap || echo 無)"
-      - name: ci-result.sh 離線測試
+      - name: Python 腳本 unittest（scripts/tests/test_*.py）
         if: needs.changes.outputs.scripts == 'true'
+        run: python3 -I -m unittest discover -s scripts/tests -p 'test_*.py' 2>&1 | tee "$RUNNER_TEMP/py-unittest.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: ci-result.sh 離線測試
+        if: needs.changes.outputs.scripts == 'true' && !cancelled()
         run: bash scripts/tests/ci-result-test.sh 2>&1 | tee "$RUNNER_TEMP/ci-result-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: deploy-ommd.sh 執行檔來源測試
         if: needs.changes.outputs.scripts == 'true' && !cancelled()
@@ -293,8 +296,8 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # 靜態檢查。阻擋：bash -n、shellcheck error、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning。
-  #   shell／文件／gitleaks 每次都跑（只改文件時也跑：交接單可能夾帶憑證、文件交叉引用正是文件變動要驗的）；
+  # 靜態檢查。阻擋：bash -n、shellcheck error、禁止新增 bash 邏輯（bash_lint.py）、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning。
+  #   shell／bash-lint／文件／gitleaks 每次都跑（只改文件時也跑：交接單可能夾帶憑證、文件交叉引用正是文件變動要驗的）；
   #   Rust 步驟（toolchain、clippy）只在 changes 的 code＝true 時跑。
   lint:
     needs: changes
@@ -333,6 +336,37 @@ jobs:
           grep ': warning:' "$RUNNER_TEMP/sc.txt" | head -50 || true
           echo "- shellcheck：error ${e:-0}（阻擋）、warning ${w:-0}（不阻擋）" >> "$GITHUB_STEP_SUMMARY"
           [ "${e:-0}" -eq 0 ]
+      # 禁止新增 bash 邏輯（scripts/py/bash_lint.py；規則正本 skill reference/scripts.md「撰寫新腳本：預設 Python」）：每次都跑，不受 changes 旗標略過。
+      #   範圍：PR＝base.sha..head.sha；push＝event.before..sha（before 全 0、空或不在本機 → merge-base origin/main）；workflow_dispatch／schedule 無範圍 → 略過。
+      #   只查生效時間後的非 merge commit（生效前既有 bash 不查；merge commit 不重算整支分支）。
+      - name: 禁止新增 bash 邏輯（bash_lint.py，阻擋）
+        if: ${{ !cancelled() }}
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) base=$PR_BASE; head=$PR_HEAD ;;
+            push)
+              head=$SHA; base=$BEFORE
+              if [ -z "$base" ] || [ "$base" = 0000000000000000000000000000000000000000 ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+                base=$(git merge-base origin/main "$head") || { echo "::error::找不到 origin/main 的 merge-base"; exit 1; }
+              fi ;;
+            *) echo "- bash-lint：$EVENT 沒有比較範圍，略過" | tee -a "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+          esac
+          rc=0
+          python3 -I scripts/py/bash_lint.py "$base" "$head" > "$RUNNER_TEMP/bash-lint.txt" 2>&1 || rc=$?
+          cat "$RUNNER_TEMP/bash-lint.txt"
+          {
+            echo "- bash-lint（${base:0:7}..${head:0:7}）：\`$(tail -1 "$RUNNER_TEMP/bash-lint.txt" | tr -d '\`')\`"
+            if grep -qE '^(VIOLATION|BASH-OK) ' "$RUNNER_TEMP/bash-lint.txt"; then
+              echo '```'; grep -E '^(VIOLATION|BASH-OK) ' "$RUNNER_TEMP/bash-lint.txt" | head -100; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
       - name: 文件交叉引用（阻擋）
         if: ${{ !cancelled() }}
         run: bash scripts/tests/doc-refs-test.sh 2>&1 | tail -40; exit "${PIPESTATUS[0]}"
