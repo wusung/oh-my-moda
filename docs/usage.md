@@ -115,14 +115,16 @@ ommd /plan
 ommd --permission-mode plan
 ```
 
-### 除錯旗標（SA-206）
+### --vscode-insiders 旗標
 
 ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
 
 - `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
 
+### --list-models
 
-### 背景會話管理指令（SA-062-swe-1131）
+ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
+
 
 ### 背景會話管理指令（SA-062-swe-1131）
 
