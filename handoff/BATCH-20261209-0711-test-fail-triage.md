@@ -25,7 +25,7 @@ CI NEWFAIL 6 boot3_hooks::a4_real_git_guard_blocks_git_stash,oh_my_moda_agent::l
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次（或依建議重試 CI）。
 **交接單路徑:** N/A (批次將被放棄或重試，無需後續動作)
 **預計驗證方式:** 
-- 確認無進行中的批次分支（`git worktree list` 不應顯示 batch-*，
+- 確認無進行中的批次分支（`git worktree list` 不應顯示 batch-*），
 - 觀察平台自動啟動新批次（手寫 handoff/BATCH-<新id>-platform.md）
 - 新批次合併訊息應符合 `Merge branch '<分支>' into batch-<id>` 標準格式
 - 平台不應在批次 worktree 中提交程式碼（僅允許測試報告、QA 報告等 artefact）
