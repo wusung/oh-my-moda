@@ -321,10 +321,10 @@ fi
 # ── 正式版 ──────────────────────────────────────────────────────────────
 #   主線：只打最舊的待正式線（依序）；條件：①最新 rc 已部署（通過驗證）
 #        ②最新 rc 的合併清單不含計畫排除的任務合併（上一個主線正式版已出貨的除外，與 revert 規則相同），也不含 main 已 revert 的合併
-#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗 ④任務皆 Done／Redo
-#        ⑤已過 PROMOTE_AFTER 點、今天主線正式版數未達上限（0＝不限）。hotfix：①③＋任務皆 Done＋時間窗（不受每日上限）。
+#          ——兩者都由下一個 rc 在分支上 revert；③回歸沒有新失敗 ④任務皆 Done／Redo，且判定晚於本 rc 部署（scripts/py/promote_gate.py）
+#        ⑤已過 PROMOTE_AFTER 點、今天主線正式版數未達上限（0＝不限）。hotfix：①③＋任務皆 Done（同樣須晚於 rc 部署）＋時間窗（不受每日上限）。
 promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAIT／SKIP 原因」
-  local v=$1 SV s H rt i st open="" ids
+  local v=$1 SV s H rt
   SV=$(last_rc "$v"); SV=${SV#v}; [ -n "$SV" ] || { echo "SKIP v$v 沒有候選版$(has "$CUTVERS" "$v" && echo "（已凍結，rc.1 尚未成功）")"; return; }
   s=$(stamp_for "$SV"); [ -n "$s" ] || { echo "SKIP v$SV 尚未部署（主執行檔與並行槽都不是它，或部署紀錄驗證不過）"; return; }
   H=$(awk '{print $2}' <<<"$s")
@@ -336,11 +336,7 @@ promote_check() { # <版號> <mainline|hotfix> → 「OK <rc> <hash>」或「WAI
   rt=$(g show "main:$RS/docs/bootstrap/regress-$H.md" 2>/dev/null | tail -1)
   [ -n "$rt" ] || { echo "WAIT v$SV（$H）的回歸還沒跑完"; return; }
   [[ $rt == "REGRESS PASS" || $rt == *"新出現：無）" ]] || { echo "WAIT v$SV 回歸有新失敗（$rt），等 triage 修正後的候選版"; return; }
-  ids=$(rc_field "v$SV" 任務)
-  for i in $ids; do st=$(task_status "$i")
-    if [ "$2" = hotfix ]; then [ "$st" = Done ] || open+="$i "; else [[ $st == Done || $st == Redo ]] || open+="$i "; fi; done
-  [ -z "$open" ] || { echo "WAIT v$v 任務尚未$([ "$2" = hotfix ] && echo " Done" || echo "驗收判定")：${open% }"; return; }
-  echo "OK $SV $H"; }
+  python3 -I "$ROOT/scripts/py/promote_gate.py" --repo "$ROOT" --backlog "$RS/docs/requirements/backlog.md" --line "$v" --rc "v$SV" --hash "$H" --stamp "${s##* }" --kind "$2" --ids "$(rc_field "v$SV" 任務)"; }   # ④判定須晚於 rc 部署
 promote_window() { # 主線時間窗與每日上限 → 空字串＝可打，否則印 WAIT 原因
   [ "$(date +%-H)" -ge "$PROMOTE_AFTER" ] || { echo "WAIT 每天 $PROMOTE_AFTER:00 後才打正式版"; return; }
   [ "$PROMOTE_MAX" -gt 0 ] || return 0
