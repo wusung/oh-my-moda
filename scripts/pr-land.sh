@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開、pr-approve.sh 核准）合入 main。
+# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開；review tab PASS＋auto 才核准，敏感路徑由使用者在 GitHub 按 Merge）合入 main。
 #   使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。批次 PR（batch-*）仍走 batch-done.sh／pr-merge.sh。
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <PR 編號>   platform 執行（推進器規則 10d 通知）：判定 → 合併 → 本機 main 同步
 #       pr-land.sh --check <PR 編號>   不改 GitHub、不動本機 main（會 fetch origin main；同一 head 的 CI 失敗結果寫快取）：判定能否合併
@@ -8,13 +8,14 @@
 #   1. head 分支符合 lib-batch.sh PR_RE（batch-* 與其他分支 → FAIL）、base＝main、head 在本 repo（非 fork）；MERGED → 只做同步；
 #      CLOSED（未合併）→ FAIL；一般模式另刪殘留的同步標記並通知 coordinator 一次（--scan 同）。
 #   2. 路徑（git diff --no-renames，以 merge-base origin/main 為準；分類見 lib-roles.sh pr_path_class）：程式碼 → FAIL；需使用者核准 → REQUIRES-USER
-#      （核准登記第二行須含 user-approved）。
+#      （review PASS 也不合併，等使用者在 GitHub 按 Merge）。
 #   3. mergeable：CONFLICTING → FAIL；UNKNOWN → WAIT。
 #   4. CI：ci-result.sh --pr <n> --timeout ${PR_LAND_CI_TIMEOUT:-0} --baseline <merge-base origin/main> --require scripts-e2e,lint 為 PASS／NOREGRESS、
 #      判定的 run commit＝PR head，且該 run 的 scripts-e2e、lint job 都存在且 conclusion＝success（skipped／cancelled／不存在不算）。
 #      PENDING → WAIT；CI ERROR → ERROR；其他 → FAIL（同一 (n, head) 快取在 docs/coordination/.pr-land-cache/，不重跑 ci-result）。
-#   5. 核准：PR_APPROVED_DIR/<n>（lib-roles.sh 寫死 /home/ubuntu/.local/state/oh-my-moda/pr-approved，不從 $HOME 推；pr-approve.sh 寫）第一行＝PR head；
-#      沒有或不符 → PR WAIT #n 未核准。
+#   5. 核准（scripts/py/pr_lib.py approval；2026-12-09 pr-approve 登記停用，PR_APPROVED_DIR 的舊登記檔一律忽略，一般模式記一行 log）：只認環境
+#      PRLAND_REVIEW=1（pr-merge.sh 呼叫時帶；--scan 不帶）且 review 判定（保存的判定或 review 單）對此 head 為 PASS、分級 auto。
+#      碰 REQUIRES-USER 或 pr_policy 敏感清單 → WAIT user-merge（等使用者在 GitHub 按 Merge；MERGED 後只做同步）。其餘 → PR WAIT #n 未核准。
 #   6. 主 working tree 沒有和 PR 改動重疊的未提交檔（只看重疊：主 tree 長期有他人未提交改動，fast-forward 只在重疊時失敗）→ 否則 WAIT。
 #   7. git merge-tree --write-tree main <head> 無衝突（否則 FAIL）；一般模式另要求主 tree 在 main（否則 WAIT）。
 # 合併（一般模式；以上全部通過才開始寫入）：origin/main 不是本機 main 祖先（GitHub 上直接合併過）→ 以合併後的同步方式（見下）先同步
@@ -51,7 +52,6 @@ fetch_main() { [ -n "${PRLAND_FETCHED:-}" ] && return 0; timeout 120 git fetch -
 notify() { # <key> <訊息>：通知 coordinator，同一 key 一次；訊息去控制字元、UTF-8 安全截 1500 字（含分支名、CI 輸出等外部字串）
   local k=$COORD/.pr-land-notified-$1; [ -f "$k" ] && return 0
   command herdr agent prompt "$COORD_PANE" "$(safe_text "$2" 1500)" >/dev/null 2>&1 && touch "$k"; }
-fail_msg() { echo "【回覆 coordinator】pr-land.sh：PR #$1（head ${2:0:12}）不合併：$(safe_text "$3" 400)。請在 pr/ 分支修正、commit 後執行 bash $ROOT/scripts/pr-open.sh 重推，並以 pr-approve.sh 重新核准新 head；CI 有結論後推進器規則 10d 會再通知 platform。"; }
 closed_msg() { echo "【回覆 coordinator】pr-land.sh：PR #$1 已關閉（未合併），已刪除殘留的同步標記 $SYNC/$1（不再提示 platform 同步）。"; }
 drop_mark() { [ -n "$1" ] && rm -f -- "$SYNC/$1"; }   # <PR 編號>：刪同步標記
 errcount() { # <key> → 連續次數（+1）
@@ -71,7 +71,7 @@ if [ "$MODE" = scan ]; then
     [ -n "$num" ] || continue; c=$((c+1))
     r=$(bash "$0" --check "$num" 2>&1 | tail -1); echo "$r"
     case "$r" in
-      "PR FAIL #$num "*) rm -f "$ERRC-$num"; notify "$num-${h:0:12}" "$(fail_msg "$num" "$h" "${r#PR FAIL #"$num" }")" ;;
+      "PR FAIL #$num "*) rm -f "$ERRC-$num"; notify "$num-${h:0:12}" "$(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" land-fail-msg "$num" "$h" "${r#PR FAIL #"$num" }")" ;;
       "PR ERROR #$num "*) k=$(errcount "$num"); log pr "pr-land --scan：PR #$num 暫時性錯誤（連續 $k 輪）：$(safe_text "$r" 200)"
         [ "$k" -ge 3 ] && notify "$num-err" "【回覆 coordinator】pr-land.sh --scan：PR #$num 判定連續 $k 輪暫時性錯誤：${r#PR ERROR #"$num" }" ;;
       *) rm -f "$ERRC-$num" "$COORD/.pr-land-notified-$num-err" ;;
@@ -105,7 +105,7 @@ BR=""; HEAD_OID=""; M=""; MARKED=""
 wait_() { echo "PR WAIT #$n $1"; exit 2; }
 err_() { [ "$MODE" = run ] && log pr "pr-land ERROR #$n $(safe_text "$1" 200)"; echo "PR ERROR #$n $1"; exit 4; }
 fail() { if [ "$MODE" = run ]; then
-    [[ $BR =~ $PR_RE && $HEAD_OID =~ ^[0-9a-f]{40}$ ]] && notify "$n-${HEAD_OID:0:12}" "$(fail_msg "$n" "$HEAD_OID" "$1")"
+    [[ $BR =~ $PR_RE && $HEAD_OID =~ ^[0-9a-f]{40}$ ]] && notify "$n-${HEAD_OID:0:12}" "$(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" land-fail-msg "$n" "$HEAD_OID" "$1")"
     log pr "pr-land FAIL #$n $(safe_text "$1" 200)"; fi
   echo "PR FAIL #$n $1"; exit 1; }
 wmark() { # <merge commit|空> <失敗次數> <原因>：同步標記 $SYNC/<n>（第 4 行 head <PR head>）
@@ -223,10 +223,8 @@ if [ -n "$jb" ]; then
   grep -qE '=(queued|in_progress|waiting|pending|requested)(,|$)' <<<"$jb" && wait_ "CI job 尚未完成（$jb）"
   cfail "CI job 未成功（$jb）：pr/ PR 的 scripts-e2e 與 lint 須為 success（skipped／cancelled／不存在不算通過）"
 fi
-ap1=$(sed -n 1p "$PR_APPROVED_DIR/$n" 2>/dev/null); ap2=$(sed -n 2p "$PR_APPROVED_DIR/$n" 2>/dev/null)
-[ -n "$ap1" ] || wait_ "未核准（沒有登記；coordinator 審查後執行 pr-approve.sh $n）${REQU:+ REQUIRES-USER $REQU}"
-[ "$ap1" = "$HEAD_OID" ] || wait_ "未核准（登記的 head ${ap1:0:12} 不是目前 head ${HEAD_OID:0:12}；PR 更新後須重新核准）${REQU:+ REQUIRES-USER $REQU}"
-[ -z "$REQU" ] || [[ $ap2 == *user-approved* ]] || wait_ "未核准 REQUIRES-USER $REQU（需使用者核准的路徑：pr-approve.sh $n \"<摘要>\" --user-approved）"
+ap=$(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" approval "$PR_APPROVED_DIR" "$n" "$HEAD_OID" "$REQU" "${PRLAND_REVIEW:-}" "$mb" "$MODE")   # 核准：只認（PRLAND_REVIEW=1）review PASS＋auto
+[[ $ap == "OK "* ]] || wait_ "${ap#WAIT }"
 ov=$(comm -z -12 <(git status --porcelain=v1 -z -uall | while IFS= read -r -d '' e; do printf '%s\0' "${e:3}"; case "${e:0:1}" in R|C) IFS= read -r -d '' e && printf '%s\0' "$e" ;; esac; done | sort -zu) \
                  <(git diff -z --no-renames --name-only "$mb" "$HEAD_OID" | sort -zu) | tr '\0' '\n' | head -3 | paste -sd'；')
 [ -z "$ov" ] || wait_ "主 working tree 有和 PR 重疊的未提交改動（$ov），合併後無法 ff 本機 main：請 triage 清理後重跑"
@@ -245,9 +243,7 @@ lm=$(git rev-parse main); gm=$(timeout 60 git ls-remote origin refs/heads/main 2
 [ "$lm" = "$gm" ] && [ "$(git rev-parse refs/remotes/origin/main)" = "$lm" ] \
   || wait_ "本機 main ${lm:0:12} 與 origin/main $(git rev-parse --short=12 refs/remotes/origin/main)／GitHub main ${gm:0:12} 不同（推送後又有新 commit？），下一輪重試"
 mt_ok   # 同步／推送後本機 main 可能前進：以最新 main 再驗一次（本機運算）
-v=$(G pr view "$n" --json state,baseRefName,headRefOid 2>/dev/null) || err_ "合併前重讀 PR 失敗"
-[ "$(jq -r '.state+" "+.baseRefName+" "+.headRefOid' <<<"$v")" = "OPEN main $HEAD_OID" ] && [ "$(sed -n 1p "$PR_APPROVED_DIR/$n" 2>/dev/null)" = "$HEAD_OID" ] \
-  || wait_ "合併前重新驗證不符（$(jq -r '.state+" base="+.baseRefName+" head="+(.headRefOid[0:12])' <<<"$v" | tr -d '\000-\037')；登記 head＝${HEAD_OID:0:12}），未合併"
+r=$(python3 -I "$ROOT/scripts/py/pr_lib.py" --root "$ROOT" premerge "$n" "$HEAD_OID" "$PR_APPROVED_DIR" "$REQU" "${PRLAND_REVIEW:-}" "$mb" "$MODE" "$ap") || { [[ $r == ERROR* ]] && err_ "${r#ERROR }"; wait_ "${r#WAIT }"; }   # 合併前重新驗證（PR 狀態、head、核准不變）
 # index.lock：寫同步標記前一刻檢查（此後到 gh pr merge 之間沒有網路呼叫；e2e S06：lock 在時不先在 GitHub 合併）
 [ -e "$(git rev-parse --git-path index.lock)" ] && wait_ "index.lock 存在（另一個 git 程序執行中或殘留），合併後無法同步本機 main：未合併，下一輪重試"
 # 呼叫 gh pr merge 之前就寫同步標記（e2e S11：合併成功後、寫標記前被 kill → --scan 找不到、本機 main 沒人同步）；沒合併成功再移除
