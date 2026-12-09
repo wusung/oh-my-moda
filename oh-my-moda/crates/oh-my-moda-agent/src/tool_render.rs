@@ -166,6 +166,7 @@ fn first_command_line(command: &str) -> String {
 /// path/query/url/pattern/command-ish string argument, else None.
 /// Never does shell semantic parsing; `~` is left untouched.
 pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
+    // SA-200: Fix tool summary to remove internal newlines (fixes tool header showing multiple lines)
     let str_arg = |key: &str| {
         args.get(key)
             .and_then(Value::as_str)
