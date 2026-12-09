@@ -2339,7 +2339,7 @@ async fn async_main(args: Args) {
     let debug_enabled = args.debug.is_some() || args.debug_file.is_some();
 
     let subscriber_builder = tracing_subscriber::fmt()
-        .with_max_level(if args.verbose || debug_enabled {
+        .with_level(if args.verbose || debug_enabled {
             tracing::Level::TRACE
         } else {
             tracing::Level::INFO
