@@ -15,7 +15,7 @@ tokio = { version = "1.38", features = ["full"] }
 reqwest = { version = "0.12.28", features = ["json", "stream"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-serde_yaml = "0.9"
+serde_yaml = { version = "0.9", default-features = false }
 anyhow = "1.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["fmt", "env-filter"] }
@@ -31,7 +31,7 @@ futures = "0.3"
 glob = "0.3"
 regex = "1.13"
 walkdir = "2"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "^9.0.0", default-features = false, features = ["deflate"] }
 tempfile = "3.10"
 uuid = { version = "1.0", features = ["v4"] }
 rand = "0.8"
