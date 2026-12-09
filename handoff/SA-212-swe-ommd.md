@@ -1,11 +1,8 @@
-# 任務交接單：SA-212（Remote control client）→ swe-ommd 試跑
-
 **Task ID:** SA-212
 **From:** monitor → **To:** swe-ommd (pane wD:pDM)
 **Background:** 試跑任務，由 OMMD-WATCH 依閒置處理步驟 3 派發。
 **Assignee:** swe-ommd (pane wD:pDM)
-**Scope:** 實作 REQ-208-remote-control-client.md：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
-**Acceptance Criteria:** 參考 REQ-208 檔案內容逐項驗收。
+**Scope:** 實作 REQ-208-remote-control-client.md：遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-ommd/oh-my-moda
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md

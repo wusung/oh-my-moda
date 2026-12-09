@@ -1,0 +1,42 @@
+name: release-notes-sync
+
+# changelog 寫入 main 後，把各 GitHub Release 的內文更新成 docs/changelog.md 該版段落（只改內文，不動檔案與 latest 標記）。
+on:
+  push:
+    branches: [main]
+    paths: ['docs/changelog.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-notes-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      GIT_CONFIG_GLOBAL: /dev/null
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          persist-credentials: false
+      - name: 同步內文
+        run: |
+          n=0
+          for tag in $(gh release list --limit 200 --json tagName --jq '.[].tagName'); do
+            python3 -I scripts/py/release_notes.py check "$tag" >/dev/null || continue
+            python3 -I scripts/py/release_notes.py notes "$tag" docs/changelog.md > want.md
+            gh release view "$tag" --json body --jq .body > have.md
+            if [ "$(cat want.md)" != "$(cat have.md)" ]; then
+              gh release edit "$tag" --notes-file want.md && n=$((n+1)) && echo "更新 $tag"
+            fi
+          done
+          echo "NOTES-SYNC OK 更新 $n 個 Release" | tee -a "$GITHUB_STEP_SUMMARY"

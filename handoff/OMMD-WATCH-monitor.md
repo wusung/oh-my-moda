@@ -25,7 +25,7 @@
 
 **回報：**
 - 寫入 `/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/ommd-watch.md`（逐筆附加：時間、TaskID、類別、現象、證據、建議歸屬），`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "OMMD-WATCH: <摘要>" -- docs/bootstrap/ommd-watch.md`。
-- 每筆問題送一行：ommd 缺陷／技術問題 → triage（2026-12-06 起，決策權同 lead；`herdr agent prompt wD:pF8 "OMMD-WATCH：新缺陷：<一句話>，詳見 docs/bootstrap/ommd-watch.md <時間>。請判定是否請 PM 登錄 defect"`；依 AGENTS.md §4.3，lead 判定要修就交 PM 登錄 defect，才會進 backlog 排修）；需求缺口／與 Claude Code 不一致 → pm（wD:pW）。同一問題不重複送；已知缺陷依上方第 3 點處理。
+- 每筆問題送一行：ommd 缺陷／技術問題 → triage（2026-12-06 起，決策權同 lead；`herdr agent prompt wD:pF8 "OMMD-WATCH：新缺陷：<一句話>，詳見 docs/bootstrap/ommd-watch.md <時間>。請判定是否請 PM 登錄 defect"`；依 skill reference/roles.md 使用者對接（原 §4.3），lead 判定要修就交 PM 登錄 defect，才會進 backlog 排修）；需求缺口／與 Claude Code 不一致 → pm（wD:pW）。同一問題不重複送；已知缺陷依上方第 3 點處理。
 - 不送 coordinator；不問使用者（處理方式由 pm／lead 決定）。
 
 **錯誤持續＝ommd 缺陷，不是閒置**（2026-12-06 補：13:02～19:50 每次送出都回 `HTTP 400 … Invalid model name passed in model=moda`，監控 pane 只寫進 ommd-watch.md 標「lead」卻沒送出，還記成「派下一個任務」，6.5 小時沒人處理。使用者：「左邊的 pane 就是為了測試新版本的 issue，有問題右邊的 pane 應該要發給 pm/lead 去調整」）：
@@ -36,7 +36,7 @@
 **左邊 pane 只能跑 ommd（使用者 2026-12-07：「左邊固定要開 ommd 相關的操作」）：** 不得對左邊 pane 送 Ctrl+C 後改跑 moda／claude，也不得 `herdr agent start` 到該 pane（2026-12-07 06:30 你因 ommd 回 HTTP 400 改跑 moda，swe-ommd 因此沒有在驗證 ommd；herdr-prompt-guard 現已擋下）。ommd 出錯 → 記錄錯誤原文並回報 triage（wD:pF8）；要重啟 ommd 用 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-ensure.sh`（回到 shell 時以原 session 重啟）或有新版時 `swe-ommd-reload.sh`。
 
 **閒置處理（使用者 2026-12-06：「swe-ommd 右邊的 pane，如果看左邊 ommd 跑太久沒動，可以考慮，派發一個工作，或是看有無最新版本更新後再跑看看」）：**
-左邊 ommd 停在 `>` 提示、畫面 ≥10 分鐘沒有新內容（或推進器通知「試跑已停」）時，你負責讓它繼續試跑。swe-ommd 只是試跑，成果不進系統（AGENTS.md Status 節）。
+左邊 ommd 停在 `>` 提示、畫面 ≥10 分鐘沒有新內容（或推進器通知「試跑已停」）時，你負責讓它繼續試跑。swe-ommd 只是試跑，成果不進系統（skill reference/roles.md swe-ommd 節）。
 1. 先記錄本次試跑結果到 docs/bootstrap/ommd-watch.md（做到哪、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/<task> log --oneline main..HEAD`、卡住點）。
 2. 查有沒有新版：`jq -r .hash ~/.local/state/oh-my-moda/deployed.json` 與 `sed -n 's/^bin=//p' /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.swe-ommd-session` 比較。
    - **不同（有新版）**：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-reload.sh`，貼最後一行；換版後同一個任務再跑一次（`herdr pane send-text <ommd pane> "新版 ommd 已載入，請重新執行 <原任務交接單絕對路徑>，從尚未完成的步驟繼續" && herdr pane send-keys <ommd pane> enter`），在 ommd-watch.md 記錄新舊版差異。

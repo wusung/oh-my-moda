@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -70,6 +70,17 @@ fn get_ommd_default_tools(
         Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
         Arc::new(BashTool::new()),
+        // Plan mode tools
+        Arc::new(EnterPlanMode::new()),
+        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
+        // File system tools
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(FsTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(WebFetchTool::new()),
     ]
 }
 
@@ -398,46 +409,78 @@ impl Agent {
             system_parts.push(append_text.clone());
         }
         let system_prompt = if system_parts.is_empty() {
-            // Generate default system prompt with available tools when no other system prompt is provided
-            let mut tool_descriptions = Vec::new();
-            for (name, tool) in &self.tools {
-                tool_descriptions.push(format!("- {}: {}", name, tool.description()));
+            // Generate base system prompt based on actual registered tools
+            let mut has_read = false;
+            let mut has_edit = false;
+            let mut has_write = false;
+            let mut has_glob = false;
+            let mut has_grep = false;
+            let mut has_webfetch = false;
+
+            for tool in self.tools.values() {
+                match tool.name() {
+                    "read" => has_read = true,
+                    "edit" => has_edit = true,
+                    "write" => has_write = true,
+                    "glob" => has_glob = true,
+                    "grep" => has_grep = true,
+                    "webfetch" => has_webfetch = true,
+                    _ => {}
+                }
             }
 
-            // Check if we have professional tools registered (beyond the minimal agent/subagent/MCP tools)
-            let has_professional_tools = self.tools.contains_key("read") || self.tools.contains_key("write") ||
-                                       self.tools.contains_key("edit") || self.tools.contains_key("fs") ||
-                                       self.tools.contains_key("glob") || self.tools.contains_key("grep") ||
-                                       self.tools.contains_key("webfetch");
+            // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
+            let mut has_read = false;
+            let mut has_edit = false;
+            let mut has_write = false;
+            let mut has_glob = false;
+            let mut has_grep = false;
+            let mut has_webfetch = false;
 
-            let base_prompt = if has_professional_tools {
-                // Full tool set available --tools default or explicit tools
-                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
-                Tool selection guidelines:\\n\
-                - Prefer professional tools over bash for file operations: use Read for reading files, Write for writing files, Edit for precise text replacement, Glob for filename patterns, Grep for content search, WebFetch for web requests.\\n\
-                - Use bash only for operations without equivalent professional tools: building, testing, git operations, package management.\\n\
-                - Do not use bash's cat/sed/grep/find to replace already registered professional tools.\\n\\n\
-                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
-                Reporting: Report one result per step, do not dump full files.\\n\\n\
-                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
-                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
+            for tool in self.tools.values() {
+                match tool.name() {
+                    "read" => has_read = true,
+                    "edit" => has_edit = true,
+                    "write" => has_write = true,
+                    "glob" => has_glob = true,
+                    "grep" => has_grep = true,
+                    "webfetch" => has_webfetch = true,
+                    _ => {}
+                }
+            }
+
+            let is_default_mode = !(has_read && has_edit && has_write && has_glob && has_grep && has_webfetch);
+
+            let mut prompt_parts = Vec::new();
+
+            // Tool selection rules
+            if is_default_mode {
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- Prefer using bash for operations; only consider specialized tools when explicitly needed for file operations.".to_string());
+                prompt_parts.push("- Use bash for building, testing, git operations, and package management.".to_string());
             } else {
-                // Minimal tool set (default)
-                "You are a helpful AI assistant capable of handling various tasks using available tools.\\n\\n\
-                Tool selection guidelines:\\n\
-                - Bash is the primary available tool for general operations.\\n\
-                - Agent, memory, MCP, and subagent management tools are also available for specialized tasks.\\n\\n\
-                Workflow: Explore → Plan → Make small changes → Immediately verify (run tests/check commands) → Report.\\n\\n\
-                Reporting: Report one result per step, do not dump full files.\\n\\n\
-                Verification: Before claiming completion, must have verifiable evidence (what commands were run, what the output was). Do not claim completion without verification.\\n\\n\
-                Failure: Report failures truthfully (include error output), do not fabricate success.".to_string()
-            };
+                prompt_parts.push("You are a helpful AI assistant capable of handling various tasks using available tools.".to_string());
+                prompt_parts.push("\nTool usage guidelines:".to_string());
+                prompt_parts.push("- For file reading, prefer Read tool over bash cat.".to_string());
+                prompt_parts.push("- For file content searches, prefer Grep tool over bash grep/find.".to_string());
+                prompt_parts.push("- For filename searches, prefer Glob tool over bash find/ls.".to_string());
+                prompt_parts.push("- For file modifications, prefer Edit tool over bash sed/awk.".to_string());
+                prompt_parts.push("- For file writing, prefer Write tool over bash redirection.".to_string());
+                prompt_parts.push("- For web fetching, prefer WebFetch tool over bash curl/wget.".to_string());
+                prompt_parts.push("- Use bash only for operations without equivalent specialized tools: building, testing, git, package management.".to_string());
+                prompt_parts.push("- Do not use bash tools (cat, sed, grep, find) to replace available specialized tools.".to_string());
+            }
 
-            // Add task tracking guidance if REQ-195 is not implemented (conditional guidance)
-            let task_guidance = "\nNote: For multi-step tasks, consider using task/todo tools to track progress (if available).";
-            let full_prompt = format!("{}{}", base_prompt, task_guidance);
+            // Workflow guidance
+            prompt_parts.push("\nWorkflow:".to_string());
+            prompt_parts.push("1. Explore: First understand the problem and examine relevant files.".to_string());
+            prompt_parts.push("2. Plan: Formulate a clear approach before making changes.".to_string());
+            prompt_parts.push("3. Act: Make small, focused changes.".to_string());
+            prompt_parts.push("4. Verify: Immediately validate changes with tests or checks.".to_string());
+            prompt_parts.push("5. Report: Provide concise evidence of completion.".to_string());
 
-            Some(full_prompt)
+Some(prompt_parts.join("\n"))
         } else {
             let joined = system_parts.join("\n\n");
             if joined.trim().is_empty() {
@@ -446,8 +489,6 @@ impl Agent {
                 Some(joined)
             }
         };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
@@ -666,7 +707,7 @@ mod tests {
         ) -> Result<Generation, anyhow::Error> {
             self.prompts.lock().unwrap().push(prompt.to_string());
             Ok(Generation {
-        usage: None,
+                usage: None,
                 text: "OK".to_string(),
                 tool_calls: Vec::new(),
             })

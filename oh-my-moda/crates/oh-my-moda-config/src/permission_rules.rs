@@ -77,14 +77,37 @@ pub struct PermissionInspection {
 /// （如 `mcp__server__*`、`mcp__*__tool`），見 FR-153-25 / OQ-9。
 pub const KNOWN_TOOLS: &[&str] = &[
     // ommd 內建
-    "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch", "memory", "agent",
+    "bash",
+    "read",
+    "write",
+    "edit",
+    "fs",
+    "glob",
+    "grep",
+    "webfetch",
+    "memory",
+    "agent",
     "task",
     // Claude Code 對齊（D-007）
-    "multiedit", "notebookedit", "notebookread", "ls",
-    "websearch", "skill", "slashcommand",
-    "todowrite", "killbash", "bashoutput",
-    "enterplanmode", "exitplanmode", "askuserquestion", "toolsearch",
-    "monitor", "croncreate", "cronlist", "crondelete", "remotetrigger",
+    "multiedit",
+    "notebookedit",
+    "notebookread",
+    "ls",
+    "websearch",
+    "skill",
+    "slashcommand",
+    "todowrite",
+    "killbash",
+    "bashoutput",
+    "enterplanmode",
+    "exitplanmode",
+    "askuserquestion",
+    "toolsearch",
+    "monitor",
+    "croncreate",
+    "cronlist",
+    "crondelete",
+    "remotetrigger",
 ];
 
 fn is_tool_name(s: &str) -> bool {
@@ -112,7 +135,8 @@ fn is_tool_name(s: &str) -> bool {
         Some(c) if c.is_ascii_alphabetic() => {}
         _ => return false,
     }
-    s.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    s.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 pub fn is_known_tool(name: &str) -> bool {
@@ -195,11 +219,12 @@ fn parse_rule(rule: &str) -> Result<ParsedRule, String> {
     let open = match t.find('(') {
         None => {
             if t.contains(')') {
-                return Err(format!(
-                    "語法無法解析：'{t}' 含有 ')' 但沒有對應的 '('"
-                ));
+                return Err(format!("語法無法解析：'{t}' 含有 ')' 但沒有對應的 '('"));
             }
-            return Ok(ParsedRule { tool: t.to_string(), pattern: None });
+            return Ok(ParsedRule {
+                tool: t.to_string(),
+                pattern: None,
+            });
         }
         Some(i) => i,
     };
@@ -250,9 +275,7 @@ fn parse_rule(rule: &str) -> Result<ParsedRule, String> {
     if quote.is_some() {
         return Err(format!("語法無法解析：'{t}' 含有未閉合的引號"));
     }
-    let close = close.ok_or_else(|| {
-        format!("語法無法解析：'{t}' 的括號未閉合（缺少 ')'）")
-    })?;
+    let close = close.ok_or_else(|| format!("語法無法解析：'{t}' 的括號未閉合（缺少 ')'）"))?;
     let rest = t[close + 1..].trim();
     if !rest.is_empty() {
         return Err(format!(
@@ -392,7 +415,12 @@ pub fn writable_settings_path() -> PathBuf {
             return p;
         }
     }
-    for f in ["ommd.yaml", "ommd.yml", ".claude/settings.yaml", ".claude/settings.yml"] {
+    for f in [
+        "ommd.yaml",
+        "ommd.yml",
+        ".claude/settings.yaml",
+        ".claude/settings.yml",
+    ] {
         let p = PathBuf::from(f);
         if p.exists() {
             return p;
@@ -419,10 +447,15 @@ fn is_yaml_path(path: &Path) -> bool {
 }
 
 fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::Value>, String> {
-    let content = std::fs::read_to_string(path)
-        .map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
-    let value: serde_json::Value = serde_json::from_str(&content)
-        .map_err(|e| format!("{} 不是合法的 JSON（{}）；為避免破壞手寫設定，未自動修改", path.display(), e))?;
+    let content =
+        std::fs::read_to_string(path).map_err(|e| format!("無法讀取 {}：{e}", path.display()))?;
+    let value: serde_json::Value = serde_json::from_str(&content).map_err(|e| {
+        format!(
+            "{} 不是合法的 JSON（{}）；為避免破壞手寫設定，未自動修改",
+            path.display(),
+            e
+        )
+    })?;
     match value {
         serde_json::Value::Object(map) => Ok(map),
         _ => Err(format!("{} 的頂層必須是 JSON 物件", path.display())),
@@ -432,11 +465,7 @@ fn read_json_object(path: &Path) -> Result<serde_json::Map<String, serde_json::V
 /// 將規則加入 settings 檔的 permissions.<list>。會先以 check_rule 驗證，
 /// 拒絕無效規則（FR-116-04：無效規則不得寫入任何 settings 層）。
 /// 其他鍵值原樣保留（JSON 物件 round-trip；鍵順序可能依字典序重排）。
-pub fn add_rule_to_file(
-    path: &Path,
-    list: RuleList,
-    rule: &str,
-) -> Result<AddOutcome, String> {
+pub fn add_rule_to_file(path: &Path, list: RuleList, rule: &str) -> Result<AddOutcome, String> {
     check_rule(rule).map_err(|reason| format!("拒絕：{reason}"))?;
     if is_yaml_path(path) {
         return Err(format!(
@@ -495,7 +524,10 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
         Some(p) => p,
         None => return Ok(false),
     };
-    let arr = match permissions.get_mut(list.as_str()).and_then(|v| v.as_array_mut()) {
+    let arr = match permissions
+        .get_mut(list.as_str())
+        .and_then(|v| v.as_array_mut())
+    {
         Some(a) => a,
         None => return Ok(false),
     };
@@ -509,8 +541,6 @@ pub fn remove_rule_from_file(path: &Path, list: RuleList, rule: &str) -> Result<
     }
     Ok(removed)
 }
-
-
 
 // ---------- Deny 規則執行（BOOT-3 / A7） ----------
 
@@ -702,7 +732,11 @@ mod tests {
     #[test]
     fn empty_pattern_is_rejected() {
         assert!(check_rule("Bash()").unwrap_err().contains("pattern 為空"));
-        assert!(check_rule("Bash(   )").unwrap_err().contains("pattern 為空"));
+        assert!(
+            check_rule("Bash(   )")
+                .unwrap_err()
+                .contains("pattern 為空")
+        );
     }
 
     #[test]
@@ -720,7 +754,11 @@ mod tests {
         // 多餘的 ')'
         assert!(check_rule("Bash(a))").unwrap_err().contains("括號"));
         // 括號前缺少工具名稱
-        assert!(check_rule("(rm -rf *)").unwrap_err().contains("缺少工具名稱"));
+        assert!(
+            check_rule("(rm -rf *)")
+                .unwrap_err()
+                .contains("缺少工具名稱")
+        );
     }
 
     #[test]
@@ -824,8 +862,16 @@ mod tests {
     #[test]
     fn nested_paren_rule_matches_at_runtime() {
         let rule = r#"Bash(.venv/bin/python -c "print('x')")"#;
-        assert!(rule_matches(rule, "Bash", Some(".venv/bin/python -c \"print('x')\"")));
-        assert!(!rule_matches(rule, "Bash", Some(".venv/bin/python -c \"print('y')\"")));
+        assert!(rule_matches(
+            rule,
+            "Bash",
+            Some(".venv/bin/python -c \"print('x')\"")
+        ));
+        assert!(!rule_matches(
+            rule,
+            "Bash",
+            Some(".venv/bin/python -c \"print('y')\"")
+        ));
         // 帶 glob 的巢狀版本：萬用字元照常作用
         assert!(rule_matches(
             "Bash(.venv/bin/python *)",
@@ -844,7 +890,10 @@ mod tests {
     fn unknown_tool_error_lists_cc_tools() {
         let err = check_rule("Frobnicate(x)").unwrap_err();
         assert!(err.contains("未知工具"), "實際：{err}");
-        assert!(err.contains("skill"), "提示應列出 CC 工具（含 skill）：{err}");
+        assert!(
+            err.contains("skill"),
+            "提示應列出 CC 工具（含 skill）：{err}"
+        );
     }
 
     // ---------- partition_rules ----------
@@ -858,7 +907,10 @@ mod tests {
             "Frobnicate(x)".to_string(),
         ];
         let (valid, issues) = partition_rules(&rules, RuleList::Deny, "user", "/tmp/x.json");
-        assert_eq!(valid, vec!["Bash(rm -rf *)".to_string(), "Read(**/*.rs)".to_string()]);
+        assert_eq!(
+            valid,
+            vec!["Bash(rm -rf *)".to_string(), "Read(**/*.rs)".to_string()]
+        );
         assert_eq!(issues.len(), 2);
         assert_eq!(issues[0].rule, "rm -rf");
         assert_eq!(issues[0].layer, "user");
@@ -897,7 +949,10 @@ mod tests {
         let err = add_rule_to_file(&path, RuleList::Deny, "rm -rf").unwrap_err();
         assert!(err.contains("rm -rf *"), "應包含可操作建議：{err}");
         let after = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(after, r#"{"permissions":{"deny":[]}}"#, "無效規則不得寫入檔案");
+        assert_eq!(
+            after, r#"{"permissions":{"deny":[]}}"#,
+            "無效規則不得寫入檔案"
+        );
     }
 
     #[test]
@@ -913,12 +968,19 @@ mod tests {
     fn remove_rule_removes_even_invalid_entries() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        std::fs::write(&path, r#"{"permissions":{"deny":["rm -rf","Bash(cargo test *)"]}}"#).unwrap();
+        std::fs::write(
+            &path,
+            r#"{"permissions":{"deny":["rm -rf","Bash(cargo test *)"]}}"#,
+        )
+        .unwrap();
 
         assert!(remove_rule_from_file(&path, RuleList::Deny, "rm -rf").unwrap());
         let v: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(v["permissions"]["deny"], serde_json::json!(["Bash(cargo test *)"]));
+        assert_eq!(
+            v["permissions"]["deny"],
+            serde_json::json!(["Bash(cargo test *)"])
+        );
         assert!(!remove_rule_from_file(&path, RuleList::Deny, "rm -rf").unwrap());
     }
 
@@ -966,7 +1028,11 @@ mod tests {
     #[test]
     fn deny_rule_matches_exact_and_prefix_and_star() {
         assert!(rule_matches("Bash(git stash)", "Bash", Some("git stash")));
-        assert!(!rule_matches("Bash(git stash)", "Bash", Some("git stash pop")));
+        assert!(!rule_matches(
+            "Bash(git stash)",
+            "Bash",
+            Some("git stash pop")
+        ));
         assert!(rule_matches("Bash(git *)", "Bash", Some("git stash")));
         // 結尾 ' *' 且該 '*' 是 pattern 中唯一萬用字元時，裸前綴也命中（`git` ≡ `git *` 語意）
         assert!(rule_matches("Bash(git *)", "Bash", Some("git")));
@@ -997,7 +1063,11 @@ mod tests {
 
     #[test]
     fn invalid_deny_rules_are_reported_and_never_match() {
-        let rules = vec!["rm -rf".to_string(), "Bash(git stash".to_string(), "Bash(**)".to_string()];
+        let rules = vec![
+            "rm -rf".to_string(),
+            "Bash(git stash".to_string(),
+            "Bash(**)".to_string(),
+        ];
         let invalid = invalid_deny_rules(&rules);
         assert_eq!(invalid.len(), 2);
         assert_eq!(invalid[0].0, "rm -rf");
@@ -1014,15 +1084,39 @@ mod tests {
     #[test]
     fn mcp_tool_name_glob_matches() {
         // 工具名位置末段 `*`：前綴比對
-        assert!(rule_matches("mcp__github__*", "mcp__github__create_issue", None));
-        assert!(rule_matches("mcp__github__*", "mcp__github__delete_repo", None));
-        assert!(!rule_matches("mcp__github__*", "mcp__gitlab__create_issue", None));
+        assert!(rule_matches(
+            "mcp__github__*",
+            "mcp__github__create_issue",
+            None
+        ));
+        assert!(rule_matches(
+            "mcp__github__*",
+            "mcp__github__delete_repo",
+            None
+        ));
+        assert!(!rule_matches(
+            "mcp__github__*",
+            "mcp__gitlab__create_issue",
+            None
+        ));
         assert!(!rule_matches("mcp__github__*", "mcp__github", None));
         // 精確比對仍成立
-        assert!(rule_matches("mcp__github__create_issue", "mcp__github__create_issue", None));
-        assert!(!rule_matches("mcp__github__create_issue", "mcp__github__other", None));
+        assert!(rule_matches(
+            "mcp__github__create_issue",
+            "mcp__github__create_issue",
+            None
+        ));
+        assert!(!rule_matches(
+            "mcp__github__create_issue",
+            "mcp__github__other",
+            None
+        ));
         // 大小寫不敏感（工具名比對不分大小寫）
-        assert!(rule_matches("MCP__GitHub__Create_Issue", "mcp__github__create_issue", None));
+        assert!(rule_matches(
+            "MCP__GitHub__Create_Issue",
+            "mcp__github__create_issue",
+            None
+        ));
     }
 
     #[test]

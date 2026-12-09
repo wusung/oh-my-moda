@@ -250,7 +250,10 @@ fn ac153_02_deny_rule_blocks_bash_and_reports_rule() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "deny rule must block the tool call; marker was created at {marker_str}"
@@ -297,7 +300,10 @@ fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "fail-closed must deny the tool call even under --permission-prompts auto; marker was created at {marker_str}"
@@ -340,7 +346,10 @@ fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "ask rule must deny the call in non-interactive mode; marker was created at {marker_str}"
@@ -382,7 +391,10 @@ fn ac153_06_deny_prompts_refuses_and_continues() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "--permission-prompts deny must refuse the tool call; marker was created at {marker_str}"
@@ -425,7 +437,10 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "fail-fast must deny the tool call; marker was created at {marker_str}"
@@ -463,7 +478,10 @@ fn d006_print_without_flag_defaults_to_deny() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         !marker.exists(),
         "deny-by-default must block the tool call; marker was created at {marker_str}"
@@ -510,7 +528,10 @@ fn d006_print_with_auto_opt_in_allows_tool() {
     let stderr = read_to_string(child.stderr.take());
     let stdout = read_to_string(child.stdout.take());
 
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
     assert!(
         marker.exists(),
         "--permission-prompts auto opt-in must allow the tool call; marker missing at {marker_str}"
