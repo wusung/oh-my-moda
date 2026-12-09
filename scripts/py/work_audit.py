@@ -19,16 +19,19 @@
            負責 triage；未結＝is_reply_done 不成立。
   merge    合併單 handoff/*-merge-platform.md：分支（**Branch:**／分支欄 → **Worktree:** 欄的 worktree 分支 → <TaskID>-* worktree，同 mr_wt）
            存在且不是 main 祖先 → 未結；分支已合入或不存在 → 過期（只列可清理清單，不刪）；swe-ommd 試跑分支 → 過期（成果不進系統）。
-           負責：平常 platform（規則 10 批次）；docs/coordination/.pump/hold-batch 存在時批次暫停，負責機制改為新流程（PR-PER-TASK）：
-           該分支有 OPEN PR → 由 PR 流程負責；沒有 → ORPHAN（沒有任何機制會處理）。
-  pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/*（本 repo 帳號、非 fork、base main）→ 規則 10b-pr
-           （狀態讀 .pump/prq-scan）。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
+           有對應 task PR（PR-PER-TASK：task_pr.py 寫的 PR 紀錄沿用本檔名；本 repo 帳號、非 fork、base main 的 OPEN PR，head＝該分支）
+           → 不論分支是否還在本機，一律歸該 PR 的負責方（同 pr 項：review／推進器／使用者／swe 解衝突…），狀態 QUEUED（由 pr 項追蹤與推送，不重複推）。
+           沒有 task PR：verify-fail 比合併單新 → triage（推進器規則 10 以 swe-fix-start.sh 開 swe）；
+           docs/coordination/.pump/hold-batch 存在（批次停用、task PR 流程上線）→ ORPHAN（應以 migrate_merge_tickets.py 轉 task PR 或交 lead）；
+           否則平常 platform（規則 10 批次，回退用）。
+  pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…，pr_lib.is_task_branch；
+           本 repo 帳號、非 fork、base main）→ 規則 10b-pr（狀態讀 .pump/prq-scan）。task PR 的 `PR WAIT … conflict` → swe（無 swe tab 時 lead）在原 worktree 解衝突。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
            REJECTED → 交接單的角色（-coordinator／-pm）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
            Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
            名額（CAP 3，Redo 保留 1，同規則 3）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
-狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
+狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
       EXPIRED（過期，只列清單）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
 門檻（STALE_MIN，分鐘）：預設 60——各角色一輪工作（讀單、裁決、派工）在 1 小時內應有可見產出，且長於推進器既有催促冷卻（600～1800 秒），
   避免與規則 3／3c 的催促重疊；出版阻斷 30——同規則 3d／3e 的 1800 秒催促與「出版阻斷優先」；使用者合併（user-merge）1440——等使用者在
@@ -87,7 +90,9 @@ NEXT = {
     "swe": "依派工單繼續：改 code → cargo check → commit → 交合併單",
     "blocker": "依 TRIAGE-procedure.md 處理，裁決與派出的修正單絕對路徑寫在該單 Reply",
     "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
-    "merge-hold": "hold-batch 暫停本機批次，PR-PER-TASK 尚未接手：請決定由誰把這些分支開成每任務 PR，或解除 hold-batch",
+    "merge-hold": "批次已停用（hold-batch）、task PR 流程已上線，但此合併單沒有 task PR：coordinator 執行 scripts/py/migrate_merge_tickets.py 轉成 task PR，或交 lead 裁決（作廢／派 swe 以 task_pr.py 開 PR）",
+    "merge-pr": "由對應的 task PR 負責（見同分支的 pr 項）；推送與逾時以 pr 項為準",
+    "pr-conflict": "task PR 與 main 衝突：推進器已推該任務的 swe tab（沒有則 lead）在原 worktree git merge main、解衝突、task_pr.py 重推；不得代解",
     "batch": "依批次單從尚未完成的步驟繼續",
     "backlog": "依 backlog 順序派工（next_n swe 開 swe tab＋派工單）",
     "backlog-clarify": "依 CLARIFY-procedure-pm.md 釐清，Reply 寫 **釐清完成：**",
@@ -359,13 +364,32 @@ def merge_branch(f, path, id_):
     return f.wts[c[0]] if c else ""
 
 
+def task_prs(f):
+    """本 repo 帳號、非 fork、base main 的 OPEN task PR：head 分支 → PR（同 pr_pump.worker 的候選條件）。"""
+    return {p.get("headRefName"): p for p in (f.prs or [])
+            if L.is_task_branch(p.get("headRefName")) and p.get("isCrossRepository") is False
+            and p.get("baseRefName") == "main" and L.own_pr(p, f.login)}
+
+
 def audit_merges(f, items, expired):
     open_heads = {p.get("headRefName") for p in (f.prs or [])}
+    tprs = task_prs(f)
+    prq = {r[0]: r for r in (P.read_results(f.ctx) or [])}
     for path in handoff_files(f):
         if not path.name.endswith("-merge-platform.md"):
             continue
         id_ = path.name[: -len("-merge-platform.md")]
         b = merge_branch(f, path, id_)
+        p = tprs.get(b)
+        if p:   # 有對應 task PR：歸 PR 的負責方，不判 ORPHAN／EXPIRED（分支已不在本機也一樣）
+            n = str(p.get("number"))
+            r = prq.get(n)
+            who, _, _, _ = pr_owner(f, (r[4] or r[3]) if r else "", n, p.get("headRefOid") or "")
+            it = Item("merge", id_, f"{who}（task PR #{n}）", None, mtime(path), max(mtime(path), f.pr_time(p)),
+                      f"task PR #{n}（head {b}）", STALE_MIN["merge"], NEXT["merge-pr"], path=str(path))
+            it.status, it.note = "QUEUED", f"由 task PR #{n} 負責（見 PR #{n} 項）"
+            items.append(it)
+            continue
         if b.endswith("-swe-ommd"):
             expired.append((path, f"swe-ommd 試跑分支 {b}（成果不進系統）"))
             continue
@@ -378,20 +402,19 @@ def audit_merges(f, items, expired):
         vf = f.ctx.handoff / f"{id_}-verify-fail.md"
         prog = max(mtime(path), f.branches.get(b, 0), mtime(vf))
         ev = f"分支 {b} 最新 commit／合併單更新"
-        if f.hold:
-            if b in open_heads:
-                it = Item("merge", id_, "PR 流程", None, mtime(path), prog, ev + f"；分支有 OPEN PR", STALE_MIN["merge"], NEXT["merge"], path=str(path))
+        if mtime(vf) > mtime(path):
+            items.append(Item("merge", id_, "triage", ROLE_PANES["triage"], mtime(path), prog, ev + "；verify-fail 待修",
+                              STALE_MIN["merge"], "推進器規則 10 應以 swe-fix-start.sh 開 dev-N；未開成請派 swe 接續同一分支", path=str(path)))
+        elif f.hold:
+            if b in open_heads:   # 有 OPEN PR 但不是 task PR 的候選（外部帳號、fork、base 不是 main）：由該 PR 項判定
+                it = Item("merge", id_, "PR 流程", None, mtime(path), prog, ev + "；分支有 OPEN PR", STALE_MIN["merge"], NEXT["merge"], path=str(path))
                 it.note = "hold-batch：由該分支的 PR 負責（見 pr 項）"
                 items.append(it)
                 continue
             it = Item("merge", id_, "新流程（PR-PER-TASK）", None, mtime(path), prog, ev, STALE_MIN["merge"], NEXT["merge-hold"], path=str(path))
             it.status = "ORPHAN"
-            it.note = "hold-batch 暫停本機批次，分支沒有 PR，PR-PER-TASK 尚未有負責機制"
+            it.note = "批次已停用（hold-batch），此合併單沒有 task PR：跑 migrate_merge_tickets.py 或交 lead"
             items.append(it)
-            continue
-        if mtime(vf) > mtime(path):
-            items.append(Item("merge", id_, "triage", ROLE_PANES["triage"], mtime(path), prog, ev + "；verify-fail 待修",
-                              STALE_MIN["merge"], "推進器規則 10 應以 swe-fix-start.sh 開 dev-N；未開成請派 swe 接續同一分支", path=str(path)))
         else:
             items.append(Item("merge", id_, "platform", ROLE_PANES["platform"], mtime(path), prog, ev, STALE_MIN["merge"], NEXT["merge"], path=str(path)))
 
@@ -526,6 +549,8 @@ def pr_owner(f, kind_state, n, head):
     s = kind_state or ""
     if s.startswith("PR WAIT") and "user-merge" in s:
         return "使用者", None, "pr-user", "pr-user"
+    if s.startswith("PR WAIT") and " conflict（" in s:
+        return "swe（無 tab 時 lead）解衝突", None, "pr-conflict", "pr"
     if s.startswith("PR WAIT") or not s:
         if head and L.review_verdict(f.ctx, n, head):
             return "推進器", None, "pr-pump", "pr"
@@ -555,14 +580,14 @@ def audit_prs(f, items):
             st = read(f.ctx.pump_dir / f"prstate-{ref[6:]}").strip()
             who, pane, nx, tk = pr_owner(f, st, n, head)
             ev = f"PR 更新／review 單；規則 10b 狀態 {st[:60] or '未查'}"
-        elif L.PR_RE.match(ref) and p.get("baseRefName") == "main" and L.own_pr(p, f.login):
+        elif (L.PR_RE.match(ref) or L.is_task_branch(ref)) and p.get("baseRefName") == "main" and L.own_pr(p, f.login):
             r = prq.get(n)
             st = (r[4] or r[3]) if r else ""
             who, pane, nx, tk = pr_owner(f, st, n, head)
             ev = f"PR 更新／review 單；規則 10b-pr 狀態 {st[:60] or '未掃描'}"
         else:
             it = Item("pr", f"PR #{n}", "（無）", None, f.pr_time(p), prog, f"head {ref}", STALE_MIN["pr"], NEXT["pr-orphan"])
-            it.status, it.note = "ORPHAN", "沒有負責機制（head 不是 batch-*／pr/*、非本 repo 帳號、fork 或 base 不是 main）"
+            it.status, it.note = "ORPHAN", "沒有負責機制（head 不是 batch-*／pr/*／<TaskID>-…、非本 repo 帳號、fork 或 base 不是 main）"
             items.append(it)
             continue
         items.append(Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], NEXT[nx], note=L.safe_text(p.get("title"), 60)))
@@ -687,8 +712,8 @@ def summary(items, expired):
 
 def report(f, items, expired):
     order = {"ORPHAN": 0, "STALE": 1, "OK": 2, "QUEUED": 3}
-    q = [i for i in items if i.status == "QUEUED"]
-    for it in sorted((i for i in items if i.status != "QUEUED"), key=lambda i: (order[i.status], i.kind, i.progress)):
+    q = [i for i in items if i.status == "QUEUED" and i.kind == "backlog"]   # 排隊的 backlog 彙整一行；交給 task PR 的合併單（merge QUEUED）逐行列出
+    for it in sorted((i for i in items if i not in q), key=lambda i: (order[i.status], i.kind, i.progress)):
         print("\t".join([it.status, it.kind, it.id, it.owner, f"開立 {fmt_t(it.opened, f.now)}", f"最後進展 {fmt_t(it.progress, f.now)}",
                          f"證據：{it.evidence}", f"門檻 {it.thr} 分", it.note]).rstrip("\t"))
     if q:

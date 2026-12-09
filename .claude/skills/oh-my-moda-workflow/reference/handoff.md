@@ -108,7 +108,7 @@
 - Lead、PM、SA（單一實例）卡住：coordinator 偵測與處理。
 - swe-N 卡住：Lead 處理；重試兩次仍失敗 → 關該 tab，派新實例（附原 Task ID）。
 - 單一實例角色重派兩次仍失敗：coordinator 上報使用者，由使用者決定「該 pane 換模型」或「coordinator 依 Lead 決策暫代派工」。
-- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下的合併單、無機制的 PR），不得放著。
+- 工作無進展（推進器規則 15，reference/automation.md）：STALE 先推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）→ 【回覆 coordinator】，coordinator 依上列步驟查該角色是否卡住、單是否該結案或轉交；ORPHAN 直接交 coordinator 指定負責角色（hold-batch 下沒有 task PR 的合併單：跑 `scripts/py/migrate_merge_tickets.py` 或交 lead；無機制的 PR），不得放著。有對應 task PR 的合併單（PR 紀錄）歸該 PR 的負責方，不算 ORPHAN。
 - 所有卡住事件記在 `docs/coordination/incidents.md`（時間、pane、訊號、處理、結果）。
 
 ## 上報使用者的條件
