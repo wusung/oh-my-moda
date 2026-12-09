@@ -4,7 +4,7 @@
 - **Task ID:** SA-010
 - **Branch:** SA-010-swe-1081
 - **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-1081
-- **From:** swe-1379
+- **From:** swe-1404
 - **To:** platform (wD:pZ)
 - **Related handoff:** handoff/SA-010-req-redo.md
 
@@ -34,13 +34,20 @@ SA-010 實作會話恢復功能，包含歷史注入、--continue 和 --resume �
 ## 交付物
 1. **規格文件:** oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-010-session-resume.md
 2. **測試結果:** 無需額外測試（規格更新僅）
-3. **commit 資訦:** [SA-010-swe-1081 071c404f] Cleanup stray crates/ directory and nested duplicate oh-my-moda/oh-my-moda/; retain modifications to oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs
+3. **commit 資訦:** [SA-010-swe-1081 eb40d2e1] SA-010: Fix merge-guard violations by restoring correct source tree structure
 
 ## 驗證結果
 - 已執行 `cargo check --workspace`：僅顯示警告，無錯誤
-- 警告詳見最近 commit (071c404f) 的詳細輸出：
+- 警告詳見最近 commit (eb40d2e1) 的詳細輸出：
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
+  help: consider removing the dependency on `crossterm`
+  warning: unused dependency `markdown`
+   --> crates/oh-my-moda-ui/Cargo.toml:9:1
+   |
+   9 | markdown = { workspace = true }
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
   help: consider removing the dependency on `markdown`
   warning: `oh-my-moda-ui` (manifest) generated 4 warnings
-      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.17s
+      Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.14s
