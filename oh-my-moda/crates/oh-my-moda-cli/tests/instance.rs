@@ -1,5 +1,5 @@
-use serde_json::json;
 use oh_my_moda_cli::instance;
+use serde_json::json;
 
 #[ignore]
 #[test]

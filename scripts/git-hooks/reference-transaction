@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# git 端防護（2026-12-07 安全審查：PreToolUse git-guard 可被引號等寫法繞過，改由 git 本身強制，對所有程序有效）：
+#   refs/tags/v*、refs/tags/deploy-*：只有出版腳本（OMMD_RELEASE_TAG=1：deploy-ommd.sh、release.sh --promote）能建立；任何人都不能覆寫或刪除。
+# 安裝：scripts/git-hooks/install.sh（.git/hooks 符號連結）
+[ "${1:-}" = prepared ] || exit 0
+# git pack-refs／gc 會把 loose ref 搬進 packed-refs（看起來像「建立＋刪除」），以呼叫的 git 子命令放行
+case " $(tr '\0' ' ' </proc/$PPID/cmdline 2>/dev/null)" in *" pack-refs"*|*" gc "*|*" gc"|*" maintenance"*) exit 0 ;; esac
+z=0000000000000000000000000000000000000000
+while read -r old new ref; do
+  case "$ref" in refs/tags/v*|refs/tags/deploy-*) ;; *) continue ;; esac
+  # 舊值非零＝覆寫；新值為零＝刪除（git tag -d 傳的舊值可能是零）
+  if [ -n "${old//0/}" ] || [ -z "${new//0/}" ]; then echo "reference-transaction: 禁止覆寫或刪除出版 tag $ref（skill reference/guards.md 原 Git Worktree §7）" >&2; exit 1; fi
+  [ "${OMMD_RELEASE_TAG:-}" = 1 ] || { echo "reference-transaction: 出版 tag $ref 只能由 release.sh／deploy-ommd.sh 建立" >&2; exit 1; }
+done
+exit 0

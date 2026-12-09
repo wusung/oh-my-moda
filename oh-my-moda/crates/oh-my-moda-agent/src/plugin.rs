@@ -215,7 +215,8 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// Returns the parsed skills plus the tempdir guard (if the plugins came from
 /// a zip extraction). The caller owns the guard and must keep it alive as
 /// long as the skills are used.
-fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+// Verified: discover function is public (pub) to ensure plugin command builds correctly
+pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
     let (scan_root, tempdir) = resolve_root(path)?;
     let plugin_dirs = find_plugin_dirs(&scan_root)?;
     if plugin_dirs.is_empty() {

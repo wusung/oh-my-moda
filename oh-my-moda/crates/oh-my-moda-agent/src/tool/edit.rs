@@ -21,7 +21,7 @@ impl Tool for EditTool {
     }
 
     fn description(&self) -> &'static str {
-        "Replace a specific string in a file with another string."
+        "Replace a specific string in a file with another string. Prefer over bash sed for precise text replacement."
     }
 
     fn input_schema(&self) -> Value {

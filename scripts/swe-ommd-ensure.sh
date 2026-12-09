@@ -16,8 +16,11 @@ t=$(command herdr tab list --workspace $WS | jq -r '.result.tabs[]|select(.label
 panes=$(command herdr pane list --workspace $WS)
 P=$(jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")   # 第一個 pane＝ommd（監控 pane 是後開的）
 a=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
+# 2026-12-07：pane 改跑 moda 後 herdr 的 .agent 仍停在 ommd（ommd-agent-report.sh 留下的舊回報），實際的 agent 要看 .agent_session.agent（claude＝moda）
+sa=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_session.agent // "null"' <<<"$panes")
+[ "$sa" != null ] && [ "$sa" != ommd ] && a=$sa
 as=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
-LEAD=${RESIDENT[lead]}
+LEAD=${RESIDENT[triage]}   # ommd 缺陷屬擋部署類，交 triage（使用者 2026-12-06）
 if [ "$a" != null ] && [ "$a" != ommd ]; then   # ommd＝ommd-agent-report.sh 回報的 ommd，不是 moda
   case "$as" in
     idle|done) command herdr pane send-text "$P" "/exit" >/dev/null; command herdr pane send-keys "$P" enter >/dev/null

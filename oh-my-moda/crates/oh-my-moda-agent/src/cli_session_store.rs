@@ -84,15 +84,19 @@ impl SessionStore {
     /// Accepts a PR number (e.g. "123") or a URL (e.g. "https://github.com/<owner>/<repo>/pull/123").
     /// Returns the number as a string, or an error if the input is not a valid PR identifier.
     pub fn normalize_pr(s: &str) -> Result<String, String> {
-        // If it's a number, return it directly.
-        if s.parse::<u32>().is_ok() {
-            return Ok(s.to_string());
+        // REL-v0.1.4：與 oh-my-moda-cli session::normalize_pr 一致——數字（可帶 #、前導零）或 http(s)://<host>/<owner>/<repo>/pull/<n>[/...]
+        let t = s.trim();
+        let digits = t.strip_prefix('#').unwrap_or(t);
+        if !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) {
+            if let Ok(n) = digits.parse::<u64>() {
+                return Ok(n.to_string());
+            }
         }
-        // If it's a URL, extract the number from the end.
-        if let Some(num) = s.strip_suffix('/') {
-            if let Some(num) = num.split('/').last() {
-                if num.parse::<u32>().is_ok() {
-                    return Ok(num.to_string());
+        if let Some(rest) = t.strip_prefix("https://").or_else(|| t.strip_prefix("http://")) {
+            let parts: Vec<&str> = rest.split('/').collect();
+            if parts.len() >= 5 && parts[..3].iter().all(|p| !p.is_empty()) && parts[3] == "pull" {
+                if let Ok(n) = parts[4].parse::<u64>() {
+                    return Ok(n.to_string());
                 }
             }
         }
