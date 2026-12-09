@@ -238,7 +238,7 @@ release_cut() {
 # ── backport 登記（backport-register.sh 寫入；release.sh 只採用已封存且 head 相符的）──────────────
 # 格式：<分支> <鍵（TaskID 或 main 合併 sha12）> <版號> <head|-> <登記時 main> <flags|->
 bp_entry() { awk -v b="$1" '$1==b' "$BPREG" 2>/dev/null | tail -1; }
-SENSITIVE_RE='^(scripts/|\.claude/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
+SENSITIVE_RE='^(scripts/|\.claude/|\.github/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
 
 # 下一版規劃（使用者 2026-12-08：「新增推進器規則『正式版後規劃下一版』」「有 rc 的時候，就可以規畫新版本了」）
 # 開放線 vX.Y.Z（尚未切 rc；上一條線第一次切 rc 即凍結）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；

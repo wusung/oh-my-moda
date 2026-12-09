@@ -16,7 +16,7 @@ case "${1:-}" in
     done
     d=${root:-$HOME/.cargo}/bin; mkdir -p "$d"
     # shellcheck disable=SC2016   # 單引號內的 $1 是寫進假 ommd 的字面內容
-    printf '#!/bin/sh\n[ "$1" = --version ] && echo "ommd %s"\nexit 0\n' "${OMMD_VERSION:-dev}" > "$d/ommd"; chmod +x "$d/ommd"
+    printf '#!/bin/sh\n[ "$1" = --version ] && echo "oh-my-moda-cli %s"\nexit 0\n' "${OMMD_VERSION:-0.1.0}" > "$d/ommd"; chmod +x "$d/ommd"
     echo "Installed $d/ommd"; exit 0 ;;
 esac
 exit 0
