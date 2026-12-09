@@ -35,7 +35,8 @@
 | 3 | 有 Redo 且沒人在做 → `swe-redo-start.sh`；lead 派 Pending |
 | 3c | `*-triage.md` Reply 空白 → 推 triage |
 | 3d | RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail／BATCH-test-fail／INTEGRATE-deploy-fail 15 分鐘未處理 → esc 中斷 triage 改推（30 分鐘一次；REGRESS 與 TaskID-deploy-fail 不在內） |
-| 4／5 | REQ 未進 backlog → 推 PM；SA 自驅 |
+| 4 | REQ 未進 backlog → 推 PM |
+| 5 | SA 以上游 changelog 為準（`lib-roles.sh` `sa_rule5`）：先跑 `cc-changelog.sh`（1 小時快取、失敗冷卻 10 分鐘、`timeout 45`）。`CC-CHANGELOG NEW` → 推 sa 逐版寫 REQ 或記不適用（900 秒，key 帶最新版號）；`UPTODATE` → 每 6 小時推一次（研究總表未列功能）；`FAIL`／逾時 → 記 log（結果變了才記）、每 6 小時推原訊息退路。sa 每輪回覆最後一行 `SA DONE REQ-…` 或 `SA NO-GAP v<x>` |
 | 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 PM；判定了 backlog 沒改 → 推 PM |
 | 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
 | 7 | QA 抽審抽中未稽核 → 推 lead |

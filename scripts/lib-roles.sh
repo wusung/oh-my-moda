@@ -26,13 +26,30 @@ msg_for() { # label -> idle nudge text
   case "$1" in
     lead)   lead_msg ;;
     pm)     echo "巡檢：你已 idle。核對 $BACKLOG 與 $HANDOFF_DIR/、git log、$SA_DIR/ 是否一致；有新交付就更新排序，並 herdr agent prompt lead（wD:pT）。無事可做回覆「backlog 已最新」。$NS" ;;
-    sa)     echo "巡檢：你已 idle。不用等指派，繼續 study Claude Code 功能：Read $SA_DIR/README.md，挑尚未有 REQ 檔或標「待確認」的功能區（也可新增總表未列的功能），評估哪些可加到 oh-my-moda，寫成下一份 REQ-0NN-<slug>.md（格式同 T-012）並更新 README 總表；每完成一份就 herdr agent prompt wD:pW 通知 pm 吸收進 backlog。$NS" ;;
+    sa)     echo "SA 本輪工作（Claude Code changelog 差距，以 changelog 為準）：① 用 Bash 執行 bash $ROOT/scripts/cc-changelog.sh，看最後一行。② 最後一行是「CC-CHANGELOG NEW <版本,…>」：Read $COORD/cc-changelog.md 中這些版本的「## <版本>」段落；每一條新增／變更功能二選一：寫 $SA_DIR/REQ-NNN-<slug>.md（格式同既有 REQ，NNN 接最大號）並在 $SA_DIR/README.md 總表加一列，或在 README「## Changelog 比對紀錄」節（沒有就在檔尾建立）記「- v<版本> <功能>：不適用：<理由>」。全部版本處理完，把 README 的「**已比對到 Claude Code：** v…」行改成 NEW 中最新的版本，git commit 只提交 README 與本輪新 REQ 檔（git add 指定路徑，不用 -A）。③ 最後一行是「CC-CHANGELOG UPTODATE v<x>」：changelog 已比對完，改查總表未列的 Claude Code 功能（官方文件），有缺口才寫 REQ。④ 最後一行是「CC-CHANGELOG FAIL …」：照貼原因，改依總表找缺口。每完成一份 REQ 就 herdr agent prompt wD:pW 通知 pm 吸收進 backlog。本輪回覆最後一行必須是「SA DONE REQ-xxx,…」（本輪新寫的 REQ）或「SA NO-GAP v<README 標記版本>」；「巡檢完成」不算交付。$NS" ;;
+    sa-fallback) echo "巡檢：你已 idle。不用等指派，繼續 study Claude Code 功能：Read $SA_DIR/README.md，挑尚未有 REQ 檔或標「待確認」的功能區（也可新增總表未列的功能），評估哪些可加到 oh-my-moda，寫成下一份 REQ-0NN-<slug>.md（格式同 T-012）並更新 README 總表；每完成一份就 herdr agent prompt wD:pW 通知 pm 吸收進 backlog。本輪回覆最後一行必須是「SA DONE REQ-xxx,…」或「SA NO-GAP v<README 標記版本>」。$NS" ;;
     triage) echo "巡檢：你已 idle。ls -t $HANDOFF_DIR/*-triage.md $HANDOFF_DIR/*-verify-fail.md $HANDOFF_DIR/DEVELOP-TEST-fail-*.md $HANDOFF_DIR/INTEGRATE-*.md 2>/dev/null | head，找 Reply 區仍空白的單，依 $HANDOFF_DIR/TRIAGE-procedure.md 處理；都已處理就回覆「triage 無待辦」。$NS" ;;
     *)      return 1 ;;
   esac
 }
 owner_for() { # ephemeral label -> owning lead pane
   case "$1" in swe-*|test-*|qa-*) echo wD:pT ;; *) return 1 ;; esac
+}
+# 推進器規則 5（pump.sh 呼叫；push 由呼叫端定義）：先跑 cc-changelog.sh（自帶 1 小時快取與失敗冷卻，逾時 CC_TIMEOUT 預設 45 秒），依最後一行決定：
+#   NEW <…,最新>   → key sa-changelog-<最新版>、冷卻 900 秒，推 msg_for sa（新版本出現時不受上一版冷卻影響）
+#   UPTODATE v<x>  → key sa-research、冷卻 21600 秒，推 msg_for sa（研究總表未列功能）
+#   FAIL／逾時     → 記 log（結果變了才記）、key sa-fallback、冷卻 21600 秒，推 msg_for sa-fallback（原訊息退路）
+sa_rule5() {
+  local cc k c m last=$COORD/.cc-changelog-last
+  cc=$(timeout "${CC_TIMEOUT:-45}" bash "$ROOT/scripts/cc-changelog.sh" 2>/dev/null < /dev/null | tail -1)
+  case "$cc" in
+    "CC-CHANGELOG NEW "?*)      k="sa-changelog-${cc##*[ ,]}"; c=900;   m=sa ;;
+    "CC-CHANGELOG UPTODATE "?*) k=sa-research;                 c=21600; m=sa ;;
+    *) k=sa-fallback; c=21600; m=sa-fallback
+       [ "$cc" = "$(cat "$last" 2>/dev/null)" ] || log pump "cc-changelog 失敗：${cc:-逾時或無輸出}（改每 6 小時推原訊息）" ;;
+  esac
+  printf '%s\n' "$cc" > "$last"
+  push "$k" "$c" "${RESIDENT[sa]}" "$(msg_for "$m")"
 }
 # ommd 執行的 tab（使用者 2026-12-05：「第1個 swe 用 ommd 跑，後面的還是用原本的跑」）：herdr 認不得 ommd，
 # agent get 拿不到狀態、agent prompt 送不進去。以標記檔 $COORD/.ommd-tab-<label> 識別，狀態改看畫面：

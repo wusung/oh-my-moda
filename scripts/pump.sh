@@ -12,7 +12,8 @@
 #              → 背景執行 release.sh（開放線切 release 分支、待正式線 cherry-pick→build＋test→部署候選版 vX.Y.Z-rc.N）
 #   3 lead   ：swe 有空位且 backlog 有 Pending → 推 lead 開新 swe；有 deploy-fail 交接單 → 推 lead 處理
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
-#   5 sa     ：閒置即推繼續寫下一份 REQ（sa 永遠有事做）
+#   5 sa     ：先跑 cc-changelog.sh（1 小時快取，timeout 45）：上游 changelog 有比 SA 總表標記新的版本（NEW）→ 推 sa 逐版寫 REQ／記不適用（900 秒，key 帶最新版號）；
+#              UPTODATE → 每 6 小時推一次（研究總表未列功能）；FAIL → 記 log、每 6 小時推原訊息退路（lib-roles.sh sa_rule5）
 #  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
 #   6 qa/pm  ：任務已部署但無驗收檔 → qa 執行 ACCEPT-procedure-qa（實測）；有驗收檔未判定 → 推 pm 執行 ACCEPT-procedure-pm（判定）；已判定但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
@@ -281,7 +282,7 @@ miss=$(for r in $(ls "$SA_DIR" 2>/dev/null | grep -oP '^REQ-\K[0-9]+' | sort -u)
 [ -n "$miss" ] && push "pm-${miss// /_}" 1800 "$PM" "推進器（事實核對）：以下 REQ 尚未出現在 backlog：$miss。請逐一 Read $SA_DIR/<REQ 檔>，排入 $BACKLOG（Source 欄填 sa、狀態 Pending、決定優先序），commit 只提交 backlog（skill reference/handoff.md §4.1 B.7），再 herdr agent prompt wD:pT 通知 lead。$NS"
 
 # 5 sa
-push "sa-continue" 900 "$SA" "$(msg_for sa)"
+sa_rule5   # lib-roles.sh：cc-changelog.sh NEW → 900 秒；UPTODATE／FAIL → 6 小時（FAIL 推原訊息退路）
 
 # 6 驗收（§4.2 C；使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）
 #   ①已部署、沒有驗收檔或驗收已過期（該任務有比驗收檔新的程式碼 commit＝Redo 修正後重新部署，acc_stale）→ 收集後由 qa 執行 ACCEPT-procedure-qa.md（重驗在原檔末尾追加「## 重驗」段；一次最多 QA_ACCEPT_MAX 項；qa tab 不存在時以 qa-start.sh 開）

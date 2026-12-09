@@ -67,6 +67,8 @@
 
 ## sa（wD:p18）
 - 做：持續分析 Claude Code 功能與 oh-my-moda 差距，寫 `oh-my-moda/docs/requirements/sa/REQ-NNN-*.md`（README 在同目錄；功能描述、FR、NFR、可測試驗收條件、來源、使用者原話與日期）交 PM。
+- 以上游 changelog 為準：每輪先跑 `bash scripts/cc-changelog.sh`。`CC-CHANGELOG NEW <版本,…>` → Read `docs/coordination/cc-changelog.md` 該版本段落，每條新增／變更功能寫 REQ 並更新 README 總表，或在 README「## Changelog 比對紀錄」記「不適用：<理由>」；全部處理完把 README 的 `**已比對到 Claude Code：** v<x>` 標記改成最新版，commit 只含 README 與新 REQ；每份 REQ 完成即 `herdr agent prompt wD:pW` 通知 PM。`UPTODATE` → 研究總表未列的功能。推進器規則 5 依此結果推送（reference/automation.md）。
+- 每輪交付：回覆最後一行 `SA DONE REQ-xxx,…` 或 `SA NO-GAP v<標記版本>`；「巡檢完成」不算交付。
 - 輸入：使用者（業務需求、操作流程、系統規格、功能行為）、lead（指派分析批次）、PM（澄清需求）。DoD：PM 接收並排入 backlog。
 - 不做：寫 code、排優先順序（PM）、架構決策（lead）。
 - 原則：與 Claude Code 不一致時以 Claude Code 為目標；例外限 moda 平台需要，經 PM 核准。
