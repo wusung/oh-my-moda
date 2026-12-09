@@ -48,6 +48,18 @@ AC-221-06: moda API key 的設定、更新和清除命令應該正常運作。
 - REQ-101-device-code-flow（裝置碼流程支援）
 - 配置層機制（必須能夠處理 moda API key 的輸入／更新／清除）
 
+# 與現有 REQ 的關係
+
+- REQ-064-auth-command：本 REQ 擴充並具體化 REQ-064，未取代；兩者可並存
+- REQ-079-setup-token-command：本 REQ 與 REQ-079 互補，REQ-079 焦點在 setup-token 指令，本 REQ 覆蓋完整登入流程；未取代
+- REQ-101-device-code-flow：本 REQ 與 REQ-101 互補，REQ-101 焦點在 device-code-flow，本 REQ 覆蓋完整登入流程；未取代
+
+# Backlog 處置建議
+
+- SA-064、SA-084（疑似重複）：建議併入本 REQ 實作範圍，由 PM 決定是否保留為別任務
+- SA-090、SA-181：與本 REQ 範圍相關，建議評估是否需調整優先序或併入考量
+- SA-205：已另請 PM 從 v0.2.0 排除並標 Redo（見 handoff/SA-205-exclude-pm.md），與本 REQ 無衝突
+
 # 建議里程碑
 M1 — 認證為所有 API 呼叫的前置條件，建議隨核心 CLI 一併實作
 
