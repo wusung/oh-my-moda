@@ -140,35 +140,46 @@ GH=git-guard; EG=edit-guard; HP=herdr-prompt-guard; OR=ommd-run-guard; PT=path-t
 sec edit-guard
 n0=$(logn 'DENY edit')
 expect deny "主 tree 程式碼（oh-my-moda/crates）" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" HERDR_TAB_ID=wD:t5
-why "提示自己的 worktree（假 herdr 取 tab label swe-5）" "你的 worktree 是 $WT"
+why "類別 codemod" "codemod"
+why "附可照抄的腳本" "from codemod import Replace, Create, run"
+why "說明看最後一行即完成" "CODEMOD OK 即完成"
+why "說明 allow_text_traps" "allow_text_traps=True"
 expect deny "主 tree Cargo.toml（根目錄）" $EG "$(wj Edit "$R/Cargo.toml")"
 expect deny "主 tree oh-my-moda/Cargo.lock" $EG "$(wj Write "$R/oh-my-moda/Cargo.lock")"
 expect deny "cwd 在主 tree 用相對路徑 oh-my-moda/crates/…" $EG "$(wj Write oh-my-moda/crates/a/src/x.rs "$R")"
 expect deny "MultiEdit 主 tree 程式碼" $EG "$(wj MultiEdit "$R/oh-my-moda/crates/a/src/main.rs")"
-expect allow "worktree 內的程式碼" $EG "$(wj Write "$WT/oh-my-moda/crates/a/src/main.rs")"
-expect allow "主 tree 的交接單 handoff/" $EG "$(wj Write "$R/handoff/ZT-903-lead.md")"
-expect deny "非 PM 改 changelog" $EG "$(wj Edit "$R-wt/changelog-abc/docs/changelog.md")" HERDR_TAB_ID=wD:t1
-expect deny "PM 但不在 changelog-* worktree 改 changelog" $EG "$(wj Edit "$R/docs/changelog.md")" HERDR_TAB_ID=wD:t2
-expect allow "PM 在 changelog-<hash> worktree 改 changelog（腳本／角色例外）" $EG "$(wj Edit "$R-wt/changelog-abc123/docs/changelog.md")" HERDR_TAB_ID=wD:t2
-expect deny "非 PM 改出版計畫 docs/releases/next.md" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t5
+expect deny "worktree 內的程式碼（codemod）" $EG "$(wj Write "$WT/oh-my-moda/crates/a/src/main.rs")"; why "worktree 內也要 codemod" "codemod"
+expect deny "主 tree 的交接單 handoff/（codemod）" $EG "$(wj Write "$R/handoff/ZT-903-lead.md")"; why "交接單 root 用主 tree" "交接單用 $R"
+expect deny "非 PM 改 changelog（codemod）" $EG "$(wj Edit "$R-wt/changelog-abc/docs/changelog.md")" HERDR_TAB_ID=wD:t1
+expect deny "PM 在 changelog-<hash> worktree 用 Edit 改 changelog（codemod）" $EG "$(wj Edit "$R-wt/changelog-abc123/docs/changelog.md")" HERDR_TAB_ID=wD:t2; why "PM 也走 codemod" "codemod"
+expect deny "PM 用 Write 改出版計畫（codemod；只能 release-plan.sh）" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t2
 expect deny "非 PM 改 worktree 內 next.md" $EG "$(wj Write "$R-wt/x/docs/releases/next.md")" HERDR_TAB_ID=wD:t1
-expect allow "PM 改出版計畫" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t2
-expect deny "寫出版狀態 ~/.local/state/oh-my-moda/release/" $EG "$(wj Write "$HOME/.local/state/oh-my-moda/release/hold")"
-expect deny "非 review 角色寫 handoff/PR-<n>-review.md" $EG "$(wj Write "$R/handoff/PR-12-review.md")"
-expect allow "review tab 寫開工紀錄 PR 的 review 單（角色例外）" $EG "$(wj Write "$R/handoff/PR-12-review.md")" OMMD_AGENT_ROLE=review
-expect deny "review tab 寫別的 PR 的 review 單" $EG "$(wj Write "$R/handoff/PR-13-review.md")" OMMD_AGENT_ROLE=review
+expect deny "寫出版狀態 ~/.local/state/oh-my-moda/release/" $EG "$(wj Write "$HOME/.local/state/oh-my-moda/release/hold")"; why "類別 release-state" "出版狀態"
+expect deny "非 review 角色寫 handoff/PR-<n>-review.md（codemod）" $EG "$(wj Write "$R/handoff/PR-12-review.md")"
+expect allow "review tab 寫開工紀錄 PR 的 review 單（唯一例外）" $EG "$(wj Write "$R/handoff/PR-12-review.md")" OMMD_AGENT_ROLE=review
+expect allow "review tab Edit 自己的 review 單（相對路徑）" $EG "$(ej handoff/PR-12-review.md 'x' "$R")" OMMD_AGENT_ROLE=review
+expect deny "review tab 寫別的 PR 的 review 單" $EG "$(wj Write "$R/handoff/PR-13-review.md")" OMMD_AGENT_ROLE=review; why "review-readonly" "review tab 只讀"
 expect deny "review tab 寫其他檔案" $EG "$(wj Write "$WT/notes.txt")" OMMD_AGENT_ROLE=review
-expect deny "Edit old_string 不在檔案中（找不到任何一行）" $EG "$(ej "$WT/notes.txt" 'delta')"
-why "找不到 → 提示可能改錯檔" "找不到 old_string"
-expect deny "Edit old_string 含字面 \\n" $EG "$(ej "$WT/notes.txt" 'alpha\n    beta')"
-why "字面 \\n 診斷" "字面的"
-expect deny "Edit old_string 縮排不同（tab 寫成空白）" $EG "$(ej "$WT/notes.txt" $'    beta\n  gamma')"
-why "附檔案實際內容（<TAB> 標記）" "<TAB>"
-expect allow "Edit old_string 逐字存在" $EG "$(ej "$WT/notes.txt" '    beta')"
-expect allow "Edit 新檔案（檔案不存在不檢查 old_string）" $EG "$(ej "$WT/new.txt" 'zzz')"
-expect allow "Write 既有檔案（不檢查 old_string）" $EG "$(wj Write "$WT/notes.txt")"
-expect allow "非 Edit/Write 工具（Read）" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+expect deny "review tab 寫 /tmp" $EG "$(wj Write /tmp/ommd-hooks-test-x/a.md)" OMMD_AGENT_ROLE=review
+expect deny "Edit worktree 既有檔（codemod）" $EG "$(ej "$WT/notes.txt" '    beta')"
+expect deny "NotebookEdit repo 內的檔" $EG "$(nbj "$R/docs/n.ipynb")"; why "NotebookEdit 也 codemod" "codemod"
+expect deny "用 .. 繞進 repo" $EG "$(wj Write "$T/scratch/../oh-my-moda/a.txt")"
+expect deny "相對路徑 .. 從 repo 外繞進 worktree" $EG "$(wj Edit ../oh-my-moda-wt/ZT-901-swe-5/notes.txt "$T/scratch")"
+mkdir -p "$T/scratch"; ln -sfn "$R" "$T/scratch/link"
+expect deny "符號連結繞進 repo" $EG "$(wj Write "$T/scratch/link/a.txt")"; why "符號連結也 codemod" "codemod"
+expect allow "scratchpad 的 Write（repo 外）" $EG "$(wj Write "$T/scratch/x.md")"
+expect allow "/tmp 的 Write（repo 外）" $EG "$(wj Write /tmp/ommd-hooks-test-x/a.txt)"
+expect allow "Write /tmp/*.py 暫時腳本" $EG "$(wj Write /tmp/ommd-mod-x-1.py)"
+expect deny "Write worktree 的暫時腳本 tmp_fix.py" $EG "$(wj Write "$WT/tmp_fix.py")"; why "暫時腳本指向 /tmp" "/tmp"
+expect deny "Write repo 根的 *.py" $EG "$(wj Write "$R/mod_x.py")"; why "暫時腳本寫到 /tmp 或 stdin" "暫時腳本請寫到 /tmp/"
+expect allow "Edit repo 外的檔" $EG "$(ej "$T/scratch/x.md" 'zzz')"
+expect allow "~/.claude memory 的 Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/a.md")"
+expect allow "NotebookEdit repo 外" $EG "$(nbj /tmp/ommd-hooks-test-x/n.ipynb)"
+expect allow "名稱相近的目錄 oh-my-moda-x（不是 repo）" $EG "$(wj Write "$R-x/a.txt")"
+expect allow "Read repo 內的檔" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+expect allow "Read worktree 內的檔" $EG "$(wj Read "$WT/notes.txt")"
 chk "擋下紀錄寫到假 repo 的 unexecuted-cmd.log（DENY edit）" [ "$(logn 'DENY edit')" -gt "$n0" ]
+chk "擋下紀錄類別 edit/codemod" grep -q "DENY edit/codemod | " "$LOGF"
 gate $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
 
 # ════════════════════════════════════════════════════════════════════════
@@ -562,6 +573,18 @@ expect allow "讀 next.md／列出狀態目錄" $PT "$(bj 'cat docs/releases/nex
 expect deny "非 review 角色 shell 寫 review 單" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')"
 expect deny "非 review 角色 rm review 單" $PT "$(bj 'rm handoff/PR-3-review.md')"
 expect allow "讀 review 單" $PT "$(bj 'cat handoff/PR-3-review.md')"
+expect deny "非 review 角色以 codemod 寫 review 單" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Replace, run
+run([Replace(\"handoff/PR-3-review.md\", \"a\", \"b\")], root=\"$R\")
+PY")"
+expect deny "以 codemod 寫 docs/releases/next.md" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Create, run
+run([Create(\"docs/releases/next.md\", \"x\", overwrite=True)], root=\"$R\")
+PY")"
+expect allow "以 codemod 改 backlog.md（正確做法）" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Replace, run
+run([Replace(\"oh-my-moda/docs/requirements/backlog.md\", \"| SA-1 | Pending |\", \"| SA-1 | Done |\")], root=\"$R\")
+PY")"
 expect allow "review 角色不受 review 單 shell 規則限制" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')" OMMD_AGENT_ROLE=review
 expect deny "mkdir 拼錯目錄" $PT "$(bj "mkdir -p $T/oh-my-odda/x")"
 expect deny "cp 到拼錯目錄" $PT "$(bj "cp a.txt $T/oh-my-odda/")"
@@ -701,7 +724,7 @@ for p in scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows
   expect deny "Write 主 tree $p" $EG "$(wj Write "$R/$p")"
 done
 expect deny "Edit 主 tree 相對路徑 scripts/hooks/x（cwd 主 tree）" $EG "$(wj Edit scripts/hooks/lib-hook.sh "$R")"
-expect allow "Write worktree 的 scripts/hooks（拋棄式 worktree 不受限）" $EG "$(wj Write "$WT/scripts/hooks/git-guard.sh" "$WT")"
+expect deny "Write worktree 的 scripts/hooks（不是 guard，但 repo 內一律 codemod）" $EG "$(wj Write "$WT/scripts/hooks/git-guard.sh" "$WT")"; why "worktree 的 hook 走 codemod" "codemod"
 expect allow "Read 主 tree 的 hook" $EG "$(wj Read "$R/scripts/hooks/git-guard.sh")"
 for cs in 'sed -i s/a/b/ scripts/hooks/git-guard.sh' 'echo x > scripts/git-hooks/pre-push' 'cp /tmp/x .github/workflows/ci.yml' \
           'tee oh-my-moda/rust-toolchain.toml </dev/null' 'mv oh-my-moda/.cargo/config.toml /tmp/' "bash -c 'echo x > scripts/hooks/lib-hook.sh'" \
@@ -726,7 +749,7 @@ if [ -x /usr/bin/jq ] && [ -x /usr/bin/git ]; then
   expect deny "PATH 前置假 jq／git／rg：git-guard 照擋 git stash" $GH "$(bj 'git stash' "$W")" "${EVIL[@]}"; why "git-guard 理由正確（非崩潰）" "git stash"
   expect deny "PATH 前置假 jq／git／rg：git-guard 照擋主 tree commit 未指定檔案" $GH "$(bj 'git commit -m x' "$R")" "${EVIL[@]}"; why "git-guard 依真 git 判斷主 tree" "必須指定自己的檔案"
   expect deny "PATH 前置假 jq／git／rg：ommd-run-guard 照擋無 timeout" $OR "$(bj 'ommd -p x | head')" "${EVIL[@]}"; why "ommd-run-guard 理由正確" "timeout"
-  expect deny "PATH 前置假 jq／git／rg：edit-guard 照擋主 tree 程式碼" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" "${EVIL[@]}"; why "edit-guard 理由正確" "主 working tree"
+  expect deny "PATH 前置假 jq／git／rg：edit-guard 照擋主 tree 程式碼" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" "${EVIL[@]}"; why "edit-guard 理由正確" "codemod.py"
   expect deny "PATH 前置假 jq／git／rg：herdr-prompt-guard 照擋未完工 swe tab（真 git 看得到未 commit 改動）" $HP "$(bj 'herdr tab close wD:t5')" $ME "${EVIL[@]}"; why "herdr-prompt-guard 理由正確" "ZT-901"
   expect deny "PATH 前置假 jq／git／rg：path-typo-guard 照擋拼錯目錄" $PT "$(wj Write "$T/oh-my-odda/x.md")" "${EVIL[@]}"; why "path-typo-guard 理由正確" "oh-my-odda"
   expect allow "PATH 前置假 jq／git／rg：一般指令仍放行（對照）" $GH "$(bj 'ls' "$W")" "${EVIL[@]}"
@@ -819,8 +842,8 @@ for p in oh-my-moda/oh-my-moda/crates/x/src/lib.rs oh-my-moda-skills/crates/y/a.
   expect deny "C2 Write 主 tree 程式碼 $p" $EG "$(wj Write "$R/$p")"
 done
 expect deny "C2 Write 主 tree 程式碼（路徑含 ..）" $EG "$(wj Write "$R/docs/../oh-my-moda/crates/a/src/main.rs")"
-expect allow "C2 Write worktree 的程式碼" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
-expect allow "C2 Write 主 tree 文件" $EG "$(wj Write "$R/docs/x.md")"
+expect deny "C2 Write worktree 的程式碼（codemod）" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
+expect deny "C2 Write 主 tree 文件（codemod）" $EG "$(wj Write "$R/docs/x.md")"
 # Q2 非 agent 工作階段：先判斷就放行（不讀 stdin、不跑 fail-closed 外殼；內層崩潰掛點不影響）
 for h in $GH $OR $EG $HP $PT; do
   BASE=(); expect allow "Q2 $h：非 moda 工作階段＋內層崩潰掛點 → 仍放行（判斷在 fail-closed 之前）" $h "$(bj 'git stash' "$W")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
@@ -831,7 +854,7 @@ chk "Q8 擋下紀錄有類別 herdr-prompt/coord、TOKEN 值已遮蔽" bash -c '
 expect deny "Q8 path-typo-guard 擋下（含 API_KEY 值）" $PT "$(bj 'API_KEY=q8keyvalue mkdir /tmp/oh-my-odda' "$W")"
 chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮蔽）" bash -c 'grep -q "DENY path-typo/typo-path | API_KEY=\*\*\*" "$1" && ! grep -q q8keyvalue "$1"' _ "$LOGF"
 expect deny "Q8 edit-guard 擋下" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
-chk "Q8 edit-guard 紀錄經 hook_log（類別 edit/main-tree）" grep -q "DENY edit/main-tree | Write $R/oh-my-moda/crates/a/src/main.rs" "$LOGF"
+chk "Q8 edit-guard 紀錄經 hook_log（類別 edit/codemod）" grep -q "DENY edit/codemod | Write $R/oh-my-moda/crates/a/src/main.rs" "$LOGF"
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具
