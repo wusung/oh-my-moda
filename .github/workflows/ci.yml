@@ -3,7 +3,9 @@ name: ci
 on:
   push:
     # batch-*：platform 批次第一次合併後以 push-remote.sh --branch 推批次分支跑 CI（scripts/ci-result.sh 判定；skill reference/lifecycle.md §3.4）
-    branches: [main, 'batch-*']
+    # release/v*、hotfix/v*：release.sh 出 rc 時推出版分支跑 build／test（使用者 2026-12-08；skill reference/release.md）。
+    #   GitHub 以被推 commit 裡的本檔決定觸發：切點早於這兩行的線不會觸發，release.sh 會先檢查並改走本機 cargo
+    branches: [main, 'batch-*', 'release/v*', 'hotfix/v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,7 +32,7 @@ jobs:
   # 自架 runner 健康檢查。fork 來的 PR 不上 self-hosted runner（public repo 安全）：只在這裡擋，其他 job 都 needs 它
   runner-check:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 10
     steps:
       - name: runner info
@@ -44,7 +46,7 @@ jobs:
   build-test:
     needs: runner-check
     if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 90
     defaults:
       run:
@@ -54,10 +56,16 @@ jobs:
         with:
           persist-credentials: false
       - name: toolchain
+        env:
+          REF: ${{ github.ref }}
         run: |
           bash ../scripts/ci-rust-toolchain.sh
-          # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
-          echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV"
+          case "$REF" in
+            # 出版分支（release.sh 出 rc）不信任持久 target（批次任務可能留下狀態，審查 M1）：每次全新的 $RUNNER_TEMP/target
+            refs/heads/release/*|refs/heads/hotfix/*) echo "CARGO_TARGET_DIR=$RUNNER_TEMP/target" >> "$GITHUB_ENV" ;;
+            # 持久 target（每個 runner 各自一份，避免多 runner 同主機搶 cargo lock）
+            *) echo "CARGO_TARGET_DIR=$HOME/.cache/ommd-ci/target-build-$RUNNER_NAME" >> "$GITHUB_ENV" ;;
+          esac
       - name: cargo build
         id: build
         run: cargo build --workspace
@@ -82,7 +90,7 @@ jobs:
   scripts-e2e:
     needs: runner-check
     if: github.event_name != 'schedule'
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -109,12 +117,12 @@ jobs:
         if: steps.chg.outputs.run == 'true'
         run: |
           miss=""
-          for t in git jq grep sed awk flock md5sum mktemp paste sort comm stat curl; do
+          for t in git jq grep sed awk flock md5sum mktemp paste sort comm stat curl setpriv pgrep; do   # curl：cc-changelog-test；setpriv（util-linux）、pgrep：cargo-limit／wt-cleanup 測試用
             command -v "$t" >/dev/null || miss="$miss $t"
           done
           echo "x" | grep -qP '\w' || miss="$miss grep-P"
           [ -z "$miss" ] || { echo "::error::缺少相依：$miss"; exit 1; }
-          echo "jq=$(command -v jq) $(jq --version)"
+          echo "jq=$(command -v jq) $(jq --version)；flock=$(command -v flock) setpriv=$(command -v setpriv) pgrep=$(command -v pgrep)"
       - name: ci-result.sh 離線測試
         if: steps.chg.outputs.run == 'true'
         run: bash scripts/tests/ci-result-test.sh 2>&1 | tee "$RUNNER_TEMP/ci-result-test.log" | tail -40; exit "${PIPESTATUS[0]}"
@@ -130,6 +138,17 @@ jobs:
       - name: cc-changelog.sh 沙盒測試
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/cc-changelog-test.sh 2>&1 | tee "$RUNNER_TEMP/cc-changelog-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      # cargo-limit-test／wt-cleanup-test 來自 coord-sccache：檔案還沒合入時略過（SKIP 也寫 log，summary 才看得到）
+      - name: cargo-limit.sh 離線測試
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: |
+          [ -f scripts/tests/cargo-limit-test.sh ] || { echo "SKIP 無 cargo-limit-test" | tee "$RUNNER_TEMP/cargo-limit-test.log"; exit 0; }
+          bash scripts/tests/cargo-limit-test.sh 2>&1 | tee "$RUNNER_TEMP/cargo-limit-test.log" | tail -40; exit "${PIPESTATUS[0]}"
+      - name: wt-cleanup.sh 離線測試
+        if: steps.chg.outputs.run == 'true' && !cancelled()
+        run: |
+          [ -f scripts/tests/wt-cleanup-test.sh ] || { echo "SKIP 無 wt-cleanup-test" | tee "$RUNNER_TEMP/wt-cleanup-test.log"; exit 0; }
+          bash scripts/tests/wt-cleanup-test.sh 2>&1 | tee "$RUNNER_TEMP/wt-cleanup-test.log" | tail -40; exit "${PIPESTATUS[0]}"
       - name: release e2e
         if: steps.chg.outputs.run == 'true' && !cancelled()
         run: bash scripts/tests/release-e2e.sh 2>&1 | tee "$RUNNER_TEMP/release-e2e.log" | tail -60; exit "${PIPESTATUS[0]}"
@@ -154,7 +173,7 @@ jobs:
         run: |
           {
             echo "### scripts-e2e"
-            for f in ci-result-test push-remote-branch-test hooks-test smoke-test release-e2e golive-e2e; do
+            for f in ci-result-test push-remote-branch-test hooks-test smoke-test cargo-limit-test wt-cleanup-test release-e2e golive-e2e; do
               echo "- $f：\`$(tail -1 "$RUNNER_TEMP/$f.log" 2>/dev/null | tr -d '`')\`"
             done
           } >> "$GITHUB_STEP_SUMMARY"
@@ -162,7 +181,7 @@ jobs:
   # 靜態檢查。阻擋：bash -n、shellcheck error、文件交叉引用、gitleaks、cargo clippy（error 等級）。不阻擋：shellcheck warning、cargo fmt
   lint:
     needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -250,7 +269,7 @@ jobs:
   # advisories（cargo audit、cargo deny check advisories）不阻擋、列出結果；licenses、bans 阻擋（設定 oh-my-moda/deny.toml）
   deps:
     needs: runner-check
-    runs-on: [self-hosted, Linux, X64]
+    runs-on: [self-hosted, Linux, X64, mxl]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
