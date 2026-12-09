@@ -29,6 +29,7 @@
 - 改 repo 檔一律用 codemod。
 
 ## Reply
+
 **決策：**
 1. platform 角色：僅保留「呼叫合併腳本與收尾」負責調用 gh pr merge 並處理結果通知，不執行任何 git merge、build 或 test。平台工作流簡化為：監控 PR 狀態 → 調用合併腳本 → 處理結果（成功/失敗通知）。
 
@@ -47,12 +48,14 @@
 
 5. 時程：pr/pr-auto-merge 合入 main 後即開始實作 PR-PER-TASK 流程，共享其審查基礎設施（pr_policy.py、pr_merge.py）。
 
+**補充（lead 決定）：** 已派出 swe 實作 PR 检查工作流：handoff/PR-PER-TASK-swe-pr-check.md。
+
 **積存合併單轉換流程（依 coordinator 補充 PR-PER-TASK）:**
 1. 為每個存在的 handoff/<TaskID>-merge-platform.md 創建對應的 PR
 2. PR 標題：[TaskID] <Task Description>
 3. PR 描述：包含原始合併單內容及基於該提交的變更摘要
 4. 基礎分支：main
-5. 頭部分支：對應的 swe 分支（必須存在，否則請 lead 重新派工）
+5. 頭부분支：對應的 swe 分支（必須存在，否則請 lead 重新派工）
 6. 觸發標準 PR 流程（CI + review → 合併）
 
 **新流程上線驗收條件（依 coordinator 補充 PR-PER-TASK）:**
