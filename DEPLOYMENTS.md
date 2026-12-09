@@ -580,3 +580,9 @@
 - Tasks: SA-001 SA-016 SA-018 SA-039 SA-061 SA-062 SA-205 SA-207 SA-210 SA-212
 - ommd oh-my-moda-cli 0.2.0-rc.1
 - sha256: c1e272b69ac321b7
+
+## 2026-12-09 14:07:03 v0.3.0-rc.1
+- Commit: dd5f8833
+- Tasks: SA-206
+- ommd oh-my-moda-cli 0.3.0-rc.1
+- sha256: dd2cabf5983d32ad

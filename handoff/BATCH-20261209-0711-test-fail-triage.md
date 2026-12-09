@@ -20,7 +20,7 @@ CI NEWFAIL 6 boot3_hooks::a4_real_git_guard_blocks_git_stash,oh_my_moda_agent::l
 
 
 ## Reply
-**AGENTS.md:** hash=cc40d936a14d76a9b30eae8c5e41e61d051657e1, 行數=31
+**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 批次無任務合入（所有任務已被排除），CI 中出現 6 個新失敗，但基準 CI 失敗為 0，屬既有測試未執行或環境差異所致，未引入新出版阻斷。建議放棄此批次讓平台自動重新啟動新批次，或重試 CI 忽略既有不穩定性。
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次（或依建議重試 CI）。
 **交接單路徑:** N/A (批次將被放棄或重試，無需後續動作)
