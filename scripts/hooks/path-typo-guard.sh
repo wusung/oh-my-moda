@@ -29,19 +29,22 @@ case "$tool" in
     c=$(jq -r '.tool_input.command // empty' <<<"$in")
     # 重導向／tee 寫到放錯層的目錄
     while read -r t; do [ -n "$t" ] && inner "$t" && deny_inner "$c"; done < <(grep -oP '(>>?|\btee(\s+-a)?)\s*\K[^\s;&|]+' <<<"$c" | tr -d "\"'")
-    # backlog.md 只能用 codemod.py（2026-12-09 起；原只能用 Edit，2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
+    # 共用樣式：WV＝shell 寫入動詞（後接目標路徑）；CM＝Python 寫檔函式（open／codemod Replace／Create）的第一個參數——只比對路徑參數，內文提到檔名不算（2026-12-09 審查）
+    WV="(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*"
+    CM="\b(open|Replace|Create)\(\s*[rbuf]*[\"'][^\"']*"
+    # backlog.md 只能用 codemod.py（codemod Replace／Create 是正確做法，只擋 open()；2026-12-09 起；原只能用 Edit，2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
     if grep -q 'backlog\.md' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (restore|show|diff|log|add|commit)\b' <<<"$c" \
-       && grep -qE "\b(sed|perl)\b[^;&|]*\s-i|>>?\s*[\"']?\S*backlog\.md|\btee\b[^;&|]*backlog\.md|\b(cp|mv|install|truncate)\b[^;&|]*backlog\.md|open\([^)]*backlog\.md|write_text" <<<"$c"; then
+       && grep -qE "\b(sed|perl)\b[^;&|]*\s-i|${WV}backlog\.md|\bopen\(\s*[rbuf]*[\"'][^\"']*backlog\.md[\"']|write_text" <<<"$c"; then
       hook_deny path-typo backlog-shell "$c" "已攔截：backlog.md 只能用 codemod.py 修改（python3 -I - <<'PY' … from codemod import Replace, run … Replace(<backlog 路徑>, <原列>, <新列>)，一次改一列，看最後一行 CODEMOD OK；edit-guard 擋 Edit／Write）。不得用 sed／awk／重導向／tee／python open() 改寫——2026-12-07 這樣做兩次把整張表的 | 刪光並刪掉 SA-210 列。改壞了：git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md 後重做。"
     fi
     # 出版計畫 next.md 只能用 scripts/release-plan.sh 改；出版狀態目錄只由腳本寫
     if grep -qE 'docs/releases/next\.md|\.local/state/oh-my-moda/release/' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (show|diff|log|add|commit)\b' <<<"$c" \
-       && grep -qE "(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*(docs/releases/next\.md|\.local/state/oh-my-moda/release/)|(open|Replace|Create)\([^)]*(next\.md|oh-my-moda/release/)|write_text" <<<"$c"; then
+       && grep -qE "${WV}(docs/releases/next\.md|\.local/state/oh-my-moda/release/)|${CM}(next\.md[\"']|oh-my-moda/release/)|write_text" <<<"$c"; then
       hook_deny path-typo release-plan-shell "$c" "已攔截：出版計畫 docs/releases/next.md 只能由 PM 以 bash $R/scripts/release-plan.sh 修改（會驗證並 commit；release.sh 只讀 main 上的版本）；~/.local/state/oh-my-moda/release/（hold、manifest、切點紀錄 cut/、backport 登記）只由 release.sh／backport-register.sh 寫入。"
     fi
     # review 單 handoff/PR-<n>-review.md 只由 review tab 寫（review tab 沒有 Bash；其他角色以 shell 寫入等於偽造判定）
     if [ "${OMMD_AGENT_ROLE:-}" != review ] && grep -qE 'PR-[0-9]+-review\.md' <<<"$c" \
-       && grep -qE ">>?\s*[\"']?\S*PR-[0-9]+-review\.md|\btee\b[^;&|]*PR-[0-9]+-review\.md|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*PR-[0-9]+-review\.md|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*PR-[0-9]+-review\.md|(open|Replace|Create)\([^)]*PR-[0-9]+-review\.md|write_text" <<<"$c"; then
+       && grep -qE "${WV}PR-[0-9]+-review\.md|${CM}PR-[0-9]+-review\.md[\"']|write_text" <<<"$c"; then
       hook_deny path-typo review-file-shell "$c" "已攔截：handoff/PR-<n>-review.md 是 review agent 的判定單，只有推進器開的 review tab 可以寫；其他角色不得以 shell 寫入、複製、移動或刪除（等於偽造判定）。"
     fi
     grep -qE "$BAD" <<<"$c" || exit 0

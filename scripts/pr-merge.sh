@@ -62,7 +62,7 @@ rejected() { # <n> <原因>：交 PM 裁決（使用者退回、或 review agent
       echo; echo "**Steps:**"
       echo "1. Read 上方 review 意見；必要時 \`git -C $ROOT diff main...$B -- <檔案>\` 看相關改動；需求面疑義 Read 該任務的 REQ（$SA_DIR/），必要時請 SA 協助。"
       echo "2. 逐任務裁決："
-      echo "   - **修正**：Write $HANDOFF_DIR/<TaskID>-verify-fail.md（已存在就在檔尾追加一段，不覆寫），寫 review 意見與建議修正點，並寫一行 \`**分類：** 實作缺陷\`（推進器自動開 swe-N 在原分支修，修完重交合併單）或 \`**分類：** 需求待釐清\`（先走 CLARIFY-procedure-pm.md，需要改 REQ 時協同 SA）。"
+      echo "   - **修正**：以 codemod 寫 $HANDOFF_DIR/<TaskID>-verify-fail.md（不存在用 Create；已存在就用 Replace 在檔尾追加一段，不覆寫），寫 review 意見與建議修正點，並寫一行 \`**分類：** 實作缺陷\`（推進器自動開 swe-N 在原分支修，修完重交合併單）或 \`**分類：** 需求待釐清\`（先走 CLARIFY-procedure-pm.md，需要改 REQ 時協同 SA）。"
       echo "   - **放行**：不動；下一輪批次重新送 review。"
       echo "   - **撤下**：改 backlog 狀態並寫理由；把 $HANDOFF_DIR/<TaskID>-merge-platform.md 移到 $HANDOFF_DIR/archive/。"
       echo "3. 在本單最後的 Reply 區逐任務寫裁決與理由，最後一行寫 \`**裁決完成：** <日期時間>\`。推進器看到這行就自動關閉 PR、撤下批次（batch-abandon.sh），未退回的任務下一輪重新批次。"

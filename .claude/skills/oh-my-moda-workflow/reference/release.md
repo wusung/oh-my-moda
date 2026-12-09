@@ -110,7 +110,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 **查狀態用 `bash scripts/release-status.sh`（唯讀）**；`release.sh --promote [--now]` 會在條件成立時真的打 tag。
 
 ## changelog 與版本更新（PM）
-- **changelog 只由 PM 寫**：其他角色不得修改；PM 也以 codemod.py 腳本在 `changelog-*` worktree 改（edit-guard 擋所有角色以 Edit／Write 改 repo 檔；只准 PM 由 git-guard 在 `changelog-*` ff 合入 main 時把關）；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
+- **changelog 只由 PM 寫**：其他角色不得修改；PM 以 codemod.py 腳本在 `changelog-*` 分支的 worktree 改。強制機制：edit-guard 擋所有角色以 Edit／Write 改 repo 檔、把寫檔導到 codemod；codemod.py 只准 PM（`OMMD_AGENT_ROLE=pm` 或 herdr tab label `pm`）在 `changelog-*` 分支的 worktree 寫 changelog，其他一律 `CODEMOD FAIL … 已拒寫`；git-guard 只准 PM 把 `changelog-*` ff 合入 main；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
 - 部署 PASS 後推進器規則 14 偵測 `docs/changelog.md` 沒有該部署 hash 的段落 → 推 PM 執行 `handoff/RELEASE-NOTES-procedure-pm.md`。
 - 流程（開 WT 改完直接 merge 進 main，不經 platform 批次、不經 integrate.sh、不跑其他流程）：從 main 開 `changelog-<部署hash>` worktree → 只改其中的 `docs/changelog.md` 並 commit → 主 tree `git merge --ff-only changelog-<部署hash>`（主 tree 的 merge 只放行 PM 的 `changelog-*` 分支，`git-guard.sh`）→ 移除 worktree 與分支 → 送 coordinator `【版本更新】`。
 - **【版本更新】一律用 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/announce.py <tag>` 送**（使用者 2026-12-09；先加 `--dry-run` 看全文）：內容自動取 main 的 `docs/changelog.md` `## <tag>` 段落、`deployed.json`（並行槽 `lines/vX.Y.Z/`）、`docs/usage.md` 的教學段落標題，以陣列參數執行 `herdr agent prompt wD:p12 <全文>`，不經 shell。自我檢查不過（找不到段落、字面 `\n`、REQ 路徑不存在、使用者可見任務沒有教學段落、部署紀錄不符）→ `ANNOUNCE FAIL <原因>`、不送：修 changelog／交 platform 補 usage.md 後重跑。
