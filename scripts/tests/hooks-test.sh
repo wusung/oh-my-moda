@@ -8,7 +8,7 @@
 #       exit 0 且無上述 → allow；其他 exit code 或無法解析 → error（一律算失敗）。
 # 已知不符（KNOWN）：hook 行為與 guards.md 規則不符的斷言照「應有行為」寫，以 KNOWN 記錄、不算失敗；hook 修好後自動轉 PASS 並提示改成一般斷言。
 # 用法：bash scripts/tests/hooks-test.sh        環境：SRC=<repo 根> 覆寫被測來源（預設本檔所在 repo）；HOOKS_TEST_KEEP=1 保留暫存目錄
-# 相依：bash、git、jq、perl（lib-hook.sh 詞法正規化）、coreutils、GNU grep -P、sed、awk（不需要 rg、python、herdr）
+# 相依：bash、git、jq、perl（lib-hook.sh 詞法正規化）、coreutils、GNU grep -P、sed、awk、python3（codemod.py 路徑防護案例；不需要 rg、herdr）
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止印 ABORT、exit 2
 set -u
 abort() { echo "ABORT $*"; exit 2; }
@@ -16,13 +16,13 @@ SRC=${SRC:-$(cd "$(dirname "$0")/../.." && pwd)}
 SRC=$(cd "$SRC" 2>/dev/null && pwd) || abort "SRC 不存在"
 REAL=/home/ubuntu/Workspace/oh-my-moda
 HOOKS=(edit-guard git-guard herdr-prompt-guard ommd-run-guard path-typo-guard unexecuted-cmd-guard)
-for t in bash git jq perl grep sed awk mktemp stat cat sort comm sha256sum; do command -v "$t" >/dev/null || abort "缺少相依工具 $t（PATH=$PATH）"; done
+for t in bash git jq perl grep sed awk mktemp stat cat sort comm sha256sum python3; do command -v "$t" >/dev/null || abort "缺少相依工具 $t（PATH=$PATH）"; done
 grep -qP '\d' <<<1 2>/dev/null || abort "grep 不支援 -P（需要 GNU grep＋PCRE）"
 for h in "${HOOKS[@]}" lib-hook; do [ -f "$SRC/scripts/hooks/$h.sh" ] || abort "缺少 $SRC/scripts/hooks/$h.sh"; done
-for s in lib-roles.sh lib-batch.sh tests/fake-bin/rg tests/gen-transcript.pl; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py tests/fake-bin/rg tests/gen-transcript.pl; do [ -f "$SRC/scripts/$s" ] || abort "缺少 $SRC/scripts/$s"; done
 
 # ── SAFE 基準：只讀被測來源檔；不讀寫真 repo 的 docs/coordination、不看 git status（其他 agent 同時寫入不影響本測試）──
-src_sum() { (cd "$SRC/scripts" && cat hooks/*.sh lib-roles.sh lib-batch.sh tests/fake-bin/rg | sha256sum); }
+src_sum() { (cd "$SRC/scripts" && cat hooks/*.sh lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py tests/fake-bin/rg | sha256sum); }
 SAFE_SRC0=$(src_sum)
 
 # ── 暫存環境 ────────────────────────────────────────────────────────────
@@ -38,7 +38,8 @@ printf '[user]\n\tname = t\n\temail = t@example.invalid\n[init]\n\tdefaultBranch
 R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordination/unexecuted-cmd.log
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
-for s in lib-roles.sh lib-batch.sh; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+mkdir -p "$R/scripts/py"
+for s in lib-roles.sh lib-batch.sh py/codemod.py py/pr_policy.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -81,6 +82,10 @@ printf '| ID | 狀態 |\n|---|---|\n| SA-1 | Pending |\n' > "$R/oh-my-moda/docs/
 echo '# plan' > "$R/docs/releases/next.md"
 g add -A >/dev/null; g commit -qm base || abort "假 repo 初始 commit 失敗"
 g worktree add -q -b ZT-901-swe-5 "$WT" main 2>/dev/null || abort "建立假 worktree 失敗"
+# repo 外位置的 worktree（scratchpad 的 wt-*）、PM 的 changelog worktree、無關的 git repo（edit-guard／codemod 以 git common dir 判定本 repo）
+SX=$T/scratch/wt-pr-x; mkdir -p "$T/scratch"
+g worktree add -q -b pr/x "$SX" main 2>/dev/null && g worktree add -q -b changelog-abc "$R-wt/changelog-abc" main 2>/dev/null || abort "建立假 worktree（wt-pr-x／changelog-abc）失敗"
+git init -q "$T/scratch/other" || abort "建立無關 repo 失敗"
 echo dirty >> "$WT/a.txt"
 printf 'alpha\n    beta\n\tgamma\n' > "$WT/notes.txt"
 printf '# 派工\n**Task ID:** ZT-901\n' > "$R/handoff/ZT-901-swe-5.md"
@@ -139,37 +144,99 @@ GH=git-guard; EG=edit-guard; HP=herdr-prompt-guard; OR=ommd-run-guard; PT=path-t
 # ════════════════════════════════════════════════════════════════════════
 sec edit-guard
 n0=$(logn 'DENY edit')
-expect deny "主 tree 程式碼（oh-my-moda/crates）" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" HERDR_TAB_ID=wD:t5
-why "提示自己的 worktree（假 herdr 取 tab label swe-5）" "你的 worktree 是 $WT"
-expect deny "主 tree Cargo.toml（根目錄）" $EG "$(wj Edit "$R/Cargo.toml")"
-expect deny "主 tree oh-my-moda/Cargo.lock" $EG "$(wj Write "$R/oh-my-moda/Cargo.lock")"
-expect deny "cwd 在主 tree 用相對路徑 oh-my-moda/crates/…" $EG "$(wj Write oh-my-moda/crates/a/src/x.rs "$R")"
-expect deny "MultiEdit 主 tree 程式碼" $EG "$(wj MultiEdit "$R/oh-my-moda/crates/a/src/main.rs")"
-expect allow "worktree 內的程式碼" $EG "$(wj Write "$WT/oh-my-moda/crates/a/src/main.rs")"
-expect allow "主 tree 的交接單 handoff/" $EG "$(wj Write "$R/handoff/ZT-903-lead.md")"
-expect deny "非 PM 改 changelog" $EG "$(wj Edit "$R-wt/changelog-abc/docs/changelog.md")" HERDR_TAB_ID=wD:t1
-expect deny "PM 但不在 changelog-* worktree 改 changelog" $EG "$(wj Edit "$R/docs/changelog.md")" HERDR_TAB_ID=wD:t2
-expect allow "PM 在 changelog-<hash> worktree 改 changelog（腳本／角色例外）" $EG "$(wj Edit "$R-wt/changelog-abc123/docs/changelog.md")" HERDR_TAB_ID=wD:t2
-expect deny "非 PM 改出版計畫 docs/releases/next.md" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t5
-expect deny "非 PM 改 worktree 內 next.md" $EG "$(wj Write "$R-wt/x/docs/releases/next.md")" HERDR_TAB_ID=wD:t1
-expect allow "PM 改出版計畫" $EG "$(wj Write "$R/docs/releases/next.md")" HERDR_TAB_ID=wD:t2
-expect deny "寫出版狀態 ~/.local/state/oh-my-moda/release/" $EG "$(wj Write "$HOME/.local/state/oh-my-moda/release/hold")"
-expect deny "非 review 角色寫 handoff/PR-<n>-review.md" $EG "$(wj Write "$R/handoff/PR-12-review.md")"
-expect allow "review tab 寫開工紀錄 PR 的 review 單（角色例外）" $EG "$(wj Write "$R/handoff/PR-12-review.md")" OMMD_AGENT_ROLE=review
-expect deny "review tab 寫別的 PR 的 review 單" $EG "$(wj Write "$R/handoff/PR-13-review.md")" OMMD_AGENT_ROLE=review
+expect deny "主 tree 程式碼（oh-my-moda/crates）" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
+why "類別 codemod" "codemod"
+why "附可照抄的腳本" "from codemod import Replace, Create, run"
+why "附可照抄的腳本（引號未跳脫）" 'sys.path.append("'
+why "說明防護由 codemod 執行" "路徑防護由 codemod 執行"
+why "說明看最後一行即完成" "CODEMOD OK 即完成"
+why "說明 allow_text_traps" "allow_text_traps=True"
+# repo／worktree 內一律 codemod（不分角色；角色限制在 codemod.py policy_error，見 test_codemod.py Guard）：<工具> <路徑> [cwd]
+while IFS='|' read -r tl pa cw; do
+  expect deny "codemod：$tl ${pa#"$T"/}" $EG "$(wj "$tl" "$pa" "${cw:-$R}")"
+done <<EOF
+Edit|$R/Cargo.toml
+Write|$R/oh-my-moda/Cargo.lock
+Write|oh-my-moda/crates/a/src/x.rs|$R
+MultiEdit|$R/oh-my-moda/crates/a/src/main.rs
+Edit|$R-wt/changelog-abc123/docs/changelog.md
+Write|$R/docs/releases/next.md
+Write|$R-wt/x/docs/releases/next.md
+Write|$R/handoff/PR-12-review.md
+Write|$R/mod_x.py
+Write|$SX/scripts/pump.sh
+Write|$SX/new/dir/a.txt
+Write|$T/scratch/wt-pr-x/../wt-pr-x/README.md
+Write|$T/scratch/../oh-my-moda/a.txt
+Edit|../oh-my-moda-wt/ZT-901-swe-5/notes.txt|$T/scratch
+EOF
+expect deny "worktree 內的程式碼（codemod）" $EG "$(wj Write "$WT/oh-my-moda/crates/a/src/main.rs")"; why "worktree 內也要 codemod" "codemod"
+expect deny "主 tree 的交接單 handoff/（codemod）" $EG "$(wj Write "$R/handoff/ZT-903-lead.md")"; why "交接單 root 用主 tree" "交接單用 $R"
+expect deny "寫出版狀態 ~/.local/state/oh-my-moda/release/" $EG "$(wj Write "$HOME/.local/state/oh-my-moda/release/hold")"; why "類別 release-state" "出版狀態"
+expect allow "review tab 寫開工紀錄 PR 的 review 單（唯一例外）" $EG "$(wj Write "$R/handoff/PR-12-review.md")" OMMD_AGENT_ROLE=review
+expect allow "review tab Edit 自己的 review 單（相對路徑）" $EG "$(ej handoff/PR-12-review.md 'x' "$R")" OMMD_AGENT_ROLE=review
+expect deny "review tab 寫別的 PR 的 review 單" $EG "$(wj Write "$R/handoff/PR-13-review.md")" OMMD_AGENT_ROLE=review; why "review-readonly" "review tab 只讀"
 expect deny "review tab 寫其他檔案" $EG "$(wj Write "$WT/notes.txt")" OMMD_AGENT_ROLE=review
-expect deny "Edit old_string 不在檔案中（找不到任何一行）" $EG "$(ej "$WT/notes.txt" 'delta')"
-why "找不到 → 提示可能改錯檔" "找不到 old_string"
-expect deny "Edit old_string 含字面 \\n" $EG "$(ej "$WT/notes.txt" 'alpha\n    beta')"
-why "字面 \\n 診斷" "字面的"
-expect deny "Edit old_string 縮排不同（tab 寫成空白）" $EG "$(ej "$WT/notes.txt" $'    beta\n  gamma')"
-why "附檔案實際內容（<TAB> 標記）" "<TAB>"
-expect allow "Edit old_string 逐字存在" $EG "$(ej "$WT/notes.txt" '    beta')"
-expect allow "Edit 新檔案（檔案不存在不檢查 old_string）" $EG "$(ej "$WT/new.txt" 'zzz')"
-expect allow "Write 既有檔案（不檢查 old_string）" $EG "$(wj Write "$WT/notes.txt")"
-expect allow "非 Edit/Write 工具（Read）" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+expect deny "review tab 寫 /tmp" $EG "$(wj Write /tmp/ommd-hooks-test-x/a.md)" OMMD_AGENT_ROLE=review
+expect deny "Edit worktree 既有檔（codemod）" $EG "$(ej "$WT/notes.txt" '    beta')"
+expect deny "NotebookEdit repo 內的檔" $EG "$(nbj "$R/docs/n.ipynb")"; why "NotebookEdit 也 codemod" "codemod"
+mkdir -p "$T/scratch"; ln -sfn "$R" "$T/scratch/link"
+expect deny "符號連結繞進 repo" $EG "$(wj Write "$T/scratch/link/a.txt")"; why "符號連結也 codemod" "codemod"
+expect allow "scratchpad 的 Write（repo 外）" $EG "$(wj Write "$T/scratch/x.md")"
+expect allow "/tmp 的 Write（repo 外）" $EG "$(wj Write /tmp/ommd-hooks-test-x/a.txt)"
+expect allow "Write /tmp/*.py 暫時腳本" $EG "$(wj Write /tmp/ommd-mod-x-1.py)"
+expect deny "Write worktree 的暫時腳本 tmp_fix.py" $EG "$(wj Write "$WT/tmp_fix.py")"; why "暫時腳本指向 /tmp" "/tmp"
+why "暫時腳本寫到 /tmp 或 stdin" "暫時腳本請寫到 /tmp/"
+expect allow "Edit repo 外的檔" $EG "$(ej "$T/scratch/x.md" 'zzz')"
+expect allow "家目錄 .claude memory 的 Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/a.md")"
+expect allow "NotebookEdit repo 外" $EG "$(nbj /tmp/ommd-hooks-test-x/n.ipynb)"
+expect allow "名稱相近的目錄 oh-my-moda-x（不是 repo）" $EG "$(wj Write "$R-x/a.txt")"
+expect allow "無關的 git repo（common dir 不是主 repo）" $EG "$(wj Write "$T/scratch/other/a.txt")"
+expect allow "Read repo 內的檔" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+expect allow "Read worktree 內的檔" $EG "$(wj Read "$WT/notes.txt")"
 chk "擋下紀錄寫到假 repo 的 unexecuted-cmd.log（DENY edit）" [ "$(logn 'DENY edit')" -gt "$n0" ]
-gate $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
+chk "擋下紀錄類別 edit/codemod" grep -q "DENY edit/codemod | " "$LOGF"
+# codemod.py 的路徑防護（edit-guard 把寫檔導到 codemod，原 edit-guard 規則 1／1b／1c／1d 改在這裡執行）：
+# cmx <OK|FAIL> <名稱> <root> <ops 運算式> <最後一行須含> [VAR=val…]——在 moda 工作階段（BASE）以 python3 -I 執行
+cmx() { local want=$1 name=$2 root=$3 ops=$4 has=$5; shift 5
+  OUT=$(printf 'import sys; sys.path.append(sys.argv[1])\nfrom codemod import Replace, Create, run\nsys.exit(run([%s], root=sys.argv[2]))\n' "$ops" \
+        | env "${BASE[@]}" "$@" python3 -I - "$R/scripts/py" "$root" 2>&1 | tail -1); RC=0; ERR=""
+  if [[ $OUT == "CODEMOD $want"* && $OUT == *"$has"* ]]; then pass "codemod $want：$name"; else fail "codemod $name（期望 $want 含「$has」）"; fi; }
+cmx FAIL "主 tree 程式碼（main-tree）" "$R" 'Replace("oh-my-moda/crates/a/src/main.rs", "fn main() {}", "fn main() { }")' "主 tree 的程式碼"
+cmx OK "worktree 的程式碼（非 .rs，不依賴 rustfmt）" "$WT" 'Create("oh-my-moda/crates/a/README.md", "a\n")' "CODEMOD OK 1"
+cmx FAIL "非 PM 改 changelog（changelog-not-pm；herdr label lead）" "$R-wt/changelog-abc" 'Create("docs/changelog.md", "x\n")' "changelog 只准 PM" HERDR_TAB_ID=wD:t1
+cmx FAIL "PM 不在 changelog-* worktree 改 changelog（changelog-path）" "$R" 'Create("docs/changelog.md", "x\n")' "changelog 只准 PM" OMMD_AGENT_ROLE=pm
+cmx OK "PM 在 changelog-* worktree 改 changelog（herdr label pm）" "$R-wt/changelog-abc" 'Create("docs/changelog.md", "x\n")' "CODEMOD OK 1" HERDR_TAB_ID=wD:t2
+cmx FAIL "非 PM 改出版計畫（plan-not-pm）" "$R" 'Replace("docs/releases/next.md", "# plan", "# plan2")' "出版計畫" HERDR_TAB_ID=wD:t5
+cmx FAIL "非 PM 改 repo 外 worktree 的 next.md" "$SX" 'Replace("docs/releases/next.md", "# plan", "# plan2")' "出版計畫"
+cmx FAIL "非 review 角色寫 review 單（review-file-not-review）" "$R" 'Create("handoff/PR-12-review.md", "x\n")' "只准 review tab"
+cmx FAIL "字串拼接繞過 \"PR-5-\"+\"review.md\"" "$R" 'Create("handoff/PR-5-" + "review.md", "x\n")' "只准 review tab"
+cmx FAIL "逃出 root（..）" "$WT" 'Create("../escape.txt", "x\n")' "不在 root"
+cmx FAIL "主 tree 防護設定 scripts/hooks" "$R" 'Create("scripts/hooks/x.sh", "true\n")' "防護與建置設定"
+cmx OK "repo 外 worktree 的一般檔" "$SX" 'Create("docs/ok.md", "x\n")' "CODEMOD OK 1"
+BASE=()   # 非 agent（coordinator）也受 codemod 防護（使用者 2026-12-09）
+cmx FAIL "coordinator：主 tree 程式碼" "$R" 'Create("oh-my-moda/crates/a/src/c.txt", "x\n")' "主 tree 的程式碼"
+cmx FAIL "coordinator：changelog（只准 PM）" "$R-wt/changelog-abc" 'Replace("docs/changelog.md", "x", "y")' "changelog 只准 PM"
+cmx FAIL "coordinator：next.md（只准 PM）" "$R" 'Replace("docs/releases/next.md", "# plan", "# plan2")' "出版計畫"
+cmx FAIL "coordinator：review 單（只准 review）" "$R" 'Create("handoff/PR-7-review.md", "x\n")' "只准 review tab"
+cmx OK "coordinator：交接單 handoff/" "$R" 'Create("handoff/ZT-950-lead.md", "x\n")' "CODEMOD OK 1"
+cmx OK "coordinator：worktree 內的檔" "$WT" 'Create("docs/coord-ok.md", "x\n")' "CODEMOD OK 1"
+BASE=("${ON[@]}")
+chk "被拒的 codemod 沒有寫出檔案" eval '[ ! -e "$R/handoff/PR-5-review.md" ] && [ ! -e "$R-wt/escape.txt" ] && [ ! -e "$R/docs/changelog.md" ]' 
+# 非 agent 工作階段（coordinator、使用者自己的 Claude Code）：規則 3 codemod 導向也生效（使用者 2026-12-09）；其餘規則（cred 等）維持只對 agent
+for b in "" "ANTHROPIC_BASE_URL=https://api.anthropic.com"; do
+  BASE=(); [ -n "$b" ] && BASE=("$b")
+  expect deny "非 agent（${b:-未設定}）：repo 內 Write" $EG "$(wj Write "$R/docs/x.md")"; why "非 agent 也導向 codemod" "codemod.py"
+  expect deny "非 agent（${b:-未設定}）：worktree 內 Edit" $EG "$(ej "$WT/notes.txt" 'beta')"
+  expect deny "非 agent（${b:-未設定}）：repo 外的 worktree（wt-pr-x）Write" $EG "$(wj Write "$SX/a.txt")"
+  expect allow "非 agent（${b:-未設定}）：repo 外 Write" $EG "$(wj Write "$T/scratch/n.md")"
+  expect allow "非 agent（${b:-未設定}）：/tmp Write" $EG "$(wj Write /tmp/ommd-hooks-test-x/n.txt)"
+  expect allow "非 agent（${b:-未設定}）：~/.claude/projects/*/memory Write" $EG "$(wj Write "$HOME/.claude/projects/p/memory/MEMORY.md")"
+  expect allow "非 agent（${b:-未設定}）：無關 repo Write" $EG "$(wj Write "$T/scratch/other/a.txt")"
+  expect allow "非 agent（${b:-未設定}）：Read repo 內" $EG "$(wj Read "$R/oh-my-moda/crates/a/src/main.rs")"
+  expect allow "非 agent（${b:-未設定}）：Read 憑證不歸 edit-guard 管（cred 維持只對 agent）" $EG "$(wj Read /home/ubuntu/.config/gh/hosts.yml)"
+done
+BASE=(OMMD_BASE_URL=http://127.0.0.1:4000); expect deny "只設 OMMD_BASE_URL（ommd-moda）：repo 內 Write" $EG "$(wj Write "$R/docs/x.md")"; BASE=("${ON[@]}")
 
 # ════════════════════════════════════════════════════════════════════════
 sec git-guard
@@ -562,6 +629,27 @@ expect allow "讀 next.md／列出狀態目錄" $PT "$(bj 'cat docs/releases/nex
 expect deny "非 review 角色 shell 寫 review 單" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')"
 expect deny "非 review 角色 rm review 單" $PT "$(bj 'rm handoff/PR-3-review.md')"
 expect allow "讀 review 單" $PT "$(bj 'cat handoff/PR-3-review.md')"
+expect deny "非 review 角色以 codemod 寫 review 單" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Replace, run
+run([Replace(\"handoff/PR-3-review.md\", \"a\", \"b\")], root=\"$R\")
+PY")"
+expect deny "以 codemod 寫 docs/releases/next.md" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Create, run
+run([Create(\"docs/releases/next.md\", \"x\", overwrite=True)], root=\"$R\")
+PY")"
+expect allow "以 codemod 改 backlog.md（正確做法）" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Replace, run
+run([Replace(\"oh-my-moda/docs/requirements/backlog.md\", \"| SA-1 | Pending |\", \"| SA-1 | Done |\")], root=\"$R\")
+PY")"
+expect allow "codemod 內文提到 review 單（第一個參數不是它）" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Replace, run
+run([Replace(\"docs/a.md\", \"x\", \"見 handoff/PR-3-review.md 與 docs/releases/next.md\")], root=\"$R\")
+PY")"
+expect allow "codemod 內文提到 backlog.md" $PT "$(bj "python3 -I - <<'PY'
+from codemod import Create, run
+run([Create(\"docs/b.md\", \"改 oh-my-moda/docs/requirements/backlog.md 前先讀\")], root=\"$R\")
+PY")"
+expect deny "open() 第一個參數是 backlog.md" $PT "$(bj "python3 -c \"open('oh-my-moda/docs/requirements/backlog.md','a')\"")"
 expect allow "review 角色不受 review 單 shell 規則限制" $PT "$(bj 'echo PASS > handoff/PR-3-review.md')" OMMD_AGENT_ROLE=review
 expect deny "mkdir 拼錯目錄" $PT "$(bj "mkdir -p $T/oh-my-odda/x")"
 expect deny "cp 到拼錯目錄" $PT "$(bj "cp a.txt $T/oh-my-odda/")"
@@ -701,7 +789,7 @@ for p in scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows
   expect deny "Write 主 tree $p" $EG "$(wj Write "$R/$p")"
 done
 expect deny "Edit 主 tree 相對路徑 scripts/hooks/x（cwd 主 tree）" $EG "$(wj Edit scripts/hooks/lib-hook.sh "$R")"
-expect allow "Write worktree 的 scripts/hooks（拋棄式 worktree 不受限）" $EG "$(wj Write "$WT/scripts/hooks/git-guard.sh" "$WT")"
+expect deny "Write worktree 的 scripts/hooks（不是 guard，但 repo 內一律 codemod）" $EG "$(wj Write "$WT/scripts/hooks/git-guard.sh" "$WT")"; why "worktree 的 hook 走 codemod" "codemod"
 expect allow "Read 主 tree 的 hook" $EG "$(wj Read "$R/scripts/hooks/git-guard.sh")"
 for cs in 'sed -i s/a/b/ scripts/hooks/git-guard.sh' 'echo x > scripts/git-hooks/pre-push' 'cp /tmp/x .github/workflows/ci.yml' \
           'tee oh-my-moda/rust-toolchain.toml </dev/null' 'mv oh-my-moda/.cargo/config.toml /tmp/' "bash -c 'echo x > scripts/hooks/lib-hook.sh'" \
@@ -726,7 +814,7 @@ if [ -x /usr/bin/jq ] && [ -x /usr/bin/git ]; then
   expect deny "PATH 前置假 jq／git／rg：git-guard 照擋 git stash" $GH "$(bj 'git stash' "$W")" "${EVIL[@]}"; why "git-guard 理由正確（非崩潰）" "git stash"
   expect deny "PATH 前置假 jq／git／rg：git-guard 照擋主 tree commit 未指定檔案" $GH "$(bj 'git commit -m x' "$R")" "${EVIL[@]}"; why "git-guard 依真 git 判斷主 tree" "必須指定自己的檔案"
   expect deny "PATH 前置假 jq／git／rg：ommd-run-guard 照擋無 timeout" $OR "$(bj 'ommd -p x | head')" "${EVIL[@]}"; why "ommd-run-guard 理由正確" "timeout"
-  expect deny "PATH 前置假 jq／git／rg：edit-guard 照擋主 tree 程式碼" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" "${EVIL[@]}"; why "edit-guard 理由正確" "主 working tree"
+  expect deny "PATH 前置假 jq／git／rg：edit-guard 照擋主 tree 程式碼" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")" "${EVIL[@]}"; why "edit-guard 理由正確" "codemod.py"
   expect deny "PATH 前置假 jq／git／rg：herdr-prompt-guard 照擋未完工 swe tab（真 git 看得到未 commit 改動）" $HP "$(bj 'herdr tab close wD:t5')" $ME "${EVIL[@]}"; why "herdr-prompt-guard 理由正確" "ZT-901"
   expect deny "PATH 前置假 jq／git／rg：path-typo-guard 照擋拼錯目錄" $PT "$(wj Write "$T/oh-my-odda/x.md")" "${EVIL[@]}"; why "path-typo-guard 理由正確" "oh-my-odda"
   expect allow "PATH 前置假 jq／git／rg：一般指令仍放行（對照）" $GH "$(bj 'ls' "$W")" "${EVIL[@]}"
@@ -828,15 +916,17 @@ done
 for cs in 'gh auth status' 'gh auth status -h github.com' 'gh auth status --hostname github.com' 'gh auth status -a'; do
   expect allow "S2 gh：$cs" $GH "$(bj "$cs" "$W")"
 done
-# C2 程式碼定義（lib-batch.sh is_code_path）：任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs
+# C2 程式碼定義（pr_policy.py is_code_path）：任何層級的 crates/、Cargo.toml／Cargo.lock、*.rs
 for p in oh-my-moda/oh-my-moda/crates/x/src/lib.rs oh-my-moda-skills/crates/y/a.txt Cargo.lock Cargo.toml oh-my-moda/Cargo.lock tools/build.rs scripts/x.rs crates/z/README.md; do
   expect deny "C2 Write 主 tree 程式碼 $p" $EG "$(wj Write "$R/$p")"
 done
 expect deny "C2 Write 主 tree 程式碼（路徑含 ..）" $EG "$(wj Write "$R/docs/../oh-my-moda/crates/a/src/main.rs")"
-expect allow "C2 Write worktree 的程式碼" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
-expect allow "C2 Write 主 tree 文件" $EG "$(wj Write "$R/docs/x.md")"
+expect deny "C2 Write worktree 的程式碼（codemod）" $EG "$(wj Write "$WT/oh-my-moda/oh-my-moda/crates/x/src/lib.rs" "$WT")"
+expect deny "C2 Write 主 tree 文件（codemod）" $EG "$(wj Write "$R/docs/x.md")"
 # Q2 非 agent 工作階段：先判斷就放行（不讀 stdin、不跑 fail-closed 外殼；內層崩潰掛點不影響）
-for h in $GH $OR $EG $HP $PT; do
+# edit-guard 例外：2026-12-09 起規則 3 對所有工作階段生效，非 agent 也跑 fail-closed 外殼（內層崩潰 → 擋）
+BASE=(); expect deny "Q2 $EG：非 moda 工作階段也跑 fail-closed（內層崩潰 → 擋）" $EG "$(wj Write "$T/scratch/q2.txt")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
+for h in $GH $OR $HP $PT; do
   BASE=(); expect allow "Q2 $h：非 moda 工作階段＋內層崩潰掛點 → 仍放行（判斷在 fail-closed 之前）" $h "$(bj 'git stash' "$W")" OMMD_HOOK_TEST_CRASH=1; BASE=("${ON[@]}")
 done
 # Q8 擋下一律經 hook_deny → hook_log（遮蔽 TOKEN／KEY）
@@ -845,7 +935,7 @@ chk "Q8 擋下紀錄有類別 herdr-prompt/coord、TOKEN 值已遮蔽" bash -c '
 expect deny "Q8 path-typo-guard 擋下（含 API_KEY 值）" $PT "$(bj 'API_KEY=q8keyvalue mkdir /tmp/oh-my-odda' "$W")"
 chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮蔽）" bash -c 'grep -q "DENY path-typo/typo-path | API_KEY=\*\*\*" "$1" && ! grep -q q8keyvalue "$1"' _ "$LOGF"
 expect deny "Q8 edit-guard 擋下" $EG "$(wj Write "$R/oh-my-moda/crates/a/src/main.rs")"
-chk "Q8 edit-guard 紀錄經 hook_log（類別 edit/main-tree）" grep -q "DENY edit/main-tree | Write $R/oh-my-moda/crates/a/src/main.rs" "$LOGF"
+chk "Q8 edit-guard 紀錄經 hook_log（類別 edit/codemod）" grep -q "DENY edit/codemod | Write $R/oh-my-moda/crates/a/src/main.rs" "$LOGF"
 
 # ════════════════════════════════════════════════════════════════════════
 sec 安全與工具

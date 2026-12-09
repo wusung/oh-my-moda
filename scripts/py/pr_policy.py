@@ -19,7 +19,7 @@
   - 符號連結（mode 120000）新增、變更或改型（刪除不算）
   - 只對 pr/*：任何層級的 `README*`（對外文件），以及既有非批次 PR 路徑分類 path_class（原 lib-roles.sh pr_path_class，
     2026-12-09 收斂到本檔、語意不變）有輸出者——
-    CODE（程式碼：任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；同 lib-batch.sh is_code_path）：pr-open.sh 拒絕推送、pr-land.sh FAIL，
+    CODE（程式碼：任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path，codemod.py 也引用本函式）：pr-open.sh 拒絕推送、pr-land.sh FAIL，
       程式碼只走批次；本檔把它判 user-merge 是最後一道防線（萬一有含程式碼的 pr/* PR，review PASS 也不自動合併）；
     USER（pr-land.sh 的 REQUIRES-USER：hooks、CI、lib-*.sh、push-remote、pr-*.sh、pump.sh、settings、建置與出版腳本、
       Rust workspace、白名單外的一切，例如根目錄 README.md、handoff/）。也就是 pr/* 的 user-merge＝README ∪ CODE ∪ REQUIRES-USER ∪ 上列清單。
@@ -63,9 +63,8 @@ WHITELIST_GLOBS = ("scripts/*", ".claude/skills/*", "tasks/*", "docs/*", "AGENTS
 
 
 def is_code_path(path):
-    """同 lib-batch.sh is_code_path：case crates/*|*/crates/*|*Cargo.toml|*Cargo.lock|*.rs。
-    重複實作（coordinator 2026-12-09 裁決這次不收斂）：bash 版仍有呼叫端 scripts/hooks/edit-guard.sh:37（主 tree 程式碼防護），
-    定義在 scripts/lib-batch.sh:15；下次改到 lib-batch.sh is_code_path 或 edit-guard.sh 時收斂成呼叫本函式。"""
+    """程式碼（只走 swe → 合併單 → platform 批次）：任何層級的 crates/、任何 Cargo.toml／Cargo.lock、任何 *.rs（含 build.rs）。
+    唯一正本（2026-12-09 收斂）：codemod.py 主 tree 程式碼防護與 path_class 都呼叫本函式；原 lib-batch.sh bash 版已無呼叫端而刪除。"""
     return path.startswith("crates/") or "/crates/" in path or path.endswith(("Cargo.toml", "Cargo.lock", ".rs"))
 
 
