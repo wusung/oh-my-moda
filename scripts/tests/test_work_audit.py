@@ -242,6 +242,16 @@ class Swe(Base):
         self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
         self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
 
+    def test_merge_ticket_named_differently(self):
+        # 合併單檔名與 Task ID 不同（SA-205-merge-platform.md 交 SA-205-x-defect）：以合併單的 Task ID 欄認定已交
+        self.ticket("SA-9-x-defect-swe-5.md", body="**Task ID:** SA-9-x-defect", age_min=90)
+        self.ticket("SA-9-merge-platform.md", body="**Task ID:** SA-9-x-defect\n**Branch:** SA-9-swe-5", age_min=5)
+        self.ticket("SA-8-y-defect-swe-6.md", body="**Task ID:** SA-8-y-defect", age_min=90)
+        self.ticket("SA-8-merge-platform.md", body="**Task ID:** SA-8\n**Branch:** SA-8-swe-6", age_min=5)
+        out = self.run_wa()
+        self.assertIsNone(self.status("SA-9-x-defect-swe-5", out))
+        self.assertEqual(self.status("SA-8-y-defect-swe-6", out)[0], "ORPHAN", "合併單 Task ID 不同 → 未交")
+
 
 class Blocker(Base):
     def test_four_states_and_30_min_threshold(self):

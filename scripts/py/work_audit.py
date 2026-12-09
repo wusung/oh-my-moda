@@ -444,6 +444,11 @@ def audit_handoffs(f, items, expired, blockers):
         t = mtime(p)
         if t >= lim:
             texts[p] = (t, read(p))
+    merged_tids = set()   # 合併單的 **Task ID:** 欄（合併單另名時，如 SA-205-merge-platform.md 交的是 SA-205-…-defect，同 lib-roles.sh 以合併單欄位認任務）
+    for p in f.ctx.handoff.glob("*-merge-platform.md"):
+        m = SWE_TID_RE.search(read(p))
+        if m:
+            merged_tids.add(m.group(1))
     by_task = {}
     for p in files:
         if re.search(r"-swe-[0-9]+\.md$", p.name) and p in texts:
@@ -476,7 +481,7 @@ def audit_handoffs(f, items, expired, blockers):
             continue
         if role.startswith("swe-"):
             tid = swe_tid(text, name)
-            if (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
+            if tid in merged_tids or (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
                 continue
             if f.code_landed(tid, c):
                 continue
