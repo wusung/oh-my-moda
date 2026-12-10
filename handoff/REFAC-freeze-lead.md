@@ -9,6 +9,7 @@
 **順序：** REFAC-001 檔內測試外移 → REFAC-002 main.rs 拆分（args／commands/*／editor／interactive／tools）→ REFAC-003 loop_.rs、settings.rs 依職責拆分。每張都是純搬移、不改行為，走 merge-guard／CI／review。
 **對既有 PR：** #30、#34、#36、#37 已 review-fail（三張衝突），不等它們；重做時以拆分後的 main 為基底，從 main 開新分支只重做該需求的改動。
 **之後的規範（REFAC-002 合入時寫入 roles.md 並加 CI 檢查）：** 新子命令＝新增 commands/<名>.rs；src/ 不再新增檔內測試區塊；main.rs ≤400 行、其他 .rs ≤1500 行。
+**暫停修正派工（13:15 追加）：** SA-016（#34）、SA-205（#36）、SA-210（#30）的 verify-fail 單移到 handoff/hold-refac/，推進器不再派 fix-swe。三張都改 main.rs，現在 merge main 修完，REFAC-002 合入後還得再解一次衝突。REFAC-002 合入後由 coordinator 移回，並改為從 main 開新分支重做（#30 淨刪 880 行，不沿用）。SA-010（#37，swe-20261234 修正中，main.rs 只 +10/−8）與 SA-200（#35，只改 tool_render.rs）照常進行。
 **Steps：** 照凍結執行；SA-062 重做、SA-204 殘留清理、display_welcome_screen 刪除等改到上列檔案的工作延到 REFAC-002 合入後派。
 
 ## Reply
