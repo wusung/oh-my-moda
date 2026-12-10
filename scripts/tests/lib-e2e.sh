@@ -164,8 +164,8 @@ fresh() { # <名稱>：拋棄式假 repo＋假 HOME；被測腳本複製進來�
     '  [ -n "${DEPLOY_CI_RUN:-}" ] || { CIWHY="e2e：沒有 DEPLOY_CI_RUN（不是 CI PASS 的出版部署）"; return 1; }' \
     '  CIRUN=$DEPLOY_CI_RUN; CIDIR=$(mktemp -d) || return 1' \
     '  printf '"'"'#!/bin/sh\n[ "$1" = --version ] && echo "%s"\nexit 0\n'"'"' "$want" > "$CIDIR/ommd"; chmod +x "$CIDIR/ommd"' \
-    '  CISHA=$(sha256sum "$CIDIR/ommd" | cut -d" " -f1); }' > "$R/scripts/e2e-ci-fetch.sh"
-  sed -i "s#^ci_fetch || fail #. \"$R/scripts/e2e-ci-fetch.sh\"; e2e_ci_fetch || fail #" "$R/scripts/deploy-ommd.sh"
+    '  CISHA=$(sha256sum "$CIDIR/ommd" | cut -d" " -f1); }' > "$G/e2e-ci-fetch.sh"
+  sed -i "s#^ci_fetch || fail #. \"$G/e2e-ci-fetch.sh\"; e2e_ci_fetch || fail #" "$R/scripts/deploy-ommd.sh"
   grep -q '^\. .*e2e-ci-fetch\.sh"; e2e_ci_fetch || fail ' "$R/scripts/deploy-ommd.sh" || e2e_abort "deploy-ommd.sh 的 ci_fetch 呼叫點找不到（e2e_ci_fetch 無法替換）"
   # 預設 ci.yml（觸發 release/v*、hotfix/v*）放在 init commit：出版一律推分支、以假 CI 判定（CI 是唯一判定）
   mkdir -p "$R/.github/workflows"; printf "$E2E_CI_YML" > "$R/.github/workflows/ci.yml"
