@@ -19,9 +19,9 @@
 
 ## 審查結果
 
-**Head：** 5e70272373f6a706e7c74e451dbb64acb0fbadcc
+**Head:** 5e70272373f6a706e7c74e451dbb64acb0fbadcc
 
-**Review：** PASS
+**Review:** PASS
 
 SA-205 的 PR #36 修改符合驗收條件與需求。所有改動都是允許的：
 - handoff/SA-205-merge-platform.md：手交單修正，允許
