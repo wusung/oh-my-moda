@@ -83,7 +83,7 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
             .by_index(i)
             .map_err(|e| anyhow::anyhow!("cannot read zip entry #{i} in {}: {e}", zip_path.display()))?;
         let name = entry.name().map_err(|e| anyhow::anyhow!("invalid entry name in {}: {e}", zip_path.display()))?;
-        let Some(rel) = safe_enclosed_name(name) else {
+        let Some(rel) = safe_enclosed_name(&name) else {
             // Skip entries that would escape the extraction directory.
             continue;
         };
