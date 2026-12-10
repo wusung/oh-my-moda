@@ -38,6 +38,10 @@ SA_PANE = "wD:p18"
 TRIAGE_PANE = "wD:pF8"
 LEAD_PANE = "wD:pT"
 PLAT_PANE = "wD:pZ"
+# 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：不是 pane，是 tab label；推進器 push 遇到 rel-* 改呼叫 rel_start.py（找 tab／開 tab）
+REL_TRIAGE = "rel-triage"
+REL_PM = "rel-pm"
+REL_CAP = 2                    # rel-swe-<n> 上限（同 lib-roles.sh REL_CAP；不計入 swe CAP）
 TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
@@ -75,6 +79,11 @@ def is_fix_branch(b):
     """出版線修正分支（類別 fix）：FIX_BR_RE，backport 除外。"""
     b = b or ""
     return bool(FIX_BR_RE.match(b)) and not BACKPORT_RE.search(b)
+
+
+def is_rel_branch(b):
+    """出版線修正（交 rel-triage／rel-pm）：RELEASE-v*、REGRESS-*、*-backport-v*。"""
+    return bool(re.match(r"^(RELEASE-v|REGRESS-)", b or "")) or bool(BACKPORT_RE.search(b or ""))
 
 
 def is_change_branch(b):

@@ -47,8 +47,9 @@ swe() { local l=$1 id=$2 n=$3 wt=$R-wt/$2-$1 i
   printf '**Task ID:** %s\n**From:** lead\n**To:** %s\n%s\n' "$id" "$l" "${4:-}" > "$R/handoff/$id-$l.md"
   g worktree add -q -b "$id-$l" "$wt" main
   for ((i=1; i<=n; i++)); do echo "$i" > "$wt/oh-my-moda/crates/oh-my-moda-cli/src/$(echo "$id" | tr 'A-Z-' 'a-z_')_$i.rs"; git -C "$wt" add -A; git -C "$wt" commit -q -m "$id: c$i"; done; }
-# ticket <TaskID> <分鐘前> [額外內文]：出版阻斷修正單（To: swe-N、From: triage、引用 RELEASE-fail 單）
-ticket() { printf '**Task ID:** %s\n**From:** triage (wD:pF8)\n**To:** swe-N\n**Assignee:** swe-N (to be assigned by triage)\n**Background:** v0.9.0-rc.1 publication is blocked（RELEASE-fail-v0.9.0-rc.1-triage.md）。\n%s\n' "$1" "${3:-}" > "$R/handoff/$1.md"
+# ticket <TaskID> <分鐘前> [額外內文]：功能面出版阻斷修正單（To: swe-N、From: triage、引用 INTEGRATE-fail 單）；
+#   2026-12-10 起引用 RELEASE-fail／REGRESS／backport 的單屬出版線（REL_FIX_RE），改給 rel-triage、算 rel-swe 名額（見 B5）
+ticket() { printf '**Task ID:** %s\n**From:** triage (wD:pF8)\n**To:** swe-N\n**Assignee:** swe-N (to be assigned by triage)\n**Background:** v0.9.0-rc.1 publication is blocked（INTEGRATE-fail-abcdef1.md）。\n%s\n' "$1" "${3:-}" > "$R/handoff/$1.md"
   touch -d "-$2 minutes" "$R/handoff/$1.md"; }
 scan() { u 'blocker_idle_scan | cut -f1,4 | paste -sd" "'; }
 nudge() { u 'blocker_idle_nudge'; }
@@ -124,7 +125,7 @@ for c in merge reply landed rctag root; do
     reply)  printf '## Reply\n**作廢：** 已由其他修正涵蓋\n' >> "$R/handoff/FIX-ZT-C.md" ;;
     landed) echo 1 > "$R/oh-my-moda/crates/oh-my-moda-cli/src/zt_c.rs"; g add -A; g commit -q -m "FIX-ZT-C: fix" ;;
     rctag)  sed -i 's/v0.9.0-rc.1/v0.1.3-rc.9/g' "$R/handoff/FIX-ZT-C.md"; g tag v0.1.3-rc.9 ;;
-    root)   sed -i 's/RELEASE-fail-v0.9.0-rc.1-triage.md/RELEASE-fail-v0.8.0-rc.2-triage.md/; s/v0.9.0-rc.1 publication/publication/' "$R/handoff/FIX-ZT-C.md"
+    root)   sed -i 's/INTEGRATE-fail-abcdef1.md/RELEASE-fail-v0.8.0-rc.2-triage.md/; s/v0.9.0-rc.1 publication/publication/' "$R/handoff/FIX-ZT-C.md"
             printf '**To:** triage\n## Reply\n**不需修：** 已在 main 通過\n' > "$R/handoff/RELEASE-fail-v0.8.0-rc.2-triage.md" ;;
   esac
   scan; chk "B1 已結（$c）→ 不列入"  bash -c '! grep -q "FIX-ZT-C" <<<"$1"' _ "$OUT"
@@ -277,9 +278,25 @@ h0=$(hlog_n); nudge
 chk "B4 淨化後的 ID 用於狀態比對 → 兩張都送過後節流生效"          eq "$(prompts_since "$h0" | wc -l)" 0
 
 ########################################################################
+echo "== B5 出版線修正單（2026-12-10 出版資源獨立）：給 rel-triage（rel_start.py）、名額算 rel-swe／REL_CAP、不搶佔功能 swe"
+base b5
+printf '**Task ID:** FIX-ZT-R\n**From:** triage\n**To:** rel-swe-N\n**Background:** v0.9.0-rc.1 publication is blocked（RELEASE-fail-v0.9.0-rc.1-triage.md）。\n' > "$R/handoff/FIX-ZT-R.md"; touch -d '-20 minutes' "$R/handoff/FIX-ZT-R.md"
+scan; chk "B5 引用 RELEASE-fail → triage 相關＝2（出版線）"  eq "$OUT" "FIX-ZT-R	2"
+swe swe-11 ZT-901 1; swe swe-12 ZT-902 3; swe swe-13 ZT-903 1; tabs swe-11 swe-12 swe-13 rel-triage; agent_st wD:x8 idle
+u 'blocker_idle_msg FIX-ZT-R "$PWD/handoff/FIX-ZT-R.md" 1200 "$(swe_slots "")"'
+chk "B5 功能 swe 已滿 3/3 不影響：rel-swe 名額 0/2、請以 rel-swe-<n> 派工、不建議搶佔功能 swe"  bash -c 'grep -qF "rel-swe 名額 0/2" <<<"$1" && grep -qF "tab label rel-swe-<n>" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
+h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
+chk "B5 送出 lead 與 rel-triage tab（wD:x8，經 rel_start.py；不送功能 triage wD:pF8）"  bash -c 'grep -q "^herdr agent prompt wD:pT 推進器【出版阻斷單閒置】" <<<"$1" && grep -q "^herdr agent prompt wD:x8 你是 rel-triage" <<<"$1" && ! grep -q "^herdr agent prompt wD:pF8" <<<"$1"' _ "$P"
+swe rel-swe-14 FIX-ZT-R 0; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
+scan; chk "B5 rel-swe-14 派工單 Task ID＝FIX-ZT-R → 不閒置（rel-swe 列入忙碌判斷）"  eq "$OUT" ""
+u 'swe_slots "" | grep -v "^rel-" | preempt_pick | cut -f1; blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")" | grep -o "swe 名額 [0-9]*/[0-9]*" | head -1'
+chk "B5 功能面阻斷單：名額只算功能 swe（3/3，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/3" <<<"$1"' _ "$OUT"
+rm -f "$R/handoff/FIX-ZT-R"*.md
+
+########################################################################
 echo "== F 規則 1f 凍結上限（lib-release.sh freeze_limit_pump；使用者 2026-12-09）：rc.1 凍結 >24h 或 backport ≥3 → 每線每條件推 PM 一次"
 P1=$SRC/scripts/pump.sh
-chk "F0 pump.sh 在 --lines（rl=）之後呼叫 freeze_limit_pump \"\$rl\" \"\$PM\""  bash -c 'a=$(grep -n "^rl=\$(bash \"\$ROOT/scripts/release.sh\" --lines" "$1" | cut -d: -f1); b=$(grep -nx "freeze_limit_pump \"\$rl\" \"\$PM\"" "$1" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P1"
+chk "F0 pump.sh 在 --lines（rl=）之後呼叫 freeze_limit_pump \"\$rl\" \"\$RPM\"（出版專用 rel-pm，2026-12-10）"  bash -c 'a=$(grep -n "^rl=\$(bash \"\$ROOT/scripts/release.sh\" --lines" "$1" | cut -d: -f1); b=$(grep -nx "freeze_limit_pump \"\$rl\" \"\$RPM\"" "$1" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]' _ "$P1"
 base f1; agent_st wD:pW idle
 CUTF=$HOME/.local/state/oh-my-moda/release/cut; BPF=$HOME/.local/state/oh-my-moda/release/backports; mkdir -p "$CUTF"
 cutrec() { printf '# cut v%s\n# main %s\n# time %s\n# source release.sh\n# tasks ZT-901\n' "$1" "$(g rev-parse main)" "$(date -d "-$2 hours" -Iseconds)" > "$CUTF/v$1.txt"; }   # <X.Y.Z> <幾小時前>

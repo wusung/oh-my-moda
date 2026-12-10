@@ -396,8 +396,16 @@ esac""")
     def test_merge_fail_notifies_triage_and_platform(self):
         self.herdr("[]", "[]")
         out = self.scan([("23", "RELEASE-v0.2.0-x", H1, "PR FAIL gh pr merge #23：x（暫時性，可重跑）", "")])
-        self.assertEqual(sorted(x[2] for x in out), sorted([L.TRIAGE_PANE, L.PLAT_PANE]))
+        self.assertEqual(sorted(x[2] for x in out), sorted([L.REL_TRIAGE, L.PLAT_PANE]), "出版線修正分支 → rel-triage（出版專用，2026-12-10）")
         self.assertIn("合併失敗", next(x[3] for x in out if x[2] == L.PLAT_PANE))
+        out = self.scan([("24", "INTEGRATE-abc-x", H1, "PR FAIL gh pr merge #24：x（暫時性，可重跑）", "")])
+        self.assertEqual(sorted(x[2] for x in out), sorted([L.TRIAGE_PANE, L.PLAT_PANE]), "其他修正分支仍交功能 triage")
+
+    def test_rel_branch_kinds(self):
+        for b in ("RELEASE-v0.2.0-x", "REGRESS-37237a7-swe-9", "SA-1-backport-v0.2.0"):
+            self.assertTrue(L.is_rel_branch(b), b)
+        for b in ("INTEGRATE-abc-x", "SA-1-swe-3", "FIX-a", ""):
+            self.assertFalse(L.is_rel_branch(b), b)
 
 
 class TaskPrOpen(Repo):

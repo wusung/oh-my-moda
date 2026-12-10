@@ -19,6 +19,8 @@ mkdir -p "$COORD"
 COORD_PANE=wD:p12   # coordinator（只收【回覆 coordinator】／【上報使用者】；herdr-prompt-guard 規則 4）
 PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
+REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
+# 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
 CAP=3   # swe 同時存在上限（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
@@ -43,7 +45,7 @@ msg_for() { # label -> idle nudge text
   esac
 }
 owner_for() { # ephemeral label -> owning lead pane
-  case "$1" in swe-*|test-*|qa-*) echo wD:pT ;; *) return 1 ;; esac
+  case "$1" in swe-*|rel-*|test-*|qa-*) echo wD:pT ;; *) return 1 ;; esac
 }
 # SA 交付檢查（2026-12-09 審查 C10）：推給 sa 的每一輪（msg_for sa／sa-fallback）要求回覆最後一行「SA DONE …」或「SA NO-GAP …」。
 #   推送成功 → 記 $COORD/.pump/sa-await；之後 sa 回到 idle（且距推送 ≥ SA_AWAIT_MIN 秒，預設 60）→ 讀 sa pane 最近輸出（recent-unwrapped 200 行）：
@@ -353,6 +355,7 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
     [ "$src" = R ] || [ -n "${ref[$f]:-}" ] || continue
     c=$(blk_created "$f" "$lim"); [ "$c" -ge "$lim" ] && [ "$c" -ge "$BLOCKER_SINCE" ] || continue
     tri=0; grep -qiP '^\*\*(From|To|Assignee)(:|：)\*\*.*triage' "$f" && tri=1
+    grep -qE -- "$REL_FIX_RE" "$f" && tri=2   # 2＝出版線修正：同時催 rel-triage（不是 triage）
     tid=$(blk_tid "$f")
     printf '%s\t%s\t%s\t%s\t%s\n' "$(blk_own_id "$f" "$tid")" "$tid" "$f" "$c" "$tri"
   done | sort -t$'\t' -k1,1 -k4,4n | awk -F'\t' '!s[$1]++'; }
@@ -400,7 +403,7 @@ swe_slots() {   # <出版阻斷 ID 清單（空白分隔）> [tab list JSON] →
   #   推進器規則 2 已算過的 swe_facts 由陣列 SWE_FACTS[label] 沿用。tab list 取不到 → return 1。
   local blk=" $1 " tabs l st id rest p wt n h b
   tabs=${2:-$(blk_tabs)} || return 1; [ -n "$tabs" ] || return 1
-  for l in $(jq -r '.result.tabs[].label' <<<"$tabs" | grep -P '^swe-.+$' | grep -vx 'swe-ommd'); do
+  for l in $(jq -r '.result.tabs[].label' <<<"$tabs" | grep -P '^(rel-)?swe-.+$' | grep -vx 'swe-ommd'); do   # bash-ok: 既有行只放寬 label regex 納入 rel-swe（忙碌判斷）；名額與搶佔只算功能 swe
     if declare -p SWE_FACTS >/dev/null 2>&1 && [ -n "${SWE_FACTS[$l]+x}" ]; then IFS=$'\t' read -r st id rest <<<"${SWE_FACTS[$l]}"
     else IFS=$'\t' read -r st id rest <<<"$(swe_facts "$l")"; fi
     p=$(backlog_prio "$id"); wt=$(swe_wt "$l" "$id"); n=0
@@ -426,20 +429,20 @@ blocker_idle_scan() {   # [<blocker_fix_tickets 輸出> <swe_slots 輸出>] → 
     [ $(( now - c )) -ge $(( ${BLOCKER_IDLE_MIN:-10} * 60 )) ] || continue
     [[ "$busy" == *" $id "* || "$busy" == *" $tid "* ]] && continue
     # 單的 To 已指定某個 swe-<數字>，且該 tab 還在 → 有 swe 在做
-    to=$(grep -m1 -oP "$BLK_TO_SWE_RE\K[0-9]+" "$f"); [ -n "$to" ] && [[ "$busy" == *" swe-$to "* ]] && continue
+    to=$(grep -m1 -E '^\*\*(To|Assignee)(:|：)\*\*' "$f" | grep -oE '(rel-)?swe-[0-9]+' | head -1); [ -n "$to" ] && [[ "$busy" == *" $to "* ]] && continue
     blk_closed "$id" "$f" "$c" && continue
     printf '%s\t%s\t%s\t%s\n' "$id" "$f" $(( now - c )) "$tri"
   done <<<"$tk"; }
 blocker_idle_msg() {   # <ID> <交接單> <建立後秒數> <swe_slots 輸出> → 給 lead／triage 的事實核對訊息（路徑與 ID 已淨化）
-  local id f s=$3 slots=$4 n list pick pl pid pp pn
+  local id f s=$3 slots=$4 n list pick pl pid pp pn c=$CAP pre=""; grep -qE -- "$REL_FIX_RE" "$2" 2>/dev/null && { pre=rel-; c=$REL_CAP; }   # 出版線修正 → rel-swe 名額
   id=$(blk_safe "$1"); f=$(blk_safe "$2")
-  n=$(grep -c . <<<"$slots")
+  n=$(grep -c "^${pre}swe-" <<<"$slots")
   list=$(awk -F'\t' 'NF{printf "%s %s（%s，優先序 %s，%s commits%s）；", $1, $3, $2, ($4=="?"?"?（視為 Medium）":$4), $6, ($7==1?"，出版阻斷":"")}' <<<"$slots")
-  printf '推進器【出版阻斷單閒置】（事實核對）：%s（Task ID %s）建立已 %s 分鐘，沒有 swe 在做、尚未交合併單。swe 名額 %s/%s：%s' "$f" "$id" $((s/60)) "$n" "$CAP" "${list:-無}"
-  if [ "$n" -lt "$CAP" ]; then
-    printf '名額有空，請立即派工：以 next_n swe 取號開新 swe 派 %s（出版阻斷優先，不得等待）。' "$f"
+  printf '推進器【出版阻斷單閒置】（事實核對）：%s（Task ID %s）建立已 %s 分鐘，沒有 swe 在做、尚未交合併單。%sswe 名額 %s/%s：%s' "$f" "$id" $((s/60)) "$pre" "$n" "$c" "${list:-無}"
+  if [ "$n" -lt "$c" ]; then
+    printf '名額有空，請立即派工：以 next_n swe 取號開新 %sswe（tab label %sswe-<n>）派 %s（出版阻斷優先，不得等待）。' "$pre" "$pre" "$f"
   else
-    pick=$(preempt_pick <<<"$slots")
+    pick=$([ -z "$pre" ] && grep -v '^rel-' <<<"$slots" | preempt_pick)   # 只搶佔功能 swe；rel-swe 名額不搶佔（資源獨立）
     if [ -n "$pick" ]; then
       IFS=$'\t' read -r pl _ pid pp _ pn _ <<<"$pick"
       printf '名額已滿。依 skill reference/roles.md lead 一節「出版阻斷單搶佔 swe 名額」，建立 15 分鐘內搶佔；建議對象（腳本依「非出版阻斷、優先序最低、同優先序 commit 數最少」算出）：%s（%s，優先序 %s，%s commits）。步驟：1. 半成品 diff 存到 %s/backup/%s/ 2. 關 %s tab 3. backlog 的 %s 退回 Pending，Notes 記「被出版阻斷 %s 搶佔」 4. 以 next_n swe 開新 swe 派 %s 5. Reply 寫被搶佔的 swe／任務與理由。推進器不自動搶佔。' \
@@ -481,13 +484,14 @@ blocker_idle_nudge() {   # 推進器規則 3e 主體：閒置單 → 催 lead（
     fi
     if [ $(( now - last )) -ge "${BLOCKER_NUDGE_EVERY:-1800}" ]; then
       msg=$(blocker_idle_msg "$id" "$f" "$s" "$slots"); sent=0
-      for p in "${RESIDENT[lead]}" $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}"); do
+      for p in "${RESIDENT[lead]}" $([ "$tri" = 1 ] && echo "${RESIDENT[triage]}") $([ "$tri" = 2 ] && echo rel-triage); do
         [[ "$skip" == *" $p "* ]] && continue
+        [ "$p" = rel-triage ] && { python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push rel-triage --msg "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }; continue; }
         case "$(status_of "$p")" in idle|done) ;; *) continue ;; esac
         herdr agent prompt "$p" "$msg" >/dev/null 2>&1 && { sent=1; skip+="$p "; echo "SENT $p $id"; }
       done
       [ "$sent" = 1 ] || fail=$(( fail + 1 ))
-      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')（第 $cnt 次）"; }
+      [ "$sent" = 1 ] && { cnt=$(( cnt + 1 )); last=$now; fail=0; log pump "出版阻斷單 $id 建立 $((s/60)) 分鐘 → 催 lead$([ "$tri" = 1 ] && echo '／triage')$([ "$tri" = 2 ] && echo '／rel-triage')（第 $cnt 次）"; }
     fi
     echo "$first $cnt $last $esc 0 0 $fail" > "$st"
   done <<<"$idle"; }
