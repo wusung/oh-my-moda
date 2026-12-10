@@ -35,7 +35,7 @@ cat > "$H" <<EOF
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. 讀上方退回原因，列出每一條不符合的驗收條件（附原文）；Read REQ 對應段落。
-3. 在 $WT 修正（一律用 codemod：python3 -I - <<'PY' … Replace(…) …，root=$WT，看最後一行 CODEMOD OK；Edit／Write 會被 edit-guard 擋）；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定），改完直接 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
+3. 在 $WT 修正（用 Edit／Write 工具改 $WT 底下的絕對路徑，先 Read 再 Edit）；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定），改完直接 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
 4. 開 task PR：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --title "Redo <一句摘要>" --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件），看最後一行 TASKPR OPEN（腳本推分支、開 PR、寫 PR 紀錄 $HANDOFF_DIR/$id-merge-platform.md）。
 5. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。

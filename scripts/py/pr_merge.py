@@ -272,7 +272,7 @@ class Merge:
                      "**Steps:**",
                      f"1. Read 上方 review 意見；必要時 `git -C {self.ctx.root} diff main...{self.B} -- <檔案>` 看相關改動；需求面疑義 Read 該任務的 REQ（{self.ctx.sa_dir}/），必要時請 SA 協助。",
                      "2. 逐任務裁決：",
-                     f"   - **修正**：以 codemod 寫 {self.ctx.handoff}/<TaskID>-verify-fail.md（不存在用 Create；已存在就用 Replace 在檔尾追加一段，不覆寫），寫 review 意見與建議修正點，並寫一行 `**分類：** 實作缺陷`（推進器自動開 swe-N 在原分支修，修完重交合併單）或 `**分類：** 需求待釐清`（先走 CLARIFY-procedure-pm.md，需要改 REQ 時協同 SA）。",
+                     f"   - **修正**：以 Write／Edit 工具寫 {self.ctx.handoff}/<TaskID>-verify-fail.md（不存在用 Write；已存在就用 Edit 在檔尾追加一段，不覆寫），寫 review 意見與建議修正點，並寫一行 `**分類：** 實作缺陷`（推進器自動開 swe-N 在原分支修，修完重交合併單）或 `**分類：** 需求待釐清`（先走 CLARIFY-procedure-pm.md，需要改 REQ 時協同 SA）。",
                      "   - **放行**：不動；下一輪批次重新送 review。",
                      f"   - **撤下**：改 backlog 狀態並寫理由；把 {self.ctx.handoff}/<TaskID>-merge-platform.md 移到 {self.ctx.handoff}/archive/。",
                      "3. 在本單最後的 Reply 區逐任務寫裁決與理由，最後一行寫 `**裁決完成：** <日期時間>`。推進器看到這行就自動關閉 PR、撤下批次（batch-abandon.sh），未退回的任務下一輪重新批次。",
@@ -672,7 +672,7 @@ class Merge:
                     f"**Background:** 分支 `{self.B}` 的 PR #{n}（{self.url(n)}）不合併；main 沒有變動。各 head 的退回原因見下方各段（每段只對該 head 有效）。",
                     "**Steps:**",
                     f"1. Read 最新一段的意見；需要時 `git -C {self.ctx.root} diff main...{self.B}` 看改動；需求面 Read 該任務的 REQ（{self.ctx.sa_dir}/）。",
-                    f"2. 對該段的 head 裁決：**修正** → 以 codemod 寫（或在檔尾追加）{vf}（意見、建議修正點、`**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`），"
+                    f"2. 對該段的 head 裁決：**修正** → 以 Write／Edit 工具寫（或在檔尾追加）{vf}（意見、建議修正點、`**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`），"
                     "推進器依分類開 swe 在原分支修、重推後重新 review；"
                     "**放行** → 在 Reply 寫一行 `**放行：** <該段的 head 40 位>`：此 head 不再因 Request changes、使用者的 label review-fail 或 review 清單無法採用而退回"
                     "（清單無法採用時視同 review PASS），照常走分級、CI、合併；"
@@ -738,7 +738,7 @@ class Merge:
                 f"出版：{L.safe_text(r, 300)}。platform 只做收尾：不合併、不解衝突、不本機 build／test（CI 已判定）。",
                 f"**PR 紀錄：** {rec}", "**Steps:**",
                 f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --pr {n} --timeout 0 --baseline $(git -C {ctx.root} merge-base {M}^1 {self.head}) 2>&1 | tail -20`，貼真實輸出（合併依據的 CI 結果）。",
-                f"2. 以 codemod Create 寫 {ctx.root}/docs/test-reports/{tid}.md（CI run id、build／test 判定、BASEFAIL 行）與 {ctx.root}/docs/qa/{tid}.md"
+                f"2. 以 Write 工具寫 {ctx.root}/docs/test-reports/{tid}.md（CI run id、build／test 判定、BASEFAIL 行）與 {ctx.root}/docs/qa/{tid}.md"
                 f"（review 判定 {ctx.handoff}/PR-{n}-review.md、merge-guard、CI 結論，逐項 ✅／❌＋真實輸出）。已存在就以 Replace 在檔尾追加「## PR #{n}」一段。",
                 f"3. 有使用者入口的功能：在 {ctx.root}/docs/usage.md 寫使用方式教學（同批次步驟 9）；不改 changelog（只由 PM 寫）。",
                 f"4. `git -C {ctx.root} add <上面的檔> && git -C {ctx.root} commit -m \"PR-{n} {tid}: 合入收尾報告\" -- <上面的檔>`（只提交這些檔）。",
