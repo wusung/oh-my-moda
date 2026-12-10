@@ -26,3 +26,5 @@
 **完成後：** 在本單 Reply 寫文件路徑與 commit hash，並通知 lead。
 
 ## Reply
+
+**Done:** Research completed and documented in `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/RESEARCH-dir-conventions.md` (commit 4828dd5e).
