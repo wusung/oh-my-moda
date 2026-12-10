@@ -13,7 +13,8 @@
   --base：另檢查基準檔本身只能下修（與 <base> 版本比較：新增鍵或數值變大 → FAIL）。CI 以 merge-base 呼叫。
   --write-baseline：以目前量測重寫基準檔（只寫違規項目），exit 0。
   --report：列出全部違規（含基準內），依超出量排序。
-鍵：file＝相對 repo 的路徑；fn＝<crate>::<函式名>（同 crate 同名取最大值；跨檔搬移不換鍵）；inline＝路徑。
+鍵：file＝相對 repo 的路徑；fn＝<路徑>::<函式名>（同檔同名取最大值）；inline＝路徑。
+  搬移：fn 換了檔（新鍵）時，若基準有同名、且已不存在的舊鍵，數值不超過舊值 → 視為搬移（印 MOVED，不算新違規）。
 輸出：`VIOLATION <類別> <鍵> <數值> > <上限或基準>`、`SHRINK <類別> <鍵> <基準> -> <數值>`；
   最後一行 `MODULE-LINT OK <檔案數>`（exit 0）| `MODULE-LINT FAIL <違規數>`（exit 1）| `MODULE-LINT ERROR <原因>`（exit 2）。
 """
@@ -107,7 +108,7 @@ def measure(repo):
             v["inline"][rel] = n
         for name, ln in fn_lengths(lines):
             if ln > FN_MAX:
-                key = f"{crate_of(rel)}::{name}"
+                key = f"{rel}::{name}"
                 v["fn"][key] = max(ln, v["fn"].get(key, 0))
     return v, len(files)
 
@@ -123,20 +124,36 @@ def load_json(text):
     return {k: dict(data.get(k, {})) for k in ("file", "fn", "inline")}
 
 
+def moved_from(kind, key, val, old, cur, used):
+    """fn 搬移：old 中同名、已不在 cur、值 >= val 且未被配對的鍵；沒有回 None。"""
+    if kind != "fn":
+        return None
+    name = key.rsplit("::", 1)[-1]
+    for k in sorted(old, key=lambda k: old[k]):
+        if k not in cur and k not in used and k.rsplit("::", 1)[-1] == name and old[k] >= val:
+            used.add(k)
+            return k
+    return None
+
+
 def compare(cur, base):
     """回傳 (違規行, 下修行)。"""
     bad, shrink = [], []
     for kind in ("file", "fn", "inline"):
         b = base.get(kind, {})
+        used = set()
         for key, val in sorted(cur[kind].items()):
-            if key not in b:
+            src = None if key in b else moved_from(kind, key, val, b, cur[kind], used)
+            if src:
+                shrink.append(f"MOVED {kind} {src} -> {key} {val}（請 --write-baseline 更新基準）")
+            elif key not in b:
                 bad.append(f"VIOLATION {kind} {key} {val} > {limit_for(kind, key)}")
             elif val > b[key]:
                 bad.append(f"VIOLATION {kind} {key} {val} > 基準 {b[key]}")
             elif val < b[key]:
                 shrink.append(f"SHRINK {kind} {key} {b[key]} -> {val}")
         for key, val in sorted(b.items()):
-            if key not in cur[kind]:
+            if key not in cur[kind] and key not in used:
                 shrink.append(f"SHRINK {kind} {key} {val} -> 已符合")
     return bad, shrink
 
@@ -145,8 +162,11 @@ def baseline_growth(new, old):
     """基準檔只能下修：新增鍵或數值變大 → 違規行。"""
     bad = []
     for kind in ("file", "fn", "inline"):
-        for key, val in sorted(new.get(kind, {}).items()):
-            o = old.get(kind, {}).get(key)
+        nk, ok, used = new.get(kind, {}), old.get(kind, {}), set()
+        for key, val in sorted(nk.items()):
+            o = ok.get(key)
+            if o is None and moved_from(kind, key, val, ok, nk, used):
+                continue
             if o is None:
                 bad.append(f"VIOLATION baseline {kind} {key} 新增基準項目（新違規不得寫進基準，請拆模組）")
             elif val > o:

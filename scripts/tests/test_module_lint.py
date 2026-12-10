@@ -77,7 +77,7 @@ class Ratchet(unittest.TestCase):
         self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 5))
         rc, out = self.r.run()
         self.assertEqual(rc, 1)
-        self.assertIn("VIOLATION fn oh-my-moda-agent::huge", out)
+        self.assertIn("VIOLATION fn " + SRC + "a.rs::huge", out)
 
     def test_file_limits_entry_vs_other(self):
         self.r.write("oh-my-moda/crates/oh-my-moda-cli/src/main.rs", "//\n" * (M.ENTRY_MAX + 1))
@@ -103,7 +103,27 @@ class Ratchet(unittest.TestCase):
         self.r.write(SRC + "sub/b.rs", fn("huge", M.FN_MAX + 2))
         rc, out = self.r.run()
         self.assertEqual(rc, 0, out)
-        self.assertIn("SHRINK fn oh-my-moda-agent::huge", out)
+        self.assertIn("MOVED fn " + SRC + "a.rs::huge", out)
+        self.r.commit()
+        self.r.run("--write-baseline")
+        rc, out = self.r.run("--base", "HEAD")
+        self.assertEqual(rc, 0, out)
+
+    def test_same_name_in_other_file_not_masked(self):
+        self.r.write(SRC + "a.rs", fn("run", M.FN_MAX + 50))
+        self.r.run("--write-baseline")
+        self.r.write(SRC + "b.rs", fn("run", M.FN_MAX + 5))
+        rc, out = self.r.run()
+        self.assertEqual(rc, 1)
+        self.assertIn("VIOLATION fn " + SRC + "b.rs::run", out)
+
+    def test_move_cannot_grow(self):
+        self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 5))
+        self.r.run("--write-baseline")
+        (self.r.root / SRC / "a.rs").unlink()
+        self.r.write(SRC + "b.rs", fn("huge", M.FN_MAX + 9))
+        rc, out = self.r.run()
+        self.assertEqual(rc, 1)
 
     def test_baseline_cannot_grow_vs_base(self):
         self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 5))
