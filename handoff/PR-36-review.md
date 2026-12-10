@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-36-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3c7df5b67f088e80173b1ddbcb98c1fe3c8ab719
+**Review：** FAIL
+- SA-205｜實作缺陷｜agent.rs 中移除了計算 is_default_mode 的程式碼，導致後續 conditional 使用未定義的變數，無法編譯。
