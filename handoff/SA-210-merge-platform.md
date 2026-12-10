@@ -1,10 +1,10 @@
 **Task ID:** SA-210
-**PR:** #54 https://github.com/wusung/oh-my-moda/pull/54
+**PR:** #30 https://github.com/wusung/oh-my-moda/pull/30
 **分支：** SA-210-swe-1167
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
-**Head：** 4fd398dacca3a6b4e8cb213c1a2ed02537b059a9
+**Head：** 8db8100471696c462cedb771cd2a8f0ddb88a7f6
 **標題：** Fix welcome screen width and remove duplicate directory
-**開立：** task_pr.py 2026-12-10 16:48:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-10 15:54:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210

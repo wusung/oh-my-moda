@@ -1,6 +1,4 @@
 # 內建工具預設停用：專用工具改由 `--tools` 開啟（沿用 Claude Code `--tools` 語意）
-> **註記：此 REQ 已被使用者 2026-12-10 改採 Claude Code 預設而作廢。**
-> **目前行為：** ommd 預設遵循 Claude Code 行為，註冊完整內建工具組（Read、Write、Edit、Fs、Glob、Grep、WebFetch 等），可透過 `--tools` 參數調整。
 
 # 功能說明
 

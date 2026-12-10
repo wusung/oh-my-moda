@@ -31,4 +31,3 @@
 3. 凍結（`handoff/REFAC-freeze-lead.md`）解除前，改到 cli 互動相關檔案的派工等 coordinator 通知。
 
 ## Reply
-coord: 已閱讀 SA-210-tui-plan-lead，決議派 swe 依照建議實作：框架使用 ratatui inline viewport，拆單執行 P0～P11，優先修正歡迎框品牌字樣及 Suggestions 清單。2026-12-10
