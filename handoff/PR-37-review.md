@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-37-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 500db34e63b3767c09866e3bc65f49f269a6c856
+**Review：** FAIL
+- SA-010｜實作缺陷｜不應將 `--resume <unknown-uuid>` 的退出碼從 1 改為 2，應保持為 1（僅將 `--resume <non-uuid>` 的退出碼改為 2）
