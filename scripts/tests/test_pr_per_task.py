@@ -344,6 +344,33 @@ esac""")
         self.scan([("14", "SA-12-swe-9", H2, f"PR WAIT #14 u {H2} conflict（x）", "")])
         self.assertIn(f"（head {H2}）", vf.read_text(), "新 head 追加")
 
+    def test_round_limit(self):
+        """退回達 ROUND_MAX 輪（其他 head 數）→ 寫 lead 單（同一 head 一次），衝突不再追加退回段；未達上限、其他 PR 編號、本輪 head 不計入。"""
+        vf = self.ctx.handoff / "SA-12-verify-fail.md"
+        hs = [c * 40 for c in "123"]   # 與 H1／H2 不同
+        vf.write_text("**Task ID:** SA-12\n" + "".join(f"## 重驗：PR #14 CI FAIL（head {x}）\n**來源：** PR #14 CI FAIL（head {x}）\n" for x in hs[:2])
+                      + f"## 重驗：PR #1 CI FAIL（head {hs[2]}）\n")
+        self.assertIsNone(L.round_limit(self.ctx, vf, 14, "d" * 40, "CI FAIL", "SA-12-swe-9"), "2 輪＋PR #1 不計入 → 未達上限")
+        with open(vf, "a") as f:
+            f.write(f"## 重驗：PR #14 review agent FAIL（head {hs[2]}）\n")
+        self.assertIsNone(L.round_limit(self.ctx, vf, 14, hs[2], "x", "SA-12-swe-9"), "本輪 head 不計入")
+        self.herdr('[{"tab_id":"t3","label":"swe-ommd"}]', '[{"pane_id":"wD:pC","tab_id":"t3"}]')
+        before = vf.read_text()
+        row = [("14", "SA-12-swe-9", H2, f"PR WAIT #14 u {H2} conflict（x）", "")]
+        self.scan(row)
+        self.assertEqual(vf.read_text(), before, "達上限：不再追加退回段（不開 swe-fix）")
+        lead = self.ctx.handoff / "SA-12-round-limit-lead.md"
+        text = lead.read_text()
+        self.assertIn("**To:** lead", text)
+        self.assertIn(f"（head {H2}）", text)
+        self.assertIn("第 4 次退回", text)
+        self.scan(row)
+        self.assertEqual(lead.read_text().count(f"（head {H2}）"), 1, "同一 head 只寫一次")
+        self.assertEqual(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), lead)
+        t2 = lead.read_text()
+        self.assertEqual(t2.count(f"（head {H1}）"), 1, "新 head 追加一段")
+        self.assertLess(t2.index(f"（head {H1}）"), t2.index("## Reply"), "追加段在 Reply 之前")
+
     def test_plain_wait_and_pr_branch_no_push(self):
         self.herdr("[]", "[]")
         self.assertEqual(self.scan([("15", "SA-13-a", H1, f"PR WAIT #15 u {H1}", ""),
@@ -458,7 +485,10 @@ esac''')
         self.assertIn("相同內容重推不會改變結果", self.open_("SA-30", "SA-30-swe-5"))
         self.assertEqual(len(self.calls()), n, "拒絕時不推、不呼叫 gh")
         self.assertIn("相同內容重推", self.open_("SA-30", "SA-30-swe-5", "t", "b"), "給了相同的標題與說明也拒絕")
-        self.assertTrue(self.open_("SA-30", "SA-30-swe-5", None, "b\n**大量刪除：** 理由\n").startswith("TASKPR OPEN #41 "), "同 head 改說明 → 放行")
+        self.assertIn("先修正並 commit", self.open_("SA-30", "SA-30-swe-5", "新標題", "b2\n"), "CI FAIL 同 head 只改標題／說明 → 拒絕")
+        self.assertEqual(len(self.calls()), n, "拒絕時不推、不呼叫 gh")
+        vf.write_text(f"**來源：** PR #41 CI FAIL（run 7）（head {self.h}）\n## 重驗：PR #41 merge-guard FAIL（head {self.h}）\n")
+        self.assertTrue(self.open_("SA-30", "SA-30-swe-5", None, "b\n**大量刪除：** 理由\n").startswith("TASKPR OPEN #41 "), "merge-guard FAIL 同 head 改說明 → 放行")
         self.age(rec, 100)
         vf.write_text(f"**來源：** PR #41 CI FAIL（run 8）（head {self.h}）\n")
         self.write("oh-my-moda/crates/x/src/t.rs", "fixed\n", base=self.wt)

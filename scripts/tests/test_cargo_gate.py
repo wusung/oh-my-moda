@@ -1,0 +1,50 @@
+"""cargo_gate.py：repo 主 tree／-wt／ommd-sandbox 底下（含 --manifest-path）擋編譯，其他目錄放行。"""
+import io
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "py"))
+import cargo_gate as G  # noqa: E402
+
+
+class Gate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        b = pathlib.Path(self.tmp.name).resolve()
+        self.root = b / "oh-my-moda"
+        for d in (self.root / "oh-my-moda", b / "oh-my-moda-wt" / "SA-1-swe-1" / "oh-my-moda", b / "ommd-sandbox" / "x", b / "other", b / "oh-my-moda-old"):
+            d.mkdir(parents=True)
+        self.b = b
+        self.rs = G.roots(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_paths(self):
+        for p in (self.root, self.root / "oh-my-moda", self.b / "oh-my-moda-wt/SA-1-swe-1/oh-my-moda", self.b / "ommd-sandbox/x"):
+            self.assertTrue(G.blocked(str(p), ["check"], self.rs), p)
+        for p in (self.b / "other", self.b / "oh-my-moda-old"):
+            self.assertEqual(G.blocked(str(p), ["build"], self.rs), "", p)
+
+    def test_manifest_path(self):
+        o = str(self.b / "other")
+        self.assertTrue(G.blocked(o, ["build", "--manifest-path", str(self.root / "oh-my-moda/Cargo.toml")], self.rs))
+        self.assertTrue(G.blocked(o, ["build", f"--manifest-path=../oh-my-moda/Cargo.toml"], self.rs))
+        self.assertEqual(G.blocked(o, ["build", "--manifest-path", "Cargo.toml"], self.rs), "")
+
+    def test_main_message(self):
+        err = io.StringIO()
+        G.ROOT, old = self.root, G.ROOT
+        try:
+            self.assertEqual(G.main(["test", "--workspace"], cwd=str(self.root / "oh-my-moda"), err=err), 3)
+            self.assertEqual(G.main(["test"], cwd=str(self.b / "other"), err=io.StringIO()), 0)
+        finally:
+            G.ROOT = old
+        self.assertIn("GitHub Actions", err.getvalue())
+        self.assertTrue(err.getvalue().rstrip().splitlines()[-1].startswith("CARGO-GATE BLOCK test "))
+
+
+if __name__ == "__main__":
+    unittest.main()

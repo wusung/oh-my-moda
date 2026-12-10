@@ -10,7 +10,7 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
     --title   PR 標題摘要（單行、≤200 字）；PR 標題＝「[<TaskID 或分支>] <摘要>」。重推時省略＝沿用 PR 紀錄的標題
     --body-file  PR 說明：`-`（stdin，可用 heredoc），或 realpath 落在目前 worktree、或 /tmp/claude-<uid>/（scratchpad）內的檔案
               （2026-12-10 A3：~/.config 等其他位置一律拒絕，避免把憑證檔當說明送上 GitHub）。重推時省略＝沿用 PR 紀錄的說明。
-              內容：Task ID、分支、worktree、派工單路徑、`cargo check --workspace` 最後 5 行、`git log --oneline main..HEAD`、改了哪些檔與原因、
+              內容：Task ID、分支、worktree、派工單路徑、`git log --oneline main..HEAD`、改了哪些檔與原因、
               驗收條件；純文件任務加「**純文件：** 是」；crates/ 淨刪 >150 行加「**大量刪除：** <理由>」（pr_merge.py 合併前以 task_guard.py 檢查）
   根目錄：主 tree（pr_lib.main_root：本腳本必須是主 tree 的那一份；不收 --root；測試以環境 OMMD_TEST_ROOT 注入，git-guard 擋 agent 自設）。
 做法（依序，任一失敗就停、最後一行 TASKPR FAIL）：
@@ -46,7 +46,7 @@ RID_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?(-[A-Za-z0-9._-]{1,80})?$")
 BODY_MARK = L.BODY_MARK
 FOOTER = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 MAX_BODY = 65536
-HOME = "/home/ubuntu"   # 寫死（同 codemod.py），不從 $HOME 推
+HOME = "/home/ubuntu"   # 寫死（同 lib-hook.sh HOOK_HOME），不從 $HOME 推
 
 
 class Fail(Exception):
@@ -156,12 +156,18 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
     title = (title if title is not None else old_title or "").strip()
     body = body if body is not None else old_body
     vf = ctx.handoff / f"{rid}-verify-fail.md"
-    try:   # 同 head 但改了標題或說明（例：補「**大量刪除：** <理由>」，merge-guard 依說明重驗）→ 放行
-        if (vf.stat().st_mtime > (rec.stat().st_mtime if rec.exists() else 0) and f"（head {head}）" in vf.read_text(encoding="utf-8", errors="replace")
-                and title == (old_title or "").strip() and (body or "").rstrip("\n") == (old_body or "").rstrip("\n")):
-            raise Fail(f"退回檔 {vf} 針對目前的 head {head[:12]}，標題與說明也沒變：先修正並 commit（產生新的 head）或改 PR 說明再重推；相同內容重推不會改變結果")
+    # 同 head 重推：只有 merge-guard FAIL 可以只改說明放行（補「**大量刪除：** <理由>」等，merge-guard 依說明重驗）；
+    # CI／review／衝突 FAIL 改說明不會改變結果（2026-12-10：PR #30／#35／#36 的修正 swe 只改標題或說明重推 → 推進器判已交出關 tab，PR 卡在退回狀態）。
+    try:
+        vtext = vf.read_text(encoding="utf-8", errors="replace") if vf.stat().st_mtime > (rec.stat().st_mtime if rec.exists() else 0) else ""
     except OSError:
-        pass
+        vtext = ""
+    hits = [x for x in vtext.splitlines() if f"（head {head}）" in x]
+    if hits:
+        same = title == (old_title or "").strip() and (body or "").rstrip("\n") == (old_body or "").rstrip("\n")
+        if same or "merge-guard" not in hits[-1]:
+            raise Fail(f"退回檔 {vf} 針對目前的 head {head[:12]}：先修正並 commit（產生新的 head）再重推；"
+                       "只有 merge-guard FAIL 可以只改 PR 說明重推（CI／review／衝突 FAIL 改標題或說明不會改變結果）；相同內容重推不會改變結果")
     if not title or "\n" in title or len(title) > 200:
         raise Fail("標題須為非空單行、最長 200 字（重推時沿用 PR 紀錄的標題；第一次須給 --title）")
     if not body or not body.strip():
