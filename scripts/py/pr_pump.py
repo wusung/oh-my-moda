@@ -145,7 +145,7 @@ def scan(ctx, batch_state, now=None):
         elif last.startswith("PR REJECTED") and last.endswith("-review-fail-pm.md") and change:
             f = Path(last.rsplit(" ", 1)[-1])
             if not L.pm_done(ctx, n, h):
-                out.append((f"pm-taskprfail-{n}-{h[:12]}", 3600, L.PM_PANE,
+                out.append((f"pm-taskprfail-{n}-{h[:12]}", 3600, L.REL_PM if L.is_rel_branch(br) else L.PM_PANE,
                             f"請執行 {f}（分支 {br} 的 PR #{n} 在 head {h} 不合併：對最新一段裁決修正（寫 verify-fail＋分類）／放行（Reply 寫「**放行：** {h}」）／撤下；"
                             f"需求面問題協同 SA；完成後在 Reply 區最後寫「**裁決完成：** {h} <日期時間>」）。不要自行 gh pr merge／close。"))
         elif RE_CONFLICT.match(chk) and change:
@@ -162,7 +162,7 @@ def scan(ctx, batch_state, now=None):
         elif last.startswith("PR FAIL"):
             k = zlib.crc32(last.split("（", 1)[0].encode())
             who = "變更分支的" if change else "coordinator 的"
-            out.append((f"triage-prfail-{n}-{k}", 3600, L.TRIAGE_PANE,
+            out.append((f"triage-prfail-{n}-{k}", 3600, L.REL_TRIAGE if L.is_rel_branch(br) else L.TRIAGE_PANE,
                         f"推進器（事實核對）：{who} PR #{n}（{br}）狀態檢查失敗：{L.safe_text(last[len('PR FAIL '):], 300)}。請查明處理（bash {ctx.root}/scripts/pr-merge.sh --status {br}）；"
                         "需使用者決策者以【上報使用者】送 coordinator。不要自行 gh pr merge／close。"))
         if change and (last.startswith("PR REJECTED") or last.startswith("PR FAIL")):
@@ -217,11 +217,11 @@ def dispatch_branch(ctx, lb, wts):
 
 
 def swe_pane(ctx, br, tabs, panes):
-    """負責分支 br 的 swe tab → (pane, label)；沒有 → ("", "")。只認最新派工單指向 br 的開著的 swe tab（swe-ommd 試跑除外；2026-12-10 B2）。"""
+    """負責分支 br 的 swe tab → (pane, label)；沒有 → ("", "")。只認最新派工單指向 br 的開著的 swe／rel-swe tab（swe-ommd 試跑除外；2026-12-10 B2）。"""
     wts = L.worktree_list(ctx)
     for t in tabs:
         lb = (t or {}).get("label") or "" if isinstance(t, dict) else ""
-        if not re.fullmatch(r"swe-[A-Za-z0-9._-]+", lb) or lb == "swe-ommd" or dispatch_branch(ctx, lb, wts) != br:
+        if not re.fullmatch(r"(rel-)?swe-[A-Za-z0-9._-]+", lb) or lb == "swe-ommd" or dispatch_branch(ctx, lb, wts) != br:
             continue
         pane = next((p.get("pane_id") for p in panes if isinstance(p, dict) and p.get("tab_id") == t.get("tab_id")), "")
         if pane:

@@ -260,15 +260,44 @@ class Swe(Base):
 class Blocker(Base):
     def test_four_states_and_30_min_threshold(self):
         self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=20)
+        self.ticket("INTEGRATE-fail-aaaaaaa.md", age_min=20)
         out = self.run_wa()
-        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage", out), ("OK", "blocker", "triage"))
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage", out), ("OK", "blocker", "rel-triage"), "出版線阻斷單 → rel-triage（2026-12-10）")
+        self.assertEqual(self.status("INTEGRATE-fail-aaaaaaa", out), ("OK", "blocker", "triage"))
         self.age(self.h / "RELEASE-fail-v0.1.0-rc.1-triage.md", 45)   # 一般單 60 分才逾時；出版阻斷 30 分
-        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage")[0], "STALE")
+        self.age(self.h / "INTEGRATE-fail-aaaaaaa.md", 45)
+        out = self.run_wa()
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage", out)[0], "STALE")
+        self.assertEqual(self.status("INTEGRATE-fail-aaaaaaa", out)[0], "STALE")
         self.set_tabs({k: v for k, v in RESIDENT.items() if k != "triage"})
-        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage")[0], "ORPHAN")
+        out = self.run_wa()
+        self.assertEqual(self.status("INTEGRATE-fail-aaaaaaa", out)[0], "ORPHAN")
+        self.assertEqual(self.status("RELEASE-fail-v0.1.0-rc.1-triage", out)[0], "STALE", "rel-triage 用完即關：tab 不在不算 ORPHAN（推送時開）")
         self.set_tabs(RESIDENT)
         self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=45, reply="**不需修：** flaky")
         self.assertIsNone(self.status("RELEASE-fail-v0.1.0-rc.1-triage"))
+
+    def test_rel_roles_ephemeral(self):
+        """出版專用臨時角色（2026-12-10）：rel-pm／rel-triage 單推 label、tab 不在不算 ORPHAN；規劃單 RELEASE-PLAN-v*-pm 歸 rel-pm；rel-swe 單逾時交 rel-triage 督導。"""
+        self.ticket("RELEASE-PLAN-v0.3.0-pm.md", age_min=90)
+        self.ticket("X-rel-pm.md", age_min=90)
+        self.ticket("Y-rel-triage.md", age_min=90)
+        self.ticket("RELEASE-v0.2.0-fix-rel-swe-7.md", body="**Task ID:** RELEASE-v0.2.0-fix", age_min=90)
+        self.ticket("Z-pm.md", age_min=90)
+        out = self.run_wa()
+        self.assertEqual(self.status("RELEASE-PLAN-v0.3.0-pm", out), ("STALE", "handoff", "rel-pm"))
+        self.assertEqual(self.status("X-rel-pm", out), ("STALE", "handoff", "rel-pm"), "-rel-pm.md 不可比成 -pm.md")
+        self.assertEqual(self.status("Y-rel-triage", out), ("STALE", "handoff", "rel-triage"))
+        self.assertEqual(self.status("Z-pm", out), ("STALE", "handoff", "pm"))
+        st = self.status("RELEASE-v0.2.0-fix-rel-swe-7", out)
+        self.assertEqual(st[0], "ORPHAN", "rel-swe-7 tab 不存在")
+        self.assertIn("rel-swe-7", st[2])
+        self.set_tabs({**RESIDENT, "rel-swe-7": "wD:pX7"})
+        st = self.status("RELEASE-v0.2.0-fix-rel-swe-7")
+        self.assertEqual((st[0], st[2]), ("STALE", "rel-swe-7（rel-triage 督導）"))
+        acts = {a[0]: a[:3] for a in (ln.split("\t") for ln in self.run_wa("pump").splitlines())}
+        self.assertEqual(acts.get("workaudit-rel-pm"), ["workaudit-rel-pm", "3600", "rel-pm"])
+        self.assertEqual(acts.get("workaudit-rel-triage"), ["workaudit-rel-triage", "3600", "rel-triage"])
 
     def test_rule3d_set(self):
         self.ticket("DEVELOP-TEST-fail-aaaaaaa-triage.md", age_min=200)
@@ -451,7 +480,7 @@ class RoleMap(unittest.TestCase):
         text = self.ROLES_MD.read_text(encoding="utf-8")
         alts = re.search(r"-\(([^)]*)\)", W.SUFFIX_RE.pattern).group(1).split("|")
         for a in alts:
-            role = "swe-N" if a.startswith("swe-") else a
+            role = "swe-N" if a.startswith("swe-") else "rel-swe-N" if a.startswith("rel-swe-") else a
             self.assertRegex(text, rf"(?m)^## {re.escape(role)}（", role)
             if role in W.ROLE_PANES:
                 self.assertRegex(text, rf"(?m)^## {role}（{re.escape(W.ROLE_PANES[role])}", role)
@@ -465,12 +494,15 @@ class RoleMap(unittest.TestCase):
         res["platform"] = re.search(r"^PLAT_PANE=(\S+)", lib, re.M).group(1)
         self.assertEqual(res, W.ROLE_PANES)
         self.assertEqual(int(re.search(r"^CAP=([0-9]+)", lib, re.M).group(1)), W.CAP)
+        self.assertEqual(int(re.search(r"^REL_CAP=([0-9]+)", lib, re.M).group(1)), W.REL_CAP, "rel-swe 上限同 lib-roles.sh")
+        self.assertNotIn("rel", " ".join(res), "出版專用角色用完即關，不列常駐 RESIDENT")
 
     def test_role_of(self):
         cases = {"PR-PER-TASK-design-lead.md": "lead", "X-pm.md": "pm", "REQ-1-sa.md": "sa", "RELEASE-fail-v1.0.0-rc.1-triage.md": "triage",
                  "BATCH-20261209-1000-platform.md": "platform", "PR-24-review-fail-coordinator.md": "coordinator", "ACC-qa.md": "qa",
                  "SA-1-swe-12.md": "swe-12", "SA-1-merge-platform.md": None, "SA-1-swe-ommd.md": None, "PR-3-review.md": None,
-                 "ACCEPT-procedure-pm.md": None, "RELEASE-PLAN-next-template.md": None, "X-update.md": None, "SA-1-verify-fail.md": None}
+                 "ACCEPT-procedure-pm.md": None, "RELEASE-PLAN-next-template.md": None, "X-update.md": None, "SA-1-verify-fail.md": None,
+                 "X-rel-pm.md": "rel-pm", "X-rel-triage.md": "rel-triage", "RELEASE-v0.2.0-x-rel-swe-3.md": "rel-swe-3"}   # 尾碼取最左：-rel-pm 不是 -pm、-rel-swe-3 不是 swe-3
         for n, r in cases.items():
             self.assertEqual(W.role_of(n), r, n)
 
@@ -535,7 +567,7 @@ class Pump(Base):
     def test_blocker_cooldown_and_quiet(self):
         self.ticket("RELEASE-fail-v0.1.0-rc.1-triage.md", age_min=45)
         a = self.acts()
-        self.assertEqual(a[0][:3], ["workaudit-triage", "1800", "wD:pF8"])
+        self.assertEqual(a[0][:3], ["workaudit-rel-triage", "1800", "rel-triage"], "推送對象是 label（pump push 以 rel_start.py 找／開 tab）")
         self.age(self.h / "RELEASE-fail-v0.1.0-rc.1-triage.md", 5)
         self.assertEqual(self.acts(), [], "沒有逾時就不推")
 

@@ -114,7 +114,9 @@ chk "C5 v0.3.0 照常 PASS"                                 ne "$b30" "$(lastrc 
 chk "C5 最後一行 PASS 附 FAIL"                            last_re "^RELEASE PASS v0\.3\.0-rc\.[0-9]+（FAIL：v${nx//./\\.}）$"
 chk "C5 triage 單存在"                                    fexists "$R/handoff/RELEASE-fail-v$nx-triage.md"
 chk "C5 triage 單寫明 backport 分支（從最新 rc 開）"      bash -c 'grep -qF "backport-register.sh <TaskID> 0.2.0\`（從 $2 建分支 <TaskID>-backport-v0.2.0" "$1" && grep -qF "backport-register.sh --seal <TaskID>-backport-v0.2.0" "$1"' _ "$R/handoff/RELEASE-fail-v$nx-triage.md" "$b20"
-chk "C5 通知 triage pane"                                 grepf "$E_LOG/herdr.log" "RELEASE-fail-v$nx-triage.md"
+chk "C5 triage 單交 rel-triage（出版專用臨時 tab，2026-12-10）"  grepf "$R/handoff/RELEASE-fail-v$nx-triage.md" "**To:** rel-triage"
+for _ in $(seq 1 40); do grep -qF "tab create --workspace wD --label rel-triage" "$E_LOG/herdr.log" && break; sleep 0.25; done   # rel_start.py 在背景執行
+chk "C5 通知 rel-triage（背景 rel_start.py：沒有 tab → 依 label 開 tab）"  grepf "$E_LOG/herdr.log" "tab create --workspace wD --label rel-triage"
 chk "C5 沒有 v$nx tag"                                    no_tag "v$nx"
 chk "C5 失敗後分支重設回最新 rc"                          br_is_tag release/v0.2.0 "$b20"
 rel
@@ -938,6 +940,39 @@ PROMOTE_AFTER=0 rel --promote-check              # 不受執行當下時刻影�
 chk "PV rc 之後才判定 → promote-check OK"                   out_has "PCHECK 0.2.0 mainline OK 0.2.0-rc.1 "
 rel --promote --now
 chk "PV rc 之後才判定 → PROMOTE PASS v0.2.0"                last_re '^PROMOTE PASS v0\.2\.0 '
+
+echo "== OA 整合開始時間（cadence **整合開始時間（每天幾點後）：**，使用者 2026-12-10「改為 18:00 開始整合」）：新版號每天 N 點後、每天一次；RELEASE_NOW 略過；待正式線 rc.N 不受影響"
+fresh oa
+task ZT-901 swe-1 zt901.rs "A v1"
+H=$(date +%-H); FUT=$(( H + 1 ))   # 未來的整點（23 點時為 24＝永遠未到）
+mkdir -p "$R/docs/releases"; printf '**整合開始時間（每天幾點後）：** %s\n' "$FUT" > "$R/docs/releases/cadence.md"
+rel --dry-check
+chk "OA cadence 欄位（未來整點）→ --dry-check 也 SKIP（推進器不啟動）"  out_has "RELEASE SKIP 新版號 v0.2.0 每天 $FUT:00 後才開始整合"
+rel
+chk "OA 未到整合開始時間 → 不切新版號（沒有 rc.1、沒有切點紀錄）"  bash -c '! git -C "$1" rev-parse -q --verify refs/tags/v0.2.0-rc.1 >/dev/null && [ ! -e "$2/.local/state/oh-my-moda/release/cut/v0.2.0.txt" ]' _ "$R" "$HOME"
+rm -f "$R/docs/releases/cadence.md"
+OPEN_AFTER=$FUT rel --dry-check
+chk "OA 環境變數 OPEN_AFTER 覆寫 → SKIP"                     out_has "RELEASE SKIP 新版號 v0.2.0 每天 $FUT:00 後才開始整合"
+OPEN_AFTER=$FUT RELEASE_NOW=1 rel
+chk "OA RELEASE_NOW=1 略過整合開始時間 → PASS v0.2.0-rc.1"   last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+task ZT-901 swe-2 zt901.rs "A v2 fix"; task ZT-903 swe-1 zt903.rs "C v1"
+OPEN_AFTER=$FUT rel
+chk "OA 待正式線 rc.N 不受影響 → PASS v0.2.0-rc.2"          out_has "RELEASE PASS v0.2.0-rc.2"
+chk "OA 同一輪開放線 v0.3.0 仍 SKIP（未到時間）"             bash -c 'grep -qF "RELEASE SKIP 新版號 v0.3.0 每天" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.3.0-rc.1 >/dev/null' _ "$OUT" "$R"
+if [ "$H" -gt 0 ]; then
+  OPEN_AFTER=$H rel --dry-check
+  chk "OA 已過整合開始時間但今天已開過新版號（v0.2.0 切點）→ SKIP 每天一次"  out_has "RELEASE SKIP 新版號 v0.3.0 今天已開過新版號（v0.2.0 切點），每天一次"
+  mv "$HOME/.local/state/oh-my-moda/release/cut/v0.2.0.txt" "$G/cut-v0.2.0.bak"
+  OPEN_AFTER=$H rel --dry-check
+  mv "$G/cut-v0.2.0.bak" "$HOME/.local/state/oh-my-moda/release/cut/v0.2.0.txt"
+  chk "OA 沒有切點紀錄時以今天建立的 v*-rc.1 tag 判定 → SKIP 每天一次"  out_has "今天已開過新版號（v0.2.0-rc.1），每天一次"
+  OPEN_AFTER=$H RELEASE_NOW=1 rel
+  chk "OA RELEASE_NOW=1 略過每天一次 → PASS v0.3.0-rc.1"      out_has "RELEASE PASS v0.3.0-rc.1"
+else
+  chk "OA（00 點執行：整合開始時間＝0 即不限，略過「每天一次」案例）"  true
+fi
+OPEN_AFTER=0 rel --dry-check
+chk "OA OPEN_AFTER=0（預設）不限時段也不限次數"              bash -c '! grep -qF "整合" <<<"$1" && ! grep -qF "每天一次" <<<"$1"' _ "$OUT"
 
 echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
 chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"

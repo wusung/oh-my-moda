@@ -146,6 +146,7 @@ chk "S3 msg_for pm／sa／triage 含路徑與 NS 附註"          u 'msg_for pm 
 chk "S3 msg_for triage：RELEASE-fail 預設以出版線為基底修（backport-register.sh＋RELEASE-v<X.Y.Z>-<slug> forward-merge）"  u 'msg_for triage | grep -qF "backport-register.sh <TaskID> <X.Y.Z>" && msg_for triage | grep -qF "RELEASE-v<X.Y.Z>-<slug>"'
 chk "S3 msg_for 未知角色回 1"                             u '! msg_for swe-1'
 chk "S3 owner_for swe-*/test-*/qa-* → wD:pT；常駐角色回 1"  u '[ "$(owner_for swe-3)" = wD:pT ] && [ "$(owner_for qa-1)" = wD:pT ] && ! owner_for lead'
+chk "S3 出版專用（2026-12-10）：REL_CAP＝2 獨立於 CAP、rel-* 不在 RESIDENT（用完即關）、owner_for rel-swe-3 → wD:pT"  u '[ "$REL_CAP" = 2 ] && [ "$CAP" = 3 ] && [[ " ${!RESIDENT[*]} " != *rel* ]] && [ "$(owner_for rel-swe-3)" = wD:pT ]'
 chk "S3 log 寫入 patrol.log（時間＋[tag]）"               u 'log smoke "hello e2e" && tail -1 "$LOG" | grep -qP "^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[smoke\] hello e2e$"'
 
 echo "== S4 lib-roles.sh：驗收檔／交接單解析"
@@ -165,13 +166,14 @@ chk "S5 backlog_status ZT-901＝Deployed、ZT-903＝Pending"  u '[ "$(backlog_st
 
 echo "== S6 lib-roles.sh：herdr 狀態判讀（假 herdr）"
 cat > "$FH/tabs.json" <<'EOF'
-{"result":{"tabs":[{"tab_id":"t2","label":"lead"},{"tab_id":"t5","label":"swe-1"},{"tab_id":"t6","label":"swe-foo"},{"tab_id":"t7","label":"swe-ommd"},{"tab_id":"t8","label":"qa-1"}]}}
+{"result":{"tabs":[{"tab_id":"t2","label":"lead"},{"tab_id":"t5","label":"swe-1"},{"tab_id":"t6","label":"swe-foo"},{"tab_id":"t7","label":"swe-ommd"},{"tab_id":"t8","label":"qa-1"},{"tab_id":"t9","label":"rel-swe-9"},{"tab_id":"t10","label":"rel-triage"}]}}
 EOF
 cat > "$FH/panes.json" <<'EOF'
 {"result":{"panes":[{"pane_id":"wD:pT","tab_id":"t2"},{"pane_id":"wD:p5","tab_id":"t5"},{"pane_id":"wD:p6","tab_id":"t6"},{"pane_id":"wD:p7","tab_id":"t7"},{"pane_id":"wD:p8","tab_id":"t8"}]}}
 EOF
 chk "S6 role_count swe＝2（swe-ommd 除外、非數字命名也算）"  u '[ "$(role_count swe)" = 2 ]'
 chk "S6 role_count qa＝1、test＝0"                        u '[ "$(role_count qa)" = 1 ] && [ "$(role_count test)" = 0 ]'
+chk "S6 role_count rel-swe＝1（rel-triage 不算）；swe 名額不含 rel-swe（仍 2），兩者互不計入"  u '[ "$(role_count rel-swe)" = 1 ] && [ "$(role_count swe)" = 2 ] && [ "$(role_count rel-swe)" -lt "$REL_CAP" ]'
 scr() { printf '%b' "$2" > "$FH/screen/$(fk "$1")"; }
 scr wD:p7 'ommd 輸出\n\n> '
 chk "S6 ommd_status 提示「> 」→ idle"                     u '[ "$(ommd_status wD:p7)" = idle ]'
