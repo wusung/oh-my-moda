@@ -10,10 +10,11 @@ pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod session;
-mod tool_render;
+pub mod tool_render;
 
 pub use agent::Agent;
 pub use loop_::AgenticLoop;
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
 pub use tool_render::bullet_glyph;
+pub use tool_render::truncate_chars;
