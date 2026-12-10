@@ -13,3 +13,4 @@
 4. 走正常 swe → 合併單 → 批次流程；Reply 區附 commit 與 CI run 連結。
 
 ## Reply
+**決策：** 依照 Steps 處理，已派出 swe 執行測試修復：handoff/CI-a4-swe-test-fix.md

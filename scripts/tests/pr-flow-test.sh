@@ -7,6 +7,7 @@
 #       CI（PENDING、ERROR、NEWFAIL＋快取＋通知一次、job skipped／不存在、run commit≠head）；head 在 CI 判定或合併當下變動；fork／batch-*／非 pr/／base≠main／
 #       CLOSED／不存在；mergeable；含空白路徑的重疊；本機 main 與 PR 衝突（合併前擋下）；合併（先推本機 main、merge commit、ff、刪遠端分支、保留他人暫存檔、清通知）；
 #       冪等；SYNC-FAIL（squash、index.lock、主 tree 擋住、寫標記失敗、衝突）；分岔自動同步 commit（S11b、S27）；合併前 index.lock → WAIT（S06）；pr-open 先推 main（S26）；同步期間 main 再前進 → 重算（S28）；--scan（FAIL 通知、暫時性錯誤連續 3 輪才通知、SYNC 列表）；
+#       第 23 段 task PR（task_pr.py 開立 → review PASS → gh pr merge → 本機 main 同步與收尾單；衝突推 swe tab／lead；敏感路徑 user-merge；大量刪除無理由 merge-guard FAIL）；
 #       推進器規則 10d 接線（節流、只推已核准、SYNC-FAIL 3 次上報）；e2e S11（合併後寫標記前被 kill → --scan 仍列 SYNC、MERGED 兜底）；SAFE：真 repo 與真 HOME 的相關狀態前後相同。
 # 用法：bash scripts/tests/pr-flow-test.sh     相依：bash、git（≥2.38）、jq、coreutils、flock、GNU grep -P
 # 最後一行：E2E PASS <n> | E2E FAIL <失敗數>/<總數>；exit 0／1；前置中止 exit 2
@@ -70,11 +71,11 @@ case "\$1 \$2" in
     | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(\$s=="ALL" or .state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
   "pr create") n=\$(cat "\$S/next" 2>/dev/null || echo 1); echo \$((n+1)) > "\$S/next"; br=\$(opt --head "\$@"); bf "\$@" > "\$L/body-\$n"
     jq -nc --argjson n "\$n" --arg br "\$br" --arg t "\$(opt --title "\$@")" --arg b "\$(opt --base "\$@")" \\
-      '{number:\$n,state:"OPEN",baseRefName:\$b,headRefName:\$br,headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",statusCheckRollup:[],mergeable:"MERGEABLE",mergeCommit:null,title:\$t,url:"https://github.com/me/repo/pull/\(\$n)"}' > "\$S/pr-\$n.json"
+      --rawfile body "\$L/body-\$n" '{number:\$n,state:"OPEN",baseRefName:\$b,headRefName:\$br,headRefOid:"",isCrossRepository:false,author:{login:"me"},labels:[],reviewDecision:"",statusCheckRollup:[],mergeable:"MERGEABLE",mergeCommit:null,title:\$t,body:\$body,url:"https://github.com/me/repo/pull/\(\$n)"}' > "\$S/pr-\$n.json"
     echo "https://github.com/me/repo/pull/\$n" ;;
   "pr edit") if a=\$(opt --add-label "\$@"); then upd "\$3" ".labels=((.labels // [])+[{name:\"\$a\"}])"
     elif a=\$(opt --remove-label "\$@"); then upd "\$3" ".labels=[(.labels // [])[]|select(.name!=\"\$a\")]"
-    else bf "\$@" > "\$L/body-\$3"; upd "\$3" ".title=\"\$(opt --title "\$@")\""; fi ;;
+    else bf "\$@" > "\$L/body-\$3"; upd "\$3" ".title=\"\$(opt --title "\$@")\""; jq -c --rawfile b "\$L/body-\$3" '.body=\$b' "\$S/pr-\$3.json" > "\$S/t" && mv "\$S/t" "\$S/pr-\$3.json"; fi ;;
   "pr comment") bf "\$@" > "\$L/comment-\$3-\$(date +%s%N)" ;;
   "label create") exit 0 ;;
   "api user") echo me ;;
@@ -90,7 +91,7 @@ case "\$1 \$2" in
     [ -f "\$L/lock-on-merge" ] && { touch "\$R/.git/index.lock"; rm -f "\$L/lock-on-merge"; }
     [ -f "\$L/kill-after-merge" ] && { rm -f "\$L/kill-after-merge"; pkill -9 -f "scripts/pr-land.sh \$3\$"; }
     : ;;
-  "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*|repos/me/repo/git/refs/heads/batch-*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
+  "api -X") p=\$4; case "\$p" in repos/me/repo/git/refs/heads/pr/*|repos/me/repo/git/refs/heads/batch-*|repos/me/repo/git/refs/heads/[A-Z]*-[0-9]*) git --git-dir="\$O" update-ref -d "refs/\${p#repos/me/repo/git/refs/}" ;; *) exit 1 ;; esac ;;
   "api repos/me/repo/actions/runs/"*) id=\${2#repos/me/repo/actions/runs/}; id=\${id%%/*}
     if [ -f "\$L/jobs-\$id.json" ]; then cat "\$L/jobs-\$id.json"
     else echo '{"jobs":[{"name":"build-test","status":"completed","conclusion":"failure"},{"name":"scripts-e2e","status":"completed","conclusion":"success"},{"name":"lint","status":"completed","conclusion":"success"}]}'; fi ;;
@@ -120,7 +121,8 @@ echo "herdr \$*" >> "$L/herdr.log"
 case "\$1 \$2" in
   "tab create") echo '{"result":{"root_pane":{"pane_id":"wD:pR9"}}}' ;;
   "agent get") echo '{"result":{"agent":{"agent_status":"idle"}}}' ;;
-  "pane list") if [ -f "$L/panes-on" ]; then echo '{"result":{"panes":[{"pane_id":"wD:pR9","tab_id":"t9"}]}}'; else echo '{"result":{"panes":[]}}'; fi ;;
+  "tab list") if [ -f "$L/tabs.json" ]; then cat "$L/tabs.json"; else echo '{"result":{"tabs":[]}}'; fi ;;
+  "pane list") if [ -f "$L/panes.json" ]; then cat "$L/panes.json"; elif [ -f "$L/panes-on" ]; then echo '{"result":{"panes":[{"pane_id":"wD:pR9","tab_id":"t9"}]}}'; else echo '{"result":{"panes":[]}}'; fi ;;
 esac
 exit 0
 EOF
@@ -616,7 +618,7 @@ mkpr pr/auth-e docs/e.md e; open_ pr/auth-e "e" "$BODY"; NE=$(prn); prset "$NE" 
 pm --check pr/auth-e; ok "E 作者不是 gh 登入帳號 → PR FAIL（持續性）" last "^PR FAIL PR #$NE（pr/auth-e）的作者 someone 不是本 repo 帳號 me：.*（持續性"
 mkpr pr/none-f docs/f.md f
 pm pr/none-f; ok "F pr/* 沒有 PR：一般模式也 PR NONE，不推分支、不開 PR" bash -c '[ "$(tail -1 <<<"$1")" = "PR NONE" ] && [ -z "$2" ] && ! grep -q "^gh pr create .*--head pr/none-f" "$3"' _ "$OUT" "$(rhead pr/none-f)" "$L/gh.log"
-pm --check pr/Bad; ok "G 分支名不合 → PR FAIL" last "^PR FAIL 分支名須為 batch-<YYYYMMDD-HHMM> 或 pr/<slug>"
+pm --check pr/Bad; ok "G 分支名不合 → PR FAIL" last "^PR FAIL 分支名須為 batch-<YYYYMMDD-HHMM>、pr/<slug>、<TaskID>-… 或出版線修正分支"
 
 # H：批次 PR（同一分級）
 mkbatch() { # <batch> <TaskID> <檔> → 批次分支（標準任務合併）推到 origin
@@ -693,6 +695,65 @@ OUT=$(cd "$R" && HERDR_PANE_ID=wD:p12 HERDR_TAB_ID=wD:t1 HERDR_ENV=1 python3 -I 
 for _ in $(seq 1 120); do grep -qP "^$N4\t" "$R/docs/coordination/.pump/prq-scan" 2>/dev/null && ! pgrep -f "pr_pump.py --root $R worker" >/dev/null && break; sleep 0.5; done
 ok "J2 推進器帶 HERDR_PANE_ID 執行 scan → worker 去掉 pane 變數 → review PASS 的 PR 仍合併（PR MERGED）" bash -c 'grep -qP "^'"$N4"'\tpr/q4\t[0-9a-f]{40}\tPR APPROVED #'"$N4"'\tPR MERGED #'"$N4"' [0-9a-f]{40}$" "$1"' _ "$R/docs/coordination/.pump/prq-scan"
 ok "J pump.sh 接線：規則 10b-pr 以 scan 輸出推送、10c 以 review-tab 判斷" bash -c 'grep -qF "done < <(python3 -I \"\$ROOT/scripts/py/pr_pump.py\" --root \"\$ROOT\" scan --batch-state \"\${prs:-}\")" "$1" && grep -qF "pr_pump.py\" --root \"\$ROOT\" review-tab --batch-file \"\${bf:-}\")" "$1"' _ "$SRC/scripts/pump.sh"
+
+echo "== 23 task PR（PR-PER-TASK：swe 以 task_pr.py 開 PR → merge-guard → review → gh pr merge → 本機 main 同步；衝突退回 swe；敏感路徑 user-merge；大量刪除無理由 FAIL）"
+for f in "$L"/gh/pr-*.json; do n=${f##*/pr-}; n=${n%.json}; [ "$(jq -r .state "$f")" = OPEN ] && prset "$n" '.state="CLOSED"'; done
+rm -f "$REC" "$L/panes-on" "$L/ci.sha" "$L/ct-on" "$R"/docs/coordination/.pump/prq-scan*
+tpr() { local id=$1 w=$2; shift 2; OUT=$(cd "$w" && OMMD_TEST_ROOT=$R python3 -I "$R/scripts/py/task_pr.py" open "$id" "$@" 2>&1); RC=$?; }   # <ID> <worktree> [--title …] [--body-file -] < 說明（task_pr.py 不收 --root：測試以 OMMD_TEST_ROOT 注入；--body-file 只收 stdin 或 worktree 內檔案）
+tprn() { tail -1 <<<"$OUT" | grep -oP '^TASKPR OPEN #\K[0-9]+'; }
+mktask() { # <分支> <檔> <內容|->：從 main 開任務 worktree（$W/<分支>）並 commit（- ＝刪除該檔）
+  local w=$W/$1; [ -d "$w" ] || g worktree add -q -b "$1" "$w" main
+  if [ "$3" = - ]; then git -C "$w" rm -q -- "$2"; else mkdir -p "$(dirname "$w/$2")"; printf '%s\n' "$3" > "$w/$2"; git -C "$w" add -A; fi
+  git -C "$w" commit -qm "${1%%-swe*}: $2"; }
+# K1：開立 → review PASS → 合併 → main 同步
+mktask SA-951-swe-21 oh-my-moda/crates/x/src/k1.rs 'pub fn k1() {}'; printf '**Task ID:** SA-951\n驗收：k1\n' > "$W/k1-body.md"
+tpr SA-951 "$W/SA-951-swe-21" --title "k1 功能" --body-file - < "$W/k1-body.md"; NK1=$(tprn); HK1=$(g rev-parse SA-951-swe-21)
+ok "K1 task_pr.py open → TASKPR OPEN、標題 [SA-951]、base main、遠端分支＝head、PR 紀錄（分支欄＋說明原文）" bash -c '[[ $(tail -1 <<<"$1") =~ ^TASKPR\ OPEN\ #[0-9]+\ https://github.com/me/repo/pull/[0-9]+\ '"$HK1"'$ ]] && [ "$(jq -r .title "$2")" = "[SA-951] k1 功能" ] && [ "$(jq -r .baseRefName "$2")" = main ] && [ "$3" = "'"$HK1"'" ] && grep -q "^\*\*分支：\*\* SA-951-swe-21$" "$4" && grep -q "^驗收：k1$" "$4"' _ "$OUT" "$L/gh/pr-$NK1.json" "$(rhead SA-951-swe-21)" "$R/handoff/SA-951-merge-platform.md"
+pm --check SA-951-swe-21; ok "K1 無判定 → PR WAIT #n <url> <head>（等 review tab）" last "^PR WAIT #$NK1 https://github.com/me/repo/pull/$NK1 $HK1$"
+rm -f "$REC"; OUT=$(bash "$R/scripts/review-start.sh" SA-951-swe-21 "$NK1" "$HK1" 2>&1)
+ok "K1 review-start.sh 接受任務分支：開工紀錄第 5 欄＝分支、review 單列 SA-951 與 PR 紀錄" bash -c '[ "$(tail -1 <<<"$1")" = "REVIEW STARTED wD:pR9 PR #'"$NK1"'" ] && [ "$(cut -d" " -f5 "$3")" = SA-951-swe-21 ] && grep -q "^| SA-951 | .*SA-951-merge-platform.md | " "$2"' _ "$OUT" "$R/handoff/PR-$NK1-review.md" "$REC"
+verdict "$NK1" "$HK1" PASS
+pm --check SA-951-swe-21; ok "K1 PASS 但 CI 尚無結果 → WAIT（CI 未完成）" last "^PR WAIT #$NK1 \S+ $HK1 CI 未完成"
+ci_ok "$HK1"
+pm --check SA-951-swe-21; ok "K1 PASS＋auto＋CI → --check PR APPROVED、不合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR APPROVED #'"$NK1"'" ] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NK1")"
+OUT=$(HERDR_PANE_ID=wD:pX bash "$R/scripts/pr-merge.sh" SA-951-swe-21 2>&1)
+ok "K1 在 herdr pane 內執行一般模式 → 不合併（只放行推進器背景）" bash -c '[[ $(tail -1 <<<"$1") == *"合併只由推進器背景執行"* ]] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NK1")"
+pm SA-951-swe-21; MK1=$(tail -1 <<<"$OUT" | grep -oP '^PR MERGED #[0-9]+ \K[0-9a-f]{40}$')
+ok "K1 一般模式 → gh pr merge --merge --match-head-commit <head> --subject → PR MERGED（GitHub main＝merge commit）" bash -c '[ -n "$3" ] && grep -qF "gh pr merge '"$NK1"' --merge --match-head-commit '"$HK1"' --subject Merge pull request #'"$NK1"' from me/SA-951-swe-21" "$1" && [ "$(git --git-dir="$2" rev-parse main)" = "$3" ]' _ "$L/gh.log" "$O" "$MK1"
+ok "K1 本機 main 已同步含 merge commit；遠端任務分支已刪；收尾單推 platform＋task-landed 標記" bash -c 'git -C "$1" merge-base --is-ancestor "$2" main && [ -z "$3" ] && grep -q "^\*\*To:\*\* platform（wD:pZ）" "$1/handoff/PR-'"$NK1"'-done-platform.md" && [ -f "$1/docs/coordination/.pump/task-landed-'"$NK1"'" ]' _ "$R" "$MK1" "$(rhead SA-951-swe-21)"
+pm SA-951-swe-21; ok "K1 重跑冪等：PR MERGED 同一 merge commit、不再合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR MERGED #'"$NK1 $MK1"'" ] && [ "$2" = 1 ]' _ "$OUT" "$(merges "$NK1")"
+# K3：敏感路徑 → user-merge（只審不合）
+mktask SA-953-swe-23 oh-my-moda/crates/x/src/k3.rs 'pub fn k3() {}'; mktask SA-953-swe-23 .github/workflows/k3.yml 'on: push'
+tpr SA-953 "$W/SA-953-swe-23" --title "k3" --body-file - < "$W/k1-body.md"; NK3=$(tprn); HK3=$(g rev-parse SA-953-swe-23); verdict "$NK3" "$HK3" PASS; ci_ok "$HK3"
+pm --check SA-953-swe-23; ok "K3 動 .github/：--check → PR WAIT … user-merge（敏感路徑：.github/workflows/k3.yml）" last "^PR WAIT #$NK3 \S+ $HK3 user-merge（敏感路徑：.github/workflows/k3.yml）$"
+pm SA-953-swe-23; ok "K3 一般模式同樣 WAIT user-merge、不呼叫 gh pr merge、留言一次" bash -c '[[ $(tail -1 <<<"$1") == *" user-merge（敏感路徑：.github/workflows/k3.yml）" ]] && [ "$2" = 0 ] && [ "$3" = 1 ]' _ "$OUT" "$(merges "$NK3")" "$(ncom "$NK3")"
+# K4：crates 淨刪除 >150 行、PR 說明沒有「**大量刪除：**」→ merge-guard FAIL；補理由後通過
+seq -f '// %g' 1 200 > "$R/oh-my-moda/crates/x/src/big.rs"; g add -A; g commit -qm "base: big.rs"; g push -q origin main
+mktask SA-954-swe-24 oh-my-moda/crates/x/src/big.rs -
+tpr SA-954 "$W/SA-954-swe-24" --title "k4" --body-file - < "$W/k1-body.md"; NK4=$(tprn); HK4=$(g rev-parse SA-954-swe-24); VF4=$R/handoff/SA-954-verify-fail.md
+pm --check SA-954-swe-24
+ok "K4 大量刪除沒有理由 → PR REJECTED merge-guard FAIL、寫 verify-fail（實作缺陷）、label merge-fail、不合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR REJECTED #'"$NK4"' merge-guard FAIL（退回：SA-954） '"$VF4"'" ] && grep -q "淨刪除 200 行" "$2" && grep -q "^\*\*分類：\*\* 實作缺陷" "$2" && [ "$3" = merge-fail ] && [ "$4" = 0 ]' _ "$OUT" "$VF4" "$(labels "$NK4")" "$(merges "$NK4")"
+pm --check SA-954-swe-24; ok "K4 同一 head 重跑：verify-fail 不重複、留言一次" bash -c '[ "$(grep -c "merge-guard FAIL（head" "$1")" = 1 ] && [ "$2" = 1 ]' _ "$VF4" "$(ncom "$NK4")"
+printf '**Task ID:** SA-954\n**大量刪除：** 移除廢棄的 big 模組\n' > "$W/k4-body.md"
+tpr SA-954 "$W/SA-954-swe-24" --body-file - < "$W/k4-body.md"
+ok "K4 補理由重推：同一張 PR 更新說明（標題沿用 PR 紀錄）" bash -c '[[ $(tail -1 <<<"$1") == "TASKPR OPEN #'"$NK4"' "* ]] && [ "$(jq -r .title "$2")" = "[SA-954] k4" ] && grep -q "大量刪除" "$3"' _ "$OUT" "$L/gh/pr-$NK4.json" "$L/body-$NK4"
+pm --check SA-954-swe-24; ok "K4 PR 說明有「**大量刪除：** <理由>」→ merge-guard 通過，進 review（WAIT）" last "^PR WAIT #$NK4 \S+ $HK4$"
+# K2：mergeable＝CONFLICTING → WAIT conflict、推該任務的 swe tab（沒有 → lead）；不代解、不合併
+mktask SA-952-swe-22 oh-my-moda/crates/x/src/main.rs 'fn main(){ k2(); }'
+tpr SA-952 "$W/SA-952-swe-22" --title "k2" --body-file - < "$W/k1-body.md"; NK2=$(tprn); HK2=$(g rev-parse SA-952-swe-22)
+echo 'fn main(){ other(); }' > "$R/oh-my-moda/crates/x/src/main.rs"; g commit -qam "SA-999: main 先改同一行"; g push -q origin main
+prset "$NK2" '.mergeable="CONFLICTING"'; verdict "$NK2" "$HK2" PASS; ci_ok "$HK2"
+pm --check SA-952-swe-22; ok "K2 CONFLICTING → PR WAIT … conflict（review PASS 也不合併）" last "^PR WAIT #$NK2 \S+ $HK2 conflict（與 main 衝突"
+pm SA-952-swe-22; ok "K2 一般模式也只 WAIT conflict：不合併、不寫 verify-fail、分支不被改動" bash -c '[[ $(tail -1 <<<"$1") == *" conflict（"* ]] && [ "$2" = 0 ] && [ ! -e "$3" ] && [ "$(git -C "$4" rev-parse SA-952-swe-22)" = "'"$HK2"'" ]' _ "$OUT" "$(merges "$NK2")" "$R/handoff/SA-952-verify-fail.md" "$R"
+printf '%s\tSA-952-swe-22\t%s\t%s\t\n' "$NK2" "$HK2" "$(tail -1 <<<"$OUT")" > "$R/docs/coordination/.pump/prq-scan"; touch "$R/docs/coordination/.pump/prq-scan.started"
+printf '**Task ID:** SA-952\n' > "$R/handoff/SA-952-swe-22.md"   # swe tab 以最新派工單指向的分支認定（B2）
+echo '{"result":{"tabs":[{"tab_id":"t22","label":"swe-22"},{"tab_id":"t5","label":"swe-5"}]}}' > "$L/tabs.json"
+echo '{"result":{"panes":[{"pane_id":"wD:pS22","tab_id":"t22"},{"pane_id":"wD:pS5","tab_id":"t5"}]}}' > "$L/panes.json"
+OUT=$(cd "$R" && PR_POLL=99999 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
+ok "K2 scan：衝突推該任務的 swe tab（swe-22 的 pane）在自己的 worktree 併 main、重推；不推 lead" bash -c 'grep -qP "^swe-taskconflict-'"$NK2"'-[0-9a-f]{12}\t1800\twD:pS22\t.*git -C \S*SA-952-swe-22 merge main.*task_pr.py open SA-952" <<<"$1" && ! grep -q "wD:pT" <<<"$1"' _ "$OUT"
+rm -f "$L/tabs.json" "$L/panes.json"
+OUT=$(cd "$R" && PR_POLL=99999 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
+ok "K2 scan：該任務沒有 swe tab → 寫衝突退回單（規則 10 swe-fix 開 swe），不推 lead" bash -c '! grep -q "wD:pT" <<<"$1" && grep -q "^\*\*退回原因：\*\* 衝突" "$2" && grep -q "^\*\*分類：\*\* 實作缺陷" "$2"' _ "$OUT" "$R/handoff/SA-952-verify-fail.md"
 
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]

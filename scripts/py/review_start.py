@@ -3,7 +3,9 @@
 
 非常駐、單一實例、不佔 swe 名額；判定寫回後由推進器規則 10c 關 tab，不重啟。由推進器規則 10b 在 PR 為 WAIT、且目前 PR head 沒有成立的判定時呼叫
 （批次 PR 與 coordinator 的 pr/* PR 共用同一個 review tab；兩者都在等時批次優先，見 pr_pump.py）。
-用法：review-start.sh <batch id（YYYYMMDD-HHMM）| pr/<slug>> <PR 編號> <PR head 40 位>
+用法：review-start.sh <batch id（YYYYMMDD-HHMM）| pr/<slug> | <TaskID>-… | 出版線修正分支（RELEASE-v*／REGRESS-*／INTEGRATE-*／FIX-*／DEVELOP-*）> <PR 編號> <PR head 40 位>
+  task PR（<TaskID>-…，PR-PER-TASK 2026-12-09）與 fix PR（出版線修正分支，2026-12-10）：審查資料同 pr/*（PR.diff＝merge-base(origin/main, head)..head），review 單另列該任務的
+  PR 紀錄（handoff/<ID>-merge-platform.md，含驗收條件）；判定格式同批次（FAIL 清單以 Task ID 開頭，pr_merge.py 據此寫 verify-fail）。
 做法：
   ① 開工紀錄 REVIEW_REC（<n> <head> <pane|-> <epoch> <batch id|pr/<slug>>）在建立 tab 之前寫入；判定只在 review 單比紀錄新、且 n／head 相符時成立
   ② 產生審查資料到中立目錄 $COORD/.review/PR-<n>/：files.txt（改動檔案）、checks.md（自動檢查，含敏感路徑分級 pr_policy.py）；
@@ -16,7 +18,6 @@
 最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW SKIP <原因>
 """
 import fcntl
-import json
 import os
 import re
 import shutil
@@ -100,7 +101,7 @@ def build(ctx, kind, B, n, H):
     shutil.rmtree(RD, ignore_errors=True)
     RD.mkdir(parents=True)
     split = int(os.environ.get("REVIEW_SPLIT") or 1500)
-    base = pr_policy.diff_base(lambda *a: ctx.git(*a)[0] == 0) if kind == "pr" else "main"
+    base = pr_policy.diff_base(lambda *a: ctx.git(*a)[0] == 0) if kind != "batch" else "main"
     rng = f"{base}...{H}"
     try:   # 改動清單只算一次（pr_policy.diff_entries：NUL 分隔、含符號連結）；git 失敗 → Skip（不當成空清單，fail-closed）
         entries = pr_policy.diff_entries(str(ctx.root), base, H)
@@ -125,7 +126,10 @@ def build(ctx, kind, B, n, H):
         files += ["## commit（PR 的改動目的以 commit 訊息為準）", ctx.git("log", "--no-merges", "--format=%h %s", f"{base}..{H}")[1].rstrip("\n")]
         mb = must(ctx, "merge-base", base, H).strip()
         parts = write_split(RD / "PR", must(ctx, "diff", mb, H), split)
-        rows.append(f"| —（pr/* 沒有任務） | — | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
+        if kind == "task":
+            rows.append(f"| {L.task_rid(B)} | {L.task_record(ctx, B)} | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
+        else:
+            rows.append(f"| —（pr/* 沒有任務） | — | {' '.join(str(p) for p in parts)} | {numstat(ctx, mb, H)} |")
     (RD / "files.txt").write_text("\n".join(files) + "\n", encoding="utf-8")
 
     links = {p for p, _, lk in entries if lk}
@@ -160,6 +164,15 @@ def ticket(ctx, kind, B, n, H, RD, rows):
                  "錯誤被吞掉）、刪掉既有行為、與任務無關的改動、任務分支改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。"
                  "有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
         fmt = L.review_fmt("batch")
+    elif kind == "task":
+        bg = (f"任務 {L.task_id(B)} 的 PR #{n}（swe 分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由腳本或使用者執行）。"
+              "CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → 腳本以 merge commit 合併"
+              "（碰敏感路徑則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。")
+        step2 = (f"2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path {ctx.sa_dir}，"
+                 "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
+        step4 = ("4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、"
+                 "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
+        fmt = L.review_fmt("task")
     else:
         bg = (f"coordinator 的基礎設施 PR #{n}（分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由腳本或使用者執行）。"
               "你的判定決定是否合入 main：PASS → 腳本以 merge commit 合併（碰敏感路徑則改由使用者在 GitHub 合併）；FAIL → 退回 coordinator 修正後重推。")
@@ -183,22 +196,18 @@ def ticket(ctx, kind, B, n, H, RD, rows):
 
 
 def herdr_json(*args):
-    rc, out, _ = L.run(["herdr", *args], timeout=60)
-    try:
-        return json.loads(out) if rc == 0 else None
-    except ValueError:
-        return None
+    return L.run_json(["herdr", *args], timeout=60)
 
 
 def start(ctx, who, n, H):
-    kind = "pr" if L.PR_RE.match(who) else "batch"
-    B = who if kind == "pr" else f"batch-{who}"
+    kind = "pr" if L.PR_RE.match(who) else ("task" if L.is_change_branch(who) else "batch")   # fix 分支的審查格式同 task
+    B = who if kind != "batch" else f"batch-{who}"
     lock = open(ctx.coord / ".review-start.lock", "w")
     try:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         raise Skip("另一個 review-start 執行中", 0)
-    if not L.ensure_commit(ctx, H, B if kind == "pr" else None):
+    if not L.ensure_commit(ctx, H, B if kind != "batch" else None):
         raise Skip(f"本機沒有 PR head {H}", 1)
     if L.review_verdict(ctx, n, H):
         raise Skip(f"PR #{n} head {H[:7]} 已有判定", 0)
@@ -221,7 +230,7 @@ def start(ctx, who, n, H):
         if ((((j or {}).get("result") or {}).get("agent") or {}).get("agent_status")) == "idle":
             break
         time.sleep(3)
-    what = f"批次 {B} 的 PR #{n} review" if kind == "batch" else f"coordinator 的 PR #{n}（{B}）review"
+    what = {"batch": f"批次 {B} 的 PR #{n} review", "pr": f"coordinator 的 PR #{n}（{B}）review"}.get(kind, f"任務 PR #{n}（{B}）review")
     rc, _, _ = L.run(["herdr", "agent", "prompt", pane,
                       f"請執行 {F}（{what}；只讀，判定寫在該單 Reply 區）。不要載入任何 skill；交接單用絕對路徑；Edit 前先 Read，old_string 從 Read 輸出逐字複製。"], timeout=60)
     if rc:
@@ -232,12 +241,12 @@ def start(ctx, who, n, H):
 
 def main(argv):
     if len(argv) != 5 or argv[0] != "--root":
-        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head 40 位>")
+        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>|<TaskID>-…|出版線修正分支> <PR 編號> <PR head 40 位>")
         return 1
     ctx = L.Ctx(argv[1])
     who, n, H = argv[2:]
-    if not ((re.fullmatch(r"[0-9]{8}-[0-9]{4}", who) or L.PR_RE.match(who)) and re.fullmatch(r"[0-9]+", n) and re.fullmatch(r"[0-9a-f]{40}", H)):
-        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>> <PR 編號> <PR head 40 位>")
+    if not ((re.fullmatch(r"[0-9]{8}-[0-9]{4}", who) or L.PR_RE.match(who) or L.is_change_branch(who)) and re.fullmatch(r"[0-9]+", n) and re.fullmatch(r"[0-9a-f]{40}", H)):
+        print("REVIEW SKIP 用法：review-start.sh <batch id|pr/<slug>|<TaskID>-…|出版線修正分支> <PR 編號> <PR head 40 位>")
         return 1
     ctx.coord.mkdir(parents=True, exist_ok=True)
     try:

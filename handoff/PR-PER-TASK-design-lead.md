@@ -66,3 +66,8 @@
 5. 平台腳本（如 ommd-watch-monitor.sh）正確反映新流程狀態
 
 **排序資訊：** 高優先，pr/pr-auto-merge 合入 main 後即可開始實作。
+
+**coordinator 裁決（2026-12-10，PR-PER-TASK 審查修正）：**
+- merge-guard 改在合併前檢查（不做 .github/workflows/pr-check.yml），理由：①規則與單元測試留在本機 Python（scripts/py/task_guard.py），沒有 runner 也能驗，不必動 user-merge 敏感路徑 .github/workflows（要 actionlint、使用者合併）；②pr_merge.py 在 review／分級／CI 之前執行 task_guard，FAIL 就寫 verify-fail（實作缺陷）、加 label `merge-fail`（與 review／CI 的 `review-fail` 分開），PR 不會被合併，效果等同 PR 前檢查；③PASS 依 head＋PR 說明 crc 快取，說明補上「**大量刪除：**」後自動重驗。決策 2 的 workflow 寫法作廢。
+- 積存合併單轉換第 3 點改為：PR 說明只放腳本產生的摘要（Task ID、分支、worktree、原合併單路徑、backlog 描述、commit 清單、diff --stat），不搬舊單全文、不沿用舊單的「**大量刪除：**」「**純文件：**」豁免；標題取 backlog 的任務描述。淨只有刪除或 task_guard FAIL 的單判「待裁決」，彙整到 handoff/MIGRATE-<日期>-lead.md 交 lead；backlog 已 Done 的不轉；有進行中批次時拒絕 --apply。
+- task 與出版線修正分支（fix）分級一律白名單：只有 oh-my-moda/crates/**、Cargo.toml、Cargo.lock、oh-my-moda/docs/**（不含 next.md、changelog.md）自動合併，其他 user-merge；fix 另加 merge-guard 規則 4（不改 .github/、scripts/，非新增檔單檔 ≤300 行）。

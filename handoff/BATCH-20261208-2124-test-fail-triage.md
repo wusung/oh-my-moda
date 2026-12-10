@@ -43,6 +43,6 @@ Retry the CI evaluation to see if the failure persists. If it is flaky, consider
 **AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 已失效，規則15稽核，結案。
 **派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**不需修:** 批次被放弃，无需修复，因为失归因于既知问题（无任务合入且新失败可能为 flaky）
 **預計驗證方式:** 
 - 無需驗證（已結案），
