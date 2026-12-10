@@ -65,16 +65,16 @@
   - `patrol.sh`：安全網，每 600 秒。含權限模式守衛備援（即時處理在 `event-watch.sh herdr`：agent 轉 idle／done 即呼叫 `bypass-guard.sh`）：moda 角色（lead、pm、sa、platform、swe-N、qa）idle 時狀態列不是 `bypass permissions on`，就用 `restart-tabs.sh` 重啟恢復；中斷前有模型錯誤會提示繼續原任務；同一 tab 30 分鐘內只重啟一次（使用者 2026-12-05）。
   - 觸發紀錄：patrol.log 中的 `[event]` 行。
   - pump 規則 12／`swe-ommd-reload.sh`：部署新版後 swe-ommd 直接換版（工作中 Ctrl+C，不等完工）、以 `docs/coordination/.swe-ommd-session` 的 session id 還原並提示繼續；進度看 patrol.log 的 `[swe-ommd]` 行。
-  - pump 規則 14：部署 hash 不在 main 的 docs/changelog.md → 推 PM 執行 handoff/RELEASE-NOTES-procedure-pm.md（寫 changelog→main commit→送【版本更新】）；changelog 只准 PM 在 changelog-* worktree 改、--ff-only 合入 main，不跑批次／整合（edit-guard、git-guard；使用者 2026-12-06）。
+  - pump 規則 14：部署 hash 不在 main 的 docs/changelog.md → 推 PM 執行 handoff/RELEASE-NOTES-procedure-pm.md（寫 changelog→main commit→送【版本更新】）；changelog 只准 PM 在 changelog-* worktree 改、--ff-only 合入 main，不跑批次／整合（git-guard 擋非 PM 的 ff 合入；Edit／Write 端 2026-12-10 起無 hook；使用者 2026-12-06）。
   - pump 規則 13：主 tree 有超過 30 分鐘未處理的未追蹤／未提交檔（handoff/*.md 除外）→ 推 lead 直接處理（gitignore／commit／移走），冷卻 1 小時（使用者 2026-12-05：「這個 lead 直接處理就好。太多沒 trace 的」）。
   - pump 規則 11：每 300 秒（`HANDOFF_COMMIT_EVERY`）自動 commit `handoff/*.md`（只提交這些路徑）。
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。
 - **寫腳本：** 用 rg 時不要加 `-h`（那是 help）。
-- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效；例外見下方 edit-guard）：
+- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效）：
   - **Stop：** `unexecuted-cmd-guard.sh`。模型常在回覆裡列出指令卻沒呼叫工具，這個 hook 會擋下並要求實際執行。
-  - **PreToolUse：** `herdr-prompt-guard`、`path-typo-guard`、`ommd-run-guard`、`git-guard`、`edit-guard`。
-  - **coordinator 也受強制（使用者 2026-12-09）：** edit-guard 的 codemod 導向對 coordinator 工作階段同樣生效——repo 或任何 worktree 內的檔案不得用 Edit／Write 改，一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（`python3 -I - <<'PY'` 從 stdin 執行，暫時腳本放 /tmp/），看最後一行 `CODEMOD OK`。codemod 對 coordinator 也拒寫主 tree 程式碼與防護設定、changelog（只准 PM）、docs/releases/next.md（只准 PM）、review 單（只准 review）；交接單 `handoff/` 與 worktree 內檔案照常可寫。其他 repo 與 repo 外路徑（/tmp、~/.claude memory）不受影響。
+  - **PreToolUse：** `herdr-prompt-guard`、`path-typo-guard`、`ommd-run-guard`、`git-guard`。
+  - **edit-guard 與 codemod 已移除（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」、「完全回到 Claude Code 預設」）：** coordinator 與 agent 都以 Claude Code 原生 Edit／Write 改檔（先 Read 再 Edit）。失去的防護清單見 skill reference/guards.md「Claude／moda hooks」；hook 註冊由 coordinator 從 `~/.claude/settings.json` 移除。
   - **攔截紀錄：** 都寫在 `docs/coordination/unexecuted-cmd.log`。
   - **原則：** 看到「已派工／已執行」時，先查 log 與實際狀態再相信。
 
