@@ -156,12 +156,18 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
     title = (title if title is not None else old_title or "").strip()
     body = body if body is not None else old_body
     vf = ctx.handoff / f"{rid}-verify-fail.md"
-    try:   # 同 head 但改了標題或說明（例：補「**大量刪除：** <理由>」，merge-guard 依說明重驗）→ 放行
-        if (vf.stat().st_mtime > (rec.stat().st_mtime if rec.exists() else 0) and f"（head {head}）" in vf.read_text(encoding="utf-8", errors="replace")
-                and title == (old_title or "").strip() and (body or "").rstrip("\n") == (old_body or "").rstrip("\n")):
-            raise Fail(f"退回檔 {vf} 針對目前的 head {head[:12]}，標題與說明也沒變：先修正並 commit（產生新的 head）或改 PR 說明再重推；相同內容重推不會改變結果")
+    # 同 head 重推：只有 merge-guard FAIL 可以只改說明放行（補「**大量刪除：** <理由>」等，merge-guard 依說明重驗）；
+    # CI／review／衝突 FAIL 改說明不會改變結果（2026-12-10：PR #30／#35／#36 的修正 swe 只改標題或說明重推 → 推進器判已交出關 tab，PR 卡在退回狀態）。
+    try:
+        vtext = vf.read_text(encoding="utf-8", errors="replace") if vf.stat().st_mtime > (rec.stat().st_mtime if rec.exists() else 0) else ""
     except OSError:
-        pass
+        vtext = ""
+    hits = [x for x in vtext.splitlines() if f"（head {head}）" in x]
+    if hits:
+        same = title == (old_title or "").strip() and (body or "").rstrip("\n") == (old_body or "").rstrip("\n")
+        if same or "merge-guard" not in hits[-1]:
+            raise Fail(f"退回檔 {vf} 針對目前的 head {head[:12]}：先修正並 commit（產生新的 head）再重推；"
+                       "只有 merge-guard FAIL 可以只改 PR 說明重推（CI／review／衝突 FAIL 改標題或說明不會改變結果）；相同內容重推不會改變結果")
     if not title or "\n" in title or len(title) > 200:
         raise Fail("標題須為非空單行、最長 200 字（重推時沿用 PR 紀錄的標題；第一次須給 --title）")
     if not body or not body.strip():

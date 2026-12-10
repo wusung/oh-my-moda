@@ -86,6 +86,7 @@ flowchart LR
   6. **合併**：只由推進器背景 worker 執行 `gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"`（lib-release.sh `batch_merges` 依此辨識任務）。
 - **合入後**（與批次 batch-done.sh 合入後等價；使用者在 GitHub 按 Merge 的 task PR 由 worker 掃 7 天內已合併、未收尾者補做，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步（`pr_lib.sync_main`，持 `.pr-land.lock`）→ `release.sh --dry-check`，WOULD-RUN 就背景出版 → 寫 `handoff/PR-<n>-done-platform.md` 推 platform 收尾（CI 結果、測試報告／QA、usage 教學、清理 worktree／分支、通知 lead）。合入與收尾只放行推進器背景程序（agent 工作階段或 herdr pane 內執行 → WAIT）。合入後 main 的 CI 轉紅（相對合併前基準是新失敗）→ `handoff/MAIN-CI-fail-<sha12>-triage.md`，不自動 revert。驗收（§5 C）、QA 抽審照舊。
 - 退回後：推進器規則 10 依 verify-fail 以 `swe-fix-start.sh` 開 swe 在原分支修，重推後同一張 PR 更新、重新 review。
+- 輪數上限（2026-12-10，參考 issue-herdr）：同一張 PR 已退回 `pr_lib.ROUND_MAX`（3）個其他 head，再次退回（merge-guard／CI／review／衝突）時不追加 verify-fail、不再開 swe，改寫 `handoff/<ID>-round-limit-lead.md` 交 lead 裁決（排除、拆小或補需求後同分支重派、或作廢關 PR）；同一 head 只寫一次。
 - 積存合併單：上線時由 coordinator 執行 `scripts/py/migrate_merge_tickets.py`（預設 dry-run；`--apply` 對有效單推分支開 task PR，有進行中批次時拒絕；backlog 已 Done 不轉；淨只有刪除或 task_guard FAIL 判「待裁決」；不存在／已合入／無法轉換／待裁決彙整到 `handoff/MIGRATE-<日期>-lead.md` 交 lead；同分支已有 PR 紀錄的舊單判「重複」，不覆寫已開的 PR；合併單只列出、不刪）。
 
 ### 3.0.1 batch-merge 批次流程（已停用，回退用）
