@@ -62,7 +62,6 @@ pub fn prompt(name: Option<&str>) -> String {
     };
     tint("32", &p)
 }
->>>>>>> main
 
 /// Print the assistant block opener: terminate the pending prompt line,
 /// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
