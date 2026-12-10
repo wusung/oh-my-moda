@@ -30,7 +30,7 @@ oh-my-moda 以 herdr 多 tab（workspace `wD`）讓多個 agent 分工開發 omm
 - **入口只做分派**：`main.rs`、`lib.rs` 只放 `mod` 宣告、參數解析與分派。領域邏輯放 library crate（例：plugin 邏輯在 agent／plugin crate，CLI 只解析參數與輸出）；新概念優先開新模組或新 crate，不再往 `oh-my-moda-agent` 核心堆。
 - **上限**（`scripts/py/module_lint.py`，CI lint job 強制）：`main.rs`／`lib.rs` ≤ 200 行；其他 `.rs` ≤ 800 行（目標 500）；單一函式 ≤ 100 行；`src/` 內檔內測試區塊 ≤ 30 行。既有超標列在 `scripts/module-baseline.json`，**只能下修**：新違規、基準內項目變大、基準檔調高都 FAIL。檔案變小後以 `--write-baseline` 下修基準一起 commit。
 - **測試不放實作檔**：單元測試放子模組檔（`foo.rs` 內只寫 `#[cfg(test)] mod tests;`，內容在 `foo/tests.rs`）；整合測試放 crate 的 `tests/`。加測試不碰實作檔。
-- **純搬移與功能分開**：拆檔／搬移另開 PR，不夾帶行為改動；PR 說明首行寫「**大量刪除：** 純搬移…」，以 CI 測試清單與 main 相同為證據。moda swe 不做大規模搬移（#43 解衝突刪掉 1046 行）；遇到要改的檔已超標，在交接單回報 lead，由 coordinator 拆。
+- **純搬移與功能分開**：拆檔／搬移另開 PR，不夾帶行為改動；PR 說明首行寫「**大量刪除：** 純搬移…」，以 CI 測試清單與 main 相同為證據。拆檔屬實作，由 lead 開「純搬移」單排程派工（不夾在功能單內；#43 解衝突刪掉 1046 行，搬移單要用腳本依行號切檔並以 CI 測試清單核對）；swe 遇到要改的檔已超標，在交接單回報 lead，不自行大規模搬移。coordinator 只負責規範與 lint（流程面）。
 
 ## 規則索引（原 AGENTS.md 章節 → skill 檔）
 
