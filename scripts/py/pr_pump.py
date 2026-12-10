@@ -38,6 +38,8 @@
       ① 第二親代＝某張 PR 紀錄（handoff/*-merge-platform.md 與 archive/，含 BODY_MARK）的「**Head：**」——task／fix PR 的 merge commit；
       ② commit 本身或其第二親代是 .pump/task-landed-<n> 記錄的 merge commit（ff 到 GitHub 的 merge commit、本機同步 commit）；
       ③ 批次回退流程的合併（標題含 batch-<id>）與舊 develop 合併（標題 Merge branch 'develop'）——這兩類不是 PR，沿用標題判定。
+      ④ 第二親代是 refs/remotes/origin/main 的祖先——本機 main 同步 commit（main_sync.py 規則 0、pr-land.sh），內容來自 GitHub main
+         （GitHub main 只經 PR 或 push-remote.sh 推本機 main 更新；agent 不能 fetch／update-ref 改 origin/main，git-guard）。2026-12-10
     task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
   metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
     "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
@@ -424,6 +426,8 @@ def main_direct(ctx, since):
         p2 = ps[1] if len(ps) > 1 else ""
         if c in landed or p2 in heads or p2 in landed:
             continue
+        if p2 and ctx.git("merge-base", "--is-ancestor", p2, "refs/remotes/origin/main")[0] == 0:
+            continue   # ④ 本機 main 同步 commit（main_sync.py、pr-land.sh）：第二親代來自 GitHub main，程式碼已在 GitHub 端經 PR 合入
         out.append(f"{time.strftime('%H:%M', time.localtime(ct))} {c[:7]}「{subj[:60]}」；")
     return "".join(out)
 
