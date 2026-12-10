@@ -23,5 +23,5 @@ fa52e3e8 SA-205: Redo 實作 device code flow 認證功能，支援完整的 OAu
 2. PASS: 給定啟動的 device code flow 流程，系統應該能夠顯示有效的驗證網址和一次性驗證碼
 3. SKIP: 給定使用者已在別處完成驗證，系統應該能夠檢測到驗證狀態變更並完成驗證流程 (需要 mock token endpoint)
 
-**Head:** 6ebd5671658e68c371cf1dd1eb485f6bd92b5f2f
+**Head:** 5e70272373f6a706e7c74e451dbb64acb0fbadcc
 **Review:** PASS
