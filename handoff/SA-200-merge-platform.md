@@ -18,3 +18,5 @@
 4b7a95b2 SA-200: Fix tool summary to remove internal newlines (fixes tool header showing multiple lines)
 bf882ab7 SA-200: Fix tool summary to remove internal newlines (fixes tool header showing multiple lines)
 **Acceptance conditions:** The fix resolves the test failures in `d018_backspace_edits_line` (prompt never appeared) and `d018_pretyped_input_not_double_echoed` (timeout) by ensuring tool summary doesn't contain Unicode line separators that would split the header across lines and break prompt detection.
+
+**已合入：** PR #35 c17584df4094c0341e022bc1306a8df76e440d06（pr_merge.py）
