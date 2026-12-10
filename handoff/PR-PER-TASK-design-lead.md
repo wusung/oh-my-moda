@@ -29,4 +29,4 @@
 - 改 repo 檔一律用 codemod。
 
 ## Reply
-coord: 已派 swe 執行 PR-PER-TASK-swe-pr-check.md，待 swe 完成 PR 檢查工作流實作。2026-12-10
+coord: swe 已完成 PR-PER-TASK-swe-pr-check.md，PR 檢查工作流實作完成。2026-12-10
