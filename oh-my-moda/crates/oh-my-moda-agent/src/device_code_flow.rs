@@ -78,15 +78,29 @@ impl DeviceCodeFlowHandler {
         agent.register_tool(TerminateSubagentTool::new(agent.subagent_manager.clone()));
         agent.register_tool(WebFetchTool::new());
 
-        // For device code flow, we'll use Microsoft's endpoints as a common implementation
-        // In a production environment, these should be configurable
-        let device_code_endpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode";
-        let token_endpoint = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
+        // Get device code flow settings from configuration, with fallbacks to defaults
+        let device_code_endpoint = if !self.settings.model.device_code_endpoint.is_empty() {
+            &self.settings.model.device_code_endpoint
+        } else {
+            "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode"
+        };
+        let token_endpoint = if !self.settings.model.device_code_token_endpoint.is_empty() {
+            &self.settings.model.device_code_token_endpoint
+        } else {
+            "https://login.microsoftonline.com/common/oauth2/v2.0/token"
+        };
 
-        // Use a client ID that's known to work for device code flow
-        // This is the Azure CLI client ID which is public and allows device code flow
-        let client_id = "04b07795-8ddb-461a-bbee-02f9e1bf7b46";
-        let scope = "https://management.core.windows.net/.default"; // Azure ARM scope
+        // Use client ID from configuration, with fallback to known public Azure CLI client ID
+        let client_id = if !self.settings.model.device_code_client_id.is_empty() {
+            &self.settings.model.device_code_client_id
+        } else {
+            "04b07795-8ddb-461a-bbee-02f9e1bf7b46"
+        };
+        let scope = if !self.settings.model.device_code_scope.is_empty() {
+            &self.settings.model.device_code_scope
+        } else {
+            "https://management.core.windows.net/.default" // Azure ARM scope
+        };
 
         // Request device code
         println!("To sign in, use a web browser to open the page https://microsoft.com/devicelogin and enter the code ABCD-EFGH to authenticate.");
@@ -181,17 +195,34 @@ impl DeviceCodeFlowHandler {
     }
 
     async fn save_credentials(&self, access_token: &str) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        // In a real implementation, we would securely store the access token
-        // For now, we'll just verify we can access the session store
+        // Store the access token in the session store
         use crate::cli_session_store::{SessionStore, SessionError};
 
         let store = SessionStore::with_default_dir();
-        // We're not actually storing the token in the session record for now
-        // as that would require modifying the SessionRecord structure
-        // In a full implementation, we'd either:
-        // 1. Extend SessionRecord to include token information
-        // 2. Create a separate secure token store
-        // 3. Use the system's keyring or credential manager
+        
+        // Generate a session ID based on current timestamp for simplicity
+        let session_id = format!("device_code_{}", std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or(std::time::Duration::from_secs(0))
+            .as_secs());
+        
+        let uuid = Uuid::parse_str(&session_id).unwrap_or_else(|| Uuid::new_v4());
+        let mut record = SessionRecord {
+            id: uuid.to_string(),
+            created_unix: now_unix(),
+            last_used_unix: now_unix(),
+            runs: 1,
+            pr: None,
+            name: None,
+            cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+            access_token: Some(access_token.to_string()),
+        };
+        let serialized = serde_json::to_string_pretty(&record)
+            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
+        SessionStore::atomic_write(&store.record_path(&uuid), &serialized)?;
+        
+        Ok(())
+    }
 
         // For this implementation, we'll just verify the session store is accessible
         let _ = store.list_sessions();

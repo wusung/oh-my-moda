@@ -8,6 +8,9 @@ use uuid::Uuid;
 /// On-disk representation of a stored session (one JSON file per session).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRecord {
+    /// Optional access token for device code flow authentication
+    #[serde(default)]
+    pub access_token: Option<String>,
     /// Session UUID (v4).
     pub id: String,
     /// Unix epoch seconds when the session was created.

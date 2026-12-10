@@ -257,6 +257,14 @@ pub struct ModelSettings {
     /// Only bare strings participate in alias resolution (裁決 BOOT-3-redo：
     /// 物件形式 `{name: ...}` 不解析 alias)。
     pub from_bare_string: bool,
+    /// Device code flow authentication endpoint
+    pub device_code_endpoint: String,
+    /// Device code flow token endpoint
+    pub device_code_token_endpoint: String,
+    /// Device code flow client ID
+    pub device_code_client_id: String,
+    /// Device code flow scope
+    pub device_code_scope: String,
 }
 
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
@@ -289,12 +297,20 @@ impl<'de> Deserialize<'de> for ModelSettings {
                 name,
                 endpoint: String::new(),
                 api_key: String::new(),
+                device_code_endpoint: String::new(),
+                device_code_token_endpoint: String::new(),
+                device_code_client_id: String::new(),
+                device_code_scope: String::new(),
                 from_bare_string: true,
             }),
             ModelRepr::Object { name, endpoint, api_key } => Ok(ModelSettings {
                 name,
                 endpoint,
                 api_key,
+                device_code_endpoint: String::new(),
+                device_code_token_endpoint: String::new(),
+                device_code_client_id: String::new(),
+                device_code_scope: String::new(),
                 from_bare_string: false,
             }),
         }
