@@ -116,6 +116,10 @@ pub struct Settings {
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Device code flow configuration
+    #[serde(default)]
+    pub device_code_flow: DeviceCodeFlowSettings,
+
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -165,6 +169,7 @@ impl Default for Settings {
                 skills: SkillsSettings::default(),
                 context: ContextSettings::default(),
                 sandbox: SandboxSettings::default(),
+                device_code_flow: DeviceCodeFlowSettings::default(),
                 permissions_fail_closed: false,
                 fail_closed_source: None,
                 model_policy_raw: PolicyRaw::default(),
@@ -257,14 +262,6 @@ pub struct ModelSettings {
     /// Only bare strings participate in alias resolution (裁決 BOOT-3-redo：
     /// 物件形式 `{name: ...}` 不解析 alias)。
     pub from_bare_string: bool,
-    /// Device code flow authentication endpoint
-    pub device_code_endpoint: String,
-    /// Device code flow token endpoint
-    pub device_code_token_endpoint: String,
-    /// Device code flow client ID
-    pub device_code_client_id: String,
-    /// Device code flow scope
-    pub device_code_scope: String,
 }
 
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
@@ -297,20 +294,12 @@ impl<'de> Deserialize<'de> for ModelSettings {
                 name,
                 endpoint: String::new(),
                 api_key: String::new(),
-                device_code_endpoint: String::new(),
-                device_code_token_endpoint: String::new(),
-                device_code_client_id: String::new(),
-                device_code_scope: String::new(),
                 from_bare_string: true,
             }),
             ModelRepr::Object { name, endpoint, api_key } => Ok(ModelSettings {
                 name,
                 endpoint,
                 api_key,
-                device_code_endpoint: String::new(),
-                device_code_token_endpoint: String::new(),
-                device_code_client_id: String::new(),
-                device_code_scope: String::new(),
                 from_bare_string: false,
             }),
         }
@@ -540,6 +529,38 @@ pub struct SandboxFilesystem {
     /// 這是軟邊界，不是 OS 層強制隔離（FR-153-18 Phase 1 聲明）。
     #[serde(rename = "denyRead", default)]
     pub deny_read: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct DeviceCodeFlowSettings {
+    /// Device code endpoint for the identity provider
+    #[serde(default = "default_device_code_endpoint")]
+    pub device_code_endpoint: String,
+    /// Token endpoint for the identity provider
+    #[serde(default = "default_token_endpoint")]
+    pub token_endpoint: String,
+    /// Client ID for the application
+    #[serde(default = "default_client_id")]
+    pub client_id: String,
+    /// Scope for the token request
+    #[serde(default = "default_scope")]
+    pub scope: String,
+}
+
+fn default_device_code_endpoint() -> String {
+    "https://login.microsoftonline.com/common/oauth2/v2.0/devicecode".to_string()
+}
+
+fn default_token_endpoint() -> String {
+    "https://login.microsoftonline.com/common/oauth2/v2.0/token".to_string()
+}
+
+fn default_client_id() -> String {
+    "04b07795-8ddb-461a-bbee-02f9e1bf7b46".to_string()
+}
+
+fn default_scope() -> String {
+    "https://management.core.windows.net/.default".to_string()
 }
 
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
