@@ -47,7 +47,6 @@ fn tint(code: &str, s: &str) -> String {
         s.to_string()
     }
 }
-}
 
 /// Print the assistant block opener: terminate the pending prompt line,
 /// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
@@ -57,7 +56,7 @@ fn tint(code: &str, s: &str) -> String {
 /// (kernel echo leaves the cursor at line start, but the prompt itself is
 /// printed without a trailing newline); the second is the separator blank line.
 pub fn assistant_begin() {
-    if !interactive() {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         return;
     }
     println!(); // End the prompt line
@@ -70,7 +69,7 @@ pub fn assistant_begin() {
 /// Print the assistant block closer: one trailing blank line (FR-154-01).
 /// No-op when stdin is not a TTY (FR-154-12).
 pub fn assistant_end() {
-    if !interactive() {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         return;
     }
     println!();
@@ -79,7 +78,7 @@ pub fn assistant_end() {
 /// Print the bottom bar with permission mode, interrupt instructions, and agent count.
 /// No-op when stdin is not a TTY (FR-154-12).
 pub fn bottom_bar(permission_mode: PermissionMode, agent_count: usize) {
-    if !interactive() {
+    if !(std::io::stdin().is_terminal() && std::io::stdout().is_terminal()) {
         return;
     }
 
@@ -196,4 +195,24 @@ mod tests {
         g.admit(&mut s);
         assert_eq!(s, "2+3=?\n");
     }
+}
+
+
+/// True when stdin and stdout are both terminals (interactive session).
+pub fn interactive() -> bool {
+    std::io::stdin().is_terminal() && std::io::stdout().is_terminal()
+}
+
+/// Render the prompt for interactive sessions.
+/// Returns the prompt string, including the session name if provided.
+pub fn prompt(name: Option<&str>) -> String {
+    if !interactive() {
+        return String::new();
+    }
+    
+    let mut prompt = "> ".to_string();
+    if let Some(name) = name {
+        prompt.push_str(&format!("({name}) "));
+    }
+    prompt
 }
