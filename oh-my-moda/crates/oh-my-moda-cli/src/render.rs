@@ -47,20 +47,21 @@ fn tint(code: &str, s: &str) -> String {
         s.to_string()
     }
 }
-/// Build the prompt string (`> `), SGR-tinted when colour is
-/// enabled. Callers print it with a `print!` and flush.
 pub fn prompt(name: Option<&str>) -> String {
-    let p = "> ".to_string();
+    let p = match name {
+        Some(name) => format!("[{}] > ", name),
+        None => "> ".to_string(),
+    };
     tint("32", &p)
 }
-/// TTY. Non-TTY stdin keeps the legacy pipe-friendly behaviour (FR-154-12).
 pub fn interactive() -> bool {
     io::stdin().is_terminal()
 }
 
-
 /// Print the assistant block opener: terminate the pending prompt line,
-/// one blank line, then the assistant prefix line (modified for Claude Code compatibility).
+/// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
+/// standalone `assistant` label line, FR-207-07; `* ` without a UTF-8 locale,
+/// same fallback as the tool headers, REQ-200 OQ-1).
 /// No-op when stdin is not a TTY (FR-154-12). The first `\n` ends the `> ` prompt line
 /// (kernel echo leaves the cursor at line start, but the prompt itself is
 /// printed without a trailing newline); the second is the separator blank line.
@@ -70,7 +71,8 @@ pub fn assistant_begin() {
     }
     println!(); // End the prompt line
     println!(); // Separator blank line
-    println!("{}", tint("36", ASSISTANT_MARKER)); // Assistant marker with color
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
     io::stdout().flush().unwrap();
 }
 
