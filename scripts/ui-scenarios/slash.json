@@ -1,0 +1,12 @@
+[
+ {"wait": "trust this folder|for shortcuts|❯", "timeout": 30, "sleep": 1},
+ {"when": "❯ No, exit", "key": "down", "sleep": 0.5},
+ {"when": "❯ Yes, I trust this folder", "key": "enter", "sleep": 3},
+ {"text": "/"},
+ {"snap": "slash-empty"},
+ {"text": "he"},
+ {"snap": "slash-he"},
+ {"key": "esc"},
+ {"key": "ctrl+u"},
+ {"snap": "slash-cleared"}
+]
