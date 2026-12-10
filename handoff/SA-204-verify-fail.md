@@ -161,3 +161,11 @@ CI FAIL 48185589813 build cargo build 失敗
 
 > - crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
 > GUARD FAIL SA-204-swe-1150 crates/ 淨刪除 983 行（新增 319）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-939) oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs(-20) oh-my-moda/crates/oh-my-moda-cli/Cargo.toml(-14) ——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在合併單寫「**大量刪除：** <理由>」
+
+## 重驗：PR #42 與 main 衝突（head 973e209ac1a7faeb29a9eb1343757ae36f2afd00）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-204-swe-1158` 的 PR #42 與 main 衝突（head 973e209ac1a7faeb29a9eb1343757ae36f2afd00），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158 merge main`（不要 rebase／force），解衝突（codemod 改檔），`cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158/oh-my-moda && cargo check --workspace`，`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-204` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
