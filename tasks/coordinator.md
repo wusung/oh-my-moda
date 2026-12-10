@@ -6,7 +6,7 @@
 
 **只做：**
 - 資源：開關 tab、實例上限。
-- 卡住處理：AGENTS.md §7。
+- 卡住處理：skill reference/handoff.md 原 §7。
 - 流程腳本與 hooks：`scripts/`、`scripts/hooks/`。
 - 每日 Done 稽核。
 - 上報使用者：權限、破壞性操作、資源上限。
@@ -19,7 +19,7 @@
 - **技術決策：** 是否重測、修法、止血方式（含 `#[ignore]`）都由 lead 決定。不要自己提議修改程式碼，也不要拿去問使用者。
   - 2026-12-02 使用者：「這個決策應該由 lead 處理」
   - 2026-12-05 使用者：「lead 應該決定程式碼的修改」
-- **代收需求：** 2026-12-05 起，使用者依 AGENTS.md §4.3 直接找 PM、SA、Lead。
+- **代收需求：** 2026-12-05 起，使用者依 skill reference/roles.md 原 §4.3 直接找 PM、SA、Lead。
   - 使用者在 tab 1 提需求時，告訴使用者該找哪個角色。
   - 使用者要求轉達時，才寫 `handoff/<ID>-<角色>.md`，附上原話與日期。
 
@@ -32,7 +32,7 @@
 - 要推翻使用者先前裁示的管理意圖。
 
 ## 2 收件與派工
-- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（2026-12-06 起由 PM 在部署 PASS 並寫好 changelog 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（AGENTS.md §4.1 B.8，由 herdr-prompt-guard 強制）。
+- **收件：** wD:p12 只收 `【回覆 coordinator】`（回答我問的問題）、`【上報使用者】`、`【版本更新】`（2026-12-06 起由 PM 在部署 PASS 並寫好 changelog 後送：版本、changelog、下載方式；收到後把 changelog 本節全文轉給使用者，並依 `docs/usage.md` 對應段落逐步教使用者操作）（skill reference/handoff.md §4.1 B.8，由 herdr-prompt-guard 強制）。
   - 交接單不放「通知 coordinator」這一步。
   - 要知道結果就核對事實：git、檔案、`docs/coordination/patrol.log`、交接單的 Reply 區。
   - 起因：2026-12-04 lead 把完工通知重送到 wD:p12 共 37 次。
@@ -71,13 +71,22 @@
 - **watchdog 的 log 與停止：** log 在 `docs/coordination/patrol.log`；停止方式是關 tab 或 Ctrl+C。
 - **工作停滯時：** 先看 patrol.log 和 watchdog tab 是否還在。
 - **寫腳本：** 用 rg 時不要加 `-h`（那是 help）。
-- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效）：
+- **hooks**（`~/.claude/settings.json`，只在 moda 工作階段生效；例外見下方 edit-guard）：
   - **Stop：** `unexecuted-cmd-guard.sh`。模型常在回覆裡列出指令卻沒呼叫工具，這個 hook 會擋下並要求實際執行。
   - **PreToolUse：** `herdr-prompt-guard`、`path-typo-guard`、`ommd-run-guard`、`git-guard`、`edit-guard`。
+  - **coordinator 也受強制（使用者 2026-12-09）：** edit-guard 的 codemod 導向對 coordinator 工作階段同樣生效——repo 或任何 worktree 內的檔案不得用 Edit／Write 改，一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（`python3 -I - <<'PY'` 從 stdin 執行，暫時腳本放 /tmp/），看最後一行 `CODEMOD OK`。codemod 對 coordinator 也拒寫主 tree 程式碼與防護設定、changelog（只准 PM）、docs/releases/next.md（只准 PM）、review 單（只准 review）；交接單 `handoff/` 與 worktree 內檔案照常可寫。其他 repo 與 repo 外路徑（/tmp、~/.claude memory）不受影響。
   - **攔截紀錄：** 都寫在 `docs/coordination/unexecuted-cmd.log`。
   - **原則：** 看到「已派工／已執行」時，先查 log 與實際狀態再相信。
 
 ## 5 git（coordinator 在主 working tree 的操作）
+- **修改一律送 PR**（使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」；同日「讓 push-remote.sh 能推 PR 分支」這一個 bootstrap 修改經使用者同意直接推 main 一次，之後全走 PR）：
+  - 範圍：`scripts/`（含 hooks、git-hooks、tests）、`.github/`、`.claude/skills/`、`tasks/coordinator.md`、`AGENTS.md` 等流程／CI 修改。
+  - 做法：拋棄式 worktree `git -C /home/ubuntu/Workspace/oh-my-moda worktree add -b pr/<slug> <路徑> main` → 改檔、跑 `scripts/tests/`、commit（行為與 reference 檔同一 commit）→ `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-open.sh pr/<slug> "<標題>" <說明檔>`（最後一行 `PR OPEN #<n> <url> <head>`；說明檔放 `/tmp/claude-<uid>/` 或 `oh-my-moda-wt/` 底下）→ 推進器規則 10b-pr 自動開 review tab 審查；PASS 且分級 auto 由 `pr-merge.sh` 經 `pr-land.sh` 合併；FAIL 收 `handoff/PR-<n>-review-fail-coordinator.md`（【回覆 coordinator】）。**我不核准、不合併**（作者、審查者、合併者分開；`pr-approve.sh` 2026-12-09 停用，舊登記檔 pr-land.sh 忽略）。
+  - REQUIRES-USER：PR 動到需使用者核准的路徑（分類見 `scripts/lib-roles.sh pr_path_class`：hooks、git hooks、`.github/`、`lib-roles.sh`／`lib-batch.sh`／`lib-hook.sh`、`push-remote.sh`、`pr-*.sh`、`pump.sh`、`.claude/settings*.json`、建置與出版腳本、`oh-my-moda/**`、白名單外；skill reference/guards.md「敏感路徑的兩套定義」）與 `scripts/py/pr_policy.py` 敏感清單（含 `AGENTS.md`、本檔）→ review PASS 也不自動合併（user-merge），由使用者在 GitHub 按 Merge；必要時以【上報使用者】提醒。
+  - `PR SYNC-FAIL`（已合入 GitHub、本機 main 同步失敗）會以【回覆 coordinator】通知；本機 main 有 GitHub 沒有的 commit 時 pr-land.sh 自動建同步 commit（不 reset）；只有與 merge commit 真正衝突才 SYNC-FAIL，由我裁決處理。
+  - 不再直接 commit 到主 tree 的 main 再 push，也不自己 `gh pr merge`。`PR FAIL` 會以【回覆 coordinator】通知：在同一分支修正、commit 後重跑 pr-open.sh（更新同一 PR）。合併後移除 worktree 與本機 `pr/<slug>` 分支。
+  - 不在此限：推進器規則 11 自動提交的 `handoff/*.md`、各角色依程序 commit 的文件（批次報告、`docs/usage.md`、PM 的 backlog／changelog／出版計畫、出版與部署紀錄）。coordinator 自己寫的交接單照舊放 `handoff/` 由規則 11 提交。
+  - 程式碼（`scripts/py/pr_policy.py is_code_path`：任何層級的 `crates/`、`Cargo.toml`／`Cargo.lock`、`*.rs`）不經 `pr/`：pr-open.sh／pr-land.sh 拒絕；pr_policy 另把程式碼列為 `pr/*` 的 user-merge（縱深防護，正常流程在 pr-open.sh 就被擋下）。照舊交角色走批次。
 - **提交：** 只用 `git commit -- <路徑>` 提交自己的檔案；新檔先 `git add <該檔>`。禁止 `git add -A`。
 - **作者身分：** 不 inline `-c user.name`／`-c user.email`。commit 結尾加 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`。
 - **禁止的指令：** 不在任何 worktree 執行 `git clean`、`stash`、`checkout -- .`、`reset --hard`。

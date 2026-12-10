@@ -11,6 +11,11 @@ if [ -n "$big" ]; then
   echo "pre-commit: 拒絕提交建置產物或超過 50MB 的檔案（GitHub 單檔上限 100MB；建置目錄應在 .gitignore）：" >&2
   printf '%s' "$big" | head -10 >&2; echo "  處理：git restore --staged <檔案>（只取消暫存，不刪檔）" >&2; exit 1
 fi
+# backlog 完整性（2026-12-07：PM 以 sed 改壞 backlog）：暫存了 backlog.md 就檢查暫存版本
+if git diff --cached --name-only | grep -qx 'oh-my-moda/docs/requirements/backlog.md'; then
+  r=$(bash /home/ubuntu/Workspace/oh-my-moda/scripts/backlog-check.sh --staged | tail -1)
+  [[ $r == "BACKLOG OK"* ]] || { echo "pre-commit: backlog.md 損壞，拒絕 commit：$r（還原：git restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md，再用 Edit 逐列修改）" >&2; exit 1; }
+fi
 command -v gitleaks >/dev/null || exit 0
 out=$(gitleaks git --pre-commit --staged --redact --no-banner 2>&1) && exit 0
 echo "pre-commit: gitleaks 在暫存的改動中發現疑似憑證，已拒絕 commit（不得把 env 輸出、金鑰、token 寫進檔案）：" >&2

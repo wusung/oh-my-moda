@@ -1,10 +1,10 @@
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall};
 use async_trait::async_trait;
+use futures::Stream;
+use futures::stream::once;
 use reqwest::Client;
 use serde_json::Value;
 use std::pin::Pin;
-use futures::Stream;
-use futures::stream::once;
 
 /// Parse the `tool_calls` array of a single chat-completion choice.
 ///
@@ -71,7 +71,9 @@ impl ModaModel {
 
     /// Helper function to get the API key from the instance or environment.
     fn get_api_key(&self) -> Option<String> {
-        self.api_key.clone().or_else(|| std::env::var("MODA_API_KEY").ok())
+        self.api_key
+            .clone()
+            .or_else(|| std::env::var("MODA_API_KEY").ok())
     }
 }
 
@@ -82,7 +84,8 @@ impl Model for ModaModel {
         prompt: &str,
         tools: Option<Vec<Value>>,
     ) -> Result<Generation, anyhow::Error> {
-        let api_key = self.get_api_key()
+        let api_key = self
+            .get_api_key()
             .ok_or_else(|| anyhow::anyhow!("MODA_API_KEY not set"))?;
 
         let mut messages = Vec::new();
@@ -104,7 +107,8 @@ impl Model for ModaModel {
 
         let payload_str = serde_json::to_string(&payload)?;
 
-        let response = self.client
+        let response = self
+            .client
             .post(&format!("{}/chat/completions", self.endpoint))
             .header("Authorization", format!("Bearer {}", api_key))
             .header("Content-Type", "application/json")
@@ -124,19 +128,24 @@ impl Model for ModaModel {
         let tool_calls = parse_tool_calls(&response_json["choices"][0])?;
 
         Ok(Generation {
-        usage: None, text, tool_calls })
+            usage: None,
+            text,
+            tool_calls,
+        })
     }
 
     async fn stream(
         &self,
         _prompt: &str,
         _tools: Option<Vec<Value>>,
-    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error> {
+    ) -> Result<
+        Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>,
+        anyhow::Error,
+    > {
         // For now, we return an error stream indicating that streaming is not implemented.
-        let stream = once(async {
-            Err(anyhow::anyhow!("Streaming not implemented"))
-        });
-        let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> = Box::pin(stream);
+        let stream = once(async { Err(anyhow::anyhow!("Streaming not implemented")) });
+        let pin: Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>> =
+            Box::pin(stream);
         Ok(pin)
     }
 
@@ -201,8 +210,14 @@ mod tests {
         }));
         let err = parse_tool_calls(&choice).expect_err("invalid JSON string must be a hard error");
         let msg = err.to_string();
-        assert!(msg.contains("test_tool"), "error must name the tool, got: {msg}");
-        assert!(msg.contains("{not json"), "error must include the raw string, got: {msg}");
+        assert!(
+            msg.contains("test_tool"),
+            "error must name the tool, got: {msg}"
+        );
+        assert!(
+            msg.contains("{not json"),
+            "error must include the raw string, got: {msg}"
+        );
     }
 
     #[test]

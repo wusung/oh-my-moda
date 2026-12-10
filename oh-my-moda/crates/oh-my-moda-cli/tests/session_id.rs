@@ -34,7 +34,11 @@ fn ac_042_01_existing_session_is_loaded() {
         .stderr(predicate::str::contains("(loaded)"));
 
     let raw = fs::read_to_string(dir.path().join(format!("{}.json", uuid))).unwrap();
-    assert!(raw.contains("\"runs\": 2"), "runs counter should be 2, got: {}", raw);
+    assert!(
+        raw.contains("\"runs\": 2"),
+        "runs counter should be 2, got: {}",
+        raw
+    );
 }
 
 // AC-042-02: a syntactically valid but nonexistent UUID creates a new session with that id.
@@ -51,7 +55,11 @@ fn ac_042_02_nonexistent_uuid_creates_session() {
         .stderr(predicate::str::contains("(created)"));
 
     let record = dir.path().join(format!("{}.json", uuid));
-    assert!(record.exists(), "session file should be created at {:?}", record);
+    assert!(
+        record.exists(),
+        "session file should be created at {:?}",
+        record
+    );
     let raw = fs::read_to_string(&record).unwrap();
     assert!(raw.contains(uuid));
 }
@@ -67,5 +75,9 @@ fn ac_042_03_invalid_uuid_is_rejected() {
         .code(2)
         .stderr(predicate::str::contains("UUID"));
 
-    assert!(fs::read_dir(dir.path()).map(|mut d| d.next().is_none()).unwrap_or(true));
+    assert!(
+        fs::read_dir(dir.path())
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(true)
+    );
 }

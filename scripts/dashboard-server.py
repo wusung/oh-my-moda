@@ -4,6 +4,7 @@
 GET /        → scripts/dashboard.html.tmpl（頁面以 EventSource 連 /events）
 GET /mermaid.min.js → 流程圖用的 Mermaid（本機副本，不連外）
 GET /req?id=<TaskID> → 需求明細 JSON（backlog 列＋REQ 檔原文）
+GET /changelog?v=<版號> → 該版號的 changelog 段落 JSON（docs/changelog.md；vX.Y.Z 含其各 rc，all 為全部）
 GET /events  → text/event-stream；連上先送目前資料，之後內容有變才送 `event: data`，每 15 秒送註解行保持連線
 收集：scripts/dashboard-data.sh（唯讀：herdr 狀態、git、handoff、backlog、patrol.log）。
   patrol.log／handoff／git refs／deployed.json 有變動 → 立即收集；否則每 REFRESH 秒收集一次（herdr 狀態沒有檔案事件）。
@@ -17,7 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MERMAID = os.path.expanduser("~/.local/share/oh-my-moda/mermaid.min.js")
-NAMES = ["roles", "pipeline", "merges", "backlog", "events", "backlog_items", "dev_commits", "batch_tasks","integrations"]
+NAMES = ["roles", "pipeline", "merges", "backlog", "events", "backlog_items", "dev_commits", "batch_tasks", "integrations", "versions", "workaudit"]
 WATCH = [os.path.join(ROOT, p) for p in ("docs/coordination/patrol.log", "handoff", ".git/refs/heads", ".git/packed-refs")] \
     + [os.path.expanduser("~/.local/state/oh-my-moda/deployed.json")]
 
@@ -78,6 +79,29 @@ def collector(refresh: int) -> None:
 ID_RE = __import__("re").compile(r"^[A-Za-z]+-[0-9A-Za-z]+(?:-[0-9A-Za-z]+)?$")
 BACKLOG = os.path.join(ROOT, "oh-my-moda/docs/requirements/backlog.md")
 REQ_DIR = os.path.join(ROOT, "oh-my-moda/docs/requirements/sa")
+CHANGELOG = os.path.join(ROOT, "docs/changelog.md")
+VER_RE = __import__("re").compile(r"^v\d+\.\d+\.\d+(?:-rc\.\d+)?$")
+
+
+def changelog(v: str) -> dict | None:
+    """版號的 changelog（使用者 2026-12-08：「點了版號要可以看 changelog」）。只讀 docs/changelog.md（PM 維護的正本）。
+    vX.Y.Z-rc.N → 該 rc 的段落；vX.Y.Z → 正式版與其各 rc；all → 全部段落。依檔案順序（新的在前）。"""
+    if v != "all" and not VER_RE.match(v):
+        return None
+    secs, cur = [], None
+    with open(CHANGELOG, encoding="utf-8") as f:
+        for line in f:
+            if line.startswith("## "):
+                cur = {"title": line[3:].strip(), "md": ""}
+                secs.append(cur)
+            elif cur is not None:
+                cur["md"] += line
+    if v != "all":
+        def hit(title: str) -> bool:
+            head = title.split("（", 1)[0].strip()
+            return head == v or ("-rc." not in v and head.startswith(v + "-rc."))
+        secs = [x for x in secs if hit(x["title"])]
+    return {"version": v, "file": "docs/changelog.md", "sections": [{**x, "md": x["md"].strip()} for x in secs]}
 
 
 def req_detail(tid: str) -> dict | None:
@@ -138,6 +162,19 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path.startswith("/req?id="):
             from urllib.parse import unquote
             d = req_detail(unquote(self.path[len("/req?id="):]))
+            body = json.dumps(d, ensure_ascii=False).encode() if d else b"null"
+            self.send_response(200 if d else 404)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path.startswith("/changelog?v="):
+            from urllib.parse import unquote
+            try:
+                d = changelog(unquote(self.path[len("/changelog?v="):]))
+            except OSError:
+                d = None
             body = json.dumps(d, ensure_ascii=False).encode() if d else b"null"
             self.send_response(200 if d else 404)
             self.send_header("Content-Type", "application/json; charset=utf-8")

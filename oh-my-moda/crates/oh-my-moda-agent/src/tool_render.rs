@@ -78,8 +78,9 @@ fn tint(code: &str, s: &str) -> String {
     }
 }
 
-/// Terminal column count via ioctl(TIOCGWINSZ); fallbacks: `COLUMNS`, then 80.
+/// Terminal column count via ioctl(TIOCGWINSZ) on unix; fallbacks: `COLUMNS`, then 80.
 fn terminal_width() -> usize {
+    #[cfg(unix)]
     unsafe {
         let mut ws: libc::winsize = std::mem::zeroed();
         if libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
@@ -109,6 +110,13 @@ fn ellipsis() -> &'static str {
     } else {
         ELLIPSIS_ASCII
     }
+}
+
+/// Bullet glyph shared by tool headers (FR-200-01) and the interactive
+/// assistant prefix (REQ-207 FR-207-02): `●`, or `*` without a UTF-8 locale
+/// (OQ-1).
+pub fn bullet_glyph() -> &'static str {
+    if cached_utf8_locale() { "●" } else { "*" }
 }
 
 /// Truncate `s` to at most `max` chars, appending a single ellipsis when

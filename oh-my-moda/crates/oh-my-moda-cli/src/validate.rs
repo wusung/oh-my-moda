@@ -7,7 +7,9 @@
 /// them) and must not change.
 pub fn validate_prefix(prefix: &str) -> Result<(), String> {
     if prefix.is_empty() || prefix.len() > 64 {
-        return Err("--remote-control-session-name-prefix must be 1-64 characters long".to_string());
+        return Err(
+            "--remote-control-session-name-prefix must be 1-64 characters long".to_string(),
+        );
     }
     if !prefix
         .chars()

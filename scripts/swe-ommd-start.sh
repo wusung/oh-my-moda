@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 常駐的 ommd swe（tab 固定 swe-ommd）：開 tab，或在既有 tab 換到新任務的 worktree 重啟 ommd。
 # 使用者 2026-12-05：「第1個 swe 用 ommd 跑」→「改為固定一個 swe-ommd，其他2個還是保持」——swe-ommd 常駐、不佔 swe 名額（moda 的 swe-N 上限 4）。
-# 用法（lead 執行；worktree 須已依 AGENTS.md 從 main 建好）：
+# 用法（lead 執行；worktree 須已依 skill reference/roles.md swe-ommd 節從 main 建好）：
 #   bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree 絕對路徑> <user|auto>
 #   tab 名稱固定為 swe-ommd（使用者 2026-12-05：「把這個tab 取名為 swe-ommd」）；交接單命名 <TaskID>-swe-ommd.md，worktree／分支 <TaskID>-swe-ommd。
 #   第二個參數＝ommd 權限模式，由 lead 決定（auto＝全部自動核准，ommd 無路徑隔離；user＝每次工具呼叫要人按 y，無人值守會卡住）。
@@ -36,7 +36,7 @@ touch "$COORD/.ommd-tab-$L"
 # 每個任務一個固定 session id，換版時 swe-ommd-reload.sh 以同一個 id 還原對話（不用 --name：具名 session 共用固定 UUID，見 handoff/ISSUE-4-session-resume-defect.md）
 SID=$(cat /proc/sys/kernel/random/uuid)
 printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$(basename "$WT")" > "$COORD/.swe-ommd-session"
-command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM" >/dev/null
+command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM --name '$(basename "$WT")'" >/dev/null
 for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
 log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
 echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，--permission-prompts $PERM，狀態 $(ommd_status "$pane")）"

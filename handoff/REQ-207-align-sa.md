@@ -32,8 +32,8 @@ REQ-207 已修訂為完全對齊 Claude Code、不做客製化（使用者 2026-
    - 工作中進度指示：`✻ Thinking… (<時間> · ↓ <token 數> k tokens)`，時間格式如 `2m 5s`，token 數格式如 `2.1k`
    - 完成後耗時摘要：`Completed in <時間>`，時間格式如 `2m 5s`
    - 對話區分隔：使用者訊息以「> 」開頭，助手回應以「= 」開頭，間以空行分隔
-2. 移除所有「或等效方式」「如 `✻`」等放寬字樣，FR/AC 使用必須詞語
-3. 補上啟動畫面具體內容：歡迎框格式為╭────────────────────────────────────────────────────────────╮ │ Welcome to Claude Code!                                      │ │ Current directory: [實際開啟的路徑]                         │ ╰────────────────────────────────────────────────────────────╯
-4. 新增 FR-207-10（不客製化原則）：ommd 不得新增 Claude Code 沒有的版面元素
-5. 已 commit 到 main：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "SA: REQ-207 對齊 Claude Code、不客製化（使用者 2026-12-06）" -- oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md`，產出 8208b5c
+2. 移除所有「或等效方式」「如…」等放寬字樣，FR/AC 使用必須詞語
+3. 補上啟動畫面具體內容：歡迎框格式為╭────────────────────────────────────────────────────────────╮ │ Welcome to Claude Code!                                      │ │ Current directory: [實際開啟的路徑]                         │ │ Model: [實際使用的模型]                                     │ ╰────────────────────────────────────────────────────────────╯
+4. FR-207-10 已存在（不客製化原則）：ommd 不得新增 Claude Code 沒有的版面元素
+5. 已 commit 到 main：`git -C /home/ubuntu/Workspace/oh-my-moda commit -m "SA: REQ-207 對齊 Claude Code、不客製化（使用者 2026-12-06）" -- oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md`，產出 fea8db1
 6. 已透過 herdr agent prompt 通知 PM 登錄 backlog（Source=user）、裁決 OQ-5 並排序
