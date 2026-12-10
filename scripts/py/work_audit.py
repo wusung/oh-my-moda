@@ -87,7 +87,7 @@ BLOCKER_WINDOW = ("BATCH-*-test-fail-triage.md", "INTEGRATE-*-deploy-fail.md")  
 BLOCKER_STATUS = ("RELEASE-fail-*-triage.md", "REGRESS-*-triage.md")                                    # release-status.sh 列出的
 NEXT = {
     "handoff": "Read 該單，依單上要求裁決／派工／執行；完成在 Reply 寫結案（**Done：**…）或派出的交接單絕對路徑",
-    "swe": "依派工單繼續：改 code → cargo check → commit → 交合併單",
+    "swe": "依派工單繼續：改 code → commit → task_pr.py 開 PR（build／test 由 CI 判定）",
     "blocker": "依 TRIAGE-procedure.md 處理，裁決與派出的修正單絕對路徑寫在該單 Reply",
     "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
     "merge-hold": "批次已停用（hold-batch）、task PR 流程已上線，但此合併單沒有 task PR：coordinator 執行 scripts/py/migrate_merge_tickets.py 轉成 task PR，或交 lead 裁決（作廢／派 swe 以 task_pr.py 開 PR）",
