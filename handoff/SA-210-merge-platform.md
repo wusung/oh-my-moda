@@ -2,40 +2,27 @@
 **PR:** #30 https://github.com/wusung/oh-my-moda/pull/30
 **分支：** SA-210-swe-1167
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
-**Head：** abfb3bbfae536df53dc22d6519ef7efb857fda7a
+**Head：** aed7d8059e67400bcfdb0a97ca4d657813886e63
 **標題：** Fix session name handling and merge conflicts
-**開立：** task_pr.py 2026-12-10 09:31:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-10 10:31:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210
 分支: SA-210-swe-1167
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
 本次修正與原因:
-1. 合併了最新的 main 分支以解決 PR #30 與 main 的衝突。
-2. 修復了 session name 處理邏輯，使得使用 `--name` 選項時能正確建立或載入具有指定名稱的獨立 session，而非強制使用預設 session UUID。
-   這解決了 review agent 失敗：修改 prompt 函式，使其忽略 session name，導致既有測試失敗（cargo test）。
+1. 修復了 plugin.rs 中的類型不匹配問題，在處理 zip 檔案項目名稱時，safe_enclosed_name 函數需要接受 &str 類型的參數，但我們傳遞了 String 類型。
+2. 這導致編譯錯誤：expected reference `&str`, found enum `Cow<'_, str>`.
+3. 透過將 safe_enclosed_name(name) 変更為 safe_enclosed_name(&name) 來修正此問題。
 cargo check 最後 5 行:
-  |
-8 | console = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `console`
-warning: unused dependency `crossterm`
- --> crates/oh-my-moda-ui/Cargo.toml:7:1
-  |
-7 | crossterm = "0.27"
-  | ^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `crossterm`
-warning: unused dependency `markdown`
- --> crates/oh-my-moda-ui/Cargo.toml:9:1
-  |
-9 | markdown = { workspace = true }
   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
   |
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
 git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 log --oneline main..HEAD:
+aed7d805 Merge branch 'main' into SA-210-swe-1167
+b7b93b76 SA-210: Fix type mismatch in plugin.rs for zip entry name handling
 abfb3bbf SA-210: Fix session name handling to properly create/lookup sessions by name instead of forcing default session UUID
 9d1919c8 Merge branch 'main' into SA-210-swe-1167
 a2ad155d Merge branch 'main' into SA-210-swe-1167
