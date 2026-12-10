@@ -28,3 +28,6 @@
 ## Reply
 
 **Done:** Research completed and documented in `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/RESEARCH-dir-conventions.md` (commit 4828dd5e).
+Notified lead via herdr agent prompt.
+
+SA DONE RESEARCH-dir-conventions
