@@ -200,7 +200,7 @@ flowchart LR
 - platform 不修改程式碼（測試報告、QA、批次報告除外）。
 
 ### 3.8 無法判定的合併單（原 4a，由 lead 裁決）
-推進器判為 unknown（無任務 worktree、main 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 lead 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`：作廢就移到 `handoff/archive/`（附理由）；續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。
+推進器判為 unknown（無任務 worktree、main 也無其程式碼 commit）持續 30 分鐘（`MERGE_UNKNOWN_GRACE`）→ 推 triage 執行 `handoff/MERGE-UNKNOWN-procedure-lead.md`（檔名沿用；pump.sh 推 `$TRIAGE`）：作廢就移到 `handoff/archive/`（附理由）；續做就補 `**Worktree:**` 欄讓推進器判為 pending；結果寫在程序單 Reply。
 
 ### 3.9 合入定義（原 5）
 任務合入＝task PR 的 merge-guard、CI、review 通過，經 pr-merge.sh 以 `gh pr merge` 合入 main、本機 main 已同步、platform 收尾完成（worktree／分支已清理）；之後由出版流程處理（回退用批次：在批次 worktree build＋test＋驗收通過、經 batch-done.sh 合入 main）。
@@ -246,7 +246,7 @@ flowchart LR
 | verify-fail／驗收 FAIL | 實作缺陷 | `swe-fix-start.sh`／`swe-redo-start.sh` 開 dev-N |
 | 同上 | 需求待釐清 | 推 PM 執行 `CLARIFY-procedure-pm.md`，出現 `**釐清完成：**` 後才派 |
 | verify-fail 有 `**暫停：** <理由>` | — | 不派（刪該行恢復） |
-| 合併單無法判定 30 分鐘 | — | 推 lead `MERGE-UNKNOWN-procedure-lead.md`（§3.8） |
+| 合併單無法判定 30 分鐘 | — | 推 triage `MERGE-UNKNOWN-procedure-lead.md`（§3.8） |
 | 合併非衝突錯誤 | — | `BATCH-<id>-merge-fail-triage.md` 交 triage |
 | 測試失敗無法歸因 | — | `BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入 |
 
