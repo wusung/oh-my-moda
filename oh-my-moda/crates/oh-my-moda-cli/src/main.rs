@@ -2865,37 +2865,8 @@ async fn async_main(args: Args) {
                         }
                     },
                     Err(_) => {
-                        let hits = store.find_by_name(&raw);
-                        match hits.len() {
-                            0 => {
-                                eprintln!("Error: session not found: {}", raw);
-                                std::process::exit(1);
-                            }
-                            1 => match Uuid::parse_str(&hits[0].id) {
-                                Ok(id) => match store.load_existing(&id) {
-                                    Ok(Some(rec)) => {
-                                        eprintln!("Session: {} (loaded)", rec.id);
-                                        resolved_session = Some(id);
-                                    }
-                                    _ => {
-                                        eprintln!("Error: session not found: {}", raw);
-                                        std::process::exit(1);
-                                    }
-                                },
-                                Err(_) => {
-                                    eprintln!("Error: stored session id '{}' is invalid", hits[0].id);
-                                    std::process::exit(1);
-                                }
-                            },
-                            _ => {
-                                eprintln!("Error: multiple sessions named '{}'; use --resume <id>:", raw);
-                                for h in &hits {
-                                    let when = oh_my_moda_agent::history::format_unix_utc(h.last_used_unix);
-                                    eprintln!("  {}  {}", h.id, when);
-                                }
-                                std::process::exit(2);
-                            }
-                        }
+                        eprintln!("Error: invalid session id format (expected UUID)");
+                        std::process::exit(2);
                     }
                 }
             }
