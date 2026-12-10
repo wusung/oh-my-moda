@@ -2075,8 +2075,60 @@ async fn async_main(args: Args) {
             }
         }
     } else if args.name.is_some() {
-        // Named interactive session: attach to the default session so --resume <name> finds its history.
-        resolved_session = Some(DEFAULT_SESSION_UUID);
+        let name = args.name.as_ref().unwrap();
+        let store = SessionStore::with_default_dir();
+        let hits = store.find_by_name(name);
+        match hits.len() {
+            0 => {
+                // No existing session with this name, create a new one
+                let new_id = Uuid::new_v4();
+                match store.load_or_create(new_id) {
+                    Ok((mut record, _created)) => {
+                        record.name = Some(name.clone());
+                        let serialized = serde_json::to_string_pretty(&record)
+                            .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                        match serialized {
+                            Ok(s) => {
+                                let dir = SessionStore::default_dir();
+                                let path = dir.join(format!("{}.json", new_id));
+                                match atomic_write(&path, &s) {
+                                    Ok(_) => {
+                                        resolved_session = Some(new_id);
+                                        eprintln!("Session: {} (created with name '{}')", new_id, name);
+                                    }
+                                    Err(e) => {
+                                        eprintln!("Error: {}", e);
+                                        std::process::exit(1);
+                                    }
+                                }
+                            },
+                            Err(e) => {
+                                eprintln!("Error: {}", e);
+                                std::process::exit(1);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("Error: {}", e);
+                        std::process::exit(1);
+                    }
+                }
+            }
+            1 => {
+                // Exactly one session with this name, use it
+                resolved_session = Some(Uuid::parse_str(&hits[0].id).unwrap());
+                eprintln!("Session: {} (loaded with name '{}')", hits[0].id, name);
+            }
+            _ => {
+                // Multiple sessions with this name
+                eprintln!("Error: multiple sessions named '{}'; use --resume <id> to specify which one", name);
+                for h in &hits {
+                    let when = oh_my_moda_agent::history::format_unix_utc(h.last_used_unix);
+                    eprintln!("  {}  {}", h.id, when);
+                }
+                std::process::exit(2);
+            }
+        }
     }
 
     // Handle cloud argument (SA-207)
