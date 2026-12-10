@@ -70,6 +70,15 @@ class Settings(unittest.TestCase):
         self.assertEqual(prompts, ["Bash(herdr agent prompt wD:p12 :*)"])
         self.assertFalse([a for a in s["allow"] if a.startswith(("Bash(herdr pane send", "Bash(herdr pane run", "Bash(rg", "Bash(cat"))])
 
+    def test_referenced_scripts_exist(self):
+        """settings 與 prompt 引用的 repo 腳本都必須存在（PR #50 review 疑慮：work_audit.py）。"""
+        text = (ROOT / "scripts" / "chat" / "settings.json").read_text() + (ROOT / "scripts" / "chat" / "prompt.md").read_text()
+        import re
+        refs = sorted(set(re.findall(r"/home/ubuntu/Workspace/oh-my-moda/(scripts/py/[\w.-]+\.py)", text)))
+        self.assertIn("scripts/py/work_audit.py", refs)
+        for r in refs:
+            self.assertTrue((ROOT / r).is_file(), r)
+
 
 if __name__ == "__main__":
     unittest.main()
