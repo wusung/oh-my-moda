@@ -10,3 +10,5 @@
 3. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**Done:** 派出修復單以恢復守護進程代碼的條件編譯，修復Windows構建失敗。修復單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-c9555bf339c5-fix-platform-specific-daemonode.md

@@ -28,7 +28,7 @@
 2. 用 WebSearch／WebFetch 查官方文件，逐項記錄來源 URL。
 3. 在沙盒中觀察 Claude Code 的行為，不碰真實專案；需要時與 coordinator 確認沙盒做法。
 4. 寫研究檔與 REQ，然後 `git -C /home/ubuntu/Workspace/oh-my-moda add <檔> && git -C /home/ubuntu/Workspace/oh-my-moda commit -m "SA-STUDY-cc-system-prompt: …" -- <檔>`，貼上真實輸出。
-5. 在本單 `## Reply
+5. 在本單 `## Reply` 寫結論摘要（5 行內）、REQ 清單與 commit hash。
 **結論摘要**
 完成 Claude Code system prompt 行為研究，編寫 REQ-237-core-system-prompt.md、REQ-238-environment-memory-injection.md、REQ-239-subagent-system-prompt.md 並解決重複 FR ID 衝突（已刪除重複的 REQ-237-identity-role.md 和 REQ-238-response-length.md）。
 
@@ -54,4 +54,4 @@ REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-
 **完成：** 2026-12-10
 **Done：** SA-STUDY-cc-system-prompt 完成，已提交 REQ-237 至 REQ-243，PM 已裁決並登錄 backlog.
 
-SA DONE REQ-237,REQ-238,REQ-239,REQ-240,REQ-241,REQ-242,REQ-243
+SA NO-GAP v2.1.341
