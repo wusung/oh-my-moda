@@ -28,6 +28,7 @@ use crossterm::{
 use std::io::{self, stdout, Write, Read, IsTerminal};
 use std::path::PathBuf;
 use tracing;
+use unicode_width::UnicodeWidthStr;
 use tracing_subscriber;
 use dirs;
 use std::env;
@@ -4149,13 +4150,31 @@ async fn async_main(args: Args) {
     }
 }
 
-/// Display welcome message matching Claude Code style
 fn display_welcome_screen(current_dir: &str, model_name: &str) {
     // Welcome screen matching Claude Code style exactly
+    // We will use display width (unicode-width) to pad the content to 60 display width cells.
+    const INNER_WIDTH: usize = 60;
+
+    // Helper to pad a string to INNER_WIDTH display width cells (left-aligned, pad with spaces on the right)
+    let pad = |s: &str| {
+        let width = s.width();
+        if width >= INNER_WIDTH {
+            s.to_string()
+        } else {
+            let padding = " ".repeat(INNER_WIDTH - width);
+            format!("{}{}", s, padding)
+        }
+    };
+
+    let welcome_line1 = "Welcome to Claude Code!";
+    let welcome_line2 = format!("Current directory: {}", current_dir);
+    let welcome_line3 = format!("Model: {}", model_name);
+
     let welcome = format!(
-        "╭────────────────────────────────────────────────────────────╮\n         │ Welcome to Claude Code!                                      │\n         │ Current directory: {current_dir:<48} │\n         │ Model: {model_name:<50} │\n         ╰────────────────────────────────────────────────────────────╯",
-        current_dir = current_dir,
-        model_name = model_name
+        "╭────────────────────────────────────────────────────────────╮\n         │ {welcome_line1} │\n         │ {welcome_line2} │\n         │ {welcome_line3} │\n         ╰────────────────────────────────────────────────────────────╯",
+        welcome_line1 = pad(welcome_line1),
+        welcome_line2 = pad(welcome_line2),
+        welcome_line3 = pad(welcome_line3)
     );
 
     print!("{}", welcome);
@@ -4316,19 +4335,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let mut pending_prompt = initial_prompt;
     loop {
         // Show session name in prompt if set (TTY only; FR-154-12)
-        if render::interactive() {
-            match &args.name {
-                Some(name) => print!("{}", render::prompt(Some(name))),
-                None => print!("{}", render::prompt(None)),
-            }
-            io::stdout().flush().unwrap();
-
-            // Show bottom bar with permission mode, interrupt instructions, and agent count
-            let agent_lock = agent.lock().unwrap();
-            let permission_mode = agent_lock.settings.permissions.mode;
-            let agent_count = agent_lock.subagent_manager.list_subagents().len();
-            render::bottom_bar(permission_mode, agent_count);
-        }
 
         let mut input = String::new();
         if let Some(q) = pending_prompt.take() {
