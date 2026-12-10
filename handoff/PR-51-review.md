@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-51-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2a9a65771a53b893ea2c4c9f5b8b7d5953b81c89
+**Review：** FAIL
+- .claude/skills/oh-my-moda-workflow/reference/handoff.md｜實作缺陷｜引用不存在的檔案 `handoff/MERGE-UNKNOWN-procedure-lead.md`
+- .claude/skills/oh-my-moda-workflow/reference/lifecycle.md｜實作缺陷｜引用不存在的檔案 `handoff/MERGE-UNKNOWN-procedure-lead.md`（兩處）
