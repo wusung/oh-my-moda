@@ -2,11 +2,9 @@
 **PR:** #36 https://github.com/wusung/oh-my-moda/pull/36
 **分支：** SA-205-swe-20261224
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-20261224
-**Head：** 6ebd5671658e68c371cf1dd1eb485f6bd92b5f2f
-**標題：** Redo 實作 device code flow 認證功能
-**開立：** task_pr.py 2026-12-10 17:01:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
-
-**本次修正與原因：** Made device code flow endpoints configurable and ensured access token storage
+**Head：** 5636581c089e8698532a67fd97e0cecce8e3534b
+**標題：** Fix device code flow implementation - remove duplicate function and fix conflict marker
+**開立：** task_pr.py 2026-12-10 20:24:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-205
