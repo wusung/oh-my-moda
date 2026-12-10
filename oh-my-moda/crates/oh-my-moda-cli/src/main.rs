@@ -3596,7 +3596,7 @@ async fn async_main(args: Args) {
                     // Actual plugin initialization logic
                     let target_dir = match directory.as_deref() {
                         // If directory is specified, use it (for backwards compatibility)
-                        Some(dir) => std::path::Path::new(dir),
+                        Some(dir) => std::path::PathBuf::from(dir),
                         // If no directory specified, use the default skills directory ~/.claude/skills/
                         None => {
                             dirs::home_dir()
