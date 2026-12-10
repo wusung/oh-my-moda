@@ -48,3 +48,4 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-205` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+**釐清完成：** 2026-12-10 09:00:00 PM —— dev 要做：1. 解決 git 衝突標記在 tool_render.rs 行 255；2. 確認 agent.rs 中 is_default_mode 變數正確定義；3. 使 device_code_flow.rs 端點和範圍可配置；4. 實際儲存 access token；dev 不做：修改無關程式碼；REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md 已更新（加入 NFR-101-06），見 commit 64157cee
