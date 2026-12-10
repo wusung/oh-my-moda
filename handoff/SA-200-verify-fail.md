@@ -72,3 +72,10 @@ error: test failed, to rerun pass `-p oh-my-moda-cli --test d018_input_echo`
 **建議修正點**：在原分支修正、cargo check、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-200` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #35 重推未修正（head 68b1f9330aa061262c80884f4aac08a2d2f12918）
+**來源：** coordinator：上一位修正 swe 未產生新 commit，只改 PR 標題／說明就以同一 head 重推（task_pr.py 舊檢查放行，PR #38 已修），PR 仍停在退回狀態。另 main 編譯失敗已由 PR #39 修復。
+
+**建議修正點**：先 `git merge main`（取得 #39 的編譯修正），依本檔上一段退回原因修正程式碼、commit 產生新 head，再以 task_pr.py open 重推；同一 head 不得重推。
+
+**分類：** 實作缺陷

@@ -22,14 +22,14 @@ class Paths(unittest.TestCase):
         return P.classify_paths([path], kind)[0]
 
     def test_each_sensitive_entry(self):
-        for p in [".github/workflows/ci.yml", ".github/CODEOWNERS", "scripts/hooks/edit-guard.sh", "scripts/git-hooks/commit-msg",
+        for p in [".github/workflows/ci.yml", ".github/CODEOWNERS", "scripts/hooks/git-guard.sh", "scripts/git-hooks/commit-msg",
                   "scripts/pr-merge.sh", "scripts/py/pr_policy.py", "scripts/py/pr_merge.py", "scripts/py/pr_lib.py",
                   "scripts/review-start.sh", "scripts/py/review_start.py",
                   "scripts/push-remote.sh", "scripts/merge-guard.sh", "scripts/py/bash_lint.py",
                   ".claude/settings.json", ".claude/settings.local.json", "oh-my-moda/.claude/settings.json",
                   "AGENTS.md", "oh-my-moda/AGENTS.md", "tasks/coordinator.md",
                   # 2026-12-09 五方審查補漏：scripts/py/**、lib-*.sh、pr-*.sh、pump.sh、ci-result.sh、.claude/**、.gitattributes／.gitmodules、CLAUDE.md
-                  "scripts/py/pr_pump.py", "scripts/py/codemod.py", "scripts/py/new_tool.py", "scripts/ci-result.sh", "scripts/pr-land.sh",
+                  "scripts/py/pr_pump.py", "scripts/py/swe_facts.py", "scripts/py/new_tool.py", "scripts/ci-result.sh", "scripts/pr-land.sh",
                   "scripts/pr-open.sh", "scripts/lib-roles.sh", "scripts/lib-release.sh", "scripts/pump.sh",
                   ".claude/skills/oh-my-moda-workflow/reference/lifecycle.md", ".claude/agents/x.md",
                   ".gitattributes", "oh-my-moda/.gitmodules", "CLAUDE.md", "oh-my-moda/CLAUDE.md"]:
