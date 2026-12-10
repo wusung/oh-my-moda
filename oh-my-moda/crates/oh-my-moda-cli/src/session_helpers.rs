@@ -1,0 +1,220 @@
+use crate::*;
+
+/// Truncate `s` to at most `max` chars, appending "..." when truncated.
+pub(crate) fn truncate_chars(s: &str, max: usize) -> String {
+    let mut chars = s.chars();
+    let mut out: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() {
+        out.push_str("...");
+    }
+    out
+}
+
+/// First user message of a session's history, whitespace-collapsed and truncated.
+pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
+    let path = store.messages_path(id);
+    let entries = oh_my_moda_agent::history::read_history(&path).unwrap_or_default();
+    for e in &entries {
+        if let oh_my_moda_agent::history::HistoryEntry::User { text } = e {
+            let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            return truncate_chars(&collapsed, 60);
+        }
+    }
+    String::new()
+}
+
+/// Attach a history recorder for `session` to `agent` (REQ-010 injection).
+/// Reads the persisted history and seeds the recorder with it.
+pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
+    let Some(id) = session else { return };
+    let store = SessionStore::with_default_dir();
+    let path = store.messages_path(&id);
+    let entries = match oh_my_moda_agent::history::read_history(&path) {
+        Ok(entries) => entries,
+        Err(e) => {
+            eprintln!("Warning: could not read session history {}: {}", path.display(), e);
+            Vec::new()
+        }
+    };
+    agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+}
+
+/// Resolve the session to attach for this invocation.
+/// Creates a fresh session when none was resolved and persistence is enabled,
+/// so every run is resumable. Returns None when persistence is disabled or
+/// session creation fails.
+pub(crate) fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool) -> Option<Uuid> {
+    if no_persistence {
+        return None;
+    }
+    let store = SessionStore::with_default_dir();
+    match resolved {
+        Some(id) => {
+            if store.record_exists(&id) {
+                return Some(id);
+            }
+            match store.load_or_create(id) {
+                Ok(_) => Some(id),
+                Err(e) => {
+                    eprintln!("Warning: could not create session {}: {} (continuing without persistence)", id, e);
+                    None
+                }
+            }
+        }
+        None => {
+            let id = Uuid::new_v4();
+            match store.load_or_create(id) {
+                Ok(_) => Some(id),
+                Err(e) => {
+                    eprintln!("Warning: could not create session record: {} (continuing without persistence)", e);
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
+/// recent activity, returns the chosen id, or None when cancelled.
+pub(crate) fn pick_session_interactive() -> Option<Uuid> {
+    let store = SessionStore::with_default_dir();
+    let sessions = store.list_sessions();
+    if sessions.is_empty() {
+        eprintln!("No saved sessions found.");
+        return None;
+    }
+    const LIMIT: usize = 20;
+    println!("Resume which session?");
+    for (i, rec) in sessions.iter().take(LIMIT).enumerate() {
+        let short: String = rec.id.chars().take(8).collect();
+        let when = oh_my_moda_agent::history::format_unix_utc(rec.last_used_unix);
+        let summary = match rec.name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+            Some(name) => name.to_string(),
+            None => match Uuid::parse_str(&rec.id) {
+                Ok(u) => {
+                    let s = first_user_summary(&store, &u);
+                    if s.is_empty() { "(no messages)".to_string() } else { s }
+                }
+                Err(_) => "(unknown session)".to_string(),
+            },
+        };
+        println!("  [{}] {}  {}  {}", i + 1, short, when, truncate_chars(&summary, 60));
+    }
+    if sessions.len() > LIMIT {
+        println!("  ... and {} more (not shown)", sessions.len() - LIMIT);
+    }
+    let shown = sessions.len().min(LIMIT);
+    let mut attempts = 0;
+    loop {
+        print!("Enter number (empty to cancel): ");
+        let _ = io::stdout().flush();
+        let mut line = String::new();
+        match io::stdin().read_line(&mut line) {
+            Ok(0) => {
+                println!();
+                return None;
+            }
+            Ok(_) => {}
+            Err(_) => return None,
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            return None;
+        }
+        match trimmed.parse::<usize>() {
+            Ok(n) if (1..=shown).contains(&n) => {
+                return Uuid::parse_str(&sessions[n - 1].id).ok();
+            }
+            _ => {
+                attempts += 1;
+                if attempts >= 3 {
+                    eprintln!("Invalid selection; aborting resume.");
+                    return None;
+                }
+                eprintln!("Invalid selection; enter a number between 1 and {}.", shown);
+            }
+        }
+    }
+}
+
+/// Handle --from-pr: restore the session previously tagged with the given PR identifier.
+/// `--from-pr` requires session persistence; exits 2 when --no-session-persistence is set,
+/// exit 2 on invalid identifiers, exit 1 when no session is tagged for the PR.
+pub(crate) async fn handle_from_pr(args: &Args) {
+    let raw = args.from_pr.as_deref().unwrap_or_default().to_string();
+    let canonical = match SessionStore::normalize_pr(&raw) {
+        Ok(c) => c,
+        Err(_) => {
+            eprintln!("Error: invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw);
+            std::process::exit(2);
+        }
+    };
+    if args.no_session_persistence {
+        eprintln!("Error: --from-pr requires session persistence (--no-session-persistence is set)");
+        std::process::exit(2);
+    }
+    let store = SessionStore::with_default_dir();
+    match store.find_by_pr(&canonical) {
+        Ok(Some(record)) => {
+            let id = match Uuid::parse_str(&record.id) {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("Error: stored session id '{}' is not a valid UUID: {}", record.id, e);
+                    std::process::exit(1);
+                }
+            };
+            match store.load_or_create(id) {
+                Ok((rec, _created)) => {
+                    println!("Restored session: {}", rec.id);
+                    if args.print {
+                        let text = args.prompt.join(" ");
+                        let text = text.trim();
+                        if !text.is_empty() {
+                            println!("Print output: {}", text);
+                        }
+                    }
+                    std::process::exit(0);
+                }
+                Err(e) => {
+                    eprintln!("Error: {}", e);
+                    std::process::exit(1);
+                }
+            }
+        }
+        Ok(None) => {
+            eprintln!("Error: No session found for PR identifier: {}", raw);
+            std::process::exit(1);
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
+/// FR-056-04: resolve the final remote-control session name.
+/// Precedence: (1) explicit `--remote-control NAME` (non "default"), (2) `--name`,
+/// (3) `remote_control_session_name_prefix` + caller-generated `suffix`, (4) "default".
+/// Note: `default_missing_value = "default"` makes "explicit --remote-control default"
+/// indistinguishable from a missing value; `--name` is used as the tie-break.
+/// `suffix` is pre-generated by the caller (e.g. "<timestamp>-<rand8>") and is only
+/// used in the prefix branch; pass any value otherwise. Pure function.
+pub(crate) fn resolve_remote_session_name(
+    remote: Option<&str>,
+    name: Option<&str>,
+    prefix: Option<&str>,
+    suffix: &str,
+) -> String {
+    if let Some(r) = remote {
+        if r != "default" {
+            return r.to_string();
+        }
+    }
+    if let Some(n) = name {
+        return n.to_string();
+    }
+    match prefix {
+        Some(p) => format!("{}{}", p, suffix),
+        None => "default".to_string(),
+    }
+}
