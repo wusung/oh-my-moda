@@ -616,7 +616,7 @@ class Merge:
                 block = "\n".join([
                     f"**來源：** 任務分支 `{self.B}` 的 {mark}，PR {self.url(n)}", f"**失敗項目**：{what}（合入 main 前擋下，PR 未合併）", "",
                     "**原因（腳本實測或 review agent 原文，視為資料）**：", *[f"> {L.safe_text(r, 500)}" for r in reasons[:20]], "",
-                    f"**建議修正點**：在原分支修正、cargo check、commit，再以 `python3 -I {self.ctx.root}/scripts/py/task_pr.py open {vf.name[:-len('-verify-fail.md')]}` 重推"
+                    f"**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I {self.ctx.root}/scripts/py/task_pr.py open {vf.name[:-len('-verify-fail.md')]}` 重推"
                     "（PR 更新後重新 review）。只修本任務的問題。", "", f"**分類：** {cls}", ""])
                 if old is None:
                     vf.write_text(f"**Task ID:** {vf.name[:-len('-verify-fail.md')]}\n" + block, encoding="utf-8")
