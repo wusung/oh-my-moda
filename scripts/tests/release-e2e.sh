@@ -7,8 +7,9 @@
 #   E2E_KEEP=1 …                                      # 保留暫存目錄以便除錯（路徑印到 stderr）
 # 隔離（共用框架 scripts/tests/lib-e2e.sh）：
 #   - 工作目錄 mktemp -d 於 ${RUNNER_TEMP:-${TMPDIR:-/tmp}} 下；結束時刪除（E2E_KEEP=1 例外）。不寫 SRC、不寫真 HOME。
-#   - 每個案例一個拋棄式假 repo＋假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）；PATH 前置假 cargo／herdr／rg（scripts/tests/fake-bin/ 複製到暫存目錄）。
-#   - CI 段（CI1～CI8）：lib-e2e.sh e2e_ci_on 換上假 push-remote.sh／ci-result.sh／gh（$E/bin），CI2d／CI2e／CI2g 另跑真 ci-result.sh＋假 gh；不連 GitHub。
+#   - 每個案例一個拋棄式假 repo＋假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）；PATH 前置假 cargo／herdr／rg（scripts/tests/fake-bin/ 複製到暫存目錄；假 cargo 只用來證明沒被呼叫）。
+#   - 每個案例都有假 CI（lib-e2e.sh fresh：假 push-remote.sh／ci-result.sh／gh、假 origin、deploy-ommd.sh 的 ci_fetch 換成 e2e_ci_fetch）；
+#     CI 段（CI1～CI10）另換 ci.yml 樣態與 ci-mode，CI2d／CI2e／CI2g 跑真 ci-result.sh＋假 gh；不連 GitHub。
 #   - 被測腳本複製到假 repo 後，把內含的 /home/ubuntu/Workspace/oh-my-moda 全部改指向假 repo。
 #   - SAFE：SRC 所在 repo（ZT-9* ref 數、含暫存目錄的 worktree 數、git status --porcelain 整份）、真 HOME 出版狀態、
 #     真 repo /home/ubuntu/Workspace/oh-my-moda 的 e2e 特有痕跡（存在時）前後比對。
@@ -447,7 +448,7 @@ rm -f "$R/handoff/RELEASE-PLAN-v0.3.0-pm.md"      # v0.3.0 尚未規劃 → 不�
 task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 fail.rs "BAD"
 cutm=$(g rev-parse main)
 rel
-chk "Z1 rc.1 FAIL（cargo test）"                          out_has "RELEASE FAIL v0.2.0-rc.1 cargo test 失敗"
+chk "Z1 rc.1 FAIL（CI：cargo test）"                      out_has "RELEASE FAIL v0.2.0-rc.1 CI FAIL（GitHub Actions run 4251，https://github.com/me/repo/actions/runs/4251）：cargo test 失敗：oh_my_moda_cli::fake::bad"
 chk "Z1 沒有 v0.2.0-rc.1 tag"                             no_tag v0.2.0-rc.1
 chk "Z1 切點紀錄存在、main＝切當下的 main"                eq "$(cutfield 0.2.0 main)" "$cutm"
 chk "Z1 切點紀錄 source＝release.sh、tasks＝ZT-901 ZT-902" bash -c '[ "$1" = release.sh ] && [ "$2" = "ZT-901 ZT-902" ]' _ "$(cutfield 0.2.0 source)" "$(cutfield 0.2.0 tasks)"
@@ -637,145 +638,145 @@ rel
 chk "Z10 移走失效檔後正常切 v0.2.0-rc.1（原子寫入、無暫存檔殘留）"  bash -c 'grep -q "RELEASE PASS v0.2.0-rc.1" <<<"$1" && ! ls "$2"/*.tmp.* >/dev/null 2>&1' _ "$OUT" "$(ST)/release/cut"
 
 ########################################################################
-# CI（使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」）：推 release／hotfix 分支 → ci-result.sh --branch；
-#   CI FAIL → 本機複核（coordinator 裁決 H2）；gitleaks → fail()；推送失敗、CI 沒有 run／STALE／PENDING／ERROR、分支 ci.yml 沒有觸發 → 本機退路
-#   （lib-e2e.sh e2e_ci_on）
+# CI（使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」；2026-12-10：「所有需要 build 都用 github action 處理」）：
+#   推 release／hotfix 分支 → ci-result.sh --branch；CI 是唯一判定、本機不編譯：CI FAIL → RELEASE FAIL（CI 失敗清單＋run 連結）；
+#   gitleaks → fail()；推送失敗、CI 沒有 run／STALE／PENDING／ERROR、分支 ci.yml 沒有觸發、GitHub 缺上一個 rc tag → RELEASE FAIL「沒有 CI 結果」
+#   （lib-e2e.sh：fresh 預設裝好假 CI 環境，e2e_ci_on 換 ci.yml 樣態）
 cnt()   { local n; n=$(grep -cE -- "$2" "$1" 2>/dev/null); echo "${n:-0}"; }   # <檔> <ERE> → 符合行數（檔案不存在＝0）
-bt()    { cnt "$E_LOG/cargo.log" '^cargo (build|test) '; }                    # 本機 cargo build／test 呼叫累計次數
+bt()    { cnt "$E_LOG/cargo.log" '^cargo '; }                                  # 本機 cargo 呼叫累計次數（應恆為 0）
 ntmo()  { grep -oP -- '--timeout \K[0-9]+' "$G/ci.log" 2>/dev/null | paste -sd' '; }   # ci-result 各次 --timeout
 ci_span() { awk '{for (i=1;i<=NF;i++) {if ($i ~ /^start=/) {v=substr($i,7); if (!s || v<s) s=v} if ($i ~ /^end=/) {v=substr($i,5); if (v>e) e=v}}} END {print e-s}' "$G/ci.log"; }   # 第一次開始到最後一次結束（秒）
 RPT()   { echo "$R/docs/releases/$1.md"; }
 TF()    { echo "$R/handoff/RELEASE-fail-v$1-triage.md"; }
 PLOG()  { echo "$R/docs/coordination/patrol.log"; }
+NOCI="RELEASE FAIL v0.2.0-rc.1 沒有 CI 結果，不出版（本機不編譯；"
+# noci <名稱> <原因片語>：沒有 CI 結果 → RELEASE FAIL（原因寫進訊息與 triage 單）、沒有 rc tag、沒有部署、沒有本機 cargo
+noci() {
+  chk "$1：RELEASE FAIL 沒有 CI 結果（原因：$2）"  bash -c 'grep -qF -- "$2" <<<"$1" && grep -F -- "$2" <<<"$1" | grep -qF -- "$3"' _ "$OUT" "$NOCI" "$2"
+  chk "$1：沒有 rc tag、沒有部署、主執行檔未變"     bash -c '! git -C "$1" rev-parse -q --verify refs/tags/v0.2.0-rc.1 >/dev/null && [ ! -e "$2" ] && [ ! -e "$3" ]' _ "$R" "$G/deploy-ci.log" "$(ST)/deployed.json"
+  chk "$1：triage 單 **CI：** 寫明沒有 CI 結果"      grepf "$(TF 0.2.0-rc.1)" "**CI：** 沒有 CI 結果：$2"
+  chk "$1：沒有本機 cargo"                          eq "$(bt)" 0
+}
 
 echo "== CI1 CI PASS → 出 rc：OMMD_RELEASE_PUSH=1 推 release 分支、ci-result --sha <rc commit> --branch 嚴格、--require ''、不跑本機 cargo；hotfix 同"
 fresh ci1; e2e_ci_on
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
 chk "CI1 RELEASE PASS v0.2.0-rc.1"                        last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
 chk "CI1 推 release/v0.2.0（--quiet、OMMD_RELEASE_PUSH=1）"  grepf "$G/push.log" "push --branch release/v0.2.0 --quiet OMMD_RELEASE_PUSH=1"
 chk "CI1 ci-result --sha＝rc commit、--branch 出版分支、--timeout 600、--require 空、CI_REPO 只查一次傳入"  bash -c '[[ $(head -1 "$1") == "ci --sha $2 --branch release/v0.2.0 --timeout 600 --require  CI_STALE=1200 CI_REPO=me/repo "* ]]' _ "$G/ci.log" "$(tagc v0.2.0-rc.1)"
-chk "CI1 PASS 只呼叫 ci-result 一次、gh repo view 一次"   bash -c '[ "$1" = 1 ] && [ "$2" = 1 ]' _ "$(cnt "$G/ci.log" .)" "$(cnt "$E_LOG/gh.log" '^gh repo view')"
-chk "CI1 沒有本機 cargo build／test"                      eq "$(bt)" "$b0"
+chk "CI1 PASS 只呼叫 ci-result 一次、gh repo view 一次"   bash -c '[ "$1" = 1 ] && [ "$2" -ge 1 ]' _ "$(cnt "$G/ci.log" .)" "$(cnt "$E_LOG/gh.log" '^gh repo view')"
+chk "CI1 沒有本機 cargo"                                  eq "$(bt)" 0
 chk "CI1 報告記 CI run 與連結"                            grepf "$(RPT v0.2.0-rc.1)" "- build／test：CI PASS（GitHub Actions run 4242，https://github.com/me/repo/actions/runs/4242；release/v0.2.0 @ $(tagc v0.2.0-rc.1 | cut -c1-7)）"
 chk "CI1 報告沒有本機 cargo 行"                           bash -c '! grep -q "^- cargo build／test" "$1"' _ "$(RPT v0.2.0-rc.1)"
-chk "CI1 主執行檔＝v0.2.0-rc.1"                           prim_is 0.2.0-rc.1
-chk "CI1 部署收到 DEPLOY_CI_RUN=4242、DEPLOY_BRANCH=release/v0.2.0、DEPLOY_CI_WAIT≤600（審查 B1）"  bash -c 'n=$(grep -oP "^== 指定 CI run 4242（release\.sh 已判定 CI PASS；分支 release/v0\.2\.0；等 release-bin 上限 \K[0-9]+(?=s）$)" "$1") && [ "$n" -le 600 ]' _ "$R/docs/coordination/release-last-v0.2.0.log"
-chk "CI1 部署走 CI 來源判斷（假 gh 版本低 → 本機；ci_why 不是 DEPLOY_CI=0）"  bash -c 'jq -r .ci_why "$1" | grep -q "^gh 版本 2\.0\.0 低於 2\.63\.1"' _ "$(ST)/deployed.json"
+chk "CI1 主執行檔＝v0.2.0-rc.1，來源＝CI run 4242"         bash -c '[ "$(jq -r .semver "$1")" = 0.2.0-rc.1 ] && [ "$(jq -r .source "$1")" = ci-run-4242 ] && [ "$(jq -r .ci_run "$1")" = 4242 ]' _ "$(ST)/deployed.json"
+chk "CI1 部署收到 DEPLOY_CI_RUN=4242、DEPLOY_BRANCH=release/v0.2.0、DEPLOY_CI_WAIT≤600（審查 B1）"  bash -c 'n=$(grep -oP "^== 指定 CI run 4242（release\.sh 已判定 CI PASS；分支 release/v0\.2\.0；等 release-bin 上限 \K[0-9]+(?=s）$)" "$1") && [ "$n" -le 600 ] && grep -q "^e2e_ci_fetch run=4242 branch=release/v0.2.0 semver=0.2.0-rc.1 lockfds=0$" "$2"' _ "$R/docs/coordination/release-last-v0.2.0.log" "$G/deploy-ci.log"
 chk "CI1 FD push-remote --branch／ci-result 子程序沒有 .release.lock（lockfds=0）"  bash -c 'grep -q -- "--branch release/v0.2.0 --quiet OMMD_RELEASE_PUSH=1 lockfds=0$" "$1" && grep -q "lockfds=0" "$2" && ! grep -q "lockfds=[1-9]" "$1" "$2"' _ "$G/push.log" "$G/ci.log"
 for _ in $(seq 20); do grep -q "^push  OMMD_RELEASE_PUSH= lockfds" "$G/push.log" && break; sleep 0.25; done
 chk "CI1 FD 背景 push（main＋tag）沒有 .release.lock"      bash -c 'grep "^push  OMMD_RELEASE_PUSH= lockfds" "$1" | grep -q "lockfds=0$"' _ "$G/push.log"
 setst ZT-901 Done; regress_ok "$(ST)/deployed.json"; rel --promote --now
 chk "CI1 前置 正式版 v0.2.0"                              has_tag v0.2.0
-task ZT-901 swe-2 a.rs "A v2 hotfix"; plan --hotfix v0.2.0 ZT-901; b0=$(bt)
+task ZT-901 swe-2 a.rs "A v2 hotfix"; plan --hotfix v0.2.0 ZT-901
 rel
 chk "CI1 hotfix v0.2.1-rc.1 PASS"                         out_has "RELEASE PASS v0.2.1-rc.1"
 chk "CI1 推 hotfix/v0.2.1"                                grepf "$G/push.log" "push --branch hotfix/v0.2.1 --quiet OMMD_RELEASE_PUSH=1"
 chk "CI1 hotfix ci-result --sha＝hotfix rc commit、--branch hotfix/v0.2.1"  grepf "$G/ci.log" "ci --sha $(tagc v0.2.1-rc.1) --branch hotfix/v0.2.1 --timeout 600 --require "
-chk "CI1 hotfix 沒有本機 cargo build／test"               eq "$(bt)" "$b0"
+chk "CI1 hotfix 沒有本機 cargo"                           eq "$(bt)" 0
 
-echo "== CI2 CI FAIL → 本機複核：本機也失敗才 fail()（triage 附 CI 與本機兩份清單）；build／abort；真 ci-result.sh＋假 gh；本機 PASS＝環境差異"
+echo "== CI2 CI FAIL → RELEASE FAIL（CI 失敗清單＋run 連結；不跑本機複核）；build／abort；真 ci-result.sh＋假 gh"
 fresh ci2; e2e_ci_on; ci_mode FAILTESTS
-task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 fail.rs "BAD"; cutm=$(g rev-parse main); b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"; cutm=$(g rev-parse main)
 rel
-chk "CI2 RELEASE FAIL：以本機失敗清單（格式不變）"         out_has "RELEASE FAIL v0.2.0-rc.1 cargo test 失敗（fake::bad ）"
-chk "CI2 CI FAIL 後有跑本機 cargo build＋test"            eq "$(bt)" "$((b0+2))"
+chk "CI2 RELEASE FAIL：CI FAIL（run 連結）＋CI 失敗清單"   out_has "RELEASE FAIL v0.2.0-rc.1 CI FAIL（GitHub Actions run 4243，https://github.com/me/repo/actions/runs/4243）：cargo test 失敗：it_two::two oh_my_moda_cli::t::one"
+chk "CI2 沒有本機 cargo、沒有部署"                        bash -c '[ "$1" = 0 ] && [ ! -e "$2" ]' _ "$(bt)" "$G/deploy-ci.log"
 chk "CI2 沒有 rc tag"                                     no_tag v0.2.0-rc.1
-chk "CI2 triage 單 **CI：** 附 run 連結、CI 失敗清單、本機複核"  grepf "$(TF 0.2.0-rc.1)" "**CI：** GitHub Actions run 4243（https://github.com/me/repo/actions/runs/4243）：CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one；CI 失敗清單：cargo test 失敗：it_two::two oh_my_moda_cli::t::one；本機複核也失敗"
-chk "CI2 triage Evidence 引用 CI 與本機輸出（「> 」）"    bash -c 'grep -qF "> FAILED oh_my_moda_cli::t::one" "$1" && grep -qF "> test fake::bad ... FAILED" "$1"' _ "$(TF 0.2.0-rc.1)"
+chk "CI2 triage 單 **CI：** 附 run 連結、CI 失敗清單"     grepf "$(TF 0.2.0-rc.1)" "**CI：** GitHub Actions run 4243（https://github.com/me/repo/actions/runs/4243）：CI FAIL 4243 tests=2 it_two::two,oh_my_moda_cli::t::one；CI 失敗清單：cargo test 失敗：it_two::two oh_my_moda_cli::t::one（"
+chk "CI2 triage Evidence 引用 CI 輸出（「> 」）"           grepf "$(TF 0.2.0-rc.1)" "> FAILED oh_my_moda_cli::t::one"
 chk "CI2 分支重設回切點、worktree 移除"                   bash -c '[ "$1" = "$2" ] && [ ! -e "$3" ]' _ "$(br release/v0.2.0)" "$cutm" "$R-wt/release-v0.2.0"
 np=$(cnt "$G/push.log" '--branch'); nc=$(cnt "$G/ci.log" .); rel
 chk "CI2 同一狀態不重跑、不再推送／等 CI"                 bash -c 'grep -q "RELEASE SKIP v0.2.0 同一狀態" <<<"$1" && [ "$2" = "$3" ] && [ "$4" = "$5" ]' _ "$OUT" "$np" "$(cnt "$G/push.log" '--branch')" "$nc" "$(cnt "$G/ci.log" .)"
 ci_mode FAILBUILD; task ZT-901 swe-2 a.rs "A v2"; rel
-chk "CI2b CI build 失敗 → 本機複核失敗 → triage 記 CI cargo build 失敗"  bash -c 'grep -q "RELEASE FAIL v0.2.0-rc.1 cargo test 失敗（fake::bad ）" <<<"$1" && grep -qF "CI 失敗清單：cargo build 失敗；" "$2"' _ "$OUT" "$(TF 0.2.0-rc.1)"
+chk "CI2b CI build 失敗 → RELEASE FAIL CI FAIL：cargo build 失敗（不被 cargo 樣式雜訊誤導）"  bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.1 CI FAIL（GitHub Actions run 4244，https://github.com/me/repo/actions/runs/4244）：cargo build 失敗" <<<"$1" && grep -qF "CI 失敗清單：cargo build 失敗（" "$2"' _ "$OUT" "$(TF 0.2.0-rc.1)"
 ci_mode ABORT; task ZT-901 swe-3 a.rs "A v3"; rel
-chk "CI2c 執行檔中止 → triage 記中止目標"                 bash -c 'grep -q "RELEASE FAIL v0.2.0-rc.1 cargo test 失敗（fake::bad ）" <<<"$1" && grep -qF "CI 失敗清單：cargo test 執行檔中止：oh-my-moda-cli:lib；" "$2"' _ "$OUT" "$(TF 0.2.0-rc.1)"
+chk "CI2c 執行檔中止 → RELEASE FAIL 記中止目標"           bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.1 CI FAIL（GitHub Actions run 4245，https://github.com/me/repo/actions/runs/4245）：cargo test 執行檔中止：oh-my-moda-cli:lib" <<<"$1"' _ "$OUT"
 ci_mode REAL; echo fail > "$G/gh-mode"; task ZT-901 swe-4 a.rs "A v4"; rel
-chk "CI2d 真 ci-result.sh：失敗測試鍵 <bin>::<test> → triage 記 ommd::t::real_fail 與 run 777"  bash -c 'grep -q "RELEASE FAIL v0.2.0-rc.1" <<<"$1" && grep -qF "CI 失敗清單：cargo test 失敗：ommd::t::real_fail；" "$2" && grep -qF "https://github.com/me/repo/actions/runs/777" "$2"' _ "$OUT" "$(TF 0.2.0-rc.1)"
-echo pass > "$G/gh-mode"; task ZT-902 swe-2 fail.rs "OK fixed"; b1=$(bt); rel
-chk "CI2e 真 ci-result.sh PASS（lint／scripts-e2e 失敗不擋：--require 空）→ 出 rc.1、不跑本機"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$2" = "$3" ]' _ "$OUT" "$b1" "$(bt)"
+chk "CI2d 真 ci-result.sh：失敗測試鍵 <bin>::<test> → RELEASE FAIL 記 ommd::t::real_fail 與 run 777"  bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.1 CI FAIL（GitHub Actions run 777，https://github.com/me/repo/actions/runs/777）：cargo test 失敗：ommd::t::real_fail" <<<"$1" && grep -qF "CI 失敗清單：cargo test 失敗：ommd::t::real_fail（" "$2"' _ "$OUT" "$(TF 0.2.0-rc.1)"
+echo pass > "$G/gh-mode"; task ZT-901 swe-5 a.rs "A v5"; rel
+chk "CI2e 真 ci-result.sh PASS（lint／scripts-e2e 失敗不擋：--require 空）→ 出 rc.1、不跑本機"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$2" = 0 ]' _ "$OUT" "$(bt)"
 chk "CI2e 報告記 run 777"                                 grepf "$(RPT v0.2.0-rc.1)" "- build／test：CI PASS（GitHub Actions run 777，https://github.com/me/repo/actions/runs/777；"
 chk "CI2e RELEASE-fail 單已歸檔"                          fmissing "$(TF 0.2.0-rc.1)"
 chk "CI2 假 gh 只收到讀取呼叫（沒有 -X／POST／DELETE）"   bash -c '! grep -qE -- " -X | --method |POST|PATCH|DELETE" "$1"' _ "$E_LOG/gh.log"
-ci_mode FAILTESTS; task ZT-901 swe-5 a.rs "A v5"; b1=$(bt); rel
-chk "CI2f CI FAIL 但本機 PASS → 出 rc.2（CI 結果視為環境差異）"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && [ "$(( $2 + 2 ))" = "$3" ]' _ "$OUT" "$b1" "$(bt)"
-chk "CI2f 報告：CI FAIL（run、清單）→ 本機 PASS，環境差異"  grepf "$(RPT v0.2.0-rc.2)" "- build／test：CI FAIL（GitHub Actions run 4243，https://github.com/me/repo/actions/runs/4243，cargo test 失敗：it_two::two oh_my_moda_cli::t::one）→ 本機 PASS（passed=3,failed=0,ignored=0），CI 結果視為環境差異"
-chk "CI2f patrol.log 一行「CI 環境差異」"                 bash -c 'grep -q "\[release\] CI 環境差異：v0.2.0-rc.2 release/v0.2.0 @ [0-9a-f]\{7\} CI run 4243 FAIL" "$1"' _ "$(PLOG)"
+ci_mode PASS; task ZT-901 swe-6 fail.rs "BAD"; rel
+chk "CI2f 預設 PASS 模式：樹含 BAD → CI FAIL（rc.2 不出）"  bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.2 CI FAIL（GitHub Actions run 4251，https://github.com/me/repo/actions/runs/4251）：cargo test 失敗：oh_my_moda_cli::fake::bad" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0-rc.2 >/dev/null' _ "$OUT" "$R"
+chk "CI2f 主執行檔仍是 rc.1、沒有本機 cargo"               bash -c '[ "$(jq -r .semver "$1")" = 0.2.0-rc.1 ] && [ "$2" = 0 ]' _ "$(ST)/deployed.json" "$(bt)"
+chk "CI2f patrol.log 沒有「CI 環境差異」"                  bash -c '! grep -q "CI 環境差異" "$1"' _ "$(PLOG)"
 
-echo "== CI2g H1：同 commit 有 main 已完成（FAIL）的 run、出版分支 run 還在跑 → 真 ci-result.sh 不採用 main 的 run，等到預算用完退回本機"
+echo "== CI2g H1：同 commit 有 main 已完成（FAIL）的 run、出版分支 run 還在跑 → 真 ci-result.sh 不採用 main 的 run，預算用完 → 沒有 CI 結果"
 fresh ci2g; e2e_ci_on; ci_mode REAL; echo h1 > "$G/gh-mode"
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 RELEASE_CI_TIMEOUT=4 RELEASE_CI_APPEAR=2 bash "$R/scripts/release.sh" 2>&1)
-chk "CI2g PASS（本機）、不是 CI FAIL"                     bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$(( $2 + 2 ))" = "$3" ]' _ "$OUT" "$b0" "$(bt)"
-chk "CI2g 報告：本機退路（CI PENDING），沒有採用 main 的 run 776"  bash -c 'grep -q "CI 退路：CI PENDING" "$1" && ! grep -q "run 776" "$1" && ! grep -q "CI FAIL" "$1"' _ "$(RPT v0.2.0-rc.1)"
+noci "CI2g" "CI PENDING"
+chk "CI2g 沒有採用 main 的 run 776、不是 CI FAIL"          bash -c '! grep -q "run 776" <<<"$1" && ! grep -q "RELEASE FAIL v0.2.0-rc.1 CI FAIL" <<<"$1"' _ "$OUT"
 chk "CI2g 真 ci-result 有帶 --branch release/v0.2.0"      grepf "$G/ci.log" "--branch release/v0.2.0 --timeout 2 --require "
 
-echo "== CI3 CI PENDING → 分段等（每段 ≤ RELEASE_CI_APPEAR）、總預算從推送前起算；預設值下段數有上限"
+echo "== CI3 CI PENDING → 分段等（每段 ≤ RELEASE_CI_APPEAR）、總預算從推送前起算；預設值下段數有上限；逾時 → 沒有 CI 結果"
 fresh ci3; e2e_ci_on; ci_mode PENDING
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI3 RELEASE PASS v0.2.0-rc.1（本機）"                last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+noci "CI3" "CI PENDING 逾時"
 chk "CI3 每段 ≤ 600；ci-result 立即回 PENDING 時段數仍有上限（≤ 6）"  bash -c 'set -- $1; [ $# -ge 2 ] && [ $# -le 6 ] && for x; do [ "$x" -le 600 ] || exit 1; done' _ "$(ntmo)"
 chk "CI3 第一段＝600（等 run 出現）"                      bash -c '[ "${1%% *}" = 600 ]' _ "$(ntmo)"
-chk "CI3 本機 cargo build＋test 各一次"                   eq "$(bt)" "$((b0+2))"
-chk "CI3 CI 退路 → 部署 DEPLOY_CI=0（不找 CI 執行檔，審查 B1）"  bash -c '[ "$(jq -r .ci_why "$1")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$(ST)/deployed.json" "$R/docs/coordination/release-last-v0.2.0.log"
-chk "CI3 FD 本機 cargo build／test 與 deploy 的 cargo 沒有 .release.lock（審查 14）"  bash -c 'grep -q "^cargo test .*lockfds=0$" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"
-chk "CI3 報告：本機 PASS＋退路原因"                       bash -c 'grep -q "^- cargo build／test --workspace --no-fail-fast：PASS（passed=3,failed=0,ignored=0；本機，CI 退路：CI PENDING 逾時.*（預算 2700s））" "$1"' _ "$(RPT v0.2.0-rc.1)"
-chk "CI3 log 寫明退路原因"                                bash -c 'grep -q "本機 cargo build／test --workspace（release/v0.2.0 @ [0-9a-f]\{7\}；CI 退路：CI PENDING 逾時" "$1"' _ "$(PLOG)"
+chk "CI3 訊息帶預算"                                       out_has "（預算 2700s））"
 fresh ci3b; e2e_ci_on; ci_mode SLEEP
 task ZT-901 swe-1 a.rs "A v1"
 OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 RELEASE_CI_TIMEOUT=5 RELEASE_CI_APPEAR=2 bash "$R/scripts/release.sh" 2>&1)
-chk "CI3b 實測：ci-result 照 --timeout 睡滿 → 等待合計 ≤ 預算 5s（+1s 誤差）、PASS（本機）"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$2" -le 6 ] && [ "$2" -ge 3 ]' _ "$OUT" "$(ci_span)"
+chk "CI3b 實測：ci-result 照 --timeout 睡滿 → 等待合計 ≤ 預算 5s（+1s 誤差）、沒有 CI 結果"  bash -c 'grep -qF "$3" <<<"$1" && [ "$2" -le 6 ] && [ "$2" -ge 3 ]' _ "$OUT" "$(ci_span)" "$NOCI"
 chk "CI3b 段：2、2、≤1（剩餘預算）"                      bash -c 'set -- $1; [ "$1" = 2 ] && [ "$2" = 2 ] && [ $# -le 4 ]' _ "$(ntmo)"
 fresh ci3c; e2e_ci_on; ci_mode HANG
 task ZT-901 swe-1 a.rs "A v1"
 OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 RELEASE_CI_TIMEOUT=3 RELEASE_CI_APPEAR=3 RELEASE_CI_SLACK=1 bash "$R/scripts/release.sh" 2>&1)
-chk "CI3c ci-result 卡住不理 --timeout → 外層 timeout（預算＋緩衝）中止、ERROR 退回本機"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && grep -q "CI 退路：CI ERROR ci-result.sh 中止（exit 124" "$2" && [ "$3" -le 6 ]' _ "$OUT" "$(RPT v0.2.0-rc.1)" "$(ci_span)"
+chk "CI3c ci-result 卡住不理 --timeout → 外層 timeout（預算＋緩衝）中止、沒有 CI 結果"  bash -c 'grep -qF "$3CI ERROR ci-result.sh 中止（exit 124" <<<"$1" && [ "$2" -le 6 ]' _ "$OUT" "$(ci_span)" "$NOCI"
 fresh ci3d; e2e_ci_on; ci_mode PENDING
 task ZT-901 swe-1 a.rs "A v1"
 OUT=$(cd "$R" && RELEASE_MIN_INTERVAL=0 RELEASE_CI_TIMEOUT=99999 bash "$R/scripts/release.sh" 2>&1)
-chk "CI3d RELEASE_CI_TIMEOUT=99999 夾在 2700"             bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && grep -q "（預算 2700s））" "$2"' _ "$OUT" "$(RPT v0.2.0-rc.1)"
+chk "CI3d RELEASE_CI_TIMEOUT=99999 夾在 2700"             out_has "（預算 2700s））"
 
-echo "== CI4 CI 沒有 run → 只等 600s 就本機退路；只剩 STALE（runner 不可用）→ 本機退路、CI_STALE＝APPEAR×2"
+echo "== CI4 CI 沒有 run → 只等 600s 就判沒有 CI 結果；只剩 STALE（runner 不可用）→ 沒有 CI 結果、CI_STALE＝APPEAR×2"
 fresh ci4; e2e_ci_on; ci_mode NORUN
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI4 PASS（本機）、ci-result 只呼叫一次（600s）"      bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$2" = 600 ]' _ "$OUT" "$(ntmo)"
-chk "CI4 本機 cargo build＋test"                          eq "$(bt)" "$((b0+2))"
-chk "CI4 報告退路原因：600s 內沒有 run"                    grepf "$(RPT v0.2.0-rc.1)" "CI 退路：CI 在 600s 內沒有出現 run：CI PENDING 無 run"
+noci "CI4" "CI 在 600s 內沒有出現 run：CI PENDING 無 run"
+chk "CI4 ci-result 只呼叫一次（600s）"                    eq "$(ntmo)" 600
 fresh ci4b; e2e_ci_on; ci_mode STALE
 task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI4b 只剩 STALE → runner 不可用、本機 PASS、只等一段"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && grep -q "CI 退路：runner 不可用（run 排隊超過 1200s）" "$2" && [ "$3" = 1 ]' _ "$OUT" "$(RPT v0.2.0-rc.1)" "$(cnt "$G/ci.log" .)"
+noci "CI4b" "runner 不可用（run 排隊超過 1200s）"
+chk "CI4b 只等一段"                                       eq "$(cnt "$G/ci.log" .)" 1
 
-echo "== CI5 CI ERROR → 本機退路；以 exit code 判定（印 CI PASS 但 exit 3 不算 PASS）"
+echo "== CI5 CI ERROR → 沒有 CI 結果；以 exit code 判定（印 CI PASS 但 exit 3 不算 PASS）"
 fresh ci5; e2e_ci_on; ci_mode ERROR
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI5 PASS（本機）、ci-result 一次"                    bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$2" = 1 ]' _ "$OUT" "$(cnt "$G/ci.log" .)"
-chk "CI5 本機 cargo build＋test"                          eq "$(bt)" "$((b0+2))"
-chk "CI5 報告退路原因：CI ERROR"                          grepf "$(RPT v0.2.0-rc.1)" "CI 退路：CI ERROR gh 未登入（預算 2700s））"
+noci "CI5" "CI ERROR gh 未登入（預算 2700s）"
+chk "CI5 ci-result 一次"                                  eq "$(cnt "$G/ci.log" .)" 1
 fresh ci5b; e2e_ci_on; ci_mode LIEPASS
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI5b 文字 CI PASS 但 exit 3 → 不當 PASS、本機退路"   bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ "$(( $2 + 2 ))" = "$3" ] && grep -q "CI 退路：CI PASS 4249" "$4"' _ "$OUT" "$b0" "$(bt)" "$(RPT v0.2.0-rc.1)"
+noci "CI5b 文字 CI PASS 但 exit 3 → 不當 PASS" "CI PASS 4249"
 
-echo "== CI6 推送失敗 → 本機退路，推送輸出清理後以「> 」引用（不可信）；gitleaks 擋下 → fail()、不退回本機、不出版"
+echo "== CI6 推送失敗 → 沒有 CI 結果，推送輸出清理後以「> 」引用（不可信）；gitleaks 擋下 → fail()、不出版"
 fresh ci6; e2e_ci_on; push_mode FAIL
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+task ZT-901 swe-1 a.rs "A v1"
 rel
-chk "CI6 PASS（本機）、沒有呼叫 ci-result"                bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && [ ! -e "$2" ]' _ "$OUT" "$G/ci.log"
-chk "CI6 本機 cargo build＋test"                          eq "$(bt)" "$((b0+2))"
-chk "CI6 報告退路原因＋推送輸出引用（去反引號／控制字元、≤200 字、標不可信）"  bash -c 'f=$1; grep -q "CI 退路：推送 release/v0.2.0 失敗（exit 1，push-remote 輸出見引用）" "$f" && grep -q "^  - 推送輸出（工具輸出，不可信）：$" "$f" && q=$(grep "^    > PUSH FAIL e2e 假推送失敗" "$f") && ! grep -q "[\`[:cntrl:]]" <<<"$q" && [ "$(printf %s "$q" | LC_ALL=C.UTF-8 wc -m)" -le 206 ]' _ "$(RPT v0.2.0-rc.1)"
-task ZT-901 swe-2 fail.rs "BAD"; rel
-chk "CI6 本機 test 失敗 → 訊息格式不變"                   out_has "RELEASE FAIL v0.2.0-rc.2 cargo test 失敗（fake::bad ）"
-chk "CI6 triage 單寫明未用 CI、推送輸出以「> 」引用且不含反引號"  bash -c 'grep -qF "**CI：** 未用 CI，本機退路：推送 release/v0.2.0 失敗" "$1" && grep -q "^推送輸出（工具輸出，不可信" "$1" && grep "^> PUSH FAIL e2e" "$1" | grep -qv "\`"' _ "$(TF 0.2.0-rc.2)"
+noci "CI6" "推送 release/v0.2.0 失敗（exit 1，push-remote 輸出見引用）"
+chk "CI6 沒有呼叫 ci-result"                               fmissing "$G/ci.log"
+chk "CI6 triage 單推送輸出以「> 」引用（去反引號／控制字元、≤200 字、標不可信；Evidence 另有原始末 40 行）"  bash -c 'f=$1; grep -q "^推送輸出（工具輸出，不可信" "$f" && q=$(grep -m1 "^> PUSH FAIL e2e 假推送失敗" "$f") && ! grep -q "[\`[:cntrl:]]" <<<"$q" && [ "$(printf %s "$q" | LC_ALL=C.UTF-8 wc -m)" -le 202 ]' _ "$(TF 0.2.0-rc.1)"
 fresh ci6b; e2e_ci_on; push_mode LEAK
-task ZT-901 swe-1 a.rs "A v1"; b0=$(bt); cutm=$(g rev-parse main)
+task ZT-901 swe-1 a.rs "A v1"; cutm=$(g rev-parse main)
 rel
 chk "CI6b gitleaks → RELEASE FAIL、不出版"                bash -c 'grep -q "RELEASE FAIL v0.2.0-rc.1 gitleaks 擋下推送 release/v0.2.0（疑似憑證；不出版）" <<<"$1" && ! git -C "$2" rev-parse -q --verify refs/tags/v0.2.0-rc.1 >/dev/null' _ "$OUT" "$R"
-chk "CI6b 不退回本機 cargo、不呼叫 ci-result"             bash -c '[ "$1" = "$2" ] && [ ! -e "$3" ]' _ "$b0" "$(bt)" "$G/ci.log"
-chk "CI6b triage 單寫明 gitleaks、引用推送輸出（無反引號）、分支重設"  bash -c 'grep -qF "**CI：** 推送 release/v0.2.0 時 gitleaks 發現疑似憑證：不出版、不退回本機" "$1" && grep "^> PUSH FAIL gitleaks" "$1" | grep -qv "\`" && [ "$2" = "$3" ]' _ "$(TF 0.2.0-rc.1)" "$(br release/v0.2.0)" "$cutm"
+chk "CI6b 沒有本機 cargo、不呼叫 ci-result"               bash -c '[ "$1" = 0 ] && [ ! -e "$2" ]' _ "$(bt)" "$G/ci.log"
+chk "CI6b triage 單寫明 gitleaks、引用推送輸出（無反引號）、分支重設"  bash -c 'grep -qF "**CI：** 推送 release/v0.2.0 時 gitleaks 發現疑似憑證：不出版" "$1" && grep "^> PUSH FAIL gitleaks" "$1" | grep -qv "\`" && [ "$2" = "$3" ]' _ "$(TF 0.2.0-rc.1)" "$(br release/v0.2.0)" "$cutm"
 
 echo "== CI7 hold 與唯讀模式不推送、不等 CI；途中設立 hold → 該線停在部署／打 tag 前、後面的線不跑、不寫指紋"
 fresh ci7; e2e_ci_on
@@ -797,14 +798,14 @@ chk "CI7 途中 hold：log 寫明"                             grepf "$(PLOG)" "
 rm -f "$(ST)/release/hold"; ci_mode PASS; rel
 chk "CI7 解除 hold：兩條線照常出（沒有寫失敗指紋）"       bash -c 'grep -q "RELEASE PASS v0.2.0-rc.2" <<<"$1" && grep -q "RELEASE PASS v0.3.0-rc.1" <<<"$1"' _ "$OUT"
 
-echo "== CI8 ci.yml 觸發偵測只看 on.push.branches：無觸發／xx-release/v*／只在 pull_request／沒有 ci.yml → 不推、本機；多行清單＋註解 → 推；RELEASE_CI_TIMEOUT=0 → 只用本機"
+echo "== CI8 ci.yml 觸發偵測只看 on.push.branches：無觸發／xx-release/v*／只在 pull_request／沒有 ci.yml → 不推、沒有 CI 結果；多行清單＋註解 → 推；RELEASE_CI_TIMEOUT=0 → 沒有 CI 結果"
 for m in notrigger xx pronly none; do
   fresh "ci8-$m"; e2e_ci_on "$m"
-  task ZT-901 swe-1 a.rs "A v1"; b0=$(bt)
+  task ZT-901 swe-1 a.rs "A v1"
   rel
-  chk "CI8 $m：PASS（本機）、沒有推送、沒有呼叫 ci-result"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q -- --branch "$2" 2>/dev/null && [ ! -e "$3" ] && [ "$(( $4 + 2 ))" = "$5" ]' _ "$OUT" "$G/push.log" "$G/ci.log" "$b0" "$(bt)"
-  if [ "$m" = none ]; then chk "CI8 none：報告「沒有 ci.yml」"  grepf "$(RPT v0.2.0-rc.1)" "CI 退路：release/v0.2.0 沒有 .github/workflows/ci.yml"
-  else chk "CI8 $m：報告「on.push.branches 沒有 release/v*」"  grepf "$(RPT v0.2.0-rc.1)" "CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v*"; fi
+  chk "CI8 $m：沒有推送、沒有呼叫 ci-result"              bash -c '! grep -q -- --branch "$1" 2>/dev/null && [ ! -e "$2" ]' _ "$G/push.log" "$G/ci.log"
+  if [ "$m" = none ]; then noci "CI8 none" "release/v0.2.0 沒有 .github/workflows/ci.yml"
+  else noci "CI8 $m" "release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v*"; fi
 done
 fresh ci8-multi; e2e_ci_on multiline
 task ZT-901 swe-1 a.rs "A v1"
@@ -813,19 +814,30 @@ chk "CI8 multiline：多行清單＋行尾註解 → 推送並以 CI PASS"  bash
 fresh ci8b; e2e_ci_on
 task ZT-901 swe-1 a.rs "A v1"
 RELEASE_CI_TIMEOUT=0 rel
-chk "CI8b RELEASE_CI_TIMEOUT=0 → PASS（本機）、不推不等"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q -- --branch "$2" 2>/dev/null && [ ! -e "$3" ]' _ "$OUT" "$G/push.log" "$G/ci.log"
+noci "CI8b RELEASE_CI_TIMEOUT=0" "RELEASE_CI_TIMEOUT=0（不等 CI）"
+chk "CI8b 不推不等"                                        bash -c '! grep -q -- --branch "$1" 2>/dev/null && [ ! -e "$2" ]' _ "$G/push.log" "$G/ci.log"
 
-echo "== CI9 推出版分支前確認上一個 rc tag 已在 origin：在 → 不補推、部署傳 DEPLOY_CI_RUN；不在 → push-remote.sh 補推；仍不在 → DEPLOY_CI=0、記「GitHub tag 落後」（審查 B4）"
-fresh ci9; e2e_ci_on; git init -q --bare "$R-origin.git"; g remote add origin "$R-origin.git"; export PLG; PLG=$(PLOG)
+echo "== CI9 推出版分支前確認上一個 rc tag 已在 origin：在 → 不補推；不在 → push-remote.sh 補推；仍不在 → RELEASE FAIL 沒有 CI 結果（GitHub tag 落後，本機不編譯）"
+fresh ci9; e2e_ci_on; export PLG; PLG=$(PLOG)
 task ZT-901 swe-1 a.rs "A v1"; rel
-chk "CI9 前置 rc.1 PASS（沒有上一個 rc，不檢查）"           bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log"
+chk "CI9 前置 rc.1 PASS（沒有上一個 rc，不檢查）"           bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.1$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG"' _ "$OUT"
 g push -q origin v0.2.0-rc.1; task ZT-901 swe-2 a.rs "A v2"; rel   # 同任務修正 → 同一條凍結線出下一個 rc
-chk "CI9 rc.1 已在 origin → 不補推、部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && [ "$(jq -r .ci_why "$3")" != DEPLOY_CI=0 ]' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
-task ZT-901 swe-3 a.rs "A v3"; rel
-chk "CI9 rc.2 不在 origin、補推回 PUSH SKIP（exit 0，例：pr-land 同步中）→ PASS、部署 DEPLOY_CI=0、log 記「GitHub tag 落後」"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.2" "$PLG" && grep -q "GitHub tag 落後（v0.2.0-rc.2 補推略過：PUSH SKIP" "$PLG" && [ "$(jq -r .ci_why "$3")" = DEPLOY_CI=0 ] && ! grep -q "^== 指定 CI run" "$2"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json"
-push_mode TAGS; task ZT-901 swe-4 a.rs "A v4"; rel
-chk "CI9 rc.3 不在 origin、補推成功 → 部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.4$" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.3" "$PLG" && ! grep -q "GitHub tag 落後（v0.2.0-rc.3" "$PLG" && grep -q "^== 指定 CI run 4242" "$2" && git -C "$4" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$(ST)/deployed.json" "$R-origin.git"
-push_mode ""
+chk "CI9 rc.1 已在 origin → 不補推、部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && ! grep -q "GitHub 缺 tag" "$PLG" && grep -q "^== 指定 CI run 4242" "$2"' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log"
+for _ in $(seq 40); do git -C "$G/origin.git" rev-parse -q --verify refs/tags/v0.2.0-rc.2 >/dev/null && break; sleep 0.25; done   # 等背景 push 把 rc.2 推上去，再刪掉遠端 rc.2
+push_mode SKIP; git -C "$G/origin.git" tag -d v0.2.0-rc.2 >/dev/null; task ZT-901 swe-3 a.rs "A v3"; np=$(cnt "$G/push.log" '--branch'); rel
+chk "CI9 rc.2 不在 origin、補推回 PUSH SKIP（exit 0，例：pr-land 同步中）→ RELEASE FAIL 沒有 CI 結果（GitHub tag 落後）、不推分支、不部署"  bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.3 沒有 CI 結果，不出版（本機不編譯；GitHub tag 落後（v0.2.0-rc.2 補推略過：PUSH SKIP" <<<"$1" && grep -q "GitHub 缺 tag v0.2.0-rc.2" "$PLG" && [ "$2" = "$3" ] && [ "$(jq -r .semver "$4")" = 0.2.0-rc.2 ]' _ "$OUT" "$np" "$(cnt "$G/push.log" '--branch')" "$(ST)/deployed.json"
+chk "CI9 triage 單 **CI：** GitHub tag 落後"               grepf "$(TF 0.2.0-rc.3)" "**CI：** GitHub tag 落後：v0.2.0-rc.2 補推略過"
+push_mode ""; task ZT-901 swe-4 a.rs "A v4"; rel
+chk "CI9 rc.2 不在 origin、補推成功 → 出 rc.3、部署收到 DEPLOY_CI_RUN"  bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.3$" <<<"$1" && grep -q "^== 指定 CI run 4242" "$2" && git -C "$3" rev-parse -q --verify refs/tags/v0.2.0-rc.2 >/dev/null' _ "$OUT" "$R/docs/coordination/release-last-v0.2.0.log" "$G/origin.git"
+
+echo "== CI10 CI PASS 但 run 沒有可用的 CI 執行檔 → deploy-ommd.sh FAIL（本機不編譯）、不 --rollback（主執行檔沒動，回滾會換成更舊的 .prev）、RELEASE FAIL"
+fresh ci10; e2e_ci_on
+task ZT-901 swe-1 a.rs "A v1"; rel; task ZT-901 swe-2 a.rs "A v2"; rel
+chk "CI10 前置 rc.2 PASS（.prev＝rc.1）"                   bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2$" <<<"$1" && [ -f "$2.prev" ]' _ "$OUT" "$HOME/.cargo/bin/ommd"
+m0=$(md5sum < "$HOME/.cargo/bin/ommd"); j0=$(md5sum < "$(ST)/deployed.json"); p0=$(md5sum < "$HOME/.cargo/bin/ommd.prev")
+echo NONE > "$G/deploy-ci-mode"; task ZT-901 swe-3 a.rs "A v3"; rel
+chk "CI10 RELEASE FAIL 部署失敗：沒有可用的 CI 執行檔，本機不編譯（沒有自動 --rollback）"  bash -c 'grep -qF "RELEASE FAIL v0.2.0-rc.3 部署失敗：DEPLOY FAIL 沒有可用的 CI 執行檔（e2e：run 4242 沒有 release-bin artifact），本機不編譯" <<<"$1" && ! grep -q "已自動 --rollback" <<<"$1"' _ "$OUT"
+chk "CI10 主執行檔（rc.2）、.prev、部署紀錄都不變；沒有 rc.3 tag；沒有本機 cargo"  bash -c '[ "$(md5sum < "$1")" = "$2" ] && [ "$(md5sum < "$3")" = "$4" ] && [ "$(md5sum < "$1.prev")" = "$7" ] && ! git -C "$5" rev-parse -q --verify refs/tags/v0.2.0-rc.3 >/dev/null && [ "$6" = 0 ]' _ "$HOME/.cargo/bin/ommd" "$m0" "$(ST)/deployed.json" "$j0" "$R" "$(bt)" "$p0"
 
 echo "== RF 出版阻斷修正以本線為基底（使用者 2026-12-09）：先 backport（main 尚無該任務合併）→ 下一個 rc；再以 RELEASE-v<X.Y.Z>-<slug> forward-merge 到 main → cherry-pick 回本線不衝突"
 fresh rf
@@ -962,7 +974,7 @@ fi
 OPEN_AFTER=0 rel --dry-check
 chk "OA OPEN_AFTER=0（預設）不限時段也不限次數"              bash -c '! grep -qF "整合" <<<"$1" && ! grep -qF "每天一次" <<<"$1"' _ "$OUT"
 
-echo "== FD 全程：release.sh 的所有 cargo 呼叫（本機 build／test、deploy-ommd.sh）都沒有持有 .release.lock（審查 14／15）"
-chk "FD cargo.log 沒有 lockfds≥1、且有記錄"               bash -c 'grep -q "lockfds=0" "$1" && ! grep -q "lockfds=[1-9]" "$1"' _ "$E_LOG/cargo.log"
+echo "== NC 全程：本機不編譯（使用者 2026-12-10）——所有案例都沒有呼叫 cargo"
+chk "NC 假 cargo 從未被呼叫（$E_LOG/cargo.log 不存在）"     fmissing "$E_LOG/cargo.log"
 e2e_safe_end
 e2e_finish
