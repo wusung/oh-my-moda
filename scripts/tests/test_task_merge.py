@@ -231,6 +231,19 @@ class TaskMerge(Repo):
         L.pm_ticket(self.ctx, 60).write_text(L.pm_ticket(self.ctx, 60).read_text() + f"\n**放行：** {self.h}\n")
         self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
 
+    def test_round_limit_hands_to_lead(self):
+        """同一張 PR 已退回 ROUND_MAX 個其他 head → 不追加退回段（不開 swe-fix），寫 lead 單；不合併。"""
+        self.verdict("PASS")
+        self.vf().write_text("**Task ID:** x\n" + "".join(f"## 重驗：PR #60 CI FAIL（run {i}）（head {c * 40}）\n" for i, c in enumerate("123")))
+        before = self.vf().read_text()
+        self.ci(1, f"RUN 77 commit={self.h}\nCI FAIL test x\n")
+        last = self.run_merge()
+        self.assertIn("輪數上限：交 lead", last)
+        self.assertTrue(last.endswith("-round-limit-lead.md"), last)
+        self.assertEqual(self.vf().read_text(), before)
+        self.assertIn(f"（head {self.h}）", pathlib.Path(last.rsplit(" ", 1)[-1]).read_text())
+        self.assertFalse(self.merged())
+
     # ── B6 CI ──
     def test_ci_fail_keyed_by_run_and_recovers(self):
         self.verdict("PASS")

@@ -20,8 +20,8 @@
 **Artifact Location:** <絕對路徑>
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
-2. Bash：codemod 改同檔（python3 -I - <<'PY' … Replace("<相對路徑>", "<原文：從步驟 1 的 Read 輸出逐字複製 1～3 行>", "<新文>") … root=<worktree>），貼最後一行 CODEMOD OK
-3. Bash：cd <worktree>/oh-my-moda && cargo check --workspace 2>&1 | tail -5，貼真實輸出
+2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行
+3. Bash：git -C <worktree> commit -m "<TaskID>: <說明>" -- <檔案…>，貼真實輸出（本機不編譯，build／test 由 GitHub CI 判定）
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
 
 ## Reply
@@ -37,8 +37,8 @@
 1. prompt 只放一句 `請執行 <交接單絕對路徑>`；內容全部寫在交接單，不在 prompt 塞長說明。
 2. `Steps` 每步寫成「tool＋絕對路徑＋動作＋證據」，不寫抽象目標。
    - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
-   - ✅ `2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製 1～3 行，貼最後一行 CODEMOD OK`（新建交接單用 `Create(…)`、回 Reply 區用 `Replace`）
-   - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
+   - ✅ `2. Edit 同檔：old_string 從步驟 1 的 Read 輸出逐字複製 1～3 行`（新建交接單用 Write、回 Reply 區用 Edit）
+   - ✅ `3. Bash：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 2>&1 | tail -3，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
 4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不讓接收方推測或另建。
@@ -46,7 +46,7 @@
 
 **B. 執行方（收到交接單的人）**
 1. 每個動作都必須是**真的 tool 呼叫**（Bash／Read／Edit／Write）。回覆中寫 `<bash>`、`<read>`、`<edit>`、`<command>` 等標籤或貼指令文字＝**沒有執行**；Stop hook `scripts/hooks/unexecuted-cmd-guard.sh` 擋下。
-2. **改 repo 內檔案一律用 codemod.py 腳本**（edit-guard 擋 Edit／Write；reference/scripts.md「產生 assets 與程式碼」）：`Replace` 的原文從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。看最後一行：`CODEMOD OK` 即完成；`CODEMOD FAIL`（錨點次數不符等）→ 重新 Read 修腳本重跑，不得改成文字輸出或宣稱已修改。
+2. **Edit 前必先 Read**（使用者 2026-12-10 移除 codemod，回到 Claude Code 原生 Edit／Write）：`old_string` 只能從同一輪 Read 輸出逐字複製（不含行號），取 1～3 行唯一片段；禁止憑記憶或自行改寫。Edit 回 `String to replace not found` → 重新 Read 再試，不得改成文字輸出或宣稱已修改。
 3. 宣稱「已完成／已送出／已通知／已 merge」時，同一回覆必須附對應 tool 的真實輸出（`git log -1`、`git diff --stat`、`herdr agent prompt` 回傳的 JSON、`ls`）。無輸出＝未完成。
 4. 數字、檔案行數、hash、測試結果一律從 tool 輸出複製，不得估計或補寫。
 5. 交接單不清楚：回 `Needs Clarification` 並列出缺什麼，不猜任務內容（例：不得把 SA-037 解讀成別的 REQ）。
@@ -71,7 +71,7 @@
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |
 | SA → PM | 需求批次完成 | 更新的 proposal／backlog | PM 更新 proposal／backlog 並回覆 Lead |
-| swe-N → task PR | 改完程式碼＋`cargo check --workspace` 通過並 commit | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
+| swe-N → task PR | 改完程式碼並 commit（本機不編譯） | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
 | 推進器 → swe-N（衝突） | task／fix PR 與 main 衝突、沒有負責的 swe tab | `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷） | 規則 10 以 swe-fix-start.sh 開 swe；swe_facts 判 conflict：`git merge main`、解衝突、重推 |
 | 推進器 → platform（通知） | task／fix PR 被退回或合併失敗 | 一行通知（只記錄、不動作） | 收尾時記入 `docs/qa/<ID>.md` |
 | pr-merge.sh → platform | task／fix PR 合入 main | `handoff/PR-<n>-done-platform.md` | platform 收尾（CI 結果、test-reports、qa、清理、通知 lead），Reply 寫 `**收尾完成：**` |
