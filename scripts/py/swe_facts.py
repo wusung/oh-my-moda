@@ -118,7 +118,7 @@ def facts(ctx, lbl):
         dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])
         if handed() and newer(vf, mr) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
-                    f"解衝突（codemod 改檔，保留 main 既有程式碼；不在本機編譯）→ `git -C {wt} commit`（訊息含 {tid}）→ "
+                    f"解衝突（Edit 工具改檔，保留 main 既有程式碼；不在本機編譯）→ `git -C {wt} commit`（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（同一張 PR 更新），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
         if handed() and newer(vf, mr):
             return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正（不在本機編譯）→ commit（訊息含 {tid}）→ "
