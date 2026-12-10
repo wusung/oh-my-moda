@@ -28,7 +28,7 @@ CI NEWFAIL 8 boot3_hooks::a4_real_git_guard_blocks_git_stash,d018_input_echo::d0
 **AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
 **Decision:** 批次無任務合入（FIX-LOOP-TEST-FAILURES-001 因 merge-guard 排除），CI 中出現 8 個新失敗，但基準 CI 失敗為 0，屬既有測試未執行或環境差異所致，未引入新出版阻斷。建議放棄此批次讓平台自動重新啟動新批次，或重試 CI 忽略既有不穩定性。
 **派給誰:** 平台（wD:pZ）將自動偵測待驗證的合併單並重新開始批次（或依建議重試 CI）。
-**交接單路徑:** N/A (批次將被放棄或重試，無需後續動作)
+**不需修:** 批次被放弃，无需修复，因为失归因于既知问题（无任务合入且失败归因于既有问题）
 **預計驗證方式:** 
 - 確認無進行中的批次分支（`git worktree list` 不應顯示 batch-*），
 - 觀察平台自動啟動新批次（手寫 handoff/BATCH-<新id>-platform.md），

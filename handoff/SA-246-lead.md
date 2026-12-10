@@ -11,3 +11,7 @@
 **Notes:** 不要載入任何 skill（oh-my-moda-workflow 例外）；不讀、不印任何金鑰。
 **Acceptance Criteria:** swe 實作後，ommd 能在每次請求時動態取得標頭並加到請求中。
 **Reply:**
+
+**裁決：** 派 swe 實作 SA-246。請 swe 在 oh-my-moda 工作樹中實作 customHeadersHelper 設定功能，依照 REQ-244-custom-headers-helper.md 的所有 FR 和 AC 完成實作。實作後請 swe 使用 `task_pr.py open SA-246` 開 PR。
+**派工完成：** 2026-12-10 08:05
+SA-246-swe-XXXX.md
