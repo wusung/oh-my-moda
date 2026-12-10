@@ -42,11 +42,11 @@
 #   唯讀預覽：release.sh --plan-picks [X.Y.Z]（待正式線、開放線、hotfix 線）。
 # build／test（使用者 2026-12-08：「出版 rc 的 build/test（release.sh） 改到 runner 跑」）：套用後推 release／hotfix 分支
 #   （OMMD_RELEASE_PUSH=1 push-remote.sh --branch … --quiet）→ ci-result.sh --sha <commit> --branch <分支> --require ''（嚴格：只認該分支這次 push 的 run；
-#   不比較基準）。判定看 ci-result exit code。CI PASS → 部署；CI FAIL → 本機 cargo 最終判定（本機 FAIL 才 fail()，本機 PASS＝環境差異，記報告與 log；
-#   coordinator 2026-12-08 裁決 H2）；gitleaks 擋下推送 → fail()（不出版）；分支沒有 ci.yml 或 on.push 沒有觸發、推送失敗、CI 沒有 run、
-#   只剩 STALE（runner 不可用）、PENDING、ERROR → 本機退路（log 與報告寫原因）。
+#   不比較基準）。判定看 ci-result exit code。CI 是唯一判定（使用者 2026-12-10：「所有需要 build 都用 github action 處理」，本機不編譯）：
+#   CI PASS → 部署（只用該 run 的 release-bin）；CI FAIL → fail()（CI 失敗清單＋run 連結）；gitleaks 擋下推送 → fail()；分支沒有 ci.yml 或 on.push 沒有觸發、
+#   推送失敗、CI 沒有 run、只剩 STALE（runner 不可用）、PENDING、ERROR、GitHub 缺上一個 rc tag → fail()「沒有 CI 結果，不出版」（原因寫進訊息與 triage 單）。
 #   預算 RELEASE_CI_TIMEOUT 秒（預設與上限 2700，從推送前起算，含推送 ≤ 900）＋每次 ci-result 外層緩衝 RELEASE_CI_SLACK（60）；
-#   等 run 出現與每段等待 RELEASE_CI_APPEAR（600）；RELEASE_CI_TIMEOUT=0＝只用本機。hold 在推送前、部署／打 tag 前重查。
+#   等 run 出現與每段等待 RELEASE_CI_APPEAR（600）；RELEASE_CI_TIMEOUT=0＝不等 CI（＝沒有 CI 結果）。hold 在推送前、部署／打 tag 前重查。
 # 部署：最新一條主線的 rc＝主執行檔（qa 驗收在此）；較舊主線與 hotfix 裝到 ~/.local/state/oh-my-moda/lines/v<版號>/（回歸用）。
 # 狀態（repo 外 ~/.local/state/oh-my-moda/release/）：hold（暫停出版與正式版）、hotfix-lines（hotfix 版號帳本）、manifest/、cut/（切點紀錄）、backports（登記）。
 # 用法：release.sh | --dry-check | --lines（唯讀）| --plan-picks [X.Y.Z]（唯讀）| --promote-check（唯讀）| --promote [--now]
@@ -419,10 +419,10 @@ apply_items() {
 # 不可信的工具輸出放進交接單：每行加「> 」，去掉反引號與控制字元
 quote_out() { tail -"${2:-40}" "$1" | tr -d '`\000-\010\013-\037\177' | sed 's/^/> /'; }
 
-# ── build／test：GitHub Actions（代管 runner）為主、本機 cargo 為最終判定與退路 ──────────────
+# ── build／test：GitHub Actions（代管 runner）是唯一判定，本機不編譯（使用者 2026-12-10）──────────────
 #   只在 release_line 內呼叫：讀它的 B WT SHA R OUT kind ver rc BASE、呼叫它的 fail()；
-#   設它的 local：BT（報告行）、CINOTE（triage／報告的 CI 說明）、CIWHY（本機退路原因）、CIQUOTE（推送輸出，不可信，已清理）、
-#   CIFAIL（CI FAIL 的失敗說明：交本機複核）、CIRUN／CIURL、CIREPO、CIT0、CIRC／CILAST（最近一次 ci-result 的 exit code 與最後一行）
+#   設它的 local：BT（報告行）、CINOTE（triage／報告的 CI 說明）、CIWHY（沒有 CI 結果的原因）、CIQUOTE（推送輸出，不可信，已清理）、
+#   CIFAIL（CI FAIL 的失敗說明）、CIRUN／CIURL、CIREPO、CIT0、CIRC／CILAST（最近一次 ci-result 的 exit code 與最後一行）
 RELEASE_CI_TIMEOUT=${RELEASE_CI_TIMEOUT:-2700}; RELEASE_CI_APPEAR=${RELEASE_CI_APPEAR:-600}; RELEASE_CI_SLACK=${RELEASE_CI_SLACK:-60}
 [[ $RELEASE_CI_TIMEOUT =~ ^[0-9]+$ ]] || RELEASE_CI_TIMEOUT=2700; [ "$RELEASE_CI_TIMEOUT" -le 2700 ] || RELEASE_CI_TIMEOUT=2700   # 上限 45 分鐘（含推送）
 [[ $RELEASE_CI_APPEAR =~ ^[1-9][0-9]*$ ]] || RELEASE_CI_APPEAR=600; [[ $RELEASE_CI_SLACK =~ ^[0-9]+$ ]] || RELEASE_CI_SLACK=60
@@ -462,7 +462,7 @@ hold_stop() { [ -f "$RFLAGS/hold" ] || return 1
   say "hold 於出版途中設立（$RFLAGS/hold）：v$rc 停在$1，不推、不打 tag"
   echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立，v$rc 停在$1）"; }
 # ci_tag_sync：CI 的 release-bin 以 GitHub 上的 v<ver>-rc.* tag 推算 rc 序號（scripts/next-rc.sh）。推 $B 前確認本線最新 rc tag 已在 origin，
-#   缺就以 push-remote.sh（一般模式：推 main 與 v* tag）補推；仍缺 → DEPLOYNOCI＝原因（部署傳 DEPLOY_CI=0，不用 CI 執行檔），寫 log（審查 B4）
+#   缺就以 push-remote.sh（一般模式：推 main 與 v* tag）補推；仍缺 → fail()（CI 執行檔的版號會不符，本機不編譯；審查 B4、使用者 2026-12-10）
 ci_tag_sync() { local lt rh po prc why
   lt=$(last_rc "$ver"); [ -n "$lt" ] || return 0
   rh=$(timeout 60 git -C "$ROOT" ls-remote --tags origin "refs/tags/$lt" 2>/dev/null 9>&-)
@@ -473,11 +473,11 @@ ci_tag_sync() { local lt rh po prc why
   [ -n "$rh" ] && return 0
   # 依 push-remote 的 exit 判斷（0＝OK／SKIP，例：pr-land.sh 同步中 → PUSH SKIP …（等 pr-land 同步）；1／4＝FAIL），不比對字串內容
   if [ "$prc" = 0 ]; then why="$lt 補推略過"; else why="$lt 補推失敗（exit $prc）"; fi
-  DEPLOYNOCI="GitHub tag 落後（$why：$(tail -1 <<<"$po" | san)），本次不用 CI 執行檔"; say "$DEPLOYNOCI"; }
-# ci_build_test → 0 CI PASS（BT）｜1 退回本機（CIWHY）｜2 CI FAIL，交本機複核（CIFAIL）｜3 hold 途中設立（已印 SKIP）；gitleaks 擋下推送 → fail()
+  CINOTE="GitHub tag 落後：$why"; fail "沒有 CI 結果，不出版（本機不編譯；GitHub tag 落後（$why：$(tail -1 <<<"$po" | san)），CI 執行檔版號會不符）"; }
+# ci_build_test → 0 CI PASS（BT）｜1 沒有 CI 結果（CIWHY）｜2 CI FAIL（CIFAIL）｜3 hold 途中設立（已印 SKIP）；gitleaks 擋下推送 → fail()
 ci_build_test() {
   local wf po prc pl lim left n=0 rest keys bk=${B%%/*}   # 不可叫 kind：fail() 讀 release_line 的 $kind
-  [ "$RELEASE_CI_TIMEOUT" -gt 0 ] || { CIWHY="RELEASE_CI_TIMEOUT=0（只用本機）"; return 1; }
+  [ "$RELEASE_CI_TIMEOUT" -gt 0 ] || { CIWHY="RELEASE_CI_TIMEOUT=0（不等 CI）"; return 1; }
   wf=$(git -C "$WT" show "$SHA:.github/workflows/ci.yml" 2>/dev/null) || { CIWHY="$B 沒有 .github/workflows/ci.yml（切點早於 CI 設定），不推"; return 1; }
   ci_triggers "$bk" <<<"$wf" || { CIWHY="$B 的 .github/workflows/ci.yml 的 on.push.branches 沒有 $bk/v*（切點早於 CI 設定），不推"; return 1; }
   hold_stop "推送 $B 前" && return 3
@@ -489,7 +489,7 @@ ci_build_test() {
   say "推 $B @ $R 到 GitHub 跑 CI（push-remote.sh --branch $B --quiet，上限 ${pl}s）"
   po=$(OMMD_RELEASE_PUSH=1 timeout "$pl" bash "$ROOT/scripts/push-remote.sh" --branch "$B" --quiet 9>&- </dev/null 2>&1); prc=$?
   printf '%s\n' "$po" >>"$OUT"
-  if [ "$prc" = 4 ]; then CIQUOTE=$(tail -1 <<<"$po" | san); CINOTE="推送 $B 時 gitleaks 發現疑似憑證：不出版、不退回本機"
+  if [ "$prc" = 4 ]; then CIQUOTE=$(tail -1 <<<"$po" | san); CINOTE="推送 $B 時 gitleaks 發現疑似憑證：不出版"
     fail "gitleaks 擋下推送 $B（疑似憑證；不出版）"; fi
   if [ "$prc" != 0 ] || [[ $(tail -1 <<<"$po") != "PUSH OK"* ]]; then CIQUOTE=$(tail -1 <<<"$po" | san); CIWHY="推送 $B 失敗（exit $prc，push-remote 輸出見引用）"; return 1; fi
   left=$(ci_left); [ "$left" -gt 0 ] || { CIWHY="CI 預算 ${RELEASE_CI_TIMEOUT}s 在推送後已用完"; return 1; }
@@ -516,37 +516,14 @@ ci_build_test() {
          abort=*) CIFAIL="cargo test 執行檔中止：${rest#abort=}" ;;
          *) CIFAIL=${rest#build } ;;
        esac
-       CINOTE="GitHub Actions run $CIRUN（$CIURL）：$CILAST"; say "CI FAIL run $CIRUN（$CIFAIL）→ 本機 cargo 複核（CI 失敗可能是 runner 環境差異）"; return 2 ;;
+       CINOTE="GitHub Actions run $CIRUN（$CIURL）：$CILAST；CI 失敗清單：$CIFAIL"; say "CI FAIL run $CIRUN（$CIFAIL）→ 不出版"; return 2 ;;
   esac
   CIWHY="$CILAST（預算 ${RELEASE_CI_TIMEOUT}s）"; return 1
 }
-# local_build_test：本機 cargo——CI 不可用時的退路；CI FAIL 時的最終判定（本機 FAIL 才 fail()，本機 PASS＝CI 結果視為環境差異）
-local_build_test() { local why sum
-  if [ -n "$CIFAIL" ]; then why="CI FAIL 複核（run $CIRUN：$CIFAIL）"; CINOTE="$CINOTE；CI 失敗清單：$CIFAIL；本機複核也失敗（本機清單見 RELEASE FAIL 訊息）"
-  else why="CI 退路：$CIWHY"; CINOTE="未用 CI，本機退路：$CIWHY"; fi
-  say "本機 cargo build／test --workspace（$B @ $R；$why）"
-  export CARGO_TARGET_DIR=$ROOT/target-release   # 子程序一律 9>&-：殘留的 rustc／測試執行檔不得持有出版鎖（coordinator e2e 審查 14）
-  # 本機 cargo 輸出寫獨立 log（$OUT 另含推送／CI 引用等輸出，「test result:」「FAILED」只掃本次 cargo 的輸出；2026-12-09 審查 C8），跑完附到 $OUT
-  local clog=${OUT%.log}.cargo.log crc
-  # CARGO_LIMIT_CLASS=release：cargo-limit.sh 先用出版專用名額 release.lock，agent 佔滿一般 2 個名額時出版不必排隊（2026-12-09）
-  : > "$clog"
-  ( cd "$WT/$RS" && CARGO_LIMIT_CLASS=release timeout 1800 cargo build --workspace ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
-  cat "$clog" >>"$OUT"; [ "$crc" = 0 ] || fail "cargo build 失敗"
-  : > "$clog"
-  ( cd "$WT/$RS" && CARGO_LIMIT_CLASS=release timeout 2400 cargo test --workspace --no-fail-fast ) </dev/null >>"$clog" 2>&1 9>&-; crc=$?
-  cat "$clog" >>"$OUT"
-  [ "$crc" = 0 ] || fail "cargo test 失敗（$(grep -oP '^test \K\S+(?= \.\.\. FAILED$)' "$clog" | sort -u | head -8 | tr '\n' ' ')）"
-  sum=$(grep -oP '^test result: \w+\. \K\d+ passed; \d+ failed; \d+ ignored' "$clog" | awk '{p+=$1; f+=$3; i+=$5} END {printf "passed=%d,failed=%d,ignored=%d", p, f, i}')
-  if [ -n "$CIFAIL" ]; then
-    BT="- build／test：CI FAIL（GitHub Actions run $CIRUN，$CIURL，$CIFAIL）→ 本機 PASS（$sum），CI 結果視為環境差異"
-    log release "CI 環境差異：v$rc $B @ $R CI run $CIRUN FAIL（$CIFAIL）→ 本機 cargo build／test PASS（$sum）"
-  else BT="- cargo build／test --workspace --no-fail-fast：PASS（$sum；本機，CI 退路：$CIWHY）"; fi
-}
-
 # release_line <ver> <pending|open|hotfix> [hotfix 基底正式版]：在子 shell 執行，fail 只結束該線
 release_line() {
-  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" DEPLOYNOCI="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
-  local -A NEWM=(); local -a DENV=(DEPLOY_CI=0); local dstart=0 dw=0
+  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
+  local -A NEWM=(); local -a DENV=(); local dstart=0 dw=0
   [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立）"; return 0; }   # 前一條線跑的期間設了 hold
   if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
     [ ${#PICKS[@]} -gt 0 ] || [ -n "$BPERR" ] || { echo "RELEASE SKIP v$ver hotfix 任務已在 v$base 裡"; return 0; }
@@ -636,13 +613,13 @@ release_line() {
       apply_items; say "v$rc：$BASETAG＋cherry-pick ${#PICKS[@]} 項（${pk:-無}）、revert ${#REVS[@]} 項（${rv:-無}）" ;;
   esac
   SHA=$(git -C "$WT" rev-parse HEAD); R=${SHA:0:7}
-  ci_build_test; x=$?   # CI（推 $B、等 run）為主；CI FAIL 交本機複核，CI 不可用退回本機；gitleaks 在內部走 fail()
+  ci_build_test; x=$?   # CI（推 $B、等 run）是唯一判定，本機不編譯（使用者 2026-12-10）；gitleaks、GitHub tag 落後在內部走 fail()
   [ "$x" = 3 ] && return 0
-  # 部署的執行檔來源（審查 B1）：CI PASS → 只認該 run（DEPLOY_CI_RUN），等 release-bin 最多 min(600, CI 剩餘預算)；其他情況一律本機
-  if [ "$x" = 0 ] && [ -z "$DEPLOYNOCI" ]; then dw=$(ci_left); [ "$dw" -gt 600 ] && dw=600; [ "$dw" -gt 0 ] || dw=0
-    DENV=(DEPLOY_CI_RUN="$CIRUN" DEPLOY_BRANCH="$B" DEPLOY_CI_WAIT="$dw")
-  else DENV=(DEPLOY_CI=0); fi
-  [ "$x" = 0 ] || local_build_test
+  [ "$x" = 2 ] && fail "CI FAIL（GitHub Actions run $CIRUN，$CIURL）：$CIFAIL"
+  [ "$x" = 0 ] || { CINOTE="沒有 CI 結果：$CIWHY"; fail "沒有 CI 結果，不出版（本機不編譯；$CIWHY）"; }
+  # 部署的執行檔來源（審查 B1）：只認 CI PASS 的那個 run（DEPLOY_CI_RUN），等 release-bin 最多 min(600, CI 剩餘預算)
+  dw=$(ci_left); [ "$dw" -gt 600 ] && dw=600; [ "$dw" -gt 0 ] || dw=0
+  DENV=(DEPLOY_CI_RUN="$CIRUN" DEPLOY_BRANCH="$B" DEPLOY_CI_WAIT="$dw")
   [ "$(git -C "$WT" rev-parse HEAD)" = "$SHA" ] || fail "測試期間 $B 被改動（只部署測過的 $R）"
   # 報告「- 任務：」只列這個 rc 真的含有的任務（合併全被略過、尚未進來的不列；main 上沒有批次合併的舊任務照列）
   listed=$(for t in $IDS; do ms=$(awk -v t="$t" '$2==t {print $1}' <<<"$TASKMERGES"); [ -z "$ms" ] && { echo "$t"; continue; }
@@ -665,11 +642,9 @@ release_line() {
     env "${DENV[@]}" DEPLOY_LINE="$ver" DEPLOY_REF="$SHA" SEMVER_SET="$rc" bash $ROOT/scripts/deploy-ommd.sh ${listed:-RELEASE-v$rc} >>"$OUT" 2>&1 9>&-
   fi
   dl=$(tail -1 "$OUT")
-  # 出版部署連續退回本機 → deploy-ommd.sh 寫交接單並印 DEPLOY-CI-NOTIFY（每累計 3 次一次），這裡通知 lead
-  x=$(tail -n +$(( dstart + 1 )) "$OUT" | grep -oP '^DEPLOY-CI-NOTIFY \K/\S+\.md$' | tail -1)
-  [ -n "$x" ] && command herdr agent prompt "${RESIDENT[lead]}" "部署連續沒用到 CI 執行檔（退回本機建置），請執行 $x。$NS" >/dev/null 2>&1 9>&-
   if [[ "$dl" != "DEPLOY PASS"* ]]; then
-    [ "$slot" = primary ] && { bash $ROOT/scripts/deploy-ommd.sh --rollback >>"$OUT" 2>&1 9>&-; dl="$dl（已自動 --rollback：$(tail -1 "$OUT")）"; }
+    # 只有 deploy 已備份 .prev、開始換檔（「== 安裝 CI 執行檔」之後）才 --rollback；之前失敗（例：沒有可用的 CI 執行檔）主執行檔沒動，回滾反而會換成更舊的 .prev
+    [ "$slot" = primary ] && tail -n +$(( dstart + 1 )) "$OUT" | grep '^== 安裝 CI 執行檔' >/dev/null && { bash $ROOT/scripts/deploy-ommd.sh --rollback >>"$OUT" 2>&1 9>&-; dl="$dl（已自動 --rollback：$(tail -1 "$OUT")）"; }
     fail "部署失敗：$dl"
   fi
   mkdir -p "$MANI"; for c in "${!NEWM[@]}"; do echo "$c ${NEWM[$c]}"; done | sort > "$MANI/v$rc.txt"   # 合併清單（tag v$rc 由 deploy-ommd.sh 建立）

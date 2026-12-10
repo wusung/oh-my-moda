@@ -100,7 +100,7 @@ flowchart LR
 ### 3.2 合併只由腳本做
 - 決定：使用者 2026-12-08。起因：批次 20261207-1854 platform 手動合併 14 小時——自寫程式碼 commit、手動解衝突、合併訊息不合規。
 - 指令（`bash /home/ubuntu/Workspace/oh-my-moda/scripts/batch-merge.sh …`）：
-  - 合併前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main；基準失敗改由 CI 取得，本機退路才在此跑基準測試，見 §3.4）。
+  - 合併前：`batch-merge.sh <id> --empty`（批次 worktree 設為 main；基準失敗由 CI 取得，本機不跑基準測試，見 §3.4）。
   - 合併：`batch-merge.sh <id>`。
   - 排除失敗任務重建：`batch-merge.sh <id> --exclude <TaskID…>`（重設回 main、保留 `target/` 編譯快取）。
 - 腳本依批次單表格：只認第一個 `| Task ID |` 表格；修正分支 `DEVELOP-REGRESS-*`／`REGRESS-*`／`RELEASE-v*`／`INTEGRATE-*` 先合；同一分支或 Task ID 只合一次；Task ID、分支名、合併單路徑不合格式即 FAIL。分支須為 `<TaskID>`、`<TaskID>-…`，或出版線修正的 forward-merge 分支 `RELEASE-v<X.Y.Z>-<slug>`（任何 Task ID 都可配；與 release.sh 的線歸屬一致，lib-batch.sh `batch_branch_of`；使用者 2026-12-09，見 release.md「候選版」第 4 點）。
@@ -137,9 +137,9 @@ flowchart LR
    - 失敗測試鍵＝`<測試執行檔>::<測試名>`（doctest `<crate>-doc::<名稱>`），跨 crate 同名測試不會互相抵銷。
    - `CI NOREGRESS` → 通過；`CI NEWFAIL <n> <鍵…>`、`CI FAIL <run> build`、`CI FAIL <run> abort=<目標>`（測試執行檔被訊號／exit 中止，其他失敗可能被遮蔽，不比對基準）、`CI FAIL <run> job=lint|scripts-e2e`（`--require` 預設兩者；skipped 不算失敗）→ §3.5。
    - 同 commit 多個 run：任一 run 的結果可判定即判定；只認本 repo 的 run（fork 同 sha 不等）；queued 超過 30 分鐘標 STALE 略過。
-   - **本機退路**（推送不是 `PUSH OK`、`CI ERROR`、`CI PENDING 無 run`／`只有 STALE run` 超過 15 分鐘、累計逾時）：`--empty` 後本機 `cargo test` 記基準，再合併、本機 `cargo build`／`cargo test`；批次報告註明 CI 不可用的原因。
-4. 逐項驗收：要執行檔時用步驟 3 的 `BIN OK <路徑>`（CI 的 `ommd-bin` artifact，保留 3 天；不佔本機編譯名額）；`BIN FAIL` 或本機退路才本機 `cargo build`。此時尚未合入 main。成功的部分部署，失敗的退回。
-- §3.5 排除重建後：重跑步驟 2～3（推送會先刪遠端舊分支，見上）、等 CI 判定，再做步驟 4；本機退路條件相同。PR 開出後 GitHub 對最終內容再跑一次 CI（`ci-result.sh --pr <n> --baseline main --timeout 0` 可查，資訊用，不擋合併）。
+   - **沒有 CI 結果**（推送不是 `PUSH OK`、`CI ERROR`、`CI PENDING 無 run`／`只有 STALE run` 超過 15 分鐘、累計逾時）：本機不編譯（使用者 2026-12-10：「所有需要 build 都用 github action 處理」），本批不合入 main，寫 `handoff/BATCH-<id>-ci-unavailable-triage.md`（附推送與 ci-result 最後一行）交 triage；批次報告註明原因。
+4. 逐項驗收：要執行檔時用步驟 3 的 `BIN OK <路徑>`（CI 的 `ommd-bin` artifact，保留 3 天）；`BIN FAIL` → 重跑步驟 3 取執行檔，仍失敗依「沒有 CI 結果」處理（本機不編譯）。此時尚未合入 main。成功的部分部署，失敗的退回。
+- §3.5 排除重建後：重跑步驟 2～3（推送會先刪遠端舊分支，見上）、等 CI 判定，再做步驟 4；沒有 CI 結果的處理相同。PR 開出後 GitHub 對最終內容再跑一次 CI（`ci-result.sh --pr <n> --baseline main --timeout 0` 可查，資訊用，不擋合併）。
 - 全部任務失敗、不開 PR 的批次：報告 commit 後巡邏的 `batch-abandon.sh --cleanup-only` 連同遠端批次分支一起刪（沒有開著的 PR 才刪）。
 - 批次等 CI 期間（`ci-result.sh --sha batch-<id>` 執行中）推進器規則 10 的逾時比照 cargo 在跑：最多再延 1 小時（§3.3）。
 - concurrency：main 上執行中的 run 不取消，但同 group 只保留一個 pending（較舊的 pending 仍會被取代）；基準採「merge-base 祖先中最新有結果的 run」，不依賴逐 commit 的 run。
