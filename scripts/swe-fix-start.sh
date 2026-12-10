@@ -35,8 +35,8 @@ cat > "$H" <<EOF
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. Read $vf，找出失敗項目與建議修正點；Read PR 紀錄 $mr 的驗收條件。
-3. 在 $wt 修正（一律用 codemod：python3 -I - <<'PY' … Replace(…) …，root=$wt，看最後一行 CODEMOD OK；Edit／Write 會被 edit-guard 擋）；\`cd $cwd && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
-4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、cargo check 最後 5 行、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
+3. 在 $wt 修正（一律用 codemod：python3 -I - <<'PY' … Replace(…) …，root=$wt，看最後一行 CODEMOD OK；Edit／Write 會被 edit-guard 擋）；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定），改完直接 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…>\`。
+4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
