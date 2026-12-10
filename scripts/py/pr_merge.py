@@ -605,6 +605,13 @@ class Merge:
                 old = vf.read_text(encoding="utf-8")
             except OSError:
                 old = None
+            lim = L.round_limit(self.ctx, vf, n, h, what, self.B) if old is not None and mark not in old else None
+            if lim:
+                self.add_fail_label(n, label)
+                self.comment_once(n, f"fail-{h}-{zlib.crc32(what.encode()):08x}", "\n".join([
+                    f"**{what}**（head `{h}`）", "", *[f"- {L.safe_text(r, 300)}" for r in reasons[:10]], "",
+                    f"退回 swe 修正已達 {L.ROUND_MAX} 輪上限：不再自動重派，已交 lead 裁決（handoff/{lim.name}）；不合併。", ""]))
+                return self.out(f"PR REJECTED #{n} {what}（輪數上限：交 lead） {lim}")
             if old is None or mark not in old:
                 block = "\n".join([
                     f"**來源：** 任務分支 `{self.B}` 的 {mark}，PR {self.url(n)}", f"**失敗項目**：{what}（合入 main 前擋下，PR 未合併）", "",
