@@ -288,7 +288,7 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 #    triage 忙 SA-200 衝突 1.5 小時沒處理，v0.1.3 之後 6 小時無法出版）：
 #    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
-is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
+is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修(：|:)\*\*/){c++} END{exit !(c>0)}' "$1"; }   # bash-ok: 既有 awk 只放寬不需修的冒號（全形／半形），與 work_audit NOFIX_RE 同步
 #    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_LATEST_GLOBS 只取最新一張、BLOCKER_WINDOW_GLOBS 取視窗內全部〔*-deploy-fail 只取 INTEGRATE-*，roles.md triage 一節〕、BLOCKER_WINDOW_S）。
 BLOCKERS=$( { for gl in "${BLOCKER_LATEST_GLOBS[@]}"; do latest "$gl"; done
               for gl in "${BLOCKER_WINDOW_GLOBS[@]}"; do find "$HANDOFF_DIR" -maxdepth 1 -name "$gl" -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; done \

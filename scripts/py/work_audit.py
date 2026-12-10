@@ -77,6 +77,7 @@ ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa
 EPHEMERAL_ROLES = ("qa", "review", "swe-N")
 SUFFIX_RE = re.compile(r"-(lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
+NOFIX_RE = re.compile(r"\*\*不需修[：:]\*\*")
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
 TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
 SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
@@ -88,7 +89,8 @@ BLOCKER_STATUS = ("RELEASE-fail-*-triage.md", "REGRESS-*-triage.md")            
 NEXT = {
     "handoff": "Read 該單，依單上要求裁決／派工／執行；完成在 Reply 寫結案（**Done：**…）或派出的交接單絕對路徑",
     "swe": "依派工單繼續：改 code → commit → task_pr.py 開 PR（build／test 由 CI 判定）",
-    "blocker": "依 TRIAGE-procedure.md 處理，裁決與派出的修正單絕對路徑寫在該單 Reply",
+    "handoff-triage": "Read 該單，依單上要求裁決／派工；完成在 Reply 寫「**不需修：** <理由>」或派出的修正單絕對路徑（triage 單只認這兩種，**Done** 不算結案）",
+    "blocker": "依 TRIAGE-procedure.md 處理，在該單 Reply 寫派出的修正單絕對路徑或「**不需修：** <理由>」（**Done** 不算結案）",
     "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
     "merge-hold": "批次已停用（hold-batch）、task PR 流程已上線，但此合併單沒有 task PR：coordinator 執行 scripts/py/migrate_merge_tickets.py 轉成 task PR，或交 lead 裁決（作廢／派 swe 以 task_pr.py 開 PR）",
     "merge-pr": "由對應的 task PR 負責（見同分支的 pr 項）；推送與逾時以 pr 項為準",
@@ -140,8 +142,8 @@ def reply_region(text):
 
 
 def reply_done_triage(text, hdir):
-    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**。"""
-    return any(hdir in ln or "**不需修：**" in ln for ln in reply_region(text))
+    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**（冒號全形／半形皆可，同 pump.sh is_reply_done）。"""
+    return any(hdir in ln or NOFIX_RE.search(ln) for ln in reply_region(text))
 
 
 def reply_closed(text, hdir, self_path, name=""):
@@ -547,7 +549,8 @@ def audit_handoffs(f, items, expired, blockers):
             bid = stem[6:]
             prog = max(prog, f.branches.get(f"batch-{bid}", 0), mtime(f.ctx.coord / f".batch-done-{bid}.log"))
         pane = ROLE_PANES.get(role)
-        it = Item(kind, name[:-3], role, pane, c, max(prog, c), ev, STALE_MIN[kind], NEXT[kind], path=str(path))
+        nx = "handoff-triage" if kind == "handoff" and role == "triage" else kind
+        it = Item(kind, name[:-3], role, pane, c, max(prog, c), ev, STALE_MIN[kind], NEXT[nx], path=str(path))
         if role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
             ex = f.tab_exists(role)
             it.pane, it.owner = ROLE_PANES["lead"], f"{role}（lead 督導）"
