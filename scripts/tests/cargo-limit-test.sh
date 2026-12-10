@@ -13,6 +13,7 @@ set -u
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 CL=$SRC/scripts/cargo-limit.sh
 T=$(mktemp -d "${TMPDIR:-/tmp}/cargo-limit-test.XXXXXX") || { echo "CARGO-LIMIT-TEST FAIL mktemp"; exit 1; }
+cd "$T" || exit 1   # 閘門（cargo_gate.py）擋 repo 底下的編譯：測試在暫存目錄執行
 export FAKE_TAG=fakecargo-$$
 BGP=()   # 測試啟動的背景行程（孤兒 sleep、包裝程序），結束時一律清掉
 trap 'for p in "${BGP[@]}"; do kill -9 "$p" 2>/dev/null; done; pkill -9 -f "^$FAKE_TAG" 2>/dev/null; rm -rf "$T"' EXIT

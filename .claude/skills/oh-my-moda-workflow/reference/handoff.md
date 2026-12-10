@@ -21,7 +21,7 @@
 **Steps:** 編號步驟；每步寫「用哪個 tool、對哪個絕對路徑、做什麼、完成的證據」
 1. Read <絕對路徑> offset N limit M
 2. Bash：codemod 改同檔（python3 -I - <<'PY' … Replace("<相對路徑>", "<原文：從步驟 1 的 Read 輸出逐字複製 1～3 行>", "<新文>") … root=<worktree>），貼最後一行 CODEMOD OK
-3. Bash：cd <worktree>/oh-my-moda && cargo check --workspace 2>&1 | tail -5，貼真實輸出
+3. Bash：git -C <worktree> commit -m "<TaskID>: <說明>" -- <檔案…>，貼真實輸出（本機不編譯，build／test 由 GitHub CI 判定）
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
 
 ## Reply
@@ -38,7 +38,7 @@
 2. `Steps` 每步寫成「tool＋絕對路徑＋動作＋證據」，不寫抽象目標。
    - ✅ `1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-036-swe-29/oh-my-moda/crates/oh-my-moda-cli/src/main.rs offset 290 limit 40`
    - ✅ `2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製 1～3 行，貼最後一行 CODEMOD OK`（新建交接單用 `Create(…)`、回 Reply 區用 `Replace`）
-   - ✅ `3. Bash：cd <worktree>/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出`
+   - ✅ `3. Bash：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 2>&1 | tail -3，貼真實輸出`
    - ❌ `補完 daemon 功能並測試`（沒有 tool、路徑、證據）
 3. 一張交接單一個 Task ID；步驟 ≤ 7 步，超過就拆成多張。
 4. 寫明分支／worktree 的**實際名稱**（`git worktree list` 查到的），不讓接收方推測或另建。
@@ -71,7 +71,7 @@
 | Lead → PM | 設計決策影響範圍 | 設計決策紀錄、更新的架構 | PM 視需要更新提案 |
 | Platform → swe-N | 環境就緒／部署結果 | 環境資訊、build／deploy／install 結果 | swe-N 確認 build |
 | SA → PM | 需求批次完成 | 更新的 proposal／backlog | PM 更新 proposal／backlog 並回覆 Lead |
-| swe-N → task PR | 改完程式碼＋`cargo check --workspace` 通過並 commit | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
+| swe-N → task PR | 改完程式碼並 commit（本機不編譯） | 在任務 worktree 內 `task_pr.py open <ID>`：開／更新 task 或 fix PR，腳本寫 PR 紀錄 `handoff/<ID>-merge-platform.md`（含 BODY_MARK；批次略過） | 推進器以 `swe_facts` 核對後關 swe tab；規則 10b-pr 開 review、pr-merge.sh 合併 |
 | 推進器 → swe-N（衝突） | task／fix PR 與 main 衝突、沒有負責的 swe tab | `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷） | 規則 10 以 swe-fix-start.sh 開 swe；swe_facts 判 conflict：`git merge main`、解衝突、重推 |
 | 推進器 → platform（通知） | task／fix PR 被退回或合併失敗 | 一行通知（只記錄、不動作） | 收尾時記入 `docs/qa/<ID>.md` |
 | pr-merge.sh → platform | task／fix PR 合入 main | `handoff/PR-<n>-done-platform.md` | platform 收尾（CI 結果、test-reports、qa、清理、通知 lead），Reply 寫 `**收尾完成：**` |
