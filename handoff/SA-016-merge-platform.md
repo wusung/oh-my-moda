@@ -4,12 +4,10 @@
 **Handoff path:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-016-merge-platform.md
 **本次修正與原因:** Fixed tracing subscriber initialization for debug file output: changed with_max_level to with_level, used non-blocking appender for file output, and properly initialized subscriber with init().
 **cargo check --workspace last 5 lines:**
-9 | markdown = { workspace = true }
-  | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-  |
-help: consider removing the dependency on `markdown`
-warning: `oh-my-moda-ui` (manifest) generated 4 warnings
+error: could not find `Cargo.toml` in `/home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092` or any parent directory
 **git log --oneline main..HEAD:**
+6a9cb81c Resolve merge conflict and update verification files for SA-016-swe-1092
+2b267ef9 SA-016: fix tracing subscriber initialization (with_max_level -> with_level) and resolve merge conflicts
 d8afb294 Merge branch 'main' into SA-016-swe-1092
 26f5bdef SA-016: fix missing closing brace in interactive_loop function
 a4632305 Update handoff file for SA-016: fix tracing subscriber initialization
