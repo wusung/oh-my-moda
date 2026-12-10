@@ -26,7 +26,7 @@
   - 測試：`scripts/tests/test_bash_lint.py`（CI scripts-e2e：`python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'`）；merge-guard 案例在 `tests/release-e2e.sh` RH 段。
 - **lint：`scripts/py/module_lint.py`**（2026-12-10 起；CI `lint` job 每次都跑；規範正本 AGENTS.md「程式碼結構：模組化」）：
   - 量 `oh-my-moda/crates/*/src/**/*.rs`：檔案行數（`main.rs`／`lib.rs` ≤ 200、其他 ≤ 800）、函式行數（≤ 100，rustfmt 縮排判定）、檔內 `#[cfg(test)] mod tests { }`（≤ 30）。
-  - 棘輪：既有超標列在 `scripts/module-baseline.json`；新違規或基準內變大 → FAIL；`--base <ref>` 另檢查基準檔只能下修（CI 用 merge-base）。變小後 `--write-baseline` 下修並一起 commit。函式鍵為 `<crate>::<名>`，同 crate 內跨檔搬移不換鍵。
+  - 棘輪：既有超標列在 `scripts/module-baseline.json`；新違規或基準內變大 → FAIL；`--base <ref>` 另檢查基準檔只能下修（CI 用 merge-base）。變小後 `--write-baseline` 下修並一起 commit。函式鍵為 `<路徑>::<名>`；函式換檔時，基準內有同名且已消失的舊鍵、數值不超過舊值 → 印 `MOVED`（視為搬移，不算新違規）。
   - 最後一行：`MODULE-LINT OK <檔數>` | `MODULE-LINT FAIL <違規數>` | `MODULE-LINT ERROR <原因>`；`--report` 列出全部違規。測試：`scripts/tests/test_module_lint.py`。
 
 ## 改檔工具：Edit／Write 與 Python 產生器（使用者 2026-12-10 修訂）
