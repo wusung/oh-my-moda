@@ -27,7 +27,7 @@
 
 ## 改檔工具：Edit／Write 與 Python 產生器（使用者 2026-12-10 修訂）
 
-使用者 2026-12-10：「移除 codemod，與 edit-guard（強制 codemod 的部分），一定要用 bash 的寫法，回到 claude code 原本的作法」，同日再裁「完全回到 Claude Code 預設」。2026-12-09 起的「一律寫 Python 腳本以 codemod.py 套用」與 edit-guard 強制已撤除，`scripts/py/codemod.py` 已刪除。
+使用者 2026-12-10 裁決：移除 codemod 與 edit-guard，不再強制用 Bash 執行腳本改檔，回到 Claude Code 原本的作法（Edit／Write）；同日再裁「完全回到 Claude Code 預設」。2026-12-09 起的「一律寫 Python 腳本以 codemod.py 套用」與 edit-guard 強制已撤除，`scripts/py/codemod.py` 已刪除。
 
 - **repo 內的檔案（程式碼、設定、文件、交接單、backlog、changelog）用 Claude Code 原生 Edit／Write 工具改**：先 Read，`old_string` 從 Read 輸出逐字複製 1～3 行唯一片段（不含行號）；新檔用 Write。程式碼一律用自己 worktree 的絕對路徑。不要用 shell（`echo`／heredoc／`sed -i`／重導向）或自寫 Python `open()` 改 repo 檔；backlog 的 shell／`open()` 寫入仍由 path-typo-guard 擋。
 - **Python 只用在兩種情況**：
