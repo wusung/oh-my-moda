@@ -26,4 +26,7 @@
 2. pm／sa：修 REQ-207（FR-207-12、品牌字樣），用 ui_capture 補驗收畫面。
 3. 流程工具或規範有問題（lint 誤判、擷取失敗）回報 coordinator。
 
+## 附：FIX-LOOP-TEST-FAILURES-001（coordinator 14:00 追加）
+派工單 `handoff/FIX-LOOP-TEST-FAILURES-001-swe-1354.md` 的 swe tab 已不存在；分支 `FIX-LOOP-TEST-FAILURES-001-swe-1341` 有 1 個未合入 commit（3ef0e15d，12-09 06:42，改 3 檔 +62/−18：convergence prompt 與 sa012／sa154 測試期望），沒有 task PR。請裁決：以 task_pr.py 開 PR，或作廢（寫 Reply）。同批另 5 張 ORPHAN（DEVELOP-REGRESS-37237a7 ×2：worktree 已不存在；SA-205-swe-ommd-session-…：worktree 不存在；SA-204-swe-1158-swe-1305：SA-204 已作廢；DEVELOP-WORKTREE-CHANGES-swe-1215：已合入）已移 archive/。
+
 ## Reply
