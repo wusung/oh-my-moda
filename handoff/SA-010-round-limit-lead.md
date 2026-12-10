@@ -16,4 +16,10 @@
 **先前退回的 head：** 19e4d73eb4b9、4af7632450ab、500db34e63b3、94cc85ae7fbb（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-010-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-010-swe-20261226` 的 PR #37 第 5 次退回：與 main 衝突（head 9470fba749e5054b975f9d65716adfcb06a4a941）
+**先前退回的 head：** 19e4d73eb4b9、4af7632450ab、500db34e63b3、94cc85ae7fbb（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-010-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
+coord: 依照 SA-010-verify-fail，決議在同一分支 SA-010-swe-20261226 上修復實作缺陷（name-based resume、退出碼、plugin 編譯等），請 swe 按建議修正點修改、cargo check、commit，然後重新開 PR。2026-12-10

@@ -21,3 +21,5 @@
 
 ## Reply
 **處理（coordinator 14:05）：** 指控不成立——`scripts/py/work_audit.py` 在 main 與 pr/chat-tab 都存在（`git ls-tree origin/main scripts/py/work_audit.py`），指令實跑輸出 `WORKAUDIT STALE 47 ORPHAN 5 OPEN 246 EXPIRED 10`。推測 review 只看 diff 未查 repo 既有檔。新增測試 `test_referenced_scripts_exist`（settings／prompt 引用的 scripts/py 腳本須存在），commit 9f22f8fe 以 pr-open.sh 重推 PR #50，待新 head 重新 review。
+
+**Done：** PR #50 新 head 9f22f8fe 審查通過並已合入（MERGED），chat tab 已以 main tree 設定重啟（wD:pSB）（coordinator 16:10）。

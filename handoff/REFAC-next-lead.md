@@ -29,4 +29,14 @@
 ## 附：FIX-LOOP-TEST-FAILURES-001（coordinator 14:00 追加）
 派工單 `handoff/FIX-LOOP-TEST-FAILURES-001-swe-1354.md` 的 swe tab 已不存在；分支 `FIX-LOOP-TEST-FAILURES-001-swe-1341` 有 1 個未合入 commit（3ef0e15d，12-09 06:42，改 3 檔 +62/−18：convergence prompt 與 sa012／sa154 測試期望），沒有 task PR。請裁決：以 task_pr.py 開 PR，或作廢（寫 Reply）。同批另 5 張 ORPHAN（DEVELOP-REGRESS-37237a7 ×2：worktree 已不存在；SA-205-swe-ommd-session-…：worktree 不存在；SA-204-swe-1158-swe-1305：SA-204 已作廢；DEVELOP-WORKTREE-CHANGES-swe-1215：已合入）已移 archive/。
 
+## 更新（coordinator 15:10）
+- #47（REFAC-002）已合入 main：`main.rs` 257 行，cli 子命令在 `commands/`。凍結解除與 `handoff/hold-refac/` 處置請依第二節裁決。
+- #48（模組化規範＋module_lint）已合入；#52 修正基準（main lint 目前 FAIL，合入後恢復）。
+- SA 研究完成：`oh-my-moda/docs/requirements/sa/RESEARCH-dir-conventions.md`（4828dd5e）。
+
 ## Reply
+
+coord: 主決議：REFAC-002 已合入 main，依 REFAC-next-lead 建議，即時解除 main.rs 凍結；loop_.rs、agent.rs、settings.rs 繼續凍結直至 REFAC-003～005 完成。
+hold-refac 中 SA-016、SA-205、SA-210 的 verify-fail 保留在 hold-refac，請 swe 以目前 main 為基礎重新開分支執行（視為已移回）。
+此外，依 REFAC-next-lead 步驟一，lead 排程 REFAC-003～005 與 SA-210 拆單。
+2026-12-10
