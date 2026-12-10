@@ -24,7 +24,7 @@ TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
-mapfile -t S < <(ls "$TD"/*.sh 2>/dev/null | sort)
+mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) 2>/dev/null | sort)
 [ ${#S[@]} -gt 0 ] || { echo "REGRESS SKIP 沒有驗收腳本（$TD）"; exit 0; }
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
@@ -69,9 +69,14 @@ contained() { local c ms r
     git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
   done; return 1; }
 for s in "${S[@]}"; do
-  id=$(basename "$s" .sh); t0=$(date +%s)
+  id=$(basename "$s"); id=${id%.sh}; id=${id%.py}; t0=$(date +%s)
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
-  out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" bash "$s" "$SB" "$BIN" </dev/null 2>&1); rc=$?
+  if [[ "$s" == *.py ]]; then
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$s" "$SB" "$BIN" </dev/null 2>&1)
+  else
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" bash "$s" "$SB" "$BIN" </dev/null 2>&1)
+  fi
+  rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
   case $rc in 0) r=PASS ;; 124) r=TIMEOUT ;; *) r=FAIL ;; esac
   rows+="| $id | $r | $p | $f | $k | $(( $(date +%s) - t0 ))s | $(git -C $ROOT log -1 --format=%h main -- "${s#$ROOT/}" 2>/dev/null) |"$'\n'

@@ -16,11 +16,11 @@
 
 ## Reply
 - PM 已完成：
-  1. 修正 changelog v0.3.0-rc.1 條目為：`- SA-206: 新增 ommd --list-models：列出目前端點的可用模型 ID（每行一個）後結束。`
+  1. 已修改 changelog v0.3.0-rc.1：將 `- 任務：SA-206` 改為 `- SA-206: 新增 ommd --list-models：列出目前端點的可用模型 ID（每行一個）後結束。（見檔案 /home/ubuntu/Workspace/oh-my-moda/docs/releases/v0.3.0-rc.1.md 第 8 行））
   2. SA-206 重號裁決：保留 `--list-models`（REQ-206）為 SA-206，因為該任務已在 v0.3.0-rc.1 中部署並通過 QA；將重複的 VS Code Insiders（REQ-107）項目重新編號為 SA-211（下一個可用 SA ID），但因目前 backlog.md 受凍結，請 coordinator 或 platform 在凍結解除後進行編輯。
-  3. 已派 platform 修正 usage.md：新增 `### --list-models` 區段，將 `### 除錯旗標（SA-206）` 改為 `### --vscode-insiders 旗標`（實際內容），並刪除重複的 `### 背景會話管理指令（SA-062-swe-1131）` 標題。
-  4. 公告重發時「使用方式教學」已指向 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md` 的 `### --list-models` 區段。
+  3. 已確認 platform 已修正 usage.md：新增 `### --list-models` 區段，將 `### 除錯旗標（SA-206）` 改為 `### --vscode-insiders 旗標`（實際內容），並刪除重複的 `### 背景會話管理指令（SA-062-swe-1131）` 標題。（見 usage.md 第 130 行及第 124 行）
+  4. 公告重發時「使用方式教學」已指向 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md` 的 `### --list-models` 區段（該區段存在且正確）。
 
 **完成：** 2026-12-10
 
-**最後檢查：** 2026-12-10 08:30:00
+**最後檢查：** 2026-12-10 15:52:18

@@ -10,7 +10,8 @@
     - 不在基準內的新違規 → FAIL
     - 基準內項目超過基準值（變大）→ FAIL
     - 低於基準值或已不違規 → 印 SHRINK（請以 --write-baseline 下修並一起 commit）
-  --base：另檢查基準檔本身只能下修（與 <base> 版本比較：新增鍵或數值變大 → FAIL）。CI 以 merge-base 呼叫。
+  --base：另檢查基準檔本身只能下修（與 <base> 版本比較）：既有項目調高 → FAIL；新增項目只在該類別超出總量不增加時允許（印 BUDGET，
+    用於拆函式／拆檔把額度轉給拆出的項目），否則 FAIL。CI 以 merge-base 呼叫。
   --write-baseline：以目前量測重寫基準檔（只寫違規項目），exit 0。
   --report：列出全部違規（含基準內），依超出量排序。
 鍵：file＝相對 repo 的路徑；fn＝<路徑>::<函式名>（同檔同名取最大值）；inline＝路徑。
@@ -158,19 +159,32 @@ def compare(cur, base):
     return bad, shrink
 
 
+def excess(kind, m):
+    """該類別超出上限的總量（棘輪額度）。"""
+    return sum(max(0, v - limit_for(kind, k)) for k, v in m.items())
+
+
 def baseline_growth(new, old):
-    """基準檔只能下修：新增鍵或數值變大 → 違規行。"""
+    """基準檔只能下修：既有項目調高 → 違規；新增項目只在「該類別超出總量不增加」時允許
+    （拆函式／拆檔：大項目縮小釋出的額度可轉給拆出的新項目，例：async_main 2589→782 拆出 commands/default.rs::run 318）。"""
     bad = []
     for kind in ("file", "fn", "inline"):
         nk, ok, used = new.get(kind, {}), old.get(kind, {}), set()
+        added = []
         for key, val in sorted(nk.items()):
             o = ok.get(key)
             if o is None and moved_from(kind, key, val, ok, nk, used):
                 continue
             if o is None:
-                bad.append(f"VIOLATION baseline {kind} {key} 新增基準項目（新違規不得寫進基準，請拆模組）")
+                added.append(key)
             elif val > o:
                 bad.append(f"VIOLATION baseline {kind} {key} 基準由 {o} 調高為 {val}")
+        if added and excess(kind, nk) > excess(kind, ok):
+            for key in added:
+                bad.append(f"VIOLATION baseline {kind} {key} 新增基準項目，且 {kind} 超出總量由 {excess(kind, ok)} 增為 {excess(kind, nk)}（新違規不得寫進基準，請拆模組）")
+        elif added:
+            for key in added:
+                print(f"BUDGET {kind} {key} 新增基準項目（{kind} 超出總量 {excess(kind, ok)} -> {excess(kind, nk)}，未增加）")
     return bad
 
 
