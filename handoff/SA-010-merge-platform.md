@@ -2,9 +2,9 @@
 **PR:** #37 https://github.com/wusung/oh-my-moda/pull/37
 **分支：** SA-010-swe-20261226
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-20261226
-**Head：** 500db34e63b3767c09866e3bc65f49f269a6c856
+**Head：** 919ca7cfe0f9def32d85e2084f814af605533ae6
 **標題：** Redo fix resume exit code and plugin compilation
-**開立：** task_pr.py 2026-12-10 11:57:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-10 13:57:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-010
