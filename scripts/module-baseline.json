@@ -1,0 +1,42 @@
+{
+ "file": {
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs": 1375,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs": 975,
+  "oh-my-moda/crates/oh-my-moda-cli/src/main.rs": 5249,
+  "oh-my-moda/crates/oh-my-moda-config/src/permission/tests.rs": 906,
+  "oh-my-moda/crates/oh-my-moda-config/src/settings.rs": 1543,
+  "oh-my-moda/crates/oh-my-moda-config/src/settings/tests.rs": 1365
+ },
+ "fn": {
+  "oh-my-moda-agent::forward_subagent": 101,
+  "oh-my-moda-agent::invoke": 233,
+  "oh-my-moda-agent::process_tool_call": 141,
+  "oh-my-moda-agent::run": 222,
+  "oh-my-moda-agent::run_streaming": 231,
+  "oh-my-moda-cli::async_main": 2589,
+  "oh-my-moda-cli::handle_ai_command": 109,
+  "oh-my-moda-cli::handle_connection": 127,
+  "oh-my-moda-cli::handle_insert_mode": 108,
+  "oh-my-moda-cli::interactive_loop": 313,
+  "oh-my-moda-cli::main": 145,
+  "oh-my-moda-cli::register_effective_tools": 105,
+  "oh-my-moda-config::decide": 115,
+  "oh-my-moda-config::load_with_report": 120,
+  "oh-my-moda-config::merge_and_validate": 123,
+  "oh-my-moda-model::generate_with_events": 188,
+  "oh-my-moda-model::translate_prompt": 148
+ },
+ "inline": {
+  "oh-my-moda/crates/oh-my-moda-agent/src/plugin.rs": 133,
+  "oh-my-moda/crates/oh-my-moda-agent/src/session.rs": 76,
+  "oh-my-moda/crates/oh-my-moda-agent/src/tool/bash.rs": 55,
+  "oh-my-moda/crates/oh-my-moda-agent/src/tool/edit.rs": 65,
+  "oh-my-moda/crates/oh-my-moda-agent/src/tool_render.rs": 124,
+  "oh-my-moda/crates/oh-my-moda-cli/src/render.rs": 57,
+  "oh-my-moda/crates/oh-my-moda-cli/src/session.rs": 112,
+  "oh-my-moda/crates/oh-my-moda-cli/src/startup.rs": 148,
+  "oh-my-moda/crates/oh-my-moda-config/src/mcp.rs": 64,
+  "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs": 99,
+  "oh-my-moda/crates/oh-my-moda-model/src/moda.rs": 82
+ }
+}
