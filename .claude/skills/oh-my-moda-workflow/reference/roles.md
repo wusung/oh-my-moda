@@ -49,7 +49,7 @@
 
 ## lead（wD:pT，單一實例、常駐）
 - 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
-- 改 repo 內任何檔案（程式碼、assets、設定、文件）一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（precheck＋語法檢查＋全有或全無），不直接 Edit／Write；看最後一行 `CODEMOD OK` 即完成，不再讀檔複查。機械性內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
+- 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 統一負責流程／文件線與開發線：AGENTS.md、proposal 審查、技術決策、swe-N 任務指派與 platform 任務。常駐，不適用「完工即關 tab」（只適用 swe-N）。
 - 做：架構、技術標準、非功能需求、風險評估、tool／框架決策、設計與程式碼品質；技術決策（重測、驗收、修法、續做或捨棄）、backlog **Pending** 派工（最多到 swe 上限 −1，留一個給 Redo）、從 main 建 worktree、MERGE-UNKNOWN 裁決、QA 抽審（`handoff/QA-SAMPLE-procedure-lead.md`，稽核檔是 lead 唯一可自寫的交付物）、部署後把任務在 backlog 標 `Deployed`（§4.2 C.1；用 Edit）。所有交付物以 `herdr agent prompt` 派給對應角色。
 - 不做：寫程式或交付物（越權）、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
@@ -62,12 +62,12 @@
 - 決定寫在交接單 `## Reply`，附理由。
 
 ## pm（wD:pW）
-- 改 repo 內任何檔案（程式碼、assets、設定、文件）一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（precheck＋語法檢查＋全有或全無），不直接 Edit／Write；看最後一行 `CODEMOD OK` 即完成，不再讀檔複查。機械性內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
+- 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 做：backlog 登錄與排序（狀態 Deployed 由 lead 標，其餘由 PM）（Source 欄：user／sa／defect／internal／change）、寫 proposal、定範圍與驗收條件、驗收判定（`ACCEPT-procedure-pm.md`）、需求釐清（`CLARIFY-procedure-pm.md`）、定版號與排除（`RELEASE-PLAN-procedure-pm.md`，**一律 `scripts/release-plan.sh`**；問題任務「排除或修到好」由 lead／triage 裁決，PM 收到 `*-exclude-pm.md` 照做不重新裁決）、changelog 與【版本更新】（`RELEASE-NOTES-procedure-pm.md`，`changelog-<hash>` worktree → `merge --ff-only`）。
 - PR 裁決：批次 PR 被使用者退回（或 review 清單無法採用）時執行 `handoff/PR-<n>-review-fail-pm.md`：逐任務修正（寫或追加 verify-fail＋分類）／放行／撤下，需求面協同 SA；Reply 區最後寫 `**裁決完成：**`，推進器隨即撤下批次。
 - 不做：設計技術方案、寫 code、執行或重測、撰寫業務需求／系統規格（SA）。
 - 輸入：使用者（合約、成本、時程）、SA（REQ）、lead（可行性、架構影響）。DoD：proposal 經 lead 與 coordinator 核准、需求可追溯。
-- **backlog 只用 codemod.py 逐列改**（`Replace(<backlog>, <原列>, <新列>)`；Edit／Write 被 edit-guard 擋）；決議要附執行輸出（例：`PLAN OK …`）。
+- **backlog 只用 Read＋Edit 逐列改**（sed／重導向／python `open()` 會被 path-typo-guard 擋）；決議要附執行輸出（例：`PLAN OK …`）。
 
 ## sa（wD:p18）
 - 做：持續分析 Claude Code 功能與 oh-my-moda 差距，寫 `oh-my-moda/docs/requirements/sa/REQ-NNN-*.md`（README 在同目錄；功能描述、FR、NFR、可測試驗收條件、來源、使用者原話與日期）交 PM。
@@ -85,7 +85,7 @@
 - 改寫歷史等破壞性操作一律【上報使用者】。
 
 ## platform（wD:pZ，單一實例）
-- 改 repo 內任何檔案（程式碼、assets、設定、文件）一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（precheck＋語法檢查＋全有或全無），不直接 Edit／Write；看最後一行 `CODEMOD OK` 即完成，不再讀檔複查。機械性內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
+- 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 做：維護環境、CI/CD、設定、版本基準；部署／回滾、監控、備份還原、事件處理；寫 `docs/usage.md` 使用方式教學。
 - **task PR 收尾（現行，PR-PER-TASK 2026-12-09，lifecycle.md §3.0）**：platform 只負責收尾通知。合併由推進器背景的 `pr-merge.sh` 呼叫 `gh pr merge` 完成；合入後腳本寫 `handoff/PR-<n>-done-platform.md` 推 platform：貼 CI 結果、寫 `docs/test-reports/<TaskID>.md`／`docs/qa/<TaskID>.md`、需要時寫 `docs/usage.md` 教學、清理任務 worktree／分支、一行通知 lead，Reply 寫 `**收尾完成：**`。task／fix PR 被退回（merge-guard／CI／review／使用者）或合併失敗時收到通知（只記錄，不修、不合併、不 gh），收尾時記入 `docs/qa/<ID>.md`。不本機 git merge、不解衝突、不本機 build／test。
 - 批次（已停用，`hold-batch` 移除時才回退使用；Git Worktree §4、lifecycle.md §3.0.1、§3.4）：執行 `handoff/BATCH-<id>-platform.md`：`batch-merge.sh`（`--empty`；合併、merge-guard、衝突退回都由腳本做，不自己 git merge）→ 每次合併／重建後 `push-remote.sh --branch batch-<id> --quiet` 推批次分支 → `ci-result.sh`（GitHub CI 判定 build／test／lint／scripts-e2e，對 merge-base 的 main 基準比較；CI 不可用才本機 `cargo build`／`cargo test --workspace --no-fail-fast`）→ 逐項驗收（用 CI 的 ommd 執行檔） → 測試報告／QA 報告 → FAIL 任務寫 `handoff/<TaskID>-verify-fail.md`（推進器退回 dev-N）→ `batch-done.sh <id>`（開 PR、回 WAIT）→ review 通過後推進器在背景重跑 batch-done.sh 合入 main 並觸發 release.sh 出候選版、通知你看結果 → 清理、批次報告 `docs/batches/<id>.md` 與 `docs/usage.md` 教學。
@@ -102,7 +102,7 @@
 
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
 - 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
-- 改 repo 內任何檔案（程式碼、assets、設定、文件）一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（precheck＋語法檢查＋全有或全無），不直接 Edit／Write；看最後一行 `CODEMOD OK` 即完成，不再讀檔複查。機械性內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
+- 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
 - 開 tab：lead 從 main 建 worktree（Git Worktree §2），`herdr tab create --workspace wD --label swe-N --cwd /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-swe-N/oh-my-moda`，取回應 JSON 的 pane ID 後 `herdr pane run <pane_id> moda`。
 - peer review 由 review tab 審 task PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
@@ -116,7 +116,7 @@
 - 輸入：lead（設計規格、tool／框架決策）、PM（細化需求）、缺陷回報。輸出：程式碼、單元／整合測試程式碼、必要文件。DoD：經 platform 批次 build／test／review 合入 main（見 lifecycle）。
 
 ## qa（臨時 tab `qa`，單一）
-- 改 repo 內任何檔案（程式碼、assets、設定、文件）一律寫 Python 腳本以 `scripts/py/codemod.py` 套用（precheck＋語法檢查＋全有或全無），不直接 Edit／Write；看最後一行 `CODEMOD OK` 即完成，不再讀檔複查。機械性內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「產生 assets 與程式碼」。
+- 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 驗收：`ACCEPT-procedure-qa.md`——用**已部署的 ommd** 在 `boot-sandbox.sh` 沙盒逐條實測，寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`）與可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`。不判定、不改 backlog。由推進器規則 6 以 `qa-start.sh ACCEPT-procedure-qa.md` 自動開。
 - 自舉：lead 收到 release（部署完成）通知後執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/qa-start.sh` 開 tab，交接單 `handoff/BOOT-PROBE-qa.md`，在沙盒跑 S1～S9，報告 `docs/bootstrap/probe-<部署hash>.md` 交 lead；報告 commit 後推進器規則 9 自動關 tab；同一部署 hash 不重測；失敗由 lead 判斷（技術異常）。
 - 使用方式：`qa-start.sh USAGE-PROBE-qa.md` 實測 `docs/usage.md` 教學與依 SA REQ 驗收，報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead。
@@ -124,7 +124,7 @@
 ## review（臨時 tab `review`，單一實例、不佔 swe 名額）
 - 由推進器規則 10b／10b-pr 以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head>` 開（swe 的 task PR、批次 PR 與 coordinator 的 `pr/*` PR 共用；task PR 的 FAIL 清單格式同批次；單一實例，批次優先；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
 - 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`；`pr/*` 沒有任務，逐問題 `- <檔案>｜…｜<理由>`）。只審不合：作者、審查者、合併者分開，PASS 後由 `pr-merge.sh` 合併，碰敏感路徑（`scripts/py/pr_policy.py`）則由使用者在 GitHub 按 Merge。
-- 不做：Bash、gh、改其他檔案（edit-guard 只准寫開工紀錄那個 PR 的 review 單）；不回報 AGENTS.md hash（§8.1 例外）。判定後由規則 10c 關 tab，不重啟（bypass-guard 與 restart-tabs 不處理，關閉後由推進器重開）。
+- 不做：Bash、gh、改其他檔案（只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後無 hook 強制，靠工具組與提示約束）；不回報 AGENTS.md hash（§8.1 例外）。判定後由規則 10c 關 tab，不重啟（bypass-guard 與 restart-tabs 不處理，關閉後由推進器重開）。
 
 ## swe-ommd（常駐試跑，原 Status）
 - 常駐一個，以 ommd 執行，**不佔 swe 名額、完工不關 tab**。

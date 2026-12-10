@@ -188,7 +188,7 @@ def herdr_lists():
 
 
 def conflict_steps(ctx, wt, rid):
-    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（codemod 改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），"
+    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），"
             f"`git -C {wt} commit`，再在該 worktree 內 `python3 -I {ctx.root}/scripts/py/task_pr.py open {rid}` 重推（同一張 PR 更新，review 重審新 head）。"
             "腳本與 platform 不代解衝突；不要自行 gh。")
 
