@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# platform 用：從 main 建置並安裝 CLI（ommd；改名前為 ommd），留下可驗證的部署紀錄。
+# platform 用：安裝 GitHub Actions 建出的 CLI（ommd），留下可驗證的部署紀錄。本機不編譯（使用者 2026-12-10：「所有需要 build 都用 github action 處理」）。
 # 用法：deploy-ommd.sh <TaskID>...      部署 DEPLOY_REF（預設 main；release.sh 傳 release/v<版號>），記錄涵蓋的 Task ID
 #       SEMVER_SET=<x.y.z-rc.N>          指定版號（release.sh 依版號線決定：新功能 MINOR、hotfix PATCH）
 #       deploy-ommd.sh --rollback      還原上一版（依上一筆部署紀錄的執行檔名，~/.cargo/bin/<bin>.prev）
@@ -9,10 +9,10 @@
 #                                        不備份 .prev、不換 swe-ommd、不能 --rollback（失敗時主執行檔不受影響）。
 # 執行檔來源（使用者 2026-12-08：「部署改用 CI 執行檔」，降低本機編譯負載；coordinator 審查 A1～A3、B、C）：
 #   (a) 該 commit 的 GitHub Actions job release-bin（GitHub 代管一次性 runner ubuntu-latest 建置、附 build provenance attestation）的 artifact ommd-release
-#       （ommd＋BUILDINFO＋SHA256SUMS）。只在出版部署（SEMVER_SET＝X.Y.Z-rc.N、DEPLOY_REF＝40 位 hash）時找；手動部署 main／不帶 SEMVER_SET 一律本機、不呼叫 gh。
+#       （ommd＋BUILDINFO＋SHA256SUMS）。只有出版部署（SEMVER_SET＝X.Y.Z-rc.N、DEPLOY_REF＝40 位 hash）有 CI 執行檔；手動部署 main／不帶 SEMVER_SET → DEPLOY FAIL、不呼叫 gh。
 #       信任依據＝`gh attestation verify`（--repo、--cert-identity＝https://github.com/<repo>/.github/workflows/ci.yml@refs/heads/<分支>〔憑證 SAN 完全比對〕、
 #       --source-digest＝本 commit、--source-ref＝refs/heads/<分支>〔必帶〕、--deny-self-hosted-runners）；gh 版本須 ≥ 2.63.1，且 verify 須支援
-#       --source-ref 與 --cert-identity（不支援 → 退回本機建置、ci_why 記原因，不省略）。SHA256SUMS／BUILDINFO 只做完整性檢查。全部條件：
+#       --source-ref 與 --cert-identity（不支援 → DEPLOY FAIL 寫明原因，不省略）。SHA256SUMS／BUILDINFO 只做完整性檢查。全部條件：
 #       run：repository 與 head_repository 皆 wusung/oh-my-moda、event=push、head_sha＝本 commit、path＝.github/workflows/ci.yml、
 #            head_branch＝DEPLOY_BRANCH（未給時＝release|hotfix/v<SEMVER_SET 的 X.Y.Z>）；DEPLOY_CI_RUN 有給時只認那個 run（不查 run 清單），
 #            沒給時只看最新的那個 run（未完成就等，不退回較舊的 run）；
@@ -24,16 +24,11 @@
 #       `ommd --version` 在 bwrap 隔離環境（--unshare-all、唯讀 /usr /lib /lib64、無 HOME）執行且完全等於「<package> <SEMVER_SET>」。
 #       release-bin 未完成就等：DEPLOY_CI_WAIT 秒（預設 600；release.sh 傳 min(600, CI 剩餘預算)）、每 DEPLOY_CI_POLL 秒（預設 30）查一次；
 #       gh 呼叫各自 timeout＝min(60, 剩餘)、連續 3 次失敗才放棄，總時間 ≤ DEPLOY_CI_WAIT＋60 秒。gh 只做唯讀查詢、run download、attestation verify。
-#   (b) 任一項不成立 → 本機 cargo install（原流程）。DEPLOY_CI=0＝只用本機（release.sh 在 CI 沒有 PASS 時傳）。
-#       退路原因寫在輸出、deployed.json（ci_why）與 ~/.local/state/oh-my-moda/deploy-ci.log；出版部署連續 3 次（原因不是 DEPLOY_CI=0）退回本機 →
-#       寫 handoff/DEPLOY-CI-FALLBACK-lead.md 並印「DEPLOY-CI-NOTIFY <檔>」（release.sh 據此通知 lead；每累計 3 次一次）。
-# 環境變數：DEPLOY_REF、SEMVER_SET、DEPLOY_LINE、DEPLOY_CI（0＝只用本機）、DEPLOY_CI_RUN（CI run id）、DEPLOY_BRANCH（release|hotfix/vX.Y.Z）、
-#           DEPLOY_CI_WAIT、DEPLOY_CI_POLL
-# 結果：最後一行為 "DEPLOY PASS <hash>（來源：CI run <id>｜本機 cargo install（<原因>）；sha256 <前 16 碼>）" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
+#   (b) 任一項不成立 → DEPLOY FAIL「沒有可用的 CI 執行檔（<原因>），本機不編譯」：在備份 .prev 之前結束，現有執行檔與部署紀錄不動（2026-12-10 起沒有本機 cargo install 退路）。
+# 環境變數：DEPLOY_REF、SEMVER_SET、DEPLOY_LINE、DEPLOY_CI_RUN（CI run id）、DEPLOY_BRANCH（release|hotfix/vX.Y.Z）、DEPLOY_CI_WAIT、DEPLOY_CI_POLL
+# 結果：最後一行為 "DEPLOY PASS <hash>（來源：CI run <id>；sha256 <前 16 碼>）" 或 "DEPLOY FAIL <原因>"（非 0 結束碼）。
 set -uo pipefail
 ROOT=/home/ubuntu/Workspace/oh-my-moda
-# 部署建置不用 agent 共用的 sccache 快取（信任邊界：快取可被任何 agent 的建置寫入；cargo-limit.sh 看到此變數就不設 RUSTC_WRAPPER，2026-12-08 審查 H6）
-export OMMD_NO_SCCACHE=1; unset RUSTC_WRAPPER   # 外層（例：巢狀呼叫）帶進來的 sccache wrapper 也不沿用
 STATE=$HOME/.local/state/oh-my-moda; mkdir -p "$STATE"
 STAMP=$STATE/deployed.json                    # 部署紀錄固定位置（不隨執行檔名變動）
 [ -f "$STAMP" ] || { [ -f "$HOME/.cargo/bin/ommd.deployed" ] && cp -p "$HOME/.cargo/bin/ommd.deployed" "$STAMP"; }
@@ -118,7 +113,6 @@ job_state() { jq -r --arg j "$3" --arg s "$full" --argjson id "$2" '[.jobs[]? | 
     elif .status!="completed" then "pending" else (.conclusion // "null") end end' <<<"$1" 2>/dev/null | tr -cd 'a-z_'; }
 ci_fetch() {
   local rl rj c id st jb s j note pend bad art n size h v bv ghv bw a line_ver dl ahelp i
-  [ "${DEPLOY_CI:-1}" != 0 ] || { CIWHY="DEPLOY_CI=0"; return 1; }
   [ -n "$semver" ] || { CIWHY="未指定 SEMVER_SET（手動部署），不找 CI 執行檔"; return 1; }
   [ "$REF" != main ] || { CIWHY="DEPLOY_REF=main（手動部署），不找 CI 執行檔"; return 1; }
   [[ $semver == *-rc.* ]] || { CIWHY="SEMVER_SET=$semver 不是候選版，不找 CI 執行檔"; return 1; }
@@ -214,7 +208,7 @@ ci_fetch() {
     && [ "$(byte_at "$CIDIR/ommd" $EI_DATA 1)" = $ELF_DATA_LE ] && [ "$(byte_at "$CIDIR/ommd" $E_MACHINE 2)" = $ELF_MACH_X86_64 ] \
     || { CIWHY="run $CIRUN ommd 不是 ELF 64 位元 little-endian x86-64"; return 1; }
   # 5. 信任依據：build provenance attestation（GitHub 代管 runner、本 repo ci.yml、本 commit、本分支）
-  #   2026-12-09 審查 S6：--source-ref 必帶（gh 不支援 → 退回本機建置並記 ci_why，不得默默省略）；簽署 workflow 以 --cert-identity
+  #   2026-12-09 審查 S6：--source-ref 必帶（gh 不支援 → DEPLOY FAIL 寫明原因，不得默默省略）；簽署 workflow 以 --cert-identity
   #   完全比對憑證 SAN（https://github.com/<repo>/<ci.yml 路徑>@refs/heads/<分支>）——--signer-workflow 只是前綴比對，ci.yml 之後接任何字都會過。
   cig ahelp attestation verify --help || { CIWHY="gh attestation verify --help 失敗（3 次）"; return 1; }
   grep -q -- '--source-ref' <<<"$ahelp" && grep -q -- '--cert-identity ' <<<"$ahelp" \
@@ -228,34 +222,26 @@ ci_fetch() {
         --ro-bind "$CIDIR/ommd" /ommd --tmpfs /tmp /ommd --version 2>&1 </dev/null) || { CIWHY="run $CIRUN ommd --version（bwrap 隔離）執行失敗"; return 1; }
   [ "$v" = "$want" ] || { CIWHY="run $CIRUN ommd --version 不符（預期「$want」，實得「$(head -1 <<<"$v" | tr -cd 'A-Za-z0-9._ -' | cut -c1-80)」）"; return 1; }
 }
-if ci_fetch; then SRCNOTE="CI run $CIRUN"; echo "== 執行檔來源：$SRCNOTE（artifact $CI_ART，sha256 ${CISHA:0:16}，attestation 與完整性驗證通過）"
-else rm -rf "$CIDIR"; CIDIR=""; SRCNOTE="本機 cargo install（$CIWHY）"; echo "== 執行檔來源：$SRCNOTE"; fi
+# 沒有可用的 CI 執行檔 → 在備份 .prev 之前結束（現有執行檔與部署紀錄不動；EXIT trap 清 CIDIR 與 worktree）；本機不編譯（使用者 2026-12-10）
+ci_fetch || fail "沒有可用的 CI 執行檔（$CIWHY），本機不編譯"
+SRCNOTE="CI run $CIRUN"; echo "== 執行檔來源：$SRCNOTE（artifact $CI_ART，sha256 ${CISHA:0:16}，attestation 與完整性驗證通過）"
 printf '%s %s v%s %s\n' "$(date '+%F %T')" "$hash" "${semver:--}" "$SRCNOTE" >> "$STATE/deploy-ci.log"
 
 [ -z "$LROOT" ] && [ -f "$CURBIN" ] && { cp -p "$CURBIN" "$CURBIN.prev"; [ -f "$STAMP" ] && cp -p "$STAMP" "$STAMP.prev"; }
-if [ -n "$CIDIR" ]; then
-  echo "== 安裝 CI 執行檔 → $BIN"
-  # 原子替換：同目錄暫存檔 → 0755 → 再驗 sha256（擋驗證後被換檔）→ mv
-  mkdir -p "${BIN%/*}" && tmpb=$(mktemp "${BIN%/*}/.$name.new.XXXXXX") && cp "$CIDIR/ommd" "$tmpb" && chmod 0755 "$tmpb" \
-    && [ "$(sha256sum "$tmpb" | cut -d' ' -f1)" = "$CISHA" ] && mv -f "$tmpb" "$BIN" \
-    || fail "安裝 CI 執行檔失敗（$keep）"
-  tmpb=""
-else
-  echo "== cargo install"
-  OMMD_VERSION=$semver CARGO_LIMIT_CLASS=release CARGO_TARGET_DIR=$ROOT/target-deploy \
-    cargo install --locked --force ${LROOT:+--root "$LROOT"} --path "$crate" 2>&1 | tail -5
-  [ "${PIPESTATUS[0]}" = 0 ] || fail "cargo install 失敗（$keep）"
-fi
+echo "== 安裝 CI 執行檔 → $BIN"
+# 原子替換：同目錄暫存檔 → 0755 → 再驗 sha256（擋驗證後被換檔）→ mv
+mkdir -p "${BIN%/*}" && tmpb=$(mktemp "${BIN%/*}/.$name.new.XXXXXX") && cp "$CIDIR/ommd" "$tmpb" && chmod 0755 "$tmpb" \
+  && [ "$(sha256sum "$tmpb" | cut -d' ' -f1)" = "$CISHA" ] && mv -f "$tmpb" "$BIN" \
+  || fail "安裝 CI 執行檔失敗（$keep）"
+tmpb=""
 
 echo "== 驗證"
-# 安裝後的 --version／--help 也不帶呼叫端環境（不外漏 TOKEN／KEY；CI 與本機兩條路徑都是，審查 e2e 資訊項）
+# 安裝後的 --version／--help 也不帶呼叫端環境（不外漏 TOKEN／KEY，審查 e2e 資訊項）
 v=$(env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --version 2>&1) || fail "$name --version 失敗：$v"
 [ -z "$semver" ] || [ "$v" = "$want" ] || fail "$name --version 不符（預期「$want」）"
 env -i PATH=/usr/bin:/bin HOME="$HOME" "$BIN" --help >/dev/null 2>&1 || fail "$name --help 失敗"
-# 改名後：移除舊執行檔 ommd 與舊套件註冊（新版已驗證可用才移除）
-if [ -z "$LROOT" ] && [ "$name" != ommd ] && cargo install --list | grep -q '^oh-my-moda-cli '; then cargo uninstall oh-my-moda-cli >/dev/null 2>&1 && echo "已移除舊版 ommd（oh-my-moda-cli）"; fi
 sha64=$(sha256sum "$BIN" | cut -d' ' -f1); sha=${sha64:0:16}; now=$(date '+%F %T')
-srcj=local; [ -n "$CIDIR" ] && srcj="ci-run-$CIRUN"
+srcj="ci-run-$CIRUN"
 jq -nc --arg hash "$hash" --arg time "$now" --arg bin "$name" --arg path "$BIN" --arg sha256 "$sha64" --arg version "$v" --arg semver "$semver" \
   --arg tasks "$*" --arg source "$srcj" --arg ci_run "${CIDIR:+$CIRUN}" --arg ci_why "$CIWHY" \
   '{hash:$hash,time:$time,bin:$bin,path:$path,sha256:$sha256,version:$version,semver:$semver,tasks:$tasks,source:$source,ci_run:$ci_run,ci_why:$ci_why}' > "$STAMP"
@@ -265,23 +251,6 @@ printf '\n## %s%s%s\n- Commit: %s\n- Tasks: %s\n- %s\n- sha256: %s\n- 來源: %s
 git -C $ROOT commit -q -m "deploy: $name @ $hash ($*)" -- DEPLOYMENTS.md || echo "（DEPLOYMENTS.md commit 失敗，部署本身已完成）"
 # deploy-<時間>-<hash> tag 2026-12-07 起停用：出版部署以 vX.Y.Z-rc.N 標記，每次部署（含手動、--rollback）記在 DEPLOYMENTS.md 與 deployed.json；既有 deploy-* tag 保留不刪
 [ -n "$semver" ] && { OMMD_RELEASE_TAG=1 git -C $ROOT tag -a "v$semver" -m "ommd v$semver（$REF @ $hash）" "$hash" >/dev/null 2>&1 && echo "== tag v$semver → $hash" || echo "（v$semver tag 已存在，未覆寫）"; }
-# 出版部署連續退回本機（原因不是 DEPLOY_CI=0）→ 每累計 3 次寫交接單給 lead（審查 C12；release.sh 見到 DEPLOY-CI-NOTIFY 行即通知 lead）
-if [ -n "$semver" ]; then
-  sf=$STATE/deploy-ci-streak; n=$(cat "$sf" 2>/dev/null); [[ $n =~ ^[0-9]+$ ]] || n=0
-  inc=0   # 只有這次真的 +1 才判斷是否通知（DEPLOY_CI=0 不計、不重發，審查 e2e A7.2）
-  if [ -n "$CIDIR" ]; then n=0; elif [ "$CIWHY" != DEPLOY_CI=0 ]; then n=$(( n + 1 )); inc=1; fi
-  echo "$n" > "$sf"
-  if [ "$inc" = 1 ] && [ "$n" -ge 3 ] && [ $(( n % 3 )) = 0 ]; then
-    hf=$ROOT/handoff/DEPLOY-CI-FALLBACK-lead.md; mkdir -p "$ROOT/handoff"
-    { echo "**Task ID:** DEPLOY-CI-FALLBACK（出版部署連續 $n 次沒用到 CI 執行檔）"
-      echo "**From:** deploy-ommd.sh（自動）"; echo "**To:** lead"
-      echo "**Background:** 出版部署應優先採用 CI release-bin 執行檔（GitHub 代管 runner＋attestation），最近 $n 次都退回本機 cargo install（原因不是 DEPLOY_CI=0）。最近 3 筆（~/.local/state/oh-my-moda/deploy-ci.log）："
-      grep -F '本機 cargo install（' "$STATE/deploy-ci.log" | grep -vF -e 'DEPLOY_CI=0' -e ' v- ' | tail -3 | tr -d '`' | sed 's/^/> /'
-      echo "**Scope:** 判斷原因（release-bin job、attestation、gh 版本、bwrap、GitHub tag 落後…）並決定修正；部署本身已成功（本機建置）。"
-      echo; echo "## Reply"; } > "$hf"
-    echo "DEPLOY-CI-NOTIFY $hf"
-  fi
-fi
 # 常駐 swe-ommd 換上新版並還原 session（等該輪完工；背景執行，不影響部署結果）
 [ -n "$LROOT" ] || setsid bash "$(dirname "$0")/swe-ommd-reload.sh" >/dev/null 2>&1 < /dev/null &
 echo "DEPLOY PASS $hash（來源：$SRCNOTE；sha256 $sha）"

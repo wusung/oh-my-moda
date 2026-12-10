@@ -6,7 +6,8 @@
 
 ## 總覽與執行方式（原 Status、Overview）
 - herdr workspace `wD`。各角色 tab 以 **moda CLI** 執行（coordinator 為 Claude Code；swe-ommd 例外，用 ommd）。`ommd` 已可自舉（BOOT-1～4 Done），目前只在 swe-ommd tab 試跑。
-- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、review；多實例只有 swe-N（上限 3）；常駐試跑：swe-ommd。
+- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、review、rel-triage、rel-pm；多實例：swe-N（上限 3）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐試跑：swe-ommd。
+- **出版資源獨立**（使用者 2026-12-10：「把 release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線工作（RELEASE-fail、REGRESS、backport、凍結線修正、出版計畫、changelog、正式版標記、rc 驗收判定）交臨時 tab `rel-triage`／`rel-pm`／`rel-swe-N`，用完即關；triage／pm／swe-N 只做功能開發與 main 的問題。
 - **不使用** test-N、qa-N 多實例與 `test` tab（單一的 `qa` tab 不在此限）。
 - 決策與實作分離：lead 只做決策（技術設計、標準、tool 框架、架構方向）並確保實作符合；實作由專職角色做（swe 寫 code、platform 測試／部署／維運、qa 實測、pm 判定）。
 - 新增 lead 實例須經使用者核准。
@@ -28,6 +29,7 @@
 | watchdog（`scripts/coordinator-watch.sh` 常駐） | `wD:p2H` | `wD:t2A` | — |
 | 既有預設 Claude Code agent | `wD:pN` | `wD:tK` | （既有） |
 | swe-N／qa／review／swe-ommd | 每次不同 | 每次不同 | 見各節 |
+| rel-triage／rel-pm／rel-swe-N（出版專用臨時 tab） | 每次不同（依 label 查 `herdr tab list`） | 每次不同 | `python3 -I scripts/py/rel_start.py`（rel-triage／rel-pm）、`swe-fix-start.sh`（rel-swe） |
 
 - watchdog：事件觸發——herdr `events.subscribe`（agent idle／done／blocked、tab 增減）與 inotify（release／任務分支／批次分支 refs、handoff；不看 main）觸發推進器，600 秒定時備援；另含檔案路由、巡邏、額度監看；輸出 `docs/coordination/patrol.log`。
 
@@ -56,8 +58,8 @@
 - 不做：寫程式、腳本或交付物（越權）、改流程規則正本、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
 - 輸入：PM（核准的 proposal、範圍、驗收條件）、使用者（技術異常、營運問題）。輸出：架構圖、設計文件、決策紀錄，存 `docs/architecture/`。DoD：設計經 PM 審過、決策附理由。
 - **triage 分工**：擋部署的缺陷（release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 非批次變動、MERGE-UNKNOWN、push 失敗、`PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）歸 triage；lead 專注需求、Pending 派工、架構與 QA 抽審。同一任務掛著這些失敗單時歸 triage。
-- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。不得用其他 label 開 tab 跑 swe 工作（例：`FIX-…`）：agent 建立或改名 tab 只能用 `swe-<數字>`、`swe-ommd` 或常駐角色 label，不得另開 workspace，啟動 moda／claude／codex／ommd 的 tab 也必須是這些 label，均由 `herdr-prompt-guard.sh` 擋（2026-12-09）。
-- **出版阻斷單搶佔 swe 名額**（使用者 2026-12-08：「出版阻斷單可搶佔 swe 名額的規則現在就加」）：出版阻斷的修正單（RELEASE-fail、BATCH-*-test-fail-triage、部署失敗、INTEGRATE-fail／DEVELOP-TEST-fail 衍生的修正，及其派出的 FIX-* 單）優先於所有一般任務取得 swe 名額，**不得因名額已滿而等待**。swe 已滿時，lead（或 triage）在 15 分鐘內選一個正在做一般任務、優先序最低（同優先序取進度最少）的 swe-N 搶佔：依下一條「中斷 swe」先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab，被搶佔任務在 backlog 退回 Pending（Notes 記「被出版阻斷 <單號> 搶佔」），再以 `next_n swe` 開新 swe-N 派出版阻斷單。不得搶佔：同為出版阻斷單的 swe、已交合併單等待批次的 swe（tab 已關不佔名額）。Reply 寫被搶佔的 swe／任務與理由。推進器規則 3e 在修正單建立滿 10 分鐘仍沒有 swe 在做時催 lead（From／To／Assignee 含 triage 時同時給 triage）並提示搶佔對象（30 分鐘一次）；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】送 coordinator。搶佔本身仍由 lead／triage 執行（規則正本 automation.md 規則 3e）。
+- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 與出版專用 `rel-swe-*` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。不得用其他 label 開 tab 跑 swe 工作（例：`FIX-…`）：agent 建立或改名 tab 只能用 `swe-<數字>`、`swe-ommd` 或常駐角色 label，不得另開 workspace，啟動 moda／claude／codex／ommd 的 tab 也必須是這些 label，均由 `herdr-prompt-guard.sh` 擋（2026-12-09）。
+- **出版阻斷單搶佔 swe 名額**（使用者 2026-12-08：「出版阻斷單可搶佔 swe 名額的規則現在就加」；2026-12-10 起出版線修正〔RELEASE-fail／REGRESS／backport〕改用 rel-swe 名額、由 rel-triage 派，不搶佔功能 swe，本條只適用功能面的阻斷單）：出版阻斷的修正單（RELEASE-fail、BATCH-*-test-fail-triage、部署失敗、INTEGRATE-fail／DEVELOP-TEST-fail 衍生的修正，及其派出的 FIX-* 單）優先於所有一般任務取得 swe 名額，**不得因名額已滿而等待**。swe 已滿時，lead（或 triage）在 15 分鐘內選一個正在做一般任務、優先序最低（同優先序取進度最少）的 swe-N 搶佔：依下一條「中斷 swe」先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab，被搶佔任務在 backlog 退回 Pending（Notes 記「被出版阻斷 <單號> 搶佔」），再以 `next_n swe` 開新 swe-N 派出版阻斷單。不得搶佔：同為出版阻斷單的 swe、已交合併單等待批次的 swe（tab 已關不佔名額）。Reply 寫被搶佔的 swe／任務與理由。推進器規則 3e 在修正單建立滿 10 分鐘仍沒有 swe 在做時催 lead（From／To／Assignee 含 triage 時同時給 triage）並提示搶佔對象（30 分鐘一次）；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】送 coordinator。搶佔本身仍由 lead／triage 執行（規則正本 automation.md 規則 3e）。
 - 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`（`git -C <worktree> diff > handoff/backup/<TaskID>/<TaskID>-swe-N.diff`，副檔名 `.diff` 或 `.patch`），關 tab 或退回（關 tab 防護 herdr-prompt-guard 看到該目錄有比工作樹最新修改還新的 diff／patch 才放行未 commit 的 swe tab；存檔後又改了工作樹就要重存），再指派新 swe-N（附原 Task ID）。
 - **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
 - 決定寫在交接單 `## Reply`，附理由。
@@ -80,7 +82,8 @@
 - 原則：與 Claude Code 不一致時以 Claude Code 為目標；例外限 moda 平台需要，經 PM 核准。
 
 ## triage（wD:pF8）
-- 收：`*-triage.md`（RELEASE-fail、REGRESS、BATCH-test-fail、PREPUSH、push 失敗、合併衝突、主 tree 未提交程式碼、main 非批次變動、ommd 缺陷（swe-ommd 監控 pane 回報、`swe-ommd-ensure.sh` 重啟超過上限）、自動開 dev 失敗的 verify-fail、`<TaskID>-deploy-fail.md`（推進器規則 3）、MERGE-UNKNOWN（推進器規則 10 推 `handoff/MERGE-UNKNOWN-procedure-lead.md`，檔名沿用）、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`；含 DEVELOP-TEST／INTEGRATE 失敗單）。過期 PR 已在 GitHub 合併屬使用者決策，以【上報使用者】送 coordinator。
+- 範圍（2026-12-10 起）：只處理功能開發與 main 的問題；出版線的 RELEASE-fail、REGRESS、backport、凍結線修正交 rel-triage（見該節）。
+- 收：`*-triage.md`（BATCH-test-fail、PREPUSH、push 失敗、合併衝突、主 tree 未提交程式碼、main 非批次變動、ommd 缺陷（swe-ommd 監控 pane 回報、`swe-ommd-ensure.sh` 重啟超過上限）、自動開 dev 失敗的 verify-fail、`<TaskID>-deploy-fail.md`（推進器規則 3）、MERGE-UNKNOWN（推進器規則 10 推 `handoff/MERGE-UNKNOWN-procedure-lead.md`，檔名沿用）、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`；含 DEVELOP-TEST／INTEGRATE 失敗單）。過期 PR 已在 GitHub 合併屬使用者決策，以【上報使用者】送 coordinator。
 - 決策權同 lead（含「排除或修到好」：依資源與需求重要性自行決定，排除時寫 `*-exclude-pm.md` 交 PM 執行），修好不交還 lead；程序 `handoff/TRIAGE-procedure.md`。
 - **出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 同樣適用）先於其他工作處理，15 分鐘內派出修正（swe 名額已滿時依 lead 一節「出版阻斷單搶佔 swe 名額」搶佔，不得等待名額；派給 swe 的修正單建立滿 10 分鐘仍沒人做，推進器規則 3e 催 lead／triage，上報條件同該節），必要時先 revert 肇事任務或請 PM 排除，恢復出版。未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。規則 3d 只對 `RELEASE-fail-*`、`INTEGRATE-fail-*`、`DEVELOP-TEST-fail-*`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 生效；`<TaskID>-deploy-fail.md` 與 `REGRESS-*` 走規則 3／3c 一般推送。
 - 改寫歷史等破壞性操作一律【上報使用者】。
@@ -94,10 +97,10 @@
 - 非批次 PR（lifecycle.md §3.10）：推進器規則 10d 推 `PR SYNC`／`PR SYNC-FAIL`（使用者已在 GitHub 按 Merge、本機 main 未同步）時執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <n> 2>&1 | tail -5`，貼最後一行：`PR MERGED` 完成；`PR WAIT`／`PR ERROR` 結束本輪（推進器再通知）；`PR FAIL` 不重跑（腳本已通知 coordinator）；`PR SYNC-FAIL`（已合入 GitHub、本機同步失敗，例：主 tree 未提交檔擋住、index.lock）→ 寫 `handoff/PR-<n>-sync-triage.md` 交 triage 清理後重跑，不 reset／stash（推進器每 30 分鐘提醒，連續 3 次上報）。規則 10d 的 `--scan` 不帶 `PRLAND_REVIEW`，不會推 READY 合併（review PASS 的 pr/* 由推進器背景的 pr-merge.sh 直接呼叫 pr-land.sh，不經 platform）。只處理 `pr/<slug>` PR，批次 PR 照舊走 batch-done.sh。
 - 不做：直接下 `gh pr merge／create`（git-guard 擋；`pr/` PR 只經 pr-land.sh 合併）、在 `PR FAIL` 標示持續性時重跑 batch-done.sh、改程式碼（測試報告、QA、批次報告除外）、定義產品功能、設計測試案例、寫 changelog、送【版本更新】。
 - **部署（原 Platform 部署）**：
-  1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`；部署 release 分支加 `DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N`；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
-  2. 腳本固定做：先把 `DEPLOY_REF` 解析成 40 位 commit，再以它建臨時 worktree（建立後核對 HEAD）→ 取執行檔：**出版部署優先用該 commit 的 GitHub Actions `release-bin` artifact**（使用者 2026-12-08：「部署改用 CI 執行檔」，降低本機編譯負載；只有推 `release/v*`、`hotfix/v*` 才建，在 GitHub-hosted 一次性 runner 建置並簽 build provenance attestation；部署以 `gh attestation verify` 驗來源，build-test／lint 也須 success；規則見 scripts.md `deploy-ommd.sh`），驗證任一項不過或沒有 artifact → 本機 `cargo install --locked --force`（log、`deployed.json` 的 `ci_why` 寫原因；出版部署連續 3 次退回本機 → 自動交 lead `handoff/DEPLOY-CI-FALLBACK-lead.md`）。手動部署（沒有 `SEMVER_SET`、或 `DEPLOY_REF=main`）一律本機建置、不呼叫 gh→ `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名、完整 64 碼 sha256、`source`、`ci_run`、`ci_why`）→ `DEPLOYMENTS.md` 條目（含「來源」）並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
-  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>（來源：CI run <id>｜本機 cargo install（<原因>）；sha256 <前 16 碼>）` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
-  4. FAIL：舊版自動保留為 `~/.cargo/bin/<執行檔>.prev`；執行 `deploy-ommd.sh --rollback` 確認回到上一版，再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）交 **triage**（推進器規則 3 推送）；swe tab／worktree 已清理，由 triage 指派新 swe-N（附原 Task ID）。
+  1. 部署由 `release.sh` 在 release 分支測試通過後自動呼叫，platform 不逐張處理 release。手動部署（例：出版部署失敗後重試）只執行一個 Bash 指令：`DEPLOY_REF=<release commit 40 位 hash> SEMVER_SET=X.Y.Z-rc.N DEPLOY_CI_RUN=<CI PASS 的 run> bash /home/ubuntu/Workspace/oh-my-moda/scripts/deploy-ommd.sh <TaskID>`（只裝 CI 執行檔；不帶 `SEMVER_SET` 或 `DEPLOY_REF=main` 沒有 CI 執行檔 → DEPLOY FAIL，本機不編譯）；手動重試較舊待正式線或 hotfix 時**必須**加 `DEPLOY_LINE=X.Y.Z`（只有最新主線的 rc 放主執行檔；`DEPLOY_LINE` 不支援 `--rollback`）。
+  2. 腳本固定做：先把 `DEPLOY_REF` 解析成 40 位 commit，再以它建臨時 worktree（建立後核對 HEAD）→ 取執行檔：**只用該 commit 的 GitHub Actions `release-bin` artifact**（使用者 2026-12-08：「部署改用 CI 執行檔」；2026-12-10：「所有需要 build 都用 github action 處理」，沒有本機退路；只有推 `release/v*`、`hotfix/v*` 才建，在 GitHub-hosted 一次性 runner 建置並簽 build provenance attestation；部署以 `gh attestation verify` 驗來源，build-test／lint 也須 success；規則見 scripts.md `deploy-ommd.sh`），驗證任一項不過或沒有 artifact → `DEPLOY FAIL 沒有可用的 CI 執行檔（<原因>），本機不編譯`，在備份 `.prev` 之前結束，主執行檔與部署紀錄不動。手動部署（沒有 `SEMVER_SET`、或 `DEPLOY_REF=main`）沒有 CI 執行檔 → DEPLOY FAIL、不呼叫 gh→ `<執行檔> --version`／`--help` 煙霧測試 → 寫 `~/.local/state/oh-my-moda/deployed.json`（部署 hash、執行檔名、完整 64 碼 sha256、`source`、`ci_run`、`ci_why`）→ `DEPLOYMENTS.md` 條目（含「來源」）並 commit（不打 `deploy-*` tag；出版部署由 release.sh 打 `vX.Y.Z-rc.N`）。
+  3. 回報：貼腳本最後 15 行真實輸出，最後一行必須是 `DEPLOY PASS <hash>（來源：CI run <id>；sha256 <前 16 碼>）` 或 `DEPLOY FAIL <原因>`；一行通知 lead（wD:pT）。
+  4. FAIL：開始換檔後才失敗時，舊版已保留為 `~/.cargo/bin/<執行檔>.prev`，執行 `deploy-ommd.sh --rollback` 確認回到上一版（「沒有可用的 CI 執行檔」在備份前結束，主執行檔沒動，不要回滾）；再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）交 **triage**（推進器規則 3 推送）；swe tab／worktree 已清理，由 triage 指派新 swe-N（附原 Task ID）。
   5. 查部署版本：`deploy-ommd.sh --status`；每日 Done 稽核第 ⑥ 項以此核對是否已實際部署。
 
 ## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
@@ -114,6 +117,23 @@
 - 中斷或關 tab 前未完成：commit WIP 到自己的分支，交接單寫明分支名供接續（Git Worktree §8）。
 - 不做：合併、build／test、碰主 tree／release／develop worktree、prompt platform、設定架構方向、定測試策略、管出版部署、寫 changelog（只由 PM 在 main 寫）。
 - 輸入：lead（設計規格、tool／框架決策）、PM（細化需求）、缺陷回報。輸出：程式碼、單元／整合測試程式碼、必要文件。DoD：task PR 經 GitHub CI 與 review PASS，由 `pr-merge.sh` 合入 main（lifecycle.md §3.0）。
+
+## rel-triage（臨時 tab `rel-triage`，單一、出版專用、用完即關）
+- 開／推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/rel_start.py --root /home/ubuntu/Workspace/oh-my-moda push rel-triage --msg <訊息>`——依 label 找 tab，沒有就開（cwd 主 tree、`moda`），已存在且閒置就推、忙碌不送。觸發：release.sh FAIL（`RELEASE-fail-*-triage.md`）、推進器規則 3c（`RELEASE-fail-*`／`REGRESS-*` 未回覆）、3e（出版線修正單閒置）、10 verify-fail 自動開 dev 失敗（Task ID `RELEASE-v*`／`REGRESS-*`／`*-backport-*`）、10b-pr 出版線修正分支 `PR FAIL`；不推功能 triage。
+- 做：依 `handoff/TRIAGE-procedure.md` 處理出版線阻斷（RELEASE-fail、REGRESS、backport、凍結線修正）：判根因、`backport-register.sh` 建本線修正分支、派 rel-swe-N、需要排除時寫 `*-exclude-pm.md` 推 rel-pm；決策權同 triage。裁決與派出的單絕對路徑寫在 Reply（關 tab 後對話不保留，交接單是唯一狀態）。
+- 關：工作紀錄的交接單都已結且閒置 ≥10 分鐘 → 推進器規則 9b 關 tab（`rel_start.py close`）；之後有新單再開。
+- 不做：功能開發的問題（交 triage）、寫 code。
+
+## rel-pm（臨時 tab `rel-pm`，單一、出版專用、用完即關）
+- 開／推：同 rel-triage（`rel_start.py push rel-pm`）。觸發：推進器規則 1e（`RELEASE-PLAN-vX.Y.Z-pm.md` 規劃下一版）、1f（凍結上限）、6（驗收判定、Done／Redo 標記）、14（changelog＋【版本更新】）、正式版打 tag 後補 changelog 正式版標記（release.sh）、出版線修正分支的 `PR REJECTED … -review-fail-pm.md`。
+- 做：出版計畫（版號、排除、略過，一律 `scripts/release-plan.sh`）、changelog 與【版本更新】（`RELEASE-NOTES-procedure-pm.md`）、rc 驗收判定（`ACCEPT-procedure-pm.md`，backlog 只用 Read＋Edit 逐列改），規則同 pm 一節；結果寫在交接單 Reply 或 commit。
+- 關：同 rel-triage（規則 9b）。
+- 不做：功能開發的 backlog 排序與 REQ 吸收（pm）、寫 code。
+
+## rel-swe-N（臨時，出版專用，上限 2；N 與 swe 同一序列 `next_n swe`）
+- label `rel-swe-<n>`（`<n>` 用 `next_n swe` 取號，與 swe-N 不重號）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 3 互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
+- 開：`scripts/swe-fix-start.sh <TaskID>` 在 Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*`（或帶 `--rel`）時開 rel-swe；rel-triage 派 backport 修正時同 swe 開 tab 寫法（label 改 `rel-swe-<n>`，交接單 `handoff/<ID>-rel-swe-<n>.md`）。
+- 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`）；開出 PR 後推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
 
 ## qa（臨時 tab `qa`，單一）
 - 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。

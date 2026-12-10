@@ -8,8 +8,8 @@ set -uo pipefail
 . "$(dirname "$0")/lib-release.sh"
 CAD=$ROOT/docs/releases/cadence.md
 GAP=$(plan_field 候選版最短間隔（分鐘） "$CAD" | grep -oP '^\d+' || echo 120); AFTER=$(plan_field 正式版時間（每天幾點後） "$CAD" | grep -oP '^\d+' || echo 18)
-MAXP=$(plan_field 每天正式版上限 "$CAD" | grep -oP '^\d+' || echo 0)
-echo "主執行檔：$(jq -r '.semver // "無"' "$MAIN_STAMP" 2>/dev/null) @ $(jq -r '.hash // "?"' "$MAIN_STAMP" 2>/dev/null)｜cadence：候選版間隔 ${GAP} 分、正式版 ${AFTER} 點後、每天上限 $([ "$MAXP" = 0 ] && echo 不限 || echo "$MAXP")"
+MAXP=$(plan_field 每天正式版上限 "$CAD" | grep -oP '^\d+' || echo 0); OPENA=$(plan_field 整合開始時間（每天幾點後） "$CAD" | grep -oP '^\d+' || echo 0)   # bash-ok: 同上一行既有欄位讀法，加讀整合開始時間
+echo "主執行檔：$(jq -r '.semver // "無"' "$MAIN_STAMP" 2>/dev/null) @ $(jq -r '.hash // "?"' "$MAIN_STAMP" 2>/dev/null)｜cadence：候選版間隔 ${GAP} 分、新版號 $([ "$OPENA" = 0 ] && echo 不限時段 || echo "${OPENA} 點後開始整合（每天一次）")、正式版 ${AFTER} 點後、每天上限 $([ "$MAXP" = 0 ] && echo 不限 || echo "$MAXP")"   # bash-ok: 既有輸出行加整合開始時間
 [ -f "$RFLAGS/hold" ] && echo "⚠ 出版暫停中：$RFLAGS/hold（$(head -1 "$RFLAGS/hold")）"
 echo "版號線："; bash "$ROOT/scripts/release.sh" --lines 2>/dev/null | sed 's/^/  /'
 # 計畫以 main 上已 commit 的版本為準（release.sh 同樣只讀它）；工作樹有未提交的改動時提醒

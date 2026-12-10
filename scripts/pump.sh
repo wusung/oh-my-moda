@@ -17,7 +17,8 @@
 #   4 pm     ：有 REQ 尚未出現在 backlog（REQ-NNN 或 SA-NNN 皆算）→ 推 pm 吸收
 #   5 sa     ：先跑 cc-changelog.sh（1 小時快取，timeout 45）：上游 changelog 有比 SA 總表標記新的版本（NEW）→ 推 sa 逐版寫 REQ／記不適用（900 秒，key 帶最新版號）；
 #              UPTODATE → 每 6 小時推一次（研究總表未列功能）；FAIL → 記 log、每 6 小時推原訊息退路（lib-roles.sh sa_rule5）
-#  14 pm     ：部署 hash 不在 docs/changelog.md → 推 pm 寫 changelog＋送【版本更新】
+#  14 rel-pm ：部署 hash 不在 docs/changelog.md → 推 rel-pm（出版專用臨時 tab，rel_start.py 開）寫 changelog＋送【版本更新】
+#  9b rel-*  ：出版專用臨時 tab（rel-triage／rel-pm）工作已結且閒置 → 關 tab（rel_start.py close）；1e／1f／6 的 PM 工作、3c 的 RELEASE-fail／REGRESS 單也推 rel-pm／rel-triage
 #   6 qa/pm  ：任務已部署但無驗收檔 → qa 執行 ACCEPT-procedure-qa（實測）；有驗收檔未判定 → 推 pm 執行 ACCEPT-procedure-pm（判定）；已判定但 backlog 仍 Deployed → 推 pm 標 Done／Redo（§4.2 C）
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
@@ -26,12 +27,14 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
 CD=$COORD/.pump; mkdir -p "$CD"
-LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE
+LEAD=${RESIDENT[lead]}; TRIAGE=${RESIDENT[triage]}; PM=${RESIDENT[pm]}; SA=${RESIDENT[sa]}; PLAT=$PLAT_PANE; RTRIAGE=rel-triage; RPM=rel-pm
+# 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：RTRIAGE／RPM 是 tab label 不是 pane；push 遇 rel-* 改由 rel_start.py 依 label 找 tab（忙碌不送）或開 tab 後推送
 declare -A PUSHED=()
 push() { # key cooldown_s pane msg
   local f=$CD/${1//[^A-Za-z0-9_-]/_} now; now=$(date +%s)
   [ $(( now - $(stat -c %Y "$f" 2>/dev/null || echo 0) )) -lt "$2" ] && return 0
   [ -n "${PUSHED[$3]:-}" ] && return 0   # 同一輪同一 pane 只推一次
+  case $3 in rel-*) python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" push "$3" --msg "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }; return 0 ;; esac
   is_idle "$3" || return 0
   herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
@@ -72,7 +75,7 @@ while IFS=$'\t' read -r tab label; do
     unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（不跑 cargo test、不合併、不直接執行 gh）。$NS" ;;
   esac
-done < <(jq -r '.result.tabs[]|select(.label|test("^swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")
+done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）
 
 # 10 platform 批次驗證（使用者 2026-12-05：收集一段時間的版本後一次測試，有問題 feedback，沒問題再接下一輪）
 #    進行中的批次（BATCH-<id>-platform.md 尚無 docs/batches/<id>.md）→ 推 platform 繼續；
@@ -95,7 +98,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
           # 合併後測試沒過 → 自動開新 dev-N 沿用原分支修（swe-fix-start.sh；名額滿就排隊，下一輪再試）
           r=$(bash "$(dirname "$0")/swe-fix-start.sh" "$mid" 2>&1 | tail -1); log pump "verify-fail $mid：$r"
           case "$r" in "SWE-FIX STARTED"*|*"排隊"*|*"已在修"*) ;; *)
-            push "lead-verifyfail-$mid" 1800 "$TRIAGE" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
+            push "lead-verifyfail-$mid" 1800 "$(case $mid in RELEASE-v*|REGRESS-*|*-backport-*) echo "$RTRIAGE" ;; *) echo "$TRIAGE" ;; esac)" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
   esac
 done
 for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
@@ -241,12 +244,12 @@ if [ -n "$ov" ] && ! plan_review_done "$ov"; then
     sed -e "s/{{VER}}/$ov/g" -e "s/{{LASTRC}}/${lf:-無}/g" -e "s/{{DATE}}/$(date '+%F %T')/g" "$HANDOFF_DIR/RELEASE-PLAN-next-template.md" > "$pf" \
       && log pump "下一版規劃：開放線 v$ov（上一個 rc：${lf:-無}）→ 建 $(basename "$pf") 推 PM"
   fi
-  push "pm-plan-v$ov" 1800 "$PM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
+  push "pm-plan-v$ov" 1800 "$RPM" "請執行 $pf（規劃下一版 v$ov：檢視排除／略過、預覽本版任務、決定範圍與版號；Reply 區寫 **規劃完成：** 前不會切 v$ov-rc.1）。$NS"
 fi
 
 # 1f 凍結上限（使用者 2026-12-09）：待正式線凍結超過 24 小時仍無 rc.1、或已登記 backport ≥3 → 每線每條件推 PM 一次（建議 --abandon 從 main 重切，或先修 main）；
 #    規則本體 lib-release.sh freeze_limit_pump（狀態 $COORD/.pump/freeze-<rc1|bp>-v<X_Y_Z>）
-freeze_limit_pump "$rl" "$PM"
+freeze_limit_pump "$rl" "$RPM"
 
 # 1d backlog 完整性（2026-12-07：PM 以 sed 改壞 working copy 的 backlog，推進器與 promote 讀不到任務狀態）：壞了立刻推 PM 還原（30 分鐘一次）
 r=$(bash "$(dirname "$0")/backlog-check.sh" | tail -1)
@@ -288,13 +291,14 @@ latest() { ls -t "$HANDOFF_DIR"/$1 2>/dev/null | head -1; }
 #    triage 忙 SA-200 衝突 1.5 小時沒處理，v0.1.3 之後 6 小時無法出版）：
 #    卡出版的單＝最新 RELEASE-fail-*-triage（2026-12-07 起）、最新 INTEGRATE-fail-*（舊流程）、最新 DEVELOP-TEST-fail-*-triage、BATCH-*-test-fail-triage、INTEGRATE-*-deploy-fail、REGRESS-*-triage 以外的部署失敗單。
 #    ① 3c 推送時排在最前面；② 未回覆超過 RELEASE_BLOCK_GRACE（預設 900 秒）且 triage 正在做別的事 → esc 中斷 triage，逾時單合成一則訊息改推（1800 秒最多一次）。
-is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修：\*\*/){c++} END{exit !(c>0)}' "$1"; }
+is_reply_done() { awk -v h="$HANDOFF_DIR/" '/^## Reply/{r=1;next} /^## /{r=0} r&&(index($0,h)||/\*\*不需修(：|:)\*\*/){c++} END{exit !(c>0)}' "$1"; }   # bash-ok: 既有 awk 只放寬不需修的冒號（全形／半形），與 work_audit NOFIX_RE 同步
 #    檔名與時間視窗與規則 3e 共用（lib-roles.sh BLOCKER_LATEST_GLOBS 只取最新一張、BLOCKER_WINDOW_GLOBS 取視窗內全部〔*-deploy-fail 只取 INTEGRATE-*，roles.md triage 一節〕、BLOCKER_WINDOW_S）。
 BLOCKERS=$( { for gl in "${BLOCKER_LATEST_GLOBS[@]}"; do latest "$gl"; done
               for gl in "${BLOCKER_WINDOW_GLOBS[@]}"; do find "$HANDOFF_DIR" -maxdepth 1 -name "$gl" -newermt "@$(( $(date +%s) - BLOCKER_WINDOW_S ))"; done \
                 | awk -F/ '$NF !~ /-deploy-fail\.md$/ || $NF ~ /^INTEGRATE-/'; } | sort -u | while read -r f; do [ -f "$f" ] && ! is_reply_done "$f" && echo "$f"; done)
 overdue=""; oldest=0
 for f in $BLOCKERS; do
+  case "${f##*/}" in RELEASE-fail-*|REGRESS-*) continue ;; esac   # 出版線阻斷單交 rel-triage（專用、不中斷功能 triage；3c 推送）
   age=$(( $(date +%s) - $(stat -c %Y "$f") ))
   [ "$age" -ge "${RELEASE_BLOCK_GRACE:-900}" ] || continue
   overdue+="$f "; [ "$age" -gt "$oldest" ] && oldest=$age
@@ -307,7 +311,8 @@ if [ -n "$overdue" ] && [ "$(status_of "$TRIAGE")" = working ] && [ $(( $(date +
 fi
 for f in $BLOCKERS $( { find "$HANDOFF_DIR" -maxdepth 1 -name '*-triage.md' ! -name 'DEVELOP-TEST-fail-*' ! -name 'RELEASE-fail-*' -newermt "$(date -d '-72 hours' +%FT%T)"; rg -l '^## 轉交 triage' "$HANDOFF_DIR"/*.md 2>/dev/null; } | sort -u | grep -vxF -f <(printf '%s\n' $BLOCKERS)); do
   is_reply_done "$f" && continue
-  push "triage-$(basename "$f" .md)" 1800 "$TRIAGE" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
+  case "${f##*/}" in RELEASE-fail-*|REGRESS-*) t=$RTRIAGE ;; *) t=$TRIAGE ;; esac
+  push "triage-$(basename "$f" .md)" 1800 "$t" "推進器：請依 $HANDOFF_DIR/TRIAGE-procedure.md 處理 $f，裁決寫在該檔 Reply。$NS"
 done
 
 # 4 pm：REQ 檔中尚未出現在 backlog 的
@@ -330,9 +335,9 @@ for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   if accepted "$id"; then
     [ "$st" = Deployed ] && [ $pm_pushed = 0 ] || continue
     case "$(acc_verdict "$id")" in
-      PASS) push "pm-done-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS" ;;
-      FAIL) push "pm-redo-$id" 1800 "$PM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS" ;;
-      *)    push "pm-judge-$id" 1800 "$PM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（qa 已實測並 commit 驗收檔，等 PM 判定）。$NS" ;;
+      PASS) push "pm-done-$id" 1800 "$RPM" "推進器（事實核對）：$id 的驗收檔最後一行是 ACCEPTANCE PASS，但 backlog 仍是 Deployed。請依 §4.2 C.3 把 $id 標為 Done（只改這一列），commit 後回覆 git log -1。$NS" ;;
+      FAIL) push "pm-redo-$id" 1800 "$RPM" "推進器（事實核對）：$id 的驗收檔為 ACCEPTANCE FAIL，但 backlog 仍是 Deployed。請依 §4.2 C.3 標 Redo 並通知 lead 重新派工。$NS" ;;
+      *)    push "pm-judge-$id" 1800 "$RPM" "請執行 $HANDOFF_DIR/ACCEPT-procedure-pm.md，Task ID: $id（qa 已實測並 commit 驗收檔，等 PM 判定）。$NS" ;;
     esac
     pm_pushed=1; continue
   fi
@@ -425,6 +430,10 @@ if [ -n "$bt" ]; then
   fi
 fi
 
+# 9b 出版專用臨時 tab 收尾（使用者 2026-12-10：「release 專用的 用完即關 不要開著」）：rel-triage／rel-pm 閒置、距上次推送 ≥ REL_CLOSE_GRACE（600 秒）、
+#    工作紀錄的交接單都已結（Reply 已裁決／歸檔）→ 關 tab；判斷見 scripts/py/rel_start.py close。rel-swe 由規則 2 在 TASKPR OPEN（wait／done）後關
+python3 -I "$ROOT/scripts/py/rel_start.py" --root "$ROOT" close >/dev/null 2>&1   # 關 tab 記在 patrol.log [rel]
+
 # 規則 11：交接單自動 commit（使用者 2026-12-05）。各角色寫交接單後常不 commit，主 tree 未追蹤檔持續累積。
 # 只動 handoff/ 頂層 *.md（含子目錄 backup/ 除外）；只提交這些路徑（git commit -- <paths>），不碰其他人的改動；
 #   handoff/PR-<n>-review.md 只在和 review 開工紀錄（.review-started 的 PR 編號與 head）對得上時才提交（pr_lib.py handoff-filter，2026-12-09 審查）；
@@ -459,7 +468,7 @@ for dj in "$STAMP" "$LINES"/v*/deployed.json; do
   [ -f "$dj" ] || continue; [ "$dj" = "$STAMP" ] || stamp_ok "$dj" >/dev/null || continue
   dh=$(jq -r '.hash // empty' "$dj" 2>/dev/null); [[ $dh =~ ^[0-9a-f]{7,40}$ ]] || continue
   git -C $ROOT show main:docs/changelog.md 2>/dev/null | grep -q "部署 $dh" && continue
-  push "pm-changelog-$dh" 1800 "$PM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（$(jq -r '.semver // ""' "$dj")；任務 $(jq -r '.tasks' "$dj")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"; break
+  push "pm-changelog-$dh" 1800 "$RPM" "請執行 $HANDOFF_DIR/RELEASE-NOTES-procedure-pm.md：部署 $dh（$(jq -r '.semver // ""' "$dj")；任務 $(jq -r '.tasks' "$dj")）尚未寫入 changelog。寫好在 main commit 後送 coordinator【版本更新】。$NS"; break   # bash-ok: 既有行只改推送對象為 rel-pm（出版專用）
 done
 
 # 13 主 tree 未追蹤／未提交檔案（使用者 2026-12-05：「gitignore … 這個 lead 直接處理就好。太多沒 trace 的」）
