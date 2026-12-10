@@ -1,0 +1,337 @@
+use crate::*;
+
+/// Display welcome message matching Claude Code style
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
+    // Welcome screen matching Claude Code style exactly
+    let welcome = format!(
+        "╭────────────────────────────────────────────────────────────╮\n\
+         │ Welcome to Claude Code!                                      │\n\
+         │ Current directory: {current_dir:<48} │\n\
+         │ Model: {model_name:<50} │\n\
+         ╰────────────────────────────────────────────────────────────╯",
+        current_dir = current_dir,
+        model_name = model_name
+    );
+
+    print!("{}", welcome);
+}
+
+/// Interactive loop for handling slash commands.
+/// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
+/// (downloaded in the `None` branch so failure exits before entering the UI).
+/// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
+/// `initial_prompt`: positional prompt from the command line; delivered as the first
+/// user message of the interactive session (as if typed), then the session continues.
+pub(crate) async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
+    // D-018: the TTY line discipline keeps ECHO; typed characters echo per
+    // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
+    // restore on exit.
+    let mut pretype_gate = render::PretypeGate::new();
+    // REQ-037: process --file specs before entering interactive loop
+    let args = Args::parse();
+
+    // Handle VS Code Insiders built-in editor mode
+    if args.vscode_insiders {
+        // Use first positional argument as file path if provided
+        let file_path = args.prompt.first().map(|p| std::path::PathBuf::from(p));
+        handle_vscode_insiders_mode(file_path).await;
+        return;
+    }
+
+    if !args.file.is_empty() {
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
+            eprintln!("{}", e);
+            std::process::exit(1);
+        }
+    }
+// Display welcome message matching Claude Code style
+    println!("{}", ommd_version());
+    println!("Type /help for available commands.");
+
+    // Get current directory for welcome screen
+    let current_dir = env::current_dir()
+        .map(|dir| {
+            // Try to make the path relative to home directory for cleaner display
+            if let Some(home) = dirs::home_dir() {
+                if let Ok(relative) = dir.strip_prefix(&home) {
+                    format!("~/{}", relative.display())
+                } else {
+                    dir.display().to_string()
+                }
+            } else {
+                dir.display().to_string()
+            }
+        })
+        .unwrap_or_else(|_| ".".to_string());
+
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    // Apply --permission-mode flag if provided
+    if let Some(mode) = args.permission_mode {
+        settings.permissions.mode = mode;
+    }
+    let settings = Arc::new(settings);
+    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
+    // Anthropic Messages API model. --model selects the session's initial model.
+    let model_name = if let Some(model) = args.model.clone() {
+        model
+    } else {
+        // Use "moda" as the explicit default for ommd when no model is specified via --model
+        // This avoids falling back to ANTHROPIC_* variables which may be set in the environment
+        // (e.g., from the Claude Code session powering this tool)
+        "moda".to_string()
+    };
+
+    // Display welcome message matching Claude Code style
+    display_welcome_screen(&current_dir, &model_name);
+    let mut current_model = model_name.clone();
+    let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
+    let mut agent = Agent::new(initial_model, settings.clone());
+    // Register basic tools unless in restricted mode
+    if !args.restricted {
+        agent.register_tool(ReadTool::new());
+        agent.register_tool(WriteTool::new());
+        agent.register_tool(EditTool::new());
+        agent.register_tool(BashTool::new());
+        agent.register_tool(FsTool::new());
+        agent.register_tool(GlobTool::new());
+        agent.register_tool(GrepTool::new());
+        agent.register_tool(WebFetchTool::new());
+    }
+    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
+    agent.prompt_suggestions = args.prompt_suggestions;
+    // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
+    // before `set_default_agent_type` validates --agent against registered types.
+    if let Some(agents_input) = &args.agents {
+        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+            eprintln!("Warning: failed to load agent types: {}", e);
+        }
+    }
+    agent.set_default_agent_type(args.agent.clone());
+    agent.system_prompt_append = args.append_system_prompt;
+    // FR-044-02/03/04: load plugins into the session before entering the loop.
+    // REQ-051 / FR-051-02: plugins are disabled in safe mode.
+    if !args.safe_mode {
+        if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+            match agent.load_plugin_dir(plugin_dir) {
+                Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
+                Err(e) => {
+                    eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+    // Register BashTool for /run command
+    agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
+    // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
+    if !args.safe_mode {
+        if let Some(zip) = plugin_zip {
+        let path = zip.path().to_string_lossy().into_owned();
+        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
+        match agent.load_plugin_dir(&path) {
+            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
+            Err(e) => {
+                eprintln!("Error: --plugin-url {source}: {e}");
+                std::process::exit(1);
+            }
+        }
+        // Extracted files live in the agent-owned temp dir; drop the
+        // downloaded archive now.
+        }
+    }
+    // REQ-200: render tool calls/results and intermediate model text in the
+    // interactive session only. --print / --output-format never enable this,
+    // keeping their output byte-identical (FR-200-07).
+    agent.render_tool_events = true;
+    attach_history(&mut agent, active_session);
+    let agent = Arc::new(std::sync::Mutex::new(agent));
+
+    // Initialize SlashCommandHandler
+    let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
+    let slash_handler = SlashCommandHandler::new(
+        agent.lock().unwrap().model.as_ref(),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
+        subagent_manager.clone(),
+        agent.clone(),
+    );
+
+    let mut pending_prompt = initial_prompt;
+    loop {
+        // Show prompt suggestions if enabled
+        if agent.lock().unwrap().prompt_suggestions {
+            if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
+                println!("Suggestions:");
+                for (i, suggestion) in suggestions.iter().enumerate() {
+                    println!("  {}. {}", i + 1, suggestion);
+                }
+            }
+        }
+        // Show session name in prompt if set (TTY only; FR-154-12)
+        if render::interactive() {
+            match &args.name {
+                Some(name) => print!("{}", render::prompt(Some(name))),
+                None => print!("{}", render::prompt(None)),
+            }
+            io::stdout().flush().unwrap();
+
+            // Show bottom bar with permission mode, interrupt instructions, and agent count
+            let agent_lock = agent.lock().unwrap();
+            let permission_mode = agent_lock.settings.permissions.mode;
+            let agent_count = agent_lock.subagent_manager.list_subagents().len();
+            render::bottom_bar(permission_mode, agent_count);
+        }
+
+        let mut input = String::new();
+        if let Some(q) = pending_prompt.take() {
+            // First iteration: deliver the positional prompt as if the user typed it.
+            println!("{q}");
+            input = format!("{q}\n");
+        } else {
+            let read_result = io::stdin().read_line(&mut input);
+            match read_result {
+                Ok(0) => {
+                    // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+                    println!("Goodbye!");
+                    break;
+                }
+                Err(e) => {
+                    // Read error: print message and exit with non-zero code.
+                    eprintln!("Error reading input: {}", e);
+                    std::process::exit(1);
+                }
+                Ok(_) => {
+                    // NFR-154-04: enforce the pre-type buffer cap. The kernel
+                    // line discipline has already echoed the line as it was
+                    // typed (D-018); do not print it again.
+                    pretype_gate.admit(&mut input);
+                }
+            }
+        }
+
+        let input = input.trim();
+        // The TTY already echoed the line as it was typed (D-018); replay
+        // mode only needs its own copy on non-TTY stdin.
+        if args.replay_user_messages && !render::interactive() {
+            println!("{}", input);
+        }
+        if input.is_empty() {
+            continue;
+        }
+
+        // BOOT-1b: /model lists the endpoint's models (marking the current
+        // one) or switches the session model for subsequent requests.
+        // REQ-175: listing filters out disallowed models; switching to a
+        // disallowed model is rejected and the current model is kept.
+        if input == "/model" || input.starts_with("/model ") {
+            let requested = input["/model".len()..].trim();
+            if !requested.is_empty() && !settings.model_allowed(requested) {
+                if let Some(msg) = settings.model_reject_message(requested) {
+                    eprintln!("ommd: {msg}");
+                }
+                continue;
+            }
+            let probe = AnthropicModel::new(
+                settings.model_endpoint_or_default(),
+                settings.model_api_key(),
+                current_model.clone(),
+            );
+            match probe.list_models().await {
+                Ok(models) => {
+                    if requested.is_empty() {
+                        if models.is_empty() {
+                            println!("The endpoint returned an empty model list.");
+                        } else {
+                            let visible: Vec<&String> = models
+                                .iter()
+                                .filter(|m| settings.model_allowed(m))
+                                .collect();
+                            if visible.is_empty() {
+                                println!("No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels).");
+                            } else {
+                                println!("Available models (* = current):");
+                                for m in visible {
+                                    if m.as_str() == current_model.as_str() {
+                                        println!("* {}", m);
+                                    } else {
+                                        println!("  {}", m);
+                                    }
+                                }
+                            }
+                        }
+                    } else if models.iter().any(|m| m == requested) {
+                        current_model = requested.to_string();
+                        agent.lock().unwrap().model =
+                            Arc::new(build_model(&settings, Some(requested)));
+                        println!("Model switched to {}", requested);
+                    } else {
+                        // requested passed the policy gate above, so the
+                        // failure is "not at this endpoint", not a policy deny.
+                        eprintln!(
+                            "ommd: model '{}' is not available at this endpoint. Available models:",
+                            requested
+                        );
+                        let visible: Vec<&String> = models
+                            .iter()
+                            .filter(|m| settings.model_allowed(m))
+                            .collect();
+                        if visible.is_empty() {
+                            eprintln!("  (no allowed models at this endpoint)");
+                        } else {
+                            for m in visible {
+                                eprintln!("  {}", m);
+                            }
+                        }
+                    }
+                }
+                Err(e) => eprintln!("ommd: {}", e),
+            }
+            continue;
+        }
+
+        // REQ-010 / FR-010-13: /resume opens the picker and switches this
+        // session's history to the chosen session.
+        if input == "/resume" {
+            match pick_session_interactive() {
+                Some(id) => {
+                    let store = SessionStore::with_default_dir();
+                    match store.load_existing(&id) {
+                        Ok(Some(rec)) => {
+                            attach_history(&mut agent.lock().unwrap(), Some(id));
+                            println!("Session: {} (loaded)", rec.id);
+                        }
+                        _ => {
+                            eprintln!("Error: session not found: {}", id);
+                        }
+                    }
+                }
+                None => {
+                    println!("resume cancelled");
+                }
+            }
+            continue;
+        }
+
+        // Check for slash command
+        if input.starts_with('/') {
+            match slash_handler.handle_command(input).await {
+                Ok(output) => println!("{}", output),
+                Err(e) => eprintln!("Error: {}", e),
+            }
+            // Exit on /exit or /quit
+            if input == "/exit" || input == "/quit" {
+                break;
+            }
+        } else {
+            let result = agent.lock().unwrap().run(input.to_string(), None).await;
+            match result {
+                Ok(answer) => {
+                    render::assistant_begin();
+                    println!("{}", answer);
+                    render::assistant_end();
+                }
+                Err(e) => eprintln!("ommd: {}", e),
+            }
+        }
+    }
+}

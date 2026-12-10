@@ -1,0 +1,694 @@
+use crate::*;
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct ForwardSubagentArgs {
+    /// The type of subagent to forward to (e.g., "claude", "explore").
+    #[clap(long)]
+    pub(crate) subagent_type: String,
+
+    /// The prompt to forward to the subagent.
+    #[clap(long)]
+    pub(crate) prompt: String,
+
+    /// Optional task ID for tracking.
+    #[clap(long)]
+    pub(crate) task_id: Option<String>,
+
+    /// Optional metadata in JSON format.
+    #[clap(long)]
+    pub(crate) metadata: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+pub(crate) struct AgentPromptArgs {
+    /// The prompt to send to the agent. (Currently unused; reserved for future use.)
+    #[clap(long)]
+    pub(crate) prompt: Option<String>,
+
+    /// Optional task ID for tracking.
+    #[clap(long)]
+    pub(crate) task_id: Option<String>,
+
+    /// Optional metadata in JSON format.
+    #[clap(long)]
+    pub(crate) metadata: Option<String>,
+
+    /// Filter agents by label (fuzzy match, case-insensitive).
+    #[clap(long)]
+    pub(crate) label: Option<String>,
+
+    /// Output in JSON format (default: true; kept for backwards compatibility).
+    #[clap(long, default_value_t = true, action = clap::ArgAction::SetTrue)]
+    pub(crate) json: bool,
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum SubagentCommands {
+    /// Create a new subagent
+    Create {
+        /// Agent type to create
+        #[clap(long)]
+        agent: String,
+        /// Isolation mode (none, worktree, remote)
+        #[clap(long, default_value = "none")]
+        isolation: String,
+        /// JSON string or file path containing custom agent types
+        #[clap(long)]
+        agents: Option<String>,
+        /// Treat --agents as a file path
+        #[clap(long, action = clap::ArgAction::SetTrue)]
+        agents_file: bool,
+    },
+    /// List all active subagents
+    List,
+    /// Get status of a subagent
+    Status {
+        /// UUID of the subagent
+        uuid: String,
+    },
+    /// Terminate a subagent
+    Terminate {
+        /// UUID of the subagent
+        uuid: String,
+    },
+    /// Send a message to a subagent
+    Send {
+        /// UUID of the subagent
+        uuid: String,
+        /// Message to send
+        message: String,
+    },
+}
+
+/// 長版說明：權限模型（SA-153 / REQ-153）。
+/// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
+pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
+
+  --permission-prompts and permissions.mode are two ORTHOGONAL axes:
+    - permissions.mode (settings) selects the approval policy matrix
+      (manual / acceptEdits / plan / auto / dontAsk / bypassPermissions).
+    - --permission-prompts selects WHO answers a prompt the matrix raised:
+      user (interactive, default) | auto (auto-approve) | deny (auto-deny).
+      `--print` (non-interactive) implies `deny` unless overridden:
+      unmatched tool calls are rejected without prompting.
+      `--permission-prompts auto` remains available as an explicit opt-in.
+    Neither axis implies the other; e.g. auto prompts + manual mode still
+    consults the manual matrix, and deny prompts + bypassPermissions still
+    enforces settings deny rules (deny > ask > allow).
+
+  Mapping to Claude Code permission modes (approximate):
+    ommd --permission-prompts user   ~ CC default / interactive prompting
+    ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
+                                       everything allowed except deny rules.
+                                       WARNING: auto auto-approves ALL tool calls;
+                                       ommd has NO sandbox and NO path isolation —
+                                       readable paths outside the cwd (including
+                                       ~/.config/ credential paths) are NOT protected.
+                                       NOTE: ommd auto != CC auto — ommd has
+                                       NO classifier safety net; it approves
+                                       unconditionally (modulo deny rules).
+    ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
+                                       calls are denied.
+
+  Permission decision order: deny rules > ask rules > allow rules > mode default.
+  - deny rules always win, including under bypassPermissions.
+  - ask rules: interactive -> prompt; non-interactive -> deny.
+  - Settings parse failure is fail-closed: permissions-related calls are
+    denied (interactive sessions fall back to per-call prompts).
+
+  KNOWN LIMITATION (FR-153-06, deferred to M3): composite commands are NOT
+  split. A rule like `Bash(git stash)` can be bypassed with `cd x && git stash`.
+  Do NOT treat ommd deny rules as a hard boundary for composite commands.
+
+  Bash has NO OS-level sandbox: a permitted Bash call runs with your full
+  user privileges. See docs/sandbox-settings-draft.md for the (draft only,
+  not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
+
+NON-INTERACTIVE (-p / --print, REQ-012)
+
+  ommd -p "your question" runs non-interactively: the prompt is assembled from
+  positional arguments (or stdin when no positional prompt is given and stdin
+  is not a terminal) and the response is printed to stdout.
+
+  -p / --print is a boolean flag. The legacy form `--print <value>` still
+  works but is DEPRECATED: it prints a warning on stderr and will be removed
+  in 0.3.0. Use `ommd -p "<prompt>"` instead.
+
+  --output-format <text|json|stream-json>   (default: text)
+      text        plain answer text (default)
+      json        a single JSON object on stdout: result, session_id,
+                  is_error, subtype, num_turns, duration_ms, usage, ...
+      stream-json newline-delimited JSON events: system (init) ->
+                  assistant/user/stream_event* -> result (final).
+
+  --include-partial-messages
+      Also emit raw SSE stream_event events. Only valid with
+      --output-format stream-json; otherwise exits with code 2.
+
+  NOTE (--print deny default & answer trustworthiness):
+  With the default `--print` deny mode, tool calls are rejected without
+  prompting; the model may still emit an answer, but it may be UNVERIFIED
+  by any tool. ommd currently reports denials only as human-readable text
+  on stderr; consumers can only string-match. Neither --output-format json
+  (result envelope: type/subtype/is_error/result/session_id/usage/...) nor
+  stream-json carries structured denial information — a denied tool call
+  appears only as a tool_result with is_error: true and human-readable
+  text. Structured denial surfacing (e.g. Claude Code's permission_denials)
+  is a new feature tracked as a separate REQ and is NOT available today.
+
+  Environment: OMMD_NONINTERACTIVE=1 is set in the environment of the
+  non-interactive run (visible to tool subprocesses).
+  "#;
+
+#[derive(Debug, clap::Parser)]
+#[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
+#[command(after_long_help = AFTER_LONG_HELP)]
+pub struct Args {
+    /// Print version
+    #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
+    pub(crate) version: Option<bool>,
+
+    /// Verbose output
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) verbose: bool,
+
+    /// Enable device code flow authentication mode
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) device_code_flow: bool,
+
+    #[command(subcommand)]
+    pub(crate) command: Option<Commands>,
+
+    /// Download startup files
+    #[arg(long)]
+    pub(crate) startup_download: bool,
+
+    /// Load plugins from the specified directory or .zip file
+    #[arg(long)]
+    pub(crate) plugin_dir: Option<String>,
+
+    /// Download a plugin .zip from the specified URL and load it for this session
+    #[arg(long, value_name = "URL")]
+    pub(crate) plugin_url: Option<String>,
+
+    /// --tools flag to specify which built-in tools to make available.
+    // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
+    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    pub(crate) tools: Option<std::vec::Vec<String>>,
+    /// Disable all slash commands
+    #[arg(long, default_value_t = false)]
+    pub(crate) disable_slash_commands: bool,
+
+    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) interactive: bool,
+
+    /// Print the response to stdout and exit (non-interactive). The prompt is taken
+    /// from positional PROMPT arguments, or from stdin when none are given and stdin
+    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
+    /// Non-interactive: implies `--permission-prompts deny` unless overridden
+    /// (tool calls are rejected without prompting).
+    #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
+    pub(crate) print: bool,
+
+    /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
+    #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
+    pub(crate) output_format: String,
+
+    /// Include raw SSE stream_event events in stream-json output (requires --output-format stream-json)
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) include_partial_messages: bool,
+
+    /// Model to use for this invocation (overrides settings model.name / OMMD_MODEL)
+    #[arg(long, value_name = "NAME")]
+    pub(crate) model: Option<String>,
+
+    /// Path to a custom settings file
+    #[arg(long)]
+    pub(crate) settings: Option<std::path::PathBuf>,
+
+    /// Comma-separated list of setting sources to load (user,project,local)
+    #[arg(long)]
+    pub(crate) setting_sources: Option<String>,
+
+    /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
+    /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
+    /// rules as the settings key (entries trimmed, invalid entries dropped with a
+    /// warning, `"default"` expands to the settings primary model). If nothing valid
+    /// remains, the settings chain (if any) applies.
+    #[arg(long = "fallback-model", value_name = "MODELS")]
+    pub(crate) fallback_model: Option<String>,
+
+    /// List model ids offered by the configured endpoint, one per line, then exit
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) list_models: bool,
+
+    /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
+    #[arg(value_name = "PROMPT", num_args = 0..)]
+    pub(crate) prompt: Vec<String>,
+
+    /// Append custom text to the system prompt
+    #[arg(long)]
+    pub(crate) append_system_prompt: Option<String>,
+
+    /// Download a file from the model endpoint and save to a relative path (format: file_id:relative_path)
+    #[arg(long, value_name = "spec", action = clap::ArgAction::Append)]
+    pub(crate) file: Vec<String>,
+
+    /// Enable IDE integration mode
+    #[arg(long)]
+    pub(crate) ide: bool,
+
+    /// Restore the session previously tagged with a PR number or URL (via --pr). Exits 1 if none is tagged.
+    #[arg(long)]
+    pub(crate) from_pr: Option<String>,
+
+    /// Tag the session loaded/created via --session-id with a PR identifier (number or URL)
+    #[arg(long, value_name = "PR")]
+    pub(crate) pr: Option<String>,
+
+    /// Use a specific session ID (UUID). If it does not exist, a new session is created with that ID.
+    #[arg(long, value_name = "UUID")]
+    pub(crate) session_id: Option<String>,
+
+    /// Continue the most recent session in the current directory (REQ-010 / FR-010-10)
+    #[arg(short = 'c', long = "continue", action = clap::ArgAction::SetTrue)]
+    pub(crate) continue_session: bool,
+
+    /// Resume a session by ID or name. Bare --resume opens an interactive picker (interactive sessions only)
+    #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
+    pub(crate) resume: Option<Option<String>>,
+
+    /// When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)
+    #[arg(long)]
+    pub(crate) fork_session: bool,
+
+    /// Set the session display name
+    #[arg(long)]
+    pub(crate) name: Option<String>,
+
+    /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) no_session_persistence: bool,
+
+    /// Run in background mode (daemon)
+    #[arg(short = 'b', long)]
+    pub(crate) background: bool,
+
+    /// Enable or disable prompt suggestions (default: true)
+    #[arg(long, value_name = "VALUE", default_value_t = true, action = clap::ArgAction::Set)]
+    pub(crate) prompt_suggestions: bool,
+    /// Replay user messages from stdin to stdout
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) replay_user_messages: bool,
+
+    /// Default agent type to use (fallback to "default" if not found)
+    #[clap(long)]
+    pub(crate) agent: Option<String>,
+
+    /// JSON string or file path containing custom agent types
+    #[clap(long)]
+    pub(crate) agents: Option<String>,
+
+    /// Treat --agents as a file path
+    #[clap(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) agents_file: bool,
+
+    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
+    /// `auto` auto-approves ALL tool calls; ommd has NO sandbox and NO path isolation —
+    /// readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
+    /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
+    /// Claude Code permission modes, and current limitations.
+    #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
+    pub(crate) permission_prompts: Option<PermissionPrompts>,
+
+    /// Permission mode for the agent: manual (default), plan, accept, auto.
+    /// See the PERMISSIONS section below (ommd --help) for the full semantics.
+    #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
+    pub(crate) permission_mode: Option<PermissionMode>,
+
+    /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) safe_mode: bool,
+
+    /// Path to an MCP server configuration JSON file ({"mcpServers": {...}})
+    #[arg(long, value_name = "PATH")]
+    pub(crate) mcp_config: Option<String>,
+
+    /// Only allow MCP servers explicitly listed in --mcp-config; disallow all custom or dynamically loaded MCP servers
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) strict_mcp_config: bool,
+
+    /// Restrict MCP server to only execute commands listed in allowed_commands
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) restricted: bool,
+
+    /// Use tmux to manage the session
+    #[arg(long)]
+    pub(crate) tmux: bool,
+
+    /// Dry-run mode: simulate MCP server execution without actually running commands
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) dry_run: bool,
+
+    /// Create a git worktree for this session and run inside it.
+    /// Optionally takes a name; if omitted, a unique name is auto-generated.
+    #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
+    pub(crate) worktree: Option<Option<String>>,
+
+    /// Project name for memory operations (default: current directory, Claude Code encoded)
+    #[arg(long, global = true)]
+    pub(crate) project: Option<String>,
+
+    /// Start a remote control server (optionally with a session name; default name: "default")
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "default")]
+    pub(crate) remote_control: Option<String>,
+
+    /// Prefix for auto-generated remote control session names (e.g., "test-" → "test-<suffix>")
+    #[arg(long, value_name = "PREFIX")]
+    pub remote_control_session_name_prefix: Option<String>,
+
+    /// Connect to a remote control server (host[:port], default port 15001). Authenticates with $OMMD_REMOTE_KEY
+    #[arg(long, value_name = "ADDR")]
+    pub(crate) remote_control_client: Option<String>,
+
+    /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
+    #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
+    pub(crate) cloud: Option<String>,
+
+    /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
+    #[arg(long, value_name = "SESSION", num_args = 0..=1)]
+    pub(crate) teleport: Option<Option<String>>,
+    /// Enable VS Code Insiders built-in editor
+    #[arg(long)]
+    pub(crate) vscode_insiders: bool,
+}
+
+/// Parse the --permission-prompts value. Returns an error listing valid values on failure.
+pub(crate) fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
+    PermissionPrompts::from_str_value(s)
+}
+
+/// Parse the --permission-mode value. Returns an error listing valid values on failure.
+pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
+    match s.to_lowercase().as_str() {
+        "manual" => Ok(PermissionMode::Manual),
+        "plan" => Ok(PermissionMode::Plan),
+        "accept" => Ok(PermissionMode::Accept),
+        "auto" => Ok(PermissionMode::Auto),
+        _ => Err(format!(
+            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
+            s
+        )),
+    }
+}
+
+/// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
+/// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
+pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("worktree name must not be empty".to_string());
+    }
+    if name.len() > 64 {
+        return Err(format!("worktree name '{}' is too long (max 64 chars)", name));
+    }
+    if !name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.')
+    {
+        return Err(format!(
+            "invalid worktree name '{}': only ASCII letters, digits, '-', '_' and '.' are allowed",
+            name
+        ));
+    }
+    if name.starts_with('.') || name.ends_with('.') {
+        return Err(format!("invalid worktree name '{}': must not start or end with '.'", name));
+    }
+    if name.contains("..") {
+        return Err(format!("invalid worktree name '{}': must not contain '..'", name));
+    }
+    if name.ends_with(".lock") {
+        return Err(format!("invalid worktree name '{}': must not end with '.lock'", name));
+    }
+    Ok(())
+}
+pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
+    let tools: Vec<String> = s
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tools.is_empty() {
+        Err("--tools requires at least one tool name".to_string())
+    } else {
+        Ok(tools)
+    }
+}
+
+/// NFR-056-02: validate `--name` before any session-store access.
+/// Rejects empty/whitespace-only names and names longer than 300 Unicode
+/// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
+pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
+    if name.trim().is_empty() {
+        return Err("--name must not be empty".to_string());
+    }
+    let len = name.chars().count();
+    if len > 300 {
+        return Err(format!("--name is too long ({} characters, max 300)", len));
+    }
+    Ok(())
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum Commands {
+    /// Forward a prompt to a subagent
+    ForwardSubagent {
+        #[arg(long)]
+        subagent_type: String,
+        #[arg(long)]
+        prompt: String,
+        #[arg(long)]
+        task_id: Option<String>,
+        #[arg(long)]
+        metadata: Option<String>,
+    },
+    /// Prompt an agent by name or label
+    AgentPrompt(AgentPromptArgs),
+    /// Manage subagents
+    #[command(subcommand)]
+    Subagent(SubagentCommands),
+    /// Manage Herdr agent instances
+    #[command(subcommand)]
+    Instance(InstanceCommands),
+    /// Manage background sessions
+    #[command(subcommand)]
+    Session(SessionCommands),
+    /// Manage project memory files
+    #[command(subcommand)]
+    Memory(MemoryCommand),
+    /// Manage plugins
+    #[command(subcommand)]
+    Plugin(PluginCommands),
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum PluginCommands {
+    /// Install a plugin
+    Install {
+        /// Name or URL of the plugin to install
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Specific version to install
+        #[arg(long)]
+        version: Option<String>,
+        /// Force reinstallation
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        force: bool,
+    },
+    /// List installed plugins
+    List {
+        /// Show detailed information
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        verbose: bool,
+    },
+    /// Enable a plugin
+    Enable {
+        /// Name of the plugin to enable
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Disable a plugin
+    Disable {
+        /// Name of the plugin to disable
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Uninstall a plugin
+    Uninstall {
+        /// Name of the plugin to uninstall
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Remove all associated data
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        purge: bool,
+    },
+    /// Update a plugin to the latest version
+    Update {
+        /// Name of the plugin to update (if omitted, updates all plugins)
+        #[arg(value_name = "PLUGIN")]
+        plugin: Option<String>,
+        /// Force update even if already up to date
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        force: bool,
+    },
+    /// Validate a plugin's integrity and compatibility
+    Validate {
+        /// Name of the plugin to validate
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Show detailed information about a plugin
+    Details {
+        /// Name of the plugin to show details for
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+    /// Initialize a new plugin project
+    Init {
+        /// Directory to create the plugin in (defaults to current directory)
+        #[arg(value_name = "DIRECTORY")]
+        directory: Option<String>,
+        /// Name of the plugin
+        #[arg(long)]
+        name: String,
+        /// Description of the plugin
+        #[arg(long)]
+        description: Option<String>,
+        /// Author of the plugin
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// Create a new plugin project (alias for init)
+    New {
+        /// Directory to create the plugin in (defaults to current directory)
+        #[arg(value_name = "DIRECTORY")]
+        directory: Option<String>,
+        /// Name of the plugin
+        #[arg(long)]
+        name: String,
+        /// Description of the plugin
+        #[arg(long)]
+        description: Option<String>,
+        /// Author of the plugin
+        #[arg(long)]
+        author: Option<String>,
+    },
+    /// Run tests for a plugin
+    Test {
+        /// Name of the plugin to test
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Run tests in verbose mode
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        verbose: bool,
+    },
+    /// Evaluate a plugin's performance or functionality
+    Eval {
+        /// Name of the plugin to evaluate
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Target to evaluate against (e.g., a benchmark, a specific feature)
+        #[arg(long)]
+        target: Option<String>,
+        /// Options for the evaluation
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Manage plugin marketplace
+    Marketplace {
+        #[command(subcommand)]
+        subcommand: MarketplaceSubcommands,
+    },
+    /// Remove unused plugins and associated data
+    Prune {
+        /// Skip confirmation prompt
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        yes: bool,
+    },
+    /// Restore a plugin from set-aside files
+    RestoreSetAside {
+        /// Name of the plugin to restore
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Options for restoration
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Tag a plugin version
+    Tag {
+        /// Name of the plugin to tag
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Tag name to apply
+        #[arg(long)]
+        name: String,
+        /// Options for tagging
+        #[arg(long)]
+        options: Option<String>,
+    },
+    /// Configure a plugin's settings
+    Configure {
+        /// Name of the plugin to configure
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+        /// Options for configuration
+        #[arg(long)]
+        options: Option<String>,
+    },
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum MarketplaceSubcommands {
+    /// Search for plugins in the marketplace
+    Search {
+        /// Search query
+        #[arg(value_name = "QUERY")]
+        query: String,
+        /// Maximum number of results to return
+        #[arg(long, default_value_t = 10)]
+        limit: u32,
+    },
+    /// Show details about a marketplace plugin
+    Info {
+        /// Name or ID of the plugin to show info for
+        #[arg(value_name = "PLUGIN")]
+        plugin: String,
+    },
+}
+
+#[derive(Debug, clap::Subcommand)]
+pub(crate) enum InstanceCommands {
+    /// List all Herdr instances
+    List,
+    /// Start an agent instance
+    Start {
+        /// Label of the instance (e.g., swe-3, lead, pm)
+        label: String,
+    },
+    /// Stop an agent instance
+    Stop {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
+    /// Restart an agent instance
+    Restart {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
+    /// Get logs for an agent instance
+    Logs {
+        /// Pane ID of the instance (e.g., wD:pT)
+        pane_id: String,
+    },
+}
