@@ -181,7 +181,11 @@ class Handoff(Base):
         self.ticket("T2-triage.md", age_min=90, reply="**不需修：** 誤報")
         self.ticket("T3-triage.md", age_min=90, reply=f"派 {self.h}/T3-fix-swe-2.md")
         self.ticket("T4-triage.md", age_min=90, reply="處理中\n## 補充\n**不需修：** 寫在 Reply 之後的段落不算")
+        self.ticket("T5-triage.md", age_min=90, reply="**不需修:** 半形冒號也算")
         out = self.run_wa()
+        self.assertIsNone(self.status("T5-triage", out))
+        self.assertIn("**不需修：**", W.NEXT["handoff-triage"])   # triage 單的提示不得叫人寫 Done（2026-12-10 無限升級）
+        self.assertNotIn("**Done：**", W.NEXT["handoff-triage"])
         self.assertEqual(self.status("T1-triage", out)[0], "STALE")
         self.assertIsNone(self.status("T2-triage", out))
         self.assertIsNone(self.status("T3-triage", out))

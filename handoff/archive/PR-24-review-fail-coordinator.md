@@ -20,3 +20,5 @@
 > - scripts/hooks/edit-guard.sh｜實作缺陷｜編輯守衛在讀取憑證檔時提前放行（Read 工具直接 exit 0），導致代理工作階段可讀取 ~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key 等憑證檔，與 guards.md 描述及原始行為不符，可能造成憑證外洩。
 
 ## Reply
+
+**Done：** PR #24 已合入（gh pr view 24 → MERGED），review fail 已不適用（coordinator 16:10）。
