@@ -23,3 +23,5 @@ SA-062 回到退回狀態，由 swe 以 git merge main 重做衝突解決後重�
  oh-my-moda/crates/oh-my-moda-cli/src/main.rs      | 1098 ++++++++++++++++++++-
  3 files changed, 1068 insertions(+), 94 deletions(-)
 ```
+
+**已合入：** PR #44 b43d103238aaf0663e632d33b9f9a83ddb399a08（pr_merge.py）
