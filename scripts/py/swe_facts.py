@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """swe-N 的階段判定（lib-roles.sh swe_facts 的實作；2026-12-10 由 bash 搬入以新增 conflict 階段，bash 端只留一行呼叫）。
 
-2026-12-05 起：dev-N 改 code＋cargo check → 開 task PR（task_pr.py；PR 紀錄沿用合併單檔名 handoff/<ID>-merge-platform.md）→
+2026-12-05 起：dev-N 改 code＋commit（不在本機編譯，2026-12-10）→ 開 task PR（task_pr.py；PR 紀錄沿用合併單檔名 handoff/<ID>-merge-platform.md）→
   等 review／CI／合併（wait）→ FAIL 退回本人修（fix）／衝突（conflict）／合入（done）後由 lead 派下一個任務或關 tab。
 用法：swe_facts.py --root R <label>   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
@@ -118,22 +118,22 @@ def facts(ctx, lbl):
         dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])
         if handed() and newer(vf, mr) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
-                    f"解衝突（codemod 改檔，保留 main 既有程式碼）→ cd {wt}/{rs} && cargo check --workspace → `git -C {wt} commit`（訊息含 {tid}）→ "
+                    f"解衝突（codemod 改檔，保留 main 既有程式碼；不在本機編譯）→ `git -C {wt} commit`（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（同一張 PR 更新），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
         if handed() and newer(vf, mr):
-            return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正 → cd {wt}/{rs} && cargo check --workspace → commit（訊息含 {tid}）→ "
+            return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正（不在本機編譯）→ commit（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
         if dirty > 0:
-            return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後 cd {wt}/{rs} && cargo check --workspace，通過後 git -C {wt} commit（訊息含 {tid}）。")
+            return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後直接 git -C {wt} commit（不在本機編譯，build／test 由 CI 判定）（訊息含 {tid}）。")
         if n == 0 and handed():
             return ("wait", tid, f"分支已合入 main（PR 已合併，紀錄 {mr}），等收尾與出版；這段時間不要改分支。")
         if n == 0:
-            return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，cargo check --workspace 通過後 commit（訊息含 {tid}）。")
+            return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼後 commit（不在本機編譯，build／test 由 CI 判定）（訊息含 {tid}）。")
         if handed():
             return ("wait", tid, f"已開 task PR（紀錄 {mr}），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
-        return ("handoff", tid, f"分支 {br} 已有 {n} 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 {mr}）。下一步：cd {wt}/{rs} && cargo check --workspace 通過 → "
+        return ("handoff", tid, f"分支 {br} 已有 {n} 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 {mr}）。下一步（不在本機編譯）："
                 f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} --title \"<一句摘要>\" --body-file -，PR 說明從 stdin 餵（heredoc，結束標記加引號；內容：Task ID、分支、worktree、"
-                "交接單路徑、check 最後 5 行輸出、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
+                "交接單路徑、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
                 "看最後一行 TASKPR OPEN。不直接執行 gh、不 prompt platform、不跑 cargo test、不合併、不移除 worktree。")
     hmt = mtime(hs)
     if landed() and (handed() or (hmt is not None and landed(hmt))):
