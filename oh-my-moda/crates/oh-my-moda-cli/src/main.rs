@@ -1468,6 +1468,14 @@ pub struct Args {
     /// Enable VS Code Insiders built-in editor
     #[arg(long)]
     vscode_insiders: bool,
+
+    /// Enable debug output
+    #[arg(long, value_name = "FILTER")]
+    debug: Option<String>,
+
+    /// Write debug log to specified file
+    #[arg(long, value_name = "PATH")]
+    debug_file: Option<String>,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
@@ -4975,7 +4983,6 @@ async fn async_main(args: Args) {
                 println!("Debug filter: none");
             }
         },
-    }
 }
 
 }
