@@ -10,7 +10,7 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
     --title   PR 標題摘要（單行、≤200 字）；PR 標題＝「[<TaskID 或分支>] <摘要>」。重推時省略＝沿用 PR 紀錄的標題
     --body-file  PR 說明：`-`（stdin，可用 heredoc），或 realpath 落在目前 worktree、或 /tmp/claude-<uid>/（scratchpad）內的檔案
               （2026-12-10 A3：~/.config 等其他位置一律拒絕，避免把憑證檔當說明送上 GitHub）。重推時省略＝沿用 PR 紀錄的說明。
-              內容：Task ID、分支、worktree、派工單路徑、`cargo check --workspace` 最後 5 行、`git log --oneline main..HEAD`、改了哪些檔與原因、
+              內容：Task ID、分支、worktree、派工單路徑、`git log --oneline main..HEAD`、改了哪些檔與原因、
               驗收條件；純文件任務加「**純文件：** 是」；crates/ 淨刪 >150 行加「**大量刪除：** <理由>」（pr_merge.py 合併前以 task_guard.py 檢查）
   根目錄：主 tree（pr_lib.main_root：本腳本必須是主 tree 的那一份；不收 --root；測試以環境 OMMD_TEST_ROOT 注入，git-guard 擋 agent 自設）。
 做法（依序，任一失敗就停、最後一行 TASKPR FAIL）：
