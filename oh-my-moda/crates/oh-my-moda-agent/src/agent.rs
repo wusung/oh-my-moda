@@ -410,24 +410,6 @@ impl Agent {
         }
         let system_prompt = if system_parts.is_empty() {
             // Generate base system prompt based on actual registered tools
-            let mut has_read = false;
-            let mut has_edit = false;
-            let mut has_write = false;
-            let mut has_glob = false;
-            let mut has_grep = false;
-            let mut has_webfetch = false;
-
-            for tool in self.tools.values() {
-                match tool.name() {
-                    "read" => has_read = true,
-                    "edit" => has_edit = true,
-                    "write" => has_write = true,
-                    "glob" => has_glob = true,
-                    "grep" => has_grep = true,
-                    "webfetch" => has_webfetch = true,
-                    _ => {}
-                }
-            }
 
             // Determine if we're in default mode (bash-only) or --tools default mode (all tools)
             let mut has_read = false;
