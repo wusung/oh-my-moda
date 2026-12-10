@@ -9,3 +9,12 @@
 3. SA-204 相關分支（SA-204-swe-1150、SA-204-swe-1158）不再使用，保留不刪。
 
 ## Reply
+
+1. 已更新 backlog：將 SA-204 狀態改為 作廢，註明「使用者 2026-12-10 改採 Claude Code 預設」。
+2. 已更新 REQ-204-builtin-tools-off.md：標記為作廢，並說明目前行為遵循 Claude Code 預設（內建工具預設啟用）。
+3. 已更新 REQ-202-agent-loop-parity.md：使 FR-202-01 與 FR-202-02 符合 Claude Code 預設工具組與 system prompt 依實際註冊工具生成。
+4. 已派出導交導 lead 的交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-void-lead.md，指示 lead 清除 agent.rs 中的 bash-only 殘留。
+
+**最後檢查：** 2026-12-10 16:15:00
+
+**完成：** 2026-12-10
