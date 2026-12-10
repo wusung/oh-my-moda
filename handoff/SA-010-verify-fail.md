@@ -1,11 +1,10 @@
 **Task ID:** SA-010
-**日期:** 2026-12-09
-**分類：** 需求待釐清
-- **失敗：** 找不到分支或分支名不合法：（（找不到，FAIL：請 lead 查明））
-- **真實輸出：**
-```
-FAIL SA-010 找不到分支或分支名不合法：（（找不到，FAIL：請 lead 查明））：請 lead 查明
-```
-- **建議修正點：** 請 lead 查明正確的分支名稱或重新建立分支。
+**來源：** 任務分支 `SA-010-swe-20261226` 的 PR #37 review agent FAIL（head 94cc85ae7fbba1d4e7ecee9c99f1e38bf6cdffde），PR https://github.com/wusung/oh-my-moda/pull/37
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
 
-**釐清完成：** 2026-12-09 19:06 PM —— dev 要做：無；dev 不做：無；REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md（無修訂）
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-010｜實作缺陷｜移除了 name-based resume 功能，導致 FR-010-13 中斷，且與 REQ-056 不符。
+
+**建議修正點**：在原分支修正、cargo check、commit，再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-010` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
