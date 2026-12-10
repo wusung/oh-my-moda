@@ -162,7 +162,7 @@ flowchart LR
   - 先寫開工紀錄 `docs/coordination/.review-started`（PR 編號、head、pane、時間、批次 id 或 `pr/<slug>`）；
   - 審查資料（改動檔案、自動檢查含敏感路徑分級、各任務完整 diff；`pr/*` 為 PR 完整 diff `PR.diff`）產生到 `docs/coordination/.review/PR-<n>/` 並以該目錄為 cwd；重產交接單 `handoff/PR-<n>-review.md`。
   - 啟動：`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`；沒有 Bash，只能 Read／Grep／Glob／Edit／Write。
-  - edit-guard 只准 review 寫開工紀錄那個 PR 的 review 單；其他角色一律不得寫 review 單（edit-guard、path-typo-guard 擋 Edit/Write 與 shell 寫入）。
+  - review 只寫開工紀錄那個 PR 的 review 單；其他角色一律不得寫 review 單。path-typo-guard 擋非 review 角色以 shell 寫入；Edit／Write 不再攔（edit-guard 2026-12-10 移除，使用者：「完全回到 Claude Code 預設」），review tab 的寫入範圍只靠工具組與提示約束。
   - 判定格式：Reply 區 `**Head：** <PR head 40 位>`，下一行 `**Review：** PASS|FAIL`；FAIL 另列 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`。
   - 判定只在**全部**成立時採用：開工紀錄的 PR 與 head 相符、review 單比開工紀錄新、Reply 區（``` 區塊與 > 引用以外）Head 與 Review 各恰好一行且相鄰；否則視同沒有判定。
   - **判定保存**：判定成立時 pr-merge.sh（`--status` 除外）寫 `docs/coordination/.pump/review-verdict-<n>-<head 前 12 位>`（內容 `PASS|FAIL <head>`）；review-start.sh 覆寫開工紀錄前也先保存上一個 PR 的判定。review 單的判定不成立時改讀保存檔（head 須相符），所以下一個 review 開工不會讓前一個 PR 的 PASS 失效；review-start.sh 對已有判定（含保存檔）的 head 不再開 review；PR 合併或關閉時隨狀態檔清除。推進器規則 11 只提交與開工紀錄相符的 `handoff/PR-<n>-review.md`（`pr_lib.py handoff-filter`），其他 review 單不自動 commit。

@@ -51,11 +51,11 @@ flowchart LR
 ## 不能違反的規則
 
 1. **事實優先**：宣稱完成要附 tool 的真實輸出；報告不可盡信，以原始碼、`cargo test`、已部署執行檔實測為準。
-2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；改 repo 檔一律用 codemod.py（Edit／Write 被 edit-guard 擋），Replace 原文從 Read 輸出逐字複製，看最後一行 `CODEMOD OK`。
+2. **真的執行**：寫 `<bash>` 標籤或貼指令文字＝沒執行；改 repo 檔用 Claude Code 原生 Edit／Write（使用者 2026-12-10 移除 codemod 與 edit-guard），Edit 前先 Read，old_string 逐字複製。
 3. **交接用檔案**：`handoff/<TaskID>-<slug>.md`（專案根目錄、絕對路徑），prompt 只寫「請執行 <路徑>」；不 prompt 自己。寫法見 [reference/handoff.md](reference/handoff.md)。
 4. **swe 只在自己的 worktree**（從 main 開，`<TaskID>-<label>`）；不碰主 tree、不合併、不跑 build/test。完成後在該 worktree 內執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <ID> --title "<摘要>" --body-file -`（不收 `--root`／`--branch`；出版線修正分支 `RELEASE-v*`／`REGRESS-*`／`INTEGRATE-*`／`FIX-*`／`DEVELOP-*` 同樣開 fix PR）。
 5. **main 的程式碼只由 task／fix PR 合入（推進器背景 `pr-merge.sh` 以 `gh pr merge` merge commit；batch-done.sh 只在回退時用）**：merge-guard（fix 另加規則 4）→ 衝突退回 swe → review agent（`review` tab）PASS → 分級白名單（只有 `oh-my-moda/crates/**`、`Cargo.toml`、`Cargo.lock`、`oh-my-moda/docs/**` 自動合併，其他等使用者 Merge）→ CI 通過才合併；FAIL 寫 verify-fail 交 swe-fix；使用者退回交 PM 依 head 裁決（`**放行：** <head>`）。agent 不得自行 `gh pr merge`；release 分支只由 `release.sh` 管理。
-6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 codemod.py 腳本改（Edit／Write、sed／重導向都會被擋）；changelog 只由 PM 在 `changelog-*` 分支的 worktree 寫（codemod.py 依角色強制，其他角色回 `CODEMOD FAIL … 已拒寫`）。
+6. **backlog 由 PM 登錄與排序**（lead 只在部署後標 Deployed），一律用 Edit 工具改（sed／重導向／python open() 會被擋）；changelog 只由 PM 在 `changelog-*` 分支的 worktree 寫（流程規則，2026-12-10 起無 hook 強制）。
 7. **git 禁區**：clean／stash／reset --hard／整目錄還原／碰遠端／改 main 參照／刪改 tag／push；主 tree commit 只提交自己的檔案（`git commit -- <路徑>`）。
 8. **產品原則**（對標 Claude Code、需求與技術由 PM／Lead 決定、模型由使用者決定、報告不可盡信、憑證不讀不印不傳）：見 AGENTS.md「產品原則」。
 9. **監看用事件觸發＋長間隔 loop 備援**，不得只用短間隔輪詢。
