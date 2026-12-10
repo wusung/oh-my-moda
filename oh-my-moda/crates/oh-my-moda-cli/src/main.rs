@@ -13,6 +13,7 @@ use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::render;
 use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
+use oh_my_moda_agent::tool_render::truncate_chars;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
@@ -26,11 +27,11 @@ use crossterm::{
 };
 use std::io::{self, stdout, Write, Read, IsTerminal};
 use std::path::PathBuf;
-use unicode_width::UnicodeWidthStr;
 use tracing;
 use tracing_subscriber;
 use dirs;
 use std::env;
+const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 /// Copy a directory recursively from `src` to `dst`.
 fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
     let src = src.as_ref();
@@ -107,6 +108,18 @@ fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool) -> Option
         }
     }
 }
+fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
+    let path = store.messages_path(id);
+    let entries = oh_my_moda_agent::history::read_history(&path).unwrap_or_default();
+    for e in &entries {
+        if let oh_my_moda_agent::history::HistoryEntry::User { text } = e {
+            let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            return truncate_chars(&collapsed, 60);
+        }
+    }
+    String::new()
+}
+
 
 /// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
 /// recent activity, returns the chosen id, or None when cancelled.
