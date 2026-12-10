@@ -17,3 +17,4 @@ pub use loop_::AgenticLoop;
 pub use plugin::LoadedPluginSet;
 pub use tool::Tool; // Fix for INTEGRATE-a41b55d: ensure crates have changes
 pub use tool_render::bullet_glyph;
+pub use tool_render::interactive_tty;

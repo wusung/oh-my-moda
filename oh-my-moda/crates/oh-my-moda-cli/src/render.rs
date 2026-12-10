@@ -24,6 +24,7 @@
 
 use std::io::{self, IsTerminal, Write};
 use oh_my_moda_config::settings::PermissionMode;
+use oh_my_moda_agent::tool_render::interactive_tty;
 
 /// Literal, greppable assistant marker line (OQ-1).
 pub const ASSISTANT_MARKER: &str = "assistant";
@@ -47,7 +48,6 @@ fn tint(code: &str, s: &str) -> String {
         s.to_string()
     }
 }
-}
 
 /// Print the assistant block opener: terminate the pending prompt line,
 /// one blank line, then the `● ` assistant prefix (REQ-207 FR-207-02; no
@@ -57,7 +57,7 @@ fn tint(code: &str, s: &str) -> String {
 /// (kernel echo leaves the cursor at line start, but the prompt itself is
 /// printed without a trailing newline); the second is the separator blank line.
 pub fn assistant_begin() {
-    if !interactive() {
+    if !interactive_tty() {
         return;
     }
     println!(); // End the prompt line
@@ -70,7 +70,7 @@ pub fn assistant_begin() {
 /// Print the assistant block closer: one trailing blank line (FR-154-01).
 /// No-op when stdin is not a TTY (FR-154-12).
 pub fn assistant_end() {
-    if !interactive() {
+    if !interactive_tty() {
         return;
     }
     println!();
@@ -79,7 +79,7 @@ pub fn assistant_end() {
 /// Print the bottom bar with permission mode, interrupt instructions, and agent count.
 /// No-op when stdin is not a TTY (FR-154-12).
 pub fn bottom_bar(permission_mode: PermissionMode, agent_count: usize) {
-    if !interactive() {
+    if !interactive_tty() {
         return;
     }
 

@@ -2869,7 +2869,7 @@ async fn async_main(args: Args) {
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: session not found: {}", raw);
-                                std::process::exit(1);
+                                std::process::exit(2);
                             }
                             1 => match Uuid::parse_str(&hits[0].id) {
                                 Ok(id) => match store.load_existing(&id) {
@@ -2884,7 +2884,7 @@ async fn async_main(args: Args) {
                                 },
                                 Err(_) => {
                                     eprintln!("Error: stored session id '{}' is invalid", hits[0].id);
-                                    std::process::exit(1);
+                                    std::process::exit(2);
                                 }
                             },
                             _ => {
