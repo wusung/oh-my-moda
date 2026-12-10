@@ -188,7 +188,7 @@ def herdr_lists():
 
 
 def conflict_steps(ctx, wt, rid):
-    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（codemod 改檔），`cd {wt}/{ctx.rs} && cargo check --workspace`，"
+    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），"
             f"`git -C {wt} commit`，再在該 worktree 內 `python3 -I {ctx.root}/scripts/py/task_pr.py open {rid}` 重推（同一張 PR 更新，review 重審新 head）。"
             "腳本與 platform 不代解衝突；不要自行 gh。")
 
@@ -238,6 +238,8 @@ def conflict_return(ctx, br, n, h, wt, rid):
     except OSError:
         old = None
     if old is not None and mark in old:
+        return
+    if old is not None and L.round_limit(ctx, vf, n, h, "與 main 衝突", br):
         return
     block = "\n".join([
         f"**來源：** 推進器（pr_pump.py scan）：分支 `{br}` 的 {mark}，GitHub 無法合併；沒有開著的 swe tab 負責此分支", CONFLICT_MARK, "",

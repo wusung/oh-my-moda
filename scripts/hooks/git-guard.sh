@@ -39,7 +39,7 @@ S=$HSTRUCT; F=$HFULL
 #     for 的迴圈變數、printf -v 的目標是旗標名稱。只提到名稱（rg OMMD_PUSH_OK、git log -S OMMD_PUSH_OK、[ $RELEASE_WRITER = 1 ]）不擋；
 #     名稱後面緊接「=」的字面（例：搜尋樣式 'OMMD_PUSH_OK=1'）一律視為設定。
 # GIT_CONFIG_*：以環境變數注入 git 設定（core.hooksPath、include.path）。例外：GIT_CONFIG_GLOBAL=/dev/null、GIT_CONFIG_NOSYSTEM=1 只會關掉設定（乾淨環境跑測試用）。
-# OMMD_AGENT_ROLE（2026-12-10 A2）：edit-guard／git-guard／codemod 以它辨識角色（review 才能寫判定）；agent 自設＝冒充 review。
+# OMMD_AGENT_ROLE（2026-12-10 A2）：git-guard／path-typo-guard 以它辨識角色（review 才能寫判定）；agent 自設＝冒充 review。
 # OMMD_TEST_ROOT（2026-12-10 A5）：task_pr.py／migrate_merge_tickets.py 的測試注入根目錄；agent 自設可讓 task_pr.py 以 OMMD_PR_PUSH=1 呼叫假的 push-remote.sh。
 FLAGS='OMMD_(RELEASE_TAG|PUSH_OK|BATCH_MERGE|PR_PUSH|RELEASE_PUSH|AGENT_ROLE|TEST_ROOT)|RELEASE_WRITER|PRLAND_REVIEW|GIT_CONFIG_(PARAMETERS|COUNT|KEY_[0-9]+|VALUE_[0-9]+|GLOBAL|SYSTEM|NOSYSTEM)'
 FLAGMSG="已攔截：agent 不得自行設定或匯出出版旗標（OMMD_RELEASE_TAG／OMMD_PUSH_OK／OMMD_BATCH_MERGE／OMMD_PR_PUSH／OMMD_RELEASE_PUSH／RELEASE_WRITER／PRLAND_REVIEW）、角色變數 OMMD_AGENT_ROLE、測試變數 OMMD_TEST_ROOT，或以 GIT_CONFIG_* 注入 git 設定；push 與出版 tag 只能由 push-remote.sh／release.sh／deploy-ommd.sh 執行，需要時直接 bash scripts/<腳本>.sh（skill reference/guards.md）。"

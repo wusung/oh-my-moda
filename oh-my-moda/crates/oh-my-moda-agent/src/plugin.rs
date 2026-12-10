@@ -82,9 +82,11 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
         let entry = archive
             .by_index(i)
             .map_err(|e| anyhow::anyhow!("cannot read zip entry #{i} in {}: {e}", zip_path.display()))?;
-        let entry_name = entry.name()
-            .map_err(|e| anyhow::anyhow!("invalid UTF-8 in zip entry #{i} in {}: {e}", zip_path.display()))?;
-        let Some(rel) = safe_enclosed_name(&entry_name) else {
+// zip 9：ZipFile::name() 回傳 Result<Cow<str>>；名稱無法解碼的項目與逃出目錄的項目一樣略過。
+        let Ok(name) = entry.name() else {
+            continue;
+        };
+        let Some(rel) = safe_enclosed_name(&name) else {
             // Skip entries that would escape the extraction directory.
             continue;
         };

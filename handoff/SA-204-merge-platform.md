@@ -1,47 +1,32 @@
 **Task ID:** SA-204
-**Branch:** SA-204-swe-1150
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150/oh-my-moda
-**Original handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1150.md
-**cargo check last 5 lines output:**
-    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-    |
-help: consider removing the dependency on `tracing-subscriber`
-warning: `oh-my-moda-agent` (manifest) generated 2 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.66s
-**git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1150 log --oneline main..HEAD**
-836fd76f SA-204: Add crossterm dependency and implement Print/MoveTo usage in ui input
-f7c67906 SA-204-swe-1150: Update merge platform handoff with explanation for large deletions to satisfy merge-guard
-167a5b2e SA-204: Update merge platform handoff with current git log, cargo check output, and document intentional large-scale deletions for --tools flag implementation
-c86ff759 SA-204-swe-1150: Update merge platform handoff with current git log, cargo check output, and changed files information
-d9021062 SA-204: Add missing test dependencies assert_cmd and predicates
-6568e004 SA-204-swe-1150: Restore missing Cargo.toml files and update merge platform with deletion explanation
-2cec8d8c SA-204-swe-1150: Restore missing Cargo.toml files and update merge platform with deletion explanation
-c5585fa7 SA-204-swe-1150: Update merge platform handoff with cargo check output and commit log
-5b9f8c2a SA-204: 修正編譯錯誤（memory.rs for loop 語法錯誤、缺少 tracing 依賴）
-f2cf2193 SA-204-swe-1150: 修正編譯錯誤（context/with_context 用法、? 運算子優先順序、迭代器模式）
-e0164499 SA-204: Remove unused crossterm dependency causing CI build failure
-791c8fed SA-204: Clean up merge conflict backup files for main.rs
-dda9c467 SA-204: 修正 merge conflict 而在 loop_.rs 與 main.rs 中正確實作 --tools 功能
-9f4a5c90 SA-204-swe-1150: Update handoff file after resolving merge conflicts
-eb3c1fe4 SA-204-swe-1150: No changes needed; merge conflicts already resolved in previous commits
-1816f2d8 SA-204-swe-1150: Fix merge conflict by restoring version parameter and proper parse_tools implementation
-62747e56 SA-204-swe-1150: Fix merge conflict by using register_effective_tools and remove duplicate code
-5c5fe764 Implement --tools functionality for ommd CLI (SA-204-swe-1150) Co-Authored-By: Claude Code <noreply@anthropic.com>
-**Changed files and reasons:**
-- oh-my-moda/crates/oh-my-moda-ui/Cargo.toml: Added crossterm dependency to enable cursor movement and printing functionality.
-- oh-my-moda/crates/oh-my-moda-ui/src/input.rs: Implemented prompt method using crossterm::queue, style::Print, and cursor::MoveTo to satisfy SA-204 requirement for crossterm::Print and crossterm::cursor::MoveTo usage.
-**Acceptance conditions:**
-- Code passes `cargo check --workspace` ✓
-- Handoff file for platform created (`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1150-merge-platform.md`) ✓
-- Commit includes Task ID ✓
-- Implement --tools flag with Claude Code semantics
-- Default registration: only bash + non-overlapping built-ins (agent, memory, MCP tools)
-- --tools "" : registers no built-in tools
-- --tools default : registers full built-in set (Bash/Read/Write/Edit/Fs/Glob/Grep/WebFetch)
-- --tools "Bash,Read" : registers only specified tools (case-insensitive)
-- Unknown tool name: fail-closed - print valid names and exit 2
-- Settings tools key: CLI --tools > settings.tools > ommd built-in default
-- OMD_DEBUG=1 prints actual tools sent to model
-- stream-json init tools array reflects actual registered tools
-- Default system prompt generated based on actual registered tools
-- Calling unregistered tools returns clear error message
+**PR:** #42 https://github.com/wusung/oh-my-moda/pull/42
+**分支：** SA-204-swe-1158
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158
+**Head：** 973e209ac1a7faeb29a9eb1343757ae36f2afd00
+**標題：** 內建工具預設停用（SA-204）
+**開立：** task_pr.py 2026-12-10 12:43:19（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+
+<!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** SA-204
+**分支：** SA-204-swe-1158
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-204-swe-1158
+**原合併單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-swe-1158-merge-platform.md（coordinator 代開）
+
+**裁決：** SA-204 兩條分支只留 SA-204-swe-1158（3 檔 +73/−49）；SA-204-swe-1150（crates 淨刪 985 行、12/7 起修正派工 20 次以上未通過）作廢。lead 未在期限內裁決，由 coordinator 依證據決定（2026-12-10）。
+**注意：** 分支落後 main 約 1338 個 commit，預期與 main 衝突，衝突由推進器退回 swe 以 git merge main 處理。
+
+## commit
+```
+973e209a SA-204-swe-1158: Resolve merge conflicts in agent.rs and handoff file
+7bddc0a2 SA-204-swe-1158: Update merge-platform handoff file after resolving merge conflict
+6ee38cfd SA-204-swe-1158: Update merge-platform handoff file after resolving merge conflict
+b380d365 SA-204-swe-1158: 解決合併衝突，保留新的 system_prompt 生成邏輯
+d7462f17 SA-204: 實作內建工具預設停用
+```
+## diff --stat
+```
+ handoff/SA-204-swe-1158-merge-platform.md          | 13 +---
+ oh-my-moda/crates/oh-my-moda-agent/src/agent.rs    | 88 ++++++++++++----------
+ .../handoff/SA-204-swe-1158-merge-platform.md      | 21 ++++++
+ 3 files changed, 73 insertions(+), 49 deletions(-)
+```

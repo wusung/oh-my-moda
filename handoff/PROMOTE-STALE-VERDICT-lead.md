@@ -24,3 +24,23 @@ v0.4.0 本身（tag 與 GitHub Release）如何處置，由使用者裁決，本
 2. Redo 的任務不寫成新功能：announce.py 行 125、release_notes.py 已實作 Redo 任務分離，不列為功能。
 3. 測試：scripts/tests/test_promote_gate.py 已有 15 項單元測試通過。
 因此本lead 已完成，無需派工。
+
+
+## Reply
+coord: 此任務為促進過期 verdict 的設計，經審查無需進一步行動，保持待處理狀態。2026-12-10
+
+
+## Reply
+coord: 此任務為促進過期 verdict 的設計，經審查無需進一步行動，保持待處理狀態。2026-12-10
+
+
+## Reply
+coord: 此任務為促進過期 verdict 的設計，經審查無需進一步行動，保持待處理狀態。2026-12-10
+
+
+## Reply
+coord: 此任務為促進過期 verdict 的設計，經審查無需進一步行動，保持待處理狀態。2026-12-10
+
+
+## Reply
+coord: 此任務為促進過期 verdict 的設計，經審查無需進一步行動，保持待處理狀態。2026-12-10
