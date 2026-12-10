@@ -35,3 +35,8 @@
 - SA 研究完成：`oh-my-moda/docs/requirements/sa/RESEARCH-dir-conventions.md`（4828dd5e）。
 
 ## Reply
+
+coord: 主決議：REFAC-002 已合入 main，依 REFAC-next-lead 建議，即時解除 main.rs 凍結；loop_.rs、agent.rs、settings.rs 繼續凍結直至 REFAC-003～005 完成。
+hold-refac 中 SA-016、SA-205、SA-210 的 verify-fail 保留在 hold-refac，請 swe 以目前 main 為基礎重新開分支執行（視為已移回）。
+此外，依 REFAC-next-lead 步驟一，lead 排程 REFAC-003～005 與 SA-210 拆單。
+2026-12-10
