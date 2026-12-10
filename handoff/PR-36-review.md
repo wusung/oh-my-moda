@@ -33,5 +33,4 @@ SA-205 的 PR #36 修改符合驗收條件與需求。所有改動都是允許�
 - oh-my-moda/crates/oh-my-moda-config/src/settings.rs：crates 相關，允許
 - scripts/py/pr_lib.py：流程腳本/合併閘，允許
 - scripts/py/task_pr.py：流程腳本/合併閘，允許
-
 所有文件修改均符合檢查清單要求，未包含手交單以外的文件。修改內容正確，無邏輯錯誤或功能被刪改。
