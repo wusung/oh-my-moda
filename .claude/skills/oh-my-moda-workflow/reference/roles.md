@@ -24,6 +24,7 @@
 | sa | `wD:p18` | `wD:t12` | `moda` |
 | platform | `wD:pZ` | `wD:tV` | `moda` |
 | triage | `wD:pF8` | `wD:tE8` | `moda` |
+| chat（唯讀入口，tab label `chat`） | 每次不同（`herdr agent get chat`） | 每次不同 | `python3 -I scripts/py/chat_tab.py`（Claude Code，dontAsk） |
 | watchdog（`scripts/coordinator-watch.sh` 常駐） | `wD:p2H` | `wD:t2A` | — |
 | 既有預設 Claude Code agent | `wD:pN` | `wD:tK` | （既有） |
 | swe-N／qa／review／swe-ommd | 每次不同 | 每次不同 | 見各節 |
@@ -37,6 +38,7 @@
 3. **Lead**：技術異常、營運問題（部署、整合失敗、ommd 異常）。判定要修 → 請 PM 登錄 `defect` 再派 swe。
 4. 收到不屬於自己類別的訊息：直接告訴使用者該找誰，或寫 `handoff/<ID>-<角色>.md` 轉給該角色（附原話）。
 5. 回覆使用者：在自己的 tab 直接答；需要使用者決策而使用者不在場時，才以 `【上報使用者】` 送 coordinator（§4.1 B.8）。
+5a. **chat 分頁**（使用者 2026-12-10）：單純發問、唯讀查詢，或派工給 coordinator 的入口。Claude Code 以 `--permission-mode dontAsk` 搭配 `scripts/chat/settings.json`（只允許 Read／Grep／Glob／Web、git／gh／herdr 唯讀指令、推進器稽核，以及 `herdr agent prompt wD:p12`；Edit／Write、憑證路徑、gh auth／api、git commit／push 另列 deny）與 `scripts/chat/prompt.md` 啟動。派工格式 `【chat 派工】<使用者原話>｜<相關事實與路徑>`，只送 coordinator；需求問題指引使用者到 sa／pm 分頁、技術異常到 lead。不在推進器的角色清單內，不受派工、不參與交接矩陣。啟動或重啟：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/chat_tab.py`（已有 agent 不動）。
 6. coordinator 只處理資源（tab／實例上限）、卡住的 agent、流程腳本／hooks、權限與破壞性操作的上報。
 
 ## coordinator（wD:p12，Claude Code）
