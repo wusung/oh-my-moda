@@ -7,6 +7,7 @@ use std::time::Duration;
 use tokio::time::sleep;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use reqwest;
 
 /// Device code flow handler for authentication in browser-less environments
 pub struct DeviceCodeFlowHandler {
