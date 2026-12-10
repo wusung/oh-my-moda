@@ -187,6 +187,47 @@ def verify_fail_of(ctx, branch):
     return ctx.handoff / (rec.name[:-len("-merge-platform.md")] + "-verify-fail.md")
 
 
+ROUND_MAX = 3   # 同一張 PR 退回 swe 修正的輪數上限（參考 issue-herdr：每張 PR 最多 3 輪，達上限轉人；2026-12-10 SA-200 退回 4 輪仍無限重派）
+
+
+def round_limit(ctx, vf, n, h, what, br):
+    """退回檔中 PR #n 已退回過的「其他 head」數 ≥ ROUND_MAX → 寫（同一 head 一次）handoff/<ID>-round-limit-lead.md 交 lead 裁決，回傳該路徑；
+    呼叫端不再追加退回段（不再開 swe-fix）。未達上限 → None。"""
+    try:
+        text = vf.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    heads = sorted(set(re.findall(rf"PR #{n}\b[^\n]*?（head ([0-9a-f]{{40}})）", text)) - {h})
+    if len(heads) < ROUND_MAX:
+        return None
+    rid = vf.name[:-len("-verify-fail.md")]
+    p = ctx.handoff / f"{rid}-round-limit-lead.md"
+    mark = f"（head {h}）"
+    try:
+        old = p.read_text(encoding="utf-8")
+    except OSError:
+        old = None
+    if old is None or mark not in old:
+        block = "\n".join([
+            f"**來源：** 推進器：分支 `{br}` 的 PR #{n} 第 {len(heads) + 1} 次退回：{safe_text(what, 200)}{mark}",
+            f"**先前退回的 head：** {'、'.join(x[:12] for x in heads)}（退回紀錄 {vf}）",
+            f"**已達輪數上限 {ROUND_MAX}：** 推進器不再自動開 swe 修正。", ""])
+        if old is None:
+            p.write_text("\n".join([
+                f"**Task ID:** {rid}", "**From:** 推進器（輪數上限）", f"**To:** lead（{LEAD_PANE}）",
+                f"**Background:** PR #{n} 退回 swe 修正已達 {ROUND_MAX} 輪仍未通過，再自動重派也不會收斂。",
+                "**Steps:**",
+                f"1. Read {vf} 各段退回原因，判斷卡點（需求不清、分支過舊、模型能力、範圍過大）。",
+                "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：排除到下一版（交 PM 以 release-plan.sh 排除）、"
+                "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、或作廢並在 GitHub 關閉 PR（交 coordinator）。",
+                "3. 裁決寫 Reply，最後一行 `**裁決完成：** <日期時間>`。", "", block, "## Reply", ""]), encoding="utf-8")
+        else:
+            body, sep, reply = old.partition("## Reply")
+            p.write_text(body + "## 再次退回\n" + block + "\n" + sep + reply, encoding="utf-8")
+        ctx.log("pr", f"{br} PR #{n} 退回達 {ROUND_MAX} 輪上限 → {p}（不再開 swe-fix）")
+    return p
+
+
 def worktree_list(ctx):
     """[(worktree 路徑, 分支)]（detached → 分支為 ""）；pr_merge／migrate／swe_facts／work_audit 共用。"""
     res = []

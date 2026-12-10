@@ -239,6 +239,8 @@ def conflict_return(ctx, br, n, h, wt, rid):
         old = None
     if old is not None and mark in old:
         return
+    if old is not None and L.round_limit(ctx, vf, n, h, "與 main 衝突", br):
+        return
     block = "\n".join([
         f"**來源：** 推進器（pr_pump.py scan）：分支 `{br}` 的 {mark}，GitHub 無法合併；沒有開著的 swe tab 負責此分支", CONFLICT_MARK, "",
         f"**建議修正點**：{conflict_steps(ctx, wt, rid)}", "", "**分類：** 實作缺陷", ""])
