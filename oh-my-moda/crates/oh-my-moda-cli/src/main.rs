@@ -2,11 +2,11 @@ use clap::Parser;
 use oh_my_moda_agent::agent::Agent;
 use oh_my_moda_agent::slash_commands::SlashCommandHandler;
 use oh_my_moda_agent::session::SessionCommands;
-use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
+use oh_my_moda_config::settings::{PermissionPrompts, Settings, DEFAULT_MODEL_ENDPOINT};
 use oh_my_moda_config::mcp::McpConfig;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::moda::ModaModel;
-use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, EnterPlanMode, ExitPlanMode};
+use oh_my_moda_agent::tool::{ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool};
 use oh_my_moda_cli::filter::filter_by_label;
 use oh_my_moda_cli::validate::validate_prefix;
 use oh_my_moda_cli::memory::MemoryCommand;
@@ -16,20 +16,11 @@ use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
 use serde_json;
-use crossterm::{
-    cursor::MoveTo,
-    event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent},
-    execute,
-    style::{Color, Print, SetForegroundColor},
-    terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
-    ExecutableCommand,
-};
-use std::io::{self, stdout, Write, Read, IsTerminal};
-use std::path::PathBuf;
-use tracing;
-use tracing_subscriber;
+use std::io::{self, IsTerminal, Read, Write};
 use dirs;
+use oh_my_moda_agent::skills;
 use std::env;
+use std::path::PathBuf;
 
 const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
 
@@ -60,814 +51,17 @@ fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 fn display_welcome_screen(current_dir: &str, model_name: &str) {
     // Welcome screen matching Claude Code style exactly
     let welcome = format!(
-        "╭────────────────────────────────────────────────────────────╮\n\
-         │ Welcome to Claude Code!                                      │\n\
-         │ Current directory: {current_dir:<48} │\n\
-         │ Model: {model_name:<50} │\n\
+        "╭────────────────────────────────────────────────────────────╮
+         │ Welcome to Claude Code!                                      │
+         │ Current directory: {current_dir:<48} │
+         │ Model: {model_name:<50} │
          ╰────────────────────────────────────────────────────────────╯",
         current_dir = current_dir,
         model_name = model_name
     );
 
     print!("{}", welcome);
-}
-
-/// Handle VS Code Insiders built-in editor mode
-async fn handle_vscode_insiders_mode(file_path: Option<std::path::PathBuf>) {
-    // Check if we're in a terminal
-    let is_terminal = stdout().is_terminal();
-
-    if !is_terminal {
-        eprintln!("Error: VS Code Insiders mode requires a terminal");
-        return;
-    }
-
-    // Set up terminal for raw mode and alternate screen
-    if let Err(e) = stdout().execute(EnterAlternateScreen) {
-        eprintln!("Failed to enter alternate screen: {}", e);
-        return;
-    }
-    if let Err(e) = enable_raw_mode() {
-        eprintln!("Failed to enable raw mode: {}", e);
-        let _ = stdout().execute(LeaveAlternateScreen);
-        return;
-    }
-    if let Err(e) = stdout().execute(EnableMouseCapture) {
-        eprintln!("Failed to enable mouse capture: {}", e);
-        let _ = disable_raw_mode();
-        let _ = stdout().execute(LeaveAlternateScreen);
-        return;
-    }
-
-    // Clear screen
-    let _ = execute!(stdout(), crossterm::terminal::Clear(crossterm::terminal::ClearType::All));
-
-    // Editor state
-    let mut editor_state = EditorState::new_with_file(file_path.as_deref());
-
-    // Main editor loop
-    loop {
-        // Render the editor
-        let _ = render_editor(&editor_state);
-
-        // Handle input
-        match event::read() {
-            Ok(event) => {
-                if let Event::Key(key_event) = event {
-                    let _ = handle_key_event(key_event, &mut editor_state).await;
-
-                    // Check if we should exit
-                    if editor_state.should_exit {
-                        break;
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("Failed to read event: {}", e);
-                break;
-            }
-        }
-    }
-
-    // Clean up terminal
-    let _ = disable_raw_mode();
-    let _ = stdout().execute(DisableMouseCapture);
-    let _ = stdout().execute(LeaveAlternateScreen);
-}
-
-/// State for the VS Code Insiders editor
-struct EditorState {
-    /// The content being edited
-    content: Vec<String>,
-    /// Current cursor position (row, column)
-    cursor_position: (usize, usize),
-    /// Whether the editor should exit
-    should_exit: bool,
-    /// Current mode (normal, insert, etc.)
-    mode: EditorMode,
-    /// Status line message
-    status_message: String,
-    /// Syntax highlighting themes
-    syntax_themes: SyntaxThemes,
-}
-
-/// Different editor modes
-#[derive(Debug, PartialEq, Eq)]
-enum EditorMode {
-    Normal,
-    Insert,
-    Command,
-}
-
-/// Syntax highlighting themes and rules
-struct SyntaxThemes {
-    /// Keywords for Rust-like languages
-    rust_keywords: Vec<String>,
-    /// Common keywords for multiple languages
-    common_keywords: Vec<String>,
-}
-
-impl SyntaxThemes {
-    /// Create new syntax themes with default keywords
-    fn new() -> Self {
-        Self {
-            rust_keywords: vec![
-                "let".to_string(), "mut".to_string(), "fn".to_string(),
-                "struct".to_string(), "enum".to_string(), "impl".to_string(),
-                "for".to_string(), "while".to_string(), "loop".to_string(),
-                "if".to_string(), "else".to_string(), "match".to_string(),
-                "return".to_string(), "pub".to_string(), "use".to_string(),
-                "as".to_string(), "where".to_string(), "break".to_string(),
-                "continue".to_string(), "const".to_string(), "static".to_string(),
-                "unsafe".to_string(), "extern".to_string(), "crate".to_string(),
-                "super".to_string(), "self".to_string(), "Self".to_string(),
-                "true".to_string(), "false".to_string(), "None".to_string(),
-                "Some".to_string(), "Option".to_string(), "Result".to_string(),
-                "Ok".to_string(), "Err".to_string(),
-            ],
-            common_keywords: vec![
-                "function".to_string(), "var".to_string(), "const".to_string(),
-                "class".to_string(), "return".to_string(), "if".to_string(),
-                "else".to_string(), "for".to_string(), "while".to_string(),
-                "break".to_string(), "continue".to_string(), "true".to_string(),
-                "false".to_string(), "null".to_string(), "undefined".to_string(),
-            ],
-        }
-    }
-
-    /// Determine if a word is a keyword in Rust
-    fn is_rust_keyword(&self, word: &str) -> bool {
-        self.rust_keywords.contains(&word.to_string())
-    }
-
-    /// Determine if a word is a common keyword
-    fn is_common_keyword(&self, word: &str) -> bool {
-        self.common_keywords.contains(&word.to_string())
-    }
-}
-
-impl EditorState {
-    /// Create a new editor state with default values
-    fn new() -> Self {
-        Self {
-            content: vec![String::new()], // Start with one empty line
-            cursor_position: (0, 0),      // (row, column)
-            should_exit: false,
-            mode: EditorMode::Insert,     // Start in insert mode like most editors
-            status_message: "VS Code Insiders -- INSERT --".to_string(),
-            syntax_themes: SyntaxThemes::new(),
-        }
-    }
-
-    /// Create a new editor state and optionally load content from a file
-    fn new_with_file(file_path: Option<&std::path::Path>) -> Self {
-        let mut state = Self::new();
-        if let Some(path) = file_path {
-            if let Ok(content) = std::fs::read_to_string(path) {
-                state.content = content.lines().map(|s| s.to_string()).collect();
-                // Ensure we have at least one line
-                if state.content.is_empty() {
-                    state.content.push(String::new());
-                }
-                state.status_message = format!("Editing {} - VS Code Insiders -- INSERT --", path.display());
-            } else {
-                state.status_message = format!("Error loading {} - VS Code Insiders -- INSERT --", path.display());
-            }
-        }
-        state
-    }
-
-    /// Get auto-completion suggestions based on current cursor position
-    fn get_completions(&self) -> Vec<String> {
-        // Get the current line
-        let line_idx = self.cursor_position.0;
-        if line_idx >= self.content.len() {
-            return vec![];
-        }
-        let line = &self.content[line_idx];
-
-        // Get the word before the cursor
-        let col_idx = self.cursor_position.1;
-        let mut word_start = col_idx;
-        while word_start > 0 {
-            let prev_char = line.chars().nth(word_start - 1);
-            if let Some(ch) = prev_char {
-                if ch.is_alphanumeric() || ch == '_' {
-                    word_start -= 1;
-                } else {
-                    break;
-                }
-            } else {
-                break;
-            }
-        }
-
-        let prefix = &line[word_start..col_idx];
-
-        // Return suggestions that match the prefix
-        let mut suggestions = Vec::new();
-
-        // Add Rust keywords
-        for keyword in &self.syntax_themes.rust_keywords {
-            if keyword.starts_with(prefix) && !prefix.is_empty() {
-                suggestions.push(keyword.clone());
-            }
-        }
-
-        // Add common keywords
-        for keyword in &self.syntax_themes.common_keywords {
-            if keyword.starts_with(prefix) && !prefix.is_empty() {
-                suggestions.push(keyword.clone());
-            }
-        }
-
-        // Limit to reasonable number of suggestions
-        suggestions.truncate(10);
-        suggestions
-    }
-}
-
-/// Render the editor interface with syntax highlighting
-fn render_editor(state: &EditorState) {
-    // Clear screen
-    let _ = execute!(stdout(), crossterm::terminal::Clear(crossterm::terminal::ClearType::All));
-
-    // Get terminal size
-    let (width, height) = crossterm::terminal::size().unwrap_or((80, 24));
-    let height = height as usize;
-    let width = width as usize;
-
-    // Render content lines with syntax highlighting
-    for row in 0..height.saturating_sub(1) { // Leave one line for status
-        if let Some(line) = state.content.get(row) {
-            // Apply syntax highlighting to the line
-            let highlighted_line = apply_syntax_highlighting(line, &state.syntax_themes);
-
-            // Truncate or pad line to fit width
-            let display_line = if highlighted_line.len() > width {
-                &highlighted_line[..width]
-            } else {
-                &highlighted_line
-            };
-            let _ = execute!(stdout(), MoveTo(0, row as u16), Print(display_line));
-
-            // Clear rest of line
-            if display_line.len() < width {
-                let _ = execute!(stdout(), Print(" ".repeat(width - display_line.len())));
-            }
-        } else {
-            // Empty line beyond content
-            let _ = execute!(stdout(), MoveTo(0, row as u16), Print(" ".repeat(width)));
-        }
-    }
-
-    // Render status line
-    let status_line = format!(
-        "{:<width$} | Line {} Col {} | {}",
-        state.status_message,
-        state.cursor_position.0 + 1,
-        state.cursor_position.1 + 1,
-        match state.mode {
-            EditorMode::Normal => "NORMAL",
-            EditorMode::Insert => "INSERT",
-            EditorMode::Command => "COMMAND",
-        },
-        width = width.saturating_sub(30)
-    );
-
-    // Truncate or pad status line
-    let status_display = if status_line.len() > width {
-        &status_line[..width]
-    } else {
-        &status_line
-    };
-
-    let _ = execute!(stdout(), MoveTo(0, height as u16 - 1), Print(status_display));
-
-    if status_display.len() < width {
-        let _ = execute!(stdout(), Print(" ".repeat(width - status_display.len())));
-    }
-
-    // Position cursor
-    let cursor_x = state.cursor_position.1.min(width.saturating_sub(1)) as u16;
-    let cursor_y = state.cursor_position.0.min(height.saturating_sub(2)) as u16;
-    let _ = execute!(stdout(), MoveTo(cursor_x, cursor_y));
-
-    let _ = stdout().flush();
-}
-
-/// Apply syntax highlighting to a line of text
-fn apply_syntax_highlighting(line: &str, themes: &SyntaxThemes) -> String {
-    // Simple syntax highlighting - in a real implementation, we'd use a proper parser
-    // For now, we'll just highlight keywords using crossterm colors
-
-    // We'll build the line with colored segments
-    let mut colored_parts = Vec::new();
-    let mut current_word = String::new();
-
-    for ch in line.chars() {
-        if ch.is_alphanumeric() || ch == '_' {
-            current_word.push(ch);
-        } else {
-            // Process the accumulated word
-            if !current_word.is_empty() {
-                let colored_word = if themes.is_rust_keyword(&current_word) {
-                    // Rust keyword - blue
-                    format!(
-                        "{}{}{}",
-                        SetForegroundColor(Color::Blue),
-                        current_word,
-                        SetForegroundColor(Color::Reset)
-                    )
-                } else if themes.is_common_keyword(&current_word) {
-                    // Common keyword - purple/magenta
-                    format!(
-                        "{}{}{}",
-                        SetForegroundColor(Color::Magenta),
-                        current_word,
-                        SetForegroundColor(Color::Reset)
-                    )
-                } else {
-                    // Regular identifier
-                    current_word.clone()
-                };
-                colored_parts.push(("word", colored_word));
-                current_word.clear();
-            }
-            // Add the non-word character
-            if ch.is_whitespace() {
-                colored_parts.push(("whitespace", ch.to_string()));
-            } else {
-                colored_parts.push(("punctuation", ch.to_string()));
-            }
-        }
-    }
-
-    // Process any remaining word
-    if !current_word.is_empty() {
-        let colored_word = if themes.is_rust_keyword(&current_word) {
-            // Rust keyword - blue
-            format!(
-                "{}{}{}",
-                SetForegroundColor(Color::Blue),
-                current_word,
-                SetForegroundColor(Color::Reset)
-            )
-        } else if themes.is_common_keyword(&current_word) {
-            // Common keyword - purple/magenta
-            format!(
-                "{}{}{}",
-                SetForegroundColor(Color::Magenta),
-                current_word,
-                SetForegroundColor(Color::Reset)
-            )
-        } else {
-            // Regular identifier
-            current_word.clone()
-        };
-        colored_parts.push(("word", colored_word));
-    }
-
-    // Combine all parts
-    let mut result = String::new();
-    for (_, part) in colored_parts {
-        result.push_str(&part);
-    }
-
-    result
-}
-
-/// Handle key events in the editor
-async fn handle_key_event(event: KeyEvent, state: &mut EditorState) {
-    match state.mode {
-        EditorMode::Normal => handle_normal_mode(event, state).await,
-        EditorMode::Insert => handle_insert_mode(event, state).await,
-        EditorMode::Command => handle_command_mode(event, state).await,
-    }
-}
-
-/// Handle key events in normal mode
-async fn handle_normal_mode(event: KeyEvent, state: &mut EditorState) {
-    match event.code {
-        KeyCode::Char('i') => {
-            // Enter insert mode
-            state.mode = EditorMode::Insert;
-            state.status_message = "VS Code Insiders -- INSERT --".to_string();
-        }
-        KeyCode::Char(':') => {
-            // Enter command mode
-            state.mode = EditorMode::Command;
-            state.status_message = ":".to_string();
-        }
-        KeyCode::Char('q') => {
-            // Quit (if modified, we'd ask to save - simplified for now)
-            state.should_exit = true;
-        }
-        KeyCode::Char('h') => move_cursor_left(state),
-        KeyCode::Char('j') => move_cursor_down(state),
-        KeyCode::Char('k') => move_cursor_up(state),
-        KeyCode::Char('l') => move_cursor_right(state),
-        KeyCode::Left => move_cursor_left(state),
-        KeyCode::Down => move_cursor_down(state),
-        KeyCode::Up => move_cursor_up(state),
-        KeyCode::Right => move_cursor_right(state),
-        KeyCode::Char('g') => {
-            // Handle g-prefixed commands (go to definition, etc.)
-            // We'll need to read another key to determine the full command
-            // For simplicity, we'll implement basic versions
-            state.status_message = "g".to_string();
-            state.mode = EditorMode::Command; // Reuse command mode for g-commands
-        }
-        KeyCode::Char('[') => {
-            // Handle bracket-prefixed commands
-            state.status_message = "[".to_string();
-            state.mode = EditorMode::Command; // Reuse command mode for [ commands
-        }
-        KeyCode::Char(']') => {
-            // Handle bracket-prefixed commands
-            state.status_message = "]".to_string();
-            state.mode = EditorMode::Command; // Reuse command mode for ] commands
-        }
-        _ => {}
-    }
-}
-
-/// Handle key events in insert mode
-async fn handle_insert_mode(event: KeyEvent, state: &mut EditorState) {
-    match event.code {
-        KeyCode::Esc => {
-            // Return to normal mode
-            state.mode = EditorMode::Normal;
-            state.status_message = "VS Code Insiders -- NORMAL --".to_string();
-        }
-        KeyCode::Enter => {
-            // Insert newline
-            let (row, col) = state.cursor_position;
-            if row < state.content.len() {
-                let line = state.content[row].split_off(col);
-                state.content.insert(row + 1, line);
-            } else {
-                state.content.push(String::new());
-            }
-            state.cursor_position = (row + 1, 0);
-            // Clear completion status when entering new line
-            if state.status_message.starts_with("VS Code Insiders -- INSERT --") {
-                state.status_message = "VS Code Insiders -- INSERT --".to_string();
-            }
-        }
-        KeyCode::Backspace => {
-            if state.cursor_position.1 > 0 {
-                // Delete character before cursor
-                let (row, col) = state.cursor_position;
-                {
-                    let line = &mut state.content[row];
-                    line.remove(col - 1);
-                }
-                state.cursor_position = (row, col - 1);
-                // Update completion status after backspace
-                update_completion_status(state);
-            } else if state.cursor_position.0 > 0 {
-                // Merge with previous line
-                let prev_line_len = state.content[state.cursor_position.0 - 1].len();
-                let removed_line = state.content.remove(state.cursor_position.0 - 1);
-                state.cursor_position = (state.cursor_position.0 - 1, prev_line_len);
-                state.content[state.cursor_position.0].insert_str(0, &removed_line);
-                // Update completion status after line merge
-                update_completion_status(state);
-            }
-        }
-        KeyCode::Delete => {
-            // Delete character at cursor
-            let (row, col) = state.cursor_position;
-            if col < state.content[row].len() {
-                {
-                    let line = &mut state.content[row];
-                    line.remove(col);
-                }
-                // Update completion status after delete
-                update_completion_status(state);
-            } else if row + 1 < state.content.len() {
-                // Merge with next line
-                let removed_line = state.content.remove(row + 1);
-                state.content[row].push_str(&removed_line);
-                // Update completion status after line merge
-                update_completion_status(state);
-            }
-        }
-        KeyCode::Left => {
-            move_cursor_left(state);
-            // Update completion status after cursor move
-            update_completion_status(state);
-        }
-        KeyCode::Down => {
-            move_cursor_down(state);
-            // Clear completion status when moving to different line
-            if state.status_message.starts_with("VS Code Insiders -- INSERT --") {
-                state.status_message = "VS Code Insiders -- INSERT --".to_string();
-            }
-        }
-        KeyCode::Up => {
-            move_cursor_up(state);
-            // Clear completion status when moving to different line
-            if state.status_message.starts_with("VS Code Insiders -- INSERT --") {
-                state.status_message = "VS Code Insiders -- INSERT --".to_string();
-            }
-        }
-        KeyCode::Right => {
-            move_cursor_right(state);
-            // Update completion status after cursor move
-            update_completion_status(state);
-        }
-        KeyCode::Char(c) => {
-            // Insert character
-            let (row, col) = state.cursor_position;
-            let line = &mut state.content[row];
-            line.insert(col, c);
-            state.cursor_position = (row, col + 1);
-            // Update completion status after typing
-            update_completion_status(state);
-        }
-        KeyCode::Tab => {
-            // Insert tab (could be configured for spaces)
-            let (row, col) = state.cursor_position;
-            let line = &mut state.content[row];
-            line.insert(col, '\t');
-            state.cursor_position = (row, col + 1);
-            // Clear completion status after tab
-            if state.status_message.starts_with("VS Code Insiders -- INSERT --") {
-                state.status_message = "VS Code Insiders -- INSERT --".to_string();
-            }
-        }
-        _ => {}
-    }
-}
-
-/// Update the status line with auto-completion suggestions
-fn update_completion_status(state: &mut EditorState) {
-    // Only show completions in insert mode
-    if state.mode != EditorMode::Insert {
-        return;
-    }
-
-    let completions = state.get_completions();
-    if !completions.is_empty() {
-        // Show first few completions in status line
-        let completion_text = completions
-            .iter()
-            .take(3)
-            .cloned()
-            .collect::<Vec<_>>()
-            .join(", ");
-        state.status_message = format!(
-            "VS Code Insiders -- INSERT -- [{}]",
-            completion_text
-        );
-    } else {
-        // No completions available
-        state.status_message = "VS Code Insiders -- INSERT --".to_string();
-    }
-}
-
-/// Handle key events in command mode
-async fn handle_command_mode(event: KeyEvent, state: &mut EditorState) {
-    match event.code {
-        KeyCode::Esc => {
-            // Return to normal mode
-            state.mode = EditorMode::Normal;
-            state.status_message = "VS Code Insiders -- NORMAL --".to_string();
-        }
-        KeyCode::Enter => {
-            // Execute command
-            execute_command(state).await;
-            state.mode = EditorMode::Normal;
-            state.status_message = "VS Code Insiders -- NORMAL --".to_string();
-        }
-        KeyCode::Backspace => {
-            if !state.status_message.is_empty() && state.status_message != "VS Code Insiders -- NORMAL --" {
-                state.status_message.pop();
-            }
-        }
-        KeyCode::Char(c) => {
-            state.status_message.push(c);
-        }
-        _ => {}
-    }
-}
-
-/// Execute a command from command mode
-async fn execute_command(state: &mut EditorState) {
-    let command = &state.status_message[1..]; // Remove leading ':'
-
-    match command {
-        "q" => {
-            // Quit
-            state.should_exit = true;
-        }
-        "w" => {
-            // Write/save (simplified)
-            state.status_message = "File written".to_string();
-        }
-        "wq" => {
-            // Write and quit
-            state.status_message = "File written".to_string();
-            state.should_exit = true;
-        }
-        "help" => {
-            state.status_message = "Help: :q quit, :w write, :wq write and quit".to_string();
-        }
-        // g-commands (go to definition, etc.)
-        "gd" => {
-            // Go to definition (simplified implementation)
-            state.status_message = "Go to definition: [Feature not fully implemented]".to_string();
-        }
-        "gr" => {
-            // Find references (simplified implementation)
-            state.status_message = "Find references: [Feature not fully implemented]".to_string();
-        }
-        // [ and ] commands for navigating blocks
-        "[j" => {
-            // Previous paragraph/jump
-            state.status_message = "Previous jump: [Feature not fully implemented]".to_string();
-            // Simple implementation: move cursor up by 5 lines or to start of file
-            let (row, _) = state.cursor_position;
-            let new_row = if row >= 5 { row - 5 } else { 0 };
-            state.cursor_position = (new_row, 0);
-        }
-        "]j" => {
-            // Next paragraph/jump
-            state.status_message = "Next jump: [Feature not fully implemented]".to_string();
-            // Simple implementation: move cursor down by 5 lines
-            {
-                let (row, _) = state.cursor_position;
-                let new_row = row + 5;
-                if new_row < state.content.len() {
-                    state.cursor_position = (new_row, 0);
-                }
-            }
-        }
-        // AI integration commands
-        cmd if cmd.starts_with("ai ") => {
-            let ai_cmd = cmd[3..].to_string();
-            handle_ai_command(&ai_cmd, state).await;
-        }
-        _ => {
-            state.status_message = format!("Unknown command: {}", command);
-        }
-    }
-}
-
-/// Handle AI-specific commands
-async fn handle_ai_command(command: &str, state: &mut EditorState) {
-    let parts: Vec<&str> = command.split_whitespace().collect();
-    if parts.is_empty() {
-        state.status_message = "AI command required".to_string();
-        return;
-    }
-
-    match parts[0] {
-        "get-content" => {
-            // Return the current content
-            let content = state.content.join("\n");
-            state.status_message = format!("Content ({} lines):\n{}", state.content.len(), content);
-        }
-        "get-line" => {
-            if parts.len() < 2 {
-                state.status_message = "Usage: ai get-line <line_number>".to_string();
-                return;
-            }
-            if let Ok(line_num) = parts[1].parse::<usize>() {
-                if line_num > 0 && line_num <= state.content.len() {
-                    let line = &state.content[line_num - 1];
-                    state.status_message = format!("Line {}: {}", line_num, line);
-                } else {
-                    state.status_message = format!("Line number out of range (1-{})", state.content.len());
-                }
-            } else {
-                state.status_message = "Invalid line number".to_string();
-            }
-        }
-        "set-content" => {
-            if parts.len() < 2 {
-                state.status_message = "Usage: ai set-content <content>".to_string();
-                return;
-            }
-            // Join remaining parts as the new content
-            let new_content = parts[1..].join(" ");
-            state.content = vec![new_content];
-            state.cursor_position = (0, 0);
-            state.status_message = "Content set".to_string();
-        }
-        "insert-line" => {
-            if parts.len() < 3 {
-                state.status_message = "Usage: ai insert-line <line_number> <text>".to_string();
-                return;
-            }
-            if let Ok(line_num) = parts[1].parse::<usize>() {
-                let text = parts[2..].join(" ");
-                if line_num >= 1 && line_num <= state.content.len() + 1 {
-                    let idx = line_num - 1;
-                    if idx == state.content.len() {
-                        // Append at end
-                        state.content.push(text);
-                    } else {
-                        // Insert at position
-                        state.content.insert(idx, text);
-                    }
-                    // Move cursor to the inserted line
-                    state.cursor_position = (idx, 0);
-                    state.status_message = format!("Inserted line at {}", line_num);
-                } else {
-                    state.status_message = format!(
-                        "Line number out of range (1-{})",
-                        state.content.len() + 1
-                    );
-                }
-            } else {
-                state.status_message = "Invalid line number".to_string();
-            }
-        }
-        "replace-line" => {
-            if parts.len() < 3 {
-                state.status_message = "Usage: ai replace-line <line_number> <text>".to_string();
-                return;
-            }
-            if let Ok(line_num) = parts[1].parse::<usize>() {
-                let text = parts[2..].join(" ");
-                if line_num >= 1 && line_num <= state.content.len() {
-                    let idx = line_num - 1;
-                    state.content[idx] = text;
-                    // Move cursor to the replaced line
-                    state.cursor_position = (idx, 0);
-                    state.status_message = format!("Replaced line {}", line_num);
-                } else {
-                    state.status_message = format!("Line number out of range (1-{})", state.content.len());
-                }
-            } else {
-                state.status_message = "Invalid line number".to_string();
-            }
-        }
-        "get-state" => {
-            // Return current editor state
-            state.status_message = format!(
-                "Editor State:\n\
-                 Mode: {:?}\n\
-                 Cursor: ({}, {})\n\
-                 Lines: {}\n\
-                 Should exit: {}",
-                state.mode,
-                state.cursor_position.0,
-                state.cursor_position.1,
-                state.content.len(),
-                state.should_exit
-            );
-        }
-        _ => {
-            state.status_message = format!("Unknown AI command: {}", parts[0]);
-        }
-    }
-}
-
-
-/// Move cursor left
-fn move_cursor_left(state: &mut EditorState) {
-    let (row, col) = state.cursor_position;
-    if col > 0 {
-        state.cursor_position = (row, col - 1);
-    } else if row > 0 {
-        // Move to end of previous line
-        state.cursor_position = (row - 1, state.content[row - 1].len());
-    }
-}
-
-/// Move cursor right
-fn move_cursor_right(state: &mut EditorState) {
-    let (row, col) = state.cursor_position;
-    if col < state.content[row].len() {
-        state.cursor_position = (row, col + 1);
-    } else if row + 1 < state.content.len() {
-        // Move to start of next line
-        state.cursor_position = (row + 1, 0);
-    }
-}
-
-/// Move cursor up
-fn move_cursor_up(state: &mut EditorState) {
-    let (row, col) = state.cursor_position;
-    if row > 0 {
-        let new_row = row - 1;
-        let new_col = col.min(state.content[new_row].len());
-        state.cursor_position = (new_row, new_col);
-    }
-}
-
-/// Move cursor down
-fn move_cursor_down(state: &mut EditorState) {
-    let (row, col) = state.cursor_position;
-    if row + 1 < state.content.len() {
-        let new_row = row + 1;
-        let new_col = col.min(state.content[new_row].len());
-        state.cursor_position = (new_row, new_col);
-    }
+    std::io::stdout().flush().unwrap()
 }
 
 /// Copy a directory recursively from `src` to `dst`.
@@ -1258,10 +452,6 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     verbose: bool,
 
-    /// Enable device code flow authentication mode
-    #[arg(long, action = clap::ArgAction::SetTrue)]
-    device_code_flow: bool,
-
     #[command(subcommand)]
     command: Option<Commands>,
 
@@ -1409,11 +599,6 @@ pub struct Args {
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     permission_prompts: Option<PermissionPrompts>,
 
-    /// Permission mode for the agent: manual (default), plan, accept, auto.
-    /// See the PERMISSIONS section below (ommd --help) for the full semantics.
-    #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
-    permission_mode: Option<PermissionMode>,
-
     /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
     #[arg(long, action = clap::ArgAction::SetTrue)]
     safe_mode: bool,
@@ -1459,35 +644,14 @@ pub struct Args {
     #[arg(long, value_name = "ADDR")]
     remote_control_client: Option<String>,
 
-    /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
-    #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
-    cloud: Option<String>,
-
     /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
     #[arg(long, value_name = "SESSION", num_args = 0..=1)]
     teleport: Option<Option<String>>,
-    /// Enable VS Code Insiders built-in editor
-    #[arg(long)]
-    vscode_insiders: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
 fn parse_permission_prompts(s: &str) -> Result<PermissionPrompts, String> {
     PermissionPrompts::from_str_value(s)
-}
-
-/// Parse the --permission-mode value. Returns an error listing valid values on failure.
-fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
-    match s.to_lowercase().as_str() {
-        "manual" => Ok(PermissionMode::Manual),
-        "plan" => Ok(PermissionMode::Plan),
-        "accept" => Ok(PermissionMode::Accept),
-        "auto" => Ok(PermissionMode::Auto),
-        _ => Err(format!(
-            "invalid permission mode '{}': expected one of 'manual', 'plan', 'accept', 'auto'",
-            s
-        )),
-    }
 }
 
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
@@ -1631,16 +795,6 @@ fn register_effective_tools(
             "webfetch" => {
                 if !restricted {
                     agent.register_tool(WebFetchTool::new());
-                }
-            }
-            "enter_plan_mode" => {
-                if !restricted {
-                    agent.register_tool(EnterPlanMode::new());
-                }
-            }
-            "exit_plan_mode" => {
-                if !restricted {
-                    agent.register_tool(ExitPlanMode::new(Arc::new(settings.clone())));
                 }
             }
             "agent" => {
@@ -2336,19 +1490,6 @@ fn main() {
 }
 
 async fn async_main(args: Args) {
-    // Initialize tracing based on verbose flag
-    if args.verbose {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .init();
-        tracing::trace!("Verbose mode enabled");
-    } else {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .init();
-        tracing::trace!("Verbose mode disabled");
-    }
-
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -2385,29 +1526,6 @@ async fn async_main(args: Args) {
             std::process::exit(2);
         }
     }
-
-    // Handle device code flow authentication (SA-205)
-    if args.device_code_flow {
-        // Load settings for device code flow
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
-
-        // Import required modules for device code flow
-        use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
-
-        // Create and run device code flow handler
-        let handler = DeviceCodeFlowHandler::new(Arc::new(settings));
-        match handler.run().await {
-            Ok(_) => {
-                // Device code flow completed successfully
-                std::process::exit(0);
-            }
-            Err(e) => {
-                eprintln!("ommd: Device code flow failed: {}", e);
-                std::process::exit(1);
-            }
-        }
-    }
-
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();
@@ -2661,7 +1779,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -2760,7 +1878,7 @@ async fn async_main(args: Args) {
                                     };
 
                                     // Write copied history to new session's history file
-                                    let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                    let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                     // Also create history recorder for original session to ensure history is written
                                     let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -2845,7 +1963,7 @@ async fn async_main(args: Args) {
                                 };
 
                                 // Write copied history to new session's history file
-                                let _history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
+                                let history_recorder = oh_my_moda_agent::history::HistoryRecorder::open(new_path, entries);
                                 // Also create history recorder for original session to ensure history is written
                                 let _original_recorder = oh_my_moda_agent::history::HistoryRecorder::open(original_path, Vec::new());
 
@@ -2903,87 +2021,6 @@ async fn async_main(args: Args) {
     } else if args.name.is_some() {
         // Named interactive session: attach to the default session so --resume <name> finds its history.
         resolved_session = Some(DEFAULT_SESSION_UUID);
-    }
-
-    // Handle cloud argument (SA-207)
-    if let Some(cloud_arg) = &args.cloud {
-        // Check if cloud mode conflicts with other session options
-        if args.no_session_persistence {
-            eprintln!("Error: --cloud requires session persistence (--no-session-persistence is set)");
-            std::process::exit(2);
-        }
-        if args.session_id.is_some() {
-            eprintln!("Error: --cloud and --session-id cannot be used together");
-            std::process::exit(2);
-        }
-        if args.continue_session {
-            eprintln!("Error: --cloud and --continue cannot be used together");
-            std::process::exit(2);
-        }
-        if args.resume.is_some() {
-            eprintln!("Error: --cloud and --resume cannot be used together");
-            std::process::exit(2);
-        }
-
-        // Determine if cloud_arg is a URL, session ID, or description
-        if cloud_arg.starts_with("http://") || cloud_arg.starts_with("https://") {
-            // Handle URL case
-            eprintln!("Cloud 功能: 正在透過 URL 附加至雲端會話: {}", cloud_arg);
-            // For now, we'll create a new session as placeholder
-            // In a real implementation, this would parse the URL and attach to existing cloud session
-            let cloud_id = Uuid::new_v4();
-            let store = SessionStore::with_default_dir();
-            match store.load_or_create(cloud_id) {
-                Ok((record, created)) => {
-                    resolved_session = Some(cloud_id);
-                    if created {
-                        eprintln!("Session: {} (created for cloud)", record.id);
-                    } else {
-                        eprintln!("Session: {} (loaded for cloud)", record.id);
-                    }
-                    eprintln!("Cloud 會話資訊: {}", cloud_arg);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
-                }
-            }
-        } else {
-            // Try to parse as UUID first
-            match Uuid::parse_str(cloud_arg) {
-                Ok(id) => {
-                    // Handle session ID case
-                    eprintln!("Cloud 功能: 正在透過 session ID 附加至雲端會話: {}", cloud_arg);
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(id) {
-                        Ok((record, _created)) => {
-                            resolved_session = Some(id);
-                            eprintln!("Session: {} (loaded for cloud)", record.id);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                }
-                Err(_) => {
-                    // Handle description case (create new session)
-                    eprintln!("Cloud 功能: 正在建立新雲端會話，說明: {}", cloud_arg);
-                    let cloud_id = Uuid::new_v4();
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(cloud_id) {
-                        Ok((record, _created)) => {
-                            resolved_session = Some(cloud_id);
-                            eprintln!("Session: {} (created for cloud)", record.id);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // Handle teleport argument (SA-053)
@@ -3145,7 +2182,7 @@ async fn async_main(args: Args) {
         },
         Some(Commands::Plugin(plugin_cmd)) => {
             // Handle /plugin command
-            let _project = match args.project {
+            let project = match args.project {
                 Some(p) => {
                     if p.is_empty() {
                         eprintln!("Error: --project must not be empty");
@@ -3203,7 +2240,7 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Handle version if specified
-                    let _plugin_spec = if let Some(v) = version {
+                    let plugin_spec = if let Some(v) = version {
                         format!("{}@{}", plugin, v)
                     } else {
                         plugin.clone()
@@ -3678,6 +2715,14 @@ async fn async_main(args: Args) {
                     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
 
                     // Reuse the Init command implementation by creating Init variant and calling it
+                    // Clone the values so they can be moved into the Init variant
+                    let init_cmd = PluginCommands::Init {
+                        directory: directory.clone(),
+                        name: name.clone(),
+                        description: description.clone(),
+                        author: author.clone(),
+                    };
+
                     // Since we can't easily call the variant directly, we'll duplicate the core logic
                     // In a real implementation, we'd refactor this into a shared function
                     let target_dir = match &directory {
@@ -4401,7 +3446,7 @@ async fn async_main(args: Args) {
             }
 
             // Import session management functions
-            use oh_my_moda_agent::session::{SessionManager, SessionCommands};
+            use oh_my_moda_agent::session::{SessionManager, SessionCommands, SessionStatus};
             use std::sync::Arc;
 
             // Create a session manager that shares the agent's subagent manager
@@ -4415,11 +3460,22 @@ async fn async_main(args: Args) {
                     } else {
                         println!("Background sessions:");
                         for session in sessions {
-                            let _worktree_display = session.worktree_path.as_ref()
+                            let status_str = match session.status {
+                                SessionStatus::Idle | SessionStatus::Active => "running",
+                                SessionStatus::Stopped | SessionStatus::Terminated => "stopped",
+                            };
+                            let created_time = session.created_at.duration_since(std::time::UNIX_EPOCH)
+                                .unwrap_or_default()
+                                .as_secs();
+                            let worktree_display = session.worktree_path.as_ref()
                                 .map(|p| p.display().to_string())
                                 .unwrap_or_else(|| "-".to_string());
-                            println!("- ID: {}, Name: {:?}, Status: {}, Agent Type: {}",
-                                   session.id, session.name, session.status, session.agent_type);
+                            println!("- ID: {}, Name: {}, Status: {}, Created: {}, Worktree: {}",
+                                   session.id,
+                                   session.name.as_deref().unwrap_or("-"),
+                                   status_str,
+                                   created_time,
+                                   worktree_display);
                         }
                     }
                 }
@@ -4442,7 +3498,7 @@ async fn async_main(args: Args) {
                             println!("Attached to session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Logs { id } => {
@@ -4462,10 +3518,10 @@ async fn async_main(args: Args) {
                             Ok(logs) => {
                                 println!("{}", logs);
                             }
-                            Err(e) => eprintln!("Failed to get logs for session: {}", e),
+                            Err(e) => eprintln!("Error: failed to get logs for session: {}", e),
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Stop { id } => {
@@ -4487,7 +3543,7 @@ async fn async_main(args: Args) {
                             println!("Stopped session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Kill { id } => {
@@ -4510,7 +3566,7 @@ async fn async_main(args: Args) {
                             println!("Killed session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Rm { id } => {
@@ -4532,7 +3588,7 @@ async fn async_main(args: Args) {
                             println!("Removed session {}", id);
                         }
                     } else {
-                        eprintln!("Session not found: {}", id);
+                        eprintln!("Error: background session \"{}\" not found", id);
                     }
                 }
                 SessionCommands::Respawn { id, all } => {
@@ -4564,7 +3620,7 @@ async fn async_main(args: Args) {
                                 println!("Respawned session {}", session_id);
                             }
                         } else {
-                            eprintln!("Session not found: {}", session_id);
+                            eprintln!("Error: background session \"{}\" not found", session_id);
                         }
                     } else {
                         // If neither id nor all is specified, respawn all stopped sessions (default behavior)
@@ -4821,17 +3877,9 @@ async fn async_main(args: Args) {
                     eprintln!("Error: slash commands are disabled");
                     std::process::exit(2);
                 }
-
-                // Handle VS Code Insiders built-in editor mode
-                if args.vscode_insiders {
-                    // Use first positional argument as file path if provided
-                    let file_path = args.prompt.first().map(|p| std::path::PathBuf::from(p));
-                    handle_vscode_insiders_mode(file_path).await;
-                    return;
-                }
                 // Handle --replay-user-messages for non-interactive mode
                 let mut stdin_input = String::new();
-                let mut _stdin_consumed = false;
+                let mut stdin_consumed = false;
 
                 // If we have a prompt from args, we don't need to read stdin for the prompt text
                 let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
@@ -4840,13 +3888,13 @@ async fn async_main(args: Args) {
                     // We need to read stdin for both replay and prompt text
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        _stdin_consumed = true;
+                        stdin_consumed = true;
                     }
                 } else if args.replay_user_messages {
                     // We only need to read stdin for replay (prompt comes from args)
                     if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                         print!("{}", stdin_input);
-                        _stdin_consumed = true;
+                        stdin_consumed = true;
                     }
                 }
 
@@ -4938,15 +3986,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
     let mut pretype_gate = render::PretypeGate::new();
     // REQ-037: process --file specs before entering interactive loop
     let args = Args::parse();
-
-    // Handle VS Code Insiders built-in editor mode
-    if args.vscode_insiders {
-        // Use first positional argument as file path if provided
-        let file_path = args.prompt.first().map(|p| std::path::PathBuf::from(p));
-        handle_vscode_insiders_mode(file_path).await;
-        return;
-    }
-
     if !args.file.is_empty() {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
@@ -4954,34 +3993,8 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
             std::process::exit(1);
         }
     }
-// Display welcome message matching Claude Code style
-    println!("{}", ommd_version());
-    println!("Type /help for available commands.");
-
-    // Get current directory for welcome screen
-    let current_dir = env::current_dir()
-        .map(|dir| {
-            // Try to make the path relative to home directory for cleaner display
-            if let Some(home) = dirs::home_dir() {
-                if let Ok(relative) = dir.strip_prefix(&home) {
-                    format!("~/{}", relative.display())
-                } else {
-                    dir.display().to_string()
-                }
-            } else {
-                dir.display().to_string()
-            }
-        })
-        .unwrap_or_else(|_| ".".to_string());
-
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
-    // Apply --permission-mode flag if provided
-    if let Some(mode) = args.permission_mode {
-        settings.permissions.mode = mode;
-    }
-    let settings = Arc::new(settings);
-    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
-    // Anthropic Messages API model. --model selects the session's initial model.
+    // Display welcome message matching Claude Code style
+    let settings = Arc::new(load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()));
     let model_name = if let Some(model) = args.model.clone() {
         model
     } else {
@@ -4990,9 +4003,10 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
         // (e.g., from the Claude Code session powering this tool)
         "moda".to_string()
     };
-
-    // Display welcome message matching Claude Code style
+    let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")).to_string_lossy().into_owned();
     display_welcome_screen(&current_dir, &model_name);
+    // BOOT-2: non-slash input goes through the agent tool loop, backed by the
+    // Anthropic Messages API model. --model selects the session's initial model.
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone());
@@ -5083,12 +4097,6 @@ async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_confi
                 None => print!("{}", render::prompt(None)),
             }
             io::stdout().flush().unwrap();
-
-            // Show bottom bar with permission mode, interrupt instructions, and agent count
-            let agent_lock = agent.lock().unwrap();
-            let permission_mode = agent_lock.settings.permissions.mode;
-            let agent_count = agent_lock.subagent_manager.list_subagents().len();
-            render::bottom_bar(permission_mode, agent_count);
         }
 
         let mut input = String::new();
