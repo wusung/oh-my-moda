@@ -16,3 +16,7 @@
 2. Bash：codemod Replace 改同檔，原文從步驟 1 的 Read 輸出逐字複製，實作 --fork-session 旗標的邏輯，貼最後一行 CODEMOD OK
 3. Bash：cd /home/ubuntu/Workspace/oh-my-moda && cargo test --workspace 2>&1 | tail -20，貼真實輸出
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）
+
+
+## Reply
+coord: 決議保持 In Progress，請 swe 繼續實作 --fork-session 旗標。2026-12-10
