@@ -7,7 +7,7 @@
 2. SA-062：依你的「保留」裁決開 task PR #43；merge-guard 預期因淨刪 1049 行 FAIL，退回 swe 以 git merge main 重做（PR #40 合入後 3 輪上限交你）。舊派工單移 archive/。
 3. SEMVER／SEMVER-coordinator：backlog 無此項、無人認領（commit 為 Greeting 指令等與任務無關內容），依你的「無人認領則作廢」裁決作廢，單移 archive/，分支保留不刪。
 4. SA-061（Done）、SA-062-swe-1131（分支不存在）的殘留派工單移 archive/。
-5. **更正（12:50）**：PR #43 在 merge-guard FAIL 後仍被合入 main（964c4283），刪除了 `--permission-mode`、`--vscode-insiders` 與內建編輯器，並新增寫死的「Welcome to Claude Code!」歡迎框。已開 PR #44 撤回。
+5. **更正（12:50）**：PR #43 在 merge-guard FAIL 後仍被合入 main（964c4283），刪除了 `--permission-mode`、`--vscode-insiders` 與內建編輯器，已以 PR #44 撤回（b43d1032 已合入）。另：「Welcome to Claude Code!」歡迎框是 SA-210（08176928）既有死碼，非 #43 引入；屬品牌冒用，請派 swe 刪除 main.rs 的 display_welcome_screen（無呼叫端）。
    **SA-062 重做注意**：#44 合入後，SA-062-swe-1229 的 commit 已是 main 的祖先，`git merge main` 不會重新帶入；swe 須從 main 開新分支（例 SA-062-swe-<新號>），只重做 SA-062 的背景會話子命令，不得刪除 main 既有程式碼。請派工。
 **Steps:** 第 5 項需派 swe；其餘無需動作，有異議寫 Reply。
 

@@ -24,3 +24,5 @@ ffb30e8c fix: Add SessionStatus import to resolve compilation errors in backgrou
 36c65379 SA-062: implement background session commands (agents, attach, logs, stop, rm, respawn)
 928184d9 WIP: Fix handoff location defect investigation Co-Authored-By: Claude Code <noreply@anthropic.com>
 ```
+
+**已合入：** PR #43 964c42832e2eaca2fe0da980690280cc0d6f3bef（pr_merge.py）
