@@ -137,6 +137,17 @@ class Ratchet(unittest.TestCase):
         self.assertIn("新增基準項目", out)
         self.assertIn("調高", out)
 
+    def test_split_fn_may_transfer_budget(self):
+        self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 300))
+        self.r.run("--write-baseline")
+        self.r.commit()
+        self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 50))
+        self.r.write(SRC + "b.rs", fn("extracted", M.FN_MAX + 200))
+        self.r.run("--write-baseline")
+        rc, out = self.r.run("--base", "HEAD")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("BUDGET fn", out)
+
     def test_baseline_file_shape(self):
         self.r.write(SRC + "a.rs", fn("huge", M.FN_MAX + 5))
         self.r.run("--write-baseline")
