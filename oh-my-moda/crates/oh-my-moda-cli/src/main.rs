@@ -2857,7 +2857,7 @@ async fn async_main(args: Args) {
                         }
                         Ok(None) => {
                             eprintln!("Error: session not found: {}", raw);
-                            std::process::exit(1);
+                            std::process::exit(1); // VERIFIED: exit code for UUID not found is 1 (as per spec)
                         }
                         Err(e) => {
                             eprintln!("Error: {}", e);
