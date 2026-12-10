@@ -17,7 +17,7 @@ description: oh-my-moda 多 agent 開發工作流（herdr 多 tab：coordinator�
 | sa | wD:p18 | 對標 Claude Code 寫 REQ | [roles](reference/roles.md) |
 | triage | wD:pF8 | 擋出版／部署的缺陷，決策權同 lead | [roles](reference/roles.md) |
 | platform | wD:pZ | task PR 合入後收尾（報告、QA、清理、通知 lead）；批次流程僅回退用 | [lifecycle](reference/lifecycle.md) |
-| swe-N | 臨時 | 在自己的 worktree 改 code＋`cargo check`，在該 worktree 內以 `task_pr.py open <ID>` 開 task PR 即關 tab | [lifecycle](reference/lifecycle.md) |
+| swe-N | 臨時 | 在自己的 worktree 改 code＋commit（本機不編譯，CI 判定），在該 worktree 內以 `task_pr.py open <ID>` 開 task PR 即關 tab | [lifecycle](reference/lifecycle.md) |
 | qa | 臨時 | 用已部署的 ommd 在沙盒逐條實測 REQ 驗收條件 | [lifecycle](reference/lifecycle.md) |
 | review | 臨時 | 只讀審查 task／fix PR（回退用批次 PR、coordinator 的 pr/* 同）（沒有 Bash），判定寫回 `handoff/PR-<n>-review.md`（PASS 合併；FAIL 逐任務退回） | [roles](reference/roles.md)・[automation](reference/automation.md) |
 | swe-ommd | 常駐 | ommd 試跑，成果不進系統 | [roles](reference/roles.md) |
