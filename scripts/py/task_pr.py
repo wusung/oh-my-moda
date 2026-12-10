@@ -46,7 +46,7 @@ RID_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?(-[A-Za-z0-9._-]{1,80})?$")
 BODY_MARK = L.BODY_MARK
 FOOTER = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 MAX_BODY = 65536
-HOME = "/home/ubuntu"   # 寫死（同 codemod.py），不從 $HOME 推
+HOME = "/home/ubuntu"   # 寫死（同 lib-hook.sh HOOK_HOME），不從 $HOME 推
 
 
 class Fail(Exception):

@@ -14,7 +14,7 @@
      pr/* 的 head 不在本機 → 先 git fetch origin refs/heads/<分支>（作者自己推的分支）。
   ③ 以中立目錄為 cwd 開 tab（不載入 PR 分支的 .claude／CLAUDE.md），啟動
      `env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools …`：沒有 Bash；hooks 在使用者設定，照常生效；
-     環境變數 OMMD_AGENT_ROLE=review 供 edit-guard／git-guard／path-typo-guard 辨識角色（只能寫開工紀錄那個 PR 的 review 單）
+     環境變數 OMMD_AGENT_ROLE=review 供 git-guard／path-typo-guard 辨識角色（review 判定只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後，寫檔範圍只靠工具組與提示約束）
 最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW SKIP <原因>
 """
 import fcntl
