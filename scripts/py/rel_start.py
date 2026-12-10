@@ -132,7 +132,7 @@ def job_done(ctx, path):
     hd = str(ctx.handoff) + "/"
     for ln in reply.splitlines():
         if p.name.endswith("-triage.md"):
-            if hd in ln or "**不需修：**" in ln:
+            if hd in ln or re.search(r"\*\*不需修[：:]\*\*", ln):
                 return True
         elif CLOSE_RE.match(ln) or (hd in ln and ln.replace(str(p), "").find(hd) >= 0):
             return True
