@@ -14,4 +14,4 @@
 4. 通知各 swe：之後的任務分支先 `git merge main` 再 `cargo fmt --all`，避免整檔重排。
 
 ## Reply
-Decision: 保持分支不合併，等待 PR-per-task 流程。
+coord: 决議派 swe 執行一次性 cargo fmt --all，步驟：1. 從 main 開 worktree 分支 CI-FMT-BULK-swe-<label>；2. 執行 cargo fmt --all 並 commit；3. 合併單註明 大量刪除：純格式化（cargo fmt --all）；4. 合入 main 後交 coordinator 改 fmt job 為阻擋。2026-12-10

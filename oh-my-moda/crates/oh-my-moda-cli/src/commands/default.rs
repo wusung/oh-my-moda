@@ -1,0 +1,320 @@
+use crate::*;
+
+pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+    // REQ-010: resolve the session to persist this run's history to.
+    // A session is created when none was requested and persistence is on.
+    let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
+    // REQ-037: process --file specs before any other work
+    if !args.file.is_empty() {
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
+            eprintln!("{}", e);
+            std::process::exit(1);
+        }
+    }
+    if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
+        // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
+        eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
+    }
+    // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path
+    // (AC-044-03), regardless of which code path we take below.
+    if !args.safe_mode {
+        if let Some(plugin_dir) = args.plugin_dir.as_deref() {
+            if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_dir) {
+                eprintln!("Error: --plugin-dir: {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    // FR-045-01/02/03/04, NFR-045-01/02/03: download the plugin archive
+    // once here, fail fast on any error (AC-045-02/03), and hand the
+    // validated temp file to the interactive loop for loading.
+    let mut downloaded_plugin: Option<tempfile::NamedTempFile> = None;
+    if !args.safe_mode {
+        if let Some(url) = args.plugin_url.as_deref() {
+            match oh_my_moda_agent::plugin::download_plugin_url(url).await {
+                Ok(tmp) => {
+                    let path = tmp.path().to_string_lossy().into_owned();
+                    if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&path) {
+                        eprintln!("Error: --plugin-url: {e}");
+                        std::process::exit(1);
+                    }
+                    downloaded_plugin = Some(tmp);
+                }
+                Err(e) => {
+                    eprintln!("Error: --plugin-url: {e}");
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+    if args.startup_download {
+        if let Err(e) = download_startup_file().await {
+            eprintln!("Startup download failed: {}", e);
+            std::process::exit(1);
+        }
+    } else if args.from_pr.is_some() {
+        // Handle --from-pr
+        handle_from_pr(&args).await;
+    } else if args.ide {
+        // Handle --ide
+        if args.print {
+            let text = args.prompt.join(" ").trim().to_string();
+            if text.is_empty() {
+                eprintln!("Error: --ide requires a prompt argument");
+                std::process::exit(2);
+            }
+            handle_ide_mode(text).await;
+        } else {
+            handle_ide_mode("Hello from IDE mode!".to_string()).await;
+        }
+    } else if args.print {
+        // REQ-012: --print is non-interactive. The prompt comes from positional
+        // args, or from stdin when no positional prompt is given and stdin is
+        // not a terminal (`cat prompt.txt | ommd -p`).
+        // Handle --replay-user-messages for non-interactive mode
+        let mut stdin_input = String::new();
+        let mut stdin_consumed = false;
+
+        // If we have a prompt from args, we don't need to read stdin for the prompt text
+        let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+        if args.replay_user_messages && !has_prompt_from_args {
+            // We need to read stdin for both replay and prompt text
+            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                print!("{}", stdin_input);
+                stdin_consumed = true;
+            }
+        } else if args.replay_user_messages {
+            // We only need to read stdin for replay (prompt comes from args)
+            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                print!("{}", stdin_input);
+                stdin_consumed = true;
+            }
+        }
+
+        let prompt_text: String = {
+            let joined = args.prompt.join(" ").trim().to_string();
+            if !joined.is_empty() {
+                joined
+            } else if !io::stdin().is_terminal() && !stdin_consumed {
+                // Need to read stdin for prompt text (we didn't read it for replay above)
+                let mut buf = String::new();
+                let _ = io::stdin().read_to_string(&mut buf);
+                buf.trim().to_string()
+            } else if !io::stdin().is_terminal() && stdin_consumed {
+                // Use the stdin we already read (either for replay or for both)
+                stdin_input.trim().to_string()
+            } else {
+                String::new()
+            }
+        };
+        if prompt_text.is_empty() {
+            eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
+            std::process::exit(2);
+        }
+        let output_format = args.output_format.as_str();
+        let session_id_out = active_session
+            .map(|u| u.to_string())
+            .unwrap_or_else(|| Uuid::new_v4().to_string());
+        #[derive(Default)]
+        struct PrintStats {
+            num_turns: u64,
+            input_tokens: u64,
+            output_tokens: u64,
+        }
+        let stats = std::sync::Arc::new(std::sync::Mutex::new(PrintStats::default()));
+        let started = std::time::Instant::now();
+        // D-006: --print is non-interactive; default to deny (Claude Code
+        // parity, dontAsk semantics: unmatched tool calls are rejected).
+        // --permission-prompts auto remains available as an explicit opt-in.
+        let effective_prompts = match args.permission_prompts {
+            Some(p) => Some(p),
+            None => {
+                eprintln!("ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)");
+                Some(PermissionPrompts::Deny)
+            }
+        };
+        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+        // BOOT-2: wire the tool loop based on effective tools configuration
+        let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
+        let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
+        let mut print_agent = Agent::new(print_model, print_settings.clone());
+        // Register tools based on effective tools configuration
+        let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
+        // Resolve MCP config for print mode
+        let mcp_config = resolve_mcp_config(&args);
+        let strict_mcp_config = args.strict_mcp_config;
+        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
+        attach_history(&mut print_agent, active_session);
+        if output_format != "text" {
+            let stats_sink = std::sync::Arc::clone(&stats);
+            let stream_json = output_format == "stream-json";
+            print_agent.event_model = Some(model_name.clone());
+            print_agent.event_session_id = Some(session_id_out.clone());
+            print_agent.event_include_partial_messages = args.include_partial_messages;
+            *print_agent.event_sink.lock().unwrap() = Some(Box::new(move |event: serde_json::Value| {
+                if event.get("type").and_then(|t| t.as_str()) == Some("assistant") {
+                    let mut s = stats_sink.lock().unwrap();
+                    s.num_turns += 1;
+                    if let Some(usage) = event.pointer("/message/usage") {
+                        s.input_tokens += usage.get("input_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                        s.output_tokens += usage.get("output_tokens").and_then(|v| v.as_u64()).unwrap_or(0);
+                    }
+                }
+                if stream_json {
+                    println!("{}", event);
+                }
+            }));
+        }
+        if output_format == "stream-json" {
+            let init = serde_json::json!({
+                "type": "system",
+                "subtype": "init",
+                "session_id": session_id_out,
+                "model": model_name,
+                "cwd": std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(),
+                "tools": effective_tools,
+                "claude_code_version": ommd_version(),
+            });
+            println!("{}", init);
+        }
+        let make_result = |is_error: bool, subtype: &str, result_text: &str| -> serde_json::Value {
+            let duration_ms = started.elapsed().as_millis() as u64;
+            let (num_turns, input_tokens, output_tokens) = {
+                let s = stats.lock().unwrap();
+                (s.num_turns, s.input_tokens, s.output_tokens)
+            };
+            serde_json::json!({
+                "type": "result",
+                "subtype": subtype,
+                "is_error": is_error,
+                "duration_ms": duration_ms,
+                "duration_api_ms": duration_ms,
+                "num_turns": num_turns,
+                "result": result_text,
+                "session_id": session_id_out,
+                "total_cost_usd": 0.0,
+                "usage": {
+                    "input_tokens": input_tokens,
+                    "output_tokens": output_tokens,
+                    "cache_creation_input_tokens": 0,
+                    "cache_read_input_tokens": 0,
+                },
+            })
+        };
+        match print_agent.run(prompt_text, None).await {
+            Ok(answer) => {
+                match output_format {
+                    "json" | "stream-json" => {
+                        println!("{}", make_result(false, "success", &answer));
+                    }
+                    _ => {
+                        println!("{}", answer);
+                    }
+                }
+                std::process::exit(0);
+            }
+            Err(e) => {
+                let msg = e.to_string();
+                match output_format {
+                    "json" | "stream-json" => {
+                        let subtype = if msg.contains("maximum iterations") {
+                            "error_max_turns"
+                        } else {
+                            "error_during_execution"
+                        };
+                        println!("{}", make_result(true, subtype, &msg));
+                    }
+                    _ => {
+                        eprintln!("ommd: {}", msg);
+                    }
+                }
+                std::process::exit(1);
+            }
+        }
+    } else {
+        // Claude Code parity (BOOT-1): bare `ommd` / `ommd "<prompt>"` enters
+        // interactive mode. No prompt and stdin not a TTY → exit 2 (avoids hanging scripts).
+        // `--interactive` is a deprecated alias for this default behaviour.
+        if args.disable_slash_commands {
+            eprintln!("Error: slash commands are disabled");
+            std::process::exit(2);
+        }
+
+        // Handle VS Code Insiders built-in editor mode
+        if args.vscode_insiders {
+            // Use first positional argument as file path if provided
+            let file_path = args.prompt.first().map(|p| std::path::PathBuf::from(p));
+            handle_vscode_insiders_mode(file_path).await;
+            return;
+        }
+        // Handle --replay-user-messages for non-interactive mode
+        let mut stdin_input = String::new();
+        let mut _stdin_consumed = false;
+
+        // If we have a prompt from args, we don't need to read stdin for the prompt text
+        let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
+
+        if args.replay_user_messages && !has_prompt_from_args {
+            // We need to read stdin for both replay and prompt text
+            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                print!("{}", stdin_input);
+                _stdin_consumed = true;
+            }
+        } else if args.replay_user_messages {
+            // We only need to read stdin for replay (prompt comes from args)
+            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
+                print!("{}", stdin_input);
+                _stdin_consumed = true;
+            }
+        }
+
+        let initial_prompt: Option<String> = {
+            let joined = args.prompt.join(" ");
+            let trimmed = joined.trim();
+            if trimmed.is_empty() { None } else { Some(trimmed.to_string()) }
+        };
+        if initial_prompt.is_none() && !args.interactive && !io::stdin().is_terminal() {
+            eprintln!("ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print \"<prompt>\" for non-interactive output");
+            std::process::exit(2);
+        }
+        // Interactive mode with slash-command support (REQ-003/REQ-007).
+        // Only touch the session store when --name is given (REQ-056):
+        // without --name (and without --session-id), interactive mode must not
+        // create or write any session file, matching pre-SA-056 behaviour.
+        if args.session_id.is_none() && args.name.is_some() {
+            let default_name = args.name.clone().expect("checked is_some");
+            let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
+            let store = SessionStore::with_default_dir();
+            match store.load_or_create(DEFAULT_SESSION_UUID) {
+                Ok((mut record, created)) => {
+                    let _ = created;
+                    if record.name.as_deref() != Some(default_name.as_str()) {
+                        record.name = Some(default_name.clone());
+                    }
+                    // Always persist so the stored name matches the given one.
+                    let serialized = serde_json::to_string_pretty(&record)
+                        .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
+                    match serialized {
+                        Ok(s) => {
+                            if let Err(e) = atomic_write(&path, &s) {
+                                eprintln!("Warning: could not persist session name to {}: {} (continuing)", path.display(), e);
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("Warning: could not serialize session record: {} (continuing)", e);
+                        }
+                    }
+                    // Set terminal title
+                    print!("\x1b]0;{}\x1b\\", default_name);
+                    let _ = io::stdout().flush();
+                }
+                Err(e) => {
+                    eprintln!("Warning: could not load/create default session for --name: {} (continuing)", e);
+                }
+            }
+        }
+        interactive_loop(downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session).await;
+    }
+}

@@ -18,9 +18,4 @@ v0.4.0 本身（tag 與 GitHub Release）如何處置，由使用者裁決，本
 
 
 ## Reply
-
-**Decision:** 已實施符合需求：
-1. 判定已對應本線的 rc：scripts/py/promote_gate.py 已實作「判定須晚於本 rc 部署」並由 release.sh 呼叫（見 release.sh 行 339）。
-2. Redo 的任務不寫成新功能：announce.py 行 125、release_notes.py 已實作 Redo 任務分離，不列為功能。
-3. 測試：scripts/tests/test_promote_gate.py 已有 15 項單元測試通過。
-因此本lead 已完成，無需派工。
+coord: 已實施符合需求：判定已對應本線的 rc，Redo 任務不列為新功能，測試通過。本任務完成，無需派工。2026-12-10

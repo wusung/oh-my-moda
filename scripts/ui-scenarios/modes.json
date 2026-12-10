@@ -1,0 +1,12 @@
+[
+ {"wait": "trust this folder|for shortcuts|❯", "timeout": 30, "sleep": 1},
+ {"when": "❯ No, exit", "key": "down", "sleep": 0.5},
+ {"when": "❯ Yes, I trust this folder", "key": "enter", "sleep": 3},
+ {"snap": "mode-0"},
+ {"key": "shift+tab"},
+ {"snap": "mode-1"},
+ {"key": "shift+tab"},
+ {"snap": "mode-2"},
+ {"key": "shift+tab"},
+ {"snap": "mode-3"}
+]
