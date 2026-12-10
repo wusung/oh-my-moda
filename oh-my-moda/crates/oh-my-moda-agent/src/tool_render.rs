@@ -121,7 +121,7 @@ pub fn bullet_glyph() -> &'static str {
 
 /// Truncate `s` to at most `max` chars, appending a single ellipsis when
 /// truncated. Char-based (NFR-200-03).
-pub(crate) fn truncate_chars(s: &str, max: usize) -> String {
+pub fn truncate_chars(s: &str, max: usize) -> String {
     let count = s.chars().count();
     if count <= max {
         return s.to_string();
