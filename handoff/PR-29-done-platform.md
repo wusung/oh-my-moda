@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+**收尾完成：** 2026-12-10 05:49:06
+**Done：** PR-29-done-platform 已完成 CI 驗證（build-test 成功, lint 成功）並更新 docs/qa/FIX-CI-MAIN-001-coord.md。
