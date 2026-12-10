@@ -42,3 +42,5 @@
 ## 驗證計畫（CI）
 - build-test／lint／windows-build 通過。
 - build-test log 的通過測試數與 main 最近成功 run（b43d1032，run 48474905110）一致。
+
+**已合入：** PR #45 cc16cb349cab2c69644f22e1d51a10bbae8aab17（pr_merge.py）
