@@ -322,6 +322,10 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// REQ-246：當 true 且 WebFetch 目標網站符合 allow 規則，直接擷取不提示；
+    /// 受管理設定層級約束，使用者不可單方覆寫管理者設定（FR-246-04）。
+    #[serde(rename = "webFetchAllowRulesSkipAsk", default)]
+    pub web_fetch_allow_rules_skip_ask: bool,
     /// Directory for saving plan files (default: "~/.moda/plans")
     #[serde(default = "default_plans_directory")]
     pub plans_directory: String,
@@ -1326,6 +1330,13 @@ fn merge_and_validate(
         None
     };
     settings.disallowed_tools = disallowed_tools;
+
+    // REQ-246-04：managed settings 約束 webFetchAllowRulesSkipAsk，使用者不可單方覆寫。
+    // managed 層存在時以 managed 為準。
+    if let Some((_, _, m, _)) = managed.as_ref() {
+        settings.permissions.web_fetch_allow_rules_skip_ask =
+            m.permissions.web_fetch_allow_rules_skip_ask;
+    }
 
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {

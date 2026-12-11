@@ -421,6 +421,58 @@ fn test_permission_prompts_from_str_value() {
     assert!(err.contains("user") && err.contains("auto") && err.contains("deny"));
 }
 
+// --- REQ-246: webFetchAllowRulesSkipAsk ---
+
+#[test]
+fn web_fetch_allow_rules_skip_ask_defaults_false() {
+    let settings: Settings = serde_json::from_str(r#"{"permissions": {}}"#).unwrap();
+    assert!(!settings.permissions.web_fetch_allow_rules_skip_ask);
+}
+
+#[test]
+fn web_fetch_allow_rules_skip_ask_parses_true() {
+    let settings: Settings =
+        serde_json::from_str(r#"{"permissions": {"webFetchAllowRulesSkipAsk": true}}"#).unwrap();
+    assert!(settings.permissions.web_fetch_allow_rules_skip_ask);
+}
+
+#[test]
+fn web_fetch_allow_rules_skip_ask_parses_false() {
+    let settings: Settings =
+        serde_json::from_str(r#"{"permissions": {"webFetchAllowRulesSkipAsk": false}}"#).unwrap();
+    assert!(!settings.permissions.web_fetch_allow_rules_skip_ask);
+}
+
+#[test]
+fn web_fetch_allow_rules_skip_ask_managed_overrides_file() {
+    // REQ-246-04：managed settings 存在時以 managed 為準，使用者不可單方覆寫。
+    let mut managed = make_settings(vec![], vec![]);
+    managed.permissions.web_fetch_allow_rules_skip_ask = true;
+
+    let mut file = make_settings(vec![], vec![]);
+    file.permissions.web_fetch_allow_rules_skip_ask = false;
+
+    let (merged, _issues, _warnings) = merge_and_validate(
+        Some((
+            "managed".to_string(),
+            PathBuf::from("/etc/oh-my-moda/managed-settings.json"),
+            managed,
+            FallbackParse::default(),
+        )),
+        Some((
+            "project".to_string(),
+            PathBuf::from("ommd.json"),
+            file,
+            FallbackParse::default(),
+        )),
+    );
+    assert!(
+        merged.permissions.web_fetch_allow_rules_skip_ask,
+        "managed 設為 true 時應為 true，實際: {}",
+        merged.permissions.web_fetch_allow_rules_skip_ask
+    );
+}
+
 fn make_settings(allow: Vec<&str>, deny: Vec<&str>) -> Settings {
     let mut s = Settings::default();
     s.permissions.allow = allow.into_iter().map(String::from).collect();
