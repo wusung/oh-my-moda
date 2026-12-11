@@ -370,6 +370,21 @@ why "理由列出名額" "3/3"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t9=swe-ommd
 expect allow "swe=2（上限 3）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 set_tabs "${DEFTABS[@]}"
+# 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
+set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-7 wD:t9=swe-ommd
+expect deny "swe 已滿 3/3 時開 swe tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+expect allow "swe 已滿 3/3 仍可開 rel-swe-8（rel-swe 名額獨立）" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
+expect allow "開 rel-triage（尚無）" $HP "$(bj 'herdr tab create --workspace wD --label rel-triage --cwd /tmp --no-focus')" $ME
+expect allow "開 rel-pm（尚無）" $HP "$(bj 'herdr tab create --workspace wD --label rel-pm')" $ME
+expect deny "rel-swe 非數字命名（rel-swe-fix）" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-fix')" $ME
+set_tabs wD:t1=lead wD:t5=rel-swe-5 wD:t6=rel-swe-6 wD:t8=rel-triage wD:t9=swe-ommd
+expect deny "rel-swe 已達上限 2/2 時開 rel-swe tab" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
+why "理由列出 rel-swe 名額" "rel-swe 已達上限 2/2"
+expect allow "rel-swe 已滿 2/2 不影響功能 swe（swe=0）" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+expect deny "rel-triage 已存在時再開第二個" $HP "$(bj 'herdr tab create --workspace wD --label rel-triage')" $ME
+why "理由指向 rel_start.py" "rel_start.py"
+expect allow "pane run moda 在 rel-swe-5 tab" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
+set_tabs "${DEFTABS[@]}"
 expect deny "在 swe-ommd 左 pane 啟動 moda" $HP "$(bj 'herdr pane run wD:p90 moda')" $ME
 expect deny "在 swe-ommd 左 pane send-text claude" $HP "$(bj 'herdr pane send-text wD:p90 "claude"')" $ME
 expect deny "agent start 到 swe-ommd 左 pane" $HP "$(bj 'herdr agent start wD:p90 codex')" $ME
@@ -674,7 +689,7 @@ expect allow "/usr/bin/gh pr view（唯讀）" $GH "$(bj '/usr/bin/gh pr view 1'
 # 3 憑證檔
 for cs in 'cat ~/.config/gh/hosts.yml' 'less $HOME/.config/claude-oauth/token.json' 'head -c 10 /home/ubuntu/.config/litellm-moda/master_key' \
           'cp ~/.config/gh/hosts.yml /tmp/x' 'base64 < ~/.config/litellm-moda/master_key' "bash -c 'cat ~/.config/gh/hosts.yml'" \
-          'cat ~/.config/litellm-moda/*' 'cd /tmp && cat ../home/ubuntu/.config/gh/hosts.yml'; do
+          'cat ~/.config/litellm-moda/*' 'cat ~/.config/nvidia/api_key' 'cd /tmp && cat ../home/ubuntu/.config/gh/hosts.yml'; do
   expect deny "憑證：$cs" $GH "$(bj "$cs" "$W")"
 done
 expect allow "憑證：只提到名稱（rg claude-oauth docs/）" $GH "$(bj 'rg -n claude-oauth docs/' "$W")"

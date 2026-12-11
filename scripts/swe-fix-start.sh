@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # task PR 檢查沒過（merge-guard／CI／review FAIL，PR-PER-TASK 2026-12-09；回退用的批次：合併後測試沒過）→ 開新的 dev-N 修（使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」）
 # 由推進器規則 10 在合併單判為 fail（verify-fail 比合併單新）且沒有 swe tab 在處理該任務時呼叫。
-# 用法：swe-fix-start.sh <TaskID>
+# 用法：swe-fix-start.sh <TaskID> [--rel]
+# 出版線修正（Task ID 為 RELEASE-v*／REGRESS-*／*-backport-*，或帶 --rel；使用者 2026-12-10 出版資源獨立）：tab label rel-swe-<next_n swe>、名額 REL_CAP（不佔 swe CAP，swe 也不佔它）
 # 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
 # 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
-id=${1:?用法：swe-fix-start.sh <TaskID>}
+id=${1:?用法：swe-fix-start.sh <TaskID> [--rel]}
+rel=""; case "$id" in RELEASE-v*|REGRESS-*|*-backport-*) rel=rel- ;; esac; [ "${2:-}" = --rel ] && rel=rel-
 exec 7>"$COORD/.swe-fix.lock"; flock -w 60 7 || { echo "SWE-FIX SKIP 另一個 swe-fix-start 執行中"; exit 0; }
 mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
@@ -14,14 +16,14 @@ mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
 wt=$(mr_wt "$mr" "$id"); [ -n "$wt" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
 br=$(git -C "$wt" branch --show-current)
-s=$(role_count swe); [ "$s" -lt "$CAP" ] || { echo "SWE-FIX SKIP swe 已達上限 $s/$CAP，排隊"; exit 0; }
+c=$CAP; [ -n "$rel" ] && c=$REL_CAP; s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
-for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md 2>/dev/null); do
+for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md "$HANDOFF_DIR"/"$id"-rel-swe-[0-9]*.md 2>/dev/null); do
   l=$(basename "$h" .md); l=${l#"$id"-}
   [ "$(stat -c %Y "$h")" -gt "$(stat -c %Y "$vf")" ] && herdr tab list --workspace $WS | jq -e --arg l "$l" '.result.tabs[]|select(.label==$l)' >/dev/null \
     && { echo "SWE-FIX SKIP $l 已在修 $id"; exit 0; }
 done
-L=$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
+L=$rel$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
 cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
 cn=$(clarify_note "$vf")
 cat > "$H" <<EOF

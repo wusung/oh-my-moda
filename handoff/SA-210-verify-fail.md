@@ -8,3 +8,57 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #30 merge-guard FAIL（head 7e907f40c6dd16ee817e86ce94b5c56a2c24e040）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #30 merge-guard FAIL（head 7e907f40c6dd16ee817e86ce94b5c56a2c24e040），PR https://github.com/wusung/oh-my-moda/pull/30
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 淨刪除 875 行（新增 96）：oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-853) oh-my-moda/crates/oh-my-moda-agent/src/agent.rs(-18) oh-my-moda/crates/oh-my-moda-agent/src/lib.rs(-1)——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 273 40dbd96 comprehensive_test.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-005.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-018.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-023.sh:16 tool if echo "$out" | sed -n '/^● Bash(/,/^$/p' | tail -n +2 | head -1 | grep -q '^⎿'；40dbd96 oh-my-moda/tests/accep
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #30 merge-guard FAIL（head 8db8100471696c462cedb771cd2a8f0ddb88a7f6）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #30 merge-guard FAIL（head 8db8100471696c462cedb771cd2a8f0ddb88a7f6），PR https://github.com/wusung/oh-my-moda/pull/30
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 273 40dbd96 comprehensive_test.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-005.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-018.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-023.sh:16 tool if echo "$out" | sed -n '/^● Bash(/,/^$/p' | tail -n +2 | head -1 | grep -q '^⎿'；40dbd96 oh-my-moda/tests/accep
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #54 merge-guard FAIL（head 4fd398dacca3a6b4e8cb213c1a2ed02537b059a9）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #54 merge-guard FAIL（head 4fd398dacca3a6b4e8cb213c1a2ed02537b059a9），PR https://github.com/wusung/oh-my-moda/pull/54
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 淨刪除 8162 行（新增 8017）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.orig(-2572) oh-my-moda/crates/oh-my-moda-config/src/settings.rs(-1368) oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1242)——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 f3b571a oh-my-moda/tests/acceptance/D-018.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #63 與 main 衝突（head 5554ff560384ead43e51d88212f18e051c83486b）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-210-swe-1167` 的 PR #63 與 main 衝突（head 5554ff560384ead43e51d88212f18e051c83486b），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #63 review agent FAIL（head 5554ff560384ead43e51d88212f18e051c83486b）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #63 review agent FAIL（head 5554ff560384ead43e51d88212f18e051c83486b），PR https://github.com/wusung/oh-my-moda/pull/63
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜PR 說明僅宣稱移除 D-018.sh 與 crates/ 清理（.orig 檔、重複目錄），但實際 diff 觸及數百個與任務無關的檔案:.claude/skills/oh-my-moda-workflow/（新增 SKILL.md ＋ 7 份 reference 文檔）、.github/workflows/（ci.yml 549 行等 CI 設定）、AGENTS.md、READMEs、LICENSE、docs/batches/*、docs/qa/*、docs/test-reports/*、handoff/* 等；docs/requirements/backlog.md 被刪除（264 行）；docs/bootstrap/ommd-watch.md 變更 992 行。D-018.sh 並未在 diff 中實際刪除，反而新增 D-018.py，與說明與驗收條件不符。修改了 .claude/skills/*、.github/workflows/*、.gitignore、AGENTS.md 等敏感路徑，per checks.md 這些屬 PASS 後不自動合併、須使
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

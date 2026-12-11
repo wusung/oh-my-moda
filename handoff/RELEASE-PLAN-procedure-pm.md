@@ -1,6 +1,6 @@
 **Task ID:** RELEASE-PLAN（常設程序）
 **From:** coordinator
-**To:** pm（wD:pW）
+**To:** pm（wD:pW）；2026-12-10 起出版計畫（規則 1e 規劃、1f 凍結上限、排除）由出版專用臨時 tab rel-pm 執行（scripts/py/rel_start.py 開）
 **Background:** 多版號線並行（使用者：「併行做 0.1.5」「本來就可以多版本出版的作法」「還要考慮 hotfix 。舊版，用戶手上的版本的」）。規則正本：/home/ubuntu/Workspace/oh-my-moda/skill reference/release.md 原 Git Worktree §6。
 - 可同時有多條**待正式線**（已切 rc：有切點紀錄或 rc tag，rc.1 尚未成功也算）＋一條**開放線**（尚未切 rc 的新任務）＋多條 **hotfix 線**。新功能版號升 **MINOR**（0.1.4 之後是 0.2.0），hotfix 升 **PATCH**（0.2.0 → 0.2.1）。
 - release 分支每個版號只在第一次切 rc 時從 main 切一次（寫切點紀錄）；之後的 rc（含 rc.1 失敗後的重試）＝本線基底（最新 rc；沒有 rc 時＝切點）＋revert（計畫排除、main 已 revert、不屬本線）＋cherry-pick 屬於該線的修正。版號第一次切 rc 即凍結（不論 rc.1 成不成功；使用者 2026-12-08），之後的新任務自動進下一條開放線，PM 不必為此加排除。正式版依序打（最舊的線先），其他線不重切。

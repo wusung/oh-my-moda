@@ -15,12 +15,10 @@
 - 公告重發時「使用方式教學」須指向實際存在且對應本任務的段落。
 
 ## Reply
-- PM 已完成：
-  1. 修正 changelog v0.3.0-rc.1 條目為：`- SA-206: 新增 ommd --list-models：列出目前端點的可用模型 ID（每行一個）後結束。`
-  2. SA-206 重號裁決：保留 `--list-models`（REQ-206）為 SA-206，因為該任務已在 v0.3.0-rc.1 中部署並通過 QA；將重複的 VS Code Insiders（REQ-107）項目重新編號為 SA-211（下一個可用 SA ID），但因目前 backlog.md 受凍結，請 coordinator 或 platform 在凍結解除後進行編輯。
-  3. 已派 platform 修正 usage.md：新增 `### --list-models` 區段，將 `### 除錯旗標（SA-206）` 改為 `### --vscode-insiders 旗標`（實際內容），並刪除重複的 `### 背景會話管理指令（SA-062-swe-1131）` 標題。
-  4. 公告重發時「使用方式教學」已指向 `/home/ubuntu/Workspace/oh-my-moda/docs/usage.md` 的 `### --list-models` 區段。
+事實核對（2026-12-12）：
+1. changelog v0.3.0-rc.1 第 8 行：`SA-206: 新增 ommd --list-models：列出目前端點的可用模型 ID（每行一個）後結束。` ✅（已改為使用者看得懂的功能說明）
+2. SA-206 重號裁決（更正）：backlog 行 289 SA-206 `--list-models`（Done）與行 17 `SA-206-swe-ommd-task-mismatch-defect`（Pending, defect）並存；VS Code Insiders 已重號為 SA-222（Done，行 16），SA-211 已為 `--project` 選項（Pending，行 326）。故 `--list-models` 保留 SA-206，VS Code Insiders 已為 SA-222，**不需再重號為 SA-211**（SA-211 已佔用）。任務 ID 重複問題已透過 SA-222 拆分解決，backlog 凍結亦無須再動。✅
+3. usage.md：第 124 行 `### --vscode-insiders 旗標（對應 SA-206）`（標題已正確）、第 130 行 `### --list-models`（已新增）；重複的 `### 背景會話管理指令（SA-062-swe-1131）` 標題已刪除（rg 找不到該文字）。✅
+4. 公告重發時「使用方式教學」指向 usage.md `### --list-models` 區段（該區段存在且正確）。✅
 
-**完成：** 2026-12-10
-
-**最後檢查：** 2026-12-10 08:00:00
+**Done：** 2026-12-12

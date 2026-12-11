@@ -38,6 +38,8 @@
       ① 第二親代＝某張 PR 紀錄（handoff/*-merge-platform.md 與 archive/，含 BODY_MARK）的「**Head：**」——task／fix PR 的 merge commit；
       ② commit 本身或其第二親代是 .pump/task-landed-<n> 記錄的 merge commit（ff 到 GitHub 的 merge commit、本機同步 commit）；
       ③ 批次回退流程的合併（標題含 batch-<id>）與舊 develop 合併（標題 Merge branch 'develop'）——這兩類不是 PR，沿用標題判定。
+      ④ 第二親代是 refs/remotes/origin/main 的祖先——本機 main 同步 commit（main_sync.py 規則 0、pr-land.sh），內容來自 GitHub main
+         （GitHub main 只經 PR 或 push-remote.sh 推本機 main 更新；agent 不能 fetch／update-ref 改 origin/main，git-guard）。2026-12-10
     task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
   metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
     "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
@@ -145,7 +147,7 @@ def scan(ctx, batch_state, now=None):
         elif last.startswith("PR REJECTED") and last.endswith("-review-fail-pm.md") and change:
             f = Path(last.rsplit(" ", 1)[-1])
             if not L.pm_done(ctx, n, h):
-                out.append((f"pm-taskprfail-{n}-{h[:12]}", 3600, L.PM_PANE,
+                out.append((f"pm-taskprfail-{n}-{h[:12]}", 3600, L.REL_PM if L.is_rel_branch(br) else L.PM_PANE,
                             f"請執行 {f}（分支 {br} 的 PR #{n} 在 head {h} 不合併：對最新一段裁決修正（寫 verify-fail＋分類）／放行（Reply 寫「**放行：** {h}」）／撤下；"
                             f"需求面問題協同 SA；完成後在 Reply 區最後寫「**裁決完成：** {h} <日期時間>」）。不要自行 gh pr merge／close。"))
         elif RE_CONFLICT.match(chk) and change:
@@ -162,7 +164,7 @@ def scan(ctx, batch_state, now=None):
         elif last.startswith("PR FAIL"):
             k = zlib.crc32(last.split("（", 1)[0].encode())
             who = "變更分支的" if change else "coordinator 的"
-            out.append((f"triage-prfail-{n}-{k}", 3600, L.TRIAGE_PANE,
+            out.append((f"triage-prfail-{n}-{k}", 3600, L.REL_TRIAGE if L.is_rel_branch(br) else L.TRIAGE_PANE,
                         f"推進器（事實核對）：{who} PR #{n}（{br}）狀態檢查失敗：{L.safe_text(last[len('PR FAIL '):], 300)}。請查明處理（bash {ctx.root}/scripts/pr-merge.sh --status {br}）；"
                         "需使用者決策者以【上報使用者】送 coordinator。不要自行 gh pr merge／close。"))
         if change and (last.startswith("PR REJECTED") or last.startswith("PR FAIL")):
@@ -217,11 +219,11 @@ def dispatch_branch(ctx, lb, wts):
 
 
 def swe_pane(ctx, br, tabs, panes):
-    """負責分支 br 的 swe tab → (pane, label)；沒有 → ("", "")。只認最新派工單指向 br 的開著的 swe tab（swe-ommd 試跑除外；2026-12-10 B2）。"""
+    """負責分支 br 的 swe tab → (pane, label)；沒有 → ("", "")。只認最新派工單指向 br 的開著的 swe／rel-swe tab（swe-ommd 試跑除外；2026-12-10 B2）。"""
     wts = L.worktree_list(ctx)
     for t in tabs:
         lb = (t or {}).get("label") or "" if isinstance(t, dict) else ""
-        if not re.fullmatch(r"swe-[A-Za-z0-9._-]+", lb) or lb == "swe-ommd" or dispatch_branch(ctx, lb, wts) != br:
+        if not re.fullmatch(r"(rel-)?swe-[A-Za-z0-9._-]+", lb) or lb == "swe-ommd" or dispatch_branch(ctx, lb, wts) != br:
             continue
         pane = next((p.get("pane_id") for p in panes if isinstance(p, dict) and p.get("tab_id") == t.get("tab_id")), "")
         if pane:
@@ -424,6 +426,8 @@ def main_direct(ctx, since):
         p2 = ps[1] if len(ps) > 1 else ""
         if c in landed or p2 in heads or p2 in landed:
             continue
+        if p2 and ctx.git("merge-base", "--is-ancestor", p2, "refs/remotes/origin/main")[0] == 0:
+            continue   # ④ 本機 main 同步 commit（main_sync.py、pr-land.sh）：第二親代來自 GitHub main，程式碼已在 GitHub 端經 PR 合入
         out.append(f"{time.strftime('%H:%M', time.localtime(ct))} {c[:7]}「{subj[:60]}」；")
     return "".join(out)
 

@@ -13,3 +13,8 @@
 **Steps：** 照凍結執行；SA-062 重做、SA-204 殘留清理、display_welcome_screen 刪除等改到上列檔案的工作延到 REFAC-002 合入後派。
 
 ## Reply
+
+
+coord: 已收到凍結通知，將依指示等待 REFAC 系列 PR 全部合入後解凍。目前相關工作維持待處理狀態。2026-12-10
+
+**Done：凍結通知已收，等待 REFAC 系列 PR（REFAC-001 #45、REFAC-002 #47、REFAC-003～005）全部合入後由 coordinator 通知解凍。2026-12-10**

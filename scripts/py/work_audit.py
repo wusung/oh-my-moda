@@ -16,7 +16,7 @@
            進展證據：單本身的更新（mtime）、衍生單（其他交接單提到本單主幹）、相關 PR（標題／分支含主幹）、相關 commit（任一分支，標題含主幹）。
   blocker  出版阻斷單：release-status.sh 列出的 RELEASE-fail-*-triage.md、REGRESS-*-triage.md，加上規則 3d 的 BLOCKER 集合
            （RELEASE-fail／INTEGRATE-fail／DEVELOP-TEST-fail 各取最新、BATCH-*-test-fail-triage 與 INTEGRATE-*-deploy-fail 取 7 天內）。
-           負責 triage；未結＝is_reply_done 不成立。
+           負責 triage；RELEASE-fail-*／REGRESS-* 負責 rel-triage（出版專用臨時角色，2026-12-10）。未結＝is_reply_done 不成立。
   merge    合併單 handoff/*-merge-platform.md：分支（**Branch:**／分支欄 → **Worktree:** 欄的 worktree 分支 → <TaskID>-* worktree，同 mr_wt）
            存在且不是 main 祖先 → 未結；分支已合入或不存在 → 過期（只列可清理清單，不刪）；swe-ommd 試跑分支 → 過期（成果不進系統）。
            有對應 task PR（PR-PER-TASK：task_pr.py 寫的 PR 紀錄沿用本檔名；本 repo 帳號、非 fork、base main 的 OPEN PR，head＝該分支）
@@ -70,13 +70,19 @@ GH_TTL_S = 600
 COORD_COOLDOWN_S = 3600
 MSG_MAX_ITEMS = 8
 CAP = 3                           # 同 lib-roles.sh CAP
+REL_CAP = L.REL_CAP               # 同 lib-roles.sh REL_CAP（rel-swe-<n>，不計入 CAP）
 
 # 常駐角色 → pane（正本 reference/roles.md「Pane ID」表；lib-roles.sh RESIDENT／COORD_PANE／PLAT_PANE；測試交叉比對）
 ROLE_PANES = {"coordinator": L.COORD_PANE, "lead": "wD:pT", "pm": L.PM_PANE, "sa": L.SA_PANE, "platform": "wD:pZ", "triage": L.TRIAGE_PANE}
-# 臨時角色：以 tab label 辨識（qa：tab qa；review：開工紀錄的 pane；swe-N：tab swe-<N>）
-EPHEMERAL_ROLES = ("qa", "review", "swe-N")
-SUFFIX_RE = re.compile(r"-(lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
+# 臨時角色：以 tab label 辨識（qa：tab qa；review：開工紀錄的 pane；swe-N：tab swe-<N>；出版專用 rel-triage／rel-pm／rel-swe-N，2026-12-10）
+#   rel-triage／rel-pm 用完即關：pane 欄填 label（推進器 push 遇 rel-* 改由 rel_start.py 找 tab 或開 tab），tab 不在不算 ORPHAN
+EPHEMERAL_ROLES = ("qa", "review", "swe-N", "rel-triage", "rel-pm", "rel-swe-N")
+REL_ROLES = (L.REL_TRIAGE, L.REL_PM)
+# 尾碼比對取最左邊的「-」：X-rel-pm.md → rel-pm（不是 pm）、X-rel-swe-3.md → rel-swe-3（不是 swe-3）
+SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
+REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
+NOFIX_RE = re.compile(r"\*\*不需修[：:]\*\*")
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
 TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
 SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
@@ -88,7 +94,8 @@ BLOCKER_STATUS = ("RELEASE-fail-*-triage.md", "REGRESS-*-triage.md")            
 NEXT = {
     "handoff": "Read 該單，依單上要求裁決／派工／執行；完成在 Reply 寫結案（**Done：**…）或派出的交接單絕對路徑",
     "swe": "依派工單繼續：改 code → commit → task_pr.py 開 PR（build／test 由 CI 判定）",
-    "blocker": "依 TRIAGE-procedure.md 處理，裁決與派出的修正單絕對路徑寫在該單 Reply",
+    "handoff-triage": "Read 該單，依單上要求裁決／派工；完成在 Reply 寫「**不需修：** <理由>」或派出的修正單絕對路徑（triage 單只認這兩種，**Done** 不算結案）",
+    "blocker": "依 TRIAGE-procedure.md 處理，在該單 Reply 寫派出的修正單絕對路徑或「**不需修：** <理由>」（**Done** 不算結案）",
     "merge": "platform 下一輪批次會收；若批次卡住請查 BATCH 單",
     "merge-hold": "批次已停用（hold-batch）、task PR 流程已上線，但此合併單沒有 task PR：coordinator 執行 scripts/py/migrate_merge_tickets.py 轉成 task PR，或交 lead 裁決（作廢／派 swe 以 task_pr.py 開 PR）",
     "merge-pr": "由對應的 task PR 負責（見同分支的 pr 項）；推送與逾時以 pr 項為準",
@@ -140,8 +147,8 @@ def reply_region(text):
 
 
 def reply_done_triage(text, hdir):
-    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**。"""
-    return any(hdir in ln or "**不需修：**" in ln for ln in reply_region(text))
+    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**（冒號全形／半形皆可，同 pump.sh is_reply_done）。"""
+    return any(hdir in ln or NOFIX_RE.search(ln) for ln in reply_region(text))
 
 
 def reply_closed(text, hdir, self_path, name=""):
@@ -167,7 +174,7 @@ def role_of(name):
 def swe_tid(text, name):
     """派工單 → Task ID（同 lib-roles.sh blk_tid：**Task ID:** 欄；沒有則檔名去掉 -swe-<n>）。"""
     m = SWE_TID_RE.search(text)
-    return m.group(1) if m else re.sub(r"-swe-[0-9]+\.md$", "", name)
+    return m.group(1) if m else re.sub(r"-(rel-)?swe-[0-9]+\.md$", "", name)
 
 
 def word_re(token):
@@ -501,7 +508,7 @@ def audit_handoffs(f, items, expired, blockers):
             merged_tids.add(m.group(1))
     by_task = {}
     for p in files:
-        if re.search(r"-swe-[0-9]+\.md$", p.name) and p in texts:
+        if re.search(r"-(rel-)?swe-[0-9]+\.md$", p.name) and p in texts:
             by_task.setdefault(swe_tid(texts[p][1], p.name), []).append(p)
     for path in files:
         name = path.name
@@ -524,12 +531,12 @@ def audit_handoffs(f, items, expired, blockers):
                 expired.append((path, f"批次 {bid} 沒有報告且 batch-{bid} 分支已不在（已撤下）"))
                 continue
             kind = "batch"
-        if role == "triage":
+        if role in ("triage", L.REL_TRIAGE):
             if reply_done_triage(text, f.hdir):
                 continue
         elif reply_closed(text, f.hdir, str(path), name):
             continue
-        if role.startswith("swe-"):
+        if role.startswith(("swe-", "rel-swe-")):
             tid = swe_tid(text, name)
             if tid in merged_tids or (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
                 continue
@@ -546,9 +553,21 @@ def audit_handoffs(f, items, expired, blockers):
         if kind == "batch":
             bid = stem[6:]
             prog = max(prog, f.branches.get(f"batch-{bid}", 0), mtime(f.ctx.coord / f".batch-done-{bid}.log"))
-        pane = ROLE_PANES.get(role)
-        it = Item(kind, name[:-3], role, pane, c, max(prog, c), ev, STALE_MIN[kind], NEXT[kind], path=str(path))
-        if role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
+        if role == "triage" and REL_BLOCKER_RE.match(name):   # 較舊的 RELEASE-fail／REGRESS 單（不在 blocker 集合）也歸 rel-triage
+            role = L.REL_TRIAGE
+        elif role == "pm" and name.startswith("RELEASE-PLAN-v"):   # 規則 1e 規劃單（檔名沿用 -pm）由 rel-pm 處理
+            role = L.REL_PM
+        pane = role if role in REL_ROLES else ROLE_PANES.get(role)
+        nx = "handoff-triage" if kind == "handoff" and role in ("triage", L.REL_TRIAGE) else kind
+        it = Item(kind, name[:-3], role, pane, c, max(prog, c), ev, STALE_MIN[kind], NEXT[nx], path=str(path))
+        if role.startswith("rel-swe-"):   # rel-swe：tab 在 → 逾時交 rel-triage 督導（roles.md rel-swe-N）
+            ex = f.tab_exists(role)
+            it.pane, it.owner = L.REL_TRIAGE, f"{role}（rel-triage 督導）"
+            if ex is False:
+                it.status, it.note = "ORPHAN", f"{role} tab 不存在"
+            elif ex is None:
+                it.note = "herdr 查不到 tab"
+        elif role.startswith("swe-") or role == "qa":   # 臨時角色：tab 在 → 逾時交 lead 督導（handoff.md「swe-N 卡住：Lead 處理」；qa 由 lead 以 qa-start.sh 開）
             ex = f.tab_exists(role)
             it.pane, it.owner = ROLE_PANES["lead"], f"{role}（lead 督導）"
             if ex is False:
@@ -568,7 +587,8 @@ def audit_blockers(f, items, blockers, texts):
         stem = path.name[:-3]
         stem = stem[: -len("-triage")] if stem.endswith("-triage") else stem
         prog, ev = evidence(f, path, stem, c, texts)
-        items.append(Item("blocker", path.name[:-3], "triage", ROLE_PANES["triage"], c, max(prog, c), ev, STALE_MIN["blocker"], NEXT["blocker"], path=str(path)))
+        who = L.REL_TRIAGE if REL_BLOCKER_RE.match(path.name) else "triage"
+        items.append(Item("blocker", path.name[:-3], who, ROLE_PANES.get(who, who), c, max(prog, c), ev, STALE_MIN["blocker"], NEXT["blocker"], path=str(path)))
 
 
 def pr_owner(f, kind_state, n, head):
@@ -611,6 +631,8 @@ def audit_prs(f, items):
             r = prq.get(n)
             st = (r[4] or r[3]) if r else ""
             who, pane, nx, tk = pr_owner(f, st, n, head)
+            if L.is_rel_branch(ref) and who in ("triage", "pm"):   # 出版線修正分支的退回／失敗 → rel-triage／rel-pm（同 pr_pump.py scan）
+                who = pane = L.REL_TRIAGE if who == "triage" else L.REL_PM
             ev = f"PR 更新／review 單；規則 10b-pr 狀態 {st[:60] or '未掃描'}"
         else:
             it = Item("pr", f"PR #{n}", "（無）", None, f.pr_time(p), prog, f"head {ref}", STALE_MIN["pr"], NEXT["pr-orphan"])

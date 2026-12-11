@@ -35,7 +35,7 @@
 **REQ 清單**
 REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-subagent-system-prompt.md, REQ-240-tool-usage-policy.md, REQ-241-task-management.md, REQ-242-code-conventions.md, REQ-243-git-pr-flow.md
 
-**驗證狀況**：2026-12-10 01:47:19 再次確認所有提及的 REQ 檔案均存在且內容正確。
+**驗證狀況**：2026-12-10 16:02:53 再次確認所有提及的 REQ 檔案均存在且內容正確。
 **Commit hash**
 1322e29d
 
@@ -52,6 +52,6 @@ REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-
 
 **排定時程：** 依優先序排入 v0.5.0 開放線，SA-237 與 SA-210 同批考慮。
 **完成：** 2026-12-10
-**Done：** SA-STUDY-cc-system-prompt 完成，已提交 REQ-237 至 REQ-243，PM 已裁決並登錄 backlog.
+**Done：** SA-STUDY-cc-system-prompt 完成，已提交 REQ-237 至 REQ-243，PM 已裁決並登錄 backlog。（已於 2026-12-10 重新確認相關檔案與提交紀錄均存在）
 
 SA NO-GAP v2.1.341

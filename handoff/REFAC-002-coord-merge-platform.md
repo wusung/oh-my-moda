@@ -65,3 +65,5 @@ args.rs 內 14 個 clap 相關 item（680 行，121 行 `#[..]` 屬性、168 行
 
 1. CI build-test：`cargo build --workspace` 通過；nextest Summary 與 main（cc16cb34）相同：560 passed、10 skipped，且通過測試名稱排序清單一致（第 1 個 commit 336943b3 已驗證：run 48477481552 全綠、560/10、名單 diff 為空）。
 2. 上述多重集合／順序／clap 三項靜態檢查腳本輸出（見 PR 留言或交接單）。
+
+**已合入：** PR #47 f21d31304bbd4ba4d6e9583d2eafa0373bb23a53（pr_merge.py）
