@@ -73,6 +73,20 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
+    // REQ-104: Jupyter kernel integration mode (--jupyter-kernel).
+    if args.jupyter_kernel {
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        use oh_my_moda_agent::jupyter_kernel::JupyterKernelHandler;
+        let handler = JupyterKernelHandler::new(Arc::new(settings));
+        match handler.run().await {
+            Ok(()) => std::process::exit(0),
+            Err(e) => {
+                eprintln!("ommd: Jupyter kernel failed: {}", e);
+                std::process::exit(1);
+            }
+        }
+    }
+
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();

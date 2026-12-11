@@ -383,6 +383,11 @@ pub struct Args {
     /// Enable VS Code Insiders built-in editor
     #[arg(long)]
     pub(crate) vscode_insiders: bool,
+
+    /// Enable Jupyter kernel integration mode: install Jupyter core, start/stop/restart
+    /// notebook server, execute notebook cells and stream cell output (REQ-104).
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) jupyter_kernel: bool,
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
