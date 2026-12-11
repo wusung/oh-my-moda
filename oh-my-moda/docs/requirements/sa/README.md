@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.345
+**已比對到 Claude Code：** v2.1.346
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -368,3 +368,9 @@
 - v2.1.345 Added to OpenTelemetry: `canonical_model`, request cost and context window size, and an event for plugins that don't load：不適用：已由 REQ-162 OTel 遙測涵蓋
 - v2.1.345 Added warnings on Bedrock and Vertex when your region settings don't fit your model：不適用：已於總表加列 REQ-247
 - v2.1.345 項目 15-107 錯誤修復（npm install、MCP server、plugin marketplace、`/model`、rewind、hooks 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.346 Added `sandbox.allowNewRepositories` for macOS：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.346 Added a warning to `claude plugin uninstall` and `/plugin` when a plugin's saved options or secrets may not have been deleted：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.346 Added `OTEL_LOG_SYSTEM_PROMPTS`：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 Added `error.type`, request settings and tool names to OpenTelemetry spans：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 Added `cc_entrypoint` attribution header to LLM gateway requests：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 項目 10-88 錯誤修復與行為變更（Esc/rewind、MCP 工具、plugin marketplace、sandbox、VS Code、Remote Control、self-hosted runner 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
