@@ -22,4 +22,5 @@
 
 **Head：** 5554ff560384ead43e51d88212f18e051c83486b
 **Review：** FAIL
-- SA-210｜實作缺陷｜分支 SA-210-swe-1167 帶入大量與 SA-210 無關的檔（.github/workflows/ci.yml +549、release.yml、AGENTS.md −420、.claude/skills/oh-my-moda-workflow/reference/*.md、docs/batches/* 約 90 個、docs/bootstrap/ommd-watch.md 等），crates/ 改動 0 個，mergeable＝CONFLICTING；照合併會覆蓋 main 流程檔與 CI（策略類路徑），非 SA-210 實作改動。
+
+- SA-210｜實作缺陷｜PR 說明僅宣稱移除 D-018.sh 與 crates/ 清理（.orig 檔、重複目錄），但實際 diff 觸及數百個與任務無關的檔案：.claude/skills/oh-my-moda-workflow/（新增 SKILL.md ＋ 7 份 reference 文檔）、.github/workflows/（ci.yml 549 行等 CI 設定）、AGENTS.md、READMEs、LICENSE、docs/batches/*、docs/qa/*、docs/test-reports/*、handoff/* 等；docs/requirements/backlog.md 被刪除（264 行）；docs/bootstrap/ommd-watch.md 變更 992 行。D-018.sh 並未在 diff 中實際刪除，反而新增 D-018.py，與說明與驗收條件不符。修改了 .claude/skills/*、.github/workflows/*、.gitignore、AGENTS.md 等敏感路徑，per checks.md 這些屬 PASS 後不自動合併、須使用者在 GitHub 合併。批次報告亦指出 crates/ 淨刪除 1049 行「疑似解衝突蓋掉主幹既有程式碼」。分支包含 1278 個 commit，遠超 SA-210 所需，疑似混入大量無關歷史。建議退回原分支，僅保留與 SA-210 相關的 D-018.sh 刪除與 crates/ 清理，移除所有無關變更後重推。
