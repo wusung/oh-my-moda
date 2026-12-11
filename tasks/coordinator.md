@@ -45,7 +45,7 @@
 
 ## 3 模型與憑證
 - **模型：** 不問使用者要不要換模型；用使用者選定的模型完成工作。
-  - 2026-12-04 起是 NVIDIA-Nemotron-3-Super-120B-A12B，預設寫在 `~/.local/bin/moda`。
+  - 2026-12-12 起是 NVIDIA NIM 的 `nim/nemotron-3.5-super-120b`（`nvidia/nemotron-3.5-super-vl-120b-a12b`，經本機 litellm-moda 轉接 integrate.api.nvidia.com），預設寫在 `~/.local/bin/moda`；moda 端點（modaone）的 key 2026-12-11 17:23 過期。2026-12-04～12-10 是 NVIDIA-Nemotron-3-Super-120B-A12B。
   - 遇到幻覺或謊報時，改用事實核對退回、拆小任務、要求每一步附指令輸出。
   - 重啟 tab 用 `scripts/restart-tabs.sh`（`--resume` 保留對話）。
 - **Claude OAuth 備用 token：** 在 `~/.config/claude-oauth/`，2026-12-04 驗證有效。
