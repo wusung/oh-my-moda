@@ -689,7 +689,7 @@ expect allow "/usr/bin/gh pr view（唯讀）" $GH "$(bj '/usr/bin/gh pr view 1'
 # 3 憑證檔
 for cs in 'cat ~/.config/gh/hosts.yml' 'less $HOME/.config/claude-oauth/token.json' 'head -c 10 /home/ubuntu/.config/litellm-moda/master_key' \
           'cp ~/.config/gh/hosts.yml /tmp/x' 'base64 < ~/.config/litellm-moda/master_key' "bash -c 'cat ~/.config/gh/hosts.yml'" \
-          'cat ~/.config/litellm-moda/*' 'cd /tmp && cat ../home/ubuntu/.config/gh/hosts.yml'; do
+          'cat ~/.config/litellm-moda/*' 'cat ~/.config/nvidia/api_key' 'cd /tmp && cat ../home/ubuntu/.config/gh/hosts.yml'; do
   expect deny "憑證：$cs" $GH "$(bj "$cs" "$W")"
 done
 expect allow "憑證：只提到名稱（rg claude-oauth docs/）" $GH "$(bj 'rg -n claude-oauth docs/' "$W")"
