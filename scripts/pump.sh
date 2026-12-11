@@ -3,6 +3,7 @@
 # 目的：工作流不停在任何一個 tab。不靠 agent 記得交棒，也不靠定時催促；
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
+#   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
@@ -38,6 +39,11 @@ push() { # key cooldown_s pane msg
   is_idle "$3" || return 0
   herdr agent prompt "$3" "$4" >/dev/null 2>&1 && { touch "$f"; PUSHED[$3]=1; log pump "$1 → $3"; }
 }
+
+# 0 本機 main 同步 origin/main（2026-12-10：使用者在 GitHub 網頁合入 #53 #57 #58 後本機 main 落後 11 個 commit，推進器與 hooks 持續跑舊腳本）：
+#   每 MAIN_SYNC_EVERY（180）秒 fetch 一次；落後 → ff，分岔 → merge-tree 無衝突才建同步 commit 再 ff（持 .pr-land.lock，不碰未提交改動、不推送）；
+#   衝突／被未提交改動擋住 → handoff/MAIN-SYNC-FAIL-coordinator.md（同一 origin/main sha 一次）。放第一個：本輪之後呼叫的 py 腳本即是新版。見 scripts/py/main_sync.py 檔頭
+python3 -I "$ROOT/scripts/py/main_sync.py" --root "$ROOT" --every "${MAIN_SYNC_EVERY:-180}" >/dev/null 2>&1
 
 # 2 swe-N（dev-N）：dev/handoff/fix 推本人；交出合併單（wait）或已完成（done）→ 立即關 tab（2026-12-06 起不等批次結果）
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS); FINISHING=""; ACTIVE_IDS=" "; WORKING=""

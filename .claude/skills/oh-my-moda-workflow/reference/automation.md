@@ -25,6 +25,7 @@
 ## 推進器規則（`scripts/pump.sh`）
 | 規則 | 條件 → 動作 |
 |---|---|
+| 0 | 本機 main 同步 origin/main（2026-12-10：使用者在 GitHub 網頁合入 #53 #57 #58 後本機 main 落後 11 個 commit，推進器與 hooks 持續跑舊腳本）：每輪第一個、一行呼叫 `python3 -I scripts/py/main_sync.py --root $ROOT --every ${MAIN_SYNC_EVERY:-180}`（180 秒節流，`.pump/main-sync-last`）。`timeout 60 git fetch origin main` → origin/main 已在本機 main → `MAIN-SYNC OK up-to-date`；否則持 `.pr-land.lock`（與 pr-land.sh／pr_merge.py 同一把，規則 11 持鎖期間不 commit；等 30 秒）以 `pr_lib.sync_main`：落後 → `merge --ff-only`；分岔 → `merge-tree --write-tree` 無衝突才 `commit-tree` 建同步 commit（第一親代本機 main、第二親代 origin/main，訊息 `Merge origin/main into main（本機 main 同步，main_sync.py）`）再 ff。不用真的 `git merge`：衝突判斷不碰工作樹與 index，與合併無關的未提交改動照常保留；重疊（would be overwritten）由 git 拒絕、工作樹不動。不 stash、不 reset、不 abort 別人的 merge、不推送。衝突／未提交改動擋住／主 tree 不在 main／merge 進行中 → `MAIN-SYNC FAIL`＋`handoff/MAIN-SYNC-FAIL-coordinator.md`（同一 origin/main sha 只寫一次，`.pump/main-sync-fail`；推送由規則 15 處理）；fetch 失敗、鎖被占用、index.lock → `MAIN-SYNC ERROR`（下一輪重試，不寫單）。規則 7b 把第二親代為 origin/main 祖先的同步 commit 視為經 PR。測試 `tests/test_main_sync.py` |
 | 2 | swe-N（含出版專用 rel-swe-N）以 task_pr.py 開出 task／fix PR（PR 紀錄 `handoff/<ID>-merge-platform.md`）或完成 → 立即關 tab |
 | 出版專用 | （使用者 2026-12-10：出版資源獨立、用完即關）推送對象 `rel-triage`／`rel-pm` 是 tab label 不是 pane：`push` 改呼叫 `scripts/py/rel_start.py push <label> --msg …`——tab 已存在且 idle／done 就推、忙碌不送（冷卻不記，下一輪再推）；不存在就開 tab（cwd 主 tree、`moda`）再推。冷卻 key 與一般 push 相同。release.sh FAIL（RELEASE-fail 單）與正式版通知 PM 改以背景 `rel_start.py` 推 rel-triage／rel-pm |
 | 10 | 無批次＋有合併單（最舊 ≥10 分或沒有 swe 在做）→ 寫 `BATCH-<id>-platform.md` 推 platform；verify-fail（實作缺陷）→ `swe-fix-start.sh` 開新 dev-N；`docs/coordination/.pump/hold-batch` 存在時不開新批次，只記 log（使用者 2026-12-09：改每任務 PR 流程前暫停本機合併）。PR-PER-TASK 上線後批次流程停用，`hold-batch` **常駐保留**作回退手段：刪除即回到批次流程（lifecycle.md §3.0.1） |
@@ -45,7 +46,7 @@
 | 6 | 已部署未驗收 → 開 qa；有驗收沒判定 → 推 rel-pm；判定了 backlog 沒改 → 推 rel-pm |
 | 6b | 主執行檔或並行槽（`~/.local/state/oh-my-moda/lines/v*/`，限未正式的 rc、紀錄須通過驗證）的部署 hash 沒有回歸報告 → 背景 `regress-acceptance.sh`（一輪一個） |
 | 7 | QA 抽審抽中未稽核 → 推 lead |
-| 7b | main 程式碼非經 PR／批次合入 → triage（`pr_pump.py main-direct`：merge 第二親代＝PR 紀錄 `**Head：**` 或 `.pump/task-landed-<n>` 的 merge commit 才算經 PR，不比對標題；2026-12-10 A6） |
+| 7b | main 程式碼非經 PR／批次合入 → triage（`pr_pump.py main-direct`：merge 第二親代＝PR 紀錄 `**Head：**` 或 `.pump/task-landed-<n>` 的 merge commit 才算經 PR，不比對標題；2026-12-10 A6）；第二親代是 `refs/remotes/origin/main` 祖先的本機同步 commit（規則 0、pr-land.sh）也算，內容已在 GitHub 端經 PR 合入 |
 | 8 | 主 tree 有程式碼改動 → 處置 |
 | 9 | qa 報告 commit 後 → 關 qa tab |
 | 9b | 出版專用臨時 tab 收尾（使用者 2026-12-10：「release 專用的 用完即關 不要開著」）：`rel_start.py close`——rel-triage／rel-pm 的 agent idle／done、距上次推送 ≥ `REL_CLOSE_GRACE`（600 秒）、工作紀錄 `docs/coordination/.rel/<label>.jobs` 的交接單都已結（不存在＝歸檔；`*-triage.md` 同 is_reply_done；其他看 Reply 結案標記或派出單路徑；程序單不算）→ 關 tab。rel-swe 由規則 2 關 |
