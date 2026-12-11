@@ -144,6 +144,7 @@ chk "S3 source 成功、ROOT 指向假 repo、WS＝wD"            u '[ "$ROOT" =
 chk "S3 source 時不呼叫 herdr、不寫 patrol.log"           bash -c '[ "$(wc -l < "$1/herdr.log")" = "$2" ] && [ "$(wc -l < "$3")" = "$4" ]' _ "$E_LOG" "$h0" "$R/docs/coordination/patrol.log" "$l0"
 chk "S3 msg_for pm／sa／triage 含路徑與 NS 附註"          u 'msg_for pm | grep -qF "$BACKLOG" && msg_for sa | grep -qF "$SA_DIR/README.md" && msg_for triage | grep -qF "$HANDOFF_DIR" && msg_for pm | grep -qF "不要載入任何 skill"'
 chk "S3 msg_for triage：RELEASE-fail 預設以出版線為基底修（backport-register.sh＋RELEASE-v<X.Y.Z>-<slug> forward-merge）"  u 'msg_for triage | grep -qF "backport-register.sh <TaskID> <X.Y.Z>" && msg_for triage | grep -qF "RELEASE-v<X.Y.Z>-<slug>"'
+chk "S3 msg_for sa 無 stderr（反引號不得觸發指令替換，2026-12-12 b701d9f3 迴歸）且含 README 標記行全文"  u 'm=$(msg_for sa 2>"$PWD/.msgfor.err"); e=$(cat "$PWD/.msgfor.err"); rm -f "$PWD/.msgfor.err"; [ -z "$e" ] && grep -qF "標記行一律寫成 \`**已比對到 Claude Code：** vX.Y.Z\`，SA NO-GAP 也用這個 v 版號）" <<<"$m" && grep -qF "SA DONE REQ-xxx" <<<"$m"'
 chk "S3 msg_for 未知角色回 1"                             u '! msg_for swe-1'
 chk "S3 owner_for swe-*/test-*/qa-* → wD:pT；常駐角色回 1"  u '[ "$(owner_for swe-3)" = wD:pT ] && [ "$(owner_for qa-1)" = wD:pT ] && ! owner_for lead'
 chk "S3 出版專用（2026-12-10）：REL_CAP＝2 獨立於 CAP（＝1，2026-12-12 NIM 限流）、rel-* 不在 RESIDENT（用完即關）、owner_for rel-swe-3 → wD:pT"  u '[ "$REL_CAP" = 2 ] && [ "$CAP" = 1 ] && [[ " ${!RESIDENT[*]} " != *rel* ]] && [ "$(owner_for rel-swe-3)" = wD:pT ]'

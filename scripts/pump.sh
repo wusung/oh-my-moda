@@ -4,7 +4,7 @@
 #       每輪從 git／檔案／交棒紀錄算出「下一步卡在誰」，只推那個角色，並附具體動作。
 # 規則：只推 idle/done 的 agent；同一件事有冷卻（避免重複轟炸）；沒有可做的事就不推。
 #   0 main   ：本機 main 同步 origin/main（main_sync.py：落後 ff、分岔建同步 commit；衝突寫 MAIN-SYNC-FAIL-coordinator.md；不推送）
-#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
+#   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait（已開 task PR）／done → 關 tab；label 推不出任務 → 以 pane cwd／foreground_cwd 所在 worktree 判定；仍 unknown → 【上報使用者】coordinator（資源問題）
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
 #            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
@@ -66,7 +66,9 @@ while IFS=$'\t' read -r tab label; do
     fi
     continue
   fi
-  IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label")"
+  # label 推不出任務（無 *-<label>.md 派工單／worktree／合併單）時以 pane cwd 所在 worktree 退路（2026-12-12 swe-1352 在 SA-016-swe-1092 閒置三天）
+  IFS=$'\t' read -r pcwd pfcwd <<<"$(jq -r --arg p "$pane" '[.result.panes[]|select(.pane_id==$p)][0]|[.cwd // "", .foreground_cwd // ""]|@tsv' <<<"$panes")"   # bash-ok: 取 pane cwd 傳給 swe_facts（同上方取 pane_id 的 jq）
+  IFS=$'\t' read -r stage id fact <<<"$(swe_facts "$label" "$pcwd" "$pfcwd")"
   # shellcheck disable=SC2034   # SWE_FACTS 由 lib-roles.sh swe_slots（規則 3e）讀取
   SWE_FACTS[$label]="$stage"$'\t'"$id"$'\t'"$fact"
   ACTIVE_IDS+="$id "
@@ -78,7 +80,7 @@ while IFS=$'\t' read -r tab label; do
     #   wait（已開 task PR，PR 紀錄沿用合併單檔名）／done → 立即關 tab（worktree／分支保留）；PR 檢查沒過由規則 10 以 swe-fix-start.sh 開新 dev-N
     wait|done)
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已開 task PR（wait）或 PR 已合入（done）：$stage → tab close（不等 review／合併結果）"; } ;;
-    unknown) push "swe-$label-unknown" 1800 "$TRIAGE" "推進器（事實核對）：$label（$id）閒置且狀態無法判定：$fact 請查明處理。$NS" ;;
+    unknown) push "swe-$label-unknown" 1800 "$COORD_PANE" "【上報使用者】推進器（事實核對）：$label（tab $tab，pane $pane）閒置佔 swe 名額且狀態無法判定（資源問題，派工單／worktree／合併單／pane cwd 都對不上任務）：$fact 請查明處理（關 tab 前先備份未提交改動）。$NS" ;;   # 2026-12-12：原推 triage，triage 無從處理
     *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（不跑 cargo test、不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）

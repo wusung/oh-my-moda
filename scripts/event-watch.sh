@@ -19,7 +19,7 @@ guard_bypass() {
 }
 
 herdr_events() {
-  local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st p
+  local sock=${HERDR_SOCKET_PATH:-$HOME/.config/herdr/herdr.sock} subs panes req line ev st p soc_pid soc_in soc_out
   # 訂閱 wD 內所有 pane 的 agent 狀態（不含 coordinator 與 watchdog 本身）；pane 增減時重新連線以更新訂閱
   panes=$(herdr pane list --workspace $WS | jq -r --arg self "$SELF" '.result.panes[]|select(.pane_id!=$self and .pane_id!="wD:p12")|.pane_id')
   subs=$(jq -Rn --arg p "$panes" '[ {type:"tab.created"},{type:"tab.closed"},{type:"pane.exited"},{type:"pane.agent_detected"} ]
@@ -27,8 +27,11 @@ herdr_events() {
   req=$(jq -cn --argjson s "$subs" '{id:"event-watch",method:"events.subscribe",params:{subscriptions:$s}}')
   log event "herdr 訂閱 $(jq length <<<"$subs") 項（$(wc -w <<<"$panes") 個 pane）"
   coproc SOC { socat - UNIX-CONNECT:"$sock"; }
-  echo "$req" >&"${SOC[1]}"
-  while IFS= read -r line <&"${SOC[0]}"; do
+  # socat 一結束 bash 就清掉 SOC／SOC_PID（set -u 下再引用即 unbound variable、exit 1；2026-12-12）：立即存本地變數，之後一律用它，且容忍已結束
+  soc_pid=${SOC_PID:-} soc_in=${SOC[0]:-} soc_out=${SOC[1]:-}
+  [ -n "$soc_in" ] && [ -n "$soc_out" ] || { log event "herdr socat 已結束（訂閱前），重連"; kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null; return 0; }
+  ( echo "$req" >&"$soc_out" ) 2>/dev/null || log event "herdr 訂閱寫入失敗（socat 已結束），重連"   # 子 shell：寫入已關閉的管道（SIGPIPE）不中止本腳本
+  while IFS= read -r line <&"$soc_in"; do
     ev=$(jq -r '.event // empty' <<<"$line" 2>/dev/null); ev=${ev//./_}   # herdr 事件名有 pane.agent_status_changed 與 tab_created 兩種寫法，統一成底線
     case "$ev" in
       pane_agent_status_changed)
@@ -38,11 +41,11 @@ herdr_events() {
         case "$st" in idle|done) guard_bypass "$p" ;; esac ;;
       tab_created|tab_closed|pane_exited|pane_agent_detected)
         trigger "herdr $ev $(jq -r '.data.tab.label // .data.tab_id // .data.pane_id // ""' <<<"$line")"
-        kill "$SOC_PID" 2>/dev/null; break ;;   # pane 組成改變：重連以更新訂閱
+        kill "${soc_pid:-}" 2>/dev/null; break ;;   # pane 組成改變：重連以更新訂閱
       "") jq -e '.error' <<<"$line" >/dev/null 2>&1 && { log event "herdr 錯誤：$line"; break; } ;;
     esac
   done
-  kill "$SOC_PID" 2>/dev/null; wait 2>/dev/null
+  kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null
 }
 
 file_events() {

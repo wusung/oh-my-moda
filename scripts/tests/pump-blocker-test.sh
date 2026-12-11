@@ -70,6 +70,10 @@ chk "B0 pump.sh 呼叫 blocker_idle_nudge，且在規則 3 lead-spawn 之前"  b
 chk "B0 pump.sh 把規則 3e 送出的 pane 記入 PUSHED"                     bash -c 'grep -qF "PUSHED[\$p]=1; done < <(BLK_TABS_JSON=" "$1" && grep -qF "blocker_idle_nudge \"\${!PUSHED[*]}\" | grep" "$1"' _ "$P0"
 chk "B0 pump.sh 以 BLOCKER_POLL 節流、規則 2 的 swe_facts 存入 SWE_FACTS"  bash -c 'grep -qF "\${BLOCKER_POLL:-120}" "$1" && grep -qF "SWE_FACTS[\$label]=" "$1"' _ "$P0"
 chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S、BLOCKER_LATEST_GLOBS／BLOCKER_WINDOW_GLOBS（3d 不再寫死 72 小時與檔名）"  bash -c 'grep -qF "\${BLOCKER_LATEST_GLOBS[@]}" "$1" && grep -qF "\${BLOCKER_WINDOW_GLOBS[@]}" "$1" && grep -qF "BLOCKER_WINDOW_S ))" "$1" && ! grep -qF -- "-72 hours" <(grep -n "^BLOCKERS=" -A2 "$1") && ! grep -qF "test-fail-triage.md" <(grep -n "^BLOCKERS=" -A2 "$1")' _ "$P0"
+chk "B0 規則 2：pane 的 cwd／foreground_cwd 傳給 swe_facts（label 推不出任務時的退路，2026-12-12 swe-1352）"  bash -c 'grep -qF ".cwd // \"\", .foreground_cwd // \"\"" "$1" && grep -qF "swe_facts \"\$label\" \"\$pcwd\" \"\$pfcwd\"" "$1"' _ "$P0"
+chk "B0 規則 2：swe unknown 改推 coordinator（【上報使用者】資源問題），不推 triage"  bash -c 'l=$(grep -F "push \"swe-\$label-unknown\"" "$1"); grep -qF "\"\$COORD_PANE\" \"【上報使用者】" <<<"$l" && ! grep -qF "\$TRIAGE" <<<"$l"' _ "$P0"
+OUT=$(jq -r --arg p wD:x9 "$(grep -oP "jq -r --arg p \"\\\$pane\" '\\K[^']*cwd[^']*" "$P0")" <<<'{"result":{"panes":[{"pane_id":"wD:x9","cwd":"/a b","foreground_cwd":"/c"}]}}' 2>&1)
+chk "B0 規則 2 的 jq 取出 cwd<TAB>foreground_cwd"  eq "$OUT" "/a b	/c"
 chk "Q9 lib-roles.sh source 時不 fork date -d；pump.sh 規則 7b 用同一常數"  bash -c '! grep -qF "date -d" "$1/scripts/lib-roles.sh" && grep -qF "\$DEVELOP_RETIRED_EPOCH" "$1/scripts/pump.sh" && ! grep -qF "2026-12-07 06:50\x27" "$1/scripts/pump.sh"' _ "$SRC"
 
 ########################################################################
@@ -335,6 +339,13 @@ rm -f "$R/docs/coordination/.pump/freeze-"*; agent_st wD:pW working; : > "$G/ci-
 chk "F6 PM 忙碌 → 不推、不記狀態、不查 CI（下一輪再試）"   bash -c '[ -z "$1" ] && [ ! -e "$2" ] && [ ! -s "$3" ]' _ "$OUT" "$R/docs/coordination/.pump/freeze-bp-v0_9_0" "$G/ci-args"
 agent_st wD:pW idle; fzr
 chk "F6 PM 回到 idle → 推"                                 out_has "PUSH freeze-bp-v0_9_0|"
+
+echo "== G 規則 2 pane cwd 退路（lib-roles.sh swe_facts <label> [cwd…]；2026-12-12 swe-1352）"
+base g; swe swe-11 ZT-901 1; rm -f "$R/handoff/ZT-901-swe-11.md"
+u 'swe_facts swe-77'; chk "G1 無派工單、無 cwd → unknown"          bash -c 'grep -q "^unknown	?	" <<<"$1"' _ "$OUT"
+u "swe_facts swe-77 '' '$R-wt/ZT-901-swe-11/oh-my-moda'"; chk "G2 foreground_cwd 在 ZT-901-swe-11 worktree → handoff（提示 task_pr.py 開 PR）"  bash -c 'grep -q "^handoff	ZT-901	.*task_pr.py open ZT-901" <<<"$1"' _ "$OUT"
+printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-11\n**Worktree:** %s\n' "$R-wt/ZT-901-swe-11" > "$R/handoff/ZT-901-merge-platform.md"; touch -d '-2 hours' "$R/handoff/ZT-901-merge-platform.md"
+u "swe_facts swe-77 '$R-wt/ZT-901-swe-11'"; chk "G3 PR 紀錄指向該 worktree（即使比最新 commit 舊）→ wait（規則 2 關 tab）"  bash -c 'grep -q "^wait	ZT-901	" <<<"$1"' _ "$OUT"
 
 ########################################################################
 e2e_safe_end
