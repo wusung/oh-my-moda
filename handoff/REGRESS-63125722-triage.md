@@ -6,9 +6,10 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> /home/ubuntu/.cargo/bin/ommd`。
 
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已失效，規則15稽核，結案。
-**派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**AGENTS.md:** hash=4691e0d4f80f9296fb1d082d6049311b000d94b4, 行數=45
+**Decision:** 已失效（非新回歸），不需修正。
+**不需修：** regress-63125722.md 回歸報告「REGRESS FAIL 13（新出現：無）」；D-005 與 SA-153 失敗皆為既有缺口（v0.1.4 執行檔同樣 FAIL）或尚未驗收通過，非部署 63125722 導致的新回歸；v0.2.0 已於 2026-12-09 16:01 晉級正式版（docs/releases/v0.2.0-rc.1.md、release.log DEPLOY PASS 63125722）。故不需修正。
+**派給誰:** 無（不需派工）
+**交接單路徑:** N/A（不需修，無派出交接單）
 **預計驗證方式:** 
-- 無需驗證（已結案），
+- 以 regress-63125722.md 與 docs/releases/v0.2.0-rc.1.md、release.log 作為不需修之事實證據，不需額外驗證。
