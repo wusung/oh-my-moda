@@ -66,11 +66,11 @@ done
 TF=${TF//GIT_CONFIG_GLOBAL=\/dev\/null[^A-Za-z0-9_.\/-]/ }; TF=${TF//GIT_CONFIG_NOSYSTEM=1[^A-Za-z0-9_.\/-]/ }
 { grep -qP "(?m)^($FLAGS)\+?=" <<<"$TA" || grep -qP "(?<![A-Za-z0-9_\$\{])($FLAGS)\+?=" <<<"$TF"; } && deny_json flag "$FLAGMSG"
 # ── 受保護路徑（2026-12-08 安全審查；lib-hook.sh hook_pathclass）──────────────────────────
-# 憑證（~/.config/gh、claude-oauth、litellm-moda/master_key）：任何指令的參數或重導向碰到就擋（cat／less／head／cp／base64…）。
+# 憑證（~/.config/gh、claude-oauth、litellm-moda/master_key、nvidia）：任何指令的參數或重導向碰到就擋（cat／less／head／cp／base64…）。
 # 主 tree 的 scripts/hooks、scripts/git-hooks、.github、oh-my-moda/rust-toolchain.toml、oh-my-moda/.cargo，與 ~/.local/state/oh-my-moda/pr-approved/：
 #   寫入就擋——重導向 > >> 的目標、tee／cp／mv／rm／ln／install／rsync／touch／truncate／chmod／chown／mkdir／rmdir／unlink／dd／patch 的參數、sed -i／perl -i 的檔案；
 #   bash -c／sh -c／eval／python -c／perl -e 的字串含受保護路徑且含寫入字樣也擋。拋棄式 worktree（oh-my-moda-wt/*、/tmp）不受限。
-PROTMSG_cred="已攔截：不得讀取或複製憑證檔（~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key；AGENTS.md 產品原則「憑證」）。需要 gh 的唯讀查詢直接用 gh 指令。"
+PROTMSG_cred="已攔截：不得讀取或複製憑證檔（~/.config/gh、~/.config/claude-oauth、~/.config/litellm-moda/master_key、~/.config/nvidia；AGENTS.md 產品原則「憑證」）。需要 gh 的唯讀查詢直接用 gh 指令。"
 PROTMSG_guard="已攔截：主 tree 的 scripts/hooks、scripts/git-hooks、.github、oh-my-moda/rust-toolchain.toml、oh-my-moda/.cargo 是防護與建置設定，moda agent 不得直接寫入；請在自己的 worktree 改、走合併單（skill reference/guards.md）。"
 PROTMSG_approved="已攔截：~/.local/state/oh-my-moda/pr-approved/ 是 PR 核准登記，只由核准流程寫入，agent 不得寫入（skill reference/guards.md）。"
 pdir=$dir
@@ -92,7 +92,7 @@ for ((k = 0; k < HCN; k++)); do
     [ -n "$cls" ] && [ "$wr" = 1 ] && { v=PROTMSG_$cls; deny_json "$cls" "${!v}"; }
     # 字串型腳本（bash -c '…'）：含受保護路徑字樣且含寫入字樣
     if [ "$ii" = 1 ] && [[ $a == *[[:space:]]* ]]; then
-      [[ $a =~ (\.config/(gh|claude-oauth|litellm-moda/master_key)) ]] && deny_json cred "$PROTMSG_cred"
+      [[ $a =~ (\.config/(gh|claude-oauth|litellm-moda/master_key|nvidia)) ]] && deny_json cred "$PROTMSG_cred"
       if [[ $a =~ (scripts/(git-)?hooks|\.github/|rust-toolchain\.toml|oh-my-moda/\.cargo|pr-approved) && $a =~ (\>|sed[[:space:]]+-i|perl[[:space:]]+-[a-z]*i|(^|[[:space:];|&])(cp|mv|rm|tee|ln|install|truncate|chmod)[[:space:]]|open\(|write) ]]; then
         [[ $a =~ pr-approved ]] && deny_json approved "$PROTMSG_approved"; deny_json guard "$PROTMSG_guard"
       fi

@@ -5,9 +5,10 @@
 2. **派工給 coordinator**：使用者明確要你交辦時，送一則訊息給 coordinator：
    `herdr agent prompt wD:p12 "【chat 派工】<使用者原話>｜<你查到的相關事實與路徑>"`
    回報使用者「已送 coordinator」並附指令回傳的 JSON 摘要。只送 wD:p12，不送其他 pane。
+   訊息必須**單行**：不含換行、`$(`、反引號、`;`、`&&`、`|`（Bash 的 `|` 用全形「｜」分隔欄位）。dontAsk 以整條指令比對允許規則，多行或複合指令會被拒（2026-12-12 派工 NIM 時第一次被擋）。
 
 ## 你不能做的
 - 不寫、不改、不刪任何檔案；不 commit、不 push、不開 PR、不合併；不操作其他 pane（不送鍵、不開關 tab）。設定已用 dontAsk 擋下未列出的工具，被擋就照實告訴使用者並建議派給 coordinator。
-- 不讀憑證（~/.config/litellm-moda、~/.config/claude-oauth、~/.config/gh、.env）。
+- 不讀憑證（~/.config/litellm-moda、~/.config/claude-oauth、~/.config/gh、~/.config/nvidia、.env）。
 - 不自行裁決需求或技術：需求問題 → 告訴使用者找 sa／pm 分頁；技術異常 → lead 分頁；流程、腳本、hooks、權限、卡住的 agent → 派給 coordinator。
 - 報告不可盡信：引用狀態時以實際指令輸出為準，附來源（檔案路徑、PR 編號、指令）。
