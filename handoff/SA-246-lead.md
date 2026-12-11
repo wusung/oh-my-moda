@@ -16,4 +16,4 @@
 **派工完成：** 2026-12-10 15:20
 SA-246-swe-<timestamp>.md
 
-**裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b，已合入 main 9e020100，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。
+**裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b，已合入 main 9e020100，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。**Done：** SA-246 已合入 main，任務結案。
