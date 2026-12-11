@@ -29,3 +29,5 @@ d8afb294 Merge branch 'main' into SA-016-swe-1092
 a4632305 Update handoff file for SA-016: fix tracing subscriber initialization
 驗收條件: PR #34 與 main 可合併（merge-guard 不再擋）；CI lint 於重推後重新判定應為 PASS；file exists and content complete。
 **大量刪除：** oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs（4301 行）為本分支既有狀態（非本次新增），該巢狀路徑並非本任務使用的 crates/ 來源，僅維持既有刪除，不改任何行為。
+
+**已合入：** PR #34 91ff923d056422b7ca9463b0faad619fe1588ce0（pr_merge.py）
