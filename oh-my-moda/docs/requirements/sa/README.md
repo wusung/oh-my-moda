@@ -257,12 +257,14 @@
 | customHeadersHelper 設定 | ommd 必須提供一個設定機制，允許使用者指定一個命令（或腳本）來產生 HTTP 標頭，這些標頭將被加到送給模型端點的請求中。此功能適用於需要短期憑證（如短期 token）的 gateway，使得 ommd 能在每次請求時動態取得最新的標頭。【來源: changelog 2.1.341，「Added `customHeadersHelper`, a setting for a command that adds HTTP headers to model requests, for gateways that need a short-lived token」】 | 未實作 | M1 | REQ-244-custom-headers-helper.md |
 ## 認證功能
 | 登入功能（opencode ∩ omp，moda API key 預設） | `ommd auth login`／`logout`／`status`、`/login`、`/logout`；方式＝moda API key（預設）＋API key／env＋Copilot 裝置碼＋ChatGPT OAuth＋GitLab OAuth＋xAI 裝置碼；取代 REQ-064、作廢 REQ-079／REQ-101【來源: opencode v2.5.0、omp 19.4.1 原始碼與 --help；使用者 2026-12-08】 | 未實作（`--device-code-flow` 為模擬） | M1（第一階段）／M2（第二階段） | REQ-221-auth-methods.md |
-|身分與語義|TODO: 從 claude --help 獲取|未實作|M2|REQ-237-core-system-prompt.md|
-|回應長度與格式|TODO: 從 claude --help 獲取|未實作|M2|REQ-238-environment-memory-injection.md|
-|工具使用政策|TODO: 從 claude --help 獲取|未實作|M2|REQ-240-tool-usage-policy.md|
-|任務管理|TODO: 從 claude --help 獲取|未實作|M2|REQ-241-task-management.md|
-|程式碼慣例遵循|TODO: 從 claude --help 獲取|未實作|M2|REQ-242-code-conventions.md|
-|git/PR 流程|TODO: 從 claude --help 獲取|未實作|M2|REQ-243-git-pr-flow.md|
+|身分與語氣、回應長度與格式、主動性界限（core system prompt）|ommd system prompt 預設為空，僅 "You are a helpful assistant."；需定義簡潔直接語氣、預設簡潔回應、主動性界限（刪除／變更共用系統前先確認）【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/output-styles（2026-12-12 讀取）】|未實作|M3（P0，M）|REQ-237-core-system-prompt.md|
+|環境資訊注入（cwd／platform／date／git status）|ommd 無環境資訊注入機制；需注入 cwd、平台、日期、git 狀態；--exclude-dynamic-system-prompt-sections 將動態段落移入第一則 user message【來源: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取）】|未實作|M3（P0，S）|REQ-238-environment-memory-injection.md|
+|子代理 system prompt 差異|ommd 子代理 prompt 為 "You are a helpful AI assistant."，tools 空，無行為一致性／明確標示／記憶體隔離規範【來源: https://code.claude.com/docs/en/sub-agents（2026-12-12 讀取）】|未實作|M3（P1，M）|REQ-239-subagent-system-prompt.md|
+|工具使用政策|ommd 無專用工具優先於 shell 的語義；唯讀工具（read/webfetch/glob/grep）已識別，無「讀後才改」強制規則【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取）】|未實作|M2（P0，M）|REQ-240-tool-usage-policy.md|
+|任務管理（todo）|ommd 無任務管理工具；todowrite 僅為權限解析 token；無 /todo【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取；system prompt 中維護 todo 列表為未證實）】|未實作|M2（P2，S）|REQ-241-task-management.md|
+|程式碼慣例遵循|ommd 無程式碼慣例偵測；CLAUDE.md 載入以 AGENTS.md 取代（產品例外，參照 REQ-008）【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/output-styles（2026-12-12 讀取；自動偵測慣例為未證實）】|未實作|M2（P2，S）|REQ-242-code-conventions.md|
+|git/PR 流程|ommd 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取；禁止 force push 為未證實）】|未實作|M2（P1，S）|REQ-243-git-pr-flow.md|
+|安全與拒絕界限|ommd 有 denyRead 軟檢查與 permission_gate (Allow/Deny/NeedsPrompt)，但無「不產生系統破壞指令」規範；deny 在所有模式下生效（參照 REQ-153）【來源: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts、https://code.claude.com/docs/en/permissions（2026-12-12 讀取；具體拒絕清單為未證實）】|未實作|M3（P1，S）|REQ-248-safety-refusal-boundaries.md|
 |自動模型切換（保險絲標記為密碼分析訊息）|Claude Code 2.1.345：訊息被保險絲標記為密碼分析時，Fable 5.2 切換到 Fable 5.1、Opus 5.5 切換到 Opus 5【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-245-auto-model-switch-cryptanalysis.md|
 |permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
 |Bedrock 與 Vertex 區域／模型設定警告|Claude Code 2.1.345：Bedrock／Vertex 區域設定與模型不匹配，或僅部分模型設定有 `[1m]` 標記時顯示警告【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-247-bedrock-vertex-region-warnings.md|
