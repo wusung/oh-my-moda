@@ -666,7 +666,7 @@ rm -f "$R"/docs/coordination/.pump/review-verdict-*   # 以下驗 review-start �
 touch "$L/panes-on"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
 ok "I review tab 在跑 → REVIEW SKIP（單一實例）" last "^REVIEW SKIP review tab 已存在"
 rm -f "$L/panes-on" "$REC"; OUT=$(bash "$R/scripts/review-start.sh" pr/um-b "$NB" "$HB" 2>&1)
-ok "I checks.md 列出敏感路徑（PASS 後改由使用者合併）" bash -c 'grep -q "敏感路徑" "$1" && grep -q "AGENTS.md（規則文件）" "$1"' _ "$R/docs/coordination/.review/PR-$NB/checks.md"
+ok "I checks.md 列出資源類／策略面路徑（PASS 後改由使用者合併）" bash -c 'grep -q "資源類／策略面路徑" "$1" && grep -q "AGENTS.md（規則文件）" "$1"' _ "$R/docs/coordination/.review/PR-$NB/checks.md"
 rm -f "$REC"; OUT=$(bash "$R/scripts/review-start.sh" 20261209-1400 93 "$HB3" 2>&1)
 ok "I 批次 review-start 照舊：逐任務 diff 與合併單欄" bash -c '[ "$(tail -1 <<<"$1")" = "REVIEW STARTED wD:pR9 PR #93" ] && [ -f "$2/SA-903.diff" ] && grep -q "^### SA-903" "$2/files.txt" && grep -q "^| SA-903 | .*SA-903-merge-platform.md | $2/SA-903.diff | 1／0 |" "$3"' _ "$OUT" "$R/docs/coordination/.review/PR-93" "$R/handoff/PR-93-review.md"
 
