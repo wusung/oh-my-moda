@@ -70,9 +70,8 @@ pub fn ommd_version() -> &'static str {
     }
 }
 
-/// SA-012: rewrite the deprecated value-taking `--print <value>` form into the
-/// boolean flag + positional prompt form, so `--print` can be a plain boolean.
-/// Returns the rewritten argv and whether the deprecated form was used.
+
+
 fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     let mut out = Vec::with_capacity(argv.len());
     let mut deprecated = false;
@@ -82,7 +81,7 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
         if arg == "--print" {
             out.push("--print".to_string());
             if let Some(next) = argv.get(i + 1) {
-                if !next.starts_with('-') {
+                if !next.starts_with("-") {
                     out.push(next.clone());
                     deprecated = true;
                     i += 2;
