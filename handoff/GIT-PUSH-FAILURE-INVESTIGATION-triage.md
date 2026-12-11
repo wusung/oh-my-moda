@@ -2,8 +2,6 @@
 **From:** User request
 **To:** triage（出版阻斷優先，TRIAGE-procedure.md 步驟 0）
 **Background:** User requested investigation of git push failure with constraints: no fetch/pull/force, report to coordinator if credentials/history rewrite involved.
-**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
-
 **Current State:**
 - Current branch: main
 - Local main commit: 44641b52bd5a0366b471401aff2ba91abd101ff1
@@ -32,10 +30,13 @@ According to `.claude/skills/oh-my-moda-workflow/reference/guards.md`:
 **Conclusion:**
 The git push failure is likely due to the project's guard mechanisms preventing direct push operations by agents to protect against history rewrites and data loss. The presence of uncommitted changes in the working tree may also be contributing to the restriction.
 
-**Decision:** Issue identified as guard-protected operation; requires coordinator attention for proper resolution path.
-**派給誰:** coordinator
-**不需修:** 無需修程式碼，此為流程防護機制正常運作
-**預計驗證方式:**
-- 確認 coordinator 已审核此投訴並提供適當的後續步驟，
-- 觀察是否透過正當管道（如 push-remote.sh 或 coordinator 腳本）進行推送，
+## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** git push 失敗根因為 git-guard 與 pre-push git hook 防護機制正常運作，阻止 agent 在主 tree 直接執行 `git push`；未涉及憑證或歷史重寫；當前主 tree 僅剩 `M docs/bootstrap/ommd-watch.md` 一個未提交變更（Background 列出的其餘變更已清理），此為流程防護正常運作，無需修改程式碼；敏感路徑（`.github/workflows/pr-check.yml`、`scripts/py/pr_check.py`）如需變更，須走 PR，不得直接推送 main（`push_policy.py` PUSHPOLICY DENY）。
+**派給誰:** coordinator（審核防護根因；確認正常運作後，由 platform 依批次交接單步驟 3 執行 `push-remote.sh --branch batch-<id> --quiet` 推送批次分支）
+**不需修:** 是（無需修改程式碼，此為 flow protection 正常運作；敏感路徑變更須走 PR，不得直接推送 main）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/GIT-PUSH-FAILURE-INVESTIGATION-triage.md
+**預計驗證方式:** 
+- 確認 coordinator 已審核此單並提供適當的後續步驟，
+- 觀察是否透過正當管道（如 `push-remote.sh` 或 coordinator 腳本）進行推送，
 - 確認工作樹變更已妥善處理（認出或存檔）後方可進行推送作業，

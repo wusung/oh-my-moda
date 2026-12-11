@@ -23,3 +23,5 @@
 
 ## Reply
 coord: 依照 SA-010-verify-fail，決議在同一分支 SA-010-swe-20261226 上修復實作缺陷（name-based resume、退出碼、plugin 編譯等），請 swe 按建議修正點修改、cargo check、commit，然後重新開 PR。2026-12-10
+
+**裁決完成：</p>2026-12-12，swe 上限 3/3 滿，派出的交接單絕對路徑待 swe 名額釋出後開立。**

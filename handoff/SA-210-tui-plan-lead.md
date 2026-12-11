@@ -32,3 +32,5 @@
 
 ## Reply
 coord: 已閱讀 SA-210-tui-plan-lead，決議派 swe 依照建議實作：框架使用 ratatui inline viewport，拆單執行 P0～P11，優先修正歡迎框品牌字樣及 Suggestions 清單。2026-12-10
+
+**裁決完成：</p>2026-12-12，swe 上限 3/3 滿，派出的交接單絕對路徑待 swe 名額釋出後開立（SA-210 為 v0.2.0 凍結線任務，REFAC-002 合入後解除，修正合入 main 再 cherry-pick 進 v0.2.0）。**

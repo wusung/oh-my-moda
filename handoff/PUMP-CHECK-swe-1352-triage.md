@@ -9,7 +9,7 @@
 4. 检查合并单：find /home/ubuntu/Workspace/oh-my-moda/handoff -name "*swe-1352*" → 未找到
 5. 检查标记文件：/home/ubuntu/Workspace/oh-my-moda/docs/coordination/.pump/swe-swe-1352-unknown → 存在，大小为 0 字节
 ## Reply
-**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
 **Decision:** swe-1352 确实闲置且狀態無法判定（无活动证据），仅存在零字节泵标记文件。无需进一步行动。
 **派給誰:** 无需派工（已完成检查）
 **不需修:** 无（swe-1352 闲置，无活动证据，仅存在零字节泵标记文件，无需修复）
