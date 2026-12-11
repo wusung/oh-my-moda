@@ -268,6 +268,7 @@
 |自動模型切換（保險絲標記為密碼分析訊息）|Claude Code 2.1.345：訊息被保險絲標記為密碼分析時，Fable 5.2 切換到 Fable 5.1、Opus 5.5 切換到 Opus 5【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-245-auto-model-switch-cryptanalysis.md|
 |permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
 |Bedrock 與 Vertex 區域／模型設定警告|Claude Code 2.1.345：Bedrock／Vertex 區域設定與模型不匹配，或僅部分模型設定有 `[1m]` 標記時顯示警告【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-247-bedrock-vertex-region-warnings.md|
+|啟動畫面／歡迎框對齊 Claude Code|ommd 啟動歡迎框標題為「Welcome to Claude Code!」（應為 ommd 名稱）、Suggestions 浮在框右側、輸入列與 footer 擠同一行、啟動前 warning／Session／版本／help 三行；--permission-prompts 與 --permission-mode 對齊（見 REQ-152）【來源: SA-206-swe-ommd worktree 啟動畫面擷圖、ommd --help（2026-12-12 觀察）】|未實作|M2（P2，M）|REQ-249-startup-welcome-screen.md|
 
 ## Changelog 比對紀錄
 
