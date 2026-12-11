@@ -45,13 +45,14 @@
 
 ## 3 模型與憑證
 - **模型：** 不問使用者要不要換模型；用使用者選定的模型完成工作。
-  - 2026-12-04 起是 NVIDIA-Nemotron-3-Super-120B-A12B，預設寫在 `~/.local/bin/moda`。
+  - 2026-12-12 起是 NVIDIA NIM 的 `nim/nemotron-3.5-super-120b`（`nvidia/nemotron-3.5-super-vl-120b-a12b`，經本機 litellm-moda 轉接 integrate.api.nvidia.com），預設寫在 `~/.local/bin/moda`；moda 端點（modaone）的 key 2026-12-11 17:23 過期。2026-12-04～12-10 是 NVIDIA-Nemotron-3-Super-120B-A12B。
   - 遇到幻覺或謊報時，改用事實核對退回、拆小任務、要求每一步附指令輸出。
   - 重啟 tab 用 `scripts/restart-tabs.sh`（`--resume` 保留對話）。
 - **Claude OAuth 備用 token：** 在 `~/.config/claude-oauth/`，2026-12-04 驗證有效。
   - 使用者決定先不用在 agent 上。只有使用者明確要求，或 moda 額度中斷（402）時，才可以提出切換建議。
   - 絕不印出 token 內容。
   - 切換後要改 hook 的判斷條件：moda 專用 hooks 是以 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000` 判斷。
+- **NVIDIA NIM 金鑰：** `~/.config/nvidia/api_key`（使用者存放，600）只由 litellm-moda.service 啟動時讀入環境變數 `NVIDIA_API_KEY`；不讀取、不印出、不傳遞（2026-12-12）。
 - **litellm master key：** `~/.config/litellm-moda/master_key` 不可傳給 ommd 或其他會連外部 api.moda.ai 的程式。被分類器擋下時不要繞過。
 - **autocompact：** 由 `~/.local/bin/moda` 的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 設定，預設 150000，可用 `CLAUDE_MODA_AUTOCOMPACT` 覆寫。
 

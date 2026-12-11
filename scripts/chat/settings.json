@@ -32,6 +32,7 @@
       "Read(~/.config/litellm-moda/**)",
       "Read(~/.config/claude-oauth/**)",
       "Read(~/.config/gh/**)",
+      "Read(~/.config/nvidia/**)",
       "Read(~/.claude/.credentials.json)",
       "Read(**/.env)",
       "Read(**/.env.*)",
