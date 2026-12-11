@@ -49,12 +49,14 @@ class Verdict(Base):
         self.assertEqual(L.review_verdict(self.ctx, "7", H1), "PASS")
         self.review(f"**Head:** `{H1}`\n**Review:** `FAIL`\n- SA-1｜實作缺陷｜x\n")
         self.assertEqual(L.review_verdict(self.ctx, "7", H1), "FAIL")
+        self.review(f"**Head：** {H1}\n\n**Review：** PASS\n")
+        self.assertEqual(L.review_verdict(self.ctx, "7", H1), "PASS", "Head 與 Review 之間只有空行仍成立")
 
     def test_invalid(self):
         self.rec()
         cases = {
             "head 不符": f"**Head：** {H2}\n**Review：** PASS\n",
-            "不相鄰": f"**Head：** {H1}\n\n**Review：** PASS\n",
+            "不相鄰": f"**Head：** {H1}\n摘要\n**Review：** PASS\n",
             "重複": f"**Head：** {H1}\n**Review：** PASS\n**Head：** {H1}\n**Review：** FAIL\n",
             "在 ``` 內": f"```\n**Head：** {H1}\n**Review：** PASS\n```\n",
             "在 > 內": f"> **Head：** {H1}\n> **Review：** PASS\n",
