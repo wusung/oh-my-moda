@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.341
+**已比對到 Claude Code：** v2.1.345
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -263,6 +263,9 @@
 |任務管理|TODO: 從 claude --help 獲取|未實作|M2|REQ-241-task-management.md|
 |程式碼慣例遵循|TODO: 從 claude --help 獲取|未實作|M2|REQ-242-code-conventions.md|
 |git/PR 流程|TODO: 從 claude --help 獲取|未實作|M2|REQ-243-git-pr-flow.md|
+|自動模型切換（保險絲標記為密碼分析訊息）|Claude Code 2.1.345：訊息被保險絲標記為密碼分析時，Fable 5.2 切換到 Fable 5.1、Opus 5.5 切換到 Opus 5【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-245-auto-model-switch-cryptanalysis.md|
+|permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
+|Bedrock 與 Vertex 區域／模型設定警告|Claude Code 2.1.345：Bedrock／Vertex 區域設定與模型不匹配，或僅部分模型設定有 `[1m]` 標記時顯示警告【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-247-bedrock-vertex-region-warnings.md|
 
 ## Changelog 比對紀錄
 
@@ -356,3 +359,12 @@
 - v2.1.341 [Remote Control] Improved choosing where a new session starts at claude.ai/code: you now pick a computer first, then one of its folders：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 [Claude Tag] Added a read-only level for github.com repositories in admin settings, so Claude can read a repository from Slack but can't push or comment：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 [Code Review] Fixed placeholder names in angle brackets, such as an ID in a URL path, sometimes missing from review comments on GitHub：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.345 Added a way to resume workflows that failed or that you stopped: press `p` in `/workflows`. Agents that had finished don't run again：不適用：已由 REQ-160 動態工作流涵蓋
+- v2.1.345 Added Shift-click to select text in fullscreen mode without dragging：不適用：TUI 互動層，已由 REQ-200 互動工具呼叫呈現涵蓋範圍
+- v2.1.345 Added a notice for subscribers that fast mode draws from usage credits：不適用：已由 REQ-085 快取模式涵蓋
+- v2.1.345 Added Workforce Identity (Vertex AI) and Microsoft Entra ID (Foundry) sign-in to `/login`：不適用：已由 REQ-221 認證方法涵蓋
+- v2.1.345 Added the managed setting `sandbox.allowManagedExcludedCommandsOnly`：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.345 Added `model` and `context_window.context_window_size` to what tool, permission and Stop hooks receive：不適用：已由 REQ-004/REQ-030 Hooks 系統涵蓋
+- v2.1.345 Added to OpenTelemetry: `canonical_model`, request cost and context window size, and an event for plugins that don't load：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.345 Added warnings on Bedrock and Vertex when your region settings don't fit your model：不適用：已於總表加列 REQ-247
+- v2.1.345 項目 15-107 錯誤修復（npm install、MCP server、plugin marketplace、`/model`、rewind、hooks 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
