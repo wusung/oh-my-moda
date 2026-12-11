@@ -105,13 +105,11 @@ impl JupyterKernelHandler {
         }
 
         let mut child = Command::new("jupyter")
-            .args([
-                "notebook",
-                "--no-browser",
-                "--ip=127.0.0.1",
-                &format!("--port={}", self.port),
-                &format!("--notebook-dir={}", dir.display()),
-            ])
+            .arg("notebook")
+            .arg("--no-browser")
+            .arg("--ip=127.0.0.1")
+            .arg(format!("--port={}", self.port))
+            .arg(format!("--notebook-dir={}", dir.display()))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
