@@ -55,6 +55,22 @@ echo "== 6 watchdog 的 pump runner 呼叫 pump_once（不再直接 flock … ||
 eq "pump runner 呼叫 pump_once" "$(grep -c '^    pump_once$' "$SRC/scripts/coordinator-watch.sh")" 1
 eq "沒有舊寫法" "$(grep -c 'pump.lock" "$D/pump.sh" ||' "$SRC/scripts/coordinator-watch.sh")" 0
 
+echo "== 7 event-watch.sh herdr_events：socat 已結束（Broken pipe）→ 不報 SOC_PID unbound、不以 exit 1 中止（2026-12-12）"
+mkdir -p "$T/bin"; sed -n '/^herdr_events() {/,/^}/p' "$SRC/scripts/event-watch.sh" > "$T/hev.sh"
+# 假 socat：EW_SOCAT_OUT 有值就先吐一行事件再結束；否則立刻以 Broken pipe 結束
+printf '#!/usr/bin/env bash\n[ -n "${EW_SOCAT_OUT:-}" ] && printf "%%s\\n" "$EW_SOCAT_OUT"\necho "socat E write(5): Broken pipe" >&2; exit 1\n' > "$T/bin/socat"; chmod +x "$T/bin/socat"
+hev() { PATH="$T/bin:$PATH" bash -c 'set -u; WS=wD; SELF=wD:p0; herdr() { echo "{\"result\":{\"panes\":[{\"pane_id\":\"wD:p1\"}]}}"; }
+  log() { echo "[$1] ${*:2}" >> "$0.log"; }; trigger() { echo "TRIG $*" >> "$0.log"; }; guard_bypass() { :; }
+  . "$0"; for i in 1 2 3; do herdr_events; done; echo "rc=$?"' "$T/hev.sh" 2>"$T/hev.err"; }
+: > "$T/hev.sh.log"; out=$(hev)
+eq "socat 立即結束：herdr_events 正常返回" "$out" "rc=0"
+eq "socat 立即結束：stderr 沒有 unbound variable" "$(grep -c 'unbound variable' "$T/hev.err")" 0
+: > "$T/hev.sh.log"; out=$(EW_SOCAT_OUT='{"event":"tab_created","data":{"tab":{"label":"swe-9"}}}' hev)
+eq "收到 tab_created 後 socat 結束：kill 已結束的 coproc 不中止" "$out" "rc=0"
+eq "收到 tab_created 後：stderr 沒有 unbound variable" "$(grep -c 'unbound variable' "$T/hev.err")" 0
+eq "收到 tab_created 後：仍觸發推進器" "$(grep -c 'TRIG herdr tab_created swe-9' "$T/hev.sh.log")" 3
+eq "event-watch.sh 不再直接引用 \$SOC_PID 做 kill" "$(grep -c 'kill "\$SOC_PID"' "$SRC/scripts/event-watch.sh")" 0
+
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }
 if [ "$NF" -eq 0 ]; then echo "E2E PASS $NP"; exit 0; fi

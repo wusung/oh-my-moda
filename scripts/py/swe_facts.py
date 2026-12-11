@@ -3,12 +3,16 @@
 
 2026-12-05 起：dev-N 改 code＋commit（不在本機編譯，2026-12-10）→ 開 task PR（task_pr.py；PR 紀錄沿用合併單檔名 handoff/<ID>-merge-platform.md）→
   等 review／CI／合併（wait）→ FAIL 退回本人修（fix）／衝突（conflict）／合入（done）後由 lead 派下一個任務或關 tab。
-用法：swe_facts.py --root R <label>   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
+用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
       done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
 Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
-  沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單。
+  沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單；
+  都沒有 → pane cwd 退路（2026-12-12，swe-1352 在 SA-016-swe-1092 worktree 工作、label 對不上任何單據而被判 unknown）：
+  pump 傳入 herdr pane 的 cwd／foreground_cwd，落在 <root>-wt/<TaskID>-… worktree 內 → 以該 worktree 為準、Task ID 取目錄名前綴；
+  PR 紀錄 <TaskID>-merge-platform.md 的 **Worktree:**／**分支：** 指向該 worktree → 視為已開 task PR（wait，推進器規則 2 關 tab），
+  否則依分支 commit 推本人（handoff 階段提示以 task_pr.py 開 PR）。
 worktree：/<ID>-<label> → /<ID>-* → 合併單 **Worktree:** 欄（mr_wt）；修正單沿用他人命名的 worktree 時，**Worktree:** 欄指向它且較新的合併單視同本任務的合併單。
 """
 import os
@@ -55,13 +59,39 @@ def last_section_conflict(vf):
     return CONFLICT_MARK in text.rsplit("**來源：**", 1)[-1]
 
 
-def facts(ctx, lbl):
+def cwd_worktree(ctx, cwds, paths):
+    """pane cwd 所在的任務 worktree（<root>-wt/<TaskID>-…，取最長前綴）與 Task ID；找不到 → ("", "")。"""
+    base = f"{ctx.root}-wt/"
+    for c in cwds:
+        c = c.rstrip("/")
+        hit = max((w for w in paths if w.startswith(base) and (c == w or c.startswith(w + "/"))), key=len, default="")
+        m = re.match(rf"({L.TASK_RE})-", Path(hit).name) if hit else None
+        if m:
+            return hit, m.group(1)
+    return "", ""
+
+
+def record_points_to(mr, wt, br):
+    """PR 紀錄（合併單）的 **Worktree:** 或 **分支：** 是否指向此 worktree／分支。"""
+    try:
+        text = Path(mr).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    w = re.search(r"(?m)^\*\*Worktree( path)?(：|:)\*\*\s*`?([^`\s]+)", text)
+    b = re.search(r"(?m)^\*\*分支(：|:)\*\*\s*`?([^`\s]+)", text)
+    w = w.group(3).rstrip("/") if w else ""
+    w = w[:-len("/oh-my-moda")] if w.endswith("/oh-my-moda") else w
+    return (bool(w) and w == wt) or (bool(br) and b is not None and b.group(2) == br)
+
+
+def facts(ctx, lbl, cwds=()):
     root, rs, hd = ctx.root, ctx.rs, ctx.handoff
     TASKPR = root / "scripts" / "py" / "task_pr.py"
     tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
     wts = L.worktree_list(ctx)
     paths = [w for w, _ in wts]
     h = tickets[0] if tickets else None
+    cwt = ""
     if h:
         text = h.read_text(encoding="utf-8", errors="replace")
         m = re.search(rf"Task ID:\**\s*({L.TASK_RE})", text)
@@ -82,10 +112,18 @@ def facts(ctx, lbl):
             pat = re.compile(rf"oh-my-moda-wt/{L.TASK_RE}-{re.escape(lbl)}\b")
             ms = sorted((p for p in hd.glob("*-merge-platform.md") if pat.search(p.read_text(encoding="utf-8", errors="replace"))),
                         key=lambda p: p.stat().st_mtime, reverse=True)
-            if not ms:
-                return ("unknown", "?", f"找不到交接單 {hd}/*-{lbl}.md，也沒有 *-{lbl} worktree 或合併單")
-            tid = ms[0].name[:-len("-merge-platform.md")]
-            hs, ht = f"（無派工單，由合併單 {ms[0]} 推得）", 0
+            cwt, ctid = cwd_worktree(ctx, cwds, paths) if not ms else ("", "")
+            if ms:
+                tid = ms[0].name[:-len("-merge-platform.md")]
+                hs, ht = f"（無派工單，由合併單 {ms[0]} 推得）", 0
+            elif cwt:
+                tid, hs = ctid, f"（無派工單，由 pane cwd 所在 worktree {cwt} 推得）"
+                br = dict(wts).get(cwt, "")
+                # PR 紀錄指向這個分支 → 已開 task PR（推 PR 後 swe 再 commit 同步紀錄也算）；沒有或屬別的分支 → 本分支尚未開 PR
+                ht = 0 if record_points_to(hd / f"{tid}-merge-platform.md", cwt, br) else float("inf")
+            else:
+                return ("unknown", "?", f"找不到交接單 {hd}/*-{lbl}.md，也沒有 *-{lbl} worktree、合併單或 pane cwd 所在的任務 worktree"
+                        f"（cwd：{'、'.join(c for c in cwds if c) or '無'}）")
     mr, vf = hd / f"{tid}-merge-platform.md", hd / f"{tid}-verify-fail.md"
 
     def newer(a, b):
@@ -100,7 +138,7 @@ def facts(ctx, lbl):
         args = ["log", "-1", "main", "--grep", tid, "--format=%h", *([f"--since=@{since}"] if since is not None else []), "--", f"{rs}/crates"]
         return bool(ctx.git(*args)[1].strip())
 
-    wt = next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
+    wt = cwt or next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
         or next((w for w in paths if re.search(rf"/{re.escape(tid)}-[^/]+(/[^/]+)?$", w)), "")
     wt = wt or mr_wt(ctx, mr, tid, wts)   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
     if wt and not handed():
@@ -142,10 +180,10 @@ def facts(ctx, lbl):
 
 
 def main(argv):
-    if len(argv) != 3 or argv[0] != "--root":
-        print("unknown\t?\t用法：swe_facts.py --root <repo> <label>")
+    if len(argv) < 3 or argv[0] != "--root":
+        print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]")
         return 2
-    print("\t".join(facts(L.Ctx(argv[1]), argv[2])))
+    print("\t".join(facts(L.Ctx(argv[1]), argv[2], tuple(c for c in argv[3:] if c))))
     return 0
 
 
