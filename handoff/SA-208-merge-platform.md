@@ -2,9 +2,9 @@
 **PR:** #65 https://github.com/wusung/oh-my-moda/pull/65
 **分支：** SA-208-swe-20261249
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-20261249
-**Head：** 3d8cb8e32bb90c9f9aab3f17c3d63f2b09bb57ed
+**Head：** 35d3794170fab2a2a4c65a7f5546d9c97e1a824a
 **標題：** SA-208: Jupyter kernel integration (--jupyter-kernel; REQ-104)
-**開立：** task_pr.py 2026-12-12 03:56:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-12 07:46:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-208
