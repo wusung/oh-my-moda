@@ -27,3 +27,5 @@
 
 結論：5 項新功能皆由既有 REQ 涵蓋，無須新建 backlog 列；backlog 不變。
 不需新建 REQ；不需派工；不通知 coordinator（非需求新增）。
+
+**Done：** 已吸收 2.1.346，backlog 不變（5 項功能皆由既有 REQ-073/REQ-063/REQ-162 涵蓋）。

@@ -73,3 +73,15 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #63 review agent FAIL（head 8d7ec94148a35567fd05e1449168621f01485175）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #63 review agent FAIL（head 8d7ec94148a35567fd05e1449168621f01485175），PR https://github.com/wusung/oh-my-moda/pull/63
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜SA-210 僅為 CLI crate 補齊 unicode-width 依賴（修復 CI cargo build 失敗），實際 diff 卻將 main.rs 重寫為單一約 4500 行巨檔並刪除 app/args/editor/interactive/session_helpers/setup/tools 子模組，新增 session 管理、remote control、teleport、tmux、--from-pr、--ide、完整插件指令集（Install/List/Enable/Disable/Uninstall/Update/Validate/Details/Init/New/Test/Eval/Marketplace/Prune/RestoreSetAside/Tag/Configure）、ForwardSubagent／Subagent 子代理指令、plan mode、歡迎畫面等大量與任務無關的改動，並刪除 docs/acceptance/SA-049.md、docs/qa/SA-063-swe-1139.md、docs/test-reports
+> SA-210｜實作缺陷｜loop_.rs 的 stdin_echo_suspended 移除了 cfg(unix) / cfg(not(unix)) 分支保護，直接呼叫 libc::tcgetattr 與 libc::STDIN_FILENO，非 unix 平台（如 Windows）會編譯失敗，是明顯的正確性缺陷。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
