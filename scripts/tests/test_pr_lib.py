@@ -10,10 +10,12 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
 sys.path.append(str(SCRIPTS / "py"))
 import pr_lib as L  # noqa: E402
+import pr_policy  # noqa: E402
 import pr_pump  # noqa: E402
 
 H1 = "a" * 40
@@ -134,13 +136,24 @@ class Approval(Base):
     def test_agent_session_or_pane_denied(self):
         self.rec()
         self.review(f"**Head：** {H1}\n**Review：** PASS\n")
-        for k, v in (("HERDR_PANE_ID", "wD:pT"), ("ANTHROPIC_BASE_URL", "http://127.0.0.1:4000"), ("OMMD_BASE_URL", "http://127.0.0.1:4000")):
-            with self.subTest(k=k):
-                os.environ[k] = v
-                try:
-                    self.assertTrue(L.approval(self.ctx, self.apd, "7", H1, "", True).startswith("WAIT PRLAND_REVIEW 只放行推進器背景程序"))
-                finally:
-                    del os.environ[k]
+        with mock.patch.object(L, "platform_pane", return_value=False):
+            for k, v in (("HERDR_PANE_ID", "wD:pT"), ("ANTHROPIC_BASE_URL", "http://127.0.0.1:4000"), ("OMMD_BASE_URL", "http://127.0.0.1:4000")):
+                with self.subTest(k=k):
+                    os.environ[k] = v
+                    try:
+                        self.assertTrue(L.approval(self.ctx, self.apd, "7", H1, "", True).startswith("WAIT PRLAND_REVIEW 只放行 platform 與推進器背景程序"))
+                    finally:
+                        del os.environ[k]
+
+    def test_platform_pane_approved(self):
+        """2026-12-12：platform tab 的 pane（moda 工作階段）執行 pr-merge.sh pr/* → pr-land 的 PRLAND_REVIEW 核准放行。"""
+        self.rec()
+        self.review(f"**Head：** {H1}\n**Review：** PASS\n")
+        env = {"HERDR_PANE_ID": "wD:pZ", "ANTHROPIC_BASE_URL": "http://127.0.0.1:4000"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(L, "platform_pane", return_value=True), \
+                mock.patch.object(pr_policy, "classify", return_value=("auto", [])):
+            self.assertEqual(L.approval(self.ctx, self.apd, "7", H1, "", True, "main"), "OK review")
+
 
     def test_premerge(self):
         orig = L.run_json
@@ -155,6 +168,33 @@ class Approval(Base):
         L.run_json = lambda *a, **k: None
         self.assertEqual(L.premerge(self.ctx, "7", H1, self.apd, "", False, "", "check", ap), "ERROR 合併前重讀 PR 失敗")
 
+
+class MergeDenied(unittest.TestCase):
+    """review_merge_denied／platform_pane（herdr 以 run_json 替身，不連真 herdr）。"""
+    PANES = {"result": {"panes": [{"pane_id": "wD:pZ", "tab_id": "wD:t3"}, {"pane_id": "wD:pT", "tab_id": "wD:t1"}]}}
+    TABS = {"result": {"tabs": [{"tab_id": "wD:t3", "label": "platform"}, {"tab_id": "wD:t1", "label": "lead"}]}}
+
+    def fake(self, cmd, timeout=60, cwd=None):
+        return self.PANES if cmd[:3] == ["herdr", "pane", "list"] else self.TABS if cmd[:3] == ["herdr", "tab", "list"] else None
+
+    def test_platform_allowed_others_denied(self):
+        agent = {"ANTHROPIC_BASE_URL": L.AGENT_URL}
+        with mock.patch.object(L, "run_json", side_effect=self.fake):
+            self.assertEqual(L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pZ", "HERDR_TAB_ID": "wD:t3"}), "")
+            self.assertEqual(L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pZ"}), "", "沒有 HERDR_TAB_ID 也以 pane 所在 tab 判定")
+            self.assertIn("platform 以外", L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pT", "HERDR_TAB_ID": "wD:t1"}))
+            self.assertIn("platform 以外", L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pZ", "HERDR_TAB_ID": "wD:t1"}), "pane 與 tab 不一致")
+            self.assertIn("platform 以外", L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pX"}), "pane 不存在")
+            self.assertIn("platform 以外", L.review_merge_denied({**agent, "HERDR_TAB_ID": "wD:t3"}), "沒有 pane 變數不認 platform")
+            self.assertIn("herdr pane wD:pT", L.review_merge_denied({"HERDR_PANE_ID": "wD:pT"}))
+            self.assertEqual(L.review_merge_denied({}), "", "推進器背景 worker（無 pane 變數、非 agent）")
+        with mock.patch.object(L, "run_json", return_value=None):
+            self.assertIn("platform 以外", L.review_merge_denied({**agent, "HERDR_PANE_ID": "wD:pZ"}), "herdr 失敗 → fail-closed")
+
+    def test_is_platform_cli(self):
+        r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_lib.py"), "is-platform"], capture_output=True, text=True,
+                           env={k: v for k, v in os.environ.items() if not k.startswith("HERDR_")})
+        self.assertEqual(r.returncode, 1, "沒有 pane 變數 → 不是 platform")
 
 class Persist(Base):
     """review 判定每個 PR 各自保存：下一個 review 開工（覆寫 .review-started）不會蓋掉前一個 PR 的 PASS。"""

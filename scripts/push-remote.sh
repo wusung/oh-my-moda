@@ -15,7 +15,7 @@
 #   - 一般模式只推 main 與 v*（候選版 vX.Y.Z-rc.N 與 qa 通過的正式版 vX.Y.Z，2026-12-07）tag；batch／pr／release／hotfix 分支只經 --branch 推；任務分支留在本機（tag 會帶上 release commit）。不 --force；被拒（remote 有本機沒有的 commit）就停手通知 lead，不 fetch／不 rebase。
 #     與 pr-land.sh 的互動（2026-12-09 審查 C7）：.pr-land.lock 被其他程序持有（pr-land.sh 合併／同步中），或 origin/main 不是本機 main 的祖先
 #     （GitHub 上已合併 PR、本機尚未同步）→ PUSH SKIP …（等 pr-land 同步）exit 0，不通知 triage；pr-land.sh 本身呼叫時（繼承持鎖的 fd 9）不受鎖限制。
-#   - 推 main 前以 scripts/py/push_policy.py 檢查 origin/main..main 的淨改動：命中 pr_policy 敏感清單（batch 類別）→ PUSH FAIL「敏感路徑須走 PR，由使用者合併」＋檔案（使用者 2026-12-09）；
+#   - 推 main 前以 scripts/py/push_policy.py 檢查 origin/main..main 的淨改動：命中 pr_policy push 類別清單（user-merge 清單＋流程腳本／skill；2026-12-12）→ PUSH FAIL「敏感路徑須走 PR，由使用者合併」＋檔案（使用者 2026-12-09）；
 #     已在 origin 上的 commit 不在範圍內（使用者在 GitHub 合併後本機同步再推不受影響）；--branch 模式不檢查（PR 分支本來就走 PR）。
 #   - push 前以 gitleaks 掃 origin/main..main 的新 commit；有疑似憑證就不推，log 並請 lead 以【上報使用者】轉 coordinator（不改寫歷史）。
 #   - agent 仍不得 push（git-guard）；只有本腳本會 push。

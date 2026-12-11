@@ -15,8 +15,8 @@
         PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。單一實例：review tab 在跑、本輪已開過一個、
           或批次 PR 正在等 review（--batch-state 為 WAIT 且無判定：批次優先）→ 不開，排到下一輪（依編號順序，舊的先審）；
           同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）。
-        PR APPROVED（review PASS、auto、PRLAND_REVIEW=1 pr-land.sh --check 為 READY）→ pr-merge.sh pr/<slug>（一般模式：
-          PRLAND_REVIEW=1 pr-land.sh <n> 合併並同步本機 main；同一 PR 每 600 秒最多一次）。
+        PR APPROVED（review PASS、auto、PRLAND_REVIEW=1 pr-land.sh --check 為 READY）→ worker 不合併、只記錄；scan 推 platform 執行
+          pr-merge.sh <分支>（使用者 2026-12-12「讓 platform 合併吧！ 開放自動合併。」；task／fix 與 pr/* 相同，見下方「PR APPROVED」）。
         PR WAIT … user-merge／pr-land：…、PR REJECTED、PR FAIL → 只記錄（狀態改變才寫 log）。
 規則 10b-pr 也處理變更分支的 PR（swe 的 task PR <TaskID>-… 與出版線修正分支的 fix PR，pr_lib.is_change_branch；PR-PER-TASK，使用者 2026-12-09）：
   沿用同一個 review tab、判定保存、worker_env、節流；pr-merge.sh 的 task 流程見 pr_merge.py 檔頭。另外：
@@ -32,6 +32,9 @@
       PR REJECTED … PR-<n>-review-fail-pm.md（使用者退回）→ 推 PM（key 含 head；Reply 區有該 head 的「**裁決完成：** <head>」就停）。
       PR REJECTED … verify-fail（merge-guard／CI／review FAIL）→ 推進器規則 10 依 verify-fail 以 swe-fix-start.sh 開 swe 修；
       PR REJECTED 與 PR FAIL（變更分支）另通知 platform（只記錄、不動作，收尾時一併寫進 docs/qa；2026-12-10 C5）。
+    - scan：上一輪結果為 PR APPROVED #<n>（task／fix／pr/*）→ 推 platform（L.PLAT_PANE；key pr-merge-<n>-<head 12>，600 秒一次）執行
+      `bash <ROOT>/scripts/pr-merge.sh <分支>` 並回報最後一行；不得直接 gh pr merge（閘門都在腳本內）。不另寫交接單：
+      handoff/*-merge-platform.md 是 task PR 紀錄／合併單的保留檔名（推進器合併單狀態機、swe_facts、work_audit 都會讀），合入後另有 PR-<n>-done-platform.md 收尾單。
     - scan 另掃 handoff/PR-<n>-done-platform.md（pr_merge.py 合入後寫）：Reply 區沒有「**收尾完成：**」→ 推 platform 執行（30 分鐘一次）。
   main-direct（規則 7b，2026-12-10 A6 由 pump.sh 的 awk 搬入）：最近 24 小時 main 第一親代上動到程式碼（<RS>/crates、Cargo.toml、Cargo.lock）的 commit，
     不是下列之一 → 印「HH:MM <hash7>「<標題前 60 字>」；」串接（空＝沒有）：
@@ -108,8 +111,8 @@ PANE_VARS = ("HERDR_PANE_ID", "HERDR_TAB_ID", "HERDR_ENV")
 def worker_env(env=None):
     """背景子程序的環境：去掉 herdr pane 變數並標記 OMMD_PUMP_WORKER=1。
     推進器（pump.sh）常在 herdr pane 內啟動（coordinator-watch.sh），pane 變數會讓 pr_lib.review_merge_denied 拒絕
-    PRLAND_REVIEW；由推進器 spawn、去掉 pane 變數的 worker 是唯一能以 review PASS 合併的路徑（agent 直接執行
-    pr-merge.sh pr/*／帶 PRLAND_REVIEW 的 pr-land.sh 由 git-guard 擋；moda 工作階段的 base URL 不去掉，仍被拒絕）。
+    已合併 PR 的收尾（land_merged_tasks）；去掉 pane 變數的 worker 仍被放行（2026-12-12 起 review PASS 的合併改由 platform 執行，
+    worker 不再合併 APPROVED 的 PR；其他 agent 執行 pr-merge.sh pr/*／task／fix 由 git-guard 擋；moda 工作階段的 base URL 不去掉，仍被拒絕）。
     HERDR_SOCKET_PATH 保留：review-start.sh 仍可呼叫 herdr。"""
     e = {k: v for k, v in (os.environ if env is None else env).items() if k not in PANE_VARS}
     e["OMMD_PUMP_WORKER"] = "1"
@@ -173,6 +176,8 @@ def scan(ctx, batch_state, now=None):
                         f"通知（只記錄、不動作）：分支 {br} 的 PR #{n}（head {h[:12]}）{'退回' if last.startswith('PR REJECTED') else '合併失敗'}："
                         f"{L.safe_text(last.split(' ', 2)[-1], 200)}。推進器已交負責方（swe-fix／PM／triage）。platform 不修、不合併、不 gh；"
                         f"之後收尾時在 docs/qa/{L.task_rid(br)}.md 一併記下這次退回。"))
+        if chk == f"PR APPROVED #{n}" and not act:
+            out.append(merge_push(ctx, n, br, h))
     for f in sorted(ctx.handoff.glob("PR-*-done-platform.md")):
         if "**收尾完成" not in (L.reply_section(f) or ""):
             out.append((f"platform-{f.stem}", 1800, L.PLAT_PANE,
@@ -180,6 +185,14 @@ def scan(ctx, batch_state, now=None):
     for k, c, p, m in out:
         print(f"{k}\t{c}\t{p}\t{m}")
     return 0
+
+
+def merge_push(ctx, n, br, h):
+    """PR APPROVED → 推 platform 執行 pr-merge.sh（使用者 2026-12-12：platform 合併）。(key, 冷卻秒, pane, 訊息)。"""
+    return (f"pr-merge-{n}-{h[:12]}", 600, L.PLAT_PANE,
+            f"推進器（事實核對）：PR #{n}（{br}，head {h[:12]}）review PASS、CI 通過、可自動合併。請 Bash "
+            f"`bash {ctx.root}/scripts/pr-merge.sh {br} 2>&1 | tail -3`，回報最後一行：PR MERGED → 完成（task PR 另有 PR-{n}-done-platform.md 收尾單）；"
+            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）、不要重跑超過一次。")
 
 
 def herdr_lists():
@@ -297,12 +310,7 @@ def worker(ctx, pending, now=None):
                 busy = True
                 spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
                 ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景）")
-        elif chk == f"PR APPROVED #{n}":
-            mtry = ctx.pump_dir / f"prmerge-try-{n}"
-            if older_than(mtry, 600, now):
-                mtry.touch()
-                act = L.last_line(L.run(["bash", pr_merge, br], timeout=900)[1])
-                ctx.log("pump", f"pr/* PR #{n}（{br}）review 通過 → pr-merge.sh：{act[:300]}")
+        # PR APPROVED：不在 worker 合併（2026-12-12 改由 platform 合併）；scan 依結果列推 platform（merge_push）
         h = p.get("headRefOid") or ""
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")

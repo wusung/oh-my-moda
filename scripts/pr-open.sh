@@ -5,7 +5,7 @@
 #   1. 檢查：只給 coordinator（moda／ommd-moda 工作階段拒絕）；分支名 ^pr/[a-z0-9][a-z0-9._-]{0,60}$、本機有此分支且有 main 以外的 commit；
 #      標題單行；說明檔以 realpath 解析後須在 /tmp/claude-<uid>/ 或 oh-my-moda-wt/ 底下、≤64KB；標題＋說明先過 gitleaks stdin（沒有 gitleaks → FAIL）。
 #   2. 推本機 main（lib-roles.sh push_main：exit 0＝PUSH OK／SKIP 才繼續）→ 路徑以 merge-base origin/main、git diff --no-renames 檢查
-#      （分類見 lib-roles.sh pr_path_class：程式碼 → 拒絕；需使用者核准 → 印 REQUIRES-USER）
+#      （分類見 lib-roles.sh pr_path_class：程式碼 → 拒絕；資源類／策略面（pr_policy 路徑型 user-merge 清單，2026-12-12）→ 印 REQUIRES-USER）
 #      → 推分支：OMMD_PR_PUSH=1 push-remote.sh --branch pr/<slug> --quiet（gitleaks；遠端不是本機祖先 → 先刪遠端再推，不 force）。
 #   3. 沒有 OPEN 的 PR（本 repo、head＝此分支）→ gh pr create --base main --head pr/<slug>；已有 → gh pr edit 更新標題與說明（重推即更新 PR）。
 #      說明結尾自動附「🤖 Generated with [Claude Code](https://claude.com/claude-code)」（已有就不重複）。

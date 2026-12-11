@@ -146,7 +146,7 @@ def build(ctx, kind, B, n, H):
     checks += flag("備份／暫存檔", [p for p in ALL if re.search(r"(\.(backup|bak|orig|rej|tmp|swp|current|fixed)[0-9]*$|~$|(^|/)tmp/)", p)])
     checks += flag("衝突標記（檔案:行）", conflicts)
     checks += flag("改到 scripts／hooks／.claude／.github／AGENTS.md", [p for p in ALL if re.match(r"^(scripts/|\.claude/|\.github/|AGENTS\.md$|.*/hooks/)", p)])
-    checks += flag("敏感路徑（scripts/py/pr_policy.py；PASS 後不自動合併，改由使用者在 GitHub 合併）", pol)
+    checks += flag("資源類／策略面路徑（scripts/py/pr_policy.py；PASS 後不自動合併，改由使用者在 GitHub 合併）", pol)
     checks += flag("疑似憑證（只列檔案:行與規則）", secrets[:20])
     checks.append("- 預期會出現、不算問題：docs/test-reports/<TaskID>.md、docs/qa/<TaskID>.md（platform 寫的測試與 QA 報告）")
     (RD / "checks.md").write_text("\n".join(checks) + "\n", encoding="utf-8")
@@ -165,17 +165,17 @@ def ticket(ctx, kind, B, n, H, RD, rows):
                  "有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
         fmt = L.review_fmt("batch")
     elif kind == "task":
-        bg = (f"任務 {L.task_id(B)} 的 PR #{n}（swe 分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由腳本或使用者執行）。"
-              "CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → 腳本以 merge commit 合併"
-              "（碰敏感路徑則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。")
+        bg = (f"任務 {L.task_id(B)} 的 PR #{n}（swe 分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
+              "CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併"
+              "（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。")
         step2 = (f"2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path {ctx.sa_dir}，"
                  "files_with_matches）找到檔案後 Read 其功能描述與驗收條件。")
         step4 = ("4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、"
                  "與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。")
         fmt = L.review_fmt("task")
     else:
-        bg = (f"coordinator 的基礎設施 PR #{n}（分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由腳本或使用者執行）。"
-              "你的判定決定是否合入 main：PASS → 腳本以 merge commit 合併（碰敏感路徑則改由使用者在 GitHub 合併）；FAIL → 退回 coordinator 修正後重推。")
+        bg = (f"coordinator 的基礎設施 PR #{n}（分支 `{B}`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。"
+              "你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回 coordinator 修正後重推。")
         step2 = f"2. Read {RD}/files.txt 的 commit 清單，記下本 PR 宣稱要做的事；需要時 Read repo 內相關的 reference 檔（{ctx.root}/.claude/skills/oh-my-moda-workflow/reference/）。"
         step4 = ("4. 核對：改動是否達成 commit 宣稱的目的；有無明顯正確性 bug（邏輯錯、錯誤被吞掉、引號／跳脫錯誤）、刪掉既有行為、無關改動、"
                  "繞過防護（hooks、git-guard、merge-guard、權限設定）、憑證或憑證路徑外洩、流程改動未同步更新 reference 檔、備份暫存檔。"

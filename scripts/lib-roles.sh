@@ -521,9 +521,9 @@ herdr() {
 PR_APPROVED_DIR=/home/ubuntu/.local/state/oh-my-moda/pr-approved
 # pr_path_class（實作 scripts/py/pr_policy.py path_class，2026-12-09 收斂；pr/* 的 user-merge 分級也用它）：stdin 為 NUL 分隔的改動路徑（呼叫端一律 git diff --no-renames，改名的舊路徑也要列出）→ 每行
 #   「CODE<TAB>路徑」：程式碼（pr_policy.py is_code_path），只走批次，拒絕；
-#   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——防護與流程控制本身（hooks、git hooks、CI、
-#     角色／hook／批次共用函式庫、push-remote、pr-*.sh、推進器、.claude/settings*.json）、建置與出版腳本、Rust workspace 其他檔、白名單外；
-#   沒有輸出：白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）。
+#   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——資源類／策略面（pr_policy.py policy_path_reason，
+#     2026-12-12 與合併分級同一份：.github、scripts/hooks|git-hooks、.claude/settings*.json、pr_policy.py、AGENTS.md／CLAUDE.md、cargo-limit.sh…）；
+#   沒有輸出：其他一切（流程腳本、skill、tasks、handoff、docs、README）。
 #   與 lib-release.sh SENSITIVE_RE（release／backport 的受保護路徑）用途不同，見 skill reference/guards.md「敏感路徑的兩套定義」。
 pr_path_class() {
   python3 -I "$ROOT/scripts/py/pr_policy.py" path-class --rs "$RS"; }
