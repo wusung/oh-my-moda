@@ -52,6 +52,6 @@ REQ-237-core-system-prompt.md, REQ-238-environment-memory-injection.md, REQ-239-
 
 **排定時程：** 依優先序排入 v0.5.0 開放線，SA-237 與 SA-210 同批考慮。
 **完成：** 2026-12-10
-**Done：** SA-STUDY-cc-system-prompt 完成。REQ-237～REQ-243 重寫並新增 REQ-248（安全與拒絕界限），STUDY-cc-system-prompt.md 與 README 比對表同步更新，已於 commit 362ec514 提交（僅提交自己的檔案）。PM 已於本單 Line 42 裁決採納所有 REQ 並登錄 backlog（SA-237～SA-243）。所有提及的 REQ 檔案均存在且內容正確，並已 2026-12-12 再次確認 commit 與工作樹狀態。** 
+**Done：** SA-STUDY-cc-system-prompt 完成。REQ-237～REQ-243 重寫並新增 REQ-248（安全與拒絕界限），STUDY-cc-system-prompt.md 與 README 比對表同步更新，已於 commit 362ec514 提交（僅提交自己的檔案）。PM 已於本單 Line 42 裁決採納所有 REQ 並登錄 backlog（SA-237～SA-243）。所有提及的 REQ 檔案均存在且內容正確，並已 2026-12-12 再次確認 commit 與工作樹狀態。**
 
 SA NO-GAP v2.1.346
