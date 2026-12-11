@@ -1,7 +1,7 @@
 **Task ID:** PM-ABSORB-SA245-254
 **From:** pm（wD:pW）
 **To:** lead（wD:pT）
-**Background:** SA 2026-12-12 提交 Claude Code 對齊系列 REQ（237/238/239/240/241/242/243/248），已由 PM 依 AGENTS.md §4.2 A 吸收進 backlog（新增 SA-248～254，SA-240 已於 line 302 有 SA-242，不重複新增）。SA-245/247 為先前吸收、仍待派工。本單請 lead 依 PM 排序依序派工（moda swe，不派 swe-ommd）。
+**Background:** SA 2026-12-12 提交 Claude Code 對齊系列 REQ（237/238/239/240/241/242/243/248/249），已由 PM 依 AGENTS.md §4.2 A 吸收進 backlog（新增 SA-248～255；SA-240 已於 line 302 有 SA-242，不重複新增；SA-249 已於 line 302 有 SA-242，SA-249 用於 REQ-238）。SA-245/247 為先前吸收、仍待派工。本單請 lead 依 PM 排序依序派工（moda swe，不派 swe-ommd）。
 **Scope:** backlog 新增/待派工列表；lead 依排序從 main 建 worktree `<TaskID>-swe-N`，開 swe-N tab（label `swe-N`），送派工單 `handoff/<TaskID>-swe-N.md` 給對應 swe tab。
 **Acceptance Criteria:** lead 依下方 PM 排序派出所有待派工任務，並在本單 Reply 區寫每個任務的派工單絕對路徑與派工輸出。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md（SA-248～254 已寫入；SA-245/247 先前已寫入）
