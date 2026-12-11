@@ -30,3 +30,5 @@
 
 ## Reply
 coord: swe 已完成 PR-PER-TASK-swe-pr-check.md，PR 檢查工作流實作完成。2026-12-10
+
+**Done：PR-PER-TASK 平台合併改為單純 gh pr merge 工作流已設計並交 swe 實作（PR-PER-TASK-swe-pr-check.md），platform 角色縮為呼叫合併腳本與收尾，merge-guard 規則移至 PR 檢查。2026-12-10**

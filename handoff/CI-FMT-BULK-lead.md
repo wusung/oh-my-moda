@@ -16,3 +16,5 @@
 ## Reply
 coord: 决議派 swe 執行一次性 cargo fmt --all，步驟：1. 從 main 開 worktree 分支 CI-FMT-BULK-swe-<label>；2. 執行 cargo fmt --all 並 commit；3. 合併單註明 大量刪除：純格式化（cargo fmt --all）；4. 合入 main 後交 coordinator 改 fmt job 為阻擋。2026-12-10
 swe 實際執行：使用既有 worktree CI-FMT-BULK-swe-bulk-fmt（分支 CI-FMT-BULK-swe-bulk-fmt）執行 cargo fmt --all，提交 5a8ec3c8，並創建合併單 handoff/CI-FMT-BULK-merge-platform.md。等待 platform 批次處理。
+
+**Done：</p>2026-12-12，一次性 cargo fmt --all 已執行（commit 5a8ec3c8），合併單 /home/ubuntu/Workspace/oh-my-moda/handoff/CI-FMT-BULK-merge-platform.md 已建立，等待 platform 批次處理後合入 main，再由 coordinator 改 fmt job 為阻擋。**
