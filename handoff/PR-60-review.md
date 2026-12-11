@@ -1,4 +1,4 @@
-# PR #60（pr/user-merge-after-ci，head b2e59a030d586e83e4f2b598b81bff59734d03f7）review
+# PR #60（pr/user-merge-after-ci，head b2e59a030d586e83e4f2b598b81bff59734d0）review
 
 ## 結論：Review: FAIL
 
