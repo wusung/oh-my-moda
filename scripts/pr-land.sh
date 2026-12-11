@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開；review tab PASS＋auto 才核准，敏感路徑由使用者在 GitHub 按 Merge）合入 main。
+# 非批次 PR（head 分支 pr/<slug>，coordinator 以 pr-open.sh 開；review tab PASS＋auto 才核准，資源類／策略面由使用者在 GitHub 按 Merge）合入 main。
+#   2026-12-12：review PASS 的合併由 platform 執行 pr-merge.sh pr/<slug>，它以 PRLAND_REVIEW=1 呼叫本腳本（pr_lib.review_merge_denied 放行 platform tab）。
 #   使用者 2026-12-08：「現在修改應該都是送 PR」「platform 應該是處理 PR merge 到 main」。批次 PR（batch-*）仍走 batch-done.sh／pr-merge.sh。
 # 用法：bash /home/ubuntu/Workspace/oh-my-moda/scripts/pr-land.sh <PR 編號>   platform 執行（推進器規則 10d 通知）：判定 → 合併 → 本機 main 同步
 #       pr-land.sh --check <PR 編號>   不改 GitHub、不動本機 main（會 fetch origin main；同一 head 的 CI 失敗結果寫快取）：判定能否合併

@@ -25,7 +25,7 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
      說明結尾自動附「🤖 Generated with [Claude Code](https://claude.com/claude-code)」（已有就不重複）。
   6. 寫 PR 紀錄 handoff/<ID>-merge-platform.md（沿用合併單檔名：推進器的 swe／合併單狀態機照舊判讀「已交出」與「verify-fail 較新＝待修」；
      批次流程略過含 BODY_MARK 的紀錄）。開頭是腳本寫的欄位（**PR:**、**分支：**、**Worktree:**、**Head：**、**標題：**），之後是 PR 說明原文。
-之後：推進器規則 10b-pr 開 review tab 審查；merge-guard／CI／review 通過且在白名單內 → pr-merge.sh 以 gh pr merge 合併（scripts/py/pr_merge.py）；
+之後：推進器規則 10b-pr 開 review tab 審查；merge-guard／CI／review 通過且分級 auto → 推進器推 platform 執行 pr-merge.sh，以 gh pr merge 合併（scripts/py/pr_merge.py；2026-12-12）；
   FAIL → handoff/<ID>-verify-fail.md → 推進器開 swe 在原分支修 → 再執行本腳本重推。
 最後一行：TASKPR OPEN #<n> <url> <head 40 位> | TASKPR FAIL <原因>（exit 0／1）
 """

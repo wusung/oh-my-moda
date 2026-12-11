@@ -1,40 +1,39 @@
 #!/usr/bin/env -S python3 -I
-"""PR 合併分級（敏感路徑清單的正本；使用者 2026-12-09 核准）。
+"""PR 合併分級（user-merge 清單的正本）。
 
-原則：作者、審查者、合併者分開。review tab（review-start.sh）判定 PASS 後，
-  auto       → scripts/pr-merge.sh 以 merge commit 合併；
+使用者 2026-12-12：「讓 platform 合併吧！ 開放自動合併。 只有遇到資源類/策略面才需要由我處理」
+  （取代 2026-12-09「作者、審查者、合併者分開，合併只由推進器背景程序執行」與 2026-12-10 task／fix 白名單）。
+原則：作者（swe／coordinator／platform 批次）開 PR，review tab（review-start.sh）判定，platform 合併。review PASS 後：
+  auto       → 推進器推 platform 執行 scripts/pr-merge.sh <分支>（以 merge commit 合併；所有閘門都在腳本內）；
   user-merge → 只審不合：pr-merge.sh 回 `PR WAIT … user-merge（敏感路徑：…）`，等使用者在 GitHub 按 Merge
-               （只能選 Create a merge commit）。
-批次 PR（batch-*）、coordinator 的 pr/* PR 套用下列敏感清單；pr 另加 README／path_class。
-類別 task（swe 的 <TaskID>-…）與 fix（出版線修正分支 RELEASE-v*／REGRESS-*／INTEGRATE-*／FIX-*／DEVELOP-*）改用白名單（2026-12-10 A1／C1）：
-  先套敏感清單；未命中者只有 `oh-my-moda/crates/**`、`oh-my-moda/Cargo.toml`、`oh-my-moda/Cargo.lock`、`oh-my-moda/docs/**`
-  （basename next.md／changelog.md 除外：出版文件只由 PM 寫）是 auto，其他一律 user-merge（例：scripts/release.sh、scripts/ci-changes.sh、
-  docs/releases/next.md、根目錄 README）。fix 與 task 同一份白名單（理由：fix 的合併前檢查另有 merge-guard 規則 4——不得改 .github/、scripts/、
-  單檔變動 ≤300 行——白名單內的程式碼修正與 task PR 風險相同；一律 user-merge 會讓每個出版阻斷修正都卡在使用者手動合併，違反出版 cadence）。
+               （只能選 Create a merge commit）。只限資源類／策略面。
 
 範圍：PR diff＝merge-base(<base>, <head>)..<head>，`git diff --no-renames`（改名的舊路徑與新路徑都檢查）。
-任何一個路徑命中下列任一項 → user-merge（pr/* 與批次都適用；2026-12-09 五方審查補漏）：
-  - `.github/**`（含 workflows）、`.claude/**`（settings、skills 都是 agent 的行為規則）
-  - `scripts/hooks/**`、`scripts/git-hooks/**`、`scripts/py/**`（流程腳本與合併閘 pr_merge／pr_lib／review_start／本檔）
-  - `scripts/lib-*.sh`、`scripts/pr-*.sh`、`scripts/pump.sh`、`scripts/ci-result.sh`、`scripts/review-start.sh`、
-    `scripts/push-remote.sh`、`scripts/merge-guard.sh`
-  - 任何層級的 `.gitattributes`、`.gitmodules`、`.claude/settings*.json`
-  - 規則文件：任何層級的 `AGENTS.md`、`CLAUDE.md`，以及 `tasks/coordinator.md`
+user-merge（所有類別 batch／pr／task／fix；任何一個路徑命中下列任一項）：
+  - 防護／權限／CI 策略：`.github/**`、`scripts/hooks/**`、`scripts/git-hooks/**`、任何層級的 `.claude/settings*.json`
+  - 合併策略本身：`scripts/py/pr_policy.py`（本檔）
+  - 產品原則／規則文件：任何層級的 `AGENTS.md`、`CLAUDE.md`
+  - 資源上限：`scripts/cargo-limit.sh`（Rust 編譯同時最多 2 個）；建置設定 `oh-my-moda/.cargo/**`、`oh-my-moda/rust-toolchain.toml`
+    （git-guard 同列為受保護的建置設定；原 2026-12-09 USER 清單保留這兩項）
+  - 任何層級的 `.gitattributes`、`.gitmodules`
   - 檔名（basename，不分大小寫的子字串）含 secret｜token｜credential｜key（`monkey.sh` 也算：寧可誤判成 user-merge，不漏）
   - 符號連結（mode 120000）新增、變更或改型（刪除不算）
-  - 只對 pr/*：任何層級的 `README*`（對外文件），以及既有非批次 PR 路徑分類 path_class（原 lib-roles.sh pr_path_class，
-    2026-12-09 收斂到本檔、語意不變）有輸出者——
-    CODE（程式碼：任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path）：pr-open.sh 拒絕推送、pr-land.sh FAIL，
-      程式碼只走 task PR（回退時走批次）；本檔把它判 user-merge 是最後一道防線（萬一有含程式碼的 pr/* PR，review PASS 也不自動合併）；
-    USER（pr-land.sh 的 REQUIRES-USER：hooks、CI、lib-*.sh、push-remote、pr-*.sh、pump.sh、settings、建置與出版腳本、
-      Rust workspace、白名單外的一切，例如根目錄 README.md、handoff/）。也就是 pr/* 的 user-merge＝README ∪ CODE ∪ REQUIRES-USER ∪ 上列清單。
-其餘 → auto。空 diff → auto（沒有改動可合；由 review 判斷）。
+  - 只對 pr/*：程式碼（任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path）——pr-open.sh 拒絕推送、pr-land.sh FAIL，
+    程式碼只走 task PR；本檔把它判 user-merge 是最後一道防線。
+  - 只對 task／fix：basename next.md／changelog.md（出版文件只由 PM 寫）。
+  fix 另有 merge-guard 規則 4（不得改 .github/、scripts/，單檔 ≤300 行），由 task_guard.py 擋，與分級無關。
+其餘 → auto（含 scripts/py/**（本檔除外）、scripts/*.sh、lib-*.sh、pr-*.sh、pump.sh、.claude/skills/**、tasks/**、handoff/**、docs/**、README）。
+空 diff → auto（沒有改動可合；由 review 判斷）。
+
+類別 push（push_policy.py：推 main 前的檢查，不是合併分級）：上列清單＋原 2026-12-09 的「須走 PR」清單（PUSH_ONLY_*：`.claude/**`、
+  `scripts/py/**`、`scripts/lib-*.sh`、`scripts/pr-*.sh`、pump.sh、ci-result.sh、review-start.sh、push-remote.sh、merge-guard.sh、
+  `tasks/coordinator.md`）。理由：2026-12-12 放寬的是「review PASS 後誰合併」，不是「流程腳本可不經 review 直接推 main」。
 
 path_class（pr-open.sh／pr-land.sh 經 lib-roles.sh pr_path_class 一行呼叫）：
-  stdin 為 NUL 分隔路徑 → 每行「CODE<TAB>路徑」或「USER<TAB>路徑」；白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）沒有輸出。
-  比對沿用 bash case 的 glob 語意（* 可跨 /）。
+  stdin 為 NUL 分隔路徑 → 每行「CODE<TAB>路徑」（is_code_path）或「USER<TAB>路徑」（上列路徑型 user-merge 清單；pr-land 的 REQUIRES-USER）；
+  其他沒有輸出。2026-12-12 起 USER 與分級同一份清單（舊 USER_GLOBS／白名單外一律 USER 已移除）。
 
-用法：pr_policy.py classify --kind batch|pr|task|fix [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
+用法：pr_policy.py classify --kind batch|pr|task|fix|push [--repo <path>] [--rs <Rust workspace 目錄>] <base> <head>
       pr_policy.py path-class [--rs <Rust workspace 目錄>] < NUL 分隔路徑
   最後一行：`POLICY auto` | `POLICY user-merge <命中數> <前 3 個路徑，以「、」分隔>` | `POLICY ERROR <原因>`（exit 2）
 """
@@ -44,30 +43,28 @@ import re
 import subprocess
 import sys
 
-SENSITIVE_PREFIXES = (
-    (".github/", "防護／CI"), (".claude/", ".claude 設定與 skill"),
-    ("scripts/hooks/", "防護／CI"), ("scripts/git-hooks/", "防護／CI"), ("scripts/py/", "流程腳本／合併閘（Python）"),
+POLICY_PREFIXES = (
+    (".github/", "防護／CI"), ("scripts/hooks/", "防護／CI"), ("scripts/git-hooks/", "防護／CI"),
+    ("oh-my-moda/.cargo/", "建置設定／資源"),   # git-guard 同列為受保護的建置設定（build.jobs 等資源設定）
 )
-SENSITIVE_GLOBS = ("scripts/lib-*.sh", "scripts/pr-*.sh")   # fnmatch（* 可跨 /）
-SENSITIVE_FILES = frozenset({
+POLICY_FILES = {"scripts/py/pr_policy.py": "合併策略（pr_policy.py）", "scripts/cargo-limit.sh": "資源上限（cargo-limit.sh）",
+                "oh-my-moda/rust-toolchain.toml": "建置設定／資源"}
+# 類別 push 另加（原 2026-12-09 敏感清單；推 main 須走 PR，合併改由 platform）
+PUSH_ONLY_PREFIXES = (".claude/", "scripts/py/")
+PUSH_ONLY_GLOBS = ("scripts/lib-*.sh", "scripts/pr-*.sh")   # fnmatch（* 可跨 /）
+PUSH_ONLY_FILES = frozenset({
     "scripts/pump.sh", "scripts/ci-result.sh", "scripts/review-start.sh", "scripts/push-remote.sh", "scripts/merge-guard.sh",
+    "tasks/coordinator.md",
 })
-RULE_FILES = frozenset({"tasks/coordinator.md"})
 RE_SETTINGS = re.compile(r"(^|/)\.claude/settings[^/]*\.json$")
 RE_RULE_DOC = re.compile(r"(^|/)(AGENTS|CLAUDE)\.md$")
 RE_GIT_META = re.compile(r"(^|/)\.git(attributes|modules)$")
 RE_SECRET_NAME = re.compile(r"secret|token|credential|key", re.IGNORECASE)   # 子字串、不分大小寫：寧可誤判 user-merge 也不漏
-RE_README = re.compile(r"^README", re.IGNORECASE)
+SECRET_NAME_REASON = "憑證相關檔名"
 LINK_MODE = "120000"
 DEFAULT_RS = "oh-my-moda"
-KINDS = ("batch", "pr", "task", "fix")   # task／fix：敏感清單＋白名單（task_whitelisted）；sensitive_reason 只對 pr 加 README／path_class
-TASK_AUTO_FILES = frozenset({f"{DEFAULT_RS}/Cargo.toml", f"{DEFAULT_RS}/Cargo.lock"})
-TASK_AUTO_PREFIXES = (f"{DEFAULT_RS}/crates/", f"{DEFAULT_RS}/docs/")
-RE_TASK_AUTO_EXCLUDE = re.compile(r"(^|/)(next|changelog)\.md$", re.IGNORECASE)
-USER_GLOBS = ("scripts/hooks/*", "scripts/git-hooks/*", ".github/*", "scripts/lib-roles.sh", "scripts/lib-hook.sh", "scripts/lib-batch.sh",
-              "scripts/push-remote.sh", "scripts/pr-*.sh", "scripts/pump.sh", ".claude/settings*.json", "scripts/cargo-limit.sh",
-              "scripts/release.sh", "scripts/deploy-ommd.sh", "scripts/ci-rust-toolchain.sh")
-WHITELIST_GLOBS = ("scripts/*", ".claude/skills/*", "tasks/*", "docs/*", "AGENTS.md")
+KINDS = ("batch", "pr", "task", "fix", "push")
+RE_RELEASE_DOC = re.compile(r"(^|/)(next|changelog)\.md$", re.IGNORECASE)
 
 
 def is_code_path(path):
@@ -76,20 +73,27 @@ def is_code_path(path):
     return path.startswith("crates/") or "/crates/" in path or path.endswith(("Cargo.toml", "Cargo.lock", ".rs"))
 
 
-def task_whitelisted(path):
-    """task／fix 可自動合併的路徑（白名單）。"""
-    return (path in TASK_AUTO_FILES or path.startswith(TASK_AUTO_PREFIXES)) and not RE_TASK_AUTO_EXCLUDE.search(path)
+def policy_path_reason(path):
+    """路徑型的 user-merge 清單（不含符號連結、檔名規則）：命中 → 原因；否則 None。path_class 的 USER 也用它。"""
+    for pre, why in POLICY_PREFIXES:
+        if path.startswith(pre):
+            return why
+    if path in POLICY_FILES:
+        return POLICY_FILES[path]
+    if RE_SETTINGS.search(path):
+        return ".claude 設定"
+    if RE_RULE_DOC.search(path):
+        return "規則文件"
+    if RE_GIT_META.search(path):
+        return "git 屬性／子模組"
+    return None
 
 
 def path_class(path, rs=DEFAULT_RS):
-    """CODE｜USER｜None（白名單）。語意同原 lib-roles.sh pr_path_class。"""
+    """CODE｜USER｜None。rs 保留給呼叫端相容（2026-12-12 起 USER＝policy_path_reason，不再依 Rust workspace 目錄判定）。"""
     if is_code_path(path):
         return "CODE"
-    if any(fnmatch.fnmatchcase(path, g) for g in USER_GLOBS + (f"{rs}/*",)):
-        return "USER"
-    if any(fnmatch.fnmatchcase(path, g) for g in WHITELIST_GLOBS):
-        return None
-    return "USER"
+    return "USER" if policy_path_reason(path) else None
 
 
 def diff_base(git_ok):
@@ -102,36 +106,25 @@ def sensitive_reason(path, kind, rs=DEFAULT_RS, link=False):
     """命中 → 原因字串；否則 None。link：此路徑在 diff 中是符號連結（新增／變更／改型）。"""
     if link:
         return "符號連結（mode 120000）"
-    for pre, why in SENSITIVE_PREFIXES:
-        if path.startswith(pre):
-            return why
-    if path in SENSITIVE_FILES or any(fnmatch.fnmatchcase(path, g) for g in SENSITIVE_GLOBS):
-        return "合併閘／推送／流程腳本"
-    if RE_SETTINGS.search(path):
-        return ".claude 設定"
-    if RE_RULE_DOC.search(path) or path in RULE_FILES:
-        return "規則文件"
-    if RE_GIT_META.search(path):
-        return "git 屬性／子模組"
+    why = policy_path_reason(path)
+    if why:
+        return why
     if RE_SECRET_NAME.search(path.rsplit("/", 1)[-1]):
-        return "憑證相關檔名"
-    if kind == "pr":
-        if RE_README.match(path.rsplit("/", 1)[-1]):
-            return "README（對外文件，由使用者把關）"
-        c = path_class(path, rs)
-        if c == "CODE":
-            return "程式碼（pr/* 不得含程式碼，應走批次）"
-        if c == "USER":
-            return "REQUIRES-USER（path_class）"
-    if kind in ("task", "fix") and not task_whitelisted(path):
-        return "task／fix 白名單外（只有 oh-my-moda/crates、Cargo.toml、Cargo.lock、oh-my-moda/docs 可自動合併）"
+        return SECRET_NAME_REASON
+    if kind == "push" and (path.startswith(PUSH_ONLY_PREFIXES) or path in PUSH_ONLY_FILES
+                           or any(fnmatch.fnmatchcase(path, g) for g in PUSH_ONLY_GLOBS)):
+        return "流程腳本／規則（須走 PR）"
+    if kind == "pr" and is_code_path(path):
+        return "程式碼（pr/* 不得含程式碼，應走 task PR）"
+    if kind in ("task", "fix") and RE_RELEASE_DOC.search(path):
+        return "出版文件（next.md／changelog.md 只由 PM 寫）"
     return None
 
 
 def classify_paths(paths, kind, rs=DEFAULT_RS, links=()):
     """paths：可迭代的 repo 相對路徑 → ("auto"|"user-merge", [命中路徑，依輸入順序去重])。links：符號連結改動的路徑集合。"""
     if kind not in KINDS:
-        raise ValueError(f"kind 須為 batch、pr、task 或 fix：{kind}")
+        raise ValueError(f"kind 須為 batch、pr、task、fix 或 push：{kind}")
     links = set(links)
     hits, seen = [], set()
     for p in paths:

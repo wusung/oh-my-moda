@@ -21,7 +21,7 @@ PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
-CAP=3   # swe 同時存在上限（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3）；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
+CAP=1   # swe 同時存在上限（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3、2026-12-12 改 1（NIM 限流））；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
 # moda／ommd-moda agent 工作階段（ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm）；hooks 用同義的 lib-hook.sh hook_is_agent_session
@@ -521,9 +521,9 @@ herdr() {
 PR_APPROVED_DIR=/home/ubuntu/.local/state/oh-my-moda/pr-approved
 # pr_path_class（實作 scripts/py/pr_policy.py path_class，2026-12-09 收斂；pr/* 的 user-merge 分級也用它）：stdin 為 NUL 分隔的改動路徑（呼叫端一律 git diff --no-renames，改名的舊路徑也要列出）→ 每行
 #   「CODE<TAB>路徑」：程式碼（pr_policy.py is_code_path），只走批次，拒絕；
-#   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——防護與流程控制本身（hooks、git hooks、CI、
-#     角色／hook／批次共用函式庫、push-remote、pr-*.sh、推進器、.claude/settings*.json）、建置與出版腳本、Rust workspace 其他檔、白名單外；
-#   沒有輸出：白名單（scripts/ 其餘、.claude/skills/、tasks/、docs/、AGENTS.md）。
+#   「USER<TAB>路徑」：需使用者核准（使用者在 GitHub 按 Merge；review PASS 不自動合併）——資源類／策略面（pr_policy.py policy_path_reason，
+#     2026-12-12 與合併分級同一份：.github、scripts/hooks|git-hooks、.claude/settings*.json、pr_policy.py、AGENTS.md／CLAUDE.md、cargo-limit.sh…）；
+#   沒有輸出：其他一切（流程腳本、skill、tasks、handoff、docs、README）。
 #   與 lib-release.sh SENSITIVE_RE（release／backport 的受保護路徑）用途不同，見 skill reference/guards.md「敏感路徑的兩套定義」。
 pr_path_class() {
   python3 -I "$ROOT/scripts/py/pr_policy.py" path-class --rs "$RS"; }
