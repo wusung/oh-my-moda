@@ -549,8 +549,8 @@ def ticket_verdict(ctx, n, head):
     lines = review_lines(ctx, n)
     hl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Head:\*\*", x)]
     rl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Review:\*\*", x)]
-    if len(hl) != 1 or len(rl) != 1 or rl[0] != hl[0] + 1:
-        return ""
+    if len(hl) != 1 or len(rl) != 1 or rl[0] <= hl[0] or any(x.strip() for x in lines[hl[0] + 1:rl[0]]):
+        return ""   # Review 須緊接 Head，中間只容許空行（2026-12-11 PR #60：審查者多空一行 → 判定不成立、review tab 卡住擋住後續審查）
     m = re.match(r"^\s*\*\*Head:\*\*\s*`?([0-9a-f]{40})`?\s*$", lines[hl[0]])
     if not m or m.group(1) != head:
         return ""
