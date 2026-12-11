@@ -27,9 +27,10 @@ According to oh-my-moda workflow principles and AGENTS.md guidelines:
 **Conclusion:**
 Handoff file placement in SA-206-swe-ommd worktree is compliant with project standards. No violations detected.
 
+## Reply
 **Decision:** Handoff file placement verification passed; no issues found.
 **派給誰:** 無需派工（已確認無違規）
-**不需修:** 無需修程式碼或流程，handoff 檔案放置位置正確
+**不需修:** handoff 放置正確
 **預計驗證方式:**
 - 確認未來 SA-206-swe-ommd 工作樹中無 handoff/ 目錄，
 - 驗證 repository root handoff/ 目錄持續保存正確的 handoff 檔案，
