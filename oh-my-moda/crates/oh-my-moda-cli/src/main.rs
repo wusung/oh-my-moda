@@ -106,7 +106,6 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     (out, deprecated)
 }
 
-
 fn main() {
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
@@ -252,7 +251,6 @@ fn main() {
     let runtime = tokio::runtime::Runtime::new().expect("failed to build tokio runtime");
     runtime.block_on(async_main(args));
 }
-
 
 #[cfg(test)]
 mod tests;
