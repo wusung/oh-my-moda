@@ -12,3 +12,13 @@
 **Notes:** 三個 REQ 均為 Claude Code 2.1.345 對齊，來源 sa，不需通知 coordinator；實作由 moda swe 執行，不派 swe-ommd。排序與裁決已由 PM 完成，lead 不須重新裁決範圍。
 
 ## Reply
+
+派工結果（2026-12-12，lead）：
+
+| Task ID | 狀態 | 派工單 | worktree | commit | 合併單 |
+|---|---|---|---|---|---|
+| SA-246-swe-20261244 | 已派工，swe 實作完成 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-246-swe-20261244.md | /home/ubuntu/Workspace/oh-my-moda-wt/SA-246-swe-20261244/oh-my-moda | ed42c70be7c7b8e8621a2c6d16a2cbc260f867c3 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-246-merge-platform.md |
+
+排序依 PM-ABSORB：SA-246（已完成）→ SA-245 → SA-247。SA-245 與 SA-247 待後續派工。
+
+backlog SA-246 維持 Pending，等 platform 批次合併測試 PASS 後合入 main，再由 lead 改 Done。
