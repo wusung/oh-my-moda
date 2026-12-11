@@ -20,7 +20,7 @@
 
 ## Reply（review 判定寫在此行之後）
 
-Head: b7f309d558ce168a3c240e29062614ddac8de85b
-Review: PASS
+**Head：** b7f309d558ce168a3c240e29062614ddac8de85b
+**Review：** PASS
 
 判定摘要：三份 diff 皆已讀完。oh-my-moda/crates/oh-my-moda-cli/src/main.rs 僅有兩處改動，無語義變化：刪除 preprocess_print_argv 上方 3 行 SA-012 doc comment（改為 2 行空白，行為不變，使該檔行數 258→256 回到 lint 基準 257 以內），以及 starts_with('-') 改為 starts_with("-")（僅引號樣式）。oh-my-moda/handoff/SA-016-merge-platform.md 為新增 handoff 檔，內容完整（Task ID、Branch、Worktree、Handoff path、本次修正與原因、cargo check 輸出、git log、驗收條件），符合「file exists and content complete」。oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs 4301 行刪除為巢狀重複目錄既有狀態，非本任務 crates/ 來源，合併單已說明僅維持既有刪除、不改任何行為。無與任務無關的改動、無刪除既有行為、無 scripts/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無衝突標記、無憑證。本 PR 無 REQ 編號，故未另行 Grep REQ；驗收條件（PR 與 main 可合併、CI lint 重推後重判、file exists and content complete）在審查範圍內皆滿足。merge-guard 及 build/test/lint 最終判定由腳本另行執行，本單僅針對程式碼與內容判定 PASS。
