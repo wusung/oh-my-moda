@@ -1,8 +1,10 @@
 #!/usr/bin/env -S python3 -I
 """GitHub PR review 通過才合併（scripts/pr-merge.sh 的實作；2026-12-09 由 bash 改寫，輸出契約不變）。
 
-原則（使用者 2026-12-09）：作者、審查者、合併者分開——作者（platform 批次／coordinator）開 PR，review tab（review-start.sh）判定，
-  合併只由本腳本執行（推進器規則 10b 呼叫），不由任何 agent；碰敏感路徑（pr_policy.py，正本）的 PR 只審不合，等使用者在 GitHub 按 Merge。
+原則（使用者 2026-12-09；2026-12-12 改由 platform 合併）：作者（swe／platform 批次／coordinator）開 PR，review tab（review-start.sh）判定，
+  platform 合併——推進器在 PR APPROVED 時推 platform 執行本腳本一般模式（「讓 platform 合併吧！ 開放自動合併。 只有遇到資源類/策略面才需要由我處理」）；
+  所有閘門（merge-guard、衝突、review 判定、CI、分級）都在本腳本內，platform 無法略過。碰資源類／策略面路徑（pr_policy.py，正本）的 PR
+  只審不合，等使用者在 GitHub 按 Merge。
 
 用法：pr-merge.sh <分支>            一般模式
       pr-merge.sh --check <分支>    推進器用：不推、不開、不合併；做冪等的自動整理（關閉過期批次 OPEN PR、套用 review FAIL：label、留言、交接單；
@@ -15,7 +17,7 @@
     只收本 repo（非 fork）、base main、作者＝gh 登入帳號的 PR（其他 → PR FAIL 持續性）。
     review PASS＋auto 的合併接既有 pr-land.sh（PRLAND_REVIEW=1：review 判定視同核准登記；CI scripts-e2e／lint、先推 main、merge commit、
     本機 main 同步、index.lock 等判定全部沿用 pr-land.sh）：--check → pr-land.sh --check（READY → PR APPROVED）；一般模式 → pr-land.sh <n>。
-    分級 user-merge＝pr_policy（pr/* 另含 pr-land 的 REQUIRES-USER）。
+    分級 user-merge＝pr_policy（pr/* 另含程式碼；pr-land 的 REQUIRES-USER＝同一份清單的路徑型部分）。
     批次專屬步驟（過期 PR、verify-fail、撤下批次、任務清單）不適用。
   - <TaskID>-…（swe 的 task PR，PR-PER-TASK；使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）與出版線修正分支（RELEASE-v*／REGRESS-*／
     INTEGRATE-*／FIX-*／DEVELOP-*，類別 fix，2026-12-10 C1）：作者以 task_pr.py 推分支、開 PR，本腳本**不推、不開**（一般模式沒有 PR →
@@ -29,13 +31,13 @@
       ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
          （PENDING／ERROR → WAIT；FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
          2026-12-10 B6）；
-      ⑤ PASS → 分級（pr_policy task／fix 白名單：只有 oh-my-moda/crates、Cargo.toml、Cargo.lock、oh-my-moda/docs 可自動合併，其他 user-merge）；mergeable 須為 MERGEABLE；
-      ⑥ --check／--status → PR APPROVED；一般模式（只放行推進器背景程序，review_merge_denied）→
+      ⑤ PASS → 分級（pr_policy：資源類／策略面清單與 next.md／changelog.md → user-merge，其他 auto；2026-12-12）；mergeable 須為 MERGEABLE；
+      ⑥ --check／--status → PR APPROVED；一般模式（只放行 platform tab 與推進器背景程序，review_merge_denied）→
          gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
     合入後（一般模式；GitHub 上已 MERGED 的 task PR 重跑也走這段，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步
     （pr_lib.sync_main，持 .pr-land.lock）→ 第一次合入時寫 handoff/PR-<n>-done-platform.md（platform 收尾：報告、清理、通知 lead）並
     release.sh --dry-check，WOULD-RUN 就背景執行 release.sh（與 batch-done.sh 合入後相同）；標記 .pump/task-landed-<n>。
-    合入後也在 PR 紀錄追加「**已合入：**」行（紀錄比舊退回檔新，狀態機不再判「待修」）。合入只放行推進器背景程序（review_merge_denied）。
+    合入後也在 PR 紀錄追加「**已合入：**」行（紀錄比舊退回檔新，狀態機不再判「待修」）。合入只放行 platform tab 與推進器背景程序（review_merge_denied）。
     使用者退回（Close、此 head 上的 Request changes、使用者的 label review-fail）→ handoff/PR-<n>-review-fail-pm.md 交 PM 裁決（2026-12-10 B1）：
       Request changes 只看 commit＝目前 head 的審查（pr_lib.changes_requested；GitHub 的 reviewDecision 跨 head 不清除，不採用）；
       PM 單依 head 續寫一段（新 head 再被退回 → 追加並重新通知）；PM 在 Reply 寫「**放行：** <head 40 位>」→ 此 head 不再因 Request changes／
@@ -403,8 +405,8 @@ class Merge:
         if self.mode == "status":
             return self.out(f"PR APPROVED #{n}")
         why = L.review_merge_denied()
-        if why and self.mode != "status":   # PRLAND_REVIEW=1 的合併只放行推進器背景程序（git-guard 另擋 agent 執行 pr-merge.sh pr/*）
-            return self.out(f"PR WAIT #{n} {self.url(n)} {self.head} 合併只由推進器背景執行（{why}）")
+        if why and self.mode != "status":   # PRLAND_REVIEW=1 的合併只放行 platform 與推進器背景程序（git-guard 另擋其他 agent 執行 pr-merge.sh pr/*）
+            return self.out(f"PR WAIT #{n} {self.url(n)} {self.head} 合併只由 platform 或推進器背景執行（{why}）")
         land = str(self.ctx.root / "scripts" / "pr-land.sh")
         if self.mode == "run":
             self.comment_once(n, f"pass-{self.head}", f"**Review agent：PASS**（head `{self.head}`；handoff/PR-{n}-review.md）\n")
@@ -556,8 +558,8 @@ class Merge:
         if self.mode != "run":
             return self.out(f"PR APPROVED #{n}")
         why = L.review_merge_denied()
-        if why:   # 合併只放行推進器背景程序（同 pr/* 的 PRLAND_REVIEW）
-            return self.out(f"PR WAIT #{n} {self.url(n)} {h} 合併只由推進器背景執行（{why}）")
+        if why:   # 合併只放行 platform 與推進器背景程序（同 pr/* 的 PRLAND_REVIEW；2026-12-12）
+            return self.out(f"PR WAIT #{n} {self.url(n)} {h} 合併只由 platform 或推進器背景執行（{why}）")
         self.comment_once(n, f"pass-{h}", f"**Review agent：PASS**（head `{h}`；handoff/PR-{n}-review.md；merge-guard、CI 通過）\n")
         self.drop_own_label(n)
         owner = self.need_repo().split("/", 1)[0]
@@ -692,8 +694,8 @@ class Merge:
         """task PR 已在 GitHub 合併：驗 merge commit → 刪遠端分支 → 本機 main 同步 → 第一次時收尾（platform 單＋觸發出版）。冪等。"""
         ctx = self.ctx
         why = L.review_merge_denied()
-        if why:   # 2026-12-10 A4：收尾（刪遠端、同步本機 main、出版）只放行推進器背景程序
-            return self.out(f"PR WAIT #{n} {self.url(n)} {self.head} 已在 GitHub 合併；收尾只由推進器背景執行（{why}）")
+        if why:   # 2026-12-10 A4：收尾（刪遠端、同步本機 main、出版）只放行推進器背景程序；2026-12-12 起 platform 合併後也在同一次執行收尾
+            return self.out(f"PR WAIT #{n} {self.url(n)} {self.head} 已在 GitHub 合併；收尾只由 platform 或推進器背景執行（{why}）")
         if not re.fullmatch(r"[0-9a-f]{40}", M or ""):
             return self.fail_t(f"取不到 PR #{n} 的 merge commit")
         ctx.git("fetch", "-q", "origin", "main", timeout=120)
@@ -793,7 +795,7 @@ class Merge:
         body = "\n".join([
             f"platform 批次 `{B}` 合入 main（batch-done.sh 自動建立；build＋test＋驗收已在批次 worktree 通過）。", "",
             f"- 任務：{tasks or '（無）'}", f"- 測過的 commit：`{SHA}`", "",
-            "**Review：** review agent 自動審查（結果以結構化留言貼在此）：PASS → 腳本以 merge commit 合併（碰敏感路徑則改由使用者合併）；FAIL → 加 label `review-fail`，列出的任務退回修正。",
+            "**Review：** review agent 自動審查（結果以結構化留言貼在此）：PASS → platform 以 pr-merge.sh 用 merge commit 合併（碰資源類／策略面路徑則改由使用者合併）；FAIL → 加 label `review-fail`，列出的任務退回修正。",
             "使用者也可直接按 Merge（只能選 **Create a merge commit**），或留言後 Close／Request changes／加 label `review-fail` 退回（交 PM 逐任務裁決）。", ""])
         rc, o, e = self.gh("pr", "create", "--base", "main", "--head", B, "--title", f"{B}：{tasks or '批次'}", "--body-file", "-", input=body)
         got = L.parse_pr_url(o + e)

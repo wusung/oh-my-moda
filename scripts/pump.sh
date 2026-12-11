@@ -7,7 +7,7 @@
 #   2 swe-N  ：依 swe_facts 階段推本人（dev/handoff/fix）；wait 等批次不推；done（批次 PASS）→ 有 Pending 推 lead 派下一個任務給它，否則關 tab
 #  10 platform：批次驗證。收集合併單，最舊等滿 BATCH_WAIT（預設 600s，使用者 2026-12-06 由 30 分改 10 分）或沒有 dev-N 在工作 → 開 BATCH-<id>-platform.md，一次合併＋完整測試；FAIL 退回原 dev-N（不在才推 lead）；PASS → platform 以 batch-done.sh 部署
 #  10b PR   ：批次 PR 等 review → 開 review tab（review-start.sh）；review agent PASS／使用者 Merge → 推進器背景執行 batch-done.sh 合入並通知 platform；review agent 逐任務 FAIL → 撤下批次（verify-fail 已寫）；使用者退回 → 推 PM 裁決；PR FAIL → 推 triage
-#            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS 由 pr-merge.sh 合併；碰敏感路徑（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
+#            coordinator 的 pr/* PR 同樣開 review tab（單一實例、批次優先）→ PASS（PR APPROVED）推 platform 執行 pr-merge.sh 合併（使用者 2026-12-12）；碰資源類／策略面（pr_policy.py）只審不合、等使用者按 Merge；FAIL → 推 coordinator
 #  10c review：判定成立或批次／pr/* PR 結束 → 關 review tab（以開工紀錄的 pane 辨識）
 #  10d 非批次 PR：coordinator 的 pr/<slug> PR CI 通過（pr-land.sh --scan READY）→ 推 platform 執行 pr-land.sh；已合併未同步 → 推 platform 重跑
 #   1 出版   ：main 在最新的 release 切點（各 rc／正式版 tag 與 main 的 merge-base 中最新者）之後有程式碼變動（有未出版的任務），
@@ -198,7 +198,7 @@ elif [ ${#pend[@]} -gt 0 ]; then
   fi
 fi
 # 10b-pr coordinator 的 pr/* PR（使用者 2026-12-09：作者、審查者、合併者分開）：OPEN、head 分支 pr/*、作者＝gh 登入帳號、非 fork → 沒有判定開 review tab（單一實例，
-#   批次 PR 待審時批次優先）、review PASS＋auto＋CI 通過 → pr-merge.sh 合併；user-merge 只審不合；FAIL → 交接單推 coordinator。實作與節流：scripts/py/pr_pump.py 檔頭。
+#   批次 PR 待審時批次優先）、review PASS＋auto＋CI 通過 → 推 platform 執行 pr-merge.sh 合併（2026-12-12）；user-merge 只審不合；FAIL → 交接單推 coordinator。實作與節流：scripts/py/pr_pump.py 檔頭。
 #   觸發事件：handoff/ 寫入（review 單寫回）叫醒推進器；備援間隔：GitHub 端沒有本機事件來源，背景掃描每 PR_POLL（180）秒最多一次。
 while IFS=$'\t' read -r qk qc qp qm; do push "$qk" "$qc" "$qp" "$qm"; done < <(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" scan --batch-state "${prs:-}")
 

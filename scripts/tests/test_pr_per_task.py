@@ -137,22 +137,23 @@ class Kinds(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_lib.py"), "push-kind", "SA-1-swe-2"], capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "PR")
 
-    def test_policy_whitelist(self):
-        """A1／C1：task 與 fix 都是白名單——只有 oh-my-moda/crates/**、Cargo.toml、Cargo.lock、oh-my-moda/docs/**（不含 next.md、changelog.md）自動合併。"""
+    def test_policy_task_fix(self):
+        """2026-12-12（取代 A1／C1 白名單）：task／fix 只有資源類／策略面清單與 next.md／changelog.md 是 user-merge，其他 auto。"""
         for kind in ("task", "fix"):
             for p in ["oh-my-moda/crates/x/src/main.rs", "oh-my-moda/Cargo.toml", "oh-my-moda/Cargo.lock", "oh-my-moda/docs/a.md",
-                      "oh-my-moda/docs/requirements/backlog.md"]:
+                      "oh-my-moda/docs/requirements/backlog.md", "README.md", "docs/usage.md", "scripts/release.sh", "scripts/ci-changes.sh",
+                      "oh-my-moda/build.rs", "scripts/py/pr_merge.py", "handoff/x.md", ".claude/skills/x/SKILL.md", "tasks/coordinator.md"]:
                 with self.subTest(kind=kind, p=p):
                     self.assertEqual(P.classify_paths([p], kind)[0], "auto")
-            for p in ["README.md", "docs/usage.md", "scripts/release.sh", "scripts/ci-changes.sh", "docs/releases/next.md",
-                      "oh-my-moda/docs/releases/next.md", "oh-my-moda/docs/changelog.md", "oh-my-moda/build.rs", "oh-my-moda/.cargo/config.toml",
-                      "scripts/py/pr_merge.py", ".github/workflows/ci.yml", "AGENTS.md", "scripts/hooks/git-guard.sh", "x/api-key.md", "handoff/x.md"]:
+            for p in ["docs/releases/next.md", "oh-my-moda/docs/releases/next.md", "oh-my-moda/docs/changelog.md", "oh-my-moda/.cargo/config.toml",
+                      ".github/workflows/ci.yml", "AGENTS.md", "scripts/hooks/git-guard.sh", "x/api-key.md", "scripts/py/pr_policy.py",
+                      "scripts/cargo-limit.sh", ".claude/settings.json"]:
                 with self.subTest(kind=kind, p=p):
                     self.assertEqual(P.classify_paths([p], kind)[0], "user-merge")
-            cls, hits = P.classify_paths(["oh-my-moda/crates/x/src/main.rs", "scripts/release.sh"], kind)
-            self.assertEqual((cls, hits), ("user-merge", ["scripts/release.sh"]))
+            cls, hits = P.classify_paths(["oh-my-moda/crates/x/src/main.rs", "scripts/py/pr_policy.py"], kind)
+            self.assertEqual((cls, hits), ("user-merge", ["scripts/py/pr_policy.py"]))
         self.assertEqual(P.classify_paths(["oh-my-moda/crates/x/src/main.rs"], "pr")[0], "user-merge")   # pr/* 仍不得含程式碼
-        self.assertEqual(P.classify_paths(["docs/usage.md"], "batch")[0], "auto")   # 批次維持黑名單
+        self.assertEqual(P.classify_paths(["docs/usage.md"], "batch")[0], "auto")
         with self.assertRaises(ValueError):
             P.classify_paths(["a"], "bogus")
 
@@ -370,6 +371,31 @@ esac""")
         t2 = lead.read_text()
         self.assertEqual(t2.count(f"（head {H1}）"), 1, "新 head 追加一段")
         self.assertLess(t2.index(f"（head {H1}）"), t2.index("## Reply"), "追加段在 Reply 之前")
+
+    def test_approved_pushes_platform_merge(self):
+        """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。"""
+        self.herdr("[]", "[]")
+        out = self.scan([("30", "SA-30-swe-1", H1, "PR APPROVED #30", ""), ("31", "pr/x", H2, "PR APPROVED #31", ""),
+                         ("32", "SA-32-swe-2", H1, "PR APPROVED #32", f"PR MERGED #32 {H2}")])
+        self.assertEqual([(x[0], x[1], x[2]) for x in out],
+                         [(f"pr-merge-30-{H1[:12]}", "600", L.PLAT_PANE), (f"pr-merge-31-{H2[:12]}", "600", L.PLAT_PANE)])
+        self.assertIn(f"bash {self.ctx.root}/scripts/pr-merge.sh SA-30-swe-1 2>&1 | tail -3", out[0][3])
+        self.assertIn("不要直接 gh pr merge", out[0][3])
+        self.assertIn("scripts/pr-merge.sh pr/x ", out[1][3])
+
+    def test_worker_approved_not_merged(self):
+        """worker 對 PR APPROVED 只跑 --check、不跑一般模式 pr-merge.sh（合併交 platform）。"""
+        log = pathlib.Path(self.tmp.name) / "prm.log"
+        self.write("scripts/pr-merge.sh", f'echo "$*" >> {log}; echo "PR APPROVED #40"\n')
+        self.write("scripts/ci-result.sh", "echo CI PASS\n")
+        pr = {"number": 40, "headRefName": "SA-40-swe-1", "headRefOid": H1, "author": {"login": "me"}, "isCrossRepository": False, "baseRefName": "main"}
+        os.environ["PR_GH_LOGIN"] = "me"
+        os.environ["PRLAND_REPO"] = "me/repo"
+        L._CACHE.clear()
+        with mock.patch.object(L, "run_json", side_effect=lambda cmd, **k: [pr] if "open" in cmd else []):
+            self.assertEqual(pr_pump.worker(self.ctx, False), 0)
+        self.assertEqual(log.read_text().splitlines(), ["--check SA-40-swe-1"])
+        self.assertEqual(pr_pump.read_results(self.ctx), [("40", "SA-40-swe-1", H1, "PR APPROVED #40", "")])
 
     def test_plain_wait_and_pr_branch_no_push(self):
         self.herdr("[]", "[]")

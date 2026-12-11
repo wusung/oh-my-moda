@@ -14,6 +14,7 @@ CLI（lib-roles.sh 用）：
                                             → pr-land.sh 合併前重新驗證：OK（exit 0）| WAIT／ERROR <原因>（exit 1）
   pr_lib.py --root R handoff-filter <路徑…>  → 推進器規則 11：去掉與開工紀錄對不上的 handoff/PR-<n>-review.md
   pr_lib.py --root R persist <n> <head>     → 判定成立就保存（record_verdict）並印出 PASS｜FAIL｜（空）
+  pr_lib.py is-platform                     → exit 0：呼叫者在 platform tab 的 pane 內（platform_pane；git-guard 規則 d 用）；否則 1
 task PR（PR-PER-TASK，使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 的任務分支 `<TaskID>-…`（is_task_branch）各開一張 PR；
   出版線修正分支（RELEASE-v<X.Y.Z>-…、REGRESS-…、INTEGRATE-…、FIX-…、DEVELOP-…；is_fix_branch，類別 fix）也以 task_pr.py 開 PR 進 main（2026-12-10 C1）。
   兩者合稱「變更分支」（is_change_branch）：pr_merge.py／pr_pump.py／review_start.py／task_pr.py／migrate_merge_tickets.py／work_audit.py 共用本檔的
@@ -593,13 +594,39 @@ def is_agent_session(env=None):
     return AGENT_URL in (env.get("ANTHROPIC_BASE_URL", ""), env.get("OMMD_BASE_URL", ""))
 
 
-def review_merge_denied(env=None):
-    """review PASS 合併（pr-merge.sh pr/*、PRLAND_REVIEW=1）只放行推進器的背景程序：agent 工作階段或在 herdr pane 內（有 HERDR_PANE_ID）→ 原因；否則 ""。"""
+PLATFORM_LABEL = "platform"   # platform tab 的 label（沒有 rel-* 對應角色）
+
+
+def platform_pane(env=None):
+    """呼叫者是 platform tab 內的 pane → True（使用者 2026-12-12：platform 負責合併）。
+    HERDR_PANE_ID → herdr pane list --workspace wD 的 tab_id（有 HERDR_TAB_ID 時須一致）→ herdr tab list 的 label＝platform。
+    查不到、不一致或 herdr 失敗 → False（fail-closed）。只防出錯的 agent：git-guard 以 hook 程序自己的環境判斷，指令前綴改 HERDR_* 騙不過 hook。"""
     env = os.environ if env is None else env
+    pane, tab = env.get("HERDR_PANE_ID", ""), env.get("HERDR_TAB_ID", "")
+    if not pane:
+        return False
+    try:
+        panes = (run_json(["herdr", "pane", "list", "--workspace", WS], timeout=30) or {})["result"]["panes"]
+        pt = next(p.get("tab_id") for p in panes if isinstance(p, dict) and p.get("pane_id") == pane)
+        if not pt or (tab and tab != pt):
+            return False
+        tabs = (run_json(["herdr", "tab", "list", "--workspace", WS], timeout=30) or {})["result"]["tabs"]
+        return any(isinstance(t, dict) and t.get("tab_id") == pt and t.get("label") == PLATFORM_LABEL for t in tabs)
+    except (KeyError, TypeError, StopIteration, AttributeError):
+        return False
+
+
+def review_merge_denied(env=None):
+    """review PASS 合併（pr-merge.sh 一般模式的 task／fix 合併與收尾、pr/* 的 PRLAND_REVIEW=1）放行：platform tab 的 pane（platform_pane；
+    使用者 2026-12-12 改由 platform 合併）、推進器的背景程序（沒有 pane 變數、非 agent 工作階段；已合併 PR 的收尾）。
+    其他 agent 工作階段或在其他 herdr pane 內 → 原因；放行 → ""。"""
+    env = os.environ if env is None else env
+    if env.get("HERDR_PANE_ID") and platform_pane(env):
+        return ""
     if is_agent_session(env):
-        return "偵測到 moda agent 工作階段"
+        return "偵測到 platform 以外的 moda agent 工作階段"
     if env.get("HERDR_PANE_ID"):
-        return f"在 herdr pane {env.get('HERDR_PANE_ID')[:40]} 內執行"
+        return f"在 platform 以外的 herdr pane {env.get('HERDR_PANE_ID')[:40]} 內執行"
     return ""
 
 
@@ -693,8 +720,9 @@ def approval(ctx, apd, n, head, requ, use_review, mb="", write=False):
     req = f" REQUIRES-USER {requ}" if requ else ""
     if write:
         legacy_registry(ctx, apd, n)
-    if use_review and review_merge_denied():
-        return f"WAIT PRLAND_REVIEW 只放行推進器背景程序（{review_merge_denied()}），不核准"
+    why = use_review and review_merge_denied()
+    if why:
+        return f"WAIT PRLAND_REVIEW 只放行 platform 與推進器背景程序（{why}），不核准"
     if not (use_review and review_verdict(ctx, n, head) == "PASS"):
         return f"WAIT 未核准（review tab 尚未判定 PASS；敏感路徑等使用者在 GitHub 按 Merge）{req}"
     if requ:
@@ -769,6 +797,8 @@ def main(argv):
     if len(argv) == 2 and argv[0] == "push-kind":
         print(push_kind(argv[1]))
         return 0
+    if argv == ["is-platform"]:   # git-guard 規則 d：呼叫者（hook 程序的環境）是 platform tab → exit 0
+        return 0 if platform_pane() else 1
     if len(argv) < 3 or argv[0] != "--root":
         print("用法：pr_lib.py --root <repo> verdict|lines|pick|cleanup|review-running …", file=sys.stderr)
         return 2

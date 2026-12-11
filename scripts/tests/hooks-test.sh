@@ -799,7 +799,18 @@ for cs in 'bash scripts/pr-merge.sh pr/x' 'bash scripts/pr-merge.sh --check pr/x
           'bash scripts/pr-merge.sh RELEASE-v0.2.0-x'; do
   expect deny "PRM pr-merge.sh pr/*、task、fix：$cs" $GH "$(bj "$cs" "$R")"
 done
-why "PRM 理由" "只由推進器背景執行"
+why "PRM 理由" "只由 platform 執行"
+# 2026-12-12：platform tab（hook 程序自己的 HERDR_PANE_ID→tab label＝platform）可執行 pr-merge.sh pr/*、task、fix；其他 pane、不一致、指令前綴冒充都擋
+set_tabs "${DEFTABS[@]}" wD:t7=platform
+for cs in 'bash /home/x/scripts/pr-merge.sh pr/x 2>&1 | tail -3' 'bash scripts/pr-merge.sh SA-1-swe-2' 'bash scripts/pr-merge.sh RELEASE-v0.2.0-x'; do
+  expect allow "PRM platform 執行：$cs" $GH "$(bj "$cs" "$R")" HERDR_PANE_ID=wD:p77 HERDR_TAB_ID=wD:t7
+done
+expect deny "PRM swe pane 執行 pr-merge.sh" $GH "$(bj 'bash scripts/pr-merge.sh pr/x' "$R")" HERDR_PANE_ID=wD:p50 HERDR_TAB_ID=wD:t5
+expect deny "PRM platform pane 但 HERDR_TAB_ID 不一致" $GH "$(bj 'bash scripts/pr-merge.sh pr/x' "$R")" HERDR_PANE_ID=wD:p77 HERDR_TAB_ID=wD:t5
+expect deny "PRM 沒有 HERDR_PANE_ID（只有 platform tab）" $GH "$(bj 'bash scripts/pr-merge.sh pr/x' "$R")" HERDR_TAB_ID=wD:t7
+expect deny "PRM 指令前綴冒充 platform pane" $GH "$(bj 'HERDR_PANE_ID=wD:p77 HERDR_TAB_ID=wD:t7 bash scripts/pr-merge.sh pr/x' "$R")" HERDR_PANE_ID=wD:p50 HERDR_TAB_ID=wD:t5
+set_tabs "${DEFTABS[@]}"
+expect deny "PRM platform pane 但 tab 已不是 platform" $GH "$(bj 'bash scripts/pr-merge.sh pr/x' "$R")" HERDR_PANE_ID=wD:p77 HERDR_TAB_ID=wD:t7
 for cs in 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'env PRLAND_REVIEW=1 bash scripts/pr-land.sh 3' 'export PRLAND_REVIEW=1; bash scripts/pr-land.sh 3' \
           "bash -c 'PRLAND_REVIEW=1 bash scripts/pr-land.sh 3'"; do
   expect deny "PRM PRLAND_REVIEW 旗標：$cs" $GH "$(bj "$cs" "$R")"
