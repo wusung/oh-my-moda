@@ -6,7 +6,7 @@
 
 ## 總覽與執行方式（原 Status、Overview）
 - herdr workspace `wD`。各角色 tab 以 **moda CLI** 執行（coordinator 為 Claude Code；swe-ommd 例外，用 ommd）。`ommd` 已可自舉（BOOT-1～4 Done），目前只在 swe-ommd tab 試跑。
-- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、review、rel-triage、rel-pm；多實例：swe-N（上限 3）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐試跑：swe-ommd。
+- 單一實例：coordinator、lead、pm、sa、platform、triage；臨時單一：qa、review、rel-triage、rel-pm；多實例：swe-N（上限 1，`CAP`；使用者 2026-12-12 由 3 改 1：共用 NVIDIA NIM 金鑰限流 10 RPM）、rel-swe-N（出版專用，上限 2，與 swe 名額互不計入）；常駐試跑：swe-ommd。
 - **出版資源獨立**（使用者 2026-12-10：「把 release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線工作（RELEASE-fail、REGRESS、backport、凍結線修正、出版計畫、changelog、正式版標記、rc 驗收判定）交臨時 tab `rel-triage`／`rel-pm`／`rel-swe-N`，用完即關；triage／pm／swe-N 只做功能開發與 main 的問題。
 - **不使用** test-N、qa-N 多實例與 `test` tab（單一的 `qa` tab 不在此限）。
 - 決策與實作分離：lead 只做決策（技術設計、標準、tool 框架、架構方向）並確保實作符合；實作由專職角色做（swe 寫 code、platform 測試／部署／維運、qa 實測、pm 判定）。
@@ -58,7 +58,7 @@
 - 不做：寫程式、腳本或交付物（越權）、改流程規則正本、細部測試、管 CI、派 backlog 沒有的任務、往上請示技術決定（只有權限／破壞性操作、資源上限〔新增 lead 實例、實例數超限〕才經 coordinator 上報使用者）。
 - 輸入：PM（核准的 proposal、範圍、驗收條件）、使用者（技術異常、營運問題）。輸出：架構圖、設計文件、決策紀錄，存 `docs/architecture/`。DoD：設計經 PM 審過、決策附理由。
 - **triage 分工**：擋部署的缺陷（release.sh／部署失敗、推進器自動開 dev-N 失敗的 verify-fail、同任務多分支收斂與合併衝突、ommd 缺陷、主 tree 未提交程式碼、main 非批次變動、MERGE-UNKNOWN、push 失敗、`PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`）歸 triage；lead 專注需求、Pending 派工、架構與 QA 抽審。同一任務掛著這些失敗單時歸 triage。
-- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 3（所有 `swe-*` tab 都計入，`swe-ommd` 與出版專用 `rel-swe-*` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。不得用其他 label 開 tab 跑 swe 工作（例：`FIX-…`）：agent 建立或改名 tab 只能用 `swe-<數字>`、`swe-ommd` 或常駐角色 label，不得另開 workspace，啟動 moda／claude／codex／ommd 的 tab 也必須是這些 label，均由 `herdr-prompt-guard.sh` 擋（2026-12-09）。
+- **swe 開 tab**：編號全域遞增不重用（`next_n swe` 取號）；上限 1（lib-roles.sh `CAP`，2026-12-12 由 3 改 1：NIM 限流；所有 `swe-*` tab 都計入，`swe-ommd` 與出版專用 `rel-swe-*` 除外），建立前先 `herdr tab list --workspace wD` 數現有 tab 並確認 label 未被使用，滿了排隊；label 一律 `swe-<數字>`（非數字命名或超上限由 `herdr-prompt-guard.sh` 擋）。不得用其他 label 開 tab 跑 swe 工作（例：`FIX-…`）：agent 建立或改名 tab 只能用 `swe-<數字>`、`swe-ommd` 或常駐角色 label，不得另開 workspace，啟動 moda／claude／codex／ommd 的 tab 也必須是這些 label，均由 `herdr-prompt-guard.sh` 擋（2026-12-09）。
 - **出版阻斷單搶佔 swe 名額**（使用者 2026-12-08：「出版阻斷單可搶佔 swe 名額的規則現在就加」；2026-12-10 起出版線修正〔RELEASE-fail／REGRESS／backport〕改用 rel-swe 名額、由 rel-triage 派，不搶佔功能 swe，本條只適用功能面的阻斷單）：出版阻斷的修正單（RELEASE-fail、BATCH-*-test-fail-triage、部署失敗、INTEGRATE-fail／DEVELOP-TEST-fail 衍生的修正，及其派出的 FIX-* 單）優先於所有一般任務取得 swe 名額，**不得因名額已滿而等待**。swe 已滿時，lead（或 triage）在 15 分鐘內選一個正在做一般任務、優先序最低（同優先序取進度最少）的 swe-N 搶佔：依下一條「中斷 swe」先把半成品 diff 存到 `handoff/backup/<TaskID>/`，關 tab，被搶佔任務在 backlog 退回 Pending（Notes 記「被出版阻斷 <單號> 搶佔」），再以 `next_n swe` 開新 swe-N 派出版阻斷單。不得搶佔：同為出版阻斷單的 swe、已交合併單等待批次的 swe（tab 已關不佔名額）。Reply 寫被搶佔的 swe／任務與理由。推進器規則 3e 在修正單建立滿 10 分鐘仍沒有 swe 在做時催 lead（From／To／Assignee 含 triage 時同時給 triage）並提示搶佔對象（30 分鐘一次）；已催 ≥1 次且（連續催 3 次後 10 分鐘仍閒置，或自判定閒置起 ≥90 分鐘）；或自判定閒置起 ≥180 分鐘一律上報 → 【上報使用者】送 coordinator。搶佔本身仍由 lead／triage 執行（規則正本 automation.md 規則 3e）。
 - 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`（`git -C <worktree> diff > handoff/backup/<TaskID>/<TaskID>-swe-N.diff`，副檔名 `.diff` 或 `.patch`），關 tab 或退回（關 tab 防護 herdr-prompt-guard 看到該目錄有比工作樹最新修改還新的 diff／patch 才放行未 commit 的 swe tab；存檔後又改了工作樹就要重存），再指派新 swe-N（附原 Task ID）。
 - **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
@@ -103,7 +103,7 @@
   4. FAIL：開始換檔後才失敗時，舊版已保留為 `~/.cargo/bin/<執行檔>.prev`，執行 `deploy-ommd.sh --rollback` 確認回到上一版（「沒有可用的 CI 執行檔」在備份前結束，主執行檔沒動，不要回滾）；再以 `handoff/<TaskID>-deploy-fail.md`（錯誤輸出、main hash）交 **triage**（推進器規則 3 推送）；swe tab／worktree 已清理，由 triage 指派新 swe-N（附原 Task ID）。
   5. 查部署版本：`deploy-ommd.sh --status`；每日 Done 稽核第 ⑥ 項以此核對是否已實際部署。
 
-## swe-N（臨時，上限 3；N 全域遞增不重用）（原 Multi-Instance Roles）
+## swe-N（臨時，上限 1；N 全域遞增不重用）（原 Multi-Instance Roles）
 - 寫新腳本預設 Python（標準庫、`python3 -I`）；修改既有 bash 時把改到的那段改成 Python、刪除舊 bash 寫法。規則見 `reference/scripts.md`「撰寫新腳本：預設 Python」。
 - 改 repo 內檔案用 Claude Code 原生 Edit／Write 工具（使用者 2026-12-10：「移除 codemod……回到 claude code 原本的作法」）：先 Read 再 Edit，`old_string` 從 Read 輸出逐字複製；程式碼一律用自己 worktree 的絕對路徑。機械性、由資料決定的內容寫 `scripts/py/gen_*.py` 產生器。規則見 `reference/scripts.md`「改檔工具：Edit／Write 與 Python 產生器」。
 - 唯一多實例角色；tab label＝herdr agent name＝`swe-N`。按任務需要建立，不預先開滿；達上限排隊。一個實例同一時間只處理一個 Task ID。
@@ -111,7 +111,7 @@
 - peer review 由 review tab 審 task PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
 - 做：在 `oh-my-moda-wt/<TaskID>-swe-N` 改 code（含單元測試）→ commit（訊息含 Task ID；本機不編譯，build／test 由 GitHub CI 判定）→ `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> --title "<摘要>" --body-file -` 推分支、開 task PR（PR 紀錄 `handoff/<TaskID>-merge-platform.md` 由腳本寫；lifecycle.md §3.0）。不直接用 gh。
 - 生命週期：開出 task PR 後**推進器立即關 tab**（不等 review 結果；worktree／分支保留）。PR 與 main 衝突 → 推進器推最新派工單指向該分支的 swe tab 在原 worktree 併 main 解衝突、重推；沒有這樣的 tab → 在 `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷），規則 10 以 swe-fix-start.sh 開 swe，`swe_facts` 判 conflict 階段（先 `git merge main`、解衝突、cargo check、commit、task_pr.py 重推）。verify-fail（merge-guard／CI／review FAIL）→ 推進器以 `scripts/swe-fix-start.sh <TaskID>` 開新 dev-N，沿用原分支與 worktree，交接單 `handoff/<TaskID>-swe-N.md`；修完以 task_pr.py 重推（同一張 PR 更新）即關 tab；名額滿則排隊。verify-fail 檔內有 `**暫停：** <理由>` 行時不開 dev-N（coordinator／triage 收斂用；刪除該行即恢復）。
-- **Redo 專用 dev**：backlog 有 Redo 時保留一個 swe 名額；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 main 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe。
+- **Redo 專用 dev**：backlog 有 Redo 時保留一個 swe 名額；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 main 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe（CAP＝1 時＝0：backlog 有待處理的 Redo 或有 swe 在做 Redo 時，lead 不派 Pending，唯一名額留給 Redo；Redo 清空後才派 Pending）。
 - **退回分類**：verify-fail（platform 批次寫，或 pr-merge.sh 依 review 逐任務 FAIL 清單寫／追加）與驗收 FAIL（PM 判定）都標 `**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`。實作缺陷 → 推進器直接開 dev-N；需求待釐清 → 先推 PM 執行 `handoff/CLARIFY-procedure-pm.md`（要改 REQ 時協同 SA），退回檔出現 `**釐清完成：**` 行後才派 dev-N，結論寫進 dev 交接單；結論為「不需重派」則不派。dev 不實作退回檔註明屬其他任務的條件。
 - 測試與 QA：task／fix PR 的 build／test 由 GitHub CI 判定（pr-merge.sh 合併前查），platform 收尾時寫 `docs/test-reports/<ID>.md` 與 `docs/qa/<ID>.md` 留可稽核證據；PR 被退回或合併失敗時推進器通知 platform（只記錄、不動作），收尾時一併記在 `docs/qa/<ID>.md`。無證據檔視同未測。原 swe-N 中斷或 platform 驗證 FAIL 退回時，接手的新 swe-N 沿用同一分支與 worktree，附原 Task ID 與分支名。
 - 中斷或關 tab 前未完成：commit WIP 到自己的分支，交接單寫明分支名供接續（Git Worktree §8）。
@@ -131,7 +131,7 @@
 - 不做：功能開發的 backlog 排序與 REQ 吸收（pm）、寫 code。
 
 ## rel-swe-N（臨時，出版專用，上限 2；N 與 swe 同一序列 `next_n swe`）
-- label `rel-swe-<n>`（`<n>` 用 `next_n swe` 取號，與 swe-N 不重號）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 3 互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
+- label `rel-swe-<n>`（`<n>` 用 `next_n swe` 取號，與 swe-N 不重號）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 1（`CAP`）互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
 - 開：`scripts/swe-fix-start.sh <TaskID>` 在 Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*`（或帶 `--rel`）時開 rel-swe；rel-triage 派 backport 修正時同 swe 開 tab 寫法（label 改 `rel-swe-<n>`，交接單 `handoff/<ID>-rel-swe-<n>.md`）。
 - 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`）；開出 PR 後推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
 
