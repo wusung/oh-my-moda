@@ -15,3 +15,5 @@
 **裁決：** 派 swe 實作 SA-246。請 swe 在 oh-my-moda 工作樹中實作 customHeadersHelper 設定功能，依照 REQ-244-custom-headers-helper.md 的所有 FR 和 AC 完成實作。實作後請 swe 使用 `task_pr.py open SA-246` 開 PR。
 **派工完成：** 2026-12-10 15:20
 SA-246-swe-<timestamp>.md
+
+**裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b，已合入 main 9e020100，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。

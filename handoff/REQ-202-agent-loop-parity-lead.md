@@ -28,3 +28,5 @@
 **最後檢查：** 2026-12-10 15:45:00
 
 **完成：** 2026-12-10
+
+**裁決完成：** 2026-12-10，REQ-202-agent-loop-parity 已採用（FR-202-01/02 為 Claude Code 預設工具組＋專用工具優先 system prompt），backlog SA-202 維持 Redo High，排序無變更。
