@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-64-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3fa43480395fe3be6dcbd1d541dff72e433466d1
+**Review：** PASS
+
+審查摘要：PR #64（pr/platform-merge-policy）將合併權責從推進器背景程序收斂為 platform 執行，並把合併分級的 user-merge 範圍收斂為「資源類／策略面」（.github/**、scripts/hooks/**、scripts/git-hooks/**、.claude/settings*.json、scripts/py/pr_policy.py、AGENTS.md／CLAUDE.md、scripts/cargo-limit.sh、oh-my-moda/.cargo/**、oh-my-moda/rust-toolchain.toml、.gitattributes／.gitmodules、憑證相關檔名、符號連結、pr/* 程式碼、task／fix 的 next.md／changelog.md），其餘全部 auto（含 scripts/py/**（pr_policy.py 除外）、scripts/*.sh、.claude/skills/**、tasks/**、handoff/**、docs/**、README）。推 main 前的 push_policy 類別維持較寬的 2026-12-09 清單，不放寬。新增 pr_lib.py is-platform / platform_pane 與 git-guard 規則 d，以 hook 程序自己的 HERDR_PANE_ID／HERDR_TAB_ID 查 herdr tab label＝platform，fail-closed；pr-merge.sh / pr-land.sh 的 review_merge_denied 放行 platform pane 與推進器背景 worker，拒絕其他 agent 工作階段與 herdr pane。pr_pump.py worker 不再合併 PR APPROVED，改由 scan 階段推 platform（key pr-merge-<n>-<head12>、600 秒）。所有 reference 檔（lifecycle、guards、roles、automation、scripts、release）與測試（hooks-test、pr-flow-test、test_pr_lib、test_pr_per_task、test_pr_policy、test_push_policy、test_task_merge）已同步更新，自洽。未發現明顯正確性 bug、繞過防護、憑證外洩、流程改動未同步更新 reference 檔、備份暫存檔或衝突標記。敏感路徑 scripts/py/pr_policy.py 本身在 checks.md 已標記，PASS 後不自動合併，改由使用者在 GitHub 合併。
