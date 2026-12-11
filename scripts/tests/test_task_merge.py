@@ -285,6 +285,18 @@ class TaskMerge(Repo):
         self.assertIn("user-merge（敏感路徑：docs/usage.md）", last)
         self.assertFalse(self.merged())
 
+    def test_user_merge_path_with_red_ci_rejected_not_user_merge(self):
+        """CI 先於分級：碰敏感路徑但 CI 紅燈 → CI FAIL 退回，不交使用者合併（PR #34）。"""
+        self.git("checkout", "-q", self.BR, cwd=self.wt)
+        self.write("docs/usage.md", "x\n", base=self.wt)
+        self.h = self.commit("doc", cwd=self.wt)
+        self.pr["headRefOid"] = self.h
+        self.ci(1, f"RUN 78 commit={self.h}\nCI FAIL lint\n")
+        self.verdict("PASS")
+        last = self.run_merge()
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）"), last)
+        self.assertNotIn("user-merge", last)
+
 
 class FixMerge(TaskMerge):
     """fix 分支（出版線修正）走同一流程；merge-guard 另加規則 4。"""

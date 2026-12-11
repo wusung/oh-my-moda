@@ -38,6 +38,10 @@ SA_PANE = "wD:p18"
 TRIAGE_PANE = "wD:pF8"
 LEAD_PANE = "wD:pT"
 PLAT_PANE = "wD:pZ"
+# 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：不是 pane，是 tab label；推進器 push 遇到 rel-* 改呼叫 rel_start.py（找 tab／開 tab）
+REL_TRIAGE = "rel-triage"
+REL_PM = "rel-pm"
+REL_CAP = 2                    # rel-swe-<n> 上限（同 lib-roles.sh REL_CAP；不計入 swe CAP）
 TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
@@ -75,6 +79,11 @@ def is_fix_branch(b):
     """出版線修正分支（類別 fix）：FIX_BR_RE，backport 除外。"""
     b = b or ""
     return bool(FIX_BR_RE.match(b)) and not BACKPORT_RE.search(b)
+
+
+def is_rel_branch(b):
+    """出版線修正（交 rel-triage／rel-pm）：RELEASE-v*、REGRESS-*、*-backport-v*。"""
+    return bool(re.match(r"^(RELEASE-v|REGRESS-)", b or "")) or bool(BACKPORT_RE.search(b or ""))
 
 
 def is_change_branch(b):
@@ -374,8 +383,9 @@ def _lock(path, wait):
             time.sleep(1)
 
 
-def sync_main(ctx, target, desc, wait=600):
-    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫）。成功 → ""；失敗 → 原因。
+def sync_main(ctx, target, desc, wait=600, who="pr_merge.py"):
+    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫，推進器規則 0 由 main_sync.py 呼叫）。成功 → ""；失敗 → 原因。
+    who：同步 commit 訊息標註的呼叫端。
     持 .pr-land.lock（推進器規則 11 在持鎖期間不自動 commit；push-remote.sh 一般模式回 PUSH SKIP），主 tree 須在 main。
     本機 main 是 target 祖先 → ff；分岔（本機有 GitHub 沒有的 commit，推進器規則 11 常態）且 merge-tree 無衝突 → 建同步 commit
     （第一親代本機 main、第二親代 target）再 ff；不 reset、不遺失本機 commit；真衝突才失敗。"""
@@ -398,7 +408,7 @@ def sync_main(ctx, target, desc, wait=600):
                 rc, t, e = ctx.git("merge-tree", "--write-tree", lm, target)
                 if rc:
                     return f"本機 main 與 {target[:12]}（{desc}）衝突，無法自動同步：請 coordinator 裁決處理後重跑"
-                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，pr_merge.py）")
+                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，{who}）")
                 c = c.strip()
                 if rc or not c:
                     return f"建立本機 main 同步 commit 失敗：{last_line(e)[:200]}"
@@ -540,8 +550,8 @@ def ticket_verdict(ctx, n, head):
     lines = review_lines(ctx, n)
     hl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Head:\*\*", x)]
     rl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Review:\*\*", x)]
-    if len(hl) != 1 or len(rl) != 1 or rl[0] != hl[0] + 1:
-        return ""
+    if len(hl) != 1 or len(rl) != 1 or rl[0] <= hl[0] or any(x.strip() for x in lines[hl[0] + 1:rl[0]]):
+        return ""   # Review 須緊接 Head，中間只容許空行（2026-12-11 PR #60：審查者多空一行 → 判定不成立、review tab 卡住擋住後續審查）
     m = re.match(r"^\s*\*\*Head:\*\*\s*`?([0-9a-f]{40})`?\s*$", lines[hl[0]])
     if not m or m.group(1) != head:
         return ""

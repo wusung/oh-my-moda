@@ -20,8 +20,8 @@ while IFS=$'\t' read -r tab label; do
   if is_ommd_pane "$pane"; then runner=ommd; st=$(ommd_status "$pane")
   else runner=moda; st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes"); fi
   task=""; stage=""; detail=""
-  if [[ "$label" =~ ^swe- ]]; then IFS=$'\t' read -r stage task detail <<<"$(swe_facts "$label")"; detail=${detail:0:160}; fi
-  case "$label" in lead|pm|sa|platform) kind=常駐 ;; swe-ommd) kind=常駐（ommd） ;; swe-*) kind=swe ;; *) kind=其他 ;; esac
+  if [[ "$label" =~ ^(rel-)?swe- ]]; then IFS=$'\t' read -r stage task detail <<<"$(swe_facts "$label")"; detail=${detail:0:160}; fi
+  case "$label" in lead|pm|sa|triage|platform) kind=常駐 ;; swe-ommd) kind=常駐（ommd） ;; swe-*) kind=swe ;; rel-*) kind=出版臨時 ;; *) kind=其他 ;; esac
   jq -nc --arg r "$label" --arg k "$kind" --arg p "$pane" --arg x "$runner" --arg s "$st" --arg t "$task" --arg g "$stage" --arg d "$detail" \
     '{role:$r,kind:$k,pane:$p,runner:$x,status:$s,task:$t,stage:$g,detail:$d}'
 done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | emit roles

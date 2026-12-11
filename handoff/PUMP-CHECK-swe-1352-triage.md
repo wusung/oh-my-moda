@@ -12,6 +12,7 @@
 **AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
 **Decision:** swe-1352 确实闲置且狀態無法判定（无活动证据），仅存在零字节泵标记文件。无需进一步行动。
 **派給誰:** 无需派工（已完成检查）
+**不需修:** 无（swe-1352 闲置，无活动证据，仅存在零字节泵标记文件，无需修复）
 **交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/PUMP-CHECK-swe-1352-triage.md
 **預計驗證方式:** 
 - 确认无新的 swe-1352 活动（如交接单、worktree、分支或合并单出现），

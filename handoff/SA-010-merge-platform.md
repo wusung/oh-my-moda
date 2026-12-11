@@ -2,9 +2,9 @@
 **PR:** #37 https://github.com/wusung/oh-my-moda/pull/37
 **分支：** SA-010-swe-20261226
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-20261226
-**Head：** 919ca7cfe0f9def32d85e2084f814af605533ae6
+**Head：** 9470fba749e5054b975f9d65716adfcb06a4a941
 **標題：** Redo fix resume exit code and plugin compilation
-**開立：** task_pr.py 2026-12-10 13:57:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-10 16:21:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-010
@@ -30,6 +30,9 @@ warning: unused dependency `markdown`
 help: consider removing the dependency on `markdown`
 warning: `oh-my-moda-ui` (manifest) generated 4 warnings
 git log main..HEAD:
+9470fba7 SA-010: fix session resume exit code for zero name matches (FR-010-13) Change exit code from 1 to 2 when session not found by name (hits.len() == 0)
+919ca7cf SA-010: Fix resume exit codes for invalid UUID and name-based cases
+c1c56ba7 SA-010: Verify exit codes for resume command (no functional change)
 500db34e SA-010: Fix resume non-UUID exit code and plugin compilation error
 19e4d73e SA-010: Fix resume non-UUID exit code and plugin compilation error
 4af76324 SA-010: Restore name-based resume functionality for --resume <name>

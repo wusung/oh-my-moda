@@ -19,17 +19,22 @@ deny() { hook_deny herdr-prompt "$1" "$cmd" "$2"; }   # <類別> <理由>
 #     moda agent 建立（tab create）或改名（tab rename）tab 時，label 只能是 swe-<數字>、swe-ommd 或常駐角色（lib-roles.sh RESIDENT 與 platform、review、qa、watchdog）；
 #     不得 workspace create（另開 workspace 不受 swe 名額管控）；在 tab 內以 pane run／send-text 啟動 moda／claude／codex／ommd，或 agent start，該 tab 的 label 也須符合。
 #     swe-<數字> 另受上限 CAP（非數字命名也算、swe-ommd 不算）。依 lib-hook.sh 詞法逐個簡單指令判斷。
+#     出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP，與 swe CAP 互不計入）、rel-triage、rel-pm（各最多 1 個）。
 . /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh
-TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd "
-tab_ok() { [[ $1 =~ ^swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
-TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、swe-ommd 或常駐角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入 swe 名額、推進器也無法核對事實。"
+TABOK=" ${!RESIDENT[*]} platform review qa watchdog swe-ommd rel-triage rel-pm "
+tab_ok() { [[ $1 =~ ^(rel-)?swe-[0-9]+$ || $TABOK == *" $1 "* ]]; }
+TABMSG="tab label 只能是 swe-<數字>（用 lib-roles.sh next_n swe 取號）、rel-swe-<數字>（出版線修正，同樣 next_n swe 取號）、swe-ommd 或常駐／臨時角色（${TABOK# }）——skill reference/roles.md「swe 開 tab」；非規定命名的 tab 不計入名額、推進器也無法核對事實。"
 tab_of_pane() { local t; t=$(command herdr pane list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg p "$1" '[.result.panes[]|select(.pane_id==$p)][0].tab_id // empty'); [ -n "$t" ] && command herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "$t" '[.result.tabs[]|select(.tab_id==$t)][0].label // empty'; }
 check_cap() { local n; n=$(role_count swe); [ "$n" -lt "$CAP" ] || deny swe-cap "已攔截：swe 已達上限 $n/$CAP（skill reference/roles.md swe-N），排隊等現有 swe 交合併單後由推進器關 tab 再開。"; }
+check_rel_cap() { local n; n=$(role_count rel-swe); [ "$n" -lt "$REL_CAP" ] || deny rel-swe-cap "已攔截：rel-swe 已達上限 $n/$REL_CAP（skill reference/roles.md rel-swe-N；與功能 swe 名額互不計入），排隊等現有 rel-swe 開出 PR 後由推進器關 tab 再開。"; }
+check_rel_one() { herdr tab list --workspace $WS 2>/dev/null | jq -e --arg l "$1" '.result.tabs[]|select(.label==$l)' >/dev/null && deny rel-dup "已攔截：$1 tab 已存在（出版專用臨時角色各最多 1 個）；要派工請 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/rel_start.py --root /home/ubuntu/Workspace/oh-my-moda push $1 --msg <訊息>（tab 已存在就推到該 tab）。"; return 0; }
 check_label() { # <label> <動作>
   [ -n "$1" ] || deny tab-label "已攔截：herdr $2 沒有指定 --label。$TABMSG"
   [[ $1 == swe-* && $1 != swe-ommd && ! $1 =~ ^swe-[0-9]+$ ]] && deny swe-label "已攔截：swe tab 一律命名 swe-<數字>（用 lib-roles.sh next_n swe 取號），$1 不符。非數字命名也佔 swe 名額且推進器無法核對事實。"
   tab_ok "$1" || deny tab-label "已攔截：herdr $2 的 label「$1」不符規定。$TABMSG"
   [[ $1 =~ ^swe-[0-9]+$ ]] && check_cap
+  [[ $1 =~ ^rel-swe-[0-9]+$ ]] && check_rel_cap
+  [[ $1 == rel-triage || $1 == rel-pm ]] && [ "$2" = "tab create" ] && check_rel_one "$1"
   return 0
 }
 hook_lex "$cmd"
@@ -89,7 +94,7 @@ backup_fresh() {
 while read -r tab; do
   [ -n "$tab" ] || continue
   lbl=$(herdr tab list --workspace "${tab%%:*}" 2>/dev/null | jq -r --arg t "$tab" '.result.tabs[]|select(.tab_id==$t)|.label')
-  [[ "$lbl" =~ ^swe-.+$ ]] || continue
+  [[ "$lbl" =~ ^(rel-)?swe-.+$ ]] || continue   # rel-swe 同 swe：未完工不得關
   IFS=$'\t' read -r st id fact <<<"$(swe_facts "$lbl")"
   # 出版阻斷單搶佔／中斷 swe（roles.md）：半成品已存到 handoff/backup/<TaskID>/（*.diff／*.patch 比工作樹還新）→ 放行關 tab（2026-12-08）；
   #   搶佔對象可在 dev、handoff、fix 階段（lib-roles.sh preempt_pick），三者一律比照（2026-12-09 審查 C4）

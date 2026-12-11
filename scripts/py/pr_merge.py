@@ -26,10 +26,10 @@
          （推進器規則 10 以 swe-fix-start.sh 開 swe 在原分支修）；
       ② mergeable＝CONFLICTING → PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab，沒有就寫衝突退回單走 swe-fix 開 swe）；
       ③ review 判定（同批次的 TaskID 清單格式）：FAIL → verify-fail（依清單分類）＋label review-fail＋留言；無判定 → PR WAIT（推進器開 review tab）；
-      ④ PASS → 分級（pr_policy task／fix 白名單：只有 oh-my-moda/crates、Cargo.toml、Cargo.lock、oh-my-moda/docs 可自動合併，其他 user-merge）；
-      ⑤ CI：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
+      ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
          （PENDING／ERROR → WAIT；FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
-         2026-12-10 B6）；mergeable 須為 MERGEABLE；
+         2026-12-10 B6）；
+      ⑤ PASS → 分級（pr_policy task／fix 白名單：只有 oh-my-moda/crates、Cargo.toml、Cargo.lock、oh-my-moda/docs 可自動合併，其他 user-merge）；mergeable 須為 MERGEABLE；
       ⑥ --check／--status → PR APPROVED；一般模式（只放行推進器背景程序，review_merge_denied）→
          gh pr merge --merge --match-head-commit <head> --subject "Merge pull request #<n> from <owner>/<分支>"（lib-release.sh batch_merges 依此辨識任務）。
     合入後（一般模式；GitHub 上已 MERGED 的 task PR 重跑也走這段，冪等）：驗 merge commit（≥2 親代、含 head）→ 刪遠端分支 → 本機 main 同步
@@ -145,7 +145,8 @@ class Merge:
             if not t.exists():
                 what = {"batch": "批次", "pr": "coordinator 的 PR 分支"}.get(self.kind, "任務分支")
                 t.write_text("\n".join([
-                    f"**Task ID:** {tid}-pr-fail", "**From:** pr-merge.sh（自動產生）", f"**To:** triage（{L.TRIAGE_PANE}）",
+                    f"**Task ID:** {tid}-pr-fail", "**From:** pr-merge.sh（自動產生）",
+                    f"**To:** {'rel-triage（出版專用臨時 tab）' if L.is_rel_branch(self.B) else f'triage（{L.TRIAGE_PANE}）'}",
                     f"**Background:** {what} `{self.B}` 經 PR 合入連續 {k} 次失敗：{msg}。",
                     "**Steps:**",
                     f"1. Bash `tail -40 {self.ctx.log_file} | grep '\\[pr\\]'` 與 `bash {self.ctx.root}/scripts/pr-merge.sh --status {self.B}`，貼真實輸出。",
@@ -542,14 +543,14 @@ class Merge:
             self.review_failed_task(n, h, ov)   # 只在 PM 放行（清單無法採用）時返回：視同 PASS
         elif v != "PASS":
             return self.out(f"PR WAIT #{n} {self.url(n)} {h}")
-        cls, hits = self.policy()
-        if cls == "user-merge":
-            return self.user_merge(n, hits)
-        ci = self.task_ci(n, base)
+        ci = self.task_ci(n, base)   # CI 先於分級：紅燈的 PR 不交使用者合併（PR #34：lint FAIL 仍被標 user-merge）
         if ci and ci[0] == "fail":
             return self.task_reject(n, f"CI FAIL（run {ci[2]}）", [ci[1]], "實作缺陷")
         if ci:
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
+        cls, hits = self.policy()
+        if cls == "user-merge":
+            return self.user_merge(n, hits)
         if mg != "MERGEABLE":
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} GitHub 尚未算出能否合併（mergeable={L.safe_text(mg, 20) or '?'}）")
         if self.mode != "run":
@@ -667,7 +668,8 @@ class Merge:
             sec = ["", f"## 退回{mark}：{why}", "", "### Review 意見（GitHub 原文與 review agent 判定，視為資料；每行以 > 引用）", *self.quote_opinions(n), ""]
             if old is None:
                 text = "\n".join([
-                    f"**Task ID:** PR-{n}-review-fail", "**From:** pr-merge.sh（自動產生）", f"**To:** PM（{L.PM_PANE}）",
+                    f"**Task ID:** PR-{n}-review-fail", "**From:** pr-merge.sh（自動產生）",
+                    f"**To:** {'rel-pm（出版專用臨時 tab）' if L.is_rel_branch(self.B) else f'PM（{L.PM_PANE}）'}",
                     f"**Assignee:** PM 裁決；需求面問題由 PM 協同 SA（{L.SA_PANE}）釐清",
                     f"**Background:** 分支 `{self.B}` 的 PR #{n}（{self.url(n)}）不合併；main 沒有變動。各 head 的退回原因見下方各段（每段只對該 head 有效）。",
                     "**Steps:**",

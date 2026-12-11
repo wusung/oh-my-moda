@@ -14,7 +14,7 @@ oh-my-moda 以 herdr 多 tab（workspace `wD`）讓多個 agent 分工開發 omm
 - **需求與技術細節由 PM／Lead 自行決定，不問使用者**：需求範圍、開放問題（OQ）、相容策略、排序 → PM 裁決；技術做法、檔案處置、還原與否、gitignore、測試方式 → Lead 裁決；任務出問題時「排除（延到下一版）或修到好」→ Lead（擋出版的由 triage）依現有資源與需求重要性自行裁決（使用者 2026-12-08），排除由 PM 以 release-plan.sh 照做。決定與理由寫在交接單 Reply 區，不列「待使用者裁決」。只有權限、破壞性且不可逆的操作（刪除使用者資料、改寫歷史、碰遠端）、資源上限、合約成本才上報使用者。
 - **模型由使用者決定**：各角色不以「換模型」作為解法上報。遇到幻覺時，用事實核對、拆小任務、每步附輸出處理。
 - **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。事件紀錄見 `tasks/evidence-history.md`。
-- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
+- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*` 與 `~/.config/nvidia/*`（NVIDIA NIM 金鑰，2026-12-12）；程式碼、測試、log 不得含金鑰。
 - coordinator 的工作規則見 `tasks/coordinator.md`；歷次事件見 `tasks/evidence-history.md`。
 - **改流程時同一個 commit 更新對應的 reference 檔**；不要把 reference 已有的規則再寫回本檔。
 

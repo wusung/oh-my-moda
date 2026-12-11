@@ -11,4 +11,15 @@
 **先前退回的 head：** 3c7df5b67f08、5134ee1917e8、fa52e3e83689（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-205-swe-20261224` 的 PR #36 第 4 次退回：review agent FAIL（head 5b40f0a7031125da5974a9081a8f2260f1f1a545）
+**先前退回的 head：** 3c7df5b67f08、5134ee1917e8、fa52e3e83689（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-205-swe-20261224` 的 PR #36 第 4 次退回：CI FAIL（run 48549415963）（head 5e70272373f6a706e7c74e451dbb64acb0fbadcc）
+**先前退回的 head：** 3c7df5b67f08、5134ee1917e8、fa52e3e83689（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
+coord: 依 SA-205-exclude-lead，SA-205 已排除 v0.2.0，本輪次上限任務作廢，關閉 PR #36。2026-12-10

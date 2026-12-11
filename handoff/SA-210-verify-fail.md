@@ -20,3 +20,26 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #30 merge-guard FAIL（head 8db8100471696c462cedb771cd2a8f0ddb88a7f6）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #30 merge-guard FAIL（head 8db8100471696c462cedb771cd2a8f0ddb88a7f6），PR https://github.com/wusung/oh-my-moda/pull/30
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 273 40dbd96 comprehensive_test.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-005.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-018.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；40dbd96 oh-my-moda/tests/acceptance/D-023.sh:16 tool if echo "$out" | sed -n '/^● Bash(/,/^$/p' | tail -n +2 | head -1 | grep -q '^⎿'；40dbd96 oh-my-moda/tests/accep
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #54 merge-guard FAIL（head 4fd398dacca3a6b4e8cb213c1a2ed02537b059a9）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #54 merge-guard FAIL（head 4fd398dacca3a6b4e8cb213c1a2ed02537b059a9），PR https://github.com/wusung/oh-my-moda/pull/54
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 淨刪除 8162 行（新增 8017）：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs.orig(-2572) oh-my-moda/crates/oh-my-moda-config/src/settings.rs(-1368) oh-my-moda/crates/oh-my-moda-cli/src/main.rs(-1242)——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 f3b571a oh-my-moda/tests/acceptance/D-018.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

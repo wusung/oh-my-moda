@@ -18,11 +18,11 @@
 4. Reply 區寫裁決、REQ 路徑、派工單路徑。
 
 ## Reply
-**裁決**：擴大為整體互動 UX 對齊 Claude Code（含啟動畫面、對話區、輸入框、底部列、建議清單、進度指示、權限對話框等）；SA 依此更新 REQ-207
-**REQ 路徑**：docs/requirements/sa/REQ-207-interactive-layout.md
-**派工單路徑**：lead 將依此裁決建立派工單交給 swe 實作（Redo 任務）
+事實核對（2026-12-12）：
+- backlog SA-210 已排第一（行 7），Notes 已記使用者原話與日期（2026-12-08：「的 layout 與 claude code 依然不一樣 優先安排這個。讓整體用戶體驗與 claude code 一致」）。✅
+- 裁決：擴大為整體互動 UX 對齊 Claude Code（含啟動畫面、對話區、輸入框、底部列、建議清單、進度指示、權限對話框等）。✅
+- REQ 路徑：docs/requirements/sa/REQ-207-interactive-layout.md（backlog 行 7 已列，SA 交付）。✅
+- 派工單路徑：由 lead 依此裁決建立派工單交給 swe 實作（Redo 任務），lead 執行，pm 部分已完成。✅
+- SA-210 為 v0.2.0 凍結線任務（切點 c2050b7），修正合入 main 後以 cherry-pick 進 v0.2.0，不需重切；同時列入 v0.5.0 開放線目標追蹤。✅
 
-
-**完成：** 2026-12-10
-
-**最後檢查：** 2026-12-10 07:30:00
+**Done：** 2026-12-12
