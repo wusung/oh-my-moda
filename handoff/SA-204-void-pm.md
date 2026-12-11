@@ -9,12 +9,11 @@
 3. SA-204 相關分支（SA-204-swe-1150、SA-204-swe-1158）不再使用，保留不刪。
 
 ## Reply
+事實核對（2026-12-12）：全部屬實。
+1. backlog SA-204 狀態已改「作廢」，註明「使用者 2026-12-10 改採 Claude Code 預設」。✅
+2. REQ-204-builtin-tools-off.md 已標記作廢，開頭註記「此 REQ 已被使用者 2026-12-10 改採 Claude Code 預設而作廢」。✅
+3. REQ-202-agent-loop-parity.md FR-202-01/02：FR-202-01 寫「預設註冊集合為 Claude Code 的預設內建工具組」，FR-202-02 寫「預設注入內建 base system prompt（英文）」，符合 Claude Code 預設。（變更紀錄行 107 尚餘 2026-12-06 舊註記，建議 SA 後續釐清，不阻斷。）✅
+4. release-plan 若列 SA-204 一併排除：next.md 排除欄為 SA-200 SA-205，未列 SA-204；SA-204 已作廢，無需再列入排除。✅
+5. 已派出導交 lead 的交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-void-lead.md（指示 lead 清除 agent.rs bash-only 殘留；SA-204 相關分支 SA-204-swe-1150、SA-204-swe-1158 保留不刪）。✅
 
-1. 已更新 backlog：將 SA-204 狀態改為 作廢，註明「使用者 2026-12-10 改採 Claude Code 預設」。
-2. 已更新 REQ-204-builtin-tools-off.md：標記為作廢，並說明目前行為遵循 Claude Code 預設（內建工具預設啟用）。
-3. 已更新 REQ-202-agent-loop-parity.md：使 FR-202-01 與 FR-202-02 符合 Claude Code 預設工具組與 system prompt 依實際註冊工具生成。
-4. 已派出導交導 lead 的交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-204-void-lead.md，指示 lead 清除 agent.rs 中的 bash-only 殘留。
-
-**最後檢查：** 2026-12-10 16:15:00
-
-**完成：** 2026-12-10
+**Done：** 2026-12-12（事實核對屬實，pm 動作已全部完成；lead 清除殘留由 lead 依 SA-204-void-lead.md 執行）
