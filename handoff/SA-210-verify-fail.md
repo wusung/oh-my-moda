@@ -51,3 +51,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #63 review agent FAIL（head 5554ff560384ead43e51d88212f18e051c83486b）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #63 review agent FAIL（head 5554ff560384ead43e51d88212f18e051c83486b），PR https://github.com/wusung/oh-my-moda/pull/63
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜PR 說明僅宣稱移除 D-018.sh 與 crates/ 清理（.orig 檔、重複目錄），但實際 diff 觸及數百個與任務無關的檔案:.claude/skills/oh-my-moda-workflow/（新增 SKILL.md ＋ 7 份 reference 文檔）、.github/workflows/（ci.yml 549 行等 CI 設定）、AGENTS.md、READMEs、LICENSE、docs/batches/*、docs/qa/*、docs/test-reports/*、handoff/* 等；docs/requirements/backlog.md 被刪除（264 行）；docs/bootstrap/ommd-watch.md 變更 992 行。D-018.sh 並未在 diff 中實際刪除，反而新增 D-018.py，與說明與驗收條件不符。修改了 .claude/skills/*、.github/workflows/*、.gitignore、AGENTS.md 等敏感路徑，per checks.md 這些屬 PASS 後不自動合併、須使
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

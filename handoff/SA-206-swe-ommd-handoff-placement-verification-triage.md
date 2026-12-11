@@ -2,7 +2,7 @@
 **From:** User verification request
 **To:** triage（出版阻斷優先，TRIAGE-procedure.md 步驟 0）
 **Background:** User requested verification of handoff file placement in SA-206-swe-ommd worktree per ommd agent monitoring. Evidence showed: 工作樹內無 handoff/ 目錄；repository root handoff/ 目錄存在正確的 handoff 檔案；git status 顯示 working tree clean；cargo check 通過。
-**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
 
 **Verification Details:**
 - Worktree location: /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd/
