@@ -44,3 +44,5 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+**釐清完成：** 2026-12-12 22:45:22 PM —— dev 要做：依 REQ-104 修訂，execute_cell 必須透過 websocket `/api/kernels/{id}/channels` 發送 `execute_request`（含 `code` 與 `cell_index`），不得使用非標準 REST POST `/api/kernels/{id}/execute`；`cell_index` 僅作為本地 notebook 索引，不得作為協定請求體欄位；輸出必須透過 websocket 的 `execute_result`、`display_data`、`stream`、`error` 訊息接收。 dev 不做：不得使用 REST POST `/api/kernels/{id}/execute`；不得將 `cell_index` 作為協定請求體欄位。 REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-104-jupyter-kernel.md，commit 1efd2bb9。
