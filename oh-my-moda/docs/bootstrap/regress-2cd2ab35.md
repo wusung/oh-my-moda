@@ -1,86 +1,70 @@
-# 驗收回歸 2cd2ab35（/home/ubuntu/.cargo/bin/ommd 0.5.0-rc.3；2026-12-12 17:14:36；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261212-171418）
+# 驗收回歸 2cd2ab35（/home/ubuntu/.cargo/bin/ommd 0.5.0-rc.3；2026-12-12 18:47:52；沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261212-183651）
 上一份：oh-my-moda/docs/bootstrap/regress-d7467374.md。腳本：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance（21 支）。
 
 | Task | 結果 | PASS | FAIL | SKIP | 耗時 | 腳本 commit |
 |---|---|---|---|---|---|---|
-| D-005 | FAIL | 7 | 1 | 1 | 0s | 2476e1cb |
-| D-018 | FAIL | 1 | 5 | 0 | 1s | ff239639 |
+| D-005 | PASS | 8 | 0 | 1 | 24s | c4333f48 |
+| D-018 | FAIL | 1 | 5 | 0 | 0s | ff239639 |
 | D-023 | FAIL | 2 | 1 | 5 | 2s | fb349075 |
-| SA-001 | FAIL | 0 | 7 | 0 | 0s | 46415645 |
-| SA-011 | PASS | 6 | 0 | 0 | 1s | 7eac209b |
+| SA-001 | FAIL | 1 | 6 | 0 | 3s | 46415645 |
+| SA-011 | PASS | 6 | 0 | 0 | 57s | 7eac209b |
 | SA-013 | PASS | 4 | 0 | 1 | 0s | 2f4f76d4 |
 | SA-016 | FAIL | 0 | 6 | 1 | 0s | 4b58a20a |
-| SA-018 | FAIL | 4 | 1 | 0 | 1s | dde2bac8 |
-| SA-061 | PASS | 4 | 0 | 0 | 0s | c2413f1d |
-| SA-062 | FAIL | 2 | 5 | 0 | 1s | 9c171e70 |
+| SA-018 | FAIL | 4 | 1 | 0 | 69s | dde2bac8 |
+| SA-061 | PASS | 4 | 0 | 0 | 48s | c2413f1d |
+| SA-062 | FAIL | 2 | 5 | 0 | 19s | 9c171e70 |
 | SA-063 | FAIL | 8 | 2 | 0 | 0s | ffba20a1 |
-| SA-153 | FAIL | 5 | 10 | 1 | 1s | 1b244669 |
-| SA-200 | FAIL | 2 | 1 | 6 | 0s | 55b9957f |
-| SA-202 | FAIL | 0 | 5 | 4 | 0s | 885b993d |
-| SA-203 | FAIL | 0 | 2 | 7 | 1s | 5d0c67d9 |
-| SA-204 | FAIL | 0 | 18 | 3 | 0s | db896e90 |
-| SA-205 | PASS | 2 | 0 | 1 | 6s | 972bb68b |
+| SA-153 | FAIL | 5 | 10 | 1 | 235s | 1b244669 |
+| SA-200 | FAIL | 2 | 1 | 6 | 2s | 55b9957f |
+| SA-202 | FAIL | 0 | 5 | 4 | 19s | 885b993d |
+| SA-203 | FAIL | 0 | 2 | 7 | 20s | 5d0c67d9 |
+| SA-204 | FAIL | 0 | 18 | 3 | 155s | db896e90 |
+| SA-205 | PASS | 2 | 0 | 1 | 5s | 972bb68b |
 | SA-206 | PASS | 2 | 0 | 2 | 0s | 2524cbde |
 | SA-207 | FAIL | 0 | 1 | 4 | 0s | 6044fb8f |
-| SA-210 | FAIL | 2 | 2 | 9 | 2s | 8266b269 |
+| SA-210 | FAIL | 2 | 2 | 9 | 1s | 8266b269 |
 | SA-212 | PASS | 3 | 0 | 1 | 0s | 9ce04998 |
 
 ## 失敗明細
-### D-005（FAIL，exit 1）
-```
-PASS 1 --settings flag accepted
-PASS 1 --setting-sources flag accepted
-FAIL 2 cargo test --workspace 失敗
-cargo-gate：oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行（使用者 2026-12-10），本機不跑 cargo build／check／test／install／clippy。
-  swe：改完直接 commit，在任務 worktree 內以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 開／更新 PR；build、test、clippy 由 CI 判定，失敗會寫退回單（<ID>-verify-fail.md）再修。
-  出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。
-CARGO-GATE BLOCK test /home/ubuntu/Workspace/oh-my-moda/oh-my-moda
-PASS 3 環境變數 OMD_NO_PROGRESS_LIMIT 和 OMD_MAX_ITERATIONS 被接受
-SKIP 4 D-006 行為未測試（依賴模型端點）
-PASS 5 --print false 被接受
-PASS 5 --output-format stream-json 被接受
-PASS 5 --print json（非布林）被接受（可能被視為字串）
-PASS 5 OMD_NONINTERACTIVE=1 被接受
-```
 ### D-018（FAIL，exit 1）
 ```
 cargo-gate：oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行（使用者 2026-12-10），本機不跑 cargo build／check／test／install／clippy。
   swe：改完直接 commit，在任務 worktree 內以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 開／更新 PR；build、test、clippy 由 CI 判定，失敗會寫退回單（<ID>-verify-fail.md）再修。
   出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。
-CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/oh-my-moda
+CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/oh-my-moda
 FAIL 3 session 結束後 ECHO 恢復
 cargo-gate：oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行（使用者 2026-12-10），本機不跑 cargo build／check／test／install／clippy。
   swe：改完直接 commit，在任務 worktree 內以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 開／更新 PR；build、test、clippy 由 CI 判定，失敗會寫退回單（<ID>-verify-fail.md）再修。
   出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。
-CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/oh-my-moda
+CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/oh-my-moda
 FAIL 4 --print／非 tty 路徑行為不變
 cargo-gate：oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行（使用者 2026-12-10），本機不跑 cargo build／check／test／install／clippy。
   swe：改完直接 commit，在任務 worktree 內以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 開／更新 PR；build、test、clippy 由 CI 判定，失敗會寫退回單（<ID>-verify-fail.md）再修。
   出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。
-CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/oh-my-moda
+CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/oh-my-moda
 FAIL 5 cargo test --workspace 全套 0 failed
 cargo-gate：oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行（使用者 2026-12-10），本機不跑 cargo build／check／test／install／clippy。
   swe：改完直接 commit，在任務 worktree 內以 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> 開／更新 PR；build、test、clippy 由 CI 判定，失敗會寫退回單（<ID>-verify-fail.md）再修。
   出版／部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL，不退回本機編譯。
-CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/oh-my-moda
+CARGO-GATE BLOCK test /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/oh-my-moda
 PASS 6 PTY 測試納入測試套件並在此環境可跑
 ```
 （D-018 尚未驗收通過，不擋正式版）
 ### D-023（FAIL，exit 1）
 ```
-go
-/exit
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: warning: auto permission prompts are in effect (--permission-prompts auto): all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+[32m> [0m⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents
+Goodbye!
 FAIL 1 未符合 AC-200-01 要求：未找到 ● Bash( 標頭或包含 Manual 模式
 go
 /exit
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 ommd: warning: auto permission prompts are in effect (--permission-prompts auto): all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+0.5.0-rc.3
+Type /help for available commands.
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to Claude Code!                                      │
+│ Current directory: ~/Workspace/ommd-sandbox/20261212-183651         │
 SKIP 2 需要建立 >10 行輸出條件，原始碼證據：見 d023_interactive_tool_rendering.rs 測試
 SKIP 3 需要建立錯誤條件，原始碼證據：見 d023_interactive_tool_rendering.rs 測試
 SKIP 4 需要時間相關測試，原始碼證據：見 d023_interactive_tool_rendering.rs 測試
@@ -92,26 +76,26 @@ PASS 9 非 TTY 輸出無 ●、⎿ 或 spinner 清除字元
 （D-023 尚未驗收通過，不擋正式版）
 ### SA-001（FAIL，exit 1）
 ```
-FAIL 3 編輯檔案
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
-FAIL 4 執行系統指令
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
-FAIL 5 列出匹配的檔案路徑
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
-FAIL 6 找到包含關鍵字的行
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
-FAIL 7 擷取網頁內容
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+0.5.0-rc.3
+Type /help for available commands.
+╭────────────────────────────────────────────────────────────╮
+│ Welcome to Claude Code!                                      │
+│ Current directory: ~/Workspace/ommd-sandbox/20261212-183651         │
+│ Model: NVIDIA-Nemotron-3-Super-120B-A12B                  │
+╰────────────────────────────────────────────────────────────╯Suggestions:
+  1. /help
+  2. /exit
+  3. /clear
+  4. /config
+  5. What is the status of my task?
+  6. Show me the recent changes
+Fetch the content of the URL 'https://httpbin.org/html' and extract the title
+ommd: model endpoint 127.0.0.1 returned HTTP 402: {"type":"error","error":{"type":"api_error","message":"litellm.APIError: APIError: Hosted_vllmException - {\"status\":\"error\",\"message\":\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\",\"code\":\"Insuf
+Suggestions:
+  1. /help
+  2. /exit
 ```
 ### SA-016（FAIL，exit 1）
 ```
@@ -143,33 +127,33 @@ PASS 1 --verbose 產生了不同的輸出（可能包含更多細節）
 PASS 2 --verbose 在互動模式中產生了不同的輸出（可能包含額外診斷資訊）
 PASS 3 在幫助中找到顯示verbose狀態的相關說明
 FAIL 4 --verbose 模式下，ommd 無預期回應
-[2m2026-12-12T09:14:25.457309Z[0m [35mTRACE[0m [2mommd::app[0m[2m:[0m Verbose mode enabled
+[2m2026-12-12T10:38:49.020703Z[0m [35mTRACE[0m [2mommd::app[0m[2m:[0m Verbose mode enabled
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-PASS 5 verbose模式輸出較長（正常：484 字元 vs verbose：583 字元）
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+[2m2026-12-12T10:38:49.031975Z[0m [35mTRACE[0m [2mhyper_util::client::legacy::pool[0m[2m:[0m checkout waiting for idle connection: ("http", 127.0.0.1:4000)
+PASS 5 verbose模式輸出較長（正常：545 字元 vs verbose：1907 字元）
 ```
 ### SA-062（FAIL，exit 1）
 ```
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 Session not found: dummy1
 FAIL 3a agents does not show stopped
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 No background sessions.
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 Session not found: dummy1
 PASS 4a rm succeeded and session not listed
 Error: session not found: dummy1
 FAIL 4b --resume failed
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 Respawned 0 sessions
 PASS 5 respawn --all succeeded
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 Session not found: nonexistent-id
 FAIL 6 attach nonexistent-id succeeded unexpectedly
 ```
@@ -182,8 +166,9 @@ PASS 2 plugin disable 子命令被接受
 PASS 2 plugin enable 子命令被接受
 PASS 3 plugin validate 返回非零退出碼（1）
 FAIL 3 錯誤輸出未顯示錯誤位置
-Validating plugin: /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/invalid.json
-✗ Plugin '/home/ubuntu/Workspace/ommd-sandbox/20261212-171418/invalid.json' validation failed: plugin path /home/ubuntu/Workspace/ommd-sandbox/20261212-171418/invalid.json is a file but not a .zip archive
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+Validating plugin: /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/invalid.json
+✗ Plugin '/home/ubuntu/Workspace/ommd-sandbox/20261212-183651/invalid.json' validation failed: plugin path /home/ubuntu/Workspace/ommd-sandbox/20261212-183651/invalid.json is a file but not a .zip archive
 FAIL 4 plugin init 子命令不存在（exit 2）
 PASS 5 plugin uninstall 子命令被接受（非 exit 2）
 PASS 5a 外掛目錄已被移除
@@ -213,16 +198,20 @@ oh-my-moda（ommd）是連接數位發展部數位產業署（moda）AI 算力�
 
 ## 開發方式：以 moda API 自舉
 ```
-（SA-153 尚未驗收通過，不擋正式版）
 ### SA-200（FAIL，exit 1）
 ```
-FAIL 1 未出現恰好一行 ● Bash( 標頭（計數 n=0）或含 Manual 模式；未觀察到工具呼叫標頭（本端點回 HTTP 400，未發生任何工具呼叫）
-warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: warning: auto permission prompts are in effect (--permission-prompts auto): all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
-
----PTY-END---
+│ Model: NVIDIA-Nemotron-3-Super-120B-A12B                  │
+╰────────────────────────────────────────────────────────────╯Suggestions:
+  1. /help
+  2. /exit
+  3. /clear
+  4. /config
+  5. What is the status of my task?
+  6. Show me the recent changes
+> ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents
+go
+⠋ Thinking (0s)⠙ Thinking (0s)⠹ Thinking (0s)ommd: model endpoint 127.0.0.1 returned HTTP 402: {"type":"error","error":{"type":"api_error","message":"litellm.APIError: APIError: Hosted_vllmException - {\"status\":\"error\",\"message\":\"錢包餘額不足，請至 iService 確認錢包餘額，若已加值完成請等待作業完成\",\"code\":\"Insuf
+Suggestions:
 SKIP 2 需觸發產生 >10 行輸出的工具呼叫；本模型端點回 HTTP 400，未發生任何工具呼叫，條件不可觸達
 SKIP 3 需觸發 is_error 工具結果；本模型端點回 HTTP 400，未發生任何工具呼叫，條件不可觸達
 SKIP 4 需工具執行期間的動態指示；工具呼叫不可觸達，且時序/動態證據不宜以腳本斷言（改以原始碼證據，見驗收檔）
@@ -241,10 +230,9 @@ alpha
 FAIL 2 未觀察到 Read 與 Edit/Write 呼叫
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-171418","model":"opus","session_id":"c96e55ee-595f-4a74-947f-5f66722d9ffb","subtype":"init","tools":["bash","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
-{"duration_api_ms":19,"duration_ms":19,"is_error":true,"num_turns":0,"result":"no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY","session_id":"c96e55ee-595f-4a74-947f-5f66722d9ffb","subtype":"error_during_execution","total_cost_usd":0.0,"type":"result","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}}
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-183651","model":"nim/nemotron-3.5-super-120b","session_id":"f6c8bf78-bccf-46e0-bad1-b865634b75f9","subtype":"init","tools":["bash","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
+{"duration_api_ms":9318,"duration_ms":9318,"is_error":true,"num_turns":0,"result":"model endpoint 127.0.0.1 returned HTTP 429: {\"type\":\"error\",\"error\":{\"type\":\"rate_limit_error\",\"message\":\"litellm.RateLimitError: local NIM limiter: queue 92s > 90s, retry later\\n\\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with ","session_id":"f6c8bf78-bccf-46e0-bad1-b865634b75f9","subtype":"error_during_execution","total_cost_usd":0.0,"type":"result","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}}
 SKIP 3 無法直接檢查系統提示，假設通過
 SKIP 4 同上
 FAIL 5 未看到 max-turns 錯誤訊息
@@ -265,9 +253,7 @@ SKIP 5 需要 plan mode 活動和 plansDirectory 設置，原始碼證據：見�
 SKIP 6 -p 在 plan mode 下有返回但內容不明確
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
 warning: 已從 ~/.claude/settings.json 讀取後備設定；請改用 ~/.ommd/settings.json（或 OMMD_SETTINGS_FILE 指定路徑）
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-warning: settings model "opus" 是內建別名，但環境變數 OMMD_DEFAULT_OPUS_MODEL 未設定；以原字面值送出
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
 SKIP 7 幫助中未找到 Shift+Tab 相關說明（可能因功能未實作）
 SKIP 8 docs/usage.md 不存在
 SKIP 9 由 platform 負責的回歸測試
@@ -275,23 +261,23 @@ SKIP 9 由 platform 負責的回歸測試
 （SA-203 尚未驗收通過，不擋正式版）
 ### SA-204（FAIL，exit 1）
 ```
-FAIL 5 exit code 不為 2，實際 0
-FAIL 5 stderr 未列出有效名稱
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+ommd: model endpoint 127.0.0.1 returned HTTP 429: {"type":"error","error":{"type":"rate_limit_error","message":"litellm.RateLimitError: local NIM limiter: queue 91s > 90s, retry later\n\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with 
 FAIL 6a 預設模式未完成任務
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
-ommd: no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+ommd: model endpoint 127.0.0.1 returned HTTP 429: {"type":"error","error":{"type":"rate_limit_error","message":"litellm.RateLimitError: local NIM limiter: queue 94s > 90s, retry later\n\nLiteLLM: model group 'nim/nemotron-3.5-super-120b' failed with 
 FAIL 6a 檔案未被修改
 foo bar baz
 FAIL 6b --tools default 未觸發專用工具呼叫
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
-{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-171418","model":"moda","session_id":"984af378-1a84-4ee2-83e4-4f6621440d22","subtype":"init","tools":["bash","read","write","edit","glob","grep","webfetch","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
-{"duration_api_ms":13,"duration_ms":13,"is_error":true,"num_turns":0,"result":"no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY","session_id":"984af378-1a84-4ee2-83e4-4f6621440d22","subtype":"error_during_execution","total_cost_usd":0.0,"type":"result","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}}
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-183651","model":"nim/nemotron-3.5-super-120b","session_id":"4a6a71e2-1b26-4559-99e0-57b56f4d4a41","subtype":"init","tools":["bash","read","write","edit","glob","grep","webfetch","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
 FAIL 6b --tools default 未完成任務
 ommd: note: --print is non-interactive; tool calls denied by default (override: --permission-prompts auto|user|deny)
-{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-171418","model":"moda","session_id":"984af378-1a84-4ee2-83e4-4f6621440d22","subtype":"init","tools":["bash","read","write","edit","glob","grep","webfetch","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
-{"duration_api_ms":13,"duration_ms":13,"is_error":true,"num_turns":0,"result":"no API key configured for model endpoint host 127.0.0.1: set model.api_key, OMMD_AUTH_TOKEN or OMMD_API_KEY","session_id":"984af378-1a84-4ee2-83e4-4f6621440d22","subtype":"error_during_execution","total_cost_usd":0.0,"type":"result","usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"input_tokens":0,"output_tokens":0}}
+warning: 偵測到舊版環境變數（OMD_*／ANTHROPIC_*），已以後備方式套用；請改用 OMMD_* 新名（見 README「相容策略／棄用說明」）
+{"claude_code_version":"0.5.0-rc.3","cwd":"/home/ubuntu/Workspace/ommd-sandbox/20261212-183651","model":"nim/nemotron-3.5-super-120b","session_id":"4a6a71e2-1b26-4559-99e0-57b56f4d4a41","subtype":"init","tools":["bash","read","write","edit","glob","grep","webfetch","create_subagent","get_subagent","list_subagents","terminate_subagent","agent","memory","mcp"],"type":"system"}
 SKIP 8 難以直接檢查 system prompt，假設通過
 SKIP 9 互動模式難以自動化，假設通過
 SKIP 10 無法在沙盒中執行 cargo test，假設通過
@@ -314,11 +300,11 @@ SKIP 5 需遠端機器與埠轉發服務，沙盒內不可建立
 ```
 ### SA-210（FAIL，exit 1）
 ```
-  3. /clear
-  4. /config
-  5. What is the status of my task?
-  6. Show me the recent changes
-[32m> [0m⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents
+  /agent ... - Manage subagents (see '/agent help')
+  /skill ... - Manage and run skills (see '/skill help')
+
+Suggestions:
+  1. /help
 SKIP 3 輸入區佈局（需手動檢查）
 PASS 4 底部列佈局正確
 SKIP 5 工作中進度指示（需長回應觸發）
@@ -337,4 +323,4 @@ SKIP 13 工具標頭顯示
 ```
 （SA-210 尚未驗收通過，不擋正式版）
 
-REGRESS FAIL 15（新出現：D-005 ）
+REGRESS FAIL 14（新出現：無）
