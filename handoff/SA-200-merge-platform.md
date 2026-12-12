@@ -30,3 +30,5 @@ fa854c0b SA-200: Redo 確認 AC-200-01 已在 HEAD 修正；QA 失敗為端點 4
 - merge-guard 與 CI lint：module_lint 本地 MODULE-LINT OK 116；其餘由 GitHub Actions 最終判定。
 
 （不跑 cargo test、不合併、不直接執行 gh；推進器之後會關本 tab。）
+
+**已合入：** PR #82 14f8ff3bba771547f47d9efd909ed61c4066401b（pr_merge.py）
