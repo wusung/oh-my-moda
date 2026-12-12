@@ -1373,3 +1373,6 @@ impl AgenticLoop {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod skip_ask;

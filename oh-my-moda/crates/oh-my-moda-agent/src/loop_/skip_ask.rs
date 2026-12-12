@@ -16,6 +16,17 @@ fn skip_ask_settings(skip_ask: bool, allow: Vec<&str>) -> Arc<Settings> {
     Arc::new(s)
 }
 
+/// 與 tests.rs 相同的斷言輔助（skip_ask 模組現隸屬 loop_，super 不再包含 tests.rs）。
+fn gate_requires_prompt(g: &ToolPermission) -> bool {
+    matches!(g, ToolPermission::NeedsPrompt(_))
+}
+fn gate_is_allow(g: &ToolPermission) -> bool {
+    matches!(g, ToolPermission::Allow)
+}
+fn gate_is_deny(g: &ToolPermission) -> bool {
+    matches!(g, ToolPermission::Deny(_))
+}
+
 #[tokio::test]
 async fn web_fetch_skip_ask_allows_when_url_matches_allow_rule() {
     // REQ-246-01/02：skip_ask=true 且 URL 符合 allow 規則 → 直接放行，不提示
