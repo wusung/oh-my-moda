@@ -1,4 +1,5 @@
 use crate::*;
+use std::sync::Arc;
 
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
@@ -69,6 +70,20 @@ pub(crate) async fn async_main(mut args: Args) {
             Err(e) => {
                 eprintln!("ommd: Device code flow failed: {}", e);
                 std::process::exit(1);
+            }
+        }
+    }
+
+    // REQ-104：用 return 而非 std::process.exit（避免繞過 Destructor，JupyterKernel Drop 執行 stop_server() 釋放子行程；AC-104-05）。
+    if args.jupyter_kernel {
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        use oh_my_moda_agent::jupyter_kernel::JupyterKernelHandler;
+        let mut handler = JupyterKernelHandler::new(Arc::new(settings));
+        match handler.run().await {
+            Ok(()) => return,
+            Err(e) => {
+                eprintln!("ommd: Jupyter kernel failed: {}", e);
+                return;
             }
         }
     }

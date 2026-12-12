@@ -4,6 +4,7 @@ pub mod claude_md;
 pub mod core_system_prompt;
 pub mod device_code_flow;
 pub mod history;
+pub mod jupyter_kernel;
 pub mod loop_;
 pub mod plugin;
 pub mod skills;
