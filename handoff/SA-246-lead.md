@@ -19,3 +19,7 @@ SA-246-swe-<timestamp>.md
 **裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b；PR #66 由 swe-20261253 接手修正並重推，head 3047bd37，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。
 
 **任務狀態更新（2026-12-12）：** PR #66 已達輪數上限 3，4 次退回（CI FAIL lint + review agent FAIL），head 28644e83（非 3047bd37）尚未合入 main，OPEN 但受阻。lead 裁決：修到好，在同一分支 SA-246-swe-20261244 重派 swe，待 swe 名額釋放（CAP=2，目前 2/2 均 working）後以 `task_pr.py open SA-246` 重推 PR #66。不視為已合入 main，亦不視為 Done。詳見 handoff/SA-246-round-limit-lead.md Reply。
+
+**進度（2026-12-12）：** swe 上限已改回 1（NIM 限流，PR #80）。swe-20261266（SA-200）名額已收回並關 tab，swe-20261265（SA-208）為唯一一個 swe tab。SA-246 暫不派工，等 swe-20261265（SA-208）完工後，再依原分支 SA-246-swe-20261244 重派 swe 並以 `task_pr.py open SA-246` 重推 PR #66。不立即派出新交接單。
+
+Done：SA-246-lead 已結案（本輪）。SA-246 派工待 swe-20261265（SA-208）完工後再執行；交接單絕對路徑尚未派出（待 SA-208 完工）。
