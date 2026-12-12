@@ -3,7 +3,7 @@
 # 推進器規則 3 在「backlog 有待處理的 Redo、且目前沒有 swe 在做 Redo」時呼叫：取 backlog 順序（PM 排序）第一個待處理的 Redo，
 # 從 main 開 worktree 與 swe-<下一個編號> tab，寫交接單（含退回原因）並派工。一次只有一個 Redo dev；交出合併單關 tab 後，下一輪再開下一個。
 # 名額：Redo 保留一個 swe 名額（lead 派 Pending 最多用到 CAP-1）；本腳本只在 swe 數 < CAP 時開。
-# CAP＝2（2026-12-12 改 1（NIM 限流）、同日改 2（使用者：試試））時 CAP-1＝1：有 Redo 時保留 1 個名額給 Redo，lead 的 Pending 最多 1 個 swe；不會死鎖（Pending swe 照常完工釋出名額）。
+# CAP＝1（2026-12-12 NIM 限流）時 CAP-1＝0：有 Redo 時 lead 不派 Pending，唯一名額等現有 swe 開出 PR 關 tab 後由 Redo 取得；不會死鎖（Pending swe 照常完工釋出名額）。
 # 用法：swe-redo-start.sh [--dry-run]　最後一行：SWE-REDO STARTED <label> <TaskID> | SWE-REDO SKIP <原因> | SWE-REDO NEXT <TaskID>（dry-run）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"

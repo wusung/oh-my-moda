@@ -147,7 +147,7 @@ chk "S3 msg_for triage：RELEASE-fail 預設以出版線為基底修（backport-
 chk "S3 msg_for sa 無 stderr（反引號不得觸發指令替換，2026-12-12 b701d9f3 迴歸）且含 README 標記行全文"  u 'm=$(msg_for sa 2>"$PWD/.msgfor.err"); e=$(cat "$PWD/.msgfor.err"); rm -f "$PWD/.msgfor.err"; [ -z "$e" ] && grep -qF "標記行一律寫成 \`**已比對到 Claude Code：** vX.Y.Z\`，SA NO-GAP 也用這個 v 版號）" <<<"$m" && grep -qF "SA DONE REQ-xxx" <<<"$m"'
 chk "S3 msg_for 未知角色回 1"                             u '! msg_for swe-1'
 chk "S3 owner_for swe-*/test-*/qa-* → wD:pT；常駐角色回 1"  u '[ "$(owner_for swe-3)" = wD:pT ] && [ "$(owner_for qa-1)" = wD:pT ] && ! owner_for lead'
-chk "S3 出版專用（2026-12-10）：REL_CAP＝2 獨立於 CAP（＝2，2026-12-12 改 1（NIM 限流）、同日改 2）、rel-* 不在 RESIDENT（用完即關）、owner_for rel-swe-3 → wD:pT"  u '[ "$REL_CAP" = 2 ] && [ "$CAP" = 2 ] && [[ " ${!RESIDENT[*]} " != *rel* ]] && [ "$(owner_for rel-swe-3)" = wD:pT ]'
+chk "S3 出版專用（2026-12-10）：REL_CAP＝2 獨立於 CAP（＝1，2026-12-12 NIM 限流）、rel-* 不在 RESIDENT（用完即關）、owner_for rel-swe-3 → wD:pT"  u '[ "$REL_CAP" = 2 ] && [ "$CAP" = 1 ] && [[ " ${!RESIDENT[*]} " != *rel* ]] && [ "$(owner_for rel-swe-3)" = wD:pT ]'
 chk "S3 log 寫入 patrol.log（時間＋[tag]）"               u 'log smoke "hello e2e" && tail -1 "$LOG" | grep -qP "^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \[smoke\] hello e2e$"'
 
 echo "== S4 lib-roles.sh：驗收檔／交接單解析"
