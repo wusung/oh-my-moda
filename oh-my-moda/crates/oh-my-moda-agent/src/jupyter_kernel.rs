@@ -122,7 +122,7 @@ impl JupyterKernelHandler {
     ///
     /// 啟動時帶 `--NotebookApp.token=` 認證參數，避免 Jupyter 預設啟用 token 認證
     /// 導致後續 /api/sessions 與 /api/kernels/* 請求 403。輪詢 TCP 埠驗證伺服器
-    /// 真正就緒（不只是 sleep）。base_url 從實際監聽埠與 token 組合，不硬編碼。
+    /// 真正就緒（不只是 sleep）。base_url 僅用實際監聽埠組合，token 作為請求查詢參數攜帶，不硬編碼。
     async fn start_server(&mut self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let dir = workdir.unwrap_or(&self.workdir);
         info!("Starting Jupyter notebook server in {}", dir.display());
@@ -166,8 +166,9 @@ impl JupyterKernelHandler {
             .into());
         }
 
-        // base_url 不硬編碼：使用實際監聽埠與 token 組合
-        self.base_url = format!("http://127.0.0.1:{}/?token={}", self.port, token);
+        // base_url 不硬編碼：僅使用實際監聽埠。token 作為各 HTTP/websocket 請求的
+        // 查詢參數攜帶，避免把 /api/sessions 等路徑吞入查詢字串導致 404。
+        self.base_url = format!("http://127.0.0.1:{}", self.port);
 
         let mut guard = self.server.lock().await;
         *guard = Some(child);
@@ -192,7 +193,7 @@ impl JupyterKernelHandler {
         }
         let token = self.token.clone().unwrap_or_default();
         let client = reqwest::Client::new();
-        let url = format!("{}/api/sessions", self.base_url);
+        let url = format!("{}/api/sessions?token={}", self.base_url, token);
         let res = client
             .post(&url)
             .json(&json!({
@@ -229,7 +230,8 @@ impl JupyterKernelHandler {
 
     /// 在指定 notebook 的單元格索引處執行程式碼並取得執行結果（FR-104-04／FR-104-05）。
     ///
-    /// 經 websocket `/api/kernels/{id}/channels` 發送 `execute_request`（含 `code` 與 `cell_index`）。
+    /// 從 notebook_path 讀取 cell_index 對應單元格的原始碼，經 websocket
+    /// `/api/kernels/{id}/channels` 發送 `execute_request`（content.code 為該單元格原始碼）。
     /// `cell_index` 僅作為本地 notebook 索引，不進協定請求體。輸出透過 websocket 的
     /// `execute_result`、`display_data`、`stream`、`error` 訊息接收。
     pub async fn execute_cell(
@@ -243,6 +245,9 @@ impl JupyterKernelHandler {
         self.ensure_kernel().await?;
         let kernel_id = self.kernel_id.as_deref().ok_or("kernel_id not available")?;
         let token = self.token.clone().unwrap_or_default();
+
+        // cell_index 僅為本地索引：從 notebook 檔案讀取對應單元格原始碼作為 code。
+        let code = read_notebook_cell_source(notebook_path, cell_index)?;
 
         // websocket 連線：/api/kernels/{id}/channels，附加 token 查詢參數
         let ws_url = format!(
@@ -266,7 +271,7 @@ impl JupyterKernelHandler {
             "parent_header": {},
             "metadata": {},
             "content": {
-                "code": "",
+                "code": code,
                 "silent": false,
                 "store_history": false,
                 "user_expressions": {},
@@ -304,6 +309,46 @@ impl JupyterKernelHandler {
         }
 
         Ok(serde_json::to_string(&json!(outputs))?)
+    }
+
+    /// 讀取 .ipynb notebook 檔案中 cell_index 對應單元格的 source（字串或字串陣列皆可）。
+    /// cell_index 為本地索引，越界或格式錯誤皆回傳錯誤（不靜默放過）。
+    fn read_notebook_cell_source(
+        notebook_path: &Path,
+        cell_index: usize,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        let content = std::fs::read_to_string(notebook_path)
+            .map_err(|e| format!("read notebook {} failed: {e}", notebook_path.display()))?;
+        let nb: Value = serde_json::from_str(&content)
+            .map_err(|e| format!("parse notebook {} failed: {e}", notebook_path.display()))?;
+        let cells = nb
+            .get("cells")
+            .and_then(Value::as_array)
+            .ok_or_else(|| format!("notebook {} missing cells array", notebook_path.display()))?;
+        let cell = cells
+            .get(cell_index)
+            .ok_or_else(|| {
+                format!(
+                    "notebook {} has no cell at index {}",
+                    notebook_path.display(),
+                    cell_index
+                )
+            })?;
+        let source = cell
+            .get("source")
+            .ok_or_else(|| format!("notebook cell {cell_index} missing source"))?;
+        let code = match source {
+            Value::Array(lines) => lines
+                .iter()
+                .filter_map(|v| v.as_str())
+                .collect::<Vec<_>>()
+                .join(""),
+            Value::String(s) => s.clone(),
+            _ => {
+                return Err(format!("notebook cell {cell_index} source is not a string or array").into())
+            }
+        };
+        Ok(code)
     }
 
     /// 停止執行中的 Jupyter notebook 伺服器並釋放資源（FR-104-06）。
