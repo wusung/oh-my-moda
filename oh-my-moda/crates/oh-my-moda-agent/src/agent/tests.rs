@@ -97,10 +97,12 @@ async fn agent_run_without_system_prompt_sends_no_system_message() {
     let payload: serde_json::Value =
         serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
     let msgs = payload.as_array().expect("messages must be an array");
-    // First message should be system prompt containing available tools info
+    // First message should be the system prompt with the REQ-237 core system prompt as its base.
     assert_eq!(msgs[0]["role"], "system");
     let sys_content = msgs[0]["content"].as_str().unwrap();
-    assert!(sys_content.contains("available tools"));
+    assert!(sys_content.contains("ommd"));
+    assert!(sys_content.contains("concise"));
+    assert!(sys_content.contains("confirmation"));
     // Second message should be user input
     assert_eq!(msgs[1]["role"], "user");
     assert_eq!(msgs[1]["content"], "Hello");
