@@ -27,6 +27,6 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
-2026-12-13：swe 名額 CAP=1 已釋出，依裁決「修到好、同一分支 SA-010-swe-20261226」派 swe-20261276（tab wD:tVV，pane wD:pX9，cwd /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-20261226/oh-my-moda），交接單 handoff/SA-010-swe-20261276.md。PR 與 main 衝突，需在 worktree 內先 `git merge main` 解衝突（不 rebase），再修 verify-fail 列的缺陷（name-based resume、退出碼、plugin 編譯等），以 `task_pr.py open SA-010` 重推 PR #37，不另開新分支。不視為 PR 已合入 main，亦不視為 Done，待 task_pr.py 回 TASKPR OPEN 後續追蹤。
+2026-12-13：swe 名額 CAP=1，SA-010 swe-20261276（tab wD:tVV，pane wD:pX9）已完成重推（head 9470fba7 → 42c390e6，PR #37，PR 紀錄 handoff/SA-010-merge-platform.md），但 PR #37 又第 5 次退回（review agent FAIL，head 42c390e6），連同先前與 main 衝突退回總計多次退回未收斂。lead 裁決：排除到下一版，關閉 PR #37，交 PM 以 release-plan.sh 排除。PR 紀錄已移 handoff/archive/SA-010-merge-platform.md，backlog SA-010 已標「作廢」。不續做，不再重派，不保留並列 PR。
 
-**裁決完成：** 2026-12-13，SA-010 PR #37 已派 swe-20261276 重推，併 main 解衝突後修 verify-fail 缺陷。
+**裁決完成：** 2026-12-13，SA-010 PR #37 輪數上限，裁決排除到下一版，關閉 PR #37（PR-CLOSE OK #37），PR 紀錄移 handoff/archive/，backlog 標「作廢」，交 PM release-plan.sh，不續做。
