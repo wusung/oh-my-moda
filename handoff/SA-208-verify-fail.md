@@ -68,3 +68,15 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #86 review agent FAIL（head 1d341e79bf2568bd0ba43ad15c414bc10a4eaca4）
+**來源：** 任務分支 `SA-208-swe-20261249` 的 PR #86 review agent FAIL（head 1d341e79bf2568bd0ba43ad15c414bc10a4eaca4），PR https://github.com/wusung/oh-my-moda/pull/86
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-208｜實作缺陷｜start_server 將 base_url 組建為 `http://127.0.0.1:{port}/?token={token}`，create_session 再拼接 `{base_url}/api/sessions`，產出 `http://127.0.0.1:8888/?token=ommd-22b0/api/sessions`，路徑成 `/`，`/api/sessions` 被吞入查詢字串，Jupyter 回 404，create_session 無法建立工作階段並寫回 kernel_id，FR-104-04 / AC-104-03「建立工作階段→執行單元格」流程斷裂。
+> SA-208｜實作缺陷｜execute_cell 建立 execute_request 時 `"content": {"code": "", …}` 固定為空字串，且不讀取 notebook_path 中對應 cell_index 的單元格原始碼，實際不會執行指定 notebook 單元格的程式碼，AC-104-03 / FR-104-04 無法達成。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
