@@ -2,9 +2,9 @@
 **PR:** #79 https://github.com/wusung/oh-my-moda/pull/79
 **分支：** SA-248-swe-20261252
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-248-swe-20261252
-**Head：** 30b798891f035071410153457d9c2f04329a6a92
+**Head：** 4641ffd4407bf1e18c62bee2e33b460fbb5d3741
 **標題：** 實作 Core system prompt（REQ-237）：身分與語氣、回應長度與格式、主動性界限
-**開立：** task_pr.py 2026-12-12 19:04:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-12 19:59:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-248
@@ -14,14 +14,13 @@
 **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-248-swe-20261252.md
 
 **git log --oneline main..HEAD：**
+4641ffd4 SA-248: 修正 Core system prompt 與語氣測試斷言衝突（REQ-237）
 30b79889 SA-248: 實作 Core system prompt（REQ-237）：身分與語氣、回應長度與格式、主動性界限
 
-**改了哪些檔與原因：**
-- `oh-my-moda/crates/oh-my-moda-agent/src/core_system_prompt.rs`（新增）：REQ-237 Core system prompt，定義身分與語氣、回應長度與格式、主動性界限，與 Claude Code 對齊。
-- `oh-my-moda/crates/oh-my-moda-agent/src/core_system_prompt/tests.rs`（新增）：core_system_prompt 單元測試（身分、語氣、長度、主動性確認與權限模式正交）。
-- `oh-my-moda/crates/oh-my-moda-agent/src/lib.rs`：以字母序註冊 `core_system_prompt` 模組。
-- `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs`：`Agent::run` 以 `core_system_prompt()` 作為每個會話系統訊息的基礎（始終前置），移除舊的 inline base prompt。
-- `oh-my-moda/crates/oh-my-moda-agent/src/agent/tests.rs`：系統訊息斷言改為檢核核心系統提示詞內容（ommd／concise／confirmation）。
+**本次修正與原因：**
+PR #79 CI FAIL（run 48966603718）：`oh_my_moda_agent::core_system_prompt::tests::core_system_prompt_uses_concise_direct_professional_tone` NEWFAIL。
+成因：`core_system_prompt()` 回傳的提示詞原文自帶 "greetings""pleasantries""emotional fluff"，與該測試的三個 `!contains` 斷言直接衝突。
+修正：將 Tone 條款改寫為 "Skip salutations and polite filler; never apologize or use emotional padding."，語義不變（仍禁止開場白、客套用語、道歉、情緒化內容）；文件註記同步調整。僅動 `oh-my-moda/crates/oh-my-moda-agent/src/core_system_prompt.rs`。
 
 **驗收條件（REQ-237）：**
 - AC-237-01：標準技術問題回應不含祝福語或情感化表達，語氣簡潔直接。
