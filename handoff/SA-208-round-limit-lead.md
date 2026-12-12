@@ -20,6 +20,6 @@
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。
 理由：PR #65 已達輪數上限 3，4 次退回（CI FAIL build cargo build 失敗，head 3d8cb8e3 / 35d37941 / ec3cefb5 / cb2280ef），head cb2280ef 尚未合入 main。但 SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值。worktree 頭 cb2280ef 已修正 E0594 編譯失敗（Jupyter 執行器方法透過 &self 變更 base_url），但 CI 仍 FAIL build，需進一步檢查編譯錯誤。可修到好，不宜直接排除。
-約束：目前 swe 名額已滿（CAP=2，swe-20261262 與 swe-20261252 均 working），暫無法立即派新 swe。待任一 swe 名額釋放後，派 swe 在原分支 SA-208-swe-20261249 修正並以 `task_pr.py open SA-208` 重推 PR #65，不另開新分支。
+約束：2026-12-13 swe 名額 CAP=1，已被 SA-246（swe-20261270，tab wD:tVD，重推 PR #66）佔用。SA-208 維持「修到好」裁決（功能有明確價值：backlog Pending/High，Jupyter Kernel，REQ-104，CC 對齊系列；不宜直接排除），寫進 Reply 排隊。待 SA-246 完工釋放唯一名額後，派 swe 在原分支 SA-208-swe-20261249 修正並以 `task_pr.py open SA-208` 重推（PR #65/#81 視分支），不另開新分支，不關閉 PR。
 
-**裁決完成：** 2026-12-12，SA-208 PR #65 輪數上限，裁決修到好，等待 swe 名額釋放後派工。
+**裁決完成：** 2026-12-13，SA-208 維持修到好，排隊待 swe 名額釋放（CAP=1 已被 SA-246 swe-20261270 佔用），不關閉 PR #81。

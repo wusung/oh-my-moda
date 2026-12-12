@@ -22,4 +22,4 @@ SA-246-swe-<timestamp>.md
 
 **進度（2026-12-12）：** swe 上限已改回 1（NIM 限流，PR #80）。swe-20261266（SA-200）名額已收回並關 tab，swe-20261265（SA-208）為唯一一個 swe tab。SA-246 暫不派工，等 swe-20261265（SA-208）完工後，再依原分支 SA-246-swe-20261244 重派 swe 並以 `task_pr.py open SA-246` 重推 PR #66。不立即派出新交接單。
 
-**Done：** SA-246-lead 已結案（本輪）。SA-246 派工待 swe-20261265（SA-208）完工後再執行；交接單絕對路徑尚未派出（待 SA-208 完工）。
+**Done：** 2026-12-13 SA-246 已派 swe-20261270（tab wD:tVD，pane wD:pWV，cwd /home/ubuntu/Workspace/oh-my-moda-wt/SA-246-swe-20261244/oh-my-moda），交接單 handoff/SA-246-swe-20261270.md，沿用原分支 SA-246-swe-20261244（head 28644e83）以 `task_pr.py open SA-246` 重推 PR #66，不另開分支。本輪 lead 工作結束，待 task_pr.py 回 TASKPR OPEN 後續追蹤；不視為 PR 已合入 main，亦不視為 Done。
