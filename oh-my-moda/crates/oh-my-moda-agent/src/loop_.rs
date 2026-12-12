@@ -944,7 +944,7 @@ impl AgenticLoop {
         let progress_msg = format!(
             "Agentic loop aborted: maximum iterations ({}) reached.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
             max_iterations,
-            messages.len() - 1,  // Subtract 1 for the initial user message
+            guard.progress.len(),
             guard.progress_summary()
         );
         return Err(anyhow::anyhow!(progress_msg));

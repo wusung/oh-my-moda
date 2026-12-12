@@ -660,9 +660,11 @@ async fn test_max_iterations_env_override_and_progress_summary() {
     assert!(msg.contains("echo 0"), "msg: {msg}");
     assert!(msg.contains("echo 1"), "msg: {msg}");
     assert!(msg.contains("Not completed"), "msg: {msg}");
-    // FR-196-05: the 3rd model response is the wrap-up turn; its text is
-    // carried in the error and its tool call is not executed.
-    assert!(msg.contains("Wrap-up:\ncalling 2"), "msg: {msg}");
+    // SA-206：達最大迭代上限直接回錯，不再向模型注入收斂提示並重新生成，
+    // 因此錯誤不再包含 wrap-up 文字；「Progress so far (N tool calls)」採
+    // guard.progress.len()（僅計實際執行的工具呼叫，不含系統提示詞、
+    // 歷史紀錄與使用者訊息），與 run_streaming 一致。
+    assert!(msg.contains("Progress so far (2 tool calls)"), "msg: {msg}");
     assert_eq!(calls.load(Ordering::SeqCst), 2);
 }
 
