@@ -169,7 +169,7 @@ chk "B2 同為 Low：取 commit 最少的 swe-13（不選 High 的 swe-11）"  e
 h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
 chk "B2 送出 lead（wD:pT）與 triage（wD:pF8）"            bash -c 'grep -q "^herdr agent prompt wD:pT 推進器【出版阻斷單閒置】" <<<"$1" && grep -q "^herdr agent prompt wD:pF8 推進器【出版阻斷單閒置】" <<<"$1"' _ "$P"
 OUT=$P
-chk "B2 訊息含單路徑、建立分鐘、名額 3/1（超過 CAP 1 仍視為已滿）"  bash -c 'grep -qF "$2/handoff/FIX-ZT-A.md（Task ID FIX-ZT-A）建立已 20 分鐘" <<<"$1" && grep -qF "swe 名額 3/1" <<<"$1"' _ "$P" "$R"
+chk "B2 訊息含單路徑、建立分鐘、名額 3/2（超過 CAP 2 仍視為已滿）"  bash -c 'grep -qF "$2/handoff/FIX-ZT-A.md（Task ID FIX-ZT-A）建立已 20 分鐘" <<<"$1" && grep -qF "swe 名額 3/2" <<<"$1"' _ "$P" "$R"
 chk "B2 訊息列出各 swe 的 Task ID 與優先序"               bash -c 'grep -qF "swe-11 ZT-901（handoff，優先序 High，1 commits）" <<<"$1" && grep -qF "swe-12 ZT-902（handoff，優先序 Low，3 commits）" <<<"$1"' _ "$P"
 chk "B2 訊息建議搶佔 swe-13 並引用 roles.md 規則與步驟"   bash -c 'grep -qF "建議對象（" <<<"$1" && grep -qF "：swe-13（ZT-903，優先序 Low，1 commits）" <<<"$1" && grep -qF "「出版阻斷單搶佔 swe 名額」" <<<"$1" && grep -qF "backup/ZT-903/" <<<"$1" && grep -qF "被出版阻斷 FIX-ZT-A 搶佔" <<<"$1"' _ "$P"
 chk "B2 不自動搶佔：沒有 tab close、backlog 未改"          bash -c '! grep -q "^herdr tab close" "$1/herdr.log" && [ -z "$(git -C "$2" status --porcelain -- oh-my-moda/docs/requirements/backlog.md)" ]' _ "$E_LOG" "$R"
@@ -196,9 +196,9 @@ g worktree add -q -b ZT-904-swe-99 "$R-wt/ZT-904-swe-99" main; echo 1 > "$R-wt/Z
 git -C "$R-wt/ZT-904-swe-99" add -A; git -C "$R-wt/ZT-904-swe-99" commit -q -m "ZT-904: fix"
 u 'echo "$(backlog_prio ZT-904-swe-99)|$(backlog_prio ZT-904)|$(backlog_prio ZT-999)|$(swe_wt swe-14 ZT-904-swe-99)"'
 chk "B2 修正單 ID：backlog_prio 退回原任務（Medium）、worktree 名＝ID 找得到"  eq "$OUT" "Medium|Medium||$R-wt/ZT-904-swe-99"
-tabs
+tabs swe-11
 u 'blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")"'
-chk "B2 名額 0/1 → 「名額有空，請立即派工」、不給建議對象"  bash -c 'grep -qF "swe 名額 0/1" <<<"$1" && grep -qF "名額有空，請立即派工" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
+chk "B2 名額 1/2（未達 CAP 2）→ 「名額有空，請立即派工」、不給建議對象"  bash -c 'grep -qF "swe 名額 1/2" <<<"$1" && grep -qF "名額有空，請立即派工" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
 
 ########################################################################
 echo "== B3 節流、忙碌、herdr 失敗、上報、計時、清除"
@@ -288,13 +288,13 @@ printf '**Task ID:** FIX-ZT-R\n**From:** triage\n**To:** rel-swe-N\n**Background
 scan; chk "B5 引用 RELEASE-fail → triage 相關＝2（出版線）"  eq "$OUT" "FIX-ZT-R	2"
 swe swe-11 ZT-901 1; swe swe-12 ZT-902 3; swe swe-13 ZT-903 1; tabs swe-11 swe-12 swe-13 rel-triage; agent_st wD:x8 idle
 u 'blocker_idle_msg FIX-ZT-R "$PWD/handoff/FIX-ZT-R.md" 1200 "$(swe_slots "")"'
-chk "B5 功能 swe 已滿（3/1）不影響：rel-swe 名額 0/2、請以 rel-swe-<n> 派工、不建議搶佔功能 swe"  bash -c 'grep -qF "rel-swe 名額 0/2" <<<"$1" && grep -qF "tab label rel-swe-<n>" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
+chk "B5 功能 swe 已滿（3/2）不影響：rel-swe 名額 0/2、請以 rel-swe-<n> 派工、不建議搶佔功能 swe"  bash -c 'grep -qF "rel-swe 名額 0/2" <<<"$1" && grep -qF "tab label rel-swe-<n>" <<<"$1" && ! grep -qF "建議對象" <<<"$1"' _ "$OUT"
 h0=$(hlog_n); nudge; P=$(prompts_since "$h0")
 chk "B5 送出 lead 與 rel-triage tab（wD:x8，經 rel_start.py；不送功能 triage wD:pF8）"  bash -c 'grep -q "^herdr agent prompt wD:pT 推進器【出版阻斷單閒置】" <<<"$1" && grep -q "^herdr agent prompt wD:x8 你是 rel-triage" <<<"$1" && ! grep -q "^herdr agent prompt wD:pF8" <<<"$1"' _ "$P"
 swe rel-swe-14 FIX-ZT-R 0; tabs swe-11 swe-12 swe-13 rel-swe-14 rel-triage
 scan; chk "B5 rel-swe-14 派工單 Task ID＝FIX-ZT-R → 不閒置（rel-swe 列入忙碌判斷）"  eq "$OUT" ""
 u 'swe_slots "" | grep -v "^rel-" | preempt_pick | cut -f1; blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")" | grep -o "swe 名額 [0-9]*/[0-9]*" | head -1'
-chk "B5 功能面阻斷單：名額只算功能 swe（3/1，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/1" <<<"$1"' _ "$OUT"
+chk "B5 功能面阻斷單：名額只算功能 swe（3/2，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/2" <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-R"*.md
 
 ########################################################################
