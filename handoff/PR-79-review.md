@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-79-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 30b798891f035071410153457d9c2f04329a6a92
+**Review：** PASS
+
+SA-248（PR #79，head 30b798891f035071410153457d9c2f04329a6a92）單一提交，5 個檔 +96/-78，全在 oh-my-moda/crates/oh-my-moda-agent/ 內，與交接單所列一致。REQ-237（草案）三塊內容皆已落實於 core_system_prompt()：身分與語氣（ommd 定位、簡潔直接專業、無客套與情感化表達）、回應長度與格式（預設簡潔、完整技術細節僅於使用者明確要求時給與、安全/錯誤資訊完整輸出）、主動性界限（例行決策自行處理、刪除資料或變更共用/生產系統前須先發出確認並等待使用者回應、與 Manual/Auto/BypassPermissions 權限模式正交且不因權限模式略過）。lib.rs 已以字母序註冊 core_system_prompt 模組；agent.rs 以 core_system_prompt() 作為每個會話系統訊息的基礎並始終前置，移除了舊的 inline base prompt；agent/tests.rs 與新增 core_system_prompt/tests.rs 的斷言已對應三塊內容。自動檢查無異常：無 crates/ 外 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源/策略面路徑、無憑證。
+
+注意（不阻斷合併）：(1) 審查用 PR.diff 的 agent.rs 區塊在 `if joined.trim().is_empty() {` 處截斷，未顯示收尾；已對 worktree 實際程式碼逐行核對，收尾為正確的 `None` / `Some(joined)` / `};`，非程式缺陷。(2) REQ-237 狀態為草案，OQ-1（「變更共用/生產系統」範圍定義）與 OQ-2（非互動模式下確認的預設行為）尚待裁決；本 PR 僅將確認政策寫入系統提示詞文字，未做運行時攔截或 --print 阻塞處理，與草案狀態一致。(3) 測試函數名 `agent_run_without_system_prompt_sends_no_system_message` 與新行為（系統訊息恆包含 core prompt）不符，建議重命名，不影響判定。(4) 本機不編譯，build/test/lint/merge-guard 以 GitHub CI 最終判定。

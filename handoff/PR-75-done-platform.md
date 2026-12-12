@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-12 17:42
+
+**Done：** PR-75-done-platform（SA-210）收尾狀態：
+- Step 1 CI：NOREGRESS run=48948235356 base=48944518878，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-210.md 與 docs/qa/SA-210.md 已追加「## PR #75」段（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（SA-210 diff 為 0／0，淨樹狀差異為零，無使用者入口功能變動）。
+- Step 4 commit：bfb6ad4a「PR-75 SA-210: 合入收尾報告」，僅提交上述兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：**BLOCKED**。`worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167` 失敗（exit 128）：worktree 內有 3 個未追蹤檔（DEVELOP-REGRESS-37237a7-triage.md、DEVELOP-REGRESS-37237a7-verify-fail.md、SA-204-merge-platform.md），未使用 --force。分支 SA-210-swe-1167 尚未刪除。已交 triage 清理。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-210 已經 PR #75 合入 main（c813c45976f6），報告 docs/test-reports/SA-210.md；worktree 清理阻塞，交 triage。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-12 17:42。
