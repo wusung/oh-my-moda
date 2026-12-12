@@ -1,24 +1,17 @@
-**Task ID:** SA-205（v0.2.0 範圍）
-**From:** coordinator（事實核對，2026-12-08）
+**Task ID:** SA-205-exclude-pm
+**From:** lead（wD:pT）
 **To:** pm（wD:pW）
-**Background:**
-- main 上 SA-205（Device Code Flow，REQ-101；批次 20261207-1140 合入，`Merge branch 'SA-205-swe-1186'`）的實作 `oh-my-moda/crates/oh-my-moda-agent/src/device_code_flow.rs` 是模擬：印寫死的 `https://microsoft.com/devicelogin` 與代碼 `ABCD-EFGH`，sleep 5 秒後印 `Authentication successful!`；沒有任何 HTTP 請求、不存憑證（第 56–66 行註解寫明 "simulate"）。用戶會看到「登入成功」但實際什麼都沒發生。
-- v0.2.0 依使用者 2026-12-08 裁決「第一次切 rc 即凍結」，SA-205 在凍結範圍內；不排除就會出貨。
-- backlog 目前把 SA-205 標 Pending，與「已合入 main」不符。
-- 使用者另指示登入需求改為「參考 opencode、omp 的交集，都列支援」，已交 SA（handoff/LOGIN-opencode-omp-sa.md），REQ-101 的範圍會被重寫。
-
+**Background:** SA-205（Device Code Flow，REQ-101）PR #36 退回達輪數上限（5 次，實作缺陷＋衝突），已達「排除或修到好」裁決門檻。SA-205-exclude-lead.md 已裁決：SA-205 已排除出 v0.2.0 範圍，PR #36 作廢。backlog SA-205 列目前為 Redo，需 PM 以 release-plan.sh 正式排除（出版計畫只由 PM 改，hook 強制）。
+**Scope:** 以 scripts/release-plan.sh 將 SA-205 從 v0.2.0 排除（延到下一版），並回覆 PLAN OK 與 release.sh --lines 輸出；PR #36 仍 OPEN，建議使用者在 GitHub 關閉（lead 不直接執行 gh）。
+**Acceptance Criteria:** backlog SA-205 列狀態確認為排除/Redo；release-plan.sh 執行輸出貼於本單 Reply。
+**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-exclude-pm.md
 **Steps:**
-1. 依 skill reference/release.md「排除」：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh - <既有排除…> SA-205`（先看 docs/releases/next.md 現有排除，整欄取代時要保留），貼最後一行 `PLAN OK` 輸出並 commit 計畫檔。
-2. backlog（Edit tool）把 SA-205 標 Redo，Notes 寫「實作為模擬（device_code_flow.rs 寫死 URL／代碼、無 HTTP），待 SA 依新登入 REQ 重寫後重派」。
-3. 通知 lead：查 review agent 與批次驗收為何放行模擬實作（PR／批次 20261207-1140）。
-4. Reply 區附以上三步的真實輸出。
+1. Read /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-exclude-lead.md（lead 已裁決，SA-205 排除 v0.2.0，PR #36 作廢）
+2. Read /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-verify-fail.md（5 次退回紀錄，分類實作缺陷＋需求待釐清）
+3. Bash：在主 tree 執行 scripts/release-plan.sh 將 SA-205 排除出 v0.2.0，貼真實輸出
+4. 本單 Reply 區寫 `**lead 裁決：排除 SA-205 出 v0.2.0**`＋理由，最後一行 `**PLAN OK**`（PM 照做、不重新裁決）
+**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不直接執行 gh；PR #36 關閉由使用者在 GitHub 執行；排除理由：device_code_flow.rs 僅為模擬（寫死 URL／代碼、無 HTTP），5 輪退回仍未收斂，資源不應繼續投入。
 
 ## Reply
 
-1. Output of release-plan.sh: "PLAN OK 自動版號 排除 SA-200 SA-205 60f0181a"
-2. Confirmation that backlog was updated to mark SA-205 as Redo with notes "實作為模擬（device_code_flow.rs 寫死 URL／代碼、無 HTTP），待 SA 依新登入 REQ 重寫後重派"
-3. The absolute path to the lead handoff file created: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-exclude-lead.md
-
-**最後檢查：** 2026-12-10 15:25:31
-
-**完成：** 2026-12-10
+coord: 依 SA-205-exclude-lead.md 裁決（2026-12-10），SA-205 已排除 v0.2.0，PR #36 作廢。本單請 PM 以 release-plan.sh 正式執行排除並回 PLAN OK。
