@@ -13,8 +13,8 @@
 
 **基準對照：** `regress-d7467374.md` 中 D-005 為 `PASS 8 FAIL 0 SKIP 1`；其餘 14 個 FAIL（D-018、D-023、SA-001、SA-016、SA-018、SA-062、SA-063、SA-153、SA-200、SA-202、SA-203、SA-204、SA-207、SA-210）在基準即已失敗，非本次新出現，不擋本次出版判定。（D-018、D-023、SA-016、SA-200、SA-210 等自註「尚未驗收通過，不擋正式版」，亦不屬回歸範圍。）
 
-**歸屬與處置：** 交 `qa` 修改 `D-005.sh`，將第 2 步驟的本機 `cargo test --workspace` 改為依賴 CI 結果（release-bin artifact），不再本機執行 cargo 測試。不派 `rel-swe`，無主程式碼變更，無需開 worktree/PR。下次驗收以 CI 結果判定 D-005。
+**歸屬與處置：** qa 已修 `D-005.sh`（commit `c4333f48`，改以 CI 結果判定 cargo test，不在本機跑 cargo），並已 commit 至主線。強制重跑 `2cd2ab35` 部署回歸（`bash scripts/regress-acceptance.sh --force`）結果：`REGRESS FAIL 2cd2ab35 14`（D-005 已不列為新失敗；其餘 14 個為基準 `regress-d7467374.md` 已有的預先失敗，非新出現）。`release.sh --promote-check` 結果：`PCHECK 0.5.0 mainline OK 0.5.0-rc.3 2cd2ab35`，v0.5.0 唯一卡點已解除。不派 `rel-swe`，無主程式碼變更，無需開 worktree/PR。
 
-**不需修（產品端）：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改。
+**不需修（產品端）：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改（qa 已完成）。
 
-main 目前雜湊：`1b59de22`；`wc -l AGENTS.md`：45。
+main 目前雜湊：`c655c83d`；`wc -l AGENTS.md`：45。
