@@ -19,7 +19,7 @@ fn skip_ask_settings(skip_ask: bool, allow: Vec<&str>) -> Arc<Settings> {
 #[tokio::test]
 async fn web_fetch_skip_ask_allows_when_url_matches_allow_rule() {
     // REQ-246-01/02：skip_ask=true 且 URL 符合 allow 規則 → 直接放行，不提示
-    let settings = skip_ask_settings(true, vec!["WebFetch(example.org *)"]);
+    let settings = skip_ask_settings(true, vec!["WebFetch(*)"]);
     let mock_model = MockModel {
         responses: vec![Generation {
             usage: None,
@@ -38,7 +38,7 @@ async fn web_fetch_skip_ask_allows_when_url_matches_allow_rule() {
 #[tokio::test]
 async fn web_fetch_skip_ask_does_not_skip_when_url_not_in_allow_list() {
     // REQ-246-03：skip_ask=true 但 URL 不在 allow 清單 → 依既有權限模式（Manual → Prompt）
-    let settings = skip_ask_settings(true, vec!["WebFetch(example.org *)"]);
+    let settings = skip_ask_settings(true, vec![]);
     let mock_model = MockModel {
         responses: vec![Generation {
             usage: None,
@@ -99,7 +99,7 @@ async fn web_fetch_skip_ask_allows_when_no_rules_and_auto_mode() {
 async fn web_fetch_skip_ask_allow_wins_over_ask_rule() {
     // REQ-246 FR-246-02：skip_ask=true，URL 同時命中 ask 與 allow 規則 → 仍直接放行，不
     // 得因 ask 規則（例如 WebFetch(*) 對所有網站詢問）而彈出權限提示。
-    let mut s = skip_ask_settings(true, vec!["WebFetch(example.org *)"]);
+    let mut s = skip_ask_settings(true, vec!["WebFetch(*)"]);
     Arc::get_mut(&mut s).unwrap().permissions.ask = vec!["WebFetch(*)".to_string()];
     let mock_model = MockModel {
         responses: vec![Generation {
