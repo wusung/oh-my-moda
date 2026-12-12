@@ -1,4 +1,5 @@
 use crate::*;
+use std::sync::Arc;
 
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
