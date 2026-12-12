@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-81-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4daab805d7c962e8d9c5809404b7ed32b8524dde
+**Review：** FAIL
+- SA-208｜實作缺陷｜jupyter.rs `create_session` 以 `let _ =` 丟棄 POST /api/sessions 回應且不檢查 HTTP 狀態碼（錯誤被吞掉），亦不將建立的 kernel_id 寫回 self.kernel_id，導致 `execute_cell` 永遠以 "default" 執行，FR-104-04「建立工作階段→執行單元格」流程斷裂。
+- SA-208｜實作缺陷｜`start_server` 僅以 sleep 2 秒假設伺服器已啟動，未驗證埠可達，亦未從伺服器輸出解析 token；啟動時未帶 `--NotebookApp.token=` / `--NoAuth` 等認證參數，預設 Jupyter Notebook 會啟用 token 認證，後續 /api/sessions 與 /api/kernels/* 請求無授權資訊，極可能 403；base_url 硬編碼 127.0.0.1:8888。
+- SA-208｜實作缺陷｜app.rs 啟動伺服器後立即 `std::process::exit(0)`，`JupyterKernel` 被 drop 時不會執行 `stop()`（`std::process::exit` 不執行 destructor），server 子行程將孤兒化；AC-104-05「正確關閉伺服器並釋放資源」無法透過 `--jupyter-kernel` 觸達。
+- SA-208｜需求待釐清｜`execute_cell` 呼叫 `/api/kernels/{id}/execute` 並以 `cell_index` 作請求體，非標準 Jupyter REST API（標準為 websocket `/api/kernels/{id}/channels`），需確認與環境中 Jupyter／mock 伺服器的協定一致性。
+
+總結：PR #81 完整對應 REQ-104 FR-104-01..05 與 AC-104-01..05 的程式碼對應，依賴 crate（reqwest/serde_json/tokio/anyhow）皆已存在且可編譯，亦無無關改動、未碰 scripts／hooks／AGENTS.md、無備份暫存檔亦無憑證；但上述實作缺陷屬明顯正確性問題，請退回 SA-208 原分支修正後重推，完成後再送 review。
