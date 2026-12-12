@@ -659,7 +659,25 @@ def audit_prs(f, items):
         nxt = NEXT[nx].format(n=n, m=sup) if nx in ("pr-superseded", "pr-round-limit") else NEXT[nx]
         if nx == "pr-superseded":
             ev += f"；已被 PR #{sup} 取代"
-        items.append(Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60)))
+        it = Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60))
+        q = pr_slot_wait(f, nx, ref)
+        if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
+            it.status, it.note = "QUEUED", q
+        items.append(it)
+
+
+def pr_slot_wait(f, nx, ref):
+    """輪數上限已由 lead 裁決（round-limit 單 Reply 已結案）或待解衝突的 task PR，swe 名額已滿 → 排隊說明；否則 ""。"""
+    if nx not in ("pr-round-limit", "pr-conflict") or f.tabs is None:
+        return ""
+    if sum(1 for lab in f.tabs if re.fullmatch(r"swe-.+", lab) and lab != "swe-ommd") < CAP:
+        return ""
+    if nx == "pr-conflict":
+        return f"排隊：swe 名額已滿（CAP {CAP}），名額空出後開 swe 解衝突"
+    rl = f.ctx.handoff / f"{L.task_id(ref)}-round-limit-lead.md"
+    if L.task_id(ref) and rl.exists() and reply_closed(read(rl), f.hdir, str(rl)):
+        return f"排隊：lead 已裁決（{rl.name}），swe 名額已滿（CAP {CAP}），名額空出後重派"
+    return ""
 
 
 def acc_text(f, id_):
