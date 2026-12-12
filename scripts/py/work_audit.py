@@ -180,7 +180,8 @@ def role_of(name):
 def swe_tid(text, name):
     """派工單 → Task ID（同 lib-roles.sh blk_tid：**Task ID:** 欄；沒有則檔名去掉 -swe-<n>）。"""
     m = SWE_TID_RE.search(text)
-    return m.group(1) if m else re.sub(r"-(rel-)?swe-[0-9]+\.md$", "", name)
+    # **Task ID:** 欄誤寫成分支名（SA-208-swe-20261249）時也去掉 -swe-<n>，否則查不到 backlog 狀態（2026-12-13 作廢任務被判 ORPHAN）
+    return re.sub(r"-(rel-)?swe-[0-9]+$", "", m.group(1)) if m else re.sub(r"-(rel-)?swe-[0-9]+\.md$", "", name)
 
 
 def word_re(token):

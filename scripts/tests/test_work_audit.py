@@ -480,6 +480,12 @@ class Pr(Base):
         self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "未裁決 → 不排隊")
 
 
+    def test_swe_tid_branch_name_in_task_id_field(self):
+        import work_audit as W
+        self.assertEqual(W.swe_tid("**Task ID:** SA-208-swe-20261249\n", "SA-208-swe-20261249.md"), "SA-208")
+        self.assertEqual(W.swe_tid("**Task ID:** DEVELOP-REGRESS-37237a7-mainfix\n", "x-swe-1.md"), "DEVELOP-REGRESS-37237a7-mainfix")
+        self.assertEqual(W.swe_tid("", "SA-9-rel-swe-3.md"), "SA-9")
+
 class Backlog(Base):
     def test_four_states(self):
         self.backlog([("SA-1", "Pending"), ("SA-2", "Done"), ("SA-3", "Pending")])
