@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-89-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1ce90a278ab3e1ed0acbe62007a9b4c051d520c1
+**Review：** FAIL
+
+- SA-206｜實作缺陷｜違反 REQ-196 FR-196-03：run() 達最大迭代上限時直接回錯，移除了 FR-196-05 graceful wrap-up（收斂提示注入與重新生成），未見 Lead 裁決授權；超限錯誤訊息亦缺 FR-196-06 要求的 `--max-turns`、`OMMD_MAX_ITERATIONS` 與優先序說明。任務分派單 SA-206-swe-1197.md 指派為 REQ-107 VS Code Insiders，但 PR 實作為 agent loop 變更，與任務範圍不符，亦無對應 REQ 授權此行為變更。
