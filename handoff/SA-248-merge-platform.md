@@ -29,3 +29,5 @@ PR #79 CI FAIL（run 48966603718）：`oh_my_moda_agent::core_system_prompt::tes
 - NFR-237-03：不破壞既有功能；既有測試僅對應調整斷言，未改變行為範圍外預期。
 
 本機不編譯，build／test 由 GitHub CI 判定。
+
+**已合入：** PR #79 28bac5fd5233f906367dce2d36c17adbe4f97903（pr_merge.py）
