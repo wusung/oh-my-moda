@@ -341,8 +341,8 @@ expect allow "announce.py --dry-run" $HP "$(bj "python3 -I $R/scripts/py/announc
 expect allow "未設 HERDR_PANE_ID 時不做 self 判斷" $HP "$(bj 'herdr agent prompt wD:p50 "hi"')"
 expect deny "開 swe tab 非數字命名" $HP "$(bj "herdr tab create --workspace wD --label swe-foo --cwd $WT")" $ME
 expect allow "開 swe-ommd tab（命名例外）" $HP "$(bj 'herdr tab create --workspace wD --label swe-ommd')" $ME
-set_tabs wD:t1=lead wD:t2=pm wD:t5=swe-5 wD:t9=swe-ommd   # CAP＝2（2026-12-12 改 1（NIM 限流）、同日改 2）：swe=1 未達上限
-expect allow "開 swe-<數字> tab 且未達上限（swe=1）" $HP "$(bj 'herdr tab create --workspace wD --label swe-7')" $ME
+set_tabs wD:t1=lead wD:t2=pm wD:t9=swe-ommd   # CAP＝1（2026-12-12 NIM 限流）：swe=0 才未達上限
+expect allow "開 swe-<數字> tab 且未達上限（swe=0）" $HP "$(bj 'herdr tab create --workspace wD --label swe-7')" $ME
 set_tabs "${DEFTABS[@]}"
 expect allow "開常駐角色 tab（review）" $HP "$(bj 'herdr tab create --workspace wD --label review')" $ME
 # tab 命名（2026-12-09：FIX-LOOP-TEST-FAILURES-001 tab 跑 swe 未被擋）
@@ -355,11 +355,10 @@ expect allow "tab create 常駐角色 platform" $HP "$(bj 'herdr tab create --wo
 expect allow "tab create qa（qa-start.sh 的 label）" $HP "$(bj 'herdr tab create --workspace wD --label qa')" $ME
 expect deny "tab rename 成非規定 label" $HP "$(bj 'herdr tab rename wD:t5 FIX-1')" $ME
 expect deny "tab rename 成非數字 swe（swe-fix）" $HP "$(bj 'herdr tab rename wD:t5 swe-fix')" $ME
-set_tabs wD:t1=lead wD:t2=pm wD:t3=x wD:t5=swe-5 wD:t9=swe-ommd
-expect allow "tab rename 成 swe-<數字>（未達上限，swe=1）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
-set_tabs wD:t1=lead wD:t2=pm wD:t3=x wD:t5=swe-5 wD:t6=swe-6 wD:t9=swe-ommd
-expect deny "tab rename 成 swe-<數字>（已達上限 2/2）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
+set_tabs wD:t1=lead wD:t2=pm wD:t3=x wD:t9=swe-ommd
+expect allow "tab rename 成 swe-<數字>（未達上限，swe=0）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
 set_tabs "${DEFTABS[@]}"
+expect deny "tab rename 成 swe-<數字>（已達上限 1/1）" $HP "$(bj 'herdr tab rename wD:t3 swe-9')" $ME
 expect deny "workspace create" $HP "$(bj 'herdr workspace create --label tmp --cwd /tmp')" $ME
 set_tabs "${DEFTABS[@]}" wD:t7=FIX-LOOP-TEST-FAILURES-001
 expect deny "pane run moda 在非規定命名的 tab" $HP "$(bj 'herdr pane run wD:p77 moda')" $ME
@@ -370,15 +369,15 @@ expect allow "pane run 非 agent 指令（ls）在非規定命名的 tab" $HP "$
 expect allow "pane run moda 在 swe-5" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
 expect allow "agent start 到 swe-5" $HP "$(bj 'herdr agent start swe-5 --kind claude --pane wD:p50')" $ME
 set_tabs "${DEFTABS[@]}"
-set_tabs wD:t1=lead wD:t5=swe-5 wD:t7=swe-x wD:t9=swe-ommd
-expect deny "swe 已達上限 2（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
-why "理由列出名額" "2/2"
-set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
-expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+set_tabs wD:t1=lead wD:t7=swe-x wD:t9=swe-ommd
+expect deny "swe 已達上限 1（非數字命名也算、swe-ommd 不算）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label=swe-8')" $ME
+why "理由列出名額" "1/1"
+set_tabs wD:t1=lead wD:t9=swe-ommd
+expect allow "swe=0（上限 1）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 set_tabs "${DEFTABS[@]}"
 # 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-7 wD:t9=swe-ommd
-expect deny "swe 已滿（3 個，超過上限 2）時開 swe tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+expect deny "swe 已滿（3 個，超過上限 1）時開 swe tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 expect allow "swe 已滿仍可開 rel-swe-8（rel-swe 名額獨立）" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
 expect allow "開 rel-triage（尚無）" $HP "$(bj 'herdr tab create --workspace wD --label rel-triage --cwd /tmp --no-focus')" $ME
 expect allow "開 rel-pm（尚無）" $HP "$(bj 'herdr tab create --workspace wD --label rel-pm')" $ME
