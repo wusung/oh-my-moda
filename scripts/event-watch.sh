@@ -30,7 +30,12 @@ herdr_events() {
   # socat 一結束 bash 就清掉 SOC／SOC_PID（set -u 下再引用即 unbound variable、exit 1；2026-12-12）：立即存本地變數，之後一律用它，且容忍已結束
   soc_pid=${SOC_PID:-} soc_in=${SOC[0]:-} soc_out=${SOC[1]:-}
   [ -n "$soc_in" ] && [ -n "$soc_out" ] || { log event "herdr socat 已結束（訂閱前），重連"; kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null; return 0; }
-  ( echo "$req" >&"$soc_out" ) 2>/dev/null || log event "herdr 訂閱寫入失敗（socat 已結束），重連"   # 子 shell：寫入已關閉的管道（SIGPIPE）不中止本腳本
+  # 不可用子 shell 寫：bash 不把 coproc 的 fd 交給子 shell，寫入必失敗（#69 回歸，2026-12-12）。改在本 shell 寫、寫入期間忽略 SIGPIPE（socat 已結束時 echo 只回錯誤、不中止本腳本）
+  trap '' PIPE
+  if ! echo "$req" >&"$soc_out" 2>/dev/null; then
+    trap - PIPE; log event "herdr 訂閱寫入失敗（socat 已結束），重連"; kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null; return 0
+  fi
+  trap - PIPE
   while IFS= read -r line <&"$soc_in"; do
     ev=$(jq -r '.event // empty' <<<"$line" 2>/dev/null); ev=${ev//./_}   # herdr 事件名有 pane.agent_status_changed 與 tab_created 兩種寫法，統一成底線
     case "$ev" in
