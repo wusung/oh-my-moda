@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-86-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9b3ddb7e6265c4dd3b3ab9bbaa1dd92dde98d755
+**Review：** PASS
+
+SA-208 實作符合 REQ-104 / AC-104-01..05：--jupyter-kernel CLI 選項（args.rs）；JupyterKernelHandler 安裝 Jupyter 核心套件、帶 --NotebookApp.token= 啟動 notebook 伺服器、base_url 僅以實際監聽埠組合（非硬編碼）、create_session 檢查 HTTP 狀態碼並寫回 kernel_id、execute_cell 從 .ipynb 讀取 cell_index 對應單元格 source 作為 content.code，經 websocket /api/kernels/{id}/channels?token= 發送 execute_request（cell_index 僅本地索引，不進協定請求體）、輸出經 stream/execute_result/display_data/error 訊息接收；stop_server 與 Drop 釋放子行程，app.rs --jupyter-kernel 分支以 return 而非 std::process.exit(0)/exit(1) 結束，不繞過 Destructor（AC-104-05）。自動檢查未列出 crates/ 外 .rs、巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 改動或憑證；5 個改動檔皆與 REQ-104 相關，純新增 424 行，未刪除既有行為、未加與任務無關的改動。本地未執行 cargo 編譯（cargo 閘門由 GitHub Actions 判定，不在此判定內）。
