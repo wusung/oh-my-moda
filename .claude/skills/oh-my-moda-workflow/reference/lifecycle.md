@@ -267,7 +267,7 @@ flowchart LR
 **C. 驗收（RD SP3.5）**——狀態流 `Pending → In Progress → Deployed → Done`（失敗 `Redo`）。**qa 執行驗收測試、PM 判定**。
 1. DEPLOY PASS 後，lead 把 backlog 標為 `Deployed`（不直接標 Done）。
 2. **qa 實測**（`handoff/ACCEPT-procedure-qa.md`）：
-   - Read 該任務 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測；只能看原始碼的條件註明「原始碼證據，未黑箱」。
+   - Read 該任務 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（經 `scripts/py/moda_env.py` 注入 moda 金鑰，使用者 2026-12-13；直接跑會被 proxy 以沒有金鑰擋下）；只能看原始碼的條件註明「原始碼證據，未黑箱」。
    - 寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
    - **驗收腳本納管**：每項另寫可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`（沙盒路徑＋執行檔名為參數，每條印 `PASS|FAIL|SKIP <#>`，有 FAIL 則 exit 1），與驗收檔一起 commit；PM 判定時沒有腳本＝證據不足。
    - **回歸**：部署 PASS 後推進器規則 6b 以 `scripts/regress-acceptance.sh` 在新沙盒重跑全部腳本（同一部署 hash 一次），報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`；新出現的失敗寫 `handoff/REGRESS-<hash>-triage.md` 交 rel-triage（出版專用臨時 tab，推進器規則 3c）。

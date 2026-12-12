@@ -9,7 +9,7 @@
 3. 驗收檔最後一行是 `QA 實測：PASS（待 PM 判定）` 或 `QA 實測：FAIL（待 PM 判定）`。**不得寫 `ACCEPTANCE PASS`／`ACCEPTANCE FAIL`**，那一行由 PM 判定後補上。
 **Artifact Location:** `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`、`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh`
 **Steps:**（每個 Task ID 做一次 2～6；做完一項就 commit 一項，推進器以 main 上的檔案判斷進度）
-1. 建沙盒：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-sandbox.sh`，最後一行是沙盒路徑；之後所有 ommd 指令都 `cd <沙盒> && …` 執行。禁止在 `/home/ubuntu/Workspace/oh-my-moda` 或 `oh-my-moda-wt/*` 執行 ommd。Bash `jq -r '.bin, .hash' ~/.local/state/oh-my-moda/deployed.json`，記下執行檔名與 hash。
+1. 建沙盒：Bash `bash /home/ubuntu/Workspace/oh-my-moda/scripts/boot-sandbox.sh`，最後一行是沙盒路徑；之後所有 ommd 指令都 `cd <沙盒> && python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py <bin> …` 執行（moda_env.py 在執行時注入 moda 金鑰，只進子行程環境；直接跑 `<bin>` 會因沒有金鑰被 proxy 擋：HTTP 400／no API key，使用者 2026-12-13）。禁止在 `/home/ubuntu/Workspace/oh-my-moda` 或 `oh-my-moda-wt/*` 執行 ommd。Bash `jq -r '.bin, .hash' ~/.local/state/oh-my-moda/deployed.json`，記下執行檔名與 hash。
 2. 找驗收條件：Bash `rg -n "^\| <ID> \|" /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md`，從該列 Item／Notes 找出 REQ 編號；Bash `ls /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-NNN-*` 取得絕對路徑。找不到 REQ（例如 Source=user／defect）→ 改用 `handoff/<ID>-pm.md`、`handoff/<ID>-lead.md` 或 `handoff/<ID>-swe-*.md` 的 Acceptance Criteria。
 3. Read 該 REQ（或交接單），把驗收條件逐條抄成清單（編號照原文）。
 4. 寫驗收腳本，再用它實測（重驗時先 Read 既有腳本，條件有變才改）：Write `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh`，格式：
@@ -29,7 +29,7 @@
    - 每條條件輸出一行 `PASS|FAIL|SKIP <#> <說明>`；有 FAIL 就 `exit 1`。需要的測試檔、hooks、settings、CLAUDE.md 由腳本在沙盒內自行產生，不改 `~/.claude/`、不依賴沙盒外的檔案；不讀不印任何金鑰。
    - 需要互動的：腳本內用 `script -qec "timeout 60 $BIN …" /dev/null` 搭配延遲送鍵；只能看原始碼的條件用 `skip <#> "原始碼證據，未黑箱：rg …"`（原始碼檢查寫在驗收檔，不放進腳本）。
    - 不得引用 swe 或 platform 的測試報告當證據；不得估計或補寫輸出。
-   - 實測：Bash `bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh <沙盒> <bin> 2>&1 | tail -60`；驗收檔的「真實輸出摘要」取自這次執行的輸出。
+   - 實測：Bash `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<ID>.sh <沙盒> <bin> 2>&1 | tail -60`（回歸 regress-acceptance.sh 同樣經 moda_env.py 執行）；驗收檔的「真實輸出摘要」取自這次執行的輸出。
 5. Write `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/<ID>.md`：
    ```
    # 驗收實測 <ID>（REQ：<絕對路徑>；部署 <bin> @ <hash>；qa 實測 <日期時間>；腳本 oh-my-moda/tests/acceptance/<ID>.sh）
