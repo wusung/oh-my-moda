@@ -52,7 +52,7 @@
   - 使用者決定先不用在 agent 上。只有使用者明確要求，或 moda 額度中斷（402）時，才可以提出切換建議。
   - 絕不印出 token 內容。
   - 切換後要改 hook 的判斷條件：moda 專用 hooks 是以 `ANTHROPIC_BASE_URL=http://127.0.0.1:4000` 判斷。
-- **NIM 限流：** 所有 tab 共用一把 NIM key，免費層約 40 RPM 且會浮動；litellm-moda 設 `rpm`（super 9＋ultra 1＝合計 10/分）與 `router_settings.routing_strategy: usage-based-routing-v2`，超過就在本機回 429、不打上游（使用者 2026-12-12；先設 30，實測 11 次/分仍被上游擋，改 10）。改上限改 `~/.config/litellm-moda/config.yaml` 後重啟 litellm-moda。
+- **NIM 限流：** 所有 tab 共用一把 NIM key（免費層約 40 RPM 且會浮動）。litellm-moda 以自訂 callback `~/.config/litellm-moda/adaptive_rpm.py` 自適應限速：所有 NIM 上游呼叫（含 router 重試）排隊依速率放行，基準 10/min；上游 429 → 減半（下限 2），連續成功 5 次 → +1 回到 10；超量請求在本機排隊、不回 429（`router_settings.disable_cooldowns: true`）。目前速率看 `~/.local/state/oh-my-moda/nim-rate.json`，journal 以 `[adaptive-rpm]` 開頭（使用者 2026-12-12：先硬上限 30→10，後改「限流時回慢一點，連通後再開回原本 RPM」）。改參數改該檔或環境變數 `NIM_RPM_BASE`／`NIM_RPM_FLOOR` 後重啟 litellm-moda。
 - **NVIDIA NIM 金鑰：** `~/.config/nvidia/api_key`（使用者存放，600）只由 litellm-moda.service 啟動時讀入環境變數 `NVIDIA_API_KEY`；不讀取、不印出、不傳遞（2026-12-12）。
 - **litellm master key：** `~/.config/litellm-moda/master_key` 不可傳給 ommd 或其他會連外部 api.moda.ai 的程式。被分類器擋下時不要繞過。
 - **autocompact：** 由 `~/.local/bin/moda` 的 `CLAUDE_CODE_AUTO_COMPACT_WINDOW` 設定，預設 150000，可用 `CLAUDE_MODA_AUTOCOMPACT` 覆寫。
