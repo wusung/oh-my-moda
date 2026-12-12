@@ -36,3 +36,5 @@ a43b0ad7 SA-210: Add missing unicode-width dependency to CLI crate
 - 基本的 VS Code Insiders 模式功能可用：屬 SA-206，未實作
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #75 c813c45976f6778e02084a3ff65827298994022e（pr_merge.py）

@@ -31,26 +31,27 @@ else
     ok 1 "--setting-sources flag accepted"
 fi
 
-# 2. Run cargo test in the oh-my-moda crate to check for regressions.
-# We need to go to the source directory.
-# Note: we are in sandbox; we need to go to the host source.
-# We'll use a fixed path.
-SOURCE_DIR="/home/ubuntu/Workspace/oh-my-moda/oh-my-moda"
-if [[ -d "$SOURCE_DIR" ]]; then
-    cd "$SOURCE_DIR"
-    # Run cargo test and capture output
-    test_out=$(cargo test --workspace 2>&1)
-    test_result=$?
-    # Count failures
-    failed_count=$(echo "$test_out" | grep -c "^failures:$" || true)
-    if [[ $test_result -eq 0 && $failed_count -eq 0 ]]; then
-        ok 2 "cargo test --workspace 全綠"
-    else
-        ng 2 "cargo test --workspace 失敗"; echo "$test_out" | tail -20
-    fi
-    cd "$SB" || exit 2
+# 2. 依 CI 結果判定是否有回歸（不在本機跑 cargo test）。
+# oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行，本機不跑 cargo build/check/test/install/clippy。
+# 出版/部署：用 CI 產出的執行檔（release-bin artifact），沒有可用的 CI 結果就 FAIL。
+DEPLOY_STATE="${HOME}/.local/state/oh-my-moda/deployed.json"
+DEPLOY_HASH=""
+if [[ -f "$DEPLOY_STATE" ]]; then
+    DEPLOY_HASH=$(jq -r '.hash // empty' "$DEPLOY_STATE" 2>/dev/null || true)
+fi
+if [[ -z "$DEPLOY_HASH" || "$DEPLOY_HASH" = "null" ]]; then
+    ng 2 "找不到部署 hash（$DEPLOY_STATE 無 hash），無法依 CI 判定"
 else
-    ng 2 "找不到來源目錄 $SOURCE_DIR"
+    ci_out=$(bash /home/ubuntu/Workspace/oh-my-moda/scripts/ci-result.sh --sha "$DEPLOY_HASH" --require '' --timeout 0 2>&1)
+    ci_rc=$?
+    ci_last=$(printf '%s\n' "$ci_out" | tail -1)
+    case $ci_rc in
+        0) ok 2 "CI 判定通過（$ci_last）" ;;
+        1) ng 2 "CI 判定失敗（$ci_last）" ;;
+        2) ng 2 "CI 尚無可判定結果（$ci_last），無可用 CI 證據" ;;
+        3) ng 2 "CI 查詢錯誤（$ci_last），無可用 CI 證據" ;;
+        *) ng 2 "CI 判定未知退出碼 $ci_rc（$ci_last）" ;;
+    esac
 fi
 
 # 3. Check that OMD_NO_PROGRESS_LIMIT and OMD_MAX_ITERATIONS environment variables are recognised.

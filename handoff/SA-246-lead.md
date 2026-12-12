@@ -16,4 +16,6 @@
 **派工完成：** 2026-12-10 15:20
 SA-246-swe-<timestamp>.md
 
-**裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b；PR #66 由 swe-20261253 接手修正並重推，head 3047bd37，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。**任務狀態：** PR #66 狀態 OPEN（mergeable MERGEABLE），head 3047bd37 尚未合入 main，等待推進器／CI／review 合併；合併後視為 Done。不視為已合入 main。
+**裁決完成：** 2026-12-10，SA-246 已由 PM-ABSORB-SA245-246-247-pm.md 派工（SA-246-swe-20261244，commit ed42c70b；PR #66 由 swe-20261253 接手修正並重推，head 3047bd37，PR 紀錄 handoff/SA-246-merge-platform.md），無需重複派工。
+
+**任務狀態更新（2026-12-12）：** PR #66 已達輪數上限 3，4 次退回（CI FAIL lint + review agent FAIL），head 28644e83（非 3047bd37）尚未合入 main，OPEN 但受阻。lead 裁決：修到好，在同一分支 SA-246-swe-20261244 重派 swe，待 swe 名額釋放（CAP=2，目前 2/2 均 working）後以 `task_pr.py open SA-246` 重推 PR #66。不視為已合入 main，亦不視為 Done。詳見 handoff/SA-246-round-limit-lead.md Reply。

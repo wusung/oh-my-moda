@@ -70,6 +70,15 @@ eq "收到 tab_created 後 socat 結束：kill 已結束的 coproc 不中止" "$
 eq "收到 tab_created 後：stderr 沒有 unbound variable" "$(grep -c 'unbound variable' "$T/hev.err")" 0
 eq "收到 tab_created 後：仍觸發推進器" "$(grep -c 'TRIG herdr tab_created swe-9' "$T/hev.sh.log")" 3
 eq "event-watch.sh 不再直接引用 \$SOC_PID 做 kill" "$(grep -c 'kill "\$SOC_PID"' "$SRC/scripts/event-watch.sh")" 0
+# #69 回歸（2026-12-12）：訂閱請求在子 shell 寫入 coproc fd 必失敗 → 每 6 秒重連、事件全失效。假 socat 讀到請求才回事件
+mkdir -p "$T/bin2"; printf '#!/usr/bin/env bash\nIFS= read -r req; printf "%%s\\n" "$req" > "%s/req.txt"\nprintf "%%s\\n" "{\\"event\\":\\"pane.agent_status_changed\\",\\"data\\":{\\"pane_id\\":\\"wD:p1\\",\\"agent_status\\":\\"idle\\"}}"\n' "$T" > "$T/bin2/socat"; chmod +x "$T/bin2/socat"
+: > "$T/hev.sh.log"; rm -f "$T/req.txt"; out=$(PATH="$T/bin2:$PATH" timeout 10 bash -c 'set -u; WS=wD; SELF=wD:p0; herdr() { echo "{\"result\":{\"panes\":[{\"pane_id\":\"wD:p1\"}]}}"; }
+  log() { echo "[$1] ${*:2}" >> "$0.log"; }; trigger() { echo "TRIG $*" >> "$0.log"; }; guard_bypass() { :; }
+  . "$0"; herdr_events; echo "rc=$?"' "$T/hev.sh" 2>"$T/hev.err")
+eq "訂閱請求確實送到 socat（events.subscribe）" "$(grep -c 'events.subscribe' "$T/req.txt" 2>/dev/null || echo 0)" 1
+eq "訂閱請求寫入不報失敗" "$(grep -c '寫入失敗' "$T/hev.sh.log")" 0
+eq "socat 回的 idle 事件觸發推進器" "$(grep -c 'TRIG herdr wD:p1 → idle' "$T/hev.sh.log")" 1
+eq "event-watch.sh 不在子 shell 寫 coproc fd" "$(grep -c '( echo "\$req" >&' "$SRC/scripts/event-watch.sh")" 0
 
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }
