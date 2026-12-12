@@ -6,3 +6,15 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> /home/ubuntu/.cargo/bin/ommd`。
 
 ## Reply
+
+**判定：REGRESS-2cd2ab35 無產品回歸；D-005 新失敗屬驗收腳本問題，交 qa 修腳本。**
+
+**根因：** D-005.sh 第 2 步驟在本機執行 `cargo test --workspace`（`oh-my-moda/tests/acceptance/D-005.sh:42`），被 `scripts/py/cargo_gate.py` 擋下，輸出 `CARGO-GATE BLOCK test /home/ubuntu/Workspace/oh-my-moda/oh-my-moda` 並結束非零。該規則係使用者 2026-12-10 裁定：「oh-my-moda 的 Rust 編譯一律由 GitHub Actions 執行，本機不跑 cargo build／check／test／install／clippy」。D-005.sh 未隨 2cd2ab35 變更（腳本 commit `2476e1cb` 與基準 `regress-d7467374` 相同），故「新失敗」來自環境/腳本規則變更，非產品程式碼回歸。
+
+**基準對照：** `regress-d7467374.md` 中 D-005 為 `PASS 8 FAIL 0 SKIP 1`；其餘 14 個 FAIL（D-018、D-023、SA-001、SA-016、SA-018、SA-062、SA-063、SA-153、SA-200、SA-202、SA-203、SA-204、SA-207、SA-210）在基準即已失敗，非本次新出現，不擋本次出版判定。（D-018、D-023、SA-016、SA-200、SA-210 等自註「尚未驗收通過，不擋正式版」，亦不屬回歸範圍。）
+
+**歸屬與處置：** 交 `qa` 修改 `D-005.sh`，將第 2 步驟的本機 `cargo test --workspace` 改為依賴 CI 結果（release-bin artifact），不再本機執行 cargo 測試。不派 `rel-swe`，無主程式碼變更，無需開 worktree/PR。下次驗收以 CI 結果判定 D-005。
+
+**不需修（產品端）：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改。
+
+main 目前雜湊：`941f4553`；`wc -l AGENTS.md`：45。
