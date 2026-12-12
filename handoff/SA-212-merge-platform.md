@@ -19,3 +19,5 @@ SA-212 遠程控制客戶端 (--remote-control-client <ADDR>，REQ-208) 已透�
 **純文件：** 是
 驗收條件：docs/acceptance/SA-212.md ACCEPTANCE PASS（PM 判定 2026-12-09）；cargo check 由 GitHub CI 判定。
 git log --oneline main..HEAD: 96f063e1 SA-212: 標記已合入 main PR #6，任務結案（worktree 與 main 同步，無新程式碼變更）
+
+**已合入：** PR #73 b60262ba4adf1405fde0b960ac9c7978a8bec76a（pr_merge.py）
