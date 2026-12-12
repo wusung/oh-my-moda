@@ -31,3 +31,5 @@ fa854c0b SA-200: Redo 確認 AC-200-01 已在 HEAD 修正；QA 失敗為端點 4
 - AC-200-08：cargo test --workspace 全綠，由 platform 負責編譯測試（本地 cargo gate 阻斷，無法本地驗證）。
 
 **PM 判定（2026-12-12 12:40）：** 驗收環境問題——模型端點憑證未到位，非實作缺陷；不列 Redo、不派 swe。本 Redo 僅遵照 pump 規則 11 自動派單，建立 commit 與 task PR 供 CI / platform 最終判定。
+
+**Lead 裁決（2026-12-12）：撤下 PR #77。** 理由：merge-guard FAIL 係因無程式碼改動（空提交），非實作缺陷。SA-200 驗收 FAIL（條件 #1 AC-200-01）係驗收環境問題（沙盒未帶 proxy 憑證，端點 127.0.0.1:4000 回 HTTP 400，未發生任何工具呼叫），非實作缺陷，不需修正程式碼，更不應再派 swe。本 Redo PR 不應合入 main，請由使用者在 GitHub 關閉 PR #77；SA-200 延到下一版，在具備 proxy 憑證的正確驗收環境中重新驗收（詳見 handoff/SA-200-redo-pm-lead.md Reply）。
