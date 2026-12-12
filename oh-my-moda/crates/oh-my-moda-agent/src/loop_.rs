@@ -440,18 +440,16 @@ impl AgenticLoop {
             }
         }
 
-        // REQ-246：webFetchAllowRulesSkipAsk —— 為 true 且 WebFetch URL 符合 allow 規則時，
-        // 直接放行，不觸發權限提示（即使 ask 規則要求詢問亦跳過）。
+        // REQ-246：skip_ask 為 true 且 WebFetch URL 命中 allow 規則時直接放行，即使 ask 規則要求詢問亦跳過（FR-246-02）。
         if tool_name == "webfetch" && settings.permissions.web_fetch_allow_rules_skip_ask {
             if let Some(url) = tool_args.get("url").and_then(Value::as_str) {
-                let skip_rule = oh_my_moda_config::permission_rules::evaluate_rules(
-                    &settings.permissions.allow,
-                    &settings.permissions.ask,
-                    &settings.permissions.deny,
-                    "webfetch",
-                    Some(url),
-                );
-                if matches!(skip_rule, oh_my_moda_config::permission_rules::RuleDecision::Allow(_)) {
+                if matches!(
+                    oh_my_moda_config::permission_rules::evaluate_rules(
+                        &settings.permissions.allow, &[], &settings.permissions.deny,
+                        "webfetch", Some(url),
+                    ),
+                    oh_my_moda_config::permission_rules::RuleDecision::Allow(_)
+                ) {
                     return ToolPermission::Allow;
                 }
             }

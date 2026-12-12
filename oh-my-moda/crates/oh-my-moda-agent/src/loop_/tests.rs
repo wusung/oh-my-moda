@@ -1062,3 +1062,24 @@ async fn web_fetch_skip_ask_allows_when_no_rules_and_auto_mode() {
         &json!({ "url": "https://any-site.org/page" }),
     )));
 }
+
+#[tokio::test]
+async fn web_fetch_skip_ask_allow_wins_over_ask_rule() {
+    // REQ-246 FR-246-02：skip_ask=true，URL 同時命中 ask 與 allow 規則 → 仍直接放行，不
+    // 得因 ask 規則（例如 WebFetch(*) 對所有網站詢問）而彈出權限提示。
+    let mut s = skip_ask_settings(true, vec!["WebFetch(example.org *)"]);
+    Arc::get_mut(&mut s).unwrap().permissions.ask = vec!["WebFetch(*)".to_string()];
+    let mock_model = MockModel {
+        responses: vec![Generation {
+            usage: None,
+            text: "ok".to_string(),
+            tool_calls: Vec::new(),
+        }],
+        call_count: AtomicUsize::new(0),
+    };
+    let mut loop_ = AgenticLoop::new(Arc::new(mock_model), HashMap::new(), s);
+    assert!(gate_is_allow(&loop_.permission_gate(
+        "webfetch",
+        &json!({ "url": "https://example.org/page" }),
+    )));
+}
