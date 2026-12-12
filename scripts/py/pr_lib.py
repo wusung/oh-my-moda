@@ -229,7 +229,8 @@ def round_limit(ctx, vf, n, h, what, br):
                 "**Steps:**",
                 f"1. Read {vf} 各段退回原因，判斷卡點（需求不清、分支過舊、模型能力、範圍過大）。",
                 "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：排除到下一版（交 PM 以 release-plan.sh 排除）、"
-                "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、或作廢並在 GitHub 關閉 PR（交 coordinator）。",
+                "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、"
+                f"或作廢並以 `python3 -I {MAIN_TREE}/scripts/py/pr_close.py {n} --reason \"<裁決理由>\"` 關閉 PR（lead 自行執行，不交使用者；使用者 2026-12-13）。",
                 "3. 裁決寫 Reply，最後一行 `**裁決完成：** <日期時間>`。", "", block, "## Reply", ""]), encoding="utf-8")
         else:
             body, sep, reply = old.partition("## Reply")
