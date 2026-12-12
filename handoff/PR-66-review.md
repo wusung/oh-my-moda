@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-66-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 28644e837b4ebf7412c06b08343d4ddf4183f243
+**Review：** PASS
+
+SA-246 單一任務，判定 PASS。實作已覆蓋 REQ-246 所有驗收條件：settings.rs 新增 `permissions.webFetchAllowRulesSkipAsk`（預設 false），並由 managed 層覆寫（FR-246-01／04）；loop_.rs 權限閘門在 skip_ask=true 且 WebFetch URL 命中 allow 規則時直接放行（ask 傳入空清單，不受 ask 規則干擾；deny 仍同步評估並優先），未命中允許清單者落回既有權限模式判定（FR-246-02／03）。新增 skip_ask.rs 五項單元測試，涵蓋 allow 命中放行、不在清單下 Manual 仍需提示、skip_ask=false 維持原行為、Auto 模式無規則放行，以及 allow 勝過 ask 的回歸測試；glob 比對語義已與 permission_rules.rs 核對（`WebFetch(*)` 命中完整 URL、`WebFetch(example.org *)` 不命中 `https://example.org/page`，與 PR 說明一致）。未觸及 scripts／hooks，無備份暫存檔、巢狀目錄或憑證；module_lint 基準未超標。
