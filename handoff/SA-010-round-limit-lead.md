@@ -21,6 +21,11 @@
 **先前退回的 head：** 19e4d73eb4b9、4af7632450ab、500db34e63b3、94cc85ae7fbb（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-010-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-010-swe-20261226` 的 PR #37 第 5 次退回：review agent FAIL（head 42c390e6bf9d2eb7bbd3f9875c1dd0665f5a26a4）
+**先前退回的 head：** 19e4d73eb4b9、4af7632450ab、500db34e63b3、94cc85ae7fbb（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-010-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 2026-12-13：swe 名額 CAP=1 已釋出，依裁決「修到好、同一分支 SA-010-swe-20261226」派 swe-20261276（tab wD:tVV，pane wD:pX9，cwd /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-20261226/oh-my-moda），交接單 handoff/SA-010-swe-20261276.md。PR 與 main 衝突，需在 worktree 內先 `git merge main` 解衝突（不 rebase），再修 verify-fail 列的缺陷（name-based resume、退出碼、plugin 編譯等），以 `task_pr.py open SA-010` 重推 PR #37，不另開新分支。不視為 PR 已合入 main，亦不視為 Done，待 task_pr.py 回 TASKPR OPEN 後續追蹤。
 
