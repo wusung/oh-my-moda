@@ -254,8 +254,8 @@ impl JupyterKernelHandler {
             "ws://127.0.0.1:{}/api/kernels/{}/channels?token={}",
             self.port, kernel_id, token
         );
-        let (ws_stream, _) = connect_async(ws_url).await?;
-        let (mut sink, mut stream) = ws_stream.split();
+        let (mut ws_stream, _) = connect_async(ws_url).await?;
+        let mut ws_stream = Box::pin(ws_stream);
 
         // 建立 execute_request 訊息（Jupyter Messaging 協定 5.2）
         // cell_index 僅為本地索引，不放進協定請求體 content。
@@ -279,11 +279,11 @@ impl JupyterKernelHandler {
                 "stop_on_error": true
             }
         });
-        sink.send(Message::Text(serde_json::to_string(&execute_request)?)).await?;
+        ws_stream.send(Message::Text(serde_json::to_string(&execute_request)?)).await?;
 
         // 讀取輸出訊息：execute_result, display_data, stream, error；收到 execute_reply 則結束
         let mut outputs: Vec<Value> = Vec::new();
-        while let Some(msg) = stream.next().await {
+        while let Some(msg) = ws_stream.next().await {
             match msg {
                 Ok(Message::Text(text)) => {
                     if let Ok(msg) = serde_json::from_str::<Value>(&text) {

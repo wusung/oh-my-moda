@@ -14,7 +14,6 @@ pub(crate) async fn async_main(mut args: Args) {
             .init();
         tracing::trace!("Verbose mode disabled");
     }
-
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -73,20 +72,7 @@ pub(crate) async fn async_main(mut args: Args) {
             }
         }
     }
-
-    // REQ-104：用 return 而非 std::process.exit（避免繞過 Destructor，JupyterKernel Drop 執行 stop_server() 釋放子行程；AC-104-05）。
-    if args.jupyter_kernel {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
-        use oh_my_moda_agent::jupyter_kernel::JupyterKernelHandler;
-        let mut handler = JupyterKernelHandler::new(Arc::new(settings));
-        match handler.run().await {
-            Ok(()) => return,
-            Err(e) => {
-                eprintln!("ommd: Jupyter kernel failed: {}", e);
-                return;
-            }
-        }
-    }
+    if args.jupyter_kernel { run_jupyter_kernel(&args).await; return; }
 
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
@@ -795,5 +781,16 @@ pub(crate) async fn async_main(mut args: Args) {
         Some(Commands::Instance(instance_cmd)) => {
             commands::instance::run(instance_cmd);
         }
+    }
+}
+
+async fn run_jupyter_kernel(args: &Args) {
+    // REQ-104：--jupyter-kernel 啟動 Jupyter 伺服器並保持運行直到 Ctrl-C；
+    // handler 離開作用域時 Drop 執行 stop_server() 釋放子行程資源，不以 std::process.exit 繞過 Destructor（AC-104-05）。
+    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    use oh_my_moda_agent::jupyter_kernel::JupyterKernelHandler;
+    let mut handler = JupyterKernelHandler::new(Arc::new(settings));
+    if let Err(e) = handler.run().await {
+        eprintln!("ommd: Jupyter kernel failed: {e}");
     }
 }
