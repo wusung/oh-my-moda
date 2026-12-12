@@ -9,7 +9,7 @@
 ///
 /// Covers three blocks per REQ-237 FR-237-01 / FR-237-02 / FR-237-03:
 /// 1. Identity and tone: concise, direct, professional technical tone; no
-///    greetings, pleasantries, apologies, or emotional fluff.
+///    salutations, polite filler, apologies, or emotional padding.
 /// 2. Response length and format: concise by default; full technical details
 ///    only when explicitly requested; safety and error information always
 ///    complete.
@@ -22,7 +22,7 @@ pub fn core_system_prompt() -> String {
          at programming and at any task that can be done from the command line.\n\n\
          Tone (REQ-237):\n\
          - Be concise, direct, and professional. Use a technical tone.\n\
-         - Do not add greetings, pleasantries, apologies, or emotional fluff.\n\n\
+         - Skip salutations and polite filler; never apologize or use emotional padding.\n\n\
          Length and format (REQ-237):\n\
          - Keep replies concise by default.\n\
          - Provide full technical details only when the user explicitly asks for them.\n\
