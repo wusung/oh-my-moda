@@ -1,4 +1,5 @@
 use crate::*;
+use std::io;
 
 /// Display welcome message matching Claude Code style
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
@@ -14,21 +15,23 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     );
 
     print!("{}", welcome);
+    let _ = io::stdout().flush();
 }
 
 /// Interactive loop for handling slash commands.
+/// `args`: already-parsed CLI arguments (passed in from `default::run` so we do
+/// not re-parse `std::env::args()` mid-session).
 /// `plugin_zip`: already-downloaded and validated archive from `--plugin-url`
 /// (downloaded in the `None` branch so failure exits before entering the UI).
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
     // REQ-037: process --file specs before entering interactive loop
-    let args = Args::parse();
 
     // Handle VS Code Insiders built-in editor mode
     if args.vscode_insiders {
@@ -45,9 +48,10 @@ pub(crate) async fn interactive_loop(plugin_zip: Option<tempfile::NamedTempFile>
             std::process::exit(1);
         }
     }
-// Display welcome message matching Claude Code style
+    // Display welcome message matching Claude Code style
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
+    io::stdout().flush().unwrap();
 
     // Get current directory for welcome screen
     let current_dir = env::current_dir()
