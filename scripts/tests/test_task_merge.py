@@ -287,6 +287,13 @@ class TaskMerge(Repo):
         self.pr["mergeable"] = "CONFLICTING"
         self.assertIn(" conflict（與 main 衝突", self.run_merge())
 
+    def test_unknown_mergeable_local_conflict(self):
+        self.pr["mergeable"] = "UNKNOWN"
+        self.assertNotIn("conflict", self.run_merge(), "UNKNOWN 但本機可合併 → 不當衝突")
+        self.write("oh-my-moda/crates/x/src/m.rs", "fn n() {}\n")   # main 改同一檔 → 本機 merge-tree 衝突
+        self.commit("main 改同檔")
+        self.assertIn(" conflict（與 main 衝突", self.run_merge(), "GitHub UNKNOWN 時以本機 merge-tree 判定")
+
     def test_user_merge_paths_not_merged(self):
         self.git("checkout", "-q", self.BR, cwd=self.wt)
         self.write("docs/releases/next.md", "x\n", base=self.wt)   # 2026-12-12：task／fix 的 user-merge 只剩策略面與出版文件
