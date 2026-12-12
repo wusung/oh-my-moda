@@ -2,23 +2,25 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 SA-210 的 PR #75（swe 分支 `SA-210-swe-1167`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab
+**PR head：** 563080202fb45ece83d848dd604bb5af76a32819
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob／Edit／Write；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-75/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
 | Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |
 |---|---|---|---|
-| SA-210 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-75/PR.diff | 2／1 |
+| SA-210 | /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-merge-platform.md | /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-75/PR.diff | 0／0 |
 
 **Steps:**（每步用真的 tool 呼叫；不載入其他 skill）
 1. Read /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-75/checks.md 與 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-75/files.txt：記下自動檢查列出的項目與改了哪些檔。
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `73ef69ba14d2231e13b31ce7d5e07ed7c19000ab`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `563080202fb45ece83d848dd604bb5af76a32819`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-75-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-**Head：** 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab
-**Review：** FAIL
-- SA-210｜實作缺陷｜oh-my-moda/crates/oh-my-moda-cli/Cargo.toml 補入 `unicode-width = { workspace = true }`，但 workspace 的 `[workspace.dependencies]`（oh-my-moda/Cargo.toml）並未定義 unicode-width，cargo build 會因此失敗，與任務宣稱「修正 CI cargo build 失敗」相反；且 cli crate 主程式碼 src/main.rs（已還回 main 的 256 行模組化版本）全文並無 `use unicode_width::UnicodeWidthStr` 或任何 unicode_width 用法，合併單所述「main.rs 使用但未宣告依賴」不符程式碼，該依賴並非必需。請退回 SA-210 原分支修正後重推。
+
+**Head：** 563080202fb45ece83d848dd604bb5af76a32819
+**Review：** PASS
+
+SA-210（PR #75）與 main 的淨樹狀差異為零：分支以 `git merge main` 同步主幹（head 56308020 為合併提交，衝突已以 main 版本解決並 commit）；`oh-my-moda/crates/oh-my-moda-cli/Cargo.toml` 與 main 版本逐位相符，皆無 `unicode-width`（程式碼未引用、workspace 亦未定義，CI 不會因此建置失敗）；無關 handoff 檔（PR-66-review.md、PR-73-done-platform.md）已還原為 main 版本，與 main 逐位相符；PR.diff 與 files.txt 均為 0 增／0 刪；自動檢查未發現巢狀目錄、備份／暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md 異動或憑證。驗收條件（移除未使用的 unicode-width 依賴、解決與 main 衝突、不新增 .sh 腳本、未動既有程式碼與 docs）在合併後狀態皆已滿足，無正確性缺陷，亦未刪除既有行為，建議合入 main。
