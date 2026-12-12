@@ -1,5 +1,9 @@
 # Claude Code 功能清單總表
 
+**已比對到 Claude Code：** v2.1.346
+
+（上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
+
 | 功能區 | 說明 (含來源) | oh-my-moda 現況 | 建議里程碑 | 對應 REQ 檔 |
 |--------|--------------|----------------|------------|-------------|
 |內建工具 (Read/Write/Edit/Bash/Glob/Grep/WebFetch 等)| 基於 `claude --help` 顯示的 Tools 節與官方文件【來源: claude --help】 | 部分實作（oh-my-moda-agent 實作了 FsTool、BashTool 等基礎工具） | M1 |REQ-001-builtin-tools.md|
@@ -9,6 +13,7 @@
 |hooks| `claude --help` 顯示 `--append-system-prompt` 等與 hooks 相選項，官方文件有 hooks 系統【來源: claude --help】 | 未實作 | M2 |REQ-004-hooks.md|
 |MCP (Model Context Protocol)| `claude --help` 顯示 `--mcp-config` 選項，官方文件有 MCP 整合【來源: claude --help】 | 未實作 | M2 |REQ-005-mcp.md|
 |subagents| `claude --help` 顯示 `--agent`、`--agents` 選項，官方文件有背景代理【來源: claude --help】 | 部分實作（oh-my-moda 使用 Herdr 實作多角色代理，但非原生 subagents） | M1 |REQ-006-subagents.md|
+|子代理系統提示詞| ommd 的子代理 system prompt 必須與主代理保持行為一致，但需明確標示為子代理，且不自動繼承使用者的記憶體上下文（除非另行傳遞。）|未實作|M3|REQ-239-subagent-system-prompt.md|
 |skills| `claude --help` 顯示 `--disable-slash-commands` 說明中提ieg skills，官方文件有 skill 系統【來源: claude --help】 | 未實作 | M2 |REQ-007-skills.md|
 |memory/CLAUDE.md| `claude --help` 顯示 `--settings` 與 CLAUDE.md 自動發現【來源: claude --help】 | 部分實作（oh-my-moda 有 CLAUDE.md 但未實作自動記憶功能） | M1 |REQ-008-memory.md|
 |memory 子命令|memory 子命令提供管理專案記憶檔案的能力，允許使用者列出、讀取、寫入和刪除記憶檔案。這些記憶檔案用於儲存專案特定的 AI 記憶（例如，自動記憶功能使用的主題檔案）。|未實作|M2|REQ-220-memory-subcommand.md|
@@ -40,10 +45,11 @@
 |努力程度 (--effort)| `claude --help` 顯示 `--effort <level>` 選項，說明「Effort level for the current session (low, medium, high, xhigh, max)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作努力程度選項） | M1 |REQ-028-effort.md|
 |模型選擇 (--model, --fallback-model)| `claude --help` 顯示 `--model <model>` 和 `--fallback-model <model>` 選項，說明分別為「Model for the current session」和「Models to fall back to when the main model is busy or unavailable」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作模型選擇選項） | M1 |REQ-029-model.md|
 |模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
-|模型列表 (--list-models)| `ommd --help` 顯示 `--list-models` 選項：List model ids offered by the configured endpoint, one per line, then exit【來源: ommd --help】 | 未實作 | M1 |REQ-206-list-models.md|
 |最大預算 (--max-budget-usd)| `claude --help` 顯示 `--max-budget-usd <amount>` 選項，說明「Maximum dollar amount to spend on API calls (only works with --print)」【來源: claude --help】 | 未實作（oh-my-moda 目前未實作最大預算選項） | M1 |REQ-034-max-budget.md|
-|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md\|REQ-214-include-partial-messages.md|
-|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md\|REQ-214-include-partial-messages.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-030-hooks.md|
+|Hooks 和系統提示詞自訂| `claude --help` 顯示 `--system-prompt`, `--append-system-prompt`, `--system-prompt-snapshot`, `--exclude-dynamic-system-prompt-sections`, `--include-hook-events`, `--include-partial-messages`, `--replay-user-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作 hooks 系統） | M2 |REQ-214-include-partial-messages.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-031-io-format.md|
+|輸入/輸出格式| `claude --help` 顯示 `--input-format`, `--output-format`, `--json-schema`, `--prompt-suggestions`, `--include-partial-messages` 等選項【來源: claude --help】 | 未實作（oh-my-moda 目前未實作輸入/輸出格式選項） | M1 |REQ-214-include-partial-messages.md|
 |轉發副代理文字| `--forward-subagent-text` 選項將子代理的 text/thinking 領域作為 assistant/user 訊息轉發（包含 parent_tool_use_id），僅在 `--print` 和 `--output-format=stream-json` 下生效。 | 未實作 | M2 |REQ-039-forward-subagent-text.md|
 |--dry-run| Dry-run mode: simulate MCP server execution without actually running commands【來源: ommd --help】 | 未實作 | M2 |REQ-210-dry-run.md|
 |--ide| Automatically connect to IDE on startup【來源: claude --help】 | 未實作 | M2 |REQ-041-ide.md|
@@ -248,6 +254,126 @@
 | 內建工具關閉選項 | 能夠關閉特定內建工具的選項【來源: ommd --help】 | 未實作 | M2 | REQ-204-builtin-tools-off.md |
 | 互動佈局 | 自訂互動模式的佈局和顯示方式【來源: ommd --help】 | 未實作 | M2 | REQ-207-interactive-layout.md |
 | 內部代理通訊 | 在內部代理間進行通訊的機制【來源: ommd --help】 | 未實作 | M2 | REQ-216-internal-agent-communication.md |
-
+| customHeadersHelper 設定 | ommd 必須提供一個設定機制，允許使用者指定一個命令（或腳本）來產生 HTTP 標頭，這些標頭將被加到送給模型端點的請求中。此功能適用於需要短期憑證（如短期 token）的 gateway，使得 ommd 能在每次請求時動態取得最新的標頭。【來源: changelog 2.1.341，「Added `customHeadersHelper`, a setting for a command that adds HTTP headers to model requests, for gateways that need a short-lived token」】 | 未實作 | M1 | REQ-244-custom-headers-helper.md |
 ## 認證功能
-| 認證方法管理 | 定義 ommd 的登入功能，包括支援的認證方法、設定入口、優先順序以及 auth status 的顯示方式【來源: ommd --help】 | 未實作 | M1 | REQ-221-auth-methods.md |
+| 登入功能（opencode ∩ omp，moda API key 預設） | `ommd auth login`／`logout`／`status`、`/login`、`/logout`；方式＝moda API key（預設）＋API key／env＋Copilot 裝置碼＋ChatGPT OAuth＋GitLab OAuth＋xAI 裝置碼；取代 REQ-064、作廢 REQ-079／REQ-101【來源: opencode v2.5.0、omp 19.4.1 原始碼與 --help；使用者 2026-12-08】 | 未實作（`--device-code-flow` 為模擬） | M1（第一階段）／M2（第二階段） | REQ-221-auth-methods.md |
+|身分與語氣、回應長度與格式、主動性界限（core system prompt）|ommd system prompt 預設為空，僅 "You are a helpful assistant."；需定義簡潔直接語氣、預設簡潔回應、主動性界限（刪除／變更共用系統前先確認）【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/output-styles（2026-12-12 讀取）】|未實作|M3（P0，M）|REQ-237-core-system-prompt.md|
+|環境資訊注入（cwd／platform／date／git status）|ommd 無環境資訊注入機制；需注入 cwd、平台、日期、git 狀態；--exclude-dynamic-system-prompt-sections 將動態段落移入第一則 user message【來源: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取）】|未實作|M3（P0，S）|REQ-238-environment-memory-injection.md|
+|子代理 system prompt 差異|ommd 子代理 prompt 為 "You are a helpful AI assistant."，tools 空，無行為一致性／明確標示／記憶體隔離規範【來源: https://code.claude.com/docs/en/sub-agents（2026-12-12 讀取）】|未實作|M3（P1，M）|REQ-239-subagent-system-prompt.md|
+|工具使用政策|ommd 無專用工具優先於 shell 的語義；唯讀工具（read/webfetch/glob/grep）已識別，無「讀後才改」強制規則【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/permissions、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取）】|未實作|M2（P0，M）|REQ-240-tool-usage-policy.md|
+|任務管理（todo）|ommd 無任務管理工具；todowrite 僅為權限解析 token；無 /todo【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/tools-reference（2026-12-12 讀取；system prompt 中維護 todo 列表為未證實）】|未實作|M2（P2，S）|REQ-241-task-management.md|
+|程式碼慣例遵循|ommd 無程式碼慣例偵測；CLAUDE.md 載入以 AGENTS.md 取代（產品例外，參照 REQ-008）【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/output-styles（2026-12-12 讀取；自動偵測慣例為未證實）】|未實作|M2（P2，S）|REQ-242-code-conventions.md|
+|git/PR 流程|ommd 無 git／PR 流程規範；無 force push 禁止；無提交前檢視 diff 提醒【來源: https://code.claude.com/docs/en/how-claude-code-works、https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts（2026-12-12 讀取；禁止 force push 為未證實）】|未實作|M2（P1，S）|REQ-243-git-pr-flow.md|
+|安全與拒絕界限|ommd 有 denyRead 軟檢查與 permission_gate (Allow/Deny/NeedsPrompt)，但無「不產生系統破壞指令」規範；deny 在所有模式下生效（參照 REQ-153）【來源: https://code.claude.com/docs/en/agent-sdk/modifying-system-prompts、https://code.claude.com/docs/en/permissions（2026-12-12 讀取；具體拒絕清單為未證實）】|未實作|M3（P1，S）|REQ-248-safety-refusal-boundaries.md|
+|自動模型切換（保險絲標記為密碼分析訊息）|Claude Code 2.1.345：訊息被保險絲標記為密碼分析時，Fable 5.2 切換到 Fable 5.1、Opus 5.5 切換到 Opus 5【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-245-auto-model-switch-cryptanalysis.md|
+|permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
+|Bedrock 與 Vertex 區域／模型設定警告|Claude Code 2.1.345：Bedrock／Vertex 區域設定與模型不匹配，或僅部分模型設定有 `[1m]` 標記時顯示警告【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-247-bedrock-vertex-region-warnings.md|
+|啟動畫面／歡迎框對齊 Claude Code|ommd 啟動歡迎框標題為「Welcome to Claude Code!」（應為 ommd 名稱）、Suggestions 浮在框右側、輸入列與 footer 擠同一行、啟動前 warning／Session／版本／help 三行；--permission-prompts 與 --permission-mode 對齊（見 REQ-152）【來源: SA-206-swe-ommd worktree 啟動畫面擷圖、ommd --help（2026-12-12 觀察）】|未實作|M2（P2，M）|REQ-249-startup-welcome-screen.md|
+
+## Changelog 比對紀錄
+
+## Changelog 比對紀錄
+- v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed images sometimes being dropped from the conversation：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed compaction failing in conversations with many large images, and some turns that read many large files ending with "Autocompact is thrashing"：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed scheduled tasks sometimes running in several sessions at once, or not running in a background session that was restarted：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed background sessions sometimes repeating their first prompt or a tool call after a restart：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed background sessions on macOS losing their sign-in and network access after you log out of your Mac; they now restart the next time you open `claude agents`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed auto mode denying some actions on models such as Sonnet 5.5 and Haiku 5.5; its notice about billed safety checks now waits for your answer：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed "Always allow" rules being asked for again after you accept a plan in the desktop app or an IDE：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed resumed sessions sometimes missing earlier messages in `claude -p`, and refusing edits to files that hadn't changed：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed `claude -p` printing a blank line, instead of the error, when a built-in command such as `/compact` fails：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed `/model` and `/fast` sometimes saying that fast mode is on when it isn't：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed memory growing by a gigabyte or more when Claude edits large files many times in one turn, in the desktop app, VS Code and `claude -p`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Claude working outside its worktree after you rewind or edit a message in the desktop app：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Claude's `pkill` commands on macOS sometimes ending other sessions in the desktop app：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed `claude doctor`, `claude update`, `/status` and plugin installs hanging for up to 10 minutes when npm or git doesn't respond：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed freezes when you expand a very large diff, import another agent's settings with thousands of MCP servers, or change thousands of files that a `FileChanged` hook watches：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed finished subagents not getting your messages after you move a session to the background：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed the agents view forgetting your `/model`, `/effort` and `/fast` choices for new sessions after an update：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed failed Xcode, Swift and Android Gradle test runs not being marked as failed when their output was piped through another command：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Claude Code sometimes undoing another program's edit to `settings.json`, and deleting mistyped permission rules before it could warn you about them：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed MDM and `managed-settings.json` rules, except `cleanupPeriodDays`, being ignored when server settings hold nothing valid; they can now stop startup (`sandbox.failIfUnavailable`)：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed settings in a macOS managed preferences profile being ignored when they're under a `Settings` key; a `cleanupPeriodDays` there now deletes older conversations：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Vertex requests being refused since 2.1.340 when your credential file names your own token service; if they still are, set `CLAUDE_CODE_GOOGLE_CREDENTIAL_HOSTS` to its host in the environment：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Bedrock requests failing in the desktop app on networks that need a proxy, when your AWS profile assumes a role：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed `claude --teleport` not accepting session links, and `/teleport` asking you to sign in again when it didn't need to：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed `/code-review` not following a repository's REVIEW.md in cloud sessions：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed cloud sessions sometimes leaving a message unanswered, ignoring Stop, or bringing back a message that a rewind had removed：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed Claude in Chrome switching to another session's browser, and saying that no browser is connected when the connection had stopped answering：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed the terminal being left unusable when `claude attach` is killed, and the keyboard staying stuck after another program exits; pressing Enter now brings it back：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed words like "down" or "escape" acting as keys in menus and questions when you type quickly or dictate：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed fullscreen mode sometimes not copying the text you selected, and not following new output after you scroll to the bottom：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Fixed missing items in very long lists, tables inside lists showing as plain text, and Hindi, Bengali and similar text being cut at the right edge of the window：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Remote Control: Fixed the connection ending after one refused request, and Claude starting again by itself after you press Stop all tasks：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Remote Control: Fixed session titles changing after a reconnect, and new names not reaching VS Code or the Claude apps：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Remote Control: Fixed phones and the web not telling you when a safeguard switched the conversation to another model：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Windows: Fixed commands that Claude runs continuing after you quit the app, and background commands after you rewind：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Windows: Fixed folders that you trusted in VS Code being asked about again in a terminal, and the other way round：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved compaction speed: `/compact`, auto-compact and `/rewind` now write the summary directly, without a draft first：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved how quickly plugins load when you have many, especially on Windows：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved the agents view: while it's open, agents that have finished usually stay ready for up to 4 hours instead of one：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved plan approval: if you start typing while "Yes" is selected, your words now go to Claude as feedback：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved Linux and WSL: Claude Code now says why when the sandbox can't start：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved cloud sessions: Claude can now tell when your network settings blocked a site, so it's less likely to try other sites：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Improved managed settings: turning auto mode off for your organization now also applies to running sessions, soon after they next enter auto mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed sandboxed commands to no longer read saved SSH, cloud and similar logins by default; allow one with `sandbox.filesystem.allowRead`, or all with `sandbox.credentials.preset` set to `"none"`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed for Claude Desktop admins: hiding saved logins is paused in Desktop, except with telemetry off, or on third-party providers where Claude Code's own settings turn on the sandbox：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed for Claude Desktop admins: to keep access, set `sandbox.credentials.preset` to `"none"` in managed settings; without `parentSettingsBehavior: "merge"`, any setting there turns the sandbox off：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed demo mode (`IS_DEMO`) and background sessions to ask for folder trust; to skip it, set `projects["<path>"].hasTrustDialogAccepted` to `true` in `~/.claude.json` (use `/` in Windows paths)：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed Claude to ask before it uses a worktree of another repository, such as a submodule, that you haven't trusted：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed `claude -p` to stop before continuing another account's or API key's session (rolling out). `--allow-account-switch` or `CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG=1` lets it continue：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed auto mode to tell Claude to stop only the programs it started, unless you ask it to stop another：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed claude.ai connectors that your organization limits: tools without a setting of their own now ask before every use：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed how MCP sign-in picks its local port: if your provider accepts only one port, set it with `--callback-port`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed the "You should know" plugin to show notes less often：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Changed key hints in dialogs to lower case, such as `enter to confirm`; update any scripts that look for the old text：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Gateway: Changed the gateway to start with a warning, instead of not starting, when a `desktop` setting is one that Claude Desktop has removed：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Windows: Changed Bash to refuse most commands whose backslashes a `PreToolUse` hook doubled. Remove such a hook: since 2.1.340 it isn't needed, and it can make `rm` delete the wrong files：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Windows: Changed Bash commands to ask before they write, move or delete shortcuts (`.lnk`) and system files：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Added `--health-host 127.0.0.1`, a `/readyz` page on the orchestrator, and metrics for refused model requests and for how sessions are released：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Added startup warnings for hooks that can't run and host config that can't be read：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Fixed sessions failing to start when Anthropic's API asked the runner to wait, when their tool lists were very long, and after some failed or leftover git fetches：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Fixed all sessions ending when the runner ran out of open files, and sessions left running after the runner had an internal error：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Fixed sessions' worktrees being deleted when the server or a proxy refused the session, and sessions picking up another conversation：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Fixed the runner not exiting while a program that a post-session hook started still runs, and ignoring time limits and shutdowns when a hook prints without end：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Changed the git commands that start a session; a `git` wrapper must allow new ones, such as `symbolic-ref`, `for-each-ref`, `version` and fetches into `refs/worktree/`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 Self-hosted runner: Changed how sessions with very long tool lists start: a wrapper script must pass on `--session-args-file`, `--sdk-url` and `CLAUDE_CONFIG_DIR`, and start this version or newer：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed text in the message box being lost when a session reopens after a window reload, or when the Claude tab moves to another window：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed chats and session history going missing when the open folder is the top of a Windows network share：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed chats not starting on Amazon Bedrock when the AWS sign-in takes longer than a minute; its link and code now show while you wait：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed pasted text over 50,000 characters being refused: up to about 150 KB is now attached：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed "Something went wrong" errors when another extension or a page translator changes the chat's text：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed new sessions starting at Extra high effort after you moved the effort slider up to Max：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed `@terminal` mentions sending another terminal's output, or none：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed links that open Claude Code cutting off or garbling their prompt：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed Claude in the terminal not knowing which file is open until you click in it：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Fixed Claude continuing to run after you archive an idle chat from Session history：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Improved the speed of long chats, and of session history with many sessions：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Changed permission prompts and questions to leave the keyboard in the message box, so you can keep typing when one appears：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [VSCode] Changed chats to start only in folders that you trust, including your home folder：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Claude Code on the web] Added automatic resuming of subagents after a cloud session restarts; you can still answer their permission prompts：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Claude Code on the web] Fixed recurring scheduled tasks sometimes being skipped when their session couldn't start, and showing as finished while subagents were still working：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Claude Code on the web] Fixed the working indicator and Stop button disappearing after you set a goal with `/goal`：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Claude Code on the web] Improved the error when a session can't start in a self-hosted environment: it can now say that the repository couldn't be prepared or the branch or tag couldn't be found：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Remote Control] Added "Compare against" to a session's Changes pane at claude.ai/code, to compare its pushed commits with another GitHub branch：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Remote Control] Improved choosing where a new session starts at claude.ai/code: you now pick a computer first, then one of its folders：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Claude Tag] Added a read-only level for github.com repositories in admin settings, so Claude can read a repository from Slack but can't push or comment：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.341 [Code Review] Fixed placeholder names in angle brackets, such as an ID in a URL path, sometimes missing from review comments on GitHub：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
+- v2.1.345 Added a way to resume workflows that failed or that you stopped: press `p` in `/workflows`. Agents that had finished don't run again：不適用：已由 REQ-160 動態工作流涵蓋
+- v2.1.345 Added Shift-click to select text in fullscreen mode without dragging：不適用：TUI 互動層，已由 REQ-200 互動工具呼叫呈現涵蓋範圍
+- v2.1.345 Added a notice for subscribers that fast mode draws from usage credits：不適用：已由 REQ-085 快取模式涵蓋
+- v2.1.345 Added Workforce Identity (Vertex AI) and Microsoft Entra ID (Foundry) sign-in to `/login`：不適用：已由 REQ-221 認證方法涵蓋
+- v2.1.345 Added the managed setting `sandbox.allowManagedExcludedCommandsOnly`：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.345 Added `model` and `context_window.context_window_size` to what tool, permission and Stop hooks receive：不適用：已由 REQ-004/REQ-030 Hooks 系統涵蓋
+- v2.1.345 Added to OpenTelemetry: `canonical_model`, request cost and context window size, and an event for plugins that don't load：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.345 Added warnings on Bedrock and Vertex when your region settings don't fit your model：不適用：已於總表加列 REQ-247
+- v2.1.345 項目 15-107 錯誤修復（npm install、MCP server、plugin marketplace、`/model`、rewind、hooks 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.346 Added `sandbox.allowNewRepositories` for macOS：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.346 Added a warning to `claude plugin uninstall` and `/plugin` when a plugin's saved options or secrets may not have been deleted：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.346 Added `OTEL_LOG_SYSTEM_PROMPTS`：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 Added `error.type`, request settings and tool names to OpenTelemetry spans：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 Added `cc_entrypoint` attribution header to LLM gateway requests：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.346 項目 10-88 錯誤修復與行為變更（Esc/rewind、MCP 工具、plugin marketplace、sandbox、VS Code、Remote Control、self-hosted runner 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力

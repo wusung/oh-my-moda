@@ -24,7 +24,7 @@ TD=${REGRESS_DIR:-$RSDIR/tests/acceptance}; REL=$RS/docs/bootstrap/regress-$H.md
 mkdir -p "$(dirname "$REP")"   # 2026-12-07：目錄不存在時報告寫不出、同一 hash 每輪重跑
 [ -n "${REGRESS_DRY:-}" ] && REP=$REGRESS_DRY   # 測試用：報告寫到指定檔，不 commit、不寫 triage 單
 [ "${1:-}" = --force ] || ! git -C $ROOT cat-file -e "main:$REL" 2>/dev/null || { echo "REGRESS SKIP $H 已有回歸報告"; exit 0; }
-mapfile -t S < <(ls "$TD"/*.sh 2>/dev/null | sort)
+mapfile -t S < <(find "$TD" -maxdepth 1 -type f \( -name "*.sh" -o -name "*.py" \) 2>/dev/null | sort)
 [ ${#S[@]} -gt 0 ] || { echo "REGRESS SKIP 沒有驗收腳本（$TD）"; exit 0; }
 SB=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
 [ -d "$SB" ] || { echo "REGRESS SKIP 建沙盒失敗"; exit 1; }
@@ -41,6 +41,22 @@ if [ -n "$base" ] && git -C $ROOT cat-file -e "main:$RS/docs/bootstrap/regress-$
 prev=$(git -C $ROOT ls-tree --name-only main "$RS/docs/bootstrap/" | grep -P 'regress-[0-9a-f]+\.md$' | grep -v "regress-$H.md" \
        | while read -r f; do printf '%s %s\n' "$(git -C $ROOT log -1 --format=%ct main -- "$f")" "$f"; done | sort -n | tail -1 | cut -d' ' -f2); fi
 prevtxt=$( [ -n "$prev" ] && git -C $ROOT show "main:$prev" 2>/dev/null )
+# 基準執行檔（2026-12-09 REGRESS-63125722 誤判：新納管的腳本在基準報告「未列」就被當成新失敗）：
+#   上一個正式版 $lf 的執行檔＝<BIN>.prev（BIN 為相對名稱時在 ~/.cargo/bin）且其 --version 的版號 tag 與 $lf 指向同一 commit（REGRESS_BASEBIN 可覆寫，測試用）。
+#   基準報告未列的任務 FAIL 時，用基準執行檔在新沙盒重跑；基準也 FAIL → 既有缺口，不算新失敗。找不到基準執行檔 → 照舊算新失敗。
+BASEBIN=${REGRESS_BASEBIN:-}
+case $BIN in /*) pbin=$BIN.prev ;; *) pbin=$HOME/.cargo/bin/$BIN.prev ;; esac
+if [ -z "$BASEBIN" ] && [ -n "$lf" ] && [ -x "$pbin" ]; then
+  bv=$(env -i PATH=/usr/bin:/bin HOME="$HOME" timeout 10 "$pbin" --version 2>/dev/null | awk 'NR==1{print $2}')
+  [[ $bv =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] && [ "$(git -C $ROOT rev-parse -q --verify "refs/tags/v$bv^{commit}" 2>/dev/null)" = "$(git -C $ROOT rev-parse -q --verify "$lf^{commit}" 2>/dev/null)" ] \
+    && BASEBIN=$pbin
+fi
+base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
+  [ -n "$BASEBIN" ] || return 1
+  local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
+  [ -d "$bsb" ] || return 1
+  out=$(cd "$bsb" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  grep -q '^FAIL' <<<"$out"; }
 rows=""; detail=""; nfail=0; newfail=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
 #   main 上沒有該任務的批次合併 → 照跑；非出版部署（無 rc tag）退回歷史判斷（合併在 H 的歷史且未在 H 裡 revert，或有 cherry-pick 紀錄）
@@ -53,9 +69,14 @@ contained() { local c ms r
     git -C $ROOT merge-base --is-ancestor "$c" "$H" 2>/dev/null && ! git -C $ROOT log --format=%H --grep "This reverts commit $c" "$H" 2>/dev/null | grep -q . && return 0
   done; return 1; }
 for s in "${S[@]}"; do
-  id=$(basename "$s" .sh); t0=$(date +%s)
+  id=$(basename "$s"); id=${id%.sh}; id=${id%.py}; t0=$(date +%s)
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
-  out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" bash "$s" "$SB" "$BIN" </dev/null 2>&1); rc=$?
+  if [[ "$s" == *.py ]]; then
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$BIN" </dev/null 2>&1)
+  else
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$BIN" </dev/null 2>&1)
+  fi
+  rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
   case $rc in 0) r=PASS ;; 124) r=TIMEOUT ;; *) r=FAIL ;; esac
   rows+="| $id | $r | $p | $f | $k | $(( $(date +%s) - t0 ))s | $(git -C $ROOT log -1 --format=%h main -- "${s#$ROOT/}" 2>/dev/null) |"$'\n'
@@ -64,7 +85,9 @@ for s in "${S[@]}"; do
     detail+="### $id（$r，exit $rc）"$'\n''```'$'\n'"$(tail -20 <<<"$out")"$'\n''```'$'\n'
     # 單一任務驗收沒通過（驗收檔沒有 ACCEPTANCE PASS）→ 只標 Redo、不算整版新失敗（skill reference/release.md「正式版」，原 Git Worktree §6；審查 P0-2）
     if ! git -C $ROOT show "main:$RS/docs/acceptance/$id.md" 2>/dev/null | grep -q 'ACCEPTANCE PASS'; then detail+="（$id 尚未驗收通過，不擋正式版）"$'\n'
-    else grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt" || newfail+="$id "; fi
+    elif grep -qP "^\| $id \| (FAIL|TIMEOUT) " <<<"$prevtxt"; then :
+    elif ! grep -qP "^\| $id \| " <<<"$prevtxt" && base_fails "$s"; then detail+="（$id 基準報告未列；上一個正式版 $lf 的執行檔同樣 FAIL → 既有缺口，不算新失敗）"$'\n'
+    else newfail+="$id "; fi
   fi
 done
 { echo "# 驗收回歸 $H（$BIN $(jq -r '.semver // ""' "$DJ")；$(date '+%F %T')；沙盒 $SB）"
@@ -80,9 +103,9 @@ if [ -n "$newfail" ] && [ -z "${REGRESS_DRY:-}" ]; then
   cat > "$T" <<EOF
 **Task ID:** REGRESS-$H（驗收回歸：已驗收功能在部署 $H 後壞掉）
 **From:** regress-acceptance.sh（自動）
-**To:** triage（wD:pF8）
+**To:** rel-triage（出版專用臨時 tab，推進器規則 3c 以 scripts/py/rel_start.py 開）
 **Background:** 部署 $H（$BIN）後重跑 qa 納管的驗收腳本，以下任務新出現失敗（上一份報告 ${prev:-無} 中為 PASS 或未列）：${newfail% }。報告：$REP。
-**Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 PM 登錄 defect 並派 swe 從 main 修、走批次（修正分支命名 \`REGRESS-$H-<swe>\` 會自動 cherry-pick 到部署 $H 的待正式線與更新的線；用 \`<TaskID>-…\` 命名時該 TaskID 須屬於該線，或請 PM \`release-plan.sh --include <TaskID>@<版號>\`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
+**Scope:** 依 handoff/TRIAGE-procedure.md 判定根因與歸屬（哪個 commit 弄壞、屬哪個任務），請 rel-pm 登錄 defect、rel-triage 派 rel-swe（\`rel-swe-<n>\`，上限 REL_CAP）從 main 修、走批次（修正分支命名 \`REGRESS-$H-<swe>\` 會自動 cherry-pick 到部署 $H 的待正式線與更新的線；用 \`<TaskID>-…\` 命名時該 TaskID 須屬於該線，或請 PM \`release-plan.sh --include <TaskID>@<版號>\`）；腳本本身有誤（環境、逾時、腳本寫錯）時寫明，交 qa 修腳本（下次驗收時重寫）。
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：\`cd <新沙盒> && bash $TD/<TaskID>.sh <沙盒> $BIN\`。
 
 ## Reply

@@ -14,9 +14,23 @@ oh-my-moda 以 herdr 多 tab（workspace `wD`）讓多個 agent 分工開發 omm
 - **需求與技術細節由 PM／Lead 自行決定，不問使用者**：需求範圍、開放問題（OQ）、相容策略、排序 → PM 裁決；技術做法、檔案處置、還原與否、gitignore、測試方式 → Lead 裁決；任務出問題時「排除（延到下一版）或修到好」→ Lead（擋出版的由 triage）依現有資源與需求重要性自行裁決（使用者 2026-12-08），排除由 PM 以 release-plan.sh 照做。決定與理由寫在交接單 Reply 區，不列「待使用者裁決」。只有權限、破壞性且不可逆的操作（刪除使用者資料、改寫歷史、碰遠端）、資源上限、合約成本才上報使用者。
 - **模型由使用者決定**：各角色不以「換模型」作為解法上報。遇到幻覺時，用事實核對、拆小任務、每步附輸出處理。
 - **報告不可盡信**：宣稱 PASS 不等於完成。部署與驗收一律以原始碼、`cargo test` 實跑、已部署執行檔實測為準。事件紀錄見 `tasks/evidence-history.md`。
-- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key` 與 `~/.config/claude-oauth/*`；程式碼、測試、log 不得含金鑰。
+- **憑證**：不讀取、不印出、不傳遞 `~/.config/litellm-moda/master_key`、`~/.config/claude-oauth/*` 與 `~/.config/nvidia/*`（NVIDIA NIM 金鑰，2026-12-12）；程式碼、測試、log 不得含金鑰。
 - coordinator 的工作規則見 `tasks/coordinator.md`；歷次事件見 `tasks/evidence-history.md`。
 - **改流程時同一個 commit 更新對應的 reference 檔**；不要把 reference 已有的規則再寫回本檔。
+
+## 程式碼結構：模組化（使用者 2026-12-10）
+
+目的：多個 agent 並行改 ommd 時不撞同一個檔。參考 codex-rs（Rust）、opencode、pi、oh-my-pi：一律「**一個功能一個檔＋顯式清單一行一筆**」，不用 `inventory`／`linkme` 自動註冊（連結器可能靜默丟掉項目、順序不定、難追查）。
+
+- **新增功能＝新增檔案**，再在對應清單加一行；不要把新功能塞進既有大檔。
+  - CLI 子命令：`cli/src/commands/<名>.rs`；有子命令群組的開目錄 `commands/<群組>/mod.rs`（clap `Subcommand` enum＋`run()` 分派，每個分支一行）＋每個子命令一個檔（例：`commands/plugin/install.rs`）。
+  - tool：`agent/src/tool/<名>.rs`（或 `tool/<名>/mod.rs`＋同目錄的 render）；只在 `tool/builtin.rs` 的清單登記，不在 main.rs 或各模式重複 `register_tool`。
+  - slash command、hook event、model provider、settings 區塊：各自一個檔，登記在該模組的清單。
+- **清單一行一筆、依字母序插入**，禁止一律附加在檔尾（檔尾附加必衝突）。
+- **入口只做分派**：`main.rs`、`lib.rs` 只放 `mod` 宣告、參數解析與分派。領域邏輯放 library crate（例：plugin 邏輯在 agent／plugin crate，CLI 只解析參數與輸出）；新概念優先開新模組或新 crate，不再往 `oh-my-moda-agent` 核心堆。
+- **上限**（`scripts/py/module_lint.py`，CI lint job 強制）：`main.rs`／`lib.rs` ≤ 200 行；其他 `.rs` ≤ 800 行（目標 500）；單一函式 ≤ 100 行；`src/` 內檔內測試區塊 ≤ 30 行。既有超標列在 `scripts/module-baseline.json`，**只能下修**：新違規、基準內項目變大、基準檔調高都 FAIL。檔案變小後以 `--write-baseline` 下修基準一起 commit。
+- **測試不放實作檔**：單元測試放子模組檔（`foo.rs` 內只寫 `#[cfg(test)] mod tests;`，內容在 `foo/tests.rs`）；整合測試放 crate 的 `tests/`。加測試不碰實作檔。
+- **純搬移與功能分開**：拆檔／搬移另開 PR，不夾帶行為改動；PR 說明首行寫「**大量刪除：** 純搬移…」，以 CI 測試清單與 main 相同為證據。拆檔屬實作，由 lead 開「純搬移」單排程派工（不夾在功能單內；#43 解衝突刪掉 1046 行，搬移單要用腳本依行號切檔並以 CI 測試清單核對）；swe 遇到要改的檔已超標，在交接單回報 lead，不自行大規模搬移。coordinator 只負責規範與 lint（流程面）。
 
 ## 規則索引（原 AGENTS.md 章節 → skill 檔）
 

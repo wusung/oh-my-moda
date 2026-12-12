@@ -26,9 +26,11 @@ docs/coordination/misplaced-inner-20261205/
 docs/coordination/unexecuted-cmd.log
 docs/coordination/done-audit.md
 docs/coordination/push-last.log
+docs/coordination/cc-changelog.md
 .monitor_job_id
 .monitor_job_id
 
 # Python cache directories
 __pycache__/
 oh-my-moda/handoff/SA-206-swe-1197-merge-platform.md
+scripts/py/mod_req_cc_system_prompt.py

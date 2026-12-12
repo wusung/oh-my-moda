@@ -169,7 +169,9 @@ impl ModelPolicy {
         }
         match self.available_entries() {
             None => true,
-            Some(entries) => entries.iter().any(|e| entry_matches(e, model, self.match_mode)),
+            Some(entries) => entries
+                .iter()
+                .any(|e| entry_matches(e, model, self.match_mode)),
         }
     }
 

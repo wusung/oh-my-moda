@@ -9,7 +9,10 @@ all-features = false
 
 [advisories]
 # 預設 db-path（$CARGO_HOME/advisory-dbs）；CI runner 為持久 HOME，資料庫會快取
-ignore = []
+ignore = [
+  "RUSTSEC-2025-0069",  # daemonize: unmaintained, evaluating replacement with std::process::Command or nix, target fix by 2027-06-01
+  "RUSTSEC-2024-0449",  # unsafe-libyaml: unmaintained, used via serde_yaml, evaluating alternatives like serde_yml or dropping YAML support, target fix by 2027-06-01
+]
 
 [licenses]
 allow = [

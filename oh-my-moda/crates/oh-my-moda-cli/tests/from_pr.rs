@@ -26,7 +26,10 @@ fn from_pr_restores_tagged_session() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!("Restored session: {}", uuid)))
+        .stdout(predicate::str::contains(format!(
+            "Restored session: {}",
+            uuid
+        )))
         .stdout(predicate::str::contains("Print output: test"));
 }
 
@@ -38,9 +41,12 @@ fn from_pr_number_query_matches_url_tag() {
 
     ommd(dir.path())
         .args([
-            "--session-id", uuid,
-            "--pr", "https://github.com/foo/bar/pull/123",
-            "--print", "x",
+            "--session-id",
+            uuid,
+            "--pr",
+            "https://github.com/foo/bar/pull/123",
+            "--print",
+            "x",
         ])
         .assert()
         .success()
@@ -50,7 +56,10 @@ fn from_pr_number_query_matches_url_tag() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!("Restored session: {}", uuid)));
+        .stdout(predicate::str::contains(format!(
+            "Restored session: {}",
+            uuid
+        )));
 }
 
 // SA-040-c: tag with the bare number, query with the URL (reverse cross-format).
@@ -65,10 +74,18 @@ fn from_pr_url_query_matches_number_tag() {
         .success();
 
     ommd(dir.path())
-        .args(["--from-pr", "https://github.com/foo/bar/pull/123", "--print", "test"])
+        .args([
+            "--from-pr",
+            "https://github.com/foo/bar/pull/123",
+            "--print",
+            "test",
+        ])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!("Restored session: {}", uuid)));
+        .stdout(predicate::str::contains(format!(
+            "Restored session: {}",
+            uuid
+        )));
 }
 
 // SA-040-d: empty store -> exit 1, explicit "No session found" message (magic values are gone).
@@ -80,7 +97,9 @@ fn from_pr_empty_store_errors() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .code(1)
-        .stderr(predicate::str::contains("No session found for PR identifier"));
+        .stderr(predicate::str::contains(
+            "No session found for PR identifier",
+        ));
 }
 
 // SA-040-e: invalid identifier -> exit 2.
@@ -144,5 +163,8 @@ fn from_pr_restores_most_recently_used() {
         .args(["--from-pr", "123", "--print", "test"])
         .assert()
         .success()
-        .stdout(predicate::str::contains(format!("Restored session: {}", newer)));
+        .stdout(predicate::str::contains(format!(
+            "Restored session: {}",
+            newer
+        )));
 }

@@ -17,3 +17,4 @@
 6. 走正常合併單 → 批次流程；Reply 附 cargo audit 前後輸出與 commit。
 
 ## Reply
+coord: 已派 swe 執行 DEPS-ADV-swe-deps-fix.md，待 swe 提交進度。2026-12-10

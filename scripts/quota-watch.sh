@@ -7,7 +7,7 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 INTERVAL=${QUOTA_INTERVAL:-300}
 DOWN=$COORD/.quota-down
-MODEL=${CLAUDE_MODA_MODEL:-NVIDIA-Nemotron-3-Super-120B-A12B}
+MODEL=${CLAUDE_MODA_MODEL:-nim/nemotron-3.5-super-120b}   # 2026-12-12 改 NVIDIA NIM（與 ~/.local/bin/moda 預設一致）
 
 probe() { # 輸出 ok | quota | err
   local key body code

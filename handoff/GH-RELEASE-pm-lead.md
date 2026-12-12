@@ -24,7 +24,4 @@
 3. 第一次真實建立 Release 前，coordinator 會先實查輸出；Reply 區附 PM 與 lead 各自的 commit 與 e2e 最後一行。
 
 ## Reply
-
-**補充（使用者 2026-12-08）：** 使用者原話：「rc 不用補建，v0.1.4 正式版要補」。
-- 取代 Scope 第 3 點的「由 PM 裁決」：既有 rc tag（v0.1.4-rc.1～rc.3 等）**不補建** Release；**v0.1.4 正式版要補建**（無標籤、Latest），內容用 PM 修正後的 changelog `## v0.1.4` 段（＝v0.1.4 正式版 manifest 實際出貨內容）。v0.1.3 未提及，不補建。
-- 補建也必須經 lead 實作的出版腳本（不得手動 `gh release`），且在 coordinator 實查腳本輸出後才執行。
+/home/ubuntu/Workspace/oh-my-moda/handoff/GH-RELEASE-swe-publish-script.md

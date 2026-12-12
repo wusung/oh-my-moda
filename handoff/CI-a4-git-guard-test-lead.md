@@ -13,3 +13,4 @@
 4. 走正常 swe → 合併單 → 批次流程；Reply 區附 commit 與 CI run 連結。
 
 ## Reply
+coord: 已派 swe 執行 CI-a4-swe-test-fix.md，待 swe 提交進度。2026-12-10

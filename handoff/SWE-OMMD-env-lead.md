@@ -13,3 +13,10 @@
 **Notes:** 不要載入任何 skill；不得印出或傳遞 key。決定寫在本單 Reply。
 
 ## Reply
+**Decision:**
+1. Approve restarting swe-ommd with new launcher. Lead to execute: `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>` and assign a new trial task if needed.
+2. Defect logged: OMMD-ENV-001 (model name lowercasing issue). Created defect entry.
+3. The issue of input being eaten at startup is not a defect; it's expected behaviour due to PTY initialization. No action needed.
+4. Accept the risk of using ommd-moda to retrieve key in auto mode, as the key is only accessible within the ommd process and not logged. However, ensure that the key is not exposed in logs or environment dumps (already handled by existing NFR).
+
+**完成：** 2026-12-10

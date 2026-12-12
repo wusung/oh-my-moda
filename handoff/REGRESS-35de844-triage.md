@@ -6,7 +6,10 @@
 **Notes:** 不要載入任何 skill；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> ommd`。
 
 ## Reply
-**Decision:** 經事實核對，驗收腳本 D-023.sh 中的檢查邏輯不符合 REQ-200 互動工具呼叫規格。該腳本在檢查 AC-200-01 時，錯誤地要求工具呼叫標頭後必須接著空行（即無第二行內容），但依據 FR-200-02，工具呼標頭後應直接印出結果摘要（⎿ 區塊），無需空行。實際測試中，ommd 正確印出「● Bash(ls -la)」標頭後隨即跟隨結果摘要（⎿ total 68 ...），因此腳本判定失敗。實際工具呼叫渲染功能正常，無需修改 ommd 程式碼。
-**派給誰:** QA（wD:p0）
-**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/REGRESS-35de844-triage.md
-**預計驗證方式:** QA 修正腳本後，重新執行驗收腳本應該會通過 AC-200-01。
+**AGENTS.md:** hash=4691e0d4f80f9296fb1d082d6049311b000d94b4, 行數=45
+**Decision:** 已失效（非回歸），不需修正。
+**不需修：** 依 handoff/TRIAGE-COMPLETE-REGRESS-35de844-20261206-2250.md 決策，35de844 部署後之失敗係因缺少 REQ-200 功能（尚未實作需求）而非程式回歸，不屬修正範圍；PM 已獲請求登錄 defect（Source=defect）。regress-35de844.md 證據報告不存在，無可佐證的新失敗，故不需修正代碼。
+**派給誰:** 無（不需派工）
+**交接單路徑:** N/A（不需修，無派出交接單）
+**預計驗證方式:** 
+- 以 TRIAGE-COMPLETE-REGRESS-35de844-20261206-2250.md 決策紀錄為證；缺少功能由 PM 登錄 defect 後續追蹤，不屬 rel-triage 修正範圍。

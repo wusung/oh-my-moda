@@ -5,7 +5,8 @@
 #   閒置就 /exit、正在工作就直接 Ctrl+C（不等完工）→
 #   以同一個 --session-id、同一個 cwd／權限模式重新啟動（還原對話）→ 任務未交合併單時提示「從中斷前的步驟繼續」。
 # 狀態檔 $COORD/.swe-ommd-session：session=<uuid> cwd=<dir> perm=<user|auto> bin=<部署 hash>（由 swe-ommd-start.sh 寫入）。
-# 呼叫：deploy-ommd.sh 部署 PASS 後（背景）；pump 規則 12（備援）。同一時間只跑一個。
+# 呼叫：deploy-ommd.sh 部署 PASS 後（背景）；pump 規則 12（備援）；scripts/py/install_release.py 換上正式版後（背景，SWE_OMMD_RELOAD_FORCE=1：
+#   正式版與 rc 同一 commit、部署 hash 不變，仍要換版）。同一時間只跑一個。
 # 最後一行：SWE-OMMD-RELOAD DONE|SKIP <原因>
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
@@ -15,7 +16,7 @@ exec 8>"$COORD/.swe-ommd-reload.lock"; flock -n 8 || { echo "SWE-OMMD-RELOAD SKI
 [ -f "$ST" ] || { echo "SWE-OMMD-RELOAD SKIP 沒有 $ST"; exit 0; }
 get() { sed -n "s/^$1=//p" "$ST" | head -1; }
 new=$(jq -r '.hash // empty' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
-[ -n "$new" ] && [ "$new" != "$(get bin)" ] || { echo "SWE-OMMD-RELOAD SKIP 已是部署版 ${new:-?}"; exit 0; }
+[ -n "$new" ] && { [ "$new" != "$(get bin)" ] || [ -n "${SWE_OMMD_RELOAD_FORCE:-}" ]; } || { echo "SWE-OMMD-RELOAD SKIP 已是部署版 ${new:-?}"; exit 0; }
 pane_now() { local t; t=$(command herdr tab list --workspace $WS | jq -r '.result.tabs[]|select(.label=="swe-ommd")|.tab_id')
   [ -n "$t" ] && command herdr pane list --workspace $WS | jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id'; }
 P=$(pane_now); [ -n "$P" ] && [ "$P" != null ] || { echo "SWE-OMMD-RELOAD SKIP 沒有 swe-ommd tab"; exit 0; }

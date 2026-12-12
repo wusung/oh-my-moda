@@ -51,7 +51,7 @@ fi
 landed && { echo "BATCH-ABANDON FAIL $B 已合入 main，不能撤下（只能寫正常的批次報告）"; exit 1; }
 pr=""; n=""; REPO=""
 if [ -n "$sha" ]; then
-  pr=$(pr_pick "$(gh pr list --head "$B" --state all --json number,state,headRefOid 2>/dev/null || echo '[]')" "$sha")   # 同名分支可能有多個 PR：取有效 PR
+  pr=$(pr_pick "$(gh pr list --head "$B" --state all --json number,state,headRefOid,isCrossRepository,author 2>/dev/null || echo '[]')" "$sha")   # 同名分支可能有多個 PR：取有效 PR
   n=$(jq -r '.number // empty' <<<"${pr:-null}")
 fi
 [ "$(jq -r '.state // ""' <<<"${pr:-null}")" = MERGED ] && { echo "BATCH-ABANDON FAIL PR #$n 已合併，不能撤下"; exit 1; }

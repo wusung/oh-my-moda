@@ -1,6 +1,6 @@
 ### 前向子代理指令
 
-ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的代理協作。
+ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。
 
 - `/forward-subagent <agent_id> <message>`：將 `<message>` 作為工具呼叫傳送給指定的子代理 `<agent_id>`（必須是有效的 UUID）。
   - 子代理必須已經啟動並註冊至主代理的子代理管理器。
@@ -98,6 +98,12 @@ ommd --settings '{"theme":"dark"}' --print "測試"
 ommd --settings ./settings.json --setting-sources user --print "測試"
 ```
 
+### --fork-session 旗標
+
+ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+
+（對應 SA-061）
+
 ### 計畫模式（SA-203）
 
 ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
@@ -114,3 +120,30 @@ ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
 ommd /plan
 ommd --permission-mode plan
 ```
+
+### --vscode-insiders 旗標（對應 SA-206）
+
+ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+- `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
+
+### --list-models
+
+ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
+
+
+
+### plugin init 指令 (SA-063)
+
+- 預設安裝目錄變更為 `~/.claude/skills/`，使得 `ommd plugin init <name>` 會直接將插件安裝到該目錄。
+- 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
+
+
+### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
+
+- 當插件 zip 檔案內含非 UTF-8  編碼的檔名時，系統現在會略過該檔案而不造成 panic，提升穩定性。
+
+
+### 內部測試重構（REFAC-001-coord）
+
+- 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。

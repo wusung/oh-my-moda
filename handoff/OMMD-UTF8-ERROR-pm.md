@@ -12,3 +12,7 @@
 4. 使用 Git 提交（僅提交該檔案）並附上 commit 訊息含 Task ID。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md
 **Notes:** 無需載入任何 skill；僅需執行 Read、Write、Git 操作。
+
+## Reply
+
+**Done：** 已在 backlog 中登錄 OMMD-UTF8-ERROR 缺陷（第 330 行），描述正確，排序為 Pending High PM。

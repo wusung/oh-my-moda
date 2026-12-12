@@ -21,7 +21,11 @@ fn validate_prefix_accepts_valid_prefixes() {
         "A-Z_a-z0-9.-_",
         &"a".repeat(64),
     ] {
-        assert!(validate_prefix(prefix).is_ok(), "expected ok for {:?}", prefix);
+        assert!(
+            validate_prefix(prefix).is_ok(),
+            "expected ok for {:?}",
+            prefix
+        );
     }
 }
 

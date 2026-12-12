@@ -1,0 +1,95 @@
+name: release
+
+# 打 tag＝出版（使用者 2026-12-09）：release.sh／push-remote.sh 推 v* tag 後，本 workflow 在 GitHub 代管 runner
+# 以該 tag 的原始碼建置 ommd（OMMD_VERSION＝tag 版號，--version 顯示正式版號）、附 build provenance，建立 GitHub Release。
+# rc → prerelease；正式版 → 只有「最大的正式版」才標 latest（補建舊版不搶 latest）。內文取 main 的 docs/changelog.md 該版段落；
+# changelog 晚於 tag 寫入時先放預設說明，之後由 release-notes-sync.yml 更新。補建既有 tag：workflow_dispatch 輸入 tag。
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '既有 tag（vX.Y.Z 或 vX.Y.Z-rc.N）'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: "0"
+  GIT_CONFIG_GLOBAL: /dev/null
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write        # gh release create／upload
+      id-token: write        # build provenance
+      attestations: write
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: checkout main（取 changelog 與 scripts/py）
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: main
+          path: tools
+          persist-credentials: false
+      - name: tag 格式與存在
+        run: |
+          python3 -I tools/scripts/py/release_notes.py check "$TAG"
+          git ls-remote --exit-code --tags "https://github.com/$GH_REPO" "refs/tags/$TAG" >/dev/null || { echo "RELEASE FAIL tag 不存在：$TAG"; exit 1; }
+      - name: checkout tag
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          path: src
+          persist-credentials: false
+      - uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038   # v1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0   # v2.9.3
+        with:
+          workspaces: src/oh-my-moda
+          shared-key: release
+      - name: cargo build --release
+        working-directory: src/oh-my-moda
+        run: |
+          export OMMD_VERSION="${TAG#v}"
+          # repo 未追蹤 Cargo.lock（依賴解析以建置當下為準）；本機 deploy-ommd.sh 同樣如此
+          cargo build --release -p oh-my-moda-cli --bin ommd
+          v=$(./target/release/ommd --version | head -1)
+          echo "$v"
+          [ "$(awk '{print $2}' <<<"$v")" = "$OMMD_VERSION" ] || { echo "RELEASE FAIL --version 不是 $OMMD_VERSION：$v"; exit 1; }
+      - name: 打包
+        run: |
+          mkdir -p dist
+          name="ommd-$TAG-x86_64-unknown-linux-gnu"
+          tar -C src/oh-my-moda/target/release -czf "dist/$name.tar.gz" ommd
+          (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          ls -l dist
+      - name: build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8   # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: 建立或更新 GitHub Release
+        run: |
+          python3 -I tools/scripts/py/release_notes.py notes "$TAG" tools/docs/changelog.md > notes.md
+          tags=$(git ls-remote --tags --refs "https://github.com/$GH_REPO" 'v*' | awk -F/ '{print $3}')
+          # shellcheck disable=SC2086
+          latest=$(python3 -I tools/scripts/py/release_notes.py latest "$TAG" $tags)
+          case $TAG in *-rc.*) kind=(--prerelease --latest=false) ;; *) kind=(--latest="$latest") ;; esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file notes.md "${kind[@]}"
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "ommd $TAG" --notes-file notes.md "${kind[@]}"
+          fi
+          echo "RELEASE OK $TAG ${kind[*]}" | tee -a "$GITHUB_STEP_SUMMARY"

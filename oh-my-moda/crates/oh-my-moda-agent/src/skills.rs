@@ -223,6 +223,35 @@ pub fn list_installed_skills(paths: &[PathBuf]) -> (Vec<SkillDefinition>, Vec<St
     (skills, warnings)
 }
 
+/// `ETXTBSY` ("Text file busy"): exec of a file that some process still has
+/// open for writing.
+const ETXTBSY: i32 = 26;
+/// Maximum number of spawn attempts when exec fails with `ETXTBSY`.
+const ETXTBSY_MAX_ATTEMPTS: u32 = 5;
+
+/// Run `spawn`, retrying with a short backoff (20, 40, 60, 80 ms) while it
+/// fails with `ETXTBSY`.
+///
+/// On Linux, a script that was just written can transiently fail to exec
+/// when another thread of the same process forked while the script's write
+/// fd was open: the forked child keeps the fd until its own exec closes it
+/// (O_CLOEXEC). The window is short, so a bounded retry resolves it. Other
+/// errors are returned immediately.
+pub(crate) async fn retry_on_etxtbsy<T>(
+    mut spawn: impl FnMut() -> std::io::Result<T>,
+) -> std::io::Result<T> {
+    let mut attempt = 1;
+    loop {
+        match spawn() {
+            Err(e) if e.raw_os_error() == Some(ETXTBSY) && attempt < ETXTBSY_MAX_ATTEMPTS => {
+                tokio::time::sleep(std::time::Duration::from_millis(20 * u64::from(attempt))).await;
+                attempt += 1;
+            }
+            other => return other,
+        }
+    }
+}
+
 /// Execute a skill with the given arguments.
 ///
 /// Script-backed skills run with a sanitised environment (NFR-007-03);
@@ -264,12 +293,12 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
         cmd
     };
 
-    let child = match spawn(false).spawn() {
+    let child = match retry_on_etxtbsy(|| spawn(false).spawn()).await {
         Ok(c) => c,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
             // Script without the executable bit: fall back to `sh <script>`.
-            spawn(true)
-                .spawn()
+            retry_on_etxtbsy(|| spawn(true).spawn())
+                .await
                 .map_err(|e2| anyhow::anyhow!("failed to spawn skill script {}: {e2}", script.display()))?
         }
         Err(e) => anyhow::bail!("failed to spawn skill script {}: {e}", script.display()),
@@ -307,127 +336,4 @@ pub async fn execute_skill(skill: &SkillDefinition, args: &[String]) -> anyhow::
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Write;
-
-    fn write_skill(dir: &Path, name: &str, frontmatter: &str, body: &str) -> PathBuf {
-        let skill_dir = dir.join(name);
-        std::fs::create_dir_all(&skill_dir).unwrap();
-        let content = format!("---\n{frontmatter}\n---\n{body}");
-        std::fs::write(skill_dir.join("SKILL.md"), content).unwrap();
-        skill_dir
-    }
-
-    #[test]
-    fn parses_valid_skill_md() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = write_skill(tmp.path(), "hello", "name: hello\ndescription: greets", "Say hi");
-        let skill = load_skill_from_dir(&dir).unwrap();
-        assert_eq!(skill.name, "hello");
-        assert_eq!(skill.description, "greets");
-        assert!(!skill.is_executable());
-        assert_eq!(skill.body, "Say hi");
-    }
-
-    #[test]
-    fn rejects_skill_name_with_path_traversal() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("evil");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("SKILL.md"), "---\nname: ../escape\n---\nbody").unwrap();
-        assert!(load_skill_from_dir(&dir).is_err());
-    }
-
-    #[test]
-    fn rejects_missing_frontmatter() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = tmp.path().join("bad");
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("SKILL.md"), "no frontmatter here").unwrap();
-        assert!(load_skill_from_dir(&dir).is_err());
-    }
-
-    #[test]
-    fn find_skill_searches_paths_in_order() {
-        let tmp = tempfile::tempdir().unwrap();
-        let p1 = tmp.path().join("a");
-        let p2 = tmp.path().join("b");
-        std::fs::create_dir_all(&p1).unwrap();
-        std::fs::create_dir_all(&p2).unwrap();
-        write_skill(&p2, "greet", "name: greet\ndescription: from-b", "");
-        let found = find_skill(&[p1.clone(), p2.clone()], "greet").unwrap();
-        assert_eq!(found.description, "from-b");
-        assert!(find_skill(&[p1, p2], "missing").is_err());
-    }
-
-    #[tokio::test]
-    async fn execute_script_skill_passes_args() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = write_skill(tmp.path(), "echoer", "name: echoer\ndescription: echoes", "");
-        let script = dir.join("run.sh");
-        std::fs::write(&script, "#!/bin/sh\necho \"args: $*\"\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let skill = load_skill_from_dir(&dir).unwrap();
-        assert!(skill.is_executable());
-        let out = execute_skill(&skill, &["a".to_string(), "b c".to_string()]).await.unwrap();
-        assert!(out.contains("args: a b c"), "unexpected output: {out}");
-    }
-
-    #[tokio::test]
-    async fn execute_failing_skill_reports_error_without_panicking() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = write_skill(tmp.path(), "boom", "name: boom\ndescription: fails", "");
-        let script = dir.join("run.sh");
-        std::fs::write(&script, "#!/bin/sh\necho some-error >&2\nexit 3\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let skill = load_skill_from_dir(&dir).unwrap();
-        let err = execute_skill(&skill, &[]).await.unwrap_err();
-        let msg = format!("{err}");
-        assert!(msg.contains("exit 3"), "unexpected error: {msg}");
-        assert!(msg.contains("some-error"), "unexpected error: {msg}");
-    }
-
-    #[tokio::test]
-    async fn execute_skill_timeout() {
-        let tmp = tempfile::tempdir().unwrap();
-        let dir = write_skill(
-            tmp.path(),
-            "slow",
-            "name: slow\ndescription: slow\ntimeout_secs: 1",
-            "",
-        );
-        let script = dir.join("run.sh");
-        std::fs::write(&script, "#!/bin/sh\nsleep 10\n").unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        let skill = load_skill_from_dir(&dir).unwrap();
-        let err = execute_skill(&skill, &[]).await.unwrap_err();
-        assert!(format!("{err}").contains("timed out"));
-    }
-
-    #[test]
-    fn list_installed_skills_finds_valid_and_warns_on_invalid() {
-        let tmp = tempfile::tempdir().unwrap();
-        write_skill(tmp.path(), "good", "name: good\ndescription: ok", "");
-        std::fs::create_dir_all(tmp.path().join("broken")).unwrap(); // no SKILL.md -> skipped silently
-        let bad = tmp.path().join("bad");
-        std::fs::create_dir_all(&bad).unwrap();
-        std::fs::write(bad.join("SKILL.md"), "---\nname: bad name with spaces!\n---\n").unwrap();
-        let (skills, warnings) = list_installed_skills(&[tmp.path().to_path_buf()]);
-        assert_eq!(skills.len(), 1);
-        assert_eq!(skills[0].name, "good");
-        assert_eq!(warnings.len(), 1);
-    }
-}
+mod tests;

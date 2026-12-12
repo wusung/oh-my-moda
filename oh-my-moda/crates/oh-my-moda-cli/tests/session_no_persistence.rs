@@ -30,7 +30,13 @@ fn ac_042_01_no_session_file_is_written() {
     let uuid = "123e4567-e89b-12d3-a456-426655440010";
 
     ommd(dir.path())
-        .args(["--no-session-persistence", "--session-id", uuid, "--print", "test"])
+        .args([
+            "--no-session-persistence",
+            "--session-id",
+            uuid,
+            "--print",
+            "test",
+        ])
         .assert()
         .success()
         .stdout(predicate::str::contains("test"));
@@ -64,7 +70,13 @@ fn ac_042_02_previous_session_cannot_be_resumed() {
     let uuid = "123e4567-e89b-12d3-a456-426655440011";
 
     ommd(dir.path())
-        .args(["--no-session-persistence", "--session-id", uuid, "--print", "first"])
+        .args([
+            "--no-session-persistence",
+            "--session-id",
+            uuid,
+            "--print",
+            "first",
+        ])
         .assert()
         .success();
 
@@ -76,7 +88,11 @@ fn ac_042_02_previous_session_cannot_be_resumed() {
         .stderr(predicate::str::contains("(created)"));
 
     let raw = fs::read_to_string(dir.path().join(format!("{}.json", uuid))).unwrap();
-    assert!(raw.contains("\"runs\": 1"), "record must be fresh, got: {}", raw);
+    assert!(
+        raw.contains("\"runs\": 1"),
+        "record must be fresh, got: {}",
+        raw
+    );
 }
 
 // AC-042-03: two consecutive --no-session-persistence runs with the same
@@ -88,7 +104,13 @@ fn ac_042_03_two_runs_do_not_share_state() {
 
     for text in ["first", "second"] {
         ommd(dir.path())
-            .args(["--no-session-persistence", "--session-id", uuid, "--print", text])
+            .args([
+                "--no-session-persistence",
+                "--session-id",
+                uuid,
+                "--print",
+                text,
+            ])
             .assert()
             .success()
             .stdout(predicate::str::contains(text));

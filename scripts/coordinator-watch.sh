@@ -9,9 +9,25 @@
 #   5. quota-watch.sh        後端額度監看：402 中斷後恢復時通知所有 moda tab
 #   6. patrol.sh             安全網，每 PATROL_INTERVAL 秒（空殼 pane、blocked、上限、主 tree）
 set -u
-D=$(cd "$(dirname "$0")" && pwd)
+D=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$D/lib-roles.sh"
 PATROL_INTERVAL=${PATROL_INTERVAL:-600}
+
+# pump_once：單一執行 pump.sh（$COORD/.pump.lock）。拿不到鎖（上一輪仍在跑）→ 記「pump 略過（上一輪執行中）」，不是失敗；
+#   只有 pump.sh 本身 exit≠0 才記「pump 執行失敗（exit <碼>）」（碼在 pump.sh 結束當下取）。
+#   鎖由本程序以 fd 8 持有，pump.sh 以 8>&- 執行：pump 背景啟動的子孫（release.sh、push 等）不會繼承鎖而佔住下一輪。
+#   （2026-12-09 起因：舊寫法 `flock -n … pump.sh || log "pump 執行失敗（exit $?）"` 把「上一輪執行中」也記成 exit 1 的失敗。）
+pump_once() {
+  local rc
+  exec 8>>"$COORD/.pump.lock" || { log watch "pump 鎖檔無法開啟（$COORD/.pump.lock）"; return 0; }
+  if ! flock -n 8; then exec 8>&-; log watch "pump 略過（上一輪執行中）"; return 0; fi
+  "$D/pump.sh" 8>&-; rc=$?
+  exec 8>&-
+  [ "$rc" -eq 0 ] || log watch "pump 執行失敗（exit $rc）"
+  return 0
+}
+# 測試用：COORD_WATCH_LIB=1 source 本檔只載入函式（scripts/tests/coordinator-watch-test.sh）
+[ "${COORD_WATCH_LIB:-}" = 1 ] && return 0
 TRIG=$COORD/.pump-trigger; touch "$TRIG"
 
 keep() { while :; do "$@"; log watch "$* 結束（exit $?），10s 後重啟"; sleep 10; done; }
@@ -32,7 +48,7 @@ keep "$D/ommd-agent-report.sh" &
       inotifywait -qq -e attrib,close_write "$TRIG" -t "${PUMP_FALLBACK:-600}"; why=$?
     else sleep 120; why=2; fi
     [ "$why" -eq 0 ] && { sleep "${PUMP_DEBOUNCE:-8}"; log watch "pump ← 事件（最後一個：$(head -c 80 "$TRIG")）"; }
-    flock -n "$COORD/.pump.lock" "$D/pump.sh" || log watch "pump 執行失敗（exit $?）"
+    pump_once
     [ "$why" -eq 2 ] && log watch "pump 定時備援（${PUMP_FALLBACK:-600}s 無事件）"
   done
 ) &

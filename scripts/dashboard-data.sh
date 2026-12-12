@@ -20,8 +20,8 @@ while IFS=$'\t' read -r tab label; do
   if is_ommd_pane "$pane"; then runner=ommd; st=$(ommd_status "$pane")
   else runner=moda; st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes"); fi
   task=""; stage=""; detail=""
-  if [[ "$label" =~ ^swe- ]]; then IFS=$'\t' read -r stage task detail <<<"$(swe_facts "$label")"; detail=${detail:0:160}; fi
-  case "$label" in lead|pm|sa|platform) kind=常駐 ;; swe-ommd) kind=常駐（ommd） ;; swe-*) kind=swe ;; *) kind=其他 ;; esac
+  if [[ "$label" =~ ^(rel-)?swe- ]]; then IFS=$'\t' read -r stage task detail <<<"$(swe_facts "$label")"; detail=${detail:0:160}; fi
+  case "$label" in lead|pm|sa|triage|platform) kind=常駐 ;; swe-ommd) kind=常駐（ommd） ;; swe-*) kind=swe ;; rel-*) kind=出版臨時 ;; *) kind=其他 ;; esac
   jq -nc --arg r "$label" --arg k "$kind" --arg p "$pane" --arg x "$runner" --arg s "$st" --arg t "$task" --arg g "$stage" --arg d "$detail" \
     '{role:$r,kind:$k,pane:$p,runner:$x,status:$s,task:$t,stage:$g,detail:$d}'
 done < <(jq -r '.result.tabs[]|"\(.tab_id)\t\(.label)"' <<<"$tabs") | emit roles
@@ -102,7 +102,7 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
     if [ -n "$final" ]; then st="正式版${hf:+（hotfix）}"; elif [ -n "$hf" ]; then st="hotfix 候選版"; elif [ -n "$last" ]; then st="待正式（功能凍結）"
     elif grep -qP "^LINE ${v//./\\.} mainline .*\brc1=pending\b" <<<"$lines"; then st="候選中（rc.1 尚未成功，已凍結）"
     elif cut_record "$v" >/dev/null 2>&1; then st="已凍結（rc.1 尚未成功；已放棄或不在待正式線）"; else st="—"; fi
-    slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"; [ -n "$slot" ] && [ -n "$final" ] && slot="主執行檔（正式版 v$v＝$dep 同一 commit）"
+    slot=""; [[ $dep == $v-rc.* ]] && slot="主執行檔 $dep"; [ -n "$slot" ] && [ -n "$final" ] && slot="主執行檔（正式版 v$v＝$dep 同一 commit）"; [ "$dep" = "$v" ] && slot="主執行檔（正式版 v$v，GitHub Release asset）"
     [ -z "$slot" ] && [ -z "$final" ] && [ -f "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json" ] && slot="並行槽 $(jq -r '.semver' "$HOME/.local/state/oh-my-moda/lines/v$v/deployed.json")"
     jq -nc --arg v "v$v" --arg st "$st" --arg rc "${last#v}" --argjson n "${n:-0}" --arg at "$when" --arg dep "$slot" \
       --arg t "${tasks:-}" --arg fx "${fx:-}" --arg rs "$rst" '{version:$v, state:$st, latest_rc:$rc, rc_count:$n, time:$at, deployed:$dep, tasks:$t, frozen_out:$fx, rc_fail:$rs}'
@@ -119,4 +119,8 @@ lines=$(bash "$ROOT/scripts/release.sh" --lines 2>/dev/null)
   fi
 } | emit versions
 
+# 10 工作歸屬稽核（推進器規則 15）：未結工作／STALE／ORPHAN／過期合併單（work_audit.py jsonl：只讀 gh 快取，不連網、不寫檔）
+python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" jsonl 2>/dev/null | emit workaudit
+# 11 task PR 上線觀察指標（2026-12-10 C7）：open task／fix PR 數（推進器 worker 上一輪結果）、24 小時內合入數（.pump/task-landed-*）
+python3 -I -B "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" metrics 2>/dev/null | emit taskpr
 echo "DASHBOARD-DATA $OUT $(date '+%F %T')"

@@ -11,11 +11,9 @@ This failure is not attributable to any task in the current batch (BATCH-2026120
 **Suggested fix:** Investigate and fix the pre-existing test failure.
 **分類：** 實作缺陷
 ## Reply
-
-**不需修：** The test agent::tests::agent_run_without_system_prompt_sends_no_system_message now passes on develop (commit 0aaacb7). The failure reported at commit 73ac003 is no longer present, likely resolved by subsequent changes. No further action required.
-
-**Assign to:** No one (no action needed)
-
-**Handoff file path:** N/A
-
-**Verification:** Verified by running the test on develop and seeing it pass.
+**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
+**Decision:** 已失效，規則15稽核，結案。
+**派給誰:** 無需派工（已結案）
+**不需修:** 批次被放弃，无需修复，因为失归因于既知问题（已失效，规则15稽核，结案）
+**預計驗證方式:** 
+- 無需驗證（已結案），

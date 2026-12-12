@@ -42,7 +42,9 @@ fn background_banner_precedes_print_output() {
         .output()
         .unwrap();
     let stdout = String::from_utf8(output.stdout).unwrap();
-    let banner = stdout.find("Background mode started").expect("banner missing");
+    let banner = stdout
+        .find("Background mode started")
+        .expect("banner missing");
     let body = stdout.find("test").expect("print output missing");
     assert!(banner < body, "banner must precede body, got: {:?}", stdout);
 }
