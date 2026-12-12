@@ -26,7 +26,9 @@
            否則平常 platform（規則 10 批次，回退用）。
   pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…／出版線修正分支，pr_lib.own_task_pr；
            本 repo 帳號、非 fork、base main）→ 規則 10b-pr（狀態讀 .pump/prq-scan）。task PR 的 `PR WAIT … conflict` → swe（無 swe tab 時 lead）在原 worktree 解衝突。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
-           REJECTED → 交接單的角色（-coordinator／-pm）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
+           REJECTED → 交接單的角色（-coordinator／-pm；輪數上限 `（輪數上限：交 lead` → lead，NEXT pr-round-limit）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
+           被取代：task PR 的 Task ID 另有編號較大的本 repo 帳號 OPEN task PR → lead（NEXT pr-superseded：以 scripts/py/pr_close.py --superseded-by 關閉；
+           使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
            Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
            名額（CAP 1，Redo 保留 1，同規則 3；CAP 1 時有 Redo 即不派 Pending）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
@@ -108,6 +110,10 @@ NEXT = {
     "pr-review": "review tab 依 PR-<n>-review.md 寫判定（推進器規則 10b／10b-pr 會開 review tab）",
     "pr-user": "等使用者在 GitHub 按 Merge；必要時以【上報使用者】提醒",
     "pr-pump": "推進器規則 10b／10b-pr 應已自動處理，請查 patrol.log 與 .pump/prq-scan",
+    "pr-superseded": "已被 PR #{m} 取代（同一 Task ID 有較新的 OPEN task PR）：lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py {n} "
+                     "--superseded-by {m} --reason \"由 #{m} 取代\"` 關閉（不需使用者；使用者 2026-12-13）",
+    "pr-round-limit": "退回已達輪數上限：lead Read handoff/<ID>-round-limit-lead.md 裁決；作廢／排除 → 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py "
+                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe",
     "pr-orphan": "此 PR 的 head 不是 batch-*／pr/*（或非本 repo 帳號），沒有推進器規則處理：決定由誰審查合併或關閉",
 }
 
@@ -606,6 +612,8 @@ def pr_owner(f, kind_state, n, head):
             return "review", rec[2], "pr-review", "pr"
         return "推進器（開 review tab）", None, "pr-review", "pr"
     if s.startswith("PR REJECTED"):
+        if "（輪數上限：交 lead" in s:   # pr_merge.py：退回達 ROUND_MAX 輪 → handoff/<ID>-round-limit-lead.md（使用者 2026-12-13：關 PR 交 lead）
+            return "lead", ROLE_PANES["lead"], "pr-round-limit", "pr"
         if s.endswith("-coordinator.md"):
             return "coordinator", ROLE_PANES["coordinator"], "pr-pump", "pr"
         if s.endswith("-pm.md"):
@@ -620,9 +628,15 @@ def audit_prs(f, items):
     if f.prs is None:
         return
     prq = {r[0]: r for r in (P.read_results(f.ctx) or [])}
+    newest = {}   # Task ID → 本 repo 帳號 OPEN task PR 的最大編號（被取代判定；使用者 2026-12-13）
+    for p in f.prs:
+        if L.own_task_pr(p, f.login) and L.is_task_branch(p.get("headRefName")):
+            t, num = L.task_id(p.get("headRefName")), int(p.get("number") or 0)
+            newest[t] = max(newest.get(t, 0), num)
     for p in f.prs:
         n, head, ref = str(p.get("number")), p.get("headRefOid") or "", p.get("headRefName") or ""
         prog = max(f.pr_time(p), mtime(f.ctx.review_file(n)))
+        sup = 0
         if L.BATCH_RE.match(ref):
             st = read(f.ctx.pump_dir / f"prstate-{ref[6:]}").strip()
             who, pane, nx, tk = pr_owner(f, st, n, head)
@@ -631,6 +645,9 @@ def audit_prs(f, items):
             r = prq.get(n)
             st = (r[4] or r[3]) if r else ""
             who, pane, nx, tk = pr_owner(f, st, n, head)
+            sup = newest.get(L.task_id(ref), 0) if L.is_task_branch(ref) else 0
+            if sup > int(n):   # 同一 Task ID 有較新的 OPEN task PR → lead 以 pr_close.py 關閉（不再等使用者手動關）
+                who, pane, nx, tk = "lead", ROLE_PANES["lead"], "pr-superseded", "pr"
             if L.is_rel_branch(ref) and who in ("triage", "pm"):   # 出版線修正分支的退回／失敗 → rel-triage／rel-pm（同 pr_pump.py scan）
                 who = pane = L.REL_TRIAGE if who == "triage" else L.REL_PM
             ev = f"PR 更新／review 單；規則 10b-pr 狀態 {st[:60] or '未掃描'}"
@@ -639,7 +656,10 @@ def audit_prs(f, items):
             it.status, it.note = "ORPHAN", "沒有負責機制（head 不是 batch-*／pr/*／<TaskID>-…、非本 repo 帳號、fork 或 base 不是 main）"
             items.append(it)
             continue
-        items.append(Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], NEXT[nx], note=L.safe_text(p.get("title"), 60)))
+        nxt = NEXT[nx].format(n=n, m=sup) if nx in ("pr-superseded", "pr-round-limit") else NEXT[nx]
+        if nx == "pr-superseded":
+            ev += f"；已被 PR #{sup} 取代"
+        items.append(Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60)))
 
 
 def acc_text(f, id_):

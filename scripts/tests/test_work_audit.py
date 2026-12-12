@@ -432,6 +432,33 @@ class Pr(Base):
         (self.pump / "prq-scan").write_text(f"7\tpr/e\t{'a' * 40}\tPR REJECTED #7 {self.h}/PR-7-review-fail-coordinator.md\t\n")
         self.assertEqual(self.status("PR #7"), ("STALE", "pr", "coordinator"))
 
+    def pump_acts(self):
+        out = self.run_wa("pump", WORKAUDIT_POLL="0")
+        return {x[0]: x for x in (ln.split("\t") for ln in out.splitlines() if ln)}
+
+    def test_superseded_goes_to_lead(self):
+        """同一 Task ID 有較新的 OPEN task PR → 舊 PR 交 lead 以 pr_close.py 關閉（使用者 2026-12-13）；新 PR、他人 PR 不受影響。"""
+        self.set_prs([pr(65, "SA-208-swe-20261249", upd_min=90, now=self.now), pr(81, "SA-208-swe-20261265", now=self.now),
+                      pr(66, "SA-209-swe-1", now=self.now), pr(90, "SA-209-swe-2", login="other", now=self.now)])
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #65", out), ("STALE", "pr", "lead"))
+        self.assertNotEqual(self.status("PR #81", out)[2], "lead")
+        self.assertNotEqual(self.status("PR #66", out)[2], "lead", "他人帳號的 PR 不算取代")
+        self.assertEqual(self.status("PR #90", out)[0], "ORPHAN")
+        a = self.pump_acts()["workaudit-lead"]
+        self.assertEqual(a[2], "wD:pT")
+        self.assertIn("pr_close.py 65 --superseded-by 81", a[3])
+
+    def test_round_limit_goes_to_lead(self):
+        self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(
+            f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 review FAIL（輪數上限：交 lead） {self.h}/SA-7-round-limit-lead.md\t\n")
+        self.assertEqual(self.status("PR #9"), ("STALE", "pr", "lead"))
+        a = self.pump_acts()["workaudit-lead"]
+        self.assertEqual(a[2], "wD:pT")
+        self.assertIn("round-limit-lead.md", a[3])
+        self.assertIn("pr_close.py 9 --reason", a[3])
+
 
 class Backlog(Base):
     def test_four_states(self):
