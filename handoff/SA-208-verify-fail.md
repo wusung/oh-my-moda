@@ -30,3 +30,17 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #81 review agent FAIL（head 4daab805d7c962e8d9c5809404b7ed32b8524dde）
+**來源：** 任務分支 `SA-208-swe-20261265` 的 PR #81 review agent FAIL（head 4daab805d7c962e8d9c5809404b7ed32b8524dde），PR https://github.com/wusung/oh-my-moda/pull/81
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-208｜實作缺陷｜jupyter.rs `create_session` 以 `let _ =` 丟棄 POST /api/sessions 回應且不檢查 HTTP 狀態碼（錯誤被吞掉），亦不將建立的 kernel_id 寫回 self.kernel_id，導致 `execute_cell` 永遠以 "default" 執行，FR-104-04「建立工作階段→執行單元格」流程斷裂。
+> SA-208｜實作缺陷｜`start_server` 僅以 sleep 2 秒假設伺服器已啟動，未驗證埠可達，亦未從伺服器輸出解析 token；啟動時未帶 `--NotebookApp.token=` / `--NoAuth` 等認證參數，預設 Jupyter Notebook 會啟用 token 認證，後續 /api/sessions 與 /api/kernels/* 請求無授權資訊，極可能 403；base_url 硬編碼 127.0.0.1:8888。
+> SA-208｜實作缺陷｜app.rs 啟動伺服器後立即 `std::process::exit(0)`，`JupyterKernel` 被 drop 時不會執行 `stop()`（`std::process::exit` 不執行 destructor），server 子行程將孤兒化；AC-104-05「正確關閉伺服器並釋放資源」無法透過 `--jupyter-kernel` 觸達。
+> SA-208｜需求待釐清｜`execute_cell` 呼叫 `/api/kernels/{id}/execute` 並以 `cell_index` 作請求體，非標準 Jupyter REST API（標準為 websocket `/api/kernels/{id}/channels`），需確認與環境中 Jupyter／mock 伺服器的協定一致性。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
