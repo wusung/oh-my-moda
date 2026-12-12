@@ -112,3 +112,9 @@ error: test failed, to rerun pass `-p oh-my-moda-cli --test d018_input_echo`
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-200` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## Reply
+裁決：不修，等 qa 重驗；PR #77 撤下，由使用者關閉。
+理由：PM 已判定 SA-200 QA 失敗為驗收環境問題（端點 127.0.0.1:4000 回 HTTP 400，沙盒未帶 proxy 憑證），非實作缺陷。swe-20261266（SA-200-swe-20261261，tab wD:tTY）收回名額，關 tab；PR #77 已由使用者在 GitHub 關閉，不再重推；SA-200 延到下一版，在具備 proxy 憑證的正確驗收環境重新驗收 AC-200-01。
+
+Done：SA-200-verify-fail.md 已結案，swe-20261266 名額已收回，維持 swe-20261265（SA-208）為唯一一個 swe tab。
