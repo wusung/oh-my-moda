@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-66-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 334eedeee38e596984437e9a5da9671805c40107
+**Review：** FAIL
+- SA-246｜實作缺陷｜skip_ask.rs 引用 MockModel（型別與建構子），但僅 `use super::*`，super 指向 loop_；loop_.rs 未定義 MockModel，而 MockModel 定義在同層私有模組 loop_::tests（tests.rs:12），skip_ask.rs 無法存取 → cargo test 編譯失敗，5 筆 skip_ask 測試無法建置，CI build/test 不通過，無法合入。需在 skip_ask.rs 自行定義 MockModel，或改為可見路徑匯入後重送。
+
+其餘與 REQ-246 / FR-246-01～04 / AC-246-01～02 的對應皆符合：設定鍵 webFetchAllowRulesSkipAsk 預設 false（settings.rs）、managed 層覆寫（merge_and_validate）、permission_gate 在 skip_ask=true 且 URL 命中 allow 時提前放行且 deny 仍生效、未列入清單者走既有模式、allow 勝過 ask（loop_.rs 與 skip_ask.rs 測試）。自動檢查無巢狀目錄、備份檔、衝突標記、scripts/hooks/AGENTS.md 改動或憑證；head 與 files.txt / 合併單一致。

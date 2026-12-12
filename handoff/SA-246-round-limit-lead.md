@@ -11,6 +11,11 @@
 **先前退回的 head：** 3047bd37da58、a04a52ed42ac、ed42c70be7c7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-246-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-246-swe-20261244` 的 PR #66 第 4 次退回：review agent FAIL（head 334eedeee38e596984437e9a5da9671805c40107）
+**先前退回的 head：** 3047bd37da58、a04a52ed42ac、ed42c70be7c7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-246-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 裁決：修到好，在同一分支 SA-246-swe-20261244 重派 swe。
