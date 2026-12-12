@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-12 22:57
+
+**Done：** PR-82-done-platform（SA-200）收尾狀態：
+- Step 1 CI：NOREGRESS run=48984239686 base=48963639498，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-200.md 與 docs/qa/SA-200.md 已追加「## PR #82」段（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（已有「互動模式工具呼叫/結果渲染增強（SA-200）」段落，第 73–83 行，覆蓋 REQ-200 內容）。
+- Step 4 commit：f30d8222「PR-82 SA-200: 合入收尾報告」，僅提交上述兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-200-swe-20261261` 已移除，分支 SA-200-swe-20261261 已刪除。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-200 已經 PR #82 合入 main（14f8ff3bba77），報告 docs/test-reports/SA-200.md。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-12 22:57。
