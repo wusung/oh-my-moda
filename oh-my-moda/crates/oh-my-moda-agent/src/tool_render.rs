@@ -26,7 +26,7 @@ const SPINNER_ASCII: &[char] = &['-', '\\', '|', '/'];
 
 /// True when both stdin and stdout are terminals. Any detection failure
 /// falls back to `false` (treated as non-TTY, NFR-200-02).
-pub(crate) fn interactive_tty() -> bool {
+pub fn interactive_tty() -> bool {
     io::stdin().is_terminal() && io::stdout().is_terminal()
 }
 
