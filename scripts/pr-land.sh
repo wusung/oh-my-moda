@@ -200,6 +200,12 @@ cls=$(git diff -z --no-renames --name-only "$mb" "$HEAD_OID" | pr_path_class)   
 code=$(grep -P '^CODE\t' <<<"$cls" | cut -f2 | head -3 | paste -sd' ')
 [ -z "$code" ] || fail "PR 動到程式碼（$code）：程式碼只走 task PR（swe → task_pr.py），不經 pr/ PR"
 REQU=$(grep -P '^USER\t' <<<"$cls" | cut -f2 | head -5 | paste -sd' ')
+# UNKNOWN：main 剛被推（推進器規則 11 同一輪先推交接單）時 GitHub 要重算，單次查詢幾乎必中；稍等重查（2026-12-12 #71 連續多輪卡 UNKNOWN）
+tries=${PRLAND_UNKNOWN_TRIES:-4}
+while [ "$mergeable" = UNKNOWN ] && [ "$tries" -gt 0 ]; do
+  tries=$((tries-1)); sleep "${PRLAND_UNKNOWN_SLEEP:-5}"
+  mergeable=$(G pr view "$n" --json mergeable -q .mergeable 2>/dev/null | tr -cd 'A-Z_') || mergeable=UNKNOWN
+done
 case "$mergeable" in
   MERGEABLE) ;;
   CONFLICTING) fail "與 main 衝突：請在 pr/ 分支合入最新 main 後以 pr-open.sh 重推" ;;

@@ -67,6 +67,7 @@ case "\$1 \$2" in
   "repo view") echo me/repo ;;
   "pr view") [ -f "\$L/gh-hint" ] && printf 'hint: if you need to wait for this pull request ... use this instead of polling:\n    gh event listen --resource https://github.com/me/repo/pull/%s\n' "\$3" >&2   # gh ≥2.105 的 stderr 提示
     j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
+    u="\$L/unk-\$3"; if [ -s "\$u" ] && [ "\$(cat "\$u")" -gt 0 ]; then echo \$((\$(cat "\$u")-1)) > "\$u"; j=\$(jq -c '.mergeable="UNKNOWN"' <<<"\$j"); fi   # 前 N 次回 UNKNOWN（GitHub 重算中）
     if e=\$(opt -q "\$@"); then jq -r "\$e" <<<"\$j"; else echo "\$j"; fi ;;
   "pr list") h=\$(opt --head "\$@"); s=\$(opt --state "\$@" | tr a-z A-Z); for f in "\$S"/pr-*.json; do [ -f "\$f" ] && cur "\$(jq -r .number "\$f")"; done \\
     | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(\$s=="ALL" or .state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
@@ -142,6 +143,7 @@ approve() { # <PR 編號>：真實流程的核准＝review tab 對目前 head �
   printf '# PR-%s-review\n\n## Reply\n**Head：** %s\n**Review：** PASS\n' "$1" "$h" > "$R/handoff/PR-$1-review.md"
   v=$(python3 -I "$R/scripts/py/pr_lib.py" --root "$R" persist "$1" "$h")
   if [ "$v" = PASS ]; then OUT="PR APPROVED #$1 $h"; RC=0; else OUT="APPROVE FAIL #$1（persist=${v:-空}）"; RC=1; fi; }
+export PRLAND_UNKNOWN_SLEEP=0
 land() { if [ "${1:-}" = --scan ]; then OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); else OUT=$(PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" "$@" 2>&1); fi; RC=$?; }   # 非 --scan＝pr-merge.sh 呼叫的方式（推進器背景）
 land0() { OUT=$(bash "$R/scripts/pr-land.sh" "$@" 2>&1); RC=$?; }   # 不帶 PRLAND_REVIEW（規則 10d／platform 的呼叫方式）
 cires() { printf '%s\n%s\n%s\n' "$2" "$3" "${4:-99}" > "$L/ci/$1"; }   # <commit> <exit> <結果行> [run id]
@@ -277,6 +279,7 @@ land 99; ok "不存在的 PR → FAIL" last '^PR FAIL #99 PR 不存在'
 land abc; ok "非數字 → FAIL 用法" last '^PR FAIL #\? 用法'
 ok "以上都沒有呼叫 gh pr merge 2x" bash -c "! grep -qE '^gh pr merge 2[0-9] ' '$L/gh.log'"
 for p in 20 21 22 23 24; do prset $p '.state="CLOSED"'; done; og update-ref -d refs/heads/pr/code; og update-ref -d refs/heads/pr/based
+echo 2 > "$L/unk-1"; land --check 1; rm -f "$L/unk-1"; ok "前 2 次 UNKNOWN、重查後 MERGEABLE → READY" last "^PR READY #1 "
 prset 1 '.mergeable="UNKNOWN"'; land --check 1; ok "mergeable UNKNOWN → WAIT" last '^PR WAIT #1 GitHub 尚未算出能否合併'
 prset 1 '.mergeable="CONFLICTING"'; land --check 1; ok "mergeable CONFLICTING → FAIL" last '^PR FAIL #1 與 main 衝突'
 prset 1 '.mergeable="MERGEABLE"'
