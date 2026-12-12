@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-87-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6f868abdd59d0310b46eeb5f3b86699a2aa20143
+**Review：** PASS
+
+本 PR（pr/conflict-unknown）僅處理 GitHub mergeable 回 UNKNOWN（延遲計算）時以本機 git merge-tree 判定衝突（#37 狀態來回跳），三檔改動對應一致：scripts/py/pr_merge.py 在 task_flow 取得 mergeable 後，對 ""／UNKNOWN 再以 `git merge-tree --write-tree --no-messages <base> <head>` 回傳碼 1 判定（僅真正衝突升 CONFLICTING，128 等錯誤不誤判），既有 mg == "CONFLICTING" 等待分支與後續 mg != "MERGEABLE" 等待邏輯不變；.claude/skills/oh-my-moda-workflow/reference/scripts.md 的 pr-merge 規格表同步註記該 UNKNOWN 本機判定；scripts/tests/test_task_merge.py 新增 test_unknown_mergeable_local_conflict，覆蓋「UNKNOWN 且本機可合併不誤判衝突」與「UNKNOWN 且本機衝突正確判定 PR WAIT ... conflict」。核對：ctx.git 回傳 (rc, out, err)，[0] 為退出碼，與 pr_lib.py:410 sync_main 與 pr_policy.diff_base 既定用法一致；merge-tree --write-tree 兩參數形式為 repo 既定模式，--no-messages 合法；diff_base 無 origin/main 時回落 main，測試環境無遠端亦正確。未刪除既有行為、未繞過 merge-guard／CI／權限閘門，無憑證或憑證路徑、無備份暫存檔、無衝突標記；checks.md 列出的三檔皆為本 PR 所改，無額外檔。無實作缺陷，無需求待釐清。
