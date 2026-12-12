@@ -12,7 +12,6 @@ use crate::permission_rules::{
     check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
-
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,
@@ -43,7 +42,6 @@ where
 
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
-
 /// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
 ///
 /// Returns an empty map when the file or the `env` key is missing or invalid.
@@ -68,7 +66,6 @@ fn claude_settings_env() -> HashMap<String, String> {
     }
     map
 }
-
 /// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
@@ -322,8 +319,7 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
-    /// REQ-246：當 true 且 WebFetch 目標網站符合 allow 規則，直接擷取不提示；
-    /// 受管理設定層級約束，使用者不可單方覆寫管理者設定（FR-246-04）。
+    /// REQ-246/FR-246-04：skip_ask 為 true 且命中 allow 規則時直接擷取，managed 層存在時以 managed 為準。
     #[serde(rename = "webFetchAllowRulesSkipAsk", default)]
     pub web_fetch_allow_rules_skip_ask: bool,
     /// Directory for saving plan files (default: "~/.moda/plans")
@@ -1238,7 +1234,6 @@ fn merge_and_validate(
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
     };
-
     // REQ-174 FR-174-04（PM OQ-1 裁決）：fallbackModel 整體取代、不拼接。
     // managed 層（若有效鏈非空）勝出；否則 file 層；否則未設。
     // 兩層的解析警告都會向上傳遞。
@@ -1252,7 +1247,6 @@ fn merge_and_validate(
         .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
         .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
     settings.fallback_model = effective;
-
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
@@ -1310,7 +1304,6 @@ fn merge_and_validate(
         None
     };
     settings.tools = tools;
-
     // Merge allowed_tools: managed overrides file, if both are None then None.
     let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.allowed_tools.clone()
@@ -1320,7 +1313,6 @@ fn merge_and_validate(
         None
     };
     settings.allowed_tools = allowed_tools;
-
     // Merge disallowed_tools: managed overrides file, if both are None then None.
     let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.disallowed_tools.clone()
@@ -1330,12 +1322,9 @@ fn merge_and_validate(
         None
     };
     settings.disallowed_tools = disallowed_tools;
-
-    // REQ-246-04：managed settings 約束 webFetchAllowRulesSkipAsk，使用者不可單方覆寫。
-    // managed 層存在時以 managed 為準。
+    // REQ-246-04：managed 覆寫 webFetchAllowRulesSkipAsk（使用者不可單方覆寫）。
     if let Some((_, _, m, _)) = managed.as_ref() {
-        settings.permissions.web_fetch_allow_rules_skip_ask =
-            m.permissions.web_fetch_allow_rules_skip_ask;
+        settings.permissions.web_fetch_allow_rules_skip_ask = m.permissions.web_fetch_allow_rules_skip_ask;
     }
 
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
