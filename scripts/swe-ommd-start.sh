@@ -20,6 +20,8 @@ case "$WT" in "$ROOT-wt/"*-swe-ommd) ;; *) echo "SWE-OMMD SKIP worktree 必須�
 br=$(git -C "$WT" branch --show-current 2>/dev/null)
 [ "$br" = "$(basename "$WT")" ] || { echo "SWE-OMMD SKIP $WT 的分支是「${br:-非 git worktree}」，應為 $(basename "$WT")"; exit 2; }
 cwd=$WT; [ -d "$WT/oh-my-moda" ] && cwd=$WT/oh-my-moda
+# session 的 task 取 cwd 所在 worktree 根目錄名（去掉可能的 /oh-my-moda 子目錄），確保 task 與 cwd/worktree 的 Task ID 一致（swe-ommd task-mismatch 缺陷）
+task=$(basename "${cwd%/oh-my-moda}")
 tab=$(command herdr tab list --workspace $WS | jq -r --arg l "$L" '.result.tabs[]|select(.label==$l)|.tab_id')
 if [ -n "$tab" ]; then
   pane=$(command herdr pane list --workspace $WS | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')   # 第一個 pane＝ommd（監控 pane 是後開的）
@@ -35,8 +37,8 @@ fi
 touch "$COORD/.ommd-tab-$L"
 # 每個任務一個固定 session id，換版時 swe-ommd-reload.sh 以同一個 id 還原對話（不用 --name：具名 session 共用固定 UUID，見 handoff/ISSUE-4-session-resume-defect.md）
 SID=$(cat /proc/sys/kernel/random/uuid)
-printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$(basename "$WT")" > "$COORD/.swe-ommd-session"
-command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM --name '$(basename "$WT")'" >/dev/null
+printf 'session=%s\ncwd=%s\nperm=%s\nbin=%s\ntask=%s\n' "$SID" "$cwd" "$PERM" "$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")" "$task" > "$COORD/.swe-ommd-session"   # bash-ok: 讀取 deployed.json 部署 hash 寫入 session bin 欄（swe-ommd 常駐腳本既有慣例；與 scripts/release-status.sh 第 12 行同樣模式）
+command herdr pane run "$pane" "cd $cwd && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $SID --permission-prompts $PERM --name \"$task\"" >/dev/null
 for _ in $(seq 1 20); do [ "$(ommd_status "$pane")" = idle ] && break; sleep 2; done
 log swe-ommd "start $L $pane cwd=$cwd perm=$PERM（$(ommd_status "$pane")）"
 echo "SWE-OMMD STARTED $pane（$L，cwd $cwd，session $SID，--permission-prompts $PERM，狀態 $(ommd_status "$pane")）"
