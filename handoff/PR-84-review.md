@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-84-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 133824fbfee1df515923bc5a88c5c30e16bfe2b3
+**Review：** PASS
+
+本 PR（pr/sandbox-moda-env，1 個 commit，146 新增／7 刪除）宣稱「沙盒 moda 金鑰注入：moda_env.py＋qa 驗收／回歸經它執行」，全部 6 個檔案均服務於此目的，無無關改動：新增 scripts/py/moda_env.py（執行時才讀 ~/.config/litellm-moda/master_key，僅放入子行程 OMMD_AUTH_TOKEN；清 ANTHROPIC_* 與 OMMD_API_KEY；設定 OMMD_BASE_URL／OMMD_MODEL 等後 exec 指令；讀不到金鑰時 WARN 並照常執行，不擋回歸／驗收；不印、不寫、不以參數傳遞金鑰）、regress-acceptance.sh 與 handoff/ACCEPT-procedure-qa.md（ommd 與驗收腳本改經 python3 -I scripts/py/moda_env.py 執行）、lifecycle.md §C.2 與 scripts.md 腳本表（同步記載上述變更），並新增 scripts/tests/test_moda_env.py（涵蓋 token 注入、ANTHROPIC_* 清除、CLAUDE_MODA_MODEL 覆寫、無金鑰照跑、用法錯誤 exit 2、不存在指令 exit 1）。
+
+逐項核對：改動達成 commit 宣稱目的；無邏輯錯誤、錯誤被吞、引號／跳脫問題；未刪除既有行為；無備份／暫存檔、無衝突標記；未繞過 hooks／git-guard／merge-guard（agent 仍不得自行讀金鑰檔）；無憑證外洩（checks.md 列出的兩處 master_key 引用為金鑰檔路徑參考，非金鑰內容，且測試斷言 token 未出現在 stderr）；流程改動已同步更新 reference 檔。
+
+判定：PASS，可供 platform 以 merge commit 合併入 main。
