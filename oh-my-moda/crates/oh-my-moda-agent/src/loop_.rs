@@ -933,55 +933,14 @@ impl AgenticLoop {
             }
         }
 
-        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
-        let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
-
-        // Add the convergence prompt as a user message
-        messages.push(Generation {
-            usage: None,
-            text: convergence_prompt.clone(),
-            tool_calls: Vec::new(),
-        });
-
-        // Format messages for the model API one last time
-        let formatted_prompt = self.format_messages_for_openai(&messages);
-        let hook_cwd = std::env::current_dir()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-
-        // Collect tool definitions for the model
-        let mut tool_definitions = Vec::new();
-        for (_name, tool) in &self.tools {
-            tool_definitions.push(json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name(),
-                    "description": tool.description(),
-                    "parameters": tool.input_schema()
-                }
-            }));
-        }
-
-        // Generate a response from the model with the convergence prompt
-        if env::lookup_env("OMMD_DEBUG").is_some() {
-            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-            eprintln!("ommd: tools: [{}]", tool_names.join(", "));
-        }
-        let model_spinner =
-            crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
-        let gen_result = self
-            .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-            .await;
-        if let Some(spinner) = model_spinner {
-            spinner.stop().await;
-        }
-        let generation = gen_result?;
-
-        // Record the assistant's response
-        self.record_assistant(&generation);
-
-        // Return the wrap-up message as the final output
-        Ok(generation.text)
+        // If we exhausted all iterations, return an error with progress summary
+        let progress_msg = format!(
+            "Agentic loop aborted: maximum iterations ({}) reached.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+            max_iterations,
+            messages.len() - 1,  // Subtract 1 for the initial user message
+            self.progress_summary()
+        );
+        return Err(anyhow::anyhow!(progress_msg));
     }
 
     /// Run the agentic loop with streaming output via callback.
