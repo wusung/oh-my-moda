@@ -65,7 +65,8 @@ bf() { local f; f=\$(opt --body-file "\$@"); [ "\$f" = - ] && f=/dev/stdin; cat 
 case "\$1 \$2" in
   "auth status") exit 0 ;;
   "repo view") echo me/repo ;;
-  "pr view") j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
+  "pr view") [ -f "\$L/gh-hint" ] && printf 'hint: if you need to wait for this pull request ... use this instead of polling:\n    gh event listen --resource https://github.com/me/repo/pull/%s\n' "\$3" >&2   # gh ≥2.105 的 stderr 提示
+    j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
     if e=\$(opt -q "\$@"); then jq -r "\$e" <<<"\$j"; else echo "\$j"; fi ;;
   "pr list") h=\$(opt --head "\$@"); s=\$(opt --state "\$@" | tr a-z A-Z); for f in "\$S"/pr-*.json; do [ -f "\$f" ] && cur "\$(jq -r .number "\$f")"; done \\
     | jq -sc --arg h "\$h" --arg s "\${s:-OPEN}" '[.[]|select(\$s=="ALL" or .state==\$s)|select(\$h=="" or .headRefName==\$h)]' ;;
@@ -193,6 +194,7 @@ H1=$(g rev-parse pr/fix-a); M0=$(omain)
 echo "== 4 核准：未登記 → WAIT、登記後 READY、head 變動後失效"
 cires "$H1" 0 "$OKCI"
 land --check 1; ok "未登記 → PR WAIT #1 未核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+touch "$L/gh-hint"; land --check 1; rm -f "$L/gh-hint"; ok "gh 在 stderr 印 event listen 提示 → 照常解析（仍 WAIT 未核准）" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
 OUT=$(HERDR_PANE_ID=wD:p12 bash "$R/scripts/pr-approve.sh" 1 "ok" 2>&1); RC=$?
 ok "pr-approve.sh 已停用（coordinator pane 也一樣）→ PR FAIL、exit 1、不寫登記" bash -c '[[ $(tail -1 <<<"$1") == "PR FAIL pr-approve.sh 已停用，改由 review tab"* ]] && [ "$2" = 1 ] && [ ! -e "$3" ]' _ "$OUT" "$RC" "$AP/1"
 mkdir -p "$AP"; printf '%s\nuser-approved 舊登記\n' "$H1" > "$AP/1"   # 停用前留下的舊登記（head 相符、含 user-approved）

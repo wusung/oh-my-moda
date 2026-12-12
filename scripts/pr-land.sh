@@ -169,8 +169,10 @@ landed() { # [merge commit] [註記]：已確認 MERGED
   log pr "pr-land MERGED $BR PR #$n → ${M:0:7}（本機 main $(git rev-parse --short main)）"
   echo "PR MERGED #$n $M${2:-}"; exit 0; }
 
-v=$(G pr view "$n" --json state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,mergeCommit 2>&1) \
-  || { grep -qiE 'no pull requests? found|could not resolve' <<<"$v" && fail "PR 不存在"; err_ "gh pr view 失敗（gh 未登入或網路？）：$(tail -1 <<<"$v" | cut -c1-200)"; }
+# stdout／stderr 分開收：gh ≥2.105 在 stderr 印「gh event listen」提示，混進 JSON 會解析失敗（2026-12-12 #71／#72 卡住）
+ve=$(mktemp); trap 'rm -f "$ve"' EXIT
+v=$(G pr view "$n" --json state,baseRefName,headRefName,headRefOid,isCrossRepository,mergeable,mergeCommit 2>"$ve") \
+  || { grep -qiE 'no pull requests? found|could not resolve' "$ve" && fail "PR 不存在"; err_ "gh pr view 失敗（gh 未登入或網路？）：$(tail -1 "$ve" | cut -c1-200)"; }
 # 一次解析（\x1f 分隔：tab 是 IFS 空白，空欄位會被合併而錯位；外部字串去控制字元）
 IFS=$'\x1f' read -r BR HEAD_OID st mergeable base xrepo mcommit < <(jq -r '[.headRefName, .headRefOid, .state, .mergeable, .baseRefName, .isCrossRepository, .mergeCommit.oid]
   |map(if . == null then "" else tostring end | gsub("[\u0000-\u001f]"; ""))|join("\u001f")' <<<"$v" 2>/dev/null) || err_ "解析 gh pr view 失敗"
