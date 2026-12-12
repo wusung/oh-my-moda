@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-75-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab
+**Review：** FAIL
+- SA-210｜實作缺陷｜oh-my-moda/crates/oh-my-moda-cli/Cargo.toml 補入 `unicode-width = { workspace = true }`，但 workspace 的 `[workspace.dependencies]`（oh-my-moda/Cargo.toml）並未定義 unicode-width，cargo build 會因此失敗，與任務宣稱「修正 CI cargo build 失敗」相反；且 cli crate 主程式碼 src/main.rs（已還回 main 的 256 行模組化版本）全文並無 `use unicode_width::UnicodeWidthStr` 或任何 unicode_width 用法，合併單所述「main.rs 使用但未宣告依賴」不符程式碼，該依賴並非必需。請退回 SA-210 原分支修正後重推。
