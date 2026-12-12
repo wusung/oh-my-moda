@@ -27,4 +27,9 @@ fa854c0b SA-200: Redo 確認 AC-200-01 已在 HEAD 修正；QA 失敗為端點 4
 - AC-200-08：cargo test --workspace 全綠（d018_input_echo 兩個失敗測試已修正，由 CI 平台編譯執行）。
 - 其餘 AC 需端點正常運作，由 platform/CI 最終判定。
 
+## Lead 裁決（2026-12-12）
+
+裁決：PR #77 現已有程式碼改動（非空 PR），修正 d018 互動模式 PTY 測試（interactive.rs、default.rs），對 d018_input_echo 測試有意義（AC-200-08），可保留該程式碼修正。但 SA-200 核心驗收條件 #1（AC-200-01）因端點 127.0.0.1:4000 回 HTTP 400（驗收環境問題，非實作缺陷）無法通過，SA-200 整體延到下一版，在具備 proxy 憑證的正確驗收環境中重新驗收。不再額外派 swe（swe-20261262 已完成修正）。PR #77 由使用者在 GitHub 關閉或保留開放等 CI 最終判定。
+
+
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
