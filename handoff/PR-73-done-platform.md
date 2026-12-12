@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-12 15:29
+
+**Done：** PR-73-done-platform（SA-212）收尾狀態：
+- Step 1 CI：NOREGRESS run=48915856802 base=48854296950，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-212.md 與 docs/qa/SA-212.md 已追加「## PR #73」段（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（SA-212 diff 為 0／0，空 commit，無使用者入口功能變動）。
+- Step 4 commit：a12fc543「PR-73 SA-212: 合入收尾報告」，僅提交上述兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-20261246` 已移除，分支 SA-212-swe-20261246 已刪除。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-212 已經 PR #73 合入 main（b60262ba4adf），報告 docs/test-reports/SA-212.md。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-12 15:29。
