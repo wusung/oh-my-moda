@@ -75,7 +75,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // Handle --replay-user-messages for non-interactive mode
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
-
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
 
@@ -315,6 +314,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 }
             }
         }
-        interactive_loop(args, downloaded_plugin, mcp_config, args.strict_mcp_config, initial_prompt, active_session).await;
+        let strict_mcp_config = args.strict_mcp_config;
+        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
     }
 }
