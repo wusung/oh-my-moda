@@ -32,7 +32,7 @@ herdr_events() {
   [ -n "$soc_in" ] && [ -n "$soc_out" ] || { log event "herdr socat 已結束（訂閱前），重連"; kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null; return 0; }
   # 不可用子 shell 寫：bash 不把 coproc 的 fd 交給子 shell，寫入必失敗（#69 回歸，2026-12-12）。改在本 shell 寫、寫入期間忽略 SIGPIPE（socat 已結束時 echo 只回錯誤、不中止本腳本）
   trap '' PIPE
-  if ! echo "$req" >&"$soc_out" 2>/dev/null; then
+  if ! { echo "$req" >&"$soc_out"; } 2>/dev/null; then   # 大括號群組（非子 shell，拿得到 coproc fd）；分開寫 2>/dev/null 避免 SC2261
     trap - PIPE; log event "herdr 訂閱寫入失敗（socat 已結束），重連"; kill "${soc_pid:-}" 2>/dev/null; wait 2>/dev/null; return 0
   fi
   trap - PIPE
