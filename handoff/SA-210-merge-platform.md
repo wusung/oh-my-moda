@@ -2,29 +2,30 @@
 **PR:** #75 https://github.com/wusung/oh-my-moda/pull/75
 **分支：** SA-210-swe-1167
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
-**Head：** 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab
+**Head：** c863d35ad115a409d9f119905862624c3ceb7c1a
 **標題：** Add missing unicode-width dependency to CLI crate
-**開立：** task_pr.py 2026-12-12 12:05:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-12 15:19:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210
 分支: SA-210-swe-1167
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
-交接單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261254.md
+交接單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261258.md
 
 git log --oneline main..HEAD (僅列非合併的 SA-210 相關提交，其餘為與 main 的合併同步):
-a43b0ad7 SA-210: Add missing unicode-width dependency to CLI crate
+c863d35a SA-210: 解決與 main 衝突；移除 cli crate 未使用的 unicode-width 依賴
 73ef69ba SA-210: Restore unrelated handoff file to main version
+a43b0ad7 SA-210: Add missing unicode-width dependency to CLI crate
 
 改了哪些檔與原因:
-- oh-my-moda/crates/oh-my-moda-cli/Cargo.toml: 新增 `unicode-width = { workspace = true }` 依賴。main.rs 使用 `use unicode_width::UnicodeWidthStr;` 但 CLI crate 未宣告此依賴，導致 CI cargo build 失敗。僅保留此一行核心改動。
-
-已將 main.rs 還回 main 的模組化版本（256 行），移除 SA-210 branch 既有的 crates/ 大幅刪除（loop_.rs、agent.rs、lib.rs、cli_session_store.rs、tool_render.rs、render.rs 等）、docs/ 異動與 handoff/ 異動，使 PR diff 僅剩 SA-210 的核心依賴補齊。
+- oh-my-moda/crates/oh-my-moda-cli/Cargo.toml: 移除 `unicode-width = { workspace = true }`。main.rs 全文未引用 unicode_width，workspace [workspace.dependencies] 亦未定義 unicode-width，故該依賴非必需且會導致 cargo build 失敗。已移除，使 cli/Cargo.toml 與 main 一致。
+- 以 `git merge main`（不 rebase）將分支與 main 同步，並解 handoff/REGRESS-7b8cfb4e-triage.md 合併衝突（以 main 版本為準）。
+- 將無關 handoff 檔（PR-66-review.md、PR-73-done-platform.md、REGRESS-7b8cfb4e-triage.md、SA-210-swe-20261258.md、SA-212-merge-platform.md）還原為 main 版本，僅保留 SA-210 本任務的修正。
 
 驗收條件:
-- 修正 CI cargo build 失敗：補上缺失的 unicode-width 依賴（已做）
-- 解決 PR #30 與 main 的衝突：已透過 git merge main 解決並 commit（已做）
-- 移除違規 .sh 腳本：SA-210 branch 既有的 .sh 改動已全部還原，僅保留 Cargo.toml 依賴改動；本任務不新增 .sh 腳本（已做）
+- 移除 cli crate 未使用的 unicode-width 依賴，避免 CI cargo build 失敗（已做）
+- 解決與 main 的衝突：已透過 git merge main 解決並 commit（已做）
+- 不新增 .sh 腳本；未動既有程式碼與 docs（已做）
 
 未實作的驗收條件（屬其他任務，不在本任務範圍，依退回檔規則不實作並在 PR 說明說明）:
 - 修正 review agent 失敗，確保 prompt 函式正確處理 session name：屬其他任務，未實作
