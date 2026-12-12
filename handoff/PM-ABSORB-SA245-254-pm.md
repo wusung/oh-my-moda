@@ -16,3 +16,8 @@ PM 排序裁決（2026-12-12）：
 - M3：SA-248 Core system prompt（P0, dep REQ-075）→ SA-249 Environment memory injection（P0, dep REQ-144/155）→ SA-250 Subagent system prompt（P1, dep REQ-237）→ SA-254 Safety refusal boundaries（P1, dep REQ-153）→ SA-245 Auto model switch（High）→ SA-247 Bedrock/Vertex（Medium）
 
 ## Reply
+
+已派出：
+- SA-248（Core system prompt，P0，需寫 code，依 REQ-237）：交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-248-swe-20261252.md；worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-248-swe-20261252（從 main 開，HEAD 29ba88e4，worktree 已建立）。**swe 名額 1/1 已滿（swe-20261254 SA-210 Redo working，tab wD:tSX），交接單已寫，等待 swe 名額釋放後開 tab 與派工。**
+
+其餘任務排隊（依 PM 排序 SA-253 → SA-251 → SA-252 → SA-249 → SA-250 → SA-254 → SA-245 → SA-247），swe 名額釋出後依序派工（Redo 由推進器規則 3 自動開 Redo 專用 dev，不佔此排序）。
