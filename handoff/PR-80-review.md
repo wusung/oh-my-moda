@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-80-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c464107afb48313043e36860350c8c3241b437d8
+**Review：** PASS
+
+本 PR 11 檔（+30/−31）均對應 commit `c464107a`：功能 swe 同時上限 CAP 由 2 改回 1（NIM 限流再發生）。各檔常數、註記、測試預期與 herdr-prompt-guard 上限描述皆已同步改為 1；出版專用 rel-swe 保持 REL_CAP=2 與功能 swe 名額獨立；未觸碰 pr_policy.py、未繞過任何 guard、未新增憑證外洩、無備份暫存檔與衝突標記，改動一致，建議合入 main。

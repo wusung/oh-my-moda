@@ -15,6 +15,6 @@
 
 **歸屬與處置：** 交 `qa` 修改 `D-005.sh`，將第 2 步驟的本機 `cargo test --workspace` 改為依賴 CI 結果（release-bin artifact），不再本機執行 cargo 測試。不派 `rel-swe`，無主程式碼變更，無需開 worktree/PR。下次驗收以 CI 結果判定 D-005。
 
-**不需修（產品端）：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改。
+**不需修：** 主程式碼無回歸；D-005 新失敗純粹是驗收腳本本機跑 cargo test 被 cargo_gate 擋（腳本/環境問題，非產品缺陷），qah已改 D-005.sh（commit c4333f48，改以 CI 結果判定），不派 rel-swe，無主程式碼變更，無需開 worktree/PR。
 
-main 目前雜湊：`c0a87384`；`wc -l AGENTS.md`：45。
+main 目前雜湊：`749c7909`；`wc -l AGENTS.md`：45。
