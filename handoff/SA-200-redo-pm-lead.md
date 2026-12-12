@@ -13,3 +13,8 @@
 **Notes:** 不載入任何 skill（例外：專案 skill oh-my-moda-workflow）；所有指令用 Bash tool 實際執行；進度只通知 lead，不送 coordinator。
 
 ## Reply
+
+裁決：排除 v0.5.0（延到下一版）。
+理由：SA-200 驗收 FAIL（條件 #1 AC-200-01）係驗收環境問題，非實作缺陷亦非需求待釐清：沙盒未帶 proxy 憑證，模型端點 127.0.0.1:4000 回 HTTP 400 Authentication Error，ommd 未發出任何請求，與 REQ-200 渲染實作無關。SA-200 為 P0 最高優先（M2 插隊），其實作程式碼已合入 main 與 release/v0.5.0 @ 2cd2ab3（v0.5.0-rc.3 已部署），但因驗收環境未就緒導致 PM 重驗 FAIL。本號線不強行標 Done，延到下一版在具備 proxy 憑證的正確驗收環境中重新驗收。
+
+回報：無 task PR（未派 dev-N，因非實作缺陷，無程式碼需修正）。
