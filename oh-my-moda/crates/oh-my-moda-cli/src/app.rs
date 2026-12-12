@@ -86,7 +86,9 @@ pub(crate) async fn async_main(mut args: Args) {
             std::process::exit(1);
         }
         println!("Jupyter Kernel 整合模式已啟用（REQ-104）：伺服器 {}", jupyter.base_url());
-        std::process::exit(0);
+        // 不以 std::process::exit(0) 結束：讓 async_main 正常返回，JupyterKernel
+        // 被 drop 時執行 stop() 釋放伺服器資源（AC-104-05）。
+        return;
     }
 
     // REQ-047 & REQ-048: remote control server with session name prefix support.
