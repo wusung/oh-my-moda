@@ -459,6 +459,23 @@ class Pr(Base):
         self.assertIn("round-limit-lead.md", a[3])
         self.assertIn("pr_close.py 9 --reason", a[3])
 
+    def test_round_limit_decided_and_conflict_queue_when_full(self):
+        self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now), pr(8, "SA-9-swe-9", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(
+            f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 review FAIL（輪數上限：交 lead） {self.h}/SA-7-round-limit-lead.md\t\n"
+            f"8\tSA-9-swe-9\t{'a' * 40}\tPR WAIT #8 u {'a' * 40} conflict（與 main 衝突）\t\n")
+        self.ticket("SA-7-round-limit-lead.md", body="x\n\n## Reply\n**裁決完成：** 修到好，等名額\n", age_min=90)
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #9", out), ("QUEUED", "pr", "lead"), "已裁決＋名額滿 → 排隊")
+        self.assertEqual(self.status("PR #8", out)[0], "QUEUED", "待解衝突＋名額滿 → 排隊")
+        self.set_tabs(dict(RESIDENT))
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #9", out)[0], "STALE", "名額空出 → 照常推 lead")
+        self.ticket("SA-7-round-limit-lead.md", body="x\n\n## Reply\n", age_min=90)
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "未裁決 → 不排隊")
+
 
 class Backlog(Base):
     def test_four_states(self):
