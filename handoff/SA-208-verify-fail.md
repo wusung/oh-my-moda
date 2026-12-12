@@ -57,3 +57,14 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #81 CI FAIL（run 48991833934）（head 8666181b850dc189f0074c83ec9b86a1a78f6251）
+**來源：** 任務分支 `SA-208-swe-20261265` 的 PR #81 CI FAIL（run 48991833934）（head 8666181b850dc189f0074c83ec9b86a1a78f6251），PR https://github.com/wusung/oh-my-moda/pull/81
+**失敗項目**：CI FAIL（run 48991833934）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 48991833934 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
