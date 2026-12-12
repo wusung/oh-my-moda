@@ -34,7 +34,8 @@ for _ in $(seq 1 15); do [ "$(ommd_status "$P")" = none ] && break; sleep 1; don
 [ "$(ommd_status "$P")" = none ] || { log swe-ommd "reload 失敗：$P /exit 後未回到 shell"; echo "SWE-OMMD-RELOAD SKIP /exit 後未回到 shell"; exit 1; }
 S=$(get session); C=$(get cwd); M=$(get perm); TASK=$(get task)
 if [ -z "$TASK" ]; then
-    TASK=$(basename "$C")
+    # cwd 可能是 <worktree>/oh-my-moda：先去掉子目錄再取 Task ID，避免 session task 與 cwd/worktree 不一致（swe-ommd task-mismatch 缺陷）
+    TASK=$(basename "${C%/oh-my-moda}")
 fi
 command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK'" >/dev/null
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
