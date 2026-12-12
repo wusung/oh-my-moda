@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-90-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a7da7eb9573f681832d43fec8aecb5bcd382d348
+**Review：** PASS
+
+本 PR 只改 scripts/py/work_audit.py 的 swe_tid：當 **Task ID** 欄誤寫成分支名（SA-208-swe-20261249）時，去掉 -swe-<n>（含 rel- 變體）後再回傳，使派工單能對回 backlog 狀態，不再被誤判 ORPHAN；未比對到時仍沿用既有檔名邏輯。新增 3 個單元測試涵蓋分支名欄位、非 swe ID 通過、無欄位回落檔名三種情形。未動到 hooks／權限／guard／pr_policy.py，無憑證路徑、無備份暫存檔、無衝突標記、無非相關改動。非資源類／策略面路徑，判定 PASS，platform 可以 merge commit 併入 main。
