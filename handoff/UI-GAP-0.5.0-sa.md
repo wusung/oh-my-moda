@@ -11,3 +11,4 @@
 **Notes:** 不讀憑證檔；不要在 repo 主目錄跑 ommd。所有指令用 Bash 實跑並貼輸出。完成後在本單 ## Reply 寫結論、commit hash。
 
 ## Reply
+**Done：** UI-GAP-0.5.0 ommd 0.5.0 與 Claude Code 介面比對已完成。差異檔：oh-my-moda/docs/requirements/sa/UI-GAP-0.5.0.md（已於子 repo commit 553edc0b）。結論：CLI 介面差異顯著（--help 標題、子命令、選項名稱、預設值）；既有 REQ 已涵蓋大部分差異但皆為「未實作」；互動畫面因需 API 憑證/網路皆超時（rc=143）無法擷取；REQ 缺漏部分（--help 標題外觀、結構化 denial 資訊、互動畫面渲染）需新增或補充。已通知 PM（wD:pW）吸收進 backlog（Source=user），由 PM 排序交 lead。相關 REQ-104 協定一致性已於 commit 1efd2bb9 釐清（SA-208 PR #81 需求待釐清項目）。
