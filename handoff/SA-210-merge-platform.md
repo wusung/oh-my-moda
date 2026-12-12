@@ -2,9 +2,9 @@
 **PR:** #75 https://github.com/wusung/oh-my-moda/pull/75
 **分支：** SA-210-swe-1167
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
-**Head：** c863d35ad115a409d9f119905862624c3ceb7c1a
+**Head：** 563080202fb45ece83d848dd604bb5af76a32819
 **標題：** Add missing unicode-width dependency to CLI crate
-**開立：** task_pr.py 2026-12-12 15:19:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-12 15:40:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210
@@ -13,14 +13,17 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167
 交接單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261258.md
 
 git log --oneline main..HEAD (僅列非合併的 SA-210 相關提交，其餘為與 main 的合併同步):
+56308020 SA-210: 合並 main 同步主幹；標記純文件任務
 c863d35a SA-210: 解決與 main 衝突；移除 cli crate 未使用的 unicode-width 依賴
 73ef69ba SA-210: Restore unrelated handoff file to main version
 a43b0ad7 SA-210: Add missing unicode-width dependency to CLI crate
 
 改了哪些檔與原因:
 - oh-my-moda/crates/oh-my-moda-cli/Cargo.toml: 移除 `unicode-width = { workspace = true }`。main.rs 全文未引用 unicode_width，workspace [workspace.dependencies] 亦未定義 unicode-width，故該依賴非必需且會導致 cargo build 失敗。已移除，使 cli/Cargo.toml 與 main 一致。
-- 以 `git merge main`（不 rebase）將分支與 main 同步，並解 handoff/REGRESS-7b8cfb4e-triage.md 合併衝突（以 main 版本為準）。
-- 將無關 handoff 檔（PR-66-review.md、PR-73-done-platform.md、REGRESS-7b8cfb4e-triage.md、SA-210-swe-20261258.md、SA-212-merge-platform.md）還原為 main 版本，僅保留 SA-210 本任務的修正。
+- 以 `git merge main`（不 rebase）將分支與 main 同步，並解 handoff/PR-66-review.md、handoff/PR-73-done-platform.md 合併衝突（以 main 版本為準，這些與 SA-210 無關）。
+- 將無關 handoff 檔還原為 main 版本，僅保留 SA-210 本任務的修正。
+
+**純文件：** 是
 
 驗收條件:
 - 移除 cli crate 未使用的 unicode-width 依賴，避免 CI cargo build 失敗（已做）
