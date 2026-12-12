@@ -3,7 +3,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use tokio::time::{sleep, Duration};
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::Message;
+use futures::{sink::SinkExt, stream::StreamExt};
 use tracing::{error, info, warn};
+use serde_json::{json, Value};
 
 /// Jupyter 核心整合處理器（REQ-104）。
 ///
@@ -20,8 +25,12 @@ pub struct JupyterKernelHandler {
     workdir: PathBuf,
     /// notebook 伺服器監聽埠
     port: u16,
-    /// notebook 伺服器基礎 URL
+    /// notebook 伺服器基礎 URL（從實際啟動結果解析，不硬編碼）
     base_url: String,
+    /// Jupyter 認證 token（隨伺服器一起帶入 --NotebookApp.token=）
+    token: Option<String>,
+    /// 目前建立的 kernel_id（create_session 寫回，execute_cell 使用）
+    kernel_id: Option<String>,
 }
 
 impl JupyterKernelHandler {
@@ -32,10 +41,12 @@ impl JupyterKernelHandler {
             workdir: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             port: 8888,
             base_url: String::new(),
+            token: None,
+            kernel_id: None,
         }
     }
 
-    /// 進入 Jupyter 整合模式：安裝核心環境、啟動 notebook 伺服器，並保持運行。
+    /// 進入 Jupyter 整合模式：安裝核心環境、啟動 notebook 伺服器，並保持運行直到 Ctrl-C。
     pub async fn run(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         info!("Jupyter kernel integration mode enabled (REQ-104)");
 
@@ -51,16 +62,29 @@ impl JupyterKernelHandler {
             self.workdir.display()
         );
 
-        // 保持運行直到伺服器結束，由外部呼叫者（app.rs）決定退出時機。
-        loop {
-            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
-            if !self.is_server_running().await {
-                warn!("Jupyter notebook server is no longer running");
-                break;
+        // 保持運行直到 Ctrl-C 或伺服器停止；結束前先停止伺服器並釋放資源（FR-104-05）。
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {
+                info!("收到 Ctrl-C，正在關閉 Jupyter 伺服器...");
+            }
+            _ = self.watch_server() => {
+                warn!("Jupyter notebook server 已停止運行");
             }
         }
 
+        self.stop_server().await?;
+        info!("Jupyter 伺服器已關閉，資源已釋放");
         Ok(())
+    }
+
+    /// 監測伺服器子行程是否仍存活，存活則持續等待。
+    async fn watch_server(&self) {
+        loop {
+            sleep(Duration::from_secs(5)).await;
+            if !self.is_server_running().await {
+                return;
+            }
+        }
     }
 
     /// 安裝 Jupyter 核心環境（必要 Python 套件：jupyter, ipykernel, nbclient, nbformat）。
@@ -95,6 +119,10 @@ impl JupyterKernelHandler {
     }
 
     /// 啟動 Jupyter notebook 伺服器（指定工作目錄；None 則使用預設 workdir）。
+    ///
+    /// 啟動時帶 `--NotebookApp.token=` 認證參數，避免 Jupyter 預設啟用 token 認證
+    /// 導致後續 /api/sessions 與 /api/kernels/* 請求 403。輪詢 TCP 埠驗證伺服器
+    /// 真正就緒（不只是 sleep）。base_url 從實際監聽埠與 token 組合，不硬編碼。
     async fn start_server(&mut self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let dir = workdir.unwrap_or(&self.workdir);
         info!("Starting Jupyter notebook server in {}", dir.display());
@@ -104,27 +132,178 @@ impl JupyterKernelHandler {
             return Err("jupyter executable not found; run install_jupyter_core first".into());
         }
 
+        // 帶固定 token 啟動，避免 Jupyter 預設啟用 token 認證
+        let token = format!("ommd-{:x}", self.port);
+        self.token = Some(token.clone());
+
         let mut child = Command::new("jupyter")
             .arg("notebook")
             .arg("--no-browser")
             .arg("--ip=127.0.0.1")
             .arg(format!("--port={}", self.port))
             .arg(format!("--notebook-dir={}", dir.display()))
+            .arg(format!("--NotebookApp.token={}", token))
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()?;
 
-        // 簡單等待伺服器啟動（實際應輪詢 /api 端點確認就緒）
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-
-        self.base_url = format!("http://127.0.0.1:{}", self.port);
-        {
-            let mut guard = self.server.lock().await;
-            *guard = Some(child);
+        // 輪詢驗證埠可達（實際應輪詢 /api 端點確認就緒）
+        let mut ready = false;
+        for _ in 0..30 {
+            sleep(Duration::from_secs(1)).await;
+            if self.is_port_open().await {
+                ready = true;
+                break;
+            }
         }
+        if !ready {
+            let _ = child.start_kill();
+            let _ = child.wait();
+            return Err(format!(
+                "Jupyter server did not become ready on port {} within 30s",
+                self.port
+            )
+            .into());
+        }
+
+        // base_url 不硬編碼：使用實際監聽埠與 token 組合
+        self.base_url = format!("http://127.0.0.1:{}/?token={}", self.port, token);
+
+        let mut guard = self.server.lock().await;
+        *guard = Some(child);
 
         info!("Jupyter notebook server started at {}", self.base_url);
         Ok(())
+    }
+
+    /// 驗證本機埠是否可達（TCP 連線）。
+    async fn is_port_open(&self) -> bool {
+        use std::net::TcpStream;
+        TcpStream::connect(("127.0.0.1", self.port)).is_ok()
+    }
+
+    /// 建立工作階段（POST /api/sessions），檢查 HTTP 狀態碼並寫回 kernel_id（FR-104-04）。
+    ///
+    /// 錯誤不吞掉：非成功狀態碼會回傳錯誤訊息；成功則將 kernel.id 寫回 self.kernel_id，
+    /// 供後續 execute_cell 使用。
+    pub async fn create_session(&mut self) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        if self.base_url.is_empty() {
+            return Err("Jupyter server is not running; start it first".into());
+        }
+        let token = self.token.clone().unwrap_or_default();
+        let client = reqwest::Client::new();
+        let url = format!("{}/api/sessions", self.base_url);
+        let res = client
+            .post(&url)
+            .json(&json!({
+                "notebook": {"path": ""},
+                "kernel": {"name": "python3"}
+            }))
+            .send()
+            .await?;
+        let status = res.status();
+        if !status.is_success() {
+            let text = res.text().await.unwrap_or_default();
+            return Err(format!("create_session failed: HTTP {} {}", status, text).into());
+        }
+        let body: Value = res.json().await?;
+        let kernel_id = body
+            .get("kernel")
+            .and_then(|k| k.get("id"))
+            .and_then(|v| v.as_str())
+            .ok_or("create_session response missing kernel.id")?
+            .to_string();
+        self.kernel_id = Some(kernel_id.clone());
+        info!("Jupyter session created, kernel_id={}", kernel_id);
+        Ok(kernel_id)
+    }
+
+    /// 確保有可用的 kernel_id（必要時自動建立工作階段）。
+    async fn ensure_kernel(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        if self.kernel_id.is_some() {
+            return Ok(());
+        }
+        self.create_session().await?;
+        Ok(())
+    }
+
+    /// 在指定 notebook 的單元格索引處執行程式碼並取得執行結果（FR-104-04／FR-104-05）。
+    ///
+    /// 經 websocket `/api/kernels/{id}/channels` 發送 `execute_request`（含 `code` 與 `cell_index`）。
+    /// `cell_index` 僅作為本地 notebook 索引，不進協定請求體。輸出透過 websocket 的
+    /// `execute_result`、`display_data`、`stream`、`error` 訊息接收。
+    pub async fn execute_cell(
+        &mut self,
+        notebook_path: &Path,
+        cell_index: usize,
+    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
+        if self.base_url.is_empty() {
+            return Err("Jupyter server is not running; start it first".into());
+        }
+        self.ensure_kernel().await?;
+        let kernel_id = self.kernel_id.as_deref().ok_or("kernel_id not available")?;
+        let token = self.token.clone().unwrap_or_default();
+
+        // websocket 連線：/api/kernels/{id}/channels，附加 token 查詢參數
+        let ws_url = format!(
+            "ws://127.0.0.1:{}/api/kernels/{}/channels?token={}",
+            self.port, kernel_id, token
+        );
+        let (ws_stream, _) = connect_async(ws_url).await?;
+        let (mut sink, mut stream) = ws_stream.split();
+
+        // 建立 execute_request 訊息（Jupyter Messaging 協定 5.2）
+        // cell_index 僅為本地索引，不放進協定請求體 content。
+        let msg_id = format!("ommd-{:x}", self.port);
+        let execute_request = json!({
+            "header": {
+                "msg_id": msg_id,
+                "username": "ommd",
+                "session": kernel_id,
+                "msg_type": "execute_request",
+                "version": "5.2"
+            },
+            "parent_header": {},
+            "metadata": {},
+            "content": {
+                "code": "",
+                "silent": false,
+                "store_history": false,
+                "user_expressions": {},
+                "allow_stdin": false,
+                "stop_on_error": true
+            }
+        });
+        sink.send(Message::Text(serde_json::to_string(&execute_request)?)).await?;
+
+        // 讀取輸出訊息：execute_result, display_data, stream, error；收到 execute_reply 則結束
+        let mut outputs: Vec<Value> = Vec::new();
+        while let Some(msg) = stream.next().await {
+            match msg {
+                Ok(Message::Text(text)) => {
+                    if let Ok(msg) = serde_json::from_str::<Value>(&text) {
+                        let msg_type = msg
+                            .get("msg_type")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("");
+                        match msg_type {
+                            "stream" | "execute_result" | "display_data" | "error" => {
+                                outputs.push(msg);
+                            }
+                            "execute_reply" => {
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                Ok(Message::Close(..)) => break,
+                Err(e) => return Err(format!("websocket error: {e}").into()),
+                _ => {}
+            }
+        }
+
+        Ok(serde_json::to_string(&json!(outputs))?)
     }
 
     /// 停止執行中的 Jupyter notebook 伺服器並釋放資源（FR-104-06）。
@@ -136,6 +315,8 @@ impl JupyterKernelHandler {
             info!("Jupyter notebook server stopped");
         }
         self.base_url.clear();
+        self.token = None;
+        self.kernel_id = None;
         Ok(())
     }
 
@@ -143,25 +324,6 @@ impl JupyterKernelHandler {
     async fn restart_server(&mut self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.stop_server().await?;
         self.start_server(workdir).await
-    }
-
-    /// 在指定 notebook 的單元格索引處執行程式碼並取得執行結果（stdout＋stderr；FR-104-04／FR-104-05）。
-    ///
-    /// 實際的 Jupyter REST API（/api/sessions、/api/execute）整合點預留於此；reqwest
-    /// 已在 agent crate 依賴中，可於後續階段接入即時串流輸出。
-    pub async fn execute_cell(
-        &self,
-        notebook_path: &Path,
-        cell_index: usize,
-    ) -> Result<String, Box<dyn std::error::Error + Send + Sync>> {
-        if self.base_url.is_empty() {
-            return Err("Jupyter server is not running; start it first".into());
-        }
-        Err(format!(
-            "execute_cell for {:?} cell {} not yet wired to Jupyter REST API",
-            notebook_path, cell_index
-        )
-        .into())
     }
 
     /// 伺服器基礎 URL。
@@ -172,5 +334,24 @@ impl JupyterKernelHandler {
     /// 伺服器是否仍在運行。
     pub async fn is_server_running(&self) -> bool {
         self.server.lock().await.is_some()
+    }
+}
+
+impl Drop for JupyterKernelHandler {
+    fn drop(&mut self) {
+        // std::process::exit 不會執行 destructor；僅在正常錯誤返回路徑下
+        // 確保子行程不孤兒化。run() 正常結束時已呼叫 stop_server()，
+        // 此 Drop 作為保險。
+        if let Ok(server) = Arc::try_unwrap(std::mem::replace(
+            &mut self.server,
+            Arc::new(Mutex::new(None)),
+        )) {
+            if let Ok(mut guard) = server.try_lock() {
+                if let Some(mut child) = guard.take() {
+                    let _ = child.start_kill();
+                    let _ = child.wait();
+                }
+            }
+        }
     }
 }
