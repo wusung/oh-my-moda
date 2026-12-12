@@ -77,7 +77,7 @@ pub(crate) async fn async_main(mut args: Args) {
     if args.jupyter_kernel {
         use oh_my_moda_agent::jupyter::JupyterKernel;
         let mut jupyter = JupyterKernel::new();
-        if let Err(e) = jupyter.install_kernel() {
+        if let Err(e) = jupyter.install_kernel().await {
             eprintln!("ommd: Jupyter 核心安裝失敗: {e}");
             std::process::exit(1);
         }

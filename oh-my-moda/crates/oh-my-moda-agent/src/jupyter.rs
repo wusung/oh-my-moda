@@ -8,6 +8,7 @@
 //! `cell_index` 僅作為本地 notebook 索引，不進協定請求體。
 
 use anyhow::{Context, Result};
+use futures::{sink::SinkExt, stream::StreamExt};
 use reqwest::Client;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -61,10 +62,11 @@ impl Drop for JupyterKernel {
 }
 
 /// 安裝 Jupyter 核心環境（包含必要的 Python 套件）（FR-104-02）。
-pub fn install_kernel(&self) -> Result<()> {
+pub async fn install_kernel(&self) -> Result<()> {
     let status = Command::new("pip")
         .args(["install", "--quiet", "jupyter", "ipykernel"])
         .status()
+        .await
         .context("無法啟動 pip 來安裝 Jupyter 核心環境")?;
     anyhow::ensure!(
         status.success(),
@@ -166,7 +168,7 @@ pub async fn execute_cell(&self, cell_index: usize, code: &str) -> Result<String
         ws_url = format!("{ws_url}?token={token}");
     }
     let ws_url = Url::parse(&ws_url).with_context(|| format!("無效的 Jupyter websocket URL：{ws_url}"))?;
-    let (mut ws_stream, _) = connect_async(ws_url)
+    let (mut ws_stream, _) = connect_async(ws_url.as_str())
         .await
         .with_context(|| format!("無法連線 Jupyter kernel websocket：{ws_url}"))?;
     let request = build_execute_request(code);
