@@ -55,7 +55,7 @@ base_fails() { # <腳本> → 0＝基準執行檔也 FAIL（既有缺口）
   [ -n "$BASEBIN" ] || return 1
   local bsb out; bsb=$(bash "$ROOT/scripts/boot-sandbox.sh" 2>/dev/null | tail -1 | grep -oP '^SANDBOX \K/\S+?(?=（|\s|$)')
   [ -d "$bsb" ] || return 1
-  out=$(cd "$bsb" && timeout "${REGRESS_TIMEOUT:-300}" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
+  out=$(cd "$bsb" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$1" "$bsb" "$BASEBIN" </dev/null 2>&1) && return 1
   grep -q '^FAIL' <<<"$out"; }
 rows=""; detail=""; nfail=0; newfail=""
 # 本版不含的任務 → 跳過，不算失敗。rc 部署以該 tag 的合併清單判斷（release 分支上 revert 掉的、計畫排除的都算不含）；
@@ -72,9 +72,9 @@ for s in "${S[@]}"; do
   id=$(basename "$s"); id=${id%.sh}; id=${id%.py}; t0=$(date +%s)
   contained "$id" || { rows+="| $id | 不在此版 | - | - | - | - | - |"$'\n'; continue; }
   if [[ "$s" == *.py ]]; then
-    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$s" "$SB" "$BIN" </dev/null 2>&1)
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" python3 -I "$s" "$SB" "$BIN" </dev/null 2>&1)
   else
-    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" bash "$s" "$SB" "$BIN" </dev/null 2>&1)
+    out=$(cd "$SB" && timeout "${REGRESS_TIMEOUT:-300}" python3 -I "$ROOT/scripts/py/moda_env.py" bash "$s" "$SB" "$BIN" </dev/null 2>&1)
   fi
   rc=$?
   p=$(grep -c '^PASS' <<<"$out"); f=$(grep -c '^FAIL' <<<"$out"); k=$(grep -c '^SKIP' <<<"$out")
