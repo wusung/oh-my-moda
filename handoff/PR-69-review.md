@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-69-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 80cb352b7733c51b39f1372ac85ca51defeac115
+**Review：** PASS
+
+摘要：11 個檔案 diff 已全部讀完，並與 checks.md 自動檢查、files.txt commit 清單及 repo 現有程式碼交叉核對。Commit 宣稱三件事，皆達成：(1) 規則 2 閒置 swe 以 pane cwd／foreground_cwd 作退路判定任務（swe_facts.py 新增 cwd_worktree／record_points_to、lib-roles.sh swe_facts 改傳 "$@"、pump.sh 規則 2 在 swe_facts 呼叫前取 pane cwd／foreground_cwd 傳入）；(2) unknown 不再推 triage（triage 無從處理），改以 1800 秒冷卻推【上報使用者】coordinator（$COORD_PANE＝wD:p12）；(3) 修 msg_for sa 反引號命令替換回歸（b701d9f3）與 event-watch.sh herdr_events SOC_PID unbound（set -u 下 socat 結束後 bash 會清 SOC／SOC_PID，改即時存本地變數，子 shell 寫入已關閉管道以 2>/dev/null 容忍 SIGPIPE）。三檔 reference（automation／roles／scripts）已同步更新；新增 coordinator-watch-test.sh 第 7 測、pump-blocker-test.sh B0 與 G 段、smoke-test.sh S3，並新增 scripts/tests/test_swe_facts.py（6 例：無 cwd→unknown、cwd 在工作樹外→unknown、cwd 且 PR 紀錄指向本 worktree／分支→wait、無 PR 紀錄→handoff 並提示 task_pr.py open、他人分支紀錄不誤判為 wait、CLI 位置參數傳 cwd），各案例預期皆與實作邏輯一致。未發現正確性 bug、未刪除既有行為、無無關改動、無繞過防護（hooks／git-guard／merge-guard／權限設定皆未碰觸）、無憑證外洩，流程改動已同步參考文件。可合入 main。
