@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-12 21:57
+
+**Done：** PR-79-done-platform（SA-248）收尾狀態：
+- Step 1 CI：NOREGRESS run=48971535937 base=48898021293，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-248.md 與 docs/qa/SA-248.md 已寫入（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（SA-248 為內部 agent system prompt 實作 REQ-237，非使用者入口功能）。
+- Step 4 commit：c2ff7206「PR-79 SA-248: 合入收尾報告」，創建兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-248-swe-20261252` 已移除，分支 SA-248-swe-20261252 已刪除。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-248 已經 PR #79 合入 main（28bac5fd5233），報告 docs/test-reports/SA-248.md。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-12 21:57。
