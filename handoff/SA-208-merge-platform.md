@@ -1,38 +1,39 @@
 **Task ID:** SA-208
-**PR:** #81 https://github.com/wusung/oh-my-moda/pull/81
-**分支：** SA-208-swe-20261265
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-20261265
-**Head：** b8b019c885a42a3d0a308d6f2aa1a38ea35f8321
-**標題：** 修正 cargo build 編譯錯誤（jupyter install_kernel 缺 .await、未匯入 SinkExt/StreamExt、connect_async 傳 Url 非 &str；app.rs install_kernel 改 .await）
-**開立：** task_pr.py 2026-12-12 23:45:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #86 https://github.com/wusung/oh-my-moda/pull/86
+**分支：** SA-208-swe-20261249
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-20261249
+**Head：** 1d341e79bf2568bd0ba43ad15c414bc10a4eaca4
+**標題：** SA-208: 依 REQ-104 重寫 Jupyter 執行器（create_session 寫回 kernel_id、start_server 驗證埠並帶 token、execute_cell 改 websocket、Drop 釋放資源）
+**開立：** task_pr.py 2026-12-13 02:23:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-208
-分支: SA-208-swe-20261265
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-20261265
-交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-swe-20261269.md
-退回單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md
+分支: SA-208-swe-20261249
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-20261249
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-swe-20261271.md
+退回檔: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md
 
-本次修正（僅修本任務的 build 回歸，PR #81 重推，同一張 PR 更新後重新 review）：
+本次修正（依 SA-208-verify-fail.md 與 REQ-104，在原分支 SA-208-swe-20261249 重推，不另開新分支、不關閉 PR；PR #65/#81 視此分支）：
 
-CI FAIL run 48991833934（head 8666181b）：cargo build 失敗，合入 main 前擋下。靜態審查近三 commit 異動（jupyter.rs、app.rs、Cargo.toml），jupyter.rs 存在硬編譯錯誤：
+1. crates/oh-my-moda-agent/src/jupyter_kernel.rs：新增 kernel_id / token 欄位。
+   - create_session：POST /api/sessions，檢查 HTTP 狀態碼（非成功回傳錯誤，不以 `let _=` 丟棄回應），解析 kernel.id 並寫回 self.kernel_id，供 execute_cell 使用（原缺陷導致 execute_cell 永遠以 "default" 執行，FR-104-04 流程斷裂）。
+   - start_server：啟動時帶 `--NotebookApp.token=` 認證參數，避免 Jupyter 預設 token 認證導致後續 /api/sessions 與 /api/kernels/* 請求 403；輪詢 TCP 埠驗證伺服器真正就緒（不只是 sleep）；base_url 從實際監聽埠與 token 組合，不硬編碼 127.0.0.1:8888。
+   - execute_cell：經 websocket /api/kernels/{id}/channels 發送 execute_request（含 code 與 cell_index），不使用非標準 REST POST /api/kernels/{id}/execute；cell_index 僅作為本地 notebook 索引，不進協定請求體；輸出透過 websocket 的 execute_result / display_data / stream / error 訊息接收。
+   - JupyterKernel 實作 Drop，drop 時呼叫 stop_server 終止子行程並釋放資源（避免伺服器孤兒化；AC-104-05）。
+   - run() 加入 tokio::signal::ctrl_c() 處理，Ctrl-C 時先 stop_server 再正常退出；--jupyter-kernel 啟動後 process 保持運行，使用者可連線 Jupyter 伺服器（AC-104-01）。
 
-1. install_kernel 呼叫 tokio::process::Command::status() 卻未 .await，並對 future 鏈 .context() → 編譯失敗；改為 async 並加 .await。
-2. execute_cell 的 ws_stream.send / ws_stream.next 未匯入 futures::sink::SinkExt / futures::stream::StreamExt → E0599；補入 `use futures::{sink::SinkExt, stream::StreamExt};`。
-3. connect_async(ws_url) 傳 url::Url，改為 connect_async(ws_url.as_str()) 傳 &str。
-4. app.rs：install_kernel 改為 async 呼叫，加 .await。
+2. crates/oh-my-moda-agent/Cargo.toml：新增 tokio-tungstenite 依賴（websocket 連線所需）。
 
-未變更執行行為；未本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）。
+僅修本任務的問題（見 SA-208-verify-fail.md）。未在本機編譯（cargo 閘門擋 build/check/test，由 GitHub Actions 判定）。未寫 QA／測試報告、未合併、未移除 worktree。
 
 git log --oneline main..HEAD:
-b8b019c8 SA-208: 修正 cargo build 編譯錯誤（jupyter install_kernel 缺 .await、未匯入 SinkExt/StreamExt、connect_async 傳 Url 非 &str；app.rs install_kernel 改 .await）
-8666181b SA-208: 修正 --jupyter-kernel 啟動 Jupyter 伺服器後 process 立即結束，伺服器無法保持運行（jupyter 新增 keep_alive() 等待 Ctrl-C，再正常關閉伺服器並釋放資源；app.rs --jupyter-kernel 分支不再立即 return，而為保持 process 存活直至 Ctrl-C）
-f38901b4 SA-208: 修正 PR #81 review 失敗（jupyter.rs：create_session 檢查 HTTP 狀態碼並寫回 kernel_id；start_server 驗證埠可達、解析 token、帶 --NotebookApp.token=、base_url 不硬編碼；execute_cell 改經 websocket /api/kernels/{id}/channels 發送 execute_request，cell_index 僅為本地索引；app.rs 不以 std::process::exit(0) 結束，JupyterKernel drop 時執行 stop() 釋放資源；補 tokio-tungstenite/url 相依）
-4daab805 SA-208: 實作 REQ-104 Jupyter Kernel 整合並新增 --jupyter-kernel 選項
+1d341e79 SA-208: 依 REQ-104 重寫 Jupyter 執行器（create_session 檢查 HTTP 狀態碼並寫回 kernel_id；start_server 帶 --NotebookApp.token=、輪詢驗證埠可達、base_url 不硬編碼；execute_cell 經 websocket /api/kernels/{id}/channels 發送 execute_request，cell_index 僅本地索引；JupyterKernel Drop 時 stop_server 釋放資源；run() 加 Ctrl-C 正常關閉）
+cb2280ef SA-208: 修正 Jupyter 執行器方法透過 &self 變更 base_url 欄位（E0594 導致 cargo build 編譯失敗）
+ec3cefb5 SA-208: 修正 app.rs 缺少 std::sync::Arc 導致 cargo build 編譯失敗
+35d37941 SA-208: 修正 Jupyter notebook 啟動參數陣列混用 &str 與 &String 導致 cargo build 編譯失敗
+3d8cb8e3 SA-208: Implement --jupyter-kernel CLI option with Jupyter kernel lifecycle management (REQ-104)
 
-驗收條件（REQ-104 / AC-104-01..05，與 PR #81 紀錄一致）：
+驗收條件（REQ-104 / AC-104-01..05）：
 - --jupyter-kernel 啟動伺服器後 process 保持運行，使用者可連線 Jupyter 伺服器；Ctrl-C 時正常關閉伺服器並釋放資源。
-- 既有條件維持：execute_cell 經 websocket /api/kernels/{id}/channels 發送 execute_request（不出現 REST POST /api/kernels/{id}/execute）；create_session 檢查 HTTP 狀態碼並寫回 kernel_id；start_server 驗證埠可達並帶認證參數、base_url 不硬編碼；app.rs 不以 std::process::exit(0) 結束。
+- 既有條件維持：create_session 檢查 HTTP 狀態碼並寫回 kernel_id；start_server 驗證埠可達並帶認證參數、base_url 不硬編碼；execute_cell 經 websocket /api/kernels/{id}/channels 發送 execute_request，cell_index 僅本地索引；app.rs 不以 std::process::exit(0) 結束，JupyterKernel drop 時執行 stop() 釋放資源。
 - 未本機編譯、未寫 QA／測試報告、未合併、未移除 worktree。
-
-不修退回檔標註「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件。
