@@ -93,3 +93,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-1167 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #75 review agent FAIL（head 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab）
+**來源：** 任務分支 `SA-210-swe-1167` 的 PR #75 review agent FAIL（head 73ef69ba14d2231e13b31ce7d5e07ed7c19000ab），PR https://github.com/wusung/oh-my-moda/pull/75
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜實作缺陷｜oh-my-moda/crates/oh-my-moda-cli/Cargo.toml 補入 `unicode-width = { workspace = true }`，但 workspace 的 `[workspace.dependencies]`（oh-my-moda/Cargo.toml）並未定義 unicode-width，cargo build 會因此失敗，與任務宣稱「修正 CI cargo build 失敗」相反；且 cli crate 主程式碼 src/main.rs（已還回 main 的 256 行模組化版本）全文並無 `use unicode_width::UnicodeWidthStr` 或任何 unicode_width 用法，合併單所述「main.rs 使用但未宣告依賴」不符程式碼，該依賴並非必需。請退回 SA-210 原分支修正後重推。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
