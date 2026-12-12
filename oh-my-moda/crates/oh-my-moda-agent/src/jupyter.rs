@@ -279,6 +279,16 @@ pub async fn stop(&mut self) -> Result<()> {
     Ok(())
 }
 
+/// 保持 process 存活，使 Jupyter 伺服器於運行期間可被連線（AC-104-01／06）。
+/// 等待使用者按下 Ctrl-C；收到後正常關閉伺服器（stop 會刪除 kernel、kill 子行程）。
+/// async_main 接著正常返回，JupyterKernel drop 時 server_child 已為 None，不會重複 kill。
+pub async fn keep_alive(&mut self) -> Result<()> {
+    tokio::signal::ctrl_c()
+        .await
+        .context("等待 Ctrl-C 中斷訊號失敗")?;
+    self.stop().await
+}
+
 /// 從 Jupyter 伺服器 stderr 輸出中解析監聽埠與 token。
 /// 傳回 (埠，token)。逾時 15 秒仍未找到則回錯誤。
 async fn parse_server_endpoint(mut stderr: tokio::process::ChildStderr) -> Result<(u16, Option<String>)> {
