@@ -73,6 +73,22 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
+    // REQ-104: --jupyter-kernel 啟用 Jupyter Kernel 整合模式
+    if args.jupyter_kernel {
+        use oh_my_moda_agent::jupyter::JupyterKernel;
+        let mut jupyter = JupyterKernel::new();
+        if let Err(e) = jupyter.install_kernel() {
+            eprintln!("ommd: Jupyter 核心安裝失敗: {e}");
+            std::process::exit(1);
+        }
+        if let Err(e) = jupyter.start_server(".").await {
+            eprintln!("ommd: Jupyter 伺服器啟動失敗: {e}");
+            std::process::exit(1);
+        }
+        println!("Jupyter Kernel 整合模式已啟用（REQ-104）：伺服器 {}", jupyter.base_url());
+        std::process::exit(0);
+    }
+
     // REQ-047 & REQ-048: remote control server with session name prefix support.
     if let Some(session_name) = args.remote_control.clone() {
         let authorized_keys = load_authorized_keys();

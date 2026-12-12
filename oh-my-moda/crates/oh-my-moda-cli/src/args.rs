@@ -176,6 +176,11 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
 
+    /// Enable Jupyter Kernel integration mode (REQ-104): install Jupyter kernel,
+    /// start a notebook server, execute cells and retrieve live output.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) jupyter_kernel: bool,
+
     #[command(subcommand)]
     pub(crate) command: Option<Commands>,
 
