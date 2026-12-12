@@ -1,4 +1,5 @@
 use super::*;
+use super::tests::MockModel;
 
 use oh_my_moda_config::settings::{PermissionMode, Settings};
 use serde_json::json;
