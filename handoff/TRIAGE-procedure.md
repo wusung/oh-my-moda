@@ -1,6 +1,7 @@
 **Task ID:** 由推進器或交接單指定（常設程序）
 **From:** coordinator（使用者 2026-12-06：「用 triage」「修好。還有必要給 lead 嗎。可以由 triage 決定（同 lead 規格）」）
-**To:** triage（wD:pF8）
+**To:** triage（wD:pF8）；出版線的單由 rel-triage（出版專用臨時 tab）照本程序處理
+**出版資源分工（使用者 2026-12-10：「把 release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：** `RELEASE-fail-*-triage.md`、`REGRESS-*-triage.md`、backport、凍結線修正、出版線修正分支（`RELEASE-v*`／`REGRESS-*`／`*-backport-*`）的 verify-fail 與 `PR FAIL` 一律由 **rel-triage** 處理（`scripts/py/rel_start.py` 依 label 開 tab，工作結了由推進器關 tab）；修正派 **rel-swe-<n>**（`next_n swe` 取號、上限 `REL_CAP` 2，不佔也不搶佔功能 swe 名額；`swe-fix-start.sh <TaskID> --rel` 或同 swe 開 tab 寫法）；排除交 **rel-pm**（`rel_start.py push rel-pm`）。triage 只處理功能開發與 main 的問題（本程序其餘條文中「RELEASE-fail」相關步驟由 rel-triage 執行）。
 **Background:** lead 同時負責需求派工與擋部署的缺陷，裁決積壓、長時間無法部署。triage 專責「讓 main 回到可出版」（2026-12-07 起 develop 退役，main 為主幹），**決策權同 lead**（skill reference/roles.md lead 節：技術決策自行決定、理由寫 Reply、不往上請示），修好後不交還 lead。
 **範圍（只收這些）：**
 - `handoff/*-triage.md`、`DEVELOP-TEST-fail-*.md`、`INTEGRATE-fail-*.md`、`INTEGRATE-*-deploy-fail.md`、`DEPLOY-*-verify*.md`

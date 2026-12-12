@@ -29,13 +29,13 @@ case "$tool" in
     c=$(jq -r '.tool_input.command // empty' <<<"$in")
     # 重導向／tee 寫到放錯層的目錄
     while read -r t; do [ -n "$t" ] && inner "$t" && deny_inner "$c"; done < <(grep -oP '(>>?|\btee(\s+-a)?)\s*\K[^\s;&|]+' <<<"$c" | tr -d "\"'")
-    # 共用樣式：WV＝shell 寫入動詞（後接目標路徑）；CM＝Python 寫檔函式（open／codemod Replace／Create）的第一個參數——只比對路徑參數，內文提到檔名不算（2026-12-09 審查）
+    # 共用樣式：WV＝shell 寫入動詞（後接目標路徑）；CM＝Python open() 的第一個參數——只比對路徑參數，內文提到檔名不算（2026-12-09 審查；codemod 於 2026-12-10 移除，不再比對 Replace／Create）
     WV="(>>?|\btee\b[^;&|]*|\b(sed|perl)\b[^;&|]*\s-i[^;&|]*|\b(cp|mv|install|truncate|touch|ln|rm|dd|rsync)\b[^;&|]*)\s*[\"']?\S*"
-    CM="\b(open|Replace|Create)\(\s*[rbuf]*[\"'][^\"']*"
-    # backlog.md 只能用 codemod.py（codemod Replace／Create 是正確做法，只擋 open()；2026-12-09 起；原只能用 Edit，2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
+    CM="\bopen\(\s*[rbuf]*[\"'][^\"']*"
+    # backlog.md 只能用 Edit 工具改（使用者 2026-12-10 移除 codemod、回到 Claude Code 原生 Edit／Write；2026-12-07：PM 以 sed 改 backlog，兩次把整張表的 | 刪光、刪掉 SA-210 列，另一次把 env 輸出附加進去）
     if grep -q 'backlog\.md' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (restore|show|diff|log|add|commit)\b' <<<"$c" \
        && grep -qE "\b(sed|perl)\b[^;&|]*\s-i|${WV}backlog\.md|\bopen\(\s*[rbuf]*[\"'][^\"']*backlog\.md[\"']|write_text" <<<"$c"; then
-      hook_deny path-typo backlog-shell "$c" "已攔截：backlog.md 只能用 codemod.py 修改（python3 -I - <<'PY' … from codemod import Replace, run … Replace(<backlog 路徑>, <原列>, <新列>)，一次改一列，看最後一行 CODEMOD OK；edit-guard 擋 Edit／Write）。不得用 sed／awk／重導向／tee／python open() 改寫——2026-12-07 這樣做兩次把整張表的 | 刪光並刪掉 SA-210 列。改壞了：git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md 後重做。"
+      hook_deny path-typo backlog-shell "$c" "已攔截：backlog.md 只能用 Edit 工具修改（先 Read，old_string 從 Read 輸出逐字複製一整列，一次改一列）。不得用 sed／awk／重導向／tee／cp／python open() 改寫——2026-12-07 這樣做兩次把整張表的 | 刪光並刪掉 SA-210 列。改壞了：git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md 後用 Edit 逐列重做。"
     fi
     # 出版計畫 next.md 只能用 scripts/release-plan.sh 改；出版狀態目錄只由腳本寫
     if grep -qE 'docs/releases/next\.md|\.local/state/oh-my-moda/release/' <<<"$c" && ! grep -qE '^\s*git( -C \S+)? (show|diff|log|add|commit)\b' <<<"$c" \

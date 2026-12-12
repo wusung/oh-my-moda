@@ -13,7 +13,7 @@ tabs=$(herdr tab list --workspace $WS | jq -r '.result.tabs[] | "\(.tab_id)\t\(.
 panes=$(herdr pane list --workspace $WS)
 : > "$STATE.new"
 while IFS=$'\t' read -r tab label; do
-  case "$label" in lead|pm|sa|triage|swe-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac
+  case "$label" in lead|pm|sa|triage|swe-*|rel-*|test-*|qa-*|qa|test|platform) ;; *) continue ;; esac   # rel-*：出版專用臨時 tab（同 qa）
   pane=$(jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")
   agent=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
   st=$(jq -r --arg p "$pane" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
@@ -68,6 +68,7 @@ fi
 # 實例上限稽核：任一角色超過 CAP 即通知 lead（冷卻 1800s）
 over=""
 { c=$(role_count swe); [ "$c" -gt "$CAP" ] && over+="swe=$c "; }
+{ c=$(role_count rel-swe); [ "$c" -gt "$REL_CAP" ] && over+="rel-swe=$c/$REL_CAP "; }   # 出版專用名額另計（不計入 CAP）
 for r in test qa; do c=$(role_count $r); [ "$c" -gt 0 ] && over+="$r=$c(已停用) "; done
 if [ -n "$over" ]; then
   f=$COORD/.patrol-over; now=$(date +%s); last=$(stat -c %Y "$f" 2>/dev/null || echo 0)

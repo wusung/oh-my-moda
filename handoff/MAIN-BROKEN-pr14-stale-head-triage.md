@@ -18,9 +18,12 @@
 4. 補 e2e：PR head 必須等於批次驗證過的 commit（或以它為祖先），而且 PR head 的 CI build-test 必須是 success，才能合併；不符就 PR FAIL。
 
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已失效，規則15稽核，結案。
-**派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** 已失效，規則15稽核，結案。PR #14 合入過期批次 head（26751f13 系列，SA-016 半成品，main.rs unclosed delimiter）已透過 PR #18（commit 1eea5c1d，fix(main)：還原 oh-my-moda/crates 至 5a4064b7，修 GitHub main 無法編譯）修復；1eea5c1d 已是 main 祖先，cargo test --workspace passed=558 failed=0，main 已恢復可編譯。根因：PR head 未等於批次驗證過的 commit，且 PR CI build-test FAILURE 時仍被合併。
+**派給誰:** 無需派工（已結案，修復已合入 main）
+**不需修:** 是（1eea5c1d 已修復 main 編譯，無需進一步修正；建議流程改進：PR head 必須等於批次驗證過的 commit 且 CI build-test success 才能合併，否則 PR FAIL）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-BROKEN-pr14-stale-head-triage.md
 **預計驗證方式:** 
-- 無需驗證（已結案），
+- 確認 main 已恢復可編譯（`git log main --oneline -1` 應在 1eea5c1d 之後），
+- 確認 cargo test --workspace 通過（passed=558 failed=0），
+- 確認 PR #14 相關 stale head 問題不再重現（PR head 需等於批次驗證過的 commit），

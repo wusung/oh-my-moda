@@ -317,6 +317,10 @@ jobs:
           { git ls-files '*.sh'; git ls-files scripts/git-hooks scripts/tests/fake-bin; } | sort -u \
             | while read -r f; do [ -f "$f" ] && echo "$f"; done > "$RUNNER_TEMP/shfiles"
           echo "$(wc -l < "$RUNNER_TEMP/shfiles") 個檔案"
+      - name: Rust 模組化（module_lint；AGENTS.md「程式碼結構：模組化」）
+        run: |
+          base=$(git merge-base origin/main HEAD); [ "$base" = "$(git rev-parse HEAD)" ] && base=HEAD^1
+          python3 -I scripts/py/module_lint.py --base "$base"
       - name: bash -n
         run: |
           n=0; bad=0

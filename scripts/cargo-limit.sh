@@ -8,6 +8,7 @@
 # 只限會編譯的子命令；其他（metadata、fmt、--version…）直接放行。巢狀呼叫（測試或 build script 內再跑 cargo）以 CARGO_LIMIT_HELD 放行，避免死結。
 # 出版類別（2026-12-09）：CARGO_LIMIT_CLASS=release（release.sh 本機 build／test、deploy-ommd.sh 本機建置）先試專用名額 release.lock，再排一般名額；
 #   一般呼叫不用 release.lock（一般上限仍是 CARGO_LIMIT）。owner 檔記持鎖程序 pid；排隊訊息遇 owner pid 已不存在而鎖仍被持有時印「owner 已結束但鎖仍被持有：<fuser 結果>」。
+# 閘門（2026-12-10）：編譯子命令先過 scripts/py/cargo_gate.py——工作目錄或 --manifest-path 在 oh-my-moda 主 tree、oh-my-moda-wt/、ommd-sandbox/ 底下一律拒絕（exit 3），Rust 編譯只在 GitHub Actions 跑。
 # 觸發事件：無（同步鎖，不是監看）；等待時每 3 秒重試一次名額（flock 無法同時等多個檔）。
 # sccache（使用者 2026-12-08「sccache 也做」）：拿到名額後，RUSTC_WRAPPER 未設、OMMD_NO_SCCACHE 未設且 ${SCCACHE_BIN:-~/.local/bin/sccache} 可執行時：
 #   export RUSTC_WRAPPER＝該檔、SCCACHE_DIR（預設 ~/.cache/sccache）、SCCACHE_CACHE_SIZE（預設 30G）、SCCACHE_SERVER_UDS（預設 $XDG_RUNTIME_DIR/sccache.sock，
@@ -34,6 +35,8 @@ case "$sub" in
   build|b|check|c|test|t|install|run|r|clippy|bench|doc|d|rustc|rustdoc|fix|nextest|llvm-cov|miri) ;;
   *) exec "$REAL" "$@" ;;
 esac
+# 閘門（使用者 2026-12-10「全部改為 github action 跑」）：oh-my-moda 主 tree／-wt／ommd-sandbox 底下不在本機編譯，一律交 GitHub Actions
+python3 -I "$(dirname "$(readlink -f "$0")")/../scripts/py/cargo_gate.py" "$@" || exit 3
 
 N=${CARGO_LIMIT:-2}
 D=${CARGO_LIMIT_DIR:-$HOME/.local/state/oh-my-moda/cargo-slots}

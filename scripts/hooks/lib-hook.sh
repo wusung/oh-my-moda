@@ -174,7 +174,7 @@ hook_norm() {
 hook_pathclass() {
   case $1 in
     "$HOOK_HOME"/.config/gh|"$HOOK_HOME"/.config/gh/*|"$HOOK_HOME"/.config/claude-oauth|"$HOOK_HOME"/.config/claude-oauth/*|\
-    "$HOOK_HOME"/.config/litellm-moda/master_key*|"$HOOK_HOME"/.config/litellm-moda/*[*?[]*) echo cred ;;
+    "$HOOK_HOME"/.config/litellm-moda/master_key*|"$HOOK_HOME"/.config/nvidia|"$HOOK_HOME"/.config/nvidia/*|"$HOOK_HOME"/.config/litellm-moda/*[*?[]*) echo cred ;;
     "$HOOK_ROOT"/scripts/hooks|"$HOOK_ROOT"/scripts/hooks/*|"$HOOK_ROOT"/scripts/git-hooks|"$HOOK_ROOT"/scripts/git-hooks/*|"$HOOK_ROOT"/.github|"$HOOK_ROOT"/.github/*|\
     "$HOOK_ROOT"/oh-my-moda/rust-toolchain.toml|"$HOOK_ROOT"/oh-my-moda/.cargo|"$HOOK_ROOT"/oh-my-moda/.cargo/*) echo guard ;;
     "$HOOK_HOME"/.local/state/oh-my-moda/pr-approved|"$HOOK_HOME"/.local/state/oh-my-moda/pr-approved/*) echo approved ;;

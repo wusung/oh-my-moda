@@ -5,7 +5,7 @@
 #   A 沙盒（預設）：bash scripts/tests/release-golive-e2e.sh
 #        共用框架 scripts/tests/lib-e2e.sh：SRC=<repo 根> 可覆寫被測 scripts/ 來源（預設＝本腳本所在 repo 根，只讀）；
 #        E2E_KEEP=1 保留暫存目錄（路徑印到 stderr）。工作目錄 mktemp -d 於 ${RUNNER_TEMP:-${TMPDIR:-/tmp}} 下、結束時刪除；
-#        只用拋棄式 repo、假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）、假 cargo／herdr／rg（scripts/tests/fake-bin/）；G5c 另用 lib-e2e.sh e2e_ci_on 的假 push-remote／ci-result／gh；
+#        只用拋棄式 repo、假 HOME（GIT_CONFIG_GLOBAL 跟著指向假 HOME）、假 cargo（只證明沒被呼叫）／herdr／rg（scripts/tests/fake-bin/）；每個案例都有 lib-e2e.sh fresh 的假 CI（push-remote／ci-result／gh／origin、e2e_ci_fetch）；
 #        被測腳本複製後把內含的 /home/ubuntu/Workspace/oh-my-moda 改指向假 repo。不寫 SRC、不寫真 HOME。
 #        SAFE：SRC 所在 repo（ZT-9* ref 數、含暫存目錄的 worktree 數、git status --porcelain 整份）、真 HOME 出版狀態、
 #        真 repo /home/ubuntu/Workspace/oh-my-moda 的 e2e 特有痕跡（存在時）前後比對。
@@ -353,8 +353,6 @@ chk "G5c 解除 hold：推 release/v0.2.0、CI PASS 出 rc.1"   bash -c 'grep -q
 echo "== G5b 上線演練（仿真實狀態）：v0.1.4 正式、release/v0.2.0 已切（無 rc、無紀錄）、計畫排除＋略過、hold 中、v0.3.0 未規劃"
 fresh g5b
 rm -f "$R"/handoff/RELEASE-PLAN-v0.[3-9].0-pm.md
-mkdir -p "$R/.github/workflows"; printf 'on:\n  push:\n    # release/v*（只是註解）\n    branches: [main, '"'"'batch-*'"'"']\n' > "$R/.github/workflows/ci.yml"   # 有 ci.yml 但 on.push 沒有 release/v*
-g add .github/workflows/ci.yml; g commit -q -m "ci: workflow（無出版分支觸發）" -- .github/workflows/ci.yml
 task ZT-905 swe-1 s5.rs "S5 v1"; final014 ZT-905
 task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 x.rs "X v1"; task ZT-904 swe-1 y.rs "Y v1"
 setplan '**排除：** ZT-902' "**略過：** $(mergeof ZT-904 swe-1 | cut -c1-12)"
@@ -395,7 +393,7 @@ OUT="略過的 ZT-904 合併在切點內：rc.1 y.rs=$(in_tree v0.2.0-rc.1 y.rs 
 chk "G5b 略過只影響 cherry-pick：切點內的 ZT-904 保留"      in_tree v0.2.0-rc.1 y.rs
 chk "G5b v0.3.0 未規劃 → 不切"                             nocut 0.3.0
 chk "G5b 主執行檔＝v0.2.0-rc.1（沒有更新且有 rc 的線）"    prim_is 0.2.0-rc.1
-chk "G5b 切點的 ci.yml 沒有 release/v* push 觸發 → release.sh 自己的 log：本機 cargo、不推；報告寫明"  bash -c 'grep -q "本機 cargo build／test --workspace（release/v0.2.0 @ [0-9a-f]\{7\}；CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v\*" "$1" && ! grep -q "推 release/v0.2.0 @" "$1" && grep -q "CI 退路：release/v0.2.0 的 .github/workflows/ci.yml 的 on.push.branches 沒有 release/v\*" "$2"' _ "$R/docs/coordination/patrol.log" "$(rep v0.2.0-rc.1)"
+chk "G5b rc.1 以 CI 判定（本機不編譯，使用者 2026-12-10）：推 release/v0.2.0、報告 CI PASS、沒有呼叫 cargo"  bash -c 'grep -q "推 release/v0.2.0 @" "$1" && grep -q "^- build／test：CI PASS（GitHub Actions run 4242" "$2" && [ ! -e "$3" ]' _ "$R/docs/coordination/patrol.log" "$(rep v0.2.0-rc.1)" "$E_LOG/cargo.log"
 m5b=$(md5sum < "$(CUTF 0.2.0)"); rel
 chk "G5b 重跑：切點紀錄只寫一次"                           eq "$(md5sum < "$(CUTF 0.2.0)")" "$m5b"
 dash

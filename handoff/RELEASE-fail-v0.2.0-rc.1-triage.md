@@ -51,9 +51,10 @@ cherry-pick 衝突時改做 backport：lead／triage 執行 `bash /home/ubuntu/W
 
 
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已失效，規則15稽核，結案。
-**派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**AGENTS.md:** hash=4691e0d4f80f9296fb1d082d6049311b000d94b4, 行數=45
+**Decision:** 已失效（出版失敗已解決），不需修正。
+**不需修：** v0.2.0-rc.1 已於 2026-12-09 11:46 成功出版（docs/releases/v0.2.0-rc.1.md：cargo build/test PASS passed=558 failed=0；DEPLOY PASS 63125722；tag v0.2.0-rc.1），並於 16:01 晉級正式版 v0.2.0；release.log 顯示 v0.3.0-rc.1 / v0.4.0-rc.1 亦 PASS。先前 cargo test 失敗（ac154/d018/loop/sa012）已隨 release/v0.2.0 上的根因修正（a8985e38）併入，最終測試 passed=558 failed=0，不再阻斷出版，故不需修正。
+**派給誰:** 無（不需派工）
+**交接單路徑:** N/A（不需修，無派出交接單）
 **預計驗證方式:** 
-- 無需驗證（已結案），
+- 以 docs/releases/v0.2.0-rc.1.md、release.log DEPLOY PASS 63125722 與後續 v0.3.0-rc.1/v0.4.0-rc.1 PASS 作為事實證據，不需額外驗證。

@@ -20,9 +20,12 @@
 **Notes:** platform 之前嘗試 `git stash` 被權限擋下，屬正確行為；不要繞過。
 
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已失效，規則15稽核，結案。
-**派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
+**Decision:** 主 tree crates/ 下目前無未提交程式碼，出版阻斷情況已不存在。`git status --porcelain -- oh-my-moda/crates/` 無輸出；`git diff --stat -- oh-my-moda/crates/` 無輸出；`git ls-files --others --exclude-standard -- oh-my-moda/crates/` 無輸出；`oh-my-moda/crates/oh-my-moda-model/src/moda.rs.backup` 已不存在。5 個未提交程式碼檔案已不再出現在主 tree 中，無需保存 diff、無需派 swe-N，也無需還原檔案。批次 20261207-1140 的出版阻斷已解除，可由 platform 重跑 batch-done.sh。
+**派給誰:** 無需派工（主 tree crates/ 已乾淨，出版阻斷已解除）
+**不需修:** 是（crates/ 下已無未提交程式碼，無需還原，無需派工）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAINTREE-UNCOMMITTED-1140-triage.md
 **預計驗證方式:** 
-- 無需驗證（已結案），
+- 確認 `git status --porcelain -- oh-my-moda/crates/` 無輸出，
+- 確認 `git diff --stat -- oh-my-moda/crates/` 無輸出，
+- 確認 `oh-my-moda/crates/oh-my-moda-model/src/moda.rs.backup` 已不存在，

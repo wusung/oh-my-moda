@@ -1,5 +1,5 @@
 """pr_merge.py 的 task／fix 流程單元測試（PR-PER-TASK 2026-12-10 修正：B1 PM 放行與依 head 的 Request changes、B4 沒有 PR 不開批次 PR、
-B6 CI 以 run id 為鍵、C2 merge-guard 在合併前且用 merge-fail label、A4 合入與收尾只放行推進器背景程序、使用者合併後的收尾）。
+B6 CI 以 run id 為鍵、C2 merge-guard 在合併前且用 merge-fail label、A4 合入與收尾只放行推進器背景程序（2026-12-12 另放行 platform）、使用者合併後的收尾）。
 gh 以 Merge.gh 替換（不連網）；ci-result.sh、release.sh 是假 repo 內的 stub。
 執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
 """
@@ -10,6 +10,7 @@ import os
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.append(str(pathlib.Path(__file__).resolve().parent))
 from test_pr_per_task import Repo  # noqa: E402
@@ -111,16 +112,28 @@ class TaskMerge(Repo):
         self.assertIn(f"**已合入：** PR #60 {self.merge_oid}", L.task_record(self.ctx, self.BR).read_text())
 
     def test_agent_session_denied_merge_and_landing(self):
-        """A4：agent 工作階段（或 herdr pane 內）不得合併、也不得做合入後收尾。"""
+        """A4：platform 以外的 agent 工作階段（或 herdr pane 內）不得合併、也不得做合入後收尾。"""
         self.verdict("PASS")
         os.environ["HERDR_PANE_ID"] = "wD:p1"
-        last = self.run_merge()
-        self.assertIn("合併只由推進器背景執行", last)
-        self.assertFalse(self.merged())
-        self.pr.update(state="MERGED", mergeCommit={"oid": self.gh_merge()})
-        last = self.run_merge()
-        self.assertIn("收尾只由推進器背景執行", last)
+        with mock.patch.object(L, "platform_pane", return_value=False):
+            last = self.run_merge()
+            self.assertIn("合併只由 platform 或推進器背景執行", last)
+            self.assertFalse(self.merged())
+            self.pr.update(state="MERGED", mergeCommit={"oid": self.gh_merge()})
+            last = self.run_merge()
+            self.assertIn("收尾只由 platform 或推進器背景執行", last)
         self.assertFalse((self.ctx.pump_dir / "task-landed-60").exists())
+
+    def test_platform_pane_merges_and_lands(self):
+        """2026-12-12：platform tab 的 pane（moda 工作階段）可合併並在同一次執行收尾。"""
+        self.verdict("PASS")
+        os.environ["HERDR_PANE_ID"] = "wD:pZ"
+        os.environ["ANTHROPIC_BASE_URL"] = L.AGENT_URL
+        with mock.patch.object(L, "platform_pane", return_value=True):
+            last = self.run_merge()
+        self.assertTrue(last.startswith("PR MERGED #60 "), last)
+        self.assertTrue(self.merged())
+        self.assertTrue((self.ctx.pump_dir / "task-landed-60").exists())
 
     def test_user_merged_on_github_wraps_up(self):
         """使用者在 GitHub 合併（user-merge）後，推進器重跑 pr-merge.sh：同步本機 main、寫收尾單、標記，冪等。"""
@@ -231,6 +244,19 @@ class TaskMerge(Repo):
         L.pm_ticket(self.ctx, 60).write_text(L.pm_ticket(self.ctx, 60).read_text() + f"\n**放行：** {self.h}\n")
         self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
 
+    def test_round_limit_hands_to_lead(self):
+        """同一張 PR 已退回 ROUND_MAX 個其他 head → 不追加退回段（不開 swe-fix），寫 lead 單；不合併。"""
+        self.verdict("PASS")
+        self.vf().write_text("**Task ID:** x\n" + "".join(f"## 重驗：PR #60 CI FAIL（run {i}）（head {c * 40}）\n" for i, c in enumerate("123")))
+        before = self.vf().read_text()
+        self.ci(1, f"RUN 77 commit={self.h}\nCI FAIL test x\n")
+        last = self.run_merge()
+        self.assertIn("輪數上限：交 lead", last)
+        self.assertTrue(last.endswith("-round-limit-lead.md"), last)
+        self.assertEqual(self.vf().read_text(), before)
+        self.assertIn(f"（head {self.h}）", pathlib.Path(last.rsplit(" ", 1)[-1]).read_text())
+        self.assertFalse(self.merged())
+
     # ── B6 CI ──
     def test_ci_fail_keyed_by_run_and_recovers(self):
         self.verdict("PASS")
@@ -261,16 +287,35 @@ class TaskMerge(Repo):
         self.pr["mergeable"] = "CONFLICTING"
         self.assertIn(" conflict（與 main 衝突", self.run_merge())
 
+    def test_unknown_mergeable_local_conflict(self):
+        self.pr["mergeable"] = "UNKNOWN"
+        self.assertNotIn("conflict", self.run_merge(), "UNKNOWN 但本機可合併 → 不當衝突")
+        self.write("oh-my-moda/crates/x/src/m.rs", "fn n() {}\n")   # main 改同一檔 → 本機 merge-tree 衝突
+        self.commit("main 改同檔")
+        self.assertIn(" conflict（與 main 衝突", self.run_merge(), "GitHub UNKNOWN 時以本機 merge-tree 判定")
+
     def test_user_merge_paths_not_merged(self):
         self.git("checkout", "-q", self.BR, cwd=self.wt)
-        self.write("docs/usage.md", "x\n", base=self.wt)
+        self.write("docs/releases/next.md", "x\n", base=self.wt)   # 2026-12-12：task／fix 的 user-merge 只剩策略面與出版文件
         self.h = self.commit("doc", cwd=self.wt)
         self.pr["headRefOid"] = self.h
         self.ci(0, f"RUN 77 commit={self.h}\nCI PASS\n")
         self.verdict("PASS")
         last = self.run_merge()
-        self.assertIn("user-merge（敏感路徑：docs/usage.md）", last)
+        self.assertIn("user-merge（敏感路徑：docs/releases/next.md）", last)
         self.assertFalse(self.merged())
+
+    def test_user_merge_path_with_red_ci_rejected_not_user_merge(self):
+        """CI 先於分級：碰敏感路徑但 CI 紅燈 → CI FAIL 退回，不交使用者合併（PR #34）。"""
+        self.git("checkout", "-q", self.BR, cwd=self.wt)
+        self.write("docs/releases/next.md", "x\n", base=self.wt)
+        self.h = self.commit("doc", cwd=self.wt)
+        self.pr["headRefOid"] = self.h
+        self.ci(1, f"RUN 78 commit={self.h}\nCI FAIL lint\n")
+        self.verdict("PASS")
+        last = self.run_merge()
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）"), last)
+        self.assertNotIn("user-merge", last)
 
 
 class FixMerge(TaskMerge):

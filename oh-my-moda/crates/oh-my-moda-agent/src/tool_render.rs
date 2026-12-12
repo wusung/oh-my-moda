@@ -167,6 +167,7 @@ fn first_command_line(command: &str) -> String {
 /// path/query/url/pattern/command-ish string argument, else None.
 /// Never does shell semantic parsing; `~` is left untouched.
 pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
+    // SA-200: Fix tool summary to remove internal newlines (fixes tool header showing multiple lines)
     let str_arg = |key: &str| {
         args.get(key)
             .and_then(Value::as_str)
@@ -188,7 +189,7 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
             .or_else(|| str_arg("command"))
             .or_else(|| str_arg("id")),
     };
-    summary.map(|s| s.lines().next().unwrap_or("").trim().to_string())
+    summary.map(|s| s.lines().next().unwrap_or("").trim().replace('\n', " ").replace('\r', " ").replace('\u{2028}', " ").replace('\u{2029}', " "))
 }
 
 /// FR-200-01: `● <Name>(<summary>)` header line (no-op off a TTY).

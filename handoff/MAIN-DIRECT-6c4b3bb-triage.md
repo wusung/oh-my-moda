@@ -18,9 +18,12 @@
 5. Write decision in Reply section with reasoning
 
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
-**Decision:** 已失效，規則15稽核，結案。
-**派給誰:** 無需派工（已結案）
-**交接單路徑:** N/A
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** commit 6c4b3bb「test」是直接提交到 main 的程式碼變動（繞過 batch-done.sh，違反 AGENTS.md Git Worktree §4），修改了 oh-my-moda/crates/oh-my-moda-agent/src/agent.rs，新增 3 行 `else { Some(system_parts.join("\n\n")) };`。然後該變更已被後續的 d08f748e（SA-011：Fix unclosed delimiter in agent.rs by adding missing else block，透過批次流程合入）取代，當前 main 中的程式碼更完整（處理 system_parts 為空的情況）。6c4b3bb 的原始 3 行已不再以原樣存在於 main，無需 revert。結論：已失效，規則15稽核，結案。
+**派給誰:** 無需派工（已結案，變更已透過 SA-011 正確整合）
+**不需修:** 是（6c4b3bb 的變更已被 d08f748e/SA-011 透過批次流程取代並正確整合至 main，無需 revert，也無需額外修正）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-DIRECT-6c4b3bb-triage.md
 **預計驗證方式:** 
-- 無需驗證（已結案），
+- 確認 6c4b3bb 已是 main 祖先（`git merge-base --is-ancestor 6c4b3bb main`），
+- 確認 main 中 agent.rs 的對應程式碼已由 d08f748e/SA-011 取代（較完整的 else 分支），
+- 確認 main 建構與測試通過（無 revert 必要），

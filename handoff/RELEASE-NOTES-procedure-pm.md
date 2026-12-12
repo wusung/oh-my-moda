@@ -1,6 +1,6 @@
 **Task ID:** RELEASE-NOTES（常設程序）
 **From:** coordinator
-**To:** pm
+**To:** pm（2026-12-10 起由出版專用臨時 tab rel-pm 執行：推進器規則 14 與 release.sh 正式版通知以 scripts/py/rel_start.py 開 rel-pm）
 **Background:** 使用者 2026-12-06：「changelog 統一只能讓 pm 改，在 main 裡面改完 commit。開 WT 改完直接 merge. 不跑其他流程」（同日稍早「不開 WT 發」已由此取代）。
 
 自 2026-12-06 起：

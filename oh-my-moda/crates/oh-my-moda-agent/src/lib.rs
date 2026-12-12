@@ -1,6 +1,7 @@
 pub mod agent;
 pub mod cli_session_store;
 pub mod claude_md;
+pub mod core_system_prompt;
 pub mod device_code_flow;
 pub mod history;
 pub mod loop_;

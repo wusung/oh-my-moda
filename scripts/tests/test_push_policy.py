@@ -62,7 +62,7 @@ class PushPolicy(unittest.TestCase):
         self.assertTrue(out[-1].startswith("PUSHPOLICY DENY 敏感路徑須走 PR，由使用者合併：3 個（"), out[-1])
         for p in (".claude/skills/x/SKILL.md", "scripts/py/mod_x.py", "AGENTS.md"):
             self.assertIn(p, out[-1])
-        self.assertIn("SENSITIVE scripts/py/mod_x.py\t流程腳本／合併閘（Python）", out)
+        self.assertIn("SENSITIVE scripts/py/mod_x.py\t流程腳本／規則（須走 PR）", out)
         self.assertNotIn("handoff/a.md", out[-1])
 
     def test_each_sensitive_class(self):

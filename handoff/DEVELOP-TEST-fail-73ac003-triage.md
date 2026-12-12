@@ -11,7 +11,7 @@ This failure is not attributable to any task in the current batch (BATCH-2026120
 **Suggested fix:** Investigate and fix the pre-existing test failure.
 **分類：** 實作缺陷
 ## Reply
-**AGENTS.md:** hash=6d89fb187d56de909efe5d5e896a4df999ce20208526b1d538a9af24323816c1, 行數=31
+**AGENTS.md:** hash=18263396104f2a51c4732fefc4571c7c8e66b1bceb7d45e1f4434a4a0eaa3e97, 行數=45
 **Decision:** 已失效，規則15稽核，結案。
 **派給誰:** 無需派工（已結案）
 **不需修:** 批次被放弃，无需修复，因为失归因于既知问题（已失效，规则15稽核，结案）

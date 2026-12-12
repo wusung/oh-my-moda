@@ -59,8 +59,8 @@ vfail() { # <TaskID> <分支> <原因> <細節>：寫或追加 verify-fail（保
       printf '%s\n' "$4" | quote_text
       echo; echo "## 建議修正"
       case "$3" in
-        合併衝突*) echo "- 在原分支 \`git merge main\` 解掉衝突，保留 main 既有程式碼；cargo check --workspace 通過後 commit，重交合併單。" ;;
-        *) echo "- 依上面 merge-guard 的原因修正（程式碼放在 crates/ 內、不要蓋掉 main 既有程式碼），cargo check --workspace 通過後 commit，重交合併單。" ;;
+        合併衝突*) echo "- 在原分支 \`git merge main\` 解掉衝突，保留 main 既有程式碼後 commit（本機不編譯，由 CI 判定），重交合併單。" ;;
+        *) echo "- 依上面 merge-guard 的原因修正（程式碼放在 crates/ 內、不要蓋掉 main 既有程式碼）後 commit（本機不編譯，由 CI 判定），重交合併單。" ;;
       esac; } > "$f"
   fi
 }

@@ -13,4 +13,4 @@
 5. Reply 區附：合入 main 的 commit、`cargo fmt --all --check` 輸出、測試失敗清單比對。
 
 ## Reply
-Decision: 暫時保持不執行，等待無進行中批次及 swe 最少時再執行整批 cargo fmt。
+coord: 决議派 swe 執行整批 cargo fmt。步驟：1. 選在無進行中批次及 swe 最少時（當前可執行）；2. swe 從最新 main 開 worktree，執行 cargo fmt --all 並 commit；3. 走正常合併單 → 批次流程；4. 合入 main 後通知 coordinator 把 CI fmt 改為阻擋。2026-12-10

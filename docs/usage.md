@@ -132,17 +132,18 @@ ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器
 ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
 
 
-### 背景會話管理指令（SA-062-swe-1131）
-
-ommd 新增背景會話管理指令，可列出、查看日誌、停止、移除及重新啟動背景會話。
-
-- `ommd session agents`：列出所有背景會話，顯示會話 ID、名稱（若有）、狀態（running/stopped）、建立時間、工作目錄。
-- `ommd session logs <id|name>`：輸出指定背景會話的最近終端輸出，不改變其狀態。
-- `ommd session stop <id>`（別名 `kill`）：停止指定背景會話；停止後會話的對話歷史仍可透過 `ommd attach <id>` 或 `ommd --resume <id>` 復用。
-- `ommd session rm <id>`：移除背景會話（僅在安全時），刪除會話條目及其工作樹；對話歷史仍可透過 `--resume` 復用。
-- `ommd session respawn [id]`：重新啟動指定背景會話，使用目前的 ommd 版本；`--all` 會重新啟動所有背景會話。
 
 ### plugin init 指令 (SA-063)
 
 - 預設安裝目錄變更為 `~/.claude/skills/`，使得 `ommd plugin init <name>` 會直接將插件安裝到該目錄。
 - 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
+
+
+### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
+
+- 當插件 zip 檔案內含非 UTF-8  編碼的檔名時，系統現在會略過該檔案而不造成 panic，提升穩定性。
+
+
+### 內部測試重構（REFAC-001-coord）
+
+- 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。

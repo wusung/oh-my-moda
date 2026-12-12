@@ -4,9 +4,9 @@
 範圍：merge-base(<base>, <head>)..<head> 的淨改動（pr_policy.diff_entries：--no-renames，改名的新舊路徑、符號連結都算），
   base＝refs/remotes/origin/main。已在 origin 上的 commit 不在範圍內：使用者在 GitHub 合併 PR 後本機同步（含同步產生的
   merge commit）再推送，淨改動只剩本機新增的部分，不受影響。
-分級：pr_policy batch 類別（敏感清單正本：.github/**、.claude/**、scripts/hooks|git-hooks|py/**、lib-*.sh、pr-*.sh、pump.sh、
-  push-remote.sh 等、AGENTS.md／CLAUDE.md、tasks/coordinator.md、憑證相關檔名、符號連結）。不用 pr 類別：pr 類別把 handoff/、
-  REQ 等白名單外路徑判 REQUIRES-USER，會擋到推進器規則 11 的交接單 commit、PM 的 changelog／backlog、platform 的批次報告。
+分級：pr_policy push 類別（2026-12-12 起 batch／task／fix／pr 的 user-merge 只剩資源類／策略面，但推 main 仍維持原敏感清單：
+  user-merge 清單＋PUSH_ONLY_*（.claude/**、scripts/py/**、lib-*.sh、pr-*.sh、pump.sh、push-remote.sh 等、tasks/coordinator.md），
+  這些路徑須走 PR（review 後由 platform 合併；策略面由使用者合併），不得直接推 main）。不用 pr 類別：pr 類別另把程式碼判 user-merge。
   例外（DOC_EXEMPT）：文件樹（handoff/、docs/、oh-my-moda/docs/）底下的 .md 不套「憑證相關檔名」：REQ 文件常以 token／key 命名
   （REQ-015-max-tokens、REQ-078-keybindings、REQ-181-apikey-helper），內容另由 push-remote.sh 的 gitleaks 掃描。
   2026-12-09 實測：origin/main 最近 793 個 first-parent commit，交接單、批次報告、QA、驗收、release、changelog 類皆不命中；
@@ -25,9 +25,9 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))   # -I 不含腳本目錄：同目錄的 pr_policy
 import pr_policy  # noqa: E402
 
-KIND = "batch"
+KIND = "push"
 DOC_TREES = ("handoff/", "docs/", "oh-my-moda/docs/")
-SECRET_NAME_REASON = "憑證相關檔名"
+SECRET_NAME_REASON = pr_policy.SECRET_NAME_REASON
 
 
 def doc_exempt(path, why):

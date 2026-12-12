@@ -3,6 +3,7 @@
 # 推進器規則 3 在「backlog 有待處理的 Redo、且目前沒有 swe 在做 Redo」時呼叫：取 backlog 順序（PM 排序）第一個待處理的 Redo，
 # 從 main 開 worktree 與 swe-<下一個編號> tab，寫交接單（含退回原因）並派工。一次只有一個 Redo dev；交出合併單關 tab 後，下一輪再開下一個。
 # 名額：Redo 保留一個 swe 名額（lead 派 Pending 最多用到 CAP-1）；本腳本只在 swe 數 < CAP 時開。
+# CAP＝1（2026-12-12 NIM 限流）時 CAP-1＝0：有 Redo 時 lead 不派 Pending，唯一名額等現有 swe 開出 PR 關 tab 後由 Redo 取得；不會死鎖（Pending swe 照常完工釋出名額）。
 # 用法：swe-redo-start.sh [--dry-run]　最後一行：SWE-REDO STARTED <label> <TaskID> | SWE-REDO SKIP <原因> | SWE-REDO NEXT <TaskID>（dry-run）
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
@@ -35,8 +36,8 @@ cat > "$H" <<EOF
 **Steps:**
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. 讀上方退回原因，列出每一條不符合的驗收條件（附原文）；Read REQ 對應段落。
-3. 在 $WT 修正（一律用 codemod：python3 -I - <<'PY' … Replace(…) …，root=$WT，看最後一行 CODEMOD OK；Edit／Write 會被 edit-guard 擋）；\`cd $WT/$RS && cargo check --workspace 2>&1 | tail -5\`，通過後 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
-4. 開 task PR：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --title "Redo <一句摘要>" --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、cargo check 最後 5 行、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件），看最後一行 TASKPR OPEN（腳本推分支、開 PR、寫 PR 紀錄 $HANDOFF_DIR/$id-merge-platform.md）。
+3. 在 $WT 修正（用 Edit／Write 工具改 $WT 底下的絕對路徑，先 Read 再 Edit）；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定），改完直接 \`git -C $WT commit -m "$id: Redo <修正說明>" -- <檔案…>\`。
+4. 開 task PR：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --title "Redo <一句摘要>" --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $id-$L、**Worktree:** $WT、本交接單路徑、\`git -C $WT log --oneline main..HEAD\`、逐條對應退回原因的修正、驗收條件），看最後一行 TASKPR OPEN（腳本推分支、開 PR、寫 PR 紀錄 $HANDOFF_DIR/$id-merge-platform.md）。
 5. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator；不改 backlog（狀態由 lead／PM 改）。
 EOF

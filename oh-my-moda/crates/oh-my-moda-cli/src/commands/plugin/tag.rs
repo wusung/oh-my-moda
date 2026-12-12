@@ -1,0 +1,71 @@
+use crate::*;
+
+pub(crate) fn run(plugin: String, name: String, options: Option<String>, args: &Args, mcp_config: &McpConfig) {
+    // Actual plugin tagging logic
+    println!("Tagging plugin: {}", plugin);
+    println!("Tag name: {}", name);
+    if let Some(opts) = options {
+        println!("Options: {}", opts);
+    }
+
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
+    let settings = Arc::new(settings);
+    let mut agent = Agent::new(Arc::new(ModaModel::new(
+        settings.model_endpoint().unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string()),
+        settings.model_api_key()
+    )), settings.clone());
+
+    // Register basic tools
+    agent.register_tool(BashTool::new());
+    agent.register_tool(ReadTool::new());
+    agent.register_tool(WriteTool::new());
+    agent.register_tool(EditTool::new());
+    agent.register_tool(FsTool::new());
+    agent.register_tool(GlobTool::new());
+    agent.register_tool(GrepTool::new());
+    agent.register_tool(WebFetchTool::new());
+    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config.clone(), args.strict_mcp_config, args.restricted));
+
+    // Check if plugin exists in loaded plugins
+    let mut found = false;
+    let mut plugin_info = None;
+
+    for loaded_plugin_set in &agent.loaded_plugins {
+        // Check if any skill in this loaded plugin set matches the plugin name
+        let is_match = loaded_plugin_set.skills.iter().any(|skill| {
+            skill.name == plugin ||
+            skill.dir.file_name().map_or(false, |name| name == plugin.as_str()) ||
+            skill.dir.display().to_string().contains(&plugin)
+        });
+
+        if is_match {
+            found = true;
+            // Get some basic info about the plugin for display
+            let skill_names: Vec<String> = loaded_plugin_set.skills.iter()
+                .map(|s| s.name.clone())
+                .collect();
+            plugin_info = Some((loaded_plugin_set, skill_names));
+            break;
+        }
+    }
+
+    if found {
+        println!("✓ Found plugin '{}' in loaded plugins", plugin);
+        if let Some((_plugin_set, skill_names)) = &plugin_info {
+            println!("  Associated skills: {}", skill_names.join(", "));
+        }
+        println!("\nIn a full implementation, this command would:");
+        println!("  1. Create a version tag '{}' for plugin '{}'", name, plugin);
+        println!("  2. Record the current state/commit/hash of the plugin");
+        println!("  3. Store this information in a plugin registry or database");
+        println!("  4. Allow future restoration or reference to this tagged version");
+    } else {
+        println!("⚠ Plugin '{}' not found in loaded plugins", plugin);
+        println!("In a full implementation, tagging would:");
+        println!("  1. First check if the plugin is installed/loadable");
+        println!("  2. If not installed, attempt to install it from configured sources");
+        println!("  3. Then create a version tag '{}' for the plugin", name);
+        println!("  4. Record the plugin state at the time of tagging");
+    }
+}

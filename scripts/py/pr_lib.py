@@ -14,6 +14,7 @@ CLI（lib-roles.sh 用）：
                                             → pr-land.sh 合併前重新驗證：OK（exit 0）| WAIT／ERROR <原因>（exit 1）
   pr_lib.py --root R handoff-filter <路徑…>  → 推進器規則 11：去掉與開工紀錄對不上的 handoff/PR-<n>-review.md
   pr_lib.py --root R persist <n> <head>     → 判定成立就保存（record_verdict）並印出 PASS｜FAIL｜（空）
+  pr_lib.py is-platform                     → exit 0：呼叫者在 platform tab 的 pane 內（platform_pane；git-guard 規則 d 用）；否則 1
 task PR（PR-PER-TASK，使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 的任務分支 `<TaskID>-…`（is_task_branch）各開一張 PR；
   出版線修正分支（RELEASE-v<X.Y.Z>-…、REGRESS-…、INTEGRATE-…、FIX-…、DEVELOP-…；is_fix_branch，類別 fix）也以 task_pr.py 開 PR 進 main（2026-12-10 C1）。
   兩者合稱「變更分支」（is_change_branch）：pr_merge.py／pr_pump.py／review_start.py／task_pr.py／migrate_merge_tickets.py／work_audit.py 共用本檔的
@@ -38,6 +39,10 @@ SA_PANE = "wD:p18"
 TRIAGE_PANE = "wD:pF8"
 LEAD_PANE = "wD:pT"
 PLAT_PANE = "wD:pZ"
+# 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：不是 pane，是 tab label；推進器 push 遇到 rel-* 改呼叫 rel_start.py（找 tab／開 tab）
+REL_TRIAGE = "rel-triage"
+REL_PM = "rel-pm"
+REL_CAP = 2                    # rel-swe-<n> 上限（同 lib-roles.sh REL_CAP；不計入 swe CAP）
 TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
@@ -75,6 +80,11 @@ def is_fix_branch(b):
     """出版線修正分支（類別 fix）：FIX_BR_RE，backport 除外。"""
     b = b or ""
     return bool(FIX_BR_RE.match(b)) and not BACKPORT_RE.search(b)
+
+
+def is_rel_branch(b):
+    """出版線修正（交 rel-triage／rel-pm）：RELEASE-v*、REGRESS-*、*-backport-v*。"""
+    return bool(re.match(r"^(RELEASE-v|REGRESS-)", b or "")) or bool(BACKPORT_RE.search(b or ""))
 
 
 def is_change_branch(b):
@@ -185,6 +195,48 @@ def verify_fail_of(ctx, branch):
     """變更分支的退回檔：PR 紀錄檔名的 -merge-platform.md 換成 -verify-fail.md（swe-fix 以分支名為 ID 的紀錄也對得上）。"""
     rec = task_record(ctx, branch)
     return ctx.handoff / (rec.name[:-len("-merge-platform.md")] + "-verify-fail.md")
+
+
+ROUND_MAX = 3   # 同一張 PR 退回 swe 修正的輪數上限（參考 issue-herdr：每張 PR 最多 3 輪，達上限轉人；2026-12-10 SA-200 退回 4 輪仍無限重派）
+
+
+def round_limit(ctx, vf, n, h, what, br):
+    """退回檔中 PR #n 已退回過的「其他 head」數 ≥ ROUND_MAX → 寫（同一 head 一次）handoff/<ID>-round-limit-lead.md 交 lead 裁決，回傳該路徑；
+    呼叫端不再追加退回段（不再開 swe-fix）。未達上限 → None。"""
+    try:
+        text = vf.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    heads = sorted(set(re.findall(rf"PR #{n}\b[^\n]*?（head ([0-9a-f]{{40}})）", text)) - {h})
+    if len(heads) < ROUND_MAX:
+        return None
+    rid = vf.name[:-len("-verify-fail.md")]
+    p = ctx.handoff / f"{rid}-round-limit-lead.md"
+    mark = f"（head {h}）"
+    try:
+        old = p.read_text(encoding="utf-8")
+    except OSError:
+        old = None
+    if old is None or mark not in old:
+        block = "\n".join([
+            f"**來源：** 推進器：分支 `{br}` 的 PR #{n} 第 {len(heads) + 1} 次退回：{safe_text(what, 200)}{mark}",
+            f"**先前退回的 head：** {'、'.join(x[:12] for x in heads)}（退回紀錄 {vf}）",
+            f"**已達輪數上限 {ROUND_MAX}：** 推進器不再自動開 swe 修正。", ""])
+        if old is None:
+            p.write_text("\n".join([
+                f"**Task ID:** {rid}", "**From:** 推進器（輪數上限）", f"**To:** lead（{LEAD_PANE}）",
+                f"**Background:** PR #{n} 退回 swe 修正已達 {ROUND_MAX} 輪仍未通過，再自動重派也不會收斂。",
+                "**Steps:**",
+                f"1. Read {vf} 各段退回原因，判斷卡點（需求不清、分支過舊、模型能力、範圍過大）。",
+                "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：排除到下一版（交 PM 以 release-plan.sh 排除）、"
+                "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、"
+                f"或作廢並以 `python3 -I {MAIN_TREE}/scripts/py/pr_close.py {n} --reason \"<裁決理由>\"` 關閉 PR（lead 自行執行，不交使用者；使用者 2026-12-13）。",
+                "3. 裁決寫 Reply，最後一行 `**裁決完成：** <日期時間>`。", "", block, "## Reply", ""]), encoding="utf-8")
+        else:
+            body, sep, reply = old.partition("## Reply")
+            p.write_text(body + "## 再次退回\n" + block + "\n" + sep + reply, encoding="utf-8")
+        ctx.log("pr", f"{br} PR #{n} 退回達 {ROUND_MAX} 輪上限 → {p}（不再開 swe-fix）")
+    return p
 
 
 def worktree_list(ctx):
@@ -333,8 +385,9 @@ def _lock(path, wait):
             time.sleep(1)
 
 
-def sync_main(ctx, target, desc, wait=600):
-    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫）。成功 → ""；失敗 → 原因。
+def sync_main(ctx, target, desc, wait=600, who="pr_merge.py"):
+    """本機 main 帶到含 target（pr-land.sh sync_to 的 Python 版；task PR 合入 GitHub 後由 pr_merge.py 呼叫，推進器規則 0 由 main_sync.py 呼叫）。成功 → ""；失敗 → 原因。
+    who：同步 commit 訊息標註的呼叫端。
     持 .pr-land.lock（推進器規則 11 在持鎖期間不自動 commit；push-remote.sh 一般模式回 PUSH SKIP），主 tree 須在 main。
     本機 main 是 target 祖先 → ff；分岔（本機有 GitHub 沒有的 commit，推進器規則 11 常態）且 merge-tree 無衝突 → 建同步 commit
     （第一親代本機 main、第二親代 target）再 ff；不 reset、不遺失本機 commit；真衝突才失敗。"""
@@ -357,7 +410,7 @@ def sync_main(ctx, target, desc, wait=600):
                 rc, t, e = ctx.git("merge-tree", "--write-tree", lm, target)
                 if rc:
                     return f"本機 main 與 {target[:12]}（{desc}）衝突，無法自動同步：請 coordinator 裁決處理後重跑"
-                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，pr_merge.py）")
+                rc, c, e = ctx.git("commit-tree", t.splitlines()[0], "-p", lm, "-p", target, "-m", f"Merge {desc} into main（本機 main 同步，{who}）")
                 c = c.strip()
                 if rc or not c:
                     return f"建立本機 main 同步 commit 失敗：{last_line(e)[:200]}"
@@ -499,8 +552,8 @@ def ticket_verdict(ctx, n, head):
     lines = review_lines(ctx, n)
     hl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Head:\*\*", x)]
     rl = [i for i, x in enumerate(lines) if re.match(r"^\s*\*\*Review:\*\*", x)]
-    if len(hl) != 1 or len(rl) != 1 or rl[0] != hl[0] + 1:
-        return ""
+    if len(hl) != 1 or len(rl) != 1 or rl[0] <= hl[0] or any(x.strip() for x in lines[hl[0] + 1:rl[0]]):
+        return ""   # Review 須緊接 Head，中間只容許空行（2026-12-11 PR #60：審查者多空一行 → 判定不成立、review tab 卡住擋住後續審查）
     m = re.match(r"^\s*\*\*Head:\*\*\s*`?([0-9a-f]{40})`?\s*$", lines[hl[0]])
     if not m or m.group(1) != head:
         return ""
@@ -542,13 +595,39 @@ def is_agent_session(env=None):
     return AGENT_URL in (env.get("ANTHROPIC_BASE_URL", ""), env.get("OMMD_BASE_URL", ""))
 
 
-def review_merge_denied(env=None):
-    """review PASS 合併（pr-merge.sh pr/*、PRLAND_REVIEW=1）只放行推進器的背景程序：agent 工作階段或在 herdr pane 內（有 HERDR_PANE_ID）→ 原因；否則 ""。"""
+PLATFORM_LABEL = "platform"   # platform tab 的 label（沒有 rel-* 對應角色）
+
+
+def platform_pane(env=None):
+    """呼叫者是 platform tab 內的 pane → True（使用者 2026-12-12：platform 負責合併）。
+    HERDR_PANE_ID → herdr pane list --workspace wD 的 tab_id（有 HERDR_TAB_ID 時須一致）→ herdr tab list 的 label＝platform。
+    查不到、不一致或 herdr 失敗 → False（fail-closed）。只防出錯的 agent：git-guard 以 hook 程序自己的環境判斷，指令前綴改 HERDR_* 騙不過 hook。"""
     env = os.environ if env is None else env
+    pane, tab = env.get("HERDR_PANE_ID", ""), env.get("HERDR_TAB_ID", "")
+    if not pane:
+        return False
+    try:
+        panes = (run_json(["herdr", "pane", "list", "--workspace", WS], timeout=30) or {})["result"]["panes"]
+        pt = next(p.get("tab_id") for p in panes if isinstance(p, dict) and p.get("pane_id") == pane)
+        if not pt or (tab and tab != pt):
+            return False
+        tabs = (run_json(["herdr", "tab", "list", "--workspace", WS], timeout=30) or {})["result"]["tabs"]
+        return any(isinstance(t, dict) and t.get("tab_id") == pt and t.get("label") == PLATFORM_LABEL for t in tabs)
+    except (KeyError, TypeError, StopIteration, AttributeError):
+        return False
+
+
+def review_merge_denied(env=None):
+    """review PASS 合併（pr-merge.sh 一般模式的 task／fix 合併與收尾、pr/* 的 PRLAND_REVIEW=1）放行：platform tab 的 pane（platform_pane；
+    使用者 2026-12-12 改由 platform 合併）、推進器的背景程序（沒有 pane 變數、非 agent 工作階段；已合併 PR 的收尾）。
+    其他 agent 工作階段或在其他 herdr pane 內 → 原因；放行 → ""。"""
+    env = os.environ if env is None else env
+    if env.get("HERDR_PANE_ID") and platform_pane(env):
+        return ""
     if is_agent_session(env):
-        return "偵測到 moda agent 工作階段"
+        return "偵測到 platform 以外的 moda agent 工作階段"
     if env.get("HERDR_PANE_ID"):
-        return f"在 herdr pane {env.get('HERDR_PANE_ID')[:40]} 內執行"
+        return f"在 platform 以外的 herdr pane {env.get('HERDR_PANE_ID')[:40]} 內執行"
     return ""
 
 
@@ -642,8 +721,9 @@ def approval(ctx, apd, n, head, requ, use_review, mb="", write=False):
     req = f" REQUIRES-USER {requ}" if requ else ""
     if write:
         legacy_registry(ctx, apd, n)
-    if use_review and review_merge_denied():
-        return f"WAIT PRLAND_REVIEW 只放行推進器背景程序（{review_merge_denied()}），不核准"
+    why = use_review and review_merge_denied()
+    if why:
+        return f"WAIT PRLAND_REVIEW 只放行 platform 與推進器背景程序（{why}），不核准"
     if not (use_review and review_verdict(ctx, n, head) == "PASS"):
         return f"WAIT 未核准（review tab 尚未判定 PASS；敏感路徑等使用者在 GitHub 按 Merge）{req}"
     if requ:
@@ -718,6 +798,8 @@ def main(argv):
     if len(argv) == 2 and argv[0] == "push-kind":
         print(push_kind(argv[1]))
         return 0
+    if argv == ["is-platform"]:   # git-guard 規則 d：呼叫者（hook 程序的環境）是 platform tab → exit 0
+        return 0 if platform_pane() else 1
     if len(argv) < 3 or argv[0] != "--root":
         print("用法：pr_lib.py --root <repo> verdict|lines|pick|cleanup|review-running …", file=sys.stderr)
         return 2

@@ -55,6 +55,31 @@ echo "== 6 watchdog 的 pump runner 呼叫 pump_once（不再直接 flock … ||
 eq "pump runner 呼叫 pump_once" "$(grep -c '^    pump_once$' "$SRC/scripts/coordinator-watch.sh")" 1
 eq "沒有舊寫法" "$(grep -c 'pump.lock" "$D/pump.sh" ||' "$SRC/scripts/coordinator-watch.sh")" 0
 
+echo "== 7 event-watch.sh herdr_events：socat 已結束（Broken pipe）→ 不報 SOC_PID unbound、不以 exit 1 中止（2026-12-12）"
+mkdir -p "$T/bin"; sed -n '/^herdr_events() {/,/^}/p' "$SRC/scripts/event-watch.sh" > "$T/hev.sh"
+# 假 socat：EW_SOCAT_OUT 有值就先吐一行事件再結束；否則立刻以 Broken pipe 結束
+printf '#!/usr/bin/env bash\n[ -n "${EW_SOCAT_OUT:-}" ] && printf "%%s\\n" "$EW_SOCAT_OUT"\necho "socat E write(5): Broken pipe" >&2; exit 1\n' > "$T/bin/socat"; chmod +x "$T/bin/socat"
+hev() { PATH="$T/bin:$PATH" bash -c 'set -u; WS=wD; SELF=wD:p0; herdr() { echo "{\"result\":{\"panes\":[{\"pane_id\":\"wD:p1\"}]}}"; }
+  log() { echo "[$1] ${*:2}" >> "$0.log"; }; trigger() { echo "TRIG $*" >> "$0.log"; }; guard_bypass() { :; }
+  . "$0"; for i in 1 2 3; do herdr_events; done; echo "rc=$?"' "$T/hev.sh" 2>"$T/hev.err"; }
+: > "$T/hev.sh.log"; out=$(hev)
+eq "socat 立即結束：herdr_events 正常返回" "$out" "rc=0"
+eq "socat 立即結束：stderr 沒有 unbound variable" "$(grep -c 'unbound variable' "$T/hev.err")" 0
+: > "$T/hev.sh.log"; out=$(EW_SOCAT_OUT='{"event":"tab_created","data":{"tab":{"label":"swe-9"}}}' hev)
+eq "收到 tab_created 後 socat 結束：kill 已結束的 coproc 不中止" "$out" "rc=0"
+eq "收到 tab_created 後：stderr 沒有 unbound variable" "$(grep -c 'unbound variable' "$T/hev.err")" 0
+eq "收到 tab_created 後：仍觸發推進器" "$(grep -c 'TRIG herdr tab_created swe-9' "$T/hev.sh.log")" 3
+eq "event-watch.sh 不再直接引用 \$SOC_PID 做 kill" "$(grep -c 'kill "\$SOC_PID"' "$SRC/scripts/event-watch.sh")" 0
+# #69 回歸（2026-12-12）：訂閱請求在子 shell 寫入 coproc fd 必失敗 → 每 6 秒重連、事件全失效。假 socat 讀到請求才回事件
+mkdir -p "$T/bin2"; printf '#!/usr/bin/env bash\nIFS= read -r req; printf "%%s\\n" "$req" > "%s/req.txt"\nprintf "%%s\\n" "{\\"event\\":\\"pane.agent_status_changed\\",\\"data\\":{\\"pane_id\\":\\"wD:p1\\",\\"agent_status\\":\\"idle\\"}}"\n' "$T" > "$T/bin2/socat"; chmod +x "$T/bin2/socat"
+: > "$T/hev.sh.log"; rm -f "$T/req.txt"; out=$(PATH="$T/bin2:$PATH" timeout 10 bash -c 'set -u; WS=wD; SELF=wD:p0; herdr() { echo "{\"result\":{\"panes\":[{\"pane_id\":\"wD:p1\"}]}}"; }
+  log() { echo "[$1] ${*:2}" >> "$0.log"; }; trigger() { echo "TRIG $*" >> "$0.log"; }; guard_bypass() { :; }
+  . "$0"; herdr_events; echo "rc=$?"' "$T/hev.sh" 2>"$T/hev.err")
+eq "訂閱請求確實送到 socat（events.subscribe）" "$(grep -c 'events.subscribe' "$T/req.txt" 2>/dev/null || echo 0)" 1
+eq "訂閱請求寫入不報失敗" "$(grep -c '寫入失敗' "$T/hev.sh.log")" 0
+eq "socat 回的 idle 事件觸發推進器" "$(grep -c 'TRIG herdr wD:p1 → idle' "$T/hev.sh.log")" 1
+eq "event-watch.sh 不在子 shell 寫 coproc fd" "$(grep -c '( echo "\$req" >&' "$SRC/scripts/event-watch.sh")" 0
+
 echo
 [ "$NF" -eq 0 ] || { echo "失敗摘要："; printf '  - %s\n' "${FAILS[@]}"; }
 if [ "$NF" -eq 0 ]; then echo "E2E PASS $NP"; exit 0; fi
