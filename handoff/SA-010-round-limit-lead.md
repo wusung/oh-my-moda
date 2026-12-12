@@ -22,6 +22,6 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
-coord: 依照 SA-010-verify-fail，決議在同一分支 SA-010-swe-20261226 上修復實作缺陷（name-based resume、退出碼、plugin 編譯等），請 swe 按建議修正點修改、cargo check、commit，然後重新開 PR。2026-12-10
+2026-12-13：swe 名額 CAP=1 已釋出，依裁決「修到好、同一分支 SA-010-swe-20261226」派 swe-20261276（tab wD:tVV，pane wD:pX9，cwd /home/ubuntu/Workspace/oh-my-moda-wt/SA-010-swe-20261226/oh-my-moda），交接單 handoff/SA-010-swe-20261276.md。PR 與 main 衝突，需在 worktree 內先 `git merge main` 解衝突（不 rebase），再修 verify-fail 列的缺陷（name-based resume、退出碼、plugin 編譯等），以 `task_pr.py open SA-010` 重推 PR #37，不另開新分支。不視為 PR 已合入 main，亦不視為 Done，待 task_pr.py 回 TASKPR OPEN 後續追蹤。
 
-**裁決完成：</p>2026-12-12，swe 上限 3/3 滿，派出的交接單絕對路徑待 swe 名額釋出後開立。**
+**裁決完成：** 2026-12-13，SA-010 PR #37 已派 swe-20261276 重推，併 main 解衝突後修 verify-fail 缺陷。

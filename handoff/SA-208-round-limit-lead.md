@@ -25,6 +25,6 @@
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。
 理由：PR #65 已達輪數上限 3，4 次退回（CI FAIL build cargo build 失敗，head 3d8cb8e3 / 35d37941 / ec3cefb5 / cb2280ef），head cb2280ef 尚未合入 main。但 SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值。worktree 頭 cb2280ef 已修正 E0594 編譯失敗（Jupyter 執行器方法透過 &self 變更 base_url），但 CI 仍 FAIL build，需進一步檢查編譯錯誤。可修到好，不宜直接排除。
-約束：2026-12-13 swe 名額 CAP=1，目前被 SA-246（swe-20261275，tab wD:tVR，重推 PR #66）佔用。SA-208 PR #86（分支 SA-208-swe-20261249）已達輪數上限 3（4 次退回：head 1d341e79、66d3e6628e65、9b3ddb7e6265、d2293cfb，CI FAIL run 49018027855），連同 PR #65、PR #81（已關閉）總計 12 次退回，未收斂。lead 裁決：排除到下一版，關閉 PR #86，交 PM 以 release-plan.sh 排除。不再在原分支重派 swe，避免繼續浪費唯一 swe 名額於不會收斂的任務。
+約束：2026-12-13 swe 名額 CAP=1，目前被 SA-010（swe-20261276，tab wD:tVV，重推 PR #37）佔用。SA-208 PR #86（分支 SA-208-swe-20261249）已達輪數上限 3（4 次退回：head 1d341e79、66d3e6628e65、9b3ddb7e6265、d2293cfb，CI FAIL run 49018027855），連同 PR #65、PR #81（已關閉）總計 12 次退回，未收斂。lead 裁決：排除到下一版，關閉 PR #86，交 PM 以 release-plan.sh 排除。PR 紀錄已移 handoff/archive/SA-208-merge-platform.md，backlog SA-208 已標「作廢」。不續做，不再重派，不保留並列 PR。
 
-**裁決完成：** 2026-12-13，SA-208 PR #86 輪數上限，裁決排除到下一版，關閉 PR #86（不保留並列 PR），交 PM 以 release-plan.sh 排除。
+**裁決完成：** 2026-12-13，SA-208 PR #86 輪數上限，裁決排除到下一版，關閉 PR #86（PR-CLOSE OK #86），PR 紀錄移 handoff/archive/，backlog 標「作廢」，交 PM release-plan.sh，不續做。
