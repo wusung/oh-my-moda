@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-86-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d2293cfb501b5dd8641d1410d081da679c905c64
+**Review：** PASS
+
+SA-208 實作符合 REQ-104 / AC-104-01..05：--jupyter-kernel CLI 選項與 async_main 分支；create_session 檢查 HTTP 狀態碼並寫回 kernel_id；start_server 帶 --NotebookApp.token=、輪詢 TCP 埠驗證就緒、base_url 從實際埠組合不硬編碼；execute_cell 經 websocket /api/kernels/{id}/channels 發送 execute_request（content 僅 code，cell_index 僅本地索引不進協定請求體），輸出以 stream/execute_result/display_data/error 接收；run() 以 Ctrl-C 正常關閉、不以 std::process.exit(0) 結束，JupyterKernel Drop 與 stop_server() 釋放子行程資源。tokio-tungstenite 0.20 改用未拆分的 WebSocketStream 直接 send/next，消除原先 cargo build 編譯失敗；app.rs 移除冗餘空行並抽出 run_jupyter_kernel helper，async_main 未超 module_lint 基準。自動檢查無 crates/ 外異動、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無憑證；未發現明顯正確性缺陷或與任務無關的改動。本地未執行 cargo build（由 GitHub Actions build/test/lint 與 merge-guard 判定），審查層級未發現阻礙合入的缺陷，建議合入 main。

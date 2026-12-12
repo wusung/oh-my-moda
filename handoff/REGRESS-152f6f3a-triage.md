@@ -17,4 +17,4 @@
 
 **不需修：** 主程式碼無回歸；D-005 新失敗純粹是驗收腳本本機跑 cargo test 被 cargo_gate 擋（腳本/環境問題，非產品缺陷），qah已改 D-005.sh（commit c4333f48，改以 CI 結果判定），不派 rel-swe，無主程式碼變更，無需開 worktree/PR。
 
-main 目前雜湊：`749c7909`；`wc -l AGENTS.md`：45。
+main 目前雜湊：`2e073092`；`wc -l AGENTS.md`：45。

@@ -16,6 +16,11 @@
 **先前退回的 head：** 4daab805d7c9、8666181b850d、f38901b47d3b（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-208-swe-20261249` 的 PR #86 第 4 次退回：CI FAIL（run 49018027855）（head d2293cfb501b5dd8641d1410d081da679c905c64）
+**先前退回的 head：** 1d341e79bf25、66d3e6628e65、9b3ddb7e6265（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。
