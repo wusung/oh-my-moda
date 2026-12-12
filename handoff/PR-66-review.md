@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-66-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3047bd37da58bfb3f3b44c8cfdda0372eef34201
+**Review：** PASS
+
+SA-246（PR #66，head 3047bd37da58bfb3f3b44c8cfdda0372eef34201）：共 4 檔，190 新增／1 刪除，全部屬任務範圍；未觸及 scripts／hooks／.claude/.github/AGENTS.md，無備份暫存檔、巢狀重複目錄、crates/ 外 .rs 或憑證（自動檢查項目皆無異常）。
+
+對 REQ-246 / FR-246-01～04 的對應：
+- FR-246-01：settings.rs 新增 `web_fetch_allow_rules_skip_ask`，serde rename `webFetchAllowRulesSkipAsk`、預設 false。
+- FR-246-02：loop_.rs `permission_gate` 在 skip_ask=true 且 WebFetch URL 命中 allow 規則時直接回傳 `Allow`，不受 ask 規則優先序干擾；deny 仍在該區塊的 `evaluate_rules` 中先評估，命中 deny 者落入一般 `decide()` 路徑拒絕，deny 優先未受影響。
+- FR-246-03：未命中 allow 者沿用既有權限模式（manual/auto/bypass）詢問或拒絕。
+- FR-246-04：`merge_and_validate` 中 managed 層存在時以 managed 為準，使用者不可單方覆寫。
+
+測試覆蓋：loop_/tests.rs 新增 5 條（含 `web_fetch_skip_ask_allow_wins_over_ask_rule`、skip_ask=false 一般模式、Auto 模式）；settings/tests.rs 新增 4 條（default false、parse true、parse false、managed 覆寫）。AC-246-01／AC-246-02 分別由首兩條測試覆蓋。
+
+註記：合併單自稱「未碰 crates/oh-my-moda-config」，實際 diff 確有修改 settings.rs 與其測試，此為實作 FR-246-01 所需，非任務外改動；僅供紀錄，不影響判定。
