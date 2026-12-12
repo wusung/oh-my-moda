@@ -603,7 +603,7 @@ def pr_owner(f, kind_state, n, head):
     if s.startswith("PR WAIT") and "user-merge" in s:
         return "使用者", None, "pr-user", "pr-user"
     if s.startswith("PR WAIT") and " conflict（" in s:
-        return "swe（無 tab 時 lead）解衝突", None, "pr-conflict", "pr"
+        return "swe（無 tab 時 lead）解衝突", ROLE_PANES["lead"], "pr-conflict", "pr"   # 逾時推 lead 派 swe（原 None → 每輪直接報 coordinator，2026-12-13 #37）
     if s.startswith("PR WAIT") or not s:
         if head and L.review_verdict(f.ctx, n, head):
             return "推進器", None, "pr-pump", "pr"

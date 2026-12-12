@@ -426,6 +426,9 @@ class Pr(Base):
         self.set_prs([pr(8, "SA-9-swe-9", now=self.now)])
         (self.pump / "prq-scan").write_text(f"8\tSA-9-swe-9\t{'a' * 40}\tPR WAIT #8 u {'a' * 40} conflict（與 main 衝突）\t\n")
         self.assertEqual(self.status("PR #8"), ("OK", "pr", "swe（無 tab 時 lead）解衝突"))
+        self.set_prs([pr(8, "SA-9-swe-9", upd_min=90, now=self.now)])
+        self.assertEqual(self.status("PR #8")[0], "STALE")
+        self.assertEqual(self.pump_acts()["workaudit-lead"][2], "wD:pT", "逾時推 lead，不直接報 coordinator")
 
     def test_rejected_goes_to_coordinator(self):
         self.set_prs([pr(7, "pr/e", upd_min=90, now=self.now)])
