@@ -36,7 +36,7 @@ impl JupyterKernelHandler {
     }
 
     /// 進入 Jupyter 整合模式：安裝核心環境、啟動 notebook 伺服器，並保持運行。
-    pub async fn run(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    pub async fn run(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         info!("Jupyter kernel integration mode enabled (REQ-104)");
 
         // FR-104-02: 安裝 Jupyter 核心環境
@@ -95,7 +95,7 @@ impl JupyterKernelHandler {
     }
 
     /// 啟動 Jupyter notebook 伺服器（指定工作目錄；None 則使用預設 workdir）。
-    async fn start_server(&self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    async fn start_server(&mut self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let dir = workdir.unwrap_or(&self.workdir);
         info!("Starting Jupyter notebook server in {}", dir.display());
 
@@ -128,7 +128,7 @@ impl JupyterKernelHandler {
     }
 
     /// 停止執行中的 Jupyter notebook 伺服器並釋放資源（FR-104-06）。
-    async fn stop_server(&self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    async fn stop_server(&mut self) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         let mut guard = self.server.lock().await;
         if let Some(mut child) = guard.take() {
             let _ = child.start_kill();
@@ -140,7 +140,7 @@ impl JupyterKernelHandler {
     }
 
     /// 重啟 Jupyter notebook 伺服器（FR-104-06）。
-    async fn restart_server(&self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    async fn restart_server(&mut self, workdir: Option<&Path>) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         self.stop_server().await?;
         self.start_server(workdir).await
     }
