@@ -80,3 +80,14 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #86 review agent FAIL（head 66d3e6628e6551acdde6bd6c938971776fe63e1a）
+**來源：** 任務分支 `SA-208-swe-20261249` 的 PR #86 review agent FAIL（head 66d3e6628e6551acdde6bd6c938971776fe63e1a），PR https://github.com/wusung/oh-my-moda/pull/86
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-208｜實作缺陷｜app.rs 的 --jupyter-kernel 分支以 `std::process::exit(0)` / `exit(1)` 結束，違反驗收條件「app.rs 不以 std::process::exit(0) 結束」；`exit` 繞過 Destructor，錯誤路徑下 Jupyter 伺服器子行程可能未釋放，與「JupyterKernel drop 時執行 stop() 釋放資源」衝突。其餘 REQ-104/AC-104-01..05 項（--jupyter-kernel 參數、create_session HTTP 狀態碼與 kernel_id 寫回、start_server 埠驗證與非硬編碼 base_url、execute_cell 經 websocket /api/kernels/{id}/channels、cell_index 僅本地索引、lib.rs/Cargo.toml/args.rs 接線）均符合；checks.md 衝突標記、備份暫存檔、scripts／hooks／AGENTS.md、憑證檢查皆無問題。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

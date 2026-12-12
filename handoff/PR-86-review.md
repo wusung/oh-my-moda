@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-86-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 66d3e6628e6551acdde6bd6c938971776fe63e1a
+**Review：** FAIL
+- SA-208｜實作缺陷｜app.rs 的 --jupyter-kernel 分支以 `std::process::exit(0)` / `exit(1)` 結束，違反驗收條件「app.rs 不以 std::process::exit(0) 結束」；`exit` 繞過 Destructor，錯誤路徑下 Jupyter 伺服器子行程可能未釋放，與「JupyterKernel drop 時執行 stop() 釋放資源」衝突。其餘 REQ-104/AC-104-01..05 項（--jupyter-kernel 參數、create_session HTTP 狀態碼與 kernel_id 寫回、start_server 埠驗證與非硬編碼 base_url、execute_cell 經 websocket /api/kernels/{id}/channels、cell_index 僅本地索引、lib.rs/Cargo.toml/args.rs 接線）均符合；checks.md 衝突標記、備份暫存檔、scripts／hooks／AGENTS.md、憑證檢查皆無問題。
