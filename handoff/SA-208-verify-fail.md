@@ -46,3 +46,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-12 22:45:22 PM —— dev 要做：依 REQ-104 修訂，execute_cell 必須透過 websocket `/api/kernels/{id}/channels` 發送 `execute_request`（含 `code` 與 `cell_index`），不得使用非標準 REST POST `/api/kernels/{id}/execute`；`cell_index` 僅作為本地 notebook 索引，不得作為協定請求體欄位；輸出必須透過 websocket 的 `execute_result`、`display_data`、`stream`、`error` 訊息接收。 dev 不做：不得使用 REST POST `/api/kernels/{id}/execute`；不得將 `cell_index` 作為協定請求體欄位。 REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-104-jupyter-kernel.md，commit 1efd2bb9。
+
+## 重驗：PR #81 review agent FAIL（head f38901b47d3b760367776742a9e34978a3af65a3）
+**來源：** 任務分支 `SA-208-swe-20261265` 的 PR #81 review agent FAIL（head f38901b47d3b760367776742a9e34978a3af65a3），PR https://github.com/wusung/oh-my-moda/pull/81
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-208｜實作缺陷｜--jupyter-kernel 啟動 Jupyter 伺服器後立即 return，async_main 結束時 JupyterKernel 被 drop，Drop 呼叫 child.kill() 終止伺服器子行程；伺服器未保持運行，使用者無法連線，功能無法使用。應在伺服器運行期間保持 process 存活。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-208` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
