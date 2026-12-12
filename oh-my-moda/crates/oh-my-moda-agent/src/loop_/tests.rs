@@ -8,7 +8,6 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
 struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,

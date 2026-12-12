@@ -10,7 +10,6 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-
 /// True when stdin is a TTY whose ECHO flag is currently cleared. The
 /// interactive session keeps ECHO enabled (D-018), so this normally returns
 /// false and the kernel echoes the y/n answer line naturally.
@@ -30,20 +29,19 @@ fn stdin_echo_suspended() -> bool {
         false
     }
 }
-
 /// Main argument of a tool used for deny-rule pattern matching
-/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
+/// (Bash→command, Write/Edit/Read→path, WebFetch→url). Other tools have no main argument.
 fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     let key = match tool_name {
         "bash" => "command",
         "write" | "edit" | "read" => "path",
+        "webfetch" => "url",
         _ => return None,
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
 // 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
 // 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
-
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -53,7 +51,6 @@ fn should_show_permission_notification(mode: &PermissionMode, prompts: &Permissi
     matches!(mode, PermissionMode::BypassPermissions) ||
     (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
 }
-
 /// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
@@ -71,7 +68,6 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
         _ => false,
     }
 }
-
 /// 權限閘門結果（SA-153）。
 enum ToolPermission {
     /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
@@ -81,7 +77,6 @@ enum ToolPermission {
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
 }
-
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
 /// `\x00TOOL_CALL_ERROR:` sentinel so wire serialization marks it `is_error`.
 fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
@@ -92,13 +87,11 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
         tool_calls: Vec::new(),
     }
 }
-
 /// D-005: default maximum number of model↔tool iterations before the loop stops.
 const DEFAULT_MAX_ITERATIONS: u32 = 10;
 /// D-005: default number of consecutive identical tool calls that triggers
 /// the no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
-
 fn parse_u32_env(var: &str, default: u32) -> u32 {
     match oh_my_moda_config::env::lookup_env(var) {
         Some(v) => match v.trim().parse::<u32>() {
@@ -111,20 +104,16 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         None => default,
     }
 }
-
 /// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
 /// overrides the default of 10.
 fn max_iterations() -> u32 {
     parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
-
 /// Consecutive identical tool calls tolerated before the no-progress abort.
 /// `OMMD_NO_PROGRESS_LIMIT` (integer ≥ 1; legacy `OMD_NO_PROGRESS_LIMIT` honored with a warning) overrides the default of 3.
 fn no_progress_limit() -> u32 {
     parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
-
-
 fn truncate_str(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -132,7 +121,6 @@ fn truncate_str(s: &str, max: usize) -> String {
     let cut: String = s.chars().take(max).collect();
     format!("{cut}…")
 }
-
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
@@ -143,7 +131,6 @@ struct LoopGuard {
     last_signature: Option<String>,
     consecutive: u32,
 }
-
 impl LoopGuard {
     fn new() -> Self {
         Self {
@@ -439,6 +426,19 @@ impl AgenticLoop {
             }
         }
 
+        // REQ-246/FR-246-02：skip_ask 命中 allow 即提前放行，ask 與 deny 由後續 decide() 統一判定。
+        if tool_name == "webfetch" && settings.permissions.web_fetch_allow_rules_skip_ask {
+            if let Some(url) = tool_args.get("url").and_then(Value::as_str) {
+                if matches!(
+                    oh_my_moda_config::permission_rules::evaluate_rules(
+                        &settings.permissions.allow, &[], &settings.permissions.deny, "webfetch", Some(url),
+                    ),
+                    oh_my_moda_config::permission_rules::RuleDecision::Allow(_)
+                ) {
+                    return ToolPermission::Allow;
+                }
+            }
+        }
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
             &settings.permissions.ask,
@@ -1373,3 +1373,6 @@ impl AgenticLoop {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod skip_ask;
