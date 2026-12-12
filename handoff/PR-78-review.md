@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-78-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 897485ad21a9431d19df6cbe3d579a5c8daf741e
+**Review：** PASS
+
+本 PR 僅將 swe 同時上限 CAP 由 1 改 2（使用者裁決：「調整 swe 為2 試試」），11 檔 31＋／30－；所有相關引用（lib-roles.sh、work_audit.py、rel_start.py、roles.md、release.md、guards.md、swe-ommd-start.sh、swe-redo-start.sh、hooks-test.sh、pump-blocker-test.sh、smoke-test.sh）已同步改為 CAP 2，出版專用 rel-swe 名額保持 REL_CAP=2 且與 CAP 互不計入；測試斷言已依上限 2 重寫（1/2、2/2、3/2 名額情境）。未遺漏 swe 名額相關的 CAP=1／上限 1（殘留命中為無關內容：CI 累計上限 120 分鐘、GitHub 單檔 100MB 上限）；無憑證或憑證路徑外洩、無繞過 hooks／git-guard／merge-guard／權限設定、無無關改動、無備份暫存檔、無衝突標記；commit 訊息與實際改動一致。判定 PASS，可由 platform 以 merge commit 合入 main。
