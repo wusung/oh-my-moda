@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-85-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+審查完畢：三檔改動（`.claude/skills/oh-my-moda-workflow/reference/automation.md` 規則 15、`scripts/py/work_audit.py` 新增 `pr_slot_wait` 與 `audit_prs` 接線、`scripts/tests/test_work_audit.py` 新增排隊測試）彼此一致，且與 commit 訊息「已裁決的輪數上限 PR／待解衝突 PR 在 swe 名額滿時排隊，不升級」相符。`QUEUED` 不會被 `judge()` 的門檻覆寫，`actions()` 對其不發升級，既有測試在 `RESIDENT`（無 swe tab，0 < CAP=1）下不受影響；無憑證外洩、無備份暫存檔、無衝突標記、無無關改動，亦未繞過任何防護。
+
+**Head：** a6df7b58fd74d7be7928d75f2245ce84a14f43b8
+**Review：** PASS
