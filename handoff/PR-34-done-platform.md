@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-12 09:41
+
+**Done：** PR-34-done-platform（SA-016）收尾狀態：
+- Step 1 CI：NOREGRESS run=48859812207 base=48854296950，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-016.md 與 docs/qa/SA-016.md 已追加「## PR #34」段（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 4 commit：4e0ba1b6「PR-34 SA-016: 合入收尾報告」，僅提交上述兩份報告檔（pathspec）。
+- Step 3 usage.md：N/A（SA-016 diff 僅 main.rs 引號樣式與 handoff 檔，無使用者入口功能）。
+- Step 5 worktree／分支清理：**BLOCKED**。`worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-016-swe-1092` 失敗（exit 128）：worktree 內有 8 個 staged 未提交檔（pr-check.yml、fix_summary.md、main.rs.backup、main.rs.backup2、fix_braces.py、main.rs、test.rs、pr_check.py），未使用 --force。分支 SA-016-swe-1092 尚未刪除。已交 triage 清理。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-016 已經 PR #34 合入 main（91ff923d0564），報告 docs/test-reports/SA-016.md；worktree 清理阻塞，交 triage。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-12 09:41。
