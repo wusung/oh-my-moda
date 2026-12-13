@@ -17,3 +17,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：RELEASE-fail-v0.6.0-rc.1 出版阻斷（卡出版），優先處理（TRIAGE-procedure.md Step 0）。根因：release.sh 在 release/v0.6.0 上 revert SA-212（b60262b，不屬 v0.6.0 版本線）時發生衝突，後來套用的修正依賴 b60262b，導致 v0.6.0-rc.1 出版失敗。主執行檔未變動（0.5.0）。b60262b 已是 cut 切點 main 95ff870c 與 main 的祖先，release/v0.6.0 從切點切出後包含 b60262b 內容。**
+
+**歸屬：SA-212（b60262b），出版修正範疇，屬 rel-triage 處理（RELEASE-fail）。**
+
+**處置：依 exchange/scope 預設做法，從切點 main 95ff870c 建立 backport 分支：`bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh SA-212 0.6.0`，建 `SA-212-backport-v0.6.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-212-backport-v0.6.0`；派 `rel-swe-<n>`（REL_CAP 2，不佔功能 swe 名額）在 worktree 做讓 release/v0.6.0 恢復的最小修正（解決 b60262b revert 衝突）並 commit，不寫合併單、不合併 main；完成後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal SA-212-backport-v0.6.0`；release.sh 下一輪合併此分支。同一修正再以 `RELEASE-v0.6.0-<slug>` 分支從 main forward-merge（`git cherry-pick -x` backport 分支的 commit），走一般批次，Task ID 欄寫 SA-212、分支欄寫 `RELEASE-v0.6.0-<slug>`。**
+
+**同時請 PM 登錄 defect**（Source=defect，優先度最高（擋部署），依據 `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.1-triage.md`）；僅同步登錄，不等 PM。`herdr agent prompt wD:pW "請登錄 defect：SA-212、release/v0.6.0 revert b60262b 衝突擋 v0.6.0-rc.1 出版，優先度最高（擋部署），依據 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.1-triage.md"`**
+
+main 目前雜湊：`3dc5be89`；`wc -l AGENTS.md`：45。
