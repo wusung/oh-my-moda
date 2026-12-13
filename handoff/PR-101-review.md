@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-101-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4ba953c5e947af691763db32a6d0ad9f3d1152d3
+**Review：** PASS
+
+SEC-ommd-env（PR #101，branch SEC-ommd-env-swe-20261289）：5 檔 56+/14-，符合交接單驗收條件。commit 訊息含 Task ID SEC-ommd-env，HEAD 為 4ba953c5；未在本機編譯（build/test 由 GitHub Actions 判定），不合併、不寫測試報告/QA、未移除 worktree。靜態審查：bash.rs 與 hook.rs 在 `sh -c` 子行程 spawn 前 `env_remove` SENSITIVE_ENV_VARS（OMMD/ANTHROPIC/OMD 認證與金鑰變數）；env.rs 新增該常數與 `ensure_dir_700()`（0o700 僅 Unix；非 Unix 僅建立目錄）；session.rs 與 cli_session_store.rs 的 `set_pr`/`load_existing`/`load_or_create` 皆以 `ensure_dir_700` 取代 `fs::create_dir_all`。四個 crate 均已依賴 oh-my-moda-config，匯入與 pub 項可解析；無 scripts/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀目錄、無 crates/ 外 .rs、無憑證，也未讀取／列印／傳遞 ~/.config/litellm-moda/master_key、~/.config/claude-oauth/*、~/.config/nvidia/*。無明顯正確性缺陷，無刪除既有行為，無與任務無關的改動。判定 PASS，可由 platform 以 merge commit 併入 main。
