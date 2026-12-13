@@ -146,7 +146,7 @@ impl SkillManager {
             }
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
-            "/permissions" => self.handle_permissions(parts).await,
+            "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
@@ -280,7 +280,7 @@ impl SkillManager {
     /// rules with validation status, or add/remove a rule in the writable
     /// settings file. Invalid rules are refused with an actionable reason and
     /// are never written to any settings layer (FR-116-01..04).
-    async fn handle_permissions(&self, parts: Vec<&str>) -> anyhow::Result<Option<String>> {
+    async fn handle_permissions(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
@@ -288,10 +288,10 @@ impl SkillManager {
                 // REQ-173：追加閘門狀態行（啟用時含鍵名與來源；未啟用時明示未啟用）。
                 out.push_str(&format!(
                     "閘門 disableBypassPermissionsMode：{}\n",
-                    if self.settings.disable_bypass_gate.enabled {
+                    if agent.settings.disable_bypass_gate.enabled {
                         format!(
                             "啟用（來源：{}）",
-                            self.settings
+                            agent.settings
                                 .disable_bypass_gate
                                 .source
                                 .as_deref()
@@ -303,10 +303,10 @@ impl SkillManager {
                 ));
                 out.push_str(&format!(
                     "閘門 disableAutoMode：{}\n",
-                    if self.settings.disable_auto_gate.enabled {
+                    if agent.settings.disable_auto_gate.enabled {
                         format!(
                             "啟用（來源：{}）",
-                            self.settings
+                            agent.settings
                                 .disable_auto_gate
                                 .source
                                 .as_deref()

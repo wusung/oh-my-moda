@@ -9,13 +9,15 @@ use crate::settings::{FallbackParse, PermissionMode, PermissionPrompts, Settings
 /// - 字串 `"disable"`（大小寫敏感，與 CC 對齊）→ 閘門啟用。
 /// - 布林 `false` 或缺席 → 閘門不啟用。
 /// - 其他一切（`true`、`"yes"`、`1`、`null`、物件、陣列）→ 閘門啟用＋警告（fail-closed，寧鎖不放）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// `Ambiguous` 保留原始值的 JSON 表示（`true`/`"yes"`/`1`/`null`/`{}`/…），供 AC-173-05 警告顯示該鍵值。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum GateValue {
     #[default]
     Absent,
     Off,
     On,
-    Ambiguous,
+    /// 原始值非 `"disable"` 字串亦非 `false`；`String` 為該值經 `serde_json::Value::to_string()` 後的表示
+    Ambiguous(String),
 }
 
 impl<'de> Deserialize<'de> for GateValue {
@@ -27,7 +29,7 @@ impl<'de> Deserialize<'de> for GateValue {
         Ok(match v {
             serde_json::Value::String(s) if s == "disable" => GateValue::On,
             serde_json::Value::Bool(false) => GateValue::Off,
-            _ => GateValue::Ambiguous,
+            _ => GateValue::Ambiguous(v.to_string()),
         })
     }
 }
@@ -46,34 +48,30 @@ pub struct GateState {
 /// bypass 閘門的值提取（`permissions.disableBypassPermissionsMode`）。
 pub fn pick_bypass(s: &Settings) -> (GateValue, Option<&str>) {
     (
-        s.permissions.disable_bypass_permissions_mode,
+        s.permissions.disable_bypass_permissions_mode.clone(),
         Some("permissions.disableBypassPermissionsMode"),
     )
 }
 
 /// auto 閘門的值提取（頂層 `disableAutoMode` 與 `permissions.disableAutoMode` 別名取 OR）。
 pub fn pick_auto(s: &Settings) -> (GateValue, Option<&str>) {
-    let top = s.disable_auto_mode;
-    let perm = s.permissions.disable_auto_mode;
-    match (top, perm) {
-        (GateValue::On, _) | (_, GateValue::On) => (
-            GateValue::On,
-            if top == GateValue::On {
-                Some("disableAutoMode")
-            } else {
-                Some("permissions.disableAutoMode")
-            },
-        ),
-        (GateValue::Ambiguous, _) | (_, GateValue::Ambiguous) => (
-            GateValue::Ambiguous,
-            if top == GateValue::Ambiguous {
-                Some("disableAutoMode")
-            } else {
-                Some("permissions.disableAutoMode")
-            },
-        ),
-        _ => (GateValue::Off, None),
+    let top = s.disable_auto_mode.clone();
+    let perm = s.permissions.disable_auto_mode.clone();
+    if matches!(&top, GateValue::On) || matches!(&perm, GateValue::On) {
+        let key = if matches!(&top, GateValue::On) {
+            "disableAutoMode"
+        } else {
+            "permissions.disableAutoMode"
+        };
+        return (GateValue::On, Some(key));
     }
+    if matches!(&top, GateValue::Ambiguous(_)) {
+        return (top, Some("disableAutoMode"));
+    }
+    if matches!(&perm, GateValue::Ambiguous(_)) {
+        return (perm, Some("permissions.disableAutoMode"));
+    }
+    (GateValue::Off, None)
 }
 
 /// 評估單一閘門鍵在 managed ∪ file 層的 any-true-wins 結果。
@@ -99,7 +97,7 @@ pub fn eval_gate(
                     key = k.map(|s| s.to_string());
                 }
             }
-            GateValue::Ambiguous => {
+            GateValue::Ambiguous(raw) => {
                 enabled = true;
                 if source.is_none() {
                     source = Some(path.display().to_string());
@@ -107,7 +105,7 @@ pub fn eval_gate(
                 }
                 if !ambiguous_warned {
                     warnings.push(format!(
-                        "閘門鍵值非 \"disable\" 亦非 false，視為啟用（fail-closed）：{}",
+                        "閘門鍵值 {raw} 非 \"disable\" 亦非 false，視為啟用（fail-closed）：{}",
                         path.display()
                     ));
                     ambiguous_warned = true;
