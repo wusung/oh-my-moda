@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-107-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+本 PR（head 49615f05e82f932c106953b98226d5d06519b5c7，+16/−3，4 檔）依 2026-12-14 使用者裁示（起因 SA-208／SA-010／SA-201），將「lead 裁決要和 backlog 狀態、後續單一致」寫入派工規則：roles.md 新增裁決→backlog Status→後續單對照表（延期＝Pending＋Notes、等釐清／等前置＝Blocked、僅需求取消才用作廢、續做不動），並要求同一個 commit 同步改 backlog、開後續單（*-exclude-pm.md／*-clarify-pm.md）、把 PR 紀錄 handoff/<ID>-merge-platform.md 移 handoff/archive/，Reply 逐項貼證據；lifecycle.md 關閉 task PR 段落追加對照表參照；pr_lib.py round_limit 輪數上限步驟拆為步驟 3（依對照表同一 commit 更新 backlog 狀態、開後續單、移 PR 紀錄）＋步驟 4（裁決寫 Reply、最後一行 `**裁決完成：**`），work_audit.py pr-round-limit 追加同一說明並註明「延期≠作廢」。pr_close.py 已存在，引用路徑正確。
+
+所有改動為流程文件與回覆模板字串，無程式碼行為變更；未刪除既有行為、無無關改動、未繞過 git-guard／merge-guard／權限設定、無憑證外洩（checks.md 標記的 pr_lib.py:100「openai-key」為 docstring 中的 Task ID 範例文字，非金鑰，屬誤報），亦無備份／暫存檔與衝突標記。改到的路徑非資源類／策略面，PASS 後可由 platform 自動合併，無須上報使用者。
+
+**Head：** 49615f05e82f932c106953b98226d5d06519b5c7
+**Review：** PASS
