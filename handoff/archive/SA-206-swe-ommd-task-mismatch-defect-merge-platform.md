@@ -29,3 +29,15 @@ a87708c4 SA-206-swe-ommd-task-mismatch-defect: 修復 swe-ommd session task 與 
 
 ## 封存（lead，2026-12-13）
 合併單已過期：PR #92 已合併至 main（commit 7fb17770 IS ancestor of main，實際改動 a87708c4 IS ancestor of main）。分支 SA-206-swe-ommd-task-mismatch-defect-swe-20261277 無本地 worktree，main 上已有對應程式碼 commit，本合併單無進一步處理必要，移至 handoff/archive/ 作廢。
+
+## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** MERGE-UNKNOWN 裁決：作廢。SA-206-swe-ommd-task-mismatch-defect-merge-platform.md 對應的 PR #92 已合併至 main（merge commit 7fb17770、改動 commit a87708c4 均為 main 祖先），分支 SA-206-swe-ommd-task-mismatch-defect-swe-20261277 無本地 worktree，main 上已有程式碼 commit。合併單無進一步處理必要，移至 handoff/archive/ 作廢，無需續做、無需派工。
+**派給誰:** 無需派工（PR #92 已合併，合併單已封存）
+**不需修:** 是（分支已合入 main，改動已過期，作廢無需修正）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-206-swe-ommd-task-mismatch-defect-merge-platform.md
+**預計驗證方式:** 
+- 確認 `git merge-base --is-ancestor a87708c4 main` 為 IS ancestor，
+- 確認 `git merge-base --is-ancestor 7fb17770 main` 為 IS ancestor，
+- 確認 `handoff/archive/SA-206-swe-ommd-task-mismatch-defect-merge-platform.md` 存在，
+- 確認 `handoff/SA-206-swe-ommd-task-mismatch-defect-merge-platform.md` 不再存在，
