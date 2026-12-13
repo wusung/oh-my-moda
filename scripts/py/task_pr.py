@@ -42,7 +42,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 
-RID_RE = re.compile(r"^[A-Z]+-[A-Za-z0-9]+[a-z]?(-[A-Za-z0-9._-]{1,80})?$")
+RID_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?(-[A-Za-z0-9._-]{1,80})?$")
 BODY_MARK = L.BODY_MARK
 FOOTER = "🤖 Generated with [Claude Code](https://claude.com/claude-code)"
 MAX_BODY = 65536

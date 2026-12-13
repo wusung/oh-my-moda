@@ -43,11 +43,11 @@ PLAT_PANE = "wD:pZ"
 REL_TRIAGE = "rel-triage"
 REL_PM = "rel-pm"
 REL_CAP = 2                    # rel-swe-<n> 上限（同 lib-roles.sh REL_CAP；不計入 swe CAP）
-TASK_RE = r"[A-Z]+-[A-Za-z0-9]+[a-z]?"
+TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
 # 任務分支（swe 的 <TaskID>-<label>；main_merges.py（lib-release.sh batch_merges）的 task 分類同一套判定）
-TASK_BR_RE = re.compile(r"^[A-Z]+-[A-Za-z0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
+TASK_BR_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
 # 出版線修正分支（2026-12-10 A5／C1）：不是 task 分支；以 task_pr.py 開 PR（類別 fix）。REGRESS-<hash>- 不論 hash 長相一律算修正分支
 #   （舊判定：REGRESS-1234567-x 合 TASK_BR_RE 而被當成 task、REGRESS-37237a7-x 不合，依 hash 長相不一致）。
 FIX_PREFIX_RE = re.compile(r"^(RELEASE-v|REGRESS-|INTEGRATE-|FIX-|DEVELOP-)")
