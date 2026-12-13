@@ -12,3 +12,7 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+裁決：PR #89 作廢並關閉（PR-CLOSE OK #89）。SA-206 已以 PR #92 (7fb1777096ef) 合入 main（用戶確認 worktree SA-206-swe-ommd-task-mismatch-defect-swe-20261277 已移除、分支已刪除、收尾完成），PR #89 (分支 SA-206-swe-1197，head 1ce90a27) 已被取代，不再續做，不再佔用唯一 swe 名額。退回原因（d018 測試失敗、與 main 衝突、CI FAIL run 49035958312、review agent FAIL）皆為實作缺陷，但程式碼已以 PR #92 合入，故無需再修 PR #89。
+**Done：** PR #89 已關閉，SA-206 已合入 main（PR #92），SA-206-round-limit-lead 結案。
+**裁決完成：** 2026-12-13 09:00
