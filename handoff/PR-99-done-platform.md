@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-13 13:36
+
+**Done：** PR-99-done-platform（SA-060）收尾狀態：
+- Step 1 CI：NOREGRESS run=49068638047 base=49063001928，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-060.md 與 docs/qa/SA-060.md 已寫入（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（SA-060 為 regex-defect 修正，非使用者入口功能）。
+- Step 4 commit：19bf065d「PR-99 SA-060: 合入收尾報告」，創建兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-060-swe-ommd-regex-defect-swe-20261288` 已移除，分支 SA-060-swe-ommd-regex-defect-swe-20261288 已刪除。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：SA-060 已經 PR #99 合入 main（c2c0b4b35a3d），報告 docs/test-reports/SA-060.md。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-13 13:36。
