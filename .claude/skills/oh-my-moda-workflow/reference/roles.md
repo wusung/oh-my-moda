@@ -63,6 +63,16 @@
 - 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`（`git -C <worktree> diff > handoff/backup/<TaskID>/<TaskID>-swe-N.diff`，副檔名 `.diff` 或 `.patch`），關 tab 或退回（關 tab 防護 herdr-prompt-guard 看到該目錄有比工作樹最新修改還新的 diff／patch 才放行未 commit 的 swe tab；存檔後又改了工作樹就要重存），再指派新 swe-N（附原 Task ID）。
 - **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
 - **關閉 task PR**（使用者 2026-12-13：「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關。不要再我手動關」）：被同一 Task ID 新 PR 取代（work_audit `pr-superseded`）、輪數上限（`pr-round-limit`）或裁決作廢／排除／無程式碼可修的 task PR，lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py <n> --reason "<理由>" [--superseded-by <M>]` 關閉（或安排 sa 執行），不交使用者、不交 coordinator（lifecycle.md §3.0）。
+- **裁決要和 backlog 狀態、後續單一致**（使用者 2026-12-14：「直接寫進派工規則」；起因：SA-208／SA-010／SA-201 的 Reply 寫「延到下一版」或「待 PM 釐清後重排」，backlog 卻標「作廢」、也沒開交 PM 的單，任務不會再被排回；PR 紀錄沒封存，稽核每輪升級）。lead 關 task PR、停止續做或撤下任務時，依下表在**同一個 commit** 改 backlog、開後續單、把 PR 紀錄 `handoff/<ID>-merge-platform.md` 移到 `handoff/archive/`，Reply 逐項貼證據（`git log -1 --oneline`、`ls handoff/archive | grep <ID>`）：
+
+  | 裁決 | backlog Status | 後續單 |
+  |---|---|---|
+  | 延到下一版（排除） | `Pending`，Notes 寫「v<X.Y.Z> 排除：<理由>」 | `handoff/<ID>-exclude-pm.md`（PM 以 release-plan.sh 排除；見上一條） |
+  | 等需求釐清 | `Blocked`，Notes 寫等誰、等什麼 | `handoff/<ID>-clarify-pm.md`（交 PM；需求文件問題 PM 再轉 sa），釐清後 PM 改回 `Pending` |
+  | 等其他任務（前置未滿足） | `Blocked`，Notes 寫前置 Task ID | 前置任務沒有 backlog 列時開單交 PM 登錄 |
+  | 作廢（永久不做） | `作廢`，Notes 寫理由 | 無；**只用於需求本身取消**，不得用於延期、等釐清或等前置 |
+  | 續做 | 不變 | 同一分支重派 swe（派工單寫沿用分支與退回單路徑） |
+
 - 決定寫在交接單 `## Reply`，附理由。
 
 ## pm（wD:pW）
