@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-97-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 936a5a068693f5dcfbb6474fd3a58792a79071bb
+**Review：** FAIL
+- SA-201｜實作缺陷｜（1）無 bracketed paste 終端（或 pty 停用該模式）未實作 FR-201-02 的「≥2 個換行視為一次貼上」啟示法（OQ-3 未落實），多行貼上被逐行 read_line 並分別提交，違反 AC-201-05（應僅提交一次、含全部 5 行）。（2）bracketed paste 結束後，同一 stdin 資料塊內佔位符前的 `before` 與結束後的 `after`，與折疊佔位符各自成為獨立 `inputs` 單元並分別 `agent.run`，一次貼上＋後續文字變成多次提交，模型收不到「完整貼上內容＋該文字」的單一次提交，違反 FR-201-02「不得拆成多次提交」與 AC-201-03。（次要）paste cache 寫入／權限操作以 `let _ =` 靜默忽略錯誤。註：diff 未新增 AC-201-10 要求的 pty 整合測試（AC-201-01/05/06），該項由 GitHub Actions / cargo test --workspace 判定。
