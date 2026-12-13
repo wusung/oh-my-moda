@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-96-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 601401f1ca82cc6a9afeeebc768636c77c4f3c40
+**Review：** PASS
+
+判定摘要：本 PR 只改三個檔，皆與 commit 訊息「work_audit: 退回／衝突 PR 已有 swe 在修時交給 swe 派工單項」一致。reference/automation.md 規則 15 補充「同類 PR 已有 swe 在修（handoff/<TaskID>-swe-N.md 且該 tab 存在）→ QUEUED，逾時改由該 swe 派工單項負責」；scripts/py/work_audit.py pr_slot_wait() 在名額檢查前，先以 tab label 與 handoff/<TaskID>-<label>.md 存在性判定是否已有 swe 在修該 Task ID，成立則回傳 QUEUED 並交由該 swe 派工單項負責，不繞過既有 CAP / 輪數上限 / 衝突 / lead 裁決判斷；tid 為空時不檢查，不會誤判非 task PR。scripts/tests/test_work_audit.py 新增 test_rejected_with_active_swe_delegates，涵蓋「無派工單→照常 STALE」與「有對應 dispatch 票且 tab 存在→QUEUED（即使名額未滿）」兩種情況。未發現正確性缺陷、既有行為刪除、無關改動、防護機制繞過、憑證外洩或備份／暫存檔；reference 與 code 已同步更新。
