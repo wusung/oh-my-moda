@@ -300,9 +300,10 @@ fn block_decision_with_config(
             // glob pattern 已 lexical normalize；不存在也視為可比對（不 fail-closed）。
             target
         } else {
-            resolve_target(&target, cwd).ok_or_else(|| {
-                fail_closed_deny("permissions.blockReadsOutsideWorkingDirectories", &target)
-            })?
+            match resolve_target(&target, cwd) {
+                Some(resolved) => resolved,
+                None => return Some(fail_closed_deny("permissions.blockReadsOutsideWorkingDirectories", &target)),
+            }
         };
         if !within_working_dirs(&resolved, &dirs) {
             return Some(format!(
@@ -316,7 +317,10 @@ fn block_decision_with_config(
     if config.block_writes && matches!(tool_name, "write" | "edit") {
         let path = tool_args.get("path").and_then(Value::as_str)?;
         let target = PathBuf::from(path);
-        let resolved = resolve_target(&target, cwd).ok_or_else(|| fail_closed_deny("permissions.blockWritesOutsideWorkingDirectories", &target))?;
+        let resolved = match resolve_target(&target, cwd) {
+            Some(resolved) => resolved,
+            None => return Some(fail_closed_deny("permissions.blockWritesOutsideWorkingDirectories", &target)),
+        };
         if settings_files(cwd, home).iter().any(|sf| {
             sf == resolved || sf.canonicalize().map_or(false, |c| c == resolved)
         }) {

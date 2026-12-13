@@ -145,9 +145,9 @@ fn unset_no_change() {
         let args = match tool {
             "bash" => json!({ "command": "echo hi" }),
             "glob" => json!({ "pattern": "src/**/*.rs" }),
-            _ => &json_args("main.rs"),
+            _ => json_args("main.rs"),
         };
-        let msg = block_decision_with_config(cfg(false, false), tool, args, &cwd, None, None);
+        let msg = block_decision_with_config(cfg(false, false), tool, &args, &cwd, None, None);
         assert_eq!(msg, None, "tool {tool} should not be blocked when unset");
     }
 }
