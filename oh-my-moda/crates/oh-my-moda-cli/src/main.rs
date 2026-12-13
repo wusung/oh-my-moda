@@ -125,7 +125,7 @@ fn main() {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
         }
     }
-
+    apply_max_turns(args.print, args.max_turns);
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }

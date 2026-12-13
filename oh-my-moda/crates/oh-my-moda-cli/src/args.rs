@@ -217,6 +217,12 @@ pub struct Args {
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
 
+    /// Maximum number of agentic loop turns (iterations) before the loop stops.
+    /// Applies to `--print` mode only; interactive mode rejects this flag with
+    /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
+    #[arg(long, value_name = "N")]
+    pub(crate) max_turns: Option<u32>,
+
     /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
     pub(crate) output_format: String,
@@ -464,6 +470,23 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
         return Err(format!("--name is too long ({} characters, max 300)", len));
     }
     Ok(())
+}
+
+/// REQ-196：`--max-turns` 僅 `--print` 模式可用。
+/// `print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，
+/// 指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
+pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
+    if print {
+        if let Some(n) = max_turns {
+            // SAFETY: 在 tokio 執行緒與任何子執行緒啟動前呼叫，環境變數不會被並行存取。
+            unsafe {
+                std::env::set_var("OMMD_MAX_ITERATIONS", n.to_string());
+            }
+        }
+    } else if max_turns.is_some() {
+        eprintln!("Error: --max-turns is only supported with --print (-p). Use 'ommd -p \"<prompt>\" --max-turns N' or set OMMD_MAX_ITERATIONS to override the iteration limit in interactive mode.");
+        std::process::exit(2);
+    }
 }
 
 #[derive(Debug, clap::Subcommand)]
