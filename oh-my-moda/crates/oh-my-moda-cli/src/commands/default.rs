@@ -139,6 +139,13 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone());
+        // REQ-213 / FR-213-01: load custom agent types from --agents/--agents-file
+        // before running the print agent, so custom agent types are available.
+        if let Some(agents_input) = &args.agents {
+            if let Err(e) = print_agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
+                eprintln!("Warning: failed to load agent types: {}", e);
+            }
+        }
         // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
