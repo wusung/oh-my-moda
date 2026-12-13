@@ -2,9 +2,9 @@
 **PR:** #109 https://github.com/wusung/oh-my-moda/pull/109
 **分支：** SA-173-swe-20261303
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-173-swe-20261303
-**Head：** f0427c7846e41003c119b4fdcc783c3d0229d544
+**Head：** 144ee74b7db3d29842ccf1c4aeab96b8b307212c
 **標題：** SA-173: disableBypassPermissionsMode/disableAutoMode managed 閘門
-**開立：** task_pr.py 2026-12-14 04:30:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-14 05:41:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-173
@@ -12,11 +12,15 @@
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-173-swe-20261303
 **交接單：** handoff/SA-173-swe-20261309.md
 
-**本次修正：** oh-my-moda/crates/oh-my-moda-config/src/settings.rs 補 `use crate::permission_gate;`。0d6da7be／c0f6ba4b 新增 `permissions.disableBypassPermissionsMode`、`disableAutoMode`（頂層）與 `permissions.disableAutoMode` 的 `#[serde(rename = "...")]`，並在 `load_with_report`／`setup.rs::load_settings` 評估閘門（REQ-173），卻未 import permission_gate 模組；cargo build 編譯失敗（CI run 49154253974），PR #109 未合併。本次僅補 import 行，不改行程；serde 重命名與 CLI `--permission-prompts auto` 覆寫後重新套用閘門順序已由 c0f6ba4b 補齊。
+**本次修正：** 修正 PR #109 review agent FAIL（SA-173-verify-fail.md，head f0427c78，實作缺陷），在原分支 SA-173-swe-20261303 修正後重推同一張 PR（#109）重新 review。
 
-**原因：** PR #109 CI FAIL（cargo build 編譯失敗，實作缺陷；SA-173-verify-fail.md）。
+1. `oh-my-moda/crates/oh-my-moda-agent/src/slash_commands.rs`：`handle_permissions`（`impl SkillManager`）引用不存在的 `self.settings.disable_bypass_gate`/`disable_auto_gate`，導致 `cargo build` 在 crates/ 失敗。改為從 `Agent` 讀取設定（`agent.settings`，`Arc<Settings>`）；`handle_permissions` 新增 `agent: &mut Agent` 參數，呼叫處 `handle_slash_command` 已傳入 `agent`（與 `/permission-mode` 等既有處理器一致）。
+2. `oh-my-moda/crates/oh-my-moda-config/src/permission_gate.rs`：`GateValue::Ambiguous` 保留原始值的 JSON 表示；`eval_gate` 的歧義值警告現輸出「閘門鍵值 <值> 非 \"disable\" 亦非 false，視為啟用（fail-closed）：<路徑>」，滿足 AC-173-05「警告須含該值」。
+
+**原因：** PR #109 review agent FAIL（合入 main 前擋下，PR 未合併），依 verify-fail 建議在原分支修正並重推。
 
 **git log --oneline main..HEAD：**
+144ee74b SA-173: handle_permissions 從 Agent 讀取閘門設定，並將歧義鍵值寫入閘門警告（REQ-173）
 f0427c78 SA-173: 補 settings.rs 缺少的 permission_gate import，使 cargo build 通過（REQ-173）
 c0f6ba4b SA-173: 修正閘門鍵 serde rename 與 CLI --permission-prompts auto 覆寫順序（REQ-173）
 0d6da7be SA-173: 實作 disableBypassPermissionsMode/disableAutoMode managed 閘門（REQ-173）
