@@ -26,4 +26,6 @@
 
 **同時請 PM 登錄 defect**（Source=defect，優先度最高（擋部署），依據 `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.1-triage.md`）；僅同步登錄，不等 PM。`herdr agent prompt wD:pW "請登錄 defect：SA-212、release/v0.6.0 revert b60262b 衝突擋 v0.6.0-rc.1 出版，優先度最高（擋部署），依據 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.1-triage.md"`**
 
+swe 交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-212-rel-swe-20261297.md`（rel-swe-20261297，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-212-backport-v0.6.0`，分支 `SA-212-backport-v0.6.0`）。swe commit 後由 lead 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal SA-212-backport-v0.6.0` 封存；release.sh 下一輪合併此分支；同一修正以 `RELEASE-v0.6.0-<slug>` forward-merge 到 main。
+
 main 目前雜湊：`3dc5be89`；`wc -l AGENTS.md`：45。
