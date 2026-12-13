@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-13 07:25
+
+**Done：** PR-92-done-platform（SA-206）收尾狀態：
+- Step 1 CI：NOREGRESS run=49037334157 base=49028638345，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/SA-206.md 與 docs/qa/SA-206.md 已追加「## PR #92」段（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（SA-206 diff 僅 scripts/swe-ommd-start.sh、scripts/swe-ommd-reload.sh，非使用者入口功能）。
+- Step 4 commit：c07615b5「PR-92 SA-206: 合入收尾報告」，僅提交上述兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261277` 已移除，分支 SA-206-swe-ommd-task-mismatch-defect-swe-20261277 已刪除。
+- Step 6 通知 lead wD:pT：**已完成**。`herdr agent prompt wD:pT` 回傳 agent_status=done，通知已送達（SA-206 已經 PR #92 合入 main 7fb1777096ef，報告 docs/test-reports/SA-206.md）。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-13 07:25。
