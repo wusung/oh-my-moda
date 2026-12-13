@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-100-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ff4b7d5cc660783e81da197d4e39b84f97ec3e08
+**Review：** PASS
+
+SA-206-swe-ommd-task-mismatch-defect：scripts/swe-ommd-ensure.sh 重啟路徑補上與 start.sh／reload.sh 一致的 task 派發（session get task 為空時以 cwd 去掉 /oh-my-moda 後派發 Task ID，並以 --name '$TASK' 傳遞），3 行新增／2 行刪除，僅改本檔，無 REQ 編號；未刪除既有行為、無備份／巢狀目錄／憑證／衝突標記，bash_lint 與 merge platform 驗收條件皆符合，判定合入 main。
