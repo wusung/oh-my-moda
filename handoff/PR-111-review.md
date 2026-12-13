@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-111-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e8ab2730c4689a8c0572cf24609afd99ffa8fdbc
+**Review：** PASS
+
+本輪 SA-201（PR #111，head e8ab2730c4689a8c0572cf24609afd99ffa8fdbc）只修建構失敗：`interactive.rs` `process_stdin_line` 改用 `paste_session.as_mut()` 借用，`*paste_session = None;` 於借用結束後執行，排除 Rust E0382「use of moved value」，`cargo build --workspace` 編譯錯誤預期排除（以 GitHub Actions 判定；本輪不跑 cargo test，依 handoff 說明）。
+
+其餘退回項目（與 main 衝突、review agent FR-201-02／AC-201-03／AC-201-05、CI 49165548308）已於既往 commit（0edb5101、727b695a、3c8a54ed）處理並已在分支上；依範圍規則本輪不重複實作。files.txt 與 checks.md 確認：無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略面路徑、無憑證；`docs/notes/swe/SA-201.md` 為預期的非編譯 sweep 筆記，與任務相關。
+
+REQ-201 對齊：FR-201-01（800 字元／3 行折疊、`[Pasted text #N +M lines]`）、FR-201-02（bracketed paste DECSET 2004 優先；≥2 換行 stdin 資料塊視為一次貼上；多行貼上不拆分提交）、FR-201-03（佔位符永不送給模型）、FR-201-05（paste-cache `~/.moda/paste-cache/<sha256>`，檔 0600／目錄 0700，寫入／權限失敗改為印出通知而非 `let _ =` 靜默忽略）、FR-201-06（快取遺失移除佔位符並通知；`/` 指令情境不送出）、FR-201-07（提交前移除零寬字元）；NFR-201-01／03、NFR-201-04（非 TTY 不啟用 bracketed paste 與 stdin drain，行為與現版一致）。AC-201-01／05／06 由 `tests/sa201_paste_collapse.rs` 三項 pty 整合測試覆蓋（AC-201-10 `cargo test --workspace` 全綠以 GitHub Actions 判定）。全部 commit 訊息含 Task ID SA-201。
+
+小項（不阻塞合併，建議後續改進）：`paste/tests.rs` 單元測試以 `default_cache_dir()` 寫入真實 HOME 下的 `~/.moda/paste-cache`，未改用隔離臨時目錄；FR-201-04「貼上於 transcript 的標記形式」由實作者定義並文件化，本 diff 未涉及，可留待後續 REQ 補齊。
