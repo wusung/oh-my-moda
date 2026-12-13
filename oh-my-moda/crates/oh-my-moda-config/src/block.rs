@@ -84,7 +84,7 @@ fn permissions_block_bools(path: &Path) -> Result<(bool, bool), ()> {
     let mut reads = false;
     let mut writes = false;
     for (key, target) in [
-        ("blockReadsOutsideWorkingDirectories", &mut reads as &mut bool),
+        ("blockReadsOutsideWorkingDirectories", &mut reads),
         ("blockWritesOutsideWorkingDirectories", &mut writes),
     ] {
         match permissions.get(key) {
