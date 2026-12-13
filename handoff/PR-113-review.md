@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-113-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dcd7011ae7116558749f212b15180d372f12b0d3
+**Review：** FAIL
+
+- SA-213｜實作缺陷｜ExitWorktreeTool 移除 worktree 前未檢查未提交的變更，也未詢問使用者是否繼續，直接執行 `git worktree remove`（髒樹會失敗、無確認提示）；違反 FR-189-05 與 AC-189-05（應先提示「工作樹內有未提交變更，是否仍要移除？[y/N]」，使用者輸入 y 才移除，n 則保持不變）。
+- SA-213｜實作缺陷｜`worktree.baseRef` 設定未讀取：`resolve_base_ref()` 永遠使用 `git branch --show-current`（失敗則退回 main），未從設定讀取 fresh/head；違反 FR-189-07 與 AC-189-06。
+- SA-213｜實作缺陷｜`EnterWorktreeTool` 的 `path` 指向 `.claude/worktrees/` 外部時，未實作額外權限批准機制，僅驗證是否為有效 worktree；違反 FR-189-03 與 AC-189-04（外部有效 worktree 應被擋下，除非顯式允許）。
+- SA-213｜實作缺陷｜TUI 呈現（● EnterWorktreeTool(<name|path>) / ● ExitWorktreeTool，⎿ 縮排結果＋… +N lines）未實作，diff 未觸及 TUI；違反 FR-189-11 與 AC-189-01／AC-189-02。
+- SA-213｜實作缺陷｜worktree 內部存取隔離、`.worktreeinclude` 安全名單、`permissions.blockWritesOutsideWorkingDirectories`、風險 worktree 移除額外權限均未實作（僅將 enterworktree/exitreeworktree 加入 KNOWN_TOOLS）；違反 FR-189-04/06/08/09/10 與 AC-189-03/07/08。
+
+代碼品質方面未發現明顯正確性缺陷：無使用者輸入觸發的 panic/unwrap、無靜默吞錯、無刪除既有行為、無與任務無關的改動、未碰觸 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無憑證（與自動檢查 checks.md 一致）；KNOWN_TOOLS 已正確註冊 enterworktree、exitreeworktree，工具亦已註冊於 get_ommd_default_tools 與 get_tools_by_names。不過 PR 摘要與 commit 訊息宣稱「依 REQ-189 FR-189-01~15 實作」，實際上多項驗收條件（移除前確認、baseRef 設定、TUI 渲染、權限強制、.worktreeinclude）在本 diff 中缺項；建議 Lead 裁決：縮減本 PR 為「EnterWorktree／ExitWorktree 工具註冊基礎」（並修正摘要，將缺項排入後續里程碑），或補齊上列缺項後重提。判定 FAIL，退回 SA-213-swe-20261307 分支修正後重推。
