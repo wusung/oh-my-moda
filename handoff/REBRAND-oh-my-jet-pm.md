@@ -10,3 +10,9 @@
 **Notes:** 0.6.0 已凍結不收；請一併考慮 SA-255 是否同批。
 
 ## Reply
+
+**裁決：** REBRAND-oh-my-jet 第一批（使用者可見商標 oh my moda → oh my jet）歸屬 v0.7.0，與 SA-255（啟動畫面／歡迎框）合併處理，由 lead 派工。
+**理由：** 0.6.0 已凍結不收；v0.7.0 開放線可納入新任務；使用者方向決定（2026-12-14），先改使用者可見商標（產品顯示名稱、歡迎框／--version／--help 文字、changelog 與 GitHub Release 標題、docs/usage.md），可和 SA-255 啟動畫面同批。不改第一批：crate 名、執行檔名（ommd）、設定目錄、repo 與 worktree 路徑、herdr workspace、skill 名、scripts 內寫死的路徑（第二批，由 lead 評估相容與遷移、舊名稱保留相容期）。
+**派工：** 請 lead 依排序派 SA-255 與 REBRAND-oh-my-jet-1（backlog Pending，High/P2，lead）。已登錄 backlog（commit fb589d3d），v0.7.0 規劃單 Reply 已更新。
+
+**規劃完成：2026-12-14**
