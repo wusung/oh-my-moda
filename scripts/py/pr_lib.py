@@ -43,11 +43,11 @@ PLAT_PANE = "wD:pZ"
 REL_TRIAGE = "rel-triage"
 REL_PM = "rel-pm"
 REL_CAP = 2                    # rel-swe-<n> 上限（同 lib-roles.sh REL_CAP；不計入 swe CAP）
-TASK_RE = r"[A-Z]+-[0-9]+[a-z]?"
+TASK_RE = r"[A-Z]+-[A-Za-z0-9]+[a-z]?"
 BATCH_RE = re.compile(r"^batch-[0-9]{8}-[0-9]{4}$")
 PR_RE = re.compile(r"^pr/[a-z0-9][a-z0-9._-]{0,60}$")   # 同 lib-batch.sh PR_RE
 # 任務分支（swe 的 <TaskID>-<label>；main_merges.py（lib-release.sh batch_merges）的 task 分類同一套判定）
-TASK_BR_RE = re.compile(r"^[A-Z]+-[0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
+TASK_BR_RE = re.compile(r"^[A-Z]+-[A-Za-z0-9]+[a-z]?-[A-Za-z0-9._-]{1,80}$")
 # 出版線修正分支（2026-12-10 A5／C1）：不是 task 分支；以 task_pr.py 開 PR（類別 fix）。REGRESS-<hash>- 不論 hash 長相一律算修正分支
 #   （舊判定：REGRESS-1234567-x 合 TASK_BR_RE 而被當成 task、REGRESS-37237a7-x 不合，依 hash 長相不一致）。
 FIX_PREFIX_RE = re.compile(r"^(RELEASE-v|REGRESS-|INTEGRATE-|FIX-|DEVELOP-)")
@@ -92,10 +92,19 @@ def is_change_branch(b):
     return is_task_branch(b) or is_fix_branch(b)
 
 
+SWE_SUFFIX_RE = re.compile(r"-(rel-)?swe-[0-9]+$")
+
+
 def task_id(b):
-    """分支開頭的 Task ID（SA-200-swe-1121 → SA-200）；不符 → ""。"""
-    m = re.match(rf"^({TASK_RE})-", b or "")
-    return m.group(1) if m else ""
+    """分支的 Task ID：結尾是 -(rel-)swe-<數字> → 去掉這段（只去結尾一段：SA-200-swe-1121 → SA-200、
+    SA-206-swe-ommd-task-mismatch-defect-swe-20261291 → SA-206-swe-ommd-task-mismatch-defect；原取開頭 TASK_RE 誤得 SA-206，
+    2026-12-13 swe-20261291 tab 未被收）；否則取開頭 TASK_RE（SA-200-coord → SA-200）；不符 → ""。"""
+    b = b or ""
+    m = re.match(rf"^({TASK_RE})-", b)
+    if not m:
+        return ""
+    t = SWE_SUFFIX_RE.sub("", b)
+    return t if t != b and re.match(rf"^{TASK_RE}(-|$)", t) else m.group(1)
 
 
 def branch_kind(b):
