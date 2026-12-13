@@ -42,17 +42,23 @@
 STATUS WAIT v0.6.0 v0.6.0 沒有候選版（已凍結，rc.1 尚未成功）
 ```
   v0.6.0 為凍結線（rc.1 尚未成功）並積有未結出版阻斷單，但單一線 FAIL 僅擋該線（release.md「候選版」§3、§4），不阻開放線 v0.7.0；release.sh 依序處理 待正式線 → 開放線 → hotfix。
-  （註：release-status 輸出的略過欄仍顯示 b60262ba4adf 3dfe7c3b3350；已隨後以 release-plan.sh --skip 3dfe7c3b3350 將略過欄改為僅 3dfe7c3b3350，見下方 PLAN OK。）
-- `bash scripts/release.sh --plan-picks 0.7.0`：
+- `bash scripts/release-plan.sh --skip 3dfe7c3b3350`：
 ```
-PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@250cef4a 切點=main@250cef4a
-  任務：SA-060
-  計畫排除：SA-010 SA-205 SA-208 SA-209
-PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
+release.sh --dry-check：RELEASE SKIP v0.6.0 沒有新的相關變動；v0.7.0 開放線等 PM 規劃下一版（/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-PLAN-v0.7.0-pm.md Reply 區 **規劃完成：**）；
+PLAN OK 略過 3dfe7c3b3350 10314163
 ```
-- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md 主表，Pending／Redo，High／P0 優先順序）：SA-202 Redo High、SA-203 Redo High、D-023 Redo High、CC-ALLTOOLS Pending High、SA-201 Pending High、PARITY Pending High、SA-172 Pending High、SA-173 Pending High、SA-180 Pending High、SA-196 Pending High、SA-213 Pending High、SA-214 Pending High、SA-215 Pending High、SA-217 Pending High、SA-221 Pending High、SA-237 Pending High、SA-238 Pending High、OMMD-TASK-TRACKING Pending High、OMMD-UTF8-ERROR Pending High、D-020 Pending High、D-022 Pending High、D-025 Pending High、D-026 Pending High、D-027 Pending High、D-028 Pending High、D-029 Pending High、SA-245 Pending Medium、SA-249 Pending P0。backlog.md 不存在（docs/requirements/ 僅含 README.md，整個 repo 搜尋無 backlog.md），無法逐條與主表對齊；以下 28 條為先前規劃清單，由 lead 派工時再與 lead 核對狀態（SA-245 為 Medium 非 High，已修正）。
-  非本版目標：SA-200／SA-210（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-248（Pending P0）→ v0.6.0 線；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
+  略過欄已修正：移除 b60262ba4adf（SA-212 合併，已納入 0.6.0 線，不應同時列在 略過），僅保留 3dfe7c3b3350（SA-011 batch 合併，已是 0.5.0/0.6.0 切點祖先，已隨舊線出貨，跨版延續保留防止誤 cherry-pick）。
+
+- backlog 目標任務核對（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：
+  - Redo High（lead）：SA-202、SA-203、D-023
+  - Pending High（lead）：CC-ALLTOOLS、SA-201、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029
+  - Pending Medium（lead）：SA-245
+  - Pending P0（lead）：SA-249
+  - Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
+  - 已排除／不列 v0.7.0：SA-205（Excluded）、SA-208（作廢）、SA-209（Excluded）、SA-010（作廢 Medium）、SA-060（Deployed，v0.6.0 線）、SA-248（Pending P0，v0.6.0 線）
+
+  交 lead 派工，派工時再與 lead 核對狀態。
+  非本版目標：SA-200／SA-210（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
 
 **排除（保留／移除與理由）：**（跨版延續，僅為上一版加的才移除；本次無移除，故未執行 release-plan.sh，無 PLAN OK 輸出）
 - SA-205：保留。backlog 標 Excluded（作廢 v0.5.0）：device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估。v0.7.0 不納入。
