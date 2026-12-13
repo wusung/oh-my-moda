@@ -669,10 +669,14 @@ def audit_prs(f, items):
 
 
 def pr_slot_wait(f, nx, ref, st=""):
-    """輪數上限已由 lead 裁決（round-limit 單 Reply 已結案）、待解衝突、或推進器待開 swe 修退回（PR REJECTED）的 task PR，swe 名額已滿 → 排隊說明；否則 ""。"""
+    """已有 swe 在修同一 Task ID → 交給 swe 派工單項；輪數上限已由 lead 裁決（round-limit 單 Reply 已結案）、待解衝突、或推進器待開 swe 修退回（PR REJECTED）的 task PR，swe 名額已滿 → 排隊說明；否則 ""。"""
     rej = nx == "pr-pump" and st.startswith("PR REJECTED")   # verify-fail SWE-FIX SKIP 名額滿（2026-12-13 #93）
     if (nx not in ("pr-round-limit", "pr-conflict") and not rej) or f.tabs is None:
         return ""
+    tid = L.task_id(ref)
+    for lab in f.tabs:   # 已有 swe 在修這個 Task ID（推進器 SWE-FIX STARTED／lead 派工）→ 逾時由該 swe 派工單項負責（2026-12-13 #93）
+        if tid and re.fullmatch(r"(rel-)?swe-[0-9]+", lab) and (f.ctx.handoff / f"{tid}-{lab}.md").exists():
+            return f"由 {lab} 修正中（handoff/{tid}-{lab}.md；逾時見該派工單項）"
     if sum(1 for lab in f.tabs if re.fullmatch(r"swe-.+", lab) and lab != "swe-ommd") < CAP:
         return ""
     if nx == "pr-conflict":

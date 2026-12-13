@@ -495,6 +495,18 @@ class Pr(Base):
         self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "名額空出 → 照常逾時")
 
 
+    def test_rejected_with_active_swe_delegates(self):
+        """退回 PR 已有 swe 在修（handoff/<TaskID>-swe-N.md＋tab 在）→ QUEUED 交 swe 派工單項，即使名額未滿（2026-12-13 #93）。"""
+        self.set_prs([pr(9, "SA-7-swe-3", upd_min=200, now=self.now)])
+        (self.pump / "prq-scan").write_text(
+            f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 CI FAIL（run 1）（退回：SA-7） {self.h}/SA-7-verify-fail.md\t\n")
+        self.set_tabs({**RESIDENT, "swe-4": "wD:a"})
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "swe tab 不是修這個 Task ID → 照常逾時")
+        self.ticket("SA-7-swe-4.md", body="**Task ID:** SA-7\n", age_min=10)
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #9", out)[0], "QUEUED")
+        self.assertIn("由 swe-4 修正中", out)
+
     def test_swe_cap_file_overrides_default(self):
         """swe_cap.py 設定檔決定上限（使用者 2026-12-13 動態調整）：預設 2 時一個 swe 不算滿；設 1 → 滿。"""
         self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now)])
