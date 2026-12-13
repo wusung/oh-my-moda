@@ -375,7 +375,7 @@ fn process_stdin_line(
     paste_state: &mut PasteState,
     inputs: &mut Vec<String>,
 ) {
-    if let Some((before, buf)) = paste_session {
+    if let Some((before, buf)) = paste_session.as_mut() {
         // 續接跨多次 read_line 的 bracketed paste 內容。
         buf.push_str(raw);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
