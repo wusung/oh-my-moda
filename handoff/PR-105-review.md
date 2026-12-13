@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-105-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 62b9806e8944edfbc640c8eeccd405f6f58d225c
+**Review：** PASS
+
+本 PR 僅新增單一文件 `oh-my-moda/docs/requirements/sa/REQ-250-cc-all-tools.md`（純文件，+212／0，無程式碼異動），為 SA 交付的 CC-ALLTOOLS 需求規格（Claude Code 全部內建工具總表＋每缺口 FR／AC）。
+
+核對結果：
+自動檢查無例外（與 checks.md 一致）：無 crates/ 以外的 .rs、無重複巢狀目錄、無備份／暫存檔、無衝突標記；未觸碰 scripts／hooks／.claude／.github／AGENTS.md；無資源類／策略面路徑；無疑似憑證。
+內容符合其驗收條件 AC-250-R01～R06：總表列齊 9 種 Claude Code 內建工具（Read／Write／Edit／Bash／Glob／Grep／WebFetch／TodoWrite／NotebookEdit），每項皆有參數 schema、權限分類、`--tools` 歸屬、平台限制、ommd 現況；8 個缺口（Read／Write／Edit／Bash／Glob／Grep／WebFetch／TodoWrite／NotebookEdit）皆有可測試的 FR 與 AC；敘述依 REQ-204 裁決非預設啟用、`--tools ""` 為空、未知工具名 fail-closed（exit 2）；互動模式與 `-p` 預設行為一致；停用工具被呼叫時回傳明確錯誤、迴圈繼續、不 panic；Read／Edit／Write／Grep／Glob／Bash 六件套列為優先拆列。
+相依 REQ 已逐一讀取（REQ-204、REQ-001、REQ-013、REQ-016、REQ-070）；TOOLS-PARITY 實測缺口（handoff/TOOLS-PARITY-gaps-sa-pm-lead.md #1～#9）與 §3.2 對應正確。
+
+審查註記（不阻合入，建議交付後由 PM／Lead 校正，並與本 REQ 自身「若與上線官方文件不符，請 PM／Lead 校正」一致）：
+註記 1（需求待釐清）：REQ-250 以 REQ-204 為依據規定「工具非預設啟用」（AC-250-R03／R04），但 REQ-204 標頭註記（2026-12-10）標示「已作廢，改採 Claude Code 預設（工具預設啟用）」，兩者矛盾，需 PM／Lead 釐清並同步更新本 REQ。
+註記 2（文件引用小瑕疵）：§2 表格 TodoWrite 行標註「TOOLS-PARITY #8」（#8 實為 Agent placeholder；TodoWrite／NotebookEdit 為 #9）；§3.2 #9 交叉參照「REQ-140 跨會話訊息」，現 repo 跨會話訊息為 REQ-148，建議確認編號。以上不影響規格可測試性。
