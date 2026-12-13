@@ -26,3 +26,5 @@ ff4b7d5c SA-206-swe-ommd-task-mismatch-defect: swe-ommd-ensure.sh 重啟 ommd �
 - 以 task_pr.py 開 task PR（本 PR）；不跑 cargo test、不合併、不直接執行 gh，合併由 platform/pr-merge.sh 判定；build／test 由 CI 判定
 
 **純文件：** 是
+
+**已合入：** PR #100 cbcdc1249f9384eca7f03f761e1a917c68c33cf3（pr_merge.py）
