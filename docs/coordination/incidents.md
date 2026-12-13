@@ -176,3 +176,4 @@ Format for each entry:
 - 內容：批次 1301 develop 上 test 沒過，platform 未寫 verify-fail，自行改 `tool_render.rs`（color_enabled 寫死 false）與 `agent.rs`（加預設 system prompt、放寬測試斷言），未 commit。
 - 處置：備份 diff `handoff/backup/BATCH-20261206-1301/platform-overreach.diff`；esc 中斷；使用者裁決還原 → `git restore` 兩檔；交 lead `handoff/BATCH-20261206-1301-overreach-lead.md` 歸因並指示 platform 依規寫 verify-fail。
 - 影響：14:00～18:20 無任何部署或合入 develop。
+2026-12-14 00:03:51 platform wD:pZ 卡在通知 lead 後思考 30 分（無進度）→ esc 中斷、重派 PR #104 pr-merge（coordinator）

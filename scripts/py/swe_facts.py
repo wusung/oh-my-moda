@@ -65,9 +65,9 @@ def cwd_worktree(ctx, cwds, paths):
     for c in cwds:
         c = c.rstrip("/")
         hit = max((w for w in paths if w.startswith(base) and (c == w or c.startswith(w + "/"))), key=len, default="")
-        m = re.match(rf"({L.TASK_RE})-", Path(hit).name) if hit else None
-        if m:
-            return hit, m.group(1)
+        t = L.task_id(Path(hit).name) if hit else ""
+        if t:
+            return hit, t
     return "", ""
 
 
@@ -94,22 +94,22 @@ def facts(ctx, lbl, cwds=()):
     cwt = ""
     if h:
         text = h.read_text(encoding="utf-8", errors="replace")
-        m = re.search(rf"Task ID:\**\s*({L.TASK_RE})", text)
+        m = re.search(rf"Task ID:\**\s*({L.TASK_RE}(?:-[A-Za-z0-9._]+)*)", text)
         full = h.name[:-len(".md")]
         full = full[:-len(f"-{lbl}")] if full.endswith(f"-{lbl}") else full
-        tid = m.group(1) if m else full
+        tid = L.SWE_SUFFIX_RE.sub("", m.group(1)) if m else full   # 欄位寫成分支名（SA-208-swe-20261249）→ 去結尾 swe 段
         if full != tid and ((hd / f"{full}-merge-platform.md").exists() or (hd / f"{full}-verify-fail.md").exists()):
             tid = full
         ht, hs = mtime(h), str(h)
     else:
-        wt = next((w for w in paths if re.search(rf"/{L.TASK_RE}-{re.escape(lbl)}$", w)), "")
+        wt = next((w for w in paths if re.search(rf"/{L.TASK_RE}[A-Za-z0-9._-]*-{re.escape(lbl)}$", w)), "")
         if wt:
             tid = Path(wt).name[:-len(f"-{lbl}")]
             hs = f"（無派工單，由 worktree {wt} 推得）"
             rc, o, _ = L.run(["git", "-C", wt, "log", "-1", "--format=%ct"], timeout=30)
             ht = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
         else:
-            pat = re.compile(rf"oh-my-moda-wt/{L.TASK_RE}-{re.escape(lbl)}\b")
+            pat = re.compile(rf"oh-my-moda-wt/{L.TASK_RE}[A-Za-z0-9._-]*-{re.escape(lbl)}\b")
             ms = sorted((p for p in hd.glob("*-merge-platform.md") if pat.search(p.read_text(encoding="utf-8", errors="replace"))),
                         key=lambda p: p.stat().st_mtime, reverse=True)
             cwt, ctid = cwd_worktree(ctx, cwds, paths) if not ms else ("", "")

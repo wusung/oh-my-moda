@@ -29,6 +29,7 @@
 //! - any other non-zero exit → a warning is printed to stderr and the stop is allowed.
 //! - exit 0 without a block decision → allow.
 
+use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 use oh_my_moda_config::settings::{HookCommand, Settings};
 use serde_json::{Value, json};
 use std::process::Stdio;
@@ -279,15 +280,19 @@ async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
         };
     }
 
-    let mut child = match Command::new("sh")
-        .arg("-c")
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
         .arg(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .kill_on_drop(true)
-        .spawn()
-    {
+        .kill_on_drop(true);
+    // 移除敏感憑證變數，避免 hook 子行程繼承完整環境並將
+    // API 金鑰外洩給模型或任務程式碼。
+    for var in SENSITIVE_ENV_VARS {
+        cmd.env_remove(var);
+    }
+    let mut child = match cmd.spawn() {
         Ok(c) => c,
         Err(e) => {
             return HookOutcome::Failed {

@@ -63,6 +63,16 @@
 - 中斷 swe 後不接手（§8.3）：先把半成品 diff 存到 `handoff/backup/<TaskID>/`（`git -C <worktree> diff > handoff/backup/<TaskID>/<TaskID>-swe-N.diff`，副檔名 `.diff` 或 `.patch`），關 tab 或退回（關 tab 防護 herdr-prompt-guard 看到該目錄有比工作樹最新修改還新的 diff／patch 才放行未 commit 的 swe tab；存檔後又改了工作樹就要重存），再指派新 swe-N（附原 Task ID）。
 - **排除或修到好由 lead 自行決定**（使用者 2026-12-08：「以後遇到問題 lead 要依現有資源與需求重要性自行決定。要排除 or 修到好」）：任務擋出版、驗收 FAIL、測試失敗、Redo 卡住時，lead 依現有資源（swe 名額、排隊中的工作、預估工時）與需求重要性（backlog 優先序、使用者指示）決定「從該版號線排除（延到下一版）」或「修到好再出」，不向 coordinator／使用者請示。排除的執行仍由 PM 以 `scripts/release-plan.sh` 做（出版計畫只由 PM 改，hook 強制）：lead 寫 `handoff/<TaskID>-exclude-pm.md`（Reply 前段寫 `**lead 裁決：排除 <TaskID…> 出 v<X.Y.Z>**`＋理由），PM 照做、不重新裁決，Reply 附 `PLAN OK` 與 `release.sh --lines` 輸出。
 - **關閉 task PR**（使用者 2026-12-13：「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關。不要再我手動關」）：被同一 Task ID 新 PR 取代（work_audit `pr-superseded`）、輪數上限（`pr-round-limit`）或裁決作廢／排除／無程式碼可修的 task PR，lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py <n> --reason "<理由>" [--superseded-by <M>]` 關閉（或安排 sa 執行），不交使用者、不交 coordinator（lifecycle.md §3.0）。
+- **裁決要和 backlog 狀態、後續單一致**（使用者 2026-12-14：「直接寫進派工規則」；起因：SA-208／SA-010／SA-201 的 Reply 寫「延到下一版」或「待 PM 釐清後重排」，backlog 卻標「作廢」、也沒開交 PM 的單，任務不會再被排回；PR 紀錄沒封存，稽核每輪升級）。lead 關 task PR、停止續做或撤下任務時，依下表在**同一個 commit** 改 backlog、開後續單、把 PR 紀錄 `handoff/<ID>-merge-platform.md` 移到 `handoff/archive/`，Reply 逐項貼證據（`git log -1 --oneline`、`ls handoff/archive | grep <ID>`）：
+
+  | 裁決 | backlog Status | 後續單 |
+  |---|---|---|
+  | 延到下一版（排除） | `Pending`，Notes 寫「v<X.Y.Z> 排除：<理由>」 | `handoff/<ID>-exclude-pm.md`（PM 以 release-plan.sh 排除；見上一條） |
+  | 等需求釐清 | `Blocked`，Notes 寫等誰、等什麼 | `handoff/<ID>-clarify-pm.md`（交 PM；需求文件問題 PM 再轉 sa），釐清後 PM 改回 `Pending` |
+  | 等其他任務（前置未滿足） | `Blocked`，Notes 寫前置 Task ID | 前置任務沒有 backlog 列時開單交 PM 登錄 |
+  | 作廢（永久不做） | `作廢`，Notes 寫理由 | 無；**只用於需求本身取消**，不得用於延期、等釐清或等前置 |
+  | 續做 | 不變 | 同一分支重派 swe（派工單寫沿用分支與退回單路徑） |
+
 - 決定寫在交接單 `## Reply`，附理由。
 
 ## pm（wD:pW）
@@ -113,6 +123,7 @@
 - peer review 由 review tab 審 task PR 取代（原 §1 swe 的「peer review」、Shared Agent Skill/Script 的「經 PR 與 peer review」）。
 - 做：在 `oh-my-moda-wt/<TaskID>-swe-N` 改 code（含單元測試）→ commit（訊息含 Task ID；本機不編譯，build／test 由 GitHub CI 判定）→ `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID> --title "<摘要>" --body-file -` 推分支、開 task PR（PR 紀錄 `handoff/<TaskID>-merge-platform.md` 由腳本寫；lifecycle.md §3.0）。不直接用 gh。
 - 生命週期：開出 task PR 後**推進器立即關 tab**（不等 review 結果；worktree／分支保留；tab label 對不上派工單時以 pane cwd 所在 worktree 判定，見 automation.md 規則 2）。PR 與 main 衝突 → 推進器推最新派工單指向該分支的 swe tab 在原 worktree 併 main 解衝突、重推；沒有這樣的 tab → 在 `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷），規則 10 以 swe-fix-start.sh 開 swe，`swe_facts` 判 conflict 階段（先 `git merge main`、解衝突、cargo check、commit、task_pr.py 重推）。verify-fail（merge-guard／CI／review FAIL）→ 推進器以 `scripts/swe-fix-start.sh <TaskID>` 開新 dev-N，沿用原分支與 worktree，交接單 `handoff/<TaskID>-swe-N.md`；修完以 task_pr.py 重推（同一張 PR 更新）即關 tab；名額滿則排隊。verify-fail 檔內有 `**暫停：** <理由>` 行時不開 dev-N（coordinator／triage 收斂用；刪除該行即恢復）。
+- **看結果時自己寫筆記**（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：接到自己任務的結果（PR 檢查沒過的修正單、QA 退回的 Redo 單）時，先 Read `docs/notes/swe/<TaskID>.md`（之前各輪的筆記），再在檔尾加一節 `## <日期> <label>`：**結果**／**根因**／**教訓**各 1～3 行、只寫事實，和修正同一個 commit。lead 派新單時交接單第一步要 swe 讀該任務的筆記。格式見 `docs/notes/swe/README.md`；修正單／Redo 單的步驟 2b 由 swe-fix-start.sh／swe-redo-start.sh 產生。
 - **Redo 專用 dev**：backlog 有 Redo 時保留一個 swe 名額；推進器規則 3 在沒有 swe 做 Redo 時以 `scripts/swe-redo-start.sh` 依 backlog 順序取第一個未處理的 Redo，從 main 開 worktree `<TaskID>-swe-N` 與 tab，交接單附退回原因（驗收檔、稽核紀錄、backlog Notes）；一次一個，交出合併單關 tab 後再開下一個。lead 只派 Pending，最多到 CAP−1 個 swe（CAP＝2 時＝1：backlog 有待處理的 Redo 或有 swe 在做 Redo 時，lead 的 Pending 最多 1 個 swe，另 1 個名額留給 Redo）。
 - **退回分類**：verify-fail（platform 批次寫，或 pr-merge.sh 依 review 逐任務 FAIL 清單寫／追加）與驗收 FAIL（PM 判定）都標 `**分類：** 實作缺陷` 或 `**分類：** 需求待釐清`。實作缺陷 → 推進器直接開 dev-N；需求待釐清 → 先推 PM 執行 `handoff/CLARIFY-procedure-pm.md`（要改 REQ 時協同 SA），退回檔出現 `**釐清完成：**` 行後才派 dev-N，結論寫進 dev 交接單；結論為「不需重派」則不派。dev 不實作退回檔註明屬其他任務的條件。
 - 測試與 QA：task／fix PR 的 build／test 由 GitHub CI 判定（pr-merge.sh 合併前查），platform 收尾時寫 `docs/test-reports/<ID>.md` 與 `docs/qa/<ID>.md` 留可稽核證據；PR 被退回或合併失敗時推進器通知 platform（只記錄、不動作），收尾時一併記在 `docs/qa/<ID>.md`。無證據檔視同未測。原 swe-N 中斷或 platform 驗證 FAIL 退回時，接手的新 swe-N 沿用同一分支與 worktree，附原 Task ID 與分支名。

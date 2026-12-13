@@ -114,7 +114,8 @@ NEXT = {
     "pr-superseded": "已被 PR #{m} 取代（同一 Task ID 有較新的 OPEN task PR）：lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py {n} "
                      "--superseded-by {m} --reason \"由 #{m} 取代\"` 關閉（不需使用者；使用者 2026-12-13）",
     "pr-round-limit": "退回已達輪數上限：lead Read handoff/<ID>-round-limit-lead.md 裁決；作廢／排除 → 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py "
-                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe",
+                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe；"
+                      "backlog 狀態、後續單、PR 紀錄封存依 roles.md lead「裁決要和 backlog 狀態、後續單一致」對照表（延期≠作廢）",
     "pr-orphan": "此 PR 的 head 不是 batch-*／pr/*（或非本 repo 帳號），沒有推進器規則處理：決定由誰審查合併或關閉",
 }
 

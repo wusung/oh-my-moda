@@ -1,3 +1,4 @@
+use oh_my_moda_config::env;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -86,7 +87,7 @@ pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), Sessio
 
 impl SessionStore {
     pub fn set_pr(&self, id: &Uuid, pr: &str) -> Result<(), SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(id);
         let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
         let mut record: SessionRecord = serde_json::from_str(&raw)
@@ -205,7 +206,7 @@ impl SessionStore {
 
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(id);
         if !path.exists() {
             return Ok(None);
@@ -282,7 +283,7 @@ impl SessionStore {
     /// Existing sessions are marked as used (runs += 1, last_used_unix updated).
     /// Returns (record, created_flag).
     pub fn load_or_create(&self, id: Uuid) -> Result<(SessionRecord, bool), SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(&id);
         let now = now_unix();
 
