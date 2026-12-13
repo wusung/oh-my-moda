@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-97-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5fc5753719a5557d253d7d9cb2c17f2f505a32b4
+**Review：** FAIL
+
+- SA-201｜實作缺陷｜AC-201-10 要求「新增 pty 整合測試覆蓋 AC-01/05/06」，但 diff 中僅有 paste/tests.rs 單元測試（60 行），未見任何 pty 整合測試，驗收條件未滿足。
+- SA-201｜需求待釐清｜AC-201-06 快取遺失時 `/` 命令情境應「取消提交、保留輸入框原文（含佔位符）」；expand_placeholders 僅移除佔位符並印出通知，未實作取消提交語義，且 ommd 為 read_line stdin 架構與 CC 輸入框架構不同，需釐清在此架構下如何落實。
+
+其餘驗收條件（AC-201-01～04、07～09）與 REQ-201 功能需求（bracketed paste 偵測、800 字元／3 行折疊、佔位符還原、零寬字元移除、paste cache 權限 0600／0700、--print/非 TTY 行為不變）在 diff 中均有對應實作，未發現明顯正確性 bug、刪除既有行為或與任務無關的改動。
