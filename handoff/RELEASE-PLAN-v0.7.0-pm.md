@@ -60,22 +60,23 @@ PLAN OK 略過 3dfe7c3b3350 10314163
   交 lead 派工，派工時再與 lead 核對狀態。
   非本版目標：SA-200／SA-210（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
 
-**排除（保留／移除與理由）：**（跨版延續，僅為上一版加的才移除；本次無移除，故未執行 release-plan.sh，無 PLAN OK 輸出）
+**排除（保留／移除與理由）：**（跨版延續；計畫欄已以 release-plan.sh 寫入，保留；本次無移除）
 - SA-205：保留。backlog 標 Excluded（作廢 v0.5.0）：device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估。v0.7.0 不納入。
 - SA-010：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派（backlog SA-010 作廢；交 PM 以 release-plan.sh 排除）。
 - SA-208：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除（延到下一版）：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地（backlog SA-208 作廢；交 PM 排除）。
 - SA-209：保留（計畫檔已寫入）。lead 2026-12-13 裁決 Excluded（延到下一版）：前置 REQ-005 未落地，swe-20261283 0 commit 已停工（backlog SA-209 Excluded；交 PM 排除）。
 （SA-208/SA-209 在 main 上暫無對應批次合併，排除欄寫入即生效；若後續有合併會在切分支／下一個 rc 時自動 revert。）
 
-**略過（保留／移除與理由）：**（跨版延續；本次無移除）
+**略過（保留／移除與理由）：**（跨版延續；已以 `release-plan.sh --skip 3dfe7c3b3350` 寫入，PLAN OK：10314163）
 - 3dfe7c3b3350（Merge branch 'SA-011-fix-permission-prompt' into batch-20261207-1140）：保留（計畫檔已寫入）。該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先（已隨舊線出貨）；skip 欄跨版延續，保留可防止被誤 cherry-pick 進任何線；無證據顯示應移除，暫不動。
+- b60262ba4adf（Merge pull request #73 from wusung/SA-212-swe-20261246）：已移出 略過 欄。該 merge 已納入 0.6.0 線（納入 b60262ba4adf@0.6.0），同時列在 略過 會互相矛盾（納入＝歸線，略過＝全線不 cherry-pick），故以 release-plan.sh --skip 僅保留 3dfe7c3b3350。
 
 **版號與 rc.1 切分支時機：**
 - 版號：v0.7.0（MINOR，計畫檔未寫 版號，自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
 - rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。兩項阻塞：(1) cadence 每天一次新版號：cut/v0.6.0 `# time 2026-12-13T18:09:06+08:00` 為今日（source release.sh，非 migrate），今日已開過新版號，v0.7.0 今日不切；(2) release.md §38「不增生版號」：最新待正式線 v0.6.0 已凍結且 rc.1 尚未成功（無 v0.6.0-rc.* tag），開放線先不切（`RELEASE SKIP v0.7.0 開放線等 v0.6.0 rc.1`）。無出版 hold。rc.1 切分支時機由 release.sh 排程決定（等 v0.6.0 rc.1 成功或下一 cadence 窗口：每天 18:00 後且當日未切過新版號）。
 
-**本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除。backlog.md 不存在（docs/requirements/ 僅含 README.md），以下為先前規劃清單，由 lead 派工時再與 lead 核對；Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo）、SA-203（Redo）、D-023（Redo）、CC-ALLTOOLS（Pending）、SA-201（Pending）、PARITY（Pending）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238（Pending High）、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending High）、D-020、D-022、D-025～D-029（Pending High）、SA-245（Pending Medium）；SA-249（Pending P0）。交 lead 派工。
+**本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo）、SA-203（Redo）、D-023（Redo）、CC-ALLTOOLS（Pending）、SA-201（Pending）、PARITY（Pending）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238（Pending High）、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending High）、D-020、D-022、D-025～D-029（Pending High）、SA-245（Pending Medium）、SA-249（Pending P0）。交 lead 派工，派工時再與 lead 核對狀態。
 
-**PLAN OK 輸出：** 無本次規劃未變更計畫檔（docs/releases/next.md 排除／略過欄已等於所需內容，未執行 release-plan.sh，故無 PLAN OK 輸出）。
+**PLAN OK 輸出：** PLAN OK 略過 3dfe7c3b3350 10314163（已執行 release-plan.sh --skip 3dfe7c3b3350，計畫檔 docs/releases/next.md 略過欄已改為僅 3dfe7c3b3350）。
 
-**規劃完成：2026-12-13**
+**規劃完成：2026-12-14**

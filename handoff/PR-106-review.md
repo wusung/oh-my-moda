@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-106-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+本 PR 僅將 git-guard.sh 主 tree merge 例外的角色由 pm 擴展為 pm 與 rel-pm，並同步更新 guards.md、release.md 參考文件，在 hooks-test.sh 補充 rel-pm 放行測試。commit 訊息「git-guard: rel-pm 也可把 changelog-* 以 --ff-only 合入主 tree」與實作一致；仍要求 --ff-only 並限 changelog-* 分支，未刪除既有對 pm 的行為，未繞過防護，亦無憑證外洩、無備份／暫存檔、無衝突標記；reference 檔與實作保持同步。
+**Head：** 8a6152b49afc173a563d8088bc7d3970436134c1
+**Review：** PASS
