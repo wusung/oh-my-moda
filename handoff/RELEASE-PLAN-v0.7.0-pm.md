@@ -65,7 +65,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；�
 - backlog 目標任務核對（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：
   - Redo High（lead）：SA-202、SA-203、D-023
   - Pending High（lead）：SA-201 **Blocked**（2026-12-14 lead 裁決：AC-201-06 需求待釐清、AC-201-10 pty 整合測試未補，等 PM 釐清，非作廢；規劃單原寫 Pending，以 backlog 為準）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029
-  - Pending Medium（lead）：SA-245
+  - Pending Medium（lead）：SA-245（backlog 同 ID 另見 High 行，派工時與 lead 確認）
   - Pending P0（lead）：SA-249
   - Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
   - 已排除／不列 v0.7.0：CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-205（Excluded）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-060（Deployed，v0.6.0 線）、SA-248（Pending P0，v0.6.0 線）。
@@ -90,6 +90,6 @@ PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；�
 
 **本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo High）、SA-203（Redo High）、D-023（Redo High）、SA-201（Pending High，等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY（Pending High）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238（Pending High）、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending High）、D-020、D-022、D-025～D-029（Pending High）、SA-245（Pending Medium）、SA-249（Pending P0）；新增：SA-255（Pending P2，啟動畫面／歡迎框，可與 REBRAND-oh-my-jet-1 合併）、REBRAND-oh-my-jet-1（Pending High，商標 oh my moda → oh my jet 第一批，使用者可見商標）。交 lead 派工，派工時再與 lead 核對狀態。
 
-**PLAN OK 輸出：** PLAN OK 略過 3dfe7c3b3350 10314163（已執行 release-plan.sh --skip 3dfe7c3b3350，計畫檔 docs/releases/next.md 略過欄已改為僅 3dfe7c3b3350）。
+**PLAN OK 輸出：** 本次無排除／略過欄位變更，未重複執行 release-plan.sh，故無新 PLAN OK。既執行：`PLAN OK 略過 3dfe7c3b3350 10314163`（計畫檔 docs/releases/next.md 略過欄已為僅 3dfe7c3b3350，見上方執行輸出）。
 
 **規劃完成：2026-12-14**
