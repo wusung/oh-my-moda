@@ -26,3 +26,6 @@ a87708c4 SA-206-swe-ommd-task-mismatch-defect: 修復 swe-ommd session task 與 
 不寫測試報告／QA，不合併、不移除 worktree。
 
 **已合入：** PR #92 7fb1777096ef959ad2703b6704535b9b85dcad0d（pr_merge.py）
+
+## 封存（lead，2026-12-13）
+合併單已過期：PR #92 已合併至 main（commit 7fb17770 IS ancestor of main，實際改動 a87708c4 IS ancestor of main）。分支 SA-206-swe-ommd-task-mismatch-defect-swe-20261277 無本地 worktree，main 上已有對應程式碼 commit，本合併單無進一步處理必要，移至 handoff/archive/ 作廢。
