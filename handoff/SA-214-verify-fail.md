@@ -1,0 +1,13 @@
+**Task ID:** SA-214
+**來源：** 任務分支 `SA-214-swe-20261310` 的 PR #114 review agent FAIL（head 75222d8b4859e34a982064b7514bb37a51adbbcb），PR https://github.com/wusung/oh-my-moda/pull/114
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-214｜實作缺陷｜crates/oh-my-moda-hooks/src/hook/tests.rs 仍呼叫舊簽名的 `run_pre_tool_use`（4 引數）與 `run_stop`（2 引數）；PR 為 FR-197-06 將兩函式新增 `scratchpad_dir` 參數，唯未同步更新該測試檔呼叫點 → `cargo test` 編譯失敗，CI build/test 不通過。
+> SA-214｜實作缺陷｜crates/oh-my-moda-agent/src/scratchpad/tests.rs `scratchpad_slug_replaces_non_alphanumeric` 以 `/tmp/my project-1.0` 期待 `-my-project-1-0`，但 slugify 依規格「所有非 [A-Za-z0-9] → `-`」會產出 `-tmp-my-project--1-0` → 斷言錯誤，執行時期測試失敗。
+> SA-214｜需求待釐清｜scratchpad 停用（enabled=false）時，`Agent::run` 仍呼叫 `loop_.set_scratchpad_dir(空路徑)`，PreToolUse／Stop  stdin 會帶入 `scratchpad_dir=""`，違反 FR-197-08「停用時 hooks 不帶該欄位」。
+> SA-214｜需求待釐清｜Windows 路徑（`%TEMP%\ommd\<hash16>\<session-id>\scratchpad\`、AC-197-10）在 `Scratchpad::new` 中未實作，僅 Linux 路徑分支；AC-197-10 規定無 Windows CI 時須附實作報告，本 PR 未附。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
