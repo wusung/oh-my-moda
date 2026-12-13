@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-109-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f0427c7846e41003c119b4fdcc783c3d0229d544
+**Review：** FAIL
+- SA-173｜實作缺陷｜oh-my-moda-agent/src/slash_commands.rs `handle_permissions`（`impl SkillManager`）引用 `self.settings.disable_bypass_gate` / `self.settings.disable_auto_gate`，但 `SkillManager` 僅有 `loaded_skills`、`config` 欄位，並無 `settings`（設定在 `Agent`，須經 `self.agent.lock()` 取得，參見 slash_commands.rs:559），`cargo build` 在 crates/ 失敗——與 PR #109 原先要修正的 CI 失敗（編譯錯誤）同款缺陷，閘門狀態顯示必須從 Agent 設定讀取才能編譯通過。另 AC-173-05 規定歧義值（如 `true`）的警告須含該值，實作僅輸出「閘門鍵值非 "disable" 亦非 false，視為啟用（fail-closed）：<路徑>」，未帶入實際值，與驗收條件文字不符，併同修正。
+
+查核摘要：0d6da7be（閘門實作）、c0f6ba4b（serde 重命名 `disableBypassPermissionsMode`/`disableAutoMode` ＋ CLI `--permission-prompts auto` 覆寫後重新套用閘門）、f0427c78（補 `use crate::permission_gate;`）已將先前 review 列出的兩個缺陷修齊；`permission_gate` 模組與 `apply_gate`/`apply_gates_to_settings` 依 REQ-173 在 `decide()` 之前評估 managed ∪ file 層（any-true-wins、歧義 fail-closed、fallback Manual），`warning_lines()` 輸出 `warning: permission-mode-gate key=... source=... requested=... fallback=Manual`，`/permissions` 追加閘門狀態；loop_.rs 與 setup.rs 均於決定模式前套用閘門，向下相容（未設閘門鍵＝零變更）。唯上述 slash_commands.rs 編譯錯誤與 AC-173-05 警告文字兩項尚未符合，故判 FAIL，退回原分支修正後重推重審。
