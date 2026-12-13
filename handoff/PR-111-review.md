@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-111-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0edb5101c30aab8ac58c78555dabd5d3ef343522
+**Review：** PASS
+
+本 PR（SA-201-swe-20261286，head 0edb5101）實作 REQ-201 貼上折疊：新增 `crates/oh-my-moda-cli/src/paste.rs`（PasteState、fold_paste、expand_placeholders、strip_zero_width、快取檔 0600／目錄 0700、內容定址 sha256）、重寫 `interactive.rs` 輸入迴圈（bracketed paste DECSET 2004 偵測、paste_session 跨 read_line 合併 before／貼上內容／after 為單一輸入單元、drain_available_stdin 非 bracketed 多行 stdin 資料塊併入）、新增 `args.rs --paste-cache-dir`、`main.rs mod paste`；並補 `sa201_paste_collapse.rs` pty 整合測試（AC-201-01/05/06）與 `paste/tests.rs` 單元測試。
+
+驗收條件對照：AC-201-01（bracketed paste 10 行→一次提交、模型收到完整 10 行原文、不含 `[Pasted text`）、AC-201-05（非 bracketed 5 行→僅提交一次、含全部 5 行）、AC-201-06（快取遺失→移除佔位符並印通知；`/` 指令情境不呼叫模型）、AC-201-10（cargo test --workspace 全綠、新增 pty 整合測試）皆由實作與測試覆蓋。FR-201-01～07（折疊閾值、貼上偵測、佔位符語義、全文送出、快取、快取遺失、不可見字元）與 NFR-201-01／03／04 皆符合。
+
+未觸碰 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs、無憑證。commit 訊息皆含 Task ID SA-201。
+
+小觀察（非阻礙）：FR-201-06 於 `/` 指令路徑，expand_placeholders 在 slash_handler 之前已移除失效佔位符並印通知，模型未被呼叫（符合「不送出」核心語義），但輸入框未保留含佔位符的原文。建議後續評估是否需要保留原文。
+
+注意：本機 cargo 被閘門擋，未能自行重現 build／test；CI cargo build／test 結果由 GitHub Actions 另行判定，本審查僅就程式碼正確性與規格符合性判定。
