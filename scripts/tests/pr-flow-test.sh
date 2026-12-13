@@ -64,6 +64,7 @@ upd() { jq -c "\$2" "\$S/pr-\$1.json" > "\$S/t" && mv "\$S/t" "\$S/pr-\$1.json";
 bf() { local f; f=\$(opt --body-file "\$@"); [ "\$f" = - ] && f=/dev/stdin; cat "\$f"; }   # --body-file -：內容從 stdin（pr_merge.py）
 case "\$1 \$2" in
   "auth status") exit 0 ;;
+  "run view") cat "\$L/run-\$3" 2>/dev/null || echo failure ;;   # 假 run 結論（pr-land 快取失效檢查）
   "repo view") echo me/repo ;;
   "pr view") [ -f "\$L/gh-hint" ] && printf 'hint: if you need to wait for this pull request ... use this instead of polling:\n    gh event listen --resource https://github.com/me/repo/pull/%s\n' "\$3" >&2   # gh ≥2.105 的 stderr 提示
     j=\$(cur "\$3") || { echo "no pull requests found for branch \"\$3\"" >&2; exit 1; }
@@ -231,6 +232,8 @@ ok "通知 coordinator（wD:p12，【回覆 coordinator】）" grep -q '^herdr a
 n0=$(cicalls 2); land 2
 ok "同一 head 重跑：走快取、不再呼叫 ci-result" bash -c '[ "$1" = "$2" ] && [[ $(tail -1 <<<"$3") =~ ^PR\ FAIL\ #2\ CI\ NEWFAIL.*未重跑 ]]' _ "$n0" "$(cicalls 2)" "$OUT"
 ok "同一 head 不重複通知" [ "$(coordn)" = 1 ]
+echo success > "$L/run-99"; n1=$(cicalls 2); land 2; rm -f "$L/run-99"
+ok "快取的失敗 run 已重跑成功 → 快取失效、重新查 CI（2026-12-14 #107）" bash -c '[ "$2" -gt "$1" ] && [[ $(tail -1 <<<"$3") != *未重跑* ]]' _ "$n1" "$(cicalls 2)" "$OUT"
 ok "原 merge 沒有變動" [ "$(omain)" = "$M0" ]
 
 echo "== 6 CI job：skipped／不存在 → FAIL；--scan 的 FAIL 通知"
