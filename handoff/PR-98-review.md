@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-98-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 615af203d4a6eaaf741c93d633903b96e1b08fb5
+**Review：** PASS
+
+三檔改動（automation.md 規則 2 文字、scripts/pump.sh 規則 2 unknown 分支、scripts/tests/pump-blocker-test.sh B0 新增 chk）彼此對齊，diff context 與 repo 現檔逐行吻合，可乾淨套用。unknown 分支改為以 $CD/swe-unk-$label sentinel 記錄首次觀察時間，僅於持續達到 SWE_UNKNOWN_GRACE（預設 900 秒＝15 分鐘）才以既有 1800 秒節流上報 coordinator；離開 unknown 時刪除 sentinel。stat/touch 失敗時不上報（失敗閉鎖），無憑證外洩、無防護繞過、無無關改動，且 automation.md 已同步更新為規則正本。PASS → 交 platform 以 merge commit 併入 main。
