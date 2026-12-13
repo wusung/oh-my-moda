@@ -15,3 +15,12 @@
 ## Reply
 
 **收尾完成：** 2026-12-13 12:50
+
+**Done：** PR-93-done-platform（D-019）收尾狀態：
+- Step 1 CI：NOREGRESS run=49065400840 base=49035875609，所有 JOB success（已貼真實輸出）。
+- Step 2 報告：docs/test-reports/D-019.md 與 docs/qa/D-019.md 已寫入（Review PASS、Merge-guard Passed、CI NOREGRESS、CI Output）。
+- Step 3 usage.md：N/A（D-019 為 CI 修正 sa012_error_max_turns，非使用者入口功能）。
+- Step 4 commit：fa5dda6b「PR-93 D-019: 合入收尾報告」，創建兩份報告檔（pathspec）。
+- Step 5 worktree／分支清理：已完成。worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-019-swe-20261281` 已移除，分支 D-019-swe-20261281 已刪除。
+- Step 6 通知 lead wD:pT：**FAILED**。`herdr agent prompt wD:pT` 回傳 timeout（exit code 1），lead 未收到確認。需重發：D-019 已經 PR #93 合入 main（8a5eec4cabd5），報告 docs/test-reports/D-019.md。
+- Step 7 Reply：已寫入 **收尾完成：** 2026-12-13 12:50。
