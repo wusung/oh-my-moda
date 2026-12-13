@@ -1,0 +1,174 @@
+//! REQ-173：權限模式閘門（`disableBypassPermissionsMode` / `disableAutoMode`）。
+//! 閘門鍵的原始值語意與跨層 any-true-wins 評估；閘門發生在 decide() 之前。
+
+use std::path::PathBuf;
+use serde::Deserialize;
+use crate::settings::{FallbackParse, PermissionMode, PermissionPrompts, Settings};
+
+/// 單一閘門鍵的原始值語意。
+/// - 字串 `"disable"`（大小寫敏感，與 CC 對齊）→ 閘門啟用。
+/// - 布林 `false` 或缺席 → 閘門不啟用。
+/// - 其他一切（`true`、`"yes"`、`1`、`null`、物件、陣列）→ 閘門啟用＋警告（fail-closed，寧鎖不放）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GateValue {
+    #[default]
+    Absent,
+    Off,
+    On,
+    Ambiguous,
+}
+
+impl<'de> Deserialize<'de> for GateValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let v = serde_json::Value::deserialize(deserializer)?;
+        Ok(match v {
+            serde_json::Value::String(s) if s == "disable" => GateValue::On,
+            serde_json::Value::Bool(false) => GateValue::Off,
+            _ => GateValue::Ambiguous,
+        })
+    }
+}
+
+/// 單一閘門的評估結果（跨層 any-true-wins）。
+#[derive(Debug, Clone, Default)]
+pub struct GateState {
+    /// 閘門是否啟用。
+    pub enabled: bool,
+    /// 觸發閘門的來源檔絕對路徑（未啟用時為 None）。
+    pub source: Option<String>,
+    /// 觸發閘門的鍵名（供警告與 `/permissions` 顯示使用）。
+    pub key: Option<String>,
+}
+
+/// bypass 閘門的值提取（`permissions.disableBypassPermissionsMode`）。
+pub fn pick_bypass(s: &Settings) -> (GateValue, Option<&str>) {
+    (
+        s.permissions.disable_bypass_permissions_mode,
+        Some("permissions.disableBypassPermissionsMode"),
+    )
+}
+
+/// auto 閘門的值提取（頂層 `disableAutoMode` 與 `permissions.disableAutoMode` 別名取 OR）。
+pub fn pick_auto(s: &Settings) -> (GateValue, Option<&str>) {
+    let top = s.disable_auto_mode;
+    let perm = s.permissions.disable_auto_mode;
+    match (top, perm) {
+        (GateValue::On, _) | (_, GateValue::On) => (
+            GateValue::On,
+            if top == GateValue::On {
+                Some("disableAutoMode")
+            } else {
+                Some("permissions.disableAutoMode")
+            },
+        ),
+        (GateValue::Ambiguous, _) | (_, GateValue::Ambiguous) => (
+            GateValue::Ambiguous,
+            if top == GateValue::Ambiguous {
+                Some("disableAutoMode")
+            } else {
+                Some("permissions.disableAutoMode")
+            },
+        ),
+        _ => (GateValue::Off, None),
+    }
+}
+
+/// 評估單一閘門鍵在 managed ∪ file 層的 any-true-wins 結果。
+/// 任何一層為 On/Ambiguous 即啟用；Off/Absent 不解除其他層已設下的 "disable"。
+pub fn eval_gate(
+    managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    pick: fn(&Settings) -> (GateValue, Option<&str>),
+    warnings: &mut Vec<String>,
+) -> GateState {
+    let mut enabled = false;
+    let mut source: Option<String> = None;
+    let mut key: Option<String> = None;
+    let mut ambiguous_warned = false;
+
+    for (_, path, s, _) in managed.iter().chain(file_layer.iter()) {
+        let (v, k) = pick(s);
+        match v {
+            GateValue::On => {
+                enabled = true;
+                if source.is_none() {
+                    source = Some(path.display().to_string());
+                    key = k.map(|s| s.to_string());
+                }
+            }
+            GateValue::Ambiguous => {
+                enabled = true;
+                if source.is_none() {
+                    source = Some(path.display().to_string());
+                    key = k.map(|s| s.to_string());
+                }
+                if !ambiguous_warned {
+                    warnings.push(format!(
+                        "閘門鍵值非 \"disable\" 亦非 false，視為啟用（fail-closed）：{}",
+                        path.display()
+                    ));
+                    ambiguous_warned = true;
+                }
+            }
+            GateValue::Off | GateValue::Absent => {}
+        }
+    }
+
+    GateState { enabled, source, key }
+}
+
+/// 應用閘門到 mode/prompts（在 decide() 之前呼叫）。
+pub fn apply_gate(
+    mode: PermissionMode,
+    prompts: PermissionPrompts,
+    bypass_gate: &GateState,
+    auto_gate: &GateState,
+) -> (PermissionMode, PermissionPrompts) {
+    let mut mode = mode;
+    let mut prompts = prompts;
+    if bypass_gate.enabled {
+        if mode == PermissionMode::BypassPermissions {
+            mode = PermissionMode::Manual;
+        }
+        prompts = PermissionPrompts::User; // FR-173-05(b)：prompts: auto 不生效，依 Manual 模式處理
+    }
+    if auto_gate.enabled && mode == PermissionMode::Auto {
+        mode = PermissionMode::Manual;
+    }
+    (mode, prompts)
+}
+
+/// 將閘門評估結果寫入 settings，並將 FR-173-09 機讀警告加入 warnings。
+pub fn apply_gates_to_settings(
+    settings: &mut Settings,
+    managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
+    warnings: &mut Vec<String>,
+) {
+    let bypass_gate = eval_gate(managed, file_layer, pick_bypass, warnings);
+    let auto_gate = eval_gate(managed, file_layer, pick_auto, warnings);
+    settings.disable_bypass_gate = bypass_gate;
+    settings.disable_auto_gate = auto_gate;
+
+    // FR-173-09：閘門導致 mode 覆寫時，輸出機讀警告（由 warning_lines() 於啟動 stderr 輸出；單行、無 ANSI、無機密）。
+    if bypass_gate.enabled && settings.permissions.mode == PermissionMode::BypassPermissions {
+        if let Some(src) = &bypass_gate.source {
+            warnings.push(format!(
+                "permission-mode-gate key=permissions.disableBypassPermissionsMode source={} requested=BypassPermissions fallback=Manual",
+                src
+            ));
+        }
+    }
+    if auto_gate.enabled && settings.permissions.mode == PermissionMode::Auto {
+        if let Some(src) = &auto_gate.source {
+            let key = auto_gate.key.as_deref().unwrap_or("disableAutoMode");
+            warnings.push(format!(
+                "permission-mode-gate key={} source={} requested=Auto fallback=Manual",
+                key, src
+            ));
+        }
+    }
+}

@@ -284,7 +284,39 @@ impl SkillManager {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
-                Ok(Some(permission_rules::render_inspection(&inspection)))
+                let mut out = permission_rules::render_inspection(&inspection);
+                // REQ-173：追加閘門狀態行（啟用時含鍵名與來源；未啟用時明示未啟用）。
+                out.push_str(&format!(
+                    "閘門 disableBypassPermissionsMode：{}\n",
+                    if self.settings.disable_bypass_gate.enabled {
+                        format!(
+                            "啟用（來源：{}）",
+                            self.settings
+                                .disable_bypass_gate
+                                .source
+                                .as_deref()
+                                .unwrap_or("未知")
+                        )
+                    } else {
+                        "未啟用".to_string()
+                    }
+                ));
+                out.push_str(&format!(
+                    "閘門 disableAutoMode：{}\n",
+                    if self.settings.disable_auto_gate.enabled {
+                        format!(
+                            "啟用（來源：{}）",
+                            self.settings
+                                .disable_auto_gate
+                                .source
+                                .as_deref()
+                                .unwrap_or("未知")
+                        )
+                    } else {
+                        "未啟用".to_string()
+                    }
+                ));
+                Ok(Some(out))
             }
             Some("add") | Some("remove") => {
                 let adding = parts[1] == "add";
