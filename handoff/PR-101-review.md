@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-101-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+摘要：SEC-ommd-env（PR #101，head 530a2759…2d9c20）共 5 檔、57+/15-，全部限於 crates/ 下，與自動檢查無例外（無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略路徑、無憑證）。三 commit 訊息均含 Task ID SEC-ommd-env，HEAD 與 PR 紀錄一致。env.rs 新增 SENSITIVE_ENV_VARS 與 ensure_dir_700；bash.rs 與 hook.rs 在子行程 spawn 前 env_remove 所有敏感變數，並把 `let mut cmd = Command::new("sh")` 改為直接持有擁有權再以陳述式鏈呼叫，修正 E0716 暫時值被提前釋放；cli session 與 agent session store 的 create_dir_all 改用 ensure_dir_700（0o700）。符合合併單驗收條件與所述修正，未發現正確性缺陷、刪除既有行為或無關改動；未見 REQ 編號引用，故無需對照 REQ 驗收。
+
+**Head：** 530a2759e06cfcefed9bd7d83304e5b30b2d9c20
+**Review：** PASS
