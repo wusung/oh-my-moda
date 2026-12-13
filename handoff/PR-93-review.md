@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-93-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8d80e5befe0de9f5f93a83b885f04aadecccb9c0
+**Review：** PASS
+
+D-019：PR #93 為 sa012_error_max_turns CI 修正。diff 僅動四檔（loop_.rs、args.rs、main.rs、sa012_output_format.rs），未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無憑證、無衝突標記；commit 訊息皆含 D-019。
+
+核對：
+- loop_.rs 將 `DEFAULT_MAX_ITERATIONS` 10→1000，相關註解同步，使 `-p`／互動不再於第 10 回合過早中止（互動防呆上限現為 1000）。
+- args.rs 新增 `--max-turns <N>` 旗標並以 `apply_max_turns()` 在 `--print` 時寫入 `OMMD_MAX_ITERATIONS`，純互動模式帶 `--max-turns` 則輸出錯誤並 `exit 2`；main.rs 已在 main() 呼叫。
+- 測試 `sa012_error_max_turns` 補上 `--max-turns 10`：十組遞增參數的 tool_use 耗盡後，第 11 回合以 wrap-up 結束並回傳 code 1、`is_error: true`、`subtype: "error_max_turns"`，符合 D-019 驗收條件與 REQ-196 `error_max_turns` 語義。
+
+觀察（非本單阻塞，建議後續補全）：REQ-196 完整驗收中，超限訊息尚未把 `--max-turns` 與 `OMMD_MAX_ITERATIONS` 名稱寫入錯誤文字（AC-196-11），且 `-p` 預設目前為 1000 上限而非「無上限」（FR-196-01/AC-196-06 僅以 13 步任務驗證，未達上限）。上述兩項為既有行為與本單 CI 修正範圍外之設計 gap，不影響 `sa012_error_max_turns` 通過，建議交由後續 REQ-196 全面實作時補齊。
