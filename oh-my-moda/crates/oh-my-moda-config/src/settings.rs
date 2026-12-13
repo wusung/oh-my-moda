@@ -124,6 +124,7 @@ pub struct Settings {
     #[serde(skip)]
     pub fail_closed_source: Option<String>,
     #[serde(default)]
+    #[serde(rename = "disableAutoMode")]
     pub disable_auto_mode: permission_gate::GateValue,
     /// REQ-175：政策鍵的 per-layer 原始值（由 `from_file` 填入；serde 不處理）。
     #[serde(skip)]
@@ -332,8 +333,10 @@ pub struct PermissionsSettings {
     #[serde(default)]
     pub ask: Vec<String>,
     #[serde(default)]
+    #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,
     #[serde(default)]
+    #[serde(rename = "disableAutoMode")]
     pub disable_auto_mode: permission_gate::GateValue,
     /// Directory for saving plan files (default: "~/.moda/plans")
     #[serde(default = "default_plans_directory")]
