@@ -124,20 +124,7 @@ fn main() {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
         }
     }
-
-    // --max-turns: print-only mode sets OMMD_MAX_ITERATIONS;
-    // interactive mode rejects it with exit code 2 (REQ-196 OQ-4).
-    if args.print {
-        if let Some(n) = args.max_turns {
-            unsafe {
-                std::env::set_var("OMMD_MAX_ITERATIONS", n.to_string());
-            }
-        }
-    } else if args.max_turns.is_some() {
-        eprintln!("Error: --max-turns is only supported with --print (-p). Use 'ommd -p \"<prompt>\" --max-turns N' or set OMMD_MAX_ITERATIONS to override the iteration limit in interactive mode.");
-        std::process::exit(2);
-    }
-
+    apply_max_turns(args.print, args.max_turns);
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }

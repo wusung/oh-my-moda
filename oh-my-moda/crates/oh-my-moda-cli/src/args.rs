@@ -466,6 +466,23 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// REQ-196：`--max-turns` 僅 `--print` 模式可用。
+/// `print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，
+/// 指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
+pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
+    if print {
+        if let Some(n) = max_turns {
+            // SAFETY: 在 tokio 執行緒與任何子執行緒啟動前呼叫，環境變數不會被並行存取。
+            unsafe {
+                std::env::set_var("OMMD_MAX_ITERATIONS", n.to_string());
+            }
+        }
+    } else if max_turns.is_some() {
+        eprintln!("Error: --max-turns is only supported with --print (-p). Use 'ommd -p \"<prompt>\" --max-turns N' or set OMMD_MAX_ITERATIONS to override the iteration limit in interactive mode.");
+        std::process::exit(2);
+    }
+}
+
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Commands {
     /// Forward a prompt to a subagent
