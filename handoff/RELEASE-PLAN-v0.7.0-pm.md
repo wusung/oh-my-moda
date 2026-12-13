@@ -17,7 +17,7 @@
 ## Reply
 **版號：** v0.7.0（MINOR，預設自動；計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 45bf6206；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 35be59a1；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
@@ -25,7 +25,7 @@
 主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=SA-060 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=7 deferred= base=main cut=45bf6206 picks=0 reverts=0
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=7 deferred= base=main cut=35be59a1 picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -44,13 +44,13 @@
   ⚠ 未結的出版阻斷單：RELEASE-fail-v0.2.0-rc.2-triage.md
 STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 ```
-  註：HEAD 已由推進器自動提交前進至 45bf6206（以腳本輸出為準，舊規劃單 f7804458 已過時）；v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。
+  註：HEAD 已由推進器自動提交前進至 35be59a1（以腳本輸出為準，舊規劃單 f7804458 已過時）；v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。
 - `--skip 3dfe7c3b3350`：先前已執行（PLAN OK 略過 3dfe7c3b3350 10314163），計畫檔 docs/releases/next.md 略過欄已為僅 3dfe7c3b3350，本次無排除／略過欄位變更，未重複執行 release-plan.sh。
 
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@45bf6206 切點=main@45bf6206
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@35be59a1 切點=main@35be59a1
   任務：SA-060
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
