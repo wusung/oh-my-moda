@@ -3,7 +3,7 @@
 都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）。規則正本：skill reference/roles.md rel-triage／rel-pm 一節。
 
 角色與 label：rel-triage、rel-pm 各最多 1 個 tab（本腳本依 label 找現有 tab，沒有才建立）；rel-swe-<n> 由 swe-fix-start.sh／rel-triage 開（不經本腳本）。
-都不佔功能 swe 名額（CAP 1）；rel-swe 另有上限 REL_CAP（lib-roles.sh）。pane 一律依 label 動態查 herdr tab list／pane list，不寫死。
+都不佔功能 swe 名額（CAP 2）；rel-swe 另有上限 REL_CAP（lib-roles.sh）。pane 一律依 label 動態查 herdr tab list／pane list，不寫死。
 
 用法：
   rel_start.py --root R push <rel-triage|rel-pm> --msg <訊息>

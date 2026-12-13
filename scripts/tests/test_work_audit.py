@@ -463,6 +463,7 @@ class Pr(Base):
         self.assertIn("pr_close.py 9 --reason", a[3])
 
     def test_round_limit_decided_and_conflict_queue_when_full(self):
+        (self.pump / "swe-cap").write_text("1\n")   # 上限 1：一個 swe tab 即滿（swe_cap.py 設定檔）
         self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now), pr(8, "SA-9-swe-9", upd_min=90, now=self.now)])
         (self.pump / "prq-scan").write_text(
             f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 review FAIL（輪數上限：交 lead） {self.h}/SA-7-round-limit-lead.md\t\n"
@@ -481,6 +482,7 @@ class Pr(Base):
 
     def test_rejected_queue_when_full(self):
         """推進器待開 swe 修退回（PR REJECTED、非 -coordinator／-pm／輪數上限）＋名額滿 → 排隊（2026-12-13 #93）。"""
+        (self.pump / "swe-cap").write_text("1\n")   # 上限 1：一個 swe tab 即滿（swe_cap.py 設定檔）
         self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now), pr(8, "SA-9-swe-9", upd_min=90, now=self.now)])
         (self.pump / "prq-scan").write_text(
             f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 CI FAIL（run 1）（退回：SA-7） {self.h}/SA-7-verify-fail.md\t\n"
@@ -492,6 +494,18 @@ class Pr(Base):
         self.set_tabs(dict(RESIDENT))
         self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "名額空出 → 照常逾時")
 
+
+    def test_swe_cap_file_overrides_default(self):
+        """swe_cap.py 設定檔決定上限（使用者 2026-12-13 動態調整）：預設 2 時一個 swe 不算滿；設 1 → 滿。"""
+        self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(
+            f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 CI FAIL（run 1）（退回：SA-7） {self.h}/SA-7-verify-fail.md\t\n")
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "預設 2：swe 1/2 未滿")
+        (self.pump / "swe-cap").write_text("1\n")
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "QUEUED", "設 1：swe 1/1 滿")
+        (self.pump / "swe-cap").write_text("x\n")
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "內容不合法 → 預設 2")
 
     def test_swe_tid_branch_name_in_task_id_field(self):
         import work_audit as W
@@ -559,7 +573,8 @@ class RoleMap(unittest.TestCase):
         res["coordinator"] = re.search(r"^COORD_PANE=(\S+)", lib, re.M).group(1)
         res["platform"] = re.search(r"^PLAT_PANE=(\S+)", lib, re.M).group(1)
         self.assertEqual(res, W.ROLE_PANES)
-        self.assertEqual(int(re.search(r"^CAP=([0-9]+)", lib, re.M).group(1)), W.CAP)
+        self.assertEqual(int(re.search(r"(?m)^CAP=.*swe-cap.*\|\| CAP=([0-9]+)", lib).group(1)), W.CAP, "預設同 lib-roles.sh")
+        self.assertEqual(W.SC.DEFAULT, W.CAP)
         self.assertEqual(int(re.search(r"^REL_CAP=([0-9]+)", lib, re.M).group(1)), W.REL_CAP, "rel-swe 上限同 lib-roles.sh")
         self.assertNotIn("rel", " ".join(res), "出版專用角色用完即關，不列常駐 RESIDENT")
 

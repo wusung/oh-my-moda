@@ -21,7 +21,7 @@ PLAT_PANE=wD:pZ     # platform（批次、pr-land.sh）
 declare -A RESIDENT=( [lead]=wD:pT [pm]=wD:pW [sa]=wD:p18 [triage]=wD:pF8 )   # triage：擋部署的缺陷分診（使用者 2026-12-06），決策權同 lead
 REL_CAP=2; REL_FIX_RE='RELEASE-fail-|RELEASE-v[0-9]|REGRESS-|-backport-v[0-9]|rel-triage|rel-swe-'   # 出版專用臨時角色（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<n> 上限（不計入 CAP）；出版線修正單辨識（規則 3e）
 # 出版專用臨時 tab：rel-triage、rel-pm（各最多 1 個，scripts/py/rel_start.py 依 label 找／開，推進器收尾關閉）、rel-swe-<n>（編號同 next_n swe 全域遞增）；不佔 swe 名額
-CAP=1   # swe 同時存在上限（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3、2026-12-12 改 1（NIM 限流））；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
+CAP=$(cat "$COORD/.pump/swe-cap" 2>/dev/null); [[ $CAP =~ ^[1-9]$ ]] || CAP=2   # swe 同時存在上限：使用者以 python3 -I $ROOT/scripts/py/swe_cap.py set <n> 動態調整（2026-12-13），預設 2（skill reference/roles.md swe-N；使用者 2026-12-06 由 2 改 4、2026-12-08 改 3、2026-12-12 改 1（NIM 限流）、同日改 2、改回 1，2026-12-13 再改 2（使用者：「把 swe 改為2個。以免遇到類似問題」：單一 swe 卡住占滿名額））；2026-12-03 起不再建立 test-N/qa-N，swe 自行 開發＋測試＋QA
 
 ts()  { date '+%F %T'; }
 # moda／ommd-moda agent 工作階段（ANTHROPIC_BASE_URL 或 OMMD_BASE_URL 指向本機 litellm）；hooks 用同義的 lib-hook.sh hook_is_agent_session
