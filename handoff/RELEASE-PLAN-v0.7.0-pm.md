@@ -22,12 +22,12 @@
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
 ```
-主執行檔：0.5.0 @ 2cd2ab35｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
+主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
-  LINE 0.6.0 mainline last=- slot=pending deployed=no tasks=D-019,SA-060,SA-206,SA-248 prior=3 deferred=SA-060 base=cut/v0.6.0 cut=95ff870 picks=0 reverts=1 rc1=pending
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=6 deferred= base=main cut=265a65fa picks=0 reverts=0
+  LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=SA-060 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=7 deferred= base=main cut=c6bee94e picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
-計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 b60262ba4adf@0.6.0｜略過 b60262ba4adf 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
+計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
   ❌ v0.6.0（mainline）v0.6.0 沒有候選版（已凍結，rc.1 尚未成功）
   ⚠ 未結的出版阻斷單：REGRESS-152f6f3a-triage.md
