@@ -280,8 +280,8 @@ async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
         };
     }
 
-    let mut cmd = Command::new("sh")
-        .arg("-c")
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
         .arg(command)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
