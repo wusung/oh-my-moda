@@ -74,7 +74,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 ## 出版頻率（cadence）
 - 由 lead／PM 決定，寫在 `docs/releases/cadence.md`：`**候選版最短間隔（分鐘）：**`（預設 120）、`**正式版時間（每天幾點後）：**`（腳本預設 18；目前設 0＝整合 OK 就出，使用者 2026-12-09）、`**每天正式版上限：**`（0／不寫＝不限）、`**Hotfix 支援正式版數：**`（預設 2）、`**整合開始時間（每天幾點後）：**`（腳本預設 0＝不限；目前 18，使用者 2026-12-10「改為 18:00 開始整合準備 release 一個版本」）。
 - **整合開始時間**：只管開放線第一次切（新版號 rc.1）——本地時間（`date +%-H`）未到該點不切、每天最多一次（今天＝任一切點紀錄 `# time` 是今天〔`# source migrate` 除外〕或任一 `v*-rc.1` tag 今天建立）；`RELEASE_NOW=1` 略過兩者，環境變數 `OPEN_AFTER` 可覆寫欄位。檢查在 release.sh `release_line` 開放線間隔檢查之後，`--dry-check` 同樣印 `RELEASE SKIP 新版號 v… 每天 18:00 後才開始整合`／`… 今天已開過新版號（…），每天一次`，推進器規則 1、pr_merge.py、batch-done.sh 因此不啟動。已凍結的待正式線（rc.N）與 hotfix 不受影響。`release-status.sh` 的 cadence 行顯示此欄。
-- **出版專用資源**（使用者 2026-12-10：「release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線的工作交臨時 tab `rel-triage`（RELEASE-fail、REGRESS、backport、凍結線修正裁決與派工）、`rel-pm`（出版計畫、排除、changelog、正式版標記、rc 驗收判定）、`rel-swe-<n>`（修正實作，上限 `REL_CAP` 2）；都不佔功能 swe 名額（`CAP` 1），功能 swe 也不佔它們。`rel-triage`／`rel-pm` 由 `scripts/py/rel_start.py` 依 label 找 tab（沒有就開），工作結了且閒置由推進器規則 9b 關；`rel-swe` 在 TASKPR OPEN 後由規則 2 關。角色細節見 roles.md 各節。
+- **出版專用資源**（使用者 2026-12-10：「release 的資源用獨立的資源處理 swe, pm, triage 等。都獨立的。不與原本功能開發資源排擠」「release 專用的 用完即關 不要開著」）：出版線的工作交臨時 tab `rel-triage`（RELEASE-fail、REGRESS、backport、凍結線修正裁決與派工）、`rel-pm`（出版計畫、排除、changelog、正式版標記、rc 驗收判定）、`rel-swe-<n>`（修正實作，上限 `REL_CAP` 2）；都不佔功能 swe 名額（`CAP` 2），功能 swe 也不佔它們。`rel-triage`／`rel-pm` 由 `scripts/py/rel_start.py` 依 label 找 tab（沒有就開），工作結了且閒置由推進器規則 9b 關；`rel-swe` 在 TASKPR OPEN 後由規則 2 關。角色細節見 roles.md 各節。
 - 間隔內的批次合成一版；例外（不等間隔）：有未處理的 RELEASE-fail／REGRESS 單、或 `RELEASE_NOW=1`（各線細節見「候選版」第 1 點）。
 
 ## 候選版（release.sh）

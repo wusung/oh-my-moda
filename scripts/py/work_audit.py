@@ -31,7 +31,7 @@
            使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
            Redo 的 .redo-<ID> 開工紀錄晚於驗收檔，同 redo_handled）→ 負責 lead（Redo 需求待釐清 → pm，同 needs_clarify；釐清完成註明不需重派 → 結）。
-           名額（CAP 1，Redo 保留 1，同規則 3；CAP 1 時有 Redo 即不派 Pending）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
+           名額（CAP 2，Redo 保留 1，同規則 3；CAP 2 時有 Redo 則 Pending 最多 1）已滿 → QUEUED（排隊，不算逾時）；有空位時依 backlog 順序取前幾項為「待派工」，
            最後進展＝最近一次派工（*-swe-<n>.md）或交合併單（名額空出）的時間。
 狀態：OK（未結、門檻內有進展）／QUEUED（依設計排隊；backlog 名額已滿，或合併單已交給 task PR 追蹤）／STALE（超過門檻沒有進展）／ORPHAN（沒有對應角色、角色的 tab 不存在、負責機制被暫停）／
       EXPIRED（過期，只列清單）。herdr 查不到時不判 tab 不存在（不當成 ORPHAN），在備註註明。
@@ -60,6 +60,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
@@ -71,7 +72,7 @@ POLL_S = 300
 GH_TTL_S = 600
 COORD_COOLDOWN_S = 3600
 MSG_MAX_ITEMS = 8
-CAP = 1                           # 同 lib-roles.sh CAP
+CAP = 2                           # 同 lib-roles.sh CAP 預設；main() 依 swe_cap.py 設定檔覆寫（使用者 2026-12-13 動態調整）
 REL_CAP = L.REL_CAP               # 同 lib-roles.sh REL_CAP（rel-swe-<n>，不計入 CAP）
 
 # 常駐角色 → pane（正本 reference/roles.md「Pane ID」表；lib-roles.sh RESIDENT／COORD_PANE／PLAT_PANE；測試交叉比對）
@@ -904,6 +905,8 @@ def main(argv):
     if len(argv) > 3 or cmd not in ("report", "pump", "jsonl"):
         print(f"work_audit.py：未知子命令或參數不符：{' '.join(argv[2:])}", file=sys.stderr)
         return 2
+    global CAP
+    CAP = SC.read_cap(root)[0]
     now = now_ts()
     if cmd == "pump":
         return pump(root, now)
