@@ -15,20 +15,26 @@
 **Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
 
 ## Reply
-**版號：** v0.7.0（MINOR，預設自動；計畫檔未寫 版號，故自動升 MINOR。open=v0.7.0 已大於既有版號 v0.5.0 與切點紀錄線 v0.6.0，符合 X.Y.0；cadence 整合開始時間 18:00，當前 18:00 已達窗口，今日尚未切過新版號，可切 rc.1）
+**版號：** v0.7.0（MINOR，預設自動；計畫檔未寫 版號，故自動升 MINOR。open=v0.7.0 已大於既有版號 v0.5.0 與切點紀錄線 v0.6.0，符合 X.Y.0；cadence 整合開始時間 18:00，當前 18:26 已達窗口，今日尚未切過新版號，可切 rc.1）
+
+**執行輸出（真實）：**
+- `release-status.sh`：LINE 0.6.0 mainline last=- slot=pending deployed=no tasks=D-019,SA-060,SA-206,SA-248 prior=3 deferred= base=cut/v0.6.0 cut=95ff870 picks=0 reverts=1 rc1=pending；LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無；計畫檔（main）：版號（空＝自動 MINOR）｜排除 SA-010 SA-205 SA-208 SA-209｜納入 92f4befd883e@0.2.0 21bff9a30783@0.2.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行。STATUS WAIT v0.6.0（已凍結，rc.1 尚未成功）。
+- `release.sh --plan-picks`：PLAN-SOURCE main:docs/releases/next.md；PLAN-PICKS v0.6.0-rc.1 僅 revert SA-212（不屬本線），其餘 picks=0；開放線 v0.7.0 無未歸屬合併（UNASSIGNED 為空），故無任務、無計畫排除 revert 需在切分支時套用（計畫欄排除 SA-010 SA-205 SA-208 SA-209、略過 3dfe7c3b3350）。
+- `release.sh --plan-picks 0.7.0`：PLAN-SOURCE main:docs/releases/next.md（only 過濾後僅顯示來源，開放線無任務無變動）。
+- backlog 目標任務核對：SA-202 Redo High、SA-203 Redo High、D-023 Redo High、CC-ALLTOOLS Pending High、SA-201 Pending High、PARITY Pending High、SA-172/173/180/196 Pending High、SA-213/214/215/217/221/237/238 Pending High、OMMD-TASK-TRACKING Pending High、OMMD-UTF8-ERROR Pending High、D-020 Pending High、D-022 Pending High、D-025～D-029 Pending High、SA-245 Pending Medium、SA-249 Pending P0；SA-210/SA-200（Redo High）歸 v0.6.0 prior、SA-248（P0）歸 v0.6.0 線，非本版目標。
 
 **排除（保留／移除與理由）：**
 - SA-205：保留。backlog 標 Excluded（作廢 v0.5.0）：device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估。跨版延續，v0.7.0 不納入。
-- SA-010：新增。lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派（backlog SA-010 作廢；backlog 明示「交 PM 以 release-plan.sh 排除」）。
-- SA-208：新增。lead 2026-12-13 裁決排除（延到下一版）：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地（backlog SA-208 作廢；交 PM 排除）。
-- SA-209：新增。lead 2026-12-13 裁決 Excluded（延到下一版）：前置 REQ-005 未落地，swe-20261283 0 commit 已停工（backlog SA-209 Excluded；交 PM 排除）。
+- SA-010：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派（backlog SA-010 作廢；backlog 明示「交 PM 以 release-plan.sh 排除」）。
+- SA-208：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除（延到下一版）：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地（backlog SA-208 作廢；交 PM 排除）。
+- SA-209：保留（計畫檔已寫入）。lead 2026-12-13 裁決 Excluded（延到下一版）：前置 REQ-005 未落地，swe-20261283 0 commit 已停工（backlog SA-209 Excluded；交 PM 排除）。
 （SA-208/SA-209 在 main 上暫無對應批次合併，排除欄寫入即生效；若後續有合併會在切分支／下一個 rc 時自動 revert。）
 
 **略過（保留／移除與理由）：**
-- 3dfe7c3b3350（Merge branch 'SA-011-fix-permission-prompt' into batch-20261207-1140）：保留。該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先（已隨舊線出貨）；skip 欄跨版延續，保留可防止被誤 cherry-pick 進任何線；無證據顯示應移除，暫不動。
+- 3dfe7c3b3350（Merge branch 'SA-011-fix-permission-prompt' into batch-20261207-1140）：保留（計畫檔已寫入）。該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先（已隨舊線出貨）；skip 欄跨版延續，保留可防止被誤 cherry-pick 進任何線；無證據顯示應移除，暫不動。
 
 **本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除。Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo）、SA-203（Redo）、D-023（Redo）、CC-ALLTOOLS（Pending）、SA-201（Pending）、PARITY（Pending）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending）、D-020、D-022、D-025～D-029、SA-245（Pending）；SA-249（P0）。SA-210／SA-200（Redo High）已歸 v0.6.0 舊線（prior，其修正隨 v0.6.0 rc cherry-pick），非 v0.7.0 新目標；SA-248（P0）已歸 v0.6.0 線。Medium／P1／P2 Pending 項目（SA-008、SA-039、SA-049、SA-053、SA-058～SA-100、SA-134～SA-199 等）依 backlog 順序交 lead 排期，不一併列為 v0.7.0 承諾（qa 驗收是瓶頸，見 cadence.md）。
 
-**PLAN OK 輸出（有改計畫時）：** PLAN OK 自動版號 排除 SA-010 SA-205 SA-208 SA-209 89495bc5
+**PLAN OK 輸出：** 無本次規劃未變更計畫檔（docs/releases/next.md 排除／略過欄已等於所需內容，未執行 release-plan.sh，故無 PLAN OK 輸出）。
 
 **規劃完成：2026-12-13**
