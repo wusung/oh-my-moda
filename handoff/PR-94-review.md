@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-94-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 88dcdf6482069a04bae95f2cef174e9bea32ede4
+**Review：** PASS
+
+三檔改動已全部讀完並核對 commit 訊息（work_audit：推進器待開 swe 修退回的 PR 在名額滿時改判 QUEUED）。`audit_prs` 的 batch 與 task-PR 兩分支皆已定義 `st`，`else` 分支在 `pr_slot_wait` 前已 `continue`，不會未定義；`who == "推進器"` 時才傳入 `st`，正好排除以 `-coordinator.md`／`-pm.md` 結尾的退回（交 coordinator/pm，不排隊）；僅 `nx == "pr-pump"` 且 `st` 以 `PR REJECTED` 開頭、且 swe 名額滿（CAP=1）時回傳 QUEUED 並附說明，名額空出則照常逾時推動。新增測試 `test_rejected_queue_when_full` 覆蓋 QUEUED／不排隊／名額空出三種情形，邏輯自洽。`automation.md` 規則 15 已同步補寫該分支。未發現正確性缺陷、未刪除既有行為、無無關改動、未繞過防護（hooks／git-guard／merge-guard／權限設定），亦無憑證或憑證路徑外洩、無備份暫存檔。
