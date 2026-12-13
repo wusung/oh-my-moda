@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-108-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** defbfe03a35788b57fbb0396a275658f9ca6e25f
+**Review：** PASS
+
+SA-172 判定摘要：PR #108（head defbfe03a35788b57fbb0396a275658f9ca6e25f）實作 REQ-172 working-directory 圍欄（permissions.blockReadsOutsideWorkingDirectories / blockWritesOutsideWorkingDirectories）。已逐條核對 AC-172-01～AC-172-14：reads 基本拒絕且訊息含鍵名；writes 在 bypassPermissions 下仍拒絕（block_decision 插在 permission::decide 之前，deny 同層先於 allow / mode 放行）；any-true-wins、allow 規則不穿透；settings 檔自我保護涵蓋 cwd 內 .claude/settings.json / .claude/settings.local.json / ommd.*、$OMMD_SETTINGS_FILE、~/.claude/settings.json 與 managed 檔；repo 層 additionalDirectories 不匯入 working directories；symlink 經 canonicalize 後比對，指向外部者拒絕；canonicalize 失敗 fail-closed 並訊息標註；未設任一鍵時 block_decision 全回 None（行為零差異）；拒絕訊息僅含鍵名、被拒路徑、解除方式，無憑證；managed 層解析失敗時兩 block 皆開啟（fail-closed）；元件邊界以 path_within 元件語意（/work/proj2 不屬於 /work/proj）。block 判定為純路徑比對，零模型請求、零網路 I/O、零檔案寫入。block/tests.rs 185 行測試已對應上述各驗收條件。前述 cd503747 head 的編譯缺陷（Option<String> 函式內對 Result 用 `？`；測試檔 json! 與 &json_args 型別混用）於本 head 已改為明確 match 與統一 Value 型別，&mut reads as &mut bool 無操作 cast 亦已移除。本機 cargo 被閘門擋下未編譯；cargo build / clippy / test / module_lint 仍以 GitHub Actions 實際判定為準，merge-guard 由腳本另行執行。FR-172-09 讀取例外確切 ommd 使用者層等效路徑仍待 Lead 盤點定稿，合併單已註明本次未動碼，本輪保持 fail-closed、不自行猜測，與實作一致，不列為缺陷。無需退回修正，建議進入合併。
