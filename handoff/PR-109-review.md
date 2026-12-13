@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-109-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c0f6ba4b3f4aff20edbde82e2a2770905c2efa91
+**Review：** PASS
+
+本 PR 僅圍繞 REQ-173 實作 disableBypassPermissionsMode/disableAutoMode managed 閘門，無與任務無關改動，未碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、巢狀重複目錄或憑證；docs/notes/swe/SA-173.md 為與任務相關的 swe 開發筆記。
+
+先前 review FAIL 的兩個實作缺陷已修正：(1) settings.rs 三個閘門欄位補上 #[serde(rename = "…")] 與 #[serde(default)]（permissions.disableBypassPermissionsMode、頂層 disableAutoMode、permissions.disableAutoMode），camelCase 設定鍵不再被 serde 靜默忽略；(2) setup.rs load_settings 在 --permission-prompts auto 覆寫後重新套用 permission_gate::apply_gate 並回寫 mode/prompts，CLI 旗標不得繞過 bypass／auto 閘門。
+
+新增 permission_gate.rs：GateValue 反序列化（"disable"→啟用，false/缺席→不啟用，其他一切→Ambiguous fail-closed 並發警告）；eval_gate 對 managed ∪ file 層 any-true-wins，false／不設不解除他層的 disable；apply_gate 在 decide() 之前將 BypassPermissions→Manual、Auto→Manual、bypass 閘門時將 prompts: auto 改為 User（FR-173-13／FR-173-05(b)）；apply_gates_to_settings 寫回 GateState 並依 FR-173-09 輸出單行機讀 stderr 警告（key / source / requested / fallback=Manual），不進 stdout 與 transcript。loop_.rs 決策矩陣前呼叫 apply_gate；slash_commands.rs /permissions 追加兩閘門狀態行（啟用時含鍵名與來源，未啟用明示）。
+
+與 AC-173-01～13 對齊：跨層 any-true-wins、閘門互相獨立、歧義值 fail-closed、deny 規則不變、fallback 固定 Manual、警告僅 stderr（json stdout 不受汙染）、零模型／網路／檔案寫入副作用、未設閘門鍵時向後相容（無新警告輸出；編譯／測試由 CI 判定）。建議觀察（非缺陷，不阻合併）：歧義值警告為中文固定文字且不回寫值本身，AC-173-05「警告含 true」字面解讀若需回寫值，留待 Lead 或測試裁決。
