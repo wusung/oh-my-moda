@@ -15,9 +15,9 @@
 **Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
 
 ## Reply
-**版號：** v0.7.0（MINOR，預設自動；計畫檔未寫 版號，故自動升 MINOR。open=v0.7.0 已大於既有版號 v0.5.0 與切點紀錄線 v0.6.0，符合 X.Y.0；cadence 整合開始時間 18:00，當前 18:26 已達窗口，今日尚未切過新版號，可切 rc.1；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
+**版號：** v0.7.0（MINOR，預設自動；計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = afd85742；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 6e9c6c83；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
@@ -41,11 +41,11 @@
 STATUS WAIT v0.6.0 v0.6.0 沒有候選版（已凍結，rc.1 尚未成功）
 ```
   v0.6.0 為凍結線（rc.1 尚未成功）並積有未結出版阻斷單，但單一線 FAIL 僅擋該線（release.md「候選版」§3、§4），不阻開放線 v0.7.0；release.sh 依序處理 待正式線 → 開放線 → hotfix。
-- `bash scripts/release.sh --plan-picks 0.7.0`：`PLAN-SOURCE main:docs/releases/next.md` 僅顯示來源（過濾後無內容）；開放線 v0.7.0 無未歸屬合併、無任務、無計畫變動。計畫欄維持：排除 SA-010 SA-205 SA-208 SA-209、略過 3dfe7c3b3350、Hotfix 0 行。
-- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md，Pending／Redo，High／P0 優先順序）：SA-202 Redo High、SA-203 Redo High、D-023 Redo High、CC-ALLTOOLS Pending High、SA-201 Pending High、PARITY Pending High、SA-172 Pending High、SA-173 Pending High、SA-180 Pending High、SA-196 Pending High、SA-213 Pending High、SA-214 Pending High、SA-215 Pending High、SA-217 Pending High、SA-221 Pending High、SA-237 Pending High、SA-238 Pending High、OMMD-TASK-TRACKING Pending High、OMMD-UTF8-ERROR Pending High、D-020 Pending High、D-022 Pending High、D-025 Pending High、D-026 Pending High、D-027 Pending High、D-028 Pending High、D-029 Pending High、SA-245 Pending High、SA-249 Pending P0。
+- `bash scripts/release.sh --plan-picks 0.7.0`：真實輸出 `PLAN-SOURCE main:docs/releases/next.md`（僅顯示來源，過濾後無內容）；開放線 v0.7.0 無未歸屬合併、無任務、無計畫變動。計畫欄維持：排除 SA-010 SA-205 SA-208 SA-209、略過 3dfe7c3b3350、Hotfix 0 行。
+- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md 主表，Pending／Redo，High／P0 優先順序）：SA-202 Redo High、SA-203 Redo High、D-023 Redo High、CC-ALLTOOLS Pending High、SA-201 Pending High、PARITY Pending High、SA-172 Pending High、SA-173 Pending High、SA-180 Pending High、SA-196 Pending High、SA-213 Pending High、SA-214 Pending High、SA-215 Pending High、SA-217 Pending High、SA-221 Pending High、SA-237 Pending High、SA-238 Pending High、OMMD-TASK-TRACKING Pending High、OMMD-UTF8-ERROR Pending High、D-020 Pending High、D-022 Pending High、D-025 Pending High、D-026 Pending High、D-027 Pending High、D-028 Pending High、D-029 Pending High、SA-245 Pending Medium、SA-249 Pending P0。上述 28 狀態已逐條與 backlog 主表對齊（SA-245 為 Medium 非 High，已修正）。
   非本版目標：SA-200／SA-210（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-248（Pending P0）→ v0.6.0 線；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
 
-**排除（保留／移除與理由）：**（跨版延續，僅為上一版加的才移除；本次無移除）
+**排除（保留／移除與理由）：**（跨版延續，僅為上一版加的才移除；本次無移除，故未執行 release-plan.sh，無 PLAN OK 輸出）
 - SA-205：保留。backlog 標 Excluded（作廢 v0.5.0）：device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估。v0.7.0 不納入。
 - SA-010：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派（backlog SA-010 作廢；交 PM 以 release-plan.sh 排除）。
 - SA-208：保留（計畫檔已寫入）。lead 2026-12-13 裁決排除（延到下一版）：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地（backlog SA-208 作廢；交 PM 排除）。
@@ -55,7 +55,11 @@ STATUS WAIT v0.6.0 v0.6.0 沒有候選版（已凍結，rc.1 尚未成功）
 **略過（保留／移除與理由）：**（跨版延續；本次無移除）
 - 3dfe7c3b3350（Merge branch 'SA-011-fix-permission-prompt' into batch-20261207-1140）：保留（計畫檔已寫入）。該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先（已隨舊線出貨）；skip 欄跨版延續，保留可防止被誤 cherry-pick 進任何線；無證據顯示應移除，暫不動。
 
-**本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除。Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo）、SA-203（Redo）、D-023（Redo）、CC-ALLTOOLS（Pending）、SA-201（Pending）、PARITY（Pending）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending）、D-020、D-022、D-025～D-029、SA-245（Pending）；SA-249（P0）。
+**版號與 rc.1 切分支時機：**
+- 版號：v0.7.0（MINOR，計畫檔未寫 版號，自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
+- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。兩項阻塞：(1) cadence 每天一次新版號：cut/v0.6.0 `# time 2026-12-13T18:09:06+08:00` 為今日（source release.sh，非 migrate），今日已開過新版號，v0.7.0 今日不切；(2) release.md §38「不增生版號」：最新待正式線 v0.6.0 已凍結且 rc.1 尚未成功（無 v0.6.0-rc.* tag），開放線先不切（`RELEASE SKIP v0.7.0 開放線等 v0.6.0 rc.1`）。無出版 hold。rc.1 切分支時機由 release.sh 排程決定（等 v0.6.0 rc.1 成功或下一 cadence 窗口：每天 18:00 後且當日未切過新版號）。
+
+**本版目標任務：** v0.7.0 開放線目前無未歸屬的新任務合併（main 自切點 95ff870 之後僅有 handoff 自動提交），rc.1 切分支即凍結，只 revert 計畫排除。Pending／Redo 任務由 lead 依 backlog 優先序派工；v0.7.0 目標（High／P0 優先）：SA-202（Redo）、SA-203（Redo）、D-023（Redo）、CC-ALLTOOLS（Pending）、SA-201（Pending）、PARITY（Pending）、SA-172、SA-173、SA-180、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238（Pending High）、OMMD-TASK-TRACKING、OMMD-UTF8-ERROR（Pending High）、D-020、D-022、D-025～D-029（Pending High）、SA-245（Pending Medium）；SA-249（Pending P0）。交 lead 派工。
 
 **PLAN OK 輸出：** 無本次規劃未變更計畫檔（docs/releases/next.md 排除／略過欄已等於所需內容，未執行 release-plan.sh，故無 PLAN OK 輸出）。
 
