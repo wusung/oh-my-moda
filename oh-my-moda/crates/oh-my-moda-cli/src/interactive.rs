@@ -175,7 +175,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut paste_state = PasteState::new(
         args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
     );
-    let mut paste_buffer: Option<String> = None;
+    /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
+    /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
+    let mut paste_session: Option<(String, String)> = None;
     let restore_bracketed = || {
         if bracketed_enabled {
             print!("\x1b[?2004l");
@@ -230,9 +232,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                     std::process::exit(1);
                 }
                 Ok(_) => {
+                    // REQ-201 FR-201-02：無 bracketed paste 的互動 TTY 上，將同一批 stdin
+                    // 資料塊內立即可用的多行併入同一個 raw，使「≥2 個換行視為一次貼上」
+                    // 的啟示法能成立（AC-201-05）。僅讀立即可用資料，不阻塞；非 TTY
+                    // 路徑不併入，行為與現版一致（REQ-012，AC-201-09）。
+                    if render::interactive() {
+                        drain_available_stdin(&mut raw);
+                    }
                     process_stdin_line(
                         &raw,
-                        &mut paste_buffer,
+                        &mut paste_session,
                         &mut paste_state,
                         &mut inputs,
                     );
@@ -380,50 +389,92 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 }
 
-/// REQ-201 FR-201-02：將一次 `read_line` 所得的原始行歸納到 `inputs`。
-/// - 正處於 bracketed paste（paste_buffer 有值）時，續接內容；遇到 ESC[201~ 則
-///   完成貼上，交由 `fold_paste` 決定是否折疊為佔位符。
-/// - 遇到 ESC[200~ 時開始新貼上；標記前後的文字視為一般輸入。
-/// - 否則整行視為一般輸入。
+/// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。
+/// 僅在互動 TTY 下使用：將一次貼上爆發的多行合併為同一個 stdin 資料塊，
+/// 好讓「≥2 個換行視為一次貼上」的啟示法成立（FR-201-02，AC-201-05）。
+/// 正規格式終端上 poll 回報可讀時 read_line 不會阻塞（已有一整行可讀）；
+/// 若讀到未以換行結尾的內容，停止併入，避免提前提交未完整的輸入。
+#[cfg(unix)]
+fn drain_available_stdin(buf: &mut String) {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut more = String::new();
+    loop {
+        let readable = unsafe {
+            let mut pfd: libc::pollfd = libc::pollfd {
+                fd,
+                events: libc::POLLIN,
+                revents: 0,
+            };
+            libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0
+        };
+        if !readable {
+            break;
+        }
+        more.clear();
+        match std::io::stdin().read_line(&mut more) {
+            Ok(0) => break, // EOF：不再併入
+            Ok(_) => {
+                buf.push_str(&more);
+                if !more.ends_with('\n') {
+                    break; // 未完整的行：不阻塞等待，下一次 read_line 續讀
+                }
+            }
+            Err(_) => break,
+        }
+    }
+}
+
+/// 非 Unix 平台無 stdin poll：不併入，行為維持單行輸入。
+#[cfg(not(unix))]
+fn drain_available_stdin(_buf: &mut String) {}
+/// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
+///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
+///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
+///   （FR-201-02，AC-201-03）。
+/// - 遇到 ESC[200~ 時開始新貼上；200~ 前的文字暫存於 paste_session，與貼上內容
+///   合併後再產出。
+/// - 無 bracketed paste：整行視為一般輸入；同一批資料塊內含 ≥2 個換行者視為
+///   一次貼上，交由 fold_paste 決定是否折疊（AC-201-05）。
 fn process_stdin_line(
     raw: &str,
-    paste_buffer: &mut Option<String>,
+    paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
     inputs: &mut Vec<String>,
 ) {
-    let content = if let Some(mut buf) = paste_buffer.take() {
+    if let Some((before, buf)) = paste_session {
+        // 續接跨多次 read_line 的 bracketed paste 內容。
         buf.push_str(raw);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
             let paste_text = buf[..pos].to_string();
             let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-            inputs.push(fold_paste(paste_state, &paste_text));
-            if !after.is_empty() {
-                inputs.push(after);
-            }
-            None
-        } else {
-            Some(buf)
+            let combined = std::mem::take(before) + &fold_paste(paste_state, &paste_text) + &after;
+            *paste_session = None;
+            inputs.push(combined);
         }
-    } else if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
+        // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
+        return;
+    }
+
+    if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
         let before = &raw[..pos];
         let rest = &raw[pos + BRACKETED_PASTE_START.len()..];
-        if !before.is_empty() {
-            inputs.push(before.to_string());
-        }
         if let Some(end) = rest.find(BRACKETED_PASTE_END) {
+            // 整個貼上在同一次 read_line 內完成：before + 貼上 + after 合併為單一提交。
             let paste_text = rest[..end].to_string();
             let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
-            inputs.push(fold_paste(paste_state, &paste_text));
-            if !after.is_empty() {
-                inputs.push(after);
-            }
-            None
+            inputs.push(before.to_string() + &fold_paste(paste_state, &paste_text) + &after);
         } else {
-            Some(rest.to_string())
+            *paste_session = Some((before.to_string(), rest.to_string()));
         }
+        return;
+    }
+
+    // 無 bracketed paste：同一批 stdin 資料塊內含 ≥2 個換行視為一次貼上，不拆分提交。
+    if raw.chars().filter(|&c| c == '\n').count() >= 2 {
+        inputs.push(fold_paste(paste_state, &raw));
     } else {
         inputs.push(raw.to_string());
-        None
-    };
-    *paste_buffer = content;
+    }
+    None
 }

@@ -50,9 +50,13 @@ pub struct PasteState {
 
 impl PasteState {
     /// 建立 paste state，並確保 cache 目錄存在（0700）。
+    /// 目錄建立／權限失敗不靜默忽略：印出通知，session 仍可使用記憶體內快取。
     pub fn new(dir: PathBuf) -> Self {
-        let _ = fs::create_dir_all(&dir);
-        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
+        if let Err(e) = fs::create_dir_all(&dir) {
+            eprintln!("ommd: notice: paste cache 目錄建立失敗 {dir:?}: {e}");
+        } else if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
+            eprintln!("ommd: notice: paste cache 目錄權限設定失敗 {dir:?}: {e}");
+        }
         Self {
             next_id: 1,
             cache: HashMap::new(),
@@ -76,9 +80,16 @@ impl PasteState {
         let id = self.next_id;
         self.next_id += 1;
         let path = self.cache_path(&sha);
-        if let Ok(mut f) = fs::File::create(&path) {
-            let _ = f.set_permissions(fs::Permissions::from_mode(0o600));
-            let _ = f.write_all(text.as_bytes());
+        match fs::File::create(&path) {
+            Ok(mut f) => {
+                if let Err(e) = f.set_permissions(fs::Permissions::from_mode(0o600)) {
+                    eprintln!("ommd: notice: paste cache 檔案權限設定失敗 {path:?}: {e}");
+                }
+                if let Err(e) = f.write_all(text.as_bytes()) {
+                    eprintln!("ommd: notice: paste cache 檔案寫入失敗 {path:?}: {e}");
+                }
+            }
+            Err(e) => eprintln!("ommd: notice: paste cache 檔案建立失敗 {path:?}: {e}"),
         }
         self.cache.insert(id, text.to_string());
         self.id_by_sha.insert(sha, id);
