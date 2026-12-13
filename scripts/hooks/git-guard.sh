@@ -292,10 +292,10 @@ for ((k = 0; k < HCN; k++)); do
       [ "$sub" = commit ] && grep -qE -- '(^|\s)(-a|--all|-[a-zA-Z]*a[a-zA-Z]*)(\s|$)' <<<"${rest%% -- *}" && deny "主 working tree 禁止 git commit -a"
       [ "$sub" = add ] && grep -qE -- '(^|\s)(-A|--all|-u|--update|\.|:/|\*)(\s|$)' <<<"$rest" && deny "主 working tree 禁止 git add -A／-u／.（只 add 自己的檔案）"
       # main 的程式碼只由 batch-done.sh 合入（舊：integrate.sh）（2026-12-06 platform 兩次在主 tree merge D-023-swe-1079 卡在衝突）；
-      # 例外：merge --abort；PM 的 changelog 分支以 --ff-only 合入（使用者 2026-12-06：「開 WT 改完直接 merge」）
+      # 例外：merge --abort；PM（pm 或出版專用 rel-pm，2026-12-13）的 changelog 分支以 --ff-only 合入（使用者 2026-12-06：「開 WT 改完直接 merge」）
       if [ "$sub" = merge ] && ! grep -qE -- '--abort\b' <<<"$rest"; then
         lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
-        { [ "$lbl" = pm ] && grep -qE -- '--ff-only\b' <<<"$rest" && grep -qE '(^|\s)changelog-[A-Za-z0-9._-]+(\s|$)' <<<"$rest"; } \
+        { { [ "$lbl" = pm ] || [ "$lbl" = rel-pm ]; } && grep -qE -- '--ff-only\b' <<<"$rest" && grep -qE '(^|\s)changelog-[A-Za-z0-9._-]+(\s|$)' <<<"$rest"; } \
           || deny "主 working tree 禁止 git merge（main 的程式碼只由 batch-done.sh 合入；批次合併請在 $ROOT-wt/batch-<id> 執行 git -C $ROOT-wt/batch-<id> merge …）。若已在主 tree 合併到一半：git -C $ROOT merge --abort"
       fi
       ;;

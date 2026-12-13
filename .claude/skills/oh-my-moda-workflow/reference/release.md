@@ -121,7 +121,7 @@ bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --clear
 **查狀態用 `bash scripts/release-status.sh`（唯讀）**；`release.sh --promote [--now]` 會在條件成立時真的打 tag。
 
 ## changelog 與版本更新（PM）
-- **changelog 只由 PM 寫**：其他角色不得修改；PM 以 Edit／Write 工具在 `changelog-*` 分支的 worktree 改。強制機制：2026-12-10 edit-guard 移除後，「只准 PM、只在 changelog-* worktree」改為流程規則（無 hook 擋 Edit／Write）；git-guard 只准 PM 把 `changelog-*` ff 合入 main；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
+- **changelog 只由 PM 寫**：其他角色不得修改；PM 以 Edit／Write 工具在 `changelog-*` 分支的 worktree 改。強制機制：2026-12-10 edit-guard 移除後，「只准 PM、只在 changelog-* worktree」改為流程規則（無 hook 擋 Edit／Write）；git-guard 只准 PM（label pm 或出版專用 rel-pm，2026-12-13）把 `changelog-*` ff 合入 main；platform 不寫 changelog、不送【版本更新】。使用方式教學 `docs/usage.md` 由 platform 寫。
 - 部署 PASS 後推進器規則 14 偵測 `docs/changelog.md` 沒有該部署 hash 的段落 → 推 rel-pm（出版專用臨時 tab）執行 `handoff/RELEASE-NOTES-procedure-pm.md`。
 - **候選版也要有完整 changelog**（使用者 2026-12-13）：`## vX.Y.Z-rc.N` 段落列出該候選版相對上一個正式版的全部任務（出版報告「任務」＋「含前版任務」），不是只列本次 rc 新增的；Redo 的照舊放 `### 未通過驗收，待重做`。
 - **Redo 的任務不寫成新功能**（2026-12-09）：正式版段落中 backlog 為 Redo 的任務，PM 寫在該段落最後的 `### 未通過驗收，待重做` 小節（不列或列在此節，不得列在功能清單）。`release_notes.py notes`（GitHub Release 內文）與 `announce.py`（【版本更新】）共用 `release_notes.render`：小節內的項目一律集中到段落最後、附「不是本版功能」說明；正式版另把功能清單裡 backlog 為 Redo 的項目移過去（rc 不依 backlog 移：rc 尚未驗收，Redo 是前一版的判定）。backlog 是「現在」的狀態，任務日後改 Done 時只有寫進小節的才會留下，所以 announce.py 對正式版遇到功能清單裡的 Redo 任務一律 `ANNOUNCE FAIL`，要 PM 先移進小節（凍結在 changelog）；【版本更新】第一行「任務」只列功能，另列「未通過驗收，待重做：…」，不查這些任務的教學段落。
