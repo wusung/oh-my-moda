@@ -32,3 +32,5 @@ CI PR #101 兩輪（run 49077306434、49117946580）皆回報 cargo build 失敗
 - 未在本機編譯（build/test 由 GitHub Actions 判定）
 - 不合併、不寫測試報告/QA、不移除 worktree
 - 程式碼、測試、log 不含金鑰，未讀取／印出／傳遞 ~/.config/litellm-moda/master_key、~/.config/claude-oauth/*、~/.config/nvidia/*
+
+**已合入：** PR #101 08113c722fe1502a6e98f66db0998a9bb9a75dd8（pr_merge.py）
