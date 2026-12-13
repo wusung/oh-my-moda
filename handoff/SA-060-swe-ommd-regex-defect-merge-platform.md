@@ -26,3 +26,5 @@
 - 程式碼已修改並 commit（訊息含 Task ID SA-060-swe-ommd-regex-defect，SHA 700b49c5）。
 - 以 task_pr.py 開 task PR，寫 PR 紀錄 handoff/SA-060-swe-ommd-regex-defect-merge-platform.md。
 - 未在本機編譯（build／test 由 GitHub Actions 判定）；不合併、不寫測試報告／QA、不移除 worktree。
+
+**已合入：** PR #99 c2c0b4b35a3d4ac7618dabec1654f0d977da2ba6（pr_merge.py）

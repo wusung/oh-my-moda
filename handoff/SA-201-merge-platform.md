@@ -2,25 +2,29 @@
 **PR:** #97 https://github.com/wusung/oh-my-moda/pull/97
 **分支：** SA-201-swe-20261286
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
-**Head：** 1cda05065423eb3e3e79544f07362ff159a74861
-**標題：** SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊）
-**開立：** task_pr.py 2026-12-13 12:21:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 936a5a068693f5dcfbb6474fd3a58792a79071bb
+**標題：** 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊＋paste cache＋零寬字元移除）
+**開立：** task_pr.py 2026-12-13 13:26:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-201
 **Branch:** SA-201-swe-20261286
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286/oh-my-moda
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
 **Dispatch:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-swe-20261286.md
-**Commits (main..HEAD):**
+
+本次修正：PR #97 因本分支與 main 衝突無法合併（merge-guard／CI／review 退回，分類為實作缺陷）。在 worktree 內執行 `git merge main` 解衝突，僅 args.rs 發生衝突：本分支的 `--paste-cache-dir` 與 main 端新增的 `--max-turns` 同處插入，兩旗標並存保留；paste.rs（新）、interactive.rs、main.rs（mod paste，入口只做分派）與 main 端自動合併，未改行為。commit 936a5a06 為 merge commit，二親為 main 39bcb209。未在本機編譯／跑 cargo test（cargo 閘門擋，由 GitHub Actions 判定）。
+
+Commits (main..HEAD):
+936a5a06 SA-201: 合併 main 解 PR #97 衝突（--paste-cache-dir 與 main 端 --max-turns 並存），重推同一張 PR
 1cda0506 SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊＋paste cache＋零寬字元移除）
 
-**改動檔案與原因：**
-- crates/oh-my-moda-cli/src/paste.rs（新）：paste collapsing 核心邏輯（bracketed paste DECSET 2004 偵測；無該模式則單次 stdin 塊啟發式；>800 字元或 >3 行折疊為 [Pasted text #N +M lines]；內容定址 paste cache ~/.moda/paste-cache/<sha256>，檔 0600/目錄 0700，REQ-176 retention 整合點；佔位符還原，快取遺失時移除並通知；提交前移除零寬字元）。
-- crates/oh-my-moda-cli/src/interactive.rs：互動輸入迴圈整合，啟用 bracketed paste（ESC[?2004h/l），跨 read_line 緩衝貼上內容，提交前 expand_placeholders + strip_zero_width，佔位符為一般可編輯文字可與一般文字混排。
-- crates/oh-my-moda-cli/src/main.rs：註冊 mod paste（入口只做分派）。
-- crates/oh-my-moda-cli/src/args.rs：新增 --paste-cache-dir 旗標（--help 揭露，OQ-2）。
+改動檔案與原因：
+- oh-my-moda/crates/oh-my-moda-cli/src/paste.rs（新，來自 1cda0506）：paste collapsing 核心邏輯（bracketed paste DECSET 2004 偵測；>800 字元或 >3 行折疊為 [Pasted text #N +M lines]；paste cache；零寬字元移除）
+- oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs：互動輸入迴圈整合 bracketed paste
+- oh-my-moda/crates/oh-my-moda-cli/src/main.rs：註冊 mod paste（入口只做分派）
+- oh-my-moda/crates/oh-my-moda-cli/src/args.rs：新增 --paste-cache-dir 旗標；與 main 端 --max-turns 並存（本次衝突解決）
 
-**驗收條件（REQ-201）：**
+驗收條件（REQ-201）：
 - AC-201-01：bracketed paste 10 行 → [Pasted text #1 +10 lines]，模型收到完整 10 行原文且不含 [Pasted text。
 - AC-201-02：1 行 100 字元不折疊，原樣進入輸入框。
 - AC-201-03：佔位符後加文字並提交 → 模型收到「完整貼上內容＋該文字」。
@@ -32,6 +36,4 @@
 - AC-201-09：--print 與非 TTY 路徑行為與現版一致（REQ-012 不受影響）。
 - AC-201-10：cargo test --workspace 全綠（由 GitHub Actions 判定；本機不執行）。
 
-**非目標（REQ-201 §非目標）：** 圖片貼上、Ctrl+Y/vim p 復原、語法高亮、超大貼上自動寫檔、vim 模式。
-
-**約定：** 本機不編譯、不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree；build/test 由 GitHub Actions 判定。推分支、開 task PR、寫 PR 紀錄均經 task_pr.py 完成，未直接執行 gh。
+非目標（REQ-201 §非目標）：圖片貼上、Ctrl+Y/vim p 復原、語法高亮、超大貼上自動寫檔、vim 模式。
