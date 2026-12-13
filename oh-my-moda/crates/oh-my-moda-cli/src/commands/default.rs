@@ -139,6 +139,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone());
+        print_agent.bare = args.bare;
         // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode

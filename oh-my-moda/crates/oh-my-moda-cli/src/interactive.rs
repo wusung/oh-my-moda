@@ -113,6 +113,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
+    agent.bare = args.bare;
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.
     if !args.safe_mode {

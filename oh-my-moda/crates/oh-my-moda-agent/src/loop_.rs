@@ -3,9 +3,11 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
+use oh_my_moda_config::permission_rules::RuleDecision;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write};
+use std::path::Path;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -246,6 +248,9 @@ pub struct AgenticLoop {
     /// terminal. Set from `Agent::render_tool_events`; interactive sessions
     /// only. Defaults to false so `--print` output stays byte-identical.
     pub render_tool_events: bool,
+    /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
+    /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
+    pub scratchpad_dir: Option<PathBuf>,
 }
 
 impl AgenticLoop {
@@ -270,6 +275,7 @@ impl AgenticLoop {
             include_partial_messages: false,
             event_model: None,
             render_tool_events: crate::tool_render::interactive_tty(),
+            scratchpad_dir: None,
         };
         loop_
     }
@@ -296,7 +302,13 @@ impl AgenticLoop {
             include_partial_messages: false,
             event_model: None,
             render_tool_events: false,
+            scratchpad_dir: None,
         }
+    }
+
+    /// REQ-197-06：設定 session scratchpad 絕對路徑。
+    pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
+        self.scratchpad_dir = Some(dir);
     }
 
     /// Override the session id (e.g. CLI-provided id for output events).
@@ -453,6 +465,14 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
+        // REQ-197-02：scratchpad 路徑之讀寫不觸發權限提示；deny 規則仍優先。
+        // 若 main_tool_arg 的路徑在 scratchpad 內，且未命中 deny 規則 → 直接放行。
+        let scratchpad_allow = self.scratchpad_dir.as_ref().is_some_and(|scratchpad_dir| {
+            !matches!(rule, RuleDecision::Deny(_))
+                && arg.as_deref()
+                    .map(|a| scratchpad_dir.is_within(Path::new(a)))
+                    .unwrap_or(false)
+        });
         match oh_my_moda_config::permission::decide(
             settings.permissions.mode,
             settings.permissions.prompts,
@@ -463,8 +483,9 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            _ if scratchpad_allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
@@ -569,7 +590,7 @@ impl AgenticLoop {
         let _hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd).await {
+        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
@@ -914,7 +935,7 @@ impl AgenticLoop {
                 let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1221,7 +1242,7 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
