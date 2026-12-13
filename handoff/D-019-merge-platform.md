@@ -29,3 +29,5 @@ handoff/D-019-swe-20261287.md；worktree /home/ubuntu/Workspace/oh-my-moda-wt/D-
 - 程式碼已修改並 commit（訊息含 Task ID D-019）：`sa012_error_max_turns` 改以 `--max-turns 10` 觸發上限，預期 code 1、`is_error: true`、`subtype: "error_max_turns"`。
 - `module_lint.py` 無違規（MODULE-LINT OK 118）；build／test 以 GitHub Actions 判定。
 - 不合併、不寫測試報告／QA、不移除 worktree、不直接執行 gh。
+
+**已合入：** PR #93 8a5eec4cabd58fd08cfa6995c4717b779b6c0cf4（pr_merge.py）
