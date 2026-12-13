@@ -1,0 +1,127 @@
+use crate::tool::Tool;
+use async_trait::async_trait;
+use serde_json::{json, Value};
+use std::any::Any;
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use tokio::process::Command;
+
+/// ExitWorktreeTool: 回到調用 `EnterWorktreeTool` 之前的原始工作目錄，
+/// 並移除對應的 worktree。無輸入參數。
+///
+/// 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得原始目錄與
+/// worktree 路徑，執行 `git worktree remove` 後刪除狀態文件。
+pub struct ExitWorktreeTool;
+
+impl ExitWorktreeTool {
+    pub fn new() -> Self {
+        Self
+    }
+
+    const STATE_FILE: &'static str = ".enter_worktree_state.json";
+    const WORKTREES_DIR: &'static str = ".claude/worktrees";
+
+    /// 讀取 enter 狀態文件。
+    fn load_state() -> anyhow::Option<serde_json::Value> {
+        let worktrees_dir = env::current_dir().ok()?.join(Self::WORKTREES_DIR);
+        let state_path = worktrees_dir.join(Self::STATE_FILE);
+        let content = fs::read_to_string(&state_path).ok()?;
+        serde_json::from_str(&content).ok()
+    }
+
+    /// 刪除狀態文件。
+    fn remove_state() -> anyhow::Result<()> {
+        let worktrees_dir = env::current_dir()?.join(Self::WORKTREES_DIR);
+        let state_path = worktrees_dir.join(Self::STATE_FILE);
+        if state_path.exists() {
+            fs::remove_file(&state_path)?;
+        }
+        Ok(())
+    }
+
+    /// 執行 git worktree remove <path>。
+    fn remove_worktree(path: &Path) -> anyhow::Result<()> {
+        let output = Command::new("git")
+            .arg("worktree")
+            .arg("remove")
+            .arg(path)
+            .output()?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!("Failed to remove worktree '{}': {}", path.display(), stderr);
+        }
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Tool for ExitWorktreeTool {
+    fn name(&self) -> &'static str {
+        "ExitWorktreeTool"
+    }
+
+    fn description(&self) -> &'static str {
+        "Exit the current git worktree: return to the original working directory and remove the worktree."
+    }
+
+    fn input_schema(&self) -> Value {
+        json!({
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+        })
+    }
+
+    async fn invoke(&self, _args: Value) -> anyhow::Result<Value> {
+        let state = Self::load_state().ok_or_else(|| {
+            anyhow::anyhow!("No active worktree session. Call EnterWorktreeTool first.")
+        })?;
+
+        let original_dir = state
+            .get("original_dir")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Invalid worktree state: missing original_dir"))?;
+        let current_worktree = state
+            .get("current_worktree")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Invalid worktree state: missing current_worktree"))?;
+
+        // FR-189-05：移除 worktree 目錄
+        let worktree_path = PathBuf::from(current_worktree);
+        Self::remove_worktree(&worktree_path)?;
+
+        // 刪除狀態文件
+        Self::remove_state()?;
+
+        Ok(json!({
+            "operation": "exit",
+            "success": true,
+            "original_dir": original_dir,
+            "removed_worktree": current_worktree,
+            "message": format!(
+                "Returned to original directory: {}; removed worktree: {}",
+                original_dir,
+                worktree_path.display()
+            )
+        }))
+    }
+
+    fn as_any(&self) -> &(dyn Any + 'static) {
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_input_schema_no_properties() {
+        let tool = ExitWorktreeTool::new();
+        let schema = tool.input_schema();
+        let props = schema.get("properties").unwrap();
+        assert!(props.as_object().unwrap().is_empty());
+        assert_eq!(schema.get("additionalProperties").unwrap(), &json!(false));
+    }
+}

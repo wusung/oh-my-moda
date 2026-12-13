@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -81,6 +81,9 @@ fn get_ommd_default_tools(
         Arc::new(GlobTool::new()),
         Arc::new(GrepTool::new()),
         Arc::new(WebFetchTool::new()),
+        // Worktree tools (REQ-189)
+        Arc::new(EnterWorktreeTool::new()),
+        Arc::new(ExitWorktreeTool::new()),
     ]
 }
 
@@ -98,6 +101,8 @@ fn get_tools_by_names(
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
+            "enterworktree" => Some(Arc::new(EnterWorktreeTool::new())),
+            "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
