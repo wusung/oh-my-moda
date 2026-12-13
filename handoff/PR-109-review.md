@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-109-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0d6da7bec3e20a70e42cd796f470a887cbc53135
+**Review：** FAIL
+- SA-173｜實作缺陷｜閘門鍵與 REQ-173／AC-173-01／03 指定的 settings 鍵名不符：`permissions.disable_bypass_permissions_mode`、`permissions.disable_auto_mode` 與頂層 `disable_auto_mode` 僅加 `#[serde(default)]`，缺 `#[serde(rename = "disableBypassPermissionsMode")]` / `#[serde(rename = "disableAutoMode")]`，serde 以 snake_case 欄位名反序列化，camelCase 鍵（`permissions.disableBypassPermissionsMode`、`disableAutoMode`）會被靜默忽略，閘門不會從設定檔啟動，核心功能失效；CLI `--permission-prompts auto` 在 setup.rs `load_settings` 中於 `apply_gates_to_settings` 之後覆寫 `settings.permissions.prompts`，繞過 bypass 閘門，違反 FR-173-05(b) 與 AC-173-13；AC-173-05 要求歧義值警告含原始值（如 `true`），但 `permission_gate::eval_gate` 僅寫入路徑，不含值；`source=` 路徑在 OMMD_*_SETTINGS_FILE 為相對路徑時非絕對路徑，與 FR-173-09「來源檔絕對路徑」不符。
