@@ -1,4 +1,8 @@
 use crate::*;
+use crate::paste::{
+    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, strip_zero_width,
+    default_cache_dir, PasteState,
+};
 use std::io;
 
 /// Display welcome message matching Claude Code style
@@ -161,7 +165,24 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     );
 
     let mut pending_prompt = initial_prompt;
-    loop {
+    // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
+    // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
+    let bracketed_enabled = render::interactive();
+    if bracketed_enabled {
+        print!("\x1b[?2004h");
+        let _ = io::stdout().flush();
+    }
+    let mut paste_state = PasteState::new(
+        args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
+    );
+    let mut paste_buffer: Option<String> = None;
+    let restore_bracketed = || {
+        if bracketed_enabled {
+            print!("\x1b[?2004l");
+            let _ = io::stdout().flush();
+        }
+    };
+    'repl: loop {
         // Show prompt suggestions if enabled
         if agent.lock().unwrap().prompt_suggestions {
             if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
@@ -186,156 +207,223 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             render::bottom_bar(permission_mode, agent_count);
         }
 
-        let mut input = String::new();
+        // REQ-201：收集本次讀取產生的輸入單元（bracketed paste 可能跨多次 read_line，
+        // 完成後產生一個單元；一般行各自產生一個單元；FR-201-02）。
+        let mut inputs: Vec<String> = Vec::new();
         if let Some(q) = pending_prompt.take() {
             // First iteration: deliver the positional prompt as if the user typed it.
             println!("{q}");
-            input = format!("{q}\n");
+            inputs.push(format!("{q}\n"));
         } else {
-            let read_result = io::stdin().read_line(&mut input);
-            match read_result {
+            let mut raw = String::new();
+            match io::stdin().read_line(&mut raw) {
                 Ok(0) => {
                     // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+                    restore_bracketed();
                     println!("Goodbye!");
-                    break;
+                    break 'repl;
                 }
                 Err(e) => {
                     // Read error: print message and exit with non-zero code.
+                    restore_bracketed();
                     eprintln!("Error reading input: {}", e);
                     std::process::exit(1);
                 }
                 Ok(_) => {
-                    // NFR-154-04: enforce the pre-type buffer cap. The kernel
-                    // line discipline has already echoed the line as it was
-                    // typed (D-018); do not print it again.
-                    pretype_gate.admit(&mut input);
+                    process_stdin_line(
+                        &raw,
+                        &mut paste_buffer,
+                        &mut paste_state,
+                        &mut inputs,
+                    );
                 }
             }
         }
 
-        let input = input.trim();
-        // The TTY already echoed the line as it was typed (D-018); replay
-        // mode only needs its own copy on non-TTY stdin.
-        if args.replay_user_messages && !render::interactive() {
-            println!("{}", input);
-        }
-        if input.is_empty() {
-            continue;
-        }
-
-        // BOOT-1b: /model lists the endpoint's models (marking the current
-        // one) or switches the session model for subsequent requests.
-        // REQ-175: listing filters out disallowed models; switching to a
-        // disallowed model is rejected and the current model is kept.
-        if input == "/model" || input.starts_with("/model ") {
-            let requested = input["/model".len()..].trim();
-            if !requested.is_empty() && !settings.model_allowed(requested) {
-                if let Some(msg) = settings.model_reject_message(requested) {
-                    eprintln!("ommd: {msg}");
-                }
+        // 將每個輸入單元：還原佔位符（快取已遺失則移除並通知）、移除零寬字元、
+        // 並受 pre-type 緩衝上限約束（REQ-201 FR-201-03/04/06/07、NFR-154-04）。
+        for raw in inputs.drain(..) {
+            let mut input = expand_placeholders(&paste_state, &raw);
+            input = strip_zero_width(&input).trim().to_string();
+            // NFR-154-04: enforce the pre-type buffer cap. The kernel line
+            // discipline has already echoed the line as it was typed (D-018);
+            // do not print it again.
+            pretype_gate.admit(&mut input);
+            let input = input.trim();
+            // The TTY already echoed the line as it was typed (D-018); replay
+            // mode only needs its own copy on non-TTY stdin.
+            if args.replay_user_messages && !render::interactive() {
+                println!("{}", input);
+            }
+            if input.is_empty() {
                 continue;
             }
-            let probe = AnthropicModel::new(
-                settings.model_endpoint_or_default(),
-                settings.model_api_key(),
-                current_model.clone(),
-            );
-            match probe.list_models().await {
-                Ok(models) => {
-                    if requested.is_empty() {
-                        if models.is_empty() {
-                            println!("The endpoint returned an empty model list.");
+
+            // BOOT-1b: /model lists the endpoint's models (marking the current
+            // one) or switches the session model for subsequent requests.
+            // REQ-175: listing filters out disallowed models; switching to a
+            // disallowed model is rejected and the current model is kept.
+            if input == "/model" || input.starts_with("/model ") {
+                let requested = input["/model".len()..].trim();
+                if !requested.is_empty() && !settings.model_allowed(requested) {
+                    if let Some(msg) = settings.model_reject_message(requested) {
+                        eprintln!("ommd: {msg}");
+                    }
+                    continue;
+                }
+                let probe = AnthropicModel::new(
+                    settings.model_endpoint_or_default(),
+                    settings.model_api_key(),
+                    current_model.clone(),
+                );
+                match probe.list_models().await {
+                    Ok(models) => {
+                        if requested.is_empty() {
+                            if models.is_empty() {
+                                println!("The endpoint returned an empty model list.");
+                            } else {
+                                let visible: Vec<&String> = models
+                                    .iter()
+                                    .filter(|m| settings.model_allowed(m))
+                                    .collect();
+                                if visible.is_empty() {
+                                    println!(
+                                        "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
+                                    );
+                                } else {
+                                    println!("Available models (* = current):");
+                                    for m in visible {
+                                        if m.as_str() == current_model.as_str() {
+                                            println!("* {}", m);
+                                        } else {
+                                            println!("  {}", m);
+                                        }
+                                    }
+                                }
+                            }
+                        } else if models.iter().any(|m| m == requested) {
+                            current_model = requested.to_string();
+                            agent.lock().unwrap().model =
+                                Arc::new(build_model(&settings, Some(requested)));
+                            println!("Model switched to {}", requested);
                         } else {
+                            // requested passed the policy gate above, so the
+                            // failure is "not at this endpoint", not a policy deny.
+                            eprintln!(
+                                "ommd: model '{}' is not available at this endpoint. Available models:",
+                                requested
+                            );
                             let visible: Vec<&String> = models
                                 .iter()
                                 .filter(|m| settings.model_allowed(m))
                                 .collect();
                             if visible.is_empty() {
-                                println!("No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels).");
+                                eprintln!("  (no allowed models at this endpoint)");
                             } else {
-                                println!("Available models (* = current):");
                                 for m in visible {
-                                    if m.as_str() == current_model.as_str() {
-                                        println!("* {}", m);
-                                    } else {
-                                        println!("  {}", m);
-                                    }
+                                    eprintln!("  {}", m);
                                 }
                             }
                         }
-                    } else if models.iter().any(|m| m == requested) {
-                        current_model = requested.to_string();
-                        agent.lock().unwrap().model =
-                            Arc::new(build_model(&settings, Some(requested)));
-                        println!("Model switched to {}", requested);
-                    } else {
-                        // requested passed the policy gate above, so the
-                        // failure is "not at this endpoint", not a policy deny.
-                        eprintln!(
-                            "ommd: model '{}' is not available at this endpoint. Available models:",
-                            requested
-                        );
-                        let visible: Vec<&String> = models
-                            .iter()
-                            .filter(|m| settings.model_allowed(m))
-                            .collect();
-                        if visible.is_empty() {
-                            eprintln!("  (no allowed models at this endpoint)");
-                        } else {
-                            for m in visible {
-                                eprintln!("  {}", m);
+                    }
+                    Err(e) => eprintln!("ommd: {}", e),
+                }
+                continue;
+            }
+
+            // REQ-010 / FR-010-13: /resume opens the picker and switches this
+            // session's history to the chosen session.
+            if input == "/resume" {
+                match pick_session_interactive() {
+                    Some(id) => {
+                        let store = SessionStore::with_default_dir();
+                        match store.load_existing(&id) {
+                            Ok(Some(rec)) => {
+                                attach_history(&mut agent.lock().unwrap(), Some(id));
+                                println!("Session: {} (loaded)", rec.id);
+                            }
+                            _ => {
+                                eprintln!("Error: session not found: {}", id);
                             }
                         }
                     }
-                }
-                Err(e) => eprintln!("ommd: {}", e),
-            }
-            continue;
-        }
-
-        // REQ-010 / FR-010-13: /resume opens the picker and switches this
-        // session's history to the chosen session.
-        if input == "/resume" {
-            match pick_session_interactive() {
-                Some(id) => {
-                    let store = SessionStore::with_default_dir();
-                    match store.load_existing(&id) {
-                        Ok(Some(rec)) => {
-                            attach_history(&mut agent.lock().unwrap(), Some(id));
-                            println!("Session: {} (loaded)", rec.id);
-                        }
-                        _ => {
-                            eprintln!("Error: session not found: {}", id);
-                        }
+                    None => {
+                        println!("resume cancelled");
                     }
                 }
-                None => {
-                    println!("resume cancelled");
-                }
+                continue;
             }
-            continue;
-        }
 
-        // Check for slash command
-        if input.starts_with('/') {
-            match slash_handler.handle_command(input).await {
-                Ok(output) => println!("{}", output),
-                Err(e) => eprintln!("Error: {}", e),
-            }
-            // Exit on /exit or /quit
-            if input == "/exit" || input == "/quit" {
-                break;
-            }
-        } else {
-            let result = agent.lock().unwrap().run(input.to_string(), None).await;
-            match result {
-                Ok(answer) => {
-                    render::assistant_begin();
-                    println!("{}", answer);
-                    render::assistant_end();
+            // Check for slash command
+            if input.starts_with('/') {
+                match slash_handler.handle_command(input).await {
+                    Ok(output) => println!("{}", output),
+                    Err(e) => eprintln!("Error: {}", e),
                 }
-                Err(e) => eprintln!("ommd: {}", e),
+                // Exit on /exit or /quit
+                if input == "/exit" || input == "/quit" {
+                    restore_bracketed();
+                    break 'repl;
+                }
+            } else {
+                let result = agent.lock().unwrap().run(input.to_string(), None).await;
+                match result {
+                    Ok(answer) => {
+                        render::assistant_begin();
+                        println!("{}", answer);
+                        render::assistant_end();
+                    }
+                    Err(e) => eprintln!("ommd: {}", e),
+                }
             }
         }
     }
+}
+
+/// REQ-201 FR-201-02：將一次 `read_line` 所得的原始行歸納到 `inputs`。
+/// - 正處於 bracketed paste（paste_buffer 有值）時，續接內容；遇到 ESC[201~ 則
+///   完成貼上，交由 `fold_paste` 決定是否折疊為佔位符。
+/// - 遇到 ESC[200~ 時開始新貼上；標記前後的文字視為一般輸入。
+/// - 否則整行視為一般輸入。
+fn process_stdin_line(
+    raw: &str,
+    paste_buffer: &mut Option<String>,
+    paste_state: &mut PasteState,
+    inputs: &mut Vec<String>,
+) {
+    let content = if let Some(mut buf) = paste_buffer.take() {
+        buf.push_str(raw);
+        if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
+            let paste_text = buf[..pos].to_string();
+            let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
+            inputs.push(fold_paste(paste_state, &paste_text));
+            if !after.is_empty() {
+                inputs.push(after);
+            }
+            None
+        } else {
+            Some(buf)
+        }
+    } else if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
+        let before = &raw[..pos];
+        let rest = &raw[pos + BRACKETED_PASTE_START.len()..];
+        if !before.is_empty() {
+            inputs.push(before.to_string());
+        }
+        if let Some(end) = rest.find(BRACKETED_PASTE_END) {
+            let paste_text = rest[..end].to_string();
+            let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
+            inputs.push(fold_paste(paste_state, &paste_text));
+            if !after.is_empty() {
+                inputs.push(after);
+            }
+            None
+        } else {
+            Some(rest.to_string())
+        }
+    } else {
+        inputs.push(raw.to_string());
+        None
+    };
+    *paste_buffer = content;
 }
