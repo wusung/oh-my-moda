@@ -28,3 +28,14 @@ FR-172-09（blockReads 讀取例外）：採 OQ-4 已裁決內容。例外清單
 `crates/oh-my-moda-config/src/block.rs` 的型別缺陷（`Option<String>` 與 `resolve_target(...)` `Result<PathBuf, String>` 用 `?` 不成立；`block/tests.rs` `unset_no_change` match 手臂 `json!(…)` 與 `&json_args(…)` 型別不一致）為獨立實作缺陷，非本 CLARIFY 範圍，須在原分支 `SA-172-swe-20261302` 修正後 commit，再以 `task_pr.py open SA-172` 重推重新 review。
 
 **釐清完成：** 2026-12-14 03:39 PM — FR-172-09 讀取例外路徑與寫入例外策略已裁決，可由 Lead 派工 dev-N（task_pr.py open SA-172）。
+
+## 重驗：PR #108 CI FAIL（run 49157423371）（head 5fb83094c2ca493a9510ee5e03faba5c3cc23681）
+**來源：** 任務分支 `SA-172-swe-20261302` 的 PR #108 CI FAIL（run 49157423371）（head 5fb83094c2ca493a9510ee5e03faba5c3cc23681），PR https://github.com/wusung/oh-my-moda/pull/108
+**失敗項目**：CI FAIL（run 49157423371）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49157423371 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-172` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

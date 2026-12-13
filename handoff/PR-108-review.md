@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-108-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5fb83094c2ca493a9510ee5e03faba5c3cc23681
+**Review：** PASS
+
+判定摘要：PR #108（SA-172，head 5fb83094c2ca493a9510ee5e03faba5c3cc23681）實作 `permissions.blockReadsOutsideWorkingDirectories` / `permissions.blockWritesOutsideWorkingDirectories` working-directory 圍欄（REQ-172），並修正前兩輪 CI FAIL 的編譯型別缺陷（`block_decision_with_config` 對 `Result` 濫用 `？`；`block/tests.rs` `unset_no_change` match 手臂 `Value` / `&Value` 型別不一致）。head 5fb83094 已以明確 `match` 修正兩處，canonicalize 失敗 fail-closed 回拒絕訊息。
+
+核對結果：
+- block.rs：兩鍵自 user／project／managed 等全層載入，any-true-wins（`false` 不解除其他層 `true`）；非布林鍵僅警告忽略，不 fail-open；managed 解析失敗 fail-closed（FR-172-01/02/11）。
+- `resolve_target` 做 canonicalize + symlink 解析，失敗 fail-closed 拒絕（FR-172-08/14）；`path_within` 元件邊界，`/work/proj2` 不屬於 `/work/proj`（FR-172-15）；glob 用 lexical normalize（FR-172-14）；純路徑比對，零寫入副作用（FR-172-16）。
+- loop_.rs：`block_decision` 插在 `permission::decide` 之前（deny 同層、先於 allow/mode 放行；bypassPermissions 不繞過，FR-172-03/04/08）。
+- 設定檔自我保護（FR-172-06）：blockWrites 時 `.claude/settings.json/.local.json`、`~/.claude/settings.json`、`$OMMD_SETTINGS_FILE`、`ommd.json/yaml/yml`、managed 檔均拒絕寫入，即使位於 cwd 內。
+- 拒絕訊息單行、含設定鍵名、被拒路徑、解除方式，無憑證（FR-172-07/11/17）。
+- block/tests.rs 185 行涵蓋 reads/writes 基本、any-true-wins、allow 不穿透、設定檔保護、canonicalize fail-closed、元件邊界、unset 鍵零差異（FR-172-18）、memory 讀取（OQ-8）。
+- FR-172-09 讀取例外（`~/.claude/` 等 ommd 自用檔案）未實作：合併單已裁決等效路徑須由 Lead 盤點定稿，不自行猜測，保持 fail-closed 全拒絕、併入下一輪，與實作一致，不列為缺陷。
+- 自動檢查無例外：無 scripts/hooks/.claude/.github/AGENTS.md 改動、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無憑證、無資源/策略路徑；兩份 `docs/notes/swe/SA-172.md` 為任務相關 sweep 筆記。
+
+編譯／測試最終以 GitHub Actions `cargo build --workspace` / `cargo test` / clippy / module_lint 為判定（本機 cargo 閘門擋下），本審查為靜態核對，不替代 CI 實測。
