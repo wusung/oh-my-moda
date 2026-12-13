@@ -217,6 +217,7 @@ expect allow "主 tree merge --abort" $GH "$(bj 'git merge --abort' "$R")"
 expect allow "PM merge --ff-only changelog-*（角色例外）" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
 expect deny "非 PM merge --ff-only changelog-*" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t1
 expect deny "PM merge changelog 但沒有 --ff-only" $GH "$(bj 'git merge changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
+set_tabs "${DEFTABS[@]}" wD:t8=rel-pm; expect allow "rel-pm merge --ff-only changelog-*（出版專用 PM，2026-12-13）" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t8; set_tabs "${DEFTABS[@]}"
 expect allow "主 tree 還原 backlog（guards.md 指定的復原指令）" $GH "$(bj "git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md" /tmp)"
 expect allow "主 tree 唯讀（status／log／worktree list）" $GH "$(bj 'git status && git log -1 && git worktree list' "$R")"
 # develop／release worktree
