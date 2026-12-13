@@ -4,6 +4,15 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300
 **Head：** 62b9806e8944edfbc640c8eeccd405f6f58d225c
 **標題：** CC-ALLTOOLS: Claude Code 全部內建工具對齊需求 REQ-250（總表＋每缺口 FR/AC）
+**開立：** task_pr.py 2026-12-13 22:56:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+
+<!-- task_pr.py：以下為 PR 說明 -->
+**Task ID:** CC-ALLTOOLS
+**PR:** #105 https://github.com/wusung/oh-my-moda/pull/105
+**分支：** CC-ALLTOOLS-swe-20261300
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300
+**Head：** 62b9806e8944edfbc640c8eeccd405f6f58d225c
+**標題：** CC-ALLTOOLS: Claude Code 全部內建工具對齊需求 REQ-250（總表＋每缺口 FR/AC）
 **開立：** task_pr.py 2026-12-13 22:44:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
@@ -21,4 +30,6 @@
 4. 在 /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300/oh-my-moda 產出 `docs/requirements/sa/REQ-<新號>-cc-all-tools.md`（總表＋每缺口 FR／AC），用 Write 工具（先 Read 再 Edit 改既有檔）；commit 訊息必含 Task ID：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300/oh-my-moda commit -m "CC-ALLTOOLS: <摘要>" -- docs/requirements/sa/REQ-<新號>-cc-all-tools.md`（不在本機編譯，build／test 由 GitHub Actions 判定）。
 5. 重推開 task PR：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS --title "<摘要>" --body-file -`（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-merge-platform.md；不直接執行 gh、不 prompt platform）。
 6. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree；推進器之後會關本 tab。
+**純文件：** 是
+
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
