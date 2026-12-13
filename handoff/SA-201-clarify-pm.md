@@ -10,3 +10,16 @@
 3. 決定 AC-201-10：pty 整合測試覆蓋 AC-201-01/05/06，指定測試檔位置（tests/acceptance/SA-201.sh 或 crates/.../tests.rs）與 cargo test --workspace 判定方式，回覆 lead。
 4. 依釐清結果：backlog SA-201 Notes 寫「等 PM 釐清 AC-201-06／AC-201-10（見 handoff/SA-201-clarify-pm.md），非作廢」，或以 release-plan.sh 排除／重新排程；回覆 lead。
 **Notes:** 不載入任何 skill；不 prompt 自己；回覆 lead（wD:pT）同樣遵守交接單 A.1、A.5；最後一行 `**裁決完成：** <日期時間>`。
+
+**(a) AC-201-06（快取遺失，read_line stdin 架構）：**
+ommd 無 GUI 輸入框架構，以 read_line 緩衝作為「輸入框」，佔位符 `[Pasted text #N +M lines]` 即緩衝中的可編輯單元文字。快取遺失時：
+- 一般文字 prompt：移除佔位符、送出其餘文字並印出一行通知（與 CC 一致）。
+- `/` 命令或 `shell (!)` 模式、或移除佔位符後內容為空：**取消提交**——不將該 read_line 行送入模型，保留當前輸入緩衝內容（含佔位符），讓使用者可繼續編輯或重新貼上；不送出、不 panic。
+不沿用 CC 輸入框架構，採 ommd read_line 特有做法。
+
+**(b) AC-201-10（pty 整合測試）：**
+新增 `crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs`，pty 驅動，覆蓋 AC-201-01（bracketed paste 10 行 → 佔位符＋完整內容送出）、AC-201-05（非 bracketed paste 5 行→僅提交一次）、AC-201-06（刪除 paste-cache 對應檔案後回取歷史 prompt 提交：一般 prompt 移除佔位符並通知；`/` 命令情境取消提交且輸入框保留原文）。由 `cargo test --workspace`（GitHub Actions CI）判定全綠；新增測試檔並 commit 到 SA-201 分支（SA-201-swe-20261286），以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。
+
+**(c) backlog SA-201：** 保持 Status=Blocked，非作廢；Notes 寫「PM 已釐清 AC-201-06／AC-201-10（見 handoff/SA-201-clarify-pm.md），等 swe 實作並重推 PR；非作廢」。不以 release-plan.sh 排除。
+
+**裁決完成：2026-12-14**
