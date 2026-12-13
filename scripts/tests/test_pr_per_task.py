@@ -112,6 +112,13 @@ class Kinds(unittest.TestCase):
             with self.subTest(b=b):
                 self.assertFalse(L.is_task_branch(b))
         self.assertEqual(L.task_id("SA-204b-swe-3"), "SA-204b")
+        # Task ID 本身含 -swe-：只去結尾 -(rel-)swe-<數字> 一段（2026-12-13 swe-20261291）
+        self.assertEqual(L.task_id("SA-206-swe-ommd-task-mismatch-defect-swe-20261291"), "SA-206-swe-ommd-task-mismatch-defect")
+        self.assertEqual(L.task_id("SA-206-swe-1197"), "SA-206")
+        self.assertEqual(L.task_id("SA-9-rel-swe-3"), "SA-9")
+        self.assertEqual(L.task_id("SA-200-coord"), "SA-200")
+        self.assertEqual(L.task_id("SA-206-swe-ommd"), "SA-206")
+        self.assertEqual(L.task_id("swe-1"), "")
         self.assertEqual(L.branch_kind("pr/x"), "pr")
         self.assertEqual(L.branch_kind("batch-20261209-1200"), "batch")
         self.assertEqual(L.review_fmt("task"), L.review_fmt("batch"))

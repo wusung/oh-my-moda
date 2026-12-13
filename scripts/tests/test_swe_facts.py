@@ -102,3 +102,33 @@ class CwdFallback(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LongTaskId(CwdFallback):
+    """Task ID 含 -swe-（SA-206-swe-ommd-task-mismatch-defect）：派工單、worktree、cwd 都要認出完整 ID（2026-12-13 swe-20261291）。"""
+    TID = "SA-26-swe-ommd-mismatch"
+
+    def setUp(self):
+        super().setUp()
+        self.lwt = pathlib.Path(f"{self.root}-wt") / f"{self.TID}-swe-7"
+        self.git("worktree", "add", "-q", "-b", f"{self.TID}-swe-7", str(self.lwt), "main")
+        (self.lwt / "oh-my-moda").mkdir()
+
+    def test_ticket_task_id_field_full(self):
+        (self.ctx.handoff / f"{self.TID}-swe-7.md").write_text(f"**Task ID:** {self.TID}\n")
+        st, tid, _ = swe_facts.facts(self.ctx, "swe-7")
+        self.assertEqual(tid, self.TID)
+        self.assertNotEqual(st, "unknown")
+
+    def test_ticket_task_id_field_branch_name(self):
+        (self.ctx.handoff / f"{self.TID}-swe-7.md").write_text(f"**Task ID:** {self.TID}-swe-7\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-7")[1], self.TID)
+
+    def test_worktree_without_ticket(self):
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-7")
+        self.assertEqual(tid, self.TID)
+        self.assertIn("由 worktree", msg)
+
+    def test_cwd_fallback(self):
+        st, tid, _ = swe_facts.facts(self.ctx, "swe-99", (str(self.lwt / "oh-my-moda"),))
+        self.assertEqual(tid, self.TID)
