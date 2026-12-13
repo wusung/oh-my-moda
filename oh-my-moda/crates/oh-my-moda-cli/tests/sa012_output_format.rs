@@ -607,9 +607,10 @@ fn sa012_json_error_unreachable_endpoint() {
 
 #[test]
 fn sa012_error_max_turns() {
-    // Ten consecutive tool_use turns without a final text answer -> loop limit.
-    // (Args must differ per turn: identical consecutive tool calls now abort
-    // earlier via D-005 no-progress detection, which maps to error_during_execution.)
+    // `-p` 預設已無上限（REQ-196 FR-196-01／07a）：改以 --max-turns 10 主動設上限，
+    // 十次不同參數的 tool_use 後耗盡迴圈，第 11 次觸達上限進 wrap-up 並以
+    // error_max_turns 結束。（Args 仍需每次不同，否則 D-005 無進度偵測會先以
+    // error_during_execution 中止。）
     let responses: Vec<Scripted> = (0..10)
         .map(|i| {
             sse_tool_use(
@@ -625,7 +626,9 @@ fn sa012_error_max_turns() {
         .arg("-p")
         .arg("loop forever")
         .arg("--output-format")
-        .arg("json"));
+        .arg("json")
+        .arg("--max-turns")
+        .arg("10"));
     assert_eq!(code, 1);
     let v: serde_json::Value =
         serde_json::from_str(stdout.trim()).expect("stdout must be one JSON object");

@@ -94,7 +94,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
 }
 
 /// D-005: default maximum number of model↔tool iterations before the loop stops.
-const DEFAULT_MAX_ITERATIONS: u32 = 10;
+const DEFAULT_MAX_ITERATIONS: u32 = 1000;
 /// D-005: default number of consecutive identical tool calls that triggers
 /// the no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
@@ -113,7 +113,7 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
 }
 
 /// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
-/// overrides the default of 10.
+/// overrides the default of 1000.
 fn max_iterations() -> u32 {
     parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
@@ -819,7 +819,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
@@ -1054,7 +1054,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
