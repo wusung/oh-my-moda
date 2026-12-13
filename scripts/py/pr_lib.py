@@ -92,10 +92,19 @@ def is_change_branch(b):
     return is_task_branch(b) or is_fix_branch(b)
 
 
+SWE_SUFFIX_RE = re.compile(r"-(rel-)?swe-[0-9]+$")
+
+
 def task_id(b):
-    """分支開頭的 Task ID（SA-200-swe-1121 → SA-200）；不符 → ""。"""
-    m = re.match(rf"^({TASK_RE})-", b or "")
-    return m.group(1) if m else ""
+    """分支的 Task ID：結尾是 -(rel-)swe-<數字> → 去掉這段（只去結尾一段：SA-200-swe-1121 → SA-200、
+    SA-206-swe-ommd-task-mismatch-defect-swe-20261291 → SA-206-swe-ommd-task-mismatch-defect；原取開頭 TASK_RE 誤得 SA-206，
+    2026-12-13 swe-20261291 tab 未被收）；否則取開頭 TASK_RE（SA-200-coord → SA-200）；不符 → ""。"""
+    b = b or ""
+    m = re.match(rf"^({TASK_RE})-", b)
+    if not m:
+        return ""
+    t = SWE_SUFFIX_RE.sub("", b)
+    return t if t != b and re.match(rf"^{TASK_RE}(-|$)", t) else m.group(1)
 
 
 def branch_kind(b):
