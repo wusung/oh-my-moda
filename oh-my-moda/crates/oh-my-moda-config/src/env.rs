@@ -93,3 +93,34 @@ pub fn lookup_env(new_name: &str) -> Option<String> {
     }
     None
 }
+
+/// 需從 bash 工具與 hook 子行程環境中移除的敏感憑證變數。
+/// 主程序仍可透過環境變數取得 API 金鑰（anthropic.rs 每次模型請求會讀取），
+/// 僅子行程不得繼承，避免模型或任務程式碼經由 SHELL=/bin/bash 將憑證外洩。
+pub const SENSITIVE_ENV_VARS: &[&str] = &[
+    "OMMD_AUTH_TOKEN",
+    "ANTHROPIC_AUTH_TOKEN",
+    "OMMD_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "OMMD_REMOTE_KEY",
+    "OMMD_REMOTE_KEYS",
+    "OMD_REMOTE_KEY",
+    "OMD_REMOTE_KEYS",
+];
+
+/// 建立目錄並將權限設為 0o700（僅擁有者可存取），避免 session 檔案中
+/// 可能包含的敏感中繼資料被其他使用者讀取。非 Unix 平台僅建立目錄。
+/// 在 Unix 平台上，若目錄已存在，會將其權限改為 0o700；若建立新目錄，
+/// 則新目錄與中間目錄會依 umask 建立，隨後僅目標目錄被設為 0o700。
+pub fn ensure_dir_700(dir: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let metadata = std::fs::metadata(dir)?;
+        let mut permissions = metadata.permissions();
+        permissions.set_mode(0o700);
+        std::fs::set_permissions(dir, permissions)?;
+    }
+    Ok(())
+}
