@@ -268,75 +268,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            // BOOT-1b: /model lists the endpoint's models (marking the current
-            // one) or switches the session model for subsequent requests.
-            // REQ-175: listing filters out disallowed models; switching to a
-            // disallowed model is rejected and the current model is kept.
             if input == "/model" || input.starts_with("/model ") {
-                let requested = input["/model".len()..].trim();
-                if !requested.is_empty() && !settings.model_allowed(requested) {
-                    if let Some(msg) = settings.model_reject_message(requested) {
-                        eprintln!("ommd: {msg}");
-                    }
-                    continue;
-                }
-                let probe = AnthropicModel::new(
-                    settings.model_endpoint_or_default(),
-                    settings.model_api_key(),
-                    current_model.clone(),
-                );
-                match probe.list_models().await {
-                    Ok(models) => {
-                        if requested.is_empty() {
-                            if models.is_empty() {
-                                println!("The endpoint returned an empty model list.");
-                            } else {
-                                let visible: Vec<&String> = models
-                                    .iter()
-                                    .filter(|m| settings.model_allowed(m))
-                                    .collect();
-                                if visible.is_empty() {
-                                    println!(
-                                        "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
-                                    );
-                                } else {
-                                    println!("Available models (* = current):");
-                                    for m in visible {
-                                        if m.as_str() == current_model.as_str() {
-                                            println!("* {}", m);
-                                        } else {
-                                            println!("  {}", m);
-                                        }
-                                    }
-                                }
-                            }
-                        } else if models.iter().any(|m| m == requested) {
-                            current_model = requested.to_string();
-                            agent.lock().unwrap().model =
-                                Arc::new(build_model(&settings, Some(requested)));
-                            println!("Model switched to {}", requested);
-                        } else {
-                            // requested passed the policy gate above, so the
-                            // failure is "not at this endpoint", not a policy deny.
-                            eprintln!(
-                                "ommd: model '{}' is not available at this endpoint. Available models:",
-                                requested
-                            );
-                            let visible: Vec<&String> = models
-                                .iter()
-                                .filter(|m| settings.model_allowed(m))
-                                .collect();
-                            if visible.is_empty() {
-                                eprintln!("  (no allowed models at this endpoint)");
-                            } else {
-                                for m in visible {
-                                    eprintln!("  {}", m);
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => eprintln!("ommd: {}", e),
-                }
+                handle_model_command(input, &settings, &mut current_model, &agent).await;
                 continue;
             }
 
@@ -476,5 +409,77 @@ fn process_stdin_line(
     } else {
         inputs.push(raw.to_string());
     }
-    None
+}
+
+/// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。
+/// 策略拒絕或端點上找不到時維持 current_model、印出訊息，會話繼續。
+async fn handle_model_command(
+    input: &str,
+    settings: &oh_my_moda_config::settings::Settings,
+    current_model: &mut String,
+    agent: &Arc<std::sync::Mutex<Agent>>,
+) {
+    let requested = input["/model".len()..].trim();
+    if !requested.is_empty() && !settings.model_allowed(requested) {
+        if let Some(msg) = settings.model_reject_message(requested) {
+            eprintln!("ommd: {msg}");
+        }
+        return;
+    }
+    let probe = AnthropicModel::new(
+        settings.model_endpoint_or_default(),
+        settings.model_api_key(),
+        current_model.clone(),
+    );
+    match probe.list_models().await {
+        Ok(models) => {
+            if requested.is_empty() {
+                if models.is_empty() {
+                    println!("The endpoint returned an empty model list.");
+                } else {
+                    let visible: Vec<&String> = models
+                        .iter()
+                        .filter(|m| settings.model_allowed(m))
+                        .collect();
+                    if visible.is_empty() {
+                        println!(
+                            "No models available: every endpoint model is excluded by the configured model policy (availableModels/deniedModels)."
+                        );
+                    } else {
+                        println!("Available models (* = current):");
+                        for m in visible {
+                            if m.as_str() == current_model.as_str() {
+                                println!("* {}", m);
+                            } else {
+                                println!("  {}", m);
+                            }
+                        }
+                    }
+                }
+            } else if models.iter().any(|m| m == requested) {
+                current_model = requested.to_string();
+                agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
+                println!("Model switched to {}", requested);
+            } else {
+                // requested passed the policy gate above, so the
+                // failure is "not at this endpoint", not a policy deny.
+                eprintln!(
+                    "ommd: model '{}' is not available at this endpoint. Available models:",
+                    requested
+                );
+                let visible: Vec<&String> = models
+                    .iter()
+                    .filter(|m| settings.model_allowed(m))
+                    .collect();
+                if visible.is_empty() {
+                    eprintln!("  (no allowed models at this endpoint)");
+                } else {
+                    for m in visible {
+                        eprintln!("  {}", m);
+                    }
+                }
+            }
+        }
+        Err(e) => eprintln!("ommd: {}", e),
+    }
 }
