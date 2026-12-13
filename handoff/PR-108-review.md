@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-108-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8a25af1b6ce0cf23e14ee9cbec43c20f354c618e
+**Review：** PASS
+
+核對：oh-my-moda/crates/oh-my-moda-config/src/block.rs（新，339 行）、block/tests.rs（新，185 行）、loop_.rs（+28／-14，淨零，permission_gate 插入 block_decision 於 deny 同層、先於 allow／mode）、lib.rs（+1，pub mod block）。共 4 檔，539 新增／14 刪除，與 files.txt 相符。
+
+AC-172-01～AC-172-14 皆已落實：兩 block 鍵於 user／project／managed/custom 所有設定層讀取，any-true-wins（false 與未設等價，非布林忽略並警告不 fail-open，損毀檔 fail-closed）；blockReads 涵蓋 read/grep/glob 與 memory 讀取（OQ-8）；blockWrites 涵蓋 write/edit，bypassPermissions 不生效；working directories＝cwd（canonicalize）∪ user/managed/custom additionalDirectories，repo 層 additionalDirectories 不匯入（OQ-2）；路徑先 canonicalize 再比對，symlink 指向外部視為外部，canonicalize 失敗 fail-closed；比對以 path_within 元件邊界（/work/proj2 不屬於 /work/proj）；settings 檔自我保護（.claude/settings.json、.claude/settings.local.json、ommd.json\|yaml\|yml、.claude/settings.yaml\|yml、$OMD_SETTINGS_FILE、~/.claude/settings.json、managed 檔）；拒絕訊息單行且僅含鍵名、被拒路徑、解除方式，無憑證；未設任一鍵時 block_decision 所有工具皆回 None（行為零差異）；managed 層解析失敗兩 block 皆開啟（FR-172-11）。判定純路徑比對，零模型／網路／寫入副作用。10 筆單元測試已涵蓋元件邊界、讀／寫外部拒絕、allow 不穿透、settings 檔寫保護、未設鍵零差異、canonicalize 失敗 fail-closed、memory 讀取納入 blockReads。
+
+未發現明顯正確性 bug、未刪除既有行為、無與任務無關改動、未觸碰 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；block.rs 所用 dirs／serde_json 均為 oh-my-moda-config workspace 依賴。
+
+需求待釐清（不阻礙本批合入）：FR-172-09 blockReads 讀取例外（~/.claude/ skills／plugins／rules／agents／commands／CLAUDE.md 與 ommd 使用者層自用目錄對應物）尚未落代碼；OQ-4 裁決註明確切路徑待 Lead 派工時以實作盤點定稿，故不列為本 PR 缺陷，建議隨後續盤點補實作與測試。
