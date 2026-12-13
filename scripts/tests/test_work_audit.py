@@ -479,6 +479,19 @@ class Pr(Base):
         self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
         self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "未裁決 → 不排隊")
 
+    def test_rejected_queue_when_full(self):
+        """推進器待開 swe 修退回（PR REJECTED、非 -coordinator／-pm／輪數上限）＋名額滿 → 排隊（2026-12-13 #93）。"""
+        self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now), pr(8, "SA-9-swe-9", upd_min=90, now=self.now)])
+        (self.pump / "prq-scan").write_text(
+            f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 CI FAIL（run 1）（退回：SA-7） {self.h}/SA-7-verify-fail.md\t\n"
+            f"8\tSA-9-swe-9\t{'a' * 40}\tPR REJECTED #8 review FAIL {self.h}/SA-9-coordinator.md\t\n")
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
+        out = self.run_wa()
+        self.assertEqual(self.status("PR #9", out)[0], "QUEUED", "推進器修退回＋名額滿 → 排隊")
+        self.assertEqual(self.status("PR #8", out)[0], "STALE", "交 coordinator 的退回不排隊")
+        self.set_tabs(dict(RESIDENT))
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "名額空出 → 照常逾時")
+
 
     def test_swe_tid_branch_name_in_task_id_field(self):
         import work_audit as W
