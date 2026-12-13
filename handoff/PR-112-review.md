@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-112-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b026d770602a331e65324661f93780bef5554860
+**Review：** PASS
+
+判定摘要：pr-land.sh 在「同一 head 快取、不重跑 CI」之前，會先判斷快取首行是否為 CI 失敗紀錄（CI FAIL <run> 或 CI NEWFAIL … run=<run>，與 ci-result.sh 輸出格式一致），若 gh run view 確認該 run conclusion＝success，即刪除快取並重新查 CI；否則維持原本「未重跑 CI 查詢」的 FAIL。gh 查詢失敗時輸出為空，不等於 success，快取保留，屬保守失效（不會誤刪快取）。測試腳本新增假 gh run view 與一筆「快取的失敗 run 已重跑成功 → 快取失效、重新查 CI」的測試，驗證 ci-result 被重新呼叫且輸出不含「未重跑」。改動只增新行、未刪除既有行為、未繞過任何防護（mergeable、核准、index.lock、merge-tree 均未動），也無憑證外洩、無備份／暫存檔、無衝突標記；commit 訊息與實作一致，reference 檔（lifecycle.md §3.4 pr-land 判定）所記「同一 (PR, head) 失敗結果快取、不重跑 ci-result」語意不變（僅 GitHub 端該 run 結論為 success 時才失效），無需同步更新文件。
