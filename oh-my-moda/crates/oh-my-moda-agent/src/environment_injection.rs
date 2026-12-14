@@ -50,9 +50,16 @@ pub fn git_branch(cwd: &Path) -> Option<String> {
 }
 
 /// Whether the git working tree has uncommitted changes; `None` outside a git
-/// repository.
+/// repository. `git status --porcelain` 輸出為空表示乾淨，即 `Some(false)`
+///；只有 git 執行失敗（非倉庫或 git 不可用）才回傳 `None`。
 pub fn git_dirty(cwd: &Path) -> Option<bool> {
-    git_output(cwd, &["status", "--porcelain"]).map(|s| !s.is_empty())
+    Command::new("git")
+        .current_dir(cwd)
+        .args(["status", "--porcelain"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| !String::from_utf8_lossy(&output.stdout).trim().is_empty())
 }
 
 /// Capture the current environment. Each field fails independently and safely.
