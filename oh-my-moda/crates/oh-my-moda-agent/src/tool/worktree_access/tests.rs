@@ -1,17 +1,4 @@
 use super::*;
-use oh_my_moda_config::settings::{PermissionsSettings, WorktreeSettings};
-use oh_my_moda_config::settings::Settings;
-
-fn test_settings() -> Settings {
-    Settings {
-        permissions: PermissionsSettings {
-            block_writes_outside_working_directories: false,
-            ..Default::default()
-        },
-        worktree: WorktreeSettings::default(),
-        ..Default::default()
-    }
-}
 
 #[test]
 fn test_lexical_normalize() {
