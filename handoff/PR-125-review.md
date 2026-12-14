@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-125-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 81db5f7d16c393585245abdbaeca5c296bf49651
+**Review：** PASS
+
+判定摘要：PR #125 頭銜「swe 開 PR 前本機跑 cargo check 與 cargo test（cargo 閘門放行 -wt/ 的 check／test）」已完全達成，全部改動均圍繞同一 commit 目的，沒有無關改動。cargo_gate.py 新增 LOCAL_OK 放行規則：<主 tree>-wt/ 目錄下的 cargo check／test（含 c／t 別名與 +stable 等前綴）放行，主 tree、ommd-sandbox、build／install／clippy/run 以及 --manifest-path 指回主 tree 仍被擋（exit 3），CI 維持最終判定，未繞過任何防護；條件與 cargo-limit.sh 傳入含子命令 argv 的呼叫方式相容。scripts/tests/test_cargo_gate.py 補齊對應斷言（build 仍全面擋下、-wt/ 僅放行 check／test、manifest 逃逸仍擋、非專案目錄仍放行），與新閘門邏輯自洽。所有文件與腳本（SKILL.md、handoff.md、lifecycle.md、roles.md、scripts.md、lib-roles.sh、pump.sh、pr_merge.py、pr_pump.py、swe_facts.py、swe-fix-start.sh、swe-redo-start.sh）已同步更新為「本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過後才 commit；CI 仍為最終判定」，日期標註 2026-12-14，彼此無矛盾。未發現引號／跳脫錯誤、錯誤被吞掉、刪除既有行為、備份／暫存檔、衝突標記，亦無憑證或憑證路徑外洩。
+
+非阻塞觀察：scripts/lib-roles.sh 已滿／無待辦分支的巡檢 echo 訊息仍寫「本機不編譯」，與同檔另一分支及新規則不一致，建議同步改為「本機先跑 cargo check／test 通過後才 commit」，僅屬文件同步問題，不阻塞合併。
