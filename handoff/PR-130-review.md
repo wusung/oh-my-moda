@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-130-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4ae5d8515a57c97cda2883b3c4ec0674b4610949
+**Review：** PASS
+
+兩 commit（4ae5d851、76838468）逐行審核完畢，符合規則 2 決策單宣稱的目的，未發現阻斷合併的缺陷。
+
+決策機制：4ae5d851 讓 lead_nudge.py queued() 將 `handoff/*-round-limit-lead.md` 中 Reply 區已結（Done／結案／作廢／取消／不需修，CLOSED_RE 與 work_audit.py 一致）的輪數上限單排除於排隊清單；76838468 使 swe 回報「請 lead 裁決／無變更」且分支 0 commit、無未提交改動時，swe_facts.py 以 DECIDE_RE 僅掃描 ## Reply 區回傳 decide（Notes 舊內文不誤判），pump.sh 決定階段不再推 swe，改每 SWE_DECIDE_EVERY（1800s）以 lead_nudge.py 傳給 lead「結案或重派、關 swe tab 釋放名額、依 backlog 優先序自行派工不請示」的單行訊息（tab 由 lead 本身關閉），逾 SWE_DECIDE_ESC（7200s）後每 3600s 以【回覆 coordinator】升級，離開 decide 階段刪計時檔；lead_nudge.py 並列出輪數上限單與等名額修正（verify-fail 僅比 PR 紀錄新者列入）。
+
+參考文件同步：automation.md 規則 2 增補 decide 段落；scripts.md 增補 lead_nudge.py 與 swe_facts decide 欄位；lib-roles.sh 階段欄位與「swe 已滿」說明同步。未改動 crates/、無備份或暫存檔、無衝突標記、無憑證或憑證路徑外洩、未繞過 hooks／git-guard／merge-guard／權限設定。
+
+測試覆蓋：pump-blocker-test.sh B0 新增 decide 接線檢查；scripts/tests/test_lead_nudge.py（queued 排序與已結排除、decide_msg 單行內容、CLI 回傳碼）；scripts/tests/test_swe_facts.py G4 決策判定、G5 lead_nudge 訊息，以及 Reply 區空白仍為 dev 的保護案。以上靜態邏輯與引用（Ctx.handoff、reply_section、pending_count、is_idle）皆與現有程式一致。
+
+非阻斷說明：swe_facts.facts 中 `n == 0 且 handed()`（PR 紀錄比分支票新）會先回 wait 並關 tab，僅在「0 commit 卻已有 PR 紀錄」的極端情境下不進 decide；現有流程以 task_pr.py 開 PR 前必須先 commit，該情境不會發生，不影響本 PR 回報的 swe-20261316／SA-216 場景（0 commit、無 PR 紀錄，Reply 寫「請 lead 裁決」→ decide）。
