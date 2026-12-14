@@ -138,6 +138,8 @@ pub(crate) fn display_name(name: &str) -> String {
     match name {
         "webfetch" => "WebFetch".to_string(),
         "websearch" => "WebSearch".to_string(),
+        "EnterWorktreeTool" => "EnterWorktreeTool".to_string(),
+        "ExitWorktreeTool" => "ExitWorktreeTool".to_string(),
         _ => {
             let mut ch = name.chars();
             match ch.next() {
@@ -182,6 +184,8 @@ pub(crate) fn tool_summary(tool_name: &str, args: &Value) -> Option<String> {
         "write" | "edit" | "read" | "fs" => str_arg("path"),
         "grep" | "glob" => str_arg("pattern").or_else(|| str_arg("query")),
         "webfetch" => str_arg("url"),
+        "EnterWorktreeTool" => str_arg("name").or_else(|| str_arg("path")),
+        "ExitWorktreeTool" => None,
         _ => str_arg("path")
             .or_else(|| str_arg("query"))
             .or_else(|| str_arg("pattern"))

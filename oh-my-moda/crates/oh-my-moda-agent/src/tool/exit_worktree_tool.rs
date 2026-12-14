@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
@@ -38,6 +39,38 @@ impl ExitWorktreeTool {
             fs::remove_file(&state_path)?;
         }
         Ok(())
+    }
+
+    /// 檢查 worktree 內是否有未提交的變更（git status --porcelain 非空）。
+    fn has_uncommitted_changes(path: &Path) -> anyhow::Result<bool> {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .arg("status")
+            .arg("--porcelain")
+            .output()?;
+        if !output.status.success() {
+            // 無法取得狀態，視為有變更以採保守態度
+            return Ok(true);
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        Ok(!stdout.trim().is_empty())
+    }
+
+    /// 對有未提交變更的 worktree，要求使用者顯式確認是否仍要移除。
+    /// 互動環境下讀取 y/N；非互動或使用者輸入 n 則拒絕。
+    fn confirm_remove_dirty_worktree(path: &Path) -> anyhow::Result<bool> {
+        if !std::io::stdin().is_terminal() {
+            return Ok(false);
+        }
+        print!("工作樹 '{}' 內有未提交的變更，是否仍要移除？[y/N]: ", path.display());
+        let _ = std::io::stdout().flush();
+        let mut input = String::new();
+        match io::stdin().read_line(&mut input) {
+            Ok(0) => Ok(false), // EOF
+            Ok(_) => Ok(input.trim().to_ascii_lowercase() == "y"),
+            Err(_) => Ok(false),
+        }
     }
 
     /// 執行 git worktree remove <path>。
@@ -87,8 +120,22 @@ impl Tool for ExitWorktreeTool {
             .and_then(|v| v.as_str())
             .ok_or_else(|| anyhow::anyhow!("Invalid worktree state: missing current_worktree"))?;
 
-        // FR-189-05：移除 worktree 目錄
+        // FR-189-05：移除前檢查未提交的變更，有變更則詢問使用者確認
         let worktree_path = PathBuf::from(current_worktree);
+        if Self::has_uncommitted_changes(&worktree_path)? {
+            if !Self::confirm_remove_dirty_worktree(&worktree_path)? {
+                return Ok(json!({
+                    "operation": "exit",
+                    "success": false,
+                    "original_dir": original_dir,
+                    "removed_worktree": current_worktree,
+                    "message": format!(
+                        "Worktree '{}' has uncommitted changes; removal cancelled by user",
+                        worktree_path.display()
+                    )
+                }));
+            }
+        }
         Self::remove_worktree(&worktree_path)?;
 
         // 刪除狀態文件

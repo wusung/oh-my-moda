@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use tokio::process::Command;
 
@@ -28,7 +29,20 @@ impl EnterWorktreeTool {
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
 
     /// 讀取設定中的 worktree.baseRef（預設 "fresh"，以目前分支為基礎）。
+    /// 優先從 `git config worktree.baseRef` 讀取；無設定則以目前分支為基礎；
+    /// 取得分支失敗時退回 "main"。
     fn resolve_base_ref(&self) -> anyhow::Result<String> {
+        // FR-189-07：先從 git config 讀取 worktree.baseRef
+        let config_output = Command::new("git")
+            .arg("config")
+            .arg("worktree.baseRef")
+            .output()?;
+        if config_output.status.success() {
+            let base_ref = String::from_utf8_lossy(&config_output.stdout).trim().to_string();
+            if !base_ref.is_empty() {
+                return Ok(base_ref);
+            }
+        }
         // 取得目前分支名；失敗則退回 main
         let output = Command::new("git")
             .arg("branch")
@@ -50,6 +64,47 @@ impl EnterWorktreeTool {
             Ok(path.to_path_buf())
         } else {
             Ok(env::current_dir()?.join(path))
+        }
+    }
+
+    /// 判斷路徑是否位於 `.claude/worktrees/` 目錄內。
+    fn is_inside_worktrees_dir(&self, path: &Path) -> bool {
+        let worktrees_dir = match env::current_dir() {
+            Ok(cwd) => cwd.join(Self::WORKTREES_DIR),
+            Err(_) => return false,
+        };
+        let normalized = |p: &Path| {
+            let mut out = PathBuf::new();
+            for comp in p.components() {
+                match comp {
+                    std::path::Component::CurDir => {}
+                    std::path::Component::ParentDir => { out.pop(); }
+                    std::path::Component::Normal(s) => out.push(s),
+                    std::path::Component::RootDir => out.push(Path::new("/")),
+                    std::path::Component::Prefix(p) => out.push(p.as_os_str()),
+                }
+            }
+            out
+        };
+        let root = normalized(&worktrees_dir);
+        let target = normalized(path);
+        target.starts_with(&root)
+    }
+
+    /// 對位於 `.claude/worktrees/` 外部的有效 worktree 路徑，要求使用者顯式允許。
+    /// 互動環境下讀取 y/N；非互動或使用者輸入 n 則拒絕。
+    fn confirm_external_worktree(&self, path: &Path) -> anyhow::Result<bool> {
+        if !std::io::stdin().is_terminal() {
+            // 非互動環境：不自動允許外部 worktree
+            return Ok(false);
+        }
+        print!("工作樹 '{}' 位於 .claude/worktrees/ 外部，是否允許進入？[y/N]: ", path.display());
+        let _ = std::io::stdout().flush();
+        let mut input = String::new();
+        match io::stdin().read_line(&mut input) {
+            Ok(0) => Ok(false), // EOF
+            Ok(_) => Ok(input.trim().to_ascii_lowercase() == "y"),
+            Err(_) => Ok(false),
         }
     }
 
@@ -134,6 +189,15 @@ impl Tool for EnterWorktreeTool {
                     "Path '{}' is not a valid git worktree",
                     p
                 ));
+            }
+            // FR-189-04：path 指向 .claude/worktrees/ 外部時，需顯式允許
+            if !self.is_inside_worktrees_dir(&abs_path) {
+                if !self.confirm_external_worktree(&abs_path)? {
+                    return Err(anyhow::anyhow!(
+                        "Entering worktree outside .claude/worktrees/ not allowed: {}",
+                        abs_path.display()
+                    ));
+                }
             }
             self.save_state(&original_dir, &abs_path, None)?;
             Ok(json!({
