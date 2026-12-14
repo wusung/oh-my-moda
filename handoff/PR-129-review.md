@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-129-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4dbb5a047d1effa2c22c32b5762047fc17c27de2
+**Review：** PASS
+
+SA-011：改動符合 5 項驗收條件（`--settings` 檔案路徑/JSON 字串、`--setting-sources`、`--strict-mcp-config` 均被接受，非 exit 2；JSON 字串寫入臨時檔後設 `OMMD_SETTINGS_FILE`）。`resolve_settings_file` 與 `apply_settings_arg` 從 main.rs 移至 args.rs，main.rs 僅保留分派呼叫；行數 main.rs 251（≤257）、main() 141（≤145），符合 module_lint 基準。未刪除既有行為，無與任務無關改動，未動 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、巢狀目錄、憑證；agent.rs 未碰。`serde_json` 為 workspace 依賴，main.rs 餘下用法皆為完全限定路徑，移除 `use serde_json;` 不影響編譯。單中未引用 REQ-XXXX，以驗收條件與現有行為為審查基準，無缺陷，建議合入 main。
