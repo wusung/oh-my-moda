@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-114-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1d1a0c8e52c9690b6eb2bdbf4c2dd29ae63a480a
+**Review：** FAIL
+- SA-214｜實作缺陷｜`crates/oh-my-moda-agent/src/loop_.rs`：`permission_gate` 新增 `matches!(rule, RuleDecision::Deny(_))`，但 `RuleDecision` 未實作 `Copy`（derives 僅 Debug/Clone/PartialEq/Eq），`matches!` 會 move `rule`，緊接著 `decide(..., &rule, ...)` 借用已移動的值 → rustc E0382，`cargo build`/`cargo test` 無法編譯；應改為 `matches!(&rule, RuleDecision::Deny(_))`。
+- SA-214｜實作缺陷｜`crates/oh-my-moda-agent/src/scratchpad/tests.rs`：`scratchpad_slug_replaces_non_alphanumeric` 輸入 `/tmp/my project-1.0`，依規格「所有非 [A-Za-z0-9] → `-`」正確輸出為 `-tmp-my-project-1-0`，斷言期待 `-tmp-my-project--1-0` 多了一個 `-`，`cargo test` 會於此斷言失敗。
+
+摘要：其餘改動（session 啟動即建立 scratchpad、omod-<uid> 層 0700、slug 路徑、symlink/屬主防護、FR-197-08 降級不 panic、非 bare 注入說明段、bare 僅省略說明段而機制照常、hooks PreToolUse／Stop 帶 scratchpad_dir、Bash 子行程 OMMD_SCRATCHPAD_DIR、--help 說明與 Windows 路徑實作報告）整體可對照 REQ-197 FR-197-01..10 與 AC-197-01..11；上述兩項為編譯／測試層級缺陷，必須在原分支修正後重推，否則合入 main 會中斷 CI build/test。
