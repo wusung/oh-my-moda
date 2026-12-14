@@ -487,9 +487,9 @@ fn a4_real_git_guard_blocks_git_stash() {
     // denies any Bash command containing "stash" with an 已攔截 reason.
     let hook_cmd = r#"
 in=$(cat)
-tool_name=$(jq -r '.tool_name // empty' <<<"$in" 2>/dev/null)
+tool_name=$(printf '%s' "$in" | jq -r '.tool_name // empty' 2>/dev/null)
 if [ "$tool_name" = "Bash" ]; then
-    command=$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null)
+    command=$(printf '%s' "$in" | jq -r '.tool_input.command // empty' 2>/dev/null)
     case "$command" in
         *stash*)
             echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"已攔截：禁止 git stash"}}'
