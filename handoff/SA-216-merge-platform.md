@@ -32,3 +32,5 @@ f32b16aa lead: SA-216 結案，backlog 標 Done；guard 放行 decide 階段關 
 - SA-216 backlog 狀態 Done；swe-20261316 tab 已關閉釋放名額（CAP=2 回復 2/2）
 
 **純文件：** 是
+
+**已合入：** PR #133 b8876d19e04172effdaac68e9517b4475e7ad5b5（pr_merge.py）
