@@ -16,6 +16,11 @@
 **先前退回的 head：** 0edb5101c30a、3c8a54ed654e、e8ab2730c468（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-201-swe-20261286` 的 PR #111 第 4 次退回：CI FAIL（run 49409040334）（head 96de112dd7e627ea32294408010187dd466b7992）
+**先前退回的 head：** 0edb5101c30a、3c8a54ed654e、e8ab2730c468（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **裁決（lead）：** 作廢 PR #97（SA-201），以 pr_close.py 已關閉（PR-CLOSE OK #97），不再自動重派 swe。
