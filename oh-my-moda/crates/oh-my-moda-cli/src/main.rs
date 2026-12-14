@@ -106,6 +106,20 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     (out, deprecated)
 }
 
+/// 解析 `--settings` 值（Claude Code parity：file-or-json）。
+/// 若值為 JSON 物件字串（以 `{` 開頭且可解析），寫入臨時檔案並回傳該路徑，
+/// 使其作為 custom（最高優先級）settings source 載入；否則原樣回傳為檔案路徑。
+fn resolve_settings_file(value: &std::path::Path) -> std::path::PathBuf {
+    let trimmed = value.to_str().unwrap_or("").trim();
+    if trimmed.starts_with('{') && serde_json::from_str::<serde_json::Value>(trimmed).is_ok() {
+        let tmp_path = std::env::temp_dir().join("ommd-settings-override.json");
+        if std::fs::write(&tmp_path, trimmed).is_ok() {
+            return tmp_path;
+        }
+    }
+    value.to_path_buf()
+}
+
 fn main() {
     // D-018: the terminal line discipline keeps ECHO for the whole session;
     // typed characters echo per keystroke and erase/backspace works. No
@@ -114,9 +128,12 @@ fn main() {
     let args = Args::parse_from(argv);
 
     // Set environment variables from command line arguments
-    if let Some(settings_path) = &args.settings {
+    // `--settings` accepts either a settings file path or a JSON string (Claude Code parity).
+    // A JSON string is written to a temp file and loaded as the custom (highest-priority) source.
+    if let Some(settings_value) = &args.settings {
+        let resolved = resolve_settings_file(settings_value);
         unsafe {
-            std::env::set_var("OMMD_SETTINGS_FILE", settings_path.as_os_str());
+            std::env::set_var("OMMD_SETTINGS_FILE", resolved.as_os_str());
         }
     }
     if let Some(sources) = &args.setting_sources {
