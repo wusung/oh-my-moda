@@ -41,6 +41,8 @@ class LeadNudge(unittest.TestCase):
         self.f("SA-4-merge-platform.md", 50)   # PR 已重推（紀錄較新）→ 不算
         self.f("SA-5-verify-fail.md", 50)      # 沒有 PR 紀錄 → 不算
         self.assertEqual(N.queued(self.ctx), (["SA-1", "SA-2"], ["SA-3"]))
+        (self.root / "handoff" / "SA-2-round-limit-lead.md").write_text("x\n\n## Reply\n**作廢：** 需求取消\n")
+        self.assertEqual(N.queued(self.ctx)[0], ["SA-1"], "Reply 已作廢的輪數上限單不列")
 
     def test_decide_msg(self):
         self.f("SA-1-round-limit-lead.md")

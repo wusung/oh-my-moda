@@ -7,8 +7,9 @@ swe 名額 2/2 被佔，規則 3 只在名額有空時推 lead（lead-spawn）�
 
 用法：lead_nudge.py --root R decide <swe label> <Task ID> [<backlog Pending 數>]
   印一行給 lead 的訊息：結案或重派該任務、關 swe tab 釋放名額，並依 backlog 優先序自行派排隊工作（AGENTS.md：派工 lead 自決，不請示）。
-  排隊工作：handoff/*-round-limit-lead.md（輪數上限待裁決或已裁決續做）、比 PR 紀錄新的 *-verify-fail.md（等名額的修正）。
+  排隊工作：handoff/*-round-limit-lead.md（輪數上限待裁決或已裁決續做；Reply 已寫 Done／結案／作廢／取消／不需修者不列）、比 PR 紀錄新的 *-verify-fail.md（等名額的修正）。
 """
+import re
 import sys
 from pathlib import Path
 
@@ -16,6 +17,7 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 
 SHOW = 8   # 訊息最多列幾個排隊 Task ID
+CLOSED_RE = re.compile(r"(?m)^\s*\*\*(Done|結案|作廢|取消|不需修)[^*]*\*\*")   # Reply 已結（同 work_audit.py CLOSE_RE 的子集）
 
 
 def queued(ctx):
@@ -28,7 +30,8 @@ def queued(ctx):
         except OSError:
             return None
 
-    rl = sorted((p for p in hd.glob("*-round-limit-lead.md") if p.is_file()), key=lambda p: mt(p) or 0)
+    rl = sorted((p for p in hd.glob("*-round-limit-lead.md") if p.is_file() and not CLOSED_RE.search(L.reply_section(p) or "")),
+                key=lambda p: mt(p) or 0)
     vf = []
     for p in sorted((p for p in hd.glob("*-verify-fail.md") if p.is_file()), key=lambda p: mt(p) or 0):
         tid = p.name[:-len("-verify-fail.md")]
