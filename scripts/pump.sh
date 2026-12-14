@@ -24,6 +24,7 @@
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
+#  16 lead／gc：退回 PR 等名額／等裁決 ≥24h → 推 lead 重新裁決，≥48h →【上報使用者】；遠端任務分支 MERGED 或 CLOSED 滿 24h → 刪（pr_gc.py）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
@@ -495,4 +496,6 @@ fi
 #    未結的交接單／出版阻斷單／合併單／PR／backlog 待派工超過門檻（預設 60 分、出版阻斷 30 分）沒有進展 → 推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）、
 #    負責方不是 pane（使用者、推進器）、ORPHAN（沒有角色、tab 不存在、負責機制暫停如 hold-batch）→【回覆 coordinator】。判定、門檻與理由見 scripts/py/work_audit.py 檔頭。
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
+# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭
+while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)

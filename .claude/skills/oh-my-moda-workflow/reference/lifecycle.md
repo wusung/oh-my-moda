@@ -251,6 +251,7 @@ flowchart LR
 | 合併單無法判定 30 分鐘 | — | 推 triage `MERGE-UNKNOWN-procedure-lead.md`（§3.8） |
 | 合併非衝突錯誤 | — | `BATCH-<id>-merge-fail-triage.md` 交 triage |
 | 測試失敗無法歸因 | — | `BATCH-<id>-test-fail-triage.md` 交 triage，本批不合入 |
+| 退回的 task PR（review-fail）等 swe 名額／等裁決 ≥24 小時、沒有 swe 在修 | — | 推進器規則 16（pr_gc.py）推 lead 重新裁決：作廢以 pr_close.py 關閉，或提高優先搶佔名額；≥48 小時另推 coordinator【上報使用者】（使用者 2026-12-14） |
 
 ## 5. 需求入口、變更控制、驗收、QA 抽審（原 §4.2 A～D，依 CMMI REQM／RD／PPQA）
 
@@ -288,6 +289,7 @@ flowchart LR
 見 [release.md](release.md)（原 Git Worktree §6）。候選版部署後 lead 標 `Deployed`，接 §5 C 驗收。
 
 ## 7. Worktree 清理（`scripts/wt-cleanup.sh`）
+- **遠端分支回收與自動執行**（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：推進器規則 16（`scripts/py/pr_gc.py`）每小時一次刪 origin 上已 MERGED（head 在 origin/main）或 CLOSED 滿 24 小時（無 OPEN PR、head 未變、本機 worktree 乾淨且無 pane）的任務分支，有刪除時接著執行 `wt-cleanup.sh --apply`（本節分類與每步重查即安全判斷）。pr_close.py 關閉 PR 不刪分支，由此回收；pr/* 只列出交 coordinator。根因：CLOSED 的 PR 原本沒有任何步驟刪分支；使用者在 GitHub 合併的 pr/* 經同步路徑收尾、不經 pr-land 合併流程裡的刪分支；pr_merge 合併後刪分支沒刪成（keep／fail）原本靜默，改記 patrol.log。
 - 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。執行者 coordinator：先跑 dry-run（預設、唯讀）審查分類，再 `--apply`；**尚未接上 patrol 定期執行**。
 - 分類（依序判定，每個 worktree 一個）：
   - **SKIP**：名稱不是 `^[A-Za-z0-9._-]+$`（含 `|`、空白、換行等）→ 一律不處理，只列出。
