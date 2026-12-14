@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-116-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 69515a1e9a586f2ae57a1a1f6c63874b5f87c729
+**Review：** PASS
+
+SA-215：PR #116（head 69515a1e9a586f2ae57a1a1f6c63874b5f87c729）僅改動 default.rs 與 docs/notes/swe/SA-215.md。default.rs 將 --print 路徑的 --agents/--agents-file 載入抽為獨立 load_print_agent_types 函式，並移除一處空白行，使 run 函式行數保持於模組化基準上限（318，不超過）；行為不變，載入失敗以 stderr 警告並繼續啟動，符合 FR-213-04。新增函式置於 run 之外，不影響既有行為。驗收條件 AC-213-01 至 AC-213-04 均透過 --print 路徑傳遞 agents 與 agents_file 參數得到滿足；不存在檔案、無效 JSON 與 JSON 字串直接載入之行為由底層 load_agent_types_from_json 負責，本 PR 僅負責參數傳遞與呼叫時機，無明顯正確性 bug、無與任務無關改動、無 scripts/hooks/.claude/.github/AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無憑證。docs/notes/swe/SA-215.md 為開發筆記，屬任務相關文件，非問題。
