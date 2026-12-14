@@ -21,9 +21,12 @@ pub(crate) struct ForwardSubagentArgs {
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct AgentPromptArgs {
-    /// The prompt to send to the agent. (Currently unused; reserved for future use.)
-    #[clap(long)]
-    pub(crate) prompt: Option<String>,
+    /// Agent name or label to prompt. Exact name match is preferred; otherwise a
+    /// case-insensitive substring (label) match on the registered agent type names.
+    pub(crate) agent: String,
+
+    /// The prompt to send to the agent.
+    pub(crate) prompt: String,
 
     /// Optional task ID for tracking.
     #[clap(long)]
@@ -32,14 +35,6 @@ pub(crate) struct AgentPromptArgs {
     /// Optional metadata in JSON format.
     #[clap(long)]
     pub(crate) metadata: Option<String>,
-
-    /// Filter agents by label (fuzzy match, case-insensitive).
-    #[clap(long)]
-    pub(crate) label: Option<String>,
-
-    /// Output in JSON format (default: true; kept for backwards compatibility).
-    #[clap(long, default_value_t = true, action = clap::ArgAction::SetTrue)]
-    pub(crate) json: bool,
 }
 
 #[derive(Debug, clap::Subcommand)]
