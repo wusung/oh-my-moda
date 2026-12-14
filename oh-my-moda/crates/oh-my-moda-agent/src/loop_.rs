@@ -1343,19 +1343,38 @@ impl AgenticLoop {
                     turn.last_served = Some(name);
                     return Ok(generation);
                 }
-                Err(err) => match http_status_of(&err) {
-                    Some(status) if (500..=599).contains(&status) => {
-                        turn.failures.push((name.clone(), format!("HTTP {status}")));
-                        last_status = Some(status);
-                        if chain.is_empty() {
-                            // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
-                            return Err(err);
+                Err(err) => {
+                    // REQ-245：保險絲／密碼分析標記 → 當次請求切換替代模型（僅 primary；
+                    // 下一輪恢復原始模型，FR-245-03）。
+                    if chain_index.is_none() {
+                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
+                            if let Some(alt_model) = self.model.with_model(&to) {
+                                eprintln!("notice: model-safeguard-switch from={name} to={to}");
+                                match self
+                                    .generate_once(&alt_model, formatted_prompt, tool_definitions)
+                                    .await
+                                {
+                                    Ok(generation) => return Ok(generation),
+                                    Err(err2) => return Err(err2),
+                                }
+                            }
+                            // 無替代模型可切換：落回下方既有錯誤處理（回原錯誤或 5xx 鏈）。
                         }
-                        // 否則試下一個候選。
                     }
-                    // 非 5xx（含 4xx／transport／parse）：原樣返回。
-                    _ => return Err(err),
-                },
+                    match http_status_of(&err) {
+                        Some(status) if (500..=599).contains(&status) => {
+                            turn.failures.push((name.clone(), format!("HTTP {status}")));
+                            last_status = Some(status);
+                            if chain.is_empty() {
+                                // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
+                                return Err(err);
+                            }
+                            // 否則試下一個候選。
+                        }
+                        // 非 5xx（含 4xx／transport／parse）：原樣返回。
+                        _ => return Err(err),
+                    }
+                }
             }
         }
 
@@ -1368,6 +1387,7 @@ impl AgenticLoop {
             .join(", ");
         Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
     }
+
 }
 
 #[cfg(test)]

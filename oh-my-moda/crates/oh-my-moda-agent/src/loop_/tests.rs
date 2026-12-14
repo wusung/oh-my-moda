@@ -704,6 +704,7 @@ fn test_max_iterations_legacy_fallback_and_new_name_wins() {
 enum MockOutcome {
     Gen(Generation),
     Http(u16),
+    HttpCryptanalysis,
     Transport,
 }
 
@@ -759,6 +760,11 @@ impl Model for ScriptedModel {
                 host: "mock.local".to_string(),
                 status,
                 snippet: "SECRET-BODY".to_string(),
+            })),
+            MockOutcome::HttpCryptanalysis => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
+                host: "mock.local".to_string(),
+                status: 403,
+                snippet: "cryptanalysis flagged: message refused".to_string(),
             })),
             MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
         }
