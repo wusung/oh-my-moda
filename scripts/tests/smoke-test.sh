@@ -180,6 +180,11 @@ scr wD:p7 'ommd 輸出\n\n> '
 chk "S6 ommd_status 提示「> 」→ idle"                     u '[ "$(ommd_status wD:p7)" = idle ]'
 scr wD:p7 'xx\n[swe-ommd] > '
 chk "S6 ommd_status「[名稱] > 」→ idle"                   u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 'Suggestions:\n  2. /exit\n[SA-206-swe-ommd] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents'; chk "S6 ommd 0.6.0 提示同行底部列 → idle（2026-12-14 reload 迴圈）"  u '[ "$(ommd_status wD:p7)" = idle ]'
+scr wD:p7 '[x] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents 修 bug'; chk "S6 底部列後還有字 → working"  u '[ "$(ommd_status wD:p7)" = working ]'
+RH=$R.rh; mkdir -p "$RH/.local/state/oh-my-moda"; echo '{"hash":"bbb"}' > "$RH/.local/state/oh-my-moda/deployed.json"; printf 'session=s\nbin=aaa\n' > "$R/docs/coordination/.swe-ommd-session"; echo "bbb 3" > "$R/docs/coordination/.swe-ommd-reload-fail"; sed "s#/home/ubuntu/Workspace/oh-my-moda#$R#g" "$SRC/scripts/swe-ommd-reload.sh" > "$R/scripts/rl.sh"
+chk "S6 swe-ommd-reload 同一目標連續失敗 3 次 → SKIP（不再重啟，2026-12-14 迴圈 1645 次）"  bash -c '[[ $(HOME=$2 bash "$1/scripts/rl.sh" | tail -1) == "SWE-OMMD-RELOAD SKIP bbb 已連續失敗 3 次"* ]]' _ "$R" "$RH"; rm -f "$R/docs/coordination/.swe-ommd-reload-fail"
+chk "S6 swe-ommd-reload 沒有失敗紀錄檔（set -u 不報 unbound）→ 照常往下（假 herdr 無 swe-ommd tab → SKIP）"  bash -c 'mkdir -p "$2/bin"; printf "#!/bin/sh\necho {}\n" > "$2/bin/herdr"; chmod +x "$2/bin/herdr"; o=$(PATH=$2/bin:$PATH HOME=$2 bash "$1/scripts/rl.sh" 2>&1); [[ $o != *unbound* && $(tail -1 <<<"$o") == "SWE-OMMD-RELOAD SKIP 沒有 swe-ommd tab" ]]' _ "$R" "$RH"; rm -f "$R/scripts/rl.sh" "$R/docs/coordination/.swe-ommd-session"
 scr wD:p7 'Edit foo?\nAllow this action? [y/n]'
 chk "S6 ommd_status 權限詢問 → blocked"                   u '[ "$(ommd_status wD:p7)" = blocked ]'
 scr wD:p7 'bye\n❯ '
