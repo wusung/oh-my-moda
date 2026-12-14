@@ -164,7 +164,7 @@
 - 常駐一個，以 ommd 執行，**不佔 swe 名額、完工不關 tab**。
 - **開工**：試跑任務由監控 pane 派（`handoff/OMMD-WATCH-monitor.md`「閒置處理」步驟 3，派完一行通知 lead）；沒有監控 pane 時由 lead 派。派工者從 main 建 worktree `<TaskID>-swe-ommd`，再執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/swe-ommd-start.sh <worktree> <user|auto>`（第一次開 tab，之後同一 tab 換 worktree 重啟 ommd；權限模式由派工者決定），交接單 `handoff/<TaskID>-swe-ommd.md`。腳本只接受 `oh-my-moda-wt/<TaskID>-swe-ommd` worktree（不在主 tree 開工）。
 - **送訊息**：ommd 不被 herdr 辨識為 agent，用 `herdr pane send-text <pane> "<訊息>" && herdr pane send-keys <pane> enter`；推進器／巡邏以 `docs/coordination/.ommd-tab-swe-ommd` 辨識並看畫面判斷狀態。
-- **換版**：新版部署 PASS 時 `deploy-ommd.sh` 自動執行 `scripts/swe-ommd-reload.sh`——不論是否工作中都直接換版（工作中以 Ctrl+C 結束，已完成步驟保留在 session），以同一 session id 重啟新版並提示從中斷處繼續（pump 規則 12 備援），lead 不必手動處理。
+- **換版**：新版部署 PASS 時 `deploy-ommd.sh` 自動執行 `scripts/swe-ommd-reload.sh`——不論是否工作中都直接換版（工作中以 Ctrl+C 結束，已完成步驟保留在 session），以同一 session id 重啟新版並提示從中斷處繼續（pump 規則 12 備援），lead 不必手動處理。狀態判斷（`lib-roles.sh ommd_status`）讀 `pane read --source recent`（底部，不受捲動影響），提示列 `[名稱] > ⏵⏵ (shift+tab to cycle) esc to interrupt N agents`（ommd 0.6.0 起，只在等輸入時印）＝idle；換版以新版啟動後即記 bin，同一目標連續失敗 3 次停用到下一個部署（2026-12-14：舊判定讓換版重啟 1645 次、閒置 10 分鐘規則永不觸發，監控 pane 因此沒接續派試跑）。
 - **成果不進系統**：任務不算進度、可能做不完；試跑任務可以是 swe-N 正在做或已完成的，任務本身仍由 swe-N 負責。只改自己的 worktree、cargo check、commit 到自己的分支；**不寫合併單、不進批次、不改 backlog／changelog、不通知 platform**（推進器把 `*-swe-ommd` 合併單判為 trial，不進批次）。
 - **閒置處理**：ommd 閒置 10 分鐘＝該次試跑結束：推進器推監控 pane 依 `handoff/OMMD-WATCH-monitor.md`「閒置處理」記錄結果；**有新版就 `swe-ommd-reload.sh` 換版後同一任務再跑一次，沒有新版由監控 pane 自行派下一個試跑任務**；沒有監控 pane 才推 lead。
 - **一律用 ommd**：第一個 pane 不得改跑 moda（要用 moda 另開 swe-N）。推進器規則 12b（`scripts/swe-ommd-ensure.sh`）在被改跑 moda 時於閒置後換回 ommd；ommd 結束回到 shell 時以原 session 重啟（30 分鐘最多 3 次，超過交 triage 查 ommd 缺陷）。

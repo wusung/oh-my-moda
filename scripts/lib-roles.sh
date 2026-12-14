@@ -90,11 +90,11 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
-  local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
+  local scr last re='^(\[[^]]*\] )?> ?(⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
-    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ ^(\[[^]]*\]\ )?\>\ ?$ ]] && echo idle || echo working ;;
+    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # 末尾 * 在引號外＝「[名稱] > 」後接任意字（含底部列），精判交 $re；ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
     "❯"*) echo none ;;
     *) # shell 提示（last 已去尾端空白）：只認明確樣式——「$」、bash 預設「user@host:路徑$」（現場 PS1，2026-12-08 確認）、「…~/路徑$」、root「…#」；
        # fish 在本機 prompt 為空，認不出（判 working）。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
