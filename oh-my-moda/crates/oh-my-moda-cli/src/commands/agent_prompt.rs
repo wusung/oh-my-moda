@@ -1,5 +1,7 @@
 use crate::*;
 
+use oh_my_moda_agent::subagent::AgentType;
+
 /// Prompt an agent by name or label and print its response.
 ///
 /// The response is produced by a throwaway agent (see `Agent::forward_subagent`),
@@ -120,7 +122,8 @@ fn resolve_agent(agent_types: &[AgentType], target: &str) -> Option<String> {
     }
 
     // 3. Case-insensitive substring (label) match; must be unambiguous.
-    let matches: Vec<&AgentType> = filter_by_label(agent_types.to_vec(), target).into_iter().collect();
+    let labeled = filter_by_label(agent_types.to_vec(), target);
+    let matches: Vec<&AgentType> = labeled.iter().collect();
     match matches.len() {
         1 => Some(matches[0].name.clone()),
         _ => None,

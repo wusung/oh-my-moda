@@ -66,6 +66,8 @@ fn test_resolve_agent_empty_target() {
 fn test_filter_by_label_still_works() {
     let types = mock_agent_types();
     let filtered = filter_by_label(types, "view");
-    assert_eq!(filtered.len(), 1);
+    // "view" 同時出現在 "reviewer" 與 "security-reviewer"，兩者皆符合子字串比對
+    assert_eq!(filtered.len(), 2);
     assert_eq!(filtered[0].name, "reviewer");
+    assert_eq!(filtered[1].name, "security-reviewer");
 }
