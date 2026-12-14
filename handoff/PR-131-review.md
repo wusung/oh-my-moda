@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6632d0f033d833e1b2456129e57f840c77cd0010
+**Review：** FAIL
+- scripts/tests/test_qa_gate.py｜實作缺陷｜test_stale_notifies_coordinator_once 與 scripts/py/qa_gate.py 的 stale() 行為矛盾，測試無法通過：第一次 run_g("pump","D-019") 時 .qa-started 為 8000 秒前（≥ QA_STALE_SEC 7200 秒）、coordinator pane 為 idle、.qa-accept-ids 為空，stale() 會呼叫 herdr agent prompt wD:p12 並寫入 qa-stale 狀態鍵，log 會出現 "agent prompt"、第一行回傳 "QA-GATE STALE-SENT t0"，違反測試斷言 assertNotIn("agent prompt")；第二次 run_g("plan","D-019") 會因鍵已存在而回傳 "QA-GATE WAIT qa working"，而非測試期待的 "QA-GATE PLAN STALE t0（D-019）"。需 coordinator 與 lead 釐清 stale() 閘門是否應在 qa 非閒置（working）時也送 coordinator 訊息，並統一修正測試或實作後重推。
+
+其餘改動（qa_gate.py 主體、pump.sh 規則 6 之後的 pump 串接、automation.md 規則 6／9、roles.md qa 關 tab 說明、scripts.md 新增條目）彼此一致，符合 commit 宣稱「殘留 qa tab 不得永久擋住規則 6」；未發現刪除既有行為、無關改動、繞過 hooks／git-guard／merge-guard／權限設定、憑證或憑證路徑外洩、備份暫存檔，reference 檔亦已同步更新。惟因上列自動測試缺陷，本 PR 不得合入，判定 FAIL，退回 coordinator 修正後重推。
