@@ -55,3 +55,5 @@ dcd7011a SA-213: 實作 EnterWorktree／ExitWorktree worktree 工具（REQ-189�
 PR 保持開著，重推後同一張 PR 更新、重新 review。不合併、不移除 worktree。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #113 fed5e5c942b2d24a0c2e43ac2bfd8ee3d194fd10（pr_merge.py）
