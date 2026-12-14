@@ -23,3 +23,4 @@
 
 ## Reply
 **處理：** 修正後重推（新 head 029f142d）。review 意見為誤判：test_stale_notifies_coordinator_once 在第一次 `run_g("pump","D-019")` 前已 `self.st("wD:p12","working")`（coordinator 忙碌），stale() 不送、不寫狀態鍵；舊 head 6632d0f0 本機 `python3 -m unittest scripts.tests.test_qa_gate` 6 項 OK、CI scripts-e2e pass。新 commit 在測試寫明此前提，並加「忙碌時無 qa-stale 鍵／送出後有鍵」兩個斷言，讓前提可驗證；qa_gate.py 未改。
+**結案：** 已在原分支修正並以 pr-open.sh 重推，交 review 重新審查（2026-12-14 coordinator）。

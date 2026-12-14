@@ -22,3 +22,4 @@
 
 ## Reply
 **處理：** 修正後重推（新 head 9670b905）。review 意見為誤判：case 樣式 `"["*"] > "*` 末尾的 `*` 在引號外，`[SA-206-swe-ommd] > ⏵⏵ (shift+tab to cycle) esc to interrupt 0 agents` 會進入該分支、由 `$re` 判 idle（本機直接以該行測試：idle；`[x] > hello`：working）。smoke-test S6「ommd 0.6.0 提示同行底部列 → idle」「底部列後還有字 → working」PASS（154 項僅 SAFE 環境干擾失敗）；舊 head CI 全 pass。新 commit 只在該行補註解說明末尾 `*` 在引號外，行為不變。
+**結案：** 已在原分支修正並以 pr-open.sh 重推，交 review 重新審查（2026-12-14 coordinator）。
