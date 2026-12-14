@@ -22,8 +22,9 @@
       "Bash(herdr agent list:*)",
       "Bash(herdr agent get:*)",
       "Bash(herdr pane read:*)",
-      "Bash(herdr agent prompt wD:p12 :*)",
-      "Bash(python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/work_audit.py --root /home/ubuntu/Workspace/oh-my-moda report:*)"
+      "Bash(herdr agent prompt wD:p12 *)",
+      "Bash(python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/work_audit.py --root /home/ubuntu/Workspace/oh-my-moda report:*)",
+      "Bash(python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_merge.py --root /home/ubuntu/Workspace/oh-my-moda --status *)"
     ],
     "deny": [
       "Edit",

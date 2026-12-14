@@ -404,14 +404,15 @@ dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/de
 
 # 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
 #   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。
-#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
+#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab（判定寫入滿 REVIEW_CLOSE_GRACE 300 秒仍未閒置也關）；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
 #   還沒判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。紀錄的 pane 為 -（建立中）或已不存在 → 不動作。
 if read -r rvn rvh rvp _ 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
   rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
   if [ -n "$rvtab" ]; then
     rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none
     if [ "$rva" = close ]; then
-      is_idle "$rvp" && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
+      # 判定已寫入 PR-<n>-review.md 滿 300 秒仍未閒置（模型卡在思考，2026-12-14 wD:p0G 寫完 PASS 後卡 15 分，review 佇列停擺）→ 不等閒置直接關
+      { is_idle "$rvp" || [ $(( $(date +%s) - $(stat -c %Y "$HANDOFF_DIR/PR-$rvn-review.md" 2>/dev/null || date +%s) )) -ge "${REVIEW_CLOSE_GRACE:-300}" ]; } && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
     elif [ "$rva" = nudge ] && is_idle "$rvp"; then
       push "review-left-$rvn-${rvh:0:12}" 900 "$rvp" "推進器（事實核對）：$HANDOFF_DIR/PR-$rvn-review.md 的 Reply 區還沒有 PR head $rvh 成立的判定。格式：$REVIEW_FMT。請繼續執行該單步驟 3～6；只讀，不改其他檔案。"
     fi

@@ -664,6 +664,10 @@ def audit_prs(f, items):
             ev += f"；已被 PR #{sup} 取代"
         it = Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60))
         q = pr_slot_wait(f, nx, ref, st if who == "推進器" else "")
+        if not q and who == "推進器（開 review tab）":   # 只有一個 review tab、依序審：正在審別的 PR → 排隊（2026-12-14 #112 排在 #108／#111／#109 後）
+            rec = L.read_rec(f.ctx)
+            if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
+                q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)
