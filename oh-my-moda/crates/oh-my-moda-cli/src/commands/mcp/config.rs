@@ -29,6 +29,12 @@ pub struct McpServerConfig {
     /// 所在範圍（local|user|project）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scope: Option<String>,
+    /// OAuth client id（非敏感，可寫入設定檔，供 login 建構授權 URL 使用）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client_id: Option<String>,
+    /// OAuth 回調連接埠（非敏感，可寫入設定檔，供 login 建構 redirect_uri 使用）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub callback_port: Option<u16>,
     /// 是否已核准。false/未設 = 未核准（⏸ Pending approval，不得建立連線）。
     #[serde(default)]
     pub approved: bool,

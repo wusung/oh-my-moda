@@ -68,6 +68,8 @@ pub(crate) fn run(name: String, json: String, scope: String, _client_secret: Opt
             headers: parsed.headers,
             scope: parsed.scope.or_else(|| Some(scope.as_str().to_string())),
             approved: parsed.approved.unwrap_or(true),
+            client_id: None,
+            callback_port: None,
         },
     );
     save_config(&path, &servers)

@@ -6,6 +6,7 @@ mod add_from_claude_desktop;
 mod add_json;
 mod config;
 mod get;
+mod health;
 mod list;
 mod login;
 mod logout;
@@ -145,7 +146,8 @@ pub(crate) async fn run(mcp_cmd: McpCommands, _args: Args, _mcp_config: McpConfi
             client_secret,
             callback_port,
             web,
-        ),
+        )
+        .await,
         McpCommands::AddJson {
             name,
             json,
@@ -155,13 +157,13 @@ pub(crate) async fn run(mcp_cmd: McpCommands, _args: Args, _mcp_config: McpConfi
         McpCommands::AddFromClaudeDesktop { scope } => {
             add_from_claude_desktop::run(scope)
         }
-        McpCommands::List => list::run(),
-        McpCommands::Get { name } => get::run(name),
+        McpCommands::List => list::run().await,
+        McpCommands::Get { name } => get::run(name).await,
         McpCommands::Remove { name, scope } => remove::run(name, scope),
-        McpCommands::Login { name, no_browser } => login::run(name, no_browser),
+        McpCommands::Login { name, no_browser } => login::run(name, no_browser).await,
         McpCommands::Logout { name } => logout::run(name),
         McpCommands::ResetProjectChoices => reset_project_choices::run(),
-        McpCommands::Serve { debug, verbose } => serve::run(debug, verbose),
+        McpCommands::Serve { debug, verbose } => serve::run(debug, verbose).await,
     };
     if let Err(e) = result {
         eprintln!("ommd mcp: {e}");
