@@ -240,7 +240,9 @@ def round_limit(ctx, vf, n, h, what, br):
                 "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：排除到下一版（交 PM 以 release-plan.sh 排除）、"
                 "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、"
                 f"或作廢並以 `python3 -I {MAIN_TREE}/scripts/py/pr_close.py {n} --reason \"<裁決理由>\"` 關閉 PR（lead 自行執行，不交使用者；使用者 2026-12-13）。",
-                "3. 裁決寫 Reply，最後一行 `**裁決完成：** <日期時間>`。", "", block, "## Reply", ""]), encoding="utf-8")
+                "3. 依 reference/roles.md lead「裁決要和 backlog 狀態、後續單一致」對照表，同一個 commit 改 backlog Status（延期＝Pending＋Notes、等釐清／等前置＝Blocked、只有需求取消才用作廢）、開後續單（<ID>-exclude-pm.md／<ID>-clarify-pm.md）、"
+                f"PR 紀錄 {ctx.handoff}/{rid}-merge-platform.md 移到 handoff/archive/（續做則不動）。",
+                "4. 裁決寫 Reply（附 git log -1 --oneline 與 ls handoff/archive | grep <ID>），最後一行 `**裁決完成：** <日期時間>`。", "", block, "## Reply", ""]), encoding="utf-8")
         else:
             body, sep, reply = old.partition("## Reply")
             p.write_text(body + "## 再次退回\n" + block + "\n" + sep + reply, encoding="utf-8")
@@ -693,7 +695,7 @@ def state_cleanup(ctx, n, branch):
     k = state_key(branch)
     for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}", ctx.coord / f".pr-label-{n}-merge-fail"):
         p.unlink(missing_ok=True)
-    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
+    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-wait-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
                    (ctx.pump_dir, f"task-guard-{n}-*"), (ctx.pump_dir, f"task-cifail-{n}-*")):
         for p in d.glob(pat):
             p.unlink(missing_ok=True)
@@ -733,6 +735,8 @@ def approval(ctx, apd, n, head, requ, use_review, mb="", write=False):
     why = use_review and review_merge_denied()
     if why:
         return f"WAIT PRLAND_REVIEW 只放行 platform 與推進器背景程序（{why}），不核准"
+    if not use_review and review_verdict(ctx, n, head) == "PASS":   # 規則 10d 掃描：review 已 PASS，只是本模式不核准（原印「未核准」誤導，2026-12-14 #115）
+        return f"WAIT review PASS（核准與合併只在 platform 執行 pr-merge.sh 時判定，本掃描不核准）{req}"
     if not (use_review and review_verdict(ctx, n, head) == "PASS"):
         return f"WAIT 未核准（review tab 尚未判定 PASS；敏感路徑等使用者在 GitHub 按 Merge）{req}"
     if requ:

@@ -102,6 +102,16 @@ class PrClose(unittest.TestCase):
             self.assertTrue(last.startswith("PR-CLOSE FAIL "), last)
         self.assertEqual(self.closed(), [])
 
+    def test_flow_pr_superseded(self):
+        """pr/*：只有 --superseded-by 另一張本帳號 pr/* PR 才關（使用者 2026-12-14 #110）。"""
+        self.prs(pr(110, "pr/a"), pr(112, "pr/a-v2", state="MERGED"), pr(113, "SA-1-swe-2"), pr(114, "pr/b", login="other"), pr(115, "pr/a"))
+        self.assertEqual(self.run_pc("110", "--reason", "x", "--superseded-by", "113")[0], 1, "取代者是 task PR → FAIL")
+        self.assertEqual(self.run_pc("110", "--reason", "x", "--superseded-by", "114")[0], 1, "取代者非本帳號 → FAIL")
+        self.assertEqual(self.run_pc("110", "--reason", "x", "--superseded-by", "115")[0], 1, "同一分支 → FAIL")
+        self.assertEqual(self.closed(), [])
+        self.assertEqual(self.run_pc("110", "--reason", "第一個 commit 違反 bash_lint", "--superseded-by", "112"), (0, "PR-CLOSE OK #110"))
+        self.assertEqual(len(self.closed()), 1)
+
     def test_refuse_non_own(self):
         self.prs(pr(8, "SA-1-swe-1", login="other"), pr(9, "SA-1-swe-2", cross=True), pr(10, "SA-1-swe-3", base="develop"))
         for n in ("8", "9", "10"):

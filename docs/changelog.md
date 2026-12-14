@@ -1,3 +1,26 @@
+## v0.6.0-rc.2（2026-12-15，BATCH-20261215-0031，部署 0615ce64）
+- D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
+- SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID
+- SA-212: 新增 --remote-control-client <ADDR> 選項，允許連接遠端控制伺服器進行遠端控制和協作
+- SA-248: 新增 Core system prompt（身分與語氣、回應長度與格式、主動性界限）
+
+### 含前版任務
+- SA-011: 新增 --settings 與 --setting-sources 選項，允許載入自訂設定檔或指定設定來源
+- SA-016: --debug/--debug-file 命令列除錯選項
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
+- SA-210: 互動模式啟動歡迎畫面與佈局視覺呈現對齊 Claude Code
+
+## v0.6.0-rc.1（2026-12-13，BATCH-20261213-2335，部署 95ff870c）
+- D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
+- SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID
+- SA-212: 新增 --remote-control-client <ADDR> 選項，允許連接遠端控制伺服器進行遠端控制和協作
+- SA-248: 新增 Core system prompt（身分與語氣、回應長度與格式、主動性界限）
+
+### 含前版任務
+- SA-016: --debug/--debug-file 命令列除錯選項
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
+- SA-210: 互動模式啟動歡迎畫面與佈局視覺呈現對齊 Claude Code
+
 ## v0.5.0-rc.3（2026-12-12，BATCH-20261212-1706，部署 2cd2ab35）
 
 ### 未通過驗收，待重做

@@ -209,6 +209,8 @@ expect deny "主 tree commit --amend" $GH "$(bj 'git commit --amend -m x -- a.tx
 expect deny "主 tree commit 未以 -- 指定路徑" $GH "$(bj 'git commit -m x' "$R")"
 expect allow "主 tree commit -- <自己的檔案>" $GH "$(bj "git -C $R commit -m x -- a.txt" /tmp)"
 expect deny "主 tree commit -a" $GH "$(bj 'git commit -a -m x -- a.txt' "$R")"
+expect deny "主 tree commit 程式碼（9fdbd920）" $GH "$(bj 'git commit -m x -- oh-my-moda/crates/a.rs' "$R")"; expect deny "主 tree commit scripts/（絕對路徑）" $GH "$(bj "git commit -m x -- $R/scripts/py/a.py" "$R")"
+expect allow "主 tree commit 交接單（絕對路徑含 repo 名）" $GH "$(bj "git commit -m x -- $R/handoff/a.md" "$R")"
 expect deny "主 tree add -A" $GH "$(bj 'git add -A' "$R")"
 expect deny "主 tree add ." $GH "$(bj 'git add .' "$R")"
 expect allow "主 tree add 指定檔案" $GH "$(bj 'git add handoff/ZT-902-lead.md' "$R")"
@@ -217,6 +219,7 @@ expect allow "主 tree merge --abort" $GH "$(bj 'git merge --abort' "$R")"
 expect allow "PM merge --ff-only changelog-*（角色例外）" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
 expect deny "非 PM merge --ff-only changelog-*" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t1
 expect deny "PM merge changelog 但沒有 --ff-only" $GH "$(bj 'git merge changelog-abc123' "$R")" HERDR_TAB_ID=wD:t2
+set_tabs "${DEFTABS[@]}" wD:t8=rel-pm; expect allow "rel-pm merge --ff-only changelog-*（出版專用 PM，2026-12-13）" $GH "$(bj 'git merge --ff-only changelog-abc123' "$R")" HERDR_TAB_ID=wD:t8; set_tabs "${DEFTABS[@]}"
 expect allow "主 tree 還原 backlog（guards.md 指定的復原指令）" $GH "$(bj "git -C $R restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md" /tmp)"
 expect allow "主 tree 唯讀（status／log／worktree list）" $GH "$(bj 'git status && git log -1 && git worktree list' "$R")"
 # develop／release worktree

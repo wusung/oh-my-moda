@@ -114,7 +114,8 @@ NEXT = {
     "pr-superseded": "已被 PR #{m} 取代（同一 Task ID 有較新的 OPEN task PR）：lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py {n} "
                      "--superseded-by {m} --reason \"由 #{m} 取代\"` 關閉（不需使用者；使用者 2026-12-13）",
     "pr-round-limit": "退回已達輪數上限：lead Read handoff/<ID>-round-limit-lead.md 裁決；作廢／排除 → 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py "
-                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe",
+                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe；"
+                      "backlog 狀態、後續單、PR 紀錄封存依 roles.md lead「裁決要和 backlog 狀態、後續單一致」對照表（延期≠作廢）",
     "pr-orphan": "此 PR 的 head 不是 batch-*／pr/*（或非本 repo 帳號），沒有推進器規則處理：決定由誰審查合併或關閉",
 }
 
@@ -663,6 +664,10 @@ def audit_prs(f, items):
             ev += f"；已被 PR #{sup} 取代"
         it = Item("pr", f"PR #{n}", who, pane, f.pr_time(p), prog, ev, STALE_MIN[tk], nxt, note=L.safe_text(p.get("title"), 60))
         q = pr_slot_wait(f, nx, ref, st if who == "推進器" else "")
+        if not q and who == "推進器（開 review tab）":   # 只有一個 review tab、依序審：正在審別的 PR → 排隊（2026-12-14 #112 排在 #108／#111／#109 後）
+            rec = L.read_rec(f.ctx)
+            if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
+                q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)

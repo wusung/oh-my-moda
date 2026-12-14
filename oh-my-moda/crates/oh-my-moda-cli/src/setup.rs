@@ -157,6 +157,16 @@ pub(crate) fn load_settings(
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
+    // REQ-173：--permission-prompts auto 在 apply_gates_to_settings（load_with_report 內）之後才被套用，
+    // 須重新套用閘門，否則 CLI 旗標可繞過 disableBypassPermissionsMode／disableAutoMode 閘門。
+    let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
+        settings.permissions.mode,
+        settings.permissions.prompts,
+        &settings.disable_bypass_gate,
+        &settings.disable_auto_gate,
+    );
+    settings.permissions.mode = gate_mode;
+    settings.permissions.prompts = gate_prompts;
     if let Some(raw) = fallback_model {
         // CLI override (FR-174-05): same parse rules as settings; an all-invalid
         // value is treated as unspecified and the settings chain (if any) remains.

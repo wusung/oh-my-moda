@@ -24,6 +24,7 @@
 #   7 lead   ：done-audit 抽中的任務尚無 QA 稽核檔 → 推 lead 執行 QA-SAMPLE-procedure（§4.2 D）
 #   8 lead   ：主 working tree 的 crates/ 有未提交改動（swe 越界）→ 推 lead 搬回 worktree
 #   9 qa（原 boot-test）：該輪自舉測試報告已 commit 且閒置 → 關 tab（重開由 lead 執行 scripts/qa-start.sh）
+#  16 lead／gc：退回 PR 等名額／等裁決 ≥24h → 推 lead 重新裁決，≥48h →【上報使用者】；遠端任務分支 MERGED 或 CLOSED 滿 24h → 刪（pr_gc.py）
 set -u
 . "$(dirname "$0")/lib-roles.sh"
 . "$(dirname "$0")/lib-release.sh"   # 2026-12-07 多版號線：plan_all、stamp_ok、RFLAGS
@@ -75,6 +76,7 @@ while IFS=$'\t' read -r tab label; do
   case "$stage" in dev|handoff|fix|start) WORKING+="$label " ;; esac
   [ "$stage" = done ] || rm -f "$CD/done-$label"
   [ "$stage" = unknown ] || rm -f "$CD/swe-unk-$label"
+  [ "$stage" = decide ] || rm -f "$CD/swe-dec-$label"   # decide：swe 回報無變更待 lead 裁決（2026-12-14 SA-216），計時檔供升級
   is_idle "$pane" || continue
   case "$stage" in
     # 使用者 2026-12-06：「dev-N 開發完工/交接後，無需等回報，就直接關 tab。如果合併後測試有問題。再開 dev-N 修改。」
@@ -83,7 +85,9 @@ while IFS=$'\t' read -r tab label; do
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已開 task PR（wait）或 PR 已合入（done）：$stage → tab close（不等 review／合併結果）"; } ;;
     # unknown 先觀察 SWE_UNKNOWN_GRACE 秒（預設 15 分）：lead 先建 tab 再寫派工單，swe-20261285／20261289 建 tab 後 1～2 分鐘即被上報（2026-12-13）
     unknown) u=$CD/swe-unk-$label; [ -f "$u" ] || touch "$u"; [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${SWE_UNKNOWN_GRACE:-900}" ] && push "swe-$label-unknown" 1800 "$COORD_PANE" "【上報使用者】推進器（事實核對）：$label（tab $tab，pane $pane）閒置佔 swe 名額且狀態無法判定（資源問題，派工單／worktree／合併單／pane cwd 都對不上任務）：$fact 請查明處理（關 tab 前先備份未提交改動）。$NS" ;;   # 2026-12-12：原推 triage，triage 無從處理
-    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（不跑 cargo test、不合併、不直接執行 gh）。$NS" ;;
+    decide) d=$CD/swe-dec-$label; [ -f "$d" ] || touch "$d"; push "lead-swedecide-$label" "${SWE_DECIDE_EVERY:-1800}" "$LEAD" "$(python3 -I "$ROOT/scripts/py/lead_nudge.py" --root "$ROOT" decide "$label" "$id" "$(pending_count)")"
+      [ $(( $(date +%s) - $(stat -c %Y "$d") )) -ge "${SWE_DECIDE_ESC:-7200}" ] && push "swe-$label-decide-esc" 3600 "$COORD_PANE" "【回覆 coordinator】推進器（事實核對）：$label（$id）回報無變更待 lead 裁決已逾 $(( ($(date +%s) - $(stat -c %Y "$d")) / 60 )) 分鐘，lead 仍未結案或重派，swe 名額持續被佔。$NS" ;;
+    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（commit 前本機 cargo check 與 cargo test 都通過；不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）
 
@@ -229,6 +233,7 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
   r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
+  [[ $r =~ 尚未驗收判定：(.*)$ ]] && printf '%s\n' ${BASH_REMATCH[1]} > "$COORD/.pump/promote-wait-ids" || rm -f "$COORD/.pump/promote-wait-ids"   # 規則 6 派 qa 時正式版阻斷項排最前（2026-12-14 SA-248 被擠出 5 項批次）
   # 1g 正式版安裝（使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）：promote 只打 tag，這裡每輪一次把主執行檔換成
   #    GitHub Release 的正式版 asset（驗 sha256、attestation、--version、commit；原子替換、保留 .prev 可 deploy-ommd.sh --rollback），直到 OK；
   #    主執行檔已是較新的 rc／手動部署時不覆蓋；asset 未建好 → WAIT 下一輪重試。判斷規則、狀態檔、log 見 scripts/py/install_release.py 檔頭
@@ -355,6 +360,7 @@ for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
+[ ${#qa_ids[@]} -gt 0 ] && mapfile -t qa_ids < <(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order "${qa_ids[@]}")   # 正式版阻斷項（1b PROMOTE WAIT）排最前
 if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"$tabs" >/dev/null \
    && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.qa-accept-ids" 2>/dev/null || echo 0) )) -ge 600 ]; then
   printf '%s\n' "${qa_ids[@]:0:${QA_ACCEPT_MAX:-5}}" > "$COORD/.qa-accept-ids"
@@ -362,6 +368,7 @@ if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"
   setsid bash "$(dirname "$0")/qa-start.sh" ACCEPT-procedure-qa.md "Task ID：$(paste -sd' ' "$COORD/.qa-accept-ids")${re:+（重驗：${re% }，在原驗收檔末尾追加「## 重驗」段，見步驟 5）}" >/dev/null 2>&1 < /dev/null &
   log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
 fi
+python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/dev/null 2>&1   # 殘留 qa tab 不得永久擋規則 6：閒置且無未完成批次 → 關 tab；久無進展 → coordinator（2026-12-14 v0.6.0 卡 D-019／SA-248）
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
 for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do
@@ -395,23 +402,25 @@ q=$(grep -oP '^\S+ \S+ sample \K[A-Z]+-[0-9]+[a-z]?(?=\s*$)' "$COORD/qa-sample.l
 dd=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" main-direct --since-epoch "$DEVELOP_RETIRED_EPOCH" 2>/dev/null)
 if [ -n "$dd" ]; then
   k=$(grep -oP '^\S+ \K[0-9a-f]+' <<<"$dd")
-  push "lead-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次／非 task PR 方式變動：$dd（main 程式碼只由 task PR 經 pr-merge.sh 合入（或回退用的批次 batch-done.sh），skill reference/lifecycle.md §3）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
+  push "triage-maindirect-$k" 86400 "$TRIAGE" "推進器（事實核對）：main 的程式碼被非批次／非 task PR 方式變動：$dd（main 程式碼只由 task PR 經 pr-merge.sh 合入（或回退用的批次 batch-done.sh），skill reference/lifecycle.md §3）。請查是哪個角色，裁決保留或 revert（revert 也走批次），決定寫在 handoff/MAIN-DIRECT-$k-triage.md 的 ## Reply。$NS"
 fi
 
-# 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）
+# 8 主 working tree 不得有程式碼改動（swe 必須在自己的 worktree 工作；2026-12-04 swe-1035 在主 tree 改 crates）。收件人 triage（roles.md triage 收件：主 tree 未提交程式碼、main 非批次變動）；
+#   派單名稱 2026-12-14 由 lead-* 改 triage-*（名稱寫 lead 卻送 triage，誤導收件判斷）
 dirty=$(git -C $ROOT status --short -- oh-my-moda/crates oh-my-omda/crates 2>/dev/null | awk '{print $2}' | head -5 | tr '\n' ' ')
-[ -n "$dirty" ] && push "lead-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。$NS"
+[ -n "$dirty" ] && push "triage-maintree-${dirty//[^A-Za-z0-9]/_}" 1800 "$TRIAGE" "推進器（事實核對）：主 working tree 有未提交的程式碼改動：$dirty。swe 必須在自己的 worktree 工作（skill reference/lifecycle.md 原 Git Worktree §1）。請找出是哪個 swe（看各 swe pane 的 cwd），先 git diff 備份到 handoff/backup/<TaskID>/，把改動搬回該 swe 的 worktree，再只還原這幾個檔。不得在主 tree commit 這些改動（git-guard 擋；2026-12-14 9fdbd920 被直接 commit 推上 main 致 CI 紅燈），程式碼只經 task PR 合入。$NS"
 
 # 10c review tab（review-start.sh 開，非常駐、不重啟）：以開工紀錄 REVIEW_REC 的 pane 辨識（不看 label）
 #   觸發事件：handoff/ 寫入（review 單寫回）與 herdr agent idle 事件叫醒推進器；備援間隔：推進器定時備援（600 秒）。
-#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
+#   判斷在 scripts/py/pr_pump.py review-tab：該 PR head 的判定已成立 → 閒置時關 tab（判定寫入滿 REVIEW_CLOSE_GRACE 300 秒仍未閒置也關）；審查對象（批次單／pr/* PR 的 OPEN 與 head）已不在進行中且 tab 已開 ≥120 秒 → 閒置時關 tab；
 #   還沒判定、已開 ≥120 秒且閒置 → 推它補完（15 分鐘一次）。紀錄的 pane 為 -（建立中）或已不存在 → 不動作。
 if read -r rvn rvh rvp _ 2>/dev/null < "$REVIEW_REC" && [ "$rvp" != - ]; then
   rvtab=$(jq -r --arg p "$rvp" '.result.panes[]|select(.pane_id==$p)|.tab_id' <<<"$panes" | head -1)
   if [ -n "$rvtab" ]; then
     rva=$(python3 -I "$ROOT/scripts/py/pr_pump.py" --root "$ROOT" review-tab --batch-file "${bf:-}")   # close｜nudge｜none
     if [ "$rva" = close ]; then
-      is_idle "$rvp" && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
+      # 判定已寫入 PR-<n>-review.md 滿 300 秒仍未閒置（模型卡在思考，2026-12-14 wD:p0G 寫完 PASS 後卡 15 分，review 佇列停擺）→ 不等閒置直接關
+      { is_idle "$rvp" || [ $(( $(date +%s) - $(stat -c %Y "$HANDOFF_DIR/PR-$rvn-review.md" 2>/dev/null || date +%s) )) -ge "${REVIEW_CLOSE_GRACE:-300}" ]; } && herdr tab close "$rvtab" >/dev/null 2>&1 && log pump "review PR #$rvn 已判定或審查對象已結束 → tab close"
     elif [ "$rva" = nudge ] && is_idle "$rvp"; then
       push "review-left-$rvn-${rvh:0:12}" 900 "$rvp" "推進器（事實核對）：$HANDOFF_DIR/PR-$rvn-review.md 的 Reply 區還沒有 PR head $rvh 成立的判定。格式：$REVIEW_FMT。請繼續執行該單步驟 3～6；只讀，不改其他檔案。"
     fi
@@ -493,4 +502,6 @@ fi
 #    未結的交接單／出版阻斷單／合併單／PR／backlog 待派工超過門檻（預設 60 分、出版阻斷 30 分）沒有進展 → 推負責角色；推過仍逾時 ≥2 倍門檻（或 ≥4 倍）、
 #    負責方不是 pane（使用者、推進器）、ORPHAN（沒有角色、tab 不存在、負責機制暫停如 hold-batch）→【回覆 coordinator】。判定、門檻與理由見 scripts/py/work_audit.py 檔頭。
 #    觸發事件：同推進器（handoff 寫入、refs、agent 狀態）；備援：600 秒定時；work_audit.py 自帶 300 秒節流、gh 結果快取 600 秒。放最後：其他規則同一輪先推。
+# 16 退回 PR 逾時重新裁決＋殘留遠端分支回收（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：判定、門檻、刪除條件見 scripts/py/pr_gc.py 檔頭
+while IFS=$'\t' read -r gk gq gp gm; do push "$gk" "$gq" "$gp" "$gm"; done < <(python3 -I "$ROOT/scripts/py/pr_gc.py" --root "$ROOT" pump)
 while IFS=$'\t' read -r wk wq wp wm; do push "$wk" "$wq" "$wp" "$wm"; done < <(python3 -I "$ROOT/scripts/py/work_audit.py" --root "$ROOT" pump)

@@ -33,3 +33,5 @@
 **純文件：** 是
 
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+**已合入：** PR #105 91bd5569454f523e31dea4dcd4029b02f68614cc（pr_merge.py）

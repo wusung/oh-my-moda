@@ -291,11 +291,13 @@ for ((k = 0; k < HCN; k++)); do
       [ "$sub" = commit ] && ! grep -qE '(^|\s)--(\s|$)' <<<"$rest" && deny "主 working tree 的 git commit 必須指定自己的檔案：git -C $ROOT commit -m \"<msg>\" -- <檔案…>（index 可能有別人的改動）"
       [ "$sub" = commit ] && grep -qE -- '(^|\s)(-a|--all|-[a-zA-Z]*a[a-zA-Z]*)(\s|$)' <<<"${rest%% -- *}" && deny "主 working tree 禁止 git commit -a"
       [ "$sub" = add ] && grep -qE -- '(^|\s)(-A|--all|-u|--update|\.|:/|\*)(\s|$)' <<<"$rest" && deny "主 working tree 禁止 git add -A／-u／.（只 add 自己的檔案）"
+      # 2026-12-14 推進器把主 tree 未提交的 boot3_hooks.rs 派給 triage，被直接 commit（9fdbd920）並隨 main 同步推上去，未經 PR／CI，main CI 紅燈
+      [ "$sub" = commit ] && grep -qE "(^|\s)(\./|$ROOT/)?(oh-my-moda|scripts|\.github)/" <<<"${rest#* -- }" && deny "主 working tree 禁止 commit 程式碼（oh-my-moda/、scripts/、.github/）：程式碼只經 task PR（task_pr.py）或 pr/* PR 合入；主 tree 的未提交改動交 lead 搬到 worktree"
       # main 的程式碼只由 batch-done.sh 合入（舊：integrate.sh）（2026-12-06 platform 兩次在主 tree merge D-023-swe-1079 卡在衝突）；
-      # 例外：merge --abort；PM 的 changelog 分支以 --ff-only 合入（使用者 2026-12-06：「開 WT 改完直接 merge」）
+      # 例外：merge --abort；PM（pm 或出版專用 rel-pm，2026-12-13）的 changelog 分支以 --ff-only 合入（使用者 2026-12-06：「開 WT 改完直接 merge」）
       if [ "$sub" = merge ] && ! grep -qE -- '--abort\b' <<<"$rest"; then
         lbl=$(herdr tab list --workspace "${HERDR_WORKSPACE_ID:-wD}" 2>/dev/null | jq -r --arg t "${HERDR_TAB_ID:-}" '.result.tabs[]|select(.tab_id==$t)|.label')
-        { [ "$lbl" = pm ] && grep -qE -- '--ff-only\b' <<<"$rest" && grep -qE '(^|\s)changelog-[A-Za-z0-9._-]+(\s|$)' <<<"$rest"; } \
+        { { [ "$lbl" = pm ] || [ "$lbl" = rel-pm ]; } && grep -qE -- '--ff-only\b' <<<"$rest" && grep -qE '(^|\s)changelog-[A-Za-z0-9._-]+(\s|$)' <<<"$rest"; } \
           || deny "主 working tree 禁止 git merge（main 的程式碼只由 batch-done.sh 合入；批次合併請在 $ROOT-wt/batch-<id> 執行 git -C $ROOT-wt/batch-<id> merge …）。若已在主 tree 合併到一半：git -C $ROOT merge --abort"
       fi
       ;;

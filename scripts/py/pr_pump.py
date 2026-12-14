@@ -14,7 +14,7 @@
     - 依 PR 編號由小到大：pr-merge.sh --check pr/<slug>：
         PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。單一實例：review tab 在跑、本輪已開過一個、
           或批次 PR 正在等 review（--batch-state 為 WAIT 且無判定：批次優先）→ 不開，排到下一輪（依編號順序，舊的先審）；
-          同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）。
+          同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）；多張等 review 時等最久者先審（review-wait-<n>-<head 12> 記開始等的時間，2026-12-14）。
         PR APPROVED（review PASS、auto、PRLAND_REVIEW=1 pr-land.sh --check 為 READY）→ worker 不合併、只記錄；scan 推 platform 執行
           pr-merge.sh <分支>（使用者 2026-12-12「讓 platform 合併吧！ 開放自動合併。」；task／fix 與 pr/* 相同，見下方「PR APPROVED」）。
         PR WAIT … user-merge／pr-land：…、PR REJECTED、PR FAIL → 只記錄（狀態改變才寫 log）。
@@ -192,7 +192,7 @@ def merge_push(ctx, n, br, h):
     return (f"pr-merge-{n}-{h[:12]}", 600, L.PLAT_PANE,
             f"推進器（事實核對）：PR #{n}（{br}，head {h[:12]}）review PASS、CI 通過、可自動合併。請 Bash "
             f"`bash {ctx.root}/scripts/pr-merge.sh {br} 2>&1 | tail -3`，回報最後一行：PR MERGED → 完成（task PR 另有 PR-{n}-done-platform.md 收尾單）；"
-            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）、不要重跑超過一次。")
+            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）；本則訊息只跑一次，但推進器之後再推同一 PR 是新一輪（WAIT 原因可能已解除），要再跑，不要以「已跑過」略過。")
 
 
 def herdr_lists():
@@ -203,7 +203,7 @@ def herdr_lists():
 
 
 def conflict_steps(ctx, wt, rid):
-    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），"
+    return (f"在 worktree {wt} 執行 `git -C {wt} merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），"
             f"`git -C {wt} commit`，再在該 worktree 內 `python3 -I {ctx.root}/scripts/py/task_pr.py open {rid}` 重推（同一張 PR 更新，review 重審新 head）。"
             "腳本與 platform 不代解衝突；不要自行 gh。")
 
@@ -291,7 +291,7 @@ def worker(ctx, pending, now=None):
         os.environ["PRLAND_REPO"] = repo
     pr_merge = str(ctx.root / "scripts" / "pr-merge.sh")
     review_start = str(ctx.root / "scripts" / "review-start.sh")
-    busy = None   # 單一實例：需要開 review 時才查（review_running 會呼叫 herdr）
+    waiting = []   # 等 review 的 (開始等的時間, 編號, n, 分支, head)
     rows = []
     for p in cand:
         n, br = str(p["number"]), p["headRefName"]
@@ -300,21 +300,24 @@ def worker(ctx, pending, now=None):
         m = RE_WAIT.match(chk)
         if m and m.group(1) == n and not L.review_verdict(ctx, n, m.group(2)):
             h = m.group(2)
-            rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
-            if busy is None:
-                busy = pending or L.review_running(ctx)
-            if busy:
-                act = ""   # 單一實例：排到下一輪
-            elif older_than(rtry, 600, now):
-                rtry.touch()
-                busy = True
-                spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
-                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景）")
+            wmark = ctx.pump_dir / f"review-wait-{n}-{h[:12]}"   # 此 head 開始等 review 的時間（先到先審）
+            if not wmark.exists():
+                wmark.touch()
+            waiting.append((wmark.stat().st_mtime, int(n), n, br, h))
         # PR APPROVED：不在 worker 合併（2026-12-12 改由 platform 合併）；scan 依結果列推 platform（merge_push）
         h = p.get("headRefOid") or ""
         if n not in old or old[n][3] != chk:
             ctx.log("pump", f"pr/* PR #{n}（{br}）狀態：{chk[:300]}")
         rows.append((n, br, h, chk.replace("\t", " "), act.replace("\t", " ")))
+    # 單一 review tab：等最久的先審（2026-12-14：原依 PR 編號，被退回重推的舊編號 task PR 每輪插隊，#112～#115 等 2 小時）
+    if waiting and not (pending or L.review_running(ctx)):
+        for _, _, n, br, h in sorted(waiting):
+            rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
+            if older_than(rtry, 600, now):
+                rtry.touch()
+                spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
+                ctx.log("pump", f"pr/* PR #{n}（{br}）等 review → review-start.sh（背景；等最久者先審）")
+                break
     rows += land_merged_tasks(ctx, me, pr_merge, now)
     main_ci(ctx, now)
     tmp = results_path(ctx).with_suffix(".tmp")

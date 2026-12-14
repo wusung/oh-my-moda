@@ -227,6 +227,25 @@ impl SessionManager {
 
         Ok(())
     }
+
+    /// Respawn a single background session: the most recently accessed session
+    /// that is stopped or terminated. The old session is replaced by the new one.
+    pub fn respawn_one_session(&self) -> Result<(), Box<dyn std::error::Error>> {
+        let session = self
+            .sessions
+            .lock()
+            .map_err(|_| "lock poisoned")?
+            .values()
+            .filter(|s| matches!(s.status, SessionStatus::Stopped | SessionStatus::Terminated))
+            .max_by_key(|s| s.last_accessed)
+            .cloned();
+
+        let Some(session) = session else {
+            return Err("No stopped or terminated background session to respawn".into());
+        };
+
+        self.respawn_session(&session.id)
+    }
 }
 
 #[cfg(test)]
@@ -311,7 +330,7 @@ mod tests {
 #[derive(Debug, clap::Subcommand)]
 pub enum SessionCommands {
     /// List all background sessions
-    Agents,
+    List,
     /// Attach to a background session
     Attach {
         /// UUID or name of the session to attach to
@@ -337,13 +356,16 @@ pub enum SessionCommands {
         /// UUID or name of the session to remove
         id: String,
     },
-    /// Respawn a background session, or all with --all
+    /// Respawn a background session; if id is omitted, respawn the most recent session
     Respawn {
-        /// UUID or name of the session to respawn; if omitted, respawn all stopped sessions
-        #[clap(long)]
+        /// UUID or name of the session to respawn; if omitted, respawns the most recent session
         id: Option<String>,
-        /// Respawn all stopped sessions
-        #[clap(long)]
-        all: bool,
+    },
+    /// Respawn a single background session (the most recent stopped or terminated one)
+    RespawnOne,
+    /// Create a new background session and return its session ID
+    Create {
+        /// Optional display name for the session
+        name: Option<String>,
     },
 }

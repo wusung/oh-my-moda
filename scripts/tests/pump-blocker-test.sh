@@ -72,11 +72,14 @@ chk "B0 pump.sh 以 BLOCKER_POLL 節流、規則 2 的 swe_facts 存入 SWE_FACT
 chk "B0 規則 3d 與 3e 共用 BLOCKER_WINDOW_S、BLOCKER_LATEST_GLOBS／BLOCKER_WINDOW_GLOBS（3d 不再寫死 72 小時與檔名）"  bash -c 'grep -qF "\${BLOCKER_LATEST_GLOBS[@]}" "$1" && grep -qF "\${BLOCKER_WINDOW_GLOBS[@]}" "$1" && grep -qF "BLOCKER_WINDOW_S ))" "$1" && ! grep -qF -- "-72 hours" <(grep -n "^BLOCKERS=" -A2 "$1") && ! grep -qF "test-fail-triage.md" <(grep -n "^BLOCKERS=" -A2 "$1")' _ "$P0"
 chk "B0 規則 2：pane 的 cwd／foreground_cwd 傳給 swe_facts（label 推不出任務時的退路，2026-12-12 swe-1352）"  bash -c 'grep -qF ".cwd // \"\", .foreground_cwd // \"\"" "$1" && grep -qF "swe_facts \"\$label\" \"\$pcwd\" \"\$pfcwd\"" "$1"' _ "$P0"
 chk "B0 規則 2：swe unknown 改推 coordinator（【上報使用者】資源問題），不推 triage"  bash -c 'l=$(grep -F "push \"swe-\$label-unknown\"" "$1"); grep -qF "\"\$COORD_PANE\" \"【上報使用者】" <<<"$l" && ! grep -qF "\$TRIAGE" <<<"$l"' _ "$P0"
+chk "B0 規則 10c：review 判定已成立且 PR-<n>-review.md 寫入滿 REVIEW_CLOSE_GRACE（預設 300 秒）→ 不等閒置也關 tab（2026-12-14 wD:p0G）"  bash -c 'l=$(grep -F "log pump \"review PR #\$rvn 已判定" "$1"); grep -qF "is_idle \"\$rvp\" ||" <<<"$l" && grep -qF "\${REVIEW_CLOSE_GRACE:-300}" <<<"$l" && grep -qF "PR-\$rvn-review.md" <<<"$l"' _ "$P0"
 chk "N1 swe 看結果時自己寫筆記（2026-12-13）：修正單／Redo 單步驟 2b 讀寫 docs/notes/swe/<TaskID>.md 並一起 commit；lead 派工範本要 swe 先讀"  bash -c 'for f in swe-fix-start.sh swe-redo-start.sh; do grep -qF "2b. 寫筆記" "$1/scripts/$f" && grep -qF -- "-- <檔案…> docs/notes/swe/\$id.md" "$1/scripts/$f" || exit 1; done; grep -qF "docs/notes/swe/<TaskID>.md" "$1/scripts/lib-roles.sh"' _ "$SRC"
 chk "B0 規則 2：swe unknown 先觀察 SWE_UNKNOWN_GRACE（預設 900 秒）再上報，離開 unknown 清觀察檔（2026-12-13 swe-20261289）"  bash -c 'l=$(grep -F "push \"swe-\$label-unknown\"" "$1"); grep -qF "\${SWE_UNKNOWN_GRACE:-900}" <<<"$l" && grep -qF "[ \"\$stage\" = unknown ] || rm -f \"\$CD/swe-unk-\$label\"" "$1"' _ "$P0"
 OUT=$(jq -r --arg p wD:x9 "$(grep -oP "jq -r --arg p \"\\\$pane\" '\\K[^']*cwd[^']*" "$P0")" <<<'{"result":{"panes":[{"pane_id":"wD:x9","cwd":"/a b","foreground_cwd":"/c"}]}}' 2>&1)
 chk "B0 規則 2 的 jq 取出 cwd<TAB>foreground_cwd"  eq "$OUT" "/a b	/c"
+chk "B0 規則 2：decide 推 lead（lead_nudge.py，SWE_DECIDE_EVERY）不推 swe；逾 SWE_DECIDE_ESC 升級 coordinator；離開 decide 清計時檔（2026-12-14）"  bash -c 'l=$(grep -F "decide) d=" "$1"); grep -qF "push \"lead-swedecide-\$label\"" <<<"$l" && grep -qF "\"\$LEAD\" \"\$(python3 -I \"\$ROOT/scripts/py/lead_nudge.py\"" <<<"$l" && grep -qF "push \"swe-\$label-decide-esc\" 3600 \"\$COORD_PANE\" \"【回覆 coordinator】" "$1" && grep -qF "\${SWE_DECIDE_ESC:-7200}" "$1" && grep -qF "[ \"\$stage\" = decide ] || rm -f \"\$CD/swe-dec-\$label\"" "$1"' _ "$P0"
 chk "Q9 lib-roles.sh source 時不 fork date -d；pump.sh 規則 7b 用同一常數"  bash -c '! grep -qF "date -d" "$1/scripts/lib-roles.sh" && grep -qF "\$DEVELOP_RETIRED_EPOCH" "$1/scripts/pump.sh" && ! grep -qF "2026-12-07 06:50\x27" "$1/scripts/pump.sh"' _ "$SRC"
+chk "Q10 規則 7d／8 派單名稱與收件人一致：triage-maindirect／triage-maintree → \$TRIAGE，不再有 lead-main*（2026-12-14）"  bash -c 'grep -qF "push \"triage-maindirect-\$k\" 86400 \"\$TRIAGE\"" "$1/scripts/pump.sh" && grep -qF "push \"triage-maintree-" "$1/scripts/pump.sh" && ! grep -qE "push \"lead-main(tree|direct)" "$1/scripts/pump.sh"' _ "$SRC"
 
 ########################################################################
 echo "== B1 閒置判斷（建立時間、已有 swe、已結）"
@@ -349,6 +352,9 @@ u "swe_facts swe-77 '' '$R-wt/ZT-901-swe-11/oh-my-moda'"; chk "G2 foreground_cwd
 printf '**Task ID:** ZT-901\n**分支：** ZT-901-swe-11\n**Worktree:** %s\n' "$R-wt/ZT-901-swe-11" > "$R/handoff/ZT-901-merge-platform.md"; touch -d '-2 hours' "$R/handoff/ZT-901-merge-platform.md"
 u "swe_facts swe-77 '$R-wt/ZT-901-swe-11'"; chk "G3 PR 紀錄指向該 worktree（即使比最新 commit 舊）→ wait（規則 2 關 tab）"  bash -c 'grep -q "^wait	ZT-901	" <<<"$1"' _ "$OUT"
 
+swe swe-12 ZT-902 0 $'\n## Reply\n### 結論（請 Lead 裁決）\n已在 main 完整實作，本分支無額外變更。'
+u 'swe_facts swe-12'; chk "G4 派工單 Reply 寫請 Lead 裁決、分支 0 commit → decide（不再以 dev 催 swe，2026-12-14 SA-216）"  bash -c 'grep -q "^decide	ZT-902	" <<<"$1"' _ "$OUT"
+u "python3 -I scripts/py/lead_nudge.py --root \"\$ROOT\" decide swe-12 ZT-902 3"; chk "G5 decide 給 lead 的訊息：結案或重派、關 swe-12 tab、依 backlog 自行派工不請示"  bash -c 'grep -qF "swe-12 回報 ZT-902 無變更" <<<"$1" && grep -qF "herdr tab close 關 swe-12" <<<"$1" && grep -qF "不要請示" <<<"$1" && grep -qF "backlog Pending=3" <<<"$1"' _ "$OUT"
 ########################################################################
 e2e_safe_end
 e2e_finish
