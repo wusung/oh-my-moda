@@ -17,7 +17,7 @@
 ## Reply
 **版號：** v0.7.0（MINOR，預設自動；計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 4fa67c8c；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = dbc2b639；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
@@ -25,7 +25,7 @@
 主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=SA-060 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=7 deferred= base=main cut=e8c6acd0 picks=0 reverts=0
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=SA-060 prior=7 deferred= base=main cut=dbc2b639 picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -44,18 +44,18 @@
   ⚠ 未結的出版阻斷單：RELEASE-fail-v0.2.0-rc.2-triage.md
 STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 ```
-  註：HEAD 實為 45ecfacf（以腳本輸出為準；舊值 46eeba8a 已過時）；v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold。
+  註：HEAD 實為 dbc2b639（以腳本輸出為準；舊值 46eeba8a 已過時）；v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold。
 - release-plan.sh：本次無排除／略過欄位變更，未執行變更計畫（release-plan.sh 只在需改欄位時由 PM 執行並 commit docs/releases/next.md）。計畫檔現狀：`**排除：** SA-010 SA-205 SA-208 SA-209`、`**納入：** SA-212@0.6.0`、`**略過：** 3dfe7c3b3350（docs/releases/next.md 第 3～5 行）。既執行：`PLAN OK 略過 3dfe7c3b3350 10314163`。
 
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@45ecfacf 切點=main@45ecfacf
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@dbc2b639 切點=main@dbc2b639
   任務：SA-060
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
-- cadence（2026-12-14 06:07）：新版號 18:00 後才開始整合、每天一次；2026-12-14 尚未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，現時 06:07 尚未過 18:00 窗口），故 v0.7.0 **今日不切 rc.1**，待 2026-12-14 18:00 後窗口（`release.sh` 在規劃完成前不會切 v0.7.0-rc.1；待正式線、hotfix 照常；無出版 hold）。
+- cadence（2026-12-14 08:55）：新版號 18:00 後才開始整合、每天一次；2026-12-14 尚未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，現時 08:55 尚未過 18:00 窗口），故 v0.7.0 **今日不切 rc.1**，待 2026-12-14 18:00 後窗口（`release.sh` 在規劃完成前不會切 v0.7.0-rc.1；待正式線、hotfix 照常；無出版 hold）。
 
 - backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 awk 抽取目標 TaskID 的 Status／Priority 欄位逐行確認，全部 27 個 TaskID 均存在，SA-245 確有 Medium 與 High 兩行（派工時與 lead 確認），與下方本版目標任務一致。
 
