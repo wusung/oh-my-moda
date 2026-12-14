@@ -1,5 +1,5 @@
 use oh_my_moda_agent::subagent::AgentType;
-use crate::filter::filter_by_label;
+use oh_my_moda_cli::filter::filter_by_label;
 use super::resolve_agent;
 
 fn mock_agent_types() -> Vec<AgentType> {
