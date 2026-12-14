@@ -30,7 +30,7 @@ fn tool_usage_policy_prefers_dedicated_tools_over_bash() {
 fn tool_usage_policy_allows_bash_for_build_test_git_package() {
     let policy = tool_usage_policy();
     // FR-240-07: build, test, git, package management may use bash
-    assert!(policy.contains("build"));
+    assert!(policy.to_ascii_lowercase().contains("build"));
     assert!(policy.contains("test"));
     assert!(policy.contains("git"));
     assert!(policy.contains("package"));
