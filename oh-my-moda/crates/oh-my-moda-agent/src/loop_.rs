@@ -163,7 +163,6 @@ impl LoopGuard {
         let outcome_str = truncate_str(outcome, 200);
         self.progress.push(format!("{name}({args_str}) -> {outcome_str}"));
     }
-
     fn progress_summary(&self) -> String {
         if self.progress.is_empty() {
             return "  (no tool calls executed)".to_string();
@@ -234,7 +233,6 @@ pub struct AgenticLoop {
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
 }
-
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
     pub fn new(
@@ -246,7 +244,6 @@ impl AgenticLoop {
         loop_.render_tool_events = crate::tool_render::interactive_tty();
         loop_
     }
-
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
     pub fn with_system_prompt(
         model: Arc<dyn Model>,
@@ -327,7 +324,6 @@ impl AgenticLoop {
             "session_id": session_id,
         }));
     }
-
     /// Emit a `user` event carrying a `tool_result` block (SA-012).
     fn emit_tool_result_event(&mut self, tool_call_id: &str, content: &str, is_error: bool) {
         if self.event_sink.is_none() {
@@ -400,7 +396,6 @@ impl AgenticLoop {
         };
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
         // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
         if tool_name == "bash" && !settings.permissions_fail_closed {
@@ -1336,7 +1331,11 @@ impl AgenticLoop {
                                 eprintln!("notice: model-safeguard-switch from={name} to={to}");
                                 match self.generate_once(&alt_model, formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),
-                                    Err(err2) => return Err(err2),
+                                    Err(err2) => {
+                                        turn.failures.push((name.clone(), format!("safeguard alternative {to} failed: {err2}")));
+                                        if chain.is_empty() { return Err(err); }
+                                        continue;
+                                    }
                                 }
                             }
                         }
