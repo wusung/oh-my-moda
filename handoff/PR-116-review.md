@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-116-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 18aafa497b4f117dfb36e0986c10877b209ab14a
+**Review：** PASS
+
+SA-215：PR #116 實作 REQ-213（--agents-file），僅在 --print 路徑插入 load_print_agent_types 呼叫，經 args.agents 與 args.agents_file 傳入 subagent_manager.load_agent_types_from_json；讀取/解析失敗於 stderr 輸出警告並繼續啟動，不阻斷 --print，符合 AC-213-01～AC-213-04 與 FR-213-01／02／04。boot3_hooks a4 將 bash-only here-string `<<<"$in"` 改為 POSIX `printf '%s' "$in" | jq -r ...`，消除 /bin/sh=dash 下的語法錯誤，修 CI boot3_hooks::a4_real_git_guard_blocks_git_stash 新失敗。未刪除既有行為、未改 scripts／hooks、未新增備份或巢狀目錄、無憑證。default.rs 移除一處空白行、boot3_hooks 註解標點改為全形，皆屬格式化，不影響行為。

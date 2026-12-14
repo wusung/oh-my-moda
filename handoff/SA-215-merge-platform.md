@@ -30,3 +30,5 @@ PR #116 CI 重驗（run 49206885637）新失敗 `boot3_hooks::a4_real_git_guard_
 - AC-213-04: 未指定 `--agents-file` 時 `--agents '[{"name":"direct"}]'` 仍直接載入 JSON 字串。
 
 **未做事項：** 無（僅修 CI 阻擋項；REQ-213 驗收由 CI/review 判定）。
+
+**已合入：** PR #116 59356ebaa911403056311a036d2e2805b8a4e1a0（pr_merge.py）
