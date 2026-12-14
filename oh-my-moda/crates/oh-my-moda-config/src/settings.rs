@@ -113,6 +113,9 @@ pub struct Settings {
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
+    /// Worktree configuration (REQ-189).
+    #[serde(default)]
+    pub worktree: WorktreeSettings,
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
@@ -162,10 +165,11 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
-                skills: SkillsSettings::default(),
-                context: ContextSettings::default(),
-                sandbox: SandboxSettings::default(),
-                permissions_fail_closed: false,
+            skills: SkillsSettings::default(),
+            context: ContextSettings::default(),
+            worktree: WorktreeSettings::default(),
+            sandbox: SandboxSettings::default(),
+            permissions_fail_closed: false,
                 fail_closed_source: None,
                 model_policy_raw: PolicyRaw::default(),
                 model_policy: ModelPolicy::default(),
@@ -325,6 +329,9 @@ pub struct PermissionsSettings {
     /// Directory for saving plan files (default: "~/.moda/plans")
     #[serde(default = "default_plans_directory")]
     pub plans_directory: String,
+    /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
+    #[serde(default)]
+    pub block_writes_outside_working_directories: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -393,6 +400,18 @@ impl Default for HookCommand {
             command: String::new(),
         }
     }
+}
+
+/// Worktree configuration (REQ-189 FR-189-07).
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct WorktreeSettings {
+    /// `fresh`（預設，以目前主分支最新為基礎）或 `head`（以當前 HEAD 為基礎）。
+    #[serde(default = "default_base_ref")]
+    pub base_ref: String,
+}
+
+fn default_base_ref() -> String {
+    "fresh".to_string()
 }
 
 /// Permission mode for the agent.

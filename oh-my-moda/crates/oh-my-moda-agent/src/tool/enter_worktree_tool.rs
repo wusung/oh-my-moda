@@ -1,47 +1,44 @@
 use crate::tool::Tool;
 use async_trait::async_trait;
+use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::process::Command;
 
 /// EnterWorktreeTool: 進入或建立 git worktree。
 ///
 /// - 僅提供 `name`：在 `.claude/worktrees/worktree-<name>` 建立新 worktree，
-///   分支名為 `worktree-<name>`，基礎分支依據目前 HEAD（可由 `worktree.baseRef`
-///   設定擴展，目前預設使用目前分支或 `main`）。
+///   分支名為 `worktree-<name>`，基礎分支依據 `worktree.baseRef` 設定。
 /// - 提供 `path`：切換至既有的 git worktree 路徑（path 優先於 name）。
 /// - 兩者皆未提供則回傳錯誤。
 ///
 /// 狀態（原始目錄、目前 worktree）持久化於 `.claude/worktrees/.enter_worktree_state.json`，
 /// 供 `ExitWorktreeTool` 讀取以回到原目錄並移除 worktree。
-pub struct EnterWorktreeTool;
+pub struct EnterWorktreeTool {
+    settings: Arc<Settings>,
+}
 
 impl EnterWorktreeTool {
-    pub fn new() -> Self {
-        Self
+    pub fn new(settings: Arc<Settings>) -> Self {
+        Self { settings }
     }
 
     const STATE_FILE: &'static str = ".enter_worktree_state.json";
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
 
     /// 讀取設定中的 worktree.baseRef（預設 "fresh"，以目前分支為基礎）。
-    /// 優先從 `git config worktree.baseRef` 讀取；無設定則以目前分支為基礎；
+    /// 從 Settings.worktree.base_ref 讀取；無設定則以目前分支為基礎；
     /// 取得分支失敗時退回 "main"。
     fn resolve_base_ref(&self) -> anyhow::Result<String> {
-        // FR-189-07：先從 git config 讀取 worktree.baseRef
-        let config_output = Command::new("git")
-            .arg("config")
-            .arg("worktree.baseRef")
-            .output()?;
-        if config_output.status.success() {
-            let base_ref = String::from_utf8_lossy(&config_output.stdout).trim().to_string();
-            if !base_ref.is_empty() {
-                return Ok(base_ref);
-            }
+        // FR-189-07：從 Settings 讀取 worktree.baseRef
+        let base_ref = self.settings.worktree.base_ref.clone();
+        if !base_ref.is_empty() {
+            return Ok(base_ref);
         }
         // 取得目前分支名；失敗則退回 main
         let output = Command::new("git")
@@ -264,7 +261,8 @@ mod tests {
 
     #[test]
     fn test_input_schema_has_name_and_path() {
-        let tool = EnterWorktreeTool::new();
+        let settings = Arc::new(Settings::default());
+        let tool = EnterWorktreeTool::new(settings);
         let schema = tool.input_schema();
         let props = schema.get("properties").unwrap();
         assert!(props.get("name").is_some());
