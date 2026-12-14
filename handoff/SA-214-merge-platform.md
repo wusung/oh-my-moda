@@ -36,3 +36,5 @@ f740af95 SA-214: 修正 PR #114 與 main 衝突，移除重複 Windows scratchpa
 未在本機驗證：cargo clippy（本機 cargo gate 擋 clippy，交 CI 判定）。CI（GitHub Actions）為最終判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #114 2604abfb62a81e849e103309d1f961bc9afa24df（pr_merge.py）

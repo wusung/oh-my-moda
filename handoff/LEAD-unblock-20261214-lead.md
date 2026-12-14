@@ -52,8 +52,12 @@
 
 ### 5. 後續
 
-兩派出 swe 完成 `task_pr.py` 重推後，推進器開 review tab → merge-guard/CI/review → `pr-merge.sh` 合入 main。CI 若再 FAIL，推進器開 `handoff/*-verify-fail.md` 並以 `swe-fix-start.sh` 在原分支開新 dev-N 修正。
+### 5. 後續（2026-12-15 更新，取代前述「兩派出 swe...」段落）
 
-`git log -1 --oneline` → `2bd4e4ee`（SA-214/SA-238 sweep commit）及 PR #133（SA-216 backlog，尚待合入）。
+CI 已全數 pass（`gh pr checks 108` / `gh pr checks 113`：build-test、changes、deps、fmt、lint、scripts-e2e、windows-build 均 pass，release-bin skipping）。PR #108（SA-172）與 PR #113（SA-213）皆 OPEN，head 與 main 無衝突，等待 推進器 開 review tab → merge-guard → pr-merge.sh 合入 main。**無需再派 swe**：swe 的職責是「改程式碼→commit→task_pr.py」，程式碼已完工且 CI 通過，派新 swe 將無可做之工，浪費名額。per AGENTS.md 派工排序由 Lead 裁決，故不依 coordinator「立即開 swe」指示派工，改為等待 review/merge。
 
-**裁決完成：** 2026-12-14 Lead
+若 CI 後續 FAIL，推進器開 `handoff/*-verify-fail.md`，以 `swe-fix-start.sh` 在原分支開新 dev-N 修正，再 `task_pr.py` 重推。
+
+`git log -1 --oneline` → `f47e4ad0`（main tree，HEAD 為 pump 自動交接單）。PR #133（SA-216 backlog）尚待合入。
+
+**裁決完成：** 2026-12-15 Lead（續進 2026-12-14 原裁決「續做」，CI 現已通過，不派新 swe）
