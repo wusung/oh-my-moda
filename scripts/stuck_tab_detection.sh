@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Stuck Tab Detection Script for oh-my-moda
-# Implements detection signals from AGENTS.md §7
+# Implements detection signals from skill reference/handoff.md 原 §7
 
 WORKSPACE="wD"
 

@@ -7,7 +7,7 @@ set -u
 . "$(dirname "$0")/lib-roles.sh"
 INTERVAL=${QUOTA_INTERVAL:-300}
 DOWN=$COORD/.quota-down
-MODEL=${CLAUDE_MODA_MODEL:-NVIDIA-Nemotron-3-Super-120B-A12B}
+MODEL=${CLAUDE_MODA_MODEL:-nim/nemotron-3.5-super-120b}   # 2026-12-12 改 NVIDIA NIM（與 ~/.local/bin/moda 預設一致）
 
 probe() { # 輸出 ok | quota | err
   local key body code
@@ -28,7 +28,7 @@ notify_all() {
   while IFS=$'\t' read -r tab label; do
     case "$label" in lead|pm|sa|platform|swe-*) ;; *) continue ;; esac
     pane=$(command herdr pane list --workspace $WS | jq -r --arg t "$tab" '[.result.panes[]|select(.tab_id==$t)][0].pane_id')
-    msg="後端額度已恢復（先前 402 錢包餘額不足，之前的請求都沒有執行）。AGENTS.md 已更新至 $(git -C $ROOT log -1 --format=%h -- AGENTS.md)，先 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md（platform 看 §Platform 部署），再 Read 你最近的交接單，從尚未完成的步驟繼續。"
+    msg="後端額度已恢復（先前 402 錢包餘額不足，之前的請求都沒有執行）。AGENTS.md 已更新至 $(git -C $ROOT log -1 --format=%h -- AGENTS.md)，先 Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md 與 /home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/roles.md 自己角色那一節（platform 看 platform 節「部署」），再 Read 你最近的交接單，從尚未完成的步驟繼續。"
     if [[ "$label" == swe-* ]]; then
       IFS=$'\t' read -r _ _ facts <<<"$(swe_facts "$label")"
       msg+=" 事實核對（git/檔案）的下一步：$facts"

@@ -21,7 +21,7 @@ impl Tool for WriteTool {
     }
 
     fn description(&self) -> &'static str {
-        "Create or overwrite a file with the given content."
+        "Create or overwrite a file with the given content. Prefer over bash redirection/tee for file writing."
     }
 
     fn input_schema(&self) -> Value {

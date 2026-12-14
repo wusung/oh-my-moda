@@ -38,7 +38,11 @@ fn name_empty_rejected_exit_2_no_store_write() {
         .code(2)
         .stderr(predicate::str::contains("--name"));
 
-    assert_eq!(store_file_count(dir.path()), 0, "store must not be written for invalid --name");
+    assert_eq!(
+        store_file_count(dir.path()),
+        0,
+        "store must not be written for invalid --name"
+    );
 }
 
 // NFR-056-02: whitespace-only --name is rejected the same way.
@@ -87,5 +91,8 @@ fn name_300_chars_accepted() {
         .success();
 
     let raw = fs::read_to_string(dir.path().join(format!("{}.json", uuid))).unwrap();
-    assert!(raw.contains(&name), "store should contain the 300-char name");
+    assert!(
+        raw.contains(&name),
+        "store should contain the 300-char name"
+    );
 }

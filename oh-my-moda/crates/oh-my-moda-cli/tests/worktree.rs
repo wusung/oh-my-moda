@@ -55,7 +55,10 @@ fn ac_055_01_named_worktree_is_created_and_command_runs() {
 
     let wt = repo.path().join(".ommd-worktrees/myworktree");
     assert!(wt.is_dir(), "worktree directory should exist at {:?}", wt);
-    assert!(wt.join("README.md").exists(), "worktree should contain the checkout");
+    assert!(
+        wt.join("README.md").exists(),
+        "worktree should contain the checkout"
+    );
 }
 
 // AC-055-02: `ommd -w --print "test"` auto-generates a name and creates the worktree.
@@ -71,10 +74,20 @@ fn ac_055_02_unnamed_worktree_is_auto_named() {
 
     let wt_root = repo.path().join(".ommd-worktrees");
     let entries: Vec<_> = std::fs::read_dir(&wt_root)
-        .unwrap_or_else(|e| panic!("auto-named worktree dir should exist at {:?}: {}", wt_root, e))
+        .unwrap_or_else(|e| {
+            panic!(
+                "auto-named worktree dir should exist at {:?}: {}",
+                wt_root, e
+            )
+        })
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(entries.len(), 1, "expected exactly one auto-named worktree, got {:?}", entries);
+    assert_eq!(
+        entries.len(),
+        1,
+        "expected exactly one auto-named worktree, got {:?}",
+        entries
+    );
     assert!(
         entries[0].starts_with("ommd-"),
         "auto-generated name should start with 'ommd-', got {:?}",

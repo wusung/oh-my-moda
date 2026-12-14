@@ -3,15 +3,31 @@
 # 2026-12-05 起改為事件觸發（使用者：「watchdog 改成 event trigger，先用 herdr 的作法」）：
 #   1. watch-files.sh        檔案事件推送（inotify；backlog→lead、REQ→pm 等固定路由）
 #   2. event-watch.sh herdr  herdr events.subscribe：agent 變 idle/done/blocked、tab 增減、pane 結束 → 觸發 pump
-#   3. event-watch.sh files  inotify：develop、任務分支、batch-* 移動（不看 main）、handoff/*.md 新增改寫 → 觸發 pump
+#   3. event-watch.sh files  inotify：release/*、任務分支、batch-* 移動（不看 main）、handoff/*.md 新增改寫 → 觸發 pump
 #   4. pump runner           有觸發就去抖動 PUMP_DEBOUNCE 秒後執行 pump.sh（單一執行）；PUMP_FALLBACK 秒沒有事件也跑一次（時間型規則）
 #   5b. ommd-agent-report.sh  ommd 狀態以 herdr pane.output_matched 事件偵測、report-agent 回報給 herdr，讓 2. 的 agent 狀態事件涵蓋 ommd（2026-12-06）
 #   5. quota-watch.sh        後端額度監看：402 中斷後恢復時通知所有 moda tab
 #   6. patrol.sh             安全網，每 PATROL_INTERVAL 秒（空殼 pane、blocked、上限、主 tree）
 set -u
-D=$(cd "$(dirname "$0")" && pwd)
+D=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$D/lib-roles.sh"
 PATROL_INTERVAL=${PATROL_INTERVAL:-600}
+
+# pump_once：單一執行 pump.sh（$COORD/.pump.lock）。拿不到鎖（上一輪仍在跑）→ 記「pump 略過（上一輪執行中）」，不是失敗；
+#   只有 pump.sh 本身 exit≠0 才記「pump 執行失敗（exit <碼>）」（碼在 pump.sh 結束當下取）。
+#   鎖由本程序以 fd 8 持有，pump.sh 以 8>&- 執行：pump 背景啟動的子孫（release.sh、push 等）不會繼承鎖而佔住下一輪。
+#   （2026-12-09 起因：舊寫法 `flock -n … pump.sh || log "pump 執行失敗（exit $?）"` 把「上一輪執行中」也記成 exit 1 的失敗。）
+pump_once() {
+  local rc
+  exec 8>>"$COORD/.pump.lock" || { log watch "pump 鎖檔無法開啟（$COORD/.pump.lock）"; return 0; }
+  if ! flock -n 8; then exec 8>&-; log watch "pump 略過（上一輪執行中）"; return 0; fi
+  "$D/pump.sh" 8>&-; rc=$?
+  exec 8>&-
+  [ "$rc" -eq 0 ] || log watch "pump 執行失敗（exit $rc）"
+  return 0
+}
+# 測試用：COORD_WATCH_LIB=1 source 本檔只載入函式（scripts/tests/coordinator-watch-test.sh）
+[ "${COORD_WATCH_LIB:-}" = 1 ] && return 0
 TRIG=$COORD/.pump-trigger; touch "$TRIG"
 
 keep() { while :; do "$@"; log watch "$* 結束（exit $?），10s 後重啟"; sleep 10; done; }
@@ -32,7 +48,7 @@ keep "$D/ommd-agent-report.sh" &
       inotifywait -qq -e attrib,close_write "$TRIG" -t "${PUMP_FALLBACK:-600}"; why=$?
     else sleep 120; why=2; fi
     [ "$why" -eq 0 ] && { sleep "${PUMP_DEBOUNCE:-8}"; log watch "pump ← 事件（最後一個：$(head -c 80 "$TRIG")）"; }
-    flock -n "$COORD/.pump.lock" "$D/pump.sh" || log watch "pump 執行失敗（exit $?）"
+    pump_once
     [ "$why" -eq 2 ] && log watch "pump 定時備援（${PUMP_FALLBACK:-600}s 無事件）"
   done
 ) &

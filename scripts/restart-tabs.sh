@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 重啟 moda 角色 tab（換 model／換 cwd 時用），保留對話：等 agent 閒置 → /exit → 複製 transcript 到新 cwd 的專案目錄 → moda --resume。
-# 用法：restart-tabs.sh [label...]（預設：lead pm sa platform 與所有 swe-N）。結果每行 OK/FAIL 寫到 stdout。
+# 用法：restart-tabs.sh [label...]（預設：lead pm sa triage platform、所有 swe-N，與出版專用臨時 tab rel-triage／rel-pm／rel-swe-N）。結果每行 OK/FAIL 寫到 stdout。
 # 不打斷工作中的 agent：最多等 WAIT 秒（預設 600），逾時列為 FAIL 由使用者手動處理。
 set -u
 ROOT=/home/ubuntu/Workspace/oh-my-moda; NEWCWD=$ROOT/oh-my-moda; WS=wD; WAIT=${WAIT:-600}
 PROJ=$HOME/.claude/projects
 enc() { echo "$1" | sed 's#[/.]#-#g'; }
 tabs=$(herdr tab list --workspace $WS); panes=$(herdr pane list --workspace $WS)
-labels=${*:-$(jq -r '.result.tabs[]|.label|select(test("^(lead|pm|sa|platform|swe-[0-9]+)$"))' <<<"$tabs")}
+labels=${*:-$(jq -r '.result.tabs[]|.label|select(test("^(lead|pm|sa|triage|platform|(rel-)?swe-[0-9]+|rel-triage|rel-pm)$"))' <<<"$tabs")}   # bash-ok: 既有行只放寬 label regex（補 triage 與出版臨時 tab）
 
 restart_one() {
   local L=$1 T P A S cwd new i st

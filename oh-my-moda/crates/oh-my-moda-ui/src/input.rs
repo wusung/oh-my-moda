@@ -1,5 +1,5 @@
-use fuzzy_matcher::skim::SkimMatcherV2;
 use fuzzy_matcher::FuzzyMatcher;
+use fuzzy_matcher::skim::SkimMatcherV2;
 use std::io::{self, Write};
 
 /// A helper for fuzzy matching and input.
@@ -20,7 +20,8 @@ impl Input {
             .iter()
             .enumerate()
             .filter_map(|(i, option)| {
-                self.matcher.fuzzy_match(option, query)
+                self.matcher
+                    .fuzzy_match(option, query)
                     .map(|score| (i, score))
             })
             .collect();

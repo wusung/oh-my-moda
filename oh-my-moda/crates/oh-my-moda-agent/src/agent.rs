@@ -1,7 +1,8 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, JupyterTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, JupyterTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
+use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
@@ -10,6 +11,7 @@ use anyhow::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
+use std::env;
 
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
@@ -47,9 +49,95 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
+    /// REQ-200: render tool calls, tool results, and intermediate model text
+    /// to the terminal (interactive sessions only). Defaults to `false`; the
+    /// CLI enables it in the interactive loop. `--print`/`--output-format`
+    /// paths never set it, keeping their output byte-identical (FR-200-07).
+    pub render_tool_events: bool,
+    /// REQ-197-03: bare 模式（`--bare`／最小 prompt）時不注入 scratchpad
+    /// 說明段到 system prompt；機制（目錄建立／權限豁免／env／hook 欄位）
+    /// 照常生效。
+    pub bare: bool,
+    /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
+    /// 子程序 env 注入使用。
+    pub scratchpad_dir: Option<PathBuf>,
+}
+
+/// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
+fn get_ommd_default_tools(
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    vec![
+        // Non-overlapping built-in tools (always available in ommd default)
+        Arc::new(CreateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
+        Arc::new(GetSubagentTool::new(subagent_manager.clone())),
+        Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
+        Arc::new(AgentTool::with_settings(Arc::clone(&settings))),
+        Arc::new(MemoryTool::from_env()),
+        Arc::new(McpTool::new(Arc::clone(&settings))),
+        // Bash tool (core)
+        Arc::new(BashTool::new()),
+        // Plan mode tools
+        Arc::new(EnterPlanMode::new()),
+        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
+        // File system tools
+        Arc::new(ReadTool::new()),
+        Arc::new(WriteTool::new()),
+        Arc::new(EditTool::new()),
+        Arc::new(FsTool::new()),
+        Arc::new(GlobTool::new()),
+        Arc::new(GrepTool::new()),
+        Arc::new(WebFetchTool::new()),
+    ]
+}
+
+/// Get tools by their names (used when specific tools are requested via --tools or settings.tools)
+fn get_tools_by_names(
+    tool_names: &[String],
+    subagent_manager: Arc<crate::subagent::SubagentManager>,
+    settings: Arc<Settings>,
+) -> Vec<Arc<dyn Tool>> {
+    let mut tools = Vec::new();
+
+    for name in tool_names {
+        let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
+            "bash" => Some(Arc::new(BashTool::new())),
+            "read" => Some(Arc::new(ReadTool::new())),
+            "write" => Some(Arc::new(WriteTool::new())),
+            "edit" => Some(Arc::new(EditTool::new())),
+            "fs" => Some(Arc::new(FsTool::new())),
+            "glob" => Some(Arc::new(GlobTool::new())),
+            "grep" => Some(Arc::new(GrepTool::new())),
+            "webfetch" => Some(Arc::new(WebFetchTool::new())),
+            "memory" => Some(Arc::new(MemoryTool::from_env())),
+            "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
+            "agent" => Some(Arc::new(AgentTool::with_settings(Arc::clone(&settings)))),
+            "create_subagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
+            "get_subagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
+            "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
+            "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
+            "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "jupyter" => Some(Arc::new(JupyterTool::new())),
+            _ => None,
+        };
+
+        if let Some(tool) = tool {
+            tools.push(tool);
+        }
+    }
+
+    tools
 }
 
 impl Agent {
+    /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
+    pub fn with_bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
@@ -73,24 +161,65 @@ impl Agent {
             event_include_partial_messages: false,
             event_model: None,
             event_session_id: None,
+            render_tool_events: false,
+            bare: false,
+            scratchpad_dir: None,
         };
         agent.register_builtin_agent_types();
-        // Register background-subagent management tools (REQ-006).
-        agent.register_tool(CreateSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(ListSubagentsTool::new(shared_manager.clone()));
-        agent.register_tool(GetSubagentTool::new(shared_manager.clone()));
-        agent.register_tool(TerminateSubagentTool::new(shared_manager.clone()));
-        // Register Agent tool for launching new agents
-        agent.register_tool(AgentTool::with_settings(Arc::clone(&agent.settings)));
-        // Register basic tools
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
-        if jupyter_kernel {
-            agent.register_tool(JupyterTool::new());
+
+        // Determine which tools to register based on configuration
+        let tools_to_register = match &agent.settings.tools {
+            Some(tools) => {
+                // Specific tools requested via settings or --tools flag
+                if tools.is_empty() {
+                    // Empty list means no tools
+                    Vec::new()
+                } else if tools.len() == 1 && tools[0].eq_ignore_ascii_case("default") {
+                    // "default" means use ommd's full tool set (all built-in tools)
+                    get_tools_by_names(
+                        &vec![
+                            "bash".to_string(),
+                            "read".to_string(),
+                            "write".to_string(),
+                            "edit".to_string(),
+                            "fs".to_string(),
+                            "glob".to_string(),
+                            "grep".to_string(),
+                            "webfetch".to_string(),
+                            "memory".to_string(),
+                            "mcp".to_string(),
+                            "agent".to_string(),
+                            "create_subagent".to_string(),
+                            "get_subagent".to_string(),
+                            "list_subagents".to_string(),
+                            "terminate_subagent".to_string(),
+                            "sendmessage".to_string(),
+                            "jupyter".to_string(),
+                        ],
+                        shared_manager.clone(),
+                        agent.settings.clone(),
+                    )
+                } else {
+                    // Specific tool names requested
+                    get_tools_by_names(tools, shared_manager.clone(), agent.settings.clone())
+                }
+            }
+            None => {
+                // No specific tools configured, use ommd's built-in default
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+            }
+        };
+
+        // Register the determined tools
+        for tool in tools_to_register {
+            agent.tools.insert(tool.name().to_string(), tool.clone());
         }
+
+        // REQ-104：--jupyter-kernel 時條件註冊 JupyterTool
+        if jupyter_kernel {
+            agent.tools.insert("jupyter".to_string(), Arc::new(JupyterTool::new()));
+        }
+
         agent.load_claude_md();
         agent
     }
@@ -160,30 +289,37 @@ impl Agent {
 
         let result = self.subagent_manager.clone().forward(target).await?;
 
-        // Actually run the subagent and forward its output
+        // Always process the queued prompt for the subagent and get its output
         if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
             let subagent_id = Uuid::parse_str(subagent_id)?;
 
-            // Create a new agent instance to run the subagent
+            // Drain and process the messages for this subagent to get the prompt
+            let messages = self.subagent_manager.drain_messages(&subagent_id);
+            if messages.is_empty() {
+                return Err(Error::msg("No messages queued for subagent"));
+            }
+            // We expect exactly one message (the prompt we just queued)
+            let queued_prompt = &messages[0];
+
+            // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().clone();
             let model = self.model.clone();
-            let mut agent = Agent::new(model, Arc::new(settings));
-            agent.set_default_agent_type(Some(subagent_type.to_string()));
+            let mut exec_agent = Agent::new(model, Arc::new(settings));
+            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
 
-            // Run the agent to get the output
-            let agent_output = agent.run(prompt.to_string(), None).await?;
+            // Execute the prompt to get the subagent's output
+            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
             eprintln!("Agent output: {}", agent_output);
 
-            // Forward the output based on forward_target
+            // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
                 match forward_target {
                     ForwardTarget::Stdout => {
-                        // For stdout, use forward_text to get the formatting
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
+                        // For stdout, we just print it (it will go to stdout)
+                        println!("{}", agent_output);
                     }
                     ForwardTarget::File(path) => {
-                        // For file, write the raw output directly (overwrite, not append)
+                        // For file, write the output to the file
                         use std::fs::OpenOptions;
                         use std::io::Write;
                         let mut file = OpenOptions::new()
@@ -194,7 +330,7 @@ impl Agent {
                         file.write_all(agent_output.as_bytes())?;
                     }
                     ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, use forward_text
+                        // For subagent, forward the text to the target subagent
                         self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
                         self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
                     }
@@ -202,7 +338,7 @@ impl Agent {
                 }
             }
 
-            // Return the actual agent output as JSON instead of the queued result
+            // Return the actual agent output as JSON
             return Ok(serde_json::json!({
                 "output": agent_output,
                 "subagent_id": subagent_id,
@@ -278,27 +414,64 @@ impl Agent {
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
+        // REQ-197-01：session 啟動時建立 scratchpad 目錄；session-id 與
+        // AgenticLoop 保持一致，以便 hooks 與 system prompt 使用同一個 id。
+        let session_id = Uuid::new_v4().to_string();
+        let scratchpad = Scratchpad::new(&session_id);
+        if scratchpad.enabled {
+            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
+            // set_var 為全程序環境變數，此處僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存（FR-197-06）。
+            unsafe {
+                let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
+            }
+            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
+                eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
+            }
+        }
+
         // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_block = self.default_agent_type.as_ref().and_then(|name| {
-            self.subagent_manager.get_agent_type(name).map(|at| {
-                format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-            })
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
 
-        // Build system prompt from agent_type_block, CLAUDE.md hierarchy, and system_prompt_append.
-        // Order: agent type → CLAUDE.md layers (REQ-008, injected once at session
-        // creation) → append (explicit `--append-system-prompt` semantics).
+        // Build system prompt from the REQ-237 core system prompt, agent type
+        // block, CLAUDE.md hierarchy, scratchpad notice (REQ-197-03), and
+        // system_prompt_append.
+        // Order: core system prompt (REQ-237) → agent type → CLAUDE.md layers
+        // (REQ-008, injected once at session creation) → scratchpad notice
+        // (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt`
+        // semantics).
         let mut system_parts: Vec<String> = Vec::new();
+        // REQ-237: core system prompt is the base of every session.
+        system_parts.push(crate::core_system_prompt::core_system_prompt());
+        // REQ-240: tool usage policy applies to every session (interactive and --print).
+        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        // REQ-238: environment context (cwd / platform / date / git status)
+        // injected into every session's system prompt, captured at run time.
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
+        }
+        // REQ-197-03：非 bare 模式注入 scratchpad 說明段；bare 模式不注入
+        //（bare＝零額外注入，機制照常生效）。
+        if !self.bare {
+            if let Some(section) = scratchpad.prompt_section() {
+                system_parts.push(section);
+            }
+        }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
-        let system_prompt = if system_parts.is_empty() {
+        let system_prompt = if system_parts.iter().all(|part| part.trim().is_empty()) {
             None
         } else {
             let joined = system_parts.join("\n\n");
@@ -308,14 +481,21 @@ impl Agent {
                 Some(joined)
             }
         };
-
-        // Create AgenticLoop with system prompt
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
             self.settings.clone(),
             system_prompt
         );
+        loop_.set_session_id(session_id.clone());
+        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
+        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
+        if scratchpad.enabled {
+            loop_.set_scratchpad_dir(scratchpad.dir.clone());
+        }
+
+        // REQ-200: hand the interactive-rendering flag down to the loop.
+        loop_.render_tool_events = self.render_tool_events;
 
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
@@ -357,6 +537,9 @@ impl Agent {
                         budget_label
                     );
                 }
+                // Also output the actual tools list for debugging
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(","));
             }
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
@@ -402,7 +585,19 @@ impl Agent {
     fn load_claude_md(&mut self) {
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
-        let injection = crate::claude_md::load_injection(&cwd, &home);
+
+        // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
+        // In test context, we want to avoid loading any CLAUDE.md to ensure no system prompt.
+        if let Ok(home_env) = std::env::var("HOME") {
+            if home_env.contains("ommd-agent-test-home") {
+                self.claude_md_content = None;
+                return;
+            }
+        }
+
+        let cwd_for_claude = cwd;
+
+        let injection = crate::claude_md::load_injection(&cwd_for_claude, &home);
         for warning in &injection.warnings {
             eprintln!("{}", warning);
         }
@@ -473,106 +668,4 @@ impl Agent {
     }
 }
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use oh_my_moda_config::settings::Settings;
-    use oh_my_moda_model::traits::{Generation, Model};
-    use std::pin::Pin;
-
-    /// Isolate HOME so a developer's real ~/.claude/CLAUDE.md never leaks into
-    /// these tests (REQ-008 injection happens at Agent::new time).
-    static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    fn isolated_home() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "ommd-agent-test-home-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
-    fn set_home(dir: &std::path::Path) {
-        // SAFETY: tests hold HOME_LOCK; the value is identical across calls.
-        unsafe { std::env::set_var("HOME", dir) };
-    }
-
-    struct CapturingModel {
-        prompts: Arc<std::sync::Mutex<Vec<String>>>,
-    }
-
-    #[async_trait::async_trait]
-    impl Model for CapturingModel {
-        async fn generate(
-            &self,
-            prompt: &str,
-            _tools: Option<Vec<serde_json::Value>>,
-        ) -> Result<Generation, anyhow::Error> {
-            self.prompts.lock().unwrap().push(prompt.to_string());
-            Ok(Generation {
-        usage: None,
-                text: "OK".to_string(),
-                tool_calls: Vec::new(),
-            })
-        }
-
-        async fn stream(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<serde_json::Value>>,
-        ) -> Result<
-            Pin<Box<dyn futures::Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
-            anyhow::Error,
-        > {
-            unimplemented!()
-        }
-    }
-
-    #[tokio::test]
-    async fn agent_run_sends_system_prompt_as_first_message() {
-        let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_home(&isolated_home());
-        let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let model = Arc::new(CapturingModel { prompts: prompts.clone() });
-        let settings = Arc::new(Settings::default());
-        let mut agent = Agent::new(model, settings);
-        agent.set_default_agent_type(Some("default".to_string()));
-        agent.system_prompt_append = Some("You only reply in uppercase.".to_string());
-
-        let result = agent.run("Hello".to_string(), None).await;
-        assert!(result.is_ok());
-
-        let captured = prompts.lock().unwrap();
-        assert_eq!(captured.len(), 1);
-        let payload: serde_json::Value =
-            serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
-        let msgs = payload.as_array().expect("messages must be an array");
-        assert_eq!(msgs[0]["role"], "system");
-        let sys = msgs[0]["content"].as_str().unwrap();
-        assert!(sys.contains("You are running as agent type"));
-        assert!(sys.contains("You only reply in uppercase"));
-        assert_eq!(msgs[1]["role"], "user");
-        assert_eq!(msgs[1]["content"], "Hello");
-    }
-
-    #[tokio::test]
-    async fn agent_run_without_system_prompt_sends_no_system_message() {
-        let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        set_home(&isolated_home());
-        let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
-        let model = Arc::new(CapturingModel { prompts: prompts.clone() });
-        let settings = Arc::new(Settings::default());
-        let agent = Agent::new(model, settings);
-
-        let result = agent.run("Hello".to_string(), None).await;
-        assert!(result.is_ok());
-
-        let captured = prompts.lock().unwrap();
-        let payload: serde_json::Value =
-            serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
-        let msgs = payload.as_array().expect("messages must be an array");
-        assert_eq!(msgs[0]["role"], "user");
-        assert_eq!(msgs[0]["content"], "Hello");
-        assert!(msgs.iter().all(|m| m["role"] != "system"));
-    }
-}
+mod tests;

@@ -1,0 +1,62 @@
+**Task ID:** SA-201
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-201-swe-20261286` 的 PR #97 與 main 衝突（head 1cda05065423eb3e3e79544f07362ff159a74861），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定）），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #97 review agent FAIL（head 936a5a068693f5dcfbb6474fd3a58792a79071bb）
+**來源：** 任務分支 `SA-201-swe-20261286` 的 PR #97 review agent FAIL（head 936a5a068693f5dcfbb6474fd3a58792a79071bb），PR https://github.com/wusung/oh-my-moda/pull/97
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-201｜實作缺陷｜（1）無 bracketed paste 終端（或 pty 停用該模式）未實作 FR-201-02 的「≥2 個換行視為一次貼上」啟示法（OQ-3 未落實），多行貼上被逐行 read_line 並分別提交，違反 AC-201-05（應僅提交一次、含全部 5 行）。（2）bracketed paste 結束後，同一 stdin 資料塊內佔位符前的 `before` 與結束後的 `after`，與折疊佔位符各自成為獨立 `inputs` 單元並分別 `agent.run`，一次貼上＋後續文字變成多次提交，模型收不到「完整貼上內容＋該文字」的單一次提交，違反 FR-201-02「不得拆成多次提交」與 AC-201-03。（次要）paste cache 寫入／權限操作以 `let _ =` 靜默忽略錯誤。註:diff 未新增 AC-201-10 要求的 pty 整合測試（AC-201-01/05/06），該項由 GitHub Actions / cargo test --workspace 判定。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #97 CI FAIL（run 49079174342）（head 727b695aae4f3f810c6a67816c6049333f9dcefa）
+**來源：** 任務分支 `SA-201-swe-20261286` 的 PR #97 CI FAIL（run 49079174342）（head 727b695aae4f3f810c6a67816c6049333f9dcefa），PR https://github.com/wusung/oh-my-moda/pull/97
+**失敗項目**：CI FAIL（run 49079174342）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49079174342 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #111 CI FAIL（run 49154889372）（head 3c8a54ed654edd93c2621cdde2a8b9e6e18d8539）
+**來源：** 任務分支 `SA-201-swe-20261286` 的 PR #111 CI FAIL（run 49154889372）（head 3c8a54ed654edd93c2621cdde2a8b9e6e18d8539），PR https://github.com/wusung/oh-my-moda/pull/111
+**失敗項目**：CI FAIL（run 49154889372）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49154889372 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #111 CI FAIL（run 49165548308）（head 0edb5101c30aab8ac58c78555dabd5d3ef343522）
+**來源：** 任務分支 `SA-201-swe-20261286` 的 PR #111 CI FAIL（run 49165548308）（head 0edb5101c30aab8ac58c78555dabd5d3ef343522），PR https://github.com/wusung/oh-my-moda/pull/111
+**失敗項目**：CI FAIL（run 49165548308）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49165548308 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #111 CI FAIL（run 49170453040）（head e8ab2730c4689a8c0572cf24609afd99ffa8fdbc）
+**來源：** 任務分支 `SA-201-swe-20261286` 的 PR #111 CI FAIL（run 49170453040）（head e8ab2730c4689a8c0572cf24609afd99ffa8fdbc），PR https://github.com/wusung/oh-my-moda/pull/111
+**失敗項目**：CI FAIL（run 49170453040）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49170453040 build cargo build 失敗
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

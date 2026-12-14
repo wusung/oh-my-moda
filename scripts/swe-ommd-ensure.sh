@@ -16,8 +16,11 @@ t=$(command herdr tab list --workspace $WS | jq -r '.result.tabs[]|select(.label
 panes=$(command herdr pane list --workspace $WS)
 P=$(jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id' <<<"$panes")   # 第一個 pane＝ommd（監控 pane 是後開的）
 a=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent // "null"' <<<"$panes")
+# 2026-12-07：pane 改跑 moda 後 herdr 的 .agent 仍停在 ommd（ommd-agent-report.sh 留下的舊回報），實際的 agent 要看 .agent_session.agent（claude＝moda）
+sa=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_session.agent // "null"' <<<"$panes")
+[ "$sa" != null ] && [ "$sa" != ommd ] && a=$sa
 as=$(jq -r --arg p "$P" '.result.panes[]|select(.pane_id==$p)|.agent_status // "none"' <<<"$panes")
-LEAD=${RESIDENT[lead]}
+LEAD=${RESIDENT[triage]}   # ommd 缺陷屬擋部署類，交 triage（使用者 2026-12-06）
 if [ "$a" != null ] && [ "$a" != ommd ]; then   # ommd＝ommd-agent-report.sh 回報的 ommd，不是 moda
   case "$as" in
     idle|done) command herdr pane send-text "$P" "/exit" >/dev/null; command herdr pane send-keys "$P" enter >/dev/null
@@ -40,8 +43,9 @@ if [ "$n" -ge 3 ]; then
   log swe-ommd "$P ommd 30 分鐘內已重啟 $n 次，停止自動重啟，交 lead"; echo "SWE-OMMD-ENSURE SKIP 重啟次數已達上限"; exit 0
 fi
 echo "$now" >> "$H"
-S=$(get session); C=$(get cwd); M=$(get perm)
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M" >/dev/null
+S=$(get session); C=$(get cwd); M=$(get perm); TASK=$(get task)
+[ -z "$TASK" ] && TASK=$(basename "${C%/oh-my-moda}")   # cwd 可能是 <worktree>/oh-my-moda：去掉子目錄再取 Task ID，確保重啟後的 session task 與 cwd/worktree 一致（swe-ommd task-mismatch 缺陷）
+command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK'" >/dev/null   # bash-ok: 與 start.sh/reload.sh 同樣從 cwd 派發 task，--name 僅傳遞已驗證的 Task ID
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 sed -i "s/^bin=.*/bin=$(jq -r '.hash // ""' "$HOME/.local/state/oh-my-moda/deployed.json")/" "$ST"
 log swe-ommd "$P 已以 session $S 重啟 ommd（$(ommd_status "$P")）"

@@ -20,7 +20,7 @@ impl Tool for FsTool {
     }
 
     fn description(&self) -> &'static str {
-        "A tool for interacting with the file system. Supports read, write, and list operations."
+        "A tool for interacting with the file system. Supports read, write, and list operations. Prefer over bash commands for file system operations."
     }
 
     fn input_schema(&self) -> Value {

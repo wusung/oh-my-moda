@@ -532,3 +532,99 @@
 - Tasks: SA-204
 - ommd oh-my-moda-cli 0.1.0
 - sha256: 5fab8638751ba9fe
+
+## 2026-12-06 12:41:03
+- Commit: 35ad488
+- Tasks: D-023 SA-200 SA-204
+- ommd oh-my-moda-cli 0.1.0
+- sha256: d85a1d64220a640c
+
+## 2026-12-06 12:58:49 v0.1.1
+- Commit: 34f2efa
+- Tasks: INTEGRATE-3f82a7d
+- ommd oh-my-moda-cli 0.1.1
+- sha256: e1388a59304f9161
+
+## 2026-12-06 18:47:50 v0.1.2
+- Commit: 35de844
+- Tasks: SA-001 SA-008
+- ommd oh-my-moda-cli 0.1.2
+- sha256: eb7bf03e8513d1f8
+
+## 2026-12-07 00:43:04 v0.1.3
+- Commit: 6444bde
+- Tasks: INTEGRATE-01e9789
+- ommd oh-my-moda-cli 0.1.3
+- sha256: 999928eecad00ec9
+
+## 2026-12-07 07:28:42 v0.1.4-rc.1
+- Commit: db60b63
+- Tasks: D-005 D-023 SA-011 SA-016 SA-039 SA-049 SA-061 SA-062 SA-063 SA-153 SA-203 SA-204
+- ommd oh-my-moda-cli 0.1.4-rc.1
+- sha256: 09696cd34a98916e
+
+## 2026-12-07 08:58:16 v0.1.4-rc.2
+- Commit: 307bc6d
+- Tasks: D-005 D-023 SA-011 SA-016 SA-039 SA-049 SA-053 SA-061 SA-062 SA-063 SA-153 SA-202 SA-203 SA-204
+- ommd oh-my-moda-cli 0.1.4-rc.2
+- sha256: 310fb2c941c1c374
+
+## 2026-12-07 20:32:46 v0.1.4-rc.3
+- Commit: 4026124
+- Tasks: D-005 D-023 SA-011 SA-049 SA-053 SA-063 SA-153 SA-202 SA-203 SA-204
+- ommd oh-my-moda-cli 0.1.4-rc.3
+- sha256: 42304c10ced99faf
+
+## 2026-12-09 11:46:38 v0.2.0-rc.1
+- Commit: 63125722
+- Tasks: SA-001 SA-016 SA-018 SA-039 SA-061 SA-062 SA-205 SA-207 SA-210 SA-212
+- ommd oh-my-moda-cli 0.2.0-rc.1
+- sha256: c1e272b69ac321b7
+
+## 2026-12-09 14:07:03 v0.3.0-rc.1
+- Commit: dd5f8833
+- Tasks: SA-206
+- ommd oh-my-moda-cli 0.3.0-rc.1
+- sha256: dd2cabf5983d32ad
+
+## 2026-12-09 22:12:00 v0.4.0-rc.1
+- Commit: d7467374
+- Tasks: RELEASE-v0.4.0-rc.1
+- ommd oh-my-moda-cli 0.4.0-rc.1
+- sha256: 389161373f0b10ed
+- 來源: CI run 48319842524
+
+## 2026-12-12 07:16:05 v0.5.0-rc.1
+- Commit: 7b8cfb4e
+- Tasks: SA-200
+- ommd oh-my-moda-cli 0.5.0-rc.1
+- sha256: 031ec2016fc1cf60
+- 來源: CI run 48895576707
+
+## 2026-12-12 07:33:30 v0.5.0-rc.2
+- Commit: 152f6f3a
+- Tasks: SA-200
+- ommd oh-my-moda-cli 0.5.0-rc.2
+- sha256: a87dc2d11b902baf
+- 來源: CI run 48898066998
+
+## 2026-12-12 17:06:59 v0.5.0-rc.3
+- Commit: 2cd2ab35
+- Tasks: SA-200
+- ommd oh-my-moda-cli 0.5.0-rc.3
+- sha256: 155b0127688c87f5
+- 來源: CI run 48955406554
+
+## 2026-12-13 23:35:20 v0.6.0-rc.1
+- Commit: 95ff870c
+- Tasks: D-019 SA-206 SA-212 SA-248
+- ommd oh-my-moda-cli 0.6.0-rc.1
+- sha256: b79c2dc40fd2a716
+- 來源: CI run 49128039631
+
+## 2026-12-15 00:31:51 v0.6.0-rc.2
+- Commit: 0615ce64
+- Tasks: D-019 SA-206 SA-212 SA-248
+- ommd oh-my-moda-cli 0.6.0-rc.2
+- sha256: abeb500b95593be0
+- 來源: CI run 49334739953

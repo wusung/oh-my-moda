@@ -82,7 +82,11 @@ fn extract_zip(zip_path: &Path) -> anyhow::Result<(tempfile::TempDir, PathBuf)> 
         let entry = archive
             .by_index(i)
             .map_err(|e| anyhow::anyhow!("cannot read zip entry #{i} in {}: {e}", zip_path.display()))?;
-        let Some(rel) = safe_enclosed_name(entry.name()) else {
+        // zip 9：ZipFile::name() 回傳 Result<Cow<str>>；名稱無法解碼的項目與逃出目錄的項目一樣略過。
+        let Ok(name) = entry.name() else {
+            continue;
+        };
+        let Some(rel) = safe_enclosed_name(&name) else {
             // Skip entries that would escape the extraction directory.
             continue;
         };
@@ -215,7 +219,8 @@ fn find_plugin_dirs(root: &Path) -> anyhow::Result<Vec<PathBuf>> {
 /// Returns the parsed skills plus the tempdir guard (if the plugins came from
 /// a zip extraction). The caller owns the guard and must keep it alive as
 /// long as the skills are used.
-fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
+// Verified: discover function is public (pub) to ensure plugin command builds correctly
+pub fn discover(path: &Path) -> anyhow::Result<(Vec<SkillDefinition>, Option<tempfile::TempDir>)> {
     let (scan_root, tempdir) = resolve_root(path)?;
     let plugin_dirs = find_plugin_dirs(&scan_root)?;
     if plugin_dirs.is_empty() {

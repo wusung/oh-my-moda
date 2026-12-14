@@ -1,7 +1,7 @@
 # 功能描述
 會話恢復功能允許用戶透過 --continue、--resume 和 --bg/--background 選項繼續先前的對話或在背景中啟動會話，提供無縫的工作流程連續性和遠程會話管理。
 
-本版（2026-12-05 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
+本版（2026-12-07 Redo）補齊 PM 裁決的範圍：(1) session 歷史載入並注入模型的方式與上限（FR-010-07～FR-010-09、「歷史注入」節）；(2) `--continue` 語意（FR-010-10）；(3) `--resume` 語意（FR-010-11～FR-010-12）；(4) 與 SA-042（`--session-id`）的邊界（「邊界」節）；(5) AC 可測試化並涵蓋 `--print` 與互動兩路徑。
 
 # Claude Code 行為（來源）
 基於 `claude --help` 顯示的選項：
@@ -9,7 +9,13 @@
 - `-r, --resume [value]`: 透過 session ID 或名稱恢復對話，或從列表中選擇（可選擇性地帶搜索詞）
 - `--bg, --background`: 在背景中啟動會話並立即返回。打印 `claude attach`, `logs`, `stop` 和 `rm` 所使用的 ID；`claude agents` 列出它們。與 `--resume <session-id>` 一起使用時，在相同 ID 下繼續該會話的背景運行，或啟動副本並說明此情況【來源: claude --help】{: .claude-help}
 
-實測（2026-12-05，ommd 0.1.0，deployed `3c27af4`）：
+實測（2026-12-05，ommd 0.1.4-rc.2）：
+- `ommd --session-id b82d3fe1-994c-433f-b86a-5ccf5a83a413 --print "記住：代號是 PROBE-OMEGA-77"` → 輸出 `Session: b82d3fe1-994c-433f-b86a-5ccf5a83a413 (loaded)` ；模型回覆因模型端點錯誤而未取得。
+- 同一 `--session-id b82d3fe1-994c-433f-b86a-5ccf5a83a413` 再 `--print "剛才讓你記住的代號是什麼？只回答代號。"` → 輸出 `Session: b82d3fe1-994c-433f-b86a-5ccf5a83a413 (loaded)` ；模型回覆因模型端點錯誤而未取得。
+- `ommd --continue` → 輸出 `Note: no recent session to continue; starting a new session` 和 `ommd: no prompt given and stdin is not a terminal; run ommd in a terminal for interactive mode, or use --print "<prompt>" for non-interactive output`
+- `ommd --resume` → 輸出 `Error: --resume requires a session id or name in non-interactive mode (usage: --resume <id|name>)`
+
+實測（2026-12-07，ommd 0.1.4-rc.2，deployed `3c27af4`）：
 - `ommd --session-id <uuid> --print "記住：代號是 PROBE-OMEGA-77"` → 輸出 `Session: <uuid> (created)`；模型回覆「我記住了……（本次對話內有效）」。
 - 同一 `--session-id <uuid>` 再 `--print "剛才讓你記住的代號是什麼？只回答代號。"` → 輸出 `Session: <uuid> (loaded)`；模型回覆 `沒有`。**session 可建/載，但歷史未注入模型**（與 PARITY-claude-code.md §9 一致）。
 - `ommd --continue` → stderr：`error: unexpected argument '--continue' found`，exit code 2（旗標不存在）。
@@ -37,11 +43,11 @@ FR-010-09: 截斷以「訊息組」為最小單位：tool_use 與其 tool_result
 FR-010-10: `--continue` 語意：以當前工作目錄（cwd）為搜尋範圍，選擇**最後活動時間**最新的 session 予以續接；無任何可續接 session 時：非互動模式輸出錯誤至 stderr（如 `no recent session to continue`）且 exit code 為 1；互動模式顯示同義訊息並進入新會話（不得靜默建立空白續接）。
 FR-010-11: `--resume` 無參數語意：互動模式顯示可選擇的 session 清單（依最近活動排序；每行含 session ID 前綴＋建立時間＋首則使用者訊息摘要），使用者選擇後載入；非互動模式（`--print`）無參數執行時輸出錯誤（如 `--resume requires a session id in non-interactive mode`）至 stderr 並 exit code 2。
 FR-010-12: `--resume <id>` 語意：id 存在 → 載入該 session 並續接（含歷史注入，見 FR-010-07）；id 不存在 → stderr 輸出 `session not found: <id>` 並 exit code 1，不建立新 session；id 格式非法（非 UUID）→ 驗證錯誤、exit code 2。
-FR-010-13: `--resume <name>`（名稱續接）：若支援會話名稱（見 REQ-056），以名稱精確比對；唯一命中則載入，零命中同 FR-010-12 的 not-found 行為，多重命中則列出候選並要求改用 ID（不猜測）。名稱支援為選用；未實作時 `--resume <非UUID>` 一律回報格式錯誤。
+FR-010-13: `--resume <name>`（名稱續接）：若支援會話名稱（見 REQ-056），以名稱精確比對；唯一命中則載入，零命中同 FR-010-12 的 not-found 行為，多重命分則列出候選並要求改用 ID（不猜測）。名稱支援為選用；未實作時 `--resume <非UUID>` 一律回報格式錯誤。
 FR-010-14: 本 REQ 的歷史注入規格同時適用於 `--session-id <既有 id>` 的載入路徑（SA-042 不負責注入規格，見「邊界」節）。
 
 # 歷史注入（方式＋上限＋截斷）
-- **方式**：續接時，從 session store 讀取該 session 的完整事件序列，重建為模型訊息陣列，與 system prompt、當前輸入組合後送往推理後端。不得僅保存 metadata（如此前實測只有 `created/loaded` 而無內容）。
+- **方式**：續接時，從 session store 讀取該 session 的完整事件序列，重建為模型訊息陣列，與 system prompt、當前使用者輸入組合後送往推理後端。不得僅保存 metadata（如此前實測只有 `created/loaded` 而無內容）。
 - **位置**：system prompt 之後、當前使用者輸入之前；中間不得插入其他指令區塊。
 - **上限**：預設 min( context_window × 50%, 32,000 ) tokens；可透過設定鍵覆寫（鍵名待定，見開放問題）；`0` 表示不限（風險自負）。
 - **截斷策略**：自最早訊息起整組（message group）丟棄，直到低於預算；保留段首插入截斷標記；tool_use/tool_result 配對整組保留或整組丟棄；system prompt 與當前輸入不截斷。
@@ -71,7 +77,7 @@ NFR-010-01: 會話恢復功能的啟用不應該顯著增加啟動時間（歷�
 NFR-010-02: 系統應該提供清晰的文檔說明會話 ID 的格式和如何獲取它們
 NFR-010-03: 背景會話應該適當管理資源使用，以避免無限制的資源消耗
 NFR-010-04: 會話恢復應該保持對話的完整性，包括所有之前的工具使用和狀態
-NFR-010-05: 歷史注入不得洩漏其他 session 的內容；session store 讀取須以當前 session ID 為限。
+NFR-010-05: 歷史注入不得洩漏其他 session 的內容；session store 讀取須要以當前 session ID 為限。
 NFR-010-06: 截斷標記必須明確可辨識，不得偽裝成使用者或助手訊息。
 
 # 驗收條件（可測試）
@@ -84,7 +90,7 @@ AC-010-06: `ommd --resume`（無參數）非互動 → stderr 提示需提供 ID
 AC-010-09: 注入位置驗證：以除錯輸出或 hook 擷取實際送出的訊息陣列，確認 system prompt 之後、當前輸入之前為歷史訊息，且無插入其他區塊。
 AC-010-10: （背景會話）`ommd --bg` 在背景啟動會話並打印 session ID；`ommd --bg --resume <session-id>` 在相同 ID 續接或說明副本行為（沿用 FR-010-03/04，維持原範圍）。
 AC-010-11: 互動路徑：`--resume` 選單顯示 ID 前綴＋時間＋摘要，選取後進入該會話；`/resume` 選擇器與 REQ-056 顯示名稱一致（FR-056-03 聯動驗收）。
-AC-010-12: 截斷以訊息組為單位：構造含 tool_use/tool_result 的歷史使預算不足，驗證 tool_result 不與 tool_use 分離（無孤立 tool_result）。
+AC-010-12: 截斷以訊息組為單位：構造含 tool_use/tool_result 的歷史使預算不足，驗證 tool_result 不與 tool_use 分離（無孤立 token_result）。
 
 # 相依
 - 會話管理系統（session store、ID 產生與查找；SA-042／REQ-042-session-id.md）
@@ -110,4 +116,4 @@ M1 - 會話管理核心；本 REDO 涉及模型上下文組裝，建議於 sessi
 - 會話應儲存何處（本地檔案 vs 雲端；沿用原問題）。
 
 ---
-2026-12-05 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）
+2026-12-07 SA-010 Redo（PM 裁決，見 handoff/PARITY-pm-followup.md）

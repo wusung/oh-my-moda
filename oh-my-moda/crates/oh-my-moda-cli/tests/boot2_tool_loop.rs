@@ -171,7 +171,14 @@ fn ac1_ac4_read_edit_then_final_answer() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac1", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", &format!("讀 {target_str} 並把 foo 改成 bar"), "--permission-prompts", "auto"])
+        .args([
+            "--print",
+            &format!("讀 {target_str} 並把 foo 改成 bar"),
+            "--permission-prompts",
+            "auto",
+            "--tools",
+            "default",
+        ])
         .output()
         .expect("spawn ommd");
 
@@ -207,9 +214,15 @@ fn ac1_ac4_read_edit_then_final_answer() {
         "third request must carry the edit tool_result, got: {}",
         captured[2]
     );
+    // FR-200-05: prompts=auto must not print any per-call permission line.
+    // Check for actual permission prompt lines, not just the string "auto-approved" which may appear in startup warning
     assert!(
-        stderr.contains("auto-approved"),
-        "stderr must note the explicit --permission-prompts auto opt-in, got: {stderr:?}"
+        !stderr.contains("\nPermission required for: "),
+        "stderr must not print permission prompt lines, got: {stderr:?}"
+    );
+    assert!(
+        !stderr.contains("Allow this action? [y/n]: "),
+        "stderr must not print permission prompt lines, got: {stderr:?}"
     );
 }
 
@@ -224,7 +237,12 @@ fn ac2_bash_echo_ok() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac2", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "執行 echo ok 並回報結果", "--permission-prompts", "auto"])
+        .args([
+            "--print",
+            "執行 echo ok 並回報結果",
+            "--permission-prompts",
+            "auto",
+        ])
         .output()
         .expect("spawn ommd");
 
@@ -235,7 +253,10 @@ fn ac2_bash_echo_ok() {
         "exit code must be 0, got {:?}; stderr: {stderr}",
         output.status.code()
     );
-    assert!(stdout.contains("ok"), "stdout must contain 'ok', got: {stdout:?}");
+    assert!(
+        stdout.contains("ok"),
+        "stdout must contain 'ok', got: {stdout:?}"
+    );
     let captured = requests.lock().unwrap();
     assert!(
         captured.len() >= 2,
@@ -269,7 +290,14 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "把 definitely_missing_xyz 改成 bar", "--permission-prompts", "auto"])
+        .args([
+            "--print",
+            "把 definitely_missing_xyz 改成 bar",
+            "--permission-prompts",
+            "auto",
+            "--tools",
+            "default",
+        ])
         .output()
         .expect("spawn ommd");
 
@@ -326,7 +354,14 @@ fn ac3_edit_ambiguous_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3-amb", &format!("http://127.0.0.1:{port}"))
-        .args(["--print", "把 foo 改成 bar", "--permission-prompts", "auto"])
+        .args([
+            "--print",
+            "把 foo 改成 bar",
+            "--permission-prompts",
+            "auto",
+            "--tools",
+            "default",
+        ])
         .output()
         .expect("spawn ommd");
 

@@ -1,0 +1,212 @@
+# Claude Code 全部內建工具對齊需求（REQ-250）
+
+**Task ID:** CC-ALLTOOLS
+**狀態:** SA 交付（Pending，High，lead）
+**來源:** 使用者 2026-12-06：「要實作所有 claude code 工具，讓 sa 去查 cc 提供了哪些，讓 lead/pm 去處理」；backlog CC-ALLTOOLS 列（Pending/High）
+**裁決:** REQ-204——工具齊全且行為對齊，非預設啟用（受 `--tools`／settings `tools` 管轄）；swe 日常必需六件套（Read／Edit／Write／Grep／Glob／Bash 行為對齊）優先拆列。
+**相關檔:** docs/requirements/sa/REQ-001-builtin-tools.md、REQ-013-tool-allowlist.md、REQ-016-tools.md、REQ-070-allowed-tools.md、handoff/TOOLS-PARITY-gaps-sa-pm-lead.md
+
+---
+
+## 1. 盤點來源與註記
+
+Claude Code 官方文件工具參考頁（WebFetch 嘗試 `https://platform.claude.com/docs/claude-code/reference/tools` 回 404，未能線上擷取；官方文件須認證）。下列內建工具清單與參數 schema 以 **Claude Code 工具定義（自身內建工具）** 與 **公開文件常見內容** 為整理；若與上線官方文件不符，請 PM/Lead 校正後由 SA 更新本 REQ。MCP 伺服器工具與外掛（plugin）工具不在本盤點範圍。
+
+---
+
+## 2. Claude Code 全部內建工具總表
+
+| # | 工具名稱 | 用途 | 參數 schema（名稱／型別／必填／預設） | 權限分類 | `--tools` 歸屬 | 平台限制 | ommd 現況 | 狀態 |
+|---|---------|------|--------------------------------------|----------|----------------|----------|-----------|------|
+| 1 | Read | 讀取檔案內容，支援分頁 | `file_path` (string, required)；`offset` (number, optional)；`limit` (number, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺 offset/limit/pages（TOOLS-PARITY #1） | 缺口 |
+| 2 | Write | 寫入或建立檔案 | `file_path` (string, required)；`content` (string, required) | fs:write | 是（預設停用，REQ-204） | 無 | 已實作，但缺 read-before-overwrite（TOOLS-PARITY #3） | 缺口 |
+| 3 | Edit | 編輯現有檔案（str_replace） | `file_path` (string, required)；`old_string` (string, required)；`new_string` (string, required)；`replace_all` (boolean, optional, default false) | fs:write | 是（預設停用，REQ-204） | 無 | 已實作，但缺 replace_all 及 read-before-edit（TOOLS-PARITY #2） | 缺口 |
+| 4 | Bash | 執行系統指令 | `command` (string, required)；`description` (string, optional)；`timeout` (number, optional)；`restart` (boolean, optional) | shell:exec（子權限 read/write/exec/network） | 是（預設保留，REQ-204 FR-204-03） | 無（部分 shell 內建命令行為隨平台差異；PowerShell 只在 Windows） | 已實作，但缺 timeout/run_in_background/description（TOOLS-PARITY #4） | 缺口 |
+| 5 | Glob | 檔案路徑匹配搜尋 | `pattern` (string, required)；`path` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺 path/sort/limit 且未遵照 gitignore（TOOLS-PARITY #5） | 缺口 |
+| 6 | Grep | 檔案內容搜尋 | `pattern` (string, required)；`path` (string, optional)；`include` (string, optional)；`exclude` (string, optional)；`head_limit` (number, optional)；`offset` (number, optional)；`multiline` (boolean, optional)；`output_mode` (string, optional) | fs:read | 是（預設停用，REQ-204） | 無 | 已實作，但缺幾乎所有旗標且未顯示行號（TOOLS-PARITY #6） | 缺口 |
+| 7 | WebFetch | 從網路擷取網頁內容 | `url` (string, required)；`prompt` (string, optional) | network | 是（預設停用，REQ-204 OQ-1） | 無 | 已實作，但 -p 模式未註冊，互動模式缺 prompt／快取／網域允封列（TOOLS-PARITY #7） | 缺口 |
+| 8 | TodoWrite | 任務追蹤（建立／更新待辦清單） | `todos` (array, required) of `{content, status, priority}` | none | 是（預設停用，REQ-204） | 無 | 未實作（Agent tool 為 placeholder，TOOLS-PARITY #8） | 缺口 |
+| 9 | NotebookEdit | 編輯 Jupyter Notebook 儲存格 | `notebook_path` (string, required)；cell 操作參數（依官方定義） | fs:write | 是（預設停用，REQ-204） | 無 | 未實作（TOOLS-PARITY #9） | 缺口 |
+
+**註記：**
+- `multi_tool_parallel` 為模型幻覺，實際不存在（TOOLS-PARITY #10），不列為工具。
+- ommd 已實作但行為不一致的工具（Read/Write/Edit/Bash/Glob/Grep/WebFetch）列為「缺口」，需補齊參數與行使對齊。
+- TodoWrite、NotebookEdit 為 ommd 完全缺少，需新增實作。
+- 受 `--tools` 管轄：全部內建工具均由 `--tools` 決定是否送給模型；預設值依 REQ-204 FR-204-02/03（bash 保留、其餘專用工具預設停用）。
+
+---
+
+## 3. 對照既有 REQ 與 TOOLS-PARITY 實測缺口
+
+### 3.1 既有 REQ 對照
+- **REQ-001-builtin-tools.md**：已列 Read/Write/Edit/Bash/Glob/Grep/WebFetch，但僅描述基本用途，無參數 schema、無權限分類、無 `--tools` 歸屬、無平台限制，且未列 TodoWrite／NotebookEdit。
+- **REQ-013-tool-allowlist.md** (`--allowed-tools`/`--disallowed-tools`)：未實作（SA-013 Redo）。與本 REQ 正交：`--tools` 決定工具存在性，`--disallowedTools`/`permissions.deny` 再縮減，`--allowedTools` 僅免審批（見 REQ-204 FR-204-09）。
+- **REQ-016-tools.md** (`--tools` 旗標)：未實作（main.rs 無此 arg）。本 REQ 依賴 REQ-016 落實 `--tools` 解析；本 REQ 僅定義工具清單與行為對齊，不重複實作旗標。
+- **REQ-070-allowed-tools.md**：未實作（SA-070 Pending），與 REQ-013 重複。
+
+### 3.2 TOOLS-PARITY 實測缺口（handoff/TOOLS-PARITY-gaps-sa-pm-lead.md，2026-12-06）
+1. Read 缺少 offset/limit/Pages 支援（高優先）。
+2. Edit 缺少 replace_all 旗標，且未執行 read-before-edit 安全檢查（高優先）。
+3. Write 未執行 read-before-overwrite 檢查（中優先）。
+4. Bash 缺少 timeout、run_in_background、description 參數，timeout 僅由環境變數控制（中優先）。
+5. Glob 缺少 path、sort（依 mtime）、limit 參數，且未遵照 gitignore（中優先）。
+6. Grep 缺少幾乎所有旗標（-A/-B/-C/-i/--glob/--type/output_mode/head_limit/offset/multiline），且未顯示行號（高優先）。
+7. WebFetch 在 -p 模式下未註冊，互動模式下缺少 prompt、快取、網域允封列等功能（中優先）。
+8. Agent tool 僅為 placeholder，不會實際產生子代理（高優先）。
+9. 完全缺少 TodoWrite、NotebookEdit（及 WebSearch、AskUserQuestion、Skill、ToolSearch、PlanMode、Cron*、LSP、Monitor、Workflow 等，低至中優先視需求而定）。本 REQ 僅涵蓋 **Claude Code 內建工具** 即 Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit；上述非內建工具（WebSearch 等）歸各自 REQ（REQ-140 跨會話訊息、REQ-151 Skill 背景執行、REQ-088 loop/Cron 等）。
+
+---
+
+## 4. 依 REQ-204 裁決：非預設啟用
+
+- 工具齊全且行與 Claude Code 對齊，但**非預設啟用**，受 `--tools`／settings `tools` 管轄。
+- 預設註冊集合＝`bash` ＋ 非重疊內建工具（Agent/subagent 家族、memory、MCP 工具）；**不含** Read/Write/Edit/Glob/Grep/WebFetch 等專用檔案/搜尋/網頁工具（REQ-204 FR-204-03）。
+- 需使用專用工具時以 `--tools default` 或 `--tools "Bash,Read"` 等開啟。
+- `--tools ""` ＝不註冊任何內建工具；未知工具名 fail-closed（exit 2，stderr 列出有效名稱）。
+- settings 鍵 `tools`（字串或字串陣列），優先序：CLI `--tools` ＞ settings `tools` ＞ ommd 內建預設。
+- 互動模式與 `-p` 預設行為一致；stream-json `init` 事件的 `tools` 陣列須反映實際註冊清單（修掉硬編碼）。
+- 停用工具被呼叫時回傳明確錯誤，迴圈不終止、不 panic、不靜默吞掉。
+
+---
+
+## 5. 每缺口功能需求 (FR) 與驗收條件 (AC)
+
+### 5.1 Read — 分頁讀取（對齊 TOOLS-PARITY #1）
+
+**FR-250-01-01**：Read 支援 `offset` 與 `limit` 參數，分頁讀取檔案；`offset` 預設 0（從開頭），`limit` 預設依實作上限（未給則讀至檔尾）。
+**FR-250-01-02**：Read 錯誤處理：檔案不存在、路徑不對、權限不足時回傳明確錯誤，不 panic。
+**FR-250-01-03**：Read 行為與 Claude Code 一致：回傳內文連同行號，超大檔案不得靜默截斷導致模型誤判。
+
+**AC-250-01-01**：`Read(file_path, offset=5, limit=10)` 回傳第 6～15 行，且每行標示實際行號。
+**AC-250-01-02**：讀取不存在檔案 → 明確錯誤訊息，程式不崩潰。
+**AC-250-01-03**：`--tools ""` 下 Read 不在模型可用工具清單（stream-json init `tools` 不含 read）；`--tools Read` 下含 read。
+
+### 5.2 Write — 寫入前讀取檢查（對齊 TOOLS-PARITY #3）
+
+**FR-250-02-01**：Write 寫入既有檔案前，執行 read-before-overwrite 檢查（除非顯式繞過）；新模型可安全覆寫未讀過的檔案，但 ommd 預設提示。
+**FR-250-02-02**：Write 支援建立新檔與覆寫既有檔；父目錄不存在時回傳明確錯誤。
+**FR-250-02-03**：Write 行為與 Claude Code 一致：內容原樣寫入，不自動轉換編碼（UTF-8 預設）。
+
+**AC-250-02-01**：寫入既有且未先 Read 的檔案 → 回傳 read-before-overraise 提示（或依設定允許強制覆寫）。
+**AC-250-02-02**：寫入新檔成功，`cat` 內容與寫入一致。
+**AC-250-02-03**：父目錄不存在 → 明確錯誤，不 panic。
+
+### 5.3 Edit — replace_all 與 read-before-edit（對齊 TOOLS-PARITY #2）
+
+**FR-250-03-01**：Edit 支援 `replace_all` 旗標（預設 false），true 時替換所有符合 `old_string` 的出現。
+**FR-250-03-02**：Edit 執行前執行 read-before-edit 安全檢查：`old_string` 必須在目前檔案內容中存在且唯一（replace_all=false 時），否則回傳錯誤，不誤寫。
+**FR-250-03-03**：Edit 錯誤處理：`old_string` 不存在、出現多次（replace_all=false）、檔案不存在 → 明確錯誤，不 panic。
+
+**AC-250-03-01**：`replace_all=false` 且 `old_string` 唯一時，替換成功且 `git diff` 只包含該處變更。
+**AC-250-03-02**：`replace_all=true` 時，所有出現皆被替換。
+**AC-250-03-03**：`old_string` 不存在 → 明確錯誤，檔案內容不變。
+
+### 5.4 Bash — timeout／run_in_background／description（對齊 TOOLS-PARITY #4）
+
+**FR-250-04-01**：Bash 支援 `timeout` 參數（秒），超時則終止並回傳錯誤；timeout 亦可由環境變數控制，參數優先。
+**FR-250-04-02**：Bash 支援 `run_in_background` 參數，長執行指令不阻塞會話。
+**FR-250-04-03**：Bash 支援 `description` 參數，供日誌與顯示用。
+**FR-250-04-04**：Bash 權限分類為 shell:exec，子權限 read/write/exec/network 依 `--disallowedTools`／`permissions.deny` matcher（如 `Bash(git *)`）再縮減（見 REQ-204 FR-204-09；REQ-013／070 未實作時不阻塞本 REQ）。
+
+**AC-250-04-01**：`timeout=5` 執行超長指令 → 5 秒後終止、回傳逾時錯誤，會話繼續。
+**AC-250-04-02**：`run_in_background=true` 執行長任務 → 立即回傳，會話不阻塞。
+**AC-250-04-03**：`description` 出現在執行日誌／顯示中。
+
+### 5.5 Glob — path／sort／limit 與 gitignore（對齊 TOOLS-PARITY #5）
+
+**FR-250-05-01**：Glob 支援 `path` 參數，指定搜尋根目錄（預設 cwd）。
+**FR-250-05-02**：Glob 支援 `sort`（依 mtime）與 `limit` 參數。
+**FR-250-05-03**：Glob 遵照 `.gitignore`（不列出被忽略的檔案），除非顯式繞過。
+**FR-250-05-04**：Glob 回傳完整檔案路徑清單，與 Claude Code 行為一致。
+
+**AC-250-05-01**：`Glob("*.rs", path="src")` 僅回傳 src 下的 `.rs` 檔。
+**AC-250-05-02**：被 `.gitignore` 忽略的檔案不出現在結果。
+**AC-250-05-03**：`limit=5` 最多回傳 5 個結果。
+
+### 5.6 Grep — 旗標與行號（對齊 TOOLS-PARITY #6）
+
+**FR-250-06-01**：Grep 支援 `-A`/` -B`/`-C` 上下行、`-i` 忽略大小寫、`--glob` 檔案過濾、`--type` 類型過濾、`output_mode`、`head_limit`、`offset`、`multiline`。
+**FR-250-06-02**：Grep 結果顯示行號，與 Claude Code 一致。
+**FR-250-06-03**：Grep 支援正規表達式模式；無匹配時回傳空結果而非錯誤。
+
+**AC-250-06-01**：`Grep("TODO", path="src", head_limit=10)` 最多回傳 10 筆且每筆含行號。
+**AC-250-06-02**：`-i` 模式不區分大小寫匹配。
+**AC-250-06-03**：無匹配 → 空結果，不 panic。
+
+### 5.7 WebFetch — -p 模式註冊與互動模式功能（對齊 TOOLS-PARITY #7）
+
+**FR-250-07-01**：WebFetch 在 `-p`（print/非互動）模式下亦註冊可用。
+**FR-250-07-02**：互動模式下支援 `prompt` 參數（對擷取內容的額外指示）、快取、網域允封列（受既有網路權限規則管轄）。
+**FR-250-07-03**：網路錯誤與逾時回傳明確錯誤，不 panic（REQ-001 NFR-001-05）。
+
+**AC-250-07-01**：`-p` 模式下 `WebFetch(url)` 能擷取網頁並回傳文字。
+**AC-250-07-02**：互動模式下 `prompt` 參數影響擷取結果。
+**AC-250-07-03**：無效 URL → 明確錯誤，不崩潰。
+
+### 5.8 TodoWrite — 新增內建工具（對齊 TOOLS-PARITY #9）
+
+**FR-250-08-01**：新增 TodoWrite 內建工具，支援建立與更新待辦清單；每項待辦含 `content`、`status`（in_progress/completed/pending）、`priority`。
+**FR-250-08-02**：TodoWrite 受 `--tools` 控制，預設停用；`--tools TodoWrite` 或 `--tools default` 開啟。
+**FR-250-08-03**：TodoWrite 與 Agent loop 的任務追蹤整合（不依賴 REQ-202，但行為相容）。
+
+**AC-250-08-01**：TodoWrite 註冊後，模型可呼叫建立待辦並標示 completed。
+**AC-250-08-02**：`--tools ""` 下 TodoWrite 不在可用工具清單。
+
+### 5.9 NotebookEdit — 新增內建工具（對齊 TOOLS-PARITY #9）
+
+**FR-250-09-01**：新增 NotebookEdit 內建工具，支援編輯 Jupyter Notebook（`.ipynb`) 的儲存格（新增／修改／刪除／執行）。
+**FR-250-09-02**：NotebookEdit 受 `--tools` 控制，預設停用。
+**FR-250-09-03**：錯誤處理：檔案不存在、不是有效 notebook、儲存格索引越界 → 明確錯誤，不 panic。
+
+**AC-250-09-01**：NotebookEdit 能新增一個 code 儲存格並寫入內容。
+**AC-250-09-02**：無效 notebook 路徑 → 明確錯誤，不崩潰。
+
+---
+
+## 6. 驗收條件（可測試，彙總）
+
+- AC-250-R01：總表列齊 9 種 Claude Code 內建工具，每項皆有參數 schema、權限分類、`--tools` 歸屬、平台限制、ommd 現況。
+- AC-250-R02：每缺口（Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit）皆有對應 FR 與 AC，且可測試。
+- AC-250-R03：依 REQ-204，工具非預設啟用；預設模式下 stream-json init `tools` 不含 Read/Write/Edit/Glob/Grep/WebFetch，僅含 bash ＋ 非重疊內建；`--tools default` 含全部八種內建＋bash。
+- AC-250-R04：`--tools ""` ＝無內建工具；`--tools "bogus"` ＝stderr 列有效名稱、exit 2。
+- AC-250-R05：互動模式與 `-p` 預設行為一致；停用工具被呼叫時回傳明確錯誤、迴圈繼續、不 panic。
+- AC-250-R06：swe 日常必需六件套（Read／Edit／Write／Grep／Glob／Bash）行為對齊優先完成（FR-250-01～06）。
+
+---
+
+## 7. 非功能需求 (NFR)
+
+- NFR-250-01：不新增外部依賴；不更動 MCP／agent 註冊路徑。
+- NFR-250-02：`--tools` 解析錯誤（未知工具名）必須在第一次模型呼叫前失敗（exit 2）。
+- NFR-250-03：所有新增／修改的工具錯誤皆為明確訊息，不 panic、不靜默吞掉。
+- NFR-250-04：不實作 `--allowedTools`/`--disallowedTools`/`permissions.deny`（REQ-013／070；本 REQ 僅定義優先序）。
+
+---
+
+## 8. 非目標
+
+- WebSearch、AskUserQuestion、Skill、ToolSearch、PlanMode、Cron*、LSP、Monitor、Workflow 等非 Claude Code 內建工具，歸各自 REQ。
+- `multi_tool_parallel` 之類不存在工具的模型幻覺本身（屬 REQ-202 面向）。
+- `--allowedTools`/`--disallowedTools`/`permissions.deny` 的實作（REQ-013／070）。
+
+---
+
+## 9. 相依
+
+- REQ-204（內建工具預設停用；本 REQ 依其 FR-204-02/03 預設集合與 FR-204-09 優先序）
+- REQ-001（現有內建工具 REQ，本 REQ 補充參數 schema 與對齊缺口）
+- REQ-016（`--tools` 旗標實作，未實作；本 REQ 定義清單，不重複實作旗標）
+- REQ-013／REQ-070（允許／禁止清單，未實作；正交）
+- handoff/TOOLS-PARITY-gaps-sa-pm-lead.md（實測缺口來源）
+
+---
+
+## 10. 建議里程碑
+
+M2（與 REQ-202／SA-202 同批；實作由 lead 派 moda swe；swe-ommd 不得承接）。實際排程由 PM 決定。
+
+---
+
+## 11. 變更紀錄
+
+- 2026-12-13：初版。盤點 Claude Code 全部內建工具（Read/Write/Edit/Bash/Glob/Grep/WebFetch/TodoWrite/NotebookEdit），產出總表＋每缺口 FR／AC；依 REQ-204 裁決非預設啟用。官方文件 WebFetch 404 未能線上驗證，以 Claude Code 工具定義＋公開文件內容整理，待 PM/Lead 校正。

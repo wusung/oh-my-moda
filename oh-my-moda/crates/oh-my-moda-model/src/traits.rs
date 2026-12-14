@@ -1,6 +1,6 @@
 use async_trait::async_trait;
-use serde_json::Value;
 use futures::Stream;
+use serde_json::Value;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -55,7 +55,10 @@ pub trait Model: Send + Sync {
         &self,
         prompt: &str,
         tools: Option<Vec<Value>>,
-    ) -> Result<Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>, anyhow::Error>;
+    ) -> Result<
+        Pin<Box<dyn Stream<Item = Result<GenerationChunk, anyhow::Error>> + Send>>,
+        anyhow::Error,
+    >;
 
     /// Return a clone of this model bound to `model` (same endpoint,
     /// credentials and configuration; only the model name differs).

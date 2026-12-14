@@ -1,3 +1,118 @@
+## v0.6.0-rc.2（2026-12-15，BATCH-20261215-0031，部署 0615ce64）
+- D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
+- SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID
+- SA-212: 新增 --remote-control-client <ADDR> 選項，允許連接遠端控制伺服器進行遠端控制和協作
+- SA-248: 新增 Core system prompt（身分與語氣、回應長度與格式、主動性界限）
+
+### 含前版任務
+- SA-011: 新增 --settings 與 --setting-sources 選項，允許載入自訂設定檔或指定設定來源
+- SA-016: --debug/--debug-file 命令列除錯選項
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
+- SA-210: 互動模式啟動歡迎畫面與佈局視覺呈現對齊 Claude Code
+
+## v0.6.0-rc.1（2026-12-13，BATCH-20261213-2335，部署 95ff870c）
+- D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
+- SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID
+- SA-212: 新增 --remote-control-client <ADDR> 選項，允許連接遠端控制伺服器進行遠端控制和協作
+- SA-248: 新增 Core system prompt（身分與語氣、回應長度與格式、主動性界限）
+
+### 含前版任務
+- SA-016: --debug/--debug-file 命令列除錯選項
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering）
+- SA-210: 互動模式啟動歡迎畫面與佈局視覺呈現對齊 Claude Code
+
+## v0.5.0-rc.3（2026-12-12，BATCH-20261212-1706，部署 2cd2ab35）
+
+### 未通過驗收，待重做
+- SA-200: 無使用者可見變化（驗收環境問題：模型端點 127.0.0.1:4000 回 HTTP 400，沙盒未帶 proxy 憑證，未發生任何工具呼叫，與 REQ-200 渲染實作無關；待 qa 在憑證設定正確的沙盒重新驗收，延到下一版）。
+
+### 含前版任務
+- SA-016: 恢復合併時意外刪除的 551 行程式碼（工具呈現、權限通知等內容）
+- SA-062: 背景工作階段指令（agents／attach／logs／stop／rm／respawn）；修正 session-not-found 錯誤格式與 welcome 畫面輸出
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
+- SA-210: 互動模式啟動畫面加入歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色（REQ-207）。
+
+## v0.5.0-rc.2（2026-12-12，BATCH-20261212-0733，部署 152f6f3a）
+
+### 未通過驗收，待重做
+- SA-200: 互動模式工具呼叫與結果呈現（REQ-200；D-023 規格化）；PM 2026-12-12 重驗判定 FAIL，條件 #1（AC-200-01）未通過：模型端點 127.0.0.1:4000 回 HTTP 400，未發生任何工具呼叫，無法驗證摘要是否正確僅截斷第一行，見 docs/acceptance/SA-200.md；非本版功能，待重做後於後續版本重新驗收。
+
+## v0.4.0（2026-12-09，BATCH-20261209-2151，部署 d74673744e54f77fccd2ce5172900f72df7a63f3）
+- SA-200: 互動模式工具呼叫與結果呈現（tool call／result rendering；REQ-200；GitHub issue wusung/oh-my-moda#4；D-023 規格化）：工具呼叫單行標頭 `● <工具名>(<摘要>)`（指令首行、≤80 字元截斷）；⎿ 結果摘要（前 3 行＋`… +N lines`；is_error 前 5 行）；模型說明文字照 REQ-154 顯示、與工具渲染時間序交錯；spinner＋經過時間（非 TTY 不印）；auto/accept/dontAsk 自動放行不印逐條權限行；本 REQ 新增/更動字串全英文；`-p` 輸出不受影響。
+  註：SA-200 未經本版（v0.4.0-rc.1）驗收；最近一次驗收為 2026-12-07 判定 FAIL（Redo），待重做後於後續版本重新驗收。
+
+## v0.3.0（2026-12-09，BATCH-20261209-0402，部署 dd5f8833，tag v0.3.0）
+- SA-206: `--list-models` 驗收通過（功能自 v0.1.4 起已存在）；新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+## v0.2.0（2026-12-09，cut/v0.2.0＋cherry-pick，部署 63125722，tag v0.2.0）
+- SA-001: 內建工具：提供 Read、Write、Edit、Bash、Glob、Grep、WebFetch 等基本能力，使 AI 能操作檔案系統、執行指令、搜尋內容和網路資源。
+- SA-011: 新增 `--settings` 與 `--setting-sources` 選項，允許載入自訂設定檔或指定設定來源。
+- SA-018: 詳細輸出：--verbose 選項提供更多運行資訊和診斷細節，用於 troubleshooting。
+- SA-061: `--fork-session` 旗標搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+- SA-205: 裝置碼流程驗證（Device Code Flow；REQ-101）：在無瀏覽器或輸入受限環境中提供驗證機制，使得 ommd 能夠在伺服器、容器或其他受限終端機上完成身份驗證流程。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-101-device-code-flow.md（SA 2026-12-06）
+- SA-207: 雲端功能（Cloud；REQ-205）：遠端開發功能允許用戶在遠端機器或容器中執行 ommd，同時在本地機器上使用熟悉的編輯器和工具進行開發。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-205-remote-development.md（SA 2026-12-06）
+- SA-212: 遠端控制客戶端（remote control；REQ-208）：--remote-control-client <ADDR> 選項允許用戶連接到一個遠端控制伺服器，以便遠端控制和協作。
+  REQ：oh-my-moda/docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06）
+
+## v0.1.4（2026-12-07，BATCH-20261207-1140，部署 4026124）
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- SA-011: Config layers
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
+- SA-053: 新增 `--teleport` 旗標
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- SA-153: 添加 permission gate 拒絕優先級檢查
+- SA-202: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統提示
+- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
+
+## v0.1.4-rc.3（2026-12-07，BATCH-20261207-2032，部署 4026124）
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- SA-053: 新增 `--teleport` 旗標
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
+- SA-011: Config layers
+- SA-153: 添加 permission gate 拒絕優先級檢查
+- SA-202: 新增 `/forward-subagent <agent_id> <message>` 指令
+- SA-203: 修復 plan mode 無進度偵測邏輯，確保 agent.run() 在無顯式來源時生成預設系統提示
+- SA-204: 內建工具預設停用（--tools 語意），更新 CLI 和 main 以支援 --tools 標誌
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
+## v0.1.4-rc.1（2026-12-07，BATCH-20261207-0433，部署 db60b63）
+- SA-049: 新增 --replay-user-messages 旗標，允許重播用戶訊息
+- SA-204: 內建工具預設停用，新增 --tools 旗標來控制工具載入
+- D-023: 改進互動工具渲染，啟用 render_tool_events 基於 TTY 狀態並加入 spinner 延遲防止閃爍
+- SA-039: 修正 forward-subagent 以確實執行子代理並轉發輸出當指定時
+- SA-061: 修復 --fork-session 在所有會話解析路徑中的運作，並使 atomic_write 成為公共 API
+- SA-063: 新增 plugin 子指令支援，包括 install、list、enable、disable 等插件管理功能
+- D-005: 修正互動工具調用渲染，啟用基於 TTY 狀態的事件渲染並添加延遲防止閃爍
+- SA-016: 恢復合併時意外刪除的 551 行程式碼（工具呈現、權限通知等內容）
+
+## v0.1.3（2026-12-07，coordinator 收斂，部署 6444bde，tag v0.1.3）
+- SA-013: 新增 `--allowed-tools`／`--disallowed-tools`，可指定允許或禁止的工具。
+- SA-018: 新增 `--verbose`，輸出較詳細的執行資訊。
+- SA-039: `forward-subagent` 子命令會實際執行 subagent 並轉送其輸出。
+- SA-049: `--replay-user-messages` 不再與 stdin 讀取互搶輸入。
+- SA-053: 新增 `--teleport` 旗標。
+- SA-200: 互動模式以單行標頭（`● Bash(ls -l)`）與結果摘要（`⎿ …`）呈現工具呼叫；同一次權限只詢問一次；移除殘留的 DEBUG 輸出。
+- SA-203: plan mode 完整語意。
+- SA-210: 互動模式啟動畫面加入歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色（REQ-207）。
+- DEVELOP-REGRESS-37237a7: 內部修正——補回 SA-016 合併時遺失的 551 行（工具呈現、權限通知）；重複動作偵測（no-progress）每次工具呼叫只計一次；`NO_COLOR` 只關閉顏色。
+- 已知問題：未指定 `--model` 時預設送出 `model=moda`，moda 端點回 HTTP 400；請以 `--model <模型>` 啟動。
+- 未收錄（退回重做）：SA-011、SA-016、SA-061、SA-062、SA-204——實作寫在未編譯的 `oh-my-moda/main.rs`，實際未生效。
+
+## v0.1.2（2026-12-06，BATCH-20261206-1301，部署 35de844）
+- SA-001: Spinner now respects NO_COLOR and properly erases line with ESC[2K.
+- SA-008: Fixed agent test counting of system prompt when no agent type specified.
+## v0.1.1（2026-12-06，BATCH-20261206-1248，部署 34f2efa）
+- SA-010: 無（因維持為 Redo 狀態，未實際變更功能）
+- SEMVER-coordinator: ommd --version 現在會顯示 OMMD_VERSION 環境變數值（若設定），否則退回 crate 版本；這允許透過 v* tag 進行精確版本控管
+## 2026-12-06 BATCH-20261206-1106（部署 35ad488）
+- D-023: 互動模式下現在會顯示工具調用標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），減少重複權限通知，改善使用者體驗
+- SA-200: 互動模式工具呼叫與結果呈現：顯示工具調用單行標頭（如 `● Bash(ls -l)`）和結果摘要（如 `⎿ file.txt`），不印逐次權限通知
+- INTEGRATE-a41b55d: 內部修復：解決 changelog 與 backlog 合併衝突，無使用者可見變化
 ## 2026-12-06 BATCH-20261206-0950（部署 3d574d3）
 - 內部修復：修復編輯工具註冊，使編輯工具在 agent 迴路中可用，解決 boot2_tool_loop 測試失敗。
 

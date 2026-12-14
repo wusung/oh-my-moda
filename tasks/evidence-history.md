@@ -17,3 +17,21 @@
 1. 實際執行 `cargo test`（相關 target），而且全部通過。
 2. 部署後用已部署的執行檔確認新旗標或子命令存在，並實測行為。
 3. 報告、QA、交接單互相矛盾，或報告自承失敗卻仍要求部署時：不部署，交回 lead。
+
+## 2026-12-09 06:26 FIX-LOOP 由 coordinator 直接派工
+- 使用者 2026-12-09 授權（lead 4 次未依出版阻斷搶佔規則派工；swe-1344 交出無 commit 的合併單，半成品閒置約 7 小時）。
+- 搶佔 swe-1353（SA-016 重複實例、context 用滿停擺、工作樹乾淨），開 swe-1354 沿用 RELEASE-v0.2.0-fix-loop-tests；半成品備份 handoff/backup/FIX-LOOP-TEST-FAILURES-001/。
+
+## 2026-12-09 v0.2.0 FIX-LOOP cherry-pick 衝突 → 出版阻斷修正流程改為「以出版線為基底」
+- 事件：v0.2.0 凍結線 rc.1 測試失敗，修正 FIX-LOOP-TEST-FAILURES-001 依舊流程從 main 開分支（RELEASE-v0.2.0-fix-loop-tests）走批次，release.sh 再 cherry-pick 回凍結線時衝突；分支夾帶腳本改動與 rustfmt 式整檔變動，batch-merge.sh 也因分支名不是 `<TaskID>-…` 判「不屬於此 Task ID」而 FAIL。凍結線 rc.1 因此卡十多小時。
+- 使用者核准（2026-12-09）的流程改動：
+  1. 預設先在本線修：`backport-register.sh <TaskID> <X.Y.Z>` 從最新 rc（無 rc 則切點）開 backport（任務不必已合入 main）→ `--seal`；release.sh 採用登記時 main 尚無該任務合併的 backport。同一修正從 main 開 `RELEASE-v<X.Y.Z>-<slug>` `cherry-pick -x` 走一般批次 forward-merge（挑回本線為空 commit）。
+  2. batch-merge.sh／merge-guard.sh 接受任何 Task ID 配 `RELEASE-v<X.Y.Z>-<slug>`（lib-batch.sh `batch_branch_of`，與 release.sh 線歸屬一致）。
+  3. merge-guard 第 4 項：`RELEASE-v*`／`*-backport-v*` 改 `.github/`、`scripts/` 或非新增檔單檔 >300 行（`GUARD_FIX_MAX_LINES`）→ FAIL 拆單；`--seal` 同樣擋整檔變動。
+  4. 推進器規則 1f 凍結上限：凍結 24 小時仍無 rc.1、或 backport ≥3 → 每線每條件推 PM 一次（main CI build-test 成功才建議 `--abandon` 從 main 重切）。
+  5. CI 新增 `cargo fmt --check` job（暫不阻擋），一次性格式化交 `handoff/CI-FMT-BULK-lead.md`。
+- 規則正本：skill reference/release.md「候選版」第 4 點、lifecycle.md §3.2、handoff.md、automation.md 規則 1f。
+## 2026-12-09 moda API 金鑰上傳 GitHub secret（使用者授權）
+- 使用者：「要的 授權你直接傳上去」——為了讓驗收回歸（需要模型的腳本）改在 GitHub Actions 執行。
+- coordinator 以管線 `sed -n 's/^TOKEN=//p' /home/ubuntu/Workspace/.env | gh secret set MODA_TOKEN --repo wusung/oh-my-moda` 上傳，值未印出、未寫入任何檔案或對話；`gh secret list` 確認 `MODA_TOKEN` 建立於 2026-12-09T05:25:39Z。
+- 屬 AGENTS.md「憑證不傳遞」的一次性例外（來源是 moda 上游 TOKEN，不是 `~/.config/litellm-moda/master_key`）。使用限制（實作 CI 回歸時必須遵守）：只在本 repo 的 push／tag 事件使用、不得給 `pull_request` 事件、不得 echo 或寫入 artifact；輪換金鑰時同步更新此 secret。

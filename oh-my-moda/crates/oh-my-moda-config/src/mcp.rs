@@ -60,9 +60,8 @@ impl McpConfig {
         if !path.exists() {
             anyhow::bail!("--mcp-config file does not exist: {}", path.display());
         }
-        let content = std::fs::read_to_string(path).with_context(|| {
-            format!("failed to read --mcp-config file: {}", path.display())
-        })?;
+        let content = std::fs::read_to_string(path)
+            .with_context(|| format!("failed to read --mcp-config file: {}", path.display()))?;
         Self::from_str(&content)
             .with_context(|| format!("invalid --mcp-config file: {}", path.display()))
     }
@@ -121,7 +120,10 @@ mod tests {
         assert_eq!(cfg.len(), 2);
         assert_eq!(cfg.server_names(), vec!["local", "remote"]);
         assert_eq!(cfg.get("local").unwrap().command.as_deref(), Some("npx"));
-        assert_eq!(cfg.get("remote").unwrap().url.as_deref(), Some("https://mcp.example.invalid/sse"));
+        assert_eq!(
+            cfg.get("remote").unwrap().url.as_deref(),
+            Some("https://mcp.example.invalid/sse")
+        );
     }
 
     #[test]
@@ -137,15 +139,20 @@ mod tests {
 
     #[test]
     fn entry_without_command_and_url_is_rejected() {
-        let err = McpConfig::from_str(r#"{ "mcpServers": { "broken": { "args": [] } } }"#)
-            .unwrap_err();
+        let err =
+            McpConfig::from_str(r#"{ "mcpServers": { "broken": { "args": [] } } }"#).unwrap_err();
         let msg = format!("{:#}", err);
-        assert!(msg.contains("broken"), "error should name the server: {}", msg);
+        assert!(
+            msg.contains("broken"),
+            "error should name the server: {}",
+            msg
+        );
     }
 
     #[test]
     fn missing_file_is_an_error() {
-        let path = std::env::temp_dir().join(format!("ommd-mcp-missing-{}.json", std::process::id()));
+        let path =
+            std::env::temp_dir().join(format!("ommd-mcp-missing-{}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
         let err = McpConfig::from_file(&path).unwrap_err();
         assert!(format!("{:#}", err).contains("does not exist"));

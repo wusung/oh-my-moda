@@ -1,0 +1,201 @@
+#!/usr/bin/env -S python3 -I
+"""swe-N 的階段判定（lib-roles.sh swe_facts 的實作；2026-12-10 由 bash 搬入以新增 conflict 階段，bash 端只留一行呼叫）。
+
+2026-12-05 起：dev-N 改 code＋本機 cargo check／test（2026-12-14；2026-12-10～13 不在本機編譯）＋commit→ 開 task PR（task_pr.py；PR 紀錄沿用合併單檔名 handoff/<ID>-merge-platform.md）→
+  等 review／CI／合併（wait）→ FAIL 退回本人修（fix）／衝突（conflict）／合入（done）後由 lead 派下一個任務或關 tab。
+用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
+階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
+      fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
+      done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
+Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
+  沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單；
+  都沒有 → pane cwd 退路（2026-12-12，swe-1352 在 SA-016-swe-1092 worktree 工作、label 對不上任何單據而被判 unknown）：
+  pump 傳入 herdr pane 的 cwd／foreground_cwd，落在 <root>-wt/<TaskID>-… worktree 內 → 以該 worktree 為準、Task ID 取目錄名前綴；
+  PR 紀錄 <TaskID>-merge-platform.md 的 **Worktree:**／**分支：** 指向該 worktree → 視為已開 task PR（wait，推進器規則 2 關 tab），
+  否則依分支 commit 推本人（handoff 階段提示以 task_pr.py 開 PR）。
+worktree：/<ID>-<label> → /<ID>-* → 合併單 **Worktree:** 欄（mr_wt）；修正單沿用他人命名的 worktree 時，**Worktree:** 欄指向它且較新的合併單視同本任務的合併單。
+"""
+import os
+import re
+import sys
+from pathlib import Path
+
+sys.path.append(str(Path(__file__).resolve().parent))
+import pr_lib as L  # noqa: E402
+
+CONFLICT_MARK = "**退回原因：** 衝突"
+# swe 回報「無變更，請 lead 裁決」（2026-12-14 swe-20261316／SA-216：功能已在 main、分支 0 commit，推進器卻依 dev「尚無 commit」每 10 分鐘催 swe 改程式碼，
+#   名額一直被佔、lead 沒被推）：派工單 ## Reply 有下列標記且分支 0 commit、無未提交改動 → decide（推進器規則 2 改推 lead 結案或重派、關 tab）
+DECIDE_RE = re.compile(r"請\s*[Ll]ead\s*裁決|無(額外|任何)?(程式碼)?變更|無分支差異|已在 main\S{0,6}實作")
+
+
+def asks_lead(h):
+    """派工單 h 的 ## Reply 區有「請 lead 裁決／無變更」結論 → True。"""
+    return bool(h) and bool(DECIDE_RE.search(L.reply_section(h) or ""))
+
+
+def mtime(p):
+    try:
+        return int(os.stat(p).st_mtime)
+    except (OSError, TypeError):
+        return None
+
+
+def mr_wt(ctx, mr, rid, wts):
+    """同 lib-roles.sh mr_wt：合併單 **Worktree:** 欄（實際存在者）→ <ID>-*（swe-ommd 試跑排最後）。"""
+    paths = [w for w, _ in wts]
+    try:
+        text = Path(mr).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    m = re.search(r"(?m)^\*\*Worktree( path)?(：|:)\*\*\s*`?([^`\s]+)", text)
+    if m:
+        w = m.group(3).rstrip("/")
+        w = w[:-len("/oh-my-moda")] if w.endswith("/oh-my-moda") else w
+        if w in paths:
+            return w
+    c = [w for w in paths if re.search(rf"/{re.escape(rid)}-[^/]+$", w)]
+    c.sort(key=lambda w: w.endswith("-swe-ommd"))
+    return c[0] if c else ""
+
+
+def last_section_conflict(vf):
+    try:
+        text = Path(vf).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return CONFLICT_MARK in text.rsplit("**來源：**", 1)[-1]
+
+
+def cwd_worktree(ctx, cwds, paths):
+    """pane cwd 所在的任務 worktree（<root>-wt/<TaskID>-…，取最長前綴）與 Task ID；找不到 → ("", "")。"""
+    base = f"{ctx.root}-wt/"
+    for c in cwds:
+        c = c.rstrip("/")
+        hit = max((w for w in paths if w.startswith(base) and (c == w or c.startswith(w + "/"))), key=len, default="")
+        t = L.task_id(Path(hit).name) if hit else ""
+        if t:
+            return hit, t
+    return "", ""
+
+
+def record_points_to(mr, wt, br):
+    """PR 紀錄（合併單）的 **Worktree:** 或 **分支：** 是否指向此 worktree／分支。"""
+    try:
+        text = Path(mr).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    w = re.search(r"(?m)^\*\*Worktree( path)?(：|:)\*\*\s*`?([^`\s]+)", text)
+    b = re.search(r"(?m)^\*\*分支(：|:)\*\*\s*`?([^`\s]+)", text)
+    w = w.group(3).rstrip("/") if w else ""
+    w = w[:-len("/oh-my-moda")] if w.endswith("/oh-my-moda") else w
+    return (bool(w) and w == wt) or (bool(br) and b is not None and b.group(2) == br)
+
+
+def facts(ctx, lbl, cwds=()):
+    root, rs, hd = ctx.root, ctx.rs, ctx.handoff
+    TASKPR = root / "scripts" / "py" / "task_pr.py"
+    tickets = sorted((p for p in hd.glob(f"*-{lbl}.md") if p.is_file()), key=lambda p: p.stat().st_mtime, reverse=True)
+    wts = L.worktree_list(ctx)
+    paths = [w for w, _ in wts]
+    h = tickets[0] if tickets else None
+    cwt = ""
+    if h:
+        text = h.read_text(encoding="utf-8", errors="replace")
+        m = re.search(rf"Task ID:\**\s*({L.TASK_RE}(?:-[A-Za-z0-9._]+)*)", text)
+        full = h.name[:-len(".md")]
+        full = full[:-len(f"-{lbl}")] if full.endswith(f"-{lbl}") else full
+        tid = L.SWE_SUFFIX_RE.sub("", m.group(1)) if m else full   # 欄位寫成分支名（SA-208-swe-20261249）→ 去結尾 swe 段
+        if full != tid and ((hd / f"{full}-merge-platform.md").exists() or (hd / f"{full}-verify-fail.md").exists()):
+            tid = full
+        ht, hs = mtime(h), str(h)
+    else:
+        wt = next((w for w in paths if re.search(rf"/{L.TASK_RE}[A-Za-z0-9._-]*-{re.escape(lbl)}$", w)), "")
+        if wt:
+            tid = Path(wt).name[:-len(f"-{lbl}")]
+            hs = f"（無派工單，由 worktree {wt} 推得）"
+            rc, o, _ = L.run(["git", "-C", wt, "log", "-1", "--format=%ct"], timeout=30)
+            ht = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
+        else:
+            pat = re.compile(rf"oh-my-moda-wt/{L.TASK_RE}[A-Za-z0-9._-]*-{re.escape(lbl)}\b")
+            ms = sorted((p for p in hd.glob("*-merge-platform.md") if pat.search(p.read_text(encoding="utf-8", errors="replace"))),
+                        key=lambda p: p.stat().st_mtime, reverse=True)
+            cwt, ctid = cwd_worktree(ctx, cwds, paths) if not ms else ("", "")
+            if ms:
+                tid = ms[0].name[:-len("-merge-platform.md")]
+                hs, ht = f"（無派工單，由合併單 {ms[0]} 推得）", 0
+            elif cwt:
+                tid, hs = ctid, f"（無派工單，由 pane cwd 所在 worktree {cwt} 推得）"
+                br = dict(wts).get(cwt, "")
+                # PR 紀錄指向這個分支 → 已開 task PR（推 PR 後 swe 再 commit 同步紀錄也算）；沒有或屬別的分支 → 本分支尚未開 PR
+                ht = 0 if record_points_to(hd / f"{tid}-merge-platform.md", cwt, br) else float("inf")
+            else:
+                return ("unknown", "?", f"找不到交接單 {hd}/*-{lbl}.md，也沒有 *-{lbl} worktree、合併單或 pane cwd 所在的任務 worktree"
+                        f"（cwd：{'、'.join(c for c in cwds if c) or '無'}）")
+    mr, vf = hd / f"{tid}-merge-platform.md", hd / f"{tid}-verify-fail.md"
+
+    def newer(a, b):
+        ta, tb = mtime(a), mtime(b)
+        return ta is not None and tb is not None and ta > tb
+
+    def handed():
+        t = mtime(mr)
+        return t is not None and t > (ht or 0)
+
+    def landed(since=None):
+        args = ["log", "-1", "main", "--grep", tid, "--format=%h", *([f"--since=@{since}"] if since is not None else []), "--", f"{rs}/crates"]
+        return bool(ctx.git(*args)[1].strip())
+
+    wt = cwt or next((w for w in paths if re.search(rf"/{re.escape(tid)}-{re.escape(lbl)}(/[^/]+)?$", w)), "") \
+        or next((w for w in paths if re.search(rf"/{re.escape(tid)}-[^/]+(/[^/]+)?$", w)), "")
+    wt = wt or mr_wt(ctx, mr, tid, wts)   # 修正單沿用他人命名的 worktree（如 SA-204b → SA-204-swe-1082）
+    if wt and not handed():
+        pat = re.compile(rf"(?m)^\*\*Worktree:\*\*\s*{re.escape(wt.rstrip('/'))}/?\s*$")
+        alts = sorted((p for p in hd.glob("*-merge-platform.md") if pat.search(p.read_text(encoding="utf-8", errors="replace"))),
+                      key=lambda p: p.stat().st_mtime, reverse=True)
+        if alts and (mtime(alts[0]) or 0) > (ht or 0):
+            mr = alts[0]
+            tid = mr.name[:-len("-merge-platform.md")]
+            vf = hd / f"{tid}-verify-fail.md"
+    if wt:
+        br = L.run(["git", "-C", wt, "branch", "--show-current"], timeout=30)[1].strip()
+        rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "main..HEAD"], timeout=30)
+        n = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
+        dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])
+        if handed() and newer(vf, mr) and last_section_conflict(vf):
+            return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
+                    f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
+                    f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（同一張 PR 更新），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
+        if handed() and newer(vf, mr):
+            return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過 → commit（訊息含 {tid}）→ "
+                    f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
+        if dirty > 0:
+            return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
+        if n == 0 and handed():
+            return ("wait", tid, f"分支已合入 main（PR 已合併，紀錄 {mr}），等收尾與出版；這段時間不要改分支。")
+        if n == 0 and asks_lead(h):
+            return ("decide", tid, f"swe 回報無變更、請 lead 裁決（{hs} 的 ## Reply），分支 {br} 相對 main 0 個 commit、無未提交改動；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
+        if n == 0:
+            return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定）（訊息含 {tid}）。")
+        if handed():
+            return ("wait", tid, f"已開 task PR（紀錄 {mr}），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
+        return ("handoff", tid, f"分支 {br} 已有 {n} 個 commit，但還沒開 task PR（沒有比交接單新的 PR 紀錄 {mr}）。下一步（commit 前本機 cargo check／test 應已通過）："
+                f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} --title \"<一句摘要>\" --body-file -，PR 說明從 stdin 餵（heredoc，結束標記加引號；內容：Task ID、分支、worktree、"
+                "交接單路徑、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
+                "看最後一行 TASKPR OPEN。不直接執行 gh、不 prompt platform、不合併、不移除 worktree。")
+    hmt = mtime(hs)
+    if landed() and (handed() or (hmt is not None and landed(hmt))):
+        return ("done", tid, "PR 已合入 main、worktree 已清理。")
+    return ("start", tid, f"沒有 {tid} 的 worktree。下一步：git -C {root} worktree add -b {tid}-{lbl} {root}-wt/{tid}-{lbl} main，貼輸出後依交接單 {hs} 開發（之後一律用該 worktree 的絕對路徑）。")
+
+
+def main(argv):
+    if len(argv) < 3 or argv[0] != "--root":
+        print("unknown\t?\t用法：swe_facts.py --root <repo> <label> [<pane cwd>…]")
+        return 2
+    print("\t".join(facts(L.Ctx(argv[1]), argv[2], tuple(c for c in argv[3:] if c))))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

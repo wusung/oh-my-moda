@@ -1,7 +1,7 @@
-use oh_my_moda_skills::register_example_tool;
 use oh_my_moda_agent::agent::Agent;
-use oh_my_moda_model::moda::ModaModel;
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_skills::register_example_tool;
 use std::sync::Arc;
 
 #[tokio::main]

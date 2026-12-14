@@ -1,9 +1,9 @@
 pub mod anthropic;
 pub mod error;
-pub mod traits;
 pub mod moda;
+pub mod traits;
 
 pub use anthropic::AnthropicModel;
-pub use error::{http_status_of, HttpStatusError};
-pub use traits::Model;
+pub use error::{HttpStatusError, http_status_of};
 pub use moda::ModaModel;
+pub use traits::Model;

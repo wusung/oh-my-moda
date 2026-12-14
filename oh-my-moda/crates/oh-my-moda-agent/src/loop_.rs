@@ -1,11 +1,12 @@
-use oh_my_moda_model::traits::{Model, Generation};
+use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
+use oh_my_moda_config::env;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::io::{IsTerminal, Write, stderr};
-use std::time::Duration;
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -18,9 +19,17 @@ fn stdin_echo_suspended() -> bool {
     if !std::io::stdin().is_terminal() {
         return false;
     }
-    let mut t: libc::termios = unsafe { std::mem::zeroed() };
-    let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-    rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    #[cfg(unix)]
+    {
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
+        rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    }
+    // No termios on non-unix: assume echo is on (the interactive default, D-018).
+    #[cfg(not(unix))]
+    {
+        false
+    }
 }
 
 /// Main argument of a tool used for deny-rule pattern matching
@@ -33,8 +42,35 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
-// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
+// 權限規則警告由啟動路徑統一輸出（warning_lines_once），此處不重複（避免每條規則每次啟動出現兩行）。
+
+/// Check if we should show permission notifications based on mode and prompts
+/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
+    matches!(mode, PermissionMode::Manual) ||
+    matches!(mode, PermissionMode::AcceptEdits) ||
+    matches!(mode, PermissionMode::Plan) ||
+    matches!(mode, PermissionMode::BypassPermissions) ||
+    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
+}
+
+/// Determines if a tool is read-only (does not modify state) for plan mode.
+fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
+    match tool_name {
+        "read" => true,
+        "webfetch" => true,
+        "fs" => {
+            // For fs tool, check the operation
+            args.get("operation")
+                .and_then(|v| v.as_str())
+                .map(|op| op == "read" || op == "list")
+                .unwrap_or(false)
+        }
+        "glob" => true,
+        "grep" => true,
+        _ => false,
+    }
+}
 
 /// 權限閘門結果（SA-153）。
 enum ToolPermission {
@@ -58,7 +94,7 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
 }
 
 /// D-005: default maximum number of model↔tool iterations before the loop stops.
-const DEFAULT_MAX_ITERATIONS: u32 = 10;
+const DEFAULT_MAX_ITERATIONS: u32 = 1000;
 /// D-005: default number of consecutive identical tool calls that triggers
 /// the no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
@@ -77,7 +113,7 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
 }
 
 /// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
-/// overrides the default of 10.
+/// overrides the default of 1000.
 fn max_iterations() -> u32 {
     parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
@@ -88,6 +124,7 @@ fn no_progress_limit() -> u32 {
     parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
 
+
 fn truncate_str(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -95,166 +132,6 @@ fn truncate_str(s: &str, max: usize) -> String {
     let cut: String = s.chars().take(max).collect();
     format!("{cut}…")
 }
-
-/// Get terminal width from COLUMNS environment variable, with fallback to 80.
-fn terminal_width() -> usize {
-    match std::env::var("COLUMNS") {
-        Ok(val) => match val.trim().parse::<usize>() {
-            Ok(n) if n > 0 => n,
-            _ => 80,
-        },
-        Err(_) => 80,
-    }
-}
-
-/// Get a human-readable description of what a tool call will do, truncated to fit in terminal.
-fn get_tool_call_summary(tool_name: &str, tool_args: &Value) -> String {
-    let desc = match tool_name {
-        "bash" => {
-            if let Some(command) = tool_args.get("command").and_then(|v| v.as_str()) {
-                format!("Execute bash command: {}", command)
-            } else {
-                "Execute bash command".to_string()
-            }
-        }
-        "write" => {
-            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                format!("Write to file: {}", path)
-            } else {
-                "Write to file".to_string()
-            }
-        }
-        "edit" => {
-            if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                format!("Edit file: {}", path)
-            } else {
-                "Edit file".to_string()
-            }
-        }
-        _ => format!("Execute tool: {}", tool_name),
-    };
-
-    // Truncate to terminal width minus space for the tool emoji and parentheses
-    let max_width = terminal_width().saturating_sub(4); // ● XXX(...)
-    truncate_str(&desc, max_width)
-}
-
-/// Get the display name for a tool (for UI presentation)
-fn get_tool_display_name(tool_name: &str) -> &str {
-    match tool_name {
-        "bash" => "Bash",
-        "read" => "Read",
-        "write" => "Write",
-        "edit" => "Edit",
-        "fs" => "Fs",
-        "glob" => "Glob",
-        "grep" => "Grep",
-        "webfetch" => "WebFetch",
-        "agent" => "Agent",
-        "subagent" => "Subagent",
-        "sendmessage" => "SendMessage",
-        "memory" => "Memory",
-        "mcp" => "MCP",
-        "skills" => "Skills",
-        "history" => "History",
-        "slash_commands" => "SlashCommands",
-        "claude_md" => "ClaudeMd",
-        "plugin" => "Plugin",
-        _ => tool_name,
-    }
-}
-
-/// Print tool call header: ● <tool_name>(<summary>)
-fn print_tool_call_header(tool_name: &str, tool_args: &Value) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    let display_name = get_tool_display_name(tool_name);
-    let summary = get_tool_call_summary(tool_name, tool_args);
-
-    // Use ● if UTF-8 is supported, otherwise fall back to *
-    // For now, we'll assume UTF-8 is supported as per the requirements
-    let header = format!("● {}({})", display_name, summary);
-    let _ = stderr().write_all(header.as_bytes());
-    let _ = stderr().write_all(b"\n");
-    let _ = stderr().flush();
-}
-
-/// Print tool result summary: ⎿ <summary>
-fn print_tool_result_summary(content: &str, is_error: bool) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    let lines: Vec<&str> = content.lines().collect();
-    let line_count = lines.len();
-
-    if line_count == 0 {
-        let summary = if is_error {
-            "⎿ (error: no output)"
-        } else {
-            "⎿ (no output)"
-        };
-        let _ = stderr().write_all(summary.as_bytes());
-        let _ = stderr().write_all(b"\n");
-        let _ = stderr().flush();
-        return;
-    }
-
-    let (display_lines, remaining) = if is_error {
-        // For errors, show first 5 lines
-        (&lines[..std::cmp::min(5, line_count)].to_vec(), line_count.saturating_sub(5))
-    } else {
-        // For normal output, show first 3 lines
-        (&lines[..std::cmp::min(3, line_count)].to_vec(), line_count.saturating_sub(3))
-    };
-
-    let mut output = String::new();
-    output.push_str("⎿ ");
-    for (i, line) in display_lines.iter().enumerate() {
-        if i > 0 {
-            output.push_str("\n⎿ ");
-        }
-        output.push_str(line);
-    }
-
-    if remaining > 0 {
-        output.push_str(&format!("\n⎿ … +{} lines", remaining));
-    }
-
-    let _ = stderr().write_all(output.as_bytes());
-    let _ = stderr().write_all(b"\n");
-    let _ = stderr().flush();
-}
-
-/// Show progress indicator with spinner and elapsed time
-fn show_progress_indicator(duration: Duration) {
-    if !std::io::stdin().is_terminal() {
-        return; // Only show in interactive mode
-    }
-
-    const SPINNER_CHARS: [char; 8] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧'];
-    let elapsed = duration.as_secs();
-    let spinner_index = (elapsed as usize) % SPINNER_CHARS.len();
-    let spinner = SPINNER_CHARS[spinner_index];
-
-    let progress_text = format!("{} {}s", spinner, elapsed);
-    let _ = stderr().write_all(progress_text.as_bytes());
-    let _ = stderr().write_all(b"\r");
-    let _ = stderr().flush();
-}
-
-/// Check if we should show permission notifications based on mode and prompts
-/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
-fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
-    matches!(mode, PermissionMode::Manual) ||
-    matches!(mode, PermissionMode::AcceptEdits) ||
-    matches!(mode, PermissionMode::Plan) ||
-    matches!(mode, PermissionMode::BypassPermissions) ||
-    (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
-}
-
 
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
@@ -365,6 +242,13 @@ pub struct AgenticLoop {
     pub include_partial_messages: bool,
     /// SA-012: model name reported in emitted `assistant` events.
     pub event_model: Option<String>,
+    /// REQ-200: render tool calls/results and intermediate model text to the
+    /// terminal. Set from `Agent::render_tool_events`; interactive sessions
+    /// only. Defaults to false so `--print` output stays byte-identical.
+    pub render_tool_events: bool,
+    /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
+    /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
+    pub scratchpad_dir: Option<PathBuf>,
 }
 
 impl AgenticLoop {
@@ -374,21 +258,9 @@ impl AgenticLoop {
         tools: HashMap<String, Arc<dyn Tool>>,
         settings: Arc<Settings>,
     ) -> Self {
-        let hooks = Hooks::new(settings.as_ref().clone());
-        Self {
-            model,
-            tools,
-            settings,
-            pending_tool_call_ids: Vec::new(),
-            hooks,
-            system_prompt: None,
-            session_id: uuid::Uuid::new_v4().to_string(),
-            history: Vec::new(),
-            history_recorder: None,
-            event_sink: None,
-            include_partial_messages: false,
-            event_model: None,
-        }
+        let mut loop_ = Self::with_system_prompt(model, tools, settings, None);
+        loop_.render_tool_events = crate::tool_render::interactive_tty();
+        loop_
     }
 
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
@@ -412,7 +284,14 @@ impl AgenticLoop {
             event_sink: None,
             include_partial_messages: false,
             event_model: None,
+            render_tool_events: false,
+            scratchpad_dir: None,
         }
+    }
+
+    /// REQ-197-06：設定 session scratchpad 絕對路徑。
+    pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
+        self.scratchpad_dir = Some(dir);
     }
 
     /// Override the session id (e.g. CLI-provided id for output events).
@@ -549,12 +428,13 @@ impl AgenticLoop {
                     home.as_deref(),
                 ) {
                     return ToolPermission::Deny(format!(
-                        "permission denied by settings: {shown} 命中 sandbox.filesystem.denyRead（軟邊界，非 OS 強制）：{hit}"
+                        "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
                     ));
                 }
             }
         }
 
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
             &settings.permissions.ask,
@@ -569,9 +449,11 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
+        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
         match oh_my_moda_config::permission::decide(
-            settings.permissions.mode,
-            settings.permissions.prompts,
+            mode,
+            prompts,
             interactive,
             class,
             &rule,
@@ -579,11 +461,158 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            _ if scratchpad_allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
+        }
+    }
+
+    /// Process a single tool call, handling permissions, hooks, and execution.
+    /// Updates guard and tool_results as side effects.
+    /// Returns the result string to use for message recording.
+    /// Returns Err if the tool call should abort the loop due to no-progress detection.
+    async fn process_tool_call(
+        &mut self,
+        tool_call: &ToolCall,
+        _tool_call_id: &str,
+        _hook_cwd: &str,
+        arguments: Option<&Value>,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<String, anyhow::Error> {
+
+        // D-005: no-progress detection — abort before executing a
+        // tool call identical (name + args) to the previous N-1 calls.
+        if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
+            return Err(anyhow::anyhow!(
+                "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
+                tool_call.name,
+                count,
+                guard.progress.len(),
+                guard.progress_summary()
+            ));
+        }
+
+        // FR-200-01: one header line per tool call, before any
+        // permission prompt or execution.
+        if render_tool_events {
+            crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
+        }
+
+        // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+        // Skip permission processing and rendering in auto mode per FR-200-05
+        let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        } else {
+            // In auto mode with render_tool_events, we still need to check for denials
+            // but we skip permission-related rendering
+            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+        };
+
+        if let Some(permission) = permission_result {
+            match permission {
+                ToolPermission::Deny(msg) => {
+                    guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
+                    if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                        crate::tool_render::render_tool_result(&msg, true);
+                    }
+                    tool_results.push(msg.clone());
+                    return Ok(msg);
+                }
+                ToolPermission::NeedsPrompt(reason) => {
+                    let description = format!(
+                        "{}: {}",
+                        self.get_tool_description(&tool_call.name, &tool_call.args),
+                        reason
+                    );
+                    match self.prompt_permission(&description).await? {
+                        true => {
+                            // User granted permission, proceed with tool execution
+                        }
+                        false => {
+                            // User denied permission
+                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                            guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                            if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                                crate::tool_render::render_tool_result(&denied_msg, true);
+                            }
+                            tool_results.push(denied_msg.clone());
+                            return Ok(denied_msg);
+                        }
+                    }
+                }
+                ToolPermission::Allow => {}
+            }
+        }
+
+        // Merge global arguments into tool call arguments
+        let mut merged_args = tool_call.args.clone();
+        if let Some(global_args) = arguments {
+            if let Some(tool_args) = merged_args.as_object_mut() {
+                if let Some(global_obj) = global_args.as_object() {
+                    for (k, v) in global_obj {
+                        // Only merge non-null global arguments as defaults
+                        if !v.is_null() {
+                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
+                        }
+                    }
+                }
+            }
+        }
+
+        // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
+        let _hook_cwd = std::env::current_dir()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
+            PreToolUseDecision::Allow => {}
+            PreToolUseDecision::Deny(reason) => {
+                let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
+                guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
+                if render_tool_events {
+                    crate::tool_render::render_tool_result(&deny_msg, true);
+                }
+                tool_results.push(deny_msg.clone());
+                return Ok(deny_msg);
+            }
+        }
+
+        if let Some(tool) = self.tools.get(&tool_call.name) {
+            // Execute the tool
+            let tool_spinner = crate::tool_render::Spinner::start(
+                render_tool_events,
+                &crate::tool_render::display_name(&tool_call.name),
+            );
+            let invoke_result = match tool.invoke(merged_args).await {
+                Ok(res) => (res, false),
+                Err(e) => (json!({"error": format!("{:#}", e)}), true),
+            };
+            if let Some(spinner) = tool_spinner {
+                spinner.stop().await;
+            }
+            let (result, is_error) = invoke_result;
+
+            // Add tool result as a tool message
+            let result_string = result.to_string();
+            if render_tool_events {
+                crate::tool_render::render_tool_result(&result_string, is_error);
+            }
+            guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
+            tool_results.push(format!("Tool {} executed", tool_call.name));
+            Ok(result_string)
+        } else {
+            // Add error as a tool message
+            let error_msg = format!("Tool {} not found", tool_call.name);
+            guard.record(&tool_call.name, &tool_call.args, "tool not found");
+            if render_tool_events {
+                crate::tool_render::render_tool_result(&error_msg, true);
+            }
+            tool_results.push(error_msg.clone());
+            Ok(error_msg)
         }
     }
 
@@ -617,46 +646,31 @@ impl AgenticLoop {
 
     /// Prompt the user for permission to execute a tool
     async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
-        // Check if we should show permission notifications based on mode and prompts
-        let should_show_notifications = should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts);
-
         // Permission prompts target selects who answers the prompt.
         match self.settings.permissions.prompts {
-            PermissionPrompts::Auto => {
-                // stderr, not stdout: stdout may be carrying --output-format json/stream-json payloads.
-                if should_show_notifications {
-                    eprintln!("\nPermission auto-approved (--permission-prompts auto): {}", description);
-                }
-                return Ok(true);
-            }
-            PermissionPrompts::Deny => {
-                if should_show_notifications {
-                    eprintln!("\nPermission auto-denied (--permission-prompts deny): {}", description);
-                }
-                return Ok(false);
-            }
+            // FR-200-05: prompts=auto must not print a per-call approval line.
+            PermissionPrompts::Auto => return Ok(true),
+            // prompts=deny: refuse silently per call; the denial surfaces via the
+            // tool result block (FR-200-02), not a separate notice line.
+            PermissionPrompts::Deny => return Ok(false),
             PermissionPrompts::User => {}
         }
 
         // FR-153-02：非互動（stdin 不是 TTY）且 --permission-prompts user 時，
         // 首次需要權限的呼叫即以明確錯誤拒絕——不阻塞、不 EOF 迴圈。
         if !std::io::stdin().is_terminal() {
-            if should_show_notifications {
-                eprintln!(
-                    "--permission-prompts user 但 stdin 不是互動式終端機；已拒絕需要權限的工具呼叫（fail-fast）: {}",
-                    description
-                );
-            }
+            eprintln!(
+                "--permission-prompts user but stdin is not an interactive terminal; refusing the tool call that requires permission (fail-fast): {}",
+                description
+            );
             return Ok(false);
         }
 
         loop {
             // Prompt the user
-            if should_show_notifications {
-                println!("\nPermission required for: {}", description);
-                print!("Allow this action? [y/n]: ");
-                let _ = std::io::stdout().flush();
-            }
+            println!("\nPermission required for: {}", description);
+            print!("Allow this action? [y/n]: ");
+            let _ = std::io::stdout().flush();
 
             // Read user input
             let _ = std::io::stdout().flush();
@@ -804,7 +818,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
@@ -815,6 +829,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let _hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -833,10 +850,29 @@ impl AgenticLoop {
             // An event sink registered via SA-012 streams raw model SSE events
             // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
             // in the fallback-model chain (5xx-only switching).
-            let generation = self
+            if env::lookup_env("OMMD_DEBUG").is_some() {
+                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+                eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+            }
+            let model_spinner =
+                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+            let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await?;
+                .await;
+            if let Some(spinner) = model_spinner {
+                spinner.stop().await;
+            }
+            let generation = gen_result?;
             self.emit_assistant_event(&generation);
+
+            // FR-200-03: intermediate model text in a tool-calling turn is
+            // shown in place (REQ-154 block format), in time order.
+            if self.render_tool_events
+                && !generation.text.is_empty()
+                && !generation.tool_calls.is_empty()
+            {
+                crate::tool_render::render_assistant_text(&generation.text);
+            }
 
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
@@ -852,126 +888,32 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-
-                    // D-005: no-progress detection — abort before executing a
-                    // tool call identical (name + args) to the previous N-1 calls.
-                    if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
-                        return Err(anyhow::anyhow!(
-                            "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
-                            tool_call.name,
-                            count,
-                            guard.progress.len(),
-                            guard.progress_summary()
-                        ));
-                    }
-
-                    // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                    match self.permission_gate(&tool_call.name, &tool_call.args) {
-                        ToolPermission::Deny(msg) => {
-                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                            tool_results.push(msg.clone());
-                            self.push_tool_result(&mut messages, &tool_call_id, msg, true);
-                            continue;
-                        }
-                        ToolPermission::NeedsPrompt(reason) => {
-                            // Check if we should show permission notifications based on mode and prompts
-                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                                let description = format!(
-                                    "{}：{}",
-                                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                );
-                                match self.prompt_permission(&description).await? {
-                                    true => {
-                                        // User granted permission, proceed with tool execution
-                                    }
-                                    false => {
-                                        // User denied permission
-                                        let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                        guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                        tool_results.push(denied_msg.clone());
-                                        self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
-                                        continue; // Skip the rest of the loop for this tool call
-                                    }
-                                }
-                            } else {
-                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
-                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
-                                    "{}：{}",
-                                    self.get_tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                ));
-                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                tool_results.push(denied_msg.clone());
-                                self.push_tool_result(&mut messages, &tool_call_id, denied_msg, true);
-                                continue; // Skip the rest of the loop for this tool call
-                            }
-                        }
-                        ToolPermission::Allow => {}
-                    }
-
-                    // If we're in plan mode, don't execute
-                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-                        let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        tool_results.push(plan_msg.clone());
-                        self.push_tool_result(&mut messages, &tool_call_id, plan_msg, false);
-                        continue;
-                    }
-
-                    // Merge global arguments into tool call arguments
-                    let mut merged_args = tool_call.args.clone();
-                    if let Some(global_args) = &arguments {
-                        if let Some(tool_args) = merged_args.as_object_mut() {
-                            if let Some(global_obj) = global_args.as_object() {
-                                for (k, v) in global_obj {
-                                    tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                                }
-                            }
-                        }
-                    }
-
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
-                        PreToolUseDecision::Allow => {}
-                        PreToolUseDecision::Deny(reason) => {
-                            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-                            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
-                            tool_results.push(deny_msg.clone());
-                            self.push_tool_result(&mut messages, &tool_call_id, deny_msg, true);
-                            continue;
-                        }
-                    }
-
-                    if let Some(tool) = self.tools.get(&tool_call.name) {
-                        // Execute the tool
-                        let (result, is_error) = match tool.invoke(merged_args).await {
-                            Ok(res) => (res, false),
-                            Err(e) => (json!({"error": format!("{:#}", e)}), true),
-                        };
-
-                        // Add tool result as a tool message
-                        let result_string = result.to_string();
-                        guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
-                        tool_results.push(format!("Tool {} executed", tool_call.name));
-                        self.push_tool_result(&mut messages, &tool_call_id, result_string, is_error);
-                    } else {
-                        // Add error as a tool message
-                        let error_msg = format!("Tool {} not found", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "tool not found");
-                        tool_results.push(error_msg.clone());
-                        self.push_tool_result(&mut messages, &tool_call_id, error_msg, true);
-                    }
+                    let result_string = match self.process_tool_call(
+                        &tool_call,
+                        &tool_call_id.clone(),
+                        &_hook_cwd,
+                        arguments.as_ref(),
+                        &mut guard,
+                        &mut tool_results,
+                        self.render_tool_events,
+                    ).await {
+                        Ok(result) => result,
+                        Err(e) => return Err(e),
+                    };
+                    let is_error = result_string.starts_with("exit code: ") ||
+                                   result_string.contains("Error") ||
+                                   result_string.contains("error:");
+                    self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
-                let hook_cwd = std::env::current_dir()
+                let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -997,15 +939,85 @@ impl AgenticLoop {
             }
         }
 
+        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
+        let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
+
+        // Add the convergence prompt as a user message
+        messages.push(Generation {
+            usage: None,
+            text: convergence_prompt.clone(),
+            tool_calls: Vec::new(),
+        });
+
+        // Format messages for the model API one last time
+        let formatted_prompt = self.format_messages_for_openai(&messages);
+
+        // Collect tool definitions for the model
+        let mut tool_definitions = Vec::new();
+        for (_name, tool) in &self.tools {
+            tool_definitions.push(json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name(),
+                    "description": tool.description(),
+                    "parameters": tool.input_schema()
+                }
+            }));
+        }
+
+        // Generate a response from the model with the convergence prompt
+        if env::lookup_env("OMMD_DEBUG").is_some() {
+            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+            eprintln!("ommd: tools: [{}]", tool_names.join(", "));
+        }
+        let model_spinner =
+            crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+        let gen_result = self
+            .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
+            .await;
+        if let Some(spinner) = model_spinner {
+            spinner.stop().await;
+        }
+        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
+        // success — the run still ends with the max-iterations error (non-zero
+        // exit, `error_max_turns` in json/stream-json), now carrying the
+        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
+        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
+        // the max-iterations error instead of masking it.
+        let wrap_up = match gen_result {
+            Ok(generation) => {
+                if !generation.tool_calls.is_empty() {
+                    eprintln!(
+                        "warning: ignored {} tool call(s) in the max-iterations wrap-up turn",
+                        generation.tool_calls.len()
+                    );
+                }
+                let text_only = Generation {
+                    usage: None,
+                    text: generation.text,
+                    tool_calls: Vec::new(),
+                };
+                self.record_assistant(&text_only);
+                text_only.text
+            }
+            Err(e) => format!("(wrap-up unavailable: {e})"),
+        };
+
         Err(anyhow::anyhow!(
-            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
+            "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.\nWrap-up:\n{}",
             guard.max_iterations,
             guard.progress.len(),
             guard.progress_summary(),
-            guard.max_iterations
+            guard.max_iterations,
+            wrap_up
         ))
     }
 
+    /// Run the agentic loop with streaming output via callback.
+    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// The `callback` function is called with each chunk of output as it's generated.
+    /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    
     /// Run the agentic loop with streaming output via callback.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
@@ -1041,7 +1053,7 @@ impl AgenticLoop {
         });
         self.record_history(crate::history::HistoryEntry::User { text: prompt.clone() });
 
-        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 10)
+        // D-005: configurable iteration limit (OMMD_MAX_ITERATIONS, default 1000)
         // plus no-progress detection via LoopGuard.
         let mut guard = LoopGuard::new();
         let max_iterations = guard.max_iterations;
@@ -1052,6 +1064,9 @@ impl AgenticLoop {
         for _ in 0..max_iterations {
             // Format messages for the model API
             let formatted_prompt = self.format_messages_for_openai(&messages);
+            let _hook_cwd = std::env::current_dir()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
 
             // Collect tool definitions for the model
             let mut tool_definitions = Vec::new();
@@ -1067,13 +1082,25 @@ impl AgenticLoop {
             }
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
-            let generation = self
+            let model_spinner =
+                crate::tool_render::Spinner::start(self.render_tool_events, "Thinking");
+            let gen_result = self
                 .generate_with_fallback(&formatted_prompt, &tool_definitions, &mut turn_fallback)
-                .await?;
+                .await;
+            if let Some(spinner) = model_spinner {
+                spinner.stop().await;
+            }
+            let generation = gen_result?;
 
             // Send the model's text response to the callback
             if !generation.text.is_empty() {
                 callback(generation.text.clone()).await;
+            }
+            if self.render_tool_events
+                && !generation.text.is_empty()
+                && !generation.tool_calls.is_empty()
+            {
+                crate::tool_render::render_assistant_text(&generation.text);
             }
 
             // If the model returned tool calls, we execute them and add the results to the messages.
@@ -1090,7 +1117,6 @@ impl AgenticLoop {
                 let mut tool_results = Vec::new();
                 for tool_call in generation.tool_calls {
                     let tool_call_id = self.pending_tool_call_ids.remove(0);
-
                     // D-005: no-progress detection — abort before executing a
                     // tool call identical (name + args) to the previous N-1 calls.
                     if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -1102,7 +1128,6 @@ impl AgenticLoop {
                             guard.progress_summary()
                         ));
                     }
-
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
                     match self.permission_gate(&tool_call.name, &tool_call.args) {
                         ToolPermission::Deny(msg) => {
@@ -1114,39 +1139,42 @@ impl AgenticLoop {
                             continue;
                         }
                         ToolPermission::NeedsPrompt(reason) => {
-                            let description = format!(
-                                "{}：{}",
-                                self.get_tool_description(&tool_call.name, &tool_call.args),
-                                reason
-                            );
-                            match self.prompt_permission(&description).await? {
-                                true => {
-                                    // User granted permission, proceed with tool execution
-                                }
-                                false => {
-                                    // User denied permission
-                                    let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                                    guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                    messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                    self.record_tool_result(&tool_call_id, &denied_msg);
-                                    tool_results.push(denied_msg.clone());
-                                    callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
-                                    continue; // Skip the rest of the loop for this tool call
-                                }
+                            // Check if we should show permission notifications based on mode and prompts
+                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
+                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
+                            } else {
+                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
+                                    "{}：{}",
+                                    self.get_tool_description(&tool_call.name, &tool_call.args),
+                                    reason
+                                ));
+                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue; // Skip the rest of the loop for this tool call
                             }
                         }
                         ToolPermission::Allow => {}
                     }
 
-                    // If we're in plan mode, don't execute
+                    // If we're in plan mode, handle readonly vs non-readonly tools
                     if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
-                        let plan_msg = format!("Tool {} execution planned (not executed due to plan mode)", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
-                        messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
-                        self.record_tool_result(&tool_call_id, &plan_msg);
-                        tool_results.push(plan_msg.clone());
-                        callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
-                        continue;
+                        if is_readonly_tool(&tool_call.name, &tool_call.args) {
+                            // Execute readonly tools normally
+                        } else {
+                            // For non-readonly tools, return structured placeholder
+                            let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
+                            guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
+                            messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
+                            self.record_tool_result(&tool_call_id, &plan_msg);
+                            tool_results.push(plan_msg.clone());
+                            callback(format!("\x00TOOL_CALL_ID:{}\n{}", tool_call_id, plan_msg)).await;
+                            continue;
+                        }
                     }
 
                     // Merge global arguments into tool call arguments
@@ -1161,78 +1189,30 @@ impl AgenticLoop {
                         }
                     }
 
-                    // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
-                    let hook_cwd = std::env::current_dir()
-                        .map(|p| p.to_string_lossy().into_owned())
-                        .unwrap_or_default();
-                    match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &hook_cwd).await {
-                        PreToolUseDecision::Allow => {}
-                        PreToolUseDecision::Deny(reason) => {
-                            let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
-                            guard.record(&tool_call.name, &tool_call.args, &format!("denied by hook: {reason}"));
-                            messages.push(tool_result_message(&tool_call_id, deny_msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &deny_msg);
-                            tool_results.push(deny_msg.clone());
-                            callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, deny_msg)).await;
-                            continue;
-                        }
-                    }
-
-                    if let Some(tool) = self.tools.get(&tool_call.name) {
-                        // Check if we're in interactive mode (stdin is TTY)
-                        let is_interactive = std::io::stdin().is_terminal();
-
-                        // Print tool call header if in interactive mode
-                        if is_interactive {
-                            print_tool_call_header(&tool_call.name, &merged_args);
-                        }
-
-                        // Record start time for progress indicator
-                        let start_time = std::time::Instant::now();
-
-                        // Execute the tool
-                        let (result, is_error) = match tool.invoke(merged_args).await {
-                            Ok(res) => (res, false),
-                            Err(e) => (json!({"error": format!("{:#}", e)}), true),
-                        };
-
-                        // Calculate elapsed time
-                        let elapsed = start_time.elapsed();
-
-                        // Show progress indicator if in interactive mode
-                        if is_interactive {
-                            show_progress_indicator(elapsed);
-                        }
-
-                        // Add tool result as a tool message
-                        let result_str = result.to_string();
-                        guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_str}") } else { result_str.clone() });
-                        let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
-                        messages.push(tool_result_message(&tool_call_id, result_str.clone(), is_error));
-                        self.record_tool_result(&tool_call_id, &result_str);
-                        tool_results.push(format!("Tool {} executed", tool_call.name));
-
-                        // Print tool result summary if in interactive mode
-                        if is_interactive {
-                            print_tool_result_summary(&result_str, is_error);
-                        }
-
-                        callback(format!("{}{}\n{}", prefix, tool_call_id, result_str)).await;
-                    } else {
-                        // Add error as a tool message
-                        let error_msg = format!("Tool {} not found", tool_call.name);
-                        guard.record(&tool_call.name, &tool_call.args, "tool not found");
-                        messages.push(tool_result_message(&tool_call_id, error_msg.clone(), true));
-                        self.record_tool_result(&tool_call_id, &error_msg);
-                        tool_results.push(error_msg.clone());
-
-                        // Print error summary if in interactive mode
-                        if std::io::stdin().is_terminal() {
-                            print_tool_result_summary(&error_msg, true);
-                        }
-
-                        callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, error_msg)).await;
-                    }
+                    let result_string = match self.process_tool_call(
+                        &tool_call,
+                        &tool_call_id.clone(),
+                        &_hook_cwd,
+                        arguments.as_ref(),
+                        &mut guard,
+                        &mut tool_results,
+                        self.render_tool_events,
+                    ).await {
+                        Ok(result) => result,
+                        Err(e) => return Err(e),
+                    };
+                    let is_error = result_string.starts_with("exit code: ") ||
+                                   result_string.contains("Error") ||
+                                   result_string.contains("error:") ||
+                                   result_string.starts_with("Permission denied") ||
+                                   result_string.contains("Hook denied") ||
+                                   result_string == "Tool not found" ||
+                                   result_string.contains("denied:") ||
+                                   result_string.contains("planned (not executed, plan mode)");
+                    let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
+                    messages.push(tool_result_message(&tool_call_id.clone(), result_string.clone(), is_error));
+                    self.record_tool_result(&tool_call_id.clone(), &result_string);
+                    callback(format!("{}{}\n{}", prefix, tool_call_id.clone(), result_string)).await;
                 }
             } else {
                 // No tool calls, we assume the model has returned a final answer.
@@ -1240,10 +1220,7 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                let hook_cwd = std::env::current_dir()
-                    .map(|p| p.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1255,7 +1232,7 @@ impl AgenticLoop {
                         }
                         stop_blocks += 1;
                         messages.push(Generation {
-        usage: None,
+                            usage: None,
                             text: reason,
                             tool_calls: Vec::new(),
                         });
@@ -1268,7 +1245,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         Err(anyhow::anyhow!(
             "Agentic loop exceeded maximum iterations ({}).\nProgress so far ({} tool calls):\n{}\nNot completed: iteration limit of {} reached before the model produced a final answer; remaining work is unfinished.",
             guard.max_iterations,
@@ -1395,949 +1371,4 @@ impl AgenticLoop {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use oh_my_moda_model::traits::{Generation, Model, ToolCall};
-    use serde_json::{json, Value};
-    use async_trait::async_trait;
-    use std::collections::HashMap;
-    use std::sync::Arc;
-    use futures::{Stream};
-    use std::pin::Pin;
-    use std::any::Any;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-
-    struct MockModel {
-        responses: Vec<Generation>,
-        call_count: AtomicUsize,
-    }
-
-    #[async_trait]
-    impl Model for MockModel {
-        async fn generate(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<Generation, anyhow::Error> {
-            let idx = self.call_count.load(Ordering::Relaxed);
-            if idx < self.responses.len() {
-                let resp = self.responses[idx].clone();
-                self.call_count.store(idx + 1, Ordering::Relaxed);
-                Ok(resp)
-            } else {
-                // Default response if we run out of predefined responses
-                Ok(Generation {
-        usage: None,
-                    text: "I'm not sure how to help with that.".to_string(),
-                    tool_calls: Vec::new(),
-                })
-            }
-        }
-
-        async fn stream(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<
-            Pin<Box<dyn Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
-            anyhow::Error,
-        > {
-            // For simplicity, we'll just convert our generate response to a stream
-            let generation = self.generate(_prompt, _tools).await?;
-            let stream = futures::stream::once(async move { Ok(oh_my_moda_model::traits::GenerationChunk {
-                text: Some(generation.text),
-                tool_calls: Some(generation.tool_calls),
-            }) });
-            Ok(Box::pin(stream))
-        }
-    }
-
-    // Simple test tool that returns a fixed response
-    struct TestTool;
-
-    #[async_trait]
-    impl Tool for TestTool {
-        fn name(&self) -> &'static str {
-            "test_tool"
-        }
-
-        fn description(&self) -> &'static str {
-            "A test tool for verification"
-        }
-
-        fn input_schema(&self) -> Value {
-            json!({
-                "type": "object",
-                "properties": {
-                    "input": {
-                        "type": "string",
-                        "description": "Input to process"
-                    }
-                },
-                "required": ["input"]
-            })
-        }
-
-        async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
-        let input = args.get("input")
-            .and_then(|v| v.as_str())
-            .unwrap_or("default");
-        Ok(json!({
-            "result": format!("Processed: {}", input),
-            "tool": "test_tool"
-        }))
-    }
-
-    fn as_any(&self) -> &(dyn Any + 'static) {
-        self
-    }
-    }
-
-    #[tokio::test]
-    async fn test_tool_calling_flow() {
-        // Create a mock model that will:
-        // 1. First call: return a tool call to test_tool
-        // 2. Second call: return a final answer after seeing the tool result
-        let mock_model = MockModel {
-            responses: vec![
-                // First response: ask to use the test tool
-                Generation {
-        usage: None,
-                    text: "I'll use the test tool to process this input.".to_string(),
-                    tool_calls: vec![ToolCall {
-                        id: "call_1".to_string(),
-                        name: "test_tool".to_string(),
-                        args: json!({ "input": "hello world" }),
-                    }],
-                },
-                // Second response: final answer after seeing tool result
-                Generation {
-        usage: None,
-                    text: "The test tool processed 'hello world' and returned: Processed: hello world".to_string(),
-                    tool_calls: Vec::new(),
-                }
-            ],
-            call_count: AtomicUsize::new(0),
-        };
-
-        // Create agentic loop with mock model and test tool
-        let mut tools = HashMap::new();
-        tools.insert("test_tool".to_string(), Arc::new(TestTool) as Arc<dyn Tool>);
-
-        // Create default settings with no permission prompts
-        let mut settings_mut = Settings::default();
-        settings_mut.permissions.mode = PermissionMode::DontAsk;
-        let settings = Arc::new(settings_mut);
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
-        // Run the agentic loop
-        let result = loop_.run("Please use the test tool to process 'hello world'.".to_string(), None).await;
-
-        // Verify the result
-        assert!(result.is_ok());
-        let final_text = result.unwrap();
-
-        // Check that the final answer incorporates the tool result
-        assert!(final_text.contains("Processed: hello world"));
-        assert!(final_text.contains("test tool"));
-    }
-
-    fn gate_requires_prompt(g: &ToolPermission) -> bool {
-        matches!(g, ToolPermission::NeedsPrompt(_))
-    }
-    fn gate_is_allow(g: &ToolPermission) -> bool {
-        matches!(g, ToolPermission::Allow)
-    }
-    fn gate_is_deny(g: &ToolPermission) -> bool {
-        matches!(g, ToolPermission::Deny(_))
-    }
-
-    fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
-        let tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.mode = mode;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![Generation {
-        usage: None,
-                text: "Test response".to_string(),
-                tool_calls: Vec::new(),
-            }],
-            call_count: AtomicUsize::new(0),
-        };
-        AgenticLoop::new(Arc::new(mock_model), tools, settings)
-    }
-
-    #[tokio::test]
-    async fn test_permission_checking() {
-        // SA-153 矩陣（預設無任何規則、無 fail-closed）：
-        // Manual: 唯讀放行、其餘提示
-        let loop_ = loop_with_mode(PermissionMode::Manual);
-        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"}))));
-        assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
-
-        // AcceptEdits: 唯讀／檔案編輯放行；fs 指令 cwd 內放行；其餘提示
-        let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
-        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"}))));
-        // cwd 內 fs 指令（mkdir/touch 等）自動放行
-        let cwd = std::env::current_dir().unwrap();
-        let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
-        assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd)), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
-
-        // BypassPermissions: 全部放行（deny 規則除外——見規則測試）
-        let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-        assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-
-        // DontAsk: 未命中 allow 一律拒絕
-        let loop_ = loop_with_mode(PermissionMode::DontAsk);
-        assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-        assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-
-        // Plan: 唯讀放行；寫入類提示
-        let loop_ = loop_with_mode(PermissionMode::Plan);
-        assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-        assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
-
-        // Auto: 全部放行（無 classifier）
-        let loop_ = loop_with_mode(PermissionMode::Auto);
-        assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-        assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    }
-
-    #[tokio::test]
-    async fn test_tool_description() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = MockModel {
-            responses: vec![Generation {
-        usage: None,
-                text: "Test response".to_string(),
-                tool_calls: Vec::new(),
-            }],
-            call_count: AtomicUsize::new(0),
-        };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
-
-        // Test bash tool description
-        let bash_args = json!({ "command": "ls -la" });
-        let desc = loop_.get_tool_description("bash", &bash_args);
-        assert_eq!(desc, "Execute bash command: ls -la");
-
-        // Test write tool description
-        let write_args = json!({ "path": "/tmp/test.txt" });
-        let desc = loop_.get_tool_description("write", &write_args);
-        assert_eq!(desc, "Write to file: /tmp/test.txt");
-
-        // Test edit tool description
-        let edit_args = json!({ "path": "/tmp/test.txt" });
-        let desc = loop_.get_tool_description("edit", &edit_args);
-        assert_eq!(desc, "Edit file: /tmp/test.txt");
-
-        // Test unknown tool description
-        let desc = loop_.get_tool_description("unknown_tool", &json!({}));
-        assert_eq!(desc, "Execute tool: unknown_tool");
-    }
-
-    #[tokio::test]
-    async fn test_permission_prompts_auto_approves() {
-        let tools = HashMap::new();
-        let settings = Settings::default();
-        let mut settings = settings;
-        settings.permissions.prompts = PermissionPrompts::Auto;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![],
-            call_count: AtomicUsize::new(0),
-        };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-
-        // Auto target: prompt is answered without any stdin interaction
-        assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
-    }
-
-    #[tokio::test]
-    async fn test_permission_prompts_deny_denies() {
-        let tools = HashMap::new();
-        let mut settings = Settings::default();
-        settings.permissions.prompts = PermissionPrompts::Deny;
-        let settings = Arc::new(settings);
-        let mock_model = MockModel {
-            responses: vec![],
-            call_count: AtomicUsize::new(0),
-        };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-
-        // Deny target: prompt is denied without any stdin interaction
-        assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
-    }
-
-    // --- Hook integration tests (BOOT-3) ---
-
-    fn hook_settings(event: &str, matcher: &str, command: &str) -> Settings {
-        let mut settings = Settings::default();
-        settings.permissions.mode = PermissionMode::DontAsk;
-        settings.permissions.prompts = PermissionPrompts::Deny;
-        // SA-153：DontAsk 未命中 allow 規則一律拒絕；此處需該工具先通過權限閘門，
-        // 才能測試 hook 路徑，故允許 Bash 全部命令。
-        settings.permissions.allow = vec!["Bash(*)".to_string()];
-        settings.hooks.hooks.insert(
-            event.to_string(),
-            vec![oh_my_moda_config::settings::HookMatcher {
-                matcher: matcher.to_string(),
-                hooks: vec![oh_my_moda_config::settings::HookCommand {
-                    kind: "command".to_string(),
-                    command: command.to_string(),
-                }],
-            }],
-        );
-        settings
-    }
-
-    /// Test tool standing in for `bash`: counts invocations, takes a `command` arg.
-    struct CountingTool {
-        calls: std::sync::Arc<AtomicUsize>,
-    }
-
-    #[async_trait]
-    impl Tool for CountingTool {
-        fn name(&self) -> &'static str { "bash" }
-        fn description(&self) -> &'static str { "Counts invocations" }
-        fn input_schema(&self) -> Value {
-            json!({ "type": "object", "properties": { "command": { "type": "string" } }, "required": ["command"] })
-        }
-        async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
-            self.calls.fetch_add(1, Ordering::SeqCst);
-            Ok(json!({ "ok": true }))
-        }
-        fn as_any(&self) -> &(dyn Any + 'static) { self }
-    }
-
-    fn counting_tool_setup() -> (HashMap<String, Arc<dyn Tool>>, std::sync::Arc<AtomicUsize>) {
-        let calls = std::sync::Arc::new(AtomicUsize::new(0));
-        let mut tools = HashMap::new();
-        tools.insert(
-            "bash".to_string(),
-            Arc::new(CountingTool { calls: calls.clone() }) as Arc<dyn Tool>,
-        );
-        (tools, calls)
-    }
-
-    fn tool_call_model(tool_name: &str, args: Value) -> MockModel {
-        MockModel {
-            responses: vec![
-                Generation {
-        usage: None,
-                    text: "calling the tool".to_string(),
-                    tool_calls: vec![ToolCall {
-                        id: "call_1".to_string(),
-                        name: tool_name.to_string(),
-                        args,
-                    }],
-                },
-                Generation {
-        usage: None,
-                    text: "done".to_string(),
-                    tool_calls: Vec::new(),
-                },
-            ],
-            call_count: AtomicUsize::new(0),
-        }
-    }
-
-    #[tokio::test]
-    async fn test_pre_tool_use_hook_allow_executes_tool() {
-        let settings = Arc::new(hook_settings("PreToolUse", "*", "exit 0"));
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-        assert_eq!(calls.load(Ordering::SeqCst), 1, "tool must execute when the hook allows");
-    }
-
-    #[tokio::test]
-    async fn test_pre_tool_use_hook_deny_blocks_tool_execution() {
-        // exit 2 -> fail-closed deny; tool must NOT execute; loop continues.
-        let settings = Arc::new(hook_settings("PreToolUse", "*", "echo '已攔截' >&2; exit 2"));
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok(), "loop continues after deny: {result:?}");
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "denied tool must not execute");
-    }
-
-    #[tokio::test]
-    async fn test_pre_tool_use_hook_unexpected_failure_fails_closed() {
-        // exit 1 -> treated as deny (fail-closed), not as allow.
-        let settings = Arc::new(hook_settings("PreToolUse", "*", "exit 1"));
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "failing hook must fail closed");
-    }
-
-    #[tokio::test]
-    async fn test_pre_tool_use_hook_stdout_deny_json_blocks_tool() {
-        let settings = Arc::new(hook_settings(
-            "PreToolUse",
-            "Bash",
-            r#"echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nope"}}'"#,
-        ));
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-        assert_eq!(calls.load(Ordering::SeqCst), 0);
-    }
-
-    #[tokio::test]
-    async fn test_settings_deny_rule_blocks_tool() {
-        // Settings deny rule (BOOT-3 A7): exact pattern match on the command arg
-        let mut base = hook_settings("PreToolUse", "*", "exit 0");
-        base.permissions.deny = vec!["Bash(git stash)".to_string()];
-        let settings = Arc::new(base);
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must block the tool");
-    }
-
-    #[tokio::test]
-    async fn test_settings_deny_rule_wins_over_auto_prompts() {
-        // A7: deny wins even when permission prompts are auto.
-        let mut base = hook_settings("PreToolUse", "*", "exit 0");
-        base.permissions.prompts = PermissionPrompts::Auto;
-        base.permissions.deny = vec!["Bash(git stash)".to_string()];
-        let settings = Arc::new(base);
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = tool_call_model("bash", json!({"command": "git stash"}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-        assert_eq!(calls.load(Ordering::SeqCst), 0, "deny rule must win over auto prompts");
-    }
-
-    #[tokio::test]
-    async fn test_tool_invoke_failure_continues_loop() {
-        // Tool invocation failure is reported to the model as an error tool_result; the loop continues.
-        struct FailingTool;
-        #[async_trait]
-        impl Tool for FailingTool {
-            fn name(&self) -> &'static str { "failing_tool" }
-            fn description(&self) -> &'static str { "A tool that always fails" }
-            fn input_schema(&self) -> Value {
-                json!({ "type": "object", "properties": {}, "required": [] })
-            }
-            async fn invoke(&self, _args: Value) -> Result<Value, anyhow::Error> {
-                Err(anyhow::anyhow!("Tool failed intentionally"))
-            }
-            fn as_any(&self) -> &(dyn Any + 'static) { self }
-        }
-
-        let mut tools = HashMap::new();
-        tools.insert("failing_tool".to_string(), Arc::new(FailingTool) as Arc<dyn Tool>);
-        let settings = Arc::new(Settings::default());
-        let mock_model = tool_call_model("failing_tool", json!({}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-    }
-
-    #[tokio::test]
-    async fn test_unknown_tool_continues_loop() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = tool_call_model("non_existent_tool", json!({}));
-
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        let result = loop_.run("go".to_string(), None).await;
-        assert!(result.is_ok());
-    }
-
-    #[test]
-    fn test_permission_prompts_from_str_value() {
-        assert_eq!(PermissionPrompts::from_str_value("user").unwrap(), PermissionPrompts::User);
-        assert_eq!(PermissionPrompts::from_str_value("auto").unwrap(), PermissionPrompts::Auto);
-        assert_eq!(PermissionPrompts::from_str_value("deny").unwrap(), PermissionPrompts::Deny);
-        // Case-insensitive
-        assert_eq!(PermissionPrompts::from_str_value("AUTO").unwrap(), PermissionPrompts::Auto);
-        // Invalid value rejected with a helpful message
-        let err = PermissionPrompts::from_str_value("bogus").unwrap_err();
-        assert!(err.contains("bogus"));
-        assert!(err.contains("user"));
-        assert!(err.contains("auto"));
-        assert!(err.contains("deny"));
-    }
-
-
-    #[test]
-    fn format_messages_serializes_arguments_to_json_string() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-
-        let messages = vec![Generation {
-        usage: None,
-            text: "calling tool".to_string(),
-            tool_calls: vec![ToolCall {
-                id: "call_1".to_string(),
-                name: "test_tool".to_string(),
-                args: json!({"path": "/tmp", "n": 3}),
-            }],
-        }];
-        let out = loop_.format_messages_for_openai(&messages);
-        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
-        let arguments = &parsed[0]["tool_calls"][0]["function"]["arguments"];
-        assert!(arguments.is_string(), "arguments must be a JSON string, got: {arguments}");
-        let round_tripped: Value = serde_json::from_str(arguments.as_str().unwrap()).unwrap();
-        assert_eq!(round_tripped, json!({"path": "/tmp", "n": 3}));
-    }
-
-    #[test]
-    fn format_messages_keeps_string_arguments_verbatim() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-
-        let raw = "{\"already\":\"a json string\"}".to_string();
-        let messages = vec![Generation {
-        usage: None,
-            text: "calling tool".to_string(),
-            tool_calls: vec![ToolCall {
-                id: "call_2".to_string(),
-                name: "test_tool".to_string(),
-                args: Value::String(raw.clone()),
-            }],
-        }];
-        let out = loop_.format_messages_for_openai(&messages);
-        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
-        let arguments = &parsed[0]["tool_calls"][0]["function"]["arguments"];
-        assert_eq!(arguments.as_str().unwrap(), raw, "string args must not be double-encoded");
-    }
-
-    #[test]
-    fn format_messages_with_system_prompt() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-        loop_.system_prompt = Some("You are a helpful assistant.".to_string());
-
-        let messages = vec![
-            Generation {
-        usage: None,
-                text: "You are a helpful assistant.".to_string(),
-                tool_calls: Vec::new(),
-            },
-            Generation {
-        usage: None,
-                text: "Hello, how are you?".to_string(),
-                tool_calls: Vec::new(),
-            },
-        ];
-        let out = loop_.format_messages_for_openai(&messages);
-        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
-        assert_eq!(parsed[0]["role"], "system");
-        assert_eq!(parsed[0]["content"], "You are a helpful assistant.");
-        assert_eq!(parsed[1]["role"], "user");
-        assert_eq!(parsed[1]["content"], "Hello, how are you?");
-    }
-
-    #[test]
-    fn format_messages_without_system_prompt() {
-        let tools = HashMap::new();
-        let settings = Arc::new(Settings::default());
-        let mock_model = MockModel { responses: vec![], call_count: AtomicUsize::new(0) };
-        let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
-
-        let messages = vec![Generation {
-        usage: None,
-            text: "Hello, how are you?".to_string(),
-            tool_calls: Vec::new(),
-        }];
-        let out = loop_.format_messages_for_openai(&messages);
-        let parsed: Value = serde_json::from_str(&out).expect("output must be valid JSON");
-        assert_eq!(parsed[0]["role"], "user");
-        assert_eq!(parsed[0]["content"], "Hello, how are you?");
-    }
-
-    // --- D-005: no-progress detection & configurable iteration limit ---
-
-    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-    fn allow_bash_settings() -> Arc<Settings> {
-        let mut s = Settings::default();
-        s.permissions.mode = PermissionMode::DontAsk;
-        s.permissions.allow = vec!["Bash(*)".to_string()];
-        Arc::new(s)
-    }
-
-    fn repeated_tool_call_model(tool_name: &str, args: Value, repeats: usize) -> MockModel {
-        let responses = (0..repeats)
-            .map(|i| Generation {
-                usage: None,
-                text: format!("calling {i}"),
-                tool_calls: vec![ToolCall {
-                    id: format!("call_{i}"),
-                    name: tool_name.to_string(),
-                    args: args.clone(),
-                }],
-            })
-            .collect();
-        MockModel { responses, call_count: AtomicUsize::new(0) }
-    }
-
-    fn distinct_tool_call_model(tool_name: &str, n: usize) -> MockModel {
-        let responses = (0..n)
-            .map(|i| Generation {
-                usage: None,
-                text: format!("calling {i}"),
-                tool_calls: vec![ToolCall {
-                    id: format!("call_{i}"),
-                    name: tool_name.to_string(),
-                    args: json!({ "command": format!("echo {i}") }),
-                }],
-            })
-            .collect();
-        MockModel { responses, call_count: AtomicUsize::new(0) }
-    }
-
-    #[tokio::test]
-    async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
-        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
-        let err = loop_.run("go".to_string(), None).await.unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("no progress"), "msg: {msg}");
-        assert!(msg.contains("bash"), "msg: {msg}");
-        assert!(msg.contains("3 times"), "msg: {msg}");
-        assert!(msg.contains("Progress so far"), "msg: {msg}");
-        assert_eq!(calls.load(Ordering::SeqCst), 2, "third identical call must not execute");
-    }
-
-    #[tokio::test]
-    async fn test_max_iterations_env_override_and_progress_summary() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "2") };
-        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = distinct_tool_call_model("bash", 10);
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
-        let result = loop_.run("go".to_string(), None).await;
-        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
-        let err = result.unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("maximum iterations (2)"), "msg: {msg}");
-        assert!(msg.contains("Progress so far"), "msg: {msg}");
-        assert!(msg.contains("echo 0"), "msg: {msg}");
-        assert!(msg.contains("echo 1"), "msg: {msg}");
-        assert!(msg.contains("Not completed"), "msg: {msg}");
-        assert_eq!(calls.load(Ordering::SeqCst), 2);
-    }
-
-    #[tokio::test]
-    async fn test_no_progress_limit_env_override() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
-        unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "5") };
-        let (tools, calls) = counting_tool_setup();
-        let mock_model = repeated_tool_call_model("bash", json!({"command": "ls"}), 10);
-        let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
-        let result = loop_.run("go".to_string(), None).await;
-        unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
-        let err = result.unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("5 times"), "msg: {msg}");
-        assert!(msg.contains("bash"), "msg: {msg}");
-        assert_eq!(calls.load(Ordering::SeqCst), 4, "5th identical call must not execute");
-    }
-
-    #[test]
-    fn test_max_iterations_legacy_fallback_and_new_name_wins() {
-        let _guard = ENV_LOCK.lock().unwrap();
-        // 舊名後備：OMD_MAX_ITERATIONS 仍生效
-        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
-        unsafe { std::env::set_var("OMD_MAX_ITERATIONS", "7") };
-        assert_eq!(max_iterations(), 7);
-        // 新舊同設：以新名為準
-        unsafe { std::env::set_var("OMMD_MAX_ITERATIONS", "9") };
-        assert_eq!(max_iterations(), 9);
-        unsafe { std::env::remove_var("OMMD_MAX_ITERATIONS") };
-        unsafe { std::env::remove_var("OMD_MAX_ITERATIONS") };
-        assert_eq!(max_iterations(), DEFAULT_MAX_ITERATIONS);
-    }
-
-    // ── REQ-174: fallbackModel 鏈 ───────────────────────────────────────
-
-    #[derive(Clone)]
-    enum MockOutcome {
-        Gen(Generation),
-        Http(u16),
-        Transport,
-    }
-
-    impl MockOutcome {
-        fn text(s: &str) -> Self {
-            MockOutcome::Gen(Generation {
-                usage: None,
-                text: s.to_string(),
-                tool_calls: Vec::new(),
-            })
-        }
-    }
-
-    #[derive(Default)]
-    struct FallbackWorld {
-        calls: Vec<String>,
-        plans: HashMap<String, std::collections::VecDeque<MockOutcome>>,
-    }
-
-    struct ScriptedModel {
-        name: String,
-        world: Arc<std::sync::Mutex<FallbackWorld>>,
-    }
-
-    impl ScriptedModel {
-        fn new(name: &str, world: Arc<std::sync::Mutex<FallbackWorld>>) -> Arc<Self> {
-            Arc::new(Self {
-                name: name.to_string(),
-                world,
-            })
-        }
-    }
-
-    #[async_trait]
-    impl Model for ScriptedModel {
-        async fn generate(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<Generation, anyhow::Error> {
-            let outcome = {
-                let mut world = self.world.lock().unwrap();
-                world.calls.push(self.name.clone());
-                world
-                    .plans
-                    .get_mut(&self.name)
-                    .and_then(|q| q.pop_front())
-                    .unwrap_or_else(|| MockOutcome::text("default-ok"))
-            };
-            match outcome {
-                MockOutcome::Gen(g) => Ok(g),
-                MockOutcome::Http(status) => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
-                    host: "mock.local".to_string(),
-                    status,
-                    snippet: "SECRET-BODY".to_string(),
-                })),
-                MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
-            }
-        }
-
-        async fn stream(
-            &self,
-            _prompt: &str,
-            _tools: Option<Vec<Value>>,
-        ) -> Result<
-            Pin<Box<dyn Stream<Item = Result<oh_my_moda_model::traits::GenerationChunk, anyhow::Error>> + Send>>,
-            anyhow::Error,
-        > {
-            Err(anyhow::anyhow!("ScriptedModel does not support stream"))
-        }
-
-        fn with_model(&self, model: &str) -> Option<Arc<dyn Model>> {
-            Some(Arc::new(ScriptedModel {
-                name: model.to_string(),
-                world: self.world.clone(),
-            }))
-        }
-
-        fn model_name(&self) -> Option<String> {
-            Some(self.name.clone())
-        }
-    }
-
-    fn fallback_world(plans: &[(&str, Vec<MockOutcome>)]) -> Arc<std::sync::Mutex<FallbackWorld>> {
-        let mut world = FallbackWorld::default();
-        for (name, outcomes) in plans {
-            world
-                .plans
-                .insert(name.to_string(), outcomes.iter().cloned().collect());
-        }
-        Arc::new(std::sync::Mutex::new(world))
-    }
-
-    fn fallback_settings(chain: &[&str]) -> Arc<Settings> {
-        let mut s = Settings::default();
-        s.model.name = "primary".to_string();
-        s.permissions.mode = PermissionMode::DontAsk;
-        s.fallback_model = if chain.is_empty() {
-            None
-        } else {
-            Some(chain.iter().map(|s| s.to_string()).collect())
-        };
-        Arc::new(s)
-    }
-
-    fn world_calls(world: &Arc<std::sync::Mutex<FallbackWorld>>) -> Vec<String> {
-        world.lock().unwrap().calls.clone()
-    }
-
-    #[test]
-    fn fallback_notice_format_is_single_line() {
-        assert_eq!(
-            format_fallback_notice("primary-x", "fb-a", 529),
-            "notice: model-fallback from=primary-x to=fb-a reason=http_529"
-        );
-    }
-
-    #[tokio::test]
-    async fn fallback_529_switches_to_chain_entry() {
-        // AC-174-01：primary 529 → 鏈上第一個模型接手
-        let world = fallback_world(&[
-            ("primary", vec![MockOutcome::Http(529)]),
-            ("fb-a", vec![MockOutcome::text("from fb-a")]),
-        ]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
-        let out = loop_.run("hi".to_string(), None).await.expect("fallback 應成功");
-        assert!(out.contains("from fb-a"), "實際輸出: {out}");
-        assert_eq!(world_calls(&world), vec!["primary".to_string(), "fb-a".to_string()]);
-    }
-
-    #[tokio::test]
-    async fn fallback_two_hops_uses_last_entry() {
-        // AC-174-02：primary 529、fb-a 529 → fb-b 成功（單次 run，單一 notice）
-        let world = fallback_world(&[
-            ("primary", vec![MockOutcome::Http(529)]),
-            ("fb-a", vec![MockOutcome::Http(529)]),
-            ("fb-b", vec![MockOutcome::text("from fb-b")]),
-        ]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a", "fb-b"]));
-        let out = loop_.run("hi".to_string(), None).await.expect("第三個模型應成功");
-        assert!(out.contains("from fb-b"));
-        assert_eq!(
-            world_calls(&world),
-            vec!["primary".to_string(), "fb-a".to_string(), "fb-b".to_string()]
-        );
-    }
-
-    #[tokio::test]
-    async fn fallback_chain_exhausted_error_lists_models_and_status_without_body() {
-        // AC-174-03：鏈耗盡 → 錯誤列出 primary 與已試模型＋HTTP status；不含 body；不 panic
-        let world = fallback_world(&[
-            ("primary", vec![MockOutcome::Http(529)]),
-            ("fb-a", vec![MockOutcome::Http(503)]),
-        ]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
-        let err = loop_.run("hi".to_string(), None).await.unwrap_err();
-        let msg = err.to_string();
-        assert!(msg.contains("all fallback models exhausted"), "實際: {msg}");
-        assert!(msg.contains("primary"), "應列出 primary，實際: {msg}");
-        assert!(msg.contains("fb-a"), "應列出 fb-a，實際: {msg}");
-        assert!(msg.contains("529") && msg.contains("503"), "應列出各自狀態，實際: {msg}");
-        assert!(!msg.contains("SECRET-BODY"), "錯誤不得含 body，實際: {msg}");
-    }
-
-    async fn assert_fallback_not_triggered(outcome: MockOutcome, label: &str) {
-        let world = fallback_world(&[
-            ("primary", vec![outcome]),
-            ("fb-a", vec![MockOutcome::text("from fb-a")]),
-        ]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&["fb-a"]));
-        let _ = loop_.run("hi".to_string(), None).await;
-        assert_eq!(
-            world_calls(&world),
-            vec!["primary".to_string()],
-            "{label} 不應觸發 fallback"
-        );
-    }
-
-    #[tokio::test]
-    async fn fallback_not_triggered_on_401() {
-        // AC-174-04
-        assert_fallback_not_triggered(MockOutcome::Http(401), "401").await;
-    }
-
-    #[tokio::test]
-    async fn fallback_not_triggered_on_403() {
-        assert_fallback_not_triggered(MockOutcome::Http(403), "403").await;
-    }
-
-    #[tokio::test]
-    async fn fallback_not_triggered_on_402() {
-        assert_fallback_not_triggered(MockOutcome::Http(402), "402").await;
-    }
-
-    #[tokio::test]
-    async fn fallback_not_triggered_on_429() {
-        // AC-174-05
-        assert_fallback_not_triggered(MockOutcome::Http(429), "429").await;
-    }
-
-    #[tokio::test]
-    async fn fallback_not_triggered_on_transport() {
-        // AC-174-06
-        assert_fallback_not_triggered(MockOutcome::Transport, "transport").await;
-    }
-
-    #[tokio::test]
-    async fn fallback_unset_preserves_original_error() {
-        // AC-174-07：未設鏈 → 單次請求、原始錯誤原樣、無 fallback 行為
-        let world = fallback_world(&[("primary", vec![MockOutcome::Http(529)])]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&[]));
-        let err = loop_.run("hi".to_string(), None).await.unwrap_err();
-        let msg = err.to_string();
-        assert_eq!(msg, "model endpoint mock.local returned HTTP 529: SECRET-BODY");
-        assert_eq!(world_calls(&world), vec!["primary".to_string()]);
-    }
-
-    #[tokio::test]
-    async fn fallback_next_turn_starts_at_primary() {
-        // AC-174-11：turn 範圍隔離；下一 turn 先以 primary 發出
-        let world = fallback_world(&[
-            ("primary", vec![MockOutcome::Http(529), MockOutcome::text("primary again")]),
-            ("fb-a", vec![MockOutcome::text("from fb-a")]),
-        ]);
-        let model = ScriptedModel::new("primary", world.clone());
-        let settings = fallback_settings(&["fb-a"]);
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), settings);
-        let first = loop_.run("one".to_string(), None).await.unwrap();
-        assert!(first.contains("from fb-a"));
-        let second = loop_.run("two".to_string(), None).await.unwrap();
-        assert!(second.contains("primary again"));
-        assert_eq!(
-            world_calls(&world),
-            vec!["primary".to_string(), "fb-a".to_string(), "primary".to_string()]
-        );
-    }
-}
+mod tests;

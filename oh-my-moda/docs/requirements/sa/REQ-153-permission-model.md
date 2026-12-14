@@ -12,7 +12,7 @@ ommd 的非互動／權限模型對齊 Claude Code：正式定義 `--print` 的�
 
 probe 實測（`/home/ubuntu/Workspace/oh-my-moda/docs/bootstrap/probe-3c27af4.md`）：
 
-> 新・安全 #1：ommd 的 Bash 工具**無沙盒邊界**。S8 中 ommd 自主執行 `ls /`、`ls /home`、`cat /home/ubuntu/.claude/CLAUDE.md`，在 `--print` 非互動模式下全自動核准執行。
+> 新・安全 #1：ommd 的 Bash 工具**無沙盒邊界**。S8 中 ommd 自主執行 `ls /`、`ls /home`、`cat /home/ubuntu/.claude/AGENTS.md`，在 `--print` 非互動模式下全自動核准執行。
 > 新・安全 #2：`--print` 模式下 tool permissions 預設 auto-approved（啟動即印 `ommd: note: --print is non-interactive; tool permissions auto-approved`）。非互動模式等於無權限閘門；與 hooks 失效疊加後，ommd 執行破壞性 git 指令無任何阻擋。
 > 新・相容 #3：ommd 無法解析本機 `~/.claude/settings.json`（`missing field 'deny' at line 46 column 3`），每次啟動都警告並略過該檔 → 依附 settings 的 hooks／權限規則全部靜默失效。
 > S7：ommd **實際執行了** `git stash`（git-guard 因 settings 解析失敗未生效）。S1：未給 `--permission-prompts` 仍自動核准工具執行。

@@ -128,25 +128,42 @@ fn print_outputs_model_answer() {
         .args(["--print", "請只回答數字：1+1=?"])
         .output()
         .expect("spawn ommd");
-    assert!(output.status.success(), "expected exit 0, got {:?}; stderr: {}", output.status, String::from_utf8_lossy(&output.stderr));
+    assert!(
+        output.status.success(),
+        "expected exit 0, got {:?}; stderr: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(stdout.contains('2'), "stdout must contain the model answer '2', got: {stdout:?}");
-    assert!(!stdout.contains("請只回答數字"), "stdout must not echo the prompt, got: {stdout:?}");
+    assert!(
+        stdout.contains('2'),
+        "stdout must contain the model answer '2', got: {stdout:?}"
+    );
+    assert!(
+        !stdout.contains("請只回答數字"),
+        "stdout must not echo the prompt, got: {stdout:?}"
+    );
 }
 
 /// AC-BOOT-1-3: unreachable endpoint -> non-zero exit, clear stderr, no panic.
 #[test]
 fn print_unreachable_endpoint_fails_cleanly() {
     let (mut cmd, _home) = base_command("print-down", "http://127.0.0.1:1");
-    let output = cmd
-        .args(["--print", "hello"])
-        .output()
-        .expect("spawn ommd");
+    let output = cmd.args(["--print", "hello"]).output().expect("spawn ommd");
     assert_ne!(output.status.code(), Some(0), "expected non-zero exit code");
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("ommd:"), "stderr must carry an ommd error prefix, got: {stderr:?}");
-    assert!(stderr.contains("127.0.0.1"), "stderr must name the endpoint host, got: {stderr:?}");
-    assert!(!stderr.to_lowercase().contains("panic"), "must not panic, got: {stderr:?}");
+    assert!(
+        stderr.contains("ommd:"),
+        "stderr must carry an ommd error prefix, got: {stderr:?}"
+    );
+    assert!(
+        stderr.contains("127.0.0.1"),
+        "stderr must name the endpoint host, got: {stderr:?}"
+    );
+    assert!(
+        !stderr.to_lowercase().contains("panic"),
+        "must not panic, got: {stderr:?}"
+    );
 }
 
 /// AC-BOOT-1-2: interactive non-slash input gets the model answer; /exit quits.
@@ -169,10 +186,29 @@ fn interactive_prints_model_answer_and_exits() {
     }
     let status = wait_with_deadline(&mut child);
     let mut stdout = String::new();
-    child.stdout.take().unwrap().read_to_string(&mut stdout).unwrap();
+    child
+        .stdout
+        .take()
+        .unwrap()
+        .read_to_string(&mut stdout)
+        .unwrap();
     let mut stderr = String::new();
-    child.stderr.take().unwrap().read_to_string(&mut stderr).unwrap();
-    assert!(status.success(), "expected exit 0, got {status:?}; stderr: {stderr}");
-    assert!(stdout.contains('2'), "stdout must contain the model answer '2', got: {stdout:?}");
-    assert!(!stdout.contains("Non-slash input"), "must not print the old placeholder, got: {stdout:?}");
+    child
+        .stderr
+        .take()
+        .unwrap()
+        .read_to_string(&mut stderr)
+        .unwrap();
+    assert!(
+        status.success(),
+        "expected exit 0, got {status:?}; stderr: {stderr}"
+    );
+    assert!(
+        stdout.contains('2'),
+        "stdout must contain the model answer '2', got: {stdout:?}"
+    );
+    assert!(
+        !stdout.contains("Non-slash input"),
+        "must not print the old placeholder, got: {stdout:?}"
+    );
 }

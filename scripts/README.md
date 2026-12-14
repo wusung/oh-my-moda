@@ -2,7 +2,7 @@
 
 ## stuck_tab_detection.sh
 
-Detects stuck tabs in Herdr workspace `wD` based on AGENTS.md §7 signals.
+Detects stuck tabs in Herdr workspace `wD` based on skill reference/handoff.md 原 §7 signals.
 
 ### Detection Signals
 1. **Empty Pane**: `herdr agent get` returns `agent_not_found`.

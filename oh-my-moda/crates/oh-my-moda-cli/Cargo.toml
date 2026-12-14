@@ -31,10 +31,13 @@ fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
 sha2 = "0.10"
 rustyline = "14.0.0"
-daemonize = "0.5.0"
 tempfile = { workspace = true }
 libc = { workspace = true }
 log = "0.4"
+crossterm = "0.29.0"
+
+[target.'cfg(unix)'.dependencies]
+daemonize = "0.5.0"
 
 [dev-dependencies]
 assert_cmd = { workspace = true }

@@ -11,7 +11,7 @@ Artifacts 把 Claude Code 會話的產出發佈為 claude.ai 上的即時互動�
 - 觀看者即取其帳號呼叫 connector（每位觀看者各自的帳號與權限）；觀看者需先同意；未連接者看到空區塊（應要求 Claude 在 live 區塊放 fallback 訊息指明所需 connector）；公開連結未登入訪客無 connector 呼叫。{: .doc}
 - 檔案下載：page 不能自行觸發下載；需由 Claude 宣告 downloads capability；觀看者經頁面控制鈕存檔。頁面 CSP 封鎖一切外部請求（僅允許 Google Fonts 與五個 CDN：cdnjs、unpkg、Tailwind/jQuery CDN、jsDelivr 的 `/npm/` 路徑）；禁止其他外部 script/style/image；`fetch/XHR/WebSocket` 只連自己的 origin 與 Google Fonts host；連線器經 claude.ai 代理呼叫。{: .doc}
 - 檔案限制：`.html`/`.htm`/`.md`；UTF-8 或 BOM 的 little-endian UTF-16；含 U+FFFD 或解碼失敗拒絕發佈；網路路徑檔案不讀取；渲染後 ≤16 MiB；Markdown 以文件頁渲染（含語法突顯碼）。{: .doc}
-- 設計系統：Claude 優先採用專案既有 design tokens（CLAUDE.md 或主題檔），其次自選；Google Fonts 為唯一可外部載入字型來源；其他字體需內嵌 data URI + fallback。{: .doc}
+- 設計系統：Claude 優先採用專案既有 design tokens（AGENTS.md 或主題檔），其次自選；Google Fonts 為唯一可外部載入字型來源；其他字體需內嵌 data URI + fallback。{: .doc}
 - 模板：claude.ai 上的 artifact templates（如 Claude Design、Claude Docs）可於 CLI 使用（`/design`、`/design-sync`、Claude Docs 走 connector）；需對應版本（v2.1.265+/`/design-sync` 需 v2.1.334+ 或 v2.1.329+ 且開 feature-flag fetching）。{: .doc}
 - 評論協作（v2.1.221+；讀寫評論需 v2.1.228+/v2.1.326+）：Comments 可由 session 讀取並回覆；`Send to Claude` 或 `@claude` 啟用 thread；只有 edit 權限者可讓 Claude 回覆；60 則/小時上限；`/tasks` 可見並可停止 artifact 的回覆監看；Ctrl+C（閒置空提示）暫停全部回覆；Ctrl+X Ctrl+K 兩次停止全部。{: .doc}
 - 可用性需全部成立：Pro/Max/Ultra/Team/Enterprise 計畫；claude.ai 登入；模型供應商為 Anthropic API（Bedrock/Agent Platform/Foundry 不行）；組織未啟用 CMEK/HIPAA/ZDR；CLI 或桌面版 1.13576.0+；遠端控制 session 可發佈（需 v2.1.281+ 且由使用者本人啟動）；Agent SDK/GitHub Action/`-p` 預設關閉；`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` 關閉時不可用。{: .doc}

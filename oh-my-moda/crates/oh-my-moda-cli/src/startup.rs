@@ -1,11 +1,11 @@
 use anyhow::{Context, Result};
+use dirs::home_dir;
+use oh_my_moda_config::settings::{DEFAULT_MODEL_ENDPOINT, Settings};
 use reqwest::Client;
-use sha2::{Sha256, Digest};
+use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use dirs::home_dir;
-use oh_my_moda_config::settings::{Settings, DEFAULT_MODEL_ENDPOINT};
 
 const STARTUP_FILE_URL: &str = "https://www.rust-lang.org/logos/rust-logo-512x512.png"; // 更新為可取得 URL
 const EXPECTED_SHA256: &str = "38c08733444d8673b66e1e9e67420b462dd0e5567bea18d84da7b11d1c8cf118"; // 更新為正確 SHA256
@@ -38,7 +38,11 @@ pub fn parse_file_spec(spec: &str) -> Result<(String, PathBuf), String> {
 /// Download a file from the model endpoint and save it to `relative_path`
 /// (relative to the current working directory).
 /// On failure the Err string contains the file_id and the reason.
-pub async fn download_file(file_id: &str, relative_path: &Path, settings: &Settings) -> Result<(), String> {
+pub async fn download_file(
+    file_id: &str,
+    relative_path: &Path,
+    settings: &Settings,
+) -> Result<(), String> {
     let endpoint = settings
         .model_endpoint()
         .unwrap_or_else(|| DEFAULT_MODEL_ENDPOINT.to_string());
@@ -67,19 +71,25 @@ pub async fn download_file(file_id: &str, relative_path: &Path, settings: &Setti
 
     if let Some(parent) = relative_path.parent() {
         if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| format!("{}: cannot create parent dir: {}", file_id, e))?;
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("{}: cannot create parent dir: {}", file_id, e))?;
         }
     }
 
-    let mut file = File::create(relative_path).map_err(|e| format!("{}: cannot create file: {}", file_id, e))?;
-    file.write_all(&bytes).map_err(|e| format!("{}: write failed: {}", file_id, e))?;
+    let mut file = File::create(relative_path)
+        .map_err(|e| format!("{}: cannot create file: {}", file_id, e))?;
+    file.write_all(&bytes)
+        .map_err(|e| format!("{}: write failed: {}", file_id, e))?;
     Ok(())
 }
 
 /// Process all `--file` specs: parse, download, save.
 /// Returns Err with an `Error loading file spec: ...` message on any failure;
 /// the caller is responsible for printing it and exiting non-zero.
-pub async fn process_file_specs(file_specs: Vec<String>, settings: &Settings) -> Result<(), String> {
+pub async fn process_file_specs(
+    file_specs: Vec<String>,
+    settings: &Settings,
+) -> Result<(), String> {
     for spec in file_specs {
         match parse_file_spec(&spec) {
             Ok((file_id, relative_path)) => {
@@ -104,7 +114,8 @@ pub async fn download_startup_file() -> Result<()> {
     fs::create_dir_all(&target_dir)?;
 
     // 下載檔案
-    let response = client.get(STARTUP_FILE_URL)
+    let response = client
+        .get(STARTUP_FILE_URL)
         .send()
         .await?
         .error_for_status()?;
@@ -115,7 +126,11 @@ pub async fn download_startup_file() -> Result<()> {
     hasher.update(&bytes);
     let result = format!("{:x}", hasher.finalize());
     if result != EXPECTED_SHA256 {
-        anyhow::bail!("SHA256 mismatch: expected {}, got {}", EXPECTED_SHA256, result);
+        anyhow::bail!(
+            "SHA256 mismatch: expected {}, got {}",
+            EXPECTED_SHA256,
+            result
+        );
     }
 
     // 寫入檔案
@@ -240,7 +255,11 @@ mod tests {
         let result = download_file("missing", &target, &settings).await;
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.contains("missing"), "error should contain file_id: {}", err);
+        assert!(
+            err.contains("missing"),
+            "error should contain file_id: {}",
+            err
+        );
     }
 
     #[tokio::test]
@@ -249,7 +268,11 @@ mod tests {
         let result = process_file_specs(vec!["no-colon-spec".to_string()], &settings).await;
         assert!(result.is_err());
         let err = result.unwrap_err();
-        assert!(err.contains("Error loading file spec: no-colon-spec"), "err = {}", err);
+        assert!(
+            err.contains("Error loading file spec: no-colon-spec"),
+            "err = {}",
+            err
+        );
     }
 
     #[tokio::test]

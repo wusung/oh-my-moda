@@ -1,50 +1,196 @@
-# 使用方式說明
+### 前向子代理指令
 
-## 基本使用
+ommd 支援透過 `/forward-subagent` 指令將工具呼叫轉發給子代理，以實現更細粒度的子代理協作。
 
+- `/forward-subagent <agent_id> <message>`：將 `<message>` 作為工具呼叫傳送給指定的子代理 `<agent_id>`（必須是有效的 UUID）。
+  - 子代理必須已經啟動並註冊至主代理的子代理管理器。
+  - 轉發的訊息會被子代理視為一般工具呼叫，子代理會執行並將結果返回至主代理。
+  - 若子代理不存在或無法聯繫，主代理會回傳錯誤訊息。
+
+使用範例：
 ```bash
-ommd --help
+ommd /forward-subagent 123e4567-e89b-12d3-a456-426614174000 "read /path/to/file"
 ```
 
-## 互動模式
+### 權限提示與自動允許清單
 
-在互動模式下，ommd 會顯示工具調用和結果：
+ommd 的權限系統已加強，支援更精細的工具允許與拒絕清單，以及改進的權限提示格式。
 
-### 工具調用顯示
-當 ommd 調用工具時，會顯示：
-- 工具名稱（最多顯示 64 個字元）
-- 工具參數（經過清理以防止逃逸注入）
-- 執行狀態
+- `--allowed-tools <tool1>,<tool2>,...`：指定允許的工具清單，只有在此清單中的工具才會被允許執行（若未設定則預設允許所有工具）。
+- `--disallowed-tools <tool1>,<tool2>,...`：指定禁止的工具清單，列表中的工具將被拒絕執行（與 `--allowed-tools` 合併時，disallowed 優先）。
+- 權限提示現在會顯示工具的易讀名稱與參數摘要，例如：
+  - `● Bash(ls -l)` 表示即將執行 Bash 工具，參數為 `ls -l`。
+  - `⎿ file.txt` 表示工具執行結果的摘要。
+- 在 `--permission-prompts auto` 模式下，系統會自動允許符合 `--allowed-tools` 且不符合 `--disallowed-tools` 的工具，減少彈出提示頻率。
 
-### 結果顯示
-工具執行結果會以以下格式顯示：
-- 狀態碼（如果適用）
-- 標準輸出（每行最多 500 個字元，超過時使用省略號）
-- 標準錯誤（同上）
-- 執行時間
+這些功能使得在自動化環境中可以更安全地限制 ommd 能使用的工具，同時在互動模式下提供清晰的操作預覽。
 
-### 系統提示詞
-在需要系統提示詞的場合，ommd 會正確顯示可用工具資訊，避免顯示空的系統提示詞。
+### 互動版面配置
 
-### 模型保留
-在互動模式中，當模型獲取失敗時，ommd 會保留當前模型而非回退到環境變數指定的模型。
+ommd 的互動模式現在提供了更友好的版面配置，以提升使用體驗：
 
-## 進階功能
+- **啟動歡迎畫面**：啟動 ommd 互動模式時，會顯示歡迎訊息框架，包含當前工作目錄和模型資訊。
+- **對話區佈局**：助手回應使用「assistant」標記，並在標記前後各有一個空行，以清晰區分使用者輸入與助手輸出。
+- **底部列佈局**：互動畫面底部會顯示狀態列，包含權限模式指示器（⏵⏵）、操作說明（shift+tab to cycle、esc to interrupt）以及當前 agent 數量。
 
-### 遠端控制
-ommd 支援遠端控制功能，可透過網路介面進行操作。
+這些改進使得 ommd 的互動介面更符合現代終端應用的預期，提升了可讀性和使用便利性。
 
-### 插件系統
-ommd 支援插件擴充，可透過 `/plugin` 指令管理插件。
+## 新增功能（v0.2.0）
 
-## 疑難排解
+### --verbose 旗標
+提供詳細的診斷資訊。當使用此旗標時，ommd 會輸出追蹤級別的日誌，包括工具呼叫、模型互動等內部操作。預設不啟用，僅在需要除錯時使用。
+（對應 SA-018）
 
-### 權限提示
-如果遇到預料外的權限提示，請檢查：
-1. 該操作是否真的需要權限
-2. 權限設定是否正確（在 `~/.claude/settings.json` 中）
+### --cloud <SESSION>
+建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
+- 任意字串：建立新雲端會話並以該字串為會話 ID
+- 現有會話 ID：附加至指定會話
+- URL：解析 URL 並附加至指定會話
+例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
+（對應 SA-207-swe-1199）
 
-### 效能問題
-如果 ommd 執行緩慢：
-1. 檢查是否有大量工具調用被記錄
-2. 考慮調整日誌等級
+### --remote-control-client <HOST:PORT>
+連接至遠端控制伺服器。需要設定環境變數 `OMMD_REMOTE_KEY` 進行身份驗證。例如：
+```bash
+export OMMD_REMOTE_KEY=your_secret_key
+ommd --remote-control-client localhost:15001 -p "test"
+```
+若未設定 `OMMD_REMOTE_KEY`，客戶端仍會嘗試連接，但伺服器會因缺少授權而拒絕連線。
+（對應 SA-212-swe-1230）
+
+### --teleport <SESSION-ID>
+載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。
+（對應 SA-053）
+
+### 預設工具集
+ommd 現在預設內建以下工具：Read、Write、Edit、Fs、Glob、Grep、WebFetch、Bash。因此在未自行指定工具集時，這些工具可直接使用。
+（對應 SA-001）
+
+### --device-code-flow 啟用 device code flow 認證模式
+啟用 device code flow 認證模式，適用於需要瀏覽器輔助驗證的環境。
+（對應 SA-205）
+
+### 互動模式工具呼叫/結果渲染增強（SA-200）
+增強互動模式下工具呼叫和結果的顯示方式：
+- 工具呼叫顯示為 `● Bash(<command>)` 格式
+- 工具結果顯示為 `⎿ <result>` 格式，超長內容自動省略並顯示行數
+- 錯誤結果包含前 5 行錯誤訊息
+- 工具執行期間顯示 spinner 和經過時間
+- model 文字在工具呼叫之間完整顯示，按生成順序排列
+- `--print "<prompt>"` 行為保持不變
+- 權限提示在 auto 模式下不顯示 "auto-approved" 字串
+- 非 TTY 管道執行時不顯示控制字符
+（對應 SA-200）
+
+### 設定載入選項（SA-011）
+
+ommd 新增 `--settings` 與 `--setting-sources` 選項來載入自訂設定檔或指定設定來源。
+
+- `--settings <file-or-json>`：載入設定檔或 JSON 字串。若為檔案路徑，必須是有效的 JSON；若為 JSON 字串，必須以 `{` 開頭。
+- `--setting-sources <sources>`：指定要載入的設定來源，以逗號分隔的列表（user,project,local）。例如 `--setting-sources user,project` 將只載入用戶和專案設定來源。
+- 同時指定 --settings 和 --setting-sources 時，系統會適當合併設定，其中 --settings 有最高優先級。
+
+使用範例：
+```bash
+ommd --settings ./custom-settings.json --print "測試"
+ommd --setting-sources user,project --print "測試"
+ommd --settings '{"theme":"dark"}' --print "測試"
+ommd --settings ./settings.json --setting-sources user --print "測試"
+```
+
+### --fork-session 旗標
+
+ommd 新增 `--fork-session` 旗標，搭配 `--resume` 或 `--continue` 使用時，在恢復工作階段（session）的同時建立一個新的 session ID，而不沿用原會話的 ID。原會話維持不變，新會話完整繼承原會話的對話歷史，之後兩個會話各自獨立演進。等同於「從當前對話分叉出一條新分支」。
+
+（對應 SA-061）
+
+### 計畫模式（SA-203）
+
+ommd 新增計畫模式，允許預覽工具呼叫而不實際執行。
+
+- `/plan` 斜線命令：切換計畫模式的開啟與關閉。
+- `--permission-mode plan` 啟動選項：在啟動時直接進入計畫模式。
+- 在計畫模式下：
+  * 只讀工具（Read、WebFetch）正常執行。
+  * 非只讀工具（Bash、Write、Edit）將回傳規劃訊息而不是實際執行。
+- 退出計畫模式時，可使用 `/plan` 再次切換，或使用 `ExitPlanMode` 工具（透過 Agent SDK）生成計畫檔案並提供核准選項（accept-auto, accept-manual, keep-planning）。
+
+使用範例：
+```bash
+ommd /plan
+ommd --permission-mode plan
+```
+
+### --vscode-insiders 旗標（對應 SA-222）
+
+ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
+
+- `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
+
+### --list-models（對應 SA-206）
+
+ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
+
+
+
+### plugin init 指令 (SA-063)
+
+- 預設安裝目錄變更為 `~/.claude/skills/`，使得 `ommd plugin init <name>` 會直接將插件安裝到該目錄。
+- 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
+
+
+### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
+
+- 當插件 zip 檔案內含非 UTF-8  編碼的檔名時，系統現在會略過該檔案而不造成 panic，提升穩定性。
+
+
+### 內部測試重構（REFAC-001-coord）
+
+- 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
+
+### 互動模式 Agentic loop 執行上限（D-019）
+
+`--max-turns <N>` 設定互動模式 Agentic loop 的最大執行輪數，預設 1000；耗盡時會先請模型收斂，優雅結束而非直接終止。
+
+### Core system prompt（SA-248）
+
+ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長度與格式（預設簡潔）以及主動性界限（例行決策自行處理，刪除或變更共用／生產系統前先確認），與 Claude Code 對齊。
+
+### 除錯選項（SA-016）
+
+`--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
+
+### 互動模式啟動畫面（SA-210）
+
+啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
+
+### ommd session 子命令（SA-220 / REQ-219）
+
+`ommd session` 提供會話管理子命令，全部由 `ommd session --help` 列出：
+
+- `session list`：列出所有會話（搬移自舊 `agents` 子命令，無行為改動）。
+- `session attach <id|name>`：附加至指定會話。
+- `session logs <id|name>`：顯示會話日誌。
+- `session stop <id>` / `session kill <id>`：停止／終止會話。
+- `session rm <id>`：移除會話。
+- `session respawn [id]`：重新生成會話；未給 id 時重新生成最近會話。
+- `session respawn-one`：重新生成最近的已停止／終止會話；找不到時回報 "No stopped or terminated background session to respawn"。
+- `session create`：建立新背景會話並印出會話 ID。
+
+會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
+
+（對應 SA-220）
+
+### ommd mcp 子命令群組（SA-066 / REQ-066）
+
+`ommd mcp` 提供 MCP 伺服器管理子命令群組：
+
+- `mcp add <name> <command> [args...]`：註冊新 MCP 伺服器；`--client-secret` 經 `resolve_client_secret` 依序以 CLI、`MCP_CLIENT_SECRET` 環境變數、互動提示取得；非互動且未提供時明確報錯，client_secret 絕不寫入設定檔或日誌（NFR-066-01）。
+- `mcp add-json <json>`：以 JSON 字串批次註冊 MCP 伺服器，複用同一 `resolve_client_secret` 邏輯。
+- `mcp add --web <name>`：透過 `register_claude_ai_connector` 註冊 Claude AI connector；401/403 時明確回報未登入 claude.ai 或非付費方案。
+- `mcp list`：列出所有已註冊 MCP 伺服器；執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+- `mcp get <name>`：顯示指定 MCP 伺服器詳情，同樣執行健康檢查。
+- `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
+- `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
+
+（對應 SA-066）

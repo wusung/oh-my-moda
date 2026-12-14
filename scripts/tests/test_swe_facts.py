@@ -1,0 +1,150 @@
+"""swe_facts.py 的 pane cwd 退路（2026-12-12：swe-1352 在 SA-016-swe-1092 worktree 閒置，label 對不上任何單據 → unknown、推進器規則 2 沒關 tab）。
+拋棄式 git repo＋<root>-wt/<分支> worktree；不碰 herdr、gh。
+執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
+"""
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
+sys.path.append(str(SCRIPTS / "py"))
+import pr_lib as L  # noqa: E402
+import swe_facts  # noqa: E402
+
+ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+
+class CwdFallback(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name).resolve() / "repo"
+        self.root.mkdir()
+        self._env = {k: os.environ.get(k) for k in ENV}
+        os.environ.update(ENV)
+        L._CACHE.clear()
+        self.git("init", "-q", "-b", "main")
+        (self.root / "f").write_text("x\n")
+        self.git("add", "f")
+        self.git("commit", "-qm", "base")
+        self.ctx = L.Ctx(self.root)
+        self.ctx.handoff.mkdir()
+        # SA-16 的 worktree 由舊 swe-1092 開；目前在裡面工作的 tab 叫 swe-1352（沒有 *-swe-1352.md 派工單）
+        self.wt = pathlib.Path(f"{self.root}-wt") / "SA-16-swe-1092"
+        self.git("worktree", "add", "-q", "-b", "SA-16-swe-1092", str(self.wt), "main")
+        (self.wt / "oh-my-moda").mkdir()
+        (self.wt / "oh-my-moda" / "a.rs").write_text("a\n")
+        self.git("add", "-A", cwd=self.wt)
+        self.git("commit", "-qm", "SA-16: a", cwd=self.wt)
+        self.cwd = str(self.wt / "oh-my-moda")
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        L._CACHE.clear()
+        self.tmp.cleanup()
+
+    def git(self, *a, cwd=None):
+        return subprocess.run(["git", "-C", str(cwd or self.root), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    def record(self, branch, wt):
+        p = self.ctx.handoff / "SA-16-merge-platform.md"
+        p.write_text(f"**Task ID:** SA-16\n**PR:** #34 u\n**分支：** {branch}\n**Worktree:** {wt}\n")
+        old = time.time() - 3600   # PR 紀錄比分支最新 commit 舊（swe 推 PR 後又 commit 同步紀錄）
+        os.utime(p, (old, old))
+        return p
+
+    def test_decide_when_ticket_asks_lead_and_no_commit(self):
+        """2026-12-14 swe-20261316／SA-216：派工單 ## Reply 寫「請 Lead 裁決」「無額外變更」、分支 0 commit → decide（不再催 swe 改程式碼）。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "SA-17-swe-9"
+        self.git("worktree", "add", "-q", "-b", "SA-17-swe-9", str(wt), "main")
+        h = self.ctx.handoff / "SA-17-swe-9.md"
+        h.write_text("**Task ID:** SA-17\n**Notes:** 若無變更請回報\n\n## Reply\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "dev", "Reply 區沒有結論 → 仍是 dev（Notes 裡的字不算）")
+        h.write_text("**Task ID:** SA-17\n\n## Reply\n### 結論（請 Lead 裁決）\n已在 main 完整實作，本分支無額外變更。\n")
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("decide", "SA-17"))
+        self.assertIn("交 lead 結案或重派", msg)
+        (wt / "g").write_text("y\n")
+        self.git("add", "g", cwd=wt)
+        self.git("commit", "-qm", "SA-17: g", cwd=wt)
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "handoff", "有 commit → 照常 handoff，不是 decide")
+
+    def test_no_cwd_still_unknown(self):
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")
+        self.assertEqual((st, tid), ("unknown", "?"))
+        self.assertIn("pane cwd", msg)
+
+    def test_cwd_outside_worktrees_unknown(self):
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-1352", (str(self.root), "/tmp"))[0], "unknown")
+
+    def test_cwd_with_own_pr_record_is_wait(self):
+        """PR 紀錄指向 cwd 所在分支 → wait（規則 2 關 tab），即使紀錄比分支最新 commit 舊。"""
+        self.record("SA-16-swe-1092", self.wt)
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-1352", ("", self.cwd))
+        self.assertEqual((st, tid), ("wait", "SA-16"))
+        self.assertIn("SA-16-merge-platform.md", msg)
+
+    def test_cwd_record_matches_by_branch_only(self):
+        self.record("SA-16-swe-1092", "/elsewhere/SA-16-swe-1092")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-1352", (self.cwd,))[0], "wait")
+
+    def test_cwd_without_pr_nudges_task_pr(self):
+        """沒有 PR 紀錄 → handoff：提示本人以 task_pr.py 開 PR。"""
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-1352", (self.cwd,))
+        self.assertEqual((st, tid), ("handoff", "SA-16"))
+        self.assertIn("task_pr.py open SA-16", msg)
+        self.assertIn(str(self.wt), msg)
+
+    def test_cwd_other_branch_record_not_wait(self):
+        """PR 紀錄屬同 Task ID 的別的分支（且比較新）→ 不得當成本分支已開 PR。"""
+        p = self.record("SA-16-swe-2000", "/elsewhere/SA-16-swe-2000")
+        os.utime(p, None)
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-1352", (self.cwd,))[0], "handoff")
+
+    def test_cli_positional_cwds(self):
+        self.record("SA-16-swe-1092", self.wt)
+        o = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "swe_facts.py"), "--root", str(self.root), "swe-1352", "", self.cwd],
+                           capture_output=True, text=True, check=True).stdout
+        self.assertTrue(o.startswith("wait\tSA-16\t"), o)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class LongTaskId(CwdFallback):
+    """Task ID 含 -swe-（SA-206-swe-ommd-task-mismatch-defect）：派工單、worktree、cwd 都要認出完整 ID（2026-12-13 swe-20261291）。"""
+    TID = "SA-26-swe-ommd-mismatch"
+
+    def setUp(self):
+        super().setUp()
+        self.lwt = pathlib.Path(f"{self.root}-wt") / f"{self.TID}-swe-7"
+        self.git("worktree", "add", "-q", "-b", f"{self.TID}-swe-7", str(self.lwt), "main")
+        (self.lwt / "oh-my-moda").mkdir()
+
+    def test_ticket_task_id_field_full(self):
+        (self.ctx.handoff / f"{self.TID}-swe-7.md").write_text(f"**Task ID:** {self.TID}\n")
+        st, tid, _ = swe_facts.facts(self.ctx, "swe-7")
+        self.assertEqual(tid, self.TID)
+        self.assertNotEqual(st, "unknown")
+
+    def test_ticket_task_id_field_branch_name(self):
+        (self.ctx.handoff / f"{self.TID}-swe-7.md").write_text(f"**Task ID:** {self.TID}-swe-7\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-7")[1], self.TID)
+
+    def test_worktree_without_ticket(self):
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-7")
+        self.assertEqual(tid, self.TID)
+        self.assertIn("由 worktree", msg)
+
+    def test_cwd_fallback(self):
+        st, tid, _ = swe_facts.facts(self.ctx, "swe-99", (str(self.lwt / "oh-my-moda"),))
+        self.assertEqual(tid, self.TID)

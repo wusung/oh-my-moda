@@ -1,3 +1,4 @@
+use oh_my_moda_config::env;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
@@ -41,7 +42,11 @@ impl std::fmt::Display for SessionError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SessionError::InvalidUuid(raw) => {
-                write!(f, "invalid session id '{}': expected a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000)", raw)
+                write!(
+                    f,
+                    "invalid session id '{}': expected a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000)",
+                    raw
+                )
             }
             SessionError::Io(e) => write!(f, "session store error: {}", e),
         }
@@ -69,7 +74,12 @@ pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), Sessio
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let tmp = path.with_file_name(format!("{}.tmp-{}-{}", file_name, std::process::id(), nanos));
+    let tmp = path.with_file_name(format!(
+        "{}.tmp-{}-{}",
+        file_name,
+        std::process::id(),
+        nanos
+    ));
     fs::write(&tmp, contents).map_err(SessionError::Io)?;
     fs::rename(&tmp, path).map_err(SessionError::Io)?;
     Ok(())
@@ -77,7 +87,7 @@ pub fn atomic_write(path: &std::path::Path, contents: &str) -> Result<(), Sessio
 
 impl SessionStore {
     pub fn set_pr(&self, id: &Uuid, pr: &str) -> Result<(), SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(id);
         let raw = fs::read_to_string(&path).map_err(SessionError::Io)?;
         let mut record: SessionRecord = serde_json::from_str(&raw)
@@ -109,12 +119,16 @@ impl SessionStore {
             }
         }
         // Case 2: URL
-        let url_re = regex::Regex::new(r"^https?://[^/]+/[^/]+/[^/]+/pull/([0-9]+)(/.*)?$").unwrap();
+        let url_re =
+            regex::Regex::new(r"^https?://[^/]+/[^/]+/[^/]+/pull/([0-9]+)(/.*)?$").unwrap();
         if let Some(caps) = url_re.captures(trimmed) {
             return Ok(caps.get(1).unwrap().as_str().to_string());
         }
         // Case 3: invalid
-        Err(format!("invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)", raw))
+        Err(format!(
+            "invalid PR identifier '{}' (expected a PR number like 123, or a URL like https://github.com/<owner>/<repo>/pull/123)",
+            raw
+        ))
     }
 
     /// Find the most recently used session tagged with the given canonical PR identifier.
@@ -192,7 +206,7 @@ impl SessionStore {
 
     /// Load the session with `id`, marking it used. Returns `Ok(None)` when it does not exist.
     pub fn load_existing(&self, id: &Uuid) -> Result<Option<SessionRecord>, SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(id);
         if !path.exists() {
             return Ok(None);
@@ -269,7 +283,7 @@ impl SessionStore {
     /// Existing sessions are marked as used (runs += 1, last_used_unix updated).
     /// Returns (record, created_flag).
     pub fn load_or_create(&self, id: Uuid) -> Result<(SessionRecord, bool), SessionError> {
-        fs::create_dir_all(&self.dir).map_err(SessionError::Io)?;
+        env::ensure_dir_700(&self.dir).map_err(SessionError::Io)?;
         let path = self.record_path(&id);
         let now = now_unix();
 
@@ -291,7 +305,9 @@ impl SessionStore {
                 runs: 1,
                 pr: None,
                 name: None,
-                cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                cwd: std::env::current_dir()
+                    .ok()
+                    .map(|p| p.to_string_lossy().into_owned()),
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
@@ -349,7 +365,10 @@ mod tests {
         // Tag the session with PR 123 (as the --pr flag would)
         store.set_pr(&id, "123").unwrap();
 
-        let found = store.find_by_pr("123").unwrap().expect("should find session");
+        let found = store
+            .find_by_pr("123")
+            .unwrap()
+            .expect("should find session");
         assert_eq!(found.id, id.to_string());
         assert_eq!(found.pr.as_deref(), Some("123"));
     }
@@ -378,7 +397,10 @@ mod tests {
         let _ = store.load_or_create(newer).unwrap();
         store.set_pr(&newer, "123").unwrap();
 
-        let found = store.find_by_pr("123").unwrap().expect("should find session");
+        let found = store
+            .find_by_pr("123")
+            .unwrap()
+            .expect("should find session");
         assert_eq!(found.id, newer.to_string());
     }
 
@@ -398,8 +420,13 @@ mod tests {
         let id = Uuid::new_v4();
         let _ = store.load_or_create(id).unwrap();
         // Simulate a session tagged with a full URL (normalize-on-read must canonicalize).
-        store.set_pr(&id, "https://github.com/foo/bar/pull/123").unwrap();
-        let found = store.find_by_pr("123").unwrap().expect("should match by canonical number");
+        store
+            .set_pr(&id, "https://github.com/foo/bar/pull/123")
+            .unwrap();
+        let found = store
+            .find_by_pr("123")
+            .unwrap()
+            .expect("should match by canonical number");
         assert_eq!(found.id, id.to_string());
     }
 }

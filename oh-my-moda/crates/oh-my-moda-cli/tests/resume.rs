@@ -41,7 +41,11 @@ fn fixture(tag: &str) -> Fixture {
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&sessions).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
-    Fixture { home, sessions, cwd }
+    Fixture {
+        home,
+        sessions,
+        cwd,
+    }
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -223,17 +227,31 @@ fn print_run_creates_session_and_history_file() {
         .args(["--print", "hello session world"])
         .output()
         .expect("spawn ommd");
-    assert!(out.status.success(), "exit: {:?}; stderr: {}", out.status.code(), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let records = session_records(&fx.sessions);
     assert_eq!(records.len(), 1, "expected exactly one session record");
     let id = records[0]["id"].as_str().expect("record id").to_string();
     let history = fx.sessions.join(format!("{id}.messages.jsonl"));
     let raw = std::fs::read_to_string(&history).expect("history file must exist");
-    assert!(raw.contains("hello session world"), "history must contain user prompt: {raw}");
-    assert!(raw.contains("MOCKREPLY_CREATE"), "history must contain assistant reply: {raw}");
+    assert!(
+        raw.contains("hello session world"),
+        "history must contain user prompt: {raw}"
+    );
+    assert!(
+        raw.contains("MOCKREPLY_CREATE"),
+        "history must contain assistant reply: {raw}"
+    );
     // cwd is recorded for --continue scoping.
-    assert_eq!(records[0]["cwd"].as_str().unwrap(), fx.cwd.to_str().unwrap());
+    assert_eq!(
+        records[0]["cwd"].as_str().unwrap(),
+        fx.cwd.to_str().unwrap()
+    );
 }
 
 /// AC-010 (FR-010-07): `--continue` loads the latest session for this cwd and
@@ -254,17 +272,34 @@ fn continue_injects_prior_history() {
         .output()
         .expect("spawn second");
     let stderr2 = String::from_utf8_lossy(&out2.stderr);
-    assert!(out2.status.success(), "exit: {:?}; stderr: {stderr2}", out2.status.code());
-    assert!(stderr2.contains("(loaded)"), "expected loaded note, got: {stderr2}");
+    assert!(
+        out2.status.success(),
+        "exit: {:?}; stderr: {stderr2}",
+        out2.status.code()
+    );
+    assert!(
+        stderr2.contains("(loaded)"),
+        "expected loaded note, got: {stderr2}"
+    );
 
     let bodies = captured_bodies(&req2);
     assert_eq!(bodies.len(), 1);
     let texts = message_texts(&bodies[0]);
     let joined = texts.join("\n---\n");
-    let pos_hist_user = joined.find("first question alpha").expect("history user message must be injected");
-    let pos_current = joined.find("second question beta").expect("current prompt must be present");
-    assert!(pos_hist_user < pos_current, "history must come before the current prompt");
-    assert!(joined.contains("FIRST_ANSWER"), "history must include prior assistant reply: {joined}");
+    let pos_hist_user = joined
+        .find("first question alpha")
+        .expect("history user message must be injected");
+    let pos_current = joined
+        .find("second question beta")
+        .expect("current prompt must be present");
+    assert!(
+        pos_hist_user < pos_current,
+        "history must come before the current prompt"
+    );
+    assert!(
+        joined.contains("FIRST_ANSWER"),
+        "history must include prior assistant reply: {joined}"
+    );
 }
 
 /// FR-010-10: `--continue` with no prior session and `--print` exits 1 with a clear error.
@@ -278,7 +313,10 @@ fn continue_without_prior_session_exits_1() {
         .expect("spawn ommd");
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("no recent session to continue"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("no recent session to continue"),
+        "stderr: {stderr}"
+    );
 }
 
 /// FR-010-10: `--continue` only considers sessions created in the same cwd.
@@ -307,7 +345,10 @@ fn continue_is_scoped_to_cwd() {
         .expect("spawn B");
     assert_eq!(out_b.status.code(), Some(1));
     let stderr_b = String::from_utf8_lossy(&out_b.stderr);
-    assert!(stderr_b.contains("no recent session to continue"), "stderr: {stderr_b}");
+    assert!(
+        stderr_b.contains("no recent session to continue"),
+        "stderr: {stderr_b}"
+    );
 }
 
 /// FR-010-10: `--continue` picks the most recently used session for this cwd,
@@ -352,14 +393,21 @@ fn continue_prefers_most_recently_used() {
         .output()
         .expect("spawn C");
     let stderr3 = String::from_utf8_lossy(&out3.stderr);
-    assert!(out3.status.success(), "exit: {:?}; stderr: {stderr3}", out3.status.code());
+    assert!(
+        out3.status.success(),
+        "exit: {:?}; stderr: {stderr3}",
+        out3.status.code()
+    );
     assert!(
         stderr3.contains(&format!("Session: {expected_id} (loaded)")),
         "expected the hand-aged session to be picked; stderr: {stderr3}"
     );
     let bodies = captured_bodies(&req3);
     let joined = message_texts(&bodies[0]).join("\n---\n");
-    assert!(joined.contains("first session prompt"), "expected first session's history: {joined}");
+    assert!(
+        joined.contains("first session prompt"),
+        "expected first session's history: {joined}"
+    );
 }
 
 /// FR-010-11/12: `--resume <id>` loads that session; unknown id exits 1.
@@ -381,15 +429,30 @@ fn resume_by_id() {
         .output()
         .expect("spawn resume");
     let stderr2 = String::from_utf8_lossy(&out2.stderr);
-    assert!(out2.status.success(), "exit: {:?}; stderr: {stderr2}", out2.status.code());
-    assert!(stderr2.contains(&format!("Session: {id} (loaded)")), "stderr: {stderr2}");
+    assert!(
+        out2.status.success(),
+        "exit: {:?}; stderr: {stderr2}",
+        out2.status.code()
+    );
+    assert!(
+        stderr2.contains(&format!("Session: {id} (loaded)")),
+        "stderr: {stderr2}"
+    );
     let joined = message_texts(&captured_bodies(&req2)[0]).join("\n---\n");
-    assert!(joined.contains("seed the named session"), "history must be injected: {joined}");
+    assert!(
+        joined.contains("seed the named session"),
+        "history must be injected: {joined}"
+    );
 
     // Unknown id: exit 1, "session not found".
     let (port3, _r3) = start_scripted_mock(vec![text_response("unused")]);
     let out3 = base_command(&fx, &format!("http://127.0.0.1:{port3}"))
-        .args(["--resume", "123e4567-e89b-12d3-a456-426655440099", "--print", "hi"])
+        .args([
+            "--resume",
+            "123e4567-e89b-12d3-a456-426655440099",
+            "--print",
+            "hi",
+        ])
         .output()
         .expect("spawn unknown");
     assert_eq!(out3.status.code(), Some(1));
@@ -404,10 +467,21 @@ fn resume_by_name() {
     let fx = fixture("resume-name");
     let mk = |uuid: &str, name: &str, port: u16, tag: &str| {
         let out = base_command(&fx, &format!("http://127.0.0.1:{port}"))
-            .args(["--session-id", uuid, "--name", name, "--print", &format!("seed {tag}")])
+            .args([
+                "--session-id",
+                uuid,
+                "--name",
+                name,
+                "--print",
+                &format!("seed {tag}"),
+            ])
             .output()
             .expect("spawn seed");
-        assert!(out.status.success(), "seed {tag} failed: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "seed {tag} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
     };
     let id_a = "123e4567-e89b-12d3-a456-426655440021";
     let id_b = "123e4567-e89b-12d3-a456-426655440022";
@@ -423,10 +497,20 @@ fn resume_by_name() {
         .output()
         .expect("spawn resume name");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "exit: {:?}; stderr: {stderr}", out.status.code());
-    assert!(stderr.contains(&format!("Session: {id_b} (loaded)")), "stderr: {stderr}");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {stderr}",
+        out.status.code()
+    );
+    assert!(
+        stderr.contains(&format!("Session: {id_b} (loaded)")),
+        "stderr: {stderr}"
+    );
     let joined = message_texts(&captured_bodies(&req3)[0]).join("\n---\n");
-    assert!(joined.contains("seed b"), "history must be injected: {joined}");
+    assert!(
+        joined.contains("seed b"),
+        "history must be injected: {joined}"
+    );
 
     // Ambiguous: add a second session named "alphawork".
     let id_c = "123e4567-e89b-12d3-a456-426655440023";
@@ -439,8 +523,14 @@ fn resume_by_name() {
         .expect("spawn ambiguous");
     assert_eq!(out_amb.status.code(), Some(2));
     let stderr_amb = String::from_utf8_lossy(&out_amb.stderr);
-    assert!(stderr_amb.contains("multiple sessions named 'alphawork'"), "stderr: {stderr_amb}");
-    assert!(stderr_amb.contains(id_a) && stderr_amb.contains(id_c), "candidates listed: {stderr_amb}");
+    assert!(
+        stderr_amb.contains("multiple sessions named 'alphawork'"),
+        "stderr: {stderr_amb}"
+    );
+    assert!(
+        stderr_amb.contains(id_a) && stderr_amb.contains(id_c),
+        "candidates listed: {stderr_amb}"
+    );
 
     // Zero hits.
     let (p6, _r6) = start_scripted_mock(vec![text_response("unused")]);
@@ -450,7 +540,10 @@ fn resume_by_name() {
         .expect("spawn none");
     assert_eq!(out_none.status.code(), Some(1));
     let stderr_none = String::from_utf8_lossy(&out_none.stderr);
-    assert!(stderr_none.contains("session not found"), "stderr: {stderr_none}");
+    assert!(
+        stderr_none.contains("session not found"),
+        "stderr: {stderr_none}"
+    );
 }
 
 /// Bare `--resume` in non-interactive mode (piped stdin / --print) exits 2.
@@ -465,7 +558,10 @@ fn bare_resume_non_interactive_exits_2() {
         .expect("spawn bare resume with --print");
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("--resume requires a session id or name"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("--resume requires a session id or name"),
+        "stderr: {stderr}"
+    );
 
     // Without --print, stdin is piped (not a tty) -> also exit 2.
     let (port2, _reqs2) = start_scripted_mock(vec![text_response("unused")]);
@@ -486,7 +582,10 @@ fn continue_and_resume_together_exits_2() {
         .expect("spawn conflict");
     assert_eq!(out.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("--continue and --resume cannot be used together"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("--continue and --resume cannot be used together"),
+        "stderr: {stderr}"
+    );
 }
 
 /// FR-010-10 / PM ruling 8: `--session-id` wins over `--continue`, with a stderr note.
@@ -503,15 +602,34 @@ fn session_id_beats_continue() {
 
     let (port2, req2) = start_scripted_mock(vec![text_response("WINNER")]);
     let out2 = base_command(&fx, &format!("http://127.0.0.1:{port2}"))
-        .args(["--session-id", id, "--continue", "--print", "after precedence"])
+        .args([
+            "--session-id",
+            id,
+            "--continue",
+            "--print",
+            "after precedence",
+        ])
         .output()
         .expect("spawn precedence");
     let stderr2 = String::from_utf8_lossy(&out2.stderr);
-    assert!(out2.status.success(), "exit: {:?}; stderr: {stderr2}", out2.status.code());
-    assert!(stderr2.contains("--session-id takes precedence over --continue"), "stderr: {stderr2}");
-    assert!(stderr2.contains(&format!("Session: {id} (loaded)")), "stderr: {stderr2}");
+    assert!(
+        out2.status.success(),
+        "exit: {:?}; stderr: {stderr2}",
+        out2.status.code()
+    );
+    assert!(
+        stderr2.contains("--session-id takes precedence over --continue"),
+        "stderr: {stderr2}"
+    );
+    assert!(
+        stderr2.contains(&format!("Session: {id} (loaded)")),
+        "stderr: {stderr2}"
+    );
     let joined = message_texts(&captured_bodies(&req2)[0]).join("\n---\n");
-    assert!(joined.contains("seed precedence"), "explicit --session-id session must be loaded: {joined}");
+    assert!(
+        joined.contains("seed precedence"),
+        "explicit --session-id session must be loaded: {joined}"
+    );
 }
 
 /// `--no-session-persistence` writes no session record and no history file.
@@ -523,10 +641,22 @@ fn no_session_persistence_writes_nothing() {
         .args(["--no-session-persistence", "--print", "ephemeral"])
         .output()
         .expect("spawn ommd");
-    assert!(out.status.success(), "exit: {:?}; stderr: {}", out.status.code(), String::from_utf8_lossy(&out.stderr));
-    assert!(session_records(&fx.sessions).is_empty(), "no session record may be written");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        session_records(&fx.sessions).is_empty(),
+        "no session record may be written"
+    );
     let jsonl_count = std::fs::read_dir(&fx.sessions)
-        .map(|rd| rd.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl")).count())
+        .map(|rd| {
+            rd.flatten()
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".jsonl"))
+                .count()
+        })
         .unwrap_or(0);
     assert_eq!(jsonl_count, 0, "no history file may be written");
 }
@@ -592,7 +722,11 @@ fn budget_truncates_oldest_turns_and_keeps_tool_pairs() {
         .output()
         .expect("spawn truncated resume");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "exit: {:?}; stderr: {stderr}", out.status.code());
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {stderr}",
+        out.status.code()
+    );
 
     let bodies = captured_bodies(&reqs);
     assert_eq!(bodies.len(), 1);
@@ -601,22 +735,51 @@ fn budget_truncates_oldest_turns_and_keeps_tool_pairs() {
     let joined = message_texts(body).join("\n---\n");
 
     // Turn 1 dropped; turns 2 and 3 kept.
-    assert!(!joined.contains("BIGTURN1"), "oldest turn must be dropped: {joined}");
-    assert!(!joined.contains("TURN1_REPLY_MARKER"), "oldest turn must be dropped: {joined}");
-    assert!(joined.contains("TOOLB_USER"), "tool turn must be kept: {joined}");
-    assert!(raw_body.contains("TOOLB_RESULT"), "tool result must be kept: {raw_body}");
-    assert!(joined.contains("KEEPC_USER"), "newest turn must be kept: {joined}");
-    assert!(joined.contains("NEXT_PROMPT"), "current prompt must be present: {joined}");
+    assert!(
+        !joined.contains("BIGTURN1"),
+        "oldest turn must be dropped: {joined}"
+    );
+    assert!(
+        !joined.contains("TURN1_REPLY_MARKER"),
+        "oldest turn must be dropped: {joined}"
+    );
+    assert!(
+        joined.contains("TOOLB_USER"),
+        "tool turn must be kept: {joined}"
+    );
+    assert!(
+        raw_body.contains("TOOLB_RESULT"),
+        "tool result must be kept: {raw_body}"
+    );
+    assert!(
+        joined.contains("KEEPC_USER"),
+        "newest turn must be kept: {joined}"
+    );
+    assert!(
+        joined.contains("NEXT_PROMPT"),
+        "current prompt must be present: {joined}"
+    );
 
     // Tool pairing intact: every tool_use has a tool_result and vice versa.
     let uses = tool_use_ids(body);
     let results = tool_result_ids(body);
-    assert_eq!(uses, vec!["call_B".to_string()], "exactly the turn-2 tool_use survives");
-    assert_eq!(results, vec!["call_B".to_string()], "its tool_result survives too");
+    assert_eq!(
+        uses,
+        vec!["call_B".to_string()],
+        "exactly the turn-2 tool_use survives"
+    );
+    assert_eq!(
+        results,
+        vec!["call_B".to_string()],
+        "its tool_result survives too"
+    );
 
     // Truncation marker rides along as a system-role message (NFR-010-06).
     let system = body["system"].as_str().unwrap_or("");
-    assert!(system.contains("Earlier conversation truncated"), "marker must be a system message; system was: {system:?}");
+    assert!(
+        system.contains("Earlier conversation truncated"),
+        "marker must be a system message; system was: {system:?}"
+    );
 }
 
 /// FR-010-08/09 with budget=1: only the newest turn survives and the marker is emitted.
@@ -634,18 +797,41 @@ fn budget_one_keeps_only_newest_turn() {
         .args(["--resume", id, "--print", "NEXT_PROMPT"])
         .output()
         .expect("spawn truncated resume");
-    assert!(out.status.success(), "exit: {:?}; stderr: {}", out.status.code(), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let bodies = captured_bodies(&reqs);
     let body = &bodies[0];
     let joined = message_texts(body).join("\n---\n");
-    assert!(joined.contains("KEEPC_USER"), "newest turn must survive: {joined}");
-    assert!(!joined.contains("TOOLB_USER"), "older tool turn must be dropped: {joined}");
-    assert!(!joined.contains("BIGTURN1"), "oldest turn must be dropped: {joined}");
-    assert!(tool_use_ids(body).is_empty(), "no tool_use may survive truncation to the newest turn");
-    assert!(tool_result_ids(body).is_empty(), "no orphan tool_result may remain");
+    assert!(
+        joined.contains("KEEPC_USER"),
+        "newest turn must survive: {joined}"
+    );
+    assert!(
+        !joined.contains("TOOLB_USER"),
+        "older tool turn must be dropped: {joined}"
+    );
+    assert!(
+        !joined.contains("BIGTURN1"),
+        "oldest turn must be dropped: {joined}"
+    );
+    assert!(
+        tool_use_ids(body).is_empty(),
+        "no tool_use may survive truncation to the newest turn"
+    );
+    assert!(
+        tool_result_ids(body).is_empty(),
+        "no orphan tool_result may remain"
+    );
     let system = body["system"].as_str().unwrap_or("");
-    assert!(system.contains("Earlier conversation truncated"), "marker must be a system message; system was: {system:?}");
+    assert!(
+        system.contains("Earlier conversation truncated"),
+        "marker must be a system message; system was: {system:?}"
+    );
 }
 
 /// FR-010-08: `OMMD_HISTORY_BUDGET=0` means unlimited — everything is injected, no marker.
@@ -663,18 +849,29 @@ fn budget_zero_means_unlimited() {
         .args(["--resume", id, "--print", "NEXT_PROMPT"])
         .output()
         .expect("spawn unlimited resume");
-    assert!(out.status.success(), "exit: {:?}; stderr: {}", out.status.code(), String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {}",
+        out.status.code(),
+        String::from_utf8_lossy(&out.stderr)
+    );
 
     let bodies = captured_bodies(&reqs);
     let body = &bodies[0];
     let joined = message_texts(body).join("\n---\n");
-    assert!(joined.contains("BIGTURN1"), "oldest turn must be kept with unlimited budget");
+    assert!(
+        joined.contains("BIGTURN1"),
+        "oldest turn must be kept with unlimited budget"
+    );
     let raw_body = serde_json::to_string(body).unwrap();
     assert!(joined.contains("TOOLB_USER"));
     assert!(raw_body.contains("TOOLB_RESULT"));
     assert!(joined.contains("KEEPC_USER"));
     let system = body["system"].as_str().unwrap_or("");
-    assert!(!system.contains("Earlier conversation truncated"), "no marker expected with unlimited budget");
+    assert!(
+        !system.contains("Earlier conversation truncated"),
+        "no marker expected with unlimited budget"
+    );
 }
 
 /// Invalid OMMD_HISTORY_BUDGET falls back to the default with a stderr warning.
@@ -689,8 +886,15 @@ fn budget_invalid_value_warns_and_uses_default() {
         .output()
         .expect("spawn with bad budget");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "exit: {:?}; stderr: {stderr}", out.status.code());
-    assert!(stderr.contains("OMMD_HISTORY_BUDGET"), "expected budget warning; stderr: {stderr}");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {stderr}",
+        out.status.code()
+    );
+    assert!(
+        stderr.contains("OMMD_HISTORY_BUDGET"),
+        "expected budget warning; stderr: {stderr}"
+    );
 }
 
 /// `--resume` on a record whose history file is missing must not crash: it
@@ -708,7 +912,11 @@ fn resume_with_missing_history_file_is_fine() {
         "name": null,
         "cwd": fx.cwd.to_str().unwrap(),
     });
-    std::fs::write(fx.sessions.join(format!("{id}.json")), serde_json::to_string_pretty(&record).unwrap()).unwrap();
+    std::fs::write(
+        fx.sessions.join(format!("{id}.json")),
+        serde_json::to_string_pretty(&record).unwrap(),
+    )
+    .unwrap();
 
     let (port, _reqs) = start_scripted_mock(vec![text_response("NOHIST_OK")]);
     let out = base_command(&fx, &format!("http://127.0.0.1:{port}"))
@@ -716,8 +924,15 @@ fn resume_with_missing_history_file_is_fine() {
         .output()
         .expect("spawn resume without history");
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(out.status.success(), "exit: {:?}; stderr: {stderr}", out.status.code());
-    assert!(stderr.contains(&format!("Session: {id} (loaded)")), "stderr: {stderr}");
+    assert!(
+        out.status.success(),
+        "exit: {:?}; stderr: {stderr}",
+        out.status.code()
+    );
+    assert!(
+        stderr.contains(&format!("Session: {id} (loaded)")),
+        "stderr: {stderr}"
+    );
 }
 
 /// OMMD_DEBUG=1 prints the injection summary to stderr.
@@ -739,6 +954,13 @@ fn omd_debug_prints_injection_summary() {
         .output()
         .expect("spawn debug run");
     let stderr2 = String::from_utf8_lossy(&out2.stderr);
-    assert!(out2.status.success(), "exit: {:?}; stderr: {stderr2}", out2.status.code());
-    assert!(stderr2.contains("history: injected"), "expected injection summary in stderr: {stderr2}");
+    assert!(
+        out2.status.success(),
+        "exit: {:?}; stderr: {stderr2}",
+        out2.status.code()
+    );
+    assert!(
+        stderr2.contains("history: injected"),
+        "expected injection summary in stderr: {stderr2}"
+    );
 }

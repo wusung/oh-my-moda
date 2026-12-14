@@ -30,7 +30,7 @@ omd 對應設計（命名一律 `OMMD_*`，依 REQ-184 裁決；CC 的 `claude-*
 
 - **FR-197-01 建立與路徑導出**：session 啟動時立即建立 `<root>/ommd-<uid>/<slug>/<session-id>/scratchpad/`（Windows 為對應格式；Lead 2026-12-05 裁決，OQ-2）；`ommd-<uid>` 層以 `0700` 建立；已存在則沿用；建立失敗走 FR-197-08 降級，不中斷 session。
 - **FR-197-02 權限整合**：scratchpad 路徑（含其子樹）之讀／寫／改**不觸發權限提示**；優先序：使用者 `deny` 規則 > scratchpad 豁免；scratchpad 外路徑照現行權限流程。**plan 模式：放行 scratchpad 寫入（PM 2026-12-05 裁決，OQ-1；deny 規則仍優先）**。scratchpad 路徑須納入 REQ-172（blockWritesOutsideWorkingDirectories）之豁免清單語意，避免兩規格互相否決。
-- **FR-197-03 system prompt 注入**：system prompt 組裝時（CLAUDE.md 階層之後）注入一段說明，內容至少含：scratchpad 絕對路徑、應優先用它而非 `/tmp`、此處檔案會隨 session 資料一起被清除、交付物須寫回專案。`--append-system-prompt` 之外的既有旗標不受影響。**bare 模式（`--bare`／最小 prompt）：不注入說明段——bare＝零額外注入（Lead 2026-12-05 裁決，OQ-3）；但 bare 僅管 prompt，機制照常**：目錄照常建立、FR-197-02 權限豁免照常、`OMMD_SCRATCHPAD_DIR` 照常注入 Bash 子程序環境、hook `scratchpad_dir` 欄位照常帶。非 bare（預設與 `-p`）一律注入。
+- **FR-197-03 system prompt 注入**：system prompt 組裝時（AGENTS.md 階層之後）注入一段說明，內容至少含：scratchpad 絕對路徑、應優先用它而非 `/tmp`、此處檔案會隨 session 資料一起被清除、交付物須寫回專案。`--append-system-prompt` 之外的既有旗標不受影響。**bare 模式（`--bare`／最小 prompt）：不注入說明段——bare＝零額外注入（Lead 2026-12-05 裁決，OQ-3）；但 bare 僅管 prompt，機制照常**：目錄照常建立、FR-197-02 權限豁免照常、`OMMD_SCRATCHPAD_DIR` 照常注入 Bash 子程序環境、hook `scratchpad_dir` 欄位照常帶。非 bare（預設與 `-p`）一律注入。
 - **FR-197-04 生命週期**：scratchpad 與 session transcript 同壽命（PM 2026-12-05 裁決，OQ-5：本 REQ 僅規定同壽命語義，**不自帶刪除實作**）——session 正常結束**不**刪除；`ommd` 的 session 清除路徑（REQ-069 `purge`、REQ-176 retention sweep，實作時）須一併刪除對應 scratchpad 樹。OS 層 `/tmp` 清理導致的提前消失為已知限制，寫入文件，不視為缺陷。
 - **FR-197-05 根目錄覆寫**：`OMMD_TMPDIR` 非空時作為根目錄（類比 CC `CLAUDE_CODE_TMPDIR`）；設為不可寫目錄 → FR-197-08 降級。
 - **FR-197-06 Hooks 與子程序**：

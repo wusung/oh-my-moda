@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# git 端防護：批次分支（batch-*）只收腳本產生的合併與報告（使用者 2026-12-08：「4 項都做」）。
+# 起因：批次 20261207-1854 platform 在批次分支自寫程式碼 commit、手動解衝突、合併訊息不合規（release.sh 依標準合併訊息辨識任務）。
+# 規則（只在目前分支是 batch-* 時）：
+#   合併 commit（有 MERGE_HEAD）：只有 batch-merge.sh／batch-done.sh（OMMD_BATCH_MERGE=1）能建立，訊息須為標準格式
+#     （`Merge branch '<分支>' into batch-<id>` 或 `Merge main into batch-<id>…`）；手動解衝突後 git commit 也擋。
+#   一般 commit：只能改測試報告、QA、批次報告、usage.md（lib-batch.sh BATCH_DOC_RE 白名單）。
+# 侷限：cherry-pick／rebase／fast-forward 不執行 commit-msg、detached HEAD 不檢查；最後一道是 batch-done.sh 開 PR 前的
+#   batch_history_check（合併內容須等於乾淨合併、來源須在批次單表格）。--no-verify／-n 由 git-guard 擋。安裝：scripts/git-hooks/install.sh
+br=$(git symbolic-ref --short -q HEAD) || exit 0
+[[ $br == batch-* ]] || exit 0
+. "$(dirname "$(readlink -f "$0")")/../lib-batch.sh" || { echo "commit-msg: 找不到 scripts/lib-batch.sh" >&2; exit 1; }
+msg=$(grep -m1 -v '^#' "$1")
+if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
+  [ "${OMMD_BATCH_MERGE:-}" = 1 ] || { echo "commit-msg: 批次分支 $br 的合併只能由 scripts/batch-merge.sh（任務）或 batch-done.sh 執行；衝突一律 git merge --abort 並寫 verify-fail，不得手動解衝突後 commit（skill reference/lifecycle.md 原 Git Worktree §4）" >&2; exit 1; }
+  batch_msg_ok "$msg" "$br" || { echo "commit-msg: 批次分支的合併訊息須為 \"Merge branch '<分支>' into $br\"（release.sh 依此辨識任務），實際：$msg" >&2; exit 1; }
+  exit 0
+fi
+bad=$(git diff --cached --name-only | grep -vE "$BATCH_DOC_RE" | head -5)
+[ -z "$bad" ] || { echo "commit-msg: 批次分支 $br 只能提交測試報告、QA、批次報告、usage.md（platform 不修改程式碼；需要的修正由 swe 從 main 開分支交合併單）：" >&2; sed 's/^/  /' <<<"$bad" >&2; exit 1; }
+exit 0

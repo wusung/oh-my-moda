@@ -4,8 +4,9 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::time::Duration;
 use tokio::time::timeout;
+use oh_my_moda_config::env::SENSITIVE_ENV_VARS;
 
-/// A tool for executing bash commands.
+/// A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management.
 pub struct BashTool;
 
 /// Default timeout for bash commands, per NFL-001.01.
@@ -45,7 +46,7 @@ impl Tool for BashTool {
     }
 
     fn description(&self) -> &'static str {
-        "A tool for executing bash commands."
+        "A tool for executing bash commands. Prefer specialized tools (Read/Write/Edit/Glob/Grep/WebFetch) for file operations; use bash only when no equivalent specialized tool exists or for shell-specific operations like building, testing, git, or package management."
     }
 
     fn input_schema(&self) -> Value {
@@ -89,12 +90,20 @@ impl Tool for BashTool {
         // is killed. Grandchildren in the same process group are not killed
         // (same practical limitation as before).
         let output = timeout(Duration::from_secs(bash_timeout_secs()), async {
-            tokio::process::Command::new("sh")
-                .arg("-c")
+            let mut cmd = tokio::process::Command::new("sh");
+            cmd.arg("-c")
                 .arg(command)
-                .kill_on_drop(true)
-                .output()
-                .await
+                .kill_on_drop(true);
+            // 移除敏感憑證變數，避免 bash 子行程繼承完整環境並將
+            // API 金鑰外洩給模型或任務執行的 SHELL=/bin/bash。
+            for var in SENSITIVE_ENV_VARS {
+                cmd.env_remove(var);
+            }
+            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
+            if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
+                cmd.env("OMMD_SCRATCHPAD_DIR", dir);
+            }
+            cmd.output().await
         }).await??;
 
         let stdout = String::from_utf8_lossy(&output.stdout);

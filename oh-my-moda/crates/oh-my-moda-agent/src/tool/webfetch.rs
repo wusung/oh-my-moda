@@ -20,7 +20,7 @@ impl Tool for WebFetchTool {
     }
 
     fn description(&self) -> &'static str {
-        "Download content from a URL."
+        "Download content from a URL. Prefer over bash curl/wget for web requests."
     }
 
     fn input_schema(&self) -> Value {
