@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-117-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 69f3bad888b6a829263ac47b4df527a08c16cb6b
+**Review：** PASS
+
+SA-217（PR #117，head 69f3bad888b6a829263ac47b4df527a08c16cb6b）審查通過。`agent-prompt` 子命令以位置參數 `<agent> <prompt>` 接受代理名稱或標籤，`resolve_agent` 依序做精確比對、不分大小寫精確比對、不分大小寫子字串標籤比對（須唯一）；不存在代理時 stderr 印錯誤並 `exit(1)`；回應經拋棄式 `Agent::forward_subagent` 取得且僅列印，不寫入主會話歷史；兩處編譯錯誤（`AgentType` 匯入、owned item collect 進 `Vec<&AgentType>`）已修正，單元測試補全 `resolve_agent` 與 `filter_by_label` 覆蓋；`docs/notes/swe/SA-217.md` 僅為 swe 筆記，不參與編譯。自動檢查確認無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源類/策略路徑、無憑證。REQ-217 AC-217-01～04 於代碼層級符合；AC-217-05（`cargo test --workspace` 全綠）以作者本機結果與 CI 最終判定為準。
