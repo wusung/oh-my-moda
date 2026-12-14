@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-127 (MAIN-DIRECT) 已全面收尾：(1) CI NOREGRESS run=49221447411 base=49219693108 known=0；(2) 寫入 docs/test-reports/MAIN-DIRECT.md 與 docs/qa/MAIN-DIRECT.md（CI run id、build/test 判定、BASE failed=0、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 無使用者入口功能（僅改 deny.toml advisories 設定），未追加 usage.md 教學；(4) commit 3aaa760a（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-deny-toml-fix 已移除、分支 MAIN-DIRECT-deny-toml-fix 已刪除；(6) herdr 通知 lead（wD:pT）已完成（agent_status=done），不通知 coordinator。**收尾完成：** 2026-12-14 14:59
