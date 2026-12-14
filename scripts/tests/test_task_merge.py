@@ -294,6 +294,12 @@ class TaskMerge(Repo):
         self.commit("main 改同檔")
         self.assertIn(" conflict（與 main 衝突", self.run_merge(), "GitHub UNKNOWN 時以本機 merge-tree 判定")
 
+    def test_unknown_mergeable_local_clean_approves(self):
+        """GitHub UNKNOWN、本機 merge-tree 可合併、review PASS → PR APPROVED（2026-12-14 #129 卡在 UNKNOWN）。"""
+        self.pr["mergeable"] = "UNKNOWN"
+        self.verdict("PASS")
+        self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
+
     def test_user_merge_paths_not_merged(self):
         self.git("checkout", "-q", self.BR, cwd=self.wt)
         self.write("docs/releases/next.md", "x\n", base=self.wt)   # 2026-12-12：task／fix 的 user-merge 只剩策略面與出版文件

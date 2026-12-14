@@ -13,6 +13,7 @@ pub use context::ContextSettings;
 pub use worktree::WorktreeSettings;
 
 use crate::model_policy::{DefaultResolution, ModelPolicy};
+use crate::permission_gate;
 use crate::permission_rules::{
     check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
@@ -131,6 +132,9 @@ pub struct Settings {
     /// 觸發 fail-closed 的來源檔案（僅路徑，不含內容）。
     #[serde(skip)]
     pub fail_closed_source: Option<String>,
+    #[serde(default)]
+    #[serde(rename = "disableAutoMode")]
+    pub disable_auto_mode: permission_gate::GateValue,
     /// REQ-175：政策鍵的 per-layer 原始值（由 `from_file` 填入；serde 不處理）。
     #[serde(skip)]
     pub model_policy_raw: PolicyRaw,
@@ -161,6 +165,10 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    #[serde(skip)]
+    pub disable_bypass_gate: permission_gate::GateState,
+    #[serde(skip)]
+    pub disable_auto_gate: permission_gate::GateState,
 }
 
 impl Default for Settings {
@@ -176,12 +184,15 @@ impl Default for Settings {
             sandbox: SandboxSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
+                disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
                 model_policy: ModelPolicy::default(),
                 fallback_model: None,
                 tools: None,
                 allowed_tools: None,
                 disallowed_tools: None,
+                disable_bypass_gate: permission_gate::GateState::default(),
+                disable_auto_gate: permission_gate::GateState::default(),
         }
     }
 }
@@ -331,6 +342,12 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    #[serde(default)]
+    #[serde(rename = "disableBypassPermissionsMode")]
+    pub disable_bypass_permissions_mode: permission_gate::GateValue,
+    #[serde(default)]
+    #[serde(rename = "disableAutoMode")]
+    pub disable_auto_mode: permission_gate::GateValue,
     /// Directory for saving plan files (default: "~/.moda/plans")
     #[serde(default = "default_plans_directory")]
     pub plans_directory: String,
@@ -702,27 +719,14 @@ impl Settings {
     }
 
     /// Load settings and report invalid permission rules (SA-125 / REQ-116).
-    ///
-    /// Sources, in order of precedence (single-file semantics preserved from
-    /// the original implementation — the first readable file wins for
-    /// non-permission keys):
-    ///   1. managed settings: `$OMMD_MANAGED_SETTINGS_FILE` (legacy `OMD_MANAGED_SETTINGS_FILE`
-    ///      honored with a once-per-process warning), else
-    ///      `/etc/oh-my-moda/managed-settings.json` (if present). Managed
-    ///      rules are merged ahead of the user/project file's rules
-    ///      (managed precedence) and are read-only for this process.
-    ///   2. $OMMD_SETTINGS_FILE (if set; legacy `OMD_SETTINGS_FILE` honored with a
-    ///      once-per-process warning)
-    ///   3. ./ommd.json or ./ommd.yaml (or ./ommd.yml)
-    ///   4. ./.claude/settings.json or ./.claude/settings.yaml
-    ///   5. ~/.ommd/settings.json or ~/.ommd/settings.yaml (or ~/.ommd/settings.yml)
-    ///   6. ~/.claude/settings.json or ~/.claude/settings.yaml (deprecated fallback;
-    ///      warns once per process when used)
-    ///
-    /// Invalid rules (see `permission_rules::check_rule`) are dropped from
-    /// the effective `permissions.allow`/`deny` lists and reported via
-    /// [`SettingsReport::issues`]; they are never silently kept and never
-    /// block startup (FR-116-04/05/06).
+    /// Sources, in order of precedence (first readable file wins for non-permission keys):
+    ///   1. managed settings (`$OMMD_MANAGED_SETTINGS_FILE`; else `/etc/oh-my-moda/managed-settings.json`).
+    ///   2. $OMMD_SETTINGS_FILE (legacy `OMD_SETTINGS_FILE`)
+    ///   3. ./ommd.json or ./ommd.yaml|yml
+    ///   4. ./.claude/settings.json|yaml
+    ///   5. ~/.ommd/settings.json|yaml or ~/.ommd/settings.yml
+    ///   6. ~/.claude/settings.json|yaml (deprecated fallback; warns once per process)
+    /// Invalid rules are dropped from `permissions.allow`/`deny` and reported via [`SettingsReport::issues`] (FR-116-04/05/06).
     pub fn load_with_report(safe_mode: bool) -> SettingsReport {
         if safe_mode {
             return SettingsReport {
@@ -825,11 +829,11 @@ impl Settings {
                 }
             }
         }
-
-        // merge_and_validate 彙總 policy 與 fallback 兩類警告（fallback 在前、policy 在後）。
-        let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer);
+        let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
+        let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
+        permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
             let base = default_env_model_base();
@@ -844,10 +848,7 @@ impl Settings {
         SettingsReport { settings, issues, warnings, sources }
     }
 
-    /// 分段解析 settings 檔（FR-153-12/13/15）：
-    /// 各 section（model/permissions/keybindings/hooks/skills/context/sandbox）獨立解析，
-    /// 單一 section 失敗不影響其他 section；permissions 或 sandbox 失敗 → `fail_closed`。
-    /// 整檔無法讀取／非物件頂層／YAML 無法轉換 → `Err`（呼叫端應視為 fail-closed）。
+    /// 分段解析 settings 檔（FR-153-12/13/15）：各 section 獨立解析；permissions/sandbox 失敗 → `fail_closed`；整檔不可讀 → `Err`。
     fn from_file<P: AsRef<Path>>(path: P) -> Result<ParsedSettings> {
         let path = path.as_ref();
         if !path.exists() {
@@ -924,13 +925,12 @@ impl Settings {
             sandbox,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
+            // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
+            disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
-            model_policy: ModelPolicy::default(),
-            // per-層解析在 merge_and_validate 合併後填入
-            fallback_model: None,
             tools: parse_tools_value(obj.get("tools")),
-            allowed_tools: None,
-            disallowed_tools: None,
+            // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
+            ..Settings::default()
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }

@@ -26,7 +26,7 @@
          fix 另加規則 4：不得改 .github/、scripts/，非新增檔單檔 ≤300 行）。PASS 依 head＋PR 說明 crc 快取（.pump/task-guard-<n>-<head12>-<crc>）。
          FAIL → 寫／追加 handoff/<ID>-verify-fail.md（實作缺陷）＋label merge-fail（與 review-fail 分開，2026-12-10 C2）→ PR REJECTED … merge-guard FAIL
          （推進器規則 10 以 swe-fix-start.sh 開 swe 在原分支修）；
-      ② mergeable＝CONFLICTING（UNKNOWN 時以本機 git merge-tree 判定）→ PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab，沒有就寫衝突退回單走 swe-fix 開 swe）；
+      ② mergeable＝CONFLICTING（UNKNOWN 時以本機 git merge-tree 判定：衝突→CONFLICTING、可合併→視同 MERGEABLE，2026-12-14 #129）→ PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab，沒有就寫衝突退回單走 swe-fix 開 swe）；
       ③ review 判定（同批次的 TaskID 清單格式）：FAIL → verify-fail（依清單分類）＋label review-fail＋留言；無判定 → PR WAIT（推進器開 review tab）；
       ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
          （PENDING／ERROR → WAIT；FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
@@ -182,6 +182,11 @@ class Merge:
             if not self.repo:
                 return self.fail_p("gh repo view 失敗（gh 未登入？）")
         return self.repo
+
+    def log_delete(self, n, r):
+        """合併後刪遠端分支沒刪成（keep：合併後有新 commit；fail：gh api 失敗）→ 記 patrol.log（原本靜默；殘留由推進器規則 16 pr_gc.py 回收，2026-12-14）。"""
+        if r in ("keep", "fail"):
+            self.ctx.log("pr", f"PR #{n} 合併後遠端分支 {self.B} 未刪除（{'遠端有合併後的新 commit' if r == 'keep' else 'gh api DELETE 失敗'}；規則 16 回收）")
 
     def url(self, n):
         return f"https://github.com/{self.need_repo()}/pull/{n}"
@@ -385,7 +390,7 @@ class Merge:
             return self.fail_p(f"PR #{n} 不是以 merge commit 合併（squash／rebase 會破壞任務辨識）")
         if self.ctx.git("merge-base", "--is-ancestor", self.head, M)[0]:
             return self.fail_p(f"merge commit {M} 不含 PR head {self.head}")
-        L.delete_remote_if(self.ctx, self.need_repo(), self.B, lambda rh: True)
+        self.log_delete(n, L.delete_remote_if(self.ctx, self.need_repo(), self.B, lambda rh: True))
         L.state_cleanup(self.ctx, n, self.B)
         self.ctx.log("pr", f"MERGED {self.B} PR #{n} → {M[:7]}")
         return self.out(f"PR MERGED #{n} {M}")
@@ -536,8 +541,9 @@ class Merge:
         if fails:
             return self.task_reject(n, "merge-guard FAIL", fails, "實作缺陷", label="merge-fail")
         mg = pr.get("mergeable") or ""
-        if mg in ("", "UNKNOWN") and ctx.git("merge-tree", "--write-tree", "--no-messages", base, h)[0] == 1:
-            mg = "CONFLICTING"   # GitHub 對久未更新的 PR 延遲計算回 UNKNOWN → 本機判定（2026-12-13 #37 在 conflict／CI PENDING 無 run 間來回跳）
+        if mg in ("", "UNKNOWN"):   # GitHub 對久未更新的 PR 延遲計算回 UNKNOWN → 本機 merge-tree 判定（2026-12-13 #37 在 conflict／CI PENDING 無 run 間來回跳）
+            # 本機可合併 → 視同 MERGEABLE（2026-12-14 #129：review PASS 後在 APPROVED／UNKNOWN 間來回 1 小時以上未合併；gh pr merge 仍由 GitHub 端最終把關）
+            mg = "CONFLICTING" if ctx.git("merge-tree", "--write-tree", "--no-messages", base, h)[0] == 1 else "MERGEABLE"
         if mg == "CONFLICTING":
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} conflict（與 main 衝突：退回 swe 在自己的 worktree 併 main、解衝突後以 task_pr.py 重推；腳本不代解）")
         v = L.review_verdict(ctx, n, h)
@@ -707,7 +713,7 @@ class Merge:
             return self.fail_p(f"PR #{n} 不是以 merge commit 合併（squash／rebase 會破壞任務辨識）")
         if self.head and ctx.git("merge-base", "--is-ancestor", self.head, M)[0]:
             return self.fail_p(f"merge commit {M} 不含 PR head {self.head}")
-        L.delete_remote_if(ctx, self.need_repo(), self.B, lambda rh: ctx.git("merge-base", "--is-ancestor", rh, M)[0] == 0)   # 遠端有合併後的新 commit 就不刪
+        self.log_delete(n, L.delete_remote_if(ctx, self.need_repo(), self.B, lambda rh: ctx.git("merge-base", "--is-ancestor", rh, M)[0] == 0))   # 遠端有合併後的新 commit 就不刪
         err = L.sync_main(ctx, M, f"PR #{n} merge {M[:7]}")
         if err:
             return self.fail_t(f"PR #{n} 已合入 GitHub（{M[:12]}），本機 main 同步失敗：{err}")

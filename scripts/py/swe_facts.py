@@ -4,7 +4,7 @@
 2026-12-05 起：dev-N 改 code＋本機 cargo check／test（2026-12-14；2026-12-10～13 不在本機編譯）＋commit→ 開 task PR（task_pr.py；PR 紀錄沿用合併單檔名 handoff/<ID>-merge-platform.md）→
   等 review／CI／合併（wait）→ FAIL 退回本人修（fix）／衝突（conflict）／合入（done）後由 lead 派下一個任務或關 tab。
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
-階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
+階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
       done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
 Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
@@ -24,6 +24,14 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 
 CONFLICT_MARK = "**退回原因：** 衝突"
+# swe 回報「無變更，請 lead 裁決」（2026-12-14 swe-20261316／SA-216：功能已在 main、分支 0 commit，推進器卻依 dev「尚無 commit」每 10 分鐘催 swe 改程式碼，
+#   名額一直被佔、lead 沒被推）：派工單 ## Reply 有下列標記且分支 0 commit、無未提交改動 → decide（推進器規則 2 改推 lead 結案或重派、關 tab）
+DECIDE_RE = re.compile(r"請\s*[Ll]ead\s*裁決|無(額外|任何)?(程式碼)?變更|無分支差異|已在 main\S{0,6}實作")
+
+
+def asks_lead(h):
+    """派工單 h 的 ## Reply 區有「請 lead 裁決／無變更」結論 → True。"""
+    return bool(h) and bool(DECIDE_RE.search(L.reply_section(h) or ""))
 
 
 def mtime(p):
@@ -165,6 +173,8 @@ def facts(ctx, lbl, cwds=()):
             return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if n == 0 and handed():
             return ("wait", tid, f"分支已合入 main（PR 已合併，紀錄 {mr}），等收尾與出版；這段時間不要改分支。")
+        if n == 0 and asks_lead(h):
+            return ("decide", tid, f"swe 回報無變更、請 lead 裁決（{hs} 的 ## Reply），分支 {br} 相對 main 0 個 commit、無未提交改動；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
         if n == 0:
             return ("dev", tid, f"{wt}（分支 {br}）尚無 commit。下一步：依交接單 {hs} 改程式碼，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if handed():

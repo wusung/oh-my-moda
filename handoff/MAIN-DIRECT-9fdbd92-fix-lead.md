@@ -25,3 +25,7 @@
 **驗收：** task PR CI build-test 實際執行 cargo test，`a4_real_git_guard_blocks_git_stash` PASS（附 run id）。
 **另開（非 P0）：** SA-242／SA-238 CI log `could not lock config file /dev/null`（`GIT_CONFIG_GLOBAL=/dev/null` 下有步驟寫 global config），可另開單。
 **main 修好後：** coordinator 重推 PR #123。
+
+---
+
+**Done：** PR #126 已合入 main（0aa8b64e8dbb），`a4_real_git_guard_blocks_git_stash` CI build-test PASS，main CI 紅燈已解決。合併單已封存至 handoff/archive/MAIN-DIRECT-9fdbd92-fix-merge-platform.md（commit b622ec48）。結案。

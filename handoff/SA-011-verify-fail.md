@@ -23,3 +23,14 @@ FAIL SA-011 合併衝突：oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
 > Auto-merging oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
 > CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-agent/src/agent.rs
 > Automatic merge failed; fix conflicts and then commit the result.
+
+## 重驗：PR #129 CI FAIL（run 49274179702）（head 67071282fc5a2c64ea18e5d3ab77d80a2fa96ac8）
+**來源：** 任務分支 `SA-011-swe-20261336` 的 PR #129 CI FAIL（run 49274179702）（head 67071282fc5a2c64ea18e5d3ab77d80a2fa96ac8），PR https://github.com/wusung/oh-my-moda/pull/129
+**失敗項目**：CI FAIL（run 49274179702）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49274179702 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-011` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
