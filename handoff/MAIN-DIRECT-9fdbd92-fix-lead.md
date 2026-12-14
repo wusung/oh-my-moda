@@ -17,3 +17,11 @@
 **Notes:** main 修好後 coordinator 重推 PR #123。
 
 ## Reply
+
+**lead 指派：** swe-20261326（P0 搶佔，優先於排隊中的 Redo/verify-fail；依 roles.md 搶佔規則）。
+**worktree：** 從 main 建立 `MAIN-DIRECT-9fdbd92-fix-swe-20261326`。
+**修復內容：** `oh-my-moda/crates/oh-my-moda-cli/tests/boot3_hooks.rs` 的 `a4_real_git_guard_blocks_git_stash` fixture（hook_cmd），改成 POSIX sh 語法（將 `<<<"$in"` here-string 改為 `printf '%s' "$in" | jq …`），或 hook 命令明確用 `bash`；消除 `sh: 2: Syntax error: redirection unexpected`（Ubuntu /bin/sh 為 dash 不支援 here-string）。
+**開 PR：** swe 在 worktree commit 後，以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-DIRECT-9fdbd92-fix` 開 task PR；不得在主 tree commit。
+**驗收：** task PR CI build-test 實際執行 cargo test，`a4_real_git_guard_blocks_git_stash` PASS（附 run id）。
+**另開（非 P0）：** SA-242／SA-238 CI log `could not lock config file /dev/null`（`GIT_CONFIG_GLOBAL=/dev/null` 下有步驟寫 global config），可另開單。
+**main 修好後：** coordinator 重推 PR #123。
