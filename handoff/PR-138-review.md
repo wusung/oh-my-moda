@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-138-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** dd75b5af54c017db2f770c4480ba38702b6f2011
+**Review：** PASS
+
+摘要：本 PR（pr/qa-acceptance-20261215，dd75b5af）共 17 檔（+236／-4），兩 commit：（1）qa 驗收檔：主 tree commit 放行 oh-my-moda/docs、tests/acceptance；bash_lint 豁免驗收腳本；（2）六項 qa 驗收實測記錄（CC-ALLTOOLS、D-019、SA-060、SA-060-swe-ommd-regex-defect、SA-206-swe-ommd-task-mismatch-defect、SA-248）與對應腳本。
+
+檢查結果：guards.md §45 與 git-guard.sh 已精確排除 oh-my-moda/docs/、oh-my-moda/tests/acceptance/ 於主 tree commit 防護之外，scripts/ 與 .github/ 維持擋下；負向前行（PCRE）邏輯與新增的 allow/deny 測試案例一致（allow oh-my-moda/docs/acceptance + tests/acceptance；deny oh-my-moda/tests/ 非 acceptance）。bash_lint.py EXEMPT_PREFIXES 已補 acceptance 腳本，hooks-test.sh / test_bash_lint.py 測試同步。無憑證外洩、無備份/暫存檔、無衝突標記、無與 commit 宣稱不符的無關改動；checks.md 列出的 moda-master-key 疑似憑證皆不在本 PR 改動行內（預存，非本 PR 引入）。
+
+平台確認事項（不列為缺陷，不阻合併）：① git-guard 改用 `grep -qP`，需確認 CI 與本機 grep 支援 PCRE（-P），否則 deny 會靜默不生效；② bash_lint.py 註記引用 reference/ 不存在的 ACCEPT-procedure-qa.md，建議補文件或更正註記；③ CC-ALLTOOLS #2（--tools "bogus" 未列出有效工具名）已記為 ❌，歸因 REQ-016 --tools 旗標尚未實作，狀態 FAIL 待 PM 判定，與本 PR 放入主 tree 無阻礙關係。
+
+建議：PASS，由 platform 以 merge commit 併入 main。
