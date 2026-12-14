@@ -17,7 +17,7 @@
 ## Reply
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 798bdffc；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 798bdffc（以腳本輸出為準；system prompt 快照的 92916dd0 與 handoff 檔先前寫入的 5ca62497 均已過時，以下均以腳本真實輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 9fa4e020；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 9fa4e020（以腳本輸出為準；system prompt 快照的 92916dd0 與 handoff 檔先前寫入的 5ca62497 均已過時，以下均以腳本真實輸出為準）。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
