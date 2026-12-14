@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-115-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 3d041f6cdda63972eb7591f9fabd0768f0d52738
+**Review：** PASS
+
+判定摘要：PR #115（3d041f6c）僅改 3 檔（.claude/skills/oh-my-moda-workflow/reference/automation.md 規則 15、scripts/py/work_audit.py、scripts/tests/test_work_audit.py），與 commit 訊息「等 review 的 PR 判 QUEUED」一致。work_audit.py 在「推進器（開 review tab）」的等-review PR 上，唯一 review tab 正在審別 PR（read_rec 回傳且 pane 存在）時判 QUEUED、依序審查；未開工紀錄、或審的就是本 PR、或 review tab 不在 → 照常 STALE。測試 test_pr_waiting_review_queue 涵蓋三種情況。automation.md 已同步補寫依序審規則。未發現正確性 bug、未刪除既有行為、無無關改動、未繞過防護、無憑證外洩，流程改動已同步更新 reference 檔。
