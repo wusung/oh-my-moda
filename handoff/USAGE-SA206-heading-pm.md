@@ -16,3 +16,10 @@
 **Notes:** 順帶：PM 交辦的「usage.md Stop hook 連續擋 2 次 → 3 次」可在同一次更新一併處理。
 
 ## Reply
+
+處置：commit 4ad5d5d2（docs/usage.md）。
+1. `ommd --help` 有 `--vscode-insiders`（rg 回傳 1），故保留該段落，並把 `（對應 SA-206）` 改為 `（對應 SA-222）`（backlog SA-222 為 VS Code Insiders，REQ-222，已 Done）。
+2. `### --list-models` 段落加上 `（對應 SA-206）`，使下次公告指向正確段落（backlog SA-206 為 `--list-models`，REQ-206-list-models.md）。
+3. Stop hook 連續擋 2 次→3 次：docs/usage.md 目前無「連續擋 2 次」這段文字（搜尋無匹配），故無可改；待文件補入 Stop hook 段落時再併入修正（依 PM-2026-12-06-usage-hook-platform.md，不單獨開批次）。
+
+**Done：** USAGE-SA206-heading 已結案。commit 4ad5d5d2 已修正 docs/usage.md：--vscode-insiders 改對應 SA-222，--list-models 加對應 SA-206；Stop hook 次數文件修正無可改（usage.md 無該段落）。

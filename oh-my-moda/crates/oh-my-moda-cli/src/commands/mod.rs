@@ -1,6 +1,7 @@
 pub(crate) mod agent_prompt;
 pub(crate) mod auth;
 pub(crate) mod default;
+pub(crate) mod doctor;
 pub(crate) mod forward_subagent;
 pub(crate) mod instance;
 pub(crate) mod memory;

@@ -573,6 +573,8 @@ pub(crate) enum Commands {
     /// Manage authentication (login/logout/status) (REQ-221)
     #[command(subcommand)]
     Auth(AuthCommands),
+    /// Diagnose installation health (REQ-065).
+    Doctor,
 }
 
 #[derive(Debug, clap::Subcommand)]
