@@ -25,7 +25,7 @@
 主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=BOOT-3,SA-060,SA-215,SA-217,SA-242 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-242 prior=7 deferred= base=main cut=8738073a picks=0 reverts=0
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-242 prior=7 deferred= base=main cut=b7e65c42 picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -44,7 +44,7 @@
   ⚠ 未結的出版阻斷單：RELEASE-fail-v0.2.0-rc.2-triage.md
 STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 ```
-  註：v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold。
+  註：v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold（`~/.local/state/oh-my-moda/release/hold` 不存在）。
 - release-plan.sh：各排除／略過項逐項判斷後全部保留，欄位無變更，未執行 release-plan.sh，故無新 PLAN OK。計畫檔 docs/releases/next.md 現狀：`**排除：** SA-010 SA-205 SA-208 SA-209`、`**納入：** SA-212@0.6.0`、`**略過：** 3dfe7c3b3350`。既執行：`PLAN OK 略過 3dfe7c3b3350 10314163`（計畫檔 docs/releases/next.md 略過欄已為僅 3dfe7c3b3350）。
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```

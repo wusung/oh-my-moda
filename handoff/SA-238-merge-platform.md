@@ -30,3 +30,5 @@ c746d3bd SA-238: 修正環境資訊注入型別錯誤（PathBuf→Path）
 - 包含平台資訊（作業系統、架構，例如 Linux x86_64）
 - 包含當前日期（YYYY-MM-DD）
 - git 狀態反映目前分支與是否有未提交變更
+
+**已合入：** PR #119 a37a49d6a566dfab6072f68f20e3c80d5d4440e0（pr_merge.py）
