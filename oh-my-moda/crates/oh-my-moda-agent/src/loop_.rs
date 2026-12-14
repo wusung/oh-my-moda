@@ -2,6 +2,7 @@ use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
+mod merge_args;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -551,37 +552,14 @@ impl AgenticLoop {
             }
         }
 
-        // Merge global arguments into tool call arguments
-        let mut merged_args = tool_call.args.clone();
-        if let Some(global_args) = arguments {
-            if let Some(tool_args) = merged_args.as_object_mut() {
-                if let Some(global_obj) = global_args.as_object() {
-                    for (k, v) in global_obj {
-                        // Only merge non-null global arguments as defaults
-                        if !v.is_null() {
-                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                        }
-                    }
-                }
-            }
-        }
+        let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
 
-        // REQ-189 FR-189-04/09：worktree 內部存取隔離——在 worktree 內執行的工具，
-        // 僅允許存取 worktree 路徑內的檔案（或 .worktreeinclude 安全名單內的路徑）。
-        if let Some(path) = worktree_access::tool_main_path(&tool_call.name, &merged_args) {
-            let is_write = worktree_access::is_write_tool(&tool_call.name, &merged_args);
-            if !worktree_access::is_path_allowed(&path, &self.settings, is_write) {
-                let deny_msg = format!(
-                    "permission denied: worktree isolation blocks access to '{}' outside current worktree",
-                    path.display()
-                );
-                guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
-                if render_tool_events {
-                    crate::tool_render::render_tool_result(&deny_msg, true);
-                }
-                tool_results.push(deny_msg.clone());
-                return Ok(deny_msg);
-            }
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
+            if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
+            tool_results.push(deny_msg.clone());
+            return Ok(deny_msg);
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.

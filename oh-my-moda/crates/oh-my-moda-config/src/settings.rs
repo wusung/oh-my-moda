@@ -7,6 +7,11 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod context;
+mod worktree;
+pub use context::ContextSettings;
+pub use worktree::WorktreeSettings;
+
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_rules::{
     check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
@@ -402,18 +407,6 @@ impl Default for HookCommand {
     }
 }
 
-/// Worktree configuration (REQ-189 FR-189-07).
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct WorktreeSettings {
-    /// `fresh`（預設，以目前主分支最新為基礎）或 `head`（以當前 HEAD 為基礎）。
-    #[serde(default = "default_base_ref")]
-    pub base_ref: String,
-}
-
-fn default_base_ref() -> String {
-    "fresh".to_string()
-}
-
 /// Permission mode for the agent.
 #[derive(Debug, Deserialize, Clone, Copy, Default, PartialEq)]
 pub enum PermissionMode {
@@ -500,30 +493,6 @@ pub struct SkillsSettings {
 
 impl SkillsSettings {
     fn default_auto_load() -> bool {
-        true
-    }
-}
-
-/// Context management configuration
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct ContextSettings {
-    /// Enable automatic context compaction. Can be "auto", "tokens:<threshold>", or "disabled"
-    #[serde(default)]
-    pub autocompact: String,
-    /// Maximum summary length as percentage of original (0-100)
-    #[serde(default = "ContextSettings::default_summary_length")]
-    pub summary_length: u8,
-    /// Whether to preserve /remember items during compaction
-    #[serde(default = "ContextSettings::default_preserve_remember")]
-    pub preserve_remember: bool,
-}
-
-impl ContextSettings {
-    fn default_summary_length() -> u8 {
-        30 // 30% of original length by default
-    }
-
-    fn default_preserve_remember() -> bool {
         true
     }
 }
