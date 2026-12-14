@@ -8,7 +8,7 @@
 set -uo pipefail
 . "$(dirname "$0")/lib-roles.sh"
 id=${1:?用法：swe-fix-start.sh <TaskID> [--rel]}
-rel=""; case "$id" in RELEASE-v*|REGRESS-*|*-backport-*) rel=rel- ;; esac; [ "${2:-}" = --rel ] && rel=rel-
+rel=""; case "$id" in RELEASE-v*|REGRESS-*|*-backport-*) rel=rel- ;; esac; [ "${2:-}" = --rel ] && rel=rel-; [ -n "$REL_ON" ] || rel=""
 exec 7>"$COORD/.swe-fix.lock"; flock -w 60 7 || { echo "SWE-FIX SKIP 另一個 swe-fix-start 執行中"; exit 0; }
 mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
