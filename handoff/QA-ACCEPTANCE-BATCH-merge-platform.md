@@ -2,9 +2,9 @@
 **PR:** #148 https://github.com/wusung/oh-my-moda/pull/148
 **分支：** QA-ACCEPTANCE-BATCH-swe-20261361
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/QA-ACCEPTANCE-BATCH-swe-20261361
-**Head：** 3a7b6fa050480c19c208a7e8018389d374fe622a
+**Head：** 3049ecc6d2f712fd22b6e4c61228f8c06ec5c127
 **標題：** 提交積壓驗收文件與需求規格（oh-my-moda/）
-**開立：** task_pr.py 2026-12-15 06:00:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 06:17:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 緣由

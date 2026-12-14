@@ -14,4 +14,6 @@
 
 ## Reply
 
+**Done：** PR-144（SA-220）收尾全部完成：CI NOREGRESS run=49391007854 base=49370374501 known=0；報告 docs/test-reports/SA-220.md 與 docs/qa/SA-220.md 已寫入；docs/usage.md 已追加 session 子命令教學；commit fa9e18eb（pathspec 3 檔）；worktree 與分支 SA-220-swe-20261357 已清理；lead wD:pT 已通知（exit 0）。
+
 **收尾完成：** 2026-12-15 05:10
