@@ -60,7 +60,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；�
 
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**
 Redo High（lead）：SA-202、SA-203、D-023
-Pending High（lead）：SA-201 Blocked（等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029、REBRAND-oh-my-jet-1（backlog 註明「歸屬 v0.7.0」，Pending High）、SA-242（開放線切點任務，Pending High；--plan-picks 任務欄 BOOT-3 SA-060 SA-215 SA-242）
+Pending High（lead）：SA-201 Blocked（等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029、REBRAND-oh-my-jet-1（backlog 註明「歸屬 v0.7.0」，Pending High）、SA-242（開放線切點任務，Pending High；--plan-picks 開放線 rc.1 任務欄 BOOT-3 SA-060 SA-215 SA-217 SA-242，其中 BOOT-3 Done、SA-060 Deployed 歸 0.6.0 線，不列為 v0.7.0 新開工）
 Pending Medium（lead）：SA-245（backlog 同 ID 另見 High 行，派工時與 lead 確認）、SA-255（Pending，P2；backlog 註明「歸屬 v0.7.0」，派工時與 lead 確認優先序）
 Pending P0（lead）：SA-249
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
@@ -86,7 +86,7 @@ SA-255（啟動畫面／歡迎框）與 REBRAND-oh-my-jet-1（商標 oh my moda 
 - 版號：v0.7.0（MINOR，計畫檔未寫 版號，自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
 - rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-14 17:08 尚未切過，最早於 2026-12-14 18:00 後窗口切。v0.6.0-rc.1 tag 已存在（rc1=ok），「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
 
-**本版目標任務：** 已詳列於上方 backlog 核對區塊（Redo High SA-202/SA-203/D-023；Pending High SA-201 Blocked/PARITY/SA-172/SA-173/SA-180/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-020/D-022/D-025～D-029/OMMD-TASK-TRACKING/OMMD-UTF8-ERROR/REBRAND-oh-my-jet-1；Pending Medium SA-245/SA-255(P2)；Pending P0 SA-249）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
+**本版目標任務：** 已詳列於上方 backlog 核對區塊（Redo High SA-202/SA-203/D-023；Pending High SA-201 Blocked/PARITY/SA-172/SA-173/SA-180/D-020/D-022/D-024/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/SA-242/OMMD-TASK-TRACKING/OMMD-UTF8-ERROR/REBRAND-oh-my-jet-1；Pending Medium SA-245；Pending P2 SA-255；Pending P0 SA-249）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 
 **PLAN OK 輸出：** 本次無排除／略過欄位變更，未重複執行 release-plan.sh，故無新 PLAN OK。既執行：`PLAN OK 略過 3dfe7c3b3350 10314163`（計畫檔 docs/releases/next.md 略過欄已為僅 3dfe7c3b3350，見上方執行輸出）。
 
