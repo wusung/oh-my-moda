@@ -1,12 +1,14 @@
 use crate::*;
 
-mod agents;
 mod attach;
-mod logs;
-mod stop;
+mod create;
 mod kill;
-mod rm;
+mod list;
+mod logs;
 mod respawn;
+mod respawn_one;
+mod rm;
+mod stop;
 
 pub(crate) async fn run(session_cmd: SessionCommands, args: Args, mcp_config: McpConfig) {
     // Extract needed args fields before calling load_settings to avoid moving parts of args
@@ -67,8 +69,8 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, mcp_config: Mc
     let session_manager = SessionManager::new(agent.subagent_manager.clone());
 
     match session_cmd {
-        SessionCommands::Agents => {
-            agents::run(&session_manager);
+        SessionCommands::List => {
+            list::run(&session_manager);
         }
         SessionCommands::Attach { id } => {
             attach::run(id, &session_manager);
@@ -85,8 +87,18 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, mcp_config: Mc
         SessionCommands::Rm { id } => {
             rm::run(id, &session_manager);
         }
-        SessionCommands::Respawn { id, all } => {
-            respawn::run(id, all, &session_manager);
+        SessionCommands::Respawn { id } => {
+            respawn::run(id, &session_manager);
+        }
+        SessionCommands::RespawnOne => {
+            respawn_one::run(&session_manager);
+        }
+        SessionCommands::Create { name } => {
+            create::run(
+                name,
+                args.agent.as_deref().unwrap_or("default"),
+                &session_manager,
+            );
         }
     }
 }
