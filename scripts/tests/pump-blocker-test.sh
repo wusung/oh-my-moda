@@ -78,6 +78,7 @@ chk "B0 規則 2：swe unknown 先觀察 SWE_UNKNOWN_GRACE（預設 900 秒）�
 OUT=$(jq -r --arg p wD:x9 "$(grep -oP "jq -r --arg p \"\\\$pane\" '\\K[^']*cwd[^']*" "$P0")" <<<'{"result":{"panes":[{"pane_id":"wD:x9","cwd":"/a b","foreground_cwd":"/c"}]}}' 2>&1)
 chk "B0 規則 2 的 jq 取出 cwd<TAB>foreground_cwd"  eq "$OUT" "/a b	/c"
 chk "Q9 lib-roles.sh source 時不 fork date -d；pump.sh 規則 7b 用同一常數"  bash -c '! grep -qF "date -d" "$1/scripts/lib-roles.sh" && grep -qF "\$DEVELOP_RETIRED_EPOCH" "$1/scripts/pump.sh" && ! grep -qF "2026-12-07 06:50\x27" "$1/scripts/pump.sh"' _ "$SRC"
+chk "Q10 規則 7d／8 派單名稱與收件人一致：triage-maindirect／triage-maintree → \$TRIAGE，不再有 lead-main*（2026-12-14）"  bash -c 'grep -qF "push \"triage-maindirect-\$k\" 86400 \"\$TRIAGE\"" "$1/scripts/pump.sh" && grep -qF "push \"triage-maintree-" "$1/scripts/pump.sh" && ! grep -qE "push \"lead-main(tree|direct)" "$1/scripts/pump.sh"' _ "$SRC"
 
 ########################################################################
 echo "== B1 閒置判斷（建立時間、已有 swe、已結）"
