@@ -57,3 +57,6 @@ REQ 檔均為新增 untracked：
 3. OQ 裁決後，回覆 pm。
 
 **派工完成：** 2026-12-15 PM —— SA-256~265 已寫入 backlog（Pending，lead 排程），請 lead commit 並排程，OQ 待裁決。
+
+## Reply
+**Done：** 2026-12-15，backlog.md 與 10 張 REQ 檔（REQ-250~259）已 commit 至 SA-250 worktree（261b2349，隨 PR #149 並入 main）。SA-256~265 已登錄為 Pending，等待 lead 排程（SA-256/P2/M3、SA-258/P1/M3、SA-261/P1/M3 優先考慮；SA-256 依賴 SA-119，SA-258 依賴 SA-257）。OQ 待 lead 與 PM 協同裁決後回覆 pm。

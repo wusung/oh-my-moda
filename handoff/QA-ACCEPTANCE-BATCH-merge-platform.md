@@ -1,30 +1,31 @@
 **Task ID:** QA-ACCEPTANCE-BATCH
-**PR:** #146 https://github.com/wusung/oh-my-moda/pull/146
+**PR:** #148 https://github.com/wusung/oh-my-moda/pull/148
 **分支：** QA-ACCEPTANCE-BATCH-swe-20261361
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/QA-ACCEPTANCE-BATCH-swe-20261361
-**Head：** c1d2efab31741e57d6f939bb5a6a458675983898
+**Head：** 3a7b6fa050480c19c208a7e8018389d374fe622a
 **標題：** 提交積壓驗收文件與需求規格（oh-my-moda/）
-**開立：** task_pr.py 2026-12-15 05:25:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 06:00:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** QA-ACCEPTANCE-BATCH
-**分支:** QA-ACCEPTANCE-BATCH-swe-20261361
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/QA-ACCEPTANCE-BATCH-swe-20261361
-**Head:** 52f20507
-
 ## 緣由
-主 working tree 累積超過 30 分鐘的未追蹤／未提交檔案（oh-my-moda/ 下的驗收文件與需求規格），Git Worktree §7 禁止主 tree 直接 commit oh-my-moda/，故經 worktree＋task_pr.py 統一 commit 並開 task PR。
+PR #146 merge-guard FAIL（head 13c12ae5）：BASH-LINT FAIL，commit 52f20507 新增 8 個 .sh 驗收腳本（oh-my-moda/tests/acceptance/CC-ALLTOOLS.sh、D-019.sh、SA-060-swe-ommd-regex-defect.sh、SA-060.sh、SA-173.sh 等）；bash_lint.py 逐 commit 檢查 merge-base(main, 分支)..分支，後續 commit 刪檔不消除舊 commit 的 new-file 違規，故三輪重驗皆 FAIL。
+
+## 本次修正
+在原分支重建歷史：reset 至基準 393f6cce 後重新 commit（3a7b6fa0），不含任何 .sh 變更；oh-my-moda/tests/acceptance/SA-011.sh 為既往 tracked 檔，保持不動；僅提交驗收文件與需求規格，並補交本次修正筆記。
+
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/QA-ACCEPTANCE-BATCH-swe-20261361 log --oneline main..HEAD`：
+3a7b6fa0 QA-ACCEPTANCE-BATCH: 移除新增的 .sh 驗收腳本，僅提交驗收文件與需求規格（純文件）
+
+## 改了哪些檔與原因
+- docs/notes/swe/QA-ACCEPTANCE-BATCH.md：本次修正筆記（退回項目、根因、教訓；與修正同一個 commit）
+- handoff/QA-ACCEPTANCE-BATCH-merge-platform.md：PR 紀錄（本次重推覆寫）
+- oh-my-moda/docs/acceptance/CC-ALLTOOLS.md、D-019.md、SA-011.md、SA-060.md、SA-060-swe-ommd-regex-defect.md、SA-173.md、SA-206-swe-ommd-task-mismatch-defect.md、SA-248.md、SEC-ommd-env.md：驗收實測報告，對應代碼已合入 main，僅補交驗收文件
+- oh-my-moda/docs/requirements/sa/README.md、REQ-250～REQ-259：新增需求規格（SA-256～SA-265），已登入 backlog
+- oh-my-moda/docs/requirements/backlog.md：需求狀態索引更新（SA-011 Redo→Deployed）
 
 **純文件：** 是
 
-## 改了哪些檔與原因
-- docs/acceptance/*.md：SA-011、CC-ALLTOOLS、D-019、SA-060-swe-ommd-regex-defect、SA-060、SA-173、SA-206-swe-ommd-task-mismatch-defect、SA-248、SEC-ommd-env（驗收實測報告，各已有對應 merge-platform.md，代碼已合入 main，僅補交驗收文件）
-- docs/requirements/sa/REQ-250～REQ-259：新增需求規格（SA-256～SA-265，已登入 backlog）
-- docs/requirements/sa/README.md：需求索引更新
+## 驗收條件
+本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過；merge-guard 條件：crates/ 與 Cargo.* 無變動（純文件任務，故在 PR 說明註記 `**純文件：** 是`）。
 
-(已移除新增的 .sh 驗收腳本，僅保留 .md 驗收文件；SA-011.sh 為既往 tracked 檔，未動)
-
-## 驗收
-各驗收檔對應任務的代碼已合入 main（見 handoff/*-merge-platform.md），此處僅補提交驗收文件本身，無新代碼變更，無需 cargo check／cargo test。
-
-本次不合併、不移除 worktree（由推進器開 review tab 審查，pr-merge.sh 合入 main）。
+本次不合併、不移除 worktree、不直接執行 gh、不 prompt platform；由推進器開 review tab 審查，merge-guard／CI／review 通過後由 pr-merge.sh 合入 main。
