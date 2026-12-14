@@ -55,3 +55,5 @@ AC 摘要：
 - 不派 swe-ommd；實作由 moda swe 執行
 
 **派工完成：** 2026-12-15 lead —— SA-058 已派至 swe-20261371，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261371，tab wD:t13W，pane wD:p15C。
+
+**已合入：** PR #151 f593374fcf9b1b4ab43d17f459875bcb653ad675（pr_merge.py）
