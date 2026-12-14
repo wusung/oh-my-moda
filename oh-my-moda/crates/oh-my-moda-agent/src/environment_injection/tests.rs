@@ -45,8 +45,13 @@ fn capture_reports_cwd_platform_date() {
 #[test]
 fn git_branch_in_temp_repo() {
     let dir = git_repo_with_commit();
-    let branch = git_branch(dir.path()).expect("branch expected in git repo");
-    assert!(!branch.is_empty(), "branch name must not be empty");
+    let out = Command::new("git")
+        .current_dir(dir.path())
+        .args(["checkout", "-q", "-b", "ommd-env-test"])
+        .output()
+        .expect("git checkout must run");
+    assert!(out.status.success(), "git checkout -b failed");
+    assert_eq!(git_branch(dir.path()).as_deref(), Some("ommd-env-test"));
 }
 
 #[test]

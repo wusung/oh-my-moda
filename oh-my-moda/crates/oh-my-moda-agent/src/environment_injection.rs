@@ -46,7 +46,7 @@ fn git_output(cwd: &Path, args: &[&str]) -> Option<String> {
 
 /// Current git branch name; `None` outside a git repository.
 pub fn git_branch(cwd: &Path) -> Option<String> {
-    git_output(cwd, &["rev-parse", "--abbrev-ref HEAD"])
+    git_output(cwd, &["rev-parse", "--abbrev-ref", "HEAD"])
 }
 
 /// Whether the git working tree has uncommitted changes; `None` outside a git
