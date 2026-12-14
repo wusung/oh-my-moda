@@ -61,7 +61,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；�
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**
 Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
 Redo High（lead）：SA-202、SA-203、D-023
-Pending High（lead）：SA-201 Blocked（等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029、REBRAND-oh-my-jet-1（backlog 註明「歸屬 v0.7.0」，Pending High）、SA-242（開放線切點任務，Pending High；--plan-picks 開放線 rc.1 任務欄 BOOT-3 SA-060 SA-215 SA-217 SA-238 SA-242，其中 BOOT-3 Done、SA-060 Deployed 歸 0.6.0 線，不列為 v0.7.0 新開工）
+Pending High（lead）：SA-201 Blocked（等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029、REBRAND-oh-my-jet-1（backlog 註明「歸屬 v0.7.0」，Pending High）、SA-242（開放線切點任務，Pending High；--plan-picks 開放線 rc.1 任務欄 BOOT-3 SA-060 SA-173 SA-215 SA-217 SA-238 SA-242，其中 BOOT-3 Done、SA-060 Deployed 歸 0.6.0 線，不列為 v0.7.0 新開工）
 Pending Medium（lead）：SA-245（backlog Medium；派工時與 lead 確認優先序）
 Pending（Priority 欄空白，lead）：D-024（派工時與 lead 確認優先序）
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
