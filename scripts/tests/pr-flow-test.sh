@@ -209,7 +209,7 @@ ok "M4 一般模式仍 WAIT 未核准" last '^PR WAIT #1 未核准（review tab 
 ok "M4 忽略舊登記只記一行 log（同內容不重複）" [ "$(grep -c 'pr-land #1 忽略舊核准登記' "$R/docs/coordination/patrol.log")" = 1 ]
 ok "M4 舊登記檔不刪（使用者資料）" [ -f "$AP/1" ]
 approve 1 "審查 OK"; ok "review tab 判定 PASS 並保存 → PR APPROVED #1 <head>" last "^PR APPROVED #1 $H1$"
-land0 --check 1; ok "不帶 PRLAND_REVIEW（規則 10d／platform）→ review PASS 也不核准" last '^PR WAIT #1 未核准（review tab 尚未判定 PASS'
+land0 --check 1; ok "不帶 PRLAND_REVIEW（規則 10d／platform）→ review PASS 也不核准（訊息寫 review PASS，不寫未核准）" last '^PR WAIT #1 review PASS（核准與合併只在 platform 執行 pr-merge.sh 時判定'
 OUT=$(HERDR_PANE_ID=wD:pT PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check 1 2>&1); ok "PRLAND_REVIEW＋在 herdr pane 內（agent）→ 不核准" last '^PR WAIT #1 PRLAND_REVIEW 只放行 platform 與推進器背景程序'
 OUT=$(ANTHROPIC_BASE_URL=http://127.0.0.1:4000 PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check 1 2>&1); ok "PRLAND_REVIEW＋moda 工作階段 → 不核准" last '^PR WAIT #1 PRLAND_REVIEW 只放行 platform 與推進器背景程序'
 ok "登記不寫到 \$HOME 底下" [ ! -e "$HOME/.local/state/oh-my-moda/pr-approved/1" ]
@@ -401,7 +401,7 @@ ok "第一輪：背景啟動 --scan（結果檔出現）" [ -f "$CDX/prland-scan
 P2=$(pump); OUT=$P2; sleep 0.5
 ok "第二輪：讀結果 → review PASS 的 #12 也不推 platform（10d 只處理 SYNC；review PASS 由推進器以 pr-merge.sh 合併）" bash -c '! grep -q "prland-1[23]" <<<"$1"' _ "$P2"
 ok "PR_POLL 內第二輪不重跑 --scan（gh pr list 只一次）" [ "$(grep -c '^gh pr list --state open' "$L/gh.log")" = 1 ]
-OUT=$(cat "$CDX/prland-scan"); ok "--scan 不帶 PRLAND_REVIEW：#12、#13 都是 WAIT 未核准" bash -c 'grep -q "^PR WAIT #12 未核准" <<<"$1" && grep -q "^PR WAIT #13 未核准" <<<"$1"' _ "$OUT"
+OUT=$(cat "$CDX/prland-scan"); ok "--scan 不帶 PRLAND_REVIEW：#12（review PASS）、#13 都不核准" bash -c 'grep -q "^PR WAIT #12 review PASS" <<<"$1" && grep -q "^PR WAIT #13 未核准" <<<"$1"' _ "$OUT"
 
 echo "== 19b e2e S11：gh pr merge 成功後、寫標記前被 kill → --scan 仍列 SYNC；沒有標記也由 MERGED 兜底"
 mkpr pr/kill scripts/kill.sh k1; open_ pr/kill "kill" "$BODY"; HX=$(g rev-parse pr/kill); cires "$HX" 0 "$OKCI"; approve 14 "ok" >/dev/null
@@ -415,7 +415,7 @@ land 14; ok "重跑 → PR MERGED #14（已合入）" last "^PR MERGED #14 $(oma
 land --scan; ok "同步後 --scan 不再列 #14" bash -c '! grep -q "#14" <<<"$1"' _ "$OUT"
 mkpr pr/kill2 scripts/kill2.sh k2; open_ pr/kill2 "kill2" "$BODY"; HX2=$(g rev-parse pr/kill2); cires "$HX2" 0 "$OKCI"; approve 15 "ok" >/dev/null
 mkdir -p "$R/docs/coordination/.pr-land-sync"; printf '\n0\n合併中\nhead %s\n' "$HX2" > "$R/docs/coordination/.pr-land-sync/15"   # 模擬：寫標記後、gh pr merge 前被 kill
-land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR WAIT #15 未核准" <<<"$1"' _ "$OUT"
+land --scan; ok "PR 仍 OPEN 的殘留標記不列 SYNC（只列判定行）" bash -c '! grep -q "^PR SYNC #15" <<<"$1" && grep -q "^PR WAIT #15 \(未核准\|review PASS\)" <<<"$1"' _ "$OUT"
 land 15; ok "重跑 → 正常合併、殘留標記清除" bash -c '[[ $(tail -1 <<<"$1") =~ ^PR\ MERGED\ #15\  ]] && [ ! -e "$2" ]' _ "$OUT" "$R/docs/coordination/.pr-land-sync/15"
 
 echo "== 19c e2e S11b：合併成功後被 kill、重跑前規則 11 又 commit → 重跑以同步 commit 完成（不永久 SYNC-FAIL）"
@@ -584,7 +584,7 @@ pm --check pr/auto-a; ok "A PASS 但 CI 尚無結果 → 接 pr-land.sh --check�
 ci_ok "$HA"
 ok "R4 pr-merge 判定成立時保存 .pump/review-verdict-<n>-<head12>" [ "$(cat "$R/docs/coordination/.pump/review-verdict-$NA-${HA:0:12}" 2>/dev/null)" = "PASS $HA" ]
 printf '999 %s wD:pR9 %s pr/other\n' "$(printf 'c%.0s' $(seq 40))" "$(date +%s)" > "$REC"   # R4：下一個 PR 的 review 開工（開工紀錄被覆寫）
-land0 --check "$NA"; ok "A 規則 10d 的 pr-land（不帶 PRLAND_REVIEW）不把 review PASS 當核准 → 仍 WAIT 未核准（不推 platform）" last "^PR WAIT #$NA 未核准（review tab 尚未判定 PASS"
+land0 --check "$NA"; ok "A 規則 10d 的 pr-land（不帶 PRLAND_REVIEW）不把 review PASS 當核准 → WAIT review PASS（不推 platform）" last "^PR WAIT #$NA review PASS（核准與合併只在 platform"
 OUT=$(PRLAND_REVIEW=1 bash "$R/scripts/pr-land.sh" --check "$NA" 2>&1); ok "A PRLAND_REVIEW=1＋review PASS → pr-land READY" last "^PR READY #$NA $HA$"
 pm --check pr/auto-a; ok "A PASS＋auto＋CI 通過：--check → PR APPROVED、不合併" bash -c '[ "$(tail -1 <<<"$1")" = "PR APPROVED #'"$NA"'" ] && [ "$2" = 0 ]' _ "$OUT" "$(merges "$NA")"
 pm --status pr/auto-a; ok "A --status → PR APPROVED（唯讀）" last "^PR APPROVED #$NA$"
