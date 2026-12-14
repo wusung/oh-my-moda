@@ -42,3 +42,6 @@
 **純文件：** 是
 
 **已合入：** PR #149 2e33a1e43ed089a169c14e3daab2c8492689c93e（pr_merge.py）
+
+## 封存（lead，2026-12-15）
+MERGE-UNKNOWN 裁決：分支 SA-250-changelog-2.1.347 已合入 main（PR #149，sha 2e33a1e4），本機 main 含該分支程式碼 commit（2e33a1e4、261b2349、99168e72），無對應本地 worktree，且 SA-250-changelog-2.1.347 不在 backlog.md 中。改動為純文件變更（docs/requirements/*）。判定為作廢，移 handoff/archive/，無須續做。
