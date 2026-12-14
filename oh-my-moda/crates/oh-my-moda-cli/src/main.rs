@@ -15,7 +15,6 @@ use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionSto
 use oh_my_moda_agent::subagent::IsolationMode;
 use uuid::Uuid;
 use std::sync::Arc;
-use serde_json;
 use crossterm::{
     cursor::MoveTo,
     event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEvent},
@@ -114,11 +113,7 @@ fn main() {
     let args = Args::parse_from(argv);
 
     // Set environment variables from command line arguments
-    if let Some(settings_path) = &args.settings {
-        unsafe {
-            std::env::set_var("OMMD_SETTINGS_FILE", settings_path.as_os_str());
-        }
-    }
+    args::apply_settings_arg(&args.settings);
     if let Some(sources) = &args.setting_sources {
         unsafe {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
