@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-119-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c746d3bd806ef2e1dc850d0764977cda236bb527
+**Review：** PASS
+
+SA-238（PR #119）：實作符合 REQ-238 與 AC-01~04。environment_injection.rs 新增 cwd／platform／date／git_branch／git_dirty 擷取，各欄位 best-effort 獨立失敗；render 依 git 狀態輸出對應區塊，無資訊時回傳空字串；agent.rs 將非空 env_block 推入 system_parts。E0631 型別錯誤已透過閉包 `and_then(|cwd| git_branch(cwd))` 修正，deref 轉換於呼叫點套用。tests.rs 涵蓋 cwd/platform/date、git branch、dirty/clean、非倉庫外、render 各情境，與 NFR-238-03 不衝突。
+
+注意：scripts/module-baseline.json 中 main.rs (257→256) 與 agent.rs::run (191→132) 的 baseline 數據與本 PR 無關（main.rs 未修改，agent.rs 僅增 8 行），建議釐清但不阻塞合併。
