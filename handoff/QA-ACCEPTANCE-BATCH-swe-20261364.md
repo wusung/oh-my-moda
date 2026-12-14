@@ -14,4 +14,6 @@
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 
+## Reply
+
 **結案：** task PR #148 已合併（2026-12-14 22:24Z，分支 QA-ACCEPTANCE-BATCH-swe-20261361，22 檔），swe-20261364 tab 已關；本單完成（coordinator 2026-12-15 依 gh pr view 148 核對）。
