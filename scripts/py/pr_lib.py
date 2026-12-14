@@ -695,7 +695,7 @@ def state_cleanup(ctx, n, branch):
     k = state_key(branch)
     for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}", ctx.coord / f".pr-label-{n}-merge-fail"):
         p.unlink(missing_ok=True)
-    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
+    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-wait-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
                    (ctx.pump_dir, f"task-guard-{n}-*"), (ctx.pump_dir, f"task-cifail-{n}-*")):
         for p in d.glob(pat):
             p.unlink(missing_ok=True)
