@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-109-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 94c6b7bb726b47aab29529d9cef9b1f4bd3f1254
+**Review：** PASS
+
+SA-173：AC-173-01～AC-173-13（REQ-173 §驗收條件）均在 diff 中有對應實作。閘門鍵已補 `#[serde(rename = "...")]`（camelCase 不再被 serde 靜默忽略）；`from_file` 讀入頂層 `disableAutoMode` 並以 `..Settings::default()` 補齊閘門欄位；`load_with_report` 在 `merge_and_validate` 取走 managed／file 層前以 `eval_gates` 評估，再由 `apply_gates_to_settings` 寫回 GateState 與 `permission-mode-gate` 機讀警告（stderr，僅 key／來源路徑／模式，無機密）；`setup.rs` 在 `--permission-prompts auto` 覆寫後重新套用閘門，防 CLI 旗標繞過 bypass/disableAutoMode；`loop_.rs` 在 `decide()` 之前套用 `apply_gate`（gate before decide）；`/permissions` 經 `render_gate_lines` 顯示兩閘門狀態（啟用時含鍵名與來源，未啟用顯示「未啟用」）。新增 `tests/permission_gate.rs` 覆蓋 AC-173-01/02/03/05/08/10；deny 不變（AC-173-06）、零新增請求（AC-173-07）、向後相容（AC-173-08）皆符合 REQ-173。未碰觸 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。本機驗證（merge 平台陳報，head 94c6b7bb）：`cargo check --workspace --tests` EXIT 0、`cargo test --workspace --no-fail-fast` EXIT 0（572 passed, 0 failed）。建議合入 main。
