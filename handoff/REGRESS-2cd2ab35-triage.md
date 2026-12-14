@@ -15,6 +15,6 @@
 
 **歸屬與處置：** qa 已修 `D-005.sh`（commit `c4333f48`，改以 CI 結果判定 cargo test，不在本機跑 cargo），並已 commit 至主線。強制重跑 `2cd2ab35` 部署回歸（`bash scripts/regress-acceptance.sh --force`）結果：`REGRESS FAIL 2cd2ab35 14`（D-005 已不列為新失敗；其餘 14 個為基準 `regress-d7467374.md` 已有的預先失敗，非新出現）。`release.sh --promote-check` 結果：`PCHECK 0.5.0 mainline OK 0.5.0-rc.3 2cd2ab35`，v0.5.0 唯一卡點已解除。不派 `rel-swe`，無主程式碼變更，無需開 worktree/PR。
 
-**不需修（產品端）：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改（qa 已完成）。
+**不需修：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改（qa 已完成）。不派 rel-swe，無主程式碼變更，無需開 worktree/PR。
 
-main 目前雜湊：`f7804458`；`wc -l AGENTS.md`：45。
+main 目前雜湊：`8efea4cd`；`wc -l AGENTS.md`：45。

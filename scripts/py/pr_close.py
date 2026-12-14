@@ -7,13 +7,14 @@
 新腳本一律 Python（reference/scripts.md「撰寫新腳本：預設 Python」；bash_lint.py 擋新增 .sh），不另建 .sh 包裝。
 
 用法：python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py <PR#> --reason "<理由>" [--superseded-by <PR#>]
-  誰：lead（被新 PR 取代、輪數上限裁決作廢／排除、無程式碼可修）；pm（PR review-fail 撤下流程）；sa 經 lead 安排。
+  誰：lead（被新 PR 取代、輪數上限裁決作廢／排除、無程式碼可修）；pm（PR review-fail 撤下流程）；sa 經 lead 安排；coordinator（自己被取代的 pr/* PR）。
   根目錄：主 tree（pr_lib.main_root：本腳本必須是主 tree 的那一份；不收 --root；測試以環境 OMMD_TEST_ROOT 注入，git-guard 擋 agent 自設）。
   --reason        必填、不可空白；去控制字元、取前 300 字（pr_lib.safe_text）。
   --superseded-by 取代此 PR 的新 PR 編號：須為本 repo 帳號的 task PR（own_task_pr）、OPEN 或 MERGED、Task ID 與被關的 PR 相同、head 分支不同。
 判定（gh pr view <n> --json number,state,headRefName,baseRefName,isCrossRepository,author）：
   - 只關 own_task_pr（本 repo 帳號、非 fork、base main、head 為 <TaskID>-… 或出版線修正分支）且 state OPEN 的 PR。
-  - batch-*、pr/*（coordinator／使用者合併的 PR）、其他 head、外部帳號、fork → FAIL。
+  - pr/*（coordinator 的流程 PR）：只在 --superseded-by 指向本 repo 帳號另一分支的 pr/* PR（OPEN 或 MERGED）時關閉（使用者 2026-12-14，例：#110 由 #112 取代）。
+  - batch-*、其他 head、外部帳號、fork → FAIL。
   - 已 CLOSED → SKIP（exit 0）；MERGED → FAIL。
 動作：gh pr close <n> --comment "<理由；取代 PR；（pr_close.py；使用者 2026-12-13 授權 agent 關閉非資源／決策 PR）>"；
   不刪分支（不帶 --delete-branch：worktree 與分支留給 lead 裁決是否續做）。關閉後清推進器狀態檔（pr_lib.state_cleanup），patrol.log 記 [pr]。
@@ -49,10 +50,19 @@ def view(n):
     return p
 
 
-def check_own(p, me, n):
+def is_own_flow_pr(p, me):
+    """coordinator 的 pr/* PR（本 repo 帳號、非 fork、base main、head pr/<slug>）。"""
+    return L.own_pr(p, me) and p.get("baseRefName") == "main" and bool(L.PR_RE.match(p.get("headRefName") or ""))
+
+
+def check_own(p, me, n, sup):
     ref = p.get("headRefName") or ""
-    if L.BATCH_RE.match(ref) or L.PR_RE.match(ref):
-        raise Fail(f"#{n} head {L.safe_text(ref, 80)} 是批次／pr/* PR（coordinator／使用者合併），不由本腳本關閉")
+    if L.PR_RE.match(ref):   # pr/*：只在被同帳號另一張 pr/* 取代時由作者 coordinator 關閉（使用者 2026-12-14：「#110 這種需要 close 的，哪個適合做？」）
+        if sup is None or not is_own_flow_pr(p, me):
+            raise Fail(f"#{n} head {L.safe_text(ref, 80)} 是 pr/* PR：只能以 --superseded-by <取代的 pr/* PR> 關閉（coordinator；其餘由使用者合併或關閉）")
+        return
+    if L.BATCH_RE.match(ref):
+        raise Fail(f"#{n} head {L.safe_text(ref, 80)} 是批次 PR（使用者合併），不由本腳本關閉")
     if not L.own_task_pr(p, me):
         raise Fail(f"#{n} 不是本 repo 帳號的 task PR（head {L.safe_text(ref, 80)}、author "
                    f"{L.safe_text((p.get('author') or {}).get('login'), 40)}、base {L.safe_text(p.get('baseRefName'), 40)}）")
@@ -80,14 +90,18 @@ def close(ctx, n, reason, sup):
         raise Fail(f"#{n} 已合併，不能關閉")
     if st != "OPEN":
         raise Fail(f"#{n} 狀態 {L.safe_text(st, 20)}")
-    check_own(p, me, n)
+    check_own(p, me, n, sup)
     if sup is not None:
         if sup == n:
             raise Fail("--superseded-by 不能是自己")
         q = view(sup)
-        if not L.own_task_pr(q, me):
-            raise Fail(f"取代 PR #{sup} 不是本 repo 帳號的 task PR")
-        check_superseded(p, q, n, sup)
+        if L.PR_RE.match(p.get("headRefName") or ""):
+            if not is_own_flow_pr(q, me) or q.get("state") not in ("OPEN", "MERGED") or q.get("headRefName") == p.get("headRefName"):
+                raise Fail(f"取代 PR #{sup} 須為本 repo 帳號另一個分支的 pr/* PR（OPEN 或 MERGED）")
+        else:
+            if not L.own_task_pr(q, me):
+                raise Fail(f"取代 PR #{sup} 不是本 repo 帳號的 task PR")
+            check_superseded(p, q, n, sup)
     comment = f"關閉理由：{reason}" + (f"\n由 #{sup} 取代。" if sup is not None else "") + f"\n{TAG}"
     rc, o, e = L.run(["gh", "pr", "close", str(n), "--comment", comment], timeout=60)
     if rc:

@@ -11,6 +11,7 @@ pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod session;
+pub mod tool_usage_policy;
 mod tool_render;
 
 pub use agent::Agent;

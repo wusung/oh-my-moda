@@ -128,7 +128,7 @@ class Approval(Base):
     def test_review_pass_requires_flag_and_auto(self):
         self.rec()
         self.review(f"**Head：** {H1}\n**Review：** PASS\n")
-        self.assertTrue(L.approval(self.ctx, self.apd, "7", H1, "", False).startswith("WAIT 未核准（review tab"), "10d --scan 不帶旗標")
+        self.assertTrue(L.approval(self.ctx, self.apd, "7", H1, "", False).startswith("WAIT review PASS（核准與合併只在 platform"), "10d --scan 不帶旗標")
         self.assertEqual(L.approval(self.ctx, self.apd, "7", H1, "x.sh", True),
                          "WAIT user-merge：review 通過，但改到敏感路徑（x.sh），等使用者在 GitHub 按 Merge")
         self.assertTrue(L.approval(self.ctx, self.apd, "7", H1, "", True, "main").startswith("WAIT 敏感路徑分級失敗"), "分級失敗 → 不核准（fail-closed）")

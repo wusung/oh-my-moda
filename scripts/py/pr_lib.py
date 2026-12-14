@@ -695,7 +695,7 @@ def state_cleanup(ctx, n, branch):
     k = state_key(branch)
     for p in (ctx.coord / f".pr-fail-{k}", ctx.coord / f".pr-transient-{k}", ctx.coord / f".pr-label-{n}", ctx.coord / f".pr-label-{n}-merge-fail"):
         p.unlink(missing_ok=True)
-    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
+    for d, pat in ((ctx.coord, f".pr-comment-{n}-*"), (ctx.pump_dir, f"review-try-{n}-*"), (ctx.pump_dir, f"review-wait-{n}-*"), (ctx.pump_dir, f"review-verdict-{n}-*"),
                    (ctx.pump_dir, f"task-guard-{n}-*"), (ctx.pump_dir, f"task-cifail-{n}-*")):
         for p in d.glob(pat):
             p.unlink(missing_ok=True)
@@ -735,6 +735,8 @@ def approval(ctx, apd, n, head, requ, use_review, mb="", write=False):
     why = use_review and review_merge_denied()
     if why:
         return f"WAIT PRLAND_REVIEW 只放行 platform 與推進器背景程序（{why}），不核准"
+    if not use_review and review_verdict(ctx, n, head) == "PASS":   # 規則 10d 掃描：review 已 PASS，只是本模式不核准（原印「未核准」誤導，2026-12-14 #115）
+        return f"WAIT review PASS（核准與合併只在 platform 執行 pr-merge.sh 時判定，本掃描不核准）{req}"
     if not (use_review and review_verdict(ctx, n, head) == "PASS"):
         return f"WAIT 未核准（review tab 尚未判定 PASS；敏感路徑等使用者在 GitHub 按 Merge）{req}"
     if requ:
