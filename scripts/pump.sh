@@ -83,7 +83,7 @@ while IFS=$'\t' read -r tab label; do
       herdr tab close "$tab" >/dev/null 2>&1 && { rm -f "$CD/done-$label"; TABS_CHANGED=1; log pump "$label $id 已開 task PR（wait）或 PR 已合入（done）：$stage → tab close（不等 review／合併結果）"; } ;;
     # unknown 先觀察 SWE_UNKNOWN_GRACE 秒（預設 15 分）：lead 先建 tab 再寫派工單，swe-20261285／20261289 建 tab 後 1～2 分鐘即被上報（2026-12-13）
     unknown) u=$CD/swe-unk-$label; [ -f "$u" ] || touch "$u"; [ $(( $(date +%s) - $(stat -c %Y "$u") )) -ge "${SWE_UNKNOWN_GRACE:-900}" ] && push "swe-$label-unknown" 1800 "$COORD_PANE" "【上報使用者】推進器（事實核對）：$label（tab $tab，pane $pane）閒置佔 swe 名額且狀態無法判定（資源問題，派工單／worktree／合併單／pane cwd 都對不上任務）：$fact 請查明處理（關 tab 前先備份未提交改動）。$NS" ;;   # 2026-12-12：原推 triage，triage 無從處理
-    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（不跑 cargo test、不合併、不直接執行 gh）。$NS" ;;
+    *)       push "swe-$label-$stage" 600 "$pane" "推進器（事實核對，不依你的回報）：$id 目前在「$stage」。$fact 只做這一步，做完貼真實輸出，然後繼續下一步直到以 task_pr.py 開出 task PR（commit 前本機 cargo check 與 cargo test 都通過；不合併、不直接執行 gh）。$NS" ;;
   esac
 done < <(jq -r '.result.tabs[]|select(.label|test("^(rel-)?swe-.+$"))|"\(.tab_id)\t\(.label)"' <<<"$tabs")   # bash-ok: 既有行只放寬 label regex（rel-swe 同 swe：TASKPR OPEN 後關 tab）
 
