@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-114-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5613c1196487228019244793573326311669122d
+**Review：** FAIL
+- SA-214｜實作缺陷｜AC-197-10 實作報告重複新增於兩處（repo 根目錄 docs/qa/SA-214-windows-scratchpad.md 與 oh-my-moda/docs/qa/SA-214-windows-scratchpad.md），內容事實近似但標題不同；PR 說明僅宣告一個新增檔案，與該輪「教訓」（PR 說明列的新增檔案必須與 commit 實際內容一致）相衝突，亦與 SA 系列 QA 報告集中於 oh-my-moda/docs/qa/、根目錄 docs/qa/ 僅收 T-* 協調檔的庫慣例不符。
+
+其餘代碼（scratchpad 建立／降級／安全、loop 權限豁免、hook scratchpad_dir 欄位、Bash 子程序 env、--bare、說明文件）與測試均符合 REQ-197 / FR-197-01..10 與 AC-197-01..11；cargo build/test/lint 由推進器另行判定。建議僅保留 oh-my-moda/docs/qa/SA-214-windows-scratchpad.md、移除 repo 根重複檔，修正後重新推送再審。

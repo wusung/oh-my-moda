@@ -33,3 +33,14 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #114 review agent FAIL（head 5613c1196487228019244793573326311669122d）
+**來源：** 任務分支 `SA-214-swe-20261310` 的 PR #114 review agent FAIL（head 5613c1196487228019244793573326311669122d），PR https://github.com/wusung/oh-my-moda/pull/114
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-214｜實作缺陷｜AC-197-10 實作報告重複新增於兩處（repo 根目錄 docs/qa/SA-214-windows-scratchpad.md 與 oh-my-moda/docs/qa/SA-214-windows-scratchpad.md），內容事實近似但標題不同；PR 說明僅宣告一個新增檔案，與該輪「教訓」（PR 說明列的新增檔案必須與 commit 實際內容一致）相衝突，亦與 SA 系列 QA 報告集中於 oh-my-moda/docs/qa/、根目錄 docs/qa/ 僅收 T-* 協調檔的庫慣例不符。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
