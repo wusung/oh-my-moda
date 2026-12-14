@@ -8,12 +8,10 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
 struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
-
 #[async_trait]
 impl Model for MockModel {
     async fn generate(
@@ -35,7 +33,6 @@ impl Model for MockModel {
             })
         }
     }
-
     async fn stream(
         &self,
         _prompt: &str,
@@ -53,16 +50,13 @@ impl Model for MockModel {
         Ok(Box::pin(stream))
     }
 }
-
 // Simple test tool that returns a fixed response
 struct TestTool;
-
 #[async_trait]
 impl Tool for TestTool {
     fn name(&self) -> &'static str {
         "test_tool"
     }
-
     fn description(&self) -> &'static str {
         "A test tool for verification"
     }
