@@ -107,7 +107,7 @@ fn load_block_config() -> BlockConfig {
         if !path.exists() {
             continue;
         }
-        match permissions_block_bools(path) {
+        match permissions_block_bools(&path) {
             Ok((reads, writes)) => {
                 config.block_reads |= reads;
                 config.block_writes |= writes;
@@ -147,7 +147,7 @@ fn extra_working_dirs() -> Vec<PathBuf> {
             continue;
         }
         let Ok(content) = std::fs::read_to_string(path) else { continue };
-        let Ok(value: Value) = serde_json::from_str(&content) else { continue };
+        let Ok(value) = serde_json::from_str::<Value>(&content) else { continue };
         let Value::Object(obj) = value else { continue };
         let Value::Array(arr) = obj.get("additionalDirectories").cloned().unwrap_or(Value::Array(vec![])) else { continue };
         for entry in arr {
@@ -176,7 +176,7 @@ fn working_directories(cwd: &Path) -> Vec<PathBuf> {
     if let Ok(canon) = cwd_abs.canonicalize() {
         dirs.push(canon);
     } else {
-        dirs.push(cwd_abs);
+        dirs.push(cwd_abs.clone());
     }
     for extra in block_extra_dirs() {
         let abs = if extra.is_absolute() {
@@ -298,7 +298,7 @@ fn block_decision_with_config(
         let Some(target) = target else { return None };
         let resolved = if tool_name == "glob" {
             // glob pattern 已 lexical normalize；不存在也視為可比對（不 fail-closed）。
-            target
+            target.clone()
         } else {
             match resolve_target(&target, cwd) {
                 Some(resolved) => resolved,
@@ -322,7 +322,7 @@ fn block_decision_with_config(
             None => return Some(fail_closed_deny("permissions.blockWritesOutsideWorkingDirectories", &target)),
         };
         if settings_files(cwd, home).iter().any(|sf| {
-            sf == resolved || sf.canonicalize().map_or(false, |c| c == resolved)
+            *sf == resolved || sf.canonicalize().map_or(false, |c| c == resolved)
         }) {
             return Some(format!(
                 "permission denied by settings: permissions.blockWritesOutsideWorkingDirectories blocks write to settings file '{}'; settings files always protected when blockWrites is on",

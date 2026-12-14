@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use serde_json::json;
 
@@ -164,8 +164,8 @@ fn canonicalize_fail_closed_denied() {
         None,
         None,
     );
-    assert!(msg.is_some());
-    assert!(msg.contains("fail-closed"));
+    let Some(m) = msg else { panic!("expected fail-closed deny"); };
+    assert!(m.contains("fail-closed"));
 }
 
 /// memory 讀取納入 blockReads（OQ-8）。
