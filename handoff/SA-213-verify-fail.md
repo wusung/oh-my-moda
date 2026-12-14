@@ -25,3 +25,14 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #113 review agent FAIL（head 36ca7249f2fffcba2f4e8be94d69cd3ce218623a）
+**來源：** 任務分支 `SA-213-swe-20261307` 的 PR #113 review agent FAIL（head 36ca7249f2fffcba2f4e8be94d69cd3ce218623a），PR https://github.com/wusung/oh-my-moda/pull/113
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-213｜實作缺陷｜狀態檔定位以處理序 cwd 為基準:EnterWorktreeTool 在 `set_current_dir` 切換至 worktree 前，把 `.enter_worktree_state.json` 寫入原目錄的 `.claude/worktrees/`；進入 worktree 後，`ExitWorktreeTool::load_state()` 與 `worktree_access::current_worktree_root()` 均以新 cwd（即 worktree 本身）尋找同一檔案，找不到狀態。後果:(1) ExitWorktreeTool 回報「No active worktree session」，無法回原目錄亦無法移除 worktree（AC-189-02 不成立）；(2) worktree 內的存取隔離因 `current_worktree_root()` 回傳 `None` 而一律放行，主工作樹外檔案不會被擋下（AC-189-03、AC-189-08 不成立）。須改為以 git 庫根目錄（`git rev-parse --show-top
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

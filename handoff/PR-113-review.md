@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-113-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 36ca7249f2fffcba2f4e8be94d69cd3ce218623a
+**Review：** FAIL
+- SA-213｜實作缺陷｜狀態檔定位以處理序 cwd 為基準：EnterWorktreeTool 在 `set_current_dir` 切換至 worktree 前，把 `.enter_worktree_state.json` 寫入原目錄的 `.claude/worktrees/`；進入 worktree 後，`ExitWorktreeTool::load_state()` 與 `worktree_access::current_worktree_root()` 均以新 cwd（即 worktree 本身）尋找同一檔案，找不到狀態。後果：(1) ExitWorktreeTool 回報「No active worktree session」，無法回原目錄亦無法移除 worktree（AC-189-02 不成立）；(2) worktree 內的存取隔離因 `current_worktree_root()` 回傳 `None` 而一律放行，主工作樹外檔案不會被擋下（AC-189-03、AC-189-08 不成立）。須改為以 git 庫根目錄（`git rev-parse --show-toplevel`，在 worktree 內亦回傳主工作樹）或固定絕對路徑定位狀態檔，使 enter/exit 與隔離檢查共用同一 state。
+
+前一輪退回的 3 項缺陷（baseRef 字串直通、無 set_current_dir、Bash 未納入隔離）在本 diff 中已修正；但上述狀態檔缺陷未解決，導致核心驗收條件 AC-189-02/03/08 無法滿足，故判 FAIL，退回原分支修正後重推。
