@@ -3,6 +3,7 @@ pub mod cli_session_store;
 pub mod claude_md;
 pub mod core_system_prompt;
 pub mod device_code_flow;
+pub mod environment_injection;
 pub mod history;
 pub mod loop_;
 pub mod plugin;
@@ -11,6 +12,7 @@ pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod session;
+pub mod tool_usage_policy;
 mod tool_render;
 
 pub use agent::Agent;

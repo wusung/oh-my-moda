@@ -403,11 +403,21 @@ impl Agent {
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-237: core system prompt is the base of every session.
         system_parts.push(crate::core_system_prompt::core_system_prompt());
+        // REQ-240: tool usage policy applies to every session (interactive and --print).
+        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
+        }
+        // REQ-238: environment context (cwd / platform / date / git status)
+        // injected into every session's system prompt, captured at run time.
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
         }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());

@@ -38,9 +38,9 @@ cat > "$H" <<EOF
 1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數。
 2. Read $vf，找出失敗項目與建議修正點；Read PR 紀錄 $mr 的驗收條件。
 2b. 寫筆記（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：Read $wt/docs/notes/swe/$id.md（有就讀：之前各輪的筆記，不要重犯），再用 Edit／Write 在檔尾加一節 \`## $(date +%F) $L\`：**結果**（退回項目，引用 $vf 原文一兩行）、**根因**（為什麼前一輪會錯）、**教訓**（下一輪／其他任務該怎麼做）。各寫 1～3 行、只寫事實，不寫「已修正」之類的自評。
-3. 在 $wt 修正（用 Edit／Write 工具改 $wt 底下的絕對路徑，先 Read 再 Edit）；不在本機編譯（cargo 閘門擋 build／check／test，一律由 GitHub Actions 判定），改完直接 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…> docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
+3. 在 $wt 修正（用 Edit／Write 工具改 $wt 底下的絕對路徑，先 Read 再 Edit）；改完在 $wt/oh-my-moda 跑 \`cargo check --workspace --tests\` 與 \`cargo test --workspace --no-fail-fast\`（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14），再 \`git -C $wt commit -m "$id: <修正說明>" -- <檔案…> docs/notes/swe/$id.md\`（筆記與修正同一個 commit）。
 4. 重推：\`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open $id --body-file - <<'EOF'\` …PR 說明… \`EOF\`（Task ID、分支 $br、worktree $wt、本次修正與原因、\`git -C $wt log --oneline main..HEAD\`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 $mr）。與 main 衝突：先 \`git -C $wt merge main\` 解衝突（不要 rebase）。
-5. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
+5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
 EOF
 pane=$(herdr tab create --workspace $WS --label "$L" --cwd "$cwd" --no-focus | jq -r .result.root_pane.pane_id)

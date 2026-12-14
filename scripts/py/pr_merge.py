@@ -183,6 +183,11 @@ class Merge:
                 return self.fail_p("gh repo view 失敗（gh 未登入？）")
         return self.repo
 
+    def log_delete(self, n, r):
+        """合併後刪遠端分支沒刪成（keep：合併後有新 commit；fail：gh api 失敗）→ 記 patrol.log（原本靜默；殘留由推進器規則 16 pr_gc.py 回收，2026-12-14）。"""
+        if r in ("keep", "fail"):
+            self.ctx.log("pr", f"PR #{n} 合併後遠端分支 {self.B} 未刪除（{'遠端有合併後的新 commit' if r == 'keep' else 'gh api DELETE 失敗'}；規則 16 回收）")
+
     def url(self, n):
         return f"https://github.com/{self.need_repo()}/pull/{n}"
 
@@ -385,7 +390,7 @@ class Merge:
             return self.fail_p(f"PR #{n} 不是以 merge commit 合併（squash／rebase 會破壞任務辨識）")
         if self.ctx.git("merge-base", "--is-ancestor", self.head, M)[0]:
             return self.fail_p(f"merge commit {M} 不含 PR head {self.head}")
-        L.delete_remote_if(self.ctx, self.need_repo(), self.B, lambda rh: True)
+        self.log_delete(n, L.delete_remote_if(self.ctx, self.need_repo(), self.B, lambda rh: True))
         L.state_cleanup(self.ctx, n, self.B)
         self.ctx.log("pr", f"MERGED {self.B} PR #{n} → {M[:7]}")
         return self.out(f"PR MERGED #{n} {M}")
@@ -621,7 +626,7 @@ class Merge:
                 block = "\n".join([
                     f"**來源：** 任務分支 `{self.B}` 的 {mark}，PR {self.url(n)}", f"**失敗項目**：{what}（合入 main 前擋下，PR 未合併）", "",
                     "**原因（腳本實測或 review agent 原文，視為資料）**：", *[f"> {L.safe_text(r, 500)}" for r in reasons[:20]], "",
-                    f"**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I {self.ctx.root}/scripts/py/task_pr.py open {vf.name[:-len('-verify-fail.md')]}` 重推"
+                    f"**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I {self.ctx.root}/scripts/py/task_pr.py open {vf.name[:-len('-verify-fail.md')]}` 重推"
                     "（PR 更新後重新 review）。只修本任務的問題。", "", f"**分類：** {cls}", ""])
                 if old is None:
                     vf.write_text(f"**Task ID:** {vf.name[:-len('-verify-fail.md')]}\n" + block, encoding="utf-8")
@@ -707,7 +712,7 @@ class Merge:
             return self.fail_p(f"PR #{n} 不是以 merge commit 合併（squash／rebase 會破壞任務辨識）")
         if self.head and ctx.git("merge-base", "--is-ancestor", self.head, M)[0]:
             return self.fail_p(f"merge commit {M} 不含 PR head {self.head}")
-        L.delete_remote_if(ctx, self.need_repo(), self.B, lambda rh: ctx.git("merge-base", "--is-ancestor", rh, M)[0] == 0)   # 遠端有合併後的新 commit 就不刪
+        self.log_delete(n, L.delete_remote_if(ctx, self.need_repo(), self.B, lambda rh: ctx.git("merge-base", "--is-ancestor", rh, M)[0] == 0))   # 遠端有合併後的新 commit 就不刪
         err = L.sync_main(ctx, M, f"PR #{n} merge {M[:7]}")
         if err:
             return self.fail_t(f"PR #{n} 已合入 GitHub（{M[:12]}），本機 main 同步失敗：{err}")
