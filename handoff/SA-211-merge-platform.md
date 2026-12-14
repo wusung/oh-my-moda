@@ -32,3 +32,5 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-211-swe-20261354
 - `python3 -I scripts/py/module_lint.py --repo .` → MODULE-LINT OK 126。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #142 01d7a8fd12422e4d9f419b7859b33579b22e4e3c（pr_merge.py）
