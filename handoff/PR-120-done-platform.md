@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-120 (SA-242) 已全面收尾：(1) CI NOREGRESS run=49222281328 base=49219693108 known=0；(2) 寫入 docs/test-reports/SA-242.md 與 docs/qa/SA-242.md（CI run id、build/test 判定、BASE failed=0、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 無直接使用者入口功能（REQ-240 工具使用系統提示詞政策），未追加 usage.md 教學；(4) commit 8a66f304（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-242-swe-20261319 已移除、分支 SA-242-swe-20261319 已刪除；(6) herdr 通知 lead（wD:pT）已完成（agent_status=done），不通知 coordinator。**收尾完成：** 2026-12-14 14:36
