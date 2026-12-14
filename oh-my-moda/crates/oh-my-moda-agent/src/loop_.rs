@@ -496,14 +496,12 @@ impl AgenticLoop {
                 guard.progress_summary()
             ));
         }
-
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
         if render_tool_events {
             crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
-
-        // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
+// SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         // Skip permission processing and rendering in auto mode per FR-200-05
         let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
             Some(self.permission_gate(&tool_call.name, &tool_call.args))
@@ -548,26 +546,7 @@ impl AgenticLoop {
                 ToolPermission::Allow => {}
             }
         }
-
-        // REQ-070：--allowed-tools / --disallowed-tools 硬性拒絕。
-        // CLI 指定的允許/禁用清單優先於註冊，違規即中止迴路並以非零退出。
-        if let Some(disallowed) = &self.settings.disallowed_tools {
-            if disallowed.iter().any(|t| t.eq_ignore_ascii_case(tool_call.name.as_str())) {
-                let msg = format!("Error: tool \"{}\" is disallowed", tool_call.name);
-                guard.record(&tool_call.name, &tool_call.args, &msg);
-                tool_results.push(msg.clone());
-                return Err(anyhow::anyhow!(msg));
-            }
-        }
-        if let Some(allowed) = &self.settings.allowed_tools {
-            if !allowed.iter().any(|t| t.eq_ignore_ascii_case(tool_call.name.as_str())) {
-                let msg = format!("Error: tool \"{}\" is disallowed", tool_call.name);
-                guard.record(&tool_call.name, &tool_call.args, &msg);
-                tool_results.push(msg.clone());
-                return Err(anyhow::anyhow!(msg));
-            }
-        }
-
+        tool_allowlist::enforce_tools_allowlist(tool_call, &self.settings, guard, tool_results)?;
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {
@@ -1391,3 +1370,5 @@ impl AgenticLoop {
 
 #[cfg(test)]
 mod tests;
+
+mod tool_allowlist;

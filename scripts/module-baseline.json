@@ -10,11 +10,11 @@
  "fn": {
   "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::forward_subagent": 101,
   "oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run": 164,
-  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 141,
+  "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call": 139,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 222,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 231,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 233,
-  "oh-my-moda/crates/oh-my-moda-cli/src/app.rs::async_main": 757,
+  "oh-my-moda/crates/oh-my-moda-cli/src/app.rs::async_main": 756,
   "oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run": 318,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_ai_command": 109,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
