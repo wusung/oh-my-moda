@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-119-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 1470b0b8e5a708a03f5a4b2eaa23d9bc328bfcd8
+**Review：** PASS
+
+SA-238（PR #119）判定 PASS。實作與 REQ-238 驗收條件 AC-01~04 一致：`capture_environment()` 擷取 cwd（絕對路徑）、platform（OS＋ARCH）、date（YYYY-MM-DD）、git branch／dirty；`render()` 產出 `## Environment (REQ-238)` 區塊並插入 `agent.rs` `run()` 的 system_parts，因此 `ommd --print` 送出的 system prompt 會包含這四項。`git_dirty` 乾淨倉庫回傳 `Some(false)`、非 git 目錄回傳 `None`，符合測試契約；`git_branch` 改用 `["rev-parse","--abbrev-ref","HEAD"]`，AC-04 分支名正確。新增 environment_injection 模組與 8 組單元測試，已於 lib.rs 註冊；chrono / tempfile 為 workspace 依賴；本機 cargo check / test 全綠（per 合併單），clippy 與 module-lint 由 CI 判定（模擬 MODULE-LINT OK）。無刪除既有行為、無與任務無關改動（module-baseline.json 已還原為 main 版本，diff 中不出現）、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無憑證、無備份暫存檔、無巢狀重複目錄。
