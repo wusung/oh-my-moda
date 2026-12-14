@@ -13,3 +13,19 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**裁決：** 續做（修到好），不排除、不作廢。
+
+理由：
+- `handoff/PR-119-review.md` 已判定 Review: PASS（line 28），程式碼本身無明顯缺陷
+- PR #119（SA-238，head b3d9eadeefee65c92a614332cbe3e231ff32190a）已達輪數上限 3（CI FAIL run 49266834203）
+- SA-238 為核心 environment-injection 功能 (REQ-238)，PM 已裁決無需額外 OQ
+- CI FAIL 可能為環境/flaky 問題；與 SA-213／SA-214（同樣 Review PASS + CI FAIL）保持一致裁決
+
+**Backlog 狀態：** SA-238 保持 `Pending` High（line 298，不變）。不開 `exclude-pm.md`，不以 `pr_close.py 119` 關閉 PR #119，不移 `handoff/SA-238-merge-platform.md` 至 `handoff/archive/`（續做則不動）。
+
+**名額：** Pending swe 名額 0/1 (CAP=2, Pending CAP-1=1)，待釋放後重派。派新 swe-N 在同一分支 `SA-238-swe-20261318` 修正 CI FAIL 問題，再以 `task_pr.py open SA-238` 重推重新 review。派工單寫明沿用分支與本單路徑。
+
+`git log -1 --oneline` → `7f27d933`；`ls handoff/archive | grep SA-238` → 無（續做不歸檔）。
+
+**裁決完成：** 2026-12-14 Lead

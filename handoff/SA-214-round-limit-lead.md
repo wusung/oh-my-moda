@@ -13,3 +13,19 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**裁決：** 續做（修到好），不排除、不作廢。
+
+理由：
+- `handoff/PR-114-review.md` 已判定 Review: PASS（line 23），程式碼本身無明顯缺陷
+- PR #114（SA-214，head 67cb1b3b0c17309cccdfb383f2b9c86b1d387b72）已達輪數上限 3（CI FAIL run 49260430696）
+- SA-214 為核心 scratchpad 功能 (REQ-197)，PM 已裁決無需額外 OQ
+- CI FAIL 可能為環境/flaky 問題；與 SA-213（同樣 Review PASS + CI FAIL）保持一致裁決
+
+**Backlog 狀態：** SA-214 保持 `Pending` High（line 292，不變）。不開 `exclude-pm.md`，不以 `pr_close.py 114` 關閉 PR #114，不移 `handoff/SA-214-merge-platform.md` 至 `handoff/archive/`（續做則不動）。
+
+**名額：** Pending swe 名額 0/1 (CAP=2, Pending CAP-1=1)，待釋放後重派。派新 swe-N 在同一分支 `SA-214-swe-20261310` 修正 CI FAIL 問題，再以 `task_pr.py open SA-214` 重推重新 review。派工單寫明沿用分支與本單路徑。
+
+`git log -1 --oneline` → `7f27d933`；`ls handoff/archive | grep SA-214` → 無（續做不歸檔）。
+
+**裁決完成：** 2026-12-14 Lead
