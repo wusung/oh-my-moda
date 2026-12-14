@@ -147,3 +147,19 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 ### 內部測試重構（REFAC-001-coord）
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
+
+### 互動模式 Agentic loop 執行上限（D-019）
+
+`--max-turns <N>` 設定互動模式 Agentic loop 的最大執行輪數，預設 1000；耗盡時會先請模型收斂，優雅結束而非直接終止。
+
+### Core system prompt（SA-248）
+
+ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長度與格式（預設簡潔）以及主動性界限（例行決策自行處理，刪除或變更共用／生產系統前先確認），與 Claude Code 對齊。
+
+### 除錯選項（SA-016）
+
+`--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
+
+### 互動模式啟動畫面（SA-210）
+
+啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。

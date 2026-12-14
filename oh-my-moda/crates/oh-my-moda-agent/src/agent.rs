@@ -445,6 +445,14 @@ impl Agent {
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
         }
+        // REQ-238: environment context (cwd / platform / date / git status)
+        // injected into every session's system prompt, captured at run time.
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
+        }
         // REQ-197-03：非 bare 模式注入 scratchpad 說明段；bare 模式不注入
         //（bare＝零額外注入，機制照常生效）。
         if !self.bare {

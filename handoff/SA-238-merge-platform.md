@@ -2,34 +2,33 @@
 **PR:** #119 https://github.com/wusung/oh-my-moda/pull/119
 **分支：** SA-238-swe-20261318
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-238-swe-20261318
-**Head：** 36857d516bc8d7a54f78801318b61dee394a9273
+**Head：** 1470b0b8e5a708a03f5a4b2eaa23d9bc328bfcd8
 **標題：** 修正 CI 兩項測試失敗（git_dirty 乾淨倉庫回傳 Some(false)）
-**開立：** task_pr.py 2026-12-14 16:48:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-14 20:41:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-238
 分支: SA-238-swe-20261318
 worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-238-swe-20261318
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-238-swe-20261332.md
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-238-swe-20261340.md
 
 `git log --oneline main..HEAD`:
+1470b0b8 SA-238: 修正 CI lint（還原 module-baseline 非本任務下修）與 git_branch 參數
+b3d9eade SA-238: 登錄 swe-20261335 筆記（CI lint job=lint；module_lint、check、test 本機均通過）
 36857d51 SA-238: 修正 CI 兩項測試失敗（git_dirty 乾淨倉庫回傳 Some(false)）
 c746d3bd SA-238: 修正環境資訊注入型別錯誤（PathBuf→Path）
 5ae15d09 SA-238: 實作系統提示詞環境資訊注入 (REQ-238)
 
-失敗原因（CI run 49216588091，head c746d3bd）：
-`CI NEWFAIL 2 boot3_hooks::a4_real_git_guard_blocks_git_stash, oh_my_moda_agent::environment_injection::tests::git_dirty_tracks_uncommitted_changes run=49216588091`，分類實作缺陷（見 handoff/SA-238-verify-fail.md）。
+本次修正與原因：
+- CI run 49247762999 `job=lint` 失敗根因：5ae15d09 把 `scripts/module-baseline.json` 的 `agent.rs::run` 基準由 191 下修到 132（本任務沒有縮短該函式）；main 之後（SA-242）在 `run` 加 2 行，PR merge commit 量得 134 > 132 → `VIOLATION fn ...agent.rs::run 134 > 基準 132`。本機以 origin/main＋本分支的 merge 結果跑 `module_lint.py --base origin/main` 重現後修正：基準檔還原為 main 版本（與 main 相同），修正後同一模擬結果為 `MODULE-LINT OK 123`。
+- `git_branch` 原傳 `"--abbrev-ref HEAD"` 單一參數，`git rev-parse` 原樣回顯該字串，分支名稱錯誤（AC-04）；改為 `["rev-parse", "--abbrev-ref", "HEAD"]`，測試 `git_branch_in_temp_repo` 改為斷言具體分支名稱。
+- 本機：`cargo check --workspace --tests` exit 0；`cargo test --workspace --no-fail-fast` exit 0（55 組 test result 全 ok；首次全量跑時 `d018_input_echo` 兩項 PTY 測試逾時，單獨重跑 4/4 通過、再跑全量通過，與本次改動無關）。bash_lint `BASH-LINT OK 4`、doc-refs `E2E PASS 328`、gitleaks 無發現。clippy 被 cargo-gate 擋在本機，交 CI 判定。
+- 無「屬其他任務／阻塞於其他 REQ」的未實作條件。
 
-本次修正：
-- oh-my-moda/crates/oh-my-moda-agent/src/environment_injection.rs：`git_dirty` 在乾淨倉庫時回傳 `Some(false)`（`git status --porcelain` 輸出為空表示乾淨，不再被 `git_output` 的 `.filter(!is_empty)` 過濾成 `None`）；非倉庫或 git 執行失敗仍回傳 `None`，與測試契約一致。
-- docs/notes/swe/SA-238.md：新增本輪（swe-20261332）筆記（結果／根因／教訓）。
-
-未變更：驗收條件（REQ-238 AC-01~04）、行為與範圍；不屬其他任務的條件無，故無未實作項目。
-
-驗收條件：
+驗收條件（REQ-238 AC-01~04）：
 - `ommd --print` 送出的 system prompt 包含正確的當前工作目錄絕對路徑
 - 包含平台資訊（作業系統、架構，例如 Linux x86_64）
 - 包含當前日期（YYYY-MM-DD）
 - git 狀態反映目前分支與是否有未提交變更
 
-本機驗證：`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均全通過（boot3_hooks 10/10，environment_injection 8/8；全工作區 55 個 test result 皆 ok、0 failed）。
+**已合入：** PR #119 a37a49d6a566dfab6072f68f20e3c80d5d4440e0（pr_merge.py）

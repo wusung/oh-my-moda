@@ -42,8 +42,7 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
-// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
+// 權限規則警告由啟動路徑統一輸出（warning_lines_once），此處不重複（避免每條規則每次啟動出現兩行）。
 
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
@@ -435,6 +434,7 @@ impl AgenticLoop {
             }
         }
 
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
             &settings.permissions.ask,
@@ -452,8 +452,8 @@ impl AgenticLoop {
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
         let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
         match oh_my_moda_config::permission::decide(
-            settings.permissions.mode,
-            settings.permissions.prompts,
+            mode,
+            prompts,
             interactive,
             class,
             &rule,

@@ -146,7 +146,7 @@ impl SkillManager {
             }
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
-            "/permissions" => self.handle_permissions(parts).await,
+            "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
@@ -280,11 +280,15 @@ impl SkillManager {
     /// rules with validation status, or add/remove a rule in the writable
     /// settings file. Invalid rules are refused with an actionable reason and
     /// are never written to any settings layer (FR-116-01..04).
-    async fn handle_permissions(&self, parts: Vec<&str>) -> anyhow::Result<Option<String>> {
+    async fn handle_permissions(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         match parts.get(1).copied() {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
-                Ok(Some(permission_rules::render_inspection(&inspection)))
+                let mut out = permission_rules::render_inspection(&inspection);
+                // REQ-173：追加閘門狀態行（啟用時含來源；未啟用時明示未啟用）。
+                let st = &agent.settings;
+                out.push_str(&oh_my_moda_config::permission_gate::render_gate_lines(&st.disable_bypass_gate, &st.disable_auto_gate));
+                Ok(Some(out))
             }
             Some("add") | Some("remove") => {
                 let adding = parts[1] == "add";
