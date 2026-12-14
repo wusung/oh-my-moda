@@ -24,7 +24,18 @@ class Gate(unittest.TestCase):
 
     def test_paths(self):
         for p in (self.root, self.root / "oh-my-moda", self.b / "oh-my-moda-wt/SA-1-swe-1/oh-my-moda", self.b / "ommd-sandbox/x"):
+            self.assertTrue(G.blocked(str(p), ["build"], self.rs), p)
+        for p in (self.root, self.root / "oh-my-moda", self.b / "ommd-sandbox/x"):
             self.assertTrue(G.blocked(str(p), ["check"], self.rs), p)
+
+    def test_swe_worktree_check_test_allowed(self):
+        """使用者 2026-12-14「跑 check and test」：-wt/ 底下只放行 check／test；build／clippy／install 仍擋；主 tree 仍擋。"""
+        wt = str(self.b / "oh-my-moda-wt/SA-1-swe-1/oh-my-moda")
+        for a in (["check", "--workspace", "--tests"], ["test", "--workspace", "--no-fail-fast"], ["+stable", "t"], ["-q", "c"]):
+            self.assertEqual(G.blocked(wt, a, self.rs), "", a)
+        for a in (["build"], ["clippy"], ["install", "--path", "."], ["run"]):
+            self.assertTrue(G.blocked(wt, a, self.rs), a)
+        self.assertTrue(G.blocked(wt, ["test", "--manifest-path", str(self.root / "oh-my-moda/Cargo.toml")], self.rs), "manifest 指回主 tree")
         for p in (self.b / "other", self.b / "oh-my-moda-old"):
             self.assertEqual(G.blocked(str(p), ["build"], self.rs), "", p)
 

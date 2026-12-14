@@ -13,3 +13,14 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**lead 裁決：** 續做（修到好），不排除、不作廢。PM 於 2026-12-14 03:39 已釐清 FR-172-09 讀取例外（例外清單限 ~/.claude/ 下 skills/plugins/rules/agents/commands/CLAUDE.md 與 ommd 對應之使用者層自用目錄；write 例外初版不開放，fail-closed），需求不再待釐清。剩餘僅為 block.rs 與 block/tests.rs 的型別實作缺陷（Option<String> 與 Result 用 ? 不成立；json! 與 &json_args 型別混用），具體可修，非需求問題。
+
+backlog Status 保持 Pending（不變）。不開 exclude-pm.md，不以 pr_close.py 關閉 PR #108，不移 handoff/SA-172-merge-platform.md 至 archive（續做則不動）。
+
+因目前 swe 名額已滿（CAP=2，Pending 已達 CAP-1=1，SA-242-swe-20261319 佔用），名額釋放後派新 swe-N 在同一分支 `SA-172-swe-20261302` 修正上述型別缺陷，再以 `task_pr.py open SA-172` 重推重新 review。派工單寫明沿用分支與本單路徑。
+
+git log -1 --oneline：5e82695a handoff: 自動提交 1 張交接單（pump 規則 11）
+ls handoff/archive | grep SA-172：（無，未移動）
+
+**裁決完成：** 2026-12-14
