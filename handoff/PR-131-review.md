@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-131-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 029f142d19398d3d2b3d1fe8bdb93ab8fa348b1a
+**Review：** PASS
+
+全單共 6 檔，356 新增／2 刪除，對應 commits 6632d0f0（qa_gate 殘留 qa tab 閘門）與 029f142d（test 說明與狀態鍵斷言）。scripts/py/qa_gate.py 與 scripts/pump.sh 規則 6 之後新增的一行呼叫完全對應：僅針對 label=qa tab，閒置超過寬限期（待驗收 300 秒／無待驗收 900 秒）且無未完成驗收批次（.qa-accept-ids 全部已在 main commit）才關 tab、清空 .qa-accept-ids 並把 mtime 退回 1 小時，讓規則 6 下一輪立即重開；有待驗收且距最後進展 ≥ 7200 秒且 coordinator 閒置時，才以 herdr agent prompt 回覆 coordinator，同一批只送一次並寫 .pump/qa-stale-* 狀態鍵，coordinator 忙碌或 herdr 失敗時不送也不記鍵。pr_lib.Ctx（rs="oh-my-moda"、coord、pump_dir、log）、run_json、run、safe_text、WS、COORD_PANE 與 qa_gate.py 呼叫簽名相符；pump.sh 已 set -u，qa_ids 在規則 6 區塊已宣告，空陣列展開安全。三份 reference 檔（automation.md 規則 6／9、roles.md qa 關 tab、scripts.md qa_gate.py 列）與實作同步；無憑證外洩、無備份暫存檔、無衝突標記、無刪除既有行為、無無關改動、無繞過防護。scripts/tests/test_qa_gate.py 用假 herdr 與暫存 git repo，六個測試涵蓋 12-12 手動 ACCEPT 留下的殘留 tab、短寬限不關／過寬限關閉、mtime 退回、未完成批次保留、Redo 程式 commit 視為未完成、working 重設閒置起點／NOTAB、stale 僅送一次與 coordinator 忙碌不送，預期輸出與實作分支一致。未發現邏輯錯誤、錯誤被吞掉、引號／跳脫問題，亦無需「需求待釐清」的項目，建議 PASS，platform 以 merge commit 合併至 main。
