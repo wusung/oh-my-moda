@@ -1,0 +1,83 @@
+use super::config::{config_path_for_scope, load_config, parse_transport, save_config, Scope, McpServerConfig};
+use anyhow::{bail, Context, Result};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::io::Read;
+
+/// add-json 接受的伺服器定義（相容 Claude Code mcpServers 條目，擴充 transport/scope/approved）。
+#[derive(Debug, Deserialize)]
+struct AddJsonServer {
+    #[serde(default, rename = "type")]
+    kind: String,
+    #[serde(default)]
+    command: Option<String>,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    url: Option<String>,
+    #[serde(default)]
+    env: BTreeMap<String, String>,
+    #[serde(default)]
+    headers: BTreeMap<String, String>,
+    #[serde(default, rename = "scope")]
+    scope: Option<String>,
+    #[serde(default)]
+    approved: Option<bool>,
+}
+
+pub(crate) fn run(name: String, json: String, scope: String, _client_secret: Option<String>) -> Result<()> {
+    let scope = Scope::from_str(&scope)?;
+    // FR-066-04：add-json 支援 stdio/sse/http/websocket 四種 transport。
+    let allow_websocket = true;
+
+    let definition: String = if json == "-" {
+        let mut buf = String::new();
+        std::io::stdin()
+            .read_to_string(&mut buf)
+            .context("failed to read JSON from stdin")?;
+        buf
+    } else {
+        json
+    };
+
+    let parsed: AddJsonServer =
+        serde_json::from_str(&definition).context("invalid MCP server JSON")?;
+    let transport = parse_transport(&parsed.kind, allow_websocket)?;
+
+    let cwd = std::env::current_dir().context("failed to get current directory")?;
+    let path = config_path_for_scope(scope, &cwd);
+    let mut servers = load_config(&path)?;
+    if servers.contains_key(&name) {
+        bail!(
+            "MCP server '{}' 已存在於 {}（scope={})，請先用 'ommd mcp remove {}' 移除或改用其他名稱",
+            name,
+            path.display(),
+            scope.as_str(),
+            name
+        );
+    }
+    let transport_for_print = transport.clone();
+    servers.insert(
+        name.clone(),
+        McpServerConfig {
+            transport,
+            command: parsed.command,
+            args: parsed.args,
+            url: parsed.url,
+            env: parsed.env,
+            headers: parsed.headers,
+            scope: parsed.scope.or_else(|| Some(scope.as_str().to_string())),
+            approved: parsed.approved.unwrap_or(true),
+        },
+    );
+    save_config(&path, &servers)
+        .with_context(|| format!("failed to write MCP server '{}'", name))?;
+    println!(
+        "MCP server '{}' 已透過 add-json 註冊（scope={}, transport={}, 檔案：{}）",
+        name,
+        scope.as_str(),
+        transport_for_print,
+        path.display()
+    );
+    Ok(())
+}

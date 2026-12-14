@@ -1,0 +1,218 @@
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+/// MCP 伺服器註冊檔的單一伺服器定義（與 ~/.claude/mcp.json 及專案 .mcp.json 相容）。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct McpServerConfig {
+    /// 傳輸方式：stdio|sse|http|websocket
+    #[serde(default, rename = "transport")]
+    pub transport: String,
+    /// stdio 命令
+    #[serde(default)]
+    pub command: Option<String>,
+    /// 命令參數
+    #[serde(default)]
+    pub args: Vec<String>,
+    /// 遠端伺服器 URL（http/sse/websocket）
+    #[serde(default)]
+    pub url: Option<String>,
+    /// 環境變數
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+    /// HTTP/SSE 標頭
+    #[serde(default)]
+    pub headers: BTreeMap<String, String>,
+    /// 所在範圍（local|user|project）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scope: Option<String>,
+    /// 是否已核准。false/未設 = 未核准（⏸ Pending approval，不得建立連線）。
+    #[serde(default)]
+    pub approved: bool,
+}
+
+/// 磁碟上配置檔的頂層形狀：{ "mcpServers": { ... } }。
+#[derive(Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+struct McpConfigFile {
+    #[serde(default, rename = "mcpServers")]
+    pub servers: BTreeMap<String, McpServerConfig>,
+}
+
+/// 伺服器所在的範圍。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scope {
+    Local,
+    User,
+    Project,
+}
+
+impl Scope {
+    pub fn from_str(s: &str) -> Result<Self> {
+        match s {
+            "local" => Ok(Scope::Local),
+            "user" => Ok(Scope::User),
+            "project" => Ok(Scope::Project),
+            _ => bail!(
+                "invalid scope '{}': expected one of 'local', 'user', 'project'",
+                s
+            ),
+        }
+    }
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Scope::Local => "local",
+            Scope::User => "user",
+            Scope::Project => "project",
+        }
+    }
+}
+
+/// 傳回指定範圍的配置檔路徑。
+/// - local/project：目前工作目錄的 .mcp.json
+/// - user：~/.claude/mcp.json
+pub fn config_path_for_scope(scope: Scope, cwd: &Path) -> PathBuf {
+    match scope {
+        Scope::Local | Scope::Project => cwd.join(".mcp.json"),
+        Scope::User => dirs::home_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join(".claude")
+            .join("mcp.json"),
+    }
+}
+
+/// 讀取配置檔（不存在則回傳空映射）。
+pub fn load_config(path: &Path) -> Result<BTreeMap<String, McpServerConfig>> {
+    if !path.exists() {
+        return Ok(BTreeMap::new());
+    }
+    let content = fs::read_to_string(path)
+        .with_context(|| format!("failed to read MCP config {}", path.display()))?;
+    let file: McpConfigFile = serde_json::from_str(&content)
+        .with_context(|| format!("invalid MCP config JSON: {}", path.display()))?;
+    Ok(file.servers)
+}
+
+/// 寫入配置檔（建立父目錄，以 JSON 格式寫入）。
+pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create dir {}", parent.display()))?;
+    }
+    let file = McpConfigFile {
+        servers: servers.clone(),
+    };
+    let content = serde_json::to_string_pretty(&file)?;
+    fs::write(path, content)
+        .with_context(|| format!("failed to write MCP config {}", path.display()))?;
+    Ok(())
+}
+
+/// 列出所有範圍的伺服器（local + user），每項附帶所在 scope，依名稱排序。
+pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
+    let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
+    for scope in [Scope::Local, Scope::User] {
+        let path = config_path_for_scope(scope, cwd);
+        for (name, cfg) in load_config(&path)? {
+            out.push((scope, name, cfg));
+        }
+    }
+    out.sort_by(|a, b| a.1.cmp(&b.1));
+    Ok(out)
+}
+
+/// 解析傳輸方式字串。
+pub fn parse_transport(s: &str, allow_websocket: bool) -> Result<String> {
+    let t = s.to_lowercase();
+    match t.as_str() {
+        "stdio" | "sse" | "http" => Ok(t),
+        "websocket" if allow_websocket => Ok(t),
+        _ => bail!(
+            "invalid transport '{}': expected one of stdio, sse, http{}",
+            s,
+            if allow_websocket { ", websocket" } else { "" }
+        ),
+    }
+}
+
+/// 解析 "KEY=VALUE" 形式的環境變數條目。
+pub fn parse_env_kv(s: &str) -> Result<(String, String)> {
+    let (k, v) = s
+        .split_once('=')
+        .ok_or_else(|| anyhow::anyhow!("invalid --env '{}': expected KEY=VALUE", s))?;
+    Ok((k.to_string(), v.to_string()))
+}
+
+/// 解析 "K: V" 形式的標頭條目。
+pub fn parse_header_kv(s: &str) -> Result<(String, String)> {
+    let (k, v) = s
+        .split_once(':')
+        .ok_or_else(|| anyhow::anyhow!("invalid --header '{}': expected 'K: V'", s))?;
+    Ok((k.trim().to_string(), v.trim().to_string()))
+}
+
+/// OAuth 憑證檔路徑（僅儲存 access token，絕不儲存 client secret，NFR-066-01）。
+fn credentials_path() -> Result<PathBuf> {
+    Ok(dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(".claude")
+        .join("mcp-credentials.json"))
+}
+
+/// 讀取 OAuth 憑證（不存在則回傳空映射）。
+pub fn load_credentials() -> Result<BTreeMap<String, String>> {
+    let path = credentials_path()?;
+    if !path.exists() {
+        return Ok(BTreeMap::new());
+    }
+    let content = fs::read_to_string(&path)
+        .with_context(|| format!("failed to read MCP credentials {}", path.display()))?;
+    Ok(serde_json::from_str(&content).unwrap_or_default())
+}
+
+/// 寫入 OAuth 憑證（0600 權限）。
+pub fn save_credentials(creds: &BTreeMap<String, String>) -> Result<()> {
+    let path = credentials_path()?;
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .with_context(|| format!("failed to create dir {}", parent.display()))?;
+    }
+    let content = serde_json::to_string_pretty(creds)?;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&path)
+        .with_context(|| format!("failed to open MCP credentials {}", path.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(content.as_bytes())?;
+    Ok(())
+}
+
+/// 為伺服器儲存 access token（不儲存 client secret）。
+pub fn set_token(name: &str, token: &str) -> Result<()> {
+    let mut creds = load_credentials()?;
+    creds.insert(name.to_string(), token.to_string());
+    save_credentials(&creds)
+}
+
+/// 移除伺服器的 OAuth 憑證。
+pub fn remove_token(name: &str) -> Result<()> {
+    let mut creds = load_credentials()?;
+    creds.remove(name);
+    save_credentials(&creds)
+}
+
+/// 讀取伺服器的 access token。
+pub fn get_token(name: &str) -> Result<Option<String>> {
+    Ok(load_credentials()?.get(name).cloned())
+}
+
+#[cfg(test)]
+mod tests;
