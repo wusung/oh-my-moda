@@ -17,4 +17,4 @@
 
 **不需修：** 主程式碼無回歸，D-005 本身不須修程式碼；僅腳本需改（qa 已完成）。不派 rel-swe，無主程式碼變更，無需開 worktree/PR。
 
-main 目前雜湊：`4fa67c8c`；`wc -l AGENTS.md`：45。
+main 目前雜湊：`8efea4cd`；`wc -l AGENTS.md`：45。
