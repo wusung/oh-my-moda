@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-119-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 36857d516bc8d7a54f78801318b61dee394a9273
+**Review：** PASS
+
+SA-238：三個 commit（5ae15d09 實作、c746d3bd 修正 PathBuf→Path 型別、36857d51 修正 git_dirty 乾淨倉庫回傳）實作 REQ-238 環境資訊注入（cwd／platform／date／git status），符合驗收條件 AC-01～AC-04：agent.rs 在 system prompt 插入 render(capture_environment()) 區塊；git_dirty 乾淨倉庫回傳 Some(false)、非倉庫或 git 執行失敗回傳 None，與測試契約一致；cwd 為絕對路徑、platform 為 OS+ARCH、date 為 YYYY-MM-DD、git 輸出分支與 dirty/clean。新增 environment_injection.rs（119 行）與 tests.rs（8 測試）覆蓋 cwd/platform/date、分支、dirty 追蹤、非倉庫 None、render 各場景。未刪除既有行為、未改動既有測試以外邏輯。未發現憑證、備份/暫存檔、巢狀重複目錄、衝突標記、crates/ 外不可編譯的 .rs。scripts/module-baseline.json 僅為行數 baseline 校正（main.rs 257→256、agent.rs::run 191→132），與本任務功能無直接關聯，不影響正確性，不列為阻礙項目。FR-238-05（--exclude-dynamic-system-prompt-sections）依賴 REQ-144/155 旗標規範，合併單註明由其他任務實作，不在此 PR 阻塞。CI 的 build/test/lint/merge-guard 由推進器腳本另行判定。
