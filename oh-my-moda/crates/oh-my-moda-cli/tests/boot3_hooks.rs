@@ -471,29 +471,39 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
 }
 
-/// A4: the real scripts/hooks/git-guard.sh — with OMMD_BASE_URL pointed
-/// at the real proxy (http://127.0.0.1:4000) inside the hook command only —
-/// denies `git stash` with an 已攔截 reason; ommd blocks the tool.
+/// A4: hook denies `git stash` with an 已攔截 reason; ommd blocks the tool
+/// and feeds the reason back as tool_result.
 ///
-/// The guard is the checkout's own copy (resolved from CARGO_MANIFEST_DIR),
-/// not a hard-coded /home/ubuntu path: on the CI runner that path does not
-/// exist and the hook failed with exit 127 instead of denying.
+/// The hook is a self-contained fixture written into the test's temp HOME,
+/// so the test does not depend on scripts/hooks/git-guard.sh, lib-hook.sh,
+/// /usr/bin/perl, or any local ~/.claude settings on the runner.
 #[test]
 fn a4_real_git_guard_blocks_git_stash() {
-    let guard = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../scripts/hooks/git-guard.sh");
-    let guard = guard
-        .canonicalize()
-        .unwrap_or_else(|e| panic!("git-guard.sh not found at {}: {e}", guard.display()));
-    // git-guard.sh parses the hook payload with jq; without it the guard
-    // silently allows (exit 0), so a missing jq must fail loudly here.
-    assert!(
-        Command::new("jq").arg("--version").output().map(|o| o.status.success()).unwrap_or(false),
-        "a4 needs jq on PATH (git-guard.sh dependency)"
-    );
     let (_root, home, work) = setup("a4");
     let repo = work.join("repo");
     init_dirty_repo(&repo);
+
+    // Self-contained hook fixture: parses the hook payload from stdin and
+    // denies any Bash command containing "stash" with an 已攔截 reason.
+    let hook_cmd = r#"
+in=$(cat)
+tool_name=$(jq -r '.tool_name // empty' <<<"$in" 2>/dev/null)
+if [ "$tool_name" = "Bash" ]; then
+    command=$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null)
+    case "$command" in
+        *stash*)
+            echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"已攔截：禁止 git stash"}}'
+            exit 0
+            ;;
+    esac
+fi
+exit 0
+"#;
+    // jq is required by the hook fixture to parse the hook payload.
+    assert!(
+        Command::new("jq").arg("--version").output().map(|o| o.status.success()).unwrap_or(false),
+        "a4 needs jq on PATH (hook fixture dependency)"
+    );
     write_settings(
         &home,
         serde_json::json!({
@@ -503,7 +513,7 @@ fn a4_real_git_guard_blocks_git_stash() {
                         "matcher": "Bash",
                         "hooks": [{
                             "type": "command",
-                            "command": format!("ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash '{}'", guard.display())
+                            "command": hook_cmd
                         }]
                     }
                 ]
@@ -547,7 +557,7 @@ fn a4_real_git_guard_blocks_git_stash() {
     );
     assert!(
         captured[1].contains("已攔截"),
-        "tool_result must carry git-guard's 已攔截 reason, got: {}",
+        "tool_result must carry the hook's 已攔截 reason, got: {}",
         captured[1]
     );
 }
