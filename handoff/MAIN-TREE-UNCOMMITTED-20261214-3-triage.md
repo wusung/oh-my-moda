@@ -19,3 +19,16 @@
 6. pr-land.sh 同步到 main
 7. 確認主 tree 四檔 `git status --short` 為空
 **Notes:** 不 fetch／pull／force。僅還原這四個檔，不碰其他角色的未提交改動（docs/bootstrap/ommd-watch.md、handoff/PR-*-review.md 等）。主 tree commit 只提交自己改的檔案（handoff.md §4.1 B.7），禁止 git add -A / git commit -a。
+
+## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** 主 tree 有 4 個未提交程式碼檔（oh-my-moda/crates/oh-my-moda-agent/Cargo.toml、oh-my-moda/crates/oh-my-moda-agent/src/tool/exit_plan_mode.rs、oh-my-moda/crates/oh-my-moda-cli/Cargo.toml、oh-my-moda/crates/oh-my-moda-cli/src/main.rs），違反 skill reference/lifecycle.md 原 Git Worktree §1。已將這 4 個檔從主 tree 還原（git restore），diff 備份於 /home/ubuntu/Workspace/oh-my-moda/handoff/backup/MAIN-TREE-UNCOMMITTED-20261214-3/main-tree-changes.diff（199 行）。herdr pane list 顯示 5 個 pane cwd 在主 tree nested oh-my-moda/：wD:p18 (SA-208 oh-my-moda worktree, idle)、wD:pW (REQ-245/246/247 提交與差距分析, idle)、wD:pT (Claude Code, working)、wD:pF8 (TRIAGE-procedure develop 測試失敗, working)、wD:pZ (Claude Code, working)。需由 lead 指派哪個 swe 擁有此改動，並將 diff 搬回該 swe worktree，由該 swe 開 task PR 合併。
+**派給誰:** lead（指派具體 swe；由該 swe 在自己的 worktree 開 task PR 合併 4 檔改動）
+**不需修:** 否（主 tree 不得留下未提交程式碼，必須修復並搬回對應 swe worktree）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-TREE-UNCOMMITTED-20261214-3-triage.md
+**預計驗證方式:** 
+- 確認主 tree 4 檔 `git status --short` 為空，
+- 確認備份檔 handoff/backup/MAIN-TREE-UNCOMMITTED-20261214-3/main-tree-changes.diff 存在，
+- 確認 4 檔改動已搬回對應 swe worktree（git diff --stat 顯示此改動），
+- 確認該 swe 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR，
+- 確認 review 通過後 platform pr-merge.sh 合併，pr-land.sh 同步 main，
