@@ -15,6 +15,7 @@ pub mod enter_plan_mode;
 pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
 pub mod exit_worktree_tool;
+pub mod worktree_access;
 
 pub use fs::FsTool;
 pub use memory::MemoryTool;

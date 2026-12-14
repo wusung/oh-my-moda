@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::worktree_access;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -562,6 +563,24 @@ impl AgenticLoop {
                         }
                     }
                 }
+            }
+        }
+
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離——在 worktree 內執行的工具，
+        // 僅允許存取 worktree 路徑內的檔案（或 .worktreeinclude 安全名單內的路徑）。
+        if let Some(path) = worktree_access::tool_main_path(&tool_call.name, &merged_args) {
+            let is_write = worktree_access::is_write_tool(&tool_call.name, &merged_args);
+            if !worktree_access::is_path_allowed(&path, &self.settings, is_write) {
+                let deny_msg = format!(
+                    "permission denied: worktree isolation blocks access to '{}' outside current worktree",
+                    path.display()
+                );
+                guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
+                if render_tool_events {
+                    crate::tool_render::render_tool_result(&deny_msg, true);
+                }
+                tool_results.push(deny_msg.clone());
+                return Ok(deny_msg);
             }
         }
 
