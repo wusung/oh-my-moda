@@ -33,3 +33,5 @@ c0f6ba4b SA-173: 修正閘門鍵 serde rename 與 CLI --permission-prompts auto 
 0d6da7be SA-173: 實作 disableBypassPermissionsMode/disableAutoMode managed 閘門（REQ-173）
 
 **驗收條件：** AC-173-01～AC-173-13（REQ-173 §驗收條件）：bypass 閘門＋stderr 含 permission-mode-gate；跨層 any-true-wins；auto 閘門＋別名；閘門獨立；歧義值 fail-closed 且警告含該值；deny 不變；零新增請求；向後相容（cargo test --workspace 全數通過）；警告僅 stderr 且無機密；/permissions 可見性；mode 入口封鎖；fail-closed 疊加無 panic；prompts=auto 納入閘門。
+
+**已合入：** PR #109 1e4d9c6f45f682891ed3295e8efdbcdfac689f70（pr_merge.py）
