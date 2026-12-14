@@ -461,7 +461,11 @@ impl Agent {
             system_prompt
         );
         loop_.set_session_id(session_id.clone());
-        loop_.set_scratchpad_dir(scratchpad.dir.clone());
+        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
+        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
+        if scratchpad.enabled {
+            loop_.set_scratchpad_dir(scratchpad.dir.clone());
+        }
 
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;

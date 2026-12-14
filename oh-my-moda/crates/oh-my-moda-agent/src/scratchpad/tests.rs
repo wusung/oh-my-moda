@@ -71,7 +71,7 @@ fn scratchpad_slug_replaces_non_alphanumeric() {
     let prev = env::current_dir().unwrap();
     // 無法輕易改 cwd，直接驗證 slugify。
     let slug = slugify(&cwd);
-    assert_eq!(slug, "-my-project-1-0", "非英數字元應替換為 `-`: {slug}");
+    assert_eq!(slug, "-tmp-my-project--1-0", "非英數字元應替換為 `-`，依規格「所有非 [A-Za-z0-9] → `-`」：{slug}");
     let _ = prev;
 }
 
@@ -113,4 +113,30 @@ fn scratchpad_prompt_section_contains_path_when_enabled() {
     let section = sp.prompt_section().unwrap();
     assert!(section.contains("/tmp/ommd-1000/abc/sid/scratchpad"));
     assert!(section.contains("deliverables back to the project"));
+}
+
+#[cfg(windows)]
+#[test]
+fn scratchpad_windows_hash16_stable_and_hex16() {
+    let slug = b"/tmp/my project-1.0";
+    let h1 = sha256_hex16(slug);
+    let h2 = sha256_hex16(slug);
+    assert_eq!(h1, h2, "同一 slug 的 hash16 必須穩定：{h1} vs {h2}");
+    assert_eq!(h1.len(), 16, "hash16 應為 16 個字元：{h1}");
+    assert!(
+        h1.as_bytes().iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')),
+        "hash16 應僅含小寫 hex：{h1}"
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn scratchpad_windows_path_uses_backslash_and_scratchpad() {
+    let root = PathBuf::from(r"C:\tmp");
+    let hash16 = sha256_hex16(b"my-project");
+    let dir = root.join("ommd").join(hash16).join("sid-1").join("scratchpad");
+    let s = dir.to_string_lossy().to_string();
+    assert!(s.contains(r"\ommd\"), "Windows 路徑應含 \\ommd\\：{s}");
+    assert!(s.contains(r"\scratchpad"), "Windows 路徑應以 scratchpad 結尾：{s}");
+    assert!(!s.contains('/'), "Windows 路徑不應出現正斜線：{s}");
 }
