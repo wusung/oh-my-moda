@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-144-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** aa395938198a05eb474f65937917160317d614e9
+**Review：** PASS
+
+SA-220 實作 ommd session 子命令（REQ-219）：全部 9 個 clap 子命令（list / attach / logs / stop / kill / rm / respawn / respawn-one / create）已以 SessionCommands 提供，並由 `ommd session --help` 列出；agents → list 僅搬移改名，無行為改動。respawn 的 id 改為可選位置參數，未給 id 時用 get_most_recent_session() 重新生成最近會話；新增 respawn_one_session() 重新生成最近的 stopped/terminated 會話，找不到時回報 "No stopped or terminated background session to respawn"；找不到會話時各命令回報 "Session not found: <id>"，符合 NFR-219-02。未動及權限模式相關程式碼，符合 NFR-219-04。新增 agent 與 CLI 整合測試共 14 筆，涵蓋 create/list/attach/logs/stop/remove/respawn-one 及錯誤路徑。未見與任務無關的改動、未碰觸 scripts/ hooks/.claude/.github/AGENTS.md、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。CI（cargo check/test、module_lint）由腳本另外判定，不在此 review 範圍。

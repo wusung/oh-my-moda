@@ -163,3 +163,20 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 ### 互動模式啟動畫面（SA-210）
 
 啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
+
+### ommd session 子命令（SA-220 / REQ-219）
+
+`ommd session` 提供會話管理子命令，全部由 `ommd session --help` 列出：
+
+- `session list`：列出所有會話（搬移自舊 `agents` 子命令，無行為改動）。
+- `session attach <id|name>`：附加至指定會話。
+- `session logs <id|name>`：顯示會話日誌。
+- `session stop <id>` / `session kill <id>`：停止／終止會話。
+- `session rm <id>`：移除會話。
+- `session respawn [id]`：重新生成會話；未給 id 時重新生成最近會話。
+- `session respawn-one`：重新生成最近的已停止／終止會話；找不到時回報 "No stopped or terminated background session to respawn"。
+- `session create`：建立新背景會話並印出會話 ID。
+
+會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
+
+（對應 SA-220）
