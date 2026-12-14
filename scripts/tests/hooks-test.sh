@@ -380,6 +380,10 @@ set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
 expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 set_tabs "${DEFTABS[@]}"
 # 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
+set_tabs wD:t1=lead wD:t9=swe-ommd
+expect deny "rel-tabs-on 不存在（預設停用，2026-12-14）時開 rel-swe tab" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
+why "理由指向一般 swe 名額" "rel-swe 臨時 tab 已停用"
+mkdir -p "$R/docs/coordination/.pump"; touch "$R/docs/coordination/.pump/rel-tabs-on"   # 以下舊行為（出版資源獨立）測試需開啟旗標
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-7 wD:t9=swe-ommd
 expect deny "swe 已滿（3 個，超過上限 2）時開 swe tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 expect allow "swe 已滿仍可開 rel-swe-8（rel-swe 名額獨立）" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
@@ -394,6 +398,7 @@ expect deny "rel-triage 已存在時再開第二個" $HP "$(bj 'herdr tab create
 why "理由指向 rel_start.py" "rel_start.py"
 expect allow "pane run moda 在 rel-swe-5 tab" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
 set_tabs "${DEFTABS[@]}"
+rm -f "$R/docs/coordination/.pump/rel-tabs-on"
 expect deny "在 swe-ommd 左 pane 啟動 moda" $HP "$(bj 'herdr pane run wD:p90 moda')" $ME
 expect deny "在 swe-ommd 左 pane send-text claude" $HP "$(bj 'herdr pane send-text wD:p90 "claude"')" $ME
 expect deny "agent start 到 swe-ommd 左 pane" $HP "$(bj 'herdr agent start wD:p90 codex')" $ME

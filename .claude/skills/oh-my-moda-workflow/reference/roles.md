@@ -146,6 +146,7 @@
 - 不做：功能開發的 backlog 排序與 REQ 吸收（pm）、寫 code。
 
 ## rel-swe-N（臨時，出版專用，上限 2；N 與 swe 同一序列 `next_n swe`）
+- **2026-12-14 起預設停用**（使用者：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：herdr-prompt-guard 擋開 rel-swe tab，出版線修正改開一般 swe-<n>、佔一般 swe 名額（出版阻斷仍可搶佔）；`docs/coordination/.pump/rel-tabs-on` 存在時恢復下列行為。
 - label `rel-swe-<n>`（`<n>` 用 `next_n swe` 取號，與 swe-N 不重號）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 2（`CAP`）互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
 - 開：`scripts/swe-fix-start.sh <TaskID>` 在 Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*`（或帶 `--rel`）時開 rel-swe；rel-triage 派 backport 修正時同 swe 開 tab 寫法（label 改 `rel-swe-<n>`，交接單 `handoff/<ID>-rel-swe-<n>.md`）。
 - 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`）；開出 PR 後推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。
