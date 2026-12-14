@@ -935,6 +935,7 @@ impl Settings {
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let context = section!("context", ContextSettings);
+        let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
@@ -950,6 +951,7 @@ impl Settings {
             hooks,
             skills,
             context,
+            worktree,
             sandbox,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),

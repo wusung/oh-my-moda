@@ -5,8 +5,9 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::process::Command as SyncCommand;
 use std::sync::Arc;
 use tokio::process::Command;
 
@@ -31,27 +32,43 @@ impl EnterWorktreeTool {
     const STATE_FILE: &'static str = ".enter_worktree_state.json";
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
 
-    /// 讀取設定中的 worktree.baseRef（預設 "fresh"，以目前分支為基礎）。
-    /// 從 Settings.worktree.base_ref 讀取；無設定則以目前分支為基礎；
-    /// 取得分支失敗時退回 "main"。
+    /// 解析 worktree.baseRef 設定為 git 修訂本（FR-189-07）。
+    /// - "fresh"（預設）：目前分支最新（git branch --show-current，失敗則退回 "main"）
+    /// - "head"：目前 HEAD（git rev-parse HEAD，失敗則退回 "HEAD"）
+    /// - 其他字串：原樣當作修訂本傳遞給 git
     fn resolve_base_ref(&self) -> anyhow::Result<String> {
-        // FR-189-07：從 Settings 讀取 worktree.baseRef
+        // 從 Settings 讀取 worktree.baseRef
         let base_ref = self.settings.worktree.base_ref.clone();
-        if !base_ref.is_empty() {
-            return Ok(base_ref);
-        }
-        // 取得目前分支名；失敗則退回 main
-        let output = Command::new("git")
-            .arg("branch")
-            .arg("--show-current")
-            .output()?;
-        if output.status.success() {
-            let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !branch.is_empty() {
-                return Ok(branch);
+        match base_ref.as_str() {
+            "fresh" => {
+                // 以目前主分支最新為基礎
+                let output = SyncCommand::new("git")
+                    .arg("branch")
+                    .arg("--show-current")
+                    .output()?;
+                if output.status.success() {
+                    let branch = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if !branch.is_empty() {
+                        return Ok(branch);
+                    }
+                }
+                Ok("main".to_string())
             }
+            "head" => {
+                let output = SyncCommand::new("git")
+                    .arg("rev-parse")
+                    .arg("HEAD")
+                    .output()?;
+                if output.status.success() {
+                    let head = String::from_utf8_lossy(&output.stdout).trim().to_string();
+                    if !head.is_empty() {
+                        return Ok(head);
+                    }
+                }
+                Ok("HEAD".to_string())
+            }
+            other => Ok(other.to_string()),
         }
-        Ok("main".to_string())
     }
 
     /// 解析路徑為絕對路徑（支援相對路徑）。
@@ -107,7 +124,7 @@ impl EnterWorktreeTool {
 
     /// 驗證路徑是否為有效的 git worktree。
     fn is_valid_worktree(&self, path: &Path) -> bool {
-        let status = Command::new("git")
+        let status = SyncCommand::new("git")
             .arg("rev-parse")
             .arg("--is-inside-work-tree")
             .current_dir(path)
@@ -197,6 +214,8 @@ impl Tool for EnterWorktreeTool {
                 }
             }
             self.save_state(&original_dir, &abs_path, None)?;
+            // FR-189-03：切換處理序工作目錄至目標 worktree，後續工具在此目錄執行
+            std::env::set_current_dir(&abs_path)?;
             Ok(json!({
                 "operation": "enter",
                 "success": true,
@@ -235,6 +254,8 @@ impl Tool for EnterWorktreeTool {
             }
 
             self.save_state(&original_dir, &worktree_path, Some(&n))?;
+            // FR-189-03：切換處理序工作目錄至新 worktree，後續工具在此目錄執行
+            std::env::set_current_dir(&worktree_path)?;
 
             Ok(json!({
                 "operation": "enter",

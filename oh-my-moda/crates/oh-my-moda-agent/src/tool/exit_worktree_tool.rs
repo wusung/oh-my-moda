@@ -4,9 +4,9 @@ use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use tokio::process::Command;
+use std::process::Command;
 
 /// ExitWorktreeTool: 回到調用 `EnterWorktreeTool` 之前的原始工作目錄，
 /// 並移除對應的 worktree。無輸入參數。
@@ -24,7 +24,7 @@ impl ExitWorktreeTool {
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
 
     /// 讀取 enter 狀態文件。
-    fn load_state() -> anyhow::Option<serde_json::Value> {
+    fn load_state() -> Option<serde_json::Value> {
         let worktrees_dir = env::current_dir().ok()?.join(Self::WORKTREES_DIR);
         let state_path = worktrees_dir.join(Self::STATE_FILE);
         let content = fs::read_to_string(&state_path).ok()?;
@@ -134,6 +134,14 @@ impl Tool for ExitWorktreeTool {
                         worktree_path.display()
                     )
                 }));
+            }
+        }
+        // FR-189-02：先回到原始目錄，否則無法移除處理序當前所在的 worktree
+        let original_path = PathBuf::from(original_dir);
+        if std::env::set_current_dir(&original_path).is_err() {
+            // 原始目錄已不存在，嘗試退回 worktree 根的上一層以避免 remove 失敗
+            if let Some(parent) = worktree_path.parent() {
+                let _ = std::env::set_current_dir(parent);
             }
         }
         Self::remove_worktree(&worktree_path)?;

@@ -54,7 +54,10 @@ pub fn current_worktree_root() -> Option<PathBuf> {
 /// 回傳相對於 worktree 根的允許路徑清單（已正規化，排除註解與空行）。
 pub fn read_worktree_include(worktree_root: &Path) -> Vec<PathBuf> {
     let include_path = worktree_root.join(WORKTREE_INCLUDE);
-    let content = fs::read_to_string(&include_path).ok()?;
+    let content = match fs::read_to_string(&include_path) {
+        Ok(c) => c,
+        Err(_) => return Vec::new(),
+    };
     let mut out = Vec::new();
     for line in content.lines() {
         let line = line.trim();
@@ -125,18 +128,63 @@ pub fn is_path_allowed(
 }
 
 /// 從工具呼叫參數中提取主要路徑參數（用於存取檢查）。
+///
+/// Bash 的 `command` 字串中提取第一個絕對（`/` 開頭）或 tilde（`~` 開頭）
+/// 路徑 token 作為檢查目標；無此類 token 則以整個命令字串當路徑檢查，
+/// 使 `blockWritesOutsideWorkingDirectories` 對 Bash 寫入生效（FR-189-04/09）。
 pub fn tool_main_path(tool_name: &str, args: &Value) -> Option<PathBuf> {
-    let key = match tool_name {
-        "read" | "write" | "edit" | "fs" => "path",
+    match tool_name {
+        "read" | "write" | "edit" | "fs" => {
+            args.get("path").and_then(Value::as_str).map(PathBuf::from)
+        }
+        "bash" => {
+            let Some(cmd) = args.get("command").and_then(Value::as_str) else {
+                return None;
+            };
+            let path = cmd
+                .split_whitespace()
+                .find(|t| t.starts_with('/') || t.starts_with('~'))
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from(cmd));
+            Some(path)
+        }
         _ => return None,
-    };
-    args.get(key).and_then(Value::as_str).map(PathBuf::from)
+    }
+}
+
+/// Bash 命令是否屬於寫入操作（以命令字串啟發式判斷）。
+fn is_write_command(cmd: &str) -> bool {
+    let lower = cmd.to_ascii_lowercase();
+    lower.contains('>')
+        || lower.contains(" tee ")
+        || lower.starts_with("rm ")
+        || lower.contains(" rm ")
+        || lower.starts_with("mv ")
+        || lower.contains(" mv ")
+        || lower.starts_with("cp ")
+        || lower.contains(" cp ")
+        || lower.starts_with("mkdir")
+        || lower.contains(" mkdir ")
+        || lower.starts_with("touch ")
+        || lower.contains(" touch ")
+        || lower.starts_with("git ")
+        || lower.contains(" git ")
+        || lower.starts_with("cargo ")
+        || lower.contains(" cargo ")
+        || lower == "rm"
+        || lower == "mv"
+        || lower == "cp"
 }
 
 /// 判斷工具呼叫是否為寫入操作。
 pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
         "write" | "edit" => true,
+        "bash" => args
+            .get("command")
+            .and_then(|v| v.as_str())
+            .map(is_write_command)
+            .unwrap_or(false),
         "fs" => args
             .get("operation")
             .and_then(|v| v.as_str())
@@ -194,7 +242,22 @@ mod tests {
     fn test_tool_main_path() {
         let p = tool_main_path("read", &serde_json::json!({"path": "/foo/bar"}));
         assert_eq!(p.as_deref(), Some(Path::new("/foo/bar")));
+        // Bash：提取第一個絕對/tilde 路徑；無則整個命令當路徑檢查
+        let p = tool_main_path("bash", &serde_json::json!({"command": "cat /etc/passwd"}));
+        assert_eq!(p.as_deref(), Some(Path::new("/etc/passwd")));
         let p = tool_main_path("bash", &serde_json::json!({"command": "ls"}));
-        assert!(p.is_none());
+        assert_eq!(p.as_deref(), Some(Path::new("ls")));
+        let p = tool_main_path("bash", &serde_json::json!({"command": "~/notes.md"}));
+        assert_eq!(p.as_deref(), Some(Path::new("~/notes.md")));
+    }
+
+    #[test]
+    fn test_is_write_tool_bash() {
+        assert!(is_write_tool("bash", &serde_json::json!({"command": "rm /tmp/x"})));
+        assert!(is_write_tool("bash", &serde_json::json!({"command": "echo hi > out.txt"})));
+        assert!(is_write_tool("bash", &serde_json::json!({"command": "cargo build"})));
+        assert!(!is_write_tool("bash", &serde_json::json!({"command": "ls -la"})));
+        assert!(!is_write_tool("bash", &serde_json::json!({"command": "cat /etc/passwd"})));
+        assert!(!is_write_tool("read", &serde_json::json!({"path": "/foo"})));
     }
 }
