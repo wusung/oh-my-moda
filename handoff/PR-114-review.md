@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-114-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0662367a5bfa9847beb876321ae9aadb85efefff
+**Review：** PASS
+
+判定摘要：核對 REQ-197（FR-197-01…FR-197-10、AC-197-01…AC-197-11）與合併單驗收條件。改動僅涉及會話暫存目錄（scratchpad）：agent.rs 在 Session 啟動時建立 Scratchpad，建立失敗降級（enabled:false、不 panic、不中斷 session）；非 bare 模式注入 system prompt 說明段，bare 僅省略 prompt 段，目錄／權限豁免／OMMD_SCRATCHPAD_DIR／hook 欄位照常；loop_.rs 權限決策中使用者 deny 規則優先於 scratchpad 豁免；PreToolUse／Stop hook stdin 共通欄位新增 scratchpad_dir，Bash 子程序 env 注入 OMMD_SCRATCHPAD_DIR；args.rs 新增 --bare 並寫入 help 與生命週期說明（符合 AC-197-09／FR-197-10）；scratchpad.rs 實作 OMMD_TMPDIR 根目錄、ommd-<uid> 0700 層、slug、Windows hash16（純 Rust SHA-256 前 16 hex）、symlink 不跟隨與屬主檢查；scratchpad/tests.rs 與 hook/tests.rs 已同步新簽名與斷言；module-baseline.json 以 --write-baseline 依實際值更新（agent.rs::run 164、main.rs 251、main.rs::main 141、loop_.rs 1374）。所有 run_pre_tool_use / run_stop 呼叫點已同步；libc / tempfile / uuid 依賴皆已存在。無憑證、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外的 .rs、無刪除既有行為、無與任務無關的改動。CI build／test／lint 與 merge-guard 由腳本另行判定，不在此判定內。

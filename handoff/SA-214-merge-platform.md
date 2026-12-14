@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261310
 **Head：** 0662367a5bfa9847beb876321ae9aadb85efefff
 **標題：** 合併 main 解 agent.rs 衝突並更新 module 基準（REQ-197）
-**開立：** task_pr.py 2026-12-15 03:01:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 03:11:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-214
@@ -17,7 +17,9 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261310
 - scripts/module-baseline.json：合併後 agent.rs::run 164 > 分支基準 156，以 module_lint --write-baseline 依實際值更新；164 仍低於 main 基準 191。main.rs 251、main.rs::main 141 同步下修。
 - docs/notes/swe/SA-214.md：補 swe-20261349 筆記。
 
-Commits ahead of main（不含 pump 自動交接單 commit）:
+（本次重跑 task_pr.py 僅為刷新 PR 紀錄：交接單 Reply 晚於 PR 紀錄寫入，head 仍為 0662367a，程式碼無變動。）
+
+Commits ahead of main:
 0662367a SA-214: 合併 main 解 agent.rs 衝突並更新 module 基準（REQ-197）
 57790838 SA-214: 修正 PR #114 CI FAIL：module_lint 超標、Windows 編譯錯誤、scratchpad 測試未掛載（REQ-197）
 67cb1b3b Merge branch 'main' into SA-214-swe-20261310
@@ -26,7 +28,7 @@ f740af95 SA-214: 修正 PR #114 與 main 衝突，移除重複 Windows scratchpa
 1d1a0c8e SA-214: 修正 PR #114 review 失敗的四項缺陷（REQ-197）
 75222d8b SA-214: 實作會話暫存目錄 (REQ-197)
 
-驗收條件（REQ-197 / FR-197-01..10、AC-197-10）與本機結果：
+驗收條件（REQ-197 / FR-197-01..10、AC-197-10）與本機結果（head 0662367a）：
 - cargo check --workspace --tests：rc=0
 - cargo test --workspace --no-fail-fast：rc=0，598 passed、0 failed；scratchpad::tests 9 項出現在輸出且全過
 - python3 -I scripts/py/module_lint.py --base origin/main：MODULE-LINT OK 126
