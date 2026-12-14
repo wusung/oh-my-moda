@@ -120,7 +120,9 @@ def close(ctx, tab, pane, why):
 def stale(ctx, tab, pending, now, write):
     """c) 有待驗收、qa tab 在、距最後進展 ≥ QA_STALE_SEC → 【回覆 coordinator】一次。→ 結果行或 ""。"""
     thr = int(os.environ.get("QA_STALE_SEC") or 7200)
-    last = max(mtime(ctx.coord / ".qa-started"), last_commit(ctx, "docs/acceptance", f"{ctx.rs}/docs/acceptance", "docs/bootstrap"))
+    ids = ctx.coord / ".qa-accept-ids"   # 規則 6 剛派一批（寫 .qa-accept-ids）也算進展：新開的 qa tab 不得立刻判逾時（2026-12-14 wD:t11G 開 tab 同一輪即通知）
+    batch = mtime(ids) if ids.exists() and ids.read_text(encoding="utf-8").strip() else 0
+    last = max(mtime(ctx.coord / ".qa-started"), batch, last_commit(ctx, "docs/acceptance", f"{ctx.rs}/docs/acceptance", "docs/bootstrap"))
     if now - last < thr:
         return ""
     key = ctx.pump_dir / f"qa-stale-{re.sub(r'[^A-Za-z0-9]', '_', tab)}-{hashlib.sha1(' '.join(sorted(pending)).encode()).hexdigest()[:10]}"
@@ -172,11 +174,24 @@ def gate(ctx, pending, write=True, now=None):
     return out + [close(ctx, tab, pane, why)]
 
 
+def order(ctx, ids):
+    """規則 6 派 qa 的順序：正式版阻斷項（.pump/promote-wait-ids，pump.sh 1b 由 PROMOTE WAIT 寫入）排最前，其餘保持原順序
+    （2026-12-14：v0.6.0 只差 D-019、SA-248，qa 重開後一批 5 項把 SA-248 擠到下一批）。"""
+    try:
+        first = set((ctx.pump_dir / "promote-wait-ids").read_text(encoding="utf-8").split())
+    except OSError:
+        first = set()
+    return [i for i in ids if i in first] + [i for i in ids if i not in first]
+
+
 def main(argv):
-    if len(argv) < 3 or argv[0] != "--root" or argv[2] not in ("pump", "plan"):
-        print("QA-GATE WAIT 用法：qa_gate.py --root R pump|plan [ID…]")
+    if len(argv) < 3 or argv[0] != "--root" or argv[2] not in ("pump", "plan", "order"):
+        print("QA-GATE WAIT 用法：qa_gate.py --root R pump|plan|order [ID…]")
         return 2
     ctx = L.Ctx(argv[1])
+    if argv[2] == "order":   # 每行一個 ID（pump.sh 規則 6 以 mapfile 讀回）
+        print("\n".join(order(ctx, [a for a in argv[3:] if ID_RE.match(a)])))
+        return 0
     pending = [a for a in argv[3:] if ID_RE.match(a)]
     for ln in gate(ctx, pending, write=argv[2] == "pump"):
         print(ln)
