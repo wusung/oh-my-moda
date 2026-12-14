@@ -90,7 +90,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &model_name);
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone());
+    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
     // Register basic tools unless in restricted mode
     if !args.restricted {
         agent.register_tool(ReadTool::new());

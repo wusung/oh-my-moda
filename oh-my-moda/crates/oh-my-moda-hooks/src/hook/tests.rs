@@ -60,7 +60,7 @@ async fn pre_tool_use_allows_when_hook_exits_zero_silently() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "exit 0");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
         .await;
     assert_eq!(decision, PreToolUseDecision::Allow);
 }
@@ -70,7 +70,7 @@ async fn pre_tool_use_denies_on_exit_2_with_stderr_reason() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "echo '已攔截' >&2; exit 2");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({"command": "git stash"}), "sess", "/tmp", None)
         .await;
     assert_eq!(decision, PreToolUseDecision::Deny("已攔截".to_string()));
 }
@@ -80,7 +80,7 @@ async fn pre_tool_use_denies_on_other_nonzero_exit() {
     let settings = settings_with_hooks("PreToolUse", "Bash", "echo 'boom' >&2; exit 1");
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
         .await;
     match decision {
         PreToolUseDecision::Deny(reason) => assert!(reason.contains("boom")),
@@ -94,7 +94,7 @@ async fn pre_tool_use_denies_on_stdout_deny_json() {
     let settings = settings_with_hooks("PreToolUse", "Bash", script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
         .await;
     assert_eq!(decision, PreToolUseDecision::Deny("nope".to_string()));
 }
@@ -108,14 +108,14 @@ async fn pre_tool_use_matcher_selects_tools() {
     let settings = settings_with_hooks("PreToolUse", "Write|Edit", &script);
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({"command": "echo hi"}), "sess", "/tmp", None)
         .await;
     assert_eq!(decision, PreToolUseDecision::Allow);
     assert!(!marker.exists(), "hook must not run for non-matching tool");
 
     // ... and must run for a matching tool.
     let decision = hooks
-        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp")
+        .run_pre_tool_use("edit", &json!({}), "sess", "/tmp", None)
         .await;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
     assert!(marker.exists(), "hook must run for matching tool");
@@ -135,6 +135,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
             &json!({"command": "echo hi"}),
             "session-123",
             "/some/cwd",
+            None,
         )
         .await;
     assert_eq!(decision, PreToolUseDecision::Allow);
@@ -152,7 +153,7 @@ async fn pre_tool_use_receives_context_json_on_stdin() {
 async fn stop_hook_blocks_on_exit_2() {
     let settings = settings_with_hooks("Stop", "*", "echo 'not done yet' >&2; exit 2");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp").await;
+    let decision = hooks.run_stop("sess", "/tmp", None).await;
     assert_eq!(decision, StopDecision::Block("not done yet".to_string()));
 }
 
@@ -164,7 +165,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
         r#"echo '{"decision":"block","reason":"keep going"}'"#,
     );
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp").await;
+    let decision = hooks.run_stop("sess", "/tmp", None).await;
     assert_eq!(decision, StopDecision::Block("keep going".to_string()));
 }
 
@@ -172,7 +173,7 @@ async fn stop_hook_blocks_on_stdout_decision_block() {
 async fn stop_hook_allows_on_exit_0_without_decision() {
     let settings = settings_with_hooks("Stop", "*", "exit 0");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp").await;
+    let decision = hooks.run_stop("sess", "/tmp", None).await;
     assert_eq!(decision, StopDecision::Allow);
 }
 
@@ -180,7 +181,7 @@ async fn stop_hook_allows_on_exit_0_without_decision() {
 async fn stop_hook_allows_with_warning_on_other_nonzero_exit() {
     let settings = settings_with_hooks("Stop", "*", "echo 'boom' >&2; exit 1");
     let hooks = Hooks::new(settings);
-    let decision = hooks.run_stop("sess", "/tmp").await;
+    let decision = hooks.run_stop("sess", "/tmp", None).await;
     assert_eq!(decision, StopDecision::Allow);
 }
 
@@ -199,7 +200,7 @@ async fn unsupported_hook_type_fails_closed_for_pre_tool_use() {
     );
     let hooks = Hooks::new(settings);
     let decision = hooks
-        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp")
+        .run_pre_tool_use("bash", &json!({}), "sess", "/tmp", None)
         .await;
     assert!(matches!(decision, PreToolUseDecision::Deny(_)));
 }

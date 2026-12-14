@@ -121,6 +121,30 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
   user privileges. See docs/sandbox-settings-draft.md for the (draft only,
   not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
 
+SESSION SCRATCHPAD (REQ-197)
+
+  ommd provides each session a dedicated scratchpad directory for intermediate
+  products (drafts, scratch scripts, temporary output), so the model does not
+  need to write into the project worktree or /tmp.
+
+  - Path: <root>/ommd-<uid>/<slug>/<session-id>/scratchpad/
+      <root> = OMMD_TMPDIR (if set and non-empty), else ${TMPDIR:-/tmp} (Unix)
+             / %TEMP% (Windows).
+      <slug> = cwd with every non-[A-Za-z0-9] char replaced by `-`.
+      <session-id> = the session UUID (~/.moda/sessions/<id>.messages.jsonl).
+  - ommd-<uid> is created with mode 0700 owned by the current user.
+  - Reads/writes inside the scratchpad do not trigger permission prompts
+    (user deny rules still take precedence; plan mode allows scratchpad writes).
+  - Lifecycle: scratchpad lives for the session; it is cleared together with
+    session data by purge/retention sweep (REQ-069/REQ-176), not by this REQ.
+    OS /tmp cleanup may remove it earlier (documented limitation, not a defect).
+  - OMMD_TMPDIR overrides the root; an unwritable root degrades gracefully
+    (one stderr warning, no panic, session continues).
+  - Hooks: PreToolUse/Stop stdin JSON includes "scratchpad_dir"; Bash tool
+    subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
+  - `--bare`: omits the scratchpad notice from the system prompt only; the
+    mechanism (directory, env, hook field, permission exemption) still runs.
+
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from
@@ -253,6 +277,13 @@ pub struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
+
+    /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
+    /// The scratchpad mechanism (directory creation, permission exemption,
+    /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
+    /// only the system prompt notice is omitted.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) bare: bool,
 
     /// Download a file from the model endpoint and save to a relative path (format: file_id:relative_path)
     #[arg(long, value_name = "spec", action = clap::ArgAction::Append)]
