@@ -549,6 +549,25 @@ impl AgenticLoop {
             }
         }
 
+        // REQ-070：--allowed-tools / --disallowed-tools 硬性拒絕。
+        // CLI 指定的允許/禁用清單優先於註冊，違規即中止迴路並以非零退出。
+        if let Some(disallowed) = &self.settings.disallowed_tools {
+            if disallowed.iter().any(|t| t.eq_ignore_ascii_case(tool_call.name.as_str())) {
+                let msg = format!("Error: tool \"{}\" is disallowed", tool_call.name);
+                guard.record(&tool_call.name, &tool_call.args, &msg);
+                tool_results.push(msg.clone());
+                return Err(anyhow::anyhow!(msg));
+            }
+        }
+        if let Some(allowed) = &self.settings.allowed_tools {
+            if !allowed.iter().any(|t| t.eq_ignore_ascii_case(tool_call.name.as_str())) {
+                let msg = format!("Error: tool \"{}\" is disallowed", tool_call.name);
+                guard.record(&tool_call.name, &tool_call.args, &msg);
+                tool_results.push(msg.clone());
+                return Err(anyhow::anyhow!(msg));
+            }
+        }
+
         // Merge global arguments into tool call arguments
         let mut merged_args = tool_call.args.clone();
         if let Some(global_args) = arguments {

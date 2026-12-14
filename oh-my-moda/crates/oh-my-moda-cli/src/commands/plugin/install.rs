@@ -2,7 +2,7 @@ use crate::*;
 
 pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, args: &Args, mcp_config: &McpConfig) {
     // Actual plugin installation logic
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.allowed_tools.clone(), args.disallowed_tools.clone());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let mut agent = Agent::new(Arc::new(ModaModel::new(

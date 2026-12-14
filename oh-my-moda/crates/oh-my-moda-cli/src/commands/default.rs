@@ -6,7 +6,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     // REQ-037: process --file specs before any other work
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.allowed_tools.clone(), args.disallowed_tools.clone());
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -133,7 +133,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 Some(PermissionPrompts::Deny)
             }
         };
-        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.allowed_tools.clone(), args.disallowed_tools.clone()));
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));

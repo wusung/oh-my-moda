@@ -13,8 +13,10 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
     let tools = args.tools.clone();
+    let allowed_tools = args.allowed_tools.clone();
+    let disallowed_tools = args.disallowed_tools.clone();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, allowed_tools, disallowed_tools);
     // Set permission mode to DontAsk to avoid prompts for agent-prompt
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);

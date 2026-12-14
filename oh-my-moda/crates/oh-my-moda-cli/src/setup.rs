@@ -142,12 +142,21 @@ pub(crate) fn load_settings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
+    allowed_tools: Option<Vec<String>>,
+    disallowed_tools: Option<Vec<String>>,
 ) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     for line in report.warning_lines_once() {
         eprintln!("{line}");
     }
     let mut settings = report.settings;
+    // CLI --allowed-tools / --disallowed-tools 優先於設定檔（CLI > 設定檔 > 預設）。
+    if let Some(tools) = allowed_tools {
+        settings.allowed_tools = Some(tools);
+    }
+    if let Some(tools) = disallowed_tools {
+        settings.disallowed_tools = Some(tools);
+    }
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
     // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
     if let Some(msg) = settings.startup_model_error() {

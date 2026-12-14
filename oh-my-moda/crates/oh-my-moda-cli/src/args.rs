@@ -217,6 +217,15 @@ pub struct Args {
     // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
     #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
+
+    /// Only allow the listed tools to run (CLI override of settings.allowed_tools).
+    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    pub(crate) allowed_tools: Option<std::vec::Vec<String>>,
+
+    /// Disallow the listed tools from running (CLI override of settings.disallowed_tools).
+    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    pub(crate) disallowed_tools: Option<std::vec::Vec<String>>,
+
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
