@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-116-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5afe8fc9c8e910b9458d4ab541cc5ba302590d4e
+**Review：** PASS
+
+SA-215 僅在 `crates/oh-my-moda-cli/src/commands/default.rs` 的 `--print` 路徑補入 `--agents`/`--agents-file` 載入（新增 7 行、刪除 0 行，僅修改既有檔，未新增檔案），與 interactive.rs、subagent/mod.rs、subagent/create.rs、agent_prompt.rs、session/mod.rs 五個既有呼叫點的用法完全一致。`args.agents`（Option<String>）與 `args.agents_file`（bool）已存在於 args.rs，`load_agent_types_from_json(agents_input, args.agents_file)` 已存在於 subagent.rs：`--agents-file` 為 true 時將 `--agents` 值當檔案路徑讀取並註冊自定義代理；讀取/JSON 失敗時以 stderr 警告並繼續啟動；未指定 `--agents-file` 時 `--agents` 仍直接解析為 JSON 字串。符合 FR-213-01～04 與 AC-213-01～04。自動檢查（巢狀目錄、備份/暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md、憑證、資源類/策略路徑）皆無發現；無與任務無關的改動。無任務需列為實作缺陷或需求待釐清。
