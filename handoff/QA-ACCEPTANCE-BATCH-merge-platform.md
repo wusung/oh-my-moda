@@ -29,3 +29,5 @@ PR #146 merge-guard FAIL（head 13c12ae5）：BASH-LINT FAIL，commit 52f20507 �
 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過；merge-guard 條件：crates/ 與 Cargo.* 無變動（純文件任務，故在 PR 說明註記 `**純文件：** 是`）。
 
 本次不合併、不移除 worktree、不直接執行 gh、不 prompt platform；由推進器開 review tab 審查，merge-guard／CI／review 通過後由 pr-merge.sh 合入 main。
+
+**已合入：** PR #148 419a206b1468ab696aae32e7bef51a19086ff02c（pr_merge.py）
