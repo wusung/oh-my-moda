@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-111-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 20b61d438b5238c1cbe2fa15f7cf11f16895d3a2
+**Review：** PASS
+
+判定摘要：PR #111（SA-201-swe-20261286，head 20b61d43）實作 REQ-201 貼上折疊：interactive.rs 引入 bracketed paste（DECSET 2004 `ESC[200~…201~`）偵測，無 bracketed 終端則以單次 stdin 資料塊內 ≥2 個換行作為貼上啟示法，多行貼上合併為單一輸入單元，不拆分提交（FR-201-02，AC-201-01/05）；paste.rs 提供 fold_paste／placeholder／expand_placeholders／strip_zero_width 與 paste cache（0600/0700，內容定址去重），提交時還原完整內容並移除零寬字元（FR-201-01/03/04/07，NFR-201-01/03）；--print／非 TTY 路徑維持原樣（AC-201-09）。新增 sa201_paste_collapse.rs pty 整合測試覆蓋 AC-201-01／05／06，paste/tests.rs 補單元測試；commit 訊息皆含 SA-201；head 已 merge main 與 main 可合併。檢查無 scripts／hooks／.claude／.github／AGENTS.md 變動、無備份暫存檔、無 crates/ 外 .rs、無巢狀重複目錄、無憑證。符合驗收條件，建議合入 main。
