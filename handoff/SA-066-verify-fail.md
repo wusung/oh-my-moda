@@ -20,3 +20,14 @@
 dev 不做：不保留 `add --web` 直接 `bail!` 拒絕所有 claude.ai connector 註冊的行為。
 
 REQ：docs/requirements/sa/REQ-066-mcp-subcommand.md（開放問題 #1 已由 PM 裁決，待 SA/lead 關閉；檔內容未修訂）。
+
+## 重驗：PR #145 review agent FAIL（head f211f810211d4faac7a3440812a0935cf625f7b4）
+**來源：** 任務分支 `SA-066-swe-20261358` 的 PR #145 review agent FAIL（head f211f810211d4faac7a3440812a0935cf625f7b4），PR https://github.com/wusung/oh-my-moda/pull/145
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-066｜實作缺陷｜`add`（非 `--web` 路徑）與 `add-json` 的 `--client-secret` 被 `let _` / `_client_secret` 整個忽略，未依 FR-066-02 與合併單 PM 釐清（2026-12-15 05:30）以 CLI > `MCP_CLIENT_SECRET` 環境變數 > 互動提示解析；終端機非互動且未提供時未明確報錯，與 `add --web` 經 `resolve_client_secret` 處理的行為不一致。請在原分支修正後重推重新 review。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-066` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
