@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-141-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 099887f0d4575510bc47ca91b44c1329483526bf
+**Review：** FAIL
+- SA-221｜實作缺陷｜`auth status` 未登入時回報 `method:"api-key"`，與 `loggedIn:false`、`source:"none"` 矛盾，違反 REQ-221 FR-221-06 規定的 `method` 值域（`api-key｜oauth｜device｜none`，未登入應為 `"none"`）：`auth/credential.rs` `AuthSource::method()` 的 `None` 分支預設回傳 `ApiKey`，`auth/status.rs` 直接輸出。
+- SA-221｜實作缺陷｜`auth login` TTY 模式未給 `--provider` 時不列出可選 provider、`moda` 排第一，直接靜默預設 `moda`，違反 REQ-221 FR-221-02。
+
+摘要：改動範圍限於 SA-221 單一任務，13 個檔 647 新增／7 刪除，皆為 `ommd auth login|logout|status` 第一階段（M0-M2）與憑證庫；無刪除既有行為、無與任務無關的改動、無 scripts/hooks/.claude/.github/AGENTS.md 變動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外會編譯失敗的 .rs、無憑證外洩。依既有 Cargo.toml 核對可編譯（workspace 有 chrono，agent crate 有 tempfile/chrono，`load_with_report`、`SettingsSource.path`、`model.api_key`、`model_name()` API 與呼叫一致），ci 的 build/test/lint 由腳本另判。其餘觀察，不變更判定：TTY 登入鍵入會回顯至終端（牴觸 NFR-221-01，PR 自註延後至後續優化，第一階段以非 TTY stdin 驗收）；`commands/auth/args.rs` 未宣告為模組，不參與編譯且與 `mod.rs` 重複定義 `AuthCommands`，建議移除或併入；`settings.rs` 無 `providers.<id>.apiKey` 欄位，FR-221-08 第 1 層僅覆蓋 `model.api_key`，AC-221-04 的 `config:` 優先案例只能以 `model.api_key` 驗證，需 Lead 確認是否足夠。上述兩項實作缺陷須在原分支修正後重推並重新送 review。
