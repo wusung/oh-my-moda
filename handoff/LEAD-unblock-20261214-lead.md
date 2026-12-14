@@ -40,14 +40,15 @@
 
 **SA-173（PR #109）：** 裁決 續做（修到好），不排除、不作廢。PR #109 已達輪數上限 3（review agent FAIL ×3 + CI FAIL ×1，head `144ee74b7db3d29842ccf1c4aeab96b8b307212c`）。剩餘為實作缺陷：(1) `settings.rs from_file` 完整結構體字面量未新增 `disable_auto_mode`/`disable_bypass_gate`/`disable_auto_gate` 三欄位 → `cargo build`/`cargo test` 編譯失敗 (AC-173-08)；(2) 頂層閘門鍵 `disableAutoMode` 未從設定檔讀入 → `pick_auto` 永遠見 `Absent` (AC-173-03、FR-173-01(b))；(3) serde 欄位缺 `#[serde(rename = …)]` → camelCase 鍵被靜默忽略 (FR-173-01、AC-173-01/03)；(4) `slash_commands.rs handle_permissions` 引用不存在的 `self.settings`（須經 `self.agent.lock()`）→ `cargo build` 失敗。具體可修，可在原分支重推。backlog Status 保持 `Pending`；不開 `exclude-pm.md`，不以 `pr_close.py 109` 關閉 PR #109，不移合併單至 archive。詳見 `handoff/SA-173-round-limit-lead.md` Reply（commit `ae251b33`）。
 
-**SA-201（PR #111）：** 已完成。Review PASS（head `20b61d438b5238c1cbe2fa15f7cf11f16895d3a2`），已合入 main，PR 紀錄 `handoff/SA-201-merge-platform.md`，worktree 已移除、分支已刪除，收尾完成。
+**SA-201（PR #111）：** 未合併，仍 OPEN。`gh pr view 111 --json state,headRefName,mergedAt` 真實輸出：`{"headRefName":"SA-201-swe-20261286","mergedAt":null,"state":"OPEN"}`，head `20b61d438b5238c1cbe2fa15f7cf11f16895d3a2`。PR #111 第 4 次退回 CI FAIL（run 49209982898），已達輪數上限 3，推進器不再自動開 swe。backlog Status=Blocked（非作廢），PM 已釐清 AC-201-06／AC-201-10（commit 63bda11c，見 handoff/SA-201-clarify-pm.md），等 swe 實作並重推 PR（task_pr.py open SA-201，分支 SA-201-swe-20261286）。
+**裁決：** 續做（排隊重派同分支 SA-201-swe-20261286），不以 `pr_close.py 111` 關閉 PR #111，不作廢 SA-201，worktree 與分支保留。待 swe 名額釋放後重派同一分支並重新提交 PR。詳見 `handoff/SA-201-round-limit-lead.md`。
 
 **SA-213（PR #113）：** 裁決 續做（修到好），不排除、不作廢。PR #113 已達輪數上限 3（CI FAIL run 49256248116，Review PASS，head `325b2656`）。SA-213 為核心 worktree 工具 (REQ-189)，PM 已裁決無需額外 OQ。backlog Status 保持 `Pending` High；不開 `exclude-pm.md`，不以 `pr_close.py 113` 關閉 PR #113，不移合併單至 archive。等 swe 名額釋放後派新 swe-N 在同一分支 `SA-213-swe-20261307` 修正 CI FAIL，以 `task_pr.py open SA-213` 重推重新 review。詳見 `handoff/SA-213-round-limit-lead.md` Reply（commit `6ee7dd25`）。
 
 ### 4. 仍排隊者與原因
 
 - **SA-213（#113）、SA-172（#108）、SA-173（#109）**：三者皆為 High/Medium Pending，輪數上限裁決皆為「續做」，均等待 swe 名額釋放後重派同一分支。目前 CAP=2 已被 SA-214/swe-20261339 與 SA-238/swe-20261340 佔用，無空位。
-- **SA-201（#111）**：已完成，不再排隊。
+- **SA-201（#111）**：PR #111 仍 OPEN（head SA-201-swe-20261286，未合併），backlog Status=Blocked（非作廢），輪數上限已達；等待 swe 名額釋放後重派同分支 SA-201-swe-20261286 並重推 PR。
 
 ### 5. 後續
 
