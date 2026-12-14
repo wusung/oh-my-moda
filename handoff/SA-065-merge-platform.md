@@ -37,3 +37,5 @@ cb18350a SA-065: 實作 ommd doctor 子命令（REQ-065 安裝健康診斷報告
 - `cargo test --workspace --no-fail-fast`：57 個測試組，0 失敗（doctor 單元測試 4 通過，整合測試 4 通過）
 - `cargo check -p oh-my-moda-cli`：乾淨
 - `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK，exit 0
+
+**已合入：** PR #143 62fae8c4305385e5ceb68adaef2268f9de0ba3e1（pr_merge.py）

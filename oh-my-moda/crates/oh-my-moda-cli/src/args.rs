@@ -573,6 +573,8 @@ pub(crate) enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Diagnose installation health (REQ-065).
+    Doctor,
 }
 
 #[derive(Debug, clap::Subcommand)]
