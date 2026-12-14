@@ -77,7 +77,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mut stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-
         if args.replay_user_messages && !has_prompt_from_args {
             // We need to read stdin for both replay and prompt text
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
@@ -139,13 +138,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone());
-        // REQ-213 / FR-213-01: load custom agent types from --agents/--agents-file
-        // before running the print agent, so custom agent types are available.
-        if let Some(agents_input) = &args.agents {
-            if let Err(e) = print_agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
-                eprintln!("Warning: failed to load agent types: {}", e);
-            }
-        }
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
@@ -323,5 +316,15 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
         let strict_mcp_config = args.strict_mcp_config;
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
+    }
+}
+
+// REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
+// 載入失敗以 stderr 警告並繼續啟動，不阻斷 --print（FR-213-04）。
+fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
+    if let Some(agents_input) = agents {
+        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
+            eprintln!("Warning: failed to load agent types: {}", e);
+        }
     }
 }
