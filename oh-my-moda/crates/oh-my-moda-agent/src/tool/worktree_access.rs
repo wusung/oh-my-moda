@@ -12,6 +12,7 @@ use serde_json::Value;
 use std::env;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
+use std::process::Command;
 
 const STATE_FILE: &str = ".enter_worktree_state.json";
 const WORKTREES_DIR: &str = ".claude/worktrees";
@@ -40,10 +41,40 @@ fn path_within(path: &Path, root: &Path) -> bool {
     path.starts_with(&root)
 }
 
+/// 狀態檔所在目錄：`<git 庫根目錄>/.claude/worktrees/`。
+///
+/// 優先以 `git rev-parse --git-common-dir` 定位庫根；在 linked worktree
+/// 內執行仍會回到主庫的 `.git`，因此 EnterWorktreeTool 儲存狀態的位置
+/// 與 ExitWorktreeTool／worktree_access 讀取的位置一致。非 git 目錄則
+/// 退回處理序目前工作目錄（保留舊行為）。
+pub fn state_dir() -> Option<PathBuf> {
+    let output = Command::new("git")
+        .arg("rev-parse")
+        .arg("--git-common-dir")
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let git_dir = String::from_utf8_lossy(&output.stdout);
+    let git_dir = git_dir.trim();
+    if git_dir.is_empty() {
+        return None;
+    }
+    PathBuf::from(git_dir)
+        .parent()
+        .map(|root| root.join(".claude").join("worktrees"))
+}
+
 /// 當前是否處於 worktree 內，若是則回傳 worktree 根路徑。
 pub fn current_worktree_root() -> Option<PathBuf> {
-    let cwd = env::current_dir().ok()?;
-    let state_path = cwd.join(WORKTREES_DIR).join(STATE_FILE);
+    let state_path = state_dir()
+        .map(|dir| dir.join(STATE_FILE))
+        .or_else(|| env::current_dir().ok().map(|cwd| cwd.join(WORKTREES_DIR).join(STATE_FILE)));
+    let state_path = match state_path {
+        Some(p) => p,
+        None => return None,
+    };
     let content = fs::read_to_string(&state_path).ok()?;
     let state: serde_json::Value = serde_json::from_str(&content).ok()?;
     let worktree = state.get("current_worktree")?.as_str()?;

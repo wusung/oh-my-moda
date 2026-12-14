@@ -1,3 +1,4 @@
+use crate::tool::worktree_access;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use serde_json::{json, Value};
@@ -24,17 +25,38 @@ impl ExitWorktreeTool {
     const WORKTREES_DIR: &'static str = ".claude/worktrees";
 
     /// 讀取 enter 狀態文件。
+    ///
+    /// 狀態檔位於 `<git 庫根目錄>/.claude/worktrees/`（見 worktree_access::state_dir），
+    /// 與 EnterWorktreeTool 儲存位置一致；進入 worktree 後 cwd 已改變，因此不能
+    /// 以處理序 cwd 定位。
     fn load_state() -> Option<serde_json::Value> {
-        let worktrees_dir = env::current_dir().ok()?.join(Self::WORKTREES_DIR);
-        let state_path = worktrees_dir.join(Self::STATE_FILE);
+        let state_path = worktree_access::state_dir()
+            .map(|dir| dir.join(Self::STATE_FILE))
+            .or_else(|| {
+                env::current_dir()
+                    .ok()
+                    .map(|cwd| cwd.join(Self::WORKTREES_DIR).join(Self::STATE_FILE))
+            });
+        let state_path = match state_path {
+            Some(p) => p,
+            None => return None,
+        };
         let content = fs::read_to_string(&state_path).ok()?;
         serde_json::from_str(&content).ok()
     }
 
     /// 刪除狀態文件。
     fn remove_state() -> anyhow::Result<()> {
-        let worktrees_dir = env::current_dir()?.join(Self::WORKTREES_DIR);
-        let state_path = worktrees_dir.join(Self::STATE_FILE);
+        let state_path = worktree_access::state_dir()
+            .map(|dir| dir.join(Self::STATE_FILE))
+            .or_else(|| {
+                env::current_dir()
+                    .ok()
+                    .map(|cwd| cwd.join(Self::WORKTREES_DIR).join(Self::STATE_FILE))
+            });
+        let Some(state_path) = state_path else {
+            return Ok(());
+        };
         if state_path.exists() {
             fs::remove_file(&state_path)?;
         }

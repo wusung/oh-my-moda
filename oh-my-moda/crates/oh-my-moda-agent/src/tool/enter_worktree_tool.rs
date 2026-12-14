@@ -1,3 +1,4 @@
+use crate::tool::worktree_access;
 use crate::tool::Tool;
 use async_trait::async_trait;
 use oh_my_moda_config::settings::Settings;
@@ -136,13 +137,20 @@ impl EnterWorktreeTool {
     }
 
     /// 持久化 enter 狀態（原始目錄、目前 worktree、工作樹名稱）。
+    ///
+    /// 狀態檔寫入 `<git 庫根目錄>/.claude/worktrees/`（見 worktree_access::state_dir），
+    /// 而非處理序 cwd，因此進入 worktree 切換 cwd 後，ExitWorktreeTool 仍能定位同一檔案。
     fn save_state(
         &self,
         original_dir: &Path,
         current_worktree: &Path,
         worktree_name: Option<&str>,
     ) -> anyhow::Result<()> {
-        let worktrees_dir = env::current_dir()?.join(Self::WORKTREES_DIR);
+        let worktrees_dir = worktree_access::state_dir().unwrap_or_else(|| {
+            env::current_dir()
+                .map(|cwd| cwd.join(Self::WORKTREES_DIR))
+                .unwrap_or_default()
+        });
         fs::create_dir_all(&worktrees_dir)?;
         let state_path = worktrees_dir.join(Self::STATE_FILE);
         let state = json!({
