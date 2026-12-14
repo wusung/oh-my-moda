@@ -28,3 +28,5 @@ cea5836f SA-215: 補寫 swe-20261353 筆記，記錄 PR #140 merge-guard 退回�
 - cargo test --workspace --no-fail-fast → EXIT=0（全部測試通過，已本機驗證）
 
 本次不合併、不移除 worktree（由 review tab 與 pr-merge.sh 處理）。
+
+**已合入：** PR #140 4d92d5d846a8b19998839c2d21aa96ae1e23163d（pr_merge.py）
