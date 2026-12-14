@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-120-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 33fe9c3b483e3a53fe2988d5aaa645f9edce4005
+**Review：** PASS
+
+SA-242：PR #120（33fe9c3b）實作 REQ-240 工具使用政策，新增 tool_usage_policy 模組並以系統提示詞區塊在 agent.rs run() 中套用至每一 session。驗收條件 AC-240-01～05 與 NFR-240-01～03 全符合；自動檢查無 crates/ 外異常檔、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源/策略路徑、無憑證；新增 3 單元測試斷言與實作字串匹配；僅新增模組與提示詞區塊，未刪除既有行為，無與任務無關改動。建議平台以 merge commit 併入 main。
