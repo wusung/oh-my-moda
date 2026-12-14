@@ -431,6 +431,8 @@ impl Agent {
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-237: core system prompt is the base of every session.
         system_parts.push(crate::core_system_prompt::core_system_prompt());
+        // REQ-240: tool usage policy applies to every session (interactive and --print).
+        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
