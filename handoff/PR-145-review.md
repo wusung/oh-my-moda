@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-145-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 14758ad08915436999d68c73657595b2bb6c9636
+**Review：** FAIL
+
+實作已通過 `cargo check`／`cargo test` 與 module_lint，並大致符合 AC-066-01/02/04/06（add/list/remove/get 的基本註冊與查詢、add-json 的 stdin 與 websocket、reset-project-choices）。但多項 FR 與 NFR 未實作，不符合 REQ-066，故不合入 main，退回原分支修正後重推。
+
+- SA-066｜實作缺陷｜`mcp add` 的 `--client-id`/`--client-secret`/`--callback-port` 參數雖在 clap 定義出現，但邏輯中全以 `_` 前綴忽略（add.rs:77-81、add.rs:107），未依 FR-066-02 透過 `MCP_CLIENT_SECRET` 環境變數或互動提示取得 client_secret，亦未依 NFR-066-01 僅在登入時取得且不寫入設定檔/日誌；`list`/`get` 完全未執行健康檢查且無逾時上限，與 FR-066-06（已核准伺服器必須執行健康檢查）及 NFR-066-03（建議 5 秒逾時）衝突；`login` 僅印出固定 `example.invalid` 授權 URL，未實作 OAuth 流程與貼回 redirect URL 的處理，與 FR-066-09 衝突；`serve` 僅印出「實作待定」訊息，不啟動任何 MCP 接聽，與 FR-066-12 衝突。
+- SA-066｜需求待釐清｜`add --web` 直接 `bail!` 拒絕所有 claude.ai connector 註冊（add.rs:89-93），REQ-066 開放問題 #1（`--web` 定位：複用 claude.ai 帳號或自建 connector）尚未裁決，需 lead 裁決後再依 FR-066-03 實作。
