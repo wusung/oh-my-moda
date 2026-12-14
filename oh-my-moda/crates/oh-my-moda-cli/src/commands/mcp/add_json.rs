@@ -25,7 +25,10 @@ struct AddJsonServer {
     approved: Option<bool>,
 }
 
-pub(crate) fn run(name: String, json: String, scope: String, _client_secret: Option<String>) -> Result<()> {
+pub(crate) fn run(name: String, json: String, scope: String, client_secret: Option<String>) -> Result<()> {
+    // client_secret 不寫入設定檔（NFR-066-01）：add-json 僅驗證可取得（CLI > MCP_CLIENT_SECRET > 互動提示），
+    // 終端機非互動且未提供時明確報錯；不寫入設定檔或日誌。
+    let _ = super::add::resolve_client_secret(client_secret.as_deref(), &name)?;
     let scope = Scope::from_str(&scope)?;
     // FR-066-04：add-json 支援 stdio/sse/http/websocket 四種 transport。
     let allow_websocket = true;

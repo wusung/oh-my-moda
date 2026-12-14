@@ -65,8 +65,7 @@ pub(crate) async fn run(
         headers.insert(k, v);
     }
 
-    // client_secret 不寫入設定檔（NFR-066-01）；非 --web 註冊時僅驗證存在即可，實際 OAuth 由 login 使用。
-    let _ = client_secret.as_deref();
+    let _ = resolve_client_secret(client_secret.as_deref(), &name)?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let path = config_path_for_scope(scope, &cwd);
@@ -116,7 +115,7 @@ pub(crate) async fn run(
 
 /// 解析 OAuth client secret：--client-secret > MCP_CLIENT_SECRET 環境變數 > 互動提示（僅終端機）。
 /// 終端機非互動環境且未提供時回傳錯誤，絕不靜默失敗。
-fn resolve_client_secret(
+pub(crate) fn resolve_client_secret(
     cli_secret: Option<&str>,
     name: &str,
 ) -> Result<Option<String>> {
