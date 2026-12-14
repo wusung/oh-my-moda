@@ -1,4 +1,5 @@
 use crate::*;
+use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
 
@@ -120,6 +121,30 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
   Bash has NO OS-level sandbox: a permitted Bash call runs with your full
   user privileges. See docs/sandbox-settings-draft.md for the (draft only,
   not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
+
+SESSION SCRATCHPAD (REQ-197)
+
+  ommd provides each session a dedicated scratchpad directory for intermediate
+  products (drafts, scratch scripts, temporary output), so the model does not
+  need to write into the project worktree or /tmp.
+
+  - Path: <root>/ommd-<uid>/<slug>/<session-id>/scratchpad/
+      <root> = OMMD_TMPDIR (if set and non-empty), else ${TMPDIR:-/tmp} (Unix)
+             / %TEMP% (Windows).
+      <slug> = cwd with every non-[A-Za-z0-9] char replaced by `-`.
+      <session-id> = the session UUID (~/.moda/sessions/<id>.messages.jsonl).
+  - ommd-<uid> is created with mode 0700 owned by the current user.
+  - Reads/writes inside the scratchpad do not trigger permission prompts
+    (user deny rules still take precedence; plan mode allows scratchpad writes).
+  - Lifecycle: scratchpad lives for the session; it is cleared together with
+    session data by purge/retention sweep (REQ-069/REQ-176), not by this REQ.
+    OS /tmp cleanup may remove it earlier (documented limitation, not a defect).
+  - OMMD_TMPDIR overrides the root; an unwritable root degrades gracefully
+    (one stderr warning, no panic, session continues).
+  - Hooks: PreToolUse/Stop stdin JSON includes "scratchpad_dir"; Bash tool
+    subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
+  - `--bare`: omits the scratchpad notice from the system prompt only; the
+    mechanism (directory, env, hook field, permission exemption) still runs.
 
 NON-INTERACTIVE (-p / --print, REQ-012)
 
@@ -254,6 +279,13 @@ pub struct Args {
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
 
+    /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
+    /// The scratchpad mechanism (directory creation, permission exemption,
+    /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
+    /// only the system prompt notice is omitted.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) bare: bool,
+
     /// Download a file from the model endpoint and save to a relative path (format: file_id:relative_path)
     #[arg(long, value_name = "spec", action = clap::ArgAction::Append)]
     pub(crate) file: Vec<String>,
@@ -289,6 +321,16 @@ pub struct Args {
     /// Set the session display name
     #[arg(long)]
     pub(crate) name: Option<String>,
+
+    /// Enable Chrome browser UI (on by default when Chrome integration is available).
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) chrome: bool,
+
+    /// Do not launch or connect to the Chrome browser UI; keep the session in
+    /// terminal mode. Takes precedence over `--chrome` when both are given
+    /// (REQ-058 / AC-058-02).
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) no_chrome: bool,
 
     /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
     #[arg(long, action = clap::ArgAction::SetTrue)]
@@ -386,6 +428,14 @@ pub struct Args {
     /// Enable VS Code Insiders built-in editor
     #[arg(long)]
     pub(crate) vscode_insiders: bool,
+}
+
+impl Args {
+    /// `--no-chrome` wins over `--chrome` when both are present (REQ-058 / FR-058-02).
+    #[allow(dead_code)]
+    pub(crate) fn chrome_enabled(&self) -> bool {
+        self.chrome && !self.no_chrome
+    }
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.
@@ -529,6 +579,9 @@ pub(crate) enum Commands {
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// Manage MCP servers
+    #[command(subcommand)]
+    Mcp(McpCommands),
     /// Manage background sessions
     #[command(subcommand)]
     Session(SessionCommands),
@@ -538,6 +591,8 @@ pub(crate) enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Diagnose installation health (REQ-065).
+    Doctor,
 }
 
 #[derive(Debug, clap::Subcommand)]
@@ -740,3 +795,4 @@ pub(crate) enum InstanceCommands {
         pane_id: String,
     },
 }
+

@@ -56,7 +56,7 @@ use ide::handle_ide_mode;
 
 mod instance;
 
-mod remote_control;
+pub(crate) mod remote_control;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
 
 /// Release version (SEMVER). `scripts/deploy-ommd.sh` computes the next semantic

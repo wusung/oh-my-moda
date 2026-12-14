@@ -2,22 +2,25 @@
 **PR:** #113 https://github.com/wusung/oh-my-moda/pull/113
 **分支：** SA-213-swe-20261307
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
-**Head：** 9a5629ac9232b9983a0dd6119c5b2c921f307184
-**標題：** SA-213: EnterWorktree／ExitWorktree 工具與 worktree 存取隔離（REQ-189）
-**開立：** task_pr.py 2026-12-15 02:14:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** d065412a65d09f3ac4e6c33b1a08e0dc4c886ec8
+**標題：** SA-213: 實作 EnterWorktree／ExitWorktree worktree 工具與存取隔離（REQ-189）
+**開立：** task_pr.py 2026-12-15 02:42:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task
-- **Task ID：** SA-213（REQ-189）
+- **Task ID：** SA-213（REQ-189 Worktree tools）
 - **分支：** SA-213-swe-20261307
-- **worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
-- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-swe-20261347.md（CI FAIL 修正單）、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-round-limit-lead.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-verify-fail.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-merge-platform.md
+- **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
+- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-swe-20261348.md（本輪：修 CI FAIL）、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-swe-20261307.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-verify-fail.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-merge-platform.md
 
-## CI FAIL 根因（run 49256248116）
-僅 `lint` job 的 module_lint 步驟失敗（build-test、windows-build、clippy 均通過）：loop_.rs 1394>1375、process_tool_call 159>141、settings.rs 1564>1543、worktree_access.rs 檔內測試 66>30。由 914a71d6 修正，9a5629ac 移除測試死碼。
+## 本輪修正：CI lint job FAIL（run 49256248116、49357691071）
+- **根因：** CI 在 PR 合併樹（main＋本分支）跑 `module_lint`。main 的 REQ-238 在 `Agent::run` 加入 8 行（main 基準 191）；本分支先前把基準下修到 126。合併樹 run＝134 > 126 → `VIOLATION fn agent.rs::run 134 > 基準 126` → `MODULE-LINT FAIL 1`。本機重現：`git merge --no-commit origin/main` 後 `module_lint.py --base origin/main`。
+- **修正：** 合入 origin/main（1c2bc28f），以 `--write-baseline` 重寫基準：`agent.rs::run` 134、`cli/main.rs` 251、`main.rs::main` 141。相對 main 基準全為下修（無任何項目調高）。
+- build-test、scripts-e2e、fmt 在兩個 run 均 success，只有 lint FAIL。
 
-## Commits（git log --oneline main..HEAD）
+## Commits（git log --oneline main..HEAD，不含 main 端）
 ```
+d065412a SA-213: 合入 main 並修正 PR 合併樹 module lint FAIL（REQ-189）
 9a5629ac SA-213: 移除 worktree_access 測試中未使用的 test_settings（REQ-189）
 914a71d6 SA-213: 修正 module lint 超標：worktree 設定與測試拆檔、process_tool_call 回到基準內（REQ-189）
 325b2656 SA-213: 以 git 库根定位 worktree 狀態檔，修正進入/退出後找不到 state 的缺陷（REQ-189）
@@ -30,24 +33,28 @@ dcd7011a SA-213: 實作 EnterWorktree／ExitWorktree worktree 工具（REQ-189�
 ```
 
 ## 改動檔案與原因
-- `agent/src/tool/enter_worktree_tool.rs`（新）：EnterWorktree；`worktree.baseRef` fresh/head 解析、`.claude/worktrees` 外路徑需額外批准、set_current_dir 切換 cwd。
-- `agent/src/tool/exit_worktree_tool.rs`（新）：ExitWorktree；移除前檢查未提交變更並確認、還原 cwd。
-- `agent/src/tool/worktree_access.rs`（新）＋`worktree_access/tests.rs`：worktree 存取隔離、`.worktreeinclude`、`blockWritesOutsideWorkingDirectories`（含 Bash）；狀態檔以 `git rev-parse --git-common-dir` 定位庫根；`deny_message()` 供 loop 使用。
-- `agent/src/loop_.rs`：派發前呼叫 `worktree_access::deny_message`；既有 global args 合併抽至 `loop_/merge_args.rs`（行為不變，為讓 `process_tool_call` 回到 lint 基準內）。
-- `agent/src/tool/mod.rs`、`agent.rs`、`tool_render.rs`、`config/src/permission_rules.rs`：工具登記、KNOWN_TOOLS、TUI 呈現。
-- `config/src/settings.rs`：`worktree` 區塊與 `permissions.blockWritesOutsideWorkingDirectories`；`WorktreeSettings` 放 `settings/worktree.rs`；既有 `ContextSettings` 純搬移至 `settings/context.rs`（`pub use` 保持公開路徑），讓 settings.rs 不超過 lint 基準。
-- `scripts/module-baseline.json`：`--write-baseline` 下修（只降不升）。
-- `docs/notes/swe/SA-213.md`：swe 筆記。
+| 檔案 | 原因 |
+|---|---|
+| crates/oh-my-moda-agent/src/tool/enter_worktree_tool.rs（新） | EnterWorktree：name?/path?（path 優先）、`git worktree add -b worktree-<name> <baseRef>`、切換既有 worktree、.worktreeinclude 複製 |
+| crates/oh-my-moda-agent/src/tool/exit_worktree_tool.rs（新） | ExitWorktree：回原目錄並移除 worktree |
+| crates/oh-my-moda-agent/src/tool/worktree_access.rs（新）＋ worktree_access/tests.rs | worktree 內部存取限制、隔離強制、blockWritesOutsideWorkingDirectories；狀態檔以 git 庫根定位 |
+| crates/oh-my-moda-agent/src/tool/mod.rs、tool_render.rs | 工具註冊與 TUI 呈現 |
+| crates/oh-my-moda-agent/src/agent.rs、loop_.rs、loop_/merge_args.rs（新） | worktree cwd 切換與 Bash 隔離；merge_args 拆出讓 process_tool_call 回到 lint 基準內 |
+| crates/oh-my-moda-config/src/settings.rs、settings/context.rs（新）、settings/worktree.rs（新） | worktree.baseRef 與 blockWritesOutsideWorkingDirectories 設定欄位 |
+| crates/oh-my-moda-config/src/permission_rules.rs | KNOWN_TOOLS 新增 tokens |
+| scripts/module-baseline.json | 拆檔與合入 main 後下修基準 |
+| docs/notes/swe/SA-213.md | swe 筆記 |
 
-## 驗證（本機實跑，head 9a5629ac）
+## 驗收條件（交接單 AC）
+- 新增 enter_worktree_tool.rs／exit_worktree_tool.rs，schema 依 FR-189-01
+- FR-189-02～15 各項（建立、切換、存取限制、Exit 回原目錄並移除、baseRef、.worktreeinclude、隔離強制、blockWritesOutsideWorkingDirectories、TUI、-p、權限／KNOWN_TOOLS、subagent 冒泡、PreToolUse matcher）
+- KNOWN_TOOLS 新增 `enterworktree`、`exitreeworktree`（照交接單 AC 字面；疑為 `exitworktree` 筆誤，請 lead 裁決是否另修）
+
+## 本機驗證（2026-12-15，HEAD d065412a＝含 main 的合併樹）
 - `cargo check --workspace --tests`：Finished，無 error
-- `cargo test --workspace --no-fail-fast`：55 個 test binary，passed=575 failed=0
-- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 127
-
-## 驗收條件（REQ-189）
-- EnterWorktree 依 `worktree.baseRef`（預設 fresh）建立 worktree 並切換 cwd；ExitWorktree 回原目錄，有未提交變更時先確認。
-- worktree 內工具僅能存取 worktree 內或 `.worktreeinclude` 路徑；`blockWritesOutsideWorkingDirectories=true` 封鎖工作樹外寫入（含 Bash）。
-- 進入／退出後狀態檔可被 ExitWorktree 與存取檢查讀到（以 git 庫根定位）。
-- CI lint（module_lint）通過。
+- `cargo test --workspace --no-fail-fast`：rc=0，56 個 test result 全 ok
+- `module_lint.py --base $(git merge-base origin/main HEAD)`：MODULE-LINT OK 131
+- `bash_lint.py origin/main HEAD`：BASH-LINT OK 8；`doc-refs-test.sh`：E2E PASS 328；shellcheck error 0
+- `cargo clippy`：本機 cargo-gate 擋（CARGO-GATE BLOCK clippy），以 CI 判定
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
