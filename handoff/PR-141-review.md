@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-141-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** feab7cf5639d01f1405c5031fd4e922b43b1a851
+**Review：** PASS
+
+SA-221 兩項退回缺陷已修正：(1) `AuthSource::None` 的 `method()` 現回傳 `CredentialMethod::None`（輸出 "none"），與 `loggedIn:false`、`source:"none"` 一致，符合 REQ-221 FR-221-06 的 `method` 值域（api-key｜oauth｜device｜none）；(2) `auth login` TTY 且未給 `--provider` 時列出可選 provider、`moda` 排第一且為預設、Enter 套用預設，不再靜默 `unwrap_or("moda")`，符合 FR-221-02；非 TTY 維持以 `moda` 預設。
+
+其餘改動（credential model／store、auth manager、login／logout／status 子命令、CLI 註冊）與 REQ-221 M0-M2 一致：FR-221-05 登出冪等且不觸環境變數／設定檔；FR-221-06 `auth status` 僅輸出 `loggedIn`／`activeProvider`／`method`／`source`／`credentials`（非機密欄位，`CredentialView` 不含 secret），預設 JSON、未登入亦 exit 0、不發網路請求；NFR-221-01 secret 不進輸出／Debug（`<secret>`）；NFR-221-02 store 檔 0600、目錄 0700、temp+rename 原子寫入，寬權限警告並於下次寫入修正；FR-221-08 層級（settings model.api_key → 存檔 OAuth/device → 存檔 api-key → OMMD_AUTH_TOKEN／OMMD_API_KEY／MODA_API_KEY → none）與現行鏈相容；oauth/device 方法於此階段以明確錯誤拒絕。合併單所述 `cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast`（0 失敗；d018 PTY echo 兩案為既存無關失敗）、`module_lint` OK 134 均通過。
+
+兩項小觀察（不阻礙合入，建議後續整理）：`commands/auth/args.rs` 為未納入模組樹的孤立檔，與 `commands/auth/mod.rs` 重複定義 `AuthCommands`；TTY 下讀取 API key 目前會回顯（合併單已列為 M0-M2 可接受的已知限制，驗收以非 TTY stdin 進行）。
