@@ -21,3 +21,15 @@
 4. Scratchpad::new：補 Windows 路徑分支（%TEMP%\ommd\<hash16>\<session-id>\scratchpad\）；因無 Windows CI，依 AC-197-10 附實作報告 + 路徑單元測試（hash 穩定性、分隔符）。
 dev 不做：無。
 REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-197-10 已足夠明確）。
+
+## 重驗：PR #114 review agent FAIL（head 1d1a0c8e52c9690b6eb2bdbf4c2dd29ae63a480a）
+**來源：** 任務分支 `SA-214-swe-20261310` 的 PR #114 review agent FAIL（head 1d1a0c8e52c9690b6eb2bdbf4c2dd29ae63a480a），PR https://github.com/wusung/oh-my-moda/pull/114
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-214｜實作缺陷｜`crates/oh-my-moda-agent/src/loop_.rs`:`permission_gate` 新增 `matches!(rule, RuleDecision::Deny(_))`，但 `RuleDecision` 未實作 `Copy`（derives 僅 Debug/Clone/PartialEq/Eq），`matches!` 會 move `rule`，緊接著 `decide(..., &rule, ...)` 借用已移動的值 → rustc E0382，`cargo build`/`cargo test` 無法編譯；應改為 `matches!(&rule, RuleDecision::Deny(_))`。
+> SA-214｜實作缺陷｜`crates/oh-my-moda-agent/src/scratchpad/tests.rs`:`scratchpad_slug_replaces_non_alphanumeric` 輸入 `/tmp/my project-1.0`，依規格「所有非 [A-Za-z0-9] → `-`」正確輸出為 `-tmp-my-project-1-0`，斷言期待 `-tmp-my-project--1-0` 多了一個 `-`，`cargo test` 會於此斷言失敗。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
