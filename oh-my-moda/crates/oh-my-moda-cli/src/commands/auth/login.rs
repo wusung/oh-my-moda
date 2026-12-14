@@ -9,16 +9,58 @@ use std::process;
 /// are rejected with a clear error until the second-stage provider adapters
 /// land (REQ-221, suggested milestone M2).
 pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
-    let provider = provider.unwrap_or("moda");
     let method = match method.map(CredentialMethod::from_str).flatten() {
         Some(m) => m,
         None => CredentialMethod::ApiKey,
     };
+    let provider = resolve_provider(provider);
     match method {
-        CredentialMethod::ApiKey => run_api_key(provider),
+        CredentialMethod::ApiKey => run_api_key(&provider),
         CredentialMethod::OAuth => not_yet("oauth"),
         CredentialMethod::Device => not_yet("device"),
+        CredentialMethod::None => not_yet("none"),
     }
+}
+
+/// FR-221-02：TTY 且未給 `--provider` 時列出可選 provider，`moda` 排第一且為預設選項，
+/// 不得靜默預設；非 TTY 則直接以 `moda` 預設。
+fn resolve_provider(provider: Option<&str>) -> String {
+    if let Some(p) = provider {
+        return p.to_string();
+    }
+    let providers = available_providers();
+    if io::stdin().is_terminal() {
+        println!("可選 provider:");
+        for (i, p) in providers.iter().enumerate() {
+            let mark = if i == 0 { " （預設）" } else { "" };
+            println!("  {i}. {p}{mark}");
+        }
+        print!("請選擇 [0]，直接 Enter 使用預設：");
+        io::stdout().flush().ok();
+        let mut line = String::new();
+        if io::stdin().read_line(&mut line).is_err() || line.trim().is_empty() {
+            return providers[0].clone();
+        }
+        let choice = line.trim();
+        if let Ok(idx) = choice.parse::<usize>() {
+            return providers.get(idx).cloned().unwrap_or_else(|| providers[0].clone());
+        }
+        if providers.iter().any(|p| p == choice) {
+            return choice.to_string();
+        }
+        eprintln!(
+            "Error: 未知的 provider '{choice}'；可選：{}",
+            providers.join(", ")
+        );
+        process::exit(1);
+    }
+    providers[0].clone()
+}
+
+/// M0-M2 可選 provider：moda 為唯一預設 provider（M0）；M1 起併入
+/// settings `providers.<id>`（FR-221-02）。
+fn available_providers() -> Vec<String> {
+    vec!["moda".to_string()]
 }
 
 fn not_yet(method: &str) -> ! {

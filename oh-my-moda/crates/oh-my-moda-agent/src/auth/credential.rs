@@ -23,6 +23,8 @@ pub enum CredentialMethod {
     OAuth,
     /// Device-code flow token (M3 / M6, second stage).
     Device,
+    /// 未登入：無可用的憑證來源（FR-221-06，`method` 輸出為 "none"）。
+    None,
 }
 
 impl CredentialMethod {
@@ -41,6 +43,7 @@ impl CredentialMethod {
             CredentialMethod::ApiKey => "api-key",
             CredentialMethod::OAuth => "oauth",
             CredentialMethod::Device => "device",
+            CredentialMethod::None => "none",
         }
     }
 }
@@ -116,7 +119,7 @@ impl AuthSource {
             AuthSource::Config { method, .. } => *method,
             AuthSource::CredentialStore { method } => *method,
             AuthSource::Env { method, .. } => *method,
-            AuthSource::None => CredentialMethod::ApiKey,
+            AuthSource::None => CredentialMethod::None,
         }
     }
 
