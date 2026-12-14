@@ -1,4 +1,5 @@
 use crate::*;
+use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
 
@@ -560,6 +561,9 @@ pub(crate) enum Commands {
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// Manage MCP servers
+    #[command(subcommand)]
+    Mcp(McpCommands),
     /// Manage background sessions
     #[command(subcommand)]
     Session(SessionCommands),
@@ -773,3 +777,4 @@ pub(crate) enum InstanceCommands {
         pane_id: String,
     },
 }
+
