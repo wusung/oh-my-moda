@@ -4,6 +4,7 @@ use crate::paste::{
     default_cache_dir, PasteState,
 };
 use std::io;
+use std::time::Duration;
 
 /// Display welcome message matching Claude Code style
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
@@ -184,6 +185,19 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
+    // REQ-201：首個 prompt 印出前探 stdin。若已有資料，表示使用者預先輸入
+    // 多行指令（D-018 pre-type），各行各自提交，不做貼上併入；否則第一次
+    // read_line 會阻塞等待資料，到達的資料視為貼上爆發的續行，續讀核心
+    // 緩衝區併為單一輸入單元（AC-201-05）。
+    let mut stdin_pre_typed = false;
+    if render::interactive() {
+        let mut waited = 0;
+        while waited < 20 && !stdin_has_buffered_data() {
+            std::thread::sleep(Duration::from_millis(5));
+            waited += 5;
+        }
+        stdin_pre_typed = stdin_has_buffered_data();
+    }
     'repl: loop {
         // Show prompt suggestions if enabled
         if agent.lock().unwrap().prompt_suggestions {
@@ -232,11 +246,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                     std::process::exit(1);
                 }
                 Ok(_) => {
-                    // REQ-201 FR-201-02：無 bracketed paste 的互動 TTY 上，將同一批 stdin
-                    // 資料塊內立即可用的多行併入同一個 raw，使「≥2 個換行視為一次貼上」
-                    // 的啟示法能成立（AC-201-05）。僅讀立即可用資料，不阻塞；非 TTY
-                    // 路徑不併入，行為與現版一致（REQ-012，AC-201-09）。
-                    if render::interactive() {
+                    // stdin_pre_typed 為 true 時（首個 prompt 前資料已就緒的預先
+                    // 輸入）不做貼上併入，各行逐一提交（D-018）；否則 read_line
+                    // 阻塞後才到的資料視為貼上爆發續行，續讀核心緩衝區（AC-201-05）。
+                    if !stdin_pre_typed && render::interactive() {
                         drain_available_stdin(&mut raw);
                     }
                     process_stdin_line(
@@ -361,6 +374,26 @@ fn drain_available_stdin(buf: &mut String) {
 /// 非 Unix 平台無 stdin poll：不併入，行為維持單行輸入。
 #[cfg(not(unix))]
 fn drain_available_stdin(_buf: &mut String) {}
+
+/// stdin 緩衝區是否已有可讀資料（不阻塞）。
+/// 用於區分「預先輸入的多行指令」（read_line 不會阻塞，各行各自提交）與
+/// 「read_line 阻塞後才到的貼上爆發」（阻塞後續行已到，續讀併為單一單元）。
+#[cfg(unix)]
+fn stdin_has_buffered_data() -> bool {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
+}
+
+#[cfg(not(unix))]
+fn stdin_has_buffered_data() -> bool {
+    false
+}
 /// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
 ///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
 ///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
@@ -404,11 +437,30 @@ fn process_stdin_line(
     }
 
     // 無 bracketed paste：同一批 stdin 資料塊內含 ≥2 個換行視為一次貼上，不拆分提交。
+    // 終端 ECHO 會把剛讀取的第一行寫回 pty master；若緩衝區開頭是同一行的連續重複，
+    // 合併為一行，避免單行輸入（如 /exit）被回聲重複後誤判為多行貼上而不予提交。
+    let raw = collapse_echo_duplicate(raw);
     if raw.chars().filter(|&c| c == '\n').count() >= 2 {
         inputs.push(fold_paste(paste_state, &raw));
     } else {
         inputs.push(raw.to_string());
     }
+}
+
+/// 終端 ECHO 會將剛由 `read_line` 讀取的行重複寫回 pty master。
+/// 若緩衝區開頭是同一行的連續重複，移除重複一份（僅影響非 bracketed 貼上啟示法）。
+fn collapse_echo_duplicate(raw: &str) -> String {
+    let mut lines = raw.lines();
+    let Some(first) = lines.next() else { return raw.to_string() };
+    let Some(second) = lines.next() else { return raw.to_string() };
+    if second != first {
+        return raw.to_string();
+    }
+    let rest: String = lines.collect::<Vec<_>>().join("\n");
+    if rest.is_empty() {
+        return format!("{first}\n");
+    }
+    format!("{first}\n{rest}\n")
 }
 
 /// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。
@@ -457,7 +509,7 @@ async fn handle_model_command(
                     }
                 }
             } else if models.iter().any(|m| m == requested) {
-                current_model = requested.to_string();
+                *current_model = requested.to_string();
                 agent.lock().unwrap().model = Arc::new(build_model(&settings, Some(requested)));
                 println!("Model switched to {}", requested);
             } else {

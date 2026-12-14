@@ -265,9 +265,11 @@ impl PtySession {
 impl Drop for PtySession {
     fn drop(&mut self) {
         if !self.killed {
-            let _ = libc::kill(self.pid, libc::SIGTERM);
-            let _ = libc::close(self.master);
-            let _ = libc::close(self.slave);
+            unsafe {
+                let _ = libc::kill(self.pid, libc::SIGTERM);
+                let _ = libc::close(self.master);
+                let _ = libc::close(self.slave);
+            }
         }
     }
 }
@@ -285,7 +287,7 @@ fn five_lines() -> String {
 }
 
 /// AC-201-01: bracketed paste 10 行 → model 收到完整 10 行，不含 `[Pasted text`，
-//! 僅提交一次。
+/// 僅提交一次。
 #[test]
 fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
     let (port, bodies) = start_capture_mock();
@@ -341,7 +343,7 @@ fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
 }
 
 /// AC-201-05: non-bracketed paste 5 行 on an interactive TTY → submitted once,
-//! content contains all 5 rows (FR-201-02 heuristic: ≥2 newlines in one stdin block).
+/// content contains all 5 rows (FR-201-02 heuristic: ≥2 newlines in one stdin block).
 #[test]
 fn sa201_non_bracketed_paste_5_lines_submitted_once() {
     let (port, bodies) = start_capture_mock();
@@ -387,9 +389,9 @@ fn sa201_non_bracketed_paste_5_lines_submitted_once() {
     assert_eq!(code, 0, "session must exit cleanly");
 }
 
-/// AC-201-06 general path: placeholder whose id is absent from the paste cache
-//! (cache lost) → placeholder removed, one-line notice printed, rest of text
-//! still submitted to the model.
+// AC-201-06 general path: placeholder whose id is absent from the paste cache
+// (cache lost) → placeholder removed, one-line notice printed, rest of text
+// still submitted to the model.
 #[test]
 fn sa201_cache_lost_placeholder_removed_and_notified() {
     let (port, bodies) = start_capture_mock();
@@ -432,9 +434,9 @@ fn sa201_cache_lost_placeholder_removed_and_notified() {
     assert_eq!(code, 0, "session must exit cleanly");
 }
 
-/// AC-201-06 slash-command path: placeholder whose id is absent from the cache
-//! inside a `/` command → submission cancelled, model never called, placeholder
-//! removed + notice printed.
+// AC-201-06 slash-command path: placeholder whose id is absent from the cache
+// inside a `/` command → submission cancelled, model never called, placeholder
+// removed + notice printed.
 #[test]
 fn sa201_cache_lost_slash_command_cancelled() {
     let (port, bodies) = start_capture_mock();
@@ -450,8 +452,12 @@ fn sa201_cache_lost_slash_command_cancelled() {
         session.text()
     );
     session.write_all(b"/help [Pasted text #999 +2 lines]\n");
-    // Give the loop a moment to process; no model answer should arrive.
-    std::thread::sleep(Duration::from_secs(3));
+    // 佔位符快取遺失：loop 印出通知到 stderr（與 stdout 合併於 pty），並不呼叫模型。
+    assert!(
+        session.wait_for("paste cache lost", Duration::from_secs(10)),
+        "expected a paste-cache-lost notice, got: {:?}",
+        session.text()
+    );
     let bodies = bodies.lock().expect("lock").clone();
     assert!(
         bodies.is_empty(),
