@@ -94,7 +94,7 @@ ommd_status() {
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
-    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
+    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # 末尾 * 在引號外＝「[名稱] > 」後接任意字（含底部列），精判交 $re；ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
     "❯"*) echo none ;;
     *) # shell 提示（last 已去尾端空白）：只認明確樣式——「$」、bash 預設「user@host:路徑$」（現場 PS1，2026-12-08 確認）、「…~/路徑$」、root「…#」；
        # fish 在本機 prompt 為空，認不出（判 working）。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
