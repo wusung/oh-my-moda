@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-117-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 13b063ff8564651b1254ceadc0c140281e64b76a
+**Review：** FAIL
+- SA-217｜實作缺陷｜commands/agent_prompt.rs 兩處編譯錯誤導致 `cargo test --workspace` 不綠（違反 AC-217-05）：（1）`resolve_agent` 簽名使用 `AgentType`，但該檔僅 `use crate::*`；cli src 全域僅 filter.rs 匯入 `oh_my_moda_agent::subagent::AgentType`，crate root（main.rs）未匯入亦未重出 → E0433；（2）`filter_by_label(agent_types.to_vec(), target).into_iter().collect::<Vec<&AgentType>>()`：filter_by_label 回傳 `Vec<AgentType>`（owned），owned item 無法 collect 進 `Vec<&AgentType>`（無對應 FromIterator 實作）→ E0277。13b063ff 僅修了 tests.rs 的 `crate::filter` 匯入路徑，未修上述兩處；CI head d9b8176d 已 build 失敗（run 49168138795）。AC-217-01/02/03/04 設計符合（精確名稱優先、大小寫不分名稱、二義標籤拒絕、不存在代理回錯誤並 exit 1、透過 throwaway forward_subagent 執行不寫入主會話歷史），但 AC-217-05 無法通過，退回 SA-217-swe-20261315 修正後重推。
