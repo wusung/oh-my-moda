@@ -23,3 +23,5 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-9fdbd92-fix-swe-20261
 - main CI 回綠，所有功能 PR build-test 不再被同一測試誤判 CI FAIL。
 
 本機不編譯、不跑 cargo test（無 cargo），由 GitHub Actions cargo test --workspace 判定。
+
+**已合入：** PR #126 0aa8b64e8dbb2c53aea6262ad0288e94e0203175（pr_merge.py）
