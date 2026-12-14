@@ -22,3 +22,15 @@
 - 流程面缺口（agent 可在主 tree commit 程式碼）由 coordinator 另以 git-guard 防護處理，不在本單範圍。
 
 ## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** 重新裁決 9fdbd920：(b) 保留並修 fixture（改成 POSIX sh 語法，或 hook 命令明確用 `bash`）。不 revert。理由：(1) CI 證據確鑿——run 49199270251（head 9fdbd920）build-test FAIL，564 測 1 FAIL=`oh-my-moda-cli::boot3_hooks a4_real_git_guard_blocks_git_stash`（boot3_hooks.rs:558），tool_result＝`Hook denied tool bash: sh: 2: Syntax error: redirection unexpected`；(2) fixture 目的合理（不依賴本機 git-guard.sh 路徑，CI 友善），問題只在 shell 方言；(3) 修 fixture 比 revert 少一輪，coordinator 建議 (b)；(4) 之前「保留」裁決因無 CI 證據而屬自審，此次經 coordinator 確認並由 swe 經 task PR 實作。修正必須走 task PR（task_pr.py → review → pr-merge.sh），不得再直接 commit 主 tree。修正 PR 的 CI build-test 實際執行 cargo test 且 `a4_real_git_guard_blocks_git_stash` PASS（附 run id）。一併交 lead：SA-242／SA-238 CI log 的 `could not lock config file /dev/null`（`GIT_CONFIG_GLOBAL=/dev/null` 下有步驟寫 global config）；非主因，可另開單。
+**派給誰:** triage → swe-N（lead 指派具體編號；由該 swe 在自己的 worktree 修復 fixture 並開 task PR）
+**不需修:** 否（main CI 紅燈，必須修復）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-DIRECT-9fdbd92-cifail-triage.md
+**預計驗證方式:** 
+- 確認 9fdbd920 仍保留於 main（未 revert），
+- 確認 swe-N 在自己的 worktree 修改 boot3_hooks.rs A4 fixture，改成 POSIX sh 語法或 hook 命令明確用 `bash`，
+- 確認執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR（推分支、開 PR、寫 PR 紀錄；不手寫合併單、不直接執行 gh），
+- 確認 review tab 審查通過，platform 執行 pr-merge.sh 合併，
+- 確認 pr-land.sh 同步到 main，
+- 確認 CI build-test 實際執行 cargo test，run id 附於 PR，`a4_real_git_guard_blocks_git_stash` PASS，
