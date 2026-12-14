@@ -140,9 +140,10 @@ class QaGate(unittest.TestCase):
         old = time.time() - 8000
         os.utime(started, (old, old))
         self.st("wD:pQA", "working")
-        self.st("wD:p12", "working")
+        self.st("wD:p12", "working")   # 前提：第一次 pump 時 coordinator（wD:p12）忙碌 → 雖已逾 QA_STALE_SEC，本輪不送、不寫 qa-stale 狀態鍵
         out, log = self.run_g("pump", "D-019")
         self.assertNotIn("agent prompt", log, "coordinator 忙碌不送")
+        self.assertFalse(list(self.coord.glob(".pump/*qa-stale*")), "忙碌時不記已送")
         self.st("wD:p12", "idle")
         out, log = self.run_g("plan", "D-019")
         self.assertEqual(out[0], "QA-GATE PLAN STALE t0（D-019）")
@@ -150,6 +151,7 @@ class QaGate(unittest.TestCase):
         out, log = self.run_g("pump", "D-019")
         self.assertEqual(out[0], "QA-GATE STALE-SENT t0")
         self.assertIn("herdr agent prompt wD:p12 【回覆 coordinator】推進器（qa 閘門）", log)
+        self.assertTrue(list(self.coord.glob(".pump/qa-stale-*")), "送出後記狀態鍵（同一批只送一次）")
         self.log.unlink()
         out, log = self.run_g("pump", "D-019")
         self.assertNotIn("agent prompt", log, "同一批待驗收只送一次")
