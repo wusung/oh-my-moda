@@ -67,7 +67,10 @@ class Settings(unittest.TestCase):
         for d in ("Edit", "Write", "NotebookEdit", "Bash(git push:*)", "Bash(gh auth:*)"):
             self.assertIn(d, s["deny"])
         prompts = [a for a in s["allow"] if a.startswith("Bash(herdr agent prompt")]
-        self.assertEqual(prompts, ["Bash(herdr agent prompt wD:p12 :*)"])
+        self.assertEqual(prompts, ["Bash(herdr agent prompt wD:p12 *)"])   # 2026-12-14：舊寫法 `wD:p12 :*` 被 dontAsk 擋
+        merges = [a for a in s["allow"] if "pr_merge.py" in a]   # 只開放完全唯讀的 --status（合併／--check 會寫入）
+        self.assertEqual(len(merges), 1)
+        self.assertTrue(merges[0].endswith(" --status *)"), merges[0])
         self.assertFalse([a for a in s["allow"] if a.startswith(("Bash(herdr pane send", "Bash(herdr pane run", "Bash(rg", "Bash(cat"))])
 
     def test_referenced_scripts_exist(self):

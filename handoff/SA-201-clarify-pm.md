@@ -22,6 +22,10 @@ ommd 無 GUI 輸入框架構，以 read_line 緩衝作為「輸入框」，佔�
 
 **(c) backlog SA-201：** 保持 Status=Blocked，非作廢；Notes 寫「PM 已釐清 AC-201-06／AC-201-10（見 handoff/SA-201-clarify-pm.md），等 swe 實作並重推 PR；非作廢」。不以 release-plan.sh 排除。
 
+## Reply
+
 **裁決完成：2026-12-14**
 
 **Done：** SA-201 CLARIFY 結案。AC-201-06（read_line stdin 架構下佔位符與取消提交語義）與 AC-201-10（pty 整合測試 sa201_paste_collapse.rs，覆蓋 AC-201-01/05/06，cargo test --workspace 判定）已釐清；backlog SA-201 維持 Blocked 非作廢，等 swe 實作並重推 PR（task_pr.py open SA-201，分支 SA-201-swe-20261286）。不以 release-plan.sh 排除。
+
+**Done：** AC-201-06／AC-201-10 已釐清（commit 63bda11c），lead 已派 SA-201-swe-20261305

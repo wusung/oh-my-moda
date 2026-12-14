@@ -208,6 +208,8 @@ case "$mergeable" in
   CONFLICTING) fail "與 main 衝突：請在 pr/ 分支合入最新 main 後以 pr-open.sh 重推" ;;
   *) wait_ "GitHub 尚未算出能否合併（mergeable=${mergeable:-?}）" ;;
 esac
+cr=""; [[ $(head -1 "$CACHE/$n-$HEAD_OID" 2>/dev/null) =~ (CI\ FAIL\ |run=)([0-9]+) ]] && cr=${BASH_REMATCH[2]}   # 快取的失敗 run 已重跑成功（gh run rerun）→ 快取失效（2026-12-14 #107）
+[ -n "$cr" ] && [ "$(G run view "$cr" --json conclusion -q .conclusion 2>/dev/null)" = success ] && rm -f "$CACHE/$n-$HEAD_OID"
 [ -f "$CACHE/$n-$HEAD_OID" ] && fail "$(head -1 "$CACHE/$n-$HEAD_OID")（同一 head 已判定，未重跑 CI 查詢）"
 ci=$(CI_REPO=${REPO:-${CI_REPO:-}} bash "$ROOT/scripts/ci-result.sh" --pr "$n" --timeout "${PR_LAND_CI_TIMEOUT:-0}" --baseline "$mb" --require scripts-e2e,lint 2>&1); rc=$?
 cl=$(tail -1 <<<"$ci" | tr -d '\000-\037' | cut -c1-300)

@@ -177,3 +177,4 @@ Format for each entry:
 - 處置：備份 diff `handoff/backup/BATCH-20261206-1301/platform-overreach.diff`；esc 中斷；使用者裁決還原 → `git restore` 兩檔；交 lead `handoff/BATCH-20261206-1301-overreach-lead.md` 歸因並指示 platform 依規寫 verify-fail。
 - 影響：14:00～18:20 無任何部署或合入 develop。
 2026-12-14 00:03:51 platform wD:pZ 卡在通知 lead 後思考 30 分（無進度）→ esc 中斷、重派 PR #104 pr-merge（coordinator）
+2026-12-14 08:05:00 review wD:p0G 已寫 PR #115 判定 PASS 後卡在思考 15 分以上（推進器等 idle 才關 tab，review 佇列停擺）→ esc 中斷（coordinator）
