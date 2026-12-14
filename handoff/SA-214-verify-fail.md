@@ -11,3 +11,13 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+## Reply（PM 釐清，2026-12-14 08:42）
+
+**釐清完成：** 2026-12-14 08:42 PM —— dev 要做：
+1. crates/oh-my-moda-hooks/src/hook/tests.rs：同步更新 run_pre_tool_use 與 run_stop 的呼叫點，加上新增的 scratchpad_dir 參數（FR-197-06），使 cargo test 編譯通過（實作缺陷，非需求變更）。
+2. crates/oh-my-moda-agent/src/scratchpad/tests.rs：修正 slugify 斷言期望值，依規格「所有非 [A-Za-z0-9] → `-`」應為 `-tmp-my-project--1-0`（實作缺陷，測試期望值錯誤）。
+3. Agent::run：當 scratchpad 停用（enabled=false）時，不呼叫 loop_.set_scratchpad_dir(空路徑)，使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（依 FR-197-08「hooks 不帶該欄位」），而非帶入 scratchpad_dir=""。
+4. Scratchpad::new：補 Windows 路徑分支（%TEMP%\ommd\<hash16>\<session-id>\scratchpad\）；因無 Windows CI，依 AC-197-10 附實作報告 + 路徑單元測試（hash 穩定性、分隔符）。
+dev 不做：無。
+REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-197-10 已足夠明確）。
