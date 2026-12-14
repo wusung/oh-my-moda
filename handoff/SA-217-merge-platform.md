@@ -29,3 +29,5 @@ Acceptance Criteria (REQ-217):
 - AC-217-03: 回應不加入 ommd memory 或主會話對話歷史（使用獨立的 throwaway Agent 執行）。
 - AC-217-04: 支援代理名稱與標籤兩種指定方式。
 - AC-217-05: cargo test --workspace 全綠（由 GitHub Actions 判定；本機已通過）。
+
+**已合入：** PR #117 8460aa6d776707c8304b441d6bc9786a102cf4d7（pr_merge.py）
