@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-132-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9670b905caec00659fe495c2104c922ba38fdced
+**Review：** PASS
+本 PR（head 9670b905，兩 commit）修正 ommd 0.6.0 提示列同行印底部列造成的換版無限迴圈：`lib-roles.sh ommd_status` 改讀 `--source recent`（底部不隨捲動變動），並以 ERE 把 `⏵⏵ (shift+tab to cycle) esc to interrupt N agents` 底部列判為 idle，舊 regex 會把它判 working 進而連續重啟；`swe-ommd-reload.sh` 在新版啟動後即寫 `bin`、以 `.swe-ommd-reload-fail` 累計同一目標版本啟動前失敗次數，達 `SWE_OMMD_RELOAD_MAX`（預設 3）次即停用到下一個部署，且「重啟後未就緒」不再 exit 1（先記 bin、避免閒置計時歸零）。三份 reference 檔（automation.md／roles.md／scripts.md）與 smoke-test 已同步更新，內容與 commit 訊息一致；無防護繞過、無憑證外洩、無備份暫存檔、無無關改動。判定可合入 main（非資源／策略路徑，由 platform 以腳本 merge commit 合併）。
