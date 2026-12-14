@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-127-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3ca077011392ef7ac3022c0b232f65e5fae6f4d1
+**Review：** PASS
+
+判定摘要：PR #127 單一任務 MAIN-DIRECT-deny-toml-fix，僅改 oh-my-moda/deny.toml（1 檔，+1/−2）：從 [advisories] ignore 移除 RUSTSEC-2025-0069（daemonize，已評估/替換，不再需忽略），並將 RUSTSEC-2024-0449（unsafe-libyaml）註解改為「no maintained replacement identified」，保留 ignore 與 2027-06-01 追蹤期限。diff 與合併單（MAIN-DIRECT-deny-toml-fix-merge-platform.md）及 commit 訊息完全一致；無程式碼行為變更，無 scripts／hooks／.claude／.github／AGENTS.md 碰觸，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。advisories 在 CI 為 continue-on-error 不阻擋；若 daemonize 再次被 flag，依驗收條件由 lead 評估是否保留 ignore，非 review FAIL 要件。自動檢查項目皆無異常。建議 PASS，由 platform 以 merge commit 合併。
