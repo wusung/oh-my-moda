@@ -90,7 +90,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     display_welcome_screen(&current_dir, &model_name);
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone());
+    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
     // Register basic tools unless in restricted mode
     if !args.restricted {
         agent.register_tool(ReadTool::new());
@@ -113,7 +113,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     agent.set_default_agent_type(args.agent.clone());
     agent.system_prompt_append = args.append_system_prompt;
-    agent.bare = args.bare;
     // FR-044-02/03/04: load plugins into the session before entering the loop.
     // REQ-051 / FR-051-02: plugins are disabled in safe mode.
     if !args.safe_mode {

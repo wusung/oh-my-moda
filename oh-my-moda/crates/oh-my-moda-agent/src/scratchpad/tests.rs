@@ -1,88 +1,79 @@
 use super::*;
-use std::path::{Path, PathBuf};
+use oh_my_moda_config::permission_rules::RuleDecision;
 use std::env;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 
-/// 臨時把 HOME 與 TMPDIR 導向隔離目錄，避免干擾真實環境。
-fn isolated_env() -> (tempfile::TempDir, PathBuf) {
-    let tmp = tempfile::tempdir().unwrap();
-    let home = tmp.path().join("home");
-    let tmpdir = tmp.path().join("tmp");
+/// 本模組測試會改行程全域的 `OMMD_TMPDIR`：以 mutex 序列化，避免 `cargo test`
+/// 多執行緒時互相干擾。不改 HOME／cwd，避免影響同一測試行程的其他模組。
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+fn with_root(root: &Path) -> MutexGuard<'static, ()> {
+    let guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     unsafe {
-        env::set_var("HOME", &home);
-        env::set_var("TMPDIR", &tmpdir);
+        env::set_var("OMMD_TMPDIR", root);
     }
-    env::remove_var("OMMD_TMPDIR");
-    (tmp, tmpdir)
+    guard
 }
 
+fn clear_root() {
+    unsafe {
+        env::remove_var("OMMD_TMPDIR");
+    }
+}
+
+#[cfg(unix)]
 #[test]
 fn scratchpad_disabled_when_tmpdir_unwritable() {
-    let _tmp = isolated_env();
-    // 設定一個不可寫的根目錄。
-    let ro = tempfile::tempdir().unwrap().path().join("ro");
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let ro = tmp.path().join("ro");
     std::fs::create_dir_all(&ro).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut p = std::fs::metadata(&ro).unwrap().permissions();
-        p.set_mode(0o555);
-        std::fs::set_permissions(&ro, p).unwrap();
-    }
-    unsafe {
-        env::set_var("OMMD_TMPDIR", &ro);
-    }
-
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let _g = with_root(&ro);
     let sp = Scratchpad::new("11111111-1111-1111-1111-111111111111");
-    assert!(!sp.enabled, "不可寫根目錄應降級為 disabled");
-    // session 仍應可用：dir 為空、session_id 仍保留。
+    clear_root();
+    std::fs::set_permissions(&ro, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // root 執行時 0555 仍可寫，無法驗證降級；其餘情況必須降級。
+    if unsafe { libc::geteuid() } != 0 {
+        assert!(!sp.enabled, "不可寫根目錄應降級為 disabled");
+        assert_eq!(sp.dir, PathBuf::new());
+    }
     assert_eq!(sp.session_id, "11111111-1111-1111-1111-111111111111");
 }
 
+#[cfg(unix)]
 #[test]
 fn scratchpad_creates_ommd_uid_layer_with_700() {
-    let (_tmp, tmpdir) = isolated_env();
-    env::remove_var("OMMD_TMPDIR");
-    let cwd = tempfile::tempdir().unwrap().path().to_path_buf();
-    let prev = env::current_dir().unwrap();
-    env::set_current_dir(&cwd).unwrap();
-
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = tempfile::tempdir().unwrap();
+    let _g = with_root(tmp.path());
     let sp = Scratchpad::new("22222222-2222-2222-2222-222222222222");
-    env::set_current_dir(prev).unwrap();
+    clear_root();
 
     assert!(sp.enabled, "應成功建立 scratchpad");
-    assert!(sp.dir.exists(), "scratchpad 目錄應存在: {:?}", sp.dir);
+    assert!(sp.dir.is_dir(), "scratchpad 目錄應存在: {:?}", sp.dir);
     assert!(sp.dir.ends_with("scratchpad"));
-    // 路徑包含 omod-<uid> 與 slug 與 session-id。
+    assert!(sp.dir.starts_with(tmp.path()), "OMMD_TMPDIR 應為根: {:?}", sp.dir);
     let s = sp.dir.to_string_lossy().to_string();
-    assert!(s.contains("ommd-"), "路徑應包含 omod-<uid> 層: {s}");
     assert!(s.contains("22222222-2222-2222-2222-222222222222"));
 
-    // omod-<uid> 層權限應為 0700。
+    // <root>/ommd-<uid>/<slug>/<session-id>/scratchpad：往上三層為 ommd-<uid>。
     let uid_root = sp.dir.parent().unwrap().parent().unwrap().parent().unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::MetadataExt;
-        let meta = std::fs::metadata(uid_root).unwrap();
-        assert_eq!(meta.permissions().mode() & 0o777, 0o700, "omod-<uid> 權限應為 0700");
-    }
+    let uid = unsafe { libc::getuid() };
+    assert_eq!(uid_root, tmp.path().join(format!("ommd-{uid}")));
+    let mode = std::fs::metadata(uid_root).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700, "ommd-<uid> 權限應為 0700");
 }
 
 #[test]
 fn scratchpad_slug_replaces_non_alphanumeric() {
-    let (_tmp, _tmpdir) = isolated_env();
-    env::remove_var("OMMD_TMPDIR");
-    let cwd = PathBuf::from("/tmp/my project-1.0");
-    let prev = env::current_dir().unwrap();
-    // 無法輕易改 cwd，直接驗證 slugify。
-    let slug = slugify(&cwd);
-    assert_eq!(slug, "-tmp-my-project-1-0", "非英數字元應替換為 `-`，依規格「所有非 [A-Za-z0-9] → `-`」：{slug}");
-    let _ = prev;
+    let slug = slugify(&PathBuf::from("/tmp/my project-1.0"));
+    assert_eq!(slug, "-tmp-my-project-1-0", "所有非 [A-Za-z0-9] → `-`：{slug}");
 }
 
 #[test]
 fn scratchpad_is_within() {
-    let (_tmp, _tmpdir) = isolated_env();
-    env::remove_var("OMMD_TMPDIR");
     let sp = Scratchpad {
         dir: PathBuf::from("/tmp/ommd-1000/abc/sid/scratchpad"),
         enabled: true,
@@ -103,8 +94,7 @@ fn scratchpad_disabled_is_not_within() {
 
 #[test]
 fn scratchpad_prompt_section_none_when_disabled() {
-    let sp = Scratchpad::default();
-    assert!(sp.prompt_section().is_none());
+    assert!(Scratchpad::default().prompt_section().is_none());
 }
 
 #[test]
@@ -119,18 +109,35 @@ fn scratchpad_prompt_section_contains_path_when_enabled() {
     assert!(section.contains("deliverables back to the project"));
 }
 
-#[cfg(windows)]
+/// REQ-197-02：scratchpad 內路徑豁免；deny 規則優先；停用或路徑在外不豁免。
 #[test]
-fn scratchpad_windows_hash16_stable_and_hex16() {
-    let slug = b"/tmp/my project-1.0";
-    let h1 = sha256_hex16(slug);
-    let h2 = sha256_hex16(slug);
-    assert_eq!(h1, h2, "同一 slug 的 hash16 必須穩定：{h1} vs {h2}");
-    assert_eq!(h1.len(), 16, "hash16 應為 16 個字元：{h1}");
-    assert!(
-        h1.as_bytes().iter().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')),
-        "hash16 應僅含小寫 hex：{h1}"
+fn scratchpad_exempts_permission_rules() {
+    let dir = PathBuf::from("/tmp/ommd-1000/abc/sid/scratchpad");
+    let inside = Some("/tmp/ommd-1000/abc/sid/scratchpad/draft.txt");
+    let deny = RuleDecision::Deny("Write(*)".to_string());
+    let none = RuleDecision::Unmatched;
+    assert!(exempts_permission(Some(&dir), &none, inside));
+    assert!(!exempts_permission(Some(&dir), &deny, inside), "deny 規則仍優先");
+    assert!(!exempts_permission(None, &none, inside), "停用時不豁免");
+    assert!(!exempts_permission(Some(&dir), &none, Some("/etc/passwd")));
+    assert!(!exempts_permission(Some(&dir), &none, None));
+}
+
+/// AC-197-10：Windows 路徑的 hash16 ＝ SHA-256 前 16 hex；以 FIPS 180-4 標準向量驗證，
+/// 各平台皆跑（sha256_hex16 為純函式，不依賴 Windows）。
+#[test]
+fn scratchpad_sha256_hex16_matches_fips_vectors() {
+    assert_eq!(sha256_hex16(b""), "e3b0c44298fc1c14");
+    assert_eq!(sha256_hex16(b"abc"), "ba7816bf8f01cfea");
+    // 56 bytes：padding 跨兩個 block。
+    assert_eq!(
+        sha256_hex16(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"),
+        "248d6a61d20638b8"
     );
+    let h = sha256_hex16(b"-tmp-my-project-1-0");
+    assert_eq!(h, sha256_hex16(b"-tmp-my-project-1-0"), "同一 slug 的 hash16 必須穩定");
+    assert_eq!(h.len(), 16);
+    assert!(h.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f')));
 }
 
 #[cfg(windows)]
@@ -141,6 +148,6 @@ fn scratchpad_windows_path_uses_backslash_and_scratchpad() {
     let dir = root.join("ommd").join(hash16).join("sid-1").join("scratchpad");
     let s = dir.to_string_lossy().to_string();
     assert!(s.contains(r"\ommd\"), "Windows 路徑應含 \\ommd\\：{s}");
-    assert!(s.contains(r"\scratchpad"), "Windows 路徑應以 scratchpad 結尾：{s}");
+    assert!(s.ends_with(r"\scratchpad"), "Windows 路徑應以 scratchpad 結尾：{s}");
     assert!(!s.contains('/'), "Windows 路徑不應出現正斜線：{s}");
 }

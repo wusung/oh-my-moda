@@ -3,11 +3,10 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
-use oh_my_moda_config::permission_rules::RuleDecision;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -260,23 +259,8 @@ impl AgenticLoop {
         tools: HashMap<String, Arc<dyn Tool>>,
         settings: Arc<Settings>,
     ) -> Self {
-        let hooks = Hooks::new(settings.as_ref().clone());
-        let loop_ = Self {
-            model,
-            tools,
-            settings,
-            pending_tool_call_ids: Vec::new(),
-            hooks,
-            system_prompt: None,
-            session_id: uuid::Uuid::new_v4().to_string(),
-            history: Vec::new(),
-            history_recorder: None,
-            event_sink: None,
-            include_partial_messages: false,
-            event_model: None,
-            render_tool_events: crate::tool_render::interactive_tty(),
-            scratchpad_dir: None,
-        };
+        let mut loop_ = Self::with_system_prompt(model, tools, settings, None);
+        loop_.render_tool_events = crate::tool_render::interactive_tty();
         loop_
     }
 
@@ -465,14 +449,8 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
-        // REQ-197-02：scratchpad 路徑之讀寫不觸發權限提示；deny 規則仍優先。
-        // 若 main_tool_arg 的路徑在 scratchpad 內，且未命中 deny 規則 → 直接放行。
-        let scratchpad_allow = self.scratchpad_dir.as_ref().is_some_and(|scratchpad_dir| {
-            !matches!(&rule, RuleDecision::Deny(_))
-                && arg.as_deref()
-                    .map(|a| Path::new(a).starts_with(scratchpad_dir.as_path()))
-                    .unwrap_or(false)
-        });
+        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
         match oh_my_moda_config::permission::decide(
             settings.permissions.mode,
             settings.permissions.prompts,

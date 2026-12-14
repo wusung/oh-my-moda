@@ -131,6 +131,12 @@ fn get_tools_by_names(
 }
 
 impl Agent {
+    /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
+    pub fn with_bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());

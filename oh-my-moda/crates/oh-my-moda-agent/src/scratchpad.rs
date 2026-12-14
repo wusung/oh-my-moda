@@ -36,6 +36,7 @@ fn scratchpad_root() -> PathBuf {
     #[cfg(not(unix))]
     {
         return env::var("TEMP")
+            .ok()
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(r"C:\Windows\Temp"));
@@ -65,7 +66,7 @@ fn slugify(cwd: &Path) -> String {
 
 /// REQ-197-10（Windows，AC-197-10）：Windows 路徑用 `<root>\ommd\<hash16>\<session-id>\scratchpad\`，
 /// hash16 ＝ SHA-256(slug) 的小寫 hex 前 16 個字元。此函式僅在 Windows 編譯；
-/// 本 CI 無 Windows 節點，實作說明見 docs/qa/SA-214-windows-scratchpad.md。
+/// 實作說明見 oh-my-moda/docs/qa/SA-214-windows-scratchpad.md。
 fn sha256_hex16(data: &[u8]) -> String {
     // FIPS 180-4 SHA-256（純 Rust，避免新增 crypto crate 相依）。
     const K: [u32; 64] = [
@@ -180,7 +181,27 @@ pub struct Scratchpad {
     pub session_id: String,
 }
 
+/// REQ-197-02：scratchpad 路徑之讀寫不觸發權限提示；deny 規則仍優先。
+/// `scratchpad_dir` 為 None（停用）、命中 deny 規則或 `arg` 不在 scratchpad 內 → false。
+pub fn exempts_permission(
+    scratchpad_dir: Option<&Path>,
+    rule: &oh_my_moda_config::permission_rules::RuleDecision,
+    arg: Option<&str>,
+) -> bool {
+    use oh_my_moda_config::permission_rules::RuleDecision;
+    match (scratchpad_dir, arg) {
+        (Some(dir), Some(a)) => !matches!(rule, RuleDecision::Deny(_)) && Path::new(a).starts_with(dir),
+        _ => false,
+    }
+}
+
 impl Scratchpad {
+    /// REQ-197-08 降級：印一行 stderr 警告，回傳 `enabled: false` 的實例。
+    fn disabled(session_id: String, warning: String) -> Self {
+        eprintln!("{warning}");
+        Self { dir: PathBuf::new(), enabled: false, session_id }
+    }
+
     /// REQ-197-01：建立 session scratchpad 目錄。建立失敗時回傳
     /// `enabled: false` 的實例，呼叫方據此決定是否注入 system prompt、
     /// hooks 欄位與子程序 env。
@@ -195,26 +216,12 @@ impl Scratchpad {
 
         // REQ-197-09：若 omod-<uid> 已存在且屬主非本人或非目錄 → 拒用。
         if !check_uid_root(&uid_root, &uid) {
-            eprintln!(
-                "warning: scratchpad: refusing to use {uid_root:?} (owned by another user or not a directory); scratchpad disabled for this session"
-            );
-            return Self {
-                dir: PathBuf::new(),
-                enabled: false,
-                session_id,
-            };
+            return Self::disabled(session_id, format!("warning: scratchpad: refusing to use {uid_root:?} (owned by another user or not a directory); scratchpad disabled for this session"));
         }
 
         // 建立 omod-<uid>（0700，REQ-197-01）。
         if let Err(e) = ensure_dir_700(&uid_root) {
-            eprintln!(
-                "warning: scratchpad: cannot create {uid_root:?}: {e}; scratchpad disabled for this session"
-            );
-            return Self {
-                dir: PathBuf::new(),
-                enabled: false,
-                session_id,
-            };
+            return Self::disabled(session_id, format!("warning: scratchpad: cannot create {uid_root:?}: {e}; scratchpad disabled for this session"));
         }
 
         // REQ-197-10（Windows，AC-197-10）：<root>\ommd\<hash16>\<session-id>\scratchpad\，
@@ -230,53 +237,25 @@ impl Scratchpad {
         if dir.exists() {
             if let Ok(m) = std::fs::symlink_metadata(&dir) {
                 if m.file_type().is_symlink() {
-                    eprintln!(
-                        "warning: scratchpad: {dir:?} is a symlink; refusing to follow, scratchpad disabled for this session"
-                    );
-                    return Self {
-                        dir: PathBuf::new(),
-                        enabled: false,
-                        session_id,
-                    };
+                    return Self::disabled(session_id, format!("warning: scratchpad: {dir:?} is a symlink; refusing to follow, scratchpad disabled for this session"));
                 }
             }
         }
 
         // 建立 scratchpad 目錄（含中間層）。
         if let Err(e) = std::fs::create_dir_all(&dir) {
-            eprintln!(
-                "warning: scratchpad: cannot create {dir:?}: {e}; scratchpad disabled for this session"
-            );
-            return Self {
-                dir: PathBuf::new(),
-                enabled: false,
-                session_id,
-            };
+            return Self::disabled(session_id, format!("warning: scratchpad: cannot create {dir:?}: {e}; scratchpad disabled for this session"));
         }
 
         // 建立後驗證型別（非 symlink，FR-197-09）。
         match std::fs::symlink_metadata(&dir) {
             Ok(m) if m.file_type().is_symlink() => {
-                eprintln!(
-                    "warning: scratchpad: {dir:?} is a symlink after creation; refusing, scratchpad disabled for this session"
-                );
                 let _ = std::fs::remove_dir_all(&dir);
-                return Self {
-                    dir: PathBuf::new(),
-                    enabled: false,
-                    session_id,
-                };
+                return Self::disabled(session_id, format!("warning: scratchpad: {dir:?} is a symlink after creation; refusing, scratchpad disabled for this session"));
             }
             Ok(_) => {}
             Err(e) => {
-                eprintln!(
-                    "warning: scratchpad: cannot stat {dir:?}: {e}; scratchpad disabled for this session"
-                );
-                return Self {
-                    dir: PathBuf::new(),
-                    enabled: false,
-                    session_id,
-                };
+                return Self::disabled(session_id, format!("warning: scratchpad: cannot stat {dir:?}: {e}; scratchpad disabled for this session"));
             }
         }
 
@@ -320,3 +299,6 @@ impl Default for Scratchpad {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
