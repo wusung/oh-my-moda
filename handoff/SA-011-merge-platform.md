@@ -35,3 +35,5 @@ CI lint（run 49274179702，job=lint）擋下合併：67071282 將 `resolve_sett
 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（exit 0）。`module_lint.py --base $(git merge-base origin/main HEAD)` 通過（MODULE-LINT OK）。CI 仍為最終判定。
 
 不合併、不直接執行 gh，交由推進器開 review tab 與 pr-merge.sh 合併。
+
+**已合入：** PR #129 c867c1eb09a139054b9546eb7523b8d1b977dc53（pr_merge.py）
