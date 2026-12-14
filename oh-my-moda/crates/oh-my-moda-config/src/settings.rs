@@ -841,11 +841,11 @@ impl Settings {
                 }
             }
         }
-        // merge_and_validate 彙總 policy 與 fallback 兩類警告（fallback 在前、policy 在後）。
-        let (mut settings, issues, mut policy_warnings) = merge_and_validate(managed, file_layer);
+        let (bypass_gate, auto_gate) = permission_gate::eval_gates(&managed, &file_layer, &mut warnings); // REQ-173：merge 取走各層前評估
+        let (mut settings, issues, policy_warnings) = merge_and_validate(managed, file_layer); // 彙總 fallback（前）與 policy（後）警告
         settings.permissions_fail_closed = fail_closed;
         settings.fail_closed_source = fail_closed_source;
-        permission_gate::apply_gates_to_settings(&mut settings, &managed, &file_layer, &mut policy_warnings); // REQ-173: gate eval (any-true-wins)
+        permission_gate::apply_gates_to_settings(&mut settings, bypass_gate, auto_gate, &mut warnings);
         // FR-175-07：Default 被 enforce 改道時發一條警告（stderr／warning_lines）。
         if settings.model.name.is_empty() {
             let base = default_env_model_base();
@@ -935,13 +935,12 @@ impl Settings {
             sandbox,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
+            // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
+            disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
-            model_policy: ModelPolicy::default(),
-            // per-層解析在 merge_and_validate 合併後填入
-            fallback_model: None,
             tools: parse_tools_value(obj.get("tools")),
-            allowed_tools: None,
-            disallowed_tools: None,
+            // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
+            ..Settings::default()
         };
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }

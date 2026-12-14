@@ -139,18 +139,37 @@ pub fn apply_gate(
     (mode, prompts)
 }
 
-/// 將閘門評估結果寫入 settings，並將 FR-173-09 機讀警告加入 warnings。
-pub fn apply_gates_to_settings(
-    settings: &mut Settings,
+/// `/permissions` 的閘門狀態行（REQ-173 AC-173-10）：每個閘門一行，啟用時含來源檔路徑。
+pub fn render_gate_lines(bypass_gate: &GateState, auto_gate: &GateState) -> String {
+    let line = |name: &str, g: &GateState| {
+        let state = if g.enabled {
+            format!("啟用（來源：{}）", g.source.as_deref().unwrap_or("未知"))
+        } else {
+            "未啟用".to_string()
+        };
+        format!("閘門 {name}：{state}\n")
+    };
+    line("disableBypassPermissionsMode", bypass_gate) + &line("disableAutoMode", auto_gate)
+}
+
+/// 評估 bypass／auto 兩個閘門（managed ∪ file 層，any-true-wins）；須在 merge 取走各層之前呼叫。
+pub fn eval_gates(
     managed: &Option<(String, PathBuf, Settings, FallbackParse)>,
     file_layer: &Option<(String, PathBuf, Settings, FallbackParse)>,
     warnings: &mut Vec<String>,
-) {
+) -> (GateState, GateState) {
     let bypass_gate = eval_gate(managed, file_layer, pick_bypass, warnings);
     let auto_gate = eval_gate(managed, file_layer, pick_auto, warnings);
-    settings.disable_bypass_gate = bypass_gate;
-    settings.disable_auto_gate = auto_gate;
+    (bypass_gate, auto_gate)
+}
 
+/// 將閘門評估結果寫入 settings，並將 FR-173-09 機讀警告加入 warnings。
+pub fn apply_gates_to_settings(
+    settings: &mut Settings,
+    bypass_gate: GateState,
+    auto_gate: GateState,
+    warnings: &mut Vec<String>,
+) {
     // FR-173-09：閘門導致 mode 覆寫時，輸出機讀警告（由 warning_lines() 於啟動 stderr 輸出；單行、無 ANSI、無機密）。
     if bypass_gate.enabled && settings.permissions.mode == PermissionMode::BypassPermissions {
         if let Some(src) = &bypass_gate.source {
@@ -169,4 +188,6 @@ pub fn apply_gates_to_settings(
             ));
         }
     }
+    settings.disable_bypass_gate = bypass_gate;
+    settings.disable_auto_gate = auto_gate;
 }

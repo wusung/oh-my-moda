@@ -285,37 +285,9 @@ impl SkillManager {
             None | Some("list") => {
                 let inspection = inspect_permission_rules();
                 let mut out = permission_rules::render_inspection(&inspection);
-                // REQ-173：追加閘門狀態行（啟用時含鍵名與來源；未啟用時明示未啟用）。
-                out.push_str(&format!(
-                    "閘門 disableBypassPermissionsMode：{}\n",
-                    if agent.settings.disable_bypass_gate.enabled {
-                        format!(
-                            "啟用（來源：{}）",
-                            agent.settings
-                                .disable_bypass_gate
-                                .source
-                                .as_deref()
-                                .unwrap_or("未知")
-                        )
-                    } else {
-                        "未啟用".to_string()
-                    }
-                ));
-                out.push_str(&format!(
-                    "閘門 disableAutoMode：{}\n",
-                    if agent.settings.disable_auto_gate.enabled {
-                        format!(
-                            "啟用（來源：{}）",
-                            agent.settings
-                                .disable_auto_gate
-                                .source
-                                .as_deref()
-                                .unwrap_or("未知")
-                        )
-                    } else {
-                        "未啟用".to_string()
-                    }
-                ));
+                // REQ-173：追加閘門狀態行（啟用時含來源；未啟用時明示未啟用）。
+                let st = &agent.settings;
+                out.push_str(&oh_my_moda_config::permission_gate::render_gate_lines(&st.disable_bypass_gate, &st.disable_auto_gate));
                 Ok(Some(out))
             }
             Some("add") | Some("remove") => {
