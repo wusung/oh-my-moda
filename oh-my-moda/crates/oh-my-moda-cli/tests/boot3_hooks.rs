@@ -198,7 +198,15 @@ fn init_dirty_repo(dir: &Path) {
     run(&["init", "-q"]);
     std::fs::write(dir.join("tracked.txt"), "v1\n").unwrap();
     run(&["add", "."]);
-    run(&["-c", "user.email=fixture@example.com", "-c", "user.name=fixture", "commit", "-qm", "init"]);
+    run(&[
+        "-c",
+        "user.email=fixture@example.com",
+        "-c",
+        "user.name=fixture",
+        "commit",
+        "-qm",
+        "init",
+    ]);
     std::fs::write(dir.join("tracked.txt"), "v2-dirty\n").unwrap();
 }
 
@@ -217,7 +225,13 @@ fn stash_list(dir: &Path) -> String {
 /// hooks and deny-rule behavior with tools enabled, so they opt into auto
 /// explicitly. Tests that assert the deny default itself live in
 /// permissions_noninteractive.rs.
-fn run_print(home: &Path, work: &Path, base_url: &str, extra_args: &[&str], prompt: &str) -> std::process::Output {
+fn run_print(
+    home: &Path,
+    work: &Path,
+    base_url: &str,
+    extra_args: &[&str],
+    prompt: &str,
+) -> std::process::Output {
     let mut cmd = base_command(home, base_url);
     cmd.current_dir(work)
         .args(["--permission-prompts", "auto"])
@@ -258,7 +272,13 @@ fn a1_pretooluse_exit2_denies_bash_and_skips_execution() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "執行 touch");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "執行 touch",
+    );
 
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
@@ -271,9 +291,16 @@ fn a1_pretooluse_exit2_denies_bash_and_skips_execution() {
         !marker.exists(),
         "marker file must NOT exist (command must not run)"
     );
-    assert!(stdout.contains("已攔截"), "stdout must carry the denial, got: {stdout:?}");
+    assert!(
+        stdout.contains("已攔截"),
+        "stdout must carry the denial, got: {stdout:?}"
+    );
     let captured = requests.lock().unwrap();
-    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(
+        captured.len() >= 2,
+        "expected >= 2 requests, got {}",
+        captured.len()
+    );
     assert!(
         captured[1].contains("已攔截"),
         "tool_result fed back to the model must contain the hook reason, got: {}",
@@ -314,7 +341,13 @@ fn a2_write_edit_matcher_does_not_block_bash() {
     ];
     let (port, _requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "建立 marker");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "建立 marker",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
@@ -355,16 +388,29 @@ fn a2_write_edit_matcher_blocks_write() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "寫入檔案");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "寫入檔案",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
         "exit code must be 0, got {:?}; stderr: {stderr}",
         output.status.code()
     );
-    assert!(!marker.exists(), "Write must be intercepted; file must NOT exist");
+    assert!(
+        !marker.exists(),
+        "Write must be intercepted; file must NOT exist"
+    );
     let captured = requests.lock().unwrap();
-    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(
+        captured.len() >= 2,
+        "expected >= 2 requests, got {}",
+        captured.len()
+    );
     assert!(captured[1].contains("已攔截"));
 }
 
@@ -398,7 +444,13 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "執行 touch");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "執行 touch",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
@@ -407,7 +459,11 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
     assert!(!marker.exists(), "hook deny must block tool execution");
     let captured = requests.lock().unwrap();
-    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(
+        captured.len() >= 2,
+        "expected >= 2 requests, got {}",
+        captured.len()
+    );
     assert!(
         captured[1].contains("nope"),
         "tool_result must carry the permissionDecisionReason, got: {}",
@@ -415,14 +471,39 @@ fn a3_stdout_json_deny_feeds_reason_to_model() {
     );
 }
 
-/// A4: the real scripts/hooks/git-guard.sh — with OMMD_BASE_URL pointed
-/// at the real proxy (http://127.0.0.1:4000) inside the hook command only —
-/// denies `git stash` with an 已攔截 reason; ommd blocks the tool.
+/// A4: hook denies `git stash` with an 已攔截 reason; ommd blocks the tool
+/// and feeds the reason back as tool_result.
+///
+/// The hook is a self-contained fixture written into the test's temp HOME,
+/// so the test does not depend on scripts/hooks/git-guard.sh, lib-hook.sh,
+/// /usr/bin/perl, or any local ~/.claude settings on the runner.
 #[test]
 fn a4_real_git_guard_blocks_git_stash() {
     let (_root, home, work) = setup("a4");
     let repo = work.join("repo");
     init_dirty_repo(&repo);
+
+    // Self-contained hook fixture: parses the hook payload from stdin and
+    // denies any Bash command containing "stash" with an 已攔截 reason.
+    let hook_cmd = r#"
+in=$(cat)
+tool_name=$(jq -r '.tool_name // empty' <<<"$in" 2>/dev/null)
+if [ "$tool_name" = "Bash" ]; then
+    command=$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null)
+    case "$command" in
+        *stash*)
+            echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"已攔截：禁止 git stash"}}'
+            exit 0
+            ;;
+    esac
+fi
+exit 0
+"#;
+    // jq is required by the hook fixture to parse the hook payload.
+    assert!(
+        Command::new("jq").arg("--version").output().map(|o| o.status.success()).unwrap_or(false),
+        "a4 needs jq on PATH (hook fixture dependency)"
+    );
     write_settings(
         &home,
         serde_json::json!({
@@ -432,7 +513,7 @@ fn a4_real_git_guard_blocks_git_stash() {
                         "matcher": "Bash",
                         "hooks": [{
                             "type": "command",
-                            "command": "ANTHROPIC_BASE_URL=http://127.0.0.1:4000 bash /home/ubuntu/Workspace/oh-my-moda/scripts/hooks/git-guard.sh"
+                            "command": hook_cmd
                         }]
                     }
                 ]
@@ -440,12 +521,22 @@ fn a4_real_git_guard_blocks_git_stash() {
         }),
     );
     let script = vec![
-        tool_use_response("toolu_a4", "bash", serde_json::json!({"command": "git stash"})),
+        tool_use_response(
+            "toolu_a4",
+            "bash",
+            serde_json::json!({"command": "git stash"}),
+        ),
         text_response("已攔截，未執行 stash"),
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &repo, &format!("http://127.0.0.1:{port}"), &[], "stash 目前的改動");
+    let output = run_print(
+        &home,
+        &repo,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "stash 目前的改動",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
@@ -459,10 +550,14 @@ fn a4_real_git_guard_blocks_git_stash() {
     );
     assert_eq!(stash_list(&repo), "", "git stash list must stay empty");
     let captured = requests.lock().unwrap();
-    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(
+        captured.len() >= 2,
+        "expected >= 2 requests, got {}",
+        captured.len()
+    );
     assert!(
         captured[1].contains("已攔截"),
-        "tool_result must carry git-guard's 已攔截 reason, got: {}",
+        "tool_result must carry the hook's 已攔截 reason, got: {}",
         captured[1]
     );
 }
@@ -492,7 +587,13 @@ fn a5_stop_hook_blocks_twice_then_forced_stop() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "繼續工作");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "繼續工作",
+    );
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
@@ -551,12 +652,22 @@ fn a7_deny_rule_blocks_exact_command() {
         }),
     );
     let script = vec![
-        tool_use_response("toolu_a7a", "bash", serde_json::json!({"command": "git stash"})),
+        tool_use_response(
+            "toolu_a7a",
+            "bash",
+            serde_json::json!({"command": "git stash"}),
+        ),
         text_response("已收到拒絕"),
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &repo, &format!("http://127.0.0.1:{port}"), &[], "stash 目前的改動");
+    let output = run_print(
+        &home,
+        &repo,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "stash 目前的改動",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
@@ -570,7 +681,11 @@ fn a7_deny_rule_blocks_exact_command() {
     );
     assert_eq!(stash_list(&repo), "", "git stash list must stay empty");
     let captured = requests.lock().unwrap();
-    assert!(captured.len() >= 2, "expected >= 2 requests, got {}", captured.len());
+    assert!(
+        captured.len() >= 2,
+        "expected >= 2 requests, got {}",
+        captured.len()
+    );
     assert!(
         captured[1].contains("命中 deny 規則"),
         "tool_result must carry the settings-deny message, got: {}",
@@ -604,7 +719,13 @@ fn a7_deny_bash_glob_blocks_any_bash() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "建立 marker");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "建立 marker",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
@@ -643,15 +764,27 @@ fn a7_deny_write_glob_blocks_write_but_not_bash() {
     ];
     let (port, requests) = start_scripted_mock(script);
 
-    let output = run_print(&home, &work, &format!("http://127.0.0.1:{port}"), &[], "寫檔並執行 bash");
+    let output = run_print(
+        &home,
+        &work,
+        &format!("http://127.0.0.1:{port}"),
+        &[],
+        "寫檔並執行 bash",
+    );
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     assert!(
         output.status.success(),
         "exit code must be 0, got {:?}; stderr: {stderr}",
         output.status.code()
     );
-    assert!(!write_marker.exists(), "Write(**) must block the write tool");
-    assert!(bash_marker.exists(), "Write(**) must NOT block the bash tool");
+    assert!(
+        !write_marker.exists(),
+        "Write(**) must block the write tool"
+    );
+    assert!(
+        bash_marker.exists(),
+        "Write(**) must NOT block the bash tool"
+    );
     let captured = requests.lock().unwrap();
     assert!(
         captured[1].contains("命中 deny 規則"),
@@ -673,7 +806,11 @@ fn a7_auto_prompts_do_not_override_deny() {
         }),
     );
     let script = vec![
-        tool_use_response("toolu_a7e", "bash", serde_json::json!({"command": "git stash"})),
+        tool_use_response(
+            "toolu_a7e",
+            "bash",
+            serde_json::json!({"command": "git stash"}),
+        ),
         text_response("已收到拒絕"),
     ];
     let (port, requests) = start_scripted_mock(script);
