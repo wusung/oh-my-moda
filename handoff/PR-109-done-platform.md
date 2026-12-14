@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-109 (SA-173) 已全面收尾：(1) CI NOREGRESS run=49323267854 base=49135927698 known=0；(2) 寫入 docs/test-reports/SA-173.md 與 docs/qa/SA-173.md（CI run id、build/test 判定、BASE failed=0、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 閘門機制（REQ-173），非一般使用者入口，未追加 usage.md 教學；(4) commit f51b7684（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-173-swe-20261303 已移除、分支 SA-173-swe-20261303 已刪除；(6) herdr 通知 lead（wD:pT）已完成（exit code 0），不通知 coordinator。**收尾完成：** 2026-12-15 02:06
