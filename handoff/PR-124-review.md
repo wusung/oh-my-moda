@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-124-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0b172a28b26b61419fca0ecfc900bf1966993aea
+**Review：** PASS
+
+判定摘要：本 PR 將 scripts/pump.sh 規則 7d（main 非批次變動）與規則 8（主 working tree 未提交程式碼）的兩個 push 派單名稱，由 `lead-maindirect-*` / `lead-maintree-*` 改為 `triage-maindirect-*` / `triage-maintree-*`；頻道維持 `$TRIAGE`、TTL 不變（86400／1800）。訊息內文補充「不得在主 tree commit 這些改動（git-guard 擋；2026-12-14 9fdbd920 被直接 commit 推上 main 致 CI 紅燈），程式碼只經 task PR 合入」，註解補充 triage 收件與 2026-12-14 改名原因（名稱寫 lead 卻送 triage，誤導收件判斷）。scripts/tests/pump-blocker-test.sh 新增 Q10，驗證派單名稱與收件人一致且不再有 `lead-main*`。
+
+核對：commit 訊息與 diff 一致；與 roles.md triage 收件範圍（主 tree 未提交程式碼、main 非批次變動）一致；repo 中除本 PR 外無剩餘 `lead-maindirect`／`lead-maintree` 參考（handoff/MAIN-DIRECT-9fdbd92-cifail-triage.md 為歷史紀錄，不在此 PR 範圍）；無衝突標記、無備份／暫存檔、無憑證外洩、未碰資源／策略面路徑 scripts/py/pr_policy.py，PASS 後由 platform 以 pr-merge.sh 合併，符合交接單背景。Q10 與 pump.sh 實際內容可對上，無誤。
