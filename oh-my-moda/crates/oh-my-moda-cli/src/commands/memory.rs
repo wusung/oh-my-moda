@@ -8,7 +8,9 @@ pub(crate) async fn run(memory_cmd: MemoryCommand, args: Args) {
                 eprintln!("Error: --project must not be empty");
                 std::process::exit(2);
             }
-            p
+            // FR-211-01 / FR-211-04: encode the slug and sanitize against path
+            // traversal before using it as a memory directory name.
+            oh_my_moda_cli::memory::project_slug(&p)
         }
         None => match std::env::current_dir() {
             Ok(cwd) => oh_my_moda_cli::memory::project_key_for(&cwd),

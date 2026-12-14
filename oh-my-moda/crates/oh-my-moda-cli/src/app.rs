@@ -1,4 +1,5 @@
 use crate::*;
+use uuid::Uuid;
 
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
@@ -145,7 +146,6 @@ pub(crate) async fn async_main(mut args: Args) {
         }
         return;
     }
-
     // REQ-052 / FR-052-01..04: resolve the MCP allow-list once per invocation.
     // Fatal on an unreadable/invalid --mcp-config (explicit error, non-zero exit).
     let mcp_config = resolve_mcp_config(&args);
@@ -755,6 +755,14 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
+    run_command(args, mcp_config, resolved_session).await;
+}
+
+async fn run_command(
+    mut args: Args,
+    mcp_config: oh_my_moda_config::mcp::McpConfig,
+    resolved_session: Option<uuid::Uuid>,
+) {
     match args.command.take() {
         Some(Commands::Memory(memory_cmd)) => {
             commands::memory::run(memory_cmd, args).await;
@@ -774,11 +782,15 @@ pub(crate) async fn async_main(mut args: Args) {
         Some(Commands::Session(session_cmd)) => {
             commands::session::run(session_cmd, args, mcp_config).await;
         },
+        Some(Commands::Mcp(mcp_cmd)) => {
+            commands::mcp::run(mcp_cmd, args, mcp_config).await;
+        }
         None => {
             commands::default::run(args, mcp_config, resolved_session).await;
         }
         Some(Commands::Instance(instance_cmd)) => {
             commands::instance::run(instance_cmd);
         }
+        Some(Commands::Doctor) => commands::doctor::run(),
     }
 }

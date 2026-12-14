@@ -192,7 +192,7 @@ def merge_push(ctx, n, br, h):
     return (f"pr-merge-{n}-{h[:12]}", 600, L.PLAT_PANE,
             f"推進器（事實核對）：PR #{n}（{br}，head {h[:12]}）review PASS、CI 通過、可自動合併。請 Bash "
             f"`bash {ctx.root}/scripts/pr-merge.sh {br} 2>&1 | tail -3`，回報最後一行：PR MERGED → 完成（task PR 另有 PR-{n}-done-platform.md 收尾單）；"
-            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）、不要重跑超過一次。")
+            "PR WAIT／PR FAIL／PR REJECTED → 結束本輪（推進器會再通知或交負責方）。不要直接 gh pr merge（閘門都在 pr-merge.sh 內）；本則訊息只跑一次，但推進器之後再推同一 PR 是新一輪（WAIT 原因可能已解除），要再跑，不要以「已跑過」略過。")
 
 
 def herdr_lists():

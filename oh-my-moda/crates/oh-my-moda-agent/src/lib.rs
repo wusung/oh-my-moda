@@ -7,6 +7,7 @@ pub mod environment_injection;
 pub mod history;
 pub mod loop_;
 pub mod plugin;
+pub mod scratchpad;
 pub mod skills;
 pub mod tool;
 pub mod subagent;
