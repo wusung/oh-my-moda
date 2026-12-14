@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-133 (SA-216) 已全面收尾：(1) CI NOREGRESS run=49298179135 base=- known=0（只改文件，build-test skipped）；(2) 寫入 docs/test-reports/SA-216.md 與 docs/qa/SA-216.md（CI run id、build/test 判定、BASE failed=0、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 純文件變更（backlog 狀態 Pending→Done、swe 筆記），非一般使用者入口，未追加 usage.md 教學；(4) commit 3c172f9e（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/lead-sa216-backlog-sync 已移除、分支 SA-216-lead-sync 已刪除；(6) herdr 通知 lead（wD:pT）已完成（exit code 0），不通知 coordinator。**收尾完成：** 2026-12-14 23:15
