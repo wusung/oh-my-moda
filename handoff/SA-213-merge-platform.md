@@ -3,18 +3,15 @@
 **分支：** SA-213-swe-20261307
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
 **Head：** 9a5629ac9232b9983a0dd6119c5b2c921f307184
-**標題：** SA-213: EnterWorktree／ExitWorktree 工具與 worktree 存取隔離（REQ-189）
-**開立：** task_pr.py 2026-12-15 02:14:27（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** SA-213: 實作 EnterWorktree／ExitWorktree worktree 工具與存取隔離（REQ-189）
+**開立：** task_pr.py 2026-12-15 02:32:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task
-- **Task ID：** SA-213（REQ-189）
+- **Task ID：** SA-213（REQ-189 Worktree tools）
 - **分支：** SA-213-swe-20261307
-- **worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
-- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-swe-20261347.md（CI FAIL 修正單）、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-round-limit-lead.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-verify-fail.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-merge-platform.md
-
-## CI FAIL 根因（run 49256248116）
-僅 `lint` job 的 module_lint 步驟失敗（build-test、windows-build、clippy 均通過）：loop_.rs 1394>1375、process_tool_call 159>141、settings.rs 1564>1543、worktree_access.rs 檔內測試 66>30。由 914a71d6 修正，9a5629ac 移除測試死碼。
+- **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307
+- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-swe-20261307.md、/home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-merge-platform.md
 
 ## Commits（git log --oneline main..HEAD）
 ```
@@ -30,24 +27,26 @@ dcd7011a SA-213: 實作 EnterWorktree／ExitWorktree worktree 工具（REQ-189�
 ```
 
 ## 改動檔案與原因
-- `agent/src/tool/enter_worktree_tool.rs`（新）：EnterWorktree；`worktree.baseRef` fresh/head 解析、`.claude/worktrees` 外路徑需額外批准、set_current_dir 切換 cwd。
-- `agent/src/tool/exit_worktree_tool.rs`（新）：ExitWorktree；移除前檢查未提交變更並確認、還原 cwd。
-- `agent/src/tool/worktree_access.rs`（新）＋`worktree_access/tests.rs`：worktree 存取隔離、`.worktreeinclude`、`blockWritesOutsideWorkingDirectories`（含 Bash）；狀態檔以 `git rev-parse --git-common-dir` 定位庫根；`deny_message()` 供 loop 使用。
-- `agent/src/loop_.rs`：派發前呼叫 `worktree_access::deny_message`；既有 global args 合併抽至 `loop_/merge_args.rs`（行為不變，為讓 `process_tool_call` 回到 lint 基準內）。
-- `agent/src/tool/mod.rs`、`agent.rs`、`tool_render.rs`、`config/src/permission_rules.rs`：工具登記、KNOWN_TOOLS、TUI 呈現。
-- `config/src/settings.rs`：`worktree` 區塊與 `permissions.blockWritesOutsideWorkingDirectories`；`WorktreeSettings` 放 `settings/worktree.rs`；既有 `ContextSettings` 純搬移至 `settings/context.rs`（`pub use` 保持公開路徑），讓 settings.rs 不超過 lint 基準。
-- `scripts/module-baseline.json`：`--write-baseline` 下修（只降不升）。
-- `docs/notes/swe/SA-213.md`：swe 筆記。
+| 檔案 | 原因 |
+|---|---|
+| crates/oh-my-moda-agent/src/tool/enter_worktree_tool.rs（新） | EnterWorktree：name?/path?（path 優先）、`git worktree add -b worktree-<name> <baseRef>`、切換既有 worktree、.worktreeinclude 複製 |
+| crates/oh-my-moda-agent/src/tool/exit_worktree_tool.rs（新） | ExitWorktree：回原目錄並移除 worktree |
+| crates/oh-my-moda-agent/src/tool/worktree_access.rs（新）＋ worktree_access/tests.rs | worktree 內部存取限制、隔離強制、blockWritesOutsideWorkingDirectories；狀態檔以 git 庫根定位 |
+| crates/oh-my-moda-agent/src/tool/mod.rs、tool_render.rs | 工具註冊與 TUI 呈現 |
+| crates/oh-my-moda-agent/src/agent.rs、loop_.rs、loop_/merge_args.rs（新） | worktree cwd 切換與 Bash 隔離；merge_args 拆出讓 process_tool_call 回到 lint 基準內 |
+| crates/oh-my-moda-config/src/settings.rs、settings/context.rs（新）、settings/worktree.rs（新） | worktree.baseRef 與 blockWritesOutsideWorkingDirectories 設定欄位（拆檔符合 module lint） |
+| crates/oh-my-moda-config/src/permission_rules.rs | KNOWN_TOOLS 新增 enterworktree／exitworktree |
+| scripts/module-baseline.json | 拆檔後下修基準 |
+| docs/notes/swe/SA-213.md | swe 筆記（前次 review FAIL 原因） |
 
-## 驗證（本機實跑，head 9a5629ac）
-- `cargo check --workspace --tests`：Finished，無 error
-- `cargo test --workspace --no-fail-fast`：55 個 test binary，passed=575 failed=0
+## 驗收條件（交接單 AC）
+- 新增 enter_worktree_tool.rs／exit_worktree_tool.rs，schema 依 FR-189-01
+- worktree 建立、切換、內部存取限制（FR-189-04）、Exit 回原目錄並移除（FR-189-05）、baseRef（FR-189-07）、.worktreeinclude（FR-189-08）、隔離強制（FR-189-09）、blockWritesOutsideWorkingDirectories（FR-189-10）、TUI（FR-189-11）、-p（FR-189-12）、權限／KNOWN_TOOLS（FR-189-13）、subagent 冒泡（FR-189-14）、PreToolUse matcher（FR-189-15）
+- KNOWN_TOOLS 新增 enterworktree、exitworktree tokens
+
+## 本機驗證（2026-12-15，HEAD 9a5629ac）
+- `cargo check --workspace`：Finished，無 error
+- `cargo test --workspace --no-fail-fast`：54 個 test binary ok；`d018_input_echo` 在全 workspace 並行時 3/4 FAIL（PTY 輸出空白／逾時），單獨序列重跑 `cargo test -p oh-my-moda-cli --test d018_input_echo -- --test-threads=1` 4/4 ok。本分支未改 oh-my-moda-cli／oh-my-moda-ui，判定為並行負載下 PTY 計時不穩，以 CI 為準
 - `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 127
-
-## 驗收條件（REQ-189）
-- EnterWorktree 依 `worktree.baseRef`（預設 fresh）建立 worktree 並切換 cwd；ExitWorktree 回原目錄，有未提交變更時先確認。
-- worktree 內工具僅能存取 worktree 內或 `.worktreeinclude` 路徑；`blockWritesOutsideWorkingDirectories=true` 封鎖工作樹外寫入（含 Bash）。
-- 進入／退出後狀態檔可被 ExitWorktree 與存取檢查讀到（以 git 庫根定位）。
-- CI lint（module_lint）通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
