@@ -35,3 +35,6 @@ sa 新增 REQ：`/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/
 3. OQ-1/OQ-2 裁決後，回覆 pm。
 
 **派工完成：** 2026-12-15 PM —— SA-256 已寫入 backlog（Pending P2 lead M3），請 lead commit 並排程，OQ-1/OQ-2 待裁決。
+
+## Reply
+**Done：** 2026-12-15，backlog.md 與 REQ-250-eval-builder.md 已 commit 至 SA-250 worktree（261b2349，隨 PR #149 並入 main）。SA-256 已登錄為 Pending P2，等待 lead 排程（依賴 SA-119 `/code-review` 本體先落地）。OQ-1/OQ-2 待 lead 與 PM 協同裁決後回覆 pm。

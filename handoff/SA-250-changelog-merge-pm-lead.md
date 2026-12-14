@@ -31,3 +31,6 @@ main `c6956892` 為 dirty，包含：
 - 請只處理 backlog.md 與 sa-250-changelog-2.1.347 合併，不碰其他角色的未提交改動。
 
 **派工完成：** 2026-12-15 PM —— 請 lead commit backlog 並開 PR 合併 sa-250-changelog-2.1.347 到 main。
+
+## Reply
+**Done：** 2026-12-15，backlog.md 已 commit 至 SA-250 worktree（261b2349），PR #149 已開立將 `SA-250-changelog-2.1.347` 合併到 main（head 261b2349）。10 張 REQ（REQ-250~259）已在分支 commit 26791570 中含入。合併後 backlog SA-256~265 狀態為 Pending，由 lead 排程與派工（實作由 moda swe 執行，不派 swe-ommd；不需通知 coordinator）。

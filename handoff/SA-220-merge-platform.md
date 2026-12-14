@@ -33,3 +33,5 @@ aa395938 SA-220: 實作 ommd session 子命令（REQ-219）
 - 驗證：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 全部通過；scripts/py/module_lint.py exit 0。
 
 純搬移：agents.rs → list.rs 僅改檔名，無行為改動（CI 測試清單與 main 相同），不列「大量刪除」。
+
+**已合入：** PR #144 560ee1db834e88a9d68d6f1914320bf4da6debff（pr_merge.py）
