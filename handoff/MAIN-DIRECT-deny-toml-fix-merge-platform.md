@@ -25,3 +25,5 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-deny-toml-fix/oh-my-m
 - 不改程式碼行為，僅調整安全審計白名單。
 
 本機不編譯、不跑 cargo test（無 cargo），由 GitHub Actions cargo test --workspace 與 deps job 判定。
+
+**已合入：** PR #127 dbe59fe391ad613fc42e1c31e7830ff612fa7ae5（pr_merge.py）
