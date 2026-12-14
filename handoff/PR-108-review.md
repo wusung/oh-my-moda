@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-108-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 520b0e02341cc346f04d96b8ca628de9b8da908e
+**Review：** FAIL
+- SA-172｜實作缺陷｜block.rs `permissions_block_bools` 僅用 `serde_json::from_str` 解析所有設定層檔案，但 `settings_layer_paths` 包含 `.claude/settings.yaml`、`ommd.yml` 等 YAML 路徑；YAML 設定檔會被誤判為無法解析，在 `load_block_config` 觸發 fail-closed（開啟 blockReads/blockWrites 並停止掃描後續層），違反 FR-172-18 向後相容紅線。`extra_working_dirs` 對同樣 YAML 檔卻靜默 `continue` 跳過，兩函數行為不一致。
+
+摘要：PR #108 實作 REQ-172 working-directory 圍欄，新增 `block.rs`、`block/tests.rs`、`lib.rs` 模組聲明，並在 `loop_.rs` `permission_gate` 插入 `block_decision` 呼叫（deny 同層、先於 mode 放行、bypass 亦不放行），整體架構與 FR-172-03/04/05/06/14/15 方向一致。唯上述 YAML fail-closed 邏輯錯誤在未設任何 block 鍵時會誤開啟 block，屬明顯正確性缺陷，須先修正（建議統一以 YAML-aware 解析或對非 JSON 檔靜默視為未設，並與 `extra_working_dirs` 行為對齊）後重新提交 CI 判定。
