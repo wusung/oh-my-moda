@@ -133,6 +133,31 @@ class QaGate(unittest.TestCase):
         self.tabs(lead="wD:pT")
         self.assertEqual(self.run_g("pump")[0][-1], "QA-GATE NOTAB")
 
+    def test_order_release_blockers_first(self):
+        """order：.pump/promote-wait-ids 的 ID 排最前、其餘保持原順序；沒有清單檔 → 原順序（2026-12-14 SA-248）。"""
+        out, _ = self.run_g("order", "A-1", "B-2", "C-3", "D-4")
+        self.assertEqual(out, ["A-1", "B-2", "C-3", "D-4"])
+        (self.coord / ".pump").mkdir(exist_ok=True)
+        (self.coord / ".pump" / "promote-wait-ids").write_text("C-3\nX-9\n")
+        out, _ = self.run_g("order", "A-1", "B-2", "C-3", "D-4")
+        self.assertEqual(out, ["C-3", "A-1", "B-2", "D-4"])
+
+    def test_fresh_batch_is_progress(self):
+        """規則 6 剛寫 .qa-accept-ids（新開 qa tab）→ 不判逾時；舊批次＋舊 .qa-started → 判逾時（2026-12-14 wD:t11G）。"""
+        started = self.coord / ".qa-started"
+        started.touch()
+        old = time.time() - 8000
+        os.utime(started, (old, old))
+        ids = self.coord / ".qa-accept-ids"
+        ids.write_text("D-019\n")
+        self.st("wD:pQA", "working")
+        self.st("wD:p12", "idle")
+        out, log = self.run_g("plan", "D-019")
+        self.assertNotIn("STALE", out[0])
+        os.utime(ids, (old, old))
+        out, log = self.run_g("plan", "D-019")
+        self.assertIn("STALE", out[0])
+
     def test_stale_notifies_coordinator_once(self):
         """c) 有待驗收、qa tab 在、距最後進展 ≥ QA_STALE_SEC → 【回覆 coordinator】一次；coordinator 忙碌下一輪再送。"""
         started = self.coord / ".qa-started"
