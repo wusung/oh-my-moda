@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-142-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 34e1ac3249c461ea1bd2fc048ca89d4b47e0d529
+**Review：** PASS
+
+SA-211：三檔皆為 crates/oh-my-moda-cli 內的 .rs，未觸及 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、衝突標記或憑證。--project 值經 project_slug() 編碼（非 [A-Za-z0-9] 皆換為 -），空值在編碼前即 exit(2)；未指定時仍以 project_key_for(cwd) 預設，與既存行為一致（FR-211-02）。僅 ommd memory 子命令消耗該選項決定 memory 目錄，未改動其他功能的工作目錄或專案偵測（FR-211-03）。../../etc 會被編碼為 ------etc 並鎖定在 ~/.claude/projects/<slug>/memory 內，不會逸出檔案樹（FR-211-04 / NFR-211-02，已有測試）。驗收條件 AC-211-01～04 均對應：AC-211-03 與路徑遍歷防護有新增整合測試；AC-211-01/02/04 由實作與既有測試涵蓋。無明顯正確性缺陷、未刪除既有行為，亦無與任務無關的改動。建議 PASS，進入 merge-guard 再以 merge commit 合入 main。
