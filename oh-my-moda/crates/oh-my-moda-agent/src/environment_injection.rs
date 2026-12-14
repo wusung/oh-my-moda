@@ -67,8 +67,8 @@ pub fn capture_environment() -> EnvironmentInfo {
             std::env::consts::ARCH
         )),
         date: Some(Local::now().format("%Y-%m-%d").to_string()),
-        git_branch: cwd.as_ref().and_then(git_branch),
-        git_dirty: cwd.as_ref().and_then(git_dirty),
+        git_branch: cwd.as_ref().and_then(|cwd| git_branch(cwd)),
+        git_dirty: cwd.as_ref().and_then(|cwd| git_dirty(cwd)),
     }
 }
 
