@@ -17,7 +17,8 @@
   - batch-*、其他 head、外部帳號、fork → FAIL。
   - 已 CLOSED → SKIP（exit 0）；MERGED → FAIL。
 動作：gh pr close <n> --comment "<理由；取代 PR；（pr_close.py；使用者 2026-12-13 授權 agent 關閉非資源／決策 PR）>"；
-  不刪分支（不帶 --delete-branch：worktree 與分支留給 lead 裁決是否續做）。關閉後清推進器狀態檔（pr_lib.state_cleanup），patrol.log 記 [pr]。
+  不刪分支（不帶 --delete-branch：worktree 與分支留給 lead 裁決是否續做）；關閉滿寬限期（BRANCH_GC_GRACE，預設 24 小時）且無 OPEN PR、遠端 head 未變
+  → 推進器規則 16（scripts/py/pr_gc.py）自動刪遠端分支並跑 wt-cleanup.sh --apply（使用者 2026-12-14）。關閉後清推進器狀態檔（pr_lib.state_cleanup），patrol.log 記 [pr]。
 最後一行：PR-CLOSE OK #<n> | PR-CLOSE SKIP #<n> 已關閉 | PR-CLOSE FAIL <原因>（exit 0／0／1；參數錯誤 exit 2）
 """
 import argparse
