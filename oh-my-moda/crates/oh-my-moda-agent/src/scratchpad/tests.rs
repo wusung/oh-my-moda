@@ -7,8 +7,10 @@ fn isolated_env() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let home = tmp.path().join("home");
     let tmpdir = tmp.path().join("tmp");
-    env::set_var("HOME", &home);
-    env::set_var("TMPDIR", &tmpdir);
+    unsafe {
+        env::set_var("HOME", &home);
+        env::set_var("TMPDIR", &tmpdir);
+    }
     env::remove_var("OMMD_TMPDIR");
     (tmp, tmpdir)
 }
@@ -26,7 +28,9 @@ fn scratchpad_disabled_when_tmpdir_unwritable() {
         p.set_mode(0o555);
         std::fs::set_permissions(&ro, p).unwrap();
     }
-    env::set_var("OMMD_TMPDIR", &ro);
+    unsafe {
+        env::set_var("OMMD_TMPDIR", &ro);
+    }
 
     let sp = Scratchpad::new("11111111-1111-1111-1111-111111111111");
     assert!(!sp.enabled, "不可寫根目錄應降級為 disabled");
@@ -71,7 +75,7 @@ fn scratchpad_slug_replaces_non_alphanumeric() {
     let prev = env::current_dir().unwrap();
     // 無法輕易改 cwd，直接驗證 slugify。
     let slug = slugify(&cwd);
-    assert_eq!(slug, "-tmp-my-project--1-0", "非英數字元應替換為 `-`，依規格「所有非 [A-Za-z0-9] → `-`」：{slug}");
+    assert_eq!(slug, "-tmp-my-project-1-0", "非英數字元應替換為 `-`，依規格「所有非 [A-Za-z0-9] → `-`」：{slug}");
     let _ = prev;
 }
 

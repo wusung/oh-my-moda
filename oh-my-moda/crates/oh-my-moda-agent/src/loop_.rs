@@ -7,7 +7,7 @@ use oh_my_moda_config::permission_rules::RuleDecision;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -468,9 +468,9 @@ impl AgenticLoop {
         // REQ-197-02：scratchpad 路徑之讀寫不觸發權限提示；deny 規則仍優先。
         // 若 main_tool_arg 的路徑在 scratchpad 內，且未命中 deny 規則 → 直接放行。
         let scratchpad_allow = self.scratchpad_dir.as_ref().is_some_and(|scratchpad_dir| {
-            !matches!(rule, RuleDecision::Deny(_))
+            !matches!(&rule, RuleDecision::Deny(_))
                 && arg.as_deref()
-                    .map(|a| scratchpad_dir.is_within(Path::new(a)))
+                    .map(|a| Path::new(a).starts_with(scratchpad_dir.as_path()))
                     .unwrap_or(false)
         });
         match oh_my_moda_config::permission::decide(

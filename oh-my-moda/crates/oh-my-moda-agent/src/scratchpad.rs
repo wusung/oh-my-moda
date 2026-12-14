@@ -28,6 +28,7 @@ fn scratchpad_root() -> PathBuf {
     #[cfg(unix)]
     {
         return env::var("TMPDIR")
+            .ok()
             .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/tmp"));
@@ -46,7 +47,7 @@ fn scratchpad_root() -> PathBuf {
 fn current_uid() -> String {
     #[cfg(unix)]
     {
-        libc::getuid().to_string()
+        unsafe { libc::getuid().to_string() }
     }
     #[cfg(not(unix))]
     {
@@ -65,7 +66,6 @@ fn slugify(cwd: &Path) -> String {
 /// REQ-197-10（Windows，AC-197-10）：Windows 路徑用 `<root>\ommd\<hash16>\<session-id>\scratchpad\`，
 /// hash16 ＝ SHA-256(slug) 的小寫 hex 前 16 個字元。此函式僅在 Windows 編譯；
 /// 本 CI 無 Windows 節點，實作說明見 docs/qa/SA-214-windows-scratchpad.md。
-#[cfg(windows)]
 fn sha256_hex16(data: &[u8]) -> String {
     // FIPS 180-4 SHA-256（純 Rust，避免新增 crypto crate 相依）。
     const K: [u32; 64] = [
@@ -78,7 +78,7 @@ fn sha256_hex16(data: &[u8]) -> String {
         0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
         0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
     ];
-    let mut h = [
+    let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
     ];
     let mut msg = data.to_vec();
@@ -100,7 +100,7 @@ fn sha256_hex16(data: &[u8]) -> String {
                 .wrapping_add(w[i - 7])
                 .wrapping_add(s1);
         }
-        let mut (a, b, c, d, e, f, g, hh) =
+        let (mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh) =
             (h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]);
         for i in 0..64 {
             let s1 = e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25);

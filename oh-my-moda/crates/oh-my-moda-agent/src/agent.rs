@@ -406,7 +406,10 @@ impl Agent {
         let scratchpad = Scratchpad::new(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
-            let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
+            // set_var 為全程序環境變數，此處僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存（FR-197-06）。
+            unsafe {
+                let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
+            }
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
