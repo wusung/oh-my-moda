@@ -28,4 +28,5 @@ backlog Status 保持 Pending（不變）。不開 exclude-pm.md，不以 pr_clo
 git log -1 --oneline：5e82695a handoff: 自動提交 1 張交接單（pump 規則 11）
 ls handoff/archive | grep SA-172：（無，未移動）
 
-**裁決完成：** 2026-12-14
+**進展（2026-12-15）：** swe-20261343 已在分支 SA-172-swe-20261302（不從 main 重建）修正 block.rs/block/tests.rs 型別缺陷；本機 `cargo check --workspace --tests` Finished 無 error、`cargo test --workspace --no-fail-fast` 576 passed 0 failed；以 `task_pr.py open SA-172` 重推同一張 PR #108（head 520b0e02，未另開）。PR #108 狀態：`gh pr view 108` → state=OPEN, headRefName=SA-172-swe-20261302, mergedAt=null，等待 推進器 開 review tab → merge-guard/CI/review → pr-merge.sh 合入 main。CI 為最終判定。
+**裁決完成：** 2026-12-15 Lead（續進原裁決「續做」，未變）

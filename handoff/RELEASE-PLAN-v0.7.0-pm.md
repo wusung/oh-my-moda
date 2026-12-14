@@ -17,15 +17,15 @@
 ## Reply
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 54abb94d；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 54abb94d（以腳本輸出為準；system prompt 快照的 92916dd0 已過時，以下均以腳本真實輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 5bec0b6c；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 5bec0b6c（以腳本輸出為準；system prompt 快照的 92916dd0 已過時，以下均以腳本真實輸出為準）。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
 ```
-主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
+主執行檔：0.6.0-rc.2 @ 0615ce64｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
-  LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 prior=7 deferred= base=main cut=54abb94d picks=0 reverts=0
+  LINE 0.6.0 mainline last=v0.6.0-rc.2 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 base=v0.6.0-rc.2 cut=95ff870 picks=0 reverts=0 rc1=ok
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 prior=8 deferred= base=main cut=5bec0b6c picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -44,12 +44,12 @@
   ⚠ 未結的出版阻斷單：RELEASE-fail-v0.2.0-rc.2-triage.md
 STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 ```
-  註：v0.6.0-rc.1 tag 已存在（rc1=ok）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定，QA 實測已 PASS，等 PM 判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold（`~/.local/state/oh-my-moda/release/hold` 不存在）。
+  註：v0.6.0-rc.2 已存在（主執行檔 0.6.0-rc.2 @ 0615ce64）；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定，QA 實測已 PASS，等 PM 判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0，故 v0.7.0 開放線可規劃。無出版 hold（`~/.local/state/oh-my-moda/release/hold` 不存在）。
 - release-plan.sh：各排除／略過項逐項判斷後全部保留，欄位無變更，未執行 release-plan.sh，故無新 PLAN OK。計畫檔 docs/releases/next.md 現狀：`**排除：** SA-010 SA-205 SA-208 SA-209`、`**納入：** SA-212@0.6.0`、`**略過：** 3dfe7c3b3350`。既執行：`PLAN OK 略過 3dfe7c3b3350 10314163`（計畫檔 docs/releases/next.md 略過欄已為僅 3dfe7c3b3350）。
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@54abb94d 切點=main@54abb94d
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@5bec0b6c 切點=main@5bec0b6c
   任務：BOOT-3 SA-060 SA-215 SA-217 SA-238 SA-242
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
@@ -85,7 +85,7 @@ SA-255（啟動畫面／歡迎框）與 REBRAND-oh-my-jet-1（商標 oh my moda 
 
 **版號與 rc.1 切分支時機：**
 - 版號：v0.7.0（MINOR，計畫檔未寫 版號，自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
-- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-15（已過 18:00 整合窗口，今日尚未切過新版號），故今日 18:00 後窗口即可切。v0.6.0-rc.1 tag 已存在（rc1=ok），「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
+- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-15（已過 18:00 整合窗口，今日尚未切過新版號），故今日 18:00 後窗口即可切。v0.6.0-rc.2 已存在（主執行檔 0.6.0-rc.2 @ 0615ce64）；「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
 
 **本版目標任務：** 已詳列於上方 backlog 核對區塊（Pending P0 SA-249；Redo High SA-202/SA-203/D-023；Pending High SA-201 Blocked/PARITY/SA-172/SA-173/SA-180/D-020/D-022/D-024/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/SA-242/OMMD-TASK-TRACKING/OMMD-UTF8-ERROR/REBRAND-oh-my-jet-1；Pending Medium SA-245；Pending P2 SA-255）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 

@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-137-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 7776d8b78605e13ade502446f604eca615cdc5c9
+**Review：** PASS
+
+判定摘要：PR #137（pr/rel-tabs-off）預設停用 rel-* 臨時 tab，出版工作改由常駐 triage／pm 處理；兩則 commit 目的均在 diff 中落實。7776d8b7：herdr-prompt-guard.sh `check_rel_cap` 在 `docs/coordination/.pump/rel-tabs-on` 不存在時攔截 `rel-swe-<n>` tab 建立（rel-swe-off）。feef748f：lib-roles.sh 新增 `REL_ON` 依同一旗標檔判定；rel_start.py 預設將 rel-triage／rel-pm push 導向常駐 triage（wD:pF8）／pm（wD:pW），不開 tab，忙碌則回 REL BUSY；swe-fix-start.sh 未開啟旗標時不帶 rel- 前綴，改開一般 swe-<n> 佔一般 swe 名額；三份 skill reference（automation.md 規則 2、release.md cadence、roles.md triage／rel-triage／rel-swe-N）已同步註記預設停用與以建立 rel-tabs-on 恢復。測試同步更新：hooks-test.sh 補預設停用時開 rel-swe 遭攔截並以旗標隔離舊／新行為；pump-blocker-test.sh 補 B5-off（出版線修正單改算功能 swe 名額）；release-e2e.sh C5 改為驗證不建立 rel-triage tab；test_rel_start.py 補 test_disabled_routes_to_resident（推常駐、忙碌不送、不開 tab）。未發現明顯正確性 bug、無關改動、防護繞過、憑證外洩或備份／暫存檔；hooks-test.sh:704-705 的 moda-master-key 為既有測試字串，非本 PR 引入。恢復 rel-* 臨時 tab 時，建立 docs/coordination/.pump/rel-tabs-on 即可。
