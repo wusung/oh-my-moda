@@ -180,3 +180,17 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
 
 （對應 SA-220）
+
+### ommd mcp 子命令群組（SA-066 / REQ-066）
+
+`ommd mcp` 提供 MCP 伺服器管理子命令群組：
+
+- `mcp add <name> <command> [args...]`：註冊新 MCP 伺服器；`--client-secret` 經 `resolve_client_secret` 依序以 CLI、`MCP_CLIENT_SECRET` 環境變數、互動提示取得；非互動且未提供時明確報錯，client_secret 絕不寫入設定檔或日誌（NFR-066-01）。
+- `mcp add-json <json>`：以 JSON 字串批次註冊 MCP 伺服器，複用同一 `resolve_client_secret` 邏輯。
+- `mcp add --web <name>`：透過 `register_claude_ai_connector` 註冊 Claude AI connector；401/403 時明確回報未登入 claude.ai 或非付費方案。
+- `mcp list`：列出所有已註冊 MCP 伺服器；執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+- `mcp get <name>`：顯示指定 MCP 伺服器詳情，同樣執行健康檢查。
+- `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
+- `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
+
+（對應 SA-066）
