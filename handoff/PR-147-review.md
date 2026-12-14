@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 6398e071d030bc26bc120d77c05ccf6551f65f66
+**Review：** FAIL
+- SA-245｜實作缺陷｜保險絲替代模型重試失敗時未落回既有錯誤處理：`loop_.rs` `Err` 分支以 `Err(err2) => return Err(err2)` 直接回傳替代模型錯誤，未將原始錯誤寫入 `turn.failures`，亦不嘗試後續 fallback 鏈候選，與同分支註記「無替代或重試失敗則落回既有錯誤處理」不符。
+- SA-245｜實作缺陷｜AC-245-01／AC-245-02 缺乏測試證明：`loop_/tests.rs` 僅新增 `MockOutcome::HttpCryptanalysis` 變體與 `ScriptedModel` 回應分支，並無測試透過 `generate_with_fallback` 觸發並斷言密碼分析訊號會以替代模型重試並取得回應；該變體目前無測試參照，驗收條件未以測試覆蓋。
+符合之處：REQ-245 對應關係正確（Fable 5.2→Fable 5.1、Opus 5.5→Opus 5；偵測依賴端點錯誤字串的 cryptanalysis 標記，非 ommd 自行判斷訊息內容；切換僅適用於當次請求且不異動 self.model，下一輪恢復原始模型；通知僅寫模型名，不洩漏訊息內容）。`loop_.rs` / `tests.rs` 其餘改動僅移除空白行，行為不變；未改動 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、無備份／暫存檔、無衝突標記、無憑證；亦無 crates/ 外的 .rs。docs/notes/swe/SA-245.md 聲明以 `--write-baseline` 下修基準，但本 diff 未碰觸 scripts/module-baseline.json，且兩段筆記對 tests.rs 實際行數口徑不一（980 vs 981），建議併入修正或由 lead 裁決釐清。
