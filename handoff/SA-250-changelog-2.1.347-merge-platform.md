@@ -40,3 +40,5 @@
 - module_lint 不適用（無 .rs 變更）
 
 **純文件：** 是
+
+**已合入：** PR #149 2e33a1e43ed089a169c14e3daab2c8492689c93e（pr_merge.py）
