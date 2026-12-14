@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-114 (SA-214) 已全面收尾：(1) CI NOREGRESS run=49367395541 base=49349688437 known=0；(2) 寫入 docs/test-reports/SA-214.md 與 docs/qa/SA-214.md（CI run id、build/test 判定、BASE failed=0、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 會話暫存目錄（scratchpad）相關功能（REQ-197），非一般使用者入口，未追加 usage.md 教學；(4) commit c4d61cda（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261310 已移除、分支 SA-214-swe-20261310 已刪除；(6) herdr 通知 lead（wD:pT）已完成（exit code 0），不通知 coordinator。**收尾完成：** 2026-12-15 03:19
