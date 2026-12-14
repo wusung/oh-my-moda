@@ -27,3 +27,5 @@ e94112fb merge main into SA-242-swe-20261319 before task PR re-push
 
 驗收條件 (REQ-240 AC): AC-240-01 讀取檔案→Read tool；AC-240-02 搜尋內容→Grep tool；AC-240-03 列出檔名→Glob tool；AC-240-04 寫入檔案→Write tool；AC-240-05 git init 允許 bash。NFR：系統提示詞僅提供指引，不攔截工具呼叫；適用於所有互動與非互動模式；現有 cargo test --workspace 不受影響。
 本機不編譯、不跑 cargo test，由 GitHub Actions cargo test --workspace 判定。
+
+**已合入：** PR #120 26b5750e4931d579e3c51b9ea8b012ec118b68ad（pr_merge.py）
