@@ -61,6 +61,22 @@ class CwdFallback(unittest.TestCase):
         os.utime(p, (old, old))
         return p
 
+    def test_decide_when_ticket_asks_lead_and_no_commit(self):
+        """2026-12-14 swe-20261316／SA-216：派工單 ## Reply 寫「請 Lead 裁決」「無額外變更」、分支 0 commit → decide（不再催 swe 改程式碼）。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "SA-17-swe-9"
+        self.git("worktree", "add", "-q", "-b", "SA-17-swe-9", str(wt), "main")
+        h = self.ctx.handoff / "SA-17-swe-9.md"
+        h.write_text("**Task ID:** SA-17\n**Notes:** 若無變更請回報\n\n## Reply\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "dev", "Reply 區沒有結論 → 仍是 dev（Notes 裡的字不算）")
+        h.write_text("**Task ID:** SA-17\n\n## Reply\n### 結論（請 Lead 裁決）\n已在 main 完整實作，本分支無額外變更。\n")
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("decide", "SA-17"))
+        self.assertIn("交 lead 結案或重派", msg)
+        (wt / "g").write_text("y\n")
+        self.git("add", "g", cwd=wt)
+        self.git("commit", "-qm", "SA-17: g", cwd=wt)
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "handoff", "有 commit → 照常 handoff，不是 decide")
+
     def test_no_cwd_still_unknown(self):
         st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")
         self.assertEqual((st, tid), ("unknown", "?"))

@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-128-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 55c18f06fef0652541513cead53d59ecf9431978
+**Review：** PASS
+
+判定摘要：改動達到 commit 宣稱目的。新增 scripts/py/pr_gc.py 實作推進器規則 16：（a）OPEN 且帶 review-fail 的 task PR，最後進展（退回單、最新派工／修正單 mtime、head commit 時間的最大值）達 PR_REJECT_STALE_SEC 預設 24 小時無進展且無 swe tab 在修 → 推 lead 重新裁決（作廢以 pr_close.py 關或提高優先搶佔名額），key 含 PR 與 head、同一 head 只推一次；達 2 倍門檻（48h）仍無進展 → 另推 coordinator【上報使用者】。（b）僅推進器背景程序、每 BRANCH_GC_SEC 預設 1 小時，刪 origin 上 MERGED 且遠端 head 在 origin/main、或 CLOSED 滿 BRANCH_GC_GRACE 預設 24 小時且無 OPEN PR、head 未變、本機 worktree 乾淨且無 pane 的任務分支（刪前再比對遠端 head），刪除後跑 wt-cleanup.sh --apply；pr/* 只列不刪（REPORT，交 coordinator），main/release/*/hotfix/*/batch-* 與非變更分支（backport/swe-ommd）不碰。pump.sh 已將 pr_gc.py pump 接入推進器 600 秒輪詢；pr_merge.py 合併後遠端分支刪除失敗（keep/fail）從靜默改為 patrol.log 記錄，殘留由規則 16 回收；pr_close.py 僅補充說明文字。三份 reference 檔（automation.md 規則 16、lifecycle.md §3.10／§7、scripts.md pr_gc.py 欄）已同步更新；新增 scripts/tests/test_pr_gc.py 覆稿 stale 推送（lead→coordinator、同一 head 只推一次、swe tab 在修／無 review-fail／非本帳號／新派工單即略過）、分支判定（MERGED/head 在 main DELETE；合併後又推新 commit KEEP；CLOSED 逾寬限 DELETE；關閉後遠端 head 變 KEEP；有 OPEN PR KEEP；無 PR KEEP；pr/* REPORT；main/release/backport KEEP）、plan 乾跑不刪、herdr pane 內不刪、BRANCH_GC_SEC 節流內不重跑 wt-cleanup。
+
+覆核結果：未發現明顯正確性 bug（邏輯錯、錯誤被吞、引號/跳脫），未刪除既有行為，無無關改動，未繞過 hooks／git-guard／merge-guard／權限設定，無憑證或憑證路徑外洩，流程改動已同步更新 reference 檔，無備份／暫存檔，無衝突標記。pr_gc.py 依賴的 pr_lib 合約與呼叫一致；測試預期動作邏輯自洽。建議平台以 merge commit 合入 main。
