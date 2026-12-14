@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-120-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 52052bae049c1e5edbe1a6b2aae39a9ff8f6b2d5
+**Review：** PASS
+
+SA-242：PR #120 的 79 行新增全數落在 REQ-240 工具使用政策實作上（agent.rs、lib.rs 註冊並將政策文字推入系統提示詞；tool_usage_policy.rs 新增政策文字；tests.rs 對應單元測試；docs/notes/swe/SA-242.md 僅為 CI 失敗根因筆記）。政策文字涵蓋 FR-240-01 至 FR-240-07（Read/Grep/Glob/Edit/Write/WebFetch 優先於對應 bash 指令；build/test/git/package 允許 bash），以系統提示詞方式套用於所有互動與非互動（--print）模式，僅提供指引不攔截工具呼叫，符合 NFR-240-01/02/03 與 AC-240-01 至 AC-240-05 的可測試前提。測試已以 to_ascii_lowercase() 修正先前「Build」大小寫斷言導致的 cargo test panic；無刪除既有行為、無與任務無關的改動、無 scripts／hooks／備份暫存檔／巢狀重複目錄／crates/ 外的 .rs／憑證。建議 PASS，由 platform 以 merge commit 合併 main。
