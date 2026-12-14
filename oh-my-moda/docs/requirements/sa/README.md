@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.346
+**已比對到 Claude Code：** v2.1.347
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -269,6 +269,16 @@
 |permissions.webFetchAllowRulesSkipAsk 設定|Claude Code 2.1.345：managed settings 新增 `permissions.webFetchAllowRulesSkipAsk`，允許清單內網站 WebFetch 擷取不詢問【來源: https://code.claude.com/docs/en/changelog】|未實作|M2|REQ-246-web-fetch-allow-rules-skip-ask.md|
 |Bedrock 與 Vertex 區域／模型設定警告|Claude Code 2.1.345：Bedrock／Vertex 區域設定與模型不匹配，或僅部分模型設定有 `[1m]` 標記時顯示警告【來源: https://code.claude.com/docs/en/changelog】|未實作|M3|REQ-247-bedrock-vertex-region-warnings.md|
 |啟動畫面／歡迎框對齊 Claude Code|ommd 啟動歡迎框標題為「Welcome to Claude Code!」（應為 ommd 名稱）、Suggestions 浮在框右側、輸入列與 footer 擠同一行、啟動前 warning／Session／版本／help 三行；--permission-prompts 與 --permission-mode 對齊（見 REQ-152）【來源: SA-206-swe-ommd worktree 啟動畫面擷圖、ommd --help（2026-12-12 觀察）】|未實作|M2（P2，M）|REQ-249-startup-welcome-screen.md|
+|/eval-builder 指令（Beta）|Added `/eval-builder` (beta on paid Claude plans) to test `/code-review` on past pull requests and see if a `REVIEW.md` change helps【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-250-eval-builder.md|
+|VS Code 與背景會話跨帳號／組織繼續提示|Added a prompt in VS Code and background sessions before a conversation continues on a different account or organization than it started on (rolling out)【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-251-account-org-continuation-prompt.md|
+|裝置管理登入（company sign-in）|Added company sign-in through device management: set `inferenceIdpOidc` and `ANTHROPIC_BASE_URL` in managed settings, sign in through identity provider with no `apiKeyHelper` script【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P1，M）|REQ-252-device-management-sign-in.md|
+|Enterprise Admin Console 登入到期警告|Added a warning in the last 7 days before an Enterprise Admin Console sign-in expires: at startup, on stderr in `claude -p`, and as a date in `claude auth status`【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-253-enterprise-sign-in-expiry-warning.md|
+|`/logout` 與 `claude auth logout` MCP 撤銷警告|Added a warning to `/logout` and `claude auth logout` that names the MCP server logins that could not be revoked【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-254-logout-mcp-revocation-warning.md|
+|TLS 拒絕非授權中心憑證|Changed (breaking) TLS to refuse trusted root and intermediate certificates that aren't marked as a certificate authority, or that are limited to another use【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P1，M）|REQ-255-tls-certificate-refusal.md|
+|閘道與 Bedrock／Vertex／Foundry 400 錯誤恢復|Changed recovery from unexplained 400 errors behind gateways and on Bedrock, Vertex and Foundry: retries once, then turns off optional API features until `/clear`【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-256-gateway-400-recovery.md|
+|首回應逾時改為 5 分鐘|Changed the wait for a first response on custom base URLs, gateways, Bedrock, Vertex and Foundry to end at 5 minutes instead of 5 to 6【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-257-first-response-timeout.md|
+|連接器與網頁儲存檔案權限|Changed files saved from connectors and the web: only you can read them on macOS and Linux, and macOS and Windows mark them as downloaded【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-258-connector-web-file-permissions.md|
+|`rm` 檢查的 PATH 變更|Changed Claude's `PATH` for the new `rm` check: set `--action_env=PATH` and `--host_action_env=PATH` in Bazel config if Bazel 8 or earlier rebuilds【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-259-rm-check-path.md|
 
 ## Changelog 比對紀錄
 
@@ -371,6 +381,43 @@
 - v2.1.345 Added to OpenTelemetry: `canonical_model`, request cost and context window size, and an event for plugins that don't load：不適用：已由 REQ-162 OTel 遙測涵蓋
 - v2.1.345 Added warnings on Bedrock and Vertex when your region settings don't fit your model：不適用：已於總表加列 REQ-247
 - v2.1.345 項目 15-107 錯誤修復（npm install、MCP server、plugin marketplace、`/model`、rewind、hooks 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.347 Added `/eval-builder` (beta on paid Claude plans)：不適用：已於總表加列 REQ-250
+- v2.1.347 Added a prompt to allow an action that auto mode blocked, shown when Claude stops without it (ctrl+x y / ctrl+x o)：不適用：已由 REQ-153 自動模式允許提示涵蓋
+- v2.1.347 Added a prompt in VS Code and background sessions before a conversation continues on a different account or organization：不適用：已於總表加列 REQ-251
+- v2.1.347 Added a check on macOS, Linux and WSL that refuses to `rm` your home folder, the whole disk or a top-level system folder：不適用：已由 REQ-248 安全拒絕界限涵蓋
+- v2.1.347 Added `/desktop` and `claude --desktop` for people signed in with an API key or a Console account：不適用：已由 REQ-026 桌面應用程式模式涵蓋
+- v2.1.347 Added company sign-in through device management (`inferenceIdpOidc` + `ANTHROPIC_BASE_URL`)：不適用：已於總表加列 REQ-252
+- v2.1.347 Added skills from MCP servers (beta) on Bedrock, Vertex, Foundry and other clouds：不適用：已由 REQ-111 MCP 技能涵蓋
+- v2.1.347 Added MCP tasks (long-running tool calls) in forks, subagents and apps on Bedrock, Vertex and Foundry：不適用：已由 REQ-130 MCP 工作涵蓋
+- v2.1.347 Added a warning in the last 7 days before an Enterprise Admin Console sign-in expires：不適用：已於總表加列 REQ-253
+- v2.1.347 Added retries to OpenTelemetry exports over HTTP, IPv6 and `user:password@` endpoints：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.347 Added search to Claude's Artifact tool：不適用：已由 REQ-093 Artifact 搜尋涵蓋
+- v2.1.347 Added a warning when removing a plugin marketplace or running `claude plugin prune` can't delete saved options or secrets：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.347 Added a warning to `/logout` and `claude auth logout` naming MCP server logins that could not be revoked：不適用：已於總表加列 REQ-254
+- v2.1.347 項目 18-65 錯誤修復（compact、auto mode、WebFetch 允許規則、403、MCP 工具、頻道訊息、worktree、rewind、記憶、Jupyter、子代理、plugins、SessionStart hooks、輸入凍結、plan mode、$effort、/cost、auto-update、git hooks、tmux/iTerm2、路徑清單、全螢幕、screen reader、/design-sync、inodes、公司憑證、mods、macOS/Linux/Remote Control/Windows Bug 修正等）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.347 Changed (breaking) `CLAUDE_CONFIG_DIR`：不適用：已由 REQ-011 設定檔層級涵蓋
+- v2.1.347 Changed (breaking) TLS to refuse trusted root and intermediate certificates not marked as a certificate authority：不適用：已於總表加列 REQ-255
+- v2.1.347 Changed (breaking) Bash allow rules such as `Bash(rm *)` no longer cover commands run via `xargs`：不適用：已由 REQ-153 權限規則涵蓋
+- v2.1.347 Changed (breaking) Agent SDK read-only Bash commands with shell syntax now need permission：不適用：已由 REQ-047 Bash 權限涵蓋
+- v2.1.347 Changed plan mode to ask more often before it plans：不適用：已由 REQ-153 自動模式／計劃模式涵蓋
+- v2.1.347 Changed `/remote-control <message>` to turn Remote Control on and send the message：不適用：已由 REQ-181 遠端控制涵蓋
+- v2.1.347 Changed `claude remote-control --only-plugins` GPU asking and sandbox flags：不適用：已由 REQ-181 遠端控制涵蓋
+- v2.1.347 Changed `$N` after one or two capitals to stay as written in skills and commands：不適用：已由 REQ-063 plugin 涵蓋
+- v2.1.347 Changed `/logout` and `claude auth logout` to ask MCP servers to revoke recently used logins：不適用：已由 REQ-254 與 REQ-181 涵蓋
+- v2.1.347 Changed `/code-review` with no target to review only the current branch of a Graphite or git-town stack：不適用：已由 REQ-110 code-review 涵蓋
+- v2.1.347 Changed `/code-review`'s findings: security or `REVIEW.md` findings are labeled：不適用：已由 REQ-110 code-review 涵蓋
+- v2.1.347 Changed recovery from unexplained 400 errors: retries once, then turns off optional API features until `/clear`：不適用：已於總表加列 REQ-256
+- v2.1.347 Changed Bedrock, Google Cloud and Claude apps gateway requests to carry one more beta header：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.347 Changed the wait for a first response to end at 5 minutes instead of 5 to 6：不適用：已於總表加列 REQ-257
+- v2.1.347 Changed files saved from connectors and the web: only you can read them on macOS and Linux, marked as downloaded：不適用：已於總表加列 REQ-258
+- v2.1.347 Changed Claude's `PATH` for the new `rm` check：不適用：已於總表加列 REQ-259
+- v2.1.347 Changed OpenTelemetry `claude_code.llm_request` spans: drops `[1m]` tag, `gen_ai.response.id` is message ID：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.347 Changed gateway hint headers: teammates send `x-claude-code-request-class: subagent` instead of `main`：不適用：已由 REQ-164/165 閘道標頭涵蓋
+- v2.1.347 Changed mods to keep routine loads and reloads out of the transcript：不適用：已由 REQ-063 plugin／mods 涵蓋
+- v2.1.347 Self-hosted runner: Added secret rotation without a restart, low-memory log warning and `/metrics` gauges; Fixed runner exiting on output read failure; Changed (breaking) `--nested-model-access` refuses older Claude Code：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.347 [VSCode] 項目 89-107（Show older messages、transcriptWidth、Delete button、unsaved changes、rewind、proposed diff、reopened conversations、terminal turns、/model、subagents、@browser、@-mention、indentation、renamed sessions、microphone、usage events、new look、plan link、speed）：不適用：VS Code 擴充，不在 ommd 實作範圍
+- v2.1.347 [Claude Code on the web] 項目 108-112（Owner setting、Download all、MCP form/link、cloud sessions、scheduled tasks）：不適用：雲端版，不在 ommd 實作範圍
+- v2.1.347 [Remote Control] 項目 113-114（disconnected terminal session message state）：不適用：Remote Control，不在 ommd 實作範圍
 - v2.1.346 Added `sandbox.allowNewRepositories` for macOS：不適用：已由 REQ-073 沙箱涵蓋
 - v2.1.346 Added a warning to `claude plugin uninstall` and `/plugin` when a plugin's saved options or secrets may not have been deleted：不適用：已由 REQ-063 plugin 命令涵蓋
 - v2.1.346 Added `OTEL_LOG_SYSTEM_PROMPTS`：不適用：已由 REQ-162 OTel 遙測涵蓋
