@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done:** PR-126 (MAIN-DIRECT-9fdbd92-fix) 已全面收尾：(1) CI NOREGRESS run=49214052435 base=49212380314 known=1（BASE failed=1 boot3_hooks::a4_real_git_guard_blocks_git_stash，本次 FIXED）；(2) 寫入 docs/test-reports/MAIN-DIRECT-9fdbd92-fix.md 與 docs/qa/MAIN-DIRECT-9fdbd92-fix.md（CI run id、build/test 判定、BASEFAIL/FIXED 行、CI Output 區塊、Review PASS、Merge-guard Passed）；(3) 無使用者入口功能（僅修 CI fixture 寫法），未追加 usage.md 教學；(4) commit 6ae92893（pathspec 僅提交兩份報告）；(5) worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-9fdbd92-fix-swe-20261326 已移除、分支 MAIN-DIRECT-9fdbd92-fix-swe-20261326 已刪除；(6) herdr 通知 lead（wD:pT）已完成（exit code 0），不通知 coordinator。**收尾完成：** 2026-12-14 13:51

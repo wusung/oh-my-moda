@@ -4,13 +4,15 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-deny-toml-fix
 **Head：** 3ca077011392ef7ac3022c0b232f65e5fae6f4d1
 **標題：** deny.toml 移除 daemonize RUSTSEC-2025-0069 ignore
-**開立：** task_pr.py 2026-12-14 13:42:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-14 13:49:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: MAIN-DIRECT-deny-toml-fix
 分支: MAIN-DIRECT-deny-toml-fix
 worktree: /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-DIRECT-deny-toml-fix/oh-my-moda
 派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-DIRECT-deny-toml-fix-lead.md
+
+**純文件：** 是
 
 `git log --oneline main..HEAD`:
 3ca07701 security: deny.toml 移除 daemonize RUSTSEC-2025-0069 ignore（已評估/替換，不再需忽略）
