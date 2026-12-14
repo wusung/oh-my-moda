@@ -49,13 +49,13 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@8738073a 切點=main@8738073a
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@214f0f0d 切點=main@214f0f0d
   任務：BOOT-3 SA-060 SA-215 SA-217 SA-242
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
-- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-14 20:59（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
-- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 `rg '^\| <TaskID> |'` 嚴格行欄匹配。backlog 資料品質問題：SA-212 有 8 列同內容重複殘列（backlog 行 18/21/23/24/27/29/30/33，待 PM 確認後刪除）；D-024 Priority 欄為空白（派工時與 lead 確認優先序）；SA-245 Priority 欄為 Medium（非 High）。可讀欄位為準：BOOT-3 Done｜High；SA-010 Pending｜Medium（計畫欄排除，以排除為準）；SA-060 Deployed｜Medium（0.6.0 線，不列 v0.7.0 新開工）；SA-212 Done（重複殘列，納入 SA-212@0.6.0 歸 0.6.0 線）；OMMD-TASK-TRACKING Pending｜High｜PM；OMMD-UTF8-ERROR Pending｜High｜PM。餘列狀態依 PM/lead 既有裁決（SA-201: handoff/SA-201-clarify-pm.md，Status=Blocked，非作廢；SA-202/SA-203/D-023 Redo High；PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/REBRAND-oh-my-jet-1 Pending High；SA-245 Pending Medium；SA-255 Pending P2；SA-249 Pending P0；SA-242 Pending High；D-024 Pending（Priority 欄空白，派工時與 lead 確認優先序）），派工時再與 lead 核對。
+- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-14 21:39（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold（`~/.local/state/oh-my-moda/release/hold` 不存在）。
+- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 `rg '^\| <TaskID> |'` 嚴格行欄匹配。backlog 資料品質問題：SA-212 有 8 列同內容重複殘列（backlog 行 9/14/18/21/24/27/30/33，待 PM 確認後刪除）；D-024 Priority 欄為空白（派工時與 lead 確認優先序）；SA-245 有 2 列（一列 Priority Medium＝git 安全流程 REQ-243，一列 Priority High＝自動模型切換保險絲），可讀欄位為準：Medium，派工時與 lead 確認優先序。可讀欄位為準：BOOT-3 Done｜High；SA-010 Pending｜Medium（計畫欄排除，以排除為準）；SA-060 Deployed｜Medium（0.6.0 線，不列 v0.7.0 新開工）；SA-212 Done（重複殘列，納入 SA-212@0.6.0 歸 0.6.0 線）；OMMD-TASK-TRACKING Pending｜High｜PM；OMMD-UTF8-ERROR Pending｜High｜PM。餘列狀態依 PM/lead 既有裁決（SA-201: handoff/SA-201-clarify-pm.md，Status=Blocked，非作廢；SA-202/SA-203/D-023 Redo High；PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/REBRAND-oh-my-jet-1 Pending High；SA-245 Pending Medium；SA-255 Pending P2；SA-249 Pending P0；SA-242 Pending High；D-024 Pending（Priority 欄空白，派工時與 lead 確認優先序）），派工時再與 lead 核對。
 --plan-picks 開放線 rc.1 任務欄（merge 來源，與 backlog 執行狀態分開）：BOOT-3 SA-060 SA-215 SA-217 SA-242。其中 BOOT-3 backlog Done、SA-060 Deployed（0.6.0 線），不視為 v0.7.0 新開工；SA-215/SA-217/SA-242 為開放線待做任務。
 
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**

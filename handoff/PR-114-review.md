@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-114-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 57790838063a3c19781b160d5dd71ac3e544b446
+**Review：** PASS
+
+SA-214（PR #114）實作符合 REQ-197 全部驗收條件（AC-197-01～AC-197-11）：Linux 路徑 `<root>/ommd-<uid>/<slug>/<session-id>/scratchpad/`，uid 層以 0700 建立；slug 以所有非 [A-Za-z0-9] 替換為 `-`；session-id 用 UUIDv4，同一 cwd 連續兩 session 不同、不同 cwd slug 不同；OMMD_TMPDIR 覆寫根，不可寫時降級並印單一 stderr 警告、不 panic、session 可用；scratchpad 路徑讀寫不觸發權限提示且使用者 deny 規則優先；PreToolUse/Stop hook stdin JSON 帶 scratchpad_dir；Bash 子程序注入 OMMD_SCRATCHPAD_DIR；--bare 僅省 system prompt 說明段，目錄建立／權限豁免／env／hook 欄位照常；建立失敗、symlink、他人 uid 皆走 FR-197-08 降級，不跟隨、不中斷 session；OMMD_DEBUG=1 印路徑且 system prompt 含路徑與「勿放交付物」，--append-system-prompt 並存；--help 新增 SESSION SCRATCHPAD 段落；Windows 以 %TEMP%\ommd\<hash16>\<session-id>\scratchpad\，附 QA 報告與 FIPS 180-4 SHA-256 hash16 單元測試（各平台皆跑）。
+前四輪 verify-fail（E0382 rule move、slug 多一個 `-`、缺 #[cfg(test)] mod tests 導致測試未掛載、根目錄與 oh-my-moda/docs/qa/ 重複 QA 報告）皆已修正；hook 與 claudemd_injection 測試呼叫點已同步新簽名；module_lint 基準同步（loop_.rs 1374 ≤ 基準 1375、main.rs 256、agent.rs::run 156），與 origin/main 實際值一致。未發現明顯正確性 bug、刪除既有行為、與任務無關改動、備份／暫存檔、巢狀重複目錄、crates/ 外非編譯 .rs 或憑證。建議 PASS，由 platform 以 merge commit 併入 main。
