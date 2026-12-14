@@ -25,7 +25,7 @@
 主執行檔：0.6.0-rc.1 @ 95ff870c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.1 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=3 deferred=BOOT-3,SA-060,SA-242 base=v0.6.0-rc.1 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-242 prior=7 deferred= base=main cut=57d5b0d3 picks=0 reverts=0
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-242 prior=7 deferred= base=main cut=6ee7dd25 picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -49,19 +49,19 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@57d5b0d3 切點=main@57d5b0d3
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@b515e87a 切點=main@b515e87a
   任務：BOOT-3 SA-060 SA-215 SA-217 SA-242
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
-- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-14 18:12（release-status.sh 執行時評估窗口未到）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故最早於 2026-12-14 18:00 後窗口切；待正式線、hotfix 照常；無出版 hold。
-- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 `rg '^\| <TaskID> |'` 嚴格行欄匹配。backlog 資料品質問題：SA-212 有 8 列同內容重複殘列（待 PM 確認後刪除）；SA-202/SA-203/D-023/SA-201/PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/D-024/SA-242/SA-245/SA-249/SA-255 列 Status/Priority 欄位欠損（行尾為 notes，無可讀狀態）。可讀欄位為準：BOOT-3 Done｜High；SA-010 Pending｜Medium（計畫欄排除，以排除為準）；SA-060 Deployed｜Medium（0.6.0 線，不列 v0.7.0 新開工）；SA-212 Done（重複殘列，納入 SA-212@0.6.0 歸 0.6.0 線）；OMMD-TASK-TRACKING Pending｜High｜PM；OMMD-UTF8-ERROR Pending｜High｜PM。餘列狀態依 PM/lead 既有裁決（SA-201: handoff/SA-201-clarify-pm.md，Status=Blocked，非作廢；SA-202/SA-203/D-023 Redo High；PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/REBRAND-oh-my-jet-1 Pending High；SA-245 Pending Medium，另見 High 行；SA-255 Pending P2；SA-249 Pending P0；SA-242 Pending High），派工時再與 lead 核對。
+- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-14 19:25（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
+- backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 `rg '^\| <TaskID> |'` 嚴格行欄匹配。backlog 資料品質問題：SA-212 有 8 列同內容重複殘列（待 PM 確認後刪除）；SA-202/SA-203/D-023/SA-201/PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/D-024/SA-242/SA-245/SA-249/SA-255 列 Status/Priority 欄位欠損（行尾為 notes，無可讀狀態）。可讀欄位為準：BOOT-3 Done｜High；SA-010 Pending｜Medium（計畫欄排除，以排除為準）；SA-060 Deployed｜Medium（0.6.0 線，不列 v0.7.0 新開工）；SA-212 Done（重複殘列，納入 SA-212@0.6.0 歸 0.6.0 線）；OMMD-TASK-TRACKING Pending｜High｜PM；OMMD-UTF8-ERROR Pending｜High｜PM。餘列狀態依 PM/lead 既有裁決（SA-201: handoff/SA-201-clarify-pm.md，Status=Blocked，非作廢；SA-202/SA-203/D-023 Redo High；PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/REBRAND-oh-my-jet-1 Pending High；SA-245 Pending High；SA-255 Pending P2；SA-249 Pending P0；SA-242 Pending High；D-024 Pending（Priority 欄空白，派工時與 lead 確認優先序）），派工時再與 lead 核對。
 --plan-picks 開放線 rc.1 任務欄（merge 來源，與 backlog 執行狀態分開）：BOOT-3 SA-060 SA-215 SA-217 SA-242。其中 BOOT-3 backlog Done、SA-060 Deployed（0.6.0 線），不視為 v0.7.0 新開工；SA-215/SA-217/SA-242 為開放線待做任務。
 
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**
 Redo High（lead）：SA-202、SA-203、D-023
 Pending High（lead）：SA-201 Blocked（等 PM 釐清，非作廢；backlog 實際為 Blocked）、PARITY、SA-172、SA-173、SA-180、D-020、D-022、SA-196、SA-213、SA-214、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029、REBRAND-oh-my-jet-1（backlog 註明「歸屬 v0.7.0」，Pending High）、SA-242（開放線切點任務，Pending High；--plan-picks 開放線 rc.1 任務欄 BOOT-3 SA-060 SA-215 SA-217 SA-242，其中 BOOT-3 Done、SA-060 Deployed 歸 0.6.0 線，不列為 v0.7.0 新開工）
-Pending Medium（lead）：SA-245（backlog 同 ID 另見 High 行，派工時與 lead 確認）、SA-255（Pending，P2；backlog 註明「歸屬 v0.7.0」，派工時與 lead 確認優先序）
+Pending High（lead）：SA-245（backlog High；派工時與 lead 確認）、SA-255（Pending，P2；backlog 註明「歸屬 v0.7.0」，派工時與 lead 確認優先序）
 Pending P0（lead）：SA-249
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
 
@@ -84,7 +84,7 @@ SA-255（啟動畫面／歡迎框）與 REBRAND-oh-my-jet-1（商標 oh my moda 
 
 **版號與 rc.1 切分支時機：**
 - 版號：v0.7.0（MINOR，計畫檔未寫 版號，自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
-- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-14 17:08 尚未切過，最早於 2026-12-14 18:00 後窗口切。v0.6.0-rc.1 tag 已存在（rc1=ok），「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
+- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-14 19:25（已過 18:00 整合窗口，今日尚未切過新版號），故今日 18:00 後窗口即可切。v0.6.0-rc.1 tag 已存在（rc1=ok），「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（D-019 SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
 
 **本版目標任務：** 已詳列於上方 backlog 核對區塊（Redo High SA-202/SA-203/D-023；Pending High SA-201 Blocked/PARITY/SA-172/SA-173/SA-180/D-020/D-022/D-024/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/SA-242/OMMD-TASK-TRACKING/OMMD-UTF8-ERROR/REBRAND-oh-my-jet-1；Pending Medium SA-245；Pending P2 SA-255；Pending P0 SA-249）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 

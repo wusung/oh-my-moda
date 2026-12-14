@@ -23,4 +23,4 @@
 **Head：** 67071282fc5a2c64ea18e5d3ab77d80a2fa96ac8
 **Review：** PASS
 
-SA-011：改動限於 main.rs 新增 `resolve_settings_file`（`--settings` JSON 字串偵測並寫入暫存檔，作為最高優先級 custom settings source）與 docs/notes/swe/SA-011.md 退回重做筆記；未碰 scripts／hooks／.claude／AGENTS.md，無巢狀重複目錄、備份檔、衝突標記、憑證。serde_json 已為 workspace 依賴且 main.rs 已引用，編譯無阻礙。五組驗收條件的 flag 組合皆由 clap 接受（非 exit 2），`--settings '{"theme":"dark"}"'` 會被解析為 JSON 並載入，滿足 FR-011-01；未刪除既有行為、無邏輯 bug、無吞掉錯誤、未改用戶輸入處理路徑。觀察：`unsafe {` 縮排（9 空格）與前後行（8 空格）不一致，純粹樣式問題，不影響判定，建議 sweep 自行 rustfmt。
+SA-011：改動限於 main.rs 新增 `resolve_settings_file`（`--settings` JSON 字串偵測並寫入暫存檔，作為最高優先級 custom settings source）與 docs/notes/swe/SA-011.md 退回重做筆記；未碰 scripts／hooks／.claude／AGENTS.md，無巢狀重複目錄、備份檔、衝突標記、憑證。serde_json 已為 workspace 依賴且 main.rs 已引用，編譯無阻礙。五組驗收條件的 flag 組合皆由 clap 接受（非 exit 2），`--settings '{"theme":"dark"}'` 會被解析為 JSON 並載入，滿足 FR-011-01；未刪除既有行為、無邏輯 bug、無吞掉錯誤、未改用戶輸入處理路徑。觀察：`unsafe {` 縮排（9 空格）與前後行（8 空格）不一致，純粹樣式問題，不影響判定，建議 sweep 自行 rustfmt。
