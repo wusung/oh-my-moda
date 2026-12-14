@@ -33,4 +33,5 @@
 
 `git log -1 --oneline` → `7f27d933`；`ls handoff/archive | grep SA-214` → 無（續做不歸檔）。
 
-**裁決完成：** 2026-12-14 Lead
+**進展（2026-12-15）：** PR #114 與 main 衝突（worktree SA-214-swe-20261310 head 57790838），規則 10b-pr 狀態 PR WAIT。無開著的 swe tab 負責此分支（swe-20261339 tab 已銷毀）。需在原分支 `git merge main` 解衝突，再 `task_pr.py open SA-214` 重推重新 review；不得由 lead 代解。等待 swe 名額釋放後派新 swe-N 在同一分支 SA-214-swe-20261310 處理，派工單寫明沿用分支與本單路徑。
+**裁決完成：** 2026-12-15 Lead（續進原裁決「續做」，未變）

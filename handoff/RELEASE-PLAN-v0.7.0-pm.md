@@ -17,15 +17,15 @@
 ## Reply
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 5bec0b6c；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 5bec0b6c（以腳本輸出為準；system prompt 快照的 92916dd0 已過時，以下均以腳本真實輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = c581113b；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 c581113b（以腳本輸出為準；system prompt 快照的 92916dd0 已過時，以下均以腳本真實輸出為準）。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
 ```
 主執行檔：0.6.0-rc.2 @ 0615ce64｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
-  LINE 0.6.0 mainline last=v0.6.0-rc.2 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 base=v0.6.0-rc.2 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-215,SA-217,SA-238,SA-242 prior=8 deferred= base=main cut=5bec0b6c picks=0 reverts=0
+  LINE 0.6.0 mainline last=v0.6.0-rc.2 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,SA-060,SA-173,SA-215,SA-217,SA-238,SA-242 base=v0.6.0-rc.2 cut=95ff870 picks=0 reverts=0 rc1=ok
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,SA-060,SA-173,SA-215,SA-217,SA-238,SA-242 prior=8 deferred= base=main cut=c581113b picks=0 reverts=0
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 ｜排除 SA-010 SA-205 SA-208 SA-209｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -49,14 +49,14 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：D-019 SA-248
 - `bash scripts/release.sh --plan-picks 0.7.0`：
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@5bec0b6c 切點=main@5bec0b6c
-  任務：BOOT-3 SA-060 SA-215 SA-217 SA-238 SA-242
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@526b7683 切點=main@526b7683
+  任務：BOOT-3 SA-060 SA-173 SA-215 SA-217 SA-238 SA-242
   計畫排除：SA-010 SA-205 SA-208 SA-209
 PLAN-PICKS v0.7.0 picks=0 reverts=0 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
 - cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-15（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold（`~/.local/state/oh-my-moda/release/hold` 不存在）。
 - backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；根 docs/requirements/ 僅含 README.md，此 backlog 才是正本）：以 `rg '^\| <TaskID> |'` 嚴格行欄匹配。backlog 資料品質問題：SA-212 有 8 列同內容重複殘列（backlog 行 9/14/18/21/24/27/30/33，待 PM 確認後刪除）；D-024 Priority 欄為空白（派工時與 lead 確認優先序）；SA-245 有 2 列（一列 Priority Medium＝git 安全流程 REQ-243，一列 Priority High＝自動模型切換保險絲），可讀欄位為準：Medium，派工時與 lead 確認優先序。可讀欄位為準：BOOT-3 Done｜High；SA-010 Pending｜Medium（計畫欄排除，以排除為準）；SA-060 Deployed｜Medium（0.6.0 線，不列 v0.7.0 新開工）；SA-212 Done（重複殘列，納入 SA-212@0.6.0 歸 0.6.0 線）；D-019 Deployed｜High；OMMD-TASK-TRACKING Pending｜High｜PM；OMMD-UTF8-ERROR Pending｜High｜PM。餘列狀態依 PM/lead 既有裁決（SA-201: handoff/SA-201-clarify-pm.md，Status=Blocked，非作廢；SA-202/SA-203/D-023 Redo High；PARITY/SA-172/SA-173/SA-180/D-020/D-022/SA-196/SA-213/SA-214/SA-215/SA-217/SA-221/SA-237/SA-238/D-025～D-029/REBRAND-oh-my-jet-1 Pending High；SA-245 Pending Medium；SA-255 Pending P2；SA-249 Pending P0；SA-242 Pending High；D-024 Pending（Priority 欄空白，派工時與 lead 確認優先序）），派工時再與 lead 核對。
---plan-picks 開放線 rc.1 任務欄（merge 來源，與 backlog 執行狀態分開）：BOOT-3 SA-060 SA-215 SA-217 SA-238 SA-242。其中 BOOT-3 backlog Done、SA-060 Deployed（0.6.0 線），不視為 v0.7.0 新開工；SA-215/SA-217/SA-238/SA-242 為開放線待做任務。
+--plan-picks 開放線 rc.1 任務欄（merge 來源，與 backlog 執行狀態分開）：BOOT-3 SA-060 SA-173 SA-215 SA-217 SA-238 SA-242。其中 BOOT-3 backlog Done、SA-060 Deployed（0.6.0 線），不視為 v0.7.0 新開工；SA-173/SA-215/SA-217/SA-238/SA-242 為開放線待做任務。
 
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**
 Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
