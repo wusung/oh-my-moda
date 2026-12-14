@@ -21,18 +21,15 @@
 
 **SA-216** (`--include-partial-messages`, REQ-214)：功能已在 main 完整實作（`args.rs:139`、`main.rs:132`；測試 `sa012_output_format.rs:331`、`:543`）。swe-20261316 分支 `git log main..HEAD` 空、工作樹乾淨，分支為 main 祖先 `4569fa6a`，無可 commit 差異。backlog 已標 `Done`（Pending → Done），swe-20261316 tab `wD:tYP` 已關閉釋放名額。backlog 同步與 guard `decide` 階段關 tab 修改已以 worktree 分支 `SA-216-lead-sync` 推 PR **#133**（head `eba79aa5`），待採納後主 tree 同步。`handoff/SA-216-swe-20261316.md` Reply 已寫 Lead 結案（2026-12-14）。
 
-### 2. 派出的 swe（依 backlog 優先序自行重派，CAP=2）
+### 2. 派出的 swe（依 backlog 優先序自行重派，CAP=2；2026-12-15 更新）
 
 | Task | PR | swe | tab | pane | 分支 | 狀態 |
 |------|-----|-----|-----|------|------|------|
-| SA-214 | #114 | swe-20261339 | wD:t116 | wD:p12P | SA-214-swe-20261310 | working（修 CI FAIL，重推 PR #114） |
-| SA-238 | #119 | swe-20261340 | wD:t115 | wD:p12N | SA-238-swe-20261318 | working（修 CI FAIL，重推 PR #119） |
+| SA-215 | #139 | swe-20261351 | wD:t12G | wD:p130 | SA-215-swe-20261351 | done（驗證完結，無需 commit/PR） |
 
-交接單已寫入並 commit（commit `2bd4e4ee`）：
-- `handoff/SA-214-swe-20261339.md`
-- `handoff/SA-238-swe-20261340.md`
+SA-215 `--agents-file`（REQ-213）已完整實作於 main（`crates/oh-my-moda-cli/src/commands/default.rs:141` 與 `:322-326`，含 FR-213 註解）。PR #139 已由 task_pr.py 開立並合併（head de86deae，紀錄 handoff/SA-215-merge-platform.md）。swe 驗證：module_lint exit 0、cargo check --workspace--tests 通過、cargo test --workspace--no-fail-fast EXIT=0；工作樹乾淨，分支與 main 相同（無額外 commit），故無需 commit 亦無法以 task_pr.py 重推 PR。不寫測試報告／QA、不合併、不移除 worktree（工作樹待 release.sh 收尾出版）。tab agent 狀態 done，等待 release 收集/出版，分支暫不動。
 
-兩 agent 已 `herdr agent start --kind claude` 並以 `herdr agent prompt` 送交絕對路徑交接單，正在執行 Steps（Read AGENTS.md／verify-fail／merge-platform → 修正 → cargo check/test → commit → `task_pr.py open` 重推同一張 PR）。推進器會在重推後開 review tab 審查；CI 最終由 GitHub Actions 判定。
+SA-214（#114）與 SA-238（#119）已在先前輪次完工合入 main，此表不再列為 active。
 
 ### 3. 輪數上限裁決（#108 #109 #111 #113，依該單寫入）
 
