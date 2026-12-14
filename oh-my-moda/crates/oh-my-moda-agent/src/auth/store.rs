@@ -1,0 +1,146 @@
+//! Credential store: atomic, permissions-guarded JSON file (REQ-221 FR-221-09, NFR-221-02).
+//!
+//! The store lives at `~/.ommd/.credentials.json` (mode 0600) inside
+//! `~/.ommd` (mode 0700). Writes use "temp file + rename" so a crash never
+//! leaves a half-written credential file.
+
+use crate::auth::credential::{Credential, CREDENTIAL_FILE_NAME, CREDENTIAL_FORMAT_VERSION};
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+
+pub const CREDENTIAL_FILE_MODE: u32 = 0o600;
+pub const CREDENTIAL_DIR_MODE: u32 = 0o700;
+
+/// On-disk file shape.
+#[derive(Serialize, Deserialize)]
+struct StoreFile {
+    version: u32,
+    credentials: Vec<Credential>,
+}
+
+/// The default credential store location: `~/.ommd/.credentials.json`.
+pub fn default_store_path() -> Option<PathBuf> {
+    std::env::home_dir().map(|home| home.join(".ommd").join(CREDENTIAL_FILE_NAME))
+}
+
+/// Trait implemented by credential stores.
+pub trait CredentialStore: Send + Sync {
+    fn list(&self) -> Result<Vec<Credential>>;
+    fn upsert(&mut self, credential: Credential) -> Result<()>;
+    fn remove_provider(&mut self, provider: &str) -> Result<usize>;
+    fn remove_all(&mut self) -> Result<usize>;
+}
+
+/// JSON file credential store.
+pub struct JsonCredentialStore {
+    path: PathBuf,
+    credentials: Vec<Credential>,
+}
+
+impl JsonCredentialStore {
+    /// Open (or create) the store at `path`. The parent directory is created
+    /// with mode 0700 if missing. Overly wide permissions on an existing
+    /// directory/file trigger a warning and are tightened on the next write.
+    pub fn open(path: &Path) -> Result<Self> {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir).with_context(|| format!("create credential dir {:?}", dir.display()))?;
+            Self::tighten_dir(dir);
+        }
+        let credentials = if path.exists() {
+            let data = fs::read_to_string(path)
+                .with_context(|| format!("read credential store {:?}", path.display()))?;
+            serde_json::from_str::<StoreFile>(&data)
+                .with_context(|| format!("parse credential store {:?}", path.display()))?
+                .credentials
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            path: path.to_path_buf(),
+            credentials,
+        })
+    }
+
+    fn tighten_dir(dir: &Path) {
+        if let Ok(meta) = fs::metadata(dir) {
+            let mode = meta.permissions().mode() & 0o777;
+            if mode != CREDENTIAL_DIR_MODE {
+                let _ = fs::set_permissions(dir, fs::Permissions::from_mode(CREDENTIAL_DIR_MODE));
+            }
+        }
+    }
+
+    fn tighten_file(&self) -> Result<()> {
+        if self.path.exists() {
+            let meta = fs::metadata(&self.path)?;
+            let mode = meta.permissions().mode() & 0o777;
+            if mode != CREDENTIAL_FILE_MODE {
+                fs::set_permissions(&self.path, fs::Permissions::from_mode(CREDENTIAL_FILE_MODE))?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Atomic write: serialize to a temp file in the same directory (mode 0600),
+    /// then rename over the target. A crash leaves the previous file intact.
+    fn save(&mut self) -> Result<()> {
+        self.tighten_file()?;
+        let dir = self.path.parent().unwrap_or(Path::new("."));
+        let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+        let file = StoreFile {
+            version: CREDENTIAL_FORMAT_VERSION,
+            credentials: self.credentials.clone(),
+        };
+        serde_json::to_writer_pretty(&temp, &file)?;
+        temp.as_file_mut()
+            .set_permissions(fs::Permissions::from_mode(CREDENTIAL_FILE_MODE))?;
+        temp.persist(&self.path)
+            .map_err(|e| anyhow::anyhow!("persist credential store: {e}"))?;
+        Ok(())
+    }
+}
+
+impl CredentialStore for JsonCredentialStore {
+    fn list(&self) -> Result<Vec<Credential>> {
+        Ok(self.credentials.clone())
+    }
+
+    fn upsert(&mut self, credential: Credential) -> Result<()> {
+        // Replace an existing credential with the same provider+method
+        // (re-login == update), otherwise append.
+        if let Some(pos) = self
+            .credentials
+            .iter()
+            .position(|c| c.provider == credential.provider && c.method == credential.method)
+        {
+            self.credentials[pos] = credential;
+        } else {
+            self.credentials.push(credential);
+        }
+        self.save()
+    }
+
+    fn remove_provider(&mut self, provider: &str) -> Result<usize> {
+        let before = self.credentials.len();
+        self.credentials.retain(|c| c.provider != provider);
+        let removed = before - self.credentials.len();
+        if removed > 0 {
+            self.save()?;
+        }
+        Ok(removed)
+    }
+
+    fn remove_all(&mut self) -> Result<usize> {
+        let removed = self.credentials.len();
+        self.credentials.clear();
+        if removed > 0 {
+            self.save()?;
+        } else {
+            self.tighten_file()?;
+        }
+        Ok(removed)
+    }
+}

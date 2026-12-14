@@ -774,6 +774,9 @@ pub(crate) async fn async_main(mut args: Args) {
         Some(Commands::Session(session_cmd)) => {
             commands::session::run(session_cmd, args, mcp_config).await;
         },
+        Some(Commands::Auth(auth_cmd)) => {
+            commands::auth::run(auth_cmd).await;
+        },
         None => {
             commands::default::run(args, mcp_config, resolved_session).await;
         }
