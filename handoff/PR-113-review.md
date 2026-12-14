@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-113-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6ab5ab58140e81724bb5cf0fea57904b131c547f
+**Review：** FAIL
+- SA-213｜實作缺陷｜`resolve_base_ref()` 將 `worktree.baseRef`（"fresh"/"head"）原樣當作 `git worktree add -b <branch> <path> <base>` 的修訂本引數，未解析為主分支最新提交或目前 HEAD；預設值即為 "fresh"，`git` 會將其視為無效修訂本而失敗，EnterWorktreeTool({name}) 在預設設定下無法建立 worktree，AC-189-06 與 FR-189-02 無法滿足。
+- SA-213｜實作缺陷｜`EnterWorktreeTool` 從不將處理序工作目錄切換至目標工作樹，`ExitWorktreeTool` 亦不還原原始目錄（兩者皆無 `set_current_dir`）；進入/退出後後續 Read/Write/Edit/Bash 仍在原目錄執行，違反 FR-189-03 與 AC-189-02，且 loop_.rs 隔離檢查以 state 內的 worktree 根為唯一允許根，導致進入工作樹後反而無法存取原目錄檔案。
+- SA-213｜實作缺陷｜`worktree_access::tool_main_path` 不包含 "bash"，`is_write_tool` 不將 bash 列為寫入操作；FR-189-04/09 明確將 Bash 列入 worktree 隔離對象，且 `blockWritesOutsideWorkingDirectories=true` 對 bash 寫入不生效，與規格不符。
+
+其餘驗收項目已依 REQ-189 實作：KNOWN_TOOLS 註冊 enterworktree/exitreeworktree、`worktree.baseRef` 與 `permissions.block_writes_outside_working_directories` 設定欄位、兩工具註冊與 TUI 呈現（display_name/tool_summary）、移除前未提交變更確認（非互動預設拒絕）、`.worktreeinclude` 讀取與安全名單、loop_.rs 存取隔離中介層，並補上單元測試。另一處建議：`ExitWorktreeTool` 以 `git worktree remove`（未加 `--force`）移除，使用者確認移除含未追蹤檔案的 worktree 時，git 仍可能拒絕，建議併入修正。上述缺陷屬實作層級，修正後重推即可重審。

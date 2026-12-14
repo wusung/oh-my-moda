@@ -12,3 +12,16 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #113 review agent FAIL（head 6ab5ab58140e81724bb5cf0fea57904b131c547f）
+**來源：** 任務分支 `SA-213-swe-20261307` 的 PR #113 review agent FAIL（head 6ab5ab58140e81724bb5cf0fea57904b131c547f），PR https://github.com/wusung/oh-my-moda/pull/113
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-213｜實作缺陷｜`resolve_base_ref()` 將 `worktree.baseRef`（"fresh"/"head"）原樣當作 `git worktree add -b <branch> <path> <base>` 的修訂本引數，未解析為主分支最新提交或目前 HEAD；預設值即為 "fresh"，`git` 會將其視為無效修訂本而失敗，EnterWorktreeTool({name}) 在預設設定下無法建立 worktree，AC-189-06 與 FR-189-02 無法滿足。
+> SA-213｜實作缺陷｜`EnterWorktreeTool` 從不將處理序工作目錄切換至目標工作樹，`ExitWorktreeTool` 亦不還原原始目錄（兩者皆無 `set_current_dir`）；進入/退出後後續 Read/Write/Edit/Bash 仍在原目錄執行，違反 FR-189-03 與 AC-189-02，且 loop_.rs 隔離檢查以 state 內的 worktree 根為唯一允許根，導致進入工作樹後反而無法存取原目錄檔案。
+> SA-213｜實作缺陷｜`worktree_access::tool_main_path` 不包含 "bash"，`is_write_tool` 不將 bash 列為寫入操作；FR-189-04/09 明確將 Bash 列入 worktree 隔離對象，且 `blockWritesOutsideWorkingDirectories=true` 對 bash 寫入不生效，與規格不符。
+
+**建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
