@@ -12,6 +12,11 @@
 **先前退回的 head：** 1d1a0c8e52c9、5613c1196487、75222d8b4859（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-214-swe-20261310` 的 PR #114 第 4 次退回：與 main 衝突（head 57790838063a3c19781b160d5dd71ac3e544b446）
+**先前退回的 head：** 1d1a0c8e52c9、5613c1196487、75222d8b4859（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **裁決：** 續做（修到好），不排除、不作廢。
