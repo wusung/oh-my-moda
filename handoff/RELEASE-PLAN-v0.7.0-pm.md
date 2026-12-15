@@ -63,13 +63,13 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
 Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
 Redo High（lead）：SA-202、SA-203、D-023
 Pending High（lead）：PARITY、SA-172、SA-180、D-020、D-022、SA-196、SA-213、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029（Pending High，owner 欄空白，派工時與 lead 確認）、REBRAND-oh-my-jet-1、SA-242
-Pending Medium（lead）：SA-058、SA-065、SA-066、SA-211（派工時與 lead 確認優先序）
+Pending Medium（lead）：SA-058、SA-065、SA-066、SA-211、SA-245（派工時與 lead 確認優先序）
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
 Pending P2（lead）：SA-255（派工時與 lead 確認優先序）
 Pending（欄位不足／空白，lead）：D-024（priority 空白）、SA-220（欄位不足，派工時與 lead 確認）
 SA-201 Blocked（等 PM 釐清，非作廢；不列為開工）
 
-已排除／不列 v0.7.0：CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-205（Excluded，計畫欄已寫入）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-070（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-060（Deployed，v0.6.0 線）、SA-248（Deployed，v0.6.0 線）、SA-212（Done，納入 SA-212@0.6.0 歸 0.6.0 線）、BOOT-3（Done，歸 0.6.0 線）、SA-173（Deployed，v0.6.0 線）、SA-214（Deployed，已於已出版線部署，不列為 v0.7.0 新開工）、D-019（Deployed，v0.6.0 線）。
+已排除／不列 v0.7.0：CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-205（Excluded，計畫欄已寫入）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-070（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-060（Deployed，v0.6.0 線）、SA-248（Deployed，v0.6.0 線）、SA-212（Done，納入 SA-212@0.6.0 歸 0.6.0 線）、BOOT-3（Done，歸 0.6.0 線）、SA-173（Deployed，v0.6.0 線）、SA-214（Deployed，已於已出版線部署，不列為 v0.7.0 新開工）、D-019（Deployed，v0.6.0 線）。
 註：`--plan-picks 0.7.0` 任務列尚含 BOOT-3／SA-060／SA-173，但其 backlog 狀態已為 Done／Deployed，歸 0.6.0 線，不列為 v0.7.0 新開工（release 系統狀態與 backlog 狀態未同步，派工時以 backlog 為準）。
 
 非本版目標：SA-200／SA-210（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
