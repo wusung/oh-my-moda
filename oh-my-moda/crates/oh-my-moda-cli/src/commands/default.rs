@@ -284,36 +284,10 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // Only touch the session store when --name is given (REQ-056):
         // without --name (and without --session-id), interactive mode must not
         // create or write any session file, matching pre-SA-056 behaviour.
-        if args.session_id.is_none() && args.name.is_some() {
-            let default_name = args.name.clone().expect("checked is_some");
-            let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
-            let store = SessionStore::with_default_dir();
-            match store.load_or_create(DEFAULT_SESSION_UUID) {
-                Ok((mut record, created)) => {
-                    let _ = created;
-                    if record.name.as_deref() != Some(default_name.as_str()) {
-                        record.name = Some(default_name.clone());
-                    }
-                    // Always persist so the stored name matches the given one.
-                    let serialized = serde_json::to_string_pretty(&record)
-                        .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
-                    match serialized {
-                        Ok(s) => {
-                            if let Err(e) = atomic_write(&path, &s) {
-                                eprintln!("Warning: could not persist session name to {}: {} (continuing)", path.display(), e);
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: could not serialize session record: {} (continuing)", e);
-                        }
-                    }
-                    // Set terminal title
-                    print!("\x1b]0;{}\x1b\\", default_name);
-                    let _ = io::stdout().flush();
-                }
-                Err(e) => {
-                    eprintln!("Warning: could not load/create default session for --name: {} (continuing)", e);
-                }
+        if args.session_id.is_none() {
+            if let Some(name) = args.name.as_deref() {
+                // D-022: name the active session (its own UUID), never a shared placeholder.
+                apply_session_name(active_session, name);
             }
         }
         let strict_mcp_config = args.strict_mcp_config;
