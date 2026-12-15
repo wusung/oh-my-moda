@@ -40,3 +40,5 @@ AC-197-01/02/03/06/07/08 以 ommd 驗收腳本 SA-197.sh 驗證；AC-197-09 已�
 - 注意：本機受 cargo-gate 限制無法 cargo build 產出執行檔，接受驗收以 CI 所建置的執行檔與 QA 實測為最終判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #188 9952f051973a0211debaf8a6bb88c801556cc1b2（pr_merge.py）
