@@ -233,6 +233,7 @@ if flock -n "$COORD/.release.lock" true; then   # 沒有出版在跑（release.s
   # 1b 正式版（release.sh --promote 自行檢查：部署中為 rc、每天時間窗、回歸沒有新失敗、本版任務皆已驗收判定）
   r=$(bash "$ROOT/scripts/release.sh" --promote 2>/dev/null | tail -1)
   case "$r" in "PROMOTE PASS"*) log pump "正式版：$r" ;; "PROMOTE WAIT"*) [ "$(date +%M)" -lt 10 ] && log pump "正式版等待：${r#PROMOTE WAIT }" ;; esac
+  [[ $r =~ 尚未驗收判定：(.*)$ ]] && printf '%s\n' ${BASH_REMATCH[1]} > "$COORD/.pump/promote-wait-ids" || rm -f "$COORD/.pump/promote-wait-ids"   # 規則 6 派 qa 時正式版阻斷項排最前（2026-12-14 SA-248 被擠出 5 項批次）
   # 1g 正式版安裝（使用者 2026-12-09：「為什麼 swe-ommd 都裝 rc1 版本，能不能調整為 release 版」）：promote 只打 tag，這裡每輪一次把主執行檔換成
   #    GitHub Release 的正式版 asset（驗 sha256、attestation、--version、commit；原子替換、保留 .prev 可 deploy-ommd.sh --rollback），直到 OK；
   #    主執行檔已是較新的 rc／手動部署時不覆蓋；asset 未建好 → WAIT 下一輪重試。判斷規則、狀態檔、log 見 scripts/py/install_release.py 檔頭
@@ -359,6 +360,7 @@ for id in $(printf '%s\n' $dep_ids $(swe_task_ids) | awk '!s[$0]++'); do
   qa_ids+=("$id")
 done
 #   qa 執行：qa tab 不存在、距上次派工 ≥ 10 分鐘 → 開 qa tab 派這批（qa 正在跑其他交接單時等它關 tab）
+[ ${#qa_ids[@]} -gt 0 ] && mapfile -t qa_ids < <(python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" order "${qa_ids[@]}")   # 正式版阻斷項（1b PROMOTE WAIT）排最前
 if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"$tabs" >/dev/null \
    && [ $(( $(date +%s) - $(stat -c %Y "$COORD/.qa-accept-ids" 2>/dev/null || echo 0) )) -ge 600 ]; then
   printf '%s\n' "${qa_ids[@]:0:${QA_ACCEPT_MAX:-5}}" > "$COORD/.qa-accept-ids"
@@ -366,6 +368,7 @@ if [ ${#qa_ids[@]} -gt 0 ] && ! jq -e '.result.tabs[]|select(.label=="qa")' <<<"
   setsid bash "$(dirname "$0")/qa-start.sh" ACCEPT-procedure-qa.md "Task ID：$(paste -sd' ' "$COORD/.qa-accept-ids")${re:+（重驗：${re% }，在原驗收檔末尾追加「## 重驗」段，見步驟 5）}" >/dev/null 2>&1 < /dev/null &
   log pump "驗收實測交 qa：$(paste -sd' ' "$COORD/.qa-accept-ids")"
 fi
+python3 -I "$ROOT/scripts/py/qa_gate.py" --root "$ROOT" pump "${qa_ids[@]}" >/dev/null 2>&1   # 殘留 qa tab 不得永久擋規則 6：閒置且無未完成批次 → 關 tab；久無進展 → coordinator（2026-12-14 v0.6.0 卡 D-019／SA-248）
 # 6b 驗收回歸（使用者 2026-12-06）：已部署 hash 還沒有回歸報告、且有 qa 納管的驗收腳本 → 背景跑 regress-acceptance.sh（自帶 lock，同一 hash 只跑一次）
 #    多版號線（2026-12-07）：主執行檔之外，並行槽 ~/.local/state/oh-my-moda/lines/v*/deployed.json（較舊主線、hotfix）也要回歸；一輪只啟動一個
 for dj in "$MAIN_STAMP" "$LINES"/v*/deployed.json; do

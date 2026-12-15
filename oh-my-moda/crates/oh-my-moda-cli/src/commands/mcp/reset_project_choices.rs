@@ -1,0 +1,20 @@
+use super::config::{config_path_for_scope, load_config, save_config, Scope};
+use anyhow::{Context, Result};
+
+/// FR-066-11：清除此專案內所有 .mcp.json 伺服器的核准/拒絕狀態。
+pub(crate) fn run() -> Result<()> {
+    let cwd = std::env::current_dir().context("failed to get current directory")?;
+    let path = config_path_for_scope(Scope::Local, &cwd);
+    let mut servers = load_config(&path)?;
+    if servers.is_empty() {
+        println!("此專案（{}）中沒有 .mcp.json 伺服器，無需重設。", path.display());
+        return Ok(());
+    }
+    for cfg in servers.values_mut() {
+        cfg.approved = false;
+    }
+    save_config(&path, &servers)
+        .with_context(|| format!("failed to update MCP config {}", path.display()))?;
+    println!("已重設此專案內 {} 個 .mcp.json 伺服器的核准/拒絕狀態（{}）。", servers.len(), path.display());
+    Ok(())
+}

@@ -121,13 +121,13 @@ ommd /plan
 ommd --permission-mode plan
 ```
 
-### --vscode-insiders 旗標（對應 SA-206）
+### --vscode-insiders 旗標（對應 SA-222）
 
 ommd 新增 `--vscode-insiders` 旗標，啟用內建 VS Code Insiders 編輯器模式。
 
 - `--vscode-insiders`：啟用內建編輯器功能（需搭配適當的設定）。
 
-### --list-models
+### --list-models（對應 SA-206）
 
 ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提供的所有可用模型 ID，每行一個，然後退出。
 
@@ -147,3 +147,83 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 ### 內部測試重構（REFAC-001-coord）
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
+
+### 互動模式 Agentic loop 執行上限（D-019）
+
+`--max-turns <N>` 設定互動模式 Agentic loop 的最大執行輪數，預設 1000；耗盡時會先請模型收斂，優雅結束而非直接終止。
+
+### Core system prompt（SA-248）
+
+ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長度與格式（預設簡潔）以及主動性界限（例行決策自行處理，刪除或變更共用／生產系統前先確認），與 Claude Code 對齊。
+
+### 除錯選項（SA-016）
+
+`--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
+
+### 互動模式啟動畫面（SA-210）
+
+啟動時顯示歡迎訊息，assistant 標記恢復 Claude Code 的空行與顏色；對話區／輸入區／底部列等佈局與視覺呈現對齊 Claude Code。
+
+### ommd session 子命令（SA-220 / REQ-219）
+
+`ommd session` 提供會話管理子命令，全部由 `ommd session --help` 列出：
+
+- `session list`：列出所有會話（搬移自舊 `agents` 子命令，無行為改動）。
+- `session attach <id|name>`：附加至指定會話。
+- `session logs <id|name>`：顯示會話日誌。
+- `session stop <id>` / `session kill <id>`：停止／終止會話。
+- `session rm <id>`：移除會話。
+- `session respawn [id]`：重新生成會話；未給 id 時重新生成最近會話。
+- `session respawn-one`：重新生成最近的已停止／終止會話；找不到時回報 "No stopped or terminated background session to respawn"。
+- `session create`：建立新背景會話並印出會話 ID。
+
+會話不存在時各命令回報 "Session not found: <id>"；會話管理在 DontAsk 權限模式下執行，遵守既有權限模式（NFR-219-02／NFR-219-04）。
+
+（對應 SA-220）
+
+### ommd mcp 子命令群組（SA-066 / REQ-066）
+
+`ommd mcp` 提供 MCP 伺服器管理子命令群組：
+
+- `mcp add <name> <command> [args...]`：註冊新 MCP 伺服器；`--client-secret` 經 `resolve_client_secret` 依序以 CLI、`MCP_CLIENT_SECRET` 環境變數、互動提示取得；非互動且未提供時明確報錯，client_secret 絕不寫入設定檔或日誌（NFR-066-01）。
+- `mcp add-json <json>`：以 JSON 字串批次註冊 MCP 伺服器，複用同一 `resolve_client_secret` 邏輯。
+- `mcp add --web <name>`：透過 `register_claude_ai_connector` 註冊 Claude AI connector；401/403 時明確回報未登入 claude.ai 或非付費方案。
+- `mcp list`：列出所有已註冊 MCP 伺服器；執行 5 秒逾時健康檢查，逾時顯示不可達不阻塞命令。
+- `mcp get <name>`：顯示指定 MCP 伺服器詳情，同樣執行健康檢查。
+- `mcp login`：實作 OAuth 授權 URL 與貼回 redirect URL 解析／換取 token（FR-066-02）。
+- `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
+
+（對應 SA-066）
+
+### --no-chrome 選項（SA-058 / REQ-058）
+
+`ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
+
+- `--no-chrome`：不嘗試啟動或連接 Chrome 瀏覽器介面。
+- `--chrome --no-chrome`：同時指定時，`--no-chrome` 優先（`Args::chrome_enabled()` 回傳 `self.chrome && !self.no_chrome`）。
+- 未指定選項時保持原有行為（Chrome 整合尚未實作，兩個旗標目前僅於 clap 解析層生效）。
+
+（對應 SA-058 / REQ-058）
+
+### 啟動畫面歡迎框（SA-255 / REQ-249）
+
+啟動畫面歡迎框已對齊 Claude Code：
+
+- 啟動前保留純文字版本行與 `Type /help for available commands.` 行；Session 行、設定警告由既有 stderr 輸出。
+- 歡迎框標題為 `Welcome to oh my jet!`（`PRODUCT_NAME` 常數），不含 `Claude Code`。
+- 每列以 `console::measure_text_width` 補齊／以 `…` 截斷至固定 58 欄，左右邊框寬度一致；CJK 寬字元正確；非 UTF-8 locale 退回 ASCII 框線。
+- 建議清單為歡迎框下方獨立區塊，附編號，僅於啟動時印一次。
+- TTY 下 footer 與 prompt 分列且游標留在 prompt 後，送出後以 `\x1b[2K` 清除 footer 行；stdout 非 TTY 時 footer 獨立一行置於 prompt 上方；stdin 非 TTY 時無輸出。
+
+（對應 SA-255 / REQ-249）
+
+### session 名稱／UUID 行為（D-022 / REQ-010）
+
+`ommd` session 接續行為已修復兩個缺陷（REQ-010 AC-010-02）：
+
+- `--name <名稱>` 建立新具名 session 時，使用獨立 UUID（`Uuid::new_v4()`），不再共用佔位 UUID；具名 session 不再互相覆寫 name／cwd／last_used_unix，transcript 亦分開。
+- 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
+- `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
+- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+
+（對應 D-022 / REQ-010）

@@ -16,8 +16,19 @@
 **先前退回的 head：** 0edb5101c30a、3c8a54ed654e、e8ab2730c468（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-201-swe-20261286` 的 PR #111 第 4 次退回：CI FAIL（run 49409040334）（head 96de112dd7e627ea32294408010187dd466b7992）
+**先前退回的 head：** 0edb5101c30a、3c8a54ed654e、e8ab2730c468（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
-**裁決（lead）：** 作廢 PR #97（SA-201），以 pr_close.py 已關閉（PR-CLOSE OK #97），不再自動重派 swe。
-理由：輪數上限已達（第 4 次退回，超過上限 3）；AC-201-10 pty 整合測試未實作、AC-201-06 需求待釐清（read_line stdin 架構下佔位符／取消提交語義未定），需 PM 釐清後方可重新排程。分支 SA-201-swe-20261286 與 commits 保留，不刪；worktree 留待 lead 裁決是否移除。
-**裁決完成：** 2026-12-14 01:26
+**裁決（lead，針對 PR #111）：** 續做 SA-201（同一分支 `SA-201-swe-20261286` 重派 swe，重推 PR #111）。
+理由：
+- backlog SA-201 Status=Blocked（非作廢），需求已釐清（PM commit 63bda11c，見 handoff/SA-201-clarify-pm.md：AC-201-06、AC-201-10 已釐清），不作廢、不排除到下一版。
+- 最新退回：PR #111 CI FAIL（run 49409040334），Windows job `error[E0433] cannot find 'unix' in 'os'`，需加 `#[cfg(unix)]` 或以跨平台替代。這是具體可修的編譯錯誤，非需求或架構阻斷，適合由 lead 裁決續做修到好。
+- 輪數上限已達（第 4 次退回，超過上限 3），推進器不再自動開 swe，由 lead 裁決續做：派 swe 在原分支 `SA-201-swe-20261286` 修 Windows 編譯錯誤（`#[cfg(unix)]` 或跨平台替代），commit（訊息含 SA-201），以 `task_pr.py open SA-201` 重推 PR #111，重新提交 review。派工單寫明沿用分支與本單路徑（`handoff/SA-201-verify-fail.md`）。
+- PR #97 已以 pr_close.py 關閉（PR-CLOSE OK #97），作廢完成，不以 `pr_close.py 111` 關閉 PR #111，不作廢 SA-201，worktree 與分支保留。
+- backlog：SA-201 Status 維持 `Blocked` 等待 swe 名額釋放後重派；續做則不改 backlog 檔（PM 負責改 Status，見 roles.md 對照表：延期＝Pending＋Notes、等釐清／等前置＝Blocked，此處為等 swe 名額，維持 Blocked，Notes 記「等待 swe 名額釋放後重派同分支 SA-201-swe-20261286」）。
+
+**裁決完成：** 2026-12-15 09:15:00

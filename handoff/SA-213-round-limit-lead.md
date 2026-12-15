@@ -12,4 +12,20 @@
 **先前退回的 head：** 36ca7249f2ff、6ab5ab58140e、dcd7011ae711（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-213-swe-20261307` 的 PR #113 第 4 次退回：review agent FAIL（head d065412a65d09f3ac4e6c33b1a08e0dc4c886ec8）
+**先前退回的 head：** 36ca7249f2ff、6ab5ab58140e、dcd7011ae711（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-213-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
+
+**lead 裁決：** 續做 (修到好)，不排除、不作廢。PR #113 已達輪數上限 3 次退回 (CI FAIL run 49256248116，head 325b2656)，但 PR-113-review.md 已判定 **Review: PASS**，程式碼本身無明顯缺陷；SA-213 為核心 worktree 功能 (REQ-189)，PM 已裁決無需額外 OQ。CI FAIL 可能為環境/flaky 問題，swe 聲稱本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過 (0 failed)，module_lint 其餘違規為 pre-existing。
+
+backlog SA-213 Status 保持 Pending (不變，line 291)。不開 exclude-pm.md，不以 pr_close.py 關閉 PR #113，不移 handoff/SA-213-merge-platform.md 至 archive (續做則不動)。
+
+目前 Pending swe 名額 0/1 (CAP=2, Pending CAP-1=1)，可立即重派。派新 swe-N 在同一分支 `SA-213-swe-20261307` 修正 CI FAIL 問題，再以 `task_pr.py open SA-213` 重推重新 review。派工單寫明沿用分支與本單路徑。
+
+git log -1 --oneline：1a8f789f handoff: MAIN-DIRECT-9fdbd92-fix-lead 結案（PR #126 已合入 main，CI 紅燈解決）
+ls handoff/archive | grep SA-213：(無，未移動)
+
+**裁決完成：** 2026-12-14

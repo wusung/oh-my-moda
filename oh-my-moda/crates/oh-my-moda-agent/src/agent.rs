@@ -1,7 +1,8 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
 use crate::AgenticLoop;
+use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
@@ -10,6 +11,7 @@ use anyhow::Error;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::path::PathBuf;
+use std::env;
 
 /// The Agent structure holds the state and tools for the agentic loop.
 pub struct Agent {
@@ -52,6 +54,13 @@ pub struct Agent {
     /// CLI enables it in the interactive loop. `--print`/`--output-format`
     /// paths never set it, keeping their output byte-identical (FR-200-07).
     pub render_tool_events: bool,
+    /// REQ-197-03: bare 模式（`--bare`／最小 prompt）時不注入 scratchpad
+    /// 說明段到 system prompt；機制（目錄建立／權限豁免／env／hook 欄位）
+    /// 照常生效。
+    pub bare: bool,
+    /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
+    /// 子程序 env 注入使用。
+    pub scratchpad_dir: Option<PathBuf>,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -81,6 +90,9 @@ fn get_ommd_default_tools(
         Arc::new(GlobTool::new()),
         Arc::new(GrepTool::new()),
         Arc::new(WebFetchTool::new()),
+        // Worktree tools (REQ-189)
+        Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))),
+        Arc::new(ExitWorktreeTool::new()),
     ]
 }
 
@@ -98,6 +110,8 @@ fn get_tools_by_names(
             "read" => Some(Arc::new(ReadTool::new())),
             "write" => Some(Arc::new(WriteTool::new())),
             "edit" => Some(Arc::new(EditTool::new())),
+            "enterworktree" => Some(Arc::new(EnterWorktreeTool::new(Arc::clone(&settings)))),
+            "exitreeworktree" => Some(Arc::new(ExitWorktreeTool::new())),
             "fs" => Some(Arc::new(FsTool::new())),
             "glob" => Some(Arc::new(GlobTool::new())),
             "grep" => Some(Arc::new(GrepTool::new())),
@@ -122,6 +136,12 @@ fn get_tools_by_names(
 }
 
 impl Agent {
+    /// REQ-197-03：設定 bare 模式（不注入 scratchpad 說明段）。
+    pub fn with_bare(mut self, bare: bool) -> Self {
+        self.bare = bare;
+        self
+    }
+
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
@@ -145,6 +165,8 @@ impl Agent {
             event_model: None,
             event_session_id: None,
             render_tool_events: false,
+            bare: false,
+            scratchpad_dir: None,
         };
         agent.register_builtin_agent_types();
 
@@ -389,6 +411,21 @@ impl Agent {
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
+        // REQ-197-01：session 啟動時建立 scratchpad 目錄；session-id 與
+        // AgenticLoop 保持一致，以便 hooks 與 system prompt 使用同一個 id。
+        let session_id = Uuid::new_v4().to_string();
+        let scratchpad = Scratchpad::new(&session_id);
+        if scratchpad.enabled {
+            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
+            // set_var 為全程序環境變數，此處僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存（FR-197-06）。
+            unsafe {
+                let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
+            }
+            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
+                eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
+            }
+        }
+
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
@@ -396,10 +433,12 @@ impl Agent {
         });
 
         // Build system prompt from the REQ-237 core system prompt, agent type
-        // block, CLAUDE.md hierarchy, and system_prompt_append.
+        // block, CLAUDE.md hierarchy, scratchpad notice (REQ-197-03), and
+        // system_prompt_append.
         // Order: core system prompt (REQ-237) → agent type → CLAUDE.md layers
-        // (REQ-008, injected once at session creation) → append (explicit
-        // `--append-system-prompt` semantics).
+        // (REQ-008, injected once at session creation) → scratchpad notice
+        // (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt`
+        // semantics).
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-237: core system prompt is the base of every session.
         system_parts.push(crate::core_system_prompt::core_system_prompt());
@@ -410,6 +449,21 @@ impl Agent {
         }
         if let Some(claude_md) = &self.claude_md_content {
             system_parts.push(claude_md.clone());
+        }
+        // REQ-238: environment context (cwd / platform / date / git status)
+        // injected into every session's system prompt, captured at run time.
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
+        }
+        // REQ-197-03：非 bare 模式注入 scratchpad 說明段；bare 模式不注入
+        //（bare＝零額外注入，機制照常生效）。
+        if !self.bare {
+            if let Some(section) = scratchpad.prompt_section() {
+                system_parts.push(section);
+            }
         }
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
@@ -430,6 +484,12 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
+        loop_.set_session_id(session_id.clone());
+        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
+        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
+        if scratchpad.enabled {
+            loop_.set_scratchpad_dir(scratchpad.dir.clone());
+        }
 
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;

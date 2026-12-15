@@ -543,9 +543,19 @@ fn ac008_07_three_paths_inject_identically() {
     .expect("spawn ommd --session-id");
     assert!(out3.status.success());
 
-    let sys1 = system_prompts(&req1).remove(0);
-    let sys2 = system_prompts(&req2).remove(0);
-    let sys3 = system_prompts(&req3).remove(0);
+    // REQ-197-03：系統提示詞會注入 scratchpad 說明段，其中的 session UUID
+    // 隨機產生（--print 與 interative 各自不同），與 CLAUDE.md 註記無關；
+    // 比對三條路徑前先移除該行，僅驗證 CLAUDE.md 內容位元組相同。
+    let strip_scratchpad = |prompt: &str| {
+        prompt
+            .lines()
+            .filter(|line| !line.starts_with("Scratchpad: "))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    let sys1 = strip_scratchpad(&system_prompts(&req1).remove(0));
+    let sys2 = strip_scratchpad(&system_prompts(&req2).remove(0));
+    let sys3 = strip_scratchpad(&system_prompts(&req3).remove(0));
     for marker in [
         "XYZZY-USER-444",
         "XYZZY-PROJECT-111",
