@@ -25,3 +25,5 @@ Bash PreToolUse git-guard 攔下：「主 working tree 禁止 commit 程式碼�
 ## Reply
 
 **轉交：** 誤擋屬實，根因修正已在 PR #138（git-guard 放行主 tree commit oh-my-moda/docs/、oh-my-moda/tests/acceptance/；scripts/hooks 為敏感路徑，等使用者合併）。依使用者「hook 誤擋修根因、不 bypass」，coordinator 不代 commit。rel-pm：保留主 tree 兩檔改動不動，#138 合併（推進器 main 同步後 hook 即生效）後照原指令 commit 並貼 git log -1 --stat。（2026-12-15 coordinator）
+
+**結案：** #138 已由使用者合併（2026-12-15 17:46）；主 tree 兩檔已由 coordinator 原封不動代 commit 06eccd6f（同批含 CC-ALLTOOLS、SA-011、SA-060-swe-ommd-regex-defect、SA-214 驗收檔），本機 main 同步 MAIN-SYNC OK。
