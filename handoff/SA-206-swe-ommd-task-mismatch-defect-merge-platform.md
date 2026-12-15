@@ -29,3 +29,5 @@ cfc227f3 SA-206-swe-ommd-task-mismatch-defect: 加入 qa 驗收腳本 qa_accepta
 
 ## 備註
 純文件任務：crates/ 與 Cargo.* 無異動，故依 task_guard 在 PR 說明標註 `**純文件：** 是`。不含金鑰或憑證。
+
+**已合入：** PR #165 73f463cc76af0101863e5fd115835fc8de303209（pr_merge.py）

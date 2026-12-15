@@ -1,10 +1,10 @@
 **Task ID:** SA-011
-**PR:** #129 https://github.com/wusung/oh-my-moda/pull/129
-**分支：** SA-011-swe-20261336
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-swe-20261336
-**Head：** 4dbb5a047d1effa2c22c32b5762047fc17c27de2
+**PR:** #175 https://github.com/wusung/oh-my-moda/pull/175
+**分支：** SA-011-pm-accept
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-pm-accept
+**Head：** 0d3040171b1619c966987c5d89b1c73a211dc487
 **標題：** Redo 支援 --settings JSON 字串與設定層級旗標（修正 lint 行數超標）
-**開立：** task_pr.py 2026-12-14 20:12:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 14:21:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-011
