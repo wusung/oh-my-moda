@@ -66,6 +66,12 @@ def numstat(repo, mb, head, opts=(), paths=()):
 FIX_SCOPE = (".github/", "scripts/")
 
 
+def _blob(repo, rev, path):
+    """rev:path 的 blob id；不存在 → ""。"""
+    r = subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"{rev}:{path}"], capture_output=True, text=True)
+    return r.stdout.strip() if r.returncode == 0 else ""
+
+
 def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True, fix=False, fix_max=None):
     """→ (失敗原因清單, 新增行數, 刪除行數)；git 失敗 → GuardError。fix：出版線修正分支，另檢查範圍（規則 5）。"""
     max_del = int(os.environ.get("GUARD_MAX_DEL") or 150) if max_del is None else max_del
@@ -84,6 +90,11 @@ def check(repo, base, head, body="", rs=DEFAULT_RS, max_del=None, lint=True, fix
     code = [p for p, _, _ in entries if p.startswith(f"{rs}/crates/") or p in (f"{rs}/Cargo.toml", f"{rs}/Cargo.lock")]
     if not code and not RE_DOC_ONLY.search(body):
         fails.append("crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」")
+    # 交接單只在主 tree 維護（2026-12-15 #160 帶入 SA-175 交接單舊版，本機 main 與 origin 衝突 3.5 小時）：
+    # 只擋與本機 main 現行內容不同的 handoff 檔（swe 併本機 main 帶進尚未推送的交接單 commit，內容相同不衝突）
+    ho = [p for p, _, _ in entries if p.startswith("handoff/") and _blob(repo, head, p) != _blob(repo, "main", p)]
+    if ho:
+        fails.append(f"task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：{' '.join(ho[:5])}——請 git checkout <merge-base> -- handoff/ 還原後重推")
     add, dele, rows = numstat(repo, mb, head, paths=(f"{rs}/crates",))
     if dele > max_del and dele > add and not RE_BIG_DEL.search(body):
         top = " ".join(f"{p}(-{d})" for _, d, p in rows[:3])
