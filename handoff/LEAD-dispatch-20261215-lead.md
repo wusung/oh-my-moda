@@ -43,7 +43,10 @@ Step 1：repo hash `e69e7d83`，AGENTS.md 45 行。
 - SA-208 的 PR #86（已關閉，作廢；PR 紀錄 handoff/archive/SA-208-merge-platform.md）。
 
 ### 仍排隊者
-- 無。role_count swe = 0（CAP=2，0/2，兩個空位）；六張輪數上限任務均已裁決並派出或完成，沒有待派的 Pending swe。
+- 無（輪數上限六張任務皆已裁決並派出或完成）。
+
+### 本輪新派 swe（推進器巡檢回應，2026-12-15）
+- swe-20261441 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），tab wD:t183 / pane wD:p19K，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441，分支 SA-180-swe-20261441，交接單 handoff/SA-180-swe-20261441.md（已寫），已 `herdr agent prompt wD:p19K` 附交接單絕對路徑。role_count swe 現為 1/2（CAP=2，仍餘 1 空位）。
 
 ### 補充（SA-208 兩張 PR 的釐清）
 - PR #86（分支 SA-208-swe-20261249/20261265）：已關閉作廢，不續做。
