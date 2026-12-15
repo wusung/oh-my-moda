@@ -1,20 +1,17 @@
 use crate::*;
+use oh_my_moda_cli::line_input::NextLine;
 use std::io;
+use oh_my_moda_cli::welcome;
 
-/// Display welcome message matching Claude Code style
-pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
-    // Welcome screen matching Claude Code style exactly
-    let welcome = format!(
-        "╭────────────────────────────────────────────────────────────╮\n\
-         │ Welcome to Claude Code!                                      │\n\
-         │ Current directory: {current_dir:<48} │\n\
-         │ Model: {model_name:<50} │\n\
-         ╰────────────────────────────────────────────────────────────╯",
-        current_dir = current_dir,
-        model_name = model_name
-    );
-
-    print!("{}", welcome);
+/// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
+/// when prompt suggestions are enabled (FR-249-04, numbered).
+pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, suggestions: Option<Vec<String>>) {
+    let ascii = oh_my_moda_agent::bullet_glyph() != "●";
+    println!("{}", welcome::welcome_box(current_dir, model_name, ascii));
+    let block = welcome::suggestions_block(&suggestions.unwrap_or_default(), true);
+    if !block.is_empty() {
+        println!("{block}");
+    }
     let _ = io::stdout().flush();
 }
 
@@ -31,6 +28,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
+    oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
 
     // Handle VS Code Insiders built-in editor mode
@@ -48,7 +46,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             std::process::exit(1);
         }
     }
-    // Display welcome message matching Claude Code style
+    // FR-249-01: plain-text version and help lines before the welcome box
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
@@ -86,8 +84,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         "moda".to_string()
     };
 
-    // Display welcome message matching Claude Code style
-    display_welcome_screen(&current_dir, &model_name);
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
@@ -104,6 +100,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
     agent.prompt_suggestions = args.prompt_suggestions;
+    display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
     // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
     // before `set_default_agent_type` validates --agent against registered types.
     if let Some(agents_input) = &args.agents {
@@ -162,57 +159,40 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     let mut pending_prompt = initial_prompt;
     loop {
-        // Show prompt suggestions if enabled
-        if agent.lock().unwrap().prompt_suggestions {
-            if let Some(suggestions) = agent.lock().unwrap().generate_suggestions("") {
-                println!("Suggestions:");
-                for (i, suggestion) in suggestions.iter().enumerate() {
-                    println!("  {}. {}", i + 1, suggestion);
-                }
-            }
-        }
-        // Show session name in prompt if set (TTY only; FR-154-12)
+        // FR-249-05: prompt and status line on separate rows (TTY only; FR-154-12)
         if render::interactive() {
-            match &args.name {
-                Some(name) => print!("{}", render::prompt(Some(name))),
-                None => print!("{}", render::prompt(None)),
-            }
-            io::stdout().flush().unwrap();
-
-            // Show bottom bar with permission mode, interrupt instructions, and agent count
-            let agent_lock = agent.lock().unwrap();
-            let permission_mode = agent_lock.settings.permissions.mode;
-            let agent_count = agent_lock.subagent_manager.list_subagents().len();
-            render::bottom_bar(permission_mode, agent_count);
+            let (mode, agents) = {
+                let a = agent.lock().unwrap();
+                (a.settings.permissions.mode, a.subagent_manager.list_subagents().len())
+            };
+            render::prompt_and_footer(args.name.as_deref(), mode, agents);
         }
 
-        let mut input = String::new();
+        let mut input: String;
         if let Some(q) = pending_prompt.take() {
             // First iteration: deliver the positional prompt as if the user typed it.
             println!("{q}");
             input = format!("{q}\n");
         } else {
-            let read_result = io::stdin().read_line(&mut input);
-            match read_result {
-                Ok(0) => {
-                    // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+            // D-020: invalid UTF-8 on a TTY is warned and discarded; read
+            // errors and non-TTY invalid UTF-8 still exit 1.
+            match oh_my_moda_cli::line_input::next_stdin_line(render::interactive()) {
+                // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+                NextLine::Eof => {
                     println!("Goodbye!");
                     break;
                 }
-                Err(e) => {
-                    // Read error: print message and exit with non-zero code.
-                    eprintln!("Error reading input: {}", e);
-                    std::process::exit(1);
-                }
-                Ok(_) => {
-                    // NFR-154-04: enforce the pre-type buffer cap. The kernel
-                    // line discipline has already echoed the line as it was
-                    // typed (D-018); do not print it again.
+                NextLine::Skip => continue,
+                // NFR-154-04: pre-type buffer cap. The TTY already echoed the
+                // line as it was typed (D-018); do not print it again.
+                NextLine::Line(line) => {
+                    input = line;
                     pretype_gate.admit(&mut input);
                 }
             }
         }
 
+        render::clear_footer();
         let input = input.trim();
         // The TTY already echoed the line as it was typed (D-018); replay
         // mode only needs its own copy on non-TTY stdin.

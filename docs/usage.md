@@ -204,3 +204,36 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 - 未指定選項時保持原有行為（Chrome 整合尚未實作，兩個旗標目前僅於 clap 解析層生效）。
 
 （對應 SA-058 / REQ-058）
+
+### 啟動畫面歡迎框（SA-255 / REQ-249）
+
+啟動畫面歡迎框已對齊 Claude Code：
+
+- 啟動前保留純文字版本行與 `Type /help for available commands.` 行；Session 行、設定警告由既有 stderr 輸出。
+- 歡迎框標題為 `Welcome to oh my jet!`（`PRODUCT_NAME` 常數），不含 `Claude Code`。
+- 每列以 `console::measure_text_width` 補齊／以 `…` 截斷至固定 58 欄，左右邊框寬度一致；CJK 寬字元正確；非 UTF-8 locale 退回 ASCII 框線。
+- 建議清單為歡迎框下方獨立區塊，附編號，僅於啟動時印一次。
+- TTY 下 footer 與 prompt 分列且游標留在 prompt 後，送出後以 `\x1b[2K` 清除 footer 行；stdout 非 TTY 時 footer 獨立一行置於 prompt 上方；stdin 非 TTY 時無輸出。
+
+（對應 SA-255 / REQ-249）
+
+### session 名稱／UUID 行為（D-022 / REQ-010）
+
+`ommd` session 接續行為已修復兩個缺陷（REQ-010 AC-010-02）：
+
+- `--name <名稱>` 建立新具名 session 時，使用獨立 UUID（`Uuid::new_v4()`），不再共用佔位 UUID；具名 session 不再互相覆寫 name／cwd／last_used_unix，transcript 亦分開。
+- 新具名 session 建檔時即寫入當前 cwd，`-c`（`most_recent_for_cwd`）可精確比對定位至該目錄下的具名 session；舊佔位記錄不刪不改，仍可 `--resume <name>`／picker 讀取。
+- `--resume <非 UUID>`：名稱零命中時 exit 2，訊息 `invalid session id format (expected UUID or an existing session name)`；未知 UUID exit 1 `session not found`；名稱唯一命中照常載入；多重命中 exit 2。
+- 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
+
+（對應 D-022 / REQ-010）
+
+### 互動模式非法 UTF-8 輸入（D-020）
+
+`ommd` 互動模式下的非法 UTF-8 輸入不再終止 session：
+
+- TTY 下：非法 UTF-8 輸入以錯誤提示寫入 stderr，session 繼續運行；讀取錯誤與 EOF 行為與既有不變。
+- 非 TTY 與讀取錯誤：維持 exit 1，輸出 `Error reading input`。
+- `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
+
+（對應 D-020）

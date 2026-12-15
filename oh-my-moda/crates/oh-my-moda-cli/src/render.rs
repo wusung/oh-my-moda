@@ -91,32 +91,39 @@ pub fn assistant_end() {
     println!();
 }
 
-/// Print the bottom bar with permission mode, interrupt instructions, and agent count.
+/// Status-line (footer) text: permission mode, interrupt hint, agent count.
+pub fn bottom_bar_text(permission_mode: PermissionMode, agent_count: usize) -> String {
+    // ⏵⏵ is shown for every mode (format fixed by the original spec).
+    let _ = permission_mode;
+    format!("⏵⏵ (shift+tab to cycle) esc to interrupt {agent_count} agents")
+}
+
+/// Print the input prompt and the status line on separate rows (REQ-249
+/// FR-249-05). With a TTY stdout the footer sits on the row below the prompt
+/// and the cursor is left after the prompt; otherwise the footer is printed
+/// on its own row above the prompt (no cursor movement escapes).
 /// No-op when stdin is not a TTY (FR-154-12).
-pub fn bottom_bar(permission_mode: PermissionMode, agent_count: usize) {
+pub fn prompt_and_footer(name: Option<&str>, permission_mode: PermissionMode, agent_count: usize) {
     if !interactive() {
         return;
     }
-
-    // Permission mode indicator: ⏵⏵ for auto mode
-    let mode_indicator = if permission_mode == PermissionMode::Auto {
-        "⏵⏵".to_string()
+    let footer = bottom_bar_text(permission_mode, agent_count);
+    let p = prompt(name);
+    if io::stdout().is_terminal() {
+        print!("{}", crate::welcome::prompt_with_footer(&p, &footer));
     } else {
-        // For non-auto modes, we still show the indicator but could be different
-        // According to requirements, it should always show ⏵⏵ for the format
-        // but let's follow the exact spec which says it shows ⏵⏵ for auto mode
-        "⏵⏵".to_string()
-    };
-
-    // Format: ⏵⏵ (shift+tab to cycle) esc to interrupt [數字] agents
-    let bottom_bar_content = format!(
-        "{} (shift+tab to cycle) esc to interrupt {} agents",
-        mode_indicator, agent_count
-    );
-
-    // Print the bottom bar
-    println!("{}", bottom_bar_content);
+        print!("{footer}\n{p}");
+    }
     io::stdout().flush().unwrap();
+}
+
+/// Erase the footer row once a line has been submitted (the echoed newline
+/// leaves the cursor on it). No-op unless both stdin and stdout are TTYs.
+pub fn clear_footer() {
+    if interactive() && io::stdout().is_terminal() {
+        print!("{}", crate::welcome::CLEAR_FOOTER_ROW);
+        io::stdout().flush().unwrap();
+    }
 }
 
 /// Pre-type budget (NFR-154-04). Input is consumed line by line and never

@@ -7,3 +7,7 @@
 ## 不符合與疑點
 - 條件 1、2 均為 ⏭：流程性缺陷條件，非 ommd 黑箱行為，無法在沙盒以 `ommd` 二進制實測；證據來自 handoff 交接單與 worktree commit 紀錄。
 QA 實測：PASS（待 PM 判定）
+
+## PM 判定（2026-12-15 10:55:16）
+- 核對結果：qa 證據充分（條件 1、2 皆為流程性缺陷條件，⏭ skip，理由成立；證據來自 handoff Resolution 與 worktree commit c7702505，task mismatch 證據 SA-204b 已移除並提交）
+ACCEPTANCE PASS
