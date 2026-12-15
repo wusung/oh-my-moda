@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-186-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** dd72e57999eeca350fe38e742cdd2081d3c7d5e3
+**Review：** FAIL
+
+- SA-180｜實作缺陷｜PR #186 diff 夾雜大量與 SA-180 無關的 handoff/ 異動（30 多個檔，如 CC-ALLTOOLS-merge-platform、SA-011-merge-platform、SA-214-merge-platform、SA-011-verify-fail、SA-214-verify-fail、PR-174/175/182/184-review、LEAD-dispatch-20261215-lead、MAIN-SYNC-FAIL-coordinator、RELEASE-PLAN-v0.7.0-pm、TASKPR-SA-011-pm-accept-pr-fail-triage 及大量 SA-011/SA-214 swe 派工單），另有 docs/bootstrap/ommd-watch.md 新增 22 行 SA-076 triage log 與 docs/coordination/incidents.md 新增事件記錄，皆與 SA-180 無關。違反「任務分支不得改 handoff/」（merge-guard 規則 6）與「只修本任務的問題」範圍規則。HEAD commit 訊息宣稱「還原 handoff/ 與 main 一致」但 diff 與之不符。
+
+SA-180 本身的程式碼變更（classifier.rs、loop_.rs、settings.rs、args.rs、main.rs、slash_commands.rs、auto-mode-classifier.md、docs/notes/swe/SA-180.md）與 REQ-180 驗收條件相符：分類器不限 Claude 模型、失敗 fail-closed、錯誤訊息含模型名＋失敗類別＋指引、`/status` 顯示分類器模型、`--debug-file` 可稽核、非 Auto mode 零額外主路徑成本。但因範圍污染，無法合入。請在原分支以 `git checkout <merge-base> -- handoff/` 還原 handoff/ 至 main 合流點，並還原 docs/bootstrap/ommd-watch.md、docs/coordination/incidents.md，僅保留 SA-180 相關變更後重推。
