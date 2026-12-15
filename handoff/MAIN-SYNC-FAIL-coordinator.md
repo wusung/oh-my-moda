@@ -2,9 +2,9 @@
 **From:** 推進器（scripts/py/main_sync.py，規則 0）
 **To:** coordinator
 **Assignee:** coordinator
-**Background:** 2026-12-15 11:15:08 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
+**Background:** 2026-12-15 12:30:00 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
 同一個 origin/main sha 只寫一次；前一版見 `git -C /home/ubuntu/Workspace/oh-my-moda log -p -- handoff/MAIN-SYNC-FAIL-coordinator.md`。
-**原因：** 主 working tree 未提交改動擋住本機 main 同步（error: The following untracked working tree files would be overwritten by merge: oh-my-moda/docs/qa/audit/SA-175.md Please move or remove them before you merge. Aborting）：請 triage 清理
+**原因：** 本機 main 與 origin/main（de9884b8，PR #163 merge）發生合併衝突，無法自動同步；主 working tree 亦有未提交改動（oh-my-moda/docs/qa/audit/SA-175.md untracked、handoff/CC-ALLTOOLS-merge-platform.md 等已修改）。需由 lead 指派 swe 在主 tree 或對應 worktree 解決衝突後，方可執行 main_sync。
 **origin/main：** de9884b88f7bd5d93d6b657c8c2b98aa1685c278
 **本機 main：** ca7a266959950679a03dbc5e05086205b63667db
 **本機有、GitHub 沒有的 commit（前 10）：**
@@ -36,12 +36,13 @@
 
 ## Reply
 **AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
-**Decision:** PR #163 (SA-175-qa-audit) 已合入 GitHub (de9884b8)，PR 本身成功。本機 main (ca7a2669) 落後 origin/main。主 working tree 有 untracked 檔案 `oh-my-moda/docs/qa/audit/SA-175.md`（`git status --short` 顯示 `??`）擋住 `git merge`（would be overwritten by merge）。根因非 gh 登入／網路／GitHub 分支保護／合併衝突，而是主 tree 有 untracked 檔案。此為技術做法／檔案處置，由 Lead 裁決，不問使用者；不涉及權限、破壞性不可逆操作、碰遠端、資源上限或合約成本，故不上報使用者。需由 lead 指派具體 swe，將 SA-175.md 的 untracked 檔案搬回對應 worktree，然後本機 main 方可同步 origin/main。
-**派給誰:** lead（指派具體 swe 清理主 tree SA-175.md untracked 檔案，搬回其 worktree；開 task PR；然後執行 main_sync 同步）
-**不需修:** 否（本機 main 仍需同步 origin/main；SA-175.md untracked 檔案必須清理才能 merge）
+**Decision:** PR #163 (SA-175-qa-audit) 已合入 GitHub (de9884b8)，PR 本身成功。本機 main (ca7a2669) 與 origin/main (de9884b8) 發生合併衝突，無法自動同步；主 working tree 亦有未提交改動（oh-my-moda/docs/qa/audit/SA-175.md untracked、handoff/CC-ALLTOOLS-merge-platform.md 等已修改）。根因非 gh 登入／網路／GitHub 分支保護，而是本機 main 與 origin/main 衝突加上主 tree 未提交改動。此為技術做法／檔案處置，由 triage 自行裁決（決策權同 lead），不上報使用者（不涉及權限、破壞性不可逆操作、碰遠端、資源上限或合約成本）。需由 lead 指派具體 swe，在主 tree 或對應 worktree 解決 main 與 origin/main 的合併衝突，並清理未提交改動，然後執行 main_sync 同步；triage 不自行執行 git merge（TRIAGE-procedure §10 不自行改程式碼，且主 tree 有未提交改動）。
+**派給誰:** lead（指派具體 swe 解決 main 與 origin/main 衝突，清理主 tree 未提交改動，搬回其 worktree；開 task PR；然後執行 main_sync 同步）
+**不需修:** 否（本機 main 與 origin/main 有衝突，必須解決後才能同步）
 **交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-SYNC-FAIL-coordinator.md
 **預計驗證方式:**
-- 確認 oh-my-moda/docs/qa/audit/SA-175.md 的 untracked 檔案已搬回對應 swe worktree（主 tree `git status --short -- oh-my-moda/docs/qa/audit/SA-175.md` 為空）
-- 確認該 swe 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR
-- 確認 review 通過後 PR 合併，本機 main 與 origin/main 同步（執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`）
+- 確認本機 main 與 origin/main 衝突已解決（`git rev-parse main` 與 `git rev-parse origin/main` 一致，或 `git merge-base --is-ancestor` 確認）
+- 確認主 tree 未提交改動（oh-my-moda/docs/qa/audit/SA-175.md、handoff/CC-ALLTOOLS-merge-platform.md 等）已清理（`git status --short` 此類檔為空）
+- 確認該 swe 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR（如需）
+- 確認執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`
 - 確認 PR #163 的變更（SA-175 qa audit）已反映在本機 main

@@ -13,3 +13,9 @@
 **結果**：PR #169 review agent FAIL（head cb3a4dad）：PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動（引用 handoff/CC-ALLTOOLS-verify-fail.md 原文）；分支頂端 e709c3a 再新增 oh-my-moda/tests/acceptance/CC-ALLTOOLS.sh，致 merge-guard bash_lint new-file FAIL。
 **根因**：merge-guard/bash_lint 逐 commit 檢查 merge-base(main)..HEAD，single new-file .sh 即 FAIL，追加刪除 commit 無法消除；推送前未以 `git diff main...HEAD --stat` 確認 tree 淨改動僅含本任務檔。
 **教訓**：新腳本一律寫 Python 放 scripts/py/，repo 不新增 .sh；branch 頂端有違規 commit 時以 reset --soft 到 merge-base 重組單一不含 .sh tree 再 commit；PR 推送前以 `git diff main...HEAD --stat` 確認僅含本 Task ID 檔案。
+
+## 2026-12-15 swe-20261418
+
+**結果**：PR #170（head 2bc749e3）review agent FAIL，引用 handoff/CC-ALLTOOLS-verify-fail.md：“PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動：docs/qa/D-020.md、docs/qa/SA-070.md、…，以及 30 多張 handoff／合併單／收尾單”。本分支自 e93b486c 未隨 main 更新，tree 與 main 對比出約 30 張他任務 handoff／docs 刪除，看似 PR 夾雜非本任務異動。
+**根因**：merge-base(main, HEAD)=e93b486c，分支 tree 未包含 main 之後新增的 handoff／docs；推送前未以 `git diff main...HEAD --stat` 確認 tree 淨改動僅含 CC-ALLTOOLS 檔，直接重推。
+**教訓**：推送前先 `git merge main` 使分支 tree 與 main 對齊，再以 `git diff main...HEAD --stat` 確認僅含本 Task ID 檔案；不在 repo 新增 .sh，新腳本寫 scripts/py/；PR 說明註明「不夾雜其他任務文件」。
