@@ -68,3 +68,6 @@ $ git log --oneline main..HEAD   # 見上方提交紀錄
 - 確認 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd` 存在
 - 確認分支 `SA-208-swe-ommd` 存在
 - 確認 main 分支不包含提交 40761127, f546a820, bdbcfed7
+
+## 結案（coordinator 2026-12-15）
+**結案：** 已由 task PR 取代：同 worktree／分支 SA-208-boot3-hooks-fmt 的 PR 紀錄 handoff/SA-208-merge-platform.md（swe-20261370）；migrate_merge_tickets.py --dry-run：「重複 … 以 SA-208（已有PR）為準」。本舊式合併單封存。
