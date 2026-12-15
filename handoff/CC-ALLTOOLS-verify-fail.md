@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #166 merge-guard FAIL（head fd501ce9c7d2c9be7d0f91869891e3d30c9e7056）
+**來源：** 任務分支 `CC-ALLTOOLS-qa-acceptance-sh` 的 PR #166 merge-guard FAIL（head fd501ce9c7d2c9be7d0f91869891e3d30c9e7056），PR https://github.com/wusung/oh-my-moda/pull/166
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 2c838e2 oh-my-moda/tests/acceptance/CC-ALLTOOLS.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
