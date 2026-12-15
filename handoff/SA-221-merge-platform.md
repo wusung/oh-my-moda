@@ -3,14 +3,14 @@
 **分支：** SA-221-swe-20261352
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261352
 **Head：** f69000cd3fe0ff3f796f0e48858d6527cfc2f727
-**標題：** 修正 auth status 未登入 method 與 auth login TTY 預設 provider，合併 main 解衝突（REQ-221 FR-221-02／06）
-**開立：** task_pr.py 2026-12-15 06:35:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** SA-221: auth status 未登入 method 輸出 none、auth login TTY 列可選 provider（重推 PR #141）
+**開立：** task_pr.py 2026-12-15 08:33:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-221
 **分支:** SA-221-swe-20261352
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-221-swe-20261352/oh-my-moda
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-swe-20261369.md
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-swe-20261380.md
 
 ## 改動與原因
 PR #141 因兩項實作缺陷並與 main 衝突退回（handoff/SA-221-verify-fail.md，分類：實作缺陷），僅修本任務的兩項並合併 main 解衝突：
@@ -38,5 +38,3 @@ feab7cf5 SA-221: 修正 auth status 未登入 method 與 auth login TTY 預設 p
 - `cargo test --workspace --no-fail-fast`：TEST_RC=0，通過，0 失敗
 
 第二階段 M3-M6（OAuth／裝置碼）需 provider 轉接，不在本範圍，由 PM 決定是否立案。
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
