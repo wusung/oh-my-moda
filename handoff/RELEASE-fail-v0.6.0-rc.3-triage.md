@@ -25,3 +25,25 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因：** release.sh 釋出 v0.6.0-rc.3 時，cherry-pick e313db2（SA-011-pm-accept，PR #175）到 release/v0.6.0（0615ce64＝v0.6.0-rc.2 目標）在 `oh-my-moda/docs/requirements/backlog.md` SA-011 列與 `oh-my-moda/docs/acceptance/SA-011.md` 衝突。經查 e313db2 已是 main 的祖先（main 已含 SA-011 驗收狀態），只有發布線缺此狀態，故卡出版。
+
+**歸屬任務：** SA-011（交接單 Background：cherry-pick ＝ SA-011，revert ＝ 無）。
+
+**裁決：** 採用出版線基底修正（使用者 2026-12-09），不排除 SA-011。main 上 e313db2 已合入，故無需向 main forward-merge（會為空 commit，task_pr.py 會拒絕）；僅將 SA-011 接受狀態 backport 到 0.6.0 線，讓 release.sh 下一輪合併並發布 v0.6.0-rc.3。
+
+**派工：** rel-triage 直接執行（本環境無 rel-swe agent 可派，由 rel-triage 以 backport-register.sh 建分支與 worktree、在 worktree 解衝突並 commit、再 --seal；docs/ 為需求驗收文件，非程式碼）。
+
+**已執行（真實輸出）：**
+1. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh SA-011 0.6.0`
+   → `worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-011-backport-v0.6.0`
+   → `BACKPORT OK SA-011-backport-v0.6.0 v0.6.0-rc.2`
+2. 在 worktree 內 `oh-my-moda/docs/requirements/backlog.md` SA-011 列補上 `；2026-12-14 PR #129 已合入 main（gh pr view 129 state=MERGED，mergedAt 2026-12-14T16:23:41Z，head SA-011-swe-20261336），報告 docs/test-reports/SA-011.md，v0.6.0-rc.2 已發布含本任務。`（與 main 對齊；acceptance/SA-011.md 基底已含 PM 判定 ACCEPTANCE PASS，未改動）。
+   → commit `83d11bf8 SA-011: backport v0.6.0 acceptance state (backlog note + PR #129/rc.2 released)`，1 file changed, 1 insertion(+), 1 deletion(-)。
+3. `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal SA-011-backport-v0.6.0`
+   → `BACKPORT OK SA-011-backport-v0.6.0 83d11bf8a43e`
+4. sealed branch backlog SA-011 與 main 對齊（acceptance 已含 ACCEPTANCE PASS）。
+
+**forward-merge 到 main：** 不需。e313db2 已是 main 祖先（main 已含 SA-011 驗收狀態），cherry-pick 回 main 為空 commit，task_pr.py 會拒絕（`沒有 main 以外的 commit`）；主線已滿足，僅需 release.sh 下一輪將 sealed backport 分支 `SA-011-backport-v0.6.0` 合併到 release/v0.6.0，即可繼續出版 v0.6.0-rc.3。
+
+**相關交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.3-triage.md`（本單）；backport 分支 `SA-011-backport-v0.6.0`、worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-011-backport-v0.6.0`。
