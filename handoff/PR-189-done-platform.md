@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-16 05:02
+
+**Done：** PR #189（SA-258）已由腳本合入 main（0273ed75135d4b749fbc46cd4e757dd9cff7a548），CI NOREGRESS run=49644517045 base=- known=0，報告 docs/test-reports/SA-258.md 與 docs/qa/SA-258.md 已 commit（478a6941），worktree SA-258-changelog-2.1.348 已移除，分支 SA-258-changelog-2.1.348 已刪除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，exit 0）。
