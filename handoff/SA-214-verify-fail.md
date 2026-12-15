@@ -64,3 +64,11 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #176 與 main 衝突（head fee6086f532185a73814ab399210329d11d300ec）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-214-swe-20261422` 的 PR #176 與 main 衝突（head fee6086f532185a73814ab399210329d11d300ec），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done：** PR-165（SA-206-swe-ommd-task-mismatch-defect）收尾部分完成：CI NOREGRESS run=49459822410 base=49450373317 known=0；報告 docs/test-reports/SA-206-swe-ommd-task-mismatch-defect.md 與 docs/qa/SA-206-swe-ommd-task-mismatch-defect.md 已寫入；純文件任務，未動 usage.md 及 changelog；commit 65e13b4b（pathspec 2 檔）。worktree 清理受阻：worktree 內有未提交改動（handoff/PR-164-review.md、handoff/RELEASE-PLAN-v0.7.0-pm.md、handoff/SA-208-merge-platform.md），無法移除 worktree 與刪除分支 SA-206-swe-ommd-task-mismatch-defect-swe-20261405，已交 triage 處理。
+
+**收尾完成：** 2026-12-15 14:26

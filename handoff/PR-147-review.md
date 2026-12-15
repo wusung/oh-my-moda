@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-147-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ef774825d3128fc11c09dfd59be05a09c2dbfedb
+**Review：** FAIL
+- SA-245｜實作缺陷｜scripts/module-baseline.json 調高既有基準項目（loop_.rs 1371→1373、app.rs::async_main 756→782、default.rs::run 292→318），其中 app.rs 與 default.rs 在本 PR 中皆未被修改（files.txt 僅列 7 個檔案，兩者不在內），屬與任務無關的基準檔調高；CI lint 步驟以 `module_lint.py --base <merge-base>` 執行（.github/workflows/ci.yml），既有基準項目調高即判 VIOLATION FAIL，故本 PR 會在 lint 階段失敗。module_lint 棘輪規則只許下修基準，既有項目調高需 lead 裁決，swe 不得自行寫入；請退回原分支，復原或重新合理化 baseline 後重推。
+
+REQ-245 實作本身已修正前兩輪 review 指出的兩個缺陷：保險絲替代模型重試失敗時將原始密碼分析錯誤與替代模型錯誤併入 turn.failures，chain 為空時落回原始錯誤、chain 非空時 continue 到後續 fallback 候選；並補 `safeguard_cryptanalysis_switches_to_alternative` 測試覆蓋 AC-245-01／02，符合 REQ-245 FR-245-01～04 與 NFR-245-02。其餘改動無礙，唯上述 baseline 變更必須先移除才能合入。
