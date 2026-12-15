@@ -13,3 +13,18 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**lead 裁決：續做（SA-245，PR #147，同一分支 `SA-245-swe-20261360` 重派 swe）**
+
+理由：
+- SA-245 為 backlog `Pending | High | lead`（line 337），屬 REQ-245 自動模型切換（保險絲標記為密碼分析），需求明確，非需求待釐清，不作廢、不排除到下一版。
+- 退回原因為實作缺陷：保險絲替代模型重試失敗未落回既有錯誤處理、`loop_/tests.rs` 缺乏 AC-245-01/02 測試證明。兩項缺陷已於分支 head `029edfd8` 修正，本機 `cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast`、`module_lint` 均通過（見 handoff/SA-245-merge-platform.md 驗收條件）。
+- 輪數上限已達，推進器不再自動開 swe，由 lead 裁決續做：在同一分支 `SA-245-swe-20261360` 重派 swe，以 `task_pr.py open SA-245` 重推 PR #147，重新提交 review。派工單寫明沿用分支與本單路徑（`handoff/SA-245-verify-fail.md`）。
+
+backlog：Status 維持 `Pending`（續做，不變，無須改檔）。PR 紀錄 `handoff/SA-245-merge-platform.md` 不動（續做則不動，未移入 archive）。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `2185b975 handoff: 自動提交 2 張交接單（pump 規則 11）`
+- `ls handoff/archive | grep SA-245` → (無檔案)
+
+**裁決完成：** 2026-12-15 08:26:34

@@ -13,3 +13,18 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**lead 裁決：續做（SA-221，PR #141，同一分支 `SA-221-swe-20261352` 重派 swe）**
+
+理由：
+- SA-221 為 backlog `Pending | High | lead`（line 325），屬 REQ-221 ommd 登入功能，需求明確，非需求待釐清，不作廢、不排除到下一版。
+- 退回原因為實作缺陷：`auth status` 未登入 `method` 應為 `"none"` 而非 `"api-key"`；`auth login` TTY 模式未給 `--provider` 時不列出可選 provider。兩項缺陷已於分支 head `f69000cd` 修正，並已 `git merge main` 解 `args.rs` 衝突，本機 `cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast` 均通過（見 handoff/SA-221-merge-platform.md 本機驗收）。
+- 輪數上限已達，推進器不再自動開 swe，由 lead 裁決續做：在同一分支 `SA-221-swe-20261352` 重派 swe，以 `task_pr.py open SA-221` 重推 PR #141，重新提交 review。派工單寫明沿用分支與本單路徑（`handoff/SA-221-verify-fail.md`）。
+
+backlog：Status 維持 `Pending`（續做，不變，無須改檔）。PR 紀錄 `handoff/SA-221-merge-platform.md` 不動（續做則不動，未移入 archive）。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `2185b975 handoff: 自動提交 2 張交接單（pump 規則 11）`
+- `ls handoff/archive | grep SA-221` → (無檔案)
+
+**裁決完成：** 2026-12-15 08:26:34
