@@ -77,7 +77,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mut stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-
         if args.replay_user_messages && !has_prompt_from_args {
             // We need to read stdin for both replay and prompt text
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
@@ -138,7 +137,8 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
-        let mut print_agent = Agent::new(print_model, print_settings.clone());
+        let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
@@ -282,39 +282,23 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // Only touch the session store when --name is given (REQ-056):
         // without --name (and without --session-id), interactive mode must not
         // create or write any session file, matching pre-SA-056 behaviour.
-        if args.session_id.is_none() && args.name.is_some() {
-            let default_name = args.name.clone().expect("checked is_some");
-            let path = SessionStore::default_dir().join(format!("{}.json", DEFAULT_SESSION_UUID));
-            let store = SessionStore::with_default_dir();
-            match store.load_or_create(DEFAULT_SESSION_UUID) {
-                Ok((mut record, created)) => {
-                    let _ = created;
-                    if record.name.as_deref() != Some(default_name.as_str()) {
-                        record.name = Some(default_name.clone());
-                    }
-                    // Always persist so the stored name matches the given one.
-                    let serialized = serde_json::to_string_pretty(&record)
-                        .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
-                    match serialized {
-                        Ok(s) => {
-                            if let Err(e) = atomic_write(&path, &s) {
-                                eprintln!("Warning: could not persist session name to {}: {} (continuing)", path.display(), e);
-                            }
-                        }
-                        Err(e) => {
-                            eprintln!("Warning: could not serialize session record: {} (continuing)", e);
-                        }
-                    }
-                    // Set terminal title
-                    print!("\x1b]0;{}\x1b\\", default_name);
-                    let _ = io::stdout().flush();
-                }
-                Err(e) => {
-                    eprintln!("Warning: could not load/create default session for --name: {} (continuing)", e);
-                }
+        if args.session_id.is_none() {
+            if let Some(name) = args.name.as_deref() {
+                // D-022: name the active session (its own UUID), never a shared placeholder.
+                apply_session_name(active_session, name);
             }
         }
         let strict_mcp_config = args.strict_mcp_config;
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
+    }
+}
+
+// REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
+// 載入失敗以 stderr 警告並繼續啟動，不阻斷 --print（FR-213-04）。
+fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
+    if let Some(agents_input) = agents {
+        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
+            eprintln!("Warning: failed to load agent types: {}", e);
+        }
     }
 }

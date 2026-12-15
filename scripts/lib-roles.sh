@@ -90,11 +90,11 @@ is_ommd_pane() {   # 標記 tab 內、且 herdr 認不出 agent 的 pane（同 t
   local a; a=$(command herdr agent get "$1" 2>/dev/null | jq -r '.result.agent.agent // empty')
   case "$a" in ""|null|ommd) return 0 ;; *) return 1 ;; esac; }
 ommd_status() {
-  local scr last; scr=$(command herdr pane read "$1" --source visible --lines 40 2>/dev/null) || { echo none; return; }
+  local scr last re='^(\[[^]]*\] )?> ?(⏵⏵ \(shift\+tab to cycle\) esc to interrupt [0-9]+ agents)?$'; scr=$(command herdr pane read "$1" --source recent --lines 40 2>/dev/null) || { echo none; return; }   # 讀 recent（底部）不讀 visible：visible 隨 pane 捲動位置而變，捲上去就看不到提示列（2026-12-14 wD:pDM）
   last=$(sed 's/[[:space:]]*$//' <<<"$scr" | grep -v '^$' | tail -1)
   case "$last" in
     *"Allow this action? [y/n]"*) echo blocked ;;
-    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ ^(\[[^]]*\]\ )?\>\ ?$ ]] && echo idle || echo working ;;
+    ">"|"> "*|"["*"] >"|"["*"] > "*) [[ "$last" =~ $re ]] && echo idle || echo working ;;   # 末尾 * 在引號外＝「[名稱] > 」後接任意字（含底部列），精判交 $re；ommd 0.6.0 起提示後同行印底部列（interactive.rs bottom_bar，只在等輸入時印）＝idle；2026-12-14 舊 regex 判 working → reload 迴圈、閒置規則永不觸發
     "❯"*) echo none ;;
     *) # shell 提示（last 已去尾端空白）：只認明確樣式——「$」、bash 預設「user@host:路徑$」（現場 PS1，2026-12-08 確認）、「…~/路徑$」、root「…#」；
        # fish 在本機 prompt 為空，認不出（判 working）。輸出剛好以 $ 結尾（cost is 3$、v12）不算提示
@@ -163,9 +163,9 @@ lead_msg() {
   local s p
   s=$(role_count swe); p=$(pending_count)
   if [ "$s" -lt "$CAP" ] && [ "$p" -gt 0 ]; then
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 只改程式碼→commit（不在本機編譯，build／test 由 GitHub Actions 判定）→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不跑 cargo test、不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 有空位：Read $BACKLOG，取最高優先且需寫 code 的 **Pending** 項目（Redo 由推進器自動開 Redo 專用 dev 處理，你不用派；backlog 有 Redo 時保留一個名額，Pending 最多派到 $((CAP-1)) 個 swe），依 skill reference/roles.md 建新實例 $(next_n swe)（先 git -C $ROOT worktree add -b <TaskID>-$(next_n swe) $ROOT-wt/<TaskID>-$(next_n swe) main，再 herdr tab create --workspace wD --label $(next_n swe) --cwd $ROOT-wt/<TaskID>-$(next_n swe)/$RS，取 JSON 的 root_pane.pane_id 後 herdr pane run <pane_id> moda），用 Write 工具寫交接單 $ROOT/handoff/<TaskID>-$(next_n swe).md，ls 確認後 herdr agent prompt 它並在訊息中附交接單**絕對路徑**。交接單須寫明：Steps 第一步 Read <worktree>/docs/notes/swe/<TaskID>.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；worktree 從 main 開（git -C $ROOT worktree add -b <TaskID>-<label> $ROOT-wt/<TaskID>-<label> main）；swe 改程式碼→在 worktree 的 $RS 跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過（使用者 2026-12-14；CI 仍為最終判定）→commit→python3 -I $ROOT/scripts/py/task_pr.py open <TaskID> --title \"<摘要>\" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 $ROOT/handoff/<TaskID>-merge-platform.md；不直接執行 gh、不 prompt platform）；swe 不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器通知 swe 在原分支處理）；先建 worktree 再以其為 cwd 開 tab（--cwd $ROOT-wt/<TaskID>-<label>/$RS）；commit 訊息必含 Task ID；Steps 依 skill reference/handoff.md §4.1 A.2 每步寫「tool＋絕對路徑＋動作＋證據」。完成後回覆 herdr tab list 實際輸出與交接單路徑（ls 為證）。不要 prompt 自己。$NS"
   else
-    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR（本機不編譯，build／test 由 GitHub Actions 判定）；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
+    echo "巡檢（實測）：swe=$s/$CAP，backlog Pending=$p。swe 已滿或無待辦：檢查執行中的 swe-N 是否卡住或已完工待關 tab（回報無變更／請 lead 裁決的 swe：結案或重派並關 tab 釋放名額，再依 backlog 優先序自行派工；派工排序 lead 自決，不請示）；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/<TaskID>-merge-platform.md；推進器會關 tab）；agent 狀態 done/idle 只代表閒置、不代表完工，閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR（本機不編譯，build／test 由 GitHub Actions 判定）；PR 檢查（merge-guard／CI／review）FAIL 的 handoff/*-verify-fail.md 由推進器開 swe 接續同一分支，PR 與 main 衝突而原 swe tab 已關時推進器會推你派 swe 在原 worktree 併 main 解衝突。不要 prompt 自己。$NS"
   fi
 }
 
@@ -209,7 +209,7 @@ acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d
   | acc_latest | grep -oP '^\s*ACCEPTANCE \K(PASS|FAIL)' | tail -1; }   # 判定行可帶附註，如「ACCEPTANCE PASS（AC-10 除外…）」
 qa_audited() { on_main "docs/qa/audit/$1.md"; }
 swe_facts() {   # 2026-12-05 起：dev-N 改 code＋cargo check → 交合併單 → 等 platform 批次結果（wait）→ FAIL 退回本人修（fix）／PASS（done）後由 lead 派下一個任務或關 tab
-  # 實作與階段（start／dev／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
+  # 實作與階段（start／dev／decide／handoff／wait／fix／conflict／done／unknown）：scripts/py/swe_facts.py 檔頭（2026-12-10 由 bash 搬入，新增 conflict 階段）
   python3 -I "$ROOT/scripts/py/swe_facts.py" --root "$ROOT" "$@"   # swe_facts <label> [pane cwd…]：label 推不出任務時以 pane cwd 所在 worktree 退路（2026-12-12）
 }
 

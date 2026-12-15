@@ -102,15 +102,20 @@ impl Hooks {
         tool_input: &Value,
         session_id: &str,
         cwd: &str,
+        scratchpad_dir: Option<&std::path::Path>,
     ) -> PreToolUseDecision {
         let mapped = claude_tool_name(tool_name);
-        let context = json!({
+        let mut context = json!({
             "hook_event_name": "PreToolUse",
             "tool_name": mapped,
             "tool_input": tool_input,
             "session_id": session_id,
             "cwd": cwd,
         });
+        // REQ-197-06(a)：共通欄位加入 `scratchpad_dir`（對齊 CC common input 欄位）。
+        if let Some(dir) = scratchpad_dir {
+            context["scratchpad_dir"] = json!(dir.to_string_lossy());
+        }
         for hook in self.matching_hooks("PreToolUse", &mapped) {
             match run_hook_command(&hook, &context).await {
                 HookOutcome::Success { stdout } => {
@@ -133,12 +138,21 @@ impl Hooks {
     }
 
     /// Run all `Stop` hooks. Matcher is not applied to Stop hooks.
-    pub async fn run_stop(&self, session_id: &str, cwd: &str) -> StopDecision {
-        let context = json!({
+    pub async fn run_stop(
+        &self,
+        session_id: &str,
+        cwd: &str,
+        scratchpad_dir: Option<&std::path::Path>,
+    ) -> StopDecision {
+        let mut context = json!({
             "hook_event_name": "Stop",
             "session_id": session_id,
             "cwd": cwd,
         });
+        // REQ-197-06(a)：Stop 同樣帶 `scratchpad_dir`（OQ-6 已裁決：Stop 一併帶）。
+        if let Some(dir) = scratchpad_dir {
+            context["scratchpad_dir"] = json!(dir.to_string_lossy());
+        }
         for hook in self.matching_hooks("Stop", "") {
             match run_hook_command(&hook, &context).await {
                 HookOutcome::Success { stdout } => {

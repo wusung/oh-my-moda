@@ -99,6 +99,10 @@ impl Tool for BashTool {
             for var in SENSITIVE_ENV_VARS {
                 cmd.env_remove(var);
             }
+            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR。
+            if let Ok(dir) = std::env::var("OMMD_SCRATCHPAD_DIR") {
+                cmd.env("OMMD_SCRATCHPAD_DIR", dir);
+            }
             cmd.output().await
         }).await??;
 

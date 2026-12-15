@@ -42,6 +42,7 @@ moda 工作階段由 PreToolUse hook `scripts/hooks/git-guard.sh` 強制擋下�
 - **任何 worktree 禁止**：`git clean`、`git stash`、還原整個目錄（`git checkout -- .`／`git restore <目錄>`）、`git reset --hard`、碰遠端（`git fetch/pull/push`、`origin/…`）、改 main 參照（`branch -f`、`update-ref`）、刪除或覆寫 tag。
   - 腳本例外：batch-merge.sh 在批次 worktree 以 `reset --hard main`＋`clean -fd` 重設；release.sh 管理 release worktree。
 - **主 working tree 另禁止**：切分支、rebase、reset、`commit --amend`、`merge`（PM（tab label pm 或出版專用 rel-pm，2026-12-13）的 `changelog-*` 分支 `--ff-only` 除外）。
+  - **commit 程式碼**（路徑在 `oh-my-moda/`、`scripts/`、`.github/`，2026-12-14）：程式碼只經 task PR（task_pr.py）或 pr/* PR 合入。起因：推進器把主 tree 未提交的 boot3_hooks.rs 派給 triage，被直接 commit（9fdbd920），#122 合併時的 main 同步把它推上 origin，未經 PR／CI，main CI 紅燈。主 tree 的未提交程式碼改動（規則 8／13）一律交 lead 搬到 worktree 走 task PR。
   - 腳本例外：本機 main 同步由 `pr-land.sh`、`pr_merge.py`、`scripts/py/main_sync.py`（推進器規則 0，2026-12-10）在主 tree 執行 `fetch origin main`、`merge-tree`＋`commit-tree`＋`merge --ff-only`（不碰未提交改動、不推送）；它們由推進器／腳本執行、不經 git-guard，agent 不得自行在主 tree 下這些 git 指令。
 - **develop 與 release worktree**：只允許唯讀指令。
 - **中斷或關 tab 前未完成的 worktree**（§8）：§8.3 的「保存半成品」改為保留該分支並 commit WIP，交接單註明分支名供新實例接續。

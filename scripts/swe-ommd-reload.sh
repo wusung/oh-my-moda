@@ -17,6 +17,8 @@ exec 8>"$COORD/.swe-ommd-reload.lock"; flock -n 8 || { echo "SWE-OMMD-RELOAD SKI
 get() { sed -n "s/^$1=//p" "$ST" | head -1; }
 new=$(jq -r '.hash // empty' "$HOME/.local/state/oh-my-moda/deployed.json" 2>/dev/null)
 [ -n "$new" ] && { [ "$new" != "$(get bin)" ] || [ -n "${SWE_OMMD_RELOAD_FORCE:-}" ]; } || { echo "SWE-OMMD-RELOAD SKIP 已是部署版 ${new:-?}"; exit 0; }
+FF=$COORD/.swe-ommd-reload-fail; fv=""; fn=0; [ -f "$FF" ] && read -r fv fn < "$FF"; [ "$fv" = "$new" ] || fn=0   # 同一目標版本連續失敗上限（2026-12-14 迴圈 1645 次）
+[ "${fn:-0}" -ge "${SWE_OMMD_RELOAD_MAX:-3}" ] && { echo "SWE-OMMD-RELOAD SKIP $new 已連續失敗 $fn 次（停用到下一個部署；刪 $FF 重試）"; exit 0; }
 pane_now() { local t; t=$(command herdr tab list --workspace $WS | jq -r '.result.tabs[]|select(.label=="swe-ommd")|.tab_id')
   [ -n "$t" ] && command herdr pane list --workspace $WS | jq -r --arg t "$t" '[.result.panes[]|select(.tab_id==$t)][0].pane_id'; }
 P=$(pane_now); [ -n "$P" ] && [ "$P" != null ] || { echo "SWE-OMMD-RELOAD SKIP 沒有 swe-ommd tab"; exit 0; }
@@ -31,15 +33,16 @@ case "$(ommd_status "$P")" in
 esac
 for _ in $(seq 1 15); do [ "$(ommd_status "$P")" = none ] && break; sleep 1; done
 [ "$(ommd_status "$P")" = none ] || { command herdr pane send-keys "$P" ctrl+c >/dev/null; sleep 3; }
-[ "$(ommd_status "$P")" = none ] || { log swe-ommd "reload 失敗：$P /exit 後未回到 shell"; echo "SWE-OMMD-RELOAD SKIP /exit 後未回到 shell"; exit 1; }
+[ "$(ommd_status "$P")" = none ] || { echo "$new $(( ${fn:-0} + 1 ))" > "$FF"; log swe-ommd "reload 失敗（第 $(( ${fn:-0} + 1 )) 次）：$P /exit 後未回到 shell"; echo "SWE-OMMD-RELOAD SKIP /exit 後未回到 shell"; exit 1; }
 S=$(get session); C=$(get cwd); M=$(get perm); TASK=$(get task)
 if [ -z "$TASK" ]; then
     # cwd 可能是 <worktree>/oh-my-moda：先去掉子目錄再取 Task ID，避免 session task 與 cwd/worktree 不一致（swe-ommd task-mismatch 缺陷）
     TASK=$(basename "${C%/oh-my-moda}")
 fi
 command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK'" >/dev/null
+rm -f "$FF"
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
-[ "$(ommd_status "$P")" = idle ] || { log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")）"; echo "SWE-OMMD-RELOAD SKIP 重啟後未就緒"; exit 1; }
+[ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"
 sed -i "s/^bin=.*/bin=$new/" "$ST"
 IFS=$'\t' read -r stage id _ <<<"$(swe_facts swe-ommd)"
 case "$stage" in

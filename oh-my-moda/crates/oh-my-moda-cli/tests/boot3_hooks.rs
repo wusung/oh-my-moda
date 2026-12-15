@@ -484,12 +484,14 @@ fn a4_real_git_guard_blocks_git_stash() {
     init_dirty_repo(&repo);
 
     // Self-contained hook fixture: parses the hook payload from stdin and
-    // denies any Bash command containing "stash" with an 已攔截 reason.
+    // denies any Bash command containing "stash" with an 已攔截 reason。
+    // ommd 以 `sh -c` 執行 hook 命令（hook.rs），此處僅用 POSIX 語法，
+    // 避免 bash-only here-string `<<<` 在 /bin/sh=dash 下語法錯誤。
     let hook_cmd = r#"
 in=$(cat)
-tool_name=$(jq -r '.tool_name // empty' <<<"$in" 2>/dev/null)
+tool_name=$(printf '%s' "$in" | jq -r '.tool_name // empty' 2>/dev/null)
 if [ "$tool_name" = "Bash" ]; then
-    command=$(jq -r '.tool_input.command // empty' <<<"$in" 2>/dev/null)
+    command=$(printf '%s' "$in" | jq -r '.tool_input.command // empty' 2>/dev/null)
     case "$command" in
         *stash*)
             echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"已攔截：禁止 git stash"}}'

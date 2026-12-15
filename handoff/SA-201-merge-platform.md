@@ -2,35 +2,36 @@
 **PR:** #111 https://github.com/wusung/oh-my-moda/pull/111
 **分支：** SA-201-swe-20261286
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
-**Head：** e8ab2730c4689a8c0572cf24609afd99ffa8fdbc
-**標題：** SA-201: 修正貼上輸入被拆分為多次提交（合併 main 解合入衝突、補 swe-20261312 筆記）
-**開立：** task_pr.py 2026-12-14 06:08:08（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 96de112dd7e627ea32294408010187dd466b7992
+**標題：** SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊）
+**開立：** task_pr.py 2026-12-15 06:28:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+SA-201 task PR：修正 CI 建構失敗（paste collapsing REQ-201）
+
 **Task ID:** SA-201
-**分支：** SA-201-swe-20261286
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
+**分支:** SA-201-swe-20261286（base main）
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286/oh-my-moda
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-swe-20261286.md
 
-## 本次修正與原因
-- 修正 `oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs` `process_stdin_line`：`if let Some((before, buf)) = paste_session` 將非 Copy 的 `paste_session` 移動，隨後同一函數再執行 `*paste_session = None;`，Rust E0382「use of moved value」，導致 CI `cargo build --workspace` 失敗（run 49165548308 @ 0edb5101，亦擋下 49079174342 @ 727b695a）。改為 `paste_session.as_mut()` 借用，`*paste_session = None;` 於借用結束後執行，不再發生 move-after-use；`cargo build --workspace` 編譯錯誤預期排除（本機不編譯，以 GitHub Actions 判定）。
-- 與 `docs/notes/swe/SA-201.md` 同一個 commit 補本輪筆記（## 2026-12-14 swe-20261317：結果／根因／教訓）。
-- 其餘退回項目（與 main 衝突、review agent FR-201-02／AC-201-03／AC-201-05）已於既往 commit（0edb5101、727b695a、3c8a54ed）修正並已在分支上；依範圍規則本輪不重複實作，也不實作 verify-fail 註明屬於其他任務／阻塞的條件。
+本次修正與原因：
+- 修正 `oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs` `handle_model_command`：`current_model = requested.to_string()` 對 `&mut String` 參數賦值觸發 E0382，`cargo build --workspace` 失敗（CI cargo build 失敗的直接原因）；改為 `*current_model = requested.to_string()`。
+- 修正 SA-201 貼上啟示法回歸：`drain_available_stdin` 會把 TTY ECHO 回聲與首個 prompt 前預先輸入的多行併入同一貼上單元，致 `/exit` 不再匹配、互動迴圈不退出（d018/d023/sa154 失敗）；改為首個 prompt 前探 stdin（poll，20ms），已有資料視為預先輸入逐行提交，否則 read_line 阻塞後到達的資料才續讀併為單一貼上單元（AC-201-05），並把 TTY 回聲的重複首行合併為一行（collapse_echo_duplicate）。
+- 修正 `oh-my-moda/crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs`：`Drop` 內 `libc::kill/close` 需 unsafe 塊（E0133）；`#[test]` 前的 `//!` 內建文註改為 `///`/`//`（E0753）；slash 命令路徑測試以 `wait_for` 抓快取遺失通知，不再僅 sleep。
 
-## `git log --oneline main..HEAD`
-e8ab2730 SA-201: 修正 paste_session 移動後再使用導致 cargo build 失敗
-0edb5101 SA-201: 修正 PR #97 退回項目並合併 main 解合入衝突
-3c8a54ed SA-201: 補 pty 整合測試並重推 PR #97（AC-201-10）
-5fc57537 Merge branch 'main' into SA-201-swe-20261286
-e8214941 SA-201: 修正 paste 模組編譯錯誤與模組化 lint 違規
-727b695a SA-201: 修正貼上輸入被拆分為多次提交
-84f4e5de Merge branch 'main' into SA-201-swe-20261286
-936a5a06 SA-201: 合併 main 解 PR #97 衝突（--paste-cache-dir 與 main 端 --max-turns 並存），重推同一張 PR
-1cda0506 SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊＋paste cache＋零寬字元移除）
+`git log --oneline main..HEAD`：
+96de112d SA-201: 修正 CI 建構失敗（paste collapsing REQ-201）
+20b61d43 SA-201: 合併 main 解合入衝突並補 2026-12-14 swe-20261324 筆記
 
-## 驗收條件
-- PR #97 與 main 可合併（merge-guard 通過；HEAD 已 `git merge main` 解消合入衝突）。
-- crates/oh-my-moda-cli/tests/sa201_paste_collapse.rs 覆蓋 AC-201-01/05/06，由 GitHub Actions `cargo test --workspace` 判定全綠。
-- commit 訊息含 Task ID SA-201。
-- 以 task_pr.py open SA-201 重推，更新同一張 PR #97，PR 紀錄寫 handoff/SA-201-merge-platform.md。
+驗收條件（REQ-201 AC-201-01～09）：
+- AC-201-01：pty 驅動 bracketed paste 餵入 10 行 → 輸入框顯示 `[Pasted text #1 +10 lines]`，模型收到的 prompt 含完整 10 行原文且不含 `[Pasted text`
+- AC-201-02：貼上 1 行 100 字元 → 不折疊，原樣進入輸入框
+- AC-201-03：貼上後於佔位符後輸入其他文字並提交 → 模型收到「完整貼上內容＋該文字」
+- AC-201-04：刪除佔位符 → 佔位符整段消失，提交內容不含該段
+- AC-201-05：無 bracketed paste 終端貼上 5 行 → 僅提交一次，內含全部 5 行
+- AC-201-06：手動刪除 paste-cache 對應檔案後回取該歷史提交 → 一般 prompt 移除佔位符並通知
+- AC-201-07：貼上含 U+200B → 提交內容不含 U+200B
+- AC-201-08：paste cache 檔案權限 0600；session transcript 不出現貼上全文（僅佔位符）
+- AC-201-09：`--print` 與非 TTY 路徑行為與現版一致
 
-本輪結束：不跑 cargo test、不合併、不移除 worktree、不直接執行 gh、不 prompt platform。
+本機已以 `cargo check --workspace --tests`（exit 0）與 `cargo test --workspace --no-fail-fast` 驗證全綠；CI 為最終判定。

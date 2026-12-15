@@ -79,6 +79,16 @@ pub fn project_key_for(path: &Path) -> String {
         .collect()
 }
 
+/// Encode a `--project` value into a path-safe slug (FR-211-01 / FR-211-04):
+/// every character outside `[A-Za-z0-9]` is replaced with `-`. This prevents
+/// path traversal (e.g. `../../etc` → `------etc`) and keeps the value usable as
+/// a directory name under `~/.claude/projects/<slug>/memory/`.
+pub fn project_slug(s: &str) -> String {
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect()
+}
+
 /// Get memory directory path
 pub fn get_memory_dir(project: &str) -> PathBuf {
     dirs::home_dir()

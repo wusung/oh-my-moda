@@ -1,11 +1,14 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::worktree_access;
+mod merge_args;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
 use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
@@ -41,8 +44,7 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
-// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
+// 權限規則警告由啟動路徑統一輸出（warning_lines_once），此處不重複（避免每條規則每次啟動出現兩行）。
 
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
@@ -246,6 +248,9 @@ pub struct AgenticLoop {
     /// terminal. Set from `Agent::render_tool_events`; interactive sessions
     /// only. Defaults to false so `--print` output stays byte-identical.
     pub render_tool_events: bool,
+    /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
+    /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
+    pub scratchpad_dir: Option<PathBuf>,
 }
 
 impl AgenticLoop {
@@ -255,22 +260,8 @@ impl AgenticLoop {
         tools: HashMap<String, Arc<dyn Tool>>,
         settings: Arc<Settings>,
     ) -> Self {
-        let hooks = Hooks::new(settings.as_ref().clone());
-        let loop_ = Self {
-            model,
-            tools,
-            settings,
-            pending_tool_call_ids: Vec::new(),
-            hooks,
-            system_prompt: None,
-            session_id: uuid::Uuid::new_v4().to_string(),
-            history: Vec::new(),
-            history_recorder: None,
-            event_sink: None,
-            include_partial_messages: false,
-            event_model: None,
-            render_tool_events: crate::tool_render::interactive_tty(),
-        };
+        let mut loop_ = Self::with_system_prompt(model, tools, settings, None);
+        loop_.render_tool_events = crate::tool_render::interactive_tty();
         loop_
     }
 
@@ -296,7 +287,13 @@ impl AgenticLoop {
             include_partial_messages: false,
             event_model: None,
             render_tool_events: false,
+            scratchpad_dir: None,
         }
+    }
+
+    /// REQ-197-06：設定 session scratchpad 絕對路徑。
+    pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
+        self.scratchpad_dir = Some(dir);
     }
 
     /// Override the session id (e.g. CLI-provided id for output events).
@@ -439,6 +436,7 @@ impl AgenticLoop {
             }
         }
 
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
             &settings.permissions.ask,
@@ -453,9 +451,11 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
+        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
         match oh_my_moda_config::permission::decide(
-            settings.permissions.mode,
-            settings.permissions.prompts,
+            mode,
+            prompts,
             interactive,
             class,
             &rule,
@@ -463,8 +463,9 @@ impl AgenticLoop {
             settings.fail_closed_source.as_deref(),
             &shown,
         ) {
-            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            _ if scratchpad_allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
@@ -550,26 +551,21 @@ impl AgenticLoop {
             }
         }
 
-        // Merge global arguments into tool call arguments
-        let mut merged_args = tool_call.args.clone();
-        if let Some(global_args) = arguments {
-            if let Some(tool_args) = merged_args.as_object_mut() {
-                if let Some(global_obj) = global_args.as_object() {
-                    for (k, v) in global_obj {
-                        // Only merge non-null global arguments as defaults
-                        if !v.is_null() {
-                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                        }
-                    }
-                }
-            }
+        let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
+
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
+            if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
+            tool_results.push(deny_msg.clone());
+            return Ok(deny_msg);
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
         let _hook_cwd = std::env::current_dir()
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd).await {
+        match self.hooks.run_pre_tool_use(&tool_call.name, &merged_args, &self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
             PreToolUseDecision::Allow => {}
             PreToolUseDecision::Deny(reason) => {
                 let deny_msg = format!("Hook denied tool {}: {}", tool_call.name, reason);
@@ -914,7 +910,7 @@ impl AgenticLoop {
                 let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
@@ -1221,7 +1217,7 @@ impl AgenticLoop {
                 full_output.push_str(&prompt);
                 full_output.push('\n');
                 full_output.push_str(&generation.text);
-                match self.hooks.run_stop(&self.session_id, &_hook_cwd).await {
+                match self.hooks.run_stop(&self.session_id, &_hook_cwd, self.scratchpad_dir.as_deref()).await {
                     StopDecision::Block(reason) => {
                         if stop_blocks >= 2 {
                             eprintln!(
