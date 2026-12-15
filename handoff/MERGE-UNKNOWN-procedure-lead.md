@@ -14,7 +14,7 @@
 5. Bash：`bash -c '. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh; merge_facts /home/ubuntu/Workspace/oh-my-moda/handoff/<ID>-merge-platform.md'`（作廢則檔案已不在，貼 `ls handoff/archive/<ID>-merge-platform.md`），貼真實輸出為證。
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received.
 ## Reply
-**Decision:** 經事實核對，SA-207-swe-ommd 的合併單有對應的 worktree (`/home/ubuntu/Workspace/oh-my-moda-wt/SA-207-swe-ommd`) 和分支 (`SA-207-swe-ommd`)，且該分支有 未合入 main 的程式碼提交 (c7bf3e05, 51463eb6, 21d50e41, 726fc2be)。判定為有未合併的變更，**續做**並保留 worktree 供後續處理。**派給誰:** 無需派工（worktree 已存在） **交接單路徑:** N/A (工作樹維持不變) **預計驗證方式:** 
-- 確認 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-207-swe-ommd` 存在
-- 確認分支 `SA-207-swe-ommd` 存在
-- 確認 main 分支不包含提交 c7bf3e05, 51463eb6, 21d50e41, 726fc2be
+**Decision:** 經事實核對，SA-250-changelog-2.1.347 的合併單：PR #149 已合入 GitHub (2e33a1e4)，本機 main 含該分支程式碼 commit (2e33a1e4 Merge pull request #149, 261b2349 changelog: 吸收 SA-256~265 進 backlog, 99168e72 handoff: SA-250-changelog-2.1.347 合併派工單)；無對應本地 worktree；無本地分支（僅 remotes/origin/SA-250-changelog-2.1.347）；SA-250-changelog-2.1.347 不在 backlog.md 中；改動為純文件變更（docs/requirements/*）。判定為分支已合入 main，改動已過期，**作廢**，移 handoff/archive/。**派給誰:** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-250-changelog-2.1.347-merge-platform.md **預計驗證方式:** 
+- 確認 handoff/archive/SA-250-changelog-2.1.347-merge-platform.md 存在（已作廢）
+- 確認 git log --oneline main --grep 'SA-250-changelog-2.1.347' 顯示 2e33a1e4、261b2349、99168e72
+- 確認 git worktree list 不含 SA-250-changelog-2.1.347

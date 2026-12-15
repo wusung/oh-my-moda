@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-151-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 65d398e26b091c70dabd36093de22db77250ebba
+**Review：** PASS
+
+審查摘要（SA-058，PR #151，head 65d398e26b091c70dabd36093de22db77250ebba）：
+
+- 變更限於 oh-my-moda/crates/oh-my-moda-cli/src/args.rs 與新增 tests/no_chrome.rs，共 57 行新增、0 行刪除，與 checks.md 自動檢查無衝突（無 scripts／hooks／.claude／.github／AGENTS.md 變動，無備份暫存檔、巢狀目錄、憑證或 crates/ 外 .rs）。
+- clap 新增 `--chrome` 與 `--no-chrome`（均為 SetTrue bool），`Args::chrome_enabled()` 回傳 `self.chrome && !self.no_chrome`，正確實作 --no-chrome 覆蓋 --chrome（FR-058-02 / AC-058-02）。
+- 新增三整合測試（no_chrome.rs）採用既有 assert_cmd 模式，分別驗證 `--no-chrome` 被 clap 接受（AC-058-01）、`--chrome --no-chrome` 併用不被 clap 拒絕（AC-058-02）、無選項行為不變（AC-058-03）；測試檔與 commit 訊息皆含 REQ-058 / SA-058 對應。
+- 未發現明顯正確性缺陷：無使用者輸入的 panic/unwrap、無錯誤被吞掉、無刪除既有行為、無與任務無關改動。
+
+觀察（不阻斷合併）：codebase 目前並無 Chrome 瀏覽器啟動路徑（REQ-024 的 Chrome 整合尚未實作），因此兩個旗標與 `chrome_enabled()` 僅於 clap 解析層生效，尚未接入啟動邏輯分支，--no-chrome 的「不啟動 Chrome」在現有程式碼中即為預設空實現；`chrome_enabled()` 亦未被呼叫（已以 #[allow(dead_code)] 靜音）。建議在 Chrome 介面啟動邏輯實作時再將本選項接入消費端，歸屬後續里程碑，不影響本 PR 驗收。

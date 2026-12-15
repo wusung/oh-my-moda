@@ -194,3 +194,13 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 - `mcp serve`：啟動 TCP JSON-RPC 接聽，供 MCP Client 連接。
 
 （對應 SA-066）
+
+### --no-chrome 選項（SA-058 / REQ-058）
+
+`ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
+
+- `--no-chrome`：不嘗試啟動或連接 Chrome 瀏覽器介面。
+- `--chrome --no-chrome`：同時指定時，`--no-chrome` 優先（`Args::chrome_enabled()` 回傳 `self.chrome && !self.no_chrome`）。
+- 未指定選項時保持原有行為（Chrome 整合尚未實作，兩個旗標目前僅於 clap 解析層生效）。
+
+（對應 SA-058 / REQ-058）

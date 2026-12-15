@@ -1,6 +1,8 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::worktree_access;
+mod merge_args;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -547,19 +549,15 @@ impl AgenticLoop {
             }
         }
         tool_allowlist::enforce_tools_allowlist(tool_call, &self.settings, guard, tool_results)?;
-        // Merge global arguments into tool call arguments
-        let mut merged_args = tool_call.args.clone();
-        if let Some(global_args) = arguments {
-            if let Some(tool_args) = merged_args.as_object_mut() {
-                if let Some(global_obj) = global_args.as_object() {
-                    for (k, v) in global_obj {
-                        // Only merge non-null global arguments as defaults
-                        if !v.is_null() {
-                            tool_args.entry(k.clone()).or_insert_with(|| v.clone());
-                        }
-                    }
-                }
-            }
+
+        let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
+
+        // REQ-189 FR-189-04/09：worktree 內部存取隔離（僅允許 worktree 內或 .worktreeinclude 路徑）。
+        if let Some(deny_msg) = worktree_access::deny_message(&tool_call.name, &merged_args, &self.settings) {
+            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
+            if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
+            tool_results.push(deny_msg.clone());
+            return Ok(deny_msg);
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
