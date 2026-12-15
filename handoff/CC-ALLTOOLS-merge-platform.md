@@ -1,37 +1,50 @@
 **Task ID:** CC-ALLTOOLS
-**PR:** #105 https://github.com/wusung/oh-my-moda/pull/105
-**分支：** CC-ALLTOOLS-swe-20261300
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300
-**Head：** 62b9806e8944edfbc640c8eeccd405f6f58d225c
-**標題：** CC-ALLTOOLS: Claude Code 全部內建工具對齊需求 REQ-250（總表＋每缺口 FR/AC）
-**開立：** task_pr.py 2026-12-13 22:56:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #174 https://github.com/wusung/oh-my-moda/pull/174
+**分支：** CC-ALLTOOLS-pm-accept
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-pm-accept
+**Head：** d8ef23c346f6bf2462ef56c6faf8b6e655aeebcd
+**標題：** 合併 main 解決與 main 衝突；cargo check/test 通過；補 2026-12-15 swe-20261419 筆記
+**開立：** task_pr.py 2026-12-15 14:17:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
+## CC-ALLTOOLS swe -- 補 2026-12-15 swe-20261420 筆記，重推 PR #170 重新 review
+
 **Task ID:** CC-ALLTOOLS
-**PR:** #105 https://github.com/wusung/oh-my-moda/pull/105
-**分支：** CC-ALLTOOLS-swe-20261300
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300
-**Head：** 62b9806e8944edfbc640c8eeccd405f6f58d225c
-**標題：** CC-ALLTOOLS: Claude Code 全部內建工具對齊需求 REQ-250（總表＋每缺口 FR/AC）
-**開立：** task_pr.py 2026-12-13 22:44:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**分支:** CC-ALLTOOLS-qa-acceptance-sh
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-qa-acceptance-sh
+**派工單:** handoff/CC-ALLTOOLS-swe-20261420.md
 
-<!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** CC-ALLTOOLS
-**From:** 推進器（巡檢，自動）
-**To:** swe-20261300
-**Background:** backlog CC-ALLTOOLS 彙總列（Pending、High）：盤點 Claude Code 全部內建工具（名稱／參數 schema／權限分類／`--tools` 歸屬／平台限制；對照 REQ-001／REQ-013／REQ-016／REQ-070 與 qa TOOLS-PARITY 實測 handoff/TOOLS-PARITY-gaps-sa-pm-lead.md），產出 `docs/requirements/sa/REQ-<新號>-cc-all-tools.md`（總表＋每缺口 FR／AC，可再拆子 REQ）。本列為彙總列，SA 交付後 PM 拆列。範圍依 REQ-204 裁決：工具齊全且行為對齊，非預設啟用（受 `--tools`／settings tools 管轄）。需寫 code，由 moda swe 執行，不派 swe-ommd；不需通知 coordinator。
-**分支／worktree（沿用，不另開）：** CC-ALLTOOLS-swe-20261300 ／ /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300
-**需求釐清結論（PM，有則以此為準）：** 依 REQ-204 裁決，工具齊全且行為對齊，非預設啟用（受 `--tools`／settings tools 管轄）；拆列時 swe 日常必需六件套（Read／Edit／Write／Grep／Glob／Bash 行為對齊）優先拆列。
-**範圍規則：** 只修本任務的問題；不改 `.github/`、`scripts/`（受保護路徑）；不寫測試報告／QA；不合併；不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main）。
-**Steps:**
-1. Read /home/ubuntu/Workspace/oh-my-moda/AGENTS.md，回覆 hash 與行數（`git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h` 與 `wc -l AGENTS.md`）。
-2. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md CC-ALLTOOLS 列，確認 Pending 與 High。
-3. Read /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-sa-pm-lead.md（若存在）與 handoff/TOOLS-PARITY-gaps-sa-pm-lead.md，盤點現有缺口。
-4. 在 /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300/oh-my-moda 產出 `docs/requirements/sa/REQ-<新號>-cc-all-tools.md`（總表＋每缺口 FR／AC），用 Write 工具（先 Read 再 Edit 改既有檔）；commit 訊息必含 Task ID：`git -C /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-swe-20261300/oh-my-moda commit -m "CC-ALLTOOLS: <摘要>" -- docs/requirements/sa/REQ-<新號>-cc-all-tools.md`（不在本機編譯，build／test 由 GitHub Actions 判定）。
-5. 重推開 task PR：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS --title "<摘要>" --body-file -`（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-merge-platform.md；不直接執行 gh、不 prompt platform）。
-6. TASKPR OPEN 後本輪結束：不跑 cargo test、不合併、不移除 worktree；推進器之後會關本 tab。
-**純文件：** 是
+### 本次修正與原因
 
-**Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+接續 PR #170（head 15318e45），驗收檔 handoff/CC-ALLTOOLS-verify-fail.md 列舉的三項失敗（merge-guard BASH-LINT new-file .sh；review agent PR 夾雜大量非 CC-ALLTOOLS 他任務異動；分支與 main 衝突）皆為實作缺陷，在本分支 tree 上已不存在：
+- tree 與 main 已以 `git merge main` 對齊（不 rebase）；`git diff main..HEAD --stat` 僅剩 6 個 CC-ALLTOOLS 檔，不夾雜他任務 handoff／docs。
+- 驗收腳本僅保留 scripts/py/cc-alltools.py（Python 3，標準庫，shebang `#!/usr/bin/env -S python3 -I`），分支不含新增 .sh，符合 scripts.md「撰寫新腳本：預設 Python」。
+- crates/ 改動僅 args.rs、main.rs、tests.rs（--tools 未知工具名 fail-closed，REQ-250 AC-250-R04，+65 −0）。
+- docs/notes/swe/CC-ALLTOOLS.md 尾補 `## 2026-12-15 swe-20261420` 結果／根因／教訓，引用 handoff/CC-ALLTOOLS-verify-fail.md 原文。
 
-**已合入：** PR #105 91bd5569454f523e31dea4dcd4029b02f68614cc（pr_merge.py）
+### Head commits (main..HEAD)
+```
+15318e45 Merge branch 'main' into CC-ALLTOOLS-qa-acceptance-sh
+bb2d6a56 CC-ALLTOOLS: 合併 main 解決 PR #170 與 main 衝突；cargo check/test、bash_lint、merge-guard 通過；補 2026-12-15 swe-20261419 筆記
+9a5a85ad Merge branch 'main' into CC-ALLTOOLS-qa-acceptance-sh
+c9656c8e CC-ALLTOOLS: 同步 main，PR tree 淨改動僅含 CC-ALLTOOLS 檔，並補 2026-12-15 swe-20261418 筆記
+2bc749e3 CC-ALLTOOLS: 分支不再含 .sh 驗收腳本，僅保留 scripts/py/cc-alltools.py，並補寫 swe 筆記
+cb3a4dad CC-ALLTOOLS: 將驗收腳本改為 Python 並消除 bash new-file 違規
+15141a10 CC-ALLTOOLS: 補 2026-12-15 swe-20261420 筆記（docs/notes/swe/CC-ALLTOOLS.md），PR #170 本機驗收全通過
+```
+
+### 本機驗收（CI 仍為最終判定）
+- `cargo check --workspace --tests` → Finished，無新錯誤（僅預先存在警告）
+- `cargo test --workspace --no-fail-fast` → 全數測試 0 failed
+- `python3 -I scripts/py/bash_lint.py $(git merge-base main HEAD) HEAD --repo . --brief 5` → BASH-LINT OK 3
+- `bash scripts/merge-guard.sh CC-ALLTOOLS-qa-acceptance-sh main` → GUARD PASS CC-ALLTOOLS-qa-acceptance-sh（crates/ +65 −0）
+
+### 驗收條件（CC-ALLTOOLS qa 驗收，REQ-250）
+```
+$ cargo check --workspace --tests   -> Finished，無新錯誤（僅預先存在警告）
+$ cargo test --workspace --no-fail-fast -> 全數測試 0 failed
+$ python3 -I scripts/py/bash_lint.py $(git merge-base main HEAD) HEAD --repo . --brief 5 -> BASH-LINT OK 3
+$ bash scripts/merge-guard.sh CC-ALLTOOLS-qa-acceptance-sh main -> GUARD PASS (crates/ +65 −0)
+```
+
+未合併、不直接執行 gh；合併由 pr-merge.sh / 推進器依 merge-guard、CI、review 判定。

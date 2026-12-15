@@ -1,35 +1,31 @@
 **Task ID:** SA-206-swe-ommd-task-mismatch-defect
-**PR:** #153 https://github.com/wusung/oh-my-moda/pull/153
-**分支：** SA-206-swe-ommd-task-mismatch-defect-swe-20261386
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261386
-**Head：** b56e2d85ec7cd5b8b45f82e1c489c5fca0e70b29
-**標題：** SA-206 task mismatch 補寫筆記並重開 task PR
-**開立：** task_pr.py 2026-12-15 10:26:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #165 https://github.com/wusung/oh-my-moda/pull/165
+**分支：** SA-206-swe-ommd-task-mismatch-defect-swe-20261405
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261405
+**Head：** 9ba69d13c82538b0fc10cd9a6842e0cf5746d2c5
+**標題：** SA-206 qa 驗收腳本 qa_acceptance_SA206_task_mismatch.py
+**開立：** task_pr.py 2026-12-15 12:02:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-206-swe-ommd-task-mismatch-defect
-**分支:** SA-206-swe-ommd-task-mismatch-defect-swe-20261386
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261386/oh-my-moda
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-swe-ommd-task-mismatch-defect.md
-**參照合併單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-swe-ommd-task-mismatch-defect-merge-platform.md
+**分支：** SA-206-swe-ommd-task-mismatch-defect-swe-20261405
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261405
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-206-swe-ommd-task-mismatch-defect-swe-20261408.md（swe-20261408，接手 PR #165 修正；PR 保持開著，重推後同一張 PR 更新）
 
 **純文件：** 是
 
-## 改動與原因
-補寫 docs/notes/swe/SA-206-swe-ommd-task-mismatch-defect.md 2026-12-15 swe-20261391 筆記（結果、根因、教訓），記錄 PR #153 merge-guard FAIL 的兩項失敗：
-1. crates/ 無程式碼改動，PR 說明未標 `**純文件：** 是`；
-2. 新增 `tests/acceptance/SA-206-swe-ommd-task-mismatch-defect.sh`，違反 scripts.md「新腳本寫 Python」（bash_lint new-file）。
+## 改了哪些檔與原因
+- `docs/notes/swe/SA-206-swe-ommd-task-mismatch-defect.md`（新檔）：swe-20261408 修正筆記，記錄退回項目、根因與教訓。
+- `scripts/py/qa_acceptance_SA206_task_mismatch.py`（cfc227f3，本輪未動）：SA-206 qa 驗收腳本，標準庫，python3 -I，位於 scripts/py/。
 
-本次僅補寫筆記，不新增 .sh 檔、不動 crates/，PR 說明標註 `**純文件：** 是`。
-
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-206-swe-ommd-task-mismatch-defect-swe-20261386 log --oneline main..HEAD`:
-b56e2d85 SA-206-swe-ommd-task-mismatch-defect: 補寫 2026-12-15 swe-20261391 筆記（記錄 PR #153 merge-guard FAIL 根因與阻塞）
-7f3918bc SA-206-swe-ommd-task-mismatch-defect: 補寄 acceptance 驗收腳本
-050d4fcf SA-206-swe-ommd-task-mismatch-defect: 移除違規 .sh 驗收腳本，標註純文件任務並補寫筆記
-
-## 本機驗收
-cargo check --workspace --tests：通過（僅 warnings，無錯誤）
-cargo test --workspace --no-fail-fast：全通過（CI 仍為最終判定，使用者 2026-12-14）
+`git log --oneline main..HEAD`：
+9ba69d13 SA-206-swe-ommd-task-mismatch-defect: swe-20261408 寫入修正筆記，PR 說明將標註純文件任務
+5391ef00 merge main into SA-206-swe-ommd-task-mismatch-defect-swe-20261405
+cfc227f3 SA-206-swe-ommd-task-mismatch-defect: 加入 qa 驗收腳本 qa_acceptance_SA206_task_mismatch.py
 
 ## 驗收條件
-merge-guard 通過（crates/ 無程式碼改動且標純文件；無新增 .sh；bash_lint 無違規），CI 綠後待 review。
+腳本執行結果（主 tree）：`QA-ACCEPTANCE FAIL session task='SA-076-swe-ommd` 不符（預期 SA-206-swe-ommd）` —— 已以 python3 -I 實測確認，session 檔案 task 欄為 SA-076-swe-ommd，與 SA-206 預期不符，確認 task mismatch defect 仍存在；worktree 內無 SA-204b mismatch 檔案，worktree 狀態乾淨。
+本輪本地驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全部通過（0 failed）。
+
+## 備註
+純文件任務：crates/ 與 Cargo.* 無異動，故依 task_guard 在 PR 說明標註 `**純文件：** 是`。不含金鑰或憑證。
