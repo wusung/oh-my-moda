@@ -10,6 +10,7 @@
 - 無。條件 1～4 均為流程/原始碼證據條件，已由 PR #99 合入與 CI 通過（Build PASS / Test PASS，failed=0）佐證；沙盒黑箱無額外可觸達條件。
 QA 實測：PASS（待 PM 判定）
 
+<<<<<<< HEAD
 ## 重驗（部署 ommd @ 0615ce64；qa 實測 2026-12-15 17:30:00；腳本 scripts/py/qa_acceptance_SA060_swe_ommd_regex_defect.py）
 
 ## 2026-12-15 swe-20261442 修正（merge-guard bash_lint new-file）
@@ -17,6 +18,7 @@ QA 實測：PASS（待 PM 判定）
 - 新增 scripts/py/qa_acceptance_SA060_swe_ommd_regex_defect.py（Python，標準庫，行為與原 .sh 相同：條件 1～2 PASS，條件 3～4 skip）。
 - 驗收條件 1～2 為流程證據條件，均已滿足；條件 3～4 為流程/空條件，skip。
 QA 實測：PASS（待 PM 判定）
+
 | # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
 |---|---|---|---|---|
 | 1 | 程式碼已修改並 commit（訊息含 Task ID SA-060-swe-ommd-regex-defect） | 檢查 git log --grep="SA-060-swe-ommd-regex-defect" | 找到含 Task ID 的 commit | ✅ |

@@ -93,7 +93,7 @@
 - 原則：與 Claude Code 不一致時以 Claude Code 為目標；例外限 moda 平台需要，經 PM 核准。
 
 ## triage（wD:pF8）
-- 範圍（2026-12-10 起）：只處理功能開發與 main 的問題；出版線的 RELEASE-fail、REGRESS、backport、凍結線修正交 rel-triage（見該節）。
+- 範圍（2026-12-10 起）：只處理功能開發與 main 的問題；出版線的 RELEASE-fail、REGRESS、backport、凍結線修正交 rel-triage（見該節；2026-12-14 起 rel-* 臨時 tab 預設停用，改由本角色處理）。
 - 收：`*-triage.md`（BATCH-test-fail、PREPUSH、push 失敗、合併衝突、主 tree 未提交程式碼、main 非批次變動、ommd 缺陷（swe-ommd 監控 pane 回報、`swe-ommd-ensure.sh` 重啟超過上限）、自動開 dev 失敗的 verify-fail、`<TaskID>-deploy-fail.md`（推進器規則 3）、MERGE-UNKNOWN（推進器規則 10 推 `handoff/MERGE-UNKNOWN-procedure-lead.md`，檔名沿用）、批次 PR 的 `PR FAIL` 與 `BATCH-<id>-pr-fail-triage.md`；含 DEVELOP-TEST／INTEGRATE 失敗單）。過期 PR 已在 GitHub 合併屬使用者決策，以【上報使用者】送 coordinator。
 - 決策權同 lead（含「排除或修到好」：依資源與需求重要性自行決定，排除時寫 `*-exclude-pm.md` 交 PM 執行），修好不交還 lead；程序 `handoff/TRIAGE-procedure.md`。
 - **出版阻斷優先**：讓 main 無法出版的單（最新 RELEASE-fail、BATCH-*-test-fail-triage、部署失敗；INTEGRATE-fail／DEVELOP-TEST-fail 同樣適用）先於其他工作處理，15 分鐘內派出修正（swe 名額已滿時依 lead 一節「出版阻斷單搶佔 swe 名額」搶佔，不得等待名額；派給 swe 的修正單建立滿 10 分鐘仍沒人做，推進器規則 3e 催 lead／triage，上報條件同該節），必要時先 revert 肇事任務或請 PM 排除，恢復出版。未回覆超過 15 分鐘，推進器規則 3d 以 esc 中斷 triage 改推此單（30 分鐘最多一次，逾時單合成一則訊息）。規則 3d 只對 `RELEASE-fail-*`、`INTEGRATE-fail-*`、`DEVELOP-TEST-fail-*`、`BATCH-*-test-fail-triage`、`INTEGRATE-*-deploy-fail` 生效；`<TaskID>-deploy-fail.md` 與 `REGRESS-*` 走規則 3／3c 一般推送。
@@ -132,6 +132,8 @@
 - 輸入：lead（設計規格、tool／框架決策）、PM（細化需求）、缺陷回報。輸出：程式碼、單元／整合測試程式碼、必要文件。DoD：task PR 經 GitHub CI 與 review PASS，由 `pr-merge.sh` 合入 main（lifecycle.md §3.0）。
 
 ## rel-triage（臨時 tab `rel-triage`，單一、出版專用、用完即關）
+> **2026-12-14 起預設停用**（使用者：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：`rel_start.py push rel-triage／rel-pm` 改推常駐 triage／pm（訊息前綴「【出版工作（原 rel-…，臨時 tab 已停用，由你處理）】」，忙碌不送、下一輪再推），不開 tab；出版線修正改用功能 swe 名額（`swe-<n>`，lib-roles.sh `REL_ON` 空）。恢復：建立 `docs/coordination/.pump/rel-tabs-on`。以下各節描述開啟時的行為。
+
 - 開／推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/rel_start.py --root /home/ubuntu/Workspace/oh-my-moda push rel-triage --msg <訊息>`——依 label 找 tab，沒有就開（cwd 主 tree、`moda`），已存在且閒置就推、忙碌不送。觸發：release.sh FAIL（`RELEASE-fail-*-triage.md`）、推進器規則 3c（`RELEASE-fail-*`／`REGRESS-*` 未回覆）、3e（出版線修正單閒置）、10 verify-fail 自動開 dev 失敗（Task ID `RELEASE-v*`／`REGRESS-*`／`*-backport-*`）、10b-pr 出版線修正分支 `PR FAIL`；不推功能 triage。
 - 做：依 `handoff/TRIAGE-procedure.md` 處理出版線阻斷（RELEASE-fail、REGRESS、backport、凍結線修正）：判根因、`backport-register.sh` 建本線修正分支、派 rel-swe-N、需要排除時寫 `*-exclude-pm.md` 推 rel-pm；決策權同 triage。裁決與派出的單絕對路徑寫在 Reply（關 tab 後對話不保留，交接單是唯一狀態）。
 - 關：工作紀錄的交接單都已結且閒置 ≥10 分鐘 → 推進器規則 9b 關 tab（`rel_start.py close`）；之後有新單再開。
@@ -144,6 +146,7 @@
 - 不做：功能開發的 backlog 排序與 REQ 吸收（pm）、寫 code。
 
 ## rel-swe-N（臨時，出版專用，上限 2；N 與 swe 同一序列 `next_n swe`）
+- **2026-12-14 起預設停用**（使用者：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：herdr-prompt-guard 擋開 rel-swe tab，出版線修正改開一般 swe-<n>、佔一般 swe 名額（出版阻斷仍可搶佔）；`docs/coordination/.pump/rel-tabs-on` 存在時恢復下列行為。
 - label `rel-swe-<n>`（`<n>` 用 `next_n swe` 取號，與 swe-N 不重號）；上限 `REL_CAP` 2（`lib-roles.sh`），與功能 swe 上限 2（`CAP`）互不計入、互不搶佔（`herdr-prompt-guard.sh` 各自擋）。
 - 開：`scripts/swe-fix-start.sh <TaskID>` 在 Task ID 為 `RELEASE-v*`／`REGRESS-*`／`*-backport-*`（或帶 `--rel`）時開 rel-swe；rel-triage 派 backport 修正時同 swe 開 tab 寫法（label 改 `rel-swe-<n>`，交接單 `handoff/<ID>-rel-swe-<n>.md`）。
 - 做：同 swe-N（改 code → commit → `task_pr.py open` 開 fix PR；backport 分支只 commit＋`--seal`）；開出 PR 後推進器規則 2 關 tab。逾時由 rel-triage 督導（work_audit）。

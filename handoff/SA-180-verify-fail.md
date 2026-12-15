@@ -1,0 +1,32 @@
+**Task ID:** SA-180
+**來源：** 任務分支 `SA-180-swe-20261441` 的 PR #186 merge-guard FAIL（head 3533a8cd433302ebb830dd081578e3a02dc3d752），PR https://github.com/wusung/oh-my-moda/pull/186
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/LEAD-dispatch-20261215-lead.md handoff/PR-163-done-platform.md handoff/RELEASE-PLAN-v0.7.0-pm.md handoff/SA-214-merge-platform.md handoff/SA-214-verify-fail.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #186 review agent FAIL（head dd72e57999eeca350fe38e742cdd2081d3c7d5e3）
+**來源：** 任務分支 `SA-180-swe-20261441` 的 PR #186 review agent FAIL（head dd72e57999eeca350fe38e742cdd2081d3c7d5e3），PR https://github.com/wusung/oh-my-moda/pull/186
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-180｜實作缺陷｜PR #186 diff 夾雜大量與 SA-180 無關的 handoff/ 異動（30 多個檔，如 CC-ALLTOOLS-merge-platform、SA-011-merge-platform、SA-214-merge-platform、SA-011-verify-fail、SA-214-verify-fail、PR-174/175/182/184-review、LEAD-dispatch-20261215-lead、MAIN-SYNC-FAIL-coordinator、RELEASE-PLAN-v0.7.0-pm、TASKPR-SA-011-pm-accept-pr-fail-triage 及大量 SA-011/SA-214 swe 派工單），另有 docs/bootstrap/ommd-watch.md 新增 22 行 SA-076 triage log 與 docs/coordination/incidents.md 新增事件記錄，皆與 SA-180 無關。違反「任務分支不得改 handoff/」（merge-guard 規則 6）與「只修本任務的問
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #186 merge-guard FAIL（head c2a011d36da3630353366772c616349e2364fae6）
+**來源：** 任務分支 `SA-180-swe-20261441` 的 PR #186 merge-guard FAIL（head c2a011d36da3630353366772c616349e2364fae6），PR https://github.com/wusung/oh-my-moda/pull/186
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-186-review.md handoff/SA-060-swe-ommd-regex-defect-merge-platform.md handoff/SA-060-swe-ommd-regex-defect-verify-fail.md handoff/SA-180-merge-platform.md handoff/SA-180-verify-fail.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
