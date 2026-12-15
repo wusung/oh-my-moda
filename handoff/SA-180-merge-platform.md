@@ -2,9 +2,9 @@
 **PR:** #186 https://github.com/wusung/oh-my-moda/pull/186
 **分支：** SA-180-swe-20261441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441
-**Head：** 3533a8cd433302ebb830dd081578e3a02dc3d752
+**Head：** dd72e57999eeca350fe38e742cdd2081d3c7d5e3
 **標題：** auto mode 分類器不限 Claude 模型，支援任意 moda 端點模型
-**開立：** task_pr.py 2026-12-15 17:20:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 17:26:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-180：auto mode 權限分類器不限 Claude 模型，支援任意 moda 端點模型（REQ-180）

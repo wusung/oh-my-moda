@@ -14,4 +14,4 @@
 
 ## Reply
 
-**清理狀態（2026-12-15，main 0edd276a）：** PR #163 已合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，已實際執行）。branch SA-175-qa-audit head b705ee77a508e58ea11001a2357309658d0c454c 非 main 祖先，`git branch -d SA-175-qa-audit` 失敗（not fully merged，exit 1），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。清理未完全完成，暫不寫「收尾完成」。
+**清理狀態（2026-12-15，main f2aaba11）：** PR #163 已合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，已實際執行）。branch SA-175-qa-audit head b705ee77a508e58ea11001a2357309658d0c454c 非 main 祖先，`git branch -d SA-175-qa-audit` 失敗（not fully merged，exit 1），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。清理未完全完成，暫不寫「收尾完成」。
