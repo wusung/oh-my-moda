@@ -429,6 +429,8 @@ why "C4 理由含階段 fix" "階段 fix"
 git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.patch"
 expect allow "C4 fix 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
+W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
+expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME
