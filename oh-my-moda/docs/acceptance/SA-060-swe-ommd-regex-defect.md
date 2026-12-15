@@ -10,7 +10,6 @@
 - 無。條件 1～4 均為流程/原始碼證據條件，已由 PR #99 合入與 CI 通過（Build PASS / Test PASS，failed=0）佐證；沙盒黑箱無額外可觸達條件。
 QA 實測：PASS（待 PM 判定）
 
-<<<<<<< HEAD
 ## 重驗（部署 ommd @ 0615ce64；qa 實測 2026-12-15 17:30:00；腳本 scripts/py/qa_acceptance_SA060_swe_ommd_regex_defect.py）
 
 ## 2026-12-15 swe-20261442 修正（merge-guard bash_lint new-file）
