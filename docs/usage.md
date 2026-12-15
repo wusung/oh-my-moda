@@ -204,3 +204,15 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 - 未指定選項時保持原有行為（Chrome 整合尚未實作，兩個旗標目前僅於 clap 解析層生效）。
 
 （對應 SA-058 / REQ-058）
+
+### 啟動畫面歡迎框（SA-255 / REQ-249）
+
+啟動畫面歡迎框已對齊 Claude Code：
+
+- 啟動前保留純文字版本行與 `Type /help for available commands.` 行；Session 行、設定警告由既有 stderr 輸出。
+- 歡迎框標題為 `Welcome to oh my jet!`（`PRODUCT_NAME` 常數），不含 `Claude Code`。
+- 每列以 `console::measure_text_width` 補齊／以 `…` 截斷至固定 58 欄，左右邊框寬度一致；CJK 寬字元正確；非 UTF-8 locale 退回 ASCII 框線。
+- 建議清單為歡迎框下方獨立區塊，附編號，僅於啟動時印一次。
+- TTY 下 footer 與 prompt 分列且游標留在 prompt 後，送出後以 `\x1b[2K` 清除 footer 行；stdout 非 TTY 時 footer 獨立一行置於 prompt 上方；stdin 非 TTY 時無輸出。
+
+（對應 SA-255 / REQ-249）
