@@ -227,3 +227,13 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 - 互動 startup 對 active session 套用 `--name` 並設終端標題，不再碰佔位檔；無 `--name` 行為不變。
 
 （對應 D-022 / REQ-010）
+
+### 互動模式非法 UTF-8 輸入（D-020）
+
+`ommd` 互動模式下的非法 UTF-8 輸入不再終止 session：
+
+- TTY 下：非法 UTF-8 輸入以錯誤提示寫入 stderr，session 繼續運行；讀取錯誤與 EOF 行為與既有不變。
+- 非 TTY 與讀取錯誤：維持 exit 1，輸出 `Error reading input`。
+- `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
+
+（對應 D-020）
