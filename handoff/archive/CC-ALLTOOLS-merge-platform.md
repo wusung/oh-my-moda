@@ -27,3 +27,6 @@ a41b8489 handoff: 自動提交 5 張交接單（pump 規則 11）
 ```
 
 未合併、不直接執行 gh；合併由 pr-merge.sh / 推進器依 merge-guard、CI、review 判定。
+
+## 結案（coordinator 2026-12-15）
+**結案：** 本 PR 紀錄只屬 CC-ALLTOOLS-pm-accept（PM 驗收判定繞道 task PR）；判定內容已由 coordinator 在主 tree commit 06eccd6f 進 main（#138 放行後），lead 已以 pr_close.py 關閉 PR。撤下 PR 紀錄，任務狀態以 backlog 為準。
