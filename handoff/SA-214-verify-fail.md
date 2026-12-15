@@ -88,3 +88,26 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #179 merge-guard FAIL（head a3824d4a8ce0b7b3682d5e0ed70271251ffe3e4d）
+**來源：** 任務分支 `SA-214-qa-materials-20261215` 的 PR #179 merge-guard FAIL（head a3824d4a8ce0b7b3682d5e0ed70271251ffe3e4d），PR https://github.com/wusung/oh-my-moda/pull/179
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 2 a3824d4 oh-my-moda/tests/acceptance/CC-ALLTOOLS.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）；a3824d4 oh-my-moda/tests/acceptance/SA-214.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #180 merge-guard FAIL（head 4135477ec0867e7b4990a6fccdfe83cf8c389a92）
+**來源：** 任務分支 `SA-214-qa-acceptance` 的 PR #180 merge-guard FAIL（head 4135477ec0867e7b4990a6fccdfe83cf8c389a92），PR https://github.com/wusung/oh-my-moda/pull/180
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 4135477 oh-my-moda/tests/acceptance/SA-214.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
