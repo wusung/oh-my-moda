@@ -1,4 +1,5 @@
 use crate::*;
+use uuid::Uuid;
 
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
@@ -527,8 +528,8 @@ pub(crate) async fn async_main(mut args: Args) {
                         let hits = store.find_by_name(&raw);
                         match hits.len() {
                             0 => {
-                                eprintln!("Error: session not found: {}", raw);
-                                std::process::exit(1);
+                                eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);
+                                std::process::exit(2);
                             }
                             1 => match Uuid::parse_str(&hits[0].id) {
                                 Ok(id) => match store.load_existing(&id) {
@@ -559,9 +560,9 @@ pub(crate) async fn async_main(mut args: Args) {
                 }
             }
         }
-    } else if args.name.is_some() {
-        // Named interactive session: attach to the default session so --resume <name> finds its history.
-        resolved_session = Some(DEFAULT_SESSION_UUID);
+    } else if let Some(name) = args.name.as_deref() {
+        // D-022: each named session gets its own UUID (no shared placeholder record).
+        resolved_session = create_named_session(name);
     }
 
     // Handle cloud argument (SA-207)
@@ -749,6 +750,14 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
+    run_command(args, mcp_config, resolved_session).await;
+}
+
+async fn run_command(
+    mut args: Args,
+    mcp_config: oh_my_moda_config::mcp::McpConfig,
+    resolved_session: Option<uuid::Uuid>,
+) {
     match args.command.take() {
         Some(Commands::Memory(memory_cmd)) => {
             commands::memory::run(memory_cmd, args).await;
@@ -769,6 +778,9 @@ pub(crate) async fn async_main(mut args: Args) {
             commands::session::run(session_cmd, args, mcp_config).await;
         },
         Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
+        Some(Commands::Mcp(mcp_cmd)) => {
+            commands::mcp::run(mcp_cmd, args, mcp_config).await;
+        }
         None => {
             commands::default::run(args, mcp_config, resolved_session).await;
         }

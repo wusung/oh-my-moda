@@ -1,0 +1,29 @@
+//! D-020: on a non-TTY stdin, invalid UTF-8 in interactive input keeps the
+//! explicit error (exit 1); it is not silently swallowed. The TTY policy
+//! (warn and discard) is covered by the `line_input` unit tests.
+
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+const BIN: &str = env!("CARGO_BIN_EXE_ommd");
+
+#[test]
+fn non_tty_invalid_utf8_exits_with_explicit_error() {
+    let sessions_dir = std::env::temp_dir().join(format!("ommd-d020-{}", std::process::id()));
+    std::fs::create_dir_all(&sessions_dir).unwrap();
+    let mut child = Command::new(BIN)
+        .args(["--interactive", "--prompt-suggestions", "false"])
+        .env("OMMD_SESSIONS_DIR", &sessions_dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn ommd");
+    // "中" (E4 B8 AD) with its last byte erased, as a TTY without IUTF8 leaves it.
+    child.stdin.take().unwrap().write_all(b"\xe4\xb8\n").unwrap();
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "stderr: {stderr}");
+    assert!(stderr.contains("Error reading input"), "stderr: {stderr}");
+    assert!(stderr.contains("valid UTF-8"), "stderr: {stderr}");
+}

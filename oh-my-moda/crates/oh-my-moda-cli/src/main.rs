@@ -46,8 +46,6 @@ use session_helpers::*;
 use setup::*;
 use tools::*;
 
-const DEFAULT_SESSION_UUID: Uuid = Uuid::from_u128(1);
-
 mod startup;
 use startup::download_startup_file;
 

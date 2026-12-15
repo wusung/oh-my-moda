@@ -43,3 +43,5 @@ f211f810 Merge branch 'main' into SA-066-swe-20261358
 - 只修本任務的問題；`add --web` 定位決策（ommd 不複用 claude.ai 帳號，直接呼叫 connector API）已由 PM 裁決，REQ-066 開放問題 #1 之檔面修訂交 SA/lead，本輪不修訂 REQ 檔。
 
 不合併、不移除 worktree。
+
+**已合入：** PR #145 68a262e94c8bab00a3256d7352f2eaf6c0b8a6ec（pr_merge.py）
