@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-152-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b4030c65c5d9f762230d9c204cd0ca1afd93f815
+**Review：** PASS
+
+SA-070：PR #152 已將 --allowed-tools / --disallowed-tools 從 crates/oh-my-moda-agent/src/loop_.rs 內嵌邏輯遷出至新增模組 crates/oh-my-moda-agent/src/loop_/tool_allowlist.rs，loop_.rs 呼叫處僅留一行 enforce_tools_allowlist(...) 分派，並同步下修 scripts/module-baseline.json（loop_.rs 1371→1372、process_tool_call 136→135）。驗收條件均符合 REQ-070：clap 可解析兩選項；違規回傳 `Error: tool "<name>" is disallowed`，透過 Err 與 `?` 中止迴路即非零退出，與 AC-070-01／AC-070-02 一致。全部 21 處 load_settings 呼叫站與 setup.rs 簽名已同步更新；args.rs 移除 7 行多餘空行回到 ≤800 行；與 main 之合併衝突已於 b4030c65 解決，checks.md 顯示無衝突標記、無備份暫存檔、無憑證、無 crates/ 外之 .rs。未刪除既有行為，亦無與本任務無關的改動（module-baseline.json 為本任務基準同步所需）。無明顯正確性缺陷，判定 PASS，可合入 main。
