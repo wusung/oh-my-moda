@@ -2,17 +2,21 @@
 **From:** 推進器（scripts/py/main_sync.py，規則 0）
 **To:** coordinator
 **Assignee:** coordinator
-**Background:** 2026-12-15 11:00:44 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
+**Background:** 2026-12-15 11:11:09 本機 main 無法自動同步 origin/main（2026-12-10 起推進器規則 0 每 180 秒同步一次；本機 main 落後時推進器與 hooks 會繼續跑舊腳本）。
 同一個 origin/main sha 只寫一次；前一版見 `git -C /home/ubuntu/Workspace/oh-my-moda log -p -- handoff/MAIN-SYNC-FAIL-coordinator.md`。
 **原因：** 主 working tree 未提交改動擋住本機 main 同步（error: The following untracked working tree files would be overwritten by merge: oh-my-moda/docs/qa/audit/SA-175.md Please move or remove them before you merge. Aborting）：請 triage 清理
-**origin/main：** 1725c6ed7e32aff5f70d4ba0d82e7d8bf0e6c0e6
-**本機 main：** a39b4bc84fef8dd84b4a5605a920d83de5c9bc74
+**origin/main：** 35f5692059a3ee4f88ff08d9c494acf978fea4a5
+**本機 main：** 0f9c74139db07dc01b4271569350fc659b469449
 **本機有、GitHub 沒有的 commit（前 10）：**
+- 0f9c7413 handoff: 自動提交 7 張交接單（pump 規則 11）
+- 42d43bf0 handoff: 自動提交 3 張交接單（pump 規則 11）
 - a39b4bc8 PR-161 SA-070: 合入收尾報告
 - 8dd55a9a Accept SA-206-swe-ommd-task-mismatch-defect: PASS（PM 判定）
 - 4b1a6e06 handoff: 自動提交 10 張交接單（pump 規則 11）
 - 68af8672 PR-156 D-020: 合入收尾報告
 **GitHub 有、本機沒有的 commit（前 10）：**
+- 35f56920 Merge pull request #162 from wusung/SA-058-swe-20261399
+- a0a25f99 SA-058: --no-chrome 驗收通過，補交 swe 筆記
 - 1725c6ed Merge pull request #160 from wusung/SA-175-qa-audit
 - f2434437 SA-175: 解決 PR #160 與 main 的衝突，並同步 main 內容（merge，不 rebase）
 - 69a2e32a QA audit SA-175: PASS
