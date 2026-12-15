@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-188-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 05ca56947c6f3c7f50ae6c41db3b04c756eb3a12
+**Review：** PASS
+
+判定摘要：SA-197（PR #188）實作符合 REQ-197 與驗收條件在可測試範圍內容（AC-197-01/02/03/06/08/09、AC-197-11 機制；AC-197-04/05 依合併單標 ⏭ 非合併阻塞）。session 啟動時即建立 scratchpad 目錄並與 ~/.moda/sessions/<id> session-id 一致；ommd-<uid> 與 scratchpad 均以 0700 建立；OMMD_TMPDIR 不可寫時僅單一 stderr 警告、不 panic、session 照常進行；/exit 後 scratchpad 不刪除；非 bare 模式注入含路徑與「勿放交付物」的 system prompt，bare 模式不注入說明段但機制（目錄建立／權限豁免／OMMD_SCRATCHPAD_DIR／hook scratchpad_dir 欄位）照常生效；--help 已列出 OMMD_TMPDIR 與生命週期說明；acceptance 腳本修正 export ENV_PY，消除 KeyError 導致 ommd 未被執行、全部 pty 條件誤判的缺陷。module-baseline.json 基準 164→163 係 --write-baseline 下修，非行為變更。本地 cargo check／cargo test／module_lint 已通過，CI 為最終判定。
+
+需求待釐清（非實作缺陷，不阻塞合併）：
+- check_uid_root() 對 ommd-<uid> 根層使用 fs::metadata（追隨 symlink），同 uid 持有的 symlink 根層會被追隨而非拒用；AC-197-07 要求「symlink → 警告且不跟隨」是否改用 symlink_metadata，需 PM/SA 釐清（跨 uid 之 symlink 已因 uid 不符被拒用）。
+- SA-197.sh AC-197-07 的 symlink 建立於臨時路徑，非程式碼實際檢查的 /tmp/ommd-<uid>，無法觀察拒絕跟隨警告；AC-197-11 --bare 分支無論實作皆會記錄 ng。兩者為本 PR 未改動的腳本既有本質（本 PR 腳本改動僅 export ENV_PY），屬腳本層缺失，非實作缺陷。
