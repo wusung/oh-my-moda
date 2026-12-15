@@ -74,6 +74,49 @@ pub(crate) fn ensure_active_session(resolved: Option<Uuid>, no_persistence: bool
     }
 }
 
+/// D-022: store `name` on the existing session record `id` (no-op when unchanged).
+pub(crate) fn persist_session_name(store: &SessionStore, id: &Uuid, name: &str) -> Result<(), SessionError> {
+    let invalid = |e: serde_json::Error| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e));
+    let path = store.record_path(id);
+    let raw = std::fs::read_to_string(&path).map_err(SessionError::Io)?;
+    let mut record: oh_my_moda_agent::cli_session_store::SessionRecord =
+        serde_json::from_str(&raw).map_err(invalid)?;
+    if record.name.as_deref() == Some(name) {
+        return Ok(());
+    }
+    record.name = Some(name.to_string());
+    atomic_write(&path, &serde_json::to_string_pretty(&record).map_err(invalid)?)
+}
+
+/// D-022: a named session (`--name` without --session-id/--continue/--resume)
+/// gets its own fresh UUID record, so named sessions never overwrite each
+/// other's name/cwd/last_used_unix or share a transcript. Records written under
+/// the legacy shared placeholder UUID stay readable through the normal store
+/// scan (`--resume <name>`, `--continue`, picker). Returns None on I/O failure.
+pub(crate) fn create_named_session(name: &str) -> Option<Uuid> {
+    let store = SessionStore::with_default_dir();
+    let id = Uuid::new_v4();
+    match store.load_or_create(id).and_then(|_| persist_session_name(&store, &id, name)) {
+        Ok(()) => Some(id),
+        Err(e) => {
+            eprintln!("Warning: could not create named session: {} (continuing)", e);
+            None
+        }
+    }
+}
+
+/// D-022: apply `--name` to the active interactive session and set the terminal title.
+pub(crate) fn apply_session_name(active: Option<Uuid>, name: &str) {
+    if let Some(id) = active {
+        let store = SessionStore::with_default_dir();
+        if let Err(e) = persist_session_name(&store, &id, name) {
+            eprintln!("Warning: could not persist session name for {}: {} (continuing)", id, e);
+        }
+    }
+    print!("\x1b]0;{}\x1b\\", name);
+    let _ = io::stdout().flush();
+}
+
 /// Interactive picker for bare `--resume` / `/resume`: lists sessions sorted by
 /// recent activity, returns the chosen id, or None when cancelled.
 pub(crate) fn pick_session_interactive() -> Option<Uuid> {
