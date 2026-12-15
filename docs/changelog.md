@@ -1,3 +1,6 @@
+## v0.7.0（2026-12-15，REBRAND-oh-my-jet-1，商標重新命名第一批）
+- REBRAND-oh-my-jet-1: 產品顯示名稱由 oh my moda 改為 oh my jet；歡迎框標題改為「Welcome to oh my jet!」，不再顯示「Welcome to Claude Code!」（REQ-249 FR-249-02）；執行檔與 crate 名稱保留至第二批。
+
 ## v0.6.0-rc.2（2026-12-15，BATCH-20261215-0031，部署 0615ce64）
 - D-019: 互動模式 Agentic loop 上限改為可設定（--max-turns），預設 1000，耗盡時優雅結束而非直接終止
 - SA-206: 新增 --list-models 選項，列出當前端點提供的所有可用模型 ID

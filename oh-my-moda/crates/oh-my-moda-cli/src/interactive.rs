@@ -6,7 +6,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str) {
     // Welcome screen matching Claude Code style exactly
     let welcome = format!(
         "╭────────────────────────────────────────────────────────────╮\n\
-         │ Welcome to Claude Code!                                      │\n\
+         │ Welcome to oh my jet!                                      │\n\
          │ Current directory: {current_dir:<48} │\n\
          │ Model: {model_name:<50} │\n\
          ╰────────────────────────────────────────────────────────────╯",
