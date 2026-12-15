@@ -29,3 +29,5 @@ git log --oneline main..HEAD：
 - 條件 4：--（空條件）⏭
 
 **純文件：** 是
+
+**已合入：** PR #187 d5030ffc2af5fe9c5b570e5b56a583e4e2946acf（pr_merge.py）

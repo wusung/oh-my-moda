@@ -43,10 +43,16 @@ Step 1：repo hash `e69e7d83`，AGENTS.md 45 行。
 - SA-208 的 PR #86（已關閉，作廢；PR 紀錄 handoff/archive/SA-208-merge-platform.md）。
 
 ### 仍排隊者
-- SA-245（#147）、SA-201（#111）、SA-172（#108）、SA-221（#141）、SA-208（#150）：五張任務皆裁決為「續做」，但目前無活躍 swe tab（名額 2/2 被 swe-20261442 SA-060-swe-ommd-regex-defect、swe-20261443 SA-180 佔用）。名額空出後，依序以 `swe-fix-start.sh <TaskID>` 在原 worktree 重開 swe 繼續修正並重推。
+- SA-245（#147）、SA-201（#111）、SA-172（#108）、SA-208（#150）：四張任務皆裁決為「續做」，但目前無活躍 swe tab（名額 2/2 被 swe-20261442 SA-060-swe-ommd-regex-defect、swe-20261443 SA-180 佔用）。名額空出後，依序以 `swe-fix-start.sh <TaskID>` 在原 worktree 重開 swe 繼續修正並重推。
+- SA-221（#141）：已裁決續做，已以 `swe-fix-start.sh SA-221` 開 swe-20261447（wD:p1A2），分支 `SA-221-swe-20261352`，不再排隊。
 
 ### 本輪新派 swe（推進器巡檢回應，2026-12-15）
-- swe-20261443 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261443，分支 SA-180-swe-20261443（swe-20261441 已關閉，SA-180 現由 swe-20261443 接續）。role_count swe 現為 2/2（CAP=2，已滿，無空位）。
+- swe-20261443 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261443，分支 SA-180-swe-20261443（swe-20261441 已關閉，SA-180 現由 swe-20261443 接續）。SA-180 已以 task_pr.py 開 PR #186（頭 65f0513e），已完工，請推進器關 tab 釋放名額。
+
+### 本輪 pr_close 與新派 swe（工作歸屬稽核回應，2026-12-15）
+- pr_close.py 174（CC-ALLTOOLS-pm-accept）：PR-CLOSE OK #174，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #174 已多餘。
+- pr_close.py 182（SA-011-pm-accept）：PR-CLOSE OK #182，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #182 已多餘。SA-011-round-limit-lead Reply 已寫：SA-011 維持 Done，不作廢、不改 backlog。
+- swe-20261447 ← SA-221（#141，Pending High，登入功能，已裁決續做），worktree 由 swe-fix-start.sh SA-221 開出，分支 `SA-221-swe-20261352`，pane wD:p1A2。role_count swe 現為 2/2（CAP=2，已滿：swe-20261442 SA-060 + swe-20261447 SA-221），無空位。
 
 ### 補充（SA-208 兩張 PR 的釐清）
 - PR #86（分支 SA-208-swe-20261249/20261265）：已關閉作廢，不續做。
