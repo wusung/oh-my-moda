@@ -39,7 +39,5 @@
 
 **裁決完成：** 2026-12-13，SA-208 PR #86 輪數上限，裁決排除到下一版，關閉 PR #86（PR-CLOSE OK #86），PR 紀錄移 handoff/archive/，backlog 標「作廢」，交 PM release-plan.sh，不續做。
 
-**Lead 最終裁定（2026-12-15，見 LEAD-dispatch-20261215-lead.md ## Reply）：** SA-208 有兩張 PR。PR #86（分支 SA-208-swe-20261249/20261265）已關閉作廢，不續做；PR #150（分支 SA-208-boot3-hooks-fmt，worktree SA-208-swe-ommd）續做「修到好」，swe-20261407 已以 `swe-fix-start.sh SA-208` 開出，交接單 handoff/SA-208-swe-20261407.md，頭重推 PR #150。Task ID SA-208 本身未取消，backlog SA-208 不應標「作廢」，應由 PM 依 release-plan.sh 改回 Pending（僅 PR #86 張作廢）。
-
 ---
 **Coordinator 執行（針對 PR #150，第 4 次退回，head 1345c171）：** 裁決「修到好，在同一分支 SA-208-boot3-hooks-fmt（worktree SA-208-swe-ommd）重派 swe」。理由：PR #150 head 1345c171 已修正第 4 次退回的 review 缺陷（jupyter 條件註冊、真實 websocket 操作，見 handoff/SA-208-merge-platform.md），SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值，僅剩與 main 衝突需 git merge main 解決，可修到好，不宜直接排除。已以 `swe-fix-start.sh SA-208` 開 swe 解衝突重推 PR #150。
