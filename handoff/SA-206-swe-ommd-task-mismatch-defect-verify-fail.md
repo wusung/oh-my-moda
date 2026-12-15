@@ -20,3 +20,15 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-206-swe-ommd-task-mismatch-defect` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #153 merge-guard FAIL（head 7f3918bcfe74a94770f4554271e369f66b5daf2a）
+**來源：** 任務分支 `SA-206-swe-ommd-task-mismatch-defect-swe-20261386` 的 PR #153 merge-guard FAIL（head 7f3918bcfe74a94770f4554271e369f66b5daf2a），PR https://github.com/wusung/oh-my-moda/pull/153
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+> 新增 bash 邏輯（scripts.md「撰寫新腳本：預設 Python」；bash_lint.py，前 5 筆）：BASH-LINT FAIL 1 7f3918b oh-my-moda/tests/acceptance/SA-206-swe-ommd-task-mismatch-defect.sh:1 new-file 新增 .sh 檔（新腳本請寫 Python：scripts/py/）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-206-swe-ommd-task-mismatch-defect` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
