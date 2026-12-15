@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-15 15:07
+
+**Done：** SA-060（PR #178）已完成全部平台收尾：CI NOREGRESS run=49481501695 base=49478900858 known=0（純文件任務，build-test 略過）；docs/test-reports/SA-060.md 與 docs/qa/SA-060.md 檔尾追加「## PR #178」並 commit（c56dca9d，pathspec 僅兩份報告，含 Co-Authored-By trailer）；worktree SA-060-qa-acceptance-sh 已移除、branch SA-060-qa-acceptance-sh 已刪除；lead（wD:pT）已以 herdr agent prompt 通知（agent_status done，已實際執行）；未動用 usage.md（無 CLI 使用者入口）、changelog（僅 PM 寫）；未手動 merge、未本機 build/test、未碰其他角色檔。

@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-15 14:42
+
+**Done：** SA-058（PR #162）已完成全部平台收尾：CI NOREGRESS run=49451713300 base=- known=0（純文件任務，build-test 略過）；docs/test-reports/SA-058.md 與 docs/qa/SA-058.md 已寫入並 commit（ccf6e130，pathspec 僅兩份報告，含 Co-Authored-By trailer）；worktree SA-058-swe-20261399 已移除、branch SA-058-swe-20261399 已刪除；lead（wD:pT）已以 herdr agent prompt 通知（agent_status done，已實際執行）；未動用 usage.md（無 CLI 使用者入口）、changelog（僅 PM 寫）；未手動 merge、未本機 build/test、未碰其他角色檔。
