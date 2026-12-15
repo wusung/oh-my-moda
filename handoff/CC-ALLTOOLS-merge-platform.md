@@ -2,9 +2,9 @@
 **PR:** #169 https://github.com/wusung/oh-my-moda/pull/169
 **分支：** CC-ALLTOOLS-qa-acceptance-sh
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-qa-acceptance-sh
-**Head：** cb3a4dada281ef4b7314fcee3bf3e3368de21e72
+**Head：** e709c3a00e49b68a022b25779ef79b583d989955
 **標題：** CC-ALLTOOLS: --tools 未知工具名 fail-closed，驗收腳本改為 Python（消除 bash new-file 違規）
-**開立：** task_pr.py 2026-12-15 12:43:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 12:53:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## CC-ALLTOOLS swe — --tools 未知工具名 fail-closed（AC-250-R04）修正重推
