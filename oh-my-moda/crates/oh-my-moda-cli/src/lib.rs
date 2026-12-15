@@ -5,3 +5,4 @@ pub mod render;
 pub mod session;
 pub mod startup;
 pub mod validate;
+pub mod welcome;
