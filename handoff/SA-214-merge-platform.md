@@ -1,18 +1,18 @@
 **Task ID:** SA-214
-**PR:** #181 https://github.com/wusung/oh-my-moda/pull/181
+**PR:** #183 https://github.com/wusung/oh-my-moda/pull/183
 **分支：** SA-214-qa-acceptance
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance
-**Head：** a7cd5838b6315576aba41a801c1316177aae3c8b
+**Head：** 0e43065bea2319f82a00887462fde7fca3515f0f
 **標題：** 驗收實測 SA-214: FAIL（qa）
-**開立：** task_pr.py 2026-12-15 16:05:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 16:19:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-214
 分支: SA-214-qa-acceptance
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance
-Head: a7cd5838 驗收實測 SA-214: FAIL（qa）
+Head: 0e43065b 驗收實測 SA-214: FAIL（qa）
 git log main..HEAD:
-a7cd5838 驗收實測 SA-214: FAIL（qa）
+0e43065b 驗收實測 SA-214: FAIL（qa）
 
 改了哪些檔與原因：
 - oh-my-moda/tests/acceptance/SA-214.sh：新增 SA-214（scratchpad directory，REQ-197）驗收腳本，在沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261215-123255 以 moda_env.py 真實執行。
