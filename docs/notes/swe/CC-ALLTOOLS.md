@@ -31,3 +31,9 @@
 **結果**：PR #170（head 15318e45）本機驗收全通過，引用 handoff/CC-ALLTOOLS-verify-fail.md：「crates/ 沒有任何改動（程式碼任務沒有程式碼）」、「BASH-LINT FAIL … 新增 .sh 檔（新腳本請寫 Python：scripts/py/）」、「PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動」。本分支 tree 上三項均不再發生：`git diff main..HEAD --stat` 僅剩 6 個 CC-ALLTOOLS 檔；`bash_lint` → BASH-LINT OK 3；`merge-guard` → GUARD PASS（crates/ +65 −0）。
 **根因**：前輪未以 `git merge main` 對齊 tree，tree 對比夾入約 30 張他任務 handoff／docs；commits 2c838e2／e709c3a 新增 tests/acceptance/CC-ALLTOOLS.sh，bash_lint 逐 commit 檢查以單一 new-file .sh 即 FAIL，追加刪除 commit 無法消除。
 **教訓**：推送前先 `git merge main` 解衝突，再以 `git diff main...HEAD --stat` 確認 tree 淨改動僅含本 Task ID 檔；新腳本一律寫 Python 放 scripts/py/，不新增 .sh；歷史違規 commit 需以 reset --soft 到 merge-base 重組單一 tree。
+
+## 2026-12-15 swe-20261424
+
+**結果**：本地驗收：`cargo check --workspace --tests` Finished（僅預先存在警告）；`cargo test --workspace --no-fail-fast` 全數子套件 0 failed（d018 終端 echo 測試於負載下曾 flaky，與本任務檔無關且該檔未異動）；`bash_lint` → BASH-LINT OK 4；`merge-guard` → GUARD PASS CC-ALLTOOLS-qa-acceptance-sh（crates/ +65 −0）。verify-fail 列舉的三項失敗（crates/ 無程式碼、新增 .sh、夾雜他任務異動）在本分支 tree 上均不再發生。
+**根因**：輪次間分支未與 main 對齊，tree 對比夾入約 30 張他任務 handoff／docs；commits 2c838e2／e709c3a 新增 tests/acceptance/CC-ALLTOOLS.sh，bash_lint 逐 commit 檢查以單一 new-file .sh 即 FAIL、無法以追加刪除 commit 消除；pm-accept 輪僅異動文件，crates/ 無程式碼觸發 merge-guard FAIL。
+**教訓**：推送前先 `git merge main` 對齊並以 `git diff main...HEAD --stat` 確認僅含本 Task ID 檔案；新腳本一律寫 Python 放 scripts/py/、repo 不新增 .sh；與 main 衝突時以 merge（不 rebase）解決，再重推同一張 PR。
