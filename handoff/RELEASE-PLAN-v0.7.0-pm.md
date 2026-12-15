@@ -15,7 +15,7 @@
 ## Reply
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = f0f2a1df；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 f0f2a1df（以本次執行的 git 輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 248311b1；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 248311b1（以本次執行的 git 輸出為準）。
 
 **執行輸出（真實）：**
 - `bash scripts/release-status.sh`：
@@ -23,7 +23,7 @@
 主執行檔：0.6.0-rc.2 @ 0615ce64｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.2 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,SA-058,SA-060,SA-065,SA-066,SA-173,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242 base=v0.6.0-rc.2 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=f0f2a1df picks=0 reverts=1
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=248311b1 picks=0 reverts=1
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 0.7.0｜排除 SA-010 SA-205 SA-208 SA-209 SA-070｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -53,7 +53,7 @@ PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀
   REVERT 4f380db SA-070｜計畫排除｜Merge pull request #161 from wusung/SA-070-backlog-exclude
 PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
-- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-15 13:36（尚未到 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
+- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-15 15:09（尚未到 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
 
 - backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；以 `rg '^\| <TaskID> |'` 嚴格行欄匹配）：
   SA-249 Pending P0 lead；SA-202 Redo High lead；SA-203 Redo High lead；D-023 Redo High lead；PARITY Pending High lead；SA-172 Pending High lead；SA-180 Pending High lead；D-020 Pending High lead；D-022 Pending High lead；SA-196 Pending High lead；SA-213 Pending High lead；SA-214 Deployed High lead（已部署，歸已出版線，不列為 v0.7.0 新開工）；SA-215 Pending High lead；SA-217 Pending High lead；SA-221 Pending High lead；SA-237 Pending High lead；SA-238 Pending High lead；D-025～D-029 Pending High（owner 欄空白，派工時與 lead 確認）；REBRAND-oh-my-jet-1 Pending High lead；SA-242 Pending High lead；SA-245 Pending Medium lead；SA-058 Pending Medium lead；SA-065 Pending Medium lead；SA-066 Pending Medium lead；SA-211 Pending Medium lead；OMMD-TASK-TRACKING Pending High PM；OMMD-UTF8-ERROR Pending High PM；SA-255 Pending P2 lead；D-024 Pending（priority 欄空白）lead；SA-220 欄位不足（行僅 3 欄，無 status/priority/owner，派工時與 lead 確認）；SA-201 Blocked（等 PM 釐清，非作廢；不列為開工）。
@@ -62,8 +62,8 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
 **本版目標任務（交 lead 派工，派工時再與 lead 核對狀態）：**
 Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
 Redo High（lead）：SA-202、SA-203、D-023
-Pending High（lead）：PARITY、SA-172、SA-180、D-020、D-022、SA-196、SA-213、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029（Pending High，owner 欄空白，派工時與 lead 確認）、REBRAND-oh-my-jet-1、SA-242
-Pending Medium（lead）：SA-058、SA-065、SA-066、SA-211、SA-245（派工時與 lead 確認優先序）
+Pending High（lead）：PARITY、SA-172、SA-180、D-020、D-022、SA-196、SA-213、SA-215、SA-217、SA-221、SA-237、SA-238、D-025～D-029（Pending High，owner 欄空白，派工時與 lead 確認）、REBRAND-oh-my-jet-1、SA-242、SA-245（backlog 實際欄位為 High；派工時與 lead 確認優先序）
+Pending Medium（lead）：SA-058、SA-065、SA-066、SA-211
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
 Pending P2（lead）：SA-255（派工時與 lead 確認優先序）
 Pending（欄位不足／空白，lead）：D-024（priority 空白）、SA-220（欄位不足，派工時與 lead 確認）
