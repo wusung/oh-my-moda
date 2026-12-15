@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-170-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2bc749e337e0f7b7c30352c83fada0025a2a837c
+**Review：** FAIL
+- CC-ALLTOOLS｜實作缺陷｜PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動：docs/qa/D-020.md、docs/qa/SA-070.md、docs/test-reports/D-020.md、docs/test-reports/SA-070.md（他任務 QA／測試報告）、docs/usage.md（D-020 非法 UTF-8 節）、docs/bootstrap/ommd-watch.md（SA-076 監看日誌）、docs/releases/next.md（PM 出版計畫）、oh-my-moda/docs/requirements/backlog.md（SA-206 Deployed→Done）、oh-my-moda/docs/acceptance/SA-206-swe-ommd-task-mismatch-defect.md（PM 判定）、29 張 handoff／合併單／收尾單（PR-108/PR-111/PR-141/PR-156/PR-158/PR-160/PR-161/PR-162/PR-163/PR-164-review、MAIN-SYNC-FAIL、MERGE-UNKNOWN、RELEASE-PLAN、SA-058/SA-070/SA-073/SA-172/SA-175/SA-201/SA-206/SA-208/SA-213/SA-221/SA-245 合併單等、TASKPR-SA-058/TASKPR-SA-175 triage、SA-048 archive）。違反「只修本任務的問題」與「與任務無關的改動」檢查；與 PR #169 同一失敗原因（夾雜非本任務異動）。crates/ --tools fail-closed 程式碼本身無明顯正確性缺陷，但分支 tree 被非本任務文件污染，需以 `git diff main...HEAD --stat` 確認僅含 CC-ALLTOOLS 檔案後重推。

@@ -52,3 +52,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #170 review agent FAIL（head 2bc749e337e0f7b7c30352c83fada0025a2a837c）
+**來源：** 任務分支 `CC-ALLTOOLS-qa-acceptance-sh` 的 PR #170 review agent FAIL（head 2bc749e337e0f7b7c30352c83fada0025a2a837c），PR https://github.com/wusung/oh-my-moda/pull/170
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CC-ALLTOOLS｜實作缺陷｜PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動:docs/qa/D-020.md、docs/qa/SA-070.md、docs/test-reports/D-020.md、docs/test-reports/SA-070.md（他任務 QA／測試報告）、docs/usage.md（D-020 非法 UTF-8 節）、docs/bootstrap/ommd-watch.md（SA-076 監看日誌）、docs/releases/next.md（PM 出版計畫）、oh-my-moda/docs/requirements/backlog.md（SA-206 Deployed→Done）、oh-my-moda/docs/acceptance/SA-206-swe-ommd-task-mismatch-defect.md（PM 判定）、29 張 handoff／合併單／收尾單（PR-108/PR-111/PR-141/PR-156/PR-158/PR-160/PR-161/PR-162/PR-163/PR-164-review、MAIN-SYNC-FA
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open CC-ALLTOOLS` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
