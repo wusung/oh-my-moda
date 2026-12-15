@@ -31,7 +31,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import pr_policy  # noqa: E402
 
 DEFAULT_RS = "oh-my-moda"
-RE_DOC_ONLY = re.compile(r"^\s*\*\*純文件(?:：|:)\*\*\s*是", re.M)
+RE_DOC_ONLY = re.compile(r"^\s*\*\*純文件[：:]\s*(?:\*\*\s*是|是\s*\*\*)", re.M)   # 也收「**純文件： 是**」（2026-12-15 #159 粗體包到「是」被判沒標記，重推同 head 卡住）
 RE_BIG_DEL = re.compile(r"^\s*\*\*大量刪除(?:：|:)\*\*\s*\S", re.M)
 BASH_LINT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bash_lint.py")
 

@@ -195,6 +195,8 @@ class Guard(Repo):
         self.assertEqual(self.guard(h, "**純文件：** 是\n"), [])
         self.assertEqual(self.guard(h, "說明\n**純文件:** 是（只改文件）\n"), [])
         self.assertTrue(self.guard(h, "**純文件：** 否\n"))
+        self.assertEqual(self.guard(h, "**純文件： 是**\n"), [], "粗體包到「是」也算（#159）")
+        self.assertTrue(self.guard(h, "**純文件： 否**\n"))
 
     def test_big_delete(self):
         lines = "".join(f"// {i}\n" for i in range(10))
