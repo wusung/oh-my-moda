@@ -461,7 +461,8 @@ fn resume_by_id() {
 }
 
 /// FR-010-13 / PM ruling 4: `--resume <name>` — unique hit loads,
-/// multiple hits exit 2 with candidates, zero hits exit 1.
+/// multiple hits exit 2 with candidates, zero hits (not a UUID, no such name)
+/// exit 2 as a format error (REQ-010 AC-010-02, D-022).
 #[test]
 fn resume_by_name() {
     let fx = fixture("resume-name");
@@ -538,10 +539,10 @@ fn resume_by_name() {
         .args(["--resume", "no-such-name", "--print", "hi"])
         .output()
         .expect("spawn none");
-    assert_eq!(out_none.status.code(), Some(1));
+    assert_eq!(out_none.status.code(), Some(2));
     let stderr_none = String::from_utf8_lossy(&out_none.stderr);
     assert!(
-        stderr_none.contains("session not found"),
+        stderr_none.contains("invalid session id format"),
         "stderr: {stderr_none}"
     );
 }
