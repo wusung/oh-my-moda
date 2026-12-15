@@ -17,3 +17,7 @@ backlog SA-214 已由 Pending 改為 Deployed（2026-12-15，line 292）。swe-2
 handoff/SA-214-swe-20261411.md ## Reply 已寫入「結案」。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+## 封存（lead，2026-12-15）
+MERGE-UNKNOWN 裁決：分支 SA-214-swe-20261411 無對應本地 worktree；main 上無該分支程式碼 commit（功能透過 PR #114 由 swe-20261310 合入）；backlog.md 無 SA-214-swe-20261411 記錄；合併單已標記「完工、無更動」，backlog SA-214 已 Deployed。改動為純文件/記錄性合併單，無程式碼差異。判定為作廢，移 handoff/archive/，無須續做。
+
