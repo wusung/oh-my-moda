@@ -1,22 +1,27 @@
 **Task ID:** SA-214
-**PR:** #181 https://github.com/wusung/oh-my-moda/pull/181
+**PR:** #184 https://github.com/wusung/oh-my-moda/pull/184
 **分支：** SA-214-qa-acceptance
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance
-**Head：** a7cd5838b6315576aba41a801c1316177aae3c8b
-**標題：** 驗收實測 SA-214: FAIL（qa）
-**開立：** task_pr.py 2026-12-15 16:05:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 81df516a76676444836f3c18ff2f779362dd9267
+**標題：** SA-214: 移除 SA-214.sh，驗收指令改寫進驗收報告
+**開立：** task_pr.py 2026-12-15 16:33:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-214
 分支: SA-214-qa-acceptance
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance
-Head: a7cd5838 驗收實測 SA-214: FAIL（qa）
+Head: 81df516a SA-214: 移除 SA-214.sh，驗收指令改寫進驗收報告，還原 handoff/ 至 main 合流點
 git log main..HEAD:
-a7cd5838 驗收實測 SA-214: FAIL（qa）
+aa579a9c SA-214: 重建為單一純文件 commit（移除含 SA-214.sh 新增的舊 commit，消除 bash_lint new-file 違規）
+87ac908b SA-214: 還原 handoff/ 至 main 合流點，移除 task PR 對交接單的異動
+cde07f5e SA-214: 修正 PR #181 merge-guard FAIL，回退含 SA-214.sh 的 a7cd5838，handoff/ 保持 main 合流點，補寫 swe-20261436 筆記
+81df516a SA-214: 移除 SA-214.sh，驗收指令改寫進驗收報告，還原 handoff/ 至 main 合流點
 
 改了哪些檔與原因：
-- oh-my-moda/tests/acceptance/SA-214.sh：新增 SA-214（scratchpad directory，REQ-197）驗收腳本，在沙盒 /home/ubuntu/Workspace/ommd-sandbox/20261215-123255 以 moda_env.py 真實執行。
-- oh-my-moda/docs/acceptance/SA-214.md：新增 SA-214 驗收實測報告，結尾 QA 實測：FAIL（待 PM 判定）。
+- oh-my-moda/tests/acceptance/SA-214.sh：刪除。新腳本須以 Python 放 scripts/py/（scripts.md），tests/acceptance/ 不新增 .sh；此為先前 merge-guard BASH-LINT FAIL（new-file）的原因。
+- oh-my-moda/docs/acceptance/SA-214.md：驗證指令改寫進驗收報告表格，不參照已刪除的腳本；結尾 QA 實測：FAIL（待 PM 判定）。
+- docs/notes/swe/SA-214.md：補 2026-12-15 swe-20261438 筆記（結果／根因／教訓）。
+- handoff/、docs/bootstrap/ommd-watch.md：還原至 main 合流點（task PR 不得改 handoff/）。
 
 驗收條件：
 部署 bin=ommd @ 0615ce64（~/.local/state/oh-my-moda/deployed.json tasks="D-019 SA-206 SA-212 SA-248"，未含 SA-214），故 scratchpad 未實作：
