@@ -27,7 +27,7 @@
 主執行檔：0.6.0-rc.3 @ 78bf1e5c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.3 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 base=v0.6.0-rc.3 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-197,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=e08f8c72 picks=0 reverts=1
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-197,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=c631dd47 picks=0 reverts=1
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 0.7.0｜排除 SA-010 SA-205 SA-208 SA-209 SA-070｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -50,8 +50,8 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：SA-248
 
 - `release-plan.sh`：各排除／略過項逐項判斷後全部保留，欄位無變更。已執行：
 
-  - `release-plan.sh 0.7.0 SA-010 SA-205 SA-208 SA-209 SA-070` → `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 ee04ac73`
-  - `release-plan.sh --skip 3dfe7c3b3350` → `PLAN OK 略過 3dfe7c3b3350 4e87062b`
+  - `release-plan.sh 0.7.0 SA-010 SA-205 SA-208 SA-209 SA-070` → `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 86d287b0`
+  - `release-plan.sh --skip 3dfe7c3b3350` → `PLAN OK 略過 3dfe7c3b3350 c631dd47`
 
   計畫檔 docs/releases/next.md 現狀：`**排除：** SA-010 SA-205 SA-208 SA-209 SA-070`、`**納入：** SA-212@0.6.0`、`**略過：** 3dfe7c3b3350`。逐項判斷：SA-070 保留（backlog Pending Medium，註記「v0.7.0 排除：PR #152 退回 4 輪超過輪數上限，CI lint 持續失敗（module_lint 基準），延期到下一版；見 handoff/SA-070-exclude-pm.md」）；SA-205 保留（backlog 標 Excluded；device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估）；SA-010 保留（lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派）；SA-208 保留（lead 2026-12-13 裁決排除，延到下一版：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地）；SA-209 保留（Excluded，延到下一版：前置 REQ-005 未落地，swe-20261283 0 commit 已停工）。略過 3dfe7c3b3350 保留（該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先，已隨舊線出貨；skip 欄跨版延續，防止被誤 cherry-pick 進任何線；無證據顯示應移除）。
 
@@ -59,14 +59,14 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：SA-248
 
 ```
 PLAN-SOURCE main:docs/releases/next.md
-PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@2e90fa7b 切點=main@2e90fa7b
+PLAN-PICKS v0.7.0-rc.1 開放線（切分支；切下去即凍結，寫切點紀錄）基底=main@c631dd47 切點=main@c631dd47
   任務：BOOT-3 D-020 D-022 SA-058 SA-060 SA-065 SA-066 SA-173 SA-197 SA-211 SA-213 SA-214 SA-215 SA-217 SA-220 SA-238 SA-242 SA-255
   計畫排除：SA-010 SA-070 SA-205 SA-208 SA-209
   REVERT 4f380db SA-070｜計畫排除｜Merge pull request #161 from wusung/SA-070-backlog-exclude
 PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；計畫略過不適用）
 ```
 
-- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-15 20:57（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
+- cadence：新版號 18:00 後開始整合、每天一次；本地時間現在 2026-12-15 21:33（已過 18:00 整合窗口）。無論窗口與當日是否已切過新版號，release.sh 在規劃完成前不會切 v0.7.0-rc.1；本規劃也不預先切 v0.7.0-rc.1 分支。切分支時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號（最新 cut 紀錄 v0.6.0 @ 2026-12-13 18:09，非今日），故今日 18:00 後窗口即可切；待正式線、hotfix 照常；無出版 hold。
 
 - backlog 目標任務核對（oh-my-moda/docs/requirements/backlog.md；以 `rg '^\| <TaskID> |'` 嚴格行欄匹配）：
 
@@ -147,10 +147,10 @@ SA-255（啟動畫面／歡迎框）與 REBRAND-oh-my-jet-1（商標 oh my moda 
 
 **版號與 rc.1 切分支時機：**
 - 版號：v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR；大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0）。
-- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-15 20:57 已過 18:00 整合窗口，今日窗口即可切。v0.6.0-rc.2 已存在（主執行檔 0.6.0-rc.2 @ 0615ce64）；「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
+- rc.1 切分支：**本規劃不切，也不預先切 v0.7.0-rc.1 分支**（release.sh 在規劃完成前不會切 rc.1；待正式線、hotfix 照常）。時機由 release.sh cadence 排程決定：每天 18:00 後且當日未切過新版號；今日 2026-12-15 21:33 已過 18:00 整合窗口，今日窗口即可切。v0.6.0-rc.2 已存在（主執行檔 0.6.0-rc.2 @ 0615ce64）；「最新待正式線 rc.1 尚未成功」的不增生版號阻塞不再適用；v0.6.0 WAIT（SA-248 尚未驗收判定）為單一線 WAIT，僅擋該線，不擋開放線 v0.7.0。無出版 hold。
 
 **本版目標任務：** 已詳列於上方 backlog 核對區塊（Pending P0 SA-249；Redo High SA-202/SA-203/D-023/SA-214；Pending High PARITY/SA-172/SA-180/D-020/D-022/SA-213/SA-215/SA-217/SA-221/SA-237/SA-238/SA-242；Pending Medium SA-058/SA-065/SA-066/SA-197/SA-211/SA-245；Pending P2 SA-255；SA-201 Blocked）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 
-**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 ee04ac73`；`PLAN OK 略過 3dfe7c3b3350 4e87062b`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
+**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 86d287b0`；`PLAN OK 略過 3dfe7c3b3350 c631dd47`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
 
-**規劃完成：2026-12-15 20:57:45**
+**規劃完成：2026-12-15 21:33:21**
