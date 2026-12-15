@@ -7,3 +7,11 @@
 **根因**：main 在本分支建立後併入 SA-255（a82c8861），重寫 `oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs`（歡迎框邏輯移入 `welcome.rs`，標題已用 `PRODUCT_NAME = "oh my jet"`），本任務同一檔同一區域改了歡迎框標題，兩者在 `interactive.rs` 衝突；`docs/changelog.md` 亦可能重疊。
 
 **教訓**：重推前先確認 main 是否前進；同一檔的並行任務須以 `git merge main` 解衝突，並以 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 驗證後再重推，不得假設舊 head 仍可直接合併。
+
+## 2026-12-15 swe-20261394
+
+**結果**：merge-guard FAIL：`crates/` 無程式碼改動，純文件任務須在 PR 說明寫「**純文件：** 是」（見 /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-verify-fail.md）；分支衝突已於前輪以 `git merge main` 解決（HEAD 19f94deb），本輪未再動程式碼。
+
+**根因**：前一輪已把 `interactive.rs` 與 main 合併並提交，但未以 task_pr.py 重推更新 PR #155 說明；merge-guard 依 PR 說明判斷純文件任務，缺「**純文件：** 是」標記而擋下。
+
+**教訓**：重推時須同時以 task_pr.py 寫入完整 PR 說明（含純文件標記、驗收條件與 `git log --oneline main..HEAD`），不只 commit；本地 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆須先跑通（本輪 642 passed / 0 failed）。
