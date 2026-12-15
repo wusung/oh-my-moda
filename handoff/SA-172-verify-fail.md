@@ -39,3 +39,9 @@ FR-172-09（blockReads 讀取例外）：採 OQ-4 已裁決內容。例外清單
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-172` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 退回（推進器規則 10）
+
+**退回原因：** 衝突（task PR #108 與 main 衝突，且無負責的 swe tab）。
+
+**事實核對：** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-172-swe-20261302` 分支 `SA-172-swe-20261302` 與 main 衝突，須以 `git merge main` 解衝突後 commit，再以 `task_pr.py open SA-172` 重推重新 review。不得代解；修正內容以 verify-fail 記載的實作缺陷為準（`block.rs` 型別缺陷、`block/tests.rs` `unset_no_change` 型別不一致）。

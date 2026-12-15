@@ -12,8 +12,11 @@ pub mod subagent;
 pub mod memory;
 pub mod agent;
 pub mod enter_plan_mode;
+pub mod enter_worktree_tool;
 pub mod exit_plan_mode;
+pub mod exit_worktree_tool;
 pub mod jupyter;
+pub mod worktree_access;
 
 pub use fs::FsTool;
 pub use memory::MemoryTool;
@@ -29,7 +32,9 @@ pub use sendmessage::SendMessageTool;
 pub use subagent::{CreateSubagentTool, GetSubagentTool, ListSubagentsTool, TerminateSubagentTool};
 pub use agent::AgentTool;
 pub use enter_plan_mode::EnterPlanMode;
+pub use enter_worktree_tool::EnterWorktreeTool;
 pub use exit_plan_mode::ExitPlanMode;
+pub use exit_worktree_tool::ExitWorktreeTool;
 pub use jupyter::JupyterTool;
 
 use async_trait::async_trait;

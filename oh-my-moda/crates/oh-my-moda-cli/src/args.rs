@@ -322,6 +322,16 @@ pub struct Args {
     #[arg(long)]
     pub(crate) name: Option<String>,
 
+    /// Enable Chrome browser UI (on by default when Chrome integration is available).
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) chrome: bool,
+
+    /// Do not launch or connect to the Chrome browser UI; keep the session in
+    /// terminal mode. Takes precedence over `--chrome` when both are given
+    /// (REQ-058 / AC-058-02).
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) no_chrome: bool,
+
     /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_session_persistence: bool,
@@ -422,6 +432,14 @@ pub struct Args {
     /// Enable VS Code Insiders built-in editor
     #[arg(long)]
     pub(crate) vscode_insiders: bool,
+}
+
+impl Args {
+    /// `--no-chrome` wins over `--chrome` when both are present (REQ-058 / FR-058-02).
+    #[allow(dead_code)]
+    pub(crate) fn chrome_enabled(&self) -> bool {
+        self.chrome && !self.no_chrome
+    }
 }
 
 /// Parse the --permission-prompts value. Returns an error listing valid values on failure.

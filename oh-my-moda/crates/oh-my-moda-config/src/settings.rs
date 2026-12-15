@@ -7,6 +7,11 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod context;
+mod worktree;
+pub use context::ContextSettings;
+pub use worktree::WorktreeSettings;
+
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
@@ -114,6 +119,9 @@ pub struct Settings {
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
+    /// Worktree configuration (REQ-189).
+    #[serde(default)]
+    pub worktree: WorktreeSettings,
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
@@ -172,10 +180,11 @@ impl Default for Settings {
             permissions: PermissionsSettings::default(),
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
-                skills: SkillsSettings::default(),
-                context: ContextSettings::default(),
-                sandbox: SandboxSettings::default(),
-                permissions_fail_closed: false,
+            skills: SkillsSettings::default(),
+            context: ContextSettings::default(),
+            worktree: WorktreeSettings::default(),
+            sandbox: SandboxSettings::default(),
+            permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
                 model_policy_raw: PolicyRaw::default(),
@@ -345,6 +354,9 @@ pub struct PermissionsSettings {
     /// Directory for saving plan files (default: "~/.moda/plans")
     #[serde(default = "default_plans_directory")]
     pub plans_directory: String,
+    /// 設為 true 時整體封鎖所有寫入工作樹外的檔案嘗試（REQ-189 FR-189-10）。
+    #[serde(default)]
+    pub block_writes_outside_working_directories: bool,
 }
 
 #[derive(Debug, Deserialize, Clone, Default)]
@@ -501,30 +513,6 @@ pub struct SkillsSettings {
 
 impl SkillsSettings {
     fn default_auto_load() -> bool {
-        true
-    }
-}
-
-/// Context management configuration
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct ContextSettings {
-    /// Enable automatic context compaction. Can be "auto", "tokens:<threshold>", or "disabled"
-    #[serde(default)]
-    pub autocompact: String,
-    /// Maximum summary length as percentage of original (0-100)
-    #[serde(default = "ContextSettings::default_summary_length")]
-    pub summary_length: u8,
-    /// Whether to preserve /remember items during compaction
-    #[serde(default = "ContextSettings::default_preserve_remember")]
-    pub preserve_remember: bool,
-}
-
-impl ContextSettings {
-    fn default_summary_length() -> u8 {
-        30 // 30% of original length by default
-    }
-
-    fn default_preserve_remember() -> bool {
         true
     }
 }
@@ -920,6 +908,7 @@ impl Settings {
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let context = section!("context", ContextSettings);
+        let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
@@ -935,6 +924,7 @@ impl Settings {
             hooks,
             skills,
             context,
+            worktree,
             sandbox,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
