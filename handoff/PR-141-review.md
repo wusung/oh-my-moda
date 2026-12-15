@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-141-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e0144f41036a45b4ccd0775e92877f5a73dc66bf
+**Review：** FAIL
+- SA-221｜實作缺陷｜commands/auth 端的 AuthCommands 型別不統一：crates/oh-my-moda-cli/src/commands/auth/args.rs 既 `use crate::commands::auth::AuthCommands` 再自行定義 `pub(crate) enum AuthCommands`（同名異型），`Commands::Auth` 綁的是 args.rs 端的型別；而 crates/oh-my-moda-cli/src/commands/auth/mod.rs 另定義 `AuthCommands` 並以 `pub(crate) async fn run(cmd: AuthCommands)` 接收，app.rs 把 args.rs 端的值傳入 `commands::auth::run(auth_cmd)`，型別不相容，無法通過 `cargo check` 編譯。與 PR 聲稱的本機驗收（cargo check --workspace --tests 通過）及 FR-221-02 命令入口需求矛盾，須統一為同一 AuthCommands、重新編譯通過後再重推。
+
+兩項修正本身符合驗收條件：credential.rs AuthSource::None 回傳 CredentialMethod::None（as_str "none"），滿足 FR-221-06 未登入 method 輸出 "none"、與 loggedIn:false／source:"none" 一致；login.rs resolve_provider 在 TTY 且未給 --provider 時列出可選 provider（moda 排第一，Enter 預設），非 TTY 維持以 moda 預設，滿足 FR-221-02。未動到 scripts／hooks／.claude／.github／AGENTS.md；無備份／暫存檔、無巢狀重複目錄、無衝突標記；所有 .rs 均在 crates/ 下，diff 內不含憑證值。建議平台／qa 補確認三項非阻礙觀察：(1) docs/notes/swe/SA-221.md 與 oh-my-moda/docs/notes/swe/SA-221.md 並存兩份 swe 筆記，內容與時間戳不同；(2) status.rs 輸出 expires_at，REQ-221 FR-221-06 寫的是 expiresAt（M0-M2 欄位皆為 null 並被 skip_serializing_if，第一階段不影響，第二階段需統一）；(3) app.rs 中 tracing_subscriber 的呼叫僅有換行格式化，與本任務行為無關。
