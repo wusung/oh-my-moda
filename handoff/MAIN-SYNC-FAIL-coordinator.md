@@ -21,3 +21,12 @@
 **Notes:** 本腳本不推送、不 abort 別人的 merge、不碰工作樹的未提交改動。
 
 ## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** PR #158 (SA-048-backlog-status-correction) 已合入 GitHub (68451507)，本機 main (171d1abc) 落後 origin/main。主 working tree 未提交改動（oh-my-moda/docs/requirements/backlog.md）擋住 `git merge`（would be overwritten by merge）。此為技術做法／檔案處置，由 Lead 裁決，不問使用者；不涉及權限、破壞性不可逆操作、碰遠端、資源上限或合約成本，故不上報使用者。需由 lead 指派具體 swe，將 backlog.md 的未提交改動搬回對應 worktree，然後本機 main 方可同步 origin/main。
+**派給誰:** lead（指派具體 swe 清理主 tree 未提交改動，搬回其 worktree；然後執行 main_sync 同步）
+**不需修:** 否（主 tree 不得留下擋住 sync 的未提交改動，必須清理才能同步 origin/main）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-SYNC-FAIL-coordinator.md
+**預計驗證方式:**
+- 確認 oh-my-moda/docs/requirements/backlog.md 的未提交改動已搬回對應 swe worktree（主 tree `git status --short` 此檔為空）
+- 確認本機 main 與 origin/main 同步（執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`）
+- 確認 PR #158 的變更已反映在本機 main

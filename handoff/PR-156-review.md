@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-156-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 18d43fe9654fbcc7b3b2679ef7b5e9ebe164df46
+**Review：** PASS
+
+判定摘要：D-020 核心改動（interactive.rs、新增 line_input.rs 與 line_input/tests.rs、整合測試 tests/d020_invalid_utf8.rs）已逐行核對：TTY 下非法 UTF-8 輸入由 classify 回傳 NextLine::Skip，警告寫入 stderr 後 continue，session 不終止，符合驗收條件第 3 點；非 TTY stdin 與讀取錯誤維持列印 "Error reading input" 並 exit 1，不吞錯誤；EOF 維持 "Goodbye!" 離開。lib.rs 新增 `pub mod line_input;`；line_input.rs 所需 libc 為 workspace 已有依賴，測試用 `#[cfg(test)] mod tests;` 與 RawLine/NextLine 變體在 interactive.rs match 中齊全；scripts/module-baseline.json 互動迴圈基準 298→311 與該檔新增行數一致。其餘改動為 `git merge main` 帶入的 platform 交接單記錄（MAIN-SYNC-FAIL-coordinator、PR-157-done、REBRAND-oh-my-jet-1 merge/verify-fail、SA-175、SA-213）與 module-baseline.json，屬文件紀錄，不含程式碼缺陷、憑證、衝突標記、備份暫存檔或巢狀重複目錄；未發現與任務無關的程式碼改動。requirements/sa 中未找到與 D-020 對應的 REQ 編號，PR 說明亦未引用，故不另核對 REQ。
+註：本會話 Bash 不可用，未在本機執行 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`；前述兩項驗收條件以 CI / merge-guard 最終判定為準（背景已說明由腳本判定）。
