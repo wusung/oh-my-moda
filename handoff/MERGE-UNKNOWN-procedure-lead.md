@@ -14,7 +14,7 @@
 5. Bash：`bash -c '. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh; merge_facts /home/ubuntu/Workspace/oh-my-moda/handoff/<ID>-merge-platform.md'`（作廢則檔案已不在，貼 `ls handoff/archive/<ID>-merge-platform.md`），貼真實輸出為證。
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received.
 ## Reply
-**Decision:** 經事實核對，SA-250-changelog-2.1.347 的合併單：PR #149 已合入 GitHub (2e33a1e4)，本機 main 含該分支程式碼 commit (2e33a1e4 Merge pull request #149, 261b2349 changelog: 吸收 SA-256~265 進 backlog, 99168e72 handoff: SA-250-changelog-2.1.347 合併派工單)；無對應本地 worktree；無本地分支（僅 remotes/origin/SA-250-changelog-2.1.347）；SA-250-changelog-2.1.347 不在 backlog.md 中；改動為純文件變更（docs/requirements/*）。判定為分支已合入 main，改動已過期，**作廢**，移 handoff/archive/。**派給誰:** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-250-changelog-2.1.347-merge-platform.md **預計驗證方式:** 
-- 確認 handoff/archive/SA-250-changelog-2.1.347-merge-platform.md 存在（已作廢）
-- 確認 git log --oneline main --grep 'SA-250-changelog-2.1.347' 顯示 2e33a1e4、261b2349、99168e72
-- 確認 git worktree list 不含 SA-250-changelog-2.1.347
+**Decision:** 經事實核對，SA-048 的合併單：PR #158 已合入 GitHub (68451507)，本機 main 含該分支程式碼 commit (68451507 Merge pull request #158 from wusung/SA-048-backlog-status-correction, 64b7bf0b backlog: SA-048、SA-216 改回 In Progress, c229854e done-audit: 每日 Done 稽核裁決, 49a7f5e1 handoff: SA-048 backlog 狀態更正 task PR #158 紀錄, c93e7c39 PR-158 SA-048: 合入收尾報告)；無對應本地 worktree；無本地分支（僅 remotes/origin/SA-048-backlog-status-correction）；SA-048 在 backlog.md 中（狀態 In Progress）；改動為純文件變更（docs/requirements/backlog.md 狀態更正）。判定為分支已合入 main，改動已過期，**作廢**，移 handoff/archive/。**派給誰:** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-048-merge-platform.md **預計驗證方式:** 
+- 確認 handoff/archive/SA-048-merge-platform.md 存在（已作廢）
+- 確認 git log --oneline main --grep 'SA-048' 顯示 68451507、64b7bf0b、c229854e、49a7f5e1、c93e7c39
+- 確認 git worktree list 不含 SA-048-backlog-status-correction
