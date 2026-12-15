@@ -210,6 +210,7 @@ expect deny "主 tree commit 未以 -- 指定路徑" $GH "$(bj 'git commit -m x'
 expect allow "主 tree commit -- <自己的檔案>" $GH "$(bj "git -C $R commit -m x -- a.txt" /tmp)"
 expect deny "主 tree commit -a" $GH "$(bj 'git commit -a -m x -- a.txt' "$R")"
 expect deny "主 tree commit 程式碼（9fdbd920）" $GH "$(bj 'git commit -m x -- oh-my-moda/crates/a.rs' "$R")"; expect deny "主 tree commit scripts/（絕對路徑）" $GH "$(bj "git commit -m x -- $R/scripts/py/a.py" "$R")"
+expect allow "主 tree commit qa 驗收檔（oh-my-moda/docs、tests/acceptance；2026-12-15 qa 被擋）" $GH "$(bj 'git commit -m x -- oh-my-moda/docs/acceptance/D-1.md oh-my-moda/tests/acceptance/D-1.sh' "$R")"; expect deny "主 tree commit oh-my-moda/tests/ 其他（非 acceptance）" $GH "$(bj 'git commit -m x -- oh-my-moda/docs/a.md oh-my-moda/tests/x.rs' "$R")"
 expect allow "主 tree commit 交接單（絕對路徑含 repo 名）" $GH "$(bj "git commit -m x -- $R/handoff/a.md" "$R")"
 expect deny "主 tree add -A" $GH "$(bj 'git add -A' "$R")"
 expect deny "主 tree add ." $GH "$(bj 'git add .' "$R")"
