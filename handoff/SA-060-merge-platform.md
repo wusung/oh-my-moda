@@ -29,3 +29,5 @@ Head: 4f8566b9
 不合併、不直接執行 gh；合併由 pr-merge.sh / 推進器依 merge-guard、CI、review 判定。
 **純文件：** 是
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #178 299bb0313944099067041fdb9fcc59981668114e（pr_merge.py）

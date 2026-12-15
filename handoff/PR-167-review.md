@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-167-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bef218718664dc9c769b7eb17392fe197c8e89cd
+**Review：** PASS
+
+三個 commit 與 diff 一一對應（3bebaecc 寬鬆 RE_DOCONLY 並加測試；16dd2868 新增 handoff/ 守衛並加測試；bef21871 補兩分支註解）。RE_DOCONLY 新式 `^\s*\*\*純文件[：:]\s*(?:\*\*\s*是|是\s*\*\*)` 是舊式的嚴格超集：`**純文件：** 是`、`**純文件:** 是（只改文件）` 皆命中第一分支（`:` 後緊接 `**`），`**純文件： 是**` 命中第二分支；既有 scripts/tests/test_pr_per_task.py：196 不會回歸（先前 PR-167 失敗交接單的此項異議，其 Reply 已結案為不成立，並已在本 head 補註兩分支說明）。handoff/ 守衛以 `rev-parse --verify` 比較 head 與本機 main 的 blob，內容相同（swe 併入本機 main）不攔，內容不同或新增則 FAIL，符合「交接單只在主 tree 維護」（#160 事故）。新增的 unit test 兩筆分別覆蓋攔與不攔。未觸及 pr_policy.py 定義的資源類／策略面路徑，PASS 後由 platform 以腳本自動合併，無需使用者 GitHub 合併。checks.md 列出的 scripts/tests/test_pr_per_task.py:116「openai-key」為誤植，該行為 task_id 斷言，diff 內無憑證或憑證路徑。流程層小觀察：reference 檔（scripts.md／lifecycle.md）對 merge-guard 僅列綱要，新增的 handoff 守衛未同步寫入，建議併入文件維護 PR 補齊，不阻擋本審查。
