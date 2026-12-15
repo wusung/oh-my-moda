@@ -1,30 +1,40 @@
 **Task ID:** SA-214
-**PR:** #172 https://github.com/wusung/oh-my-moda/pull/172
-**分支：** SA-214-swe-20261422
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215
-**Head：** ca8a17d31932e2507aac49b79a7dd5d9c3d8da85
-**標題：** coordinator: commit SA-214 qa materials + SA-175 audit + backlog Deployed updates (SA-197, SA-214)
-**開立：** task_pr.py 2026-12-15 14:05:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #114 https://github.com/wusung/oh-my-moda/pull/114
+**分支：** SA-214-swe-20261310
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261310
+**Head：** 0662367a5bfa9847beb876321ae9aadb85efefff
+**標題：** 合併 main 解 agent.rs 衝突並更新 module 基準（REQ-197）
+**開立：** task_pr.py 2026-12-15 03:11:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-214 (綜合處理多個半成品)
-分支: SA-214-swe-20261422
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215/oh-my-moda
+Task ID: SA-214
+Branch: SA-214-swe-20261310
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261310
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-swe-20261349.md（輪數上限裁決：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-round-limit-lead.md，lead 續做）
 
-本 PR 將主 tree 中 4 個超過 30 分鐘未處理的未追蹤／未提交檔案，以及 QA 抽審檔，統一 commit 並開 PR：
+本次修正與原因（PR #114 head 57790838 與 main 衝突）：
+- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs：git merge main 唯一衝突。main 的 REQ-238 環境資訊注入（SA-238，PR #119）與本分支 REQ-197-03 scratchpad 說明段改同一位置，兩段都保留；順序 core → tool policy → agent type → CLAUDE.md → 環境資訊 → scratchpad（非 bare）→ append。
+- scripts/module-baseline.json：合併後 agent.rs::run 164 > 分支基準 156，以 module_lint --write-baseline 依實際值更新；164 仍低於 main 基準 191。main.rs 251、main.rs::main 141 同步下修。
+- docs/notes/swe/SA-214.md：補 swe-20261349 筆記。
 
-1. oh-my-moda/docs/requirements/backlog.md（modified）
-   - SA-197 Pending→Deployed（PR #114 head 2604abfb 已合入 main，swe-20261411 cargo check/test 均通過，收尾完成）
-   - SA-214 Pending→Deployed（同上，PR #114 已合入）
-2. oh-my-moda/docs/acceptance/SA-214.md（new）：qa SA-214 驗收實測（deployed 0.6.0-rc.2 無 scratchpad 實作，FAIL，待 PM 判定）
-3. oh-my-moda/tests/acceptance/SA-214.sh（new）：qa SA-214 驗收腳本（AC-197-01/02/03/06/07/08/09/11 FAIL，04/05/10 SKIP）
-4. oh-my-moda/tests/acceptance/CC-ALLTOOLS.sh（new）：qa CC-ALLTOOLS 驗收腳本（AC-250-R04 #1 PASS，#2 FAIL，3-7 SKIP，exit 1；--tools "bogus" 未列有效工具名，不符 AC-250-R04）
-5. oh-my-moda/docs/qa/audit/SA-175.md（new）：QA 抽審 AUDIT PASS（29 req175 + 1 subagent 測試全綠，workspace 全過）
+（本次重跑 task_pr.py 僅為刷新 PR 紀錄：交接單 Reply 晚於 PR 紀錄寫入，head 仍為 0662367a，程式碼無變動。）
 
-本機驗收（CI 仍為最終判定）：
-- 工作tree 內無需 cargo check（僅文件/腳本，非 Rust 程式碼）
-- CC-ALLTOOLS.sh 已實測：exit 1（#2 FAIL，不判定 PASS）
-- SA-214.sh 對應 deployed binary 0.6.0-rc.2，無 scratchpad 實作，FAIL
+Commits ahead of main:
+0662367a SA-214: 合併 main 解 agent.rs 衝突並更新 module 基準（REQ-197）
+57790838 SA-214: 修正 PR #114 CI FAIL：module_lint 超標、Windows 編譯錯誤、scratchpad 測試未掛載（REQ-197）
+67cb1b3b Merge branch 'main' into SA-214-swe-20261310
+f740af95 SA-214: 修正 PR #114 與 main 衝突，移除重複 Windows scratchpad QA 報告（REQ-197）
+5613c119 SA-214: 修正 PR #114 review 失敗項目（REQ-197）
+1d1a0c8e SA-214: 修正 PR #114 review 失敗的四項缺陷（REQ-197）
+75222d8b SA-214: 實作會話暫存目錄 (REQ-197)
 
-不合併、不直接執行 gh；合併由 pr-merge.sh / 推進器依 merge-guard、CI、review 判定。
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+驗收條件（REQ-197 / FR-197-01..10、AC-197-10）與本機結果（head 0662367a）：
+- cargo check --workspace --tests：rc=0
+- cargo test --workspace --no-fail-fast：rc=0，598 passed、0 failed；scratchpad::tests 9 項出現在輸出且全過
+- python3 -I scripts/py/module_lint.py --base origin/main：MODULE-LINT OK 126
+- cargo check --workspace --target x86_64-pc-windows-gnu：rc=0
+未在本機驗證：cargo clippy（本機 cargo gate 擋 clippy，交 CI 判定）。CI（GitHub Actions）為最終判定。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #114 2604abfb62a81e849e103309d1f961bc9afa24df（pr_merge.py）
