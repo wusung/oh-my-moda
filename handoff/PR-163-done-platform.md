@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**清理狀態（2026-12-15 14:45）：** PR #163 已合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除；但 branch SA-175-qa-audit 無法以 `git branch -d` 刪除（未完全合併，head 與 main 合入 head 不同），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。

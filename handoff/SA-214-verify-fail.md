@@ -72,3 +72,19 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #176 與 main 衝突（head 4a631609cfa3f93832284bf49aaa598dc26c7649）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-214-swe-20261422` 的 PR #176 與 main 衝突（head 4a631609cfa3f93832284bf49aaa598dc26c7649），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #176 與 main 衝突（head c62c32db3dbf30e0cba857b8c5d75eab4dc1285c）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-214-swe-20261422` 的 PR #176 與 main 衝突（head c62c32db3dbf30e0cba857b8c5d75eab4dc1285c），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/coordinator-cleanup-20261215 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
