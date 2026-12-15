@@ -70,6 +70,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         .unwrap_or_else(|_| ".".to_string());
 
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    settings.jupyter_kernel = args.jupyter_kernel;
     // Apply --permission-mode flag if provided
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
@@ -153,9 +154,11 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
+    let mut slash_settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    slash_settings.jupyter_kernel = args.jupyter_kernel;
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
+        slash_settings,
         subagent_manager.clone(),
         agent.clone(),
     );

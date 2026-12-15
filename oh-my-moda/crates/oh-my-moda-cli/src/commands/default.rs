@@ -133,7 +133,9 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 Some(PermissionPrompts::Deny)
             }
         };
-        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+        let mut print_settings = load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref());
+        print_settings.jupyter_kernel = args.jupyter_kernel;
+        let print_settings = std::sync::Arc::new(print_settings);
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
