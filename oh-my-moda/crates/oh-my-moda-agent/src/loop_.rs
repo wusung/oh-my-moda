@@ -1332,7 +1332,7 @@ impl AgenticLoop {
                                 match self.generate_once(&alt_model, formatted_prompt, tool_definitions).await {
                                     Ok(generation) => return Ok(generation),
                                     Err(err2) => {
-                                        turn.failures.push((name.clone(), format!("safeguard alternative {to} failed: {err2}")));
+                                        turn.failures.push((name.clone(), format!("safeguard alternative {to} failed: {err2}; original: {err}")));
                                         if chain.is_empty() { return Err(err); }
                                         continue;
                                     }
