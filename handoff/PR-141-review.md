@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-141-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f70d4b25ef6a86f79e5d732f139033bcb71e4754
+**Review：** PASS
+
+審查摘要：PR #141（head f70d4b25ef6a86f79e5d732f139033bcb71e4754）共 42 檔、1081 行新增／123 行刪除，單一任務 SA-221。兩項先前退回的實作缺陷已修正：(1) `AuthSource::None.method()` 回傳 `CredentialMethod::None`（as_str "none"），使未登入時 `auth status` 輸出 `method:"none"`，與 `loggedIn:false`、`source:"none"` 一致，符合 REQ-221 FR-221-06；(2) `auth login` TTY 模式未給 `--provider` 時列出可選 provider（`moda` 排第一、Enter 預設），不再靜默預設，符合 REQ-221 FR-221-02。與 main 的 args.rs／app.rs 衝突已解決，保留 `Auth(AuthCommands)` 與 `Doctor` 兩個子命令。本機 `cargo check --workspace--tests` 與 `cargo test --workspace--no-fail-fast` 均通過（651 通過、0 失敗）。未見 crates/ 外之非編譯 .rs、未改 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無衝突標記、無新增憑證。CI build／test／lint 與 merge-guard 由腳本另行判定，不併入本判定。

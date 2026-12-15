@@ -12,6 +12,11 @@
 **先前退回的 head：** 099887f0d457、366d2a89633d、feab7cf5639d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-221-swe-20261352` 的 PR #141 第 4 次退回：CI FAIL（run 49454069267）（head f70d4b25ef6a86f79e5d732f139033bcb71e4754）
+**先前退回的 head：** 099887f0d457、366d2a89633d、feab7cf5639d（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-221-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **lead 裁決：續做（SA-221，PR #141，同一分支 `SA-221-swe-20261352` 重派 swe）**
