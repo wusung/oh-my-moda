@@ -3,8 +3,8 @@
 **分支：** SA-245-swe-20261360
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-245-swe-20261360
 **Head：** 029edfd860e7d50465ae15c34dd66e84f5c311f4
-**標題：** SA-245: 自動模型切換（REQ-245，保險絲標記為密碼分析，修正 CI lint 基準問題）
-**開立：** task_pr.py 2026-12-15 07:09:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** SA-245: 自動模型切換（保險絲標記為密碼分析，修正重試落回錯誤處理並補測試）（重推 PR #147）
+**開立：** task_pr.py 2026-12-15 08:51:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-245
