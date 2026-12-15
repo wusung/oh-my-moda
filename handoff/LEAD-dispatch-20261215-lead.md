@@ -31,23 +31,23 @@ Step 1：repo hash `e69e7d83`，AGENTS.md 45 行。
 
 | PR | Task | 裁決 | 派出的 swe | PR 現況 |
 |---|---|---|---|---|
-| #147 | SA-245 | 續做，同一分支 `SA-245-swe-20261360` 重推 PR #147（修重試落回錯誤處理＋補 `loop_/tests.rs` 測試） | swe-20261400 | OPEN，head SA-245-swe-20261360，交接單 handoff/SA-245-swe-20261400.md 已寫，待 swe 修正後重推 |
-| #111 | SA-201 | 續做，同一分支 `SA-201-swe-20261286` 修 Windows 編譯錯誤（`#[cfg(unix)]`/跨平台替代）並重推 PR #111 | swe-20261404 | OPEN，head SA-201-swe-20261286，交接單 handoff/SA-201-swe-20261404.md 已寫 |
-| #108 | SA-172 | 續做，同一分支 `SA-172-swe-20261302` 修 block.rs/block/tests.rs 型別缺陷並重推 PR #108 | (已重推，swe-20261343) | OPEN，head SA-172-swe-20261302，已重推，等待推進器開 review tab |
-| #141 | SA-221 | 續做，同一分支 `SA-221-swe-20261352` 修 auth method/TTY provider 缺陷並重推 PR #141 | swe-20261402 | OPEN，head SA-221-swe-20261352，交接單 handoff/SA-221-swe-20261402.md 已寫 |
+| #147 | SA-245 | 續做，同一分支 `SA-245-swe-20261360` 重推 PR #147（修重試落回錯誤處理＋補 `loop_/tests.rs` 測試） | 排隊中（無活躍 tab） | 交接單 handoff/SA-245-swe-20261400.md 已寫，PR #147 head 已更新，但無活躍 swe tab；名額 2/2 滿，空出後以 swe-fix-start.sh 重開 |
+| #111 | SA-201 | 續做，同一分支 `SA-201-swe-20261286` 修 Windows 編譯錯誤（`#[cfg(unix)]`/跨平台替代）並重推 PR #111 | 排隊中（無活躍 tab） | 交接單 handoff/SA-201-swe-20261404.md 已寫，PR #111 head 已更新，但無活躍 swe tab；名額 2/2 滿，空出後以 swe-fix-start.sh 重開 |
+| #108 | SA-172 | 續做，同一分支 `SA-172-swe-20261302` 修 block.rs/block/tests.rs 型別缺陷並重推 PR #108 | 排隊中（無活躍 tab） | PR #108 已重推，head SA-172-swe-20261302，等待推進器開 review tab；無活躍 swe tab，名額 2/2 滿 |
+| #141 | SA-221 | 續做，同一分支 `SA-221-swe-20261352` 修 auth method/TTY provider 缺陷並重推 PR #141 | 排隊中（無活躍 tab） | 交接單 handoff/SA-221-swe-20261402.md 已寫，PR #141 head 已更新，但無活躍 swe tab；名額 2/2 滿，空出後以 swe-fix-start.sh 重開 |
 | #173 | SA-175 | 續推，PR #173 已合入 main（1b22d4dfb2c1），報告 docs/test-reports/SA-175.md | — | 已合入，任務完成 |
-| #150 | SA-208 | 續做，分支 `SA-208-boot3-hooks-fmt`（worktree SA-208-swe-ommd）解衝突重推 PR #150 | swe-20261407 | OPEN，head SA-208-boot3-hooks-fmt，交接單 handoff/SA-208-swe-20261407.md 已寫 |
+| #150 | SA-208 | 續做，分支 `SA-208-boot3-hooks-fmt`（worktree SA-208-swe-ommd）解衝突重推 PR #150 | 排隊中（無活躍 tab） | 交接單 handoff/SA-208-swe-20261407.md 已寫，但無活躍 swe tab；名額 2/2 滿，空出後以 swe-fix-start.sh 重開 |
 | #86 | SA-208 | 已關閉作廢（PR-CLOSE OK #86，PR 紀錄移 handoff/archive/SA-208-merge-platform.md） | — | 已關閉 |
 
 ### 關閉的 PR
 - SA-208 的 PR #86（已關閉，作廢；PR 紀錄 handoff/archive/SA-208-merge-platform.md）。
 
 ### 仍排隊者
-- 無（輪數上限六張任務皆已裁決並派出或完成）。
+- SA-245（#147）、SA-201（#111）、SA-172（#108）、SA-221（#141）、SA-208（#150）：五張任務皆裁決為「續做」，但目前無活躍 swe tab（名額 2/2 被 swe-20261442 SA-060-swe-ommd-regex-defect、swe-20261443 SA-180 佔用）。名額空出後，依序以 `swe-fix-start.sh <TaskID>` 在原 worktree 重開 swe 繼續修正並重推。
 
 ### 本輪新派 swe（推進器巡檢回應，2026-12-15）
-- swe-20261441 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），tab wD:t183 / pane wD:p19K，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441，分支 SA-180-swe-20261441，交接單 handoff/SA-180-swe-20261441.md（已寫），已 `herdr agent prompt wD:p19K` 附交接單絕對路徑。role_count swe 現為 1/2（CAP=2，仍餘 1 空位）。
+- swe-20261443 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261443，分支 SA-180-swe-20261443（swe-20261441 已關閉，SA-180 現由 swe-20261443 接續）。role_count swe 現為 2/2（CAP=2，已滿，無空位）。
 
 ### 補充（SA-208 兩張 PR 的釐清）
 - PR #86（分支 SA-208-swe-20261249/20261265）：已關閉作廢，不續做。
-- PR #150（分支 SA-208-boot3-hooks-fmt，worktree SA-208-swe-ommd）：續做中，swe-20261407 已開，任務 ID SA-208 本身未取消。backlog SA-208 若已標「作廢」，應由 PM 依 release-plan.sh 改回 Pending（僅 PR #86 張作廢，Task ID SA-208 仍在做）。
+- PR #150（分支 SA-208-boot3-hooks-fmt，worktree SA-208-swe-ommd）：續做中，排隊中（無活躍 tab），任務 ID SA-208 本身未取消。backlog SA-208 若已標「作廢」，應由 PM 依 release-plan.sh 改回 Pending（僅 PR #86 張作廢，Task ID SA-208 仍在做）。
