@@ -47,11 +47,11 @@ Step 1：repo hash `e69e7d83`，AGENTS.md 45 行。
 - SA-221（#141）：已裁決續做，已以 `swe-fix-start.sh SA-221` 開 swe-20261447（wD:p1A2），分支 `SA-221-swe-20261352`，不再排隊。
 
 ### 本輪新派 swe（推進器巡檢回應，2026-12-15）
-- swe-20261443 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261443，分支 SA-180-swe-20261443（swe-20261441 已關閉，SA-180 現由 swe-20261443 接續）。SA-180 已以 task_pr.py 開 PR #186（頭 65f0513e），已完工，請推進器關 tab 釋放名額。
+- swe-20261443 ← SA-180（auto mode 權限分類器不限 Claude 模型，REQ-180），worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441，分支 SA-180-swe-20261441（swe-20261441 已關閉，SA-180 現由 swe-20261443 接續）。SA-180 已以 task_pr.py 開 PR #186（頭 65f0513e），但 PR #186 現 CI FAIL（run 49510813145），輪數上限，等名額釋放後派續撐 swe 在原分支 SA-180-swe-20261441 修正 CI 問題並重推，不視為完工。
 
 ### 本輪 pr_close 與新派 swe（工作歸屬稽核回應，2026-12-15）
-- pr_close.py 174（CC-ALLTOOLS-pm-accept）：PR-CLOSE OK #174，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #174 已多餘。
-- pr_close.py 182（SA-011-pm-accept）：PR-CLOSE OK #182，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #182 已多餘。SA-011-round-limit-lead Reply 已寫：SA-011 維持 Done，不作廢、不改 backlog。
+- pr_close.py 174（CC-ALLTOOLS-pm-accept）：PR-CLOSE OK #174，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #174 已多餘 → 撤下（PR 已關閉，判定已進 main，不重開）。
+- pr_close.py 182（SA-011-pm-accept）：PR-CLOSE OK #182，判定已由 commit 06eccd6f 進 main（#138 放行後），PR #182 已多餘。SA-011-round-limit-lead Reply 已寫：SA-011 維持 Done，不作廢、不改 backlog → 撤下（PR #182 已關閉，任務已 Done，不重開）。
 - swe-20261447 ← SA-221（#141，Pending High，登入功能，已裁決續做），worktree 由 swe-fix-start.sh SA-221 開出，分支 `SA-221-swe-20261352`，pane wD:p1A2。role_count swe 現為 2/2（CAP=2，已滿：swe-20261442 SA-060 + swe-20261447 SA-221），無空位。
 
 ### 補充（SA-208 兩張 PR 的釐清）
