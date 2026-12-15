@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-15 19:39
+
+**Done：** SA-197（PR #188）已完成全部平台收尾：CI NOREGRESS run=49526454854 base=49514138582 known=0（純文件任務，build-test 略過）；docs/test-reports/SA-197.md 與 docs/qa/SA-197.md 已寫入並 commit（d7d73c25，pathspec 僅兩份報告，含 Co-Authored-By trailer）；worktree SA-197-swe-20261446 已移除、branch SA-197-swe-20261446 已刪除；lead（wD:pT）已以 herdr agent prompt 通知（agent_status done，已實際執行）；未動用 usage.md（無 CLI 使用者入口）、changelog（僅 PM 寫）；未手動 merge、未本機 build/test、未碰其他角色檔。
