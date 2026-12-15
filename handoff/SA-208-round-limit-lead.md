@@ -26,6 +26,11 @@
 **先前退回的 head：** 0ddf716690f2、0ecafc1b7231、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-208-boot3-hooks-fmt` 的 PR #150 第 4 次退回：與 main 衝突（head 0b2c8394a5665c390b89b495f14fbb1d46c135f2）
+**先前退回的 head：** 0ddf716690f2、0ecafc1b7231、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。
@@ -33,3 +38,8 @@
 約束：2026-12-13 swe 名額 CAP=1，目前被 SA-010（swe-20261276，tab wD:tVV，重推 PR #37）佔用。SA-208 PR #86（分支 SA-208-swe-20261249）已達輪數上限 3（4 次退回：head 1d341e79、66d3e6628e65、9b3ddb7e6265、d2293cfb，CI FAIL run 49018027855），連同 PR #65、PR #81（已關閉）總計 12 次退回，未收斂。lead 裁決：排除到下一版，關閉 PR #86，交 PM 以 release-plan.sh 排除。PR 紀錄已移 handoff/archive/SA-208-merge-platform.md，backlog SA-208 已標「作廢」。不續做，不再重派，不保留並列 PR。
 
 **裁決完成：** 2026-12-13，SA-208 PR #86 輪數上限，裁決排除到下一版，關閉 PR #86（PR-CLOSE OK #86），PR 紀錄移 handoff/archive/，backlog 標「作廢」，交 PM release-plan.sh，不續做。
+
+**Lead 最終裁定（2026-12-15，見 LEAD-dispatch-20261215-lead.md ## Reply）：** SA-208 有兩張 PR。PR #86（分支 SA-208-swe-20261249/20261265）已關閉作廢，不續做；PR #150（分支 SA-208-boot3-hooks-fmt，worktree SA-208-swe-ommd）續做「修到好」，swe-20261407 已以 `swe-fix-start.sh SA-208` 開出，交接單 handoff/SA-208-swe-20261407.md，頭重推 PR #150。Task ID SA-208 本身未取消，backlog SA-208 不應標「作廢」，應由 PM 依 release-plan.sh 改回 Pending（僅 PR #86 張作廢）。
+
+---
+**Coordinator 執行（針對 PR #150，第 4 次退回，head 1345c171）：** 裁決「修到好，在同一分支 SA-208-boot3-hooks-fmt（worktree SA-208-swe-ommd）重派 swe」。理由：PR #150 head 1345c171 已修正第 4 次退回的 review 缺陷（jupyter 條件註冊、真實 websocket 操作，見 handoff/SA-208-merge-platform.md），SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值，僅剩與 main 衝突需 git merge main 解決，可修到好，不宜直接排除。已以 `swe-fix-start.sh SA-208` 開 swe 解衝突重推 PR #150。

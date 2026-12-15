@@ -19,3 +19,6 @@ git log --oneline main..HEAD：
 **純文件：** 是
 
 **已合入：** PR #158 68451507967090a421bc0abf55d0750ad50482fc（pr_merge.py）
+
+## 封存（lead，2026-12-15）
+MERGE-UNKNOWN 裁決：分支 SA-048-backlog-status-correction 已合入 main（PR #158，sha 68451507），本機 main 含該分支程式碼 commit（68451507、64b7bf0b、c229854e、49a7f5e1、c93e7c39），無對應本地 worktree（僅 remotes/origin/SA-048-backlog-status-correction），改動為純文件變更（docs/requirements/backlog.md 狀態更正）。SA-048 在 backlog.md 中（狀態 In Progress）。判定為作廢，移 handoff/archive/，無須續做。

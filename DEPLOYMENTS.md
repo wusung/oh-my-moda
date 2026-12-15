@@ -628,3 +628,10 @@
 - ommd oh-my-moda-cli 0.6.0-rc.2
 - sha256: abeb500b95593be0
 - 來源: CI run 49334739953
+
+## 2026-12-15 18:02:14 v0.6.0-rc.3
+- Commit: 78bf1e5c
+- Tasks: D-019 SA-206 SA-212 SA-248
+- ommd oh-my-moda-cli 0.6.0-rc.3
+- sha256: 131ffa1a81602dc7
+- 來源: CI run 49513212532

@@ -22,6 +22,11 @@
 **先前退回的 head：** 5fb83094c2ca、8a25af1b6ce0、cd5037475fba（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-172-swe-20261302` 的 PR #108 第 4 次退回：CI FAIL（run 49455347573）（head 602719ce94bf294ddba19ae931a676e6d5b93f83）
+**先前退回的 head：** 5fb83094c2ca、8a25af1b6ce0、cd5037475fba（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **lead 裁決：** 續做（修到好），不排除、不作廢。PM 於 2026-12-14 03:39 已釐清 FR-172-09 讀取例外（例外清單限 ~/.claude/ 下 skills/plugins/rules/agents/commands/CLAUDE.md 與 ommd 對應之使用者層自用目錄；write 例外初版不開放，fail-closed），需求不再待釐清。剩餘僅為 block.rs 與 block/tests.rs 的型別實作缺陷（Option<String> 與 Result 用 ? 不成立；json! 與 &json_args 型別混用），具體可修，非需求問題。
