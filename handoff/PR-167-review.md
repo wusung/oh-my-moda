@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-167-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3bebaecca4a2f3ea3cd88f2fec009090a3525ba2
+**Review：** PASS
+
+task_guard.py 的 RE_DOC_only 僅增收「粗體包到「是」」的 `**純文件： 是**`（新 regex 第二分支 `是\s*\*\*`），舊式 `**純文件：** 是` / `**純文件:** 是` 仍被第一分支 `\*\*\s*是` 完整覆蓋，無舊式回歸；`guard()` 第 85 行以 `.search(body)` 搭配 `re.M`，行為正確。scripts/tests/test_pr_per_task.py 新增兩斷言（`**純文件： 是**` → []，`**純文件： 否**` → 非空），與新 regex 邏輯一致。改動僅 2 檔 3+/1-，未觸碰 .github/、AGENTS.md、hooks、pr_policy.py（無資源類／策略面路徑，PASS 後可由 platform 以 merge commit 併入 main）；無憑證外洩、無備份／暫存檔、無衝突標記、無無關改動。checks.md 標記的 test_pr_per_task.py:116 疑似憑證為既存行，本 PR 未觸碰，不列為本 PR 缺陷。交 platform 以 merge commit 合併 main。
