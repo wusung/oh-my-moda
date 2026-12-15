@@ -26,3 +26,5 @@ c7818537 Merge branch 'main' into D-020-swe-20261387
 - cargo test --workspace --no-fail-fast 全部通過（本機已驗證，exit 0）
 - python3 -I scripts/py/module_lint.py --base main 通過（本機已驗證，MODULE-LINT OK）
 - 非法 UTF-8 輸入不導致 session 終止，以錯誤提示繼續（D-020 既有行為，本次未改動 interactive.rs 與 line_input.rs 邏輯）
+
+**已合入：** PR #156 950d264b58d1ce7642a42641227ebada55d07750（pr_merge.py）
