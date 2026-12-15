@@ -32,3 +32,5 @@
 - `--version`／`--help` 文字改名屬 REBRAND-oh-my-jet-1，本 PR 不動。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #154 23aa7bfe9b41a137b2207bd0577ccbe780640b29（pr_merge.py）
