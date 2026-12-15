@@ -1,4 +1,5 @@
 use crate::*;
+use oh_my_moda_cli::line_input::NextLine;
 use std::io;
 
 /// Display welcome message matching Claude Code style
@@ -31,6 +32,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
     let mut pretype_gate = render::PretypeGate::new();
+    oh_my_moda_cli::line_input::enable_iutf8(); // D-020: best-effort, failure ignored
     // REQ-037: process --file specs before entering interactive loop
 
     // Handle VS Code Insiders built-in editor mode
@@ -186,28 +188,25 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             render::bottom_bar(permission_mode, agent_count);
         }
 
-        let mut input = String::new();
+        let mut input: String;
         if let Some(q) = pending_prompt.take() {
             // First iteration: deliver the positional prompt as if the user typed it.
             println!("{q}");
             input = format!("{q}\n");
         } else {
-            let read_result = io::stdin().read_line(&mut input);
-            match read_result {
-                Ok(0) => {
-                    // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+            // D-020: invalid UTF-8 on a TTY is warned and discarded; read
+            // errors and non-TTY invalid UTF-8 still exit 1.
+            match oh_my_moda_cli::line_input::next_stdin_line(render::interactive()) {
+                // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
+                NextLine::Eof => {
                     println!("Goodbye!");
                     break;
                 }
-                Err(e) => {
-                    // Read error: print message and exit with non-zero code.
-                    eprintln!("Error reading input: {}", e);
-                    std::process::exit(1);
-                }
-                Ok(_) => {
-                    // NFR-154-04: enforce the pre-type buffer cap. The kernel
-                    // line discipline has already echoed the line as it was
-                    // typed (D-018); do not print it again.
+                NextLine::Skip => continue,
+                // NFR-154-04: pre-type buffer cap. The TTY already echoed the
+                // line as it was typed (D-018); do not print it again.
+                NextLine::Line(line) => {
+                    input = line;
                     pretype_gate.admit(&mut input);
                 }
             }
