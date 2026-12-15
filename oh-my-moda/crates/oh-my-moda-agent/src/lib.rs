@@ -6,6 +6,7 @@ pub mod device_code_flow;
 pub mod environment_injection;
 pub mod history;
 pub mod loop_;
+pub mod classifier;
 pub mod plugin;
 pub mod scratchpad;
 pub mod skills;

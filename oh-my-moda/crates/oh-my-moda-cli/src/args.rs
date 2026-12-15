@@ -102,9 +102,14 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
                                        ommd has NO sandbox and NO path isolation —
                                        readable paths outside the cwd (including
                                        ~/.config/ credential paths) are NOT protected.
-                                       NOTE: ommd auto != CC auto — ommd has
-                                       NO classifier safety net; it approves
-                                       unconditionally (modulo deny rules).
+                                       NOTE: ommd auto != CC auto — ommd's auto mode now
+                                       runs a permission classifier (REQ-180) on each
+                                       tool call; the classifier model defaults to the
+                                       session's primary model and can be set via
+                                       `CLAUDE_CODE_AUTO_MODE_MODEL` (see
+                                       docs/auto-mode-classifier.md). Classifier
+                                       failures fail-closed (deny / fall back to
+                                       prompting), never silently allow.
     ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
                                        calls are denied.
 
@@ -270,6 +275,12 @@ pub struct Args {
     /// List model ids offered by the configured endpoint, one per line, then exit
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) list_models: bool,
+
+    /// Write debug log (including classifier audit events `classifier_request_started`,
+    /// `model=`, `classifier_request_<result>`) to this file instead of stderr.
+    /// Used to audit auto mode permission classifier decisions (REQ-180 / FR-180-07).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) debug_file: Option<PathBuf>,
 
     /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
     #[arg(value_name = "PROMPT", num_args = 0..)]

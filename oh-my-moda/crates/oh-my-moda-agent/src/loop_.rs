@@ -3,6 +3,7 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
 mod merge_args;
+use crate::classifier::{Classifier, ClassifierError, ClassifierVerdict, summarize_args};
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -82,6 +83,8 @@ enum ToolPermission {
     Deny(String),
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
+    /// 分類器失敗（fail-closed）：不可自動核准，互動時強制詢問、非互動時拒絕（FR-180-05）。
+    ClassifierFailed(String),
 }
 
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
@@ -405,10 +408,13 @@ impl AgenticLoop {
         });
     }
 
-    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt。
+    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
     /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
     /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
-    fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+    ///
+    /// Auto mode 下，規則矩陣放行後會進一步呼叫權限分類器（REQ-180）；分類器失敗時
+    /// fail-closed（互動退回詢問、非互動拒絕），不靜默放行。
+    async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
@@ -465,10 +471,95 @@ impl AgenticLoop {
         ) {
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
             _ if scratchpad_allow => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => {
+                // Auto mode：放行前必須經過權限分類器（REQ-180）。
+                if matches!(mode, PermissionMode::Auto) {
+                    return self.classifier_gate(tool_name, tool_args, &arg, interactive).await;
+                }
+                ToolPermission::Allow
+            }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
+        }
+    }
+
+    /// REQ-180：呼叫權限分類器對工具動作做出 allow/deny 判定。
+    /// 分類器失敗時 fail-closed：互動回傳 `ClassifierFailed`（由呼叫端強制詢問或拒絕），
+    /// 非互動回傳 `Deny`。錯誤訊息含模型名稱、失敗類別與指引（FR-180-06）。
+    async fn classifier_gate(
+        &self,
+        tool_name: &str,
+        tool_args: &Value,
+        arg: &Option<String>,
+        interactive: bool,
+    ) -> ToolPermission {
+        let settings = &self.settings;
+        let classifier_model = settings
+            .classifier_model()
+            .unwrap_or_else(|| settings.model_name());
+        let shown = match arg {
+            Some(a) => format!("{tool_name}({a})"),
+            None => tool_name.to_string(),
+        };
+
+        let classifier = match Classifier::new(settings) {
+            Some(c) => c,
+            None => {
+                // 無法建構分類器（例如無端點/憑證）：fail-closed。
+                return self.classifier_failed(
+                    tool_name,
+                    &classifier_model,
+                    interactive,
+                    &shown,
+                    Some(ClassifierError::Other("classifier client could not be constructed".to_string())),
+                );
+            }
+        };
+
+        let args_summary = summarize_args(tool_args);
+        let outcome = classifier.classify(tool_name, &args_summary, &self.session_id).await;
+
+        match outcome.verdict {
+            Some(ClassifierVerdict::Allow) => ToolPermission::Allow,
+            Some(ClassifierVerdict::Deny) => ToolPermission::Deny(format!(
+                "permission denied by classifier (model {classifier_model}): {shown}"
+            )),
+            None => {
+                self.classifier_failed(tool_name, &classifier_model, interactive, &shown, outcome.error)
+            }
+        }
+    }
+
+    /// 組裝分類器失敗的 fail-closed 結果（FR-180-05 / FR-180-06）。
+    ///
+    /// 互動：回傳 `ClassifierFailed`，由 `process_tool_call`/`run_streaming` 強制詢問
+    ///（絕不自動核准，即使用戶設 `prompts=auto`）；非互動：直接 `Deny`，
+    /// 對應 `-p`/SDK 的 `is_error: true` + exit 1（REQ-124）。
+    fn classifier_failed(
+        &self,
+        tool_name: &str,
+        classifier_model: &str,
+        interactive: bool,
+        shown: &str,
+        error: Option<ClassifierError>,
+    ) -> ToolPermission {
+        let category = match error {
+            Some(ClassifierError::ModelNotFound) => "模型不存在",
+            Some(ClassifierError::ServiceUnavailable) => "服務不可用",
+            Some(ClassifierError::Timeout) => "逾時",
+            Some(ClassifierError::ParseError) => "回應無法解析",
+            Some(ClassifierError::Other(_)) | None => "其他失敗",
+        };
+        let guidance = "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。";
+        let detail = error.map(|e| e.to_string()).unwrap_or_else(|| "unknown".to_string());
+        let msg = format!(
+            "無法判定此動作的安全性（分類器模型：{classifier_model}）。失敗類別：{category}。{guidance} 動作：{shown}。錯誤：{detail}"
+        );
+        if interactive {
+            ToolPermission::ClassifierFailed(msg)
+        } else {
+            ToolPermission::Deny(msg)
         }
     }
 
@@ -508,11 +599,11 @@ impl AgenticLoop {
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
         // Skip permission processing and rendering in auto mode per FR-200-05
         let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
-            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+            Some(self.permission_gate(&tool_call.name, &tool_call.args).await)
         } else {
             // In auto mode with render_tool_events, we still need to check for denials
             // but we skip permission-related rendering
-            Some(self.permission_gate(&tool_call.name, &tool_call.args))
+            Some(self.permission_gate(&tool_call.name, &tool_call.args).await)
         };
 
         if let Some(permission) = permission_result {
@@ -540,6 +631,30 @@ impl AgenticLoop {
                             let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
                             guard.record(&tool_call.name, &tool_call.args, &denied_msg);
                             if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
+                                crate::tool_render::render_tool_result(&denied_msg, true);
+                            }
+                            tool_results.push(denied_msg.clone());
+                            return Ok(denied_msg);
+                        }
+                    }
+                }
+                ToolPermission::ClassifierFailed(msg) => {
+                    // REQ-180 FR-180-05(c)：分類器失敗不可自動核准，不得放寬為放行。
+                    // 互動時強制詢問使用者（略過 prompts=auto 的自動核准）；
+                    // 非互動時已在 classifier_gate 中直接 Deny，此處不應達到。
+                    let description = format!(
+                        "{}: {}",
+                        self.get_tool_description(&tool_call.name, &tool_call.args),
+                        msg
+                    );
+                    match self.prompt_permission_force(&description).await? {
+                        true => {
+                            // User granted permission despite classifier failure; proceed.
+                        }
+                        false => {
+                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                            guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                            if render_tool_events {
                                 crate::tool_render::render_tool_result(&denied_msg, true);
                             }
                             tool_results.push(denied_msg.clone());
@@ -686,6 +801,55 @@ impl AgenticLoop {
                 Ok((_, input)) => {
                     // When kernel ECHO is off (not the default since D-018),
                     // echo the answer line ourselves.
+                    if stdin_echo_suspended() {
+                        print!("{input}");
+                        let _ = std::io::stdout().flush();
+                    }
+                    input.trim().to_lowercase()
+                }
+                Err(_) => return Ok(false),
+            };
+
+            match input.as_str() {
+                "y" | "yes" => return Ok(true),
+                "n" | "no" => return Ok(false),
+                _ => {
+                    println!("Please enter 'y' for yes or 'n' for no.");
+                }
+            }
+        }
+    }
+
+    /// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。
+    /// 與 `prompt_permission` 相同，但不檢查 `permissions.prompts`（不會因
+    /// `prompts=auto` 自動核准，也不會因 `prompts=deny` 自動拒絕），確保
+    /// 分類器失敗時 fail-closed、不靜默放行。非 TTY 時拒絕。
+    async fn prompt_permission_force(&self, description: &str) -> Result<bool, anyhow::Error> {
+        if !std::io::stdin().is_terminal() {
+            eprintln!(
+                "classifier failed and stdin is not an interactive terminal; denying the tool call: {}",
+                description
+            );
+            return Ok(false);
+        }
+
+        loop {
+            println!("\nClassifier could not determine safety. Permission required for: {}", description);
+            print!("Allow this action? [y/n]: ");
+            let _ = std::io::stdout().flush();
+
+            let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
+                let mut input = String::new();
+                let n = std::io::stdin().read_line(&mut input)?;
+                Ok((n, input))
+            }).await?;
+
+            let input = match read_result {
+                Ok((0, _)) => {
+                    eprintln!("stdin closed; denying permission by default");
+                    return Ok(false);
+                }
+                Ok((_, input)) => {
                     if stdin_echo_suspended() {
                         print!("{input}");
                         let _ = std::io::stdout().flush();
@@ -1126,7 +1290,7 @@ impl AgenticLoop {
                         ));
                     }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                    match self.permission_gate(&tool_call.name, &tool_call.args).await {
                         ToolPermission::Deny(msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
@@ -1134,6 +1298,33 @@ impl AgenticLoop {
                             tool_results.push(msg.clone());
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
+                        }
+                        ToolPermission::ClassifierFailed(msg) => {
+                            // REQ-180 FR-180-05：分類器失敗 fail-closed，不得自動核准。
+                            let description = format!(
+                                "{}: {}",
+                                self.get_tool_description(&tool_call.name, &tool_call.args),
+                                msg
+                            );
+                            let granted = if should_show_permission_notification(
+                                &self.settings.permissions.mode,
+                                &self.settings.permissions.prompts,
+                            ) {
+                                self.prompt_permission_force(&description).await?
+                            } else {
+                                false
+                            };
+                            if granted {
+                                // proceed with execution below
+                            } else {
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue;
+                            }
                         }
                         ToolPermission::NeedsPrompt(reason) => {
                             // Check if we should show permission notifications based on mode and prompts

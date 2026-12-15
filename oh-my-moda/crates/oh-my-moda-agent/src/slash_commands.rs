@@ -149,6 +149,7 @@ impl SkillManager {
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
+            "/status" => self.handle_status(agent),
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
@@ -251,6 +252,27 @@ impl SkillManager {
         } else {
             Ok(Some("Too many arguments for /permission-mode".to_string()))
         }
+    }
+
+    /// Handle the /status command (REQ-180 / FR-180-08): show the permission mode,
+    /// primary model, and the auto mode classifier model.
+    fn handle_status(&self, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let st = &agent.settings;
+        let classifier_model = st.classifier_model().unwrap_or_else(|| st.model_name());
+        let auto_mode = matches!(st.permissions.mode, PermissionMode::Auto);
+        let mut out = String::new();
+        out.push_str(&format!("permission mode: {:?}\n", st.permissions.mode));
+        out.push_str(&format!("permission prompts: {}\n", st.permissions.prompts.as_str()));
+        out.push_str(&format!("primary model: {}\n", st.model_name()));
+        out.push_str(&format!("classifier model: {}\n", classifier_model));
+        if let Some(reason) = st.classifier_model_ignored_reason() {
+            out.push_str(&format!("classifier model ignored: {reason}\n"));
+        }
+        out.push_str(&format!(
+            "auto mode classifier: {} (fail-closed)\n",
+            if auto_mode { "enabled" } else { "disabled" }
+        ));
+        Ok(Some(out))
     }
 
     /// Handle the /plan command.

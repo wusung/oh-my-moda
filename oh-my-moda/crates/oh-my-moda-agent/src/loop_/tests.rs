@@ -176,41 +176,42 @@ async fn test_permission_checking() {
     // SA-153 矩陣（預設無任何規則、無 fail-closed）：
     // Manual: 唯讀放行、其餘提示
     let loop_ = loop_with_mode(PermissionMode::Manual);
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
+    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
+    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
 
     // AcceptEdits: 唯讀／檔案編輯放行；fs 指令 cwd 內放行；其餘提示
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"}))));
+    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     // cwd 內 fs 指令（mkdir/touch 等）自動放行
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd)), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
+    assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
     // BypassPermissions: 全部放行（deny 規則除外——見規則測試）
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
+    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
     // DontAsk: 未命中 allow 一律拒絕
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
-    assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
     // Plan: 唯讀放行；寫入類提示
     let loop_ = loop_with_mode(PermissionMode::Plan);
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
+    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
 
-    // Auto: 全部放行（無 classifier）
+    // Auto: REQ-180 現在需要分類器 verdict。測試環境無分類器伺服器，
+    // 分類器呼叫失敗 → fail-closed → 非互動（stdin 非 TTY）Deny。
     let loop_ = loop_with_mode(PermissionMode::Auto);
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 }
 
 #[tokio::test]

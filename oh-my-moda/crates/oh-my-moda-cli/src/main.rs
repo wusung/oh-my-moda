@@ -13,7 +13,9 @@ use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::render;
 use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
+use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
 use uuid::Uuid;
+use std::fs::File;
 use std::sync::Arc;
 use crossterm::{
     cursor::MoveTo,
@@ -109,6 +111,20 @@ fn main() {
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
+
+    // REQ-180 FR-180-07：--debug-file 啟用時，將分類器稽核 log 導向該檔案；
+    // 未設定時維持寫入 stderr（零行為變更）。由 classifier::set_debug_sink 設定全域管道。
+    if let Some(path) = &args.debug_file {
+        match File::create(path) {
+            Ok(f) => set_debug_sink(Some(Arc::new(DebugSink::File(Arc::new(
+                std::sync::Mutex::new(f),
+            ))))),
+            Err(e) => {
+                eprintln!("ommd: --debug-file: cannot create '{}': {}", path.display(), e);
+                std::process::exit(1);
+            }
+        }
+    }
 
     // Set environment variables from command line arguments
     args::apply_settings_arg(&args.settings);
