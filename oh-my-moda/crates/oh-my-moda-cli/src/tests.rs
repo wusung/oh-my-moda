@@ -1,4 +1,24 @@
 use super::*;
+use crate::args::validate_tools_arg;
+
+#[test]
+fn validate_tools_arg_accepts_none_and_valid_names() {
+    assert!(validate_tools_arg(&None).is_ok());
+    assert!(validate_tools_arg(&Some(vec!["bash".into(), "Read".into()])).is_ok());
+    assert!(validate_tools_arg(&Some(vec!["default".into()])).is_ok());
+}
+
+#[test]
+fn validate_tools_arg_rejects_unknown_names() {
+    let err = validate_tools_arg(&Some(vec!["bogus".into()])).unwrap_err();
+    assert!(err.contains("bogus"));
+    assert!(err.contains("Read"));
+    assert!(err.contains("Write"));
+    assert!(err.contains("Edit"));
+
+    let err = validate_tools_arg(&Some(vec!["DEFAULT".into(), "nope".into()])).unwrap_err();
+    assert!(err.contains("nope"));
+}
 
 #[test]
 fn resolve_remote_session_name_explicit_name_wins() {
