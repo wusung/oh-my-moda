@@ -14,7 +14,8 @@
 5. Bash：`bash -c '. /home/ubuntu/Workspace/oh-my-moda/scripts/lib-roles.sh; merge_facts /home/ubuntu/Workspace/oh-my-moda/handoff/<ID>-merge-platform.md'`（作廢則檔案已不在，貼 `ls handoff/archive/<ID>-merge-platform.md`），貼真實輸出為證。
 **Notes:** 不要載入任何 skill；不送 coordinator；本檔為常設程序，不需回覆 Received.
 ## Reply
-**Decision:** 經事實核對，SA-250-changelog-2.1.347 的合併單：PR #149 已合入 GitHub (2e33a1e4)，本機 main 含該分支程式碼 commit (2e33a1e4 Merge pull request #149, 261b2349 changelog: 吸收 SA-256~265 進 backlog, 99168e72 handoff: SA-250-changelog-2.1.347 合併派工單)；無對應本地 worktree；無本地分支（僅 remotes/origin/SA-250-changelog-2.1.347）；SA-250-changelog-2.1.347 不在 backlog.md 中；改動為純文件變更（docs/requirements/*）。判定為分支已合入 main，改動已過期，**作廢**，移 handoff/archive/。**派給誰:** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-250-changelog-2.1.347-merge-platform.md **預計驗證方式:** 
-- 確認 handoff/archive/SA-250-changelog-2.1.347-merge-platform.md 存在（已作廢）
-- 確認 git log --oneline main --grep 'SA-250-changelog-2.1.347' 顯示 2e33a1e4、261b2349、99168e72
-- 確認 git worktree list 不含 SA-250-changelog-2.1.347
+**Decision:** 經事實核對，SA-214-swe-20261411 的合併單：分支 SA-214-swe-20261411 無對應本地 worktree；main 上無該分支程式碼 commit（git log --grep 'SA-214-swe-20261411' 無輸出）；backlog.md 無 SA-214-swe-20261411 記錄；合併單明確記錄功能已於 PR #114（swe-20261310 合入）合入 main，本 worktree 程式碼與 main 完全相同，無程式碼差異；backlog SA-214 已由 Pending 改為 Deployed；確認「完工、無更動」，tab wD:t16E 可釋放。改動為純文件/記錄性合併單，無程式碼差異。判定為作廢，移 handoff/archive/，已刪除本地分支 SA-214-swe-20261411。**派給誰:** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-214-swe-20261411-merge-platform.md **預計驗證方式:** 
+- 確認 handoff/archive/SA-214-swe-20261411-merge-platform.md 存在（已作廢）
+- 確認 git log --oneline main --grep 'SA-214-swe-20261411' 無輸出
+- 確認 git worktree list 不含 SA-214-swe-20261411
+- 確認 git branch -D SA-214-swe-20261411 已執行（本地分支不再存在）

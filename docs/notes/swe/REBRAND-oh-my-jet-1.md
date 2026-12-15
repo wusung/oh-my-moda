@@ -15,3 +15,11 @@
 **根因**：前一輪已把 `interactive.rs` 與 main 合併並提交，但未以 task_pr.py 重推更新 PR #155 說明；merge-guard 依 PR 說明判斷純文件任務，缺「**純文件：** 是」標記而擋下。
 
 **教訓**：重推時須同時以 task_pr.py 寫入完整 PR 說明（含純文件標記、驗收條件與 `git log --oneline main..HEAD`），不只 commit；本地 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 皆須先跑通（本輪 642 passed / 0 failed）。
+
+## 2026-12-15 swe-20261444
+
+**結果**：PR #155 退回兩項：(1) 分支 head cd861a4b 與 main 衝突，GitHub 無法合併；(2) merge-guard FAIL，`crates/` 無程式碼改動，純文件任務須在 PR 說明寫「**純文件：** 是」。見 /home/ubuntu/Workspace/oh-my-moda/handoff/REBRAND-oh-my-jet-1-verify-fail.md。
+
+**根因**：前一輪以 `git merge main` 解衝突並提交 19f94deb，但未以 task_pr.py 重推更新 PR 說明；main 隨後前進，cd861a4b 再次與 main 衝突（歡迎框與 changelog 等同一區域的並行改動）。
+
+**教訓**：重推前必須再次以 `git merge main` 確認本地可合併，並以 task_pr.py 一併寫入完整 PR 說明（含純文件標記、驗收條件與 `git log --oneline main..HEAD`）；重推前必須本地跑通 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`。

@@ -178,3 +178,5 @@ Format for each entry:
 - 影響：14:00～18:20 無任何部署或合入 develop。
 2026-12-14 00:03:51 platform wD:pZ 卡在通知 lead 後思考 30 分（無進度）→ esc 中斷、重派 PR #104 pr-merge（coordinator）
 2026-12-14 08:05:00 review wD:p0G 已寫 PR #115 判定 PASS 後卡在思考 15 分以上（推進器等 idle 才關 tab，review 佇列停擺）→ esc 中斷（coordinator）
+
+- 2026-12-15 16:45 lead wD:pT｜訊號：工作無進展＋角色錯亂（自認 coordinator，連續以「派 swe 非 coordinator 職責」拒絕派工；一般 swe 0/2 全空，#147 #168 #150 #111 #108 #141 卡 2～5 小時）｜處理：esc＋/clear 重置 context，派 handoff/LEAD-dispatch-20261215-lead.md 重新交代角色與待派清單｜結果：lead 重新開始執行（追蹤中）

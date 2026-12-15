@@ -35,3 +35,5 @@
 - SA-010 AC-010-02 需在部署後重驗全部分支（docs/acceptance/SA-010.md 註 1）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #157 97d8c720d1460a2a5e6118a0ade1dcb5a842cbed（pr_merge.py）

@@ -1,39 +1,47 @@
 **Task ID:** SA-011
-**PR:** #129 https://github.com/wusung/oh-my-moda/pull/129
-**分支：** SA-011-swe-20261336
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-swe-20261336
-**Head：** 4dbb5a047d1effa2c22c32b5762047fc17c27de2
-**標題：** Redo 支援 --settings JSON 字串與設定層級旗標（修正 lint 行數超標）
-**開立：** task_pr.py 2026-12-14 20:12:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #182 https://github.com/wusung/oh-my-moda/pull/182
+**分支：** SA-011-pm-accept
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-pm-accept
+**Head：** f0e8ab2ec3808a42c9dc22d7db6132d62425be41
+**標題：** pm-accept 純文件重推（handoff/ 與 main 對齊，補 2026-12-15 swe-20261439 筆記）
+**開立：** task_pr.py 2026-12-15 16:39:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-011
+**分支：** SA-011-pm-accept
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-pm-accept
+**派工單：** handoff/SA-011-swe-20261439.md
 
-**分支：** SA-011-swe-20261336
+### 本次修正與原因
 
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-swe-20261336
+SA-011 PR #182（head 42f8dcde）連續被 merge-guard 規則 6 攔下：branch HEAD 的 handoff/ 與 main blob 不同（handoff/PR-163-done-platform.md、handoff/SA-214-merge-platform.md、handoff/SA-214-verify-fail.md；本分支缺 main 的 handoff/SA-011-swe-20261439.md、handoff/SA-214-swe-20261438.md，SA-011-verify-fail.md 節被刪），觸發「任務分支不得改 handoff/」。
 
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-011-swe-20261337.md
+本輪以 `git checkout main -- handoff/<非本任務檔>` 將 branch HEAD 的 handoff/ 全部回復為與 main 相同 blob，本任務的 handoff 紀錄（SA-011-merge-platform.md、SA-011-verify-fail.md、SA-011-swe-20261435.md、SA-011-swe-20261437.md、SA-011-swe-20261439.md）皆與 main blob 一致；補寫 docs/notes/swe/SA-011.md 2026-12-15 swe-20261439 節（結果／根因／教訓）。
 
-**本次修正與原因：**
-CI lint（run 49274179702，job=lint）擋下合併：67071282 將 `resolve_settings_file` 放入 main.rs，使 main.rs 273 行、main 函數 148 行，超過 module_lint 基準（main.rs 257、main 145）。本次將 `--settings` 的 file-or-json 解析邏輯移至 `crates/oh-my-moda-cli/src/args.rs`（與 `apply_max_turns` 同一模組），main.rs 僅保留分派呼叫；行為不變（JSON 物件字串寫入臨時檔，以 `OMMD_SETTINGS_FILE` 作 custom、最高優先級 settings source 載入），main.rs 現 251 行、main 函數 141 行，符合基準。agent.rs 與 main 無差異，本次未碰該檔（舊批次分支的合併衝突已隨 `git merge main` 併入解決；不 rebase）。
+本機驗證：
+- `git diff main HEAD -- handoff/` 空（handoff/ 與 main blob 完全相同）；`git diff main HEAD -- crates/` 空。
+- `scripts/py/module_lint.py` 通過；`scripts/py/task_guard.py main HEAD` 預檢通過。
+- `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過（全套件 0 failed；最後一筆 `all doctests ran ... ok`）。
 
-**git log --oneline main..HEAD：**
+只修本任務問題；未動 crates/ 與其他任務或角色的檔案（純文件任務）。
+
+### Head commits (main..HEAD)
+
 ```
-4dbb5a04 Merge branch 'main' into SA-011-swe-20261336
-98aafa81 SA-011: 將 --settings JSON 字串解析從 main.rs 移到 args.rs，修正 lint 行數超標
-67071282 SA-011: Redo 支援 --settings JSON 字串與設定層級旗標
+f0e8ab2e SA-011: 對齊 handoff/ 與 main blob，補 2026-12-15 swe-20261439 筆記
+42f8dcde SA-011: 修 handoff/ 與 main 對齊，補 2026-12-15 swe-20261437 筆記
+5006431b SA-011: 再次對齊 handoff/SA-214-* 與 main（main 於規則 11 自動提交後前進）
+ad08d5c0 SA-011: merge-guard handoff 還原並補寫 2026-12-15 筆記
+8962c278 Merge branch 'main' into SA-011-pm-accept
+f349ea9f SA-011: pm-accept 純文件重推，歸檔 swe-20261432 筆記
+764e5172 Merge branch 'main' into SA-011-pm-accept
+0d304017 Accept SA-011: PASS（PM 判定）
 ```
 
-**驗收條件（對應退回原因）：**
-- `--settings ./custom-settings.json`：被接受（非 exit 2）。
-- `--setting-sources user,project`：被接受（非 exit 2）。
-- `--settings '{"theme":"dark"}'`：JSON 字串可解析並載入（先前為檔案路徑略過）。
-- `--settings ./settings.json --setting-sources user`：合併被接受（非 exit 2）。
-- `--strict-mcp-config --settings ./settings.json`：合併被接受（非 exit 2）。
+### 驗收條件（oh-my-moda/docs/acceptance/SA-011.md；PM 判定 ACCEPTANCE PASS）
 
-本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（exit 0）。`module_lint.py --base $(git merge-base origin/main HEAD)` 通過（MODULE-LINT OK）。CI 仍為最終判定。
+- AC-011-01：`ommd --settings ./custom-settings.json --print "test"` 非 exit 2，訊息符合 ✅
+- AC-011-02：`ommd --setting-sources user,project --print "test"` 非 exit 2，訊息符合 ✅
+- AC-011-03／04／05：⏭ 需模型端點，本環境 127.0.0.1:4000 回 HTTP 402，不可觸達；非 REQ-011 實作缺陷（PR #129 已合入 main，CI Build PASS / Test PASS）。
 
-不合併、不直接執行 gh，交由推進器開 review tab 與 pr-merge.sh 合併。
-
-**已合入：** PR #129 c867c1eb09a139054b9546eb7523b8d1b977dc53（pr_merge.py）
+**純文件：** 是

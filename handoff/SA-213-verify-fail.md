@@ -42,3 +42,36 @@
 **退回原因：** 衝突（task PR #113 與 main 衝突，且無負責的 swe tab）。
 
 **事實核對：** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261307` 分支 `SA-213-swe-20261307` 與 main 衝突，須以 `git merge main` 解衝突後 commit，再以 `task_pr.py open SA-213` 重推重新 review。不得代解；修正內容以 verify-fail 記載的實作缺陷為準（多項 FR-189 缺陷，詳見 verify-fail 各重驗段）。
+
+## 重驗：PR #159 merge-guard FAIL（head 361c53879682da1f510fa837df4648c46970e6e6）
+**來源：** 任務分支 `SA-213-swe-20261392` 的 PR #159 merge-guard FAIL（head 361c53879682da1f510fa837df4648c46970e6e6），PR https://github.com/wusung/oh-my-moda/pull/159
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #159 merge-guard FAIL（head 75ffd5c04aed38cae095e0e399973a3ef1a46699）
+**來源：** 任務分支 `SA-213-swe-20261392` 的 PR #159 merge-guard FAIL（head 75ffd5c04aed38cae095e0e399973a3ef1a46699），PR https://github.com/wusung/oh-my-moda/pull/159
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #171 merge-guard FAIL（head 75ffd5c04aed38cae095e0e399973a3ef1a46699）
+**來源：** 任務分支 `SA-213-swe-20261392` 的 PR #171 merge-guard FAIL（head 75ffd5c04aed38cae095e0e399973a3ef1a46699），PR https://github.com/wusung/oh-my-moda/pull/171
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-213` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

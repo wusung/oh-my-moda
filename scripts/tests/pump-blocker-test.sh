@@ -289,6 +289,7 @@ chk "B4 淨化後的 ID 用於狀態比對 → 兩張都送過後節流生效"  
 ########################################################################
 echo "== B5 出版線修正單（2026-12-10 出版資源獨立）：給 rel-triage（rel_start.py）、名額算 rel-swe／REL_CAP、不搶佔功能 swe"
 base b5
+mkdir -p "$R/docs/coordination/.pump"; touch "$R/docs/coordination/.pump/rel-tabs-on"   # B5 測舊行為（rel-* 臨時 tab 開啟）；預設停用見 B5-off
 printf '**Task ID:** FIX-ZT-R\n**From:** triage\n**To:** rel-swe-N\n**Background:** v0.9.0-rc.1 publication is blocked（RELEASE-fail-v0.9.0-rc.1-triage.md）。\n' > "$R/handoff/FIX-ZT-R.md"; touch -d '-20 minutes' "$R/handoff/FIX-ZT-R.md"
 scan; chk "B5 引用 RELEASE-fail → triage 相關＝2（出版線）"  eq "$OUT" "FIX-ZT-R	2"
 swe swe-11 ZT-901 1; swe swe-12 ZT-902 3; swe swe-13 ZT-903 1; tabs swe-11 swe-12 swe-13 rel-triage; agent_st wD:x8 idle
@@ -301,6 +302,9 @@ scan; chk "B5 rel-swe-14 派工單 Task ID＝FIX-ZT-R → 不閒置（rel-swe �
 u 'swe_slots "" | grep -v "^rel-" | preempt_pick | cut -f1; blocker_idle_msg FIX-ZT-A x 1200 "$(swe_slots "")" | grep -o "swe 名額 [0-9]*/[0-9]*" | head -1'
 chk "B5 功能面阻斷單：名額只算功能 swe（3/2，rel-swe-14 不計入）"  bash -c 'grep -qx "swe 名額 3/2" <<<"$1"' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-R"*.md
+rm -f "$R/docs/coordination/.pump/rel-tabs-on"; printf '**Task ID:** FIX-ZT-R\n**Background:** RELEASE-fail-v0.9.0-rc.1-triage.md\n' > "$R/handoff/FIX-ZT-R.md"
+u 'blocker_idle_msg FIX-ZT-R "$PWD/handoff/FIX-ZT-R.md" 1200 "$(swe_slots "")" | grep -o "[a-z-]*swe 名額 [0-9]*/[0-9]*" | head -1'
+chk "B5-off rel-* 臨時 tab 停用（預設，使用者 2026-12-14）：出版線修正單改算功能 swe 名額"  bash -c 'grep -qx "swe 名額 3/2" <<<"$1"' _ "$OUT"; rm -f "$R/handoff/FIX-ZT-R"*.md
 
 ########################################################################
 echo "== F 規則 1f 凍結上限（lib-release.sh freeze_limit_pump；使用者 2026-12-09）：rc.1 凍結 >24h 或 backport ≥3 → 每線每條件推 PM 一次"

@@ -12,6 +12,16 @@
 **先前退回的 head：** 6398e071d030、be82e6ac3930、f8b2551bc778（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-245-swe-20261360` 的 PR #147 第 4 次退回：與 main 衝突（head ea3286c4c93d42f0db3b470da3454870f0c7d81b）
+**先前退回的 head：** 6398e071d030、be82e6ac3930、f8b2551bc778（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-245-swe-20261360` 的 PR #147 第 4 次退回：與 main 衝突（head ef774825d3128fc11c09dfd59be05a09c2dbfedb）
+**先前退回的 head：** 6398e071d030、be82e6ac3930、f8b2551bc778（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **lead 裁決：續做（SA-245，PR #147，同一分支 `SA-245-swe-20261360` 重派 swe）**
@@ -28,3 +38,6 @@ backlog：Status 維持 `Pending`（續做，不變，無須改檔）。PR 紀�
 - `ls handoff/archive | grep SA-245` → (無檔案)
 
 **裁決完成：** 2026-12-15 08:26:34
+
+---
+**Coordinator 執行（依上述 lead 裁決）：** 已以 `swe-fix-start.sh SA-245` 開修正 swe，輸出 `SWE-FIX STARTED swe-20261400 wD:p177`，分支沿用 `SA-245-swe-20261360`（head 029edfd8），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-245-swe-20261360`，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-swe-20261400.md`。swe 名額現為 2/2（swe-20261399 SA-058 + swe-20261400 SA-245），其餘 #141 SA-221、#108 SA-172、#111 SA-201 排隊等候名額釋放；#150 SA-208 已達輪數上限不續做（留給 lead 處理）。
