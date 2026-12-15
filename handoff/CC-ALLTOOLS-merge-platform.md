@@ -1,10 +1,10 @@
 **Task ID:** CC-ALLTOOLS
-**PR:** #170 https://github.com/wusung/oh-my-moda/pull/170
-**分支：** CC-ALLTOOLS-qa-acceptance-sh
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-qa-acceptance-sh
-**Head：** 15141a10abf881926eadaa1565147df05c46bee4
+**PR:** #174 https://github.com/wusung/oh-my-moda/pull/174
+**分支：** CC-ALLTOOLS-pm-accept
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/CC-ALLTOOLS-pm-accept
+**Head：** d8ef23c346f6bf2462ef56c6faf8b6e655aeebcd
 **標題：** 合併 main 解決與 main 衝突；cargo check/test 通過；補 2026-12-15 swe-20261419 筆記
-**開立：** task_pr.py 2026-12-15 13:48:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 14:17:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## CC-ALLTOOLS swe -- 補 2026-12-15 swe-20261420 筆記，重推 PR #170 重新 review
