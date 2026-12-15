@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-165-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9ba69d13c82538b0fc10cd9a6842e0cf5746d2c5
+**Review：** PASS
+
+判定摘要：PR #165（SA-206-swe-ommd-task-mismatch-defect，head 9ba69d13c82538b0fc10cd9a6842e0cf5746d2c5）已修正前一輪（head cfc227f3）merge-guard FAIL 缺陷：PR 說明與 handoff 合併單現皆標註 `**純文件：** 是`，crates/ 與 Cargo.* 無異動，符合 task_guard 純文件豁免。QA 驗收腳本 scripts/py/qa_acceptance_SA206_task_mismatch.py 位於 scripts/py/、僅用標準庫、以 python3 -I 執行，正確檢查 session task 欄（預期 SA-206-swe-ommd）、worktree 內無 SA-204b mismatch 檔案、worktree 狀態乾淨，並輸出 QA-ACCEPTANCE OK|FAIL；實測結果為 QA-ACCEPTANCE FAIL（session task='SA-076-swe-ommd' 與預期不符），確認 task mismatch defect 仍存在，符合驗收條件。本地 cargo check --workspace--tests 與 cargo test --workspace --no-fail-fast 皆通過（0 failed）。swe 筆記已寫入 docs/notes/swe/SA-206-swe-ommd-task-mismatch-defect.md（結果、根因、教訓）；backlog.md 將 SA-206 狀態由 Deployed 更新為 Done；acceptance 檔 PM 判定 ACCEPTANCE PASS。全部驗收條件滿足，建議合入。隨 PR 一併送入的多張 handoff／review 收尾單為 pump 規則 11 自動協調更新，不影響本任務正確性。
