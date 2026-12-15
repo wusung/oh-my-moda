@@ -17,3 +17,5 @@ git log --oneline main..HEAD：
 - oh-my-moda/docs/requirements/backlog.md：SA-048（Remote control prefix）與 SA-216（Include partial messages）之 Status 欄從 Done 改為 In Progress。依 done-audit 每日稽核，兩項尚未完成 PM 重新驗收，故改回 In Progress，等 PM 依各自 REQ 重新驗收通過後再標 Done。
 驗收條件：純文件狀態更正，無程式碼變更，無需 cargo build／test；以 docs/ 內容一致性為準。
 **純文件：** 是
+
+**已合入：** PR #158 68451507967090a421bc0abf55d0750ad50482fc（pr_merge.py）
