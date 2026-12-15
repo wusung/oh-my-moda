@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.347
+**已比對到 Claude Code：** v2.1.348
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -283,6 +283,33 @@
 ## Changelog 比對紀錄
 
 ## Changelog 比對紀錄
+- v2.1.348 Added `attachments` to the input of `UserPromptSubmit` hooks：不適用：已由 REQ-004/REQ-030 Hooks 系統涵蓋
+- v2.1.348 Added keys to select text and open links in fullscreen mode：不適用：已由 REQ-200 TUI 互動工具呼叫呈現涵蓋
+- v2.1.348 Added `CLAUDE_CODE_RESTORE_CONFIG_FROM_BACKUP`：不適用：已由 REQ-011 設定檔層級涵蓋
+- v2.1.348 Added a warning on stderr when `claude -p` continues although a managed hook couldn't run, timed out or returned invalid JSON：不適用：已由 REQ-004/REQ-030 Hooks 系統涵蓋
+- v2.1.348 Added a note field to permission prompts in screen reader mode：不適用：已由 REQ-152 權限模型涵蓋
+- v2.1.348 Windows: Added a check that refuses an `rm` of your home folder typed directly in a Git Bash command：不適用：Windows 平台專屬，不在 ommd 實作範圍
+- v2.1.348 項目 11-56 錯誤修復（HTTP MCP server 工具遺失、beta header 403、背景命令重啟、usage limit 重複訊息、/compact 與 `!` 訊息分拆、auto memory 密碼、auto mode plan 編輯、auto mode project 檔案、auto mode Bash 刪除、背景 subagent 等待、gateway 400/422 重複、commit/push 背景化、resumed session 400、compaction 覆寫備份、cloud/remote-control rewind、notebook 覆寫、gh 签出、session 重名、全螢幕滑鼠、tall tables scrollback、undo 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.348 Improved 对比度与 gray text：不適用：UI 互動層，不涉新 ommd 能力
+- v2.1.348 Improved the prompt after auto mode blocks a command：不適用：已由 REQ-153 自動模式允許提示涵蓋
+- v2.1.348 Improved `claude -p` and `dontAsk` mode with xargs：不適用：已由 REQ-153 權限規則涵蓋
+- v2.1.348 Improved startup time of sessions with many plugin skills：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.348 Improved Remote Control and cloud sessions branch behind/ahead：不適用：已由 REQ-181 遠端控制涵蓋
+- v2.1.348 Windows: Improved Bash command speed on slow PCs：不適用：Windows 平台專屬，不在 ommd 實作範圍
+- v2.1.348 Changed `/code-review` nits handling：不適用：已由 REQ-110 code-review 涵蓋
+- v2.1.348 Changed auto memory `MEMORY.md` no longer presented as strict instructions：不適用：已由 REQ-008 memory 涵蓋
+- v2.1.348 Changed VS Code and `claude -p` Console API key stop：不適用：已由 REQ-064 認證方式涵蓋
+- v2.1.348 Changed OpenTelemetry cost/token/API request data naming third-party plugins：不適用：已由 REQ-162 OTel 遙測涵蓋
+- v2.1.348 Changed signing out in a container also signs out host：不適用：已由 REQ-064 與 REQ-181 涵蓋
+- v2.1.348 Changed `!` shell lines with piped arguments left for Claude：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.348 Changed diff views for git-filtered files：不適用：不涉新 ommd 能力
+- v2.1.348 Changed Artifact tool publish up to 23 MiB：不適用：已由 REQ-093 Artifact 搜尋涵蓋
+- v2.1.348 Mods: Changed `ui.offer` to fire before prompt suggestion：不適用：已由 REQ-063 plugin/mods 涵蓋
+- v2.1.348 Self-hosted runner: orchestrator metrics, failed repository downloads, git fetch cutoff, auto mode 403, `--nested-model-access`, git reads without workspace trust, symlinked `.git/index`, git wrapper requirements：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.348 [VSCode] 項目 91-102（Review Session Changes、權限提示誤觸、Python 環境、編輯遺失、proposed edits、unsent prompt、file links、selection 還原、session 標題、sign out 關閉 Remote Control、new look 氣泡）：不適用：VS Code 擴充，不在 ommd 實作範圍
+- v2.1.348 [Claude Code on the web] 項目 102-105（Copy conversation、/memory、admin details Runner not responding、queued sessions）：不適用：雲端版，不在 ommd 實作範圍
+- v2.1.348 [Remote Control] 項目 106（session unread 狀態）：不適用：Remote Control，不在 ommd 實作範圍
+- v2.1.348 [Claude Tag] 項目 107-108（Slack 通知、PR 描述標記人）：不適用：Claude Tag，不在 ommd 實作範圍
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
