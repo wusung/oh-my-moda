@@ -17,7 +17,7 @@
 
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = b50a2c0c；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 b50a2c0c（以本次執行的 git 輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = faa3924f；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 faa3924f（以本次執行的 git 輸出為準）。
 
 **執行輸出（真實）：**
 
@@ -27,7 +27,7 @@
 主執行檔：0.6.0-rc.3 @ 78bf1e5c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
   LINE 0.6.0 mainline last=v0.6.0-rc.3 slot=primary deployed=primary tasks=D-019,SA-206,SA-212,SA-248 prior=4 deferred=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 base=v0.6.0-rc.3 cut=95ff870 picks=0 reverts=0 rc1=ok
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-197,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=b50a2c0c picks=0 reverts=1
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-020,D-022,SA-058,SA-060,SA-065,SA-066,SA-173,SA-197,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-238,SA-242,SA-255 prior=8 deferred= base=main cut=faa3924f picks=0 reverts=1
   LINES pending=0.6.0 open=v0.7.0 hotfix=無 lastfinal=v0.5.0 abandoned=無
 計畫檔（main）：版號 0.7.0｜排除 SA-010 SA-205 SA-208 SA-209 SA-070｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：
@@ -50,8 +50,8 @@ STATUS WAIT v0.6.0 v0.6.0 任務尚未驗收判定：SA-248
 
 - `release-plan.sh`：各排除／略過項逐項判斷後全部保留，欄位無變更。已執行：
 
-  - `release-plan.sh 0.7.0 SA-010 SA-205 SA-208 SA-209 SA-070` → `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 7cc87dc7`
-  - `release-plan.sh --skip 3dfe7c3b3350` → `PLAN OK 略過 3dfe7c3b3350 b50a2c0c`
+  - `release-plan.sh 0.7.0 SA-010 SA-205 SA-208 SA-209 SA-070` → `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 0553b361`
+  - `release-plan.sh --skip 3dfe7c3b3350` → `PLAN OK 略過 3dfe7c3b3350 faa3924f`
 
   計畫檔 docs/releases/next.md 現狀：`**排除：** SA-010 SA-205 SA-208 SA-209 SA-070`、`**納入：** SA-212@0.6.0`、`**略過：** 3dfe7c3b3350`。逐項判斷：SA-070 保留（backlog Pending Medium，註記「v0.7.0 排除：PR #152 退回 4 輪超過輪數上限，CI lint 持續失敗（module_lint 基準），延期到下一版；見 handoff/SA-070-exclude-pm.md」）；SA-205 保留（backlog 標 Excluded；device code flow 仍為模擬實作（寫死 URL／代碼、無 HTTP），PR #36 已由使用者關閉；待 SA 依新登入 REQ 重寫後重新評估）；SA-010 保留（lead 2026-12-13 裁決排除：PR #37 與 main 衝突＋review agent FAIL，已關閉，不再重派）；SA-208 保留（lead 2026-12-13 裁決排除，延到下一版：PR #65/#81/#86 共 12 次退回未收斂，前置 REQ-005 MCP stdio transport 未落地）；SA-209 保留（Excluded，延到下一版：前置 REQ-005 未落地，swe-20261283 0 commit 已停工）。略過 3dfe7c3b3350 保留（該 merge 已是 v0.5.0 與 v0.6.0 切點 95ff870 的祖先，已隨舊線出貨；skip 欄跨版延續，防止被誤 cherry-pick 進任何線；無證據顯示應移除）。
 
