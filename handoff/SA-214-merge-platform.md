@@ -2,9 +2,9 @@
 **PR:** #184 https://github.com/wusung/oh-my-moda/pull/184
 **分支：** SA-214-qa-acceptance
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance
-**Head：** 81df516a76676444836f3c18ff2f779362dd9267
+**Head：** 99d47d0a32706aafe13b292a11db88a839ddb634
 **標題：** SA-214: 移除 SA-214.sh，驗收指令改寫進驗收報告
-**開立：** task_pr.py 2026-12-15 16:33:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 16:38:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-214

@@ -2,29 +2,33 @@
 **PR:** #182 https://github.com/wusung/oh-my-moda/pull/182
 **分支：** SA-011-pm-accept
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-pm-accept
-**Head：** 42f8dcde2913174106bbb8c3e01c3887adb9d351
-**標題：** SA-011 pm-accept 純文件重推（修 handoff/ 與 main 對齊）
-**開立：** task_pr.py 2026-12-15 16:27:26（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** f0e8ab2ec3808a42c9dc22d7db6132d62425be41
+**標題：** pm-accept 純文件重推（handoff/ 與 main 對齊，補 2026-12-15 swe-20261439 筆記）
+**開立：** task_pr.py 2026-12-15 16:39:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-011
 **分支：** SA-011-pm-accept
 **Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-011-pm-accept
-**派工單：** handoff/SA-011-swe-20261437.md
+**派工單：** handoff/SA-011-swe-20261439.md
 
 ### 本次修正與原因
 
-SA-011 PR #182 連續被 merge-guard 規則 6 攔下，原因是 branch HEAD 的 handoff/ 與 main blob 不同（SA-011-merge-platform.md 為舊紀錄 head f349ea9f／第 2 輪、SA-214-verify-fail.md 等非本任務交接單被刪除、RELEASE-PLAN-v0.7.0-pm.md 被修改），觸發「任務分支不得改 handoff/」。
+SA-011 PR #182（head 42f8dcde）連續被 merge-guard 規則 6 攔下：branch HEAD 的 handoff/ 與 main blob 不同（handoff/PR-163-done-platform.md、handoff/SA-214-merge-platform.md、handoff/SA-214-verify-fail.md；本分支缺 main 的 handoff/SA-011-swe-20261439.md、handoff/SA-214-swe-20261438.md，SA-011-verify-fail.md 節被刪），觸發「任務分支不得改 handoff/」。
 
-本輪以 `git checkout main -- handoff/<非本任務檔>` 將 branch HEAD 的 handoff/ 全部回復為與 main 相同 blob，僅保留本任務的 handoff 記錄（SA-011-merge-platform.md、SA-011-verify-fail.md、SA-011-swe-20261435.md），並補寫 docs/notes/swe/SA-011.md 2026-12-15 swe-20261437 節（結果／根因／教訓）。
+本輪以 `git checkout main -- handoff/<非本任務檔>` 將 branch HEAD 的 handoff/ 全部回復為與 main 相同 blob，本任務的 handoff 紀錄（SA-011-merge-platform.md、SA-011-verify-fail.md、SA-011-swe-20261435.md、SA-011-swe-20261437.md、SA-011-swe-20261439.md）皆與 main blob 一致；補寫 docs/notes/swe/SA-011.md 2026-12-15 swe-20261439 節（結果／根因／教訓）。
 
-CI lint 與 PR #129 為舊批次，已併入 main；本樹 `scripts/py/module_lint.py` 通過。
-本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過（上次 `d018_input_echo` 為並行偶發，單獨與重跑皆綠）。
-只修本任務問題；未動 crates/ 與其他任務或角色的檔案。
+本機驗證：
+- `git diff main HEAD -- handoff/` 空（handoff/ 與 main blob 完全相同）；`git diff main HEAD -- crates/` 空。
+- `scripts/py/module_lint.py` 通過；`scripts/py/task_guard.py main HEAD` 預檢通過。
+- `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過（全套件 0 failed；最後一筆 `all doctests ran ... ok`）。
+
+只修本任務問題；未動 crates/ 與其他任務或角色的檔案（純文件任務）。
 
 ### Head commits (main..HEAD)
 
 ```
+f0e8ab2e SA-011: 對齊 handoff/ 與 main blob，補 2026-12-15 swe-20261439 筆記
 42f8dcde SA-011: 修 handoff/ 與 main 對齊，補 2026-12-15 swe-20261437 筆記
 5006431b SA-011: 再次對齊 handoff/SA-214-* 與 main（main 於規則 11 自動提交後前進）
 ad08d5c0 SA-011: merge-guard handoff 還原並補寫 2026-12-15 筆記
