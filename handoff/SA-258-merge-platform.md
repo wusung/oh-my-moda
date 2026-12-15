@@ -22,3 +22,5 @@ git log --oneline main..HEAD：
 驗收條件：cc-changelog.sh 回傳 CC-CHANGELOG NEW 2.1.348；所有 109 項皆由既有 REQ（REQ-004/008/011/063/064/093/152/153/162/181, REQ-200）或平台專屬（Windows/VS Code/web/Remote Control/Claude Tag/self-hosted runner）覆蓋；未新增 REQ。
 
 **純文件：** 是
+
+**已合入：** PR #189 0273ed75135d4b749fbc46cd4e757dd9cff7a548（pr_merge.py）
