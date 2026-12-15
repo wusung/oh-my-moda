@@ -2,23 +2,25 @@
 **PR:** #168 https://github.com/wusung/oh-my-moda/pull/168
 **分支：** SA-175-audit
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-175-audit-commit
-**Head：** 6ef467d5901c65104ddb93f445b12480b4f53164
+**Head：** 53670b03a6bfbad0e35c0a6757b76e3c4cbc0a1a
 **標題：** SA-175 修正：merge main 解決 PR #168 衝突，PR diff 僅保留本任務 audit 檔
-**開立：** task_pr.py 2026-12-15 12:32:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 12:51:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-175
 分支：SA-175-audit
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-175-audit-commit/oh-my-moda
-派工單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-175-swe-20261412.md
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-175-audit-commit
+派工單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-175-swe-20261414.md
 
 本次修正與原因：
-- PR #168（原 head e5886b8b）與 main 衝突，GitHub 無法合併（退回原因：衝突）；在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-175-audit-commit 內執行 `git merge main`（不 rebase／force）解決衝突，合併提交 f73f5bb2，未發生實際檔案衝突。
-- 合併後 `git diff main HEAD` 僅含 oh-my-moda/docs/qa/audit/SA-175.md（+27 行），PR diff 不再夾帶非 SA-175 任務的交接單異動。
-- audit 檔最後一行已為 `AUDIT PASS`，符合 QA-SAMPLE-procedure-lead.md Step 5 AC#1。
-- 補寫 docs/notes/swe/SA-175.md `## 2026-12-15 swe-20261412` 修正筆記（結果／根因／教訓），與修正同一個 commit。
+- PR #168 head 6ef467d5 與 main 衝突，GitHub 無法合併（推進器退回，參考 handoff/SA-175-verify-fail.md「分支 `SA-175-audit` 的 PR #168 與 main 衝突（head 6ef467d5…）」）。在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-175-audit-commit 內以 `git merge main` 合併（不 rebase／force），未發生實際檔案衝突；HEAD 現為 53670b03，main 已為其祖先，GitHub 可自動合併。
+- 合併後 `git diff main..HEAD` 僅含 oh-my-moda/docs/qa/audit/SA-175.md（+27）與 docs/notes/swe/SA-175.md（+17），PR diff 不再夾帶非 SA-175 任務的交接單異動（之前的 PR-169-review.md、SA-175-swe-20261414.md、SA-214-swe-20261411-merge-platform.md 等 main 側交接檔已併入 main，不出現在 PR diff）。
+- audit 檔最後一行為 `AUDIT PASS`，符合 QA-SAMPLE-procedure-lead.md Step 5 AC#1。
+- 補寫 docs/notes/swe/SA-175.md `## 2026-12-15 swe-20261414` 修正筆記（結果／根因／教訓），與修正同一個 commit。
+- 本機驗證：`cargo check --workspace --tests` 通過（無編譯錯誤）；`cargo test --workspace --no-fail-fast` 全部測試目標 0 failed（先前單一目標 d018_input_echo 為顫抖，單獨與重跑皆綠）。
 
 git log --oneline main..HEAD：
+53670b03 SA-175: 與 main 合併解決 PR #168 衝突；補寫 swe-20261414 修正筆記
 6ef467d5 SA-175: 重推前與 main 合併解決 PR #168 衝突；補寫 swe-20261412 修正筆記
 f73f5bb2 Merge branch 'main' into SA-175-audit (SA-175 重推前解衝突)
 e5886b8b QA audit SA-175: PASS
