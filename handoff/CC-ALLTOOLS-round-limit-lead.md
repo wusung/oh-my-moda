@@ -12,4 +12,9 @@
 **先前退回的 head：** 2bc749e337e0、bb2d6a5673de、c9656c8ef2e7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `CC-ALLTOOLS-qa-acceptance-sh` 的 PR #170 第 4 次退回：CI FAIL（run 49480159257）（head 9d5e5c9a3daa4744d312f4a356006759a6d608ee）
+**先前退回的 head：** 2bc749e337e0、bb2d6a5673de、c9656c8ef2e7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply

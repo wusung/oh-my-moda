@@ -2,9 +2,9 @@
 **PR:** #173 https://github.com/wusung/oh-my-moda/pull/173
 **分支：** SA-175-qa-20261215
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-175-qa-20261215
-**Head：** b4342c5e6f2b179157562b3075458eea7c88be25
+**Head：** 5c5d3daad52e51991aa671cfdf4c17a3058b43ca
 **標題：** QA audit SA-175: PASS (model allowlist governance)
-**開立：** task_pr.py 2026-12-15 14:14:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 14:23:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-175
@@ -24,3 +24,7 @@ Head: b4342c5e6f2b179157562b3075458eea7c88be25
 不合併、不直接執行 gh；合併由 pr-merge.sh / 推進器依 merge-guard、CI、review 判定。
 **純文件：** 是
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #163 de9884b88f7bd5d93d6b657c8c2b98aa1685c278（pr_merge.py）
+
+**已合入：** PR #173 1b22d4dfb2c1093340fec249db2b0978e5f3e6e0（pr_merge.py）

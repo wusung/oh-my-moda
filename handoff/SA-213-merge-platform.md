@@ -25,3 +25,5 @@
 - `python3 -I scripts/py/task_guard.py --rs oh-my-moda --body-file - main HEAD`：GUARD PASS
 
 不合併、不移除 worktree、不直接執行 gh；由推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main。
+
+**已合入：** PR #171 b472180c36db5f35e5f85e7a7ef3d1f2f2e25b56（pr_merge.py）

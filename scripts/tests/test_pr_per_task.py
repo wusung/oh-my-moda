@@ -188,6 +188,16 @@ class Guard(Repo):
         self.assertEqual(len(f), 1)
         self.assertIn("crates/ 沒有任何改動", f[0])
 
+    def test_handoff_change_rejected(self):
+        """task PR 改 handoff/ → FAIL（2026-12-15 #160 帶入交接單舊版，本機 main 無法同步）。"""
+        _, h = self.branch("SA-4-h", {"docs/x.md": "doc\n", "handoff/SA-4-merge-platform.md": "old\n"})
+        f = self.guard(h, "**純文件：** 是\n")
+        self.assertTrue(f and "不得改 handoff/" in f[0], f)
+        self.git("checkout", "-q", "main")
+        self.write("handoff/SA-4-merge-platform.md", "old\n")
+        self.commit("主 tree 交接單同內容")
+        self.assertEqual(self.guard(h, "**純文件：** 是\n"), [], "與本機 main 相同內容 → 不擋（swe 併本機 main）")
+
     def test_no_code_and_doc_only(self):
         _, h = self.branch("SA-4-a", {"docs/x.md": "doc\n"})
         f = self.guard(h)
@@ -195,6 +205,8 @@ class Guard(Repo):
         self.assertEqual(self.guard(h, "**純文件：** 是\n"), [])
         self.assertEqual(self.guard(h, "說明\n**純文件:** 是（只改文件）\n"), [])
         self.assertTrue(self.guard(h, "**純文件：** 否\n"))
+        self.assertEqual(self.guard(h, "**純文件： 是**\n"), [], "粗體包到「是」也算（#159）")
+        self.assertTrue(self.guard(h, "**純文件： 否**\n"))
 
     def test_big_delete(self):
         lines = "".join(f"// {i}\n" for i in range(10))
