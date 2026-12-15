@@ -25,3 +25,9 @@
 **結果**：PR #170 合入 main 前被擋：merge-guard BASH-LINT FAIL（新增 tests/acceptance/CC-ALLTOOLS.sh new-file 違規），review agent FAIL（PR 夾雜大量非 CC-ALLTOOLS 他任務異動），且分支與 main 衝突（無開啟的 swe tab 負責）。詳 handoff/CC-ALLTOOLS-verify-fail.md。
 **根因**：前輪未以 `git merge main` 讓分支 tree 與 main 對齊，tree 對比夾入約 30 張他任務 handoff／docs；commits 2c838e2／e709c3a 曾新增 .sh 腳本，bash_lint 逐 commit 檢查以單一 new-file .sh 即 FAIL。
 **教訓**：推送前先 `git merge main` 解衝突，再以 `git diff main..HEAD --stat` 確認僅含本 Task ID 檔；新腳本一律寫 Python 放 scripts/py/，不新增 .sh；歷史違規 commit 需以 reset --soft 重組單一 tree，不可僅追加刪除 commit 消除。
+
+## 2026-12-15 swe-20261420
+
+**結果**：PR #170（head 15318e45）本機驗收全通過，引用 handoff/CC-ALLTOOLS-verify-fail.md：「crates/ 沒有任何改動（程式碼任務沒有程式碼）」、「BASH-LINT FAIL … 新增 .sh 檔（新腳本請寫 Python：scripts/py/）」、「PR 夾雜大量非 CC-ALLTOOLS 的其他任務異動」。本分支 tree 上三項均不再發生：`git diff main..HEAD --stat` 僅剩 6 個 CC-ALLTOOLS 檔；`bash_lint` → BASH-LINT OK 3；`merge-guard` → GUARD PASS（crates/ +65 −0）。
+**根因**：前輪未以 `git merge main` 對齊 tree，tree 對比夾入約 30 張他任務 handoff／docs；commits 2c838e2／e709c3a 新增 tests/acceptance/CC-ALLTOOLS.sh，bash_lint 逐 commit 檢查以單一 new-file .sh 即 FAIL，追加刪除 commit 無法消除。
+**教訓**：推送前先 `git merge main` 解衝突，再以 `git diff main...HEAD --stat` 確認 tree 淨改動僅含本 Task ID 檔；新腳本一律寫 Python 放 scripts/py/，不新增 .sh；歷史違規 commit 需以 reset --soft 到 merge-base 重組單一 tree。
