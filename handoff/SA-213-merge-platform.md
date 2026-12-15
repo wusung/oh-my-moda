@@ -1,10 +1,10 @@
 **Task ID:** SA-213
-**PR:** #159 https://github.com/wusung/oh-my-moda/pull/159
+**PR:** #171 https://github.com/wusung/oh-my-moda/pull/171
 **分支：** SA-213-swe-20261392
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-213-swe-20261392
 **Head：** 75ffd5c04aed38cae095e0e399973a3ef1a46699
 **標題：** SA-213: Worktree tools（REQ-189）EnterWorktreeTool／ExitWorktreeTool
-**開立：** task_pr.py 2026-12-15 10:51:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 13:02:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-213
