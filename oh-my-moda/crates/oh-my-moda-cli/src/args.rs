@@ -499,6 +499,44 @@ pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
     }
 }
 
+/// REQ-250 AC-250-R04 / NFR-250-02：`--tools` 給定未知工具名時必須 fail-closed，
+/// 在首次模型呼叫前失敗（exit 2），且訊息列出有效名稱。
+/// `register_effective_tools` 實際註冊的工具名（不含特別展開值 "default"）。
+pub(crate) const VALID_TOOL_NAMES: &[&str] = &[
+    "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch",
+    "agent", "memory", "mcp",
+    "create_subagent", "get_subagent", "list_subagents", "terminate_subagent",
+    "enter_plan_mode", "exit_plan_mode",
+];
+
+/// 驗證 `--tools` 值。未知工具名回傳 Err，訊息已含有效名稱清單；
+/// 呼叫端應將訊息印至 stderr 並 `exit 2`。
+pub(crate) fn validate_tools_arg(tools: &Option<Vec<String>>) -> Result<(), String> {
+    let Some(tools) = tools else { return Ok(()); };
+    let mut unknown: Vec<&str> = Vec::new();
+    for t in tools {
+        let tl = t.to_lowercase();
+        if tl == "default" {
+            continue;
+        }
+        if !VALID_TOOL_NAMES.iter().any(|v| *v == tl) {
+            unknown.push(t.as_str());
+        }
+    }
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "invalid value '{}' for '--tools <TOOLS>': unknown tool name(s): {}; \
+             valid tools: Bash, Read, Write, Edit, Glob, Grep, WebFetch, Agent, Memory, Mcp, \
+             create_subagent, get_subagent, list_subagents, terminate_subagent, \
+             enter_plan_mode, exit_plan_mode (or 'default' for all)",
+            unknown.join(","),
+            unknown.join(","),
+        ))
+    }
+}
+
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.

@@ -110,6 +110,13 @@ fn main() {
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
 
+    // REQ-250 AC-250-R04 / NFR-250-02: --tools 未知工具名 fail-closed，
+    // 在首次模型呼叫前失敗（exit 2，stderr 列出有效名稱）。
+    if let Err(msg) = validate_tools_arg(&args.tools) {
+        eprintln!("{}", msg);
+        std::process::exit(2);
+    }
+
     // Set environment variables from command line arguments
     args::apply_settings_arg(&args.settings);
     if let Some(sources) = &args.setting_sources {
