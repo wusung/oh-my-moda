@@ -49,3 +49,4 @@
 - 確認該 swe 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR（如需）
 - 確認執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`
 - 確認 PR #163 的變更（SA-175 qa audit）已反映在本機 main
+**結案：** 2026-12-15 coordinator：衝突為 task PR #160／#163（SA-175）帶入 handoff/SA-175-merge-platform.md、SA-175-verify-fail.md 舊版；以主 tree 版（ours）解衝突建同步 commit 8e48f1f0、ff 主 tree（未追蹤的舊草稿 oh-my-moda/docs/qa/audit/SA-175.md 移至 scratchpad 備份，已合入較新版）；main_sync → MAIN-SYNC OK up-to-date；本機 main 已推上 origin（origin/main..main＝0）。
