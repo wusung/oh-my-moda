@@ -35,3 +35,13 @@
 **Notes:** 本腳本不推送、不 abort 別人的 merge、不碰工作樹的未提交改動。
 
 ## Reply
+**AGENTS.md:** hash=3cbf2f27603cae4259ab311e2f4ccb32238142563147b715ed016fc538237ead, 行數=45
+**Decision:** PR #163 (SA-175-qa-audit) 已合入 GitHub (de9884b8)，PR 本身成功。本機 main (ca7a2669) 落後 origin/main。主 working tree 有 untracked 檔案 `oh-my-moda/docs/qa/audit/SA-175.md`（`git status --short` 顯示 `??`）擋住 `git merge`（would be overwritten by merge）。根因非 gh 登入／網路／GitHub 分支保護／合併衝突，而是主 tree 有 untracked 檔案。此為技術做法／檔案處置，由 Lead 裁決，不問使用者；不涉及權限、破壞性不可逆操作、碰遠端、資源上限或合約成本，故不上報使用者。需由 lead 指派具體 swe，將 SA-175.md 的 untracked 檔案搬回對應 worktree，然後本機 main 方可同步 origin/main。
+**派給誰:** lead（指派具體 swe 清理主 tree SA-175.md untracked 檔案，搬回其 worktree；開 task PR；然後執行 main_sync 同步）
+**不需修:** 否（本機 main 仍需同步 origin/main；SA-175.md untracked 檔案必須清理才能 merge）
+**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-SYNC-FAIL-coordinator.md
+**預計驗證方式:**
+- 確認 oh-my-moda/docs/qa/audit/SA-175.md 的 untracked 檔案已搬回對應 swe worktree（主 tree `git status --short -- oh-my-moda/docs/qa/audit/SA-175.md` 為空）
+- 確認該 swe 執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open <TaskID>` 開 task PR
+- 確認 review 通過後 PR 合併，本機 main 與 origin/main 同步（執行 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/main_sync.py --root /home/ubuntu/Workspace/oh-my-moda` 最後一行為 `MAIN-SYNC OK …`）
+- 確認 PR #163 的變更（SA-175 qa audit）已反映在本機 main
