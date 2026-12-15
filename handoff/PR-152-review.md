@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-152-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c435971b3c9df2ef95f59dc6fbd09831acae5751
+**Review：** PASS
+
+SA-070：PR #152（head c435971b）審查通過。--allowed-tools / --disallowed-tools 已以 clap 選項實作，並由 load_settings 覆蓋設定檔值（CLI > 設定檔 > 預設）；所有呼叫處（app.rs、default.rs、interactive.rs、session/subagent/agent_prompt/forward_subagent 與 plugin 子命令）均已同步新增兩參數，無漏更新。新增 `loop_/tool_allowlist.rs` 的 `enforce_tools_allowlist` 在 `process_tool_call` 執行前比對禁用/允許清單，違規回傳 `Error: tool "<name>" is disallowed` 並以 `?` 中止迴路（非零退出），訊息與 REQ-070 AC-070-01/02 一致；簽章（&ToolCall, &Settings, &mut LoopGuard, &mut Vec<String> → Result<(), anyhow::Error>）與呼叫處、`guard.record(&str, &Value, &str)` 皆吻合。模組聲明 `mod tool_allowlist;` 解析至 `loop_/tool_allowlist.rs`（Rust 2018 子模組規則，與既有 `mod merge_args;` 同理），`pub(super)` 可由父模組 `loop_` 呼叫，私有 `LoopGuard` 在子模組可見。
+module_lint 基準已按棘輪規則下修（loop_.rs 1371→1372、process_tool_call 136→135；本差分 net +1 / -1，正好落在新基準上限），未提升既有基準，未碰觸 scripts/hooks/.claude/.github/AGENTS.md，無備份暫存檔、巢狀重複目錄、衝突標記或憑證。docs/notes/swe/SA-070.md 為任務相關說明，符合預期。CI build/test/lint 與 merge-guard 由腳本另行判定，本判定不涉。
