@@ -14,4 +14,4 @@
 
 ## Reply
 
-**清理狀態（2026-12-15 14:45）：** PR #163 已合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除；但 branch SA-175-qa-audit 無法以 `git branch -d` 刪除（未完全合併，head 與 main 合入 head 不同），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。
+**清理狀態（2026-12-15 15:11）：** PR #163 已合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，已實際執行）。branch SA-175-qa-audit 再次以 `git branch -d` 確認仍無法刪除（未完全合併），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。清理未完全完成，暫不寫「收尾完成」。
