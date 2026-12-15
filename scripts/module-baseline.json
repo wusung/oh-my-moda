@@ -18,7 +18,7 @@
   "oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run": 292,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_ai_command": 109,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
-  "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 311,
+  "oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop": 298,
   "oh-my-moda/crates/oh-my-moda-cli/src/main.rs::main": 141,
   "oh-my-moda/crates/oh-my-moda-cli/src/remote_control.rs::handle_connection": 127,
   "oh-my-moda/crates/oh-my-moda-cli/src/tools.rs::register_effective_tools": 105,
