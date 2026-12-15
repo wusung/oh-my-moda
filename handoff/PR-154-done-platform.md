@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**Done：** PR-154（SA-255）收尾全部完成：CI NOREGRESS run=49436936306 base=49422804794 known=0；報告 docs/test-reports/SA-255.md 與 docs/qa/SA-255.md 已寫入；docs/usage.md 已追加啟動畫面歡迎框教學；commit 29442bd5（pathspec 3 檔）；worktree 與分支 SA-255-swe-20261385 已清理；lead wD:pT 已通知（exit 0）。
+
+**收尾完成：** 2026-12-15 09:45
