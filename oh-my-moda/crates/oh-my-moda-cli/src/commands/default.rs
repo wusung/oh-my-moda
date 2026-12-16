@@ -49,9 +49,15 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
     }
     if args.startup_download {
-        if let Err(e) = download_startup_file().await {
-            eprintln!("Startup download failed: {}", e);
-            std::process::exit(1);
+        match download_startup_file().await {
+            Ok(()) => {
+                println!("Startup files downloaded");
+                std::process::exit(0);
+            }
+            Err(_e) => {
+                eprintln!("Error: failed to download startup files");
+                std::process::exit(1);
+            }
         }
     } else if args.from_pr.is_some() {
         // Handle --from-pr
