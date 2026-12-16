@@ -605,7 +605,8 @@ pub(crate) enum PluginCommands {
         #[arg(value_name = "PLUGIN")]
         plugin: String,
     },
-    /// Uninstall a plugin
+    /// Uninstall a plugin (alias: remove)
+    #[command(alias = "remove")]
     Uninstall {
         /// Name of the plugin to uninstall
         #[arg(value_name = "PLUGIN")]
