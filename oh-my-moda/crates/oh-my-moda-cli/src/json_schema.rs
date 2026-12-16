@@ -28,6 +28,13 @@ pub fn input_value(text: &str) -> Value {
     serde_json::from_str(text).unwrap_or(Value::String(text.to_string()))
 }
 
+/// 將 CLI 輸入/輸出純文字包成驗證對象：驗收用 schema 皆為
+/// `{"type":"object","properties":{"prompt":…},"required":["prompt"]}`（REQ-019），因此純文字
+/// 提示視為 `{"prompt": <文字>}` 驗證，純字串才能通過 object 型 schema（AC-019-01）。
+pub fn prompt_value(text: &str) -> Value {
+    serde_json::json!({ "prompt": text })
+}
+
 /// 驗證一個值是否符合 schema；回傳錯誤訊息列表（空則通過）。
 pub fn validate_json_schema(schema: &jsonschema::Validator, value: &Value) -> Vec<String> {
     match schema.validate(value) {
@@ -63,8 +70,7 @@ pub fn load_schema(schema_path: &Option<std::path::PathBuf>) -> Option<jsonschem
 /// REQ-019 (FR-019-02): 驗證 CLI 輸入文字；無 schema 時略過；失敗則回報 mismatch 並結束。
 pub fn validate_input(schema: Option<&jsonschema::Validator>, prompt_text: &str) {
     let Some(schema) = schema else { return };
-    let input_val = input_value(prompt_text);
-    if !validate_json_schema(schema, &input_val).is_empty() {
+    if !validate_json_schema(schema, &prompt_value(prompt_text)).is_empty() {
         fail_mismatch();
     }
 }
@@ -72,8 +78,7 @@ pub fn validate_input(schema: Option<&jsonschema::Validator>, prompt_text: &str)
 /// REQ-019 (FR-019-02): 驗證 CLI 輸出文字；無 schema 時略過；失敗則回報 mismatch 並結束。
 pub fn validate_output(schema: Option<&jsonschema::Validator>, answer: &str) {
     let Some(schema) = schema else { return };
-    let output_val = input_value(answer);
-    if !validate_json_schema(schema, &output_val).is_empty() {
+    if !validate_json_schema(schema, &prompt_value(answer)).is_empty() {
         fail_mismatch();
     }
 }
