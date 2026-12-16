@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-184-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 384a0136073bc5c6f70e349af0e177860ea63352
+**Review：** FAIL
+- SA-214｜實作缺陷｜PR 淨異動含非本任務檔案：docs/bootstrap/ommd-watch.md 追加 SA-060/D-026 watch log、docs/notes/swe/SA-085.md、docs/qa/SA-085.md、docs/test-reports/SA-085.md（皆為 SA-085 任務內容），與合併單宣稱「僅異動 SA-214 筆記」且「非本任務異動已還原至 main」不符；純文件任務不應帶入其他任務筆記與 watch log。須以 `git checkout main -- <檔>` 還除非 SA-214 檔案後僅保留 docs/notes/swe/SA-214.md，並產生新 head 重推。（註：docs/bootstrap/ommd-watch.md:1-2 的 openai-key 為預存標題行，非本 PR 新增，不列為本次缺陷。）

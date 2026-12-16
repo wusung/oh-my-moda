@@ -57,6 +57,11 @@
 **先前退回的 head：** 308fc2d97e78、5017c18f85f1、81df516a7667、916ee33c8707、99d47d0a3270、d8aa65876396、ea369b162b35（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 9 次退回：review agent FAIL（head 384a0136073bc5c6f70e349af0e177860ea63352）
+**先前退回的 head：** 308fc2d97e78、5017c18f85f1、7be97630aa42、81df516a7667、916ee33c8707、99d47d0a3270、d8aa65876396、ea369b162b35（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
 ## Reply
 
 **裁決：** 續做（修到好），不排除、不作廢。
