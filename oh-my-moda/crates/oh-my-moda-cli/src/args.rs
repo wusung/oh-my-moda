@@ -527,6 +527,8 @@ pub(crate) enum Commands {
     },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
+    #[command(subcommand)]
+    AutoMode(crate::commands::auto_mode::AutoModeCommands),
     /// Manage subagents
     #[command(subcommand)]
     Subagent(SubagentCommands),
