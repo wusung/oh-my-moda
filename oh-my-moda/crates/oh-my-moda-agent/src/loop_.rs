@@ -441,8 +441,7 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
-        // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；
-        // bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
+        // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
         if let Some(reason) = block_decision(
             tool_name,
             tool_args,
