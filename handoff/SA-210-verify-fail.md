@@ -123,3 +123,14 @@
 **建議修正點**：在原分支修正、commit（不在本機編譯，build／test 由 CI 判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #219 review agent FAIL（head 95c5a8a8fd808ce5ea468bf3df8c4817425b8cc9）
+**來源：** 任務分支 `SA-210-swe-20261510` 的 PR #219 review agent FAIL（head 95c5a8a8fd808ce5ea468bf3df8c4817425b8cc9），PR https://github.com/wusung/oh-my-moda/pull/219
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-210｜需求待釐清｜REQ-207 FR-207-03／FR-207-09 規定輸入提示符必須為 `> `，但 `render::input_prompt` 在 `console::measure_text_width("❯") > 1` 時輸出 `❯ `（commit 訊息、PR 標題與 swe 筆記均明確採用 `❯ `），與 REQ 文字衝突；需 PM/Lead 裁決是改回 `> ` 還是變更 REQ，再決定是否合入。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
