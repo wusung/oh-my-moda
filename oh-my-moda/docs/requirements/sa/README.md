@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.348
+**已比對到 Claude Code：** v2.1.349
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -279,6 +279,10 @@
 |首回應逾時改為 5 分鐘|Changed the wait for a first response on custom base URLs, gateways, Bedrock, Vertex and Foundry to end at 5 minutes instead of 5 to 6【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-257-first-response-timeout.md|
 |連接器與網頁儲存檔案權限|Changed files saved from connectors and the web: only you can read them on macOS and Linux, and macOS and Windows mark them as downloaded【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-258-connector-web-file-permissions.md|
 |`rm` 檢查的 PATH 變更|Changed Claude's `PATH` for the new `rm` check: set `--action_env=PATH` and `--host_action_env=PATH` in Bazel config if Bazel 8 or earlier rebuilds【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-259-rm-check-path.md|
+|MCP 伺服器事件訂閱|Added subscribing to events from MCP servers (opt-in beta on Pro, Max and Ultra)【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-261-mcp-event-subscription.md|
+|Claude Platform 內建外掛|Added Claude Platform, a built-in plugin that searches the Claude API docs as you build, on Pro, Max and Ultra in interactive terminal sessions; turn it off in `/plugin`【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-262-claude-platform-plugin.md|
+|MCP 伺服器與連接器登入提示|Added a sign-in prompt when an MCP server or a claude.ai connector asks for authentication during a tool call【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-263-mcp-sign-in-prompt.md|
+|CLAUDE_CODE_WEB_SEARCH_MODEL 環境變數|Added `CLAUDE_CODE_WEB_SEARCH_MODEL` to choose the model that runs web searches and summarizes the results【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-264-web-search-model-env.md|
 
 ## Changelog 比對紀錄
 
@@ -310,6 +314,21 @@
 - v2.1.348 [Claude Code on the web] 項目 102-105（Copy conversation、/memory、admin details Runner not responding、queued sessions）：不適用：雲端版，不在 ommd 實作範圍
 - v2.1.348 [Remote Control] 項目 106（session unread 狀態）：不適用：Remote Control，不在 ommd 實作範圍
 - v2.1.348 [Claude Tag] 項目 107-108（Slack 通知、PR 描述標記人）：不適用：Claude Tag，不在 ommd 實作範圍
+- v2.1.349 項目 9-57 錯誤修復（MCP 伺服器工具遺失、Bedrock／Vertex 403、$PWD 別名擴展、auto mode 權限提示、resumed session 重複執行、unicode escape、idle compaction、edit 覆寫、fork session 訊息遺失、螢幕行遺失、貼上遺失、IDE 檔案遺失、排隊請求錯誤、quoted line 忽略、Ctrl+C 背景代理、subagent auto-compaction、subagent 停止、subagent 網頁事實混淆、cloud session 重啟、skill context fork、MCP 伺服器工具、MCP sign-in scope、plugin MCP server、plugin test 報告、plugin validate hooks、Monitor tool 權限、PreToolUse 遞延、-p --resume 遞延、/web-setup GitHub token、scheduled task 取消、付款逾期、--fixx 錯誤訊息、background sessions restart、OpenTelemetry api_request、cost_usd、OpenTelemetry metrics、Claude Desktop telemetry、macOS rm 對話框、MacBook lid 閉合、Linux file watches、pgrep/kill 迴圈、Remote Control slash command 等 Bug 修正）：不適用：錯誤修復，不涉新 ommd 能力
+- v2.1.349 Changed sandbox network prompt：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.349 Changed subagent 並行上限 20→64：不適用：已由 REQ-006 subagents 涵蓋
+- v2.1.349 Changed long sleep 命令移至背景：不適用：行為變更，不涉新 ommd 能力
+- v2.1.349 Changed PostToolUse hooks 與 sleep 背景任務：不適用：已由 REQ-004/REQ-030 Hooks 系統涵蓋
+- v2.1.349 Changed plugin 載入與 sandbox 啟動行為：不適用：已由 REQ-063 plugin 命令涵蓋
+- v2.1.349 Changed sandboxed session 啟動檔與變數行為：不適用：行為變更，不涉新 ommd 能力
+- v2.1.349 Changed sandbox 路徑結尾空白：不適用：已由 REQ-073 沙箱涵蓋
+- v2.1.349 Changed cloud/desktop/VS Code prompt suggestions 顯示頻率：不適用：VS Code／雲端，不在 ommd 實作範圍
+- v2.1.349 Changed /design-sync 僅發佈至 Design System artifacts：不適用：Design System 平台專屬，不在 ommd 實作範圍
+- v2.1.349 Changed git status/diff/log 需先詢問：不適用：已由 REQ-013 權限規則涵蓋
+- v2.1.349 Windows: Changed auto mode Cygwin/MSYS2 git：不適用：Windows 平台專屬，不在 ommd 實作範圍
+- v2.1.349 Removed /design-login、/design consent、/design revoke：不適用：Design Service 已關閉，不涉 ommd
+- v2.1.349 Self-hosted runner 工作階段信任與 --release-idle-session-min 變更：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.349 [VSCode] 項目 74-80（transcriptWidth full、CLAUDE_CONFIG_DIR 通知、貼上遺失、side bar 空白、tab 隱藏、subagent 權限、sign-in 頁面）：不適用：VS Code 擴充，不在 ommd 實作範圍
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
