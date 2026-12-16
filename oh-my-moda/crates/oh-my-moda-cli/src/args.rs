@@ -1,8 +1,8 @@
 use crate::*;
+use crate::commands::auth::AuthCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -220,8 +220,7 @@ pub struct Args {
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
-
-    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
+/// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
 
@@ -584,6 +583,9 @@ pub(crate) enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Manage authentication (login/logout/status) (REQ-221)
+    #[command(subcommand)]
+    Auth(AuthCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
 }
