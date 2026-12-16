@@ -79,7 +79,8 @@ class Paths(unittest.TestCase):
         self.assertEqual(self.cls("keys/README", "batch"), "auto")   # 只看檔名，不看目錄名
         for kind in ("task", "fix"):   # 2026-12-16 #164：task／fix 的 .rs 原始碼不看檔名（max_tokens.rs、keys.rs）
             self.assertEqual(self.cls("oh-my-moda/crates/c/src/max_tokens.rs", kind), "auto")
-            self.assertEqual(self.cls("oh-my-moda/crates/c/src/token.json", kind), "user-merge", "非 .rs 照擋")
+            self.assertEqual(self.cls("oh-my-moda/docs/requirements/sa/REQ-015-max-tokens.md", kind), "auto")
+            self.assertEqual(self.cls("oh-my-moda/crates/c/src/token.json", kind), "user-merge", "非 .rs／.md 照擋")
         self.assertEqual(self.cls("oh-my-moda/crates/c/src/max_tokens.rs", "batch"), "user-merge", "其他類別照舊")
 
     def test_path_class(self):

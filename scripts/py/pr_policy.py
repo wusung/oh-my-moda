@@ -18,7 +18,7 @@ user-merge（所有類別 batch／pr／task／fix；任何一個路徑命中下�
     （git-guard 同列為受保護的建置設定；原 2026-12-09 USER 清單保留這兩項）
   - 任何層級的 `.gitattributes`、`.gitmodules`
   - 檔名（basename，不分大小寫的子字串）含 secret｜token｜credential｜key（`monkey.sh` 也算：寧可誤判成 user-merge，不漏）；
-    例外：task／fix 的 *.rs 原始碼（max_tokens.rs、keys.rs；內容由 CI gitleaks 掃，2026-12-16 #164）
+    例外：task／fix 的 *.rs 原始碼與 oh-my-moda/docs/requirements|acceptance/*.md（max_tokens.rs、keys.rs、REQ-015-max-tokens.md；內容由 CI gitleaks 掃，2026-12-16 #164）
   - 符號連結（mode 120000）新增、變更或改型（刪除不算）
   - 只對 pr/*：程式碼（任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path）——pr-open.sh 拒絕推送、pr-land.sh FAIL，
     程式碼只走 task PR；本檔把它判 user-merge 是最後一道防線。
@@ -51,6 +51,7 @@ POLICY_PREFIXES = (
 )
 # pr/*（coordinator 流程 PR，review agent PASS＋CI 通過才合併）改由流程自動合併的類別（使用者 2026-12-16：「可以改善讓流程自動處理通過嗎？」）；
 # task／fix 碰到仍 user-merge（swe 不得改防護）。資源上限、.claude 設定（權限）、規則文件、憑證檔名、符號連結、git 屬性仍一律 user-merge。
+SPEC_DOC_PREFIXES = ("oh-my-moda/docs/requirements/", "oh-my-moda/docs/acceptance/")   # 需求／驗收文件（REQ-015-max-tokens.md）
 PR_AUTO_REASONS = frozenset({"防護／CI", "合併策略（pr_policy.py）"})
 POLICY_FILES = {"scripts/py/pr_policy.py": "合併策略（pr_policy.py）", "scripts/cargo-limit.sh": "資源上限（cargo-limit.sh）",
                 "oh-my-moda/rust-toolchain.toml": "建置設定／資源"}
@@ -115,8 +116,8 @@ def sensitive_reason(path, kind, rs=DEFAULT_RS, link=False):
     why = policy_path_reason(path)
     if why and not (kind == "pr" and why in PR_AUTO_REASONS):
         return why
-    if RE_SECRET_NAME.search(path.rsplit("/", 1)[-1]) and not (kind in ("task", "fix") and path.endswith(".rs")):
-        return SECRET_NAME_REASON   # task／fix 的 .rs 原始碼不算（2026-12-16 #164 max_tokens.rs 被判 user-merge 卡住；內容由 CI gitleaks 掃）
+    if RE_SECRET_NAME.search(path.rsplit("/", 1)[-1]) and not (kind in ("task", "fix") and (path.endswith(".rs") or path.startswith(SPEC_DOC_PREFIXES) and path.endswith(".md"))):
+        return SECRET_NAME_REASON   # task／fix 的 .rs 原始碼與 .md 文件不算（2026-12-16 #164 max_tokens.rs、REQ-015-max-tokens.md 被判 user-merge 卡住；內容由 CI gitleaks 掃）
     if kind == "push" and (path.startswith(PUSH_ONLY_PREFIXES) or path in PUSH_ONLY_FILES
                            or any(fnmatch.fnmatchcase(path, g) for g in PUSH_ONLY_GLOBS)):
         return "流程腳本／規則（須走 PR）"
