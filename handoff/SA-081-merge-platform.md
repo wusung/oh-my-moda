@@ -35,3 +35,5 @@ dcb90df7 SA-081: 驗證 --fork-session 會話分叉實作並記錄 sweep 筆記
 - AC-061-01/02/03：`--fork-session` 與 `--resume`/`--continue` 建立新 session、複製歷史、原會話不變；無 `resume/continue` 時警告且不建立會話（實作已在 main，邏輯確認正確）。
 
 **純文件：** 是
+
+**已合入：** PR #248 139351178949ca951ce2632ec56093123a995f49（pr_merge.py）
