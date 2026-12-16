@@ -29,3 +29,5 @@ QA 2026-12-16 與 2026-12-17 兩輪實測皆 FAIL，AC-067-01~05 全部 ❌：
 - 本輪僅補 redo 筆記（docs/notes/swe/SA-087.md：結果／根因／教訓）並 commit，開 task PR 供 platform 合併後部署含 auto-mode 的 CI 執行檔，再由 qa 對新部署二進位重驗 AC-067-01~05。
 
 **純文件：** 是
+
+**已合入：** PR #244 94430b001a1b259822bd71fc974d484480c480db（pr_merge.py）

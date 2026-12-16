@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-244-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 669496ed89acd7cdfa3360bcca21dcb9771f2296
+**Review：** PASS
+
+本 PR 僅為純文件變更：docs/notes/swe/SA-087.md 新增 9 行 redo 筆記（QA 兩輪 FAIL 的根因、實作／部署對不上的說明、本輪以 cargo check/test 證據，並由 platform 合併後部署再由 qa 重驗 AC-067-01~05）。無程式碼異動，不涉及 crates/、scripts／hooks、.claude、.github、AGENTS.md；無巢狀重複目錄、備份暫存檔、衝突標記、憑證；與 REQ-067 驗收條件無衝突（本質為部署二進位 release/v0.6.0 @ 78bf1e5c 落後於 main 的 auto-mode 變更，swe 層無原始碼缺陷可修）。判定 PASS，platform 可以 merge commit 合併進 main。
