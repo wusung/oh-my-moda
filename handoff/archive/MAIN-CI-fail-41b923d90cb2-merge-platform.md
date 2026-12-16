@@ -36,3 +36,10 @@ PR #218（SA-089 purge）合入 main（merge commit 41b923d90cb2）後，crates/
 分類：實作缺陷，非需求待釐清。只修本任務的問題（args.rs 行數超標），不寫測試報告／QA、不合併、不移除 worktree。
 
 **已合入：** PR #226 06ff227338c4ceb45e8c8a66a49b6f97332e8d9c（pr_merge.py）
+
+## 封存（lead，2026-12-16）
+
+**事實核對：** 無本地 worktree（`ls oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2*` 無結果），無本地分支（`git branch --list '*MAIN-CI-fail-41b923d90cb2*'` 無結果）。main 上已有 PR #226 合併 commit `06ff2273`、修正 commit `0ed4190f`、合入收尾報告 `bdbd5879`、缺陷登錄 `57da9287`。**分支已合入 main，工作已完成，合併單過期。** backlog 中無 MAIN-CI-fail-41b923d90cb2 獨立入口（僅在 SA-088 行提及搶佔 swe 名額），無需動 backlog。
+
+**裁決：** 作廢，移 handoff/archive/。未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）。
+
