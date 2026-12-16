@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 17:19
+
+**Done：** SA-078（PR #207）已全部收尾完成。CI NOREGRESS run=49758675471 base=49744766936 known=0（windows-build failure 為 baseline，非新失敗）。報告 docs/test-reports/SA-078.md 與 docs/qa/SA-078.md 已 commit（6609c3ef，僅兩報告檔）。worktree SA-078-swe-20261483 已移除；分支 SA-078-swe-20261483 已 `git branch -d` 刪除（非 -D，因為 head bcd3f30c 為 main e626d1d3 之祖先）。lead 已以 `herdr agent prompt wD:pT` 通知（不通知 coordinator）。所有 handoff Steps 1~7 均已執行完畢。

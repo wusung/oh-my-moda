@@ -27,3 +27,5 @@
 - AC-065-04：報告格式一致（yes/no 布林值、固定縮排與標點）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #212 959583a313cd6807a05c7a2f5076424db474b465（pr_merge.py）

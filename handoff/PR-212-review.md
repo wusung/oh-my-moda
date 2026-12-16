@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-212-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 69cf05e2511da4107572311a4df10bf59d00928e
+**Review：** PASS
+
+摘要：SA-085 為純文件任務。REQ-065 `ommd doctor` 程式碼已於 commit cb18350a（SA-065）併入 main，本分支相對 main 並無新 crates/ 改動，PR 頭僅新增驗收筆記 docs/notes/swe/SA-085.md（15 行）。核對 REQ-065-doctor-command.md：AC-065-01～04 皆滿足（版本/提交 hash/平台/安裝路徑/安裝方式；Search/Auto-updates/API connectivity/Remote control/Organization policy/Subscription verification；`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` 顯示 `Auto-updates: disabled` 且 API connectivity skipped；格式一致）。`cargo check --workspace --tests` 通過；doctor 單元測試 5/5、整合測試 4/4 全通過；僅 `sa201_paste_collapse` 2 個既有失敗，與本任務無關且未動。無正確性 bug、無刪除既有行為、無與任務無關的改動、無 scripts/hooks 異動、無備份暫存檔、無巢狀重複目錄、無憑證。可合入 main。
