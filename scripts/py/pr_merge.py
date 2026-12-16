@@ -29,7 +29,8 @@
       ② mergeable＝CONFLICTING（UNKNOWN 時以本機 git merge-tree 判定：衝突→CONFLICTING、可合併→視同 MERGEABLE，2026-12-14 #129）→ PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab，沒有就寫衝突退回單走 swe-fix 開 swe）；
       ③ review 判定（同批次的 TaskID 清單格式）：FAIL → verify-fail（依清單分類）＋label review-fail＋留言；無判定 → PR WAIT（推進器開 review tab）；
       ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
-         （PENDING／ERROR → WAIT；FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
+         （PENDING／ERROR → WAIT；失敗與 main 自己的失敗相同（main_broken.py）→ PR WAIT … CI 失敗與 main 相同（…），不退回；
+         FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）（先前曾因 main 壞掉 WAIT 的 head 附「併最新 main 重推」提示）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
          2026-12-10 B6）；
       ⑤ PASS → 分級（pr_policy：資源類／策略面清單與 next.md／changelog.md → user-merge，其他 auto；2026-12-12）；mergeable 須為 MERGEABLE；
       ⑥ --check／--status → PR APPROVED；一般模式（只放行 platform tab 與推進器背景程序，review_merge_denied）→
@@ -80,6 +81,7 @@ from pathlib import Path
 from typing import NoReturn
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import main_broken  # noqa: E402
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
 import task_guard  # noqa: E402
@@ -554,8 +556,12 @@ class Merge:
         elif v != "PASS":
             return self.out(f"PR WAIT #{n} {self.url(n)} {h}")
         ci = self.task_ci(n, base)   # CI 先於分級：紅燈的 PR 不交使用者合併（PR #34：lint FAIL 仍被標 user-merge）
-        if ci and ci[0] == "fail":
-            return self.task_reject(n, f"CI FAIL（run {ci[2]}）", [ci[1]], "實作缺陷")
+        if ci and ci[0] == "fail":   # 與 main 自己的失敗相同 → WAIT（不退回）；main 修好後照舊退回並附「併最新 main 重推」提示（main_broken.py）
+            w = main_broken.pr_wait(ctx, n, h, ci[3], write=self.mode != "status")
+            if w:
+                return self.out(f"PR WAIT #{n} {self.url(n)} {h} {w}")
+            hint = main_broken.green_hint(ctx, n, h)
+            return self.task_reject(n, f"CI FAIL（run {ci[2]}）", [ci[1]] + ([hint] if hint else []), "實作缺陷")
         if ci:
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
         cls, hits = self.policy()
@@ -578,7 +584,7 @@ class Merge:
         return self.task_landed(n, self.gh("pr", "view", str(n), "--json", "mergeCommit", "-q", ".mergeCommit.oid")[1].strip())
 
     def task_ci(self, n, base):
-        """None＝通過；("wait", 原因)｜("fail", ci-result 最後一行, run id)。每輪重查（2026-12-10 B6：同一 head 重跑 CI 後 run id 改變，通過即恢復）；
+        """None＝通過；("wait", 原因)｜("fail", ci-result 最後一行, run id, ci-result 完整輸出)。每輪重查（2026-12-10 B6：同一 head 重跑 CI 後 run id 改變，通過即恢復）；
         失敗記在 .pump/task-cifail-<n>-<head12>-<run id>（以 run id 為鍵：同一 run 的失敗只記一次 log，不擋重查）。"""
         ctx, h = self.ctx, self.head
         rc, mb, _ = ctx.git("merge-base", base, h)
@@ -600,7 +606,7 @@ class Merge:
                 ctx.pump_dir.mkdir(parents=True, exist_ok=True)
                 cache.write_text(last + "\n", encoding="utf-8")
                 ctx.log("pr", f"{self.B} PR #{n} CI FAIL（run {run}，head {h[:7]}）：{last}")
-            return ("fail", last, run)
+            return ("fail", last, run, o)
         m = re.search(r"^RUN \S+ commit=([0-9a-f]{40})", o, re.M)
         if not m or m.group(1) != h:
             return ("wait", f"CI 判定的 commit {(m.group(1)[:12] if m else '?')} 不是 PR head {h[:12]}，等新 head 的 CI")

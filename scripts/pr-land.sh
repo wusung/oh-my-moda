@@ -13,7 +13,8 @@
 #   3. mergeable：CONFLICTING → FAIL；UNKNOWN → WAIT。
 #   4. CI：ci-result.sh --pr <n> --timeout ${PR_LAND_CI_TIMEOUT:-0} --baseline <merge-base origin/main> --require scripts-e2e,lint 為 PASS／NOREGRESS、
 #      判定的 run commit＝PR head，且該 run 的 scripts-e2e、lint job 都存在且 conclusion＝success（skipped／cancelled／不存在不算）。
-#      PENDING → WAIT；CI ERROR → ERROR；其他 → FAIL（同一 (n, head) 快取在 docs/coordination/.pr-land-cache/，不重跑 ci-result）。
+#      PENDING → WAIT；CI ERROR → ERROR；失敗與 main 自己的失敗相同（scripts/py/main_broken.py pr-wait）→ PR WAIT #n CI 失敗與 main 相同（…）；
+#      其他 → FAIL（同一 (n, head) 快取在 docs/coordination/.pr-land-cache/，不重跑 ci-result）。
 #   5. 核准（scripts/py/pr_lib.py approval；2026-12-09 pr-approve 登記停用，PR_APPROVED_DIR 的舊登記檔一律忽略，一般模式記一行 log）：只認環境
 #      PRLAND_REVIEW=1（pr-merge.sh 呼叫時帶；--scan 不帶）且 review 判定（保存的判定或 review 單）對此 head 為 PASS、分級 auto。
 #      碰 REQUIRES-USER 或 pr_policy 敏感清單 → WAIT user-merge（等使用者在 GitHub 按 Merge；MERGED 後只做同步）。其餘 → PR WAIT #n 未核准。
@@ -217,7 +218,7 @@ case "$rc" in
   0) ;;
   2) wait_ "$cl" ;;
   3) err_ "$cl" ;;
-  *) cfail "$cl" ;;
+  *) w=$(python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" pr-wait "$n" "$HEAD_OID" <<<"$ci") && wait_ "$w"; cfail "$cl" ;;   # 與 main 的失敗相同 → WAIT（不快取、不通知）
 esac
 rs=$(grep -oP '^RUN \S+ commit=\K[0-9a-f]{40}' <<<"$ci" | head -1); run=$(grep -oP '^RUN \K[0-9]+' <<<"$ci" | head -1)
 [ "$rs" = "$HEAD_OID" ] || wait_ "CI 判定的 commit ${rs:-?} 不是 PR head ${HEAD_OID:0:12}（PR 剛更新），等新 head 的 CI"
