@@ -23,6 +23,7 @@
 //!   truncated with a one-line warning (NFR-154-04).
 
 use std::io::{self, IsTerminal, Write};
+use crossterm::terminal::size as terminal_size;
 use oh_my_moda_config::settings::PermissionMode;
 
 /// Literal, greppable assistant marker line (OQ-1).
@@ -96,6 +97,57 @@ pub fn bottom_bar_text(permission_mode: PermissionMode, agent_count: usize) -> S
     // ⏵⏵ is shown for every mode (format fixed by the original spec).
     let _ = permission_mode;
     format!("⏵⏵ (shift+tab to cycle) esc to interrupt {agent_count} agents")
+}
+
+/// REQ-207 FR-207-04 / FR-207-12: the fixed bottom bar's single status line.
+/// Kept as one line so it can sit at the very bottom of the screen.
+pub fn fixed_bottom_status(agent_count: usize) -> String {
+    format!("⏵⏵ (shift+tab to cycle) esc to interrupt {agent_count} agents")
+}
+
+/// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,
+/// SGR-tinted green on a TTY. `❯ ` on a UTF-8 terminal, `> ` as the ASCII
+/// fallback (REQ-200 OQ-1). `name` optionally prefixes with `[name]`.
+pub fn input_prompt(name: Option<&str>) -> String {
+    let glyph = if console::measure_text_width("❯") > 1 {
+        "❯ "
+    } else {
+        "> "
+    };
+    let p = match name {
+        Some(n) => format!("[{n}] {glyph}"),
+        None => glyph.to_string(),
+    };
+    tint("32", &p)
+}
+
+/// REQ-207 FR-207-04: the horizontal divider row above the input box, repeated
+/// to the terminal width (min 20 cols per NFR-207-02).
+pub fn fixed_bottom_divider() -> io::Result<()> {
+    let cols = terminal_size().map(|(c, _)| c).unwrap_or(80).max(20);
+    let divider = "─".repeat(cols as usize);
+    println!("{divider}");
+    io::stdout().flush()
+}
+
+/// REQ-207 FR-207-02 / FR-207-07: print the assistant block inside the dialogue
+/// area: a blank line separator, then the `● ` prefix and answer, then a blank
+/// line. No standalone `assistant` role-label line (FR-207-07). Matches the
+/// structure emitted by [`assistant_begin`] + [`assistant_end`].
+/// Non-TTY stdin keeps the legacy pipe-friendly behaviour: just the answer
+/// (FR-154-12), no decoration.
+pub fn assistant_block(text: &str) -> io::Result<()> {
+    if !interactive() {
+        println!("{text}");
+        return Ok(());
+    }
+    println!(); // End the prompt line
+    println!(); // Separator blank line
+    let prefix = format!("{} ", oh_my_moda_agent::bullet_glyph());
+    print!("{}", tint("36", &prefix)); // FR-207-02 assistant prefix
+    println!("{}", text);
+    println!();
+    io::stdout().flush()
 }
 
 /// Print the input prompt and the status line on separate rows (REQ-249

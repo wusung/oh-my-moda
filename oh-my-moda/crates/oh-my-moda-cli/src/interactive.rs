@@ -197,6 +197,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
         stdin_pre_typed = stdin_has_buffered_data();
     }
+    // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
+    // below the submitted input so it stays at the bottom of the fixed area.
+    let mut bottom_status: Option<String> = None;
     'repl: loop {
         // Show session name in prompt if set (TTY only; FR-154-12)
         if render::interactive() {
@@ -204,7 +207,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 let a = agent.lock().unwrap();
                 (a.settings.permissions.mode, a.subagent_manager.list_subagents().len())
             };
-            render::prompt_and_footer(args.name.as_deref(), mode, agents);
+            render::fixed_bottom_divider().ok();
+            print!("{}", render::input_prompt(args.name.as_deref()));
+            let _ = io::stdout().flush();
+            bottom_status = Some(render::fixed_bottom_status(agents));
         }
 
         // REQ-201：收集本次讀取產生的輸入單元（bracketed paste 可能跨多次 next_stdin_line，
@@ -250,7 +256,13 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
         }
 
-        render::clear_footer();
+        // REQ-207 FR-207-04: print the fixed bottom status line below the input
+        // line so it stays at the bottom of the fixed area.
+        if render::interactive() {
+            if let Some(ref status) = bottom_status {
+                println!("{status}");
+            }
+        }
         // 將每個輸入單元：還原佔位符（快取已遺失則移除並通知）、移除零寬字元、
         // 並受 pre-type 緩衝上限約束（REQ-201 FR-201-03/04/06/07、NFR-154-04）。
         for raw in inputs.drain(..) {
@@ -329,9 +341,7 @@ async fn handle_input_line(
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
     match result {
         Ok(answer) => {
-            render::assistant_begin();
-            println!("{}", answer);
-            render::assistant_end();
+            let _ = render::assistant_block(&answer);
         }
         Err(e) => eprintln!("ommd: {}", e),
     }
