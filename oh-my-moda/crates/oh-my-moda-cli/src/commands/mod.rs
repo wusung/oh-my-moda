@@ -1,3 +1,4 @@
+pub(crate) mod args;
 pub(crate) mod agent_prompt;
 pub(crate) mod auth;
 pub(crate) mod background;
