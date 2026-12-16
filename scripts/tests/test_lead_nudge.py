@@ -25,9 +25,11 @@ class LeadNudge(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    WAIT = "**已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 0 則）\n"
+
     def f(self, name, age_s=0):
         p = self.root / "handoff" / name
-        p.write_text("x\n")
+        p.write_text(self.WAIT if name.endswith("-round-limit-lead.md") else "x\n")
         t = time.time() - age_s
         os.utime(p, (t, t))
         return p
@@ -43,6 +45,10 @@ class LeadNudge(unittest.TestCase):
         self.assertEqual(N.queued(self.ctx), (["SA-1", "SA-2"], ["SA-3"]))
         (self.root / "handoff" / "SA-2-round-limit-lead.md").write_text("x\n\n## Reply\n**作廢：** 需求取消\n")
         self.assertEqual(N.queued(self.ctx)[0], ["SA-1"], "Reply 已作廢的輪數上限單不列")
+        (self.root / "handoff" / "SA-1-round-limit-lead.md").write_text(self.WAIT + "\n## Reply\n**lead 裁決：** 續做\n")
+        self.assertEqual(N.queued(self.ctx)[0], [], "lead 續做後自動續做中 → 不列")
+        self.f("SA-6-round-limit-lead.md").write_text("**自動續做：** 推進器已繼續派 swe\n\n## Reply\n")
+        self.assertEqual(N.queued(self.ctx)[0], [], "第一次達上限自動續做中 → 不列")
 
     def test_decide_msg(self):
         self.f("SA-1-round-limit-lead.md")

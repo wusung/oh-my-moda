@@ -242,8 +242,8 @@ impl Scratchpad {
             }
         }
 
-        // 建立 scratchpad 目錄（含中間層）。
-        if let Err(e) = std::fs::create_dir_all(&dir) {
+        // 建立 scratchpad 目錄（含中間層），並以 0700 限定存取（REQ-197-01 / AC-197-01）。
+        if let Err(e) = ensure_dir_700(&dir) {
             return Self::disabled(session_id, format!("warning: scratchpad: cannot create {dir:?}: {e}; scratchpad disabled for this session"));
         }
 

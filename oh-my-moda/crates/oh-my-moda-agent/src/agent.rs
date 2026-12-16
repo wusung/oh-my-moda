@@ -143,6 +143,39 @@ impl Agent {
         self
     }
 
+    /// REQ-197-01：在 session 啟動時建立 scratchpad 目錄（session-id 與
+    /// `~/.moda/sessions/<id>` 一致），並將 `OMMD_SCRATCHPAD_DIR` 注入本行程
+    /// 環境。僅於每個 session 啟動呼叫一次；`Agent::run` 之後會直接沿用
+    /// `self.scratchpad_dir`，不再重複建立。
+    pub fn init_scratchpad(&mut self, session_id: &Uuid) {
+        let scratchpad = Scratchpad::new(&session_id.to_string());
+        if scratchpad.enabled {
+            let dir = scratchpad.dir.clone();
+            self.scratchpad_dir = Some(dir.clone());
+            unsafe {
+                let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &dir);
+            }
+            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
+                eprintln!("ommd: scratchpad: {} (session {})", dir.display(), session_id);
+            }
+        }
+    }
+
+    /// REQ-197-01：解析本次 `run()` 應使用的 scratchpad。
+    /// 若 session 啟動時已由 `init_scratchpad` 建立（`self.scratchpad_dir` 已設），直接沿用；
+    /// 否則（直接呼叫 `Agent::run` 的情境）以隨機 session-id 臨時建立，保持既有行為。
+    fn scratchpad_for_run(&self, session_id: &str) -> Scratchpad {
+        if let Some(dir) = &self.scratchpad_dir {
+            Scratchpad {
+                dir: dir.clone(),
+                enabled: true,
+                session_id: String::new(),
+            }
+        } else {
+            Scratchpad::new(session_id)
+        }
+    }
+
     /// Create a new Agent with the given model and settings.
     pub fn new(model: Arc<dyn Model>, settings: Arc<Settings>) -> Self {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
@@ -419,16 +452,15 @@ impl Agent {
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
-        // REQ-197-01：session 啟動時建立 scratchpad 目錄；session-id 與
-        // AgenticLoop 保持一致，以便 hooks 與 system prompt 使用同一個 id。
+        // REQ-197-01：session scratchpad 目錄。
+        // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
+        // ~/.moda/sessions/<id> 一致），直接沿用；否則（直接呼叫 Agent::run 的情境）
+        // 以隨機 session-id 臨時建立，保持既有行為。
         let session_id = Uuid::new_v4().to_string();
-        let scratchpad = Scratchpad::new(&session_id);
+        let scratchpad = self.scratchpad_for_run(&session_id);
         if scratchpad.enabled {
             // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
-            // set_var 為全程序環境變數，此處僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存（FR-197-06）。
-            unsafe {
-                let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
-            }
+            unsafe { let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir); }
             if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }

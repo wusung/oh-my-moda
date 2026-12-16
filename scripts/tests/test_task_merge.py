@@ -244,17 +244,38 @@ class TaskMerge(Repo):
         L.pm_ticket(self.ctx, 60).write_text(L.pm_ticket(self.ctx, 60).read_text() + f"\n**放行：** {self.h}\n")
         self.assertEqual(self.run_merge("check"), "PR APPROVED #60")
 
-    def test_round_limit_hands_to_lead(self):
-        """同一張 PR 已退回 ROUND_MAX 個其他 head → 不追加退回段（不開 swe-fix），寫 lead 單；不合併。"""
+    def test_round_limit_first_auto_continues(self):
+        """2026-12-16：同一張 PR 已退回 ROUND_MAX 個其他 head → 寫 lead 單（自動續做）但照常追加退回段（規則 10 開 swe-fix）；不合併。"""
         self.verdict("PASS")
         self.vf().write_text("**Task ID:** x\n" + "".join(f"## 重驗：PR #60 CI FAIL（run {i}）（head {c * 40}）\n" for i, c in enumerate("123")))
+        self.ci(1, f"RUN 77 commit={self.h}\nCI FAIL test x\n")
+        last = self.run_merge()
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 77）（退回："), last)
+        self.assertIn(f"（head {self.h}）", self.vf().read_text(), "照常追加退回段")
+        lead = next(self.vf().parent.glob("*-round-limit-lead.md"))
+        self.assertIn("**自動續做：**", lead.read_text())
+        self.assertFalse(self.merged())
+
+    def test_round_limit_hands_to_lead(self):
+        """同一張 PR 已退回 2×ROUND_MAX 個其他 head → 不追加退回段（不開 swe-fix），寫 lead 單；lead 寫「續做」→ 同一 head 追加退回段一次；不合併。"""
+        self.verdict("PASS")
+        self.vf().write_text("**Task ID:** x\n" + "".join(f"## 重驗：PR #60 CI FAIL（run {i}）（head {c * 40}）\n" for i, c in enumerate("123456")))
         before = self.vf().read_text()
         self.ci(1, f"RUN 77 commit={self.h}\nCI FAIL test x\n")
         last = self.run_merge()
         self.assertIn("輪數上限：交 lead", last)
         self.assertTrue(last.endswith("-round-limit-lead.md"), last)
         self.assertEqual(self.vf().read_text(), before)
-        self.assertIn(f"（head {self.h}）", pathlib.Path(last.rsplit(" ", 1)[-1]).read_text())
+        lead = pathlib.Path(last.rsplit(" ", 1)[-1])
+        self.assertIn(f"（head {self.h}）", lead.read_text())
+        self.assertIn("輪數上限：交 lead", self.run_merge(), "同一 head 再評估仍停下")
+        self.assertEqual(self.vf().read_text(), before)
+        lead.write_text(lead.read_text() + "**lead 裁決：** 續做（修到好），不作廢\n**裁決完成：** 2026-12-16\n")
+        last = self.run_merge()
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 77）（退回："), last)
+        self.assertEqual(self.vf().read_text().count(f"（head {self.h}）\n**來源：**"), 1, "lead 續做 → 已停下的 head 追加退回段（一次）")
+        self.run_merge()
+        self.assertEqual(self.vf().read_text().count(f"（head {self.h}）\n**來源：**"), 1)
         self.assertFalse(self.merged())
 
     # ── B6 CI ──
