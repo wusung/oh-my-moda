@@ -1,6 +1,5 @@
 use crate::*;
 use crate::commands::auth::AuthCommands;
-use crate::commands::auto_mode::AutoModeCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
@@ -569,9 +568,8 @@ pub(crate) enum Commands {
     },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
-    /// Manage auto mode rules and settings
     #[command(subcommand)]
-    AutoMode(AutoModeCommands),
+    AutoMode(crate::commands::auto_mode::AutoModeCommands),
     /// Manage subagents
     #[command(subcommand)]
     Subagent(SubagentCommands),
