@@ -50,6 +50,7 @@
 結束碼：0（含有 STALE／ORPHAN）；2 參數錯誤。唯讀：只讀 git／檔案／herdr list／gh；pump 子命令只寫 .pump/workaudit-* 狀態檔與 patrol.log。
 """
 import calendar
+import glob
 import json
 import os
 import re
@@ -549,6 +550,8 @@ def audit_handoffs(f, items, expired, blockers):
         if role.startswith(("swe-", "rel-swe-")):
             tid = swe_tid(text, name)
             if tid in merged_tids or (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():
+                continue
+            if any((f.ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md")):   # PR 紀錄已歸檔＝已結案或已作廢（2026-12-17 MAIN-CI-fail-41b923d90cb2：PR #236 只帶筆記、lead 歸檔，swe 單被判 ORPHAN）
                 continue
             if f.code_landed(tid, c):
                 continue
