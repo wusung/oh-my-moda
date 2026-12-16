@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-111-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c8cc6468495f9aaa9915ebaf421870959c08b22b
+**Review：** PASS
+
+SA-201（PR #111，REQ-201 貼上折疊）僅修 lint 閘門與貼上折疊實作，未改變貼上折疊行為；head c8cc6468495f9aaa9915ebaf421870959c08b22b 已合併 main，與 main 無衝突。核對結果：
+1. args.rs 791 行 ≤ 800 門檻；main.rs 250→248 行 ≤ 基準 249；scripts/module-baseline.json 僅下修（main.rs 249→248、interactive_loop 298→289），未上修任何基準，與本輪 lint 修正同屬任務。
+2. REQ-201 逐條核對皆符合：800 字元／3 行折疊門檻、`[Pasted text #N +M lines]` 佔位格式、`~/.moda/paste-cache`（目錄 0700、檔案 0600）、僅於互動 TTY 啟用 bracketed paste（DECSET 2004）並於 /exit／/quit／EOF 復原、before／折疊佔位符／after 合併為單一輸入單元（AC-201-03）、非 bracketed ≥2 換行視為一次貼上（AC-201-05）、提交前移除零寬字元（FR-201-07）、快取遺失時印出 notice 並移除佔位符（FR-201-06）、`/` 指令夾帶遺失佔位符時不呼叫模型（AC-201-06 斜線路徑）。新增 paste.rs、paste/tests.rs 與 sa201_paste_collapse.rs（AC-201-01/03/05/06，4 測試）。
+3. 無明顯正確性缺陷：無使用者輸入上的 panic/unwrap，無錯誤被靜默吞掉（快取目錄／檔案建立與權限失敗皆印 notice），未刪除既有 /model／/resume／/exit／slash 行為；無與任務無關的改動（docs/notes/swe/SA-201.md 為本輪 swe 筆記）、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。
+
+判定 PASS，platform 可以 merge commit 併入 main；CI build/test/lint 之最終判定以平台腳本另行執行為準。
