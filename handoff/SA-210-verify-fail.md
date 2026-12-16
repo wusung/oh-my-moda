@@ -136,3 +136,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-16 21:06:03 PM —— dev 要做：將 `render::input_prompt` 的輸入提示符從 `❯ ` 改回 `> `（ASCII 大於號），使輸入提示符與 REQ-207 FR-207-03／FR-207-09 與 AC-207-03／AC-207-09 一致（`> `）。只修本任務的問題，不動與提示符無關的檔案。dev 不做：不變更 REQ-207；不將提示符改為 `❯ ` 或其他 Unicode 字元（違反 FR-207-10 不客製化原則，使用者 2026-12-06 指示「對齊 Claude Code、不做客製化」）。REQ：docs/requirements/sa/REQ-207-interactive-layout.md（無修訂）。
+
+## 重驗：PR #219 CI FAIL（run 49805248792）（head 80470a3abc3ce06c6b7ee5d0813f949a0b78c5a4）
+**來源：** 任務分支 `SA-210-swe-20261510` 的 PR #219 CI FAIL（run 49805248792）（head 80470a3abc3ce06c6b7ee5d0813f949a0b78c5a4），PR https://github.com/wusung/oh-my-moda/pull/219
+**失敗項目**：CI FAIL（run 49805248792）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49805248792 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-210` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
