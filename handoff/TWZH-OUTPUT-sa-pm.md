@@ -40,3 +40,5 @@
 ## Reply
 
 已停止（2026-12-16）：使用者撤回 TWZH-OUTPUT，澄清指影片平台字幕翻譯，非 ommd 輸出；不寫 REQ、不 commit，worktree 與分支 sa-261-twzh-output 已刪除。
+
+**Done：** TWZH-OUTPUT 已作廢（使用者 2026-12-16 撤回，澄清為影片平台字幕翻譯而非 ommd 輸出）；未寫 REQ、未 commit、未登錄 backlog；worktree 與分支 sa-261-twzh-output 已刪除。pm 無須後續動作。

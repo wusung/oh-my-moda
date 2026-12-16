@@ -686,6 +686,9 @@ async fn run_command(
         Some(Commands::AgentPrompt(agent_prompt_args)) => {
             commands::agent_prompt::run(agent_prompt_args, args, mcp_config).await;
         }
+        Some(Commands::AutoMode(auto_mode_cmd)) => {
+            commands::auto_mode::run(auto_mode_cmd, args).await;
+        }
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
             commands::forward_subagent::run(subagent_type, prompt, task_id, metadata, args).await;
         }

@@ -18,4 +18,6 @@
 
 **再次確認（2026-12-16 20:29，main 4c65b06a）：** branch SA-175-qa-audit head 03c5a946 仍非 main 4c65b06a 祖先。已用 Bash 執行 `git branch -d SA-175-qa-audit` → `error: the branch 'SA-175-qa-audit' is not fully merged`，exit=1；平台規則禁止 `-D`，未強制刪除，已停下交 triage。CI/報告/commit/worktree 清理已完成（commit 842d8bb3，worktree 已移除），唯分支清理待 triage，故暫不寫「收尾完成」。
 
+**Done：** 2026-12-16 22:55
+
 **收尾完成：** 2026-12-16 21:00

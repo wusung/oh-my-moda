@@ -39,25 +39,27 @@ fn session_list_returns_empty_list_and_exits_zero() {
         .stdout(predicate::str::contains("No background sessions."));
 }
 
-/// NFR-219-02: attaching to a missing session reports a meaningful error.
+/// NFR-219-02: attaching to a missing session reports a meaningful error
+/// and exits non-zero (REQ-062 FR-062-07 / AC-062-06).
 #[test]
 fn session_attach_missing_session_reports_error() {
     Command::cargo_bin("ommd")
         .unwrap()
         .args(["session", "attach", NIL_UUID])
         .assert()
-        .success()
+        .failure()
         .stderr(predicate::str::contains(format!("Session not found: {NIL_UUID}")));
 }
 
-/// NFR-219-02: logs of a missing session reports a meaningful error.
+/// NFR-219-02: logs of a missing session reports a meaningful error
+/// and exits non-zero (REQ-062 FR-062-07 / AC-062-06).
 #[test]
 fn session_logs_missing_session_reports_error() {
     Command::cargo_bin("ommd")
         .unwrap()
         .args(["session", "logs", NIL_UUID])
         .assert()
-        .success()
+        .failure()
         .stderr(predicate::str::contains(format!("Session not found: {NIL_UUID}")));
 }
 
@@ -87,7 +89,8 @@ fn session_respawn_one_without_stopped_reports_error() {
         ));
 }
 
-/// NFR-219-02: stop/rm/respawn on a missing session reports a meaningful error.
+/// NFR-219-02: stop/rm/respawn on a missing session reports a meaningful error
+/// and exits non-zero (REQ-062 FR-062-07 / AC-062-06).
 #[test]
 fn session_stop_kill_rm_respawn_missing_report_errors() {
     for args in [
@@ -101,7 +104,7 @@ fn session_stop_kill_rm_respawn_missing_report_errors() {
             .args(["session"])
             .args(args)
             .assert()
-            .success()
+            .failure()
             .stderr(predicate::str::contains(format!("Session not found: {NIL_UUID}")));
     }
 }

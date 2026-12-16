@@ -152,6 +152,9 @@ h3 { font: 600 20px/1.2 var(--cond); margin: 0 0 4px; }
 td.id, td.task { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
 td.id:hover, td.task:hover { text-decoration-style: solid; }
 .ver { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+a.gh { color: inherit; text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a.gh:hover { text-decoration-color: currentColor; }
+a.gh.tag { margin-left: 4px; font-size: .85em; text-decoration: none; color: var(--ink-2); }
 .ver:hover, .ver:focus-visible { text-decoration-style: solid; }
 dialog.req .cl + .cl { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 4px; }
 dialog.req { width: min(920px, 94vw); max-height: 88vh; border: 1px solid var(--rule); border-top: 4px solid var(--track); background: var(--paper); color: var(--ink); padding: 0; }
@@ -534,6 +537,27 @@ function render(D) {
   verdict(D, pipe); drawLine(D, pipe); drawDetail(D, pipe); drawTodo(D, pipe); drawCrew(D); drawFlow(D, pipe); drawBacklog(D); drawEvents(D); drawVersions(D);
   $('src').textContent = '資料收集於 ' + D.generated + '，來源：herdr、git、handoff/、backlog.md、patrol.log（scripts/dashboard-data.sh）。內容有變動時由伺服器即時推送。';
 }
+
+/* ---------- GitHub 連結：PR 編號、commit hash、版號 tag（2026-12-16 使用者） ---------- */
+const GH = 'https://github.com/wusung/oh-my-moda';
+const GH_RE = /\bPR[ -]?#?(\d{1,5})\b|\b((?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,40})\b|\b(v\d+\.\d+\.\d+(?:-rc\.\d+)?)\b/g;
+const GH_HAS = new RegExp(GH_RE.source);   // 判斷用不帶 g：帶 g 的 test() 會留 lastIndex
+const GH_SKIP = 'a, button, script, style, textarea, input, select, svg, [role=button], .gh-off';
+function ghA(href, text, c) { const a = el('a', text, 'gh' + (c ? ' ' + c : '')); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = '在 GitHub 開啟'; return a; }
+function ghLinks(root) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => n.parentElement && !n.parentElement.closest(GH_SKIP) && GH_HAS.test(n.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const hits = []; for (let n; (n = w.nextNode());) hits.push(n);
+  hits.forEach((n) => { const f = document.createDocumentFragment(); let i = 0; GH_RE.lastIndex = 0;
+    for (const m of n.data.matchAll(GH_RE)) {
+      f.append(n.data.slice(i, m.index));
+      f.append(ghA(m[1] ? GH + '/pull/' + m[1] : m[2] ? GH + '/commit/' + m[2] : GH + '/releases/tag/' + m[3], m[0]));
+      i = m.index + m[0].length; }
+    f.append(n.data.slice(i)); n.replaceWith(f); });
+  root.querySelectorAll('.ver').forEach((v) => { if (v.querySelector('a.tag')) return;   // 版號本身點了開 changelog；旁邊的 ↗ 開 GitHub tag，不觸發 changelog
+    const a = ghA(GH + '/releases/tag/' + v.dataset.v, '↗', 'tag'); a.addEventListener('click', (e) => e.stopPropagation()); a.addEventListener('keydown', (e) => e.stopPropagation()); v.append(a); });
+}
+let ghT = 0;
+new MutationObserver(() => { cancelAnimationFrame(ghT); ghT = requestAnimationFrame(() => ghLinks(document.body)); }).observe(document.body, { childList: true, subtree: true });
 
 /* ---------- SSE ---------- */
 const live = $('live'), livetxt = $('livetxt');
