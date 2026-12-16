@@ -13,3 +13,19 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**lead 裁決：** 關閉 PR #182，判定：驗收判定已由 coordinator commit 06eccd6f 進 main（#138 放行後），PR #182 已多餘，不續做；SA-011 任務本身維持 Done，不作廢、不改 backlog。
+
+理由：
+- SA-011 backlog Status=Done（line 57），PR #129 已合入 main（state=MERGED，mergedAt 2026-12-14T16:23:41Z，head SA-011-swe-20261336），報告 docs/test-reports/SA-011.md，v0.6.0-rc.2 已發布含本任務。
+- PR #182（分支 SA-011-pm-accept）第 4 次退回：merge-guard FAIL（task PR 不得改 handoff/），已達輪數上限 3，推進器不再自動開 swe。
+- coordinator 事實核對：PR #182 的驗收判定內容已由 commit 06eccd6f 進 main，PR #182 已多餘。
+- 以 pr_close.py 關閉 PR #182（PR-CLOSE OK #182），不交使用者（使用者 2026-12-13 授權 lead 自行執行）。
+
+backlog：SA-011 Status 維持 Done（不變，無須改檔）。不開 exclude-pm.md，不關閉任務（僅關閉 PR #182），不移 handoff/SA-011-merge-platform.md 至 archive（任務已 Done，不動）。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `ed94c73d handoff: 歸檔 RELEASE-fail-v0.6.0-rc.3-triage 至 handoff/archive/`
+- `ls handoff/archive | grep SA-011` → (無檔案)
+
+**裁決完成：** 2026-12-15
