@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-203-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2209b441a7ed2661c70e816a0583e169ac29e21e
+**Review：** PASS
+
+摘要：本 PR 只改 5 檔（44+／4-），全與「同一 head 沒修正就重推不算已交出」（#184）相關，無無關改動、無備份暫存檔、無衝突標記、無憑證外洩（tests 中的 openai-key 僅為測試假象，非真金鑰），也未繞過任何防護。`swe_facts.py` 新增 `rejected_head()` 並在 `facts()` 判斷分支 HEAD 等於退回檔最後一段 head 時回 `fix`（保留 tab、不誤判為 `wait` 關 tab）；`task_pr.py` 同 head 重推僅在退回為 merge-guard FAIL 且原因含「大量刪除」／「純文件」時才允許只改說明，改 handoff/ 等內容問題的拒絕維持要求先 commit 新 head；兩支腳本的測試分別補強此兩端行為。reference/scripts.md 僅同步註記。與既有 `handed()`/`newer()`/`L.run` 語義及 `re` import 均一致，可合入。
