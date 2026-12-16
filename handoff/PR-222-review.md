@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-222-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 63f1427c02d80b8d9a1f87914c521109b3ecd47e
+**Review：** PASS
+
+本 PR 僅改動 oh-my-moda/docs/requirements/sa/REQ-207-interactive-layout.md（8 增／1 刪），符合 commit 訊息「SA-210: REQ-207 補固定底部區（使用者 2026-12-16 截圖）」的宣稱目的：補充固定底部區規格（進度列／上分隔線／輸入列❯ ／下分隔線／狀態列／模式列）、驗收 AC-207-14（螢幕最後 6 列結構）與 AC-207-15（固定終端大小 pty 實測，禁止僅以管道輸出驗收），並寫入開放問題已決項與變更紀錄。三處新增內容（行為說明、FR-207-14、AC-207-14/15）與開放問題已決項互相一致；交叉引用 FR-207-07（不得印獨立 assistant 標籤行）、REQ-076（SA-096 statusline 互補）、REQ-154、REQ-200 均存在；提示符採截圖顯示的 `❯ `，文中已註明「官方文件未規定確切符號，以截圖為準」，與既有 FR-207-09 的 `> ` 並存，屬以使用者截圖為準的規格補充，非缺陷。引用的證據截圖 docs/evidence/SA-210-cc-fixed-bar-20261216.png 存在；checks.md 自動檢查無備份暫存檔、衝突標記、憑證外洩，亦未觸碰 scripts／hooks／.claude／.github／AGENTS.md；無無關改動，亦無刪除既有行為或繞過防護。建議 PASS，由 platform 以 merge commit 合入 main。

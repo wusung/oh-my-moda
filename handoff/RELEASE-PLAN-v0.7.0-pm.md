@@ -79,7 +79,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
   SA-076 Pending Medium lead（Disable slash commands，REQ-018-disable-slash-commands，見 docs/acceptance/SA-076.md）
   SA-078 Pending Medium lead（Startup download，REQ-021-startup-download，見 docs/acceptance/SA-078.md）
   SA-081 Pending Medium lead（Fork session (resume)，REQ-061-fork-session，見 docs/acceptance/SA-081.md）
-  SA-082 Deployed Medium lead（Background session commands，REQ-062-background-session-commands，PR #210 已合入 main；歸 0.6.0 線，不列為 v0.7.0 新開工）
+  SA-082 Redo Medium lead（Background session commands，REQ-062-background-session-commands，驗收 FAIL：條件 #6（實作缺陷），見 docs/acceptance/SA-082.md；PR #210 已合入 main；歸 0.6.0 線，不列為 v0.7.0 新開工）
   SA-083 Pending Medium lead（Plugin command family，REQ-063-plugin-command，見 docs/acceptance/SA-083.md）
   SA-084 Pending Medium lead（Auth command，REQ-064-auth-command，見 docs/acceptance/SA-084.md）
   SA-086 Redo Medium lead（MCP subcommand family，驗收 FAIL：條件 #1~#6，實作缺陷，見 docs/acceptance/SA-086.md）
@@ -122,7 +122,7 @@ Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
 
 Redo High（lead）：SA-202、SA-203、D-004、D-022、D-023、SA-210、SA-214、SA-215、SA-217
 
-Redo Medium（lead）：SA-058、SA-065、SA-066、SA-086、SA-088、SA-197、SA-211
+Redo Medium（lead）：SA-058、SA-065、SA-066、SA-082、SA-086、SA-088、SA-197、SA-211
 
 Pending High（lead）：PARITY、SA-172、SA-180、SA-221、SA-237
 
@@ -138,7 +138,7 @@ SA-201 Blocked（等 PM 釐清，非作廢；不列為開工）
 
 註：--plan-picks 0.7.0 任務列尚含 BOOT-3／SA-060／SA-173，但其 backlog 狀態已為 Done，歸 0.6.0 線，不列為 v0.7.0 新開工。SA-210 已由 Redo 重排為 Redo High（2026-12-16 使用者：補固定底部 bar；驗收 FAIL，見 docs/acceptance/SA-210.md），由 lead 派 moda swe 實作。SA-213／SA-238／SA-242 已 PM 判定 ACCEPTANCE PASS（Done）；SA-214 已標 Redo（PM 判定 FAIL，實作缺陷），列入 Redo High 由 lead 派 dev-N 重做。
 
-**已排除／不列 v0.7.0：** CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-205（Excluded，計畫欄已寫入）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-070（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-060（Done，v0.6.0 線）、SA-082（Deployed，PR #210 已合入 main，歸 0.6.0 線，不列為 v0.7.0 新開工）、SA-073（Deployed，PR #164 已合入 main，歸 0.6.0 線，不列為 v0.7.0 新開工）、SA-248（Deployed，v0.6.0 線）、SA-212（Done，納入 SA-212@0.6.0 歸 0.6.0 線）、BOOT-3（Done，歸 0.6.0 線）、SA-173（Done，v0.6.0 線）、SA-213（Done，PM 判定 ACCEPTANCE PASS）、SA-214（Redo，PM 判定 FAIL，實作缺陷，重歸 dev-N 重做）、SA-238（Done，PM 判定 ACCEPTANCE PASS）、SA-242（Done，PM 判定 ACCEPTANCE PASS）、D-019（Done，v0.6.0 線）。
+**已排除／不列 v0.7.0：** CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-205（Excluded，計畫欄已寫入）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-070（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-060（Done，v0.6.0 線）、SA-082（Redo，PR #210 已合入 main，歸 0.6.0 線，不列為 v0.7.0 新開工；驗收 FAIL，見 docs/acceptance/SA-082.md）、SA-073（Deployed，PR #164 已合入 main，歸 0.6.0 線，不列為 v0.7.0 新開工）、SA-248（Deployed，v0.6.0 線）、SA-212（Done，納入 SA-212@0.6.0 歸 0.6.0 線）、BOOT-3（Done，歸 0.6.0 線）、SA-173（Done，v0.6.0 線）、SA-213（Done，PM 判定 ACCEPTANCE PASS）、SA-214（Redo，PM 判定 FAIL，實作缺陷，重歸 dev-N 重做）、SA-238（Done，PM 判定 ACCEPTANCE PASS）、SA-242（Done，PM 判定 ACCEPTANCE PASS）、D-019（Done，v0.6.0 線）。
 
 **非本版目標：** SA-200（Redo High）→ v0.6.0 prior（其修正隨 v0.6.0 rc cherry-pick）；SA-008／SA-016／SA-039／SA-049／SA-053（Redo Medium）與 SA-058～SA-100、SA-134～SA-199 等 Medium／P1／P2 Pending，依 backlog 順序交 lead 排期，不列 v0.7.0 承諾（qa 驗收為瓶頸，見 cadence.md）；swe-ommd 缺陷（SA-212-v0.6.0-revert-conflict Pending Highest〔擋部署〕、SA-205-swe-ommd-uncommitted-changes-defect、SA-209-swe-ommd-edit-failure-defect、SA-060-swe-ommd-handoff-execution-defect／verify-fail 等）由 lead/triage 依缺陷流程排期。
 
