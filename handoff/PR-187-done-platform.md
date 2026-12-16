@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-15 18:52
+
+**Done：** SA-060（PR #187）已完成全部平台收尾：CI NOREGRESS run=49519442435 base=49514138582 known=0（純文件任務，build-test 略過）；docs/test-reports/SA-060.md 與 docs/qa/SA-060.md 檔尾追加「## PR #187」並 commit（376aa63c，pathspec 僅兩份報告，含 Co-Authored-By trailer）；worktree SA-060-swe-ommd-regex-defect-qa 已移除、branch SA-060-swe-ommd-regex-defect-qa 已刪除；lead（wD:pT）已以 herdr agent prompt 通知（agent_status done，已實際執行）；未動用 usage.md（無 CLI 使用者入口）、changelog（僅 PM 寫）；未手動 merge、未本機 build/test、未碰其他角色檔。

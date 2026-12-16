@@ -76,6 +76,10 @@ class Paths(unittest.TestCase):
                 with self.subTest(p=p, kind=kind):
                     self.assertEqual(self.cls(p, kind), "user-merge")
         self.assertEqual(self.cls("keys/README", "batch"), "auto")   # 只看檔名，不看目錄名
+        for kind in ("task", "fix"):   # 2026-12-16 #164：task／fix 的 .rs 原始碼不看檔名（max_tokens.rs、keys.rs）
+            self.assertEqual(self.cls("oh-my-moda/crates/c/src/max_tokens.rs", kind), "auto")
+            self.assertEqual(self.cls("oh-my-moda/crates/c/src/token.json", kind), "user-merge", "非 .rs 照擋")
+        self.assertEqual(self.cls("oh-my-moda/crates/c/src/max_tokens.rs", "batch"), "user-merge", "其他類別照舊")
 
     def test_path_class(self):
         """2026-12-12：USER＝路徑型 user-merge 清單（pr-land REQUIRES-USER 與分級一致）；其他沒有輸出。"""

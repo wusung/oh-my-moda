@@ -215,7 +215,7 @@ pub struct Args {
 
     /// --tools flag to specify which built-in tools to make available.
     // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
-    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
@@ -229,8 +229,14 @@ pub struct Args {
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
     /// Non-interactive: implies `--permission-prompts deny` unless overridden
     /// (tool calls are rejected without prompting).
+    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
+
+    /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
+    /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
+    #[arg(long)]
+    pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
 
     /// Maximum number of agentic loop turns (iterations) before the loop stops.
     /// Applies to `--print` mode only; interactive mode rejects this flag with
