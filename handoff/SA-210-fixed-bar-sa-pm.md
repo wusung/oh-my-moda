@@ -50,3 +50,9 @@
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）。使用者已指示不再回問：本單的任何不確定都由 sa（需求）／pm（排序）／lead（技術）自行決定，寫在 Reply，不列「待使用者裁決」。完工不通知 coordinator。
 
 ## Reply
+
+**步驟 5–6 完成（pm）：**
+- backlog SA-210：狀態 Redo → Pending（High），已加入備註「2026-12-16 使用者：補固定底部 bar（docs/evidence/SA-210-cc-fixed-bar-20261216.png）」，排在 Pending 最前（第 7 行，位於所有 Pending 行第 15 行之前）。
+- 排序理由：使用者 2026-12-16 明確指示「要的。這個都不要再反問我問題。資料不足看直接拿我給的，或是網路上查資訊 自行補充到可以開工」，SA-210 為使用者直接要求的固定底部 bar 需求，REQ-207 已由 sa 補充固定底部區 FR/AC，故由 Redo 重排為 Pending 最高優先，交 lead 派 moda swe 實作。不改程式碼，不改其他 REQ 既有條目。
+- Commit：3f2112c5ef54877761b1cbfb8051802085038463（`git log -1 --format=%h` = 3f2112c5）
+- 已以 herdr agent prompt wD:pT 通知 lead 派 moda swe，附本單路徑 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-fixed-bar-sa-pm.md。
