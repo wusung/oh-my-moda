@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 15:11
+
+**Done：** SA-217 (PR #200) 收尾全部完成：CI NOREGRESS run=49740467189 base=- known=0；docs/test-reports/SA-217.md 與 docs/qa/SA-217.md 已追加 PR #200 段落並 commit（33b8771d）；worktree SA-217-swe-20261471 已移除，branch SA-217-swe-20261471 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。

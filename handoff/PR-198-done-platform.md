@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 14:34
+
+**Done：** D-022 (PR #198) 收尾全部完成：CI NOREGRESS run=49734714783 base=49723918345 known=0；docs/test-reports/D-022.md 與 docs/qa/D-022.md 已追加 PR #198 段落並 commit（eb27417b）；worktree D-022-swe-20261469 已移除，branch D-022-swe-20261469 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。
