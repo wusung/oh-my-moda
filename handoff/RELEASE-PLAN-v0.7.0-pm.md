@@ -82,6 +82,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
   SA-082 Pending Medium lead（Background session commands，REQ-062-background-session-commands，見 docs/acceptance/SA-082.md）
   SA-083 Pending Medium lead（Plugin command family，REQ-063-plugin-command，見 docs/acceptance/SA-083.md）
   SA-084 Pending Medium lead（Auth command，REQ-064-auth-command，見 docs/acceptance/SA-084.md）
+  SA-088 Deployed Medium lead（Import command，REQ-068-import-command，PR #216 已合入 main；歸 0.6.0 線，不列為 v0.7.0 新開工）
   SA-086 Pending High lead（MCP subcommand family，見 docs/acceptance/SA-086.md）
   SA-172 Pending High lead
   SA-173 Done（歸 0.6.0 線，不列為 v0.7.0 新開工）
@@ -102,6 +103,7 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
 
   額外 Pending／Redo 任務（本版目標，未在 --plan-picks 列出但 backlog 註記歸屬 v0.7.0 或需開工）：
   SA-249 Pending P0 lead（backlog P0；註記「歸屬 v0.7.0」）
+  SA-266 Pending P2 lead（損壞設定自動從備份還原，REQ-260，建議里程碑 M3；排程由 PM 決定，暫不列入 v0.7.0 承諾）
   SA-202 Redo High lead
   SA-203 Redo High lead
   D-023 Redo High lead
@@ -127,6 +129,8 @@ Pending High（lead）：PARITY、SA-172、SA-180、SA-210、SA-221、SA-237
 Pending Medium（lead）：SA-073、SA-074、SA-076、SA-078、SA-081、SA-082、SA-083、SA-084、SA-245
 
 Deployed P2（lead，註記歸屬 v0.7.0）：SA-255（派工時與 lead 確認優先序）
+
+Pending P2（lead，建議里程碑 M3，排程由 PM 決定）：SA-266（損壞設定自動從備份還原，REQ-260；暫不列入 v0.7.0 承諾，派工時與 lead 確認）
 
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
 
