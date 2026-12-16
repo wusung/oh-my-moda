@@ -709,5 +709,8 @@ async fn run_command(
             commands::instance::run(instance_cmd);
         }
         Some(Commands::Doctor) => commands::doctor::run(),
+        Some(Commands::Purge(purge_args)) => {
+            commands::purge::run(purge_args);
+        }
     }
 }

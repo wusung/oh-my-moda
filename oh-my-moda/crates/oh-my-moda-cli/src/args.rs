@@ -2,6 +2,7 @@ use crate::*;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
+use crate::commands::purge::PurgeArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
 #[derive(Debug, clap::Args)]
@@ -594,6 +595,8 @@ pub(crate) enum Commands {
     Background(BackgroundCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
+    /// Purge local project data (REQ-069).
+    Purge(PurgeArgs),
 }
 
 #[derive(Debug, clap::Subcommand)]
