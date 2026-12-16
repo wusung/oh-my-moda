@@ -172,6 +172,13 @@ impl SessionStore {
         self.record_path(id).exists()
     }
 
+    /// The legacy shared placeholder record (`00000000-0000-0000-0000-000000000001`)
+    /// stays readable only through an explicit `--session-id` (backward
+    /// compatibility, D-022). `--continue` must never resurrect it as the most
+    /// recent session, otherwise a legacy placeholder is silently loaded instead
+    /// of refusing with "no recent session to continue" (FR-010-10).
+    const PLACEHOLDER_ID: &str = "00000000-0000-0000-0000-000000000001";
+
     /// List all sessions, sorted by (last_used_unix, created_unix) descending.
     /// Unreadable/unparseable records are skipped.
     pub fn list_sessions(&self) -> Vec<SessionRecord> {
@@ -202,7 +209,7 @@ impl SessionStore {
     pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
         self.list_sessions()
             .into_iter()
-            .find(|session| session.cwd.as_deref() == Some(cwd))
+            .find(|session| session.id != Self::PLACEHOLDER_ID && session.cwd.as_deref() == Some(cwd))
     }
 
     pub fn find_by_name(&self, name: &str) -> Vec<SessionRecord> {
