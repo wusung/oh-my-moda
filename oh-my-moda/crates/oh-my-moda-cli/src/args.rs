@@ -1,5 +1,6 @@
 use crate::*;
 use crate::commands::auth::AuthCommands;
+use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
@@ -498,9 +499,7 @@ pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-/// NFR-056-02: validate `--name` before any session-store access.
-/// Rejects empty/whitespace-only names and names longer than 300 Unicode
-/// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
+/// NFR-056-02: validate `--name` before any session-store access; rejects empty/whitespace-only names and names longer than 300 Unicode scalar values; never logs the name itself.
 pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("--name must not be empty".to_string());
@@ -512,9 +511,7 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// REQ-196：`--max-turns` 僅 `--print` 模式可用。
-/// `print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，
-/// 指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
+/// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
         if let Some(n) = max_turns {
@@ -593,6 +590,9 @@ pub(crate) enum Commands {
     /// Manage authentication (login/logout/status) (REQ-221)
     #[command(subcommand)]
     Auth(AuthCommands),
+    /// Manage background sessions (REQ-062)
+    #[command(subcommand)]
+    Background(BackgroundCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
 }
