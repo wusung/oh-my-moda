@@ -54,7 +54,6 @@ mod ide;
 use ide::handle_ide_mode;
 
 mod instance;
-
 pub(crate) mod remote_control;
 use remote_control::{load_authorized_keys, RemoteControlClient, RemoteControlServer};
 
