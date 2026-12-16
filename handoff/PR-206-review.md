@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-206-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c672a54ed8fc866f00a4981c94f27ae3875a8639
+**Review：** PASS
+
+本單任務 SA-076（PR #206）實作 `--json-schema` JSON Schema 輸入/輸出驗證（REQ-019）：新增 args.rs `json_schema` 欄位、json_schema.rs 載入/編譯/驗證模組與 tests.rs 子模組，並在 commands/default.rs `--print` 路徑執行前驗證輸入、輸出前驗證輸出。FR-019-01/02/03 與 AC-019-01/02 均已覆蓋；swe notes 註明 cargo check 與 cargo test 全綠，本機驗證 AC-019-01/02 皆通過。CI lint 違規已一併修正（args.rs 806→800 行，default.rs::run 318→292 行，測試移出至 tests.rs）。未發現正確性 bug、未刪除既有行為、未涉及 scripts/hooks/.claude/.github/AGENTS.md、無憑證、無備份暫存檔、無巢狀重複目錄。建議合入 main。
