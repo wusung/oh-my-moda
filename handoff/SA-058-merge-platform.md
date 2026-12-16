@@ -31,3 +31,15 @@ a0a25f99 SA-058: --no-chrome 驗收通過，補交 swe 筆記
 驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全區 0 失敗；`cargo test -p oh-my-moda-cli --test no_chrome`：3 passed, 0 failed。
 
 **純文件：** 是
+
+## 平台收尾結果（work_audit STALE 處理）
+
+PR #162 (SA-058-swe-20261399) 已合入 GitHub（35f5692059a3），但本機 main 同步失敗：主 working tree 有 untracked 檔案 `oh-my-moda/docs/qa/audit/SA-175.md` 擋住 `git merge`。pr-merge.sh 已連續失敗（連續 8 次），已自動產生 triage 交接單：
+
+- /home/ubuntu/Workspace/oh-my-moda/handoff/TASKPR-SA-058-swe-20261399-pr-fail-triage.md
+
+根因：主 tree 有 untracked 檔案，非 gh 登入／網路／GitHub 分支保護／合併衝突。平台規則不可刪除/移動用戶 untracked 檔案，已交 triage（派給 lead，指派具體 swe 清理主 tree SA-175.md untracked 檔案，搬回其 worktree，開 task PR，然後執行 main_sync 同步）。platform 不修、不合併、不 gh；待 triage 清理後 re-run pr-merge.sh。
+
+**Done：** task PR #162 已合入 GitHub（35f5692059a3），本機 main 同步因 untracked 檔案 `oh-my-moda/docs/qa/audit/SA-175.md` 被擋，已交 triage：/home/ubuntu/Workspace/oh-my-moda/handoff/TASKPR-SA-058-swe-20261399-pr-fail-triage.md
+
+**已合入：** PR #162 35f5692059a3ee4f88ff08d9c494acf978fea4a5（pr_merge.py）

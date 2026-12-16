@@ -116,7 +116,7 @@ chk "C5 triage 單存在"                                    fexists "$R/handoff
 chk "C5 triage 單寫明 backport 分支（從最新 rc 開）"      bash -c 'grep -qF "backport-register.sh <TaskID> 0.2.0\`（從 $2 建分支 <TaskID>-backport-v0.2.0" "$1" && grep -qF "backport-register.sh --seal <TaskID>-backport-v0.2.0" "$1"' _ "$R/handoff/RELEASE-fail-v$nx-triage.md" "$b20"
 chk "C5 triage 單交 rel-triage（出版專用臨時 tab，2026-12-10）"  grepf "$R/handoff/RELEASE-fail-v$nx-triage.md" "**To:** rel-triage"
 for _ in $(seq 1 40); do grep -qF "tab create --workspace wD --label rel-triage" "$E_LOG/herdr.log" && break; sleep 0.25; done   # rel_start.py 在背景執行
-chk "C5 通知 rel-triage（背景 rel_start.py：沒有 tab → 依 label 開 tab）"  grepf "$E_LOG/herdr.log" "tab create --workspace wD --label rel-triage"
+chk "C5 通知 rel-triage（背景 rel_start.py；rel-* 臨時 tab 預設停用 2026-12-14：改找常駐 triage、不開 tab）"  bash -c 'grep -q "^herdr tab list" "$1" && ! grep -q "tab create --workspace wD --label rel-triage" "$1"' _ "$E_LOG/herdr.log"
 chk "C5 沒有 v$nx tag"                                    no_tag "v$nx"
 chk "C5 失敗後分支重設回最新 rc"                          br_is_tag release/v0.2.0 "$b20"
 rel

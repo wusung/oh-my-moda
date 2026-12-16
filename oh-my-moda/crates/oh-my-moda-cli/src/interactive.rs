@@ -92,6 +92,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
+    // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
+    if let Some(id) = active_session { agent.init_scratchpad(&id); }
     // Register basic tools unless in restricted mode
     if !args.restricted {
         agent.register_tool(ReadTool::new());

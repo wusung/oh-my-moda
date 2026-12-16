@@ -17,6 +17,26 @@
 **先前退回的 head：** 1d1a0c8e52c9、5613c1196487、75222d8b4859（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-214-swe-20261422` 的 PR #176 第 4 次退回：與 main 衝突（head 6680aedaddb73b67e176536a0c55fac2d921cffb）
+**先前退回的 head：** 4a631609cfa3、c62c32db3dbf、fee6086f5321（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-214-swe-20261422` 的 PR #176 第 4 次退回：merge-guard FAIL（head 9a9bd3bfc947645f41b8628f623f4b3a5a73326b）
+**先前退回的 head：** 4a631609cfa3、c62c32db3dbf、fee6086f5321（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-214-swe-20261422` 的 PR #176 第 4 次退回：merge-guard FAIL（head 95a92afcd29a64e89bda36bed05634703d495112）
+**先前退回的 head：** 4a631609cfa3、c62c32db3dbf、fee6086f5321（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 4 次退回：merge-guard FAIL（head 308fc2d97e786dd36f972ca176da1cb1e25bc40e）
+**先前退回的 head：** 81df516a7667、99d47d0a3270、d8aa65876396（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
 
 **裁決：** 續做（修到好），不排除、不作廢。
