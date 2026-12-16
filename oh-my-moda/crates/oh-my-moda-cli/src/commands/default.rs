@@ -264,7 +264,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // Handle --replay-user-messages for non-interactive mode
         let mut stdin_input = String::new();
         let mut _stdin_consumed = false;
-
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
 
@@ -281,7 +280,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 _stdin_consumed = true;
             }
         }
-
         let initial_prompt: Option<String> = {
             let joined = args.prompt.join(" ");
             let trimmed = joined.trim();
