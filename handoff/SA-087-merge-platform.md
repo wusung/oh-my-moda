@@ -37,3 +37,5 @@ AC-067-01~05 全部 FAIL：部署二進位 `ommd @ 78bf1e5c`（release/v0.6.0）
 - `cargo test -p oh-my-moda-cli --bin ommd effective/filter_by`：4/4 通過
 - `python3 -I scripts/py/module_lint.py --base main`：MODULE-LINT OK 203（無新違規）
 - `cargo test --workspace --no-fail-fast`：僅 import/d018/sa201 3 個與本任務無關的既有 target 失敗；CI 仍為最終判定
+
+**已合入：** PR #239 f50de6b135039f1fb5086129532cd0846c98750e（pr_merge.py）
