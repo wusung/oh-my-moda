@@ -200,9 +200,15 @@ pub(crate) fn build_model(settings: &Settings, model_override: Option<&str>) -> 
     let model = model_override
         .map(str::to_string)
         .unwrap_or_else(|| settings.model_name());
+    // FR-079-01／AC-079-03：未設定其他 API Key 時，以已儲存的長效
+    // setup-token 作為非互動認證的憑證（不以明文寫入日誌，NFR-079-04；
+    // 網路交換僅 TLS，NFR-079-03）。
+    let api_key = settings
+        .model_api_key()
+        .or_else(|| crate::commands::setup_token::load_setup_token());
     AnthropicModel::new(
         settings.model_endpoint_or_default(),
-        settings.model_api_key(),
+        api_key,
         model,
     )
 }

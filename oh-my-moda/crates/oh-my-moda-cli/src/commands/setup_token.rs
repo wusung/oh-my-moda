@@ -82,10 +82,31 @@ fn generate_token() -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// setup-token 儲存檔路徑：`~/.ommd/.setup-token.json`（與 `auth login`
-/// 的 `~/.ommd/.credentials.json` 分離，FR-079-02）。
-fn default_setup_token_path() -> Option<std::path::PathBuf> {
-    std::env::home_dir().map(|home| home.join(".ommd").join(".setup-token.json"))
+/// setup-token 儲存檔路徑：`~/.ommd/token.json`（與 `auth login`
+/// 的 `~/.ommd/.credentials.json` 分離，FR-079-02；不與 `auth` 的
+/// 憑證儲存層共用檔案）。
+pub(crate) fn default_setup_token_path() -> Option<std::path::PathBuf> {
+    std::env::home_dir().map(|home| home.join(".ommd").join("token.json"))
+}
+
+/// 讀取已儲存的長效 token，供非互動認證（`--print`）後援使用。
+/// 不將 token 寫入任何日誌、錯誤訊息或遙測（NFR-079-04）。
+pub(crate) fn load_setup_token() -> Option<String> {
+    let path = default_setup_token_path()?;
+    let data = std::fs::read_to_string(&path).ok()?;
+    let store: SetupTokenStore = serde_json::from_str(&data).ok()?;
+    (!store.token.is_empty()).then_some(store.token)
+}
+
+/// `auth logout` 撤銷時併同移除長效 token 檔（FR-079-05）。
+/// 傳回實際移除的檔案數（0 或 1）；檔案不存在視為已撤銷。
+pub(crate) fn remove_setup_token_file() -> usize {
+    let Some(path) = default_setup_token_path() else { return 0; };
+    match std::fs::remove_file(&path) {
+        Ok(()) => 1,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
+        Err(_) => 0,
+    }
 }
 
 /// 確保 credential 目錄為 0700。
