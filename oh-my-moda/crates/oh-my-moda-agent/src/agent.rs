@@ -416,8 +416,7 @@ impl Agent {
         let session_id = Uuid::new_v4().to_string();
         let scratchpad = Scratchpad::new(&session_id);
         if scratchpad.enabled {
-            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取）。
-            // set_var 為全程序環境變數，此處僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存（FR-197-06）。
+            // REQ-197-06(b)：子程序 env 注入 OMMD_SCRATCHPAD_DIR（供 BashTool 子行程讀取；set_var 為全程序環境變數，僅於啟用 scratchpad 時注入，與 hook stdin 欄位並存，FR-197-06）。
             unsafe {
                 let _ = env::set_var("OMMD_SCRATCHPAD_DIR", &scratchpad.dir);
             }
