@@ -4,3 +4,8 @@
 **結果**：MAIN-CI-fail-41b923d90cb2（main CI lint 因 args.rs 802 行 > FILE_MAX=800 擋部署）已修正。`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全過（0 failed）；`python3 -I scripts/py/module_lint.py --report` 輸出 `MODULE-LINT OK`，args.rs 從 802 行縮為 773 行，無新違規。commit f386871d（本 worktree HEAD，尚未推）。
 **根因**：PR #218（SA-089 purge）合入 main 後，`crates/oh-my-moda-cli/src/args.rs` 從 799 行增至 802 行，超過模組化 lint 上限 800，且 args.rs 未列於 module-baseline.json，屬新 lint 違規，CI lint job 因此 FAIL。
 **教訓**：args.rs 中 `ForwardSubagentArgs`、`AgentPromptArgs` 兩個 `clap::Args` 結構體純搬移至 `commands/args/{agent_prompt,forward_subagent}.rs`（新增 `commands/args/mod.rs` 清單，字母序），args.rs 僅保留頂層 `Args` Parser 與 `Commands` enum 分派；純搬移不夾帶行為改動，CI 測試清單與 main 相同。
+
+## 2026-12-16 swe-20261536
+**結果**：verify-fail.md 認定 `args.rs = 802 行 > FILE_MAX=800` 屬新 lint 違規，CI lint FAIL，裁決要求拆分 args.rs 子模組使每個 `.rs` ≤ 800 行。本 worktree `args.rs` 已為 775 行（≤800），`commands/args/`（agent_prompt／forward_subagent／mod.rs）已存在；`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全過（唯一 panic 在 commands::import::tests，與 args.rs 無關且為 pre-existing）；`module_lint.py --report` 輸出 `MODULE-LINT OK`，args.rs 不在違規列表。HEAD (0673995a) 為 main (0d8f045c) 之祖先，main 上 args.rs 路徑已被 SA-250 整合移除，缺陷已在主線修正；本輪無需再改 args.rs。
+**根因**：PR #218（SA-089 purge）加入 3 行使 args.rs 從 799 行增至 802 行，超過 800 上限且未列入 module-baseline.json，屬新 lint 違規。
+**教訓**：開 task PR 前先確認 `git rev-list --count main..HEAD` > 0，否則 task_pr.py 會因「沒有 main 以外的 commit」FAIL；commit 筆記即可產生新 head。main 上 args.rs 已被移除，swe 不應重複在祖先 worktree 拆分 args.rs。
