@@ -30,3 +30,5 @@ git log --oneline main..HEAD:
 - CI lint job PASS（CI 為最終判定，無法由本機覆蓋）
 
 本輪不要求合併；TASKPR OPEN 後由推進器開 review tab 審查，merge-guard／CI／review 通過且分級 auto 後由 pr-merge.sh 合併。
+
+**已合入：** PR #232 c3ee2bda4a283db8726e9c69e2452bcb3ed6045e（pr_merge.py）
