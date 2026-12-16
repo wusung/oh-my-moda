@@ -176,7 +176,7 @@ class BashLintTest(unittest.TestCase):
         self.assertOk(1)
 
     def test_exempt_paths(self):
-        for p in ("scripts/hooks/h.sh", "scripts/git-hooks/g.sh", "scripts/tests/t.sh"):
+        for p in ("scripts/hooks/h.sh", "scripts/git-hooks/g.sh", "scripts/tests/t.sh", "oh-my-moda/tests/acceptance/D-1.sh"):
             self.r.write(p, "f() { sed 1p; }\n" * 1 + "".join(f"echo {i}\n" for i in range(9)))
         self.r.commit("exempt")
         self.assertOk(1)

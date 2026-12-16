@@ -36,6 +36,7 @@ mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
+mod paste;
 mod session_helpers;
 mod setup;
 mod tools;
@@ -66,8 +67,6 @@ pub fn ommd_version() -> &'static str {
         _ => env!("CARGO_PKG_VERSION"),
     }
 }
-
-
 
 fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     let mut out = Vec::with_capacity(argv.len());

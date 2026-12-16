@@ -1,4 +1,5 @@
 pub mod agent;
+pub mod auth;
 pub mod cli_session_store;
 pub mod claude_md;
 pub mod core_system_prompt;

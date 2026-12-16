@@ -12,4 +12,19 @@
 **先前退回的 head：** 2bc749e337e0、bb2d6a5673de、c9656c8ef2e7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `CC-ALLTOOLS-qa-acceptance-sh` 的 PR #170 第 4 次退回：CI FAIL（run 49480159257）（head 9d5e5c9a3daa4744d312f4a356006759a6d608ee）
+**先前退回的 head：** 2bc749e337e0、bb2d6a5673de、c9656c8ef2e7（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/CC-ALLTOOLS-verify-fail.md）
+**已達輪數上限 3：** 推進器不再自動開 swe 修正。
+
 ## Reply
+
+**lead 裁決：** PR #170（分支 `CC-ALLTOOLS-qa-acceptance-sh`）已被較新 OPEN task PR #174（分支 `CC-ALLTOOLS-pm-accept`）取代，不續做 #170；CC-ALLTOOLS 任務由 PR #174 推進（狀態 PR WAIT，尚未超過門檻 2 倍，不在本次超過門檻清單）。
+- 已以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py 170 --superseded-by 174 --reason "由 #174 取代"` 關閉 PR #170（PR-CLOSE OK #170），不需使用者（使用者 2026-12-13）。
+- backlog：CC-ALLTOOLS 維持 Pending（由 PR #174 推進中），不改 Status；不開 exclude-pm／clarify-pm 單；不移動合併單至 archive（續做中，由 PR #174 負責）。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `7331674d OMMD-WATCH: SA-076-swe-ommd ommd 錯誤 HTTP 402 持續超過 1201 分鐘，不派新任務，再次回報 triage`
+- `ls handoff/archive | grep CC-ALLTOOLS` → (無檔案)
+
+**裁決完成：** 2026-12-15 17:38:44
