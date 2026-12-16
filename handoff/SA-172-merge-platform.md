@@ -32,3 +32,5 @@ Fixes this task's issue only. FR-172-09 blockReads 例外清單之具體路徑�
 AC-172-01～AC-172-14 (see REQ-172 § Acceptance Criteria): reads basic denial + message contains key; writes basic + bypass not effective; any-true-wins; allow rules do not penetrate; settings file write protection (.claude/settings.json, ~/.claude/settings.json, $OMMD_SETTINGS_FILE); repo additionalDirectories not allowed; symlink outside denied; canonicalize failure fail-closed; mock transport zero new requests; when keys unset `cargo test --workspace` all pass; denial messages contain no credentials; managed fail-closed; transcript visible; component boundary (/work/proj2 not under /work/proj).
 
 CI remains the final judgment; this round ends — no merge, no worktree removal, no direct gh; the promoter will open the review tab and merge-guard decides.
+
+**已合入：** PR #108 e300058b5e97103247d0b4772599a392633fd437（pr_merge.py）
