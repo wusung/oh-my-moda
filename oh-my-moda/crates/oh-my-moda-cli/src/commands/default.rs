@@ -69,6 +69,18 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
     } else if args.print {
+        // REQ-019: load JSON Schema before execution (FR-019-01).
+        let schema = if let Some(schema_path) = &args.json_schema {
+            match oh_my_moda_cli::json_schema::load_json_schema(schema_path) {
+                Ok(s) => Some(s),
+                Err(e) => {
+                    eprintln!("Error: {e}");
+                    std::process::exit(1);
+                }
+            }
+        } else {
+            None
+        };
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
@@ -110,6 +122,13 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         if prompt_text.is_empty() {
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
+        }
+        // REQ-019: validate CLI input against the JSON schema (FR-019-02).
+        if let Some(schema) = &schema {
+            let input_val = oh_my_moda_cli::json_schema::input_value(&prompt_text);
+            if !oh_my_moda_cli::json_schema::validate_json_schema(schema, &input_val).is_empty() {
+                oh_my_moda_cli::json_schema::fail_mismatch();
+            }
         }
         let output_format = args.output_format.as_str();
         let session_id_out = active_session
@@ -204,6 +223,13 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         };
         match print_agent.run(prompt_text, None).await {
             Ok(answer) => {
+                // REQ-019: validate CLI output against the JSON schema (FR-019-02).
+                if let Some(schema) = &schema {
+                    let output_val = oh_my_moda_cli::json_schema::input_value(&answer);
+                    if !oh_my_moda_cli::json_schema::validate_json_schema(schema, &output_val).is_empty() {
+                        oh_my_moda_cli::json_schema::fail_mismatch();
+                    }
+                }
                 match output_format {
                     "json" | "stream-json" => {
                         println!("{}", make_result(false, "success", &answer));

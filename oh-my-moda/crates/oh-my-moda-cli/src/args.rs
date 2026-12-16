@@ -233,6 +233,12 @@ pub struct Args {
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
 
+    /// JSON Schema file path used to validate CLI input/output data structure and types (REQ-019).
+    /// When provided, input is validated before execution and output before printing;
+    /// mismatch reports `Error: input does not match JSON schema` and exits non-zero.
+    #[arg(long, value_name = "PATH")]
+    pub(crate) json_schema: Option<std::path::PathBuf>,
+
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
