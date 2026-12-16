@@ -14,3 +14,8 @@
 **結果**：PR #232 merge-guard FAIL，退回原因（verify-fail.md 原文）：`crates/ 沒有任何改動（程式碼任務沒有程式碼）`。branch 自合併基底 0673995a 僅異動 `docs/notes/swe/MAIN-CI-fail-41b923d90cb2.md`（5 行），無 crates/ 程式碼異動。
 **根因**：前一輪（swe-20261536）判定 args.rs 已為 775 行（≤ FILE_MAX=800）且 `commands/args/` 子模組已存在，遂不再改程式碼，直接開 task PR；merge-guard 以程式碼任務判定無 crates/ 異動而擋下。實際上 args.rs 802 > 800 超標缺陷已於 main 修正：拆分為 `commands/args/{agent_prompt,forward_subagent}.rs`（mod.rs 清單字母序），args.rs 僅保留頂層 Parser 與 Commands 分派；main args.rs 773 行、本 branch 775 行，皆 ≤ 800；`python3 -I scripts/py/module_lint.py --report` 輸出 `MODULE-LINT OK 200`，args.rs 不在違規列表。
 **教訓**：開 task PR 前先以 `git diff <merge-base>..HEAD --stat -- oh-my-moda/crates/` 確認有 crates/ 程式碼異動；缺陷若已在 main 修正，不應以空程式碼的 code-task PR 重複開立，應在交接單說明狀況並由 lead/PM 判定；為通過守門而加碼改檔違反「只修本任務的問題」，純搬移屬另開 PR。
+
+## 2026-12-17 swe-20261538
+**結果**：verify-fail.md 最後一段記錄 PR #232（head 3ede35f8）merge-guard FAIL，原因「crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」」。新 worktree 基於 main（5ec8268e，PR #232 已合併），args.rs 771 行 ≤ 800；module_lint MODULE-LINT OK 202，args.rs 不在違規列表；cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 65 個目標全 pass。
+**根因**：前一輪（swe-20261536）以僅含筆記的空程式碼異動開 task PR，被 merge-guard 擋下；重推加入 `**純文件：** 是` 後通過，PR #232 已合併進 main；本輪無需再改程式碼。
+**教訓**：開 task PR 前先以 `git diff <merge-base>..HEAD --stat -- oh-my-moda/crates/` 確認有 crates/ 程式碼異動；缺陷若已在 main 修正，不應以空程式碼的 code-task PR 重複開立，應由 lead/PM 裁決；確實為純文件時，PR 說明須加 `**純文件：** 是`。
