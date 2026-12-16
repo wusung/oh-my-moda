@@ -50,7 +50,7 @@ pub(crate) fn run(name: String, json: String, scope: String, client_secret: Opti
         serde_json::from_str(&definition).context("invalid MCP server JSON")?;
     // REQ-066-04 / AC-066-04：JSON 未帶 type 時預設 stdio（命令式伺服器），與
     // claude mcp add-json 行為一致；command/url 再依 transport 驗證。
-    let kind = if parsed.kind.is_empty() { "stdio" } else { &parsed.kind };
+    let kind: &str = if parsed.kind.is_empty() { "stdio" } else { parsed.kind.as_str() };
     let transport = parse_transport(kind, allow_websocket)?;
 
     let cwd = std::env::current_dir().context("failed to get current directory")?;
