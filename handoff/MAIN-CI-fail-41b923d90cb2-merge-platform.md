@@ -28,3 +28,5 @@ ca8e8f5a MAIN-CI-fail-41b923d90cb2: PR #232 已合併進 main（5ec8268e），ar
 - CI lint job PASS（CI 為最終判定，無法由本機覆蓋）
 
 本輪不要求合併；TASKPR OPEN 後由推進器開 review tab 審查，merge-guard／CI／review 通過且分級 auto 後由 pr-merge.sh 合併。
+
+**已合入：** PR #236 5bd236fb9875744d6ace07c9b3798cdf6c8dff90（pr_merge.py）
