@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-150-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a3b4ca8662c795efb508deb1b37736a98225278b
+**Review：** FAIL
+- SA-208｜實作缺陷｜① interactive.rs 刪除既有行為：bracketed paste（REQ-201，FR-201-02／AC-201-03/05）與 handle_model_command（/model 指令）被整段移除，pretype_gate、drain_available_stdin、stdin_has_buffered_data、collapse_echo_duplicate、process_stdin_line 皆消失，與 Jupyter 核心任務無關；baseline 以 interactive_loop 289→287 下修掩蓋此刪除。② jupyter.rs start_server 以 `["--NotebookApp.token=", &token]` 傳遞 token，實際子行程 argv 會把 uuid 當成獨立位置參數，Jupyter 不會採用該 token；session 記憶的 uuid 與伺服器實際隨機 token 不符，create_session／websocket 會認證失敗，AC-104-02／AC-104-03 無法在真實 Jupyter 伺服器通過。
+其餘項目（--jupyter-kernel 條件註冊 JupyterTool、settings.jupyter_kernel 欄位與三站寫回、tool/mod.rs 註冊、jupyter.rs 經 /api/kernels/{id}/channels 發 execute_request 且 wire content 僅含 code、stream/execute_result/display_data/error 輸出擷取、shutdown 釋放子行程、mock 伺服器 6/6 單元測試、module-baseline.json 僅下修未調高、main.rs 247／app.rs::async_main 754／interactive_loop 287 符合基準）符合 REQ-104 AC-104-01..05 與 module-lint 驗收條件。請在原分支修正上述兩項後重推，重推前再執行 git merge main 與 module_lint.py --base main。
