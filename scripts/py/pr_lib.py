@@ -207,11 +207,63 @@ def verify_fail_of(ctx, branch):
 
 
 ROUND_MAX = 3   # 同一張 PR 退回 swe 修正的輪數上限（參考 issue-herdr：每張 PR 最多 3 輪，達上限轉人；2026-12-10 SA-200 退回 4 輪仍無限重派）
+# 2026-12-16 自動續做：18 張輪數上限單 lead 有 16 張裁決「續做」，但每張等 4～16 小時（PR #108 #111 #141 #147 #150，swe 名額空著）。
+# 改為：第一次達 ROUND_MAX → 寫 lead 單（知會）但自動續做，推進器照常開 swe；達 2×ROUND_MAX → 停下交 lead 裁決；
+# lead 在 Reply 每寫一則「續做／修到好」裁決 → 從最後一次停下處再給 ROUND_MAX 輪；最新裁決為作廢／排除／Blocked → 從 ROUND_MAX 起一律停下。
+ROUND_BLOCK_RE = re.compile(r"(?m)^\*\*已達輪數上限 \d+：\*\*[^\n]*?第 (\d+) 次退回；lead 續做裁決 (\d+) 則")
+ROUND_DONE_RE = re.compile(r"(?m)^\s*\*\*裁決完成")
+ROUND_NEG_RE = re.compile(r"(?:不|非|未|無)(?:作廢|排除)")
+
+
+def round_decisions(reply):
+    """lead 在輪數上限單 Reply 的裁決 →（「續做／修到好」裁決則數, 最新裁決 "cont"｜"stop"｜None）。
+    以「**裁決完成**」行切段（最後一段沒有也算一段）；段內有「續做」或「修到好」→ cont；否則去掉「不／非／未／無＋作廢／排除」後有作廢／排除／Blocked → stop。"""
+    segs, buf = [], []
+    for line in (reply or "").splitlines():
+        buf.append(line)
+        if ROUND_DONE_RE.match(line):
+            segs.append("\n".join(buf))
+            buf = []
+    segs.append("\n".join(buf))
+    d, last = 0, None
+    for seg in segs:
+        if re.search("續做|修到好", seg):
+            d, last = d + 1, "cont"
+        elif re.search("作廢|排除|Blocked", ROUND_NEG_RE.sub("", seg)):
+            last = "stop"
+    return d, last
+
+
+def round_allow(text):
+    """輪數上限單全文 →（上限：其他 head 數 ≥ 此值即停下交 lead, 續做裁決則數）。沒有單 → 2×ROUND_MAX。
+    舊格式（2026-12-16 前）的「已達輪數上限」段不計（當時第一次達 ROUND_MAX 就停；現在第一次自動續做）。"""
+    body, _, reply = (text or "").partition("## Reply")
+    d, last = round_decisions(reply)
+    if last == "stop":
+        return ROUND_MAX, d
+    lim = 2 * ROUND_MAX
+    blocks = ROUND_BLOCK_RE.findall(body)
+    if blocks:
+        k0, d0 = int(blocks[-1][0]) - 1, int(blocks[-1][1])
+        lim = max(lim, k0 + ROUND_MAX if d > d0 else k0)
+    return lim, d
+
+
+def round_waiting(text):
+    """輪數上限單是否正在等 lead（最新裁決為作廢／排除／Blocked，或最後一次停下之後 lead 沒有新的續做裁決）；自動續做中 → False（lead_nudge 不列）。"""
+    body, _, reply = (text or "").partition("## Reply")
+    d, last = round_decisions(reply)
+    if last == "stop":
+        return True
+    blocks = ROUND_BLOCK_RE.findall(body)
+    return bool(blocks) and d <= int(blocks[-1][1])
 
 
 def round_limit(ctx, vf, n, h, what, br):
-    """退回檔中 PR #n 已退回過的「其他 head」數 ≥ ROUND_MAX → 寫（同一 head 一次）handoff/<ID>-round-limit-lead.md 交 lead 裁決，回傳該路徑；
-    呼叫端不再追加退回段（不再開 swe-fix）。未達上限 → None。"""
+    """退回檔中 PR #n 已退回過的「其他 head」數 k ≥ ROUND_MAX → 寫／追加（同一 head 一次）handoff/<ID>-round-limit-lead.md。
+    k 未達 round_allow 的上限 → 段內寫「自動續做」、回傳 None（呼叫端照常追加退回段，推進器規則 10 開 swe-fix）；
+    k 達上限 → 段內寫「已達輪數上限」、回傳該路徑（呼叫端不追加退回段，交 lead 裁決）。k < ROUND_MAX → None、不寫單。
+    同一 head 每次評估都會呼叫：lead 之後寫「續做」→ 上限提高、回傳 None → 呼叫端為這個 head 追加退回段（一次）。"""
     try:
         text = vf.read_text(encoding="utf-8", errors="replace")
     except OSError:
@@ -226,19 +278,24 @@ def round_limit(ctx, vf, n, h, what, br):
         old = p.read_text(encoding="utf-8")
     except OSError:
         old = None
+    lim, d = round_allow(old)
+    stop = len(heads) >= lim
     if old is None or mark not in old:
+        tail = (f"**已達輪數上限 {lim}：** 推進器不再自動開 swe 修正（第 {len(heads) + 1} 次退回；lead 續做裁決 {d} 則）；"
+                f"lead 在 Reply 寫「續做」裁決再給 {ROUND_MAX} 輪，或作廢／排除。" if stop else
+                f"**自動續做：** 推進器已繼續派 swe（至多到第 {lim} 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。")
         block = "\n".join([
             f"**來源：** 推進器：分支 `{br}` 的 PR #{n} 第 {len(heads) + 1} 次退回：{safe_text(what, 200)}{mark}",
-            f"**先前退回的 head：** {'、'.join(x[:12] for x in heads)}（退回紀錄 {vf}）",
-            f"**已達輪數上限 {ROUND_MAX}：** 推進器不再自動開 swe 修正。", ""])
+            f"**先前退回的 head：** {'、'.join(x[:12] for x in heads)}（退回紀錄 {vf}）", tail, ""])
         if old is None:
             p.write_text("\n".join([
                 f"**Task ID:** {rid}", "**From:** 推進器（輪數上限）", f"**To:** lead（{LEAD_PANE}）",
-                f"**Background:** PR #{n} 退回 swe 修正已達 {ROUND_MAX} 輪仍未通過，再自動重派也不會收斂。",
+                f"**Background:** PR #{n} 退回 swe 修正已達 {ROUND_MAX} 輪仍未通過。推進器自動續做到 {2 * ROUND_MAX} 輪（lead 不必回覆即繼續）；"
+                f"之後每 {ROUND_MAX} 輪停下一次，等 lead 在 Reply 寫「續做」或作廢／排除（2026-12-16）。",
                 "**Steps:**",
                 f"1. Read {vf} 各段退回原因，判斷卡點（需求不清、分支過舊、模型能力、範圍過大）。",
-                "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：排除到下一版（交 PM 以 release-plan.sh 排除）、"
-                "拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、"
+                "2. 裁決（AGENTS.md：排除或修到好由 lead 依資源與重要性決定）：續做（Reply 寫「續做」：推進器在同一分支再開 swe，不必另派）、"
+                "排除到下一版（交 PM 以 release-plan.sh 排除）、拆小或補需求後在**同一分支**重派 swe（派工單寫明沿用分支與本單路徑）、"
                 f"或作廢並以 `python3 -I {MAIN_TREE}/scripts/py/pr_close.py {n} --reason \"<裁決理由>\"` 關閉 PR（lead 自行執行，不交使用者；使用者 2026-12-13）。",
                 "3. 依 reference/roles.md lead「裁決要和 backlog 狀態、後續單一致」對照表，同一個 commit 改 backlog Status（延期＝Pending＋Notes、等釐清／等前置＝Blocked、只有需求取消才用作廢）、開後續單（<ID>-exclude-pm.md／<ID>-clarify-pm.md）、"
                 f"PR 紀錄 {ctx.handoff}/{rid}-merge-platform.md 移到 handoff/archive/（續做則不動）。",
@@ -246,8 +303,8 @@ def round_limit(ctx, vf, n, h, what, br):
         else:
             body, sep, reply = old.partition("## Reply")
             p.write_text(body + "## 再次退回\n" + block + "\n" + sep + reply, encoding="utf-8")
-        ctx.log("pr", f"{br} PR #{n} 退回達 {ROUND_MAX} 輪上限 → {p}（不再開 swe-fix）")
-    return p
+        ctx.log("pr", f"{br} PR #{n} 退回第 {len(heads) + 1} 次（上限 {lim}）→ {p}（{'不再開 swe-fix，交 lead' if stop else '自動續做'}）")
+    return p if stop else None
 
 
 def worktree_list(ctx):

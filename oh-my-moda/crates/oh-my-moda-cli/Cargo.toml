@@ -31,10 +31,12 @@ fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
 sha2 = "0.10"
 rustyline = "14.0.0"
+jsonschema = "0.66"
 tempfile = { workspace = true }
 libc = { workspace = true }
 log = "0.4"
 crossterm = "0.29.0"
+chrono = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 daemonize = "0.5.0"

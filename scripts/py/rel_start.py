@@ -5,6 +5,9 @@
 角色與 label：rel-triage、rel-pm 各最多 1 個 tab（本腳本依 label 找現有 tab，沒有才建立）；rel-swe-<n> 由 swe-fix-start.sh／rel-triage 開（不經本腳本）。
 都不佔功能 swe 名額（CAP 2）；rel-swe 另有上限 REL_CAP（lib-roles.sh）。pane 一律依 label 動態查 herdr tab list／pane list，不寫死。
 
+停用（預設，使用者 2026-12-14）：docs/coordination/.pump/rel-tabs-on 不存在 → push 改推常駐 triage／pm（rel-triage→triage、rel-pm→pm），
+  不開 tab；rel-swe 改用一般 swe 名額（lib-roles.sh REL_ON）。close 照舊（只關仍開著的舊 rel-* tab）。
+
 用法：
   rel_start.py --root R push <rel-triage|rel-pm> --msg <訊息>
       tab 已存在：agent idle／done → 推送訊息；忙碌 → 不送（同推進器 push：下一輪再推）。
@@ -30,6 +33,13 @@ sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 
 LABELS = ("rel-triage", "rel-pm")
+# 停用臨時 tab（使用者 2026-12-14：「移除 rel-* 相關的 agent。因為現在同時可以跑的 agent 太少了」）：預設停用，
+# 出版工作改推常駐的 triage／pm（忙碌不送，下一輪再推），不開 tab；docs/coordination/.pump/rel-tabs-on 存在才恢復舊行為。
+RESIDENT = {"rel-triage": "triage", "rel-pm": "pm"}
+
+
+def tabs_on(ctx):
+    return (ctx.coord / ".pump" / "rel-tabs-on").exists()
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")   # 同 work_audit.py CLOSE_RE
 INTRO = {
     "rel-triage": "你是 rel-triage（出版專用臨時角色：只處理 RELEASE-fail／REGRESS／backport／凍結線修正，派 rel-swe-<n>；規則 skill reference/roles.md rel-triage 一節；用完由推進器關 tab，狀態一律寫在交接單 Reply）。",
@@ -99,6 +109,17 @@ def push(ctx, label, msg):
     tabs, panes = lists()
     if tabs is None:
         return "REL SKIP herdr tab list 失敗", 1
+    if not tabs_on(ctx):
+        _, pane = find(RESIDENT[label], tabs, panes)
+        if not pane:
+            return f"REL SKIP 找不到常駐 {RESIDENT[label]} tab（rel-* 臨時 tab 已停用）", 1
+        if status(pane) not in ("idle", "done"):
+            return f"REL BUSY {RESIDENT[label]} {pane}", 1
+        rc, _, _ = L.run(["herdr", "agent", "prompt", pane, f"【出版工作（原 {label}，臨時 tab 已停用，由你處理）】{msg}"], timeout=60)
+        if rc:
+            return f"REL SKIP 推送失敗（{RESIDENT[label]} {pane}）", 1
+        ctx.log("rel", f"push {label} → 常駐 {RESIDENT[label]} {pane}")
+        return f"REL PUSHED {RESIDENT[label]} {pane}", 0
     _, pane = find(label, tabs, panes)
     if pane:
         if status(pane) not in ("idle", "done"):

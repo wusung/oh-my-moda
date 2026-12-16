@@ -32,9 +32,11 @@ use std::env;
 
 mod app;
 mod args;
+mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
+mod paste;
 mod session_helpers;
 mod setup;
 mod tools;
@@ -45,7 +47,6 @@ use interactive::*;
 use session_helpers::*;
 use setup::*;
 use tools::*;
-
 mod startup;
 use startup::download_startup_file;
 
@@ -66,8 +67,6 @@ pub fn ommd_version() -> &'static str {
         _ => env!("CARGO_PKG_VERSION"),
     }
 }
-
-
 
 fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     let mut out = Vec::with_capacity(argv.len());
@@ -117,7 +116,7 @@ fn main() {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
         }
     }
-    apply_max_turns(args.print, args.max_turns);
+    apply_max_turns(args.print, args.max_turns); max_tokens::apply_max_tokens(args.print, &args.max_tokens);
     if deprecated_print {
         eprintln!("warning: --print with a value is deprecated; use 'ommd -p \"<prompt>\"' instead (removal planned for 0.3.0)");
     }

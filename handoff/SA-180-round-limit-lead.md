@@ -27,6 +27,11 @@
 **先前退回的 head：** 1d003a64d313、3533a8cd4333、65f0513eb977、b63caceb8712、c2a011d36da3、dd72e57999ee（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
 **已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 1 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #186 第 7 次退回：merge-guard FAIL（head da77f63e94c3372bb182961f042abd670777c3ed）
+**先前退回的 head：** 1d003a64d313、3533a8cd4333、65f0513eb977、b63caceb8712、c2a011d36da3、dd72e57999ee（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 1 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
+
 ## Reply
 
 **lead 裁決：** 續做（修到好），不排除、不作廢。
@@ -43,3 +48,6 @@
 - `ls handoff/archive | grep SA-180` → (無檔案)
 
 **裁決完成：** 2026-12-15
+
+## 本輪處理結果（2026-12-16）
+PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 186` 關閉 PR，不開 exclude-pm.md，PR 紀錄 `handoff/SA-180-merge-platform.md` 不動（未移入 archive），backlog SA-180 維持 Pending。等待 swe 名額釋放後在原分支 `SA-180-swe-20261441` 重派修正 CI 問題，再以 `task_pr.py open SA-180` 重推 PR #186。

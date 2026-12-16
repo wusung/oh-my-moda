@@ -51,6 +51,11 @@
 **先前退回的 head：** 0b2c8394a566、0ddf716690f2、0ecafc1b7231、51003255b72e、9e4c19ec00fe、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
 **已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 2 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-208-boot3-hooks-fmt` 的 PR #150 第 7 次退回：review agent FAIL（head 68cd717d3e7767b102cfba94ff17e4cec732e567）
+**先前退回的 head：** 0b2c8394a566、0ddf716690f2、0ecafc1b7231、51003255b72e、9e4c19ec00fe、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
+**已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 2 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
+
 ## Reply
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。
@@ -63,3 +68,6 @@
 
 ---
 **Coordinator 執行（針對 PR #150，第 4 次退回，head 1345c171）：** 裁決「修到好，在同一分支 SA-208-boot3-hooks-fmt（worktree SA-208-swe-ommd）重派 swe」。理由：PR #150 head 1345c171 已修正第 4 次退回的 review 缺陷（jupyter 條件註冊、真實 websocket 操作，見 handoff/SA-208-merge-platform.md），SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值，僅剩與 main 衝突需 git merge main 解決，可修到好，不宜直接排除。已以 `swe-fix-start.sh SA-208` 開 swe 解衝突重推 PR #150。
+
+## 本輪處理結果（2026-12-16）
+PR #150 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 150` 關閉 PR，不開 exclude-pm.md，backlog SA-208 維持 Pending（僅 PR #86 張作廢，PR #150 續做）。已以 `swe-fix-start.sh SA-208` 派出 swe-20261484 處理與 main 衝突，重推 PR #150。

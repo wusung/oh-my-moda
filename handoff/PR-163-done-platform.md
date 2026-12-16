@@ -14,4 +14,6 @@
 
 ## Reply
 
-**清理狀態（2026-12-16 15:19，main fb8c6dbf）：** PR #163 已合入 main（de9884b88f7b），CI NOREGRESS run=49452042678 base=- known=0，報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，已實際執行）。branch SA-175-qa-audit head 仍非 main fb8c6dbf 祖先，`git branch -d SA-175-qa-audit` 失敗（not fully merged，exit 1），依平台規則不可強制刪除（`-D`），已停下交 triage 處理。清理未完全完成，暫不寫「收尾完成」。
+**清理狀態（2026-12-16 17:20，main a2bcf9d1）：** PR #163 已合入 main（de9884b88f7b），CI NOREGRESS run=49452042678 base=- known=0，報告 docs/test-reports/SA-175.md 與 docs/qa/SA-175.md 已 commit（842d8bb3），worktree SA-175-qa-audit 已移除，lead 已以 `herdr agent prompt wD:pT` 通知（agent_status done，已實際執行）。
+
+**再次確認（2026-12-16 18:22，main 611a9ea3）：** branch SA-175-qa-audit head 03c5a946 仍非 main 611a9ea3 祖先。已用 Bash 執行 `git branch -d SA-175-qa-audit` → `error: the branch 'SA-175-qa-audit' is not fully merged`，exit=1；平台規則禁止 `-D`，未強制刪除，已停下交 triage。已用 Bash 執行 `herdr agent prompt wD:pT "SA-175 已經 PR #163 合入 main（de9884b88f7b），報告 docs/test-reports/SA-175.md"` → 回傳 agent_status=done，lead 已收到通知（不通知 coordinator）。CI/報告/commit/worktree 清理已完成，唯分支清理待 triage，故暫不寫「收尾完成」。

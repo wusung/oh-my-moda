@@ -486,10 +486,11 @@ PC=$(cd "$R" && bash -c '. scripts/lib-roles.sh; printf "%s\0" "$@" | pr_path_cl
   oh-my-moda/crates/x/src/main.rs oh-my-moda/oh-my-moda/crates/y/src/lib.rs oh-my-moda-skills/crates/z/m.txt crates/q/a.txt \
   Cargo.toml Cargo.lock oh-my-moda/Cargo.toml oh-my-moda-skills/Cargo.lock tools/build.rs scripts/a.rs oh-my-moda/docs/r.md 2>&1)
 OUT=$PC
-for p in scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows/ci.yml .claude/settings.json .claude/settings.local.json AGENTS.md; do
+for p in .claude/settings.json .claude/settings.local.json AGENTS.md; do   # 2026-12-16：pr/* 的 hooks／git-hooks／.github 改流程自動合併（見下一段白名單）
   ok "S3 pr_path_class：$p → USER（需使用者核准）" grep -qxF "USER	$p" <<<"$PC"; done
 for p in scripts/foo.sh docs/x.md tasks/a.md .claude/skills/s/SKILL.md scripts/lib-roles.sh scripts/lib-batch.sh scripts/push-remote.sh \
-         scripts/pr-land.sh scripts/pr-open.sh scripts/pr-approve.sh scripts/pump.sh oh-my-moda/docs/r.md; do   # 2026-12-12：流程腳本改 auto
+         scripts/pr-land.sh scripts/pr-open.sh scripts/pr-approve.sh scripts/pump.sh oh-my-moda/docs/r.md \
+         scripts/hooks/git-guard.sh scripts/git-hooks/pre-push .github/workflows/ci.yml; do   # 2026-12-12：流程腳本改 auto；2026-12-16：pr/* 防護／CI 也改 auto
   ok "S3 pr_path_class：$p → 白名單（沒有輸出）" bash -c '! grep -qF "	$1" <<<"$2"' _ "$p" "$PC"; done
 for p in oh-my-moda/crates/x/src/main.rs oh-my-moda/oh-my-moda/crates/y/src/lib.rs oh-my-moda-skills/crates/z/m.txt crates/q/a.txt \
          Cargo.toml Cargo.lock oh-my-moda/Cargo.toml oh-my-moda-skills/Cargo.lock tools/build.rs scripts/a.rs; do

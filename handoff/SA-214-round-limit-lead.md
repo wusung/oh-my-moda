@@ -37,6 +37,21 @@
 **先前退回的 head：** 81df516a7667、99d47d0a3270、d8aa65876396（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 5 次退回：merge-guard FAIL（head 5017c18f85f1c976a03b81081a433dd66c0e08be）
+**先前退回的 head：** 308fc2d97e78、81df516a7667、99d47d0a3270、d8aa65876396（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 6 次退回：merge-guard FAIL（head ea369b162b35b6f7cb61fb136fb7b3f8365c08f2）
+**先前退回的 head：** 308fc2d97e78、5017c18f85f1、81df516a7667、99d47d0a3270、d8aa65876396（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 7 次退回：merge-guard FAIL（head 916ee33c8707fa2aa6ca7a14aa1c7c6a45433b35）
+**先前退回的 head：** 308fc2d97e78、5017c18f85f1、81df516a7667、99d47d0a3270、d8aa65876396、ea369b162b35（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 1 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
+
 ## Reply
 
 **裁決：** 續做（修到好），不排除、不作廢。
@@ -55,3 +70,6 @@
 
 **進展（2026-12-15）：** PR #114 與 main 衝突（worktree SA-214-swe-20261310 head 57790838），規則 10b-pr 狀態 PR WAIT。無開著的 swe tab 負責此分支（swe-20261339 tab 已銷毀）。需在原分支 `git merge main` 解衝突，再 `task_pr.py open SA-214` 重推重新 review；不得由 lead 代解。等待 swe 名額釋放後派新 swe-N 在同一分支 SA-214-swe-20261310 處理，派工單寫明沿用分支與本單路徑。
 **裁決完成：** 2026-12-15 Lead（續進原裁決「續做」，未變）
+
+## 本輪處理結果（2026-12-16）
+PR #184 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 184` 關閉 PR，不開 exclude-pm.md，backlog SA-214 維持 Pending，PR 紀錄 `handoff/SA-214-merge-platform.md` 不動（未移入 archive）。等待 swe 名額釋放後在原分支 `SA-214-swe-20261310` 重派修正 CI 問題，再以 `task_pr.py open SA-214` 重推 PR #184。

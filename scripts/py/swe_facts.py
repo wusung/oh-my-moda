@@ -18,6 +18,7 @@ worktree：/<ID>-<label> → /<ID>-* → 合併單 **Worktree:** 欄（mr_wt）�
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
@@ -65,6 +66,15 @@ def last_section_conflict(vf):
     except OSError:
         return False
     return CONFLICT_MARK in text.rsplit("**來源：**", 1)[-1]
+
+
+def rejected_head(vf):
+    """退回檔最後一個「（head <40 碼>）」＝上次被退回的 PR head；沒有 → None（2026-12-16 #184：swe 沒改就重推同一 head，被判 wait 關 tab）。"""
+    try:
+        hs = re.findall(r"（head ([0-9a-f]{40})）", vf.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    return hs[-1] if hs else None
 
 
 def cwd_worktree(ctx, cwds, paths):
@@ -157,6 +167,7 @@ def facts(ctx, lbl, cwds=()):
             mr = alts[0]
             tid = mr.name[:-len("-merge-platform.md")]
             vf = hd / f"{tid}-verify-fail.md"
+    hmt0 = mtime(hs)   # 派工單最後修改時間（租約起算；swe 改 Reply 也會延長）
     if wt:
         br = L.run(["git", "-C", wt, "branch", "--show-current"], timeout=30)[1].strip()
         rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "main..HEAD"], timeout=30)
@@ -169,10 +180,17 @@ def facts(ctx, lbl, cwds=()):
         if handed() and newer(vf, mr):
             return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過 → commit（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
+        if handed() and rejected_head(vf) and rejected_head(vf) == L.run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=30)[1].strip():
+            return ("fix", tid, f"分支 HEAD 與上次被退回的 head 相同（{vf} 最後一段）：沒有修正就重推，會以同一理由再被退回。下一步：Read {vf} 最後一段 → 在 {wt} 修正"
+                    f"（task PR 不得改 handoff/：`git -C {wt} checkout main -- <列出的 handoff 檔>`，main 沒有的檔 `git -C {wt} rm`）→ commit（訊息含 {tid}）→ 在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推。")
         if dirty > 0:
             return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if n == 0 and handed():
             return ("wait", tid, f"分支已合入 main（PR 已合併，紀錄 {mr}），等收尾與出版；這段時間不要改分支。")
+        lease = int(os.environ.get("SWE_LEASE") or 5400)   # 租約：派工後這麼久仍 0 commit、無未提交改動 → 交 lead（2026-12-16 swe-20261448／49 派到已合入的 D-020／D-022，回「事實不變」不符 DECIDE_RE，佔名額 16 小時）
+        if (n == 0 and not asks_lead(h) and hmt0 is not None and time.time() - hmt0 >= lease
+                and not L.run(["git", "-C", wt, "status", "--porcelain"], timeout=60)[1].strip()):   # 含未追蹤檔：新檔也算在開發
+            return ("decide", tid, f"租約到期：派工 {int((time.time() - hmt0) // 60)} 分鐘仍無任何 commit／未提交改動（分支 {br} 相對 main 0 個 commit；任務可能已在 main 或卡住）；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
         if n == 0 and asks_lead(h):
             return ("decide", tid, f"swe 回報無變更、請 lead 裁決（{hs} 的 ## Reply），分支 {br} 相對 main 0 個 commit、無未提交改動；停止催 swe，交 lead 結案或重派並關 tab 釋放名額。")
         if n == 0:

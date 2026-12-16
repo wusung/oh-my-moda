@@ -77,6 +77,44 @@ class CwdFallback(unittest.TestCase):
         self.git("commit", "-qm", "SA-17: g", cwd=wt)
         self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "handoff", "有 commit → 照常 handoff，不是 decide")
 
+    def test_lease_expired_no_commit_decide(self):
+        """租約（SWE_LEASE）：派工單超過租約、0 commit、乾淨、Reply 沒有 DECIDE_RE 字樣 → decide（2026-12-16 swe-20261448 回「事實不變」佔名額 16 小時）。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "SA-18-swe-9"
+        self.git("worktree", "add", "-q", "-b", "SA-18-swe-9", str(wt), "main")
+        h = self.ctx.handoff / "SA-18-swe-9.md"
+        h.write_text("**Task ID:** SA-18\n\n## Reply\n事實不變\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "dev", "租約內 → dev")
+        old = time.time() - 6000
+        os.utime(h, (old, old))
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("decide", "SA-18"))
+        self.assertIn("租約到期", msg)
+        (wt / "d").write_text("x\n")
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "dev", "有未提交改動 → 仍在開發，不收回")
+
+    def test_same_head_as_rejected_is_fix(self):
+        """2026-12-16 #184：PR 紀錄比派工單新，但分支 HEAD＝退回檔最後一段的 head（沒改就重推）→ fix，不是 wait（不關 tab）。"""
+        wt = pathlib.Path(f"{self.root}-wt") / "SA-19-swe-9"
+        self.git("worktree", "add", "-q", "-b", "SA-19-swe-9", str(wt), "main")
+        (wt / "g").write_text("g\n")
+        self.git("add", "g", cwd=wt)
+        self.git("commit", "-qm", "SA-19: g", cwd=wt)
+        head = self.git("rev-parse", "HEAD", cwd=wt)
+        old = time.time() - 600
+        vf = self.ctx.handoff / "SA-19-verify-fail.md"
+        vf.write_text(f"## 重驗：PR #9 merge-guard FAIL（head {head}）\n> x\n")
+        h = self.ctx.handoff / "SA-19-swe-9.md"
+        h.write_text("**Task ID:** SA-19\n")
+        for f in (vf, h):
+            os.utime(f, (old, old))
+        (self.ctx.handoff / "SA-19-merge-platform.md").write_text(f"**Task ID:** SA-19\n**PR:** #9 u\n**分支：** SA-19-swe-9\n**Worktree:** {wt}\n")
+        st, tid, msg = swe_facts.facts(self.ctx, "swe-9")
+        self.assertEqual((st, tid), ("fix", "SA-19"))
+        self.assertIn("相同", msg)
+        (wt / "g").write_text("h\n")
+        self.git("commit", "-qam", "SA-19: fix", cwd=wt)
+        self.assertEqual(swe_facts.facts(self.ctx, "swe-9")[0], "wait", "修正後重推 → wait")
+
     def test_no_cwd_still_unknown(self):
         st, tid, msg = swe_facts.facts(self.ctx, "swe-1352")
         self.assertEqual((st, tid), ("unknown", "?"))
