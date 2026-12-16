@@ -352,15 +352,7 @@ impl Agent {
             let queued_prompt = &messages[0];
 
             // Create a temporary agent to execute the subagent's prompt
-            let settings = self.settings.as_ref().clone();
-            let model = self.model.clone();
-            let mut exec_agent = Agent::new(model, Arc::new(settings));
-            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
-
-            // REQ-071: event forwarding for subagent text is handled by AgentTool
-            // (tool/agent.rs) when invoked via the Agent tool during --print mode.
-            // The forward_subagent entry point returns a single JSON result and
-            // does not stream events.
+            let mut exec_agent = self.build_exec_agent(subagent_type);
             let _ = parent_tool_use_id;
 
             // Execute the prompt to get the subagent's output
@@ -406,6 +398,15 @@ impl Agent {
 
         eprintln!("forward_subagent returning: {:?}", result);
         Ok(result)
+    }
+
+    /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
+    fn build_exec_agent(&self, subagent_type: &str) -> Agent {
+        let settings = self.settings.as_ref().clone();
+        let model = self.model.clone();
+        let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent
     }
 
     /// Register built-in agent types.

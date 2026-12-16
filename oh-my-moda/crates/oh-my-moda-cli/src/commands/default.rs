@@ -4,6 +4,18 @@ use oh_my_moda_agent::tool::Tool;
 use std::sync::Arc;
 use serde_json::Value;
 
+/// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
+fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
+    if let Some(tool) = print_agent.tools_mut().get_mut("Agent") {
+        let forwarder = Arc::new(move |event: serde_json::Value| {
+            println!("{}", event);
+        });
+        if let Some(agent_tool) = Arc::get_mut(tool) {
+            agent_tool.set_forward_subagent_text(forward, Some(forwarder));
+        }
+    }
+}
+
 pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
@@ -144,15 +156,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mcp_config = resolve_mcp_config(&args);
         let strict_mcp_config = args.strict_mcp_config;
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
-        // REQ-071: configure Agent tool for subagent text forwarding.
-        if let Some(tool) = print_agent.tools_mut().get_mut("Agent") {
-            let forwarder = Arc::new(move |event: serde_json::Value| {
-                println!("{}", event);
-            });
-            if let Some(agent_tool) = Arc::get_mut(tool) {
-                agent_tool.set_forward_subagent_text(args.forward_subagent_text, Some(forwarder));
-            }
-        }
+        configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
         attach_history(&mut print_agent, active_session);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);

@@ -2,7 +2,6 @@ use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
-use crate::tool::agent::AgentTool;
 mod merge_args;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -15,35 +14,7 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-/// True when stdin is a TTY whose ECHO flag is currently cleared. The
-/// interactive session keeps ECHO enabled (D-018), so this normally returns
-/// false and the kernel echoes the y/n answer line naturally.
-fn stdin_echo_suspended() -> bool {
-    if !std::io::stdin().is_terminal() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        let mut t: libc::termios = unsafe { std::mem::zeroed() };
-        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-        rc == 0 && (t.c_lflag & libc::ECHO) == 0
-    }
-    // No termios on non-unix: assume echo is on (the interactive default, D-018).
-    #[cfg(not(unix))]
-    {
-        false
-    }
-}
-/// Main argument of a tool used for deny-rule pattern matching
-/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
-fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
-    let key = match tool_name {
-        "bash" => "command",
-        "write" | "edit" | "read" => "path",
-        _ => return None,
-    };
-    args.get(key).and_then(Value::as_str).map(str::to_string)
-}
+use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -234,10 +205,6 @@ pub struct AgenticLoop {
     pub scratchpad_dir: Option<PathBuf>,
     /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
     pub parent_tool_use_id: Option<String>,
-    /// REQ-071: forward subagent text/thinking blocks.
-    pub forward_subagent_text: bool,
-    /// REQ-071: subagent manager for spawning subagents from the Agent tool.
-    pub subagent_manager: Arc<crate::subagent::SubagentManager>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -258,8 +225,6 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
-        let subagent_manager: Arc<crate::subagent::SubagentManager> =
-            crate::subagent::SubagentManager::new(settings.as_ref().clone()).into();
         Self {
             model,
             tools,
@@ -276,8 +241,6 @@ impl AgenticLoop {
             render_tool_events: false,
             scratchpad_dir: None,
             parent_tool_use_id: None,
-            forward_subagent_text: false,
-            subagent_manager,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -290,10 +253,6 @@ impl AgenticLoop {
         self.session_id = session_id;
     }
 
-    /// REQ-071: set parent_tool_use_id for forwarded subagent events.
-    pub fn set_parent_tool_use_id(&mut self, id: String) {
-        self.parent_tool_use_id = Some(id);
-    }
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
@@ -578,14 +537,8 @@ impl AgenticLoop {
                 return Ok(deny_msg);
             }
         }
-
         if let Some(tool) = self.tools.get(&tool_call.name) {
-            // REQ-071: tag the Agent tool call so subagent events carry parent_tool_use_id.
-            if tool_call.name == "Agent" {
-                if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
-                    agent_tool.set_parent_tool_use_id(tool_call.id.clone());
-                }
-            }
+            self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
             // Execute the tool
             let tool_spinner = crate::tool_render::Spinner::start(
                 render_tool_events,
