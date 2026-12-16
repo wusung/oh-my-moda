@@ -38,3 +38,5 @@
 **Notes:** 不要載入任何 skill（本 skill oh-my-moda-workflow 例外）。任何不確定由 sa／pm／lead 自行決定並寫在 Reply，不列「待使用者裁決」。完工不通知 coordinator。若 sa 正在處理 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-fixed-bar-sa-pm.md，先完成那張再做本單。
 
 ## Reply
+
+已停止（2026-12-16）：使用者撤回 TWZH-OUTPUT，澄清指影片平台字幕翻譯，非 ommd 輸出；不寫 REQ、不 commit，worktree 與分支 sa-261-twzh-output 已刪除。
