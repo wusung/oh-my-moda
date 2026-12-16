@@ -117,7 +117,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-073 | sa | Max tokens | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-max-tokens.md；2026-12-16 PR #228 (8b28fbf961a4) 已合入 main，報告 docs/test-reports/SA-073.md；驗收 FAIL：條件 #1~#2（實作缺陷），見 docs/acceptance/SA-073.md |
 | SA-074 | sa | Run loop | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-run.md |
 | SA-075 | sa | Disable slash commands | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md (merged a5cf1d2, deployed ommd @ 157cf87) |
-| SA-076 | sa | JSON schema | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md；2026-12-17 PR #235 (9fa6b1ebdd93) 已合入 main，報告 docs/test-reports/SA-076.md |
+| SA-076 | sa | JSON schema | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md；2026-12-17 PR #235 (9fa6b1ebdd93) 已合入 main，報告 docs/test-reports/SA-076.md；驗收 FAIL：條件 #1~#2（實作缺陷），見 docs/acceptance/SA-076.md |
 | SA-077 | sa | Interactive | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-interactive.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
 | SA-078 | sa | Startup download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-startup-download.md |
 | SA-079 | sa | Config | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-022-config.md |
