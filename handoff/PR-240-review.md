@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-240-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ede105af8ba46648ba3f8e91c9a019d6b3ab49cf
+**Review：** PASS
+
+改動共兩檔六行：scripts/py/work_audit.py 增加 `import glob`，並在 audit_handoffs 的 swe／rel-swe 派工單判定中，只要 handoff/archive/ 內存在以 `{tid}-merge-platform` 開頭的檔案（glob 已透過 glob.escape 安全處理 tid），即視為 PR 紀錄已歸檔＝已結案或作廢，直接 continue；scripts/tests/test_work_audit.py 在 test_four_states 補驗證：建立 archive/SA-3-merge-platform-pr9.md 後重跑，期待 SA-3-swe-3 不再列為 ORPHAN（回 None）。commit 訊息「work_audit：swe 派工單的 PR 紀錄已歸檔視為已結」與實作一致；archive/ 慣例在 repo 中已存在（含 -pr<n> 尾碼的 merge-platform 檔如 SA-011-merge-platform-pr182.md），archive 目錄不存在時 Path.glob 回傳空疊代器不會例外；未刪除既有行為、無無關改動、未繞過 hooks／git-guard／merge-guard／權限設定、無憑證或路徑外洩、無備份暫存檔，測試與實作的 tid／檔名對應正確（SA-3 ↔ SA-3-merge-platform-pr9.md）。次要註記：測試新增的空白行帶有尾隨空白，合併時順手清除即可，不影響判定。
