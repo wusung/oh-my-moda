@@ -225,3 +225,14 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #184 merge-guard FAIL（head 916ee33c8707fa2aa6ca7a14aa1c7c6a45433b35）
+**來源：** 任務分支 `SA-214-qa-acceptance` 的 PR #184 merge-guard FAIL（head 916ee33c8707fa2aa6ca7a14aa1c7c6a45433b35），PR https://github.com/wusung/oh-my-moda/pull/184
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-150-review.md handoff/PR-163-done-platform.md handoff/PR-198-done-platform.md handoff/PR-199-done-platform.md handoff/PR-200-done-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
