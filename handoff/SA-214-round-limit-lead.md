@@ -52,6 +52,11 @@
 **先前退回的 head：** 308fc2d97e78、5017c18f85f1、81df516a7667、99d47d0a3270、d8aa65876396、ea369b162b35（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
 **已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 1 則）；lead 在 Reply 寫「續做」裁決再給 3 輪，或作廢／排除。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-214-qa-acceptance` 的 PR #184 第 8 次退回：與 main 衝突（head 7be97630aa429bb5f952efb7ff2429aed8ff18cd）
+**先前退回的 head：** 308fc2d97e78、5017c18f85f1、81df516a7667、916ee33c8707、99d47d0a3270、d8aa65876396、ea369b162b35（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-214-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
 ## Reply
 
 **裁決：** 續做（修到好），不排除、不作廢。
