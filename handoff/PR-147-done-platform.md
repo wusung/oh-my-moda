@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 14:15
+
+**Done：** SA-245 (PR #147) 收尾全部完成：CI NOREGRESS run=49730230926 base=49723918345 known=0；docs/test-reports/SA-245.md 與 docs/qa/SA-245.md 已追加 PR #147 段落並 commit（7632fe54）；worktree SA-245-swe-20261360 已移除，branch SA-245-swe-20261360 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。
