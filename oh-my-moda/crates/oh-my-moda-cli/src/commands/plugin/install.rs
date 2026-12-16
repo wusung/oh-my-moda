@@ -70,7 +70,7 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         reg.plugins.push(entry);
     }
     if let Err(e) = save_registry(&reg) {
-        eprintln!("Error: 寫入外掛註冊失敗：{e}");
+        eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
         std::process::exit(1);
     }
 
@@ -81,7 +81,7 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         }
     }
 
-    println!("外掛 '{}' 已安裝並啟用", name);
+    println!("外掛 '{}' 已安裝並啟用", display_name);
 }
 
 async fn install_from_url(plugin: &str) -> Option<String> {
@@ -94,13 +94,13 @@ async fn install_from_url(plugin: &str) -> Option<String> {
                     Some(plugin_path_str)
                 }
                 Err(e) => {
-                    eprintln!("Error: validate 下載的外掛失敗：{e}");
+                    eprintln!("Error: PLG_INSTALL_VALIDATE_DOWNLOAD validate 下載的外掛失敗：{e}");
                     std::process::exit(1);
                 }
             }
         }
         Err(e) => {
-            eprintln!("Error: 下載外掛失敗 {}：{e}", plugin);
+            eprintln!("Error: PLG_INSTALL_DOWNLOAD 下載外掛失敗 {}：{e}", plugin);
             std::process::exit(1);
         }
     }
@@ -114,7 +114,7 @@ fn install_from_path(plugin: &str) -> Option<String> {
             Some(plugin.to_string())
         }
         Err(e) => {
-            eprintln!("Error: 驗證外掛失敗 {}：{e}", plugin);
+            eprintln!("Error: PLG_INSTALL_VALIDATE_PATH 驗證外掛失敗 {}：{e}", plugin);
             std::process::exit(1);
         }
     }
