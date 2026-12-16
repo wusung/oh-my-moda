@@ -491,18 +491,6 @@ pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
-    let tools: Vec<String> = s
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if tools.is_empty() {
-        Err("--tools requires at least one tool name".to_string())
-    } else {
-        Ok(tools)
-    }
-}
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
