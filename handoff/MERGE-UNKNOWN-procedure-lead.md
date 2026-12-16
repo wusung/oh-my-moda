@@ -37,3 +37,9 @@
 - 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（06ff2273 / 0ed4190f / bdbd5879 / 57da9287）
 - 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261519
 - 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261519（僅 remote，未操作）
+
+**Decision:** 經事實核對，MAIN-CI-fail-41b923d90cb2 的合併單（PR #236 版本）：無本地 worktree（`ls oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2*` 無結果），無本地分支（`git branch --list '*MAIN-CI-fail-41b923d90cb2*'` 無結果，僅 remotes/origin/ 三個分支，不操作遠端參照）。main 上已有 PR #232 合併 commit `c3ee2bda`、修正 commit `3ede35f8`（args.rs lint 缺陷已修正為 771 行 ≤ 800，module_lint MODULE-LINT OK）、PR #236 合併 commit `5bd236fb`、修正 commit `ca8e8f5a`（僅補寫 swe-20261538 筆記，無 crates/ 程式碼異動）、合入收尾報告 `4fbdeeac`，分支已合入 main；交接單自記「已合入：PR #236 5bd236fb9875744d6ace07c9b3798cdf6c8dff90（pr_merge.py）」；標註「純文件：是」（僅補寫 swe 筆記，無程式碼異動）。backlog 中無 MAIN-CI-fail-41b923d90cb2 獨立入口，不因本合併單作廢而動。判定為作廢，移 handoff/archive/，未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md **預計驗證方式:**
+- 確認 handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md 存在（已作廢，含 PR #226 與 PR #236 兩段封存，commit 698f538a）
+- 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（3ede35f8 / 5ec8268e / ca8e8f5a / 5bd236fb / 4fbdeeac）
+- 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261538
+- 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261538（僅 remote，未操作）
