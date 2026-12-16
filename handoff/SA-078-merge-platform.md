@@ -29,3 +29,5 @@ d006d9e1 SA-078: 實作 --startup-download 啟動檔案下載（重試、SHA256 
 
 ## 驗收條件
 參照 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-021-startup-download.md 逐項驗收 AC-021-01 ~ AC-021-04（含 FR-021-04/05、NFR-021-03/04/05）：首次執行 `--startup-download` 自動下載啟動檔案；成功訊息與退出碼 0；失敗（含重試 3 次後仍失敗）錯誤訊息與非零退出碼；SHA256 不符則不寫入檔案並報錯。
+
+**已合入：** PR #207 e626d1d3cc1a925a06cc956f032498ee27354e39（pr_merge.py）
