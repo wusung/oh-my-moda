@@ -23,7 +23,6 @@ pub(crate) struct AgentPromptArgs {
     /// Agent name or label to prompt. Exact name match is preferred; otherwise a
     /// case-insensitive substring (label) match on the registered agent type names.
     pub(crate) agent: String,
-
     /// The prompt to send to the agent.
     pub(crate) prompt: String,
 
@@ -73,7 +72,6 @@ pub(crate) enum SubagentCommands {
         message: String,
     },
 }
-
 /// 長版說明：權限模型（SA-153 / REQ-153）。
 /// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
 pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
@@ -141,7 +139,6 @@ SESSION SCRATCHPAD (REQ-197)
     subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
-
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from
