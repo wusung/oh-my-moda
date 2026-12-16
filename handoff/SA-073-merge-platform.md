@@ -31,3 +31,5 @@ merge-guard FAIL（PR #228，head cf3f73ce）：crates/ 沒有任何程式碼異
 - 部署版 0.6.0 尚未包含此實作，需 platform 以 release.sh 部署新版後方能 qa 實測通過；本 PR 不改部署（swe 不碰部署）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #228 8b28fbf961a4b62956547c850da7983ef8399860（pr_merge.py）
