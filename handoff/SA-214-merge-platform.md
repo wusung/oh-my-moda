@@ -22,3 +22,5 @@ git log main..HEAD:
 驗收條件：
 本機 `cargo check --workspace --tests` 完成，無錯誤（僅既有警告）；`cargo test --workspace --no-fail-fast` 全綠（0 失敗）。
 **純文件：** 是
+
+**已合入：** PR #233 8b48c3dbfd24f1fceb29a51f216cb725fb50948d（pr_merge.py）
