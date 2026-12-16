@@ -68,6 +68,15 @@ def last_section_conflict(vf):
     return CONFLICT_MARK in text.rsplit("**來源：**", 1)[-1]
 
 
+def rejected_head(vf):
+    """退回檔最後一個「（head <40 碼>）」＝上次被退回的 PR head；沒有 → None（2026-12-16 #184：swe 沒改就重推同一 head，被判 wait 關 tab）。"""
+    try:
+        hs = re.findall(r"（head ([0-9a-f]{40})）", vf.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    return hs[-1] if hs else None
+
+
 def cwd_worktree(ctx, cwds, paths):
     """pane cwd 所在的任務 worktree（<root>-wt/<TaskID>-…，取最長前綴）與 Task ID；找不到 → ("", "")。"""
     base = f"{ctx.root}-wt/"
@@ -171,6 +180,9 @@ def facts(ctx, lbl, cwds=()):
         if handed() and newer(vf, mr):
             return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過 → commit（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
+        if handed() and rejected_head(vf) and rejected_head(vf) == L.run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=30)[1].strip():
+            return ("fix", tid, f"分支 HEAD 與上次被退回的 head 相同（{vf} 最後一段）：沒有修正就重推，會以同一理由再被退回。下一步：Read {vf} 最後一段 → 在 {wt} 修正"
+                    f"（task PR 不得改 handoff/：`git -C {wt} checkout main -- <列出的 handoff 檔>`，main 沒有的檔 `git -C {wt} rm`）→ commit（訊息含 {tid}）→ 在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推。")
         if dirty > 0:
             return ("dev", tid, f"{wt} 有 {dirty} 個未 commit 的改動。下一步：改完後本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過，再 git -C {wt} commit（CI 仍為最終判定）（訊息含 {tid}）。")
         if n == 0 and handed():
