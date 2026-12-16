@@ -1,0 +1,36 @@
+**Task ID:** MAIN-CI-fail-41b923d90cb2
+**PR:** #226 https://github.com/wusung/oh-my-moda/pull/226
+**分支：** MAIN-CI-fail-41b923d90cb2-swe-20261519
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2-swe-20261519
+**Head：** 0ed4190ff720d4f41b5a3320963fbfae08e2a905
+**標題：** MAIN-CI-fail: args.rs 拆分子模組修復 lint 800 行上限
+**開立：** task_pr.py 2026-12-16 22:10:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+
+<!-- task_pr.py：以下為 PR 說明 -->
+Task ID: MAIN-CI-fail-41b923d90cb2
+分支：MAIN-CI-fail-41b923d90cb2-swe-20261519
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2-swe-20261519/oh-my-moda
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-41b923d90cb2-swe-20261519.md
+git log --oneline main..HEAD：
+0ed4190f MAIN-CI-fail: args.rs 拆分子模組修復 lint 800 行上限
+
+退回原因（triage 驗收紀錄 handoff/MAIN-CI-fail-41b923d90cb2-verify-fail.md，分類「實作缺陷」，擋部署）：
+PR #218（SA-089 purge）合入 main（merge commit 41b923d90cb2）後，crates/oh-my-moda-cli/src/args.rs 從 799 行增至 802 行，超過模組化 lint FILE_MAX=800；args.rs 未列於 scripts/module-baseline.json，屬新 lint 違規，CI lint job FAIL，擋下後續 PR（#221、#222）。
+
+修正內容（純搬移，不夾帶行為改動；CI 測試清單與 main 相同；7 檔，+49/−31）：
+- crates/oh-my-moda-cli/src/args.rs：移除 ForwardSubagentArgs、AgentPromptArgs 兩個 clap::Args 結構體（搬移至下列新檔），僅保留頂層 Args Parser 與 Commands enum 分派宣告；802 -> 773 行。
+- crates/oh-my-moda-cli/src/commands/args/mod.rs（新）：commands/args 模組清單（字母序：agent_prompt、forward_subagent）。
+- crates/oh-my-moda-cli/src/commands/args/agent_prompt.rs（新）：AgentPromptArgs 結構體（純搬移自 args.rs）。
+- crates/oh-my-moda-cli/src/commands/args/forward_subagent.rs（新）：ForwardSubagentArgs 結構體（純搬移自 args.rs）。
+- crates/oh-my-moda-cli/src/commands/mod.rs：新增 pub(crate) mod args;（字母序）。
+- crates/oh-my-moda-cli/src/commands/agent_prompt.rs：增加 use crate::commands::args::agent_prompt::AgentPromptArgs; import。
+- docs/notes/swe/MAIN-CI-fail-41b923d90cb2.md（新）：2026-12-16 swe-20261519 MAIN-CI-fail 節（結果／根因／教訓）。
+
+驗證（本機，步驟 5～7）：
+- cargo check --workspace --tests：通過（無 error）。
+- cargo test --workspace --no-fail-fast：全過（0 failed）。
+- python3 -I scripts/py/module_lint.py --report：MODULE-LINT OK；args.rs 773 行 ≤ 800；無新違規（args.rs 不在 baseline，現在已符合上限；新檔皆遠小於上限）。
+
+驗收條件：cargo check / cargo test 通過；module_lint --report 無新違規且 args.rs ≤ 800；CI lint job 由 GitHub Actions 最終判定。
+
+分類：實作缺陷，非需求待釐清。只修本任務的問題（args.rs 行數超標），不寫測試報告／QA、不合併、不移除 worktree。
