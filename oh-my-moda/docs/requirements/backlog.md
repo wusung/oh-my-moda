@@ -130,7 +130,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-086 | sa | MCP subcommand family | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-066-mcp-subcommand.md；驗收 FAIL：條件 #1~#6（實作缺陷），見 docs/acceptance/SA-086.md |
 | SA-087 | sa | Auto mode command family | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-067-auto-mode-command.md |
 | SA-088 | sa | Import command | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-068-import-command.md；2026-12-16 PR #216 已合入 main（a53bb2d1fa45），報告 docs/test-reports/SA-088.md；驗收 FAIL：條件 #1~#5（實作缺陷），見 docs/acceptance/SA-088.md |
-| SA-089 | sa | Purge command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-069-purge-command.md |
+| SA-089 | sa | Purge command | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-069-purge-command.md；2026-12-16 PR #218 (41b923d90cb2) 已合入 main，報告 docs/test-reports/SA-089.md |
 | SA-090 | sa | Setup token command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-079-setup-token-command.md（原 REQ-070-setup-token-command，2026-12-04 改編避開 REQ-070-allowed-tools；commit 4e08317） |
 | SA-091 | sa | Forward subagent text (stream-json) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-071-forward-subagent-text.md |
 | SA-092 | sa | Update/upgrade command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-072-update-command.md |
