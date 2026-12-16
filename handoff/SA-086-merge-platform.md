@@ -31,3 +31,5 @@ d43c4f66 SA-086: Redo mcp 子命令驗收修正
 - AC-066-06：reset-project-choices 清除本專案 .mcp.json 核准/拒絕狀態。
 
 範圍：只修本任務的實作缺陷（add-json.rs E0308 編譯失敗）；不碰退回檔註明屬其他任務或非本實作缺陷的條件。
+
+**已合入：** PR #223 140e811dad1c52500ec21452542f32c3c91985c6（pr_merge.py）
