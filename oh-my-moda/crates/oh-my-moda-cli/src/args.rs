@@ -26,7 +26,6 @@ pub(crate) struct AgentPromptArgs {
     pub(crate) agent: String,
     /// The prompt to send to the agent.
     pub(crate) prompt: String,
-
     /// Optional task ID for tracking.
     #[clap(long)]
     pub(crate) task_id: Option<String>,

@@ -33,6 +33,7 @@ use std::env;
 mod app;
 mod args;
 mod debug_file;
+mod max_tokens;
 mod commands;
 mod editor;
 mod interactive;
