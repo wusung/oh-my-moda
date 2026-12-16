@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-247-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 88cabcd1e8881bdc70c9b105bfe9f68e21065fea
+**Review：** PASS
+
+SA-079（PR #247）符合 REQ-022（REQ-022-config.md）全部驗收條件：args.rs 新增 `--config <path>`（Option<PathBuf>），滿足 FR-022-01；setup.rs 新增 load_config_file（先 JSON 再 YAML，讀檔失敗或兩格式皆無法解析則回傳 Err）、apply_config_overrides（僅在對應 CLI 欄位為 None 時套用，CLI 旗標優先）、apply_config（失敗時印出 `Error: invalid config file` 並非零退出），滿足 FR-022-02、FR-022-03、AC-022-01、AC-022-02；main.rs 在 apply_settings_arg 之後呼叫 setup::apply_config(&mut args)，並置於 apply_max_tokens 等後續處理之前，使設定檔中的 model/max_tokens 進入正常參數流程，且 main.rs 行數未擴大。checks.md 自動檢查項目皆無發現：無 crates/ 以外的 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 異動、無資源／策略路徑、無憑證；diff 僅 3 個來源檔（56＋／2－）。
+
+觀察（不阻斷合入，非本 PR 缺陷）：NFR-022-02 要求錯誤以機器可解析的 JSON 回傳，但實作與 AC-022-02 及 PR 規格一致，印出純文字 `Error: invalid config file`；這是需求文件既有的 AC 與 NFR 張力，建議釐清後統一，不影響本 PR 判定。

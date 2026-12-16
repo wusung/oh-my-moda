@@ -37,3 +37,5 @@ SA-078 `--startup-download`：首次執行自動下載必要啟動檔案（REQ-0
 **純文件：** 是（本次 PR 增量僅補寫 docs/notes/swe/SA-078.md，crates/ 無程式碼變更；--startup-download 實作已佇 main 9b50a147）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #245 61294fc3325d46fe3147efcf91b920782ddaef32（pr_merge.py）
