@@ -27,3 +27,5 @@ c627752f SA-076: 實作 --json-schema JSON Schema 驗證旗標（REQ-019）
 **驗收條件（REQ-019）：** AC-019-01 `ommd --json-schema schema.json --print "test"`：schema.json 定義正確時正常輸出、退出碼 0；AC-019-02：欄位缺失或類型錯誤時回報 `Error: input does not match JSON schema`、退出碼非 0；未提供 `--json-schema` 時不做驗證（FR-019-03）。純程式碼任務，不寫測試報告／QA，不合併，不移除 worktree。
 
 本機驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全綠（0 失敗）；`module_lint` MODULE-LINT OK 174（僅既有違規之 SHRINK，不阻擋）。
+
+**已合入：** PR #206 0a8ba095f9be99b87ba08601ad7adced14a4f072（pr_merge.py）
