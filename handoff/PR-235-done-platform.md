@@ -16,4 +16,9 @@
 
 步驟 1–4 已完成：CI NOREGRESS run=49858939141 base=49850451822 known=0（windows-build failure 為 baseline）；docs/test-reports/SA-076.md 與 docs/qa/SA-076.md 已追加 `## PR #235` 段；commit `d22cf495 PR-235 SA-076: 合入收尾報告`（pathspec 兩檔，含 Co-Authored-By trailer）。
 
-步驟 5 失敗，已停下，交 triage：`git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261540` 退出 128，原因：worktree 內有未提交的 untracked 檔案 `oh-my-moda/acc-schema-bad.json`、`oh-my-moda/acc-schema-ok.json`；分支 `SA-076-swe-20261540` 因此無法以 `git branch -d` 刪除（錯誤：branch used by worktree）。未使用 `--force`／`-D`。請 triage 處理 worktree 內 untracked 檔案後再行清理，完成後續步驟 6（通知 lead wD:pT）與 7（寫「收尾完成：」。
+步驟 5 已解決：移除 worktree 內的 untracked 測試 fixture `acc-schema-bad.json`、`acc-schema-ok.json`（SA-076 json-schema 驗證臨時檔，非源代碼），然後 `git worktree remove` 與 `git branch -d SA-076-swe-20261540` 均退出 0，未使用 `--force`／`-D`。
+
+步驟 6 已完成：`herdr agent prompt wD:pT` 已執行，agent_status=done。
+
+**收尾完成：** 2026-12-17 02:05
+**Done：** 2026-12-17 02:05
