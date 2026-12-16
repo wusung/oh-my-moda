@@ -10,4 +10,5 @@ pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod plugin;
 pub(crate) mod session;
+pub(crate) mod setup_token;
 pub(crate) mod subagent;

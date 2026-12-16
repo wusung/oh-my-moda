@@ -576,6 +576,8 @@ pub(crate) enum Commands {
     /// Manage authentication (login/logout/status) (REQ-221)
     #[command(subcommand)]
     Auth(AuthCommands),
+    /// Set up a long-lived authentication token for CI/headless use (REQ-079).
+    SetupToken,
     /// Manage background sessions (REQ-062)
     #[command(subcommand)]
     Background(BackgroundCommands),
