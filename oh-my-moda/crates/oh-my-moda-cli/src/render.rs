@@ -106,14 +106,10 @@ pub fn fixed_bottom_status(agent_count: usize) -> String {
 }
 
 /// REQ-207 FR-207-03 / FR-154-02: the input prompt shown inside the input box,
-/// SGR-tinted green on a TTY. `❯ ` on a UTF-8 terminal, `> ` as the ASCII
-/// fallback (REQ-200 OQ-1). `name` optionally prefixes with `[name]`.
+/// SGR-tinted green on a TTY. ASCII `> ` only (REQ-207 FR-207-10: no
+/// customization). `name` optionally prefixes with `[name]`.
 pub fn input_prompt(name: Option<&str>) -> String {
-    let glyph = if console::measure_text_width("❯") > 1 {
-        "❯ "
-    } else {
-        "> "
-    };
+    let glyph = "> ";
     let p = match name {
         Some(n) => format!("[{n}] {glyph}"),
         None => glyph.to_string(),
