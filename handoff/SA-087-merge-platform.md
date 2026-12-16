@@ -40,3 +40,5 @@ PR #214 CI FAIL job=lint 連四次（run 49786966154、49797344229、49804790465
 - AC-067-05：無 autoMode 區段時 reset -y 退出碼 0，設定檔內容不變
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #214 e9b676ebe02e42b2c9bdd663c2b9fcdd91e1006e（pr_merge.py）
