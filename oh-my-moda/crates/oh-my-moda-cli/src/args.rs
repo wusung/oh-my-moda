@@ -385,6 +385,10 @@ pub struct Args {
     /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
     #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
     pub(crate) cloud: Option<String>,
+
+    /// REQ-022: 載入 JSON/YAML 設定檔路徑；設定檔中的選項覆寫預設參數。
+    #[arg(long, value_name = "PATH")]
+    pub(crate) config: Option<PathBuf>,
     /// Forward subagent text/thinking blocks as assistant/user messages with `parent_tool_use_id`.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) forward_subagent_text: bool,

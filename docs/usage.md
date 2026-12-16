@@ -237,3 +237,19 @@ ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長�
 - `read_raw_line` 用 `?` 傳播 `io::Error`，`InvalidUtf8` 用 `from_utf8_lossy` 回報，不會因編碼錯誤 panic。
 
 （對應 D-020）
+
+### --config 選項（SA-079）
+
+ommd 新增 `--config <path>` 選項，載入設定檔並套用至執行參數。
+
+- `--config <path>`：指定設定檔路徑，系統先嘗試以 JSON 解析，失敗再以 YAML 解析；讀檔失敗或兩種格式皆無法解析時回傳錯誤並以非零結束代碼退出。
+- CLI 旗標優先於設定檔：設定檔中的 model／max_tokens 等欄位，僅在對應的 CLI 旗標未指定（None）時才套用，CLI 旗標始終優先。
+- 設定檔套用發生於 `apply_settings_arg` 之後、`apply_max_tokens` 等後續處理之前，使設定檔中的參數進入正常參數流程。
+
+範例：
+```bash
+ommd --config ./config.json -p "hello"
+ommd --config ./config.yaml -p "hello"
+```
+
+（對應 SA-079 / REQ-022）
