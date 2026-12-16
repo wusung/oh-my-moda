@@ -2,24 +2,29 @@
 **PR:** #219 https://github.com/wusung/oh-my-moda/pull/219
 **分支：** SA-210-swe-20261510
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
-**Head：** 95c5a8a8fd808ce5ea468bf3df8c4817425b8cc9
+**Head：** 1ac3b56d92596c49f473d207ddd86365a867f136
 **標題：** SA-210 Interactive layout alignment (fixed bottom bar)
-**開立：** task_pr.py 2026-12-16 20:46:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 22:17:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-210
 Branch: SA-210-swe-20261510
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510/oh-my-moda
-Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-swe-20261510.md
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-swe-20261510
+PR: #219（同一張 PR 重推，修正後重新 review）
+
+本次修正與原因：
+- CI lint job FAIL（merge-guard 擋下 PR #219）：oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs::interactive_loop 289 行 > 基準 277 行，觸發 AGENTS.md 模組化單一函式 ≤ 100 行上限（SA-210-verify-fail.md「重驗：PR #219 CI FAIL（run 49805248792）」）。
+- 修正：將 interactive_loop 內的目前目錄顯示與底部提示符／狀態列印表拆為 current_dir_display() 與 repl_bottom_prompt() 兩個輔助函式，interactive_loop 從 289 行縮為 266 行，落在基準與上限內。
+- render::input_prompt 已在 80470a3a 改回 ASCII `> `，符合 REQ-207 FR-207-03／09、AC-207-03／09（PM 釐清 2026-12-16，不變更 REQ-207，不改為 ❯ 或其他 Unicode 字元）。
 
 git log --oneline main..HEAD:
+1ac3b56d SA-210: 拆分 interactive_loop 輔助函式，使單一函式落在模組化上限
+80470a3a SA-210: 將 render::input_prompt 輸入提示符從 ❯ 改回 ASCII >，符合 REQ-207 FR-207-03／09 與 AC-207-03／09
 95c5a8a8 SA-210: 互動佈局固定底部區（❯ 輸入列、● 助手回應、分隔線與狀態列）
 
-改了哪些檔與原因：
-- crates/oh-my-moda-cli/src/render.rs：新增固定底部區渲染（fixed_bottom_divider、fixed_bottom_status、input_prompt、assistant_block）。輸入列用 `❯ `；助手回應以 `● ` 開頭且不印獨立 `assistant` 行（FR-207-02/07）；non-TTY 純答案不加裝飾（FR-154-12）。
-- crates/oh-my-moda-cli/src/interactive.rs：互動迴圈改用固定底部區（上分隔線＋❯ 提示符＋狀態線 `⏵⏵ (shift+tab to cycle) esc to interrupt N agents`），移除 prompt_and_footer/clear_footer，assistant block 改用 assistant_block。
-- docs/notes/swe/SA-210.md：swe 筆記（結果、根因、教訓）。
-
-驗收條件（REQ-207 AC-207-01 ~ AC-207-13）：啟動歡迎畫面、對話區佈局、輸入區佈局、底部列佈局、工作中進度指示、完成後耗時摘要、建議清單行為、對話區捲動、提示符顯示、現有測試相容、工作中輸入框持續顯示、思考狀態下的鍵盤行為、工具標頭顯示。
+驗收條件（REQ-207 AC-207-01 ~ AC-207-13）：
 - cargo check --workspace --tests：通過
-- cargo test --workspace --no-fail-fast：全綠（703 passed, 0 failed）
+- cargo test --workspace --no-fail-fast：全綠（0 failed）
+
+只修本任務的問題，不動與提示符無關的檔案。
+筆記：docs/notes/swe/SA-210.md 2026-12-16 swe-20261521 節（與修正同一個 commit 1ac3b56d）。

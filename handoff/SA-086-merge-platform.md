@@ -1,30 +1,32 @@
 **Task ID:** SA-086
-**PR:** #213 https://github.com/wusung/oh-my-moda/pull/213
-**分支：** SA-086-swe-20261504
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-086-swe-20261504
-**Head：** d8327b246ea388ba9942acbd25457536f059e9a4
-**標題：** SA-086 MCP subcommand family
-**開立：** task_pr.py 2026-12-16 19:18:45（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #223 https://github.com/wusung/oh-my-moda/pull/223
+**分支：** SA-086-swe-20261514
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-086-swe-20261514
+**Head：** 0ee67de281aad666f7b618e3347753494ff62871
+**標題：** Redo mcp 子命令驗收修正（add_json 缺 type 預設 stdio，並對齊驗收腳本 #2/#5/#6 與 AC-066）
+**開立：** task_pr.py 2026-12-16 22:21:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-086
-**分支：** SA-086-swe-20261504
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-086-swe-20261504（實作在 oh-my-moda/ 子目錄）
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-086-swe-20261504.md
-**需求：** REQ-066-mcp-subcommand.md（AC-066-01 ~ AC-066-06）
+Task ID：SA-086
+分支：SA-086-swe-20261514
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-086-swe-20261514
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-086-swe-20261522.md
 
-`git log --oneline main..HEAD`：
-d8327b24 SA-086: 修正 mcp add/add-json 對純本地伺服器強制要求 OAuth client-secret
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-086-swe-20261514 log --oneline main..HEAD`：
+0ee67de2 SA-086: 修正 mcp add-json 缺 type 欄位時的型別錯誤（預設 stdio）
+d43c4f66 SA-086: Redo mcp 子命令驗收修正
 
-改了哪些檔與原因：
-- crates/oh-my-moda-cli/src/commands/mcp/add.rs：`add` 不再對所有傳輸方式無條件解析 OAuth client-secret；純本地伺服器加入不再被要求秘密，只有 `--web`（claude.ai connector 註冊）時才解析。client-secret 不寫入設定檔或日誌（NFR-066-01），讓 `ommd mcp add test-stdio -- node -v` 能完成（AC-066-01）。
-- crates/oh-my-moda-cli/src/commands/mcp/add_json.rs：`add-json` 不再強制 client-secret（顯式提供時才驗證；CLI > MCP_CLIENT_SECRET > 互動提示），讓 `echo ... | ommd mcp add-json piped -` 能完成（AC-066-04）。
-- oh-my-moda/docs/notes/swe/SA-086.md：swe 筆記（## 2026-12-16 swe-20261504：結果、根因、教訓）。
+本次修正與原因：
+- 修正 commands/mcp/add_json.rs：JSON 缺 `type` 欄位時預設 stdio 的邏輯寫成 `let kind = if parsed.kind.is_empty() { "stdio" } else { &parsed.kind };`，`parsed.kind` 為 `String`，兩分支型別 `&str` 與 `&String` 不一致，編譯失敗（E0308），`cargo check --workspace --tests` 不會通過，與 PR #223 合併單宣稱「cargo check 已通過」矛盾，阻斷合入 main。改為 `let kind: &str = if parsed.kind.is_empty() { "stdio" } else { parsed.kind.as_str() };`，讓 stdin JSON {"command":"true"} 缺 type 時預設 stdio 並成功註冊（AC-066-04）。測試 add_json_missing_type_defaults_to_stdio 已在原 commit d43c4f66 中新增。
+- 本機驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全量綠（唯一 commands::import::tests::build_plan_codex_extracts_model_from_toml 為與本任務無關的 import 順序性 flake，孤立執行通過，CI 仍為最終判定）。
+- 筆記：docs/notes/swe/SA-086.md 增加 2026-12-16 swe-20261522 節（結果/根因/教訓），與修正同一個 commit (0ee67de2)。
 
-驗證：
-- cargo check --workspace --tests：通過
-- cargo test --workspace --no-fail-fast：通過（exit=0；d018_input_echo.rs 的兩個互動終端測試與 mcp 無關，此次全通過）
+驗收條件（REQ-066 AC-066-01~06，見 SA-086-merge-platform.md）：
+- AC-066-01：mcp add test-stdio -- node -v 後 mcp list 含 test-stdio。
+- AC-066-02：mcp add --transport http sentry … 後 transport 為 http；remove 後 get sentry 非零且「找不到伺服器」。
+- AC-066-03：.mcp.json 未核准伺服器 list 顯示 ⏸ Pending approval，不建立連線。
+- AC-066-04：add-json ws … 成功註冊；stdin JSON {"command":"true"} 預設 stdio 成功註冊。
+- AC-066-05：mcp login --no-browser <name> 印出授權 URL，不開啟瀏覽器。
+- AC-066-06：reset-project-choices 清除本專案 .mcp.json 核准/拒絕狀態。
 
-驗收條件：AC-066-01（add 後 list 顯示伺服器名稱）、AC-066-02（http transport 寫入設定檔、remove 後 get 回傳「找不到」類錯誤）、AC-066-03（未核准伺服器顯示 ⏸ Pending approval 且 fail-closed 不建立連線）、AC-066-04（add-json 支援 websocket 與 stdin `-` 讀取）、AC-066-05（login --no-browser 印出授權 URL 不開瀏覽器、logout 清除憑證）、AC-066-06（reset-project-choices 清除專案層級核准/拒絕狀態）之程式碼路徑已就緒。本機 cargo build/run 受 CARGO-GATE 擋（swe worktree 僅放行 check／test），執行階段 AC 以 CI 執行檔與 review 最終判定。
-
-**已合入：** PR #213 0541c37d30422aec90cc85aad3e98a14abb073e3（pr_merge.py）
+範圍：只修本任務的實作缺陷（add_json.rs E0308 編譯失敗）；不碰退回檔註明屬其他任務或非本實作缺陷的條件。

@@ -51,3 +51,5 @@
 ## 驗收條件（REQ-069）
 
 AC-069-01~05 由 `tests/purge.rs` 5 組整合測試覆蓋，本機 `cargo test` 通過。
+
+**已合入：** PR #218 41b923d90cb2b06a80f8cb738f91f87f629a0829（pr_merge.py）

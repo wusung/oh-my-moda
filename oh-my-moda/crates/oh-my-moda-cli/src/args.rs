@@ -1,40 +1,12 @@
 use crate::*;
+use crate::commands::args::agent_prompt::AgentPromptArgs;
+use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
+use crate::commands::purge::PurgeArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
-#[derive(Debug, clap::Args)]
-pub(crate) struct ForwardSubagentArgs {
-    /// The type of subagent to forward to (e.g., "claude", "explore").
-    #[clap(long)]
-    pub(crate) subagent_type: String,
-    /// The prompt to forward to the subagent.
-    #[clap(long)]
-    pub(crate) prompt: String,
-    /// Optional task ID for tracking.
-    #[clap(long)]
-    pub(crate) task_id: Option<String>,
-    /// Optional metadata in JSON format.
-    #[clap(long)]
-    pub(crate) metadata: Option<String>,
-}
-#[derive(Debug, clap::Args)]
-pub(crate) struct AgentPromptArgs {
-    /// Agent name or label to prompt. Exact name match is preferred; otherwise a
-    /// case-insensitive substring (label) match on the registered agent type names.
-    pub(crate) agent: String,
-    /// The prompt to send to the agent.
-    pub(crate) prompt: String,
-
-    /// Optional task ID for tracking.
-    #[clap(long)]
-    pub(crate) task_id: Option<String>,
-
-    /// Optional metadata in JSON format.
-    #[clap(long)]
-    pub(crate) metadata: Option<String>,
-}
 
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum SubagentCommands {
@@ -583,6 +555,8 @@ pub(crate) enum Commands {
     Background(BackgroundCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
+    /// Purge local project data (REQ-069).
+    Purge(PurgeArgs),
     /// Import settings from other AI coding tools (REQ-068：codex/gemini/cursor）。
     Import {
         /// 來源代理（codex／gemini／cursor）；未提供時啟動互動式選擇。

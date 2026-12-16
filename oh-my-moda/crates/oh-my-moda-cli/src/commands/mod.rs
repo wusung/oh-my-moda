@@ -1,3 +1,4 @@
+pub(crate) mod args;
 pub(crate) mod agent_prompt;
 pub(crate) mod auth;
 pub(crate) mod background;
@@ -8,6 +9,7 @@ pub(crate) mod import;
 pub(crate) mod instance;
 pub(crate) mod mcp;
 pub(crate) mod memory;
+pub(crate) mod purge;
 pub(crate) mod plugin;
 pub(crate) mod session;
 pub(crate) mod setup_token;
