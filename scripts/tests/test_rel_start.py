@@ -42,6 +42,8 @@ class RelStart(unittest.TestCase):
         self.status = t / "status"
         self.status.write_text("idle")
         self.set_tabs({})
+        (self.root / "docs" / "coordination" / ".pump").mkdir()
+        (self.root / "docs" / "coordination" / ".pump" / "rel-tabs-on").write_text("")   # 舊行為的測試；停用見 test_disabled_routes_to_resident
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -77,6 +79,24 @@ class RelStart(unittest.TestCase):
         self.status.write_text("working")
         rc, last, log = self.run_rs("push", "rel-triage", "--msg", "忙碌時")
         self.assertEqual((rc, last), (1, "REL BUSY rel-triage wD:pR1"), "忙碌不送、不重開第二個 tab")
+
+    def test_disabled_routes_to_resident(self):
+        """停用（使用者 2026-12-14）：不開 tab，改推常駐 triage／pm；忙碌不送。"""
+        (self.root / "docs" / "coordination" / ".pump" / "rel-tabs-on").unlink()
+        self.set_tabs({"triage": "wD:pF8", "pm": "wD:pW"})
+        rc, last, log = self.run_rs("push", "rel-triage", "--msg", "請執行 x")
+        self.assertEqual((rc, last), (0, "REL PUSHED triage wD:pF8"))
+        self.assertNotIn("tab create", log)
+        self.assertIn("原 rel-triage", log)
+        rc, last, _ = self.run_rs("push", "rel-pm", "--msg", "y")
+        self.assertEqual((rc, last), (0, "REL PUSHED pm wD:pW"))
+        self.status.write_text("working")
+        rc, last, log = self.run_rs("push", "rel-pm", "--msg", "z")
+        self.assertEqual((rc, last), (1, "REL BUSY pm wD:pW"))
+        self.set_tabs({})
+        rc, last, log = self.run_rs("push", "rel-pm", "--msg", "z")
+        self.assertEqual(rc, 1)
+        self.assertNotIn("tab create", log)
 
     def test_unsupported_label(self):
         rc, last, _ = self.run_rs("push", "rel-swe-3", "--msg", "x")
