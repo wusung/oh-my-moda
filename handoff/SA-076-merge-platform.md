@@ -39,3 +39,5 @@ SA-076 驗收 FAIL（實作缺陷，PM 判定 2026-12-16）：`--json-schema` �
 Commit 009bec0d：修正與 docs/notes/swe/SA-076.md Redo 筆記同一個 commit。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #231 7e766fa271b8ea94b2f327e60ce6f20b28308bdd（pr_merge.py）
