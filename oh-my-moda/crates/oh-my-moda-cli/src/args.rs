@@ -8,26 +8,21 @@ pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
     #[clap(long)]
     pub(crate) subagent_type: String,
-
     /// The prompt to forward to the subagent.
     #[clap(long)]
     pub(crate) prompt: String,
-
     /// Optional task ID for tracking.
     #[clap(long)]
     pub(crate) task_id: Option<String>,
-
     /// Optional metadata in JSON format.
     #[clap(long)]
     pub(crate) metadata: Option<String>,
 }
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct AgentPromptArgs {
     /// Agent name or label to prompt. Exact name match is preferred; otherwise a
     /// case-insensitive substring (label) match on the registered agent type names.
     pub(crate) agent: String,
-
     /// The prompt to send to the agent.
     pub(crate) prompt: String,
 
@@ -77,7 +72,6 @@ pub(crate) enum SubagentCommands {
         message: String,
     },
 }
-
 /// 長版說明：權限模型（SA-153 / REQ-153）。
 /// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
 pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
@@ -145,7 +139,6 @@ SESSION SCRATCHPAD (REQ-197)
     subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
-
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from
@@ -232,6 +225,10 @@ pub struct Args {
     /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
+
+    /// JSON Schema file path used to validate CLI input/output (REQ-019).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) json_schema: Option<std::path::PathBuf>,
 
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).

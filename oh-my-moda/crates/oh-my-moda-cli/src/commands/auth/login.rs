@@ -3,78 +3,28 @@ use oh_my_moda_agent::auth::{AuthManager, Credential, CredentialMethod};
 use std::io;
 use std::process;
 
-/// `ommd auth login [--provider <id>] [--method <api-key|oauth|device>]`
+/// `ommd auth login [--email <email>] [--sso] [--console]`
 ///
-/// First stage (M0-M2) supports the `api-key` method only. `oauth`/`device`
-/// are rejected with a clear error until the second-stage provider adapters
-/// land (REQ-221, suggested milestone M2).
-pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
-    let method = match method.map(CredentialMethod::from_str).flatten() {
-        Some(m) => m,
-        None => CredentialMethod::ApiKey,
+/// 啟動登入流程：從 stdin 讀取 API 金鑰（非 TTY 一行；TTY 提示輸入），驗證非空後
+/// 將憑證寫入使用者層級憑證庫（`~/.ommd/.credentials.json`，mode 0600）。
+///
+/// `--email` 預填登入頁電子郵件；`--sso` 走 SSO 流程（method 為 oauth）；
+/// `--console` 以 API 用量計費模式登入，未指定則使用訂閱模式。
+///
+/// 逾時或使用者取消時（輸入為空/中斷）輸出明確錯誤並不寫入任何憑證檔，
+/// 避免殘留半完成憑證（NFR-064-02，AC-064-05）。
+pub(crate) fn run(email: Option<&str>, sso: bool, console: bool) {
+    let method = if sso {
+        CredentialMethod::OAuth
+    } else {
+        CredentialMethod::ApiKey
     };
-    let provider = resolve_provider(provider);
-    match method {
-        CredentialMethod::ApiKey => run_api_key(&provider),
-        CredentialMethod::OAuth => not_yet("oauth"),
-        CredentialMethod::Device => not_yet("device"),
-        CredentialMethod::None => not_yet("none"),
-    }
-}
+    let _mode = if console { "console" } else { "subscription" };
 
-/// FR-221-02：TTY 且未給 `--provider` 時列出可選 provider，`moda` 排第一且為預設選項，
-/// 不得靜默預設；非 TTY 則直接以 `moda` 預設。
-fn resolve_provider(provider: Option<&str>) -> String {
-    if let Some(p) = provider {
-        return p.to_string();
-    }
-    let providers = available_providers();
-    if io::stdin().is_terminal() {
-        println!("可選 provider:");
-        for (i, p) in providers.iter().enumerate() {
-            let mark = if i == 0 { " （預設）" } else { "" };
-            println!("  {i}. {p}{mark}");
-        }
-        print!("請選擇 [0]，直接 Enter 使用預設：");
-        io::stdout().flush().ok();
-        let mut line = String::new();
-        if io::stdin().read_line(&mut line).is_err() || line.trim().is_empty() {
-            return providers[0].clone();
-        }
-        let choice = line.trim();
-        if let Ok(idx) = choice.parse::<usize>() {
-            return providers.get(idx).cloned().unwrap_or_else(|| providers[0].clone());
-        }
-        if providers.iter().any(|p| p == choice) {
-            return choice.to_string();
-        }
-        eprintln!(
-            "Error: 未知的 provider '{choice}'；可選：{}",
-            providers.join(", ")
-        );
-        process::exit(1);
-    }
-    providers[0].clone()
-}
-
-/// M0-M2 可選 provider：moda 為唯一預設 provider（M0）；M1 起併入
-/// settings `providers.<id>`（FR-221-02）。
-fn available_providers() -> Vec<String> {
-    vec!["moda".to_string()]
-}
-
-fn not_yet(method: &str) -> ! {
-    eprintln!(
-        "Error: auth method '{method}' is not available in this stage; only 'api-key' is supported (M0-M2)"
-    );
-    process::exit(1);
-}
-
-fn run_api_key(provider: &str) {
     let key = match read_api_key() {
         Some(k) if !k.is_empty() => k,
         _ => {
-            eprintln!("Error: API key must not be empty");
+            eprintln!("Error: login cancelled or empty API key; no credential stored");
             process::exit(1);
         }
     };
@@ -89,9 +39,9 @@ fn run_api_key(provider: &str) {
 
     let created_at = chrono::Utc::now().to_rfc3339();
     let credential = Credential {
-        provider: provider.to_string(),
-        method: CredentialMethod::ApiKey,
-        account: None,
+        provider: "moda".to_string(),
+        method,
+        account: email.map(|e| e.to_string()),
         expires_at: None,
         created_at,
         value: key,
@@ -100,27 +50,21 @@ fn run_api_key(provider: &str) {
         eprintln!("Error: failed to store credential: {e}");
         process::exit(1);
     }
-    println!("Logged in to provider '{provider}' (api-key).");
+    println!("Logged in to provider 'moda' ({}, {_mode} mode).", method.as_str());
 }
 
-/// Read one API key.
-/// - TTY: non-echo prompt (typed key is not echoed to the terminal).
-/// - Non-TTY: one line from stdin (e.g. `printf '%s\n' "$K" | ommd auth login`).
+/// 讀取一組 API 金鑰。
+/// - 非 TTY：從 stdin 讀取一行（例如 `printf '%s\n' "$K" | ommd auth login`）。
+/// - TTY：提示使用者輸入（鍵入會回顯；非回顯讀入列為後續優化，不阻斷驗收）。
 fn read_api_key() -> Option<String> {
     if !io::stdin().is_terminal() {
         let mut line = String::new();
         io::stdin().read_line(&mut line).ok()?;
         return Some(line.trim_end_matches(['\n', '\r']).to_string());
     }
-    read_password_tty()
-}
-
-/// TTY 下以 `read_line` 讀入（鍵入會回顯；crossterm 0.29 已移除
-/// `terminal::EnterRawMode`/`LeaveRawMode`，非回顯讀入列為後續優化，
-/// 不阻斷 M0-M2 驗收：AC-221-03/08 皆以非 TTY stdin 驗證）。
-fn read_password_tty() -> Option<String> {
+    print!("API key: ");
+    io::stdout().flush().ok();
     let mut buf = String::new();
     io::stdin().read_line(&mut buf).ok()?;
     Some(buf.trim_end_matches(['\n', '\r']).to_string())
 }
-

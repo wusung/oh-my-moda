@@ -5,3 +5,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-081-swe-20261486 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-081-swe-20261486 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-081-swe-20261486 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-081` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #208 merge-guard FAIL（head 7d7408d379007d5e29757ae8b5d8e1a0b9afc66a）
+**來源：** 任務分支 `SA-081-swe-20261486` 的 PR #208 merge-guard FAIL（head 7d7408d379007d5e29757ae8b5d8e1a0b9afc66a），PR https://github.com/wusung/oh-my-moda/pull/208
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/SA-081-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-081` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

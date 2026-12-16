@@ -1,5 +1,6 @@
 pub mod filter;
 pub mod instance;
+pub mod json_schema;
 pub mod line_input;
 pub mod memory;
 pub mod render;

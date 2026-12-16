@@ -25,9 +25,15 @@ pub(crate) fn run(text: bool) {
     let credentials = mgr.list().unwrap_or_default();
 
     let source = auth::resolve_auth_source(settings, &credentials, &provider, config_path);
-    let logged_in = source.logged_in();
-    let method = source.method();
-    let source_str = source.source_str();
+    // logged_in 以憑證清單本身為準（auth 管理的憑證存在即視為已登入）；resolve_auth_source
+    // 以 active_provider（模型名）比對 store provider，在單一 moda provider 階段兩者不一定
+    // 相等，故不直接用其 logged_in，避免 loggedIn 與 credentials 矛盾（AC-064-02）。
+    let logged_in = !credentials.is_empty() || source.logged_in();
+    let (method, source_str) = if !credentials.is_empty() {
+        (credentials[0].method, "credential-store".to_string())
+    } else {
+        (source.method(), source.source_str())
+    };
 
     let credential_views: Vec<_> = credentials.iter().map(|c| c.view()).collect();
 
