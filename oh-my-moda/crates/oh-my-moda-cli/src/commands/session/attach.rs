@@ -20,5 +20,6 @@ pub(crate) fn run(id: String, session_manager: &oh_my_moda_agent::session::Sessi
         }
     } else {
         eprintln!("Session not found: {}", id);
+        std::process::exit(1);
     }
 }
