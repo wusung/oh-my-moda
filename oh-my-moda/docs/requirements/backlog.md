@@ -114,7 +114,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-070 | sa | Allowed tools | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-070-allowed-tools.md；v0.7.0 排除：PR #152 退回 4 輪超過輪數上限，CI lint 持續失敗（module_lint 基準），延期到下一版；見 handoff/SA-070-exclude-pm.md |
 | SA-071 | sa | Model selection | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-013-model-selection.md |
 | SA-072 | sa | Temperature | Done | Medium | lead (flow line) | SA self-driven: study & implement per REQ-014-temperature.md |
-| SA-073 | sa | Max tokens | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-max-tokens.md；2026-12-16 PR #164 (074f3d673ef8) 已合入 main，報告 docs/test-reports/SA-073.md；驗收 FAIL：條件 #1、#2（實作缺陷），見 docs/acceptance/SA-073.md |
+| SA-073 | sa | Max tokens | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-015-max-tokens.md；2026-12-16 PR #228 (8b28fbf961a4) 已合入 main，報告 docs/test-reports/SA-073.md |
 | SA-074 | sa | Run loop | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-016-run.md |
 | SA-075 | sa | Disable slash commands | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md (merged a5cf1d2, deployed ommd @ 157cf87) |
 | SA-076 | sa | JSON schema | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md；2026-12-16 PR #206 (0a8ba095f9be) 已合入 main，報告 docs/test-reports/SA-076.md；驗收 FAIL：條件 #1、#2（實作缺陷），見 docs/acceptance/SA-076.md |
