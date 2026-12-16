@@ -19,3 +19,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-083` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #249 review agent FAIL（head d91bc776cc08122bbc32a2269fad6cb971585064）
+**來源：** 任務分支 `SA-083-swe-20261557` 的 PR #249 review agent FAIL（head d91bc776cc08122bbc32a2269fad6cb971585064），PR https://github.com/wusung/oh-my-moda/pull/249
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-083｜實作缺陷｜install.rs 以 `display_name` 作為註冊去重鍵（`p.name = display_name`，去重也比對 `display_name`），但 uninstall.rs:14、`enable.rs:13`、`disable.rs:13` 全都用 `p.name == plugin` 直接比對使用者輸入的原始字串。對本地路徑安裝（`ommd plugin install ./foo-plugin`），`display_name` 為目錄名 `foo-plugin`，使用者若以 `./foo-plugin` 執行 uninstall/enable/disable，會找不到條目並報 NOT_FOUND，導致外掛無法被停用／啟用／移除，違反 FR-063-03 與 FR-063-05；與摘要聲稱的「與 enable/disable/uninstall 查詢鍵一致」不符。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-083` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

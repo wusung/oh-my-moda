@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-249-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d91bc776cc08122bbc32a2269fad6cb971585064
+**Review：** FAIL
+- SA-083｜實作缺陷｜install.rs 以 `display_name` 作為註冊去重鍵（`p.name = display_name`，去重也比對 `display_name`），但 uninstall.rs:14、`enable.rs:13`、`disable.rs:13` 全都用 `p.name == plugin` 直接比對使用者輸入的原始字串。對本地路徑安裝（`ommd plugin install ./foo-plugin`），`display_name` 為目錄名 `foo-plugin`，使用者若以 `./foo-plugin` 執行 uninstall/enable/disable，會找不到條目並報 NOT_FOUND，導致外掛無法被停用／啟用／移除，違反 FR-063-03 與 FR-063-05；與摘要聲稱的「與 enable/disable/uninstall 查詢鍵一致」不符。
+其他錯誤輸出已統一改為 `Error: <code> <message>` 機器可解析格式並以非零退出（install/uninstall/enable/disable/validate/init），`uninstall` 新增 `remove` 別名，`init` 建立 `~/.claude/skills/<name>/` 並含合法 manifest frontmatter，符合 AC-063-03／04 與 NFR-063-04。但上述查詢鍵不一致為阻塞缺陷，須先修正後重推。
