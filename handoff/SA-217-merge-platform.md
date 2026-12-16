@@ -28,3 +28,5 @@ Commits (main..HEAD):
 - AC-217-03：forward_subagent 拋棄式 Agent，不寫 memory／主會話歷史。
 - AC-217-04：resolve_agent 支援名稱精確比對與標籤子字串比對。
 - AC-217-05：`cargo test --workspace --no-fail-fast` 全綠（exit 0，本機已驗證）。
+
+**已合入：** PR #200 0ef3fb569676c3a278ff4e45518da75bbea29041（pr_merge.py）

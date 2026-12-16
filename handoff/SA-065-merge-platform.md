@@ -42,3 +42,5 @@
 等 platform 以 `pr-merge.sh` 合併並部署後，由 qa 重跑 `tests/acceptance/SA-065.sh` 驗收。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #201 1bd70043344289b799cc4a4c6454c865c0c2373b（pr_merge.py）
