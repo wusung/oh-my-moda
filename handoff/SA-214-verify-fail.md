@@ -244,3 +244,14 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-214-qa-acceptance commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #184 review agent FAIL（head 384a0136073bc5c6f70e349af0e177860ea63352）
+**來源：** 任務分支 `SA-214-qa-acceptance` 的 PR #184 review agent FAIL（head 384a0136073bc5c6f70e349af0e177860ea63352），PR https://github.com/wusung/oh-my-moda/pull/184
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-214｜實作缺陷｜PR 淨異動含非本任務檔案:docs/bootstrap/ommd-watch.md 追加 SA-060/D-026 watch log、docs/notes/swe/SA-085.md、docs/qa/SA-085.md、docs/test-reports/SA-085.md（皆為 SA-085 任務內容），與合併單宣稱「僅異動 SA-214 筆記」且「非本任務異動已還原至 main」不符；純文件任務不應帶入其他任務筆記與 watch log。須以 `git checkout main -- <檔>` 還除非 SA-214 檔案後僅保留 docs/notes/swe/SA-214.md，並產生新 head 重推。（註:docs/bootstrap/ommd-watch.md:1-2 的 openai-key 為預存標題行，非本 PR 新增，不列為本次缺陷。）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
