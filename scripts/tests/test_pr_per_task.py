@@ -366,7 +366,7 @@ esac""")
 
     def test_round_limit(self):
         """退回達 ROUND_MAX 輪（其他 head 數）→ 寫 lead 單、自動續做（照常追加衝突退回段）；達 2×ROUND_MAX → 停下交 lead（同一 head 一次）；
-        lead 續做 → 再給 ROUND_MAX 輪；作廢 → 停下。未達上限、其他 PR 編號、本輪 head 不計入。"""
+        只有段後綁本 head 的「**裁決：** <head> 續做」才再給 ROUND_MAX 輪；不帶 head、舊 head 的裁決不算；作廢 → 停下。未達上限、其他 PR 編號、本輪 head 不計入。"""
         vf = self.ctx.handoff / "SA-12-verify-fail.md"
         hs = [c * 40 for c in "123"]   # 與 H1／H2 不同
         vf.write_text("**Task ID:** SA-12\n" + "".join(f"## 重驗：PR #14 CI FAIL（head {x}）\n**來源：** PR #14 CI FAIL（head {x}）\n" for x in hs[:2])
@@ -382,8 +382,8 @@ esac""")
         lead = self.ctx.handoff / "SA-12-round-limit-lead.md"
         text = lead.read_text()
         self.assertIn("**To:** lead", text)
-        self.assertIn(f"（head {H2}）", text)
-        self.assertIn("第 4 次退回", text)
+        self.assertTrue(text.rstrip().split("\n## Reply\n")[1].lstrip().startswith(f"## 退回第 4 次（head {H2}）"), "段追加在檔尾（Reply 之後）")
+        self.assertIn("PR #14 第 4 次退回", text)
         self.assertIn("**自動續做：**", text)
         self.assertFalse(L.round_waiting(text), "自動續做中不等 lead")
         self.scan(row)
@@ -394,31 +394,60 @@ esac""")
         before = vf.read_text()
         self.assertEqual(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), lead, "達 2×ROUND_MAX → 停下交 lead")
         t2 = lead.read_text()
-        self.assertEqual(t2.count(f"（head {H1}）"), 1, "新 head 追加一段")
-        self.assertLess(t2.index(f"（head {H1}）"), t2.index("## Reply"), "追加段在 Reply 之前")
+        self.assertTrue(t2.endswith(f"不算）。續做 → 推進器在同一分支再開 swe、再給 {L.ROUND_MAX} 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。\n"))
+        self.assertIn(f"## 退回第 7 次（head {H1}）\n", t2)
         self.assertIn("**已達輪數上限 6：**", t2)
-        self.assertIn("第 7 次退回；lead 續做裁決 0 則", t2)
+        self.assertIn(f"`**裁決：** {H1} 續做|作廢|排除 <理由>`", t2)
         self.assertTrue(L.round_waiting(t2))
         self.assertEqual(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), lead, "同一 head 再評估仍停下")
         self.assertEqual(lead.read_text().count(f"（head {H1}）"), 1)
         self.assertEqual(vf.read_text(), before)
-        lead.write_text(t2 + "**lead 裁決：** 續做（修到好），不排除、不作廢。\n**裁決完成：** 2026-12-16\n")
-        self.assertEqual(L.round_allow(lead.read_text()), (9, 1))
-        self.assertFalse(L.round_waiting(lead.read_text()))
-        self.assertIsNone(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), "lead 續做 → 已停下的 head 放行（呼叫端追加退回段）")
-        lead.write_text(lead.read_text() + "**lead 裁決：** 作廢，以 pr_close.py 關閉\n**裁決完成：** 2026-12-16\n")
-        self.assertEqual(L.round_limit(self.ctx, vf, 14, "e" * 40, "CI FAIL", "SA-12-swe-9"), lead, "最新裁決作廢 → 停下")
+        # 舊式（不帶 head）裁決、寫給別的 head、寫在本段之前 → 都不算（2026-12-16 #186／#184／#150 空轉）
+        legacy = "**lead 裁決：** 續做（修到好），不排除、不作廢。\n**裁決完成：** 2026-12-15\n## 本輪處理結果\n已確認續做\n"
+        lead.write_text(t2.replace("## Reply\n", "## Reply\n" + f"**裁決：** {H1} 續做 寫在段前\n") + legacy + f"**裁決：** {H2} 續做 別的 head\n")
+        self.assertEqual(L.round_state(lead.read_text(), 14), (6, 0, True))
+        self.assertTrue(L.round_waiting(lead.read_text()))
+        self.assertEqual(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), lead, "沒有綁本 head 的有效裁決 → 不提高上限")
+        self.assertEqual(vf.read_text(), before)
+        lead.write_text(lead.read_text() + f"**裁決：** {H1} 續做 先 merge main 解 crates/x 衝突\n")
+        self.assertEqual(L.round_state(lead.read_text(), 14), (9, 1, False))
+        self.assertTrue(L.round_continued(lead.read_text()))
+        self.assertEqual(L.round_state(lead.read_text(), 99), (6, 0, False), "別的 PR 編號的段不計")
+        self.assertIsNone(L.round_limit(self.ctx, vf, 14, H1, "CI FAIL", "SA-12-swe-9"), "綁 head 續做 → 已停下的 head 放行（呼叫端追加退回段）")
+        lead.write_text(lead.read_text() + f"**裁決：** {H1} 作廢 需求取消\n")
+        self.assertEqual(L.round_limit(self.ctx, vf, 14, "e" * 40, "CI FAIL", "SA-12-swe-9"), lead, "同段最新裁決作廢 → 停下")
+        self.assertIn("lead 已對本 PR 裁決作廢／排除", lead.read_text())
 
-    def test_round_decisions(self):
-        """Reply 裁決解析：以「**裁決完成**」切段；續做／修到好 → cont（「不排除、不作廢」不算 stop）；作廢／排除／Blocked → stop；舊格式停下段不計。"""
-        self.assertEqual(L.round_decisions("**lead 裁決：** 續做（修到好），不排除、不作廢。\nbacklog Status=Blocked\n**裁決完成：** x\n**進展：** 已重推\n"), (1, "cont"))
-        self.assertEqual(L.round_decisions("**裁決：** 排除到下一版\n**裁決完成：** x\n"), (0, "stop"))
-        self.assertEqual(L.round_decisions("**裁決：** 續做\n**裁決完成：** a\n**裁決：** Blocked 等釐清\n**裁決完成：** b\n"), (1, "stop"))
-        self.assertEqual(L.round_decisions(""), (0, None))
-        legacy = "**已達輪數上限 3：** 推進器不再自動開 swe 修正。\n\n## Reply\n"
-        self.assertEqual(L.round_allow(legacy), (2 * L.ROUND_MAX, 0), "舊格式停下段不計 → 自動續做到 2×ROUND_MAX")
+    def test_round_cont_max(self):
+        """同一張 PR 續做最多有效 ROUND_CONT_MAX 次：之後停下段不再接受續做（只收作廢／排除或從最新 main 重開分支）。"""
+        def stop(k, h, pr=14):
+            return f"## 退回第 {k + 1} 次（head {h}）\n**來源：** 推進器：分支 `b` 的 PR #{pr} 第 {k + 1} 次退回：x\n**已達輪數上限 {k}：** y\n"
+        ha, hb, hc = "a" * 40, "b" * 40, "c" * 40
+        t = "## Reply\n" + stop(6, ha) + f"**裁決：** {ha} 續做\n" + stop(9, hb) + f"**裁決：** {hb} 續做\n"
+        self.assertEqual(L.round_state(t, 14), (12, 2, False))
+        t += stop(12, hc) + f"**裁決：** {hc} 續做 第三次\n"
+        self.assertEqual(L.round_state(t, 14), (12, 2, True), "第三次續做不生效、等 lead")
+        self.assertTrue(L.round_waiting(t))
+        self.assertFalse(L.round_continued(t))
+        t += f"**裁決：** {hc} 排除 延到下一版\n"
+        self.assertEqual(L.round_state(t, 14), (L.ROUND_MAX, 2, False))
+        self.assertEqual(L.round_state("## Reply\n" + stop(6, ha, pr=13) + f"**裁決：** {ha} 續做\n", 14), (6, 0, False), "舊 PR 的續做不帶到新 PR")
+        vf = self.ctx.handoff / "SA-12-verify-fail.md"
+        vf.write_text("".join(f"## 重驗：PR #14 CI FAIL（head {c * 40}）\n" for c in "0123456789ab"))
+        lead = self.ctx.handoff / "SA-12-round-limit-lead.md"
+        lead.write_text("**Task ID:** SA-12\n\n## Reply\n" + stop(6, "0" * 40) + f"**裁決：** {'0' * 40} 續做\n" + stop(9, "3" * 40) + f"**裁決：** {'3' * 40} 續做\n")
+        self.assertEqual(L.round_limit(self.ctx, vf, 14, "f" * 40, "CI FAIL", "SA-12-swe-9"), lead, "12 個其他 head ≥ 上限 12 → 停下")
+        self.assertIn("不再接受續做", lead.read_text())
+        self.assertIn(f"`**裁決：** {'f' * 40} 作廢|排除 <理由>`", lead.read_text())
+
+    def test_round_sections_legacy(self):
+        """2026-12-16 前的舊格式（## 再次退回、Reply 內不帶 head 的續做）不計 → 自動續做到 2×ROUND_MAX，不算等 lead。"""
+        legacy = "**已達輪數上限 3：** 推進器不再自動開 swe 修正。\n\n## 再次退回\n**已達輪數上限 9：** x（第 10 次退回；lead 續做裁決 2 則）\n## Reply\n**lead 裁決：** 續做\n**裁決完成：** x\n"
+        self.assertEqual(L.round_sections(legacy), [])
+        self.assertEqual(L.round_state(legacy, 14), (2 * L.ROUND_MAX, 0, False))
         self.assertFalse(L.round_waiting(legacy))
-        self.assertEqual(L.round_allow(None), (2 * L.ROUND_MAX, 0))
+        self.assertEqual(L.round_state(None, 14), (2 * L.ROUND_MAX, 0, False))
+        self.assertFalse(L.round_waiting(None))
 
     def test_approved_pushes_platform_merge(self):
         """2026-12-12：PR APPROVED（task／fix／pr/*）→ 推 platform 執行 pr-merge.sh <分支>（worker 不合併）；有動作結果的列不推。"""

@@ -25,7 +25,8 @@ class LeadNudge(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    WAIT = "**已達輪數上限 6：** 推進器不再自動開 swe 修正（第 7 次退回；lead 續做裁決 0 則）\n"
+    WAIT = ("## Reply\n\n## 退回第 7 次（head " + "a" * 40 + "）\n**來源：** 推進器：分支 `b` 的 PR #9 第 7 次退回：x\n"
+            "**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決\n")
 
     def f(self, name, age_s=0):
         p = self.root / "handoff" / name
@@ -45,9 +46,11 @@ class LeadNudge(unittest.TestCase):
         self.assertEqual(N.queued(self.ctx), (["SA-1", "SA-2"], ["SA-3"]))
         (self.root / "handoff" / "SA-2-round-limit-lead.md").write_text("x\n\n## Reply\n**作廢：** 需求取消\n")
         self.assertEqual(N.queued(self.ctx)[0], ["SA-1"], "Reply 已作廢的輪數上限單不列")
-        (self.root / "handoff" / "SA-1-round-limit-lead.md").write_text(self.WAIT + "\n## Reply\n**lead 裁決：** 續做\n")
-        self.assertEqual(N.queued(self.ctx)[0], [], "lead 續做後自動續做中 → 不列")
-        self.f("SA-6-round-limit-lead.md").write_text("**自動續做：** 推進器已繼續派 swe\n\n## Reply\n")
+        (self.root / "handoff" / "SA-1-round-limit-lead.md").write_text(self.WAIT + "**lead 裁決：** 續做\n")
+        self.assertEqual(N.queued(self.ctx)[0], ["SA-1"], "不帶 head 的續做不算 → 仍等 lead")
+        (self.root / "handoff" / "SA-1-round-limit-lead.md").write_text(self.WAIT + "**裁決：** " + "a" * 40 + " 續做\n")
+        self.assertEqual(N.queued(self.ctx)[0], [], "lead 對本 head 續做後自動續做中 → 不列")
+        self.f("SA-6-round-limit-lead.md").write_text("## Reply\n\n## 退回第 4 次（head " + "c" * 40 + "）\n**來源：** 推進器：分支 `b` 的 PR #9 第 4 次退回：x\n**自動續做：** 推進器已繼續派 swe\n")
         self.assertEqual(N.queued(self.ctx)[0], [], "第一次達上限自動續做中 → 不列")
 
     def test_decide_msg(self):

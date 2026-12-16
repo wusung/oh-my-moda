@@ -621,7 +621,7 @@ class Merge:
                 self.add_fail_label(n, label)
                 self.comment_once(n, f"fail-{h}-{zlib.crc32(what.encode()):08x}", "\n".join([
                     f"**{what}**（head `{h}`）", "", *[f"- {L.safe_text(r, 300)}" for r in reasons[:10]], "",
-                    f"退回 swe 修正已達輪數上限（自動續做後仍未通過）：不再自動重派，已交 lead 裁決（handoff/{lim.name}）；不合併。", ""]))
+                    f"退回 swe 修正已達輪數上限（自動續做後仍未通過）：不再自動重派，已交 lead 對本 head 裁決（handoff/{lim.name}）；不合併。", ""]))
                 return self.out(f"PR REJECTED #{n} {what}（輪數上限：交 lead） {lim}")
             if old is None or mark not in old:
                 block = "\n".join([
