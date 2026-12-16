@@ -7,6 +7,8 @@ pub mod device_code_flow;
 pub mod environment_injection;
 pub mod history;
 pub mod loop_;
+mod loop_forward;
+mod loop_helpers;
 pub mod plugin;
 pub mod scratchpad;
 pub mod skills;

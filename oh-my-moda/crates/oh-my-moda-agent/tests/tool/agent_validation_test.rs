@@ -1,9 +1,19 @@
 use oh_my_moda_agent::tool::{AgentTool, Tool};
+use oh_my_moda_agent::subagent::SubagentManager;
+use oh_my_moda_config::settings::Settings;
 use serde_json::json;
+use std::sync::Arc;
+
+fn new_tool() -> AgentTool {
+    AgentTool::new(
+        Arc::new(SubagentManager::new(Settings::default())),
+        &Settings::default(),
+    )
+}
 
 #[test]
 fn test_validate_args_missing_required_fields() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     // Missing description
     let args = json!({
@@ -26,7 +36,7 @@ fn test_validate_args_missing_required_fields() {
 
 #[test]
 fn test_validate_args_invalid_subagent_type() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     let args = json!({
         "description": "Test",
@@ -41,7 +51,7 @@ fn test_validate_args_invalid_subagent_type() {
 
 #[test]
 fn test_validate_args_invalid_model() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     let args = json!({
         "description": "Test",
@@ -56,7 +66,7 @@ fn test_validate_args_invalid_model() {
 
 #[test]
 fn test_validate_args_invalid_effort() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     let args = json!({
         "description": "Test",
@@ -71,7 +81,7 @@ fn test_validate_args_invalid_effort() {
 
 #[test]
 fn test_validate_args_invalid_isolation() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     let args = json!({
         "description": "Test",
@@ -86,7 +96,7 @@ fn test_validate_args_invalid_isolation() {
 
 #[test]
 fn test_validate_args_valid() {
-    let tool = AgentTool::new();
+    let tool = new_tool();
 
     let args = json!({
         "description": "Test",
@@ -104,8 +114,6 @@ fn test_validate_args_valid() {
 #[test]
 fn test_validate_args_subagent_model_rejected_by_policy() {
     use oh_my_moda_config::model_policy::{MatchMode, ModelPolicy};
-    use oh_my_moda_config::settings::Settings;
-    use std::sync::Arc;
 
     // 固定別名解析結果（= 字面值），避免外部 OMMD_DEFAULT_*_MODEL 影響判定；
     // 結束時還原。
@@ -145,7 +153,10 @@ fn test_validate_args_subagent_model_rejected_by_policy() {
         match_mode: MatchMode::Prefix,
         enforce: false,
     };
-    let tool = AgentTool::with_settings(Arc::new(settings));
+    let tool = AgentTool::with_settings(
+        Arc::new(SubagentManager::new(Settings::default())),
+        Arc::new(settings),
+    );
 
     let denied = json!({
         "description": "Test",
@@ -164,6 +175,6 @@ fn test_validate_args_subagent_model_rejected_by_policy() {
     assert!(tool.validate_args(&allowed).is_ok());
 
     // 未注入 settings 時（如純驗證路徑），維持既有列舉校驗行為。
-    let bare = AgentTool::new();
+    let bare = new_tool();
     assert!(bare.validate_args(&denied).is_ok());
 }

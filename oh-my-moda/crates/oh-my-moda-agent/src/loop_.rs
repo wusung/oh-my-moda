@@ -14,35 +14,7 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-/// True when stdin is a TTY whose ECHO flag is currently cleared. The
-/// interactive session keeps ECHO enabled (D-018), so this normally returns
-/// false and the kernel echoes the y/n answer line naturally.
-fn stdin_echo_suspended() -> bool {
-    if !std::io::stdin().is_terminal() {
-        return false;
-    }
-    #[cfg(unix)]
-    {
-        let mut t: libc::termios = unsafe { std::mem::zeroed() };
-        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
-        rc == 0 && (t.c_lflag & libc::ECHO) == 0
-    }
-    // No termios on non-unix: assume echo is on (the interactive default, D-018).
-    #[cfg(not(unix))]
-    {
-        false
-    }
-}
-/// Main argument of a tool used for deny-rule pattern matching
-/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
-fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
-    let key = match tool_name {
-        "bash" => "command",
-        "write" | "edit" | "read" => "path",
-        _ => return None,
-    };
-    args.get(key).and_then(Value::as_str).map(str::to_string)
-}
+use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -231,6 +203,8 @@ pub struct AgenticLoop {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
+    pub parent_tool_use_id: Option<String>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -266,6 +240,7 @@ impl AgenticLoop {
             event_model: None,
             render_tool_events: false,
             scratchpad_dir: None,
+            parent_tool_use_id: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -277,6 +252,7 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
+
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
@@ -312,6 +288,9 @@ impl AgenticLoop {
                 "input_tokens": u.input_tokens,
                 "output_tokens": u.output_tokens,
             });
+        }
+        if let Some(ref pid) = self.parent_tool_use_id {
+            message["parent_tool_use_id"] = json!(pid);
         }
         let session_id = self.session_id.clone();
         self.emit(json!({
@@ -558,8 +537,8 @@ impl AgenticLoop {
                 return Ok(deny_msg);
             }
         }
-
         if let Some(tool) = self.tools.get(&tool_call.name) {
+            self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
             // Execute the tool
             let tool_spinner = crate::tool_render::Spinner::start(
                 render_tool_events,

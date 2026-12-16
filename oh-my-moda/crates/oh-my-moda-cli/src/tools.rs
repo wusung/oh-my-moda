@@ -98,7 +98,7 @@ pub(crate) fn register_effective_tools(
             }
             "agent" => {
                 if !restricted {
-                    agent.register_tool(oh_my_moda_agent::tool::AgentTool::new());
+                    agent.register_tool(oh_my_moda_agent::tool::AgentTool::new(agent.subagent_manager.clone(), settings));
                 }
             }
             "memory" => {
