@@ -19,3 +19,5 @@ e57770a6 D-020: swe-20261462 補 12-16 筆記，說明 merge-guard 純文件條�
 本次無程式碼異動：D-020 修法（line_input.rs：非法 UTF-8 行於 TTY 警告＋丟棄、session 繼續；非 TTY stdin 報錯並 exit 1；啟動 best-effort 設 IUTF8，失敗忽略；interactive.rs 呼叫 line_input，以 Skip 回到提示符）已於 commit 94bd91f1 併入 main，故本分支與 main 的淨改動僅此筆記。
 **驗收條件:** (a) 互動模式非法 UTF-8 輸入不終止 session（警告＋丟棄該行）；(b) 啟動 best-effort 設 IUTF8，失敗不致命；(c) --print／非 TTY 對非法 UTF-8 明確報錯並非零退出碼。以上修法已在 main；QA 實測 FAIL 係因部署建 78bf1e5c 原始碼層不含修法，條件 #1／#2 須待 platform 發布含修法新建置並重跑 QA（屬「等其他任務部署後補驗」，本任務不實作）；條件 #3 已通過（非 TTY 明確報錯，rc=125）。
 **純文件：** 是
+
+**已合入：** PR #195 93469570da9a5d6cf68f56cfa1cc999c5a23580e（pr_merge.py）
