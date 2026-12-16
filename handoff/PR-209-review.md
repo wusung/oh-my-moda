@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-209-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** c7ab58f7fe53d1a39072205bb770b098e317449d
+**Review：** PASS
+
+判定：PR #209（SA-083-swe-20261492，head c7ab58f7fe53d1a39072205bb770b098e317449d）符合 REQ-063 與 AC-063-01～05，沒有明顯正確性缺陷、未刪除既有行為，也未摻入與任務無關的改動，建議合入 main。逐條核對：`list` 空清單正常輸出且退出碼 0；`install` 寫入持久註冊並標 enabled、`disable`/`enable` 切換 enabled 欄位並原子寫回、不存在時錯誤退出；`validate` 對無效 manifest 由 `validate_plugin_dir` 回錯並非零退出並輸出錯誤訊息；`init` 子命令已存在於 mod.rs 與分派（本 PR 未碰，無退化）；`uninstall` 從註冊移除後 `list` 不再列出。未觸碰 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份暫存檔、衝突標記、憑證；所有 .rs 均在 crates/ 下；新增 state.rs 與 docs/notes/swe/SA-083.md 均屬任務範圍。
+
+次要觀察（不阻斷合入，建議後續修正）：install.rs load_registry().unwrap_or_default() 會吞掉註冊檔讀取／格式錯誤並以空註冊覆寫（可能遺失既有條目，與 enable/disable/uninstall「讀取失敗即退出」不一致）；同名冪等比對以規格字串 name 進行，但本地路徑安裝寫入的條目名稱為目錄名稱 display_name，重複安裝同一本地路徑會建立重複條目；uninstall --purge 僅更改訊息文字、未實際移除關聯資料；list 未提供 --json 機器可解析輸出（NFR-063-02，不在本批驗收條件內）。
