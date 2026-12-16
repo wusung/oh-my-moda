@@ -39,3 +39,5 @@ REQ-066 AC-066-01~06，詳見 docs/acceptance/SA-086.md 與 REQ-066-mcp-subcomma
 - 範圍註記：tests/acceptance/SA-086.sh 中 3 條與 AC-066 文字衝突（#2 缺移除步驟、#5 未建立伺服器即 login、#6 reset 前已刪除 .mcp.json），正確實作亦無法通過，歸驗收腳本本身問題，不實作。
 
 **純文件：** 是
+
+**已合入：** PR #238 0ddb2e03d71f8e7e1d143a1344ec1b7f58837f0d（pr_merge.py）
