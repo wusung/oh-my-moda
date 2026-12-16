@@ -17,7 +17,7 @@
 
 **版號：** v0.7.0（MINOR，計畫檔版號欄為空 → 自動升 MINOR。open=v0.7.0 已大於所有既有版號含凍結線 v0.6.0，符合 X.Y.0；正式版時間 0＝不限時段，每天正式版上限 0＝不限）
 
-**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 85a1b4c8；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 85a1b4c8（以本次執行的 git 輸出為準）。
+**規範確認：** Received（rel-pm）。git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h = 9172b8fd；wc -l AGENTS.md = 45。已 Read AGENTS.md、skill reference/handoff.md（§4.1）、reference/roles.md（rel-pm 節）、reference/release.md（出版正本）；不載入其他 skill。HEAD 實為 9172b8fd（以本次執行的 git 輸出為準）。
 
 **執行輸出（真實）：**
 
@@ -26,7 +26,7 @@
 ```
 主執行檔：0.6.0 @ 78bf1e5c｜cadence：候選版間隔 120 分、新版號 18 點後開始整合（每天一次）、正式版 0 點後、每天上限 不限
 版號線：
-  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-004,D-020,D-022,SA-058,SA-065,SA-066,SA-073,SA-074,SA-076,SA-078,SA-081,SA-082,SA-083,SA-084,SA-086,SA-088,SA-089,SA-090,SA-172,SA-173,SA-197,SA-201,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-221,SA-238,SA-242,SA-245,SA-255 prior=1 deferred= base=main cut=85a1b4c8 picks=0 reverts=1
+  LINE 0.7.0 open last=- slot=primary deployed=no tasks=BOOT-3,D-004,D-020,D-022,SA-058,SA-065,SA-066,SA-073,SA-074,SA-076,SA-078,SA-081,SA-082,SA-083,SA-084,SA-086,SA-087,SA-088,SA-089,SA-090,SA-091,SA-172,SA-173,SA-197,SA-201,SA-211,SA-213,SA-214,SA-215,SA-217,SA-220,SA-221,SA-238,SA-242,SA-245,SA-250,SA-255 prior=2 deferred= base=main cut=7f0445bb picks=0 reverts=1
   LINES pending=無 open=v0.7.0 hotfix=無 lastfinal=v0.6.0 abandoned=無
 計畫檔（main）：版號 0.7.0｜排除 SA-010 SA-205 SA-208 SA-209 SA-070｜納入 SA-212@0.6.0｜略過 3dfe7c3b3350｜放棄 ｜Hotfix 0 行
 正式版條件（主線依序，只看最舊的待正式線；hotfix 各自）：

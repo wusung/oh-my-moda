@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-241-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2eeb70e9fbb7ef9bf3e67cff75e0dc635e6b45d6
+**Review：** PASS
+
+本 PR 僅異動 `oh-my-moda/docs/notes/swe/SA-089.md`（+8 行），補寫 2026-12-17 swe-20261547 Redo 筆記；屬純文件，無程式碼異動。purge 子命令實作（`commands/purge.rs`、`commands/mod.rs` 註冊、`args.rs` `Commands::Purge`、`app.rs` 分發、`crates/oh-my-moda-cli/tests/purge.rs` AC-069-01~05）已在主庫，與本分支程式碼樹一致；實作與 REQ-069 / AC-069-01~05 逐條對應（--dry-run 不改檔、-y 僅移除該專案條目、--all 與 [path] 互斥、非互動無 -y 拒絕並回非零、不存在路徑回 `path does not exist`）。本 diff 無 scripts/hooks/.claude/.github/AGENTS.md 異動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；無邏輯錯誤、無既有行為刪除、無與任務無關的改動。無需釐清，判定 PASS。
