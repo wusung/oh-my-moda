@@ -32,7 +32,8 @@ class Paths(unittest.TestCase):
                   ".gitattributes", "oh-my-moda/.gitmodules", "scripts/py/token_refresh.py"]:
             for kind in self.KINDS + ("push",):
                 with self.subTest(p=p, kind=kind):
-                    self.assertEqual(self.cls(p, kind), "user-merge")
+                    auto = kind == "pr" and p.startswith((".github/", "scripts/hooks/", "scripts/git-hooks/", "scripts/py/pr_policy.py"))
+                    self.assertEqual(self.cls(p, kind), "auto" if auto else "user-merge")   # 2026-12-16：pr/* 防護／CI、合併策略改流程自動合併
 
     def test_process_paths_now_auto(self):
         """2026-12-12「開放自動合併」：流程腳本、skill、tasks、handoff、docs、README 改 auto；push 類別仍須走 PR。"""
@@ -85,9 +86,9 @@ class Paths(unittest.TestCase):
         """2026-12-12：USER＝路徑型 user-merge 清單（pr-land REQUIRES-USER 與分級一致）；其他沒有輸出。"""
         table = {
             "oh-my-moda/crates/a/src/x.rs": "CODE", "crates/x": "CODE", "a/b/Cargo.toml": "CODE", "Cargo.lock": "CODE", "tools/build.rs": "CODE",
-            "scripts/hooks/a.sh": "USER", "scripts/git-hooks/pre-push": "USER", ".github/workflows/ci.yml": "USER",
+            "scripts/hooks/a.sh": None, "scripts/git-hooks/pre-push": None, ".github/workflows/ci.yml": None,   # 2026-12-16 pr/* 自動
             ".claude/settings.json": "USER", "x/.claude/settings.local.json": "USER", "scripts/cargo-limit.sh": "USER",
-            "scripts/py/pr_policy.py": "USER", "oh-my-moda/rust-toolchain.toml": "USER", "oh-my-moda/.cargo/config.toml": "USER",
+            "scripts/py/pr_policy.py": None, "oh-my-moda/rust-toolchain.toml": "USER", "oh-my-moda/.cargo/config.toml": "USER",
             "AGENTS.md": "USER", "oh-my-moda/AGENTS.md": "USER", "CLAUDE.md": "USER", ".gitmodules": "USER",
             "scripts/lib-roles.sh": None, "scripts/push-remote.sh": None, "scripts/pr-land.sh": None, "scripts/pump.sh": None,
             "scripts/release.sh": None, "scripts/deploy-ommd.sh": None, "scripts/foo.sh": None, "scripts/py/pr_merge.py": None,
