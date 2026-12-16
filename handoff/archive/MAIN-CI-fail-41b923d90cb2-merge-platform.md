@@ -43,3 +43,15 @@ PR #218（SA-089 purge）合入 main（merge commit 41b923d90cb2）後，crates/
 
 **裁決：** 作廢，移 handoff/archive/。未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）。
 
+
+## 封存（lead，2026-12-17）— PR #236
+
+**事實核對：** 無本地 worktree（`ls oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2*` 無結果），無本地分支（`git branch --list '*MAIN-CI-fail-41b923d90cb2*'` 無結果，僅 remotes/origin/ 三個分支，不操作遠端參照）。main 上已有 PR #232 合併 commit `c3ee2bda`、修正 commit `3ede35f8`（args.rs lint 缺陷已修正為 771 行 ≤ 800，module_lint MODULE-LINT OK）、PR #236 合併 commit `5bd236fb`、修正 commit `ca8e8f5a`（僅補寫 swe-20261538 筆記，無 crates/ 程式碼異動）、合入收尾報告 `4fbdeeac`。**分支已合入 main，工作已完成，合併單過期。** backlog 中無 MAIN-CI-fail-41b923d90cb2 獨立入口，無需動 backlog。
+
+**裁決：** 作廢，移 handoff/archive/。未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）。**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md
+
+**預計驗證方式：**
+- 確認 handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md 存在（已作廢，含 PR #226 與 PR #236 兩段封存）
+- 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（3ede35f8 / 5ec8268e / ca8e8f5a / 5bd236fb / 4fbdeeac）
+- 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261538
+- 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261538（僅 remote，未操作）
