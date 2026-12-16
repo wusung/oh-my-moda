@@ -30,6 +30,7 @@ markdown = { workspace = true }
 fuzzy-matcher = { workspace = true }
 uuid = { workspace = true }
 sha2 = "0.10"
+rand = { workspace = true }
 rustyline = "14.0.0"
 jsonschema = "0.66"
 tempfile = { workspace = true }
