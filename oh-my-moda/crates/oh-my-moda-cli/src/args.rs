@@ -1,8 +1,8 @@
 use crate::*;
+use crate::commands::auth::AuthCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -220,8 +220,7 @@ pub struct Args {
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
-
-    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
+/// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
 
@@ -230,8 +229,14 @@ pub struct Args {
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
     /// Non-interactive: implies `--permission-prompts deny` unless overridden
     /// (tool calls are rejected without prompting).
+    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
+
+    /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
+    /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
+    #[arg(long)]
+    pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
 
     /// Maximum number of agentic loop turns (iterations) before the loop stops.
     /// Applies to `--print` mode only; interactive mode rejects this flag with
@@ -582,6 +587,9 @@ pub(crate) enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Manage authentication (login/logout/status) (REQ-221)
+    #[command(subcommand)]
+    Auth(AuthCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
 }

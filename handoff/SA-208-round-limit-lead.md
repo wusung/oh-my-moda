@@ -31,6 +31,16 @@
 **先前退回的 head：** 0ddf716690f2、0ecafc1b7231、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-208-boot3-hooks-fmt` 的 PR #150 第 5 次退回：CI FAIL（run 49717759999）（head 9e4c19ec00fe6a0f058aa71f692639106a091ad1）
+**先前退回的 head：** 0b2c8394a566、0ddf716690f2、0ecafc1b7231、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
+## 再次退回
+**來源：** 推進器：分支 `SA-208-boot3-hooks-fmt` 的 PR #150 第 6 次退回：與 main 衝突（head 51003255b72e77f6f89a8fe39deedfd3b57d277a）
+**先前退回的 head：** 0b2c8394a566、0ddf716690f2、0ecafc1b7231、9e4c19ec00fe、feab5d8c87cf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
 ## Reply
 
 裁決：修到好，在同一分支 SA-208-swe-20261249 重派 swe。

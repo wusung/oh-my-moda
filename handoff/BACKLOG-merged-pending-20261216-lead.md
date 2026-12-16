@@ -37,3 +37,5 @@ D-020 D-022 SA-058 SA-065 SA-066 SA-070 SA-211 SA-213 SA-215 SA-217 SA-238 SA-24
 - SA-070 — 保持 Pending。main 僅有 release-plan 0.7.0 排除紀錄（ee04ac73 等），無 merge commit；PR #152 已退回輪數上限、未合併；不改 Status。
 
 不動：SA-212 已 Done（acceptance ACCEPTANCE PASS + 已部署，不在本單 15 項內，不動）；8 列重複殘列待 PM 刪除（lead 勿碰）。以上 14 項已在同一個 commit 以 Edit 逐列改 Status（backlog.md 只提交這一檔，禁止 git add -A / commit -a）。不派 swe 做已合入項目。
+
+**Done：** BACKLOG-merged-pending-20261216 已結案 — 14 項 Pending→Deployed（commit c34890d3：D-020 D-022 SA-058 SA-065 SA-066 SA-211 SA-213 SA-215 SA-217 SA-238 SA-242 SA-250 SA-255 SA-258），SA-070 保持 Pending（無 merge commit，PR #152 已退回輪數上限），不派 swe 做已合入項目。衍生 swe 單 REBRAND-oh-my-jet-1-swe-20261454.md 已執行完畢（PR #155 9ed54c8d 合入 main，docs/test-reports/REBRAND-oh-my-jet-1.md 存在）。
