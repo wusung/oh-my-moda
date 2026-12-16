@@ -13,4 +13,4 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow）；不自行 gh pr merge/close；進度只通知 lead 一次，不送 coordinator。
 
 ## Reply
-Done：PM 已裁決採用 REQ-015-max-tokens（SA-073 Max tokens，Pending | Medium | lead (flow line)），並已將交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-073-req-015-max-tokens-pm.md` 以 `herdr agent prompt wD:pT` 派送給 lead（wD:pT，oh-my-moda lead 分發），導引 lead 依 Steps 派 swe-N 實作 `--max-tokens` 參數並以 `task_pr.py open SA-073` 開 task PR。backlog 排序無需調整（第 117 行已正確登錄）。
+**Done：**PM 已裁決採用 REQ-015-max-tokens（SA-073 Max tokens，Pending | Medium | lead (flow line)），並已將交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-073-req-015-max-tokens-pm.md` 以 `herdr agent prompt wD:pT` 派送給 lead（wD:pT，oh-my-moda lead 分發），導引 lead 依 Steps 派 swe-N 實作 `--max-tokens` 參數並以 `task_pr.py open SA-073` 開 task PR。backlog 排序無需調整（第 117 行已正確登錄）。**

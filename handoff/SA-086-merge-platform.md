@@ -26,3 +26,5 @@ d8327b24 SA-086: 修正 mcp add/add-json 對純本地伺服器強制要求 OAuth
 - cargo test --workspace --no-fail-fast：通過（exit=0；d018_input_echo.rs 的兩個互動終端測試與 mcp 無關，此次全通過）
 
 驗收條件：AC-066-01（add 後 list 顯示伺服器名稱）、AC-066-02（http transport 寫入設定檔、remove 後 get 回傳「找不到」類錯誤）、AC-066-03（未核准伺服器顯示 ⏸ Pending approval 且 fail-closed 不建立連線）、AC-066-04（add-json 支援 websocket 與 stdin `-` 讀取）、AC-066-05（login --no-browser 印出授權 URL 不開瀏覽器、logout 清除憑證）、AC-066-06（reset-project-choices 清除專案層級核准/拒絕狀態）之程式碼路徑已就緒。本機 cargo build/run 受 CARGO-GATE 擋（swe worktree 僅放行 check／test），執行階段 AC 以 CI 執行檔與 review 最終判定。
+
+**已合入：** PR #213 0541c37d30422aec90cc85aad3e98a14abb073e3（pr_merge.py）
