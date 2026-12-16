@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-205-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+本次審查已讀 checks.md、files.txt、PR.diff、SA-074-merge-platform.md 與 REQ-016-run.md，並逐行核對 args.rs／default.rs／interactive.rs 實作。
+
+判定：PASS。三項改動與驗收條件一致：
+- args.rs：新增長參數 `--run`（`action = SetTrue`，無 `-r`，因 `-r` 已被 `--resume` 佔用，已於 args.rs 註解與 SA-074.md 註記），FR-016-01。
+- default.rs：`args.print && !args.run`，`--run` 優先於 `--print`，改走 `interactive_loop`；未提供 `--run` 時 `--print` 行為不變，AC-016-02。
+- interactive.rs：`--run --print` 僅印出初始提示不送代理；`exit`/`quit`/`/exit`/`/quit` 還原 bracketed 並 break 'repl，run() 結束後進程以 0 退出，FR-016-03／AC-016-01。
+
+未發現阻斷合併的缺陷：無與任務無關的改動、未碰觸 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無憑證。兩項非阻斷觀察：(1) interactive.rs 首次迭代兩個分支皆印出 `{q}`，僅 push 行為不同，可合併簡化（純程式碼整潔，非缺陷）；(2) 實際 SIGINT（Ctrl+C）未加處理器，此 CLI 既有行為會以 130 結束，FR-016-03 的「Ctrl+C」語義若需嚴格符合屬需求待釐清，但並非本 PR 引起的退化，亦不在本 diff 範圍內；本 PR 以輸入 `exit`/`quit`/`/exit`/`/quit` 退回 0 已符合合併單對 FR-016-03 的界定。
+
+**Head：** c5fd89d77421505a9b614746e5664d67f3b6cea6
+**Review：** PASS
