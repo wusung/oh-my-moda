@@ -77,6 +77,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
     }
+    settings.jupyter_kernel = args.jupyter_kernel; // REQ-104 AC-104-01: --jupyter-kernel 啟用 Jupyter 整合模式
     let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.

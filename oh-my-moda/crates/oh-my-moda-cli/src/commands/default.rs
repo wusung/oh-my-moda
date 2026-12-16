@@ -6,7 +6,8 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     // REQ-037: process --file specs before any other work
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        settings.jupyter_kernel = args.jupyter_kernel; // REQ-104 AC-104-01
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
