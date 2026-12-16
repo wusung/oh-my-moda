@@ -19,3 +19,8 @@
 **結果**：verify-fail.md 最後一段記錄 PR #232（head 3ede35f8）merge-guard FAIL，原因「crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」」。新 worktree 基於 main（5ec8268e，PR #232 已合併），args.rs 771 行 ≤ 800；module_lint MODULE-LINT OK 202，args.rs 不在違規列表；cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 65 個目標全 pass。
 **根因**：前一輪（swe-20261536）以僅含筆記的空程式碼異動開 task PR，被 merge-guard 擋下；重推加入 `**純文件：** 是` 後通過，PR #232 已合併進 main；本輪無需再改程式碼。
 **教訓**：開 task PR 前先以 `git diff <merge-base>..HEAD --stat -- oh-my-moda/crates/` 確認有 crates/ 程式碼異動；缺陷若已在 main 修正，不應以空程式碼的 code-task PR 重複開立，應由 lead/PM 裁決；確實為純文件時，PR 說明須加 `**純文件：** 是`。
+
+## 2026-12-17 swe-20261548
+**結果**：verify-fail.md 所指缺陷（args.rs 802 行 > FILE_MAX=800，CI lint FAIL，擋版）在本 worktree 與 main 均不再存在：args.rs 771 行（≤ 800），`commands/args/` 子模組（mod.rs／agent_prompt.rs／forward_subagent.rs）已存在；`module_lint.py --report` 輸出 `MODULE-LINT OK 204`，args.rs 不在違規列表；`cargo check --workspace --tests` 通過（exit 0）；`cargo test --workspace --no-fail-fast` 全過（0 failed）。本輪無程式碼異動。
+**根因**：PR #218（SA-089 purge）加入 3 行使 args.rs 從 799 行增至 802 行，超過 800 上限且未列入 module-baseline.json，屬新 lint 違規；後續 SA-250（`消除 args.rs 重複定義`）已將 args.rs 縮回 771 行並拆出 `commands/args/`，此修正已包含於 main（HEAD 亦為 771 行），非本輪新問題。
+**教訓**：開 task PR 前先以 main 上的實際行數與 `module_lint.py --report` 判定缺陷是否仍在；main 已修正則不重複開立 code-task PR，僅以筆記記錄狀況，是否送 PR 由 lead/PM 裁決。
