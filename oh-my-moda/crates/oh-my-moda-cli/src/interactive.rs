@@ -56,21 +56,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
 
-    // Get current directory for welcome screen
-    let current_dir = env::current_dir()
-        .map(|dir| {
-            // Try to make the path relative to home directory for cleaner display
-            if let Some(home) = dirs::home_dir() {
-                if let Ok(relative) = dir.strip_prefix(&home) {
-                    format!("~/{}", relative.display())
-                } else {
-                    dir.display().to_string()
-                }
-            } else {
-                dir.display().to_string()
-            }
-        })
-        .unwrap_or_else(|_| ".".to_string());
+    let current_dir = current_dir_display();
 
     let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
     // Apply --permission-mode flag if provided
@@ -199,19 +185,10 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
-    let mut bottom_status: Option<String> = None;
+    let mut bottom_status: Option<String>;
     'repl: loop {
         // Show session name in prompt if set (TTY only; FR-154-12)
-        if render::interactive() {
-            let (mode, agents) = {
-                let a = agent.lock().unwrap();
-                (a.settings.permissions.mode, a.subagent_manager.list_subagents().len())
-            };
-            render::fixed_bottom_divider().ok();
-            print!("{}", render::input_prompt(args.name.as_deref()));
-            let _ = io::stdout().flush();
-            bottom_status = Some(render::fixed_bottom_status(agents));
-        }
+        bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
 
         // REQ-201：收集本次讀取產生的輸入單元（bracketed paste 可能跨多次 next_stdin_line，
         // 完成後產生一個單元；一般行各自產生一個單元；FR-201-02）。
@@ -316,6 +293,37 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             }
         }
     }
+}
+
+/// 目前目錄的顯示形式：家目錄縮寫為 `~/...`，取得失敗則用 `"."`。
+/// 從 `interactive_loop` 拆出，避免單一函式超過 AGENTS.md 模組化上限。
+fn current_dir_display() -> String {
+    env::current_dir()
+        .map(|dir| {
+            if let Some(home) = dirs::home_dir() {
+                if let Ok(relative) = dir.strip_prefix(&home) {
+                    format!("~/{}", relative.display())
+                } else {
+                    dir.display().to_string()
+                }
+            } else {
+                dir.display().to_string()
+            }
+        })
+        .unwrap_or_else(|_| ".".to_string())
+}
+
+/// REQ-207 FR-207-04：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；
+/// 非 TTY 不印，回傳 None）。從 `interactive_loop` 拆出，同樣為了函式長度上限。
+fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
+    if !render::interactive() {
+        return None;
+    }
+    let agents = agent.lock().unwrap().subagent_manager.list_subagents().len();
+    render::fixed_bottom_divider().ok();
+    print!("{}", render::input_prompt(name));
+    let _ = io::stdout().flush();
+    Some(render::fixed_bottom_status(agents))
 }
 
 /// 處理一個輸入單元（REQ-016）。
