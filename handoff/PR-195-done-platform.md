@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 13:19
+
+**Done：** PR #195 (D-020) 收尾全部完成：CI NOREGRESS run=49724210495 base=- known=0；docs/test-reports/D-020.md 與 docs/qa/D-020.md 已追加 PR #195 段落並 commit（8045e794）；worktree D-020-swe-20261453 已移除，branch D-020-swe-20261453 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。
