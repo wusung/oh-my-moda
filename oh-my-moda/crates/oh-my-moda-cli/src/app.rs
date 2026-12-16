@@ -4,17 +4,12 @@ use uuid::Uuid;
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
     if args.verbose {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::TRACE)
-            .init();
+        tracing_subscriber::fmt().with_max_level(tracing::Level::TRACE).init();
         tracing::trace!("Verbose mode enabled");
     } else {
-        tracing_subscriber::fmt()
-            .with_max_level(tracing::Level::INFO)
-            .init();
+        tracing_subscriber::fmt().with_max_level(tracing::Level::INFO).init();
         tracing::trace!("Verbose mode disabled");
     }
-
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
@@ -782,6 +777,7 @@ async fn run_command(
         Some(Commands::Session(session_cmd)) => {
             commands::session::run(session_cmd, args, mcp_config).await;
         },
+        Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
         Some(Commands::Mcp(mcp_cmd)) => {
             commands::mcp::run(mcp_cmd, args, mcp_config).await;
         }

@@ -3,6 +3,7 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
 mod merge_args;
+use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -42,7 +43,6 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則警告由啟動路徑統一輸出（warning_lines_once），此處不重複（避免每條規則每次啟動出現兩行）。
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -177,15 +177,12 @@ impl LoopGuard {
             .join("\n")
     }
 }
-
 // ── REQ-174: fallbackModel 備援模型鏈 ─────────────────────────────
-
 /// 格式化 fallback 切換通知（FR-174-09）：單行、無 ANSI、不含機密；
 /// 僅在實際發生切換時輸出一次。
 fn format_fallback_notice(primary: &str, chosen: &str, status: u16) -> String {
     format!("notice: model-fallback from={primary} to={chosen} reason=http_{status}")
 }
-
 /// 單一 turn 內的 fallback 狀態（FR-174-07/08）。每個 `run`/`run_streaming`
 /// 呼叫都會重建，因此下一個 turn 一定先以 primary 發出請求。
 #[derive(Default)]
@@ -271,7 +268,6 @@ impl AgenticLoop {
             scratchpad_dir: None,
         }
     }
-
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
     pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
         self.scratchpad_dir = Some(dir);
@@ -281,14 +277,12 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
-
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }
     }
-
     /// Emit an `assistant` event carrying the given generation (SA-012).
     fn emit_assistant_event(&mut self, generation: &Generation) {
         if self.event_sink.is_none() {
@@ -346,14 +340,12 @@ impl AgenticLoop {
             "session_id": session_id,
         }));
     }
-
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
         messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
         self.record_tool_result(tool_call_id, &content);
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
-
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
         if let Some(rec) = &self.history_recorder {
@@ -398,6 +390,8 @@ impl AgenticLoop {
         };
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let memory_dir =
+            crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
         // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
         if tool_name == "bash" && !settings.permissions_fail_closed {
@@ -430,6 +424,16 @@ impl AgenticLoop {
             home.as_deref(),
         );
         let interactive = std::io::stdin().is_terminal();
+        // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
+        if let Some(reason) = block_decision(
+            tool_name,
+            tool_args,
+            &cwd,
+            home.as_deref(),
+            memory_dir.as_deref(),
+        ) {
+            return ToolPermission::Deny(reason);
+        }
         // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
         let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
         match oh_my_moda_config::permission::decide(
@@ -450,7 +454,6 @@ impl AgenticLoop {
             }
         }
     }
-
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
     /// Returns the result string to use for message recording.
@@ -465,7 +468,6 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
-
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -1320,8 +1322,7 @@ impl AgenticLoop {
                     return Ok(generation);
                 }
                 Err(err) => {
-                    // REQ-245：保險絲標記（密碼分析）→ 當次請求以替代模型重試（僅 primary，
-                    // 下一輪恢復原始模型），無替代或重試失敗則落回既有錯誤處理。
+                    // REQ-245：保險絲標記失敗時，原始錯誤寫入 turn.failures；鏈非空則 continue，空則 return Err(原始錯誤)。
                     if chain_index.is_none() {
                         if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
                             if let Some(alt_model) = self.model.with_model(&to) {

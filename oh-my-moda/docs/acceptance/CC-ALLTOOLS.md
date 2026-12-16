@@ -12,3 +12,8 @@
 ## 不符合與疑點
 - #2 ❌：`--tools "bogus"` 回 exit 2 但 stderr 未列有效工具名，僅提示互動模式用法；因 REQ-016 (`--tools` 旗標實作) 尚未完成（REQ-250 §3.1 註明 main.rs 無此 arg）。
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-15 14:13:18）
+- 核對結果：qa 證據充分。條件 #1 ✅（--tools "" 空值拒絕 exit 2）；條件 #2 ❌（--tools "bogus" 回 exit 2 但 stderr 未列有效工具名，僅提示互動模式用法）；條件 #3–7 ⏭（依賴 REQ-016 --tools 旗標，未測試）。REQ-250 §6 AC-250-R04 要求未知工具名 fail-closed（exit 2，stderr 列出有效名稱），程式未做到（main.rs 無 --tools 旗標，REQ-016 未完成）。
+**分類：** 實作缺陷 —— REQ 與驗收條件清楚，只是程式未實作 --tools 旗標，導致未知工具名未 fail-closed 列出有效名稱。
+ACCEPTANCE FAIL

@@ -45,3 +45,14 @@ FR-172-09（blockReads 讀取例外）：採 OQ-4 已裁決內容。例外清單
 **退回原因：** 衝突（task PR #108 與 main 衝突，且無負責的 swe tab）。
 
 **事實核對：** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-172-swe-20261302` 分支 `SA-172-swe-20261302` 與 main 衝突，須以 `git merge main` 解衝突後 commit，再以 `task_pr.py open SA-172` 重推重新 review。不得代解；修正內容以 verify-fail 記載的實作缺陷為準（`block.rs` 型別缺陷、`block/tests.rs` `unset_no_change` 型別不一致）。
+
+## 重驗：PR #108 CI FAIL（run 49711374932）（head fdc84d69e15a1ec4d744c46ab51a83c6e6d195f6）
+**來源：** 任務分支 `SA-172-swe-20261302` 的 PR #108 CI FAIL（run 49711374932）（head fdc84d69e15a1ec4d744c46ab51a83c6e6d195f6），PR https://github.com/wusung/oh-my-moda/pull/108
+**失敗項目**：CI FAIL（run 49711374932）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 49711374932 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-172` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

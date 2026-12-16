@@ -210,6 +210,7 @@ expect deny "主 tree commit 未以 -- 指定路徑" $GH "$(bj 'git commit -m x'
 expect allow "主 tree commit -- <自己的檔案>" $GH "$(bj "git -C $R commit -m x -- a.txt" /tmp)"
 expect deny "主 tree commit -a" $GH "$(bj 'git commit -a -m x -- a.txt' "$R")"
 expect deny "主 tree commit 程式碼（9fdbd920）" $GH "$(bj 'git commit -m x -- oh-my-moda/crates/a.rs' "$R")"; expect deny "主 tree commit scripts/（絕對路徑）" $GH "$(bj "git commit -m x -- $R/scripts/py/a.py" "$R")"
+expect allow "主 tree commit qa 驗收檔（oh-my-moda/docs、tests/acceptance；2026-12-15 qa 被擋）" $GH "$(bj 'git commit -m x -- oh-my-moda/docs/acceptance/D-1.md oh-my-moda/tests/acceptance/D-1.sh' "$R")"; expect deny "主 tree commit oh-my-moda/tests/ 其他（非 acceptance）" $GH "$(bj 'git commit -m x -- oh-my-moda/docs/a.md oh-my-moda/tests/x.rs' "$R")"
 expect allow "主 tree commit 交接單（絕對路徑含 repo 名）" $GH "$(bj "git commit -m x -- $R/handoff/a.md" "$R")"
 expect deny "主 tree add -A" $GH "$(bj 'git add -A' "$R")"
 expect deny "主 tree add ." $GH "$(bj 'git add .' "$R")"
@@ -380,6 +381,10 @@ set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
 expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 set_tabs "${DEFTABS[@]}"
 # 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
+set_tabs wD:t1=lead wD:t9=swe-ommd
+expect deny "rel-tabs-on 不存在（預設停用，2026-12-14）時開 rel-swe tab" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
+why "理由指向一般 swe 名額" "rel-swe 臨時 tab 已停用"
+mkdir -p "$R/docs/coordination/.pump"; touch "$R/docs/coordination/.pump/rel-tabs-on"   # 以下舊行為（出版資源獨立）測試需開啟旗標
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t6=swe-6 wD:t7=swe-7 wD:t9=swe-ommd
 expect deny "swe 已滿（3 個，超過上限 2）時開 swe tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
 expect allow "swe 已滿仍可開 rel-swe-8（rel-swe 名額獨立）" $HP "$(bj 'herdr tab create --workspace wD --label rel-swe-8')" $ME
@@ -394,6 +399,7 @@ expect deny "rel-triage 已存在時再開第二個" $HP "$(bj 'herdr tab create
 why "理由指向 rel_start.py" "rel_start.py"
 expect allow "pane run moda 在 rel-swe-5 tab" $HP "$(bj 'herdr pane run wD:p50 moda')" $ME
 set_tabs "${DEFTABS[@]}"
+rm -f "$R/docs/coordination/.pump/rel-tabs-on"
 expect deny "在 swe-ommd 左 pane 啟動 moda" $HP "$(bj 'herdr pane run wD:p90 moda')" $ME
 expect deny "在 swe-ommd 左 pane send-text claude" $HP "$(bj 'herdr pane send-text wD:p90 "claude"')" $ME
 expect deny "agent start 到 swe-ommd 左 pane" $HP "$(bj 'herdr agent start wD:p90 codex')" $ME
@@ -428,6 +434,8 @@ why "C4 理由含階段 fix" "階段 fix"
 git -C "$W6" diff main > "$R/handoff/backup/ZT-903/ZT-903.patch"; touch -d '+1 minute' "$R/handoff/backup/ZT-903/ZT-903.patch"
 expect allow "C4 fix 階段：備份比工作樹新 → 放行關 tab" $HP "$(bj 'herdr tab close wD:t6')" $ME
 rm -rf "$R/handoff/backup" "$R/handoff/ZT-903-"*.md; g worktree remove --force "$W6"; set_tabs "${DEFTABS[@]}"
+W7=$R-wt/ZT-904-swe-7; g worktree add -q -b ZT-904-swe-7 "$W7" main; printf '# 派工\n**Task ID:** ZT-904\n\n## Reply\n結論：功能已在 main，無變更，請 Lead 裁決。\n' > "$R/handoff/ZT-904-swe-7.md"; set_tabs "${DEFTABS[@]}" wD:t7=swe-7
+expect allow "decide 階段（swe 回報無變更、0 commit、無改動）→ 放行關 tab 釋放名額（2026-12-14）" $HP "$(bj 'herdr tab close wD:t7')" $ME; rm -f "$R/handoff/ZT-904-"*.md; g worktree remove --force "$W7"; set_tabs "${DEFTABS[@]}"
 expect allow "關閉查無交接單／worktree 的 swe tab（unknown）" $HP "$(bj 'herdr tab close wD:t1')" $ME
 set_tabs "${DEFTABS[@]}" wD:t8=swe-8
 expect allow "關閉 swe tab：unknown（swe-8 無交接單）" $HP "$(bj 'herdr tab close "wD:t8"')" $ME

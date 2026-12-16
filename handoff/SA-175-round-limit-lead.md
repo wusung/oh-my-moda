@@ -13,3 +13,9 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**裁決：** 繼續推 PR #173，不排除、不作廢 SA-175，backlog SA-175 狀態維持 Deployed（不需改 Status），不移動 handoff/SA-175-merge-platform.md 到 archive（續做中）。
+
+理由：PR #168（分支 `SA-175-audit`）退回 4 輪全部為「與 main 衝突」（見 handoff/SA-175-verify-fail.md 第 37-57 段），非實作缺陷；輪數上限已達，推進器不再自動派 swe。本輪由 lead 在分支 `SA-175-qa-20261215`（worktree `oh-my-moda-wt/SA-175-qa-20261215`）重新執行 QA-SAMPLE-procedure-lead.md §4.2 D：取得真實 `cargo test` 獨立證據（`req175` 29 passed / `agent_validation_test` 1 passed / workspace 全綠），audit 檔 `oh-my-moda/docs/qa/audit/SA-175.md` 判定 AUDIT PASS（15 項 AC 全 PASS；AC-10 單元通過，端到端接線交 SA-174 跟進，非 SA-175 缺陷），滿足 AC#1（檔案最後一行 `AUDIT PASS`）。在 worktree 內以 `git merge main` 解決與 main 的 add/add 衝突（不 rebase／force），commit `5c5d3daa`（merge b4342c5e + 02ac9ce1），worktree 乾淨。以 `task_pr.py open SA-175` 重推 PR #173（head `5c5d3daa`），PR 紀錄 handoff/SA-175-merge-platform.md head 已更新為 `5c5d3daa`。
+
+**裁決完成：** 2026-12-15 14:24:12
