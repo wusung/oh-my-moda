@@ -708,6 +708,9 @@ async fn run_command(
         Some(Commands::Instance(instance_cmd)) => {
             commands::instance::run(instance_cmd);
         }
+        Some(Commands::Import { source, dry_run, yes }) => {
+            commands::import::run(source, dry_run, yes);
+        }
         Some(Commands::Doctor) => commands::doctor::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);

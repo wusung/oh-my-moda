@@ -4,6 +4,7 @@ pub(crate) mod background;
 pub(crate) mod default;
 pub(crate) mod doctor;
 pub(crate) mod forward_subagent;
+pub(crate) mod import;
 pub(crate) mod instance;
 pub(crate) mod mcp;
 pub(crate) mod memory;

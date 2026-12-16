@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-214-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 50f1235ff9699d40bbf502b3a78ecb730a4edf73
+**Review：** PASS
+
+審查摘要：PR #214（SA-087-swe-20261506，head 50f1235f）實作 REQ-067 `ommd auto-mode` 子命令群組（config／defaults／critique／reset，配套 --label／--model／-y／--yes）。逐條核對 REQ-067 規格與 AC-067-01～AC-067-05：config 輸出使用者覆寫後的生效設定（effective() 以 user.or(defaults) 逐類別合併，缺 autoMode 時與 defaults 等價，滿足 AC-067-01／AC-067-06）；defaults 支援 --label 不分大小寫前綴過濾（滿足 AC-067-03）；critique 僅在偵測到自訂規則時呼叫模型 API（--model 優先，否則用 settings.model_name()，僅 critique 發起網路請求，符合 NFR-067-01）；reset 移除 autoMode 區段，無 -y 且非互動時拒絕並提示，無 autoMode 區段時 no-op 且退出碼 0、設定檔內容不變（滿足 AC-067-04／AC-067-05），寫入採暫存檔＋rename 原子操作（NFR-067-02）。reset -y 後 config 與 defaults 完全相同（AC-067-02）。
+
+檢查項目：改動僅限 docs/notes/swe/SA-087.md 與 crates/ 下的 Rust 原始碼（app.rs、args.rs、commands/mod.rs、settings.rs 及新增 commands/auto_mode/ 五檔）；無 scripts／hooks／.claude／.github／AGENTS.md 變更；無巢狀重複目錄、備份／暫存檔、衝突標記或憑證。settings.rs 新增 AutoModeRule／AutoModeSettings、Settings.auto_mode 欄位（rename "autoMode"）、default_auto_mode_settings() 與 from_file 中的 section!("autoMode")，與現有 model_name()／model_endpoint_or_default()／model_api_key() 接口相符；clap 子命令與 app.rs 分發臂已完整登記。
+
+未發現正確性缺陷、既有行為刪除、憑證洩漏或與任務無關的改動；建議合入 main。

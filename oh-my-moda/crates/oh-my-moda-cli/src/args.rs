@@ -184,30 +184,23 @@ pub struct Args {
     /// Print version
     #[arg(short = 'v', short_alias = 'V', long = "version", action = clap::ArgAction::Version)]
     pub(crate) version: Option<bool>,
-
     /// Verbose output
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) verbose: bool,
-
     /// Enable device code flow authentication mode
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) device_code_flow: bool,
-
     #[command(subcommand)]
     pub(crate) command: Option<Commands>,
-
     /// Download startup files
     #[arg(long)]
     pub(crate) startup_download: bool,
-
     /// Load plugins from the specified directory or .zip file
     #[arg(long)]
     pub(crate) plugin_dir: Option<String>,
-
     /// Download a plugin .zip from the specified URL and load it for this session
     #[arg(long, value_name = "URL")]
     pub(crate) plugin_url: Option<String>,
-
     /// --tools flag to specify which built-in tools to make available.
     // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
@@ -218,7 +211,6 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-
     /// Print the response to stdout and exit (non-interactive). The prompt is taken
     /// from positional PROMPT arguments, or from stdin when none are given and stdin
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
@@ -227,16 +219,13 @@ pub struct Args {
     /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
-
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
     #[arg(long, value_name = "PATH")]
     pub(crate) json_schema: Option<std::path::PathBuf>,
-
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-
     /// Maximum number of agentic loop turns (iterations) before the loop stops.
     /// Applies to `--print` mode only; interactive mode rejects this flag with
     /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
@@ -248,11 +237,9 @@ pub struct Args {
     /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
     pub(crate) output_format: String,
-
     /// Include raw SSE stream_event events in stream-json output (requires --output-format stream-json)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) include_partial_messages: bool,
-
     /// Model to use for this invocation (overrides settings model.name / OMMD_MODEL)
     #[arg(long, value_name = "NAME")]
     pub(crate) model: Option<String>,
@@ -597,6 +584,18 @@ pub(crate) enum Commands {
     Doctor,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// Import settings from other AI coding tools (REQ-068：codex/gemini/cursor）。
+    Import {
+        /// 來源代理（codex／gemini／cursor）；未提供時啟動互動式選擇。
+        #[arg(value_name = "SOURCE")]
+        source: Option<String>,
+        /// 僅列出將匯入的項目與目標路徑，不寫入任何檔案。
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        dry_run: bool,
+        /// 跳過互動確認；非互動模式下必須以 --yes=<digest> 提供 digest。
+        #[arg(short = 'y', long, num_args = 0..=1, value_name = "DIGEST")]
+        yes: Option<Option<String>>,
+    },
 }
 
 #[derive(Debug, clap::Subcommand)]
