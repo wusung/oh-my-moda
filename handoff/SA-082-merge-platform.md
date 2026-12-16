@@ -22,3 +22,5 @@
 **git log --oneline main..HEAD：**
 f8169b01 SA-082: 解決與 main 的合併衝突，重推 PR #210
 a36f8b48 SA-082: Implement background session commands (agents/attach/logs/stop/rm/respawn) with --bg
+
+**已合入：** PR #210 6622ea310a81ed421314ad9165523c26e9ba5f27（pr_merge.py）
