@@ -33,3 +33,5 @@ AC-058-01/02/03 三項於部署二進位 78bf1e5c 以 `error: unexpected argumen
 驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全區 0 失敗；`cargo test -p oh-my-moda-cli --test no_chrome`：3 passed, 0 failed。
 
 **純文件：** 是
+
+**已合入：** PR #197 3b34a750497b7cf42e08123b5b83968ae093cebf（pr_merge.py）
