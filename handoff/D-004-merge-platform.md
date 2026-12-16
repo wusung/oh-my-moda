@@ -28,3 +28,5 @@ b3d04139 D-004: Redo instance.rs 從 .result.root_pane.pane_id 取得 pane_id，
 驗收條件總結：AC1 ✅、AC2 ✅（本環境證據）、AC3 ✅、AC4 ✅（本環境證據；CI 為最終判定，使用者 2026-12-14）。
 
 範圍遵守：僅修本任務問題；未新增非本任務檔案；未改動 backlog（D-004 已為 Redo/Medium，歸 lead）。
+
+**已合入：** PR #192 a2ddb1779767dfcef0f3e379a7a2742749c7bc13（pr_merge.py）
