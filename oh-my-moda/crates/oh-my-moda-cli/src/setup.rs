@@ -1,4 +1,7 @@
 use crate::*;
+use crate::args::Args;
+use serde_json::Value;
+use std::path::Path;
 
 /// Copy a directory recursively from `src` to `dst`.
 pub(crate) fn copy_dir<P: AsRef<std::path::Path>, Q: AsRef<std::path::Path>>(src: P, dst: Q) -> std::io::Result<()> {
@@ -239,6 +242,53 @@ pub(crate) async fn validate_model_override(settings: &Settings, requested: &str
         Err(e) => {
             eprintln!("ommd: {}", e);
             std::process::exit(1);
+        }
+    }
+}
+
+/// REQ-022: 從 JSON/YAML 設定檔載入設定值。
+///
+/// 優先嘗試 JSON 解析，失敗再嘗試 YAML。設定檔缺失（讀檔失敗）或兩種
+/// 格式皆無法解析時回傳 Err，由呼叫者印出 `Error: invalid config file`
+/// 並以非零退出碼結束。
+pub(crate) fn load_config_file(path: &Path) -> Result<Value, ()> {
+    let contents = std::fs::read_to_string(path).map_err(|_| ())?;
+    let value: Value = serde_json::from_str(&contents)
+        .or_else(|_| serde_yaml::from_str(&contents).map_err(|_| ()))
+        .map_err(|_| ())?;
+    Ok(value)
+}
+
+/// REQ-022: 將設定檔中的選項套用到尚未明確提供的 CLI 欄位。
+///
+/// 僅在對應欄位為 `None` 時套用，讓 CLI 旗標優先於設定檔；未提供的
+/// 則保留預設值。
+pub(crate) fn apply_config_overrides(args: &mut Args, config: &Value) {
+    let Some(map) = config.as_object() else {
+        return;
+    };
+    if args.model.is_none() {
+        if let Some(m) = map.get("model").and_then(|v| v.as_str()) {
+            args.model = Some(m.to_string());
+        }
+    }
+    if args.max_tokens.is_none() {
+        if let Some(t) = map.get("max_tokens").and_then(|v| v.as_str()) {
+            args.max_tokens = Some(t.to_string());
+        }
+    }
+}
+
+/// REQ-022: 載入 `--config` 設定檔並套用覆寫；設定檔缺失或格式錯誤時
+/// 印出 `Error: invalid config file` 並以非零退出碼結束。
+pub(crate) fn apply_config(args: &mut Args) {
+    if let Some(path) = args.config.as_deref() {
+        match load_config_file(path) {
+            Ok(config) => apply_config_overrides(args, &config),
+            Err(()) => {
+                eprintln!("Error: invalid config file");
+                std::process::exit(1);
+            }
         }
     }
 }
