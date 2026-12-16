@@ -2,7 +2,7 @@
 **From:** 推進器（review-start.sh，自動）
 **To:** review（非常駐 tab）
 **Background:** 任務 SA-073 的 PR #164（swe 分支 `SA-073-swe-20261401`）等 review（作者、審查者、合併者分開：你只審，合併由 platform 經腳本或使用者執行）。CI 的 build／test／lint 與 merge-guard 由腳本另外判定。你的判定決定是否合入 main：PASS → platform 以腳本用 merge commit 合併（碰資源類／策略面則改由使用者在 GitHub 合併）；FAIL → 退回該任務在原分支修正後重推。
-**PR head：** 6801d9809aa471f451020a9ff068fb1225a04910
+**PR head：** 4eac9117dc192769916cfe46c38e48a099279901
 **Scope:** 只審查、只讀。你只有 Read／Grep／Glob／Edit／Write；唯一可寫的是本單最後的 Reply 區。審查資料都在 /home/ubuntu/Workspace/oh-my-moda/docs/coordination/.review/PR-164/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。
 
 ## 本批任務
@@ -15,12 +15,13 @@
 2. Read 上表的 PR 紀錄（swe 寫的說明與驗收條件、REQ 編號）；有 REQ 編號就用 Grep（pattern `REQ-<編號>`，path /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa，files_with_matches）找到檔案後 Read 其功能描述與驗收條件。
 3. Read 上表列出的 diff 檔，全部讀完（檔案長就用 offset 分段讀到結尾）。
 4. 核對：改動是否符合驗收條件與 REQ；有無明顯正確性 bug（邏輯錯、panic／unwrap 於使用者輸入、錯誤被吞掉）、刪掉既有行為、與任務無關的改動、改 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外不會編譯的 .rs、憑證。有疑義但不確定是缺陷 → 分類寫「需求待釐清」。
-5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `6801d9809aa471f451020a9ff068fb1225a04910`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
+5. 用 Edit 在本單最後一行（Reply 標題行，括號註明判定寫在此行之後）之後寫判定（old_string＝Read 本單取得的最後一行，逐字複製；全檔只有它是完整的標題行）。格式：「**Head：** <PR head 40 位>」下一行「**Review：** PASS」或「**Review：** FAIL」（全單各一行、不放在 ``` 區塊或 > 引用內）；FAIL 時每個有問題的任務一行「- <TaskID>｜實作缺陷｜<理由>」或「- <TaskID>｜需求待釐清｜<理由>」（沒問題的任務不列，摘要寫成一般段落、不用清單符號）。Head 照抄 `4eac9117dc192769916cfe46c38e48a099279901`（40 位，不可縮短）。要改判定就 Edit 原有的兩行，不要再加一組。
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-164-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-
-**Head：** 6801d9809aa471f451020a9ff068fb1225a04910
+**Head：** 4eac9117dc192769916cfe46c38e48a099279901
 **Review：** PASS
 
-SA-073 `--max-tokens` 實作符合 REQ-015 與 AC-015-01／AC-015-02：`--max-tokens` 接受字串並轉為 u32，小於 1 或非整數時以純文字 `Error: invalid max-tokens value` eprintln 並 exit 1；有效值寫入 `OMMD_MAX_TOKENS`，anthropic.rs 兩處 payload 與 moda.rs 均讀取環境變數（缺省 4096／不寫入欄位），未提供時使用模型預設。改動僅限 SA-073 相關 7 檔（args.rs、main.rs、max_tokens.rs、anthropic.rs、moda.rs、REQ-015-max-tokens.md 例外註記、swe 筆記），無無關檔、無備份暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證。NFR-015-02 與 AC-015-02 衝突已以 AC-015-02 為準，並在 REQ-015-max-tokens.md 註記純文字例外；其餘 NFR 修訂由 SA 與 lead 另行處理，不在本 PR 實作。CI build／test／lint 與 merge-guard 由腳本另行判定，不在此判定範圍內。
+SA-073（PR #164，head 4eac9117dc192769916cfe46c38e48a099279901）實作 REQ-015 `--max-tokens`：args.rs 新增 `max_tokens: Option<String>` 參數；main.rs 在 tokio runtime 啟動前呼叫 `max_tokens::apply_max_tokens`，合法值寫入 `OMMD_MAX_TOKENS`，值小於 1 或非整數則印出 `Error: invalid max-tokens value` 並 `exit(1)`；anthropic.rs 與 moda.rs 從環境讀取並傳遞至 Anthropic Messages API，未提供時維持預設 4096（anthropic.rs 明確帶入）或不帶欄位（moda.rs），符合 FR-015-01/02/03 與 AC-015-01/02。REQ-015-max-tokens.md 已依 PM 2026-12-15 11:42 釐清，以 AC-015-02 純文字為準、NFR-015-02 註記純文字例外。
+
+檢查結果：驗收條件與 REQ 皆符合；無刪除既有行為、無與任務無關異動（7 改檔皆屬本任務）、無 scripts／hooks／.claude／.github／AGENTS.md 異動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。CI build/test/lint 與 merge-guard 由腳本另行判定，本判定僅就程式碼正確性與需求符合性。

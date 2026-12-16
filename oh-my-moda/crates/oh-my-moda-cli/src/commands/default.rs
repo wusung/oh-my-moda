@@ -68,7 +68,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         } else {
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
-    } else if args.print {
+    } else if args.print && !args.run {
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
@@ -294,11 +294,12 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
 }
 
 // REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。
-// 載入失敗以 stderr 警告並繼續啟動，不阻斷 --print（FR-213-04）。
+// --agents-file 的讀檔錯誤與 JSON 解析錯誤須在 stderr 顯示明確錯誤，並使 --print 以非零結束碼退出（AC-213-02／AC-213-03）；不再僅警告後繼續啟動。
 fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_file: bool) {
     if let Some(agents_input) = agents {
         if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, agents_file) {
-            eprintln!("Warning: failed to load agent types: {}", e);
+            eprintln!("Error: failed to load agent types: {}", e);
+            std::process::exit(1);
         }
     }
 }
