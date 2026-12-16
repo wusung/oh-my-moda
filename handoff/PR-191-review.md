@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-191-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9c59977491f64431683be017875d7c51b0eeb162
+**Review：** PASS
+
+摘要：CC-ALLTOOLS 單一任務，符合 REQ-250 AC-250-R04：`--tools "bogus"` 在 clap CLI 解析時即 fail-closed 失敗，stderr 輸出 `unknown tool '...'; valid tools: ...` 並列出 `valid_builtin_tool_names()` 完整合法名稱，clap 結束代碼為 2；`--tools ""` 行為不變，仍拒絕（exit 2）。`parse_tools` 與內建工具白名單已由 args.rs 遷入 tools.rs，args.rs 僅保留一行委派；新增 tools/tests.rs 六筆單元測試，覆蓋空值、僅空白、合法名稱（含大小寫與 `default`）、逗號分割、未知工具名列出合法清單、混合合法與無效。白名單與 register_effective_tools 的 match 分支一致（fs、webfetch、enter_plan_mode、exit_plan_mode、agent、memory、mcp 及 subagent 家族皆有對應分支）。checks.md 自動檢查：無巢狀重複目錄、無備份暫存檔、無衝突標記、未觸碰 scripts／hooks／.claude／.github／AGENTS.md、無資源／策略類路徑、無疑似憑證。未引入明顯正確性缺陷，亦未刪除既有行為，無與任務無關的改動。

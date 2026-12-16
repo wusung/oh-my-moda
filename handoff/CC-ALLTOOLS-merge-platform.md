@@ -26,3 +26,5 @@ Acceptance conditions addressed (docs/acceptance/CC-ALLTOOLS.md):
 - #3-7 ⏭: remain document/REQ layer checks (REQ-016 dependency), unchanged by this redo.
 
 Fix against return cause: unknown tool name fail-closed at CLI parse, listing valid names.
+
+**已合入：** PR #191 4a76104b9e0fd180980f9b5c201b18338b2d357a（pr_merge.py）

@@ -17,3 +17,23 @@ D-020 D-022 SA-058 SA-065 SA-066 SA-070 SA-211 SA-213 SA-215 SA-217 SA-238 SA-24
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md
 
 ## Reply
+
+逐項結論與 `git log main --oneline --grep <ID>` 證據（已於 Bash 實執並貼輸出）：
+
+- D-020 — Deployed。PR #156 (950d264b Merge) 已合入 main；AC 完成，Status Pending → Deployed（合併待出版中介態，PM 判定 PASS 才標 Done）。
+- D-022 — Deployed。PR #157 (97d8c720 Merge) 已合入 main；Status Pending → Deployed。
+- SA-058 — Deployed。PR #162 (35f56920 Merge) 已合入 main；--no-chrome 驗收通過；Status Pending → Deployed。
+- SA-065 — Deployed。PR #143 (62fae8c4 Merge) 已合入 main；ommd doctor 子命令實作完成；Status Pending → Deployed。
+- SA-066 — Deployed。PR #145 (68a262e9 Merge) 已合入 main；mcp add/add-json --client-secret 缺陷修正；Status Pending → Deployed。
+- SA-211 — Deployed。PR #142 (01d7a8fd Merge) 已合入 main；--project 選項實作；Status Pending → Deployed。
+- SA-213 — Deployed。PR #171 (b472180c Merge) 已合入 main；Status Pending → Deployed。
+- SA-215 — Deployed。PR #140 (4d92d5d8 Merge) 已合入 main；兩項修正已併入 main；Status Pending → Deployed。
+- SA-217 — Deployed。PR #117 (8460aa6d Merge) 已合入 main；agent-prompt 子命令實作；Status Pending → Deployed。
+- SA-238 — Deployed。PR #119 (a37a49d6 Merge) 已合入 main；Status Pending → Deployed。（lead 曾輪數上限裁決保持 Pending，但 PR 已合入，故改 Deployed；回歸 lifecycle §5 C 流程，PM 判定 PASS 才標 Done。）
+- SA-242 — Deployed。PR #120 (26b5750e Merge) 已合入 main；Status Pending → Deployed。
+- SA-250 — Deployed。PR #149 (2e33a1e4 Merge) 已合入 main；Status Pending → Deployed。
+- SA-255 — Deployed。PR #154 (23aa7bfe Merge) 已合入 main；啟動畫面歡迎框對齊；Status Pending → Deployed。
+- SA-258 — Deployed。PR #189 (0273ed75 Merge) 已合入 main；Status Pending → Deployed。
+- SA-070 — 保持 Pending。main 僅有 release-plan 0.7.0 排除紀錄（ee04ac73 等），無 merge commit；PR #152 已退回輪數上限、未合併；不改 Status。
+
+不動：SA-212 已 Done（acceptance ACCEPTANCE PASS + 已部署，不在本單 15 項內，不動）；8 列重複殘列待 PM 刪除（lead 勿碰）。以上 14 項已在同一個 commit 以 Edit 逐列改 Status（backlog.md 只提交這一檔，禁止 git add -A / commit -a）。不派 swe 做已合入項目。
