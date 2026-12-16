@@ -298,6 +298,31 @@ class TaskMerge(Repo):
         self.ci(0, f"RUN 80 commit={self.h}\nCI PASS\n")   # 同一 head 重跑 CI 通過 → 恢復
         self.assertTrue(self.run_merge().startswith("PR MERGED #60"))
 
+    def test_ci_fail_same_as_main_waits_then_rejects_with_hint(self):
+        """2026-12-16：PR 的 CI 失敗與 main 自己的失敗相同 → WAIT（不寫 verify-fail）；main 修好後照舊退回並附「併最新 main 重推」提示。"""
+        self.verdict("PASS")
+        self.ci(1, f"RUN 78 commit={self.h}\nJOB lint failure\nCI FAIL 78 job=lint\n")
+        red = {"status": "fail", "sha": "a" * 40, "run": "900", "jobs": ["lint"], "tests": [], "aborts": [], "build": False}
+        with mock.patch("main_broken.main_state", return_value=red):
+            last = self.run_merge("check")
+        self.assertRegex(last, rf"^PR WAIT #60 \S+ {self.h} CI 失敗與 main 相同（main {'a' * 12} 壞了")
+        self.assertFalse(self.vf().exists(), "main 壞了不是 PR 的錯：不寫 verify-fail")
+        self.assertFalse(any(c[:2] == ("pr", "edit") or c[:2] == ("pr", "comment") for c in self.calls))
+        with mock.patch("main_broken.main_state", return_value={"status": "pass", "sha": "b" * 40, "run": "901"}):
+            last = self.run_merge("check")
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）"), last)
+        self.assertIn("main 已修好", self.vf().read_text())
+        self.assertIn("git merge origin/main", self.vf().read_text())
+
+    def test_ci_fail_other_job_than_main_rejects(self):
+        self.verdict("PASS")
+        self.ci(1, f"RUN 78 commit={self.h}\nCI FAIL 78 job=scripts-e2e\n")
+        red = {"status": "fail", "sha": "a" * 40, "run": "900", "jobs": ["lint"], "tests": [], "aborts": [], "build": False}
+        with mock.patch("main_broken.main_state", return_value=red):
+            last = self.run_merge("check")
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）"), last)
+        self.assertNotIn("main 已修好", self.vf().read_text())
+
     def test_ci_commit_mismatch_and_pending_wait(self):
         self.verdict("PASS")
         self.ci(0, f"RUN 77 commit={'d' * 40}\nCI PASS\n")

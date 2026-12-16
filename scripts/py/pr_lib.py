@@ -855,7 +855,15 @@ def run_json(cmd, timeout=60, cwd=None):
 def land_fail_msg(ctx, n, head, why):
     """pr-land.sh 的 FAIL 通知（2026-12-09 由 bash fail_msg 搬入）。"""
     return (f"【回覆 coordinator】pr-land.sh：PR #{n}（head {head[:12]}）不合併：{safe_text(why, 400)}。"
-            f"請在 pr/ 分支修正、commit 後執行 bash {ctx.root}/scripts/pr-open.sh 重推，review tab 會重新審查新 head（PASS＋auto 由推進器以 pr-merge.sh 合併）。")
+            f"請在 pr/ 分支修正、commit 後執行 bash {ctx.root}/scripts/pr-open.sh 重推，review tab 會重新審查新 head（PASS＋auto 由推進器以 pr-merge.sh 合併）。"
+            + main_broken_hint(ctx, n, head))
+
+
+def main_broken_hint(ctx, n, head):
+    """此 head 先前因 main 壞掉而 WAIT（main_broken.py）→ 附「併最新 main 重推」提示；否則 ""。"""
+    import main_broken   # 延遲載入：main_broken 匯入本檔
+    h = main_broken.green_hint(ctx, n, head)
+    return f"（{h}）" if h else ""
 
 
 def premerge(ctx, n, head, apd, requ, use_review, mb, mode, ap):

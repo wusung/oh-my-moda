@@ -775,6 +775,18 @@ rm -f "$L/tabs.json" "$L/panes.json"
 OUT=$(cd "$R" && PR_POLL=99999 python3 -I "$R/scripts/py/pr_pump.py" --root "$R" scan --batch-state "" 2>&1)
 ok "K2 scan：該任務沒有 swe tab → 寫衝突退回單（規則 10 swe-fix 開 swe），不推 lead" bash -c '! grep -q "wD:pT" <<<"$1" && grep -q "^\*\*退回原因：\*\* 衝突" "$2" && grep -q "^\*\*分類：\*\* 實作缺陷" "$2"' _ "$OUT" "$R/handoff/SA-952-verify-fail.md"
 
+echo "== 24 main CI 壞了（2026-12-16）：PR 的 CI 失敗與 main 相同 → WAIT（不快取、不通知）；main 修好 → FAIL，通知附「併 main 重推」提示"
+mkpr pr/main-red scripts/mr.sh m1; open_ pr/main-red "mr" "$BODY"; NM=$(grep -oP '^PR OPEN #\K[0-9]+' <<<"$OUT"); HM=$(g rev-parse pr/main-red); approve "$NM" "ok" >/dev/null
+cires "$HM" 1 "CI FAIL 99 job=lint"; MS=$R/docs/coordination/.pump/main-ci-state; mkdir -p "${MS%/*}"
+printf '{"status":"fail","sha":"%s","run":"900","jobs":["lint"],"tests":[],"aborts":[],"build":false}' "$(printf 'a%.0s' {1..40})" > "$MS"
+: > "$L/herdr.log"; land "$NM"
+ok "與 main 相同 → PR WAIT（exit 2）" bash -c '[[ $(tail -1 <<<"$1") == "PR WAIT #$3 CI 失敗與 main 相同（main aaaaaaaaaaaa 壞了，run 900；"* ]] && [ "$2" = 2 ]' _ "$OUT" "$RC" "$NM"
+ok "WAIT 不通知 coordinator、不寫 CI 失敗快取" bash -c '[ "$(grep -c "agent prompt wD:p12" "$1")" = 0 ] && ! ls "$2/.pr-land-cache/$3-"* >/dev/null 2>&1' _ "$L/herdr.log" "$R/docs/coordination" "$NM"
+printf '{"status":"fail","sha":"%s","run":"900","jobs":["scripts-e2e"],"tests":[],"aborts":[],"build":false}' "$(printf 'a%.0s' {1..40})" > "$MS"
+land --check "$NM"; ok "main 失敗的是別的 job → 照舊 PR FAIL" last "^PR FAIL #$NM CI FAIL 99 job=lint$"
+rm -rf "$R/docs/coordination/.pr-land-cache"; printf '{"status":"pass","sha":"%s","run":"901"}' "$(printf 'b%.0s' {1..40})" > "$MS"
+land "$NM"; ok "main 修好 → PR FAIL，通知 coordinator 附「併最新 main 重推」提示" bash -c '[[ $(tail -1 <<<"$1") == "PR FAIL #$3 CI FAIL 99 job=lint" ]] && grep -q "main 已修好" "$2"' _ "$OUT" "$L/herdr.log" "$NM"
+
 echo "== 20 SAFE：真 repo 與真 HOME 的相關狀態沒有被動到"
 ok "真 repo 的 pr/ 分支、登記目錄、同步標記、快取、通知紀錄前後相同" [ "$(safe_snap)" = "$SAFE0" ]
 

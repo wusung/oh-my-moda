@@ -7,7 +7,6 @@ use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum SubagentCommands {
     /// Create a new subagent
@@ -147,7 +146,6 @@ NON-INTERACTIVE (-p / --print, REQ-012)
   Environment: OMMD_NONINTERACTIVE=1 is set in the environment of the
   non-interactive run (visible to tool subprocesses).
   "#;
-
 #[derive(Debug, clap::Parser)]
 #[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
