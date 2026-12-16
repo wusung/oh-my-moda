@@ -8,12 +8,10 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
-
 struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
-
 #[async_trait]
 impl Model for MockModel {
     async fn generate(
@@ -35,7 +33,6 @@ impl Model for MockModel {
             })
         }
     }
-
     async fn stream(
         &self,
         _prompt: &str,
@@ -53,16 +50,13 @@ impl Model for MockModel {
         Ok(Box::pin(stream))
     }
 }
-
 // Simple test tool that returns a fixed response
 struct TestTool;
-
 #[async_trait]
 impl Tool for TestTool {
     fn name(&self) -> &'static str {
         "test_tool"
     }
-
     fn description(&self) -> &'static str {
         "A test tool for verification"
     }
@@ -97,12 +91,8 @@ fn as_any(&self) -> &(dyn Any + 'static) {
 
 #[tokio::test]
 async fn test_tool_calling_flow() {
-    // Create a mock model that will:
-    // 1. First call: return a tool call to test_tool
-    // 2. Second call: return a final answer after seeing the tool result
     let mock_model = MockModel {
         responses: vec![
-            // First response: ask to use the test tool
             Generation {
     usage: None,
                 text: "I'll use the test tool to process this input.".to_string(),
@@ -112,7 +102,6 @@ async fn test_tool_calling_flow() {
                     args: json!({ "input": "hello world" }),
                 }],
             },
-            // Second response: final answer after seeing tool result
             Generation {
     usage: None,
                 text: "The test tool processed 'hello world' and returned: Processed: hello world".to_string(),
@@ -173,41 +162,33 @@ fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
 
 #[tokio::test]
 async fn test_permission_checking() {
-    // SA-153 矩陣（預設無任何規則、無 fail-closed）：
-    // Manual: 唯讀放行、其餘提示
     let loop_ = loop_with_mode(PermissionMode::Manual);
     assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"}))));
     assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
     assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
 
-    // AcceptEdits: 唯讀／檔案編輯放行；fs 指令 cwd 內放行；其餘提示
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
     assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
     assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"}))));
     assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
     assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"}))));
-    // cwd 內 fs 指令（mkdir/touch 等）自動放行
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
     assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd)), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
-    // BypassPermissions: 全部放行（deny 規則除外——見規則測試）
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
     assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"}))));
     assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
 
-    // DontAsk: 未命中 allow 一律拒絕
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
     assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
     assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
 
-    // Plan: 唯讀放行；寫入類提示
     let loop_ = loop_with_mode(PermissionMode::Plan);
     assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
     assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
     assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
 
-    // Auto: 全部放行（無 classifier）
     let loop_ = loop_with_mode(PermissionMode::Auto);
     assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
     assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
@@ -259,7 +240,6 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    // Auto target: prompt is answered without any stdin interaction
     assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
 }
 
@@ -275,7 +255,6 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
-    // Deny target: prompt is denied without any stdin interaction
     assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
 }
 
@@ -704,6 +683,7 @@ fn test_max_iterations_legacy_fallback_and_new_name_wins() {
 enum MockOutcome {
     Gen(Generation),
     Http(u16),
+    HttpCryptanalysis,
     Transport,
 }
 
@@ -759,6 +739,11 @@ impl Model for ScriptedModel {
                 host: "mock.local".to_string(),
                 status,
                 snippet: "SECRET-BODY".to_string(),
+            })),
+            MockOutcome::HttpCryptanalysis => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
+                host: "mock.local".to_string(),
+                status: 403,
+                snippet: "cryptanalysis flagged: message refused".to_string(),
             })),
             MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
         }
@@ -972,4 +957,19 @@ async fn fallback_sticky_within_turn_across_tool_iterations() {
         world_calls(&world),
         vec!["primary".to_string(), "fb-a".to_string(), "fb-a".to_string()]
     );
+}
+#[tokio::test]
+async fn safeguard_cryptanalysis_switches_to_alternative() {
+    // AC-245-01／02：primary 標記密碼分析，切換替代模型並取得回應。
+    for (primary, alt, alt_text) in [
+        ("Fable 5.2", "Fable 5.1", "from Fable 5.1"),
+        ("Opus 5.5", "Opus 5", "from Opus 5"),
+    ] {
+        let world = fallback_world(&[(primary, vec![MockOutcome::HttpCryptanalysis]), (alt, vec![MockOutcome::text(alt_text)])]);
+        let model = ScriptedModel::new(primary, world.clone());
+        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&[alt]));
+        let out = loop_.run("hi".to_string(), None).await.expect("替代模型應取得回應");
+        assert!(out.contains(alt_text));
+        assert_eq!(world_calls(&world), vec![primary.to_string(), alt.to_string()]);
+    }
 }
