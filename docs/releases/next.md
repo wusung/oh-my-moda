@@ -1,4 +1,4 @@
-# 出版計畫（PM，2026-12-16 21:39:04；scripts/release-plan.sh 產生）
+# 出版計畫（PM，2026-12-16 22:05:55；scripts/release-plan.sh 產生）
 
 **版號：** 0.7.0
 **排除：** SA-010 SA-205 SA-208 SA-209 SA-070
