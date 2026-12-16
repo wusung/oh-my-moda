@@ -3,7 +3,6 @@ use crate::commands::auth::AuthCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -221,8 +220,7 @@ pub struct Args {
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
-
-    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
+/// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
 
@@ -499,7 +497,6 @@ pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
         Ok(tools)
     }
 }
-
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
