@@ -56,3 +56,8 @@
 - 排序理由：使用者 2026-12-16 明確指示「要的。這個都不要再反問我問題。資料不足看直接拿我給的，或是網路上查資訊 自行補充到可以開工」，SA-210 為使用者直接要求的固定底部 bar 需求，REQ-207 已由 sa 補充固定底部區 FR/AC，故由 Redo 重排為 Pending 最高優先，交 lead 派 moda swe 實作。不改程式碼，不改其他 REQ 既有條目。
 - Commit：3f2112c5ef54877761b1cbfb8051802085038463（`git log -1 --format=%h` = 3f2112c5）
 - 已以 herdr agent prompt wD:pT 通知 lead 派 moda swe，附本單路徑 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-210-fixed-bar-sa-pm.md。
+
+**步驟 1–4 完成（sa）：**
+- 讀取截圖 docs/evidence/SA-210-cc-fixed-bar-20261216.png 與 REQ-207 全檔；查官方文件 https://code.claude.com/docs/en/statusline 與 https://code.claude.com/docs/en/interactive-mode 補充底部區、多行輸入、重繪事實。
+- Edit REQ-207：補充「Claude Code 行為（來源）」段（截圖路徑與官方文件網址）、新增 FR-207-14（固定底部區：進度列／上分隔線／輸入列 `❯ `／下分隔線／狀態列／模式列；底部區固定、對話上方捲動；SIGWINCH 重繪；多行輸入往上長高；不印獨立 assistant 行；狀態列預設照 Claude Code 並與 REQ-076 互補）、新增 AC-207-14（固定底部區結構）、AC-207-15（pty 實測驗收，不再只用管道輸出）、開放問題與變更紀錄補充。
+- Commit：b4a19ecd `SA-210: REQ-207 補固定底部區（使用者 2026-12-16 截圖）`（`git log -1 --format=%h` = b4a19ecd），分支 sa-210-fixed-bar，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-210-fixed-bar-sa，基於 main b446b9c5；未碰 main tree。

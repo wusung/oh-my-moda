@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-215-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4312144ab9c50ced3fc9d0e38556affec7a19daa
+**Review：** PASS
+
+自動檢查無備份/暫存檔、無衝突標記、無憑證外洩；非 crates/ 改動皆與任務相關。commit 訊息與實際 diff 一致：規則 6 以 `qa_gate.py order` 取代 pump.sh 內建 awk 去重，新增 `.pump/promote-wait-ids` 正式版阻斷項排最前、每輪只推一個 PM 候選（SA-248 不再排在 SEC-ommd-env 之後）；swe-ommd-reload.sh 修正交接單路徑重複後綴（SA-079-swe-ommd-swe-ommd.md）並優先用實際存在的檔；reference 與 scripts.md 已同步更新；新增兩支測試與實作行為一致。未發現正確性缺陷、既有行為刪除、無關改動或防護繞過。
