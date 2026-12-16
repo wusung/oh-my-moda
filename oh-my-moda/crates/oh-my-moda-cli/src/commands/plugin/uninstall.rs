@@ -1,25 +1,23 @@
 use crate::*;
-use super::state::{load_registry, save_registry};
+use super::state::{find_plugin, load_registry, save_registry};
 
 pub(crate) fn run(plugin: String, purge: bool) {
     let mut reg = match load_registry() {
         Ok(reg) => reg,
         Err(e) => {
-            eprintln!("Error: 讀取外掛註冊失敗：{e}");
+            eprintln!("Error: PLG_UNINSTALL_READ 讀取外掛註冊失敗：{e}");
             std::process::exit(1);
         }
     };
 
-    let before = reg.plugins.len();
-    reg.plugins.retain(|p| p.name != plugin);
-
-    if reg.plugins.len() == before {
-        eprintln!("Error: 找不到外掛 '{}'", plugin);
+    let Some(pos) = find_plugin(&reg, &plugin) else {
+        eprintln!("Error: PLG_UNINSTALL_NOT_FOUND 找不到外掛 '{}'", plugin);
         std::process::exit(1);
-    }
+    };
+    reg.plugins.remove(pos);
 
     if let Err(e) = save_registry(&reg) {
-        eprintln!("Error: 儲存外掛註冊失敗：{e}");
+        eprintln!("Error: PLG_UNINSTALL_SAVE 儲存外掛註冊失敗：{e}");
         std::process::exit(1);
     }
 

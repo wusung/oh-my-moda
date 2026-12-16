@@ -10,7 +10,7 @@ pub(crate) fn run(plugin: String) {
             println!("  Found {} skill(s)", count);
         }
         Err(e) => {
-            println!("✗ Plugin '{}' validation failed: {}", plugin, e);
+            eprintln!("Error: PLG_VALIDATE {} 驗證失敗：{}", plugin, e);
             std::process::exit(1);
         }
     }
