@@ -65,8 +65,8 @@ pub(crate) async fn run(
         headers.insert(k, v);
     }
 
-    let _ = resolve_client_secret(client_secret.as_deref(), &name)?;
-
+    // client_secret 不寫入設定檔（NFR-066-01）：非 --web 的 add 不需要秘密，
+    // OAuth 登入由 `ommd mcp login` 另行處理；這裡不提示也不儲存。
     let cwd = std::env::current_dir().context("failed to get current directory")?;
     let path = config_path_for_scope(scope, &cwd);
     let mut servers = load_config(&path)?;
