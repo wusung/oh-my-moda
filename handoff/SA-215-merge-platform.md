@@ -35,3 +35,5 @@ REQ：docs/requirements/sa/REQ-213-agents-file.md
 ## 本機驗證（worktree 內 oh-my-moda/）
 - `cargo check --workspace --tests`：通過。
 - `cargo test --workspace --no-fail-fast`：`d018_input_echo` 兩案例（`d018_pretyped_input_not_double_echoed`、`d018_per_key_echo_visible_before_enter`）因模型端點環境問題失敗（二者皆不傳 `--agents`，不碰本次改動程式碼路徑，判為預期環境失敗）；`sa201_paste_collapse` 與其餘目標皆通過。CI 仍為最終判定。
+
+**已合入：** PR #199 a9960b3a3873d15488bcf26bac920a96942b9e3b（pr_merge.py）
