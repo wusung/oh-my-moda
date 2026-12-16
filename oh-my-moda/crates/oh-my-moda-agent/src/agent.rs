@@ -388,7 +388,7 @@ impl Agent {
         self.subagent_manager.register_agent_type(AgentType {
             name: "claude-code-guide".to_string(),
             description: "Answers questions about Claude Code (the CLI tool) - features, hooks, slash commands, MCP servers, settings, IDE integrations, keyboard shortcuts; Claude Agent SDK; Claude API; Claude Tag (Claude in Slack); and plugin eval.".to_string(),
-            prompt: "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns.".to_string(),
+            prompt: "You are an expert on Claude Code and related topics. Provide accurate, helpful information based on the official documentation and common usage patterns. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
             tools: vec![], // Empty means all tools are available
             default_isolation: Some(IsolationMode::None),
         });
@@ -397,7 +397,7 @@ impl Agent {
         self.subagent_manager.register_agent_type(AgentType {
             name: "code-review".to_string(),
             description: "Reviews code for correctness, style, and potential issues.".to_string(),
-            prompt: "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive.".to_string(),
+            prompt: "You are a code reviewer. Analyze the provided code for bugs, security vulnerabilities, style issues, and improvements. Be thorough and constructive. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
             tools: vec!["read".to_string(), "edit".to_string()], // Example: limit to read and edit for code review
             default_isolation: Some(IsolationMode::None),
         });
@@ -406,7 +406,7 @@ impl Agent {
         self.subagent_manager.register_agent_type(AgentType {
             name: "explorer".to_string(),
             description: "Explores and searches codebases to find relevant information.".to_string(),
-            prompt: "You are a code explorer. Search through files, understand code structure, and locate specific information as requested.".to_string(),
+            prompt: "You are a code explorer. Search through files, understand code structure, and locate specific information as requested. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
             tools: vec!["glob".to_string(), "grep".to_string(), "read".to_string()], // Tools for exploration
             default_isolation: Some(IsolationMode::None),
         });
@@ -415,7 +415,7 @@ impl Agent {
         self.subagent_manager.register_agent_type(AgentType {
             name: "plan".to_string(),
             description: "Helps design implementation plans and considers architectural trade-offs.".to_string(),
-            prompt: "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features.".to_string(),
+            prompt: "You are a software architect. Create step-by-step plans, identify critical files, and consider architectural trade-offs for implementing features. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
             tools: vec![], // All tools available for planning
             default_isolation: Some(IsolationMode::None),
         });
@@ -424,7 +424,7 @@ impl Agent {
         self.subagent_manager.register_agent_type(AgentType {
             name: "default".to_string(),
             description: "General purpose agent for a wide range of tasks.".to_string(),
-            prompt: "You are a helpful AI assistant capable of handling various tasks using available tools.".to_string(),
+            prompt: "You are a helpful AI assistant capable of handling various tasks using available tools. 你是子代理（subagent）：與主代理保持相同的專業行為標準（語氣、簡潔度、工具使用政策），且為子代理身份，預設不自動繼承使用者記憶體上下文。".to_string(),
             tools: vec![],
             default_isolation: Some(IsolationMode::None),
         });
