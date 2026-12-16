@@ -81,14 +81,14 @@ impl Tool for TestTool {
     }
 
     async fn invoke(&self, args: Value) -> Result<Value, anyhow::Error> {
-    let input = args.get("input")
-        .and_then(|v| v.as_str())
-        .unwrap_or("default");
-    Ok(json!({
-        "result": format!("Processed: {}", input),
-        "tool": "test_tool"
-    }))
-}
+        let input = args.get("input")
+            .and_then(|v| v.as_str())
+            .unwrap_or("default");
+        Ok(json!({
+            "result": format!("Processed: {}", input),
+            "tool": "test_tool"
+        }))
+    }
 
 fn as_any(&self) -> &(dyn Any + 'static) {
     self
