@@ -151,7 +151,6 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-    /// Enable Jupyter kernel integration (from `--jupyter-kernel` CLI).
     #[serde(default)]
     pub jupyter_kernel: bool,
     /// Allowed tools list (from `--allowed-tools` CLI).
@@ -160,7 +159,6 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
-
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
@@ -172,7 +170,6 @@ pub struct Settings {
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
 }
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -932,7 +929,6 @@ impl Settings {
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
-            jupyter_kernel: false,
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
             ..Settings::default()
         };

@@ -77,15 +77,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
-    let model_name = if let Some(model) = args.model.clone() {
-        model
-    } else {
-        // Use "moda" as the explicit default for ommd when no model is specified via --model
-        // This avoids falling back to ANTHROPIC_* variables which may be set in the environment
-        // (e.g., from the Claude Code session powering this tool)
-        "moda".to_string()
-    };
-
+    // Default to "moda" when --model is unset: avoids falling back to ANTHROPIC_* variables
+    // that may be set in the environment (e.g. from the Claude Code session powering this tool).
+    let model_name = args.model.clone().unwrap_or_else(|| "moda".to_string());
     let mut current_model = model_name.clone();
     let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
     let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
@@ -173,30 +167,21 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             };
             render::prompt_and_footer(args.name.as_deref(), mode, agents);
         }
-
-        let mut input: String;
-        if let Some(q) = pending_prompt.take() {
+        let input = if let Some(q) = pending_prompt.take() {
             // First iteration: deliver the positional prompt as if the user typed it.
             println!("{q}");
-            input = format!("{q}\n");
+            format!("{q}\n")
         } else {
-            // D-020: invalid UTF-8 on a TTY is warned and discarded; read
-            // errors and non-TTY invalid UTF-8 still exit 1.
             match oh_my_moda_cli::line_input::next_stdin_line(render::interactive()) {
                 // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
-                NextLine::Eof => {
-                    println!("Goodbye!");
-                    break;
-                }
+                NextLine::Eof => { println!("Goodbye!"); break; }
                 NextLine::Skip => continue,
-                // NFR-154-04: pre-type buffer cap. The TTY already echoed the
-                // line as it was typed (D-018); do not print it again.
-                NextLine::Line(line) => {
-                    input = line;
-                    pretype_gate.admit(&mut input);
+                NextLine::Line(mut line) => {
+                    pretype_gate.admit(&mut line);
+                    line
                 }
             }
-        }
+        };
 
         render::clear_footer();
         let input = input.trim();

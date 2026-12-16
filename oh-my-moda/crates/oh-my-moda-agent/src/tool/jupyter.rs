@@ -7,8 +7,8 @@ use std::any::Any;
 use std::fs;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tokio::net::TcpListener;
-use tokio_tungstenite::{connect_async, tungstenite::protocol::Message};
+use tokio::net::{TcpListener, TcpStream};
+use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream, tungstenite::protocol::Message};
 
 /// Jupyter 伺服器與 kernel 工作階段的共享狀態。
 ///
@@ -262,10 +262,9 @@ impl JupyterTool {
             "{}/api/kernels/{kernel_id}/channels?token={token}",
             base_url.replace("http://", "ws://")
         );
-        let (ws_stream, _) = connect_async(&ws_url)
+        let (mut ws_stream, _) = connect_async(&ws_url)
             .await
             .context(format!("connect websocket {ws_url} 失敗：Jupyter 伺服器是否已啟動"))?;
-        let (mut write, mut read) = ws_stream.split();
 
         let session_id = uuid::Uuid::new_v4();
         let msg_id = uuid::Uuid::new_v4();
@@ -292,11 +291,21 @@ impl JupyterTool {
                 "stop_on_error": true
             }
         ]);
-        write
+        ws_stream
             .send(Message::Text(request.to_string()))
             .await
             .context("websocket 發送 execute_request 失敗")?;
 
+        Self::read_kernel_output(&mut ws_stream, kernel_id).await
+    }
+
+    /// 讀取 kernel 經 websocket 傳回的 `stream`/`execute_result`/`display_data`/`error`/
+    /// `status` 訊息，直到 kernel 回到 idle 或伺服器關閉連線；最後乾淨發送 Close。
+    async fn read_kernel_output(
+        ws_stream: &mut WebSocketStream<MaybeTlsStream<TcpStream>>,
+        kernel_id: String,
+    ) -> anyhow::Result<Value> {
+        let (mut write, mut read) = ws_stream.split();
         let mut stdout = String::new();
         let mut stderr = String::new();
         let mut has_error = false;
