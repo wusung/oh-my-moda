@@ -108,7 +108,6 @@ fn main() {
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
-
     // Set environment variables from command line arguments
     args::apply_settings_arg(&args.settings);
     if let Some(sources) = &args.setting_sources {
@@ -128,6 +127,10 @@ fn main() {
         eprintln!("--output-format requires --print");
         std::process::exit(2);
     }
+    if args.forward_subagent_text && !(args.print && args.output_format == "stream-json") {
+        eprintln!("Error: --forward-subagent-text requires --print and --output-format=stream-json");
+        std::process::exit(2);
+    }
     if args.print {
         // SAFETY: called before the tokio runtime (and any other threads) are
         // spawned, so no other thread can observe the environment concurrently.
@@ -136,7 +139,6 @@ fn main() {
             std::env::set_var("OMMD_NONINTERACTIVE", "1");
         }
     }
-
     // REQ-055 / FR-055-02..04: create the session worktree before any other
     // work so every subsequent path (background daemon, --print, interactive)
     // runs with cwd inside the new worktree.
@@ -146,12 +148,10 @@ fn main() {
             std::process::exit(1);
         }
     }
-
     // REQ-051 / AC-051-04: always indicate when running in safe mode.
     if args.safe_mode {
         eprintln!("Safe mode: custom configuration (settings, keybindings, hooks, skills, plugins) is disabled; running with factory defaults.");
     }
-
     // Handle instance commands
     if let Some(Commands::Instance(instance_cmd)) = &args.command {
         match instance_cmd {

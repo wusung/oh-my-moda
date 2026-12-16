@@ -117,7 +117,7 @@ async fn test_forward_subagent_sets_forward_target_correctly() {
 
     // Test no forward_to
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, None)
+        .forward_subagent("code-review", "test prompt", None, None, None)
         .await
         .unwrap();
     // Should return completed status with the actual output
@@ -127,7 +127,7 @@ async fn test_forward_subagent_sets_forward_target_correctly() {
     // Test forward_to = stdout
     let metadata = serde_json::json!({ "forward_to": "stdout" });
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, Some(metadata))
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), None)
         .await
         .unwrap();
     assert_eq!(result["status"].as_str().unwrap(), "completed");
@@ -138,7 +138,7 @@ async fn test_forward_subagent_sets_forward_target_correctly() {
     let file_path = "/tmp/test_forward_subagent.log";
     let metadata = serde_json::json!({ "forward_to": "file", "file_path": file_path });
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, Some(metadata))
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), None)
         .await
         .unwrap();
     assert_eq!(result["status"].as_str().unwrap(), "completed");
@@ -160,7 +160,7 @@ async fn test_forward_subagent_file_missing_path_returns_error() {
 
     let metadata = serde_json::json!({ "forward_to": "file" }); // missing file_path
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, Some(metadata))
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), None)
         .await;
     assert!(result.is_err());
 }
@@ -175,7 +175,7 @@ async fn test_forward_subagent_invalid_forward_to_returns_error() {
 
     let metadata = serde_json::json!({ "forward_to": "invalid" });
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, Some(metadata))
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), None)
         .await;
     assert!(result.is_err());
 }
@@ -189,7 +189,7 @@ async fn test_forward_subagent_unknown_agent_type_returns_error() {
     let mut agent = Agent::new(model, Arc::new(settings));
 
     let result = agent
-        .forward_subagent("unknown-agent-type", "test prompt", None, None)
+        .forward_subagent("unknown-agent-type", "test prompt", None, None, None)
         .await;
     assert!(result.is_err());
 }
@@ -208,7 +208,7 @@ async fn test_forward_subagent_integration_file() {
 
     // This should succeed
     let result = agent
-        .forward_subagent("code-review", "test prompt", None, Some(metadata))
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), None)
         .await
         .unwrap();
 

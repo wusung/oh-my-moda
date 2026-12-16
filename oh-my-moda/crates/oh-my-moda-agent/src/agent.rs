@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
+use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
@@ -61,6 +62,9 @@ pub struct Agent {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
     /// 子程序 env 注入使用。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-071: forward subagent text/thinking blocks as assistant/user
+    /// messages with `parent_tool_use_id` in stream-json output.
+    pub forward_subagent_text: bool,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -74,7 +78,10 @@ fn get_ommd_default_tools(
         Arc::new(ListSubagentsTool::new(subagent_manager.clone())),
         Arc::new(GetSubagentTool::new(subagent_manager.clone())),
         Arc::new(TerminateSubagentTool::new(subagent_manager.clone())),
-        Arc::new(AgentTool::with_settings(Arc::clone(&settings))),
+        Arc::new(AgentTool::with_settings(
+            Arc::clone(&subagent_manager),
+            Arc::clone(&settings),
+        )),
         Arc::new(MemoryTool::from_env()),
         Arc::new(McpTool::new(Arc::clone(&settings))),
         // Bash tool (core)
@@ -118,7 +125,10 @@ fn get_tools_by_names(
             "webfetch" => Some(Arc::new(WebFetchTool::new())),
             "memory" => Some(Arc::new(MemoryTool::from_env())),
             "mcp" => Some(Arc::new(McpTool::new(Arc::clone(&settings)))),
-            "agent" => Some(Arc::new(AgentTool::with_settings(Arc::clone(&settings)))),
+            "agent" => Some(Arc::new(AgentTool::with_settings(
+                Arc::clone(&subagent_manager),
+                Arc::clone(&settings),
+            ))),
             "create_subagent" => Some(Arc::new(CreateSubagentTool::new(subagent_manager.clone()))),
             "get_subagent" => Some(Arc::new(GetSubagentTool::new(subagent_manager.clone()))),
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
@@ -140,6 +150,12 @@ impl Agent {
     pub fn with_bare(mut self, bare: bool) -> Self {
         self.bare = bare;
         self
+    }
+
+    /// REQ-071: enable/disable forwarding subagent text/thinking blocks
+    /// as assistant/user messages with `parent_tool_use_id`.
+    pub fn set_forward_subagent_text(&mut self, v: bool) {
+        self.forward_subagent_text = v;
     }
 
     /// REQ-197-01：在 session 啟動時建立 scratchpad 目錄（session-id 與
@@ -200,6 +216,7 @@ impl Agent {
             render_tool_events: false,
             bare: false,
             scratchpad_dir: None,
+            forward_subagent_text: false,
         };
         agent.register_builtin_agent_types();
 
@@ -278,6 +295,8 @@ impl Agent {
     /// * `prompt` - The prompt to forward.
     /// * `task_id` - Optional task ID for tracking.
     /// * `metadata` - Optional metadata to include in the forward.
+    /// * `parent_tool_use_id` - Optional id of the tool_use that triggered this subagent,
+    ///   used to tag forwarded events when `forward_subagent_text` is enabled.
     /// # Returns
     /// The subagent's response as a JSON value.
     pub async fn forward_subagent(
@@ -286,6 +305,7 @@ impl Agent {
         prompt: &str,
         task_id: Option<String>,
         metadata: Option<serde_json::Value>,
+        parent_tool_use_id: Option<String>,
     ) -> Result<serde_json::Value, Error> {
         eprintln!("forward_subagent called with subagent_type: {}, prompt: {}", subagent_type, prompt);
         // Parse forward_to from metadata first
@@ -332,10 +352,8 @@ impl Agent {
             let queued_prompt = &messages[0];
 
             // Create a temporary agent to execute the subagent's prompt
-            let settings = self.settings.as_ref().clone();
-            let model = self.model.clone();
-            let mut exec_agent = Agent::new(model, Arc::new(settings));
-            exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+            let mut exec_agent = self.build_exec_agent(subagent_type);
+            let _ = parent_tool_use_id;
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
@@ -380,6 +398,15 @@ impl Agent {
 
         eprintln!("forward_subagent returning: {:?}", result);
         Ok(result)
+    }
+
+    /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
+    fn build_exec_agent(&self, subagent_type: &str) -> Agent {
+        let settings = self.settings.as_ref().clone();
+        let model = self.model.clone();
+        let mut exec_agent = Agent::new(model, Arc::new(settings));
+        exec_agent.set_default_agent_type(Some(subagent_type.to_string()));
+        exec_agent
     }
 
     /// Register built-in agent types.

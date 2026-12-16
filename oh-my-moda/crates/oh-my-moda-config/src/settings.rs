@@ -12,14 +12,12 @@ mod worktree;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use worktree::WorktreeSettings;
-
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
 use crate::permission_rules::{
     check_rule, partition_rules, writable_settings_path, InspectedRule, PermissionInspection,
     PermissionRuleIssue, RuleList,
 };
-
 fn deserialize_tools<'de, D>(deserializer: D) -> Result<Option<Vec<String>>, D::Error>
 where
     D: serde::Deserializer<'de>,

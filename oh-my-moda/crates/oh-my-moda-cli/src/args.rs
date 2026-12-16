@@ -212,15 +212,12 @@ pub struct Args {
     /// Model to use for this invocation (overrides settings model.name / OMMD_MODEL)
     #[arg(long, value_name = "NAME")]
     pub(crate) model: Option<String>,
-
     /// Path to a custom settings file
     #[arg(long)]
     pub(crate) settings: Option<std::path::PathBuf>,
-
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-
     /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
     /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
     /// rules as the settings key (entries trimmed, invalid entries dropped with a
@@ -228,11 +225,9 @@ pub struct Args {
     /// remains, the settings chain (if any) applies.
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
-
     /// List model ids offered by the configured endpoint, one per line, then exit
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) list_models: bool,
-
     /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
     #[arg(value_name = "PROMPT", num_args = 0..)]
     pub(crate) prompt: Vec<String>,
@@ -390,6 +385,9 @@ pub struct Args {
     /// Cloud 功能 (--cloud) 允許使用者建立或附加至遠端雲端會話
     #[arg(long, value_name = "DESCRIPTION|SESSION_ID|URL")]
     pub(crate) cloud: Option<String>,
+    /// Forward subagent text/thinking blocks as assistant/user messages with `parent_tool_use_id`.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) forward_subagent_text: bool,
 
     /// Restore a session and enable teleport mode. Optionally specify a session ID to teleport to.
     #[arg(long, value_name = "SESSION", num_args = 0..=1)]
