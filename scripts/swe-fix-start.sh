@@ -3,6 +3,7 @@
 # 由推進器規則 10 在合併單判為 fail（verify-fail 比合併單新）且沒有 swe tab 在處理該任務時呼叫。
 # 用法：swe-fix-start.sh <TaskID> [--rel]
 # 出版線修正（Task ID 為 RELEASE-v*／REGRESS-*／*-backport-*，或帶 --rel；使用者 2026-12-10 出版資源獨立）：tab label rel-swe-<next_n swe>、名額 REL_CAP（不佔 swe CAP，swe 也不佔它）
+# MAIN-CI-fail-<sha>（main CI 壞了，2026-12-16）：沒有 worktree → scripts/py/main_broken.py fix-worktree 從 origin/main 開 <ROOT>-wt/<ID>-<label>；名額 CAP+1（main 擋住所有 PR，優先）。
 # 做法：沿用原分支與 worktree（不另開分支）；開 swe-<下一個編號> tab（cwd＝原 worktree），寫修正交接單 handoff/<TaskID>-swe-N.md，派工。
 # 最後一行：SWE-FIX STARTED <label> <pane> | SWE-FIX SKIP <原因>
 set -uo pipefail
@@ -14,16 +15,18 @@ mr=$HANDOFF_DIR/$id-merge-platform.md; vf=$HANDOFF_DIR/$id-verify-fail.md
 [ -f "$vf" ] || { echo "SWE-FIX SKIP 沒有 $vf"; exit 0; }
 # 暫停（2026-12-07 SA-203：根因在主幹本身，再開 dev-N 只會重複無效修正）：verify-fail 有「**暫停：**」行就不開，由 triage 移除該行後恢復
 grep -q '^\*\*暫停：\*\*' "$vf" && { echo "SWE-FIX SKIP $id 暫停中（$(grep -m1 '^\*\*暫停：\*\*' "$vf")）"; exit 0; }
-wt=$(mr_wt "$mr" "$id"); [ -n "$wt" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
-br=$(git -C "$wt" branch --show-current)
-c=$CAP; [ -n "$rel" ] && c=$REL_CAP; s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
+wt=$(mr_wt "$mr" "$id"); mf=""; [[ $id == MAIN-CI-fail-* ]] && mf=1   # main CI 壞了：沒有 worktree 就從 origin/main 新開、名額可超過 CAP 1 個
+[ -n "$wt$mf" ] || { echo "SWE-FIX SKIP 找不到 $id 的 worktree（交 lead）"; exit 1; }
+c=$CAP; [ -n "$rel" ] && c=$REL_CAP; [ -n "$mf" ] && c=$((CAP+1)); s=$(role_count "${rel}swe"); [ "$s" -lt "$c" ] || { echo "SWE-FIX SKIP ${rel}swe 已達上限 $s/$c，排隊"; exit 0; }
 # 同一任務已有修正交接單比 verify-fail 新、且該 tab 還在 → 不重開
 for h in $(ls -t "$HANDOFF_DIR"/"$id"-swe-[0-9]*.md "$HANDOFF_DIR"/"$id"-rel-swe-[0-9]*.md 2>/dev/null); do
   l=$(basename "$h" .md); l=${l#"$id"-}
   [ "$(stat -c %Y "$h")" -gt "$(stat -c %Y "$vf")" ] && herdr tab list --workspace $WS | jq -e --arg l "$l" '.result.tabs[]|select(.label==$l)' >/dev/null \
     && { echo "SWE-FIX SKIP $l 已在修 $id"; exit 0; }
 done
-L=$rel$(next_n swe); H=$HANDOFF_DIR/$id-$L.md
+L=$rel$(next_n swe); H=$HANDOFF_DIR/$id-$L.md; nw=""
+[ -n "$wt" ] || { wt=$(python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" fix-worktree "$id" "$L") && nw="（main CI 壞了，推進器已從 origin/main 新開；第一次開 PR 須帶 --title 與 --body-file）"; } || { echo "SWE-FIX SKIP $id 從 origin/main 開 worktree 失敗"; exit 1; }
+br=$(git -C "$wt" branch --show-current)
 cwd=$wt; [ -d "$wt/$RS" ] && cwd=$wt/$RS
 cn=$(clarify_note "$vf")
 cat > "$H" <<EOF
@@ -31,7 +34,7 @@ cat > "$H" <<EOF
 **From:** 推進器（swe-fix-start.sh，自動）
 **To:** $L
 **Background:** $id 的 task PR 檢查沒過（merge-guard／CI／review，合入 main 前擋下）：$vf。原 dev-N 交接後已關 tab，由你接手修正；PR 保持開著，重推後同一張 PR 更新、重新 review。
-**分支／worktree（沿用，不另開）：** $br ／ $wt
+**分支／worktree${nw:-（沿用，不另開）}：** $br ／ $wt
 **需求釐清結論（PM，有則以此為準）：** ${cn:-（無：失敗分類為實作缺陷，依退回檔修正）}
 **範圍規則：** 只修本任務的問題；退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件**不實作**，在 PR 說明逐條說明未做的原因。
 **Steps:**

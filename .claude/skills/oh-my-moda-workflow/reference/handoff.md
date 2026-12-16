@@ -75,7 +75,7 @@
 | 推進器 → swe-N（衝突） | task／fix PR 與 main 衝突、沒有負責的 swe tab | `handoff/<ID>-verify-fail.md` 追加衝突退回段（`**退回原因：** 衝突`，實作缺陷） | 規則 10 以 swe-fix-start.sh 開 swe；swe_facts 判 conflict：`git merge main`、解衝突、重推 |
 | 推進器 → platform（通知） | task／fix PR 被退回或合併失敗 | 一行通知（只記錄、不動作） | 收尾時記入 `docs/qa/<ID>.md` |
 | pr-merge.sh → platform | task／fix PR 合入 main | `handoff/PR-<n>-done-platform.md` | platform 收尾（CI 結果、test-reports、qa、清理、通知 lead），Reply 寫 `**收尾完成：**` |
-| 推進器 → triage（main CI） | 合入後 main 的 CI 相對合併前是新失敗 | `handoff/MAIN-CI-fail-<sha12>-triage.md`（不自動 revert） | triage 裁決修正或 revert（都走 PR） |
+| 推進器 → triage（main CI） | 合入後 main 的 CI 相對合併前是新失敗 | `handoff/MAIN-CI-fail-<sha12>-triage.md`（不自動 revert） | triage 裁決修正或 revert（都走 PR）；修正 → 寫 `handoff/MAIN-CI-fail-<sha12>-verify-fail.md`，推進器規則 10 自動以 swe-fix-start.sh 從 origin/main 開 worktree、名額 CAP+1（lifecycle.md §3.11） |
 | migrate_merge_tickets.py → Lead | coordinator 執行 `--apply`，有未轉換的積存合併單 | `handoff/MIGRATE-<YYYYMMDD>-lead.md`（不存在／已合入／無法轉換／待裁決） | lead 逐項裁決，Reply 寫 `**裁決完成：**` |
 | 推進器 → Platform | 待驗證合併單累積一段時間（或無 swe 在開發） | `handoff/BATCH-<id>-platform.md` | platform 跑一輪批次 |
 | Platform → main | 批次中 PASS 的任務 | 測試報告、QA 報告、`batch-done.sh` 開 PR；review 通過後推進器背景重跑 batch-done.sh 合入 main、worktree 已清理、`docs/batches/<id>.md` | batch-done.sh 觸發 release.sh |
