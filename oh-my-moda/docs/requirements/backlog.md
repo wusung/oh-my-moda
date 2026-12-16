@@ -125,7 +125,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-081 | sa | Fork session (resume) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-061-fork-session.md |
 | SA-082 | sa | Background session commands | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-062-background-session-commands.md；2026-12-16 PR #210 (6622ea310a81) 已合入 main，報告 docs/test-reports/SA-082.md |
 | SA-083 | sa | Plugin command family | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-063-plugin-command.md |
-| SA-084 | sa | Auth command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-064-auth-command.md |
+| SA-084 | sa | Auth command | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-064-auth-command.md；2026-12-16 PR #211 (46e5232bdcda) 已合入 main，報告 docs/test-reports/SA-084.md |
 | SA-085 | sa | Doctor command | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-065-doctor-command.md；2026-12-05 PM 裁決（BOOT-2-deploy-pm §3）：採選項 (a) 直接啟用，不重寫 REQ-065（內容已涵蓋 `claude doctor` 行為：版本/平台/安裝方式/搜尋/自動更新/API 連線/遠端控制/組織政策/訂閱驗證/CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC）；PARITY §2(4)「立項 P2」對應 Medium；由 lead 依現有 REQ-065 派工，不重複立項 |
 | SA-086 | sa | MCP subcommand family | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-066-mcp-subcommand.md；驗收 FAIL：條件 #1~#6（實作缺陷），見 docs/acceptance/SA-086.md |
 | SA-087 | sa | Auto mode command family | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-067-auto-mode-command.md |
