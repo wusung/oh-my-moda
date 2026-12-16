@@ -104,9 +104,15 @@ pub fn start_instance(label: &str) -> Value {
         });
     }
 
-    // Extract pane_id from JSON output
+    // Extract pane_id from JSON output (herdr 回傳於 .result.root_pane.pane_id)
     let tab_info: Value = serde_json::from_slice(&output.stdout).unwrap_or(json!({}));
-    let pane_id = tab_info.get("pane_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let pane_id = tab_info
+        .get("result")
+        .and_then(|v| v.get("root_pane"))
+        .and_then(|v| v.get("pane_id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
 
     if pane_id.is_empty() {
         return json!({
@@ -195,6 +201,9 @@ pub fn restart_instance(pane_id: &str) -> Value {
         "status": "restarted"
     })
 }
+
+#[cfg(test)]
+mod tests;
 
 pub fn logs_instance(pane_id: &str) -> Value {
     // Validate pane_id format
