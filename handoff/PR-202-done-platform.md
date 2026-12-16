@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 15:45
+
+**Done：** SA-066 (PR #202) 收尾全部完成：CI NOREGRESS run=49746057512 base=- known=0；docs/test-reports/SA-066.md 與 docs/qa/SA-066.md 已追加 PR #202 段落並 commit（91f95047）；worktree SA-066-swe-20261474 已移除，branch SA-066-swe-20261474 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。
