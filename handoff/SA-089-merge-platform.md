@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-089-swe-20261547
 **Head：** 2eeb70e9fbb7ef9bf3e67cff75e0dc635e6b45d6
 **標題：** Redo purge 子命令實作並重新提交驗收
-**開立：** task_pr.py 2026-12-17 02:36:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 02:44:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-089
@@ -34,4 +34,4 @@
 ## 範圍說明
 退回檔未標註「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」之條件，故全數修正，無額外未實作項。不合併、不移除 worktree，開 PR 後由推進器開 review tab 審查。
 
-**純文件：** 否
+**純文件：** 是
