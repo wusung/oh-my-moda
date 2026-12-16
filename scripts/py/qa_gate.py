@@ -181,6 +181,7 @@ def order(ctx, ids):
         first = set((ctx.pump_dir / "promote-wait-ids").read_text(encoding="utf-8").split())
     except OSError:
         first = set()
+    ids = list(dict.fromkeys(ids))   # 重複 ID 只留第一個：規則 6 的 PM 判定候選（backlog Deployed＋swe 任務）兩邊會重複，2026-12-16 起同用此順序
     return [i for i in ids if i in first] + [i for i in ids if i not in first]
 
 
