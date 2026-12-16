@@ -26,3 +26,6 @@
 **範圍規則：** 只修本任務的問題（args.rs 行數超標）；不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版）。
 
 **Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）；dispatch 後在本單 Reply 寫派工單路徑。
+
+## Reply
+**Done：** coordinator 代結案（2026-12-17）。main lint 已修（args.rs 771 行，main CI 05ca82b0 success）；PR #236（MAIN-CI-fail-41b923d90cb2-swe-20261538）已合入，PR 紀錄已歸檔 handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md。

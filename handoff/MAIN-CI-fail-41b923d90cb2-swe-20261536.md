@@ -13,3 +13,6 @@
 4. 重推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-41b923d90cb2 --body-file - <<'EOF'` …PR 說明… `EOF`（Task ID、分支 MAIN-CI-fail-41b923d90cb2-swe-20261536、worktree /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2-swe-20261536、本次修正與原因、`git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2-swe-20261536 log --oneline main..HEAD`、驗收條件；不帶 --body-file 則沿用原說明），看最後一行 TASKPR OPEN（腳本推分支、更新同一張 PR、改寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-41b923d90cb2-merge-platform.md）。與 main 衝突：先 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2-swe-20261536 merge main` 解衝突（不要 rebase）。
 5. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes:** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，流程規則正本：/home/ubuntu/Workspace/oh-my-moda/.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §1、handoff.md §4.1）；不送 coordinator。
+
+## Reply
+**Done：** coordinator 代結案（2026-12-17）。main lint 已修（args.rs 771 行，main CI 05ca82b0 success）；PR #236（MAIN-CI-fail-41b923d90cb2-swe-20261538）已合入，PR 紀錄已歸檔 handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md。
