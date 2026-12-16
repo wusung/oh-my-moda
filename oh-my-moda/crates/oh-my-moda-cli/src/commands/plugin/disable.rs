@@ -1,5 +1,5 @@
 use crate::*;
-use super::state::{load_registry, save_registry};
+use super::state::{find_plugin, load_registry, save_registry};
 
 pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
     let mut reg = match load_registry() {
@@ -10,18 +10,14 @@ pub(crate) fn run(plugin: String, _args: &Args, _mcp_config: &McpConfig) {
         }
     };
 
-    match reg.plugins.iter_mut().find(|p| p.name == plugin) {
-        Some(p) => {
-            p.enabled = false;
-            if let Err(e) = save_registry(&reg) {
-                eprintln!("Error: PLG_DISABLE_SAVE 儲存外掛註冊失敗：{e}");
-                std::process::exit(1);
-            }
-            println!("外掛 '{}' 已停用", plugin);
-        }
-        None => {
-            eprintln!("Error: PLG_DISABLE_NOT_FOUND 找不到外掛 '{}'", plugin);
-            std::process::exit(1);
-        }
+    let Some(pos) = find_plugin(&reg, &plugin) else {
+        eprintln!("Error: PLG_DISABLE_NOT_FOUND 找不到外掛 '{}'", plugin);
+        std::process::exit(1);
+    };
+    reg.plugins[pos].enabled = false;
+    if let Err(e) = save_registry(&reg) {
+        eprintln!("Error: PLG_DISABLE_SAVE 儲存外掛註冊失敗：{e}");
+        std::process::exit(1);
     }
+    println!("外掛 '{}' 已停用", plugin);
 }

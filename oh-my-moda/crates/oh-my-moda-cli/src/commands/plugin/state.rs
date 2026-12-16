@@ -50,3 +50,18 @@ pub(crate) fn save_registry(reg: &PluginRegistry) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("無法完成外掛註冊寫入: {e}"))?;
     Ok(())
 }
+
+/// 以安裝時相同的規則解析查詢鍵：本地路徑安裝以目錄名稱作為 `InstalledPlugin.name`，
+/// 其餘以原始字串。uninstall/enable/disable 共用此函式，使查詢鍵與 install.rs
+/// 的註冊去重鍵（display_name）一致。
+pub(crate) fn find_plugin(reg: &PluginRegistry, plugin: &str) -> Option<usize> {
+    let path = std::path::Path::new(plugin);
+    let key = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .unwrap_or_else(|| plugin.to_string());
+    let match_by_dir = path.is_dir();
+    reg.plugins
+        .iter()
+        .position(move |p| p.name == plugin || (match_by_dir && p.name == key))
+}
