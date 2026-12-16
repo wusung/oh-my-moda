@@ -1,4 +1,5 @@
 **Task ID:** TWZH-OUTPUT
+**狀態：** 作廢（coordinator 2026-12-16 撤回）：使用者澄清「我都是在講 影片的中文翻譯」——指影片平台的字幕翻譯，不是 ommd 輸出。sa／pm 停止本單，不寫 REQ、不登錄 backlog；已寫的草稿刪除不 commit。
 **From:** coordinator（轉達使用者 2026-12-16 原話）
 **To:** sa（步驟 1～4）→ pm（步驟 5）
 **Assignee:** sa wD:p18、pm wD:pW
@@ -10,6 +11,8 @@
   2. 串流：保留尾端暫存（長度＝詞典最長詞長），避免詞被切在兩個 chunk 之間。
   3. 不轉：程式碼區塊、行內程式碼、路徑、URL、識別字、JSON、tool_use 參數；只轉 text block 的自然語言段。
   4. 位置：ommd 顯示層（設定開關，預設關），不放 litellm 代理（會誤傷 tool_use、影響所有 tab）。
+- 使用者 2026-12-16 追加：「現在應該是正體中文了，但有些用詞不是正體 台灣用詞」。
+- coordinator 實測語料（近 2 天 handoff/*.md，agent 以 nim/nemotron 寫的 Reply，`rg -o` 計數）：代碼 13、運行 6、程序 6、源碼 4、默認 1、視頻 1、用戶 1、數據庫 1、數據 1、插件 1、接口 1、實現 1、信息 1。歧義詞（驗收語料要收、不得誤轉）：「項目」493 次（台灣＝item；大陸＝project→專案，多數是 item 用法）、「登錄」12 次（本 repo 慣用「backlog 登錄」＝register，大陸 login→登入）。REQ 的詞表與驗收語料以這批實例為起點。
 - 產品原則衝突：Claude Code 只有 `language` 設定（提示詞層），沒有輸出後轉換。本功能屬 AGENTS.md「例外只限 moda 平台本身的需要」，須在 REQ 記錄理由並經 PM 核准。
 
 **Scope:**
