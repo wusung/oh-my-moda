@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-249-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 574a5e12eb8e6b4a83bbf8272d122b75f02663ad
+**Review：** PASS
+
+本單任務 SA-083（PR #249）判定為 PASS。修正將 uninstall/enable/disable 的註冊查詢改用共用的 `state::find_plugin`，使本地路徑安裝以目錄名稱（display_name）做查詢鍵，與 install.rs 的註冊去重鍵一致，消除 `ommd plugin install ./foo-plugin` 後以 `./foo-plugin` 執行 uninstall/enable/disable 會 PLG_*_NOT_FOUND，導致外掛無法停用／啟用／移除的缺陷（違反 FR-063-03／FR-063-05，即 PR #249 先前 review agent FAIL 的原因）。
+
+其餘改動均符合 REQ-063 與驗收條件 AC-063-01～AC-063-05：args.rs 為 Uninstall 增加 `remove` 別名（FR-063-05）；init.rs/validate.rs 錯誤輸出改為 `Error: <code> <message>` 機器可解析格式並非零退出（NFR-063-04，同時修正 init 失敗先前靜默 `return` 導致 exit 0 的問題）；install.rs 成功訊息改印 display_name 並補上 PLG_* 錯誤碼；SA-083.md 追加結果／根因／教訓筆記（checks.md 允許的 docs/notes 檔）。未碰觸 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無衝突標記、無憑證。本機驗收 cargo check / cargo test / module_lint 均通過（唯一測試失敗為預先存在 flaky、隔離重跑 3/3 通過，與本次 plugin 改動無關）。

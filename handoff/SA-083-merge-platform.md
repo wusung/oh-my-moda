@@ -36,3 +36,5 @@ d91bc776 SA-083: 實作 plugin 子命令群（獨立函式，避免擴大既有�
 - AC-063-03：含語法錯誤的 marketplace.json 執行 validate，輸出錯誤位置並非零退出
 - AC-063-04：`ommd plugin init my-test-plugin` 建立 ~/.claude/skills/my-test-plugin/，含合法 manifest
 - AC-063-05：uninstall 後 list 不再列出，技能不再載入
+
+**已合入：** PR #249 ab79d432eab79b94eeb8d8eaee2870b1d02cd0f0（pr_merge.py）
