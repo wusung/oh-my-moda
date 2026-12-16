@@ -2,9 +2,9 @@
 **PR:** #155 https://github.com/wusung/oh-my-moda/pull/155
 **分支：** REBRAND-oh-my-jet-1-swe-20261384
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20261384
-**Head：** 638871b77be166a9a55258c03ff229c624a205f3
-**標題：** 商標重新命名第一批 oh my moda → oh my jet
-**開立：** task_pr.py 2026-12-15 18:20:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 4a58673de09faa453d22b0b544295cc1813d4bd6
+**標題：** 商標重新命名第一批 oh my moda → oh my jet（純文件：是）
+**開立：** task_pr.py 2026-12-16 12:14:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** REBRAND-oh-my-jet-1
