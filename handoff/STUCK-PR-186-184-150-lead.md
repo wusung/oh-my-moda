@@ -42,3 +42,5 @@ SA-208 排除與 PR #150 矛盾結論：以 release 計畫檔為準，SA-208 排
 事實：三個 PR 均 CONFLICTING、已多次退回超過輪數上限（10/10/7 次）、無 swe tab 在修，舊「續做」裁決空轉。PR #186 與 SA-180（Pending High，auto mode 權限分類器，需求明確）、PR #184 與 SA-214（核心 scratchpad REQ-197）功能有價值，故採 (a) 從 main 重新開分支重做；PR #150 與 SA-208 已在排除清單，採 (b) 排除。
 
 **SA-214 稽核處理（2026-12-17）：** task PR #184 已關閉（PR-CLOSE OK #184），無新 OPEN PR，已超過門檻 60 分（297 分）。裁決：續做。新分支 `SA-214-swe-20261534`（worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-214-swe-20261534`，base ac06eb61，來自 main ac06eb61）已建立，swe 名額 3/3 已滿（swe-20261529、swe-20261532 與 swe-ommd），等名額釋放後派新 swe-N 在原 worktree 處理，再以 `task_pr.py open SA-214` 重開 PR。backlog SA-214 維持 Pending（不改 Redo，SA-214 無舊分支 Redo 紀錄），PR 紀錄 `handoff/SA-214-merge-platform.md` 不動（未移入 archive，續做則不動）。
+
+**Done：** 三 PR 裁決已完成（#186 (a) 關 PR+新分支 SA-180-swe-20261533，#184 (a) 關 PR+新分支 SA-214-swe-20261534，#150 (b) 排除+關 PR），SA-214 稽核處理已完成（續做，新分支已建立，等 swe 名額釋放後派新 swe-N 開工）。

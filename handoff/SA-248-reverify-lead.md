@@ -29,3 +29,5 @@
 - PM 已重新判定 ACCEPTANCE PASS（2026-12-16 23:35:04），僅判定最後一個 `## 重驗` 段。
 - Commit：c11aa3b7（重驗段），a59122de（PM 判定行）。均為主 tree，只提交 `oh-my-moda/docs/acceptance/SA-248.md`。
 - backlog SA-248 已記錄重驗 PM 判定 ACCEPTANCE PASS。不回問使用者。
+
+**Done：** SA-248 重驗已全部完成（AC-1~3 以已部署 ommd 0.6.0 NIM 模型實測為 PASS，PM 判定 ACCEPTANCE PASS，commit c11aa3b7 / a59122de / 21f961d4，backlog 已記錄重驗 PM 判定 ACCEPTANCE PASS）。
