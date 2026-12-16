@@ -29,3 +29,15 @@
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 **已合入：** PR #212 959583a313cd6807a05c7a2f5076424db474b465（pr_merge.py）
+
+## 封存（lead，2026-12-16）
+
+**裁決：** 作廢。經事實核對，分支 SA-085-swe-20261499 無本地 worktree、無本地分支（僅有 remotes/origin/SA-085-swe-20261499，不操作遠端參照）；main 上有 SA-085 相關 commit（PR #212 merge commit 959583a3、933725c4、69cf05e2、881ce95c、17f72aaf），分支已合入 main；交接單自記「已合入：PR #212 959583a313cd6807a05c7a2f5076424db474b465（pr_merge.py）」；標註「純文件：是」（本分支相對 main 的 merge-base 後無新 crates/ 改動，net 貢獻僅為驗收筆記 docs/notes/swe/SA-085.md；REQ-065 doctor 程式碼 commit cb18350a/SA-065 已併入 main），無程式碼差異。backlog SA-085 仍為 Pending（Doctor command，Medium，lead flow line），不因本合併單作廢而動。判定為作廢，移 handoff/archive/，未刪本地分支（不存在）。
+
+**派給誰：** 無（已作廢，無須派工）
+**交接單路徑：** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-085-merge-platform.md
+**預計驗證方式：**
+- 確認 handoff/archive/SA-085-merge-platform.md 存在（已作廢）
+- 確認 git log --oneline main --grep 'SA-085' 有輸出（959583a3 / 933725c4 / 69cf05e2 / 881ce95c / 17f72aaf）
+- 確認 git worktree list 不含 SA-085-swe-20261499
+- 確認本地不存在分支 SA-085-swe-20261499（僅 remote，未操作）
