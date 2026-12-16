@@ -25,7 +25,6 @@ impl Model for MockModel {
             self.call_count.store(idx + 1, Ordering::Relaxed);
             Ok(resp)
         } else {
-            // Default response if we run out of predefined responses
             Ok(Generation {
     usage: None,
                 text: "I'm not sure how to help with that.".to_string(),
@@ -50,7 +49,6 @@ impl Model for MockModel {
         Ok(Box::pin(stream))
     }
 }
-// Simple test tool that returns a fixed response
 struct TestTool;
 #[async_trait]
 impl Tool for TestTool {
@@ -134,13 +132,13 @@ async fn test_tool_calling_flow() {
     assert!(final_text.contains("test tool"));
 }
 
-fn gate_requires_prompt(g: &ToolPermission) -> bool {
+fn gate_requires_prompt(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::NeedsPrompt(_))
 }
-fn gate_is_allow(g: &ToolPermission) -> bool {
+fn gate_is_allow(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::Allow)
 }
-fn gate_is_deny(g: &ToolPermission) -> bool {
+fn gate_is_deny(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::Deny(_))
 }
 
@@ -163,35 +161,37 @@ fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
 #[tokio::test]
 async fn test_permission_checking() {
     let loop_ = loop_with_mode(PermissionMode::Manual);
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls /tmp"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
+    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
 
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("edit", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "curl http://example.com"}))));
+    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &fs_cmd)), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
+    assert!(gate_is_allow(loop_.permission_gate("bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "rm -rf /"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    assert!(gate_is_allow(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
-    assert!(gate_is_deny(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_is_deny(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
     let loop_ = loop_with_mode(PermissionMode::Plan);
-    assert!(gate_requires_prompt(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_requires_prompt(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("read", &json!({"path": "/tmp/x"}))));
+    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
 
     let loop_ = loop_with_mode(PermissionMode::Auto);
-    assert!(gate_is_allow(&loop_.permission_gate("bash", &json!({"command": "ls"}))));
-    assert!(gate_is_allow(&loop_.permission_gate("write", &json!({"path": "/tmp/x"}))));
+    // REQ-180：Auto mode 需要分類器 verdict；測試環境無分類器伺服器，分類器呼叫失敗
+    // → fail-closed → 非互動（stdin 非 TTY）Deny。
+    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 }
 
 #[tokio::test]
@@ -206,25 +206,25 @@ async fn test_tool_description() {
         }],
         call_count: AtomicUsize::new(0),
     };
-    let loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    let _loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
     // Test bash tool description
     let bash_args = json!({ "command": "ls -la" });
-    let desc = loop_.get_tool_description("bash", &bash_args);
+    let desc = crate::classifier::tool_description("bash", &bash_args);
     assert_eq!(desc, "Execute bash command: ls -la");
 
     // Test write tool description
     let write_args = json!({ "path": "/tmp/test.txt" });
-    let desc = loop_.get_tool_description("write", &write_args);
+    let desc = crate::classifier::tool_description("write", &write_args);
     assert_eq!(desc, "Write to file: /tmp/test.txt");
 
     // Test edit tool description
     let edit_args = json!({ "path": "/tmp/test.txt" });
-    let desc = loop_.get_tool_description("edit", &edit_args);
+    let desc = crate::classifier::tool_description("edit", &edit_args);
     assert_eq!(desc, "Edit file: /tmp/test.txt");
 
     // Test unknown tool description
-    let desc = loop_.get_tool_description("unknown_tool", &json!({}));
+    let desc = crate::classifier::tool_description("unknown_tool", &json!({}));
     assert_eq!(desc, "Execute tool: unknown_tool");
 }
 
