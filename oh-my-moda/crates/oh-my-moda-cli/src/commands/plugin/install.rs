@@ -61,7 +61,7 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         source,
         installed_at: now,
     };
-    if let Some(pos) = reg.plugins.iter().position(|p| p.name == name) {
+    if let Some(pos) = reg.plugins.iter().position(|p| p.name == display_name) {
         reg.plugins[pos] = entry;
         if force {
             println!("Force 重新安裝外掛：{}", name);
