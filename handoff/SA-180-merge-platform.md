@@ -2,9 +2,9 @@
 **PR:** #186 https://github.com/wusung/oh-my-moda/pull/186
 **分支：** SA-180-swe-20261441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441
-**Head：** 025a8e4dd6161e32ad77c3c1b72796901edc412b
+**Head：** 7e92cb6a59f5b2b9893a87199812ba116b1a1009
 **標題：** 修正 PR #186 退回，PR diff 僅保留 auto mode 權限分類器實作
-**開立：** task_pr.py 2026-12-16 19:15:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 19:21:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task ID
