@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use dirs::home_dir;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::env;
@@ -98,6 +98,78 @@ fn env_or_claude(key: &str) -> Option<String> {
     None
 }
 
+/// 單條 auto mode 規則（對應 settings `autoMode.<category>[]` 中的項目）。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct AutoModeRule {
+    /// 規則標籤，用於識別與過濾（--label 前綿比對）。
+    pub label: String,
+    /// 人類可讀的說明。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// 適用的工具名稱（如 bash、read、write）。
+    pub tool: String,
+    /// 可選的參數 pattern（Tool(pattern) 語法）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+}
+
+/// Auto mode 設定區段（對應 settings 檔的 `autoMode` 鍵）。
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+pub struct AutoModeSettings {
+    #[serde(default)]
+    pub environment: Option<Vec<AutoModeRule>>,
+    #[serde(default)]
+    pub allow: Option<Vec<AutoModeRule>>,
+    #[serde(default)]
+    pub soft_deny: Option<Vec<AutoModeRule>>,
+    #[serde(default)]
+    pub hard_deny: Option<Vec<AutoModeRule>>,
+}
+
+/// 內建預設的 auto mode 規則（供 `auto-mode defaults` 與 `auto-mode config` 缺省填充）。
+pub fn default_auto_mode_settings() -> AutoModeSettings {
+    AutoModeSettings {
+        environment: Some(vec![
+            AutoModeRule {
+                label: "env:workdir".to_string(),
+                description: Some("限制操作於目前工作目錄內".to_string()),
+                tool: "bash".to_string(),
+                pattern: Some("pwd".to_string()),
+            },
+        ]),
+        allow: Some(vec![
+            AutoModeRule {
+                label: "bash:read-only".to_string(),
+                description: Some("允許唯讀 bash 命令".to_string()),
+                tool: "bash".to_string(),
+                pattern: Some("ls *".to_string()),
+            },
+            AutoModeRule {
+                label: "fs:read".to_string(),
+                description: Some("允許檔案讀取".to_string()),
+                tool: "fs".to_string(),
+                pattern: None,
+            },
+        ]),
+        soft_deny: Some(vec![
+            AutoModeRule {
+                label: "bash:destructive".to_string(),
+                description: Some("需確認的破壞性 bash 命令".to_string()),
+                tool: "bash".to_string(),
+                pattern: Some("rm *".to_string()),
+            },
+        ]),
+        hard_deny: Some(vec![
+            AutoModeRule {
+                label: "bash:rm-rf".to_string(),
+                description: Some("禁止遞迴刪除".to_string()),
+                tool: "bash".to_string(),
+                pattern: Some("rm -rf *".to_string()),
+            },
+        ]),
+    }
+}
+
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
@@ -165,6 +237,9 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    /// Auto mode 規則設定（settings 檔的 `autoMode` 鍵）。
+    #[serde(default, rename = "autoMode")]
+    pub auto_mode: AutoModeSettings,
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
@@ -191,6 +266,7 @@ impl Default for Settings {
                 tools: None,
                 allowed_tools: None,
                 disallowed_tools: None,
+                auto_mode: AutoModeSettings::default(),
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
         }
@@ -907,6 +983,7 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let auto_mode = section!("autoMode", AutoModeSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -923,6 +1000,7 @@ impl Settings {
             context,
             worktree,
             sandbox,
+            auto_mode,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
