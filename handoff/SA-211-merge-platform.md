@@ -28,3 +28,5 @@
 **純文件：** 是
 
 **測試：** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 通過（memory 整合測試 9/9，含 `test_project_slug_encodes_special_characters` 與 `test_project_slug_prevents_path_traversal`；2 個 d018 終端機回顯測試失敗為既有 tty 環境問題，與本任務無關）。
+
+**已合入：** PR #204 0e7a1fa7a50c85133edb2cbb0f51f6a907606280（pr_merge.py）
