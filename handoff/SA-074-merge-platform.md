@@ -24,3 +24,5 @@ e2f75906 SA-074: Redo 調查筆記--run 原始碼已完整於 main，QA AC-016-0
 
 **驗收條件:** AC-016-01 `--run --print "test"` 原始碼邏輯正確（--run 實作已於 main），待 platform 以較新 commit 重新部署後 QA 重測即可通過；AC-016-02 未提供 `--run` 時維持單一指令行為，正常。
 **本機驗證:** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全區 0 失敗（先前 d018_input_echo 單次全區並行失敗為偶發，重跑與單獨執行皆 0 失敗）。
+
+**已合入：** PR #243 fb6c19db5c0fccf3cd4b65734d57f8c915885618（pr_merge.py）
