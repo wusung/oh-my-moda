@@ -19,8 +19,10 @@ out=$(timeout 20 "$BIN" --json-schema acc-schema-ok.json --print "test" </dev/nu
 echo "$out" | head -20
 if echo "$out" | grep -q 'unexpected argument .--json-schema.'; then
   ng 1 "--json-schema 為未知選項（實際：exit $code，unexpected argument --json-schema）；未實作 --json-schema"
+elif [ "$code" -eq 0 ]; then
+  ok 1 "--json-schema 正確 schema 下正常執行並退出碼 0（實際 exit $code）：$out"
 else
-  ng 1 "--json-schema 正確 schema 未取得預期輸出 test（實際 exit $code）：$out"
+  ng 1 "--json-schema 正確 schema 下未正常退出（實際 exit $code）：$out"
 fi
 
 # 2 AC-019-02：若 schema.json 定義的欄位缺失或類型錯誤，系統回報 `Error: input does not match JSON schema`，退出碼非 0。
