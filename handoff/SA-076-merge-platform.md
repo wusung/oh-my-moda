@@ -28,3 +28,5 @@ PR #235 先前因 merge-guard FAIL 被擋（head e3546ddb）：退回檔 handoff
 - `cargo check --workspace --tests`：通過（僅既有警告）。
 - `cargo test --workspace --no-fail-fast`：全部通過（全工作區無失敗）。
 - acceptance 腳本：AC-019-01 PASS（exit 0）、AC-019-02 PASS（`{"error":"Error: input does not match JSON schema}`、exit 1），整體 EXIT 0。
+
+**已合入：** PR #235 9fa6b1ebdd937fdefd3effdad4974e4a9d5dde9a（pr_merge.py）
