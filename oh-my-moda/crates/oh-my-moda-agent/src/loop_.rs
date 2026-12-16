@@ -43,8 +43,6 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
-// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -117,7 +115,6 @@ fn max_iterations() -> u32 {
 fn no_progress_limit() -> u32 {
     parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
-
 fn truncate_str(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
         return s.to_string();
@@ -135,7 +132,6 @@ struct LoopGuard {
     last_signature: Option<String>,
     consecutive: u32,
 }
-
 impl LoopGuard {
     fn new() -> Self {
         Self {
@@ -146,7 +142,6 @@ impl LoopGuard {
             consecutive: 0,
         }
     }
-
     /// Register a tool call that is about to be processed. Returns the
     /// consecutive count when the no-progress limit has been reached; the
     /// caller must then abort the loop without executing the repeated call.
@@ -164,14 +159,12 @@ impl LoopGuard {
         }
         (self.consecutive >= self.no_progress_limit).then_some(self.consecutive)
     }
-
     /// Record the outcome of a tool call for the progress summary.
     fn record(&mut self, name: &str, args: &Value, outcome: &str) {
         let args_str = truncate_str(&serde_json::to_string(args).unwrap_or_default(), 160);
         let outcome_str = truncate_str(outcome, 200);
         self.progress.push(format!("{name}({args_str}) -> {outcome_str}"));
     }
-
     fn progress_summary(&self) -> String {
         if self.progress.is_empty() {
             return "  (no tool calls executed)".to_string();
@@ -190,7 +183,6 @@ impl LoopGuard {
 fn format_fallback_notice(primary: &str, chosen: &str, status: u16) -> String {
     format!("notice: model-fallback from={primary} to={chosen} reason=http_{status}")
 }
-
 /// 單一 turn 內的 fallback 狀態（FR-174-07/08）。每個 `run`/`run_streaming`
 /// 呼叫都會重建，因此下一個 turn 一定先以 primary 發出請求。
 #[derive(Default)]
@@ -240,7 +232,6 @@ pub struct AgenticLoop {
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
 }
-
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
     pub fn new(
@@ -252,7 +243,6 @@ impl AgenticLoop {
         loop_.render_tool_events = crate::tool_render::interactive_tty();
         loop_
     }
-
     /// Create a new AgenticLoop with the given model, tools, settings, and system prompt.
     pub fn with_system_prompt(
         model: Arc<dyn Model>,
@@ -278,7 +268,6 @@ impl AgenticLoop {
             scratchpad_dir: None,
         }
     }
-
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
     pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
         self.scratchpad_dir = Some(dir);
@@ -288,14 +277,12 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
-
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
             sink(event);
         }
     }
-
     /// Emit an `assistant` event carrying the given generation (SA-012).
     fn emit_assistant_event(&mut self, generation: &Generation) {
         if self.event_sink.is_none() {
@@ -333,7 +320,6 @@ impl AgenticLoop {
             "session_id": session_id,
         }));
     }
-
     /// Emit a `user` event carrying a `tool_result` block (SA-012).
     fn emit_tool_result_event(&mut self, tool_call_id: &str, content: &str, is_error: bool) {
         if self.event_sink.is_none() {
@@ -354,14 +340,12 @@ impl AgenticLoop {
             "session_id": session_id,
         }));
     }
-
     /// Record a tool result in history and emit the corresponding `user` event.
     fn push_tool_result(&mut self, messages: &mut Vec<Generation>, tool_call_id: &str, content: String, is_error: bool) {
         messages.push(tool_result_message(tool_call_id, content.clone(), is_error));
         self.record_tool_result(tool_call_id, &content);
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
-
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
         if let Some(rec) = &self.history_recorder {
@@ -408,7 +392,6 @@ impl AgenticLoop {
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
         let memory_dir =
             crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
-
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
         // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
         if tool_name == "bash" && !settings.permissions_fail_closed {
@@ -471,7 +454,6 @@ impl AgenticLoop {
             }
         }
     }
-
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
     /// Returns the result string to use for message recording.
@@ -486,7 +468,6 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
-
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -1340,19 +1321,37 @@ impl AgenticLoop {
                     turn.last_served = Some(name);
                     return Ok(generation);
                 }
-                Err(err) => match http_status_of(&err) {
-                    Some(status) if (500..=599).contains(&status) => {
-                        turn.failures.push((name.clone(), format!("HTTP {status}")));
-                        last_status = Some(status);
-                        if chain.is_empty() {
-                            // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
-                            return Err(err);
+                Err(err) => {
+                    // REQ-245：保險絲標記失敗時，原始錯誤寫入 turn.failures；鏈非空則 continue，空則 return Err(原始錯誤)。
+                    if chain_index.is_none() {
+                        if let Some(to) = oh_my_moda_model::safeguard::detect_switch(&err, &name) {
+                            if let Some(alt_model) = self.model.with_model(&to) {
+                                eprintln!("notice: model-safeguard-switch from={name} to={to}");
+                                match self.generate_once(&alt_model, formatted_prompt, tool_definitions).await {
+                                    Ok(generation) => return Ok(generation),
+                                    Err(err2) => {
+                                        turn.failures.push((name.clone(), format!("safeguard alternative {to} failed: {err2}; original: {err}")));
+                                        if chain.is_empty() { return Err(err); }
+                                        continue;
+                                    }
+                                }
+                            }
                         }
-                        // 否則試下一個候選。
                     }
-                    // 非 5xx（含 4xx／transport／parse）：原樣返回。
-                    _ => return Err(err),
-                },
+                    match http_status_of(&err) {
+                        Some(status) if (500..=599).contains(&status) => {
+                            turn.failures.push((name.clone(), format!("HTTP {status}")));
+                            last_status = Some(status);
+                            if chain.is_empty() {
+                                // 未設定鏈：原樣返回錯誤（零行為變更路徑）。
+                                return Err(err);
+                            }
+                            // 否則試下一個候選。
+                        }
+                        // 非 5xx（含 4xx／transport／parse）：原樣返回。
+                        _ => return Err(err),
+                    }
+                }
             }
         }
 
@@ -1365,6 +1364,7 @@ impl AgenticLoop {
             .join(", ");
         Err(anyhow::anyhow!("all fallback models exhausted ({summary})"))
     }
+
 }
 
 #[cfg(test)]
