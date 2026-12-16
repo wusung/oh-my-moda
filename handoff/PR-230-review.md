@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-230-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 33e35051415d39c779802b5229ddc4667695f083
+**Review：** PASS
+
+本 PR 將輪數上限裁決綁定 head：各退回段以 `## 退回第 N 次（head <40 位>）` 寫入檔尾，lead 只認段後、head 相同的 `**裁決：** <head> 續做|作廢|排除 <理由>`；舊格式（`## 再次退回`、Reply 內不帶 head 的裁決、`**裁決完成**`）不計，同一 PR 續做最多有效 `ROUND_CONT_MAX`（2）次，達上限後等 lead 對本 head 裁決或作廢／排除。代碼與 reference/（automation.md §15、lifecycle.md、roles.md、scripts.md）、lead_nudge.py、work_audit.py、pr_merge.py 訊息及各單元測試已同步更新；未刪除既有防護（merge-guard／git-guard 未動），亦無憑證外洩、無備份暫存檔、無無關改動。建議 PASS，交 platform 以 merge commit 併入 main。
