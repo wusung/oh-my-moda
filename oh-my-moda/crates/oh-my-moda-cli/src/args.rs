@@ -243,7 +243,9 @@ pub struct Args {
     /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
-
+    /// Maximum tokens the model may generate (REQ-015).
+    #[arg(long, value_name = "N")]
+    pub(crate) max_tokens: Option<String>,
     /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
     pub(crate) output_format: String,

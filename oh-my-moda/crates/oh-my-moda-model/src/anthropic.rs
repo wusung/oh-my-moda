@@ -193,11 +193,22 @@ pub(crate) fn translate_tools(tools: Vec<Value>) -> Vec<Value> {
         .collect()
 }
 
+/// Read the `--max-tokens` override from `OMMD_MAX_TOKENS`, falling back to
+/// the Anthropic Messages API default of 4096. Invalid / < 1 values are
+/// rejected earlier by `args::apply_max_tokens`, so this is defensive only.
+fn max_tokens_from_env() -> u32 {
+    std::env::var("OMMD_MAX_TOKENS")
+        .ok()
+        .and_then(|v| v.parse::<u32>().ok())
+        .filter(|&n| n >= 1)
+        .unwrap_or(4096)
+}
+
 /// The Anthropic Messages API client.
 ///
 /// `POST {endpoint}/v1/messages` (or `{endpoint}/messages` when the base URL
 /// already ends in `/v1`), `x-api-key` + `anthropic-version: 2023-06-01` headers,
-/// `max_tokens` fixed at 4096 (required by the Messages API).
+/// `max_tokens` defaults to 4096 and may be overridden via `--max-tokens` (REQ-015).
 pub struct AnthropicModel {
     client: Client,
     endpoint: String,
@@ -349,7 +360,7 @@ impl Model for AnthropicModel {
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": 4096,
+            "max_tokens": max_tokens_from_env(),
             "messages": messages,
         });
         if let Some(system) = system {
@@ -448,7 +459,7 @@ impl Model for AnthropicModel {
         let (system, messages) = translate_prompt(prompt);
         let mut payload = serde_json::json!({
             "model": self.model,
-            "max_tokens": 4096,
+            "max_tokens": max_tokens_from_env(),
             "messages": messages,
             "stream": true,
         });
