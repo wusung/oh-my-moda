@@ -8,7 +8,6 @@ pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
     #[clap(long)]
     pub(crate) subagent_type: String,
-
     /// The prompt to forward to the subagent.
     #[clap(long)]
     pub(crate) prompt: String,
@@ -799,4 +798,3 @@ pub(crate) enum InstanceCommands {
         pane_id: String,
     },
 }
-
