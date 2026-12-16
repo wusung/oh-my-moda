@@ -34,3 +34,5 @@ PR #218（SA-089 purge）合入 main（merge commit 41b923d90cb2）後，crates/
 驗收條件：cargo check / cargo test 通過；module_lint --report 無新違規且 args.rs ≤ 800；CI lint job 由 GitHub Actions 最終判定。
 
 分類：實作缺陷，非需求待釐清。只修本任務的問題（args.rs 行數超標），不寫測試報告／QA、不合併、不移除 worktree。
+
+**已合入：** PR #226 06ff227338c4ceb45e8c8a66a49b6f97332e8d9c（pr_merge.py）
