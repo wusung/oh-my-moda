@@ -90,3 +90,6 @@ pub(crate) async fn run(cmd: AutoModeCommands, cli_args: Args) {
         std::process::exit(1);
     }
 }
+
+#[cfg(test)]
+mod tests;
