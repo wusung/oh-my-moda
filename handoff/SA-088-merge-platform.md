@@ -38,4 +38,9 @@
 
 **裁決：** 修到好（擋出版，triage 裁決）。將 PR #216 的 import 實作同步到 release/v0.6.0（cherry-pick commit 53a0d636，或 merge main 相關路徑），確保 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 在 release/v0.6.0 上通過，然後重新建置並部署 ommd，再以部署二進位重跑 SA-088 驗收（5 條 AC-068 皆須 PASS）。
 
-**派發：** 派發 swe 在 release/v0.6.0 分支上執行同步＋重建＋重新驗收；完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）。
+**派發：** 此為 hotfix 情況（v0.6.0 正式版已打，PR #216 合入 main 後未入 v0.6.0 正式版）。依 release.md 第 115-120 節：
+1. PM 執行 `bash scripts/release-plan.sh --hotfix v0.6.0 SA-088`（計畫檔 `**Hotfix：**` 行加入 SA-088）。
+2. swe（rel-swe）在 hotfix/v0.6.1 worktree（release.sh 從 v0.6.0 正式版 tag 重建）中 cherry-pick PR #216 合併（a53bb2d1）的 import 變更，僅做讓 v0.6.1 恢復 import 子命令的最小修正並 commit。
+3. release.sh 跑 CI build＋test（hotfix/v0.6.1 推 GitHub runner），PASS 後部署到並行槽 `~/.local/state/oh-my-moda/lines/v0.6.0/bin/`，打正式版 v0.6.1。
+4. 以新部署的 ommd @ v0.6.1 重跑 SA-088 驗收（5 條 AC-068 皆須 PASS）。
+完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）；release/* 分支 agent 不得直接寫入（git-guard）。
