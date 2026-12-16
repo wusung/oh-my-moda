@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-193-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 48551f505b3021611f7190ad2c1c564aeaa4b843
+**Review：** PASS
+
+審查摘要：PR #193 將「輪數上限」從「達 ROUND_MAX（3）個其他 head 即停下交 lead」改為「第一次達上限自動續做（寫 lead 單知會但照常開 swe-fix），達 2×ROUND_MAX（6）個其他 head 才停下交 lead；lead 在 Reply 寫「續做／修到好」則從停下處再給 ROUND_MAX 輪；最新裁決為作廢／排除／Blocked 則從 ROUND_MAX 起一律停下」。改動涉及 pr_lib.py（round_limit／round_allow／round_decisions／round_waiting）、pr_merge.py（拒絕訊息文字）、lead_nudge.py（queued 僅列等待 lead 的單）、三個 reference 檔案（lifecycle／roles／scripts）與對應測試。邏輯經過追蹤驗證：首次達上限時 stop=False 回傳 None（呼叫端追加退回段、開 swe-fix）、達 2×ROUND_MAX 時 stop=True 回傳 lead 單路徑（不再開 swe-fix）、lead 續做後 lim 提高至 k0+ROUND_MAX 並回傳 None 放行該 head 追加一次退回段、作廢／排除後 last="stop" 導致 lim=ROUND_MAX 一律停下。reference 檔案與代碼行為一致；測試（test_lead_nudge、test_pr_per_task、test_task_merge）皆正確覆蓋自動續做、停下、續做後再輪、作廢停下等情境。未發現正確性 bug、未刪除既有行為、未見無關改動、未繞過防護、未見憑證外洩（checks.md 列出的 pr_lib.py:100 與 test_pr_per_task.py:116 為既有行，非本 PR 新增）。判定 PASS，可合入 main。
