@@ -1,14 +1,13 @@
 use crate::*;
+use crate::commands::background::register_bg_session;
+
 pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     // REQ-037: process --file specs before any other work
-    if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
-        if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
-            eprintln!("{}", e);
-            std::process::exit(1);
-        }
+    if let Err(e) = handle_file_specs_cli(&args).await {
+        eprintln!("{e}");
+        std::process::exit(1);
     }
     if args.safe_mode && (args.plugin_dir.is_some() || args.plugin_url.is_some()) {
         // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
@@ -105,6 +104,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             eprintln!("ommd: --print requires a prompt (positional argument, or stdin when it is not a terminal)");
             std::process::exit(2);
         }
+        register_background_session(&args);
         oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         let session_id_out = active_session
@@ -287,6 +287,23 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let strict_mcp_config = args.strict_mcp_config;
         interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
     }
+}
+
+/// REQ-062 / FR-062-07: register a background session for `--bg`, printing its short id
+/// to stderr. Errors are reported on stderr; the caller decides whether to exit.
+fn register_background_session(args: &Args) {
+    if args.background {
+        let _ = register_bg_session(args.name.clone(), args.agent.clone());
+    }
+}
+
+/// REQ-037: process `--file` specs before any other work.
+async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
+    if args.file.is_empty() {
+        return Ok(());
+    }
+    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 
 // REQ-213 / FR-213-01: 在 --print 路徑載入自定義代理類型（--agents/--agents-file）。

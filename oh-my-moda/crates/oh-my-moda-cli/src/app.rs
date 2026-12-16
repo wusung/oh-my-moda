@@ -777,6 +777,9 @@ async fn run_command(
         Some(Commands::Session(session_cmd)) => {
             commands::session::run(session_cmd, args, mcp_config).await;
         },
+        Some(Commands::Background(bg_cmd)) => {
+            commands::background::run(bg_cmd);
+        },
         Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
         Some(Commands::Mcp(mcp_cmd)) => {
             commands::mcp::run(mcp_cmd, args, mcp_config).await;
