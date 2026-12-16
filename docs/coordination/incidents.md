@@ -180,3 +180,4 @@ Format for each entry:
 2026-12-14 08:05:00 review wD:p0G 已寫 PR #115 判定 PASS 後卡在思考 15 分以上（推進器等 idle 才關 tab，review 佇列停擺）→ esc 中斷（coordinator）
 
 - 2026-12-15 16:45 lead wD:pT｜訊號：工作無進展＋角色錯亂（自認 coordinator，連續以「派 swe 非 coordinator 職責」拒絕派工；一般 swe 0/2 全空，#147 #168 #150 #111 #108 #141 卡 2～5 小時）｜處理：esc＋/clear 重置 context，派 handoff/LEAD-dispatch-20261215-lead.md 重新交代角色與待派清單｜結果：lead 重新開始執行（追蹤中）
+- 2026-12-16 09:11:42 QA 抽審 D-004｜訊號：AC3 漏測（instance.rs 未從 `.result.root_pane.pane_id` 取 pane_id，無 fake 輸出單元測試；AC2/AC4 cargo-gate 擋本機編譯，證據不足）｜內容：QA 抽審判定 AUDIT FAIL，見 docs/qa/audit/D-004.md（commit 1b47d4ac）｜處置：backlog D-004 改 Redo（請 PM，見 handoff/D-004-redo-pm.md），派新 swe-N 實作永久修復｜結果：AUDIT FAIL，待 PM 改 Redo 並重新派工

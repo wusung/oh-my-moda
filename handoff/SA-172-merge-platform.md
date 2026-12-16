@@ -2,33 +2,33 @@
 **PR:** #108 https://github.com/wusung/oh-my-moda/pull/108
 **分支：** SA-172-swe-20261302
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-172-swe-20261302
-**Head：** 602719ce94bf294ddba19ae931a676e6d5b93f83
+**Head：** fdc84d69e15a1ec4d744c46ab51a83c6e6d195f6
 **標題：** SA-172: blockReads/blockWritesOutsideWorkingDirectories 編譯缺陷修正、合入 main 並重推（REQ-172）
-**開立：** task_pr.py 2026-12-15 11:29:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 11:36:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## SA-172：blockReads／blockWritesOutsideWorkingDirectories（REQ-172）swe-fix 重推（swe-20261403）
+## SA-172: blockReads/blockWritesOutsideWorkingDirectories (REQ-172) swe-fix re-push (swe-20261450)
 
-- **Task ID：** SA-172
-- **分支：** SA-172-swe-20261302
-- **worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-172-swe-20261302
-- **交接單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-swe-20261403.md（前次：SA-172-swe-20261375.md）
-- **退回依據：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-verify-fail.md（CI FAIL run 49146450045／49157423371，review agent FAIL；分類：實作缺陷）
+- **Task ID:** SA-172
+- **Branch:** SA-172-swe-20261302
+- **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-172-swe-20261302
+- **Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-swe-20261450.md (previous: SA-172-swe-20261403.md)
+- **Return basis:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-172-verify-fail.md (CI FAIL run 49146450045 / 49157423371, review agent FAIL; classification: implementation defect)
 
-### 本次修正與原因
-1. `oh-my-moda/crates/oh-my-moda-config/src/block.rs` `block_decision_with_config`：`resolve_target(...)`（`Result<PathBuf, String>`）於 `Option<String>` 回傳函式內用 `?`，型別不成立（`String: Into<Option<String>>` 不成立），`cargo build --workspace` 無法編譯。已在 5fb83094/defbfe03/520b0e02 改為 `match`；本輪以 `cargo check --workspace --tests` 實際編譯確認：Finished，無 error。
-2. `oh-my-moda/crates/oh-my-moda-config/src/block/tests.rs` `unset_no_change`：match 手臂混用 `json!(…)`（`Value`）與 `&json_args(…)`（`&Value`），型別不一致。已統一為 `json_args()` 回傳 `Value`；`block::tests` 11/11 通過。
-3. 分支與 main 分歧：以 `git merge main`（不 rebase）解決 `loop_.rs` 權限閘門衝突（602719ce），保留 REQ-172 `block_decision` working-directory 圍欄與 main 端 REQ-197-02 `scratchpad_allow` 豁免，兩者併存。
-4. 追加 `docs/notes/swe/SA-172.md` swe-20261403 筆記（結果／根因／教訓，見交接單步驟 2b）。
+### Fix and reason for this round
+1. `crates/oh-my-moda-config/src/block.rs` `block_decision_with_config`: `resolve_target(...)` (`Result<PathBuf, String>`) inside an `Option<String>` function now uses `match` instead of `?`; `cargo build --workspace` compiles.
+2. `crates/oh-my-moda-config/src/block/tests.rs` `unset_no_change`: match arms unified to `json_args()` returning `Value`.
+3. Branch vs main divergence: merged current main via `git merge main` (no rebase; 614 commits, automatic merge, no conflicts), keeping REQ-172 `block_decision` working-directory fence and REQ-197-02 `scratchpad_allow` exemption coexisting.
+4. Added `docs/notes/swe/SA-172.md` swe-20261450 note (result / root cause / lesson).
 
-### 本機驗證（HEAD 602719ce，合併 main 後）
-- `cargo check --workspace --tests`：Finished，無 error（僅既存與本任務無關的 warning）。
-- `cargo test --workspace --no-fail-fast`：EXIT=0，全部測試區塊 ok；`block::tests` 11/11 通過。
+### Local verification (HEAD fdc84d69, main merged)
+- `cargo check --workspace --tests`: Finished, no error (only pre-existing warnings unrelated to this task).
+- `cargo test --workspace --no-fail-fast`: 62 test groups all ok, 0 failures.
 
-只修本任務問題；FR-172-09 blockReads 讀取例外已由 PM 於 2026-12-14 裁決（例外限 `~/.claude/` skills/plugins/rules/agents/commands/CLAUDE.md 與 ommd 使用者層對應物，其餘 cwd 外 fail-closed；write 例外初版不開放），例外清單之具體路徑盤點屬 Lead 工作，不在本輪實作。
+Fixes this task's issues only. FR-172-09 blockReads exception list was decided by PM on 2026-12-14; concrete path inventory is Lead work, not in this round.
 
-### Commits（git log --oneline main..HEAD）
-```
+### Commits (`git log --oneline main..HEAD`)
+fdc84d69 SA-172: 與 main 合併並解決衝突，備妥 swe-20261450 重推（保留 REQ-172 block_decision 圍欄與 REQ-197-02 scratchpad 豁免；block.rs／block/tests.rs 型別缺陷已修正，追加重推筆記）
 602719ce SA-172: 與 main 合併並解決 loop_.rs 權限閘門衝突（保留 REQ-172 block_decision 圍欄與 REQ-197-02 scratchpad 豁免），追加 swe-20261403 重推筆記
 eb6c4798 SA-172: 合入 main 並解決 loop_.rs 權限閘門衝突（保留 REQ-172 block_decision 圍欄與 REQ-197-02 scratchpad 豁免）
 61dc2574 SA-172: block.rs／block/tests.rs 型別缺陷已在 520b0e02 修正並經本機 cargo check／test 驗證，追加 swe-20261375 重推筆記
@@ -37,11 +37,10 @@ defbfe03 SA-172: 移除 block.rs 不必要的 &mut cast（lints 相容性修正�
 5fb83094 SA-172: 修正 block.rs 與 block/tests.rs 型別缺陷（cargo build --workspace 無法編譯）
 cd503747 SA-172: 記錄 swe-20261304 修正筆記（CI build 失敗待 CI 判定）
 8a25af1b SA-172: 實作 blockReads/blockWritesOutsideWorkingDirectories working-directory 圍欄（REQ-172）
-```
 
-### 驗收條件
-AC-172-01～AC-172-14（見 REQ-172 §驗收條件）：reads 基本拒絕＋訊息含鍵名；writes 基本＋bypass 不生效；any-true-wins；allow 規則不穿透；settings 檔寫保護（.claude/settings.json、~/.claude/settings.json、$OMMD_SETTINGS_FILE）；repo additionalDirectories 不放行；symlink 外部拒絕；canonicalize 失敗 fail-closed；mock transport 零新增請求；未設鍵時 `cargo test --workspace` 全數通過；拒絕訊息無憑證；managed fail-closed；transcript 可見；元件邊界（/work/proj2 不屬於 /work/proj）。
+### Acceptance criteria
+AC-172-01～AC-172-14 (see REQ-172 § Acceptance Criteria): reads basic denial + message contains key; writes basic + bypass not effective; any-true-wins; allow rules do not penetrate; settings file write protection (.claude/settings.json, ~/.claude/settings.json, $OMMD_SETTINGS_FILE); repo additionalDirectories not allowed; symlink outside denied; canonicalize failure fail-closed; mock transport zero new requests; when keys unset `cargo test --workspace` all pass; denial messages contain no credentials; managed fail-closed; transcript visible; component boundary (/work/proj2 not under /work/proj).
 
-CI 仍為最終判定；本輪結束，不合併、不移除 worktree、不直接執行 gh，推進器後續開 review tab 與 merge-guard 判定。
+CI remains the final judgment; this round ends — no merge, no worktree removal, no direct gh; the promoter will open the review tab and merge-guard decides.
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)

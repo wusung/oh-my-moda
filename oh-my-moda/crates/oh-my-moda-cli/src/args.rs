@@ -215,7 +215,7 @@ pub struct Args {
 
     /// --tools flag to specify which built-in tools to make available.
     // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
-    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
@@ -486,19 +486,6 @@ pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
-    let tools: Vec<String> = s
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if tools.is_empty() {
-        Err("--tools requires at least one tool name".to_string())
-    } else {
-        Ok(tools)
-    }
-}
-
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.

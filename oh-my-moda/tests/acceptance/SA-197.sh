@@ -6,7 +6,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 MODEL="NVIDIA-Nemotron-3-Super-120B-A12B"
-ENV_PY="/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py"
+export ENV_PY="/home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py"
 
 # pty 驅動互動 session：$1 為以 \x1f 連接的使用者訊息行；繼承當前環境變數（可傳入 OMMD_TMPDIR 等）
 drive_pty() {

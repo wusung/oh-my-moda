@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441
 **Head：** 65f0513eb977252a618434e4a4ad34d9fc4d7270
 **標題：** auto mode 分類器不限 Claude 模型，支援任意 moda 端點模型
-**開立：** task_pr.py 2026-12-15 17:43:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-15 18:29:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-180：auto mode 權限分類器不限 Claude 模型，支援任意 moda 端點模型（REQ-180；PR #186 合入阻擋修正，第 2 輪）

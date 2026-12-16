@@ -16,7 +16,8 @@ user-merge（所有類別 batch／pr／task／fix；任何一個路徑命中下�
   - 資源上限：`scripts/cargo-limit.sh`（Rust 編譯同時最多 2 個）；建置設定 `oh-my-moda/.cargo/**`、`oh-my-moda/rust-toolchain.toml`
     （git-guard 同列為受保護的建置設定；原 2026-12-09 USER 清單保留這兩項）
   - 任何層級的 `.gitattributes`、`.gitmodules`
-  - 檔名（basename，不分大小寫的子字串）含 secret｜token｜credential｜key（`monkey.sh` 也算：寧可誤判成 user-merge，不漏）
+  - 檔名（basename，不分大小寫的子字串）含 secret｜token｜credential｜key（`monkey.sh` 也算：寧可誤判成 user-merge，不漏）；
+    例外：task／fix 的 *.rs 原始碼（max_tokens.rs、keys.rs；內容由 CI gitleaks 掃，2026-12-16 #164）
   - 符號連結（mode 120000）新增、變更或改型（刪除不算）
   - 只對 pr/*：程式碼（任何層級的 crates/、Cargo.toml、Cargo.lock、*.rs；is_code_path）——pr-open.sh 拒絕推送、pr-land.sh FAIL，
     程式碼只走 task PR；本檔把它判 user-merge 是最後一道防線。
@@ -109,8 +110,8 @@ def sensitive_reason(path, kind, rs=DEFAULT_RS, link=False):
     why = policy_path_reason(path)
     if why:
         return why
-    if RE_SECRET_NAME.search(path.rsplit("/", 1)[-1]):
-        return SECRET_NAME_REASON
+    if RE_SECRET_NAME.search(path.rsplit("/", 1)[-1]) and not (kind in ("task", "fix") and path.endswith(".rs")):
+        return SECRET_NAME_REASON   # task／fix 的 .rs 原始碼不算（2026-12-16 #164 max_tokens.rs 被判 user-merge 卡住；內容由 CI gitleaks 掃）
     if kind == "push" and (path.startswith(PUSH_ONLY_PREFIXES) or path in PUSH_ONLY_FILES
                            or any(fnmatch.fnmatchcase(path, g) for g in PUSH_ONLY_GLOBS)):
         return "流程腳本／規則（須走 PR）"

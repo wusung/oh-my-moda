@@ -13,3 +13,18 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
+
+**lead 裁決：** 續做（修到好），不排除、不作廢。
+
+理由：
+- SA-180 為 backlog Pending | High（line 264），auto mode 權限分類器不限 Claude 模型（REQ-180），使用者 2026-12-05 指定優先處理，需求明確，非需求待釐清，不作廢、不排除到下一版。
+- PR #186 已達輪數上限 3（第 4 次退回，CI FAIL run 49510813145），推進器不再自動開 swe。
+- PR #186 head 65f0513e 已修正 handoff/ 異動（diff 僅剩 10 個 SA-180 相關檔，零 handoff/ 異動，符合 merge-guard），但 CI 仍 FAIL，需進一步檢查 CI 錯誤並修正。可修到好，非需求或架構阻斷，適合由 lead 裁決續做修到好。
+- 因目前 swe 名額已滿，名額釋放後派新 swe-N 在同一分支 SA-180-swe-20261441 修正 CI 問題，再以 `task_pr.py open SA-180` 重推 PR #186。派工單寫明沿用分支與本單路徑（`handoff/SA-180-verify-fail.md`）。
+- backlog：SA-180 Status 維持 Pending（續做，不變，無須改檔）。PR 紀錄 `handoff/SA-180-merge-platform.md` 不動（續做則不動，未移入 archive）。不以 `pr_close.py 186` 關閉 PR #186，不開 exclude-pm.md。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `170b995e release plan: 略過 3dfe7c3b3350`
+- `ls handoff/archive | grep SA-180` → (無檔案)
+
+**裁決完成：** 2026-12-15

@@ -47,3 +47,5 @@
 **forward-merge 到 main：** 不需。e313db2 已是 main 祖先（main 已含 SA-011 驗收狀態），cherry-pick 回 main 為空 commit，task_pr.py 會拒絕（`沒有 main 以外的 commit`）；主線已滿足，僅需 release.sh 下一輪將 sealed backport 分支 `SA-011-backport-v0.6.0` 合併到 release/v0.6.0，即可繼續出版 v0.6.0-rc.3。
 
 **相關交接單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.6.0-rc.3-triage.md`（本單）；backport 分支 `SA-011-backport-v0.6.0`、worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-011-backport-v0.6.0`。
+
+（release.sh 2026-12-15 18:02:16：v0.6.0-rc.3 出版 PASS，本單結案歸檔）

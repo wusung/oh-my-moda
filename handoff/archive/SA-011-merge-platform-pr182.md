@@ -45,3 +45,6 @@ f349ea9f SA-011: pm-accept 純文件重推，歸檔 swe-20261432 筆記
 - AC-011-03／04／05：⏭ 需模型端點，本環境 127.0.0.1:4000 回 HTTP 402，不可觸達；非 REQ-011 實作缺陷（PR #129 已合入 main，CI Build PASS / Test PASS）。
 
 **純文件：** 是
+
+## 結案（coordinator 2026-12-15）
+**結案：** 本 PR 紀錄只屬 SA-011-pm-accept（PM 驗收判定繞道 task PR）；判定內容已由 coordinator 在主 tree commit 06eccd6f 進 main（#138 放行後），lead 已以 pr_close.py 關閉 PR。撤下 PR 紀錄，任務狀態以 backlog 為準。
