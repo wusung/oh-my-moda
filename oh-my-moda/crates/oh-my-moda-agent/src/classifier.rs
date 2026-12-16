@@ -129,6 +129,15 @@ pub fn classifier_error_msg(
     )
 }
 
+/// Auto mode 分類器模型名：讀取 `CLAUDE_CODE_AUTO_MODE_MODEL` 環境變數。
+/// 未設定或為空白時回傳 None，由呼叫端退回主模型（FR-180-04：不做 alias 展開、不限 Claude 模型）。
+pub fn classifier_model_from_env() -> Option<String> {
+    std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL")
+        .ok()
+        .filter(|v| !v.trim().is_empty())
+        .map(|s| s.trim().to_string())
+}
+
 impl Classifier {
     /// 建立分類器。
     ///

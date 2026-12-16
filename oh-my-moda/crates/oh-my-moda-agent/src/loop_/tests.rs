@@ -81,7 +81,6 @@ impl Tool for TestTool {
         "tool": "test_tool"
     }))
 }
-
 fn as_any(&self) -> &(dyn Any + 'static) {
     self
 }
@@ -131,7 +130,6 @@ async fn test_tool_calling_flow() {
     assert!(final_text.contains("Processed: hello world"));
     assert!(final_text.contains("test tool"));
 }
-
 fn gate_requires_prompt(g: ToolPermission) -> bool {
     matches!(g, ToolPermission::NeedsPrompt(_))
 }
