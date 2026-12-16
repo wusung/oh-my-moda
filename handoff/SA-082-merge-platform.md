@@ -32,3 +32,5 @@ git log --oneline main..HEAD：
 - AC-062-01～05：依 PM 判定不實作，不在此 PR 範圍；詳見 docs/acceptance/SA-082.md PM 判定段。
 
 本輪不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
+
+**已合入：** PR #234 fa837a748877ab946fc8a54831e10ff38f46b5f9（pr_merge.py）

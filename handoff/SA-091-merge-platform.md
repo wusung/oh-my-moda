@@ -28,3 +28,5 @@ SA-091: 修正 CI lint 失敗（PR #227 重推）
   5bbfe6fe SA-091: fix module_lint failures by shrinking REQ-071 code back to baseline
   186f8fe8 SA-091: implement REQ-071 --forward-subagent-text flag (stream-json)
 - 未合併，未直接使用 gh，未 prompt platform；推進器之後會關本 tab。
+
+**已合入：** PR #227 41fb014c3e61524b576d59cf68a354647e31bf40（pr_merge.py）
