@@ -21,3 +21,26 @@ JOB release-bin skipped
 BASE 49804248867 failed=0
 CI NOREGRESS run=49816225089 base=49804248867 known=0
 ```
+
+## PR #232
+
+- Review：PASS（PR-232-review.md，head 3ede35f8a6c8609cc2019d2d0ccb509f57afa63c）
+- Merge-guard：Passed（PR MERGED #232 c3ee2bda4a283db8726e9c69e2452bcb3ed6045e，以 merge commit 合入 main，本機 main 已同步）
+- CI：NOREGRESS run=49846206990 base=- known=0（build-test SKIPPED，純文件改動）
+
+CI Output:
+```
+RUN 49846206990 commit=3ede35f8a6c8609cc2019d2d0ccb509f57afa63c branch=MAIN-CI-fail-41b923d90cb2-swe-20261536
+JOB changes success
+JOB build-test success
+JOB scripts-e2e success
+JOB fmt success
+JOB deps success
+JOB lint success
+JOB windows-build success
+JOB release-bin skipped
+SKIPPED 49846206990 build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行
+CI NOREGRESS run=49846206990 base=- known=0
+```
+
+✅ Review PASS · ✅ Merge-guard Passed · ✅ CI NOREGRESS
