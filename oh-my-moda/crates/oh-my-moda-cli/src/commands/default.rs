@@ -68,7 +68,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         } else {
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
-    } else if args.print {
+    } else if args.print && !args.run {
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
