@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-214-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fdcc94c500d6768a93a1b7a57747360989e077e2
+**Review：** PASS
+
+SA-087（PR #214）實作 REQ-067 `ommd auto-mode` 子命令群組（config / defaults / critique / reset，配套 --label / --model / -y / --yes）。全部驗收條件 AC-067-01 ~ AC-067-05 均已覆蓋：config 與 defaults 在未設定 autoMode 時等價；自訂 allow 規則會出現在 config，reset -y 後與 defaults 完全相同；defaults --label 採不分大小寫前綴過濾；reset 無 -y 在非互動環境拒絕並提示；無 autoMode 區段時 reset -y 退出碼 0 且檔案不變。非功能需求亦符合：config／defaults／reset 不發起網路請求，僅 critique 呼叫模型 API；reset 以暫存檔＋rename 原子寫入；config／defaults 輸出僅含純 JSON，可管線處理。12 個檔案 405 新增行皆落在任務範圍內，無 crates/ 外不可編譯 .rs、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 變更、無憑證。module_lint settings.rs 線長超基準 6 行係 SA-087 合併單已列項，由 lead 調整基準或核准，CI lint 由腳本另判，不阻斷本 review。
