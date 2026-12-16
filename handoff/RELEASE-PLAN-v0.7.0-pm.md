@@ -79,7 +79,9 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
   SA-060 Done（歸 0.6.0 線，不列為 v0.7.0 新開工）
   SA-065 Redo Medium lead（PM 判定 ACCEPTANCE FAIL，實作缺陷，見 docs/acceptance/SA-065.md）
   SA-066 Redo Medium lead（PM 判定 ACCEPTANCE FAIL，實作缺陷，見 docs/acceptance/SA-066.md）
+  SA-073 Pending Medium lead（Max tokens，REQ-015-max-tokens，見 docs/acceptance/SA-073.md）
   SA-074 Pending Medium lead（Run loop，REQ-016-run，見 docs/acceptance/SA-074.md）
+  SA-078 Pending Medium lead（Startup download，REQ-021-startup-download，見 docs/acceptance/SA-078.md）
   SA-172 Pending High lead
   SA-173 Done（歸 0.6.0 線，不列為 v0.7.0 新開工）
   SA-197 Redo Medium lead（PM 判定 ACCEPTANCE FAIL，實作缺陷，見 docs/acceptance/SA-197.md）
