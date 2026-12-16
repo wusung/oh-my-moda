@@ -35,3 +35,5 @@ c7ab58f7 SA-083 Plugin command family
 - AC-063-05：uninstall 後 list 不再列出該外掛。
 
 只修本任務的問題；未實作屬其他任務／阻塞於其他 REQ 的條件（本次無）。
+
+**已合入：** PR #209 2efd8b9fcdc7c671c0cb2de480e1fab9620d1b3c（pr_merge.py）

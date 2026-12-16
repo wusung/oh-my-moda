@@ -796,4 +796,3 @@ pub(crate) enum InstanceCommands {
         pane_id: String,
     },
 }
-

@@ -38,3 +38,5 @@ e6a90e7e SA-081: 合入 main 解決 PR #208 與 main 的衝突（不 rebase／fo
 - handoff/：還原為與 main 相同，消除 merge-guard「task PR 不得改 handoff/」
 - docs/notes/swe/SA-081.md：補 2026-12-16 swe-20261498 節（結果／根因／教訓）
 - crates/oh-my-moda-cli/：--fork-session 實作與 fork_session 測試（原 13b266a8，未變更內容）
+
+**已合入：** PR #208 61bef139a39c0b2570c36c2209ae4bf940ca6941（pr_merge.py）

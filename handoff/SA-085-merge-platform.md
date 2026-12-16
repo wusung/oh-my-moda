@@ -2,30 +2,28 @@
 **PR:** #212 https://github.com/wusung/oh-my-moda/pull/212
 **分支：** SA-085-swe-20261499
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499
-**Head：** 881ce95ccbd30c69896fb7f150dda9317e6ddb66
+**Head：** 69cf05e2511da4107572311a4df10bf59d00928e
 **標題：** SA-085 Doctor command
-**開立：** task_pr.py 2026-12-16 18:21:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 18:37:48（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-085
-**From:** 推進器（巡檢 swe=2/3，backlog Pending=180，派發 swe-20261499 最高優先 Pending 需寫 code 項目）
-**To:** swe-20261499 (pane wD:p1CZ, tab wD:t1BF)
-**Background:** backlog Pending=180，swe 有空位，派 SA-085（Doctor command）最高優先 Pending 需寫 code 項目實作。
-**Assignee:** swe-20261499
-**Scope:** 實作 REQ-065-doctor-command.md：`doctor` 子命令（診斷安裝健康狀態）。逐項驗收 REQ-065 驗收條件（AC-065-01 ~ AC-065-04）。
-**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/oh-my-moda
-**Acceptance Criteria:** 參考 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-065-doctor-command.md 逐項驗收。
+**分支：** SA-085-swe-20261499
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-085-swe-20261503.md
+**退回檔：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-085-verify-fail.md（merge-guard FAIL：crates/ 沒有任何改動（程式碼任務沒有程式碼），head 881ce95c 僅改 docs/notes）
 
-**Steps (依 skill reference/handoff.md §4.1 A.2：tool＋絕對路徑＋動作＋證據):**
-1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/docs/notes/swe/SA-085.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；無則跳過。
-2. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-065-doctor-command.md，抄下驗收條件清單（AC-065-01 ~ AC-065-04）。
-3. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/oh-my-moda 依 REQ-065 實作 `doctor` 子命令（用 Edit／Write 工具改絕對路徑下的程式碼）。
-4. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/oh-my-moda && cargo check --workspace --tests（貼最後的結果行；有失敗先修到通過）。
-5. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/oh-my-moda && cargo test --workspace --no-fail-fast（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14）。
-6. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/docs/notes/swe/SA-085.md 寫筆記（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499/docs/notes/swe/SA-085.md（有就讀），再用 Edit／Write 在檔尾加一節 `## 2026-12-16 swe-20261499`：**結果**、**根因**、**教訓**，各寫 1～3 行、只寫事實，不寫「已修正」之類的自評。
-7. git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499 add <自己改的檔案…> docs/notes/swe/SA-085.md；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499 commit -m "SA-085: <修正說明>" -- <檔案…> docs/notes/swe/SA-085.md（訊息必含 Task ID；筆記與修正同一個 commit）。
-8. python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-085 --title "SA-085 Doctor command" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支 SA-085-swe-20261499、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-085-merge-platform.md；不直接執行 gh、不 prompt platform）。
+**本次修正與原因：** 經核實，REQ-065 `ommd doctor` 程式碼（commands/doctor.rs、commands/doctor/tests.rs、crates/oh-my-moda-cli/tests/doctor.rs、commit cb18350a SA-065）已併入 main，且與本分支內容完全一致；本分支相對 main 的 merge-base 後無新 crates/ 改動，net 貢獻僅為驗收筆記（docs/notes/swe/SA-085.md）。`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast`：doctor 單元測試 5/5、整合測試 4/4 全通過（AC-065-01 ~ AC-065-04 皆滿足）；唯有 sa201_paste_collapse 2 個既有失敗，與本任務無關，未動。依 merge-guard 條件 2 與退回檔指示，本任務申報為純文件，不新增 crates/ 改動。
+**純文件：** 是
 
-**範圍規則：** 只修本任務的問題；不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器會通知 swe 在原分支處理）。
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-20261499 log --oneline main..HEAD`：
+69cf05e2 SA-085: 補寫 2026-12-16 swe-20261503 筆記；申報純文件（REQ-065 doctor 程式碼 cb18350a/SA-065 已併入 main，本分支無新 crates/ 改動）
+881ce95c SA-085: 驗收 ommd doctor 子命令（REQ-065 安裝健康診斷）
 
-**Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。
+**驗收條件（REQ-065 AC-065-01 ~ AC-065-04；實作已存在於 main）：**
+- AC-065-01：`ommd doctor` 輸出版本、提交 hash、平台、安裝路徑、安裝方式，並無錯誤。
+- AC-065-02：報告輸出 Search／Auto-updates／API connectivity／Remote control／Organization policy／Subscription verification。
+- AC-065-03：`CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` 時顯示 `Auto-updates: disabled`，且 API connectivity 標記 skipped（不測試 API 連線）。
+- AC-065-04：報告格式一致（yes/no 布林值、固定縮排與標點）。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

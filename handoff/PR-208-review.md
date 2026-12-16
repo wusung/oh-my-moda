@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-208-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** bb795d5494e3fbba5b1ab401a38e3c806f036926
+**Review：** PASS
+
+SA-081：`--fork-session` 與 `--resume <id|name>` / `--continue` 併用時，將 `app.rs` 四處重複的分叉區塊合併為 `fork_session` 與 `fork_copy_history` 兩個助手；歷史透過 `read_history` 讀取並持久化寫入新會話 `.messages.jsonl`（原僅寫入記憶體緩衝，新會話啟動時讀到空檔，違反 FR-061-03）；`--resume <name>` 唯一命中分支也補上分叉邏輯（原未分叉，違反 FR-061-01）；未搭配 `--resume`/`--continue` 時印出 `Warning: --fork-session has no effect without --resume or --continue` 且不分叉（FR-061-04）。新會話寫入新 `session-id.json` 與新歷史檔，原會話檔案僅被讀取不被改寫（FR-061-02/05）；`SessionStore::default_dir()` 與 `store.messages_path` 目錄一致。新增 `tests/fork_session.rs` 三測分別驗證 AC-061-01（新 ID 與 A+B 歷史）、AC-061-02（原會話不含分叉內容）、AC-061-03（單獨使用警告且不分叉），以本地 mock API 與隔離目錄執行，不碰真端點／憑證。`docs/notes/swe/SA-081.md` 為任務備註；`scripts/module-baseline.json` 僅下修 module-lint 基準（app.rs::async_main 751→585、interactive_loop 289→277），與代碼同一 commit。未碰到 scripts／hooks／.claude／.github／AGENTS.md 策略路徑；無備份／暫存檔、無衝突標記、無憑證；merge 平台單所述 cargo check / cargo test / module_lint / task_guard 均通過。符合 REQ-061 與 AC-061-01／02／03，建議合入 main。
