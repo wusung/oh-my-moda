@@ -56,3 +56,21 @@ JOB release-bin skipped
 SKIPPED 49861083232 build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行
 CI NOREGRESS run=49861083232 base=- known=0
 Build PASS / Test PASS
+
+
+## PR #242
+
+PR #242 (MAIN-CI-fail-41b923d90cb2-swe-20261548，head 2a8e869168be8aea7d54ae9587838ef824b6839d) 已由 pr-merge.sh 以 merge commit 合入 main（305bb0d65b5363da2c6a6e1a196c72011b216755），本機 main 已同步。
+
+CI RUN: 49877145181, commit 2a8e869168be8aea7d54ae9587838ef824b6839d, branch MAIN-CI-fail-41b923d90cb2-swe-20261548
+JOB changes success
+JOB build-test success
+JOB deps success
+JOB windows-build success
+JOB scripts-e2e success
+JOB fmt success
+JOB lint success
+JOB release-bin skipped
+SKIPPED 49877145181 build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行
+CI NOREGRESS run=49877145181 base=- known=0
+Build PASS / Test PASS
