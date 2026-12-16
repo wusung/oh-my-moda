@@ -29,3 +29,5 @@ CI lint job=lint（run 49751562230）被 `module_lint.py` 回報 `interactive.rs
 - AC-016-01 / AC-016-02：僅重構函式內部，--run 與非 --run 對外行為不變。
 
 CI 仍為最終判定。本輪結束：不合併、不移除 worktree、不直接執行 gh，推進器之後會開 review tab 與關 tab。
+
+**已合入：** PR #205 08ae9c41eaa174d6ffd21d8b88d86b11306a785c（pr_merge.py）

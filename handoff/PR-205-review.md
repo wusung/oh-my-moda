@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-205-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+本單僅一個任務 SA-074（PR #205）。靜態審查完畢，未發現明顯正確性錯誤、錯誤被吞沒、既有行為刪除、與任務無關的改動、備份／暫存檔、巢狀重複目錄、crates/ 外可編譯的 .rs 或憑證；未碰到 scripts／hooks／.claude／.github／AGENTS.md，也無資源類／策略面路徑。改動僅觸及 args.rs、default.rs、interactive.rs 與 docs/notes/swe/SA-074.md 筆記，皆屬本任務範圍。
+
+核對如下。args.rs 新增 `--run` 長旗標（`-r` 已被 `--resume` 佔用，故 long-only，理由已於註解說明），符合 REQ-016 / FR-016-01。default.rs 將 `--print` 分支改為 `args.print && !args.run`，使 `--run` 優先於 `--print`，進入持續互動迴圈；未提供 `--run` 時 `--print` 仍為非互動單次執行並退出，符合 AC-016-02。interactive.rs 將輸入單元處理抽出為 `handle_input_line`（約 24 行 ≤ FN_MAX 100），`interactive_loop` 由現 289 行縮為約 275 行 ≤ 基準 289，module_lint 應為 SHRINK 而非新違規（MODULE-LINT OK）；`--run --print "test"` 僅顯示初始提示 `test` 而不提交給 agent，續以 `exit`/`quit`（或 `/exit`/`/quit`）優雅結束並回傳 exit code 0，符合 AC-016-01。觀察（不阻塞合併）：FR-016-03 的 `Ctrl+C` 優雅關閉並無新增訊號處理，維持既有行為（`/exit` 與 EOF 皆碼 0 退出），可由平台後續釐清。
+
+**Head：** 0536b3fe72acc3b591180a0f8eee1a89df2a2d27
+**Review：** PASS
