@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/REBRAND-oh-my-jet-1-swe-20261384
 **Head：** 4a58673de09faa453d22b0b544295cc1813d4bd6
 **標題：** 商標重新命名第一批 oh my moda → oh my jet（純文件：是）
-**開立：** task_pr.py 2026-12-16 12:14:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 12:17:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** REBRAND-oh-my-jet-1
@@ -39,3 +39,5 @@ fdce6fcb REBRAND-oh-my-jet-1: 商標重新命名第一批，oh my moda -> oh my 
 **純文件：** 是
 
 不合併、不移除 worktree、不直接執行 gh，由推進器後續處理。
+
+**已合入：** PR #155 9ed54c8da74f39793bd3881d757c5c1a023d8a13（pr_merge.py）
