@@ -33,3 +33,5 @@
 未實作退回檔或驗收檔註明「屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗」的條件（本任務無此類條件）。未改 backlog；不送 coordinator；不合併 PR，不移除 worktree。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #237 4f967e6da865378306c81b7dacb0499484e55840（pr_merge.py）

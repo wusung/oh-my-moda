@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-237-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 868db48e27a3723fba6cd39e16ce78094669620e
+**Review：** PASS
+
+SA-084：diff 共 3 檔（docs/notes/swe/SA-084.md 新增；commands/auth/login.rs 補實作 stdin 預設 5 分鐘逾時；commands/auth/login/tests.rs 新增三個單元測試）。與 REQ-064 的 NFR-064-02／AC-064-05 對齊：逾時或空輸入/中斷皆 eprintln 明確錯誤並 exit(1)，不寫入任何憑證檔；非 TTY 單行讀取保留；TTY 路徑以執行緒＋recv_timeout 保護；StdinReader 泛型包裝器讓測試可代換 stdin。自動檢查無巢狀重複目錄、備份暫存檔、衝突標記，未改 scripts／hooks／.claude／.github／AGENTS.md，無資源類路徑，無憑證外漏。cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過（僅預先存在且與本任務無關的 commands::import 測試失敗，未動）。未見明顯正確性 bug、刪除既有行為或與任務無關的改動；AC-064-01～04 係前輪 PR #211 已併入 main 之原始碼覆蓋，本輪不重複實作。
