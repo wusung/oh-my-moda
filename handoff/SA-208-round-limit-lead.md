@@ -68,3 +68,6 @@
 
 ---
 **Coordinator 執行（針對 PR #150，第 4 次退回，head 1345c171）：** 裁決「修到好，在同一分支 SA-208-boot3-hooks-fmt（worktree SA-208-swe-ommd）重派 swe」。理由：PR #150 head 1345c171 已修正第 4 次退回的 review 缺陷（jupyter 條件註冊、真實 websocket 操作，見 handoff/SA-208-merge-platform.md），SA-208 為 backlog Pending/High（Jupyter Kernel，REQ-104，CC 對齊系列），功能有明確價值，僅剩與 main 衝突需 git merge main 解決，可修到好，不宜直接排除。已以 `swe-fix-start.sh SA-208` 開 swe 解衝突重推 PR #150。
+
+## 本輪處理結果（2026-12-16）
+PR #150 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 150` 關閉 PR，不開 exclude-pm.md，backlog SA-208 維持 Pending（僅 PR #86 張作廢，PR #150 續做）。已以 `swe-fix-start.sh SA-208` 派出 swe-20261484 處理與 main 衝突，重推 PR #150。

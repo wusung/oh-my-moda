@@ -29,3 +29,5 @@ Changed files and reason:
 - AC-064-04：憑證檔權限 0600（stat -c %a）。
 - AC-064-05：auth login 空輸入/取消時輸出明確錯誤並 exit 1，不寫入憑證值。
 驗證方式：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 通過；本機 target/debug/ommd 逐項驗證通過。
+
+**已合入：** PR #211 46e5232bdcdac5fbb443761de5a14a94a0c7a161（pr_merge.py）

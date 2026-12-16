@@ -70,3 +70,6 @@
 
 **進展（2026-12-15）：** PR #114 與 main 衝突（worktree SA-214-swe-20261310 head 57790838），規則 10b-pr 狀態 PR WAIT。無開著的 swe tab 負責此分支（swe-20261339 tab 已銷毀）。需在原分支 `git merge main` 解衝突，再 `task_pr.py open SA-214` 重推重新 review；不得由 lead 代解。等待 swe 名額釋放後派新 swe-N 在同一分支 SA-214-swe-20261310 處理，派工單寫明沿用分支與本單路徑。
 **裁決完成：** 2026-12-15 Lead（續進原裁決「續做」，未變）
+
+## 本輪處理結果（2026-12-16）
+PR #184 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 184` 關閉 PR，不開 exclude-pm.md，backlog SA-214 維持 Pending，PR 紀錄 `handoff/SA-214-merge-platform.md` 不動（未移入 archive）。等待 swe 名額釋放後在原分支 `SA-214-swe-20261310` 重派修正 CI 問題，再以 `task_pr.py open SA-214` 重推 PR #184。
