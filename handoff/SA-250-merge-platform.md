@@ -2,35 +2,36 @@
 **PR:** #225 https://github.com/wusung/oh-my-moda/pull/225
 **分支：** SA-250-swe-20261520
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-250-swe-20261520
-**Head：** a87248927ccdaa189452939fbb0e56555049ae41
+**Head：** 2f0bc1ad3c52332310624ce9010d883c9fd067f1
 **標題：** Redo 子代理 system prompt 明確標示子代理身份
-**開立：** task_pr.py 2026-12-16 21:54:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 22:42:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-250 Redo（驗收失敗退回修正）
+SA-250 Redo（驗收失敗退回修正，第 2 輪）
 
 Task ID: SA-250
 分支: SA-250-swe-20261520
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-250-swe-20261520
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-250-swe-20261520.md
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-250-swe-20261525.md
 
 git log --oneline main..HEAD:
+2f0bc1ad SA-250: 修正 CI lint：args.rs 802→800 行，消除 module_lint 新違規
 a8724892 SA-250: Redo 子代理 system prompt 明確標示子代理身份
 
-退回原因（docs/acceptance/SA-250.md）：
-- AC-239-02 ❌：`ommd agent-prompt --json` 列出的 default/explorer/claude-code-guide/code-review/plan 五種代理類型各自 `prompt` 欄位皆未含「子代理」，與 REQ-239 FR-239-02 / AC-239-02 不符（可重現的黑箱行為缺陷）。
-- AC-239-01 / AC-239-03：⏭（模型端點 127.0.0.1:4000 回 HTTP 402，非實作缺陷，未動；不在本次修正範圍）。
+退回原因（SA-250-verify-fail.md）：CI FAIL 49813015338 job=lint（合入 main 前擋下，PR #225 未合併）。
 
-修正（逐條對應退回原因，只修本任務問題）：
-- crates/oh-my-moda-agent/src/agent.rs：在 5 種內建代理類型的 `prompt` 字串末尾追加「子代理（subagent）」身份標示，使 `ommd agent-prompt --json` 的 `prompt` 欄位含「子代理」，滿足 FR-239-02 / AC-239-02。不複製主代理 system prompt（NFR-239-01），保留原英文內容以維持行為一致性（FR-239-01）。
-- docs/notes/swe/SA-250.md：補寫 2026-12-16 Redo 筆記（結果、根因、教訓）。
+本次修正（只修本任務問題）：
+- oh-my-moda/crates/oh-my-moda-cli/src/args.rs：刪除 2 處項目間空白行，802 行降至 FILE_MAX 800（行為不變），消除 CI lint 新違規 args.rs 802 > 800；其餘違規皆在 scripts/module-baseline.json 內。
+- docs/notes/swe/SA-250.md：補寫 2026-12-16 swe-20261525 筆記（結果、根因、教訓）。
+- crates/oh-my-moda-agent/src/agent.rs：前輪已於 a8724892 將 5 種內建代理類型（default/explorer/claude-code-guide/code-review/plan）的 prompt 欄位追加「子代理（subagent）」，滿足 AC-239-02，此輪未動。
+
+本機驗證：
+- python3 -I scripts/py/module_lint.py：MODULE-LINT OK 190（args.rs 802→800，無新違規）。
+- cargo check --workspace --tests：EXIT=0。
+- cargo test --workspace --no-fail-fast：EXIT=0，全 crate 測試通過（merge-platform 註記的 import/toml 測試在此環境亦無失敗）。
 
 驗收條件：
-- AC-239-02：預期 PASS（`ommd agent-prompt --json` 輸出的 5 種代理類型 `prompt` 欄位皆含「子代理」）。
-- AC-239-01 / AC-239-03：⏭（端點 402，保持跳過）。
+- AC-239-02：PASS（ommd agent-prompt --json 輸出的 default/explorer/claude-code-guide/code-review/plan 五種代理類型 prompt 欄位皆含「子代理」）。
+- AC-239-01 / AC-239-03：⏭（模型端點 127.0.0.1:4000 回 HTTP 402，非實作缺陷，保持跳過）。
 
-測試：
-- cargo check --workspace --tests：通過（編譯無誤）。
-- cargo test --workspace --no-fail-fast：唯一失敗 `commands::import::tests::build_plan_codex_extracts_model_from_toml` 為 pre-existing 與本 REQ 無關（import/toml 設定路徑斷言，未碰 agent.rs；與子代理 system prompt 無關）。
-
-本次不合併、不移除 worktree、不直接執行 gh，交由推進器後續處理（review tab → merge-guard/CI → platform pr-merge.sh）。
+不合併、不移除 worktree、不直接執行 gh；交由推進器開 review tab 審查，merge-guard/CI 通過後由 pr-merge.sh 合併。

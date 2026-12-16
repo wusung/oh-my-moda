@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-223-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0ee67de281aad666f7b618e3347753494ff62871
+**Review：** PASS
+
+SA-086：add_json.rs 缺 `type` 欄位時預設 stdio 的型別錯誤（E0308，`&str` 與 `&String` 分支不一致）已修正為 `let kind: &str = if parsed.kind.is_empty() { "stdio" } else { parsed.kind.as_str() };`，使 stdin JSON `{"command":"true"}` 缺 type 時預設 stdio 並成功註冊，符合 REQ-066 / AC-066-04。新增 `add_json_missing_type_defaults_to_stdio` 單元測試，並補 clap 解析測試驗證 `mcp` 子命令不被位置參數 `prompt` 吞掉（AC-066-01~06 前置，對應 QA 退回根因）。驗收腳本 SA-086.sh 三處與 AC-066 條文衝突已對齊（#2 補移除步驟、#5 登入前先建立伺服器、#3 不刪除測試產出的 .mcp.json）。docs/notes/swe/SA-086.md 記錄結果、根因與教訓。未改動 scripts／hooks／.claude／.github／AGENTS.md；無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無憑證。CI build/test/lint 由腳本另判。建議判定 PASS，合入 main。
