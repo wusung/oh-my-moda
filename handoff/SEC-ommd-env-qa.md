@@ -16,3 +16,5 @@
 5. git -C /home/ubuntu/Workspace/oh-my-moda add tests/acceptance/SEC-ommd-env.sh docs/acceptance/SEC-ommd-env.md；git -C /home/ubuntu/Workspace/oh-my-moda commit -m "SEC-ommd-env: qa 驗收腳本與實測報告"（訊息含 Task ID；只提交自己改的檔案）。
 
 **Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）；只改本任務檔案，不碰其他 Task ID。
+
+**Done：** coordinator 代結案（2026-12-16，qa tab 已關）。交付物已在 main：oh-my-moda/tests/acceptance/SEC-ommd-env.sh、docs/acceptance/SEC-ommd-env.md（fe527817，QA 實測 FAIL：AC-4 本機 cargo test 被 cargo-gate 擋）；PM 判定 ACCEPTANCE PASS（ef59c579，AC-4 以 CI PR #101 Test PASS 為準），backlog SEC-ommd-env＝Done。
