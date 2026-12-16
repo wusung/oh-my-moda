@@ -16,7 +16,8 @@ swe（moda agent）不得直接執行 gh 或設定 OMMD_PR_PUSH（git-guard）�
 做法（依序，任一失敗就停、最後一行 TASKPR FAIL）：
   1. 檢查：分支存在、有 main 以外的 commit、worktree 沒有未 commit 的追蹤檔改動；標題單行；說明 ≤64KB；標題＋說明過 gitleaks stdin（沒有 gitleaks → FAIL）。
      退回檔（<ID>-verify-fail.md）比 PR 紀錄新、針對目前 head，且標題與說明都沒變 → FAIL（2026-12-10 B6：相同內容重推不會改變結果，也不得把「待修」
-     蓋成「已交出」；只改說明（例：補「**大量刪除：**」理由，merge-guard 依說明重驗）放行）。
+     蓋成「已交出」；只改說明（例：補「**大量刪除：**」理由，merge-guard 依說明重驗）放行；
+     2026-12-16：限退回原因提到「大量刪除」或「純文件」者——改到 handoff/ 等內容問題改說明不會過）。
   2. 查本 repo 帳號的 OPEN PR（head＝此分支、base main、非 fork）：已有、且同分支另有 ID 不同的 PR 紀錄 → FAIL（2026-12-10 B10：避免舊合併單覆寫已開的 PR）。
   3. 推本機 main（push-remote.sh 一般模式，exit 0＝PUSH OK／SKIP 才繼續）：PR 以 origin/main 為基準，本機未推的交接單 commit 才不會混進 PR diff。
   4. 推分支：OMMD_PR_PUSH=1 push-remote.sh --branch <分支> --quiet（gitleaks；遠端不是本機祖先 → 先刪遠端再推，不 force）。解衝突請 `git merge main`，不要 rebase。
@@ -165,7 +166,8 @@ def open_pr(ctx, rid, branch=None, title=None, body=None, cwd=None):
     hits = [x for x in vtext.splitlines() if f"（head {head}）" in x]
     if hits:
         same = title == (old_title or "").strip() and (body or "").rstrip("\n") == (old_body or "").rstrip("\n")
-        if same or "merge-guard" not in hits[-1]:
+        why = vtext.rsplit(hits[-1], 1)[-1][:2000]   # 該段退回原因；只有說明能修的 merge-guard 原因才放行（2026-12-16 #184：改 handoff/ 被擋，swe 只改說明重推）
+        if same or "merge-guard" not in hits[-1] or not re.search(r"大量刪除|純文件", why):
             raise Fail(f"退回檔 {vf} 針對目前的 head {head[:12]}：先修正並 commit（產生新的 head）再重推；"
                        "只有 merge-guard FAIL 可以只改 PR 說明重推（CI／review／衝突 FAIL 改標題或說明不會改變結果）；相同內容重推不會改變結果")
     if not title or "\n" in title or len(title) > 200:

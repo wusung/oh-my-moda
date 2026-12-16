@@ -202,3 +202,26 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #184 merge-guard FAIL（head 5017c18f85f1c976a03b81081a433dd66c0e08be）
+**來源：** 任務分支 `SA-214-qa-acceptance` 的 PR #184 merge-guard FAIL（head 5017c18f85f1c976a03b81081a433dd66c0e08be），PR https://github.com/wusung/oh-my-moda/pull/184
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/LEAD-dispatch-20261215-lead.md handoff/MAIN-SYNC-FAIL-coordinator.md handoff/PR-163-done-platform.md handoff/RELEASE-PLAN-v0.7.0-pm.md handoff/SA-011-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #184 merge-guard FAIL（head ea369b162b35b6f7cb61fb136fb7b3f8365c08f2）
+**來源：** 任務分支 `SA-214-qa-acceptance` 的 PR #184 merge-guard FAIL（head ea369b162b35b6f7cb61fb136fb7b3f8365c08f2），PR https://github.com/wusung/oh-my-moda/pull/184
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

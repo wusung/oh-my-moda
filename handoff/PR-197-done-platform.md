@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 14:21
+
+**Done：** SA-058 (PR #197) 收尾全部完成：CI NOREGRESS run=49732063516 base=49723918345 known=0；docs/test-reports/SA-058.md 與 docs/qa/SA-058.md 已追加 PR #197 段落並 commit（cc7b876c）；worktree SA-058-swe-20261467 已移除，branch SA-058-swe-20261467 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。

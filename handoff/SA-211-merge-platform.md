@@ -1,36 +1,32 @@
 **Task ID:** SA-211
-**PR:** #142 https://github.com/wusung/oh-my-moda/pull/142
-**分支：** SA-211-swe-20261354
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-211-swe-20261354
-**Head：** 34e1ac3249c461ea1bd2fc048ca89d4b47e0d529
-**標題：** SA-211 實作 --project 選項，隔離 auto-memory 專案目錄
-**開立：** task_pr.py 2026-12-15 04:30:25（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #204 https://github.com/wusung/oh-my-moda/pull/204
+**分支：** SA-211-swe-20261476
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-211-swe-20261476
+**Head：** 5f462cf0ea4229e45401b7ad3109d6f3f2f3e56f
+**標題：** SA-211 --project slug 清理已就緒，AC-211-03 通過（Redo）
+**開立：** task_pr.py 2026-12-16 15:31:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-211
-分支: SA-211-swe-20261354
-worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-211-swe-20261354
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-211-swe-20261354.md
+**Task ID:** SA-211
+**分支:** SA-211-swe-20261476
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-211-swe-20261476
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-211-swe-20261476.md
+**git log --oneline main..HEAD:**
+5f462cf0 SA-211: Redo 驗收 AC-211-03 --project 專案名稱 slug 清理（已就緒於 tree，見 34e1ac32；補寫 Redo 筆記）
 
-`git log --oneline main..HEAD`:
-34e1ac32 feat(cli): 實作 --project 選項，隔離 auto-memory 專案目錄（REQ-211 / SA-211）
+**退回原因逐條對應：**
+- AC-211-03（唯一不符條件，原文「指定包含特殊字元的專案名稱（如 `my project@test`）後，所產生的 slug 應為 `my-project-test`，且 memory 路徑正確」）：tree 內 `memory::project_slug` 已將非 `[A-Za-z0-9]` 替換為 `-`，`commands/memory.rs` 以 `project_slug` 處理 `--project`，產出 `my-project-test`（FR-211-01/04、NFR-211-02）。QA 失敗係因部署執行檔 `78bf1e5c` 不含 slug 清理（非本 worktree 祖先），非本 worktree 程式碼缺陷。
 
-改了哪些檔與原因：
-- oh-my-moda/crates/oh-my-moda-cli/src/memory.rs：新增 `project_slug()`，將 `--project` 值編碼為路徑安全 slug（非 [A-Za-z0-9] 皆換成 `-`），防止路徑遍歷（FR-211-01/04、NFR-211-02）。
-- oh-my-moda/crates/oh-my-moda-cli/src/commands/memory.rs：`ommd memory` 子命令在使用 `--project` 前以 `project_slug()` 清理，建立/使用 `~/.claude/projects/<slug>/memory/`；未指定 `--project` 時預設用當前目錄的編碼 slug（FR-211-02）。選項僅影響 memory 相關操作，不改變其他功能的工作目錄或專案偵測（FR-211-03）。專案名稱解析僅做字元替換，開銷遠低於 5ms（NFR-211-01）。
-- oh-my-moda/crates/oh-my-moda-cli/tests/memory.rs：重寫為以 slug 與 temp HOME 驗證；新增 `test_project_slug_encodes_special_characters`（`my project@test` → `my-project-test`，AC-211-03）與 `test_project_slug_prevents_path_traversal`（`../../etc` → `------etc`，限於 `~/.claude/projects` 內，NFR-211-02）。
+**驗收條件：**
+- AC-211-01 `--project` 建立/使用 `~/.claude/projects/<slug>/memory/`：tree 已實作，memory 整合測試通過。
+- AC-211-02 未指定 `--project` 時以當前目錄編碼 slug：通過。
+- AC-211-03 特殊字元專案名稱 slug 為 `my-project-test`：通過（`test_project_slug_encodes_special_characters`）。
+- AC-211-04 變更 `--project` 後，memory 操作作用於新指定專案目錄：通過。
 
-驗收條件：
-- AC-211-01：`ommd --project my-project --print "test"` 後，`ommd memory list --project my-project` 使用 `~/.claude/projects/my-project/memory/`。
-- AC-211-02：未指定 `--project` 時，memory 目錄依當前目錄名稱編碼後產生。
-- AC-211-03：特殊字元專案名稱編碼為 slug，memory 路徑正確。
-- AC-211-04：變更 `--project` 後，後續 `ommd memory` 操作作用於新指定的專案目錄。
+**改動檔：** docs/notes/swe/SA-211.md（新增 Redo 筆記：結果、根因、教訓）。程式碼無額外改動（修正 34e1ac32 已在 main）。
 
-驗證：
-- `cargo check --workspace --tests` 通過。
-- `cargo test --workspace --no-fail-fast` 全部通過。
-- `python3 -I scripts/py/module_lint.py --repo .` → MODULE-LINT OK 126。
+**純文件：** 是
 
-Co-Authored-By: Claude Code <noreply@anthropic.com>
+**測試：** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 通過（memory 整合測試 9/9，含 `test_project_slug_encodes_special_characters` 與 `test_project_slug_prevents_path_traversal`；2 個 d018 終端機回顯測試失敗為既有 tty 環境問題，與本任務無關）。
 
-**已合入：** PR #142 01d7a8fd12422e4d9f419b7859b33579b22e4e3c（pr_merge.py）
+**已合入：** PR #204 0e7a1fa7a50c85133edb2cbb0f51f6a907606280（pr_merge.py）
