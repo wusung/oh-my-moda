@@ -36,3 +36,5 @@ e8214941 SA-201: 修正 paste 模組編譯錯誤與模組化 lint 違規
 1cda0506 SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊＋paste cache＋零寬字元移除）
 
 驗收條件（REQ-201，見 handoff/SA-201-merge-platform.md）：AC-201-01～AC-201-10。本輪僅修 lint 閘門，不改變貼上折疊行為；AC-201-01/03/05/06 的 pty 整合測試（oh-my-moda/tests/acceptance/sa201_paste_collapse.rs，本機 4/4 全綠）維持不變，供 CI 重新判定。
+
+**已合入：** PR #111 7caadfae1f3c5c18f63d75a4922ab0ffd8a46308（pr_merge.py）
