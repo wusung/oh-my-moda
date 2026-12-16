@@ -105,40 +105,70 @@ pub async fn process_file_specs(
 }
 
 pub async fn download_startup_file() -> Result<()> {
-    let client = Client::new();
     let home = home_dir().context("Failed to get home directory")?;
     let target_dir = home.join(".ommd").join("startup");
     let target_path = target_dir.join("rust-logo-512x512.png");
 
-    // 建立目錄
+    // 建立目錄（NFR-021-04：不存在時自動建立）
     fs::create_dir_all(&target_dir)?;
 
-    // 下載檔案
+    // 下載並重試（FR-021-04：最多 3 次）。僅網路/HTTP 錯誤重試；
+    // SHA256 不符則直接失敗（同一 URL 會回相同內容，重試無效），且不寫入檔案（AC-021-04）。
+    let mut last_err: Option<anyhow::Error> = None;
+    for _ in 1..=3 {
+        let bytes = match fetch_startup_bytes().await {
+            Ok(b) => b,
+            Err(e) => {
+                last_err = Some(e);
+                continue;
+            }
+        };
+
+        // 驗證 SHA256（FR-021-05，AC-021-04：不符則報錯且不使用檔案）
+        let mut hasher = Sha256::new();
+        hasher.update(&bytes);
+        let result = format!("{:x}", hasher.finalize());
+        if result != EXPECTED_SHA256 {
+            anyhow::bail!(
+                "SHA256 mismatch: expected {}, got {}",
+                EXPECTED_SHA256,
+                result
+            );
+        }
+
+        // 寫入檔案
+        let mut file = File::create(&target_path)?;
+        file.write_all(&bytes)?;
+        return Ok(());
+    }
+    Err(last_err
+        .unwrap_or_else(|| anyhow::anyhow!("failed to download startup files")))
+}
+
+/// 執行 `--startup-download`：下載啟動檔案，印結果並以適當退出碼結束（REQ-021 AC-021-01/02）。
+pub async fn run_startup_download() -> ! {
+    match download_startup_file().await {
+        Ok(()) => {
+            println!("Startup files downloaded");
+            std::process::exit(0);
+        }
+        Err(_e) => {
+            eprintln!("Error: failed to download startup files");
+            std::process::exit(1);
+        }
+    }
+}
+
+/// 單次取得啟動檔案位元組。網路/HTTP 錯誤向上傳播以供重試。
+async fn fetch_startup_bytes() -> Result<Vec<u8>> {
+    let client = Client::new();
     let response = client
         .get(STARTUP_FILE_URL)
         .send()
         .await?
         .error_for_status()?;
     let bytes = response.bytes().await?;
-
-    // 驗證 SHA256
-    let mut hasher = Sha256::new();
-    hasher.update(&bytes);
-    let result = format!("{:x}", hasher.finalize());
-    if result != EXPECTED_SHA256 {
-        anyhow::bail!(
-            "SHA256 mismatch: expected {}, got {}",
-            EXPECTED_SHA256,
-            result
-        );
-    }
-
-    // 寫入檔案
-    let mut file = File::create(&target_path)?;
-    file.write_all(&bytes)?;
-
-    println!("Startup file downloaded to: {}", target_path.display());
-    Ok(())
+    Ok(bytes.to_vec())
 }
 
 #[cfg(test)]

@@ -2,23 +2,24 @@
 **PR:** #150 https://github.com/wusung/oh-my-moda/pull/150
 **分支：** SA-208-boot3-hooks-fmt
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd
-**Head：** b54da8eb593683b2cbef3893bbbc8454d16158fb
+**Head：** 68cd717d3e7767b102cfba94ff17e4cec732e567
 **標題：** 修正 PR #150 CI lint 失敗，同步 main 並下修 module baseline
-**開立：** task_pr.py 2026-12-16 16:49:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 16:55:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：SA-208
 分支：SA-208-boot3-hooks-fmt
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd
-退回檔：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md（PR #150 CI FAIL，run 49717759999 job=lint；head 9e4c19ec 與 main 衝突）
+退回檔：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md（PR #150 多次退回：merge-guard FAIL、與 main 衝突、review agent FAIL、CI lint FAIL）
 
 本次修正：
-1. `git merge main` 將分支同步至 main（03000647），解決 interactive.rs 與 scripts/module-baseline.json 合并衝突（兩檔皆採本分支版本，使程式碼自洽並通過編譯）；不 rebase、不 force。
-2. 修正 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke` 函式體縮進未對齊（4 空白而非多一層，結束 `}` 無前導空白），導致 `module_lint.py` 誤將 `invoke` 量測到第 315 行（233 行）並使 baseline 調高；修正為正確縮進，`invoke` 實測 9 行，不改行為。
-3. module-lint：以 `--write-baseline` 下修 baseline（移除不再違規的 `loop_/tests.rs::invoke`，未調高任何項目）；plain 與 `--base main` 均 MODULE-LINT OK 171。
-4. docs/notes/swe/SA-208.md：附 2026-12-16 swe-20261475 筆記（結果／根因／教訓，引用 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-208-verify-fail.md 原文）。
+1. `git merge main` 將分支同步至 main，解決 interactive.rs 與 scripts/module-baseline.json 合併衝突；不 rebase、不 force。
+2. 修正 `--jupyter-kernel` 旗標未寫入 `settings.jupyter_kernel`：interactive.rs 主 settings 區塊（互動模式含 slash handler）與 default.rs `--file` 路徑的 load_settings 呼叫站皆加寫回，使 `--jupyter-kernel` 生效，JupyterTool 能條件註冊（AC-104-01）。
+3. docs/notes/swe/SA-208.md：附 2026-12-16 swe-20261484 筆記（結果／根因／教訓）。
 
 git log --oneline main..HEAD：
+68cd717d SA-208: 寫回 settings.jupyter_kernel 於 interactive.rs 與 default.rs load_settings，並附 2026-12-16 swe-20261484 筆記
+b54da8eb Merge branch 'main' into SA-208-boot3-hooks-fmt
 bf9b7641 SA-208: 修正 loop_/tests.rs::invoke 縮進誤判並下修 module baseline（PR #150 CI lint 失敗）
 a3b4ca86 SA-208: 縮回 module baseline 與 main.rs 行數，附 2026-12-16 swe-20261465 筆記
 40aacb40 Merge main into SA-208-boot3-hooks-fmt
@@ -36,7 +37,9 @@ bdbcfed7 SA-208-swe-ommd: Implement Jupyter kernel integration for REQ-104-jupyt
 
 驗收條件：
 - cargo check --workspace --tests：通過。
-- module_lint.py 及 module_lint.py --base main：MODULE-LINT OK 171。
-- cargo test --workspace --no-fail-fast：jupyter 6/6 單元測試通過；唯有 4 項失敗為 main 併入的 sa201_paste_collapse（SA-201 的 paste 渲染測試，未觸及其程式碼，不屬 SA-208 範圍，未修；歸 SA-201 主線修正後再驗，在 PR 說明註明未做原因）。
+- module_lint.py 及 module_lint.py --base main：MODULE-LINT OK 171（先前 commit 已過）。
+- cargo test --workspace --no-fail-fast：jupyter 6/6 通過；唯有 2 項 sa201_* 失敗為 main 併入的 SA-201 paste 渲染測試，未觸及 SA-208 程式碼，不屬 SA-208 範圍，未修（歸 SA-201 主線修正後再驗）。
 - AC-104-01 條件註冊、AC-104-02..05 websocket 協定：沿用既有 jupyter 6/6 單元測試與 mock 伺服器驗證。
 - 本次修改不含金鑰或憑證。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

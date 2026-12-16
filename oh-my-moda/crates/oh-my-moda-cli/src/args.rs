@@ -1,5 +1,6 @@
 use crate::*;
 use crate::commands::auth::AuthCommands;
+use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
@@ -8,26 +9,21 @@ pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
     #[clap(long)]
     pub(crate) subagent_type: String,
-
     /// The prompt to forward to the subagent.
     #[clap(long)]
     pub(crate) prompt: String,
-
     /// Optional task ID for tracking.
     #[clap(long)]
     pub(crate) task_id: Option<String>,
-
     /// Optional metadata in JSON format.
     #[clap(long)]
     pub(crate) metadata: Option<String>,
 }
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct AgentPromptArgs {
     /// Agent name or label to prompt. Exact name match is preferred; otherwise a
     /// case-insensitive substring (label) match on the registered agent type names.
     pub(crate) agent: String,
-
     /// The prompt to send to the agent.
     pub(crate) prompt: String,
 
@@ -77,7 +73,6 @@ pub(crate) enum SubagentCommands {
         message: String,
     },
 }
-
 /// 長版說明：權限模型（SA-153 / REQ-153）。
 /// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
 pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
@@ -146,7 +141,6 @@ SESSION SCRATCHPAD (REQ-197)
     subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
   - `--bare`: omits the scratchpad notice from the system prompt only; the
     mechanism (directory, env, hook field, permission exemption) still runs.
-
 NON-INTERACTIVE (-p / --print, REQ-012)
 
   ommd -p "your question" runs non-interactively: the prompt is assembled from
@@ -234,6 +228,10 @@ pub struct Args {
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
 
+    /// JSON Schema file path used to validate CLI input/output (REQ-019).
+    #[arg(long, value_name = "PATH")]
+    pub(crate) json_schema: Option<std::path::PathBuf>,
+
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
@@ -244,7 +242,9 @@ pub struct Args {
     /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
-
+    /// Maximum tokens the model may generate (REQ-015).
+    #[arg(long, value_name = "N")]
+    pub(crate) max_tokens: Option<String>,
     /// Output format for --print mode: text (default), json, or stream-json (JSONL events)
     #[arg(long, value_name = "FORMAT", default_value = "text", value_parser = ["text", "json", "stream-json"])]
     pub(crate) output_format: String,
@@ -321,6 +321,13 @@ pub struct Args {
     /// Resume a session by ID or name. Bare --resume opens an interactive picker (interactive sessions only)
     #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
     pub(crate) resume: Option<Option<String>>,
+
+    /// Run the agentic loop: enter continuous interactive mode and keep accepting
+    /// commands/tasks until `exit` or EOF (REQ-016 / FR-016-01). `--run` takes
+    /// priority over `--print`; `-r` is already taken by `--resume`, so `--run`
+    /// is long-only.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) run: bool,
 
     /// When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)
     #[arg(long)]
@@ -494,9 +501,7 @@ pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-/// NFR-056-02: validate `--name` before any session-store access.
-/// Rejects empty/whitespace-only names and names longer than 300 Unicode
-/// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
+/// NFR-056-02: validate `--name` before any session-store access; rejects empty/whitespace-only names and names longer than 300 Unicode scalar values; never logs the name itself.
 pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     if name.trim().is_empty() {
         return Err("--name must not be empty".to_string());
@@ -508,9 +513,7 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// REQ-196：`--max-turns` 僅 `--print` 模式可用。
-/// `print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，
-/// 指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
+/// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
         if let Some(n) = max_turns {
@@ -589,6 +592,9 @@ pub(crate) enum Commands {
     /// Manage authentication (login/logout/status) (REQ-221)
     #[command(subcommand)]
     Auth(AuthCommands),
+    /// Manage background sessions (REQ-062)
+    #[command(subcommand)]
+    Background(BackgroundCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
 }

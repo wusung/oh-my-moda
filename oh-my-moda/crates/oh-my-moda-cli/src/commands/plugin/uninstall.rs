@@ -1,9 +1,31 @@
 use crate::*;
+use super::state::{load_registry, save_registry};
 
 pub(crate) fn run(plugin: String, purge: bool) {
-    println!("Uninstalling plugin: {}", plugin);
-    if purge {
-        println!("Purging associated data");
+    let mut reg = match load_registry() {
+        Ok(reg) => reg,
+        Err(e) => {
+            eprintln!("Error: 讀取外掛註冊失敗：{e}");
+            std::process::exit(1);
+        }
+    };
+
+    let before = reg.plugins.len();
+    reg.plugins.retain(|p| p.name != plugin);
+
+    if reg.plugins.len() == before {
+        eprintln!("Error: 找不到外掛 '{}'", plugin);
+        std::process::exit(1);
     }
-    // TODO: Implement actual plugin uninstallation logic
+
+    if let Err(e) = save_registry(&reg) {
+        eprintln!("Error: 儲存外掛註冊失敗：{e}");
+        std::process::exit(1);
+    }
+
+    if purge {
+        println!("已移除外掛 '{}' 及其所有關聯資料", plugin);
+    } else {
+        println!("已移除外掛 '{}'（其技能目錄尚保留於磁碟）", plugin);
+    }
 }

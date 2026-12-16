@@ -211,9 +211,15 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         // 完成後產生一個單元；一般行各自產生一個單元；FR-201-02）。
         let mut inputs: Vec<String> = Vec::new();
         if let Some(q) = pending_prompt.take() {
-            // First iteration: deliver the positional prompt as if the user typed it.
-            println!("{q}");
-            inputs.push(format!("{q}\n"));
+            // First iteration: under --run the print prompt is displayed as the
+            // initial prompt but not submitted to the agent (REQ-016: --run keeps
+            // the CLI in continuous interactive mode waiting for user input).
+            if args.run {
+                println!("{q}");
+            } else {
+                println!("{q}");
+                inputs.push(format!("{q}\n"));
+            }
         } else {
             // D-020: invalid UTF-8 on a TTY is warned and discarded; read
             // errors and non-TTY invalid UTF-8 still exit 1.
@@ -292,30 +298,44 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            // Check for slash command
-            if input.starts_with('/') {
-                match slash_handler.handle_command(input).await {
-                    Ok(output) => println!("{}", output),
-                    Err(e) => eprintln!("Error: {}", e),
-                }
-                // Exit on /exit or /quit
-                if input == "/exit" || input == "/quit" {
-                    restore_bracketed();
-                    break 'repl;
-                }
-            } else {
-                let result = agent.lock().unwrap().run(input.to_string(), None).await;
-                match result {
-                    Ok(answer) => {
-                        render::assistant_begin();
-                        println!("{}", answer);
-                        render::assistant_end();
-                    }
-                    Err(e) => eprintln!("ommd: {}", e),
-                }
+            if !handle_input_line(input, &slash_handler, &agent).await {
+                restore_bracketed();
+                break 'repl;
             }
         }
     }
+}
+
+/// 處理一個輸入單元（REQ-016）。
+/// `/` 開頭交給 slash handler，其餘交給 agent 執行；`exit`/`quit`/`/exit`/`/quit`
+/// 視為結束訊號（FR-016-03），回傳 `false` 表示主迴圈應優雅結束並回傳 exit code 0。
+async fn handle_input_line(
+    input: &str,
+    slash_handler: &SlashCommandHandler,
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+) -> bool {
+    let is_exit = input == "exit" || input == "quit"
+        || input == "/exit" || input == "/quit";
+    if input.starts_with('/') {
+        match slash_handler.handle_command(input).await {
+            Ok(output) => println!("{}", output),
+            Err(e) => eprintln!("Error: {}", e),
+        }
+        return !is_exit;
+    }
+    if is_exit {
+        return false;
+    }
+    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    match result {
+        Ok(answer) => {
+            render::assistant_begin();
+            println!("{}", answer);
+            render::assistant_end();
+        }
+        Err(e) => eprintln!("ommd: {}", e),
+    }
+    true
 }
 
 /// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。
