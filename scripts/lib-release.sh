@@ -229,9 +229,9 @@ SENSITIVE_RE='^(scripts/|\.claude/|\.github/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
 # 開放線 vX.Y.Z（尚未切 rc；上一條線第一次切 rc 即凍結）一出現，推進器規則 1e 建 handoff/RELEASE-PLAN-vX.Y.Z-pm.md 並推 PM；
 # PM 在 Reply 區寫 `**規劃完成：**` 後，release.sh 才為該版切 rc.1（待正式線與 hotfix 不受影響）。
 plan_review_file() { echo "$HANDOFF_DIR/RELEASE-PLAN-v$1-pm.md"; }
-plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行
+plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行（也接受 **規劃完成：<日期>**，同 work_audit CLOSE_RE）
   local f; f=$(plan_review_file "$1"); [ -f "$f" ] || return 1
-  awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)\*\*/{ok=1} END{exit !ok}' "$f"
+  awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)/{ok=1} END{exit !ok}' "$f"
 }
 
 # 推進器規則 1f 凍結上限（使用者 2026-12-09；起因 v0.2.0 FIX-LOOP：凍結線修正一再 cherry-pick 衝突，rc.1 卡十多小時）：
