@@ -19,8 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-218-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
-Head：4439bdacd063af8576947ff761f9707d72b29886
-Review：PASS
+**Head：** 4439bdacd063af8576947ff761f9707d72b29886
+**Review：** PASS
 
 SA-089：`ommd purge [path]` 子命令（REQ-069）已完整實作：`commands/purge.rs` 核心（--all/--dry-run/-i/-y、路徑 canonicalize 不存在則錯誤、~/.claude.json 條目刪除＋.purge.bak 備份、刪除摘要）、`tests/purge.rs` 5 組 AC-069-01~05 整合測試，並註冊於 args.rs/app.rs/commands/mod.rs；`docs/notes/swe/SA-089.md` 追加筆記。與 main 衝突已以 `git merge main` 解決（args.rs 保留 import 與 purge 並存）。
 核對結果：全部 5 項 AC 有測試覆蓋；本地回報 cargo check 清編、cargo test purge 5 組通過（唯一失敗為 REQ-068 import 預先存在的測試缺陷，歸 triage/lead，非本任務）；checks.md 無結構問題（無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/AGENTS.md 變更、無憑證）。
