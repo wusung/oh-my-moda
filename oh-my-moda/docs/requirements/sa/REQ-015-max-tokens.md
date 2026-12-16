@@ -15,7 +15,7 @@
 
 # 非功能需求 (NFR)
 - NFR-015-01：參數解析延遲不得超過 10ms。
-- NFR-015-02：錯誤訊息必須以機器可解析的 JSON 格式返回。
+- NFR-015-02：錯誤訊息必須以機器可解析的 JSON 格式返回；`--max-tokens` 值驗證失敗時的 `Error: invalid max-tokens value` 為純文字例外（符合 AC-015-02），不在 JSON 強制範圍內。
 
 # 驗收條件（可測試）
 - AC-015-01：執行 `ommd --max-tokens 50 --print "test"` 時，回應的 token 數量不超過 50，退出碼 0。

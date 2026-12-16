@@ -2,8 +2,7 @@ use crate::*;
 use crate::commands::background::register_bg_session;
 
 pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
-    // REQ-010: resolve the session to persist this run's history to.
-    // A session is created when none was requested and persistence is on.
+    // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     // REQ-037: process --file specs before any other work
     if let Err(e) = handle_file_specs_cli(&args).await {
@@ -14,8 +13,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // REQ-051 / FR-051-02 / AC-051-02: plugins are custom configuration; ignore them in safe mode.
         eprintln!("Safe mode: ignoring --plugin-dir/--plugin-url (plugins are disabled in safe mode)");
     }
-    // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path
-    // (AC-044-03), regardless of which code path we take below.
+    // FR-044-01/02/03, NFR-044-02: fail fast on an invalid plugin path (AC-044-03), regardless of code path.
     if !args.safe_mode {
         if let Some(plugin_dir) = args.plugin_dir.as_deref() {
             if let Err(e) = oh_my_moda_agent::plugin::validate_plugin_dir(&plugin_dir) {
@@ -47,10 +45,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
     }
     if args.startup_download {
-        if let Err(e) = download_startup_file().await {
-            eprintln!("Startup download failed: {}", e);
-            std::process::exit(1);
-        }
+        startup::run_startup_download().await;
     } else if args.from_pr.is_some() {
         // Handle --from-pr
         handle_from_pr(&args).await;
@@ -67,6 +62,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
     } else if args.print && !args.run {
+        let schema = oh_my_moda_cli::json_schema::load_schema(&args.json_schema);
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
@@ -88,7 +84,6 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 stdin_consumed = true;
             }
         }
-
         let prompt_text: String = {
             let joined = args.prompt.join(" ").trim().to_string();
             if !joined.is_empty() {
@@ -110,7 +105,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             std::process::exit(2);
         }
         register_background_session(&args);
-
+        oh_my_moda_cli::json_schema::validate_input(schema.as_ref(), &prompt_text);
         let output_format = args.output_format.as_str();
         let session_id_out = active_session
             .map(|u| u.to_string())
@@ -204,6 +199,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         };
         match print_agent.run(prompt_text, None).await {
             Ok(answer) => {
+                oh_my_moda_cli::json_schema::validate_output(schema.as_ref(), &answer);
                 match output_format {
                     "json" | "stream-json" => {
                         println!("{}", make_result(false, "success", &answer));
