@@ -22,3 +22,5 @@
 **Notes:** 本腳本不推送、不 abort 別人的 merge、不碰工作樹的未提交改動。
 
 ## Reply
+
+**結案：** 2026-12-15 coordinator：積壓的 SA-011.md、backlog.md 等驗收檔已代 commit 06eccd6f，合併 origin/main（解 2 個驗收腳本 add/add 衝突，取主 tree 較新版），main_sync → MAIN-SYNC OK（之後 merged 3187d357）。

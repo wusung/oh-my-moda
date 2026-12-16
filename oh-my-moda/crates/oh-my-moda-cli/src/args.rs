@@ -1,8 +1,8 @@
 use crate::*;
+use crate::commands::auth::AuthCommands;
 use crate::commands::mcp::McpCommands;
 use serde_json;
 use std::path::{Path, PathBuf};
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
@@ -216,13 +216,12 @@ pub struct Args {
 
     /// --tools flag to specify which built-in tools to make available.
     // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
-    #[arg(long, value_name = "TOOLS", value_parser = parse_tools)]
+    #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
     #[arg(long, default_value_t = false)]
     pub(crate) disable_slash_commands: bool,
-
-    /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
+/// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
 
@@ -231,8 +230,14 @@ pub struct Args {
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
     /// Non-interactive: implies `--permission-prompts deny` unless overridden
     /// (tool calls are rejected without prompting).
+    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
+
+    /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
+    /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
+    #[arg(long)]
+    pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
 
     /// Maximum number of agentic loop turns (iterations) before the loop stops.
     /// Applies to `--print` mode only; interactive mode rejects this flag with
@@ -489,19 +494,6 @@ pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
-    let tools: Vec<String> = s
-        .split(|c: char| c == ',' || c.is_whitespace())
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .collect();
-    if tools.is_empty() {
-        Err("--tools requires at least one tool name".to_string())
-    } else {
-        Ok(tools)
-    }
-}
-
 /// NFR-056-02: validate `--name` before any session-store access.
 /// Rejects empty/whitespace-only names and names longer than 300 Unicode
 /// scalar values. Returns Err(message) suitable for stderr; never logs the name itself.
@@ -594,6 +586,9 @@ pub(crate) enum Commands {
     /// Manage plugins
     #[command(subcommand)]
     Plugin(PluginCommands),
+    /// Manage authentication (login/logout/status) (REQ-221)
+    #[command(subcommand)]
+    Auth(AuthCommands),
     /// Diagnose installation health (REQ-065).
     Doctor,
 }

@@ -22,6 +22,11 @@
 **先前退回的 head：** 6398e071d030、be82e6ac3930、f8b2551bc778（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-verify-fail.md）
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-245-swe-20261360` 的 PR #147 第 5 次退回：與 main 衝突（head f24b4f3bf83f1b2ec9e97522df13cf4d79156071）
+**先前退回的 head：** 6398e071d030、be82e6ac3930、ef774825d312、f8b2551bc778（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-245-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
 ## Reply
 
 **lead 裁決：續做（SA-245，PR #147，同一分支 `SA-245-swe-20261360` 重派 swe）**

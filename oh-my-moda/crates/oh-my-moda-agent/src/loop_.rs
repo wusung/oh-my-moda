@@ -3,6 +3,7 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
 mod merge_args;
+use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
@@ -13,7 +14,6 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-
 /// True when stdin is a TTY whose ECHO flag is currently cleared. The
 /// interactive session keeps ECHO enabled (D-018), so this normally returns
 /// false and the kernel echoes the y/n answer line naturally.
@@ -33,7 +33,6 @@ fn stdin_echo_suspended() -> bool {
         false
     }
 }
-
 /// Main argument of a tool used for deny-rule pattern matching
 /// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
 fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
@@ -44,8 +43,8 @@ fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
     };
     args.get(key).and_then(Value::as_str).map(str::to_string)
 }
-// 權限規則警告由啟動路徑統一輸出（warning_lines_once），此處不重複（避免每條規則每次啟動出現兩行）。
-
+// 權限規則不生效的警告由啟動路徑統一輸出（SettingsReport::warning_lines_once，
+// 見 oh-my-moda-config::settings），此處不再重複，避免每條規則每次啟動出現兩行。
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 pub(crate) fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -55,7 +54,6 @@ pub(crate) fn should_show_permission_notification(mode: &PermissionMode, prompts
     matches!(mode, PermissionMode::BypassPermissions) ||
     (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
 }
-
 /// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
@@ -73,7 +71,6 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
         _ => false,
     }
 }
-
 /// 權限閘門結果（SA-153）。
 /// `pub(crate)` 以供 `classifier_gate` 模組存取（REQ-180，模組化拆分）。
 pub(crate) enum ToolPermission {
@@ -86,7 +83,6 @@ pub(crate) enum ToolPermission {
     /// 分類器失敗（fail-closed）：不可自動核准，互動時強制詢問、非互動時拒絕（FR-180-05）。
     ClassifierFailed(String),
 }
-
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
 /// `\x00TOOL_CALL_ERROR:` sentinel so wire serialization marks it `is_error`.
 fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
@@ -97,13 +93,11 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
         tool_calls: Vec::new(),
     }
 }
-
 /// D-005: default maximum number of model↔tool iterations before the loop stops.
 const DEFAULT_MAX_ITERATIONS: u32 = 1000;
 /// D-005: default number of consecutive identical tool calls that triggers
 /// the no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
-
 fn parse_u32_env(var: &str, default: u32) -> u32 {
     match oh_my_moda_config::env::lookup_env(var) {
         Some(v) => match v.trim().parse::<u32>() {
@@ -116,19 +110,16 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         None => default,
     }
 }
-
 /// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
 /// overrides the default of 1000.
 fn max_iterations() -> u32 {
     parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
-
 /// Consecutive identical tool calls tolerated before the no-progress abort.
 /// `OMMD_NO_PROGRESS_LIMIT` (integer ≥ 1; legacy `OMD_NO_PROGRESS_LIMIT` honored with a warning) overrides the default of 3.
 fn no_progress_limit() -> u32 {
     parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
-
 
 fn truncate_str(s: &str, max: usize) -> String {
     if s.chars().count() <= max {
@@ -137,7 +128,6 @@ fn truncate_str(s: &str, max: usize) -> String {
     let cut: String = s.chars().take(max).collect();
     format!("{cut}…")
 }
-
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
@@ -197,9 +187,7 @@ impl LoopGuard {
             .join("\n")
     }
 }
-
 // ── REQ-174: fallbackModel 備援模型鏈 ─────────────────────────────
-
 /// 格式化 fallback 切換通知（FR-174-09）：單行、無 ANSI、不含機密；
 /// 僅在實際發生切換時輸出一次。
 fn format_fallback_notice(primary: &str, chosen: &str, status: u16) -> String {
@@ -423,6 +411,85 @@ impl AgenticLoop {
         messages.push(tool_result_message(tool_call_id, denied_msg.to_string(), true));
         self.record_tool_result(tool_call_id, denied_msg);
         tool_results.push(denied_msg.to_string());
+    }
+
+    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt。
+    /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
+    /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
+    fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+        let settings = &self.settings;
+        let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
+        let arg = main_tool_arg(tool_name, tool_args);
+        let shown = match &arg {
+            Some(a) => format!("{mapped}({a})"),
+            None => mapped.clone(),
+        };
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let memory_dir =
+            crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
+
+        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
+        // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
+        if tool_name == "bash" && !settings.permissions_fail_closed {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(
+                    cmd,
+                    &settings.sandbox.filesystem.deny_read,
+                    &cwd,
+                    home.as_deref(),
+                ) {
+                    return ToolPermission::Deny(format!(
+                        "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
+                    ));
+                }
+            }
+        }
+
+        let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
+        let rule = oh_my_moda_config::permission_rules::evaluate_rules(
+            &settings.permissions.allow,
+            &settings.permissions.ask,
+            &settings.permissions.deny,
+            &mapped,
+            arg.as_deref(),
+        );
+        let class = oh_my_moda_config::permission::classify_tool(
+            tool_name,
+            tool_args,
+            &cwd,
+            home.as_deref(),
+        );
+        let interactive = std::io::stdin().is_terminal();
+        // REQ-172：working-directory 圍欄（deny 同層，先於 allow / mode 放行；bypassPermissions 亦不放行，與 deny 規則並列的硬性邊界）。
+        if let Some(reason) = block_decision(
+            tool_name,
+            tool_args,
+            &cwd,
+            home.as_deref(),
+            memory_dir.as_deref(),
+        ) {
+            return ToolPermission::Deny(reason);
+        }
+        // REQ-197-02：scratchpad 內路徑免權限提示（deny 規則仍優先）。
+        let scratchpad_allow = crate::scratchpad::exempts_permission(self.scratchpad_dir.as_deref(), &rule, arg.as_deref());
+        match oh_my_moda_config::permission::decide(
+            mode,
+            prompts,
+            interactive,
+            class,
+            &rule,
+            settings.permissions_fail_closed,
+            settings.fail_closed_source.as_deref(),
+            &shown,
+        ) {
+            oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
+            _ if scratchpad_allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Prompt { reason } => {
+                ToolPermission::NeedsPrompt(reason)
+            }
+        }
     }
 
     /// Process a single tool call, handling permissions, hooks, and execution.

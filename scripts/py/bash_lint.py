@@ -33,7 +33,7 @@ import sys
 
 EFFECTIVE = "2026-12-09T15:00:00+08:00"
 NET_MAX = 5
-EXEMPT_PREFIXES = ("scripts/hooks/", "scripts/git-hooks/", "scripts/tests/")
+EXEMPT_PREFIXES = ("scripts/hooks/", "scripts/git-hooks/", "scripts/tests/", "oh-my-moda/tests/acceptance/")   # 驗收腳本：ACCEPT-procedure-qa.md 規定 qa 產 <ID>.sh（2026-12-15）
 EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 RE_FUNC = re.compile(r"^\s*(function\s+[A-Za-z_][\w:.-]*|[A-Za-z_][\w:.-]*\s*\(\s*\)\s*(\{|\(|$))")

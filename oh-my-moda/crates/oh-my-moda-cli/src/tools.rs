@@ -141,3 +141,45 @@ pub(crate) fn register_effective_tools(
         }
     }
 }
+
+/// `--tools` / settings.tools 可接受的內建工具名稱（小寫）。
+/// 與 `register_effective_tools` 的 match 分支保持一致。
+pub(crate) fn valid_builtin_tool_names() -> Vec<&'static str> {
+    vec![
+        "bash", "read", "write", "edit", "fs", "glob", "grep", "webfetch",
+        "enter_plan_mode", "exit_plan_mode", "agent", "memory", "mcp",
+        "create_subagent", "get_subagent", "list_subagents", "terminate_subagent",
+    ]
+}
+
+/// Parse `--tools <TOOLS>`（逗號/空白分割）。
+/// - `""` ＝不允許任何工具，拒絕（`--tools requires at least one tool name`）。
+/// - 未知工具名 fail-closed：回傳錯誤並列出合法名稱（REQ-250 AC-250-R04）。
+/// `"default"` 保留，由 `get_effective_tools_tools` 展開為完整內建集合。
+pub(crate) fn parse_tools(s: &str) -> Result<Vec<String>, String> {
+    let tools: Vec<String> = s
+        .split(|c: char| c == ',' || c.is_whitespace())
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tools.is_empty() {
+        return Err("--tools requires at least one tool name".to_string());
+    }
+    let valid = valid_builtin_tool_names();
+    for t in &tools {
+        if t.eq_ignore_ascii_case("default") {
+            continue;
+        }
+        if !valid.iter().any(|v| t.eq_ignore_ascii_case(v)) {
+            return Err(format!(
+                "unknown tool '{}'; valid tools: {}",
+                t,
+                valid.join(", ")
+            ));
+        }
+    }
+    Ok(tools)
+}
+
+#[cfg(test)]
+mod tests;
