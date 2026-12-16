@@ -13,3 +13,10 @@
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
 
 ## Reply
+
+裁決：續做。SA-087 PR #214 已退回 4 輪，全部為 CI FAIL（job=lint），分類「實作缺陷」，非需求不清、非分支過舊，可透過 swe 修復解決。此為第 4 輪，仍在推進器自動續做至第 6 輪範圍內；p1EM swe agent 正在同一分支 `SA-087-swe-20261506` 處理（cargo check 已通過，cargo test 執行中）。不關閉 PR、不排除、不作廢，不動 backlog（已為 Pending）、不移 merge-platform 至 archive。
+
+git -C /home/ubuntu/Workspace/oh-my-moda log -1 --format=%h：5d3d7459
+ls handoff/archive | grep SA-087：（無結果，archive 中無 SA-087）
+
+**裁決完成：** 2026-12-16 22:45:00

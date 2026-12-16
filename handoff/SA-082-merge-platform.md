@@ -29,3 +29,5 @@ CI lint 失敗原因：oh-my-moda/crates/oh-my-moda-cli/src/args.rs 802 行 > FI
 驗收條件：AC-062-06 已由 f386871d 修正（ommd session attach/logs/stop/kill/rm/respawn 對不存在 id eprintln 後 exit(1)，測試斷言 .failure()）；本次修正消除 CI lint 阻礙，使 PR #224 能進 merge-guard／CI／review。AC-062-01～05 依 PM 判定不實作（已部署 bin @78bf1e5c 未暴露背景會話子命令），不在此 PR 範圍內。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #224 e5aaa658c1d268f75b3b755fcc7d76d9b78759be（pr_merge.py）
