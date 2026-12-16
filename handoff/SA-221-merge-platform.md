@@ -44,3 +44,5 @@ feab7cf5 SA-221: 修正 auth status 未登入 method 與 auth login TTY 預設 p
 ## 驗收條件（REQ-221）
 - FR-221-06：`auth status` 未登入時 `method` 輸出 "none"，與 `loggedIn:false`、`source:"none"` 一致。
 - FR-221-02：`auth login` TTY 且未給 `--provider` 時列出可選 provider，`moda` 排第一且為預設選項，不靜默預設；非 TTY 維持 `moda` 預設。
+
+**已合入：** PR #141 3d68ce158b7c00104f2ba8db056166847b8a47c4（pr_merge.py）
