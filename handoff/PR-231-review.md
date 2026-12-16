@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-231-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 009bec0d7a2795cf790eb9a27a4599b18349d0f4
+**Review：** PASS
+
+審閱 SA-076（PR #231）：3 檔 +44/−4（docs/notes/swe/SA-076.md 備註、json_schema.rs 實作、json_schema/tests.rs 新增 3 測試）。對照 REQ-019-json-schema.md，validate_input/validate_output 將 CLI 純文字包成 {"prompt": <文字>} 再驗證，使 object 型驗收 schema 與純字串輸入一致（AC-019-01）；失敗由 fail_mismatch() 回報 {"error":"Error: input does not match JSON schema"} 並 exit 1（AC-019-02、NFR-019-02）；無 --json-schema 時略過驗證（FR-019-03）。新增測試分別覆蓋包裝形狀、object schema 通過、integer 欄位拒絕。未見正確性缺陷：無對使用者輸入的 unwrap、無吞錯誤、未刪既有行為、未碰 scripts/hooks/.claude/.github/AGENTS.md、無備份暫存檔、巢狀目錄、憑證。CI build/test/lint 由腳本另判；swe 自報 json_schema 7/7 測試通過，唯一失敗 sa201_paste_collapse 為既有 PTY 時序問題，與本改動無關。建議合入 main。
