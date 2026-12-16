@@ -14,6 +14,8 @@
 
 ## Reply
 
+**Done：** 2026-12-16 22:55
+
 **收尾完成：** 2026-12-16 19:35
 
 **事實核對（2026-12-16 21:29）：** PR #213（SA-086）收尾全部完成。CI NOREGRESS（run 與 baseline known=0）；報告 docs/test-reports/SA-086.md 與 docs/qa/SA-086.md 已 commit（6b9f65fc）；branch SA-086-swe-20261504 已刪除；merge commit 0541c37d3042 已是 main 祖先；lead 已以 herdr agent prompt wD:pT 通知。無阻塞，結案。

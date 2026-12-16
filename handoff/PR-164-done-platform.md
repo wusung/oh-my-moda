@@ -18,4 +18,6 @@
 
 **再次確認（2026-12-16 20:40，main f5b3af19）：** branch SA-073-swe-20261401 head 3300a8be 仍非 main f5b3af19 祖先。已用 Bash 執行 `git branch -d SA-073-swe-20261401` → `error: the branch 'SA-073-swe-20261401' is not fully merged`，exit=1；平台規則禁止 `-D`，未強制刪除，已停下交 triage。CI/報告/commit/worktree 清理已完成（commit 9ac4e1e8，worktree 已移除），唯分支清理待 triage，故暫不寫「收尾完成」。
 
+**Done：** 2026-12-16 22:55
+
 **收尾完成：** 2026-12-16 21:11
