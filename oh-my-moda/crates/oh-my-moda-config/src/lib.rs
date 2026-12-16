@@ -5,4 +5,5 @@ pub mod permission;
 pub mod permission_gate;
 pub mod permission_rules;
 pub mod settings;
+pub mod settings_classifier_model;
 pub use settings::*;

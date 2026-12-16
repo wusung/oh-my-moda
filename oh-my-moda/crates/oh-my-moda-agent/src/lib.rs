@@ -7,6 +7,7 @@ pub mod environment_injection;
 pub mod history;
 pub mod loop_;
 pub mod classifier;
+pub mod classifier_gate;
 pub mod plugin;
 pub mod scratchpad;
 pub mod skills;

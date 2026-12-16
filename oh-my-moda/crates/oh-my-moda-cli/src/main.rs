@@ -13,9 +13,7 @@ use oh_my_moda_cli::memory::MemoryCommand;
 use oh_my_moda_cli::render;
 use oh_my_moda_agent::cli_session_store::{atomic_write, SessionError, SessionStore};
 use oh_my_moda_agent::subagent::IsolationMode;
-use oh_my_moda_agent::classifier::{set_debug_sink, DebugSink};
 use uuid::Uuid;
-use std::fs::File;
 use std::sync::Arc;
 use crossterm::{
     cursor::MoveTo,
@@ -34,6 +32,7 @@ use std::env;
 
 mod app;
 mod args;
+mod debug_file;
 mod commands;
 mod editor;
 mod interactive;
@@ -68,8 +67,6 @@ pub fn ommd_version() -> &'static str {
         _ => env!("CARGO_PKG_VERSION"),
     }
 }
-
-
 
 fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     let mut out = Vec::with_capacity(argv.len());
@@ -106,25 +103,11 @@ fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
 }
 
 fn main() {
-    // D-018: the terminal line discipline keeps ECHO for the whole session;
-    // typed characters echo per keystroke and erase/backspace works. No
-    // session-wide echo guard anymore.
+    // D-018: ECHO stays on for the whole session; per-keystroke echo/backspace works naturally.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
     let args = Args::parse_from(argv);
 
-    // REQ-180 FR-180-07：--debug-file 啟用時，將分類器稽核 log 導向該檔案；
-    // 未設定時維持寫入 stderr（零行為變更）。由 classifier::set_debug_sink 設定全域管道。
-    if let Some(path) = &args.debug_file {
-        match File::create(path) {
-            Ok(f) => set_debug_sink(Some(Arc::new(DebugSink::File(Arc::new(
-                std::sync::Mutex::new(f),
-            ))))),
-            Err(e) => {
-                eprintln!("ommd: --debug-file: cannot create '{}': {}", path.display(), e);
-                std::process::exit(1);
-            }
-        }
-    }
+    if let Some(path) = &args.debug_file { debug_file::setup_debug_file(path); }
 
     // Set environment variables from command line arguments
     args::apply_settings_arg(&args.settings);

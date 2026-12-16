@@ -169,10 +169,6 @@ pub struct Settings {
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
-    /// `CLAUDE_CODE_AUTO_MODE_MODEL` 從 settings `env` 區塊讀取的值（不序列化）。
-    /// 解析優先序由 [`Settings::classifier_model`] 處理：shell 環境變數 ＞ 此處值 ＞ 未設定。
-    #[serde(skip)]
-    pub auto_mode_model_env: Option<String>,
 }
 
 impl Default for Settings {
@@ -197,7 +193,6 @@ impl Default for Settings {
                 disallowed_tools: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
-                auto_mode_model_env: None,
         }
     }
 }
@@ -932,8 +927,6 @@ impl Settings {
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
             disable_auto_mode: obj.get("disableAutoMode").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default(),
-            // REQ-180：`CLAUDE_CODE_AUTO_MODE_MODEL` 從 settings `env` 區塊讀取（shell env 優先，由 classifier_model() 處理）。
-            auto_mode_model_env: obj.get("env").and_then(|e| e.get("CLAUDE_CODE_AUTO_MODE_MODEL")).and_then(|v| v.as_str()).map(|s| s.to_string()),
             model_policy_raw,
             tools: parse_tools_value(obj.get("tools")),
             // fallback_model 等 per-層欄位在 merge_and_validate 合併後填入；閘門狀態由 apply_gates_to_settings 填入
@@ -963,44 +956,6 @@ impl Settings {
             DefaultResolution::Rerouted { to, .. } => to,
             _ => base,
         }
-    }
-
-    /// REQ-180：解析分類器模型名稱。
-    ///
-    /// 解析優先序：shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL` ＞ settings `env` 區塊
-    /// (`CLAUDE_CODE_AUTO_MODE_MODEL`) ＞ 未設定（使用 session 主模型，見 [`model_name`]）。
-    /// 值為空字串或純空白時視為未設定（落回主模型）；忽略原因可用
-    /// [`classifier_model_ignored_reason`] 取得，並在 debug log 記錄。
-    ///
-    /// 指定的模型名稱原樣回傳，不做 alias 展開、不做 Claude 模型對應（FR-180-04）。
-    pub fn classifier_model(&self) -> Option<String> {
-        // shell 環境變數優先（FR-180-03：shell ＞ settings env 區塊）。
-        if let Ok(v) = std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL") {
-            let trimmed = v.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
-            // 空字串 / 純空白：視為未設定，忽略原因由 classifier_model_ignored_reason 回報。
-            return None;
-        }
-        self.auto_mode_model_env
-            .as_ref()
-            .filter(|s| !s.trim().is_empty())
-            .cloned()
-    }
-
-    /// REQ-180：回傳 `CLAUDE_CODE_AUTO_MODE_MODEL` 被忽略的原因（空字串時），否則 None。
-    /// 供 debug log 與 `/status` 顯示忽略原因（對齊 CC 的 `ignoring CLAUDE_CODE_AUTO_MODE_MODEL`）。
-    pub fn classifier_model_ignored_reason(&self) -> Option<String> {
-        if let Ok(v) = std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL") {
-            if !v.is_empty() && v.trim().is_empty() {
-                return Some(
-                    "CLAUDE_CODE_AUTO_MODE_MODEL is empty (only whitespace); falling back to the session's primary model"
-                        .to_string(),
-                );
-            }
-        }
-        None
     }
 
     /// REQ-175：模型是否可被選用／執行（deny 優先於 allow；未設清單視為全可用）。
