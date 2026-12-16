@@ -26,3 +26,5 @@
 - AC-022-02：`ommd --config ./invalid.yaml --print "test"` → `Error: invalid config file`，exit 1。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #247 40fb6ddf3600abf083cfbc62c256cb39d9c95146（pr_merge.py）
