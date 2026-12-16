@@ -107,9 +107,9 @@ fn main() {
     // typed characters echo per keystroke and erase/backspace works. No
     // session-wide echo guard anymore.
     let (argv, deprecated_print) = preprocess_print_argv(std::env::args().collect());
-    let args = Args::parse_from(argv);
+    let mut args = Args::parse_from(argv);
     // Set environment variables from command line arguments
-    args::apply_settings_arg(&args.settings);
+    args::apply_settings_arg(&args.settings); setup::apply_config(&mut args);
     if let Some(sources) = &args.setting_sources {
         unsafe {
             std::env::set_var("OMMD_SETTING_SOURCES", sources);
