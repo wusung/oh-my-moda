@@ -22,3 +22,5 @@ git log --oneline main..HEAD：
 驗收條件：args.rs ≤ 800 行；module_lint --report 無新違規；cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 通過（CI 仍為最終判定）。
 
 **純文件：** 是
+
+**已合入：** PR #242 305bb0d65b5363da2c6a6e1a196c72011b216755（pr_merge.py）
