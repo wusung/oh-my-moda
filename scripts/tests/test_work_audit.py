@@ -223,6 +223,9 @@ class Swe(Base):
         self.assertEqual(self.status("SA-2-swe-2", out), ("STALE", "swe", "swe-2（lead 督導）"))
         self.assertEqual(self.status("SA-3-swe-3", out)[0], "ORPHAN")
         self.assertIsNone(self.status("SA-4-swe-4", out))
+        (self.h / "archive").mkdir(exist_ok=True)   # 2026-12-17：PR 紀錄已歸檔（含 -pr<n> 尾碼）＝已結案／作廢，不判 ORPHAN
+        (self.h / "archive" / "SA-3-merge-platform-pr9.md").write_text("**Branch:** SA-3-swe-3\n")
+        self.assertIsNone(self.status("SA-3-swe-3", self.run_wa()))
 
     def test_superseded_and_backlog_closed(self):
         self.backlog([("SA-5", "Pending"), ("SA-6", "In Progress")])
