@@ -31,3 +31,5 @@ git log --oneline main..HEAD:
 驗收條件：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 均通過（exit 0）。本地僅放行 cargo check/test（CARGO-GATE），不建置二進位；CI release-bin 作為最終判定。
 
 本輪結束：不合併、不移除 worktree、不直接執行 gh；推進器之後會關本 tab。
+
+**已合入：** PR #198 f91acc8c87283f238cc4cf7db77a5f322a657cd4（pr_merge.py）
