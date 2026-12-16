@@ -2,30 +2,29 @@ pub(crate) mod login;
 pub(crate) mod logout;
 pub(crate) mod status;
 
-/// `ommd auth login|logout|status`（REQ-221 第一階段 M0-M2）。
+/// `ommd auth login|logout|status`（REQ-064，與 Claude Code `auth` 行為對齊）。
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum AuthCommands {
-    /// 登入：將 API 金鑰寫入憑證庫（moda 為預設 provider；第一階段僅支援 api-key）。
+    /// 登入：啟動登入流程，將憑證安全儲存於使用者層級設定。
     Login {
-        /// Provider id（預設 moda）。
+        /// 預先填入登入頁的電子郵件地址（--email）。
         #[arg(long)]
-        provider: Option<String>,
-        /// 登入方式：api-key | oauth | device（第一階段僅 api-key）。
-        #[arg(long)]
-        method: Option<String>,
+        email: Option<String>,
+        /// 以 SSO 流程登入（--sso）。
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        sso: bool,
+        /// 以 API 用量計費（Anthropic Console 類）憑證登入；未指定則使用訂閱模式（--console）。
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        console: bool,
     },
-    /// 登出：未給 --provider 刪除全部憑證；給了只刪該 provider；冪等。
-    Logout {
-        /// Provider id；未給則刪除全部。
-        #[arg(long)]
-        provider: Option<String>,
-    },
-    /// 顯示登入狀態（預設 JSON；--text 輸出可讀文字）。
+    /// 登出：清除已儲存的憑證；重複執行為冪等（已登出時回報已是登出狀態，不報錯）。
+    Logout,
+    /// 顯示認證狀態（預設 JSON；--text 輸出純文字；不發出網路請求）。
     Status {
-        /// 輸出 JSON。
+        /// 輸出 JSON（預設）。
         #[arg(long, action = clap::ArgAction::SetTrue)]
         json: bool,
-        /// 輸出可讀文字（等同 --json 的 pretty 顯示）。
+        /// 輸出純文字（--text）。
         #[arg(long, action = clap::ArgAction::SetTrue)]
         text: bool,
     },
@@ -33,8 +32,10 @@ pub(crate) enum AuthCommands {
 
 pub(crate) async fn run(cmd: AuthCommands) {
     match cmd {
-        AuthCommands::Login { provider, method } => login::run(provider.as_deref(), method.as_deref()),
-        AuthCommands::Logout { provider } => logout::run(provider.as_deref()),
+        AuthCommands::Login { email, sso, console } => {
+            login::run(email.as_deref(), sso, console)
+        }
+        AuthCommands::Logout => logout::run(),
         AuthCommands::Status { json: _, text } => status::run(text),
     }
 }
