@@ -40,7 +40,10 @@ impl DeviceCodeFlowHandler {
         agent.register_tool(FsTool::new());
         agent.register_tool(GlobTool::new());
         agent.register_tool(GrepTool::new());
-        agent.register_tool(AgentTool::new());
+        agent.register_tool(AgentTool::new(
+            agent.subagent_manager.clone(),
+            self.settings.as_ref(),
+        ));
         agent.register_tool(MemoryTool::from_env());
         agent.register_tool(McpTool::with_config(
             self.settings.clone(),

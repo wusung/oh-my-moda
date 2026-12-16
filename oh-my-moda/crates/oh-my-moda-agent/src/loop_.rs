@@ -2,6 +2,7 @@ use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::worktree_access;
+use crate::tool::agent::AgentTool;
 mod merge_args;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -231,6 +232,12 @@ pub struct AgenticLoop {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
+    /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
+    pub parent_tool_use_id: Option<String>,
+    /// REQ-071: forward subagent text/thinking blocks.
+    pub forward_subagent_text: bool,
+    /// REQ-071: subagent manager for spawning subagents from the Agent tool.
+    pub subagent_manager: Arc<crate::subagent::SubagentManager>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -251,6 +258,8 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
+        let subagent_manager: Arc<crate::subagent::SubagentManager> =
+            crate::subagent::SubagentManager::new(settings.as_ref().clone()).into();
         Self {
             model,
             tools,
@@ -266,6 +275,9 @@ impl AgenticLoop {
             event_model: None,
             render_tool_events: false,
             scratchpad_dir: None,
+            parent_tool_use_id: None,
+            forward_subagent_text: false,
+            subagent_manager,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -276,6 +288,11 @@ impl AgenticLoop {
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
+    }
+
+    /// REQ-071: set parent_tool_use_id for forwarded subagent events.
+    pub fn set_parent_tool_use_id(&mut self, id: String) {
+        self.parent_tool_use_id = Some(id);
     }
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
@@ -312,6 +329,9 @@ impl AgenticLoop {
                 "input_tokens": u.input_tokens,
                 "output_tokens": u.output_tokens,
             });
+        }
+        if let Some(ref pid) = self.parent_tool_use_id {
+            message["parent_tool_use_id"] = json!(pid);
         }
         let session_id = self.session_id.clone();
         self.emit(json!({
@@ -560,6 +580,12 @@ impl AgenticLoop {
         }
 
         if let Some(tool) = self.tools.get(&tool_call.name) {
+            // REQ-071: tag the Agent tool call so subagent events carry parent_tool_use_id.
+            if tool_call.name == "Agent" {
+                if let Some(agent_tool) = tool.as_any().downcast_ref::<AgentTool>() {
+                    agent_tool.set_parent_tool_use_id(tool_call.id.clone());
+                }
+            }
             // Execute the tool
             let tool_spinner = crate::tool_render::Spinner::start(
                 render_tool_events,

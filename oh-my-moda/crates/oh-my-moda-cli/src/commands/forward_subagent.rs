@@ -45,7 +45,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
     agent.prompt_suggestions = args.prompt_suggestions;
 
     let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
-    let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata).await;
+    let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata, None).await;
     match result {
         Ok(response) => println!("{}", serde_json::to_string_pretty(&response).unwrap()),
         Err(e) => eprintln!("Error: {}", e),

@@ -1,5 +1,8 @@
 use crate::*;
 use crate::commands::background::register_bg_session;
+use oh_my_moda_agent::tool::Tool;
+use std::sync::Arc;
+use serde_json::Value;
 
 pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
     // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
@@ -133,6 +136,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
@@ -140,6 +144,15 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mcp_config = resolve_mcp_config(&args);
         let strict_mcp_config = args.strict_mcp_config;
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
+        // REQ-071: configure Agent tool for subagent text forwarding.
+        if let Some(tool) = print_agent.tools_mut().get_mut("Agent") {
+            let forwarder = Arc::new(move |event: serde_json::Value| {
+                println!("{}", event);
+            });
+            if let Some(agent_tool) = Arc::get_mut(tool) {
+                agent_tool.set_forward_subagent_text(args.forward_subagent_text, Some(forwarder));
+            }
+        }
         attach_history(&mut print_agent, active_session);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);

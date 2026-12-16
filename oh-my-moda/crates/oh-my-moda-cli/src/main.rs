@@ -128,6 +128,10 @@ fn main() {
         eprintln!("--output-format requires --print");
         std::process::exit(2);
     }
+    if args.forward_subagent_text && !(args.print && args.output_format == "stream-json") {
+        eprintln!("Error: --forward-subagent-text requires --print and --output-format=stream-json");
+        std::process::exit(2);
+    }
     if args.print {
         // SAFETY: called before the tokio runtime (and any other threads) are
         // spawned, so no other thread can observe the environment concurrently.

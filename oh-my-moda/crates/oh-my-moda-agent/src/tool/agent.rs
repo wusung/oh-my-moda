@@ -1,27 +1,85 @@
+use crate::agent::Agent;
+use crate::subagent::{ForwardTarget, SubagentManager};
 use crate::tool::Tool;
 use async_trait::async_trait;
+use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::traits::Model;
+use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
 use std::any::Any;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use uuid::Uuid;
 use anyhow::{Error, Result};
-use oh_my_moda_config::settings::Settings;
 
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
     /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
     /// availableModels／deniedModels 檢查；未注入（None）時僅保留既有列舉校驗。
     settings: Option<Arc<Settings>>,
+    /// Manager for creating and tracking subagents.
+    subagent_manager: Arc<SubagentManager>,
+    /// Model used to execute the subagent's prompt.
+    model: Arc<dyn Model>,
+    /// REQ-071: forward subagent text/thinking blocks as assistant/user messages.
+    forward_subagent_text: bool,
+    /// REQ-071: forwards subagent events (with parent_tool_use_id) to the main sink.
+    event_forwarder: Option<Arc<dyn Fn(Value) + Send + Sync>>,
+    /// REQ-071: id of the tool_use that triggered this subagent, set before invoke.
+    parent_tool_use_id: Arc<Mutex<Option<String>>>,
 }
 
 impl AgentTool {
-    pub fn new() -> Self {
-        Self { settings: None }
+    pub fn new(subagent_manager: Arc<SubagentManager>, settings: &Settings) -> Self {
+        let endpoint = settings.model_endpoint().unwrap_or_default();
+        let api_key = settings.model_api_key();
+        let model = Arc::new(ModaModel::new(endpoint, api_key));
+        Self {
+            settings: Some(Arc::new(settings.clone())),
+            subagent_manager,
+            model,
+            forward_subagent_text: false,
+            event_forwarder: None,
+            parent_tool_use_id: Arc::new(Mutex::new(None)),
+        }
     }
 
     /// REQ-175 FR-175-11：攜帶 settings 的建構子，供正式 agent 組裝使用。
-    pub fn with_settings(settings: Arc<Settings>) -> Self {
+    pub fn with_settings(
+        subagent_manager: Arc<SubagentManager>,
+        settings: Arc<Settings>,
+    ) -> Self {
+        let endpoint = settings.model_endpoint().unwrap_or_default();
+        let api_key = settings.model_api_key();
+        let model = Arc::new(ModaModel::new(endpoint, api_key));
         Self {
-            settings: Some(settings),
+            settings: Some(settings.clone()),
+            subagent_manager,
+            model,
+            forward_subagent_text: false,
+            event_forwarder: None,
+            parent_tool_use_id: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    /// REQ-071: set the event forwarder (called for each forwarded subagent event).
+    pub fn set_event_forwarder(&mut self, f: Arc<dyn Fn(Value) + Send + Sync>) {
+        self.event_forwarder = Some(f);
+    }
+
+    /// REQ-071: set the parent_tool_use_id before invoke.
+    pub fn set_parent_tool_use_id(&self, id: String) {
+        *self.parent_tool_use_id.lock().unwrap() = Some(id);
+    }
+
+    /// REQ-071: `Tool` trait hook to configure forwarding from the CLI.
+    fn set_forward_subagent_text(
+        &mut self,
+        v: bool,
+        forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
+    ) {
+        self.forward_subagent_text = v;
+        if let Some(f) = forwarder {
+            self.event_forwarder = Some(f);
         }
     }
 }
@@ -150,11 +208,73 @@ impl Tool for AgentTool {
             return Err(anyhow::anyhow!(e));
         }
 
-        // Placeholder for actual agent creation logic
-        Ok(json!({
-            "status": "Agent tool invoked successfully",
-            "args": args
-        }))
+        let prompt = args
+            .get("prompt")
+            .and_then(|v| v.as_str())
+            .ok_or_else(|| anyhow::anyhow!("Missing or invalid 'prompt' parameter"))?;
+        let subagent_type = args
+            .get("subagent_type")
+            .and_then(|v| v.as_str())
+            .unwrap_or("default")
+            .to_string();
+
+        let parent_id = self.parent_tool_use_id.lock().unwrap().clone();
+
+        // Create subagent and enqueue prompt for registry compatibility
+        let target = ForwardTarget::AgentType {
+            agent_type: subagent_type.clone(),
+            prompt: prompt.to_string(),
+            task_id: None,
+            metadata: None,
+        };
+
+        let result = self.subagent_manager.clone().forward(target).await?;
+
+        if let Some(subagent_id) = result.get("subagent_id").and_then(|v| v.as_str()) {
+            let subagent_id = Uuid::parse_str(subagent_id)?;
+
+            // Drain and process the messages for this subagent to get the prompt
+            let messages = self.subagent_manager.drain_messages(&subagent_id);
+            if messages.is_empty() {
+                return Err(Error::msg("No messages queued for subagent"));
+            }
+            let queued_prompt = &messages[0];
+
+            // Create a temporary agent to execute the subagent's prompt
+            let settings = self.settings.as_ref().unwrap().clone();
+            let model = self.model.clone();
+            let mut exec_agent = Agent::new(model, settings);
+            exec_agent.set_default_agent_type(Some(subagent_type.clone()));
+
+            // REQ-071: when forward_subagent_text is enabled and we have a parent
+            // tool_use id, forward the subagent's assistant events to the main sink,
+            // tagged with parent_tool_use_id.
+            if self.forward_subagent_text && parent_id.is_some() {
+                let parent = parent_id.clone();
+                let forwarder = self.event_forwarder.clone();
+                exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+                    let mut event = event;
+                    if let Some(msg) = event.get_mut("message") {
+                        msg["parent_tool_use_id"] = json!(parent);
+                    }
+                    if let Some(f) = &forwarder {
+                        f(event);
+                    }
+                })));
+            }
+
+            // Execute the prompt to get the subagent's output
+            let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
+
+            Ok(serde_json::json!({
+                "output": agent_output,
+                "subagent_id": subagent_id,
+                "agent_type": subagent_type,
+                "status": "completed"
+            }))
+        } else {
+            Err(Error::msg("Failed to create subagent"))
+        }
     }
 
     fn as_any(&self) -> &dyn Any {

@@ -106,4 +106,13 @@ pub trait Tool: Send + Sync {
     async fn invoke(&self, args: Value) -> anyhow::Result<Value>;
     /// Downcast the tool to a concrete type.
     fn as_any(&self) -> &(dyn Any + 'static);
+
+    /// REQ-071: configure subagent text forwarding on the Agent tool.
+    /// Default implementation is a no-op; only `AgentTool` overrides it.
+    fn set_forward_subagent_text(
+        &mut self,
+        _v: bool,
+        _forwarder: Option<std::sync::Arc<dyn Fn(serde_json::Value) + Send + Sync>>,
+    ) {
+    }
 }

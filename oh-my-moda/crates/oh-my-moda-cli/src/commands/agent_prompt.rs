@@ -83,7 +83,13 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
         .unwrap_or_else(|| serde_json::json!({}));
 
     match agent
-        .forward_subagent(&agent_type, prompt, agent_prompt_args.task_id.clone(), Some(metadata))
+        .forward_subagent(
+            &agent_type,
+            prompt,
+            agent_prompt_args.task_id.clone(),
+            Some(metadata),
+            None,
+        )
         .await
     {
         Ok(result) => {
