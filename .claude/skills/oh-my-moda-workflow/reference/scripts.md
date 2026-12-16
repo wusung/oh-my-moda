@@ -92,7 +92,7 @@
 | next-rc.sh <X.Y.Z> [repo 目錄] | release.sh next_rc；ci.yml release-bin | 下一個 rc 版號：`v<X.Y.Z>-rc.<N>` tag（N 為不含前導零的整數）最大值＋1，兩處共用同一篩選 | `X.Y.Z-rc.N`；版號格式錯 exit 2 |
 | swe-ommd-start.sh <worktree> <user\|auto> | lead | swe-ommd 開 tab／換任務 | — |
 | qa-start.sh [程序單] | lead／推進器 | 開 qa tab | — |
-| py/qa_gate.py --root R pump\|plan [ID…] | 推進器規則 6 之後（帶本輪待驗收 ID） | 殘留 qa tab 閘門：閒置過寬限期且無未完成驗收批次 → 關 tab；有待驗收且 ≥2h 無進展 → 【回覆 coordinator】一次；plan＝乾跑 | `QA-GATE NOTAB／CLOSE <tab> <pane>／WAIT <原因>／STALE-SENT <tab>`（plan 前綴 PLAN） |
+| py/qa_gate.py --root R pump\|plan\|order [ID…] | 推進器規則 6 之後（帶本輪待驗收 ID）；order：規則 6 的 qa 派工與 PM 判定候選排序 | order＝去重、`.pump/promote-wait-ids` 的正式版阻斷項排最前，每行一個 ID；殘留 qa tab 閘門：閒置過寬限期且無未完成驗收批次 → 關 tab；有待驗收且 ≥2h 無進展 → 【回覆 coordinator】一次；plan＝乾跑 | `QA-GATE NOTAB／CLOSE <tab> <pane>／WAIT <原因>／STALE-SENT <tab>`（plan 前綴 PLAN） |
 | boot-sandbox.sh | qa | 建獨立沙盒（並清理舊沙盒） | — |
 | sccache-install.sh [目錄] | coordinator（一次性安裝） | 薄包裝：`ci-install-tools.sh sccache`（固定版本、封包與執行檔 sha256、`--version` 檢查的單一正本）下載驗證後，原子放到 `${1:-~/.local/bin}/sccache`；內容相同就略過 | `SCCACHE OK <版本> <路徑> \| SCCACHE FAIL <原因>` |
 | wt-cleanup.sh [--apply] | coordinator（先 dry-run 審查再 `--apply`） | 依 lifecycle.md §7 分類 `oh-my-moda-wt/*`：每個一行 `<類別> <路徑> <分支> <大小> <理由>`（ACTIVE／MERGED／STALE／ORPHAN／KEEP／SKIP）；預設唯讀；`--apply` 每個動作前重跑完整分類，才 `git worktree remove`（不加 --force）＋`branch -d`、刪 STALE 的 `oh-my-moda/target`、個別清 prunable 登記；herdr／gh 查詢失敗拒絕 `--apply`。離線測試 `tests/wt-cleanup-test.sh` | `WT-CLEANUP DRY merged=<n> stale=<n> active=<n> orphan=<n> freed=<GB>GB \| WT-CLEANUP DONE\|PARTIAL merged=<實際> stale=<實際> pruned=<n> skipped=<n> active=<n> orphan=<n> freed=<GB>GB \| WT-CLEANUP FAIL <原因>`（PARTIAL exit 1） |

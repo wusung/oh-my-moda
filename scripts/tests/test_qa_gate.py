@@ -142,6 +142,18 @@ class QaGate(unittest.TestCase):
         out, _ = self.run_g("order", "A-1", "B-2", "C-3", "D-4")
         self.assertEqual(out, ["C-3", "A-1", "B-2", "D-4"])
 
+    def test_order_dedup_pm_candidates(self):
+        """規則 6 PM 判定候選（backlog Deployed＋swe 任務）也經 order：去重且正式版阻斷項排最前
+        （2026-12-15 20:06～22:22 每 30 分推 pm-judge-SEC-ommd-env，v0.6.0 唯一阻斷 SA-248 從未被推）。"""
+        (self.pump / "promote-wait-ids").write_text("SA-248\n")
+        out, _ = self.run_g("order", "SEC-ommd-env", "D-019", "SA-248", "SEC-ommd-env", "D-019", "SA-248", "SA-300")
+        self.assertEqual(out, ["SA-248", "SEC-ommd-env", "D-019", "SA-300"])
+        self.assertEqual(out[0], "SA-248", "pm_pushed 每輪只推一個：第一個 PM 候選須是阻斷項")
+        (self.pump / "promote-wait-ids").unlink()
+        out, _ = self.run_g("order", "B-2", "A-1", "B-2")
+        self.assertEqual(out, ["B-2", "A-1"], "沒有清單檔：只去重、保持原順序")
+        self.assertEqual(self.run_g("order")[0], [], "沒有候選 → 空輸出（pump 迴圈不執行）")
+
     def test_fresh_batch_is_progress(self):
         """規則 6 剛寫 .qa-accept-ids（新開 qa tab）→ 不判逾時；舊批次＋舊 .qa-started → 判逾時（2026-12-14 wD:t11G）。"""
         started = self.coord / ".qa-started"

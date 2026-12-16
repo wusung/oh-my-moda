@@ -45,8 +45,9 @@ for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; don
 [ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"
 sed -i "s/^bin=.*/bin=$new/" "$ST"
 IFS=$'\t' read -r stage id _ <<<"$(swe_facts swe-ommd)"
+hf=$HANDOFF_DIR/${id%-swe-ommd}-swe-ommd.md; [ -f "$hf" ] || [ ! -f "$HANDOFF_DIR/$id.md" ] || hf=$HANDOFF_DIR/$id.md   # 任務名可能已含 -swe-ommd（SA-079-swe-ommd）：不重複加後綴；優先用實際存在的檔（2026-12-16 提示成 SA-079-swe-ommd-swe-ommd.md）
 case "$stage" in
-  dev|fix|handoff|start) command herdr pane send-text "$P" "已換上新版 ommd（部署 $new），session 已還原${was_busy:+；換版時你正在工作，被中斷的最後一個工具呼叫可能沒有完成，請先用 git status 等確認}。請從中斷前的步驟繼續原任務 $id（交接單 $HANDOFF_DIR/$id-swe-ommd.md）。" >/dev/null
+  dev|fix|handoff|start) command herdr pane send-text "$P" "已換上新版 ommd（部署 $new），session 已還原${was_busy:+；換版時你正在工作，被中斷的最後一個工具呼叫可能沒有完成，請先用 git status 等確認}。請從中斷前的步驟繼續原任務 $id（交接單 $hf）。" >/dev/null
                          command herdr pane send-keys "$P" enter >/dev/null; note="，已提示繼續 $id（$stage）" ;;
   *) note="（$id：$stage，不需繼續）" ;;
 esac
