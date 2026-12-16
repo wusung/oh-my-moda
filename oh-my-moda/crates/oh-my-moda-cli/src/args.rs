@@ -230,8 +230,14 @@ pub struct Args {
     /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
     /// Non-interactive: implies `--permission-prompts deny` unless overridden
     /// (tool calls are rejected without prompting).
+    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
+
+    /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
+    /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
+    #[arg(long)]
+    pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
 
     /// Maximum number of agentic loop turns (iterations) before the loop stops.
     /// Applies to `--print` mode only; interactive mode rejects this flag with
