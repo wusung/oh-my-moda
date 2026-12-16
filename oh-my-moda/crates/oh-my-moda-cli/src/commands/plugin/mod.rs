@@ -15,6 +15,7 @@ mod eval;
 mod marketplace;
 mod prune;
 mod restore_set_aside;
+mod state;
 mod tag;
 mod configure;
 
