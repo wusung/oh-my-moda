@@ -35,3 +35,5 @@ SA-073 Max tokens：實作 `--max-tokens` 旗標（REQ-015）
 - `cargo test --workspace --no-fail-fast`：全部通過（0 失敗）
 
 **範圍規則：** 僅修本任務的問題；不寫測試報告／QA、不合併、不移除 worktree。
+
+**已合入：** PR #164 074f3d673ef87f879a0ed4dee3cef7b5fb8af8d5（pr_merge.py）

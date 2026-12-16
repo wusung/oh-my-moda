@@ -2,30 +2,32 @@
 **PR:** #207 https://github.com/wusung/oh-my-moda/pull/207
 **分支：** SA-078-swe-20261483
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483
-**Head：** d006d9e12f8de00deb5d2f5378d07065e2e48d6e
+**Head：** bcd3f30c32c8d9b5e7269a46fcdd8a5140d8ea4c
 **標題：** SA-078 Startup download
-**開立：** task_pr.py 2026-12-16 16:37:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 16:58:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-078
-**From:** 推進器（巡檢 swe=2/3，backlog Pending=180，派發 swe-20261483 最高優先 Pending 需寫 code 項目）
-**To:** swe-20261483 (pane wD:p1C6, tab wD:t1AP)
-**Background:** backlog Pending=180，swe 有空位，派 SA-078（Startup download）最高優先 Pending 需寫 code 項目實作。
-**Assignee:** swe-20261483
-**Scope:** 實作 REQ-021-startup-download.md：`--startup-download` 選項（首次執行自動下載啟動檔案）。逐項驗收 REQ-021 驗收條件（AC-021-01 ~ AC-021-04，含補充的 FR-021-04/05、NFR-021-03/04/05）。
-**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/oh-my-moda
-**Acceptance Criteria:** 參考 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-021-startup-download.md 逐項驗收。
+**分支：** SA-078-swe-20261483
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483
 
-**Steps (依 skill reference/handoff.md §4.1 A.2：tool＋絕對路徑＋動作＋證據):**
-1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/docs/notes/swe/SA-078.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；無則跳過。
-2. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-021-startup-download.md，抄下驗收條件清單（AC-021-01 / AC-021-02 / AC-021-03 / AC-021-04）。
-3. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/oh-my-moda 依 REQ-021 實作 `--startup-download` 功能（用 Edit／Write 工具改絕對路徑下的程式碼）。
-4. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/oh-my-moda && cargo check --workspace --tests（貼最後的結果行；有失敗先修到通過）。
-5. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/oh-my-moda && cargo test --workspace --no-fail-fast（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14）。
-6. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/docs/notes/swe/SA-078.md 寫筆記（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483/docs/notes/swe/SA-078.md（有就讀），再用 Edit／Write 在檔尾加一節 `## 2026-12-16 swe-20261483`：**結果**、**根因**、**教訓**，各寫 1～3 行、只寫事實，不寫「已修正」之類的自評。
-7. git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483 add <自己改的檔案…> docs/notes/swe/SA-078.md；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483 commit -m "SA-078: <修正說明>" -- <檔案…> docs/notes/swe/SA-078.md（訊息必含 Task ID；筆記與修正同一個 commit）。
-8. python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-078 --title "SA-078 Startup download" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-078-merge-platform.md；不直接執行 gh、不 prompt platform）。
+## 本次修正與原因
+CI lint 失敗（SA-078-verify-fail.md：CI FAIL 49755199983 job=lint）：`oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run` 從基準 292 行成長為 298 行，因 `--startup-download` 分支直接塞進該已超標函式，觸發模組化棘輪規則（基準內項目不得變大），PR #207 合入 main 前被擋下。
 
-**範圍規則：** 只修本任務的問題；不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器會通知 swe 在原分支處理）。
+修正：把下載的列印／退出邏輯抽出 `oh-my-moda/crates/oh-my-moda-cli/src/startup.rs` 的 `startup::run_startup_download()`，`default.rs::run` 僅呼叫該函式，行數回到 289 行（≤ 基準 292）。行為不變：成功輸出 `Startup files downloaded` 並以碼 0 結束；失敗輸出 `Error: failed to download startup files` 並以非零碼結束；SHA256 不符則不寫入檔案並報錯；保留最多 3 次重試。
+同步以 `--write-baseline` 下修 `scripts/module-baseline.json`（292 → 289），並補寫 `oh-my-moda/docs/notes/swe/SA-078.md` 第 `## 2026-12-16 swe-20261488` 節（結果／根因／教訓）。筆記與修正於同一 commit bcd3f30c。
+只修本任務的問題；未額外動其他檔。
 
-**Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。
+## 驗證（本機，worktree 內執行）
+`cargo check --workspace --tests`：通過（Finished，無錯誤；僅預先存在的警告）
+`cargo test --workspace --no-fail-fast`：全通過（所有 crate 測試摘要均為 ok，0 failed）
+`python3 -I scripts/py/module_lint.py --repo .`：`MODULE-LINT OK 171`；隨後 `--write-baseline` 寫回基準檔
+
+## `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261483 log --oneline main..HEAD`
+bcd3f30c SA-078: 將 --startup-download 分支抽出為 startup::run_startup_download()，使 default.rs::run 回到基準以下（289 行），修 CI lint 違規
+d006d9e1 SA-078: 實作 --startup-download 啟動檔案下載（重試、SHA256 驗證、驗收訊息與退出碼）
+
+## 驗收條件
+參照 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-021-startup-download.md 逐項驗收 AC-021-01 ~ AC-021-04（含 FR-021-04/05、NFR-021-03/04/05）：首次執行 `--startup-download` 自動下載啟動檔案；成功訊息與退出碼 0；失敗（含重試 3 次後仍失敗）錯誤訊息與非零退出碼；SHA256 不符則不寫入檔案並報錯。
+
+**已合入：** PR #207 e626d1d3cc1a925a06cc956f032498ee27354e39（pr_merge.py）

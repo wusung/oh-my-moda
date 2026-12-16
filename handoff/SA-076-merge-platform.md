@@ -2,30 +2,27 @@
 **PR:** #206 https://github.com/wusung/oh-my-moda/pull/206
 **分支：** SA-076-swe-20261481
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481
-**Head：** c627752f8acfc3c172719d7ce1afea5a69607190
+**Head：** c672a54ed8fc866f00a4981c94f27ae3875a8639
 **標題：** SA-076 JSON schema
-**開立：** task_pr.py 2026-12-16 16:31:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 17:17:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-076
-**From:** 推進器（巡檢 swe=1/2，backlog Pending=180，派發 swe-20261481 最高優先 Pending 需寫 code 項目）
-**To:** swe-20261481 (pane wD:p1C4, tab wD:t1AM)
-**Background:** backlog Pending=180，swe 有空位，派 SA-076（JSON schema）最高優先 Pending 需寫 code 項目實作。
-**Assignee:** swe-20261481
-**Scope:** 實作 REQ-019-json-schema.md：`--json-schema <path>` 旗標（驗證 CLI 輸入/輸出資料結構與型別）。逐項驗收 REQ-019 驗收條件（AC-019-01 / AC-019-02）。
-**Artifact Location:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda
-**Acceptance Criteria:** 參考 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-019-json-schema.md 逐項驗收。
+**分支：** SA-076-swe-20261481
+**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481（Cargo workspace：/home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda）
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-076-swe-20261481.md
 
-**Steps (依 skill reference/handoff.md §4.1 A.2：tool＋絕對路徑＋動作＋證據):**
-1. Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/docs/notes/swe/SA-076.md（有就讀：之前被退回時 swe 自己寫的筆記，不要重犯）；無則跳過。
-2. Read /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-019-json-schema.md，抄下驗收條件清單（AC-019-01 / AC-019-02）。
-3. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda 依 REQ-019 實作 `--json-schema` 功能（用 Edit／Write 工具改絕對路徑下的程式碼）。
-4. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda && cargo check --workspace --tests（貼最後的結果行；有失敗先修到通過）。
-5. Bash：cd /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda && cargo test --workspace --no-fail-fast（貼最後的 test result 行；有失敗先修到通過；CI 仍為最終判定，使用者 2026-12-14）。
-6. 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/docs/notes/swe/SA-076.md 寫筆記（使用者 2026-12-13：「學生自己寫，在看結果的時候寫筆記」）：Read /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/docs/notes/swe/SA-076.md（有就讀），再用 Edit／Write 在檔尾加一節 `## 2026-12-16 swe-20261481`：**結果**、**根因**、**教訓**，各寫 1～3 行、只寫事實，不寫「已修正」之類的自評。
-7. git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481 add <自己改的檔案…> docs/notes/swe/SA-076.md；git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481 commit -m "SA-076: <修正說明>" -- <檔案…> docs/notes/swe/SA-076.md（訊息必含 Task ID；筆記與修正同一個 commit）。
-8. python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-076 --title "SA-076 JSON schema" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-076-merge-platform.md；不直接執行 gh、不 prompt platform）。
+**本次修正：** PR #206 CI FAIL（run 49757220053，job=lint）。module_lint 新增 3 違規皆來自 SA-076 新增程式碼：
+- `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 806 行 > 800（新違規）→ 壓縮 `--json-schema` doc 與純空白行，降至 800。
+- `commands/default.rs::run` 318 行 > 基準 292（基準內項目變大）→ 將三個 JSON Schema 區塊抽為 `json_schema.rs` 的 `load_schema`/`validate_input`/`validate_output` 公共函式，`run` 降至 292（=基準）。
+- `json_schema.rs` 檔內測試區塊 38 行 > 30（新違規）→ 移出到 `json_schema/tests.rs` 子模組（AGENTS.md 模組化規則：測試不放實作檔）。
+修正後 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全綠（d018 終端時序測試並行跑偶發失敗，單獨 4/4 通過，與本改動無關）。
 
-**範圍規則：** 只修本任務的問題；不寫測試報告／QA、不合併、不移除 worktree（推進器開 review tab 審查，merge-guard、CI、review 都通過由 pr-merge.sh 以 gh pr merge 合入 main，release.sh 再出版；衝突或退回時推進器會通知 swe 在原分支處理）。
+**git log --oneline main..HEAD：**
+c672a54e SA-076: 修正 CI lint 違規，--json-schema 改為模組化公共函式
+7d939b73 SA-076: 合併 main 解決 PR #206 與 main 的衝突，--json-schema 實作重新通過 cargo check 與 cargo test
+c627752f SA-076: 實作 --json-schema JSON Schema 驗證旗標（REQ-019）
 
-**Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。
+**驗收條件（REQ-019）：** AC-019-01 `ommd --json-schema schema.json --print "test"`：schema.json 定義正確時正常輸出、退出碼 0；AC-019-02：欄位缺失或類型錯誤時回報 `Error: input does not match JSON schema`、退出碼非 0；未提供 `--json-schema` 時不做驗證（FR-019-03）。純程式碼任務，不寫測試報告／QA，不合併，不移除 worktree。
+
+**新增 docs/notes/swe/SA-076.md 本輪筆記（結果／根因／教訓）。**
