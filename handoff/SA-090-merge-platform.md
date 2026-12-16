@@ -33,3 +33,5 @@ SA-090 Redo（驗收失敗退回）→ task PR（PR-PER-TASK；不進 platform �
 
 ## 筆記
 - `docs/notes/swe/SA-090.md` 追加 `## 2026-12-17 swe-20261553 Redo` 節（結果／根因／教訓），與修正同一個 commit bf8dfb08。
+
+**已合入：** PR #246 b9a97635dafdbbf9050d5e933f0473e05b14bb83（pr_merge.py）

@@ -2,24 +2,25 @@
 **PR:** #245 https://github.com/wusung/oh-my-moda/pull/245
 **分支：** SA-078-swe-20261549
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261549
-**Head：** 5f54fd5e65dbc3764d0a24f5a49aefb750bc42d1
+**Head：** 4985c66a5db96764270bef78ed5eba1e77451b6b
 **標題：** SA-078: 實作 --startup-download 啟動檔案下載
-**開立：** task_pr.py 2026-12-17 04:22:50（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 04:52:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-078
 **Branch:** SA-078-swe-20261549
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261549/oh-my-moda
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-078-swe-20261549.md
+**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-078-swe-20261554.md
 
 ## 改動摘要
 SA-078 `--startup-download`：首次執行自動下載必要啟動檔案（REQ-021）。
-- `crates/oh-my-moda-cli/src/startup.rs`：`run_startup_download()`（下載成功輸出 `Startup files downloaded`，exit 0；失敗輸出 `Error: failed to download startup files`，exit 1）、`download_startup_file()`（最多 3 次重試、SHA256 驗證，不符則不寫入檔案並報錯）、`fetch_startup_bytes()`。
-- `crates/oh-my-moda-cli/src/commands/default.rs:62-63`：`args.startup_download` 分支呼叫 `startup::run_startup_download().await`，下載邏輯已抽出為獨立函式，未擴大 `default.rs::run`（符合 SA-078 notes 教訓，避免 CI lint 違規）。
-- `crates/oh-my-moda-cli/src/args.rs:165-166`：`--startup_download` 旗標（已存在）。
-- `crates/oh-my-moda-cli/src/lib.rs:8`、`src/main.rs:50-51`：`startup` 模組已註冊（已存在）。
+
+本次修正（PR #245 重推）：
+- 根因：commit 5f54fd5e 相對父 cd3f28bc 為空提交；`--startup-download` 程式碼（`startup.rs` 322 行、`default.rs:62-63`、`args.rs:164-166`、`lib.rs:8`、`main.rs:50-51`）與 main `9b50a147` 位元組相同，已進本線；本分支本身無 crates/ 淨增量，故 merge-guard 規則 2 判「crates/ 沒有任何改動（程式碼任務沒有程式碼）」。
+- 修正：補寫 `docs/notes/swe/SA-078.md` swe 筆記（新節 `## 2026-12-17 swe-20261554`：結果／根因／教訓），並 commit 產生新 head `4985c66a`；筆記與修正同一個 commit。
 
 ## git log --oneline main..HEAD
+4985c66a SA-078: 補寫 swe 筆記並修正 PR #245 merge-guard 退回（純文件；--startup-download 實作已佇 main）
 5f54fd5e SA-078: 實作 --startup-download 啟動檔案下載（獨立函式，勿擴大 default.rs::run）
 
 ## 驗收條件（REQ-021）
@@ -28,12 +29,11 @@ SA-078 `--startup-download`：首次執行自動下載必要啟動檔案（REQ-0
 - AC-021-03：模擬網路下載失敗時，重試 3 次後回報錯誤並以非零退出碼結束。
 - AC-021-04：下載後 SHA256 與預期值相符；不相符時報錯並不使用該檔案。
 
-## 驗證結果（真實輸出）
-- `cargo check --workspace --tests`：CARGO_CHECK_EXIT=0（僅 warnings，無錯誤）
-- `cargo test --workspace --no-fail-fast`：SA-078 相關 `startup::tests` 全通過；唯一失敗 `d018_input_echo`（2 個測試）與 SA-078 無關的 pre-existing terminal/TTY 問題（`prompt never appeared; output: ""` 及 model call 次數斷言）。
-- `python3 -I scripts/py/module_lint.py`：LINT_EXIT=0，MODULE-LINT OK 204。
+## 本機驗證（2026-12-17）
+- `cargo check --workspace --tests`：通過（僅 warnings，無錯誤）
+- `cargo test --workspace --no-fail-fast`：`startup::tests` 全通過；唯一失敗為 pre-existing 的 `commands::import::tests::build_plan_codex_extracts_model_from_toml`，與 SA-078 無關（Rust 原始碼與 main 位元組相同）
+- `python3 -I scripts/py/module_lint.py`：未重跑（本次僅增改非 Rust 筆記檔，crates/ 無變更）
 
-## 備註
-工作樹在實作前已乾淨，SA-078 程式碼（`startup::run_startup_download()` 獨立函式、未擴大 `default.rs::run`）已正確就位；本次 commit 僅標記任務完成，以滿足 task_pr.py 開 PR 前置條件（`main..HEAD` 需有 unique commit）。未直接執行 gh，未合併。
+**純文件：** 是（本次 PR 增量僅補寫 docs/notes/swe/SA-078.md，crates/ 無程式碼變更；--startup-download 實作已佇 main 9b50a147）
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
