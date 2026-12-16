@@ -31,3 +31,9 @@
 - 確認 git log --oneline main --grep 'SA-085' 有輸出（959583a3 / 933725c4 / 69cf05e2 / 881ce95c / 17f72aaf）
 - 確認 git worktree list 不含 SA-085-swe-20261499
 - 確認本地不存在分支 SA-085-swe-20261499（僅 remote，未操作）
+
+**Decision:** 經事實核對，MAIN-CI-fail-41b923d90cb2 的合併單：無本地 worktree（`ls oh-my-moda-wt/MAIN-CI-fail-41b923d90cb2*` 無結果），無本地分支（`git branch --list '*MAIN-CI-fail-41b923d90cb2*'` 無結果）。main 上已有 PR #226 合併 commit `06ff2273`、修正 commit `0ed4190f`（args.rs 拆分子模組修復 lint 800 行上限）、合入收尾報告 `bdbd5879`、缺陷登錄 `57da9287`，分支已合入 main；交接單自記「已合入：PR #226 06ff227338c4ceb45e8c8a66a49b6f97332e8d9c（pr_merge.py）」；標註「純搬移：是」（args.rs ForwardSubagentArgs、AgentPromptArgs 搬移至 commands/args/），無行為改動。backlog 中無 MAIN-CI-fail-41b923d90cb2 獨立入口（僅在 SA-088 行提及搶佔 swe-20261518 名額），不因本合併單作廢而動。判定為作廢，移 handoff/archive/，未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md **預計驗證方式:**
+- 確認 handoff/archive/MAIN-CI-fail-41b923d90cb2-merge-platform.md 存在（已作廢，commit b7db837d）
+- 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（06ff2273 / 0ed4190f / bdbd5879 / 57da9287）
+- 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261519
+- 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261519（僅 remote，未操作）
