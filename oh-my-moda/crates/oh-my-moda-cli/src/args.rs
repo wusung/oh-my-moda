@@ -325,6 +325,13 @@ pub struct Args {
     #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
     pub(crate) resume: Option<Option<String>>,
 
+    /// Run the agentic loop: enter continuous interactive mode and keep accepting
+    /// commands/tasks until `exit` or EOF (REQ-016 / FR-016-01). `--run` takes
+    /// priority over `--print`; `-r` is already taken by `--resume`, so `--run`
+    /// is long-only.
+    #[arg(long, action = clap::ArgAction::SetTrue)]
+    pub(crate) run: bool,
+
     /// When resuming, create a new session ID instead of reusing the original (use with --resume or --continue)
     #[arg(long)]
     pub(crate) fork_session: bool,

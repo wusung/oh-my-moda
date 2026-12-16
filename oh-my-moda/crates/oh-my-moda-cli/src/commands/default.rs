@@ -68,7 +68,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         } else {
             handle_ide_mode("Hello from IDE mode!".to_string()).await;
         }
-    } else if args.print {
+    } else if args.print && !args.run {
         // REQ-019: load JSON Schema before execution (FR-019-01).
         let schema = if let Some(schema_path) = &args.json_schema {
             match oh_my_moda_cli::json_schema::load_json_schema(schema_path) {
