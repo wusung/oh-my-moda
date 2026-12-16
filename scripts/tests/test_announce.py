@@ -162,6 +162,16 @@ class AnnounceTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.cwd, "PWNED-BT")), "反引號被 shell 執行")
         self.assertFalse(os.path.exists(os.path.join(self.cwd, "PWNED-CS")), "$() 被 shell 執行")
 
+    def test_same_content_sent_once(self):
+        """2026-12-16：v0.6.0【版本更新】送了兩次 → 同 tag／pane／全文只送一次；--force 重送。"""
+        self.assertEqual(self.last(self.run_announce("v9.1.0")), "ANNOUNCE OK v9.1.0 → wD:p12")
+        os.remove(self.log)
+        r = self.run_announce("v9.1.0")
+        self.assertIn("同內容已送過", self.last(r))
+        self.assertIsNone(self.sent(), "重複時不得呼叫 herdr")
+        self.assertEqual(self.last(self.run_announce("v9.1.0", "--force")), "ANNOUNCE OK v9.1.0 → wD:p12")
+        self.assertIsNotNone(self.sent())
+
     def test_task_list_only_from_section(self):
         r = self.run_announce("v9.1.0", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stdout)

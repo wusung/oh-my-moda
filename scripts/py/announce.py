@@ -1,7 +1,8 @@
 #!/usr/bin/env -S python3 -I
 """送 coordinator【版本更新】（PM 用；只用標準庫）。
 
-用法：announce.py <tag> [--to wD:p12] [--dry-run] [--repo <路徑>]
+用法：announce.py <tag> [--to wD:p12] [--dry-run] [--force] [--repo <路徑>]
+同一 tag、同一收件 pane、全文相同 → 不重送（<repo>/docs/coordination/.pump/announced-<tag>-<pane> 記全文 sha256；2026-12-16 v0.6.0 通知送了兩次）；--force 強制重送。
 
 內容全部取自事實來源，不經 shell 組字串（changelog 的反引號、$()、引號原樣送達）：
   - changelog：<repo> 的 main 上 docs/changelog.md 的 `## <tag>` 段落（release_notes.notes）
@@ -19,9 +20,10 @@
   全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落／
   正式版段落把 backlog 為 Redo 的任務寫在功能清單（須由 PM 移到「### 未通過驗收，待重做」下，凍結在 changelog；
   否則任務日後改 Done 時 Release 內文會把它當成本版功能）。
-最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）]` 或 `ANNOUNCE FAIL <原因>`。
+最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）|（同內容已送過，不重送；要重送加 --force）]` 或 `ANNOUNCE FAIL <原因>`。
 """
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -197,6 +199,7 @@ def main(argv):
     ap.add_argument("tag")
     ap.add_argument("--to", default="wD:p12")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--force", action="store_true")
     ap.add_argument("--repo", default=ROOT)
     try:
         a = ap.parse_args(argv)
@@ -208,6 +211,14 @@ def main(argv):
         if a.dry_run:
             print(f"ANNOUNCE OK {a.tag} → {a.to}（dry-run，未送出）")
             return 0
+        sent = os.path.join(os.path.abspath(a.repo), "docs", "coordination", ".pump", f"announced-{a.tag}-{a.to.replace(':', '_')}")
+        digest = hashlib.sha256(text.encode()).hexdigest()
+        try:
+            if open(sent, encoding="utf-8").read().strip() == digest and not a.force:
+                print(f"ANNOUNCE OK {a.tag} → {a.to}（同內容已送過，不重送；要重送加 --force）")
+                return 0
+        except OSError:
+            pass
         try:
             r = subprocess.run(["herdr", "agent", "prompt", a.to, text], capture_output=True, text=True,
                                timeout=60, check=False)
@@ -217,6 +228,12 @@ def main(argv):
             print(r.stdout.strip())
         if r.returncode != 0:
             raise Fail(f"herdr exit {r.returncode}：{r.stderr.strip()[:200]}")
+        try:
+            os.makedirs(os.path.dirname(sent), exist_ok=True)
+            with open(sent, "w", encoding="utf-8") as f:
+                f.write(digest + "\n")
+        except OSError:
+            pass
         print(f"ANNOUNCE OK {a.tag} → {a.to}")
         return 0
     except Fail as e:
