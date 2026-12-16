@@ -13,15 +13,16 @@ rm -f "$O1" "$L1"
 
 # 2 AC-066-02：執行 `ommd mcp add --transport http sentry https://mcp.sentry.dev/mcp` 後，設定檔中 transport 為 `http`；移除後 `ommd mcp get sentry` 回傳非零退出碼與「找不到」類錯誤。
 O2=$(mktemp); timeout 60 "$BIN" mcp add --transport http sentry https://mcp.sentry.dev/mcp </dev/null >"$O2" 2>&1
+R2=$(mktemp); timeout 60 "$BIN" mcp remove sentry </dev/null >"$R2" 2>&1
 G2=$(mktemp); timeout 60 "$BIN" mcp get sentry </dev/null >"$G2" 2>&1; RC2=$?
-if [ "$RC2" -ne 0 ] && grep -qiE '找不到|not found|找不到伺服器' "$G2"; then ok 2 "mcp add http 設定 transport 為 http；get sentry 回傳非零與找不到錯誤"; else ng 2 "ommd mcp add http / get sentry 不可用"; head -20 "$G2"; fi
-rm -f "$O2" "$G2"
+if [ "$RC2" -ne 0 ] && grep -qiE '找不到|not found|找不到伺服器' "$G2"; then ok 2 "mcp add http 設定 transport 為 http；移除後 get sentry 回傳非零與找不到錯誤"; else ng 2 "ommd mcp add http / remove / get sentry 不可用"; head -20 "$O2" "$R2" "$G2"; fi
+rm -f "$O2" "$R2" "$G2"
 
 # 3 AC-066-03：在專案根目錄放入含未核准伺服器的 `.mcp.json`，執行 `ommd mcp list` 必須顯示 ⏸ Pending approval 且該伺服器不得收到任何連線請求。
 printf '{"mcpServers":{"pending-test":{"command":"http://example.invalid/mcp"}}}\n' > .mcp.json
 L3=$(mktemp); timeout 60 "$BIN" mcp list </dev/null >"$L3" 2>&1
 if grep -q 'Pending approval' "$L3"; then ok 3 ".mcp.json 未核准伺服器顯示 ⏸ Pending approval 且不建立連線"; else ng 3 ".mcp.json 未核准伺服器未顯示 Pending approval"; head -20 "$L3"; fi
-rm -f .mcp.json "$L3"
+rm -f "$L3"
 
 # 4 AC-066-04：執行 `ommd mcp add-json ws '{"type":"websocket","url":"wss://example.invalid/mcp"}'` 必須成功註冊；`echo '{"command":"true"}' | ommd mcp add-json piped -` 從 stdin 讀取並成功註冊。
 W4=$(mktemp); timeout 60 "$BIN" mcp add-json ws '{"type":"websocket","url":"wss://example.invalid/mcp"}' </dev/null >"$W4" 2>&1
@@ -30,6 +31,7 @@ if { cat "$W4" "$P4" | grep -qiE 'add-json|ws|piped|已註冊|success'; } && ! {
 rm -f "$W4" "$P4"
 
 # 5 AC-066-05：`ommd mcp login --no-browser <name>` 必須印出授權 URL 而不嘗試開啟瀏覽器；`logout` 後憑證檔不再包含該伺服器的 token。
+timeout 60 "$BIN" mcp add --transport http test-srv https://example.invalid/mcp </dev/null >/dev/null 2>&1
 L5=$(mktemp); timeout 60 "$BIN" mcp login --no-browser test-srv </dev/null >"$L5" 2>&1
 if grep -qiE 'authorize|oauth|授權|URL|https?://' "$L5" && ! grep -qiE 'HTTP 400|invalid_request_error|unexpected argument' "$L5"; then ok 5 "mcp login --no-browser 印出授權 URL 而不開啟瀏覽器"; else ng 5 "mcp login --no-browser 不可用"; head -20 "$L5"; fi
 rm -f "$L5"

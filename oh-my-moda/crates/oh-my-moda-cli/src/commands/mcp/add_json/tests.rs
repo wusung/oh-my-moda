@@ -1,0 +1,28 @@
+use super::*;
+use std::env;
+
+/// AC-066-04：`add-json` JSON 未帶 `type` 時應預設 stdio（命令式伺服器），
+/// 讓 `{"command":"true"}` 這類 stdio 風格定義成功註冊（與 claude mcp add-json 一致）。
+#[test]
+fn add_json_missing_type_defaults_to_stdio() {
+    let tmp = tempfile::TempDir::new().expect("建立臨時目錄失敗");
+    let prev = env::current_dir().expect("讀取目前目錄失敗");
+    let _ = env::set_current_dir(tmp.path());
+    let result = run(
+        "piped".to_string(),
+        r#"{"command":"true"}"#.to_string(),
+        "local".to_string(),
+        None,
+    );
+    let _ = env::set_current_dir(&prev);
+    assert!(
+        result.is_ok(),
+        "缺 type 的 add-json 應預設 stdio 並成功註冊：{result:?}"
+    );
+
+    let cfg = super::super::config::load_config(&tmp.path().join(".mcp.json"))
+        .expect("讀取設定檔失敗");
+    let server = cfg.get("piped").expect("piped 伺服器應已寫入設定檔");
+    assert_eq!(server.transport, "stdio");
+    assert_eq!(server.command, Some("true".to_string()));
+}

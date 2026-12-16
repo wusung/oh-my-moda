@@ -1,4 +1,71 @@
 use super::*;
+use crate::args::Commands;
+use crate::commands::mcp::McpCommands;
+
+// 驗收 SA-086 退回根因驗證：`ommd mcp <子命令>` 必須被 clap 解析為頂級 `mcp`
+// 子命令群，而不能被位置參數 `prompt`（num_args = 0..）當成互動提示吞掉。
+#[test]
+fn mcp_subcommand_not_swallowed_by_positional_prompt() {
+    let cases: &[&[&str]] = &[
+        &["ommd", "mcp", "add", "test-stdio", "--", "node", "-v"],
+        &["ommd", "mcp", "add", "--transport", "http", "sentry", "https://mcp.sentry.dev/mcp"],
+        &["ommd", "mcp", "list"],
+        &["ommd", "mcp", "get", "sentry"],
+        &["ommd", "mcp", "remove", "sentry"],
+        &[
+            "ommd",
+            "mcp",
+            "add-json",
+            "ws",
+            r#"{"type":"websocket","url":"wss://example.invalid/mcp"}"#,
+        ],
+        &["ommd", "mcp", "add-json", "piped", "-"],
+        &["ommd", "mcp", "login", "--no-browser", "test-srv"],
+        &["ommd", "mcp", "logout", "test-srv"],
+        &["ommd", "mcp", "reset-project-choices"],
+        &["ommd", "mcp", "serve"],
+    ];
+    for argv in cases {
+        let args = Args::parse_from(argv.iter().copied());
+        assert!(
+            args.command.is_some(),
+            "expected Some(command) for {:?}, got None; positional prompt={:?}",
+            argv,
+            args.prompt
+        );
+        assert!(
+            args.prompt.is_empty(),
+            "positional prompt swallowed mcp subcommand for {:?}: prompt={:?}",
+            argv,
+            args.prompt
+        );
+    }
+}
+
+#[test]
+fn mcp_add_stdio_parses_args() {
+    let args = Args::parse_from(["ommd", "mcp", "add", "test-stdio", "--", "node", "-v"]);
+    let cmd = args.command.expect("mcp subcommand should parse");
+    assert!(args.prompt.is_empty());
+    match cmd {
+        Commands::Mcp(mcp_cmd) => match mcp_cmd {
+            McpCommands::Add {
+            name,
+            command_or_url,
+            args: extra,
+            transport,
+            ..
+        } => {
+            assert_eq!(name, "test-stdio");
+            assert_eq!(command_or_url, "node");
+            assert_eq!(extra, vec!["-v"]);
+            assert_eq!(transport, "stdio");
+        }
+        other => panic!("expected McpCommands::Add, got {:?}", other),
+        },
+        _ => panic!("expected Commands::Mcp, got {:?}", cmd),
+    }
+}
 
 #[test]
 fn resolve_remote_session_name_explicit_name_wins() {
