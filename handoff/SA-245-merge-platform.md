@@ -39,3 +39,5 @@ loop_.rs 保險絲替代模型重試失敗時的錯誤處理（原始錯誤併�
 - cargo test --workspace --no-fail-fast：全綠，0 failed（exit 0，已實測）。
 
 不合併、不移除 worktree。
+
+**已合入：** PR #147 41e9d0f0d435bdd6cfab5e5cbccc984ab576cdb7（pr_merge.py）
