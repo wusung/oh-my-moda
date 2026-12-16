@@ -8,20 +8,16 @@ pub(crate) struct ForwardSubagentArgs {
     /// The type of subagent to forward to (e.g., "claude", "explore").
     #[clap(long)]
     pub(crate) subagent_type: String,
-
     /// The prompt to forward to the subagent.
     #[clap(long)]
     pub(crate) prompt: String,
-
     /// Optional task ID for tracking.
     #[clap(long)]
     pub(crate) task_id: Option<String>,
-
     /// Optional metadata in JSON format.
     #[clap(long)]
     pub(crate) metadata: Option<String>,
 }
-
 #[derive(Debug, clap::Args)]
 pub(crate) struct AgentPromptArgs {
     /// Agent name or label to prompt. Exact name match is preferred; otherwise a
@@ -233,9 +229,7 @@ pub struct Args {
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
 
-    /// JSON Schema file path used to validate CLI input/output data structure and types (REQ-019).
-    /// When provided, input is validated before execution and output before printing;
-    /// mismatch reports `Error: input does not match JSON schema` and exits non-zero.
+    /// JSON Schema file path used to validate CLI input/output (REQ-019).
     #[arg(long, value_name = "PATH")]
     pub(crate) json_schema: Option<std::path::PathBuf>,
 

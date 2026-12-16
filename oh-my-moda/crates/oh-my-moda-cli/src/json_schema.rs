@@ -46,42 +46,37 @@ pub fn fail_mismatch() -> ! {
     std::process::exit(1);
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn string_schema_accepts_plain_text() {
-        let schema: Value = serde_json::from_str(r#"{"type": "string"}"#).unwrap();
-        let compiled = jsonschema::Validator::new(&schema).unwrap();
-        let value = input_value("test");
-        assert!(validate_json_schema(&compiled, &value).is_empty());
-    }
-
-    #[test]
-    fn object_schema_rejects_plain_text() {
-        let schema: Value = serde_json::from_str(r#"{"type": "object"}"#).unwrap();
-        let compiled = jsonschema::Validator::new(&schema).unwrap();
-        let value = input_value("test");
-        assert!(!validate_json_schema(&compiled, &value).is_empty());
-    }
-
-    #[test]
-    fn required_field_missing() {
-        let schema: Value =
-            serde_json::from_str(r#"{"type": "object", "required": ["msg"]}"#).unwrap();
-        let compiled = jsonschema::Validator::new(&schema).unwrap();
-        let value: Value = serde_json::from_str(r#"{}"#).unwrap();
-        assert!(!validate_json_schema(&compiled, &value).is_empty());
-    }
-
-    #[test]
-    fn type_mismatch() {
-        let schema: Value =
-            serde_json::from_str(r#"{"type": "object", "properties": {"n": {"type": "integer"}}}"#)
-                .unwrap();
-        let compiled = jsonschema::Validator::new(&schema).unwrap();
-        let value: Value = serde_json::from_str(r#"{"n": "not-a-number"}"#).unwrap();
-        assert!(!validate_json_schema(&compiled, &value).is_empty());
+/// REQ-019 (FR-019-01): 依 `--json-schema` 旗標載入並編譯 schema；無旗標則回傳 None。
+pub fn load_schema(schema_path: &Option<std::path::PathBuf>) -> Option<jsonschema::Validator> {
+    match schema_path {
+        Some(path) => match load_json_schema(path) {
+            Ok(s) => Some(s),
+            Err(e) => {
+                eprintln!("Error: {e}");
+                std::process::exit(1);
+            }
+        },
+        None => None,
     }
 }
+
+/// REQ-019 (FR-019-02): 驗證 CLI 輸入文字；無 schema 時略過；失敗則回報 mismatch 並結束。
+pub fn validate_input(schema: Option<&jsonschema::Validator>, prompt_text: &str) {
+    let Some(schema) = schema else { return };
+    let input_val = input_value(prompt_text);
+    if !validate_json_schema(schema, &input_val).is_empty() {
+        fail_mismatch();
+    }
+}
+
+/// REQ-019 (FR-019-02): 驗證 CLI 輸出文字；無 schema 時略過；失敗則回報 mismatch 並結束。
+pub fn validate_output(schema: Option<&jsonschema::Validator>, answer: &str) {
+    let Some(schema) = schema else { return };
+    let output_val = input_value(answer);
+    if !validate_json_schema(schema, &output_val).is_empty() {
+        fail_mismatch();
+    }
+}
+
+#[cfg(test)]
+mod tests;
