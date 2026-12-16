@@ -298,36 +298,44 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            // Exit on `exit`/`quit` (typed plainly) or `/exit`/`/quit` (REQ-016
-            // FR-016-03: Ctrl^C-style graceful shutdown returns exit code 0).
-            let is_exit = input == "exit" || input == "quit"
-                || input == "/exit" || input == "/quit";
-            if input.starts_with('/') {
-                match slash_handler.handle_command(input).await {
-                    Ok(output) => println!("{}", output),
-                    Err(e) => eprintln!("Error: {}", e),
-                }
-                if is_exit {
-                    restore_bracketed();
-                    break 'repl;
-                }
-            } else {
-                if is_exit {
-                    restore_bracketed();
-                    break 'repl;
-                }
-                let result = agent.lock().unwrap().run(input.to_string(), None).await;
-                match result {
-                    Ok(answer) => {
-                        render::assistant_begin();
-                        println!("{}", answer);
-                        render::assistant_end();
-                    }
-                    Err(e) => eprintln!("ommd: {}", e),
-                }
+            if !handle_input_line(input, &slash_handler, &agent).await {
+                restore_bracketed();
+                break 'repl;
             }
         }
     }
+}
+
+/// 處理一個輸入單元（REQ-016）。
+/// `/` 開頭交給 slash handler，其餘交給 agent 執行；`exit`/`quit`/`/exit`/`/quit`
+/// 視為結束訊號（FR-016-03），回傳 `false` 表示主迴圈應優雅結束並回傳 exit code 0。
+async fn handle_input_line(
+    input: &str,
+    slash_handler: &SlashCommandHandler,
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+) -> bool {
+    let is_exit = input == "exit" || input == "quit"
+        || input == "/exit" || input == "/quit";
+    if input.starts_with('/') {
+        match slash_handler.handle_command(input).await {
+            Ok(output) => println!("{}", output),
+            Err(e) => eprintln!("Error: {}", e),
+        }
+        return !is_exit;
+    }
+    if is_exit {
+        return false;
+    }
+    let result = agent.lock().unwrap().run(input.to_string(), None).await;
+    match result {
+        Ok(answer) => {
+            render::assistant_begin();
+            println!("{}", answer);
+            render::assistant_end();
+        }
+        Err(e) => eprintln!("ommd: {}", e),
+    }
+    true
 }
 
 /// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。
