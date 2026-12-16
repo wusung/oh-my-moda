@@ -168,6 +168,6 @@ SA-255（啟動畫面／歡迎框，backlog 狀態 Redo P2；註記「歸屬 v0.
 
 **本版目標任務：** 已詳列於上方 backlog 核對區塊（Pending P0 SA-249；Redo High SA-202/SA-203/D-023/SA-214；Pending High SA-210/PARITY/SA-172/SA-180/SA-221/SA-237；Pending Medium SA-058/SA-065/SA-066/SA-197/SA-211；Pending P2 SA-255；SA-201 Blocked）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 
-**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 cd040441`；`PLAN OK 略過 3dfe7c3b3350 a567780b`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
+**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 b9f0d340`；`PLAN OK 略過 3dfe7c3b3350 27823ab0`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
 
 **規劃完成：2026-12-17 03:23:19**
