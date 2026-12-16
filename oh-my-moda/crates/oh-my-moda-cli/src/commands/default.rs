@@ -49,10 +49,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
     }
     if args.startup_download {
-        if let Err(e) = download_startup_file().await {
-            eprintln!("Startup download failed: {}", e);
-            std::process::exit(1);
-        }
+        startup::run_startup_download().await;
     } else if args.from_pr.is_some() {
         // Handle --from-pr
         handle_from_pr(&args).await;

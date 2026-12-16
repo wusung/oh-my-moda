@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-16 15:39
+
+**Done：** SA-211 (PR #204) 收尾全部完成：CI NOREGRESS run=49744461609 base=- known=0；docs/test-reports/SA-211.md 與 docs/qa/SA-211.md 已追加 PR #204 段落並 commit（830c160f）；worktree SA-211-swe-20261476 已移除，branch SA-211-swe-20261476 已刪除（未用 -D）；lead wD:pT 已以 herdr agent prompt 通知（agent_status done）。不通知 coordinator。

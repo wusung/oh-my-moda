@@ -2,13 +2,11 @@
 **PR:** #186 https://github.com/wusung/oh-my-moda/pull/186
 **分支：** SA-180-swe-20261441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441
-**Head：** dc9afa5badd8db353ba5efa78d200d6b6d8dc6f0
-**標題：** SA-180: 修正 PR #186 退回，使 task PR 可重推重新 review
-**開立：** task_pr.py 2026-12-16 14:26:13（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** da77f63e94c3372bb182961f042abd670777c3ed
+**標題：** 修正 PR #186 退回，PR diff 僅保留 auto mode 權限分類器實作
+**開立：** task_pr.py 2026-12-16 17:01:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-180: 修正 PR #186 退回，使 task PR 可重推重新 review
-
 ## Task ID
 SA-180（PR #186 修正）
 
@@ -18,12 +16,13 @@ SA-180（PR #186 修正）
 
 ## 本次修正與原因
 PR #186 先前因 merge-guard（改動 handoff/）、review agent（夾雜非 SA-180 的 handoff/ 與 docs 異動）、CI lint（module_lint 違規）與與 main 衝突四項擋下，皆為實作缺陷。本輪：
-1. `git checkout main -- <異動的 handoff/ 檔案> docs/bootstrap/ommd-watch.md`：還原非本任務異動，使 handoff/ 與 main 無差異、docs 與 main 對齊。
-2. `git merge main`（不 rebase／force）：合入 main 最新提交；`oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 與 `loop_/tests.rs` 衝突以分支版保留（SA-180 權限分類器需維持 `classifier_gate` 的 `pub(crate)` 介面、`apply_deny` 與 `ClassifierFailed` fail-closed）；`scripts/module-baseline.json` 以 `--write-baseline` 下修 SHRANK，`module_lint.py --base 0edd276a` MODULE-LINT OK。
-3. `docs/notes/swe/SA-180.md`：補 2026-12-16 swe-20261468 修正筆記（結果／根因／教訓）。
-4. 本機驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全通過（0 失敗）；`module_lint.py --base 0edd276a` MODULE-LINT OK。
+1. `git checkout main -- <非 SA-180 的 handoff/、docs/ 與 scripts/ 檔案>`：還原至 main 版本，使 `handoff/` 與 main 無差異，移除非本任務異動。
+2. `docs/notes/swe/SA-180.md`：補 2026-12-16 swe-20261485 修正筆記（結果／根因／教訓）。
+3. `scripts/module-baseline.json`：維持僅下修（與 `--base 0edd276a` 比較無基準變大）。
+4. 本機驗證：`module_lint.py --base 0edd276a` MODULE-LINT OK；`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全通過（0 失敗）。
 
 ## git log main..HEAD
+da77f63e SA-180: 還原非本任務異動，PR diff 僅保留 auto mode 權限分類器實作，並補修正筆記
 dc9afa5b SA-180: 再次對齊 handoff/ 與 docs/bootstrap/ommd-watch.md 至 main 最新版本
 6bcf7898 SA-180: 下修 module 基準並補 2026-12-16 修正筆記
 d033bd5b SA-180: 合入 main 並解決 loop_/tests.rs 衝突
@@ -41,5 +40,3 @@ dd72e579 SA-180: 還原 handoff/ 與 main 一致，避免 task PR 帶入交接�
 - cargo check --workspace --tests: 通過
 - cargo test --workspace --no-fail-fast: 全通過
 - PR diff 僅含 SA-180 相關檔；handoff/ 與 main 無差異
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
