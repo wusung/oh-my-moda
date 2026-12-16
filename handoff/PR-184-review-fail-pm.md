@@ -63,3 +63,9 @@
 > - SA-214｜實作缺陷｜PR 淨異動含非本任務檔案：docs/bootstrap/ommd-watch.md 追加 SA-060/D-026 watch log、docs/notes/swe/SA-085.md、docs/qa/SA-085.md、docs/test-reports/SA-085.md（皆為 SA-085 任務內容），與合併單宣稱「僅異動 SA-214 筆記」且「非本任務異動已還原至 main」不符；純文件任務不應帶入其他任務筆記與 watch log。須以 `git checkout main -- <檔>` 還除非 SA-214 檔案後僅保留 docs/notes/swe/SA-214.md，並產生新 head 重推。（註：docs/bootstrap/ommd-watch.md:1-2 的 openai-key 為預存標題行，非本 PR 新增，不列為本次缺陷。）
 
 ## Reply
+
+**裁決：** 修正（實作缺陷）。最新一段（head ff25a5e4847ba37cd5700986b2203bf9ee2d0d62，對應 review 段 head 384a0136）為 review agent FAIL：PR 淨異動含非本任務檔案 docs/bootstrap/ommd-watch.md（SA-060/D-026 watch log）、docs/notes/swe/SA-085.md、docs/qa/SA-085.md、docs/test-reports/SA-085.md（皆為 SA-085 任務內容），與合併單宣稱「僅異動 SA-214 筆記」不符；純文件任務不應帶入其他任務筆記與 watch log。
+
+可修正：以 `git checkout main -- <檔>` 還原非 SA-214 檔案，僅保留 docs/notes/swe/SA-214.md，產生新 head 重推；不屬需求待釐清，無需協同 SA。main 無變動，PR 未合併，不自行 gh pr merge/close（交 lead/使用者依 pr-merge.sh 流程處理）。
+
+**裁決完成：** ff25a5e4847ba37cd5700986b2203bf9ee2d0d62 2026-12-16 23:47:11

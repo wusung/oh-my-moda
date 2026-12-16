@@ -255,3 +255,6 @@ REQ：docs/requirements/sa/REQ-197-scratchpad.md（無修訂，FR-197-08 / AC-19
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-214` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## PM 裁決：PR #184 最新一段（head ff25a5e4847ba37cd5700986b2203bf9ee2d0d62，對應 review 段 head 384a0136）
+**裁決：** 修正（實作缺陷）。非本任務檔案異動可透過 `git checkout main -- <檔>` 還原，僅保留 docs/notes/swe/SA-214.md，產生新 head 重推；不屬需求待釐清，無需協同 SA。main 無變動，PR 未合併，不關 PR（交使用者/lead 依 pr-merge.sh 流程處理）。

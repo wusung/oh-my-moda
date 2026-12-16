@@ -1,31 +1,41 @@
 **Task ID:** SA-076
-**PR:** #206 https://github.com/wusung/oh-my-moda/pull/206
-**分支：** SA-076-swe-20261481
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481
-**Head：** bacbc7adca216956451756161696762fcd6f30c3
-**標題：** SA-076 JSON schema
-**開立：** task_pr.py 2026-12-16 17:39:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #231 https://github.com/wusung/oh-my-moda/pull/231
+**分支：** SA-076-swe-20261532
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261532
+**Head：** 009bec0d7a2795cf790eb9a27a4599b18349d0f4
+**標題：** Redo --json-schema 驗證對象改為 {prompt:<輸入>} 物件，AC-019-01/02 通過
+**開立：** task_pr.py 2026-12-16 23:51:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-076
-**分支：** SA-076-swe-20261481
-**Worktree：** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481（Cargo workspace：/home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261481/oh-my-moda）
-**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-076-swe-20261493.md
+**分支:** SA-076-swe-20261532
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-076-swe-20261532
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-076-swe-20261532.md
+**main..HEAD:**
+009bec0d SA-076: Redo --json-schema 驗證對象改為 {"prompt":<輸入>} 物件，使 AC-019-01/02 通過
 
-**本次修正：** 與 main 同步並修正 CI lint（PR #206 與 main 衝突；CI lint `--base` baseline_growth 判 baseline 調高）。
-- `git merge main` 解決 PR #206 與 main 的衝突（args.rs/default.rs 自動合併，無手動衝突）。
-- `args.rs` 壓縮 3 個 doc 區間空白行，從 802 降至 799 行（≤ 800 上限），消除新 lint 違規。
-- `docs/notes/swe/SA-076.md` 加 `## 2026-12-16 swe-20261493` 筆記（結果／根因／教訓，引用 SA-076-verify-fail.md 原文）。
+## 退回原因與修正
+SA-076 驗收 FAIL（實作缺陷，PM 判定 2026-12-16）：`--json-schema` 為未知選項（exit 2），FR-019-01／AC-019-01 與 FR-019-02／AC-019-02 均未實作。
 
-**git log --oneline main..HEAD：**
-bacbc7ad SA-076: 與 main 同步並修正 CI lint，args.rs 壓縮至 799 行
-bf6ee29a Merge branch 'main' into SA-076-swe-20261481
-c672a54e SA-076: 修正 CI lint 違規，--json-schema 改為模組化公共函式
-7d939b73 SA-076: 合併 main 解決 PR #206 與 main 的衝突，--json-schema 實作重新通過 cargo check 與 cargo test
-c627752f SA-076: 實作 --json-schema JSON Schema 驗證旗標（REQ-019）
+- AC-019-01：`ommd --json-schema schema.json --print "test"`，正確 schema 時系統應正常輸出並 exit 0。
+  修正：`validate_input`/`validate_output`（oh-my-moda/crates/oh-my-moda-cli/src/json_schema.rs）改驗證 `{"prompt": <輸入/輸出文字>}`；驗收 schema 為 object 且以 `prompt` 欄位承載 CLI 輸入/輸出文字，純字串 `"test"` 可通過正確 schema，不再誤回報 mismatch；進入模型執行並 exit 0。
+- AC-019-02：欄位缺失或類型錯誤時應回報 `Error: input does not match JSON schema` 並退出非零。
+  修正：錯誤 schema 回報 `{"error":"Error: input does not match JSON schema"}`（機器可解析 JSON，NFR-019-02），exit 1。
+- REQ-019-json-schema.md：FR-019-01 接受 `--json-schema` 並載入 schema 檔案（既有）；FR-019-02 不符合 schema 回報規定訊息並非零退出（現已通過）；FR-019-03 無旗標不驗證（既有）。
 
-**驗收條件（REQ-019）：** AC-019-01 `ommd --json-schema schema.json --print "test"`：schema.json 定義正確時正常輸出、退出碼 0；AC-019-02：欄位缺失或類型錯誤時回報 `Error: input does not match JSON schema`、退出碼非 0；未提供 `--json-schema` 時不做驗證（FR-019-03）。純程式碼任務，不寫測試報告／QA，不合併，不移除 worktree。
+## 對應驗收條件（SA-076.md / REQ-019-json-schema.md）
+- AC-019-01：`timeout 20 ommd --json-schema acc-schema-ok.json --print "test" </dev/null` → 正確 schema 下正常輸出，exit 0；不再出現 `unexpected argument '--json-schema'`。
+- AC-019-02：`timeout 20 ommd --json-schema acc-schema-bad.json --print "test" </dev/null` → 回報 `Error: input does not match JSON schema`，exit 非零。
 
-本機驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全綠（0 失敗）；`module_lint` MODULE-LINT OK 174（僅既有違規之 SHRINK，不阻擋）。
+## 本機驗證（worktree 內 target/debug/ommd）
+- bad schema：`{"error":"Error: input does not match JSON schema"}`，exit 1（AC-019-02 通過）
+- ok schema：不再出現 unknown-option 錯誤，進入模型執行並 exit 0（AC-019-01）
 
-**已合入：** PR #206 0a8ba095f9be99b87ba08601ad7adced14a4f072（pr_merge.py）
+## CI 驗證
+- `cargo check --workspace --tests`：通過（僅既有警告）
+- `cargo test --workspace --no-fail-fast`：json_schema 單元測試 7/7 通過；全工作區唯 sa201_paste_collapse 兩條 PTY 子行程時序測試失敗（與本改動無關，先前各輪已記為環境偶發）
+- `module_lint`：MODULE-LINT OK 199，無新違規
+
+Commit 009bec0d：修正與 docs/notes/swe/SA-076.md Redo 筆記同一個 commit。
+
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

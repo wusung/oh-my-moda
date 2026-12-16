@@ -35,3 +35,5 @@ a8724892 SA-250: Redo 子代理 system prompt 明確標示子代理身份
 - AC-239-01 / AC-239-03：⏭（模型端點 127.0.0.1:4000 回 HTTP 402，非實作缺陷，保持跳過）。
 
 不合併、不移除 worktree、不直接執行 gh；交由推進器開 review tab 審查，merge-guard/CI 通過後由 pr-merge.sh 合併。
+
+**已合入：** PR #225 45da9cb13e02446c27d826c4ff545035ecc8ce46（pr_merge.py）
