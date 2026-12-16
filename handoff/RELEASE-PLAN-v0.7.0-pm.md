@@ -120,17 +120,15 @@ PLAN-PICKS v0.7.0 picks=0 reverts=1 skipped=0（開放線 rc.1 從 main 切；�
 
 Pending P0（lead）：SA-249（backlog P0；註記「歸屬 v0.7.0」）
 
-Redo High（lead）：SA-202、SA-203、D-004、D-022、D-023、SA-214、SA-215、SA-217
+Redo High（lead）：SA-202、SA-203、D-004、D-022、D-023、SA-210、SA-214、SA-215、SA-217
 
-Redo Medium（lead）：SA-058、SA-065、SA-066、SA-197、SA-211
+Redo Medium（lead）：SA-058、SA-065、SA-066、SA-086、SA-088、SA-197、SA-211
 
-Pending High（lead）：PARITY、SA-172、SA-180、SA-210、SA-221、SA-237
+Pending High（lead）：PARITY、SA-172、SA-180、SA-221、SA-237
 
 Pending Medium（lead）：SA-073、SA-074、SA-076、SA-078、SA-081、SA-082、SA-083、SA-084、SA-245
 
-Deployed P2（lead，註記歸屬 v0.7.0）：SA-255（派工時與 lead 確認優先序）
-
-Pending P2（lead，建議里程碑 M3，排程由 PM 決定）：SA-266（損壞設定自動從備份還原，REQ-260；暫不列入 v0.7.0 承諾，派工時與 lead 確認）
+Pending P2（lead，建議里程碑 M3，排程由 PM 決定）：SA-255（啟動畫面／歡迎框，驗收 FAIL，見 docs/acceptance/SA-255.md；註記「歸屬 v0.7.0」）、SA-266（損壞設定自動從備份還原，REQ-260；暫不列入 v0.7.0 承諾，派工時與 lead 確認）
 
 Pending High（PM）：OMMD-TASK-TRACKING、OMMD-UTF8-ERROR
 
@@ -138,7 +136,7 @@ Pending（欄位不足／空白，lead）：D-024（priority 空白）、SA-220�
 
 SA-201 Blocked（等 PM 釐清，非作廢；不列為開工）
 
-註：--plan-picks 0.7.0 任務列尚含 BOOT-3／SA-060／SA-173，但其 backlog 狀態已為 Done，歸 0.6.0 線，不列為 v0.7.0 新開工。SA-210 已由 Redo 重排為 Pending（2026-12-16 使用者：補固定底部 bar），由 lead 派 moda swe 實作。SA-213／SA-238／SA-242 已 PM 判定 ACCEPTANCE PASS（Done）；SA-214 已標 Redo（PM 判定 FAIL，實作缺陷），列入 Redo High 由 lead 派 dev-N 重做。
+註：--plan-picks 0.7.0 任務列尚含 BOOT-3／SA-060／SA-173，但其 backlog 狀態已為 Done，歸 0.6.0 線，不列為 v0.7.0 新開工。SA-210 已由 Redo 重排為 Redo High（2026-12-16 使用者：補固定底部 bar；驗收 FAIL，見 docs/acceptance/SA-210.md），由 lead 派 moda swe 實作。SA-213／SA-238／SA-242 已 PM 判定 ACCEPTANCE PASS（Done）；SA-214 已標 Redo（PM 判定 FAIL，實作缺陷），列入 Redo High 由 lead 派 dev-N 重做。
 
 **已排除／不列 v0.7.0：** CC-ALLTOOLS（Deployed，PR #105 已合入）、SA-010（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-205（Excluded，計畫欄已寫入）、SA-208（排除，計畫欄已寫入；backlog 實際為 Pending）、SA-209（Excluded）、SA-070（排除，計畫欄已寫入；backlog 實際為 Pending Medium）、SA-060（Done，v0.6.0 線）、SA-248（Deployed，v0.6.0 線）、SA-212（Done，納入 SA-212@0.6.0 歸 0.6.0 線）、BOOT-3（Done，歸 0.6.0 線）、SA-173（Done，v0.6.0 線）、SA-213（Done，PM 判定 ACCEPTANCE PASS）、SA-214（Redo，PM 判定 FAIL，實作缺陷，重歸 dev-N 重做）、SA-238（Done，PM 判定 ACCEPTANCE PASS）、SA-242（Done，PM 判定 ACCEPTANCE PASS）、D-019（Done，v0.6.0 線）。
 
@@ -163,6 +161,6 @@ SA-255（啟動畫面／歡迎框，backlog 狀態 Deployed P2；註記「歸屬
 
 **本版目標任務：** 已詳列於上方 backlog 核對區塊（Pending P0 SA-249；Redo High SA-202/SA-203/D-023/SA-214；Pending High PARITY/SA-172/SA-180/SA-210/SA-221/SA-237；Pending Medium SA-058/SA-065/SA-066/SA-197/SA-211/SA-245；Pending P2 SA-255；SA-201 Blocked）。SA-255 與 REBRAND-oh-my-jet-1 已登錄 backlog 且註記歸屬 v0.7.0，派工時與 lead 確認。rc.1 切分支即凍結，只 revert 計畫排除；Pending／Redo 任務由 lead 依 backlog 優先序派工，派工時再與 lead 核對狀態。
 
-**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 35dd2c37`；`PLAN OK 略過 3dfe7c3b3350 5711b328`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
+**PLAN OK 輸出：** `PLAN OK 0.7.0 排除 SA-010 SA-205 SA-208 SA-209 SA-070 82432beb`；`PLAN OK 略過 3dfe7c3b3350 a787b1e0`。計畫檔 docs/releases/next.md 已寫入版號 0.7.0、排除 5 任務、略過 3dfe7c3b3350（見上方執行輸出）。
 
-**規劃完成：2026-12-16 20:26:36**
+**規劃完成：2026-12-16 20:59:16**
