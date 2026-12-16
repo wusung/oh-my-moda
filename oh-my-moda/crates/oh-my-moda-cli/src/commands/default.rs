@@ -49,16 +49,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         }
     }
     if args.startup_download {
-        match download_startup_file().await {
-            Ok(()) => {
-                println!("Startup files downloaded");
-                std::process::exit(0);
-            }
-            Err(_e) => {
-                eprintln!("Error: failed to download startup files");
-                std::process::exit(1);
-            }
-        }
+        startup::run_startup_download().await;
     } else if args.from_pr.is_some() {
         // Handle --from-pr
         handle_from_pr(&args).await;

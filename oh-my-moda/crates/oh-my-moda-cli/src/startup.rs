@@ -145,6 +145,20 @@ pub async fn download_startup_file() -> Result<()> {
         .unwrap_or_else(|| anyhow::anyhow!("failed to download startup files")))
 }
 
+/// 執行 `--startup-download`：下載啟動檔案，印結果並以適當退出碼結束（REQ-021 AC-021-01/02）。
+pub async fn run_startup_download() -> ! {
+    match download_startup_file().await {
+        Ok(()) => {
+            println!("Startup files downloaded");
+            std::process::exit(0);
+        }
+        Err(_e) => {
+            eprintln!("Error: failed to download startup files");
+            std::process::exit(1);
+        }
+    }
+}
+
 /// 單次取得啟動檔案位元組。網路/HTTP 錯誤向上傳播以供重試。
 async fn fetch_startup_bytes() -> Result<Vec<u8>> {
     let client = Client::new();
