@@ -68,8 +68,6 @@ pub fn ommd_version() -> &'static str {
     }
 }
 
-
-
 fn preprocess_print_argv(argv: Vec<String>) -> (Vec<String>, bool) {
     let mut out = Vec::with_capacity(argv.len());
     let mut deprecated = false;
