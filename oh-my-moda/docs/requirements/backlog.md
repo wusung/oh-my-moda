@@ -119,7 +119,7 @@ REQ：docs/requirements/sa/REQ-208-remote-control-client.md（SA 2026-12-06） |
 | SA-075 | sa | Disable slash commands | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-018-disable-slash-commands.md (merged a5cf1d2, deployed ommd @ 157cf87) |
 | SA-076 | sa | JSON schema | Redo | Medium | lead (flow line) | SA self-driven: study & implement per REQ-019-json-schema.md；2026-12-17 PR #235 (9fa6b1ebdd93) 已合入 main，報告 docs/test-reports/SA-076.md；驗收 FAIL：條件 #1~#2（實作缺陷），見 docs/acceptance/SA-076.md |
 | SA-077 | sa | Interactive | In Progress | Medium | lead (flow line) | SA self-driven: study & implement per REQ-020-interactive.md (merged c5d6fc8777f79b3b828654788591d3c0f7035abd) |
-| SA-078 | sa | Startup download | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-startup-download.md |
+| SA-078 | sa | Startup download | Deployed | Medium | lead (flow line) | SA self-driven: study & implement per REQ-021-startup-download.md；2026-12-17 swe-20261549 實作 --startup-download（獨立函式，勿擴大 default.rs::run），cargo check/cargo test/module_lint 全綠；2026-12-17 PR #245 (61294fc3325d) 已合入 main，報告 docs/test-reports/SA-078.md。 |
 | SA-079 | sa | Config | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-022-config.md |
 | SA-080 | sa | AX screen reader | Superseded | Medium | lead (flow line) | 2026-12-05 PM 裁決（SA-163）：併入 SA-163 追蹤，不再單獨排程；REQ-023 已由 REQ-163 取代。done-audit 僅審 Done，不受影響 |
 | SA-081 | sa | Fork session (resume) | Pending | Medium | lead (flow line) | SA self-driven: study & implement per REQ-061-fork-session.md |
