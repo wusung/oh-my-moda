@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 
 mod context;
 mod worktree;
+pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use worktree::WorktreeSettings;
 
@@ -165,6 +166,8 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    #[serde(default, rename = "autoMode")]
+    pub auto_mode: AutoModeSettings,
     #[serde(skip)]
     pub disable_bypass_gate: permission_gate::GateState,
     #[serde(skip)]
@@ -191,6 +194,7 @@ impl Default for Settings {
                 tools: None,
                 allowed_tools: None,
                 disallowed_tools: None,
+                auto_mode: AutoModeSettings::default(),
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
         }
@@ -206,7 +210,6 @@ pub struct PolicyRaw {
     pub available_models_match: Option<Result<String, ()>>,
     pub enforce_available_models: Option<Result<bool, ()>>,
 }
-
 /// 從 settings 檔頂層 JSON object 抽出 policy 四鍵（未知鍵照舊忽略）。
 /// 型別錯誤不造成該層整體失敗（FR-175-15），僅就該鍵視同未設。
 fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyRaw {
@@ -233,7 +236,6 @@ fn default_env_model_base() -> String {
     let base = env_or_claude("OMMD_MODEL").unwrap_or_else(|| "moda".to_string());
     crate::model_policy::resolve_alias_str(&base)
 }
-
 /// Claude Code parity（裁決 BOOT-3-redo 選項 A）：字串形式的 `model`
 /// 恰為 `opus`／`sonnet`／`haiku`（小寫、整串相等）時，依序改用
 /// `OMMD_DEFAULT_OPUS_MODEL`／`OMMD_DEFAULT_SONNET_MODEL`／`OMMD_DEFAULT_HAIKU_MODEL`
@@ -377,7 +379,6 @@ pub struct HooksSettings {
 fn default_hook_matcher() -> String {
     "*".to_string()
 }
-
 /// Default hook command type. Only `command` is supported.
 fn default_hook_type() -> String {
     "command".to_string()
@@ -394,7 +395,6 @@ pub struct HookMatcher {
     #[serde(default)]
     pub hooks: Vec<HookCommand>,
 }
-
 impl Default for HookMatcher {
     fn default() -> Self {
         Self {
@@ -414,7 +414,6 @@ pub struct HookCommand {
     #[serde(default)]
     pub command: String,
 }
-
 impl Default for HookCommand {
     fn default() -> Self {
         Self {
@@ -480,7 +479,6 @@ impl PermissionPrompts {
             )),
         }
     }
-
     /// Canonical string form used for parsing and display.
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -490,7 +488,6 @@ impl PermissionPrompts {
         }
     }
 }
-
 impl std::fmt::Display for PermissionPrompts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
@@ -507,7 +504,6 @@ pub struct SkillsSettings {
     #[serde(default = "SkillsSettings::default_auto_load")]
     pub auto_load: bool,
 }
-
 impl SkillsSettings {
     fn default_auto_load() -> bool {
         true
@@ -907,6 +903,7 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let auto_mode = section!("autoMode", AutoModeSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -923,6 +920,7 @@ impl Settings {
             context,
             worktree,
             sandbox,
+            auto_mode,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
