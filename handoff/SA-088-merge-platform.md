@@ -31,3 +31,11 @@
 **Notes:** 不要載入任何技能（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不 prompt 自己；所有指令用 Bash tool 實際執行並貼真實輸出；改 repo 內任何檔案用 Claude Code 的 Edit／Write 工具（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。
 
 **已合入：** PR #216 a53bb2d1fa45624caa39d45ca9ea06a3e32cc7d3（pr_merge.py）
+
+## Reply（協調員裁決，2026-12-16）
+
+**根因：** 部署二進位 ommd @ 78bf1e5c 建置自 release/v0.6.0 分支（Dec 15），該分支不含 PR #216（commit 53a0d636，合入 main）。源碼中 `commands/import.rs` 與 `app.rs` 註冊在 main 已完整（PR #216 a53bb2d1），但 release/v0.6.0 未同步，故部署二進位缺 `import` 子命令，5 條 AC-068 全部無法滿足。**這不是原始碼缺陷，也不是需求待釐清，是部署管線／版本同步問題：release/v0.6.0 落後於 main，未重新建置部署。** 不以「缺陷」登記 PM defect。
+
+**裁決：** 修到好（擋出版，triage 裁決）。將 PR #216 的 import 實作同步到 release/v0.6.0（cherry-pick commit 53a0d636，或 merge main 相關路徑），確保 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 在 release/v0.6.0 上通過，然後重新建置並部署 ommd，再以部署二進位重跑 SA-088 驗收（5 條 AC-068 皆須 PASS）。
+
+**派發：** 派發 swe 在 release/v0.6.0 分支上執行同步＋重建＋重新驗收；完成後於本檔寫回執行結果與部署版本號。不直接 push main（handoff/ 為敏感路徑，需經 PR）。
