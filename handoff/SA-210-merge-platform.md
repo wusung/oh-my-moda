@@ -31,3 +31,5 @@ git log --oneline main..HEAD:
 
 只修本任務的問題，不動與提示符無關的檔案。
 筆記：docs/notes/swe/SA-210.md 2026-12-16 swe-20261526 節（與修正同一個 commit 052182f4）。
+
+**已合入：** PR #219 062ce2df112a9420026c445d9b7fc0538b5b25fd（pr_merge.py）
