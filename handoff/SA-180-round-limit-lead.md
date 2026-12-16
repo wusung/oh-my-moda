@@ -17,6 +17,11 @@
 **先前退回的 head：** 3533a8cd4333、65f0513eb977、c2a011d36da3、dd72e57999ee（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
 
+## 再次退回
+**來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #186 第 6 次退回：merge-guard FAIL（head 1d003a64d3131e9339e1cd20dc09cbdc9effe90e）
+**先前退回的 head：** 3533a8cd4333、65f0513eb977、b63caceb8712、c2a011d36da3、dd72e57999ee（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉或寫裁決。
+
 ## Reply
 
 **lead 裁決：** 續做（修到好），不排除、不作廢。
