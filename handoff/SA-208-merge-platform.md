@@ -2,9 +2,9 @@
 **PR:** #150 https://github.com/wusung/oh-my-moda/pull/150
 **分支：** SA-208-boot3-hooks-fmt
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-208-swe-ommd
-**Head：** bf9b764116ddc10d457279508e546140614cf14b
+**Head：** b54da8eb593683b2cbef3893bbbc8454d16158fb
 **標題：** 修正 PR #150 CI lint 失敗，同步 main 並下修 module baseline
-**開立：** task_pr.py 2026-12-16 15:19:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-16 16:49:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：SA-208
