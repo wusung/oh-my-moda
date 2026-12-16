@@ -113,8 +113,9 @@ NEXT = {
     "pr-pump": "推進器規則 10b／10b-pr 應已自動處理，請查 patrol.log 與 .pump/prq-scan",
     "pr-superseded": "已被 PR #{m} 取代（同一 Task ID 有較新的 OPEN task PR）：lead 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py {n} "
                      "--superseded-by {m} --reason \"由 #{m} 取代\"` 關閉（不需使用者；使用者 2026-12-13）",
-    "pr-round-limit": "退回已達輪數上限：lead Read handoff/<ID>-round-limit-lead.md 裁決；作廢／排除 → 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py "
-                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 同一分支重派 swe；"
+    "pr-round-limit": "退回已達輪數上限：lead Read handoff/<ID>-round-limit-lead.md 檔尾最新「## 退回第 N 次（head …）」段，在其後寫 `**裁決：** <該 head 40 位> 續做|作廢|排除 <理由>`"
+                      "（只對該 head 有效；同一 PR 續做最多有效 2 次）；作廢／排除 → 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/pr_close.py "
+                      "{n} --reason \"<裁決理由>\"` 關閉（不需使用者；使用者 2026-12-13），續做 → 推進器在同一分支再開 swe；"
                       "backlog 狀態、後續單、PR 紀錄封存依 roles.md lead「裁決要和 backlog 狀態、後續單一致」對照表（延期≠作廢）",
     "pr-orphan": "此 PR 的 head 不是 batch-*／pr/*（或非本 repo 帳號），沒有推進器規則處理：決定由誰審查合併或關閉",
 }
@@ -674,7 +675,7 @@ def audit_prs(f, items):
 
 
 def pr_slot_wait(f, nx, ref, st=""):
-    """已有 swe 在修同一 Task ID → 交給 swe 派工單項；輪數上限已由 lead 裁決（round-limit 單 Reply 已結案）、待解衝突、或推進器待開 swe 修退回（PR REJECTED）的 task PR，swe 名額已滿 → 排隊說明；否則 ""。"""
+    """已有 swe 在修同一 Task ID → 交給 swe 派工單項；輪數上限已由 lead 對目前 head 裁決續做（pr_lib.round_continued）、待解衝突、或推進器待開 swe 修退回（PR REJECTED）的 task PR，swe 名額已滿 → 排隊說明；否則 ""。"""
     rej = nx == "pr-pump" and st.startswith("PR REJECTED")   # verify-fail SWE-FIX SKIP 名額滿（2026-12-13 #93）
     if (nx not in ("pr-round-limit", "pr-conflict") and not rej) or f.tabs is None:
         return ""
@@ -689,8 +690,8 @@ def pr_slot_wait(f, nx, ref, st=""):
     if rej:
         return f"排隊：swe 名額已滿（CAP {CAP}），名額空出後推進器開 swe 修退回"
     rl = f.ctx.handoff / f"{L.task_id(ref)}-round-limit-lead.md"
-    if L.task_id(ref) and rl.exists() and reply_closed(read(rl), f.hdir, str(rl)):
-        return f"排隊：lead 已裁決（{rl.name}），swe 名額已滿（CAP {CAP}），名額空出後重派"
+    if L.task_id(ref) and rl.exists() and L.round_continued(read(rl)):   # 只認綁 head 的有效續做（2026-12-16：舊 head 的「裁決完成」不算）
+        return f"排隊：lead 已對目前 head 裁決續做（{rl.name}），swe 名額已滿（CAP {CAP}），名額空出後重派"
     return ""
 
 

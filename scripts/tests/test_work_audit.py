@@ -468,7 +468,11 @@ class Pr(Base):
         (self.pump / "prq-scan").write_text(
             f"9\tSA-7-swe-3\t{'a' * 40}\tPR REJECTED #9 review FAIL（輪數上限：交 lead） {self.h}/SA-7-round-limit-lead.md\t\n"
             f"8\tSA-9-swe-9\t{'a' * 40}\tPR WAIT #8 u {'a' * 40} conflict（與 main 衝突）\t\n")
-        self.ticket("SA-7-round-limit-lead.md", body="x\n\n## Reply\n**裁決完成：** 修到好，等名額\n", age_min=90)
+        sec = "## 退回第 7 次（head " + "a" * 40 + "）\n**來源：** 推進器：分支 `SA-7-swe-3` 的 PR #9 第 7 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("SA-7-round-limit-lead.md", body="x\n\n## Reply\n**裁決完成：** 修到好，等名額\n" + sec, age_min=90)
+        self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
+        self.assertEqual(self.status("PR #9", self.run_wa())[0], "STALE", "舊式（不帶 head）裁決不算已裁決 → 不排隊")
+        self.ticket("SA-7-round-limit-lead.md", body="x\n\n## Reply\n" + sec + "**裁決：** " + "a" * 40 + " 續做\n", age_min=90)
         self.set_tabs({**RESIDENT, "swe-1": "wD:a"})
         out = self.run_wa()
         self.assertEqual(self.status("PR #9", out), ("QUEUED", "pr", "lead"), "已裁決＋名額滿 → 排隊")

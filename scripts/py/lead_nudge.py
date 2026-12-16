@@ -7,7 +7,7 @@ swe 名額 2/2 被佔，規則 3 只在名額有空時推 lead（lead-spawn）�
 
 用法：lead_nudge.py --root R decide <swe label> <Task ID> [<backlog Pending 數>]
   印一行給 lead 的訊息：結案或重派該任務、關 swe tab 釋放名額，並依 backlog 優先序自行派排隊工作（AGENTS.md：派工 lead 自決，不請示）。
-  排隊工作：handoff/*-round-limit-lead.md（停在輪數上限等 lead 裁決者；自動續做中〔pr_lib.round_waiting False〕與 Reply 已寫 Done／結案／作廢／取消／不需修者不列）、比 PR 紀錄新的 *-verify-fail.md（等名額的修正）。
+  排隊工作：handoff/*-round-limit-lead.md（停在輪數上限等 lead 裁決者；自動續做中或已有綁 head 的有效裁決〔pr_lib.round_waiting False〕與 Reply 已寫 Done／結案／作廢／取消／不需修者不列）、比 PR 紀錄新的 *-verify-fail.md（等名額的修正）。
 """
 import re
 import sys
