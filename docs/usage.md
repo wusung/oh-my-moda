@@ -349,3 +349,17 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 部分設定（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序、--debug-file 接線、/status 分類器模型顯示、--help／docs 記載、互動模式 denyInsteadOfPrompting）已標記為待 lead／PM 裁決，未在本 PR 變更內。
 
 （對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
+
+### ommd checkpoint 子命令（SA-094 / REQ-074）
+
+`ommd checkpoint` 管理會話檢查點，可建立、列出與取得檢查點，供會話還原使用（對應 REQ-074，FR-074-01/02/03/06/08）。
+
+- `ommd checkpoint create`：建立當前會話的檢查點快照（檔案狀態與對話歷史），寫入檢查點存放區。最多保留 100 個檢查點，超過時依清理週期移除最舊；同一檔案的首份快照會被保留，不會被回收（FR-074-06）。
+- `ommd checkpoint list`：列出所有現有檢查點，顯示建立時間與對應會話。
+- `ommd checkpoint get <id>`：取得指定檢查點的詳情與快照內容。
+
+檢查點設定透過 `settings/checkpoint.rs` 的 `CheckpointSettings` 區段載入（enabled、max_checkpoints、cleanup_period_days）。restore_files 會跳過 symlink 與 hard link（顯示 skipped 警告），寫入錯誤會立即回傳，不靜默吞掉。
+
+自動建檔觸發、`/rewind` 選單 UI、對話還原、摘要與 /clear 復原為會話層後續工作，非本子命令範圍（模組註解：本子命令供 CLI 管理與測試使用）。
+
+（對應 SA-094 / REQ-074 / FR-074-01/02/03/06/08、NFR-074-03）
