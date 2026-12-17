@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-250-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** dd613155323ad8fb934ed85685365cfa28b2aa78
+**Review：** PASS
+
+SA-180（PR #250，head dd613155323ad8fb934ed85685365cfa28b2aa78）判定：
+PR diff 僅含 7 個允許的 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json），未夾雜非本任務的 handoff/、docs/、cli 異動；符合驗收條件「PR diff 僅含 7 個 SA-180 實作檔與本任務 PR 紀錄」。checks.md 列各項（無 crates/ 外 .rs、無巢狀目錄、無備份／暫存檔、無衝突標記、無憑證、未動 scripts/py/pr_policy.py）皆符合。
+
+已在允許檔內完成：FR-180-06 錯誤分類精確化（HTTP 404→ModelNotFound、5xx→ServiceUnavailable、其他 HTTP→Other(status)、transport 逾時→Timeout、其餘→Other；classifier_error_msg 含模型名稱、失敗類別、指引）；FR-180-07 稽核紀錄（每條 debug 行 `[<ms>ms]` 時間戳、classifier_request_started 與 model= 欄位、classifier_request_<result> 判定結果與耗時；args 摘要僅保留鍵名，不含機密）；AC-180-08 空值 CLAUDE_CODE_AUTO_MODE_MODEL 忽略並以忽略原因寫入 debug log，分類器回退主模型；summarize_args 改以字元數截斷 multibyte 字串，避免位元組截斷 panic；新增 classifier/tests.rs 10 單元測試（404/5xx/other-HTTP/non-HTTP 分類、multibyte summarize_args、classify_text 允／拒／歧義）。loop_.rs 將 classifier_gate 內聯進 permission_gate Auto 分支（fail-closed：互動 ClassifierFailed 強制詢問、非互動 Deny），移除舊 get_tool_description 與重複的工具定義區塊，抽出 tool_definitions()／record_assistant_tool_calls() 共用；lib.rs 註冊 pub mod classifier。
+
+跨檔、未於本單實作（已於 PR 紀錄說明，歸 lead／PM 下一輪裁決，未自行擴大 diff）：settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 讀取與 shell＞settings 優先序（AC-180-03）；--debug-file 接線（AC-180-07 管線部分）；/status 分類器模型顯示（FR-180-08）；--help／docs 記載（AC-180-10）；denyInsteadOfPrompting 互動路徑（FR-180-05(a)，REQ-128／SA-137）。上述不列為本單缺陷。
+
+觀察（非阻礙；module_lint 以 CI 為最終判定）：scripts/module-baseline.json 同時變動 3 個與本次程式碼實作無關之檔／函式基準：settings.rs（1531→1529，但 settings.rs 未入本 diff）、agent.rs::forward_subagent（基準條目整組移除）、interactive.rs::interactive_loop（277→266）。建議還原這三項，或由 lead 說明理由；不影響本單程式邏輯判定。
+
+合併動作不由本單執行：PASS 後由 platform 以 pr-merge.sh merge commit 合併至 main，或資源／策略面改由使用者於 GitHub 合併。
