@@ -34,3 +34,5 @@ REQ：docs/requirements/sa/REQ-072-update-command.md（FR-072-01~05，NFR-072-01
 全部條件待 platform 將 main 組建的執行檔部署後，由 qa 用 tests/acceptance/SA-092.sh 重跑；本輪本機已驗證原始碼編譯與單元測試通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #266 329c954a5b8ff2a5f8a8639e2037b3561789122f（pr_merge.py）
