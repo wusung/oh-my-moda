@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-273-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 175f4a8d384d77243466064e41e1399053521074
+**Review：** PASS
+
+SA-095：三項先前審查失敗均已修正（selected() 改用 find_exact 大小寫敏感比對，拼錯退回 Default；Agent::new 從 settings.outputStyle 種子 selected，使 .claude/settings.local.json 的 outputStyle 在新會話生效；system_prompt_parts 依 keep-coding-instructions 與風格來源決定是否保留內建 SWE 指令），並新增對應測試（selected_is_case_sensitive、settings 種子、錯誤大小寫退回 Default、keep-coding-instructions false/true）。FR-075-01~07 與 AC-075-01~06 均已覆蓋。未動到 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、crates/ 外 .rs 或憑證；docs/notes/swe/SA-095.md 為本單預期的 sweep 筆記。agent.rs 匯入的 DEFAULT_STYLE 似乎未使用，僅屬編譯警告（工作區無 deny(warnings)），不影響合併。

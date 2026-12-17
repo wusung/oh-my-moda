@@ -8,6 +8,7 @@ use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
 use crate::commands::statusline::StatusLineArgs;
+use crate::commands::vim::VimArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
 #[derive(Debug, clap::Subcommand)]
@@ -583,6 +584,8 @@ pub(crate) enum Commands {
     Sandbox(SandboxArgs),
     /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
     StatusLine(StatusLineArgs),
+    /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
+    Vim(VimArgs),
 }
 
 #[derive(Debug, clap::Subcommand)]

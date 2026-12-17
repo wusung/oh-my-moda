@@ -727,6 +727,10 @@ async fn run_command(
         }
         Some(Commands::StatusLine(statusline_args)) => {
             commands::statusline::run(statusline_args);
+        },
+        Some(Commands::Vim(vim_args)) => {
+            commands::vim::run(vim_args);
+        },
         }
         Some(Commands::Update) => commands::update::run().await,
     }
