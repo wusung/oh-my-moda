@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-297-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+三檔改動彼此對應：`automation.md` 僅將 rule 15 的 round-tail 與 round-limit-lead 處理寫入文件；`work_audit.py` 補上 `ROUND_TAIL_RE` 與 `round_tail()`，使 `reply_closed` 連同檔尾 `## 退回第 N 次` 段一起掃描結案標記，並新增 round-limit-lead.md 在 `round_waiting` 為 False 且 main 已有該 Task ID 程式碼 commit 時視為已結；`test_work_audit.py` 補兩測試，分別覆蓋「退回段後的 Done／引用派出單算已結、舊段 Done ＋ 新退回段仍 STALE、非退回段不算」與「task 已合入 main 且不等 lead 算已結、仍等 lead 裁決仍列、未合入 STALE」。自動檢查皆符：crates 外檔與 scripts/.claude 路徑在審查範圍內；無備份/暫存檔、無衝突標記、無憑證外洩；未刪除既有行為、無無關改動、未繞過防護；commit 訊息與實作一致。引用符號 `code_landed`、`reply_region`、`CLOSE_RE`、`pr_lib.round_waiting` 已確定存在。
+
+**Head：** d989513a4722d7b370089efe8c1f0f0214cacef5
+**Review：** PASS

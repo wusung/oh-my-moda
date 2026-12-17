@@ -59,4 +59,15 @@
 - SA-202：swe-20261653 commit 810da45a8，已 seal → BACKPORT OK 810da45a874d。--plan-picks 顯示 MERGE SA-202-backport-v0.7.0@810da45 取代 98b378f。
 - SA-203：swe-20261656 commit 0d69a1a7c，已 seal → BACKPORT OK 0d69a1a7cc25。--plan-picks 顯示 MERGE SA-203-backport-v0.7.0@0d69a1a 取代 bf49153。
 - SA-039：swe-20261657（tab wD:t1P3，pane wD:p1QP）commit 11944fa9e `SA-039-backport-v0.7.0-rel-swe backport v0.7.0: cherry-pick a027d9f on release/v0.7.0`，工作樹乾淨，triage 已 `backport-register.sh --seal SA-039-backport-v0.7.0` → `BACKPORT OK 11944fa9e489`。--plan-picks 顯示 MERGE SA-039-backport-v0.7.0@11944fa 取代 a027d9f。
---plan-picks 0.7.0 最終結果：picks=5（SA-093 PICK 192f687、SA-039、SA-202、SA-203、SA-070 backport）reverts=0 skipped=11。所有衝突任務已以 backport 取代 cherry-pick，reverts=0。release.sh 最新一輪推送 release/v0.7.0 @ 7797684832d41188af0573d78e74dfd3695b3574，CI run 50126057797 CI PASS（changes/build-test/deps/fmt success，lint failure 非阻塞，scripts-e2e in_progress，release-bin skipped），但 **DEPLOY FAIL**：沒有可用的 CI 執行檔（lint failure 導致 release-bin skipped），本機不編譯。v0.7.0-rc.1 出版阻斷（ cherry-pick 衝突）已排除，等待 release.sh 下一輪合併四個 backport 分支並重試 rc.1；若 DEPLOY FAIL 持續，交由 Platform/Lead 判定 release-bin skip 原因（可能與 lint failure 關聯，非 ommd 代碼缺陷）。
+--plan-picks 0.7.0 最終結果：picks=5（SA-093 PICK 192f687、SA-039、SA-202、SA-203、SA-070 backport）reverts=0 skipped=11。所有衝突任務已以 backport 取代 cherry-pick，reverts=0。
+
+**DEPLOY FAIL 根因（新發現）：** release.sh 最新一輪推送 release/v0.7.0 @ 7797684832d41188af0573d78e74dfd3695b3574，CI run 50126057797 CI PASS（changes/build-test/deps/fmt success，scripts-e2e success），但 **lint FAIL**：module_lint 檢查發現四個 backport 分支合併後，`oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run` 從基準 110 行增長到 163-166 行，超過模組化基準（FN_MAX=100，基準值 110），`163 > 110` → VIOLATION → lint FAIL → release-bin skipped → deploy-ommd.sh 沒有可用的 CI 執行檔 → DEPLOY FAIL。main 上 agent.rs::run = 110（與基準一致，lint pass），僅 release/v0.7.0 上因 backport 引入未拆分的 run 函式導致 lint 失敗。
+
+**修復方案（需派 rel-swe 執行）：**
+1. 派 rel-swe 在 backport worktree（/home/ubuntu/Workspace/oh-my-moda-wt/SA-*-backport-v0.7.0）上拆分 `agent.rs::run` 為 ≤100 行的子函式（AGENTS.md 模組化規則：單一函式 ≤ 100 行），重新 commit。
+2. 重新 `backport-register.sh --seal <TaskID>-backport-v0.7.0`。
+3. release.sh 下一輪合併更新後的 backport 分支並重試 v0.7.0-rc.1。
+4. 同一修正後續 forward-merge 到 main（RELEASE-v0.7.0-<slug>）。
+
+**不需 revert：** cherry-pick 衝突已排除，回退任務會重新引入衝突。必須在 backport 分支上拆分函式。
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.7.0-rc.1-triage.md（本單）。
