@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-202-swe-20261634
 **Head：** e192c2b8b6b75d2f070294c1e6b9a01d07a6985a
 **標題：** Redo 補 AC-202-07 驗收測試並確保 cargo test 全綠
-**開立：** task_pr.py 2026-12-17 22:39:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 22:41:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-202
@@ -13,7 +13,7 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-202-swe-20261634
 交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-202-swe-20261634.md
 
 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-202-swe-20261634 log --oneline main..HEAD`:
-$(git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-202-swe-20261634 log --oneline main..HEAD)
+e192c2b8 SA-202: Redo 補 AC-202-07 驗收測試並確保 cargo test 全綠
 
 退回原因（驗收檔 SA-202.md）與本次修正，逐條對應：
 - AC-1 ❌ `命令失敗：model endpoint 127.0.0.1 returned HTTP 400: invalid model name；未能取得工具清單（stderr 中未印出 tools 列表）`：沙盒端點未就緒，非程式缺陷。main 碼 `OMD_DEBUG=1` 於 stderr 印出註冊工具清單；tests/sa202.rs 端對端冒煙驗證。
