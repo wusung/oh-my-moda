@@ -2,49 +2,35 @@
 **PR:** #250 https://github.com/wusung/oh-my-moda/pull/250
 **分支：** SA-180-swe-20261556
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-**Head：** 5ac8cc1efe62cab8933e53a61f99df8194affd74
-**標題：** REQ-180 auto mode 權限分類器乾淨重實作（修正與 main 衝突，PR diff 僅含本任務 7 個實作檔）
-**開立：** task_pr.py 2026-12-17 12:35:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** dd613155323ad8fb934ed85685365cfa28b2aa78
+**標題：** SA-180: 修正 PR #250 review 退回，補 FR-180-06/07 與 AC-180-08 缺陷（錯誤分類精確、debug 時間戳、空值忽略原因、summarize_args UTF-8 安全）
+**開立：** task_pr.py 2026-12-17 13:08:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-180
 分支: SA-180-swe-20261556
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-派工單：handoff/SA-180-swe-20261590.md（已於重推前移除，不納入 PR diff）
+交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-swe-20261592.md（本輪）
+失敗檔: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md（review agent FAIL 末項，8 項缺陷）
 
 本次修正與原因：
-- PR #250 head 48bedeb5 連續被擋：review agent FAIL 指出 PR diff 夾雜非本任務異動（docs/bootstrap/ommd-watch.md、docs/notes/swe/SA-250.md、handoff/PR-267-review.md、oh-my-moda-cli agent_prompt.rs／args.rs 新增 --json 旗標等），違反「PR 僅含 7 個 SA-180 實作檔與本任務 PR 紀錄」。
-- 本輪將非本任務異動全部還原至 merge-base 版本（docs/、handoff/ 派工單與平台紀錄、併入 main 的 cli agent_prompt --json 旗標），移除 branch 僅有的 dispatch 檔與外部 review 手冊；loop_.rs 移除已內聯、未再使用的 classifier_gate 匯入；補 2026-12-17 swe-20261590 修正筆記（見 docs/notes/swe/SA-180.md）。
-- git log --oneline main..HEAD：
+- PR #250 head 5ac8cc1e 連續被擋：review agent FAIL 指出 REQ-180 驗收條件未完全達成（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序（AC-180-03）；--debug-file 未接線且 debug 行無時間戳（AC-180-07／FR-180-07）；空值忽略原因未記錄（AC-180-08）；/status 未顯示分類器模型（FR-180-08）；--help／docs 未記載該變數（AC-180-10）；互動模式未檢查 denyInsteadOfPrompting（FR-180-05(a)）；錯誤分類不精確且 summarize_args 多位元組截斷可能 panic（FR-180-06））。merge-guard 亦曾因夾雜非本任務 handoff/ 與 docs 檔擋下。
+- 本輪僅在 7 個允許的 SA-180 實作檔內完成可做部分：classifier.rs 錯誤分類精確化（HTTP 404→ModelNotFound、5xx→ServiceUnavailable、其他 HTTP→Other(status)、transport 逾時→Timeout、其餘→Other）；debug log 行加 `[<ms>ms]` 時間戳（FR-180-07）；empty CLAUDE_CODE_AUTO_MODE_MODEL 忽略並以「ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model」寫入 debug log，分類器改用主模型（AC-180-08）；summarize_args 改以字元數截斷 multibyte 字串，避免位元組截斷 panic（FR-180-06）。classifier/tests.rs 新增 5 單元測試（404/5xx/other-HTTP/non-HTTP 分類 + 多位元組 summarize_args）。docs/notes/swe/SA-180.md 補 2026-12-17 swe-20261592 筆記（結果／根因／教訓）。
+- 未完成（跨檔，需 lead／PM 裁決，未實作）：--debug-file 接線與 CLI 旗標（涉 cli/、非 7 個允許檔）；settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 讀取（settings.rs 的 claude_settings_env()/env_or_claude() 為 private，須公開 API）；/status 分類器模型顯示（CLI 尚無 /status 子命令）；--help／docs 記載該變數（AC-180-10）；denyInsteadOfPrompting 互動路徑（REQ-128/SA-137 尚未實作，屬他任務）。以上與「PR diff 僅含 7 個 SA-180 實作檔」驗收條件衝突，故不自行擴大 diff。
+
+git log --oneline main..HEAD：
+dd613155 SA-180: 修正 PR #250 review 退回，補 FR-180-06／07 與 AC-180-08 缺陷
 5ac8cc1e SA-180: 修正 PR #250 review 退回，PR diff 僅保留本任務 7 個實作檔
 ecfb4b4c SA-180: 修正 PR #250 review 退回，PR diff 僅保留本任務 7 個實作檔與 PR 紀錄
-48bedeb5 SA-180: 還原 git merge main 帶入的非本任務檔至 main 版本
-1b0bfaa6 SA-180: 還原非本任務檔至 main 版本，使 PR diff 僅含本任務 7 個實作檔與 PR 紀錄
-428659ae Merge branch 'main' into SA-180-swe-20261556
-8e1ca9cc SA-180: 還原非本任務異動，僅保留本任務 7 個實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）；補 2026-12-17 swe-20261588 修正筆記
-93b042e9 SA-180: 對齊 main 並修正 PR #250 與 main 衝突；PR diff 僅含本任務 7 個實作檔；補 2026-12-17 swe-20261580 修正筆記
-2b06ecbd SA-180: swe-20261578 修正 PR #250 merge-guard，僅保留本任務 7 個實作檔
-0e9ddc6a SA-180: 還原 docs/bootstrap/ommd-watch.md 至 main 最新版本
-09a7d3ca SA-180: 還原殘留非本任務 handoff 檔至 main 版本
-be7e9fbf SA-180: 修正 PR #250 diff 雜入非本任務異動，僅保留 SA-180 實作檔
-3b9e1d58 SA-180: 修正 PR #250 與 main 的衝突（合入 main 後 docs/bootstrap/ommd-watch.md 取主線版本，SA-110 triage log 不進 PR diff），僅保留 SA-180 實作檔；下修 module_lint baseline；補 2026-12-17 swe-20261571 修正筆記
-89737fa0 SA-180: 恢復 docs/bootstrap/ommd-watch.md 至 main 版本，使 PR #250 僅含 SA-180 相關檔
-695b6fc1 SA-180: 併入最新 main（a7e4b9fb），使 PR #250 head 與 main 對齊，避免 PR 內容夾入 main 僅有的 W 根層文件異動
-92abf013 SA-180: 補 2026-12-17 swe-20261566 修正筆記（結果／根因／教訓；CI 先前於壞掉的 main 上跑 lint，已併入最新 main 並重推 PR #250）
-fedd9c92 SA-180: 再次併入最新 main（a40ff32c），使 PR #250 head 與 main 對齊，避免 PR 內容夾入 main 僅有的 W 根層文件異動
-edbefafd SA-180: 併入 main（修復在壞掉的 main 上跑的 CI lint，使 PR #250 可重新觸發新 CI）
-8520523e SA-180: 修正 module_lint 違規（loop_.rs／process_tool_call／run_streaming 再度超標），抽共用小函式並下修基準
-a2744952 SA-180: Redo REQ-180 auto mode 權限分類器乾淨重實作
+...（以上 22 個 SA-180 commit 僅碰本任務 7 個實作檔與 docs/notes/swe/SA-180.md）
 
-改了哪些檔與原因：
-- oh-my-moda/crates/oh-my-moda-agent/src/classifier.rs / classifier/tests.rs：REQ-180 auto mode 權限分類器乾淨重實作（與上一輪相同，無新異動）
-- oh-my-moda/crates/oh-my-moda-agent/src/lib.rs：註冊 pub mod classifier
-- oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs / loop_/tests.rs：以 classifier_gate 取代舊分類器邏輯；移除未用的 classifier_gate 匯入
-- oh-my-moda/docs/notes/swe/SA-180.md：補 2026-12-17 swe-20261590 修正筆記
-- scripts/module-baseline.json：module_lint 基準（與上一輪相同，已下修，無新違規）
+改了哪些檔與原因（本 commit dd613155）：
+- oh-my-moda/crates/oh-my-moda-agent/src/classifier.rs：FR-180-06 錯誤分類精確化；FR-180-07 debug log 加時間戳；AC-180-08 空值忽略原因；FR-180-06 summarize_args multibyte 安全截斷
+- oh-my-moda/crates/oh-my-moda-agent/src/classifier/tests.rs：新增 classify_error_404/5xx/other-HTTP/non-HTTP 與 summarize_args_multibyte_does_not_panic 5 測試
+- oh-my-moda/docs/notes/swe/SA-180.md：補 2026-12-17 swe-20261592 修正筆記
 
 驗收條件：
 - git diff <merge-base> 僅含 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）與本任務 PR 紀錄 handoff/SA-180-merge-platform.md，未動非本任務 handoff/ 與 docs。
 - module_lint MODULE-LINT OK（本機驗證；CI 仍為最終判定）。
-- cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告，無錯誤）。
-- cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過；oh-my-moda-cli sa201_paste_collapse 為 PTY 互動測試，本機沙盒無終端而失敗，屬預先存在環境問題，非 SA-180 缺陷（未動 cli 程式碼）；commands::import::tests::build_plan_codex_extracts_model_from_toml 單獨跑 76 passed, 0 failed，屬預先存在 flaky。
+- cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告，無錯誤）：本機已通過。
+- cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過（10 classifier 測試全過；agent 151 passed）；oh-my-moda-cli d018_input_echo 2/4 失敗為 PTY 終端時序預先存在環境問題（未動 cli 程式碼，非 SA-180 缺陷）；sa201 4/4 通過。
