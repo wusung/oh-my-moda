@@ -692,6 +692,9 @@ async fn run_command(
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
             commands::forward_subagent::run(subagent_type, prompt, task_id, metadata, args).await;
         }
+        Some(Commands::AcceptProgram { path }) => {
+            commands::accept_program::run(path);
+        }
         Some(Commands::Subagent(subagent_cmd)) => {
             commands::subagent::run(subagent_cmd, args, mcp_config).await;
         }
@@ -729,8 +732,17 @@ async fn run_command(
         Some(Commands::Sandbox(sandbox_args)) => {
             commands::sandbox::run(sandbox_args);
         }
+        Some(Commands::StatusLine(statusline_args)) => {
+            commands::statusline::run(statusline_args);
+        }
         Some(Commands::Vim(vim_args)) => {
             commands::vim::run(vim_args);
+        }
+        Some(Commands::Usage(usage_args)) => {
+            commands::usage::run(usage_args);
+        }
+        Some(Commands::UsageCredits) => {
+            commands::usage::run_usage_credits();
         }
         Some(Commands::Update) => commands::update::run().await,
     }

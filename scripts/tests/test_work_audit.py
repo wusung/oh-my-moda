@@ -573,6 +573,15 @@ class Backlog(Base):
         self.assertIsNone(self.status("SA-1", out), "swe tab 的派工單在做")
         self.assertEqual(self.status("SA-2", out), ("STALE", "backlog", "pm"))
 
+    def test_redo_marker_stale_after_archive(self):
+        """Redo 已派（.redo 開工紀錄）→ 已處理；之後 PR 紀錄歸檔（lead 作廢 task PR，2026-12-17 SA-180）→ 回到待處理。"""
+        self.backlog([("SA-2", "Redo")])
+        (self.root / "docs" / "coordination" / ".redo-SA-2").write_text(f"{self.now - 3600}\n")
+        self.assertIsNone(self.status("SA-2"), "已派、無新結果")
+        (self.h / "archive").mkdir()
+        self.ticket("archive/SA-2-merge-platform-pr9.md", age_min=5)
+        self.assertIsNotNone(self.status("SA-2"), "開工後 PR 紀錄已歸檔 → 未處理")
+
 
 class RoleMap(unittest.TestCase):
     """角色對照與 reference/roles.md、lib-roles.sh、pr_lib.py 一致。"""

@@ -2,31 +2,36 @@
 **PR:** #277 https://github.com/wusung/oh-my-moda/pull/277
 **分支：** SA-098-swe-20261608
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261608
-**Head：** 599952e7876e7f43f5863034b2c3d334e5b329c1
-**標題：** SA-098: 實作 Keybindings
-**開立：** task_pr.py 2026-12-17 19:02:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 6b0cea7910c978b2f4720813c46ed03a5e2e39ef
+**標題：** SA-098: 重驗 Keybindings PR 檢查（第二輪）
+**開立：** task_pr.py 2026-12-17 22:42:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-098 Keybindings（REQ-078）
+**Task ID:** SA-098
+**分支:** SA-098-swe-20261608
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261608
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-098-swe-20261636.md
 
-## 變更摘要
-在 ommd 中實作使用者自訂快捷鍵（~/.claude/keybindings.json），依 REQ-078 FR-078-01～08、AC-078-01～07、NFR-078-01～03。
+## 本次修正與原因
+本輪為 PR #277 第六輪重推（前輪 head 34472295，CI lint job=lint 失敗，run 50072932452）。本機完整重驗：
+- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 220，exit 0（未引入新違規）。
+- `python3 -I scripts/py/module_lint.py --base main`：exit 0（baseline 僅下修，未調高任何基準）。
+- `cargo check --workspace --tests`：EXIT=0。
+- `cargo test --workspace --no-fail-fast`：全部 green，唯 sa201_paste_collapse 環境失敗（與 main 相同，非本任務，不在修正範圍）。
 
-## 新增檔案
-- crates/oh-my-moda-config/src/settings/keybindings.rs：keybindings 設定區段（$schema/$docs、{ context, bindings } 結構、null 解除綁定）、按鍵解析（修飾鍵 ctrl/shift/alt/meta、chords 空白分隔、大小寫不敏感）、保留鍵檢查（Ctrl+C/D/M/[/I/H、Caps Lock）、未知 context/action 跳過並警告、重複綁定警告、O(1) 雜湊索引 KeybindingsIndex
-- crates/oh-my-moda-config/src/settings/keybindings/tests.rs：解析、保留鍵、未知 context/action、chord、null 解除綁定、索引查詢等單元測試
-- crates/oh-my-moda-cli/src/commands/keybindings.rs：/keybindings 子命令（產生/開啟 ~/.claude/keybindings.json、解析驗證並逐條列出警告，不使檔案失效）
-- crates/oh-my-moda-cli/src/commands/keybindings/tests.rs：範本合法性、警告與條目摘要測試
+四項 REQ-078 實作缺陷（`modifier_flags` 的 `meta` 歸入 meta 旗標、`KeybindingsIndex::build` 命中保留鍵後 `continue`、`ctrl+ k` 的 `has_plus_space` 警告在解析成功前發出、`run()` 解析失敗僅 eprintln 不 exit(1)）已於先前 commits 修正並維持；baseline settings.rs 1519（等於實測、低於 main 1529）、interactive_loop 270（等於實測、低於 main 277）均未調高任何基準，未引入新違規。本輪無程式碼變更，僅補寫 docs/notes/swe/SA-098.md `## 2026-12-17 swe-20261636` 節（結果、根因、教訓）。
 
-## 修改檔案
-- crates/oh-my-moda-config/src/settings.rs：將 KeybindingsSettings 遷入 settings/keybindings.rs 並登記模組
-- crates/oh-my-moda-cli/src/commands/mod.rs、args.rs（Commands enum）、app.rs（分派）：登記 keybindings 子命令
-- scripts/module-baseline.json：下修（settings.rs 行數縮小；module_lint 無新違規）
+## git log --oneline main..HEAD
+6b0cea79 SA-098: 本機驗證皆通過，補寫 swe-20261636 筆記（無程式碼變更）
+34472295 SA-098: 修正 PR 檢查失敗（baseline 以 module_lint 實測為準，interactive.rs::interactive_loop 基準由 277 下修為實測值 270）
+9ab9fdc7 SA-098: 重推 PR 檢查（baseline 僅下修 settings.rs，還原未異動檔的 interactive_loop）
+4d755d86 SA-098: 重驗 PR 檢查並補寫 swe-20261623 筆記
+de6990bf SA-098: 修正 PR 檢查失敗（settings.rs baseline 實測值、keybindings 解析失敗不 exit）
+c7b2a84a SA-098: 修正 PR 檢查失敗（baseline 還原、meta 修飾鍵、保留鍵 continue、`+` 空白警告）
+599952e7 SA-098: 實作 Keybindings（REQ-078）
 
-## 驗收
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0
-- python3 -I scripts/py/module_lint.py：LINT_EXIT=0，未引入新違規
-- commit 訊息含 SA-098（599952e7）
-
-不合併、不直接執行 gh、不移除 worktree；merge 由 pr-merge.sh / CI / review 判定。
+## 驗收條件
+- `cargo check --workspace --tests`：EXIT=0（本機通過）。
+- `cargo test --workspace --no-fail-fast`：sa201_paste_collapse 環境失敗與 main 相同，非本任務造成，不在修正範圍；其餘全部 green。
+- `python3 -I scripts/py/module_lint.py --base main`：exit 0，未引入新違規（本機 MODULE-LINT OK 220）。
+- commit 訊息含 SA-098。
