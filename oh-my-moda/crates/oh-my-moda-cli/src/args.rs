@@ -559,6 +559,9 @@ pub(crate) enum Commands {
     Doctor,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。
+    #[command(alias = "upgrade")]
+    Update,
     /// Import settings from other AI coding tools (REQ-068：codex/gemini/cursor）。
     Import {
         /// 來源代理（codex／gemini／cursor）；未提供時啟動互動式選擇。
