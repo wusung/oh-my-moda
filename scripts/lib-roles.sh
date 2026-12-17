@@ -362,7 +362,7 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
     printf '%s\t%s\t%s\t%s\t%s\n' "$(blk_own_id "$f" "$tid")" "$tid" "$f" "$c" "$tri"
   done | sort -t$'\t' -k1,1 -k4,4n | awk -F'\t' '!s[$1]++'; }
 blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交合併單（批次流程接手）、main 有該 ID（整詞）的程式碼 commit、backlog Done／Deployed、
-  #   單的 Reply 寫結案、或已被取代（見下）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
+  #   單的 Reply 寫結案、或已被取代（見下；backport 單另見 scripts/py/blocker_backport.py）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
   local id=$1 f=$2 c=${3:-0} re
   if blk_id_ok "$id"; then
     [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
@@ -384,6 +384,7 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1))
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
+  python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}
