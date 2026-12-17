@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-277-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 599952e7876e7f43f5863034b2c3d334e5b329c1
+**Review：** FAIL
+- SA-098｜實作缺陷｜scripts/module-baseline.json 將 `interactive.rs::interactive_loop` 基準由 277 下修為 270，但 interactive.rs 未被本 PR 異動；module_lint compare 會以實測 277 > 基準 270 判定新違規（`python3 -I scripts/py/module_lint.py` 回傳 exit 1），違反驗收「LINT_EXIT=0，未引入新違規」。baseline 動作限於 settings.rs 1529→1519，interactive_loop 一項應還原。
+- SA-098｜實作缺陷｜`modifier_flags` 將 `meta` 修飾鍵映射到 alt 旗標（crates/oh-my-moda-config/src/settings/keybindings.rs），與 `KeySeq.meta` 文件（cmd／win）及 `cmd|command|super|win` 分支矛盾，導致 `meta+x` 與 `cmd+x` 不等价；應將 `meta` 歸入 meta 旗標分支。
+- SA-098｜實作缺陷｜保留鍵僅發警告仍寫入索引（`KeybindingsIndex::build` 命中保留鍵後未 `continue`），違反 FR-078-05／AC-078-04「保留鍵不得被綁定、以保留鍵行為為準」；應略過該綁定並僅保留警告。
+- SA-098｜需求待釐清｜AC-078-06 規定 `ctrl+ k`「被解析為 chord 並警告」，實作因 `split_whitespace` 導致該鍵解析失敗（invalid_key、略過），且 `has_plus_space` 警告分支在成功解析後不可達；行為與警告分類與需求不符，請釐清預期並調整。
+
+其餘項目（`$schema`/`$docs`、null 解除綁定、未知 context/area 動作略過並警告、O(1) 雜湊索引、chord 與修飾鍵大小寫不敏感等）與 REQ-078 大致相符。另 `run()` 解析失敗呼叫 `exit(1)` 且訊息稱「已退回預設綁定」而未實際回退，與 NFR-078-02 語意不符，建議一併修正。請於原分支修正後重推，再執行 `cargo check --workspace --tests`、`cargo test --workspace --no-fail-fast` 與 `python3 -I scripts/py/module_lint.py`。
