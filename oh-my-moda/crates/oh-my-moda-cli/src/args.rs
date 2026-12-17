@@ -222,9 +222,8 @@ pub struct Args {
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-    /// Fallback model chain, comma-separated (`--fallback-model b,c`); overrides the
-    /// settings `fallbackModel` chain this session (same parsing rules, invalid entries
-    /// dropped; `"default"` expands to the primary model). Empty → settings chain applies.
+    /// Fallback model chain, comma-separated (`--fallback-model b,c`); overrides
+    /// settings `fallbackModel` for this session (invalid entries dropped).
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
     /// List model ids offered by the configured endpoint, one per line, then exit
@@ -585,7 +584,6 @@ pub(crate) enum Commands {
         #[arg(short = 'y', long, num_args = 0..=1, value_name = "DIGEST")]
         yes: Option<Option<String>>,
     },
-    /// 本機使用模式分析報告（REQ-082 / FR-082-01～06）。
     Insights(InsightsArgs),
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
