@@ -10,6 +10,8 @@
            範圍：建立（git 首次加入 main 與 mtime 取較早者，同 lib-roles.sh blk_created）在 HANDOFF_WINDOW_S 內。
            未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修，
            規則 1e 的規劃完成、10b 的裁決完成、needs_clarify 的釐清完成），也沒有引用其他交接單的絕對路徑（已派出／轉交，同 is_reply_done）。
+           Reply 區之後若最後一段是輪數上限單檔尾追加的「## 退回第 N 次…」段，該段內的結案標記同樣算（round_tail）；
+           *-round-limit-lead.md 另認：pr_lib.round_waiting 為 False 且 main 有該 Task ID 的程式碼 commit（同 code_landed）。
            *-triage.md 只用 is_reply_done（規則 3c）。*-exclude-pm.md 另認 PLAN OK（roles.md pm 一節）。
            *-swe-N.md（派工單）另認：已交合併單、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單、
            backport 單（blocker_backport.py：提到的 backport 分支已封存且 head＝tip，或同分支有較新派工單；同 blk_closed）。
@@ -164,9 +166,20 @@ def reply_done_triage(text, hdir):
     return any(hdir in ln or NOFIX_RE.search(ln) for ln in reply_region(text))
 
 
+ROUND_TAIL_RE = re.compile(r"^## 退回第 \d+ 次")   # pr_lib.round_limit 追加在 ## Reply 之後的段
+
+
+def round_tail(text):
+    """最後一個「## 」段是 pr_lib.round_limit 追加的「## 退回第 N 次…」段 → 該段內容（lead 依 NEXT pr-round-limit 在其後寫裁決／結案）；否則 []。
+    2026-12-18 SA-096-round-limit-lead.md：Done 寫在檔尾退回段之後，reply_region 看不到 → 永遠 STALE。"""
+    lines = text.splitlines()
+    heads = [i for i, ln in enumerate(lines) if ln.startswith("## ")]
+    return lines[heads[-1] + 1:] if heads and ROUND_TAIL_RE.match(lines[heads[-1]]) else []
+
+
 def reply_closed(text, hdir, self_path, name=""):
-    """一般交接單：Reply 區有結案標記（CLOSE_RE），或引用其他交接單的絕對路徑（已派出／轉交）。"""
-    for ln in reply_region(text):
+    """一般交接單：Reply 區（含檔尾追加的退回段，round_tail）有結案標記（CLOSE_RE），或引用其他交接單的絕對路徑（已派出／轉交）。"""
+    for ln in reply_region(text) + round_tail(text):
         if CLOSE_RE.match(ln):
             return True
         if hdir in ln and ln.replace(self_path, "").find(hdir) >= 0:
@@ -550,6 +563,8 @@ def audit_handoffs(f, items, expired, blockers):
                 continue
         elif reply_closed(text, f.hdir, str(path), name):
             continue
+        elif name.endswith("-round-limit-lead.md") and not L.round_waiting(text) and f.code_landed(name[:-len("-round-limit-lead.md")], c):
+            continue   # 不在等 lead 裁決（自動續做／已裁決）且 main 已有該任務的程式碼 commit（task PR 已合併）→ 已結
         if role.startswith(("swe-", "rel-swe-")):
             tid = swe_tid(text, name)
             if tid in merged_tids or (f.ctx.handoff / f"{tid}-merge-platform.md").exists() or (f.ctx.handoff / f"{stem}-merge-platform.md").exists():

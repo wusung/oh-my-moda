@@ -149,6 +149,35 @@ class Handoff(Base):
         self.assertEqual(self.status("E-lead", out)[0], "STALE")
         self.assertEqual(self.status("F-lead", out)[0], "STALE")
 
+    def test_round_limit_close_in_tail_section(self):
+        """輪數上限單：pr_lib.round_limit 把「## 退回第 N 次」段追加在 ## Reply 之後，lead 在檔尾寫的結案要認（2026-12-18 SA-096）。"""
+        sec = lambda n, h: f"## 退回第 {n} 次（head {h * 40}）\n**來源：** 推進器：分支 `X-swe-1` 的 PR #9 第 {n} 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("R1-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** PR #9 已合併", age_min=90)
+        self.ticket("R2-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** 舊段\n" + sec(8, "b"), age_min=90)
+        self.ticket("R3-lead.md", body="x\n\n## Reply\n\n## 其他\n**Done：** 非退回段不算", age_min=90)
+        self.ticket("R4-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + f"已派 {self.h}/R4-swe-2.md", age_min=90)
+        out = self.run_wa()
+        self.assertIsNone(self.status("R1-round-limit-lead", out), "檔尾退回段後的 Done → 已結")
+        self.assertEqual(self.status("R2-round-limit-lead", out)[0], "STALE", "Done 在舊段、之後又追加新退回段 → 未結")
+        self.assertEqual(self.status("R3-lead", out)[0], "STALE", "最後一段不是退回段 → 照舊只看 Reply 區")
+        self.assertIsNone(self.status("R4-round-limit-lead", out), "檔尾退回段後引用派出單 → 已結")
+
+    def test_round_limit_closed_when_task_landed(self):
+        """輪數上限單不在等 lead（自動續做／已裁決）且 main 有該 Task ID 的程式碼 commit → 已結；仍在等 lead 裁決 → 不算。"""
+        auto = "## 退回第 4 次（head " + "a" * 40 + "）\n**來源：** 推進器：分支 `S1-swe-1` 的 PR #9 第 4 次退回：x\n**自動續做：** y\n"
+        stop = "## 退回第 7 次（head " + "b" * 40 + "）\n**來源：** 推進器：分支 `S2-swe-1` 的 PR #8 第 7 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("S1-round-limit-lead.md", body="x\n\n## Reply\n" + auto, age_min=90)
+        self.ticket("S2-round-limit-lead.md", body="x\n\n## Reply\n" + stop, age_min=90)
+        self.ticket("S3-round-limit-lead.md", body="x\n\n## Reply\n" + auto.replace("S1", "S3"), age_min=90)
+        for tid in ("S1", "S2"):
+            (self.root / "oh-my-moda" / "crates" / f"{tid}.rs").write_text("fn s() {}\n")
+            self.git("add", f"oh-my-moda/crates/{tid}.rs")
+            self.git("commit", "-q", "-m", f"[{tid}] {tid}: 實作 (#9)")
+        out = self.run_wa()
+        self.assertIsNone(self.status("S1-round-limit-lead", out), "自動續做中＋已合入 → 已結")
+        self.assertIsNotNone(self.status("S2-round-limit-lead", out), "停下等 lead 裁決 → 仍列")
+        self.assertEqual(self.status("S3-round-limit-lead", out)[0], "STALE", "沒有合入 → 未結")
+
     def test_orphan_when_role_pane_missing(self):
         self.ticket("A-pm.md", age_min=5)
         self.set_tabs({k: v for k, v in RESIDENT.items() if k != "pm"})
