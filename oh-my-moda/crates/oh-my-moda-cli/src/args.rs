@@ -524,6 +524,10 @@ pub(crate) enum Commands {
         task_id: Option<String>,
         #[arg(long)]
         metadata: Option<String>,
+        /// 呼叫此子代理的 tool_use id；與 `--forward-subagent-text` 併用時，
+        /// 轉出的子代理事件會以此值標記 `parent_tool_use_id`（未給則為 null）。
+        #[arg(long)]
+        parent_tool_use_id: Option<String>,
     },
     /// 受理程式執行（REQ-108）：`[path]` 將該程式加入允許清單；省略則列出最近變更的程式。
     AcceptProgram { #[arg(value_name = "PATH")] path: Option<PathBuf> },
