@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-273-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c5d5a6fc02decc4dfbcfc05a81ba92c9ac9611dd
+**Review：** FAIL
+- SA-095｜實作缺陷｜OutputStyleSet::selected() 對 settings 選用名稱使用不分大小寫比對（find），outputStyle: "explanatory" 會解析為 Explanatory 而非退回 Default，違反 AC-075-02 與 REQ-075 §5（設定值大小寫敏感、拼錯退回 Default）。
+- SA-095｜實作缺陷｜Agent::new 建立 OutputStyleSet 時 selected 為 None，未從 settings.output_style 種子，已寫入 .claude/settings.local.json 的 outputStyle 在新會話不生效（需先執行一次 /output-style），違反 FR-075-05 與 AC-075-02 設定檔路徑。
+- SA-095｜需求待釐清｜keep-coding-instructions 已從 frontmatter 解析並儲存，但 system_prompt_parts / output_style_system_part 未依此旗標移除或保留內建 SWE 指令，AC-075-06 的 true/false 行為差異不存在；REQ-075 自身亦將 full prompt 開關列為開放問題，請先釐清機制後再實作。
+
+說明：diff 共 6 個 crates/ 檔（547 新增／37 刪除），未動到 scripts／hooks／.claude/.github/AGENTS.md，無備份暫存檔、巢狀重複目錄、衝突標記或憑證；run() 重構僅提取 system_prompt_parts 與 output_style_system_part，既有行為保留；CI build/test/lint 由合併腳本另判。前述三處違反或未落實驗收條件，請退回 SA-095-swe-20261602 修正後重推。
