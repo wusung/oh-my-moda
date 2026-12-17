@@ -243,8 +243,10 @@ pub fn summarize_args(args: &Value) -> String {
             format!("{{{}}}", keys.join(","))
         }
         Value::String(s) => {
-            if s.len() > 80 {
-                format!("\"{}&...\"", &s[..80])
+            // FR-180-06：按字元數截斷，避免多位元組字串在字元邊界處以位元組切片導致 panic。
+            let kept: String = s.chars().take(80).collect();
+            if kept.len() < s.len() {
+                format!("\"{kept}&...\"")
             } else {
                 format!("\"{s}\"")
             }
