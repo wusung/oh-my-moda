@@ -364,11 +364,8 @@ pub struct PermissionsSettings {
     pub block_writes_outside_working_directories: bool,
 }
 
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct KeybindingsSettings {
-    /// Keybindings are a map from action to key sequence.
-    pub bindings: HashMap<String, String>,
-}
+pub mod keybindings;
+pub use keybindings::KeybindingsSettings;
 
 /// Claude Code settings.json layout: the top-level `hooks` object maps event
 /// names (e.g. "PreToolUse", "Stop") directly to matcher groups:

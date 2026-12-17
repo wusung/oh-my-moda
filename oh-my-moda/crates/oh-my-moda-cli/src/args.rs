@@ -4,6 +4,7 @@ use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::checkpoint::CheckpointArgs;
+use crate::commands::keybindings::KeybindingsArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
@@ -561,6 +562,8 @@ pub(crate) enum Commands {
     Checkpoint(CheckpointArgs),
     /// Diagnose installation health (REQ-065).
     Doctor,
+    /// 使用者自訂快捷鍵（REQ-078）：產生/開啟 ~/.claude/keybindings.json。
+    Keybindings(KeybindingsArgs),
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。

@@ -9,6 +9,7 @@ pub(crate) mod doctor;
 pub(crate) mod forward_subagent;
 pub(crate) mod import;
 pub(crate) mod instance;
+pub(crate) mod keybindings;
 pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod purge;

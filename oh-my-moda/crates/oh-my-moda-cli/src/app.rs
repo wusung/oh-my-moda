@@ -719,6 +719,9 @@ async fn run_command(
             commands::import::run(source, dry_run, yes);
         }
         Some(Commands::Doctor) => commands::doctor::run(),
+        Some(Commands::Keybindings(keybindings_args)) => {
+            commands::keybindings::run(keybindings_args);
+        }
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
         }
