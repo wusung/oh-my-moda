@@ -13,7 +13,10 @@ use async_trait::async_trait;
 
 #[tokio::test]
 async fn test_enter_plan_mode_tool() {
-    let tool = EnterPlanMode::new();
+    let plan_mode = oh_my_moda_agent::plan_mode::PlanModeState::new(
+        oh_my_moda_config::settings::PermissionMode::Manual,
+    );
+    let tool = EnterPlanMode::new(plan_mode.clone());
 
     // Test that the tool has the correct name
     assert_eq!(tool.name(), "EnterPlanMode");
@@ -27,16 +30,32 @@ async fn test_enter_plan_mode_tool() {
     assert_eq!(schema["properties"].as_object().unwrap().len(), 0);
     assert_eq!(schema["additionalProperties"], json!(false));
 
-    // Test invoking the tool
+    // Test invoking the tool switches to plan mode (FR-203-02)
     let result = tool.invoke(json!({})).await.unwrap();
-    assert_eq!(result["status"], "info");
-    assert!(result["message"].as_str().unwrap().contains("Use /plan slash command"));
+    assert_eq!(result["status"], "plan_mode_entered");
+    assert_eq!(plan_mode.get(), oh_my_moda_config::settings::PermissionMode::Plan);
+
+    // Idempotent: invoking again is a no-op (still plan mode)
+    let result2 = tool.invoke(json!({})).await.unwrap();
+    assert_eq!(result2["status"], "plan_mode_entered");
+    assert_eq!(plan_mode.get(), oh_my_moda_config::settings::PermissionMode::Plan);
 }
 
 #[tokio::test]
 async fn test_exit_plan_mode_tool() {
-    let settings = Arc::new(Settings::default());
-    let tool = ExitPlanMode::new(settings);
+    let mut settings = Settings::default();
+    settings.permissions.plans_directory = "~/.moda/plans".to_string();
+    let settings = Arc::new(settings);
+    let plan_mode = oh_my_moda_agent::plan_mode::PlanModeState::new(
+        oh_my_moda_config::settings::PermissionMode::Plan,
+    );
+    let seq = oh_my_moda_agent::plan_mode::PlanSeq::default();
+    let tool = ExitPlanMode::new(
+        settings.clone(),
+        plan_mode.clone(),
+        "test-session-001".to_string(),
+        seq.clone(),
+    );
 
     // Test that the tool has the correct name
     assert_eq!(tool.name(), "ExitPlanMode");
@@ -58,19 +77,20 @@ async fn test_exit_plan_mode_tool() {
     assert_eq!(required[0], "plan");
     assert_eq!(schema["additionalProperties"], json!(false));
 
-    // Test invoking the tool with a plan
+    // Test invoking the tool with a plan (non-TTY: skips approval UI, keeps planning)
     let plan_content = "This is a test plan for implementing feature X.";
     let result = tool.invoke(json!({ "plan": plan_content })).await.unwrap();
-    assert_eq!(result["status"], "plan_submitted");
-    assert!(result["message"].as_str().unwrap().contains("Plan submitted for approval"));
+    assert_eq!(result["status"], "keep_planning");
     assert!(result["plan_file"].is_string());
     assert_eq!(result["plan_content"], json!(plan_content));
-    assert!(result["approval_options"].is_array());
-    let options = result["approval_options"].as_array().unwrap();
-    assert_eq!(options.len(), 3);
-    assert_eq!(options[0], "accept-auto");
-    assert_eq!(options[1], "accept-manual");
-    assert_eq!(options[2], "keep-planning");
+    assert_eq!(result["permission_mode"], "plan");
+    // Plan file should exist on disk
+    let plan_file = result["plan_file"].as_str().unwrap();
+    assert!(std::path::Path::new(plan_file).exists());
+    let content = std::fs::read_to_string(plan_file).unwrap();
+    assert_eq!(content, plan_content);
+    // Clean up
+    let _ = std::fs::remove_file(plan_file);
 
     // Test invoking the tool without a plan (should fail)
     let err = tool.invoke(json!({})).await.unwrap_err();

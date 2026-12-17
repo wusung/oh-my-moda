@@ -247,10 +247,8 @@ impl SkillManager {
                 "auto" => PermissionMode::Auto,
                 _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
             };
-            // We cannot modify the settings directly because it's in an Arc.
-            // In a real implementation, we would update the settings and possibly persist them.
-            // For now, we just return a message indicating what would happen.
-            Ok(Some(format!("Permission mode would be set to: {:?}", new_mode)))
+            agent.plan_mode.set(new_mode);
+            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
         } else {
             Ok(Some("Too many arguments for /permission-mode".to_string()))
         }
@@ -315,19 +313,12 @@ impl SkillManager {
     /// Handle the /plan command.
     async fn handle_plan(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
-            // Toggle plan mode
-            if matches!(agent.settings.permissions.mode, PermissionMode::Plan) {
-                // Switch back to previous mode or default to Manual
-                // In a real implementation, we would store the previous mode
-                // For now, we'll switch to Manual mode
-                let mut settings = (*agent.settings).clone();
-                settings.permissions.mode = PermissionMode::Manual;
-                agent.settings = Arc::new(settings);
+            // Toggle plan mode via shared PlanModeState (FR-203-05).
+            if agent.plan_mode.get() == PermissionMode::Plan {
+                agent.plan_mode.set(PermissionMode::Manual);
                 Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
             } else {
-                let mut settings = (*agent.settings).clone();
-                settings.permissions.mode = PermissionMode::Plan;
-                agent.settings = Arc::new(settings);
+                agent.plan_mode.set(PermissionMode::Plan);
                 Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
             }
         } else {
@@ -577,6 +568,7 @@ impl SkillManager {
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
+        help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
