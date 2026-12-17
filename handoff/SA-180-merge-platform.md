@@ -2,9 +2,9 @@
 **PR:** #271 https://github.com/wusung/oh-my-moda/pull/271
 **分支：** SA-180-swe-20261441
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261441
-**Head：** 5605ee5bb754fc57acc2dddcda125a7de5141377
+**Head：** 2583f8db448d63638ab57326e8eed86367c1c646
 **標題：** SA-180: 重置分支至 main 僅保留本任務允許檔並補編譯缺失 mod 註冊
-**開立：** task_pr.py 2026-12-17 15:23:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 15:38:23（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-180
