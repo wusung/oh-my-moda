@@ -12,3 +12,9 @@
 6. commit 完成後回覆本單 Reply，附 `git log --oneline -3` 證據；triage 會以 task_pr.py 開 task PR。
 **Notes:** 出版阻斷優先（擋部署，導致所有 swe-ommd 試跑無法運行）；只做最小修正；不得改 .github/、scripts/；非新增檔單檔 ≤300 行；不直接執行 gh；不 prompt 自己。
 ## Reply
+
+**結案：不需修改 ommd 代碼。**
+
+根因判定：litellm 服務監聽 127.0.0.1:4000 但其資料庫未連線，對 /v1/models 回傳 HTTP 400「No connected db. (litellm_error_type: no_db_connection)」。此錯誤來源於 litellm 端基礎設施（資料庫未連線），非 ommd 代碼缺陷。ommd-moda 收到 litellm HTTP 400 為預期行為，不需修改 ommd 代碼。
+
+SA-124 worktree 已乾淨，未開始任何工作。worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-124-litellm-db-defect-swe-20261626 與分支 SA-124-litellm-db-defect-swe-20261626 已移除。不請 PM 登錄 defect（非 ommd 缺陷）。swe-20261626 tab 已關閉、不派修正。
