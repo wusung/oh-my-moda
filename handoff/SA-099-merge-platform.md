@@ -29,3 +29,5 @@
 - 以 task_pr.py open SA-099 開 task PR，寫 PR 紀錄 handoff/SA-099-merge-platform.md
 
 不合併、不直接執行 gh、不移除 worktree。
+
+**已合入：** PR #278 f5097337ce4c7e4db49d6417fd0ec0e3f057bb71（pr_merge.py）
