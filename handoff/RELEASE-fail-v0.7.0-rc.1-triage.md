@@ -54,6 +54,9 @@
 
 ## Reply
 
-裁決（已更新）：三個 backport (SA-070 c3e7d33eef18、SA-202 810da45a874d、SA-203 0d69a1a7cc25) 均已完成 seal，--plan-picks 0.7.0 顯示 picks=4 reverts=0，release.sh 最新一輪推送 release/v0.7.0，SA-093 cherry-pick 192f687 已成功合併（PR #291），但 **SA-039 cherry-pick a027d9f 衝突**，需要 backport。
-- SA-039：已執行 `backport-register.sh SA-039 0.7.0` 建立分支 `SA-039-backport-v0.7.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-039-backport-v0.7.0`（基底切點 main 7605b1f，head 登記中），派工交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-039-backport-v0.7.0-rel-swe.md`。等待 swe 名額釋放後派 swe 解決 cherry-pick a027d9f 衝突並 commit，然後執行 `backport-register.sh --seal SA-039-backport-v0.7.0`。驗證方式：swe 回覆 `git log --oneline -3` 與 `git status --short`；triage `--seal` 後 `--plan-picks 0.7.0` 不再列 PICK a027d9f，改列 MERGE backport。
-v0.7.0-rc.1 出版阻斷仍由 SA-039 擋，等待 swe 名額釋放後立即派工。
+裁決（已完成）：出版 v0.7.0-rc.1 因 cherry-pick 98b378f（SA-202）、bf49153（SA-203）、a027d9f（SA-039）衝突失敗，已以本線為基底修並建立 backport，四個 backport 均已完成 seal。
+- SA-070：已 seal c3e7d33eef18，--plan-picks 顯示 MERGE SA-070-backport-v0.7.0@c3e7d33 取代 4f380db（含 revert）。
+- SA-202：swe-20261653 commit 810da45a8，已 seal → BACKPORT OK 810da45a874d。--plan-picks 顯示 MERGE SA-202-backport-v0.7.0@810da45 取代 98b378f。
+- SA-203：swe-20261656 commit 0d69a1a7c，已 seal → BACKPORT OK 0d69a1a7cc25。--plan-picks 顯示 MERGE SA-203-backport-v0.7.0@0d69a1a 取代 bf49153。
+- SA-039：swe-20261657（tab wD:t1P3，pane wD:p1QP）commit 11944fa9e `SA-039-backport-v0.7.0-rel-swe backport v0.7.0: cherry-pick a027d9f on release/v0.7.0`，工作樹乾淨，triage 已 `backport-register.sh --seal SA-039-backport-v0.7.0` → `BACKPORT OK 11944fa9e489`。--plan-picks 顯示 MERGE SA-039-backport-v0.7.0@11944fa 取代 a027d9f。
+--plan-picks 0.7.0 最終結果：picks=5（SA-093 PICK 192f687、SA-039、SA-202、SA-203、SA-070 backport）reverts=0 skipped=11。所有衝突任務已以 backport 取代 cherry-pick，reverts=0。v0.7.0-rc.1 出版阻斷已排除，等待 release.sh 下一輪合併這四個 backport 分支到 release/v0.7.0 並重試 rc.1（PR #290 合併前仍會 SKIP「計畫排除任務」的 backport，屬預期；SA-093 PICK 若下一輪衝突會開新的 triage 單）。

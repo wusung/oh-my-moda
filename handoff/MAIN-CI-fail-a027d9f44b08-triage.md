@@ -17,3 +17,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**不需修：** CI 最終 PASS（run 50124191643，commit a027d9f44b08），僅 windows-build 失敗（非阻塞 job，不擋出版與合併），其餘 changes/scripts-e2e/lint/deps/fmt/build-test 均 success。肇事 commits 為 a027d9f44（Merge PR #292 SA-039）與 SA-039 的 3 個程式碼 commit（d7cb74873、d83b5c7a9、9737efe26），均已於 CI lint success，不涉及程式碼缺陷，不需 revert 或修正。與先前 6 個同模式 MAIN-CI-fail 裁決一致。
