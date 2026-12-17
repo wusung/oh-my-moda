@@ -2,23 +2,27 @@
 **PR:** #262 https://github.com/wusung/oh-my-moda/pull/262
 **分支：** SA-093-swe-20261576
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261576
-**Head：** 4d03436ca57ec29857f020b430a0d41dc7b70df6
-**標題：** SA-093: 實作 Sandbox 子命令
-**開立：** task_pr.py 2026-12-17 10:11:42（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 3582db57443190e25234793354ea6a4967a7a687
+**標題：** 修正 PR #262 與 main 的合併衝突（merge main，保留 Sandbox 與 Update 分支分派）
+**開立：** task_pr.py 2026-12-17 10:43:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-093 Sandbox（REQ-073）實作完成，並提交至分支 SA-093-swe-20261576。
+**Task ID:** SA-093
+**分支:** SA-093-swe-20261576
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261576
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-093-swe-20261581.md
+**依據:** handoff/SA-093-verify-fail.md（退回原因：衝突；分類：實作缺陷）、handoff/SA-093-merge-platform.md（PR #262 SA-093: 實作 Sandbox 子命令）
 
-變更：
-- 新增 crates/oh-my-moda-config/src/settings/sandbox.rs：sandbox 設定區段（enabled、filesystem allowWrite/denyWrite/denyRead、network proxy/allowedDomains、excludedCommands、failIfUnavailable、allowUnsandboxedCommands、certificateMasking），自 settings.rs 搬移並擴充，既有 settings.sandbox.filesystem.deny_read 路徑保持不變。
-- settings.rs：mod sandbox（pub）+ pub use 重新匯出，移除舊 SandboxSettings/SandboxFilesystem 定義（檔案變小，未新增違規）。
-- 新增 crates/oh-my-moda-cli/src/commands/sandbox.rs：ommd sandbox [--enable|--disable] 子命令，顯示沙箱狀態並支援會話內切換（FR-073-01／08），含 is_command_excluded、is_domain_allowed（*. 子網域）、is_write_allowed（denyWrite 優先）、mask_certificate（不洩漏真值、會話綁定）等純函式。
-- 新增 commands/sandbox/tests.rs：上述純函式單元測試（7 測試）。
-- args.rs／commands/mod.rs／app.rs：註冊 Sandbox 子命令與分派。
+**本次修正與原因：** PR #262 分支 SA-093-swe-20261576（head 4d03436c）與 main（920f2f25）衝突，GitHub 無法合併（退回原因：衝突）。於 worktree 內 `git merge main`（不 rebase），解決 `oh-my-moda/crates/oh-my-moda-cli/src/app.rs` 衝突：保留 SA-093 的 `Commands::Sandbox` 分支分派，並保留 main 的 `Commands::Update` 分支分派，兩者並存；補寫 `oh-my-moda/docs/notes/swe/SA-093.md` 本輪筆記（結果／根因／教訓）。筆記與修正同一個 commit（3582db57）。
 
-驗證（worktree oh-my-moda/）：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0
-- module_lint：LINT_EXIT=0，無新違規
+**`git log --oneline main..HEAD`：**
+3582db57 SA-093: 合併 main，解決 PR #262 與 main 的 app.rs 合併衝突（Sandbox 與 Update 分支分派並存）
+4d03436c SA-093: 實作 Sandbox 子命令（REQ-073）
 
-commit 4d03436c（訊息含 SA-093）。
+**改了哪些檔與原因：** `app.rs`：解合併衝突（Sandbox 與 Update 分支分派並存）；`docs/notes/swe/SA-093.md`：補本輪筆記。其餘變更皆為自 main 合併進來的內容；本輪未自行動除 app.rs 與筆記以外的程式碼。
+
+**驗收條件：** AC-073-01~07（見原 SA-093-swe-ommd.md 交接單，REQ-073）；`cargo check --workspace --tests` EXIT=0；`cargo test --workspace --no-fail-fast`（全工作區並行載入下 SA-201 PTY 測試偶爾超時，單獨執行及 main 上皆通過，與 REQ-073 無關，屬既有 flaky，不在此修正範圍）；`module_lint` MODULE-LINT OK，無新違規。
+
+---
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
