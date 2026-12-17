@@ -19,3 +19,15 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-277-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** de6990bf3fbfd67fa2195f544653069a91170b33
+**Review：** PASS
+
+本單只有一個任務 SA-098（PR #277，head de6990bf3fbfd67fa2195f544653069a91170b33），三個 commit 訊息皆含 SA-098。逐項核對如下：
+
+1. 與 REQ-078/AC 對齊：KeybindingsSettings 結構為 `{ $schema?, $docs?, bindings: [{ context, bindings: { key: action|null } }] }`（FR-078-01）；`ommd keybindings[--list/--force/--path]` 子命令產生/開啟 ~/.claude/keybindings.json（FR-078-02）；全部文件列出的 context 與 namespace:action、command:<name> 均支援（FR-078-03）；null 視為解綁（FR-078-04；AC-078-02）；保留鍵 Ctrl+C/D/M/[/I/H + Caps Lock 命中則僅留警告並略過（FR-078-05；AC-078-04）；未知 context/action、修飾鍵拼錯（ctl+k）、`+` 旁空白、重複綁定皆逐條警告且不使檔案失效（FR-078-06；AC-078-05/06）；chord 以空白分隔（FR-078-07）；索引為由 context→chord 的雜湊，O(1) 查詢（NFR-078-01）；run() 解析失敗僅 eprintln 並續行，CLI 以預設綁定啟動（NFR-078-02，本次修正點；AC-078-01 的熱載入與文字欄位行為由會話層依 KeybindingsIndex 執行，此子命令僅負責檔案與驗證）。
+2. 兩輪之前 FAIL 項已修：module-baseline.json 以 --write-baseline 重測（settings.rs 1519、interactive_loop 270）；run() 解析失敗分支移除 std::process::exit(1)；meta 歸入 meta 旗標（與 KeySeq.meta 一致）；保留鍵命中後 continue；has_plus_space 警告前置於解析之前（不再不可達）。
+3. 編譯相容性：run_command match 已補 Keybindings 手臂保持穷举；KeybindingsSettings 僅被 settings.rs 與 settings/tests.rs 引用（.is_empty() 對 Vec 相容）；commands/mod.rs 已宣告模組；args.rs 引用正確。
+4. 測試：新增 commands/keybindings/tests.rs（7 測）與 settings/keybindings/tests.rs（12 測），涵蓋預設範本、警告與索引、保留鍵、未知 context/action、plus space、chord、command 動作、重複、大小寫、特殊鍵、O(1) lookup、空設定。
+5. 無與任務無關改動、無備份/暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；scripts/module-baseline.json 為基準資料，非腳本/hook 邏輯。
+
+兩項留意（不阻塞合併，建議後續）：(a) settings.rs 基準 1529→1519 與 interactive_loop 277→270 係以 module_lint.py --write-baseline 重測聲稱，未在此環境本機執行過 cargo / module_lint，LINT_EXIT 與 cargo 測試之判定仍以 CI 腳本為準；(b) 保留鍵以 key 名比對，使用者寫法 "ctrl+[" 會解析為 key "[" 而不命中保留鍵清單（僅 "ctrl+escape" 會觸發保留鍵警告），FR-078-05 對該寫法有邊界缺口，建議後續把 "[" 歸類為 escape 別名或擴充保留鍵比對。

@@ -2,9 +2,9 @@
 **PR:** #280 https://github.com/wusung/oh-my-moda/pull/280
 **分支：** SA-101-swe-20261618
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261618
-**Head：** 9bb84f20d63731f8984450226c174d8b7efb744e
+**Head：** 66ef8bb3a410bf6cd3bf457c08df0dcc278bd50d
 **標題：** SA-101: 實作 Insights command（REQ-082）
-**開立：** task_pr.py 2026-12-17 20:12:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 20:24:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-101 實作 `/insights` 本機使用模式分析報告（REQ-082）。
