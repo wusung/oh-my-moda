@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-275-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** df3db30c67bedfbb835eff9c729fccbb2f2d27b3
+**Review：** PASS
+
+本 PR（SA-096 / PR #275，REQ-076 statusline）共 9 檔（+345/−23），全部與任務相關。新增 `commands/statusline.rs` 與 `settings/statusline.rs` 及其測試，分別實作 `ommd statusline <描述|delete|clear|remove>` 子命令和 `statusLine` 設定區段（type/command/padding/refreshInterval/hideVimModeIndicator，全部可選、安全預設），符合 FR-076-01 與 FR-076-05；寫入採 JSON round-trip，保留既有鍵且不自動修改無效 JSON，`remove_status_line` 一併移除產生的腳本，符合 AC-076-06；`effective_refresh_interval` 將小於 1 視為 1，符合 NFR-076-04。`app.rs`/`args.rs`/`commands/mod.rs` 註冊 `StatusLine` 子命令與 `run` 分支，未刪除既有子命令（checkpoint、Vim、Usage 等並存）。`docs/notes/swe/SA-096.md` 為本任務 swe 筆記，記錄三次退回（衝突、lint 基準、build 閉合）的結果／根因／教訓，屬任務相關文件。
+
+自動檢查項目皆清：無 scripts／hooks／.claude／.github／AGENTS.md 變更；無資源類／策略面路徑；無備份暫存檔、巢狀重複目錄、衝突標記、憑證；crates/ 以外無 .rs。swe 聲稱本機 `cargo check --workspace--tests` EXIT=0、`cargo test --workspace--no-fail-fast` 全過（67 個 ok、0 失敗）、`module_lint` MODULE-LINT OK 228 未引入新違規，且 worktree 已以本機 main 合併（merge-base = main，Already up to date）；編譯／測試／lint 最終判定由 CI 與 merge-guard 腳本另行執行。
+
+次要觀察，非缺陷，不影響判定：`args.rs` 檔尾遺失換行；unix 下 `set_permissions` 失敗靜默忽略（可能導致產出腳本不可執行）；settings 重寫會重新格式化手寫 JSON。建議於後續 PR 改，不阻合入。

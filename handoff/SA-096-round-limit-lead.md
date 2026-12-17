@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-096-swe-20261604` 的 PR #275 第 5 次退回：CI FAIL（run 50052758014）
 **先前退回的 head：** 07bbaff34b3f、1d1394a54b96、b3fdb5bc4f86、ba3936d5b812（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head df3db30c67bedfbb835eff9c729fccbb2f2d27b3）
+**來源：** 推進器：分支 `SA-096-swe-20261604` 的 PR #275 第 6 次退回：CI FAIL（run 50057382211）
+**先前退回的 head：** 07bbaff34b3f、1d1394a54b96、41e128ec847b、b3fdb5bc4f86、ba3936d5b812（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
