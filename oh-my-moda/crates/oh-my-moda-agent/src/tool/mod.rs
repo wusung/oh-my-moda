@@ -1,6 +1,7 @@
 pub mod fs;
 pub mod bash;
 pub mod read;
+pub mod sandbox;
 pub mod write;
 pub mod edit;
 pub mod glob;
