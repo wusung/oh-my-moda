@@ -72,7 +72,7 @@ fi
 rm -rf "$PLUGIN_DIR"
 out=$(timeout 20 "$BIN" plugin init "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
-    ng 4 "plugin init 位置參數用法 `init <name>` 退碼 2，與 REQ-063 不符"; echo "$out" | head -20
+    ng 4 "plugin init 位置參數用法 init <name> 退碼 2，與 REQ-063 不符"; echo "$out" | head -20
 else
     ok 4 "plugin init <name> 被接受（非 exit 2；輸出：$out）"
     if [[ -d "$PLUGIN_DIR" ]]; then
