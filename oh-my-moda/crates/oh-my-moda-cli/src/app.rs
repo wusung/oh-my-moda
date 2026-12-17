@@ -1,4 +1,5 @@
 use crate::*;
+use crate::session_helpers::*;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -564,62 +565,59 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
-    // Handle teleport argument (SA-053)
-    match args.teleport {
-        Some(Some(session_id)) => {
-            // --teleport <session_id>
-            if args.no_session_persistence {
-                eprintln!("Error: --teleport requires session persistence (--no-session-persistence is set)");
-                std::process::exit(2);
-            }
-            match SessionStore::parse_id(&session_id) {
+    // Handle teleport argument (SA-053 / REQ-053)：恢復會話並進入傳送模式，
+    // 不自行建立佔位 session：目標會話必須已存在。
+    if args.teleport.is_some() && args.no_session_persistence {
+        eprintln!("Error: --teleport 需要會話持久化（未設 --no-session-persistence）");
+        std::process::exit(2);
+    }
+    match args.teleport.as_ref() {
+        Some(Some(target)) => {
+            let store = SessionStore::with_default_dir();
+            match resolve_teleport_target(&store, target) {
                 Ok(id) => {
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(id) {
-                        Ok((record, _created)) => {
-                            eprintln!("Session: {} (loaded)", record.id);
-                            eprintln!("Teleport mode enabled");
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
+                    resolved_session = Some(id);
+                    eprintln!("Session: {} (已載入)。傳送模式已啟用：目標會話 {}，`/teleport` 可返回或切換會話", id, id);
                 }
-                Err(SessionError::InvalidUuid(_)) => {
-                    eprintln!("Error: --teleport session ID must be a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000), got '{}'", session_id);
-                    std::process::exit(2);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
+                Err((exit, msg)) => {
+                    eprintln!("Error: {msg}");
+                    std::process::exit(exit.code());
                 }
             }
-            return; // Exit after teleport handling
         }
         Some(None) => {
-            // --teleport without argument
-            if args.no_session_persistence {
-                eprintln!("Error: --teleport requires session persistence (--no-session-persistence is set)");
-                std::process::exit(2);
-            }
-            // Create new session for teleport
+            // --teleport 不帶參數：恢復最近使用的會話
             let store = SessionStore::with_default_dir();
-            match store.load_or_create(Uuid::new_v4()) {
-                Ok((record, _created)) => {
-                    eprintln!("Session: {} (created for teleport)", record.id);
-                    eprintln!("Teleport mode enabled");
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
+            match store.list_sessions().into_iter().next() {
+                Some(rec) => match Uuid::parse_str(&rec.id) {
+                    Ok(id) => {
+                        resolved_session = Some(id);
+                        eprintln!("Session: {} (已載入)。傳送模式已啟用：目標會話 {}，`/teleport` 可返回或切換會話", id, id);
+                    }
+                    Err(_) => {
+                        eprintln!("Error: 儲存的會話 id '{}' 無效", rec.id);
+                        std::process::exit(1);
+                    }
+                },
+                None => {
+                    eprintln!("Error: --teleport：找不到先前的會話，請使用 --teleport <session-id>");
                     std::process::exit(1);
                 }
             }
-            return; // Exit after teleport handling
         }
-        None => {
-            // --teleport not present, continue normally
-        }
+        None => {}
+    }
+
+    // 非互動式 stdin 且無 positional prompt：傳送目標會話已載入，無互動可進行，
+    // 直接結束（避免 default 路徑的「無 prompt」錯誤）。
+    if args.teleport.is_some()
+        && resolved_session.is_some()
+        && args.prompt.is_empty()
+        && !io::stdin().is_terminal()
+    {
+        let id = resolved_session.unwrap();
+        eprintln!("傳送模式中：會話 {} 已載入，以互動式啟動即可繼續。", id);
+        std::process::exit(0);
     }
 
     // Handle --tmux argument (SA-054)
@@ -725,3 +723,4 @@ async fn run_command(
         Some(Commands::Update) => commands::update::run().await,
     }
 }
+
