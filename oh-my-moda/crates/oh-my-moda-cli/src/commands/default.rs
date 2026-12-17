@@ -150,12 +150,12 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
-        // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
         let mcp_config = resolve_mcp_config(&args);
         let strict_mcp_config = args.strict_mcp_config;
-        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
+        let print_plan_mode = print_agent.plan_mode.clone();
+        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
         attach_history(&mut print_agent, active_session);
         if output_format != "text" {
