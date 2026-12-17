@@ -78,3 +78,5 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+**釐清完成：** 2026-12-17 23:06:46 PM —— PM 裁決採 REQ-076 方案 (b)（REQ-076 已修訂 commit 3bac5995）：SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，餘下 FR-076-02/04/06/07 及 NFR-076-03 核心 agent 迴圈整合延到後續版本，不在本 PR 範圍內。dev 要做：(1) 修正 `oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs` 與 `settings/statusline/tests.rs` 新檔未在 `settings.rs` 宣告 `mod statusline`，使 `StatusLineSettings` 能被反序列化進設定（REQ-076 FR-076-01）；(2) 修正 `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 檔尾換行被移除（`\ No newline at end of file`），恢復 rustfmt `new_line_at_eof`；(3) 依 module_lint 基準線「僅能下修，不可調高」，若宣告 mod 導致 settings.rs 行數超過基準線，需另行讓出行數（--write-baseline 下修基準）。dev 不做：FR-076-02 stdin JSON 會話狀態傳遞、FR-076-04 事件觸發＋300ms debounce、FR-076-06 執行超時終止、FR-076-07 COLUMNS/LINES 注入、NFR-076-03 控制碼消毒（延到後續版本）。REQ：oh-my-moda/docs/requirements/sa/REQ-076-statusline.md（已修訂 commit 3bac5995，新增「範圍裁決（SA-096 / PR #275）」段落）。
