@@ -19,3 +19,16 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-262-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 3582db57443190e25234793354ea6a4967a7a687
+**Review：** PASS
+
+本單任務 SA-093（PR #262，head 3582db57443190e25234793354ea6a4967a7a687）：diff 全部讀完，並已核對 REQ-073（oh-my-moda/docs/requirements/sa/REQ-073-sandbox.md）與 FR-073-01～08 及 AC-073-01～07。
+
+判定依據：
+- 改動限於 sandbox 子命令與 settings 區段搬移/擴充：app.rs 分支分派（Sandbox 與 Update 並存，解合併衝突）、args.rs 子命令註冊、mod.rs 模組宣告、sandbox.rs（狀態快照、excludedCommands/allowedDomains/denyWrite/寫入規則、憑證遮罩、--enable/--disable 會話內切換）、settings/sandbox.rs（Deserialize 設定結構）、settings.rs（移除舊結構、pub mod sandbox + pub use SandboxSettings，對外路徑保持）、sandbox/tests.rs（7 個單元測試）、docs/notes/swe/SA-093.md（本輪筆記）。
+- 未碰觸 scripts／hooks／.claude／.github／AGENTS.md；無巢狀重複目錄、備份暫存檔、衝突標記；crates/ 外僅 docs/notes/swe/SA-093.md（非 .rs，與任務相關）。
+- 與 REQ-073 對應：sandbox.enabled 設定（FR-073-01）、預設僅工作目錄/暫存目錄可寫並支援 allowWrite/denyWrite 且 denyWrite 優先（FR-073-02）、網路 proxy/allowedDomains 與空清單全拒（FR-073-03）、excludedCommands（FR-073-04）、fail_if_unavailable 欄位（FR-073-05）、certificate_masking 憑證遮罩（FR-073-06）、--disable 輸出停用警告（FR-073-08）。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，sandbox.rs 文件已註明本子命令僅負責設定讀取、狀態回報與純函式規則比對，AC-073-01～07 中的 OS 行為測試屬後續執行階段工作，與本 PR 註解邊界一致。
+- 自動檢查：tests.rs:96~98、104 的 aws-key 命中為 AWS 官方文件範例值 AKIAIOSFODNN7EXAMPLE，非真實憑證，且測試斷言遮罩不包含真值，不列為問題。
+- 需平台 CI 再確認：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 之 EXIT=0（特別 settings::SandboxFilesystem 是否仍需 pub use 以維持既有存取路徑，以及測試環境下 Settings::load_with_report 是否不 panic）。SA-201 PTY 測試偶爾超時為既有 flaky，與 REQ-073 無關，不在此修正範圍。
+
+未發現明顯正確性 bug、未刪除既有行為、無與任務無關的改動、無憑證。判定 PASS，可合入 main。

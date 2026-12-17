@@ -26,3 +26,5 @@
 ---
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #262 4e3e77c4c1e725190cf4c245abb9f5c6db9327b2（pr_merge.py）
