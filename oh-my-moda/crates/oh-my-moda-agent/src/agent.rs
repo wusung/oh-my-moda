@@ -373,7 +373,21 @@ impl Agent {
 
             // Create a temporary agent to execute the subagent's prompt
             let mut exec_agent = self.build_exec_agent(subagent_type);
-            let _ = parent_tool_use_id;
+
+            // REQ-039/071: forward subagent text/thinking as assistant/user
+            // messages tagged with `parent_tool_use_id` when forwarding is enabled.
+            if self.forward_subagent_text {
+                if let Some(parent_id) = &parent_tool_use_id {
+                    let parent = parent_id.clone();
+                    exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+                        let mut event = event;
+                        if let Some(msg) = event.get_mut("message") {
+                            msg["parent_tool_use_id"] = serde_json::json!(parent);
+                        }
+                        println!("{}", event);
+                    })));
+                }
+            }
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;

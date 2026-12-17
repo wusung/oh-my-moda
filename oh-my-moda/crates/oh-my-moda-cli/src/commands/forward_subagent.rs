@@ -41,6 +41,7 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
         }
     }
     agent.set_default_agent_type(args.agent.clone());
+    agent.set_forward_subagent_text(args.forward_subagent_text);
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
