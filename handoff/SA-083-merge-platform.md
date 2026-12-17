@@ -33,3 +33,5 @@ git log --oneline main..HEAD：
 - AC-063-05：`ommd plugin uninstall <name>` 後 list 不再列出，且技能目錄已移除。
 
 注意：CI 仍為最終判定。
+
+**已合入：** PR #255 aa298d423b9350a8cfe3df8c1bf0abcc076596cf（pr_merge.py）
