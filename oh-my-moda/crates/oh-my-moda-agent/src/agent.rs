@@ -1,7 +1,7 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
-use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
+use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
@@ -222,6 +222,10 @@ impl Agent {
             scratchpad_dir: None,
             forward_subagent_text: false,
         };
+        // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
+        // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
+        //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
+        agent.output_styles.set_selected(agent.settings.output_style.clone());
         agent.register_builtin_agent_types();
 
         // Determine which tools to register based on configuration
@@ -490,7 +494,19 @@ impl Agent {
             format!("You are running as agent type '{}'. {}", at.name, at.prompt)
         });
         let mut system_parts: Vec<String> = Vec::new();
-        system_parts.push(crate::core_system_prompt::core_system_prompt());
+        // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
+        // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
+        let include_builtin_swe_instructions = match self.output_styles.selected() {
+            Some(style) if style.source != OutputStyleSource::Builtin
+                && !style.keep_coding_instructions =>
+            {
+                false
+            }
+            _ => true,
+        };
+        if include_builtin_swe_instructions {
+            system_parts.push(crate::core_system_prompt::core_system_prompt());
+        }
         system_parts.push(crate::tool_usage_policy::tool_usage_policy());
         if let Some(block) = agent_type_block {
             system_parts.push(block);

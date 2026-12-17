@@ -33,6 +33,19 @@ fn selected_falls_back_to_default_when_unknown() {
 }
 
 #[test]
+fn selected_is_case_sensitive() {
+    let mut set = OutputStyleSet::builtin_only();
+    // 大小寫完全相符才命中。
+    set.set_selected(Some("Explanatory".to_string()));
+    assert_eq!(set.selected().unwrap().name, "Explanatory");
+    // 設定值大小寫敏感：小寫拼錯不命中，退回 Default（AC-075-02）。
+    set.set_selected(Some("explanatory".to_string()));
+    assert_eq!(set.selected().unwrap().name, "Default");
+    set.set_selected(Some("CONCISE".to_string()));
+    assert_eq!(set.selected().unwrap().name, "Default");
+}
+
+#[test]
 fn find_is_case_insensitive() {
     let set = OutputStyleSet::builtin_only();
     assert!(set.find("concise").is_some());

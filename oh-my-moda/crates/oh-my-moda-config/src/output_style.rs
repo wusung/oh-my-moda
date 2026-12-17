@@ -113,7 +113,8 @@ impl OutputStyleSet {
         v
     }
 
-    /// 依名稱取得風格（不分大小寫）。
+    /// 依名稱取得風格（不分大小寫；供 `/output-style` 指令路徑使用。
+    /// 設定值比對請用 `find_exact`，AC-075-02 要求設定值大小寫敏感）。
     pub fn find(&self, name: &str) -> Option<&OutputStyle> {
         self.styles
             .iter()
@@ -121,15 +122,21 @@ impl OutputStyleSet {
             .map(|(_, v)| v)
     }
 
-    /// 回傳目前選中的風格（若設定值不符任何已載入風格，回傳 Default，不報錯）。
+    /// 依名稱取得風格（大小寫敏感；供 settings `outputStyle` 解析使用，AC-075-02）。
+    pub fn find_exact(&self, name: &str) -> Option<&OutputStyle> {
+        self.styles.get(name)
+    }
+
+    /// 回傳目前選中的風格（設定值必須與已載入風格名稱大小寫完全相符；
+    /// 否則退回 Default，不報錯，不中斷會話）。
     pub fn selected(&self) -> Option<&OutputStyle> {
         if let Some(name) = &self.selected {
-            if let Some(style) = self.find(name) {
+            if let Some(style) = self.find_exact(name) {
                 return Some(style);
             }
         }
         // 退回 Default（不得報錯中斷）。
-        self.find(DEFAULT_STYLE)
+        self.find_exact(DEFAULT_STYLE)
     }
 
     /// 加入或覆蓋一個風格。
