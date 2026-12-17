@@ -38,3 +38,12 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**裁決：出版線修正（backport 封存），release.sh 下一輪合併回 v0.7.0 出版線。**
+
+- 根因：release.sh 在 release/v0.7.0 上執行 `git revert 4f380dbf`（SA-070-backlog-exclude 合併，計畫排除）失敗，因為 4f380dbf 是 merge commit，`git revert` 需要 `-m` 選項；改用 `git revert -m 1` 會產生 9 個檔案衝突（8 個 handoff/ + docs/requirements/backlog.md）。
+- 派工：swe-20261605，交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-070-backport-v0.7.0-swe-20261605.md`（已 commit 0b8bc0cd）。
+- backport 分支：`backport-register.sh SA-070 0.7.0` → `SA-070-backport-v0.7.0`（基底切點 main 7605b1f），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-070-backport-v0.7.0`。
+- swe-20261605 已在 worktree 中解決 `git revert -m 1 4f380dbf` 的 9 個衝突並 commit `cc9ec744`（revert SA-070 on release/v0.7.0 backport），工作樹乾淨，backlog SA-070 保留排除狀態。
+- 已執行 `backport-register.sh --seal SA-070-backport-v0.7.0` → `BACKPORT OK SA-070-backport-v0.7.0 cc9ec7443097`。
+- release.sh 下一輪會合併此 backport 分支到 release/v0.7.0，解除 v0.7.0-rc.1 出版阻斷。不需 forward-merge 到 main（SA-070 保留在 main，僅從 v0.7.0 排除）。
