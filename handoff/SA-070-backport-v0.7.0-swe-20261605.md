@@ -36,3 +36,5 @@
 - `herdr tab close wD:t1JQ` → `{"id":"cli:tab:close","result":{"type":"ok"}}`，swe-20261605 tab 已關閉，釋放 swe 名額
 - `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-070-backport-v0.7.0` → worktree 已移除
 - `git branch -D SA-070-backport-v0.7.0` → Deleted branch SA-070-backport-v0.7.0 (was cc9ec7443)，branch 已刪除
+
+**Done：** backport 已封存 SA-070-backport-v0.7.0 @ c3e7d33（2026-12-18 00:34）；PR #290 合入後 release.sh --plan-picks 0.7.0 顯示 backport 取代 4f380db revert（reverts=0）。本單結案。

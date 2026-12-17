@@ -23,3 +23,5 @@ triage 確認：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-070-backport-v
   7605b1f5a handoff: 自動提交 2 張交接單（pump 規則 11）
 
 請 triage 執行 `backport-register.sh --seal SA-070-backport-v0.7.0` 完成封存。
+
+**Done：** backport 已封存 SA-070-backport-v0.7.0 @ c3e7d33（2026-12-18 00:34）；PR #290 合入後 release.sh --plan-picks 0.7.0 顯示 backport 取代 4f380db revert（reverts=0）。本單結案。
