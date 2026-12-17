@@ -9,10 +9,12 @@ use std::path::{Path, PathBuf};
 
 mod context;
 pub mod sandbox;
+pub mod checkpoint;
 mod worktree;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -126,6 +128,9 @@ pub struct Settings {
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
+    #[serde(default)]
+    pub checkpoint: CheckpointSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -185,6 +190,7 @@ impl Default for Settings {
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
+            checkpoint: CheckpointSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -886,6 +892,7 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
@@ -903,6 +910,7 @@ impl Settings {
             context,
             worktree,
             sandbox,
+            checkpoint,
             auto_mode,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
