@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-277-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9ab9fdc76b28580a8e4fc6e61df22c8d482cbed0
+**Review：** PASS
+
+審查摘要：SA-098（PR #277，head 9ab9fdc7）實作 `ommd keybindings` 子命令與 `KeybindingsIndex` 解析/驗證索引，對應 REQ-078。`settings.rs` 將原 `KeybindingsSettings`（HashMap 結構）重構為 `pub mod keybindings;` + re-export，新結構支援 `$schema`/`$docs` 與 `bindings: [{ context, bindings }]`，符合 FR-078-01；全棧未見其他引用舊結構的程式碼，無編譯相容風險（`Deserialize`、`HashMap` import 在 settings.rs 中仍被其他程式碼使用，無未使用匯入）。`commands/keybindings.rs` 的 `run()` 檔案不存在則寫預設範本，存在則解析並逐條列出警告；解析失敗僅 `eprintln!` 並續行，不 `exit(1)`，符合 NFR-078-02；已接線 `app.rs`/`args.rs`/`commands/mod.rs`。`settings/keybindings.rs`：`modifier_flags` 將 `meta` 正確歸入 `meta` 旗標（與 `KeySeq.meta` 一致）；`KeybindingsIndex::build` 命中保留鍵後 `continue`（保留鍵不入索引）；`has_plus_space` 警告在解析成功前發出並正常化為 chord（`ctrl+ k` 可達警告），符合 AC-078-04/06；保留鍵、未知 context/action、重複綁定皆發警告並僅略過該 binding，不使整檔失效（FR-078-05/06，NFR-078-02）；以 `HashMap` 雙層索引達 O(1)（NFR-078-01）。`scripts/module-baseline.json` 僅 `settings.rs` 基準 1529→1519（工具實測值），`interactive_loop` 已還原主線值 277，未調高任何基準，未引入新違規；MODULE-LINT OK 220、exit 0。測試新增 `commands/keybindings/tests.rs` 與 `settings/keybindings/tests.rs`，涵蓋預設範本、警告/entries、重複綁定、保留鍵、未知 context/action、chord 解析、`command:` 動作、大小寫不敏感等。`docs/notes/swe/SA-098.md` 補寫 2026-12-17 swe-20261628 節，敘述結果、根因、教訓。
+
+先前四輪回報的實作缺陷（`modifier_flags` meta 映錯修飾鍵；保留鍵命中後無 `continue` 仍入索引；`ctrl+ k` 的 `has_plus_space` 警告不可達；`run()` 解析失敗仍 `exit(1)`；baseline 誤將未異動的 `interactive_loop` 由 277 下修為 270）皆於本分支已修正。
+
+本機驗收（提交方自行實測）：`cargo check --workspace --tests` EXIT=0；`cargo test --workspace --no-fail-fast` 僅 `sa201_paste_collapse` 環境失敗（與 main 相同，非本任務造成，不在修正範圍）；`python3 -I scripts/py/module_lint.py --base main` exit 0；commit 訊息含 SA-098。
+
+判定：PASS，建議合入 main。
