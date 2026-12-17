@@ -11,3 +11,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-17 20:23:37 PM —— dev 要做：(1) 修正 `run()` 以 `let _ =` 吞掉 `save_analyzed` 與 `write_report` 的 IO 錯誤，寫入失敗時不再輸出「報告已寫入」，錯誤應回報使用者或令輸出反映實際結果，確保 AC-082-01（執行後 `~/.claude/usage-data/report.html` 存在）不靜默不符；（2) 依 REQ-082（已修訂 commit 91c44942）採用方案 (b)：`/insights` 報告生成以本機啟發式執行，不發計費 API 請求，不上傳除分析請求外的任何資料（FR-082-05）；`/insights` 以本機啟發式生成報告，不發計費 API 請求，token 用量不計入 /usage 統計（AC-082-05）；NFR-082-03 移除「如模型錯誤」提及。dev 不做：不發計費 API 請求、不將 token 計入 /usage（符合已修訂 REQ）。REQ：oh-my-moda/docs/requirements/sa/REQ-082-insights-command.md（已修訂 commit 91c44942）。
+## 重驗：PR #280 review agent FAIL（head 66ef8bb3a410bf6cd3bf457c08df0dcc278bd50d）
+**來源：** 任務分支 `SA-101-swe-20261618` 的 PR #280 review agent FAIL（head 66ef8bb3a410bf6cd3bf457c08df0dcc278bd50d），PR https://github.com/wusung/oh-my-moda/pull/280
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-101｜實作缺陷｜`run()` 在 `results.len()` 達到 `MAX_SESSIONS`（200）時即 `break`，導致標頭 `total` 僅累計到上限前的會話；會話總數超過 200 且上限被命中時，標頭會顯示 `200 sessions (200 total)` 而非 `200 sessions (N total, N＞200)`，不符合 AC-082-04。`total` 應統計所有非佔位、尚未分析的會話，不得受已分析數上限截斷。
+> SA-101｜需求待釐清｜AC-082-05／FR-082-05（報告須以與一般會話相同的 provider／模型執行，並將 token 計入同一帳戶 `/usage` 統計）尚未實作；`insights.rs` 第 45-46 行已註明「待 PM／Lead 裁決後補齊」，屬需求決策，非本 review 可自行裁定的實作缺陷。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-101` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
