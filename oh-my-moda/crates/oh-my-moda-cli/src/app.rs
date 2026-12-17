@@ -692,6 +692,9 @@ async fn run_command(
         Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
             commands::forward_subagent::run(subagent_type, prompt, task_id, metadata, args).await;
         }
+        Some(Commands::AcceptProgram { path }) => {
+            commands::accept_program::run(path);
+        }
         Some(Commands::Subagent(subagent_cmd)) => {
             commands::subagent::run(subagent_cmd, args, mcp_config).await;
         }
