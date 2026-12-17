@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod merge_args;
@@ -395,27 +396,25 @@ impl AgenticLoop {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
-        let shown = match &arg {
-            Some(a) => format!("{mapped}({a})"),
-            None => mapped.clone(),
-        };
+        let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-        let memory_dir =
-            crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
-        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
-        // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
+        let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
+        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
         if tool_name == "bash" && !settings.permissions_fail_closed {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(
-                    cmd,
-                    &settings.sandbox.filesystem.deny_read,
-                    &cwd,
-                    home.as_deref(),
-                ) {
+                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, &cwd, home.as_deref()) {
                     return ToolPermission::Deny(format!(
                         "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
                     ));
+                }
+            }
+        }
+        // REQ-073：sandbox.enabled 時對 Bash 套用寫入／網路／excludedCommands 限制。
+        if tool_name == "bash" {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox, &cwd, home.as_deref()) {
+                    return ToolPermission::Deny(format!("permission denied by settings: {shown} {reason}"));
                 }
             }
         }
