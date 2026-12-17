@@ -27,3 +27,5 @@
 REQ-266（MCP 工具參數級 deny/ask 規則），依賴 REQ-005（MCP）、REQ-153（權限規則）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #299 35c1d4ef015f0800248b97309f1641f8bbeadc7d（pr_merge.py）
