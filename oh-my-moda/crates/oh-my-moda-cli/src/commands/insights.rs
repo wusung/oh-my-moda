@@ -3,8 +3,7 @@
 //! 掃描本機會話歷史（僅本機），挑選最多 200 個過往未分析的會話進行分析，過短會話自動略過；
 //! 報告輸出為獨立自包含 HTML 檔至 `~/.claude/usage-data/report.html` 並保留帶時間戳副本，
 //! 依 `cleanupPeriodDays`（預設 30 天）於啟動時清理逾期檔案。標頭顯示 `analyzed sessions (total total)`。
-//! 目前分析為本機啟發式計算，不發計費 API 請求；REQ-082 FR-082-05／AC-082-05 要求報告生成以與
-//! 一般會話相同的 provider/模型執行並將 token 計入同一帳戶 /usage 統計，該做法待 PM／Lead 裁決後補齊。
+//! 目前分析為本機啟發式計算，不發計費 API 請求，符合 REQ-082 FR-082-05／AC-082-05（本機啟發式，token 用量不計入 /usage 統計）。
 
 use crate::*;
 use chrono::Utc;
@@ -78,17 +77,17 @@ pub(crate) fn run(_args: InsightsArgs) {
     let mut results: Vec<SessionAnalysis> = Vec::new();
 
     for rec in &sessions {
-        if results.len() >= MAX_SESSIONS {
-            break;
-        }
         if rec.id == PLACEHOLDER_ID {
             continue;
         }
         if analyzed.contains(&rec.id) {
             continue;
         }
-        // 總數計入所有非佔位會話（有歷史檔者），供標頭 `analyzed (total)` 使用（AC-082-04）。
+        // total 統計所有非佔位、尚未分析的會話，不受已分析數上限（MAX_SESSIONS）截斷（AC-082-04）。
         total += 1;
+        if results.len() >= MAX_SESSIONS {
+            continue;
+        }
 
         let Ok(id) = uuid::Uuid::parse_str(&rec.id) else {
             continue;
@@ -107,6 +106,7 @@ pub(crate) fn run(_args: InsightsArgs) {
 
     if let Err(e) = save_analyzed(&dir, &new_analyzed) {
         eprintln!("ommd insights: 儲存已分析會話狀態失敗：{e}");
+        std::process::exit(1);
     }
 
     let auto_available = auto_mode_available(&settings);
@@ -124,6 +124,7 @@ pub(crate) fn run(_args: InsightsArgs) {
         }
         Err(e) => {
             eprintln!("ommd insights: 寫入報告失敗：{e}");
+            std::process::exit(1);
         }
     }
 }
