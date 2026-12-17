@@ -19,7 +19,7 @@ use oh_my_moda_model::traits::Model;
 use serde_json::Value;
 use std::io::{IsTerminal, Write};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
 #[derive(Debug, Clone)]
@@ -129,13 +129,27 @@ pub fn classifier_error_msg(
     )
 }
 
-/// Auto mode 分類器模型名：讀取 `CLAUDE_CODE_AUTO_MODE_MODEL` 環境變數。
+/// Auto mode 分類器模型名：讀取 shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`。
 /// 未設定或為空白時回傳 None，由呼叫端退回主模型（FR-180-04：不做 alias 展開、不限 Claude 模型）。
+/// settings `env` 區塊的 `CLAUDE_CODE_AUTO_MODE_MODEL` 由呼叫端於
+/// `Settings::classifier_model()` 解析後傳入（見 loop_.rs；該存取器尚未公開，見下方「未完成項」）。
 pub fn classifier_model_from_env() -> Option<String> {
     std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL")
         .ok()
         .filter(|v| !v.trim().is_empty())
         .map(|s| s.trim().to_string())
+}
+
+/// 回傳 `CLAUDE_CODE_AUTO_MODE_MODEL` 被忽略的原因（設定為空字串/純空白時），否則 None。
+/// 呼叫端（loop_.rs）可將此訊息寫入 debug log（AC-180-08：空值忽略原因須記錄，改用主模型）。
+pub fn classifier_model_ignored_reason() -> Option<String> {
+    match std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL") {
+        Ok(v) if v.trim().is_empty() => Some(
+            "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: value is empty; using session main model"
+                .to_string(),
+        ),
+        _ => None,
+    }
 }
 
 impl Classifier {
@@ -150,6 +164,22 @@ impl Classifier {
         let model_name = classifier_model
             .map(|s| s.to_string())
             .unwrap_or_else(|| settings.model_name());
+
+        // AC-180-08：shell 設了但為空白值，忽略並改用主模型，於 debug log 記錄原因。
+        if classifier_model.is_none()
+            && matches!(
+                std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL"),
+                Ok(v) if v.trim().is_empty()
+            )
+        {
+            let ignored = "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model";
+            if let Some(sink) = &global_debug_sink() {
+                sink.log(ignored);
+            } else {
+                let _ = eprint!("{ignored}\n");
+            }
+        }
+
         let model = AnthropicModel::new(
             settings.model_endpoint_or_default(),
             settings.model_api_key(),
@@ -220,12 +250,21 @@ impl Classifier {
         }
     }
 
-    /// 寫入一條 debug log 行（不含憑證）。
+    /// 回傳自 Unix 紀元起的毫秒數，供 debug log 時間戳（FR-180-07）。
+    fn now_ms() -> u64 {
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0)
+    }
+
+    /// 寫入一條帶時間戳的 debug log 行（不含憑證）（FR-180-07）。
     fn debug_log(&self, line: &str) {
+        let line = format!("[{}ms] {line}\n", Self::now_ms());
         if let Some(sink) = &self.debug {
-            sink.log(line);
+            sink.log(&line);
         } else {
-            let _ = eprint!("{line}\n");
+            let _ = eprint!("{line}");
         }
     }
 }
@@ -307,17 +346,24 @@ fn classify_text(text: &str) -> Option<bool> {
 
 /// 將模型呼叫錯誤分類為 ClassifierError（FR-180-06 失敗類別）。
 ///
-/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；無 HTTP status
-/// 的 transport 錯誤（DNS/連線/逾時/重設） → Timeout；其餘 → Other。
+/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；其他 HTTP
+/// 狀態碼（含 4xx 非 404） → Other；無 HTTP status 的 transport 錯誤：
+/// 逾時 → Timeout；其餘（DNS/連線失敗/重設） → Other。
 fn classify_error(err: &anyhow::Error) -> ClassifierError {
     if let Some(status) = http_status_of(err) {
         match status {
             404 => ClassifierError::ModelNotFound,
             s if (500..=599).contains(&s) => ClassifierError::ServiceUnavailable,
-            _ => ClassifierError::ServiceUnavailable,
+            _ => ClassifierError::Other(format!("HTTP {status}")),
+        }
+    } else if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
+        if req_err.is_timeout() {
+            ClassifierError::Timeout
+        } else {
+            ClassifierError::Other(format!("transport error: {req_err}"))
         }
     } else {
-        ClassifierError::Timeout
+        ClassifierError::Other(format!("unknown error: {err}"))
     }
 }
 
@@ -388,8 +434,9 @@ pub fn summarize_args(args: &Value) -> String {
             format!("{{{}}}", keys.join(","))
         }
         Value::String(s) => {
-            if s.len() > 80 {
-                format!("\"{}&...\"", &s[..80])
+            if s.chars().count() > 80 {
+                let cut: String = s.chars().take(80).collect();
+                format!("\"{cut}&...\"")
             } else {
                 format!("\"{s}\"")
             }
