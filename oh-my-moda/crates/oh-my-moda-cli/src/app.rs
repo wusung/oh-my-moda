@@ -731,7 +731,6 @@ async fn run_command(
         Some(Commands::Vim(vim_args)) => {
             commands::vim::run(vim_args);
         },
-        }
         Some(Commands::Update) => commands::update::run().await,
     }
 }
