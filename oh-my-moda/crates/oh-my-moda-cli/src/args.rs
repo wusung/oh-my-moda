@@ -184,24 +184,18 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive). The prompt is taken
-    /// from positional PROMPT arguments, or from stdin when none are given and stdin
-    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
-    /// Non-interactive: implies `--permission-prompts deny` unless overridden
-    /// (tool calls are rejected without prompting).
-    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive). Prompt from PROMPT
+    /// args or stdin. Implies `--permission-prompts deny` unless overridden.
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
     #[arg(long, value_name = "PATH")]
     pub(crate) json_schema: Option<std::path::PathBuf>,
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
-    /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-    /// Maximum number of agentic loop turns (iterations) before the loop stops.
-    /// Applies to `--print` mode only; interactive mode rejects this flag with
-    /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
+    /// Maximum agentic loop turns before stopping (`--print` only; interactive
+    /// mode rejects it; use `-p` or `OMMD_MAX_ITERATIONS`).
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
@@ -222,11 +216,8 @@ pub struct Args {
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-    /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
-    /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
-    /// rules as the settings key (entries trimmed, invalid entries dropped with a
-    /// warning, `"default"` expands to the settings primary model). If nothing valid
-    /// remains, the settings chain (if any) applies.
+    /// Fallback model chain (comma-separated); overrides settings `fallbackModel` for
+    /// this session only. Invalid entries dropped; `"default"` expands to primary model.
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
     /// List model ids offered by the configured endpoint, one per line, then exit
@@ -240,10 +231,8 @@ pub struct Args {
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
 
-    /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
-    /// The scratchpad mechanism (directory creation, permission exemption,
-    /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
-    /// only the system prompt notice is omitted.
+    /// REQ-197-03: bare mode—minimal system prompt; scratchpad mechanism still
+    /// operates, only the system prompt notice is omitted.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) bare: bool,
 
@@ -275,10 +264,8 @@ pub struct Args {
     #[arg(short = 'r', long = "resume", num_args = 0..=1, value_name = "SESSION")]
     pub(crate) resume: Option<Option<String>>,
 
-    /// Run the agentic loop: enter continuous interactive mode and keep accepting
-    /// commands/tasks until `exit` or EOF (REQ-016 / FR-016-01). `--run` takes
-    /// priority over `--print`; `-r` is already taken by `--resume`, so `--run`
-    /// is long-only.
+    /// Run the agentic loop until `exit` or EOF (REQ-016 / FR-016-01). Long-only
+    /// (`-r` is taken by `--resume`).
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) run: bool,
 
@@ -294,9 +281,7 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) chrome: bool,
 
-    /// Do not launch or connect to the Chrome browser UI; keep the session in
-    /// terminal mode. Takes precedence over `--chrome` when both are given
-    /// (REQ-058 / AC-058-02).
+    /// Do not launch/connect Chrome UI; keep terminal mode. Takes precedence over `--chrome`.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_chrome: bool,
 
@@ -327,12 +312,9 @@ pub struct Args {
     #[clap(long, action = clap::ArgAction::SetTrue)]
     pub(crate) agents_file: bool,
 
-    /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
-    /// `auto` auto-approves ALL tool calls; ommd has NO sandbox and NO path isolation —
-    /// readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected.
-    /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
-    /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
-    /// Claude Code permission modes, and current limitations.
+    /// Who answers permission prompts: user (default), auto (auto-approve), deny (auto-deny).
+    /// `auto` approves all calls; ommd has NO sandbox/path isolation. `--print` implies deny.
+    /// See PERMISSIONS section (ommd --help) for full semantics.
     #[arg(long, value_name = "TARGET", value_parser = parse_permission_prompts)]
     pub(crate) permission_prompts: Option<PermissionPrompts>,
 
@@ -365,8 +347,7 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) dry_run: bool,
 
-    /// Create a git worktree for this session and run inside it.
-    /// Optionally takes a name; if omitted, a unique name is auto-generated.
+    /// Create a git worktree for this session and run inside it (optional name).
     #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
     pub(crate) worktree: Option<Option<String>>,
 
@@ -556,6 +537,20 @@ pub(crate) enum Commands {
     Auth(AuthCommands),
     /// Set up a long-lived authentication token for CI/headless use (REQ-079).
     SetupToken,
+    /// List all background sessions (id, name, status) (REQ-104 FR-104-01).
+    Agents,
+    /// Attach to a background session by id or name (REQ-104 FR-104-02).
+    Attach { id: String },
+    /// Stop a background session (REQ-104 FR-104-04).
+    Stop { id: String },
+    /// Kill a background session (alias for stop) (REQ-104 FR-104-04).
+    Kill { id: String },
+    /// Show a background session's logs (REQ-104 FR-104-03).
+    Logs { id: String },
+    /// Remove a background session (REQ-104 FR-104-05).
+    Rm { id: String },
+    /// Respawn a background session; omitted id respawns the last one (REQ-104 FR-104-06).
+    Respawn { id: Option<String> },
     /// Manage background sessions (REQ-062)
     #[command(subcommand)]
     Background(BackgroundCommands),
