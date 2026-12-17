@@ -2,6 +2,36 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn parse_provider_selection_empty_defaults_to_moda() {
+    assert_eq!(parse_provider_selection(""), Ok(0));
+}
+
+#[test]
+fn parse_provider_selection_whitespace_defaults_to_moda() {
+    assert_eq!(parse_provider_selection("  \n"), Ok(0));
+}
+
+#[test]
+fn parse_provider_selection_first_provider() {
+    assert_eq!(parse_provider_selection("1"), Ok(0));
+}
+
+#[test]
+fn parse_provider_selection_out_of_range() {
+    assert_eq!(parse_provider_selection("9"), Err(()));
+}
+
+#[test]
+fn parse_provider_selection_zero() {
+    assert_eq!(parse_provider_selection("0"), Err(()));
+}
+
+#[test]
+fn parse_provider_selection_non_numeric() {
+    assert_eq!(parse_provider_selection("abc"), Err(()));
+}
+
+#[test]
 fn read_api_key_non_tty_empty_input_is_cancel() {
     assert_eq!(
         read_api_key(Cursor::new(b"\n"), false),

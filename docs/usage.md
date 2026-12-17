@@ -312,3 +312,25 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 - `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
 
 （對應 SA-090 / REQ-079 / AC-079-01～04）
+
+### ommd agent-prompt --json 旗標（SA-250 / REQ-239）
+
+`ommd agent-prompt` 新增 `--json` 旗標，以 JSON 列出所有已註冊代理類型及其 system prompt（對應 REQ-239，FR-239-02 / AC-239-02）。
+
+- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，列出五種內建代理類型並以 serde_json 序列化輸出，各類型 `prompt` 欄位均含「子代理」字樣（FR-239-02 子代理明確標示）。
+- `--json` 與 `agent`/`prompt` 互斥：指定 `--json` 時不要求 `agent`/`prompt`；未指定 `--json` 時維持既存必填行為。
+- `run()` 在 `--json` 時於 model 呼叫前呼叫 `run_agent_prompt_json()`，經 `list_agent_types()` 列出所有已註冊代理類型，輸出後即早返回，不發起 model 呼叫。
+
+（對應 SA-250 / REQ-239 / AC-239-02）
+
+### ommd auth 子命令（SA-221 / REQ-221）
+
+`ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
+
+- `ommd auth login [--provider <provider>]`：TTY 下以 echo-disabled 提示讀取 API 金鑰並設 5 分鐘逾時；非 TTY 讀 stdin 一行；不提供以命令列參數傳入金鑰；再次登入同一 provider 覆寫既有憑證；憑證寫入 `~/.ommd/.credentials.json`（檔案 0600、目錄 0700、temp file + rename）。`--method oauth|device` 第一階段僅支援 api-key，印訊息並 exit 1。
+- `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
+- `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
+
+認證來源優先順序（resolve_auth_source）：設定檔 model.api_key > 憑證庫 OAuth/device > 憑證庫 api-key > OMMD_* 環境變數 > none。
+
+（對應 SA-221 / REQ-221）

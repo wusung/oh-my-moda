@@ -1,36 +1,38 @@
 **Task ID:** SA-255
-**PR:** #154 https://github.com/wusung/oh-my-moda/pull/154
-**分支：** SA-255-swe-20261385
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-255-swe-20261385
-**Head：** a82c886119db371ce131477750550d7142b35dae
-**標題：** 啟動畫面歡迎框對齊 Claude Code (SA-255)
-**開立：** task_pr.py 2026-12-15 09:17:42（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #268 https://github.com/wusung/oh-my-moda/pull/268
+**分支：** SA-255-swe-20261589
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-255-swe-20261589
+**Head：** 18d3d41161284b0ba1fc1c251197c7ce6d9029d8
+**標題：** SA-255 Redo 修正啟動訊息順序，首三行含 warning/Session/版本號，第四行 Type /help (AC-249-01)
+**開立：** task_pr.py 2026-12-17 12:23:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-## SA-255：啟動畫面歡迎框對齊 Claude Code（REQ-249）
+**Task ID:** SA-255
+**分支:** SA-255-swe-20261589
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-255-swe-20261589
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-255-swe-20261589.md
+**Head commits:**
+18d3d411 SA-255: Redo 修正啟動訊息順序（AC-249-01），首三行為 Session/警告/版本號，第四行 Type /help
 
-**Branch:** SA-255-swe-20261385　**Commit:** a82c8861
+## 退回原因與對應修正
+驗收檔 docs/acceptance/SA-255.md PM 判定：AC-249-01、AC-249-02 為實作缺陷，驗收 FAIL。
 
-### 改動
-| FR | 內容 | 位置 |
-|---|---|---|
-| FR-249-01 | 保留啟動前純文字 version／`Type /help for available commands.` 行（Session 行、設定 warning 由既有 stderr 輸出） | `interactive.rs` |
-| FR-249-02 | 歡迎框標題 `Welcome to oh my jet!`，不含「Claude Code」（OQ-1 依 REBRAND-oh-my-jet 決策） | `welcome.rs` `PRODUCT_NAME` |
-| FR-249-03 | 每列以 `console::measure_text_width` 補齊／截斷（…）到固定 58 欄，左右邊框對齊；CJK 寬字元正確；非 UTF-8 locale 退回 ASCII 框線 | `welcome.rs` |
-| FR-249-04 | Suggestions 在歡迎框下方獨立區塊、附編號，只在啟動時印一次（原本每輪 prompt 前重印） | `welcome.rs`、`interactive.rs` |
-| FR-249-05 | TTY：footer `⏵⏵ (shift+tab to cycle) esc to interrupt N agents` 放輸入列下一行，游標留在 prompt 後，送出後以 `\x1b[2K` 清除；stdout 非 TTY 時 footer 獨立一行在 prompt 上方；stdin 非 TTY 不輸出（FR-154-12 不變） | `render.rs` |
+- #1 AC-249-01：啟動標準輸出前三行未含純文字 warning、Session 資訊與版本號，第四行非「Type /help for available commands.」（實際：Session → 版本號 → Type /help → warning）。
+  修正：crates/oh-my-moda-cli/src/interactive.rs 將 load_settings（含 settings warning_lines 與 --permission-prompts auto 提示，印 stderr）移至版本號／Type /help 之前；app.rs 已於建立會話時印 Session: ... (created)，故啟動首三行依序為 Session、warning、版本號，第四行 Type /help。
 
-### 驗證
-- `cargo check --workspace --tests`：CHECK_RC=0
-- `cargo test --workspace --no-fail-fast`：TEST_RC=0，0 failed（含新增 `welcome::tests` 5 項、d018 PTY 測試、interactive_eof）
-- `module_lint.py`：OK；`interactive_loop` 313→298，baseline 下修一起 commit
-- 實測 `ommd --interactive --prompt-suggestions true`：框線六列寬度一致、建議清單在框下方
+- #2 AC-249-02：歡迎框標題仍顯示 `Welcome to Claude Code!`，未改用 ommd 產品名稱。
+  現狀：本分支 crates/oh-my-moda-cli/src/welcome.rs 標題已採 PRODUCT_NAME="oh my jet"（單元測試 title_uses_product_name_not_claude_code 已覆蓋），代碼層面符合 AC-249-02；部署建置 78bf1e5c 尚未套用品牌化，屬建置交付問題，非本任務代碼缺陷，不在本 PR 重複處理。
 
-### 未含／已知限制
-- NFR-249-03（UI 文字可經設定覆寫）未做：目前為常數 `PRODUCT_NAME`，留待 REBRAND 後續批次決定設定鍵。
-- 預打字（prompt 出現前已輸入整行）時，`\x1b[2K` 會清到 prompt 列而非 footer 列，僅外觀影響，測試 d018c 通過。
-- `--version`／`--help` 文字改名屬 REBRAND-oh-my-jet-1，本 PR 不動。
+## 驗收條件
+- AC-249-01：代碼層面已修正啟動順序，welcome 單元測試 5/5 通過，cargo test --workspace --no-fail-fast 綠燈（pty 時序測試 d018_input_echo、sa201_paste_collapse 為 flaky，單獨重跑皆通）。
+- AC-249-02：welcome.rs 標題為 `Welcome to oh my jet!`，不含 Claude Code（單元測試已驗證）。
+- AC-249-03／04／05：既有實作已符合（邊框寬度一致、Suggestions 在下方、prompt_with_footer 將 footer 置於提示列下一行），本 Redo 不變更。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+## 驗證
+- cargo check --workspace --tests：通過
+- cargo test --workspace --no-fail-fast：通過（重跑後全綠）
+- welcome 單元測試：5/5 通過
 
-**已合入：** PR #154 23aa7bfe9b41a137b2207bd0577ccbe780640b29（pr_merge.py）
+**純文件：** 否
+
+**已合入：** PR #268 17a8b1eb735dce3882f92be2ba4dbb424f5cb3b3（pr_merge.py）
