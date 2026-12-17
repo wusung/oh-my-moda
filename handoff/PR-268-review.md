@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-268-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 18d3d41161284b0ba1fc1c251197c7ce6d9029d8
+**Review：** PASS
+
+SA-255（PR #268）：diff 僅 2 檔，12＋／2−。`docs/notes/swe/SA-255.md` 為新增的 swe 執行筆記（checks.md 已列為預期非問題檔案）；`crates/oh-my-moda-cli/src/interactive.rs` 僅將 `load_settings` 移至 `ommd_version()` 與「Type /help for available commands.」印出之前，並補充 FR-249-01 註解，未碰 `welcome.rs`。
+
+驗收條件與 REQ 核對：
+- AC-249-01（FR-249-01）：修正後啟動端子輸出（驗收腳本 SA-255.sh 以 `script … 2>&1` 捕捉）首四行依序為 `Session → warning → 版本號 → Type /help`，符合「前三行含純文字 warning、Session 資訊、版本號；第四行 Type /help」。`app.rs` 建立會話時已印 `Session`；`load_settings` 移前後，warning 與 `--permission-prompts auto` 提示即於版本號前印出。分支聲明 `cargo test --workspace` 與 welcome 單元測試 5/5 已綠。
+- AC-249-02（FR-249-02）：`welcome.rs` 已採 `PRODUCT_NAME="oh my jet"`，標題為 `Welcome to oh my jet!`；以 Grep 全庫確認不含任何 `Welcome to Claude Code` 歡迎標題，代碼層面已符合。部署建置 @78bf1e5c 尚未套用品牌化屬建置交付問題，非本 PR 代碼缺陷，不在本次變更範圍。
+- AC-249-03／04／05：本 Redo 不變更；現有實作已符合（邊框寬度一致、Suggestions 渲染於歡迎框下方並帶編號、`prompt_with_footer` 將 footer 置於提示列下一行）。
+
+審查檢查點：無巢狀重複目錄、無備份／暫存檔、無衝突標記、未改 scripts／hooks／.claude／.github／AGENTS.md、無資源類／策略路徑、無憑證、`crates/` 外無 `.rs`；diff 與工作樹 main 狀態可乾淨對接。
+
+觀察（非缺陷，不阻塞合併；建議平台文件化）：AC-249-01 字面寫「標準輸出前三行」，但 warning 與 Session 確實由 `setup.rs` 與 `app.rs` 的 `eprintln!` 印至 stderr；僅在端子合併輸出（驗收腳本實際方式）中符合。若平台採純 stdout 解讀，需另行裁定（改印 stdout 會牴觸既有「stdout 維持機器可讀」設計）。
