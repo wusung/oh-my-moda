@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-258-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5d68dca96879ea8f7b187054e35d5012f81ce7cb
+**Review：** PASS
+
+SA-085：doctor 子命令現依 CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC 切換 Auto-updates 顯示（disabled 時不測試 API 連線），符合 FR-065-06 與 AC-065-03；整合測試自行設定該環境變數，斷言不再依賴 CI shell 環境，修復 CI doctor_prints_all_required_check_sections 失敗；AC-065-01／02／04 及輸出格式（縮排、標點、yes/no）未變更。diff 只動了 doctor.rs 與其測試，並補錄 docs/notes/swe/SA-085.md 結果與根因；無備份暫存檔、無巢狀重複目錄、無 scripts／hooks／憑證，與任務範圍相符，無明顯正確性缺陷。
