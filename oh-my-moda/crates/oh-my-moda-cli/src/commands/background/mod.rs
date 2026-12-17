@@ -10,11 +10,11 @@ mod respawn;
 mod stop;
 mod store;
 
-pub(crate) use store::{BackgroundSessionStore, register_bg_session};
-pub(crate) use {agents::run as agents_run, attach::run as attach_run};
-pub(crate) use {kill::run as kill_run, logs::run as logs_run, rm::run as rm_run};
-pub(crate) use stop::run as stop_run;
-pub(crate) use respawn::run as respawn_run;
+pub(crate) use self::store::{BackgroundSessionStore, register_bg_session};
+pub(crate) use {self::agents::run as agents_run, self::attach::run as attach_run};
+pub(crate) use {self::kill::run as kill_run, self::logs::run as logs_run, self::rm::run as rm_run};
+pub(crate) use self::stop::run as stop_run;
+pub(crate) use self::respawn::run as respawn_run;
 
 /// Background session management subcommands (`ommd background <subcommand>`).
 /// Mirrors `claude agents`/`attach`/`logs`/`stop`/`kill`/`rm`/`respawn`
