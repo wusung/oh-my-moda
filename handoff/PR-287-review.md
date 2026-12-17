@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-287-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** bb9c47f88f57dadfb7a983903a4001667c291834
+**Review：** PASS
+
+判定摘要：PR #287（SA-203-swe-20261639）已補齊部署失敗的三個條件：#2 `/plan` 列於 `get_help` 並真切換 `PlanModeState`（slash_commands.rs）；#4 `ExitPlanMode` 寫入 `<session-id>-<seq>.md`（目錄 0700、檔案 0600）至 `plansDirectory`，具 TTY 審批選單（accept-auto/accept-manual/keep-planning，非 TTY 不彈出），核准後切換模式、寫入失敗則回傳錯誤且不變更模式；#6 `--permission-mode plan` 旗標已解析並寫入 `settings.permissions.mode`（args.rs、interactive.rs）。`loop_.rs` 以與工具共享的 `PlanModeState` 判定 plan 模式，唯讀工具照常執行、非唯讀回傳 placeholder 並 `continue`（不執行）。所有被改簽名的呼叫處均已更新（agent.rs、tools.rs、default.rs、plugin/mod.rs、test_plan_mode.rs），`tools/tests.rs` 未呼叫被改簽名函式，無編譯斷連風險。`render.rs` 狀態行明示「Shift+Tab not supported」（AC-203-07），新增 `docs/usage.md` 並連結 REQ-203（AC-203-08）。未發現明顯正確性 bug、無與任務無關的改動、無憑證、無備份/暫存檔、無衝突標記、無巢狀重複目錄。其餘驗收條件（如 AC-203-05 plan 檔豁免）任務自註標為 ⏭，交由平台後續測試，不阻本批合併。
