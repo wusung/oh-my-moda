@@ -64,3 +64,5 @@ AC-079-03 的伺服器端 long-lived token 簽發／驗證與 AC-079-04 的撤�
 PR 開立後由推進器規則 10b-pr 開 review tab 審查；merge-guard、CI、review 通過且分級 auto 後由 pr-merge.sh 以 `gh pr merge` 合併。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #265 335bf7d39f6c16d83fb09c6fb4fd94e5d7926c2d（pr_merge.py）
