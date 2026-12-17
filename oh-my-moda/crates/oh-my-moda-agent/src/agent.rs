@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
 use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
@@ -22,6 +23,8 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Loaded output styles (built-in + custom) and the current selection (REQ-075).
+    pub output_styles: OutputStyleSet,
     /// Manager for agent types and subagents.
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
@@ -200,6 +203,7 @@ impl Agent {
             model,
             tools: HashMap::new(),
             settings,
+            output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
             subagent_manager: subagent_manager.into(),
             skill_manager,
             claude_md_content: None,
@@ -468,6 +472,15 @@ impl Agent {
         &mut self.tools
     }
 
+    /// REQ-075: 回傳目前選中輸出風格的系統提示片段（未選中或 Default 則回傳 None）。
+    fn output_style_system_part(&self) -> Option<String> {
+        let style = self.output_styles.selected()?;
+        if style.content.is_empty() {
+            return None;
+        }
+        Some(format!("Output style ({}):\n{}", style.name, style.content))
+    }
+
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
@@ -484,7 +497,6 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
@@ -524,6 +536,8 @@ impl Agent {
                 system_parts.push(section);
             }
         }
+        // REQ-075: apply the selected output style to the system prompt.
+        self.output_style_system_part().map(|p| system_parts.push(p));
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
@@ -549,10 +563,8 @@ impl Agent {
         if scratchpad.enabled {
             loop_.set_scratchpad_dir(scratchpad.dir.clone());
         }
-
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
-
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
         // truncated to the configured budget (drops oldest whole turns first,
@@ -600,7 +612,6 @@ impl Agent {
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
         }
-
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,
         // the reported model name, and an explicit session id.
@@ -612,7 +623,6 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-
         let result = loop_.run(prompt.clone(), arguments).await;
 
         // SA-046: auto-capture key decisions from this run into the project memory.
