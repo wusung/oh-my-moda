@@ -15,7 +15,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
-use crate::classifier::{classifier_gate, ClassifierDecision, classifier_model_from_env};
+use crate::classifier::{ClassifierDecision, classifier_model_from_env};
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
