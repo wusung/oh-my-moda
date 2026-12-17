@@ -34,3 +34,9 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+裁決（已更新）：出版 v0.7.0-rc.1 因 cherry-pick bf49153（SA-203）衝突失敗，已以本線為基底修並建立 backport。
+- SA-070：已 seal c3e7d33eef18，--plan-picks 顯示 MERGE SA-070-backport-v0.7.0@c3e7d33 取代 4f380db（含 revert）。
+- SA-202：swe-20261653 commit 810da45a8，已 seal → BACKPORT OK 810da45a874d。--plan-picks 顯示 MERGE SA-202-backport-v0.7.0@810da45 取代 98b378f。
+- SA-203：已執行 `backport-register.sh SA-203 0.7.0` 建立分支 `SA-203-backport-v0.7.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-203-backport-v0.7.0`（基底切點 main 7605b1f，head 登記中），派工交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-backport-v0.7.0-rel-swe.md`。等待 swe 名額釋放（當前 4/4 滿）後派 swe 解決 cherry-pick bf49153 衝突並 commit，然後執行 `backport-register.sh --seal SA-203-backport-v0.7.0`。驗證方式：swe 回覆 `git log --oneline -3` 與 `git status --short`；triage `--seal` 後 `--plan-picks 0.7.0` 不再列 PICK bf49153，改列 MERGE backport。
+--plan-picks 0.7.0 當前：picks=3（SA-203 PICK bf49153、SA-202、SA-070 backport）reverts=0 skipped=11。v0.7.0-rc.1 出版阻斷仍由 SA-203 擋，等待 swe 名額釋放後立即派工。
