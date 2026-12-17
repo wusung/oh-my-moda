@@ -4,18 +4,48 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
 /// 已安裝外掛的註冊資料，持久化於 `~/.ommd/plugins/registry.json`。
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct InstalledPlugin {
     pub name: String,
     pub version: String,
     pub enabled: bool,
     pub source: String,
     pub installed_at: String,
+    /// 非機密選項；受管理導向時從來源外掛繼承（REQ-267 FR-267-03）。
+    #[serde(default)]
+    pub options: serde_json::Value,
 }
 
-#[derive(Debug, Default, Serialize, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginRegistry {
     pub plugins: Vec<InstalledPlugin>,
+}
+
+/// 依 `pluginRedirects` 受管理設定將 registry 導向：來源外掛的 `enabled` 與
+/// 非機密 `options` 繼承給受管理副本；未列入清單的外掛不受影響（NFR-267-01）。
+pub(crate) fn apply_plugin_redirects(
+    reg: &PluginRegistry,
+    redirects: &oh_my_moda_config::settings::PluginRedirectsSettings,
+) -> PluginRegistry {
+    let mut out = reg.clone();
+    for plugin in &reg.plugins {
+        if let Some(target) = redirects.redirect_for(&plugin.name) {
+            if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
+                entry.enabled = plugin.enabled;
+                entry.options = plugin.options.clone();
+            } else {
+                out.plugins.push(InstalledPlugin {
+                    name: target.clone(),
+                    version: String::new(),
+                    enabled: plugin.enabled,
+                    source: format!("managed-redirect:{}", plugin.name),
+                    installed_at: plugin.installed_at.clone(),
+                    options: plugin.options.clone(),
+                });
+            }
+        }
+    }
+    out
 }
 
 /// 回傳註冊檔路徑，必要時建立目錄。
@@ -65,3 +95,6 @@ pub(crate) fn find_plugin(reg: &PluginRegistry, plugin: &str) -> Option<usize> {
         .iter()
         .position(move |p| p.name == plugin || (match_by_dir && p.name == key))
 }
+
+#[cfg(test)]
+mod tests;
