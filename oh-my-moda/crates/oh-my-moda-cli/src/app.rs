@@ -1,4 +1,5 @@
 use crate::*;
+use crate::commands::install::InstallArgs;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -737,6 +738,7 @@ async fn run_command(
         Some(Commands::UsageCredits) => {
             commands::usage::run_usage_credits();
         }
+        Some(Commands::Install(args)) => commands::install::run(args).await,
         Some(Commands::Update) => commands::update::run().await,
     }
 }

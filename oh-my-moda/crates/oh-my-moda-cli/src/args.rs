@@ -1,4 +1,5 @@
 use crate::*;
+use crate::commands::install::InstallArgs;
 use crate::commands::args::agent_prompt::AgentPromptArgs;
 use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
@@ -586,6 +587,8 @@ pub(crate) enum Commands {
         #[arg(short = 'y', long, num_args = 0..=1, value_name = "DIGEST")]
         yes: Option<Option<String>>,
     },
+    /// 安裝 Claude Code 原生建置（REQ-102）。[target] 為 stable、latest 或特定版本號。
+    Install(InstallArgs),
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
