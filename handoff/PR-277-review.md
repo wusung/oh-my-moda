@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-277-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+SA-098（PR #277，head 4d755d86b14f95b21e835cf9e5dad992d1f067f9）實作 REQ-078 使用者自訂快捷鍵：新增 `ommd keybindings` 子命令（產生/驗證 ~/.claude/keybindings.json）、`KeybindingsIndex` O(1) 雜湊索引，並對保留鍵／未知 context／未知 action／重複綁定／不正確按鍵發出逐條警告；語義錯誤僅略過該 binding，不使 CLI 啟動失敗（NFR-078-02）。已核對 AC-078-01~07 與 FR-078-01~06（會話層熱載入與 3 秒 chord 逾時由會話層負責，不在此子命令範圍）。前四輪回退的缺陷（meta 修飾鍵歸入錯誤旗標、保留鍵命中未 continue、run() 解析失敗 exit(1)、`ctrl+ k` 警告不可達）在本 head 皆已修正；scripts/module-baseline.json 僅下修 settings.rs 1529→1519 與 interactive_loop 277→270，皆以 module_lint 實測值為準，未引入新違規；未見無關改動、備份暫存檔、衝突標記或憑證；commit 訊息皆含 SA-098。
+
+**Head：** 4d755d86b14f95b21e835cf9e5dad992d1f067f9
+**Review：** PASS
