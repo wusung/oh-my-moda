@@ -226,7 +226,6 @@ pub struct Args {
     /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
     #[arg(value_name = "PROMPT", num_args = 0..)]
     pub(crate) prompt: Vec<String>,
-
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
@@ -510,6 +509,8 @@ pub(crate) enum Commands {
         #[arg(long)]
         metadata: Option<String>,
     },
+    /// 受理程式執行（REQ-108）：`[path]` 將該程式加入允許清單；省略則列出最近變更的程式。
+    AcceptProgram { #[arg(value_name = "PATH")] path: Option<PathBuf> },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
     #[command(subcommand)]
@@ -591,7 +592,6 @@ pub(crate) enum Commands {
     /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
     UsageCredits,
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum PluginCommands {
     /// Install a plugin

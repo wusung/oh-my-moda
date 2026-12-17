@@ -1,4 +1,5 @@
 pub(crate) mod args;
+pub(crate) mod accept_program;
 pub(crate) mod agent_prompt;
 pub(crate) mod auto_mode;
 pub(crate) mod auth;
