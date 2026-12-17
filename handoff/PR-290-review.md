@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-290-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5c46da8ce31445c9cb2e778dbf980ada7a0173c2
+**Review：** PASS
+
+判定摘要：PR #290（pr/release-backport-exclude）修正 release.sh 對計畫排除任務的 revert 處理，解決 v0.7.0-rc.1 SA-070 出版阻斷。變更：1) release.sh 允許 backport 分支上已解衝突的 revert 取代本線 revert（backport_cover.py），封存後分支被刪仍以登記 head 合併；2) 新增 scripts/py/backport_cover.py 及單元測試 test_backport_cover.py；3) release-e2e.sh 補 RX 段測試；4) 兩個 reference 文檔同步記錄新流程。無 crates/ 代碼變更、無憑證外洩、無備份暫存檔、無衝突標記。build 本身不改動，CI 以 GitHub Actions 唯一判定。建議合入 main（platform 以 merge commit 合併；碰 scripts/ 屬資源類/策略面路徑，合併後不自動推，由使用者在 GitHub 執行）。
