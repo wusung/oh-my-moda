@@ -32,3 +32,5 @@ b856bca4 SA-221: 實作登入功能（REQ-221）
 PR 紀錄: handoff/SA-221-merge-platform.md
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #269 2f7704f8f6f070cc100cbb90f092691350fc864f（pr_merge.py）
