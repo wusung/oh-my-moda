@@ -560,6 +560,12 @@ pub(crate) enum Commands {
     Background(BackgroundCommands),
     /// Checkpointing / rewind management (REQ-074 / FR-074-01～08).
     Checkpoint(CheckpointArgs),
+    /// Visualize current context window usage as a colored grid (REQ-080).
+    Context {
+        /// Pass `all` to expand the per-item breakdown (default: compressed grid).
+        #[arg(value_name = "MODE")]
+        mode: String,
+    },
     /// Diagnose installation health (REQ-065).
     Doctor,
     /// Purge local project data (REQ-069).
