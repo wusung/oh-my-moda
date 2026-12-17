@@ -2,13 +2,13 @@
 **PR:** #273 https://github.com/wusung/oh-my-moda/pull/273
 **分支：** SA-095-swe-20261602
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261602
-**Head：** c5d5a6fc02decc4dfbcfc05a81ba92c9ac9611dd
+**Head：** 175f4a8d384d77243466064e41e1399053521074
 **標題：** SA-095 Output style（輸出風格切換）：/output-style 指令與自訂風格載入
-**開立：** task_pr.py 2026-12-17 17:59:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 18:40:20（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-095
-標題: Output style（輸出風格切換）
+標題: Output style（輸出風格切換）：修正 PR #273 review 退回三項
 分支: SA-095-swe-20261602
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261602/oh-my-moda
 派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/swe-20261602.md
@@ -17,30 +17,26 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261602/oh-my-moda
 相依: REQ-011-config-layers（settings 層級與 .claude/settings.local.json 寫入）、REQ-003-slash-commands（/output-style 作為內建 slash command）
 
 git log --oneline main..HEAD:
+175f4a8d SA-095: 修正 Output style 三項缺陷
 c5d5a6fc SA-095: 實作 Output style（輸出風格切換）指令與自訂風格載入
 bf221e53 SA-095: implement output style (/output-style command)
 
-改了哪些檔與原因:
-- crates/oh-my-moda-config/src/output_style.rs（新）：OutputStyle / OutputStyleSet，內建 Default/Proactive/Concise/Explanatory/Learning 五種風格；從 ~/.claude/output-styles、專案 .claude/output-styles（巢狀，最近者優先）、managed policy (/etc/oh-my-moda/output-styles)、plugin output-styles 載入 *.md；frontmatter 支援 name/description/keep-coding-instructions/force-for-plugin，未知欄位靜默忽略，YAML 解析失敗以檔名載入且不中斷會話。
-- crates/oh-my-moda-config/src/output_style/tests.rs（新）：13 筆單元測試（內建風格、frontmatter 解析、未知欄位、壞 YAML 退回、無 frontmatter、遞迴載入、巢狀最近者優先）。
-- crates/oh-my-moda-config/src/lib.rs：註冊 output_style 模組並重新輸出。
-- crates/oh-my-moda-config/src/settings.rs：新增 output_style（outputStyle）欄位；將 .claude/settings.local.json 加入 project 層候選路徑（最優先）。
-- crates/oh-my-moda-agent/src/agent.rs：新增 output_styles 欄位，於 Agent::new 載入所有風格；system_prompt_parts() 將選中風格指令注入系統提示（自下一則訊息生效，Default 為空不注入）；run() 函式長度縮減至模組化上限以內。
-- crates/oh-my-moda-agent/src/slash_commands.rs：新增 /output-style [style]；無參數列出可用風格並標示目前項（*）；有參數切換（不分大小寫），選擇寫入 .claude/settings.local.json 的 outputStyle；未知風格回報錯誤。
+本次修正與原因（回應 SA-095-verify-fail.md 三項失敗）：
+1. OutputStyleSet.selected() 對 settings.outputStyle 改用大小寫敏感比對（新增 find_exact）；拼錯（如 outputStyle: "explanatory"）退回 Default，不報錯。/output-style 指令路徑保持不分大小寫（find），符合 FR-075-02。
+2. Agent::new 建立 OutputStyleSet 後，從 settings.output_style 種子 selected，讓 .claude/settings.local.json 的 outputStyle 在新會話生效（FR-075-05 / AC-075-02）。
+3. 依 keep-coding-instructions 旗標處理內建 SWE 指令：自訂風格 false（預設）時 system_prompt_parts 移除 core system prompt，true 時保留（AC-075-06）。
 
-驗收條件（REQ-075 AC-075-01~06）:
-- /output-style concise 後下一則回應為 ≤3 句且無前言；outputStyle 已寫入 .claude/settings.local.json。
-- 設定 outputStyle 為不符任何已載入風格名（如小寫拼錯）時退回 Default，不報錯中斷；/output-style Explanatory（指令路徑）正確切換（指令不分大小寫，設定值大小寫敏感）。
-- 建立 .claude/output-styles/terse.md（name: Terse）後 /output-style 列表出現 Terse；子目錄巢狀放置以最接近工作目錄者為準。
-- frontmatter 含未知欄位時仍以檔名載入；YAML 語法錯誤時同樣載入且不影響其他風格。
-- 切換到 Explanatory 後工具呼叫權限提示行為不變（風格不改變權限模式）。
-- keep-coding-instructions false（預設）下不含內建 SWE 指令約束；true 時保留。
+改了哪些檔與原因：
+- crates/oh-my-moda-config/src/output_style.rs：find 保留不分大小寫（供 /output-style 指令）；新增 find_exact（大小寫敏感）；selected() 使用 find_exact，失敗退回 Default。
+- crates/oh-my-moda-agent/src/agent.rs：Agent::new 呼叫 set_selected(settings.output_style)；system_prompt_parts 僅在自訂風格且 keep_coding_instructions 為 false 時移除 core_system_prompt。
+- crates/oh-my-moda-config/src/output_style/tests.rs：新增 selected_is_case_sensitive。
+- crates/oh-my-moda-agent/src/agent/tests.rs：新增 settings 種子、錯誤大小寫退回 Default、keep-coding-instructions false/true 行為測試。
+- docs/notes/swe/SA-095.md：本輪結果／根因／教訓。
 
-驗證:
+驗收條件（REQ-075 AC-075-01~06）：與 PR #273 相同，三項缺陷現已修正。
+驗證：
 - cargo check --workspace --tests：EXIT=0
 - cargo test --workspace --no-fail-fast：TEST_EXIT=0（d018 終端機回聲測試為環境/pty flaky，單獨跑通過，與此改動無關）
 - scripts/py/module_lint.py：MODULE-LINT OK
-
-git commit: c5d5a6fc（SA-095: 實作 Output style（輸出風格切換）指令與自訂風格載入）
 
 不合併 PR、不移除 worktree。

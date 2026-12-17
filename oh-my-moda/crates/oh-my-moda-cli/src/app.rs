@@ -701,6 +701,9 @@ async fn run_command(
         Some(Commands::Background(bg_cmd)) => {
             commands::background::run(bg_cmd);
         },
+        Some(Commands::Checkpoint(checkpoint_args)) => {
+            commands::checkpoint::run(checkpoint_args);
+        },
         Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
         Some(Commands::SetupToken) => commands::setup_token::run().await,
         Some(Commands::Mcp(mcp_cmd)) => {
