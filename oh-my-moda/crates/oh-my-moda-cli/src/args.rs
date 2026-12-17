@@ -624,11 +624,11 @@ pub(crate) enum PluginCommands {
         #[arg(long, action = clap::ArgAction::SetTrue)]
         force: bool,
     },
-    /// Validate a plugin's integrity and compatibility
+    /// Validate a plugin or marketplace manifest at <path>
     Validate {
-        /// Name of the plugin to validate
-        #[arg(value_name = "PLUGIN")]
-        plugin: String,
+        /// Path of the plugin directory or marketplace manifest to validate
+        #[arg(value_name = "PATH")]
+        path: String,
     },
     /// Show detailed information about a plugin
     Details {
@@ -638,12 +638,12 @@ pub(crate) enum PluginCommands {
     },
     /// Initialize a new plugin project
     Init {
-        /// Directory to create the plugin in (defaults to current directory)
-        #[arg(value_name = "DIRECTORY")]
-        directory: Option<String>,
         /// Name of the plugin
-        #[arg(long)]
+        #[arg(value_name = "NAME")]
         name: String,
+        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
+        #[arg(long, value_name = "DIRECTORY")]
+        directory: Option<String>,
         /// Description of the plugin
         #[arg(long)]
         description: Option<String>,
@@ -653,12 +653,12 @@ pub(crate) enum PluginCommands {
     },
     /// Create a new plugin project (alias for init)
     New {
-        /// Directory to create the plugin in (defaults to current directory)
-        #[arg(value_name = "DIRECTORY")]
-        directory: Option<String>,
         /// Name of the plugin
-        #[arg(long)]
+        #[arg(value_name = "NAME")]
         name: String,
+        /// Directory to create the plugin in (defaults to ~/.claude/skills/)
+        #[arg(long, value_name = "DIRECTORY")]
+        directory: Option<String>,
         /// Description of the plugin
         #[arg(long)]
         description: Option<String>,
