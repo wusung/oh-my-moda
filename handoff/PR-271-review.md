@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-271-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 599d52802eeebc318af0c7bdab95ea283fa6d5bc
+**Review：** FAIL
+
+- SA-180｜實作缺陷｜docs/bootstrap/ommd-watch.md 新增 8 筆 SA-123-swe-ommd 監看日誌（2026-12-17 17:06–17:15），非本任務實作亦非本任務筆記（docs/notes/swe/SA-180.md），違反驗收條件「git diff main 僅含本任務允許檔＋本任務筆記，未動非本任務 handoff/ 與 docs」；允許清單為 8 個 crates/ 實作檔＋scripts/module-baseline.json＋docs/notes/swe/SA-180.md，ommd-watch.md 不在列，且與 commit 訊息「SA-123 運行日誌不進 PR diff」相違。classifier/tests.rs 刪除 classify_error 與 summarize_args_multibyte_does_not_panic 測試，loop_/tests.rs 刪除 safeguard_cryptanalysis_switches_to_alternative（AC-245-01/02），本 PR 修正的 FR-180-06 多位元組截斷缺失無回歸測試；Settings::classifier_model() 僅讀 shell 變數，未實作 settings env 區塊與 shell＞settings 優先序（FR-180-03／AC-180-03），debug_log 移除毫秒時間戳（FR-180-07 稽核紀錄時間戳來源不明）；以上兩項已於 SA-180.md 歸檔為待 lead／PM 裁決，合併前須釐清。AgenticLoop 移除 parent_tool_use_id 欄位，刪除了 REQ-071 轉發子代理事件標記的既有結構，與本任務範圍無關。
+
+審查已全部讀完 PR.part-00.diff／PR.part-01.diff（11 檔，684＋／513－）、checks.md 與 files.txt，並對照 REQ-180-auto-mode-classifier-model.md；分類器 fail-closed 邏輯與 summarize_args 截斷修正本身無明顯誤碼，但上述缺陷使 PR 不符合「僅含本任務允許檔＋筆記」驗收。請改正：以 git checkout main -- docs/bootstrap/ommd-watch.md 還原、補回 summarize_args 多位元組截斷與 classify_error 分類的回歸測試、釐清 settings env 區塊解析與 debug 時間戳，完成後重推並重新送 review；build/test/lint 由 merge-guard 與 CI 另判。
