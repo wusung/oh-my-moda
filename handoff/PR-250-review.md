@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-250-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5ac8cc1efe62cab8933e53a61f99df8194affd74
+**Review：** FAIL
+
+PR diff 範圍正確：僅含 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json），無非本任務異動、無巢狀重複目錄、無備份暫存檔、無衝突標記、無憑證；scripts/module-baseline.json 為本任務列明之檔。核心 fail-closed 分類器（allow/deny 解析、錯誤分類、debug log 欄位 `classifier_request_started`/`model=`/`classifier_request_<result>`、互動與 -p 失敗路徑）實作完整，module_lint 基準同步下修（無基準上調）。
+
+但 REQ-180 多項驗收條件與功能需求未實現：(1) `CLAUDE_CODE_AUTO_MODE_MODEL` 僅讀取 shell 環境變數（`std::env::var`），未從 `~/.claude/settings.json` 的 `env` 區塊讀取，也未實作 shell ＞ settings 解析優先序（settings.rs 已有 `claude_settings_env()`／`lookup_env()` 基礎，loop_.rs 未呼叫）（FR-180-03、AC-180-03）；(2) `set_debug_sink()` 未由 CLI 呼叫，`--debug-file` 不生效，分類器 debug 強制寫入 stderr，且各 debug 行無「時間戳」（FR-180-07、AC-180-07）；(3) `CLAUDE_CODE_AUTO_MODE_MODEL=""` 被靜默視為未設定，未在 debug log 寫入忽略原因（AC-180-08、FR-180-04）；(4) `/status` 未顯示分類器使用的模型（FR-180-08；swe 筆記亦承認為未實作）；(5) `--help` 與 docs 未記載該變數的名稱、預設、範例與失敗行為（FR-180-10、AC-180-10）；(6) 互動模式下分類器失敗一律強制詢問，未檢查 `permissions.denyInsteadOfPrompting: true`（依 REQ-128 應直接拒絕）（FR-180-05(a)）；(7) `classify_error` 將 transport 錯誤（連線拒絕／DNS）統一歸為「逾時」、非 404 的 4xx 歸為「服務不可用」（FR-180-06）；`summarize_args` 的 `&s[..80]` 於多位元組字串非字元邊界會 panic，而工具引數來自使用者輸入。次要：`Classifier::new` 永不傳回 None，`classifier_gate` 的 None 分支為死碼。
+
+- SA-180｜實作缺陷｜REQ-180 驗收條件未完全達成：settings env 區塊的 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序未實作（AC-180-03）；--debug-file 未接線且 debug 行無時間戳（AC-180-07／FR-180-07）；空值忽略原因未記錄（AC-180-08）；/status 未顯示分類器模型（FR-180-08）；--help／docs 未記載該變數（AC-180-10）；互動模式未檢查 denyInsteadOfPrompting（FR-180-05(a)）；錯誤分類不精確且 summarize_args 多位元組截斷可能 panic（FR-180-06）。建議退回原分支補實作後重推，再以 module_lint、cargo check、cargo test 做最終判定。

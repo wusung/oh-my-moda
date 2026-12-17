@@ -176,3 +176,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #250 review agent FAIL（head 5ac8cc1efe62cab8933e53a61f99df8194affd74）
+**來源：** 任務分支 `SA-180-swe-20261556` 的 PR #250 review agent FAIL（head 5ac8cc1efe62cab8933e53a61f99df8194affd74），PR https://github.com/wusung/oh-my-moda/pull/250
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-180｜實作缺陷｜REQ-180 驗收條件未完全達成:settings env 區塊的 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序未實作（AC-180-03）；--debug-file 未接線且 debug 行無時間戳（AC-180-07／FR-180-07）；空值忽略原因未記錄（AC-180-08）；/status 未顯示分類器模型（FR-180-08）；--help／docs 未記載該變數（AC-180-10）；互動模式未檢查 denyInsteadOfPrompting（FR-180-05(a)）；錯誤分類不精確且 summarize_args 多位元組截斷可能 panic（FR-180-06）。建議退回原分支補實作後重推，再以 module_lint、cargo check、cargo test 做最終判定。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
