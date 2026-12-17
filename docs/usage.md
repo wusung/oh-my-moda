@@ -546,6 +546,12 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 （對應 SA-039）
 
+### --forward-subagent-text 旗標（對應 SA-091）
+
+`--forward-subagent-text` 旗標啟用 stream-json 模式下的子代理文字轉發，將子代理輸出以結構化 JSON 形式回傳至父代理，適合程式化處理子代理回應。
+
+（對應 SA-091）
+
 ### replay user messages（對應 SA-049）
 
 `replay user messages` 在 stdin 重播路徑中輸出使用者訊息，並在 `print!` 後加 `io::stdout().flush()`，修復管線下 stdout 全緩衝導致重播內容遺失。
