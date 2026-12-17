@@ -160,6 +160,19 @@ ticket FIX-ZT-E 1; g add handoff/FIX-ZT-E.md; GIT_COMMITTER_DATE="$(date -d '-40
 u 'blocker_idle_scan | grep "^FIX-ZT-E" | cut -f3'
 chk "B1 git 首次 commit 40 分鐘前、mtime 剛改 → 建立時間以 git 為準（≥ 2300 秒）"  bash -c '[[ $1 =~ ^[0-9]+$ ]] && [ "$1" -ge 2300 ]' _ "$OUT"
 rm -f "$R/handoff/FIX-ZT-E.md"
+# backport 出版阻斷單（2026-12-18 SA-070：分支已 --seal、同分支已有新派工單仍被催、最後上報使用者）：scripts/py/blocker_backport.py
+rm -f "$R/handoff/FIX-ZT-A.md"; BB=ZT-901-backport-v0.9.0; BPF=$HOME/.local/state/oh-my-moda/release/backports; mkdir -p "${BPF%/*}"; : > "$BPF"; g branch -f "$BB" main
+ticket "$BB-swe-77" 30 "**Worktree:** $R-wt/$BB"
+scan; chk "BP1 backport 單：分支未登記 → 閒置（出版線＝2）"  eq "$OUT" "$BB-swe-77	2"
+echo "$BB ZT-901 0.9.0 - $(g rev-parse main) -" >> "$BPF"
+scan; chk "BP2 已登記但未封存（head＝-）→ 仍閒置"  eq "$OUT" "$BB-swe-77	2"
+echo "$BB ZT-901 0.9.0 $(g rev-parse "$BB") $(g rev-parse main) -" >> "$BPF"
+scan; chk "BP3 已封存且 head＝分支 tip → 已結、不閒置"  eq "$OUT" ""
+g update-ref "refs/heads/$BB" "$(g commit-tree -p main -m bp-more "main^{tree}")"
+scan; chk "BP4 封存後分支又有新 commit（head≠tip）→ 恢復閒置"  eq "$OUT" "$BB-swe-77	2"
+ticket "$BB-swe-78" 20 "**Worktree:** $R-wt/$BB"
+scan; chk "BP5 同分支有較新的派工單 → 舊單已結，只剩新單閒置"  eq "$OUT" "$BB-swe-78	2"
+rm -f "$R/handoff/$BB-swe-77.md" "$R/handoff/$BB-swe-78.md" "$BPF"
 
 ########################################################################
 echo "== B2 名額與建議搶佔對象"
