@@ -722,5 +722,6 @@ async fn run_command(
         Some(Commands::Sandbox(sandbox_args)) => {
             commands::sandbox::run(sandbox_args);
         }
+        Some(Commands::Update) => commands::update::run().await,
     }
 }

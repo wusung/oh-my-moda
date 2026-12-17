@@ -25,3 +25,5 @@
 
 ## 分支
 SA-092-swe-20261574（commit 2c75859d）
+
+**已合入：** PR #260 5d9b89e110a00c2e004466ecf54da1672467ff36（pr_merge.py）

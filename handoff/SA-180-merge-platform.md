@@ -2,28 +2,26 @@
 **PR:** #250 https://github.com/wusung/oh-my-moda/pull/250
 **分支：** SA-180-swe-20261556
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-**Head：** 3b9e1d589679c03f430dc0375f3a4a09c9d4eedd
-**標題：** REQ-180 auto mode 權限分類器乾淨重實作（修正 module_lint 違規）
-**開立：** task_pr.py 2026-12-17 09:15:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** 2b06ecbd6e23d58b69ea877e9f4f9508ea648634
+**標題：** REQ-180 auto mode 權限分類器乾淨重實作（修正 module_lint 違規，PR diff 僅含本任務 7 檔）
+**開立：** task_pr.py 2026-12-17 10:08:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-180
 分支: SA-180-swe-20261556
-Worktree 路徑: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556/oh-my-moda
-
-git log --oneline main..HEAD:
-3b9e1d58 SA-180: 修正 PR #250 與 main 的衝突（合入 main 後 docs/bootstrap/ommd-watch.md 取主線版本，SA-110 triage log 不進 PR diff），僅保留 SA-180 實作檔；下修 module_lint baseline；補 2026-12-17 swe-20261571 修正筆記
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
+交接單: handoff/SA-180-swe-20261578.md
 
 本次修正與原因：
-- PR #250 與 main 衝突（head 89737fa0）：在本 worktree 執行 `git merge main`（不 rebase、不碰 origin/，符合 guards.md Git Worktree §7），主線 385a7647 已修復 main CI。docs/bootstrap/ommd-watch.md 衝突取 main 版本，使隨主線帶入的 SA-110 triage log 不進入 PR diff。
-- 移除先前輪次夾入的非本任務 handoff/ 與 SA-078 文件異動（docs/qa/SA-078.md、docs/test-reports/SA-078.md、handoff/PR-253-done-platform.md、handoff/PR-258-review.md、handoff/SA-078-merge-platform.md、handoff/SA-083-swe-20261572.md、handoff/SA-085-merge-platform.md 已還原為 main 版本），使 PR diff 僅含 SA-180 實作檔。
-- 下修 scripts/module-baseline.json（loop_.rs 1370→1369、settings.rs 1531→1529、process_tool_call 128→127、interactive_loop 277→266，移除已符合 forward_subagent），無新違規、無基準上調，module_lint MODULE-LINT OK。
-- 補 docs/notes/swe/SA-180.md 2026-12-17 swe-20261571 修正筆記（結果／根因／教訓）。
+- PR #250 於 head 0e9ddc6a 被 merge-guard 連續擋下，verify-fail 原文：「task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-255-review.md……請 git checkout <merge-base> -- handoff/ 還原後重推」，分類實作缺陷。
+- 本輪以 `git checkout main -- <檔>` 將非本任務異動全部還原為 main 版本（28 檔：handoff/、docs/bootstrap/ommd-watch.md、docs/usage.md、docs/qa/SA-083.md、docs/test-reports/SA-083.md、oh-my-moda/docs/requirements/backlog.md、oh-my-moda/docs/notes/swe/SA-083.md、oh-my-moda/tests/acceptance/SA-083.sh、oh-my-moda/cli app.rs、args.rs、commands/mod.rs、commands/plugin/*、commands/update.rs/*），使 `git diff main --name-only` 僅剩 7 個 SA-180 實作檔；補 docs/notes/swe/SA-180.md 2026-12-17 swe-20261578 修正筆記（結果／根因／教訓）。
+- 實作檔與上一輪相同（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs），無新行為異動；未動 cli 行為邏輯與非本任務 docs。
 
-實作檔（與上一輪相同，無新行為異動）：classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json。未動 handoff/ 非本任務內容、cli 程式碼與非本任務 docs。
+git log --oneline main..HEAD:
+2b06ecbd SA-180: swe-20261578 修正 PR #250 merge-guard，僅保留本任務 7 個實作檔
 
 驗收條件：
 - module_lint MODULE-LINT OK（本機驗證，CI 仍為最終判定）。
 - cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告，無錯誤）。
-- cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過；--bin ommd 出現 commands::import::tests::build_plan_codex_extracts_model_from_toml 單一 flaky 失敗（單獨跑 76 passed, 0 failed；cli 預先存在 flaky，未動 cli 程式碼，非 SA-180 缺陷）。
-- PR 僅含 SA-180 相關檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json），未動 handoff/ 與非本任務 docs。
+- cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過；oh-my-moda-cli sa201_paste_collapse 為互動式測試，在本機沙盒無終端／moda 端點而失敗，屬預先存在環境問題，非 SA-180 缺陷（未動 cli 程式碼）。
+- PR 僅含 7 個 SA-180 相關檔，未動 handoff/ 與非本任務 docs。

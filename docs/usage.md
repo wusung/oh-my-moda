@@ -139,6 +139,17 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 - 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
 
 
+### plugin 指令族（SA-083）
+
+ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
+
+- `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
+- `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
+- `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+
+（對應 SA-083 / REQ-063）
+
+
 ### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
 
 - 當插件 zip 檔案內含非 UTF-8  編碼的檔名時，系統現在會略過該檔案而不造成 panic，提升穩定性。
@@ -253,3 +264,12 @@ ommd --config ./config.yaml -p "hello"
 ```
 
 （對應 SA-079 / REQ-022）
+
+### ommd update / ommd upgrade 指令（SA-092）
+
+ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+
+- `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
+- `ommd upgrade`：`update` 的別名，行為相同。
+
+（對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
