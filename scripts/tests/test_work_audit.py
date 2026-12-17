@@ -249,6 +249,26 @@ class Swe(Base):
         self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
         self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
 
+    def test_backport_ticket_sealed_or_superseded(self):
+        # 2026-12-18 SA-070：backport 分支已 --seal（head＝tip）或同分支有較新派工單 → 已結（同 pump 規則 3e，scripts/py/blocker_backport.py）
+        br = "SA-70-backport-v0.7.0"
+        self.ticket(f"{br}-swe-5.md", body=f"**Task ID:** {br}-swe-5\n**Worktree:** /x/{br}", age_min=90)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "未登記：仍列入")
+        self.branch(br)
+        head = self.git("rev-parse", br).strip()
+        reg = pathlib.Path(self.tmp.name) / ".local/state/oh-my-moda/release/backports"
+        reg.parent.mkdir(parents=True)
+        reg.write_text(f"{br} SA-70 0.7.0 - x -\n")
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "已登記未封存：仍列入")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 {head} x -\n")
+        self.assertIsNone(self.status(f"{br}-swe-5"), "已封存且 head＝tip")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 - x -\n")   # 重新登記（未封存）
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN")
+        self.ticket(f"{br}-swe-6.md", body=f"**Task ID:** {br}-swe-6\n**Worktree:** /x/{br}", age_min=80)
+        out = self.run_wa()
+        self.assertIsNone(self.status(f"{br}-swe-5", out), "同分支有較新的派工單")
+        self.assertEqual(self.status(f"{br}-swe-6", out)[0], "ORPHAN")
+
     def test_merge_ticket_named_differently(self):
         # 合併單檔名與 Task ID 不同（SA-205-merge-platform.md 交 SA-205-x-defect）：以合併單的 Task ID 欄認定已交
         self.ticket("SA-9-x-defect-swe-5.md", body="**Task ID:** SA-9-x-defect", age_min=90)

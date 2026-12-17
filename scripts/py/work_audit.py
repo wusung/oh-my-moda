@@ -11,7 +11,8 @@
            未結：Reply 區（「## Reply」到下一個「## 」標題，同 pump.sh is_reply_done）沒有結案標記（CLOSE_RE：blk_closed 的 Done／結案／作廢／取消／不需修，
            規則 1e 的規劃完成、10b 的裁決完成、needs_clarify 的釐清完成），也沒有引用其他交接單的絕對路徑（已派出／轉交，同 is_reply_done）。
            *-triage.md 只用 is_reply_done（規則 3c）。*-exclude-pm.md 另認 PLAN OK（roles.md pm 一節）。
-           *-swe-N.md（派工單）另認：已交合併單、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單。
+           *-swe-N.md（派工單）另認：已交合併單、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單、
+           backport 單（blocker_backport.py：提到的 backport 分支已封存且 head＝tip，或同分支有較新派工單；同 blk_closed）。
            BATCH-<id>-platform.md：main 有 docs/batches/<id>.md 即結（同 batch_open）；沒有但 batch-<id> 分支已不在 → 過期。
            進展證據：單本身的更新（mtime）、衍生單（其他交接單提到本單主幹）、相關 PR（標題／分支含主幹）、相關 commit（任一分支，標題含主幹）。
   blocker  出版阻斷單：release-status.sh 列出的 RELEASE-fail-*-triage.md、REGRESS-*-triage.md，加上規則 3d 的 BLOCKER 集合
@@ -61,6 +62,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+import blocker_backport as BB  # noqa: E402
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
@@ -560,6 +562,8 @@ def audit_handoffs(f, items, expired, blockers):
             if st is not None and st != "In Progress":
                 continue
             if any(mtime(q) > mtime(path) for q in by_task.get(tid, []) if q != path):
+                continue
+            if BB.done(str(f.root), BB.default_reg(), str(path), c):   # backport 分支已封存（head＝tip）或同分支有較新派工單（同 pump 規則 3e blk_closed，2026-12-18 SA-070）
                 continue
             kind = "swe"
             stem = tid
