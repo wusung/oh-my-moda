@@ -273,3 +273,18 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 - `ommd upgrade`：`update` 的別名，行為相同。
 
 （對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
+
+### ommd sandbox 子命令（SA-093 / REQ-073）
+
+`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+
+- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
+- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
+- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
+- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
+- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
+- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+
+沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+
+（對應 SA-093 / REQ-073 / AC-073-01～07）
