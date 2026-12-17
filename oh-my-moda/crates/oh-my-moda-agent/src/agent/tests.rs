@@ -110,3 +110,32 @@ async fn agent_run_without_system_prompt_sends_no_system_message() {
     let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
     assert_eq!(system_count, 1);
 }
+
+#[tokio::test]
+async fn system_prompt_has_base_prompt_with_append_after_it() {
+    // AC-202-03：未給 --append-system-prompt 時 system 訊息非空且含 base prompt；
+    // AC-202-03／04：給 append 時 base prompt 與 append 皆在系統訊息中，append 位於
+    // base prompt 之後（疊加不覆寫，CLAUDE.md 位於兩者之間，見 system_prompt_parts 順序）。
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    set_home(&isolated_home());
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+    let settings = Arc::new(Settings::default());
+    let mut agent = Agent::new(model, settings);
+    agent.set_default_agent_type(Some("default".to_string()));
+    agent.system_prompt_append = Some("APPEND_MARKER_XYZ".to_string());
+    let result = agent.run("Hello".to_string(), None).await;
+    assert!(result.is_ok(), "agent.run 必須成功：{result:?}");
+    let captured = prompts.lock().unwrap();
+    assert_eq!(captured.len(), 1, "應只捕獲一次模型請求");
+    let payload: serde_json::Value =
+        serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+    let msgs = payload.as_array().expect("messages must be an array");
+    assert_eq!(msgs[0]["role"], "system");
+    let sys = msgs[0]["content"].as_str().unwrap();
+    assert!(!sys.is_empty(), "base prompt 不得為空");
+    assert!(sys.contains("You are ommd"), "系統訊息必須含 base prompt");
+    let base_idx = sys.find("You are ommd").expect("base prompt 缺失");
+    let append_idx = sys.find("APPEND_MARKER_XYZ").expect("append 缺失");
+    assert!(base_idx < append_idx, "append 必須疊加在 base prompt 之後");
+}
