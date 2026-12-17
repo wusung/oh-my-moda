@@ -12,3 +12,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-17 18:22:38 PM —— dev 要做：(1) 修正 OutputStyleSet::selected() 對 settings 選用名稱使用不分大小寫比對，改為大小寫敏感，拼錯退回 Default（AC-075-02 / REQ-075 §5）；(2) 修正 Agent::new 建立 OutputStyleSet 時 selected 從 settings.output_style 種子，讓 .claude/settings.local.json 的 outputStyle 在新會話生效（FR-075-05 / AC-075-02）；(3) 依 REQ-075（已修訂 commit f4459ac0）實作 keep-coding-instructions：false（預設）時 system_prompt_parts / output_style_system_part 移除內建 SWE 指令，true 時保留（AC-075-06）。dev 不做：無。REQ：oh-my-moda/docs/requirements/sa/REQ-075-output-style.md（已修訂 commit f4459ac0；full prompt 開關 CLAUDE_CODE_SIMPLE_SYSTEM_PROMPT 已確定行動，ommd 支援該環境變數）。
+
+## 重驗：PR #273 CI FAIL（run 50033797100）（head 175f4a8d384d77243466064e41e1399053521074）
+**來源：** 任務分支 `SA-095-swe-20261602` 的 PR #273 CI FAIL（run 50033797100）（head 175f4a8d384d77243466064e41e1399053521074），PR https://github.com/wusung/oh-my-moda/pull/273
+**失敗項目**：CI FAIL（run 50033797100）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50033797100 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-095` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
