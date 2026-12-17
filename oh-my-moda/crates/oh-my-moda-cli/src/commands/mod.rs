@@ -15,3 +15,4 @@ pub(crate) mod plugin;
 pub(crate) mod session;
 pub(crate) mod setup_token;
 pub(crate) mod subagent;
+pub(crate) mod update;
