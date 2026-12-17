@@ -6,7 +6,6 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-
 mod context;
 pub mod sandbox;
 pub mod checkpoint;
@@ -51,10 +50,8 @@ where
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
-
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
-
 /// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
 ///
 /// Returns an empty map when the file or the `env` key is missing or invalid.
@@ -79,7 +76,6 @@ fn claude_settings_env() -> HashMap<String, String> {
     }
     map
 }
-
 /// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
@@ -102,7 +98,6 @@ fn env_or_claude(key: &str) -> Option<String> {
     }
     None
 }
-
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
@@ -168,13 +163,17 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
-
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    /// Selected output style (REQ-075). `None` means Default. Written to
+    /// `.claude/settings.local.json` by `/output-style`.
+    #[serde(default)]
+    #[serde(rename = "outputStyle")]
+    pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")]
     pub auto_mode: AutoModeSettings,
     #[serde(skip)]
@@ -182,7 +181,6 @@ pub struct Settings {
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
 }
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -206,12 +204,12 @@ impl Default for Settings {
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
+                output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
         }
     }
 }
-
 /// REQ-175：單一 settings 層中 policy 四鍵的原始解析結果。
 /// `None` = 該層未出現此鍵；`Some(Err(()))` = 型別錯誤（視同未設＋警告）；`Some(Ok(v))` = 有效值。
 #[derive(Debug, Clone, Default)]
@@ -899,6 +897,7 @@ impl Settings {
         let sandbox = section!("sandbox", SandboxSettings);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
+        let output_style = section!("outputStyle", Option<String>);
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
@@ -918,6 +917,7 @@ impl Settings {
             sandbox,
             checkpoint,
             auto_mode,
+            output_style,
             vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
@@ -1430,7 +1430,7 @@ fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        for f in [".claude/settings.local.json", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
