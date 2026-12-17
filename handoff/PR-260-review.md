@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-260-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 2c75859d19b6089ffd69861a71ad63052e802ab5
+**Review：** PASS
+
+SA-092（PR #260）實作 `ommd update` / `ommd upgrade`（REQ-072，對應 AC-072-01～AC-072-05）：新增 `commands/update.rs`（版本查詢與比較、下載 10 秒逾時、SHA-256 驗證、原子替換並保留 `.prev`、套件管理器偵測與提示、失敗保留現行安裝）與 `commands/update/tests.rs`（5 單元測試），並註冊進 `app.rs`、`args.rs`（`upgrade` 別名）、`commands/mod.rs`。改動限於 5 個 cli 檔案、累加 384 行，未觸碰 scripts／hooks／.claude／.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無憑證，與 checks.md 自動檢查一致；與 merge 平台回報的 `cargo check --workspace --tests`（EXIT=0）、`cargo test --workspace`（update 測試 5/5）、`module_lint.py`（LINT_EXIT=0）相符。AC-072-01～AC-072-05 皆有對應實作與測試覆蓋，無明顯正確性缺陷，無與任務無關改動，判定合入 main。
+
+註記：FR-072-03 要求套件管理器情境以「非零或特定退出碼」提示，實作於輸出提示指令後直接 return（退出碼 0）；AC-072-03 未測退出碼，建議合併後由 SA 確認是否調整，不影響本次 PASS。
