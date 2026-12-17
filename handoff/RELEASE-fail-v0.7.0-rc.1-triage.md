@@ -63,11 +63,16 @@
 
 **DEPLOY FAIL 根因（新發現）：** release.sh 最新一輪推送 release/v0.7.0 @ 7797684832d41188af0573d78e74dfd3695b3574，CI run 50126057797 CI PASS（changes/build-test/deps/fmt success，scripts-e2e success），但 **lint FAIL**：module_lint 檢查發現四個 backport 分支合併後，`oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run` 從基準 110 行增長到 163-166 行，超過模組化基準（FN_MAX=100，基準值 110），`163 > 110` → VIOLATION → lint FAIL → release-bin skipped → deploy-ommd.sh 沒有可用的 CI 執行檔 → DEPLOY FAIL。main 上 agent.rs::run = 110（與基準一致，lint pass），僅 release/v0.7.0 上因 backport 引入未拆分的 run 函式導致 lint 失敗。
 
-**修復方案（需派 rel-swe 執行）：**
-1. 派 rel-swe 在 backport worktree（/home/ubuntu/Workspace/oh-my-moda-wt/SA-*-backport-v0.7.0）上拆分 `agent.rs::run` 為 ≤100 行的子函式（AGENTS.md 模組化規則：單一函式 ≤ 100 行），重新 commit。
-2. 重新 `backport-register.sh --seal <TaskID>-backport-v0.7.0`。
-3. release.sh 下一輪合併更新後的 backport 分支並重試 v0.7.0-rc.1。
-4. 同一修正後續 forward-merge 到 main（RELEASE-v0.7.0-<slug>）。
+**修復方案（需派 swe 執行）：**
+1. 派 swe 在 /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-backport-v0.7.0 上拆分 `oh-my-moda/crates/oh-my-moda-agent/src/agent.rs::run`（166 行）為 ≤100 行的私有子函式（AGENTS.md 模組化規則：單一函式 ≤ 100 行，目標 500 行/檔），僅拆分 run 函式不改行為。
+2. 在 worktree oh-my-moda 子目錄跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast`，貼最後的 test result 行。
+3. `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-203-backport-v0.7.0 commit -m "SA-203: 拆分 agent.rs::run 為子函式以符合 module_lint 基準（修復 v0.7.0-rc.1 DEPLOY FAIL）" -- oh-my-moda/crates/oh-my-moda-agent/src/agent.rs`（指定檔案路徑，禁止 git add -A / git commit -a）。
+4. 由 triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal SA-203-backport-v0.7.0` 重新登記 head。
+5. release.sh 下一輪合併更新後的 SA-203-backport-v0.7.0 並重試 v0.7.0-rc.1。
+6. 同一修正後續 forward-merge 到 main（RELEASE-v0.7.0-<slug>）。
+
+**名額受阻：** swe 名額 4/4（swe-20261662/63/64/65，其中 SA-271、SA-272 尚未 commit），無法立即開新 tab。請釋放一個 swe 名額給 rel-swe（出版阻斷優先，使用者 2026-12-08：擋出版的由 triage 依現有資源與需求重要性自行裁決），或等現有 swe 交合併單後由推進器關 tab。
 
 **不需 revert：** cherry-pick 衝突已排除，回退任務會重新引入衝突。必須在 backport 分支上拆分函式。
 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.7.0-rc.1-triage.md（本單）。
+修復交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-203-backport-v0.7.0-lintfix-swe-20261667.md。

@@ -2,26 +2,41 @@
 **PR:** #296 https://github.com/wusung/oh-my-moda/pull/296
 **分支：** SA-053-swe-20261660
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261660
-**Head：** 40e4d64e7e7af843432032dfa8573c973a8a46fa
+**Head：** 4fc4c32b5101ad0ac5e3061c5eac1f674b2b30df
 **標題：** Redo SA-053: --teleport fail-closed session restore
-**開立：** task_pr.py 2026-12-18 02:51:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-18 03:23:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-053 Redo: --teleport fail-closed session restore
+SA-053 --teleport fail-closed session restore（修正重推，PR #296 更新）
 
-## 摘要
-修正 `--teleport` 旗標從 stub 變為完整實作，符合 REQ-053 驗收條件。
+## Task ID
+SA-053
 
-## 變更
-- `crates/oh-my-moda-cli/src/app.rs`: `--teleport <session-id>` 用 `resolve_teleport_target()` fail-closed 解析（UUID 或精確名稱，不自行建立會話）；`--teleport` 裸用恢復最近會話；載入後由 `run_command` 進入互動迴圈；非互動式 stdin 且無 prompt 時直接結束。
-- `crates/oh-my-moda-cli/src/session_helpers.rs`: 新增 `TeleportExit` 與 `resolve_teleport_target`，從 app.rs 遷移以符合 module lint（app.rs ≤800，async_main ≤585）。
-- `crates/oh-my-moda-cli/src/interactive.rs`: `/teleport` 裸用返回原會話；`/teleport <target>` 切換會話；狀態保留在 Agent。
-- `crates/oh-my-moda-agent/src/agent.rs`: 新增 `teleport_mode` / `teleport_origin` / `teleport_current` 欄位。
-- `docs/notes/swe/SA-053.md`: Redo 2026-12-18 筆記。
+## 分支
+SA-053-swe-20261660
 
-## 驗證
-- `cargo check --workspace --tests`: OK
-- `cargo test --workspace --no-fail-fast`: 全部通過（d018_input_echo 為環境預失敗，與本更動無關）
-- `module_lint`: MODULE-LINT OK
+## Worktree
+/home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261660
 
-不合併，不碰 main。
+## 本次修正與原因
+PR #296 review agent FAIL（合入 main 前擋下）：`--teleport` 載入會話後未把傳送狀態寫入 `Agent`（`teleport_mode`、`teleport_current`、`teleport_origin` 全保留 `Agent::new` 預設值），導致啟動後裸 `/teleport` 回覆「尚未進入傳送模態」，無法返回啟動時載入的會話；以 `/teleport <other>` 切換後也找不回來源（`teleport_origin` 為 None）。違反 REQ-053 AC-053-01（進入傳送模式）與 AC-053-04（提供從傳送會話返回的方式）。
+
+修正：CLI 啟動路徑在 `attach_history` 同時寫入 `Agent` 傳送狀態（teleport_mode=true，teleport_origin/teleport_current 皆為載入的會話），使 `/teleport` 能返回或切換會話。app.rs 的 fail-closed 解析與互動式 `/teleport` 邏輯本身不動。
+只修本任務的問題；未做「屬其他任務／阻塞於其他 REQ」條件（本退回檔無此類條件）。
+
+## Commits（main..HEAD）
+4fc4c32b5 SA-053: --teleport 啟動時將傳送目標與來源寫入 Agent 狀態（teleport_mode／teleport_origin／teleport_current），使裸 /teleport 能返回啟動載入的會話（REQ-053 AC-053-01／AC-053-04）
+40e4d64e7 SA-053: Redo --teleport fail-closed session restore (fix stub)
+
+## 驗收條件（REQ-053）
+- AC-053-01：`ommd --teleport` 恢復一個會話並進入傳送模式
+- AC-053-02：`ommd --teleport <session_id>` 傳送到指定會話
+- AC-053-03：傳送後能在目標會話執行命令並看到結果
+- AC-053-04：提供從傳送會話返回的方式（裸 `/teleport`）
+
+## 本機驗證
+- `cargo check --workspace --tests`：通過
+- `cargo test --workspace --no-fail-fast`：全部通過（exit 0）
+- `module_lint`：MODULE-LINT OK（interactive_loop / default::run 行數與基準相同，未新增違規）
+
+不合併，不碰 main；推送後由推進器開 review tab 審查。
