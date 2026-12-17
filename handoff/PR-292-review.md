@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-292-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** d83b5c7a9ce67d6ab2a714857beb76735a6ab3af
+**Review：** PASS
+
+SA-039（PR #292）審查摘要：共 6 個檔案、93 增 5 刪，均屬任務範圍（agent.rs、args.rs、app.rs、commands/forward_subagent.rs、forward_subagent_test.rs、docs/notes/swe/SA-039.md）；無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證、無衝突標記。
+
+逐項核對：agent.rs `forward_subagent()` 在 `forward_subagent_text` 開啟時一律安裝 event_sink，不再以 `parent_tool_use_id` 為門檻；無 id 時 `parent_tool_use_id` 輸出為 `null`，符合 PR 說明與 AC-039-01／02。CLI `forward-subagent` 新增 `--parent-tool-use-id`（args.rs 新增欄位、app.rs 傳遞、commands/forward_subagent.rs 傳至 `Agent::forward_subagent()` 並以 `set_forward_subagent_text(args.forward_subagent_text)` 開啟旗標），修復前一輪旗標不生效的根因；main.rs 已有 `--forward-subagent-text` 需 `--print && --output-format=stream-json` 守衛，違者 `exit 2`，符合 REQ-071 FR-071-03／AC-071-03／04。未開旗標時不安裝 sink，符合 AC-039-03／AC-071-02／05。tests 新增三案例（with/without parent_tool_use_id、text_disabled），編譯可通過；但三案例僅斷言 status/output，未捕捉 stdout 驗證 event_sink 是否確實輸出事件，建議平台後續補強斷言，非阻礙缺陷。docs/notes/swe/SA-039.md 補筆記（其中「AC-039-01～04」筆誤，REQ-039 僅 01～03，不影響程式碼）。
+
+未發現步驟 4 列舉的明顯缺陷（正確性 bug、既有行為刪除、任務無關改動等）。判定 PASS，可合入 main（platform 以 merge commit 合併；非資源／策略路徑，無需使用者在 GitHub 人工合併）。
