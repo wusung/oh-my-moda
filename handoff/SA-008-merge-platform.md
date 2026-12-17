@@ -25,3 +25,5 @@ merge-guard FAIL（SA-008-verify-fail.md，PR #289）：`crates/ 沒有任何改
 **本地驗證:** cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 僅 d018_input_echo 2/4 失敗（pty／模型端點環境問題，與 SA-008 無關，main 上已存在）
 
 **純文件：** 是
+
+**已合入：** PR #289 af86d925cda728f313554c17c33bce50a346438e（pr_merge.py）
