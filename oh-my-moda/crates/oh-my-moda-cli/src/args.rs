@@ -4,6 +4,7 @@ use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::checkpoint::CheckpointArgs;
+use crate::commands::insights::InsightsArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
@@ -585,6 +586,8 @@ pub(crate) enum Commands {
         #[arg(short = 'y', long, num_args = 0..=1, value_name = "DIGEST")]
         yes: Option<Option<String>>,
     },
+    /// 本機使用模式分析報告（REQ-082 / FR-082-01～06）。
+    Insights(InsightsArgs),
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
