@@ -10,9 +10,11 @@ use std::path::{Path, PathBuf};
 mod context;
 pub mod sandbox;
 mod worktree;
+pub mod vim;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -126,6 +128,9 @@ pub struct Settings {
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Vim editor mode configuration (REQ-077 / FR-077-01～06).
+    #[serde(default)]
+    pub vim: VimSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -185,6 +190,7 @@ impl Default for Settings {
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
+            vim: VimSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -887,6 +893,7 @@ impl Settings {
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
+        let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -904,6 +911,7 @@ impl Settings {
             worktree,
             sandbox,
             auto_mode,
+            vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
