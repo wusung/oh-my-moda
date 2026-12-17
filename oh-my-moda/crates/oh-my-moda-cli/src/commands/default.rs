@@ -99,6 +99,11 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 stdin_consumed = true;
             }
         }
+        // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
+        // std::process::exit 不會刷新緩衝區，不刷新會導致重播內容遺失
+        //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
+        //（NFR-049-02，不因此中斷作業）。
+        let _ = io::stdout().flush();
         let prompt_text: String = {
             let joined = args.prompt.join(" ").trim().to_string();
             if !joined.is_empty() {
@@ -225,6 +230,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                         println!("{}", answer);
                     }
                 }
+                let _ = io::stdout().flush();
                 std::process::exit(0);
             }
             Err(e) => {
@@ -242,6 +248,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                         eprintln!("ommd: {}", msg);
                     }
                 }
+                let _ = io::stdout().flush();
                 std::process::exit(1);
             }
         }
