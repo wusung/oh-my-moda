@@ -31,3 +31,5 @@ d7cb74873 SA-039: forward_subagent sink 不再以 parent_tool_use_id 為門檻�
 - AC-039-03：未使用 `--forward-subagent-text` 或未使用 `--print --output-format=stream-json` 時，子代理訊息不會被轉發。
 
 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（0 失敗）。module_lint OK。CI 仍為最終判定。
+
+**已合入：** PR #292 a027d9f44b08129fa68dd40734857deb85a4994c（pr_merge.py）
