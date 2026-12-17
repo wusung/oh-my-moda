@@ -302,3 +302,13 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 合法來源為 `codex`、`gemini`、`cursor` 三者之一。匯入僅寫入 ommd 設定，不動既有來源的已有值。
 
 （對應 SA-088 / REQ-068 / AC-068-01～05）
+
+### ommd setup-token 與 auth logout 子命令（SA-090 / REQ-079）
+
+`ommd setup-token` 建立長效用戶 token；`ommd auth logout` 撤銷並清除憑證（對應 REQ-079，AC-079-01～04）。
+
+- `ommd setup-token`：未訂閱 Claude 訂閱時回 `setup-token requires a Claude subscription. No token was created.`，退碼 1，不建立任何 token 檔（AC-079-01）；訂閱時以安全亂數產生 32-byte token，寫入 `~/.ommd/token.json` 權限 0600，並將 token 印至 stdout（AC-079-02）。token 與 `auth login` 的 `~/.ommd/.credentials.json` 分離儲存。
+- `ommd auth logout`：清除憑證並併刪除 setup-token 檔，輸出 `已登出全部提供者`，退碼 0；重複執行冪等，回 `已是登出狀態`、退碼 0（AC-079-04 客戶端撤銷半）。
+- `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
+
+（對應 SA-090 / REQ-079 / AC-079-01～04）
