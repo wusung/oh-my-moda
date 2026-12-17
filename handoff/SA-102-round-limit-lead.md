@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-102-swe-20261621` 的 PR #281 第 5 次退回：review agent FAIL
 **先前退回的 head：** 0ee591930e7a、34258d01cbbf、f0dd4732abf4、f6949fc4ae2c（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-102-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 731e5ba216aeead269c2a6c4b8030e68032e4398）
+**來源：** 推進器：分支 `SA-102-swe-20261621` 的 PR #281 第 6 次退回：CI FAIL（run 50088452692）
+**先前退回的 head：** 0ee591930e7a、34258d01cbbf、7fffe4166040、f0dd4732abf4、f6949fc4ae2c（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-102-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
