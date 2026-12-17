@@ -85,15 +85,8 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
-        let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-        if args.replay_user_messages && !has_prompt_from_args {
-            // We need to read stdin for both replay and prompt text
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                stdin_consumed = true;
-            }
-        } else if args.replay_user_messages {
-            // We only need to read stdin for replay (prompt comes from args)
+        if args.replay_user_messages {
+            // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                 print!("{}", stdin_input);
                 stdin_consumed = true;
