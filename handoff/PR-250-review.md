@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-250-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 48bedeb56199045eef267d02d41301561541f472
+**Review：** FAIL
+
+- SA-180｜實作缺陷｜PR diff 夾雜非本任務異動：docs/bootstrap/ommd-watch.md 新增 2 筆 SA-118 日誌行、docs/notes/swe/SA-250.md 新增 SA-250 重do 筆記、新增 handoff/PR-267-review.md（PR #267／SA-250 審查單）、oh-my-moda-cli/src/commands/agent_prompt.rs 與 args/agent_prompt.rs 新增 `--json` 旗標（SA-250／AC-239-02 範圍，非 REQ-180）。違反驗收條件「PR 僅含 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）與本任務 PR 紀錄，未動非本任務 handoff/ 與 docs」；亦與合併單宣稱「非本任務異動已還原至 main 版本」的說明不符。請在原分支以 `git checkout main -- <檔>` 還除非本任務檔，使 `git diff main --stat` 僅剩本任務 7 個檔後重推；CI build／test／lint 與 merge-guard 由腳本另行判定，不在此 verdict 內。
+
+SA-180 實作本身（fail-closed 分類器、classifier_request_started＋model= 稽核日誌、NFR-180-04 不寫入機密、CLAUDE_CODE_AUTO_MODE_MODEL 不做 alias 展開、permission_gate 改為 async 並內聯 classifier_gate、測試與 module_lint baseline 下修）與 REQ-180 大致相符，未發現明顯正確性缺陷；另 classifier.rs summarize_args 對超過 80 位元組的多位元組字串用 `&s[..80]` 切片，非 UTF-8 邊界有 panic 風險，建議修正時順便改用安全截斷。Scope 污染移除後可重新審查。
