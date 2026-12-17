@@ -1,40 +1,35 @@
 **Task ID:** SA-083
-**PR:** #249 https://github.com/wusung/oh-my-moda/pull/249
-**分支：** SA-083-swe-20261557
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261557
-**Head：** 574a5e12eb8e6b4a83bbf8272d122b75f02663ad
-**標題：** SA-083: 實作 plugin 子命令群
-**開立：** task_pr.py 2026-12-17 06:13:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #255 https://github.com/wusung/oh-my-moda/pull/255
+**分支：** SA-083-swe-20261564
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261564
+**Head：** 7e76fbc4b179cef2dd9608339172f046510c9584
+**標題：** 修正 plugin validate/init/uninstall 達標 REQ-063 驗收條件
+**開立：** task_pr.py 2026-12-17 07:57:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-083
-**分支：** SA-083-swe-20261557
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261557（Rust 碼於 oh-my-moda/ 子目錄）
+Task ID：SA-083
+分支：SA-083-swe-20261564
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261564
+派工單：/home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261564/handoff/SA-083-verify-fail.md（CI FAIL run 49767275759、review agent FAIL PR #209/#249、QA ACCEPTANCE FAIL AC-063-02/03/04/05，驅動本次修正）
+原試跑交接單：/home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261564/handoff/SA-083-swe-ommd.md
 
-## 本次修正（針對 PR #249 review agent FAIL）
-PR #249 review agent FAIL（head d91bc776）：install.rs 以 `display_name`（本地路徑安裝時為目錄名）作為註冊去重鍵並寫入 `InstalledPlugin.name`，但 uninstall.rs/enable.rs/disable.rs 用使用者原始輸入 `p.name == plugin` 查詢。結果 `ommd plugin install ./foo-plugin` 後以 `./foo-plugin` 執行 uninstall/enable/disable 會 PLG_*_NOT_FOUND，外掛無法停用／啟用／移除，違反 FR-063-03／FR-063-05 與 PR 摘要宣稱的「與 enable/disable/uninstall 查詢鍵一致」。
+git log --oneline main..HEAD：
+7e76fbc4 SA-083: 修正 plugin validate/init/uninstall 使其達標 REQ-063 驗收條件
 
-修正：
-- crates/oh-my-moda-cli/src/commands/plugin/state.rs：新增 `state::find_plugin(reg, plugin)`，本地路徑以目錄名、其餘以原始字串解析查詢鍵，與 install.rs 的註冊去重鍵（display_name）一致。
-- crates/oh-my-moda-cli/src/commands/plugin/uninstall.rs / enable.rs / disable.rs：改用 `state::find_plugin` 共用查詢，移除各自 `p.name == plugin` 比對。
-- docs/notes/swe/SA-083.md：追加 `## 2026-12-17 swe-20261560` 筆記（結果／根因／教訓，引用 handoff/SA-083-verify-fail.md 原文）。
+改了哪些檔與原因：
+- crates/oh-my-moda-cli/src/args.rs：validate 欄位從 `plugin`（<PLUGIN>）改為 `path`（<PATH>）；init/new 的 `name` 從 `--name` 必選旗標改為位置參數，`directory` 改為 `--directory` 選項（預設 ~/.claude/skills/），符合 REQ-063 `validate <path>` 與 `init <name>`。
+- crates/oh-my-moda-cli/src/commands/plugin/mod.rs：同步分派呼叫（validate 傳 path、init 傳 name、new 委派 init）。
+- crates/oh-my-moda-cli/src/commands/plugin/validate.rs：支援 marketplace.json/plugin.json 檔案驗證；語法錯誤回報 line/column 並以非零退出碼結束（AC-063-03）；目錄維持既有 validate_plugin_dir。
+- crates/oh-my-moda-cli/src/commands/plugin/init.rs：`ommd plugin init <name>` 預設於 ~/.claude/skills/<name>/ 建立，並產出合法 plugin.json manifest 與 SKILL.md（AC-063-04）。
+- crates/oh-my-moda-cli/src/commands/plugin/new.rs：委派 init 邏輯，保持別名一致。
+- crates/oh-my-moda-cli/src/commands/plugin/uninstall.rs：移除註冊的同時清除 ~/.claude/skills/<name> 技能目錄，使外掛不再被載入（AC-063-05 / FR-063-05）。
+- tests/acceptance/SA-083.sh：同步成無 marketplace 沙盒可驗證的流程（install/disable/enable 同名狀態機；init→install 本地路徑→uninstall 驗證目錄移除）。
 
-僅修退回檔標註的三個檔；details.rs 等未被點名的檔不在此輪動。
+驗收條件（REQ-063，隔離沙盒以 target/debug/ommd 實測，7/7 PASS）：
+- AC-063-01：`ommd plugin list` 退碼 0，空清單正常輸出「No plugins installed」。✅
+- AC-063-02：install 後 list 顯示 enabled；disable 後變 disabled；enable 後復原 enabled（同名狀態機）。✅
+- AC-063-03：含語法錯誤的 marketplace.json 執行 `validate <path>`，輸出語法錯誤位置並以非零退出碼結束。✅
+- AC-063-04：`ommd plugin init my-test-plugin` 後 ~/.claude/skills/my-test-plugin/ 存在且含合法 plugin.json。✅
+- AC-063-05：`ommd plugin uninstall <name>` 後 list 不再列出，且技能目錄已移除。✅
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-083-swe-20261557 log --oneline main..HEAD`：
-574a5e12 SA-083: 修正 plugin enable/disable/uninstall 與 install 註冊查詢鍵不一致（本地路徑查詢失敗）
-d91bc776 SA-083: 實作 plugin 子命令群（獨立函式，避免擴大既有函式）
-
-## 本機驗收（任務 worktree）
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0（唯一失敗 commands::import::tests::build_plan_codex_extracts_model_from_toml 為預先存在 flaky 測試，隔離重跑 3/3 通過，與本次 plugin 改動無關）
-- python3 -I scripts/py/module_lint.py：LINT_EXIT=0（MODULE-LINT OK 204，baseline 未變大）
-
-## 驗收條件（REQ-063，維持 PR #249 原條件，本次修正不改變介面）
-- AC-063-01：`ommd plugin list` 退出碼 0；空清單輸出 "No plugins installed"
-- AC-063-02：install 後 list 顯示 enabled；disable 後變 disabled；enable 後恢復 enabled
-- AC-063-03：含語法錯誤的 marketplace.json 執行 validate，輸出錯誤位置並非零退出
-- AC-063-04：`ommd plugin init my-test-plugin` 建立 ~/.claude/skills/my-test-plugin/，含合法 manifest
-- AC-063-05：uninstall 後 list 不再列出，技能不再載入
-
-**已合入：** PR #249 ab79d432eab79b94eeb8d8eaee2870b1d02cd0f0（pr_merge.py）
+驗證：cargo check --workspace --tests（exit 0）；cargo test --workspace --no-fail-fast（僅既有 PTY 環境測試 d018_input_echo 失敗，與本改動無關）；python3 -I scripts/py/module_lint.py → MODULE-LINT OK 204；tests/acceptance/SA-083.sh 7/7 PASS（exit 0）。
