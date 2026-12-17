@@ -3,7 +3,8 @@
 //! 掃描本機會話歷史（僅本機），挑選最多 200 個過往未分析的會話進行分析，過短會話自動略過；
 //! 報告輸出為獨立自包含 HTML 檔至 `~/.claude/usage-data/report.html` 並保留帶時間戳副本，
 //! 依 `cleanupPeriodDays`（預設 30 天）於啟動時清理逾期檔案。標頭顯示 `analyzed sessions (total total)`。
-//! 分析為本機啟發式計算，不發計費 API 請求；執行時 token 計入同一會話的 /usage 統計。
+//! 目前分析為本機啟發式計算，不發計費 API 請求；REQ-082 FR-082-05／AC-082-05 要求報告生成以與
+//! 一般會話相同的 provider/模型執行並將 token 計入同一帳戶 /usage 統計，該做法待 PM／Lead 裁決後補齊。
 
 use crate::*;
 use chrono::Utc;
@@ -104,18 +105,26 @@ pub(crate) fn run(_args: InsightsArgs) {
         new_analyzed.insert(rec.id.clone());
     }
 
-    let _ = save_analyzed(&dir, &new_analyzed);
+    if let Err(e) = save_analyzed(&dir, &new_analyzed) {
+        eprintln!("ommd insights: 儲存已分析會話狀態失敗：{e}");
+    }
 
     let auto_available = auto_mode_available(&settings);
     let report = aggregate(&results, total, auto_available);
     let html = generate_html(&report);
-    let _ = write_report(&html, &dir);
 
-    println!("ommd insights");
-    println!("============");
-    println!("分析 {} sessions ({} total)，報告已寫入 {}", report.analyzed, report.total, REPORT_NAME);
-    if let Some(est) = &report.auto_mode_estimate {
-        println!("{}", est);
+    match write_report(&html, &dir) {
+        Ok(()) => {
+            println!("ommd insights");
+            println!("============");
+            println!("分析 {} sessions ({} total)，報告已寫入 {}", report.analyzed, report.total, REPORT_NAME);
+            if let Some(est) = &report.auto_mode_estimate {
+                println!("{}", est);
+            }
+        }
+        Err(e) => {
+            eprintln!("ommd insights: 寫入報告失敗：{e}");
+        }
     }
 }
 
