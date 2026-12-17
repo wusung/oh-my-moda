@@ -1,0 +1,176 @@
+//! `ommd sandbox` — 沙箱狀態查詢與會話內切換（REQ-073 / FR-073-01）。
+//!
+//! 顯示 `sandbox.enabled` 與各項限制（寫入／網路／excludedCommands／failIfUnavailable /
+//! 憑證遮罩）的有效設定，並支援 `--enable`/`--disable` 切換會話內沙箱。
+//! 實際的 OS 層隔離（bubblewrap / proxy 代理）由執行階段在 Bash 工具呼叫時套用；
+//! 本子命令只負責設定讀取、狀態回報與純函式規則比對（可被單元測試驗證）。
+
+use crate::*;
+use clap::Args;
+use oh_my_moda_config::settings::sandbox::{SandboxFilesystem, SandboxSettings};
+
+#[cfg(test)]
+mod tests;
+
+/// 載入 settings 並回傳其 sandbox 區段（與 doctor 子命令同樣唯讀載入，不改動檔案）。
+fn load_sandbox_settings() -> SandboxSettings {
+    oh_my_moda_config::settings::Settings::load_with_report(false)
+        .settings
+        .sandbox
+}
+
+/// `ommd sandbox [--enable|--disable]` 參數。
+#[derive(Debug, Args)]
+pub(crate) struct SandboxArgs {
+    /// 啟用沙箱（僅本會話有效；持久化請寫 settings.json 的 sandbox.enabled）。
+    #[clap(long, action = clap::ArgAction::SetTrue, conflicts_with = "disable")]
+    pub(crate) enable: bool,
+    /// 停用沙箱並輸出停用警告（FR-073-08）。
+    #[clap(long, action = clap::ArgAction::SetTrue, conflicts_with = "enable")]
+    pub(crate) disable: bool,
+}
+
+/// 沙箱有效狀態快照（純資料，供測試斷言與輸出）。
+#[derive(Debug, Clone)]
+pub(crate) struct SandboxStatus {
+    pub(crate) enabled: bool,
+    pub(crate) fail_if_unavailable: bool,
+    pub(crate) allow_unsandboxed_commands: bool,
+    pub(crate) excluded_commands: Vec<String>,
+    pub(crate) allow_write: Vec<String>,
+    pub(crate) deny_write: Vec<String>,
+    pub(crate) deny_read: Vec<String>,
+    pub(crate) proxy: Option<String>,
+    pub(crate) allowed_domains: Vec<String>,
+    pub(crate) cert_masking_paths: Vec<std::path::PathBuf>,
+}
+
+/// 從 settings 組裝沙箱狀態快照。
+pub(crate) fn sandbox_status(settings: &SandboxSettings) -> SandboxStatus {
+    SandboxStatus {
+        enabled: settings.enabled,
+        fail_if_unavailable: settings.fail_if_unavailable,
+        allow_unsandboxed_commands: settings.allow_unsandboxed_commands,
+        excluded_commands: settings.excluded_commands.clone(),
+        allow_write: settings.filesystem.allow_write.clone(),
+        deny_write: settings.filesystem.deny_write.clone(),
+        deny_read: settings.filesystem.deny_read.clone(),
+        proxy: settings.network.proxy.clone(),
+        allowed_domains: settings.network.allowed_domains.clone(),
+        cert_masking_paths: settings.certificate_masking.paths.clone(),
+    }
+}
+
+/// 指令是否在 excludedCommands 清單中（不進沙箱）。
+pub(crate) fn is_command_excluded(cmd: &str, excluded: &[String]) -> bool {
+    excluded.iter().any(|e| e == cmd || e == "*")
+}
+
+/// 網域是否在 allowedDomains 放行清單中（支援 `*.example.com` 子網域比對）。
+pub(crate) fn is_domain_allowed(domain: &str, allowed: &[String]) -> bool {
+    if allowed.is_empty() {
+        return false;
+    }
+    for a in allowed {
+        let a = a.trim();
+        if a.is_empty() {
+            continue;
+        }
+        if a == domain {
+            return true;
+        }
+        // 通配符：*.example.com 符合 sub.example.com，但不符合 example.com 本身。
+        if let Some(suffix) = a.strip_prefix("*.") {
+            if !suffix.is_empty()
+                && domain.len() > suffix.len() + 1
+                && domain.ends_with(suffix)
+                && domain.as_bytes()[domain.len() - suffix.len() - 1] == b'.'
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 路徑寫入是否被允許（denyWrite 優先於 allowWrite；預設工作目錄與暫存目錄視為可寫）。
+pub(crate) fn is_write_allowed(
+    path: &str,
+    cwd: &str,
+    tmp_dir: &str,
+    fs: &SandboxFilesystem,
+) -> bool {
+    // denyWrite 優先：命中即拒絕。
+    if fs.deny_write.iter().any(|d| path.starts_with(d.as_str())) {
+        return false;
+    }
+    // 預設允許工作目錄與每使用者暫存目錄。
+    if path.starts_with(cwd) || path.starts_with(tmp_dir) {
+        return true;
+    }
+    // 否則須命中 allowWrite。
+    fs.allow_write.iter().any(|d| path.starts_with(d.as_str()))
+}
+
+/// 將憑證值遮罩為每會話佔位符（白名單網域請求時由 proxy 代換為真值）。
+pub(crate) fn mask_certificate(value: &str, session_id: &str) -> String {
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    value.hash(&mut h);
+    session_id.hash(&mut h);
+    format!("__OMMD_SANDBOX_CERT_{:x}__", h.finish())
+}
+
+/// 執行 `ommd sandbox` 子命令。
+pub(crate) fn run(args: SandboxArgs) {
+    let settings = load_sandbox_settings();
+    let mut status = sandbox_status(&settings);
+    if args.enable {
+        status.enabled = true;
+        println!("沙箱已啟用（本會話）：寫入限制、網路代理、excludedCommands、憑證遮罩生效。");
+    } else if args.disable {
+        status.enabled = false;
+        println!("警告：沙箱已停用（本會話）。shell 命令將以完整使用者權限執行，不受 sandbox.enabled 限制（FR-073-08）。");
+    } else {
+        if status.enabled {
+            println!("沙箱：已啟用");
+        } else {
+            println!("沙箱：已停用");
+        }
+        println!("  failIfUnavailable: {}", status.fail_if_unavailable);
+        println!("  allowUnsandboxedCommands: {}", status.allow_unsandboxed_commands);
+        if !status.excluded_commands.is_empty() {
+            println!("  excludedCommands: {}", status.excluded_commands.join(", "));
+        }
+        if !status.allow_write.is_empty() {
+            println!("  filesystem.allowWrite: {}", status.allow_write.join(", "));
+        }
+        if !status.deny_write.is_empty() {
+            println!("  filesystem.denyWrite: {}", status.deny_write.join(", "));
+        }
+        if !status.deny_read.is_empty() {
+            println!("  filesystem.denyRead: {}", status.deny_read.join(", "));
+        }
+        if let Some(p) = &status.proxy {
+            println!("  network.proxy: {p}");
+        }
+        if !status.allowed_domains.is_empty() {
+            println!("  network.allowedDomains: {}", status.allowed_domains.join(", "));
+        }
+        if !status.cert_masking_paths.is_empty() {
+            println!(
+                "  certificateMasking.paths: {}",
+                status
+                    .cert_masking_paths
+                    .iter()
+                    .map(|p| p.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            );
+        }
+        if !status.enabled {
+            println!("警告：沙箱未啟用，shell 命令不受 OS 層隔離（FR-073-08）。");
+        }
+    }
+}

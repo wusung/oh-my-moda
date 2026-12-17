@@ -12,6 +12,7 @@ pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod purge;
 pub(crate) mod plugin;
+pub(crate) mod sandbox;
 pub(crate) mod session;
 pub(crate) mod setup_token;
 pub(crate) mod subagent;
