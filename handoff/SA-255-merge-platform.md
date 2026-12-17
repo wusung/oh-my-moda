@@ -34,3 +34,5 @@
 - welcome 單元測試：5/5 通過
 
 **純文件：** 否
+
+**已合入：** PR #268 17a8b1eb735dce3882f92be2ba4dbb424f5cb3b3（pr_merge.py）
