@@ -15,3 +15,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**不需修：** CI 最終 PASS（run 50114627129，commit 75bc4adf9142），僅 windows-build 失敗（非阻塞 job，不擋出版與合併），其餘 changes/deps/build-test/scripts-e2e/fmt/lint 均 success。肇事 commits 為 75bc4adf9（Merge PR #293，backport 出版阻斷單）與 2625c4ae7（pump 規則 3e），均為 handoff/ 文件自動提交，不涉及程式碼變更，不需 revert 或修正。與 9f305ebe7ade、4e3e77c4c1e7 等先前同模式 MAIN-CI-fail 裁決一致。
