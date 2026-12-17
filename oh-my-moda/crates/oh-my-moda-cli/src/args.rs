@@ -6,6 +6,7 @@ use crate::commands::background::BackgroundCommands;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
+use crate::commands::statusline::StatusLineArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
 #[derive(Debug, clap::Subcommand)]
@@ -577,6 +578,8 @@ pub(crate) enum Commands {
     },
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    StatusLine(StatusLineArgs),
 }
 
 #[derive(Debug, clap::Subcommand)]
