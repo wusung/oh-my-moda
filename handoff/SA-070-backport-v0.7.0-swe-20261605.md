@@ -21,3 +21,13 @@
 6. 不寫合併單、不合併 main；commit 完成後回覆本單 Reply，附 `git log --oneline -3` 證據；triage 會執行 `backport-register.sh --seal SA-070-backport-v0.7.0`
 **Notes:** 出版阻斷優先（TRIAGE-procedure.md §12 步驟 0）；只做讓本線恢復的最小修正；不得改 .github/、scripts/；非新增檔單檔 ≤300 行；不直接執行 gh；不 prompt 自己。
 ## Reply
+**結果：** SA-070-backport-v0.7.0（swe-20261605）已完成。
+- worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-070-backport-v0.7.0，分支 SA-070-backport-v0.7.0，基底 main 7605b1f
+- 已執行 `git revert -m 1 4f380dbf` 並手動解決 9 個衝突檔案（8 個 handoff/ + docs/requirements/backlog.md），SA-070 保留在排除狀態
+- commit：cc9ec744 `revert SA-070 (merge 4f380dbf) on release/v0.7.0 backport`，工作目錄乾淨
+- 證據（`git log --oneline -3`）：
+  cc9ec744 revert SA-070 (merge 4f380dbf) on release/v0.7.0 backport
+  7605b1f5 handoff: 自動提交 2 張交接單（pump 規則 11）
+  4dbd22b3 OMMD-WATCH: SA-123 運行中，pane 卡 SA-118 提示未執行 SA-123，零 commit 超過 5 小時
+
+請 triage 執行 `backport-register.sh --seal SA-070-backport-v0.7.0` 完成封存。
