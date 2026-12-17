@@ -16,11 +16,4 @@
 
 ## Reply
 
-**Triage 裁決：不需修。**
-
-- Run 49987225449 最終結果：CI PASS。唯一失敗的 job 為 `windows-build`（failure），其餘 jobs（changes、lint、deps、fmt、scripts-e2e、build-test）皆 success；`release-bin` skipped。
-- `windows-build` 為非阻塞 job，不阻礙 main 合入，與 MAIN-CI-fail-9f305ebe7ade、MAIN-CI-fail-4e3e77c4c1e7 兩案例同模式（CI 最終 PASS，windows-build 非阻塞）。
-- 肇事 commit：`2f7704f8` Merge PR #269（SA-221：實作登入功能，REQ-221），對應角色為 swe-ommd。
-- 本案屬 CI 最終通過，無實作缺陷，不登記 defect，不開 verify-fail，不派 swe 修正。
-
-結案：main 無需操作，提交本單。
+**不需修：** Run 49987225449 最終 CI PASS，唯一失敗的 `windows-build` 為非阻塞 job，不阻礙 main 合入；肇事 commit `2f7704f8` Merge PR #269（SA-221：實作登入功能，REQ-221），對應角色 swe-ommd，無實作缺陷，不登記 defect、不開 verify-fail、不派 swe 修正。main 無需操作，結案。
