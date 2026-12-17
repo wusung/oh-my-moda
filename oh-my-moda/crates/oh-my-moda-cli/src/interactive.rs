@@ -340,6 +340,20 @@ async fn handle_input_line(
 ) -> bool {
     let is_exit = input == "exit" || input == "quit"
         || input == "/exit" || input == "/quit";
+
+    // SA-053 / REQ-053-04：`/teleport` 在傳送模式下提供返回或切換會話的途徑，
+    // 直接操作本 agent（不經 slash handler 的暫存副本）。
+    if input == "/teleport" {
+        return handle_teleport_return(agent);
+    }
+    if let Some(target) = input.strip_prefix("/teleport ") {
+        let target = target.trim();
+        if target.is_empty() {
+            return handle_teleport_return(agent);
+        }
+        return handle_teleport_to(agent, target).await;
+    }
+
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
@@ -357,6 +371,82 @@ async fn handle_input_line(
         }
         Err(e) => eprintln!("ommd: {}", e),
     }
+    true
+}
+
+/// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
+/// 無原會話時說明目前目標並給出用法。
+fn handle_teleport_return(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
+    let mut agent = agent.lock().expect("agent lock poisoned");
+    match agent.teleport_origin.take() {
+        Some(id) => {
+            agent.teleport_current = Some(id);
+            agent.teleport_mode = false;
+            attach_history(&mut *agent, Some(id));
+            println!("已返回原會話 {}（傳送模式結束）。", id);
+        }
+        None => {
+            let hint = match agent.teleport_current {
+                Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
+                None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
+            };
+            if agent.teleport_mode {
+                println!("傳送模式中：{hint}");
+            } else {
+                println!("{hint}");
+            }
+        }
+    }
+    true
+}
+
+/// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
+/// 目標必須已存在；切換前將目前會話記為可返回的原會話。
+async fn handle_teleport_to(
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    target: &str,
+) -> bool {
+    let store = SessionStore::with_default_dir();
+    let id = match Uuid::parse_str(target) {
+        Ok(id) => id,
+        Err(_) => {
+            let hits = store.find_by_name(target);
+            match hits.len() {
+                0 => {
+                    eprintln!("Error: 找不到會話: {target}");
+                    return true;
+                }
+                1 => match Uuid::parse_str(&hits[0].id) {
+                    Ok(id) => id,
+                    Err(_) => {
+                        eprintln!("Error: 儲存的會話 id '{}' 無效", hits[0].id);
+                        return true;
+                    }
+                },
+                _ => {
+                    eprintln!("Error: 多個會話名為 '{target}'，請指定 session id");
+                    return true;
+                }
+            }
+        }
+    };
+    match store.load_existing(&id) {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            eprintln!("Error: 找不到會話: {target}");
+            return true;
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return true;
+        }
+    }
+    let mut agent = agent.lock().expect("agent lock poisoned");
+    agent.teleport_origin = agent.teleport_current;
+    agent.teleport_current = Some(id);
+    agent.teleport_mode = true;
+    attach_history(&mut *agent, Some(id));
+    println!("已傳送至會話 {id}。");
     true
 }
 
