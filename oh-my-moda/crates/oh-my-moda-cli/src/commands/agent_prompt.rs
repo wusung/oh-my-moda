@@ -59,8 +59,10 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
         }
     }
 
-    let target = &agent_prompt_args.agent;
-    let prompt = &agent_prompt_args.prompt;
+    if agent_prompt_args.json { run_agent_prompt_json(&agent); return; }
+
+    let target = agent_prompt_args.agent.as_deref().unwrap_or("");
+    let prompt = agent_prompt_args.prompt.as_deref().unwrap_or("");
 
     // Resolve the target agent: exact name match first, then fuzzy label match.
     let agent_types = agent.subagent_manager.list_agent_types();
@@ -105,6 +107,11 @@ pub(crate) async fn run(agent_prompt_args: AgentPromptArgs, args: Args, mcp_conf
             std::process::exit(1);
         }
     }
+}
+
+fn run_agent_prompt_json(agent: &Agent) {
+    let types = agent.subagent_manager.list_agent_types();
+    println!("{}", serde_json::to_string_pretty(&types).unwrap());
 }
 
 /// Resolve an agent name or label to a registered agent type name.
