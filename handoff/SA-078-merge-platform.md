@@ -1,41 +1,39 @@
 **Task ID:** SA-078
-**PR:** #245 https://github.com/wusung/oh-my-moda/pull/245
-**分支：** SA-078-swe-20261549
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261549
-**Head：** 4985c66a5db96764270bef78ed5eba1e77451b6b
-**標題：** SA-078: 實作 --startup-download 啟動檔案下載
-**開立：** task_pr.py 2026-12-17 04:52:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #253 https://github.com/wusung/oh-my-moda/pull/253
+**分支：** SA-078-swe-20261562
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261562
+**Head：** 74ae29b8a2642a76a8ca0f007cc50a73ee65448c
+**標題：** Redo --startup-download 驗收 FAIL 複查：原始碼已符合 REQ-021，請重新部署後重驗
+**開立：** task_pr.py 2026-12-17 07:07:10（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-078
-**Branch:** SA-078-swe-20261549
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261549/oh-my-moda
-**Handoff:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-078-swe-20261554.md
+Task ID：SA-078（Redo：驗收失敗退回）
+分支：SA-078-swe-20261562
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261562（已從 main 建好，cwd 為 worktree 內 oh-my-moda/）
+交接單：/home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261562/handoff/SA-078-swe-20261562.md
 
-## 改動摘要
-SA-078 `--startup-download`：首次執行自動下載必要啟動檔案（REQ-021）。
+與 main 的提交（`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-078-swe-20261562 log --oneline main..HEAD`）：
+74ae29b8 SA-078: Redo --startup-download 驗收 FAIL 複查（原始碼已符合 REQ-021，無原始碼異動）
 
-本次修正（PR #245 重推）：
-- 根因：commit 5f54fd5e 相對父 cd3f28bc 為空提交；`--startup-download` 程式碼（`startup.rs` 322 行、`default.rs:62-63`、`args.rs:164-166`、`lib.rs:8`、`main.rs:50-51`）與 main `9b50a147` 位元組相同，已進本線；本分支本身無 crates/ 淨增量，故 merge-guard 規則 2 判「crates/ 沒有任何改動（程式碼任務沒有程式碼）」。
-- 修正：補寫 `docs/notes/swe/SA-078.md` swe 筆記（新節 `## 2026-12-17 swe-20261554`：結果／根因／教訓），並 commit 產生新 head `4985c66a`；筆記與修正同一個 commit。
+退回原因（docs/acceptance/SA-078.md PM 判定）：
+- AC-021-01 ❌：部署版 ommd @ 78bf1e5c 輸出 `Startup file downloaded to: /home/ubuntu/.ommd/startup/rust-logo-512x512.png`，未出現 REQ-021 要求的 `Startup files downloaded`（`grep -q 'Startup files downloaded'` 判定 ❌）。
+- AC-021-04 ✅：SHA256 與預期常數相符。
+- AC-021-02/03 ⏭：沙盒無外網故障注入權限，黑箱不可觸發；原始碼證據成立（重試最多 3 次 startup.rs:118；失敗輸出 `Error: failed to download startup files` 並 exit 1 startup.rs:149-160）。
+分類：實作缺陷 → ACCEPTANCE FAIL。
 
-## git log --oneline main..HEAD
-4985c66a SA-078: 補寫 swe 筆記並修正 PR #245 merge-guard 退回（純文件；--startup-download 實作已佇 main）
-5f54fd5e SA-078: 實作 --startup-download 啟動檔案下載（獨立函式，勿擴大 default.rs::run）
+本 Redo 處置：
+- 逐條核對 HEAD 原始碼（與 main crates/ 位元組相同，無 crates/ 異動）：`crates/oh-my-moda-cli/src/startup.rs:152` 印 `Startup files downloaded`，完全符合 AC-021-01；`--startup-download` 旗標 args.rs:166，`commands/default.rs:62-63` 分派，優先於 `--print` 處理，故 `ommd --startup-download --print "test"` 會下載、印訊息、以碼 0 結束。
+- 結論：原始碼已符合 REQ-021，**無原始碼異動**；驗收失敗歸因於 QA 使用的部署執行檔 @ 78bf1e5c 與 main 原始碼不對等（訊息漂移：deployed 印 `Startup file downloaded to: <path>`，main 印 `Startup files downloaded`），非程式碼缺陷。
+- 本 PR 僅補寫 oh-my-moda/docs/notes/swe/SA-078.md swe 筆記（2026-12-17 swe-20261562 Redo），與修正同一 commit（74ae29b8）。
 
-## 驗收條件（REQ-021）
-- AC-021-01：`ommd --startup-download --print "test"` 資源不存在時下載並顯示 `Startup files downloaded`，返回碼 0。
-- AC-021-02：下載失敗回報 `Error: failed to download startup files`，返回碼非 0。
-- AC-021-03：模擬網路下載失敗時，重試 3 次後回報錯誤並以非零退出碼結束。
-- AC-021-04：下載後 SHA256 與預期值相符；不相符時報錯並不使用該檔案。
+**純文件：** 是
 
-## 本機驗證（2026-12-17）
-- `cargo check --workspace --tests`：通過（僅 warnings，無錯誤）
-- `cargo test --workspace --no-fail-fast`：`startup::tests` 全通過；唯一失敗為 pre-existing 的 `commands::import::tests::build_plan_codex_extracts_model_from_toml`，與 SA-078 無關（Rust 原始碼與 main 位元組相同）
-- `python3 -I scripts/py/module_lint.py`：未重跑（本次僅增改非 Rust 筆記檔，crates/ 無變更）
+驗證：
+- cargo check --workspace --tests：Finished，無錯誤。
+- cargo test --workspace --no-fail-fast：全部通過，唯 commands::import::tests::build_plan_codex_extracts_model_from_toml 失敗（tempdir 路徑斷言）；該檔與 main 位元組相同，屬 pre-existing 與 SA-078 無關。
 
-**純文件：** 是（本次 PR 增量僅補寫 docs/notes/swe/SA-078.md，crates/ 無程式碼變更；--startup-download 實作已佇 main 9b50a147）
+驗收條件對照：AC-021-01 原始碼層面已符合；AC-021-02/03 代碼證據完整（沙箱無法黑箱觸發）；AC-021-04 已驗證（SHA256 相符）。
+
+請求：平台以 main 最新版本重新建置並部署 ommd，部署 PASS 後由 QA 重跑 tests/acceptance/SA-078.sh、PM 做驗收判定。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #245 61294fc3325d46fe3147efcf91b920782ddaef32（pr_merge.py）
