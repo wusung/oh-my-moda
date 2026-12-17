@@ -85,9 +85,8 @@ pub(crate) fn run(args: KeybindingsArgs) {
             }
         }
         Err(e) => {
-            // 解析失敗不得使 CLI 無法啟動：退回預設並記錄警告（NFR-078-02）。
-            eprintln!("keybindings 檔解析失敗 {}: {e}；已退回預設綁定。", path.display());
-            std::process::exit(1);
+            // 解析失敗不得使 CLI 無法啟動：僅記錄警告並繼續，CLI 以預設綁定啟動（NFR-078-02）。
+            eprintln!("keybindings 檔解析失敗 {}: {e}；使用預設綁定。", path.display());
         }
     }
 }
