@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-098-swe-20261608` 的 PR #277 第 5 次退回：CI FAIL（run 50065067947）
 **先前退回的 head：** 4d755d86b14f、599952e7876e、c7b2a84abf81、de6990bf3fbf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-098-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 344722954ad6c07c13356b9eddb58cf820508bb1）
+**來源：** 推進器：分支 `SA-098-swe-20261608` 的 PR #277 第 6 次退回：CI FAIL（run 50072932452）
+**先前退回的 head：** 4d755d86b14f、599952e7876e、9ab9fdc76b28、c7b2a84abf81、de6990bf3fbf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-098-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
