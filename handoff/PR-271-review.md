@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-271-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 656b81fb5db6e0ddbda677044e5ab4bced5fa829
+**Review：** FAIL
+- SA-180｜實作缺陷｜PR diff 夾雜非本任務的 handoff/ 與 docs/ 變更（handoff/SA-180-merge-platform.md、handoff/SA-180-round-limit-lead.md、handoff/SA-180-verify-fail.md、handoff/SA-180-swe-20261599.md、docs/bootstrap/ommd-watch.md、docs/qa/SA-180.md），違反「task PR 不得改 handoff/」規則與驗收條件「未動非本任務 handoff/ 與 docs」；與合併單聲稱已以 `git checkout main --` 將非本任務 handoff/ 與 docs 全部還原為 main 版本不符（這些非本任務檔仍殘留於 diff），與前幾輪退回原因相同，merge-guard 應擋下。建議退回原分支，以 `git checkout main -- <非本任務檔>` 還原後以 `git diff main --stat` 最終確認僅剩本任務 crates/ 實作檔、scripts/module-baseline.json 與 docs/notes/swe/SA-180.md 筆記，再重推。

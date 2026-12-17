@@ -269,3 +269,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #271 review agent FAIL（head 656b81fb5db6e0ddbda677044e5ab4bced5fa829）
+**來源：** 任務分支 `SA-180-swe-20261441` 的 PR #271 review agent FAIL（head 656b81fb5db6e0ddbda677044e5ab4bced5fa829），PR https://github.com/wusung/oh-my-moda/pull/271
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-180｜實作缺陷｜PR diff 夾雜非本任務的 handoff/ 與 docs/ 變更（handoff/SA-180-merge-platform.md、handoff/SA-180-round-limit-lead.md、handoff/SA-180-verify-fail.md、handoff/SA-180-swe-20261599.md、docs/bootstrap/ommd-watch.md、docs/qa/SA-180.md），違反「task PR 不得改 handoff/」規則與驗收條件「未動非本任務 handoff/ 與 docs」；與合併單聲稱已以 `git checkout main --` 將非本任務 handoff/ 與 docs 全部還原為 main 版本不符（這些非本任務檔仍殘留於 diff），與前幾輪退回原因相同，merge-guard 應擋下。建議退回原分支，以 `git checkout main -- <非本任務檔>` 還原後以 `git diff main --stat` 最終確認僅剩本任務 crates/ 實作檔、scripts/modul
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
