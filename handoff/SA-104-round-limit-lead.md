@@ -10,6 +10,9 @@
 
 ## Reply
 
+**Done：** PR #284（SA-104-swe-20261622）已以 pr_close.py 關閉（作廢），分支已作廢並從最新 main 重開。PR 紀錄已移至 handoff/archive/SA-104-merge-platform.md，backlog SA-104 已註記裁決。本單結案。
+裁決完成：2026-12-18
+
 ## 退回第 4 次（head 70ee55f3e5665223eeedf9cbd4b3275d8f6341a0）
 **來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #284 第 4 次退回：CI FAIL（run 50081705303）
 **先前退回的 head：** 439d0adfbc79、47d3db3f1575、cc3224748f70（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）

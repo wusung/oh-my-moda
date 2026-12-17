@@ -10,6 +10,9 @@
 
 ## Reply
 
+**Done：** PR #277（SA-098-swe-20261608）已以 pr_close.py 關閉（作廢），分支已作廢並從最新 main 重開。PR 紀錄已移至 handoff/archive/SA-098-merge-platform.md，backlog SA-098 已註記裁決。本單結案。
+裁決完成：2026-12-18
+
 ## 退回第 4 次（head 4d755d86b14f95b21e835cf9e5dad992d1f067f9）
 **來源：** 推進器：分支 `SA-098-swe-20261608` 的 PR #277 第 4 次退回：CI FAIL（run 50056356764）
 **先前退回的 head：** 599952e7876e、c7b2a84abf81、de6990bf3fbf（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-098-verify-fail.md）
