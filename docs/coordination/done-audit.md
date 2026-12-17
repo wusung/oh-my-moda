@@ -1,6 +1,6 @@
-# Done 稽核（2026-12-16 09:03:39，main 73442be2）
+# Done 稽核（2026-12-17 09:10:44，main 9a9108eb）
 
-不一致項目（①～⑥）：12；⑦待 qa 實測／PM 判定由推進器處理
+不一致項目（①～⑥）：17；⑦待 qa 實測／PM 判定由推進器處理
 
 | ID | ①程式碼 commit | ②測試報告 | ③QA 報告 | ④無殘留分支 | ⑤已整合（或舊流程 release 已送達） | ⑥已部署（deployed.json 含此 commit） | ⑦驗收判定 PASS |
 |---|---|---|---|---|---|---|---|
@@ -10,7 +10,6 @@
 | D-001 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | D-002 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | D-003 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| D-004 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | D-005 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | D-006 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | D-007 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -25,7 +24,7 @@
 | SA-004 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-006 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-007 | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ |
-| SA-011 | ✅ | ✅ | ✅ | ❌ SA-011-backport-v0.6.0 SA-011-pm-accept  | ❌ | ✅ | ✅ |
+| SA-011 | ✅ | ✅ | ✅ | ❌ SA-011-backport-v0.6.0 SA-011-pm-accept  | ❌ | ❌ | ✅ |
 | SA-012 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-013 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-018 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -38,14 +37,19 @@
 | SA-054 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-056 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-059 | ❌ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
-| SA-060 | ✅ | ✅ | ✅ | ❌ SA-060-swe-ommd SA-060-swe-ommd-handoff-location-defect-swe-1 SA-060-swe-ommd-handoff-location-defect-swe-2 SA-060-swe-ommd-handoff-location-defect-swe-N SA-060-swe-ommd-handoff-location-defect-swe-ommd  | ❌ | ❌ | ✅ |
+| SA-060 | ✅ | ✅ | ✅ | ❌ SA-060-swe-ommd SA-060-swe-ommd-handoff-location-defect-swe-1 SA-060-swe-ommd-handoff-location-defect-swe-2 SA-060-swe-ommd-handoff-location-defect-swe-N SA-060-swe-ommd-handoff-location-defect-swe-ommd SA-060-swe-ommd-verify-fail-swe-ommd  | ❌ | ✅ | ✅ |
+| SA-081 | ✅ | ✅ | ✅ | ❌ SA-081-swe-ommd  | ❌ | ❌ | ✅ |
 | SA-125 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-153 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | SA-154 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | SA-173 | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
 | SA-174 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
-| SA-175 | ✅ | ✅ | ✅ | ❌ SA-175-audit SA-175-qa-audit  | ✅ | ❌ | ✅ |
+| SA-175 | ✅ | ✅ | ✅ | ❌ SA-175-audit SA-175-qa-audit  | ✅ | ✅ | ✅ |
 | SA-206 | ✅ | ✅ | ✅ | ❌ SA-206-acceptance-swe-20261386 SA-206-swe-1197 SA-206-swe-ommd SA-206-swe-ommd-task-mismatch-defect-swe-20261386 SA-206-swe-ommd-task-mismatch-defect-swe-20261405  | ❌ | ✅ | ✅ |
 | SA-207 | ✅ | ✅ | ✅ | ❌ SA-207-swe-ommd  | ❌ | ✅ | ❌ |
 | SA-212 | ✅ | ✅ | ✅ | ❌ SA-212-backport-v0.6.0 SA-212-swe-1168 SA-212-swe-1203 SA-212-swe-ommd  | ❌ | ✅ | ✅ |
+| SA-213 | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| SA-238 | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| SA-242 | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ✅ |
+| SA-248 | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | T-007 | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
