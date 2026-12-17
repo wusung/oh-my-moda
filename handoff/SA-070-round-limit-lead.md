@@ -13,13 +13,3 @@
 **已達輪數上限 3：** 推進器不再自動開 swe 修正。
 
 ## Reply
-
-**裁決：** SA-070 延期到下一版（排除）。
-- PR #152 已關閉（pr_close.py PR-CLOSE OK #152）：退回 4 輪超過輪數上限 3，CI lint 持續失敗（module_lint 基準），不會收斂。
-- PR 紀錄 handoff/SA-070-merge-platform.md 已移至 handoff/archive/SA-070-merge-platform.md（ls handoff/archive | grep SA-070 → SA-070-merge-platform.md）。
-- 開 handoff/SA-070-exclude-pm.md 交 PM，以 release-plan.sh 將 SA-070 排除到 v0.7.0。
-- backlog SA-070 狀態保持 Pending，將在同一個 commit 補 Notes「v0.7.0 排除：PR #152 退回 4 輪超過輪數上限，CI lint 持續失敗，延期到下一版」。
-- 續做時在同一分支 SA-070-swe-20261374 重派 swe，派工單寫明沿用分支與本單路徑。
-- git log -1 --oneline：573d9ac6 handoff: 自動提交 3 張交接單（pump 規則 11）
-
-**裁決完成：** 2026-12-15 約 10:15
