@@ -171,8 +171,7 @@ pub struct Args {
     /// Download a plugin .zip from the specified URL and load it for this session
     #[arg(long, value_name = "URL")]
     pub(crate) plugin_url: Option<String>,
-    /// --tools flag to specify which built-in tools to make available.
-    // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
+    /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
@@ -181,12 +180,7 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive). The prompt is taken
-    /// from positional PROMPT arguments, or from stdin when none are given and stdin
-    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
-    /// Non-interactive: implies `--permission-prompts deny` unless overridden
-    /// (tool calls are rejected without prompting).
-    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive implies `--permission-prompts deny`; paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -338,7 +332,7 @@ pub struct Args {
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
 
-    /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
+    /// Safe mode：停用所有自訂設定（settings、plugins、keybindings、hooks、skills），以出廠預設運行。
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
@@ -525,6 +519,9 @@ pub(crate) enum Commands {
         task_id: Option<String>,
         #[arg(long)]
         metadata: Option<String>,
+        /// 呼叫此子代理的 tool_use id；與 `--forward-subagent-text` 併用時標記為 `parent_tool_use_id`（未給則為 null）。
+        #[arg(long)]
+        parent_tool_use_id: Option<String>,
     },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
