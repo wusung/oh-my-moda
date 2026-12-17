@@ -150,3 +150,8 @@ PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢
 **來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #271 第 5 次退回：merge-guard FAIL
 **先前退回的 head：** 2583f8db448d、30ac1678aed7、5605ee5bb754、c7e618f317ed（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 656b81fb5db6e0ddbda677044e5ab4bced5fa829）
+**來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #271 第 6 次退回：review agent FAIL
+**先前退回的 head：** 053487f8776d、2583f8db448d、30ac1678aed7、5605ee5bb754、c7e618f317ed（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
