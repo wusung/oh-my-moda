@@ -30,3 +30,5 @@
 - AC-068-04 重複匯入標示「略過（已存在）」（apply_plan_skips_existing_key PASS）
 
 這是 Redo（驗收失敗退回）輪次，僅修本任務的 import 子命令缺陷，未碰其他功能。
+
+**已合入：** PR #259 bbf52c99f1d06e21e78acd5360c422ca0c9f8b41（pr_merge.py）
