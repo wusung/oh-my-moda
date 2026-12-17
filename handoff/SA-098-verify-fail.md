@@ -25,3 +25,5 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-098` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+**釐清完成：** 2026-12-17 20:01:18 PM —— dev 要做：(1) 以 `python3 -I scripts/py/module_lint.py --write-baseline` 重測 settings.rs，正確基準數值為 1520（套用 diff 後實測行數），重新 commit 至原分支，確保 `python3 -I scripts/py/module_lint.py` exit 0、未引入新違規（LINT_EXIT=0）；(2) 依 SA 釐清 commit 0538d055 實作：keybindings.rs run() 解析失敗分支不再 `std::process::exit(1)`，改為僅 `eprintln` 記錄警告並繼續，CLI 仍可啟動並使用預設綁定，註解與實作一致，符合 NFR-078-02「keybindings 檔解析失敗不得使 CLI 無法啟動；退回預設綁定並記錄警告」。dev 不做：無。REQ：oh-my-moda/docs/requirements/sa/REQ-078-keybindings.md（已修訂 commit 0538d055）。
