@@ -288,3 +288,17 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
 
 （對應 SA-093 / REQ-073 / AC-073-01～07）
+
+### ommd import 子命令（SA-088 / REQ-068）
+
+`ommd import` 將外部組態（codex、gemini、cursor）匯入 ommd 設定（對應 REQ-068，AC-068-01～05）。
+
+- `ommd import <來源> --dry-run`：列出將匯入的項目（model），寫入 0 檔案，退碼 0（AC-068-01）。
+- `ommd import <來源>`：互動模式，列出偵測來源，輸入確認後輸出匯入／略過摘要（AC-068-02）。
+- `ommd import <來源> --yes`：缺 digest 時非零退出並提示 `--yes=<digest>`；錯誤 digest 非零退出且不寫入（AC-068-03）。
+- 重複匯入：輸出 `Imported: 0, skipped: 1` 與 `model: skipped (已存在)`，既有值保留（AC-068-04）。
+- `ommd import <不正來源>`：非零退出並列出合法來源 `codex, gemini, cursor`（AC-068-05）。
+
+合法來源為 `codex`、`gemini`、`cursor` 三者之一。匯入僅寫入 ommd 設定，不動既有來源的已有值。
+
+（對應 SA-088 / REQ-068 / AC-068-01～05）
