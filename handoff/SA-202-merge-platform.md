@@ -28,3 +28,5 @@ e192c2b8 SA-202: Redo 補 AC-202-07 驗收測試並確保 cargo test 全綠
 - 筆記 docs/notes/swe/SA-202.md：結果／根因／教訓。
 
 驗收條件：`cargo test --workspace` 全綠（已含新測試）；`scripts/py/module_lint.py` OK；QA 實測腳本 tests/acceptance/SA-202.sh 須待沙盒端點與執行檔就緒後排程。
+
+**已合入：** PR #286 98b378fb7066d06edc5559ca383b0edee3cf39a2（pr_merge.py）
