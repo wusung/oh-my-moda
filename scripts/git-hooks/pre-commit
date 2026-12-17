@@ -16,6 +16,8 @@ if git diff --cached --name-only | grep -qx 'oh-my-moda/docs/requirements/backlo
   r=$(bash /home/ubuntu/Workspace/oh-my-moda/scripts/backlog-check.sh --staged | tail -1)
   [[ $r == "BACKLOG OK"* ]] || { echo "pre-commit: backlog.md 損壞，拒絕 commit：$r（還原：git restore --source=HEAD -- oh-my-moda/docs/requirements/backlog.md，再用 Edit 逐列修改）" >&2; exit 1; }
 fi
+# 驗收腳本（2026-12-17：qa 在主 tree 直接 commit 的 SA-083.sh 有 shellcheck error，main 的 CI lint 紅了約 1.5 小時）：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error
+python3 -I "$(dirname "$(readlink -f "$0")")/../py/staged_shellcheck.py" || exit 1
 command -v gitleaks >/dev/null || exit 0
 out=$(gitleaks git --pre-commit --staged --redact --no-banner 2>&1) && exit 0
 echo "pre-commit: gitleaks 在暫存的改動中發現疑似憑證，已拒絕 commit（不得把 env 輸出、金鑰、token 寫進檔案）：" >&2
