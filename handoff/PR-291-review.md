@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-291-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f76c92db6afeb0e7712e9e893953a53f0e1fc83a
+**Review：** PASS
+
+審查步驟均已執行：checks.md 與 files.txt、SA-093 合併單、REQ-073 需求文件（REQ-073-sandbox.md，AC-073-01／02／04／05、FR-073-01～04、07、08、NFR-073-04）與 PR.diff 全文；並核實 `normalize_path`/`path_within`（permission.rs:126/147）、`SandboxSettings` 欄位與 `bash_deny_reason` 簽名皆存在。實作逐項對應驗收條件：`sandbox.enabled=false` 直接放行，不執行任何攔截（FR-073-08）；寫入限制以預設 cwd、系統暫存目錄、每使用者暫存目錄為可寫根，`allowWrite` 擴充，`denyWrite` 優先檢查並命中即拒（FR-073-01／02）；錯誤訊息帶被拒目標與設定鍵 `sandbox.filesystem.denyWrite` / `sandbox.filesystem`（FR-073-07、NFR-073-04）；網路僅放行 `allowedDomains` 內網域（支援 `*.example.com` 子網域比對），未列入者拒絕並指出網域（FR-073-03）；`excludedCommands` 以 `*`／完整命令／首個執行檔比對，命中者完全繞過沙箱，其餘命令仍受限（FR-073-04）。`loop_.rs` 僅新增 `bash_deny_reason` 呼叫，`shown` 與 `memory_dir` 改寫為等價縮寫，無行為改變；沙箱邏輯已拆入 `tool/sandbox.rs`，`permission_gate` 無邏輯殘缺。新增 `sandbox/tests.rs` 12 個純函式單元測試，涵蓋上述各點，無 I/O 與 OS 隔離依賴。baseline 僅下修 `loop_.rs` 1369→1368，未調高任何上限，符合 AGENTS.md 基準棘輪規則。無憑證、無備份暫存檔、無巢狀重複目錄、無衝突標記、無與任務無關的改動（`scripts/module-baseline.json` 僅為所述基準下修）。判定 PASS，可由 platform 以 merge commit 合入 main。
