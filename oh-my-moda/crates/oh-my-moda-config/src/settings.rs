@@ -9,12 +9,14 @@ use std::path::{Path, PathBuf};
 
 mod context;
 pub mod sandbox;
+pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
+pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -131,6 +133,9 @@ pub struct Settings {
     /// Vim editor mode configuration (REQ-077 / FR-077-01～06).
     #[serde(default)]
     pub vim: VimSettings,
+    /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
+    #[serde(default)]
+    pub checkpoint: CheckpointSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -157,7 +162,6 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
@@ -191,6 +195,7 @@ impl Default for Settings {
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
             vim: VimSettings::default(),
+            checkpoint: CheckpointSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -892,6 +897,7 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
@@ -910,6 +916,7 @@ impl Settings {
             context,
             worktree,
             sandbox,
+            checkpoint,
             auto_mode,
             vim,
             permissions_fail_closed: fail_closed,
