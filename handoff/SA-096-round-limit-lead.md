@@ -9,6 +9,7 @@
 4. 推進器只認**檔尾最新停下段之後**、head 與該段相同的 `**裁決：** <head 40 位> 續做|作廢|排除 <理由>` 一行（附 git log -1 --oneline 與 ls handoff/archive | grep <ID>）；不帶 head 的「續做」、寫在舊段的裁決不算。
 
 ## Reply
+**Done：** PR #275（SA-096-swe-20261604）已於 2026-12-17 23:33 合入 main，本單結案（coordinator 依合併事實補記）。
 
 ## 退回第 4 次（head 1d1394a54b9619eefb16a0602872c8e4e1539f13）
 **來源：** 推進器：分支 `SA-096-swe-20261604` 的 PR #275 第 4 次退回：與 main 衝突
@@ -43,5 +44,3 @@
 - `ls handoff/archive | grep SA-096` → (無檔案)
 
 **裁決完成：** 2026-12-17
-
-**Done：** PR #275（SA-096-swe-20261604）已於 2026-12-17 23:33 合入 main，本單結案（coordinator 依合併事實補記）。
