@@ -7,6 +7,7 @@ use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
+use crate::plan_mode::{PlanModeState, PlanSeq};
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -22,6 +23,9 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
+    /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
+    pub plan_mode: PlanModeState,
     /// Manager for agent types and subagents.
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
@@ -71,6 +75,7 @@ pub struct Agent {
 fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
+    plan_mode: PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
     vec![
         // Non-overlapping built-in tools (always available in ommd default)
@@ -87,8 +92,13 @@ fn get_ommd_default_tools(
         // Bash tool (core)
         Arc::new(BashTool::new()),
         // Plan mode tools
-        Arc::new(EnterPlanMode::new()),
-        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
+        Arc::new(EnterPlanMode::new(plan_mode.clone())),
+        Arc::new(ExitPlanMode::new(
+            Arc::clone(&settings),
+            plan_mode.clone(),
+            Uuid::new_v4().to_string(),
+            PlanSeq::default(),
+        )),
         // File system tools
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
@@ -196,10 +206,12 @@ impl Agent {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
         let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
+        let plan_mode = PlanModeState::new(settings.permissions.mode);
         let mut agent = Self {
             model,
             tools: HashMap::new(),
             settings,
+            plan_mode,
             subagent_manager: subagent_manager.into(),
             skill_manager,
             claude_md_content: None,
@@ -258,7 +270,7 @@ impl Agent {
             }
             None => {
                 // No specific tools configured, use ommd's built-in default
-                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
             }
         };
 
@@ -543,6 +555,9 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
+        // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
+        // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
+        loop_.plan_mode = self.plan_mode.clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。

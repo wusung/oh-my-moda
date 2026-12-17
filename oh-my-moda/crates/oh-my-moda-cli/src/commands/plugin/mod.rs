@@ -53,7 +53,8 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let mut agent = Agent::new(model, settings.clone());
     // Register tools based on effective tools configuration
     let effective_tools = get_effective_tools_tools(tools.as_ref(), &settings);
-    register_effective_tools(&mut agent, &effective_tools, &settings, &mcp_config, args.strict_mcp_config, args.restricted);
+    let agent_plan_mode = agent.plan_mode.clone();
+    register_effective_tools(&mut agent, &effective_tools, &settings, agent_plan_mode, &mcp_config, args.strict_mcp_config, args.restricted);
 
     // Handle plugin subcommands
     match plugin_cmd {
