@@ -1,6 +1,6 @@
 use crate::*;
 
-pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<String>, metadata: Option<String>, args: Args) {
+pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<String>, metadata: Option<String>, parent_tool_use_id: Option<String>, args: Args) {
     eprintln!("CLI: calling forward_subagent with subagent_type: {}, prompt: {}", subagent_type, prompt);
     // Extract needed args fields before calling load_settings to avoid moving parts of args
     let permission_prompts = args.permission_prompts;
@@ -41,11 +41,12 @@ pub(crate) async fn run(subagent_type: String, prompt: String, task_id: Option<S
         }
     }
     agent.set_default_agent_type(args.agent.clone());
+    agent.set_forward_subagent_text(args.forward_subagent_text);
     agent.system_prompt_append = args.append_system_prompt;
     agent.prompt_suggestions = args.prompt_suggestions;
 
     let metadata = metadata.map(|s| serde_json::from_str(&s).unwrap_or_else(|_| serde_json::json!({})));
-    let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata, None).await;
+    let result = agent.forward_subagent(&subagent_type, &prompt, task_id, metadata, parent_tool_use_id).await;
     match result {
         Ok(response) => println!("{}", serde_json::to_string_pretty(&response).unwrap()),
         Err(e) => eprintln!("Error: {}", e),
