@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-284-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 47d3db3f1575643c5a61c53a6bbf7808b4f330b0
+**Review：** FAIL
+- SA-104｜實作缺陷｜`commands/background/mod.rs` 新增 `pub(crate) use {agents::run as agents_run, attach::run as attach_run, kill::run as kill_run, logs::run as logs_run, rm::run as rm_run}`、`pub(crate) use stop::run as stop_run`、`pub(crate) use respawn::run as respawn_run`，以無前綴路徑（`agents::run`、`stop::run`…）re-export。本 crate `edition = "2024"`，`use` 路徑相對於 crate root 解析（非當前模組），`crate::agents`、`crate::stop`、`crate::respawn`、`crate::kill`、`crate::logs`、`crate::rm`、`crate::attach` 均不存在於 crate root → rustc E0433 → `oh-my-moda-cli` 無法 `cargo check` / `cargo test --workspace`，與 CI run 50062642233 的 "build cargo test 失敗" 相符（即編譯失敗，非 sa201 偶發逾時；審查者「本地全通過」的說法無法從本 diff 重現）。同樣缺陷已存在於該檔第 13 行 `pub(crate) use store::{…}`（解析為不存在的 `crate::store`，基線本身亦不綠），本 PR 不僅未修正，更新增同類錯誤。建議改用 `self::` 前綴，例如 `pub(crate) use self::stop::run as stop_run;`。命令委派與 AC-104-01…06、NFR-104-02/03 行為本身與既有 `commands/background/*` 實作契合，錯誤路徑皆印明確錯誤並以 exit 1 結束，唯編譯不通，不得合併。

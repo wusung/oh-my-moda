@@ -8,3 +8,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #284 review agent FAIL（head 47d3db3f1575643c5a61c53a6bbf7808b4f330b0）
+**來源：** 任務分支 `SA-104-swe-20261622` 的 PR #284 review agent FAIL（head 47d3db3f1575643c5a61c53a6bbf7808b4f330b0），PR https://github.com/wusung/oh-my-moda/pull/284
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-104｜實作缺陷｜`commands/background/mod.rs` 新增 `pub(crate) use {agents::run as agents_run, attach::run as attach_run, kill::run as kill_run, logs::run as logs_run, rm::run as rm_run}`、`pub(crate) use stop::run as stop_run`、`pub(crate) use respawn::run as respawn_run`，以無前綴路徑（`agents::run`、`stop::run`…）re-export。本 crate `edition = "2024"`，`use` 路徑相對於 crate root 解析（非當前模組），`crate::agents`、`crate::stop`、`crate::respawn`、`crate::kill`、`crate::logs`、`crate::rm`、`crate::attach` 均不存在於 crate root → rustc E04
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
