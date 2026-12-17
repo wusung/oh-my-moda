@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-280-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ce18e73fd7d9a6526647814d254eb736dee62ca7
+**Review：** PASS
+
+SA-101（PR #280）全文已讀：app.rs/args.rs/commands/mod.rs 註冊 Insights 子命令；insights.rs（396 行）與 tests.rs（202 行，13 測試）為新檔；docs/notes/swe/SA-101.md 新增；REQ-082-insights-command.md 依 2026-12-17 20:54 釐清（方案 b）改 FR-082-05／NFR-082-03／AC-082-05。逐項核對驗收條件：AC-082-01 寫入成功輸出報告路徑、失敗 eprintln + exit(1) 且不印「報告已寫入」；AC-082-04 `total` 在 MAX_SESSIONS 上限之外累計所有非佔位未分析會話，`analyzed` 上限 200，標頭格式 `N sessions (M total)`；AC-082-05 本機啟發式，無計費 API 請求，不計入 /usage；FR-082-02 report.html + 時間戳副本、覆寫；FR-082-03/06、NFR-082-02 自包含 HTML、30 天清理皆有對應實作與測試。未發現明顯正確性缺陷、未刪除既有行為、無與任務無關改動、無 scripts/hooks/憑證/巢狀重複目錄。次要觀察：args.rs 除 Insights 註解外，亦壓縮了 `fallback-model` doc 註解（行為不變，為降至 800 行之 lint 措施）；CI lint/clippy/gitleaks 最終以 CI 為準，本地 module_lint OK 234、cargo test insights 13 測試通過。

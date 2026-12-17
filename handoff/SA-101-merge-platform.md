@@ -39,3 +39,5 @@ de368375b SA-101: 修正 insights run()：total 統計所有非佔位、尚未�
 - AC-082-04：標頭 total 統計所有非佔位、尚未分析會話，不受 MAX_SESSIONS（200）截斷（超過 200 時顯示 N total, N>200）。
 - AC-082-05 / FR-082-05：/insights 報告以本機啟發式生成，不發計費 API 請求，token 用量不計入 /usage 統計；NFR-082-03 移除「如模型錯誤」。
 - CI lint：module_lint、clippy、shellcheck、gitleaks 皆 PASS（最終以 CI 為準；本地 cargo-gate 不放行 clippy，以 CI 結果為最終判定）。
+
+**已合入：** PR #280 2445369132df24f2d78d10dc0f6117f1375ef2e3（pr_merge.py）
