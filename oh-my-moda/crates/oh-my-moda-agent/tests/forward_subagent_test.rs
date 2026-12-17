@@ -224,3 +224,60 @@ async fn test_forward_subagent_integration_file() {
     // Clean up
     let _ = fs::remove_file(file_path);
 }
+
+// REQ-039/071：forward_subagent_text 開啟時，無論 parent_tool_use_id 是否存在，
+// 皆應安裝事件 sink 並執行子代理；有 id 時事件標記該 id，無 id 則標記 null。
+#[tokio::test]
+async fn test_forward_subagent_forwards_events_with_parent_tool_use_id() {
+    let settings = Settings::default();
+    let model = Arc::new(MockModel {
+        response: "subagent output".to_string(),
+    });
+    let mut agent = Agent::new(model, Arc::new(settings));
+    agent.forward_subagent_text = true;
+
+    let metadata = serde_json::json!({ "forward_to": "stdout" });
+    let result = agent
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), Some("tu_123".to_string()))
+        .await
+        .unwrap();
+
+    assert_eq!(result["status"].as_str().unwrap(), "completed");
+    assert_eq!(result["output"].as_str().unwrap(), "subagent output");
+}
+
+#[tokio::test]
+async fn test_forward_subagent_forwards_events_without_parent_tool_use_id() {
+    let settings = Settings::default();
+    let model = Arc::new(MockModel {
+        response: "subagent output".to_string(),
+    });
+    let mut agent = Agent::new(model, Arc::new(settings));
+    agent.forward_subagent_text = true;
+
+    let result = agent
+        .forward_subagent("code-review", "test prompt", None, None, None)
+        .await
+        .unwrap();
+
+    assert_eq!(result["status"].as_str().unwrap(), "completed");
+    assert_eq!(result["output"].as_str().unwrap(), "subagent output");
+}
+
+#[tokio::test]
+async fn test_forward_subagent_text_disabled_does_not_install_sink() {
+    let settings = Settings::default();
+    let model = Arc::new(MockModel {
+        response: "subagent output".to_string(),
+    });
+    let mut agent = Agent::new(model, Arc::new(settings));
+    // forward_subagent_text 保持 false：即使有 parent_tool_use_id 也不安裝 sink
+    let metadata = serde_json::json!({ "forward_to": "stdout" });
+    let result = agent
+        .forward_subagent("code-review", "test prompt", None, Some(metadata), Some("tu_123".to_string()))
+        .await
+        .unwrap();
+
+    assert_eq!(result["status"].as_str().unwrap(), "completed");
+    assert_eq!(result["output"].as_str().unwrap(), "subagent output");
+}

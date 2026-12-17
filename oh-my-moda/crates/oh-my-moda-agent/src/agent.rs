@@ -373,7 +373,10 @@ impl Agent {
 
             // Create a temporary agent to execute the subagent's prompt
             let mut exec_agent = self.build_exec_agent(subagent_type);
-            let _ = parent_tool_use_id;
+
+            // REQ-039/071：sink 一律安裝（不再以 parent_tool_use_id 為門檻），
+            // 無 id 時訊息的 parent_tool_use_id 輸出為 null（AC-039-02）。
+            self.install_forward_event_sink(&mut exec_agent, parent_tool_use_id.clone());
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
@@ -381,29 +384,7 @@ impl Agent {
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
-                match forward_target {
-                    ForwardTarget::Stdout => {
-                        // For stdout, we just print it (it will go to stdout)
-                        println!("{}", agent_output);
-                    }
-                    ForwardTarget::File(path) => {
-                        // For file, write the output to the file
-                        use std::fs::OpenOptions;
-                        use std::io::Write;
-                        let mut file = OpenOptions::new()
-                            .create(true)
-                            .truncate(true)
-                            .write(true)
-                            .open(path)?;
-                        file.write_all(agent_output.as_bytes())?;
-                    }
-                    ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, forward the text to the target subagent
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
-                    }
-                    _ => return Err(Error::msg("Unsupported forward target")),
-                }
+                self.forward_subagent_output(forward_target, &subagent_id, &agent_output)?;
             }
 
             // Return the actual agent output as JSON
@@ -418,6 +399,55 @@ impl Agent {
 
         eprintln!("forward_subagent returning: {:?}", result);
         Ok(result)
+    }
+
+    /// REQ-039/071：forward_subagent_text 開啟時，在執行子代理的 throwaway
+    /// Agent 上安裝事件 sink，把子代理的 assistant/user 訊息以 stream-json
+    /// 事件輸出；無 `parent_tool_use_id` 時標記為 null（AC-039-02）。
+    fn install_forward_event_sink(&self, exec_agent: &mut Agent, parent_tool_use_id: Option<String>) {
+        if !self.forward_subagent_text {
+            return;
+        }
+        let parent = parent_tool_use_id.clone();
+        exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+            let mut event = event;
+            if let Some(msg) = event.get_mut("message") {
+                msg["parent_tool_use_id"] = serde_json::json!(parent);
+            }
+            println!("{}", event);
+        })));
+    }
+
+    /// REQ-039/071：依 forward_target 處理子代理輸出（stdout／檔案／子代理）。
+    fn forward_subagent_output(
+        &self,
+        forward_target: ForwardTarget,
+        subagent_id: &Uuid,
+        agent_output: &str,
+    ) -> Result<(), Error> {
+        match forward_target {
+            ForwardTarget::Stdout => {
+                println!("{}", agent_output);
+                Ok(())
+            }
+            ForwardTarget::File(path) => {
+                use std::fs::OpenOptions;
+                use std::io::Write;
+                let mut file = OpenOptions::new()
+                    .create(true)
+                    .truncate(true)
+                    .write(true)
+                    .open(path)?;
+                file.write_all(agent_output.as_bytes())?;
+                Ok(())
+            }
+            ForwardTarget::Subagent(_target_id) => {
+                self.subagent_manager.set_forward_target(subagent_id, forward_target)?;
+                self.subagent_manager.forward_text(subagent_id, agent_output)?;
+                Ok(())
+            }
+            _ => Err(Error::msg("Unsupported forward target")),
+        }
     }
 
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
