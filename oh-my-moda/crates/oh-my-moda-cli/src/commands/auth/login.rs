@@ -6,100 +6,153 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// `ommd auth login [--email <email>] [--sso] [--console]`
+/// `ommd auth login [--provider <id>] [--method <api-key|oauth|device>]`
 ///
-/// 啟動登入流程：從 stdin 讀取 API 金鑰（非 TTY 一行；TTY 提示輸入），驗證非空後
-/// 將憑證寫入使用者層級憑證庫（`~/.ommd/.credentials.json`，mode 0600）。
-///
-/// `--email` 預填登入頁電子郵件；`--sso` 走 SSO 流程（method 為 oauth）；
-/// `--console` 以 API 用量計費模式登入，未指定則使用訂閱模式。
+/// 第一階段（M0-M2）：僅支援 `api-key` 方式，預設 provider 為 `moda`。
+/// - TTY 且未給 `--provider`：列出可選 provider（`moda` 排第一、Enter 預設），再以不回顯提示讀入 API 金鑰。
+/// - 非 TTY：從 stdin 讀一行（`printf '%s\n' "$KEY" | ommd auth login --provider moda`）。
+/// 不得以命令列參數傳入金鑰（argv 會出現在 `ps` 與 shell history）。
 ///
 /// 使用者取消（空輸入/中斷）或達到預設 5 分鐘逾時時，輸出明確錯誤並不寫入任何憑證檔，
-/// 避免殘留半完成憑證（NFR-064-02，AC-064-05）。
-pub(crate) fn run(email: Option<&str>, sso: bool, console: bool) {
-    let method = if sso {
-        CredentialMethod::OAuth
-    } else {
-        CredentialMethod::ApiKey
-    };
-    let _mode = if console { "console" } else { "subscription" };
-
-    let is_tty = io::stdin().is_terminal();
-    let key = match read_api_key(StdinReader(io::stdin()), is_tty) {
-        ReadResult::Key(k) => k,
-        ReadResult::Empty => {
-            eprintln!("Error: login cancelled or empty API key; no credential stored");
+/// 避免殘留半完成憑證（NFR-221-03，AC-221-08）。
+///
+/// 再次登入同一 provider 會覆寫既有憑證（等於「更新」，FR-221-02）。
+pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
+    let method = match method {
+        None | Some("api-key") => CredentialMethod::ApiKey,
+        Some("oauth") | Some("device") => {
+            eprintln!(
+                "Error: --method {} 尚未實作（第一階段僅支援 api-key；M3-M6 排入第二階段），請使用 --method api-key",
+                method.unwrap()
+            );
             process::exit(1);
         }
-        ReadResult::TimedOut => {
-            eprintln!("Error: login timed out waiting for API key input (5 minutes); no credential stored");
+        Some(m) => {
+            eprintln!("Error: 未知登入方式 '{m}'（預期 api-key｜oauth｜device）");
             process::exit(1);
+        }
+    };
+
+    let is_tty = io::stdin().is_terminal();
+    let provider = match provider {
+        Some(p) if !p.is_empty() => p.to_string(),
+        Some(_) => {
+            eprintln!("Error: --provider 不得為空字串");
+            process::exit(1);
+        }
+        None => {
+            if is_tty {
+                select_provider_interactive()
+            } else {
+                DEFAULT_PROVIDER.to_string()
+            }
+        }
+    };
+
+    let key = if is_tty {
+        match read_secret_with_timeout() {
+            ReadResult::Key(k) => k,
+            ReadResult::Empty => {
+                eprintln!("Error: 登入取消：未輸入 API 金鑰，未儲存任何憑證");
+                process::exit(1);
+            }
+            ReadResult::TimedOut => {
+                eprintln!("Error: 登入逾時（5 分鐘）：等待 API 金鑰輸入，未儲存任何憑證");
+                process::exit(1);
+            }
+        }
+    } else {
+        let reader = StdinReader(io::stdin());
+        match read_api_key(reader, false) {
+            ReadResult::Key(k) => k,
+            ReadResult::Empty | ReadResult::TimedOut => {
+                eprintln!("Error: 未從 stdin 讀取到 API 金鑰，未儲存任何憑證");
+                process::exit(1);
+            }
         }
     };
 
     let mut mgr = match AuthManager::new() {
         Ok(m) => m,
         Err(e) => {
-            eprintln!("Error: cannot open credential store: {e}");
+            eprintln!("Error: 無法開啟憑證庫：{e}");
             process::exit(1);
         }
     };
 
+    println!("已登入提供者 '{provider}'（方式：api-key）");
+
     let created_at = chrono::Utc::now().to_rfc3339();
     let credential = Credential {
-        provider: "moda".to_string(),
+        provider,
         method,
-        account: email.map(|e| e.to_string()),
+        account: None,
         expires_at: None,
         created_at,
         value: key,
     };
+
     if let Err(e) = mgr.upsert(credential) {
-        eprintln!("Error: failed to store credential: {e}");
+        eprintln!("Error: 儲存憑證失敗：{e}");
         process::exit(1);
     }
-    println!("Logged in to provider 'moda' ({}, {_mode} mode).", method.as_str());
 }
 
-/// `auth login` 讀取輸出結果。
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum ReadResult {
-    Key(String),
-    Empty,
-    TimedOut,
-}
+/// 第一階段可供選擇的登入提供者（FR-221-02）：`moda` 排第一且為預設。
+/// 第二階段（M3-M6）增至 github-copilot／openai／gitlab／xai。
+const PROVIDERS: &[&str] = &["moda"];
+const DEFAULT_PROVIDER: &str = "moda";
+const DEFAULT_PROVIDER_INDEX: usize = 0;
+/// NFR-221-03：登入流程預設 5 分鐘逾時。
+const LOGIN_TIMEOUT_SECS: u64 = 5 * 60;
 
-/// `auth login` 的 stdin 讀取，預設 5 分鐘逾時（NFR-064-02）。
-///
-/// `reader` 為擁有型 BufRead（生產環境為 `StdinReader`，測試可代換為 `Cursor`）；
-/// `is_tty` 決定是否印出提示並以行緒＋逾時保護阻塞讀取。
-/// 空輸入視為使用者取消；逾時不寫入任何憑證（AC-064-05）。
-fn read_api_key<R: BufRead + Send + 'static>(mut reader: R, is_tty: bool) -> ReadResult {
-    if !is_tty {
-        let mut line = String::new();
-        return match reader.read_line(&mut line) {
-            Ok(_) => {
-                let key = line.trim_end_matches(['\n', '\r']).to_string();
-                if key.is_empty() {
-                    ReadResult::Empty
-                } else {
-                    ReadResult::Key(key)
-                }
-            }
-            Err(_) => ReadResult::Empty,
-        };
+/// TTY 下互動選擇提供者；列出清單後讀一行，空白輸入即預設 `moda`。
+fn select_provider_interactive() -> String {
+    println!("可用的登入提供者：");
+    for (i, p) in PROVIDERS.iter().enumerate() {
+        let mark = if *p == DEFAULT_PROVIDER { "（預設）" } else { "" };
+        println!("  {}. {}{}", i + 1, p, mark);
     }
-
-    let _ = print!("API key: ");
+    print!("選擇提供者 [{}]: ", DEFAULT_PROVIDER_INDEX + 1);
     let _ = io::stdout().flush();
+    let mut input = String::new();
+    if io::stdin().read_line(&mut input).is_err() {
+        process::exit(1);
+    }
+    match parse_provider_selection(input.trim()) {
+        Ok(idx) => PROVIDERS[idx].to_string(),
+        Err(()) => {
+            eprintln!("Error: 無效的提供者選擇");
+            process::exit(1);
+        }
+    }
+}
 
+/// 將使用者輸入解析為 `PROVIDERS` 索引；空白輸入回傳預設索引（可單元測試）。
+pub(crate) fn parse_provider_selection(input: &str) -> Result<usize, ()> {
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        return Ok(DEFAULT_PROVIDER_INDEX);
+    }
+    let n: usize = trimmed.parse().map_err(|_| ())?;
+    if n >= 1 && n <= PROVIDERS.len() {
+        Ok(n - 1)
+    } else {
+        Err(())
+    }
+}
+
+/// TTY 下以不回顯的提示讀入 API 金鑰，預設 5 分鐘逾時（NFR-221-03）。
+fn read_secret_with_timeout() -> ReadResult {
     let (tx, rx) = mpsc::channel();
     let _ = thread::spawn(move || {
-        let mut buf = String::new();
-        let _ = reader.read_line(&mut buf);
-        let _ = tx.send(buf.trim_end_matches(['\n', '\r']).to_string());
+        let line = with_echo_disabled(|| {
+            let mut buf = String::new();
+            let _ = io::stdin().read_line(&mut buf);
+            buf.trim_end_matches(['\n', '\r']).to_string()
+        });
+        let _ = tx.send(line);
     });
-
     match rx.recv_timeout(Duration::from_secs(LOGIN_TIMEOUT_SECS)) {
         Ok(key) => {
             if key.is_empty() {
@@ -112,14 +165,58 @@ fn read_api_key<R: BufRead + Send + 'static>(mut reader: R, is_tty: bool) -> Rea
     }
 }
 
-/// `auth login` 預設逾時秒數（NFR-064-02：5 分鐘）。
-const LOGIN_TIMEOUT_SECS: u64 = 5 * 60;
+/// 在 TTY 上暫時關閉 ECHO 再執行 f，結束後回復（不回顯秘密輸入）；非 Unix 平台直接執行。
+#[cfg(unix)]
+fn with_echo_disabled<F: FnOnce() -> String>(f: F) -> String {
+    use libc::{tcgetattr, tcsetattr, TCSANOW};
+    unsafe {
+        let mut old: libc::termios = std::mem::zeroed();
+        if tcgetattr(libc::STDIN_FILENO, &mut old) != 0 {
+            return f();
+        }
+        let mut new = old;
+        new.c_lflag &= !libc::ECHO;
+        let _ = tcsetattr(libc::STDIN_FILENO, TCSANOW, &new);
+        let out = f();
+        let _ = tcsetattr(libc::STDIN_FILENO, TCSANOW, &old);
+        out
+    }
+}
+
+#[cfg(not(unix))]
+fn with_echo_disabled<F: FnOnce() -> String>(f: F) -> String {
+    f()
+}
+
+/// `auth login` 讀取輸出結果。
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ReadResult {
+    Key(String),
+    Empty,
+    TimedOut,
+}
+
+/// `auth login` 的 stdin 讀取（非 TTY：讀一行，無逾時；`reader` 生產環境為 `StdinReader`，
+/// 單元測試可代換為 `Cursor`）。空輸入視為使用者取消。
+fn read_api_key<R: BufRead>(mut reader: R, _is_tty: bool) -> ReadResult {
+    let mut line = String::new();
+    return match reader.read_line(&mut line) {
+        Ok(_) => {
+            let key = line.trim_end_matches(['\n', '\r']).to_string();
+            if key.is_empty() {
+                ReadResult::Empty
+            } else {
+                ReadResult::Key(key)
+            }
+        }
+        Err(_) => ReadResult::Empty,
+    };
+}
 
 /// 對 stdio stdin 的擁有型 BufRead 包裝器。
 ///
 /// `std::io::Stdin` 在此 toolchain 僅有 inherent `read_line`，不實作 `BufRead`
-/// trait，無法直接裝箱為 `Box<dyn BufRead>`；此包裝器委派至其 `read_line`，
-/// 供 `read_api_key` 泛型使用，也讓單元測試能以 `Cursor` 代換 stdin。
+/// trait；此包裝器委派至其 `read_line`。
 struct StdinReader(io::Stdin);
 
 impl Read for StdinReader {
