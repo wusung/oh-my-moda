@@ -3,6 +3,7 @@ use crate::commands::args::agent_prompt::AgentPromptArgs;
 use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
+use crate::commands::checkpoint::CheckpointArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
@@ -556,6 +557,8 @@ pub(crate) enum Commands {
     /// Manage background sessions (REQ-062)
     #[command(subcommand)]
     Background(BackgroundCommands),
+    /// Checkpointing / rewind management (REQ-074 / FR-074-01～08).
+    Checkpoint(CheckpointArgs),
     /// Diagnose installation health (REQ-065).
     Doctor,
     /// Purge local project data (REQ-069).
