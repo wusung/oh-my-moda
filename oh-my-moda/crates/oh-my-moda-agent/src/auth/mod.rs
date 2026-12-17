@@ -6,8 +6,11 @@
 pub mod credential;
 pub mod store;
 
-pub use credential::{AuthSource, Credential, CredentialMethod};
+pub use credential::{AuthSource, Credential, CredentialMethod, CredentialView};
 pub use store::{default_store_path, JsonCredentialStore};
+
+#[cfg(test)]
+mod tests;
 
 use crate::auth::store::CredentialStore;
 use oh_my_moda_config::settings::Settings;
