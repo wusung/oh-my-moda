@@ -264,3 +264,12 @@ ommd --config ./config.yaml -p "hello"
 ```
 
 （對應 SA-079 / REQ-022）
+
+### ommd update / ommd upgrade 指令（SA-092）
+
+ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+
+- `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
+- `ommd upgrade`：`update` 的別名，行為相同。
+
+（對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
