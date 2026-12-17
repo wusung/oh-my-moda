@@ -139,6 +139,17 @@ ommd 新增 `--list-models` 選項，允許使用者列出當前配置端點提�
 - 當初始化失敗時，指令將以結束代碼 1 退出，方便腳本偵測錯誤。
 
 
+### plugin 指令族（SA-083）
+
+ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
+
+- `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
+- `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
+- `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+
+（對應 SA-083 / REQ-063）
+
+
 ### 插件載入穩定性改善（FIX-CI-MAIN-002-coord）
 
 - 當插件 zip 檔案內含非 UTF-8  編碼的檔名時，系統現在會略過該檔案而不造成 panic，提升穩定性。
@@ -253,3 +264,51 @@ ommd --config ./config.yaml -p "hello"
 ```
 
 （對應 SA-079 / REQ-022）
+
+### ommd update / ommd upgrade 指令（SA-092）
+
+ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd 套件版本。
+
+- `ommd update`：查詢遠端最新版本與本機版本比較，若有更新則下載（10 秒逾時）、SHA-256 驗證、原子替換並保留 `.prev` 備份，安裝失敗時保留現行安裝。支援套件管理器情境偵測與提示。
+- `ommd upgrade`：`update` 的別名，行為相同。
+
+（對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
+
+### ommd sandbox 子命令（SA-093 / REQ-073）
+
+`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+
+- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
+- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
+- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
+- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
+- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
+- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+
+沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+
+（對應 SA-093 / REQ-073 / AC-073-01～07）
+
+### ommd import 子命令（SA-088 / REQ-068）
+
+`ommd import` 將外部組態（codex、gemini、cursor）匯入 ommd 設定（對應 REQ-068，AC-068-01～05）。
+
+- `ommd import <來源> --dry-run`：列出將匯入的項目（model），寫入 0 檔案，退碼 0（AC-068-01）。
+- `ommd import <來源>`：互動模式，列出偵測來源，輸入確認後輸出匯入／略過摘要（AC-068-02）。
+- `ommd import <來源> --yes`：缺 digest 時非零退出並提示 `--yes=<digest>`；錯誤 digest 非零退出且不寫入（AC-068-03）。
+- 重複匯入：輸出 `Imported: 0, skipped: 1` 與 `model: skipped (已存在)`，既有值保留（AC-068-04）。
+- `ommd import <不正來源>`：非零退出並列出合法來源 `codex, gemini, cursor`（AC-068-05）。
+
+合法來源為 `codex`、`gemini`、`cursor` 三者之一。匯入僅寫入 ommd 設定，不動既有來源的已有值。
+
+（對應 SA-088 / REQ-068 / AC-068-01～05）
+
+### ommd setup-token 與 auth logout 子命令（SA-090 / REQ-079）
+
+`ommd setup-token` 建立長效用戶 token；`ommd auth logout` 撤銷並清除憑證（對應 REQ-079，AC-079-01～04）。
+
+- `ommd setup-token`：未訂閱 Claude 訂閱時回 `setup-token requires a Claude subscription. No token was created.`，退碼 1，不建立任何 token 檔（AC-079-01）；訂閱時以安全亂數產生 32-byte token，寫入 `~/.ommd/token.json` 權限 0600，並將 token 印至 stdout（AC-079-02）。token 與 `auth login` 的 `~/.ommd/.credentials.json` 分離儲存。
+- `ommd auth logout`：清除憑證並併刪除 setup-token 檔，輸出 `已登出全部提供者`，退碼 0；重複執行冪等，回 `已是登出狀態`、退碼 0（AC-079-04 客戶端撤銷半）。
+- `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
+
+（對應 SA-090 / REQ-079 / AC-079-01～04）

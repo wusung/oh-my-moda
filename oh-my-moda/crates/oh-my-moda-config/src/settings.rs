@@ -8,9 +8,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 mod context;
+pub mod sandbox;
 mod worktree;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use crate::settings::sandbox::SandboxSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -506,23 +508,6 @@ impl SkillsSettings {
     fn default_auto_load() -> bool {
         true
     }
-}
-
-/// Sandbox configuration（FR-153-17/18 Phase 1，規格草案，非 OS 強制）。
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct SandboxSettings {
-    #[serde(default)]
-    pub filesystem: SandboxFilesystem,
-}
-
-/// `sandbox.filesystem`：目前僅定義 denyRead（路徑前綴清單）。
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct SandboxFilesystem {
-    /// 禁止 Bash 命令字串中出現的路徑前綴（絕對路徑或 `~` 開頭）。
-    /// 比對為「詞法正規化後的元件前綴」；命中即拒絕該呼叫。
-    /// 這是軟邊界，不是 OS 層強制隔離（FR-153-18 Phase 1 聲明）。
-    #[serde(rename = "denyRead", default)]
-    pub deny_read: Vec<String>,
 }
 
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。

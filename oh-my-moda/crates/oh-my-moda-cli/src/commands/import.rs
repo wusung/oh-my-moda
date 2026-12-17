@@ -205,12 +205,12 @@ fn find_executable(name: &str) -> bool {
 /// 建立匯入計畫：偵測來源後，列出可從來源設定檔讀取的非敏感項目。
 pub(crate) fn build_plan(source: Source) -> Vec<ImportItem> {
     let home = home_dir().unwrap_or(PathBuf::new());
-    build_plan_at(source, &home)
+    build_plan_at(source, &home, &writable_settings_path())
 }
 
 /// 在指定的 home 下建立匯入計畫（供測試使用，避免汙染程序 HOME）。
-pub(crate) fn build_plan_at(source: Source, home: &Path) -> Vec<ImportItem> {
-    let target = writable_settings_path();
+/// `target_path` 由呼叫者傳入，不再讀取程序全域環境變數，避免測試間競態。
+pub(crate) fn build_plan_at(source: Source, home: &Path, target_path: &Path) -> Vec<ImportItem> {
     let mut items: Vec<ImportItem> = Vec::new();
     let Some(spec) = SPECS.iter().find(|s| s.source == source) else {
         return items;
@@ -234,7 +234,7 @@ pub(crate) fn build_plan_at(source: Source, home: &Path) -> Vec<ImportItem> {
             target_key,
             value,
             source_path: config_file.clone(),
-            target_path: target.clone(),
+            target_path: target_path.to_path_buf(),
         });
     }
     items

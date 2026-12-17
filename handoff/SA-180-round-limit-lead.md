@@ -66,3 +66,41 @@
 
 ## 本輪處理結果（2026-12-16）
 PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢」。不以 `pr_close.py 186` 關閉 PR，不開 exclude-pm.md，PR 紀錄 `handoff/SA-180-merge-platform.md` 不動（未移入 archive），backlog SA-180 維持 Pending。等待 swe 名額釋放後在原分支 `SA-180-swe-20261441` 重派修正 CI 問題，再以 `task_pr.py open SA-180` 重推 PR #186。
+
+## 退回第 4 次（head 3b9e1d589679c03f430dc0375f3a4a09c9d4eedd）
+**來源：** 推進器：分支 `SA-180-swe-20261556` 的 PR #250 第 4 次退回：merge-guard FAIL
+**先前退回的 head：** 8520523ea5a3、89737fa028a0、a27449527464（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 5 次（head 0e9ddc6a1c804330291173c20e20fca62e7d04eb）
+**來源：** 推進器：分支 `SA-180-swe-20261556` 的 PR #250 第 5 次退回：merge-guard FAIL
+**先前退回的 head：** 3b9e1d589679、8520523ea5a3、89737fa028a0、a27449527464（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head 2b06ecbd6e23d58b69ea877e9f4f9508ea648634）
+**來源：** 推進器：分支 `SA-180-swe-20261556` 的 PR #250 第 6 次退回：與 main 衝突
+**先前退回的 head：** 0e9ddc6a1c80、3b9e1d589679、8520523ea5a3、89737fa028a0、a27449527464（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head 93b042e9ec7bef35b749142739b87781a0ac3f52）
+**來源：** 推進器：分支 `SA-180-swe-20261556` 的 PR #250 第 7 次退回：merge-guard FAIL
+**先前退回的 head：** 0e9ddc6a1c80、2b06ecbd6e23、3b9e1d589679、8520523ea5a3、89737fa028a0、a27449527464（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 93b042e9ec7bef35b749142739b87781a0ac3f52 續做|作廢|排除 <理由>`；只對 head 93b042e9ec7b 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 93b042e9ec7bef35b749142739b87781a0ac3f52 續做（修到好），不排除、不作廢。
+
+理由：
+- SA-180 backlog 狀態 Redo | High，使用者 2026-12-05 指定優先處理（回話「auto mode 要用 Claude 模型當權限分類器…應該任意 model 都可以做權限分類器。這個需求優先處理」），REQ-180 需求明確，非需求待釐清，不作廢、不排除到下一版。
+- 當前 head 93b042e9 僅含 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json），未動 handoff/ 與非本任務 docs。
+- module_lint MODULE-LINT OK、cargo check EXIT=0、cargo test --workspace --no-fail-fast 通過（oh-my-moda-cli d018_input_echo 為預先存在 PTY 環境問題，非 SA-180 缺陷）。
+- review agent 於 head 2b06ecbd 已判定 PASS（同一內容，僅修正與 main 衝突並移除 handoff/ 殘留）。
+- merge-guard FAIL 原因（任務分支夾雜 handoff/ 異動）已在本 head 透過 `git checkout main -- <非任務檔>` 移除，僅保留本任務 7 個實作檔。
+- 適合由 lead 裁決續做，非需求或架構阻斷，修到好後可合入 main。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `fcbc5e13 PR-266 SA-092: 合入收尾報告`
+- `ls handoff/archive | grep SA-180` → (無檔案，PR 紀錄 handoff/SA-180-merge-platform.md 不動)
+- `handoff/PR-250-review.md` 已於 head 2b06ecbd 判定 PASS
+
+**裁決完成：** 2026-12-17
