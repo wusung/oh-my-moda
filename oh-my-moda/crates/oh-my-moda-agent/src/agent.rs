@@ -72,6 +72,14 @@ pub struct Agent {
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
+    /// SA-053 / REQ-053：`--teleport` 傳送模式狀態，由 CLI 啟動時設定，
+    /// 或由互動式 `/teleport <session-id>` 切換時設定。
+    pub teleport_mode: bool,
+    /// SA-053：bare `/teleport` 要返回的原會話（啟動時已解析的會話，或上一次
+    /// `/teleport <session-id>` 切換前的會話）；None 表示無可返回的原會話。
+    pub teleport_origin: Option<Uuid>,
+    /// SA-053：目前傳送的目標會話。
+    pub teleport_current: Option<Uuid>,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -233,6 +241,9 @@ impl Agent {
             bare: false,
             scratchpad_dir: None,
             forward_subagent_text: false,
+            teleport_mode: false,
+            teleport_origin: None,
+            teleport_current: None,
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
