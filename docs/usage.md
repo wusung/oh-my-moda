@@ -334,3 +334,18 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 認證來源優先順序（resolve_auth_source）：設定檔 model.api_key > 憑證庫 OAuth/device > 憑證庫 api-key > OMMD_* 環境變數 > none。
 
 （對應 SA-221 / REQ-221）
+
+### ommd classifier 分類器（SA-180 / REQ-180）
+
+`ommd classifier` 判斷使用者輸入應交由哪一個模型處理（對應 REQ-180，FR-180-01～09）。
+
+- 任意 moda 模型皆可為分類器，無 Claude 白名單（FR-180-01）。
+- 未指定分類器時，退回 session 主模型（FR-180-02）。
+- 分類器失敗時採 fail-closed：互動模式強制詢問、非 TTY/非互動模式拒絕（FR-180-05）。
+- 失敗訊息含模型名稱、失敗類別與指引（FR-180-06）。
+- debug log 寫入 `classifier_request_started`、`model=`、判定結果行與耗時，不含機密參數（FR-180-07、NFR-180-04）。
+- 分類器請求與主對話隔離（FR-180-09）。
+
+部分設定（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序、--debug-file 接線、/status 分類器模型顯示、--help／docs 記載、互動模式 denyInsteadOfPrompting）已標記為待 lead／PM 裁決，未在本 PR 變更內。
+
+（對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
