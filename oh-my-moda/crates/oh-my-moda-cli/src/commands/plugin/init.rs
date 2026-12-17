@@ -29,8 +29,8 @@ pub(crate) fn run(directory: Option<String>, name: String, description: Option<S
 
     // Create directories
     if let Err(e) = std::fs::create_dir_all(&plugin_dir) {
-        eprintln!("Error creating plugin directory: {}", e);
-        return;
+        eprintln!("Error: PLG_INIT_DIR {} 建立失敗：{}", plugin_dir.display(), e);
+        std::process::exit(1);
     }
 
     // Create SKILL.md file
@@ -40,8 +40,8 @@ pub(crate) fn run(directory: Option<String>, name: String, description: Option<S
     );
 
     if let Err(e) = std::fs::write(&skill_md_path, skill_md_content) {
-        eprintln!("Error creating SKILL.md file: {}", e);
-        return;
+        eprintln!("Error: PLG_INIT_MANIFEST {} 寫入失敗：{}", skill_md_path.display(), e);
+        std::process::exit(1);
     }
 
     println!("✓ Created plugin directory: {}", plugin_dir.display());

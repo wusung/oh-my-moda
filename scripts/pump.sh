@@ -115,7 +115,7 @@ for mr in $(ls -tr "$HANDOFF_DIR"/*-merge-platform.md 2>/dev/null); do
             push "lead-verifyfail-$mid" 1800 "$(case $mid in RELEASE-v*|REGRESS-*|*-backport-*) echo "$RTRIAGE" ;; *) echo "$TRIAGE" ;; esac)" "推進器（事實核對）：$mid $mfact，自動開新 dev-N 失敗（$r）。請派新 swe 接續同一分支（cwd＝原 worktree），讀 $HANDOFF_DIR/$mid-verify-fail.md 修正後在該 worktree 內以 task_pr.py open $mid 重推（同一張 PR 更新）。$NS" ;; esac ;;
   esac
 done
-python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" fix-dispatch >/dev/null 2>&1   # 結果寫 patrol.log； main CI 壞了：triage 的 MAIN-CI-fail-*-verify-fail.md 還沒有 PR 紀錄 → swe-fix-start.sh（從 origin/main 開 worktree、名額 CAP+1）
+python3 -I "$ROOT/scripts/py/main_broken.py" --root "$ROOT" fix-dispatch >/dev/null 2>&1   # 結果寫 patrol.log； main CI 壞了：triage 的 MAIN-CI-fail-*-verify-fail.md 未修、還沒有 PR 紀錄 → swe-fix-start.sh（從 origin/main 開 worktree、名額 CAP+1）；main 紅了卻沒有未修的單 → MAIN-CI-fail-<sha12>-triage.md
 for u in "$CD"/unk-seen-*; do [ -e "$u" ] || continue; i=${u##*/unk-seen-}
   { [ -f "$HANDOFF_DIR/$i-merge-platform.md" ] && [ "$(merge_facts "$HANDOFF_DIR/$i-merge-platform.md" | cut -f1)" = unknown ]; } || rm -f "$u" "$CD/lead-merge-unknown-$i"; done
 bf=$(batch_open)

@@ -90,3 +90,26 @@ CI NOREGRESS run=49861083232 base=- known=0
 ```
 
 ✅ Review PASS · ✅ Merge-guard Passed · ✅ CI NOREGRESS
+
+## PR #251
+
+- Review：PASS（PR-251-review.md，head d51e41801d39902e8d30e8aa6aae35bff4c140c1）
+- Merge-guard：Passed（PR MERGED #251 9aafe218804b7d6dfa35cfad8300e6e0c66591ee，以 merge commit 合入 main，本機 main 已同步）
+- CI：NOREGRESS run=49916771563 base=- known=0（build-test SKIPPED，純文件改動）
+
+CI Output:
+```
+RUN 49916771563 commit=d51e41801d39902e8d30e8aa6aae35bff4c140c1 branch=MAIN-CI-fail-41b923d90cb2-swe-20261559
+JOB changes success
+JOB fmt success
+JOB lint success
+JOB deps success
+JOB build-test success
+JOB windows-build success
+JOB scripts-e2e success
+JOB release-bin skipped
+SKIPPED 49916771563 build-test 只改文件（handoff／docs／tasks／*.md），cargo build／test 未執行
+CI NOREGRESS run=49916771563 base=- known=0
+```
+
+✅ Review PASS · ✅ Merge-guard Passed · ✅ CI NOREGRESS
