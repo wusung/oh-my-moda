@@ -11,6 +11,7 @@ pub mod sandbox;
 pub mod checkpoint;
 mod worktree;
 pub mod vim;
+pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
@@ -1524,6 +1525,5 @@ fn push_inspected(
         }
     }
 }
-
 #[cfg(test)]
 mod tests;

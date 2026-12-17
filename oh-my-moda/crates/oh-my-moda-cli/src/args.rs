@@ -7,6 +7,7 @@ use crate::commands::checkpoint::CheckpointArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
+use crate::commands::statusline::StatusLineArgs;
 use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
 use serde_json;
@@ -184,8 +185,10 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive). Prompt from PROMPT
-    /// args or stdin. Implies `--permission-prompts deny` unless overridden.
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT
+    /// arguments or stdin when none given and stdin is not a terminal. `--print <value>`
+    /// deprecated (warning). Non-interactive implies `--permission-prompts deny`.
+    /// Paste collapsing disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -194,8 +197,9 @@ pub struct Args {
     /// Paste cache directory for folded paste contents (default: ~/.moda/paste-cache).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-    /// Maximum agentic loop turns before stopping (`--print` only; interactive
-    /// mode rejects it; use `-p` or `OMMD_MAX_ITERATIONS`).
+    /// Maximum number of agentic loop turns before the loop stops.
+    /// Applies to `--print` mode only; interactive rejects with exit code 2, use `-p`
+    /// or `OMMD_MAX_ITERATIONS`.
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
@@ -216,8 +220,9 @@ pub struct Args {
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-    /// Fallback model chain (comma-separated); overrides settings `fallbackModel` for
-    /// this session only. Invalid entries dropped; `"default"` expands to primary model.
+    /// Fallback model chain, comma-separated (`--fallback-model b,c`); overrides the
+    /// settings `fallbackModel` chain this session (same parsing rules, invalid entries
+    /// dropped; `"default"` expands to the primary model). Empty → settings chain applies.
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
     /// List model ids offered by the configured endpoint, one per line, then exit
@@ -584,6 +589,8 @@ pub(crate) enum Commands {
     },
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    StatusLine(StatusLineArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。
