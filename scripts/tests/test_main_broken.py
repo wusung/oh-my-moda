@@ -19,6 +19,18 @@ import pr_lib as L  # noqa: E402
 RED = {"status": "fail", "sha": "a" * 40, "run": "900", "jobs": ["lint"], "tests": ["oh_my_moda::t1", "x::t2"], "aborts": ["c:lib"], "build": False}
 
 
+REAL_RUN = L.run
+
+
+def sh(rv):
+    """mock L.run 的 side_effect：git 照真的跑（ctx.git 也走 L.run），其他指令（swe-fix-start.sh、ci-result.sh）回 rv。"""
+    return lambda cmd, *a, **k: REAL_RUN(cmd, *a, **k) if cmd[0] == "git" else rv
+
+
+def nongit(r):
+    return [c[0][0] for c in r.call_args_list if c[0][0][0] != "git"]
+
+
 def git(cwd, *a):
     return subprocess.run(["git", "-C", str(cwd), *a], check=True, capture_output=True, text=True).stdout.strip()
 
@@ -149,16 +161,18 @@ class Dispatch(Base):
         self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE")
         self.vf("MAIN-CI-fail-e626d1d3cc1a", age=3600)
         self.vf("MAIN-CI-fail-41b923d90cb2")
-        with mock.patch.object(M, "main_state", return_value=RED), \
-                mock.patch.object(L, "run", return_value=(0, "SWE-FIX STARTED swe-9 wD:p9\n", "")) as r:
+        with mock.patch.object(M, "main_state", return_value=RED), mock.patch.object(M, "_repo", return_value="me/r"), \
+                mock.patch.object(M, "main_runs", return_value=[]), \
+                mock.patch.object(L, "run", side_effect=sh((0, "SWE-FIX STARTED swe-9 wD:p9\n", ""))) as r:
             self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX SWE-FIX STARTED swe-9 wD:p9")
             self.assertEqual(r.call_args[0][0][-1], "MAIN-CI-fail-41b923d90cb2", "只派最新的一張")
             self.assertIn("秒內已試過", M.fix_dispatch(self.ctx))
-            self.assertEqual(r.call_count, 1)
+            self.assertEqual(len(nongit(r)), 1)
         (self.ctx.pump_dir / "main-fix-try-MAIN-CI-fail-41b923d90cb2").unlink()
-        with mock.patch.object(M, "main_state", return_value={"status": "pass", "sha": "b" * 40}), mock.patch.object(L, "run") as r:
+        with mock.patch.object(M, "main_state", return_value={"status": "pass", "sha": "b" * 40}), mock.patch.object(L, "run", side_effect=sh((0, "", ""))) as r:
             self.assertIn("main 不是紅的", M.fix_dispatch(self.ctx))
-            r.assert_not_called()
+            (self.ctx.pump_dir / "main-fix-try-MAIN-CI-fail-41b923d90cb2").unlink()
+            self.assertEqual(nongit(r), [])
         (self.root / "handoff" / "MAIN-CI-fail-41b923d90cb2-merge-platform.md").write_text("x")
         self.assertIn("已有 PR 紀錄", M.fix_dispatch(self.ctx))
 
@@ -170,6 +184,121 @@ class Dispatch(Base):
         r = subprocess.run([sys.executable, "-I", str(pathlib.Path(M.__file__)), "--root", str(self.root), "pr-wait", "1", "1" * 40],
                            input="CI FAIL 1 tests 不可比對\n", capture_output=True, text=True)
         self.assertEqual((r.returncode, r.stdout), (1, ""))
+
+
+class Resolved(unittest.TestCase):
+    """2026-12-17：已修的 MAIN-CI-fail 單（PR 紀錄已歸檔／分支已合併／之後 main 綠過）不再派 swe；main 紅了卻沒有單 → triage 單。"""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name) / "repo"
+        (self.root / "handoff" / "archive").mkdir(parents=True)
+        git(self.tmp.name, "init", "-q", "-b", "main", str(self.root))
+        for k, v in (("user.name", "t"), ("user.email", "t@t")):
+            git(self.root, "config", k, v)
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "green base")
+        self.green = git(self.root, "rev-parse", "HEAD")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "壞掉的 commit")
+        self.bad = git(self.root, "rev-parse", "HEAD")
+        self.tid = f"MAIN-CI-fail-{self.bad[:12]}"
+        self.ctx = L.Ctx(self.root)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def ticket(self, tid, kind="verify-fail", age=600):
+        p = self.root / "handoff" / f"{tid}-{kind}.md"
+        p.write_text("**Task ID:** x\n")
+        t = time.time() - age
+        os.utime(p, (t, t))
+        return p
+
+    def dispatch(self, runs, st=None):
+        with mock.patch.object(M, "main_state", return_value=st or dict(RED, sha="f" * 40)), mock.patch.object(M, "_repo", return_value="me/r"), \
+                mock.patch.object(M, "main_runs", return_value=runs), \
+                mock.patch.object(L, "run", side_effect=sh((0, "SWE-FIX STARTED swe-9 wD:p9\n", ""))) as r:
+            return M.fix_dispatch(self.ctx), r
+
+    def test_archived_record(self):
+        """41b923d90cb2 重播：PR 紀錄已移到 archive/ → 已修、不派 swe。"""
+        self.ticket(self.tid)
+        (self.root / "handoff" / "archive" / f"{self.tid}-merge-platform.md").write_text("x")
+        (self.ctx.pump_dir).mkdir(parents=True)
+        (self.ctx.pump_dir / "main-red-check").touch()   # 只看已修判定（red_triage 節流中）
+        out, r = self.dispatch([])
+        self.assertEqual(out, f"MAINFIX SKIP {self.tid} 已修（PR 紀錄已歸檔 archive/{self.tid}-merge-platform.md）")
+        self.assertEqual(nongit(r), [])
+
+    def test_merged_branch_after_ticket(self):
+        self.ticket(self.tid, age=3600)
+        git(self.root, "checkout", "-q", "-b", f"{self.tid}-swe-3")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "fix")
+        git(self.root, "checkout", "-q", "main")
+        git(self.root, "merge", "-q", "--no-ff", "-m", f"Merge pull request #236 from me/{self.tid}-swe-3", f"{self.tid}-swe-3")
+        self.assertIn("已合併", M.resolved(self.ctx, self.tid, time.time() - 3600))
+        self.assertEqual(M.resolved(self.ctx, self.tid, time.time() + 3600), "", "單在合併之後才更新（重新退回）→ 未修")
+        self.assertEqual(M.resolved(self.ctx, "MAIN-CI-fail-0123456789ab", time.time() - 3600), "", "別的 ID 不算")
+
+    def test_green_after(self):
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "修好")
+        fixed = git(self.root, "rev-parse", "HEAD")
+        self.ticket(self.tid)
+        (self.root / "handoff" / f"{self.tid}-verify-fail.md").touch()
+        self.assertEqual(M.green_after(self.ctx, self.tid, [("7", self.bad, "success")]), "", "M 本身綠不算")
+        self.assertEqual(M.green_after(self.ctx, self.tid, [("6", self.green, "success")]), "", "M 之前的綠不算")
+        self.assertEqual(M.green_after(self.ctx, self.tid, [("8", fixed, "failure")]), "")
+        self.assertEqual(M.green_after(self.ctx, "MAIN-CI-fail-0123456789ab", [("8", fixed, "success")]), "", "本機查不到 M → 未修")
+        (self.ctx.pump_dir).mkdir(parents=True)
+        (self.ctx.pump_dir / "main-red-check").touch()
+        out, r = self.dispatch([("9", "f" * 40, "failure"), ("8", fixed, "success")])
+        self.assertEqual(out, f"MAINFIX SKIP {self.tid} 已修（main {fixed[:12]} 之後 CI 已綠，run 8）")
+        self.assertEqual(nongit(r), [])
+        out, r = self.dispatch([("9", "f" * 40, "failure")])
+        self.assertIn("秒內已試過", out)
+        (self.ctx.pump_dir / f"main-fix-try-{self.tid}").unlink()
+        out, r = self.dispatch([("9", "f" * 40, "failure")])
+        self.assertEqual(out, "MAINFIX SWE-FIX STARTED swe-9 wD:p9", "沒有綠過 → 照舊派")
+
+    def test_red_without_ticket(self):
+        """SA-083 重播：main 紅、沒有任何 MAIN-CI-fail 單 → triage 單（失敗行、上次綠之後的 commit），同一失敗 commit 一次。"""
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "qa 驗收腳本 SA-083")
+        red = git(self.root, "rev-parse", "HEAD")
+        st = dict(RED, sha=red, run="901")
+        ci = "RUN 901 commit=x\nJOB build-test success\nJOB lint failure\nCI FAIL 901 job=lint\n"
+        runs = [("901", red, "failure"), ("900", self.green, "success")]
+        with mock.patch.object(M, "main_state", return_value=st), mock.patch.object(M, "_repo", return_value="me/r"), \
+                mock.patch.object(M, "main_runs", return_value=runs) as mr, mock.patch.object(L, "run", side_effect=sh((1, ci, ""))) as r:
+            out = M.fix_dispatch(self.ctx)
+            tid = f"MAIN-CI-fail-{red[:12]}"
+            t = self.root / "handoff" / f"{tid}-triage.md"
+            self.assertEqual(out, f"MAINFIX TRIAGE {tid} {t}")
+            body = t.read_text()
+            for want in ("> JOB lint failure", "> CI FAIL 901 job=lint", "t：qa 驗收腳本 SA-083", "t：壞掉的 commit", "## Reply", "triage（"):
+                self.assertIn(want, body)
+            self.assertNotIn("green base", body, "上次綠之前的 commit 不列")
+            self.assertNotIn("JOB build-test", body)
+            self.assertEqual(len(nongit(r)), 1, "只跑 ci-result.sh，不派 swe")
+            self.assertTrue(nongit(r)[0][1].endswith("ci-result.sh"))
+            self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "節流")
+            (self.ctx.pump_dir / "main-red-check").unlink()
+            t.unlink()
+            self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "同一失敗 commit 只寫一次（.pump 標記）")
+            self.assertEqual(len(nongit(r)), 1)
+            mr.assert_called()
+
+    def test_red_with_open_ticket_or_pending_task(self):
+        st = dict(RED, sha="f" * 40)
+        self.ticket(self.tid, kind="triage")   # pr_pump 寫的、未修
+        out, r = self.dispatch([("9", "f" * 40, "failure")], st)
+        self.assertEqual(out, f"MAINFIX SKIP MAIN-CI-fail-{'f' * 12} main 紅，已有未結的 {self.tid}-triage.md")
+        self.assertEqual(nongit(r), [])
+        (self.ctx.pump_dir / "main-red-check").unlink()
+        (self.ctx.pump_dir / "task-landed-5").write_text("f" * 40 + "\n")
+        out, r = self.dispatch([], st)
+        self.assertIn("task PR #5 的 merge commit，等 pr_pump 判定", out)
+        (self.ctx.pump_dir / "main-red-check").unlink()
+        with mock.patch.object(M, "main_state", return_value={"status": "pass", "sha": "f" * 40}), mock.patch.object(L, "run", side_effect=sh((0, "", ""))) as r:
+            self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "main 綠 → 不寫")
+            self.assertEqual(nongit(r), [])
 
 
 if __name__ == "__main__":

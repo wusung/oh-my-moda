@@ -858,6 +858,31 @@ expect deny "Q8 path-typo-guard 擋下（含 API_KEY 值）" $PT "$(bj 'API_KEY=
 chk "Q8 path-typo 紀錄經 hook_log（類別 path-typo/typo-path、KEY 值遮蔽）" bash -c 'grep -q "DENY path-typo/typo-path | API_KEY=\*\*\*" "$1" && ! grep -q q8keyvalue "$1"' _ "$LOGF"
 
 # ════════════════════════════════════════════════════════════════════════
+# git pre-commit：暫存的 oh-my-moda/tests/acceptance/*.sh 跑 shellcheck -S error（2026-12-17：qa 主 tree 直接 commit 的 SA-083.sh 讓 main 的 CI lint 紅了約 1.5 小時）
+sec "git pre-commit 驗收腳本"
+PC=$T/pc; GHK=$T/gh/scripts; mkdir -p "$GHK/git-hooks" "$GHK/py" "$PC/oh-my-moda/tests/acceptance" "$PC/scripts"
+cp "$SRC/scripts/git-hooks/pre-commit" "$GHK/git-hooks/"; cp "$SRC/scripts/py/staged_shellcheck.py" "$GHK/py/"
+git -C "$PC" init -q -b main; ln -s "$GHK/git-hooks/pre-commit" "$PC/.git/hooks/pre-commit"   # 與 install.sh 相同：符號連結（hook 以 readlink -f 找 py/）
+BADSH='#!/usr/bin/env bash
+echo "用法 `init <name>` 退碼 2"'
+pc() { (cd "$PC" && git add -A && git commit -q -m "$1" >"$T/pc.out" 2>&1); }
+if command -v shellcheck >/dev/null; then
+  printf '%s\n' "$BADSH" > "$PC/oh-my-moda/tests/acceptance/SA-1.sh"
+  chk "PC1 驗收腳本有 shellcheck error（雙引號內反引號，SA-083 重播）→ 拒絕 commit" eval '! pc bad'
+  chk "PC1 訊息含檔名與「驗收腳本」" grep -q 'acceptance/SA-1.sh:.*error\|驗收腳本' "$T/pc.out"
+  git -C "$PC" reset -q
+  printf '%s\n' "$BADSH" > "$PC/scripts/x.sh"; rm "$PC/oh-my-moda/tests/acceptance/SA-1.sh"
+  chk "PC2 acceptance 以外的 .sh 不在此檢查範圍 → 允許" pc other
+  printf '#!/usr/bin/env bash\necho "ok $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-2.sh"
+  chk "PC3 沒有 error 的驗收腳本 → 允許" pc good
+  printf '%s\n' "$BADSH" > "$PC/oh-my-moda/tests/acceptance/SA-2.sh"; git -C "$PC" add -A
+  printf '#!/usr/bin/env bash\necho "ok2 $1"\n' > "$PC/oh-my-moda/tests/acceptance/SA-2.sh"
+  chk "PC4 檢查暫存版本、不看工作區（暫存的壞、工作區已修 → 仍拒絕）" eval '! (cd "$PC" && git commit -q -m staged >"$T/pc.out" 2>&1)'
+else
+  echo "  SKIP 找不到 shellcheck（PC1～PC4 未執行）"
+fi
+
+# ════════════════════════════════════════════════════════════════════════
 sec 安全與工具
 chk "所有擋下紀錄只寫到假 repo（$LOGF 有內容）" [ -s "$LOGF" ]
 OUT=$(grep -rlF "$REAL" "$R/scripts" 2>&1); chk "沙盒副本不含真 repo 路徑（擋下紀錄只會寫到 $LOGF）" [ -z "$OUT" ]
