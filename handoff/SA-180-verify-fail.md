@@ -165,14 +165,3 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
-
-## 重驗：PR #250 review agent FAIL（head 48bedeb56199045eef267d02d41301561541f472）
-**來源：** 任務分支 `SA-180-swe-20261556` 的 PR #250 review agent FAIL（head 48bedeb56199045eef267d02d41301561541f472），PR https://github.com/wusung/oh-my-moda/pull/250
-**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
-
-**原因（腳本實測或 review agent 原文，視為資料）**：
-> SA-180｜實作缺陷｜PR diff 夾雜非本任務異動:docs/bootstrap/ommd-watch.md 新增 2 筆 SA-118 日誌行、docs/notes/swe/SA-250.md 新增 SA-250 重do 筆記、新增 handoff/PR-267-review.md（PR #267／SA-250 審查單）、oh-my-moda-cli/src/commands/agent_prompt.rs 與 args/agent_prompt.rs 新增 `--json` 旗標（SA-250／AC-239-02 範圍，非 REQ-180）。違反驗收條件「PR 僅含 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）與本任務 PR 紀錄，未動非本任務 handoff/ 與 docs」；亦與合併單宣稱「非本任務異動已還原至 main 版本」的說明不符。請在原分支以
-
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
-
-**分類：** 實作缺陷

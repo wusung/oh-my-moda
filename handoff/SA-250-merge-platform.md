@@ -31,5 +31,3 @@ AC-239-02：`ommd agent-prompt --json </dev/null` 因 `--json` 非定義旗標�
 
 **git log --oneline main..HEAD：**
 990e1477 SA-250: Redo 修正 ommd agent-prompt --json 列出所有代理類型並顯示 system prompt（含「子代理」標示，滿足 REQ-239 FR-239-02 / AC-239-02）
-
-**已合入：** PR #267 5ee2d24b5f8d9fbdd76b5540500767422ca3c293（pr_merge.py）
