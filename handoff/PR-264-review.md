@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-264-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** eeb3dc84fd3e6aec5a61d0e1c5c3378321ed8dc3
+**Review：** PASS
+
+SA-088：PR #264（head eeb3dc84fd3e6aec5a61d0e1c5c3378321ed8dc3）僅新增 oh-my-moda/docs/notes/swe/SA-088.md 重做筆記（9 增／0 刪，純文件），符合合併單「純文件：是」；未改程式碼，未碰 scripts／hooks／.claude／.github／AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證。REQ-068 import 子命令 5 條 AC（AC-068-01~05：--dry-run 列出項目且零寫入／exit 0；互動列出偵測來源並輸出摘要；--yes 缺 digest 或錯誤 digest 非零退出且不寫入；重複匯入 Imported: 0, skipped: 1 且既有值保留；import foobar 非零退出並列出 codex, gemini, cursor）已以 cargo check（0 error）、cargo test -p oh-my-moda-cli --test import（4/4）、lib 測試（43/43）與 target/debug/ommd 端到端驗證，workspace 測試僅 sa201/d018 等與本任務無關的既有 pty 時序失敗。根因為實作／部署對不上（驗收二進位建於 78bf1e5c，未編入 import），非原始碼缺陷亦非需求待釐清。判定 PASS，可合入 main。

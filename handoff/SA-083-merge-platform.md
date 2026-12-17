@@ -25,3 +25,5 @@ c1d116c9 SA-083: Redo 驗收核對（當前 tree 與 main 程式碼同版，滿�
 **驗收條件：** REQ-063 AC-063-01～05（oh-my-moda/docs/requirements/sa/REQ-063-plugin-command.md，驗收腳本 oh-my-moda/tests/acceptance/SA-083.sh），皆於 main 合併版滿足；本輪僅補文件，不額外實作程式碼。
 
 **純文件：** 是
+
+**已合入：** PR #263 b42c566b5596a752f5b5a534ae27af1b12c87499（pr_merge.py）
