@@ -39,3 +39,5 @@ bf221e53 SA-095: implement output style (/output-style command)
 - scripts/py/module_lint.py：MODULE-LINT OK
 
 不合併 PR、不移除 worktree。
+
+**已合入：** PR #273 013f099bb465ce26af0d5c429661bb2574d1d872（pr_merge.py）
