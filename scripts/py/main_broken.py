@@ -14,13 +14,21 @@ A. PR 不背鍋（pr-land.sh 的 pr/*、pr_merge.py 的 task／fix PR）：PR �
 B. MAIN-CI-fail 修正單自動開 worktree、優先派：
    fix-worktree <ID> <label>：ID 為 MAIN-CI-fail-<sha> 時從 origin/main 開 <ROOT>-wt/<ID>-<label>（分支 <ID>-<label>，--no-track），印路徑
      （swe-fix-start.sh 找不到既有 worktree 時呼叫；swe 名額可超過 CAP 1 個，見 swe-fix-start.sh）。
-   fix-dispatch（推進器規則 10 每輪一行）：最新的 handoff/MAIN-CI-fail-*-verify-fail.md（triage 裁決修正時寫；7 天內）沒有 PR 紀錄
+   fix-dispatch（推進器規則 10 每輪一行）：handoff/MAIN-CI-fail-*-verify-fail.md（triage 裁決修正時寫；7 天內）由新到舊，跳過已修的單（resolved：
+     ① handoff/archive/<ID>-merge-platform*.md 存在 ② 單的 mtime 之後 main 有分支 <ID>-* 的 merge commit ③ ID 帶的 commit 之後 main 有綠的 push run；
+     2026-12-17：41b923d90cb2 已修且 PR 紀錄已歸檔，main 為別的原因變紅後仍連派 3 個 swe、只產出筆記 PR）；第一張未修的單沒有 PR 紀錄
      （<ID>-merge-platform.md；有了由規則 10 的一般路徑處理）、main 仍是紅的 → swe-fix-start.sh <ID>（同一 ID 每 FIX_RETRY 秒最多一次）。
+C. main 紅了卻沒有單（red_triage；fix-dispatch 沒有派 swe 時接著做，每 FIX_RETRY 秒最多一次）：main 最新已完成的 push run 失敗（commit S）、
+   沒有未修的 MAIN-CI-fail-*-verify-fail／-triage 單（7 天內、resolved 判定同上）、S 不是等 pr_pump.main_ci 判定的 task PR merge commit
+   → 寫 handoff/MAIN-CI-fail-<S 前 12 碼>-triage.md（格式與 pr_pump 共用 triage_ticket；內容：ci-result.sh 的失敗 job／測試行、上次綠的 run
+   之後的 commit〔作者：標題〕）；同一 S 一次（.pump/main-red-triage-<S12>）。2026-12-17：qa 在主 tree 直接 commit 的驗收腳本讓 lint 紅了約 1.5 小時，
+   triage 單原本只在 task PR 合入後由 pr_pump 寫，沒人知道。
 用法：main_broken.py --root R pr-wait <n> <head>（stdin：ci-result.sh 輸出）→ 相同：印 WAIT 原因、exit 0；不相同：exit 1（不印）
       main_broken.py --root R hint <n> <head> → 有提示就印一行
       main_broken.py --root R state | fix-worktree <ID> <label> | fix-dispatch
-輸出：fix-dispatch 最後一行 MAINFIX NONE | MAINFIX SKIP <原因> | MAINFIX <swe-fix-start.sh 最後一行>；fix-worktree 失敗 → stderr 原因、exit 1。
+輸出：fix-dispatch 最後一行 MAINFIX NONE | MAINFIX SKIP <ID> <原因>（已修：MAINFIX SKIP <ID> 已修（…））| MAINFIX TRIAGE <ID> <單路徑> | MAINFIX <swe-fix-start.sh 最後一行>；fix-worktree 失敗 → stderr 原因、exit 1。
 """
+import glob
 import json
 import os
 import re
@@ -61,20 +69,27 @@ def parse_ci(out):
     return {"jobs": sorted(jobs), "tests": sorted(tests), "aborts": sorted(aborts), "build": bool(re.match(r"^CI FAIL \S+ build ", last)), "last": last}
 
 
-def latest_main_run(ctx, repo):
-    """origin/main 最新一個已完成且有結論的 push run → (run id, head sha, conclusion) | None。"""
+def main_runs(ctx, repo):
+    """origin/main 最近 30 個 push run 中已完成且有結論（success／failure／timed_out）者 → [(run id, head sha, conclusion)]（新到舊）| None。"""
     wf = os.environ.get("CI_WORKFLOW") or "ci.yml"
     j = L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?branch=main&event=push&per_page=30"], cwd=str(ctx.root))
     runs = j.get("workflow_runs") if isinstance(j, dict) else None
     if not isinstance(runs, list):
         return None
+    out = []
     for r in sorted((r for r in runs if isinstance(r, dict)), key=lambda r: str(r.get("created_at") or ""), reverse=True):
         if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed":
             continue
         c, sha = r.get("conclusion") or "", str(r.get("head_sha") or "")
         if c in ("success",) + FAILED_CONCL and re.fullmatch(r"[0-9a-f]{40}", sha):
-            return str(r.get("id")), sha, c
-    return None
+            out.append((str(r.get("id")), sha, c))
+    return out
+
+
+def latest_main_run(ctx, repo):
+    """origin/main 最新一個已完成且有結論的 push run → (run id, head sha, conclusion) | None。"""
+    runs = main_runs(ctx, repo)
+    return runs[0] if runs else None
 
 
 def main_state(ctx, now=None, write=True):
@@ -185,37 +200,138 @@ def fix_worktree(ctx, tid, label):
     return str(wt)
 
 
-def fix_dispatch(ctx, now=None):
-    now = now or time.time()
-    vfs = []
-    for p in ctx.handoff.glob("MAIN-CI-fail-*-verify-fail.md"):
+def _tickets(ctx, now, kind):
+    """handoff/MAIN-CI-fail-<sha>-<kind>.md（7 天內）→ [(mtime, ID)]，新到舊。"""
+    out = []
+    for p in ctx.handoff.glob(f"MAIN-CI-fail-*-{kind}.md"):
+        tid = p.name[:-len(f"-{kind}.md")]
         try:
-            vfs.append((p.stat().st_mtime, p))
+            mt = p.stat().st_mtime
         except OSError:
-            pass
-    if not vfs:
-        return "MAINFIX NONE"
-    mt, vf = max(vfs)
-    tid = vf.name[:-len("-verify-fail.md")]
-    if not MAIN_FIX_RE.match(tid) or now - mt > FIX_DAYS * 86400:
-        return "MAINFIX NONE"
-    if (ctx.handoff / f"{tid}-merge-platform.md").exists():
-        return f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
-    tr = ctx.pump_dir / f"main-fix-try-{tid}"
+            continue
+        if MAIN_FIX_RE.match(tid) and now - mt <= FIX_DAYS * 86400:
+            out.append((mt, tid))
+    return sorted(out, reverse=True)
+
+
+def green_after(ctx, tid, runs):
+    """ID 帶的 commit M 之後 main 有綠的 push run（run commit 是 M 的後代、不是 M）→ 說明；否則 ""。"""
+    rc, o, _ = ctx.git("rev-parse", "--verify", "--quiet", f"{tid[len('MAIN-CI-fail-'):]}^{{commit}}")
+    m = o.strip()
+    if rc or not re.fullmatch(r"[0-9a-f]{40}", m):
+        return ""
+    for run, sha, c in runs or []:
+        if c == "success" and sha != m and ctx.git("merge-base", "--is-ancestor", m, sha)[0] == 0:
+            return f"main {sha[:12]} 之後 CI 已綠，run {run}"
+    return ""
+
+
+def resolved(ctx, tid, mt, runs=None):
+    """單已修（2026-12-17：41b923d90cb2 已修、PR 紀錄已歸檔，main 為別的原因變紅後仍連派 3 個 swe）→ 說明；否則 ""。
+    ① handoff/archive/<ID>-merge-platform*.md 存在 ② 單的 mtime 之後 main 有分支 <ID>-* 的 merge commit ③ runs 給了時：M 之後 main 有綠的 push run。"""
+    a = sorted((ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md"))
+    if a:
+        return f"PR 紀錄已歸檔 archive/{a[0].name}"
+    refs = ctx.git("for-each-ref", "--format=%(refname)", "refs/heads/main", "refs/remotes/origin/main")[1].split()   # 只取存在的 ref
+    rc, o, _ = ctx.git("log", "--merges", f"--since=@{int(mt)}", "--format=%h %s", "--fixed-strings", f"--grep=/{tid}-", *refs) if refs else (1, "", "")
+    if rc == 0 and o.strip():
+        return f"已合併 {L.safe_text(o.splitlines()[0], 100)}"
+    return green_after(ctx, tid, runs) if runs is not None else ""
+
+
+def fix_dispatch(ctx, now=None):
+    """推進器規則 10：最新一張未修的 MAIN-CI-fail-*-verify-fail.md → swe-fix-start.sh；全部已修／沒有單而 main 紅 → red_triage。"""
+    now = now or time.time()
+    st, runs, skip = None, None, ""
+    for mt, tid in _tickets(ctx, now, "verify-fail"):
+        why = resolved(ctx, tid, mt)
+        if not why:
+            if (ctx.handoff / f"{tid}-merge-platform.md").exists():
+                return f"MAINFIX SKIP {tid} 已有 PR 紀錄（規則 10 一般路徑處理）"
+            tr = ctx.pump_dir / f"main-fix-try-{tid}"
+            if not older_than(tr, FIX_RETRY, now):
+                return f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+            ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+            tr.touch()   # main 已綠／gh 失敗也節流（每輪不重查 GitHub）
+            st = st or main_state(ctx, now=now)
+            if st.get("status") != "fail":
+                return f"MAINFIX SKIP {tid} main 不是紅的（{st.get('status')}：{L.safe_text(st.get('why') or st.get('sha', '')[:12], 120)}）"
+            if runs is None:
+                repo = _repo(ctx)
+                runs = main_runs(ctx, repo) if repo else None
+            why = green_after(ctx, tid, runs)
+            if not why:
+                rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "swe-fix-start.sh"), tid], timeout=300)
+                r = L.safe_text(L.last_line(o or e), 300)
+                ctx.log("pump", f"main CI 壞了（{st.get('sha', '?')[:12]}）→ {tid} 修正單：{r}")
+                return f"MAINFIX {r}"
+        skip = skip or f"MAINFIX SKIP {tid} 已修（{why}）"
+    return red_triage(ctx, now, st, runs) or skip or "MAINFIX NONE"
+
+
+def older_than(p, sec, now):
     try:
-        if now - tr.stat().st_mtime < FIX_RETRY:
-            return f"MAINFIX SKIP {tid} {FIX_RETRY} 秒內已試過"
+        return now - p.stat().st_mtime >= sec
     except OSError:
-        pass
+        return True
+
+
+def triage_ticket(ctx, tid, frm, background, steps):
+    """handoff/<tid>-triage.md（MAIN-CI-fail 交 triage；pr_pump.main_ci 與 red_triage 共用格式）→ 路徑；已存在 → None。"""
+    t = ctx.handoff / f"{tid}-triage.md"
+    if t.exists():
+        return None
+    t.write_text("\n".join([f"**Task ID:** {tid}", f"**From:** {frm}", f"**To:** triage（{L.TRIAGE_PANE}）", *background,
+                            "推進器不自動 revert。", "**Steps:**", *(f"{i}. {x}" for i, x in enumerate(steps, 1)), "", "## Reply", ""]), encoding="utf-8")
+    return t
+
+
+def red_triage(ctx, now, st=None, runs=None):
+    """main 紅、沒有未修的 MAIN-CI-fail 單涵蓋（2026-12-17：qa 在主 tree 直接 commit 的驗收腳本讓 lint 紅了約 1.5 小時沒人知道；
+    triage 單原本只在 task PR 合入後由 pr_pump 寫）→ handoff/MAIN-CI-fail-<sha12>-triage.md（同一失敗 commit 一次）→ 結果行；不動作 → ""。"""
+    tr = ctx.pump_dir / "main-red-check"
+    if not older_than(tr, FIX_RETRY, now):
+        return ""
     ctx.pump_dir.mkdir(parents=True, exist_ok=True)
-    tr.touch()   # main 已綠／gh 失敗也節流（每輪不重查 GitHub）
-    st = main_state(ctx, now=now)
-    if st.get("status") != "fail":
-        return f"MAINFIX SKIP {tid} main 不是紅的（{st.get('status')}：{L.safe_text(st.get('why') or st.get('sha', '')[:12], 120)}）"
-    rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "swe-fix-start.sh"), tid], timeout=300)
-    r = L.safe_text(L.last_line(o or e), 300)
-    ctx.log("pump", f"main CI 壞了（{st.get('sha', '?')[:12]}）→ {tid} 修正單：{r}")
-    return f"MAINFIX {r}"
+    tr.touch()
+    st = st or main_state(ctx, now=now)
+    sha = str(st.get("sha") or "")
+    if st.get("status") != "fail" or not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return ""
+    tid, mk = f"MAIN-CI-fail-{sha[:12]}", ctx.pump_dir / f"main-red-triage-{sha[:12]}"
+    if mk.exists() or any(ctx.handoff.glob(f"{tid}-*.md")) or any((ctx.handoff / "archive").glob(f"{tid}-*.md")):
+        return ""
+    for p in ctx.pump_dir.glob("task-landed-*"):   # task PR 的 merge commit：pr_pump.main_ci 會以合併前為基準判定，交給它
+        n = p.name[len("task-landed-"):]
+        if not (ctx.pump_dir / f"task-mainci-{n}").exists() and p.read_text(encoding="utf-8", errors="replace").strip() == sha:
+            return f"MAINFIX SKIP {tid} task PR #{n} 的 merge commit，等 pr_pump 判定"
+    repo = _repo(ctx)
+    runs = (main_runs(ctx, repo) if repo else None) if runs is None else runs
+    if runs is None:
+        return ""
+    for mt, t in _tickets(ctx, now, "triage"):
+        if not resolved(ctx, t, mt, runs):
+            return f"MAINFIX SKIP {tid} main 紅，已有未結的 {t}-triage.md"
+    green = next((s for _, s, c in runs if c == "success" and s != sha and ctx.git("merge-base", "--is-ancestor", s, sha)[0] == 0), "")
+    rc, o, _ = ctx.git("log", "-n", "30", "--format=%h %an：%s", f"{green}..{sha}" if green else sha)
+    commits = [f"- {L.safe_text(x, 160)}" for x in o.splitlines()] if rc == 0 and o.strip() else [f"- （本機查不到 {sha[:12]}；先 git fetch origin）"]
+    rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "ci-result.sh"), "--sha", sha, "--timeout", "0", "--require", "scripts-e2e,lint"],
+                     timeout=600, env={"CI_REPO": repo} if repo else None)
+    fails = [f"> {L.safe_text(x, 200)}" for x in (o or e).splitlines() if re.match(r"^(JOB \S+ (failure|timed_out)|FAILED |ABORT |CI )", x)][-20:]
+    rng = f"{green[:12]}..{sha[:12]}" if green else f"-n 30 {sha[:12]}"
+    t = triage_ticket(ctx, tid, "推進器（main_broken.py fix-dispatch，自動）", [
+        f"**Background:** main 最新已完成的 push run（run {st.get('run', '?')}，commit {sha}）CI 失敗，且沒有未修的 MAIN-CI-fail 單涵蓋"
+        "（不是 task PR 合入造成，例：主 tree 直接 commit 的驗收腳本／文件）。失敗的 job／測試（ci-result.sh）：", *(fails or ["> （ci-result.sh 無輸出）"]),
+        f"上次綠的 main push run 之後的 commit（{'上次綠 ' + green[:12] if green else '最近 30 個 run 找不到綠的，列最近 30 個 commit'}）：", *commits],
+        [f"Bash `bash {ctx.root}/scripts/ci-result.sh --sha {sha} --timeout 0 --require scripts-e2e,lint 2>&1 | tail -30`，貼真實輸出。",
+         f"`git -C {ctx.root} log --format='%h %an %s' {rng}` 找出肇事 commit 與角色。",
+         f"裁決：修正（寫 handoff/{tid}-verify-fail.md，推進器規則 10 以 swe-fix-start.sh 從 origin/main 開 swe；或交肇事角色在原處修正）或 revert（revert 也走 PR）。",
+         "裁決與派出的單寫在本單 Reply。"])
+    mk.write_text(f"{sha}\n", encoding="utf-8")
+    if not t:
+        return ""
+    ctx.log("pump", f"main CI 紅（{sha[:12]}，run {st.get('run', '?')}），沒有未修的 MAIN-CI-fail 單 → {t}")
+    return f"MAINFIX TRIAGE {tid} {t}"
 
 
 def main(argv):

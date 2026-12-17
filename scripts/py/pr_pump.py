@@ -68,6 +68,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+import main_broken  # noqa: E402  triage 單格式共用（MAIN-CI-fail-<sha>-triage.md）
 
 RE_WAIT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40})$")
 RE_CONFLICT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40}) conflict")
@@ -379,16 +380,13 @@ def main_ci(ctx, now):
         if rc == 0:
             done.write_text(f"PASS {last}\n", encoding="utf-8")
         elif rc == 1:
-            t = ctx.handoff / f"MAIN-CI-fail-{M[:12]}-triage.md"
-            if not t.exists():
-                t.write_text("\n".join([
-                    f"**Task ID:** MAIN-CI-fail-{M[:12]}", "**From:** 推進器（pr_pump.py worker，自動）", f"**To:** triage（{L.TRIAGE_PANE}）",
-                    f"**Background:** task／fix PR #{n} 合入 main（merge commit {M}）後，main push 的 CI 失敗，且相對合併前的基準（{M}^1）是新失敗：",
-                    f"> {last}", "推進器不自動 revert。",
-                    "**Steps:**",
-                    f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --sha {M} --timeout 0 --baseline {M}^1 2>&1 | tail -30`，貼真實輸出。",
-                    f"2. 裁決：修正（派 swe 開新任務或 fix 分支，以 task_pr.py 開 PR）或 revert（revert 也走 PR）；`git -C {ctx.root} show --stat {M}` 看合入內容。",
-                    "3. 裁決與派出的單寫在本單 Reply。", "", "## Reply", ""]), encoding="utf-8")
+            t = main_broken.triage_ticket(ctx, f"MAIN-CI-fail-{M[:12]}", "推進器（pr_pump.py worker，自動）", [
+                f"**Background:** task／fix PR #{n} 合入 main（merge commit {M}）後，main push 的 CI 失敗，且相對合併前的基準（{M}^1）是新失敗：",
+                f"> {last}"], [
+                f"Bash `bash {ctx.root}/scripts/ci-result.sh --sha {M} --timeout 0 --baseline {M}^1 2>&1 | tail -30`，貼真實輸出。",
+                f"裁決：修正（派 swe 開新任務或 fix 分支，以 task_pr.py 開 PR）或 revert（revert 也走 PR）；`git -C {ctx.root} show --stat {M}` 看合入內容。",
+                "裁決與派出的單寫在本單 Reply。"])
+            if t:
                 ctx.log("pump", f"main CI 在 PR #{n} 合入（{M[:7]}）後轉紅：{last} → {t}")
             done.write_text(f"FAIL {last}\n", encoding="utf-8")
 
