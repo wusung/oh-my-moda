@@ -237,7 +237,6 @@ fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyR
         enforce_available_models: get(obj, "enforceAvailableModels"),
     }
 }
-
 /// Default 模型（無 settings `model.name`）的 base 值：`OMMD_MODEL`（含 `~/.claude/settings.json`
 /// `env` 後備）解析後，再對裸字串別名（opus／sonnet／haiku）展開為對應的
 /// `OMMD_DEFAULT_*_MODEL`（語意同 [`resolve_model_alias`]：別名先展開、policy 再作用於
@@ -290,7 +289,6 @@ pub struct ModelSettings {
     /// 物件形式 `{name: ...}` 不解析 alias)。
     pub from_bare_string: bool,
 }
-
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
 /// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
 /// A string maps to `ModelSettings { name, ..Default::default() }`.
@@ -332,7 +330,6 @@ impl<'de> Deserialize<'de> for ModelSettings {
         }
     }
 }
-
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
@@ -354,6 +351,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// REQ-128 `permissions.n`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "n")]
+    pub n: bool,
     #[serde(default)]
     #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,

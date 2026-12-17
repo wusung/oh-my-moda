@@ -85,3 +85,53 @@ fn render_gate_lines_ac173_10() {
     let out = render_gate_lines(&GateState::default(), &on);
     assert_eq!(out, "閘門 disableBypassPermissionsMode：未啟用\n閘門 disableAutoMode：啟用（來源：/etc/m.json）\n");
 }
+
+/// REQ-128 `permissions.n`：設定載入層面。
+#[test]
+fn permissions_n_true_is_parsed() {
+    let r = load(r#"{"permissions":{"mode":"Manual","n":true}}"#, Some(r#"{}"#));
+    assert!(
+        r.settings.permissions.n,
+        "permissions.n 應被解析為 true：{:?}",
+        r.settings
+    );
+    assert!(
+        !r.settings.permissions_fail_closed,
+        "n=true 不得導致 fail-closed：{:?}",
+        r.settings.fail_closed_source
+    );
+    assert!(
+        r.warnings.iter().all(|w| !w.contains("permissions.n")),
+        "n=true 不得產生載入警告：{:?}",
+        r.warnings
+    );
+}
+
+#[test]
+fn permissions_n_absent_defaults_false() {
+    let r = load(r#"{"permissions":{"mode":"Manual"}}"#, Some(r#"{}"#));
+    assert!(!r.settings.permissions.n);
+    assert!(!r.settings.permissions_fail_closed);
+}
+
+#[test]
+fn permissions_n_invalid_type_fail_closed() {
+    // AC-128-05：非布林 n 必須在載入階段明確報錯，不得靜默接受。
+    let r = load(r#"{"permissions":{"n":"yes"}}"#, None);
+    assert!(
+        r.settings.permissions_fail_closed,
+        "非布林 n 必須使權限區段失敗並 fail-closed：{:?}",
+        r.settings.fail_closed_source
+    );
+    assert!(
+        r.warnings
+            .iter()
+            .any(|w| w.contains("permissions") && w.contains("fail-closed")),
+        "載入階段須明確回報錯誤：{:?}",
+        r.warnings
+    );
+    assert!(
+        !r.settings.permissions.n,
+        "n 不得被靜默接受為 true"
+    );
+}
