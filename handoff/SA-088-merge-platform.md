@@ -29,3 +29,5 @@ eeb3dc84 SA-088: Redo import 子命令驗收缺陷（原始碼完整，5 AC 已�
 - AC-068-05 `import foobar`：非零退出並列出「合法來源：codex, gemini, cursor」。
 
 測試結果：`cargo check --workspace --tests` 0 error；`cargo test -p oh-my-moda-cli --test import` 4/4；lib 測試 43/43 全通過；`cargo test --workspace --no-fail-fast` 僅 sa201/d018 與本任務無關的既有 pty 時序抖動目標失敗（單獨執行皆通過）。
+
+**已合入：** PR #264 4b90de5f5f893179fd29ad153a3b3ad5bee16755（pr_merge.py）
