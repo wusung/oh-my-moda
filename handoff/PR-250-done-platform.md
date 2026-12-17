@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-17 15:05:39
+**Done：** 2026-12-17 15:05:39
+
+※ branch 清理註記：worktree `SA-180-swe-20261556` 已移除；`git branch -d SA-180-swe-20261556` 回報 "not fully merged"（branch tip b794924f 確實已透過 merge commit 9324132c 合併至 main，merge-base --is-ancestor 確認），但 `git branch -d` 檢查邏輯失敗。依規則未使用 `-D`，branch 遺留，交 triage 處理。
