@@ -261,13 +261,19 @@ async fn download_to_file(url: &str, dest: &Path) -> Result<(), InstallError> {
 }
 
 /// 原子替換：現行執行檔更名為 `.prev` 備份，暫存檔更名為現行執行檔。
+/// 首次安裝現行執行檔不存在時略過備份（REQ-102：安裝或更新皆須成功）。
 /// 中途失敗時盡量保留現行執行檔（NFR-102-02）。
 fn atomic_replace_with_backup(exe: &Path, temp: &Path, prev: &Path) -> Result<(), InstallError> {
-    if let Err(e) = fs::rename(exe, prev) {
-        return Err(InstallError::Io(e.to_string()));
+    let has_exe = exe.exists();
+    if has_exe {
+        if let Err(e) = fs::rename(exe, prev) {
+            return Err(InstallError::Io(e.to_string()));
+        }
     }
     if let Err(e) = fs::rename(temp, exe) {
-        let _ = fs::rename(prev, exe);
+        if has_exe {
+            let _ = fs::rename(prev, exe);
+        }
         return Err(InstallError::Io(e.to_string()));
     }
     if let Some(dir) = exe.parent() {

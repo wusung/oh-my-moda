@@ -70,6 +70,41 @@ fn default_config_dir_uses_oh_my_moda() {
     assert!(dir.as_os_str().to_string_lossy().contains("oh-my-moda"));
 }
 
+#[test]
+fn atomic_replace_with_backup_缺少現行執行檔時略過備份() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("ommd");
+    let prev = dir.path().join("ommd.prev");
+    let temp = dir.path().join("ommd.tmp");
+    fs::write(&temp, b"new binary").unwrap();
+
+    let result = atomic_replace_with_backup(&exe, &temp, &prev);
+    assert!(
+        result.is_ok(),
+        "首次安裝現行執行檔不存在時不應失敗：{result:?}"
+    );
+    assert!(exe.exists());
+    assert!(!prev.exists());
+    assert_eq!(fs::read_to_string(&exe).unwrap(), "new binary");
+}
+
+#[test]
+fn atomic_replace_with_backup_現行執行檔存在時備份並替換() {
+    let dir = tempfile::tempdir().unwrap();
+    let exe = dir.path().join("ommd");
+    let prev = dir.path().join("ommd.prev");
+    let temp = dir.path().join("ommd.tmp");
+    fs::write(&exe, b"old binary").unwrap();
+    fs::write(&temp, b"new binary").unwrap();
+
+    let result = atomic_replace_with_backup(&exe, &temp, &prev);
+    assert!(result.is_ok());
+    assert!(exe.exists());
+    assert!(prev.exists());
+    assert_eq!(fs::read_to_string(&exe).unwrap(), "new binary");
+    assert_eq!(fs::read_to_string(&prev).unwrap(), "old binary");
+}
+
 /// 連線到不存在的 port 應給出明確的網路錯誤，而非 panic。
 #[test]
 fn download_to_file_connection_refused_is_clear_error() {
