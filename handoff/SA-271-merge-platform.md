@@ -32,3 +32,5 @@ git log --oneline main..HEAD：
 - 符合模組上限：code_review.rs 200 行、tests.rs 242 行（≤800）；lib.rs 僅增 1 行（≤300）。
 
 不符合直接執行 gh、不改 .github/、不改 scripts/。
+
+**已合入：** PR #298 7277fc8067a4b52d1ceb10469861f13645ae917c（pr_merge.py）

@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-298-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 49af9e6b23ca06f3d99fb9248e6da241899c8b00
+**Review：** PASS
+
+SA-271：/code-review --stack 堆疊分支審查引擎，新增 code_review.rs（find_stacked_branches、group_findings_by_branch、plan_comments、review_stack）、code_review/tests.rs（六項單元測試），lib.rs 註冊模組（+1 行）。符合 REQ-265 與 AC-265-01/02、NFR-265-01/02；findings_by_branch 用 BTreeMap 字母序，plan_comments pr 欄位留 None 供平台層填寫，不直接執行 gh；未動 /code-review 本體，單一分支審查不受影響。自動檢查無巢狀目錄、備份檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 改動或憑證；line cap 皆符合（200／242／≤300）。無實作缺陷，判定 PASS，可合入 main。
