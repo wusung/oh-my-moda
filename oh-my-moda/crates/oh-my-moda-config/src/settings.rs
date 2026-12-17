@@ -11,9 +11,11 @@ mod context;
 pub mod sandbox;
 pub mod checkpoint;
 mod worktree;
+pub mod vim;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
@@ -128,6 +130,9 @@ pub struct Settings {
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Vim editor mode configuration (REQ-077 / FR-077-01～06).
+    #[serde(default)]
+    pub vim: VimSettings,
     /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
     #[serde(default)]
     pub checkpoint: CheckpointSettings,
@@ -157,7 +162,6 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
@@ -190,6 +194,7 @@ impl Default for Settings {
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
+            vim: VimSettings::default(),
             checkpoint: CheckpointSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
@@ -894,6 +899,7 @@ impl Settings {
         let sandbox = section!("sandbox", SandboxSettings);
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
+        let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -912,6 +918,7 @@ impl Settings {
             sandbox,
             checkpoint,
             auto_mode,
+            vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
