@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-299-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 93fe235aecf7569e86f8df0d898962e4f76d3837
+**Review：** PASS
+
+SA-272（PR #299）實作 MCP 工具參數級 deny/ask 規則（REQ-266，依賴 REQ-005／REQ-153），AC-266-01／AC-266-02 皆有對應測試覆蓋。核對結果：
+1. `crates/oh-my-moda-config/src/permission_rules.rs` 新增 `mcp_full_tool_name`、`mcp_call_info`、`mcp_rule_matches`、`first_matching_mcp_rule`、`evaluate_mcp_rules`、`evaluate_mcp_for_tool_args`；格式 `mcp__<server>__<tool>(<param>:<pattern>)`，deny ＞ ask ＞ allow 優先序不變；非 `call_tool` 或欄位缺失回傳 `Unmatched`，不攔截非 `call_tool` 的 MCP 操作（如 `list_servers`）。
+2. `crates/oh-my-moda-agent/src/loop_.rs` `permission_gate`：`tool_name == "mcp"` 時改用參數級規則評估，其餘工具維持既有 `evaluate_rules` 路徑；bare `mcp` 規則因 `check_rule` 視為未知工具而本來即不生效，無行為回歸；整層 `mcp__<server>__<tool>(**)/(*)` 規則仍命中，符合 NFR-266-01。
+3. `decide()`：deny 於所有模式（含 BypassPermissions，FR-153-05）生效；ask 於 DontAsk／非互動下轉為 Deny，原因包含規則原文；互動 `User` 模式走既有 `NeedsPrompt` 提示，符合 AC-266-02。
+4. 測試：`permission_rules/tests.rs` 新增 8 個單元測試；`loop_/mcp_permission.rs` 新增 4 個整合測試（deny 阻擋、BypassPermissions 下 deny 仍生效、參數不符放行、ask 非互動預設拒絕、非 call_tool 不攔截）。
+5. `checks.md` 自動檢查無異常：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源類／策略路徑、無憑證。
+
+無明顯正確性 bug、無刪除既有行為、無與任務無關的改動、無憑證，無需求待釐清。建議合入 main。
