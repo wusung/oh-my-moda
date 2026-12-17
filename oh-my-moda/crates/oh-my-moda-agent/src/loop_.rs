@@ -14,11 +14,38 @@ use serde_json::{json, Value};
 use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
-use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
-use crate::classifier::{ClassifierDecision, classifier_model_from_env};
+/// True when stdin is a TTY whose ECHO flag is currently cleared. The
+/// interactive session keeps ECHO enabled (D-018), so this normally returns
+/// false and the kernel echoes the y/n answer line naturally.
+fn stdin_echo_suspended() -> bool {
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        let mut t: libc::termios = unsafe { std::mem::zeroed() };
+        let rc = unsafe { libc::tcgetattr(libc::STDIN_FILENO, &mut t) };
+        rc == 0 && (t.c_lflag & libc::ECHO) == 0
+    }
+    // No termios on non-unix: assume echo is on (the interactive default, D-018).
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+/// Main argument of a tool used for deny-rule pattern matching
+/// (Bash→command, Write/Edit/Read→path). Other tools have no main argument.
+fn main_tool_arg(tool_name: &str, args: &Value) -> Option<String> {
+    let key = match tool_name {
+        "bash" => "command",
+        "write" | "edit" | "read" => "path",
+        _ => return None,
+    };
+    args.get(key).and_then(Value::as_str).map(str::to_string)
+}
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
-fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
+pub(crate) fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
     matches!(mode, PermissionMode::AcceptEdits) ||
     matches!(mode, PermissionMode::Plan) ||
@@ -43,14 +70,15 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     }
 }
 /// 權限閘門結果（SA-153）。
-enum ToolPermission {
+/// `pub(crate)` 以供 `classifier_gate` 模組存取（REQ-180，模組化拆分）。
+pub(crate) enum ToolPermission {
     /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
     Allow,
     /// 拒絕；字串為完整錯誤訊息（供 tool_result 回饋模型）。
     Deny(String),
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
-    /// 分類器失敗（fail-closed）：互動時強制詢問、非互動時拒絕（FR-180-05）。
+    /// 分類器失敗（fail-closed）：不可自動核准，互動時強制詢問、非互動時拒絕（FR-180-05）。
     ClassifierFailed(String),
 }
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
@@ -100,7 +128,7 @@ fn truncate_str(s: &str, max: usize) -> String {
 /// D-005: per-run guard shared by `run` and `run_streaming` — configurable
 /// iteration limit, no-progress detection, and a human-readable progress log
 /// used for the graceful-stop summary.
-struct LoopGuard {
+pub(crate) struct LoopGuard {
     max_iterations: u32,
     no_progress_limit: u32,
     progress: Vec<String>,
@@ -135,7 +163,7 @@ impl LoopGuard {
         (self.consecutive >= self.no_progress_limit).then_some(self.consecutive)
     }
     /// Record the outcome of a tool call for the progress summary.
-    fn record(&mut self, name: &str, args: &Value, outcome: &str) {
+    pub(crate) fn record(&mut self, name: &str, args: &Value, outcome: &str) {
         let args_str = truncate_str(&serde_json::to_string(args).unwrap_or_default(), 160);
         let outcome_str = truncate_str(outcome, 200);
         self.progress.push(format!("{name}({args_str}) -> {outcome_str}"));
@@ -185,7 +213,7 @@ pub struct AgenticLoop {
     /// Optional system prompt to be sent as the first message with role="system"
     system_prompt: Option<String>,
     /// Unique session identifier, sent to hooks as `session_id`.
-    session_id: String,
+    pub(crate) session_id: String,
     /// History to inject between the system prompt and the current input (REQ-010).
     pub history: Vec<Generation>,
     /// Optional recorder that appends each new message to the session's
@@ -206,8 +234,6 @@ pub struct AgenticLoop {
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），傳入 hook stdin
     /// JSON 的 `scratchpad_dir` 欄位與權限豁免判斷。
     pub scratchpad_dir: Option<PathBuf>,
-    /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
-    pub parent_tool_use_id: Option<String>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -243,7 +269,6 @@ impl AgenticLoop {
             event_model: None,
             render_tool_events: false,
             scratchpad_dir: None,
-            parent_tool_use_id: None,
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -255,7 +280,6 @@ impl AgenticLoop {
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
-
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
@@ -292,9 +316,6 @@ impl AgenticLoop {
                 "output_tokens": u.output_tokens,
             });
         }
-        if let Some(ref pid) = self.parent_tool_use_id {
-            message["parent_tool_use_id"] = json!(pid);
-        }
         let session_id = self.session_id.clone();
         self.emit(json!({
             "type": "assistant",
@@ -328,32 +349,6 @@ impl AgenticLoop {
         self.record_tool_result(tool_call_id, &content);
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
-
-    /// 收集所有工具的 OpenAI 函式定義（run 與 run_streaming 共用）。
-    fn tool_definitions(&self) -> Vec<Value> {
-        let mut tool_definitions = Vec::new();
-        for (_name, tool) in &self.tools {
-            tool_definitions.push(json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name(),
-                    "description": tool.description(),
-                    "parameters": tool.input_schema()
-                }
-            }));
-        }
-        tool_definitions
-    }
-
-    /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
-    fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
-        messages.push(Generation {
-            usage: None,
-            text: generation.text.clone(),
-            tool_calls: generation.tool_calls.clone(),
-        });
-        self.record_assistant(generation);
-    }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
         if let Some(rec) = &self.history_recorder {
@@ -385,10 +380,27 @@ impl AgenticLoop {
         });
     }
 
-    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
+    /// 共用的拒絕封裝：紀錄、寫入 messages/tool_results，回傳已組裝的 denied_msg。
+    /// 呼叫端仍需自行 `callback(...).await; continue;`（continue 無法跨函式發出）。
+    pub(crate) fn apply_deny(
+        &self,
+        tool_call: &ToolCall,
+        tool_call_id: &str,
+        denied_msg: &str,
+        guard: &mut LoopGuard,
+        messages: &mut Vec<Generation>,
+        tool_results: &mut Vec<String>,
+    ) {
+        guard.record(&tool_call.name, &tool_call.args, denied_msg);
+        messages.push(tool_result_message(tool_call_id, denied_msg.to_string(), true));
+        self.record_tool_result(tool_call_id, denied_msg);
+        tool_results.push(denied_msg.to_string());
+    }
+
+    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt。
     /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
     /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
-    async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+    fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
@@ -416,6 +428,7 @@ impl AgenticLoop {
                 }
             }
         }
+
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
@@ -455,36 +468,12 @@ impl AgenticLoop {
         ) {
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
             _ if scratchpad_allow => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::Allow => {
-                // Auto mode：放行前必須經過權限分類器（REQ-180）。
-                if matches!(mode, PermissionMode::Auto) {
-                    return match crate::classifier::classifier_gate(
-                        settings,
-                        classifier_model_from_env().as_deref(),
-                        tool_name,
-                        tool_args,
-                        &self.session_id,
-                        interactive,
-                    ).await {
-                        ClassifierDecision::Allow => ToolPermission::Allow,
-                        ClassifierDecision::Deny(msg) => ToolPermission::Deny(msg),
-                        ClassifierDecision::Failed(msg) => {
-                            if interactive {
-                                ToolPermission::ClassifierFailed(msg)
-                            } else {
-                                ToolPermission::Deny(msg)
-                            }
-                        }
-                    };
-                }
-                ToolPermission::Allow
-            }
+            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
         }
     }
-
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
     /// Returns the result string to use for message recording.
@@ -518,41 +507,22 @@ impl AgenticLoop {
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-        match self.permission_gate(&tool_call.name, &tool_call.args).await {
-                ToolPermission::Deny(msg) => {
-                    guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                    if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
-                        crate::tool_render::render_tool_result(&msg, true);
-                    }
-                    tool_results.push(msg.clone());
-                    return Ok(msg);
-                }
-                ToolPermission::NeedsPrompt(reason) => {
-                    let description = format!("{}: {}", crate::classifier::tool_description(&tool_call.name, &tool_call.args), reason);
-                    match self.prompt_permission(&description).await? {
-                        true => {
-                            // User granted permission, proceed with tool execution
-                        }
-                        false => {
-                            // User denied permission
-                            let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
-                            guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                            if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
-                                crate::tool_render::render_tool_result(&denied_msg, true);
-                            }
-                            tool_results.push(denied_msg.clone());
-                            return Ok(denied_msg);
-                        }
-                    }
-                }
-                ToolPermission::Allow => {}
-                ToolPermission::ClassifierFailed(msg) => {
-                    if let Some(denied_msg) = self.classifier_failed_denied(
-                        &tool_call.name, &tool_call.args, &msg, guard, tool_results, render_tool_events,
-                    ).await? {
-                        return Ok(denied_msg);
-                    }
-                }
+        // Auto mode 仍需檢查拒絕（FR-200-05 只略過許可權相關渲染，不略過檢查）。
+        let permission_result = Some(crate::classifier_gate::permission_gate(&self.settings, &self.session_id, self.scratchpad_dir.as_deref(), &tool_call.name, &tool_call.args).await);
+
+        if let Some(permission) = permission_result {
+            if let Some(msg) = crate::classifier_gate::handle_permission_result(
+                self,
+                tool_call,
+                permission,
+                render_tool_events,
+                guard,
+                tool_results,
+            )
+            .await?
+            {
+                return Ok(msg);
+            }
         }
 
         let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
@@ -581,8 +551,8 @@ impl AgenticLoop {
                 return Ok(deny_msg);
             }
         }
+
         if let Some(tool) = self.tools.get(&tool_call.name) {
-            self.tag_agent_tool_call(tool, &tool_call.name, &tool_call.id);
             // Execute the tool
             let tool_spinner = crate::tool_render::Spinner::start(
                 render_tool_events,
@@ -617,37 +587,36 @@ impl AgenticLoop {
         }
     }
 
-    /// REQ-180 FR-180-05(c)：分類器失敗不可自動核准，不得放寬為放行。
-    /// 互動時強制詢問使用者；使用者拒絕、非 TTY 或 stdin 關閉時回傳拒絕訊息（Some），供呼叫端
-    /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
-    async fn classifier_failed_denied(
-        &self,
-        tool_name: &str,
-        tool_args: &Value,
-        msg: &str,
-        guard: &mut LoopGuard,
-        tool_results: &mut Vec<String>,
-        render_tool_events: bool,
-    ) -> Result<Option<String>, anyhow::Error> {
-        let description = format!(
-            "{}: {}",
-            crate::classifier::tool_description(tool_name, tool_args),
-            msg
-        );
-        if crate::classifier::prompt_permission_force(&description).await? {
-            return Ok(None);
+    /// Get a human-readable description of what a tool call will do
+    pub(crate) fn get_tool_description(&self, tool_name: &str, tool_args: &Value) -> String {
+        match tool_name {
+            "bash" => {
+                if let Some(command) = tool_args.get("command").and_then(|v| v.as_str()) {
+                    format!("Execute bash command: {}", command)
+                } else {
+                    "Execute bash command".to_string()
+                }
+            }
+            "write" => {
+                if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
+                    format!("Write to file: {}", path)
+                } else {
+                    "Write to file".to_string()
+                }
+            }
+            "edit" => {
+                if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
+                    format!("Edit file: {}", path)
+                } else {
+                    "Edit file".to_string()
+                }
+            }
+            _ => format!("Execute tool: {}", tool_name),
         }
-        let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {description}");
-        guard.record(tool_name, tool_args, &denied_msg);
-        if render_tool_events {
-            crate::tool_render::render_tool_result(&denied_msg, true);
-        }
-        tool_results.push(denied_msg.clone());
-        Ok(Some(denied_msg))
     }
 
     /// Prompt the user for permission to execute a tool
-    async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
+    pub(crate) async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
         // Permission prompts target selects who answers the prompt.
         match self.settings.permissions.prompts {
             // FR-200-05: prompts=auto must not print a per-call approval line.
@@ -835,7 +804,18 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            // Collect tool definitions for the model
+            let mut tool_definitions = Vec::new();
+            for (_name, tool) in &self.tools {
+                tool_definitions.push(json!({
+                    "type": "function",
+                    "function": {
+                        "name": tool.name(),
+                        "description": tool.description(),
+                        "parameters": tool.input_schema()
+                    }
+                }));
+            }
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
@@ -868,7 +848,12 @@ impl AgenticLoop {
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
-                self.record_assistant_tool_calls(&mut messages, &generation);
+                messages.push(Generation {
+        usage: None,
+                    text: generation.text.clone(),
+                    tool_calls: generation.tool_calls.clone(),
+                });
+                self.record_assistant(&generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -1003,6 +988,11 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    
+    /// Run the agentic loop with streaming output via callback.
+    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// The `callback` function is called with each chunk of output as it's generated.
+    /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
     where
         F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
@@ -1049,7 +1039,18 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            let tool_definitions = self.tool_definitions();
+            // Collect tool definitions for the model
+            let mut tool_definitions = Vec::new();
+            for (_name, tool) in &self.tools {
+                tool_definitions.push(json!({
+                    "type": "function",
+                    "function": {
+                        "name": tool.name(),
+                        "description": tool.description(),
+                        "parameters": tool.input_schema()
+                    }
+                }));
+            }
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =
@@ -1076,7 +1077,12 @@ impl AgenticLoop {
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
-                self.record_assistant_tool_calls(&mut messages, &generation);
+                messages.push(Generation {
+        usage: None,
+                    text: generation.text.clone(),
+                    tool_calls: generation.tool_calls.clone(),
+                });
+                self.record_assistant(&generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -1094,47 +1100,34 @@ impl AgenticLoop {
                         ));
                     }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                    match self.permission_gate(&tool_call.name, &tool_call.args).await {
+                    match crate::classifier_gate::permission_gate(&self.settings, &self.session_id, self.scratchpad_dir.as_deref(), &tool_call.name, &tool_call.args).await {
                         ToolPermission::Deny(msg) => {
-                            guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
-                            messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
-                            self.record_tool_result(&tool_call_id, &msg);
-                            tool_results.push(msg.clone());
+                            let denied_msg = format!("denied: {msg}");
+                            self.apply_deny(&tool_call, &tool_call_id, &denied_msg, &mut guard, &mut messages, &mut tool_results);
                             callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, msg)).await;
                             continue;
                         }
-                        ToolPermission::NeedsPrompt(reason) => {
-                            // Check if we should show permission notifications based on mode and prompts
-                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
-                                // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
-                                // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
-                            } else {
-                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
-                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
-                                    "{}：{}",
-                                    crate::classifier::tool_description(&tool_call.name, &tool_call.args),
-                                    reason
-                                ));
-                                guard.record(&tool_call.name, &tool_call.args, &denied_msg);
-                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                self.record_tool_result(&tool_call_id, &denied_msg);
-                                tool_results.push(denied_msg.clone());
-                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
-                                continue; // Skip the rest of the loop for this tool call
-                            }
-                        }
-                        ToolPermission::Allow => {}
                         ToolPermission::ClassifierFailed(msg) => {
-                            if let Some(denied_msg) = self.classifier_failed_denied(
-                                &tool_call.name, &tool_call.args, &msg, &mut guard, &mut tool_results, self.render_tool_events,
-                            ).await? {
-                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
-                                self.record_tool_result(&tool_call_id, &denied_msg);
-                                tool_results.push(denied_msg.clone());
+                            // REQ-180 FR-180-05：分類器失敗 fail-closed，不得自動核准。
+                            if let Some(denied_msg) = crate::classifier_gate::resolve_classifier_failed(self, &tool_call, &msg).await? {
+                                self.apply_deny(&tool_call, &tool_call_id, &denied_msg, &mut guard, &mut messages, &mut tool_results);
                                 callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
                                 continue;
                             }
                         }
+                        ToolPermission::NeedsPrompt(reason) => {
+                            // Check if we should show permission notifications based on mode and prompts
+                            if should_show_permission_notification(&self.settings.permissions.mode, &self.settings.permissions.prompts) {
+                                // 詢問交給 process_tool_call()（避免兩次詢問卡住；ac200_07）。
+                            } else {
+                                let description = format!("{}: {}", self.get_tool_description(&tool_call.name, &tool_call.args), reason);
+                                let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, description);
+                                self.apply_deny(&tool_call, &tool_call_id, &denied_msg, &mut guard, &mut messages, &mut tool_results);
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue;
+                            }
+                        }
+                        ToolPermission::Allow => {}
                     }
 
                     // If we're in plan mode, handle readonly vs non-readonly tools

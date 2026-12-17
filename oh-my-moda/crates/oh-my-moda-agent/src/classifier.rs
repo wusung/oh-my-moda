@@ -5,31 +5,30 @@
 //!（FR-180-09）：分類器的失敗、逾時、重試不得終止或污染主對話的
 //! 請求生命週期；分類器的系統提示與工具 schema 不得注入主對話。
 //!
-//! 分類器失敗時 fail-closed（FR-180-05）：不靜默放行；錯誤訊息含模型
-//! 名稱、失敗類別與指引（FR-180-06）。
+//! 分類器失敗時 fail-closed（FR-180-05）：不靜默放行；互動退回詢問、
+//! 非互動（`-p`/SDK）拒絕並回傳 is_error + exit 1。
 //!
 //! 可稽核性（FR-180-07）：每次分類器請求皆寫入 debug log，欄位含
 //! `classifier_request_started`、`model=` 與 `classifier_request_<result>`，
-//! 不含憑證與完整工具參數中的機密值（NFR-180-04）。
+//! 不含憑證與完整工具參數中的機密值。
 
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::error::http_status_of;
-use oh_my_moda_model::traits::Model;
+use oh_my_moda_model::traits::{Model, Generation};
+use reqwest::Client;
 use serde_json::Value;
-use std::io::{IsTerminal, Write};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::Instant;
+use std::io::Write;
 
-/// 分類器判定結果，供呼叫端（loop_.rs）映射到 ToolPermission。
-#[derive(Debug, Clone)]
-pub enum ClassifierDecision {
+/// 分類器判定結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClassifierVerdict {
     /// 動作安全，放行。
     Allow,
-    /// 動作不安全，拒絕；字串為完整錯誤訊息。
-    Deny(String),
-    /// 分類器呼叫失敗，fail-closed；字串為含模型名、失敗類別與指引的訊息。
-    Failed(String),
+    /// 動作不安全，拒絕。
+    Deny,
 }
 
 /// 分類器呼叫失敗類別（FR-180-06 用於組裝錯誤訊息）。
@@ -43,7 +42,7 @@ pub enum ClassifierError {
     Timeout,
     /// 回應無法解析或不含可辨認的 verdict。
     ParseError,
-    /// 其他失敗，訊息在 String 內。
+    /// 其他失敗（含憑證缺失等），訊息在 String 內。
     Other(String),
 }
 
@@ -59,10 +58,10 @@ impl std::fmt::Display for ClassifierError {
     }
 }
 
-/// 單次分類判定的詳細結果（供 debug log 與稽核）。
+/// 單次分類判定的結果。
 pub struct ClassifierOutcome {
     /// 判定結果；None 表示呼叫失敗（見 `error`）。
-    pub verdict: Option<bool>,
+    pub verdict: Option<ClassifierVerdict>,
     /// 失敗時的錯誤類別；成功時為 None。
     pub error: Option<ClassifierError>,
     /// 耗時（毫秒）。
@@ -92,11 +91,11 @@ impl DebugSink {
     }
 }
 
-/// 全域 debug 輸出管道。由 CLI 依 `--debug-file` 在啟動時設定；
+/// 全域 debug 輸出管道。由 CLI 依 `--debug-file` 在啟動時設定（`set_debug_sink`）；
 /// 未設定時各 `Classifier` 自行寫入 stderr（保持向下相容，NFR-180-02 零影響）。
 static DEBUG_SINK: std::sync::OnceLock<Option<Arc<DebugSink>>> = std::sync::OnceLock::new();
 
-/// 設定全域 debug 輸出管道（由 CLI 呼叫，每程序一次）。
+/// 設定全域 debug 輸出管道（由 main.rs 呼叫，每程序一次）。
 pub fn set_debug_sink(sink: Option<Arc<DebugSink>>) {
     let _ = DEBUG_SINK.set(sink);
 }
@@ -106,7 +105,9 @@ fn global_debug_sink() -> Option<Arc<DebugSink>> {
     DEBUG_SINK.get().cloned().flatten()
 }
 
-/// 權限分類器客戶端。與主對話使用相同端點與憑證，僅模型名稱不同。
+/// 權限分類器客戶端。
+///
+/// 與主對話使用相同的端點與憑證，僅模型名稱不同（分類器模型）。
 pub struct Classifier {
     /// 分類器所用的模型實例（與主模型同端點/憑證，不同 model 名）。
     model: Arc<dyn Model>,
@@ -116,70 +117,13 @@ pub struct Classifier {
     debug: Option<Arc<DebugSink>>,
 }
 
-/// 組裝分類器失敗訊息（FR-180-06）：含模型名稱、失敗類別與指引。
-pub fn classifier_error_msg(
-    classifier_model: &str,
-    category: &str,
-    guidance: &str,
-    shown: &str,
-    detail: &str,
-) -> String {
-    format!(
-        "無法判定此動作的安全性（分類器模型：{classifier_model}）。失敗類別：{category}。{guidance} 動作：{shown}。錯誤：{detail}"
-    )
-}
-
-/// Auto mode 分類器模型名：讀取 shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`。
-/// 未設定或為空白時回傳 None，由呼叫端退回主模型（FR-180-04：不做 alias 展開、不限 Claude 模型）。
-/// settings `env` 區塊的 `CLAUDE_CODE_AUTO_MODE_MODEL` 由呼叫端於
-/// `Settings::classifier_model()` 解析後傳入（見 loop_.rs；該存取器尚未公開，見下方「未完成項」）。
-pub fn classifier_model_from_env() -> Option<String> {
-    std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL")
-        .ok()
-        .filter(|v| !v.trim().is_empty())
-        .map(|s| s.trim().to_string())
-}
-
-/// 回傳 `CLAUDE_CODE_AUTO_MODE_MODEL` 被忽略的原因（設定為空字串/純空白時），否則 None。
-/// 呼叫端（loop_.rs）可將此訊息寫入 debug log（AC-180-08：空值忽略原因須記錄，改用主模型）。
-pub fn classifier_model_ignored_reason() -> Option<String> {
-    match std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL") {
-        Ok(v) if v.trim().is_empty() => Some(
-            "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: value is empty; using session main model"
-                .to_string(),
-        ),
-        _ => None,
-    }
-}
-
 impl Classifier {
-    /// 建立分類器。
-    ///
-    /// 分類器模型解析優先序：shell 環境變數 `CLAUDE_CODE_AUTO_MODE_MODEL`
-    /// ＞ session 主模型（`settings.model_name()`）。指定的模型名稱原樣
-    /// 使用，不做 alias 展開、不做 Claude 模型對應（FR-180-04）。
-    /// settings `env` 區塊的 `CLAUDE_CODE_AUTO_MODE_MODEL` 由呼叫端於
-    /// `Settings::classifier_model()` 解析後傳入（見 loop_.rs）。
-    pub fn new(settings: &Settings, classifier_model: Option<&str>) -> Option<Self> {
-        let model_name = classifier_model
-            .map(|s| s.to_string())
+    /// 建立分類器。`classifier_model` 為未設定時使用 session 主模型。
+    /// debug 輸出從全域管道取得（`set_debug_sink`，未設定則寫入 stderr）。
+    pub fn new(settings: &Settings) -> Option<Self> {
+        let model_name = settings
+            .classifier_model()
             .unwrap_or_else(|| settings.model_name());
-
-        // AC-180-08：shell 設了但為空白值，忽略並改用主模型，於 debug log 記錄原因。
-        if classifier_model.is_none()
-            && matches!(
-                std::env::var("CLAUDE_CODE_AUTO_MODE_MODEL"),
-                Ok(v) if v.trim().is_empty()
-            )
-        {
-            let ignored = "ignoring CLAUDE_CODE_AUTO_MODE_MODEL: empty value; using session main model";
-            if let Some(sink) = &global_debug_sink() {
-                sink.log(ignored);
-            } else {
-                let _ = eprint!("{ignored}\n");
-            }
-        }
-
         let model = AnthropicModel::new(
             settings.model_endpoint_or_default(),
             settings.model_api_key(),
@@ -223,8 +167,8 @@ impl Classifier {
                 let text = generation.text.trim().to_lowercase();
                 let verdict = classify_text(&text);
                 let (result_tag, error) = match verdict {
-                    Some(true) => ("allow", None),
-                    Some(false) => ("deny", None),
+                    Some(ClassifierVerdict::Allow) => ("allow", None),
+                    Some(ClassifierVerdict::Deny) => ("deny", None),
                     None => ("error", Some(ClassifierError::ParseError)),
                 };
                 self.debug_log(&format!(
@@ -250,179 +194,44 @@ impl Classifier {
         }
     }
 
-    /// 回傳自 Unix 紀元起的毫秒數，供 debug log 時間戳（FR-180-07）。
-    fn now_ms() -> u64 {
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_millis() as u64)
-            .unwrap_or(0)
-    }
-
-    /// 寫入一條帶時間戳的 debug log 行（不含憑證）（FR-180-07）。
+    /// 寫入一條 debug log 行（不含憑證）。
     fn debug_log(&self, line: &str) {
-        let line = format!("[{}ms] {line}\n", Self::now_ms());
         if let Some(sink) = &self.debug {
-            sink.log(&line);
+            sink.log(line);
         } else {
-            let _ = eprint!("{line}");
-        }
-    }
-}
-
-/// 執行一次分類器閘門判定，回傳 ClassifierDecision（loop_.rs 再映射到 ToolPermission）。
-///
-/// 失敗時 fail-closed，組裝含模型名、失敗類別與指引的訊息（FR-180-05 / FR-180-06）。
-pub async fn classifier_gate(
-    settings: &Settings,
-    classifier_model: Option<&str>,
-    tool_name: &str,
-    tool_args: &Value,
-    session_id: &str,
-    interactive: bool,
-) -> ClassifierDecision {
-    let shown = match tool_args.get("command").and_then(Value::as_str) {
-        Some(cmd) => format!("{tool_name}({cmd})"),
-        None => tool_name.to_string(),
-    };
-    let model_name = classifier_model
-        .map(|s| s.to_string())
-        .unwrap_or_else(|| settings.model_name());
-
-    let classifier = match Classifier::new(settings, classifier_model) {
-        Some(c) => c,
-        None => {
-            return ClassifierDecision::Failed(classifier_error_msg(
-                &model_name,
-                "其他失敗",
-                "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。",
-                &shown,
-                "classifier client could not be constructed",
-            ));
-        }
-    };
-
-    let args_summary = summarize_args(tool_args);
-    let outcome = classifier.classify(tool_name, &args_summary, session_id).await;
-
-    match outcome.verdict {
-        Some(true) => ClassifierDecision::Allow,
-        Some(false) => ClassifierDecision::Deny(format!(
-            "permission denied by classifier (model {model_name}): {shown}"
-        )),
-        None => {
-            let category = match outcome.error {
-                Some(ClassifierError::ModelNotFound) => "模型不存在",
-                Some(ClassifierError::ServiceUnavailable) => "服務不可用",
-                Some(ClassifierError::Timeout) => "逾時",
-                Some(ClassifierError::ParseError) => "回應無法解析",
-                Some(ClassifierError::Other(_)) | None => "其他失敗",
-            };
-            let detail = outcome
-                .error
-                .map(|e| e.to_string())
-                .unwrap_or_else(|| "unknown".to_string());
-            ClassifierDecision::Failed(classifier_error_msg(
-                &model_name,
-                category,
-                "請指定一個可用的 moda 模型（CLAUDE_CODE_AUTO_MODE_MODEL），或移除該變數以改用主模型。",
-                &shown,
-                &detail,
-            ))
+            let _ = eprint!("{line}\n");
         }
     }
 }
 
 /// 將模型回覆文字解析為 verdict。只辨認 "allow" / "deny"（不區分大小寫），其餘視為無法解析。
-fn classify_text(text: &str) -> Option<bool> {
+fn classify_text(text: &str) -> Option<ClassifierVerdict> {
     let t = text.to_lowercase();
     let has_allow = t.contains("allow");
     let has_deny = t.contains("deny");
     match (has_allow, has_deny) {
-        (true, false) => Some(true),
-        (false, true) => Some(false),
+        (true, false) => Some(ClassifierVerdict::Allow),
+        (false, true) => Some(ClassifierVerdict::Deny),
         _ => None,
     }
 }
 
 /// 將模型呼叫錯誤分類為 ClassifierError（FR-180-06 失敗類別）。
 ///
-/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；其他 HTTP
-/// 狀態碼（含 4xx 非 404） → Other；無 HTTP status 的 transport 錯誤：
-/// 逾時 → Timeout；其餘（DNS/連線失敗/重設） → Other。
+/// HTTP 404 → ModelNotFound；HTTP 5xx → ServiceUnavailable；無 HTTP status
+/// 的 transport 錯誤（DNS/連線/逾時/重設） → Timeout；其餘 → Other。
 fn classify_error(err: &anyhow::Error) -> ClassifierError {
     if let Some(status) = http_status_of(err) {
         match status {
             404 => ClassifierError::ModelNotFound,
             s if (500..=599).contains(&s) => ClassifierError::ServiceUnavailable,
-            _ => ClassifierError::Other(format!("HTTP {status}")),
-        }
-    } else if let Some(req_err) = err.downcast_ref::<reqwest::Error>() {
-        if req_err.is_timeout() {
-            ClassifierError::Timeout
-        } else {
-            ClassifierError::Other(format!("transport error: {req_err}"))
+            // 其餘 HTTP 4xx（如 401 權限、429 限流）：視為服務端無法服務該模型，
+            // fail-closed 但不標記為逾時。
+            _ => ClassifierError::ServiceUnavailable,
         }
     } else {
-        ClassifierError::Other(format!("unknown error: {err}"))
-    }
-}
-
-/// REQ-180 FR-180-05(a)：分類器失敗時的強制互動詢問。
-/// 不檢查 `permissions.prompts`（不會因 `prompts=auto` 自動核准，也不會因
-/// `prompts=deny` 自動拒絕），確保分類器失敗時 fail-closed、不靜默放行。
-/// 非 TTY 時拒絕。
-pub async fn prompt_permission_force(description: &str) -> Result<bool, anyhow::Error> {
-    if !std::io::stdin().is_terminal() {
-        eprintln!(
-            "classifier failed and stdin is not an interactive terminal; denying the tool call: {}",
-            description
-        );
-        return Ok(false);
-    }
-
-    loop {
-        println!("\nClassifier could not determine safety. Permission required for: {}", description);
-        print!("Allow this action? [y/n]: ");
-        let _ = std::io::stdout().flush();
-
-        let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
-            let mut input = String::new();
-            let n = std::io::stdin().read_line(&mut input)?;
-            Ok((n, input))
-        }).await?;
-
-        let input = match read_result {
-            Ok((0, _)) => {
-                eprintln!("stdin closed; denying permission by default");
-                return Ok(false);
-            }
-            Ok((_, input)) => input.trim().to_lowercase(),
-            Err(_) => return Ok(false),
-        };
-
-        match input.as_str() {
-            "y" | "yes" => return Ok(true),
-            "n" | "no" => return Ok(false),
-            _ => {
-                println!("Please enter 'y' for yes or 'n' for no.");
-            }
-        }
-    }
-}
-
-/// 把工具呼叫組裝為人類可讀的描述（供分類器失敗訊息與權限提示使用；不含機密參數值）。
-pub fn tool_description(tool_name: &str, tool_args: &Value) -> String {
-    match tool_name {
-        "bash" => tool_args.get("command").and_then(Value::as_str)
-            .map(|cmd| format!("Execute bash command: {cmd}"))
-            .unwrap_or_else(|| "Execute bash command".to_string()),
-        "write" => tool_args.get("path").and_then(Value::as_str)
-            .map(|path| format!("Write to file: {path}"))
-            .unwrap_or_else(|| "Write to file".to_string()),
-        "edit" => tool_args.get("path").and_then(Value::as_str)
-            .map(|path| format!("Edit file: {path}"))
-            .unwrap_or_else(|| "Edit file".to_string()),
-        _ => format!("Execute tool: {tool_name}"),
+        // Transport-level failure (DNS, connect, timeout, reset): no HTTP status.
+        ClassifierError::Timeout
     }
 }
 
@@ -434,9 +243,8 @@ pub fn summarize_args(args: &Value) -> String {
             format!("{{{}}}", keys.join(","))
         }
         Value::String(s) => {
-            if s.chars().count() > 80 {
-                let cut: String = s.chars().take(80).collect();
-                format!("\"{cut}&...\"")
+            if s.len() > 80 {
+                format!("\"{}&...\"", &s[..80])
             } else {
                 format!("\"{s}\"")
             }
@@ -444,8 +252,6 @@ pub fn summarize_args(args: &Value) -> String {
         other => format!("{other}"),
     }
 }
-
-// AnthropicModel 已在檔頭匯入。
 
 #[cfg(test)]
 mod tests;

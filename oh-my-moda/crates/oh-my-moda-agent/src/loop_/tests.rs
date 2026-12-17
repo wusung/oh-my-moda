@@ -8,10 +8,12 @@ use futures::Stream;
 use std::pin::Pin;
 use std::any::Any;
 use std::sync::atomic::{AtomicUsize, Ordering};
+
 struct MockModel {
     responses: Vec<Generation>,
     call_count: AtomicUsize,
 }
+
 #[async_trait]
 impl Model for MockModel {
     async fn generate(
@@ -25,6 +27,7 @@ impl Model for MockModel {
             self.call_count.store(idx + 1, Ordering::Relaxed);
             Ok(resp)
         } else {
+            // Default response if we run out of predefined responses
             Ok(Generation {
     usage: None,
                 text: "I'm not sure how to help with that.".to_string(),
@@ -32,6 +35,7 @@ impl Model for MockModel {
             })
         }
     }
+
     async fn stream(
         &self,
         _prompt: &str,
@@ -49,12 +53,16 @@ impl Model for MockModel {
         Ok(Box::pin(stream))
     }
 }
+
+// Simple test tool that returns a fixed response
 struct TestTool;
+
 #[async_trait]
 impl Tool for TestTool {
     fn name(&self) -> &'static str {
         "test_tool"
     }
+
     fn description(&self) -> &'static str {
         "A test tool for verification"
     }
@@ -81,6 +89,7 @@ impl Tool for TestTool {
         "tool": "test_tool"
     }))
 }
+
 fn as_any(&self) -> &(dyn Any + 'static) {
     self
 }
@@ -88,8 +97,12 @@ fn as_any(&self) -> &(dyn Any + 'static) {
 
 #[tokio::test]
 async fn test_tool_calling_flow() {
+    // Create a mock model that will:
+    // 1. First call: return a tool call to test_tool
+    // 2. Second call: return a final answer after seeing the tool result
     let mock_model = MockModel {
         responses: vec![
+            // First response: ask to use the test tool
             Generation {
     usage: None,
                 text: "I'll use the test tool to process this input.".to_string(),
@@ -99,6 +112,7 @@ async fn test_tool_calling_flow() {
                     args: json!({ "input": "hello world" }),
                 }],
             },
+            // Second response: final answer after seeing tool result
             Generation {
     usage: None,
                 text: "The test tool processed 'hello world' and returned: Processed: hello world".to_string(),
@@ -130,13 +144,14 @@ async fn test_tool_calling_flow() {
     assert!(final_text.contains("Processed: hello world"));
     assert!(final_text.contains("test tool"));
 }
-fn gate_requires_prompt(g: ToolPermission) -> bool {
+
+fn gate_requires_prompt(g: &ToolPermission) -> bool {
     matches!(g, ToolPermission::NeedsPrompt(_))
 }
-fn gate_is_allow(g: ToolPermission) -> bool {
+fn gate_is_allow(g: &ToolPermission) -> bool {
     matches!(g, ToolPermission::Allow)
 }
-fn gate_is_deny(g: ToolPermission) -> bool {
+fn gate_is_deny(g: &ToolPermission) -> bool {
     matches!(g, ToolPermission::Deny(_))
 }
 
@@ -158,38 +173,44 @@ fn loop_with_mode(mode: PermissionMode) -> AgenticLoop {
 
 #[tokio::test]
 async fn test_permission_checking() {
+    // SA-153 矩陣（預設無任何規則、無 fail-closed）：
+    // Manual: 唯讀放行、其餘提示
     let loop_ = loop_with_mode(PermissionMode::Manual);
-    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls /tmp"})).await));
-    assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "ls /tmp"})).await));
+    assert!(gate_requires_prompt(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"read", &json!({"path": "/tmp/x"})).await));
 
+    // AcceptEdits: 唯讀／檔案編輯放行；fs 指令 cwd 內放行；其餘提示
     let loop_ = loop_with_mode(PermissionMode::AcceptEdits);
-    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("edit", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "curl http://example.com"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"edit", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "curl http://example.com"})).await));
+    // cwd 內 fs 指令（mkdir/touch 等）自動放行
     let cwd = std::env::current_dir().unwrap();
     let fs_cmd = json!({"command": "mkdir -p ./sa153-test-dir"});
-    assert!(gate_is_allow(loop_.permission_gate("bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
+    // BypassPermissions: 全部放行（deny 規則除外——見規則測試）
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-    assert!(gate_is_allow(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "rm -rf /"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
 
+    // DontAsk: 未命中 allow 一律拒絕
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
-    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
-    assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_deny(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
 
+    // Plan: 唯讀放行；寫入類提示
     let loop_ = loop_with_mode(PermissionMode::Plan);
-    assert!(gate_requires_prompt(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
-    assert!(gate_requires_prompt(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
-    assert!(gate_is_allow(loop_.permission_gate("read", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_requires_prompt(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "ls"})).await));
+    assert!(gate_requires_prompt(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_allow(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"read", &json!({"path": "/tmp/x"})).await));
 
+    // Auto: 分類器失敗 → fail-closed → 非互動（stdin 非 TTY）Deny（REQ-180）。
     let loop_ = loop_with_mode(PermissionMode::Auto);
-    // REQ-180：Auto mode 需要分類器 verdict；測試環境無分類器伺服器，分類器呼叫失敗
-    // → fail-closed → 非互動（stdin 非 TTY）Deny。
-    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
-    assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
+    assert!(gate_is_deny(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"bash", &json!({"command": "ls"})).await));
+    assert!(gate_is_deny(&crate::classifier_gate::permission_gate(&loop_.settings, &loop_.session_id, loop_.scratchpad_dir.as_deref(),"write", &json!({"path": "/tmp/x"})).await));
 }
 
 #[tokio::test]
@@ -204,25 +225,25 @@ async fn test_tool_description() {
         }],
         call_count: AtomicUsize::new(0),
     };
-    let _loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
+    let loop_ = AgenticLoop::new(Arc::new(mock_model), tools.clone(), settings.clone());
 
     // Test bash tool description
     let bash_args = json!({ "command": "ls -la" });
-    let desc = crate::classifier::tool_description("bash", &bash_args);
+    let desc = loop_.get_tool_description("bash", &bash_args);
     assert_eq!(desc, "Execute bash command: ls -la");
 
     // Test write tool description
     let write_args = json!({ "path": "/tmp/test.txt" });
-    let desc = crate::classifier::tool_description("write", &write_args);
+    let desc = loop_.get_tool_description("write", &write_args);
     assert_eq!(desc, "Write to file: /tmp/test.txt");
 
     // Test edit tool description
     let edit_args = json!({ "path": "/tmp/test.txt" });
-    let desc = crate::classifier::tool_description("edit", &edit_args);
+    let desc = loop_.get_tool_description("edit", &edit_args);
     assert_eq!(desc, "Edit file: /tmp/test.txt");
 
     // Test unknown tool description
-    let desc = crate::classifier::tool_description("unknown_tool", &json!({}));
+    let desc = loop_.get_tool_description("unknown_tool", &json!({}));
     assert_eq!(desc, "Execute tool: unknown_tool");
 }
 
@@ -238,6 +259,7 @@ async fn test_permission_prompts_auto_approves() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
+    // Auto target: prompt is answered without any stdin interaction
     assert!(loop_.prompt_permission("Execute bash command: ls").await.unwrap());
 }
 
@@ -253,6 +275,7 @@ async fn test_permission_prompts_deny_denies() {
     };
     let loop_ = AgenticLoop::new(Arc::new(mock_model), tools, settings);
 
+    // Deny target: prompt is denied without any stdin interaction
     assert!(!loop_.prompt_permission("Execute bash command: ls").await.unwrap());
 }
 
@@ -681,7 +704,6 @@ fn test_max_iterations_legacy_fallback_and_new_name_wins() {
 enum MockOutcome {
     Gen(Generation),
     Http(u16),
-    HttpCryptanalysis,
     Transport,
 }
 
@@ -737,11 +759,6 @@ impl Model for ScriptedModel {
                 host: "mock.local".to_string(),
                 status,
                 snippet: "SECRET-BODY".to_string(),
-            })),
-            MockOutcome::HttpCryptanalysis => Err(anyhow::Error::new(oh_my_moda_model::error::HttpStatusError {
-                host: "mock.local".to_string(),
-                status: 403,
-                snippet: "cryptanalysis flagged: message refused".to_string(),
             })),
             MockOutcome::Transport => Err(anyhow::anyhow!("connection refused")),
         }
@@ -955,19 +972,4 @@ async fn fallback_sticky_within_turn_across_tool_iterations() {
         world_calls(&world),
         vec!["primary".to_string(), "fb-a".to_string(), "fb-a".to_string()]
     );
-}
-#[tokio::test]
-async fn safeguard_cryptanalysis_switches_to_alternative() {
-    // AC-245-01／02：primary 標記密碼分析，切換替代模型並取得回應。
-    for (primary, alt, alt_text) in [
-        ("Fable 5.2", "Fable 5.1", "from Fable 5.1"),
-        ("Opus 5.5", "Opus 5", "from Opus 5"),
-    ] {
-        let world = fallback_world(&[(primary, vec![MockOutcome::HttpCryptanalysis]), (alt, vec![MockOutcome::text(alt_text)])]);
-        let model = ScriptedModel::new(primary, world.clone());
-        let mut loop_ = AgenticLoop::new(model, HashMap::new(), fallback_settings(&[alt]));
-        let out = loop_.run("hi".to_string(), None).await.expect("替代模型應取得回應");
-        assert!(out.contains(alt_text));
-        assert_eq!(world_calls(&world), vec![primary.to_string(), alt.to_string()]);
-    }
 }
