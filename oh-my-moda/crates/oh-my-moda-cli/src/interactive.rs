@@ -28,7 +28,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
@@ -142,7 +142,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session);
+    attach_history(&mut agent, active_session, is_teleport);
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
@@ -276,7 +276,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                         let store = SessionStore::with_default_dir();
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
-                                attach_history(&mut agent.lock().unwrap(), Some(id));
+                                attach_history(&mut agent.lock().unwrap(), Some(id), false);
                                 println!("Session: {} (loaded)", rec.id);
                             }
                             _ => {
@@ -382,7 +382,7 @@ fn handle_teleport_return(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bo
         Some(id) => {
             agent.teleport_current = Some(id);
             agent.teleport_mode = false;
-            attach_history(&mut *agent, Some(id));
+            attach_history(&mut *agent, Some(id), false);
             println!("已返回原會話 {}（傳送模式結束）。", id);
         }
         None => {
@@ -445,7 +445,7 @@ async fn handle_teleport_to(
     agent.teleport_origin = agent.teleport_current;
     agent.teleport_current = Some(id);
     agent.teleport_mode = true;
-    attach_history(&mut *agent, Some(id));
+    attach_history(&mut *agent, Some(id), false);
     println!("已傳送至會話 {id}。");
     true
 }

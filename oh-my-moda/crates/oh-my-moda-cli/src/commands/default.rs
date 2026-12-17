@@ -157,7 +157,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let print_plan_mode = print_agent.plan_mode.clone();
         register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
-        attach_history(&mut print_agent, active_session);
+        attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
             let stream_json = output_format == "stream-json";
@@ -299,8 +299,8 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config;
-        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
+        let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
+        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
 }
 

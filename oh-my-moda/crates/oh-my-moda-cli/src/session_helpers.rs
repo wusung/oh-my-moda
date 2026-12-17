@@ -81,7 +81,10 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 
 /// Attach a history recorder for `session` to `agent` (REQ-010 injection).
 /// Reads the persisted history and seeds the recorder with it.
-pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
+/// `is_teleport` 為 true（--teleport 啟動路徑）時，同時把傳送狀態寫入 `Agent`：
+/// teleport_mode=true，teleport_origin/teleport_current 皆設為載入的會話，
+/// 使裸 `/teleport` 能返回啟動時載入的會話（REQ-053 AC-053-01／AC-053-04）。
+pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_teleport: bool) {
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
@@ -93,6 +96,11 @@ pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
         }
     };
     agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+    if is_teleport {
+        agent.teleport_mode = true;
+        agent.teleport_origin = Some(id);
+        agent.teleport_current = Some(id);
+    }
 }
 
 /// Resolve the session to attach for this invocation.
