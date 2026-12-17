@@ -1,4 +1,5 @@
 use super::*;
+use oh_my_moda_config::output_style::{OutputStyle, OutputStyleSource};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, Model};
 use std::pin::Pin;
@@ -109,4 +110,82 @@ async fn agent_run_without_system_prompt_sends_no_system_message() {
     // Ensure no additional system messages beyond the first one
     let system_count = msgs.iter().filter(|m| m["role"] == "system").count();
     assert_eq!(system_count, 1);
+}
+
+#[tokio::test]
+async fn output_style_seeded_from_settings() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    set_home(&isolated_home());
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+    let mut settings = Settings::default();
+    settings.output_style = Some("Concise".to_string());
+    let mut agent = Agent::new(model, Arc::new(settings));
+    agent.set_default_agent_type(Some("default".to_string()));
+    let result = agent.run("Hello".to_string(), None).await;
+    assert!(result.is_ok());
+
+    let captured = prompts.lock().unwrap();
+    let payload: serde_json::Value =
+        serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+    let msgs = payload.as_array().expect("messages must be an array");
+    let sys = msgs[0]["content"].as_str().unwrap();
+    assert!(sys.contains("Be concise."), "settings.outputStyle 選中的風格內容應注入系統提示");
+}
+
+#[tokio::test]
+async fn output_style_settings_wrong_case_falls_back_to_default() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    set_home(&isolated_home());
+    let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let model = Arc::new(CapturingModel { prompts: prompts.clone() });
+    let mut settings = Settings::default();
+    // 小寫 "explanatory" 與內建 "Explanatory" 大小寫不同：設定值比對大小寫敏感，須退回 Default。
+    settings.output_style = Some("explanatory".to_string());
+    let mut agent = Agent::new(model, Arc::new(settings));
+    agent.set_default_agent_type(Some("default".to_string()));
+    let result = agent.run("Hello".to_string(), None).await;
+    assert!(result.is_ok());
+
+    let captured = prompts.lock().unwrap();
+    let payload: serde_json::Value =
+        serde_json::from_str(&captured[0]).expect("prompt must be valid JSON");
+    let msgs = payload.as_array().expect("messages must be an array");
+    let sys = msgs[0]["content"].as_str().unwrap();
+    assert!(!sys.contains("Insight"), "拼錯（大小寫不符）的 Explanatory 不得套用");
+    assert!(sys.contains("You are ommd"), "退回 Default 後仍含內建 core system prompt");
+}
+
+#[test]
+fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() {
+    let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    set_home(&isolated_home());
+    let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
+    let mut agent = Agent::new(model, Arc::new(Settings::default()));
+    agent.output_styles.insert(OutputStyle {
+        name: "Custom".to_string(),
+        description: None,
+        content: "Be custom.".to_string(),
+        keep_coding_instructions: false, // 預設
+        force_for_plugin: false,
+        source: OutputStyleSource::Project,
+    });
+    agent.output_styles.set_selected(Some("Custom".to_string()));
+
+    let parts = agent.system_prompt_parts(&Scratchpad::default()).unwrap();
+    assert!(!parts.contains("You are ommd"), "keep-coding-instructions=false 時移除內建 SWE 指令");
+    assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
+
+    // keep-coding-instructions: true 時保留內建 SWE 指令。
+    agent.output_styles.insert(OutputStyle {
+        name: "Custom".to_string(),
+        description: None,
+        content: "Be custom.".to_string(),
+        keep_coding_instructions: true,
+        force_for_plugin: false,
+        source: OutputStyleSource::Project,
+    });
+    let parts = agent.system_prompt_parts(&Scratchpad::default()).unwrap();
+    assert!(parts.contains("You are ommd"), "keep-coding-instructions=true 時保留內建 SWE 指令");
+    assert!(parts.contains("Output style (Custom):"), "自訂風格內容仍注入系統提示");
 }

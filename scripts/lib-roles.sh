@@ -123,6 +123,7 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
   local id=$1 mr=$HANDOFF_DIR/$1-merge-platform.md m t f
   if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) return 0 ;; esac; fi
   m=$COORD/.redo-$id; [ -f "$m" ] || return 1
+  python3 -I "$ROOT/scripts/py/redo_stale.py" --root "$ROOT" "$id" "$m" && return 1   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 重派
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
     [ -f "$f" ] && [ "$(stat -c %Y "$f")" -gt "$t" ] && return 1; done
   return 0; }

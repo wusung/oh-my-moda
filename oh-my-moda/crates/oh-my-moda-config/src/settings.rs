@@ -174,6 +174,11 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    /// Selected output style (REQ-075). `None` means Default. Written to
+    /// `.claude/settings.local.json` by `/output-style`.
+    #[serde(default)]
+    #[serde(rename = "outputStyle")]
+    pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")]
     pub auto_mode: AutoModeSettings,
     #[serde(skip)]
@@ -205,6 +210,7 @@ impl Default for Settings {
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
+                output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
         }
@@ -898,6 +904,7 @@ impl Settings {
         let checkpoint = section!("checkpoint", CheckpointSettings);
         let statusline = section!("statusLine", StatusLineSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
+        let output_style = section!("outputStyle", Option<String>);
         let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
@@ -918,6 +925,7 @@ impl Settings {
             checkpoint,
             statusline,
             auto_mode,
+            output_style,
             vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
@@ -1430,7 +1438,7 @@ fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        for f in [".claude/settings.local.json", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
