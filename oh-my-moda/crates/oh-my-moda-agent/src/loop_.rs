@@ -15,6 +15,7 @@ use oh_my_moda_hooks::{Hooks, PreToolUseDecision, StopDecision};
 use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
+use crate::classifier::{ClassifierDecision, classifier_model_from_env};
 /// Check if we should show permission notifications based on mode and prompts
 /// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
@@ -49,6 +50,8 @@ enum ToolPermission {
     Deny(String),
     /// 需要互動詢問；字串為原因（附工具描述）。
     NeedsPrompt(String),
+    /// 分類器失敗（fail-closed）：互動時強制詢問、非互動時拒絕（FR-180-05）。
+    ClassifierFailed(String),
 }
 /// Build a tool-result `Generation`. When `is_error` is set, the message uses the
 /// `\x00TOOL_CALL_ERROR:` sentinel so wire serialization marks it `is_error`.
@@ -325,6 +328,32 @@ impl AgenticLoop {
         self.record_tool_result(tool_call_id, &content);
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
+
+    /// 收集所有工具的 OpenAI 函式定義（run 與 run_streaming 共用）。
+    fn tool_definitions(&self) -> Vec<Value> {
+        let mut tool_definitions = Vec::new();
+        for (_name, tool) in &self.tools {
+            tool_definitions.push(json!({
+                "type": "function",
+                "function": {
+                    "name": tool.name(),
+                    "description": tool.description(),
+                    "parameters": tool.input_schema()
+                }
+            }));
+        }
+        tool_definitions
+    }
+
+    /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
+    fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
+        messages.push(Generation {
+            usage: None,
+            text: generation.text.clone(),
+            tool_calls: generation.tool_calls.clone(),
+        });
+        self.record_assistant(generation);
+    }
     /// Append an entry to the session history file (if recording is enabled).
     fn record_history(&self, entry: crate::history::HistoryEntry) {
         if let Some(rec) = &self.history_recorder {
@@ -356,10 +385,10 @@ impl AgenticLoop {
         });
     }
 
-    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt。
+    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
     /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
     /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
-    fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
+    async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
@@ -387,7 +416,6 @@ impl AgenticLoop {
                 }
             }
         }
-
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = oh_my_moda_config::permission_rules::evaluate_rules(
             &settings.permissions.allow,
@@ -427,12 +455,36 @@ impl AgenticLoop {
         ) {
             oh_my_moda_config::permission::Decision::Deny { reason } => ToolPermission::Deny(reason),
             _ if scratchpad_allow => ToolPermission::Allow,
-            oh_my_moda_config::permission::Decision::Allow => ToolPermission::Allow,
+            oh_my_moda_config::permission::Decision::Allow => {
+                // Auto mode：放行前必須經過權限分類器（REQ-180）。
+                if matches!(mode, PermissionMode::Auto) {
+                    return match crate::classifier::classifier_gate(
+                        settings,
+                        classifier_model_from_env().as_deref(),
+                        tool_name,
+                        tool_args,
+                        &self.session_id,
+                        interactive,
+                    ).await {
+                        ClassifierDecision::Allow => ToolPermission::Allow,
+                        ClassifierDecision::Deny(msg) => ToolPermission::Deny(msg),
+                        ClassifierDecision::Failed(msg) => {
+                            if interactive {
+                                ToolPermission::ClassifierFailed(msg)
+                            } else {
+                                ToolPermission::Deny(msg)
+                            }
+                        }
+                    };
+                }
+                ToolPermission::Allow
+            }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
                 ToolPermission::NeedsPrompt(reason)
             }
         }
     }
+
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
     /// Returns the result string to use for message recording.
@@ -466,17 +518,7 @@ impl AgenticLoop {
         }
 
         // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-        // Skip permission processing and rendering in auto mode per FR-200-05
-        let permission_result = if !(self.settings.permissions.prompts == PermissionPrompts::Auto && render_tool_events) {
-            Some(self.permission_gate(&tool_call.name, &tool_call.args))
-        } else {
-            // In auto mode with render_tool_events, we still need to check for denials
-            // but we skip permission-related rendering
-            Some(self.permission_gate(&tool_call.name, &tool_call.args))
-        };
-
-        if let Some(permission) = permission_result {
-            match permission {
+        match self.permission_gate(&tool_call.name, &tool_call.args).await {
                 ToolPermission::Deny(msg) => {
                     guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                     if render_tool_events && !(self.settings.permissions.prompts == PermissionPrompts::Auto) {
@@ -486,11 +528,7 @@ impl AgenticLoop {
                     return Ok(msg);
                 }
                 ToolPermission::NeedsPrompt(reason) => {
-                    let description = format!(
-                        "{}: {}",
-                        self.get_tool_description(&tool_call.name, &tool_call.args),
-                        reason
-                    );
+                    let description = format!("{}: {}", crate::classifier::tool_description(&tool_call.name, &tool_call.args), reason);
                     match self.prompt_permission(&description).await? {
                         true => {
                             // User granted permission, proceed with tool execution
@@ -508,7 +546,13 @@ impl AgenticLoop {
                     }
                 }
                 ToolPermission::Allow => {}
-            }
+                ToolPermission::ClassifierFailed(msg) => {
+                    if let Some(denied_msg) = self.classifier_failed_denied(
+                        &tool_call.name, &tool_call.args, &msg, guard, tool_results, render_tool_events,
+                    ).await? {
+                        return Ok(denied_msg);
+                    }
+                }
         }
 
         let merged_args = merge_args::merge_global_args(&tool_call.args, arguments);
@@ -573,32 +617,33 @@ impl AgenticLoop {
         }
     }
 
-    /// Get a human-readable description of what a tool call will do
-    fn get_tool_description(&self, tool_name: &str, tool_args: &Value) -> String {
-        match tool_name {
-            "bash" => {
-                if let Some(command) = tool_args.get("command").and_then(|v| v.as_str()) {
-                    format!("Execute bash command: {}", command)
-                } else {
-                    "Execute bash command".to_string()
-                }
-            }
-            "write" => {
-                if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                    format!("Write to file: {}", path)
-                } else {
-                    "Write to file".to_string()
-                }
-            }
-            "edit" => {
-                if let Some(path) = tool_args.get("path").and_then(|v| v.as_str()) {
-                    format!("Edit file: {}", path)
-                } else {
-                    "Edit file".to_string()
-                }
-            }
-            _ => format!("Execute tool: {}", tool_name),
+    /// REQ-180 FR-180-05(c)：分類器失敗不可自動核准，不得放寬為放行。
+    /// 互動時強制詢問使用者；使用者拒絕、非 TTY 或 stdin 關閉時回傳拒絕訊息（Some），供呼叫端
+    /// 作為 tool_result 回傳給模型；使用者核准時回傳 None，呼叫端繼續執行該工具。
+    async fn classifier_failed_denied(
+        &self,
+        tool_name: &str,
+        tool_args: &Value,
+        msg: &str,
+        guard: &mut LoopGuard,
+        tool_results: &mut Vec<String>,
+        render_tool_events: bool,
+    ) -> Result<Option<String>, anyhow::Error> {
+        let description = format!(
+            "{}: {}",
+            crate::classifier::tool_description(tool_name, tool_args),
+            msg
+        );
+        if crate::classifier::prompt_permission_force(&description).await? {
+            return Ok(None);
         }
+        let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {description}");
+        guard.record(tool_name, tool_args, &denied_msg);
+        if render_tool_events {
+            crate::tool_render::render_tool_result(&denied_msg, true);
+        }
+        tool_results.push(denied_msg.clone());
+        Ok(Some(denied_msg))
     }
 
     /// Prompt the user for permission to execute a tool
@@ -790,18 +835,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            // Collect tool definitions for the model
-            let mut tool_definitions = Vec::new();
-            for (_name, tool) in &self.tools {
-                tool_definitions.push(json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name(),
-                        "description": tool.description(),
-                        "parameters": tool.input_schema()
-                    }
-                }));
-            }
+            let tool_definitions = self.tool_definitions();
 
             // Generate a response from the model with tool definitions.
             // An event sink registered via SA-012 streams raw model SSE events
@@ -834,12 +868,7 @@ impl AgenticLoop {
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
-                messages.push(Generation {
-        usage: None,
-                    text: generation.text.clone(),
-                    tool_calls: generation.tool_calls.clone(),
-                });
-                self.record_assistant(&generation);
+                self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -974,11 +1003,6 @@ impl AgenticLoop {
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     /// The `callback` function is called with each chunk of output as it's generated.
     /// The `arguments` parameter provides default arguments that are merged into every tool call.
-    
-    /// Run the agentic loop with streaming output via callback.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
-    /// The `callback` function is called with each chunk of output as it's generated.
-    /// The `arguments` parameter provides default arguments that are merged into every tool call.
     pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
     where
         F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
@@ -1025,18 +1049,7 @@ impl AgenticLoop {
                 .map(|p| p.to_string_lossy().into_owned())
                 .unwrap_or_default();
 
-            // Collect tool definitions for the model
-            let mut tool_definitions = Vec::new();
-            for (_name, tool) in &self.tools {
-                tool_definitions.push(json!({
-                    "type": "function",
-                    "function": {
-                        "name": tool.name(),
-                        "description": tool.description(),
-                        "parameters": tool.input_schema()
-                    }
-                }));
-            }
+            let tool_definitions = self.tool_definitions();
 
             // Generate a response from the model with tool definitions (REQ-174 fallback chain).
             let model_spinner =
@@ -1063,12 +1076,7 @@ impl AgenticLoop {
             // If the model returned tool calls, we execute them and add the results to the messages.
             if !generation.tool_calls.is_empty() {
                 // Add the assistant's message with tool calls
-                messages.push(Generation {
-        usage: None,
-                    text: generation.text.clone(),
-                    tool_calls: generation.tool_calls.clone(),
-                });
-                self.record_assistant(&generation);
+                self.record_assistant_tool_calls(&mut messages, &generation);
                 self.pending_tool_call_ids = generation.tool_calls.iter().map(|tc| tc.id.clone()).collect();
 
                 let mut tool_results = Vec::new();
@@ -1086,7 +1094,7 @@ impl AgenticLoop {
                         ));
                     }
                     // SA-153：settings deny 優先序已併入 permission_gate（deny > ask > allow）。
-                    match self.permission_gate(&tool_call.name, &tool_call.args) {
+                    match self.permission_gate(&tool_call.name, &tool_call.args).await {
                         ToolPermission::Deny(msg) => {
                             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {msg}"));
                             messages.push(tool_result_message(&tool_call_id, msg.clone(), true));
@@ -1104,7 +1112,7 @@ impl AgenticLoop {
                                 // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
                                 let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
                                     "{}：{}",
-                                    self.get_tool_description(&tool_call.name, &tool_call.args),
+                                    crate::classifier::tool_description(&tool_call.name, &tool_call.args),
                                     reason
                                 ));
                                 guard.record(&tool_call.name, &tool_call.args, &denied_msg);
@@ -1116,6 +1124,17 @@ impl AgenticLoop {
                             }
                         }
                         ToolPermission::Allow => {}
+                        ToolPermission::ClassifierFailed(msg) => {
+                            if let Some(denied_msg) = self.classifier_failed_denied(
+                                &tool_call.name, &tool_call.args, &msg, &mut guard, &mut tool_results, self.render_tool_events,
+                            ).await? {
+                                messages.push(tool_result_message(&tool_call_id, denied_msg.clone(), true));
+                                self.record_tool_result(&tool_call_id, &denied_msg);
+                                tool_results.push(denied_msg.clone());
+                                callback(format!("\x00TOOL_CALL_ERROR:{}\n{}", tool_call_id, denied_msg)).await;
+                                continue;
+                            }
+                        }
                     }
 
                     // If we're in plan mode, handle readonly vs non-readonly tools
