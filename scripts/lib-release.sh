@@ -231,7 +231,7 @@ SENSITIVE_RE='^(scripts/|\.claude/|\.github/)|(^|/)build\.rs$|(^|/)Cargo\.lock$'
 plan_review_file() { echo "$HANDOFF_DIR/RELEASE-PLAN-v$1-pm.md"; }
 plan_review_done() { # <X.Y.Z>：規劃單最後一個 ## Reply 區（``` 區塊與 > 引用以外）有 **規劃完成：** 行
   local f; f=$(plan_review_file "$1"); [ -f "$f" ] || return 1
-  awk '/^## Reply/{r=1; ok=0; next} r && /^```/{fe=!fe; next} r && !fe && !/^[[:space:]]*>/ && /^[[:space:]]*(- )?\*\*規劃完成(：|:)\*\*/{ok=1} END{exit !ok}' "$f"
+  python3 -I "$ROOT/scripts/py/plan_done.py" "$f"
 }
 
 # 推進器規則 1f 凍結上限（使用者 2026-12-09；起因 v0.2.0 FIX-LOOP：凍結線修正一再 cherry-pick 衝突，rc.1 卡十多小時）：
