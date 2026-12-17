@@ -51,14 +51,18 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             std::process::exit(1);
         }
     }
+    // FR-249-01: 先載入設定，將 settings warning_lines 與
+    // --permission-prompts auto 提示印到 stderr；app.rs 已在建立會話時
+    // 印出 "Session: <id> (created)"，故啟動首三行依序含 Session、
+    // warning 與 版本號，第四行才是 "Type /help for available commands."。
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+
     // FR-249-01: plain-text version and help lines before the welcome box
     println!("{}", ommd_version());
     println!("Type /help for available commands.");
     io::stdout().flush().unwrap();
 
     let current_dir = current_dir_display();
-
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
     // Apply --permission-mode flag if provided
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
