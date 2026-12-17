@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-250-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** b794924f90aa85d32168fbc55f6ed9522299558e
+**Review：** PASS
+
+本 PR #250（SA-180-swe-20261556，head b794924f）僅異動 7 個 SA-180 實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs）＋docs/notes/swe/SA-180.md＋scripts/module-baseline.json，未碰非本任務 handoff/ 與 docs，符合驗收條件「git diff <merge-base> 僅含本任務檔」。
+
+REQ-180 核心需求在 7 個允許檔內皆已實作：任意 moda 模型皆可為分類器（無 Claude 白名單，FR-180-01）；未指定時退回 session 主模型（FR-180-02）；分類器失敗 fail-closed，互動時強制詢問、非 TTY/非互動拒絕（FR-180-05）；失敗訊息含模型名稱、失敗類別與指引（FR-180-06）；debug log 寫入 classifier_request_started、model=、判定結果行與耗時，不含機密參數（FR-180-07、NFR-180-04）；分類器請求與主對話隔離（FR-180-09）。
+
+新增 classifier/tests.rs 10 個單元測試（HTTP 404→ModelNotFound、5xx→ServiceUnavailable、其他 HTTP→Other、非 HTTP→Other、多位元組字串截斷不 panic、classify_text allow/deny/ambiguous、summarize_args 僅保留鍵名），本機 cargo test -p oh-my-moda-agent classifier 10/10 通過；cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告）；module_lint MODULE-LINT OK（baseline 已下修 loop_.rs、loop_/tests.rs、process_tool_call、run、run_streaming、settings.rs，CI 仍為最終判定）。
+
+已知未完成項（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序、--debug-file 接線、/status 分類器模型顯示、--help／docs 記載、互動模式 denyInsteadOfPrompting）已在 docs/notes/swe/SA-180.md 明確標記為待 lead／PM 裁決，且因驗收條件限制 PR diff 僅含 7 個實作檔，不列為本 PR 缺陷。
