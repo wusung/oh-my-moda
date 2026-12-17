@@ -61,6 +61,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True   # 唯讀承諾（report／jsonl）：import pr_lib／pr_pump 不在 scripts/py 留 __pycache__（dashboard 沙盒的 git status 會變）
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
 
@@ -741,6 +742,8 @@ def audit_backlog(f, items):
         try:
             t = float(mk.read_text().strip() or 0)
         except (OSError, ValueError):
+            return False
+        if redo_stale.archived_after(f.root, id_, t):   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 未處理
             return False
         return not any(mtime(d / "docs" / sub / f"{id_}.md") > t for d in (f.root, f.root / f.rs) for sub in ("acceptance", "qa/audit"))
 
