@@ -27,3 +27,5 @@ git log --oneline main..HEAD：
 **純文件：** 是
 
 請 platform 合併後排程部署，qa 重驗，PM 判定。
+
+**已合入：** PR #261 d68246ec9dfb741076b6458dcfc2a9bb0238fc99（pr_merge.py）
