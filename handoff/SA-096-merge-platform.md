@@ -42,3 +42,5 @@ b3fdb5bc SA-096: 實作 Status line（REQ-076）
 - cargo test --workspace--no-fail-fast：本機全過（sa201 兩個 PTY 終端測試除外，環境問題，非本分支引入）
 - module_lint：MODULE-LINT OK 232，未引入新違規
 - PR 與 main 可合併：worktree 已 `git merge main`，衝突已解決並 commit f85f2e5c4
+
+**已合入：** PR #275 14ddc2b77a504205b3ef4c232a049fae02f7743a（pr_merge.py）
