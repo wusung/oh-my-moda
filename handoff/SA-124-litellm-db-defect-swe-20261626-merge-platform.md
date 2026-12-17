@@ -36,3 +36,5 @@ SA-124-litellm-db-defect-swe-20261626
 
 ## 註記
 最小修正，僅改動 model crate 1 個檔；未改 .github/、scripts/；單檔 ≤300 行。
+
+**已合入：** PR #285 9dd6e0bbae34c66a204af9906249abfa4dfd61f4（pr_merge.py）
