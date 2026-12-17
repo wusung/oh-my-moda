@@ -1,4 +1,6 @@
 use crate::*;
+use oh_my_moda_agent::plan_mode::{PlanModeState, PlanSeq};
+use uuid::Uuid;
 
 /// Get the effective built-in tools to register based on CLI args, settings, and default.
 /// Priority: CLI args > settings > default (bash and mcp).
@@ -40,6 +42,7 @@ pub(crate) fn register_effective_tools(
     agent: &mut Agent,
     effective_tools: &[String],
     settings: &Settings,
+    plan_mode: PlanModeState,
     mcp_config: &McpConfig,
     strict_mcp_config: bool,
     restricted: bool,
@@ -88,12 +91,12 @@ pub(crate) fn register_effective_tools(
             }
             "enter_plan_mode" => {
                 if !restricted {
-                    agent.register_tool(EnterPlanMode::new());
+                    agent.register_tool(EnterPlanMode::new(plan_mode.clone()));
                 }
             }
             "exit_plan_mode" => {
                 if !restricted {
-                    agent.register_tool(ExitPlanMode::new(Arc::new(settings.clone())));
+                    agent.register_tool(ExitPlanMode::new(Arc::new(settings.clone()), plan_mode.clone(), Uuid::new_v4().to_string(), PlanSeq::default()));
                 }
             }
             "agent" => {
@@ -107,7 +110,6 @@ pub(crate) fn register_effective_tools(
                 }
             }
             "mcp" => {
-                // Always register McpTool, but pass the restricted flag to its constructor
                 agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(
                         Arc::new(settings.clone()),
                         mcp_config.clone(),
@@ -135,9 +137,7 @@ pub(crate) fn register_effective_tools(
                     agent.register_tool(oh_my_moda_agent::tool::TerminateSubagentTool::new(agent.subagent_manager.clone()));
                 }
             }
-            _ => {
-                // Unknown tool - ignore
-            }
+            _ => {}
         }
     }
 }
