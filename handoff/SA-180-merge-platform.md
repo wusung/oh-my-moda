@@ -2,9 +2,9 @@
 **PR:** #250 https://github.com/wusung/oh-my-moda/pull/250
 **分支：** SA-180-swe-20261556
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-**Head：** 428659ae78daa3526502d299a04b817567fa75cc
+**Head：** 48bedeb56199045eef267d02d41301561541f472
 **標題：** REQ-180 auto mode 權限分類器乾淨重實作（修正與 main 衝突，PR diff 僅含本任務 7 個實作檔）
-**開立：** task_pr.py 2026-12-17 12:03:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 12:07:02（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-180
@@ -14,12 +14,14 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
 
 本次修正與原因：
 - PR #250 head 93b042e9 與 main 衝突（main 已推進，merge-base 385a7647），GitHub 無法合併；verify-fail 退回原因：衝突。此前亦以「task PR 不得改 handoff/」等由 merge-guard 連續擋下（head 93b042e9 原文：涉及 handoff/SA-083-merge-platform.md、SA-088-merge-platform.md、SA-092-merge-platform.md、SA-093-merge-platform.md，請 git checkout <merge-base> -- handoff/ 還原後重推）。
-- 本輪以 `git checkout <merge-base> -- <非任務檔>` 將分支上非本任務異動還原至 merge-base 版本（移除 handoff/SA-180-swe-20261573/1578/1580 等派工單、SA-180-merge-platform.md 等平台紀錄，以及非本任務 cli/docs 檔），再以本地 main（3d3b6d39，已修復 main CI）`git merge main` 對齊主線（不 rebase、不碰 origin/），使 `git diff main --stat` 僅剩 7 個 SA-180 實作檔。補 2026-12-17 swe-20261588 修正筆記（見 docs/notes/swe/SA-180.md）。
+- 本輪以 `git checkout <merge-base> -- <非任務檔>` 將分支上非本任務異動還原至 merge-base 版本（移除 handoff/SA-180-swe-20261573/1578/1580 等派工單、SA-180-merge-platform.md 舊版等平台紀錄，以及非本任務 cli/docs 檔），再以本地 main（3d3b6d39，已修復 main CI）`git merge main` 對齊主線（不 rebase、不碰 origin/），並把 `git merge main` 帶入的非本任務檔（docs/bootstrap/ommd-watch.md、handoff/PR-267-review.md、docs/notes/swe/SA-250.md、cli agent_prompt.rs 等）逐一還原為 main 版本，使 `git diff main --stat` 僅剩本任務 7 個實作檔與本任務的 PR 紀錄 handoff/SA-180-merge-platform.md。補 2026-12-17 swe-20261588 修正筆記（見 docs/notes/swe/SA-180.md）。
 - 範圍：只修本任務的問題；未動非本任務 docs 與 handoff/（與 main 對齊所帶入的版本除外）。
 
 git log --oneline main..HEAD：
+48bedeb5 SA-180: 還原 git merge main 帶入的非本任務檔至 main 版本
+1b0bfaa6 SA-180: 還原非本任務檔至 main 版本，使 PR diff 僅含本任務 7 個實作檔與 PR 紀錄
 428659ae Merge branch 'main' into SA-180-swe-20261556
-8e1ca9cc SA-180: 還原非本任務異動，僅保留本任務 7 個實作檔；補 2026-12-17 swe-20261588 修正筆記
+8e1ca9cc SA-180: 還原非本任務異動，僅保留本任務 7 個實作檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）；補 2026-12-17 swe-20261588 修正筆記
 93b042e9 SA-180: 對齊 main 並修正 PR #250 與 main 衝突；PR diff 僅含本任務 7 個實作檔；補 2026-12-17 swe-20261580 修正筆記
 2b06ecbd SA-180: swe-20261578 修正 PR #250 merge-guard，僅保留本任務 7 個實作檔
 0e9ddc6a SA-180: 還原 docs/bootstrap/ommd-watch.md 至 main 最新版本
@@ -45,4 +47,4 @@ a2744952 SA-180: Redo REQ-180 auto mode 權限分類器乾淨重實作
 - module_lint MODULE-LINT OK（本機驗證；CI 仍為最終判定）。
 - cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告，無錯誤）。
 - cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過；oh-my-moda-cli d018_input_echo / sa201_paste_collapse 為 PTY 互動測試，本機沙盒無終端而失敗，屬預先存在環境問題，非 SA-180 缺陷（未動 cli 程式碼）；commands::import::tests::build_plan_codex_extracts_model_from_toml 單獨跑 76 passed, 0 failed，屬預先存在 flaky。
-- PR 僅含 7 個 SA-180 相關檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json），未動 handoff/ 與非本任務 docs。
+- PR 僅含 7 個 SA-180 相關檔（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs、docs/notes/swe/SA-180.md、scripts/module-baseline.json）與本任務的 PR 紀錄 handoff/SA-180-merge-platform.md，未動非本任務 handoff/ 與 docs。
