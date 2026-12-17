@@ -25,3 +25,5 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+裁決：出版 v0.7.0-rc.1 因 cherry-pick 98b378f（SA-202）到 release/v0.7.0 衝突而失敗。依使用者 2026-12-09「出版阻斷修正以本線為基底」，以本線為基底修：已執行 `backport-register.sh SA-202 0.7.0` 建立分支 `SA-202-backport-v0.7.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-202-backport-v0.7.0`（基底切點 main 7605b1f，head 登記中），派 swe-20261653（tab `wD:t1NJ`，pane `wD:p1Q5`）執行 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-202-backport-v0.7.0-rel-swe.md`，解決 cherry-pick 98b378f 衝突並 commit。swe commit 後由 triage 執行 `backport-register.sh --seal SA-202-backport-v0.7.0`，release.sh 下一輪合併此 backport 分支到 release/v0.7.0，再重試 rc.1（SA-203 視 release.sh 下一輪 `--plan-picks` 結果再處理；SA-070 已 seal c3e7d33eef18，revert 已就緒）。驗證方式：swe 回覆 `git log --oneline -3` 與 `git status --short` 證據；triage `--seal` 後 `--plan-picks 0.7.0` 不再列 REVERT SA-202，改列 MERGE backport。
