@@ -4,6 +4,7 @@ pub(crate) mod auto_mode;
 pub(crate) mod auth;
 pub(crate) mod background;
 pub(crate) mod checkpoint;
+pub(crate) mod context;
 pub(crate) mod default;
 pub(crate) mod doctor;
 pub(crate) mod forward_subagent;
