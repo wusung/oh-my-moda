@@ -19,7 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-290-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+審查摘要：本 PR 將「計畫排除任務的 revert 衝突時，以分支上已解衝突的 backport 取代原 revert」納入 release.sh，並新增 scripts/py/backport_cover.py 做 cover/keep 篩選。逐項核對：backport_cover.py 以 TaskID 或 main 合併 sha 前綴比對 REVS，並以 git merge-base --is-ancestor 確認合併為登記時 main（tip 來自 BPREG 第 5 欄）的祖先，符合「登記之後才合入 main 的合併不算」；keep 以 - 欄位移除已被取代的 REVERT 行，不重複還原。release.sh 封存後分支已刪時以登記 head^{commit} 合併，apply_items 合併 backport 時以 This reverts commit <本線承載 commit> 寫入合併訊息、從 NEWM 移除該 main 合併、--plan-picks 顯示「（含 revert）」；衝突失敗訊息補回 backport-register.sh <sha> <版> … --seal 的補救路徑。reference/release.md 與 scripts.md 的說明與新增 rows 與行為一致；scripts/tests/release-e2e.sh RX 段與 scripts/tests/test_backport_cover.py 邏輯與上述實作對應。未發現正確性 bug、憑證外洩、防護繞過、刪除既有行為或無關改動；暫存/備份檔與衝突標記皆無。
+
 **Head：** 5c46da8ce31445c9cb2e778dbf980ada7a0173c2
 **Review：** PASS
-
-判定摘要：PR #290（pr/release-backport-exclude）修正 release.sh 對計畫排除任務的 revert 處理，解決 v0.7.0-rc.1 SA-070 出版阻斷。變更：1) release.sh 允許 backport 分支上已解衝突的 revert 取代本線 revert（backport_cover.py），封存後分支被刪仍以登記 head 合併；2) 新增 scripts/py/backport_cover.py 及單元測試 test_backport_cover.py；3) release-e2e.sh 補 RX 段測試；4) 兩個 reference 文檔同步記錄新流程。無 crates/ 代碼變更、無憑證外洩、無備份暫存檔、無衝突標記。build 本身不改動，CI 以 GitHub Actions 唯一判定。建議合入 main（platform 以 merge commit 合併；碰 scripts/ 屬資源類/策略面路徑，合併後不自動推，由使用者在 GitHub 執行）。
