@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.351
+**已比對到 Claude Code：** v2.1.352
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -283,6 +283,16 @@
 |Claude Platform 內建外掛|Added Claude Platform, a built-in plugin that searches the Claude API docs as you build, on Pro, Max and Ultra in interactive terminal sessions; turn it off in `/plugin`【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-262-claude-platform-plugin.md|
 |MCP 伺服器與連接器登入提示|Added a sign-in prompt when an MCP server or a claude.ai connector asks for authentication during a tool call【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，S）|REQ-263-mcp-sign-in-prompt.md|
 |CLAUDE_CODE_WEB_SEARCH_MODEL 環境變數|Added `CLAUDE_CODE_WEB_SEARCH_MODEL` to choose the model that runs web searches and summarizes the results【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-264-web-search-model-env.md|
+|`/code-review --stack` 堆疊分支審查|Added `/code-review --stack` to review a branch and those it is stacked on in one run, with findings grouped by branch. With `--comment`, each finding goes to its own branch's pull request【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-265-code-review-stack.md|
+|MCP 工具參數級 deny/ask 規則|Added support in settings files for deny and ask rules on one parameter of an MCP tool, such as `mcp__github__create_pull_request(repo:acme*)`【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P2，M）|REQ-266-mcp-tool-param-deny-ask.md|
+|pluginRedirects 受管理設定|Added `pluginRedirects` managed setting: organizations can move users from a plugin to a vetted copy in a marketplace they manage, keeping its enabled state and non-secret options【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-267-plugin-redirects-managed-setting.md|
+|`/diff` 多個儲存庫分頁|Added tabs to `/diff` for your session's repositories, such as one added with `/add-dir`, and `/diff` support for sessions started in a folder that holds several repositories【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-268-diff-multi-repo-tabs.md|
+|sandbox.network.allowLocalPorts 沙箱本地埠允許|Added `sandbox.network.allowLocalPorts` to let sandboxed commands on macOS connect to specific localhost ports【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-269-sandbox-allow-local-ports.md|
+|Claude Models on Google Cloud 的 fast mode|Added fast mode (`/fast`) on Claude Models on Google Cloud (Anthropic managed), except in Claude Desktop, for Opus 5.5 and the newest Fable; it falls back to standard speed if refused【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，M）|REQ-270-google-cloud-fast-mode.md|
+|OTEL_LOG_TOOL_NAMES 工具名稱記錄|Added `OTEL_LOG_TOOL_NAMES` to log MCP, skill and plugin names, without tool inputs, in OpenTelemetry's tool, `skill_activated` and `plugin_loaded` events【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-271-otel-log-tool-names.md|
+|`/claude-api` 技能支援 Rust|Added Rust to the `/claude-api` skill: in Rust projects, Claude now uses the Anthropic SDK for Rust instead of suggesting cURL【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-272-claude-api-rust.md|
+|CLAUDE_CONFIG_DIR 以 ~ 開頭警告|Added a warning at startup when `CLAUDE_CONFIG_DIR` starts with `~`: it isn't expanded, so each project gets its own config folder【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-273-claude-config-dir-tilde-warning.md|
+|`/doctor` macOS 檔案監視與 shell 啟動警告|Added warnings to `/doctor` and `claude doctor` when macOS's file-watching service uses too much memory or your shell is slow to start even without its startup files【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-274-doctor-macos-file-watching-warning.md|
 
 ## Changelog 比對紀錄
 
@@ -331,6 +341,16 @@
 - v2.1.349 [VSCode] 項目 74-80（transcriptWidth full、CLAUDE_CONFIG_DIR 通知、貼上遺失、side bar 空白、tab 隱藏、subagent 權限、sign-in 頁面）：不適用：VS Code 擴充，不在 ommd 實作範圍
 - v2.1.350 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
 - v2.1.351 項目 1（Bug fixes and reliability improvements）：不適用：錯誤修復與可靠性改進，不涉新 ommd 能力
+- v2.1.352 Added `/code-review --stack` 堆疊分支審查：已建 REQ-265
+- v2.1.352 Added MCP 工具參數級 deny/ask 規則：已建 REQ-266
+- v2.1.352 Added pluginRedirects 受管理設定：已建 REQ-267
+- v2.1.352 Added `/diff` 多個儲存庫分頁：已建 REQ-268
+- v2.1.352 Added `sandbox.network.allowLocalPorts` 沙箱本地埠允許：已建 REQ-269
+- v2.1.352 Added Claude Models on Google Cloud 的 fast mode：已建 REQ-270
+- v2.1.352 Added `OTEL_LOG_TOOL_NAMES` 工具名稱記錄：已建 REQ-271
+- v2.1.352 Added `/claude-api` 技能支援 Rust：已建 REQ-272
+- v2.1.352 Added CLAUDE_CONFIG_DIR 以 ~ 開頭警告：已建 REQ-273
+- v2.1.352 Added `/doctor` macOS 檔案監視與 shell 啟動警告：已建 REQ-274
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
