@@ -1,6 +1,7 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::sandbox::enforce_sandbox;
 use crate::tool::worktree_access;
 mod merge_args;
 use oh_my_moda_config::block::block_decision;
@@ -412,6 +413,18 @@ impl AgenticLoop {
                 ) {
                     return ToolPermission::Deny(format!(
                         "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
+                    ));
+                }
+            }
+        }
+
+        // 沙箱執行階段強制（REQ-073）：sandbox.enabled 時對 Bash 呼叫套用寫入／網路／excludedCommands 限制，
+        // 違規回傳含目標與設定鍵的清晰錯誤（FR-073-07、NFR-073-04）。
+        if tool_name == "bash" {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Err(reason) = enforce_sandbox(cmd, &settings.sandbox, &cwd, home.as_deref()) {
+                    return ToolPermission::Deny(format!(
+                        "permission denied by settings: {shown} {reason}"
                     ));
                 }
             }
