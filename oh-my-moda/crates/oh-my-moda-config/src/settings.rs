@@ -9,7 +9,6 @@ use std::path::{Path, PathBuf};
 mod context;
 pub mod sandbox;
 pub mod checkpoint;
-pub mod statusline;
 mod worktree;
 pub mod vim;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
@@ -17,7 +16,6 @@ pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
-pub use crate::settings::statusline::StatusLineSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -133,9 +131,6 @@ pub struct Settings {
     /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
     #[serde(default)]
     pub checkpoint: CheckpointSettings,
-    /// StatusLine configuration (REQ-076 / FR-076-01).
-    #[serde(default)]
-    pub statusline: StatusLineSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -199,7 +194,6 @@ impl Default for Settings {
             sandbox: SandboxSettings::default(),
             vim: VimSettings::default(),
             checkpoint: CheckpointSettings::default(),
-            statusline: StatusLineSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -902,7 +896,6 @@ impl Settings {
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let checkpoint = section!("checkpoint", CheckpointSettings);
-        let statusline = section!("statusLine", StatusLineSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
         let output_style = section!("outputStyle", Option<String>);
         let vim = section!("vim", VimSettings);
@@ -923,7 +916,6 @@ impl Settings {
             worktree,
             sandbox,
             checkpoint,
-            statusline,
             auto_mode,
             output_style,
             vim,
