@@ -7,6 +7,7 @@ use crate::commands::checkpoint::CheckpointArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
+use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
@@ -583,6 +584,11 @@ pub(crate) enum Commands {
     Sandbox(SandboxArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
+    /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。
+    #[command(alias = "cost", alias = "stats")]
+    Usage(UsageArgs),
+    /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
+    UsageCredits,
 }
 
 #[derive(Debug, clap::Subcommand)]
