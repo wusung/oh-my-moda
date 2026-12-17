@@ -2,6 +2,7 @@ pub mod agent;
 pub mod auth;
 pub mod cli_session_store;
 pub mod claude_md;
+pub mod code_review;
 pub mod core_system_prompt;
 pub mod device_code_flow;
 pub mod environment_injection;
