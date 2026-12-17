@@ -65,3 +65,16 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #275 review agent FAIL（head 8aa5cf1df97ef9260c4886e96b6d927ebbc45d0d）
+**來源：** 任務分支 `SA-096-swe-20261604` 的 PR #275 review agent FAIL（head 8aa5cf1df97ef9260c4886e96b6d927ebbc45d0d），PR https://github.com/wusung/oh-my-moda/pull/275
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-096｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs` 與 `settings/statusline/tests.rs` 為新檔，但 `settings.rs` 無 `mod statusline` 宣告（現有 mod:context、sandbox、checkpoint、worktree、vim），Rust 不會編入這兩個檔:`StatusLineSettings` 永不被反序列化進設定（REQ-076 FR-076-01「於使用者級與專案級 settings 生效」未達成），其 unit test 亦絕不執行，與「cargo test 全過」不符；若在 settings.rs 宣告 mod，檔將由 1529 行增至 1530 行，超過 module_lint 基準線（僅能下修，不可調高），需另行讓出行數。
+> SA-096｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 檔尾換行被移除（diff 顯示 `\ No newline at end of file`），違反 rustfmt `new_line_at_eof` 預設，極可能導致 module_lint／clippy 失敗，與本 PR「修正 CI lint FAIL」的目標相反。
+> SA-096｜需求待釐清｜REQ-076 尚未實作 FR-076-02 stdin JSON 會話狀態傳遞、FR-076-04 事件觸發＋300ms debounce、FR-076-06 執行超時終止、FR-076-07 COLUMNS/LINES 注入、NFR-076-03 控制碼消毒；本 PR 僅完成設定寫入／刪除，核心 agent 迴圈整合未做，是否視為 REQ-076 完成需 lead／SA 釐清。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清

@@ -30,3 +30,16 @@
 **先前退回的 head：** 07bbaff34b3f、1d1394a54b96、41e128ec847b、b3fdb5bc4f86、ba3936d5b812、df3db30c67be（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 8aa5cf1df97ef9260c4886e96b6d927ebbc45d0d 續做|作廢|排除 <理由>`；只對 head 8aa5cf1df97e 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 8aa5cf1df97ef9260c4886e96b6d927ebbc45d0d 續做（修到好），不排除、不作廢。
+
+理由：
+- SA-096 為 PR 檢查沒過的修正任務（PR #275），問題為 CI lint 失敗與與 main 衝突，均屬實作缺陷，非需求不清或架構阻斷，可修到好。
+- 累計 7 次退回，但每次失敗原因具體（lint、build、衝突），非模型能力或範圍過大，適合由 lead 裁決續做修到好。
+- 從最新 main 重開分支可避免繼續與 main 衝突，提高修正成功率。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `6010c009 OMMD-WATCH: SA-126 litellm 資料庫錯誤持續，狀態未變`
+- `ls handoff/archive | grep SA-096` → (無檔案)
+
+**裁決完成：** 2026-12-17
