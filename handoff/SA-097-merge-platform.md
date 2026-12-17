@@ -22,3 +22,5 @@ f1b5d33b SA-097: 修正 PR #276 與 main 的分支衝突（merge main）
 - cargo test --workspace --no-fail-fast：TEST_EXIT=0（settings::vim 4 測試、commands::vim 4 測試通過）
 - python3 -I scripts/py/module_lint.py：LINT_EXIT=0，無新違規
 - commit f1b5d33b 訊息含 SA-097；筆記與修正同一個 commit
+
+**已合入：** PR #276 fed61b5a1e4936b8043142c6175bc6e3592b9ea7（pr_merge.py）
