@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-17 21:25:55
+**Done：** 2026-12-17 21:25:55
+
+Step 5 受阻：worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261625` 含 untracked 檔案 `handoff/SA-117-pr-body.md`（pr-merge.sh 合併時產生的 PR body 紀錄），`git worktree remove` 回傳 exit 128 拒絕刪除；規則禁止 `--force`，亦禁止刪除 worktree 內檔案。分支 `SA-117-swe-20261625` 亦未刪除。已交 triage 處理 worktree 清理。
