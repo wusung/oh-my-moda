@@ -24,3 +24,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-17 20:54:18 PM —— dev 要做：(1) 修正 `run()` 在 `results.len()` 達到 `MAX_SESSIONS`（200）時即 `break`，導致標頭 `total` 僅累計到上限前的會話；`total` 應統計所有非佔位、尚未分析的會話，不得受已分析數上限截斷（會話總數超過 200 時標頭顯示 `200 sessions (N total, N＞200)`），符合 AC-082-04；（2) 依 REQ-082（已修訂 commit 91c44942）與 SA 釐清（commit ac592bf5）實作：`/insights` 報告生成以本機啟發式執行，不發計費 API 請求，不上傳除分析請求外的任何資料（FR-082-05）；`/insights` 以本機啟發式生成報告，不發計費 API 請求，token 用量不計入 /usage 統計（AC-082-05）；移除 insights.rs 第 45-46 行「待 PM／Lead 裁決後補齊」註解，NFR-082-03 移除「如模型錯誤」提及。dev 不做：不發計費 API 請求、不將 token 計入 /usage（符合已修訂 REQ）。REQ：oh-my-moda/docs/requirements/sa/REQ-082-insights-command.md（已修訂 commit 91c44942；insights.rs 註解已移除 commit ac592bf5）。
+
+## 重驗：PR #280 CI FAIL（run 50084942093）（head de368375bd80d7f84913c8cd3854b5c0498a6494）
+**來源：** 任務分支 `SA-101-swe-20261618` 的 PR #280 CI FAIL（run 50084942093）（head de368375bd80d7f84913c8cd3854b5c0498a6494），PR https://github.com/wusung/oh-my-moda/pull/280
+**失敗項目**：CI FAIL（run 50084942093）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50084942093 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-101` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
