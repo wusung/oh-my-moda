@@ -481,6 +481,50 @@ impl Agent {
         Some(format!("Output style ({}):\n{}", style.name, style.content))
     }
 
+    /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
+    /// 包含核心提示、工具使用政策、代理類型區塊、CLAUDE.md、環境內容、
+    /// scratchpad 說明段與選中的輸出風格。
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+        });
+        let mut system_parts: Vec<String> = Vec::new();
+        system_parts.push(crate::core_system_prompt::core_system_prompt());
+        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+        if let Some(block) = agent_type_block {
+            system_parts.push(block);
+        }
+        if let Some(claude_md) = &self.claude_md_content {
+            system_parts.push(claude_md.clone());
+        }
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
+        }
+        if !self.bare {
+            if let Some(section) = scratchpad.prompt_section() {
+                system_parts.push(section);
+            }
+        }
+        self.output_style_system_part().map(|p| system_parts.push(p));
+        if let Some(append_text) = &self.system_prompt_append {
+            system_parts.push(append_text.clone());
+        }
+        if system_parts.iter().all(|part| part.trim().is_empty()) {
+            None
+        } else {
+            let joined = system_parts.join("\n\n");
+            if joined.trim().is_empty() {
+                None
+            } else {
+                Some(joined)
+            }
+        }
+    }
+
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
@@ -497,60 +541,7 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-        // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-        });
-
-        // Build system prompt from the REQ-237 core system prompt, agent type
-        // block, CLAUDE.md hierarchy, scratchpad notice (REQ-197-03), and
-        // system_prompt_append.
-        // Order: core system prompt (REQ-237) → agent type → CLAUDE.md layers
-        // (REQ-008, injected once at session creation) → scratchpad notice
-        // (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt`
-        // semantics).
-        let mut system_parts: Vec<String> = Vec::new();
-        // REQ-237: core system prompt is the base of every session.
-        system_parts.push(crate::core_system_prompt::core_system_prompt());
-        // REQ-240: tool usage policy applies to every session (interactive and --print).
-        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
-        if let Some(block) = agent_type_block {
-            system_parts.push(block);
-        }
-        if let Some(claude_md) = &self.claude_md_content {
-            system_parts.push(claude_md.clone());
-        }
-        // REQ-238: environment context (cwd / platform / date / git status)
-        // injected into every session's system prompt, captured at run time.
-        let env_block = crate::environment_injection::render(
-            &crate::environment_injection::capture_environment(),
-        );
-        if !env_block.is_empty() {
-            system_parts.push(env_block);
-        }
-        // REQ-197-03：非 bare 模式注入 scratchpad 說明段；bare 模式不注入
-        //（bare＝零額外注入，機制照常生效）。
-        if !self.bare {
-            if let Some(section) = scratchpad.prompt_section() {
-                system_parts.push(section);
-            }
-        }
-        // REQ-075: apply the selected output style to the system prompt.
-        self.output_style_system_part().map(|p| system_parts.push(p));
-        if let Some(append_text) = &self.system_prompt_append {
-            system_parts.push(append_text.clone());
-        }
-        let system_prompt = if system_parts.iter().all(|part| part.trim().is_empty()) {
-            None
-        } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
-        };
+        let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
