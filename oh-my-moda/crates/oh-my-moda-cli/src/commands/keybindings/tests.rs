@@ -39,8 +39,12 @@ fn load_and_report_collects_warnings_and_entries() {
     );
     assert!(report.warnings.iter().any(|w| w.contains("保留鍵") || w.contains("ctrl+c")));
     assert!(report.warnings.iter().any(|w| w.contains("Ctx")));
-    // Ctx 區塊整體略過；Chat 實際索引：ctrl+c、ctrl+e（最後一次）、ctrl+s(null) → 3。
-    assert_eq!(report.binding_count, 3, "binding count mismatch: {report:?}");
+    // 保留鍵 ctrl+c 不得入索引（AC-078-04，僅留警告）；Chat 實際索引：ctrl+e（最後一次）、ctrl+s(null) → 2。
+    assert_eq!(report.binding_count, 2, "binding count mismatch: {report:?}");
+    assert!(
+        report.entries.iter().all(|(_, chord, _)| chord.as_str() != "ctrl+c"),
+        "reserved key must not be indexed: {report:?}"
+    );
     let _ = fs::remove_file(&path);
 }
 

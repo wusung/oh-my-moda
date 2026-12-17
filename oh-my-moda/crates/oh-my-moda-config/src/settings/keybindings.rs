@@ -166,8 +166,8 @@ fn modifier_flags(name: &str) -> Option<(bool, bool, bool, bool)> {
     match name.as_str() {
         "ctrl" | "control" => Some((true, false, false, false)),
         "shift" => Some((false, true, false, false)),
-        "alt" | "opt" | "option" | "meta" => Some((false, false, true, false)),
-        "cmd" | "command" | "super" | "win" => Some((false, false, false, true)),
+        "alt" | "opt" | "option" => Some((false, false, true, false)),
+        "cmd" | "command" | "super" | "win" | "meta" => Some((false, false, false, true)),
         _ => None,
     }
 }
@@ -282,7 +282,18 @@ impl KeybindingsIndex {
             }
             let entry_map = by_context.entry(context.to_string()).or_default();
             for (raw_key, value) in &ctx.bindings {
-                let key_seq = match parse_key_sequence(raw_key) {
+                // AC-078-06：`+` 旁空白先發出警告，再正常化為 chord 解析（例如 `ctrl+ k` → `ctrl+k`）；
+                // 警告必須在解析成功前發出，不可放在解析成功後（否則 `ctrl+ k` 會先因 invalid_key 略過，
+                // 導致警告分支不可達）。
+                let key_input = if has_plus_space(raw_key) {
+                    warnings.malformed.push(format!(
+                        "keybindings: context '{context}' 按鍵 '{raw_key}' 的 `+` 旁空白被解析為 chord 分隔（AC-078-06）"
+                    ));
+                    raw_key.replace("+ ", "+").replace(" +", "+")
+                } else {
+                    raw_key.to_string()
+                };
+                let key_seq = match parse_key_sequence(&key_input) {
                     Ok(seq) => seq,
                     Err(e) => {
                         warnings.invalid_key.push(format!(
@@ -291,16 +302,13 @@ impl KeybindingsIndex {
                         continue;
                     }
                 };
-                if has_plus_space(raw_key) {
-                    warnings.malformed.push(format!(
-                        "keybindings: context '{context}' 按鍵 '{raw_key}' 的 `+` 旁空白被解析為 chord 分隔"
-                    ));
-                }
                 // 保留鍵檢查（單一鍵；chord 前綴如 ctrl+c x 不視為保留鍵衝突）。
+                // 保留鍵不得被綁定：命中則僅保留警告，略過該綁定（AC-078-04）。
                 if key_seq.0.len() == 1 && reserved.iter().any(|r| r == &key_seq.0[0]) {
                     warnings.reserved.push(format!(
                         "keybindings: context '{context}' 保留鍵 '{raw_key}' 不得重綁，以保留鍵行為為準（AC-078-04）"
                     ));
+                    continue;
                 }
                 // 綁定值 null 即解除綁定（AC-078-02）。
                 let (action, unbind) = match value.as_action() {
