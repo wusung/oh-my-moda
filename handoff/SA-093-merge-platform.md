@@ -24,3 +24,5 @@
 - commit 訊息含 SA-093：4dc4404e
 
 **說明:** SA-093 Sandbox（REQ-073）核心功能（sandbox.enabled / /sandbox 切換、寫入／網路限制、excludedCommands、failIfUnavailable、憑證遮罩、子行程規則）已合入 main（PR #262）；本 commit 補上 denyRead 的執行期規則比對缺口，使 read 權限限制可被測試驗證。
+
+**已合入：** PR #272 c268ebfc196110d5bccf0e22d39c3b3ab4721399（pr_merge.py）
