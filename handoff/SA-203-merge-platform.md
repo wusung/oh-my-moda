@@ -37,3 +37,5 @@ cargo test --workspace: 0 failed across all crates.
 module_lint: OK; baseline updated via --write-baseline.
 
 TASKPR OPEN
+
+**已合入：** PR #287 bf4915365df0ff57a85b33f2f1294873f07f4fb1（pr_merge.py）
