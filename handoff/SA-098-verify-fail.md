@@ -13,3 +13,17 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-17 19:19:19 PM —— dev 要做：(1) 還原 `scripts/module-baseline.json` 將 `interactive.rs::interactive_loop` 基準由 270 還原為 277，僅保留 settings.rs 1529→1519 的 baseline 下修，確保 `python3 -I scripts/py/module_lint.py` exit 0、未引入新違規（LINT_EXIT=0）；(2) 修正 `crates/oh-my-moda-config/src/settings/keybindings.rs` `modifier_flags`，將 `meta` 修飾鍵歸入 meta 旗標分支（不再映射到 alt），使 `meta+x` 與 `cmd+x` 等价；(3) 修正 `KeybindingsIndex::build` 命中保留鍵後 `continue`，略過該綁定並僅保留警告，保留鍵不得被綁定（FR-078-05 / AC-078-04）；(4) 依 REQ-078（已修訂 commit 86a0bbaf）實作 AC-078-06：`ctrl+ k`（`+` 旁有空白）先發出 `has_plus_space` 警告，隨後解析為 chord `ctrl+k`；警告必須在解析成功前發出，不可在成功解析後才不可達。dev 不做：無。REQ：oh-my-moda/docs/requirements/sa/REQ-078-keybindings.md（已修訂 commit 86a0bbaf）。
+
+## 重驗：PR #277 review agent FAIL（head c7b2a84abf81b54aaa643ae59b6e3ea1afb20f6f）
+**來源：** 任務分支 `SA-098-swe-20261608` 的 PR #277 review agent FAIL（head c7b2a84abf81b54aaa643ae59b6e3ea1afb20f6f），PR https://github.com/wusung/oh-my-moda/pull/277
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-098｜實作缺陷｜scripts/module-baseline.json 將 settings.rs 基準由 1529 下修為 1519，但套用 diff 後 settings.rs 實際為 1520 行（以 `mod tests;` 結尾，末端多一空行）；`python3 -I scripts/py/module_lint.py` compare 會回報 `VIOLATION file ...settings.rs 1520 > 基準 1519`，exit 1，與驗收條件 LINT_EXIT=0 及「未引入新違規」矛盾。baseline 下修過度，應以 --write-baseline 重測並以正確數值重新 commit。
+> SA-098｜需求待釐清｜oh-my-moda/crates/oh-my-moda-cli/src/commands/keybindings.rs:143-147 註解引用 NFR-078-02（keybindings 檔解析失敗不得使 CLI 無法啟動，應退回預設綁定並記錄警告），但 run() 解析失敗分支僅 eprintln 並 std::process::exit(1)，既無退回預設，訊息「已退回預設綁定」與實作不符；需釐清是落實 fallback 還是修正註解。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-098` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 需求待釐清
+
+**釐清完成：** 2026-12-17 20:01:18 PM —— dev 要做：(1) 以 `python3 -I scripts/py/module_lint.py --write-baseline` 重測 settings.rs，正確基準數值為 1520（套用 diff 後實測行數），重新 commit 至原分支，確保 `python3 -I scripts/py/module_lint.py` exit 0、未引入新違規（LINT_EXIT=0）；(2) 依 SA 釐清 commit 0538d055 實作：keybindings.rs run() 解析失敗分支不再 `std::process::exit(1)`，改為僅 `eprintln` 記錄警告並繼續，CLI 仍可啟動並使用預設綁定，註解與實作一致，符合 NFR-078-02「keybindings 檔解析失敗不得使 CLI 無法啟動；退回預設綁定並記錄警告」。dev 不做：無。REQ：oh-my-moda/docs/requirements/sa/REQ-078-keybindings.md（已修訂 commit 0538d055）。

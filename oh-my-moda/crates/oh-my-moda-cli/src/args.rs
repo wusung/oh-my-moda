@@ -8,6 +8,7 @@ use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
 use crate::commands::statusline::StatusLineArgs;
+use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
@@ -184,12 +185,10 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive). The prompt is taken
-    /// from positional PROMPT arguments, or from stdin when none are given and stdin
-    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
-    /// Non-interactive: implies `--permission-prompts deny` unless overridden
-    /// (tool calls are rejected without prompting).
-    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT
+    /// arguments or stdin when none given and stdin is not a terminal. `--print <value>`
+    /// deprecated (warning). Non-interactive implies `--permission-prompts deny`.
+    /// Paste collapsing disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -199,9 +198,9 @@ pub struct Args {
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-    /// Maximum number of agentic loop turns (iterations) before the loop stops.
-    /// Applies to `--print` mode only; interactive mode rejects this flag with
-    /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
+    /// Maximum number of agentic loop turns before the loop stops.
+    /// Applies to `--print` mode only; interactive rejects with exit code 2, use `-p`
+    /// or `OMMD_MAX_ITERATIONS`.
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
@@ -222,11 +221,9 @@ pub struct Args {
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-    /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
-    /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
-    /// rules as the settings key (entries trimmed, invalid entries dropped with a
-    /// warning, `"default"` expands to the settings primary model). If nothing valid
-    /// remains, the settings chain (if any) applies.
+    /// Fallback model chain, comma-separated (`--fallback-model b,c`); overrides the
+    /// settings `fallbackModel` chain this session (same parsing rules, invalid entries
+    /// dropped; `"default"` expands to the primary model). Empty → settings chain applies.
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
     /// List model ids offered by the configured endpoint, one per line, then exit
@@ -592,6 +589,11 @@ pub(crate) enum Commands {
     StatusLine(StatusLineArgs),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
+    /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。
+    #[command(alias = "cost", alias = "stats")]
+    Usage(UsageArgs),
+    /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
+    UsageCredits,
 }
 
 #[derive(Debug, clap::Subcommand)]

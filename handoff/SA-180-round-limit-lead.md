@@ -161,3 +161,13 @@ PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢
 **先前退回的 head：** 053487f8776d、2583f8db448d、30ac1678aed7、5605ee5bb754、656b81fb5db6、c7e618f317ed（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 599d52802eeebc318af0c7bdab95ea283fa6d5bc 續做|作廢|排除 <理由>`；只對 head 599d52802eee 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 599d52802eeebc318af0c7bdab95ea283fa6d5bc 作廢（從最新 main 重開分支）
+
+理由：SA-180 / PR #271 已累計 7 次退回、20+ 張 swe 單，反覆與 main 衝突（以與 main 衝突為主因），多輪修正未收斂，符合「分支一再與 main 衝突時優先作廢並從最新 main 重開分支」的條件。不續做舊分支；由推進器從最新 main 重開分支並重派 swe，再以 `task_pr.py open SA-180` 重推 PR。PR #271 以 `python3 -I scripts/py/pr_close.py 186 --reason "SA-180 作廢：分支累計 7 次退回、與 main 反覆衝突，已作廢並從最新 main 重開"` 關閉（lead 自行執行，不交使用者，使用者 2026-12-13 裁決授權）。backlog 狀態由 PM 依 release-plan.sh 處理（延期／排除）。
+
+證據：
+- `git -C /home/ubuntu/Workspace/oh-my-moda log -1 --oneline` → `f3bed577 OMMD-WATCH: SA-123 運行中，pane 卡 SA-118 提示未執行 SA-123，零 commit 超過 5 小時`
+- `ls handoff/archive | grep SA-180` → `SA-180-merge-platform-pr186.md`（PR 紀錄已存在）
+
+**裁決完成：** 2026-12-17

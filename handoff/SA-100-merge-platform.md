@@ -29,3 +29,5 @@
 - commit 訊息含 SA-100
 - /cost 與 /stats 為 /usage 別名（clap alias）
 - /usage-credits 於非互動模式不發網路請求（僅印出提示）
+
+**已合入：** PR #279 d11913b75d4a0a020c3903a1e7bba0435ea5ebbf（pr_merge.py）
