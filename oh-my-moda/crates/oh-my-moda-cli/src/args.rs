@@ -236,11 +236,9 @@ pub struct Args {
     /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
     #[arg(value_name = "PROMPT", num_args = 0..)]
     pub(crate) prompt: Vec<String>,
-
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
-
     /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
     /// The scratchpad mechanism (directory creation, permission exemption,
     /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
@@ -599,7 +597,6 @@ pub(crate) enum Commands {
     /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
     UsageCredits,
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum PluginCommands {
     /// Install a plugin
