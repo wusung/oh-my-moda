@@ -7,6 +7,7 @@ use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
+use crate::plan_mode::{PlanModeState, PlanSeq};
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -22,6 +23,9 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
+    /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
+    pub plan_mode: PlanModeState,
     /// Manager for agent types and subagents.
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
@@ -71,6 +75,7 @@ pub struct Agent {
 fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
+    plan_mode: PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
     vec![
         // Non-overlapping built-in tools (always available in ommd default)
@@ -87,8 +92,13 @@ fn get_ommd_default_tools(
         // Bash tool (core)
         Arc::new(BashTool::new()),
         // Plan mode tools
-        Arc::new(EnterPlanMode::new()),
-        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
+        Arc::new(EnterPlanMode::new(plan_mode.clone())),
+        Arc::new(ExitPlanMode::new(
+            Arc::clone(&settings),
+            plan_mode.clone(),
+            Uuid::new_v4().to_string(),
+            PlanSeq::default(),
+        )),
         // File system tools
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
@@ -196,10 +206,12 @@ impl Agent {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
         let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
+        let plan_mode = PlanModeState::new(settings.permissions.mode);
         let mut agent = Self {
             model,
             tools: HashMap::new(),
             settings,
+            plan_mode,
             subagent_manager: subagent_manager.into(),
             skill_manager,
             claude_md_content: None,
@@ -258,7 +270,7 @@ impl Agent {
             }
             None => {
                 // No specific tools configured, use ommd's built-in default
-                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
             }
         };
 
@@ -485,6 +497,60 @@ impl Agent {
             }
         }
 
+
+        let system_prompt = self.build_system_prompt(&scratchpad);
+
+        let mut loop_ = AgenticLoop::with_system_prompt(
+            self.model.clone(),
+            self.tools.clone(),
+            self.settings.clone(),
+            system_prompt
+        );
+        // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
+        // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
+        loop_.plan_mode = self.plan_mode.clone();
+        loop_.set_session_id(session_id.clone());
+        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
+        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
+        if scratchpad.enabled {
+            loop_.set_scratchpad_dir(scratchpad.dir.clone());
+        }
+
+        // REQ-200: hand the interactive-rendering flag down to the loop.
+        loop_.render_tool_events = self.render_tool_events;
+
+        // REQ-010: inject resumed session history between the system prompt and
+        // the current user input. History comes from the recorder snapshot,
+        // truncated to the configured budget (drops oldest whole turns first,
+        // keeping tool_use/tool_result pairs intact).
+        if let Some(recorder) = &self.history_recorder {
+            self.inject_history(&mut loop_, recorder);
+        }
+
+        // SA-012: hand the event sink (installed by the CLI for --output-format
+        // json|stream-json) to the loop, along with the partial-messages flag,
+        // the reported model name, and an explicit session id.
+        if let Some(sink) = self.event_sink.lock().unwrap().take() {
+            loop_.event_sink = Some(sink);
+            loop_.include_partial_messages = self.event_include_partial_messages;
+            loop_.event_model = self.event_model.clone();
+            if let Some(session_id) = &self.event_session_id {
+                loop_.set_session_id(session_id.clone());
+            }
+        }
+
+        let result = loop_.run(prompt.clone(), arguments).await;
+
+        // SA-046: auto-capture key decisions from this run into the project memory.
+        // Failures here must never fail the run itself.
+        self.capture_memory(&prompt, &result).await;
+
+        result
+    }
+
+    /// REQ-237/240/008/197-03/238：組裝系統提示詞（core → agent type → CLAUDE.md
+    /// → environment → scratchpad → append）。空則回傳 None。
+    fn build_system_prompt(&self, scratchpad: &Scratchpad) -> Option<String> {
         // Prepend the selected agent type's system prompt (FR-001), if any.
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
         let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
@@ -495,9 +561,7 @@ impl Agent {
         // block, CLAUDE.md hierarchy, scratchpad notice (REQ-197-03), and
         // system_prompt_append.
         // Order: core system prompt (REQ-237) → agent type → CLAUDE.md layers
-        // (REQ-008, injected once at session creation) → scratchpad notice
-        // (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt`
-        // semantics).
+        // (REQ-008, injected once at session creation) → scratchpad notice (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt` semantics).
         let mut system_parts: Vec<String> = Vec::new();
         // REQ-237: core system prompt is the base of every session.
         system_parts.push(crate::core_system_prompt::core_system_prompt());
@@ -527,111 +591,73 @@ impl Agent {
         if let Some(append_text) = &self.system_prompt_append {
             system_parts.push(append_text.clone());
         }
-        let system_prompt = if system_parts.iter().all(|part| part.trim().is_empty()) {
+        let joined = system_parts.join("\n\n");
+        if system_parts.iter().all(|part| part.trim().is_empty()) || joined.trim().is_empty() {
             None
         } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
-        };
-        let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model.clone(),
-            self.tools.clone(),
-            self.settings.clone(),
-            system_prompt
-        );
-        loop_.set_session_id(session_id.clone());
-        // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
-        // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
-        if scratchpad.enabled {
-            loop_.set_scratchpad_dir(scratchpad.dir.clone());
+            Some(joined)
         }
+    }
 
-        // REQ-200: hand the interactive-rendering flag down to the loop.
-        loop_.render_tool_events = self.render_tool_events;
-
-        // REQ-010: inject resumed session history between the system prompt and
-        // the current user input. History comes from the recorder snapshot,
-        // truncated to the configured budget (drops oldest whole turns first,
-        // keeping tool_use/tool_result pairs intact).
-        if let Some(recorder) = &self.history_recorder {
-            let history = recorder.snapshot();
-            let budget = crate::history::resolve_history_budget();
-            let outcome = crate::history::truncate_to_budget(&history, budget);
-            let mut injected: Vec<oh_my_moda_model::traits::Generation> = Vec::with_capacity(outcome.kept.len() + 1);
+    /// REQ-010：將恢復的會話歷史（預算內截斷）注入 loop，保留 tool_use/tool_result 對完整。
+    fn inject_history(&self, loop_: &mut AgenticLoop, recorder: &crate::history::HistoryRecorder) {
+        let history = recorder.snapshot();
+        let budget = crate::history::resolve_history_budget();
+        let outcome = crate::history::truncate_to_budget(&history, budget);
+        let mut injected: Vec<oh_my_moda_model::traits::Generation> = Vec::with_capacity(outcome.kept.len() + 1);
+        if outcome.truncated {
+            injected.push(crate::history::truncation_marker(
+                outcome.dropped_messages,
+                outcome.dropped_tokens,
+            ));
+        }
+        injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
+        if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
+            let kept_tokens: u64 = outcome.kept.iter().map(crate::history::entry_tokens).sum();
+            let budget_label = if budget == u64::MAX {
+                "unlimited".to_string()
+            } else {
+                budget.to_string()
+            };
             if outcome.truncated {
-                injected.push(crate::history::truncation_marker(
+                eprintln!(
+                    "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
+                    outcome.kept.len(),
+                    kept_tokens,
                     outcome.dropped_messages,
                     outcome.dropped_tokens,
-                ));
+                    budget_label
+                );
+            } else {
+                eprintln!(
+                    "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
+                    outcome.kept.len(),
+                    kept_tokens,
+                    budget_label
+                );
             }
-            injected.extend(outcome.kept.iter().map(|e| e.to_generation()));
-            if oh_my_moda_config::env::lookup_env("OMMD_DEBUG").as_deref() == Some("1") {
-                let kept_tokens: u64 = outcome.kept.iter().map(crate::history::entry_tokens).sum();
-                let budget_label = if budget == u64::MAX {
-                    "unlimited".to_string()
-                } else {
-                    budget.to_string()
-                };
-                if outcome.truncated {
-                    eprintln!(
-                        "ommd: history: injected {} message(s) (~{} tokens); truncated {} earlier message(s) (~{} tokens) [budget: {}]",
-                        outcome.kept.len(),
-                        kept_tokens,
-                        outcome.dropped_messages,
-                        outcome.dropped_tokens,
-                        budget_label
-                    );
-                } else {
-                    eprintln!(
-                        "ommd: history: injected {} message(s) (~{} tokens) [budget: {}]",
-                        outcome.kept.len(),
-                        kept_tokens,
-                        budget_label
-                    );
-                }
-                // Also output the actual tools list for debugging
-                let tool_names: Vec<String> = self.tools.keys().cloned().collect();
-                eprintln!("ommd: tools: [{}]", tool_names.join(","));
-            }
-            loop_.history = injected;
-            loop_.history_recorder = Some(recorder.clone());
+            // Also output the actual tools list for debugging
+            let tool_names: Vec<String> = self.tools.keys().cloned().collect();
+            eprintln!("ommd: tools: [{}]", tool_names.join(","));
         }
+        loop_.history = injected;
+        loop_.history_recorder = Some(recorder.clone());
+    }
 
-        // SA-012: hand the event sink (installed by the CLI for --output-format
-        // json|stream-json) to the loop, along with the partial-messages flag,
-        // the reported model name, and an explicit session id.
-        if let Some(sink) = self.event_sink.lock().unwrap().take() {
-            loop_.event_sink = Some(sink);
-            loop_.include_partial_messages = self.event_include_partial_messages;
-            loop_.event_model = self.event_model.clone();
-            if let Some(session_id) = &self.event_session_id {
-                loop_.set_session_id(session_id.clone());
-            }
-        }
-
-        let result = loop_.run(prompt.clone(), arguments).await;
-
-        // SA-046: auto-capture key decisions from this run into the project memory.
-        // Failures here must never fail the run itself.
+    /// SA-046：將本次運行的關鍵決策自動寫入專案記憶；失敗不得導致 run 本身失敗。
+    async fn capture_memory(&self, prompt: &str, result: &Result<String, anyhow::Error>) {
+        let conversation = format!(
+            "{}\n\n---\nFinal result:\n{}",
+            prompt,
+            result.as_deref().unwrap_or("<run error>")
+        );
+        let memory_tool = crate::tool::memory::MemoryTool::from_env();
+        if let Err(e) = memory_tool
+            .invoke(serde_json::json!({ "conversation": conversation }))
+            .await
         {
-            let conversation = format!(
-                "{}\n\n---\nFinal result:\n{}",
-                prompt,
-                result.as_deref().unwrap_or("<run error>")
-            );
-            let memory_tool = crate::tool::memory::MemoryTool::from_env();
-            if let Err(e) = memory_tool
-                .invoke(serde_json::json!({ "conversation": conversation }))
-                .await
-            {
-                eprintln!("warning: memory capture failed: {}", e);
-            }
+            eprintln!("warning: memory capture failed: {}", e);
         }
-        result
     }
 
     /// Load the CLAUDE.md hierarchy (REQ-008 / FR-008-01..08) once at session
