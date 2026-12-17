@@ -112,6 +112,12 @@ pub(crate) fn is_write_allowed(
     fs.allow_write.iter().any(|d| path.starts_with(d.as_str()))
 }
 
+/// 路徑讀取是否被允許（denyRead 優先；預設允許讀取）。
+pub(crate) fn is_read_allowed(path: &str, fs: &SandboxFilesystem) -> bool {
+    // denyRead 優先：命中即拒絕。
+    !fs.deny_read.iter().any(|d| path.starts_with(d.as_str()))
+}
+
 /// 將憑證值遮罩為每會話佔位符（白名單網域請求時由 proxy 代換為真值）。
 pub(crate) fn mask_certificate(value: &str, session_id: &str) -> String {
     use std::collections::hash_map::DefaultHasher;

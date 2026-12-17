@@ -155,3 +155,9 @@ PR #186 已確認 lead 裁決為「續做（修到好），不排除、不作廢
 **來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #271 第 6 次退回：review agent FAIL
 **先前退回的 head：** 053487f8776d、2583f8db448d、30ac1678aed7、5605ee5bb754、c7e618f317ed（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head 599d52802eeebc318af0c7bdab95ea283fa6d5bc）
+**來源：** 推進器：分支 `SA-180-swe-20261441` 的 PR #271 第 7 次退回：與 main 衝突
+**先前退回的 head：** 053487f8776d、2583f8db448d、30ac1678aed7、5605ee5bb754、656b81fb5db6、c7e618f317ed（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-180-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 599d52802eeebc318af0c7bdab95ea283fa6d5bc 續做|作廢|排除 <理由>`；只對 head 599d52802eee 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。

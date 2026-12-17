@@ -6,13 +6,16 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-
 mod context;
 pub mod sandbox;
+pub mod checkpoint;
 mod worktree;
+pub mod vim;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
 pub use crate::settings::sandbox::SandboxSettings;
+pub use crate::settings::vim::{EditorMode, VimSettings};
+pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -47,10 +50,8 @@ where
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
-
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
-
 /// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
 ///
 /// Returns an empty map when the file or the `env` key is missing or invalid.
@@ -75,7 +76,6 @@ fn claude_settings_env() -> HashMap<String, String> {
     }
     map
 }
-
 /// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
@@ -98,7 +98,6 @@ fn env_or_claude(key: &str) -> Option<String> {
     }
     None
 }
-
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
@@ -126,6 +125,12 @@ pub struct Settings {
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Vim editor mode configuration (REQ-077 / FR-077-01～06).
+    #[serde(default)]
+    pub vim: VimSettings,
+    /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
+    #[serde(default)]
+    pub checkpoint: CheckpointSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -152,14 +157,12 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
-
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
@@ -178,7 +181,6 @@ pub struct Settings {
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
 }
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -190,6 +192,8 @@ impl Default for Settings {
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
+            vim: VimSettings::default(),
+            checkpoint: CheckpointSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -206,7 +210,6 @@ impl Default for Settings {
         }
     }
 }
-
 /// REQ-175：單一 settings 層中 policy 四鍵的原始解析結果。
 /// `None` = 該層未出現此鍵；`Some(Err(()))` = 型別錯誤（視同未設＋警告）；`Some(Ok(v))` = 有效值。
 #[derive(Debug, Clone, Default)]
@@ -892,8 +895,10 @@ impl Settings {
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
         let output_style = section!("outputStyle", Option<String>);
+        let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -910,8 +915,10 @@ impl Settings {
             context,
             worktree,
             sandbox,
+            checkpoint,
             auto_mode,
             output_style,
+            vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
