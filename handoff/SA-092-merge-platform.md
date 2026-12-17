@@ -2,9 +2,9 @@
 **PR:** #266 https://github.com/wusung/oh-my-moda/pull/266
 **分支：** SA-092-swe-20261586
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-092-swe-20261586
-**Head：** a5dee09e3215c0f3f54f19d069ca21b394f8601a
+**Head：** 32fc350ef7e9dc462c28a0445ffce5c7e039f982
 **標題：** Redo 驗收退回：update/upgrade 子命令原始碼已就緒，cargo check/test 全通過（僅補寫筆記，無行為改動）
-**開立：** task_pr.py 2026-12-17 11:29:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 11:34:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：SA-092
@@ -12,6 +12,7 @@ Task ID：SA-092
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-092-swe-20261586
 交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-092-swe-20261586.md
 git log --oneline main..HEAD：
+32fc350e SA-092: Redo 驗收退回—補寫純文件分類（update/upgrade 子命令原始碼已併入 main，本 worktree 無 crates/ 變更）
 a5dee09e SA-092: Redo 驗收退回（確認 update/upgrade 子命令原始碼已就緒，無行為改動；補寫 swe 筆記）
 
 ## 退回原因與本輪處置（逐條）
@@ -26,10 +27,10 @@ REQ：docs/requirements/sa/REQ-072-update-command.md（FR-072-01~05，NFR-072-01
 
 ## 本輪變更
 - 新增 docs/notes/swe/SA-092.md：2026-12-17 swe-20261586 Redo 筆記（結果、根因、教訓，引用驗收原文）。
-- 無程式碼行為改動：update/upgrade 子命令原始碼已在本 worktree 就緒；cargo check --workspace--tests 與 cargo test --workspace --no-fail-fast 全通過（commands::update::tests 6/6）。預存失敗 setup_token::tests::load_setup_token_returns_stored_token 與本任務無關，未動該程式碼（scope 規則：只修本任務問題）。
-- **純文件：** 是
+- 無程式碼行為改動：update/upgrade 子命令原始碼已於 PR #260 併入 main；本 worktree 相對於 main 僅新增 docs/notes/swe/SA-092.md，無 crates/ 變更（cargo check --workspace--tests 與 cargo test --workspace --no-fail-fast 全通過，commands::update::tests 6/6）。預存失敗 setup_token::tests::load_setup_token_returns_stored_token 與本任務無關，未動該程式碼（scope 規則：只修本任務問題）。
+**純文件：** 是
 
 ## 驗收條件（REQ-072 AC-072-01~05）
-全部條件待 platform 將本 worktree 組建的執行檔部署後，由 qa 用 tests/acceptance/SA-092.sh 重跑；本輪本機已驗證原始碼編譯與單元測試通過。
+全部條件待 platform 將 main 組建的執行檔部署後，由 qa 用 tests/acceptance/SA-092.sh 重跑；本輪本機已驗證原始碼編譯與單元測試通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
