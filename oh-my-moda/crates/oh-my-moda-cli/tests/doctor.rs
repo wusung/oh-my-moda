@@ -28,9 +28,11 @@ fn doctor_prints_identity_fields_and_exits_zero() {
 #[test]
 fn doctor_prints_all_required_check_sections() {
     // AC-065-02 / AC-065-03 / FR-065-04 / FR-065-05.
+    // AC-065-03：env=1 才顯示 Auto-updates: disabled，此處自行設定，讓斷言不依賴 CI shell 環境。
     Command::cargo_bin("ommd")
         .unwrap()
         .arg("doctor")
+        .env("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1")
         .assert()
         .success()
         .stdout(predicate::str::contains("Search:"))

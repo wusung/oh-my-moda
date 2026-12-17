@@ -77,7 +77,7 @@ fn valid_sources_is_non_empty() {
 fn build_plan_codex_extracts_model_from_toml() {
     let iso = Isolated::new();
     write_config(&iso, Source::Codex, "model = \"gpt-5\"\n");
-    let items = build_plan_at(Source::Codex, &iso.home);
+    let items = build_plan_at(Source::Codex, &iso.home, &iso.settings_path());
     assert_eq!(items.len(), 1);
     let item = &items[0];
     assert_eq!(item.kind, "model");
@@ -95,7 +95,7 @@ fn build_plan_ignores_unknown_keys() {
         Source::Gemini,
         r#"{"model": "gpt-5", "unknown_key": "ignored"}"#,
     );
-    let items = build_plan_at(Source::Gemini, &iso.home);
+    let items = build_plan_at(Source::Gemini, &iso.home, &iso.settings_path());
     assert_eq!(items.len(), 1);
     assert_eq!(items[0].target_key, "model");
 }
@@ -104,21 +104,21 @@ fn build_plan_ignores_unknown_keys() {
 fn build_plan_skips_invalid_values() {
     let iso = Isolated::new();
     write_config(&iso, Source::Codex, "model = \"\"\n");
-    assert!(build_plan_at(Source::Codex, &iso.home).is_empty());
+    assert!(build_plan_at(Source::Codex, &iso.home, &iso.settings_path()).is_empty());
 }
 
 #[test]
 fn plan_digest_is_deterministic_and_sensitive() {
     let iso = Isolated::new();
     write_config(&iso, Source::Codex, "model = \"gpt-5\"\n");
-    let a = plan_digest(&build_plan_at(Source::Codex, &iso.home));
-    let b = plan_digest(&build_plan_at(Source::Codex, &iso.home));
+    let a = plan_digest(&build_plan_at(Source::Codex, &iso.home, &iso.settings_path()));
+    let b = plan_digest(&build_plan_at(Source::Codex, &iso.home, &iso.settings_path()));
     assert_eq!(a, b);
     assert_eq!(a.len(), 64);
     assert!(a.chars().all(|c| c.is_ascii_alphanumeric()));
 
     write_config(&iso, Source::Codex, "model = \"gpt-5-mini\"\n");
-    let c = plan_digest(&build_plan_at(Source::Codex, &iso.home));
+    let c = plan_digest(&build_plan_at(Source::Codex, &iso.home, &iso.settings_path()));
     assert_ne!(a, c);
 }
 
