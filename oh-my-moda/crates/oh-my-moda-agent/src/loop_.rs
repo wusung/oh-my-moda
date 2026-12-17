@@ -169,7 +169,6 @@ struct TurnFallback {
     /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
     failures: Vec<(String, String)>,
 }
-
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
     /// The model that the agent uses to generate responses.
@@ -480,7 +479,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                ToolPermission::NeedsPrompt(reason)
+                if settings.permissions.n { ToolPermission::Deny(format!("permission denied by settings: {shown}（permissions.n：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
             }
         }
     }
@@ -1361,8 +1360,7 @@ impl AgenticLoop {
     }
 
 }
-
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod mcp_permission;
+mod permission_n_tests;
