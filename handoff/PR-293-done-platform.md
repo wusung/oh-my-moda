@@ -13,3 +13,9 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-18 01:38:42
+**Done：** 2026-12-18 01:38:42
+
+Step 5 受阻：分支 `pr/blocker-sealed-done` 被 `/tmp/claude-1000/.../scratchpad/wt-3e` worktree 佔用，`git branch -d` 回傳 exit 1，規則禁止 `--force`；未刪除分支，交 triage 清理。
+Step 6 受阻：lead agent wD:pT 狀態為 working，`herdr agent prompt` 超時（120s），訊息未送達；待 lead agent 轉 done/idle 後重新通知。
