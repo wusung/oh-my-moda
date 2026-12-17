@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-292-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9737efe2683ef60e351f2fedd42d16e45c996a61
+**Review：** FAIL
+
+- SA-039｜實作缺陷｜`forward_subagent()` 新增的 `event_sink` 僅在 `parent_tool_use_id` 為 `Some` 時安裝（agent.rs:380），但全部呼叫端皆傳入 `None`（CLI `forward-subagent` forward_subagent.rs:49、CLI `agent-prompt` agent_prompt.rs:94、測試 forward_subagent_test.rs 全數），故 `--forward-subagent-text` 開啟後不會實際輸出任何子代理事件，AC-039-01／02 與 REQ-039／REQ-071 核心驗收（子代理事件以 assistant/user 訊息並帶正確 `parent_tool_use_id` 輸出）未達成；需釐清 CLI 路徑的 `parent_tool_use_id` 來源、建立生產呼叫點，並補上端到端驗證。
+
+其餘審查項目均無異常：CLI 已將 `args.forward_subagent_text` 掛上 `Agent::set_forward_subagent_text()`（forward_subagent.rs:44）；`main.rs:130-131` 已對 `--forward-subagent-text` 做 `--print` + `--output-format=stream-json` 門檻擋截；工作單僅改 3 檔（22＋／1-），無與任務無關的改動、無備份／暫存檔、無巢狀重複目錄、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證；`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 由推進器回報通過（0 失敗）。FAIL 僅因上述 `parent_tool_use_id` 未連線的缺陷，修正後可重提。
