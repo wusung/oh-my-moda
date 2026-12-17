@@ -28,3 +28,5 @@ d32880531 SA-049: 補寫 swe-20261661 驗收筆記（--replay-user-messages stdi
 本輪僅合併重複分支與筆記，無程式碼行為變更。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #295 1d3b1caefa52f5dd97a2d20c6b6d2f806781761c（pr_merge.py）

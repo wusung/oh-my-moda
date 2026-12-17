@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-295-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1839a51bdc4e7b445d2ae70f29f8f2d4c9e7d3b2
+**Review：** PASS
+
+判定摘要：PR #295（SA-049-swe-20261658）改動符合 REQ-049 與 AC-049-01/02/03。在 `default.rs::run` 的 `--print` 路徑中，合併兩個條件不同、本體完全相同的 `args.replay_user_messages` 分支並移除因此多餘的 `has_prompt_from_args`（行為不變；該變數檔中尚有一處於 lines 268-270 的互動模式路徑自成閉合，與此處移除無衝突），使 `run` 回到模組 lint 287 行基準內；在 stdin 重播的 `print!` 後加 `io::stdout().flush()`，並在兩處 `std::process::exit(0/1)` 前各加 flush，以 `let _ =` 靜默忽略斷管（NFR-049-02），修復管線下 stdout 全緩衝導致重播內容遺失與斷管錯誤（AC-049-01/03）。新增 `tests/sa049_replay.rs` 三測試自動化覆蓋 AC-049-01/02/03，皆以本地模擬端點與隔離環境執行，不碰真端點、真憑證或真 HOME。`docs/notes/swe/SA-049.md` 增加 swe-20261663 筆記節（結果、根因、教訓）。未刪除既有行為、無與任務無關的改動、未觸碰 scripts／hooks／.claude／.github／AGENTS.md、無備份／暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。merge-guard 與 module_lint 之 PASS 依推進器腳本判定。無需釐清項目，判定 PASS，可合併至 main。
