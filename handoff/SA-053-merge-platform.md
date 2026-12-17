@@ -40,3 +40,5 @@ PR #296 review agent FAIL（合入 main 前擋下）：`--teleport` 載入會話
 - `module_lint`：MODULE-LINT OK（interactive_loop / default::run 行數與基準相同，未新增違規）
 
 不合併，不碰 main；推送後由推進器開 review tab 審查。
+
+**已合入：** PR #296 0c7804cb2aa39a5c4deef07737a55968f4432038（pr_merge.py）
