@@ -33,3 +33,5 @@ Implement `ommd accept-program [path]` (REQ-108 / FR-108-01～04, AC-108-01～03
 Commit: df35d0ec (SA-117)
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #282 d0949ff95c765c6c34df46c1c86193474a4219e0（pr_merge.py）

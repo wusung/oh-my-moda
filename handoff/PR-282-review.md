@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-282-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** df35d0ececd63f921973540c66155af88a670769
+**Review：** PASS
+
+SA-117（PR #282，head df35d0ececd63f921973540c66155af88a670769）實作 `ommd accept-program [path]`（REQ-108 / FR-108-01～04、AC-108-01～03、NFR-108-01／02）。diff 與 files.txt 一致：5 檔、221 新增／2 刪除，全部為 accept-program 子命令（app.rs dispatch 分支、args.rs 子命令定義、commands/mod.rs 模組註冊、新增 accept_program.rs 與 accept_program/tests.rs），無與任務無關的改動。
+
+需求核對：提供 `accept-program [path]` 子命令，clap 文件註解產生 `--help`（FR-108-01／04）；指定 path 時以 SHA-256 雜湊、大小、正規化路徑與受理時間寫入 `~/.moda/accepted-programs.json`，`OMMD_ACCEPT_PROGRAM_DATA_FILE` 可覆寫，以 canonical_path 為主鍵去重（FR-108-02）；未指定 path 時依 accepted_at 遞減列出最近變更的程式，空清單有可讀輸出（FR-108-03）；不存在路徑回傳明確錯誤並以 `process::exit(1)` 結束（NFR-108-02）；僅本機檔案讀寫與寫允許清單檔，無網路、不改動 Claude Code 執行時期狀態（NFR-108-01）。三項驗收條件（AC-108-01／02／03）均已實作，並附 3 筆 accept_program 單元測試（受理／列出／去重寫入迴路、不存在路徑錯誤訊息、空清單輸出）。
+
+自動檢查無異常：無 crates/ 外不可編譯 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無憑證。未發現正確性缺陷、刪除既有行為或需要釐清的需求。判定 PASS，可合入 main。

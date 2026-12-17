@@ -13,6 +13,14 @@
 **Notes:** 出版阻斷優先（擋部署，導致所有 swe-ommd 試跑無法運行）；只做最小修正；不得改 .github/、scripts/；非新增檔單檔 ≤300 行；不直接執行 gh；不 prompt 自己。
 ## Reply
 
+修正完成：為 `list_models`（`crates/oh-my-moda-model/src/anthropic.rs`）加入 10 秒 per-request 超時（`tokio::time::timeout`），並為 `AnthropicModel` reqwest Client 加入 30 秒請求超時，避免 litellm 資料庫未連線時 `send().await` 無限等待。錯誤訊息會清楚指出連線失敗或超時原因。
+
+`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（0 failed）。
+
+git log --oneline -3：
+80ddbf6e SA-124: 修正 litellm db 連線錯誤導致 ommd-moda 無限超時
+67b82b13 OMMD-WATCH: SA-124 litellm 資料庫連線錯誤 HTTP 400 No connected db
+e11944e8 OMMD-WATCH: SA-124 改用絕對路徑執行 ommd-moda，正在啟動
 **結案：不需修改 ommd 代碼。**
 
 根因判定：litellm 服務監聽 127.0.0.1:4000 但其資料庫未連線，對 /v1/models 回傳 HTTP 400「No connected db. (litellm_error_type: no_db_connection)」。此錯誤來源於 litellm 端基礎設施（資料庫未連線），非 ommd 代碼缺陷。ommd-moda 收到 litellm HTTP 400 為預期行為，不需修改 ommd 代碼。
