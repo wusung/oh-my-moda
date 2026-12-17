@@ -7,6 +7,7 @@ pub mod device_code_flow;
 pub mod environment_injection;
 pub mod history;
 pub mod loop_;
+pub mod classifier;
 mod loop_forward;
 mod loop_helpers;
 pub mod plugin;
