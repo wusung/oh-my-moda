@@ -2,9 +2,9 @@
 **PR:** #258 https://github.com/wusung/oh-my-moda/pull/258
 **分支：** SA-085-swe-2026160
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-085-swe-2026160
-**Head：** bba745ad7212d0d9adc4795f46ee708de567116b
+**Head：** 5d68dca96879ea8f7b187054e35d5012f81ce7cb
 **標題：** SA-085: 實作 doctor 子命令
-**開立：** task_pr.py 2026-12-17 09:05:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-17 09:07:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-085
