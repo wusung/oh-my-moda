@@ -463,3 +463,193 @@ fn glob_match_cases() {
     assert!(glob_match("a*b*c", "aXbYc"));
     assert!(!glob_match("a*b*c", "aXbYd"));
 }
+
+// ---------- FR-266：MCP 參數級 deny/ask 規則 ----------
+
+#[test]
+fn mcp_call_info_extracts_call_tool() {
+    let args = serde_json::json!({
+        "operation": "call_tool",
+        "server_name": "github",
+        "tool_name": "create_pull_request",
+        "tool_args": {"repo": "acme-org", "title": "hi"}
+    });
+    let Some((server, tool, tool_args)) = mcp_call_info(&args) else {
+        panic!("mcp_call_info should return Some for call_tool");
+    };
+    assert_eq!(server, "github");
+    assert_eq!(tool, "create_pull_request");
+    assert_eq!(
+        tool_args,
+        &serde_json::json!({"repo": "acme-org", "title": "hi"})
+    );
+}
+
+#[test]
+fn mcp_call_info_returns_none_for_non_call_tool() {
+    let args = serde_json::json!({
+        "operation": "list_servers",
+        "server_name": "github",
+    });
+    assert!(mcp_call_info(&args).is_none());
+
+    let args = serde_json::json!({
+        "operation": "call_tool",
+        "server_name": "github",
+        // 缺少 tool_name
+        "tool_args": {}
+    });
+    assert!(mcp_call_info(&args).is_none());
+}
+
+#[test]
+fn mcp_rule_matches_parameter_level() {
+    let tool_args = serde_json::json!({"repo": "acme-org", "title": "hi"});
+    // deny 規則：repo 以 acme 開頭
+    assert!(mcp_rule_matches(
+        "mcp__github__create_pull_request(repo:acme*)",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    // 不符合 pattern
+    assert!(!mcp_rule_matches(
+        "mcp__github__create_pull_request(repo:acme*)",
+        "github",
+        "create_pull_request",
+        &serde_json::json!({"repo": "other-org"})
+    ));
+    // 另一個工具不命中
+    assert!(!mcp_rule_matches(
+        "mcp__github__create_pull_request(repo:acme*)",
+        "github",
+        "create_issue",
+        &tool_args
+    ));
+    // 另一個 server 不命中
+    assert!(!mcp_rule_matches(
+        "mcp__github__create_pull_request(repo:acme*)",
+        "gitlab",
+        "create_pull_request",
+        &tool_args
+    ));
+    // 參數缺失不命中
+    assert!(!mcp_rule_matches(
+        "mcp__github__create_pull_request(repo:acme*)",
+        "github",
+        "create_pull_request",
+        &serde_json::json!({"title": "hi"})
+    ));
+}
+
+#[test]
+fn mcp_rule_matches_whole_tool_level() {
+    let tool_args = serde_json::json!({"repo": "anything"});
+    // 裸工具名（無 pattern）命中所有該工具呼叫
+    assert!(mcp_rule_matches(
+        "mcp__github__create_pull_request",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    // (**) / (*) 命中
+    assert!(mcp_rule_matches(
+        "mcp__github__create_pull_request(**)",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    assert!(mcp_rule_matches(
+        "mcp__github__create_pull_request(*)",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    // 工具名末段 glob
+    assert!(mcp_rule_matches(
+        "mcp__github__*",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    assert!(!mcp_rule_matches(
+        "mcp__gitlab__*",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+}
+
+#[test]
+fn evaluate_mcp_rules_priority_deny_over_ask_over_allow() {
+    let tool_args = serde_json::json!({"repo": "acme-org"});
+    let allow = vec!["mcp__github__create_pull_request(repo:*)".to_string()];
+    let ask = vec!["mcp__github__create_pull_request(repo:ac*)".to_string()];
+    let deny = vec!["mcp__github__create_pull_request(repo:acme*)".to_string()];
+    // deny 優先
+    assert_eq!(
+        evaluate_mcp_rules(&allow, &ask, &deny, "github", "create_pull_request", &tool_args),
+        RuleDecision::Deny("mcp__github__create_pull_request(repo:acme*)".to_string())
+    );
+    // 只有 ask 命中
+    let tool_args2 = serde_json::json!({"repo": "acme-org"});
+    assert_eq!(
+        evaluate_mcp_rules(&allow, &ask, &[], "github", "create_pull_request", &tool_args2),
+        RuleDecision::Ask("mcp__github__create_pull_request(repo:ac*)".to_string())
+    );
+    // 只有 allow 命中
+    let tool_args3 = serde_json::json!({"repo": "other-org"});
+    assert_eq!(
+        evaluate_mcp_rules(&allow, &[], &[], "github", "create_pull_request", &tool_args3),
+        RuleDecision::Allow("mcp__github__create_pull_request(repo:*)".to_string())
+    );
+    // 無命中
+    assert_eq!(
+        evaluate_mcp_rules(&[], &[], &[], "github", "create_pull_request", &tool_args),
+        RuleDecision::Unmatched
+    );
+}
+
+#[test]
+fn evaluate_mcp_for_tool_args_non_call_tool_is_unmatched() {
+    let args = serde_json::json!({"operation": "list_servers"});
+    assert_eq!(
+        evaluate_mcp_for_tool_args(&[], &[], &[], &args),
+        RuleDecision::Unmatched
+    );
+}
+
+#[test]
+fn mcp_parameter_rule_does_not_affect_whole_tool_rule() {
+    // NFR-266-01：參數級規則不影響整體 MCP 工具層級規則
+    let tool_args = serde_json::json!({"repo": "acme-org"});
+    // 整層工具 deny 應仍命中，即使參數不符合參數級規則
+    assert!(mcp_rule_matches(
+        "mcp__github__create_pull_request",
+        "github",
+        "create_pull_request",
+        &tool_args
+    ));
+    // 參數級規則不命中時，整層允許規則仍可命中
+    assert_eq!(
+        evaluate_mcp_rules(
+            &["mcp__github__create_pull_request".to_string()],
+            &[],
+            &["mcp__github__create_pull_request(repo:never*)".to_string()],
+            "github",
+            "create_pull_request",
+            &tool_args
+        ),
+        RuleDecision::Allow("mcp__github__create_pull_request".to_string())
+    );
+}
+
+#[test]
+fn check_rule_accepts_mcp_parameter_level_rule() {
+    assert!(check_rule("mcp__github__create_pull_request(repo:acme*)").is_ok());
+    assert!(check_rule("mcp__github__create_pull_request(repo:*)").is_ok());
+    // 完全空的 pattern 不合法
+    assert!(check_rule("mcp__github__create_pull_request()").unwrap_err().contains("pattern 為空"));
+    // pattern 內未閉合括號不合法
+    assert!(check_rule("mcp__github__create_pull_request(repo:(acme*").unwrap_err().contains("括號"));
+}
