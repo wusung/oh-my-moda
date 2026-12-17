@@ -33,3 +33,5 @@ a11b18e2 SA-079: 修正 PR 說明標註純文件，補 swe-20261565 筆記節（
 **純文件：** 是
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #254 fc22bd4ddce657bf6ddbb0331d0b8929e62d1363（pr_merge.py）

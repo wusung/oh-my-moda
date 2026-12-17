@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-254-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a11b18e21b12a073a26d8afc12a43b3e9d8a315f
+**Review：** PASS
+
+本 PR 僅新增 docs/notes/swe/SA-079.md（+23 行），為純文件筆記，記錄 swe-20261563 Redo 與 swe-20261565 的結果／根因／教訓，無程式碼變更。
+
+核對結果：改動僅在 docs/notes/swe/，無 crates/ 程式碼，亦無 scripts／hooks／.claude／.github／AGENTS.md 變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 以外的 .rs、無憑證，與自動檢查一致。REQ-022-config（--config 設定檔旗標）的來源實作已於 main（commit 88cabcd1，PR #247：args.rs 新增 --config 欄位；setup.rs 載入 JSON/YAML、apply_config 於缺失或格式錯誤印出 Error: invalid config file 並 exit 1；main.rs 在 apply_settings_arg 之後呼叫 apply_config），本 PR 不改程式，不引入 AC-022-01／AC-022-02 缺陷。部署二進制 ommd @ 78bf1e5c 過舊（不在 e9ad0af5 祖先、不接受 --config、exit 2）導致的端對端驗收 FAIL，係平台以 CI artifact 部署新二進制後由 QA 重跑 tests/acceptance/SA-079.sh 的事項，非本 PR 可修的程式缺陷。先前 merge-guard 因「純文件任務未標註」FAIL，本輪 PR 說明已標註「**純文件：** 是」。
+
+無明顯正確性缺陷，亦無刪除既有行為與任務無關改動，建議 PASS，合入 main。
