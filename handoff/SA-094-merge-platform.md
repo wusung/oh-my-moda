@@ -23,3 +23,5 @@ SA-094 Checkpointing/rewind（REQ-074）
 - commit 訊息含 SA-094
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #274 4d8ff5d1c91d077efad02c8e20ac9d17c42859ff（pr_merge.py）
