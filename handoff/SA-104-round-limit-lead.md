@@ -19,3 +19,8 @@
 **來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #284 第 5 次退回：CI FAIL（run 50086454883）
 **先前退回的 head：** 439d0adfbc79、47d3db3f1575、70ee55f3e566、cc3224748f70（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 6 次（head ebbd3f4670643e54722491ca748fb9d170c87dfb）
+**來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #284 第 6 次退回：CI FAIL（run 50091389444）
+**先前退回的 head：** 38153148a4a8、439d0adfbc79、47d3db3f1575、70ee55f3e566、cc3224748f70（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
