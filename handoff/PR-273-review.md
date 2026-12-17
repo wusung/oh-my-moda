@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-273-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b7ac3855e35fac38727e5d0fa06faf73ebc9c7aa
+**Review：** PASS
+
+判定摘要：SA-095（PR #273）三項退回缺陷皆已修正並與 REQ-075 AC-075-01~06 對齊：(1) `OutputStyleSet::selected()` 改用 `find_exact` 大小寫敏感比對，`outputStyle: "explanatory"` 退回 Default、不報錯；`/output-style` 指令路徑仍用不分大小寫的 `find`（AC-075-02、FR-075-02）。(2) `Agent::new` 建立 `OutputStyleSet` 後，以 `settings.output_style` 呼叫 `set_selected` 種子，新會話即生效（FR-075-05、AC-075-02）。(3) `system_prompt_parts` 依 `keep_coding_instructions` 與風格來源移除／保留內建 SWE 核心提示（AC-075-06）。`settings.rs` 新增 `outputStyle` 欄位並將 `.claude/settings.local.json` 列入候選路徑（REQ-011、AC-075-01）；`output_style.rs` 實作內建＋自訂風格載入、專案巢狀最近者優先、frontmatter 未知欄位忽略與 YAML 失敗降級（FR-075-01~04、AC-075-03~04）。新增測試分別覆蓋設定種子、大小寫拼錯回退與 keep-coding-instructions 兩分支。無刪除既有行為、無與任務無關改動、未碰觸 scripts／hooks／.claude／.github／AGENTS.md、無憑證或備份暫存檔；agent.rs／slash_commands.rs 僅有未具名使用之匯入（警告級別，工作區無 deny(warnings)，不影響 cargo check）。
