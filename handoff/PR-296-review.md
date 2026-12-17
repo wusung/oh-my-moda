@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-296-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 40e4d64e7e7af843432032dfa8573c973a8a46fa
+**Review：** FAIL
+
+- SA-053｜實作缺陷｜`--teleport` 載入會話後未把傳送狀態寫入 Agent：`teleport_mode`、`teleport_current`、`teleport_origin` 全保留 `Agent::new` 預設值，畫面僅印「傳送模式已啟用」。事實上未進入傳送模態；啟動後裸 `/teleport` 回覆「尚未進入傳送模態」且無法回到啟動時載入的會話，再以 `/teleport <other>` 切換後也找不回來源（`teleport_origin` 為 None）。違反 REQ-053 AC-053-01（進入傳送模式）、AC-053-04（提供從傳送會話返回的方式）與使用者故事「切換到另一個會話後再傳送回來」。app.rs 的 fail-closed 解析（不以 `load_or_create` 自行建立佔位會話）與互動式 `/teleport` 邏輯本身沒問題，缺的是 CLI 啟動路徑把 teleport 目標與來源寫進 Agent 狀態（agent.rs 欄位註解亦說「由 CLI 啟動時設定」）。
+
+其餘：未碰 scripts／hooks、無備份暫存檔、無巢狀重複目錄、無憑證、crates/ 外僅 docs/notes/swe/SA-053.md 筆記；cargo check / cargo test / module_lint 由平台另判。驗收證據 docs/acceptance/SA-053.md 仍是樁版本輸出，非本單可改的範圍。
