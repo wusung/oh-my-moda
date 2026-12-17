@@ -31,3 +31,10 @@
   4dbd22b3 OMMD-WATCH: SA-123 運行中，pane 卡 SA-118 提示未執行 SA-123，零 commit 超過 5 小時
 
 請 triage 執行 `backport-register.sh --seal SA-070-backport-v0.7.0` 完成封存。（已完成：BACKPORT OK SA-070-backport-v0.7.0 cc9ec7443097，triage 已執行 seal。）
+
+**後續清理（2026-12-17）：**
+- `herdr tab close wD:t1JQ` → `{"id":"cli:tab:close","result":{"type":"ok"}}`，swe-20261605 tab 已關閉，釋放 swe 名額
+- `git worktree remove /home/ubuntu/Workspace/oh-my-moda-wt/SA-070-backport-v0.7.0` → worktree 已移除
+- `git branch -D SA-070-backport-v0.7.0` → Deleted branch SA-070-backport-v0.7.0 (was cc9ec7443)，branch 已刪除
+
+**Done：** backport 已封存 SA-070-backport-v0.7.0 @ c3e7d33（2026-12-18 00:34）；PR #290 合入後 release.sh --plan-picks 0.7.0 顯示 backport 取代 4f380db revert（reverts=0）。本單結案。

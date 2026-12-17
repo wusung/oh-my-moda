@@ -43,3 +43,5 @@
 - `ls handoff/archive | grep SA-096` → (無檔案)
 
 **裁決完成：** 2026-12-17
+
+**Done：** PR #275（SA-096-swe-20261604）已於 2026-12-17 23:33 合入 main，本單結案（coordinator 依合併事實補記）。

@@ -3,6 +3,7 @@ use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
+use crate::plan_mode::PlanModeState;
 mod merge_args;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -17,8 +18,7 @@ use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
 use crate::classifier::{ClassifierDecision, classifier_model_from_env};
-/// Check if we should show permission notifications based on mode and prompts
-/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+/// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
     matches!(mode, PermissionMode::AcceptEdits) ||
@@ -26,7 +26,6 @@ fn should_show_permission_notification(mode: &PermissionMode, prompts: &Permissi
     matches!(mode, PermissionMode::BypassPermissions) ||
     (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
 }
-/// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
         "read" => true,
@@ -181,6 +180,8 @@ pub struct AgenticLoop {
     pending_tool_call_ids: Vec<String>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools.
+    pub plan_mode: PlanModeState,
     /// Hooks manager
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
@@ -229,10 +230,12 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
+        let plan_mode = PlanModeState::new(settings.permissions.mode);
         Self {
             model,
             tools,
             settings,
+            plan_mode,
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,
@@ -1136,12 +1139,9 @@ impl AgenticLoop {
                         }
                     }
 
-                    // If we're in plan mode, handle readonly vs non-readonly tools
-                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+                    if self.plan_mode.get() == PermissionMode::Plan {
                         if is_readonly_tool(&tool_call.name, &tool_call.args) {
-                            // Execute readonly tools normally
                         } else {
-                            // For non-readonly tools, return structured placeholder
                             let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
                             guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
                             messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));

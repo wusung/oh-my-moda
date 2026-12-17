@@ -24,3 +24,13 @@
 **來源：** 推進器：分支 `SA-102-swe-20261621` 的 PR #281 第 6 次退回：CI FAIL（run 50088452692）
 **先前退回的 head：** 0ee591930e7a、34258d01cbbf、7fffe4166040、f0dd4732abf4、f6949fc4ae2c（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-102-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 7 次（head 67b189c830b06a07dfd990f6789598adf87f45df）
+**來源：** 推進器：分支 `SA-102-swe-20261621` 的 PR #281 第 7 次退回：與 main 衝突
+**先前退回的 head：** 0ee591930e7a、34258d01cbbf、731e5ba216ae、7fffe4166040、f0dd4732abf4、f6949fc4ae2c（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-102-verify-fail.md）
+**已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 67b189c830b06a07dfd990f6789598adf87f45df 續做|作廢|排除 <理由>`；只對 head 67b189c830b0 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 67b189c830b06a07dfd990f6789598adf87f45df 作廢，從最新 main 重開分支
+理由：分支與 main 反覆衝突（args.rs、commands/mod.rs 等多檔衝突），經過 7 輪退回仍未合入，符合 lead 文件「分支一再與 main 衝突時優先作廢並從最新 main 重開分支」。本地驗證通過的程式碼可重新套用於新分支。PR #281 以 pr_close.py 關閉。
+裁決完成：2026-12-18
