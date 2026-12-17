@@ -719,6 +719,5 @@ async fn run_command(
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
         }
-        Some(Commands::Update) => commands::update::run().await,
     }
 }

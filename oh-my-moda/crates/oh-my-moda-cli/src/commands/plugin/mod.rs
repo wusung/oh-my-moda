@@ -75,17 +75,17 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         PluginCommands::Update { plugin, force } => {
             update::run(plugin, force, &args, &mcp_config);
         }
-        PluginCommands::Validate { path } => {
-            validate::run(path);
+        PluginCommands::Validate { plugin } => {
+            validate::run(plugin);
         }
         PluginCommands::Details { plugin } => {
             details::run(plugin);
         }
         PluginCommands::Init { directory, name, description, author } => {
-            init::run(name, directory, description, author);
+            init::run(directory, name, description, author);
         }
         PluginCommands::New { directory, name, description, author } => {
-            new::run(name, directory, description, author);
+            new::run(directory, name, description, author, &args, &mcp_config);
         }
         PluginCommands::Test { plugin, verbose } => {
             test::run(plugin, verbose);

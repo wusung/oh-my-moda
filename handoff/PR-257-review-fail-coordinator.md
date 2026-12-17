@@ -24,5 +24,3 @@
 
 ## Reply
 **修正完成：** ae138cbf（2026-12-17）。採納意見：`plan_done.py` MARK 要求結尾 `**`，粗體內只允許空白或日期（YYYY-MM-DD[ HH:MM[:SS]]），`**規劃完成：尚未，待補測試**` 不算完成；test_plan_done 補回落否決案例。已以 pr-open.sh 重推，待重新 review。
-
-**Done：** PR #257 head ae138cbf 已於 2026-12-17T00:54Z 由流程合入 main，本單結案。

@@ -57,12 +57,8 @@ pub(crate) fn run() {
 
     let traffic_disabled = non_essential_traffic_disabled();
 
-    // FR-065-03: auto-updates (honors CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC per FR-065-06).
-    if traffic_disabled {
-        writeln!(out, "Auto-updates: disabled").unwrap();
-    } else {
-        writeln!(out, "Auto-updates: enabled").unwrap();
-    }
+    // FR-065-03: auto-updates.
+    writeln!(out, "Auto-updates: disabled").unwrap();
 
     // FR-065-03 / FR-065-06: API connectivity (skipped when traffic is disabled).
     if traffic_disabled {

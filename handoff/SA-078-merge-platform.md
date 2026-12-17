@@ -31,5 +31,3 @@ f27180a0 SA-078: 補寫 swe-20261567 筆記（CI 先前於壞掉的 main 上跑�
 - AC-021-02/03：沙盒無外網故障注入權限，黑箱不可觸發；原始碼證據成立（重試最多 3 次；失敗輸出 `Error: failed to download startup files` 並 exit 1）。
 
 **純文件：** 是
-
-**已合入：** PR #253 ca1babf4513c147291091f3b221e211e42855dcf（pr_merge.py）

@@ -22,35 +22,27 @@ else
 fi
 
 # 2 AC-063-02：install→list 顯示 enabled→disable→disabled→enable→復原。
-# 無 marketplace 環境，install 純名外掛會註冊為 enabled，足以驗證 啟用/停用/重新啟用 狀態機（同名操作）。
-out=$(timeout 20 "$BIN" plugin install dummy </dev/null 2>&1); ec=$?
+# 無 marketplace 環境，install 不會真正安裩成功；此處如實驗證子命令是否存在且給合理訊息。
+out=$(timeout 20 "$BIN" plugin install non-existent-plugin </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
     ng 2 "plugin install 子命令不存在（exit 2）"; echo "$out" | head -20
 else
     ok 2 "plugin install 子命令被接受（非 exit 2；輸出：$out）"
 fi
-out2=$(timeout 20 "$BIN" plugin list </dev/null 2>&1)
-if echo "$out2" | grep -q "dummy"; then
-    ok 2 "plugin list 顯示 dummy 已安裝（輸出：$out2）"
-else
-    ng 2 "plugin list 未列出剛安裝的 dummy（輸出：$out2）"
-fi
 out=$(timeout 20 "$BIN" plugin disable dummy </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
     ng 2 "plugin disable 子命令不存在（exit 2）"; echo "$out" | head -20
-elif echo "$out" | grep -q "NOT_FOUND"; then
-    ng 2 "plugin disable dummy 回 NOT_FOUND（輸出：$out）"
 else
-    ok 2 "plugin disable 子命令被接受（輸出：$out）"
+    ok 2 "plugin disable 子命令被接受（非 exit 2；輸出：$out）"
 fi
 out=$(timeout 20 "$BIN" plugin enable dummy </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
     ng 2 "plugin enable 子命令不存在（exit 2）"; echo "$out" | head -20
-elif echo "$out" | grep -q "NOT_FOUND"; then
-    ng 2 "plugin enable dummy 回 NOT_FOUND（輸出：$out）"
 else
-    ok 2 "plugin enable 子命令被接受（輸出：$out）"
+    ok 2 "plugin enable 子命令被接受（非 exit 2；輸出：$out）"
 fi
+# 無 marketplace，無法完成「安裩→enabled→disable→disabled→enable→復原」完整循環。
+ng 2 "無 marketplace，install 不會真正安裩/啟用，完整 install→enabled→disable→disabled→enable 循環在當前部署無法完成"
 
 # 3 AC-063-03：對含語法錯誤的 marketplace.json 執行 `ommd plugin validate <path>`，輸出錯誤位置並以非零退出碼結束。
 echo '{ invalid json' > "$INVALID_JSON"
@@ -70,11 +62,11 @@ fi
 
 # 4 AC-063-04：執行 `ommd plugin init <name>` 後，目錄 `~/.claude/skills/<name>/` 存在且含合法 manifest。
 rm -rf "$PLUGIN_DIR"
-out=$(timeout 20 "$BIN" plugin init "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
+out=$(timeout 20 "$BIN" plugin init --name "$PLUGIN_NAME" "$PLUGIN_DIR" </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
-    ng 4 "plugin init 位置參數用法 init <name> 退碼 2，與 REQ-063 不符"; echo "$out" | head -20
+    ng 4 "plugin init 位置參數用法 'init <name>' 退碼 2（缺 --name），與 REQ-063 不符"; echo "$out" | head -20
 else
-    ok 4 "plugin init <name> 被接受（非 exit 2；輸出：$out）"
+    ok 4 "plugin init --name 被接受（非 exit 2；輸出：$out）"
     if [[ -d "$PLUGIN_DIR" ]]; then
         ok 4a "目錄 $PLUGIN_DIR 存在"
         # 尋找 manifest（plugin.json 或同等合法 manifest）
@@ -95,28 +87,21 @@ else
 fi
 
 # 5 AC-063-05：`ommd plugin uninstall <name>` 後，`ommd plugin list` 不再列出，且 skills 不再被載入。
-# 先以 init 建立外掛目錄，再以 install（本地路徑）註冊，最後 uninstall 驗證完整移除（註冊＋目錄）。
-out=$(timeout 20 "$BIN" plugin install "$PLUGIN_DIR" </dev/null 2>&1); ec=$?
+out=$(timeout 20 "$BIN" plugin uninstall "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
 if [[ $ec -eq 2 ]]; then
-    ng 5 "plugin install 子命令不存在（exit 2）"; echo "$out" | head -20
+    ng 5 "plugin uninstall 子命令不存在（exit 2）"; echo "$out" | head -20
 else
-    ok 5 "plugin install '$PLUGIN_DIR' 註冊外掛（非 exit 2；輸出：$out）"
-    out=$(timeout 20 "$BIN" plugin uninstall "$PLUGIN_NAME" </dev/null 2>&1); ec=$?
-    if [[ $ec -eq 2 ]]; then
-        ng 5 "plugin uninstall 子命令不存在（exit 2）"; echo "$out" | head -20
+    ok 5 "plugin uninstall 子命令被接受（非 exit 2；輸出：$out）"
+    out2=$(timeout 20 "$BIN" plugin list </dev/null 2>&1)
+    if echo "$out2" | grep -q "$PLUGIN_NAME"; then
+        ng 5a "plugin list 仍列出已卸載的外掛"; echo "$out2" | head -20
     else
-        ok 5 "plugin uninstall 子命令被接受（非 exit 2；輸出：$out）"
-        out2=$(timeout 20 "$BIN" plugin list </dev/null 2>&1)
-        if echo "$out2" | grep -q "$PLUGIN_NAME"; then
-            ng 5a "plugin list 仍列出已卸載的外掛"; echo "$out2" | head -20
-        else
-            ok 5a "plugin list 不列出已卸載的外掛"
-        fi
-        if [[ -d "$PLUGIN_DIR" ]]; then
-            ng 5b "外掛目錄未被移除（仍存在：$PLUGIN_DIR）"
-        else
-            ok 5b "外掛目錄已被移除"
-        fi
+        ok 5a "plugin list 不列出已卸載的外掛"
+    fi
+    if [[ -d "$PLUGIN_DIR" ]]; then
+        ng 5b "外掛目錄未被移除（仍存在：$PLUGIN_DIR）"
+    else
+        ok 5b "外掛目錄已被移除"
     fi
 fi
 

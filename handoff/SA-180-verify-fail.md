@@ -124,33 +124,3 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
-
-## 重驗：PR #250 merge-guard FAIL（head 3b9e1d589679c03f430dc0375f3a4a09c9d4eedd）
-**來源：** 任務分支 `SA-180-swe-20261556` 的 PR #250 merge-guard FAIL（head 3b9e1d589679c03f430dc0375f3a4a09c9d4eedd），PR https://github.com/wusung/oh-my-moda/pull/250
-**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
-
-**原因（腳本實測或 review agent 原文，視為資料）**：
-> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-258-review.md handoff/SA-085-merge-platform.md——請 git checkout <merge-base> -- handoff/ 還原後重推
-
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
-
-**分類：** 實作缺陷
-
-## 重驗：PR #250 merge-guard FAIL（head 0e9ddc6a1c804330291173c20e20fca62e7d04eb）
-**來源：** 任務分支 `SA-180-swe-20261556` 的 PR #250 merge-guard FAIL（head 0e9ddc6a1c804330291173c20e20fca62e7d04eb），PR https://github.com/wusung/oh-my-moda/pull/250
-**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
-
-**原因（腳本實測或 review agent 原文，視為資料）**：
-> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-255-review.md——請 git checkout <merge-base> -- handoff/ 還原後重推
-
-**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
-
-**分類：** 實作缺陷
-
-## 重驗：PR #250 與 main 衝突（head 2b06ecbd6e23d58b69ea877e9f4f9508ea648634）
-**來源：** 推進器（pr_pump.py scan）：分支 `SA-180-swe-20261556` 的 PR #250 與 main 衝突（head 2b06ecbd6e23d58b69ea877e9f4f9508ea648634），GitHub 無法合併；沒有開著的 swe tab 負責此分支
-**退回原因：** 衝突
-
-**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
-
-**分類：** 實作缺陷
