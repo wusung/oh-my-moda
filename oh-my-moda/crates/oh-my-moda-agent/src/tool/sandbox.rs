@@ -41,6 +41,16 @@ pub fn enforce_sandbox(
     Ok(())
 }
 
+/// Bash 呼叫的沙箱拒絕原因（REQ-073）：命中回傳含被拒目標與設定鍵的訊息，否則 None。
+pub fn bash_deny_reason(
+    command: &str,
+    settings: &SandboxSettings,
+    cwd: &Path,
+    home: Option<&Path>,
+) -> Option<String> {
+    enforce_sandbox(command, settings, cwd, home).err()
+}
+
 /// 指令是否在 excludedCommands 中（`*` 表示全部；比對首個空白分隔的執行檔）。
 pub fn is_command_excluded(command: &str, excluded: &[String]) -> bool {
     if excluded.is_empty() {
