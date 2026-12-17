@@ -92,6 +92,25 @@ fn is_write_allowed_defaults_and_overrides() {
 }
 
 #[test]
+fn is_read_allowed_defaults_and_deny() {
+    let s = full_settings();
+    let fs = &s.filesystem;
+    // 預設允許讀取。
+    assert!(is_read_allowed("/home/user/project/ok.txt", fs));
+    assert!(is_read_allowed("/etc/hostname", fs));
+    // denyRead 命中即拒絕（REQ-073 denyRead）。
+    assert!(is_read_allowed("/home/user/secrets/key", fs));
+    assert!(!is_read_allowed("~/.ssh/id_rsa", fs));
+    // deny_read 清空時全允許。
+    let open = SandboxFilesystem {
+        allow_write: vec![],
+        deny_write: vec![],
+        deny_read: vec![],
+    };
+    assert!(is_read_allowed("/etc/passwd", &open));
+}
+
+#[test]
 fn mask_certificate_is_deterministic_and_session_bound() {
     let v1 = mask_certificate("AKIAIOSFODNN7EXAMPLE", "sess-1");
     let v2 = mask_certificate("AKIAIOSFODNN7EXAMPLE", "sess-1");
