@@ -19,3 +19,25 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-281-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0ee591930e7a1c49174c0bf49e18a3cec38819d7
+**Review：** PASS
+
+SA-102（PR #281）：審查完畢，判定 PASS，可合入 main。
+
+逐檔 diff 已全讀（7 檔，+505/-3），與 REQ-102 規格（REQ-102-install-command.md）對應：
+- FR-102-01：`install [options] [target]`，target 為 stable/latest/版本號，預設 latest（InstallArgs，install.rs:119-127）。
+- FR-102-02：下載至同目錄暫存檔後原子替換（apply_install，install.rs:311-324）；latest/stable 經 /latest 端點，特定版本經 /download/{version}（install.rs:246-308），符合 AC-102-01~03。
+- FR-102-03：子命令已接入 app.rs 命令分發（Commands::Install），佇列語義由分發層保證（install.rs 頁首註記），符合 AC-102-04。
+- NFR-102-01：download_to_file 列印下載進度（install.rs:327-355）。
+- NFR-102-02：InstallError 統一 `install:` 前綴錯誤訊息，失敗則 exit(1) 並印「現行安裝未變更」，無使用者輸入導致的 panic/unwrap。
+
+先前兩個退回缺陷已修正並被測試覆蓋：
+- atomic_replace_with_backup 在 fs::rename(exe, prev) 前先判斷 exe.exists()，首次安裝不存在時略過備份（install.rs:360-361）；替換失敗且有現行檔時以 .prev 還原。install/tests.rs 涵蓋「缺少現行執行檔略過備份」與「現行執行檔存在時備份並替換」兩案。
+- args.rs 移除三處欄位分隔空行，回到 800 行（≤ FILE_MAX 800），未寫入 module-baseline，行為不變。
+
+checks.md 自動項目皆無異常：無巢狀重複目錄、無備份/暫存檔、無衝突標記、未動 scripts/hooks/.claude/.github/AGENTS.md、無資源/策略路徑、無憑證；docs/notes/swe/SA-102.md 僅為 swe 筆記，scripts/module-baseline.json 為 lint 基準，皆屬任務相關。
+
+小觀察（非 AC-102 驗收項，不影響本判定）：run() 呼叫 save_install_settings(&install_dir, &version)，實際寫入安裝目錄，與註記所稱「依 REQ-011 設定層級」略不一致；寫入失敗僅印警告，非致命，建議後續修正。
+
+局限：審查為唯讀，未自行執行 cargo check/cargo test；以本單所述本機驗證（module_lint OK 228、cargo check --workspace --tests 通過、cargo test --workspace --no-fail-fast 0 failed）與 CI build/test/lint 及 merge-guard 腳本判定為補充，若 CI 判定失敗則依腳本結果退回修正。
