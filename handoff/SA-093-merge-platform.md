@@ -30,3 +30,5 @@ PR #291 CI lint 失敗（run 50102209535，job=Lint，合入 main 前擋下）�
 - 本機 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全部通過（0 失敗）；`scripts/py/module_lint.py` 為 MODULE-LINT OK。
 
 **未做：** 無。PTY 測試 d018_input_echo 為既往 flaky（重跑 4/4 通過），與本任務無關，不在此 PR 修正範圍。
+
+**已合入：** PR #291 192f6874684dbb6c5a993a8b538497fadfd9accd（pr_merge.py）

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-294-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 4087e29caffbf38d68636c9d3e8078dbc24f6a64
+**Review：** PASS
+
+審查摘要：本 PR 將 pump 規則 3e（backport 分支已封存且 head＝tip，或同分支有較新派工單即視為已結）納入 work_audit 稽核：scripts/py/work_audit.py 匯入 blocker_backport，在 audit_handoffs 的 swe-N.md 分支以 BB.done 判定後以 continue 視為已結，並同步更新檔頭註解；reference/automation.md 規則 15 與 reference/scripts.md 測試列也做了同步說明；scripts/tests/test_work_audit.py 新增 test_backport_ticket_sealed_or_superseded，涵蓋未登記／登記未封存／已封存 head＝tip／重新登記未封存／同分支較新派工單五種情形。自動檢查無備份暫存檔、無衝突標記、無資源／策略路徑、無憑證外洩；commit 訊息與實作一致，blocker_backport.done(default_reg) 的 root/reg/path/since 參數與 Facts.created 回傳相容，無正確性缺陷、無刪除既有行為、無無關改動、無繞過防護，判定 PASS。
