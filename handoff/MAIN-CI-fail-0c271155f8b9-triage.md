@@ -15,3 +15,7 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**不需修：** CI PASS 50245361505，唯一失敗的 job 為 windows-build，屬非阻塞 job（CI 整體綠）。1292d714fa9d..0c271155f8b9 之間僅為 PR #312 合併與 pr_merge 判定提交，無程式碼變更，與 CI 失敗無關。不需 rel-swe 介入，不派修正分支。
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
