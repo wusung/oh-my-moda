@@ -2,9 +2,9 @@
 **PR:** #307 https://github.com/wusung/oh-my-moda/pull/307
 **分支：** D-027-swe-20261680
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-027-swe-20261680
-**Head：** 94e301a760a348a5f4bb67a71e8249abda4bfa19
+**Head：** fd51440e1e00c19ddb2269d411bebec879695418
 **標題：** D-027: 修復 ommd session 與工作樹 task 對應邏輯
-**開立：** task_pr.py 2026-12-18 09:43:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-18 10:00:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-027: 修復 ommd session 與工作樹 task 對應邏輯
