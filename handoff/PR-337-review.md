@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-337-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 9292b3434e2398ff056b9b9183f030e9ee70f994
+**Review：** PASS
+
+SA-110（PR #337）判定為 PASS。本次僅修兩個缺陷，並已依 REQ-091 正確實作：(1) FR-091-02，每回合結束將「條件＋完整對話」（過往歷史＋本輪使用者輸入＋本輪助手輸出 answer，無 history_recorder 時回退為本輪雙向對話）送評估模型，並以 `goal::format_conversation` 組裝；(2) FR-091-01，`set_goal` 對超過 4,000 字元條件回傳 `GoalSetResult::TooLong` 而非誤判為 `Empty`，介面層印出明確的「too long」訊息。現有 `/goal` 查詢、clear 與別名、Met/Impossible 清除並記錄 outcome、評估失敗不誤判為 Impossible（NFR-091-04）等現有行為均保留。靜態檢查確認引用名稱與型別皆正確（`pub use agent::Agent`、`pub mod goal`、`pub mod render`、`pub goal`/`pub model` 欄位、`Model::generate`、`Generation.usage.output_tokens`、`HistoryRecorder::snapshot`）。自動檢查項目皆清：無 crates/ 外 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源/策略路徑、無憑證；`docs/notes/swe/SA-110.md` 為預期的 swe 說明文件。新增 `goal/tests.rs` 9 個測試，符合 AC「goal::tests 9/9」。
+
+未在此 PR 實作（merge單已註明屬其他任務，不列為本 PR 缺陷）：FR-091-07 背景工作閘、FR-091-08 卡死保護、FR-091-09 錯誤分類／「Goal cleared after an unrecoverable error」訊息、FR-091-10 check-in 環境變、FR-091-11 resume 還原、FR-091-13 disableAllHooks 閘。建議由 merge-guard 腳本完成 cargo check / cargo test / module_lint 判定後再合併 main。
