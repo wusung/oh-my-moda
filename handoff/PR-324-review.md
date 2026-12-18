@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** addcdbd9b17d72b1fb785ca079892ecbb9152275
+**Review：** FAIL
+- SA-201｜實作缺陷｜loop_.rs::process_tool_call 新增 `return Ok(None)` / `return Ok(Some(...))`，但函數簽名回傳型別仍為 `Result<String, anyhow::Error>`，型別不符，無法通過 `cargo check`（與合併單宣稱本機通過矛盾，也違反 AC-201-10 `cargo test --workspace` 全綠前提）。
+- SA-201｜實作缺陷｜AC-201-10 要求新增 pty 整合測試覆蓋 AC-01/05/06，但 diff 中無任何新增測試檔，驗收條件未滿足。
+
+貼上合併狀態機與預打答案保留的整體方向符合 REQ-201／FR-201-01/02/05 與 AC-201-01/05 的意圖，但上述兩項為編譯層級與驗收層級的硬缺陷，須在原分支修正後重推再審。
