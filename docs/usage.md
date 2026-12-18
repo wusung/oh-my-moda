@@ -648,3 +648,20 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 `ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
 
 （對應 SA-102 / REQ-102）
+
+### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
+
+`/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
+
+- `--autocompact <THRESHOLD>`：CLI 選項，覆寫 `settings.context.autocompact`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、auto、disabled。
+- `auto`：僅解析不執行（目前標註 reserved / no-op，視窗大小自動決策為 M2 未決項）。
+- `disabled`：關閉自動壓縮，維持原有行為。
+- 壓縮動作在 `run` 與 `run_streaming` 建立訊息前呼叫 `apply_autocompact`，不刪除最近區段。
+
+使用範例：
+```bash
+ommd --autocompact tokens:200000
+ommd --autocompact disabled
+```
+
+（對應 SA-107 / REQ-107）
