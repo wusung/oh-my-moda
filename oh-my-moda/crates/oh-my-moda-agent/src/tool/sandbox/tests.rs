@@ -29,6 +29,7 @@ fn sb(enabled: bool, fs: SandboxFilesystem, net: SandboxNetwork) -> SandboxSetti
         network: net,
         excluded_commands: vec![],
         fail_if_unavailable: false,
+        os_sandbox_available: true,
         allow_unsandboxed_commands: false,
         certificate_masking: SandboxCertificateMasking { paths: vec![] },
     }
@@ -211,4 +212,48 @@ fn is_domain_allowed_matches_and_wildcard() {
     assert!(!is_domain_allowed("github.com", &allowed)); // 不符合 apex 本身
     assert!(!is_domain_allowed("evil.com", &allowed));
     assert!(!is_domain_allowed("example.com", &[])); // 空清單全拒絕
+}
+
+#[test]
+fn unavailable_degrades_without_refusal() {
+    // FR-073-08：OS 層沙箱不可用且 failIfUnavailable=false → 不攔截（降級運行）。
+    let mut s = sb(true, fs_empty(), net_empty());
+    s.os_sandbox_available = false;
+    let c = cwd();
+    let h = home();
+    assert!(bash_deny_reason("touch $HOME/test-sandbox-escape", &s, &c, Some(&h)).is_none());
+    assert!(bash_deny_reason("curl https://example.com", &s, &c, Some(&h)).is_none());
+}
+
+#[test]
+fn unavailable_with_fail_if_unavailable_refuses_all() {
+    // AC-073-04：沙箱初始化失敗且 failIfUnavailable=true → 拒絕所有 shell 命令，
+    // 錯誤訊息指出設定鍵與被拒目標。
+    let mut s = sb(true, fs_empty(), net_empty());
+    s.os_sandbox_available = false;
+    s.fail_if_unavailable = true;
+    let c = cwd();
+    let h = home();
+    let msg = bash_deny_reason("echo hi", &s, &c, Some(&h)).unwrap();
+    assert!(msg.contains("sandbox.failIfUnavailable"), "{msg}");
+    assert!(msg.contains("echo hi"), "{msg}");
+}
+
+#[test]
+fn available_enforces_rules_with_fail_if_unavailable() {
+    // failIfUnavailable=true 但 OS 層沙箱可用時，仍套用一般寫入／網路規則而非一律拒絕。
+    let mut s = sb(true, fs_empty(), net_empty());
+    s.os_sandbox_available = true;
+    s.fail_if_unavailable = true;
+    let c = cwd();
+    let h = home();
+    assert!(bash_deny_reason("touch ./ok.txt", &s, &c, Some(&h)).is_none());
+    assert!(bash_deny_reason("touch $HOME/escape", &s, &c, Some(&h)).is_some());
+    assert!(bash_deny_reason("curl https://example.com", &s, &c, Some(&h)).is_some());
+}
+
+#[test]
+fn unavailable_notice_contains_required_phrase() {
+    // AC-073-08：啟動警告可測試，斷言輸出含 "NO sandbox and NO path isolation"。
+    assert!(super::SANDBOX_UNAVAILABLE_NOTICE.contains("NO sandbox and NO path isolation"));
 }
