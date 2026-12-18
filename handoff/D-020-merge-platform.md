@@ -31,3 +31,5 @@
 **純文件：** 是（crates/ 淨改動為 0，不含程式碼變動；部署與重驗屬 platform／PM 職責）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #357 e36286ede78ef1ad8d72cee6cdcfd1e52d1b12b3（pr_merge.py）

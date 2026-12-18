@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-357-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0d762e6b276c0a58c03587f05c6e8db69e032e24
+**Review：** PASS
+
+D-020：純文件 PR，淨改動 `docs/notes/swe/D-020.md` 六行追記（2026-12-19 swe-20261775 Redo 筆記），`crates/` 無程式碼異動；未動 scripts／hooks／.claude／.github／AGENTS.md；無備份暫存檔、巢狀重複目錄、衝突標記或憑證；未刪除既有行為，亦無與任務無關的改動。內容與合併單驗收條件 #1–#3 及 D-020.md 既有筆記一致；QA 實測 FAIL 歸因於部署建 78bf1e5c 未包含 main 已合入的 D-020 修法，屬過舊建置判定，非本分支程式缺陷。本任務無 REQ 編號，無需對照需求文件。無需釐清，判定 PASS，可合入 main。
