@@ -563,3 +563,36 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
 （對應 SA-202）
+
+### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
+
+`/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
+
+- 檔案位置：`~/.claude/keybindings.json`（`/keybindings` 指令建立/開啟）。頂層為 `bindings` 陣列，每個元素含 `context`（套用情境）與 `bindings`（按鍵→動作映射，`"ctrl+s": null` 解除綁定）。`$schema`、`$docs` 為可選欄位。
+- Action 命名 `namespace:action`（如 `chat:submit`、`app:toggleTodos`）；`command:<name>` 可把任意 slash 指令綁到按鍵（如 `command:compact`）。
+- 修飾鍵：`ctrl|control`、`shift`、`alt|opt|option|meta`、`cmd|command|super|win`，以 `+` 連接；大小寫不敏感（`ctrl+K` ≡ `ctrl+k`）；`shift+<字母>` 表示大寫。
+- chords：以空白分隔（如 `ctrl+k ctrl+x`），相鄰按鍵間隔須在 3 秒內，逾時取消並顯示提示。
+- 特殊鍵：`escape|esc`、`enter|return`、`tab`、`space`、方向鍵、`pageup/pagedown`、`home/end`、`backspace/delete`、`wheelup/wheeldown`。
+- 解除綁定：綁定值設為 `null` 即可（含整組 chord）；要釋出 `ctrl+x` 前綴須逐 context 解除其下所有 chord。
+- 保留鍵（不可改綁）：`Ctrl+C`、`Ctrl+D`、`Ctrl+M`、`Ctrl[`、`Ctrl+I`、`Ctrl+H`、Caps Lock；設定包含保留鍵時驗證階段會回報警告，實際按鍵仍保留原功能。
+- 語法錯誤（如修飾鍵拼錯 `ctl+k`、'+' 旁空白、未知 context/action、保留鍵衝突、同 context 重複綁定）會在 debug 輸出逐條列出，僅略過該 binding，不會使整個檔案失效，CLI 仍能正常啟動。
+- 文字欄位聚焦時，無修飾鍵的可列印字元優先進入文字輸入，不觸發綁定；Ctrl/Alt/Cmd 組合仍觸發。
+- 與 vim 模式獨立運作：vim 處理文字輸入層，keybindings 處理元件層；vim 鍵不可由 keybindings 重映射。
+
+使用範例：
+```json
+{
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+e": "chat:externalEditor",
+        "ctrl+s": null,
+        "ctrl+k ctrl+x": "app:toggleTodos"
+      }
+    }
+  ]
+}
+```
+
+（對應 SA-098 / REQ-078）
