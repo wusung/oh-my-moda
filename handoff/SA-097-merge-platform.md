@@ -1,26 +1,18 @@
 **Task ID:** SA-097
-**PR:** #276 https://github.com/wusung/oh-my-moda/pull/276
-**分支：** SA-097-swe-20261606
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-097-swe-20261606
-**Head：** f1b5d33b897f0dbd9c1b07b868f8f6904178bc30
-**標題：** SA-097: 實作 Vim mode
-**開立：** task_pr.py 2026-12-17 18:56:44（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #314 https://github.com/wusung/oh-my-moda/pull/314
+**分支：** SA-097-swe-20261688
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-097-swe-20261688
+**Head：** f0dbacc0eb6d5381b3638387c2612ed5738cf426
+**標題：** SA-097 Vim mode 實作
+**開立：** task_pr.py 2026-12-18 11:40:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-097 修正 PR #276 與 main 的衝突（merge main），重推同一張 PR
+SA-097 Vim mode 實作（REQ-077）
 
-Task ID: SA-097
-分支：SA-097-swe-20261606
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-097-swe-20261606
-本次修正：在 worktree 執行 `git merge main`（不 rebase／force），僅 crates/oh-my-moda-config/src/settings.rs 發生衝突（SA-097 的 vim 設定區段與 main 的 checkpoint 區段在同一處），兩邊皆保留；補寫 docs/notes/swe/SA-097.md 修正輪筆記（與修正同一個 commit）；移除 settings.rs 一處多餘空行使 module_lint 行數回到基準內（1529 ≤ 基準 1529）。
-原因：PR #276 head 93878daa 與 main 無法自動合併，被擋於合入前（分類：實作缺陷；見 handoff/SA-097-verify-fail.md）。
-git log --oneline main..HEAD：
-f1b5d33b SA-097: 修正 PR #276 與 main 的分支衝突（merge main）
-93878daa SA-097: 實作 Vim mode（REQ-077）
-驗收條件：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0（settings::vim 4 測試、commands::vim 4 測試通過）
-- python3 -I scripts/py/module_lint.py：LINT_EXIT=0，無新違規
-- commit f1b5d33b 訊息含 SA-097；筆記與修正同一個 commit
+- 新增 oh-my-moda-ui 純 domain Vim 模態編輯引擎（vim_mode.rs），支援 INSERT／NORMAL／VISUAL 字元與行模式、導航（h/j/k/l/0/$/G）、x/p/J/u/.、VISUAL y/d/~ 與選取範圍。
+- 測試置於子模組 vim_mode/tests.rs（22 測試皆通過），不碰既有大檔；以字母序在 ui lib.rs 註冊新模組。
+- 設定區段（settings/vim.rs）與 omodd vim 子命令（commands/vim.rs）既有註冊維持不變。
+- cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 全通過（0 失敗）。
+- 模組化 lint MODULE-LINT OK，無新違規。
 
-**已合入：** PR #276 fed61b5a1e4936b8043142c6175bc6e3592b9ea7（pr_merge.py）
+分支：SA-097-swe-20261688，commit f0dbacc0e。

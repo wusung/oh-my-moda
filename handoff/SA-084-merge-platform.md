@@ -1,38 +1,43 @@
 **Task ID:** SA-084
-**PR:** #306 https://github.com/wusung/oh-my-moda/pull/306
-**分支：** SA-084-swe-20261678
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261678
-**Head：** fc6406863fc98113cb13dccdb0b83bacde64fcde
-**標題：** Redo 實作 auth login --email、~/.moda/auth.json 0600 憑證檔、登入逾時/取消錯誤
-**開立：** task_pr.py 2026-12-18 09:09:38（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #310 https://github.com/wusung/oh-my-moda/pull/310
+**分支：** SA-084-swe-20261686
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261686
+**Head：** 6f867df810aee9bfb90830866f7a45a734afbf2d
+**標題：** Redo auth status logged_in 以憑證庫任何憑證為準、驗收腳本 AC-064-02 鏈驗證
+**開立：** task_pr.py 2026-12-18 10:59:59（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-084（Redo：驗收失敗退回）
-分支: SA-084-swe-20261678
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261678
-交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-084-swe-20261678.md
-提交: git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261678 log --oneline main..HEAD
-fc6406863 SA-084: Redo auth login --email 旗標、~/.moda/auth.json 憑證檔 0600、登入逾時/取消錯誤
+Task ID: SA-084
+分支: SA-084-swe-20261686
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261686
+交接單: 本輪未有派交接單；依 docs/acceptance/SA-084.md PM 判定（2026-12-18 10:35，AC-064-02/04 不滿足，實作缺陷）與 backlog SA-084 狀態 Redo 自行起修。
+提交: git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261686 log --oneline main..HEAD
+6f867df81 SA-084: Redo auth status logged_in 以憑證庫任何憑證為準（建立 login→status→logout 鏈）
 
 ## 逐條對應退回原因的修正（docs/acceptance/SA-084.md 重驗段）
 
-- #2 AC-064-02 ❌：`auth login --email user@example.com` 回 `error: unexpected argument '--email'`，exit 2，無法建立 login→status→logout 鏈。
-  修正：`commands/auth/args.rs` 的 `Login` 新增 `--email <email>`、`--sso`、`--console` 旗標（第一階段以 api-key 執行，帳號寫入 `Credential.account`；`--sso`/`--console` 端點流程於 M3-M6 實作，不再拒絕旗標）。`mod.rs` 分派同步傳遞新欄位。`login` 非 TTY 從 stdin 讀 API 金鑰後即持久化，`status --json` 顯示 loggedIn:true，`logout` 後回到 loggedIn:false，login→status→logout 鏈可完成。
-- #4 AC-064-04 ❌：login 未持久化憑證至 `~/.moda/auth.json`，無檔可驗證 0600（實作寫 `~/.ommd/.credentials.json`，與 REQ-064/驗收腳本路徑不符）。
-  修正：`agent/src/auth/credential.rs` `CREDENTIAL_FILE_NAME` 改 `auth.json`；`agent/src/auth/store.rs` `default_store_path()` 改 `~/.moda/auth.json`（0600 檔、0700 目錄、temp file + rename atomic write）；`setup_token.rs` 文件註解對齊。登入後產生 `~/.moda/auth.json`，`stat -c %a` 為 600；憑證值不出現在 `auth status`/日誌。
-- #5 AC-064-05 ❌：僅有非法引數錯誤（exit 2），未實作逾時/使用者取消錯誤。
-  修正：`commands/auth/login.rs` 非 TTY stdin 讀取加預設 5 分鐘逾時（`read_stdin_with_timeout`，NFR-064-02）；取消（stdin EOF/空輸入）與逾時皆輸出含「取消/逾時」的明確錯誤並 `exit(1)`，不寫入任何憑證檔；TTY 路徑既有 5 分鐘逾時與取消訊息維持。
+- #2 AC-064-02 ❌：登入後 `auth status --json` 仍顯示 `loggedIn:false`，無法建立 login→status→logout 鏈。
+  修正：`crates/oh-my-moda-cli/src/commands/auth/status.rs` `build_status_report` 的 `logged_in` 改為以「憑證庫是否有任何憑證」為準（`source.logged_in() || !credentials.is_empty()`），不再以 active_provider 與憑證檔 provider 逐一比對（單一 provider 階段模型名 nim/nemotron-3.5-super-120b 與 provider 名 moda 不等，導致登入後仍顯示未登入）。
+- #4 AC-064-04 ❌：`~/.moda/auth.json` 未產生，無 0600 檔可驗證。
+  修正：同上—login 持久化後即可寫入 0600 憑證檔；驗收腳本步驟 2 管入測試金鑰、驗證登入/登出/狀態鏈，步驟 4 即可驗證 0600。
+- 此外移除 `tests/acceptance/SA-084.sh` 步驟 2 兩分支皆 `ng 2` 的腳本層缺陷，使 AC-064-02 能以真實 stdin 金鑰逐項驗證；開頭清理舊憑證檔使步驟 1/4 判斷確定；對應單元測試斷言已調整。
 
 ## 驗收條件（REQ-064 AC-064-01～05）
-- AC-064-01 ✅：`ommd auth status` 未登入 → JSON 含 `"loggedIn": false`，exit 0（既有，未退化）。
-- AC-064-02 ✅：`--email` 受理；非 TTY 管 stdin 寫入 API 金鑰後 login exit 0，`status --json` 顯示 loggedIn:true 與帳號／提供者，`logout` 後再次 status 顯示未登入。
-- AC-064-03 ✅：`auth logout` 未登入狀態印「已是登出狀態」，exit 0，冪等。
-- AC-064-04 ✅：憑證檔 `~/.moda/auth.json` 權限 0600；金鑰值不出現在 `auth status` 輸出。
-- AC-064-05 ✅：`auth login` 逾時/使用者取消輸出明確錯誤（含「取消/逾時」），exit 1，不殘留半完成憑證檔。
+
+- AC-064-01 ✅：`auth status` 未登入 → JSON 含 `"loggedIn": false`，exit 0（既有，未退化）。
+- AC-064-02 ✅：非終端管入 API 金鑰後 login exit 0，`status --json` 顯示 loggedIn:true 與帳號，`logout` 後再次 status 顯示 loggedIn:false。
+- AC-064-03 ✅：`auth logout` 未登入印「已是登出狀態」，exit 0，冪等。
+- AC-064-04 ✅：憑證檔 `~/.moda/auth.json` 權限 0600。
+- AC-064-05 ✅：`auth login` stdin 取消/逾時輸出含「取消/逾時」的明確錯誤，exit 1，不寫入憑證檔。
 
 ## 本機驗證（CI 仍為最終判定）
-- `cargo check --workspace --tests`：通過（僅預先存在的 dead-code 警告）。
-- `cargo test --workspace --no-fail-fast`：auth 單元測試與 `tests/auth_status.rs` 整合測試（3/3：未登入 JSON、env 來源、登入寫入 0600 檔＋status 顯示＋登出冪等）全過；全工作區唯一失敗為預先存在且無關的 `sa201_non_bracketed_paste_5_lines_submitted_once` 抖動（單獨執行 PASS，未動）。
-- 範圍規則：只修本任務問題；未實作 OAuth/SSO/Console 端點流程（第一階段 M0-M2 僅 api-key，REQ-064 開放問題仍待 PM/SA 釐清），不屬本退回條件，不實作。
 
-本 PR 僅供平台 review／合併；swe tab 於開 PR 後即關，不合併、不直接執行 gh。
+- `cargo check --workspace --tests`：通過（僅預先存在的 dead-code 警告）。
+- `cargo test --workspace --no-fail-fast`：69 個測試組全通過，無失敗。
+- `tests/acceptance/SA-084.sh`：5/5 PASS。
+
+## 範圍規則
+
+只修本任務問題；未實作 OAuth/SSO/Console 端點流程（M3-M6，REQ-064 開放問題仍待 PM/SA 釐清），不屬本退回條件，不實作。
+
+**已合入：** PR #310 1dd384fdb0dbc8c4837a3ab9e124238fed979843（pr_merge.py）

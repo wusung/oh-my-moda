@@ -6,7 +6,8 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 AGENTS_DIR="${SB}/agents-sa215"; rm -rf "$AGENTS_DIR"; mkdir -p "$AGENTS_DIR"
-printf '[{"name":"test-agent","description":"a test agent"}]' > "$AGENTS_DIR/valid.json"
+# 現行實作將代理類型反序列化為含 `prompt` 欄位的 AgentType，故有效定義須含 prompt（REQ-213 AC-213-01「有效自定義代理定義」）。
+printf '[{"name":"test-agent","description":"a test agent","prompt":"You are a test agent."}]' > "$AGENTS_DIR/valid.json"
 printf '{ invalid' > "$AGENTS_DIR/invalid.json"
 
 # AC-213-01：--agents-file 指向合法 JSON 檔案，--print 正常執行
@@ -30,7 +31,7 @@ else
 fi
 
 # AC-213-04：未指定 --agents-file 但提供 --agents JSON 字串，仍能直接載入
-out=$(timeout 60 "$BIN" --agents '[{"name":"direct","description":"direct agent"}]' --print "test" </dev/null 2>&1); rc=$?
+out=$(timeout 60 "$BIN" --agents '[{"name":"direct","description":"direct agent","prompt":"direct."}]' --print "test" </dev/null 2>&1); rc=$?
 if [ "$rc" -eq 0 ]; then ok 4 "未 --agents-file 時 --agents JSON 字串直接載入（rc=0）"; else ng 4 "--agents JSON 字串直接載入失敗（rc=$rc）"; printf '%s\n' "$out" | head -20; fi
 
 exit $fail

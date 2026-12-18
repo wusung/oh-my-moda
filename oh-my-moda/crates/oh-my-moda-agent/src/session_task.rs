@@ -6,13 +6,30 @@
 
 use std::path::Path;
 
-/// 從工作目錄路徑推導 task：工作樹目錄名（如 `SA-078-swe-ommd`）；
-/// 取不到檔名（非工作樹）時回傳 None。
+/// 從工作目錄路徑推導當前任務 ID。
+///
+/// 工作樹目錄名以 `<TaskID>-...` 命名（例如 `SA-204-swe-ommd`、`D-026-swe-20261676`）；
+/// 從 `cwd` 的路徑元件中找到第一個符合 `^[A-Z]+-[0-9]+` 開頭的元件，回傳該元件全名
+/// 作為 `task`；非工作樹目錄回傳 `None`。
 pub fn task_from_cwd(cwd: &Path) -> Option<String> {
-    cwd.file_name()
-        .and_then(|n| n.to_str())
-        .filter(|n| !n.is_empty())
-        .map(|n| n.to_string())
+    cwd.components()
+        .filter_map(|component| component.as_os_str().to_str())
+        .find(|name| is_task_dir(name))
+        .map(|name| name.to_string())
+}
+
+/// 路徑元件是否為任務工作樹目錄：一個或多個大寫 ASCII 字母、連字號、一個或多個 ASCII 數字開頭。
+/// 例如 `SA-204-swe-ommd`、`D-026-swe-20261676` 為任務目錄；`oh-my-moda`、`SA-` 不是。
+fn is_task_dir(name: &str) -> bool {
+    let letters = name.chars().take_while(|c| c.is_ascii_uppercase()).count();
+    if letters == 0 {
+        return false;
+    }
+    // 所有前導字母皆為 ASCII，以 bytes 切片不會切中多位元組字元。
+    let rest = &name.as_bytes()[letters..];
+    rest.starts_with(b"-")
+        && rest.get(1..)
+            .is_some_and(|digits| digits.first().map_or(false, u8::is_ascii_digit))
 }
 
 /// fail-closed 對應驗證：session task 與 cwd task 必須相符，否則拒絕跨任務復用。

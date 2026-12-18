@@ -1,7 +1,7 @@
 use crate::*;
 use crate::paste::{
-    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, strip_zero_width,
-    default_cache_dir, PasteState,
+    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
+    strip_zero_width, default_cache_dir, PasteState,
 };
 use oh_my_moda_cli::line_input::NextLine;
 use std::io;
@@ -509,6 +509,59 @@ fn stdin_has_buffered_data() -> bool {
 fn stdin_has_buffered_data() -> bool {
     false
 }
+
+/// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的
+/// ESC[201~ 是否已到達 pty slave（一次性寫入時可能尚未就緒），避免貼上結束
+/// 標記被 drain 過早斷開而遺失（REQ-201 AC-201-01）。
+#[cfg(unix)]
+fn try_read_stdin_line() -> Option<String> {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    if unsafe { libc::poll(&mut pfd, 1, 0) } > 0 && pfd.revents & libc::POLLIN != 0 {
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(0) => None,
+            Ok(_) => Some(line),
+            Err(_) => None,
+        }
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn try_read_stdin_line() -> Option<String> {
+    None
+}
+
+/// 完成一個跨多次 read_line 的 bracketed paste。`buf` 已剔除 ESC[200~ 且含貼上內容
+/// 與 ESC[201~；將貼上內容折疊並與 `before`（200~ 前的一般文字）和 `after`
+///（201~ 後的文字）合併為單一輸入單元（FR-201-02，AC-201-01/03）。
+fn complete_bracketed(
+    before: String,
+    buf: &str,
+    paste_state: &mut PasteState,
+    inputs: &mut Vec<String>,
+) {
+    let pos = buf.find(BRACKETED_PASTE_END).expect("bracketed end marker must be present");
+    let paste_text = buf[..pos].to_string();
+    let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
+    let folded = fold_paste(paste_state, &paste_text);
+    // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
+    //（REQ-201 FR-201-01／AC-201-01），讓終端螢幕可觀察到貼上已被折疊。
+    if is_oversized(&paste_text) {
+        println!("{folded}");
+        let _ = io::stdout().flush();
+    }
+    let combined = before + &folded + &after;
+    inputs.push(combined);
+}
+
 /// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
 ///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
 ///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
@@ -527,11 +580,8 @@ fn process_stdin_line(
         // 續接跨多次 read_line 的 bracketed paste 內容。
         buf.push_str(raw);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
-            let paste_text = buf[..pos].to_string();
-            let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-            let combined = std::mem::take(before) + &fold_paste(paste_state, &paste_text) + &after;
-            *paste_session = None;
-            inputs.push(combined);
+            let (before, buf) = paste_session.take().unwrap();
+            complete_bracketed(before, &buf, paste_state, inputs);
         }
         // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
         return;
@@ -546,7 +596,17 @@ fn process_stdin_line(
             let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
             inputs.push(before.to_string() + &fold_paste(paste_state, &paste_text) + &after);
         } else {
-            *paste_session = Some((before.to_string(), rest.to_string()));
+            let mut rest = rest.to_string();
+            // 一次性寫入時 ESC[201~ 可能尚未到達 pty slave；立即非阻塞重試一次，
+            // 避免貼上結束標記遺失而導致多行貼上被逐行提交（REQ-201 AC-201-01）。
+            if let Some(extra) = try_read_stdin_line() {
+                rest.push_str(&extra);
+            }
+            if rest.contains(BRACKETED_PASTE_END) {
+                complete_bracketed(before.to_string(), &rest, paste_state, inputs);
+            } else {
+                *paste_session = Some((before.to_string(), rest));
+            }
         }
         return;
     }
@@ -556,7 +616,14 @@ fn process_stdin_line(
     // 合併為一行，避免單行輸入（如 /exit）被回聲重複後誤判為多行貼上而不予提交。
     let raw = collapse_echo_duplicate(raw);
     if raw.chars().filter(|&c| c == '\n').count() >= 2 {
-        inputs.push(fold_paste(paste_state, &raw));
+        let folded = fold_paste(paste_state, &raw);
+        // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
+        //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
+        if is_oversized(&raw) {
+            println!("{folded}");
+            let _ = io::stdout().flush();
+        }
+        inputs.push(folded);
     } else {
         inputs.push(raw.to_string());
     }

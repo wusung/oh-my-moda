@@ -3,9 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use uuid::Uuid;
 
 use crate::session_task::{task_compatible, task_from_cwd};
-use uuid::Uuid;
 
 /// On-disk representation of a stored session (one JSON file per session).
 #[derive(Debug, Clone, Serialize, Deserialize)]
