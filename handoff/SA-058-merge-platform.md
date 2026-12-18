@@ -1,37 +1,32 @@
 **Task ID:** SA-058
-**PR:** #197 https://github.com/wusung/oh-my-moda/pull/197
-**分支：** SA-058-swe-20261467
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261467
-**Head：** 66b30fff1a1dd6dc5c01aba6e4ced083b84d4473
-**標題：** Redo SA-058 --no-chrome：原始碼已符合 REQ-058，驗收失敗歸因於部署二進位舊版
-**開立：** task_pr.py 2026-12-16 14:07:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #320 https://github.com/wusung/oh-my-moda/pull/320
+**分支：** SA-058-swe-20261701
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261701
+**Head：** 324782b6c777a7eca90b2d985fe11dacbd22a14b
+**標題：** Redo 補寫 SA-058 swe 筆記，記錄 AC-058 驗收退回根因與教訓
+**開立：** task_pr.py 2026-12-18 15:16:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Redo SA-058 --no-chrome 驗收退回
-
 Task ID: SA-058
-Branch: SA-058-swe-20261467
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261467
-Dispatch: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-058-swe-20261467.md
-Notes: oh-my-moda/docs/notes/swe/SA-058.md
+分支: SA-058-swe-20261701
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261701
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-058-swe-20261701.md
+git log --oneline main..HEAD:
+324782b6c SA-058: Redo 補寫 SA-058 swe 筆記，記錄 AC-058 驗收退回根因與教訓
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-058-swe-20261467 log --oneline main..HEAD`:
-66b30fff SA-058: Redo --no-chrome 驗收退回歸因於部署二進位 78bf1e5c 舊版，原始碼已實作並通過 cargo check／test，補交 swe 筆記
+## 逐條對應退回原因的修正
+驗收檔 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-058.md 三條 AC（AC-058-01/02/03）此前於部署二進位 78bf1e5c 以 `error: unexpected argument '--no-chrome' found` rc=2 失敗；PM（2026-12-18）判定為實作缺陷，非需求待釐清。
 
-退回原因（docs/acceptance/SA-058.md）：
-AC-058-01/02/03 三項於部署二進位 78bf1e5c 以 `error: unexpected argument '--no-chrome' found` rc=2 終止；PM 判定 ACCEPTANCE FAIL（實作缺陷，2026-12-16 12:14:52）。
+根因：部署二進位與沙盒原始碼 main @ 600f5ab3 不一致（--no-chrome 旗標未於部署建出現；deployed.json tasks 欄位不含 SA-058）。原始碼層面已於 65d398e2 實作：
+- crates/oh-my-moda-cli/src/args.rs 定義 `--chrome` 與 `--no-chrome`，`--no-chrome` 優先；`chrome_enabled()` 為 `chrome && !no_chrome`（args.rs:285-293, 400-406）。
+- crates/oh-my-moda-cli/tests/no_chrome.rs 三則 AC 整合測試分別對應 AC-058-01/02/03。
+- Codebase 無 Chrome 瀏覽器介面啟動路徑，預設即不啟動 Chrome，符合 FR-058-03 / NFR-058-03。
 
-本輪修正（逐條對應退回原因）：
-- 原始碼端：無需修改。crates/oh-my-moda-cli/src/args.rs 已含 `--chrome`/`--no-chrome`（`chrome_enabled()` = `chrome && !no_chrome`，--no-chrome 優先；commit 65d398e2，PR #162 已合入 GitHub 35f56920）；crates/oh-my-moda-cli/tests/no_chrome.rs 三則 AC 整合測試已就緒。
-- 驗收失敗歸因於部署二進位 78bf1e5c 為舊版建置，未包含 main 實作（deployed.json tasks 欄位不含 SA-058），屬平台部署問題，非原始碼缺陷，不在本輪實作範圍。
+本 Redo 輪無原始碼行為改動，僅補寫 docs/notes/swe/SA-058.md 筆記（結果、根因、教訓），與修正同一個 commit（324782b6c）。
 
-驗收條件（源碼端已滿足，tests/no_chrome.rs 三例皆通過）：
-- AC-058-01：接受 --no-chrome 旗標（no_chrome_flag_is_accepted）。
-- AC-058-02：`--chrome --no-chrome` 併用不被 clap 拒絕，--no-chrome 優先（chrome_and_no_chrome_together_are_accepted）。
-- AC-058-03：未指定選項時行為不變（no_option_behaviour_unchanged）。
+## 驗收條件
+- `cargo check --workspace --tests`：通過（EXIT=0）
+- `cargo test --workspace --no-fail-fast`：全區 0 失敗（EXIT=0）
+- `cargo test -p oh-my-moda-cli --test no_chrome`：3 passed，AC-058-01/02/03 全通過
 
-驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全區 0 失敗；`cargo test -p oh-my-moda-cli --test no_chrome`：3 passed, 0 failed。
-
-**純文件：** 是
-
-**已合入：** PR #197 3b34a750497b7cf42e08123b5b83968ae093cebf（pr_merge.py）
+純文件：是（僅增補 swe 筆記，無行為改動）。
