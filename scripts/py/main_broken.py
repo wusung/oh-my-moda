@@ -11,6 +11,14 @@ A. PR 不背鍋（pr-land.sh 的 pr/*、pr_merge.py 的 task／fix PR）：PR �
      照舊走 FAIL／退回，訊息附 green_hint：「main 已修好，請併最新 main 後重推觸發新 CI」（PR 的舊 run 跑在壞掉的 main 上，gh run rerun 沿用舊的
      merge ref 沒用，要新 push 才有新 CI）。pr/* 由 pr-land.sh 的 FAIL 通知（pr_lib.land_fail_msg）帶到 coordinator；task／fix 寫進 verify-fail，
      推進器規則 10 以 swe-fix-start.sh 開 swe（只在 main 轉綠後才發生）。
+A2. 多分支共同失敗（2026-12-19：main 的 instance 測試有跨 process 競態，但 main 近期只改文件、CI 略過 cargo test 而一直綠，
+   main_state 看不到；PR #351（純腳本）與 SA-201 都被判 CI NEWFAIL 退回、task PR 被算輪數）：與 main 不相同時再查 shared_fail：
+   PR 側最後一行為 tests=／NEWFAIL（失敗測試鍵 K）、ci-result 的 RUN 行有 branch=B → 本 repo 最近 pull_request run（快取 MAIN_TTL 秒）中，
+   每個其他 head 分支取最新一個已完成的 run，結論 failure／timed_out 且在 SHARED_HOURS 內者（最多 SHARED_MAX_RUNS 個），以
+   ci-result.sh --sha <該 run 的 head> --timeout 0 取 FAILED 鍵（以 run id 快取 .pump/run-fail-<run>）；K 的每個鍵連同 B 都在至少
+   SHARED_BRANCHES 個不同分支失敗 → 視為 main 共同失敗：PR WAIT「多分支共同失敗…等 main 修好」（不退回、不寫 verify-fail、不算輪數、不通知作者），
+   記 .pump/main-broken-<n>（main 欄寫 shared）、寫／追加 handoff/CI-shared-fail-lead.md（同一張單：已列過的 run 不重複追加）。
+   其他分支修好（併 main 重推後最新 run 不再失敗）或超過 SHARED_HOURS → 不再成立，照舊退回並附 green_hint。
 B. MAIN-CI-fail 修正單自動開 worktree、優先派：
    fix-worktree <ID> <label>：ID 為 MAIN-CI-fail-<sha> 時從 origin/main 開 <ROOT>-wt/<ID>-<label>（分支 <ID>-<label>，--no-track），印路徑
      （swe-fix-start.sh 找不到既有 worktree 時呼叫；swe 名額可超過 CAP 1 個，見 swe-fix-start.sh）。
@@ -28,6 +36,7 @@ C. main 紅了卻沒有單（red_triage；fix-dispatch 沒有派 swe 時接著�
       main_broken.py --root R state | fix-worktree <ID> <label> | fix-dispatch
 輸出：fix-dispatch 最後一行 MAINFIX NONE | MAINFIX SKIP <ID> <原因>（已修：MAINFIX SKIP <ID> 已修（…））| MAINFIX TRIAGE <ID> <單路徑> | MAINFIX <swe-fix-start.sh 最後一行>；fix-worktree 失敗 → stderr 原因、exit 1。
 """
+import datetime
 import glob
 import json
 import os
@@ -44,6 +53,10 @@ FIX_RETRY = 300
 FIX_DAYS = 7
 MAIN_FIX_RE = re.compile(r"^MAIN-CI-fail-[0-9a-f]{7,40}$")
 FAILED_CONCL = ("failure", "timed_out")
+SHARED_HOURS = 24      # 其他分支的失敗 run 多久內算數
+SHARED_BRANCHES = 2    # 同一失敗測試至少在幾個不同 head 分支失敗（含本 PR）才算 main 共同失敗
+SHARED_MAX_RUNS = 6    # 每次最多查幾個其他分支的失敗 run（各一次 ci-result.sh，以 run id 快取）
+SHARED_TICKET = "CI-shared-fail-lead.md"
 
 
 def _repo(ctx):
@@ -152,9 +165,11 @@ def pr_wait(ctx, n, head, pr_out, write=True, now=None):
     if not re.match(r"^CI (FAIL \S+ (job=|abort=|tests=|build )|NEWFAIL )", last):   # 可比對的失敗才查 main（不浪費 gh 呼叫）
         return ""
     st = main_state(ctx, now=now, write=write)
-    if not same_as_main(pr_out, st):
+    same = same_as_main(pr_out, st)
+    shared = None if same else shared_fail(ctx, n, pr_out, write=write, now=now)   # main 看不到（例：只改文件略過 cargo test）→ 查其他分支
+    if not same and not shared:
         return ""
-    sha, run = st.get("sha", "?"), st.get("run", "?")
+    sha, run = ("shared", shared[0]) if shared else (st.get("sha", "?"), st.get("run", "?"))
     if write:
         rec = f"{head} {sha} {run}\n"
         mk = marker(ctx, n)
@@ -168,8 +183,112 @@ def pr_wait(ctx, n, head, pr_out, write=True, now=None):
                 mk.write_text(rec, encoding="utf-8")
             except OSError:
                 pass
-            ctx.log("pr", f"PR #{n}（head {head[:7]}）CI 失敗與 main {sha[:12]}（run {run}）相同 → WAIT，不退回：{L.safe_text(last, 200)}")
+            ctx.log("pr", f"PR #{n}（head {head[:7]}）CI 失敗與 {'其他分支共同失敗' if shared else 'main ' + sha[:12]}（run {run}）相同 → WAIT，不退回：{L.safe_text(last, 200)}")
+    if shared:
+        return (f"CI 失敗為多分支共同失敗（{shared[1]}；main CI 可能因只改文件略過 cargo test 而看不到），不是此 PR 的錯，"
+                f"不必在分支修：等 main 修好後自動重新判定（handoff/{SHARED_TICKET}）")
     return f"CI 失敗與 main 相同（main {sha[:12]} 壞了，run {run}；等 main 修好後自動重新判定）"
+
+
+def _cached(path, now, ttl, fetch):
+    """JSON 快取（ttl=None：永久；fetch 回 None 不寫）。"""
+    try:
+        if ttl is None or now - path.stat().st_mtime < ttl:
+            return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        pass
+    v = fetch()
+    if v is not None:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps(v), encoding="utf-8")
+        except OSError:
+            pass
+    return v
+
+
+def other_failed_runs(ctx, repo, branch, now):
+    """本 repo 最近 pull_request run：其他 head 分支各取最新一個已完成者，失敗且在 SHARED_HOURS 內 → [(run id, head sha, 分支)]（新到舊）| None。"""
+    wf = os.environ.get("CI_WORKFLOW") or "ci.yml"
+    j = _cached(ctx.pump_dir / "shared-pr-runs", now, MAIN_TTL,
+                lambda: L.run_json(["gh", "api", f"repos/{repo}/actions/workflows/{wf}/runs?event=pull_request&status=completed&per_page=100"], cwd=str(ctx.root)))
+    runs = j.get("workflow_runs") if isinstance(j, dict) else None
+    if not isinstance(runs, list):
+        return None
+    seen, out = set(), []
+    for r in sorted((r for r in runs if isinstance(r, dict)), key=lambda r: str(r.get("created_at") or ""), reverse=True):
+        b, sha = str(r.get("head_branch") or ""), str(r.get("head_sha") or "")
+        if (r.get("head_repository") or {}).get("full_name") != repo or r.get("status") != "completed" or not b or b == branch or b in seen:
+            continue
+        seen.add(b)
+        try:
+            age = now - datetime.datetime.fromisoformat(str(r.get("created_at")).replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            continue
+        if r.get("conclusion") in FAILED_CONCL and age <= SHARED_HOURS * 3600 and re.fullmatch(r"[0-9a-f]{40}", sha):
+            out.append((str(r.get("id")), sha, b))
+    return out[:SHARED_MAX_RUNS]
+
+
+def run_fail_tests(ctx, repo, run, sha, now):
+    """該 run 的 head 上 ci-result.sh 的 FAILED 鍵（完成的 run 不變，永久快取 .pump/run-fail-<run>）→ list | None。"""
+    def fetch():
+        rc, o, _ = L.run(["bash", str(ctx.root / "scripts" / "ci-result.sh"), "--sha", sha, "--timeout", "0"], timeout=600, env={"CI_REPO": repo})
+        return parse_ci(o)["tests"] if rc in (0, 1) else None
+    return _cached(ctx.pump_dir / f"run-fail-{re.sub(r'[^0-9]', '', run)}", now, None, fetch)
+
+
+def shared_fail(ctx, n, pr_out, write=True, now=None):
+    """PR 的失敗測試在 ≥ SHARED_BRANCHES 個不同分支（含本 PR）最近的失敗 run 都出現 → (run 清單, 說明)；否則 None。"""
+    now = now or time.time()
+    m = re.match(r"^CI (?:FAIL \S+ tests=[0-9]+|NEWFAIL [0-9]+) (\S+)", L.last_line(pr_out))
+    b = re.search(r"^RUN [0-9]+ commit=[0-9a-f]+ branch=(\S+)", pr_out or "", re.M)
+    keys = sorted({k for k in m.group(1).split(",") if k}) if m else []
+    if not keys or not b or "<invalid>" in ",".join(keys):
+        return None
+    repo = _repo(ctx)
+    others = other_failed_runs(ctx, repo, b.group(1), now) if repo else None
+    hits = {}   # 鍵 → [(run, 分支)]
+    for run, sha, br in others or []:
+        for k in set(run_fail_tests(ctx, repo, run, sha, now) or []) & set(keys):
+            hits.setdefault(k, []).append((run, br))
+    if any(len({br for _, br in hits.get(k, [])}) + 1 < SHARED_BRANCHES for k in keys):
+        return None
+    runs = sorted({run for k in keys for run, _ in hits[k]})
+    brs = sorted({br for k in keys for _, br in hits[k]})
+    why = f"{','.join(keys)} 也在 {'、'.join(brs)} 失敗，run {','.join(runs)}"
+    if write:
+        shared_ticket(ctx, n, b.group(1), pr_out, keys, hits)
+    return ",".join(runs), why
+
+
+def shared_ticket(ctx, n, branch, pr_out, keys, hits):
+    """handoff/CI-shared-fail-lead.md：不存在 → 建立；存在 → 只追加還沒列過的 PR／run（同一張單去重）。"""
+    t = ctx.handoff / SHARED_TICKET
+    run = (re.search(r"^RUN ([0-9]+) ", pr_out or "", re.M) or [None, "?"])[1]
+    rows = {run: f"- PR #{n}（{branch}）run {run}：{','.join(keys)}"}
+    for k in keys:
+        for r, br in hits[k]:
+            rows.setdefault(r, f"- {br} run {r}：" + ",".join(x for x in keys if r in {y for y, _ in hits[x]}))
+    try:
+        old = t.read_text(encoding="utf-8")
+    except OSError:
+        old = ""
+    new = [x for r, x in rows.items() if f"run {r}：" not in old]   # 已列過的 run 不重複追加
+    if old and not new:
+        return
+    if old:
+        t.write_text(old.rstrip("\n") + "\n" + "\n".join(f"{x}（追加 {time.strftime('%m-%d %H:%M')}）" for x in new) + "\n", encoding="utf-8")
+    else:
+        t.write_text("\n".join([
+            "**Task ID:** CI-shared-fail", "**From:** 推進器（main_broken.py pr-wait，自動）", f"**To:** lead（{L.LEAD_PANE}）",
+            f"**Background:** 同一批測試在 ≥{SHARED_BRANCHES} 個不同分支的 PR CI 都失敗（{SHARED_HOURS} 小時內），判為 main 共同失敗"
+            "（main 近期 CI 可能只改文件、略過 cargo test 而看不到）。相關 PR 一律 WAIT，不退回、不算輪數。失敗的 PR／run（新的會追加在下方）：",
+            *rows.values(), "**Steps:**",
+            f"1. Bash `bash {ctx.root}/scripts/ci-result.sh --sha origin/main --timeout 0 2>&1 | tail -20` 與上列 run 的 log，確認是 main 本身的問題。",
+            "2. 裁決修法並派工（修正走 task PR）；修好前因此被退回的 task PR 不是實作缺陷，退回輪次一併裁決。",
+            "3. 裁決與派出的單寫在本單 Reply。", "", "## Reply", ""]), encoding="utf-8")
+    ctx.log("pump", f"PR #{n} CI 失敗為多分支共同失敗（{','.join(keys)}）→ {t}")
 
 
 def green_hint(ctx, n, head):
@@ -180,7 +299,8 @@ def green_hint(ctx, n, head):
         return ""
     if len(p) < 2 or p[0] != head:
         return ""
-    return (f"此 head 的 CI 失敗先前與 main {p[1][:12]} 相同（main 壞了）；main 已修好，但 PR 的 CI 是在壞掉的 main 上跑的："
+    src = "其他分支共同失敗" if p[1] == "shared" else f"main {p[1][:12]} 相同"
+    return (f"此 head 的 CI 失敗先前與{src}（main 壞了）；main 已修好，但 PR 的 CI 是在壞掉的 main 上跑的："
             "請在分支 git merge origin/main（不 rebase）後重推（pr/*：pr-open.sh；task／fix：task_pr.py open）觸發新 CI，再看是否仍失敗。")
 
 

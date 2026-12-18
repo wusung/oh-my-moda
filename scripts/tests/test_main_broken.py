@@ -186,6 +186,60 @@ class Dispatch(Base):
         self.assertEqual((r.returncode, r.stdout), (1, ""))
 
 
+class Shared(Base):
+    """2026-12-19：main 只改文件、CI 略過 cargo test 而綠，instance 測試競態讓所有 PR 都 NEWFAIL → 多分支共同失敗不算 PR 的錯。"""
+    NOW = 1_800_000_000
+    PR = "RUN 50 commit=" + "1" * 40 + " branch=pr/x\nFAILED cli::t_a\nFAILED cli::t_b\nCI NEWFAIL 2 cli::t_a,cli::t_b run=50 base=40\n"
+
+    def runs(self, *rs):
+        iso = lambda age: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(self.NOW - age))
+        return {"workflow_runs": [dict(id=i, head_branch=b, head_sha=c * 40, status="completed", conclusion=k, created_at=iso(age),
+                                       head_repository={"full_name": "me/r"}) for i, b, c, k, age in rs]}
+
+    def go(self, j, fails, write=True):
+        ci = lambda cmd, *a, **k: REAL_RUN(cmd, *a, **k) if cmd[0] == "git" else (1, "".join(f"FAILED {t}\n" for t in fails[cmd[3][0]]) + "CI FAIL 1 tests=1 x\n", "")
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(M, "main_state", return_value={"status": "pass"}), \
+                mock.patch.object(L, "run_json", return_value=j), mock.patch.object(L, "run", side_effect=ci) as r:
+            w = M.pr_wait(self.ctx, 351, "1" * 40, self.PR, write=write, now=self.NOW)
+        return w, [c[0][0] for c in r.call_args_list]
+
+    def test_shared_wait_ticket_dedup(self):
+        j = self.runs((61, "SA-201-swe-1", "b", "failure", 600), (60, "SA-201-swe-1", "c", "failure", 900),   # 同分支只取最新
+                      (59, "pr/x", "d", "failure", 300), (58, "SA-9-swe-2", "e", "success", 100))   # 本分支、綠的分支不算
+        w, calls = self.go(j, {"b": ["cli::t_a", "cli::t_b", "cli::t_c"]})
+        self.assertIn("多分支共同失敗", w)
+        self.assertIn("SA-201-swe-1", w)
+        self.assertEqual([c[3] for c in calls], ["b" * 40], "只查其他分支最新的失敗 run")
+        self.assertEqual(M.marker(self.ctx, 351).read_text().split()[1:], ["shared", "61"])
+        self.assertIn("其他分支共同失敗", M.green_hint(self.ctx, 351, "1" * 40))
+        t = (self.root / "handoff" / M.SHARED_TICKET).read_text()
+        self.assertIn("- PR #351（pr/x）run 50：cli::t_a,cli::t_b", t)
+        self.assertIn("- SA-201-swe-1 run 61：cli::t_a,cli::t_b", t)
+        self.assertIn(f"**To:** lead（{L.LEAD_PANE}）", t)
+        w2, calls = self.go(j, {})
+        self.assertEqual((w2, calls), (w, []), "run 結果與清單都用快取")
+        self.assertEqual((self.root / "handoff" / M.SHARED_TICKET).read_text(), t, "已列過的 run 不重複追加")
+        M.shared_ticket(self.ctx, 400, "SA-7-swe-3", "RUN 70 commit=f branch=SA-7-swe-3\n", ["cli::t_a"], {"cli::t_a": [("61", "SA-201-swe-1")]})
+        t2 = (self.root / "handoff" / M.SHARED_TICKET).read_text()
+        self.assertEqual(t2.count("run 61："), 1)
+        self.assertIn("- PR #400（SA-7-swe-3）run 70：cli::t_a（追加", t2)
+
+    def test_not_shared(self):
+        j = self.runs((61, "SA-201-swe-1", "b", "failure", 600))
+        self.assertEqual(self.go(j, {"b": ["cli::t_a"]})[0], "", "t_b 只有本 PR 失敗 → 照舊退回")
+        (self.ctx.pump_dir / "shared-pr-runs").unlink()
+        old = self.runs((61, "SA-201-swe-1", "b", "failure", M.SHARED_HOURS * 3600 + 60))
+        self.assertEqual(self.go(old, {"b": ["cli::t_a", "cli::t_b"]}), ("", []), "超過 SHARED_HOURS 不算")
+        self.assertFalse((self.root / "handoff" / M.SHARED_TICKET).exists())
+
+    def test_status_mode_and_no_branch(self):
+        j = self.runs((61, "SA-201-swe-1", "b", "failure", 600))
+        self.assertTrue(self.go(j, {"b": ["cli::t_a", "cli::t_b"]}, write=False)[0])
+        self.assertFalse((self.root / "handoff" / M.SHARED_TICKET).exists())
+        self.assertFalse(M.marker(self.ctx, 351).exists())
+        self.assertIsNone(M.shared_fail(self.ctx, 1, "CI NEWFAIL 1 cli::t_a run=1 base=2\n", now=self.NOW), "沒有 branch= 不查")
+
+
 class Resolved(unittest.TestCase):
     """2026-12-17：已修的 MAIN-CI-fail 單（PR 紀錄已歸檔／分支已合併／之後 main 綠過）不再派 swe；main 紅了卻沒有單 → triage 單。"""
     def setUp(self):
