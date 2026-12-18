@@ -239,3 +239,16 @@ fn mode_indicators() {
     assert_eq!(Mode::VisualChar.indicator(), "-- VISUAL --");
     assert_eq!(Mode::VisualLine.indicator(), "-- VISUAL LINE --");
 }
+
+#[test]
+fn visual_paste_multiline_returns_to_normal() {
+    // 多行貼上（register 含換行）不得殘留 VISUAL 模式與錨點
+    let mut e = editor("abc\ndef\nghi");
+    e.mode = Mode::VisualChar;
+    e.anchor = Some((0, 0));
+    e.cursor = (0, 3);
+    e.register = "x\ny".to_string();
+    assert_eq!(e.handle_key(Key::Char('p'), 0), Action::Edited);
+    assert_eq!(e.mode(), Mode::Normal);
+    assert_eq!(e.anchor, None);
+}

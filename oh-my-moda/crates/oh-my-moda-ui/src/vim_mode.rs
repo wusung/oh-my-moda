@@ -564,6 +564,9 @@ impl VimEditor {
             out.extend(self.lines[row + 1..].iter().cloned());
             self.lines = out;
             self.cursor = (row, pre.len() + reg.len());
+            self.mode = Mode::Normal;
+            self.anchor = None;
+            self.clamp_cursor();
             return;
         } else {
             self.register.clone()
