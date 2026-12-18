@@ -2,9 +2,9 @@
 **PR:** #344 https://github.com/wusung/oh-my-moda/pull/344
 **分支：** SA-088-swe-20261750
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-088-swe-20261750
-**Head：** 02e0f8a63ef48d074f6a06f000fc1838126d356f
+**Head：** fd90150898704598aed4d5b9898f87ddd3a15d4d
 **標題：** Redo 確認 import 子命令原始碼完整，補 redo 筆記
-**開立：** task_pr.py 2026-12-19 00:00:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 00:16:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-088
@@ -31,3 +31,5 @@
 5 條均以「部署二進位未編入 import」判 ❌；本 redo 確認原始碼與測試皆正確，將 deploy 對不上回報 release/flow line，不在 swe worktree 誤改無關程式碼。未實作任何程式碼變更。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #344 317134181213728b5da0869cc07f971f0a4862b8（pr_merge.py）

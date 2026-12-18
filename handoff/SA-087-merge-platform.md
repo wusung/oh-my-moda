@@ -27,3 +27,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-087-swe-20261747
 驗收條件：REQ-067 AC-067-01（config 與 defaults 等價）、AC-067-02（自訂 allow 與 reset -y 回預設）、AC-067-03（defaults --label bash 過濾）、AC-067-04（reset 無 -y 非互動拒絕）、AC-067-05（reset -y 設定檔無 autoMode 為 no-op exit 0）。
 
 **純文件： 是**
+
+**已合入：** PR #343 81686247090c82e28f00f0a7446834bdc09cc98b（pr_merge.py）
