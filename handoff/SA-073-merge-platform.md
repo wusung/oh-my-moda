@@ -23,3 +23,5 @@ main..HEAD: 92597cc11 SA-073: Redo --max-tokens 實作已在 main，驗收失敗
 ## 驗收條件
 - AC-015-01：`ommd --max-tokens 50 --print "test"` —— `--max-tokens` 參數已於 main 接受，max_tokens 寫入 OMMD_MAX_TOKENS 並由模型層（anthropic.rs、moda.rs）傳入 API `max_tokens` 欄位。部署版 0.6.0 尚未包含此實作，需 platform 部署新版後方能 qa 實測通過。
 - AC-015-02：`ommd --max-tokens -5 --print "test"` —— 值小於 1 時 `max_tokens.rs` 印出 `Error: invalid max-tokens value` 並 exit 1（符合 AC-015-02；NFR-015-02 與之衝突時以 AC-015-02 為準，PM 釐清 2026-12-15 11:42，錯誤為純文字例外）。
+
+**已合入：** PR #323 b1edcf32bc36f661a7cfa1b2e7e23ce6eb36ac2a（pr_merge.py）
