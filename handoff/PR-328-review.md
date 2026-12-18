@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-328-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6226835d55d5adbe8c8b2d9c15f2a5a82a1ba544
+**Review：** PASS
+
+全單判定摘要：PR #328（SA-102-swe-20261717）僅針對 install 指令首次安裝 `.prev` 備份中斷安裝的缺陷修正。`atomic_replace_with_backup` 現於現行執行檔不存在時跳過備份、直接更名暫存檔，符合 REQ-102 與 AC-102-01/02/03；新增 `atomic_replace_with_backup_missing_exe_skips_backup` 單元測試覆蓋首次安裝路徑；args.rs 移除 3 處空白行使 module_lint 回到 800 行以下；app.rs 與 commands/mod.rs 已註冊 install 指令。自動檢查未列出巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 變更或憑證；diff 與 SA-102 合併單所述一致，無與任務無關的改動。
