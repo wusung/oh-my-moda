@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-340-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0790e24762ecabffba8db00272a41243f7222ba5
+**Review：** PASS
+
+SA-104（PR #340）實作了 `ommd agents/attach/logs/stop/kill/rm/respawn` 背景會話頂層子命令，與 REQ-104 的 FR-104-01…06 及 AC-104-01…06 一一對應（`kill` 為 `stop` 別名；`respawn` 未給 id 時取最後一個會話；不存在會話回明確錯誤並非零）。各子模組的 `run` 函式皆存在且與 `commands/background/mod.rs` 的 `self::` 重出口簽名相符（edition 2024 已修正前一輪 E04xx），新增 unit tests 僅針對臨時目錄，`args.rs` 僅為 doc-comment 縮減不改行為。未碰 scripts/hooks/.claude/.github/AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；本地 `cargo check`/`cargo test --no-fail-fast`/`module_lint` 均通過，餘下的跨任務 PTY 偶發逾時（d018/sa201）非本任務範圍，未動。建議平台以 merge commit 併入 main。
