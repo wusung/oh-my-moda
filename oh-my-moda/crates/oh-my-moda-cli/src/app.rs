@@ -1,6 +1,9 @@
 use crate::*;
 use crate::session_helpers::*;
-use oh_my_moda_agent::session_task::{task_compatible, task_from_cwd, validate_task_correspondence};
+use oh_my_moda_agent::session_task::{
+    task_compatible, task_from_cwd, validate_task_correspondence,
+};
+use std::path::Path;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -49,6 +52,10 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -56,8 +63,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         runs: 1,
         pr: None,
         name: None,
-        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
-        task: task_from_cwd(&std::env::current_dir().unwrap_or_default()),
+        cwd,
+        task,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -93,8 +100,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
 /// 既有 session 的 task 與目前工作目錄不符時拒絕復用（fail-closed）。
 fn require_task_match(record: &oh_my_moda_agent::cli_session_store::SessionRecord) {
     if let Err(msg) = validate_task_correspondence(
-        record.task.as_deref(),
-        &std::env::current_dir().unwrap_or_default(),
+        &record.task,
+        &task_from_cwd(&std::env::current_dir().unwrap_or_default()),
     ) {
         eprintln!("Error: {msg}");
         std::process::exit(2);
@@ -107,7 +114,7 @@ fn filter_task_compatible_sessions(
 ) -> Vec<oh_my_moda_agent::cli_session_store::SessionRecord> {
     let current_task = task_from_cwd(&std::env::current_dir().unwrap_or_default());
     hits.into_iter()
-        .filter(|h| task_compatible(h.task.as_deref(), current_task.as_deref()))
+        .filter(|h| task_compatible(&h.task, &current_task))
         .collect()
 }
 
@@ -127,9 +134,10 @@ fn remote_control_suffix(args: &Args, session_name: &str) -> String {
             .unwrap_or_else(|_| std::time::Duration::from_secs(0))
             .as_secs();
         let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-        return format!("{timestamp}-{random_suffix}");
+        format!("{timestamp}-{random_suffix}")
+    } else {
+        String::new()
     }
-    String::new()
 }
 
 pub(crate) async fn async_main(mut args: Args) {
@@ -180,7 +188,6 @@ pub(crate) async fn async_main(mut args: Args) {
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {
-        // Load settings for device code flow
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
 
         // Import required modules for device code flow
@@ -297,10 +304,10 @@ pub(crate) async fn async_main(mut args: Args) {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
-                        resolved_session = Some(id);
                         if !created {
                             require_task_match(&record);
                         }
+                        resolved_session = Some(id);
                         // Apply --name and --pr
                         let mut modified = false;
                         if let Some(name) = &args.name {
@@ -426,6 +433,7 @@ pub(crate) async fn async_main(mut args: Args) {
                         let store = SessionStore::with_default_dir();
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
+                                require_task_match(&rec);
                                 eprintln!("Session: {} (loaded)", rec.id);
                                 // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                 resolved_session = if args.fork_session {
