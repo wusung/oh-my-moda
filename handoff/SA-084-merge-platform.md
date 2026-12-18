@@ -36,3 +36,5 @@ fc6406863 SA-084: Redo auth login --email 旗標、~/.moda/auth.json 憑證檔 0
 - 範圍規則：只修本任務問題；未實作 OAuth/SSO/Console 端點流程（第一階段 M0-M2 僅 api-key，REQ-064 開放問題仍待 PM/SA 釐清），不屬本退回條件，不實作。
 
 本 PR 僅供平台 review／合併；swe tab 於開 PR 後即關，不合併、不直接執行 gh。
+
+**已合入：** PR #306 cb40eba72c0454b516460b9cedc8dab592edd888（pr_merge.py）

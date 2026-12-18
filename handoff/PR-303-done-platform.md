@@ -17,4 +17,4 @@
 **收尾完成：** 2026-12-18 09:00:24
 **Done：** 2026-12-18 09:00:24
 
-Step 6 受阻：lead agent wD:pT 狀態為 working，`herdr agent prompt` 超時（120s），訊息未送達；待後續重新通知。
+Step 6 已送訊息但未獲回應：`herdr agent prompt wD:pT` 回傳 agent_prompted（訊息已送達），lead agent 進入 working 後未回到 done（state_change_seq 26263 未變），待後續重新通知。

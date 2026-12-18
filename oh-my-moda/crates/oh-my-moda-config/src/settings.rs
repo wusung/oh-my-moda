@@ -690,7 +690,6 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    ///
     /// In safe mode, **no** custom configuration is read from disk:
     /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
     /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
@@ -938,7 +937,6 @@ impl Settings {
     }
 
     /// Get the effective model name.
-    ///
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
