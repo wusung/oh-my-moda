@@ -69,8 +69,16 @@ release.sh --plan-picks v0.7.0 顯示：
 - `bash scripts/backport-register.sh --seal SA-255-backport-v0.7.0` → **被阻擋：`BACKPORT FAIL ... 改到受保護路徑：scripts/module-baseline.json`**。SENSITIVE_RE 擋住 scripts/。SA-255 在 main 上已修改 module-baseline.json（interactive_loop 行數 267→266），不更新則 release/v0.7.0 上的 CI lint 會 FAIL，出版仍卡。
 - 需 Lead 判斷是否加 `--allow-sensitive` 封存；確認必要後執行 `backport-register.sh --seal SA-255-backport-v0.7.0 --allow-sensitive`。
 
-**後續（seal 完成後）：**
-- release.sh 下一輪自動合併已 seal 的 SA-180-backport-v0.7.0（@c0644f6）與 SA-255-backport-v0.7.0（@355464393）到 release/v0.7.0，再跑 CI；CI PASS → deploy，v0.7.0-rc.5 出版
+**派出的修正單（work_audit 稽核）：**
+- `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.7.0-rc.5-rel-swe-1.md`（SA-180 backport 修正，已由 swe 執行並 commit `c0644f61e`，已 `--seal` 為 `BACKPORT OK SA-180-backport-v0.7.0 c0644f61e05d`）
+
+**SA-180 backport 修正已完成（root cause 已修正）：**
+- `permission_gate()`（loop_.rs:394）傳入 `tool_name` 為 `"mcp"`（HashMap 工具 key）而非 `mcp__<server>__<tool>`，導致參數級 deny/ask 規則不命中、MCP 呼叫被誤放行
+- 修正：`tool_name == "mcp"` 時改用 `evaluate_mcp_for_tool_args(tool_args)`，從 args 提取 `server_name`/`tool_name`/`tool_args` 構建 `mcp__<server>__<tool>` 後比對規則，依 deny > ask > allow 優先序評估（permission_rules.rs 新增 `mcp_full_tool_name`、`mcp_call_info`、`evaluate_mcp_for_tool_args`）
+- Commit `c0644f61e`（2 檔，108 insertions, 7 deletions），工作樹乾淨，已重新 seal
+
+**後續（release.sh 下一輪）：**
+- 自動合併已 seal 的 SA-180-backport-v0.7.0（@c0644f6）與 SA-255-backport-v0.7.0（@355464393，等待 Lead --allow-sensitive）到 release/v0.7.0，再跑 CI；CI PASS → deploy，v0.7.0-rc.5 出版
 
 不需修其他程式碼，不需 revert，不需新開 RELEASE-v0.7.0-*-fix 單（backport 分支 seal 後由 release.sh 直接合併）。
 
