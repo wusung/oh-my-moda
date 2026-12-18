@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-360-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 92ae5f99ee1d20538a901d180af43347a15d1675
+**Review：** PASS
+
+SA-098（PR #360，head 92ae5f99ee1d20538a901d180af43347a15d1675）：判定通過。實作與 REQ-078 的 FR-078-01～08、NFR-078-01～03 與 AC-078-01～07 一一對照：actions 與 defaults 建立已知 context／action 目錄與預設綁定表（補入 PermissionPrompt，meta 對齊為 alt，cmd 僅含 cmd/command/super/win）；EffectiveBindings 採 HashMap O(1) 查表，null 寫入 unbound 並移除對應預設、使用者覆寫優先、建立 chord 前綴索引；keys 正規化修飾鍵與特殊鍵別名（esc→escape、return→enter），ctrl+i/ctrl/h 等列為保留鍵，`ctrl+ k`（`+` 旁空白）回傳錯誤並略過警告；resolver 實作保留鍵硬性攔截（使用者檔案無法覆寫）、3 秒 chord 逾時取消並留 notice、文字欄位可列印字元優先進入文字而不觸發綁定、command:<name> 動態動作；reload 採 mtime＋大小輪詢熱載入，毀損或缺失檔案退回預設並警告，不使整檔失效；file 與 slash_commands／CLI keybindings 共用 keybindings_report，輸出路徑、綁定摘要與逐條驗證警告。單元測試以 AC 編號標註（resolver/tests.rs、reload/tests.rs、tests.rs），作者報告 keybindings 測試 36 項全過，且 cargo check / cargo test --workspace --no-fail-fast 與 module_lint 均通過；上述建置與測試結果由 CI/merge-guard 另行判定，本審查不重複執行。
+
+自動檢查項目皆無異常：無 crates/ 外的 .rs、無備份／暫存檔、無巢狀重複目錄、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無資源／策略類路徑、無疑似憑證；docs/notes/swe/SA-098.md 僅補本輪筆記，屬預期變動。
+
+附註：PR 說明已列為「未做項目」之互動模式實機按鍵（須等 raw-mode 按鍵迴圈接入 KeyResolver）與 vim 模式共同測試，係另行需求，不構成本 PR 缺陷，不阻礙合入。
