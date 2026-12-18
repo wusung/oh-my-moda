@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-327-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 120d25c737dbf73a95f647fdc658a0ae3897c9bb
+**Review：** FAIL
+- SA-074｜實作缺陷｜合併單宣稱「僅補寫 docs/notes/swe/SA-074.md 筆記」並將 merge main 後的平台產物檔與兩個非本任務 handoff 檔「回退到 main 版本，避免 PR diff 夾雜其他任務內容」，但實際 diff 新增／改寫 5 個與 SA-074 無關的檔案：docs/bootstrap/ommd-watch.md（+8 行 SA-132 空閒紀錄）、handoff/PR-324-review.md（+7 行 PR #324 审查判定）、handoff/SA-102-merge-platform.md（被整個改寫為 SA-102 PR #328 新輪內容）、handoff/SA-201-swe-20261718.md（新文件，SA-201 修正交接單）、handoff/SA-201-verify-fail.md（+12 行 PR #324 重驗紀錄）；合併單描述與實際 diff 不符，且 diff 夾雜其他任務內容，不符合「純文件：是」且僅改 SA-074 筆記的宣稱範圍。建議僅保留 docs/notes/swe/SA-074.md 變更，其餘非本任務檔案回復 main 版本後重推重審。
