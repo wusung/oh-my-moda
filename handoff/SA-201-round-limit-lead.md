@@ -100,3 +100,8 @@
 **裁決：** cdcc7a949b4f70f2ae09710eb2084f2826be283f 續做
 理由：CI FAIL（run 50372282092）極可能為 instance 測試跨 process 競態（ETXTBSY/NotFound）所致，該競態現已由 FIX-instance-test-race（PR #354，main a45adac96ddf）修正，非需求或架構阻斷；SA-201 需求已釐清（AC-201-06／AC-201-10，見 handoff/SA-201-clarify-pm.md），不作廢也不排除。本 PR 已有效續做 1／2 次，續做 → 推進器在同一分支 SA-201-swe-20261697 重派 swe，修正後重推 PR #324，重新提交 review；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。backlog SA-201 Status 維持 Blocked 等待 swe 名額釋放後重派。
 裁決完成：2026-12-19
+
+## 退回第 11 次（head 6ca4d220db4cfea2b045cfb84e685c7eafdca55e）
+**來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 11 次退回：與 main 衝突
+**先前退回的 head：** 37e04c24e263、766ec31ed37d、85b7dc56ed5e、addcdbd9b17d、cac593b27846、cdcc7a949b4f、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 12 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

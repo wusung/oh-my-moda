@@ -23,8 +23,21 @@
 
 **判定：** MAIN-CI-fail 866d75a65776，main push run 50378864181（commit 866d75a65776）**CI PASS**，程式碼無編譯/測試問題。
 
-**CI 狀態（Evidence，來自 ci-result.sh 真實輸出）：**
-- changes success, lint success, build-test success, scripts-e2e success, deps success, fmt success
+**CI 狀態（Evidence，來自 ci-result.sh 真實輸出：`ci-result.sh --sha 866d75a65776 --timeout 0 --require scripts-e2e,lint`）**
+
+```
+RUN 50378864181 commit=866d75a65776395065436d343c4b1748b645f616
+JOB changes success
+JOB lint success
+JOB windows-build failure
+JOB build-test success
+JOB scripts-e2e success
+JOB deps success
+JOB fmt success
+JOB release-bin skipped
+CI PASS 50378864181
+```
+
 - windows-build **failure**（非阻塞，不擋 CI PASS 判定；release.sh 已將 windows-build 設為非阻塞）
 - release-bin skipped（main push run 不部署，release-bin skip 不影響 CI PASS）
 - **CI PASS 50378864181**
