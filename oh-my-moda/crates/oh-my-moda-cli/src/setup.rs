@@ -216,6 +216,16 @@ pub(crate) fn load_settings(
     if let Some(value) = autocompact {
         settings.context.autocompact = value.to_string();
     }
+    // REQ-073 FR-073-08：偵測 OS 層沙箱（bubblewrap/socat）。不可用時於啟動輸出降級警告
+    // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
+    let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();
+    if !sandbox_available {
+        eprintln!(
+            "{}",
+            oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE
+        );
+    }
+    settings.sandbox.os_sandbox_available = sandbox_available;
     settings
 }
 
