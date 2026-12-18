@@ -42,9 +42,10 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
+    let autocompact = args.autocompact.as_deref();
     let tools = args.tools.clone();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
     if let Ok(reg) = load_registry() {
         let redirected = apply_plugin_redirects(&reg, &settings.plugin_redirects);
         if redirected != reg {

@@ -43,7 +43,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -53,7 +53,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // --permission-prompts auto 提示印到 stderr；app.rs 已在建立會話時
     // 印出 "Session: <id> (created)"，故啟動首三行依序含 Session、
     // warning 與 版本號，第四行才是 "Type /help for available commands."。
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
 
     // FR-249-01: plain-text version and help lines before the welcome box
     println!("{}", ommd_version());
@@ -147,7 +147,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
         subagent_manager.clone(),
         agent.clone(),
     );

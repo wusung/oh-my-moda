@@ -1,5 +1,6 @@
 pub mod agent;
 pub mod auth;
+pub mod autocompact;
 pub mod cli_session_store;
 pub mod claude_md;
 pub mod code_review;
