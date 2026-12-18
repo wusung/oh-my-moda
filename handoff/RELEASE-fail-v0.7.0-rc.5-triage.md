@@ -36,3 +36,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5 確認，CI run 50248751437（release/v0.7.0 @ 8101e2b75，含 SA-180 backport 合併）的 `lint` 與 `build-test` 失敗，**由 SA-180 backport 引入**，非環境/CI 問題。
+
+**Root cause：** `crates/oh-my-moda-agent/src/loop_/mcp_permission.rs`（SA-180 新增檔）的兩個測試：
+- `test_mcp_parameter_level_deny_blocks_in_bypass_permissions` (line 114)
+- `test_mcp_parameter_level_ask_denies_in_non_interactive` (line 178)
+
+參數級 deny/ask 規則使用 `mcp__github__create_pull_request(repo:acme*)`，但 `permission_gate()`（loop_.rs:394）傳入 `evaluate_rules()` 的 `tool_name` 是 `"mcp"`（HashMap 工具 key），而非 `mcp__github__create_pull_request`。`rule_matches()`（permission_rules.rs:613）的工具名比對 `"mcp__github__create_pull_request" == "mcp"` 失敗，規則不命中，`decide()` 在 `BypassPermissions` 下回傳 `Allow`，MCP 呼叫被放行，測試斷言失敗。
+
+**裁決：** 派 `rel-swe` 在 backport worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.7.0` 修正 `permission_gate()`，對 MCP 工具名從 args 提取 `server_name`/`tool_name` 構建 `mcp__<server>__<tool>` 後再進行規則比對（或等價修正），使參數級 deny/ask 規則能正確命中。修正後以 `cargo test -p oh-my-moda-agent mcp_permission` 驗證兩個測試 PASS，再 `bash scripts/backport-register.sh --seal SA-180-backport-v0.7.0` 重新 seal。release.sh 下一輪將合併此分支。
+
+**不需修：** main 分支、v0.7.0-rc.4、windows-build（非阻塞）。`lint` 單純是測試失敗（非 clippy/fmt），`build-test` 隨 lint 一同修正。
+
+**關聯：** SA-180 backport 分支 `SA-180-backport-v0.7.0`，head `198167e5f`，已 seal（需修正後重新 seal）。
