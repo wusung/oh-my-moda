@@ -85,20 +85,18 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
-        let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
-        if args.replay_user_messages && !has_prompt_from_args {
-            // We need to read stdin for both replay and prompt text
-            if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
-                print!("{}", stdin_input);
-                stdin_consumed = true;
-            }
-        } else if args.replay_user_messages {
-            // We only need to read stdin for replay (prompt comes from args)
+        if args.replay_user_messages {
+            // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
                 print!("{}", stdin_input);
                 stdin_consumed = true;
             }
         }
+        // 將重播的使用者訊息刷新到 stdout：管線下 stdout 是全緩衝，而後續
+        // std::process::exit 不會刷新緩衝區，不刷新會導致重播內容遺失
+        //（REQ-049 FR-049-02 / AC-049-01）；讀端提前關閉的斷管靜默忽略
+        //（NFR-049-02，不因此中斷作業）。
+        let _ = io::stdout().flush();
         let prompt_text: String = {
             let joined = args.prompt.join(" ").trim().to_string();
             if !joined.is_empty() {
@@ -143,21 +141,21 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 Some(PermissionPrompts::Deny)
             }
         };
-        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref()));
+        let print_settings = std::sync::Arc::new(load_settings(effective_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()));
         // BOOT-2: wire the tool loop based on effective tools configuration
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
-        // Register tools based on effective tools configuration
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
         // Resolve MCP config for print mode
         let mcp_config = resolve_mcp_config(&args);
         let strict_mcp_config = args.strict_mcp_config;
-        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, &mcp_config, strict_mcp_config, false);
+        let print_plan_mode = print_agent.plan_mode.clone();
+        register_effective_tools(&mut print_agent, &effective_tools, &print_settings, print_plan_mode, &mcp_config, strict_mcp_config, false);
         configure_agent_forwarding(&mut print_agent, args.forward_subagent_text);
-        attach_history(&mut print_agent, active_session);
+        attach_history(&mut print_agent, active_session, false);
         if output_format != "text" {
             let stats_sink = std::sync::Arc::clone(&stats);
             let stream_json = output_format == "stream-json";
@@ -225,6 +223,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                         println!("{}", answer);
                     }
                 }
+                let _ = io::stdout().flush();
                 std::process::exit(0);
             }
             Err(e) => {
@@ -242,6 +241,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                         eprintln!("ommd: {}", msg);
                     }
                 }
+                let _ = io::stdout().flush();
                 std::process::exit(1);
             }
         }
@@ -299,8 +299,8 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
                 apply_session_name(active_session, name);
             }
         }
-        let strict_mcp_config = args.strict_mcp_config;
-        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session).await;
+        let strict_mcp_config = args.strict_mcp_config; let is_teleport = args.teleport.is_some();
+        interactive_loop(args, downloaded_plugin, mcp_config, strict_mcp_config, initial_prompt, active_session, is_teleport).await;
     }
 }
 
@@ -317,7 +317,7 @@ async fn handle_file_specs_cli(args: &Args) -> Result<(), String> {
     if args.file.is_empty() {
         return Ok(());
     }
-    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     startup::process_file_specs(args.file.clone(), &settings).await.map_err(|e| e.to_string())
 }
 

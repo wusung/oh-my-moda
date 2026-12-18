@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import acc_stale  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
@@ -67,15 +68,8 @@ def last_commit(ctx, *paths):
 
 
 def accepted(ctx, i):
-    """同 lib-roles.sh accepted：main 上有 docs/acceptance/<ID>.md，且沒有比它新、標題帶該 ID 的 crates 程式 commit（acc_stale）。"""
-    paths = [f"docs/acceptance/{i}.md", f"{ctx.rs}/docs/acceptance/{i}.md"]
-    if not any(ctx.git("cat-file", "-e", f"main:{p}")[0] == 0 for p in paths):
-        return False
-    a = last_commit(ctx, *paths)
-    rc, o, _ = ctx.git("log", "main", "--no-merges", "--format=%ct %s", "--", f"{ctx.rs}/crates")
-    pat = re.compile(r"^(\d+) .*(?<![\w-])" + re.escape(i) + r"(?![\w-])")
-    c = next((int(m.group(1)) for m in map(pat.match, o.splitlines() if rc == 0 else []) if m), 0)
-    return not (a and c and c > a)
+    """同 lib-roles.sh accepted：main 上有 docs/acceptance/<ID>.md，且未過期（acc_stale.py：驗收後沒有帶 ID 的 crates commit、也沒有該任務 swe 分支的 PR 合併）。"""
+    return acc_stale.check(ctx, i)[0] == "fresh"
 
 
 def batch(ctx):

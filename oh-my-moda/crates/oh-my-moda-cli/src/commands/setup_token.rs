@@ -83,7 +83,7 @@ fn generate_token() -> String {
 }
 
 /// setup-token 儲存檔路徑：`~/.ommd/token.json`（與 `auth login`
-/// 的 `~/.ommd/.credentials.json` 分離，FR-079-02；不與 `auth` 的
+/// 的 `~/.moda/auth.json` 分離，FR-079-02；不與 `auth` 的
 /// 憑證儲存層共用檔案）。
 pub(crate) fn default_setup_token_path() -> Option<std::path::PathBuf> {
     std::env::home_dir().map(|home| home.join(".ommd").join("token.json"))

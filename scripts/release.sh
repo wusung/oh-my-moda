@@ -30,6 +30,8 @@
 #     <TaskID>-backport-v<版號>，swe commit 後 --seal 登記；release.sh 只合併登記過、head 相符、merge-base 等於切點、
 #     沒改到受保護路徑（scripts/、.claude/、.github/、build.rs、Cargo.lock；登記時 --allow-sensitive 例外）的 backport 分支，
 #     取代登記時 main 上已有的該任務合併（之後才合入 main 的同任務修正照常 cherry-pick）。
+#     本線要 revert 的該任務合併（計畫排除等）revert 衝突時，backport＝分支上已解衝突的 revert，同樣取代原 revert（合併清單移除該合併；scripts/py/backport_cover.py）；
+#     封存後分支被刪時以登記的 head 合併。
 #     出版阻斷修正以本線為基底（使用者 2026-12-09）：登記時 main 上還沒有該任務合併的 backport（先修本線）也採用，排在本輪最後合併；
 #     同一修正之後以 RELEASE-v<X.Y.Z>-<slug> 開 fix PR（task_pr.py）forward-merge 到 main，下一輪 cherry-pick 回本線（內容相同 → 空 commit，--keep-redundant-commits）。
 #     release 分支一律保留（tip＝本線基底：最新 rc，沒有 rc 時＝切點；出版失敗時重設回基底）。舊線打正式版後其他線不重切。
@@ -185,7 +187,7 @@ stamp_for() { # <X.Y.Z-rc.N> → 「<semver> <hash> <執行檔> <紀錄檔>」�
 #   SKIPS：「<main 合併> <標籤> <原因>」（--plan-picks／報告用；計畫略過的也進指紋）
 #   BPERR：登記過但不合規的 backport 分支（出版時 FAIL 交 triage）
 line_state() {
-  local v=$1 kind=${2:-pending} c k key lab w x want br bkey bv head tip flags cur mb bad cov
+  local v=$1 kind=${2:-pending} c k key lab w x want br bkey bv head tip flags cur mb bad cov rcov
   local -A APP=() CAR=() INCUT=()
   PICKS=(); REVS=(); SKIPS=(); BPERR=""
   if [ "$kind" = hotfix ]; then BASETAG=v$3; BASECUT=""; want=$HFIDS; IDS=$HFIDS; PRIOR=""; DEFER=""; REV=""
@@ -222,7 +224,7 @@ line_state() {
   #   取代登記時 main 上已有的該任務（或該合併）待挑合併
   while read -r br bkey bv head tip flags; do
     [ "$bv" = "$v" ] && [ "$head" != - ] || continue
-    cur=$(g rev-parse -q --verify "refs/heads/$br") || continue
+    cur=$(g rev-parse -q --verify "refs/heads/$br" || g rev-parse -q --verify "$head^{commit}") || continue   # 封存後分支被刪：以登記的 head 為準（2026-12-17 SA-070）
     [ "$cur" != "$BASE" ] || continue
     g merge-base --is-ancestor "$cur" "$BASE" && continue   # 已合入本線（head 是基底的祖先）
     g merge-base --is-ancestor "$BASE" "$cur" || { BPERR+="$br 不是從目前基底 $BASETAG（${BASE:0:7}）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；"; continue; }
@@ -233,13 +235,16 @@ line_state() {
     cov=$(for x in "${PICKS[@]}"; do read -r k c lab _ <<<"$x"; [ "$k" = merge ] || continue
             if [[ $bkey =~ ^[0-9a-f]{7,40}$ ]]; then [[ $c == "$bkey"* ]] || continue; else [ "$lab" = "$bkey" ] || continue; fi
             g merge-base --is-ancestor "$c" "$tip" && echo "$c"; done | paste -sd' ')
+    # 本線要 revert 的該任務（或該合併）合併（計畫排除等）：backport＝分支上已解衝突的 revert，取代原 revert（「-<main 合併>」；2026-12-18 SA-070）
+    rcov=$(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" --root "$ROOT" cover "$bkey" "$tip")
     # 沒有可取代的合併：登記當下 main 上沒有該任務的任何合併 → 先修本線的 backport（2026-12-09），照樣採用；否則（任務合併已在本線）不採用
-    if [ -z "$cov" ]; then
+    if [ -z "$cov$rcov" ]; then
       [[ $bkey =~ ^[0-9a-f]{7,40}$ ]] && continue
       for c in $(task_merges_of "$bkey"); do g merge-base --is-ancestor "$c" "$tip" && continue 2; done
     fi
     mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | awk -v cov=" $cov " '!($1=="merge" && index(cov, " " $2 " "))' | grep .)
-    PICKS+=("branch $br $bkey $head $cov")
+    [ -z "$rcov" ] || mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | python3 -I "$ROOT/scripts/py/backport_cover.py" keep -- $rcov)
+    PICKS+=("branch $br $bkey $head $cov $rcov")
   done < <(awk '!/^#/ && NF>=6 {l[$1]=$0} END {for (b in l) print l[b]}' "$BPREG" 2>/dev/null)
   [ ${#PICKS[@]} -gt 0 ] && mapfile -t PICKS < <(printf '%s\n' "${PICKS[@]}" | order_by)
   [ ${#REVS[@]} -gt 0 ] && mapfile -t REVS < <(printf '%s\n' "${REVS[@]}" | awk '!s[$1]++' \
@@ -291,7 +296,7 @@ show_items() {
   local x c t a k h cov why
   for x in "${REVS[@]}"; do read -r c t a why <<<"$x"; echo "  REVERT ${c:0:7} $t｜$why｜$(g log -1 --format=%s "$c")"; done
   for x in "${PICKS[@]}"; do read -r k a t h cov <<<"$x"
-    if [ "$k" = merge ]; then echo "  PICK   ${a:0:7} $t｜$(g log -1 --format=%s "$a")"; else echo "  MERGE  $a@${h:0:7} $t｜backport，取代 $(short7 $cov)"; fi; done
+    if [ "$k" = merge ]; then echo "  PICK   ${a:0:7} $t｜$(g log -1 --format=%s "$a")"; else echo "  MERGE  $a@${h:0:7} $t｜backport，取代 $(short7 ${cov//-/})$([[ " $cov" == *" -"* ]] && echo "（含 revert）")"; fi; done
   for x in "${SKIPS[@]}"; do read -r c t why <<<"$x"; echo "  SKIP   ${c:0:7} $t｜$why｜$(g log -1 --format=%s "$c")"; done
   [ -z "$BPERR" ] || echo "  BACKPORT-REJECT $BPERR"; }
 if [ "$MODE" = --plan-picks ]; then
@@ -403,14 +408,14 @@ apply_items() {
   local x c t a k h cov why m mo msg
   for x in "${REVS[@]}"; do read -r c t a why <<<"$x"
     if is_merge "$c"; then mo=(-m 1); else mo=(); fi
-    git -C "$WT" revert --no-edit "${mo[@]}" "$c" >>"$OUT" 2>&1 || { git -C "$WT" revert --abort >/dev/null 2>&1; fail "revert $t（${why}）的 ${c:0:7} 在 $B 衝突（後來套用的修正依賴它）"; }
+    git -C "$WT" revert --no-edit "${mo[@]}" "$c" >>"$OUT" 2>&1 || { git -C "$WT" revert --abort >/dev/null 2>&1; fail "revert $t（${why}）的 ${c:0:7} 在 $B 衝突（後來套用的修正依賴它）；可由 backport 取代：backport-register.sh ${a:0:12} $ver，swe 在分支上 git revert -m 1 ${a:0:12} 解衝突後 --seal"; }
     for k in "${!NEWM[@]}"; do [ "${NEWM[$k]}" = "$c" ] && unset "NEWM[$k]"; done
   done
   for x in "${PICKS[@]}"; do read -r k a t h cov <<<"$x"
     if [ "$k" = branch ]; then
-      msg=$(printf "Merge branch '%s' into %s（backport %s）\n\n" "$a" "$B" "$t"; for c in $cov; do echo "(cherry picked from commit $c)"; done)
+      msg=$(printf "Merge branch '%s' into %s（backport %s）\n\n" "$a" "$B" "$t"; for c in $cov; do if [[ $c == -* ]]; then echo "This reverts commit ${NEWM[${c#-}]:-${c#-}}."; else echo "(cherry picked from commit $c)"; fi; done)
       git -C "$WT" merge --no-ff -m "$msg" "$h" >>"$OUT" 2>&1 || { git -C "$WT" merge --abort >/dev/null 2>&1; fail "$t：合併 backport 分支 $a 衝突"; }
-      m=$(git -C "$WT" rev-parse HEAD); for c in $cov; do NEWM[$c]=$m; done
+      m=$(git -C "$WT" rev-parse HEAD); for c in $cov; do if [[ $c == -* ]]; then unset "NEWM[${c#-}]"; else NEWM[$c]=$m; fi; done
     else
       git -C "$WT" cherry-pick -x -m 1 --keep-redundant-commits "$a" >>"$OUT" 2>&1 \
         || { git -C "$WT" cherry-pick --abort >/dev/null 2>&1; fail "$t：cherry-pick ${a:0:7} 到 $B 衝突（需要 backport 分支 $t-backport-v$ver，從 $BASETAG 開）"; }

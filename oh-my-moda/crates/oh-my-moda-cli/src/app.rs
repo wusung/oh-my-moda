@@ -1,4 +1,10 @@
 use crate::*;
+pub(crate) use commands::dispatch::run_command;
+use crate::session_helpers::*;
+use oh_my_moda_agent::session_task::{
+    task_compatible, task_from_cwd, validate_task_correspondence,
+};
+use std::path::Path;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -47,6 +53,10 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -54,7 +64,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         runs: 1,
         pr: None,
         name: None,
-        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+        cwd,
+        task,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -85,6 +96,49 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
     new_id
 }
 
+// D-026：session/task 對應驗證的輔助函式，避免將 inline 驗證邏輯寫進 async_main 導致單一函式過長。
+
+/// 既有 session 的 task 與目前工作目錄不符時拒絕復用（fail-closed）。
+fn require_task_match(record: &oh_my_moda_agent::cli_session_store::SessionRecord) {
+    if let Err(msg) = validate_task_correspondence(
+        &record.task,
+        &task_from_cwd(&std::env::current_dir().unwrap_or_default()),
+    ) {
+        eprintln!("Error: {msg}");
+        std::process::exit(2);
+    }
+}
+
+/// --resume <name> 僅挑選與目前工作目錄 task 相容的同名 session（fail-closed）。
+fn filter_task_compatible_sessions(
+    hits: Vec<oh_my_moda_agent::cli_session_store::SessionRecord>,
+) -> Vec<oh_my_moda_agent::cli_session_store::SessionRecord> {
+    let current_task = task_from_cwd(&std::env::current_dir().unwrap_or_default());
+    hits.into_iter()
+        .filter(|h| task_compatible(&h.task, &current_task))
+        .collect()
+}
+/// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
+fn remote_control_suffix(args: &Args, session_name: &str) -> String {
+    let prefix_in_use = args.name.is_none()
+        && session_name == "default"
+        && args.remote_control_session_name_prefix.is_some();
+    if !prefix_in_use {
+        return String::new();
+    }
+    let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
+    if let Err(e) = validate_prefix(prefix) {
+        eprintln!("Error: {}", e);
+        std::process::exit(1);
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+        .as_secs();
+    let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    format!("{timestamp}-{random_suffix}")
+}
+
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
     if args.verbose {
@@ -96,7 +150,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // BOOT-1b: --list-models fetches the endpoint's model list and exits.
     if args.list_models {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
         let client = build_model(&settings, None);
         match client.list_models().await {
             Ok(models) => {
@@ -113,7 +167,7 @@ pub(crate) async fn async_main(mut args: Args) {
     }
     // BOOT-1b: an explicit --model must exist in the endpoint's model list.
     if let Some(requested) = args.model.as_deref() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
         // REQ-175 FR-175-08(a)：--model 不合規 → 拒絕啟動（fail-closed）。
         if !settings.model_allowed(requested) {
             if let Some(msg) = settings.model_reject_message(requested) {
@@ -133,8 +187,7 @@ pub(crate) async fn async_main(mut args: Args) {
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {
-        // Load settings for device code flow
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
 
         // Import required modules for device code flow
         use oh_my_moda_agent::device_code_flow::DeviceCodeFlowHandler;
@@ -171,24 +224,7 @@ pub(crate) async fn async_main(mut args: Args) {
         // FR-056-04: resolve the final session name.
         // Precedence: explicit --remote-control NAME > --name > prefix+suffix > "default".
         // Prefix is validated and its suffix generated only when the prefix branch is used.
-        let prefix_in_use = args.name.is_none()
-            && session_name == "default"
-            && args.remote_control_session_name_prefix.is_some();
-        let suffix = if prefix_in_use {
-            let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
-            if let Err(e) = validate_prefix(prefix) {
-                eprintln!("Error: {}", e);
-                std::process::exit(1);
-            }
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-                .as_secs();
-            let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-            format!("{}-{}", timestamp, random_suffix)
-        } else {
-            String::new()
-        };
+        let suffix = remote_control_suffix(&args, &session_name);
         let final_session_name = resolve_remote_session_name(
             Some(session_name.as_str()),
             args.name.as_deref(),
@@ -267,6 +303,9 @@ pub(crate) async fn async_main(mut args: Args) {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
+                        if !created {
+                            require_task_match(&record);
+                        }
                         resolved_session = Some(id);
                         // Apply --name and --pr
                         let mut modified = false;
@@ -350,6 +389,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&record.id) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -392,6 +432,7 @@ pub(crate) async fn async_main(mut args: Args) {
                         let store = SessionStore::with_default_dir();
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
+                                require_task_match(&rec);
                                 eprintln!("Session: {} (loaded)", rec.id);
                                 // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                 resolved_session = if args.fork_session {
@@ -420,6 +461,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&raw) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -439,6 +481,7 @@ pub(crate) async fn async_main(mut args: Args) {
                     },
                     Err(_) => {
                         let hits = store.find_by_name(&raw);
+                        let hits = filter_task_compatible_sessions(hits);
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);
@@ -564,62 +607,59 @@ pub(crate) async fn async_main(mut args: Args) {
         }
     }
 
-    // Handle teleport argument (SA-053)
-    match args.teleport {
-        Some(Some(session_id)) => {
-            // --teleport <session_id>
-            if args.no_session_persistence {
-                eprintln!("Error: --teleport requires session persistence (--no-session-persistence is set)");
-                std::process::exit(2);
-            }
-            match SessionStore::parse_id(&session_id) {
+    // Handle teleport argument (SA-053 / REQ-053)：恢復會話並進入傳送模式，
+    // 不自行建立佔位 session：目標會話必須已存在。
+    if args.teleport.is_some() && args.no_session_persistence {
+        eprintln!("Error: --teleport 需要會話持久化（未設 --no-session-persistence）");
+        std::process::exit(2);
+    }
+    match args.teleport.as_ref() {
+        Some(Some(target)) => {
+            let store = SessionStore::with_default_dir();
+            match resolve_teleport_target(&store, target) {
                 Ok(id) => {
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(id) {
-                        Ok((record, _created)) => {
-                            eprintln!("Session: {} (loaded)", record.id);
-                            eprintln!("Teleport mode enabled");
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
+                    resolved_session = Some(id);
+                    eprintln!("Session: {} (已載入)。傳送模式已啟用：目標會話 {}，`/teleport` 可返回或切換會話", id, id);
                 }
-                Err(SessionError::InvalidUuid(_)) => {
-                    eprintln!("Error: --teleport session ID must be a UUID (e.g. 123e4567-e89b-12d3-a456-426655440000), got '{}'", session_id);
-                    std::process::exit(2);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
+                Err((exit, msg)) => {
+                    eprintln!("Error: {msg}");
+                    std::process::exit(exit.code());
                 }
             }
-            return; // Exit after teleport handling
         }
         Some(None) => {
-            // --teleport without argument
-            if args.no_session_persistence {
-                eprintln!("Error: --teleport requires session persistence (--no-session-persistence is set)");
-                std::process::exit(2);
-            }
-            // Create new session for teleport
+            // --teleport 不帶參數：恢復最近使用的會話
             let store = SessionStore::with_default_dir();
-            match store.load_or_create(Uuid::new_v4()) {
-                Ok((record, _created)) => {
-                    eprintln!("Session: {} (created for teleport)", record.id);
-                    eprintln!("Teleport mode enabled");
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
+            match store.list_sessions().into_iter().next() {
+                Some(rec) => match Uuid::parse_str(&rec.id) {
+                    Ok(id) => {
+                        resolved_session = Some(id);
+                        eprintln!("Session: {} (已載入)。傳送模式已啟用：目標會話 {}，`/teleport` 可返回或切換會話", id, id);
+                    }
+                    Err(_) => {
+                        eprintln!("Error: 儲存的會話 id '{}' 無效", rec.id);
+                        std::process::exit(1);
+                    }
+                },
+                None => {
+                    eprintln!("Error: --teleport：找不到先前的會話，請使用 --teleport <session-id>");
                     std::process::exit(1);
                 }
             }
-            return; // Exit after teleport handling
         }
-        None => {
-            // --teleport not present, continue normally
-        }
+        None => {}
+    }
+
+    // 非互動式 stdin 且無 positional prompt：傳送目標會話已載入，無互動可進行，
+    // 直接結束（避免 default 路徑的「無 prompt」錯誤）。
+    if args.teleport.is_some()
+        && resolved_session.is_some()
+        && args.prompt.is_empty()
+        && !io::stdin().is_terminal()
+    {
+        let id = resolved_session.unwrap();
+        eprintln!("傳送模式中：會話 {} 已載入，以互動式啟動即可繼續。", id);
+        std::process::exit(0);
     }
 
     // Handle --tmux argument (SA-054)
@@ -669,101 +709,4 @@ pub(crate) async fn async_main(mut args: Args) {
     }
 
     run_command(args, mcp_config, resolved_session).await;
-}
-
-async fn run_command(
-    mut args: Args,
-    mcp_config: oh_my_moda_config::mcp::McpConfig,
-    resolved_session: Option<uuid::Uuid>,
-) {
-    match args.command.take() {
-        Some(Commands::Memory(memory_cmd)) => {
-            commands::memory::run(memory_cmd, args).await;
-        },
-        Some(Commands::Plugin(plugin_cmd)) => {
-            commands::plugin::run(plugin_cmd, args, mcp_config).await;
-        }
-        Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            commands::agent_prompt::run(agent_prompt_args, args, mcp_config).await;
-        }
-        Some(Commands::AutoMode(auto_mode_cmd)) => {
-            commands::auto_mode::run(auto_mode_cmd, args).await;
-        }
-        Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata }) => {
-            commands::forward_subagent::run(subagent_type, prompt, task_id, metadata, args).await;
-        }
-        Some(Commands::AcceptProgram { path }) => {
-            commands::accept_program::run(path);
-        }
-        Some(Commands::Subagent(subagent_cmd)) => {
-            commands::subagent::run(subagent_cmd, args, mcp_config).await;
-        }
-        Some(Commands::Session(session_cmd)) => {
-            commands::session::run(session_cmd, args, mcp_config).await;
-        },
-        Some(Commands::Agents) => {
-            commands::agents::run();
-        },
-        Some(Commands::Attach { id }) => {
-            commands::attach::run(id);
-        },
-        Some(Commands::Kill { id }) => {
-            commands::kill::run(id);
-        },
-        Some(Commands::Logs { id }) => {
-            commands::logs::run(id);
-        },
-        Some(Commands::Respawn { id }) => {
-            commands::respawn::run(id);
-        },
-        Some(Commands::Rm { id }) => {
-            commands::rm::run(id);
-        },
-        Some(Commands::Stop { id }) => {
-            commands::stop::run(id);
-        },
-        Some(Commands::Background(bg_cmd)) => {
-            commands::background::run(bg_cmd);
-        },
-        Some(Commands::Checkpoint(checkpoint_args)) => {
-            commands::checkpoint::run(checkpoint_args);
-        },
-        Some(Commands::Context { mode }) => {
-            commands::context::run(mode);
-        },
-        Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
-        Some(Commands::SetupToken) => commands::setup_token::run().await,
-        Some(Commands::Mcp(mcp_cmd)) => {
-            commands::mcp::run(mcp_cmd, args, mcp_config).await;
-        }
-        None => {
-            commands::default::run(args, mcp_config, resolved_session).await;
-        }
-        Some(Commands::Instance(instance_cmd)) => {
-            commands::instance::run(instance_cmd);
-        }
-        Some(Commands::Import { source, dry_run, yes }) => {
-            commands::import::run(source, dry_run, yes);
-        }
-        Some(Commands::Doctor) => commands::doctor::run(),
-        Some(Commands::Purge(purge_args)) => {
-            commands::purge::run(purge_args);
-        }
-        Some(Commands::Sandbox(sandbox_args)) => {
-            commands::sandbox::run(sandbox_args);
-        }
-        Some(Commands::StatusLine(statusline_args)) => {
-            commands::statusline::run(statusline_args);
-        }
-        Some(Commands::Vim(vim_args)) => {
-            commands::vim::run(vim_args);
-        }
-        Some(Commands::Usage(usage_args)) => {
-            commands::usage::run(usage_args);
-        }
-        Some(Commands::UsageCredits) => {
-            commands::usage::run_usage_credits();
-        }
-        Some(Commands::Update) => commands::update::run().await,
-    }
 }

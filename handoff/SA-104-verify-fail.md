@@ -52,3 +52,57 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #284 CI FAIL（run 50091389444）（head ebbd3f4670643e54722491ca748fb9d170c87dfb）
+**來源：** 任務分支 `SA-104-swe-20261622` 的 PR #284 CI FAIL（run 50091389444）（head ebbd3f4670643e54722491ca748fb9d170c87dfb），PR https://github.com/wusung/oh-my-moda/pull/284
+**失敗項目**：CI FAIL（run 50091389444）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50091389444 build cargo test 失敗但 log 沒有失敗測試或中止目標（測試編譯失敗？）
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #333 CI FAIL（run 50297840871）（head b816edef2cde020c7d23ade9904dc946c90a30eb）
+**來源：** 任務分支 `SA-104-swe-20261726` 的 PR #333 CI FAIL（run 50297840871）（head b816edef2cde020c7d23ade9904dc946c90a30eb），PR https://github.com/wusung/oh-my-moda/pull/333
+**失敗項目**：CI FAIL（run 50297840871）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI FAIL 50297840871 job=lint
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #333 與 main 衝突（head b816edef2cde020c7d23ade9904dc946c90a30eb）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-104-swe-20261726` 的 PR #333 與 main 衝突（head b816edef2cde020c7d23ade9904dc946c90a30eb），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #333 與 main 衝突（head 16d1fc322d22694d8824b6678efb9fad662f7fd7）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-104-swe-20261726` 的 PR #333 與 main 衝突（head 16d1fc322d22694d8824b6678efb9fad662f7fd7），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #338 與 main 衝突（head 435d06fbb49185501c660fb364d6bd3b50164961）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-104-swe-20261726` 的 PR #338 與 main 衝突（head 435d06fbb49185501c660fb364d6bd3b50164961），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #340 與 main 衝突（head fc0bdbcaf4437f4c5173bfeddcd05cbb4e77ba50）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-104-swe-20261622` 的 PR #340 與 main 衝突（head fc0bdbcaf4437f4c5173bfeddcd05cbb4e77ba50），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-104` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷

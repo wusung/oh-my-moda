@@ -149,6 +149,35 @@ class Handoff(Base):
         self.assertEqual(self.status("E-lead", out)[0], "STALE")
         self.assertEqual(self.status("F-lead", out)[0], "STALE")
 
+    def test_round_limit_close_in_tail_section(self):
+        """輪數上限單：pr_lib.round_limit 把「## 退回第 N 次」段追加在 ## Reply 之後，lead 在檔尾寫的結案要認（2026-12-18 SA-096）。"""
+        sec = lambda n, h: f"## 退回第 {n} 次（head {h * 40}）\n**來源：** 推進器：分支 `X-swe-1` 的 PR #9 第 {n} 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("R1-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** PR #9 已合併", age_min=90)
+        self.ticket("R2-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + "**Done：** 舊段\n" + sec(8, "b"), age_min=90)
+        self.ticket("R3-lead.md", body="x\n\n## Reply\n\n## 其他\n**Done：** 非退回段不算", age_min=90)
+        self.ticket("R4-round-limit-lead.md", body="x\n\n## Reply\n" + sec(7, "a") + f"已派 {self.h}/R4-swe-2.md", age_min=90)
+        out = self.run_wa()
+        self.assertIsNone(self.status("R1-round-limit-lead", out), "檔尾退回段後的 Done → 已結")
+        self.assertEqual(self.status("R2-round-limit-lead", out)[0], "STALE", "Done 在舊段、之後又追加新退回段 → 未結")
+        self.assertEqual(self.status("R3-lead", out)[0], "STALE", "最後一段不是退回段 → 照舊只看 Reply 區")
+        self.assertIsNone(self.status("R4-round-limit-lead", out), "檔尾退回段後引用派出單 → 已結")
+
+    def test_round_limit_closed_when_task_landed(self):
+        """輪數上限單不在等 lead（自動續做／已裁決）且 main 有該 Task ID 的程式碼 commit → 已結；仍在等 lead 裁決 → 不算。"""
+        auto = "## 退回第 4 次（head " + "a" * 40 + "）\n**來源：** 推進器：分支 `S1-swe-1` 的 PR #9 第 4 次退回：x\n**自動續做：** y\n"
+        stop = "## 退回第 7 次（head " + "b" * 40 + "）\n**來源：** 推進器：分支 `S2-swe-1` 的 PR #8 第 7 次退回：x\n**已達輪數上限 6：** y\n"
+        self.ticket("S1-round-limit-lead.md", body="x\n\n## Reply\n" + auto, age_min=90)
+        self.ticket("S2-round-limit-lead.md", body="x\n\n## Reply\n" + stop, age_min=90)
+        self.ticket("S3-round-limit-lead.md", body="x\n\n## Reply\n" + auto.replace("S1", "S3"), age_min=90)
+        for tid in ("S1", "S2"):
+            (self.root / "oh-my-moda" / "crates" / f"{tid}.rs").write_text("fn s() {}\n")
+            self.git("add", f"oh-my-moda/crates/{tid}.rs")
+            self.git("commit", "-q", "-m", f"[{tid}] {tid}: 實作 (#9)")
+        out = self.run_wa()
+        self.assertIsNone(self.status("S1-round-limit-lead", out), "自動續做中＋已合入 → 已結")
+        self.assertIsNotNone(self.status("S2-round-limit-lead", out), "停下等 lead 裁決 → 仍列")
+        self.assertEqual(self.status("S3-round-limit-lead", out)[0], "STALE", "沒有合入 → 未結")
+
     def test_orphan_when_role_pane_missing(self):
         self.ticket("A-pm.md", age_min=5)
         self.set_tabs({k: v for k, v in RESIDENT.items() if k != "pm"})
@@ -248,6 +277,26 @@ class Swe(Base):
         self.assertIsNone(self.status("DEV-REGRESS-abc1234-swe-7", out), "同一（非 backlog）Task ID 有較新的派工單")
         self.assertEqual(self.status("DEV-REGRESS-abc1234-retry-swe-8", out)[0], "ORPHAN")
         self.assertIsNone(self.status("NOID-swe-9", out), "檔名推得 Task ID NOID，已交合併單")
+
+    def test_backport_ticket_sealed_or_superseded(self):
+        # 2026-12-18 SA-070：backport 分支已 --seal（head＝tip）或同分支有較新派工單 → 已結（同 pump 規則 3e，scripts/py/blocker_backport.py）
+        br = "SA-70-backport-v0.7.0"
+        self.ticket(f"{br}-swe-5.md", body=f"**Task ID:** {br}-swe-5\n**Worktree:** /x/{br}", age_min=90)
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "未登記：仍列入")
+        self.branch(br)
+        head = self.git("rev-parse", br).strip()
+        reg = pathlib.Path(self.tmp.name) / ".local/state/oh-my-moda/release/backports"
+        reg.parent.mkdir(parents=True)
+        reg.write_text(f"{br} SA-70 0.7.0 - x -\n")
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN", "已登記未封存：仍列入")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 {head} x -\n")
+        self.assertIsNone(self.status(f"{br}-swe-5"), "已封存且 head＝tip")
+        reg.write_text(reg.read_text() + f"{br} SA-70 0.7.0 - x -\n")   # 重新登記（未封存）
+        self.assertEqual(self.status(f"{br}-swe-5")[0], "ORPHAN")
+        self.ticket(f"{br}-swe-6.md", body=f"**Task ID:** {br}-swe-6\n**Worktree:** /x/{br}", age_min=80)
+        out = self.run_wa()
+        self.assertIsNone(self.status(f"{br}-swe-5", out), "同分支有較新的派工單")
+        self.assertEqual(self.status(f"{br}-swe-6", out)[0], "ORPHAN")
 
     def test_merge_ticket_named_differently(self):
         # 合併單檔名與 Task ID 不同（SA-205-merge-platform.md 交 SA-205-x-defect）：以合併單的 Task ID 欄認定已交

@@ -2,7 +2,7 @@ use crate::*;
 use super::state::{save_registry, load_registry, InstalledPlugin};
 
 fn build_agent(args: &Args, mcp_config: &McpConfig) -> Agent {
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
     let mut agent = Agent::new(Arc::new(ModaModel::new(
@@ -60,6 +60,7 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         enabled: true,
         source,
         installed_at: now,
+        options: Default::default(),
     };
     if let Some(pos) = reg.plugins.iter().position(|p| p.name == display_name) {
         reg.plugins[pos] = entry;

@@ -80,3 +80,14 @@
 **分類：** 需求待釐清
 
 **釐清完成：** 2026-12-17 23:06:46 PM —— PM 裁決採 REQ-076 方案 (b)（REQ-076 已修訂 commit 3bac5995）：SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，餘下 FR-076-02/04/06/07 及 NFR-076-03 核心 agent 迴圈整合延到後續版本，不在本 PR 範圍內。dev 要做：(1) 修正 `oh-my-moda/crates/oh-my-moda-config/src/settings/statusline.rs` 與 `settings/statusline/tests.rs` 新檔未在 `settings.rs` 宣告 `mod statusline`，使 `StatusLineSettings` 能被反序列化進設定（REQ-076 FR-076-01）；(2) 修正 `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 檔尾換行被移除（`\ No newline at end of file`），恢復 rustfmt `new_line_at_eof`；(3) 依 module_lint 基準線「僅能下修，不可調高」，若宣告 mod 導致 settings.rs 行數超過基準線，需另行讓出行數（--write-baseline 下修基準）。dev 不做：FR-076-02 stdin JSON 會話狀態傳遞、FR-076-04 事件觸發＋300ms debounce、FR-076-06 執行超時終止、FR-076-07 COLUMNS/LINES 注入、NFR-076-03 控制碼消毒（延到後續版本）。REQ：oh-my-moda/docs/requirements/sa/REQ-076-statusline.md（已修訂 commit 3bac5995，新增「範圍裁決（SA-096 / PR #275）」段落）。
+
+## 重驗：PR #311 review agent FAIL（head a7f51cac85bd4f819d70a5dcab7d9e7ed47f9c53）
+**來源：** 任務分支 `SA-096-swe-20261687` 的 PR #311 review agent FAIL（head a7f51cac85bd4f819d70a5dcab7d9e7ed47f9c53），PR https://github.com/wusung/oh-my-moda/pull/311
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-096｜實作缺陷｜`crates/oh-my-moda-agent/src/slash_commands.rs` 的 `handle_statusline` 用 `format!("statusLine:{sl}")` 格式化 `serde_json::Value`（`root.get("statusLine")` 取得的 `&Value`），但 `serde_json::Value` 未實作 `std::fmt::Display`，會導致 `cargo check --workspace --tests` 編譯失敗，與合併單宣稱的「通過」不符；建議改為 `serde_json::to_string(&sl)` 先轉為字串再格式化。其餘改動（領域邏輯下沉至 config 庫、CLI 精簡為參數解析與輸出分派、測試遷移、`/help` 增列）與 REQ-076 FR-076-05 相符，未見與任務無關的改動、備份暫存檔、巢狀重複目錄、scripts/hooks 改動或憑證。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

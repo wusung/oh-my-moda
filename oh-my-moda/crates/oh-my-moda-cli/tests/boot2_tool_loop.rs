@@ -171,6 +171,7 @@ fn ac1_ac4_read_edit_then_final_answer() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac1", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             &format!("讀 {target_str} 並把 foo 改成 bar"),
@@ -290,6 +291,7 @@ fn ac3_edit_missing_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             "把 definitely_missing_xyz 改成 bar",
@@ -354,6 +356,7 @@ fn ac3_edit_ambiguous_old_string_feeds_error_back() {
     let (port, requests) = start_scripted_mock(script);
 
     let output = base_command("ac3-amb", &format!("http://127.0.0.1:{port}"))
+        .current_dir(&work)
         .args([
             "--print",
             "把 foo 改成 bar",

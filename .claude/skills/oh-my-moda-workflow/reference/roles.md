@@ -159,7 +159,7 @@
 - 使用方式：`qa-start.sh USAGE-PROBE-qa.md` 實測 `docs/usage.md` 教學與依 SA REQ 驗收，報告 `docs/bootstrap/usage-<hash>.md`、`accept-<hash>.md`；不符 SA 需求交 pm、缺陷交 lead。
 
 ## review（臨時 tab `review`，單一實例、不佔 swe 名額）
-- 由推進器規則 10b／10b-pr 以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head>` 開（swe 的 task PR、批次 PR 與 coordinator 的 `pr/*` PR 共用；task PR 的 FAIL 清單格式同批次；單一實例，批次優先；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools Bash,…`），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
+- 由推進器規則 10b／10b-pr 以 `review-start.sh <batch id|pr/<slug>|<TaskID>-…> <PR 編號> <PR head>` 開（swe 的 task PR、批次 PR 與 coordinator 的 `pr/*` PR 共用；task PR 的 FAIL 清單格式同批次；單一實例，批次優先；cwd＝`docs/coordination/.review/PR-<n>/` 審查資料；`env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --disallowedTools Bash,…`，未允許即拒絕、不詢問），以開工紀錄 `docs/coordination/.review-started` 的 pane 辨識。
 - 做：依 `handoff/PR-<n>-review.md` 讀自動檢查、各任務合併單與 REQ、各任務完整 diff，在 Reply 區寫判定（`**Head：**` 下一行 `**Review：** PASS|FAIL`，FAIL 逐任務 `- <TaskID>｜實作缺陷|需求待釐清｜<理由>`；`pr/*` 沒有任務，逐問題 `- <檔案>｜…｜<理由>`）。只審不合：作者、審查者、合併者分開，PASS 後由 platform 執行 `pr-merge.sh` 合併（使用者 2026-12-12），碰資源類／策略面（`scripts/py/pr_policy.py`）則由使用者在 GitHub 按 Merge。
 - 不做：Bash、gh、改其他檔案（只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後無 hook 強制，靠工具組與提示約束）；不回報 AGENTS.md hash（§8.1 例外）。判定後由規則 10c 關 tab，不重啟（bypass-guard 與 restart-tabs 不處理，關閉後由推進器重開）。
 

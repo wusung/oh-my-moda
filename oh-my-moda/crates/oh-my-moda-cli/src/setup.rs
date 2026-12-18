@@ -1,5 +1,6 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
@@ -46,6 +47,10 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     let repo_root = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string());
 
+    // 記錄進入 worktree 前的原始目錄，供 worktree 狀態持久化使用。
+    let original_dir = std::env::current_dir()
+        .map_err(|e| format!("failed to get current directory: {}", e))?;
+
     let name = match requested {
         Some(n) => {
             validate_worktree_name(&n)?;
@@ -73,6 +78,12 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
+    // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
+    // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
+    if let Err(e) = worktree_access::write_state(&wt_path, &original_dir) {
+        return Err(format!("failed to write worktree state: {}", e));
+    }
     eprintln!("Created worktree '{}' at {}", name, wt_path.display());
     Ok(wt_path)
 }
@@ -145,12 +156,23 @@ pub(crate) fn load_settings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
+    autocompact: Option<&str>,
 ) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     for line in report.warning_lines_once() {
         eprintln!("{line}");
     }
     let mut settings = report.settings;
+    // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
+    if let Err(msg) = oh_my_moda_cli::session::retention::startup(
+        &report.sources,
+        settings.permissions_fail_closed,
+        &settings.permissions.plans_directory,
+        safe_mode,
+    ) {
+        eprintln!("ommd: {msg}");
+        std::process::exit(1);
+    }
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
     // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
     if let Some(msg) = settings.startup_model_error() {
@@ -189,6 +211,10 @@ pub(crate) fn load_settings(
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
         warn_auto_permission_prompts_once();
+    }
+    // REQ-107 / REQ-009: --autocompact CLI override for context autocompact threshold.
+    if let Some(value) = autocompact {
+        settings.context.autocompact = value.to_string();
     }
     settings
 }

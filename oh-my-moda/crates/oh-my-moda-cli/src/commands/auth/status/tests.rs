@@ -119,7 +119,10 @@ fn status_store_oauth_beats_env() {
 }
 
 #[test]
-fn status_ignores_credentials_of_other_providers_for_logged_in() {
+fn status_logged_in_when_any_credential_exists() {
+    // logged_in 以憑證庫是否有任何憑證為準（FR-221-08）：憑證 provider 與 active_provider
+    // 名稱不同仍視為已登入；active provider 的來源/方法仍由 resolve_auth_source 決定
+    //（此處無匹配來源，故 method/source 為 none）。
     let summary = with_envs(&[], || {
         build_status_report(
             &test_settings(),
@@ -128,7 +131,7 @@ fn status_ignores_credentials_of_other_providers_for_logged_in() {
             None,
         )
     });
-    assert!(!summary.logged_in);
+    assert!(summary.logged_in);
     assert_eq!(summary.method, "none");
     assert_eq!(summary.source, "none");
     // credentials 陣列仍完整列出（非機密）

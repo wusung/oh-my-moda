@@ -56,8 +56,11 @@ pub(crate) fn build_status_report(
     config_path: Option<&Path>,
 ) -> StatusSummary {
     let source = auth::resolve_auth_source(settings, credentials, provider, config_path);
+    // logged_in 以「是否有任何可用認證來源」為準：憑證庫中即使只有與 active_provider
+    // 名稱不同的憑證（單一 provider 階段模型名與 provider 名不等），使用者仍視為已登入。
+    let logged_in = source.logged_in() || !credentials.is_empty();
     StatusSummary {
-        logged_in: source.logged_in(),
+        logged_in,
         active_provider: provider.to_string(),
         method: source.method().as_str().to_string(),
         source: source.source_str(),

@@ -64,7 +64,7 @@ fn login_then_status_shows_credential_store() {
     // AC-221-03/06/07 的片段：非 TTY 登入寫入 0600 憑證檔；status 顯示
     // credential-store 且不洩漏金鑰值；登出後回到未登入且冪等。
     let home = tempfile::tempdir().expect("建立臨時 HOME");
-    let cred_file = home.path().join(".ommd").join(".credentials.json");
+    let cred_file = home.path().join(".moda").join("auth.json");
 
     let mut cmd = ommd();
     cmd.env("HOME", home.path())

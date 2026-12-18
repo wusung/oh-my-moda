@@ -920,6 +920,44 @@ mg BASH_LINT_EFFECTIVE=2999-01-01T00:00:00+00:00 bash scripts/merge-guard.sh ZT-
 chk "RH 生效時間之後才算：commit 早於生效時間 → GUARD PASS"  last_re '^GUARD PASS ZT-908-swe-1'
 g branch -q -D ZT-908-swe-1 ZT-909-swe-1
 
+echo "== RX 計畫排除任務的 revert 衝突 → backport（分支上已解衝突的 revert）取代原 revert；封存後分支被刪仍以登記的 head 合併（2026-12-18 v0.7.0-rc.1 SA-070）"
+fresh rx
+task ZT-901 swe-1 a.rs "A v1"; task ZT-902 swe-1 b.rs "B v1"
+task ZT-901 swe-2 b.rs "B v1 + A edit"          # 之後的合併改了 ZT-902 新增的檔 → revert ZT-902（-m 1）modify/delete 衝突
+plan - ZT-902
+m902=$(mergeof ZT-902 swe-1); k902=${m902:0:12}
+rel
+chk "RX rc.1 FAIL：revert ZT-902（計畫排除）衝突"          out_has "RELEASE FAIL v0.2.0-rc.1 revert ZT-902（計畫排除）的 ${m902:0:7} 在 release/v0.2.0 衝突"
+chk "RX 衝突原因不是缺 -m（merge commit 以 -m 1 revert）"   grepf "$R/docs/coordination/release-last-v0.2.0.log" "CONFLICT (modify/delete)"
+chk "RX triage 單提示以 main 合併 sha 登記 backport 取代 revert"  grepf "$R/handoff/RELEASE-fail-v0.2.0-rc.1-triage.md" "backport-register.sh $k902 0.2.0，swe 在分支上 git revert -m 1 $k902"
+OUT=$(cd "$R" && bash scripts/backport-register.sh "$k902" 0.2.0 2>&1)
+chk "RX backport-register 以 main 合併 sha 為鍵（從切點開）"  last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
+BW=$R-wt/$k902-backport-v0.2.0
+git -C "$BW" revert --no-edit -m 1 "$m902" >/dev/null 2>&1
+printf 'line=bp-resolved\n' > "$BW/oh-my-moda/crates/oh-my-moda-cli/src/b.rs"; git -C "$BW" add -A
+git -C "$BW" commit -q -m "ZT-902: 在 v0.2.0 拿掉 B（已解衝突）"   # 訊息刻意不含 This reverts commit（同 cc9ec744）
+OUT=$(cd "$R" && bash scripts/backport-register.sh --seal "$k902-backport-v0.2.0" 2>&1)
+chk "RX --seal OK"                                         last_re "^BACKPORT OK $k902-backport-v0\\.2\\.0 "
+bph=$(br "$k902-backport-v0.2.0")
+g worktree remove --force "$BW"; g branch -q -D "$k902-backport-v0.2.0"   # 封存後被當成收尾清理刪掉（2026-12-17 事件）
+rel --plan-picks 0.2.0
+chk "RX --plan-picks：不再 REVERT ZT-902，改 MERGE backport（含 revert）"  bash -c '! grep -q "^  REVERT " <<<"$1" && grep -qF "  MERGE  $2-backport-v0.2.0@${3:0:7} $2｜backport，取代 ${4:0:7}（含 revert）" <<<"$1"' _ "$OUT" "$k902" "$bph" "$m902"
+rel
+chk "RX 分支已刪仍以登記 head 合併 → PASS v0.2.0-rc.1"      last_re '^RELEASE PASS v0\.2\.0-rc\.1$'
+chk "RX rc.1 是 backport 解衝突的結果"                      tree_has v0.2.0-rc.1 b.rs "line=bp-resolved"
+chk "RX rc.1 含 backport head"                              ancestor "$bph" v0.2.0-rc.1
+chk "RX 合併訊息記 This reverts commit <ZT-902 合併>"        bash -c 'git -C "$1" log --merges --format=%B --grep "backport $2" v0.2.0-rc.1 | grep -qx "This reverts commit $3."' _ "$R" "$k902" "$m902"
+chk "RX 合併清單不含 ZT-902 合併、含 ZT-901"                 bash -c '! grep -q "^$2 " "$1" && grep -q "^$3 " "$1"' _ "$(MANIF v0.2.0-rc.1)" "$m902" "$(mergeof ZT-901 swe-2)"
+chk "RX 報告：任務只列 ZT-901、cherry-pick 欄記 backport"    bash -c 'grep -qx -- "- 任務：ZT-901" "$1" && grep -q -- "- cherry-pick：$2-backport-v0.2.0（backport）" "$1" && ! grep -q -- "- revert：" "$1"' _ "$R/docs/releases/v0.2.0-rc.1.md" "$k902"
+rel --promote-check
+chk "RX promote-check 不因排除任務 WAIT（合併清單）"         out_lacks "含計畫排除的任務"
+mv "$(MANIF v0.2.0-rc.1)" "$G/mani-rx.bak"; rel --promote-check; mv "$G/mani-rx.bak" "$(MANIF v0.2.0-rc.1)"
+chk "RX 合併清單由歷史推算（This reverts commit）也不含 ZT-902"  out_lacks "含計畫排除的任務"
+task ZT-901 swe-3 c.rs "A v3"
+rel
+chk "RX rc.2 PASS、不再 revert ZT-902、保留 backport 結果"   bash -c 'grep -q "^RELEASE PASS v0.2.0-rc.2" <<<"$1" && ! grep -q -- "- revert：" "$2"' _ "$OUT" "$R/docs/releases/v0.2.0-rc.2.md"
+chk "RX rc.2 b.rs 仍是 backport 結果"                       tree_has v0.2.0-rc.2 b.rs "line=bp-resolved"
+
 echo "== PV 正式版判定須晚於本線最新 rc 的部署（handoff/PROMOTE-STALE-VERDICT-lead.md：v0.4.0 以兩天前的 Redo 放行）"
 fresh pv
 task ZT-901 swe-1 zt901.rs "A v1"

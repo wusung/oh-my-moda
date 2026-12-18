@@ -1,28 +1,34 @@
 **Task ID:** SA-093
-**PR:** #272 https://github.com/wusung/oh-my-moda/pull/272
-**分支：** SA-093-swe-20261600
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261600
-**Head：** 4dc4404e8990171382bc04ffe5702bc5bed53f04
-**標題：** SA-093: 補充 sandbox 讀取限制規則 is_read_allowed（REQ-073 denyRead）
-**開立：** task_pr.py 2026-12-17 17:27:01（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #291 https://github.com/wusung/oh-my-moda/pull/291
+**分支：** SA-093-swe-20261647
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261647
+**Head：** f76c92db6afeb0e7712e9e893953a53f0e1fc83a
+**標題：** SA-093 實作沙箱執行階段強制（寫入／網路／excludedCommands，清晰錯誤訊息）
+**開立：** task_pr.py 2026-12-18 01:26:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-093
-**分支:** SA-093-swe-20261600
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261600/oh-my-moda
-**派工單:** 無派工單（由 worktree 推得，依推進器指令）
-**git log --oneline main..HEAD:** 4dc4404e SA-093: 補充 sandbox 讀取限制規則 is_read_allowed（REQ-073 denyRead）
+**分支:** SA-093-swe-20261647
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261647/oh-my-moda
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-093-swe-20261647.md
+**git log main..HEAD:**
+f76c92db6 SA-093: 合併 main 後下修 module baseline
+107247e0c SA-093: 修正 CI lint 違規（loop_.rs 超基準、permission_gate 超函式行上限）
+fac4ec94f Merge branch 'main' into SA-093-swe-20261647
 
-**改了哪些檔與原因:**
-- crates/oh-my-moda-cli/src/commands/sandbox.rs：新增 is_read_allowed()，denyRead 優先於預設允許讀取，與 is_write_allowed 互補（REQ-073 FR-073-02 denyRead / NFR-073-04 可行動錯誤）。
-- crates/oh-my-moda-cli/src/commands/sandbox/tests.rs：新增 is_read_allowed_defaults_and_deny 單元測試（預設允許、denyRead 命中拒絕、deny_read 清空全允許）。
+**本次修正與原因：**
+PR #291 CI lint 失敗（run 50102209535，job=Lint，合入 main 前擋下）；見 handoff/SA-093-verify-fail.md 原文："CI FAIL 50102209535 job=lint"。module_lint 判定：oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs 1382 行＞基準 1369、fn permission_gate 108 行＞FN_MAX 100（AGENTS.md「程式碼結構：模組化」上限；基準棘輪只能下修，不可調高）。根因：REQ-073 沙箱強制在 loop_.rs::permission_gate 加入 13 行。
+修法：將沙箱強制移入 crates/oh-my-moda-agent/src/tool/sandbox::bash_deny_reason，壓縮 permission_gate 內部，使 loop_.rs 回到 1368 行（≤1369 基準）、permission_gate ≤100 行；以 scripts/py/module_lint.py --write-baseline 下修 scripts/module-baseline.json（loop_.rs 1369→1368；agent.rs::run 與 main 基準相等 110，無項目調高）；與 main 解衝突（git merge main，不 rebase）。
 
-**驗收條件:**
-- cargo check --workspace --tests：EXIT=0（已執行）
-- cargo test -p oh-my-moda-cli sandbox：8/8 pass（已執行；全庫 cargo test 僅既有 d018_input_echo 終端回顯測試失敗，與 sandbox 無關，屬既有 PTY flaky，非本 PR 引入）
-- python3 -I scripts/py/module_lint.py：LINT_EXIT=0，無新違規（已執行）
-- commit 訊息含 SA-093：4dc4404e
+**驗收條件（REQ-073）：**
+- sandbox.enabled 為 false 時不攔截，行為等同未啟用（FR-073-08）。
+- 寫入家目錄等非工作目錄／暫存目錄的目標被拒絕；工作目錄內寫入放行（FR-073-01／02）。
+- denyWrite 優先於 allowWrite（FR-073-02）。
+- 未列入 allowedDomains 的 curl 被拒絕；列入後放行（FR-073-02／03）。
+- excludedCommands 列入者不進沙箱，其他命令仍受限（FR-073-04）。
+- 錯誤訊息指出被拒目標與對應設定鍵（FR-073-07、NFR-073-04）。
+- 本機 `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全部通過（0 失敗）；`scripts/py/module_lint.py` 為 MODULE-LINT OK。
 
-**說明:** SA-093 Sandbox（REQ-073）核心功能（sandbox.enabled / /sandbox 切換、寫入／網路限制、excludedCommands、failIfUnavailable、憑證遮罩、子行程規則）已合入 main（PR #262）；本 commit 補上 denyRead 的執行期規則比對缺口，使 read 權限限制可被測試驗證。
+**未做：** 無。PTY 測試 d018_input_echo 為既往 flaky（重跑 4/4 通過），與本任務無關，不在此 PR 修正範圍。
 
-**已合入：** PR #272 c268ebfc196110d5bccf0e22d39c3b3ab4721399（pr_merge.py）
+**已合入：** PR #291 192f6874684dbb6c5a993a8b538497fadfd9accd（pr_merge.py）

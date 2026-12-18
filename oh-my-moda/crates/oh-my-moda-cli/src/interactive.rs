@@ -1,11 +1,12 @@
 use crate::*;
 use crate::paste::{
-    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, strip_zero_width,
-    default_cache_dir, PasteState,
+    BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
+    strip_zero_width, default_cache_dir, PasteState,
 };
+use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::line_input::NextLine;
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
@@ -20,6 +21,42 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
     let _ = io::stdout().flush();
 }
 
+/// REQ-092: 自動 recap 的狀態與觸發判斷（從 `interactive_loop` 抽出，控制單一函式長度）。
+struct AutoRecap {
+    last_turn_at: Option<Instant>,
+    turn_count: u32,
+    recap_shown: bool,
+}
+
+impl AutoRecap {
+    fn new() -> Self {
+        Self {
+            last_turn_at: None,
+            turn_count: 0,
+            recap_shown: false,
+        }
+    }
+
+    /// 閒置且符合條件時顯示自動 recap（同一會話不重複顯示，never twice in a row）。
+    fn maybe_show(&mut self, store: &SessionStore, active_session: Option<Uuid>) {
+        let Some(id) = active_session else { return };
+        let Some(at) = self.last_turn_at else { return };
+        if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
+            && self.turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
+            && !self.recap_shown
+        {
+            println!("{}", commands::recap::generate_summary_for_session(store, &id));
+            self.recap_shown = true;
+        }
+    }
+
+    /// 記錄一次完成的助手回合。
+    fn note_turn(&mut self) {
+        self.last_turn_at = Some(Instant::now());
+        self.turn_count = self.turn_count.saturating_add(1);
+    }
+}
+
 /// Interactive loop for handling slash commands.
 /// `args`: already-parsed CLI arguments (passed in from `default::run` so we do
 /// not re-parse `std::env::args()` mid-session).
@@ -28,7 +65,7 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
 /// `mcp_config` / `strict_mcp_config`: allow-list resolved once in `async_main`.
 /// `initial_prompt`: positional prompt from the command line; delivered as the first
 /// user message of the interactive session (as if typed), then the session continues.
-pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>) {
+pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::NamedTempFile>, mcp_config: McpConfig, strict_mcp_config: bool, initial_prompt: Option<String>, active_session: Option<Uuid>, is_teleport: bool) {
     // D-018: the TTY line discipline keeps ECHO; typed characters echo per
     // keystroke and erase works (FR-154-04/05 as ruled in D-018). Nothing to
     // restore on exit.
@@ -45,7 +82,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     }
 
     if !args.file.is_empty() {
-        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+        let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
         if let Err(e) = startup::process_file_specs(args.file.clone(), &settings).await {
             eprintln!("{}", e);
             std::process::exit(1);
@@ -55,7 +92,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // --permission-prompts auto 提示印到 stderr；app.rs 已在建立會話時
     // 印出 "Session: <id> (created)"，故啟動首三行依序含 Session、
     // warning 與 版本號，第四行才是 "Type /help for available commands."。
-    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
+    let mut settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref());
 
     // FR-249-01: plain-text version and help lines before the welcome box
     println!("{}", ommd_version());
@@ -142,17 +179,19 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // interactive session only. --print / --output-format never enable this,
     // keeping their output byte-identical (FR-200-07).
     agent.render_tool_events = true;
-    attach_history(&mut agent, active_session);
+    attach_history(&mut agent, active_session, is_teleport);
     let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
     let slash_handler = SlashCommandHandler::new(
         agent.lock().unwrap().model.as_ref(),
-        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref()),
+        load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref(), args.autocompact.as_deref()),
         subagent_manager.clone(),
         agent.clone(),
     );
+
+    let mut recap = AutoRecap::new();
 
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
@@ -174,23 +213,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
-    // REQ-201：首個 prompt 印出前探 stdin。若已有資料，表示使用者預先輸入
-    // 多行指令（D-018 pre-type），各行各自提交，不做貼上併入；否則第一次
-    // read_line 會阻塞等待資料，到達的資料視為貼上爆發的續行，續讀核心
-    // 緩衝區併為單一輸入單元（AC-201-05）。
-    let mut stdin_pre_typed = false;
-    if render::interactive() {
-        let mut waited = 0;
-        while waited < 20 && !stdin_has_buffered_data() {
-            std::thread::sleep(Duration::from_millis(5));
-            waited += 5;
-        }
-        stdin_pre_typed = stdin_has_buffered_data();
-    }
+    // REQ-201：首個 prompt 印出前探 stdin，區分「預先輸入的多行指令」與「貼上爆發續行」（D-018 / AC-201-05）。
+    let stdin_pre_typed = stdin_pre_typed();
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
     'repl: loop {
+        // REQ-092-01/02: automatic recap when idle >= 3 min, >= 3 turns,
+        // sessionRecap on, and not yet shown this session (never twice).
+        recap.maybe_show(&SessionStore::with_default_dir(), active_session);
+
         // Show session name in prompt if set (TTY only; FR-154-12)
         bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
 
@@ -276,7 +308,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                         let store = SessionStore::with_default_dir();
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
-                                attach_history(&mut agent.lock().unwrap(), Some(id));
+                                attach_history(&mut agent.lock().unwrap(), Some(id), false);
                                 println!("Session: {} (loaded)", rec.id);
                             }
                             _ => {
@@ -291,7 +323,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            if !handle_input_line(input, &slash_handler, &agent).await {
+            if !handle_input_line(input, &slash_handler, &agent, active_session, &mut recap)
+                .await
+            {
                 restore_bracketed();
                 break 'repl;
             }
@@ -337,9 +371,40 @@ async fn handle_input_line(
     input: &str,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<Uuid>,
+    recap: &mut AutoRecap,
 ) -> bool {
     let is_exit = input == "exit" || input == "quit"
         || input == "/exit" || input == "/quit";
+
+    // `/recap`: manual one-line recap (REQ-092-03). Always available; the
+    // sessionRecap setting only gates automatic recap (FR-092-04).
+    if input == "/recap" {
+        let store = SessionStore::with_default_dir();
+        match active_session {
+            Some(id) => {
+                println!("{}", commands::recap::generate_summary_for_session(&store, &id));
+            }
+            None => {
+                println!("尚無可摘要的會話。");
+            }
+        }
+        return true;
+    }
+
+    // SA-053 / REQ-053-04：`/teleport` 在傳送模式下提供返回或切換會話的途徑，
+    // 直接操作本 agent（不經 slash handler 的暫存副本）。
+    if input == "/teleport" {
+        return handle_teleport_return(agent);
+    }
+    if let Some(target) = input.strip_prefix("/teleport ") {
+        let target = target.trim();
+        if target.is_empty() {
+            return handle_teleport_return(agent);
+        }
+        return handle_teleport_to(agent, target).await;
+    }
+
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
@@ -353,10 +418,87 @@ async fn handle_input_line(
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
     match result {
         Ok(answer) => {
+            recap.note_turn();
             let _ = render::assistant_block(&answer);
         }
         Err(e) => eprintln!("ommd: {}", e),
     }
+    true
+}
+
+/// SA-053 / REQ-053-04：傳送模式下，bare `/teleport` 返回原會話；
+/// 無原會話時說明目前目標並給出用法。
+fn handle_teleport_return(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
+    let mut agent = agent.lock().expect("agent lock poisoned");
+    match agent.teleport_origin.take() {
+        Some(id) => {
+            agent.teleport_current = Some(id);
+            agent.teleport_mode = false;
+            attach_history(&mut *agent, Some(id), false);
+            println!("已返回原會話 {}（傳送模式結束）。", id);
+        }
+        None => {
+            let hint = match agent.teleport_current {
+                Some(id) => format!("目前傳送目標會話 {id}；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。"),
+                None => "尚未進入傳送模式；用法：`/teleport <session-id>` 切換會話，`/teleport` 返回原會話。".to_string(),
+            };
+            if agent.teleport_mode {
+                println!("傳送模式中：{hint}");
+            } else {
+                println!("{hint}");
+            }
+        }
+    }
+    true
+}
+
+/// SA-053 / REQ-053-02/04：`/teleport <session-id>` 切換至指定會話（UUID 或精確名稱）。
+/// 目標必須已存在；切換前將目前會話記為可返回的原會話。
+async fn handle_teleport_to(
+    agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    target: &str,
+) -> bool {
+    let store = SessionStore::with_default_dir();
+    let id = match Uuid::parse_str(target) {
+        Ok(id) => id,
+        Err(_) => {
+            let hits = store.find_by_name(target);
+            match hits.len() {
+                0 => {
+                    eprintln!("Error: 找不到會話: {target}");
+                    return true;
+                }
+                1 => match Uuid::parse_str(&hits[0].id) {
+                    Ok(id) => id,
+                    Err(_) => {
+                        eprintln!("Error: 儲存的會話 id '{}' 無效", hits[0].id);
+                        return true;
+                    }
+                },
+                _ => {
+                    eprintln!("Error: 多個會話名為 '{target}'，請指定 session id");
+                    return true;
+                }
+            }
+        }
+    };
+    match store.load_existing(&id) {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            eprintln!("Error: 找不到會話: {target}");
+            return true;
+        }
+        Err(e) => {
+            eprintln!("Error: {e}");
+            return true;
+        }
+    }
+    let mut agent = agent.lock().expect("agent lock poisoned");
+    agent.teleport_origin = agent.teleport_current;
+    agent.teleport_current = Some(id);
+    agent.teleport_mode = true;
+    attach_history(&mut *agent, Some(id), false);
+    println!("已傳送至會話 {id}。");
     true
 }
 
@@ -419,6 +561,74 @@ fn stdin_has_buffered_data() -> bool {
 fn stdin_has_buffered_data() -> bool {
     false
 }
+
+/// REQ-201：首個 prompt 印出前探 stdin。在互動 TTY 下等待最多 100 ms，若 stdin
+/// 已有資料則視為使用者預先輸入多行指令（各行各自提交）；否則第一次 read_line
+/// 阻塞後到的資料視為貼上爆發續行（D-018 / AC-201-05）。
+fn stdin_pre_typed() -> bool {
+    if !render::interactive() {
+        return false;
+    }
+    let mut waited = 0;
+    while waited < 20 && !stdin_has_buffered_data() {
+        std::thread::sleep(Duration::from_millis(5));
+        waited += 5;
+    }
+    stdin_has_buffered_data()
+}
+
+/// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的
+/// ESC[201~ 是否已到達 pty slave（一次性寫入時可能尚未就緒），避免貼上結束
+/// 標記被 drain 過早斷開而遺失（REQ-201 AC-201-01）。
+#[cfg(unix)]
+fn try_read_stdin_line() -> Option<String> {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    if unsafe { libc::poll(&mut pfd, 1, 0) } > 0 && pfd.revents & libc::POLLIN != 0 {
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(0) => None,
+            Ok(_) => Some(line),
+            Err(_) => None,
+        }
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn try_read_stdin_line() -> Option<String> {
+    None
+}
+
+/// 完成一個跨多次 read_line 的 bracketed paste。`buf` 已剔除 ESC[200~ 且含貼上內容
+/// 與 ESC[201~；將貼上內容折疊並與 `before`（200~ 前的一般文字）和 `after`
+///（201~ 後的文字）合併為單一輸入單元（FR-201-02，AC-201-01/03）。
+fn complete_bracketed(
+    before: String,
+    buf: &str,
+    paste_state: &mut PasteState,
+    inputs: &mut Vec<String>,
+) {
+    let pos = buf.find(BRACKETED_PASTE_END).expect("bracketed end marker must be present");
+    let paste_text = buf[..pos].to_string();
+    let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
+    let folded = fold_paste(paste_state, &paste_text);
+    // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
+    //（REQ-201 FR-201-01／AC-201-01），讓終端螢幕可觀察到貼上已被折疊。
+    if is_oversized(&paste_text) {
+        println!("{folded}");
+        let _ = io::stdout().flush();
+    }
+    let combined = before + &folded + &after;
+    inputs.push(combined);
+}
+
 /// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
 ///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
 ///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
@@ -437,11 +647,8 @@ fn process_stdin_line(
         // 續接跨多次 read_line 的 bracketed paste 內容。
         buf.push_str(raw);
         if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
-            let paste_text = buf[..pos].to_string();
-            let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-            let combined = std::mem::take(before) + &fold_paste(paste_state, &paste_text) + &after;
-            *paste_session = None;
-            inputs.push(combined);
+            let (before, buf) = paste_session.take().unwrap();
+            complete_bracketed(before, &buf, paste_state, inputs);
         }
         // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
         return;
@@ -456,7 +663,17 @@ fn process_stdin_line(
             let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
             inputs.push(before.to_string() + &fold_paste(paste_state, &paste_text) + &after);
         } else {
-            *paste_session = Some((before.to_string(), rest.to_string()));
+            let mut rest = rest.to_string();
+            // 一次性寫入時 ESC[201~ 可能尚未到達 pty slave；立即非阻塞重試一次，
+            // 避免貼上結束標記遺失而導致多行貼上被逐行提交（REQ-201 AC-201-01）。
+            if let Some(extra) = try_read_stdin_line() {
+                rest.push_str(&extra);
+            }
+            if rest.contains(BRACKETED_PASTE_END) {
+                complete_bracketed(before.to_string(), &rest, paste_state, inputs);
+            } else {
+                *paste_session = Some((before.to_string(), rest));
+            }
         }
         return;
     }
@@ -466,7 +683,14 @@ fn process_stdin_line(
     // 合併為一行，避免單行輸入（如 /exit）被回聲重複後誤判為多行貼上而不予提交。
     let raw = collapse_echo_duplicate(raw);
     if raw.chars().filter(|&c| c == '\n').count() >= 2 {
-        inputs.push(fold_paste(paste_state, &raw));
+        let folded = fold_paste(paste_state, &raw);
+        // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
+        //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
+        if is_oversized(&raw) {
+            println!("{folded}");
+            let _ = io::stdout().flush();
+        }
+        inputs.push(folded);
     } else {
         inputs.push(raw.to_string());
     }

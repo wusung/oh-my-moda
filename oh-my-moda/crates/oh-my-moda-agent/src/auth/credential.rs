@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Credential store file name, kept under the user ommd dir `~/.ommd`.
-pub const CREDENTIAL_FILE_NAME: &str = ".credentials.json";
+/// Credential store file name, kept under the user moda dir `~/.moda`.
+pub const CREDENTIAL_FILE_NAME: &str = "auth.json";
 
 /// File format version.
 pub const CREDENTIAL_FORMAT_VERSION: u32 = 1;
@@ -115,7 +115,7 @@ impl Credential {
 pub enum AuthSource {
     /// Settings-specified key (`model.api_key`, or `providers.<id>.apiKey`).
     Config { path: String, method: CredentialMethod },
-    /// Credential store (`~/.ommd/.credentials.json`).
+    /// Credential store (`~/.moda/auth.json`).
     CredentialStore { method: CredentialMethod },
     /// Environment variable.
     Env { var: String, method: CredentialMethod },

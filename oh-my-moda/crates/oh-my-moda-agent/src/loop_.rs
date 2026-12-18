@@ -1,7 +1,9 @@
 use oh_my_moda_model::traits::{Model, Generation, ToolCall};
 use oh_my_moda_model::error::http_status_of;
 use crate::tool::Tool;
+use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
+use crate::plan_mode::PlanModeState;
 mod merge_args;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
@@ -16,8 +18,7 @@ use std::pin::Pin;
 use std::future::Future;
 use crate::loop_helpers::{main_tool_arg, stdin_echo_suspended};
 use crate::classifier::{ClassifierDecision, classifier_model_from_env};
-/// Check if we should show permission notifications based on mode and prompts
-/// Returns true if we should show notifications (i.e., NOT in auto/accept/dontAsk mode)
+/// Check if we should show permission notifications (NOT in auto/accept/dontAsk mode).
 fn should_show_permission_notification(mode: &PermissionMode, prompts: &PermissionPrompts) -> bool {
     matches!(mode, PermissionMode::Manual) ||
     matches!(mode, PermissionMode::AcceptEdits) ||
@@ -25,7 +26,6 @@ fn should_show_permission_notification(mode: &PermissionMode, prompts: &Permissi
     matches!(mode, PermissionMode::BypassPermissions) ||
     (matches!(prompts, PermissionPrompts::User) && !matches!(mode, PermissionMode::DontAsk))
 }
-/// Determines if a tool is read-only (does not modify state) for plan mode.
 fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     match tool_name {
         "read" => true,
@@ -169,7 +169,6 @@ struct TurnFallback {
     /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
     failures: Vec<(String, String)>,
 }
-
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
     /// The model that the agent uses to generate responses.
@@ -180,6 +179,8 @@ pub struct AgenticLoop {
     pending_tool_call_ids: Vec<String>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools.
+    pub plan_mode: PlanModeState,
     /// Hooks manager
     hooks: Hooks,
     /// Optional system prompt to be sent as the first message with role="system"
@@ -228,10 +229,12 @@ impl AgenticLoop {
         system_prompt: Option<String>,
     ) -> Self {
         let hooks = Hooks::new(settings.as_ref().clone());
+        let plan_mode = PlanModeState::new(settings.permissions.mode);
         Self {
             model,
             tools,
             settings,
+            plan_mode,
             pending_tool_call_ids: Vec::new(),
             hooks,
             system_prompt,
@@ -392,38 +395,34 @@ impl AgenticLoop {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
-        let shown = match &arg {
-            Some(a) => format!("{mapped}({a})"),
-            None => mapped.clone(),
-        };
+        let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
         let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
         let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-        let memory_dir =
-            crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
-        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash、僅在 settings 可解析時生效；
-        // fail-closed 由下方 decide() 的鉗制處理（settings 無法解析時一律拒絕，不會放行到這裡）。
+        let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
+        // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
         if tool_name == "bash" && !settings.permissions_fail_closed {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(
-                    cmd,
-                    &settings.sandbox.filesystem.deny_read,
-                    &cwd,
-                    home.as_deref(),
-                ) {
+                if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, &cwd, home.as_deref()) {
                     return ToolPermission::Deny(format!(
                         "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
                     ));
                 }
             }
         }
+        // REQ-073：sandbox.enabled 時對 Bash 套用寫入／網路／excludedCommands 限制。
+        if tool_name == "bash" {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox, &cwd, home.as_deref()) {
+                    return ToolPermission::Deny(format!("permission denied by settings: {shown} {reason}"));
+                }
+            }
+        }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = oh_my_moda_config::permission_rules::evaluate_rules(
-            &settings.permissions.allow,
-            &settings.permissions.ask,
-            &settings.permissions.deny,
-            &mapped,
-            arg.as_deref(),
-        );
+        let rule = if tool_name == "mcp" {
+            oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
+        } else {
+            oh_my_moda_config::permission_rules::evaluate_rules(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, &mapped, arg.as_deref())
+        };
         let class = oh_my_moda_config::permission::classify_tool(
             tool_name,
             tool_args,
@@ -480,7 +479,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                ToolPermission::NeedsPrompt(reason)
+                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {shown}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
             }
         }
     }
@@ -804,7 +803,7 @@ impl AgenticLoop {
                 tool_calls: Vec::new(),
             });
         }
-
+        crate::autocompact::apply_autocompact(&self.settings, &mut self.history);
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
@@ -1018,7 +1017,7 @@ impl AgenticLoop {
                 tool_calls: Vec::new(),
             });
         }
-
+        crate::autocompact::apply_autocompact(&self.settings, &mut self.history);
         // REQ-010: inject resumed history between the system prompt and the
         // current user input. The marker (if any) rides along as a system-role
         // generation (see format_messages_for_openai).
@@ -1137,12 +1136,9 @@ impl AgenticLoop {
                         }
                     }
 
-                    // If we're in plan mode, handle readonly vs non-readonly tools
-                    if matches!(self.settings.permissions.mode, PermissionMode::Plan) {
+                    if self.plan_mode.get() == PermissionMode::Plan {
                         if is_readonly_tool(&tool_call.name, &tool_call.args) {
-                            // Execute readonly tools normally
                         } else {
-                            // For non-readonly tools, return structured placeholder
                             let plan_msg = format!("tool \"{}\" not executed: plan mode — present the plan via ExitPlanMode for approval", tool_call.name);
                             guard.record(&tool_call.name, &tool_call.args, "planned (not executed, plan mode)");
                             messages.push(tool_result_message(&tool_call_id, plan_msg.clone(), false));
@@ -1364,6 +1360,9 @@ impl AgenticLoop {
     }
 
 }
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod mcp_permission;
+#[cfg(test)]
+mod permission_deny_instead_of_prompting_tests;

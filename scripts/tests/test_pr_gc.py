@@ -90,7 +90,8 @@ class PrGc(unittest.TestCase):
 
     def run_gc(self, cmd, **env):
         e = {"PATH": f"{self.bin}:/usr/bin:/bin", "HOME": self.tmp.name, "PR_GH_LOGIN": "me", "PRLAND_REPO": "o/r", "FAKE_LOG": str(self.log),
-             "FAKE_DIR": self.tmp.name, "FAKE_BARE": str(self.bare), **env}
+             "FAKE_DIR": self.tmp.name, "FAKE_BARE": str(self.bare),
+             "WT_CLEAN_EVERY": str(10 ** 12), "DISK_CLEAN_PCT": "101", "DISK_ALERT_PCT": "101", **env}   # 預設關掉 disk_gc 的定期／磁碟觸發
         r = subprocess.run([sys.executable, "-I", str(SCRIPTS / "py" / "pr_gc.py"), "--root", str(self.root), cmd],
                            capture_output=True, text=True, env=e, timeout=120)
         return r.returncode, r.stdout.strip().splitlines()
@@ -164,6 +165,21 @@ class PrGc(unittest.TestCase):
         self.assertIn("wt-cleanup --apply", self.log.read_text())
         self.run_gc("pump", PR_GC_SCAN_SEC="0")
         self.assertEqual(self.log.read_text().count("wt-cleanup"), 1, "BRANCH_GC_SEC 節流：一小時內不重跑")
+
+    def test_disk_gc_wired_without_deletion(self):
+        """規則 16 (c)：沒有刪分支、磁碟達門檻 → 仍跑 wt-cleanup；gh 失敗也照跑；plan 印 DISK 行且不執行。"""
+        rc, out = self.run_gc("plan", DISK_CLEAN_PCT="0")
+        self.assertEqual(rc, 0)
+        self.assertTrue(any(x.startswith("DISK ") and "磁碟" in x for x in out), out)
+        self.assertFalse(self.log.exists() and "wt-cleanup" in self.log.read_text(), "plan 不執行")
+        self.run_gc("pump", DISK_CLEAN_PCT="0")
+        self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 1)
+        logs = (self.root / "docs" / "coordination" / "patrol.log").read_text()
+        self.assertIn("[gc] wt-cleanup.sh --apply（觸發：磁碟", logs)
+        self.assertIn("WT-CLEANUP DONE", logs)
+        (pathlib.Path(self.tmp.name) / "prs.json").write_text("not json")
+        self.run_gc("pump", PR_GC_SCAN_SEC="0", BRANCH_GC_SEC="0", DISK_CLEAN_PCT="0")
+        self.assertEqual(self.log.read_text().count("wt-cleanup --apply"), 2, "gh 失敗時磁碟清理照跑")
 
 
 if __name__ == "__main__":
