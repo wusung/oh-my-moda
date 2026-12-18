@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-346-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** feef20f0808f7467eb157f9af8bcf11208c02740
+**Review：** PASS
+
+SA-089：PR #346 三檔改動（crates/oh-my-moda-cli/src/commands/purge.rs、docs/notes/swe/SA-089.md、tests/acceptance/SA-089.sh）已全部讀完，並核對 REQ-069（FR-069-01～07、AC-069-01～05）與自動檢查清單。`run_purge_path` 現在同時掃描 `<path>/transcripts\|tasks\|file-history` 與 `~/.claude/projects/<key>/...` 並去重，落實 FR-069-01，讓 QA 沙盒佈局（資料置於專案本目錄）的 `ommd purge <path> --dry-run/-y` 能列出並刪除資料；`--all`／不存在路徑互斥錯誤、非互動無 `-y/--dry-run` 拒絕、dry-run 不寫檔、`~/.claude.json` 摘要等既有行為未變。acceptance 腳本修正 AC-03「兩分支皆 ng、無條件 FAIL」與 AC-04「AC-02 已刪除資料後才檢查目錄存在性、必判 FAIL」兩處判斷 Bug；未動到 scripts／hooks、無巢狀重複目錄、無備份暫存檔、無憑證、crates/ 外 .rs 無變更。沒有需要釐清的需求，判定 PASS，可合入 main。

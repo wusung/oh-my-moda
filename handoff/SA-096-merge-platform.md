@@ -1,30 +1,28 @@
 **Task ID:** SA-096
-**PR:** #311 https://github.com/wusung/oh-my-moda/pull/311
-**分支：** SA-096-swe-20261687
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261687
-**Head：** f3ae61876e761d7523ca1f3d52b081eb61b03c1d
-**標題：** 修正 slash_commands.rs handle_statusline 編譯失敗（REQ-076 statusline）
-**開立：** task_pr.py 2026-12-18 12:17:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #348 https://github.com/wusung/oh-my-moda/pull/348
+**分支：** SA-096-swe-20261762
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261762
+**Head：** dfbdfa2050e6aeb0e248feb0cb79e6879f71f3e7
+**標題：** SA-096 實作 statusLine 設定區段（REQ-076 / FR-076-05）
+**開立：** task_pr.py 2026-12-19 01:47:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-096
-**分支:** SA-096-swe-20261687
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261687
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-verify-fail.md
-**原 PR:** #275（與 main 衝突）及 #311（review agent FAIL）
+Task ID：SA-096-swe-20261762
+分支：SA-096-swe-20261762
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261762/oh-my-moda
+派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261762.md
 
-**git log --oneline main..HEAD:**
-f3ae61876 SA-096: 修正 slash_commands.rs handle_statusline 編譯失敗（REQ-076）
+git log --oneline main..HEAD：
+dfbdfa205 SA-096: 將 statusLine 設定區段納入 Settings 反序列化（REQ-076 / FR-076-01）
 
-**改動檔與原因：**
-- crates/oh-my-moda-agent/src/slash_commands.rs：修正 `handle_statusline` 中 `format!("statusLine：{sl}")` 將 `serde_json::Value` 直接格式化的問題（`Value` 未實作 `std::fmt::Display`，會導致 `cargo check --workspace --tests` 編譯失敗）。改為 `format!("statusLine：{}", serde_json::to_string(sl)?)`，先將 `Value` 序列化為 JSON 字串再格式化。（+1/-1 行）
+改動檔與原因：
+- crates/oh-my-moda-config/src/settings.rs：在 Settings 結構體新增 statusline 欄位（settings.json 的 statusLine；使用者層與專案層皆生效，未設定則停用），使 omod statusline 子命令與 /statusline <描述>|delete|clear|remove 斜線指令所寫入的 statusLine 能從設定檔讀回並生效（FR-076-01）。新增欄位與移除等量空白行，settings.rs 淨行數為零，維持 module_lint 基準線 1529。
 
-**驗證：**
-- `cargo check --workspace --tests`：通過（exit 0）。
-- `cargo test --workspace --no-fail-fast`：全綠（exit 0）。
+本工作樹先前已併入（不在此 commit 新增，隨 worktree 一併驗證）：crates/oh-my-moda-cli/src/commands/statusline.rs、commands/dispatch.rs 分派、crates/oh-my-moda-agent/src/slash_commands.rs /statusline 處理器、crates/oh-my-moda-config/src/settings/statusline.rs 領域寫入/移除、settings/statusline/tests.rs 單元測試。
 
-**PM 裁決（SA-096-verify-fail.md 第 82 行）：** SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，餘下 FR-076-02/04/06/07 及 NFR-076-03 延到後續版本。本 PR 僅修 review agent 指出的編譯缺陷。
+驗收條件：
+- cargo check --workspace --tests：通過，無 error，無新增 warning
+- cargo test --workspace --no-fail-fast：71 組測試組全部 ok，0 失敗
+- module_lint：MODULE-LINT OK 275，settings.rs 維持 1529 行基準線
 
-PR 以 main 為基準，`git diff main` 僅 1 個檔（slash_commands.rs 1 行修正）。
-
-**已合入：** PR #311 8df781b81713e37f0d138d9198e50f6ffa642b6e（pr_merge.py）
+**已合入：** PR #348 b25a6db19d79cc6132b0533f93f356c45c2d66af（pr_merge.py）
