@@ -24,8 +24,7 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// Application settings
     pub settings: Arc<Settings>,
-    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
-    /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools, observed by AgenticLoop (FR-203-02/03).
     pub plan_mode: PlanModeState,
     /// Loaded output styles (built-in + custom) and the current selection (REQ-075).
     pub output_styles: OutputStyleSet,
@@ -57,14 +56,9 @@ pub struct Agent {
     pub event_model: Option<String>,
     /// SA-012: session id reported in emitted events; defaults to the loop's internal id.
     pub event_session_id: Option<String>,
-    /// REQ-200: render tool calls, tool results, and intermediate model text
-    /// to the terminal (interactive sessions only). Defaults to `false`; the
-    /// CLI enables it in the interactive loop. `--print`/`--output-format`
-    /// paths never set it, keeping their output byte-identical (FR-200-07).
+    /// REQ-200: render tool calls/results and intermediate model text to the terminal (interactive only); `--print`/`--output-format` stay byte-identical (FR-200-07).
     pub render_tool_events: bool,
-    /// REQ-197-03: bare 模式（`--bare`／最小 prompt）時不注入 scratchpad
-    /// 說明段到 system prompt；機制（目錄建立／權限豁免／env／hook 欄位）
-    /// 照常生效。
+    /// REQ-197-03: bare 模式不注入 scratchpad 說明段；機制（目錄建立／權限豁免／env／hook 欄位）照常生效。
     pub bare: bool,
     /// REQ-197-06：session scratchpad 絕對路徑（啟用時），供 hooks 與
     /// 子程序 env 注入使用。
@@ -80,10 +74,7 @@ pub struct Agent {
     pub teleport_origin: Option<Uuid>,
     /// SA-053：目前傳送的目標會話。
     pub teleport_current: Option<Uuid>,
-    /// Stdin data consumed by the CLI read loop but not yet submitted to the agent.
-    /// Used to preserve pre-typed permission answers (e.g. `y` in ac200_07) when the
-    /// CLI drains all available stdin for paste merging. The agentic loop checks this
-    /// before reading from `io::stdin()` for permission prompts.
+    /// Stdin data drained by CLI read loop for paste merging; preserves pre-typed permission answers (e.g. ac200_07's `y`) for permission prompts.
     pub pending_stdin: std::sync::Mutex<Option<String>>,
 }
 
@@ -601,7 +592,6 @@ impl Agent {
     }
 
     /// Run the agentic loop with the given prompt and optional tool arguments.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
@@ -623,11 +613,8 @@ impl Agent {
             self.settings.clone(),
             system_prompt
         );
-        // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
-        // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
+        // Share PlanModeState with the loop (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();
-        // Share pending_stdin so permission prompts can consume pre-typed answers
-        // that the CLI read loop drained for paste merging.
         *loop_.pending_stdin.lock().unwrap() = self.pending_stdin.lock().unwrap().clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，

@@ -53,8 +53,7 @@ enum ToolPermission {
     /// 分類器失敗（fail-closed）：互動時強制詢問、非互動時拒絕（FR-180-05）。
     ClassifierFailed(String),
 }
-/// Build a tool-result `Generation`. When `is_error` is set, the message uses the
-/// `\x00TOOL_CALL_ERROR:` sentinel so wire serialization marks it `is_error`.
+/// Build a tool-result `Generation`; `is_error` marks it with the `\x00TOOL_CALL_ERROR:` sentinel.
 fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> Generation {
     let prefix = if is_error { "\x00TOOL_CALL_ERROR:" } else { "\x00TOOL_CALL_ID:" };
     Generation {
@@ -63,10 +62,9 @@ fn tool_result_message(tool_call_id: &str, content: String, is_error: bool) -> G
         tool_calls: Vec::new(),
     }
 }
-/// D-005: default maximum number of model↔tool iterations before the loop stops.
+/// D-005: default max model↔tool iterations before the loop stops.
 const DEFAULT_MAX_ITERATIONS: u32 = 1000;
-/// D-005: default number of consecutive identical tool calls that triggers
-/// the no-progress abort.
+/// D-005: default consecutive identical tool calls before no-progress abort.
 const DEFAULT_NO_PROGRESS_LIMIT: u32 = 3;
 fn parse_u32_env(var: &str, default: u32) -> u32 {
     match oh_my_moda_config::env::lookup_env(var) {
@@ -80,13 +78,11 @@ fn parse_u32_env(var: &str, default: u32) -> u32 {
         None => default,
     }
 }
-/// Iteration limit for the agentic loop. `OMMD_MAX_ITERATIONS` (integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored with a warning)
-/// overrides the default of 1000.
+/// Iteration limit (`OMMD_MAX_ITERATIONS`, integer ≥ 1; legacy `OMD_MAX_ITERATIONS` honored); default 1000.
 fn max_iterations() -> u32 {
     parse_u32_env("OMMD_MAX_ITERATIONS", DEFAULT_MAX_ITERATIONS)
 }
-/// Consecutive identical tool calls tolerated before the no-progress abort.
-/// `OMMD_NO_PROGRESS_LIMIT` (integer ≥ 1; legacy `OMD_NO_PROGRESS_LIMIT` honored with a warning) overrides the default of 3.
+/// Consecutive identical tool calls tolerated before no-progress abort; default 3.
 fn no_progress_limit() -> u32 {
     parse_u32_env("OMMD_NO_PROGRESS_LIMIT", DEFAULT_NO_PROGRESS_LIMIT)
 }
@@ -97,9 +93,7 @@ fn truncate_str(s: &str, max: usize) -> String {
     let cut: String = s.chars().take(max).collect();
     format!("{cut}…")
 }
-/// D-005: per-run guard shared by `run` and `run_streaming` — configurable
-/// iteration limit, no-progress detection, and a human-readable progress log
-/// used for the graceful-stop summary.
+/// Per-run guard shared by `run`/`run_streaming`: iteration limit, no-progress detection, progress log.
 struct LoopGuard {
     max_iterations: u32,
     no_progress_limit: u32,
@@ -210,10 +204,7 @@ pub struct AgenticLoop {
     pub scratchpad_dir: Option<PathBuf>,
     /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
     pub parent_tool_use_id: Option<String>,
-    /// Stdin data consumed by the CLI read loop but not yet submitted to the agent.
-    /// Preserves pre-typed permission answers (e.g. `y` in ac200_07) when the CLI
-    /// drains all available stdin for paste merging. Checked before reading from
-    /// `io::stdin()` for permission prompts.
+    /// Stdin data drained by CLI read loop for paste merging; preserves pre-typed permission answers (e.g. ac200_07's `y`) for permission prompts.
     pub pending_stdin: Mutex<Option<String>>,
 }
 impl AgenticLoop {
@@ -395,9 +386,7 @@ impl AgenticLoop {
         });
     }
 
-    /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
-    /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
-    /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
+    /// 權限閘門（SA-153）：評估規則＋模式矩陣，回傳 Allow/Deny/NeedsPrompt/ClassifierFailed；`fail_closed` 時鉗制放行（FR-153-12/15）。
     async fn permission_gate(&self, tool_name: &str, tool_args: &Value) -> ToolPermission {
         let settings = &self.settings;
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
@@ -491,10 +480,7 @@ impl AgenticLoop {
         }
     }
 
-    /// Process a single tool call, handling permissions, hooks, and execution.
-    /// Updates guard and tool_results as side effects.
-    /// Returns the result string to use for message recording.
-    /// Returns Err if the tool call should abort the loop due to no-progress detection.
+    /// 處理單一工具呼叫：權限、鉤子、執行；更新 guard 與 tool_results，回傳結果字串。
     async fn process_tool_call(
         &mut self,
         tool_call: &ToolCall,
@@ -505,8 +491,7 @@ impl AgenticLoop {
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
     ) -> Result<String, anyhow::Error> {
-        // D-005: no-progress detection — abort before executing a
-        // tool call identical (name + args) to the previous N-1 calls.
+        // D-005: no-progress detection — abort before executing N-1 identical calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
             return Err(anyhow::anyhow!(
                 "Agentic loop aborted: no progress detected — tool '{}' was called {} times consecutively with identical arguments; the repeated call was not executed.\nProgress so far ({} tool calls):\n{}\nNot completed: the model did not produce a final answer; inspect the progress above before retrying.",
@@ -517,8 +502,7 @@ impl AgenticLoop {
             ));
         }
 
-        // FR-200-01: one header line per tool call, before any
-        // permission prompt or execution.
+        // FR-200-01: one header line per tool call before any permission prompt.
         if render_tool_events {
             crate::tool_render::render_tool_call(&tool_call.name, &tool_call.args);
         }
@@ -640,24 +624,7 @@ impl AgenticLoop {
             crate::classifier::tool_description(tool_name, tool_args),
             msg
         );
-        // Check pending stdin first (pre-typed permission answers drained by the CLI
-        // read loop for paste merging, e.g. ac200_07's `y`). Read only the first line;
-        // keep the rest for subsequent reads.
-        let first_line = {
-            let mut pending = self.pending_stdin.lock().unwrap();
-            if let Some(data) = pending.take() {
-                if let Some(pos) = data.find('\n') {
-                    let line = data[..pos].to_string();
-                    *pending = Some(data[pos + 1..].to_string());
-                    line
-                } else {
-                    data
-                }
-            } else {
-                String::new()
-            }
-        };
-        if !first_line.is_empty() {
+        if let Some(first_line) = self.pending_stdin_first_line() {
             let trimmed = first_line.trim().to_lowercase();
             match trimmed.as_str() {
                 "y" | "yes" => return Ok(None),
@@ -685,6 +652,21 @@ impl AgenticLoop {
         Ok(Some(denied_msg))
     }
 
+    /// 從 CLI 讀取迴圈耗盡 stdin 時保留的預打資料中取第一行（貼上合併用）；
+    /// 取用後該行即從快取移除，其餘保留供後續讀取。
+    fn pending_stdin_first_line(&self) -> Option<String> {
+        let mut pending = self.pending_stdin.lock().unwrap();
+        pending.take().map(|data| {
+            if let Some(pos) = data.find('\n') {
+                let (line, rest) = data.split_at(pos);
+                *pending = Some(rest[1..].to_string());
+                line.to_string()
+            } else {
+                data
+            }
+        })
+    }
+
     /// Prompt the user for permission to execute a tool
     async fn prompt_permission(&self, description: &str) -> Result<bool, anyhow::Error> {
         // Permission prompts target selects who answers the prompt.
@@ -707,43 +689,16 @@ impl AgenticLoop {
             return Ok(false);
         }
 
-        // Always print the prompt so it's visible even when consuming a
-        // pre-typed answer from pending_stdin (CLI drained stdin for paste
-        // merging, e.g. ac200_07's `y`).
+        // Always print the prompt so it's visible even when consuming a pre-typed answer.
         println!("\nPermission required for: {}", description);
         print!("Allow this action? [y/n]: ");
         let _ = std::io::stdout().flush();
 
-        // Check pending stdin first (pre-typed permission answers drained by the CLI
-        // read loop for paste merging, e.g. ac200_07's `y`). Read only the first line;
-        // keep the rest for subsequent reads.
-        let first_line = {
-            let mut pending = self.pending_stdin.lock().unwrap();
-            if let Some(data) = pending.take() {
-                if let Some(pos) = data.find('\n') {
-                    let line = data[..pos].to_string();
-                    *pending = Some(data[pos + 1..].to_string());
-                    line
-                } else {
-                    data
-                }
-            } else {
-                String::new()
-            }
-        };
-        if !first_line.is_empty() {
+        if let Some(first_line) = self.pending_stdin_first_line() {
             let trimmed = first_line.trim().to_lowercase();
-            // Echo the pre-typed answer (kernel ECHO already echoed it as it was
-            // typed, but the echo appeared before the prompt was printed).
             match trimmed.as_str() {
-                "y" | "yes" => {
-                    println!("y");
-                    return Ok(true);
-                }
-                "n" | "no" => {
-                    println!("n");
-                    return Ok(false);
-                }
+                "y" | "yes" => { println!("y"); return Ok(true); }
+                "n" | "no" => { println!("n"); return Ok(false); }
                 _ => {}
             }
         }
@@ -866,9 +821,7 @@ impl AgenticLoop {
         serde_json::to_string(&openai_messages).unwrap_or_else(|_| "[]".to_string())
     }
 
-    /// Run the agentic loop with the given prompt and optional global tool arguments.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
-    /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    /// Run the agentic loop; `arguments` are merged into every tool call.
     pub async fn run(&mut self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // Initialize messages
         let mut messages = Vec::new();
@@ -914,10 +867,7 @@ impl AgenticLoop {
 
             let tool_definitions = self.tool_definitions();
 
-            // Generate a response from the model with tool definitions.
-            // An event sink registered via SA-012 streams raw model SSE events
-            // (wrapped as `stream_event` when enabled); REQ-174 wraps the call
-            // in the fallback-model chain (5xx-only switching).
+            // Generate a response from the model; SA-012 sink streams raw SSE events; REQ-174 fallback chain (5xx-only).
             if env::lookup_env("OMMD_DEBUG").is_some() {
                 let tool_names: Vec<String> = self.tools.keys().cloned().collect();
                 eprintln!("ommd: tools: [{}]", tool_names.join(", "));
@@ -972,7 +922,6 @@ impl AgenticLoop {
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
                 }
             } else {
-                // No tool calls, we assume the model has returned a final answer.
                 let _hook_cwd = std::env::current_dir()
                     .map(|p| p.to_string_lossy().into_owned())
                     .unwrap_or_default();
@@ -1002,7 +951,6 @@ impl AgenticLoop {
             }
         }
 
-        // FR-196-05: graceful wrap-up - inject convergence prompt before terminating
         let convergence_prompt = "\n\n你已達到最大迭代次數限制。請總結：\n1. 已完成的項目\n2. 未完成的項目\n3. 建議的下一步行動\n請提供簡潔的回應。".to_string();
 
         // Add the convergence prompt as a user message
@@ -1014,19 +962,7 @@ impl AgenticLoop {
 
         // Format messages for the model API one last time
         let formatted_prompt = self.format_messages_for_openai(&messages);
-
-        // Collect tool definitions for the model
-        let mut tool_definitions = Vec::new();
-        for (_name, tool) in &self.tools {
-            tool_definitions.push(json!({
-                "type": "function",
-                "function": {
-                    "name": tool.name(),
-                    "description": tool.description(),
-                    "parameters": tool.input_schema()
-                }
-            }));
-        }
+        let tool_definitions = self.tool_definitions();
 
         // Generate a response from the model with the convergence prompt
         if env::lookup_env("OMMD_DEBUG").is_some() {
@@ -1041,12 +977,7 @@ impl AgenticLoop {
         if let Some(spinner) = model_spinner {
             spinner.stop().await;
         }
-        // FR-196-03/06: the wrap-up does not turn an exhausted run into a
-        // success — the run still ends with the max-iterations error (non-zero
-        // exit, `error_max_turns` in json/stream-json), now carrying the
-        // wrap-up text. NFR-196-03: no second wrap-up; tool calls in the
-        // wrap-up turn are ignored (OQ-2c) and a failed wrap-up request keeps
-        // the max-iterations error instead of masking it.
+        // FR-196-03/06: wrap-up keeps max-iterations error; no second wrap-up; wrap-up turn tool calls ignored (OQ-2c).
         let wrap_up = match gen_result {
             Ok(generation) => {
                 if !generation.tool_calls.is_empty() {
@@ -1076,10 +1007,7 @@ impl AgenticLoop {
         ))
     }
 
-    /// Run the agentic loop with streaming output via callback.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
-    /// The `callback` function is called with each chunk of output as it's generated.
-    /// The `arguments` parameter provides default arguments that are merged into every tool call.
+    /// Run the agentic loop with streaming callback; `arguments` merged into every tool call.
     pub async fn run_streaming<F>(&mut self, prompt: String, arguments: Option<serde_json::Value>, mut callback: F) -> Result<String, anyhow::Error>
     where
         F: FnMut(String) -> Pin<Box<dyn Future<Output = ()> + Send>> + Send,
@@ -1186,7 +1114,7 @@ impl AgenticLoop {
                                 // 詢問交給 process_tool_call()（先顯示工具標頭再詢問，FR-200-01）；這裡再問一次會讓使用者被問兩次、
                                 // 只回一次 y 就卡住（ac200_07；DEVELOP-REGRESS-37237a7）。
                             } else {
-                                // Minimize permission notifications: automatically deny in auto/accept/dontAsk mode
+                                // Minimize notifications: auto-deny in auto/accept/dontAsk mode.
                                 let denied_msg = format!("Permission denied (deny) for tool {}: {}", tool_call.name, format!(
                                     "{}：{}",
                                     crate::classifier::tool_description(&tool_call.name, &tool_call.args),
@@ -1310,8 +1238,7 @@ impl AgenticLoop {
             .unwrap_or_else(|| self.settings.model_name())
     }
 
-    /// 呼叫單一模型一次。事件 sink 已註冊（SA-012）時走 `generate_with_events`
-    /// 串出 raw events；否則用一般 `generate`。
+    /// 呼叫模型一次；SA-012 sink 串出 raw events，否則用一般 `generate`。
     async fn generate_once(
         &mut self,
         model: &Arc<dyn Model>,
@@ -1333,11 +1260,7 @@ impl AgenticLoop {
         }
     }
 
-    /// REQ-174：以 fallback 鏈呼叫模型。
-    ///
-    /// 依 `turn.sticky_chain_index`（若有）從鏈中該位置開始；否則先 primary、
-    /// 再依鏈序嘗試。僅 HTTP 5xx 觸發切換；其餘錯誤原樣返回。鏈耗盡時回傳
-    /// 列出 primary 與所有已試模型及其狀態的錯誤（不含 body）。
+    /// REQ-174：fallback 鏈呼叫模型；僅 HTTP 5xx 觸發切換，鏈耗盡則回錯誤摘要。
     async fn generate_with_fallback(
         &mut self,
         formatted_prompt: &str,
