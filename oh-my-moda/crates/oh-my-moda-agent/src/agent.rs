@@ -76,6 +76,7 @@ pub struct Agent {
     pub teleport_current: Option<Uuid>,
     /// Stdin data drained by CLI read loop for paste merging; preserves pre-typed permission answers (e.g. ac200_07's `y`) for permission prompts.
     pub pending_stdin: std::sync::Mutex<Option<String>>,
+    pub goal: Option<crate::goal::GoalState>,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -241,6 +242,7 @@ impl Agent {
             teleport_origin: None,
             teleport_current: None,
             pending_stdin: Mutex::new(None),
+            goal: None,
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
@@ -289,12 +291,10 @@ impl Agent {
                 get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
             }
         };
-
         // Register the determined tools
         for tool in tools_to_register {
             agent.tools.insert(tool.name().to_string(), tool.clone());
         }
-
         agent.load_claude_md();
         agent
     }

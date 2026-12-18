@@ -7,6 +7,8 @@ use oh_my_moda_agent::cli_session_store::SessionStore;
 use std::io;
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
+// REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod goal_command;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -160,7 +162,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         recap.maybe_show(&SessionStore::with_default_dir(), active_session);
 
         // Show session name in prompt if set (TTY only; FR-154-12)
-        bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
+        bottom_status = goal_command::repl_bottom_prompt(&agent, args.name.as_deref());
 
         // REQ-201：讀取下一個輸入單元。bracketed paste 讀取至 ESC[201~ 完成，
         // 並合併為單一輸入單元；一般行依非 bracketed 貼上啟示法（≥3 行合併，
@@ -293,19 +295,6 @@ fn current_dir_display() -> String {
         .unwrap_or_else(|_| ".".to_string())
 }
 
-/// REQ-207 FR-207-04：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；
-/// 非 TTY 不印，回傳 None）。從 `interactive_loop` 拆出，同樣為了函式長度上限。
-fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
-    if !render::interactive() {
-        return None;
-    }
-    let agents = agent.lock().unwrap().subagent_manager.list_subagents().len();
-    render::fixed_bottom_divider().ok();
-    print!("{}", render::input_prompt(name));
-    let _ = io::stdout().flush();
-    Some(render::fixed_bottom_status(agents))
-}
-
 /// 處理一個輸入單元（REQ-016）。
 /// `/` 開頭交給 slash handler，其餘交給 agent 執行；`exit`/`quit`/`/exit`/`/quit`
 /// 視為結束訊號（FR-016-03），回傳 `false` 表示主迴圈應優雅結束並回傳 exit code 0。
@@ -347,6 +336,13 @@ async fn handle_input_line(
         return handle_teleport_to(agent, target).await;
     }
 
+    // REQ-091: /goal operates on the live agent (goal state persists in the
+    // session), so handle it directly rather than via the slash handler's
+    // temporary agent copy.
+    if input == "/goal" || input.starts_with("/goal ") {
+        return goal_command::handle_goal_command(input, &agent);
+    }
+
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
@@ -362,6 +358,25 @@ async fn handle_input_line(
         Ok(answer) => {
             recap.note_turn();
             let _ = render::assistant_block(&answer);
+            // REQ-091-02: evaluate the active goal at the end of each round
+            // (session-scoped prompt-based Stop hook semantics).
+            {
+                let mut guard = agent.lock().unwrap();
+                let model = guard.model.clone();
+                // REQ-091-02：評估要用「條件＋完整對話」（過往對話歷史＋本輪
+                // 使用者輸入＋本輪助手輸出），而非僅本輪輸入列；條件常是
+                // 「助手輸出可證明的事實」，不含歷史與 answer 時評估器無從判斷。
+                let conversation = match &guard.history_recorder {
+                    Some(rec) => {
+                        let snap = rec.snapshot();
+                        oh_my_moda_agent::goal::format_conversation(&snap)
+                    }
+                    None => format!("使用者：{input}\n助手：{answer}\n"),
+                };
+                if let Some(msg) = oh_my_moda_agent::goal::evaluate(&mut guard.goal, &conversation, &model).await {
+                    println!("{msg}");
+                }
+            }
         }
         Err(e) => eprintln!("ommd: {}", e),
     }
