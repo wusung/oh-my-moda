@@ -148,6 +148,7 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
+            "/context" => crate::context_command::handle_context_command().await,
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
@@ -597,6 +598,7 @@ impl SkillManager {
         help.push_str("  /clear - Clear the terminal screen\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
+        help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
