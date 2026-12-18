@@ -12,3 +12,7 @@ main 近期的 CI 綠燈是因為只改到 docs／handoff，build-test 跳過 ca
 **Acceptance Criteria:** 修正合入 main 後，PR 的 cargo nextest 中 instance 測試連續兩次 PASS。
 
 ## Reply
+
+**裁決（lead，2026-12-19）：** 修法採「每個 process 以 pid 命名的獨立 temp dir」安裝假 herdr，徹底隔離跨 process 的 `herdr` / `herdr.tmp` 寫入競態；不改 `src/instance.rs` 實作（其功能正確，問題僅在測試裝載）。修好前因此被退回的 task PR（SA-201、PR #351）不視為實作缺陷，CI 綠燈後重派即合。
+
+派工：開 swe-N（FIX-instance-test-race），分支 `swe-instance-test-race`，修 `crates/oh-my-moda-cli/tests/instance.rs` 的 `install_fake_herdr`，使每個 process 使用 `env::temp_dir().join(format!("{FAKE_HERDR_DIR}-{}", std::process::id()))`，`install_fake_herdr` 不再用 `Once`（各 process 各自目錄互不干擾）。驗收：`cargo nextest` 中 instance 測試連續兩次 PASS。

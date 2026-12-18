@@ -35,3 +35,5 @@ cargo test --workspace --no-fail-fast：僅 d018_input_echo／sa201_paste_collap
 **純文件：** 是
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #352 eeaa75ff2b46c08a815a07071a5fee06e0f7561b（pr_merge.py）
