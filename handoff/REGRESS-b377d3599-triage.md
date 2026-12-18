@@ -6,3 +6,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；重現：`cd <新沙盒> && bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/<TaskID>.sh <沙盒> /home/ubuntu/.cargo/bin/ommd`。
 
 ## Reply
+
+**裁決：腳本本身有誤，交 qa 修腳本（不需派 rel-swe，程式碼無回歸）。**
+
+**根因：** D-004 驗收腳本檢查 3b 失敗（`instance.rs` 無以 fake 輸出覆蓋的單元測試）。經查，b3d041396（D-004 Redo：instance.rs 從 .result.root_pane.pane_id 取得 pane_id，並以 fake herdr 補充單元測試）已在 b377d3599 部署版本之內（`git merge-base --is-ancestor b3d041396 b377d3599` = YES），並創建了 `oh-my-moda/crates/oh-my-moda-cli/src/instance/tests.rs`，包含 `install_fake_herdr` 與多個非 `#[ignore]` 的 fake 單元測試；`src/instance.rs` line 205-206 亦有 `#[cfg(test)] mod tests;`。但 D-004 腳本（`tests/acceptance/D-004.sh`）檢查 3b 只搜尋 `src/instance.rs` 與 `tests/instance.rs`，遺漏了 `src/instance/tests.rs`（AGENTS.md 模組化規則規定的子模組單元測試正確位置），`tests/instance.rs` 為舊的全 `#[ignore]` 測試，無 `fake` 關鍵字，因此腳本判定 FAIL 3b。
+
+**歸屬：** 非程式碼回歸，b377d3599 程式碼已正確；D-004 驗收腳本本身有誤（檢查路徑寫錯）。
+
+**處理方式：** 交 qa 修腳本（將 `src/instance/tests.rs` 加入檢查路徑），下次驗收時重寫。不需派 rel-swe，也不需寫 verify-fail 或開 PR。
+
+AGENTS.md：45 行，hash f87738b17。
