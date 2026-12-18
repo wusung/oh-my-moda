@@ -40,4 +40,5 @@
 
 全數為 wusung 的自動化/監控/收尾提交，無程式碼變動，無 CI 回歸問題。windows-build failure 與 CI PASS 無關（非阻塞 job）。
 
-**裁決：** **CI PASS，不需修程式碼，不需派 swe，不需 revert。** 殘餘的「failure」僅 windows-build（非阻塞），不導致 CI FAIL，不阻擋 main 接續整合與出版。本單結案。
+**不需修：** CI PASS，run 50345677365（commit f9386e5d83a2）僅 windows-build failure（非阻塞），不導致 CI FAIL；肇事 commit 全為自動化/監控/收尾提交，無程式碼變動，無 CI 回歸問題。不需修程式碼，不需派 swe，不需 revert；本單結案。
+
