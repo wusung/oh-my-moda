@@ -139,6 +139,11 @@ pub struct Settings {
     /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
     #[serde(default)]
     pub checkpoint: CheckpointSettings,
+    /// Status line configuration (REQ-076 / FR-076-01；`settings.json` 的
+    /// `statusLine` 區段；使用者層與專案層皆生效，未設定則停用）。
+    #[serde(default)]
+    #[serde(rename = "statusLine")]
+    pub statusline: statusline::StatusLineSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -203,6 +208,7 @@ impl Default for Settings {
             sandbox: SandboxSettings::default(),
             vim: VimSettings::default(),
             checkpoint: CheckpointSettings::default(),
+            statusline: statusline::StatusLineSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -377,7 +383,6 @@ pub struct KeybindingsSettings {
     /// Keybindings are a map from action to key sequence.
     pub bindings: HashMap<String, String>,
 }
-
 /// Claude Code settings.json layout: the top-level `hooks` object maps event
 /// names (e.g. "PreToolUse", "Stop") directly to matcher groups:
 /// `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "..."}]}]}}`
@@ -388,7 +393,6 @@ pub struct HooksSettings {
     /// Map from event name to matcher groups.
     pub hooks: HashMap<String, Vec<HookMatcher>>,
 }
-
 /// Default matcher: matches every tool (`*`).
 fn default_hook_matcher() -> String {
     "*".to_string()
@@ -397,7 +401,6 @@ fn default_hook_matcher() -> String {
 fn default_hook_type() -> String {
     "command".to_string()
 }
-
 /// One matcher group for a hook event. `matcher` is a regex searched against
 /// the (Claude Code style) tool name; missing/empty means match everything.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -417,7 +420,6 @@ impl Default for HookMatcher {
         }
     }
 }
-
 /// A single hook command entry (`{"type": "command", "command": "..."}`).
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct HookCommand {
@@ -456,7 +458,6 @@ pub enum PermissionMode {
     /// DontAsk (legacy name).
     DontAsk,
 }
-
 /// Who answers permission prompts for the agent.
 ///
 /// This is independent of [`PermissionMode`]: the mode decides *whether* a
@@ -523,7 +524,6 @@ impl SkillsSettings {
         true
     }
 }
-
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
 /// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
 /// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
