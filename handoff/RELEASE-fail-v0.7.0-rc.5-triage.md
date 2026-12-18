@@ -53,3 +53,21 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，CI run 50362825164（release/v0.7.0 @ 43046555f）**CI FAIL**，出版阻斷。
+
+**CI 狀態（Evidence，來自 ci-result.sh 真實輸出）：**
+- changes success, fmt success, scripts-e2e success, deps success
+- **build-test failure**：`FAILED instance::test_start_instance_fixed_label_fake_herdr`
+- **lint failure**
+- windows-build failure（非阻塞）
+- release-bin skipped（CI 未通過，無 artifact）
+- **CI FAIL 50362825164 job=lint**
+
+**根因歸屬：** 失敗測試 `instance::test_start_instance_fixed_label_fake_herdr` 位於 `oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs`，由 **D-004**（Merge pull request #350 from wusung/D-004-swe-20261764）引入，該 PR 改寫了 `instance.rs`（`list_instances`）與 `tests/instance.rs`（加入 fake herdr 測試、取消 `#[ignore]`）。D-004 僅 cherry-pick 到 release/v0.7.0，尚未合入 main。build-test failure 擋出版（release.md：任何失敗測試即 FAIL）。
+
+**派工：** 建立 `D-004-backport-v0.7.0` backport 分支，派 swe 在該 worktree 修正 `test_start_instance_fixed_label_fake_herdr` 建測失敗（及 lint failure，如與同一程式碼相關），完成後 `--seal`，release.sh 下一輪合併進 release/v0.7.0 解除 v0.7.0-rc.5 出版阻斷。
+**Backport 分支：** `D-004-backport-v0.7.0`，基底 release/v0.7.0（commit 43046555f）
+**Worktree：** `/home/ubuntu/Workspace/oh-my-moda-wt/D-004-backport-v0.7.0/oh-my-moda`
+
+**不需修：** CI 本身無基礎設施問題（CI 已跑完、給出明確判定）、SA-180 backport（已 seal、獨立）、SA-093 backport（已 seal、已合入 43046555f）。
