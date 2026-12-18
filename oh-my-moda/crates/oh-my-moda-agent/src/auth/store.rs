@@ -1,8 +1,7 @@
 //! Credential store: atomic, permissions-guarded JSON file (REQ-221 FR-221-09, NFR-221-02).
 //!
-//! The store lives at `~/.ommd/.credentials.json` (mode 0600) inside
-//! `~/.ommd` (mode 0700). Writes use "temp file + rename" so a crash never
-//! leaves a half-written credential file.
+//! The store lives at `~/.moda/auth.json` (mode 0600) inside `~/.moda` (mode 0700).
+//! Writes use "temp file + rename" so a crash never leaves a half-written credential file.
 
 use crate::auth::credential::{Credential, CREDENTIAL_FILE_NAME, CREDENTIAL_FORMAT_VERSION};
 use anyhow::{Context, Result};
@@ -21,9 +20,9 @@ struct StoreFile {
     credentials: Vec<Credential>,
 }
 
-/// The default credential store location: `~/.ommd/.credentials.json`.
+/// The default credential store location: `~/.moda/auth.json`.
 pub fn default_store_path() -> Option<PathBuf> {
-    std::env::home_dir().map(|home| home.join(".ommd").join(CREDENTIAL_FILE_NAME))
+    std::env::home_dir().map(|home| home.join(".moda").join(CREDENTIAL_FILE_NAME))
 }
 
 /// Trait implemented by credential stores.
