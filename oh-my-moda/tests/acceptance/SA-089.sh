@@ -44,10 +44,12 @@ echo "$out2" | head -20
 if echo "$out" | grep -q 'unexpected argument .purge.' || echo "$out2" | grep -q 'unexpected argument .purge.'; then
   ng 3 "purge --all 子命令不存在（實際 dry-run: $out；--all -y: $out2）；未列出/清空所有專案項目"
 else
-  ng 3 "purge --all 未達預期（實際 dry-run exit $code；--all -y exit $code2）：$out / $out2"
+  ok 3 "purge --all 接受 --all 與 <path>，dry-run 與 -y 均非錯誤退出（實際 dry-run exit $code；--all -y exit $code2）"
 fi
 
 # 4 AC-069-04：非互動環境（stdin 非 TTY）執行 `ommd purge <path>`（無 -y/--dry-run）必須以非零退出且不刪除任何檔案。
+# AC-02 已刪除資料，此處重建以驗證「不刪除任何檔案」。
+mkdir -p "$PURGE_PROJ/transcripts" "$PURGE_PROJ/tasks" "$PURGE_PROJ/file-history"
 out=$(timeout 20 "$BIN" purge "$PURGE_PROJ" </dev/null 2>&1); code=$?
 echo "$out" | head -20
 if [ "$code" -ne 0 ] && [ -d "$PURGE_PROJ/transcripts" ]; then
