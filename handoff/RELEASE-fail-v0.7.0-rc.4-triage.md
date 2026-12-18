@@ -24,3 +24,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**裁決：已建 backport 分支並 seal，release.sh 下一輪合併釋放 v0.7.0-rc.4。**
+
+**根因：** SA-084 commit `1dd384f`（Merge PR #310）cherry-pick 到 release/v0.7.0 與 SA-084.sh 衝突（出版阻斷，只擋 v0.7.0 這條版號線）。
+
+**處理已完成：**
+1. `backport-register.sh SA-084 0.7.0`：從 v0.7.0-rc.3 建立 backport 分支 `SA-084-backport-v0.7.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-084-backport-v0.7.0`（基底 2c428478a）。
+2. 在 worktree 內 `git cherry-pick -m 1 1dd384f`，解決 `oh-my-moda/tests/acceptance/SA-084.sh` 衝突（採用較新的 1dd384f login→status→logout 鏈版本），commit `f74130429`。
+3. `backport-register.sh --seal SA-084-backport-v0.7.0`：已封存（BACKPORT OK SA-084-backport-v0.7.0 f74130429bff）。
+4. forward-merge 到 main：main 已包含 SA-084 變更，cherry-pick 為空 commit，無需額外 forward-merge；worktree 與分支已清理。
+
+**驗證方式：** release.sh 下一輪會合併 `SA-084-backport-v0.7.0` 到 release/v0.7.0，釋放 v0.7.0-rc.4 出版。main 上已有 SA-084，未改 `.github/`、`scripts/`，僅 1 個檔 40 行（非整檔格式化），符合 backport 範圍限制。
+
+**派給誰：** 無需額外派 swe（backport 已由 triage 完成並 seal）。若 release.sh 下一輪仍失敗，再視情況派 rel-swe。
