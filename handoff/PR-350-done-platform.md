@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 02:46:07
+**Done：** 2026-12-19 02:46:07
+
+herdr 通知 lead（wD:pT）：「D-004 已經 PR #350 合入 main（a570532a76e4），報告 docs/test-reports/D-004.md」。lead agent 狀態為 working，agent prompt 回傳 timeout，未確認 settled state 送達，依規則不盲目重複提交；改交 lead 下一次 idle 時自行確認報告。不通知 coordinator。
