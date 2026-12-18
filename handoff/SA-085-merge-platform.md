@@ -30,3 +30,5 @@ SA-085 Redo：ommd doctor 子命令驗收失敗退回（REQ-065）。
 本機驗證：`cargo check --workspace --tests` 通過（僅既有警告）；`cargo test --workspace --no-fail-fast` 全測試通過（doctor 單元測試 5/5、整合測試 4/4；既有 sa201/d018 終端輸出測試失敗與本任務無關，未動）。
 
 **純文件：** 是
+
+**已合入：** PR #341 1c3b6e2889dccc773c0efe64c32abcf0d1e521bb（pr_merge.py）
