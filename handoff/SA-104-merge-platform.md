@@ -1,33 +1,46 @@
 **Task ID:** SA-104
-**PR:** #333 https://github.com/wusung/oh-my-moda/pull/333
-**分支：** SA-104-swe-20261726
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726
-**Head：** b816edef2cde020c7d23ade9904dc946c90a30eb
+**PR:** #340 https://github.com/wusung/oh-my-moda/pull/340
+**分支：** SA-104-swe-20261622
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622
+**Head：** fc0bdbcaf4437f4c5173bfeddcd05cbb4e77ba50
 **標題：** SA-104 背景會話管理頂層子命令 agents/attach/logs/stop/kill/rm/respawn
-**開立：** task_pr.py 2026-12-18 20:44:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-18 22:22:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-104
-Branch: SA-104-swe-20261726
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726/oh-my-moda
-交接單：/home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261726/oh-my-moda/handoff/SA-104-swe-20261726.md（本分支已刪除舊 handoff；規格詳 REQ-104-background-session-commands.md）
+分支：SA-104-swe-20261622
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-swe-20261741.md
+
+本次修正與原因：
+退回檔 handoff/SA-104-verify-fail.md 記載 PR #284 多次 CI FAIL / review agent FAIL（head 47d3db3f：commands/background/mod.rs 無前綴路徑 re-export，edition 2024 rustc E04xx；後續 CI FAIL runs 50062642233 / 50074118899 / 50081705303 / 50086454883 / 50091389444「build cargo test 失敗但 log 沒有失敗測試或中止目標」）。
+本輪（HEAD fc0bdbcaf，於 1a2a09447 合入 main，未 rebase，無衝突）：
+- 命令程式碼已於前輪 commit 4713f2a1b 修正為 `self::` 路徑（edition 2024 `use` 相對 crate root），本輪無程式碼異動。
+- 本機複驗：`cargo check --workspace --tests` 無 error；`cargo test --workspace --no-fail-fast` 全區 0 失敗；`python3 -I scripts/py/module_lint.py` 回傳 MODULE-LINT OK。
+- 補寫 docs/notes/swe/SA-104.md `## 2026-12-18 swe-20261741` 節（結果／根因／教訓），與修正同一個 commit fc0bdbcaf。
+僅修本任務問題；跨任務偶發 PTY 測試（sa201_paste_collapse、d018_input_echo）未碰，原因於 PR 說明與筆記逐條說明。
 
 Commits (main..HEAD):
-b816edef2 SA-104: 實作背景會話管理頂層子命令 agents/attach/logs/stop/kill/rm/respawn
+fc0bdbcaf SA-104: 本機複驗 check/test/lint 全通過，補寫 2026-12-18 swe-20261741 筆記，準備重推同一張 PR
+1a2a09447 Merge branch 'main' into SA-104-swe-20261622
+ebbd3f467 SA-104: 縮減 args.rs 註解使模組 lint 通過（合併 main 後 802→798 行），不改行為
+01e3343d3 SA-104: 合併 main 解決 PR #284 重推衝突（args.rs doc-comment 三處），準備重推同一張 PR
+e130deebf SA-104: 本機複驗 check/test 全綠（僅跨任務 sa201_paste_collapse PTY 偶發逾時未碰），補寫 swe-20261645 筆記，準備重推同一張 PR
+38153148a SA-104: 本地 check/test/lint 全綠（d018 跨任務偶發 PTY 逾時未碰），補寫 swe-20261641 筆記，準備重推同一張 PR
+70ee55f3e SA-104: 本機復驗 check/test/lint 通過，僅 d018 互動測試偶發逾時（另一任務，未碰），補寫 swe-20261637 筆記
+439d0adfb Merge branch 'main' into SA-104-swe-20261622
+4713f2a1b SA-104: 修正 commands/background/mod.rs 重出口路徑（edition 2024，use 路徑相對 crate root）
+47d3db3f1 SA-104: 回應 PR #284 CI 退回（run 50062642233）——本地 check/test/clippy/module_lint 全通過，併入 main，補寫 swe 筆記，準備重推同一張 PR
+b08a03e59 Merge branch 'main' into SA-104-swe-20261622
+cc3224748 SA-104: 實作背景會話管理頂層子命令 (REQ-104)
 
-改動與原因：
-- crates/oh-my-moda-cli/src/args.rs：新增 Commands::Agents / Attach / Logs / Stop / Kill / Respawn / Rm（字母序插入，未檔尾附加）。
-- crates/oh-my-moda-cli/src/app.rs：run_command 新增 7 個頂層子命令分派。
-- crates/oh-my-moda-cli/src/commands/mod.rs：註冊 7 個子命令模組（字母序）。
-- 新增 commands/agents.rs attach.rs logs.rs stop.rs kill.rs rm.rs respawn.rs：導入只做分派，領域邏輯複用既有 commands::background 的 BackgroundSessionStore（REQ-062 持久化存放區），不重複邏輯。
-- 新增 tests/agents.rs：8 筆整合測試（ommd agents 空存放區；attach/logs/stop/kill/rm/respawn 對缺失會話回報 "not found" 並結束非零；respawn 無會話時回報 "No background sessions to respawn"；--help 曝光全部子命令）。
-
-驗收條件（REQ-104）：
-- AC-104-01 `ommd agents`：列出背景會話（id、名稱、狀態…），exit 0。
+驗收條件（REQ-104，維持不變）：
+- AC-104-01 ommd agents：列出背景會話（id、名稱、狀態…），exit 0。
 - AC-104-02/03/04/05/06：attach/logs/stop/kill/rm/respawn 對指定不存在會話回傳明確錯誤並結束非零（NFR-104-02）；respawn 未指定 id 時處理最後一個會話。
-- Claude Code 對齊：等同 `claude agents`/`attach`/`logs`/`stop|kill`/`rm`/`respawn`。
+- Claude Code 對齊：等同 claude agents/attach/logs/stop|kill/rm/respawn。
 
-驗證結果：
-- cargo check --workspace --tests：無 error，無新增 warning。
-- cargo test --workspace --no-fail-fast：所有目標通過（sa201_paste_collapse 為此沙箱的間歇性 pty 抖動，單獨執行通過，與本次改動無關）。
-- 新增 tests/agents.rs：8/8 通過。
+本機驗證：
+- cargo check --workspace --tests：無 error。
+- cargo test --workspace --no-fail-fast：全區 0 失敗。
+- module_lint：MODULE-LINT OK。
+- docs/notes/swe/SA-104.md：附 2026-12-18 swe-20261741 筆記，與修正同一個 commit。
