@@ -1,7 +1,9 @@
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
+use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
+use oh_my_moda_config::settings::statusline;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
@@ -153,6 +155,7 @@ impl SkillManager {
             "/clear" => Ok(Some(self.handle_clear())),
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
+            "/statusline" => self.handle_statusline(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
@@ -559,6 +562,33 @@ impl SkillManager {
         output
     }
 
+    /// Handle the /statusline command (REQ-076 / FR-076-05)。
+    /// `/statusline <描述>` 產生狀態列腳本並寫入 `statusLine` 設定；
+    /// `/statusline delete|clear|remove` 移除 `statusLine` 設定；
+    /// 不帶參數時顯示目前設定。
+    async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let path = writable_settings_path();
+        let response = match parts.get(1).copied() {
+            None => match statusline::read_settings_object(&path) {
+                Ok(root) => match root.get("statusLine") {
+                    Some(sl) => format!("statusLine：{sl}"),
+                    None => "目前未設定 statusLine。".to_string(),
+                },
+                Err(e) => format!("讀取 settings 失敗：{e}"),
+            },
+            Some("delete") | Some("clear") | Some("remove") => match statusline::remove_status_line(&path) {
+                Ok(true) => "statusLine 已從設定中移除。".to_string(),
+                Ok(false) => "設定中原本無 statusLine，無須移除。".to_string(),
+                Err(e) => format!("移除 statusLine 失敗：{e}"),
+            },
+            Some(desc) => match statusline::write_status_line(&path, desc) {
+                Ok(_) => format!("statusLine 已設定：{desc}"),
+                Err(e) => format!("寫入 statusLine 失敗：{e}"),
+            },
+        };
+        Ok(Some(response))
+    }
+
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
@@ -571,6 +601,7 @@ impl SkillManager {
         help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
+        help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
         help
