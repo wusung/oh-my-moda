@@ -31,3 +31,5 @@
 5 條均以「部署二進位未編入 import」判 ❌；本 redo 確認原始碼與測試皆正確，將 deploy 對不上回報 release/flow line，不在 swe worktree 誤改無關程式碼。未實作任何程式碼變更。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #344 317134181213728b5da0869cc07f971f0a4862b8（pr_merge.py）

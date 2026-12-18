@@ -1,43 +1,38 @@
 **Task ID:** SA-095
-**PR:** #273 https://github.com/wusung/oh-my-moda/pull/273
-**分支：** SA-095-swe-20261602
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261602
-**Head：** b7ac3855e35fac38727e5d0fa06faf73ebc9c7aa
-**標題：** Output style：修正 PR #273 review 退回三項（併入 main 解衝突）
-**開立：** task_pr.py 2026-12-17 19:53:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #345 https://github.com/wusung/oh-my-moda/pull/345
+**分支：** SA-095-swe-20261754
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261754
+**Head：** f5639e688b721870567cf8160be4ac9f4998f615
+**標題：** SA-095: 實作 Output style（輸出樣式）REQ-075
+**開立：** task_pr.py 2026-12-19 01:16:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-095
-標題: Output style（輸出風格切換）：修正 PR #273 review 退回三項
-分支: SA-095-swe-20261602
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261602/oh-my-moda
-派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/swe-20261602.md
+SA-095 Output style 實作修正（重推 PR #345）。
 
-需求文件: docs/requirements/sa/REQ-075-output-style.md
-相依: REQ-011-config-layers（settings 層級與 .claude/settings.local.json 寫入）、REQ-003-slash-commands（/output-style 作為內建 slash command）
+**純文件：** 是
 
-git log --oneline main..HEAD:
-b7ac3855 Merge branch 'main' into SA-095-swe-20261602
-ed484243 SA-095: 記錄 swe-20261611 修正結果與驗證（三項缺陷已於 175f4a8d 修正）
-175f4a8d SA-095: 修正 Output style 三項缺陷
-c5d5a6fc SA-095: 實作 Output style（輸出風格切換）指令與自訂風格載入
-bf221e53 SA-095: implement output style (/output-style command)
+## 本次修正
+經本機重複確認：SA-095 三項實作缺陷（verify-fail.md）均已於 main 修正，並已透過 f661fbf4e 併入本分支；本分支相對 main 無額外 crates/ 代碼變更，故本次僅補齊 swe 筆記，無程式碼 diff。
+1. OutputStyleSet::selected() 使用 find_exact（大小寫敏感），設定值拼錯退回 Default，不報錯（AC-075-02 / REQ-075 §5）。
+2. Agent::new 建立 OutputStyleSet 時已從 settings.output_style 種子 selected（FR-075-05 / AC-075-02）。
+3. system_prompt_parts 依 keep_coding_instructions 與 source 移除/保留內建 SWE 指令；內建風格不受影響（AC-075-06）。
+本次提交僅 docs/notes/swe/SA-095.md：補寫 `## 2026-12-19 swe-20261760` 節（結果、根因、教訓）。
 
-本次修正與原因（回應 SA-095-verify-fail.md 三項失敗；需求釐清 2026-12-17：失敗分類為實作缺陷，依退回檔修正，依 REQ-075 commit f4459ac0 實作）：
-1. OutputStyleSet.selected() 對 settings.outputStyle 改用 find_exact 大小寫敏感比對；拼錯（如 outputStyle: "explanatory"）退回 Default，不報錯（AC-075-02 / REQ-075 §5）。/output-style 指令路徑保持 find（不分大小寫，FR-075-02）。
-2. Agent::new 建立 OutputStyleSet 後，從 settings.output_style 種子 selected，讓 .claude/settings.local.json 的 outputStyle 在新會話生效（FR-075-05 / AC-075-02）。
-3. keep-coding-instructions：自訂風格 false（預設）時 system_prompt_parts 移除 core system prompt，true 時保留（AC-075-06）。
+## 驗證（本機，2026-12-19）
+- cargo check --workspace --tests：通過（無 error；僅預先存在的 unrelated warning）。
+- cargo test --workspace --no-fail-fast：全部通過，0 failed。output_style.rs 15 測試 + agent.rs output_style 相關 3 測試皆 ok。
 
-改了哪些檔與原因：
-- crates/oh-my-moda-config/src/settings.rs：與 main 合併解衝突（main 新增 vim 欄位與我們的 outputStyle 欄位共存），空白行壓縮使檔案回到 module_lint 基準 1529，未調高基準。
-- docs/notes/swe/SA-095.md：補本輪（swe-20261616）結果／根因／教訓。
+## git log --oneline main..HEAD
+f5639e688 SA-095: 補齊 2026-12-19 swe-20261760 筆記；三項輸出樣式缺陷已合自 main，本機 cargo check/test 全通過
+f661fbf4e Merge branch 'main' into SA-095-swe-20261754
+7af5f1798 SA-095: 補齊輸出樣式修正筆記，確認三項實作缺陷已就緒
+e5952225c SA-095: 實作 Output style（輸出樣式）REQ-075
 
-驗收條件（REQ-075 AC-075-01~06）：三項缺陷現已修正。
-驗證：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0（d018/sa201 終端機回聲測試為環境/pty flaky，與此改動無關）
-- scripts/py/module_lint.py：MODULE-LINT OK
+## 驗收條件
+- AC-075-02：outputStyle: "explanatory"（小寫拼錯）行為等同 Default；/output-style Explanatory 正確切換。
+- AC-075-05：切換到 Explanatory 後，工具呼叫權限提示行為未變更。
+- AC-075-06：keep-coding-instructions: false（預設）回應不含內建 SWE 指令約束；true 時保留。
 
-不合併 PR、不移除 worktree。
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
-**已合入：** PR #273 013f099bb465ce26af0d5c429661bb2574d1d872（pr_merge.py）
+**已合入：** PR #345 18fe6e1d02128f1ae850df767d3583a45a405d53（pr_merge.py）

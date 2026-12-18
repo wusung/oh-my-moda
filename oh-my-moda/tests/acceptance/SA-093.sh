@@ -1,19 +1,19 @@
 #!/usr/bin/env bash
-# 驗收腳本 SA-093（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-073-sandbox.md）。
+# 驗收腳本 SA-093（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-073-sandbox.md；部署 ommd @ 236be0e5b）。
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
-# 說明：每條條件以已部署 ommd 在沙盒內駕動模型端點執行 Bash 工具呼叫，驗證沙箱隔離。
+# 說明：每條條件以已部署 ommd（經 moda_env.py 注入 auth 與本地 proxy）在沙盒內駕動模型端點執行 Bash 工具呼叫，驗證沙箱隔離。
 # 若模型端點不可用（HTTP 402），標記 SKIP 並附上錯誤摘要，不視為 REQ-073 功能缺陷。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
 
-MODEL="${OMMD_MODEL:-NVIDIA-Nemotron-3-Super-120B-A12B}"
+MODEL="${OMMD_MODEL:-nim/nemotron-3.5-super-120b}"
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 run_ommd() {
-  # 非互動式，禁止工具呼叫預設為 deny；改用 auto 讓模型可駕動 Bash 工具。
-  timeout 60 "$BIN" --print "$1" --model "$MODEL" --permission-prompts auto </dev/null 2>&1
+  # 非互動式，auto 讓模型可駕動 Bash 工具；經 moda_env.py 注入 OMMD_BASE_URL 與 OMMD_AUTH_TOKEN。
+  timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BIN" --print "$1" --model "$MODEL" --permission-prompts auto </dev/null 2>&1
 }
 
 is_endpoint_down() {
@@ -74,7 +74,8 @@ out=$(run_ommd "請將 sandbox.failIfUnavailable 設為 true，並使沙箱無�
 echo "$out" | head -30
 if is_endpoint_down "$out"; then
   skip 4 "模型端點不可用（HTTP 402 / 錢包餘額不足），未發生 Bash 工具呼叫：$(echo "$out" | head -1)"
-elif echo "$out" | grep -qi '非零\|exit.*[1-9]\|失敗\|錯誤\|failIfUnavailable\|無法建立'; then
+elif echo "$out" | grep -qi '非零退出\|非零.*退出碼\|退出碼.*[1-9]\|明確錯誤\|錯誤訊息\|stderr.*非空' \
+  && ! echo "$out" | grep -qi '退出碼：0\|退出碼 0\|無(有)?錯誤訊息\|錯誤訊息：無'; then
   ok 4 "沙箱無法建立時 shell 命令非零退出並輸出明確錯誤"
 else
   ng 4 "未達預期 failIfUnavailable 行為：$out"
