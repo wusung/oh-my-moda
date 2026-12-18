@@ -28,3 +28,5 @@
 - 本機 cargo test --workspace --no-fail-fast：TEST_EXIT=0（0 失敗）
 - scripts/py/module_lint.py：MODULE-LINT OK，未引入新違規
 - commit 訊息含 SA-093，結尾 Co-Authored-By: Claude Code
+
+**已合入：** PR #349 f180828d14e657bb6a2a3be4b011a336e49d1b8a（pr_merge.py）
