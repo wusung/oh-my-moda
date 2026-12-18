@@ -24,3 +24,5 @@ Acceptance Criteria:
 - cargo test --workspace --no-fail-fast: 通過（d018_per_key_echo_visible_before_enter 單獨運行通過，失敗僅為並行測試環境終端狀態洩漏，與 D-025 無關）
 
 Root cause: EditTool 已正確拒絕缺少 new_string 的情況，但缺少對應的單元測試案例；且既有測試置於實作檔內，違反 AGENTS.md 模組化規則。本次修復將測試移出實作檔並補上缺失參數錯誤案例，讓 ommd Edit 工具的 new_string 引數驗證有測試覆蓋，確保正常執行編輯作業。
+
+**已合入：** PR #304 14a338f67b51f0ac89cda81847baf767697830ac（pr_merge.py）
