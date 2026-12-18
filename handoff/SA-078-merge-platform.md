@@ -31,3 +31,5 @@ eab03342a SA-078: Redo --startup-download 驗收訊息漂移，查明為部署�
 - AC-021-04：✅ SHA256 與預期常數相符。
 
 **純文件：** 是
+
+**已合入：** PR #334 1f48aacc1d021a205dba0ce3c5929a9220a3b0e2（pr_merge.py）
