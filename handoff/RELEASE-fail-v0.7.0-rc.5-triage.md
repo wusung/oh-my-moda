@@ -68,4 +68,5 @@
 
 **不需修：** main 分支、v0.7.0-rc.4、release/v0.7.0、SA-180 backport（build-test 已通過）、windows-build（非阻塞）。
 
-**關聯：** backport 分支 `SA-180-backport-v0.7.0`，head `198167e5f`，已 seal。swe-20261715 已派工（前一輪），但本輪 CI 已 PASS，該 swe 可確認無需修改後結束。
+**關聯：** backport 分支 `SA-180-backport-v0.7.0`，head 已從 `198167e5f` 更新為 `c0644f61e05d`（swe-20261715 修正 `permission_gate()` MCP 參數級 deny/ask 規則比對，並重新 seal 成功：`BACKPORT OK SA-180-backport-v0.7.0 c0644f61e05d`，工作樹乾淨）。release.sh 下一輪將合併此 backport 分支進 release/v0.7.0，解除 v0.7.0-rc.5 出版阻斷。無須開 task PR（backport 分支不納入 task PR 流程）。
+
