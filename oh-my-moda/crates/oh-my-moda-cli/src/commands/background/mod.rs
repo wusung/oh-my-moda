@@ -9,6 +9,8 @@ mod rm;
 mod respawn;
 mod stop;
 mod store;
+#[cfg(test)]
+mod tests;
 
 pub(crate) use store::{BackgroundSessionStore, register_bg_session};
 
