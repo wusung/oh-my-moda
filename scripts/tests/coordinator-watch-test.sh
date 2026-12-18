@@ -61,6 +61,7 @@ eq "pump runner 呼叫 pump_once" "$(grep -c '^    pump_once$' "$SRC/scripts/coo
 eq "沒有舊寫法" "$(grep -c 'pump.lock" "$D/pump.sh" ||' "$SRC/scripts/coordinator-watch.sh")" 0
 
 echo "== 6b 單輪上限 PUMP_MAX（2026-12-19 一輪 88 分）：逾時 → 強制結束 pump.sh 與前景子程序、記停在哪條規則"
+# 機制：GNU timeout（未帶 --foreground）先 setpgid 自成程序組，逾時以 kill(0, sig) 送整組；pump.sh 背景＋wait 的 sleep 同組，一併結束（不是只送 pump.sh）。
 t0=$SECONDS; PUMP_MAX=2 PUMP_SLEEP=60 PUMP_SLEEP_PID=$T/sleep.pid once; el=$((SECONDS - t0)); sp=$(cat "$T/sleep.pid" 2>/dev/null)
 eq "2 秒上限：pump_once 在 10 秒內返回" "$([ "$el" -lt 10 ] && echo ok || echo "${el}s")" ok
 eq "記 pump 逾時與規則 6、pump.sh 行號" "$(grep -cP '^\[watch\] pump 逾時（2s 強制結束）：停在 規則 6（pump\.sh:[0-9]+，[0-9]+s 前：' "$T/patrol.log")" 1
