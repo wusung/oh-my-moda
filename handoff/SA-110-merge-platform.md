@@ -29,3 +29,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-110-swe-20261735 log --oneline ma
 只修本任務的問題；未實作退回檔註明「屬其他任務」的條件（無）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #337 e199a39ef0c03ff52fc009c030e729af1fc3f6fa（pr_merge.py）
