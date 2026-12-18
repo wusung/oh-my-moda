@@ -479,7 +479,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                if settings.permissions.n { ToolPermission::Deny(format!("permission denied by settings: {shown}（permissions.n：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
+                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {shown}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
             }
         }
     }
@@ -1363,4 +1363,4 @@ impl AgenticLoop {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
-mod permission_n_tests;
+mod permission_deny_instead_of_prompting_tests;

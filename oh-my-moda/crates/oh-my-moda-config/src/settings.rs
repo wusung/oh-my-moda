@@ -355,9 +355,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
-    /// REQ-128 `permissions.n`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
-    #[serde(default, rename = "n")]
-    pub n: bool,
+    /// REQ-128 `permissions.denyInsteadOfPrompting`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "denyInsteadOfPrompting")]
+    pub deny_instead_of_prompting: bool,
     #[serde(default)]
     #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,

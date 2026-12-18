@@ -1,4 +1,4 @@
-//! REQ-128 `permissions.n`：權限提示改為直接拒絕，回合繼續。
+//! REQ-128 `permissions.denyInsteadOfPrompting`：權限提示改為直接拒絕，回合繼續。
 //! `loop_/tests.rs` 已達 module_lint 基準上限，故另開此模組；與 `loop_.rs`
 //! 註冊行同步刪除等量空白行，保持淨行數為 0。
 
@@ -52,8 +52,8 @@ impl Model for MockModel {
                             anyhow::Error,
                         >,
                     > + Send,
+                >,
             >,
-        >,
         anyhow::Error,
     > {
         let generation = self.generate(_prompt, _tools).await?;
@@ -67,10 +67,10 @@ impl Model for MockModel {
     }
 }
 
-fn empty_loop(n: bool) -> AgenticLoop {
+fn empty_loop(deny_instead_of_prompting: bool) -> AgenticLoop {
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::Manual;
-    settings.permissions.n = n;
+    settings.permissions.deny_instead_of_prompting = deny_instead_of_prompting;
     let settings = Arc::new(settings);
     let mock_model = Arc::new(MockModel {
         responses: vec![],
@@ -80,8 +80,8 @@ fn empty_loop(n: bool) -> AgenticLoop {
 }
 
 #[tokio::test]
-async fn permission_n_manual_write_denied_without_prompt() {
-    // REQ-128 AC-128-01：Manual 模式 + permissions.n: true，寫檔會等待提示的呼叫
+async fn permission_deny_instead_of_prompting_manual_write_denied_without_prompt() {
+    // REQ-128 AC-128-01：Manual 模式 + permissions.denyInsteadOfPrompting: true，寫檔會等待提示的呼叫
     // 不進入互動提示、不執行，直接回工具拒絕結果，讓回合得以繼續。
     let loop_ = empty_loop(true);
     match loop_
@@ -90,15 +90,15 @@ async fn permission_n_manual_write_denied_without_prompt() {
     {
         ToolPermission::Deny(msg) => {
             assert!(
-                msg.contains("permissions.n"),
-                "拒絕訊息須含拒絕原因 n：{msg}"
+                msg.contains("denyInsteadOfPrompting"),
+                "拒絕訊息須含拒絕原因 denyInsteadOfPrompting：{msg}"
             );
             assert!(msg.contains("Write"), "拒絕訊息須含工具名稱：{msg}");
         }
-        other => panic!("permissions.n=true 的 write 必須直接拒絕，未取得 ToolPermission::Deny"),
+        other => panic!("denyInsteadOfPrompting=true 的 write 必須直接拒絕，未取得 ToolPermission::Deny"),
     }
 
-    // 同一條件未設 n 時維持既有提示路徑（AC-128-03：回合會進入 prompt_permission）。
+    // 同一條件未設 denyInsteadOfPrompting 時維持既有提示路徑（AC-128-03：回合會進入 prompt_permission）。
     let loop_ = empty_loop(false);
     assert!(matches!(
         loop_
@@ -109,11 +109,11 @@ async fn permission_n_manual_write_denied_without_prompt() {
 }
 
 #[tokio::test]
-async fn permission_n_deny_rule_unaffected() {
-    // REQ-128 AC-128-06：命中 deny 規則時，permissions.n 不得改寫結果（deny 優先序不變）。
+async fn permission_deny_instead_of_prompting_deny_rule_unaffected() {
+    // REQ-128 AC-128-06：命中 deny 規則時，permissions.denyInsteadOfPrompting 不得改寫結果（deny 優先序不變）。
     let mut settings = Settings::default();
     settings.permissions.mode = PermissionMode::Manual;
-    settings.permissions.n = true;
+    settings.permissions.deny_instead_of_prompting = true;
     settings.permissions.deny = vec!["write(*)".to_string()];
     let settings = Arc::new(settings);
     let mock_model = Arc::new(MockModel {
@@ -132,8 +132,8 @@ async fn permission_n_deny_rule_unaffected() {
                 "deny 規則拒絕訊息應保留既有格式：{msg}"
             );
             assert!(
-                !msg.contains("permissions.n"),
-                "deny 規則命中不應標示為 n 拒絕：{msg}"
+                !msg.contains("denyInsteadOfPrompting"),
+                "deny 規則命中不應標示為 denyInsteadOfPrompting 拒絕：{msg}"
             );
         }
         other => panic!("deny 規則命中時必須拒絕，未取得 ToolPermission::Deny"),
