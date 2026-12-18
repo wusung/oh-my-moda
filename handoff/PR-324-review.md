@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cac593b27846971bb5070449f0a67fec9144bbd1
+**Review：** FAIL
+- SA-201｜實作缺陷｜`loop_.rs::process_tool_call` 簽名為 `Result<String, anyhow::Error>`，但新增「y/yes → `return Ok(None)`；n/no → `return Ok(Some(denied_msg))`」分支，`Option` 與 `String` 類型不相容（Rust E0308），`cargo check --workspace --tests` 不會通過。與 PR 說明宣稱的 `cargo check` exit 0 及筆記「型別不符不再重現」矛盾：舊 verify-fail 關於 `process_tool_call` 回傳型別不符的退回條件，於此 diff 中仍重現，不符合 CI lint／cargo check 合併閘門。
