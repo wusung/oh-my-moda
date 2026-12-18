@@ -117,27 +117,25 @@ fn filter_task_compatible_sessions(
         .filter(|h| task_compatible(&h.task, &current_task))
         .collect()
 }
-
 /// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
 fn remote_control_suffix(args: &Args, session_name: &str) -> String {
     let prefix_in_use = args.name.is_none()
         && session_name == "default"
         && args.remote_control_session_name_prefix.is_some();
-    if prefix_in_use {
-        let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
-        if let Err(e) = validate_prefix(prefix) {
-            eprintln!("Error: {e}");
-            std::process::exit(1);
-        }
-        let timestamp = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-            .as_secs();
-        let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-        format!("{timestamp}-{random_suffix}")
-    } else {
-        String::new()
+    if !prefix_in_use {
+        return String::new();
     }
+    let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
+    if let Err(e) = validate_prefix(prefix) {
+        eprintln!("Error: {}", e);
+        std::process::exit(1);
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+        .as_secs();
+    let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    format!("{timestamp}-{random_suffix}")
 }
 
 pub(crate) async fn async_main(mut args: Args) {
@@ -766,6 +764,7 @@ async fn run_command(
             commands::import::run(source, dry_run, yes);
         }
         Some(Commands::Insights(args)) => commands::insights::run(args),
+        Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
