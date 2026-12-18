@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-308-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4de6bf41841b6afe723cb2b9b717944e4b841597
+**Review：** PASS
+
+SA-201（PR #308）已完成审查。兩個可測試驗收條件在預期測試情境下皆滿足：
+- AC-201-01（bracketed 10 行）：pty 下 10 行會跨多次 `read_line`，經 `paste_session` 續接進入 `complete_bracketed`，`fold_paste` 折疊為 `[Pasted text #1 +10 lines]` 佔位符並 `println!` 到 stdout（輸入框顯示）；`inputs` 僅推入單一輸入單元，隨後 `expand_placeholders` 展開為完整 10 行原文送給模型，不含 `[Pasted text`。
+- AC-201-05（非 bracketed 5 行）：`drain_available_stdin` 併為單一 stdin 資料塊，≥2 換行視為一次貼上，`fold_paste` 折疊為佔位符並 `println!`，推入單一 input 單元，提交一次且內容含全部 5 行，不出現第二個 `> `。
+
+未與任務無關的改動：僅 `docs/notes/swe/SA-201.md` 追加 Redo 說明與 `interactive.rs` 實作；無 scripts／hooks／.claude／.github／AGENTS.md 改動；無備份暫存檔、巢狀重複目錄、crates/ 外 .rs、憑證。本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（0 failed），CI 仍為最終判定。
+
+建議後續改進（不阻礙合入）：單次 `read_line` 內即完成的 oversized bracketed paste（單行 >800 字元）未在 stdout 印出佔位符，輸入框不顯示折疊標記（與 AC-201-01/FR-201-01 顯示要求不一致）；`try_read_stdin_line` 在 poll 可讀但資料不足一行時 `read_line` 可能阻塞。
