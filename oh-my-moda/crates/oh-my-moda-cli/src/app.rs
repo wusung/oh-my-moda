@@ -1,5 +1,6 @@
 use crate::*;
 use crate::session_helpers::*;
+use oh_my_moda_agent::session_task::{task_compatible, task_from_cwd, validate_task_correspondence};
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -56,6 +57,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         pr: None,
         name: None,
         cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+        task: task_from_cwd(&std::env::current_dir().unwrap_or_default()),
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -269,6 +271,16 @@ pub(crate) async fn async_main(mut args: Args) {
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
                         resolved_session = Some(id);
+                        // D-026：既有 session 的 task 與目前工作目錄不符時拒絕復用（fail-closed）。
+                        if !created {
+                            if let Err(msg) = validate_task_correspondence(
+                                record.task.as_deref(),
+                                &std::env::current_dir().unwrap_or_default(),
+                            ) {
+                                eprintln!("Error: {msg}");
+                                std::process::exit(2);
+                            }
+                        }
                         // Apply --name and --pr
                         let mut modified = false;
                         if let Some(name) = &args.name {
@@ -351,6 +363,14 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&record.id) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            // D-026：session task 與目前工作目錄不符時拒絕恢復（fail-closed）。
+                            if let Err(msg) = validate_task_correspondence(
+                                rec.task.as_deref(),
+                                &std::env::current_dir().unwrap_or_default(),
+                            ) {
+                                eprintln!("Error: {msg}");
+                                std::process::exit(2);
+                            }
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -421,6 +441,14 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&raw) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            // D-026：session task 與目前工作目錄不符時拒絕恢復（fail-closed）。
+                            if let Err(msg) = validate_task_correspondence(
+                                rec.task.as_deref(),
+                                &std::env::current_dir().unwrap_or_default(),
+                            ) {
+                                eprintln!("Error: {msg}");
+                                std::process::exit(2);
+                            }
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -440,6 +468,13 @@ pub(crate) async fn async_main(mut args: Args) {
                     },
                     Err(_) => {
                         let hits = store.find_by_name(&raw);
+                        // D-026：排除與目前工作目錄 task 不符的同名 session（fail-closed）。
+                        let current_task =
+                            task_from_cwd(&std::env::current_dir().unwrap_or_default());
+                        let hits: Vec<_> = hits
+                            .into_iter()
+                            .filter(|h| task_compatible(h.task.as_deref(), current_task.as_deref()))
+                            .collect();
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);

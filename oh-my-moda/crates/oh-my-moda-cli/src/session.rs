@@ -1,3 +1,4 @@
+use oh_my_moda_agent::session_task::task_from_cwd;
 use oh_my_moda_config::env;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -27,6 +28,12 @@ pub struct SessionRecord {
     /// never selected by `--continue` (cwd isolation is fail-closed).
     #[serde(default)]
     pub cwd: Option<String>,
+    /// Working task the session was created in (worktree directory name, e.g.
+    /// `SA-204-swe-ommd`, `D-026-swe-20261676`), derived from `cwd` at creation.
+    /// `None` for records written before this field existed, or sessions created
+    /// outside a worktree; such sessions are never rejected by task matching.
+    #[serde(default)]
+    pub task: Option<String>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -308,6 +315,7 @@ impl SessionStore {
                 cwd: std::env::current_dir()
                     .ok()
                     .map(|p| p.to_string_lossy().into_owned()),
+                task: task_from_cwd(&std::env::current_dir().unwrap_or_default()),
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
