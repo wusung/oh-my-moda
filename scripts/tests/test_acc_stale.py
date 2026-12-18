@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(SCRIPTS / "py"))
+sys.path.append(str(SCRIPTS / "py"))
 import acc_stale  # noqa: E402
 import pr_lib as L  # noqa: E402
 
