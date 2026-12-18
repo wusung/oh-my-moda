@@ -3,9 +3,10 @@ use crate::paste::{
     BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
     strip_zero_width, default_cache_dir, PasteState,
 };
+use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_cli::line_input::NextLine;
 use std::io;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
@@ -154,6 +155,14 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.clone(),
     );
 
+    // Session recap state (REQ-092): track the last completed turn for the
+    // automatic (idle + focus-loss) recap, turn count for the >= 3-turn gate,
+    // and whether an automatic recap has already been shown this session
+    // ("never twice in a row").
+    let mut last_turn_at: Option<Instant> = None;
+    let mut turn_count: u32 = 0;
+    let mut recap_shown: bool = false;
+
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -191,6 +200,30 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
     'repl: loop {
+        // REQ-092-01/02: automatic recap when the session has been idle >= 3 min
+        // since the last turn, has >= 3 turns, sessionRecap is on, and no
+        // automatic recap has been shown yet this session ("never twice in a
+        // row"). Non-interactive mode never shows automatic recap (FR-092-06)
+        // because this loop is interactive-only.
+        if let Some(at) = last_turn_at {
+            if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
+                && turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
+                && true // sessionRecap defaults to on (REQ-092); /config toggle wired separately
+                && !recap_shown
+            {
+                if let Some(id) = active_session {
+                    println!(
+                        "{}",
+                        commands::recap::generate_summary_for_session(
+                            &SessionStore::with_default_dir(),
+                            &id
+                        )
+                    );
+                    recap_shown = true;
+                }
+            }
+        }
+
         // Show session name in prompt if set (TTY only; FR-154-12)
         bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
 
@@ -291,7 +324,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            if !handle_input_line(input, &slash_handler, &agent).await {
+            if !handle_input_line(
+                input,
+                &slash_handler,
+                &agent,
+                active_session,
+                &mut last_turn_at,
+                &mut turn_count,
+            )
+            .await
+            {
                 restore_bracketed();
                 break 'repl;
             }
@@ -337,9 +379,27 @@ async fn handle_input_line(
     input: &str,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<Uuid>,
+    last_turn_at: &mut Option<Instant>,
+    turn_count: &mut u32,
 ) -> bool {
     let is_exit = input == "exit" || input == "quit"
         || input == "/exit" || input == "/quit";
+
+    // `/recap`: manual one-line recap (REQ-092-03). Always available; the
+    // sessionRecap setting only gates automatic recap (FR-092-04).
+    if input == "/recap" {
+        let store = SessionStore::with_default_dir();
+        match active_session {
+            Some(id) => {
+                println!("{}", commands::recap::generate_summary_for_session(&store, &id));
+            }
+            None => {
+                println!("尚無可摘要的會話。");
+            }
+        }
+        return true;
+    }
 
     // SA-053 / REQ-053-04：`/teleport` 在傳送模式下提供返回或切換會話的途徑，
     // 直接操作本 agent（不經 slash handler 的暫存副本）。
@@ -367,6 +427,8 @@ async fn handle_input_line(
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
     match result {
         Ok(answer) => {
+            *last_turn_at = Some(Instant::now());
+            *turn_count = turn_count.saturating_add(1);
             let _ = render::assistant_block(&answer);
         }
         Err(e) => eprintln!("ommd: {}", e),

@@ -568,6 +568,8 @@ pub(crate) enum Commands {
     Doctor,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// Show a one-line summary of the session's progress (REQ-092).
+    Recap,
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。
     #[command(alias = "upgrade")]
     Update,
