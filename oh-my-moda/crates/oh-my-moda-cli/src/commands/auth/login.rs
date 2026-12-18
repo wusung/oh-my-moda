@@ -6,18 +6,26 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
-/// `ommd auth login [--provider <id>] [--method <api-key|oauth|device>]`
+/// `ommd auth login [--provider <id>] [--method <api-key|oauth|device>] [--email <email>] [--sso] [--console]`
 ///
 /// 第一階段（M0-M2）：僅支援 `api-key` 方式，預設 provider 為 `moda`。
 /// - TTY 且未給 `--provider`：列出可選 provider（`moda` 排第一、Enter 預設），再以不回顯提示讀入 API 金鑰。
 /// - 非 TTY：從 stdin 讀一行（`printf '%s\n' "$KEY" | ommd auth login --provider moda`）。
+/// `--email <email>` 預填電子郵件並儲存於憑證 account 欄位（REQ-064 FR-064-02）；`--sso` 與
+/// `--console` 在第一階段仍以 api-key 方式執行，後續階段才接端點 OAuth/Console 流程。
 /// 不得以命令列參數傳入金鑰（argv 會出現在 `ps` 與 shell history）。
 ///
 /// 使用者取消（空輸入/中斷）或達到預設 5 分鐘逾時時，輸出明確錯誤並不寫入任何憑證檔，
 /// 避免殘留半完成憑證（NFR-221-03，AC-221-08）。
 ///
 /// 再次登入同一 provider 會覆寫既有憑證（等於「更新」，FR-221-02）。
-pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
+pub(crate) fn run(
+    provider: Option<&str>,
+    method: Option<&str>,
+    email: Option<&str>,
+    sso: bool,
+    console: bool,
+) {
     let method = match method {
         None | Some("api-key") => CredentialMethod::ApiKey,
         Some("oauth") | Some("device") => {
@@ -32,6 +40,12 @@ pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
             process::exit(1);
         }
     };
+
+    // 第一階段僅支援 api-key；--sso／--console 旗標先不拒絕，以 api-key 方式繼續，
+    // 端點 OAuth/Console 流程於 M3-M6 實作（REQ-064 FR-064-02／03）。
+    if sso || console {
+        eprintln!("注意：第一階段僅支援 api-key 登入（--sso／--console 將於 M3-M6 實作），此次以 api-key 方式繼續。");
+    }
 
     let is_tty = io::stdin().is_terminal();
     let provider = match provider {
@@ -63,10 +77,14 @@ pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
         }
     } else {
         let reader = StdinReader(io::stdin());
-        match read_api_key(reader, false) {
+        match read_stdin_with_timeout(reader, LOGIN_TIMEOUT_SECS) {
             ReadResult::Key(k) => k,
-            ReadResult::Empty | ReadResult::TimedOut => {
-                eprintln!("Error: 未從 stdin 讀取到 API 金鑰，未儲存任何憑證");
+            ReadResult::Empty => {
+                eprintln!("Error: 登入取消：未從 stdin 讀取到 API 金鑰（輸入已結束），未儲存任何憑證");
+                process::exit(1);
+            }
+            ReadResult::TimedOut => {
+                eprintln!("Error: 登入逾時（5 分鐘）：等待 stdin API 金鑰輸入，未儲存任何憑證");
                 process::exit(1);
             }
         }
@@ -86,7 +104,7 @@ pub(crate) fn run(provider: Option<&str>, method: Option<&str>) {
     let credential = Credential {
         provider,
         method,
-        account: None,
+        account: email.map(|e| e.to_string()),
         expires_at: None,
         created_at,
         value: key,
@@ -200,7 +218,7 @@ enum ReadResult {
 /// 單元測試可代換為 `Cursor`）。空輸入視為使用者取消。
 fn read_api_key<R: BufRead>(mut reader: R, _is_tty: bool) -> ReadResult {
     let mut line = String::new();
-    return match reader.read_line(&mut line) {
+    match reader.read_line(&mut line) {
         Ok(_) => {
             let key = line.trim_end_matches(['\n', '\r']).to_string();
             if key.is_empty() {
@@ -210,7 +228,21 @@ fn read_api_key<R: BufRead>(mut reader: R, _is_tty: bool) -> ReadResult {
             }
         }
         Err(_) => ReadResult::Empty,
-    };
+    }
+}
+
+/// 非 TTY stdin 讀取：於子執行緒讀取一行，預設 5 分鐘逾時（NFR-064-02）。
+/// 逾時或輸入結束（使用者取消）皆不寫入任何憑證。
+fn read_stdin_with_timeout<R: BufRead + Send + 'static>(reader: R, secs: u64) -> ReadResult {
+    let (tx, rx) = mpsc::channel();
+    let _ = thread::spawn(move || {
+        let _ = tx.send(read_api_key(reader, false));
+    });
+    match rx.recv_timeout(Duration::from_secs(secs)) {
+        Ok(ReadResult::Empty) => ReadResult::Empty,
+        Ok(key) => key,
+        Err(_) => ReadResult::TimedOut,
+    }
 }
 
 /// 對 stdio stdin 的擁有型 BufRead 包裝器。
