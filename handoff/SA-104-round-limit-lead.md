@@ -62,3 +62,8 @@
 **裁決：** 1cee48529ade11234090e8bc887ae059d96869b2 續做
 理由：Review 已判定 PASS（PR-340-review.md）；CI FAIL（run 50337542756）為跨任務 sa201_paste_collapse 偶發 PTY 逾時，非 SA-104 程式碼缺陷（與 main 該檔無 diff，單獨執行 4/4 通過）；本輪複驗 cargo check/test/lint 全通過，module_lint MODULE-LINT OK 283。重推 PR #340 預期 CI 通過。
 裁決完成：2026-12-19
+
+## 退回第 8 次（head 0790e24762ecabffba8db00272a41243f7222ba5）
+**來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #340 第 8 次退回：CI FAIL（run 50356191467）
+**先前退回的 head：** 089c45bfc84e、1cee48529ade、40531548cd04、6f1ec1287cba、7126b85d61e4、b1a8b0fcc44f、fc0bdbcaf443（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
