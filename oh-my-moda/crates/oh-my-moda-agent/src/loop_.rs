@@ -1363,4 +1363,6 @@ impl AgenticLoop {
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod mcp_permission;
+#[cfg(test)]
 mod permission_deny_instead_of_prompting_tests;

@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-305-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 1ef27b8bfd3a7f87d4d53d5a2d29e933c43006bc
+**Review：** FAIL
+
+正面：新增 `session_task` 模組（task_from_cwd / task_compatible / validate_task_correspondence、fail-closed）、測試涵蓋推導／相容／反序列化、fork_session 與 --session-id／--resume（UUID 與單一同名）已加 require_task_match、module-baseline.json 已同步更新為 571、scripts/hooks/.claude/.github/AGENTS.md 無誤，無備份暫存檔與憑證。
+
+缺陷：
+- D-026｜實作缺陷｜編譯不通過：`oh-my-moda/crates/oh-my-moda-cli/src/session.rs` 的 `SessionRecord` 新增必填 `task` 欄位，但 `SessionStore::load_or_create` 的結構常值未補 `task`（無 `Default`），`cargo check --workspace --tests` 會因 missing field `task` 失敗。
+- D-026｜實作缺陷｜--continue 未納入 task 對應驗證，與 PR 說明及驗收條件不符：app.rs 使用 `oh-my-moda-cli::session::SessionStore`（非 agent 的 `cli_session_store`），而 `--continue` 走 `most_recent_for_cwd`；該函式在 cli crate 中未加入 `task_compatible` 過濾，只改了 agent crate 的重複定義，且 app.rs 未引用該 Store，故 --continue 仍可跨工作樹任務復用舊 session。
+
