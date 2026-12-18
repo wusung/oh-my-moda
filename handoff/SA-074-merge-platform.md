@@ -34,3 +34,5 @@ PR #327 review agent FAIL：退回檔 `handoff/SA-074-verify-fail.md` 原文「d
 - AC-016-02：未加 `--run` 時 `ommd --print "test"` 直接執行並退出，exit 0（維持 ✅）。
 
 **純文件：** 是
+
+**已合入：** PR #327 b114e60067299f4dd31fd91fb512930c8cb681c5（pr_merge.py）
