@@ -1,28 +1,25 @@
 **Task ID:** SA-074
-**PR:** #243 https://github.com/wusung/oh-my-moda/pull/243
-**分支：** SA-074-swe-20261550
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-074-swe-20261550
-**Head：** a9d95285bfa67f0863b95ac2d3185789ef0597a0
-**標題：** Redo SA-074 --run 已於 main 完整，QA 失敗歸因部署版本過舊
-**開立：** task_pr.py 2026-12-17 04:04:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #325 https://github.com/wusung/oh-my-moda/pull/325
+**分支：** SA-074-swe-20261711
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-074-swe-20261711
+**Head：** 2b45eba1a13833ad8b6b3879ca96c4eaa7507ab5
+**標題：** Redo --run 旗標進入持續互動模式（REQ-016）
+**開立：** task_pr.py 2026-12-18 17:34:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-074
-**分支:** SA-074-swe-20261550
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-074-swe-20261550
-**派交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-074-swe-20261552.md
+**分支:** SA-074-swe-20261711
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-074-swe-20261711
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-074-swe-20261711.md
+**main..HEAD:**
+2b45eba1a SA-074: Redo 修正驗收腳本第 1 條可正常判定 PASS（--run 已於主線實作）
 
-**純文件：** 是
+**逐條對應退回原因的修正：**
+- 退回原因：驗收檔 `docs/acceptance/SA-074.md` AC-016-01 FAIL（`ommd --run --print "test"` 回 `error: unexpected argument '--run' found`，exit 2）；PM 於 2026-12-18 12:52:32 維持 ACCEPTANCE FAIL，分類實作缺陷。驗收腳本 `tests/acceptance/SA-074.sh` 第 1 項兩分支皆呼叫 `ng`，行為正確時仍無法記 PASS。
+- 修正：`oh-my-moda/tests/acceptance/SA-074.sh` AC-016-01 改為 exit 0 且輸出含 `test` 時判 PASS，否則 `ng`；補寫 `docs/notes/swe/SA-074.md` 2026-12-18 swe-20261711 Redo 筆記（結果、根因、教訓）。主線 `args.rs` 已定義 `--run`，`interactive_loop` 在 `--run` 時將 `--print` 內容當初始提示印出並等待輸入，`exit` 優雅結束並回 0（`c5fd89d77` 已為 main 祖先）；程式端並無 `--run` 缺失，驗收環境僅未重建二進位。
 
-**退回原因:** merge-guard FAIL（PR #243 head e2f75906）：`crates/` 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」（handoff/SA-074-verify-fail.md 重驗段落原文）。
+**驗收條件：**
+- AC-016-01：`ommd --run --print "test"` 進入互動模式，輸入 `exit` 後回傳 `test`、exit 0（腳本第 1 項現可判 PASS）。
+- AC-016-02：未加 `--run` 時 `ommd --print "test"` 直接執行並退出，exit 0（維持 ✅）。
 
-**本次修正與原因:** 僅補 docs/notes/swe/SA-074.md 調查筆記，新增 `## 2026-12-17 swe-20261552` 節，記錄退回項目（引用 verify-fail 原文）、根因與教訓；未改動 `--run` 原始碼，該原始碼已完整於 main（c5fd89d7 實作、0536b3fe 模組化縮減至 module_lint 基準以下）。QA AC-016-01 失敗歸因已部署 ommd @ 78bf1e5c (0.6.0) 早於 `--run` 實作 commit，為部署版本過舊，非 source 缺陷；故不另增 crates/ 程式碼，部署落差由 platform 重新部署或 PM/Lead 判定。
-
-**git log --oneline main..HEAD:**
-a9d95285 SA-074: 補寫 swe-20261552 修正筆記；PR #243 為純文件任務，crates/ 無程式碼異動
-e2f75906 SA-074: Redo 調查筆記--run 原始碼已完整於 main，QA AC-016-01 失敗歸因部署版本過舊
-
-**驗收條件:** AC-016-01 `--run --print "test"` 原始碼邏輯正確（--run 實作已於 main），待 platform 以較新 commit 重新部署後 QA 重測即可通過；AC-016-02 未提供 `--run` 時維持單一指令行為，正常。
-**本機驗證:** `cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全區 0 失敗（先前 d018_input_echo 單次全區並行失敗為偶發，重跑與單獨執行皆 0 失敗）。
-
-**已合入：** PR #243 fb6c19db5c0fccf3cd4b65734d57f8c915885618（pr_merge.py）
+**驗證：** `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（exit 0，70 個 test result 皆 ok，無失敗）。
