@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-355-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** cffbb4fef98e222aebf403d1d46e2771b37a6c6a
+**Review：** PASS
+
+本 PR 實作「多分支共同失敗不算 PR 錯」：`scripts/py/main_broken.py` `pr-wait` 在 PR CI 失敗與 `main` 不同時，查本 repo 最近 24 小時內其他 head 分支的失敗 pull_request run（各最新一筆、最多 6 筆、以 run id 快取 `.pump/run-fail-<run>`），以 `ci-result.sh --sha <head> --timeout 0` 取各 run 的 FAILED 鍵；PR 的 `tests=`／`NEWFAIL` 鍵每一個都在 ≥2 個不同分支（含本 PR）失敗時，回傳共同失敗 WAIT（不退回、不寫 verify-fail、不算輪數、不通知作者），寫 `.pump/main-broken-<n>`（main 欄 `shared`）、新增／追加 `handoff/CI-shared-fail-lead.md`（同一 run 不重複追加），`green_hint` 對 `shared` 欄位作區分。`pr-land.sh` / `pr_merge.py` 分支於 WAIT 路徑已同步註記；`lifecycle.md`、`scripts.md` reference 檔已同步補文；`scripts/tests/test_main_broken.py` 新增 `Shared` 類四筆測試（共同失敗寫單與去重、非共同失敗、超過 24 小時、無 `branch=`／`write=False`），靜態追蹤與 mock 介面均相容（`parse_ci` 以 `FAILED` 行組成 `tests`、`same_as_main` 主為 `pass` 時不相同、`shared-ticket` dedup 以「run <id>：」判定）。
+
+判定依據：與 `docs/coordination/.review/PR-355/checks.md` 自動檢查一致（無備份／暫存檔、無衝突標記、無憑證疑慮、非 crates/ 改動皆與任務相關）；與 commit 訊息「main_broken：多分支共同的 CI 測試失敗不算 PR 的錯」及 `lifecycle.md` §3.11 新增規格一致；未發現正確性缺陷，未刪除既有行為，無無關改動，未繞過 hooks／git-guard／merge-guard／權限設定。
