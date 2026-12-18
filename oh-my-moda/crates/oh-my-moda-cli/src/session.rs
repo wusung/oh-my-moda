@@ -5,6 +5,8 @@ use std::io;
 use std::path::PathBuf;
 use uuid::Uuid;
 
+pub mod retention;
+
 /// On-disk representation of a stored session (one JSON file per session).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionRecord {
