@@ -85,3 +85,8 @@
 **來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 8 次退回：CI FAIL（run 50359335249）
 **先前退回的 head：** 37e04c24e263、addcdbd9b17d、cac593b27846、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 9 次（head 766ec31ed37d7f6288e5f05541e09e00d64edb54）
+**來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 9 次退回：CI FAIL（run 50366695620）
+**先前退回的 head：** 37e04c24e263、85b7dc56ed5e、addcdbd9b17d、cac593b27846、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

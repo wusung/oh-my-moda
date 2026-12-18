@@ -53,3 +53,26 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，CI run 50362825164（release/v0.7.0 @ 43046555f）**CI FAIL**，出版阻斷（現已由 backport 修正，等待 release.sh 下一輪合併）。
+
+**CI 狀態（Evidence，來自 ci-result.sh 真實輸出）：**
+- changes success, fmt success, scripts-e2e success, deps success
+- **build-test failure**：`FAILED instance::test_start_instance_fixed_label_fake_herdr`
+- **lint failure**
+- windows-build failure（非阻塞）
+- release-bin skipped（CI 未通過，無 artifact）
+- **CI FAIL 50362825164 job=lint**
+
+**根因歸屬（已修正）：** 失敗測試 `instance::test_start_instance_fixed_label_fake_herdr` 位於 `oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs`，由 **D-004**（Merge pull request #350 from wusung/D-004-swe-20261764）引入。根因：`env::set_var("PATH")` 為 process-wide 且非執行緒安全，平行測試同時安裝各自假 herdr 目錄時，子行程會解析到真實 herdr（CI 未安裝 → `.expect()` panic）。
+
+**派工與執行（已完成）：**
+- 建立 backport 分支 `D-004-backport-v0.7.0`，head `236be0e5b`（release/v0.7.0 HEAD 於 D-004/SA-093 合併前），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/D-004-backport-v0.7.0/oh-my-moda`
+- 派 `swe-20261771`（tab `wD:p1Y6`）修正 `tests/instance.rs`：取消全部 `#[ignore]`，所有 herdr 測試改用自備假 herdr，新增 `test_start_instance_fixed_label_fake_herdr`，以 `static FAKE_HERDR_LOCK: Mutex<()>` 序列化假 herdr 安裝與子行程呼叫
+- **已完成：** commit `d1ae3775d273c67c6c5657ccbcb2f2f456d5693c`（1 file changed, 105 insertions(+), 26 deletions(-)），工作樹乾淨
+- **驗證：** `cargo test -p oh-my-moda-cli --test instance --no-fail-fast`：10 passed, 0 failed（連續 5 次穩定）；`cargo check --workspace --tests`：EXIT 0；`cargo test --workspace --no-fail-fast`：EXIT 0，無失敗、無 panic
+- **已完成：** `backport-register.sh --seal D-004-backport-v0.7.0` → `BACKPORT OK D-004-backport-v0.7.0 d1ae3775d273`
+
+**下一步：** release.sh 下一輪將合併 `D-004-backport-v0.7.0`（head `d1ae3775d273`）進 release/v0.7.0，預期可解除 v0.7.0-rc.5 出版阻斷。若下一輪 release.sh 仍判定 CI PASS 且 release-bin 能產出 artifact，出版可繼續；若 CI 開始失敗，則需重新評估。
+
+**不需修：** CI 基礎設施（CI 已跑完、給出明確判定）、SA-180 backport（已 seal、獨立）、SA-093 backport（已 seal、已合入 43046555f）。
