@@ -597,6 +597,37 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 
 （對應 SA-099 / REQ-080）
 
+### statusline 設定區段（對應 SA-096 / REQ-076）
+
+`settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。
+
+頂層鍵為 `statusLine`（camelCase），子欄位同為 camelCase：
+
+- `type`（字串）：命令類型，目前僅支援 `command`。未設定則為空字串。
+- `command`（字串）：要執行的 shell 命令或腳本路徑。`/statusline` 斜線指令會將其寫入與 settings 檔同目錄的 `statusline.sh` 並設為可執行。
+- `padding`（整數）：額外水平間距，預設 0。
+- `refreshInterval`（整數）：除事件觸發外每 N 秒重跑一次；未設定則僅於事件觸發時重跑（不定時重跑），設定後最小為 1 秒。
+- `hideVimModeIndicator`（布林）：隱藏內建 `-- INSERT --` 指示，預設 false。
+
+所有欄位皆為 `serde(default)`，缺失時使用預設值；無法辨識的欄位會被忽略，不會導致設定檔解析失敗。
+
+使用範例：
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh",
+    "padding": 2,
+    "refreshInterval": 5,
+    "hideVimModeIndicator": true
+  }
+}
+```
+
+`write_status_line` 會以 JSON round-trip 寫回 `statusLine` 區段並保留設定檔中其他鍵，同時產生旁站腳本 `statusline.sh`；`remove_status_line` 會移除該區段及其旁站腳本。
+
+（對應 SA-096 / REQ-076 / FR-076-01）
+
 ### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
 
 `/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
