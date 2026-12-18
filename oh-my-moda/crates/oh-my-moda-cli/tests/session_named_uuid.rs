@@ -165,8 +165,10 @@ fn continue_selects_named_session() {
 #[test]
 fn legacy_placeholder_record_stays_resumable() {
     let fx = fixture("legacy");
+    // REQ-176：時間戳須在保留期內，否則啟動 sweep 會依 cleanupPeriodDays 刪掉此 record。
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
     let legacy = serde_json::json!({
-        "id": PLACEHOLDER, "created_unix": 1, "last_used_unix": 1, "runs": 1,
+        "id": PLACEHOLDER, "created_unix": now, "last_used_unix": now, "runs": 1,
         "pr": null, "name": "legacy", "cwd": fx.cwd.to_string_lossy()
     });
     let legacy_path = fx.sessions.join(format!("{PLACEHOLDER}.json"));

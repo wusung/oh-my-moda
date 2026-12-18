@@ -662,13 +662,22 @@ fn no_session_persistence_writes_nothing() {
     assert_eq!(jsonl_count, 0, "no history file may be written");
 }
 
+/// REQ-176：手寫 record 的時間戳須在保留期內，否則啟動 sweep（cleanupPeriodDays）會刪掉它。
+fn recent_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
 /// Helper: write a session record + history JSONL by hand so the test controls
 /// exactly which turns exist (used for truncation scenarios).
 fn write_session_with_history(fx: &Fixture, id: &str, entries: &[serde_json::Value], cwd: &str) {
+    let now = recent_unix();
     let record = serde_json::json!({
         "id": id,
-        "created_unix": 1_700_000_000u64,
-        "last_used_unix": 1_700_000_100u64,
+        "created_unix": now,
+        "last_used_unix": now,
         "runs": 1,
         "pr": null,
         "name": null,
@@ -904,10 +913,11 @@ fn budget_invalid_value_warns_and_uses_default() {
 fn resume_with_missing_history_file_is_fine() {
     let fx = fixture("resume-nohist");
     let id = "123e4567-e89b-12d3-a456-426655440043";
+    let now = recent_unix();
     let record = serde_json::json!({
         "id": id,
-        "created_unix": 1_700_000_000u64,
-        "last_used_unix": 1_700_000_100u64,
+        "created_unix": now,
+        "last_used_unix": now,
         "runs": 1,
         "pr": null,
         "name": null,
