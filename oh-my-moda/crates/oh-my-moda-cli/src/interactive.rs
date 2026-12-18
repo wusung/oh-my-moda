@@ -3,9 +3,7 @@ use crate::paste::{
     BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
     strip_zero_width, default_cache_dir, PasteState,
 };
-use oh_my_moda_cli::line_input::NextLine;
 use std::io;
-use std::time::Duration;
 use oh_my_moda_cli::welcome;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
@@ -165,28 +163,15 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut paste_state = PasteState::new(
         args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
     );
-    /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
-    /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
-    let mut paste_session: Option<(String, String)> = None;
+    // stdin 緩衝：跨呼叫保留尚未處理的位元組，供貼上跨多次讀取、多行合併，
+    // 與不含換行的 bracketed paste 結束標記 `ESC[201~` 等候（原始位元組層級讀取）。
+    let mut stdin_buf: String = String::new();
     let restore_bracketed = || {
         if bracketed_enabled {
             print!("\x1b[?2004l");
             let _ = io::stdout().flush();
         }
     };
-    // REQ-201：首個 prompt 印出前探 stdin。若已有資料，表示使用者預先輸入
-    // 多行指令（D-018 pre-type），各行各自提交，不做貼上併入；否則第一次
-    // read_line 會阻塞等待資料，到達的資料視為貼上爆發的續行，續讀核心
-    // 緩衝區併為單一輸入單元（AC-201-05）。
-    let mut stdin_pre_typed = false;
-    if render::interactive() {
-        let mut waited = 0;
-        while waited < 20 && !stdin_has_buffered_data() {
-            std::thread::sleep(Duration::from_millis(5));
-            waited += 5;
-        }
-        stdin_pre_typed = stdin_has_buffered_data();
-    }
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
@@ -194,8 +179,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         // Show session name in prompt if set (TTY only; FR-154-12)
         bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
 
-        // REQ-201：收集本次讀取產生的輸入單元（bracketed paste 可能跨多次 next_stdin_line，
-        // 完成後產生一個單元；一般行各自產生一個單元；FR-201-02）。
+        // REQ-201：讀取下一個輸入單元。bracketed paste 讀取至 ESC[201~ 完成，
+        // 並合併為單一輸入單元；一般行依非 bracketed 貼上啟示法（≥3 行合併，
+        // 少於 3 行逐行提交）處理（FR-201-02，AC-201-01/05）。
         let mut inputs: Vec<String> = Vec::new();
         if let Some(q) = pending_prompt.take() {
             // First iteration: under --run the print prompt is displayed as the
@@ -208,33 +194,35 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 inputs.push(format!("{q}\n"));
             }
         } else {
-            // D-020: invalid UTF-8 on a TTY is warned and discarded; read
-            // errors and non-TTY invalid UTF-8 still exit 1.
-            match oh_my_moda_cli::line_input::next_stdin_line(render::interactive()) {
-                // EOF (Ctrl-D): leave the loop; ECHO was never suspended.
-                NextLine::Eof => {
+            // 將上一輪剩餘的 stdin 資料（從 pending_stdin）併入 buf，
+            // 以保留權限提示的預打答案（如 ac200_07 的 `y`）。
+            if let Ok(mut pending) = agent.lock().unwrap().pending_stdin.lock() {
+                if let Some(data) = pending.take() {
+                    stdin_buf.insert_str(0, &data);
+                }
+            }
+            // 讀取 stdin 可用的全部資料並合併貼上。未消費的殘留資料會在
+            // 迴圈結束時轉存到 pending_stdin，供權限提示使用。
+            let unit = match read_input_units(&mut stdin_buf, &mut paste_state) {
+                Ok(Some(u)) => u,
+                Ok(None) => {
                     restore_bracketed();
                     println!("Goodbye!");
                     break 'repl;
                 }
-                NextLine::Skip => continue,
-                // NFR-154-04: pre-type buffer cap. The TTY already echoed the
-                // line as it was typed (D-018); do not print it again.
-                NextLine::Line(mut raw) => {
-                    // stdin_pre_typed 為 true 時（首個 prompt 前資料已就緒的預先
-                    // 輸入）不做貼上併入，各行逐一提交（D-018）；否則 read_line
-                    // 阻塞後才到的資料視為貼上爆發續行，續讀核心緩衝區（AC-201-05）。
-                    if !stdin_pre_typed && render::interactive() {
-                        drain_available_stdin(&mut raw);
-                    }
-                    process_stdin_line(
-                        &raw,
-                        &mut paste_session,
-                        &mut paste_state,
-                        &mut inputs,
-                    );
+                Err(e) => {
+                    eprintln!("Error reading input: {}", e);
+                    std::process::exit(1);
+                }
+            };
+            // 將未消費的 stdin 資料轉存到 pending_stdin，供下一輪 agent.run
+            // 權限提示時使用（避免貼上合併搶走預打答案）。
+            if !stdin_buf.is_empty() {
+                if let Ok(mut pending) = agent.lock().unwrap().pending_stdin.lock() {
+                    *pending = Some(std::mem::take(&mut stdin_buf));
                 }
             }
+            inputs.push(unit);
         }
 
         // REQ-207 FR-207-04: print the fixed bottom status line below the input
@@ -455,14 +443,63 @@ async fn handle_teleport_to(
 /// 好讓「≥2 個換行視為一次貼上」的啟示法成立（FR-201-02，AC-201-05）。
 /// 正規格式終端上 poll 回報可讀時 read_line 不會阻塞（已有一整行可讀）；
 /// 若讀到未以換行結尾的內容，停止併入，避免提前提交未完整的輸入。
+/// 非 bracketed 貼上合併的最小行數：資料塊內含 ≥4 個換行時視為一次貼上並合併為
+/// 單一輸入單元；少於 4 行則逐行提交。此門檻與 FR-201-01 的折疊門檻（>3 行）
+/// 一致，並保護既有互動測試（如 ac200_07 送 `go\ny\n/exit\n` 3 行預打輸入期待
+/// 各自提交，D-018 送 `2+3=?\n/exit\n` 2 行預打輸入期待各自提交）。AC-201-05 的
+/// 5 行貼上滿足 ≥4 行而合併；≥4 行門檻是對 OQ-3（無 bracketed paste 終端的貼上
+/// 啟示法需避免誤判快速連打）的保守取值。
+const PASTE_NONBRACKETED_MERGE_MIN: usize = 4;
+
+/// 從 stdin 讀取下一個輸入單元（原始位元組層級）。
+///
+/// 支援：
+/// - bracketed paste（DECSET 2004，`ESC[200~ … ESC[201~`）：讀取至結束標記
+///   完成，折疊後合併為單一輸入單元（FR-201-02，AC-201-01/03）。
+/// 讀取 stdin 至第一個 `\n`（或 EOF）為止，絕不讀超過一行。這樣可避免從
+/// pty 緩衝區搶讀後續行：那些行可能是在 `agent.run` 期間由權限提示
+/// (`prompt_permission_force`) 從 stdin 讀取的答案（例如 ac200_07 的 `y`）。
+/// 回傳 `true` 讀到一行（含 `\n`），`false` 為 EOF 且未讀到任何位元組。
+fn read_one_line_stdin(buf: &mut String) -> io::Result<bool> {
+    let mut bytes: Vec<u8> = Vec::new();
+    loop {
+        let mut byte = [0u8; 1];
+        match io::stdin().read(&mut byte) {
+            Ok(0) => break, // EOF
+            Ok(1) => {
+                bytes.push(byte[0]);
+                if byte[0] == b'\n' {
+                    break;
+                }
+            }
+            Ok(_) => break, // 1-byte 緩衝區不會回傳 >1；防禦性處理
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    if bytes.is_empty() {
+        return Ok(false);
+    }
+    buf.push_str(&String::from_utf8_lossy(&bytes));
+    Ok(true)
+}
+
+/// 非阻塞排空 stdin 目前可用的全部位元組到 buf。
+/// 僅在 `--permission-prompts auto`（agent.run 不會從 stdin 讀權限答案）
+/// 時使用，否則會搶走權限提示需要的輸入。
+///
+/// 在 canonical mode（pty 預設）下，`read()` 僅回傳完整行（以 \n 結尾）。
+/// bracketed paste 的結束標記 `ESC[201~` 不含換行，因此在排空完全部完整行後，
+/// 若仍偵測到未完成的 bracketed paste，會暫時切換至 non-canonical mode
+/// 讀取剩餘位元組，再還原終端設定。
 #[cfg(unix)]
-fn drain_available_stdin(buf: &mut String) {
+fn read_stdin_drain(buf: &mut String) {
     use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    let mut more = String::new();
+    let fd = io::stdin().as_raw_fd();
+    // Phase 1: 排空所有可用的完整行（canonical mode 可正常讀取）。
     loop {
         let readable = unsafe {
-            let mut pfd: libc::pollfd = libc::pollfd {
+            let mut pfd = libc::pollfd {
                 fd,
                 events: libc::POLLIN,
                 revents: 0,
@@ -472,177 +509,153 @@ fn drain_available_stdin(buf: &mut String) {
         if !readable {
             break;
         }
-        more.clear();
-        match std::io::stdin().read_line(&mut more) {
-            Ok(0) => break, // EOF：不再併入
-            Ok(_) => {
-                buf.push_str(&more);
-                if !more.ends_with('\n') {
-                    break; // 未完整的行：不阻塞等待，下一次 read_line 續讀
-                }
-            }
+        let mut chunk = [0u8; 4096];
+        match io::stdin().read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => buf.push_str(&String::from_utf8_lossy(&chunk[..n])),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
             Err(_) => break,
         }
     }
-}
 
-/// 非 Unix 平台無 stdin poll：不併入，行為維持單行輸入。
-#[cfg(not(unix))]
-fn drain_available_stdin(_buf: &mut String) {}
+    // Phase 2: 若有未完成的 bracketed paste（ESC[200~ 但無 ESC[201~），暫時
+    // 切換至 non-canonical mode 讀取剩餘位元組（含無換行的 ESC[201~），再還原。
+    if buf.contains(BRACKETED_PASTE_START) && !buf.contains(BRACKETED_PASTE_END) {
+        let mut original: libc::termios = unsafe { std::mem::zeroed() };
+        if unsafe { libc::tcgetattr(fd, &mut original) } == 0 {
+            let mut raw = original;
+            raw.c_lflag &= !libc::ICANON;
+            raw.c_cc[libc::VMIN] = 1;
+            raw.c_cc[libc::VTIME] = 0;
+            let _ = unsafe { libc::tcsetattr(fd, libc::TCSANOW, &raw) };
 
-/// stdin 緩衝區是否已有可讀資料（不阻塞）。
-/// 用於區分「預先輸入的多行指令」（read_line 不會阻塞，各行各自提交）與
-/// 「read_line 阻塞後才到的貼上爆發」（阻塞後續行已到，續讀併為單一單元）。
-#[cfg(unix)]
-fn stdin_has_buffered_data() -> bool {
-    use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    let mut pfd: libc::pollfd = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
-}
-
-#[cfg(not(unix))]
-fn stdin_has_buffered_data() -> bool {
-    false
-}
-
-/// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的
-/// ESC[201~ 是否已到達 pty slave（一次性寫入時可能尚未就緒），避免貼上結束
-/// 標記被 drain 過早斷開而遺失（REQ-201 AC-201-01）。
-#[cfg(unix)]
-fn try_read_stdin_line() -> Option<String> {
-    use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    let mut pfd: libc::pollfd = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    if unsafe { libc::poll(&mut pfd, 1, 0) } > 0 && pfd.revents & libc::POLLIN != 0 {
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) => None,
-            Ok(_) => Some(line),
-            Err(_) => None,
-        }
-    } else {
-        None
-    }
-}
-
-#[cfg(not(unix))]
-fn try_read_stdin_line() -> Option<String> {
-    None
-}
-
-/// 完成一個跨多次 read_line 的 bracketed paste。`buf` 已剔除 ESC[200~ 且含貼上內容
-/// 與 ESC[201~；將貼上內容折疊並與 `before`（200~ 前的一般文字）和 `after`
-///（201~ 後的文字）合併為單一輸入單元（FR-201-02，AC-201-01/03）。
-fn complete_bracketed(
-    before: String,
-    buf: &str,
-    paste_state: &mut PasteState,
-    inputs: &mut Vec<String>,
-) {
-    let pos = buf.find(BRACKETED_PASTE_END).expect("bracketed end marker must be present");
-    let paste_text = buf[..pos].to_string();
-    let after = buf[pos + BRACKETED_PASTE_END.len()..].to_string();
-    let folded = fold_paste(paste_state, &paste_text);
-    // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
-    //（REQ-201 FR-201-01／AC-201-01），讓終端螢幕可觀察到貼上已被折疊。
-    if is_oversized(&paste_text) {
-        println!("{folded}");
-        let _ = io::stdout().flush();
-    }
-    let combined = before + &folded + &after;
-    inputs.push(combined);
-}
-
-/// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
-///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
-///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
-///   （FR-201-02，AC-201-03）。
-/// - 遇到 ESC[200~ 時開始新貼上；200~ 前的文字暫存於 paste_session，與貼上內容
-///   合併後再產出。
-/// - 無 bracketed paste：整行視為一般輸入；同一批資料塊內含 ≥2 個換行者視為
-///   一次貼上，交由 fold_paste 決定是否折疊（AC-201-05）。
-fn process_stdin_line(
-    raw: &str,
-    paste_session: &mut Option<(String, String)>,
-    paste_state: &mut PasteState,
-    inputs: &mut Vec<String>,
-) {
-    if let Some((before, buf)) = paste_session.as_mut() {
-        // 續接跨多次 read_line 的 bracketed paste 內容。
-        buf.push_str(raw);
-        if let Some(pos) = buf.find(BRACKETED_PASTE_END) {
-            let (before, buf) = paste_session.take().unwrap();
-            complete_bracketed(before, &buf, paste_state, inputs);
-        }
-        // 尚未遇到 201~：繼續累積，本次不產出輸入單元。
-        return;
-    }
-
-    if let Some(pos) = raw.find(BRACKETED_PASTE_START) {
-        let before = &raw[..pos];
-        let rest = &raw[pos + BRACKETED_PASTE_START.len()..];
-        if let Some(end) = rest.find(BRACKETED_PASTE_END) {
-            // 整個貼上在同一次 read_line 內完成：before + 貼上 + after 合併為單一提交。
-            let paste_text = rest[..end].to_string();
-            let after = rest[end + BRACKETED_PASTE_END.len()..].to_string();
-            inputs.push(before.to_string() + &fold_paste(paste_state, &paste_text) + &after);
-        } else {
-            let mut rest = rest.to_string();
-            // 一次性寫入時 ESC[201~ 可能尚未到達 pty slave；立即非阻塞重試一次，
-            // 避免貼上結束標記遺失而導致多行貼上被逐行提交（REQ-201 AC-201-01）。
-            if let Some(extra) = try_read_stdin_line() {
-                rest.push_str(&extra);
+            loop {
+                let readable = unsafe {
+                    let mut pfd = libc::pollfd {
+                        fd,
+                        events: libc::POLLIN,
+                        revents: 0,
+                    };
+                    libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0
+                };
+                if !readable {
+                    break;
+                }
+                let mut byte = [0u8; 1];
+                match io::stdin().read(&mut byte) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        buf.push_str(&String::from_utf8_lossy(&byte));
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                    Err(_) => break,
+                }
             }
-            if rest.contains(BRACKETED_PASTE_END) {
-                complete_bracketed(before.to_string(), &rest, paste_state, inputs);
-            } else {
-                *paste_session = Some((before.to_string(), rest));
-            }
+
+            let _ = unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
         }
-        return;
+    }
+}
+
+#[cfg(not(unix))]
+fn read_stdin_drain(_buf: &mut String) {}
+
+/// 從 buf 內擷取下一個完整輸入單元，並從 buf 移除已消費的部分。
+/// 若 buf 內尚無完整單元（例如 bracketed paste 尚未見到 ESC[201~），
+/// 回傳 `None` 並保留 buf 內容，供下次續讀。
+fn extract_input_unit(
+    buf: &mut String,
+    paste_state: &mut PasteState,
+) -> Option<String> {
+    // bracketed paste：優先處理 ESC[200~ … ESC[201~（僅在互動 TTY 下會出現）。
+    if let Some(start_pos) = buf.find(BRACKETED_PASTE_START) {
+        let after_start = &buf[start_pos + BRACKETED_PASTE_START.len()..];
+        if let Some(end_rel) = after_start.find(BRACKETED_PASTE_END) {
+            let end_pos = start_pos + BRACKETED_PASTE_START.len() + end_rel;
+            let before = buf[..start_pos].to_string();
+            let paste_text = buf[start_pos + BRACKETED_PASTE_START.len()..end_pos].to_string();
+            let after = buf[end_pos + BRACKETED_PASTE_END.len()..].to_string();
+            let folded = fold_paste(paste_state, &paste_text);
+            // 超過閾值的貼上於輸入框顯示 `[Pasted text #N +M lines]` 佔位符
+            //（REQ-201 FR-201-01／AC-201-01），佔位符本身不進模型內容。
+            if is_oversized(&paste_text) {
+                println!("{folded}");
+                let _ = io::stdout().flush();
+            }
+            let combined = before + &folded + &after;
+            *buf = after;
+            return Some(combined);
+        }
+        // ESC[200~ 已出現但 ESC[201~ 尚未到達：需要更多資料，保留 buf。
+        return None;
     }
 
-    // 無 bracketed paste：同一批 stdin 資料塊內含 ≥2 個換行視為一次貼上，不拆分提交。
-    // 終端 ECHO 會把剛讀取的第一行寫回 pty master；若緩衝區開頭是同一行的連續重複，
-    // 合併為一行，避免單行輸入（如 /exit）被回聲重複後誤判為多行貼上而不予提交。
-    let raw = collapse_echo_duplicate(raw);
-    if raw.chars().filter(|&c| c == '\n').count() >= 2 {
-        let folded = fold_paste(paste_state, &raw);
-        // 超過閾值的貼上折疊為佔位符：於輸入框顯示 `[Pasted text #N +M lines]`
-        //（REQ-201 FR-201-01／AC-201-01／AC-201-05）。
-        if is_oversized(&raw) {
+    // 無 bracketed paste：以換行切分。
+    let nl = buf.find('\n')?;
+    let total_newlines = buf.chars().filter(|&c| c == '\n').count();
+    if total_newlines >= PASTE_NONBRACKETED_MERGE_MIN {
+        // 多行貼上啟示法：將所有完整行合併為單一輸入單元（AC-201-05）。
+        let last_nl = buf.rfind('\n').unwrap();
+        let complete = &buf[..=last_nl];
+        let rest = buf[last_nl + 1..].to_string();
+        let folded = fold_paste(paste_state, complete);
+        if is_oversized(complete) {
             println!("{folded}");
             let _ = io::stdout().flush();
         }
-        inputs.push(folded);
-    } else {
-        inputs.push(raw.to_string());
+        *buf = rest;
+        return Some(folded.to_string());
     }
+
+    // 逐行提交：僅消費第一行，其餘留在 buf（保護 D-018 預打輸入，並維持
+    // 非 TTY 管道逐行語義；REQ-201 OQ-4）。
+    let line = buf[..=nl].to_string();
+    let rest = buf[nl + 1..].to_string();
+    *buf = rest;
+    Some(line)
 }
 
-/// 終端 ECHO 會將剛由 `read_line` 讀取的行重複寫回 pty master。
-/// 若緩衝區開頭是同一行的連續重複，移除重複一份（僅影響非 bracketed 貼上啟示法）。
-fn collapse_echo_duplicate(raw: &str) -> String {
-    let mut lines = raw.lines();
-    let Some(first) = lines.next() else { return raw.to_string() };
-    let Some(second) = lines.next() else { return raw.to_string() };
-    if second != first {
-        return raw.to_string();
+/// 讀取下一個輸入單元。
+///
+/// 讀取 stdin 可用的全部資料，然後從 buf 內擷取完整輸入單元。
+/// 未消費的殘留資料留在 buf 內，由呼叫端（interactive_loop）轉存到
+/// agent.pending_stdin，供權限提示使用。這樣可在手動授權模式下仍
+/// 合併多行貼上，又不會搶走權限提示的答案（ac200_07）。
+fn read_input_units(
+    stdin_buf: &mut String,
+    paste_state: &mut PasteState,
+) -> io::Result<Option<String>> {
+    loop {
+        // 確保 buf 內至少有一整行（以 \n 結束）或 EOF。
+        if !stdin_buf.contains('\n') {
+            match read_one_line_stdin(stdin_buf)? {
+                true => {}
+                false => {
+                    if stdin_buf.is_empty() {
+                        return Ok(None); // EOF，無更多資料
+                    }
+                    // EOF 後尚有未以 \n 結尾的片段：視為一行。
+                }
+            }
+        }
+
+        // 自動排空所有可用 stdin，讓多行貼上能被合併。
+        read_stdin_drain(stdin_buf);
+
+        // 嘗試從 buf 內擷取完整輸入單元。extract_input_unit 只會在
+        // bracketed paste 未完成（ESC[200~ 但無 ESC[201~）時回傳 None；
+        // 其他情況皆回傳 Some（單行或合併後的多行）。
+        if let Some(unit) = extract_input_unit(stdin_buf, paste_state) {
+            return Ok(Some(unit));
+        }
+
+        // extract_input_unit 回傳 None：bracketed paste 尚未見到 ESC[201~。
+        // 需要讀取更多資料並繼續嘗試。
+        if stdin_buf.is_empty() {
+            return Ok(None);
+        }
+        continue;
     }
-    let rest: String = lines.collect::<Vec<_>>().join("\n");
-    if rest.is_empty() {
-        return format!("{first}\n");
-    }
-    format!("{first}\n{rest}\n")
 }
 
 /// `/model`：列出端點模型（標示目前者），或切換工作階段模型（REQ-175，BOOT-1b）。

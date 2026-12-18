@@ -9,7 +9,7 @@ use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use serde_json::{json, Value};
@@ -210,6 +210,11 @@ pub struct AgenticLoop {
     pub scratchpad_dir: Option<PathBuf>,
     /// REQ-071: parent_tool_use_id tag for forwarded subagent events.
     pub parent_tool_use_id: Option<String>,
+    /// Stdin data consumed by the CLI read loop but not yet submitted to the agent.
+    /// Preserves pre-typed permission answers (e.g. `y` in ac200_07) when the CLI
+    /// drains all available stdin for paste merging. Checked before reading from
+    /// `io::stdin()` for permission prompts.
+    pub pending_stdin: Mutex<Option<String>>,
 }
 impl AgenticLoop {
     /// Create a new AgenticLoop with the given model, tools, and settings.
@@ -248,6 +253,7 @@ impl AgenticLoop {
             render_tool_events: false,
             scratchpad_dir: None,
             parent_tool_use_id: None,
+            pending_stdin: Mutex::new(None),
         }
     }
     /// REQ-197-06：設定 session scratchpad 絕對路徑。
@@ -634,6 +640,39 @@ impl AgenticLoop {
             crate::classifier::tool_description(tool_name, tool_args),
             msg
         );
+        // Check pending stdin first (pre-typed permission answers drained by the CLI
+        // read loop for paste merging, e.g. ac200_07's `y`). Read only the first line;
+        // keep the rest for subsequent reads.
+        let first_line = {
+            let mut pending = self.pending_stdin.lock().unwrap();
+            if let Some(data) = pending.take() {
+                if let Some(pos) = data.find('\n') {
+                    let line = data[..pos].to_string();
+                    *pending = Some(data[pos + 1..].to_string());
+                    line
+                } else {
+                    data
+                }
+            } else {
+                String::new()
+            }
+        };
+        if !first_line.is_empty() {
+            let trimmed = first_line.trim().to_lowercase();
+            match trimmed.as_str() {
+                "y" | "yes" => return Ok(None),
+                "n" | "no" => {
+                    let denied_msg = format!("Permission denied (deny) for tool {tool_name}: {description}");
+                    guard.record(tool_name, tool_args, &denied_msg);
+                    if render_tool_events {
+                        crate::tool_render::render_tool_result(&denied_msg, true);
+                    }
+                    tool_results.push(denied_msg.clone());
+                    return Ok(Some(denied_msg));
+                }
+                _ => {}
+            }
+        }
         if crate::classifier::prompt_permission_force(&description).await? {
             return Ok(None);
         }
@@ -668,12 +707,48 @@ impl AgenticLoop {
             return Ok(false);
         }
 
-        loop {
-            // Prompt the user
-            println!("\nPermission required for: {}", description);
-            print!("Allow this action? [y/n]: ");
-            let _ = std::io::stdout().flush();
+        // Always print the prompt so it's visible even when consuming a
+        // pre-typed answer from pending_stdin (CLI drained stdin for paste
+        // merging, e.g. ac200_07's `y`).
+        println!("\nPermission required for: {}", description);
+        print!("Allow this action? [y/n]: ");
+        let _ = std::io::stdout().flush();
 
+        // Check pending stdin first (pre-typed permission answers drained by the CLI
+        // read loop for paste merging, e.g. ac200_07's `y`). Read only the first line;
+        // keep the rest for subsequent reads.
+        let first_line = {
+            let mut pending = self.pending_stdin.lock().unwrap();
+            if let Some(data) = pending.take() {
+                if let Some(pos) = data.find('\n') {
+                    let line = data[..pos].to_string();
+                    *pending = Some(data[pos + 1..].to_string());
+                    line
+                } else {
+                    data
+                }
+            } else {
+                String::new()
+            }
+        };
+        if !first_line.is_empty() {
+            let trimmed = first_line.trim().to_lowercase();
+            // Echo the pre-typed answer (kernel ECHO already echoed it as it was
+            // typed, but the echo appeared before the prompt was printed).
+            match trimmed.as_str() {
+                "y" | "yes" => {
+                    println!("y");
+                    return Ok(true);
+                }
+                "n" | "no" => {
+                    println!("n");
+                    return Ok(false);
+                }
+                _ => {}
+            }
+        }
+
+        loop {
             // Read user input
             let _ = std::io::stdout().flush();
             let read_result = tokio::task::spawn_blocking(move || -> std::io::Result<(usize, String)> {
@@ -705,6 +780,8 @@ impl AgenticLoop {
                 "n" | "no" => return Ok(false),
                 _ => {
                     println!("Please enter 'y' for yes or 'n' for no.");
+                    print!("Allow this action? [y/n]: ");
+                    let _ = std::io::stdout().flush();
                 }
             }
         }

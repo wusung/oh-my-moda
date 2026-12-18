@@ -12,7 +12,7 @@ use crate::plan_mode::{PlanModeState, PlanSeq};
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::path::PathBuf;
 use std::env;
 
@@ -80,6 +80,11 @@ pub struct Agent {
     pub teleport_origin: Option<Uuid>,
     /// SA-053：目前傳送的目標會話。
     pub teleport_current: Option<Uuid>,
+    /// Stdin data consumed by the CLI read loop but not yet submitted to the agent.
+    /// Used to preserve pre-typed permission answers (e.g. `y` in ac200_07) when the
+    /// CLI drains all available stdin for paste merging. The agentic loop checks this
+    /// before reading from `io::stdin()` for permission prompts.
+    pub pending_stdin: std::sync::Mutex<Option<String>>,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
@@ -244,6 +249,7 @@ impl Agent {
             teleport_mode: false,
             teleport_origin: None,
             teleport_current: None,
+            pending_stdin: Mutex::new(None),
         };
         // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
         // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
@@ -620,6 +626,9 @@ impl Agent {
         // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
         // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
         loop_.plan_mode = self.plan_mode.clone();
+        // Share pending_stdin so permission prompts can consume pre-typed answers
+        // that the CLI read loop drained for paste merging.
+        *loop_.pending_stdin.lock().unwrap() = self.pending_stdin.lock().unwrap().clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
