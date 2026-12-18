@@ -26,3 +26,5 @@ f3ae61876 SA-096: 修正 slash_commands.rs handle_statusline 編譯失敗（REQ-
 **PM 裁決（SA-096-verify-fail.md 第 82 行）：** SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，餘下 FR-076-02/04/06/07 及 NFR-076-03 延到後續版本。本 PR 僅修 review agent 指出的編譯缺陷。
 
 PR 以 main 為基準，`git diff main` 僅 1 個檔（slash_commands.rs 1 行修正）。
+
+**已合入：** PR #311 8df781b81713e37f0d138d9198e50f6ffa642b6e（pr_merge.py）

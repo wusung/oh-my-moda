@@ -1,32 +1,41 @@
 **Task ID:** SA-049
-**PR:** #295 https://github.com/wusung/oh-my-moda/pull/295
-**分支：** SA-049-swe-20261658
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261658
-**Head：** 1839a51bdc4e7b445d2ae70f29f8f2d4c9e7d3b2
-**標題：** 修正 --print stdin 重播 flush 與模組 lint 基準超標（重推 SA-049）
-**開立：** task_pr.py 2026-12-18 03:35:04（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #317 https://github.com/wusung/oh-my-moda/pull/317
+**分支：** SA-049-swe-20261698
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261698
+**Head：** a7f5b1e05868488f930a06667080d7c89bf61065
+**標題：** Redo 補寫 --replay-user-messages 驗收筆記（flush 與斷管修正已入 main，sa049_replay 3/3 通過）
+**開立：** task_pr.py 2026-12-18 14:30:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-049（Redo：驗收失敗退回）
-分支：SA-049-swe-20261658
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261658
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-049-swe-20261658.md
+**Task ID:** SA-049
+**分支:** SA-049-swe-20261698
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261698
+**交接單:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261698/handoff/SA-049-swe-20261698.md
+**Commits:** git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261698 log --oneline main..HEAD
 
-`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-049-swe-20261658 log --oneline main..HEAD`：
-1839a51bd SA-049: 合併 --print 路徑重複的 replay 分支，使 default.rs::run 回到模組 lint 基準以下
-d32880531 SA-049: 補寫 swe-20261661 驗收筆記（--replay-user-messages stdin 重播 flush 與斷管靜默忽略修正已於 4d06be7f6 驗通 sa049_replay 3/3 測試）
-4d06be7f6 SA-049: Redo 修正 --replay-user-messages 將 stdin 重播至 stdout 的輸出遺失與斷管錯誤
+a7f5b1e05 SA-049: Redo 補寫 2026-12-18 swe-20261698 驗收筆記（--replay-user-messages flush 與斷管修正已於 4d06be7f6 到位，sa049_replay 3/3 通過）
 
-本次修正與原因：
-- CI lint（module_lint）：`oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run` 從基準 287 行成長到 294 行（AGENTS.md「程式碼結構：模組化」：基準內項目變大 → MODULE-LINT FAIL），擋下 CI。修正：合併 `--print` 路徑內兩個條件不同、本體完全相同的 `args.replay_user_messages` 分支，移除因此沒用到的 `has_prompt_from_args`，行為不變（AC-049-01/02/03 不變）；`run` 回到 287 行（不超基準），flush 與斷管靜默忽略保留（AC-049-01/03 / NFR-049-02）。
-- docs/notes/swe/SA-049.md 增加 `## 2026-12-18 swe-20261663` 筆記節（結果、根因、教訓）。
+## 逐條對應退回原因的修正
 
-驗收條件：AC-049-01/02/03 以 crates/oh-my-moda-cli/tests/sa049_replay.rs 自動化覆蓋（3 測試皆通過）；`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（sa201 為與本任務無關之既往 flaky，單獨執行通過）；module_lint MODULE-LINT OK；merge-guard GUARD PASS（crates/ +219 −0，SA-049 為非純文件任務，crates/ 有程式碼改動）。
+驗收檔 docs/acceptance/SA-049.md（PM 判定 2026-12-18 12:37:54）：
+- AC-049-01 ❌：`--replay-user-messages` 未將 stdin 原始訊息重新發送到 stdout。根因：default.rs `--print` 路徑 `print!` 重播後未 `io::stdout().flush()`；管線下 stdout 全緩衝，`std::process::exit(0/1)` 不刷新，重播內容被捨棄。修正：4d06be7f6 已加入 replay 寫入後立即 flush、process::exit 前 flush、斷管靜默忽略（已合入 main）。
+- AC-049-02 ✅：無旗標時不重播，行為正確，無需修改。
+- AC-049-03 ❌：大量輸入出現 broken pipe 導致 truncate。根因：無斷管（Broken Pipe）保護。修正：4d06be7f6 已以 `let _ =` 靜默忽略斷管錯誤（已合入 main）。
 
-退回根因與筆記：docs/notes/swe/SA-049.md `## 2026-12-18 swe-20261663` 節。
+## 驗收條件
 
-本輪僅合併重複分支與筆記，無程式碼行為變更。
+- AC-049-01：`echo "test input" | ommd --replay-user-messages --print "processing"` 輸出包含 "test input" 與 "processing" → 已通過（sa049_replay 3/3）
+- AC-049-02：`echo "test input" | ommd --print "processing"` 輸出不包含 "test input" → 已通過
+- AC-049-03：1000 字元輸入完整重播，無 truncated、無 broken pipe → 已通過
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+## 驗證結果
 
-**已合入：** PR #295 1d3b1caefa52f5dd97a2d20c6b6d2f806781761c（pr_merge.py）
+- `cargo check --workspace --tests`：通過
+- `cargo test --test sa049_replay`：3/3 通過（AC-049-01/02/03）
+- `cargo test --workspace --no-fail-fast`：sa201_paste_collapse 2 個既有 flaky 失敗（與本任務無關，貼上折疊功能）
+
+**純文件：** 是（僅補寫 docs/notes/swe/SA-049.md 筆記，代碼修正 4d06be7f6 已入 main）
+
+**已合入：** PR #317 9e154df5c1e3921225cc579638a31698eeff70be（pr_merge.py）
+
+**已合入：** PR #317 9e154df5c1e3921225cc579638a31698eeff70be（pr_merge.py）

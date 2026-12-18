@@ -7,6 +7,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
 pub mod checkpoint;
@@ -355,6 +356,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// REQ-128 `permissions.denyInsteadOfPrompting`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "denyInsteadOfPrompting")]
+    pub deny_instead_of_prompting: bool,
     #[serde(default)]
     #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,
@@ -687,7 +691,6 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    ///
     /// In safe mode, **no** custom configuration is read from disk:
     /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
     /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
@@ -934,8 +937,6 @@ impl Settings {
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
 
-    /// Get the effective model name.
-    ///
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///

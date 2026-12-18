@@ -67,7 +67,22 @@ pub fn state_dir() -> Option<PathBuf> {
 }
 
 /// 當前是否處於 worktree 內，若是則回傳 worktree 根路徑。
+///
+/// 優先讀取 `.enter_worktree_state.json`（EnterWorktreeTool / setup_worktree 寫入）；
+/// 若無 state 檔，則偵測處理序目前工作目錄所在的 git worktree 根，以確保 CLI
+/// 在 worktree 內直接啟動時（未經 EnterWorktreeTool 亦能）綁定正確的 worktree 根，
+/// 使 `is_path_allowed` 的 worktree 隔離能正常施加，禁止跨工作樹存取。
 pub fn current_worktree_root() -> Option<PathBuf> {
+    // 優先從 state 檔讀取
+    if let Some(root) = state_worktree_root() {
+        return Some(root);
+    }
+    // Fallback：偵測 cwd 所在的 git worktree 根
+    detect_cwd_worktree_root()
+}
+
+/// 從 `.enter_worktree_state.json` 讀取當前 worktree 根。
+fn state_worktree_root() -> Option<PathBuf> {
     let state_path = state_dir()
         .map(|dir| dir.join(STATE_FILE))
         .or_else(|| env::current_dir().ok().map(|cwd| cwd.join(WORKTREES_DIR).join(STATE_FILE)));
@@ -79,6 +94,44 @@ pub fn current_worktree_root() -> Option<PathBuf> {
     let state: serde_json::Value = serde_json::from_str(&content).ok()?;
     let worktree = state.get("current_worktree")?.as_str()?;
     Some(PathBuf::from(worktree))
+}
+
+/// 偵測 cwd 所在的 git worktree 根路徑。
+fn detect_cwd_worktree_root() -> Option<PathBuf> {
+    let cwd = env::current_dir().ok()?;
+    let output = Command::new("git")
+        .arg("rev-parse")
+        .arg("--show-toplevel")
+        .current_dir(&cwd)
+        .output()
+        .ok()?;
+    if output.status.success() {
+        let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if !root.is_empty() {
+            return Some(PathBuf::from(root));
+        }
+    }
+    None
+}
+
+/// 持久化 worktree 狀態（current_worktree 與 original_dir）。
+///
+/// 狀態檔寫入 `<git 庫根目錄>/.claude/worktrees/.enter_worktree_state.json`，
+/// 與 EnterWorktreeTool／ExitWorktreeTool 的讀寫位置一致。
+pub fn write_state(current_worktree: &Path, original_dir: &Path) -> anyhow::Result<()> {
+    let worktrees_dir = state_dir().unwrap_or_else(|| {
+        env::current_dir()
+            .map(|cwd| cwd.join(WORKTREES_DIR))
+            .unwrap_or_default()
+    });
+    fs::create_dir_all(&worktrees_dir)?;
+    let state_path = worktrees_dir.join(STATE_FILE);
+    let state = serde_json::json!({
+        "original_dir": original_dir.to_string_lossy(),
+        "current_worktree": current_worktree.to_string_lossy(),
+    });
+    fs::write(&state_path, serde_json::to_string_pretty(&state)?)?;
+    Ok(())
 }
 
 /// 讀取 worktree 根目錄下的 `.worktreeinclude` 安全名單。

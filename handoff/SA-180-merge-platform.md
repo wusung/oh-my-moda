@@ -39,3 +39,5 @@ eb279eaa6 SA-180: 修復 PR #300 與 main 衝突，僅保留本任務變更
 本機驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 全區 0 失敗（含新增 permission_deny_instead_of_prompting_* 2 測、permissions_deny_instead_of_prompting_* 3 測）；module_lint MODULE-LINT OK；3-dot PR diff 僅剩 settings.rs、loop_.rs、permission_deny_instead_of_prompting_tests.rs、permission_gate.rs、docs/notes/swe/SA-180.md 與 PR 紀錄 handoff/SA-180-merge-platform.md。
 
 未實作項目：無（失敗分類為實作缺陷，所有退回項目已在本任務允許檔內修正）。
+
+**已合入：** PR #302 2539f9e43a2c4faed18e3732debb3f7c4b0cdb9b（pr_merge.py）

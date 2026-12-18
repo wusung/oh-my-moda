@@ -1,5 +1,6 @@
 use crate::*;
 use crate::args::Args;
+use oh_my_moda_agent::tool::worktree_access;
 use serde_json::Value;
 use std::path::Path;
 
@@ -46,6 +47,10 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     let repo_root = std::path::PathBuf::from(String::from_utf8_lossy(&out.stdout).trim().to_string());
 
+    // 記錄進入 worktree 前的原始目錄，供 worktree 狀態持久化使用。
+    let original_dir = std::env::current_dir()
+        .map_err(|e| format!("failed to get current directory: {}", e))?;
+
     let name = match requested {
         Some(n) => {
             validate_worktree_name(&n)?;
@@ -73,6 +78,12 @@ pub(crate) fn setup_worktree(requested: Option<String>) -> Result<std::path::Pat
     }
     std::env::set_current_dir(&wt_path)
         .map_err(|e| format!("failed to enter worktree {}: {}", wt_path.display(), e))?;
+    // 寫入 worktree 狀態，使 worktree_access::current_worktree_root() 能綁定
+    // 當前 worktree，進而讓 is_path_allowed 的 worktree 隔離正常施加，
+    // 禁止跨工作樹存取（REQ-189 FR-189-04/09）。
+    if let Err(e) = worktree_access::write_state(&wt_path, &original_dir) {
+        return Err(format!("failed to write worktree state: {}", e));
+    }
     eprintln!("Created worktree '{}' at {}", name, wt_path.display());
     Ok(wt_path)
 }

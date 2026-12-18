@@ -28,6 +28,8 @@
          （推進器規則 10 以 swe-fix-start.sh 開 swe 在原分支修）；
       ② mergeable＝CONFLICTING（UNKNOWN 時以本機 git merge-tree 判定：衝突→CONFLICTING、可合併→視同 MERGEABLE，2026-12-14 #129）→ PR WAIT … conflict（不合併、不代解；推進器推該任務的 swe tab，沒有就寫衝突退回單走 swe-fix 開 swe）；
       ③ review 判定（同批次的 TaskID 清單格式）：FAIL → verify-fail（依清單分類）＋label review-fail＋留言；無判定 → PR WAIT（推進器開 review tab）；
+         但無判定時此 head 的 CI 已跑完且失敗（ci-result RUN commit＝PR head、與 main 的失敗不同）→ 直接走 ④ 的 CI FAIL 退回，不排 review
+         （2026-12-18 #307：CI 紅了仍在單一 review tab 佇列等 70 分鐘）；CI PENDING／其他 WAIT／與 main 相同 → 照舊純 PR WAIT（review 與 CI 並行）；
       ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
          （PENDING／ERROR → WAIT；失敗與 main 自己的失敗相同（main_broken.py）→ PR WAIT … CI 失敗與 main 相同（…），不退回；
          FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）（先前曾因 main 壞掉 WAIT 的 head 附「併最新 main 重推」提示）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
@@ -554,14 +556,15 @@ class Merge:
         if v == "FAIL":
             self.review_failed_task(n, h, ov)   # 只在 PM 放行（清單無法採用）時返回：視同 PASS
         elif v != "PASS":
+            # 無判定：此 head 的 CI 已跑完且失敗（與 main 不同）→ 直接 CI FAIL 退回，不佔單一 review tab 的佇列（2026-12-18 #307 CI 紅了仍排 review 70 分鐘）；
+            # PENDING／其他 WAIT／與 main 相同 → 照舊 PR WAIT（純 WAIT，推進器開 review tab；review 與 CI 並行）
+            ci = self.task_ci(n, base)
+            if ci and ci[0] == "fail" and re.search(rf"^RUN \S+ commit={h}\b", ci[3], re.M):
+                self.ci_failed(n, h, ci, wait=f"PR WAIT #{n} {self.url(n)} {h}")
             return self.out(f"PR WAIT #{n} {self.url(n)} {h}")
         ci = self.task_ci(n, base)   # CI 先於分級：紅燈的 PR 不交使用者合併（PR #34：lint FAIL 仍被標 user-merge）
-        if ci and ci[0] == "fail":   # 與 main 自己的失敗相同 → WAIT（不退回）；main 修好後照舊退回並附「併最新 main 重推」提示（main_broken.py）
-            w = main_broken.pr_wait(ctx, n, h, ci[3], write=self.mode != "status")
-            if w:
-                return self.out(f"PR WAIT #{n} {self.url(n)} {h} {w}")
-            hint = main_broken.green_hint(ctx, n, h)
-            return self.task_reject(n, f"CI FAIL（run {ci[2]}）", [ci[1]] + ([hint] if hint else []), "實作缺陷")
+        if ci and ci[0] == "fail":
+            self.ci_failed(n, h, ci)
         if ci:
             return self.out(f"PR WAIT #{n} {self.url(n)} {h} {ci[1]}")
         cls, hits = self.policy()
@@ -582,6 +585,15 @@ class Merge:
             return self.fail_t(f"gh pr merge #{n}：{' '.join((o + e).strip().splitlines()[-2:])[:300]}")
         ctx.log("pr", f"{self.B} PR #{n} 已以 merge commit 合併（head {h[:7]}）")
         return self.task_landed(n, self.gh("pr", "view", str(n), "--json", "mergeCommit", "-q", ".mergeCommit.oid")[1].strip())
+
+    def ci_failed(self, n, h, ci, wait=None) -> NoReturn:
+        """ci＝("fail", …)：與 main 自己的失敗相同 → WAIT（不退回；wait 給定時印 wait，否則附 main_broken 原因）；
+        否則 CI FAIL 退回，main 修好後附「併最新 main 重推」提示（main_broken.py）。"""
+        w = main_broken.pr_wait(self.ctx, n, h, ci[3], write=self.mode != "status")
+        if w:
+            return self.out(wait or f"PR WAIT #{n} {self.url(n)} {h} {w}")
+        hint = main_broken.green_hint(self.ctx, n, h)
+        return self.task_reject(n, f"CI FAIL（run {ci[2]}）", [ci[1]] + ([hint] if hint else []), "實作缺陷")
 
     def task_ci(self, n, base):
         """None＝通過；("wait", 原因)｜("fail", ci-result 最後一行, run id, ci-result 完整輸出)。每輪重查（2026-12-10 B6：同一 head 重跑 CI 後 run id 改變，通過即恢復）；

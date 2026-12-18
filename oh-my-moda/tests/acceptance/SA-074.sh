@@ -11,8 +11,10 @@ out=$(timeout 20 "$BIN" --run --print "test" </dev/null 2>&1); code=$?
 echo "$out" | head -20
 if echo "$out" | grep -q "unexpected argument .--run."; then
   ng 1 "--run 為未知選項（實際 exit $code）；--run 未實作，無法進入互動模式亦無法輸入 exit 回傳 test"
+elif [ "$code" -eq 0 ] && echo "$out" | grep -q "test"; then
+  ok 1 "--run --print test 進入互動模式並回傳 test（實際 exit $code）"
 else
-  ng 1 "--run --print "test" 未取得預期互動輸出（實際 exit $code）：$out"
+  ng 1 "--run --print test 未取得預期互動輸出（實際 exit $code）：$out"
 fi
 
 # 2 AC-016-02：在未提供 `--run` 時，系統不會進入互動模式，直接執行單一指令並退出。

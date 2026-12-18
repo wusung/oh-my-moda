@@ -33,3 +33,5 @@ a2ad029e1 D-028: 修正 worktree 隔離 cwd 偵測誤封測試存取
 - CI 仍為最終判定。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #309 1a41032c4dca2d0f67ae2757a360540a549e0d0f（pr_merge.py）

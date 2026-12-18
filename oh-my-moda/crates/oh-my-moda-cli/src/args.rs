@@ -584,6 +584,7 @@ pub(crate) enum Commands {
         yes: Option<Option<String>>,
     },
     Insights(InsightsArgs),
+    Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
     /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。

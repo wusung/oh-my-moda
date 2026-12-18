@@ -314,6 +314,12 @@ class Consistency(unittest.TestCase):
 
 
 class ReviewTab(Base):
+    def setUp(self):
+        super().setUp()
+        p = mock.patch.object(pr_pump.review_stuck, "pane_info", return_value=(None, None))   # 不連真 herdr（卡住回收見 test_review_stuck.py）
+        p.start()
+        self.addCleanup(p.stop)
+
     def rows(self, *rows):
         self.ctx.pump_dir.mkdir(exist_ok=True)
         pr_pump.results_path(self.ctx).write_text("".join("\t".join(r) + "\n" for r in rows))

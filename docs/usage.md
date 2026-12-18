@@ -563,3 +563,82 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 `agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
 
 （對應 SA-202）
+
+### /context 指令（對應 SA-099 / REQ-080）
+
+`/context [all]` 以彩色網格視覺化目前 context window 的使用情況，顯示各類佔用（工具輸出、memory/AGENTS.md、對話歷史、system prompt）的比例、最佳化建議，以及接近／超過上限時的警告與可釋放空間的指令。
+
+- 預設模式：壓縮顯示，維持可讀性（終端寬度不足時降級為列表形式）。
+- `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 輸出包含目前模型的 context window 大小與剩餘 token 數。
+- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。
+- token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
+- 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
+
+使用範例：
+```bash
+ommd /context
+ommd /context all
+ommd /compact "保留與當前任務相關的關鍵資訊"
+```
+
+（對應 SA-099 / REQ-080）
+
+### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
+
+`/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
+
+- 檔案位置：`~/.claude/keybindings.json`（`/keybindings` 指令建立/開啟）。頂層為 `bindings` 陣列，每個元素含 `context`（套用情境）與 `bindings`（按鍵→動作映射，`"ctrl+s": null` 解除綁定）。`$schema`、`$docs` 為可選欄位。
+- Action 命名 `namespace:action`（如 `chat:submit`、`app:toggleTodos`）；`command:<name>` 可把任意 slash 指令綁到按鍵（如 `command:compact`）。
+- 修飾鍵：`ctrl|control`、`shift`、`alt|opt|option|meta`、`cmd|command|super|win`，以 `+` 連接；大小寫不敏感（`ctrl+K` ≡ `ctrl+k`）；`shift+<字母>` 表示大寫。
+- chords：以空白分隔（如 `ctrl+k ctrl+x`），相鄰按鍵間隔須在 3 秒內，逾時取消並顯示提示。
+- 特殊鍵：`escape|esc`、`enter|return`、`tab`、`space`、方向鍵、`pageup/pagedown`、`home/end`、`backspace/delete`、`wheelup/wheeldown`。
+- 解除綁定：綁定值設為 `null` 即可（含整組 chord）；要釋出 `ctrl+x` 前綴須逐 context 解除其下所有 chord。
+- 保留鍵（不可改綁）：`Ctrl+C`、`Ctrl+D`、`Ctrl+M`、`Ctrl[`、`Ctrl+I`、`Ctrl+H`、Caps Lock；設定包含保留鍵時驗證階段會回報警告，實際按鍵仍保留原功能。
+- 語法錯誤（如修飾鍵拼錯 `ctl+k`、'+' 旁空白、未知 context/action、保留鍵衝突、同 context 重複綁定）會在 debug 輸出逐條列出，僅略過該 binding，不會使整個檔案失效，CLI 仍能正常啟動。
+- 文字欄位聚焦時，無修飾鍵的可列印字元優先進入文字輸入，不觸發綁定；Ctrl/Alt/Cmd 組合仍觸發。
+- 與 vim 模式獨立運作：vim 處理文字輸入層，keybindings 處理元件層；vim 鍵不可由 keybindings 重映射。
+
+使用範例：
+```json
+{
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+e": "chat:externalEditor",
+        "ctrl+s": null,
+        "ctrl+k ctrl+x": "app:toggleTodos"
+      }
+    }
+  ]
+}
+```
+
+（對應 SA-098 / REQ-078）
+
+### /usage /cost /stats 用量與花費斜線命令（對應 SA-100 / REQ-081）
+
+`/usage` 顯示目前會話的 token 用量與預估花費、訂閱方案的用量上限與剩餘額度、以及各項資源的用量歸因與優化建議。`/cost` 與 `/stats` 為 `/usage` 別名；`/usage-credits` 用於管理超額用量額度。
+
+- Session 區塊：預估花費（USD）、API/牆鐘時長、行數增刪、分模型用量（含 cache 讀寫）。
+- Prompt cache 行：請求數、cache 命中率、misses 次數與最近 miss 時間、預期 rebuild 次數、warm/cold 狀態（含 TTL）。
+- Plan usage breakdown：按 skill/subagent/plugin/MCP server 歸因近期用量（各 ≥10% 才列出，含 share）；`d`/`w` 切換 24h/7d 視窗；數字為本機近似，不含其他裝置/claude.ai。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
+- `/clear` 後 Session 區塊歸零重算；statusline 的 `cost.*` 欄位與本指令一致。
+- 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
+- `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
+- `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
+
+使用範例：
+```bash
+ommd /usage
+ommd /cost
+ommd /stats
+ommd /usage all
+ommd /compact "保留與當前任務相關的關鍵資訊"
+```
+
+（對應 SA-100 / REQ-081）
