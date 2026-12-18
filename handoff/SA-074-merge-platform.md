@@ -27,3 +27,5 @@ SA-074-verify-fail.md 列舉之所有退回項目（PR #325 merge-guard FAIL／�
 - AC-016-02：未加 `--run` 時 `ommd --print "test"` 直接執行並退出，exit 0（維持 ✅）。
 
 **純文件：** 是
+
+**已合入：** PR #330 d3efdec3373489e818ac978e358e96b437b0efea（pr_merge.py）
