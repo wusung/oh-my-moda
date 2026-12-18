@@ -420,6 +420,12 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 （對應 SA-082）
 
+### 背景工作階段指令遷移（對應 SA-104）
+
+`ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
+
+（對應 SA-104）
+
 ### auth 子命令族（對應 SA-084）
 
 `ommd auth` 提供登入、登出與狀態三個子命令，支援 `--email`、`--sso`、`--console`、`--json`、`--text` 等選項，管理認證來源與憑證。
@@ -665,3 +671,19 @@ ommd --autocompact disabled
 ```
 
 （對應 SA-107 / REQ-107）
+
+### /recap Session recap（對應 SA-111 / REQ-092）
+
+`/recap` 印出單行會話摘要，嚴格以 `cap_chars` 硬上限 400 字元截斷（FR-092-03 / AC-092-03），不受自動 recap 開關影響，手動隨時可用（FR-092-04）。
+
+- `ommd recap --session-id <uuid>`：輸出單行摘要，長度不超過 400 字元，讀取失敗靜默降級（NFR-092-01）。
+- 自動 recap：由 `AutoRecap` 狀態機實作，閒置 ≥3 分鐘且 ≥3 回合後顯示，同一會話不重複顯示（never twice in a row），摘要純本機產生（FR-092-01/02）。
+- 目前 `sessionRecap` 設定與 `/config` 關閉開關尚未 wiring（相依 REQ-011-config-layers / REQ-022-betas），預設開啟行為不受影響。
+
+使用範例：
+```bash
+ommd /recap
+ommd recap --session-id <uuid>
+```
+
+（對應 SA-111 / REQ-092）

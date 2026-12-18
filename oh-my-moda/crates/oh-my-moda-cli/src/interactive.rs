@@ -3,7 +3,10 @@ use crate::paste::{
     BRACKETED_PASTE_END, BRACKETED_PASTE_START, expand_placeholders, fold_paste, is_oversized,
     strip_zero_width, default_cache_dir, PasteState,
 };
+use oh_my_moda_agent::cli_session_store::SessionStore;
+use oh_my_moda_cli::line_input::NextLine;
 use std::io;
+use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
@@ -16,6 +19,42 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
         println!("{block}");
     }
     let _ = io::stdout().flush();
+}
+
+/// REQ-092: 自動 recap 的狀態與觸發判斷（從 `interactive_loop` 抽出，控制單一函式長度）。
+struct AutoRecap {
+    last_turn_at: Option<Instant>,
+    turn_count: u32,
+    recap_shown: bool,
+}
+
+impl AutoRecap {
+    fn new() -> Self {
+        Self {
+            last_turn_at: None,
+            turn_count: 0,
+            recap_shown: false,
+        }
+    }
+
+    /// 閒置且符合條件時顯示自動 recap（同一會話不重複顯示，never twice in a row）。
+    fn maybe_show(&mut self, store: &SessionStore, active_session: Option<Uuid>) {
+        let Some(id) = active_session else { return };
+        let Some(at) = self.last_turn_at else { return };
+        if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
+            && self.turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
+            && !self.recap_shown
+        {
+            println!("{}", commands::recap::generate_summary_for_session(store, &id));
+            self.recap_shown = true;
+        }
+    }
+
+    /// 記錄一次完成的助手回合。
+    fn note_turn(&mut self) {
+        self.last_turn_at = Some(Instant::now());
+        self.turn_count = self.turn_count.saturating_add(1);
+    }
 }
 
 /// Interactive loop for handling slash commands.
@@ -152,6 +191,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.clone(),
     );
 
+    let mut recap = AutoRecap::new();
+
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
     // ESC[200~ … ESC[201~ 內；僅在互動 TTY 下啟用，離開迴圈時恢復。
@@ -172,10 +213,16 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
+    // REQ-201：首個 prompt 印出前探 stdin，區分「預先輸入的多行指令」與「貼上爆發續行」（D-018 / AC-201-05）。
+    let _ = stdin_pre_typed();
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
     'repl: loop {
+        // REQ-092-01/02: automatic recap when idle >= 3 min, >= 3 turns,
+        // sessionRecap on, and not yet shown this session (never twice).
+        recap.maybe_show(&SessionStore::with_default_dir(), active_session);
+
         // Show session name in prompt if set (TTY only; FR-154-12)
         bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
 
@@ -279,7 +326,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            if !handle_input_line(input, &slash_handler, &agent).await {
+            if !handle_input_line(input, &slash_handler, &agent, active_session, &mut recap)
+                .await
+            {
                 restore_bracketed();
                 break 'repl;
             }
@@ -325,9 +374,26 @@ async fn handle_input_line(
     input: &str,
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
+    active_session: Option<Uuid>,
+    recap: &mut AutoRecap,
 ) -> bool {
     let is_exit = input == "exit" || input == "quit"
         || input == "/exit" || input == "/quit";
+
+    // `/recap`: manual one-line recap (REQ-092-03). Always available; the
+    // sessionRecap setting only gates automatic recap (FR-092-04).
+    if input == "/recap" {
+        let store = SessionStore::with_default_dir();
+        match active_session {
+            Some(id) => {
+                println!("{}", commands::recap::generate_summary_for_session(&store, &id));
+            }
+            None => {
+                println!("尚無可摘要的會話。");
+            }
+        }
+        return true;
+    }
 
     // SA-053 / REQ-053-04：`/teleport` 在傳送模式下提供返回或切換會話的途徑，
     // 直接操作本 agent（不經 slash handler 的暫存副本）。
@@ -355,6 +421,7 @@ async fn handle_input_line(
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
     match result {
         Ok(answer) => {
+            recap.note_turn();
             let _ = render::assistant_block(&answer);
         }
         Err(e) => eprintln!("ommd: {}", e),
@@ -550,6 +617,71 @@ fn read_stdin_drain(buf: &mut String) {
                     Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
                     Err(_) => break,
                 }
+            }
+
+/// stdin 緩衝區是否已有可讀資料（不阻塞）。
+/// 用於區分「預先輸入的多行指令」（read_line 不會阻塞，各行各自提交）與
+/// 「read_line 阻塞後到的貼上爆發」（阻塞後續行已到，續讀併為單一單元）。
+#[cfg(unix)]
+fn stdin_has_buffered_data() -> bool {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
+}
+
+#[cfg(not(unix))]
+fn stdin_has_buffered_data() -> bool {
+    false
+}
+
+/// REQ-201：首個 prompt 印出前探 stdin。在互動 TTY 下等待最多 100 ms，若 stdin
+/// 已有資料則視為使用者預先輸入多行指令（各行各自提交）；否則第一次 read_line
+/// 阻塞後到的資料視為貼上爆發續行（D-018 / AC-201-05）。
+fn stdin_pre_typed() -> bool {
+    if !render::interactive() {
+        return false;
+    }
+    let mut waited = 0;
+    while waited < 20 && !stdin_has_buffered_data() {
+        std::thread::sleep(Duration::from_millis(5));
+        waited += 5;
+    }
+    stdin_has_buffered_data()
+}
+
+/// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的
+/// ESC[201~ 是否已到達 pty slave（一次性寫入時可能尚未就緒），避免貼上結束
+/// 標記被 drain 過早斷開而遺失（REQ-201 AC-201-01）。
+#[cfg(unix)]
+fn try_read_stdin_line() -> Option<String> {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    if unsafe { libc::poll(&mut pfd, 1, 0) } > 0 && pfd.revents & libc::POLLIN != 0 {
+        let mut line = String::new();
+        match std::io::stdin().read_line(&mut line) {
+            Ok(0) => None,
+            Ok(_) => Some(line),
+            Err(_) => None,
+        }
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn try_read_stdin_line() -> Option<String> {
+    None
+}
             }
 
             let _ = unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };

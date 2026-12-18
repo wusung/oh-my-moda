@@ -1,4 +1,5 @@
 use crate::*;
+pub(crate) use commands::dispatch::run_command;
 use crate::session_helpers::*;
 use oh_my_moda_agent::session_task::{
     task_compatible, task_from_cwd, validate_task_correspondence,
@@ -709,85 +710,3 @@ pub(crate) async fn async_main(mut args: Args) {
 
     run_command(args, mcp_config, resolved_session).await;
 }
-
-async fn run_command(
-    mut args: Args,
-    mcp_config: oh_my_moda_config::mcp::McpConfig,
-    resolved_session: Option<uuid::Uuid>,
-) {
-    match args.command.take() {
-        Some(Commands::Memory(memory_cmd)) => {
-            commands::memory::run(memory_cmd, args).await;
-        },
-        Some(Commands::Plugin(plugin_cmd)) => {
-            commands::plugin::run(plugin_cmd, args, mcp_config).await;
-        }
-        Some(Commands::AgentPrompt(agent_prompt_args)) => {
-            commands::agent_prompt::run(agent_prompt_args, args, mcp_config).await;
-        }
-        Some(Commands::AutoMode(auto_mode_cmd)) => {
-            commands::auto_mode::run(auto_mode_cmd, args).await;
-        }
-        Some(Commands::ForwardSubagent { subagent_type, prompt, task_id, metadata, parent_tool_use_id }) => {
-            commands::forward_subagent::run(subagent_type, prompt, task_id, metadata, parent_tool_use_id, args).await;
-        }
-        Some(Commands::AcceptProgram { path }) => {
-            commands::accept_program::run(path);
-        }
-        Some(Commands::Subagent(subagent_cmd)) => {
-            commands::subagent::run(subagent_cmd, args, mcp_config).await;
-        }
-        Some(Commands::Session(session_cmd)) => {
-            commands::session::run(session_cmd, args, mcp_config).await;
-        },
-        Some(Commands::Background(bg_cmd)) => {
-            commands::background::run(bg_cmd);
-        },
-        Some(Commands::Checkpoint(checkpoint_args)) => {
-            commands::checkpoint::run(checkpoint_args);
-        },
-        Some(Commands::Context { mode }) => {
-            commands::context::run(mode);
-        },
-        Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
-        Some(Commands::SetupToken) => commands::setup_token::run().await,
-        Some(Commands::Mcp(mcp_cmd)) => {
-            commands::mcp::run(mcp_cmd, args, mcp_config).await;
-        }
-        None => {
-            commands::default::run(args, mcp_config, resolved_session).await;
-        }
-        Some(Commands::Instance(instance_cmd)) => {
-            commands::instance::run(instance_cmd);
-        }
-        Some(Commands::Import { source, dry_run, yes }) => {
-            commands::import::run(source, dry_run, yes);
-        }
-        Some(Commands::Insights(args)) => commands::insights::run(args),
-        Some(Commands::Install(install_args)) => {
-            commands::install::run(install_args);
-        }
-        Some(Commands::Keybindings) => commands::keybindings::run(),
-        Some(Commands::Doctor) => commands::doctor::run(),
-        Some(Commands::Purge(purge_args)) => {
-            commands::purge::run(purge_args);
-        }
-        Some(Commands::Sandbox(sandbox_args)) => {
-            commands::sandbox::run(sandbox_args);
-        }
-        Some(Commands::StatusLine(statusline_args)) => {
-            commands::statusline::run(statusline_args);
-        }
-        Some(Commands::Vim(vim_args)) => {
-            commands::vim::run(vim_args);
-        }
-        Some(Commands::Usage(usage_args)) => {
-            commands::usage::run(usage_args);
-        }
-        Some(Commands::UsageCredits) => {
-            commands::usage::run_usage_credits();
-        }
-        Some(Commands::Update) => commands::update::run().await,
-    }
-}
-
