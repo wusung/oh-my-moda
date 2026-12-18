@@ -30,3 +30,5 @@ fc0b41d43 SA-111: 實作 Session recap (/recap)
 - `ommd recap --session-id <uuid>` 輸出 ≤400 字元單行摘要。
 - 互動式 `/recap` 隨時可用；自動 recap 依 sessionRecap 預設開啟。
 - module_lint --base main：MODULE-LINT OK。
+
+**已合入：** PR #331 6aac9ba4ca640a4a5a306b1ef613b0c5a8e34471（pr_merge.py）
