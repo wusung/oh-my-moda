@@ -40,6 +40,7 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 - AC-073-05：`excludedCommands: ["docker"]` 時 `docker ps` 不進沙箱可執行，且其他命令仍受沙箱限制。
 - AC-073-06：停用沙箱後（`sandbox.enabled: false`）行為與 073-01/02 相反，且輸出含停用警告。
 - AC-073-07：子行程（`sh -c 'touch $HOME/x'`）同樣被拒絕（規則遞迴生效）。
+- AC-073-08：`sandbox.enabled=false` 或平台不支援時，系統行為必須等同未啟用；`failIfUnavailable` 未設定時可降級但須啟動輸出 `"NO sandbox and NO path isolation"` 警告（`sandbox.enabled=false` 時的停用警告為獨立訊息，與此並存）。
 
 # 相依
 - REQ-011-config-layers（settings.json 讀取與合併，sandbox 設定走同一機制）。
@@ -51,7 +52,20 @@ Claude Code 的 sandbox 功能以作業系統層級隔離 shell 命令（Bash、
 M2 — 安全邊界屬核心強化項；與權限模式、hooks 同里程碑交付。Linux/macOS/WSL2 先行，原生 Windows 標為不支援。
 
 # 開放問題
-- ommd 在無 bubblewrap/socat 的最小 Linux 環境的降級策略為何（拒絕執行 vs 警告後無沙箱）？`failIfUnavailable` 預設值為何？
 - 憑證遮罩的佔位符機制是否複用既有 HTTP client 管線，或需獨立 proxy 元件？
 - MCP 伺服器與 hooks 明確於沙箱外執行；是否需要第二階段「MCP 進沙箱」方案？
 - 與 `--dangerously-skip-permissions` 併用時的優先序如何定義？
+
+# 範圍釐清（SA-093 / 2026-12-19）
+
+PM 判定（docs/acceptance/SA-093.md 第 43-46 行）：測試環境 ommd 啟動訊息為 "NO sandbox and NO path isolation"，AC-073-01/02/05/06/07 全因沙箱未啟用而判 ❌；分類為「需求待釐清」，無法判斷 dev 應如何修改 ommd，需先釐清無沙箱環境下的降級策略與 `failIfUnavailable` 預設值。
+
+裁決（由 SA 釐清，2026-12-19）：
+
+**降級策略**：當沙箱不可用（無 bubblewrap/socat，或平台不支援，如原生 Windows）時，ommd **預設採行「警告後無沙箱運行」**：啟動時輸出 `"NO sandbox and NO path isolation"` 警告，shell 命令在無沙箱隔離環境下執行，不拒絕執行；FR-073-08 / AC-073-08 已涵蓋此情形。
+
+**`failIfUnavailable` 預設值**：**`false`**（降級但警告）。可由使用者設定 `sandbox.failIfUnavailable: true`，使沙箱初始化失敗時拒絕執行所有 shell 命令並輸出明確錯誤（FR-073-05 / AC-073-04）。
+
+上層 dev-N 任務：依上述降級策略與預設值，在 ommd 啟動路徑中實作「沙箱不可用 → 輸出警告並降級；failIfUnavailable=true → 拒絕執行」的分支，並確保 AC-073-08 的啟動警告訊息可測試。
+
+# 建議里程碑
