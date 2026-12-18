@@ -17,7 +17,7 @@
 | 1.5 | watch-errors.sh | **目前未啟用**（coordinator-watch.sh 未啟動） |
 | 2 | watch-idle.sh | **目前未啟用**，由 patrol.sh 代為提示閒置角色；sa 一律排除（`watch-idle.sh sa` 直接結束），sa 的閒置推送只由推進器規則 5 節流 |
 | 3 | patrol.sh | 安全網輪詢（600 秒） |
-| 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援）。coordinator-watch.sh `pump_once` 單一執行（`$COORD/.pump.lock`，鎖由 watchdog 以 fd 持有、pump.sh 與其背景子孫不繼承）：拿不到鎖記「pump 略過（上一輪執行中）」，只有 pump.sh exit≠0 才記「pump 執行失敗（exit <碼>）」（2026-12-09；測試 `tests/coordinator-watch-test.sh`） |
+| 5 | pump.sh | 事實驅動推進器（事件觸發＋600 秒備援）。coordinator-watch.sh `pump_once` 單一執行（`$COORD/.pump.lock`，鎖由 watchdog 以 fd 持有、pump.sh 與其背景子孫不繼承）：拿不到鎖記「pump 略過（上一輪執行中）」，只有 pump.sh exit≠0 才記「pump 執行失敗（exit <碼>）」（2026-12-09；測試 `tests/coordinator-watch-test.sh`）。單輪上限 `PUMP_MAX`（預設 1200 秒）：到期以 timeout TERM（30 秒後 KILL）pump.sh 與其前景子程序（setsid 背景啟動的 release.sh、PR 掃描 worker 等不受影響），記「pump 逾時（…）：停在 規則 <n>（pump.sh:<行>…）」，下一輪照常；本輪 ≥ `PUMP_SLOW`（300 秒）記「pump 本輪 <n>s（慢，最後步驟 …）」。步驟來源：pump.sh 頂層 DEBUG trap 每個指令前寫 `$COORD/.pump/round-step`（`<行號> <epoch>`；函式內不觸發），`scripts/py/pump_step.py` 對應規則編號。推送（push）的 `herdr agent prompt` 加 `timeout 60`。起因 2026-12-19 05:24～06:52 一輪 88 分：主機記憶體耗盡（swap 100%、%system 93%、load 150～220、OOM 反覆殺 litellm／python3），每一步都極慢且無從判定停在哪一步，PR #359 核准後約 90 分鐘未合併、PR 掃描 worker 未重啟 |
 | — | quota-watch.sh、bypass-guard.sh、ommd-agent-report.sh | 額度、權限模式、ommd 狀態事件化 |
 
 紀錄：`docs/coordination/patrol.log`。重啟 watchdog 需在該 tab 前景重跑 `coordinator-watch.sh`（coordinator 負責）。
