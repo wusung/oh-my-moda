@@ -2,9 +2,9 @@
 **PR:** #344 https://github.com/wusung/oh-my-moda/pull/344
 **分支：** SA-088-swe-20261750
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-088-swe-20261750
-**Head：** 02e0f8a63ef48d074f6a06f000fc1838126d356f
+**Head：** fd90150898704598aed4d5b9898f87ddd3a15d4d
 **標題：** Redo 確認 import 子命令原始碼完整，補 redo 筆記
-**開立：** task_pr.py 2026-12-19 00:00:46（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 00:16:07（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-088
