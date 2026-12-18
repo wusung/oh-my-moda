@@ -2,9 +2,12 @@ use oh_my_moda_cli::instance;
 use std::env;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
+use std::process;
+use std::time::SystemTime;
 
 /// 測試用假 herdr 放在 PATH 最前端。instance 模組的所有函式皆以
-/// `Command::new("herdr)"` 呼叫並繼承測試程序環境變數，因此本裝載
+/// `Command::new("herdr")` 呼叫並繼承測試程序環境變數，因此本裝載
 /// 不會觸碰真實 herdr 工作區，也不會建立或刪除任何 tab／pane。
 const FAKE_HERDR_DIR: &str = "ommd-d004-fake-herdr";
 
@@ -46,26 +49,33 @@ esac
     .to_string()
 }
 
-/// 安裝假 herdr 至 PATH 最前端，程序內僅安裝一次（Once）。本二進位檔內所有測試
-/// 共用同一個假腳本內容與相同 PATH，並行測試無行為差異，亦避免重複寫入可執行
-/// 檔導致作業系統回 ETXTBSY（Text file busy）。
-static FAKE_HERDR_INSTALLED: std::sync::Once = std::sync::Once::new();
+/// 假 herdr 目錄：每次呼叫以 process id + 系統時間（納秒）命名，讓 cargo
+/// nextest 每個測試（不論同 process 還是跨 process、併行與否）各自擁有
+/// 獨立的 `herdr` / `herdr.tmp`，徹底避免互相 rename／覆寫可執行檔導致
+/// ETXTBSY 與 NotFound（D-004 跨 process 競態）。
+fn fake_herdr_dir() -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    env::temp_dir().join(format!("{FAKE_HERDR_DIR}-{}-{}", process::id(), nanos))
+}
 
+/// 安裝假 herdr 至 PATH 最前端。每個 process 各自安裝一次到自己的 pid 目錄，
+/// 各 process 目錄獨立，不會與其他 process 的假 herdr 競爭。
 fn install_fake_herdr() {
-    FAKE_HERDR_INSTALLED.call_once(|| {
-        let dir = env::temp_dir().join(FAKE_HERDR_DIR);
-        fs::create_dir_all(&dir).expect("create fake herdr dir");
-        let script = dir.join("herdr");
-        let tmp = dir.join("herdr.tmp");
-        fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
-        fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
-        fs::rename(&tmp, &script).expect("rename fake herdr into place");
-        let mut path = dir.to_string_lossy().to_string();
-        path.push(':');
-        path.push_str(env::var("PATH").unwrap_or_default().as_str());
-        // set_var 是 process-wide 環境變數；此測試二進位檔內不併行讀取不同 PATH。
-        unsafe { env::set_var("PATH", &path) };
-    });
+    let dir = fake_herdr_dir();
+    fs::create_dir_all(&dir).expect("create fake herdr dir");
+    let script = dir.join("herdr");
+    let tmp = dir.join("herdr.tmp");
+    fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
+    fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
+    fs::rename(&tmp, &script).expect("rename fake herdr into place");
+    let mut path = dir.to_string_lossy().to_string();
+    path.push(':');
+    path.push_str(env::var("PATH").unwrap_or_default().as_str());
+    // set_var 是 process-wide 環境變數；此測試二進位檔內各 process 目錄獨立。
+    unsafe { env::set_var("PATH", &path) };
 }
 
 #[test]
