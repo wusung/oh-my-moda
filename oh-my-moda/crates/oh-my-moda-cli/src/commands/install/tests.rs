@@ -115,3 +115,21 @@ fn atomic_replace_failure_leaves_original_intact() {
     assert_eq!(fs::read(&install_path).unwrap(), b"original");
     assert!(!dir.path().join("claude.prev").exists());
 }
+
+#[test]
+fn atomic_replace_with_backup_missing_exe_skips_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let install_path = dir.path().join("claude");
+    assert!(!install_path.exists());
+
+    let temp = dir.path().join(".ommd-install-1.tmp");
+    fs::write(&temp, b"new-version-binary").unwrap();
+
+    let prev = dir.path().join("claude.prev");
+    atomic_replace_with_backup(&install_path, &temp, &prev).unwrap();
+
+    // 暫存檔更名為現行執行檔，不產生 .prev 備份。
+    assert_eq!(fs::read(&install_path).unwrap(), b"new-version-binary");
+    assert!(!prev.exists());
+    assert!(!temp.exists());
+}

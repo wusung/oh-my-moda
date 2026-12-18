@@ -241,9 +241,12 @@ async fn apply_install(release: &Release) -> Result<(), InstallError> {
 
 /// 原子替換：現行執行檔更名為 `.prev` 備份，暫存檔更名為現行執行檔。
 /// 中途失敗時盡量保留現行執行檔。
+/// 現行執行檔不存在（首次安裝）時跳過備份步驟，直接將暫存檔更名為現行執行檔。
 fn atomic_replace_with_backup(install_path: &Path, temp: &Path, prev: &Path) -> Result<(), InstallError> {
-    if let Err(e) = fs::rename(install_path, prev) {
-        return Err(InstallError::Io(e));
+    if install_path.exists() {
+        if let Err(e) = fs::rename(install_path, prev) {
+            return Err(InstallError::Io(e));
+        }
     }
 
     if let Err(e) = fs::rename(temp, install_path) {

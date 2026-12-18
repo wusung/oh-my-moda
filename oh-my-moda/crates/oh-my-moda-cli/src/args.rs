@@ -465,7 +465,6 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
 /// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
@@ -756,7 +755,6 @@ pub(crate) enum PluginCommands {
         options: Option<String>,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum MarketplaceSubcommands {
     /// Search for plugins in the marketplace
@@ -775,7 +773,6 @@ pub(crate) enum MarketplaceSubcommands {
         plugin: String,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum InstanceCommands {
     /// List all Herdr instances
