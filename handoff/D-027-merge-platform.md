@@ -40,3 +40,5 @@ fd51440e1 D-027: 修正 session 與工作樹 task 對應邏輯並補充 fail-clo
 - cargo check --workspace --tests：無 error
 - cargo test --workspace --no-fail-fast：0 失敗
 - python3 -I scripts/py/module_lint.py --report 與 --base main：MODULE-LINT OK（async_main 571 與基準持平；baseline 未調高）
+
+**已合入：** PR #307 e50c9f83d3fc4b9e71196011c5cbf952056d4109（pr_merge.py）

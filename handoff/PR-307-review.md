@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-307-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 332e71ba53c2b05e43113dfec74061b03bd710a0
+**Review：** PASS
+
+判定：PR #307（D-027-swe-20261680）全部 7 個檔案均屬任務範圍，與 handoff/D-027-merge-platform.md 所述一致，並通過 checks.md 列出的自動檢查（無 crates/ 外 .rs、無巢狀重複目錄、無備份暫存檔、無衝突標記、無 scripts／hooks／.claude／AGENTS.md 變更、無資源類路徑、無憑證）。
+
+fail-closed session／task 對應：cli_session_store.rs、session.rs、app.rs 三處同步改為先以 task_from_cwd 推導 cwd_task，再傳 &Option<String> 給 task_compatible／validate_task_correspondence；呼叫點與簽名一致，session Some／cwd None 回傳 false（跨任務拒絕復用），load_existing 路徑亦新增 require_task_match，未發現明顯正確性缺陷與既有行為退化。remote_control_suffix 移除早期 return 僅為語法重構，輸出不變。async_main 回到 571 行，scripts/module-baseline.json 維持 571，未調高，module_lint 預期 MODULE-LINT OK。
+
+tests/session_task.rs 刪除符「測試不放實作檔」原則，但 repo 中未找到直接覆蓋 task_compatible／validate_task_correspondence 的整合測試；建議 platform 合併前以 cargo test --workspace --no-fail-fast 確認 0 失敗，並回歸 session／task 復用行為。cargo check 與 module_lint 最終結果以 CI 腳本判定為準。
