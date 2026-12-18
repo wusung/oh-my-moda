@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-18 22:12:40
+**Done：** 2026-12-18 22:12:40
+
+Step 5 清理：worktree 已移除；`git branch -d SA-104-swe-20261726` 失敗（not fully merged），禁止 -D，已交 triage。PR 已以 merge commit 合入 main（5f629cfe668b），本機 main 已同步。
