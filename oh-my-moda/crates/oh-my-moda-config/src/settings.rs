@@ -8,12 +8,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
 pub mod sandbox;
+pub mod plugin_redirects;
 pub mod checkpoint;
 mod worktree;
 pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
 pub use crate::settings::checkpoint::CheckpointSettings;
@@ -117,6 +119,10 @@ pub struct Settings {
     /// Skills configuration
     #[serde(default)]
     pub skills: SkillsSettings,
+    /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
+    #[serde(default)]
+    #[serde(rename = "pluginRedirects")]
+    pub plugin_redirects: PluginRedirectsSettings,
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
@@ -190,6 +196,7 @@ impl Default for Settings {
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
+            plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
@@ -275,7 +282,6 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         }
     }
 }
-
 #[derive(Debug, Clone, Default)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
@@ -313,7 +319,6 @@ impl<'de> Deserialize<'de> for ModelSettings {
                 api_key: String,
             },
         }
-
         match ModelRepr::deserialize(deserializer)? {
             ModelRepr::String(name) => Ok(ModelSettings {
                 name,
@@ -333,7 +338,6 @@ impl<'de> Deserialize<'de> for ModelSettings {
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
-
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
@@ -367,7 +371,6 @@ pub struct PermissionsSettings {
     #[serde(default)]
     pub block_writes_outside_working_directories: bool,
 }
-
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct KeybindingsSettings {
     /// Keybindings are a map from action to key sequence.
@@ -893,6 +896,7 @@ impl Settings {
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
+        let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
@@ -913,6 +917,7 @@ impl Settings {
             keybindings,
             hooks,
             skills,
+            plugin_redirects,
             context,
             worktree,
             sandbox,
@@ -1221,7 +1226,6 @@ fn merge_and_validate(
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
     };
-
     // REQ-174 FR-174-04（PM OQ-1 裁決）：fallbackModel 整體取代、不拼接。
     // managed 層（若有效鏈非空）勝出；否則 file 層；否則未設。
     // 兩層的解析警告都會向上傳遞。
@@ -1235,7 +1239,6 @@ fn merge_and_validate(
         .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
         .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
     settings.fallback_model = effective;
-
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
@@ -1293,7 +1296,6 @@ fn merge_and_validate(
         None
     };
     settings.tools = tools;
-
     // Merge allowed_tools: managed overrides file, if both are None then None.
     let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.allowed_tools.clone()
@@ -1303,7 +1305,6 @@ fn merge_and_validate(
         None
     };
     settings.allowed_tools = allowed_tools;
-
     // Merge disallowed_tools: managed overrides file, if both are None then None.
     let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.disallowed_tools.clone()
@@ -1313,7 +1314,8 @@ fn merge_and_validate(
         None
     };
     settings.disallowed_tools = disallowed_tools;
-
+    // REQ-267：pluginRedirects 以 managed 層為準，file 層僅在無 managed 時生效（NFR-267-01）。
+    settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_else(|| file_layer.as_ref().map(|(_, _, f, _)| f.plugin_redirects.clone()).unwrap_or_default());
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
         let (kept, removed) =

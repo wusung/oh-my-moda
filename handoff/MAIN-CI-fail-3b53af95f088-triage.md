@@ -36,3 +36,5 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**不需修：** run 50150608834 `CI PASS`；唯一失敗的 job 為 `windows-build`（非阻塞，不影響出版）；`changes`、`lint`、`scripts-e2e`、`fmt`、`deps`、`build-test` 全 pass。main 已回到可出版狀態，無需派 swe 修正，亦無需 revert 任何 commit。c148e6e3b41d..3b53af95f088 間的 commit 主為「標 Redo」／OMMD-WATCH／handoff 標記，無導致 CI 失敗的程式碼變更。與 `MAIN-CI-fail-756fc148c90e-triage.md` 裁決一致（CI PASS，僅 windows-build 非阻塞失敗）。

@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-301-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fd106b948e76f929ba49974c62b1cd1f6b0f4e35
+**Review：** PASS
+
+SA-273：REQ-267 pluginRedirects 受管理設定已完整實作。settings 新增 `pluginRedirects` 欄位（serde rename `pluginRedirects`、managed 層優先、file 層後備），plugin registry 新增 `options` 欄位並實作 `apply_plugin_redirects`（導向後受管理副本繼承來源外掛的 enabled 與非機密 options；未列入清單的外掛不受影響；來源外掛保留），plugin 命令執行時自動載入 registry、套用導向並寫回；新增 state 與 settings 兩個測試模組涵蓋 FR-267-02/03 與 NFR-267-01。自動檢查（crates/ 外 .rs、巢狀目錄、備份暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md、資源策略路徑、憑證）皆無誤；與驗收條件 AC-267-01/02、FR-267-01/02/03、NFR-267-01/02 一致，未見正確性 bug 或與任務無關的改動。
