@@ -4,7 +4,6 @@ use crate::paste::{
     strip_zero_width, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_cli::line_input::NextLine;
 use std::io;
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
@@ -104,7 +103,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     if let Some(mode) = args.permission_mode {
         settings.permissions.mode = mode;
     }
-    let settings = Arc::new(settings);
     // BOOT-2: non-slash input goes through the agent tool loop, backed by the
     // Anthropic Messages API model. --model selects the session's initial model.
     let model_name = if let Some(model) = args.model.clone() {
@@ -115,72 +113,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         // (e.g., from the Claude Code session powering this tool)
         "moda".to_string()
     };
-
+    let settings = Arc::new(settings);
+    let agent = build_interactive_agent(
+        &args, &plugin_zip, mcp_config, strict_mcp_config, active_session, is_teleport,
+        settings.clone(), &model_name, &current_dir,
+    );
     let mut current_model = model_name.clone();
-    let initial_model = std::sync::Arc::new(build_model(&settings, Some(&model_name)));
-    let mut agent = Agent::new(initial_model, settings.clone()).with_bare(args.bare);
-    // REQ-197-01：session 啟動時建立 scratchpad（session-id 與 ~/.moda/sessions/<id> 一致）。
-    if let Some(id) = active_session { agent.init_scratchpad(&id); }
-    // Register basic tools unless in restricted mode
-    if !args.restricted {
-        agent.register_tool(ReadTool::new());
-        agent.register_tool(WriteTool::new());
-        agent.register_tool(EditTool::new());
-        agent.register_tool(BashTool::new());
-        agent.register_tool(FsTool::new());
-        agent.register_tool(GlobTool::new());
-        agent.register_tool(GrepTool::new());
-        agent.register_tool(WebFetchTool::new());
-    }
-    agent.register_tool(oh_my_moda_agent::tool::McpTool::with_config(settings.clone(), mcp_config, strict_mcp_config, args.restricted));
-    agent.prompt_suggestions = args.prompt_suggestions;
-    display_welcome_screen(&current_dir, &model_name, agent.generate_suggestions(""));
-    // Load custom agent types from --agents/--agents-file (REQ-006 / FR-002)
-    // before `set_default_agent_type` validates --agent against registered types.
-    if let Some(agents_input) = &args.agents {
-        if let Err(e) = agent.subagent_manager.load_agent_types_from_json(agents_input, args.agents_file) {
-            eprintln!("Warning: failed to load agent types: {}", e);
-        }
-    }
-    agent.set_default_agent_type(args.agent.clone());
-    agent.system_prompt_append = args.append_system_prompt;
-    // FR-044-02/03/04: load plugins into the session before entering the loop.
-    // REQ-051 / FR-051-02: plugins are disabled in safe mode.
-    if !args.safe_mode {
-        if let Some(plugin_dir) = args.plugin_dir.as_deref() {
-            match agent.load_plugin_dir(plugin_dir) {
-                Ok(n) => eprintln!("Loaded {n} plugin(s) from {plugin_dir}"),
-                Err(e) => {
-                    eprintln!("Error: --plugin-dir {plugin_dir}: {e}");
-                    std::process::exit(1);
-                }
-            }
-        }
-    }
-    // Register BashTool for /run command
-    agent.register_tool(oh_my_moda_agent::tool::BashTool::new());
-    // FR-045-02/03/04: load the plugin archive downloaded from --plugin-url.
-    if !args.safe_mode {
-        if let Some(zip) = plugin_zip {
-        let path = zip.path().to_string_lossy().into_owned();
-        let source = args.plugin_url.as_deref().unwrap_or(path.as_str());
-        match agent.load_plugin_dir(&path) {
-            Ok(n) => eprintln!("Loaded {n} plugin(s) from {source}"),
-            Err(e) => {
-                eprintln!("Error: --plugin-url {source}: {e}");
-                std::process::exit(1);
-            }
-        }
-        // Extracted files live in the agent-owned temp dir; drop the
-        // downloaded archive now.
-        }
-    }
-    // REQ-200: render tool calls/results and intermediate model text in the
-    // interactive session only. --print / --output-format never enable this,
-    // keeping their output byte-identical (FR-200-07).
-    agent.render_tool_events = true;
-    attach_history(&mut agent, active_session, is_teleport);
-    let agent = Arc::new(std::sync::Mutex::new(agent));
 
     // Initialize SlashCommandHandler
     let subagent_manager = agent.lock().unwrap().subagent_manager.clone();
@@ -213,8 +151,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
-    // REQ-201：首個 prompt 印出前探 stdin，區分「預先輸入的多行指令」與「貼上爆發續行」（D-018 / AC-201-05）。
-    let _ = stdin_pre_typed();
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
@@ -335,6 +271,9 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
 }
+
+mod interactive_agent_setup;
+use interactive_agent_setup::build_interactive_agent;
 
 /// 目前目錄的顯示形式：家目錄縮寫為 `~/...`，取得失敗則用 `"."`。
 /// 從 `interactive_loop` 拆出，避免單一函式超過 AGENTS.md 模組化上限。
@@ -624,76 +563,8 @@ fn read_stdin_drain(buf: &mut String) {
     }
 }
 
-/// stdin 緩衝區是否已有可讀資料（不阻塞）。
-/// 用於區分「預先輸入的多行指令」（read_line 不會阻塞，各行各自提交）與
-/// 「read_line 阻塞後到的貼上爆發」（阻塞後續行已到，續讀併為單一單元）。
-#[cfg(unix)]
-fn stdin_has_buffered_data() -> bool {
-    use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    let mut pfd: libc::pollfd = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
-}
 
-#[cfg(not(unix))]
-fn stdin_has_buffered_data() -> bool {
-    false
-}
 
-/// REQ-201：首個 prompt 印出前探 stdin。在互動 TTY 下等待最多 100 ms，若 stdin
-/// 已有資料則視為使用者預先輸入多行指令（各行各自提交）；否則第一次 read_line
-/// 阻塞後到的資料視為貼上爆發續行（D-018 / AC-201-05）。
-fn stdin_pre_typed() -> bool {
-    if !render::interactive() {
-        return false;
-    }
-    let mut waited = 0;
-    while waited < 20 && !stdin_has_buffered_data() {
-        std::thread::sleep(Duration::from_millis(5));
-        waited += 5;
-    }
-    stdin_has_buffered_data()
-}
-
-/// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的
-/// ESC[201~ 是否已到達 pty slave（一次性寫入時可能尚未就緒），避免貼上結束
-/// 標記被 drain 過早斷開而遺失（REQ-201 AC-201-01）。
-#[cfg(unix)]
-fn try_read_stdin_line() -> Option<String> {
-    use std::os::fd::AsRawFd;
-    let fd = std::io::stdin().as_raw_fd();
-    let mut pfd: libc::pollfd = libc::pollfd {
-        fd,
-        events: libc::POLLIN,
-        revents: 0,
-    };
-    if unsafe { libc::poll(&mut pfd, 1, 0) } > 0 && pfd.revents & libc::POLLIN != 0 {
-        let mut line = String::new();
-        match std::io::stdin().read_line(&mut line) {
-            Ok(0) => None,
-            Ok(_) => Some(line),
-            Err(_) => None,
-        }
-    } else {
-        None
-    }
-}
-
-#[cfg(not(unix))]
-fn try_read_stdin_line() -> Option<String> {
-    None
-}
-
-#[cfg(not(unix))]
-fn read_stdin_drain(_buf: &mut String) {}
-
-/// 從 buf 內擷取下一個完整輸入單元，並從 buf 移除已消費的部分。
-/// 若 buf 內尚無完整單元（例如 bracketed paste 尚未見到 ESC[201~），
-/// 回傳 `None` 並保留 buf 內容，供下次續讀。
 fn extract_input_unit(
     buf: &mut String,
     paste_state: &mut PasteState,
