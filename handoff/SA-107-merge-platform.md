@@ -32,3 +32,5 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-107-swe-20261719/oh-my-moda
 - scripts/py/module_lint.py：MODULE-LINT OK 257。
 
 本次僅實作 SA-107 自動壓縮視窗，不觸碰其他任務範圍。
+
+**已合入：** PR #329 a17deb08f33355b36f6f2dd7b045ab9bfdad54d0（pr_merge.py）
