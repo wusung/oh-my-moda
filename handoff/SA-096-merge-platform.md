@@ -2,21 +2,27 @@
 **PR:** #311 https://github.com/wusung/oh-my-moda/pull/311
 **分支：** SA-096-swe-20261687
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261687
-**Head：** a7f51cac85bd4f819d70a5dcab7d9e7ed47f9c53
-**標題：** SA-096 Status line 實作
-**開立：** task_pr.py 2026-12-18 11:02:56（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**Head：** f3ae61876e761d7523ca1f3d52b081eb61b03c1d
+**標題：** 修正 slash_commands.rs handle_statusline 編譯失敗（REQ-076 statusline）
+**開立：** task_pr.py 2026-12-18 12:17:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-096 Status line 實作（per REQ-076-statusline.md）
+**Task ID:** SA-096
+**分支:** SA-096-swe-20261687
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261687
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-verify-fail.md
+**原 PR:** #275（與 main 衝突）及 #311（review agent FAIL）
 
-## 變更
-- crates/oh-my-moda-config/src/settings/statusline.rs：下沉共用領域邏輯（statusLine 寫入與移除、旁站腳本產生，JSON round-trip 保留其他鍵），供 CLI 子命令與 /statusline 斜線指令共用。
-- crates/oh-my-moda-cli/src/commands/statusline.rs：精簡為參數解析與輸出分派；刪除舊內建測試（邏輯已下沉至 config 庫）。
-- crates/oh-my-moda-agent/src/slash_commands.rs：新增 /statusline 斜線指令（設定／移除／顯示），並列入 /help。
+**git log --oneline main..HEAD:**
+f3ae61876 SA-096: 修正 slash_commands.rs handle_statusline 編譯失敗（REQ-076）
 
-## 驗證
-- cargo check --workspace --tests：通過
-- cargo test --workspace --no-fail-fast：單元/程式庫測試全過；PTY 依賴的互動式終端測試（sa201_paste_collapse、d018_input_echo）於本沙盒失敗（prompt never appeared / 未配置偽終端），與本次改動無關。
-- scripts/py/module_lint.py：MODULE-LINT OK，無新違規。
+**改動檔與原因：**
+- crates/oh-my-moda-agent/src/slash_commands.rs：修正 `handle_statusline` 中 `format!("statusLine：{sl}")` 將 `serde_json::Value` 直接格式化的問題（`Value` 未實作 `std::fmt::Display`，會導致 `cargo check --workspace --tests` 編譯失敗）。改為 `format!("statusLine：{}", serde_json::to_string(sl)?)`，先將 `Value` 序列化為 JSON 字串再格式化。（+1/-1 行）
 
-commit: a7f51cac8
+**驗證：**
+- `cargo check --workspace --tests`：通過（exit 0）。
+- `cargo test --workspace --no-fail-fast`：全綠（exit 0）。
+
+**PM 裁決（SA-096-verify-fail.md 第 82 行）：** SA-096 僅實作 FR-076-01（settings 寫入/刪除）即視為 MVP 完成，餘下 FR-076-02/04/06/07 及 NFR-076-03 延到後續版本。本 PR 僅修 review agent 指出的編譯缺陷。
+
+PR 以 main 為基準，`git diff main` 僅 1 個檔（slash_commands.rs 1 行修正）。

@@ -2,9 +2,9 @@
 **PR:** #307 https://github.com/wusung/oh-my-moda/pull/307
 **分支：** D-027-swe-20261680
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-027-swe-20261680
-**Head：** e835465ba3d87b975678fcd25dcc39fd9b23b6e0
+**Head：** 332e71ba53c2b05e43113dfec74061b03bd710a0
 **標題：** D-027: 修復 session/task 對應並解決 module_lint async_main 超標
-**開立：** task_pr.py 2026-12-18 12:03:54（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-18 12:17:40（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 D-027: 修復 ommd session 與工作樹 task 對應，並解決 CI lint module_lint 超標
