@@ -17,3 +17,5 @@ SA-100: 實作 /usage /cost /stats 用量與花費斜線命令（REQ-081）。
 - cargo test --workspace --no-fail-fast：全部目標 0 失敗；commands::usage 10 個單元測試全過；sa201_paste_collapse 4 測試全過。
 
  commit c87293e2f（訊息含 SA-100）已於分支 SA-100-swe-20261712。
+
+**已合入：** PR #326 a35c1d8096e10cae69393c9477745cf69e6ba0db（pr_merge.py）
