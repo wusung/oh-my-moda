@@ -13,7 +13,7 @@
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run": 206,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::run_streaming": 223,
   "oh-my-moda/crates/oh-my-moda-agent/src/loop_/tests.rs::invoke": 218,
-  "oh-my-moda/crates/oh-my-moda-cli/src/app.rs::async_main": 585,
+  "oh-my-moda/crates/oh-my-moda-cli/src/app.rs::async_main": 571,
   "oh-my-moda/crates/oh-my-moda-cli/src/commands/default.rs::run": 287,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_ai_command": 109,
   "oh-my-moda/crates/oh-my-moda-cli/src/editor/keys.rs::handle_insert_mode": 108,
