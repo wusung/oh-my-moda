@@ -28,3 +28,5 @@ worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-102-swe-20261717/oh-my-moda
 - scripts/py/module_lint.py：MODULE-LINT OK 257。
 
 本次修正僅針對 SA-102-verify-fail.md 列出的實作缺陷；module-baseline.json 與安裝子命令無關，依 PM 裁決（2026-12-17）歸平台 module_lint 基準任務處理，不進本 PR。
+
+**已合入：** PR #328 27637aea87a282f58b16c8ab9a73d7be0a3c8211（pr_merge.py）
