@@ -1,0 +1,148 @@
+"""scripts/py/disk_gc.py 的 unittest（推進器規則 16 (c)：wt-cleanup 定期／磁碟壓力觸發＋磁碟將滿上報；2026-12-18 根檔案系統滿 100%）。
+shutil.disk_usage、subprocess.run 以 mock 取代；不執行真的 wt-cleanup.sh。
+執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
+"""
+import collections
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+sys.path.append(str(pathlib.Path(__file__).resolve().parents[1] / "py"))
+import disk_gc as D  # noqa: E402
+import pr_lib as L  # noqa: E402
+
+DU = collections.namedtuple("DU", "total used free")
+G = 1024 ** 3
+H = 3600
+
+
+def du_of(pct):
+    return DU(1000 * G, pct * 10 * G, (100 - pct) * 10 * G)
+
+
+class DiskGc(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = pathlib.Path(self.tmp.name)
+        self.root, self.wt = t / "repo", t / "repo-wt"
+        (self.root / "scripts").mkdir(parents=True)
+        self.wt.mkdir()
+        self.ctx = L.Ctx(self.root)
+        self.env = mock.patch.dict(os.environ, {"WT_CLEANUP_DIR": str(self.wt)})
+        self.env.start()
+        for k in ("WT_CLEAN_EVERY", "DISK_CLEAN_PCT", "DISK_ALERT_PCT", "DISK_ALERT_EVERY"):
+            os.environ.pop(k, None)
+        self.calls = []
+
+    def tearDown(self):
+        self.env.stop()
+        self.tmp.cleanup()
+
+    def fake_run(self, out="WT-CLEANUP DONE merged=1 stale=2 freed=30GB"):
+        def run(cmd, **kw):
+            self.calls.append(cmd)
+            if cmd[0] == "du":
+                n = {"a": 5, "b": 50, "c": 20}.get(pathlib.Path(cmd[-1]).parents[1].name, 1)
+                return subprocess.CompletedProcess(cmd, 0, f"{n * G}\t{cmd[-1]}\n", "")
+            return subprocess.CompletedProcess(cmd, 0, f"MERGED x\n{out}\n", "")
+        return run
+
+    def pump(self, pcts, deleted=0, now=None, **env):
+        """pcts：依序回傳的磁碟用量（清理前、清理後）。→ (ran, wrote)"""
+        seq = iter(pcts)
+        with mock.patch.dict(os.environ, env), mock.patch.object(D.shutil, "disk_usage", side_effect=lambda p: du_of(next(seq))), \
+                mock.patch.object(D.subprocess, "run", side_effect=self.fake_run()):
+            return D.pump(self.ctx, deleted, now or time.time())
+
+    def cleanups(self):
+        return [c for c in self.calls if c[0] == "bash"]
+
+    def stamp(self, name, ago):
+        self.ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        f = self.ctx.pump_dir / name
+        f.write_text("x")
+        os.utime(f, (time.time() - ago,) * 2)
+
+    def test_no_trigger(self):
+        self.stamp(D.WT_STAMP, H)
+        self.assertEqual(self.pump([50]), (False, False))
+        self.assertEqual(self.cleanups(), [])
+
+    def test_deleted_trigger_kept(self):
+        self.stamp(D.WT_STAMP, H)
+        self.assertEqual(self.pump([50, 50], deleted=2), (True, False))
+        self.assertEqual(self.cleanups(), [["bash", str(self.root / "scripts" / "wt-cleanup.sh"), "--apply"]])
+        self.assertIn("刪除 2 條遠端分支", self.ctx.log_file.read_text())
+
+    def test_every_trigger_and_stamp(self):
+        self.stamp(D.WT_STAMP, 7 * H)
+        now = time.time()
+        self.assertEqual(self.pump([50, 50], now=now), (True, False))
+        self.assertAlmostEqual(D.mtime(self.ctx.pump_dir / D.WT_STAMP), now, delta=5, msg="執行後刷新戳記")
+        self.assertEqual(self.pump([50]), (False, False), "剛跑過 → 6 小時內不再跑")
+        self.assertEqual(len(self.cleanups()), 1)
+        self.stamp(D.WT_STAMP, 2 * H)
+        self.assertEqual(self.pump([50, 50], WT_CLEAN_EVERY="3600")[0], True, "WT_CLEAN_EVERY 可調")
+
+    def test_pressure_trigger(self):
+        self.stamp(D.WT_STAMP, 60)
+        self.assertEqual(self.pump([84]), (False, False))
+        self.assertEqual(self.pump([85, 80]), (True, False), "≥ 85% 不論戳記")
+        log = self.ctx.log_file.read_text()
+        self.assertIn("[gc] wt-cleanup.sh --apply（觸發：磁碟 85% ≥ 85%；磁碟 85%→80%）：WT-CLEANUP DONE merged=1", log)
+        self.assertEqual(self.pump([70])[0], False)
+        self.assertEqual(self.pump([70, 70], DISK_CLEAN_PCT="60")[0], True, "DISK_CLEAN_PCT 可調")
+
+    def test_alert_after_cleanup(self):
+        self.stamp(D.WT_STAMP, 60)
+        for n in ("a", "b", "c"):
+            (self.wt / n / "oh-my-moda" / "target").mkdir(parents=True)
+        (self.wt / "d").mkdir()   # 沒有 target/ → 不量
+        self.assertEqual(self.pump([99, 94]), (True, False), "清理後 < 95% → 不上報")
+        self.assertEqual(self.pump([99, 96]), (True, True))
+        f = self.root / "handoff" / D.HANDOFF
+        body = f.read_text()
+        self.assertIn("**Assignee:** coordinator", body)
+        self.assertIn("96.0%", body)
+        self.assertIn("清理前 99.0%", body)
+        self.assertTrue(body.rstrip().endswith("## Reply"))
+        rows = [x for x in body.splitlines() if x[:3] in ("1. ", "2. ", "3. ") and x.endswith("target`")]
+        self.assertEqual([r.split("/")[-3] for r in rows], ["b", "c", "a"], "target/ 由大到小")
+        self.assertIn("50.0G", rows[0])
+        self.assertEqual(sum(1 for c in self.calls if c[0] == "du"), 3)
+        f.write_text("old")
+        self.assertEqual(self.pump([99, 99]), (True, False), "6 小時內不重寫")
+        self.assertEqual(f.read_text(), "old")
+        self.stamp(D.ALERT_STAMP, 7 * H)
+        self.assertEqual(self.pump([99, 99])[1], True, "超過 6 小時 → 覆寫")
+        self.assertNotEqual(f.read_text(), "old")
+
+    def test_alert_without_cleanup_and_thresholds(self):
+        self.stamp(D.WT_STAMP, 60)
+        self.assertEqual(self.pump([90], DISK_CLEAN_PCT="95", DISK_ALERT_PCT="90"), (False, True), "沒清理也上報當下用量")
+        self.assertIn("本輪 wt-cleanup：** 未觸發", (self.root / "handoff" / D.HANDOFF).read_text())
+
+    def test_du_budget_and_failures(self):
+        for n in ("a", "b"):
+            (self.wt / n / "oh-my-moda" / "target").mkdir(parents=True)
+        with mock.patch.object(D.subprocess, "run", side_effect=subprocess.TimeoutExpired("du", 1)):
+            self.assertEqual(D.target_sizes(self.wt), ([], 2))
+        with mock.patch.object(D.subprocess, "run", side_effect=subprocess.TimeoutExpired("bash", 1800)):
+            self.assertEqual(D.run_cleanup(self.ctx), "WT-CLEANUP FAIL 逾時 1800 秒")
+        with mock.patch.object(D.shutil, "disk_usage", side_effect=OSError):
+            self.assertIsNone(D.usage(self.wt))
+            self.stamp(D.WT_STAMP, 60)
+            self.assertEqual(D.pump(self.ctx, 0, time.time()), (False, False), "量不到用量 → 只看其他觸發")
+
+    def test_wt_dir_fallback(self):
+        os.environ["WT_CLEANUP_DIR"] = str(self.wt / "missing")
+        self.assertEqual(D.wt_dir(self.ctx), self.root)
+
+
+if __name__ == "__main__":
+    unittest.main()

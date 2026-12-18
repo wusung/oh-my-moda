@@ -298,8 +298,8 @@ flowchart LR
 見 [release.md](release.md)（原 Git Worktree §6）。候選版部署後 lead 標 `Deployed`，接 §5 C 驗收。
 
 ## 7. Worktree 清理（`scripts/wt-cleanup.sh`）
-- **遠端分支回收與自動執行**（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：推進器規則 16（`scripts/py/pr_gc.py`）每小時一次刪 origin 上已 MERGED（head 在 origin/main）或 CLOSED 滿 24 小時（無 OPEN PR、head 未變、本機 worktree 乾淨且無 pane）的任務分支，有刪除時接著執行 `wt-cleanup.sh --apply`（本節分類與每步重查即安全判斷）。pr_close.py 關閉 PR 不刪分支，由此回收；pr/* 只列出交 coordinator。根因：CLOSED 的 PR 原本沒有任何步驟刪分支；使用者在 GitHub 合併的 pr/* 經同步路徑收尾、不經 pr-land 合併流程裡的刪分支；pr_merge 合併後刪分支沒刪成（keep／fail）原本靜默，改記 patrol.log。
-- 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。執行者 coordinator：先跑 dry-run（預設、唯讀）審查分類，再 `--apply`；**尚未接上 patrol 定期執行**。
+- **遠端分支回收與自動執行**（使用者 2026-12-14：「要有自動機制去觸發處理。不是人工查」）：推進器規則 16（`scripts/py/pr_gc.py`）每小時一次刪 origin 上已 MERGED（head 在 origin/main）或 CLOSED 滿 24 小時（無 OPEN PR、head 未變、本機 worktree 乾淨且無 pane）的任務分支，同一每小時區塊接著 `scripts/py/disk_gc.py` 判斷是否執行 `wt-cleanup.sh --apply`（本節分類與每步重查即安全判斷；任一觸發即跑）：(a) 本輪有刪遠端分支；(b) 距上次執行 ≥ `WT_CLEAN_EVERY`（預設 6 小時，戳記 `.pump/wt-cleanup-at`）；(c) `oh-my-moda-wt` 所在檔案系統用量 ≥ `DISK_CLEAN_PCT`（預設 85%）。每次執行記 patrol.log `[gc]` 一行（觸發、前後用量、最後一行）。清理後仍 ≥ `DISK_ALERT_PCT`（預設 95%）→ 寫／覆寫 `handoff/DISK-full-coordinator.md`（df 數字＋前 10 大 worktree 的 `target/` 大小；每 `DISK_ALERT_EVERY` 6 小時最多一次），由規則 15 推 coordinator；自動化只做本節分類決定的刪除，不另刪任何東西。起因 2026-12-18：根檔案系統 100%（0 可用）、git 無法建分支，STALE 的 `target/` 原本從未自動清。pr_close.py 關閉 PR 不刪分支，由此回收；pr/* 只列出交 coordinator。根因：CLOSED 的 PR 原本沒有任何步驟刪分支；使用者在 GitHub 合併的 pr/* 經同步路徑收尾、不經 pr-land 合併流程裡的刪分支；pr_merge 合併後刪分支沒刪成（keep／fail）原本靜默，改記 patrol.log。
+- 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。自動執行見上一點（推進器規則 16）；coordinator 手動處理時先跑 dry-run（預設、唯讀）審查分類，再 `--apply`。
 - 分類（依序判定，每個 worktree 一個）：
   - **SKIP**：名稱不是 `^[A-Za-z0-9._-]+$`（含 `|`、空白、換行等）→ 一律不處理，只列出。
   - **KEEP**（不得碰）：`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-backport-v*`（backport-register.sh 登記、release.sh 合併）；HEAD 在 main 上但分支沒有自己的 commit 證據（剛派工尚未 commit）；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。`*-swe-ommd` 是每任務一個的試跑 worktree（roles.md），依一般規則分類。
