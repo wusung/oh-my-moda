@@ -333,11 +333,14 @@ pub struct Args {
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
 
-    /// Safe mode：停用所有自訂設定（settings、plugins、keybindings、hooks、skills），以出廠預設運行。
+    /// Safe mode：停用所有自訂設定（settings、plugins、keybindings、hooks、skills）。
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
-    /// Path to an MCP server configuration JSON file ({"mcpServers": {...}})
+    /// Autocompact threshold (REQ-107 / REQ-009): `tokens:<N>`, number, `auto`, `disabled`.
+    #[arg(long, value_name = "THRESHOLD")]
+    pub(crate) autocompact: Option<String>,
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}).
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 
@@ -353,12 +356,11 @@ pub struct Args {
     #[arg(long)]
     pub(crate) tmux: bool,
 
-    /// Dry-run mode: simulate MCP server execution without actually running commands
+    /// Dry-run mode: simulate MCP server execution without actually running commands.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) dry_run: bool,
 
-    /// Create a git worktree for this session and run inside it.
-    /// Optionally takes a name; if omitted, a unique name is auto-generated.
+    /// Create a git worktree for this session and run inside it (optional name).
     #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
     pub(crate) worktree: Option<Option<String>>,
 
@@ -423,7 +425,6 @@ pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
         )),
     }
 }
-
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
 /// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
 pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
@@ -464,7 +465,6 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
 /// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
@@ -479,7 +479,6 @@ pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
         std::process::exit(2);
     }
 }
-
 /// `--settings` 的 file-or-json 解析（Claude Code parity：main.rs 僅保留分派）。
 /// JSON 物件字串寫入臨時檔案，作為 custom（最高優先級）settings source 載入；
 /// 否則原樣回傳為檔案路徑。在 tokio 執行緒啟動前由 main.rs 呼叫。
@@ -753,7 +752,6 @@ pub(crate) enum PluginCommands {
         options: Option<String>,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum MarketplaceSubcommands {
     /// Search for plugins in the marketplace
@@ -772,7 +770,6 @@ pub(crate) enum MarketplaceSubcommands {
         plugin: String,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum InstanceCommands {
     /// List all Herdr instances
