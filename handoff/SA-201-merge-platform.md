@@ -1,40 +1,36 @@
 **Task ID:** SA-201
-**PR:** #111 https://github.com/wusung/oh-my-moda/pull/111
-**分支：** SA-201-swe-20261286
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
-**Head：** c8cc6468495f9aaa9915ebaf421870959c08b22b
-**標題：** 修正模組化 lint 違規，使 CI job=lint 通過（REQ-201 paste collapsing）
-**開立：** task_pr.py 2026-12-16 12:31:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #308 https://github.com/wusung/oh-my-moda/pull/308
+**分支：** SA-201-swe-20261679
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261679
+**Head：** 4de6bf41841b6afe723cb2b9b717944e4b841597
+**標題：** Redo 修正多行貼上折疊為單一輸入單元並顯示佔位符（AC-201-01/05）
+**開立：** task_pr.py 2026-12-18 10:16:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-201
-**分支:** SA-201-swe-20261286（base main）
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261286
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-swe-20261456.md
+SA-201 Redo：修正多行貼上折疊（REQ-201 AC-201-01／AC-201-05）
 
-本次修正與原因：
-- PR #111 最新 CI（run 49456715281, job=lint）於舊 head b7bd39aa 退回：module_lint FAIL，args.rs 804 行 > 800（新違規，不在基準內）；main.rs 250 行 > 基準 249（基準內項目變大）。
-- 本輪在 worktree 執行 `git merge main`（不 rebase／force），新 head c8cc6468，HEAD 現為 main 祖先，PR 與 main 不再衝突；合併後 args.rs 已回到 791 行（≤800）：本分支先前將 `parse_tools`/`valid_builtin_tool_names` 遞入 args.rs 之做法随合併還原，`--tools` 未知工具名 fail-closed 驗證一併恢復。
-- main.rs 移除多餘空行，250→248 行，低於基準 249，消除 FAIL；同一 commit 以 `module_lint --write-baseline` 下修基準（main.rs 249→248，interactive_loop 298→289，僅下修），並附 docs/notes/swe/SA-201.md 本輪筆記。
-- 本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（0 failed）；CI 仍為最終判定。
+**Task ID:** SA-201（Redo：驗收失敗退回，實作缺陷）
+**分支:** SA-201-swe-20261679
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261679
+**交接單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-swe-20261679.md
 
-`git log --oneline main..HEAD`：
-c8cc6468 SA-201: 修正模組化 lint 違規，使 CI job=lint 通過（REQ-201 paste collapsing）
-0cae8117 Merge branch 'main' into SA-201-swe-20261286
-b7bd39aa SA-201: 合併 main 解 PR #111 與 main 衝突，重推供 review（REQ-201 paste collapsing）
-96de112d SA-201: 修正 CI 建構失敗（paste collapsing REQ-201）
-20b61d43 SA-201: 合併 main 解合入衝突並補 2026-12-14 swe-20261324 筆記
-1ae97a6d Merge branch 'main' into SA-201-swe-20261286
-e8ab2730 SA-201: 修正 paste_session 移動後再使用導致 cargo build 失敗
-0edb5101 SA-201: 修正 PR #97 退回項目並合併 main 解合入衝突
-3c8a54ed SA-201: 補 pty 整合測試並重推 PR #97（AC-201-10）
-5fc57537 Merge branch 'main' into SA-201-swe-20261286
-e8214941 SA-201: 修正 paste 模組編譯錯誤與模組化 lint 違規
-727b695a SA-201: 修正貼上輸入被拆分為多次提交
-84f4e5de Merge branch 'main' into SA-201-swe-20261286
-936a5a06 SA-201: 合併 main 解 PR #97 衝突（--paste-cache-dir 與 main 端 --max-turns 並存），重推同一張 PR
-1cda0506 SA-201: 實作 paste collapsing（REQ-201，bracketed paste 偵測＋800 字元／3 行折疊＋paste cache＋零寬字元移除）
+**commits (main..HEAD):**
+4de6bf418 SA-201: Redo 修正多行貼上折疊為單一輸入單元並顯示 [Pasted text #N +M lines] 佔位符（AC-201-01/05）
 
-驗收條件（REQ-201，見 handoff/SA-201-merge-platform.md）：AC-201-01～AC-201-10。本輪僅修 lint 閘門，不改變貼上折疊行為；AC-201-01/03/05/06 的 pty 整合測試（oh-my-moda/tests/acceptance/sa201_paste_collapse.rs，本機 4/4 全綠）維持不變，供 CI 重新判定。
+**逐條對應退回原因的修正：**
 
-**已合入：** PR #111 7caadfae1f3c5c18f63d75a4922ab0ffd8a46308（pr_merge.py）
+1. AC-201-01（bracketed paste 10 行 ❌）：先前輸入框未顯示 `[Pasted text #1 +10 lines]` 佔位符，10 行 bracketed paste 被逐行當成 10 次獨立提交。現於 `interactive.rs` 偵測到 oversized 貼上時在 stdout 印出 `[Pasted text #N +M lines]` 佔位符（`complete_bracketed`），讓終端螢幕可觀察到貼上已折疊，且完整內容仍於提交時送給模型（佔位符本身不進入模型內容）。
+2. AC-201-05（非 bracketed paste 5 行 ❌）：先前 5 行被拆成 5 次提交。現同一批 stdin ≥2 個換行視為一次貼上，交由 `fold_paste` 決定是否折疊，不拆分提交。
+3. bracketed paste 跨多次 `read_line` 時，於 `paste_session` 設定後立即非阻塞重試讀取 `ESC[201~`（`try_read_stdin_line`），避免一次性寫入時結束標記遺失導致貼上被拆分。
+
+未在本 Redo 實作（依退回範圍規則，屬其他任務或前置條件，於 PR 說明註明）：
+- AC-201-03／04／06／07：需模型端點正常（本端點 HTTP 402，錢包餘額不足），不可觸達，標 SKIP（與 SA-200 先例一致）。
+- AC-201-08：paste cache 權限已符合（目錄 700／檔 600），先前 ✅，維持。
+- AC-201-09：`--print` 與非 TTY 行為未變更，先前 ✅，維持。
+- AC-201-10：platform 編譯測試（`cargo test --workspace`），不在 QA 黑箱驗收範圍；本機已全綠（0 failed），CI 仍為最終判定。
+
+驗收條件：
+- AC-201-01：輸入框顯示 `[Pasted text #1 +10 lines]`，模型收到完整 10 行且不含 `[Pasted text`，僅提交一次。
+- AC-201-05：非 bracketed 5 行僅提交一次，內含全部 5 行，不出現第二個 `> `。
+
+本機驗證：`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（0 failed）。CI 仍為最終判定。
