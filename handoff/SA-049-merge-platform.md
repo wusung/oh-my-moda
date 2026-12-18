@@ -35,3 +35,7 @@ a7f5b1e05 SA-049: Redo 補寫 2026-12-18 swe-20261698 驗收筆記（--replay-us
 - `cargo test --workspace --no-fail-fast`：sa201_paste_collapse 2 個既有 flaky 失敗（與本任務無關，貼上折疊功能）
 
 **純文件：** 是（僅補寫 docs/notes/swe/SA-049.md 筆記，代碼修正 4d06be7f6 已入 main）
+
+**已合入：** PR #317 9e154df5c1e3921225cc579638a31698eeff70be（pr_merge.py）
+
+**已合入：** PR #317 9e154df5c1e3921225cc579638a31698eeff70be（pr_merge.py）
