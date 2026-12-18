@@ -528,6 +528,10 @@ pub(crate) enum Commands {
     AcceptProgram { #[arg(value_name = "PATH")] path: Option<PathBuf> },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
+    /// 列出所有背景會話（REQ-104 FR-104-01；對標 `claude agents`）。
+    Agents,
+    /// 附加至指定的背景會話（REQ-104 FR-104-02；對標 `claude attach`）。
+    Attach { id: String },
     #[command(subcommand)]
     AutoMode(crate::commands::auto_mode::AutoModeCommands),
     /// Manage subagents
@@ -536,6 +540,10 @@ pub(crate) enum Commands {
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop`）。
+    Kill { id: String },
+    /// 顯示指定背景會話的日誌輸出（REQ-104 FR-104-03；對標 `claude logs`）。
+    Logs { id: String },
     /// Manage MCP servers
     #[command(subcommand)]
     Mcp(McpCommands),
@@ -568,6 +576,10 @@ pub(crate) enum Commands {
     Doctor,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// 重新生成指定的背景會話；未指定 id 則重新生成最後一個會話（REQ-104 FR-104-06；對標 `claude respawn`）。
+    Respawn { id: Option<String> },
+    /// 移除指定的背景會話（REQ-104 FR-104-05；對標 `claude rm`）。
+    Rm { id: String },
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。
     #[command(alias = "upgrade")]
     Update,
@@ -591,6 +603,8 @@ pub(crate) enum Commands {
     Sandbox(SandboxArgs),
     /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
     StatusLine(StatusLineArgs),
+    /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
+    Stop { id: String },
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。

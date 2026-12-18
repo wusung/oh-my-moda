@@ -743,6 +743,27 @@ async fn run_command(
         Some(Commands::Background(bg_cmd)) => {
             commands::background::run(bg_cmd);
         },
+        Some(Commands::Agents) => {
+            commands::agents::run();
+        },
+        Some(Commands::Attach { id }) => {
+            commands::attach::run(id);
+        },
+        Some(Commands::Logs { id }) => {
+            commands::logs::run(id);
+        },
+        Some(Commands::Stop { id }) => {
+            commands::stop::run(id);
+        },
+        Some(Commands::Kill { id }) => {
+            commands::kill::run(id);
+        },
+        Some(Commands::Rm { id }) => {
+            commands::rm::run(id);
+        },
+        Some(Commands::Respawn { id }) => {
+            commands::respawn::run(id);
+        },
         Some(Commands::Checkpoint(checkpoint_args)) => {
             commands::checkpoint::run(checkpoint_args);
         },
