@@ -28,3 +28,5 @@ aa62a7744 SA-255: Redo 修正啟動前四行輸出順序（warning、Session、�
 - cargo test --workspace --no-fail-fast：全綠（sa201 兩案為 flaky 計時測試，重跑通過）
 - scripts/py/module_lint.py：MODULE-LINT OK 275；baseline 下修 interactive_loop 267→266（scripts/module-baseline.json，同一 commit）
 - 本機無法 cargo build：cargo-limit.sh 閘門規定 oh-my-moda-wt/ 僅放行 check/test，執行檔由 CI 產出；tests/acceptance/SA-255.sh 實執交由 QA/CI（CI 為最終判定）。預期首四行：Session → warning → 版本號 →「Type /help for available commands.」
+
+**已合入：** PR #358 ae3b58bbf07807405f166cb419f4bed8a2372e60（pr_merge.py）
