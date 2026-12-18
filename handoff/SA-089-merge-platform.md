@@ -25,3 +25,5 @@ feef20f08 SA-089: Redo purge 子命令掃描專案本資料目錄，並修正 QA
 退回原因對應（docs/acceptance/SA-089.md #1~#5，分類：實作缺陷）：均已修正並重驗通過；`purge` 子命令不存在、非互動 exit 0、不存在路徑／`--all` 與 `<path>` 互斥無 purge 層級錯誤，皆不再發生。
 
 PR-PER-TASK；開出後不合併，由推進器規則 10b-pr 開 review，平台以 pr-merge.sh 合入 main。
+
+**已合入：** PR #346 4301642b4a8e271100699d119f3fbe76b1eb4a59（pr_merge.py）
