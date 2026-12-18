@@ -21,3 +21,7 @@ git log --oneline main..HEAD:
 
 驗收條件:
 cargo check --workspace --tests 無錯誤、0 instance.rs 警告；cargo test --workspace --no-fail-fast 全 target ok、0 failure；tests/instance 9/9 ×5 穩定。已驗證。
+
+**已合入：** PR #350 a570532a76e4df3872e1626a2ddfca739af6402b（pr_merge.py）
+
+**已合入：** PR #350 a570532a76e4df3872e1626a2ddfca739af6402b（pr_merge.py）
