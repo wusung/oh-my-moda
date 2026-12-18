@@ -125,6 +125,18 @@ class QaGate(unittest.TestCase):
         self.idle_since(5000)
         self.assertEqual(self.run_g("pump")[0][-1], "QA-GATE WAIT 驗收批次未完成：SA-9（規則 9 推 qa 繼續）")
 
+    def test_task_pr_merge_after_acceptance_counts_unfinished(self):
+        """驗收後合入該任務 swe 分支的 PR（只補筆記、標題不帶程式 commit）→ 視為未完成（acc_stale.py b；2026-12-18 SA-073 #228）。"""
+        (self.coord / ".qa-accept-ids").write_text("SA-73\n")
+        self.accept("SA-73", ts=time.time() - 7200)
+        self.git("checkout", "-q", "-b", "SA-73-swe-1")
+        (self.root / "notes.md").write_text("n\n")
+        self.commit("notes", "notes.md")
+        self.git("checkout", "-q", "main")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge pull request #228 from o/SA-73-swe-1", "SA-73-swe-1")
+        self.idle_since(5000)
+        self.assertEqual(self.run_g("pump")[0][-1], "QA-GATE WAIT 驗收批次未完成：SA-73（規則 9 推 qa 繼續）")
+
     def test_working_resets_idle_and_notab(self):
         self.idle_since(5000)
         self.st("wD:pQA", "working")
