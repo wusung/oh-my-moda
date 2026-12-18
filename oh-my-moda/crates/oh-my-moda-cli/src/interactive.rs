@@ -21,6 +21,42 @@ pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, sugges
     let _ = io::stdout().flush();
 }
 
+/// REQ-092: 自動 recap 的狀態與觸發判斷（從 `interactive_loop` 抽出，控制單一函式長度）。
+struct AutoRecap {
+    last_turn_at: Option<Instant>,
+    turn_count: u32,
+    recap_shown: bool,
+}
+
+impl AutoRecap {
+    fn new() -> Self {
+        Self {
+            last_turn_at: None,
+            turn_count: 0,
+            recap_shown: false,
+        }
+    }
+
+    /// 閒置且符合條件時顯示自動 recap（同一會話不重複顯示，never twice in a row）。
+    fn maybe_show(&mut self, store: &SessionStore, active_session: Option<Uuid>) {
+        let Some(id) = active_session else { return };
+        let Some(at) = self.last_turn_at else { return };
+        if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
+            && self.turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
+            && !self.recap_shown
+        {
+            println!("{}", commands::recap::generate_summary_for_session(store, &id));
+            self.recap_shown = true;
+        }
+    }
+
+    /// 記錄一次完成的助手回合。
+    fn note_turn(&mut self) {
+        self.last_turn_at = Some(Instant::now());
+        self.turn_count = self.turn_count.saturating_add(1);
+    }
+}
+
 /// Interactive loop for handling slash commands.
 /// `args`: already-parsed CLI arguments (passed in from `default::run` so we do
 /// not re-parse `std::env::args()` mid-session).
@@ -155,13 +191,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         agent.clone(),
     );
 
-    // Session recap state (REQ-092): track the last completed turn for the
-    // automatic (idle + focus-loss) recap, turn count for the >= 3-turn gate,
-    // and whether an automatic recap has already been shown this session
-    // ("never twice in a row").
-    let mut last_turn_at: Option<Instant> = None;
-    let mut turn_count: u32 = 0;
-    let mut recap_shown: bool = false;
+    let mut recap = AutoRecap::new();
 
     let mut pending_prompt = initial_prompt;
     // REQ-201 FR-201-02：啟用 bracketed paste（DECSET 2004），讓終端將貼上包裝在
@@ -183,46 +213,15 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             let _ = io::stdout().flush();
         }
     };
-    // REQ-201：首個 prompt 印出前探 stdin。若已有資料，表示使用者預先輸入
-    // 多行指令（D-018 pre-type），各行各自提交，不做貼上併入；否則第一次
-    // read_line 會阻塞等待資料，到達的資料視為貼上爆發的續行，續讀核心
-    // 緩衝區併為單一輸入單元（AC-201-05）。
-    let mut stdin_pre_typed = false;
-    if render::interactive() {
-        let mut waited = 0;
-        while waited < 20 && !stdin_has_buffered_data() {
-            std::thread::sleep(Duration::from_millis(5));
-            waited += 5;
-        }
-        stdin_pre_typed = stdin_has_buffered_data();
-    }
+    // REQ-201：首個 prompt 印出前探 stdin，區分「預先輸入的多行指令」與「貼上爆發續行」（D-018 / AC-201-05）。
+    let stdin_pre_typed = stdin_pre_typed();
     // REQ-207 FR-207-04: fixed bottom bar status line, re-printed every turn
     // below the submitted input so it stays at the bottom of the fixed area.
     let mut bottom_status: Option<String>;
     'repl: loop {
-        // REQ-092-01/02: automatic recap when the session has been idle >= 3 min
-        // since the last turn, has >= 3 turns, sessionRecap is on, and no
-        // automatic recap has been shown yet this session ("never twice in a
-        // row"). Non-interactive mode never shows automatic recap (FR-092-06)
-        // because this loop is interactive-only.
-        if let Some(at) = last_turn_at {
-            if at.elapsed() >= Duration::from_secs(commands::recap::AUTO_RECAP_IDLE_SECS)
-                && turn_count >= commands::recap::AUTO_RECAP_MIN_TURNS
-                && true // sessionRecap defaults to on (REQ-092); /config toggle wired separately
-                && !recap_shown
-            {
-                if let Some(id) = active_session {
-                    println!(
-                        "{}",
-                        commands::recap::generate_summary_for_session(
-                            &SessionStore::with_default_dir(),
-                            &id
-                        )
-                    );
-                    recap_shown = true;
-                }
-            }
-        }
+        // REQ-092-01/02: automatic recap when idle >= 3 min, >= 3 turns,
+        // sessionRecap on, and not yet shown this session (never twice).
+        recap.maybe_show(&SessionStore::with_default_dir(), active_session);
 
         // Show session name in prompt if set (TTY only; FR-154-12)
         bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
@@ -324,15 +323,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
                 continue;
             }
 
-            if !handle_input_line(
-                input,
-                &slash_handler,
-                &agent,
-                active_session,
-                &mut last_turn_at,
-                &mut turn_count,
-            )
-            .await
+            if !handle_input_line(input, &slash_handler, &agent, active_session, &mut recap)
+                .await
             {
                 restore_bracketed();
                 break 'repl;
@@ -380,8 +372,7 @@ async fn handle_input_line(
     slash_handler: &SlashCommandHandler,
     agent: &std::sync::Arc<std::sync::Mutex<Agent>>,
     active_session: Option<Uuid>,
-    last_turn_at: &mut Option<Instant>,
-    turn_count: &mut u32,
+    recap: &mut AutoRecap,
 ) -> bool {
     let is_exit = input == "exit" || input == "quit"
         || input == "/exit" || input == "/quit";
@@ -427,8 +418,7 @@ async fn handle_input_line(
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
     match result {
         Ok(answer) => {
-            *last_turn_at = Some(Instant::now());
-            *turn_count = turn_count.saturating_add(1);
+            recap.note_turn();
             let _ = render::assistant_block(&answer);
         }
         Err(e) => eprintln!("ommd: {}", e),
@@ -570,6 +560,21 @@ fn stdin_has_buffered_data() -> bool {
 #[cfg(not(unix))]
 fn stdin_has_buffered_data() -> bool {
     false
+}
+
+/// REQ-201：首個 prompt 印出前探 stdin。在互動 TTY 下等待最多 100 ms，若 stdin
+/// 已有資料則視為使用者預先輸入多行指令（各行各自提交）；否則第一次 read_line
+/// 阻塞後到的資料視為貼上爆發續行（D-018 / AC-201-05）。
+fn stdin_pre_typed() -> bool {
+    if !render::interactive() {
+        return false;
+    }
+    let mut waited = 0;
+    while waited < 20 && !stdin_has_buffered_data() {
+        std::thread::sleep(Duration::from_millis(5));
+        waited += 5;
+    }
+    stdin_has_buffered_data()
 }
 
 /// 非阻塞嘗試讀取 stdin 的下一行。用於 bracketed paste 開始後，立即檢查緊隨的

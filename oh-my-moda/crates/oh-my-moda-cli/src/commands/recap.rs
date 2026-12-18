@@ -96,6 +96,9 @@ fn cap_chars(s: &str, max: usize) -> String {
 ///
 /// Gated by the `sessionRecap` setting, the minimum turn count, the idle
 /// duration since the last turn, and "never twice in a row" (FR-092-01/02).
+/// 互動迴圈目前改用 `AutoRecap` 狀態機（見 `interactive.rs`）；此函式保留
+/// 供未來 `/config sessionRecap` 開關與純函數測試複用，故允許 dead code。
+#[allow(dead_code)]
 pub(crate) fn should_show_auto_recap(
     session_recap: bool,
     turn_count: u32,
