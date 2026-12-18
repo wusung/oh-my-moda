@@ -116,3 +116,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #324 review agent FAIL（head f03fa322cdc2a61cae1a8224cbd00585917f1d2c）
+**來源：** 任務分支 `SA-201-swe-20261697` 的 PR #324 review agent FAIL（head f03fa322cdc2a61cae1a8224cbd00585917f1d2c），PR https://github.com/wusung/oh-my-moda/pull/324
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-201｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call` 宣告 `-> Result<String, anyhow::Error>`，新增卻回傳 `Ok(None)` 與 `Ok(Some(denied_msg))`（`Option<String>` 非 `String`），Rust 型別不符（E0308），`cargo check --workspace --tests` 不會通過；「cargo check / cargo test 本機通過；CI 以此為最終判定」之驗收條件未滿足。此錯誤與單號自述「所有程式缺陷已於既往 commit 修齊，本輪僅對齊 module-baseline.json」相衝突；以 `.review/PR-324/PR.diff` 為審查依據，該 diff 不過關。d020 環境失敗歸屬不影響本判定。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

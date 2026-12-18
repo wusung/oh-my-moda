@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** f03fa322cdc2a61cae1a8224cbd00585917f1d2c
+**Review：** FAIL
+- SA-201｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call` 宣告 `-> Result<String, anyhow::Error>`，新增卻回傳 `Ok(None)` 與 `Ok(Some(denied_msg))`（`Option<String>` 非 `String`），Rust 型別不符（E0308），`cargo check --workspace --tests` 不會通過；「cargo check / cargo test 本機通過；CI 以此為最終判定」之驗收條件未滿足。此錯誤與單號自述「所有程式缺陷已於既往 commit 修齊，本輪僅對齊 module-baseline.json」相衝突；以 `.review/PR-324/PR.diff` 為審查依據，該 diff 不過關。d020 環境失敗歸屬不影響本判定。
