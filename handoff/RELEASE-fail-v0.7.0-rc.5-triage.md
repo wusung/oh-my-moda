@@ -52,3 +52,22 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，出版阻斷原因不是 CI 失敗（run 50353285428 CI PASS），而是 **SA-093 cherry-pick f180828d1 到 release/v0.7.0 於 `oh-my-moda/crates/oh-my-moda-cli/src/setup.rs` 發生 cherry-pick 衝突**（CONFLICT (content)），導致 release.sh 套用階段中斷，無法產出可部署的 rc。需建立 backport 分支並解決衝突。
+
+**根因（Evidence，來自 release-last-v0.7.0.log）：**
+- `Auto-merging oh-my-moda/crates/oh-my-moda-cli/src/setup.rs`
+- `CONFLICT (content): Merge conflict in oh-my-moda/crates/oh-my-moda-cli/src/setup.rs`
+- `error: could not apply f180828d1... Merge pull request #349 from wusung/SA-093-swe-20261763`
+- SA-093 feature commit `18567b3b3` 對 setup.rs 的改動：`load_settings()` 新增沙箱可用性檢查（REQ-073），與 release/v0.7.0 上的 setup.rs（REQ-055 worktree）衝突。
+
+**派工：** 派 `swe-20261768`（tab `wD:p1Y2`，worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-backport-v0.7.0/oh-my-moda`，分支 `SA-093-backport-v0.7.0`，基底 release/v0.7.0 HEAD `236be0e5b`）解決 setup.rs cherry-pick 衝突並 commit。
+**派發單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-093-backport-v0.7.0-rel-swe-20261668.md`
+**Steps（派發單內）：**
+1. Read worktree setup.rs，確認當前內容。
+2. 在 worktree 內 cherry-pick 18567b3b3（SA-093 feature commit）或手動套用 setup.rs 沙箱可用性改動，解決 setup.rs 衝突（移除衝突標記，保留正確邏輯）。
+3. `git add` 並 `git commit` 提交 SA-093 backport 修正。
+4. 貼 `git log -1` 與 `git status --short` 真實輸出，確認工作樹乾淨。
+5. 完成後由 lead/triage 執行 `backport-register.sh --seal SA-093-backport-v0.7.0`；release.sh 下一輪合併進 release/v0.7.0 解除 v0.7.0-rc.5 出版阻斷。
+
+**不需修：** CI 本身（run 50353285428 CI PASS）、release-bin（非本輪阻斷原因，本輪阻斷為 cherry-pick 衝突）、SA-180 backport（已 seal、獨立於 SA-093）。

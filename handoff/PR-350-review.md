@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-350-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 629c66510b26a2d07c5f1ec3e2203644487e5799
+**Review：** PASS
+
+判定摘要：僅一任務 D-004（PR #350，head 629c66510b26a2d07c5f1ec3e2203644487e5799）。本 PR 未引用 REQ 編號，requirements/sa 中亦無 D-004／root_pane／ETXTBSY 相關需求，故 step 2 REQ 對照不適用。改動限於 crates/oh-my-moda-cli/src/instance.rs 與 tests/instance.rs（165＋／55－），無 scripts／hooks 改動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；自動檢查項目皆為「無」。
+
+instance.rs：list_instances() 已從頂層 pane.get("pane_id") 改為解析 .result.root_pane（Value::Array 為 pane 陣列；Value::Object 視為單一 pane，與 start_instance 的 tab create 輸出一致；缺失則回落 .result.panes 或空陣列）。所有欄位取用皆經 and_then／unwrap_or，不存在 panic／unwrap 與錯誤吞沒；未刪除非任務相關的既有行為；新碼亦無除錯 eprintln！。start_instance 的 .result.root_pane.pane_id 維持不變。
+
+tests/instance.rs：以 PATH 注入假 herdr 取代真實 herdr，全部九個測試移除 #[ignore] 並實際執行；install_fake_herdr 以 std::sync::Once 僅安裝一次，並以 .tmp 檔＋fs::rename 避免重複寫入導致 ETXTBSY。逐一對照假 herdr 輸出：list_instances 回 1 筆（pane_id wD:pFAKE、tab_label wD:t1、無 error）；start_instance("lead") 回 wD:pT／started；start_instance("swe-123") 回 wD:pAB／started；start_instance("invalid-label") 回含 "Invalid label" 的 error；stop_instance("wD:pFAKE") 回 stopped；stop_instance("invalid-pane") 回 error；restart_instance("wD:pFAKE") 回 restarted；logs_instance("wD:pFAKE") 回 2 行；logs_instance("invalid-pane") 回 error。預期 9/9 通過，符合驗收條件「tests/instance 9/9 ×5 穩定」。
+
+判定：PASS，可由 platform 以 merge commit 合入 main。
