@@ -32,3 +32,5 @@ f0dbacc0e SA-097 實作 Vim mode 編輯引擎（REQ-077）
 
 驗收條件：
 - domain 引擎層可獨立驗收。AC-077-02／AC-077-05 需上層 CLI/設定層整合，上層整合為獨立相依任務由 lead 排程；本任務不跨任務修改非 SA-097 的 handler 檔案（見 handoff/SA-097-verify-fail.md 釐清結論，2026-12-18 15:33）。
+
+**已合入：** PR #314 b5d2ab3452e6583eacc0587b64d65b4df3a90f76（pr_merge.py）
