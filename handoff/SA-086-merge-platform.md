@@ -41,3 +41,5 @@ commands/mcp/mod.rs 與 commands/mcp/add_json/tests.rs 新增 `TEST_CWD_MUTEX`�
 - scripts/py/module_lint.py --base main：MODULE-LINT OK 272，基準檔不增長
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #342 406197dc61808e26864df4a081b4db404d999ff2（pr_merge.py）
