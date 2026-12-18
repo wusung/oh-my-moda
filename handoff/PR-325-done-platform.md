@@ -13,3 +13,10 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-18 18:05:44
+**Done：** 2026-12-18 18:05:44
+
+**Step 5 blocked：** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-074-swe-20261711` 含未提交改動 `docs/notes/swe/SA-074.md`（modified，未 commit），`git worktree remove` 回傳 exit 128，`git branch -d SA-074-swe-20261711` 亦失敗（worktree 尚存）。規則禁止 `--force`，亦不得 reset/stash local tree。已移交 triage 處理 worktree 清理與分支刪除。
+
+已完成：Step 1 CI（NOREGRESS run=50270806623 base=50270036964 known=0，build-test success）、Step 2 test-reports/SA-074.md 與 qa/SA-074.md PR #325 區段並 commit（64f0ec858）、Step 3 usage.md 不適用（純文件任務、無使用者入口）、Step 4 commit、Step 6 lead 通知待執行。
