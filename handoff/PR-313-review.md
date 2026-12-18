@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-313-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4bc034ca97ae51288f030b41edb5680b3f9afd89
+**Review：** PASS
+
+判定依據：PR #313（head 4bc034ca9）共改動 8 檔（+616/−16），與 files.txt 一致；皆屬 SA-098 Keybindings 實作（REQ-078），無與任務無關改動、無 scripts/hooks 變更、無備份暫存檔、無巢狀重複目錄、無 crates/ 以外的 .rs、無憑證。與 main 的衝突已於 worktree 以 `git merge main` 解決（非 rebase），app.rs `remote_control_suffix` 僅做行為等值重組，settings.rs 回到基準 1529 行，未引入 module_lint 新違規。
+
+REQ-078 對照：`~/.claude/keybindings.json` 模型與 `$schema`/`$docs`（FR-078-01）；`/keybindings` 指令建立或開啟檔案（FR-078-02）；全部 KNOWN_CONTEXTS 與 `namespace:action` 及 `command:<name>` 動作（FR-078-03）；`null` 解除綁定（FR-078-04）；保留鍵 `ctrl+c/d/m/[/i/h`、`caps_lock` 拒絕並回報警告、不寫入索引（FR-078-05）；語法/語義錯誤僅略過該 binding，檔案不失效，lenient 載入不阻止啟動（FR-078-06、NFR-078-02）；chords 以空白分段解析（FR-078-07）；O(1) 雜湊索引（NFR-078-01）。meta 修飾鍵歸入 cmd，使 meta+x 與 cmd+x 等价；`ctrl+ k` 解析為 chord 並警告，`ctl+k` 忽略並警告，均與 AC-078-04/05/06 一致，且對應單元測試皆通過。
+
+本地驗證（CI 為最終判定）：cargo check --workspace --tests 通過、cargo test --workspace --no-fail-fast 0 失敗、`python3 -I scripts/py/module_lint.py` exit 0。判定 PASS，可合入 main。

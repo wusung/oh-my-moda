@@ -31,3 +31,5 @@ e59746edd SA-098: 實作 Keybindings（REQ-078）：keybindings.json 模型、�
 - python3 -I scripts/py/module_lint.py：MODULE-LINT OK，exit 0。
 - cargo check --workspace --tests：通過。
 - cargo test --workspace --no-fail-fast：0 失敗。
+
+**已合入：** PR #313 c69f690a569ce5fcb05d376487d2c7e6b9088926（pr_merge.py）
