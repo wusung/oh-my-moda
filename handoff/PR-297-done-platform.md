@@ -17,4 +17,5 @@
 **收尾完成：** 2026-12-18 03:26:40
 **Done：** 2026-12-18 03:26:40
 
-Step 5 受阻：分支 `pr/round-limit-close-tail` 被 `/tmp/claude-1000/.../scratchpad/wt-rlclose` worktree 佔用，`git branch -d` 回傳 exit 1，規則禁止 `--force`；未刪除分支，交 triage 清理。
+Step 5 已完成：`git worktree remove /tmp/claude-1000/.../scratchpad/wt-rlclose` 成功（exit 0），`git branch -d pr/round-limit-close-tail` 已刪除分支（was d989513a4）。
+Step 6 受阻：lead agent wD:pT 狀態為 working（state_change_seq 26263 未變），訊息未送達；待 lead agent 轉 done/idle 後重新通知。
