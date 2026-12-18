@@ -4,7 +4,7 @@
 **Assignee:** rel-swe-20261668
 **Background:** RELEASE-fail v0.7.0-rc.5 卡出版：SA-093 的 cherry-pick f180828d1（Merge pull request #349 from wusung/SA-093-swe-20261763）到 release/v0.7.0 於 `oh-my-moda/crates/oh-my-moda-cli/src/setup.rs` 發生 cherry-pick 衝突（CONFLICT (content)）。backport 分支 `SA-093-backport-v0.7.0` 已建立（head 236be0e5b，等於 release/v0.7.0 HEAD），worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-backport-v0.7.0/oh-my-moda`。需在該 worktree 內將 SA-093 的 setup.rs 改動（load_settings 新增沙箱可用性檢查，REQ-073）套用上去、解決衝突並 commit。完成後由 lead/triage 執行 `backport-register.sh --seal SA-093-backport-v0.7.0`，release.sh 下一輪合併進 release/v0.7.0 解除 v0.7.0-rc.5 出版阻斷。
 **Scope:** 僅在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-backport-v0.7.0/oh-my-moda` 內，只處理 SA-093 的 setup.rs 衝突與相關檔案（sandbox.rs、sandbox/tests.rs、commands/sandbox/tests.rs、settings/sandbox.rs）的最小修正；不改 `.github/`、`scripts/`；不合併 main；不寫合併單。
-**Acceptance Criteria:** worktree 內 `setup.rs` 已套用 SA-093 的沙箱可用性檢查（無衝突標記）、已 commit；`git log -1` 顯示 SA-093 backport commit；可由 `backport-register.sh --seal` 接受（head 相符、merge-base 等於切點）。
+**Acceptance Criteria:** worktree 內 `setup.rs` 已套用 SA-093 的沙箱可用性檢查（無衝突標記）、已 commit；`git log -1` 顯示 `9b9cf0eb3 SA-093: 實作沙箱不可用降級與 failIfUnavailable 分支（REQ-073）`；工作樹乾淨；已由 `backport-register.sh --seal` 接受（head 相符、merge-base 等於切點）。
 **Artifact Location:** worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-backport-v0.7.0/oh-my-moda`，分支 `SA-093-backport-v0.7.0`
 **Steps:**
 1. Read `/home/ubuntu/Workspace/oh-my-moda-wt/SA-093-backport-v0.7.0/oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/setup.rs`，確認當前內容與衝突位置。
