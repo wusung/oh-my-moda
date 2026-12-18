@@ -25,3 +25,5 @@
 - AC-022-02：`ommd --config ./invalid.yaml --print "test"` 回報 `Error: invalid config file`，exit 非 0 —— 同上。
 
 **純文件：** 是
+
+**已合入：** PR #335 629d79d4ee923c03fbdbd130f485f2d59eed9d98（pr_merge.py）

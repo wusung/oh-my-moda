@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-335-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8679033771c55ab2b22791202e9d36d7ab869cb6
+**Review：** PASS
+
+本 PR 僅增補 docs/notes/swe/SA-079.md 與 oh-my-moda/docs/notes/swe/SA-079.md 兩份重驗筆記（+16/-0），未觸碰 crates/、scripts／hooks、.claude、.github、AGENTS.md，亦無巢狀重複目錄、備份暫存檔、衝突標記或憑證。--config（REQ-022-config）原始碼已由 PR #247／#254 併入 main，本 worktree 無程式碼缺口；先前驗收失敗係部署二進位 78bf1e5c（release/v0.6.0 回溯分支）過舊所致，屬環境問題，非本 PR 缺陷。PR 說明已標註純文件任務，符合 merge-guard 規定，建議合入 main。
