@@ -19,3 +19,13 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-311-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f3ae61876e761d7523ca1f3d52b081eb61b03c1d
+**Review：** PASS
+
+SA-096（PR #311）審查摘要：
+- 編譯缺陷修正：`handle_statusline` 原以 `format!("statusLine：{sl}")` 直接格式化 `serde_json::Value`，而 `Value` 未實作 `std::fmt::Display`，確實會導致 `cargo check --workspace --tests` 編譯失敗；改為 `serde_json::to_string(sl)?` 先序列化為 JSON 字串，正確修正該缺陷（REQ-076）。
+- `/statusline` 斜線指令已註冊與實作：不帶參數顯示目前 `statusLine`；`delete|clear|remove` 移除；帶描述則產生 `statusline.sh` 並寫入 `statusLine` 區段（type=command/command/padding/refreshInterval/hideVimModeIndicator），符合 FR-076-05 與 PM 裁決的 MVP（FR-076-01 設定寫入/刪除）。
+- 設定檔寫入／腳本產生邏輯從 CLI 命令遷入 `oh_my_moda_config::settings::statusline` 供 CLI 與 `/statusline` 共用，CLI 僅保留參數解析與輸出分派，行為與原實作等值（腳本權限 0o755、JSON round-trip 保留其他鍵、缺失檔為 noop、刪除時同時移除旁站腳本）。
+- CLI 與 config 端的測試同步遷移並補充 `remove_status_line_missing_file_is_noop`，測試覆蓋未減少；`tempfile` 已列為 config crate dev-依賴。
+- 未碰到 scripts／hooks、備份暫存檔、巢狀重複目錄、crates/ 外的 .rs、憑證；無與任務無關的改動。
+- CI 的 build/test/lint/merge-guard 由腳本另行判定；本判定僅就程式碼審查層面給出 PASS。
