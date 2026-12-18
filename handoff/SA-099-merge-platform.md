@@ -1,33 +1,33 @@
 **Task ID:** SA-099
-**PR:** #278 https://github.com/wusung/oh-my-moda/pull/278
-**分支：** SA-099-swe-20261612
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261612
-**Head：** 4156bebca175de45428eb039a7e2ea53405b19dd
-**標題：** SA-099: 實作 Context command
-**開立：** task_pr.py 2026-12-17 19:21:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #316 https://github.com/wusung/oh-my-moda/pull/316
+**分支：** SA-099-swe-20261693
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261693
+**Head：** 0b753adb9152e8c597145bbb5a1f3d5f6c73d845
+**標題：** SA-099 Context command 實作
+**開立：** task_pr.py 2026-12-18 12:09:03（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-099
-**分支:** SA-099-swe-20261612
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261612/oh-my-moda
-**派工單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/swe-20261612.md
-**提交紀錄 (git log --oneline main..HEAD):**
-4156bebc SA-099: 實作 Context command（REQ-080）
+Task ID: SA-099
+分支: SA-099-swe-20261693
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-099-swe-20261693/oh-my-moda
+派工單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-099-swe-20261693.md
 
-**改動檔案與原因:**
-- crates/oh-my-moda-cli/src/commands/context.rs（新）：實作 `ommd context [all]`，含 context 使用量分解、80%/100% 容量警示、top 佔用項目與最佳化建議、`/context all` 逐項明細、本地 token 計數、ANSI 網格渲染與窄終端列表降級。
-- crates/oh-my-moda-cli/src/commands/context/tests.rs（新）：單元測試（百分比與閾值、超限警告與釋放建議、`/context all` 展開、窄終端降級、bar 長度、建議對應）。
-- crates/oh-my-moda-cli/src/commands/mod.rs（修）：登記 `context` 模組（依字母序插入）。
-- crates/oh-my-moda-cli/src/args.rs（修）：在 `Commands` enum 新增 `Context { mode }` 變體（依字母序插入）。
-- crates/oh-my-moda-cli/src/app.rs（修）：在 `run_command` 新增 `Commands::Context` 分派。
+git log --oneline main..HEAD:
+0b753adb9 SA-099: 實作 /context slash command（REQ-080 context window visualization）
 
-**驗收條件:**
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：本次改動之 context 測試 12/12 通過（d018_input_echo 為需 TTY 的既有互動式測試，單獨運行通過，非本次改動回歸）
-- python3 -I scripts/py/module_lint.py：LINT_EXIT=0，未引入新違規
-- commit 訊息含 SA-099（4156bebc）
-- 以 task_pr.py open SA-099 開 task PR，寫 PR 紀錄 handoff/SA-099-merge-platform.md
+改了哪些檔與原因：
+- crates/oh-my-moda-agent/src/slash_commands.rs：新增 /context slash command 處理（REQ-080），以彩色網格視覺化 context window 使用量，顯示系統提示詞/工具、記憶/AGENTS.md、對話歷史、其他四類佔用與百分比；超過 80% 警告、超過 100% 顯示超出量與 /compact 釋放建議；終端寬度 < 60 欄降級為列表；本地 token 計數，不發 API 請求。在 get_help() 中追加 /context 說明。
+- crates/oh-my-moda-agent/Cargo.toml：新增 console 依賴以取得終端寬度。
 
-不合併、不直接執行 gh、不移除 worktree。
+驗收條件（REQ-080 AC）：
+- AC-080-01：/context 顯示含各類別百分比的網格，總合與「目前已用/上限」一致（誤差 <5%）。
+- AC-080-02：列出消耗最高的項目；建議區含可執行動作（如 /compact）。
+- AC-080-03：超限時輸出包含超出量與釋放空間的指令建議。
+- AC-080-04：`ommd context all` 展開逐項明細（每個條目附 token 數）。
+- AC-080-05：終端寬度 60 欄時降級為列表形式。
 
-**已合入：** PR #278 f5097337ce4c7e4db49d6417fd0ec0e3f057bb71（pr_merge.py）
+品質閘（已通過）：
+- cargo check --workspace --tests：無 errors，無新增 warnings。
+- cargo test --workspace --no-fail-fast：0 失敗（全部 pass）。
+
+PR 由 task_pr.py 開立，不直接執行 gh，不合併，不移除 worktree。
