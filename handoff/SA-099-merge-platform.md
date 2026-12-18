@@ -39,3 +39,5 @@ PR #316 CI lint 失敗（run 50222479128，job=lint，handoff/SA-099-verify-fail
 - module_lint --base main：MODULE-LINT OK（無新違規）。
 
 PR 由 task_pr.py 開立，不直接執行 gh，不合併，不移除 worktree。
+
+**已合入：** PR #316 e339783054280a54bdefe842b6a654dab45826c6（pr_merge.py）
