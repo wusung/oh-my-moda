@@ -37,3 +37,5 @@ PR #322 merge-guard FAIL（head ed91accee；handoff/SA-099-verify-fail.md：「c
 
 PR 由 task_pr.py 開立，不直接執行 gh，不合併，不移除 worktree。
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #322 0942e980e857cf08ae9b0c0ac5c76a4765f43ddf（pr_merge.py）
