@@ -336,6 +336,30 @@ class TaskMerge(Repo):
         self.pr["mergeable"] = "CONFLICTING"
         self.assertIn(" conflict（與 main 衝突", self.run_merge())
 
+    def test_no_verdict_ci_failed_rejects_before_review(self):
+        """2026-12-18 #307：無 review 判定但此 head 的 CI 已跑完失敗（與 main 不同）→ 直接 CI FAIL 退回，不排 review tab。"""
+        self.ci(1, f"RUN 78 commit={self.h}\nJOB lint failure\nCI FAIL 78 job=lint\n")
+        with mock.patch("main_broken.main_state", return_value={"status": "pass", "sha": "b" * 40, "run": "901"}):
+            last = self.run_merge("check")
+        self.assertTrue(last.startswith("PR REJECTED #60 CI FAIL（run 78）（退回："), last)
+        self.assertIn(f"PR #60 CI FAIL（run 78）（head {self.h}）", self.vf().read_text())
+        self.assertIn(("pr", "edit", "60", "--add-label", "review-fail"), self.calls)
+        self.assertFalse(self.merged())
+
+    def test_no_verdict_ci_pending_mismatch_or_main_broken_waits(self):
+        """無判定：CI 未完成、失敗的 run 不是此 head、失敗與 main 相同 → 照舊純 PR WAIT（推進器開 review tab），不寫 verify-fail。"""
+        wait = f"PR WAIT #60 https://github.com/me/repo/pull/60 {self.h}"
+        self.ci(2, "CI PENDING run 78 進行中\n")
+        self.assertEqual(self.run_merge("check"), wait)
+        self.ci(1, f"RUN 78 commit={'d' * 40}\nCI FAIL 78 job=lint\n")
+        self.assertEqual(self.run_merge("check"), wait)
+        self.ci(1, f"RUN 78 commit={self.h}\nJOB lint failure\nCI FAIL 78 job=lint\n")
+        red = {"status": "fail", "sha": "a" * 40, "run": "900", "jobs": ["lint"], "tests": [], "aborts": [], "build": False}
+        with mock.patch("main_broken.main_state", return_value=red):
+            self.assertEqual(self.run_merge("check"), wait)
+        self.assertFalse(self.vf().exists())
+        self.assertFalse(any(c[:2] in (("pr", "edit"), ("pr", "comment")) for c in self.calls))
+
     def test_unknown_mergeable_local_conflict(self):
         self.pr["mergeable"] = "UNKNOWN"
         self.assertNotIn("conflict", self.run_merge(), "UNKNOWN 但本機可合併 → 不當衝突")
