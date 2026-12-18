@@ -407,6 +407,9 @@ fn resolve_settings_file(value: &Path) -> PathBuf {
     value.to_path_buf()
 }
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Commands {
     /// Forward a prompt to a subagent
