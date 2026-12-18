@@ -34,3 +34,5 @@ e5952225c SA-095: 實作 Output style（輸出樣式）REQ-075
 - AC-075-06：keep-coding-instructions: false（預設）回應不含內建 SWE 指令約束；true 時保留。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #345 18fe6e1d02128f1ae850df767d3583a45a405d53（pr_merge.py）
