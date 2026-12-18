@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-337-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 871a19c090acf9094150a0f479d981286097435e
+**Review：** PASS
+
+判定摘要：PR #337（head 871a19c09，分支 SA-110-swe-20261735）三個已退回問題皆修正，並符合合併單驗收條件與 REQ-091 本次範圍（FR-091-01／FR-091-02、NFR-091-04），未發現明顯正確性缺陷、既有行為刪除、與任務無關改動、scripts/hooks/.claude/.github/AGENTS.md 變更、備份暫存檔、巢狀重複目錄、crates/ 外 .rs 或憑證。
+
+逐項核對：FR-091-02，`handle_input_line` 在助手輸出結束後即評估，傳入「條件＋完整對話」（history_recorder snapshot），無 recorder 時回退為本輪 `使用者：{input}\n助手：{answer}`；評估器僅從對話判斷且不呼叫工具，呼叫失敗時保留 goal 並回錯誤，不誤判為 Impossible（NFR-091-04）。FR-091-01，`set_goal` 空條件回傳 Empty、超過 4,000 字元回傳 TooLong，新設定取代舊設定；介面層分別印「Goal condition must not be empty.」「Goal condition too long (max 4000 characters).」。CI lint，worktree 內 `interactive.rs` 為 799 行（≤ AGENTS.md FILE_MAX 800），消除 module_lint 新違規；`goal::tests` 9 個測試皆在 `goal/tests.rs` 內。
+
+Wiring 核對：agent.rs 新增 `goal` 欄位與初始化；lib.rs 註冊 `pub mod goal`；slash_commands.rs 增加 `/goal` 說明；goal_command.rs 為介面層（顯示／設定／清除，別名 stop/off/reset/none/cancel）；interactive.rs 將 `repl_bottom_prompt` 遷移至 goal_command，行為不變。靜態型別核對：`HistoryEntry::{User,Assistant,ToolResult}`、`HistoryToolCall::{id,name,arguments}`、`HistoryRecorder::snapshot()`、`Agent.model`（`Arc<dyn Model>`）、`Agent.history_recorder` 與呼叫端一致。
+
+註：cargo check / cargo test --workspace / module_lint 之執行與最終 PASS/FAIL 由 CI 與 merge-guard 腳本另行判定；本單唯讀，未執行建置與測試。
