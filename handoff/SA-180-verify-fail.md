@@ -307,3 +307,25 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #302 review agent FAIL（head 41803dec90d5e795f5f8926f98fcb31eb337bcf0）
+**來源：** 任務分支 `SA-180-swe-20261669` 的 PR #302 review agent FAIL（head 41803dec90d5e795f5f8926f98fcb31eb337bcf0），PR https://github.com/wusung/oh-my-moda/pull/302
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-180｜實作缺陷｜loop_.rs 將既有的 `mod mcp_permission;` 替換為 `mod permission_deny_instead_of_prompting_tests;`，導致 `mcp_permission.rs` 中既有的 mcp 參數級 deny 測試（FR-266 / AC-266-01）不再編譯執行；此變更與 REQ-128 無關且屬刪掉既有行為，應保留 `mod mcp_permission;` 僅新增測試模組。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #302 merge-guard FAIL（head 3fe6ab9470004c67d53cb1623e83e69f07957b1d）
+**來源：** 任務分支 `SA-180-swe-20261669` 的 PR #302 merge-guard FAIL（head 3fe6ab9470004c67d53cb1623e83e69f07957b1d），PR https://github.com/wusung/oh-my-moda/pull/302
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-308-review.md——請 git checkout <merge-base> -- handoff/ 還原後重推
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

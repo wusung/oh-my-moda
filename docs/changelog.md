@@ -1,3 +1,120 @@
+## v0.7.0-rc.4（2026-12-18，BATCH-20261218-0404，部署 236be0e5b）
+- D-004: instance 測試操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc）
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session（修復中）
+- D-022: session 接續雙缺陷：-c 永遠選不到具名 session、--name 具名 session 全部共用佔位 UUID（修復中）
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-060: ultrareview 功能，提供程式碼審查回饋
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-084: auth 子命令族（--email/--sso/--console/--json/--text）
+- SA-093: Sandbox 子命令與 sandbox 讀取限制規則
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-180: auto mode 權限分類器不限 Claude 模型
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-214: 會話暫存目錄（scratchpad directory）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: 工具使用政策，引導模型優先使用專用工具
+- SA-217: agent-prompt 子命令，向特定代理發送提示詞
+- SA-220: ommd session 子命令
+- SA-221: ommd 登入功能（auth login/logout/status）
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換（保險絲標記為密碼分析）
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+- SA-258: 裝置管理登入（managed setting）
+
+### 未通過驗收，待重做
+- SA-039: forward subagent text
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-058: --no-chrome 選項，隱藏瀏覽器 Chrome 桌面整合
+- SA-065: claude doctor 子命令，診斷 Claude Code 安裝狀態、設定檔、API 連線
+- SA-066: claude mcp 子命令群組，完整 MCP 伺服器生命週期管理
+- SA-073: --max-tokens 旗標，控制模型輸出上限
+- SA-074: --run 旗標進入持續互動模式
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載（重試、SHA256 驗證）
+- SA-079: --config 設定檔旗標，載入自訂設定
+- SA-082: 背景工作階段指令（agents/attach/logs/stop/rm/respawn）--bg
+- SA-083: plugin 子命令群組（install/list/enable/disable/uninstall）
+- SA-085: doctor 子命令，輸出安裝健康診斷報告
+- SA-086: mcp add/add-json 子命令，新增 MCP 伺服器
+- SA-087: auto-mode 子命令群組（config/defaults/critique/reset）
+- SA-088: import 子命令（codex/gemini/cursor，--dry-run，-y/--yes）
+- SA-089: ommd purge [path] 子命令
+- SA-090: setup-token 子命令，長效認證 token
+- SA-091: --forward-subagent-text 旗標（stream-json）
+- SA-092: update/upgrade 子命令
+- SA-201: 大段貼上折疊（paste collapsing；>800 字元或 >3 行）
+- SA-202: agent loop 對齊（與 Claude Code 行為一致）
+- SA-203: plan mode 完整語意（EnterPlanMode/ExitPlanMode/plan 檔/審批切換）
+- SA-211: --project <PROJECT> 選項，隔離 auto-memory 專案目錄
+
+### 含前版任務
+- SA-011: --config layers 設定檔層級
+
+## v0.7.0-rc.3（2026-12-18，BATCH-20261218-0403，部署 2c428478a）
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-060: ultrareview 功能，提供程式碼審查回饋
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-093: Sandbox 子命令與 sandbox 讀取限制規則
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-180: auto mode 權限分類器不限 Claude 模型
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-214: 會話暫存目錄（scratchpad directory）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: 工具使用政策，引導模型優先使用專用工具
+- SA-217: agent-prompt 子命令，向特定代理發送提示詞
+- SA-220: ommd session 子命令
+- SA-221: ommd 登入功能（auth login/logout/status）
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換（保險絲標記為密碼分析）
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+- SA-258: 裝置管理登入（managed setting）
+
+### 未通過驗收，待重做
+- D-004: instance 測試操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc）
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session（修復中）
+- D-022: session 接續雙缺陷：-c 永遠選不到具名 session、--name 具名 session 全部共用佔位 UUID（修復中）
+- SA-058: --no-chrome 選項，隱藏瀏覽器 Chrome 桌面整合
+- SA-065: claude doctor 子命令，診斷 Claude Code 安裝狀態、設定檔、API 連線
+- SA-066: claude mcp 子命令群組，完整 MCP 伺服器生命週期管理
+- SA-073: --max-tokens 旗標，控制模型輸出上限
+- SA-074: --run 旗標進入持續互動模式
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載（重試、SHA256 驗證）
+- SA-079: --config 設定檔旗標，載入自訂設定
+- SA-082: 背景工作階段指令（agents/attach/logs/stop/rm/respawn）--bg
+- SA-083: plugin 子命令群組（install/list/enable/disable/uninstall）
+- SA-084: auth 子命令族（--email/--sso/--console/--json/--text）
+- SA-085: doctor 子命令，輸出安裝健康診斷報告
+- SA-086: mcp add/add-json 子命令，新增 MCP 伺服器
+- SA-087: auto-mode 子命令群組（config/defaults/critique/reset）
+- SA-088: import 子命令（codex/gemini/cursor，--dry-run，-y/--yes）
+- SA-089: ommd purge [path] 子命令
+- SA-090: setup-token 子命令，長效認證 token
+- SA-091: --forward-subagent-text 旗標（stream-json）
+- SA-092: update/upgrade 子命令
+- SA-201: 大段貼上折疊（paste collapsing；>800 字元或 >3 行）
+- SA-211: --project <PROJECT> 選項，隔離 auto-memory 專案目錄
+- SA-039: forward subagent text
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-202: agent loop 對齊（與 Claude Code 行為一致）
+- SA-203: plan mode 完整語意（EnterPlanMode/ExitPlanMode/plan 檔/審批切換）
+- SA-210: 互動佈局對齊（底部輸入列、助手回應、分隔線、狀態列）
+
+### 含前版任務
+- SA-011: --config layers 設定檔層級
+
 ## v0.7.0-rc.2（2026-12-18，BATCH-20261218-0402，部署 b377d3599）
 - SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
 - SA-058: --no-chrome 選項，隱藏瀏覽器 Chrome 桌面整合

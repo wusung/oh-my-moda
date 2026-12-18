@@ -133,7 +133,7 @@ async fn test_plan_mode_readonly_and_nonreadonly() {
                     ToolCall {
                         id: "call_2".to_string(),
                         name: "read".to_string(),
-                        args: json!({ "path": "/tmp/test.txt" }),
+                        args: json!({ "path": "test.txt" }),
                     },
                 ],
             },

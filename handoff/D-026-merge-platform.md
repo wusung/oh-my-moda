@@ -42,3 +42,5 @@ f69d92fff D-026: 本機驗證通過，重推 task PR #305
 - 以 task_pr.py 重推同一張 PR #305，PR 紀錄寫 handoff/D-026-merge-platform.md
 
 **大量刪除：** PR diff 對 crates/ 淨刪超過 150 行（main..HEAD crates/ net -706），係分支基於較舊 main（fb65fdfdd），main 在此後刪除大量過期文件、測試與 handoff 單所致；不屬 D-026 任務邏輯，不另行處理。
+
+**已合入：** PR #305 6530e04db587a45c278208a13342fd0ab197283f（pr_merge.py）

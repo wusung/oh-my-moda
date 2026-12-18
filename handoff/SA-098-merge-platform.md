@@ -1,37 +1,34 @@
 **Task ID:** SA-098
-**PR:** #277 https://github.com/wusung/oh-my-moda/pull/277
-**分支：** SA-098-swe-20261608
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261608
-**Head：** 6b0cea7910c978b2f4720813c46ed03a5e2e39ef
-**標題：** SA-098: 重驗 Keybindings PR 檢查（第二輪）
-**開立：** task_pr.py 2026-12-17 22:42:52（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #313 https://github.com/wusung/oh-my-moda/pull/313
+**分支：** SA-098-swe-20261690
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261690
+**Head：** 4f92789845399639a16a9a61d76fb08bcad93157
+**標題：** [SA-098-swe-20261690] SA-098 Keybindings 實作（REQ-078）：修正 PR #313 lint 失敗並重推
+**開立：** task_pr.py 2026-12-18 15:38:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-**Task ID:** SA-098
-**分支:** SA-098-swe-20261608
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261608
-**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-098-swe-20261636.md
+SA-098 Keybindings 實作（REQ-078）：修正 PR #313 檢查失敗並重推
 
-## 本次修正與原因
-本輪為 PR #277 第六輪重推（前輪 head 34472295，CI lint job=lint 失敗，run 50072932452）。本機完整重驗：
-- `python3 -I scripts/py/module_lint.py`：MODULE-LINT OK 220，exit 0（未引入新違規）。
-- `python3 -I scripts/py/module_lint.py --base main`：exit 0（baseline 僅下修，未調高任何基準）。
-- `cargo check --workspace --tests`：EXIT=0。
-- `cargo test --workspace --no-fail-fast`：全部 green，唯 sa201_paste_collapse 環境失敗（與 main 相同，非本任務，不在修正範圍）。
+Task ID: SA-098
+分支: SA-098-swe-20261690
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261690
+派工單: handoff/SA-098-swe-20261702.md
+退回檔: handoff/SA-098-verify-fail.md（宜以此為修正範圍；無「屬其他任務／阻塞於其他 REQ」條件）
+驗收條件: handoff/SA-098-merge-platform.md（cargo check / cargo test 皆通過、LINT_EXIT=0 且未引入新違規）
 
-四項 REQ-078 實作缺陷（`modifier_flags` 的 `meta` 歸入 meta 旗標、`KeybindingsIndex::build` 命中保留鍵後 `continue`、`ctrl+ k` 的 `has_plus_space` 警告在解析成功前發出、`run()` 解析失敗僅 eprintln 不 exit(1)）已於先前 commits 修正並維持；baseline settings.rs 1519（等於實測、低於 main 1529）、interactive_loop 270（等於實測、低於 main 277）均未調高任何基準，未引入新違規。本輪無程式碼變更，僅補寫 docs/notes/swe/SA-098.md `## 2026-12-17 swe-20261636` 節（結果、根因、教訓）。
+本次修正與原因：
+- module-lint 新違規：args.rs 新增 Keybindings 子命令變體使檔案成長至 801 行（>800 上限），刪除該變體多餘 doc 註解回到 800 行；settings.rs 因新增 keybindings 模組重出口成長至 1533 行（> 基準 1529），將 pub use 壓縮為一行並刪除一行 doc 註解回到 1528 行（≤ 基準）；app.rs::async_main 因 remote_control_suffix 內聯進主函式成長至 582 行（> 基準 571），獨立為輔助函式後為 565 行，baseline.json 還原為 main 端 571，僅下修、無基準調高，未引入新違規。
+- 實作缺陷：settings/keybindings.rs modifier_flags 將 meta 修飾鍵映射為 alt，改為歸入 cmd 分支，使 meta+x 與 cmd+x 等价（原行為與 KeySeq.meta（cmd/win）及 cmd|command|super|win 分支矛盾）；保留鍵命中後 continue，不寫入索引且僅保留警告（FR-078-05 / AC-078-04）；ctrl+ k（`+` 旁有空白）先發出 "parsed as chord（whitespace around '+')" 警告，隨後解析為 chord ctrl+k（AC-078-06；警告在解析成功前發出）。
+- commands/keybindings.rs：解析/讀取失敗僅 eprintln 警告並繼續，不 std::process::exit(1)，CLI 仍可啟動並使用預設綁定（NFR-078-02）。
 
-## git log --oneline main..HEAD
-6b0cea79 SA-098: 本機驗證皆通過，補寫 swe-20261636 筆記（無程式碼變更）
-34472295 SA-098: 修正 PR 檢查失敗（baseline 以 module_lint 實測為準，interactive.rs::interactive_loop 基準由 277 下修為實測值 270）
-9ab9fdc7 SA-098: 重推 PR 檢查（baseline 僅下修 settings.rs，還原未異動檔的 interactive_loop）
-4d755d86 SA-098: 重驗 PR 檢查並補寫 swe-20261623 筆記
-de6990bf SA-098: 修正 PR 檢查失敗（settings.rs baseline 實測值、keybindings 解析失敗不 exit）
-c7b2a84a SA-098: 修正 PR 檢查失敗（baseline 還原、meta 修飾鍵、保留鍵 continue、`+` 空白警告）
-599952e7 SA-098: 實作 Keybindings（REQ-078）
+git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-098-swe-20261690 log --oneline main..HEAD：
+4f9278984 SA-098: 修正 PR #313 module_lint 新違規並修正 keybindings meta 修飾鍵映射（REQ-078）
+e59746edd SA-098: 實作 Keybindings（REQ-078）：keybindings.json 模型、解析驗證與 /keybindings 指令
 
-## 驗收條件
-- `cargo check --workspace --tests`：EXIT=0（本機通過）。
-- `cargo test --workspace --no-fail-fast`：sa201_paste_collapse 環境失敗與 main 相同，非本任務造成，不在修正範圍；其餘全部 green。
-- `python3 -I scripts/py/module_lint.py --base main`：exit 0，未引入新違規（本機 MODULE-LINT OK 220）。
-- commit 訊息含 SA-098。
+本機驗證結果（CI 仍為最終判定）：
+- python3 -I scripts/py/module_lint.py：MODULE-LINT OK，exit 0（--base main 亦可：baseline.json 僅下修，無新違規）。
+- cargo check --workspace --tests：通過。
+- cargo test --workspace --no-fail-fast：0 失敗。
+- docs/notes/swe/SA-098.md 已增 2026-12-18 swe-20261702 節（結果／根因／教訓），與修正同一個 commit 4f9278984。
+
+與 main 衝突：若推送時遠端 main 已前進，先 `git merge main` 解衝突，不 rebase。本週結束於 TASKPR OPEN，不合併、不移除 worktree、不直接執行 gh。

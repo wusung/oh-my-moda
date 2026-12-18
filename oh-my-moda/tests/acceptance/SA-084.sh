@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-084（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-064-auth-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# 從乾淨狀態開始：移除可能殘留的舊憑證檔，避免干擾步驟 1 的未登入判斷與步驟 4 的 0600 檔判斷。
+rm -f ~/.moda/auth.json
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -15,13 +17,31 @@ else
   ng 1 "auth status 未輸出 JSON 含 loggedIn:false（實際 exit $code）：$out"
 fi
 
-# 2 AC-064-02：login→status→logout 鏈。非終端下 login 讀 stdin 需 API 金鑰；--email 未支援（預期 REQ-064 FR-064-02）。
-out=$(timeout 20 "$BIN" auth login </dev/null 2>&1); code=$?
+# 2 AC-064-02：login→status→logout 鏈。非終端下 login 從 stdin 讀 API 金鑰並持久化；
+# status 顯示 loggedIn:true 與帳號；logout 後再次 status 顯示未登入（冪等）。
+rm -f ~/.moda/auth.json
+KEY="sk-test-sa084-acceptance"
+out=$(printf '%s\n' "$KEY" | timeout 20 "$BIN" auth login --provider moda --email user@example.com 2>&1); code=$?
 echo "$out" | head -20
-if echo "$out" | grep -q 'unexpected argument .auth.' || echo "$out" | grep -qi 'unknown command\|not found\|no such command'; then
-  ng 2 "auth login 子命令/行為不符預期（實際：$out）；無法完成 login→status→logout 鏈"
+if [ "$code" -ne 0 ]; then
+  ng 2 "auth login 失敗（實際 exit $code）：$out；無法建立 login→status→logout 鏈"
 else
-  ng 2 "auth login 未產生預期登入流程（實際 exit $code）：$out"
+  out2=$(timeout 20 "$BIN" auth status --json </dev/null 2>&1)
+  if echo "$out2" | grep -q '"loggedIn": *true' && echo "$out2" | grep -q '"account": *"user@example.com"'; then
+    out3=$(timeout 20 "$BIN" auth logout </dev/null 2>&1); code3=$?
+    if [ "$code3" -eq 0 ] && ! echo "$out3" | grep -qi 'error\|panic\|traceback'; then
+      out4=$(timeout 20 "$BIN" auth status --json </dev/null 2>&1)
+      if echo "$out4" | grep -q '"loggedIn": *false'; then
+        ok 2 "auth login→status→logout 鏈：登入 loggedIn:true 帳號 user@example.com；logout 後 loggedIn:false"
+      else
+        ng 2 "logout 後 auth status 未顯示 loggedIn:false：$out4"
+      fi
+    else
+      ng 2 "auth logout 失敗（實際 exit $code3）：$out3"
+    fi
+  else
+    ng 2 "登入後 auth status --json 未顯示 loggedIn:true 與帳號：$out2"
+  fi
 fi
 
 # 3 AC-064-03：auth logout 未登入時不報錯（冪等），退出碼 0。

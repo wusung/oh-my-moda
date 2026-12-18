@@ -1,5 +1,9 @@
 use crate::*;
 use crate::session_helpers::*;
+use oh_my_moda_agent::session_task::{
+    task_compatible, task_from_cwd, validate_task_correspondence,
+};
+use std::path::Path;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -48,6 +52,10 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -55,7 +63,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         runs: 1,
         pr: None,
         name: None,
-        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+        cwd,
+        task,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -86,6 +95,28 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
     new_id
 }
 
+// D-026：session/task 對應驗證的輔助函式，避免將 inline 驗證邏輯寫進 async_main 導致單一函式過長。
+
+/// 既有 session 的 task 與目前工作目錄不符時拒絕復用（fail-closed）。
+fn require_task_match(record: &oh_my_moda_agent::cli_session_store::SessionRecord) {
+    if let Err(msg) = validate_task_correspondence(
+        &record.task,
+        &task_from_cwd(&std::env::current_dir().unwrap_or_default()),
+    ) {
+        eprintln!("Error: {msg}");
+        std::process::exit(2);
+    }
+}
+
+/// --resume <name> 僅挑選與目前工作目錄 task 相容的同名 session（fail-closed）。
+fn filter_task_compatible_sessions(
+    hits: Vec<oh_my_moda_agent::cli_session_store::SessionRecord>,
+) -> Vec<oh_my_moda_agent::cli_session_store::SessionRecord> {
+    let current_task = task_from_cwd(&std::env::current_dir().unwrap_or_default());
+    hits.into_iter()
+        .filter(|h| task_compatible(&h.task, &current_task))
+        .collect()
+}
 /// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
 fn remote_control_suffix(args: &Args, session_name: &str) -> String {
     let prefix_in_use = args.name.is_none()
@@ -155,7 +186,6 @@ pub(crate) async fn async_main(mut args: Args) {
 
     // Handle device code flow authentication (SA-205)
     if args.device_code_flow {
-        // Load settings for device code flow
         let settings = load_settings(args.permission_prompts, args.safe_mode, args.fallback_model.as_deref());
 
         // Import required modules for device code flow
@@ -272,6 +302,9 @@ pub(crate) async fn async_main(mut args: Args) {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
+                        if !created {
+                            require_task_match(&record);
+                        }
                         resolved_session = Some(id);
                         // Apply --name and --pr
                         let mut modified = false;
@@ -355,6 +388,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&record.id) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -397,6 +431,7 @@ pub(crate) async fn async_main(mut args: Args) {
                         let store = SessionStore::with_default_dir();
                         match store.load_existing(&id) {
                             Ok(Some(rec)) => {
+                                require_task_match(&rec);
                                 eprintln!("Session: {} (loaded)", rec.id);
                                 // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                 resolved_session = if args.fork_session {
@@ -425,6 +460,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&raw) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -444,6 +480,7 @@ pub(crate) async fn async_main(mut args: Args) {
                     },
                     Err(_) => {
                         let hits = store.find_by_name(&raw);
+                        let hits = filter_task_compatible_sessions(hits);
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);

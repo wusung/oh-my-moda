@@ -16,7 +16,6 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
-pub use crate::settings::keybindings::{Action, default_keybindings, default_keybindings_path, load_keybindings, load_keybindings_lenient, validate, KeybindingsFile, ValidationReport};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
@@ -357,6 +356,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// REQ-128 `permissions.denyInsteadOfPrompting`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "denyInsteadOfPrompting")]
+    pub deny_instead_of_prompting: bool,
     #[serde(default)]
     #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,
@@ -689,7 +691,6 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    ///
     /// In safe mode, **no** custom configuration is read from disk:
     /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
     /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.

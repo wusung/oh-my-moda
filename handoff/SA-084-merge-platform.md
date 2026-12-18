@@ -39,3 +39,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-084-swe-20261686
 ## 範圍規則
 
 只修本任務問題；未實作 OAuth/SSO/Console 端點流程（M3-M6，REQ-064 開放問題仍待 PM/SA 釐清），不屬本退回條件，不實作。
+
+**已合入：** PR #310 1dd384fdb0dbc8c4837a3ab9e124238fed979843（pr_merge.py）

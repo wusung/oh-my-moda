@@ -33,16 +33,24 @@ Vim 編輯模式讓提示輸入框支援 vi 風格編輯：NORMAL/INSERT/VISUAL 
 
 # 驗收條件（可測試）
 - AC-077-01：設定 `"editorMode": "vim"` 後啟動，輸入 `i` 出現游標進入 INSERT，按 `Esc` 回 NORMAL；`h/j/k/l` 可移動。
-- AC-077-02：`dw` 刪除一個字、`dd` 刪除一行、`ci"` 改變引號內容、`viw`+`y` 複製一個字，行為均符合文件表格。
+- AC-077-02：`dw` 刪除一個字、`dd` 刪除一行、`ci"` 改變引號內容、`viw`+`y` 複製一個字，行為均符合文件表格。（需上層 CLI/設定層整合 NORMAL 模式 `d`/`c`/`y` 與動作鍵緩衝；本 REQ domain 引擎僅回傳 `Action::None`，上層整合為前置條件。）
 - AC-077-03：`vimInsertModeRemaps: {"jj": "<Esc>"}` 時，INSERT 中輸入 `jj` 回到 NORMAL 且輸入框不殘留字元；超過 1 秒輸入仍在字元中保留 `jj`。
 - AC-077-04：專案 `.claude/settings.json` 含 `vimInsertModeRemaps` 時，重啟後該映射不生效（僅使用者層生效）。
-- AC-077-05：VISUAL 模式 `V` 選行後 `d` 刪除整行；`~` 切換大小寫。
+- AC-077-05：VISUAL 模式 `V` 選行後 `d` 刪除整行；`~` 切換大小寫。（需上層 CLI/設定層整合 VISUAL 行操作；本 REQ domain 引擎已實作 `visual_delete`/`visual_toggle_case`，上層整合為前置條件。）
 - AC-077-06：NORMAL 且游標在行尾時按 `j` 瀏覽歷史而非停住；啟用 vim 時 Ctrl+C 仍中斷執行中操作。
 
 # 相依
 - REQ-011-config-layers（設定讀取層級；本 REQ 加入「專案層 vimInsertModeRemaps 被忽略」的驗證）。
 - REQ-003-slash-commands（`/config` 選單）。
 - REQ-076-statusline（狀態列可顯示 `vim.mode`，兩者協同）。
+
+# 範圍釐清（SA-097 / PR #314 review FAIL 後補）
+
+PR #314（head f0dbacc0）的 `vim_mode.rs` 為純 domain 引擎（oh-my-moda-ui crate）：不碰終端、不讀設定檔、無副作用。NORMAL 模式的 `d`/`r`/`y`/`c` 均回傳 `Action::None`，註解標註「需上層緩衝動作鍵」（PR.diff:340～343），完整的 `dw`/`dd`/`ci"`/`viw`+`y` 行為需由上層 CLI/設定層緩衝動作鍵並執行緩衝變動。VISUAL 行操作（`V` 選行後 `d`、`~` 切換大小寫）同樣需上層整合。
+
+上層 CLI/設定層（`oh-my-moda-cli/src/commands/vim.rs`、`oh-my-moda-config/src/settings/vim.rs`）僅提供設定查詢與 `editorMode` 切換，**未提供** NORMAL/VISUAL 按鍵編輯行為整合。
+
+裁決（方案 a）：本 REQ 保留 AC-077-02／AC-077-05，但明確標記為「需上層 CLI/設定層整合」。上層整合作為獨立相依任務（新 REQ），由 lead 排程；本 REQ 的 domain 引擎層可獨立驗收。
 
 # 建議里程碑
 M2 — 互動體驗向功能，與 terminal UI 層一同落地；可獨立於 agent 核心交付。

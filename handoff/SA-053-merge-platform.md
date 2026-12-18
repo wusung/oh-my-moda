@@ -1,44 +1,29 @@
 **Task ID:** SA-053
-**PR:** #296 https://github.com/wusung/oh-my-moda/pull/296
-**分支：** SA-053-swe-20261660
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261660
-**Head：** 4fc4c32b5101ad0ac5e3061c5eac1f674b2b30df
-**標題：** Redo SA-053: --teleport fail-closed session restore
-**開立：** task_pr.py 2026-12-18 03:23:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #318 https://github.com/wusung/oh-my-moda/pull/318
+**分支：** SA-053-swe-20261700
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261700
+**Head：** a9cf22ef2d7ef99eec6dee4db31659886a9bf311
+**標題：** Redo SA-053 --teleport 驗收退回修正
+**開立：** task_pr.py 2026-12-18 16:26:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-053 --teleport fail-closed session restore（修正重推，PR #296 更新）
+Task ID：SA-053
+分支：SA-053-swe-20261700
+Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261700
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-053-swe-20261705.md
 
-## Task ID
-SA-053
+`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261700 log --oneline main..HEAD`：
+a9cf22ef2 SA-053: 補交驗收筆記並以「純文件」說明重推 PR #318（--teleport 程式碼已在 main，本輪無 crates/ 變更）
+8b33d4920 SA-053: Redo 驗收退回，--teleport 已實作並驗證通過（swe-20261700 確認 fail-closed 還原會話與傳送狀態寫入 Agent）
 
-## 分支
-SA-053-swe-20261660
+## 退回原因與對應修正
+PR #318 merge-guard FAIL（head 8b33d49202dfc87bc3c83f4d8f8a760536a1aa2b）：crates/ 沒有任何程式碼改動（程式碼任務沒有程式碼）。--teleport 旗標程式碼（app.rs、session_helpers.rs、interactive.rs、oh-my-moda-agent/src/{agent.rs,session.rs,slash_commands.rs}）已在 main 歷史中實作，本分支與 main 的 teleport 區塊無差異；`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過。本輪僅補交驗收筆記（docs/notes/swe/SA-053.md 新增 2026-12-18 swe-20261705 節），無 crates/ 程式碼變更，故依 merge-guard 純文件例外重推。
 
-## Worktree
-/home/ubuntu/Workspace/oh-my-moda-wt/SA-053-swe-20261660
+**純文件：** 是（僅增 docs/notes/swe/SA-053.md 筆記；--teleport 程式碼已在此 worktree 與 main 歷史中實作，本輪僅確認並驗證）。
 
-## 本次修正與原因
-PR #296 review agent FAIL（合入 main 前擋下）：`--teleport` 載入會話後未把傳送狀態寫入 `Agent`（`teleport_mode`、`teleport_current`、`teleport_origin` 全保留 `Agent::new` 預設值），導致啟動後裸 `/teleport` 回覆「尚未進入傳送模態」，無法返回啟動時載入的會話；以 `/teleport <other>` 切換後也找不回來源（`teleport_origin` 為 None）。違反 REQ-053 AC-053-01（進入傳送模式）與 AC-053-04（提供從傳送會話返回的方式）。
+## 驗收條件
+AC-053-01～AC-053-04：`ommd --teleport` 無參數且有既存會話時載入該會話並進入傳送模式，印 `Session: … (已載入)。傳送模式已啟用…`，exit 0；`--teleport <id>` 載入指定會話，未知 UUID 與無會話時 fail-closed 錯誤退出 exit 1，不自行建立佔位 session；載入後進入互動迴圈，`/teleport`/`/teleport <session-id>` 可切換會話並執行命令；裸 `/teleport` 以 teleport_origin 返回啟動載入的會話並結束傳送模式（REQ-053 AC-053-01／AC-053-04）。
 
-修正：CLI 啟動路徑在 `attach_history` 同時寫入 `Agent` 傳送狀態（teleport_mode=true，teleport_origin/teleport_current 皆為載入的會話），使 `/teleport` 能返回或切換會話。app.rs 的 fail-closed 解析與互動式 `/teleport` 邏輯本身不動。
-只修本任務的問題；未做「屬其他任務／阻塞於其他 REQ」條件（本退回檔無此類條件）。
-
-## Commits（main..HEAD）
-4fc4c32b5 SA-053: --teleport 啟動時將傳送目標與來源寫入 Agent 狀態（teleport_mode／teleport_origin／teleport_current），使裸 /teleport 能返回啟動載入的會話（REQ-053 AC-053-01／AC-053-04）
-40e4d64e7 SA-053: Redo --teleport fail-closed session restore (fix stub)
-
-## 驗收條件（REQ-053）
-- AC-053-01：`ommd --teleport` 恢復一個會話並進入傳送模式
-- AC-053-02：`ommd --teleport <session_id>` 傳送到指定會話
-- AC-053-03：傳送後能在目標會話執行命令並看到結果
-- AC-053-04：提供從傳送會話返回的方式（裸 `/teleport`）
-
-## 本機驗證
+## 驗證
 - `cargo check --workspace --tests`：通過
-- `cargo test --workspace --no-fail-fast`：全部通過（exit 0）
-- `module_lint`：MODULE-LINT OK（interactive_loop / default::run 行數與基準相同，未新增違規）
-
-不合併，不碰 main；推送後由推進器開 review tab 審查。
-
-**已合入：** PR #296 0c7804cb2aa39a5c4deef07737a55968f4432038（pr_merge.py）
+- `cargo test --workspace --no-fail-fast`：全通過，0 失敗
