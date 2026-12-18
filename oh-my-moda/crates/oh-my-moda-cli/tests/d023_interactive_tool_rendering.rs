@@ -208,6 +208,15 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             libc::ioctl(0, libc::TIOCSCTTY, 0);
             libc::close(slave);
             libc::close(master);
+            // 子處理序 cwd 故意置於 git repository 外的暫存目錄：
+            // worktree_access::current_worktree_root() 的 cwd 偵測找不到
+            // 工作樹，維持「無 state＝不施加 worktree 隔離」行為。
+            // 此測試驗證互動式渲染，非 worktree 隔離。
+            let _ = libc::chdir(
+                std::ffi::CString::new(home.as_os_str().as_encoded_bytes())
+                    .unwrap()
+                    .as_ptr(),
+            );
 
             let cbin = std::ffi::CString::new(BIN).unwrap();
             let mut argv: Vec<std::ffi::CString> = vec![cbin];
