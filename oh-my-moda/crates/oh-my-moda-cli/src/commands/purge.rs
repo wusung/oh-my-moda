@@ -106,15 +106,23 @@ fn run_purge_path(home: &Path, path: &Path, dry_run: bool, interactive: bool, ye
     };
 
     let project_key = project_key_for(&abs);
-    let project_base = home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME).join(&project_key);
     let claude_json_path = home.join(CLAUDE_JSON_NAME);
 
-    // Collect deletable data-directory items.
+    // Collect deletable data-directory items. A project's data can live either
+    // next to the project root (e.g. <path>/transcripts) or under ommd's
+    // canonical project data dir (~/.claude/projects/<key>/...); check both so
+    // purge finds the data regardless of which layout created it (FR-069-01).
+    let bases = [
+        abs.clone(),
+        home.join(CLAUDE_DIR_NAME).join(PROJECTS_DIR_NAME).join(&project_key),
+    ];
     let mut data_items: Vec<PurgeItem> = Vec::new();
-    for subdir in DATA_SUBDIRS {
-        let p = project_base.join(subdir);
-        if p.exists() {
-            data_items.push(PurgeItem { category: subdir, path: p });
+    for base in &bases {
+        for subdir in DATA_SUBDIRS {
+            let p = base.join(subdir);
+            if p.exists() && !data_items.iter().any(|i| i.path == p) {
+                data_items.push(PurgeItem { category: subdir, path: p });
+            }
         }
     }
 
