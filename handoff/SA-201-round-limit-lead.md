@@ -37,3 +37,8 @@
 - backlog：SA-201 Status 維持 `Blocked` 等待 swe 名額釋放後重派；續做則不改 backlog 檔（PM 負責改 Status，見 roles.md 對照表：延期＝Pending＋Notes、等釐清／等前置＝Blocked，此處為等 swe 名額，維持 Blocked，Notes 記「等待 swe 名額釋放後重派同分支 SA-201-swe-20261286」）。
 
 **裁決完成：** 2026-12-15 09:15:00
+
+## 退回第 4 次（head d4a8ce11c1d16c50653267ed4e2fdf4d532af60c）
+**來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 4 次退回：CI FAIL（run 50288665346）
+**先前退回的 head：** 37e04c24e263、addcdbd9b17d、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 6 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
