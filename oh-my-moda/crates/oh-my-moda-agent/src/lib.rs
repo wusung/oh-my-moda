@@ -6,6 +6,7 @@ pub mod claude_md;
 pub mod code_review;
 pub mod context_command;
 pub mod core_system_prompt;
+pub mod goal;
 pub mod device_code_flow;
 pub mod environment_injection;
 pub mod history;
