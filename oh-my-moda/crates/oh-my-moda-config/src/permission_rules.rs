@@ -13,6 +13,7 @@
 //! 未通過驗證的規則不會被套用，但也絕不靜默失效：啟動時會逐條以
 //! stderr 明確警告（引述原文＋標示「不生效」），每規則每次啟動至多一條（D-007 (c)(ii)）。
 
+use serde_json::Value;
 use std::fmt;
 use std::path::{Path, PathBuf};
 
@@ -692,6 +693,97 @@ pub fn evaluate_rules(
         return RuleDecision::Allow(r);
     }
     RuleDecision::Unmatched
+}
+
+// MCP 參數級規則：`mcp__<server>__<tool>(<param>:<pattern>)`（FR-266-01～03）。
+// 整層工具規則 `mcp__<server>__<tool>(**)` 亦受支援；不影響既有工具層級規則（NFR-266-01）。
+pub fn mcp_full_tool_name(server: &str, tool: &str) -> String {
+    format!("mcp__{server}__{tool}")
+}
+
+/// 從 `mcp` 工具參數擷取 (server, tool, tool_args)；僅 call_tool 且欄位齊全時回傳 Some。
+pub fn mcp_call_info(args: &Value) -> Option<(&str, &str, &Value)> {
+    if args.get("operation").and_then(Value::as_str) != Some("call_tool") {
+        return None;
+    }
+    let server = args.get("server_name").and_then(Value::as_str)?;
+    let tool = args.get("tool_name").and_then(Value::as_str)?;
+    let tool_args = args.get("tool_args")?;
+    Some((server, tool, tool_args))
+}
+
+/// 判斷單一規則是否命中 MCP 呼叫（整層或參數級 `param:pattern`）。
+pub fn mcp_rule_matches(rule: &str, server: &str, tool: &str, tool_args: &Value) -> bool {
+    if check_rule(rule).is_err() {
+        return false;
+    }
+    let Some((rule_tool, pattern)) = parse_rule_parts(rule) else {
+        return false;
+    };
+    let full = mcp_full_tool_name(server, tool);
+    let rule_tool_l = rule_tool.to_ascii_lowercase();
+    let full_l = full.to_ascii_lowercase();
+    let name_match = if rule_tool_l.contains('*') {
+        glob_match(&rule_tool_l, &full_l)
+    } else {
+        rule_tool_l == full_l
+    };
+    if !name_match {
+        return false;
+    }
+    match pattern.as_deref() {
+        None | Some("**") | Some("*") => true,
+        Some(p) => match p.split_once(':') {
+            Some((param, sub)) => match tool_args.get(param.trim()) {
+                Some(v) => v.as_str().map_or(false, |s| pattern_matches(sub.trim(), s)),
+                None => false,
+            },
+            None => false, // 非參數級模式，MCP 無主參數可比對
+        },
+    }
+}
+
+/// 找出第一條命中的 MCP 規則（原文）。
+pub fn first_matching_mcp_rule(
+    rules: &[String],
+    server: &str,
+    tool: &str,
+    tool_args: &Value,
+) -> Option<String> {
+    rules
+        .iter()
+        .find(|r| mcp_rule_matches(r, server, tool, tool_args))
+        .cloned()
+}
+
+/// 依 deny > ask > allow 優先序評估 MCP 規則（FR-266-01～03）。
+pub fn evaluate_mcp_rules(
+    allow: &[String],
+    ask: &[String],
+    deny: &[String],
+    server: &str,
+    tool: &str,
+    tool_args: &Value,
+) -> RuleDecision {
+    first_matching_mcp_rule(deny, server, tool, tool_args)
+        .map(RuleDecision::Deny)
+        .or_else(|| first_matching_mcp_rule(ask, server, tool, tool_args).map(RuleDecision::Ask))
+        .or_else(|| first_matching_mcp_rule(allow, server, tool, tool_args).map(RuleDecision::Allow))
+        .unwrap_or(RuleDecision::Unmatched)
+}
+
+/// 從 `mcp` 工具呼叫參數評估參數級/整層工具 deny/ask/allow 規則。
+/// 非 call_tool 或欄位缺失時回傳 `Unmatched`（交由一般規則路徑）。
+pub fn evaluate_mcp_for_tool_args(
+    allow: &[String],
+    ask: &[String],
+    deny: &[String],
+    tool_args: &Value,
+) -> RuleDecision {
+    let Some((server, tool, mcp_args)) = mcp_call_info(tool_args) else {
+        return RuleDecision::Unmatched;
+    };
+    evaluate_mcp_rules(allow, ask, deny, server, tool, mcp_args)
 }
 
 /// 列出無法解析、將被略過的規則及原因（供啟動時 stderr 警告；不得靜默略過）。

@@ -169,7 +169,6 @@ struct TurnFallback {
     /// 本 turn 內所有失敗紀錄（name, class），用於鏈耗盡時的錯誤訊息。
     failures: Vec<(String, String)>,
 }
-
 /// The AgenticLoop struct holds the model and tools and runs the loop.
 pub struct AgenticLoop {
     /// The model that the agent uses to generate responses.
@@ -419,13 +418,22 @@ impl AgenticLoop {
             }
         }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
-        let rule = oh_my_moda_config::permission_rules::evaluate_rules(
-            &settings.permissions.allow,
-            &settings.permissions.ask,
-            &settings.permissions.deny,
-            &mapped,
-            arg.as_deref(),
-        );
+        let rule = if tool_name == "mcp" {
+            oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(
+                &settings.permissions.allow,
+                &settings.permissions.ask,
+                &settings.permissions.deny,
+                tool_args,
+            )
+        } else {
+            oh_my_moda_config::permission_rules::evaluate_rules(
+                &settings.permissions.allow,
+                &settings.permissions.ask,
+                &settings.permissions.deny,
+                &mapped,
+                arg.as_deref(),
+            )
+        };
         let class = oh_my_moda_config::permission::classify_tool(
             tool_name,
             tool_args,
@@ -482,7 +490,7 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                ToolPermission::NeedsPrompt(reason)
+                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {shown}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
             }
         }
     }
@@ -1363,6 +1371,9 @@ impl AgenticLoop {
     }
 
 }
-
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod mcp_permission;
+#[cfg(test)]
+mod permission_deny_instead_of_prompting_tests;
