@@ -190,3 +190,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261697 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261697 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-swe-20261697 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #324 review agent FAIL（head fc6ed2bd55408da8244651414f7edcdd240e0e5d）
+**來源：** 任務分支 `SA-201-swe-20261697` 的 PR #324 review agent FAIL（head fc6ed2bd55408da8244651414f7edcdd240e0e5d），PR https://github.com/wusung/oh-my-moda/pull/324
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-201｜實作缺陷｜`loop_.rs::process_tool_call` 宣告回傳 `Result<String, anyhow::Error>`，但新增的 `pending_stdin` 預打答案分支使用 `return Ok(None)` 與 `return Ok(Some(denied_msg))`，兩者型別為 `Result<Option<String>, _>`，與宣告回傳型別不符（E0308），`cargo check --workspace --tests` 無法編譯通過；合併單自稱「cargo check exit 0」與「process_tool_call 所有回傳為 Ok(String)/Err」屬舊驗證資料，與現行 diff 矛盾。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷

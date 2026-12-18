@@ -15,3 +15,32 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**判定：** MAIN-CI-fail 8eead3b2be0d，main push run 50407244878（commit 8eead3b2be0d）**CI PASS**，程式碼無編譯/測試問題。
+
+**CI 狀態（Evidence，來自 ci-result.sh 真實輸出：`ci-result.sh --sha 8eead3b2be0d5cd27a7ea65d9c9a0aaeae08487d --timeout 0 --require scripts-e2e,lint`）**
+
+```
+RUN 50407244878 commit=8eead3b2be0d5cd27a7ea65d9c9a0aaeae08487d
+JOB changes success
+JOB lint success
+JOB fmt success
+JOB scripts-e2e success
+JOB deps success
+JOB build-test success
+JOB windows-build failure
+JOB release-bin skipped
+CI PASS 50407244878
+```
+
+- windows-build **failure**（非阻塞，不擋 CI PASS 判定；release.sh 已將 windows-build 設為非阻塞）
+- release-bin skipped（main push run 不部署，release-bin skip 不影響 CI PASS）
+- **CI PASS 50407244878**
+
+**肇事 commit 與角色（`git log 4f22a24d9a88..8eead3b2be0d`）：**
+- 8eead3b2b Wusung Peng：Merge pull request #360 from wusung/SA-098-swe-20261780
+- 92ae5f99e wusung：SA-098: 補齊 Keybindings（REQ-078）：action 目錄、預設合併與 null 解除、chord 解析器、熱載入、/keybindings
+
+全數為 wusung 的 PR 合入與實作提交（SA-098 /re-keybindings），無程式碼回歸問題。windows-build failure 與 CI PASS 無關（非阻塞 job）。
+
+**裁決：** **CI PASS，不需修程式碼，不需派 swe，不需 revert。** 殘餘的「failure」僅 windows-build（非阻塞），不導致 CI FAIL，不阻擋 main 接續整合與出版。本單結案。
