@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-345-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** f5639e688b721870567cf8160be4ac9f4998f615
+**Review：** PASS
+
+SA-095：本 PR 僅新增 docs/notes/swe/SA-095.md 的 swe 筆記（+14 行，0 刪除），PR 說明首行已標「純文件：是」。三項實作缺陷（selected() 設定值大小寫敏感比對且拼錯退回 Default、Agent::new 從 settings.output_style 種子 selected、keep-coding-instructions 旗標在 system_prompt_parts 中消除／保留內建 SWE 指令，內建風格不受影響）已在 main 樹確認存在（crates/oh-my-moda-config/src/output_style.rs 與 crates/oh-my-moda-agent/src/agent.rs），與 AC-075-02／05／06、REQ-075 §5 對應；本分支相對 main 無額外 crates/ 變更。本次改動無程式碼缺陷、無刪除既有行為、無與任務無關的改動、無 scripts／hooks 更動、無備份暫存檔、無巢狀重複目錄、無 crates/ 外不會編譯的 .rs、無憑證，故判定 PASS。
