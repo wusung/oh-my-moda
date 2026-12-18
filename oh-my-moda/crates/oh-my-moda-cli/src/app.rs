@@ -86,6 +86,27 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
     new_id
 }
 
+/// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
+fn remote_control_suffix(args: &Args, session_name: &str) -> String {
+    let prefix_in_use = args.name.is_none()
+        && session_name == "default"
+        && args.remote_control_session_name_prefix.is_some();
+    if !prefix_in_use {
+        return String::new();
+    }
+    let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
+    if let Err(e) = validate_prefix(prefix) {
+        eprintln!("Error: {}", e);
+        std::process::exit(1);
+    }
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+        .as_secs();
+    let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+    format!("{timestamp}-{random_suffix}")
+}
+
 pub(crate) async fn async_main(mut args: Args) {
     // Initialize tracing based on verbose flag
     if args.verbose {
@@ -172,24 +193,7 @@ pub(crate) async fn async_main(mut args: Args) {
         // FR-056-04: resolve the final session name.
         // Precedence: explicit --remote-control NAME > --name > prefix+suffix > "default".
         // Prefix is validated and its suffix generated only when the prefix branch is used.
-        let prefix_in_use = args.name.is_none()
-            && session_name == "default"
-            && args.remote_control_session_name_prefix.is_some();
-        let suffix = if prefix_in_use {
-            let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
-            if let Err(e) = validate_prefix(prefix) {
-                eprintln!("Error: {}", e);
-                std::process::exit(1);
-            }
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-                .as_secs();
-            let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-            format!("{}-{}", timestamp, random_suffix)
-        } else {
-            String::new()
-        };
+        let suffix = remote_control_suffix(&args, &session_name);
         let final_session_name = resolve_remote_session_name(
             Some(session_name.as_str()),
             args.name.as_deref(),

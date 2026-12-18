@@ -584,7 +584,6 @@ pub(crate) enum Commands {
         yes: Option<Option<String>>,
     },
     Insights(InsightsArgs),
-    /// 建立或開啟快捷鍵設定檔 `~/.claude/keybindings.json`（REQ-078 / FR-078-02）。
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),

@@ -34,7 +34,7 @@ pub const RESERVED_KEYS: &[&str] = &[
 const MODIFIERS: &[(&str, &str)] = &[
     ("ctrl", "ctrl"), ("control", "ctrl"),
     ("shift", "shift"),
-    ("alt", "alt"), ("opt", "alt"), ("option", "alt"), ("meta", "alt"),
+    ("alt", "alt"), ("opt", "alt"), ("option", "alt"), ("meta", "cmd"),
     ("cmd", "cmd"), ("command", "cmd"), ("super", "cmd"), ("win", "cmd"),
 ];
 

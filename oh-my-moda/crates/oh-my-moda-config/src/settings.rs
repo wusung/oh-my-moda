@@ -16,10 +16,7 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
-pub use crate::settings::keybindings::{
-    Action, default_keybindings, default_keybindings_path, load_keybindings,
-    load_keybindings_lenient, validate, KeybindingsFile, ValidationReport,
-};
+pub use crate::settings::keybindings::{Action, default_keybindings, default_keybindings_path, load_keybindings, load_keybindings_lenient, validate, KeybindingsFile, ValidationReport};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};
@@ -939,8 +936,6 @@ impl Settings {
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
 
-    /// Get the effective model name.
-    ///
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
