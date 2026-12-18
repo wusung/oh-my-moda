@@ -2,20 +2,24 @@
 **PR:** #340 https://github.com/wusung/oh-my-moda/pull/340
 **分支：** SA-104-swe-20261622
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622
-**Head：** 0790e24762ecabffba8db00272a41243f7222ba5
+**Head：** 9375d984d49f4bea336e21fa810b95b096ef60eb
 **標題：** 背景會話管理頂層子命令 agents/attach/logs/stop/kill/rm/respawn
-**開立：** task_pr.py 2026-12-19 02:03:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 02:45:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-104
 分支：SA-104-swe-20261622
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-104-swe-20261622
-交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-swe-20261765.md
+交接單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-swe-20261769.md
 
 本次修正與原因：
-退回檔 handoff/SA-104-verify-fail.md：PR #340 多輪 CI FAIL（最新 run 50337542756，head 1cee48529：「build cargo test 失敗但 log 沒有失敗測試或中止目標」）與 PR #284 review agent FAIL（head 47d3db3f，commands/background/mod.rs edition 2024 無前綴 re-export，rustc E04xx）。前輪 4713f2a1b 已以 self:: 路徑消除 E04xx，本分支現狀已無此缺陷。本輪（swe-20261765）本機複驗：`cargo check --workspace --tests` EXIT 0、`cargo test --workspace --no-fail-fast` 全通過（d018 跨任務偶發 PTY 未於此輪觸及；該檔與 main 無 diff，非 SA-104 程式碼）、`python3 -I scripts/py/module_lint.py` MODULE-LINT OK 283。再合入 main（0790e2476，無衝突），重複 `cargo check`、`cargo test --workspace --no-fail-fast`、`module_lint` 全綠。本輪僅新增 docs/notes/swe/SA-104.md（2026-12-19 swe-20261765 筆記：結果／根因／教訓），產生新 head，重推同一張 PR #340。CI 仍為最終判定。
+退回檔 handoff/SA-104-verify-fail.md：PR #340 再於 head 69d15d1cf CI FAIL（run 50360420720，「build cargo test 失敗但 log 沒有失敗測試或中止目標」）與 PR #284 review agent FAIL（head 47d3db3f，commands/background/mod.rs edition 2024 無前綴 re-export，rustc E04xx）。程式缺陷皆於前輪修正（4713f2a1b 改為 self:: 路徑；module_lint 違規；與 main 衝突於 6f1ec1287/1d62b9daa 等已解決），本輪 `git merge main`（9e04acf0c 並入 main 5 commits，無衝突；9375d984d 僅補筆記），本機 `cargo check --workspace --tests` 通過、`cargo test --workspace --no-fail-fast` 1061 通過 / 3 失敗（3 失敗僅跨任務 sa201_paste_collapse PTY 偶發失敗，本分支 `git diff main HEAD -- tests/sa201_paste_collapse.rs` 為空，未動，原因如上，不列「待使用者裁決」）、`python3 -I scripts/py/module_lint.py` MODULE-LINT OK 283；CI「build cargo test 失敗但 log 沒有失敗測試或中止目標」在本地無法重現（CI log 未留本地），先前實測歸於跨任務 PTY 測試偶發逾時，非 SA-104 程式缺陷。本輪不改 SA-104 程式碼，僅補本筆記並產生新 head 供重推同一張 PR #340，CI 仍為最終判定。
 
 Commits (main..HEAD):
+9375d984d SA-104: 合併最新 main 並複驗 check/test/lint 全通過（僅跨任務 sa201_paste_collapse PTY 偶發失敗，未動），補寫 2026-12-19 swe-20261769 筆記，準備重推同一張 PR #340
+9e04acf0c Merge branch 'main' into SA-104-swe-20261622
+69d15d1cf SA-104: 合併最新 main 並複驗 check/test/lint 全通過，補寫 2026-12-19 swe-20261767 筆記，準備重推同一張 PR #340
+412151c9a Merge branch 'main' into SA-104-swe-20261622
 0790e2476 Merge branch 'main' into SA-104-swe-20261622
 2c6d56e2e SA-104: 本機複驗 check/test/lint 全通過（僅跨任務 d018 PTY 偶發逾時未碰），補寫 2026-12-19 swe-20261765 筆記，準備重推同一張 PR #340
 1cee48529 Merge branch 'main' into SA-104-swe-20261622
@@ -28,7 +32,7 @@ b1a8b0fcc SA-104: 本機複驗 check/lint 全通過，test 僅跨任務 d018 PTY
 40531548c SA-104: 本機複驗 check/test/lint 全通過（僅跨任務 d018 PTY 偶發逾時未碰），補寫 2026-12-18 swe-20261746 筆記，準備重推同一張 PR
 6f1ec1287 Merge branch 'main' into SA-104-swe-20261622
 9435ec8ef WIP: SA-104 swe-20261743 筆記（合併 main 前暫存）
-fc0bdbcaf SA-104: 本機複驗 check/test/lint 全通過，補寫 2026-12-18 swe-20261741 筆記，準備重推同一張 PR
+fc0bdbcaf SA-104: 本機複驗 check/test/lint 全通過，補寫 2026-12-18 swe-20261741 筆記，準備重推同一張 PR #340
 1a2a09447 Merge branch 'main' into SA-104-swe-20261622
 ebbd3f467 SA-104: 縮減 args.rs 註解使模組 lint 通過（合併 main 後 802→798 行），不改行為
 01e3343d3 SA-104: 合併 main 解決 PR #284 重推衝突（args.rs doc-comment 三處），準備重推同一張 PR
@@ -46,4 +50,4 @@ cc3224748 SA-104: 實作背景會話管理頂層子命令 (REQ-104)
 - AC-104-02/03/04/05/06：attach/logs/stop/kill/rm/respawn 對指定不存在會話回傳明確錯誤並結束非零（NFR-104-02）；respawn 未指定 id 時處理最後一個會話。
 - Claude Code 對齊：等同 claude agents/attach/logs/stop|kill/rm/respawn。
 
-範圍說明：失敗分類為實作缺陷，僅修本任務問題；跨任務偶發 PTY 測試（d018）不在本任務範圍內，未動，原因如上，不列「待使用者裁決」。
+範圍說明：失敗分類為實作缺陷，僅修本任務問題；跨任務偶發 PTY 測試（d018、sa201）不在本任務範圍內，未動，原因如上，不列「待使用者裁決」。

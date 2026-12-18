@@ -1,71 +1,170 @@
 use oh_my_moda_cli::instance;
-use serde_json::json;
+use std::env;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 
-#[ignore]
-#[test]
-fn test_list_instances() {
-    // Test that the function returns either an array or an error object
-    let instances = instance::list_instances();
-    assert!(instances.is_array() || instances.get("error").is_some());
+/// 測試用假 herdr 放在 PATH 最前端。instance 模組的所有函式皆以
+/// `Command::new("herdr)"` 呼叫並繼承測試程序環境變數，因此本裝載
+/// 不會觸碰真實 herdr 工作區，也不會建立或刪除任何 tab／pane。
+const FAKE_HERDR_DIR: &str = "ommd-d004-fake-herdr";
+
+fn fake_herdr_script_content() -> String {
+    r#"#!/bin/bash
+# 假 herdr，僅供 D-004 測試使用；不操作真實 herdr。
+args="$*"
+case "$args" in
+  *'pane list'*)
+    echo '{"result":{"root_pane":[{"pane_id":"wD:pFAKE","tab_label":"wD:t1","agent_name":"fake","status":"idle"}]}}'
+    exit 0
+    ;;
+  *'tab create'*)
+    echo '{"result":{"root_pane":{"pane_id":"wD:pAB"}}}'
+    exit 0
+    ;;
+  *'pane get'*)
+    echo '{}'
+    exit 0
+    ;;
+  *'pane run'*)
+    echo '{}'
+    exit 0
+    ;;
+  *'agent send-keys'*)
+    echo '{}'
+    exit 0
+    ;;
+  *'agent read'*)
+    printf 'line one\nline two\n'
+    exit 0
+    ;;
+  *)
+    echo '{}'
+    exit 0
+    ;;
+esac
+"#
+    .to_string()
 }
 
-#[ignore]
+/// 安裝假 herdr 至 PATH 最前端，程序內僅安裝一次（Once）。本二進位檔內所有測試
+/// 共用同一個假腳本內容與相同 PATH，並行測試無行為差異，亦避免重複寫入可執行
+/// 檔導致作業系統回 ETXTBSY（Text file busy）。
+static FAKE_HERDR_INSTALLED: std::sync::Once = std::sync::Once::new();
+
+fn install_fake_herdr() {
+    FAKE_HERDR_INSTALLED.call_once(|| {
+        let dir = env::temp_dir().join(FAKE_HERDR_DIR);
+        fs::create_dir_all(&dir).expect("create fake herdr dir");
+        let script = dir.join("herdr");
+        let tmp = dir.join("herdr.tmp");
+        fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
+        fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
+        fs::rename(&tmp, &script).expect("rename fake herdr into place");
+        let mut path = dir.to_string_lossy().to_string();
+        path.push(':');
+        path.push_str(env::var("PATH").unwrap_or_default().as_str());
+        // set_var 是 process-wide 環境變數；此測試二進位檔內不併行讀取不同 PATH。
+        unsafe { env::set_var("PATH", &path) };
+    });
+}
+
 #[test]
-fn test_start_instance_invalid_label() {
+fn test_list_instances_fake_herdr() {
+    install_fake_herdr();
+    let instances = instance::list_instances();
+    assert!(instances.is_array(), "list_instances 應回傳陣列：{instances:?}");
+    let arr = instances.as_array().expect("回傳應為陣列");
+    assert_eq!(arr.len(), 1);
+    assert_eq!(
+        arr[0].get("pane_id").and_then(|v| v.as_str()),
+        Some("wD:pFAKE")
+    );
+    assert_eq!(
+        arr[0].get("tab_label").and_then(|v| v.as_str()),
+        Some("wD:t1")
+    );
+    assert!(arr[0].get("error").is_none());
+}
+
+#[test]
+fn test_start_instance_fixed_label_fake_herdr() {
+    install_fake_herdr();
+    let result = instance::start_instance("lead");
+    assert_eq!(
+        result.get("pane_id").and_then(|v| v.as_str()),
+        Some("wD:pT")
+    );
+    assert_eq!(result.get("status").and_then(|v| v.as_str()), Some("started"));
+    assert!(result.get("error").is_none());
+}
+
+#[test]
+fn test_start_instance_swe_label_fake_herdr() {
+    install_fake_herdr();
+    let result = instance::start_instance("swe-123");
+    assert_eq!(
+        result.get("pane_id").and_then(|v| v.as_str()),
+        Some("wD:pAB")
+    );
+    assert_eq!(result.get("status").and_then(|v| v.as_str()), Some("started"));
+    assert!(result.get("error").is_none());
+}
+
+#[test]
+fn test_start_instance_invalid_label_no_herdr() {
+    install_fake_herdr();
     let result = instance::start_instance("invalid-label");
     assert!(result.get("error").is_some());
+    assert!(
+        result
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .contains("Invalid label")
+    );
 }
 
-#[ignore]
 #[test]
-fn test_start_instance_fixed_label() {
-    // Test with a valid fixed label
-    let result = instance::start_instance("lead");
-    assert!(result.get("error").is_some() || result.get("pane_id").is_some());
+fn test_stop_instance_fake_herdr() {
+    install_fake_herdr();
+    let result = instance::stop_instance("wD:pFAKE");
+    assert_eq!(result.get("status").and_then(|v| v.as_str()), Some("stopped"));
+    assert!(result.get("error").is_none());
 }
 
-#[ignore]
-#[test]
-fn test_start_instance_swe_label() {
-    // Test with a swe label (should fail in test environment)
-    let result = instance::start_instance("swe-999");
-    assert!(result.get("error").is_some());
-}
-
-#[ignore]
 #[test]
 fn test_stop_instance_invalid_pane() {
     let result = instance::stop_instance("invalid-pane");
     assert!(result.get("error").is_some());
 }
 
-#[ignore]
 #[test]
-fn test_stop_instance_success() {
-    // Test with a valid pane ID (should fail in test environment)
-    let result = instance::stop_instance("wD:pT");
-    assert!(result.get("error").is_some() || result.get("status").is_some());
+fn test_restart_instance_fake_herdr() {
+    install_fake_herdr();
+    let result = instance::restart_instance("wD:pFAKE");
+    assert_eq!(
+        result.get("status").and_then(|v| v.as_str()),
+        Some("restarted")
+    );
+    assert!(result.get("error").is_none());
 }
 
-#[ignore]
 #[test]
-fn test_restart_instance() {
-    // Test with a valid pane ID (should fail in test environment)
-    let result = instance::restart_instance("wD:pT");
-    assert!(result.get("error").is_some() || result.get("status").is_some());
+fn test_logs_instance_fake_herdr() {
+    install_fake_herdr();
+    let result = instance::logs_instance("wD:pFAKE");
+    assert_eq!(
+        result
+            .get("lines")
+            .and_then(|v| v.as_array())
+            .map(|a| a.len()),
+        Some(2)
+    );
+    assert!(result.get("error").is_none());
 }
 
-#[ignore]
 #[test]
 fn test_logs_instance_invalid_pane() {
     let result = instance::logs_instance("invalid-pane");
     assert!(result.get("error").is_some());
-}
-
-#[ignore]
-#[test]
-fn test_logs_instance_success() {
-    // Test with a valid pane ID (should fail in test environment)
-    let result = instance::logs_instance("wD:pT");
-    assert!(result.get("error").is_some() || result.get("lines").is_some());
 }

@@ -80,3 +80,8 @@
 **裁決：** cac593b27846971bb5070449f0a67fec9144bbd1 續做
 理由：loop_.rs::process_tool_call 簽名為 `Result<String, anyhow::Error>`，卻在 pending_stdin 分支回傳 `return Ok(None)` / `return Ok(Some(denied_msg))`（`Option<String>`，Rust E0308），`cargo check --workspace --tests` 不會通過。這是具體可修的編譯錯誤，非需求或架構阻斷；SA-201 需求已釐清（AC-201-06／AC-201-10，見 handoff/SA-201-clarify-pm.md），不作廢也不排除。續做 → 推進器在同一分支 SA-201-swe-20261697 重派 swe，修正 type error 後重推 PR #324，重新提交 review。backlog SA-201 Status 維持 Redo 等待 swe 名額釋放後重派。
 裁決完成：2026-12-19
+
+## 退回第 8 次（head 85b7dc56ed5e306e027d9085f0aa642bd913133e）
+**來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 8 次退回：CI FAIL（run 50359335249）
+**先前退回的 head：** 37e04c24e263、addcdbd9b17d、cac593b27846、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。

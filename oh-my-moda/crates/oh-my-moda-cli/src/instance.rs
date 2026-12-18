@@ -14,24 +14,35 @@ pub fn list_instances() -> Value {
         });
     }
 
-    let panes: Value = serde_json::from_slice(&output.stdout).unwrap_or(json!([]));
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap_or(json!({}));
+    let root_pane = response.get("result").and_then(|v| v.get("root_pane"));
+
+    // pane_id 從 .result.root_pane 下的各 pane 物件取得（與 start_instance 的 tab create 輸出一致）
+    let panes: &[Value] = match root_pane {
+        Some(Value::Array(items)) => items,
+        Some(root @ Value::Object(_)) => std::slice::from_ref(root),
+        _ => response
+            .get("result")
+            .and_then(|v| v.get("panes"))
+            .and_then(|v| v.as_array())
+            .map(|v| v as &[Value])
+            .unwrap_or(&[] as &[Value]),
+    };
+
     let mut instances = Vec::new();
+    for pane in panes {
+        if let Value::Object(pane) = pane {
+            let pane_id = pane.get("pane_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tab_label = pane.get("tab_label").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let agent_name = pane.get("agent_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let status = pane.get("status").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
 
-    if let Value::Array(panes) = panes {
-        for pane in panes {
-            if let Value::Object(pane) = pane {
-                let pane_id = pane.get("pane_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let tab_label = pane.get("tab_label").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let agent_name = pane.get("agent_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let status = pane.get("status").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
-
-                instances.push(json!({
-                    "pane_id": pane_id,
-                    "tab_label": tab_label,
-                    "agent_name": agent_name,
-                    "status": status,
-                }));
-            }
+            instances.push(json!({
+                "pane_id": pane_id,
+                "tab_label": tab_label,
+                "agent_name": agent_name,
+                "status": status,
+            }));
         }
     }
 
