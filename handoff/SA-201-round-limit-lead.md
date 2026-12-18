@@ -110,3 +110,9 @@
 **來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 12 次退回：review agent FAIL
 **先前退回的 head：** 37e04c24e263、6ca4d220db4c、766ec31ed37d、85b7dc56ed5e、addcdbd9b17d、cac593b27846、cdcc7a949b4f、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 12 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 13 次（head c9c8182372244ecd242e91de13ebad40c7901c30）
+**來源：** 推進器：分支 `SA-201-swe-20261697` 的 PR #324 第 13 次退回：review agent FAIL
+**先前退回的 head：** 37e04c24e263、6ca4d220db4c、766ec31ed37d、85b7dc56ed5e、addcdbd9b17d、cac593b27846、cdcc7a949b4f、d4a8ce11c1d1、da9d2c49094b、f03fa322cdc2、f8b22a0c376a、fc6ed2bd5540（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-201-verify-fail.md）
+**已達輪數上限 12：** 推進器不開 swe 修正。本 PR 已有效續做 2 次（上限 2）仍退回，不再接受續做。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** c9c8182372244ecd242e91de13ebad40c7901c30 作廢|排除 <理由>`，並以 pr_close.py 324 關閉；要再試 → 關 PR 後從最新 main 開新分支重派 swe（新 PR 重新計數）。

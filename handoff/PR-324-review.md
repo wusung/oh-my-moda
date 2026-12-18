@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** c9c8182372244ecd242e91de13ebad40c7901c30
+**Review：** FAIL
+- SA-201｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 的 `process_tool_call` 簽名為 `-> Result<String, anyhow::Error>`，但新增程式碼 `return Ok(None)`（預打 `y`/`yes`）與 `return Ok(Some(denied_msg))`（預打 `n`/`no`）型別為 `Result<Option<String>, _>`，與簽名不符（E0308），會導致 `cargo check --workspace --tests` 編譯失敗，CI build 紅；與 AC-201-10 `cargo test --workspace` 全綠及合併單宣稱的 `cargo check exit 0` 矛盾。舊 verify-fail 退回條目（`process_tool_call` 型別不符）在目前 diff 中仍存在，合併單「於目前 tree 不重現」的說明與程式碼不符。
+
+摘要：其餘改動（interactive.rs 拆為 `interactive/mod.rs` 與 `interactive_agent_setup.rs`、原始位元組 stdin 貼上狀態機、`pending_stdin` Mutex、`is_oversized` 折疊佔位符、`PASTE_NONBRACKETED_MERGE_MIN = 4`、sa201 pty 測試 4/4、module-baseline.json 對齊）無明顯缺陷；d020_invalid_utf8 與 instance 兩項已歸屬為環境失敗／跨任務競態，非 SA-201 缺陷。惟上述編譯錯誤已足以使 build 不通過，故判 FAIL，退回原分支修正後重推。
