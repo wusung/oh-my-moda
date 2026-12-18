@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-355-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e53efa34241eeb7c11bff2ef4915f29a96b696bf
+**Review：** PASS
+
+本 PR（單一 commit cffbb4fef）實作「多分支共同的 CI 測試失敗不算 PR 的錯」：scripts/py/main_broken.py 新增 shared_fail／other_failed_runs／run_fail_tests／shared_ticket／_cached 與 SHARED_HOURS=24／SHARED_BRANCHES=2／SHARED_MAX_RUNS=6／SHARED_TICKET；pr_wait 在 PR 與 main 失敗不相同時，會查本 repo 最近 pull_request run 中其他 head 分支是否有相同失敗測試鍵（≥2 個不同分支含本 PR、24 小時內、最多查 6 個 run），成立則回傳 WAIT、寫 .pump/main-broken-<n>（main 欄為 shared）並追加寫入 handoff/CI-shared-fail-lead.md（同一 run 不重複追加）；main 修好或超過 24 小時後不再成立，照舊退回並附 green_hint。green_hint 會依 shared 標記調整提示。pr-land.sh 與 pr_merge.py 經現有 pr_wait 呼叫路徑納入此判定（不退回、不寫 verify-fail、不通知作者），未成立時維持原有 FAIL／退回行為，未繞過 hooks／merge-guard／權限設定。文件已同步更新：lifecycle.md §3.11 增 A2 條、scripts.md pr-land.sh／main_broken.py 兩列、pr_merge.py 與 main_broken.py 標頭註記。scripts/tests/test_main_broken.py 新增 Shared 類別三測試（共同失敗 WAIT＋交接單去重、非共同失敗照舊退回、write=False 與無 branch 不寫檔），邏輯與實作一致。未發現憑證或憑證路徑外洩、備份／暫存檔、衝突標記、刪除既有行為或無關改動。
