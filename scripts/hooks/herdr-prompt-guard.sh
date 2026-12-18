@@ -44,9 +44,11 @@ for ((k = 0; k < HCN; k++)); do
   a=("${HW[@]:HH+1}"); s1=${a[0]:-}; s2=${a[1]:-}
   case $s1:$s2 in
     tab:create|workspace:create)
-      lb=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --label) lb=${a[j+1]:-} ;; --label=*) lb=${a[j]#--label=} ;; esac; done
+      lb="" cw=""; for ((j = 2; j < ${#a[@]}; j++)); do case ${a[j]} in --label) lb=${a[j+1]:-} ;; --label=*) lb=${a[j]#--label=} ;; --cwd) cw=${a[j+1]:-} ;; --cwd=*) cw=${a[j]#--cwd=} ;; esac; done
       [ "$s1" = workspace ] && deny workspace "已攔截：moda agent 不得另開 herdr workspace（所有角色都在 wD；另開 workspace 不受 swe 名額管控）。$TABMSG"
-      check_label "$lb" "tab create" ;;
+      check_label "$lb" "tab create"
+      # 編號撞號（2026-12-19 triage 手開 swe-20261768 撞 SA-089 → ORPHAN）：開著的 tab 或其他 worktree 的分支已用同號 → 擋；判斷在 swe_tab_label.py（失敗 fail-closed）
+      [[ $lb =~ ^(rel-)?swe-[0-9]+$ ]] && { r=$(herdr tab list --workspace $WS 2>/dev/null | python3 -I "$ROOT/scripts/py/swe_tab_label.py" --root "$ROOT" "$lb" "$cw" 2>&1) || deny swe-dup "${r:-已攔截：swe_tab_label.py 執行失敗，為安全起見擋下；請回報 coordinator 修 hook}"; } ;;
     tab:rename)
       lb="${a[*]:3}"; check_label "$lb" "tab rename" ;;
     pane:run|pane:send-text)
