@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-18 11:53:22
+**Done：** 2026-12-18 11:53:22
+
+Step 6 已送訊息但未獲回應：`herdr agent prompt wD:pT` 回傳 agent_prompted（訊息已送達），lead agent 進入 working 後未回到 done（state_change_seq 26579 未變），待後續重新通知。
