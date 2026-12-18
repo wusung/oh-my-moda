@@ -28,3 +28,5 @@ a6c746526 Merge branch 'main' into SA-074-swe-20261711
 - AC-016-02：未加 `--run` 時 `ommd --print "test"` 直接執行並退出，exit 0（維持 ✅）。
 
 **驗證：** `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過（exit 0，70 個 test result 皆 ok，無失敗）。
+
+**已合入：** PR #325 a5ec4ea77ac91c9c0deac3624e6cf7811001286b（pr_merge.py）
