@@ -4,6 +4,5 @@ use crate::*;
 /// (REQ-104 FR-104-01；對標 `claude agents`)。
 /// 導入只做分派，領域邏輯在 `commands::background`（REQ-062 持久化存放區）。
 pub(crate) fn run() {
-    let store = crate::commands::background::BackgroundSessionStore::with_default_dir();
     crate::commands::background::run(crate::commands::background::BackgroundCommands::Agents);
 }

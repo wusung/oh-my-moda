@@ -4,6 +4,5 @@ use crate::*;
 /// (REQ-104 FR-104-05；對標 `claude rm <id>`)。
 /// 導入只做分派，領域邏輯在 `commands::background`。
 pub(crate) fn run(id: String) {
-    let store = crate::commands::background::BackgroundSessionStore::with_default_dir();
     crate::commands::background::run(crate::commands::background::BackgroundCommands::Rm { id });
 }
