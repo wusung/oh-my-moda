@@ -52,3 +52,23 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**裁決：SA-255 需要 backport 分支，非程式缺陷。**
+
+release.sh --plan-picks v0.7.0 顯示：
+- 基底 v0.7.0-rc.4 (236be0e)，切點 main@7605b1f
+- PICK ae3b58b SA-255（Merge PR #358）→ cherry-pick 到 release/v0.7.0 會衝突（interactive.rs / setup.rs / module-baseline.json 三檔衝突，見 release-last-v0.7.0.log）
+- MERGE SA-180-backport-v0.7.0@c0644f6（已 seal，會被 release.sh 下一輪合併）
+- 其他 23 項 PICKS 均正常，34 項 SKIP 皆為開放線/非本線任務，不影響 v0.7.0
+
+**已採取動作：**
+- `bash scripts/backport-register.sh SA-255 0.7.0` → 建立 `SA-255-backport-v0.7.0` 分支與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-255-backport-v0.7.0`，基底 v0.7.0-rc.4，已登記（未 seal）
+- 未來 release.sh 下一輪會合併已 seal 的 SA-180-backport-v0.7.0 與 SA-255-backport-v0.7.0
+
+**派工（swe，需在 worktree 完成）：**
+1. 在 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-255-backport-v0.7.0` 執行 `git cherry-pick ae3b58bbf`，解決 interactive.rs / setup.rs / module-baseline.json 三檔衝突，內容以 main 上 SA-255 為準，commit
+2. `bash scripts/backport-register.sh --seal SA-255-backport-v0.7.0`（不改 .github/、scripts/、build.rs、Cargo.lock；單檔變動 ≤300 行）
+3. 完成後 release.sh 下一輪自動合併該 backport 分支到 release/v0.7.0，再跑 CI；CI PASS → deploy，v0.7.0-rc.5 出版
+
+不需修其他程式碼，不需 revert，不需新開 RELEASE-v0.7.0-*-fix 單（backport 分支 seal 後由 release.sh 直接合併）。
+
