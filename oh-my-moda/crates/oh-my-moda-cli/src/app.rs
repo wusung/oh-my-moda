@@ -772,6 +772,9 @@ async fn run_command(
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
         }
+        Some(Commands::Recap) => {
+            commands::recap::run(args.session_id);
+        }
         Some(Commands::Sandbox(sandbox_args)) => {
             commands::sandbox::run(sandbox_args);
         }
