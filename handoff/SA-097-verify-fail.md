@@ -17,3 +17,5 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-097` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 需求待釐清
+
+**釐清完成：** 2026-12-18 15:33:00 PM —— dev 要做：(1) 在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-097-swe-20261606 執行 `git merge main` 解決 PR #276 與 main 的衝突（不 rebase／force），僅修本任務的實作缺陷（VISUAL 模式多行貼上 register 含換行在 PR.diff:570～584 提前 return，跳過 PR.diff:627～629 的 mode=Normal、anchor=None、clamp_cursor() 重置）；(2) 本機跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 全綠後 commit；(3) 以 task_pr.py open SA-097 重推 PR（同一張 PR 更新，review 重審新 head）。dev 不做：不跨任務修改非 SA-097 的 handler 檔案，不自行 gh pr merge/close。REQ：docs/requirements/sa/REQ-077-vim-mode.md（commit 151ebfafb，branch sa-097-req077-scope；已新增「範圍釐清」章節：AC-077-02／AC-077-05 需上層 CLI/設定層整合，上層整合為獨立相依任務由 lead 排程，domain 引擎層可獨立驗收）。
