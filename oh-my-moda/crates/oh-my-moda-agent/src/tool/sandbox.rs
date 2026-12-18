@@ -1,8 +1,9 @@
 //! 沙箱執行階段強制（REQ-073 / FR-073-01～08）。
 //!
 //! 純函式規則比對，於 agent loop 權限閘門（`loop_::permission_gate`）對 Bash 呼叫套用。
-//! 軟邊界：以詞法路徑前綴與網域前綴比對，非 OS 隔離（bubblewrap/socat 不在本規格
-//! 範圍，見 `docs/sandbox-settings-draft.md`）。
+//! 軟邊界：以詞法路徑前綴與網域前綴比對；OS 層隔離（bubblewrap/socat）於 ommd 啟動
+//! 偵測（`probe_sandbox_availability`），不可用時輸出降級警告並以無沙箱運行，
+//! `sandbox.failIfUnavailable=true` 時拒絕所有 shell 命令（AC-073-04、FR-073-08）。
 //! 違規時回傳含被拒目標與對應設定鍵的清晰錯誤（FR-073-07、NFR-073-04）。
 
 use std::path::{Path, PathBuf};
@@ -11,6 +12,48 @@ use oh_my_moda_config::permission::{normalize_path, path_within};
 use oh_my_moda_config::settings::sandbox::{
     SandboxFilesystem, SandboxNetwork, SandboxSettings,
 };
+
+/// OS 層沙箱不可用時於啟動輸出的警告（FR-073-08、AC-073-08）。
+/// 測試可斷言輸出（此字串）包含 "NO sandbox and NO path isolation"。
+pub const SANDBOX_UNAVAILABLE_NOTICE: &str =
+    "ommd: warning: sandbox unavailable — ommd has NO sandbox and NO path isolation — \
+     未偵測到 bubblewrap (bwrap) 與 socat，shell 命令將在無沙箱隔離下執行";
+
+/// 偵測 OS 層沙箱是否可用：PATH 中須同時存在可執行的 bubblewrap (bwrap) 與 socat。
+/// 僅檢查可執行檔存在性，不 spawn 子行程，避免在測試／非互動環境下側攝 stdio 與 stdin。
+/// 於 ommd 啟動路徑呼叫一次，結果由呼叫者寫入 `SandboxSettings.os_sandbox_available`。
+pub fn probe_sandbox_availability() -> bool {
+    executable_in_path("bwrap") && executable_in_path("socat")
+}
+
+/// 檢查可執行檔是否存在於 PATH 中（不執行，無子行程副作用）。
+fn executable_in_path(name: &str) -> bool {
+    if let Some(paths) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&paths) {
+            let mut p = dir;
+            p.push(name);
+            if let Ok(meta) = std::fs::metadata(&p) {
+                if meta.is_file() && is_executable_file(&p) {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+/// 路徑指向的檔案是否可執行（Unix 檢查執行位；非 Unix 視為可執行）。
+#[cfg(unix)]
+fn is_executable_file(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path)
+        .map(|m| m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+#[cfg(not(unix))]
+fn is_executable_file(_path: &Path) -> bool {
+    true
+}
 
 /// 對一次 Bash 呼叫套用沙箱限制。
 ///
@@ -42,12 +85,24 @@ pub fn enforce_sandbox(
 }
 
 /// Bash 呼叫的沙箱拒絕原因（REQ-073）：命中回傳含被拒目標與設定鍵的訊息，否則 None。
+///
+/// OS 層沙箱不可用時：`failIfUnavailable=true` 回傳含設定鍵的明確錯誤並拒絕
+/// 所有 shell 命令（AC-073-04、NFR-073-04）；`false` 則依 FR-073-08 降級，不拒絕
+/// 任何命令（啟動路徑已輸出 `SANDBOX_UNAVAILABLE_NOTICE`）。
 pub fn bash_deny_reason(
     command: &str,
     settings: &SandboxSettings,
     cwd: &Path,
     home: Option<&Path>,
 ) -> Option<String> {
+    if !settings.os_sandbox_available {
+        if settings.fail_if_unavailable {
+            return Some(format!(
+                "sandbox.failIfUnavailable：沙箱初始化失敗（未偵測到 bubblewrap/socat），failIfUnavailable=true 時拒絕執行 shell 命令：{command}（設定鍵 sandbox.failIfUnavailable）"
+            ));
+        }
+        return None; // FR-073-08：降級為無沙箱運行，不攔截任何命令
+    }
     enforce_sandbox(command, settings, cwd, home).err()
 }
 
