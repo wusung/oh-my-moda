@@ -361,7 +361,19 @@ fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Opt
     render::fixed_bottom_divider().ok();
     print!("{}", render::input_prompt(name));
     let _ = io::stdout().flush();
-    Some(render::fixed_bottom_status(agents))
+    // REQ-091-12: status line shows `◎ /goal active` with elapsed time.
+    let goal_status = oh_my_moda_agent::goal::goal_state(&agent.lock().unwrap().goal).map(|g| {
+        format!(
+            "◎ /goal active ({}s, {} rounds)",
+            oh_my_moda_agent::goal::elapsed_seconds(g.started_at),
+            g.rounds
+        )
+    });
+    let base = render::fixed_bottom_status(agents);
+    match goal_status {
+        Some(gs) => Some(format!("{base}  {gs}")),
+        None => Some(base),
+    }
 }
 
 /// 處理一個輸入單元（REQ-016）。
@@ -405,6 +417,13 @@ async fn handle_input_line(
         return handle_teleport_to(agent, target).await;
     }
 
+    // REQ-091: /goal operates on the live agent (goal state persists in the
+    // session), so handle it directly rather than via the slash handler's
+    // temporary agent copy.
+    if input == "/goal" || input.starts_with("/goal ") {
+        return handle_goal_command(input, &agent);
+    }
+
     if input.starts_with('/') {
         match slash_handler.handle_command(input).await {
             Ok(output) => println!("{}", output),
@@ -420,8 +439,79 @@ async fn handle_input_line(
         Ok(answer) => {
             recap.note_turn();
             let _ = render::assistant_block(&answer);
+            // REQ-091-02: evaluate the active goal at the end of each round
+            // (session-scoped prompt-based Stop hook semantics).
+            {
+                let mut guard = agent.lock().unwrap();
+                let model = guard.model.clone();
+                if let Some(msg) = oh_my_moda_agent::goal::evaluate(&mut guard.goal, &input, &model).await {
+                    println!("{msg}");
+                }
+            }
         }
         Err(e) => eprintln!("ommd: {}", e),
+    }
+    true
+}
+
+/// REQ-091: handle `/goal` (set / show / clear) on the live agent.
+///
+/// - `/goal` (no args): show condition, status, elapsed, rounds, tokens, reason.
+/// - `/goal clear|stop|off|reset|none|cancel`: clear the active goal.
+/// - `/goal <condition>`: set a new goal (replaces any previous one).
+fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
+    let mut guard = agent.lock().expect("agent lock poisoned");
+    let rest = input["/goal".len()..].trim();
+
+    if rest.is_empty() {
+        match oh_my_moda_agent::goal::goal_state(&guard.goal) {
+            Some(g) => {
+                println!("Goal: {}", g.condition);
+                println!("Status: {:?}", g.status);
+                println!(
+                    "Elapsed: {}s",
+                    oh_my_moda_agent::goal::elapsed_seconds(g.started_at)
+                );
+                println!("Rounds: {}", g.rounds);
+                println!("Tokens: {}", g.tokens);
+                if let Some(r) = &g.last_reason {
+                    println!("Last reason: {r}");
+                }
+                if let Some(o) = &g.outcome {
+                    println!(
+                        "Outcome: {:?} after {} rounds ({}s){}",
+                        o.status,
+                        o.rounds,
+                        o.elapsed_seconds,
+                        o.reason
+                            .as_deref()
+                            .map(|r| format!(" — {r}"))
+                            .unwrap_or_default()
+                    );
+                }
+            }
+            None => println!("No goal set."),
+        }
+        return true;
+    }
+
+    let sub = rest.split_whitespace().next().unwrap_or("");
+    match sub {
+        "clear" | "stop" | "off" | "reset" | "none" | "cancel" => {
+            match oh_my_moda_agent::goal::drop_goal(&mut guard.goal) {
+                Some(condition) => println!("Goal cleared: {condition}"),
+                None => println!("No goal set."),
+            }
+        }
+        _ => {
+            let condition = rest.to_string();
+            match oh_my_moda_agent::goal::set_goal(&mut guard.goal, condition.clone()) {
+                oh_my_moda_agent::goal::GoalSetResult::Set => println!("Goal set: {condition}"),
+                oh_my_moda_agent::goal::GoalSetResult::Empty => {
+                    println!("Goal condition must not be empty.");
+                }
+            }
+        }
     }
     true
 }
