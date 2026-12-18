@@ -72,3 +72,9 @@
 **來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #340 第 9 次退回：CI FAIL（run 50360420720）
 **先前退回的 head：** 0790e24762ec、089c45bfc84e、1cee48529ade、40531548cd04、6f1ec1287cba、7126b85d61e4、b1a8b0fcc44f、fc0bdbcaf443（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
 **自動續做：** 推進器已繼續派 swe（至多到第 9 輪後停下交 lead）；lead 要作廢／排除請以 pr_close.py 關閉。
+
+## 退回第 10 次（head 9375d984d49f4bea336e21fa810b95b096ef60eb）
+**來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #340 第 10 次退回：CI FAIL（run 50363934465）
+**先前退回的 head：** 0790e24762ec、089c45bfc84e、1cee48529ade、40531548cd04、69d15d1cfc8f、6f1ec1287cba、7126b85d61e4、b1a8b0fcc44f、fc0bdbcaf443（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
+**已達輪數上限 9：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 1／2 次）。
+**lead 要寫：** 在本段之後另起一行 `**裁決：** 9375d984d49f4bea336e21fa810b95b096ef60eb 續做|作廢|排除 <理由>`；只對 head 9375d984d49f 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。

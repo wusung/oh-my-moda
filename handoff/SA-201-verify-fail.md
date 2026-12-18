@@ -160,3 +160,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #324 CI FAIL（run 50366695620）（head 766ec31ed37d7f6288e5f05541e09e00d64edb54）
+**來源：** 任務分支 `SA-201-swe-20261697` 的 PR #324 CI FAIL（run 50366695620）（head 766ec31ed37d7f6288e5f05541e09e00d64edb54），PR https://github.com/wusung/oh-my-moda/pull/324
+**失敗項目**：CI FAIL（run 50366695620）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 3 d020_invalid_utf8::non_tty_invalid_utf8_exits_with_explicit_error,instance::test_start_instance_fixed_label_fake_herdr,instance::test_start_instance_swe_label_fake_herdr run=50366695620 base=50362162299
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-201` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
