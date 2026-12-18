@@ -619,6 +619,11 @@ fn read_stdin_drain(buf: &mut String) {
                 }
             }
 
+            let _ = unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+        }
+    }
+}
+
 /// stdin 緩衝區是否已有可讀資料（不阻塞）。
 /// 用於區分「預先輸入的多行指令」（read_line 不會阻塞，各行各自提交）與
 /// 「read_line 阻塞後到的貼上爆發」（阻塞後續行已到，續讀併為單一單元）。
@@ -681,12 +686,6 @@ fn try_read_stdin_line() -> Option<String> {
 #[cfg(not(unix))]
 fn try_read_stdin_line() -> Option<String> {
     None
-}
-            }
-
-            let _ = unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
-        }
-    }
 }
 
 #[cfg(not(unix))]
