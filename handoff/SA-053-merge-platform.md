@@ -27,3 +27,5 @@ AC-053-01～AC-053-04：`ommd --teleport` 無參數且有既存會話時載入�
 ## 驗證
 - `cargo check --workspace --tests`：通過
 - `cargo test --workspace --no-fail-fast`：全通過，0 失敗
+
+**已合入：** PR #318 8dcacc945d02e3e3dbfcd2d8699b4f175851596b（pr_merge.py）
