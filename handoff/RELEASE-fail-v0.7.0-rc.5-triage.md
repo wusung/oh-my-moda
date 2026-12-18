@@ -70,3 +70,5 @@ SA-049 #317（fac14e71d，只改 `docs/notes/swe/SA-049.md`）、SA-053 #318（a
 **不需修：** main 分支、v0.7.0-rc.4、release/v0.7.0（SA-049/053/058/073 僅文件變更）、windows-build（非阻塞）。`lint` 單純是測試失敗（非 clippy/fmt），`build-test` 隨 lint 一同修正。
 
 **關聯：** backport 分支 `SA-180-backport-v0.7.0`，head `198167e5f`，已 seal（需修正後重新 seal）。
+
+**SWE-FIX STARTED：** `swe-20261715 wD:p1T0`（rel-tabs-off，改用一般 swe 名額派工，回退檔 `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.7.0`；交接單 `handoff/RELEASE-fail-v0.7.0-rc.5-rel-swe-1.md`）。
