@@ -9,7 +9,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 SC = REPO / "scripts" / "py" / "swe_tab_label.py"
-sys.path.insert(0, str(SC.parent))
+sys.path.append(str(SC.parent))
 import swe_tab_label as stl  # noqa: E402
 
 
