@@ -7,6 +7,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
 pub mod checkpoint;
@@ -15,6 +16,10 @@ pub mod vim;
 pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
 pub use context::ContextSettings;
+pub use crate::settings::keybindings::{
+    Action, default_keybindings, default_keybindings_path, load_keybindings,
+    load_keybindings_lenient, validate, KeybindingsFile, ValidationReport,
+};
 pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
 pub use crate::settings::sandbox::SandboxSettings;
 pub use crate::settings::vim::{EditorMode, VimSettings};

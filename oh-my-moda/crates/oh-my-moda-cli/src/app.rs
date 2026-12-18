@@ -723,6 +723,7 @@ async fn run_command(
             commands::import::run(source, dry_run, yes);
         }
         Some(Commands::Insights(args)) => commands::insights::run(args),
+        Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
