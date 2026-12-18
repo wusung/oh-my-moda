@@ -43,3 +43,15 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**判定：** MAIN-CI-fail-380dc1579472 判定為 **CI PASS，不需修**。CI run 50255784099（commit 380dc1579472）結果：
+
+- changes success, deps success, scripts-e2e success, lint success, build-test success, fmt success, release-bin skipped
+- windows-build failure（非阻塞，不擋出版/主線）
+- **CI PASS 50255784099**
+
+肇事 commit 區間 `9e154df5c1e3..380dc1579472` 內的 commit 均為 WATCH/qa/收尾/合入類，無導致 CI 失敗的程式碼變更。唯一的 failure 為 windows-build，與先前 MAIN-CI-fail-2f58425cbfc4、MAIN-CI-fail-0c271155f8b9 判定一致：windows-build 非阻塞，CI PASS 即可，不需修正，不需 revert。
+
+**不需修：** main 分支、v0.7.0-rc.4、release/v0.7.0。不派 swe，不開 verify-fail。
+
+**關聯：** 先前相同判定 MAIN-CI-fail-2f58425cbfc4（commit 8f7ef627b）、MAIN-CI-fail-0c271155f8b9（commit 3c9a3415a）。
