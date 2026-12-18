@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** a1c41d42d730d04c103d386159828404409ce247
+**Review：** FAIL
+- SA-201｜實作缺陷｜oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs::process_tool_call 簽名為 `-> Result<String, anyhow::Error>`，函數體內回傳 `Ok(None)`（"y"/"yes" 分支）與 `Ok(Some(denied_msg))`（"n"/"no" 分支），Option 與 String 類型不相容，cargo check --workspace --tests 不會通過（E0308）。這與 PR 說明所稱「cargo check --workspace --tests：通過（exit 0）」及筆記 swe-20261727/1730 所稱「本機再驗 exit 0、無型別錯誤」矛盾；舊 verify-fail 退回條目所指的型別不符問題仍在該 head 代碼中。需修正回傳類型後重推。
+
+審查摘要：PR #324（SA-201-swe-20261697）共 7 檔（+437／-358）：interactive.rs 拆分為 interactive/mod.rs 與 interactive/interactive_agent_setup.rs，stdin 讀取改為原始位元組層級狀態機（bracketed paste 讀至 ESC[201~ 合併為單一輸入單元；非 bracketed ≥4 行合併，少於 4 行逐行提交），並新增 Agent/AgenticLoop pending_stdin 欄位保留貼上合併後的預打權限答案。自動檢查無巢狀目錄、備份／暫存檔、衝突標記、憑證；未碰 scripts/py/pr_policy.py（資源／策略路徑）；module-baseline.json 已同步（interactive_loop 207、process_tool_call 125、run 184）；sa201_paste_collapse.rs 已追蹤並涵蓋 AC-201-01／05／06。d020_invalid_utf8（~/.ommd/settings.json 區段解析失敗＋端點 HTTP 400）為環境失敗，非本任務缺陷，不列為阻礙。唯上述 process_tool_call 回傳類型錯誤為明確編譯缺陷，故判定 FAIL，退回 SA-201 原分支修正後重推。
