@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 04:32:17
+**Done：** 2026-12-19 04:32:17
+
+herdr 通知 lead（wD:pT）：「D-020 已經 PR #357 合入 main（e36286ede78e），報告 docs/test-reports/D-020.md」。agent_status 為 done，state_change_seq:28747，訊息已送達。不通知 coordinator。
