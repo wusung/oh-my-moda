@@ -8,7 +8,6 @@ use oh_my_moda_cli::line_input::NextLine;
 use std::io;
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
-
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod goal_command;
 
@@ -335,7 +334,6 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
 }
-
 /// 目前目錄的顯示形式：家目錄縮寫為 `~/...`，取得失敗則用 `"."`。
 /// 從 `interactive_loop` 拆出，避免單一函式超過 AGENTS.md 模組化上限。
 fn current_dir_display() -> String {
@@ -644,7 +642,6 @@ fn complete_bracketed(
     let combined = before + &folded + &after;
     inputs.push(combined);
 }
-
 /// - 有 bracketed paste（paste_session 進行中）時，續接貼上內容；遇到 ESC[201~ 則
 ///   完成貼上，並將 `before`（200~ 前的一般文字）、折疊後的貼上內容與 `after`
 ///   （201~ 後的文字）合併為 **單一輸入單元**，不拆成多次 `agent.run`
