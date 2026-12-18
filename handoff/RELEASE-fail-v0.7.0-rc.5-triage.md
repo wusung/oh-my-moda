@@ -25,3 +25,17 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**不需修主線；已建 backport 並 seal。** 根因：SA-180 cherry-pick 2539f9e 到 release/v0.7.0 在 `oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 衝突（release/v0.7.0 基底為 236be0e5b / v0.7.0-rc.4，與 main 的 loop_.rs 版本不同）。
+
+**已執行：**
+1. `backport-register.sh SA-180 0.7.0` → 建立分支 SA-180-backport-v0.7.0 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-180-backport-v0.7.0`（基底 v0.7.0-rc.4）
+2. 在 worktree 中 cherry-pick -m 1 2539f9e，解決 loop_.rs 衝突（保留 `mod tests;`，補加 `mod mcp_permission;` 與 `mod permission_deny_instead_of_prompting_tests;`，同步新增 `loop_/mcp_permission.rs`），commit `198167e5f`
+3. `backport-register.sh --seal SA-180-backport-v0.7.0` → BACKPORT OK，head=198167e5f
+
+**後續：**
+- release.sh 下一輪會合併 SA-180-backport-v0.7.0 到 release/v0.7.0，本線任務 SA-180 即可納入 v0.7.0-rc.5
+- SA-180 已在 main（commit 2539f9e，PR #302），無需 forward-merge（主線已有）
+- 請 PM 登錄 defect（Source=defect，擋部署，依據本單絕對路徑）
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
