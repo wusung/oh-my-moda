@@ -15,9 +15,10 @@ pub(crate) async fn run(session_cmd: SessionCommands, args: Args, mcp_config: Mc
     let permission_prompts = args.permission_prompts;
     let safe_mode = args.safe_mode;
     let fallback_model = args.fallback_model.as_deref();
+    let autocompact = args.autocompact.as_deref();
     let tools = args.tools.clone();
 
-    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+    let mut settings = load_settings(permission_prompts, safe_mode, fallback_model, autocompact);
     // Set permission mode to DontAsk to avoid prompts for session
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);
