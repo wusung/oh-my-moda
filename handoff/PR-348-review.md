@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-348-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+已完成 Steps 1-4 複查：
+
+- 自動檢查（checks.md）：無例外（無 crates/ 外部 .rs、無巢狀重複目錄、無備份/暫存檔、無衝突標記、無 scripts/hooks/.claude/.github/AGENTS.md 變動、無憑證）。
+- SA-096 / PR #348：diff 僅動 `crates/oh-my-moda-config/src/settings.rs`（+6/-6，淨行數為零，module_lint 基準線 1529 不變）。在 `Settings` 新增 `statusline: statusline::StatusLineSettings`，`#[serde(rename = "statusLine")]`、`#[serde(default)]`，並補 `Default`。子欄位（type/command/padding/refreshInterval/hideVimModeIndicator，camelCase）與 REQ-076 / FR-076-01 規定的 `statusLine` 區段完全對齊；`serde(default)` 與 `StatusLineSettings::default()` 使「未設定則停用」成立；`mod statusline;` 與模組 `StatusLineSettings`（Deserialize + Default）已於 worktree 中存在，編譯依賴滿足。未刪除既有行為、無與任務無關變動、無明顯正確性缺陷。
+- cargo check / cargo test / module_lint 之通過，由合併腳本另行判定；此處僅判定變動內容正確，符合驗收條件。
+
+**Head：** dfbdfa2050e6aeb0e248feb0cb79e6879f71f3e7
+**Review：** PASS

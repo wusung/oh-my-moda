@@ -24,3 +24,5 @@ dfbdfa205 SA-096: 將 statusLine 設定區段納入 Settings 反序列化（REQ-
 - cargo check --workspace --tests：通過，無 error，無新增 warning
 - cargo test --workspace --no-fail-fast：71 組測試組全部 ok，0 失敗
 - module_lint：MODULE-LINT OK 275，settings.rs 維持 1529 行基準線
+
+**已合入：** PR #348 b25a6db19d79cc6132b0533f93f356c45c2d66af（pr_merge.py）
