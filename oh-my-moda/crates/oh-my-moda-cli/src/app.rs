@@ -1,5 +1,6 @@
 use crate::*;
 use crate::session_helpers::*;
+use oh_my_moda_agent::session_task::{task_compatible, task_from_cwd, validate_task_correspondence};
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -56,6 +57,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         pr: None,
         name: None,
         cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+        task: task_from_cwd(&std::env::current_dir().unwrap_or_default()),
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -84,6 +86,50 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
 
     eprintln!("Forked session: {} -> {}", original_id, new_id);
     new_id
+}
+
+// D-026：session/task 對應驗證的輔助函式，避免將 inline 驗證邏輯寫進 async_main 導致單一函式過長。
+
+/// 既有 session 的 task 與目前工作目錄不符時拒絕復用（fail-closed）。
+fn require_task_match(record: &oh_my_moda_agent::cli_session_store::SessionRecord) {
+    if let Err(msg) = validate_task_correspondence(
+        record.task.as_deref(),
+        &std::env::current_dir().unwrap_or_default(),
+    ) {
+        eprintln!("Error: {msg}");
+        std::process::exit(2);
+    }
+}
+
+/// --resume <name> 僅挑選與目前工作目錄 task 相容的同名 session（fail-closed）。
+fn filter_task_compatible_sessions(
+    hits: Vec<oh_my_moda_agent::cli_session_store::SessionRecord>,
+) -> Vec<oh_my_moda_agent::cli_session_store::SessionRecord> {
+    let current_task = task_from_cwd(&std::env::current_dir().unwrap_or_default());
+    hits.into_iter()
+        .filter(|h| task_compatible(h.task.as_deref(), current_task.as_deref()))
+        .collect()
+}
+
+/// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
+fn remote_control_suffix(args: &Args, session_name: &str) -> String {
+    let prefix_in_use = args.name.is_none()
+        && session_name == "default"
+        && args.remote_control_session_name_prefix.is_some();
+    if prefix_in_use {
+        let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
+        if let Err(e) = validate_prefix(prefix) {
+            eprintln!("Error: {e}");
+            std::process::exit(1);
+        }
+        let timestamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_else(|_| std::time::Duration::from_secs(0))
+            .as_secs();
+        let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
+        return format!("{timestamp}-{random_suffix}");
+    }
+    String::new()
 }
 
 pub(crate) async fn async_main(mut args: Args) {
@@ -172,24 +218,7 @@ pub(crate) async fn async_main(mut args: Args) {
         // FR-056-04: resolve the final session name.
         // Precedence: explicit --remote-control NAME > --name > prefix+suffix > "default".
         // Prefix is validated and its suffix generated only when the prefix branch is used.
-        let prefix_in_use = args.name.is_none()
-            && session_name == "default"
-            && args.remote_control_session_name_prefix.is_some();
-        let suffix = if prefix_in_use {
-            let prefix = args.remote_control_session_name_prefix.as_deref().unwrap();
-            if let Err(e) = validate_prefix(prefix) {
-                eprintln!("Error: {}", e);
-                std::process::exit(1);
-            }
-            let timestamp = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap_or_else(|_| std::time::Duration::from_secs(0))
-                .as_secs();
-            let random_suffix = uuid::Uuid::new_v4().simple().to_string()[..8].to_string();
-            format!("{}-{}", timestamp, random_suffix)
-        } else {
-            String::new()
-        };
+        let suffix = remote_control_suffix(&args, &session_name);
         let final_session_name = resolve_remote_session_name(
             Some(session_name.as_str()),
             args.name.as_deref(),
@@ -269,6 +298,9 @@ pub(crate) async fn async_main(mut args: Args) {
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
                         resolved_session = Some(id);
+                        if !created {
+                            require_task_match(&record);
+                        }
                         // Apply --name and --pr
                         let mut modified = false;
                         if let Some(name) = &args.name {
@@ -351,6 +383,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&record.id) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -421,6 +454,7 @@ pub(crate) async fn async_main(mut args: Args) {
                 match Uuid::parse_str(&raw) {
                     Ok(id) => match store.load_existing(&id) {
                         Ok(Some(rec)) => {
+                            require_task_match(&rec);
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
@@ -440,6 +474,7 @@ pub(crate) async fn async_main(mut args: Args) {
                     },
                     Err(_) => {
                         let hits = store.find_by_name(&raw);
+                        let hits = filter_task_compatible_sessions(hits);
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);
