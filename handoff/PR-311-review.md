@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-311-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a7f51cac85bd4f819d70a5dcab7d9e7ed47f9c53
+**Review：** FAIL
+- SA-096｜實作缺陷｜`crates/oh-my-moda-agent/src/slash_commands.rs` 的 `handle_statusline` 用 `format!("statusLine：{sl}")` 格式化 `serde_json::Value`（`root.get("statusLine")` 取得的 `&Value`），但 `serde_json::Value` 未實作 `std::fmt::Display`，會導致 `cargo check --workspace --tests` 編譯失敗，與合併單宣稱的「通過」不符；建議改為 `serde_json::to_string(&sl)` 先轉為字串再格式化。其餘改動（領域邏輯下沉至 config 庫、CLI 精簡為參數解析與輸出分派、測試遷移、`/help` 增列）與 REQ-076 FR-076-05 相符，未見與任務無關的改動、備份暫存檔、巢狀重複目錄、scripts/hooks 改動或憑證。
