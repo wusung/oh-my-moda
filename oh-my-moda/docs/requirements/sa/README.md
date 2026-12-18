@@ -1,6 +1,6 @@
 # Claude Code 功能清單總表
 
-**已比對到 Claude Code：** v2.1.352
+**已比對到 Claude Code：** v2.1.353
 
 （上游 changelog 比對進度：`scripts/cc-changelog.sh` 列出比此版本新的版本；SA 逐版寫 REQ 或在「## Changelog 比對紀錄」記不適用，全部處理完才更新此行。）
 
@@ -293,6 +293,7 @@
 |`/claude-api` 技能支援 Rust|Added Rust to the `/claude-api` skill: in Rust projects, Claude now uses the Anthropic SDK for Rust instead of suggesting cURL【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-272-claude-api-rust.md|
 |CLAUDE_CONFIG_DIR 以 ~ 開頭警告|Added a warning at startup when `CLAUDE_CONFIG_DIR` starts with `~`: it isn't expanded, so each project gets its own config folder【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-273-claude-config-dir-tilde-warning.md|
 |`/doctor` macOS 檔案監視與 shell 啟動警告|Added warnings to `/doctor` and `claude doctor` when macOS's file-watching service uses too much memory or your shell is slow to start even without its startup files【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-274-doctor-macos-file-watching-warning.md|
+|`claude -p --output-format json` earlier_results|Added `earlier_results` to `claude -p --output-format json`: the answers of earlier turns, when background work starts another turn【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-275-earlier-results.md|
 
 ## Changelog 比對紀錄
 
@@ -351,6 +352,14 @@
 - v2.1.352 Added `/claude-api` 技能支援 Rust：已建 REQ-272
 - v2.1.352 Added CLAUDE_CONFIG_DIR 以 ~ 開頭警告：已建 REQ-273
 - v2.1.352 Added `/doctor` macOS 檔案監視與 shell 啟動警告：已建 REQ-274
+- v2.1.353 Added Skills from MCP servers 一般公開：不適用：已由 REQ-111 MCP skills（beta）涵蓋，beta 到 GA 提級不涉新 ommd 能力
+- v2.1.353 Added `claude -p --output-format json` earlier_results：已建 REQ-275
+- v2.1.353 Added `ctrl+x d` deny blocked site/command：不適用：已由 REQ-153 權限規則涵蓋
+- v2.1.353 Added image thumbnails / tooltips / hand pointer in fullscreen（Ghostty/kitty/foot）：不適用：UI 終端層，第三方終端專屬，不在 ommd 實作範圍
+- v2.1.353 Added Claude Opus 4.1 retirement warning：不適用：已由 REQ-007 模型涵蓋
+- v2.1.353 Added Claude in Chrome section to `claude doctor`：不適用：雲端／Chrome 專屬，不在 ommd 實作範圍
+- v2.1.353 Added `claude doctor` sandbox path / `sandbox.enabled: false` warnings：不適用：已由 REQ-073 沙箱與 REQ-065 doctor 命令涵蓋
+- v2.1.353 Added Mods `{ asApp: true }` option to `$.mcp.call`：不適用：已由 REQ-063 plugin/mods 涵蓋
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
