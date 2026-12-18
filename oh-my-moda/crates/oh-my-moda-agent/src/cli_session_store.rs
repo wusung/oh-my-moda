@@ -29,10 +29,9 @@ pub struct SessionRecord {
     /// never selected by `--continue` (cwd isolation is fail-closed).
     #[serde(default)]
     pub cwd: Option<String>,
-    /// Working task the session was created in (worktree directory name, e.g.
-    /// `SA-204-swe-ommd`, `D-026-swe-20261676`), derived from `cwd` at creation.
-    /// `None` for records written before this field existed, or sessions created
-    /// outside a worktree; such sessions are never rejected by task matching.
+    /// Task derived from the creation-time working directory (worktree dir name).
+    /// `None` for records written before this field existed; such sessions are
+    /// never reused across a different task (fail-closed).
     #[serde(default)]
     pub task: Option<String>,
 }
@@ -154,6 +153,12 @@ impl SessionStore {
             atomic_write(&path, &serialized)?;
             Ok((record, false))
         } else {
+            let cwd = std::env::current_dir()
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned());
+            let task = cwd
+                .as_deref()
+                .and_then(|c| task_from_cwd(Path::new(c)));
             let record = SessionRecord {
                 id: id.to_string(),
                 created_unix: now,
@@ -161,8 +166,8 @@ impl SessionStore {
                 runs: 1,
                 pr: None,
                 name: None,
-                cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
-                task: task_from_cwd(&std::env::current_dir().unwrap_or_default()),
+                cwd,
+                task,
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
@@ -216,13 +221,13 @@ impl SessionStore {
     }
 
     pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
-        let current_task = task_from_cwd(Path::new(cwd));
+        let cwd_task = task_from_cwd(Path::new(cwd));
         self.list_sessions()
             .into_iter()
             .find(|session| {
                 session.id != Self::PLACEHOLDER_ID
                     && session.cwd.as_deref() == Some(cwd)
-                    && task_compatible(session.task.as_deref(), current_task.as_deref())
+                    && task_compatible(&session.task, &cwd_task)
             })
     }
 

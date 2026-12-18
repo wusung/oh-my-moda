@@ -14,12 +14,12 @@ mod loop_forward;
 mod loop_helpers;
 pub mod plugin;
 pub mod scratchpad;
+pub mod session_task;
 pub mod skills;
 pub mod tool;
 pub mod subagent;
 pub mod slash_commands;
 pub mod session;
-pub mod session_task;
 pub mod tool_usage_policy;
 mod tool_render;
 

@@ -1,9 +1,8 @@
-//! D-026：session 與工作樹（worktree）任務（task）的對應驗證。
+//! Session ↔ worktree task correspondence (D-027).
 //!
-//! 工作樹目錄以任務命名（例如 `SA-204-swe-ommd`、`D-026-swe-20261676`）。
-//! Session 檔案寫入時記錄當前 `task`；讀取／恢復時驗證 session 的 `task`
-//! 與實際工作目錄一致，避免在錯誤的工作樹上復用舊 session
-//!（session/task 不匹配）。
+//! Fail-closed validation: when a session is reused, its recorded task must
+//! match the task derived from the current working directory; otherwise the
+//! session is refused.
 
 use std::path::Path;
 
@@ -33,27 +32,37 @@ fn is_task_dir(name: &str) -> bool {
             .is_some_and(|digits| digits.first().map_or(false, u8::is_ascii_digit))
 }
 
-/// `record_task`（session 檔案記錄的 task）與 `current`（目前工作目錄推導的 task）是否相容。
-/// 任一方為 `None`（舊資料未記錄 task，或非工作樹目錄無法推導）→ 視為相容；
-/// 兩者皆有時須相等。
-pub fn task_compatible(record_task: Option<&str>, current: Option<&str>) -> bool {
-    match (record_task, current) {
-        (None, _) | (_, None) => true,
-        (Some(r), Some(c)) => r == c,
+/// fail-closed 對應驗證：session task 與 cwd task 必須相符，否則拒絕跨任務復用。
+///
+/// 規則：
+/// - 兩者皆 None：相符（舊記錄皆無 task 資訊，維持舊行為）。
+/// - 兩者皆 Some：相當時相符，否則不相符（跨任務，拒絕復用）。
+/// - session None、cwd Some：session 任務未知，不阻擋，由 cwd/name 隔離保護。
+/// - session Some、cwd None：session 有明確任務但目前非工作樹，不相符（拒絕）。
+///
+/// 僅 `session Some、cwd Some 且不相等` 會回傳 `false`；其餘皆視為可復用，
+/// 避免將舊格式記錄（task = None）誤判為跨任務而拒絕正常復用。
+pub fn task_compatible(session_task: &Option<String>, cwd_task: &Option<String>) -> bool {
+    match (session_task, cwd_task) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a == b,
+        (None, Some(_)) => true,
+        (Some(_), None) => false,
     }
 }
 
-/// 驗證 session 記錄的 task 與目前工作目錄對應（fail-closed）。
-/// - `record_task` 為 `None`（舊資料）→ 不視為衝突。
-/// - 無法從 `cwd` 推導目前 task（非工作樹目錄）→ 不視為衝突。
-/// - 兩者皆有且不同 → 回傳錯誤訊息，拒絕跨任務復用 session。
-pub fn validate_task_correspondence(record_task: Option<&str>, cwd: &Path) -> Result<(), String> {
-    let current = task_from_cwd(cwd);
-    match (record_task, current.as_deref()) {
-        (Some(record), Some(current)) if record != current => Err(format!(
-            "session task '{record}' 與目前工作目錄的 task '{current}' 不匹配（{}），拒絕跨任務復用 session",
-            cwd.display()
-        )),
-        _ => Ok(()),
+/// session task 與 cwd task 不同則回傳錯誤（fail-closed，拒絕跨任務復用）。
+pub fn validate_task_correspondence(
+    session_task: &Option<String>,
+    cwd_task: &Option<String>,
+) -> Result<(), String> {
+    if task_compatible(session_task, cwd_task) {
+        Ok(())
+    } else {
+        Err(format!(
+            "session task {:?} does not match current worktree task {:?}; \
+             refusing cross-task session reuse (fail-closed)",
+            session_task, cwd_task
+        ))
     }
 }
