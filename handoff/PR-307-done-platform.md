@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-18 16:09:41
+**Done：** 2026-12-18 16:09:41
+
+Step 6 已送訊息給 lead agent wD:pT，回傳 agent_prompted（訊息已送達），lead agent 保持 done（state_change_seq 27122），通知送達成功。
