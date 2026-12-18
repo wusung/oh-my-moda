@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-337-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 6dbc9cd8ee629800add2454ae00d55a1ced9fd07
+**Review：** FAIL
+- SA-110｜實作缺陷｜FR-091-02 規定每回合結束評估時須將「條件＋對話」送評估模型，但 `oh-my-moda/crates/oh-my-moda-cli/src/interactive.rs` `handle_input_line` 僅傳入 `&input`（本輪使用者輸入），不含過往對話歷史，也不含本輪助手輸出 `answer`；完成條件多為「Claude 輸出可證明」的事實，評估器無從判斷，/goal 完成條件迴圈無法如規格運作（亦與 `goal.rs` 模組說明「僅從對話判斷」相違）。次要：`set_goal` 將超過 4,000 字元條件誤判為空條件並印「Goal condition must not be empty.」，訊息誤導（FR-091-01）。
