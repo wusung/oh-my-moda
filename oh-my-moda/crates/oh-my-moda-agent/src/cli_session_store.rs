@@ -2,7 +2,9 @@ use oh_my_moda_config::env;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+use crate::session_task::{task_compatible, task_from_cwd};
 use uuid::Uuid;
 
 /// On-disk representation of a stored session (one JSON file per session).
@@ -27,6 +29,11 @@ pub struct SessionRecord {
     /// never selected by `--continue` (cwd isolation is fail-closed).
     #[serde(default)]
     pub cwd: Option<String>,
+    /// Task derived from the creation-time working directory (worktree dir name).
+    /// `None` for records written before this field existed; such sessions are
+    /// never reused across a different task (fail-closed).
+    #[serde(default)]
+    pub task: Option<String>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -146,6 +153,12 @@ impl SessionStore {
             atomic_write(&path, &serialized)?;
             Ok((record, false))
         } else {
+            let cwd = std::env::current_dir()
+                .ok()
+                .map(|p| p.to_string_lossy().into_owned());
+            let task = cwd
+                .as_deref()
+                .and_then(|c| task_from_cwd(Path::new(c)));
             let record = SessionRecord {
                 id: id.to_string(),
                 created_unix: now,
@@ -153,7 +166,8 @@ impl SessionStore {
                 runs: 1,
                 pr: None,
                 name: None,
-                cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+                cwd,
+                task,
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;
@@ -207,9 +221,14 @@ impl SessionStore {
     }
 
     pub fn most_recent_for_cwd(&self, cwd: &str) -> Option<SessionRecord> {
+        let cwd_task = task_from_cwd(Path::new(cwd));
         self.list_sessions()
             .into_iter()
-            .find(|session| session.id != Self::PLACEHOLDER_ID && session.cwd.as_deref() == Some(cwd))
+            .find(|session| {
+                session.id != Self::PLACEHOLDER_ID
+                    && session.cwd.as_deref() == Some(cwd)
+                    && task_compatible(&session.task, &cwd_task)
+            })
     }
 
     pub fn find_by_name(&self, name: &str) -> Vec<SessionRecord> {

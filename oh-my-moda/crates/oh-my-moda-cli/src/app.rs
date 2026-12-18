@@ -1,5 +1,9 @@
 use crate::*;
 use crate::session_helpers::*;
+use oh_my_moda_agent::session_task::{
+    task_compatible, task_from_cwd, validate_task_correspondence,
+};
+use std::path::Path;
 use uuid::Uuid;
 
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
@@ -48,6 +52,10 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let cwd = std::env::current_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -55,7 +63,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         runs: 1,
         pr: None,
         name: None,
-        cwd: std::env::current_dir().ok().map(|p| p.to_string_lossy().into_owned()),
+        cwd,
+        task,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
@@ -268,6 +277,18 @@ pub(crate) async fn async_main(mut args: Args) {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
+                        // D-027: fail-closed — refuse to reuse a session whose
+                        // recorded task does not match the current worktree's task.
+                        if !created {
+                            let cwd_task =
+                                task_from_cwd(&std::env::current_dir().unwrap_or_default());
+                            if let Err(msg) =
+                                validate_task_correspondence(&record.task, &cwd_task)
+                            {
+                                eprintln!("Error: {}", msg);
+                                std::process::exit(2);
+                            }
+                        }
                         resolved_session = Some(id);
                         // Apply --name and --pr
                         let mut modified = false;
@@ -439,7 +460,13 @@ pub(crate) async fn async_main(mut args: Args) {
                         }
                     },
                     Err(_) => {
-                        let hits = store.find_by_name(&raw);
+                        let cwd_task =
+                            task_from_cwd(&std::env::current_dir().unwrap_or_default());
+                        let hits: Vec<_> = store
+                            .find_by_name(&raw)
+                            .into_iter()
+                            .filter(|h| task_compatible(&h.task, &cwd_task))
+                            .collect();
                         match hits.len() {
                             0 => {
                                 eprintln!("Error: invalid session id format (expected UUID or an existing session name): {}", raw);
