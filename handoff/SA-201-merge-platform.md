@@ -34,3 +34,5 @@ SA-201 Redo：修正多行貼上折疊（REQ-201 AC-201-01／AC-201-05）
 - AC-201-05：非 bracketed 5 行僅提交一次，內含全部 5 行，不出現第二個 `> `。
 
 本機驗證：`cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全綠（0 failed）。CI 仍為最終判定。
+
+**已合入：** PR #308 0e99fd827cd8355ad14b1a3f61b03799b957a90d（pr_merge.py）
