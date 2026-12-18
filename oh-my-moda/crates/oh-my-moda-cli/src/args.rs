@@ -5,6 +5,7 @@ use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::checkpoint::CheckpointArgs;
 use crate::commands::insights::InsightsArgs;
+use crate::commands::install::InstallArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
@@ -584,6 +585,8 @@ pub(crate) enum Commands {
         yes: Option<Option<String>>,
     },
     Insights(InsightsArgs),
+    /// 安裝 Claude Code 原生建置（REQ-102）：`[target]` 為 stable、latest 或版本號。
+    Install(InstallArgs),
     Keybindings,
     /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
     Sandbox(SandboxArgs),
