@@ -9,6 +9,9 @@ use std::io;
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 
+// REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
+mod goal_command;
+
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
 pub(crate) fn display_welcome_screen(current_dir: &str, model_name: &str, suggestions: Option<Vec<String>>) {
@@ -224,7 +227,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         recap.maybe_show(&SessionStore::with_default_dir(), active_session);
 
         // Show session name in prompt if set (TTY only; FR-154-12)
-        bottom_status = repl_bottom_prompt(&agent, args.name.as_deref());
+        bottom_status = goal_command::repl_bottom_prompt(&agent, args.name.as_deref());
 
         // REQ-201：收集本次讀取產生的輸入單元（bracketed paste 可能跨多次 next_stdin_line，
         // 完成後產生一個單元；一般行各自產生一個單元；FR-201-02）。
@@ -351,31 +354,6 @@ fn current_dir_display() -> String {
         .unwrap_or_else(|_| ".".to_string())
 }
 
-/// REQ-207 FR-207-04：固定底部區的輸入提示符與狀態列（TTY 時每輪印一次；
-/// 非 TTY 不印，回傳 None）。從 `interactive_loop` 拆出，同樣為了函式長度上限。
-fn repl_bottom_prompt(agent: &std::sync::Arc<std::sync::Mutex<Agent>>, name: Option<&str>) -> Option<String> {
-    if !render::interactive() {
-        return None;
-    }
-    let agents = agent.lock().unwrap().subagent_manager.list_subagents().len();
-    render::fixed_bottom_divider().ok();
-    print!("{}", render::input_prompt(name));
-    let _ = io::stdout().flush();
-    // REQ-091-12: status line shows `◎ /goal active` with elapsed time.
-    let goal_status = oh_my_moda_agent::goal::goal_state(&agent.lock().unwrap().goal).map(|g| {
-        format!(
-            "◎ /goal active ({}s, {} rounds)",
-            oh_my_moda_agent::goal::elapsed_seconds(g.started_at),
-            g.rounds
-        )
-    });
-    let base = render::fixed_bottom_status(agents);
-    match goal_status {
-        Some(gs) => Some(format!("{base}  {gs}")),
-        None => Some(base),
-    }
-}
-
 /// 處理一個輸入單元（REQ-016）。
 /// `/` 開頭交給 slash handler，其餘交給 agent 執行；`exit`/`quit`/`/exit`/`/quit`
 /// 視為結束訊號（FR-016-03），回傳 `false` 表示主迴圈應優雅結束並回傳 exit code 0。
@@ -421,7 +399,7 @@ async fn handle_input_line(
     // session), so handle it directly rather than via the slash handler's
     // temporary agent copy.
     if input == "/goal" || input.starts_with("/goal ") {
-        return handle_goal_command(input, &agent);
+        return goal_command::handle_goal_command(input, &agent);
     }
 
     if input.starts_with('/') {
@@ -450,68 +428,6 @@ async fn handle_input_line(
             }
         }
         Err(e) => eprintln!("ommd: {}", e),
-    }
-    true
-}
-
-/// REQ-091: handle `/goal` (set / show / clear) on the live agent.
-///
-/// - `/goal` (no args): show condition, status, elapsed, rounds, tokens, reason.
-/// - `/goal clear|stop|off|reset|none|cancel`: clear the active goal.
-/// - `/goal <condition>`: set a new goal (replaces any previous one).
-fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
-    let mut guard = agent.lock().expect("agent lock poisoned");
-    let rest = input["/goal".len()..].trim();
-
-    if rest.is_empty() {
-        match oh_my_moda_agent::goal::goal_state(&guard.goal) {
-            Some(g) => {
-                println!("Goal: {}", g.condition);
-                println!("Status: {:?}", g.status);
-                println!(
-                    "Elapsed: {}s",
-                    oh_my_moda_agent::goal::elapsed_seconds(g.started_at)
-                );
-                println!("Rounds: {}", g.rounds);
-                println!("Tokens: {}", g.tokens);
-                if let Some(r) = &g.last_reason {
-                    println!("Last reason: {r}");
-                }
-                if let Some(o) = &g.outcome {
-                    println!(
-                        "Outcome: {:?} after {} rounds ({}s){}",
-                        o.status,
-                        o.rounds,
-                        o.elapsed_seconds,
-                        o.reason
-                            .as_deref()
-                            .map(|r| format!(" — {r}"))
-                            .unwrap_or_default()
-                    );
-                }
-            }
-            None => println!("No goal set."),
-        }
-        return true;
-    }
-
-    let sub = rest.split_whitespace().next().unwrap_or("");
-    match sub {
-        "clear" | "stop" | "off" | "reset" | "none" | "cancel" => {
-            match oh_my_moda_agent::goal::drop_goal(&mut guard.goal) {
-                Some(condition) => println!("Goal cleared: {condition}"),
-                None => println!("No goal set."),
-            }
-        }
-        _ => {
-            let condition = rest.to_string();
-            match oh_my_moda_agent::goal::set_goal(&mut guard.goal, condition.clone()) {
-                oh_my_moda_agent::goal::GoalSetResult::Set => println!("Goal set: {condition}"),
-                oh_my_moda_agent::goal::GoalSetResult::Empty => {
-                    println!("Goal condition must not be empty.");
-                }
-            }
-        }
     }
     true
 }
