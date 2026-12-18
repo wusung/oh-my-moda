@@ -642,3 +642,9 @@ ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
 （對應 SA-100 / REQ-081）
+
+### ommd install 指令（對應 SA-102 / REQ-102）
+
+`ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
+
+（對應 SA-102 / REQ-102）
