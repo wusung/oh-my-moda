@@ -609,7 +609,7 @@ async fn test_no_progress_aborts_on_repeated_identical_tool_calls() {
     unsafe { std::env::remove_var("OMMD_NO_PROGRESS_LIMIT") };
     unsafe { std::env::set_var("OMMD_NO_PROGRESS_LIMIT", "3") };
     let (tools, calls) = counting_tool_setup();
-    let mock_model = repeated_tool_call_model("bash", json!({"command": "find / -maxdepth 4"}), 10);
+    let mock_model = repeated_tool_call_model("bash", json!({"command": "echo hi"}), 10);
     let mut loop_ = AgenticLoop::new(Arc::new(mock_model), tools, allow_bash_settings());
     let err = loop_.run("go".to_string(), None).await.unwrap_err();
     let msg = err.to_string();
