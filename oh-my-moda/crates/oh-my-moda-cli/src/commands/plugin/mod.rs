@@ -1,4 +1,5 @@
 use crate::*;
+use self::state::{apply_plugin_redirects, load_registry, save_registry};
 
 mod install;
 mod list;
@@ -44,6 +45,12 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
     let tools = args.tools.clone();
 
     let mut settings = load_settings(permission_prompts, safe_mode, fallback_model);
+    if let Ok(reg) = load_registry() {
+        let redirected = apply_plugin_redirects(&reg, &settings.plugin_redirects);
+        if redirected != reg {
+            let _ = save_registry(&redirected);
+        }
+    }
     // Set permission mode to DontAsk to avoid prompts for session
     settings.permissions.mode = oh_my_moda_config::settings::PermissionMode::DontAsk;
     let settings = Arc::new(settings);

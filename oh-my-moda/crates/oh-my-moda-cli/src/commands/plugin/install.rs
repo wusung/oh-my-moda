@@ -60,6 +60,7 @@ pub(crate) async fn run(plugin: String, version: Option<String>, force: bool, ar
         enabled: true,
         source,
         installed_at: now,
+        options: Default::default(),
     };
     if let Some(pos) = reg.plugins.iter().position(|p| p.name == display_name) {
         reg.plugins[pos] = entry;
