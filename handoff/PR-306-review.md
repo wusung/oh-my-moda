@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-306-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** fc6406863fc98113cb13dccdb0b83bacde64fcde
+**Review：** PASS
+
+SA-084：PR #306 diff 全數讀完，並核對 REQ-064（AC-064-01～05）與 merge 單重驗段。--email/--sso/--console 已加入 Login 引數（第一階段以 api-key 執行，--sso/--console 端點流程保留至 M3-M6，不阻礙本 PR）；憑證庫遷至 ~/.moda/auth.json（0600 檔、0700 目錄、temp file + rename 寫入）；非 TTY stdin 讀取補預設 5 分鐘逾時，取消/逾時輸出含「取消/逾時」的明確錯誤並 exit(1)，不寫入憑證；account 欄位寄存 --email 值。未動 scripts/hooks/.claude/.github/AGENTS.md，無巢狀重複目錄、備份暫存檔、衝突標記或憑證；所有 .rs 均在 crates/ 下。無明顯正確性 bug，亦無與任務無關的改動，判定 PASS，可合入 main。
