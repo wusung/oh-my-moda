@@ -23,3 +23,7 @@
 - AC-019-02：`ommd --json-schema schema-bad.json --print "test"`，回報 `Error: input does not match JSON schema`，退出碼非零。
 
 **純文件：是**
+
+**已合入：** PR #332 b1f3b3d46c4b513b6895c90e4e8646f8c767d817（pr_merge.py）
+
+**已合入：** PR #332 b1f3b3d46c4b513b6895c90e4e8646f8c767d817（pr_merge.py）
