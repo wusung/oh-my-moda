@@ -238,7 +238,7 @@ fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
     println!("============");
     println!();
     println!("Session 區塊：");
-    println!("  預估花費：${:.2}{}", total_cost, rate_label);
+    println!("  預估花費：${:.2}{}（估算，非帳單依據）", total_cost, rate_label);
     println!("  總輸入 tokens：{}", stats.total_input_tokens);
     println!("  總輸出 tokens：{}", stats.total_output_tokens);
     if stats.total_cache_read_tokens > 0 {
@@ -264,7 +264,7 @@ fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
         if usage.cache_write_tokens > 0 {
             println!("    cache write: {} tokens", usage.cache_write_tokens);
         }
-        println!("    預估花費：${:.2}", cost);
+        println!("    預估花費：${:.2}（估算，非帳單依據）", cost);
     }
     println!();
     println!("Prompt cache：no prompt caching reported by the API");
