@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** da9d2c49094bafb2103735a7ead32f30c058207f
+**Review：** FAIL
+- SA-201｜實作缺陷｜`oh-my-moda/crates/oh-my-moda-agent/src/loop_.rs` 的 `process_tool_call` 簽名為 `Result<String, anyhow::Error>`，卻在 pending_stdin 預打答案分支回傳 `return Ok(None)` 與 `return Ok(Some(denied_msg))`（即 `Result<Option<String>, _>`），型別不符（E0308），`cargo check --workspace --tests` 不會通過；此為先前 verify-fail 退回的同一缺陷，本 diff 未修正，與 PR 說明「本機 cargo check 已通過、無型別錯誤」不符，故 AC-201-10（`cargo test --workspace` 全綠）無法成立，不得合入 main。
