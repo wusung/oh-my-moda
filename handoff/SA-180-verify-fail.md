@@ -288,3 +288,14 @@
 **建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #302 review agent FAIL（head eb279eaa682419f95f8c1418b5b6c5f801da9161）
+**來源：** 任務分支 `SA-180-swe-20261669` 的 PR #302 review agent FAIL（head eb279eaa682419f95f8c1418b5b6c5f801da9161），PR https://github.com/wusung/oh-my-moda/pull/302
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-180｜實作缺陷｜REQ-128 FR-128-01 規定設定鍵為 `permissions.denyInsteadOfPrompting`，實作卻改用 `permissions.n`（`settings.rs` `PermissionsSettings.n`，`rename = "n"`；swe 筆記亦自承）；AC-128-01 指定的 `permissions.denyInsteadOfPrompting: true` fixture 在此實作下不會生效，未符驗收條件。如確認改用 `permissions.n`，需先經 lead/PM 釐清並同步更新 REQ 與驗收條件，再重送。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-180` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
