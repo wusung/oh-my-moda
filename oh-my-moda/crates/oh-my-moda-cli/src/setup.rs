@@ -151,6 +151,16 @@ pub(crate) fn load_settings(
         eprintln!("{line}");
     }
     let mut settings = report.settings;
+    // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
+    if let Err(msg) = oh_my_moda_cli::session::retention::startup(
+        &report.sources,
+        settings.permissions_fail_closed,
+        &settings.permissions.plans_directory,
+        safe_mode,
+    ) {
+        eprintln!("ommd: {msg}");
+        std::process::exit(1);
+    }
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
     // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
     if let Some(msg) = settings.startup_model_error() {

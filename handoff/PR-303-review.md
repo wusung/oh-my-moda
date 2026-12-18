@@ -19,3 +19,24 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-303-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 657b670ba9899caedbce3a45d499403df46f8c92
+**Review：** PASS
+
+判定摘要：PR #303（SA-176-swe-20261674）實作 REQ-176 `cleanupPeriodDays`，驗收條件 AC-176-01 至 AC-176-13 均有對應測試並覆蓋；diff 僅涉及任務相關檔（config retention 模組、cli session retention sweep、setup 接線、README 行為變更說明、既有測試因預設 30 天而更新時間戳），無與任務無關改動、無備份/暫存檔、無 crates/ 外的 .rs、無憑證、未觸及 scripts／hooks／.claude／.github／AGENTS.md。
+
+逐項核對結果：
+- 鍵與型別（FR-176-01、AC-176-03/04）：`parse_value` 僅接受 u64 且 ≥1，錯誤訊息含鍵名 `cleanupPeriodDays` 與實際值；任一層不合法即 `resolve` 回傳 Err，`setup::load_settings` 印錯誤並 exit 1（fail-closed，符合 OQ-1）。
+- 預設 30 天（FR-176-02、AC-176-10）：`DEFAULT_CLEANUP_PERIOD_DAYS = 30`，未設鍵回傳 `Days(30)`；35 天前刪除、29 天前保留之邊界測試已通過。
+- sweep 時機與非阻塞（FR-176-03）：`spawn_startup_sweep` 背景執行緒、啟動不等待；目錄不存在直接空候選；safe mode 或 settings 不可靠時不 sweep（與平台單範圍描述一致）。
+- 判定依據（FR-176-04、AC-176-01/02/06）：`last_used_unix` 優先、`created_unix` 備援，解析失敗或兩欄皆缺皆不刪；最終刪除決定以 record 欄位為準，不做 mtime 粗篩（平台單已說明：AC-176-01 手放 record mtime 新，粗篩會誤保留）。
+- 刪除對象與順序（FR-176-05、AC-176-05）：先 messages 後 record；孤兒 `.messages.jsonl` 依 mtime 刪除；record 無 messages 僅刪 record。
+- 靜默與失敗語意（FR-176-06、AC-176-09）：單檔失敗只計錯誤不中止，NotFound 容忍；僅 debug 時 stderr 一行統計，不寫 stdout。（平台單差異：ommd 無 `--debug` 旗標，改用既有 `OMMD_DEBUG` 慣例，語義等同，非缺陷。）
+- 並發與冪等（FR-176-07/08、AC-176-08）：unlink 語意、NotFound 容忍、無 advisory lock；雙 sweep 競爭測試 errors=0 且最終目錄清空。
+- plan 檔（FR-176-12、AC-176-13）：`<uuid>-<seq>.md` 依 mtime 刪除，自訂 plansDirectory 與 `~/` 展開皆支援，唯讀目錄不影響啟動。
+- settings 載入一致性（FR-176-10）：managed 層優先，第一個設定此鍵的層勝出；任一層不合法即 fail-closed。（平台單差異：settings.rs/main.rs 已達模組行數上限，改以獨立 retention 模組讀 `SettingsSource` 各層，fail-closed 語義相同，非缺陷。）
+- README 已註明預設 30 天行為變更（OQ-2），並說明 3650 長期保留與失敗訊息格式。
+
+已知 flaky 與本 PR 無關：sa201_paste_collapse 在全套負載下偶發 PTY 逾時，單獨跑與重跑皆通過，平台單已註明，不納入本判定。
+
+結論：符合 REQ-176 與 AC-176-01 ～ AC-176-13，建議 PASS；platform 以 merge commit 合入 main。

@@ -62,6 +62,16 @@ ommd --model <模型名稱> --print "你好"
 
 認證金鑰解析順序：settings `model.api_key` → `OMMD_AUTH_TOKEN`／`OMMD_API_KEY`（環境變數，或 `~/.claude/settings.json` 的 `env` 區塊）→ `MODA_API_KEY`。
 
+### session 保留期（`cleanupPeriodDays`）
+
+**行為變更**：ommd 每次啟動會在背景靜默刪除超過保留期的 session 逐字稿（`$OMMD_SESSIONS_DIR`，預設 `~/.moda/sessions` 下的 `<uuid>.json`／`<uuid>.messages.jsonl`）與 plan 檔（`permissions.plansDirectory` 下的 `<session-id>-<seq>.md`）。預設保留 **30 天**；既有 session 超過 30 天未使用即會被清除，不再出現在 `--resume`／`--continue`。
+
+```json
+{ "cleanupPeriodDays": 3650 }
+```
+
+值須為 ≥ 1 的整數；`0`、字串、浮點數會讓啟動失敗（錯誤訊息含鍵名與實際值）。要長期保留請設大值（如 `3650`）。`OMMD_DEBUG=1` 時 stderr 會印一行 sweep 統計。
+
 ## 未來目標
 
 | 對標產品 | CLI | IDE 擴充 | 桌面 App | Web | 雲端 | 啟動條件 |
