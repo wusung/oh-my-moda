@@ -11,6 +11,7 @@
 //! evaluation orchestration). The CLI wires it into the interactive loop and
 //! persists/restores it across sessions (REQ-038 resume).
 
+use crate::history::HistoryEntry;
 use oh_my_moda_model::traits::Model;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -117,6 +118,8 @@ pub enum GoalSetResult {
     Set,
     /// The condition was empty (goal left untouched).
     Empty,
+    /// The condition exceeded `GOAL_MAX_CONDITION_CHARS` (goal left untouched).
+    TooLong,
 }
 
 /// Parse the evaluator's free-text reply into a verdict + reason.
@@ -179,6 +182,34 @@ pub fn build_evaluation_prompt(condition: &str, conversation: &str) -> String {
     )
 }
 
+/// 將紀錄的對話條目格式化為供評估模型閱讀的對話字串（FR-091-02）。
+/// 評估器僅從對話判斷：使用者輸入與助手輸出（含工具呼叫與結果）皆納入，
+/// 好讓「助手輸出可證明的事實」型條件能被正確判斷。
+pub fn format_conversation(entries: &[HistoryEntry]) -> String {
+    let mut out = String::new();
+    for e in entries {
+        match e {
+            HistoryEntry::User { text } => {
+                out.push_str("使用者：");
+                out.push_str(text);
+                out.push('\n');
+            }
+            HistoryEntry::Assistant { text, tool_calls } => {
+                out.push_str("助手：");
+                out.push_str(text);
+                out.push('\n');
+                for tc in tool_calls {
+                    out.push_str(&format!("  工具：{} {} {}\n", tc.id, tc.name, tc.arguments));
+                }
+            }
+            HistoryEntry::ToolResult { tool_call_id, content } => {
+                out.push_str(&format!("工具結果 {}：{content}\n", tool_call_id));
+            }
+        }
+    }
+    out
+}
+
 /// Accessor for the current goal state (FR-091-05).
 pub fn goal_state(goal: &Option<GoalState>) -> Option<&GoalState> {
     goal.as_ref()
@@ -190,7 +221,7 @@ pub fn set_goal(goal: &mut Option<GoalState>, condition: String) -> GoalSetResul
         return GoalSetResult::Empty;
     }
     if condition.chars().count() > GOAL_MAX_CONDITION_CHARS {
-        return GoalSetResult::Empty;
+        return GoalSetResult::TooLong;
     }
     *goal = Some(GoalState {
         condition,

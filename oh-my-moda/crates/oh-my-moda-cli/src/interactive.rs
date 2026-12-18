@@ -422,7 +422,17 @@ async fn handle_input_line(
             {
                 let mut guard = agent.lock().unwrap();
                 let model = guard.model.clone();
-                if let Some(msg) = oh_my_moda_agent::goal::evaluate(&mut guard.goal, &input, &model).await {
+                // REQ-091-02：評估要用「條件＋完整對話」（過往對話歷史＋本輪
+                // 使用者輸入＋本輪助手輸出），而非僅本輪輸入列；條件常是
+                // 「助手輸出可證明的事實」，不含歷史與 answer 時評估器無從判斷。
+                let conversation = match &guard.history_recorder {
+                    Some(rec) => {
+                        let snap = rec.snapshot();
+                        oh_my_moda_agent::goal::format_conversation(&snap)
+                    }
+                    None => format!("使用者：{input}\n助手：{answer}\n"),
+                };
+                if let Some(msg) = oh_my_moda_agent::goal::evaluate(&mut guard.goal, &conversation, &model).await {
                     println!("{msg}");
                 }
             }

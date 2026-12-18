@@ -4,7 +4,9 @@
 //! 因為 `main.rs` 已達模組化基準行數，不再在此追加 `mod` 宣告。
 
 use oh_my_moda_agent::Agent;
-use oh_my_moda_agent::goal::{drop_goal, elapsed_seconds, goal_state, set_goal, GoalSetResult};
+use oh_my_moda_agent::goal::{
+    drop_goal, elapsed_seconds, goal_state, set_goal, GoalSetResult, GOAL_MAX_CONDITION_CHARS,
+};
 use oh_my_moda_cli::render;
 use std::io::{self, Write};
 
@@ -63,6 +65,11 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
                 GoalSetResult::Set => println!("Goal set: {condition}"),
                 GoalSetResult::Empty => {
                     println!("Goal condition must not be empty.");
+                }
+                GoalSetResult::TooLong => {
+                    println!(
+                        "Goal condition too long (max {GOAL_MAX_CONDITION_CHARS} characters)."
+                    );
                 }
             }
         }
