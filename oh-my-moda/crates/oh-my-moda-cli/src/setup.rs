@@ -156,6 +156,7 @@ pub(crate) fn load_settings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
+    autocompact: Option<&str>,
 ) -> Settings {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
     for line in report.warning_lines_once() {
@@ -210,6 +211,10 @@ pub(crate) fn load_settings(
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
         warn_auto_permission_prompts_once();
+    }
+    // REQ-107 / REQ-009: --autocompact CLI override for context autocompact threshold.
+    if let Some(value) = autocompact {
+        settings.context.autocompact = value.to_string();
     }
     settings
 }
