@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 04:01:10
+**Done：** 2026-12-19 04:01:10
+
+herdr 通知 lead（wD:pT）：「FIX-instance-test-race 已經 PR #354 合入 main（a45adac96ddf），報告 docs/test-reports/FIX-instance-test-race.md」。agent_status 為 done，state_change_seq:28668，訊息已送達。不通知 coordinator。
