@@ -22,3 +22,5 @@ c43819872 SA-058: 補寫 swe-20261706 筆記，記錄 merge-guard FAIL 根因與
 - `cargo test -p oh-my-moda-cli --test no_chrome`：3 passed，AC-058-01/02/03 全通過（no_chrome_flag_is_accepted、chrome_and_no_chrome_together_are_accepted、no_option_behaviour_unchanged）
 
 **純文件：** 是
+
+**已合入：** PR #320 a82d3d6d17a2d0fc18f30249167634cf6f5f5e41（pr_merge.py）
