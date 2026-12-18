@@ -29,3 +29,5 @@ SA-090 Redo：setup-token 子命令客戶端程式碼已於 PR #220（bdf2bf0e�
 **純文件：** 是**
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #347 8eb697af7812cb299470ab5aaa43c1570bbfe02b（pr_merge.py）

@@ -58,3 +58,7 @@
 **先前退回的 head：** 089c45bfc84e、40531548cd04、6f1ec1287cba、7126b85d61e4、b1a8b0fcc44f、fc0bdbcaf443（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
 **已達輪數上限 6：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 0／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 1cee48529ade11234090e8bc887ae059d96869b2 續做|作廢|排除 <理由>`；只對 head 1cee48529ade 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 1cee48529ade11234090e8bc887ae059d96869b2 續做
+理由：Review 已判定 PASS（PR-340-review.md）；CI FAIL（run 50337542756）為跨任務 sa201_paste_collapse 偶發 PTY 逾時，非 SA-104 程式碼缺陷（與 main 該檔無 diff，單獨執行 4/4 通過）；本輪複驗 cargo check/test/lint 全通過，module_lint MODULE-LINT OK 283。重推 PR #340 預期 CI 通過。
+裁決完成：2026-12-19
