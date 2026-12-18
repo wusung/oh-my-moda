@@ -132,36 +132,36 @@ pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     }
 }
 
-/// D-011: warn once per process when auto permission prompts are in effect.
-/// Effective auto can come from `--permission-prompts auto` or
-/// `permissions.prompts = "auto"` in settings; warn either way.
+/// D-011: --permission-prompts auto 的單次啟動警告文字（來自 CLI 旗標或
+/// `permissions.prompts = "auto"`；兩者皆視為 auto）。不直接輸出，由呼叫者
+/// 決定印出時機（FR-249-01：需將警告壓在「Type /help」之前的單行）。
 /// Printed to stderr only; stdout stays machine-readable.
-pub(crate) fn warn_auto_permission_prompts_once() {
+pub(crate) fn auto_permission_prompts_warning() -> Option<String> {
     use std::sync::atomic::{AtomicBool, Ordering};
     static WARNED: AtomicBool = AtomicBool::new(false);
     if WARNED.swap(true, Ordering::Relaxed) {
-        return;
+        return None;
     }
-    eprintln!(
+    Some(
         "ommd: warning: auto permission prompts are in effect (--permission-prompts auto): \
          all tool calls are auto-approved; ommd has NO sandbox and NO path isolation — \
          readable paths outside the cwd (including ~/.config/ credential paths) are NOT protected."
-    );
+            .to_string(),
+    )
 }
 
-/// Load settings and apply CLI overrides (e.g. --permission-prompts).
-/// In safe mode, no custom configuration is read; factory defaults are used.
-/// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
-pub(crate) fn load_settings(
+/// 收集本次啟動的所有純文字警告（settings 區段、`--permission-prompts auto`、沙箱不可用），
+/// 不直接輸出，由呼叫者統一決定輸出順序與行數（FR-249-01 / AC-249-01：啟動前三行需
+/// 含單行警告，第四行才是「Type /help for available commands.」，多條警告不得洗版）。
+/// 同一行程內相同警告至多回傳一次（warning_lines_once / 自動提示旗標皆為 once）。
+pub(crate) fn collect_startup_warnings(
     permission_prompts: Option<PermissionPrompts>,
     safe_mode: bool,
     fallback_model: Option<&str>,
     autocompact: Option<&str>,
-) -> Settings {
+) -> (Settings, Vec<String>) {
     let report = oh_my_moda_config::settings::Settings::load_with_report(safe_mode);
-    for line in report.warning_lines_once() {
-        eprintln!("{line}");
-    }
+    let mut warnings: Vec<String> = report.warning_lines_once();
     let mut settings = report.settings;
     // REQ-176：cleanupPeriodDays 驗證（fail-closed）＋背景保留期 sweep（啟動不等待）。
     if let Err(msg) = oh_my_moda_cli::session::retention::startup(
@@ -174,7 +174,6 @@ pub(crate) fn load_settings(
         std::process::exit(1);
     }
     // REQ-175 FR-175-05(d)／FR-175-07／FR-175-08(a)：啟動守門（fail-closed）。
-    // Default 被 deny、或 enforce 下無可用條目、或 model.name 指定之模型不合規 → 拒絕啟動。
     if let Some(msg) = settings.startup_model_error() {
         eprintln!("ommd: {msg}");
         std::process::exit(1);
@@ -182,7 +181,7 @@ pub(crate) fn load_settings(
     if let Some(prompts) = permission_prompts {
         settings.permissions.prompts = prompts;
     }
-    // REQ-173：--permission-prompts auto 在 apply_gates_to_settings（load_with_report 內）之後才被套用，
+    // REQ-173：--permission-prompts auto 在 apply_gates_to_settings 之後才被套用，
     // 須重新套用閘門，否則 CLI 旗標可繞過 disableBypassPermissionsMode／disableAutoMode 閘門。
     let (gate_mode, gate_prompts) = oh_my_moda_config::permission_gate::apply_gate(
         settings.permissions.mode,
@@ -197,20 +196,19 @@ pub(crate) fn load_settings(
         // value is treated as unspecified and the settings chain (if any) remains.
         // FR-174-13／FR-175-10：依模型政策過濾（全部移除 → 視同未指定）。
         let primary = settings.model_name();
-        let (chain, warnings) = oh_my_moda_config::settings::parse_fallback_model_flag(
-            raw,
-            &primary,
-            &settings.model_policy,
-        );
-        for w in warnings {
-            eprintln!("warning: {w}");
+        let (chain, fwarnings) =
+            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary, &settings.model_policy);
+        for w in fwarnings {
+            warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
             settings.fallback_model = Some(chain);
         }
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
-        warn_auto_permission_prompts_once();
+        if let Some(w) = auto_permission_prompts_warning() {
+            warnings.push(w);
+        }
     }
     // REQ-107 / REQ-009: --autocompact CLI override for context autocompact threshold.
     if let Some(value) = autocompact {
@@ -220,12 +218,26 @@ pub(crate) fn load_settings(
     // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
     let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();
     if !sandbox_available {
-        eprintln!(
-            "{}",
-            oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE
-        );
+        warnings.push(oh_my_moda_agent::tool::sandbox::SANDBOX_UNAVAILABLE_NOTICE.to_string());
     }
     settings.sandbox.os_sandbox_available = sandbox_available;
+    (settings, warnings)
+}
+
+/// Load settings and apply CLI overrides (e.g. --permission-prompts).
+/// In safe mode, no custom configuration is read; factory defaults are used.
+/// Invalid permission rules are skipped and reported on stderr (SA-125 / REQ-116).
+pub(crate) fn load_settings(
+    permission_prompts: Option<PermissionPrompts>,
+    safe_mode: bool,
+    fallback_model: Option<&str>,
+    autocompact: Option<&str>,
+) -> Settings {
+    let (settings, warnings) =
+        collect_startup_warnings(permission_prompts, safe_mode, fallback_model, autocompact);
+    for line in &warnings {
+        eprintln!("{line}");
+    }
     settings
 }
 

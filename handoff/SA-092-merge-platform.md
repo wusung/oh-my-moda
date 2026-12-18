@@ -31,3 +31,5 @@ b79af2563 SA-092: Redo 驗收退回（update/upgrade 已完備於 main，本輪�
 - AC-072-05：斷網逾時後非零退出並輸出明確錯誤，安裝完好（reqwest 逾時 10 秒，錯誤訊息可操作）。
 
 **純文件：** 是
+
+**已合入：** PR #353 7fd0c9372db2d4dfca39c51769f6bbb333aed7aa（pr_merge.py）

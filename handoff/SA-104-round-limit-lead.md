@@ -13,6 +13,8 @@
 **Done：** PR #284（SA-104-swe-20261622）已以 pr_close.py 關閉（作廢），分支已作廢並從最新 main 重開。PR 紀錄已移至 handoff/archive/SA-104-merge-platform.md，backlog SA-104 已註記裁決。本單結案。
 裁決完成：2026-12-18
 
+**PR #340（head 9375d984d49f）處理結果：** PR #340 已以 pr_close.py 關閉（作廢），不再續做；從最新 main 重開分支重派 SA-104（新 PR 重新計數）。SA-104 backlog 狀態、後續單、PR 紀錄封存依 roles.md lead 對照表（作廢≠延期；延期＝Pending＋Notes）。
+
 ## 退回第 4 次（head 70ee55f3e5665223eeedf9cbd4b3275d8f6341a0）
 **來源：** 推進器：分支 `SA-104-swe-20261622` 的 PR #284 第 4 次退回：CI FAIL（run 50081705303）
 **先前退回的 head：** 439d0adfbc79、47d3db3f1575、cc3224748f70（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
@@ -78,3 +80,7 @@
 **先前退回的 head：** 0790e24762ec、089c45bfc84e、1cee48529ade、40531548cd04、69d15d1cfc8f、6f1ec1287cba、7126b85d61e4、b1a8b0fcc44f、fc0bdbcaf443（退回紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-104-verify-fail.md）
 **已達輪數上限 9：** 推進器不開 swe 修正，等 lead 對本 head 裁決（本 PR 已有效續做 1／2 次）。
 **lead 要寫：** 在本段之後另起一行 `**裁決：** 9375d984d49f4bea336e21fa810b95b096ef60eb 續做|作廢|排除 <理由>`；只對 head 9375d984d49f 有效（不帶 head、寫給別的 head 或寫在本段之前的裁決都不算）。續做 → 推進器在同一分支再開 swe、再給 3 輪；分支一再與 main 衝突時優先作廢並從最新 main 重開分支。
+
+**裁決：** 9375d984d49f4bea336e21fa810b95b096ef60eb 作廢，從最新 main 重開分支
+理由：CI 持續 FAIL 8-10 次連續失敗（run 50356191467、50360420720、50363934465），非偶發 PTY 逾時；分支 SA-104-swe-20261622 與 main 反覆衝突/過舊，符合 lead 文件「分支一再與 main 衝突時優先作廢並從最新 main 重開分支」。PR #340 以 pr_close.py 關閉，從最新 main 重開分支重派（新 PR 重新計數）。
+裁決完成：2026-12-19

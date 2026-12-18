@@ -1,43 +1,44 @@
 **Task ID:** SA-101
-**PR:** #280 https://github.com/wusung/oh-my-moda/pull/280
-**分支：** SA-101-swe-20261618
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261618
-**Head：** ce18e73fd7d9a6526647814d254eb736dee62ca7
-**標題：** SA-101: 修正 insights total 被 MAX_SESSIONS 截斷與寫入錯誤被吞掉，對齊 REQ-082 方案 b
-**開立：** task_pr.py 2026-12-17 23:51:05（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #356 https://github.com/wusung/oh-my-moda/pull/356
+**分支：** SA-101-swe-20261774
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261774
+**Head：** 0f4310de00734dd00cad6bdec39b53e0b5af8bbc
+**標題：** SA-101 Redo：ommd insights 原始碼已正確，僅補寫 Redo 筆記；已部署 bin 需重新 build/deploy
+**開立：** task_pr.py 2026-12-19 04:28:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-101 PR #280 重推：修正 CI lint 失敗並對齊 2026-12-17 20:54 PM 釐清（REQ-082 方案 b：本機啟發式，不發計費 API，不計入 /usage）。
+## Task ID
+SA-101
 
-Task ID：SA-101
-分支：SA-101-swe-20261618
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261618
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-101-swe-20261644.md
+## 分支
+SA-101-swe-20261774
 
-本次修正（僅修本任務問題）：
-1. oh-my-moda/crates/oh-my-moda-cli/src/commands/insights.rs `run()`：`total` 改為統計所有非佔位、尚未分析的會話，不受已分析數上限 `MAX_SESSIONS`（200）截斷；分析件數仍最多 200 件（AC-082-04）。
-2. 同檔：`save_analyzed` 與 `write_report` IO 錯誤不再被吞掉；寫入失敗時 `eprintln` 回報錯誤並非零結束，不再輸出「報告已寫入」（AC-082-01 不靜默不符）。
-3. insights.rs 檔頭與 oh-my-moda/docs/requirements/sa/REQ-082-insights-command.md 對齊已修訂 REQ-082（commit 91c44942 / ac592bf5，方案 b）：報告以本機啟發式生成，不發計費 API 請求，不上傳除分析請求外的資料，token 用量不計入 /usage 統計；移除「待 PM／Lead 裁決後補齊」與 NFR-082-03「如模型錯誤」表述。
-4. 本次新增：CI lint 修正 — `oh-my-moda/crates/oh-my-moda-cli/src/args.rs` 合併 main 後達 803 行超過 FILE_MAX 800，觸發 module_lint 新違規；刪除 Insights 子命令 doc 註解與空行（行為不變），降至 800 行；module_lint --base main：MODULE-LINT OK 234，exit 0。
-5. 新增 oh-my-moda/docs/notes/swe/SA-101.md 第 2026-12-17 swe-20261644 節（結果、根因、教訓）。
-6. 已將 main 合入本分支（b27ae692），使 PR 合併狀態與本地驗證一致（handoff step 13；不 rebase）。
+## Worktree
+/home/ubuntu/Workspace/oh-my-moda-wt/SA-101-swe-20261774
 
-驗證（本機，worktree 內 oh-my-moda/）：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：全綠（insights 13 測試通過）
-- python3 -I scripts/py/module_lint.py --repo <worktree> --base main --report：MODULE-LINT OK 234，exit 0；無新違規
+## 交接單
+/home/ubuntu/Workspace/oh-my-moda/handoff/SA-101-swe-20261777.md
 
-提交紀錄（git log --oneline main..HEAD）：
-ce18e73fd SA-101: 修正 CI lint 失敗：args.rs 合併 main 後達 803 行超過 FILE_MAX 800，刪除 Insights 子命令 doc 註解與空行降至 800 行（行為不變）；附 docs/notes/swe/SA-101.md 第 2026-12-17 swe-20261644 節（結果、根因、教訓）
-b27ae692f SA-101: 同步 main（解決與 main 的 args.rs/commands 衝突，為 CI lint 合併狀態做準備）
-de368375b SA-101: 修正 insights run()：total 統計所有非佔位、尚未分析會話，不受 MAX_SESSIONS（200）截斷（AC-082-04）；save_analyzed / write_report IO 失敗回報錯誤並非零結束，不再輸出「報告已寫入」；insights.rs 與 REQ-082 對齊已釐清方案 b（本機啟發式，不發計費 API 請求，不上傳資料，token 不計入 /usage），移除「待 PM／Lead 裁決後補齊」與「如模型錯誤」表述。
-66ef8bb3a SA-101: 修正 insights 寫入錯誤被吞掉（review agent FAIL）
-9bb84f20d SA-101: 實作 Insights command（REQ-082）
+## 本次修正與原因
+PR #356 merge-guard FAIL（head 68b4e4aab，見 handoff/SA-101-verify-fail.md「重驗：PR #356 merge-guard FAIL」）：crates/ 無程式碼異動，屬純文件任務，但 PR 說明未標註「**純文件：** 是」，合入 main 前被擋下。
+PR #356 CI FAIL（run 50378625444，head c83c58af2，job=lint，見 handoff/SA-101-verify-fail.md「重驗：PR #356 CI FAIL」）。
+本輪不改原始碼（insights 子命令與報告寫入等 REQ-082 實作已正確，見 SA-101-merge-platform.md 驗收條件；已部署 bin @236be0e5b 舊於原始碼，由 platform 重新 build/deploy 後由 QA 重驗），僅補寫 docs/notes/swe/SA-101.md 尾節 `## 2026-12-19 swe-20261777`（結果／根因／教訓，與修正同一個 commit 0f4310de0）。故此次重推僅異動文件，PR 說明補上「純文件：是」。
 
-驗收條件（來自 SA-101-merge-platform.md 與 SA-101-verify-fail.md 2026-12-17 釐清）：
-- AC-082-01：執行後 ~/.claude/usage-data/report.html 存在；寫入失敗時非零結束、不輸出「報告已寫入」。
-- AC-082-04：標頭 total 統計所有非佔位、尚未分析會話，不受 MAX_SESSIONS（200）截斷（超過 200 時顯示 N total, N>200）。
-- AC-082-05 / FR-082-05：/insights 報告以本機啟發式生成，不發計費 API 請求，token 用量不計入 /usage 統計；NFR-082-03 移除「如模型錯誤」。
-- CI lint：module_lint、clippy、shellcheck、gitleaks 皆 PASS（最終以 CI 為準；本地 cargo-gate 不放行 clippy，以 CI 結果為最終判定）。
+## 提交紀錄 (main..HEAD)
+0f4310de0 SA-101: 補寫 2026-12-19 swe-20261777 Redo 筆記（PR #356 CI lint 仍失敗，本地 main 基準檢查通過）；任務僅異動文件 docs/notes/swe/SA-101.md，crates/ 無程式碼改動
+68b4e4aab SA-101: Redo ommd insights 原始碼已正確實作，僅補寫 Redo 筆記；已部署 bin @236be0e5b 舊於原始碼，需平台重新 build/deploy
+c83c58af2 SA-101: 補寫 Redo 筆記（2026-12-19 swe-20261776）；任務僅異動文件 docs/notes/swe/SA-101.md，crates/ 無程式碼改動
 
-**已合入：** PR #280 2445369132df24f2d78d10dc0f6117f1375ef2e3（pr_merge.py）
+## 修改的檔與原因
+docs/notes/swe/SA-101.md：補寫本輪 Redo 筆記（使用者 2026-12-13 指示：看結果時自己寫筆記；不寫「已修正」之類自評）。
+
+## 驗收條件（REQ-082，AC-082-01～05）
+見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-101-merge-platform.md「驗收條件（REQ-082）」。本輪無原始碼行為變更：`ommd insights` 子命令、報告寫入至 `~/.claude/usage-data/report.html`、時間戳副本、cleanupPeriodDays 逾期清理、標頭 analyzed/total、本機啟衛式不發計費 API（FR-082-05／AC-082-05）皆已正確實作。
+本機驗證：`cargo check --workspace --tests` 通過；`cargo test --workspace --no-fail-fast` 全部 `test result: ok`（oh-my-moda-cli 57 passed、0 failed；全庫無 FAILED）。CI 仍為最終判定。
+
+## 範圍規則
+僅修本任務問題；無屬其他任務／阻塞於其他 REQ／等其他任務部署後補驗的條件需延後。
+
+**純文件：** 是
+
+**已合入：** PR #356 a477c55a6b18f9776ddc769e306f96d4950d59d3（pr_merge.py）

@@ -19,3 +19,5 @@ Head: d6023a433
 驗收條件：
 - cargo nextest 中 instance 測試（test_restart_instance_fake_herdr、test_start_instance_fixed_label_fake_herdr、test_start_instance_invalid_label_no_herdr）連續兩次 PASS。
 - 本機已連續 5 次 9/9 通過；cargo check --workspace --tests exit 0。
+
+**已合入：** PR #354 a45adac96ddfdb00a04f4a9d9b5adb3c617052f2（pr_merge.py）

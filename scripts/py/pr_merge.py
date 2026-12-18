@@ -31,7 +31,7 @@
          但無判定時此 head 的 CI 已跑完且失敗（ci-result RUN commit＝PR head、與 main 的失敗不同）→ 直接走 ④ 的 CI FAIL 退回，不排 review
          （2026-12-18 #307：CI 紅了仍在單一 review tab 佇列等 70 分鐘）；CI PENDING／其他 WAIT／與 main 相同 → 照舊純 PR WAIT（review 與 CI 並行）；
       ④ CI（先於分級，2026-12-11：紅燈的 PR 不交使用者合併）：ci-result.sh --pr <n> --timeout 0 --baseline <merge-base> --require scripts-e2e,lint 為 PASS／NOREGRESS 且 run commit＝PR head
-         （PENDING／ERROR → WAIT；失敗與 main 自己的失敗相同（main_broken.py）→ PR WAIT … CI 失敗與 main 相同（…），不退回；
+         （PENDING／ERROR → WAIT；失敗與 main 自己的失敗相同、或多分支共同失敗（main_broken.py）→ PR WAIT …，不退回；
          FAIL → verify-fail＋PR REJECTED … CI FAIL（run <id>）（先前曾因 main 壞掉 WAIT 的 head 附「併最新 main 重推」提示）；每輪重查，同一 head 重跑 CI（run id 改變）通過即恢復，
          2026-12-10 B6）；
       ⑤ PASS → 分級（pr_policy：資源類／策略面清單與 next.md／changelog.md → user-merge，其他 auto；2026-12-12）；mergeable 須為 MERGEABLE；
