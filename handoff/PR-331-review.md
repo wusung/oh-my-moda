@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-331-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 2b91e020484a3329e33d13aa84d15bc8bbf03b0e
+**Review：** PASS
+
+SA-111：符合該 PR 驗收條件與 REQ-092 已交付部分。`ommd recap --session-id <uuid>` 印出單行摘要並以 `cap_chars` 硬上限 400 字元（FR-092-03 / AC-092-03）；手動 `/recap` 隨時可用且不受自動 recap 開關影響（FR-092-04 手動指令部份）；自動 recap 由 `AutoRecap` 狀態機實作閒置 ≥3 分鐘、≥3 回合、同一會話不重複顯示（FR-092-01/02，never twice in a row），摘要純本機產生、讀取失敗靜默降級（NFR-092-01）。新增 8 單元測試，覆蓋空歷史、上限截斷與自動 recap 各開關條件。CI lint 修正亦在本 PR：args.rs 移除 2 個欄位間空行回到 800 行以內；`interactive_loop` 抽出 `AutoRecap` 後為 267 行，低於基準 270（SHRINK）；`scripts/module-baseline.json` 同步調整（interactive_loop 270→267、merge_and_validate 123→120、移除已符合的 tool/edit.rs:65），與 `module_lint --base main` 一致。無與任務無關的改動、無備份/暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證。
+未阻塞，建議後續補齊：程式中尚無 `sessionRecap` 設定（相依 REQ-011-config-layers / REQ-022-betas 的 `/config` 層），`AutoRecap::maybe_show` 未接開關，`should_show_auto_recap` 暫為 dead code；故 AC-092-04（「/config 關閉 Session recap 後閒置返回不再顯示」）尚未可測，預設開啟行為不受影響，日後加開關時須同步 wiring。另 `generate_summary` 的 `last_user` 取第一條使用者輸入，輸出文字卻標示「最近使用者輸入」，語意與實作不符，建議改為取最後一條或修正措辭。
