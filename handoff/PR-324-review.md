@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-324-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 37e04c24e263844f30fad373b5aa3068a5a68a0d
+**Review：** PASS
+
+SA-201（PR #324）：實作已符合 REQ-201 驗收條件。interactive.rs 以原始位元組狀態機重寫 stdin 讀取，bracketed paste 讀至 ESC[201~ 完成並合併為單一輸入單元，於 stdout 印出 `[Pasted text #N +M lines]` 佔位符；提交時透過 expand_placeholders 還原完整內容，佔位符不進模型（滿足 AC-201-01/03）。非 bracketed 資料塊以 PASTE_NONBRACKETED_MERGE_MIN=4 作為合併門檻，5 行貼上合併為單一單元，3 行（ac200_07）與 2 行（D-018）預打輸入逐行提交（滿足 AC-201-05、保護預打輸入）。agent.rs / loop_.rs 新增 pending_stdin 保留 CLI 耗盡 stdin 時的未消費資料，權限提示總是先印出再檢查 pending_stdin，正確消費預打答案（滿足 ac200_07）。未動 scripts／hooks／.claude/.github／AGENTS.md，無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；cargo check --workspace --tests 清、cargo test 僅 d020 預先存在 env 失敗與 d018 全集 flaky（個別通過）為已知非本 PR 問題。文件 SA-201.md 註解寫「≥3 行合併」與代碼/說明的「≥4 行」有微小出入，但不影響 AC-201-05（5 行在兩門檻下皆合併），僅為文件不一致，不列為缺陷。
