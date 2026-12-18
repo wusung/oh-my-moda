@@ -7,6 +7,7 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 mod context;
+pub mod keybindings;
 pub mod sandbox;
 pub mod plugin_redirects;
 pub mod checkpoint;
@@ -936,7 +937,6 @@ impl Settings {
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
 
-    /// Get the effective model name.
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
