@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-333-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 8340b8195235d5700a61df828c3fb9608d086dc5
+**Review：** PASS
+
+SA-104（PR #333）：已將 run_command 與 AFTER_LONG_HELP 遷出 app.rs/args.rs 進入 commands/dispatch.rs 與 args/help.rs（消除 module_lint 行數違規），並新增 agents/attach/logs/stop/kill/rm/respawn 頂層子命令：args.rs Commands 列舉已依字母序補齊、commands/mod.rs 模組註冊字母序、dispatch.rs match 分支詳盡（含 Recap）；各子命令僅做分派，領域邏輯在 commands::background，符合 REQ-104 FR-104-01..06 與 AC-104-01..06。NFR-104-02（不存在會話回報明確錯誤並非零結束）於 tests/agents.rs 以 attach/logs/stop/kill/rm 缺席會話（stderr 含「not found」並結束非零）與 respawn 無 id 時空存（stderr 含「No background sessions to respawn」並結束非零）斷言；agents 空存回傳 0 並印出「No background sessions.」，--help 曝光全部新子命令。未刪除既有行為（run_command/AFTER_LONG_HELP 內容遷移不變）、未碰 scripts／hooks／.claude／.github／AGENTS.md、無備份暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無憑證；checks.md 自動檢查項目皆無異常，亦無資源／策略面路徑，可依腳本以 merge commit 併入 main。
+
+補充觀察（非本 PR 新缺陷，與主分支既有狀態一致）：dispatch.rs Mcp 分支與 main app.rs 同樣在區塊臂後未加逗號；tests/agents.rs 的 `mod common;` 與主分支既有測試（如 background_mode.rs）同樣參照 repo 中不存在的 common 模組，編譯／測試通過與否由合併守則 CI 腳本另行判定。

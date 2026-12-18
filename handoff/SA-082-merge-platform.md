@@ -33,3 +33,5 @@ b3633faeb SA-082: Redo 原始碼已含 AC-062-06 修復（不存在 id 非零退
 - AC-062-01~05：依 PM 判定不實作，不在此 PR 範圍；詳見 docs/acceptance/SA-082.md PM 判定段。
 
 本輪不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
+
+**已合入：** PR #336 fba14da538d35c851c5957ecdb3f5c57686365b1（pr_merge.py）
