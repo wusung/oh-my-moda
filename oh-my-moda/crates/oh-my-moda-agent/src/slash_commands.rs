@@ -571,7 +571,7 @@ impl SkillManager {
         let response = match parts.get(1).copied() {
             None => match statusline::read_settings_object(&path) {
                 Ok(root) => match root.get("statusLine") {
-                    Some(sl) => format!("statusLine：{sl}"),
+                    Some(sl) => format!("statusLine：{}", serde_json::to_string(sl)?),
                     None => "目前未設定 statusLine。".to_string(),
                 },
                 Err(e) => format!("讀取 settings 失敗：{e}"),
