@@ -52,3 +52,20 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，CI run 50272270130（release/v0.7.0 @ c7a6ebbf0，含 SA-180 backport、SA-049 #317、SA-053 #318、SA-058 #320、SA-073 #323、SA-074 #325）**CI PASS**，程式碼無編譯/測試問題（build-test success）。出版阻斷不是 SA-180 程式碼缺陷，而是 **release pipeline 問題**：deploy 失敗原因為 `release-bin skipped`，沒有可用的 CI 執行檔可供下載（deploy-ommd.sh 需要 release-bin artifact，本機不編譯）。
+
+**CI 狀態（Evidence）：**
+- changes success, deps success, fmt success, build-test success, windows-build failure（非阻塞）
+- lint failure（不阻擋 CI PASS 判定）
+- scripts-e2e in_progress（不阻礙 CI PASS）
+- release-bin **skipped** → deploy-ommd.sh 找不到 CI 執行檔 → `DEPLOY FAIL 沒有可用的 CI 執行檔`
+- **CI PASS 50272270130**
+
+**lint failure 與 SA-180：** 上一輪 SA-180 的 lint/build-test failure 已在本地回放確認為 `permission_gate()` MCP 參數級規則比對問題，但本輪 build-test 已 success，表示該問題已不再阻礙編譯/測試。ci-result.sh 判定 CI PASS，lint failure 不導致 CI FAIL。
+
+**裁決：** **CI PASS，不需修程式碼，不需派 swe。** 出版阻斷是 release pipeline 配置問題（release-bin skipped），非 SA-180 程式缺陷。建議 release.sh / deploy 角色調查 release-bin 為什麼在 release/v0.7.0 上被 skipped（可能是 CI job 條件或 release.sh 觸發邏輯），並確保 release-bin 能產出 oomd-release artifact 供下載。
+
+**不需修：** main 分支、v0.7.0-rc.4、release/v0.7.0、SA-180 backport（build-test 已通過）、windows-build（非阻塞）。
+
+**關聯：** backport 分支 `SA-180-backport-v0.7.0`，head `198167e5f`，已 seal。swe-20261715 已派工（前一輪），但本輪 CI 已 PASS，該 swe 可確認無需修改後結束。
