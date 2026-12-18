@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-338-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 435d06fbb49185501c660fb364d6bd3b50164961
+**Review：** PASS
+
+SA-104（PR #338）：將 `run_command` 從 `app.rs` 遷入 `commands/dispatch.rs` 並以 `pub(crate) use` 重出，`AFTER_LONG_HELP` 遷入 `args/help.rs`，新增 `agents/attach/logs/stop/kill/rm/respawn` 七個頂層子命令並註冊於 `args.rs` `Commands` 列舉、`commands/mod.rs`（字母序）與 `dispatch.rs` match 臂，行為與既有 `run_command` 完全保留，未刪除既有行動；補 `tests/agents.rs` 8 筆整合測試（AC-104-01 `agents` 空存列結束碼 0；NFR-104-02 attach/logs/stop/kill/rm 對不存在會話回傳明確錯誤並非零；AC-104-06 `respawn` 不帶 id 回報無可重新生成會話並非零；`--help` 曝光新子命令），對標 REQ-104 FR-104-01~06 與 Claude Code 行為。docs/notes/swe/SA-104.md 補寫三節（swe-20261731/36/38）。自動檢查：無 crates/ 外 .rs、無備份／暫存檔、無巢狀重複目錄、無 scripts／hooks／.claude／.github／AGENTS.md 變動、無衝突標記、無憑證。未見邏輯錯誤、使用者輸入 unwrap/panic 或吞掉錯誤，亦無與任務無關的改動。實作符合 REQ-104 驗收條件 AC-104-01~06 與 NFR-104-02，判定 PASS。
