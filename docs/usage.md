@@ -665,3 +665,19 @@ ommd --autocompact disabled
 ```
 
 （對應 SA-107 / REQ-107）
+
+### /recap Session recap（對應 SA-111 / REQ-092）
+
+`/recap` 印出單行會話摘要，嚴格以 `cap_chars` 硬上限 400 字元截斷（FR-092-03 / AC-092-03），不受自動 recap 開關影響，手動隨時可用（FR-092-04）。
+
+- `ommd recap --session-id <uuid>`：輸出單行摘要，長度不超過 400 字元，讀取失敗靜默降級（NFR-092-01）。
+- 自動 recap：由 `AutoRecap` 狀態機實作，閒置 ≥3 分鐘且 ≥3 回合後顯示，同一會話不重複顯示（never twice in a row），摘要純本機產生（FR-092-01/02）。
+- 目前 `sessionRecap` 設定與 `/config` 關閉開關尚未 wiring（相依 REQ-011-config-layers / REQ-022-betas），預設開啟行為不受影響。
+
+使用範例：
+```bash
+ommd /recap
+ommd recap --session-id <uuid>
+```
+
+（對應 SA-111 / REQ-092）

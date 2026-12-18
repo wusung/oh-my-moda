@@ -23,6 +23,7 @@ pub(crate) mod mcp;
 pub(crate) mod memory;
 pub(crate) mod purge;
 pub(crate) mod plugin;
+pub(crate) mod recap;
 pub(crate) mod respawn;
 pub(crate) mod rm;
 pub(crate) mod sandbox;

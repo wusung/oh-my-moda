@@ -133,7 +133,6 @@ pub struct Args {
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
-
     /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
     /// The scratchpad mechanism (directory creation, permission exemption,
     /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
@@ -193,7 +192,6 @@ pub struct Args {
     /// (REQ-058 / AC-058-02).
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_chrome: bool,
-
     /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_session_persistence: bool,
@@ -477,6 +475,8 @@ pub(crate) enum Commands {
     Doctor,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// Show a one-line summary of the session's progress (REQ-092).
+    Recap,
     /// 重新生成指定的背景會話；未指定 id 則重新生成最後一個會話（REQ-104 FR-104-06；對標 `claude respawn`）。
     Respawn { id: Option<String> },
     /// 移除指定的背景會話（REQ-104 FR-104-05；對標 `claude rm`）。
