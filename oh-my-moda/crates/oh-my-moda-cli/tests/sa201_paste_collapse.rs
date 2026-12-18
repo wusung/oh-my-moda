@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use std::env;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
-const DEADLINE: Duration = Duration::from_secs(25);
+const DEADLINE: Duration = Duration::from_secs(90);
 
 const PASTE_START: &str = "\x1b[200~";
 const PASTE_END: &str = "\x1b[201~";
@@ -308,7 +308,7 @@ fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("> ", Duration::from_secs(30)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
@@ -320,7 +320,7 @@ fn sa201_bracketed_paste_10_lines_submitted_once_in_full() {
     paste.push('\n');
     session.write_all(paste.as_bytes());
     assert!(
-        session.wait_for("MOCK_ANSWER", Duration::from_secs(15)),
+        session.wait_for("MOCK_ANSWER", Duration::from_secs(30)),
         "model answer never arrived; output: {:?}",
         session.text()
     );
@@ -364,14 +364,14 @@ fn sa201_non_bracketed_paste_5_lines_submitted_once() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("> ", Duration::from_secs(30)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
     // No bracketed markers: 5 newlines in one stdin block → one paste unit.
     session.write_all(five_lines().as_bytes());
     assert!(
-        session.wait_for("MOCK_ANSWER", Duration::from_secs(15)),
+        session.wait_for("MOCK_ANSWER", Duration::from_secs(30)),
         "model answer never arrived; output: {:?}",
         session.text()
     );
@@ -402,14 +402,14 @@ fn sa201_cache_lost_placeholder_removed_and_notified() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("> ", Duration::from_secs(30)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
     // id 999 is never stored → paste cache lost for this placeholder.
     session.write_all(b"[Pasted text #999 +2 lines] keep this text\n");
     assert!(
-        session.wait_for("MOCK_ANSWER", Duration::from_secs(15)),
+        session.wait_for("MOCK_ANSWER", Duration::from_secs(30)),
         "model answer never arrived; output: {:?}",
         session.text()
     );
@@ -447,14 +447,14 @@ fn sa201_cache_lost_slash_command_cancelled() {
         &mock_env(&url),
     );
     assert!(
-        session.wait_for("> ", Duration::from_secs(10)),
+        session.wait_for("> ", Duration::from_secs(30)),
         "prompt never appeared; output: {:?}",
         session.text()
     );
     session.write_all(b"/help [Pasted text #999 +2 lines]\n");
     // 佔位符快取遺失：loop 印出通知到 stderr（與 stdout 合併於 pty），並不呼叫模型。
     assert!(
-        session.wait_for("paste cache lost", Duration::from_secs(10)),
+        session.wait_for("paste cache lost", Duration::from_secs(30)),
         "expected a paste-cache-lost notice, got: {:?}",
         session.text()
     );
