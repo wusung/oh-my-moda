@@ -15,11 +15,16 @@ pub fn task_from_cwd(cwd: &Path) -> Option<String> {
         .map(|n| n.to_string())
 }
 
-/// fail-closed 對應驗證：session task 與 cwd task 必須相符。
+/// fail-closed 對應驗證：session task 與 cwd task 必須相符，否則拒絕跨任務復用。
+///
+/// 規則：
 /// - 兩者皆 None：相符（舊記錄皆無 task 資訊，維持舊行為）。
 /// - 兩者皆 Some：相當時相符，否則不相符（跨任務，拒絕復用）。
 /// - session None、cwd Some：session 任務未知，不阻擋，由 cwd/name 隔離保護。
 /// - session Some、cwd None：session 有明確任務但目前非工作樹，不相符（拒絕）。
+///
+/// 僅 `session Some、cwd Some 且不相等` 會回傳 `false`；其餘皆視為可復用，
+/// 避免將舊格式記錄（task = None）誤判為跨任務而拒絕正常復用。
 pub fn task_compatible(session_task: &Option<String>, cwd_task: &Option<String>) -> bool {
     match (session_task, cwd_task) {
         (None, None) => true,
