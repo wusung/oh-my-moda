@@ -250,6 +250,16 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 （對應 D-022 / REQ-010）
 
+### session list 列出前台／非互動 session（D-008）
+
+`ommd session list` 已修復不列出前台／非互動 session 的缺陷（D-008）：
+
+- `--print` 建立的 session 會出現在 `ommd session list` 的 `Stored sessions:` 區塊，印出 session id 與起訖時間。
+- `ommd --resume <id>` 可非互動續接該 session，走 app.rs `load_existing` 並印 `Session: <id> (loaded)`。
+- 既存 `session attach`／`session logs`／`session stop`／`session rm` 等行為不變。
+
+（對應 D-008）
+
 ### 互動模式非法 UTF-8 輸入（D-020）
 
 `ommd` 互動模式下的非法 UTF-8 輸入不再終止 session：
