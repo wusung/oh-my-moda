@@ -27,3 +27,5 @@
 246aab3b5 MAIN-CI-fail-4fd9927e7bb1: 驗證 autocompact 測試暫存檔名唯一性已修正（SA-100，042fec1d7），無程式碼變更
 
 **驗收條件：** `cargo check --workspace --tests` 編譯通過；`cargo test --workspace --no-fail-fast` 目標測試通過；CI 仍為最終判定。不合併、不直接執行 gh、不 prompt platform；推進器之後關本 tab。
+
+**已合入：** PR #377 9a27a96116398809b3ea454533b48f82297daa4d（pr_merge.py）
