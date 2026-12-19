@@ -12,3 +12,9 @@
 5. 在本檔 Reply 寫 commit hash 與兩項 PASS/FAIL 摘要，`herdr agent prompt wD:pT` 通知 lead。
 
 **Reply:**
+- qa（2026-12-20）：Step 1 `ommd --version` → `oh-my-moda-cli 0.8.0-rc.6`。
+- D-036：依使用者指示**不驗**（PM 已判 FAIL 轉 Redo，見 5f8a9f6e8）。
+- D-037：commit **3e51d9969**，/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-037.md → **QA 實測：PASS（待 PM 判定）**
+  - SA-137.sh PASS 1～6（#2：subagent 模型請求數 2、收到 tool_result、output=SUBAGENT_TURN_CONTINUED）
+  - 真實模型（moda_env，假 HOME）：主 agent 只呼叫 Agent ×1；strace execve 有 `sh -c "cat nonce.txt"`；Agent tool_result output＝隨機 nonce `D037-fe5d568278f9`，status completed
+  - 附帶觀察：模型猜 subagent_type（general-purpose／fork／claude）都回 Unknown agent type，非本單範圍，交 PM 裁定。
