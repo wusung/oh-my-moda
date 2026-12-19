@@ -225,11 +225,11 @@
 | AX 螢幕閱讀器 | 支援蘋果輔助功能（AX）螢幕閱讀器【來源: ommd --help】 | 未實作 | M2 | REQ-023-ax-screen-reader.md |
 
 ## 雲端和遠端功能
-| 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 未實作 | M2 | REQ-025-cloud.md |
+| 雲端整合 | 支援雲端服務整合【來源: ommd --help】 | 重複：與 REQ-103-cloud.md 重複，正本為 REQ-103（SA-103） | — | REQ-025-cloud.md |
 | 更新指令 | 提供自我更新功能的指令【來源: ommd --help】 | 未實作 | M3 | REQ-105-update-command.md |
 | 雲端排程任務 | 在雲端環境中建立和管理排程任務【來源: ommd --help】 | 未實作 | M3 | REQ-106-schedule-cloud-tasks.md |
 | VSCode Insiders 整合 | 支援與 VSCode Insiders 的整合【來源: ommd --help】 | 未實作 | M2 | REQ-107-vscode-insiders.md |
-| 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 未實作 | M2 | REQ-205-remote-development.md |
+| 遠端開發 | 支援遠端開發環境【來源: ommd --help】 | 不採用：PM 2026-12-20 裁決，Claude Code CLI 無 --ssh／遠端開發旗標（對標原則），不立任務 | — | REQ-205-remote-development.md |
 | 遠端控制客戶端 | 連接到遠端控制伺服器【來源: ommd --help】 | 未實作 | M2 | REQ-208-remote-control-client.md |
 
 ## 裝置碼流程
