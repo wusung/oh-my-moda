@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-364-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5af4699b8526c02e70b00a07ce9bb099f8da23d4
+**Review：** PASS
+
+FIX-tmp-leak-tests-swe-20261784：29 個測試檔的隔離目錄建置已由 `std::env::temp_dir().join(format!(...))` + 手動 `create_dir_all` 改為 `tempfile::TempDir`（RAII，Drop 時自動 `remove_dir_all`，不再留在 /tmp tmpfs）；`instance.rs` 的假 herdr 目錄改以 `OnceLock<TempDir>` 於進程結束時清理，避免併行測試互相覆寫可執行檔。不動主幹程式碼、不碰 scripts／hooks，無備份暫存檔、無巢狀重複目錄、無憑證，符合驗收條件（`cargo test --workspace --no-fail-fast` 0 失敗，sa201 PTY 偶發超時為預先存在環境抖動；`ls /tmp | rg -c '^ommd-'` 執行後不增加）。
