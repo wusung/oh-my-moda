@@ -642,7 +642,8 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 
 `/context [all]` 以彩色網格視覺化目前 context window 的使用情況，顯示各類佔用（工具輸出、memory/AGENTS.md、對話歷史、system prompt）的比例、最佳化建議，以及接近／超過上限時的警告與可釋放空間的指令。
 
-- 預設模式：壓縮顯示，維持可讀性（終端寬度不足時降級為列表形式）。
+- 預設模式：壓縮顯示，維持可讀性。
+- 窄終端降級：網格需 62 欄；寬度不足 62 欄時改輸出列表，每行不超過終端寬度，建議文字依顯示寬度（中日韓字元算 2 欄）在空白處換行。寬度來源依序為 `COLUMNS` 環境變數、TTY 實際寬度、預設 80（輸出導向檔案時用 `COLUMNS` 指定寬度）。
 - `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
 - 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
 - 輸出包含目前模型的 context window 大小與剩餘 token 數。
@@ -654,6 +655,7 @@ system prompt 環境資訊注入將執行環境的相關資訊注入 system prom
 ```bash
 ommd /context
 ommd /context all
+COLUMNS=60 ommd context all > context.txt   # 以 60 欄寬輸出列表形式
 ommd /compact "保留與當前任務相關的關鍵資訊"
 ```
 
