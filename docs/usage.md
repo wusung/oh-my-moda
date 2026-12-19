@@ -907,6 +907,24 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-032）
 
+### 模型連線逾時（D-033）
+
+ommd 呼叫模型端點不再設 30 秒總時限，長時間的回應（例如 `ommd auto-mode critique`、超過 30 秒的串流）不會被中途切斷。改用兩種逾時：
+
+| 逾時 | 預設 | 意義 | 覆寫用環境變數 |
+|---|---|---|---|
+| 連線逾時 | 10 秒 | 建立連線的上限 | `OMMD_MODEL_CONNECT_TIMEOUT_SECS` |
+| 讀取逾時 | 120 秒 | 兩次收到資料之間的閒置上限（非總時長） | `OMMD_MODEL_READ_TIMEOUT_SECS` |
+
+- 後端完全不回應時，在讀取逾時後以 `read timeout` 錯誤結束，錯誤訊息會帶出可覆寫的環境變數名稱。
+- 環境變數為空、0 或非數字時沿用預設值。
+
+```bash
+OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速端點放寬閒置上限
+```
+
+（對應 D-033）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
