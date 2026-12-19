@@ -32,22 +32,16 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(15);
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa153-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa153-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -147,6 +141,9 @@ fn text_response(text: &str) -> String {
 
 struct Fixture {
     requests: Arc<Mutex<Vec<String>>>,
+    _home: TempDir,
+    _work: TempDir,
+    _memory: TempDir,
     home: std::path::PathBuf,
     work: std::path::PathBuf,
 }
@@ -169,20 +166,20 @@ fn fixture(
     let mut cmd = Command::new(BIN);
     cmd.arg("--print")
         .arg("run the requested tool then reply done")
-        .env("HOME", &home)
-        .env("OMMD_MEMORY_DIR", &memory)
+        .env("HOME", home.path())
+        .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
         .env_remove("MODA_API_KEY")
         .env_remove("OMMD_MANAGED_SETTINGS_FILE")
-        .current_dir(&work)
+        .current_dir(work.path())
         .stdin(Stdio::null()) // non-TTY: never an interactive terminal
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     match settings_content {
         Some(content) => {
-            let settings_path = home.join("settings.json");
+            let settings_path = home.path().join("settings.json");
             std::fs::write(&settings_path, content).expect("write settings fixture");
             cmd.env("OMMD_SETTINGS_FILE", &settings_path);
         }
@@ -194,11 +191,16 @@ fn fixture(
         cmd.arg("--permission-prompts").arg(p);
     }
     let child = cmd.spawn().expect("spawn ommd");
+    let home_path = home.path().to_path_buf();
+    let work_path = work.path().to_path_buf();
     (
         Fixture {
             requests,
-            home,
-            work,
+            _home: home,
+            _work: work,
+            _memory: memory,
+            home: home_path,
+            work: work_path,
         },
         child,
     )
@@ -234,7 +236,8 @@ fn captured_bodies(requests: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 
 #[test]
 fn ac153_02_deny_rule_blocks_bash_and_reports_rule() {
-    let marker = isolated_dir("ac153-02-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-02-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let settings = r#"{"permissions": {"deny": ["Bash(touch *)"]}}"#;
     let script = vec![
@@ -283,7 +286,8 @@ fn ac153_02_deny_rule_blocks_bash_and_reports_rule() {
 
 #[test]
 fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
-    let marker = isolated_dir("ac153-04-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-04-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // Truncated JSON: whole-file parse failure => fail-closed.
     let settings = r#"{"permissions": {"deny": ["#;
@@ -329,7 +333,8 @@ fn ac153_04_unparseable_settings_fail_closed_even_with_auto() {
 
 #[test]
 fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
-    let marker = isolated_dir("ac153-08-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-08-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // ask 規則命中；--print 預設（D-006 起）為 deny prompts，且 ask 在非互動一律拒絕。
     let settings = r#"{"permissions":{"ask":["Bash(touch *)"]}}"#;
@@ -375,7 +380,8 @@ fn ac153_08_ask_rule_denies_in_print_mode_and_loop_continues() {
 
 #[test]
 fn ac153_06_deny_prompts_refuses_and_continues() {
-    let marker = isolated_dir("ac153-06deny-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-06deny-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // No settings file: valid defaults; --permission-prompts deny.
     let script = vec![
@@ -420,7 +426,8 @@ fn ac153_06_deny_prompts_refuses_and_continues() {
 
 #[test]
 fn ac153_06_user_prompts_non_tty_fails_fast() {
-    let marker = isolated_dir("ac153-06-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("ac153-06-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     // No settings file: valid defaults, permissions not fail-closed.
     let script = vec![
@@ -462,7 +469,8 @@ fn ac153_06_user_prompts_non_tty_fails_fast() {
 /// on stderr, and the loop continues to a final answer.
 #[test]
 fn d006_print_without_flag_defaults_to_deny() {
-    let marker = isolated_dir("d006-default-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("d006-default-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let script = vec![
         tool_use_response(
@@ -513,7 +521,8 @@ fn d006_print_without_flag_defaults_to_deny() {
 /// call runs even though no settings file exists.
 #[test]
 fn d006_print_with_auto_opt_in_allows_tool() {
-    let marker = isolated_dir("d006-auto-marker").join("marker.txt");
+    let _marker_dir = isolated_dir("d006-auto-marker");
+    let marker = _marker_dir.path().join("marker.txt");
     let marker_str = marker.to_str().unwrap().to_string();
     let script = vec![
         tool_use_response(

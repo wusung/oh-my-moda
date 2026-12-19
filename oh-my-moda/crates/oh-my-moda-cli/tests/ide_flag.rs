@@ -8,21 +8,15 @@
 use std::fs;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn tmp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-ide-test-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    dir
+fn tmp_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-ide-test-{tag}-"))
+        .tempdir()
+        .expect("create temp dir")
 }
 
 /// AC-041-01 / FR-041-03: with an IDE binary on PATH, `--ide --print "test"`
@@ -30,9 +24,9 @@ fn tmp_dir(tag: &str) -> PathBuf {
 #[test]
 fn ide_flag_invokes_detected_code_binary() {
     let dir = tmp_dir("fake-code");
-    let bin_dir = dir.join("bin");
+    let bin_dir = dir.path().join("bin");
     fs::create_dir_all(&bin_dir).expect("create bin dir");
-    let log = dir.join("code-invocations.log");
+    let log = dir.path().join("code-invocations.log");
 
     let script_path = bin_dir.join("code");
     fs::write(
@@ -84,7 +78,7 @@ fn ide_flag_without_ide_falls_back() {
 
     let output = Command::new(BIN)
         .args(["--ide", "--print", "test"])
-        .env("PATH", &dir)
+        .env("PATH", dir.path())
         .stdin(Stdio::null())
         .output()
         .expect("failed to spawn ommd");
