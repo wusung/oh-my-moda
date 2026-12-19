@@ -15,13 +15,13 @@
 
 | Claude Code 行為（來源：`claude --help` 及各子命令 `--help`） | ommd 現況（已部署實測） | 狀態 | 對應 REQ／backlog |
 |---|---|---|---|
-| `Usage: claude [options] [command] [prompt]`（位置參數即 prompt） | `ommd "什麼問題"` → 進入互動，以問題為第一句；bare `ommd` TTY 時進入互動 REPL、非 TTY 印 usage 並 exit 2；usage 顯示 `ommd [OPTIONS] [COMMAND]` | ✅ | BOOT-1（PARITY 範圍）；REQ-012 |
-| `-p, --print` boolean，搭配位置 prompt 非互動印出後退出；`--output-format text/json/stream-json` | `-p/--print` 為 boolean（位置參數或 stdin 做 prompt）；`--output-format text/json/stream-json` 均可用 | ✅ | REQ-012（基本對齊；stream-json 事件細節見待寫清單 (1)） |
-| `-c, --continue`、`-r, --resume [value]`：續接最近／指定 session | 兩者皆存在（`--continue` 接當前目錄最近會話；`--resume` 依 ID/名稱或開選擇器）；`--session-id` 亦可用 | ✅ | REQ-010 |
+| `Usage: claude [options] [command] [prompt]`（位置參數即 prompt） | `ommd "什麼問題"` → `error: unrecognized subcommand '什麼問題'`；bare `ommd` 印 `Hello, moda!` + help 後退出（非 TTY 與 `script -qec` pty 皆實測）；usage 列 `ommd [OPTIONS] [COMMAND]`、執行檔名顯示 `oh-my-moda-cli` | ❌ | BOOT-1 補充（PARITY 範圍）；REQ-012（AC-012-01 語意不符） |
+| `-p, --print` boolean，搭配位置 prompt 非互動印出後退出；`--output-format text/json/stream-json` | `--print <PRINT>` 為**必帶值**旗標（`ommd --print "What is 2+2?"` 實測輸出 `4`）；無 `--output-format` 旗標 | 🟡 | REQ-012（實作與 AC-012-03 不符） |
+| `-c, --continue`、`-r, --resume [value]`：續接最近／指定 session | 無此旗標；僅有 `--session-id <UUID>`（見 §9） | ❌ | REQ-010 |
 | `--model <model>`、`--fallback-model`、`--effort`、`--max-budget-usd` | 有 `--model`；`--fallback-model`／`--effort`／`--max-budget-usd` 不存在 | 🟡 | REQ-013、REQ-029（`--fallback-model`）、BOOT-1b（已部署）；`--effort` 改由 REQ-179 對照（取代 REQ-029 對 `--effort` 之範圍，2026-12-05） |
 | `--version` → `2.1.337 (Claude Code)` | `--version` → `oh-my-moda-cli 0.1.0`（可用，但字串與平台命名不符 Claude Code 格式） | 🟡 | BOOT-1 補充（Usage/品牌字串） |
 | `--help` exit 0 | `--help` exit 0，內容完整 | ✅ | — |
-| 子命令：`mcp`、`plugin\|plugins`、`agents`、`auth`、`doctor`、`update\|upgrade`、`agents`、`import`、`setup-token`、`accept-program`、`install`、`purge`、`auto-mode`、`ultrareview`、`gateway`、`assistant`、`attach`（背景 session） | ommd 子命令已含 `mcp`、`plugin`、`agents`、`auth`、`doctor`、`update`、`install`、`purge`、`auto-mode`、`session`、`memory`、`help` 等；`ultrareview`/`gateway`/`assistant` 為平台內部（P2） | 🟡 | REQ-005／REQ-063；子命令基本齊全，`auth` 屬 moda 平台例外 |
+| 子命令：`mcp`、`plugin\|plugins`、`agents`、`auth`、`doctor`、`update\|upgrade`、`agents`、`import`、`setup-token`、`accept-program`、`install`、`purge`、`auto-mode`、`ultrareview`、`gateway`、`assistant`、`attach`（背景 session） | ommd 子命令僅：`forward-subagent`、`agent-prompt`、`subagent`、`instance`、`session`、`memory`、`help`；無 `mcp`／`plugin`／`agents`／`auth`／`doctor`／`update` | ❌ | REQ-005（MCP 子命令）、REQ-063（plugin）、P1/P2；`auth` 屬 moda 平台可列例外但**未經 PM 核准** |
 | `claude session`（無此子命令；`claude session --help` 印出頂層 help） | `ommd session` 存在（`ommd session list` → `No background sessions.`） | 🟡（ommd 多出 moda 專用子命令） | —（moda 擴充，需在對標表中標註「平台擴充」） |
 | `claude instance`（無此子命令） | `ommd instance` 存在（常駐 moda session 管理；本任務依交接單**未實測**） | 🟡（moda 擴充） | moda 平台擴充 |
 | `claude config`／`claude config list`（設定管理） | 無 | ❌ | REQ-011（settings 階層） |
@@ -30,11 +30,11 @@
 
 | Claude Code 行為 | ommd 現況（實測） | 狀態 | 對應 |
 |---|---|---|---|
-| bare `claude` 進入互動 REPL（TTY 時） | bare `ommd` TTY 時進入互動 REPL（`Type /help for available commands.`）；非 TTY 無 prompt 則印錯誤並 exit 2 | ✅ | BOOT-1（預設互動）／PARITY Scope 1 |
-| 互動中輸入 `/help` 看命令、`/exit` 或 Ctrl-D 退出 | 有 `/help`、`/exit`、`/model`、`/resume`、`/clear`、`/compact` 等；Ctrl-D / `/exit` 退出 | ✅ | BOOT-1 補充；REQ-003 |
+| bare `claude` 進入互動 REPL（TTY 時） | bare `ommd` 價值「Hello, moda!」+ help 後**退出**（pty 實測相同） | ❌ | BOOT-1（預設互動）／PARITY Scope 1 |
+| 互動中輸入 `/help` 看命令、`/exit` 或 Ctrl-D 退出 | 無法進入互動，全數不存在 | ❌ | BOOT-1 補充；REQ-003 |
 | 互動中狀態列／提示字元、Vim 模式、Ctrl-R 歷史 | 不存在 | ❌ | P2 |
 | 非互動 pipe：`echo x \| claude -p …` | `… \| ommd --print x` 可工作（旗標帶值語意） | 🟡 | REQ-012 |
-| Usage/help 顯示正確執行檔名（`claude …`） | `Usage: ommd [OPTIONS] [COMMAND]`，執行檔名顯示 `ommd` | ✅ | BOOT-1 補充 |
+| Usage/help 顯示正確執行檔名（`claude …`） | 顯示 `ommd [OPTIONS] [COMMAND]` 但內文 `Usage of oh-my-moda-cli` | 🟡 | BOOT-1 補充 |
 
 ## 3) 斜線命令（互動內）
 
@@ -55,7 +55,7 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 
 | Claude Code 行為 | ommd 現況（實測） | 狀態 | 對應 |
 |---|---|---|---|
-| 內建工具集（Read/Edit/Write/Bash/Glob/Grep/WebFetch/WebSearch/Task/NotebookEdit…） | Read/Write/Edit/Bash/Glob/Grep/WebFetch 已註冊並可在 `--print` 工具迴圈中使用（Boot-2 測試通過） | ✅ | BOOT-2（核心工具已對齊） |
+| 內建工具集（Read/Edit/Write/Bash/Glob/Grep/WebFetch/WebSearch/Task/NotebookEdit…） | `ommd --print "請用 Bash 工具執行 echo parity-tool-test 並回傳輸出"` → 模型回覆「我這裡沒有可用的 Bash 工具」 | ❌ | BOOT-2（Pending） |
 | 工具權限提示（每次 Bash/Edit 詢問） | 無工具，無從觸發；`--permission-prompts` 旗標存在但語意無著力點 | ❌ | BOOT-2；REQ-002/003/019/043 |
 | Task 工具（子代理派生） | ommd 有 `subagent`／`agent-prompt`／`forward-subagent` 子命令（moda 實作），與 CC Task 工具語意未對齊、未實測可用 | 🟡 | REQ-006／REQ-035／REQ-039／REQ-071 |
 | `NotebookEdit` | 不存在 | ❌ | P2 |
@@ -73,7 +73,7 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 
 | Claude Code 行為 | ommd 現況 | 狀態 | 對應 |
 |---|---|---|---|
-| `settings.json` hooks：PreToolUse／PostToolUse／Notification／Stop／SubagentStop／SessionStart/End…，可執行 shell 命令並阻擋工具呼叫 | 有 hooks 註冊點（PreToolUse/Stop 等），`--print` 路徑已啟用 hook pipeline（Boot-3 測試通過） | ✅ | BOOT-3（PreToolUse/Stop 已對齊）；REQ-004／REQ-030 |
+| `settings.json` hooks：PreToolUse／PostToolUse／Notification／Stop／SubagentStop／SessionStart/End…，可執行 shell 命令並阻擋工具呼叫 | ommd 無 settings 階層、無 hooks 註冊點；BOOT-3（Pending）即為此缺口；repo 內 `scripts/hooks/*.sh` 是 **Claude Code 側** 的 hooks，ommd 無法載入 | ❌ | BOOT-3（Pending）；REQ-004／REQ-030／REQ-113／REQ-118／REQ-119 |
 | `--include-hook-events`（stream-json 輸出 hook 事件） | 旗標不存在 | ❌ | REQ-040 |
 | hooks 逾時／blocking 判定 | 不存在 | ❌ | REQ-004 |
 
@@ -92,7 +92,7 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 
 | Claude Code 行為 | ommd 現況（實測） | 狀態 | 對應 |
 |---|---|---|---|
-| 啟動時自動載入專案根目錄 `CLAUDE.md` 並納入系統提示 | 啟動時自動載入專案根目錄 `CLAUDE.md`（五層階層：user→project→project/.claude→local→local/.claude）並納入系統提示（claudemd_injection 測試通過） | ✅ | REQ-008（FR-008-01..08） |
+| 啟動時自動載入專案根目錄 `CLAUDE.md` 並納入系統提示 | 在 temp dir 放置 `CLAUDE.md`（內容含 `XYZZY-PARITY-42` 標記）→ `ommd --print "What is the magic marker?"` → 模型回 `Unknown` | ❌ | REQ-008（**實作缺口**：REQ 已存在，未實作） |
 | 階層記憶：user（`~/.claude/CLAUDE.md`）＋ project（`./CLAUDE.md`、`./.claude/CLAUDE.md`）＋ local（`CLAUDE.local.md`）合併注入 | 無載入、無階層 | ❌ | REQ-008（現行 REQ 僅寫「專案根目錄」，階層合併缺專屬規格 → 列入待寫清單） |
 | auto memory（`~/.claude/projects/<slug>/memory/MEMORY.md`，跨 session 自動維護） | `ommd memory --project parity-test list` → 正常回傳空清單（命令可用）；輸出格式與 CC auto-memory 目錄結構**未對齊**、無自動寫入證據 | 🟡 | REQ-008 |
 | `#` 快捷鍵把一行加入記憶 | 無互動、不存在 | ❌ | REQ-008 |
@@ -104,10 +104,10 @@ Claude Code 內建（節錄，來源：官方文件、changelog 2.1.329–2.1.33
 
 | Claude Code 行為 | ommd 現況（實測） | 狀態 | 對應 |
 |---|---|---|---|
-| `-c` / `--continue`：續接**當前目錄最近**對話 | 有 `--continue`（續接當前目錄最近對話） | ✅ | REQ-010 |
-| `-r` / `--resume [value]`：依 ID 或名稱恢復、可附搜尋詞，或開選擇器 | 有 `--resume <id\|name>`（依 ID/名稱恢復；bare `--resume` 開選擇器） | ✅ | REQ-010 |
+| `-c` / `--continue`：續接**當前目錄最近**對話 | 無此旗標 | ❌ | REQ-010 |
+| `-r` / `--resume [value]`：依 ID 或名稱恢復、可附搜尋詞，或開選擇器 | 無此旗標 | ❌ | REQ-010 |
 | `--session-id <uuid>`：指定 ID | **存在**：`--session-id 123e4567-e89b-12d3-a456-426655440000` 首次印出 `Session: … (created)`；第二次呼叫同 ID → `(loaded)` | 🟡（旗標可用） | REQ-010 |
-| session 歷史實際回放（模型記得先前內容） | `--session-id` 載入時會把 persisted history 註入模型上下文（`attach_history` 讀取 JSONL 並 seeding recorder） | 🟡 | REQ-010（歷史注入已實作，回放上限待細化） |
+| session 歷史實際回放（模型記得先前內容） | 同一 `--session-id` 先 `--print "記住：代號是 XYZZY-PARITY-99"`，再 `--print "剛才讓你記住的代號是什麼？"` → 模型回 **`None`** → 載入狀態但**上下文未注入**（或僅存 metadata） | ⚠️→❌（功能宣稱與實測不符） | REQ-010／REQ-062／REQ-056／REQ-069／REQ-096 |
 | `--fork-session`（恢復時分叉新 ID） | 不存在 | ❌ | REQ-010 |
 | `--from-pr` / `--pr`（以 PR 關聯恢復 session） | 旗標存在（moda 擴充），語意未實測 | 🟡 | moda 擴充 |
 | `--no-session-persistence` | 存在 | 🟡 | REQ-010 |
