@@ -561,6 +561,7 @@ impl Agent {
             system_parts.push(crate::core_system_prompt::core_system_prompt());
         }
         system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+        system_parts.push(crate::git_pr_flow::git_pr_flow());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
