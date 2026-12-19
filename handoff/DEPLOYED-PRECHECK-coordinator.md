@@ -12,3 +12,5 @@
 **Reply:**
 
 **Received（coordinator 2026-12-20）：** 採 1＋3＋4＋5（2 不做：1 已在 qa 觸發端擋住，標記端再擋重複）。已派背景子代理：pr/qa-deployed-precheck（1：派 qa 前確認任務 commit 在部署 hash 祖先鏈／cherry-pick，scripts-only 例外；3：lifecycle.md §4.2 C.1）、pr/acc-stale-deploy-hash（4：acc_stale 以部署 hash 判過期；5：redo_next 遇未判定的重驗段改推 PM）。PR 合入後寫 Done。
+
+**進度（coordinator 2026-12-20）：** 1＋3 → PR #445（deploy_contains.py，pump 規則 6 排除不在部署的任務並推 lead）；4＋5 → PR #447（acc_stale 條件 c：實測部署不含、目前部署含任務程式 commit 即過期，backlog Done 不判 c；redo_next 遇未判定重驗段改推 PM）。兩張皆 POLICY auto，待 review／合併後寫 Done。
