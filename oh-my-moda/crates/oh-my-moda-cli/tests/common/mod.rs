@@ -6,24 +6,21 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use tempfile::Builder;
 
-static SHARED_HOME: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+static SHARED_HOME: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
 
 /// A temp dir used as HOME for spawned ommd processes so tests never read the
-/// developer's real ~/.claude/settings.json.
+/// developer's real ~/.claude/settings.json. The `TempDir` is held by the
+/// `OnceLock` for the test process lifetime and auto-`remove_dir_all`s on Drop,
+/// so the isolated HOME never leaks into /tmp.
 pub fn isolated_home() -> &'static std::path::Path {
     SHARED_HOME.get_or_init(|| {
-        let dir = std::env::temp_dir().join(format!(
-            "ommd-test-home-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&dir).expect("create isolated HOME");
-        dir
-    })
+        Builder::new()
+            .prefix("ommd-test-home-")
+            .tempdir()
+            .expect("create isolated HOME")
+    }).path()
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {

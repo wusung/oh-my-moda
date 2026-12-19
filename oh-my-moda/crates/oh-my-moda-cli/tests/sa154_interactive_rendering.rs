@@ -16,6 +16,7 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
@@ -30,18 +31,11 @@ fn has_standalone_assistant_label(text: &str) -> bool {
     text.lines().any(|l| l.trim() == "assistant")
 }
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa154-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa154-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -132,10 +126,10 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
     let sessions = isolated_dir(&format!("{tag}-sessions"));
 
     let mut envs: Vec<(String, String)> = vec![
-        ("HOME".into(), home.to_string_lossy().into_owned()),
+        ("HOME".into(), home.path().to_string_lossy().into_owned()),
         (
             "OMMD_SESSIONS_DIR".into(),
-            sessions.to_string_lossy().into_owned(),
+            sessions.path().to_string_lossy().into_owned(),
         ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
     ];
@@ -486,8 +480,8 @@ fn ac154_05_print_mode_has_no_interactive_decorations() {
             .output()
             .expect("spawn ommd --print")
     };
-    let a = run(&home1);
-    let b = run(&home2);
+    let a = run(home1.path());
+    let b = run(home2.path());
     assert!(a.status.success() && b.status.success());
     assert_eq!(
         a.stdout, b.stdout,

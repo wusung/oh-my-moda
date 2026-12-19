@@ -8,22 +8,16 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(15);
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-boot1di-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-boot1di-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 /// Spawn a mock Anthropic Messages API endpoint on 127.0.0.1:0.
@@ -105,8 +99,8 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let home = isolated_dir(&format!("{tag}-home"));
     let sessions = isolated_dir(&format!("{tag}-sessions"));
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+    cmd.env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")

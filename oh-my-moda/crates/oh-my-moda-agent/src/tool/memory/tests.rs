@@ -1,16 +1,11 @@
 use super::*;
+use tempfile::TempDir;
 
-fn tempdir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-d016-{tag}-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
+fn tempdir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-d016-{tag}-"))
+        .tempdir()
+        .expect("create temp dir")
 }
 
 fn home_fixture(base: &Path) -> PathBuf {
@@ -29,11 +24,11 @@ fn expected_dir(home: &Path, root: &Path) -> PathBuf {
 #[test]
 fn repo_root_and_subdir_resolve_to_same_memory_dir() {
     let base = tempdir("repo");
-    let repo = base.join("repo");
+    let repo = base.path().join("repo");
     let nested = repo.join("a/b/c");
     fs::create_dir_all(&nested).unwrap();
     fs::create_dir_all(repo.join(".git")).unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     let from_root = memory_dir_for(&repo, &home).unwrap();
     let from_sub = memory_dir_for(&nested, &home).unwrap();
@@ -44,8 +39,8 @@ fn repo_root_and_subdir_resolve_to_same_memory_dir() {
 #[test]
 fn linked_worktree_shares_main_repo_memory_dir() {
     let base = tempdir("wt");
-    let main_repo = base.join("main");
-    let worktree = base.join("wt-linked");
+    let main_repo = base.path().join("main");
+    let worktree = base.path().join("wt-linked");
     let gitdir = main_repo.join(".git").join("worktrees").join("linked");
     fs::create_dir_all(&gitdir).unwrap();
     // commondir is relative to the worktree gitdir: resolves to main/.git
@@ -58,7 +53,7 @@ fn linked_worktree_shares_main_repo_memory_dir() {
     .unwrap();
     let cwd = worktree.join("sub/dir");
     fs::create_dir_all(&cwd).unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&cwd, &home).unwrap(),
@@ -73,9 +68,9 @@ fn linked_worktree_shares_main_repo_memory_dir() {
 #[test]
 fn worktree_gitfile_with_relative_paths_resolves_to_main_repo() {
     let base = tempdir("wt-rel");
-    let main_repo = base.join("repo");
-    let gitdir = base.join("gitdirs").join("linked");
-    let worktree = base.join("wt-rel");
+    let main_repo = base.path().join("repo");
+    let gitdir = base.path().join("gitdirs").join("linked");
+    let worktree = base.path().join("wt-rel");
     fs::create_dir_all(main_repo.join(".git")).unwrap();
     fs::create_dir_all(&gitdir).unwrap();
     fs::create_dir_all(&worktree).unwrap();
@@ -83,7 +78,7 @@ fn worktree_gitfile_with_relative_paths_resolves_to_main_repo() {
     fs::write(gitdir.join("commondir"), "../../repo/.git\n").unwrap();
     // gitdir relative to the directory holding the .git file
     fs::write(worktree.join(".git"), "gitdir: ../gitdirs/linked\n").unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&worktree, &home).unwrap(),
@@ -94,9 +89,9 @@ fn worktree_gitfile_with_relative_paths_resolves_to_main_repo() {
 #[test]
 fn non_git_directory_derives_from_cwd() {
     let base = tempdir("nogit");
-    let nested = base.join("x/y");
+    let nested = base.path().join("x/y");
     fs::create_dir_all(&nested).unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&nested, &home).unwrap(),
@@ -107,11 +102,11 @@ fn non_git_directory_derives_from_cwd() {
 #[test]
 fn gitfile_without_gitdir_line_falls_back_to_holding_dir() {
     let base = tempdir("broken-gitfile");
-    let holder = base.join("proj");
+    let holder = base.path().join("proj");
     let nested = holder.join("sub");
     fs::create_dir_all(&nested).unwrap();
     fs::write(holder.join(".git"), "not-a-gitdir-line\n").unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&holder, &home).unwrap(),
@@ -126,8 +121,8 @@ fn gitfile_without_gitdir_line_falls_back_to_holding_dir() {
 #[test]
 fn gitfile_with_missing_commondir_falls_back_to_holding_dir() {
     let base = tempdir("no-commondir");
-    let holder = base.join("linked");
-    let gitdir = base.join("gitdir-no-commondir"); // valid dir, no commondir inside
+    let holder = base.path().join("linked");
+    let gitdir = base.path().join("gitdir-no-commondir"); // valid dir, no commondir inside
     fs::create_dir_all(&holder).unwrap();
     fs::create_dir_all(&gitdir).unwrap();
     fs::write(
@@ -135,7 +130,7 @@ fn gitfile_with_missing_commondir_falls_back_to_holding_dir() {
         format!("gitdir: {}\n", gitdir.display()),
     )
     .unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&holder, &home).unwrap(),
@@ -146,14 +141,14 @@ fn gitfile_with_missing_commondir_falls_back_to_holding_dir() {
 #[test]
 fn gitfile_with_unresolvable_gitdir_falls_back_to_holding_dir() {
     let base = tempdir("bad-gitdir");
-    let holder = base.join("linked");
+    let holder = base.path().join("linked");
     fs::create_dir_all(&holder).unwrap();
     fs::write(
         holder.join(".git"),
-        format!("gitdir: {}\n", base.join("does-not-exist").display()),
+        format!("gitdir: {}\n", base.path().join("does-not-exist").display()),
     )
     .unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&holder, &home).unwrap(),
@@ -164,8 +159,8 @@ fn gitfile_with_unresolvable_gitdir_falls_back_to_holding_dir() {
 #[test]
 fn gitfile_with_empty_commondir_falls_back_to_holding_dir() {
     let base = tempdir("empty-commondir");
-    let holder = base.join("linked");
-    let gitdir = base.join("gitdir-empty");
+    let holder = base.path().join("linked");
+    let gitdir = base.path().join("gitdir-empty");
     fs::create_dir_all(&holder).unwrap();
     fs::create_dir_all(&gitdir).unwrap();
     fs::write(gitdir.join("commondir"), "\n").unwrap();
@@ -174,7 +169,7 @@ fn gitfile_with_empty_commondir_falls_back_to_holding_dir() {
         format!("gitdir: {}\n", gitdir.display()),
     )
     .unwrap();
-    let home = home_fixture(&base);
+    let home = home_fixture(base.path());
 
     assert_eq!(
         memory_dir_for(&holder, &home).unwrap(),
@@ -195,7 +190,7 @@ fn project_key_encoding_matches_cli_project_key_for() {
 #[test]
 fn empty_home_yields_none() {
     let base = tempdir("nohome");
-    let cwd = base.join("x");
+    let cwd = base.path().join("x");
     fs::create_dir_all(&cwd).unwrap();
     assert_eq!(memory_dir_for(&cwd, Path::new("")), None);
 }

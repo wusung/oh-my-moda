@@ -20,6 +20,7 @@ use std::net::{TcpListener, TcpStream};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 use assert_cmd::Command as AssertCommand;
 use predicates::prelude::*;
@@ -28,18 +29,11 @@ mod common;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa056-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa056-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn ommd(sessions_dir: &Path) -> AssertCommand {
@@ -59,8 +53,8 @@ fn ac_056_01_interactive_prompt_shows_name_under_pty() {
         .arg("-qec")
         .arg(format!("{BIN} --name mysession --interactive"))
         .arg("/dev/null")
-        .env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_BASE_URL", "http://127.0.0.1:1") // never reached: /exit before any model call
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
@@ -147,8 +141,8 @@ fn ac_056_04_remote_control_session_named_via_handshake() {
         .arg("--remote-control")
         .arg("--name")
         .arg("mysession")
-        .env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+        .env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.path())
         .env("OMMD_REMOTE_KEYS", "test-key")
         .env("OMMD_REMOTE_BIND", format!("127.0.0.1:{port}"))
         .env("OMMD_BASE_URL", "http://127.0.0.1:1") // no model call expected

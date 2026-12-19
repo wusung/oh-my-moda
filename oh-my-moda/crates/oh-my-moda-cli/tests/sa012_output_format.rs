@@ -9,21 +9,15 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa012-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa012-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -183,8 +177,8 @@ fn base_command(tag: &str, base_url: &str) -> Command {
     let home = isolated_dir(&format!("{tag}-home"));
     let memory = isolated_dir(&format!("{tag}-memory"));
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_MEMORY_DIR", &memory)
+    cmd.env("HOME", home.path())
+        .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")
@@ -233,8 +227,8 @@ fn sa012_stdin_prompt_when_no_positional() {
     let memory = isolated_dir("stdin-memory");
     let mut cmd = Command::new(BIN);
     cmd.arg("-p")
-        .env("HOME", &home)
-        .env("OMMD_MEMORY_DIR", &memory)
+        .env("HOME", home.path())
+        .env("OMMD_MEMORY_DIR", memory.path())
         .env("OMMD_BASE_URL", &url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")

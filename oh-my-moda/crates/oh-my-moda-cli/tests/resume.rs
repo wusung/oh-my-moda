@@ -9,25 +9,20 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use tempfile::TempDir;
 use std::sync::{Arc, Mutex};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa010-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa010-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 struct Fixture {
+    _base: TempDir,
     home: PathBuf,
     sessions: PathBuf,
     cwd: PathBuf,
@@ -35,17 +30,13 @@ struct Fixture {
 
 fn fixture(tag: &str) -> Fixture {
     let base = isolated_dir(tag);
-    let home = base.join("home");
-    let sessions = base.join("sessions");
-    let cwd = base.join("cwd");
+    let home = base.path().join("home");
+    let sessions = base.path().join("sessions");
+    let cwd = base.path().join("cwd");
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&sessions).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
-    Fixture {
-        home,
-        sessions,
-        cwd,
-    }
+    Fixture { _base: base, home, sessions, cwd }
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
