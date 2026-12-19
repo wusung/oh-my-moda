@@ -43,4 +43,4 @@ CI PASS 50438519239
 
 全數為 wusung 的 PR 合入與實作提交（MAIN-CI-fail-78fb153c319f 的 autocompact 鍵名修正），無程式碼回歸問題。windows-build failure 與 CI PASS 無關（非阻塞 job）。
 
-**裁決：** **不需修：CI PASS（run 50438519239），唯一 failure 為非阻塞的 windows-build，不導致 CI FAIL。** windows-build 在 main 上長期失敗（agent/config crate 使用 unix-only API，如 std::os::unix、Permissions::from_mode），非本次 commit（MAIN-CI-fail-78fb153c319f autocompact 鍵名修正 PR #368 合入）引入的回歸，不阻擋 main 接續整合與出版。本單結案。
+**不需修：** CI PASS（run 50438519239），唯一 failure 為非阻塞的 windows-build，不導致 CI FAIL。windows-build 在 main 上長期失敗（agent/config crate 使用 unix-only API，如 `std::os::unix`、`Permissions::from_mode`），非本次 commit（MAIN-CI-fail-78fb153c319f autocompact 鍵名修正 PR #368 合入）引入的回歸，不阻擋 main 接續整合與出版。本單結案。
