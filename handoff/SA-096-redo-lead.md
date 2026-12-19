@@ -17,3 +17,5 @@
 **Step 1：** 已確認 backlog SA-096 狀態為 Redo（line 140，`grep -n "^| SA-096 |" ...` 輸出：`| SA-096 | sa | Status line | Redo | Medium | lead (flow line) | ...`）。
 **Step 2：** **Received：** SA-096-redo（Task ID SA-096，狀態 Redo，Medium，lead flow line；backlog line 140 已標 Redo）。
 **Step 3：** **Done。** SA-096-redo 已完成：依 coordinator 指示以 <TaskID>-swe-N 命名從 main 重開（分支 SA-096-swe-20261866，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261866），swe-20261866 以 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 驗證後 commit，以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 開立 PR #409（7004b91b41a5），PR 已合入 main，報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-096.md 已產生，backlog line 140 已由 Deployed→Redo 再改回 Deployed 並補註記 PR #409（commit 8b55b2c3b）。PR #400（分支 SA-096-redo-swe-20261848）已作廢。本單結案。
+
+**Done：** SA-096-redo 已由 swe-20261866 以 PR #409（7004b91b41a5）合入 main，報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-096.md，backlog SA-096 標 Deployed；本單結案（2026-12-20 lead）。
