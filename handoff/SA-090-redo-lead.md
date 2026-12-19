@@ -13,3 +13,5 @@
 **Notes:** 不載入任何 skill（專案 skill oh-my-moda-workflow 例外，查流程規則時可讀）；只改自己改的檔；不用 herdr 直接給 wD:p12（guard 擋）；送 coordinator 的訊息僅限三類（回答本人問題／上報使用者／【版本更新】），本單不送 coordinator。
 
 ## Reply
+
+**Received:** SA-090 Redo（Task ID SA-090，狀態 Redo，Medium，lead flow line；backlog line 134 已標 Redo，commit 11dc5bf3d）。已確認 docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。lead 將以新 swe 分支重新派工 SA-090。
