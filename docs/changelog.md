@@ -15,11 +15,11 @@
 - SA-102: install 指令安裝 Claude Code 原生建置
 - SA-103: Cloud 功能 --cloud 引數
 - SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
-- SA-105: update/upgrade 子命令下載顯示進度
-- SA-107: /autocompact 自動壓縮視窗
+- SA-105: update/upgrade 子命令：檢查與安裝新版，下載顯示進度（REQ-105）
+- SA-107: --autocompact 啟動旗標，設定本次 session 的自動壓縮視窗（REQ-107）
 - SA-110: /goal 完成條件迴圈
 - SA-111: Session recap /recap
-- SA-113: Auto-compact window /autocompact（settings 讀寫路徑一致）
+- SA-113: /autocompact 指令與 settings autoCompactWindow 設定自動壓縮視窗（REQ-094）
 - SA-117: accept-program 子命令
 - SA-118: Interrupt hook event
 - SA-176: cleanupPeriodDays 會話保留期清除
@@ -28,7 +28,7 @@
 - SA-273: pluginRedirects 受管理設定
 - D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
 - D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
-- SA-011: --config layers 設定檔層級
+- SA-011: 設定檔層級（--settings／--setting-sources 載入與合併多層設定）
 - SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
 - SA-060: ultrareview 功能，提供程式碼審查回饋
 - SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線
@@ -42,7 +42,7 @@
 - SA-211: --project <PROJECT> 選項，隔離 auto-memory 專案目錄
 - SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
 - SA-215: --agents-file 選項，載入代理檔案
-- SA-216: 工具使用政策，引導模型優先使用專用工具
+- SA-216: --include-partial-messages，stream-json 輸出包含原始串流事件
 - SA-220: ommd session 子命令
 - SA-221: 登入功能（auth login/logout/status）
 - SA-238: system prompt 環境資訊注入
@@ -53,7 +53,7 @@
 
 ### 未通過驗收，待重做
 - D-020: 互動模式非法 UTF-8 輸入直接終止 session
-- SA-039: forward subagent text
+- SA-039: forward subagent text（REQ-039）
 - SA-049: replay user messages
 - SA-053: teleport 功能
 - SA-058: --no-chrome 選項
@@ -62,24 +62,22 @@
 - SA-074: --run 旗標進入持續互動模式
 - SA-076: --json-schema JSON Schema 驗證旗標
 - SA-078: --startup-download 啟動檔案下載
-- SA-079: --config 設定檔旗標
-- SA-082: 背景工作階段指令 --bg
+- SA-079: --config <path> 載入單一 JSON/YAML 設定檔（REQ-022；與 SA-011 設定層級不同）
+- SA-082: 背景會話 REQ-062 其餘行為（--bg 啟動、名稱前綴 attach、stop 後可 --resume、respawn --all），本版 agents/attach/logs/stop/rm/respawn 基本子命令見 SA-104
 - SA-083: plugin 子命令群組
 - SA-084: auth 子命令族
-- SA-085: doctor 子命令診斷報告
 - SA-086: mcp add/add-json 子命令
 - SA-087: auto-mode 子命令群組
 - SA-088: import 子命令
 - SA-089: purge 子命令
-- SA-091: --forward-subagent-text 旗標
-- SA-092: update/upgrade 子命令
+- SA-091: --forward-subagent-text 旗標（stream-json；REQ-071）
+- SA-092: update/upgrade 下載完整性驗證、原子替換與失敗不毀損安裝（REQ-072），基本 update/upgrade 見 SA-105
 - SA-093: Sandbox 子命令與讀取限制規則
 - SA-180: auto mode 權限分類器不限 Claude 模型
 - SA-201: 大段貼上折疊（paste collapsing）
 - SA-202: agent loop 對齊
 - SA-203: plan mode 完整語意
 - SA-210: 互動佈局對齊 Claude Code
-- SA-214: 會話暫存目錄
 - SA-217: agent-prompt 子命令
 - SA-255: 啟動畫面歡迎框對齊 Claude Code
 
