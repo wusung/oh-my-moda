@@ -1,28 +1,25 @@
 **Task ID:** SA-096
-**PR:** #400 https://github.com/wusung/oh-my-moda/pull/400
-**分支：** SA-096-redo-swe-20261848
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-redo-swe-20261848
-**Head：** 24d2a1552a2d82b8d04694bd5e53e174deabf2e8
-**標題：** SA-096 Redo: status line 確認（非 ommd 缺陷，驗收為非互動 CLI 環境限制）
-**開立：** task_pr.py 2026-12-19 21:49:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #409 https://github.com/wusung/oh-my-moda/pull/409
+**分支：** SA-096-swe-20261866
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261866
+**Head：** 5fc378c17443a9b06f36eaabf34a36d9ee7556aa
+**標題：** SA-096: status line black-box verification
+**開立：** task_pr.py 2026-12-20 00:27:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID：SA-096-swe-20261762
-分支：SA-096-swe-20261762
-Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261762/oh-my-moda
-派工單：/home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261762.md
+**Task ID:** SA-096
+**分支:** SA-096-swe-20261866
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261866/oh-my-moda
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-096-swe-20261866.md
+**git log --oneline main..HEAD:**
+5fc378c17 SA-096: 重新派工驗證 status line（REQ-076）
 
-git log --oneline main..HEAD：
-dfbdfa205 SA-096: 將 statusLine 設定區段納入 Settings 反序列化（REQ-076 / FR-076-01）
+**改了哪些檔與原因：** 無程式碼變更。本分支從 main 重開，main 已完整實作 statusLine 功能（PR #348：settings.rs 登記 statusLine 區段；settings/statusline.rs 結構、寫入/移除邏輯；commands/statusline.rs 子命令；slash_commands.rs handle_statusline），故以空 commit 記錄重新派工驗證。
 
-改動檔與原因：
-- crates/oh-my-moda-config/src/settings.rs：在 Settings 結構體新增 statusline 欄位（settings.json 的 statusLine；使用者層與專案層皆生效，未設定則停用），使 omod statusline 子命令與 /statusline <描述>|delete|clear|remove 斜線指令所寫入的 statusLine 能從設定檔讀回並生效（FR-076-01）。新增欄位與移除等量空白行，settings.rs 淨行數為零，維持 module_lint 基準線 1529。
+**驗證結果：**
+- cargo check --workspace --tests：通過（僅 warnings，無錯誤）
+- cargo test --workspace --no-fail-fast：全部通過（含 settings/statusline/tests.rs 單元測試）
 
-本工作樹先前已併入（不在此 commit 新增，隨 worktree 一併驗證）：crates/oh-my-moda-cli/src/commands/statusline.rs、commands/dispatch.rs 分派、crates/oh-my-moda-agent/src/slash_commands.rs /statusline 處理器、crates/oh-my-moda-config/src/settings/statusline.rs 領域寫入/移除、settings/statusline/tests.rs 單元測試。
+**驗收條件：** AC-076-01～06 皆 ⏭ SKIP（本環境為非互動 CLI，無 UI 狀態列與模型會話 stdin，無法黑箱驗證；非 ommd 缺陷，見 docs/acceptance/SA-096.md PM 判定）。需在具備 UI 狀態列與模型會話 stdin 的環境（互動 CLI）重驗。
 
-驗收條件：
-- cargo check --workspace --tests：通過，無 error，無新增 warning
-- cargo test --workspace --no-fail-fast：71 組測試組全部 ok，0 失敗
-- module_lint：MODULE-LINT OK 275，settings.rs 維持 1529 行基準線
-
-**已合入：** PR #348 b25a6db19d79cc6132b0533f93f356c45c2d66af（pr_merge.py）
+**純文件：** 是
