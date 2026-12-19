@@ -19,3 +19,21 @@
 4. 裁決與派出的單寫在本單 Reply。
 
 ## Reply
+
+**判定：** CI FAIL，分類為實作缺陷，須修正（不 revert）。主 tree 上次綠 f4ac6428a00a 之後的 commit 全為 wusung 自動化／watch／收尾提交，非 task PR 合入，因此不歸責任何 task PR。
+
+**失敗根因（推斷）：** `ommd::commands::autocompact::tests::set_percent_writes_settings` 中，測試預置 JSON 鍵名與實作不一致：
+- 測試預置 `context.autocompact`（小寫，tests.rs:61）
+- 實作 `set_window` 寀讀寫 `context.autoCompactWindow`（camelCase，autocompact.rs:133,167,174,182；與 `oh-my-moda-config` `SETTINGS_KEY = "autoCompactWindow"` 一致）
+- 測試讀取亦用 `context.autoCompactWindow`（tests.rs:16）
+
+修正：使測試預置鍵名與實作一致（`autoCompactWindow`），確保設定讀寫路徑統一。
+
+**派出的修正單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/MAIN-CI-fail-78fb153c319f-verify-fail.md`
+
+**修正步驟（以 swe-fix-start.sh 從 origin/main 開 swe 修正）：**
+1. `swe-fix-start.sh MAIN-CI-fail-78fb153c319f` 從 origin/main 開 worktree（CAP+1，main 擋住所有 PR 優先）
+2. 修正 `oh-my-moda/crates/oh-my-moda-cli/src/commands/autocompact/tests.rs`：`set_percent_writes_settings` 測試預置鍵 `autocompact` 改為 `autoCompactWindow`
+3. 在 worktree 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過後 commit
+4. 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-78fb153c319f` 重推，重新 review
+5. 只修本任務的問題；不合併、不直接執行 gh、不 prompt platform
