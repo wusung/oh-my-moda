@@ -733,7 +733,6 @@ impl Agent {
         self.claude_md_content = injection.block;
     }
 
-
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
         // Extract what we need from self while holding the lock
@@ -750,6 +749,7 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
+                temp_agent.history_recorder = self.history_recorder.clone();
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await

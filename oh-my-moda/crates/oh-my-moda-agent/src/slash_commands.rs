@@ -155,6 +155,7 @@ impl SkillManager {
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
+            "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
@@ -598,6 +599,7 @@ impl SkillManager {
         help.push_str("  /exit, /quit - Exit the agent\n");
         help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
         help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
@@ -644,13 +646,14 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
                 agent_lock.settings.clone(),
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
+                agent_lock.history_recorder.clone(),
             )
         }; // lock is dropped here
 
@@ -658,6 +661,7 @@ impl SlashCommandHandler {
         let mut temp_agent = Agent::new(model, settings);
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
+        temp_agent.history_recorder = history_recorder;
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;

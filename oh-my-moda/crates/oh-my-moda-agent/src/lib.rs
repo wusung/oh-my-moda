@@ -13,6 +13,7 @@ pub mod history;
 pub mod loop_;
 pub mod plan_mode;
 pub mod classifier;
+pub mod copy_command;
 mod loop_forward;
 mod loop_helpers;
 pub mod plugin;
