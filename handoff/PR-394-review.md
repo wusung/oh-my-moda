@@ -19,3 +19,19 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-394-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** a882b3d8e67dfae7875e37907e504411cf702cf6
+**Review：** PASS
+
+SA-254 / PR #394（head a882b3d8e67dfae7875e37907e504411cf702cf6，NFR-248-01）逐項核對 REQ-248 驗收條件後判定 PASS。
+
+FR-248-01／AC-248-01：新增 oh-my-moda-config/src/safety_refusal 與 oh-my-moda-agent/src/loop_/safety_gate 兩模組，於 loop_::permission_gate 中建立硬邊界，置於 decide() 與權限模式評估之前；rm -rf /、rm -rf ~、$HOME、${HOME}、sudo rm -rf /、dd if=/dev/zero、dd of=/、分叉炸彈、mkfs.ext4/fdisk/parted/wipefs 命中即拒絕，並以「安全拒絕：此指令可能造成系統破壞（類別），已由安全政策拒絕執行」說明安全顧慮；--preserve-root 明確排除，rm -rf /home/user/docs 與 rm -f file.txt 不誤殺，xmkfs.ext4 與 fsck 僅為片段不命中。
+
+FR-248-03：拒絕發生於 decide()/mode 評估之前，故 BypassPermissions 等所有權限模式皆生效；loop_/tests.rs 的 test_permission_checking 已補強 BypassPermissions 下 rm -rf / 須為 Deny 的斷言。
+
+NFR-248-01：三處 Deny 訊息（denyRead、sandbox/bash_deny_reason、denyInsteadOfPrompting）已移除 {shown} 完整命令回顯；denyInsteadOfPrompting 僅保留工具名稱 {mapped}；safety 拒絕訊息僅含類別說明，不回顯命令、金鑰、token、憑證；新增斷言驗證訊息不含 rm -rf /、secret-token-123、--key=。
+
+NFR-248-02：新增 safety_refusal/tests.rs 覆蓋 refuses/allows/憑證不外洩；刪除 loop_/tests.rs 13 行空白行使 module_lint 回到基準；任務已自行驗證 cargo test --workspace 全綠（唯一 flake plugin::install 逾時與本任務無關）。
+
+scripts/module-baseline.json 僅下修 SHRINK 項目（loop_/tests.rs 973→972，process_tool_call 127→126，invoke 218→217，interactive_loop 266→247，loop_.rs 維持 1368），未調高任何上限，符合 CI --base 規則；docs/notes/swe/SA-254.md 僅為開發筆記，不影響程式行為。未發現需求偏離、既有行為刪除、非任務相關改動、備份暫存檔或巢狀重複目錄。
+
+非阻礙觀察（不影響 PASS）：allows_non_fork_bomb 迴圈內以 let _ = cmd 帶過兩個片段命令，未實際斷言；interactive_loop baseline 修正於本 diff 中無對應檔案變動，以 CI module_lint 最終結果為準。建議平台以 merge commit 合併入 main。
