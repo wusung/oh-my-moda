@@ -30,3 +30,5 @@ f988b6f07 SA-118: 實作 Interrupt hook event (REQ-109)
 - `cargo test --workspace --no-fail-fast`：全通過（含 autocompact set_percent_writes_settings；sa201_paste_collapse / d018_input_echo 為沙箱 PTY 環境問題，與本次合併無關，CI 為最終判定）
 - commit 訊息含 Task ID SA-118：26df5cc9e、8467554fc、4cad73f85、f988b6f07 均含
 - 未合併、未移除 worktree；不直接執行 gh，經 task_pr.py 更新同一張 PR #369
+
+**已合入：** PR #369 c2f1e0e3a71dc2fad922434fca5cb34460dd972a（pr_merge.py）

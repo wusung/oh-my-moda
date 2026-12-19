@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-369-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 26df5cc9eb4941693203fa7fd199fb56cf6bb37f
+**Review：** PASS
+
+SA-118：PR #369 實作 Interrupt hook event（REQ-109）。變更以新增檔為主（commands/hooks.rs `ommd hooks` 指令、interrupt.rs 事件執行與 fail-open 語義、interrupt/tests.rs 7 單元測試、docs/notes/swe/SA-118.md swe 筆記），其餘為可見度調整與 lint 修正（hook.rs 將 HOOK_TIMEOUT／HookOutcome／non_empty／format_hook_failure／run_hook_command 設 pub(crate) 供 interrupt.rs 呼叫；lib.rs 掛載 interrupt 模組並 re-export；dispatch.rs 增加 Commands::Hooks 分支並壓縮 run_command 至 100 行上限；args.rs 增加 Hooks 子命令；mod.rs 註冊模組）。未見明顯正確性缺陷、未刪除既有行為、未碰到 scripts／hooks（Claude Code Hook）/ .claude / .github / AGENTS.md、無備份暫存檔、無巢狀重複目錄、無憑證。符合 FR-109-07（hook 失敗只記錄警告、一律回傳 Allow、不恢復已中斷 turn）；payload 欄位 source.type 為 person/session/system，並依 FR-109-03～06 帶 channel／source_session／reason，缺欠時用「unknown」且未偽造；`ommd hooks` 列出 Interrupt 與語義，符合 AC-109-06 的等效說明。CI 先前的 autocompact set_percent_writes_settings 失敗歸因於主分支當時壞掉（b23b501f7ba8），本分支已 git merge main，本機 cargo check / cargo test --no-fail-fast 與 module_lint 均通過。
+需求待釐清：turn 實際被中斷時呼叫 run_interrupt 的分派端（session/turn 迴路）不在本 PR 文件集內；端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
