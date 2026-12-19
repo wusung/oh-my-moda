@@ -31,3 +31,5 @@ CI NEWFAIL：`ommd::commands::autocompact::tests::set_percent_writes_settings`�
 - 僅修本任務的問題；不合併、不直接執行 gh、不 prompt platform；推進器之後會關本 tab
 
 **純文件：** 是
+
+**已合入：** PR #378 68993e21c2d91868563502701d83d172e2e25513（pr_merge.py）
