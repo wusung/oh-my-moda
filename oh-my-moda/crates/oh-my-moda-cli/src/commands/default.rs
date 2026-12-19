@@ -16,7 +16,8 @@ fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
     }
 }
 
-pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session: Option<Uuid>) {
+    resume_without_prompt(&mut args, resolved_session); // D-008: 無 prompt 的非互動續接
     // REQ-010: resolve the session to persist this run's history to (created when none requested and persistence is on).
     let active_session = ensure_active_session(resolved_session, args.no_session_persistence);
     // REQ-037: process --file specs before any other work
@@ -261,8 +262,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
             handle_vscode_insiders_mode(file_path).await;
             return;
         }
-        // Handle --replay-user-messages for non-interactive mode
-        let mut stdin_input = String::new();
+        let mut stdin_input = String::new(); // --replay-user-messages
         let mut _stdin_consumed = false;
         // If we have a prompt from args, we don't need to read stdin for the prompt text
         let has_prompt_from_args = !args.prompt.join(" ").trim().is_empty();
@@ -330,4 +330,31 @@ fn load_print_agent_types(agent: &mut Agent, agents: &Option<String>, agents_fil
             std::process::exit(1);
         }
     }
+}
+
+/// D-008: `ommd --resume <id>`（或 `--continue`）未給 prompt 且 stdin 非終端時，
+/// 不再以「no prompt given」exit 2：
+/// - stdin 有內容 → 作為 prompt 改走 `--print`（同 `ommd --resume <id> -p "<stdin>"`）；
+/// - stdin 為空 → stdout 印出已續接的 session id 與續接方式，以 0 結束。
+/// 只在確實載入既有 session（`resolved_session` 有值）時生效；其他情況維持原流程。
+fn resume_without_prompt(args: &mut Args, resolved_session: Option<Uuid>) {
+    let resuming = args.continue_session || matches!(args.resume, Some(Some(_)));
+    let Some(id) = resolved_session else { return };
+    let other_mode = args.print || args.run || args.interactive || args.ide || args.replay_user_messages
+        || args.from_pr.is_some() || args.startup_download || args.vscode_insiders;
+    if !resuming || other_mode || !args.prompt.join(" ").trim().is_empty() || io::stdin().is_terminal() {
+        return;
+    }
+    let mut buf = String::new();
+    let _ = io::stdin().read_to_string(&mut buf);
+    let piped = buf.trim();
+    if !piped.is_empty() {
+        args.prompt = vec![piped.to_string()];
+        args.print = true;
+        return;
+    }
+    println!("Session {id} resumed (non-interactive, no prompt given).");
+    println!("Continue it with: ommd --resume {id} --print \"<prompt>\"");
+    let _ = io::stdout().flush();
+    std::process::exit(0);
 }
