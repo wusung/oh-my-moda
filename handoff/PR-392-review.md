@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-392-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 20c27ce37333cf8d5f9de46cb559fef332bf43e4
+**Review：** PASS
+
+SA-253 實作 REQ-243 Git PR flow 系統提示區塊：git_pr_flow() 文字涵蓋 git add 前建議 git status（AC-243-01）、commit 前建議 git diff --cached（AC-243-02）、拒絕 git push --force/-f（AC-243-03）、push 前建議確認目標分支與遠端變更（AC-243-04）、建立 PR 時說明具體技術理由（AC-243-05）；6 單元測試分別對應並驗證；NFR-243-01 僅為系統提示文字不阻擋回應、NFR-243-02 加入 system_prompt_parts 適用互動與非互動（--print）模式、NFR-243-03 以同檔內行為不變的 doc comment 精簡使 agent.rs 回到 800 行 lint 上限內。無刪除既有行為、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無備份暫存檔、巢狀重複目錄、憑證或與任務無關的改動。HEAD 與 PR head 一致，判定 PASS，可合入 main。
