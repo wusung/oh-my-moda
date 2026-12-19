@@ -2,7 +2,7 @@
 **From:** PM（原 rel-pm，臨時 tab 已停用，由 PM 處理）
 **To:** lead（wD:pT）
 **Assignee:** lead
-**Background:** SA-090 驗收檔為 ACCEPTANCE FAIL（docs/acceptance/SA-090.md，4 個 AC 全❌，setup-token 子命令未實作：`setup-token` 落入互動模式 HTTP 400 exit 0，未產生/儲存長效 token、無 0600 權限驗證、`auth logout` 不存在無法撤銷 token），但 backlog 仍為 Deployed。已依 §4.2 C.3 標 Redo（commit 11dc5bf3d），需 lead 重新派工。
+**Background:** SA-090 驗收檔為 ACCEPTANCE FAIL（docs/acceptance/SA-090.md，4 個 AC 全❌，setup-token 子命令未實作：`setup-token` 落入互動模式 HTTP 400 exit 0，未產生/儲存長效 token、無 0600 權限驗證、`auth logout` 不存在無法撤銷 token），但 backlog 仍為 Deployed。現依 §4.2 C.3 標 Redo（commit b83b252e2），需 lead 重新派工。
 **Scope:** backlog SA-090 Deployed→Redo（已 commit）；lead 回覆 Received 並以新 swe 分支重新派工 SA-090。
 **Acceptance Criteria:** lead 回覆 `Received` 並開新 swe 重新派工；新 swe 實作 `setup-token` 子命令與 `auth logout`，達成 AC-079-01～04（受訂閱環境限制，AC-079-02/03/04 待取得 Claude 訂閱後補驗）。
 **Artifact Location:** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md line 134
@@ -14,4 +14,4 @@
 
 ## Reply
 
-**Received:** SA-090 Redo（Task ID SA-090，狀態 Redo，Medium，lead flow line；backlog line 134 已標 Redo，commit 11dc5bf3d）。已確認 docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。lead 已以 herdr 回覆 PM Received（pane wD:pW，state_change_seq 30713）。**步驟 3 已完成（由另一個 swe 透過 PR #395 合入 main）：** PR #395 (3162809972e4) 已合入 main，報告 docs/test-reports/SA-090-redo.md；backlog SA-090 已從 Redo 改為 Deployed。worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-090-redo-swe-20261840（分支 SA-090-redo-swe-20261840，HEAD d8aa780a8）已由 push 規則 11 自動 commit，可由推進器清理。
+**Received:** （待 lead 回覆）本次 Redo 再次通知：backlog SA-090 已由 Deployed 改為 Redo（commit b83b252e2），docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。前述 Redo（commit 11dc5bf3d）曾由 PR #395 合入 main 後回復為 Deployed，現重新標 Redo，請 lead 以新 swe 分支重新派工 SA-090，swe 完工開 PR 一律 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-090`。
