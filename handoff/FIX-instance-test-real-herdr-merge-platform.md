@@ -39,3 +39,5 @@ e7862ace2 FIX-instance-test-real-herdr: 修復 instance.rs herdr_cmd 遞迴，�
 - `cargo test --workspace --no-fail-fast`：本任務相關測試綠；全工作區無失敗
 
 修正與筆記已同一個 commit（docs/notes/swe/FIX-instance-test-real-herdr.md 續寫 `## 2026-12-19 swe-20261800` 結果／根因／教訓）。不合併、不移除 worktree；推進器之後會關本 tab。
+
+**已合入：** PR #367 408b7df52996559b8ab32753eb73411e63f05c0b（pr_merge.py）

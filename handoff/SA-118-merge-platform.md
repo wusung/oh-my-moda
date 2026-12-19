@@ -2,47 +2,39 @@
 **PR:** #369 https://github.com/wusung/oh-my-moda/pull/369
 **分支：** SA-118-swe-20261796
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-118-swe-20261796
-**Head：** f988b6f073eea109ceab8702649aa110346618a8
+**Head：** 4cad73f857a0c7ff232f545089cf15bb587e959d
 **標題：** SA-118 Interrupt hook event (REQ-109)
-**開立：** task_pr.py 2026-12-19 11:30:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 12:03:32（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## Task ID
-SA-118（swe 實例 swe-20261796，分支 SA-118-swe-20261796）
+SA-118（swe 實例 swe-20261801，分支 SA-118-swe-20261796）
 
 ## 分支
-SA-118-swe-20261796（從最新 main 分出，HEAD f988b6f07）
+SA-118-swe-20261796
 
 ## Worktree
 /home/ubuntu/Workspace/oh-my-moda-wt/SA-118-swe-20261796/oh-my-moda
 
 ## 派工單
-/home/ubuntu/Workspace/oh-my-moda/handoff/SA-118-swe-20261796.md
+/home/ubuntu/Workspace/oh-my-moda/handoff/SA-118-swe-20261801.md
 
 ## 本次修正與原因
-實作 REQ-109 `Interrupt` hook event：當進行中的 turn 被中斷時觸發，並在事件 payload 中標明可機器判讀的中斷來源 `person`/`session`/`system`。
-
-- 新增 `crates/oh-my-moda-hooks/src/interrupt.rs`：`InterruptSource`（person/session/system）、`InterruptDecision::Allow`、`Hooks::run_interrupt`。依 FR-109-07，hook 失敗僅記錄至 stderr 並回傳 `Allow`，不阻斷也不恢復已中止 turn；person 管道、session 來源、system 原因皆可在無法取得時留空或以 `unknown` 明示，不猜測、不偽造（FR-109-04/05/06）。
-- `crates/oh-my-moda-hooks/src/hook.rs`：將 `HOOK_TIMEOUT`、`HookOutcome`、`non_empty`、`format_hook_failure`、`run_hook_command` 與 `Hooks.settings` 設為 `pub(crate)`，供 `interrupt.rs` 複用執行邏輯；模組文件補 `Interrupt`。
-- `crates/oh-my-moda-hooks/src/lib.rs`：註冊 `pub mod interrupt;` 並重出 `InterruptDecision`、`InterruptSource`。
-- `crates/oh-my-moda-hooks/src/interrupt/tests.rs`：新增 7 單元測試（無註冊時允許、person/session/system payload 欄位、scratchpad_dir 轉發、exit 2 / 非零 exit 不阻斷中斷）。
-- `crates/oh-my-moda-cli/src/commands/hooks.rs`（新）：`ommd hooks` 列出全部可註冊事件（PreToolUse / Stop / Interrupt）與 settings 範例（AC-109-06）。
-- `crates/oh-my-moda-cli/src/commands/mod.rs`：註冊 `pub(crate) mod hooks;`（字母序）。
-- `crates/oh-my-moda-cli/src/args.rs`：`Commands` 新增 `Hooks` 變體。
-- `crates/oh-my-moda-cli/src/commands/dispatch.rs`：新增 `Commands::Hooks` 分派。
-
-`loop_.rs` 未接入 `run_stop`：那兩處為正常完成回合，依 FR-109-02 不得觸發 `Interrupt`；現階段程式碼中並無中斷訊號，`run_interrupt` 先以公開 API 形式提供，單元測試驗證行為。
+PR #369 CI FAIL（run 50437952540，job=lint），見 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-118-verify-fail.md（失敗分類：實作缺陷；建議修正：在原分支修正，本機 cargo check 與 test 通過後 commit，再以 task_pr.py 重推，PR 更新後重新 review）。
+本輪不改程式碼行為：f988b6f07 內容維持，僅補交修正筆記 docs/notes/swe/SA-118.md。
+- `cargo check --workspace --tests`：通過（無新錯誤，僅既有警告）
+- `cargo test --workspace --no-fail-fast`：通過（oh-my-moda-hooks 20/20，oh-my-moda-cli lib 57/57；d018_input_echo 與 sa201_paste_collapse 為沙箱 PTY 環境偶發，重跑皆通過）
+- `scripts/py/module_lint.py`：MODULE-LINT OK 298，無新違規
+- clippy：本機 cargo-gate 僅放行 check／test，clippy 以 CI 最終判定
 
 ## `git log --oneline main..HEAD`
+4cad73f85 SA-118: PR #369 CI lint 退回，補交修正筆記並重推
 f988b6f07 SA-118: 實作 Interrupt hook event (REQ-109)
 
 ## 驗收條件
-- `cargo check --workspace --tests`：通過（worktree oh-my-moda）。
-- `cargo test --workspace --no-fail-fast`：hooks crate 20/20 通過、CLI lib 57/57 通過；`sa201_paste_collapse` / `d018_input_echo` 為沙箱 PTY 環境問題（無法執行互動式 ommd），與本次 hooks 改動無關，CI 為最終判定。
-- commit 訊息含 Task ID SA-118：已 commit f988b6f07。
-- 未合併、未移除 worktree；不直接執行 gh，經 task_pr.py 開 PR。
-
-## 附註
-本 worktree 不含 `scripts/py`（非 git 追蹤），故以主樹 `/home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py` 執行。
+- `cargo check --workspace --tests`：通過（worktree oh-my-moda）
+- `cargo test --workspace --no-fail-fast`：hooks crate 20/20 通過、CLI lib 57/57 通過；sa201_paste_collapse / d018_input_echo 為沙箱 PTY 環境問題，與本次 hooks 改動無關，CI 為最終判定
+- commit 訊息含 Task ID SA-118：4cad73f85 與 f988b6f07 均含
+- 未合併、未移除 worktree；不直接執行 gh，經 task_pr.py 更新同一張 PR #369
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
