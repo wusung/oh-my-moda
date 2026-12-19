@@ -9,17 +9,24 @@ skip() { echo "SKIP $1 $2"; }
 INSTANCE_TESTS="$SB/oh-my-moda/crates/oh-my-moda-cli/tests/instance.rs"
 INSTANCE_SRC="$SB/oh-my-moda/crates/oh-my-moda-cli/src/instance.rs"
 
-# 1 操作真實 herdr 的 instance 測試皆標 #[ignore]，不碰真實環境（start_instance("lead"/"swe-999")、_instance("wD:p...")）
-# awk：只有當 start_instance("lead")/start_instance("swe-<N>")/_instance("wD:p...") 出現在一個 #[ignore] 標記的 #[test] 之外時，才列為違規
+# 1 操作真實 herdr 的 instance 測試皆不碰真實 herdr（start_instance("lead"/"swe-<N>")、_instance("wD:p...")）
+#   判定：每個 match 到的行所屬 #[test] 函式，必須已改用 fake herdr（install_fake_herdr() + OMMD_HERDR_CMD）
+#   或標記 #[ignore]。若皆不操作真實 herdr，則符合條件 #1。
+# awk：追蹤當前 #[test] 是否呼叫 install_fake_herdr()；只有當 start_instance("lead")/start_instance("swe-<N>")/_instance("wD:p...")
+#   出現在既非 #[ignore] 亦未用 fake herdr 的 #[test] 內時，才列為違規。
 bad=$(awk '
   /^\s*#\[ignore\]/ { ignored=1 }
-  /^\s*#\[test\]/ { in_ignored = ignored; ignored=0 }
-  /start_instance\("(lead|swe-[0-9]+)"\)|_instance\("wD:p"/ { if (!in_ignored) print NR": "$0 }
+  /^\s*#\[test\]/ { in_test=1; in_ignored=ignored; ignored=0; has_fake=0 }
+  in_test && /install_fake_herdr\(\)/ { has_fake=1 }
+  /start_instance\("(lead|swe-[0-9]+)"\)|_instance\("wD:p"/ {
+    if (!in_ignored && !has_fake) print NR": "$0
+  }
+  /^}/ { if (in_test) { in_test=0; in_ignored=0; has_fake=0 } }
 ' "$INSTANCE_TESTS" 2>/dev/null || true)
 if [ -z "$bad" ]; then
-  ok 1 "所有操作真實 herdr 的 instance 測試皆標 #[ignore]（運行時跳過，不碰真實 herdr）"
+  ok 1 "所有操作真實 herdr 的 instance 測試皆已改用 fake herdr（install_fake_herdr + OMMD_HERDR_CMD）或 #[ignore]，運行時不碰真實 herdr"
 else
-  ng 1 "存在未標 #[ignore] 且操作真實 herdr 的測試：$bad"
+  ng 1 "存在未 #[ignore] 且未用 fake herdr 而操作真實 herdr 的測試：$bad"
 fi
 
 # 2 不碰真實環境：cargo test --workspace 由 cargo-gate 僅允許 swe worktree/CI 執行，本沙盒被 block；
