@@ -113,26 +113,19 @@ impl Tool for GrepTool {
         let mut matches = Vec::new();
 
         if path_ref.is_file() {
-            // Search in a single file
-            let content = fs::read_to_string(path)?;
-            for (line_num, line) in content.lines().enumerate() {
-                if regex.is_match(line) {
-                    matches.push(format!("{}:{}:{}", path, line_num + 1, line));
-                }
-            }
+            // Search in a single file（二進位／非 UTF-8 檔案略過，不得因一個壞檔讓整次 Grep 失敗）
+            search_file(path_ref, &regex, path, &mut matches)?;
         } else if path_ref.is_dir() {
-            // Search recursively in directory
+            // Search recursively in directory（個別檔案讀取失敗或非 UTF-8 時略過，繼續下一個檔）
             for entry in walkdir::WalkDir::new(path) {
-                let entry = entry?;
-                let path = entry.path();
-                if path.is_file() {
-                    let content = fs::read_to_string(path)?;
-                    for (line_num, line) in content.lines().enumerate() {
-                        if regex.is_match(line) {
-                            let path_str = path.to_string_lossy();
-                            matches.push(format!("{}:{}:{}", path_str, line_num + 1, line));
-                        }
-                    }
+                let entry = match entry {
+                    Ok(e) => e,
+                    Err(_) => continue,
+                };
+                let entry_path = entry.path();
+                if entry_path.is_file() {
+                    let path_label = entry_path.to_string_lossy();
+                    let _ = search_file(entry_path, &regex, &path_label, &mut matches);
                 }
             }
         } else {
@@ -146,3 +139,26 @@ impl Tool for GrepTool {
         self
     }
 }
+
+/// 讀取單一檔案並搜尋比對。非 UTF-8（二進位）檔案與不可讀檔案靜默略過，
+/// 避免 `fs::read_to_string` 對無效 UTF-8 串流回傳
+/// "stream did not contain valid UTF-8" 導致整次查詢失敗。
+fn search_file(path: &Path, regex: &Regex, path_label: &str, matches: &mut Vec<String>) -> anyhow::Result<()> {
+    let bytes = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(_) => return Ok(()),
+    };
+    let content = match std::str::from_utf8(&bytes) {
+        Ok(s) => s,
+        Err(_) => return Ok(()),
+    };
+    for (line_num, line) in content.lines().enumerate() {
+        if regex.is_match(line) {
+            matches.push(format!("{}:{}:{}", path_label, line_num + 1, line));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;
