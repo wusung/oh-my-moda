@@ -152,6 +152,8 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
 - `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
+  - 外掛根目錄的 `bin/`（含子目錄）只要有任何檔案（符號連結也算），stderr 會印 `warning: <外掛名稱>: bin/ directory contains files (<bin 路徑>); claude.ai rejects plugins with bin/ contents`；外掛名稱取 `.claude-plugin/plugin.json` 的 `name`，沒有就用目錄名稱。只檢查是否存在，不讀、不執行 bin/ 內的檔案。沒有 `bin/` 或 `bin/` 是空的不警告。
+  - `--strict`：有任何 warning 就以結束代碼 1 退出（未加時 warning 不影響結束代碼，仍為 0）。例：`ommd plugin validate ./my-plugin --strict`（對應 SA-142 / REQ-133）。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
 - `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 
