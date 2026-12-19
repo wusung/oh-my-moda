@@ -146,3 +146,6 @@ impl Tool for GrepTool {
         self
     }
 }
+
+#[cfg(test)]
+mod tests;
