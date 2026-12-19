@@ -4,6 +4,7 @@ use crate::tool::Tool;
 use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
+mod d009_manual_reason;
 mod merge_args;
 mod safety_gate;
 use oh_my_moda_config::block::block_decision;
@@ -480,21 +481,8 @@ impl AgenticLoop {
                 }
                 ToolPermission::Allow
             }
-            oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                // D-009: on deny/auto prompt paths (prompts != User or
-                // deny_instead_of_prompting), the effective Manual mode reason
-                // must not leak "Manual mode" wording, which would contradict
-                // deny/auto mode semantics.
-                let reason = if matches!(mode, PermissionMode::Manual)
-                    && (settings.permissions.deny_instead_of_prompting
-                        || !matches!(prompts, PermissionPrompts::User))
-                {
-                    "per-call approval required".to_string()
-                } else {
-                    reason
-                };
-                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {mapped}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
-            }
+            oh_my_moda_config::permission::Decision::Prompt { reason } =>
+                d009_manual_reason::on_prompt_permission(mode, prompts, settings.permissions.deny_instead_of_prompting, &mapped, &reason),
         }
     }
     /// Process a single tool call, handling permissions, hooks, and execution.
