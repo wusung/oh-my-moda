@@ -1,24 +1,53 @@
 //! Autocompact: automatically compress context when it reaches a threshold.
 //!
-//! Reads `settings.context.autocompact`:
-//! - `"tokens:<N>"` — compress when history token usage >= N
-//! - `"auto"` — compress based on window size (reserved; currently no-op)
-//! - `""` / `"disabled"` — disabled
+//! Reads `settings.context.autocompact` (the auto-compact window, REQ-094;
+//! startup resolves flag > env > settings `autoCompactWindow` > default 50%
+//! into this field, `/autocompact` updates it live):
+//! - `"<N>"` / `"<N>k"` / `"tokens:<N>"` — compress when history >= N tokens
+//!   (capped at the context window)
+//! - `"<P>%"` — compress at P% of the context window; `"auto"` — 50%
+//! - `"0"` — auto-compact off; a notice asks for `/compact` once the window is full
+//! - `""` / `"disabled"` / unparsable — disabled
 //!
 //! Compression replaces older history turns with a single summary entry,
 //! keeping the most recent turns intact so the session continues without
 //! losing overall context.
 
+use oh_my_moda_config::autocompact_window::{
+    parse_window, AutocompactWindow, ASSUMED_CONTEXT_WINDOW, DEFAULT_PERCENT,
+};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, ToolCall};
 use crate::history::estimate_tokens;
 
+/// NFR-094-03：自動壓縮關閉且上下文已滿時的明確提示。
+pub const OFF_FULL_NOTICE: &str =
+    "ommd: 自動壓縮已關閉（auto-compact window = 0），上下文已達窗口上限；請執行 /compact 手動壓縮或以 /autocompact 重新開啟。";
+
 /// Parsed autocompact configuration.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AutocompactConfig {
+    /// Unset or unparsable: no compaction, no notice.
     Disabled,
+    /// Explicit `0`: auto-compact off (FR-094-03).
+    Off,
+    /// `auto`: default window (50%).
     Auto,
+    Percent(u8),
     Tokens(u64),
+}
+
+impl AutocompactConfig {
+    /// Compaction threshold in tokens for the given context window.
+    pub fn threshold(&self, context_window: u64) -> Option<u64> {
+        let window = match self {
+            AutocompactConfig::Disabled | AutocompactConfig::Off => return None,
+            AutocompactConfig::Auto => AutocompactWindow::Percent(DEFAULT_PERCENT),
+            AutocompactConfig::Percent(p) => AutocompactWindow::Percent(*p),
+            AutocompactConfig::Tokens(n) => AutocompactWindow::Tokens(*n),
+        };
+        window.effective_tokens(context_window)
+    }
 }
 
 /// Parse `settings.context.autocompact` into a config.
@@ -30,16 +59,12 @@ pub fn parse_autocompact(value: &str) -> AutocompactConfig {
     if v.eq_ignore_ascii_case("auto") {
         return AutocompactConfig::Auto;
     }
-    if let Some(rest) = v.strip_prefix("tokens:") {
-        if let Ok(n) = rest.trim().parse::<u64>() {
-            return AutocompactConfig::Tokens(n);
-        }
+    match parse_window(v) {
+        Ok(AutocompactWindow::Off) => AutocompactConfig::Off,
+        Ok(AutocompactWindow::Percent(p)) => AutocompactConfig::Percent(p),
+        Ok(AutocompactWindow::Tokens(n)) => AutocompactConfig::Tokens(n),
+        Err(_) => AutocompactConfig::Disabled,
     }
-    // Bare number accepted (--autocompact 500).
-    if let Ok(n) = v.parse::<u64>() {
-        return AutocompactConfig::Tokens(n);
-    }
-    AutocompactConfig::Disabled
 }
 
 /// Estimate tokens for one `Generation`.
@@ -88,11 +113,23 @@ fn compress_history(history: &[Generation], keep: usize) -> Vec<Generation> {
 /// Returns `true` if compression was performed.
 pub(crate) fn apply_autocompact(settings: &Settings, history: &mut Vec<Generation>) -> bool {
     let config = parse_autocompact(&settings.context.autocompact);
-    let threshold = match config {
-        AutocompactConfig::Tokens(n) => n,
-        AutocompactConfig::Disabled | AutocompactConfig::Auto => return false,
-    };
+    apply_with_window(&config, history, ASSUMED_CONTEXT_WINDOW)
+}
+
+/// NFR-094-03：自動壓縮關閉（`0`）且用量已達窗口時需提示使用者。
+pub fn off_notice_due(config: &AutocompactConfig, used: u64, context_window: u64) -> bool {
+    *config == AutocompactConfig::Off && used >= context_window
+}
+
+/// Apply autocompact against an explicit context window (testable core).
+fn apply_with_window(config: &AutocompactConfig, history: &mut Vec<Generation>, context_window: u64) -> bool {
     let used = history_tokens(history);
+    let Some(threshold) = config.threshold(context_window) else {
+        if off_notice_due(config, used, context_window) {
+            eprintln!("{OFF_FULL_NOTICE}");
+        }
+        return false;
+    };
     if used < threshold {
         return false;
     }

@@ -596,6 +596,7 @@ impl SkillManager {
         let mut help = String::from("Available slash commands:\n");
         help.push_str("  /help - Show this help message\n");
         help.push_str("  /exit, /quit - Exit the agent\n");
+        help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
         help.push_str("  /clear - Clear the terminal screen\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");

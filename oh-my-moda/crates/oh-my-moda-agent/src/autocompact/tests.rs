@@ -59,6 +59,43 @@ fn parse_autocompact_invalid() {
 }
 
 #[test]
+fn parse_autocompact_window_formats() {
+    // REQ-094：百分比、k 後綴、0 關閉。
+    assert_eq!(parse_autocompact("50%"), AutocompactConfig::Percent(50));
+    assert_eq!(parse_autocompact("500k"), AutocompactConfig::Tokens(500_000));
+    assert_eq!(parse_autocompact("0"), AutocompactConfig::Off);
+    assert_eq!(parse_autocompact("101%"), AutocompactConfig::Disabled);
+}
+
+#[test]
+fn threshold_follows_context_window() {
+    // AC-094-02：200K 模型 50% → 100K；600000 → 整個 200K；auto → 50%。
+    assert_eq!(AutocompactConfig::Percent(50).threshold(200_000), Some(100_000));
+    assert_eq!(AutocompactConfig::Tokens(600_000).threshold(200_000), Some(200_000));
+    assert_eq!(AutocompactConfig::Auto.threshold(200_000), Some(100_000));
+    assert_eq!(AutocompactConfig::Off.threshold(200_000), None);
+}
+
+#[test]
+fn off_never_compacts_and_flags_full_window() {
+    // AC-094-03：0 → 不壓縮；用量達窗口時需提示。
+    let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
+    assert!(!apply_with_window(&AutocompactConfig::Off, &mut h, 10));
+    assert_eq!(h.len(), 8);
+    assert!(off_notice_due(&AutocompactConfig::Off, 10, 10));
+    assert!(!off_notice_due(&AutocompactConfig::Off, 9, 10));
+    assert!(!off_notice_due(&AutocompactConfig::Disabled, 99, 10));
+}
+
+#[test]
+fn percent_window_compacts_at_threshold() {
+    let mut h: Vec<Generation> = (0..8).map(|i| mk_gen(&format!("msg {}", i))).collect();
+    let used = history_tokens(&h);
+    assert!(!apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2 + 2));
+    assert!(apply_with_window(&AutocompactConfig::Percent(50), &mut h, used * 2));
+}
+
+#[test]
 fn generation_tokens_counts_text() {
     let g = mk_gen("hello world"); // 11 chars -> div_ceil(11,4)=3 + 4 overhead = 7
     assert_eq!(generation_tokens(&g), 7);

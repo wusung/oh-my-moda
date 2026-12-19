@@ -1,4 +1,5 @@
 pub mod auto_mode;
+pub mod autocompact_window;
 pub mod block;
 pub mod env;
 pub mod mcp;
