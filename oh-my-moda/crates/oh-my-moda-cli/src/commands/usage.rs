@@ -9,6 +9,7 @@ use clap::Args;
 use oh_my_moda_agent::cli_session_store::SessionStore;
 use oh_my_moda_agent::history::{estimate_tokens, read_history, HistoryEntry};
 use std::collections::HashMap;
+use std::fmt::Write;
 
 /// Data residency 費率（REQ-081 Session 區塊：1.1×）。
 const DATA_RESIDENCY_FACTOR: f64 = 1.1;
@@ -195,32 +196,30 @@ pub(crate) struct UsageArgs {
     pub(crate) detail: bool,
 }
 
-/// 執行 `ommd usage` / `ommd cost` / `ommd stats`。
+/// 執行 `ommd usage` / `ommd cost` / `ommd stats`（讀取 OMMD_SESSION_ID 環境變數）。
 pub(crate) fn run(args: UsageArgs) {
     let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
     let pricing_factor = managed_pricing_factor(&settings);
 
-    let stats = std::env::var("OMMD_SESSION_ID")
+    let session_id = std::env::var("OMMD_SESSION_ID")
         .ok()
-        .and_then(|s| uuid::Uuid::parse_str(&s).ok())
-        .and_then(|id| session_stats(&id));
+        .and_then(|s| uuid::Uuid::parse_str(&s).ok());
+    let stats = session_id.as_ref().and_then(|id| session_stats(id));
 
-    match stats {
-        Some(s) => print_usage_section(&s, pricing_factor, args.detail),
-        None => {
-            println!("ommd usage");
-            println!("============");
-            println!();
-            println!("Session 區塊：資料不足（無可用 session 歷史）。");
-            println!("預估花費：$0.00（估算，非帳單依據）");
-            println!();
-            println!("Prompt cache：no prompt caching reported by the API");
-        }
-    }
+    print!("{}", build_usage_output(stats.as_ref(), pricing_factor, args.detail));
 }
 
-/// 印出 Session 區塊與 Prompt cache 行。
-fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) {
+/// 執行 `ommd usage` 並以指定 session ID 回傳輸出字串（供斜線命令使用）。
+pub(crate) fn run_with_session(session_id: Option<&uuid::Uuid>, args: UsageArgs) -> String {
+    let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
+    let pricing_factor = managed_pricing_factor(&settings);
+    let stats = session_id.and_then(|id| session_stats(id));
+    build_usage_output(stats.as_ref(), pricing_factor, args.detail)
+}
+
+/// 建構 Session 區塊與 Prompt cache 行（有 stats 時）。
+fn build_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) -> String {
+    let mut out = String::new();
     let rate_label = if pricing_factor < 1.0 {
         " (at your organization's configured rates)"
     } else {
@@ -234,58 +233,77 @@ fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
         }
     }
 
-    println!("ommd usage");
-    println!("============");
-    println!();
-    println!("Session 區塊：");
-    println!("  預估花費：${:.2}{}（估算，非帳單依據）", total_cost, rate_label);
-    println!("  總輸入 tokens：{}", stats.total_input_tokens);
-    println!("  總輸出 tokens：{}", stats.total_output_tokens);
+    writeln!(out, "ommd usage").unwrap();
+    writeln!(out, "============").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "Session 區塊：").unwrap();
+    writeln!(out, "  預估花費：${:.2}{}（估算，非帳單依據）", total_cost, rate_label).unwrap();
+    writeln!(out, "  總輸入 tokens：{}", stats.total_input_tokens).unwrap();
+    writeln!(out, "  總輸出 tokens：{}", stats.total_output_tokens).unwrap();
     if stats.total_cache_read_tokens > 0 {
-        println!("  總 cache 讀 tokens：{}", stats.total_cache_read_tokens);
+        writeln!(out, "  總 cache 讀 tokens：{}", stats.total_cache_read_tokens).unwrap();
     }
     if stats.total_cache_write_tokens > 0 {
-        println!("  總 cache 寫 tokens：{}", stats.total_cache_write_tokens);
+        writeln!(out, "  總 cache 寫 tokens：{}", stats.total_cache_write_tokens).unwrap();
     }
     // History 檔案僅記錄訊息內容，不記錄 API 耗時、牆鐘時間與行數增刪；
     // 這三項由後端計費平面提供時再補實作（REQ-081 開放問題）。
-    println!("  API 時間：本機未記錄");
-    println!("  牆鐘時間：本機未記錄");
-    println!("  行數增刪：本機未記錄");
-    println!();
-    println!("分模型用量：");
+    writeln!(out, "  API 時間：本機未記錄").unwrap();
+    writeln!(out, "  牆鐘時間：本機未記錄").unwrap();
+    writeln!(out, "  行數增刪：本機未記錄").unwrap();
+    writeln!(out).unwrap();
+    writeln!(out, "分模型用量：").unwrap();
     for (model, usage) in &stats.models {
         let price = match model_price(model) {
             Some(p) => p,
             None => continue,
         };
         let cost = estimated_cost_usd(usage, price, pricing_factor);
-        println!("  {}:", model);
-        println!("    input: {} tokens", usage.input_tokens);
-        println!("    output: {} tokens", usage.output_tokens);
+        writeln!(out, "  {}:", model).unwrap();
+        writeln!(out, "    input: {} tokens", usage.input_tokens).unwrap();
+        writeln!(out, "    output: {} tokens", usage.output_tokens).unwrap();
         if usage.cache_read_tokens > 0 {
-            println!("    cache read: {} tokens", usage.cache_read_tokens);
+            writeln!(out, "    cache read: {} tokens", usage.cache_read_tokens).unwrap();
         }
         if usage.cache_write_tokens > 0 {
-            println!("    cache write: {} tokens", usage.cache_write_tokens);
+            writeln!(out, "    cache write: {} tokens", usage.cache_write_tokens).unwrap();
         }
-        println!("    預估花費：${:.2}（估算，非帳單依據）", cost);
+        writeln!(out, "    預估花費：${:.2}（估算，非帳單依據）", cost).unwrap();
     }
-    println!();
-    println!("Prompt cache：no prompt caching reported by the API");
+    writeln!(out).unwrap();
+    writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
 
     if detail {
-        println!();
-        println!("Plan usage breakdown（本機近似，不含其他裝置/claude.ai）：");
+        writeln!(out).unwrap();
+        writeln!(out, "Plan usage breakdown（本機近似，不含其他裝置/claude.ai）：").unwrap();
         let breakdown = plan_breakdown(&[]);
         if breakdown.is_empty() {
-            println!("  （無可用歸因資料）");
+            writeln!(out, "  （無可用歸因資料）").unwrap();
         } else {
             for r in &breakdown {
-                println!("  {}: {} tokens ({:.0}% share)", r.name, r.tokens, r.share);
+                writeln!(out, "  {}: {} tokens ({:.0}% share)", r.name, r.tokens, r.share).unwrap();
             }
         }
     }
+    out
+}
+
+/// 建構完整的 usage 輸出字串（含無 session 時的降級訊息）。
+fn build_usage_output(stats: Option<&SessionStats>, pricing_factor: f64, detail: bool) -> String {
+    let mut out = String::new();
+    match stats {
+        Some(s) => out.push_str(&build_usage_section(s, pricing_factor, detail)),
+        None => {
+            writeln!(out, "ommd usage").unwrap();
+            writeln!(out, "============").unwrap();
+            writeln!(out).unwrap();
+            writeln!(out, "Session 區塊：資料不足（無可用 session 歷史。）").unwrap();
+            writeln!(out, "預估花費：$0.00（估算，非帳單依據）").unwrap();
+            writeln!(out).unwrap();
+            writeln!(out, "Prompt cache：no prompt caching reported by the API").unwrap();
+        }
+    }
+    out
 }
 
 /// `ommd usage-credits` — 管理超額用量額度（REQ-081 FR-081-06）。
