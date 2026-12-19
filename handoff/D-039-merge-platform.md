@@ -32,3 +32,5 @@ f527c8f73 D-039: TodoWrite session 路徑／id 改參數注入，測試不再 se
 - 剩下仍 set_var 這兩個變數的位置（本 PR 未改）：`crates/oh-my-moda-agent/src/context_command/tests.rs:223、262`（`OMMD_SESSIONS_DIR`）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #441 abf850bd303fe3e95bb22cf717854e474f8ae5d3（pr_merge.py）
