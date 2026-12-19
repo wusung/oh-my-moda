@@ -66,8 +66,8 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
 
     // Handle plugin subcommands
     match plugin_cmd {
-        PluginCommands::Install { plugin, version, force } => {
-            install::run(plugin, version, force, &args, &mcp_config).await;
+        PluginCommands::Install { plugin, version, force, json } => {
+            install::run(plugin, version, force, json, &args, &mcp_config).await;
         }
         PluginCommands::List { verbose } => {
             list::run(verbose, &args, &mcp_config);
