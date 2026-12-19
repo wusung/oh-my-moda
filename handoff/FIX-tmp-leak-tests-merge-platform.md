@@ -24,3 +24,5 @@ Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/FIX-tmp-leak-tests-swe-20261784/o
 `git log --oneline main..HEAD`：
 521eec62f FIX-tmp-leak-tests: 重送 PR #364，補「大量刪除」理由；crates/ 減行為 tempfile::TempDir 重構，未碰主幹程式碼；追加 2026-12-19 swe-20261791 筆記
 e723b5c4b FIX-tmp-leak-tests: 測試暫存目錄改用 tempfile::TempDir 自動清理，避免 /tmp(tmpfs) 爆記憶體
+
+**已合入：** PR #364 15a47d056ddaeb29c5b13dea2896ed336f46a8bf（pr_merge.py）
