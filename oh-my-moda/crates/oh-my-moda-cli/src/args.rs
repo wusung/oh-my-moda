@@ -11,6 +11,7 @@ use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use crate::commands::sandbox::SandboxArgs;
 use crate::commands::statusline::StatusLineArgs;
+use crate::commands::todo::TodoCommand;
 use crate::commands::usage::UsageArgs;
 use crate::commands::vim::VimArgs;
 use serde_json;
@@ -518,6 +519,9 @@ pub(crate) enum Commands {
     StatusLine(StatusLineArgs),
     /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
     Stop { id: String },
+    /// 管理待辦事項（REQ-241）：`ommd todo <list|create|mark_complete|remove>`。
+    #[command(subcommand)]
+    Todo(TodoCommand),
     /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
     Vim(VimArgs),
     /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。

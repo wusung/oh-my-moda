@@ -28,3 +28,5 @@ b07bf6883 SA-251: 任務管理（待辦事項 todo）
 
 驗收條件：依 REQ-241 FR-241-04 / AC-241-03，待辦可新增、標記完成、主動建議標記完成；cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 全通過；module-lint OK。
 本次修正僅針對本任務問題；未實作屬其他任務或阻塞項目。
+
+**已合入：** PR #399 eb7ce5254deba9bd45723ec70ab2bb85d15c4e82（pr_merge.py）

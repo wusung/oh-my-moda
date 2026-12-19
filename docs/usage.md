@@ -375,6 +375,17 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 （對應 SA-094 / REQ-074 / FR-074-01/02/03/06/08、NFR-074-03）
 
+### ommd todo 子命令（SA-251 / REQ-241）
+
+`ommd todo` 管理會話待辦清單（TodoWait），待辦儲存在 SessionRecord.todos（會話狀態，非外部服務），支援三種狀態（Pending／InProgress／Completed）：
+- `ommd todo create <標題>`：新增待辦，預設狀態為 Pending（FR-241-01）。
+- `ommd todo list`：列出所有待辦，顯示狀態與建立時間（FR-241-02）。
+- `ommd todo mark_complete <id>`：將指定待辦標記為 Completed（FR-241-03）。
+- `ommd todo remove <id>`：刪除指定待辦。
+工作完成時主動建議使用者標記待辦為完成，不單獨自動標記（AC-241-03 / NFR-241-01）。
+
+（對應 SA-251 / REQ-241 / FR-241-01/02/03/04、AC-241-01/02/03、NFR-241-01/03）
+
 ## 新增功能（v0.7.0-rc.1）
 
 ### 遠端控制前置字元（對應 SA-048）
