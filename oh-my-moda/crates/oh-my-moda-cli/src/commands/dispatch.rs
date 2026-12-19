@@ -77,18 +77,15 @@ pub(crate) async fn run_command(
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run(),
+        Some(Commands::Hooks) => commands::hooks::run(),
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
         }
-        Some(Commands::Recap) => {
-            commands::recap::run(args.session_id);
-        }
+        Some(Commands::Recap) => commands::recap::run(args.session_id),
         Some(Commands::Sandbox(sandbox_args)) => {
             commands::sandbox::run(sandbox_args);
         }
-        Some(Commands::StatusLine(statusline_args)) => {
-            commands::statusline::run(statusline_args);
-        }
+        Some(Commands::StatusLine(statusline_args)) => commands::statusline::run(statusline_args),
         Some(Commands::Vim(vim_args)) => {
             commands::vim::run(vim_args);
         }

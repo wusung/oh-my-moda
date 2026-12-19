@@ -483,6 +483,8 @@ pub(crate) enum Commands {
     },
     /// Diagnose installation health (REQ-065).
     Doctor,
+    /// 列出可註冊的 hook 事件（REQ-109 AC-109-06；`ommd hooks --help`）。
+    Hooks,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
     /// Show a one-line summary of the session's progress (REQ-092).
