@@ -4,7 +4,7 @@ use crate::subagent::{IsolationMode, SubagentManager};
 use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
 use oh_my_moda_config::settings::statusline;
-use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
+use oh_my_moda_config::output_style::DEFAULT_STYLE;
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
@@ -13,7 +13,8 @@ use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
-use serde_json::{Map, Value};
+
+pub mod output_style;
 
 /// A skill that has been loaded (validated) in this session.
 struct LoadedSkill {
@@ -265,55 +266,24 @@ impl SkillManager {
     /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
     async fn handle_output_style(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
-            let mut out = String::from("Output styles (* = current):\n");
             let current = agent.settings.output_style.as_deref().unwrap_or(DEFAULT_STYLE);
-            for style in agent.output_styles.list() {
-                let marker = if style.name == current { "* " } else { "  " };
-                let desc = style.description.as_deref().map(|d| format!(" — {}", d)).unwrap_or_default();
-                out.push_str(&format!("{}{}{}\n", marker, style.name, desc));
-            }
-            return Ok(Some(out));
+            return Ok(Some(output_style::list_output_styles(&agent.output_styles, current)));
         }
-        let requested = parts[1];
-        let name = match agent.output_styles.find(requested) {
-            Some(style) => style.name.clone(),
-            None => {
-                return Ok(Some(format!(
-                    "Unknown output style: {requested}. Run /output-style to list available styles."
-                )))
-            }
+        let name = match output_style::resolve_output_style(&agent.output_styles, parts[1]) {
+            Ok(name) => name,
+            Err(msg) => return Ok(Some(msg)),
         };
-        // `find` 的不可變借用在此已結束（name 只持有複製的字串）。
         let mut settings = (*agent.settings).clone();
         settings.output_style = Some(name.clone());
         agent.settings = Arc::new(settings);
         agent.output_styles.set_selected(Some(name.clone()));
-        if let Err(e) = Self::write_output_style_local_settings(&name) {
+        if let Err(e) = output_style::write_output_style_local_settings(&name) {
             eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
         }
         Ok(Some(format!(
             "Output style switched to {}. Takes effect on the next message.",
             name
         )))
-    }
-
-    /// Persist `outputStyle` to `.claude/settings.local.json` (REQ-075 / AC-075-01).
-    fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
-        let path = PathBuf::from(".claude/settings.local.json");
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)?;
-            }
-        }
-        let mut root = if path.exists() {
-            let content = std::fs::read_to_string(&path)?;
-            serde_json::from_str::<Map<String, Value>>(&content).unwrap_or_default()
-        } else {
-            Map::new()
-        };
-        root.insert("outputStyle".to_string(), Value::String(value.to_string()));
-        std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(root))?)?;
-        Ok(())
     }
 
     /// Handle the /plan command.
