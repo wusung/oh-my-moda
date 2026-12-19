@@ -84,8 +84,8 @@ pub(crate) async fn run(plugin_cmd: PluginCommands, mut args: Args, mcp_config: 
         PluginCommands::Update { plugin, force } => {
             update::run(plugin, force, &args, &mcp_config);
         }
-        PluginCommands::Validate { path } => {
-            validate::run(path);
+        PluginCommands::Validate { path, strict } => {
+            validate::run(path, strict);
         }
         PluginCommands::Details { plugin } => {
             details::run(plugin);

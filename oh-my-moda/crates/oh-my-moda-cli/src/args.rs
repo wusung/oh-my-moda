@@ -595,6 +595,9 @@ pub(crate) enum PluginCommands {
         /// Path of the plugin directory or marketplace manifest to validate
         #[arg(value_name = "PATH")]
         path: String,
+        /// Treat warnings as errors (non-zero exit code when any warning is reported)
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        strict: bool,
     },
     /// Show detailed information about a plugin
     Details {
