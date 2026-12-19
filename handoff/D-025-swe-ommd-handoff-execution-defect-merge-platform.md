@@ -26,3 +26,7 @@ git log --oneline main..HEAD:
 - ommd 遇到 handoff *.md 檔案時不嘗試作為命令執行，不導致過程被殺並重啟。
 
 沒有金鑰、憑證或敏感資訊。
+
+**已合入：** PR #406 07c6a9454fa4d3d26b0fb525f27a596e2eccc931（pr_merge.py）
+
+**已合入：** PR #406 07c6a9454fa4d3d26b0fb525f27a596e2eccc931（pr_merge.py）
