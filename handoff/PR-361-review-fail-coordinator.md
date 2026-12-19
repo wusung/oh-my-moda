@@ -29,3 +29,4 @@
 - 本機 `bash scripts/tests/coordinator-watch-test.sh` 的 6b「前景子程序一併結束」PASS，結果 E2E PASS 30。
 - CI scripts-e2e SUCCESS。
 已在測試 6b 前加一行註解說明機制（d6a734f59），並以 pr-open.sh 重推，交新 head 重審。
+**Done：** PR #361 新 head d6a734f59 review PASS，2026-12-19 07:56 由 pr-land.sh 合入 main（d24e373）。
