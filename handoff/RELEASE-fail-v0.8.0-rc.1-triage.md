@@ -42,3 +42,18 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因：** revert SA-070（計畫排除）的 `4f380dbf7`（Merge pull request #161 from wusung/SA-070-backlog-exclude）在 release/v0.8.0 衝突（backlog、多個 handoff/*.md，見 release-last-v0.8.0.log：`CONFLICT (content)` / `CONFLICT (modify/delete)`，`error: could not revert 4f380dbf7`）。cut/v0.8.0 基底 main `710ece3f2`，凍結線尚無 rc。歸屬任務 SA-070（計畫排除，revert 任務）。
+
+**裁決：** 需修正——建立 backport 分支 `4f380dbf7dc7-backport-v0.8.0`（從切點 main 710ece3），派 rel-swe 在分支上 `git revert -m 1 4f380dbf7dc7` 解衝突後 commit，再 `backport-register.sh --seal 4f380dbf7dc7-backport-v0.8.0`（--allow-sensitive 若涉及受保護路徑），供 release.sh 下一輪合併到 release/v0.8.0，打出 v0.8.0-rc.1，解除 v0.8.0-rc.1 出版阻斷。
+
+**修正單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.8.0-rc.1-rel-swe-backport-sa-070.md`（派給 rel-swe，由 lead/push 規則分配 rel-swe-N，不佔功能 swe 名額）
+
+**同步登錄 defect（不等 PM）：** Source=defect，一句問題：revert SA-070 的 4f380dbf7 在 release/v0.8.0 衝突，擋 v0.8.0-rc.1 出版，優先度最高（擋部署），依據 /home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.1-triage.md（需 herdr agent prompt wD:pW，triage 無 herdr pane，請 lead/coordinator 協助送出）。
+
+**預計驗證方式：**
+- 確認 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/4f380dbf7dc7-backport-v0.8.0 log --oneline -1` 為 revert commit，工作樹乾淨
+- 確認 BPREG `/home/ubuntu/.local/state/oh-my-moda/release/backports` 含 `4f380dbf7dc7-backport-v0.8.0 ... <head> ... (allow-sensitive)`
+- 確認 release.sh 下一輪合併此 backport 分支到 release/v0.8.0，打出 v0.8.0-rc.1 tag，deployed.json 版號前進
+
+**派給誰：** rel-swe（由 lead/push 規則分配 rel-swe-N）
