@@ -2,7 +2,6 @@
 
 use super::*;
 use oh_my_moda_agent::history::{HistoryEntry, HistoryToolCall};
-use std::collections::HashSet;
 use std::fs::File;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tempfile::tempdir;
@@ -177,20 +176,65 @@ fn write_report_creates_report_and_timestamped_copy() {
     assert_eq!(content, "<html>v2</html>", "最新報告內容應被覆寫");
 }
 
+/// D-043 測試用：在 `dir` 建 n 個會話（記錄＋足夠長的訊息檔），回傳依建立順序的 ID。
+fn write_sessions(dir: &std::path::Path, n: usize) -> Vec<String> {
+    std::fs::create_dir_all(dir).unwrap();
+    let body = "please explain how this function works ".repeat(20);
+    (0..n)
+        .map(|i| {
+            let id = uuid::Uuid::new_v4().to_string();
+            let ts = 1_700_000_000u64 + i as u64;
+            let rec = serde_json::json!({"id": id, "created_unix": ts, "last_used_unix": ts, "runs": 1});
+            std::fs::write(dir.join(format!("{id}.json")), rec.to_string()).unwrap();
+            let line = |t: &str| serde_json::json!({"type": t, "text": body}).to_string();
+            let jsonl = format!("{}\n{}\n", line("user"), line("assistant"));
+            std::fs::write(dir.join(format!("{id}.messages.jsonl")), jsonl).unwrap();
+            id
+        })
+        .collect()
+}
+
 #[test]
-fn load_save_analyzed_roundtrip() {
-    let dir = tempdir().unwrap();
-    let mut set = HashSet::new();
-    set.insert("s1".to_string());
-    set.insert("s2".to_string());
-    save_analyzed(dir.path(), &set).unwrap();
-    let loaded = load_analyzed(dir.path());
-    assert_eq!(loaded.len(), 2);
-    assert!(loaded.contains("s1"));
-    assert!(loaded.contains("s2"));
-    // 不存在的檔案 → 空集合
-    let dir2 = tempdir().unwrap();
-    assert!(load_analyzed(dir2.path()).is_empty());
+fn d043_cache_hits_skip_recompute_and_total_stays() {
+    let tmp = tempdir().unwrap();
+    let store = SessionStore::new(tmp.path().join("sessions"));
+    write_sessions(&tmp.path().join("sessions"), 230);
+    let (first, cache1) = cache::collect(&store, &cache::SessionCache::default());
+    assert_eq!((first.sessions.len(), first.total, first.recomputed), (200, 230, 200));
+    let (second, cache2) = cache::collect(&store, &cache1);
+    assert_eq!((second.sessions.len(), second.total), (200, 230), "第二次仍涵蓋全部會話");
+    assert_eq!(second.recomputed, 0, "已快取且未變動的會話不得重算");
+    // 會話檔變動 → 只重算該會話
+    let changed = &second.sessions[0].id;
+    let path = tmp.path().join("sessions").join(format!("{changed}.messages.jsonl"));
+    let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    std::io::Write::write_all(&mut f, b"{\"type\":\"user\",\"text\":\"more\"}\n").unwrap();
+    drop(f);
+    let (third, _) = cache::collect(&store, &cache2);
+    assert_eq!((third.total, third.recomputed), (230, 1));
+}
+
+#[test]
+fn d043_legacy_id_list_cache_is_ignored_and_overwritten() {
+    let tmp = tempdir().unwrap();
+    let usage = tmp.path().join("usage");
+    std::fs::create_dir_all(&usage).unwrap();
+    let ids = write_sessions(&tmp.path().join("sessions"), 3);
+    let legacy = usage.join(ANALYZED_STATE_NAME);
+    std::fs::write(&legacy, serde_json::to_string(&ids).unwrap()).unwrap();
+    let loaded = cache::load(&usage);
+    assert!(loaded.sessions.is_empty(), "舊 ID 清單格式視為無快取");
+    let store = SessionStore::new(tmp.path().join("sessions"));
+    let (got, next) = cache::collect(&store, &loaded);
+    assert_eq!((got.sessions.len(), got.total, got.recomputed), (3, 3, 3));
+    cache::save(&usage, &next).unwrap();
+    let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&legacy).unwrap()).unwrap();
+    assert_eq!(v["version"], 2, "覆寫為新格式");
+    assert_eq!(v["sessions"].as_object().unwrap().len(), 3);
+    assert_eq!(cache::load(&usage).sessions.len(), 3, "新格式可讀回");
+    // 壞檔 → 空快取，不報錯
+    std::fs::write(&legacy, "not json").unwrap();
+    assert!(cache::load(&usage).sessions.is_empty());
 }
 
 #[test]
