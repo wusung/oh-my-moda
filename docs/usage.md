@@ -169,9 +169,20 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
-### 互動模式 Agentic loop 執行上限（D-019）
+### Agentic loop 回合上限（D-019／REQ-196）
 
-`--max-turns <N>` 設定互動模式 Agentic loop 的最大執行輪數，預設 1000；耗盡時會先請模型收斂，優雅結束而非直接終止。
+- `--max-turns <N>`（N ≥ 1）只能搭配 `-p`／`--print` 使用，限制 agentic 回合數（對齊 Claude Code，print-only）。互動模式帶 `--max-turns` 會被拒絕（exit 2），改用 `-p` 或環境變數 `OMMD_MAX_ITERATIONS`。
+- 優先序：`--max-turns` > `OMMD_MAX_ITERATIONS` > 模式預設。模式預設：`-p` 無上限；互動模式防呆上限 1000（只防失控迴圈）。
+- 達上限時，最後一回合固定用於收尾（wrap-up，計入上限）：ommd 請模型總結已完成、未完成與建議下一步，再以錯誤結束。例：`--max-turns 3` 共送 3 次模型請求（2 個工具回合＋1 次收尾）；`--max-turns 1` 只跑 1 個回合，收尾摘要由 ommd 本地產生。`-p` 文字模式 exit code 非 0；json／stream-json 為 `subtype: "error_max_turns"`，`result` 為完整訊息（含收尾）。
+- 連續相同工具呼叫觸發 no-progress 中止時，同樣先收尾再結束（`subtype: "error_during_execution"`）。
+- CI 等無人看管情境建議一律顯式設定 `--max-turns`。
+
+向後相容變更：
+
+- (a) `-p` 預設上限由 10 改為**無上限**。
+- (b) 互動模式預設上限由 10 改為防呆上限 1000。
+- (c) 錯誤訊息格式變更：超限錯誤訊息改為 `Agentic loop exceeded maximum iterations (N).`，接著列出上限來源（`--max-turns`／`OMMD_MAX_ITERATIONS`／模式預設）與優先序、`Progress so far`、`Not completed`，最後是 `Wrap-up:` 收尾摘要。
+- (d) 舊名 `OMD_MAX_ITERATIONS` 在過渡期仍可讀（`OMMD_MAX_ITERATIONS` 未設時採用），使用時印出一次棄用警告；新舊同設以 `OMMD_MAX_ITERATIONS` 為準。
 
 ### Core system prompt（SA-248）
 
