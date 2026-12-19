@@ -19,7 +19,11 @@ pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
     ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
                                        everything allowed except deny rules.
                                        WARNING: auto auto-approves ALL tool calls;
-                                       ommd has NO sandbox and NO path isolation —
+                                       ommd has NO sandbox. Path isolation only
+                                       blocks writes outside the current worktree,
+                                       and only when the cwd is a linked git
+                                       worktree or an EnterWorktree session is
+                                       active; reads are never isolated —
                                        readable paths outside the cwd (including
                                        ~/.config/ credential paths) are NOT protected.
                                        NOTE: ommd auto != CC auto — ommd has

@@ -1,6 +1,8 @@
 //! Worktree 存取控制（REQ-189 FR-189-04/08/09/10）。
 //!
-//! 在 worktree 內部執行的工具呼叫，預設僅允許存取當前 worktree 路徑下的檔案。
+//! 在 worktree 內部執行的寫入類工具呼叫，僅允許寫入當前 worktree 路徑下的檔案；
+//! 讀取不受隔離限制（D-032）。「在 worktree 內」＝有 EnterWorktree state 檔，
+//! 或 cwd 位於 linked worktree（一般 repo 的主 working tree 不算）。
 //! 提供：
 //! - 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得當前 worktree 路徑
 //! - 讀取 worktree 根目錄下的 `.worktreeinclude` 安全名單
@@ -69,8 +71,8 @@ pub fn state_dir() -> Option<PathBuf> {
 /// 當前是否處於 worktree 內，若是則回傳 worktree 根路徑。
 ///
 /// 優先讀取 `.enter_worktree_state.json`（EnterWorktreeTool / setup_worktree 寫入）；
-/// 若無 state 檔，則偵測處理序目前工作目錄所在的 git worktree 根，以確保 CLI
-/// 在 worktree 內直接啟動時（未經 EnterWorktreeTool 亦能）綁定正確的 worktree 根，
+/// 若無 state 檔，則偵測處理序目前工作目錄所在的 linked git worktree 根，以確保 CLI
+/// 在 linked worktree 內直接啟動時（未經 EnterWorktreeTool 亦能）綁定正確的 worktree 根，
 /// 使 `is_path_allowed` 的 worktree 隔離能正常施加，禁止跨工作樹存取。
 pub fn current_worktree_root() -> Option<PathBuf> {
     // 優先從 state 檔讀取
@@ -96,22 +98,40 @@ fn state_worktree_root() -> Option<PathBuf> {
     Some(PathBuf::from(worktree))
 }
 
-/// 偵測 cwd 所在的 git worktree 根路徑。
-fn detect_cwd_worktree_root() -> Option<PathBuf> {
-    let cwd = env::current_dir().ok()?;
+/// 在 `cwd` 執行 `git rev-parse <arg>`，回傳去除空白的輸出（失敗或空輸出 → None）。
+fn git_rev_parse(cwd: &Path, arg: &str) -> Option<String> {
     let output = Command::new("git")
         .arg("rev-parse")
-        .arg("--show-toplevel")
-        .current_dir(&cwd)
+        .arg(arg)
+        .current_dir(cwd)
         .output()
         .ok()?;
-    if output.status.success() {
-        let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-        if !root.is_empty() {
-            return Some(PathBuf::from(root));
-        }
+    if !output.status.success() {
+        return None;
     }
-    None
+    let out = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!out.is_empty()).then_some(out)
+}
+
+/// 以 cwd 解析 git 回傳的（可能為相對的）目錄並正規化。
+fn resolve_git_path(cwd: &Path, p: &str) -> PathBuf {
+    let joined = cwd.join(p);
+    fs::canonicalize(&joined).unwrap_or_else(|_| lexical_normalize(&joined))
+}
+
+/// 偵測 cwd 所在的 **linked** git worktree 根路徑（D-032）。
+///
+/// 只有 `--git-dir` 與 `--git-common-dir` 正規化後不同（即 cwd 位於
+/// `git worktree add` 建立的 linked worktree）才回傳根目錄；一般 repo 的
+/// 主 working tree、submodule 與非 git 目錄回傳 None，不施加隔離。
+fn detect_cwd_worktree_root() -> Option<PathBuf> {
+    let cwd = env::current_dir().ok()?;
+    let git_dir = resolve_git_path(&cwd, &git_rev_parse(&cwd, "--git-dir")?);
+    let common_dir = resolve_git_path(&cwd, &git_rev_parse(&cwd, "--git-common-dir")?);
+    if git_dir == common_dir {
+        return None;
+    }
+    git_rev_parse(&cwd, "--show-toplevel").map(PathBuf::from)
 }
 
 /// 持久化 worktree 狀態（current_worktree 與 original_dir）。
@@ -160,18 +180,21 @@ pub fn read_worktree_include(worktree_root: &Path) -> Vec<PathBuf> {
 /// 判斷給定路徑是否允許在當前 worktree 內存取。
 ///
 /// 規則：
-/// 1. 若當前不在 worktree 內（無 state），一律允許。
+/// 0. 讀取（`is_write` 為 false）不受 worktree 隔離限制，回到一般權限流程（D-032，對標 Claude Code）。
+/// 1. 若當前不在 worktree 內（無 state，且 cwd 不在 linked worktree），一律允許。
 /// 2. 路徑位於 worktree 根內 → 允許。
 /// 3. 路徑符合 `.worktreeinclude` 中任一條目 → 允許。
-/// 4. `block_writes_outside_working_directories` 為 true 且為寫入工具 → 拒絕（路徑在 worktree 外）。
-/// 5. 否則 → 拒絕。
+/// 4. 否則（寫入 worktree 外）→ 拒絕。
 ///
 /// `is_write` 表示該呼叫是否為寫入操作（write/edit/fs write/rm 等）。
 pub fn is_path_allowed(
     path: &Path,
-    settings: &Settings,
+    _settings: &Settings,
     is_write: bool,
 ) -> bool {
+    if !is_write {
+        return true;
+    }
     let Some(worktree_root) = current_worktree_root() else {
         // 不在 worktree 內：不施加 worktree 隔離
         return true;
@@ -202,12 +225,7 @@ pub fn is_path_allowed(
         }
     }
 
-    // 規則 4：blockWritesOutsideWorkingDirectories 封鎖寫入工作樹外
-    if is_write && settings.permissions.block_writes_outside_working_directories {
-        return false;
-    }
-
-    // 規則 5：預設拒絕 worktree 外存取
+    // 規則 4：寫入 worktree 外一律拒絕（D-028 禁止跨工作樹寫入）
     false
 }
 
