@@ -1,7 +1,9 @@
 use crate::*;
 use std::path::Path;
 
-pub(crate) fn run(path: String) {
+mod bin_warning;
+
+pub(crate) fn run(path: String, strict: bool) {
     let p = Path::new(&path);
 
     // 檔案路徑：驗證單一 manifest（marketplace.json / plugin.json），失敗時回報語法錯誤位置（FR-063-06 / AC-063-03）。
@@ -42,6 +44,19 @@ pub(crate) fn run(path: String) {
                 eprintln!("Error: PLG_VALIDATE {} 驗證失敗：{}", path, e);
                 std::process::exit(1);
             }
+        }
+        // REQ-133：bin/ 內有檔案時發出 warning；--strict 時任何 warning 使退出碼非零。
+        let warnings: Vec<String> = bin_warning::check(p).into_iter().collect();
+        for w in &warnings {
+            eprintln!("{}", w);
+        }
+        if strict && !warnings.is_empty() {
+            eprintln!(
+                "Error: PLG_VALIDATE_STRICT {} 有 {} 項 warning（--strict）",
+                path,
+                warnings.len()
+            );
+            std::process::exit(1);
         }
         return;
     }
