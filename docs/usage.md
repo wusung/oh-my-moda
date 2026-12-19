@@ -179,7 +179,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 - 此次重構僅將內部測試從源碼文件移至獨立的測試文件，對使用者指令及行為無任何影響。
 
-### Agentic loop 回合上限（D-019／REQ-196）
+### Agentic loop 回合上限（D-019／SA-196／REQ-196）
 
 - `--max-turns <N>`（N ≥ 1）只能搭配 `-p`／`--print` 使用，限制 agentic 回合數（對齊 Claude Code，print-only）。互動模式帶 `--max-turns` 會被拒絕（exit 2），改用 `-p` 或環境變數 `OMMD_MAX_ITERATIONS`。
 - 優先序：`--max-turns` > `OMMD_MAX_ITERATIONS` > 模式預設。模式預設：`-p` 無上限；互動模式防呆上限 1000（只防失控迴圈）。
