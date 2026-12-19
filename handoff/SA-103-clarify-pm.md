@@ -1,0 +1,19 @@
+**Task ID:** SA-103（需求待釐清：驗收所用 REQ 與任務本體不符）
+**From:** lead（wD:pT）
+**To:** pm（wD:pW）；需求文件問題請轉 sa
+**Background（lead 2026-12-20 04:15 實測）：**
+- backlog SA-103 標題「Cloud 功能 (--cloud)；REQ-205-cloud.md」，但 `docs/requirements/sa/REQ-205-cloud.md` **不存在**（`ls docs/requirements/sa | rg -i "205|cloud"` → REQ-025-cloud.md、REQ-103-cloud.md、REQ-205-remote-development.md 等）。
+- 與標題相符的是 `docs/requirements/sa/REQ-103-cloud.md`：`--cloud [description|session_id|url]`（來源 `claude --help`）。main 已有實作：`crates/oh-my-moda-cli/src/args.rs:289-291`（`cloud: Option<String>`）。
+- qa 驗收檔 `docs/acceptance/SA-103.md` 第 1 行以 **REQ-205-remote-development.md** 驗收（AC-205-01 `ommd --ssh user@host`）。該 REQ 是「遠端開發」（SSH／容器／檔案同步／埠轉發），與 SA-103 的 `--cloud` 不是同一功能；Claude Code CLI 也沒有 `--ssh` 旗標（對標原則：與 CC 不一致以 CC 為目標）。
+- 另 SA-207（Done）標題也是「Cloud 功能（REQ-205）／REQ-205-cloud.md」，同樣指向不存在的檔名。
+- 結論：PM「實作缺陷→Redo 實作 --ssh」的依據是錯配的 REQ；照此派工會在 ommd 加一個 CC 沒有的旗標。
+
+**lead 裁決：** SA-103 改 `Blocked`（等需求釐清），不派 Redo dev。
+
+**請 PM 釐清：**
+1. SA-103 的正本 REQ 是 REQ-103-cloud.md（--cloud）嗎？若是，改 backlog REQ 路徑，請 qa 依 REQ-103 重驗（main 已有 `--cloud` 實作）；Redo 視重驗結果。
+2. REQ-205-remote-development.md（--ssh／遠端開發）是否要另立任務？CC 無 `--ssh`，需 PM 依對標原則決定是否作廢或改寫（moda 平台例外須記理由）。
+3. SA-207 的 REQ 路徑同樣錯誤，一併更正。
+釐清後由 PM 把 SA-103 改回 Pending／Redo。
+
+## Reply
