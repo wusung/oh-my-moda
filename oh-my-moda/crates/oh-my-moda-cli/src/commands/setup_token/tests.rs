@@ -85,3 +85,33 @@ fn load_setup_token_returns_stored_token() {
     );
     unsafe { std::env::remove_var("HOME"); }
 }
+
+#[test]
+fn remove_setup_token_file_removes_existing_file() {
+    // FR-079-05：auth logout 不給 provider 時併同移除長效 token 檔。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
+    let dir = tempfile::tempdir().expect("建立臨時目錄");
+    unsafe { std::env::set_var("HOME", dir.path()); }
+    let path = dir.path().join(".ommd").join("token.json");
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    std::fs::write(
+        &path,
+        r#"{"version":1,"token":"abcd","created_at":"2026-01-01T00:00:00+00:00"}"#,
+    )
+    .expect("寫入 setup-token 檔");
+    assert_eq!(remove_setup_token_file(), 1);
+    assert!(!path.exists());
+    unsafe { std::env::remove_var("HOME"); }
+}
+
+#[test]
+fn remove_setup_token_file_missing_is_idempotent() {
+    // 已登出狀態下重複登出：檔案不存在視為已撤銷，回傳 0，不報錯（FR-221-05 冪等）。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
+    let dir = tempfile::tempdir().expect("建立臨時目錄");
+    unsafe { std::env::set_var("HOME", dir.path()); }
+    assert_eq!(remove_setup_token_file(), 0);
+    unsafe { std::env::remove_var("HOME"); }
+}
