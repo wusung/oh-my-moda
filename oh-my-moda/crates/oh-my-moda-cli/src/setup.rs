@@ -192,18 +192,28 @@ pub(crate) fn collect_startup_warnings(
     settings.permissions.mode = gate_mode;
     settings.permissions.prompts = gate_prompts;
     if let Some(raw) = fallback_model {
-        // CLI override (FR-174-05): same parse rules as settings; an all-invalid
-        // value is treated as unspecified and the settings chain (if any) remains.
-        // FR-174-13／FR-175-10：依模型政策過濾（全部移除 → 視同未指定）。
+        // CLI override (FR-174-05)：parse-stage 純解析；空值／全無效視為未指定，保留
+        // merge_and_validate 解析出的 settings 鏈。模型政策過濾屬 filter-stage（FR-174-13／
+        // FR-175-10），僅於此處執行一次；旗標存在但全部被剔除時鏈視同未設並發單一警告。
         let primary = settings.model_name();
         let (chain, fwarnings) =
-            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary, &settings.model_policy);
+            oh_my_moda_config::settings::parse_fallback_model_flag(raw, &primary);
         for w in fwarnings {
             warnings.push(format!("warning: {w}"));
         }
         if let Some(chain) = chain {
-            settings.fallback_model = Some(chain);
+            let (kept, removed) = oh_my_moda_config::model_policy::filter_fallback_chain(
+                &chain,
+                &settings.model_policy,
+            );
+            if removed > 0 {
+                warnings.push(format!(
+                    "warning: fallbackModel：{removed} 個條目被模型政策移除"
+                ));
+            }
+            settings.fallback_model = if kept.is_empty() { None } else { Some(kept) };
         }
+        // chain is None：parse-stage 空值，視同未指定，settings 鏈保留（FR-174-05）。
     }
     if settings.permissions.prompts == PermissionPrompts::Auto {
         if let Some(w) = auto_permission_prompts_warning() {

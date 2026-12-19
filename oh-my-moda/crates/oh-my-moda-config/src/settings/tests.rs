@@ -1342,24 +1342,23 @@ fn fallback_model_managed_empty_chain_falls_back_to_file() {
 
 #[test]
 fn parse_fallback_model_flag_trims_dedups_caps_and_expands() {
-    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim", &ModelPolicy::default());
-    assert_eq!(
-        chain.as_deref(),
-        Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
-    );
+    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim");
+    assert_eq!(chain.as_deref(), Some(&["a".to_string(), "b".to_string(), "c".to_string()][..]));
     assert!(warnings.iter().any(|w| w.contains("empty string")));
-
-    let (chain2, w2) = parse_fallback_model_flag("default", "prim", &ModelPolicy::default());
-    assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..]));
-    assert!(w2.is_empty());
-
-    let (chain3, _) = parse_fallback_model_flag(" , ", "prim", &ModelPolicy::default());
-    assert!(chain3.is_none());
-
-    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim", &ModelPolicy::default());
-    assert_eq!(
-        chain4.as_deref(),
-        Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
-    );
+    let (chain2, w2) = parse_fallback_model_flag("default", "prim");
+    assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..])); assert!(w2.is_empty());
+    let (chain3, _) = parse_fallback_model_flag(" , ", "prim"); assert!(chain3.is_none());
+    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim");
+    assert_eq!(chain4.as_deref(), Some(&["a".to_string(), "b".to_string(), "c".to_string()][..]));
     assert!(w4.iter().any(|w| w.contains("1 entries ignored (max 3)")));
+}
+#[test]
+fn parse_fallback_model_flag_parse_stage_and_all_invalid() {
+    // FR-174-05／FR-175-10：parse stage 不過濾模型政策、不發政策移除警告；全空值→None。
+    let (chain, warnings) = parse_fallback_model_flag("denied-x,allowed,, ", "prim");
+    assert_eq!(chain.as_deref(), Some(&["denied-x".to_string(), "allowed".to_string()][..]));
+    assert!(!warnings.iter().any(|w| w.contains("模型政策移除")));
+    let (chain2, warnings2) = parse_fallback_model_flag(",, , ", "prim");
+    assert!(chain2.is_none());
+    assert!(warnings2.iter().any(|w| w.contains("empty string")));
 }
