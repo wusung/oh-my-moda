@@ -52,3 +52,16 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因：** SA-201 cherry-pick 到 release/v0.7.0 衝突（interactive.rs、scripts/module-baseline.json，見 release-last-v0.7.0.log：`CONFLICT (content)`，`Automatic merge failed`）。cut point v0.7.0-rc.4，凍結線尚無 rc。deployed.json 顯示目前部署 0.8.0-rc.1，v0.7.0-rc.5 尚未出版。歸屬任務 SA-201（已合入 main，但 cherry-pick 到凍結線衝突）。
+
+**裁決：** 不需新修——SA-201-backport-v0.7.0 backport 分支已建立並完成最小修正（commit `7bc69d8ac`，interactive.rs、line_input.rs、SA-201.md，工作樹乾淨），已 seal（`--allow-sensitive`，因涉及 `scripts/module-baseline.json` 受保護路徑，BPREG 已登記 head `7bc69d8ac` 與基底 `c6355220`）。release.sh 下一輪會合併此 backport 分支到 release/v0.7.0，打出 v0.7.0-rc.5 tag，解除 v0.7.0-rc.5 出版阻斷。
+
+**修正單：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-v0.7.0-rc.5-swe-20261811.md`（swe-20261811，已完成）
+
+**預計驗證方式：**
+- 確認 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0 log --oneline -1` 為 `7bc69d8ac`，工作樹乾淨
+- 確認 BPREG `/home/ubuntu/.local/state/oh-my-moda/release/backports` 含 `SA-201-backport-v0.7.0 ... 7bc69d8ac ... allow-sensitive`
+- 確認 release.sh 下一輪合併 SA-201-backport-v0.7.0 到 release/v0.7.0，打出 v0.7.0-rc.5 tag，deployed.json 版號前進
+
+**派給誰：** 無（SA-201-backport-v0.7.0 已完成，等待 release.sh 合併）
