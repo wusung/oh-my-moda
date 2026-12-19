@@ -642,14 +642,12 @@ fn effective_chain(f: &FallbackParse) -> Option<&[String]> {
     }
 }
 
-/// `--fallback-model` 旗標解析（FR-174-05）：逗號分隔、各條目 trim；規則同 settings；
-/// `"default"` 依 `primary` 展開。全部無效或無有效條目 → `(None, warnings)`（視同未指定，settings 鏈生效）。
-/// FR-174-13／FR-175-10：展開後依模型政策過濾；被移除條目計入 warnings；全部被移除 → `(None, warnings)`。
-pub fn parse_fallback_model_flag(
-    raw: &str,
-    primary: &str,
-    policy: &ModelPolicy,
-) -> (Option<Vec<String>>, Vec<String>) {
+/// `--fallback-model` 旗標解析（FR-174-05）：純 parse-stage —— 逗號分割、各條目 trim；
+/// 規則同 settings（空字串條目各一條警告、依序去重、上限 3）。`"default"` 依 `primary` 展開。
+/// 全部無效或無有效條目 → `(None, warnings)`（視同未指定，由呼叫端保留 settings 鏈）。
+/// 模型政策過濾屬 filter-stage（FR-174-13／FR-175-10），不在此處執行；由呼叫端在鏈確定後
+/// 以 `filter_fallback_chain` 過濾一次，全部被移除時視同未設並由呼叫端發一條警告。
+pub fn parse_fallback_model_flag(raw: &str, primary: &str) -> (Option<Vec<String>>, Vec<String>) {
     let entries: Vec<serde_json::Value> = raw
         .split(',')
         .map(|s| serde_json::Value::String(s.trim().to_string()))
@@ -659,14 +657,7 @@ pub fn parse_fallback_model_flag(
         return (None, warnings);
     }
     let chain = expand_fallback_defaults(&chain, primary);
-    let (kept, removed) = crate::model_policy::filter_fallback_chain(&chain, policy);
-    if removed > 0 {
-        warnings.push(format!("fallbackModel：{removed} 個條目被模型政策移除"));
-    }
-    if kept.is_empty() {
-        return (None, warnings);
-    }
-    (Some(kept), warnings)
+    (Some(chain), warnings)
 }
 
 /// 去除 serde 錯誤訊息中夾帶的引號字串內容，避免把 settings 內容（可能含敏感值）印到 stderr（NFR-153-06）。
