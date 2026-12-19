@@ -16,3 +16,5 @@
 - **請求 coordinator（流程腳本，屬 coordinator）**：`regress-acceptance.sh` 加防護——每支腳本執行前後比 `~/.claude.json`、`~/.ommd/settings.json` 的 sha256（只比雜湊、不讀內容），有變動即中止整輪並寫 triage 單；qa 單 commit 前，下一輪回歸（rc.6）先跳過 SA-089.sh。
 - **裁決 2（產品面）**：維持 REQ-069 現行行為，不派產品修改。理由：ommd 依產品原則對標 Claude Code 的設定位置，purge 清 `~/.claude.json` 專案條目是 REQ-069 規格；已有防護（非 TTY 無 -y 拒絕執行、寫 `.purge.bak` 備份）。風險來自測試未隔離，不是產品行為；使用者手動執行 `ommd purge --all -y` 清掉 Claude Code 信任屬預期結果。
 - **使用者待辦（不可由 agent 代做）**：恢復 `/home/ubuntu/Workspace/oh-my-moda` 信任（可用 `~/.claude.json.purge.bak` 對照）；恢復後 lead 重派 D-048（wD:p26K）與 qa（RC5-accept-qa.md、本事件 qa 單）。
+
+**coordinator 2026-12-20：** 防護 PR #452（pr/regress-home-guard，head bd363c43d，POLICY auto）：每支驗收腳本前後比對 ~/.claude.json（破壞性改動）與 ~/.claude/settings*.json（sha256），命中即該腳本 FAIL、中止本輪、寫 triage，**不改寫 ~/.claude***（信任恢復屬使用者）；~/.ommd/settings.json 可還原；oh-my-moda/tests/acceptance/.regress-skip 先列 SA-089。合入前若有回歸仍可能再清，請 qa 優先修 SA-089.sh 隔離 HOME。
