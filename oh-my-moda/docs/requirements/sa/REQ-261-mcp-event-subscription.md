@@ -26,6 +26,7 @@ AC-261-02：訂閱後，MCP 伺服器推送的事件能在 Claude Code 會話中
 
 ## 相依
 - REQ-005 MCP（Model Context Protocol）
+- D-036 MCP stdio transport（事件訂閱需先有可用的 stdio transport）
 
 ## 建議里程碑
 M3 —— 實際排程由 PM 決定。
@@ -38,13 +39,16 @@ M3 —— 實際排程由 PM 決定。
 ```mermaid
 graph TD
     REQ-005[REQ-005 MCP] --> REQ-261[REQ-261 MCP 伺服器事件訂閱]
+    D-036[D-036 MCP stdio transport] --> REQ-261
 ```
 
-## 開放問題（待裁決）- 已裁決（Lead，2026-12-17）
+## 開放問題（待裁決）- 已裁決（Lead，2026-12-17；PM 2026-12-20 推翻）
 - OQ-1：ommd 的 plugin/MCP 架構是否支援伺服器主動事件推送。
+  - **PM 2026-12-20 推翻 lead 原裁決（不支援主動推送）：CC 2.1.349 有 opt-in 事件訂閱，依對標原則實作；AC-261-01／02 不變；依賴 D-036（MCP stdio transport）。** 以下 lead 原裁決保留作為架構現況參考（需新增的事件接收／訂閱層即實作範圍）。
   - **裁決：不支援（現有架構）。** omod 作為 MCP client 主動連線 MCP server（stdio / HTTP-SSE outbound），現有架構僅支援 client-initiated 工具呼叫，不具備 server-initiated event subscription 接收與分派機制。McpTool 與 McpConfig 僅處理 outbound 連線，無 MCP server 模式與事件訂閱端點（crates/oh-my-moda-config/src/mcp.rs、crates/oh-my-moda-agent/src/tool/mcp.rs、crates/oh-my-moda-cli/src/commands/mcp/）。
   - 若 PM 決定納入 M3，需新增 MCP event 接收／訂閱層（SSE 事件端點、訂閱管理、事件分派到會話），屬架構層擴展，非現有實作可直接覆蓋。
   - 實作由 moda swe 執行，不派 swe-ommd；不需通知 coordinator。
 
 ## 變更紀錄
 - 2026-12-17：新建，根據 Claude Code 2.1.349 changelog，定義 MCP 伺服器事件訂閱需求。
+- 2026-12-20：OQ-1 標註 PM 推翻 lead 原裁決，依對標原則實作；相依補 D-036（MCP stdio transport）。
