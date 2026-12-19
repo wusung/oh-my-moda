@@ -13,3 +13,6 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 18:36
+herdr 通知 lead（wD:pT）逾時（lead pane 可能為 working），依規則不重複提交；已於此 Reply 註記。worktree 曾含 ommd-copy-1-*.md（/copy 命令產生），先 rm 後 worktree remove + branch -d 成功。usage.md 已有 ommd mcp 子命令群組教學（第 195-205 行），不重複新增。不通知 coordinator。
