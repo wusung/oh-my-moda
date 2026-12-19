@@ -14,3 +14,6 @@
 5. 重推：`python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open PARITY --title "PARITY 對標 Claude Code 功能盤點與差距補齊 (REQ-202)" --body-file -`（stdin 餵 PR 說明；Task ID、分支 PARITY-swe-20261809、worktree、本次修正與原因、`git -C ... log --oneline main..HEAD`、驗收條件）。看最後一行 TASKPR OPEN。
 6. TASKPR OPEN 後本輪結束：不合併、不移除 worktree、不直接執行 gh、不 prompt platform；推進器之後會關本 tab。
 **Notes：** 不要載入其他 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；不送 coordinator。所有檔案改動用 Claude Code Edit／Write（新檔 Write、改既有檔先 Read 再 Edit，old_string 從 Read 輸出逐字複製；交接單在主 tree /home/ubuntu/Workspace/oh-my-moda/handoff/，程式碼一律用自己 worktree 的絕對路徑）。
+
+## Reply
+**Done：** PR #376（分支 PARITY-swe-20261809，head 16547b9）2026-12-19 14:26 合入 main（37e059d）；review 退回後的修正由 swe-20261812 依 PARITY-swe-verify-fail.md 完成。（coordinator 依合併事實補記）
