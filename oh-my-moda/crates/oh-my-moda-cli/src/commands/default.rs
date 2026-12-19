@@ -4,6 +4,8 @@ use oh_my_moda_agent::tool::Tool;
 use std::sync::Arc;
 use serde_json::Value;
 
+mod print_output_style;
+
 /// REQ-071: configure Agent tool for subagent text forwarding in `--print` mode.
 fn configure_agent_forwarding(print_agent: &mut Agent, forward: bool) {
     if let Some(tool) = print_agent.tools_mut().get_mut("Agent") {
@@ -81,10 +83,9 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         // REQ-012: --print is non-interactive. The prompt comes from positional
         // args, or from stdin when no positional prompt is given and stdin is
         // not a terminal (`cat prompt.txt | ommd -p`).
-        // Handle --replay-user-messages for non-interactive mode
+        // Handle --replay-user-messages; with a prompt from args, stdin is not needed for the prompt text.
         let mut stdin_input = String::new();
         let mut stdin_consumed = false;
-        // If we have a prompt from args, we don't need to read stdin for the prompt text
         if args.replay_user_messages {
             // Replay the stdin user message back to stdout (--replay-user-messages, REQ-049).
             if let Ok(_) = io::stdin().read_to_string(&mut stdin_input) {
@@ -146,6 +147,7 @@ pub(crate) async fn run(args: Args, mcp_config: McpConfig, resolved_session: Opt
         let model_name = args.model.clone().unwrap_or_else(|| print_settings.model_name());
         let print_model = std::sync::Arc::new(build_model(&print_settings, Some(&model_name)));
         let mut print_agent = Agent::new(print_model, print_settings.clone()).with_bare(args.bare);
+        print_output_style::handle(&prompt_text, &print_agent); // REQ-075 FR-075-07
         print_agent.set_forward_subagent_text(args.forward_subagent_text);
         load_print_agent_types(&mut print_agent, &args.agents, args.agents_file);
         let effective_tools = get_effective_tools_tools(args.tools.as_ref(), &print_settings);
