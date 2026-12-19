@@ -29,3 +29,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-117-swe-20261786 log --oneline ma
 - 本機 `cargo check --workspace --tests` 通過；`cargo test -p oh-my-moda-cli --bin ommd accept_program` 3 passed；`cargo test --workspace --no-fail-fast` 僅 main 上既有無關 flaky 互動測試 sa154_interactive_rendering 失敗（單獨執行 7 passed），與本分支無關。
 
 不合併、不直接執行 gh，交由推進器開 review tab 與 pr-merge.sh 合併。
+
+**已合入：** PR #362 3959b17d79ca533d1726fcf04327745c3ea2cb9b（pr_merge.py）
