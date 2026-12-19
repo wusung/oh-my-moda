@@ -6,3 +6,6 @@
 - 狀態：pending（swe 尚未開 task PR）
 - PR：未開
 - 合併：未合併
+
+## Reply
+**作廢：** 手寫的預留 PR 紀錄，與 task_pr.py 寫的正式紀錄 handoff/SA-090-merge-platform.md（PR #393，19:47 開立）重複；歸檔。（coordinator 2026-12-19）
