@@ -779,3 +779,95 @@ ommd hooks
 ```
 
 （對應 SA-095 / REQ-095）
+
+## 新增功能（v0.8.0-rc.1）
+
+### Edit 工具 new_string 引數驗證（D-025）
+
+修復 ommd Edit 工具在 main.rs 編輯作業時誤判「Missing or invalid 'new_string'」的失誤。Edit 呼叫時務必提供 `old_string` 與 `new_string` 兩者，`old_string` 須為從同一輪 Read 輸出逐字複製的 1～3 行唯一片段，不得憑記憶或自行改寫。
+
+（對應 D-025）
+
+### session/task 對應修復（D-026）
+
+修復 session 檔案顯示的 task 與實際工作目錄不匹配的缺陷（例如 session 顯示 task=SA-001-swe-ommd，實際目錄卻是 SA-204-swe-ommd）。開啟任務 tab 前請確認 session 檔案 task 欄與工作目錄一致。
+
+（對應 D-026）
+
+### session/task 驗證輔助函式（D-027）
+
+拆出 session/task 對應驗證輔助函式，修復對應邏輯並減少 async_main 行數，避免 session 檔案 task 與實際工作目錄不一致。
+
+（對應 D-027）
+
+### worktree 隔離 cwd 偵測修復（D-028）
+
+修復 agent 在 worktree A 但寫入 worktree B 檔案的跨工作樹寫入問題。cwd 偵測現在會嚴格核對當前 worktree，違反 Git Worktree 隔離規則的寫入會被拒絕。
+
+（對應 D-028）
+
+### instance 測試操作真實 herdr（D-004）
+
+instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
+
+（對應 D-004）
+
+### Memory（SA-008）
+
+ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者明示要求執行（非對齊 Claude Code 例外）。
+
+（對應 SA-008）
+
+### Vim mode 編輯引擎（SA-097）
+
+依 REQ-077-vim-mode.md 實作 Vim mode 編輯引擎，支援一般編輯操作。domain 引擎層可獨立驗收；上層 CLI／設定層整合為獨立相依任務。
+
+（對應 SA-097）
+
+### Insights 使用模式報告（SA-101）
+
+`/insights` 產生會話使用模式報告，依賴 REQ-010 session-resume（會話歷史）、REQ-011 config-layers、REQ-081 usage、REQ-002 permission-mode；本機分析、≤200 會話、自包含 HTML 報告。
+
+（對應 SA-101）
+
+### Cloud 功能（SA-103）
+
+`ommd --cloud <SESSION>` 啟用雲端功能，依賴雲端基礎設施與身份驗證/授權系統，建議在核心功能穩定後實作。
+
+（對應 SA-103）
+
+### update/upgrade 子命令（SA-105）
+
+`ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
+
+（對應 SA-105）
+
+### accept-program 子命令（SA-117）
+
+`claude accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不改變運行時狀態、不存在路徑報錯並回傳非零退出。
+
+（對應 SA-117）
+
+### cleanupPeriodDays 會話保留期清除（SA-176）
+
+settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<uuid>.json` 與 `<uuid>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+
+（對應 SA-176）
+
+### /code-review --stack 堆疊分支審查（SA-271）
+
+`/code-review --stack` 一次審查指定分支及其堆疊上的所有分支，發現結果按分支分組；搭配 `--comment` 時，每個發現發送到對應分支的 pull request。依賴 REQ-110（`/code-review` 基礎指令）。
+
+（對應 SA-271）
+
+### MCP 工具參數級 deny/ask 規則（SA-272）
+
+支援設定檔中對單一 MCP 工具參數的 deny 與 ask 規則（例如 `mcp__github__create_pull_request(repo:acme*)`），允許更細緻的 MCP 工具呼叫權限控管。依賴 REQ-005（MCP）、REQ-153（權限規則）。
+
+（對應 SA-272）
+
+### pluginRedirects 受管理設定（SA-273）
+
+組織可將使用者從某個外掛導向市集中經審核的副本，保持其啟用狀態與非機密選項。依賴 REQ-006（skills）、REQ-063（plugin 命令）。
+
+（對應 SA-273）
