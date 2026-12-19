@@ -288,6 +288,16 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 - `--print` 建立的 session 會出現在 `ommd session list` 的 `Stored sessions:` 區塊，印出 session id 與起訖時間。
 - `ommd --resume <id>` 可非互動續接該 session，走 app.rs `load_existing` 並印 `Session: <id> (loaded)`。
+- `--resume <id>`／`--continue` 不帶 prompt、stdin 又不是終端（例如腳本、CI）時：
+  - stdin 為空（如 `</dev/null`）：stdout 印 `Session <id> resumed …` 與續接指令，exit 0，不再回 `no prompt given and stdin is not a terminal`。
+  - stdin 有內容：把內容當 prompt，以 `--print` 方式續接該 session（帶入既有歷史）。
+
+```bash
+ommd --print "ping"                       # 建立 session
+ommd session list                         # 取得 id
+ommd --resume <id> </dev/null             # 確認可續接，exit 0
+echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
+```
 - 既存 `session attach`／`session logs`／`session stop`／`session rm` 等行為不變。
 
 （對應 D-008）
