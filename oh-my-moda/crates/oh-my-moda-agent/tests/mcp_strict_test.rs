@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 const VALID_CONFIG: &str = r#"{
     "mcpServers": {
-        "alpha": { "command": "npx", "args": ["-y", "alpha-mcp"] },
+        "alpha": { "command": "ommd-test-no-such-mcp-command" },
         "beta":  { "url": "https://beta.example.invalid/sse" }
     }
 }"#;
@@ -45,9 +45,9 @@ async fn ac_052_01_only_configured_servers_are_admitted() {
     assert_eq!(names, vec!["alpha", "beta"]);
     assert_eq!(listed["strict_mcp_config"], json!(true));
 
-    // A configured server passes the allow-list gate. (This build has no MCP
-    // transport, so the call fails later with a transport error — crucially
-    // NOT with the strict-mcp-config refusal.)
+    // A configured server passes the allow-list gate. (Its command does not
+    // exist / its url is HTTP, so the call fails later at the transport step —
+    // crucially NOT with the strict-mcp-config refusal.)
     let err = tool
         .invoke(json!({"operation": "call_tool", "server_name": "alpha", "tool_name": "x"}))
         .await

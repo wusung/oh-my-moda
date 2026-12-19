@@ -5,6 +5,7 @@ use std::any::Any;
 use std::sync::Arc;
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::mcp::{McpConfig, McpServerEntry};
+use oh_my_moda_mcp::{McpClientPool, McpTimeouts};
 use anyhow::{anyhow, Error, Result};
 
 /// A tool for interacting with MCP (Model Context Protocol) servers.
@@ -19,9 +20,10 @@ use anyhow::{anyhow, Error, Result};
 ///   use a server outside `--mcp-config` is rejected with an explicit
 ///   `strict-mcp-config` error message (FR-052-03 / FR-052-04).
 ///
-/// Note: no MCP transport (stdio/HTTP JSON-RPC) is implemented in this build,
-/// so admitted servers fail at the transport step with a clear error; the
-/// allow-list gate runs before any transport is attempted.
+/// Admitted servers are reached through the stdio MCP client
+/// (`oh-my-moda-mcp`): spawned lazily on first use, once per session. Servers
+/// with only a `url` (HTTP／SSE) fail with an explicit "not yet supported"
+/// error. The allow-list gate always runs before any transport is attempted.
 pub struct McpTool {
     /// Application settings.
     pub settings: Arc<Settings>,
@@ -31,6 +33,8 @@ pub struct McpTool {
     strict: bool,
     /// Whether `--restricted` was passed.
     restricted: bool,
+    /// Session-scoped MCP clients (lazy, one spawn per server).
+    pool: McpClientPool,
 }
 
 impl McpTool {
@@ -41,11 +45,25 @@ impl McpTool {
 
     /// Create an McpTool with an explicit allow-list, strict flag, and restricted flag.
     pub fn with_config(settings: Arc<Settings>, config: McpConfig, strict: bool, restricted: bool) -> Self {
+        Self::with_timeouts(settings, config, strict, restricted, McpTimeouts::from_env())
+    }
+
+    /// Like [`McpTool::with_config`] with explicit MCP timeouts (instead of
+    /// `MCP_TIMEOUT`／`MCP_TOOL_TIMEOUT` from the environment).
+    pub fn with_timeouts(
+        settings: Arc<Settings>,
+        config: McpConfig,
+        strict: bool,
+        restricted: bool,
+        timeouts: McpTimeouts,
+    ) -> Self {
+        let pool = McpClientPool::new(config.clone(), timeouts);
         Self {
             settings,
             config,
             strict,
             restricted,
+            pool,
         }
     }
 
@@ -162,10 +180,22 @@ impl Tool for McpTool {
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'tool_name' for call_tool"))?;
                 self.check_command_allowed(approved, tool_name)?;
-                Err(anyhow!(
-                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot call tool '{}'",
-                    server, tool_name
-                ))
+                let tool_args = args.get("tool_args").cloned().unwrap_or(Value::Null);
+                let mut result = self.pool.client(server).await?.call_tool(tool_name, tool_args).await?;
+                if result.get("isError").and_then(Value::as_bool) == Some(true) {
+                    return Err(anyhow!(
+                        "MCP tool '{}' on server '{}' returned an error: {}",
+                        tool_name,
+                        server,
+                        content_text(&result)
+                    ));
+                }
+                // Success: drop the (false) `isError` flag so the agent loop's
+                // text heuristic (loop_.rs: contains "Error") does not flag it.
+                if let Some(obj) = result.as_object_mut() {
+                    obj.remove("isError");
+                }
+                Ok(result)
             }
             "read_resource" => {
                 let server = args
@@ -177,10 +207,7 @@ impl Tool for McpTool {
                     .get("resource_uri")
                     .and_then(|v| v.as_str())
                     .ok_or_else(|| anyhow!("Missing or invalid 'resource_uri' for read_resource"))?;
-                Err(anyhow!(
-                    "MCP server '{}' is approved by --mcp-config, but no MCP transport is implemented in this build; cannot read resource '{}'",
-                    server, uri
-                ))
+                self.pool.client(server).await?.read_resource(uri).await
             }
             other => Err(anyhow!(
                 "Unknown operation: '{}'. Supported operations: list_servers, call_tool, read_resource",
@@ -191,5 +218,20 @@ impl Tool for McpTool {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+/// Text of a `tools/call` result's `content` blocks, or the raw JSON when
+/// there is no text block.
+fn content_text(result: &Value) -> String {
+    let texts: Vec<&str> = result
+        .get("content")
+        .and_then(Value::as_array)
+        .map(|blocks| blocks.iter().filter_map(|b| b.get("text").and_then(Value::as_str)).collect())
+        .unwrap_or_default();
+    if texts.is_empty() {
+        result.to_string()
+    } else {
+        texts.join("\n")
     }
 }
