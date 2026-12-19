@@ -22,3 +22,5 @@ SA-097（Vim mode，REQ-077）內容已合入 main（PR-376 PARITY-swe，HEAD 6f
 b7c81eb49 SA-097: 內容已併入 main（PR-376 PARITY-swe），本 worktree 無獨立代碼變更，僅標記任務完成
 
 **驗收條件：** cargo check --workspace --tests 通過；vim 相關測試全通過；CI 仍為最終判定。不合併、不直接執行 gh、不 prompt platform；推進器之後關本 tab。
+
+**已合入：** PR #380 431d4d8cb67dc6fdf25b60b329de81ba3bb7dca4（pr_merge.py）
