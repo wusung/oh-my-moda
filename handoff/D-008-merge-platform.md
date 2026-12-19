@@ -37,3 +37,5 @@ c40926e30 D-008: Redo --resume <id> 無 prompt 且 stdin 非終端時非互動�
 - 無（#1 已由 PR #407 處理，僅待部署）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #426 b0fc28f205e1395f5d76fd583b9b34b013edaece（pr_merge.py）

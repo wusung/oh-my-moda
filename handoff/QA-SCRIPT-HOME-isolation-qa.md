@@ -11,3 +11,22 @@
 3. commit（訊息含 QA-SCRIPT-HOME、SA-221、SA-078），Reply 貼前後 metadata 與 commit hash。
 
 ## Reply
+
+**Done（qa，2026-12-20）：** commit `380802482c70f17268fdbdd7fabb4b3150a620c0`（main，只含 `tests/acceptance/SA-221.sh`、`SA-078.sh`，+4／−1）。
+- SA-221：`H=$(mktemp -d); export HOME` → `H="$SB/.home"; rm -rf "$H"; mkdir -p "$H"; export HOME="$H"`（保留 trap 清理）。
+- SA-078：開頭新增 `export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"`。
+- 注意：舊版 SA-221 第 51 行 `rm -f "$CRED"` 在隔離無效時會**刪除真實 `~/.ommd/.credentials.json`**。所以本單沒有跑舊版對照，只跑隔離後版本。
+
+**前後 metadata（只用 ls，沒有讀取憑證內容；前後 diff 結果 IDENTICAL）：**
+```
+ls: cannot access '/home/ubuntu/.ommd/.credentials.json': No such file or directory
+/home/ubuntu/.ommd/startup/:
+drwxrwxr-x 2 ubuntu ubuntu  4096 2026-12-20 03:12:49.070114392 +0800 .
+drwx------ 4 ubuntu ubuntu  4096 2026-12-17 17:51:34.923598667 +0800 ..
+-rw-rw-r-- 1 ubuntu ubuntu 85848 2026-12-20 03:12:49.072114411 +0800 rust-logo-512x512.png
+```
+（BEFORE 與 AFTER 都是這份內容；真實憑證檔原本就不存在，執行後也沒有被建立。）
+
+**結果：**
+- SA-221（沙盒 `ommd-sandbox/sa221-V854`）：PASS 2／2b／8，SKIP 1／3／4／5／6／7／9，exit=0。與 `docs/acceptance/SA-221.md` 先前的 PASS 一致。
+- SA-078（沙盒 `ommd-sandbox/sa078-FOOh`）：PASS 1／4（檔案寫入 `$SB/.home/.ommd/startup/`，sha256=38c08733…f118 相符），SKIP 2／4，exit=0。`docs/acceptance/SA-078.md` 先前的 FAIL 來自舊版 binary 78bf1e5c 的訊息漂移，與 HOME 無關；現在部署的 binary 已輸出 `Startup files downloaded`。
