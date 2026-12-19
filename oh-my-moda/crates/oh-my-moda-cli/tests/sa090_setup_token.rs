@@ -4,6 +4,7 @@
 
 use std::io::{Read, Write};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -128,6 +129,8 @@ fn setup_token_valid_credential_is_stored_0600() {
     assert!(out.status.success(), "{}", text(&out));
     assert!(!text(&out).contains(CRED));
     let path = token_file(&home);
+    // 0600 僅 unix 有意義（Windows 無 POSIX 權限位元，D-040）。
+    #[cfg(unix)]
     assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
     let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
     assert_eq!(v["token"], CRED);

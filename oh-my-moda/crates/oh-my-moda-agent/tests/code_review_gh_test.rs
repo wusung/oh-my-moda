@@ -1,4 +1,6 @@
 //! `/code-review` 與 `gh` 互動（PATH 假執行檔）：AC-276-04、AC-276-08、NFR-276-03（SA-294）。
+//! 假 `gh` 為 /bin/sh 腳本＋chmod，僅 unix（D-040）。
+#![cfg(unix)]
 mod code_review_common;
 
 use code_review_common::*;

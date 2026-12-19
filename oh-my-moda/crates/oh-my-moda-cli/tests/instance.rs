@@ -1,3 +1,6 @@
+// 假 herdr 為 bash 腳本並以 chmod 0755 安裝，僅 unix 編譯（D-040）。
+#![cfg(unix)]
+
 use oh_my_moda_cli::instance;
 use std::env;
 use std::fs::{self, Permissions};
