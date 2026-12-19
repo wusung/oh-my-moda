@@ -24,7 +24,7 @@
   "oh-my-moda/crates/oh-my-moda-config/src/permission.rs::decide": 115,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::load_with_report": 120,
   "oh-my-moda/crates/oh-my-moda-config/src/settings.rs::merge_and_validate": 120,
-  "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::generate_with_events": 188,
+  "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::generate_with_events": 187,
   "oh-my-moda/crates/oh-my-moda-model/src/anthropic.rs::translate_prompt": 148
  },
  "inline": {
