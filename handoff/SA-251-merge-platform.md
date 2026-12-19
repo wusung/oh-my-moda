@@ -2,35 +2,39 @@
 **PR:** #399 https://github.com/wusung/oh-my-moda/pull/399
 **分支：** SA-251-swe-20261838
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-251-swe-20261838
-**Head：** b07bf688373202a40a59b017e9f62ac4ebcc20bc
+**Head：** 4dc4c8f7254ad3fc5de1629a2087e5d78b2ea40d
 **標題：** SA-251: Task management
-**開立：** task_pr.py 2026-12-19 21:51:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 22:10:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-251 Task management（待辦事項 todo）
+SA-251 Task management（待辦事項 todo）— PR #399 修正重推
 
 Task ID: SA-251
 Branch: SA-251-swe-20261838
 Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-251-swe-20261838/oh-my-moda
 Dispatch: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-251-swe-20261838.md
+Verify-fail: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-251-verify-fail.md
+
 Commits (main..HEAD):
+4dc4c8f72 SA-251: 修正 PR 檢查失敗（接線 ommd todo 子命令、補系統提示詞待辦指引、SessionRecord 欄位）
 b07bf6883 SA-251: 任務管理（待辦事項 todo）
 
 Files changed:
-- crates/oh-my-moda-agent/src/agent.rs (+5/-1)
-- crates/oh-my-moda-agent/src/cli_session_store.rs (+6)
-- crates/oh-my-moda-agent/src/lib.rs (+1)
-- crates/oh-my-moda-agent/src/todo.rs (new, 199 lines)
-- crates/oh-my-moda-agent/src/todo/tests.rs (new, 107 lines)
-- crates/oh-my-moda-agent/src/tool/mod.rs (+2)
-- crates/oh-my-moda-agent/src/tool/todo.rs (new, 171 lines)
-- crates/oh-my-moda-agent/src/tool/todo/tests.rs (new, 105 lines)
-- crates/oh-my-moda-cli/src/app.rs (+1)
-- crates/oh-my-moda-cli/src/commands/todo.rs (new, 139 lines)
-- crates/oh-my-moda-cli/src/commands/todo/tests.rs (new, 93 lines)
+- oh-my-moda/crates/oh-my-moda-agent/src/core_system_prompt.rs
+- oh-my-moda/crates/oh-my-moda-agent/src/todo/tests.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/args.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/commands/dispatch.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/commands/mod.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/commands/todo/tests.rs
+- oh-my-moda/crates/oh-my-moda-cli/src/session.rs
+- docs/notes/swe/SA-251.md
 
-Why: 實作 REQ-241：ommd 在會話中維護待辦事項列表（待辦／進行中／已完成），由 todowrite 工具與 ommd todo 子命令操作，清單寫在會話狀態中 (SessionRecord.todos)，不依賴外部服務（NFR-241-01）。
+Why: PR #399 review agent FAIL（merge-guard/CI/review 擋下，未合併 main）。依 SA-251-verify-fail.md 補落實的三項：
+1. AC-241-03：core_system_prompt.rs 加入主動建議將待辦標記為完成的指引（先前合併單宣稱已改，實際 diff 不含此檔）。
+2. ommd todo 子命令接線：commands/mod.rs、args.rs、commands/dispatch.rs 三檔先前皆未變更，commands/todo.rs 為死碼；今補齊模組登記、clap 子命令與分派。
+3. CLI session.rs SessionRecord 建構處補 todos 欄位，與 agent 端 SessionRecord 欄位對齊，避免 CLI 端重新序列化時靜默丟棄待辦（cargo check --workspace 編譯失敗項）。
 
 Acceptance Criteria: 依 REQ-241 FR-241-04 / AC-241-03，待辦可新增、標記完成、主動建議標記完成。
 
-沿用模組化規則：新增單一檔，測試放對應 tests.rs，不動既有實作檔。
+驗證：cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 全通過；module-lint OK。
+本次修正僅針對本任務問題；未實作屬其他任務或阻塞項目。
