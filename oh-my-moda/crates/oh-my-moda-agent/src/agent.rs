@@ -119,7 +119,6 @@ fn get_ommd_default_tools(
         Arc::new(GlobTool::new()),
         Arc::new(GrepTool::new()),
         Arc::new(WebFetchTool::new()),
-        // TodoWrite (REQ-241)：在會話中維護待辦事項清單。
         Arc::new(TodoWrite::new()),
         // Worktree tools (REQ-189)
         Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))),
@@ -134,7 +133,6 @@ fn get_tools_by_names(
     settings: Arc<Settings>,
 ) -> Vec<Arc<dyn Tool>> {
     let mut tools = Vec::new();
-
     for name in tool_names {
         let tool: Option<Arc<dyn Tool>> = match name.to_lowercase().as_str() {
             "bash" => Some(Arc::new(BashTool::new())),
@@ -597,8 +595,7 @@ impl Agent {
         }
     }
 
-    /// Run the agentic loop with the given prompt and optional tool arguments.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// Run the agentic loop until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與
@@ -690,7 +687,6 @@ impl Agent {
             }
         }
         let result = loop_.run(prompt.clone(), arguments).await;
-
         // SA-046: auto-capture key decisions from this run into the project memory.
         // Failures here must never fail the run itself.
         {
