@@ -146,6 +146,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
 - `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+- `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 
 （對應 SA-083 / REQ-063）
 
