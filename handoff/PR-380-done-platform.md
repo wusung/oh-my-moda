@@ -13,3 +13,6 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 14:57
+herdr 通知 lead（wD:pT）已送達（state_change_seq 29967，agent_status done）。不通知 coordinator。
