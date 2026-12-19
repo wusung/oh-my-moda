@@ -66,6 +66,7 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
         name: None,
         cwd,
         task,
+        todos: None,
     };
     let serialized = serde_json::to_string_pretty(&new_record)
         .map_err(|e| oh_my_moda_agent::cli_session_store::SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
