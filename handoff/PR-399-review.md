@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-399-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** b07bf688373202a40a59b017e9f62ac4ebcc20bc
+**Review：** FAIL
+- SA-251｜實作缺陷｜AC-241-03 未落實：core_system_prompt.rs 未變更，缺少系統提示詞中主動建議標記待辦完成的指引（合併單宣稱已改，實際 diff 不含此檔）。
+- SA-251｜實作缺陷｜`ommd todo` 子命令未接線：commands/mod.rs、args.rs、commands/dispatch.rs 三檔皆未變更，新增的 commands/todo.rs 無法被註冊與分派，為死碼（合併單宣稱已完成，實際 diff 不含此三檔）。
+- SA-251｜實作缺陷｜編譯錯誤：crates/oh-my-moda-cli/src/session.rs:318 建構 SessionRecord 列出全部欄位但未補新增的 todos 欄位，cargo check --workspace 會編譯失敗，與 NFR-241-03 及「本機測試皆通過」的宣稱衝突。
