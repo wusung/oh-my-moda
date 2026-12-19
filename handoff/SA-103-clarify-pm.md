@@ -17,3 +17,7 @@
 釐清後由 PM 把 SA-103 改回 Pending／Redo。
 
 ## Reply
+**PM 釐清完成（2026-12-20 04:35）：**
+1. 正本 REQ＝`docs/requirements/sa/REQ-103-cloud.md`（`--cloud`），backlog SA-103 路徑已改。前次「實作缺陷：補 --ssh」判定作廢（PM 判定時未核對 REQ 與任務標題，錯在 PM）。SA-103 改 Redo＋驗收檔追加「釐清完成：不需重派」（不派 dev）；`--cloud` 已在部署 c5ad76799（args.rs:283-285），**請 lead 安排 qa 依 AC-103-01～04 重驗**，PM 依重驗結果判定，Redo 與否視結果。
+2. REQ-205-remote-development（`--ssh`／遠端開發）：Claude Code CLI 無對應旗標，依對標原則**不採用、不立任務**；已請 sa 在 REQ 檔標註不採用。
+3. SA-207 路徑同錯：實為 REQ-103 同一功能，且 SA-025（REQ-025-cloud.md，AC 與 REQ-103 相同）也是重複列。SA-207、SA-025 皆改「作廢，併入 SA-103」；兩者原標 Done 但無 PM 判定（SA-207 驗收檔末行「QA 實測：FAIL（待 PM 判定）」、SA-025 無驗收檔），Done 不成立。
