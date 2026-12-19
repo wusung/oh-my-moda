@@ -120,6 +120,51 @@ fn filter_task_compatible_sessions(
         .filter(|h| task_compatible(&h.task, &current_task))
         .collect()
 }
+/// --session-id 優先於 --continue／--resume：併用時印提示，不阻塞。
+fn session_id_precedence_notes(args: &Args) {
+    if args.continue_session {
+        eprintln!("Note: --session-id takes precedence over --continue");
+    }
+    if args.resume.is_some() {
+        eprintln!("Note: --session-id takes precedence over --resume");
+    }
+}
+
+/// --task 將會話綁定到指派的任務 ID，覆寫 cwd 推導的 task；回傳記錄是否有異動。
+fn bind_session_task(record: &mut oh_my_moda_agent::cli_session_store::SessionRecord, task: Option<&str>) -> bool {
+    let mut modified = false;
+    if let Some(task) = task {
+        if record.task.as_deref() != Some(task) {
+            record.task = Some(task.to_string());
+            modified = true;
+        }
+    }
+    modified
+}
+
+/// 會話記錄有異動或為新建會話時，序列化並原子寫回 session store；寫入失敗則 exit 1。
+fn persist_session_record(record: &oh_my_moda_agent::cli_session_store::SessionRecord, modified: bool, created: bool) {
+    if !modified && !created {
+        return;
+    }
+    let serialized = serde_json::to_string_pretty(record)
+        .map_err(|e| SessionError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)));
+    match serialized {
+        Ok(s) => {
+            let dir = SessionStore::default_dir();
+            let path = dir.join(format!("{}.json", record.id));
+            if let Err(e) = atomic_write(&path, &s) {
+                eprintln!("Error: {}", e);
+                std::process::exit(1);
+            }
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e);
+            std::process::exit(1);
+        }
+    }
+}
+
 /// --remote-control 以 prefix 產生 session suffix（純邏輯，與 async_main 分離）。
 fn remote_control_suffix(args: &Args, session_name: &str) -> String {
     let prefix_in_use = args.name.is_none()
@@ -294,25 +339,13 @@ pub(crate) async fn async_main(mut args: Args) {
             eprintln!("Note: --no-session-persistence is set; --resume will not load or save any session");
         }
     } else if let Some(raw) = args.session_id.as_deref() {
-        if args.continue_session {
-            eprintln!("Note: --session-id takes precedence over --continue");
-        }
-        if args.resume.is_some() {
-            eprintln!("Note: --session-id takes precedence over --resume");
-        }
+        session_id_precedence_notes(&args);
         match SessionStore::parse_id(raw) {
             Ok(id) => {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
-                        let mut modified = false;
-                        // --task 將會話綁定到指派的任務 ID，覆寫 cwd 推導的 task。
-                        if let Some(task) = &args.task {
-                            if record.task.as_deref() != Some(task.as_str()) {
-                                record.task = Some(task.clone());
-                                modified = true;
-                            }
-                        }
+                        let mut modified = bind_session_task(&mut record, args.task.as_deref());
                         // 始終驗證 session task 與 cwd 推導的 task 一致（fail-closed）。
                         // 新建會話時 task 來自 cwd；若給 --task 則以 --task 綁定指派任務，
                         // 兩者不一致則拒絕，避免 swe-ommd task-mismatch（D-030）。
@@ -340,33 +373,8 @@ pub(crate) async fn async_main(mut args: Args) {
                                 }
                             }
                         }
-                        // Save if modified or if it was a newly created session
-                        if modified || created {
-                            let serialized = serde_json::to_string_pretty(&record)
-                                .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)));
-                            match serialized {
-                                Ok(s) => {
-                                    let dir = SessionStore::default_dir();
-                                    let path = dir.join(format!("{}.json", id));
-                                    match atomic_write(&path, &s) {
-                                        Ok(_) => {},
-                                        Err(e) => {
-                                            eprintln!("Error: {}", e);
-                                            std::process::exit(1);
-                                        }
-                                    }
-                                },
-                                Err(e) => {
-                                    eprintln!("Error: {}", e);
-                                    std::process::exit(1);
-                                }
-                            }
-                        }
-                        if created {
-                            eprintln!("Session: {} (created)", record.id);
-                        } else {
-                            eprintln!("Session: {} (loaded)", record.id);
-                        }
+                        persist_session_record(&record, modified, created);
+                        eprintln!("Session: {} ({})", record.id, if created { "created" } else { "loaded" });
                         if let Some(_pr_raw) = args.pr.as_deref() {
                             // We already normalized and set record.pr above, so we can just print
                             eprintln!("Session: {} tagged with PR {}", id, record.pr.as_deref().unwrap());
