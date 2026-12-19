@@ -68,15 +68,20 @@ fn read_and_persist_settings_value() {
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing.json");
     let file = dir.path().join("settings.json");
-    std::fs::write(&file, r#"{"model":"x","context":{"autoCompactWindow":"30%"}}"#).unwrap();
+    std::fs::write(&file, r#"{"model":"x","autoCompactWindow":"30%"}"#).unwrap();
     let found = read_settings_value(&[missing.clone(), file.clone()]).unwrap();
     assert_eq!(found, ("30%".to_string(), file.clone()));
 
-    // AC-094-05：寫回後值為 80%，其他鍵保留。
+    // AC-094-05：寫回後頂層值為 80%，其他鍵保留。
     persist_window(&file, Percent(80)).unwrap();
     let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
-    assert_eq!(json["context"]["autoCompactWindow"], "80%");
+    assert_eq!(json["autoCompactWindow"], "80%");
     assert_eq!(json["model"], "x");
+
+    // 舊鍵 context.autoCompactWindow 仍可讀（相容舊設定檔）。
+    let legacy = dir.path().join("legacy.json");
+    std::fs::write(&legacy, r#"{"context":{"autoCompactWindow":"25%"}}"#).unwrap();
+    assert_eq!(read_settings_value(&[legacy]).unwrap().0, "25%");
 
     // 不存在的檔案：建立新檔。
     let nested = dir.path().join("sub").join("settings.json");

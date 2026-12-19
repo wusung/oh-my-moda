@@ -162,16 +162,26 @@ pub fn default_write_path() -> PathBuf {
 }
 
 /// 自候選檔中找出第一個設定 `autoCompactWindow` 的 JSON 檔，回傳（值, 檔案）。
+/// 設定鍵為頂層 `autoCompactWindow`（REQ-094 FR-094-02）；舊鍵 `context.autoCompactWindow`
+/// 作為相容 fallback，讓舊版寫入的設定檔仍可生效。
 pub fn read_settings_value(candidates: &[PathBuf]) -> Option<(String, PathBuf)> {
+    fn str_or_number(v: &Value) -> Option<String> {
+        match v {
+            Value::String(s) => Some(s.clone()),
+            Value::Number(n) => Some(n.to_string()),
+            _ => None,
+        }
+    }
     candidates.iter().find_map(|path| {
         let text = std::fs::read_to_string(path).ok()?;
         let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-        let context = json.get("context").and_then(Value::as_object)?;
-        let value = match context.get(SETTINGS_KEY)? {
-            serde_json::Value::String(s) => s.clone(),
-            serde_json::Value::Number(n) => n.to_string(),
-            _ => return None,
-        };
+        let value = match json.get(SETTINGS_KEY) {
+            Some(v) => str_or_number(v),
+            None => json
+                .get("context")
+                .and_then(Value::as_object)
+                .and_then(|c| c.get(SETTINGS_KEY).and_then(str_or_number)),
+        }?;
         Some((value, path.clone()))
     })
 }
@@ -190,15 +200,7 @@ pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<
     let Some(obj) = json.as_object_mut() else {
         anyhow::bail!("設定檔頂層不是 JSON 物件，未寫入：{}", path.display());
     };
-    let context = obj
-        .entry("context")
-        .or_insert_with(|| serde_json::json!({}));
-    let context_map = context
-        .as_object_mut()
-        .ok_or_else(|| {
-            anyhow::anyhow!("設定檔 context 區段不是 JSON 物件，未寫入：{}", path.display())
-        })?;
-    context_map.insert(SETTINGS_KEY.to_string(), serde_json::Value::String(window.canonical()));
+    obj.insert(SETTINGS_KEY.to_string(), serde_json::Value::String(window.canonical()));
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
