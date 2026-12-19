@@ -56,7 +56,7 @@ pub(crate) async fn run_command(
         Some(Commands::Checkpoint(checkpoint_args)) => {
             commands::checkpoint::run(checkpoint_args);
         },
-        Some(Commands::Context { mode }) => commands::context::run(mode),
+        Some(Commands::Context { mode }) => commands::context::run(mode).await,
         Some(Commands::Auth(auth_cmd)) => commands::auth::run(auth_cmd).await,
         Some(Commands::SetupToken) => commands::setup_token::run().await,
         Some(Commands::Mcp(mcp_cmd)) => {
