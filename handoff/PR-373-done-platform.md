@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 13:41:12
+
+**稽核確認：** PR-373-done（SA-201）全部 7 步驟已完成：ci-result NOREGRESS（run 50448721082、stdin 預輸入修復，無使用者入口，不動 usage.md）、docs/test-reports/SA-201.md 與 docs/qa/SA-201.md 追加 ## PR #373、pathspec commit f63b88eee、worktree remove + branch -d 成功、herdr 通知 lead wD:pT（已註於 Reply）、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。

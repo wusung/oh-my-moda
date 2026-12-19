@@ -17,3 +17,5 @@
 **收尾完成：** 2026-12-19 12:33:19
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 SA-100 已合入 main（b23b501f7ba8）。
+
+**稽核確認：** PR-370-done（SA-100）全部 7 步驟已完成：ci-result NOREGRESS（run 50442184987、usage.md 已有 /usage /cost /stats 說明，不重複新增）、docs/test-reports/SA-100.md 與 docs/qa/SA-100.md 追加 ## PR #370、pathspec commit 071d07a56、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。
