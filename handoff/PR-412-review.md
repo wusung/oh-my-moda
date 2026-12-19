@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-412-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 96811b7f630f1fb8241053e2e28860701d0b52c2
+**Review：** PASS
+
+摘要：D-021 單一任務，兩 commit（9496edeb1、96811b7f6）。內容：將 `--fallback-model` 模型政策過濾從 parse stage 遷至 filter stage（setup.rs：parse 階段只做解析，全部被剔除時設 None 並僅發單一「模型政策移除」警告；parse-stage 空值視為未指定、保留 settings 鏈）；settings.rs  `parse_fallback_model_flag` 移除 `policy` 參數與過濾邏輯；oh-my-moda-cli tests.rs 新增 `d021_fallback_model_all_excluded_is_unset_single_warning` 及環境隔離輔助函式；settings/tests.rs 將既有 parse-stage 測試壓縮為緊湊形式並新增 `parse_fallback_model_flag_parse_stage_and_all_invalid`，檔回 1364 行 ≤ 基準 1365；scripts/module-baseline.json 下修 settings.rs、settings/tests.rs、agent.rs::run、app.rs::async_main，不提高任何基準；新增 docs/notes/swe/D-021.md 筆記。
+
+核對結果：所有呼叫點已同步改為 2 參數，無殘留舊簽名；`filter_fallback_chain` 為 pub，跨 crate 呼叫可編譯；`collect_startup_warnings` 簽名與測試呼叫一致；行為與既有邏輯等價（全無效/全被剔除→None、單一政策警告；parse-stage 空值不發政策警告、保留 settings 鏈）。未刪除既有行為，無與任務無關改動、無備份/暫存檔、無巢狀重複目錄、無 crates/ 外 .rs、無疑似憑證。REQ 編號：本任務無（僅引用 FR-174-05／FR-174-13／FR-175-10、NFR-153-06，已在註解與測試名稱對應）。module_lint／cargo check／cargo test 的自動判定由腳本另行進行；本判定僅以 diff 內容為準。
+
+資源類／策略面路徑未觸及（scripts/py/pr_policy.py 無改動），PASS 後由 platform 以 merge commit 合併，無須使用者在 GitHub 合併。

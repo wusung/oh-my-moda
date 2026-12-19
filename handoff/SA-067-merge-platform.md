@@ -34,3 +34,5 @@ c0d42816c SA-067: 補充 auto_mode 行為單元測試，使 task PR 產生 crate
 本機 `cargo check --workspace --tests` 通過（exit 0）；`cargo test -p oh-my-moda-cli --bin ommd` 227 passed，0 failed（含新增 5 測試）；`cargo test --workspace --no-fail-fast` 全工作區 72 個測試目標 ok，唯一失敗目標 sa201_paste_collapse 與 auto_mode 無關（bracketed paste 整合測試；單獨執行 4 passed，0 failed，屬並行環境雜訊，非本任務缺陷）。
 
 **附註：** 僅修本任務問題；未動 main 上既有 auto_mode 實作，亦未觸碰其他任務的 docs/handoff 紀錄。純程式碼任務，不適用「**純文件：** 是」。
+
+**已合入：** PR #410 63336c5089a30a81bc747255c05525cc9c28065c（pr_merge.py）
