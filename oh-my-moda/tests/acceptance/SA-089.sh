@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # 驗收腳本 SA-089（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-069-purge-command.md）。用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# 隔離 HOME（INCIDENT-claude-json-purge 2026-12-20：未隔離時 purge --all -y 清掉使用者真實 ~/.claude.json，03:13／05:32／06:52 三次）
+export HOME="$SB/acc-purge-home"; mkdir -p "$HOME" || exit 2
 
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }

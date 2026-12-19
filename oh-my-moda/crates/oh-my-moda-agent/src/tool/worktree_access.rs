@@ -1,7 +1,7 @@
 //! Worktree 存取控制（REQ-189 FR-189-04/08/09/10）。
 //!
-//! 在 worktree 內部執行的寫入類工具呼叫，僅允許寫入當前 worktree 路徑下的檔案；
-//! 讀取不受隔離限制（D-032）。「在 worktree 內」＝有 EnterWorktree state 檔，
+//! 在 worktree 內部執行的寫入類工具呼叫，不得寫入同一 repo 的其他 linked worktree
+//! （D-028／D-034）；其他寫入與所有讀取回到一般權限流程（D-032）。「在 worktree 內」＝有 EnterWorktree state 檔，
 //! 或 cwd 位於 linked worktree（一般 repo 的主 working tree 不算）。
 //! 提供：
 //! - 讀取 `.claude/worktrees/.enter_worktree_state.json` 取得當前 worktree 路徑
@@ -177,6 +177,74 @@ pub fn read_worktree_include(worktree_root: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// 將寫入目標解析為實體路徑：存在則 canonicalize；不存在則 canonicalize
+/// 最深的既存祖先目錄，再接回其餘元件（防 `..`／symlink 繞過，D-034）。
+fn canonicalize_target(path: &Path) -> PathBuf {
+    if let Ok(p) = fs::canonicalize(path) {
+        return p;
+    }
+    let normalized = lexical_normalize(path);
+    let mut rest = Vec::new();
+    let mut cur = normalized.as_path();
+    while let Some(parent) = cur.parent() {
+        if let Some(name) = cur.file_name() {
+            rest.push(name.to_os_string());
+        }
+        if let Ok(mut base) = fs::canonicalize(parent) {
+            for name in rest.iter().rev() {
+                base.push(name);
+            }
+            return base;
+        }
+        cur = parent;
+    }
+    normalized
+}
+
+/// 以 `git worktree list --porcelain` 列出 `dir` 所屬 repo 的所有 worktree 根
+/// （第一筆為主 working tree），路徑皆已 canonicalize。git 失敗回傳空清單。
+fn list_worktree_roots(dir: &Path) -> Vec<PathBuf> {
+    let Ok(output) = Command::new("git")
+        .args(["worktree", "list", "--porcelain"])
+        .current_dir(dir)
+        .output()
+    else {
+        return Vec::new();
+    };
+    if !output.status.success() {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter_map(|l| l.strip_prefix("worktree "))
+        .map(|p| canonicalize_target(Path::new(p)))
+        .collect()
+}
+
+/// 寫入目標是否落在同一 repo 的**另一個 linked worktree**（D-034）。
+///
+/// 取所有 worktree 根中包含 `target` 的最深者：若它不是主 working tree、
+/// 也不是目前 worktree，才算寫入其他 linked worktree（巢狀 worktree 以最深者為準）。
+fn in_other_linked_worktree(target: &Path, current_root: &Path) -> bool {
+    let mut roots = list_worktree_roots(current_root);
+    if roots.is_empty() {
+        if let Ok(cwd) = env::current_dir() {
+            roots = list_worktree_roots(&cwd);
+        }
+    }
+    let Some(main_root) = roots.first().cloned() else {
+        return false;
+    };
+    let owner = roots
+        .iter()
+        .filter(|r| target.starts_with(r))
+        .max_by_key(|r| r.components().count());
+    match owner {
+        Some(r) => r != &main_root && r != current_root,
+        None => false,
+    }
+}
+
 /// 判斷給定路徑是否允許在當前 worktree 內存取。
 ///
 /// 規則：
@@ -184,7 +252,8 @@ pub fn read_worktree_include(worktree_root: &Path) -> Vec<PathBuf> {
 /// 1. 若當前不在 worktree 內（無 state，且 cwd 不在 linked worktree），一律允許。
 /// 2. 路徑位於 worktree 根內 → 允許。
 /// 3. 路徑符合 `.worktreeinclude` 中任一條目 → 允許。
-/// 4. 否則（寫入 worktree 外）→ 拒絕。
+/// 4. 路徑（canonicalize 後）落在同一 repo 的其他 linked worktree → 拒絕（D-028）。
+/// 5. 其他寫入（主 working tree、/tmp 等）→ 允許，回到一般權限流程（D-034）。
 ///
 /// `is_write` 表示該呼叫是否為寫入操作（write/edit/fs write/rm 等）。
 pub fn is_path_allowed(
@@ -209,9 +278,11 @@ pub fn is_path_allowed(
     };
     let abs_path = lexical_normalize(&abs_path);
     let worktree_root = lexical_normalize(&worktree_root);
+    let target = canonicalize_target(&abs_path);
+    let current_root = canonicalize_target(&worktree_root);
 
-    // 規則 2：在 worktree 內
-    if path_within(&abs_path, &worktree_root) {
+    // 規則 2：在 worktree 內（以實體路徑比對，symlink 指向他處不算）
+    if target.starts_with(&current_root) {
         return true;
     }
 
@@ -225,8 +296,8 @@ pub fn is_path_allowed(
         }
     }
 
-    // 規則 4：寫入 worktree 外一律拒絕（D-028 禁止跨工作樹寫入）
-    false
+    // 規則 4／5：只拒絕寫入其他 linked worktree（D-028／D-034）
+    !in_other_linked_worktree(&target, &current_root)
 }
 
 /// 從工具呼叫參數中提取主要路徑參數（用於存取檢查）。
@@ -296,14 +367,14 @@ pub fn is_write_tool(tool_name: &str, args: &Value) -> bool {
     }
 }
 
-/// worktree 隔離檢查（FR-189-04/09）：該工具呼叫存取 worktree 外路徑時回傳拒絕訊息。
+/// worktree 隔離檢查（FR-189-04/09，D-034）：該工具呼叫寫入同一 repo 其他 linked worktree 時回傳拒絕訊息。
 pub fn deny_message(tool_name: &str, args: &Value, settings: &Settings) -> Option<String> {
     let path = tool_main_path(tool_name, args)?;
     if is_path_allowed(&path, settings, is_write_tool(tool_name, args)) {
         return None;
     }
     Some(format!(
-        "permission denied: worktree isolation blocks access to '{}' outside current worktree",
+        "permission denied: worktree isolation blocks access to '{}' in another linked worktree of this repository",
         path.display()
     ))
 }

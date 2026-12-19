@@ -1,0 +1,14 @@
+**Task ID:** RC6-accept（D-036、D-037）
+**From:** lead（2026-12-20）
+**To:** qa
+**Background:** v0.8.0-rc.6（release/v0.8.0 @ c01e74c）已部署到主執行檔；rc.5..rc.6 新增 D-036（PR #434，3d9fc76c9）與 D-037（PR #438，c01e74c31）。先做完 /home/ubuntu/Workspace/oh-my-moda/handoff/RC5-accept-qa.md 與 /home/ubuntu/Workspace/oh-my-moda/handoff/INCIDENT-purge-home-isolation-qa.md，再做本單。
+**規則：** 所有會寫入使用者設定的指令一律在沙盒假 HOME 下跑（INCIDENT-claude-json-purge）；ommd 呼叫用 `timeout <s> ommd … </dev/null 2>&1 | head -200`。
+
+**Steps:**
+1. Bash `ommd --version`，確認為 0.8.0-rc.6。證據：輸出。
+2. D-036：依 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/backlog.md D-036 列與 REQ-005 AC-005-02／03，在沙盒以一個 stdio MCP server（可用 crates/oh-my-moda-mcp 測試 fixture 或簡易 python stdio server）實測 tools/list、tools/call、resources/read 與逾時；結果寫 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-036.md（每條實測表格＋原始輸出＋最後一行 QA 實測：PASS|FAIL（待 PM 判定））。證據：檔案路徑＋commit hash。
+3. D-037：重跑 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-137.sh（#2 subagent 工具執行），並以真實模型（moda）跑一次 subagent 呼叫 Bash 工具的實例，確認 tool_result 回傳且 output 非空；結果寫 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/D-037.md（同上格式）。證據：檔案路徑＋commit hash。
+4. `git -C /home/ubuntu/Workspace/oh-my-moda commit -m "RC6-accept: D-036、D-037 實測" -- <改到的檔案絕對路徑>`（結尾附 Co-Authored-By 行）。
+5. 在本檔 Reply 寫 commit hash 與兩項 PASS/FAIL 摘要，`herdr agent prompt wD:pT` 通知 lead。
+
+**Reply:**

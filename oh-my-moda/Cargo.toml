@@ -2,6 +2,7 @@
 members = [
     "crates/oh-my-moda-cli",
     "crates/oh-my-moda-config",
+    "crates/oh-my-moda-mcp",
     "crates/oh-my-moda-model",
     "crates/oh-my-moda-agent",
     "crates/oh-my-moda-ui",

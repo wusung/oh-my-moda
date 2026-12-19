@@ -24,3 +24,12 @@
 4. 在本單 Reply 寫 commit hash。是否重送【版本更新】由 coordinator 決定；platform 不得自行送 wD:p12。
 
 ## Reply
+
+**Commit：** 7dd640ceb64cea6b915a43e2289d751802ca364d（`usage: SA-216 改為 --include-partial-messages 段落；/copy 歸屬改 SA-114`，只改 /home/ubuntu/Workspace/oh-my-moda/docs/usage.md，1 file changed, 14 insertions(+), 5 deletions(-)；未改 changelog）
+**Done：** 2026-12-20 05:57:19
+
+- usage.md:604 改為 `### --include-partial-messages 串流事件輸出（對應 SA-216 / REQ-214）`：需搭配 `-p` 與 `--output-format stream-json`；搭配 text／json 時 stderr 印 `--include-partial-messages requires --output-format stream-json` 並 exit 2（依 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/crates/oh-my-moda-cli/src/main.rs:122-125 實作）；未加旗標時 stream-json 不含 stream_event；附 jq 過濾範例。原「工具使用政策」內文屬 SA-242，已有獨立段落，移除不重複。
+- /copy 段落標題與結尾歸屬改為 `（對應 SA-114 / REQ-095）`。
+- 驗收 1（commit 後執行；commit 前 announce 讀到的仍是舊版）：`ANNOUNCE OK v0.8.0-rc.4 → wD:p12（dry-run，未送出）`；SA-216 →「--include-partial-messages 串流事件輸出（對應 SA-216 / REQ-214）」，SA-095 只連「/output-style 輸出風格（對應 SA-095 / REQ-075）」。
+- 驗收 2 `rg -n "SA-216|SA-095|SA-114" docs/usage.md`：604／617 為 SA-216 / REQ-214；860／879 為 SA-114 / REQ-095；881 為 `### /output-style 輸出風格（對應 SA-095 / REQ-075）`。
+- 未送 wD:p12；是否重送【版本更新】由 coordinator 決定。

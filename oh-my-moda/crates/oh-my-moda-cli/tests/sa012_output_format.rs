@@ -602,8 +602,8 @@ fn sa012_json_error_unreachable_endpoint() {
 #[test]
 fn sa012_error_max_turns() {
     // `-p` 預設已無上限（REQ-196 FR-196-01／07a）：改以 --max-turns 10 主動設上限，
-    // 十次不同參數的 tool_use 後耗盡迴圈，第 11 次觸達上限進 wrap-up 並以
-    // error_max_turns 結束。（Args 仍需每次不同，否則 D-005 無進度偵測會先以
+    // 九次不同參數的 tool_use 後，第 10 次請求即 wrap-up（計入上限，Lead OQ-2(b)），
+    // 其 tool_use 被忽略、以本地摘要收尾並以 error_max_turns 結束。（Args 仍需每次不同，否則 D-005 無進度偵測會先以
     // error_during_execution 中止。）
     let responses: Vec<Scripted> = (0..10)
         .map(|i| {
@@ -614,7 +614,7 @@ fn sa012_error_max_turns() {
             )
         })
         .collect();
-    let (port, _reqs) = start_sse_mock(responses);
+    let (port, reqs) = start_sse_mock(responses);
     let url = format!("http://127.0.0.1:{}", port);
     let (code, stdout, _stderr) = run(base_command("max-turns", &url)
         .arg("-p")
@@ -628,4 +628,38 @@ fn sa012_error_max_turns() {
         serde_json::from_str(stdout.trim()).expect("stdout must be one JSON object");
     assert_eq!(v["is_error"], true);
     assert_eq!(v["subtype"], "error_max_turns");
+    // REQ-196：wrap-up 計入上限（共 10 次請求）；result 帶錯誤訊息契約與收尾。
+    assert_eq!(reqs.lock().unwrap().len(), 10);
+    let result = v["result"].as_str().unwrap_or("");
+    assert!(result.contains("--max-turns") && result.contains("OMMD_MAX_ITERATIONS") && result.contains("Wrap-up:"), "{result}");
+}
+
+/// REQ-196 Redo：`-p --max-turns 3` 文字模式——共 3 次模型請求（wrap-up 計入上限，Lead OQ-2(b)），
+/// exit≠0，stderr 同含上限值、`--max-turns`、`OMMD_MAX_ITERATIONS` 與優先序（AC-196-02／11、FR-196-06）。
+#[test]
+fn sa196_text_mode_max_turns_contract() {
+    let responses: Vec<Scripted> = (0..10)
+        .map(|i| sse_tool_use(&format!("toolu_{i:02}"), "bash", &[&format!("{{\"command\": \"true-{i}\"}}")]))
+        .collect();
+    let (port, reqs) = start_sse_mock(responses);
+    let url = format!("http://127.0.0.1:{}", port);
+    let (code, _stdout, stderr) = run(base_command("max-turns-text", &url)
+        .env_remove("OMMD_MAX_ITERATIONS")
+        .env_remove("OMD_MAX_ITERATIONS")
+        .args(["-p", "loop forever", "--max-turns", "3"]));
+    assert_ne!(code, 0);
+    assert_eq!(reqs.lock().unwrap().len(), 3, "3 model requests including the wrap-up");
+    for needle in ["maximum iterations (3)", "--max-turns", "OMMD_MAX_ITERATIONS", "Limit precedence", "Wrap-up:"] {
+        assert!(stderr.contains(needle), "missing {needle:?} in stderr: {stderr}");
+    }
+}
+
+/// REQ-196 AC-196-08：`--help` 揭露 `--max-turns`、兩個環境變數名、優先序與各模式預設值。
+#[test]
+fn sa196_help_discloses_max_turns_precedence() {
+    let (code, stdout, _) = run(Command::new(BIN).arg("--help").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()));
+    assert_eq!(code, 0);
+    for needle in ["--max-turns", "OMMD_MAX_ITERATIONS", "OMD_MAX_ITERATIONS", "precedence", "unlimited", "1000"] {
+        assert!(stdout.contains(needle), "missing {needle:?} in --help: {stdout}");
+    }
 }

@@ -29,3 +29,7 @@
 **Received（coordinator 2026-12-20）：** 已派背景子代理實作（分支 pr/swe-facts-stage-order；規則順序：已合入 > PR 紀錄 head 一致 > rejected-head／mtime；三種誤判各有 unittest）。PR 合入後於本單寫 Done。
 
 **進度（coordinator 2026-12-20）：** PR #437（pr/swe-facts-stage-order，head e01471bc8，POLICY auto）已開，待 review／合併。實測 swe-20261883：修正前 `start`（要求重建已合入任務的 worktree），修正後 `done`；單元測試 13 項新增（舊版 6 項失敗），全套 535 OK。合入後寫 Done。
+
+**進度（coordinator 2026-12-20 07:4x）：** PR #437 在 review 佇列；已併入 SWEFACTS-wait-stage-tabclose 請求 1、3（同檔，避免兩張 PR 衝突），重推後重審。
+
+**Done：** PR #437（pr/swe-facts-stage-order，head 824d338a3）2026-12-20 07:39 合入 main（bb4494342）：規則順序 已合入 > PR 紀錄 head 一致 > 退回 head／mtime；swe-20261883 實測由 start 改判 done。追加的 wait 放行與 backport 封存判 done 另見 PR #453（SWEFACTS-wait-stage-tabclose-coordinator.md）。（coordinator）

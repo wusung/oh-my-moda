@@ -2,7 +2,7 @@ use crate::agent::Agent;
 use crate::subagent::{ForwardTarget, SubagentManager};
 use crate::tool::Tool;
 use async_trait::async_trait;
-use oh_my_moda_model::moda::ModaModel;
+use oh_my_moda_model::anthropic::AnthropicModel;
 use oh_my_moda_model::traits::Model;
 use oh_my_moda_config::settings::Settings;
 use serde_json::{json, Value};
@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex};
 use uuid::Uuid;
 use anyhow::{Error, Result};
 
+mod parent_model;
+
 /// Tool for launching a new agent to handle complex, multi-step tasks.
 pub struct AgentTool {
     /// REQ-175 FR-175-11：注入後，subagent 的 `model` 參數須通過
@@ -18,8 +20,10 @@ pub struct AgentTool {
     settings: Option<Arc<Settings>>,
     /// Manager for creating and tracking subagents.
     subagent_manager: Arc<SubagentManager>,
-    /// Model used to execute the subagent's prompt.
-    model: Arc<dyn Model>,
+    /// Model used to execute the subagent's prompt. D-037：預設依 settings 建
+    /// `AnthropicModel`（與主 agent 同協定）；父 agent 每次 `run()` 以
+    /// `set_model` 同步成父 agent 當下的 model（含 `/model` 切換）。
+    model: Arc<Mutex<Arc<dyn Model>>>,
     /// REQ-071: forward subagent text/thinking blocks as assistant/user messages.
     forward_subagent_text: bool,
     /// REQ-071: forwards subagent events (with parent_tool_use_id) to the main sink.
@@ -28,11 +32,20 @@ pub struct AgentTool {
     parent_tool_use_id: Arc<Mutex<Option<String>>>,
 }
 
+/// D-037：subagent 預設 model——與 CLI `build_model` 相同的端點／憑證／模型名
+/// 來源，走 Anthropic Messages 協定（原 `ModaModel` 打 `/chat/completions`，
+/// 解析不到 Anthropic 回應，tool_use 被吞成空 output）。
+fn default_model(settings: &Settings) -> Arc<dyn Model> {
+    Arc::new(AnthropicModel::new(
+        settings.model_endpoint_or_default(),
+        settings.model_api_key(),
+        settings.model_name(),
+    ))
+}
+
 impl AgentTool {
     pub fn new(subagent_manager: Arc<SubagentManager>, settings: &Settings) -> Self {
-        let endpoint = settings.model_endpoint().unwrap_or_default();
-        let api_key = settings.model_api_key();
-        let model = Arc::new(ModaModel::new(endpoint, api_key));
+        let model = Arc::new(Mutex::new(default_model(&settings)));
         Self {
             settings: Some(Arc::new(settings.clone())),
             subagent_manager,
@@ -48,9 +61,7 @@ impl AgentTool {
         subagent_manager: Arc<SubagentManager>,
         settings: Arc<Settings>,
     ) -> Self {
-        let endpoint = settings.model_endpoint().unwrap_or_default();
-        let api_key = settings.model_api_key();
-        let model = Arc::new(ModaModel::new(endpoint, api_key));
+        let model = Arc::new(Mutex::new(default_model(&settings)));
         Self {
             settings: Some(settings.clone()),
             subagent_manager,
@@ -64,6 +75,11 @@ impl AgentTool {
     /// REQ-071: set the event forwarder (called for each forwarded subagent event).
     pub fn set_event_forwarder(&mut self, f: Arc<dyn Fn(Value) + Send + Sync>) {
         self.event_forwarder = Some(f);
+    }
+
+    /// D-037：設定 subagent 使用的 model（父 agent `run()` 時同步）。
+    pub fn set_model(&self, model: Arc<dyn Model>) {
+        *self.model.lock().unwrap() = model;
     }
 
     /// REQ-071: set the parent_tool_use_id before invoke.
@@ -242,7 +258,7 @@ impl Tool for AgentTool {
 
             // Create a temporary agent to execute the subagent's prompt
             let settings = self.settings.as_ref().unwrap().clone();
-            let model = self.model.clone();
+            let model = self.model.lock().unwrap().clone();
             let mut exec_agent = Agent::new(model, settings);
             exec_agent.set_default_agent_type(Some(subagent_type.clone()));
 

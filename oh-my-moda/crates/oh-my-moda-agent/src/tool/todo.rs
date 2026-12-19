@@ -2,6 +2,7 @@
 //!
 //! 會話 id 從 `OMMD_SESSION_ID` 環境變數取得（由 CLI 在 `run()` 前設定），
 //! 待辦清單寫入會話記錄的 `todos` 欄位（NFR-241-01：會話狀態）。
+//! 測試以 [`TodoWrite::with_context`] 注入 sessions 目錄與 session id，不讀環境變數（D-039）。
 
 use crate::cli_session_store::{SessionError, SessionStore};
 use crate::tool::Tool;
@@ -12,16 +13,53 @@ use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
 use std::env;
+use std::path::PathBuf;
 use uuid::Uuid;
 
 const SESSION_ID_ENV: &str = "OMMD_SESSION_ID";
 
+/// 注入的會話位置：sessions 目錄與 session id（D-039）。
+#[derive(Clone, Debug)]
+pub struct TodoContext {
+    pub sessions_dir: PathBuf,
+    pub session_id: String,
+}
+
 /// `todowrite`：維護目前會話的待辦事項清單。
-pub struct TodoWrite;
+///
+/// `context` 為 `None` 時於每次呼叫期從環境變數取值（`OMMD_SESSIONS_DIR`／`OMMD_SESSION_ID`），
+/// 維持 CLI 在 `run()` 前設定環境變數的既有行為。
+pub struct TodoWrite {
+    context: Option<TodoContext>,
+}
 
 impl TodoWrite {
     pub fn new() -> Self {
-        TodoWrite
+        TodoWrite { context: None }
+    }
+
+    /// 以注入的 sessions 目錄與 session id 建立，不讀環境變數。
+    pub fn with_context(context: TodoContext) -> Self {
+        TodoWrite { context: Some(context) }
+    }
+
+    /// 解析本次呼叫使用的會話儲存區與 session id。
+    fn resolve_session(&self) -> anyhow::Result<(SessionStore, Uuid)> {
+        let (store, session_id) = match &self.context {
+            Some(ctx) => (SessionStore::new(ctx.sessions_dir.clone()), ctx.session_id.clone()),
+            None => {
+                let id = env::var(SESSION_ID_ENV).map_err(|_| {
+                    anyhow::anyhow!("todowrite: 找不到目前會話，環境變數 {SESSION_ID_ENV} 未設定")
+                })?;
+                (SessionStore::with_default_dir(), id)
+            }
+        };
+        if session_id.trim().is_empty() {
+            return Err(anyhow::anyhow!("todowrite: {SESSION_ID_ENV} 為空字串"));
+        }
+        let session_uid = Uuid::parse_str(&session_id)
+            .map_err(|e| anyhow::anyhow!("todowrite: 無效的 session id '{session_id}': {e}"))?;
+        Ok((store, session_uid))
     }
 }
 
@@ -64,17 +102,7 @@ impl Tool for TodoWrite {
     }
 
     async fn invoke(&self, args: Value) -> anyhow::Result<Value> {
-        let session_id = env::var(SESSION_ID_ENV).map_err(|_| {
-            anyhow::anyhow!(
-                "todowrite: 找不到目前會話，環境變數 {SESSION_ID_ENV} 未設定"
-            )
-        })?;
-        if session_id.trim().is_empty() {
-            return Err(anyhow::anyhow!("todowrite: {SESSION_ID_ENV} 為空字串"));
-        }
-        let session_uid =
-            Uuid::parse_str(&session_id).map_err(|e| anyhow::anyhow!("todowrite: 無效的 session id '{session_id}': {e}"))?;
-        let store = SessionStore::with_default_dir();
+        let (store, session_uid) = self.resolve_session()?;
         let mut list = load_todos_for_session(&store, &session_uid)
             .map_err(|e| anyhow::anyhow!("todowrite: 讀取會話待辦失敗：{e}"))?;
         let operation = args

@@ -157,21 +157,22 @@ if [ $x1$x2$x3 = 111 ]; then ok 11 "超限訊息三要素齊備"
 else ng 11 "超限訊息三要素：數值=$x1 --max-turns=$x2 OMMD_MAX_ITERATIONS=$x3"; head -3 <<<"$err"; fi
 
 # 4 AC-196-04 OMMD_MAX_ITERATIONS=2 → 第 2 回合後停止，且 wrap-up 契約（exit≠0、error_max_turns、result 非空）
+# PM 2026-12-20 疑點 B／Lead OQ-2(b)：wrap-up 計入上限（最後一回合）→ 上限 N＝N-1 個工具回合＋1 次 wrap-up。
 js=$(mock env OMMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto --output-format json "MOCKSTEPS=99 MOCKTAG=a4 do task" </dev/null 2>/dev/null | head -c 200000)
 st=$(jq -s -r 'map(select(.type=="result"))|last|.subtype' <<<"$js" 2>/dev/null); rs=$(jq -s -r 'map(select(.type=="result"))|last|.result // ""' <<<"$js" 2>/dev/null)
 n=$(steps a4); w=$(wraps a4)
-if [ "$n" = 2 ] && [ "$w" = 1 ] && [ "$st" = error_max_turns ] && grep -q 'WRAPUP-MOCK' <<<"$rs"; then ok 4 "env=2：執行 $n 次工具後停止，wrap-up $w 次，subtype=$st，result 含收尾文字"
+if [ "$n" = 1 ] && [ "$w" = 1 ] && [ "$st" = error_max_turns ] && grep -q 'WRAPUP-MOCK' <<<"$rs"; then ok 4 "env=2：執行 $n 次工具後停止，wrap-up $w 次，subtype=$st，result 含收尾文字"
 else ng 4 "env=2：工具 $n 次、wrap-up $w 次、subtype=$st"; fi
 # 4b 舊名 OMD_MAX_ITERATIONS 後備（FR-196-07d／OQ-5）
 err4=$(mock env OMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto "MOCKSTEPS=99 MOCKTAG=a4b do task" </dev/null 2>&1 >/dev/null | head -c 200000)
 n=$(steps a4b)
-if [ "$n" = 2 ] && grep -qi 'deprecat\|棄用\|OMMD_MAX_ITERATIONS' <<<"$err4"; then ok 4 "舊名 OMD_MAX_ITERATIONS=2 生效（工具 $n 次）且有棄用警告"
+if [ "$n" = 1 ] && grep -qi 'deprecat\|棄用\|OMMD_MAX_ITERATIONS' <<<"$err4"; then ok 4 "舊名 OMD_MAX_ITERATIONS=2 生效（工具 $n 次）且有棄用警告"
 else ng 4 "舊名 OMD_MAX_ITERATIONS=2：工具 $n 次；警告：$(grep -i 'OMD_MAX' <<<"$err4" | head -1 | cut -c1-120)"; fi
 
 # 5 AC-196-05 OMMD_MAX_ITERATIONS=2 + --max-turns 5 → 以 5 為上限
 mock env OMMD_MAX_ITERATIONS=2 timeout 60 "$BIN" -p --permission-prompts auto --max-turns 5 "MOCKSTEPS=99 MOCKTAG=a5 do task" </dev/null >/dev/null 2>&1
 n=$(steps a5)
-if [ "$n" = 5 ]; then ok 5 "旗標優先：工具執行 $n 次（未於第 2 回合中止）"; else ng 5 "工具執行 $n 次（預期 5）"; fi
+if [ "$n" = 4 ]; then ok 5 "旗標優先：工具執行 $n 次＋wrap-up（未於第 2 回合中止）"; else ng 5 "工具執行 $n 次（預期 4＋1 次 wrap-up）"; fi
 
 # 6 AC-196-06 -p 未設上限，13 步任務完整完成
 out=$(mock timeout 90 "$BIN" -p --permission-prompts auto "MOCKSTEPS=13 MOCKTAG=a6 do task" </dev/null 2>&1 | head -c 200000);
@@ -198,7 +199,7 @@ else ng 1 "互動：工具 $n 次；FINAL-DONE-16=$(grep -c 'FINAL-DONE-16' <<<"
 # 改以 OMMD_MAX_ITERATIONS=5 驗證互動超限路徑行為（wrap-up），數值 1000 另以原始碼佐證（見驗收檔）。
 out=$(PTYENV=OMMD_MAX_ITERATIONS=5 pty 40 30 --permission-prompts auto "MOCKSTEPS=99 MOCKTAG=a7 do task")
 n=$(steps a7); w=$(wraps a7)
-if [ "$n" = 5 ] && [ "$w" = 1 ] && grep -q 'WRAPUP-MOCK' <<<"$out"; then ok 7 "互動上限=5：工具 $n 次後 wrap-up（$w 次），畫面顯示收尾文字"
+if [ "$n" = 4 ] && [ "$w" = 1 ] && grep -q 'WRAPUP-MOCK' <<<"$out"; then ok 7 "互動上限=5：工具 $n 次後 wrap-up（$w 次），畫面顯示收尾文字"
 else ng 7 "互動上限=5：工具 $n 次、wrap-up 請求 $w 次、畫面收尾文字=$(grep -c 'WRAPUP-MOCK' <<<"$out")、maximum iterations=$(grep -c 'maximum iterations' <<<"$out")"; tail -c 3000 <<<"$out" | tr -d '\033' | tr '\r' '\n' | grep -a -v '^\s*$' | grep -av Thinking | tail -8 | cut -c1-200; fi
 skip 7 "預設值 1000 未黑箱（逾 5 分鐘預算），原始碼證據：rg -n 'DEFAULT_MAX_ITERATIONS: u32' crates/oh-my-moda-agent/src/loop_.rs"
 

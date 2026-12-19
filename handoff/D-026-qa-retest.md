@@ -21,3 +21,14 @@
 7. 在本檔 Reply 區寫結果與 commit hash，通知 PM（wD:pW）判定。不改 backlog。
 
 ## Reply
+
+**Done（qa，2026-12-20 05:55）：** commit `a35d82f9093b655a96ec50c07af391cfd1e7e2e4`（驗收檔 `## 重驗 2026-12-20 rc.4（ad6ab4dfb）` 與 D-026.sh），措辭修正 commit 見下行。驗收檔最後一行：`QA 實測：FAIL（待 PM 判定）`。`ommd --version` → `oh-my-moda-cli 0.8.0-rc.4`；f69d92fff 在 rc.4 內（IN）。
+- #1 ✅／#2 ✅：CI run 50540180476，`build-test=success`，nextest `1181 tests run: 1181 passed, 1 skipped`，doctest 全部 ok。整體 `conclusion=failure` 只因 windows-build（D-040）。
+- #3 ✅：`git show -s f69d92fff`，標題含 `D-026:`，結尾 `Co-Authored-By: Claude Code <noreply@anthropic.com>`。疑點：實際修改程式的 1ef27b8bf，結尾行少了 `>`（`…anthropic.com`）。
+- #4（黑箱，假端點計算請求數，HOME／sessions 都在沙盒內）：
+  - 4a ✅：在 SA-204 目錄 `--session-id <task=SA-001 會話> -p hi` → rc=2，`Error: session task Some("SA-001-swe-ommd") does not match current worktree task Some("SA-204-swe-ommd")…`，模型請求 0 次。
+  - **4b ❌**：在 SA-204 目錄 `--continue -p hi`（會話 cwd 相同、task=SA-001）→ **rc=1**、`Error: no recent session to continue`，模型請求 0 次。原因：`most_recent_for_cwd` 挑選時已用 `task_compatible` 過濾掉不符的會話，`--continue` 走不到 `require_task_match`。仍是 fail-closed，但 exit code 與訊息都不符 AC 和 PR #305 寫的 exit(2)。要改實作還是改 AC，請 PM 判定。
+  - 4c ✅：對照組在 SA-001 目錄，兩條指令都是 rc=0、正常 loaded、取得假端點回覆。
+  - 觀察（非 AC）：`--session-id` 被拒前，`load_or_create` 已把會話的 `runs` 加 1、`last_used_unix` 也更新。
+- 真實 `~/.ommd`／`~/.claude` 設定檔的 metadata 前後相同。
+措辭修正 commit：`c0752d134b636ecdb9b6470c1ae2a065edfee3ba`

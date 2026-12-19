@@ -1,30 +1,30 @@
-use super::TodoWrite;
+use super::{TodoContext, TodoWrite};
 use crate::tool::Tool;
 use serde_json::json;
-use std::env;
 use tempfile::TempDir;
 use uuid::Uuid;
 
+/// 每個測試獨立的 sessions 目錄與 session id，以參數注入，不 set_var（D-039）。
 struct Harness {
     _dir: TempDir,
-    session_id: Uuid,
+    tool: TodoWrite,
 }
 
 impl Harness {
     fn new() -> Self {
         let dir = TempDir::new().expect("建立臨時目錄");
-        let sessions_dir = dir.path().to_path_buf();
-        unsafe { env::set_var("OMMD_SESSIONS_DIR", &sessions_dir) };
-        let session_id = Uuid::new_v4();
-        unsafe { env::set_var("OMMD_SESSION_ID", session_id.to_string()) };
-        Self { _dir: dir, session_id }
+        let tool = TodoWrite::with_context(TodoContext {
+            sessions_dir: dir.path().to_path_buf(),
+            session_id: Uuid::new_v4().to_string(),
+        });
+        Self { _dir: dir, tool }
     }
 }
 
 #[tokio::test]
 async fn create_then_list_returns_pending_item() {
     let h = Harness::new();
-    let tool = TodoWrite::new();
+    let tool = &h.tool;
     let res = tool
         .invoke(json!({ "operation": "create", "content": "建立一個檔案" }))
         .await
@@ -46,7 +46,7 @@ async fn create_then_list_returns_pending_item() {
 #[tokio::test]
 async fn mark_complete_sets_completed() {
     let h = Harness::new();
-    let tool = TodoWrite::new();
+    let tool = &h.tool;
     tool.invoke(json!({ "operation": "create", "content": "做某事" }))
         .await
         .expect("create");
@@ -63,7 +63,7 @@ async fn mark_complete_sets_completed() {
 #[tokio::test]
 async fn mark_complete_unknown_id_errors() {
     let h = Harness::new();
-    let tool = TodoWrite::new();
+    let tool = &h.tool;
     let err = tool
         .invoke(json!({ "operation": "mark_complete", "id": "9" }))
         .await
@@ -74,7 +74,7 @@ async fn mark_complete_unknown_id_errors() {
 #[tokio::test]
 async fn remove_removes_item() {
     let h = Harness::new();
-    let tool = TodoWrite::new();
+    let tool = &h.tool;
     tool.invoke(json!({ "operation": "create", "content": "待刪除" }))
         .await
         .expect("create");
@@ -86,9 +86,12 @@ async fn remove_removes_item() {
 }
 
 #[tokio::test]
-async fn missing_session_id_env_errors() {
-    unsafe { env::set_var("OMMD_SESSION_ID", "") };
-    let tool = TodoWrite::new();
+async fn empty_session_id_errors() {
+    let dir = TempDir::new().expect("建立臨時目錄");
+    let tool = TodoWrite::with_context(TodoContext {
+        sessions_dir: dir.path().to_path_buf(),
+        session_id: String::new(),
+    });
     let err = tool.invoke(json!({ "operation": "list" })).await.unwrap_err();
     assert!(err.to_string().contains("OMMD_SESSION_ID"));
 }
@@ -96,7 +99,7 @@ async fn missing_session_id_env_errors() {
 #[tokio::test]
 async fn unknown_operation_errors() {
     let h = Harness::new();
-    let tool = TodoWrite::new();
+    let tool = &h.tool;
     let err = tool
         .invoke(json!({ "operation": "nope" }))
         .await

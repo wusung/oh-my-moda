@@ -39,10 +39,18 @@ t=$(jq -c '.plugins[] | select(.name=="legacy-plugin@corp-marketplace")' "$REG" 
 if [[ $rc -eq 0 && -n "$t" ]] && grep -q 'legacy-plugin@corp-marketplace' <<<"$out"; then
   ok 1a "導向目標 legacy-plugin@corp-marketplace 出現在 registry 與 plugin list"
 else ng 1a "導向目標未出現（rc=$rc）"; fi
+# 1b（PM 2026-12-20 03:59 Redo 範圍 1）：來源外掛保留在 registry（不刪除）且 enabled=false；plugin list 只見副本生效
+src_n=$(jq '[.plugins[] | select(.name=="legacy-plugin")] | length' "$REG" 2>/dev/null)
 src_en=$(jq -r '.plugins[] | select(.name=="legacy-plugin") | .enabled' "$REG" 2>/dev/null)
-if [[ -z "$src_en" || "$src_en" == "false" ]]; then
-  ok 1b "來源外掛 legacy-plugin 已不再生效（移除或停用）"
-else ng 1b "來源外掛 legacy-plugin 仍在 registry 且 enabled=$src_en（使用者未被「移離」來源外掛，來源與副本同時啟用）"; fi
+src_opt=$(jq -cS '.plugins[] | select(.name=="legacy-plugin") | .options' "$REG" 2>/dev/null)
+if [[ "$src_n" == 1 && "$src_en" == "false" && "$src_opt" == '{"level":3,"theme":"dark"}' ]]; then
+  ok 1b "來源外掛 legacy-plugin 保留 1 筆、enabled=false、options 未動"
+else ng 1b "來源外掛不符（筆數=$src_n enabled=$src_en options=$src_opt；預期 1 筆、false、原 options）"; fi
+src_line=$(grep -E '^[[:space:]]*(- )?legacy-plugin[[:space:]]' <<<"$out" | head -1)
+dst_line=$(grep -E 'legacy-plugin@corp-marketplace' <<<"$out" | head -1)
+if grep -q '\[disabled\]' <<<"$src_line" && grep -q '\[enabled\]' <<<"$dst_line"; then
+  ok 1c "plugin list：來源 [disabled]、副本 [enabled]，只有副本生效"
+else ng 1c "plugin list 狀態不符（來源：$src_line／副本：$dst_line）"; fi
 
 # 2 AC-267-02：導向後外掛的啟用狀態與非機密選項得以保留
 e1=$(jq -cS '.plugins[] | select(.name=="legacy-plugin@corp-marketplace") | [.enabled,.options]' "$REG" 2>/dev/null)
@@ -74,14 +82,17 @@ out=$(OMMD_MANAGED_SETTINGS_FILE="$T/empty-managed.json" timeout 60 "$BIN" plugi
 after=$(jq -S . "$REG")
 [[ $rc -eq 0 && "$before" == "$after" ]] && ok 4 "managed 未設 pluginRedirects：registry 不變" || ng 4 "未設導向時 registry 被改動（rc=$rc）"
 
-# 5 觀察：僅使用者層 ./ommd.json 設 pluginRedirects（無 managed）是否也會導向（CC 為受管理設定專屬）
-seed_registry
-cp "$MANAGED" "$T/proj/ommd.json"
-out=$(timeout 60 "$BIN" plugin list </dev/null 2>&1); rc=$?
-rm -f "$T/proj/ommd.json"
-if jq -e '.plugins[] | select(.name=="legacy-plugin@corp-marketplace")' "$REG" >/dev/null 2>&1; then
-  echo "INFO 5 使用者層 ommd.json 的 pluginRedirects 亦生效（rc=$rc）"
-else echo "INFO 5 使用者層 pluginRedirects 不生效（rc=$rc）"; fi
+# 5 FR-267-01（PM 2026-12-20 03:59 Redo 範圍 2，計分）：pluginRedirects 只讀受管理層；只有使用者／專案層設定時 registry 不變
+#   managed 指向 {}（無 pluginRedirects），排除主機 /etc/oh-my-moda/managed-settings.json 干擾；三個非受管理層各測一次
+for layer in "proj/ommd.json" "proj/.claude/settings.json" "home/.ommd/settings.json"; do
+  seed_registry; before=$(jq -S . "$REG")
+  mkdir -p "$(dirname "$T/$layer")"; cp "$MANAGED" "$T/$layer"
+  out=$(OMMD_MANAGED_SETTINGS_FILE="$T/empty-managed.json" timeout 60 "$BIN" plugin list </dev/null 2>&1); rc=$?
+  rm -f "$T/$layer"; after=$(jq -S . "$REG")
+  if [[ $rc -eq 0 && "$before" == "$after" ]] && ! grep -q '@corp-marketplace' <<<"$out"; then
+    ok 5 "僅 $layer 設 pluginRedirects：registry 不變、list 無導向副本"
+  else ng 5 "僅 $layer 設 pluginRedirects 仍生效（rc=$rc）"; echo "$out" | head -10; fi
+done
 
 # 6 managed 優先：managed 有 pluginRedirects 時，使用者層的不同導向被忽略
 seed_registry

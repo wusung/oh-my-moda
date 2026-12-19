@@ -613,7 +613,7 @@ impl Agent {
         }
         let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model.clone(),
+            self.model_shared_with_subagents(),
             self.tools.clone(),
             self.settings.clone(),
             system_prompt
@@ -755,12 +755,12 @@ impl Agent {
                 skill_manager.handle_slash_command(input, &mut temp_agent).await
             };
 
-            fut.await?
+            fut.await
         };
 
-        // Put the skill manager back
+        // Put the skill manager back (also on error, so loaded skills survive a failed command)
         self.skill_manager = skill_manager;
-        Ok(result)
+        result
     }
 
     /// Set forwarding target for a subagent.

@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 05:54:00
+**Done：** 2026-12-20 05:54:00
+
+CI NOREGRESS run=50532924875 base=50531269563 known=0；報告兩份檔尾追加 ## PR #429；docs/usage.md setup-token 段落依新行為改寫（舊段落描述本地亂數 token 與訂閱檢查，已不正確）；commit f0ece25d8（3 檔）；worktree 移除、`git branch -d` 成功（was afe3cbd00）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。驗收 #3 需真實 moda 金鑰，由 qa 經 moda_env.py 執行。

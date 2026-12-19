@@ -1,0 +1,190 @@
+"""swe_facts.py 規則順序：已合入 > PR 紀錄屬本分支且 head 一致 > 退回 head／mtime（2026-12-20 SWEFACTS-desc-only-fix，來源 D-031／D-032）。
+三種誤判：①同 head 只改說明補「**純文件：** 是」重推、或 PR 已合入，仍因 HEAD＝退回 head 判 fix；②swe 在派工單 ## Reply 追加，
+派工單比 PR 紀錄新 → handoff；③合入收尾清掉 worktree／分支、紀錄移到 handoff/archive/ → start（要求重建 worktree）。
+拋棄式 git repo＋<root>-wt/<分支> worktree；不碰 herdr、gh。
+執行：python3 -I -m unittest discover -s scripts/tests -p 'test_*.py'
+"""
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+SCRIPTS = pathlib.Path(__file__).resolve().parents[1]
+sys.path.append(str(SCRIPTS / "py"))
+import pr_lib as L  # noqa: E402
+import swe_facts  # noqa: E402
+
+ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+TID, LBL = "D-31", "swe-83"
+BR = f"{TID}-{LBL}"
+DOC_REASON = "> crates/ 沒有任何改動（程式碼任務沒有程式碼）；純文件任務請在 PR 說明寫「**純文件：** 是」\n"
+
+
+def age(p, sec):
+    t = time.time() - sec
+    os.utime(p, (t, t))
+
+
+class StageOrder(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name).resolve() / "repo"
+        self.root.mkdir()
+        self._env = {k: os.environ.get(k) for k in ENV}
+        os.environ.update(ENV)
+        L._CACHE.clear()
+        self.git("init", "-q", "-b", "main")
+        (self.root / "f").write_text("x\n")
+        self.git("add", "f")
+        self.git("commit", "-qm", "base")
+        self.ctx = L.Ctx(self.root)
+        self.hd = self.ctx.handoff
+        self.hd.mkdir()
+        self.wt = pathlib.Path(f"{self.root}-wt") / BR
+        self.git("worktree", "add", "-q", "-b", BR, str(self.wt), "main")
+        (self.wt / "s.sh").write_text("echo\n")
+        self.git("add", "s.sh", cwd=self.wt)
+        self.git("commit", "-qm", f"{TID}: s", cwd=self.wt)
+        self.head = self.git("rev-parse", "HEAD", cwd=self.wt)
+        self.ticket = self.hd / f"{BR}.md"
+        self.ticket.write_text(f"**Task ID:** {TID}\n\n## Reply\n")
+        age(self.ticket, 3600)
+        self.mr = self.hd / f"{TID}-merge-platform.md"
+        self.vf = self.hd / f"{TID}-verify-fail.md"
+
+    def tearDown(self):
+        for k, v in self._env.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        L._CACHE.clear()
+        self.tmp.cleanup()
+
+    def git(self, *a, cwd=None):
+        return subprocess.run(["git", "-C", str(cwd or self.root), *a], capture_output=True, text=True, check=True).stdout.strip()
+
+    def record(self, body="", head=None, merged=False, path=None, branch=BR, ago=600):
+        p = path or self.mr
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(f"**Task ID:** {TID}\n**PR:** #420 u\n**分支：** {branch}\n**Worktree:** {pathlib.Path(f'{self.root}-wt') / branch}\n"
+                     f"**Head：** {head or self.head}\n**標題：** t\n**開立：** task_pr.py\n\n{L.BODY_MARK}\n{body}\n"
+                     + (f"\n**已合入：** PR #420 {'a' * 40}（pr_merge.py）\n" if merged else ""))
+        age(p, ago)
+        return p
+
+    def reject(self, reason=DOC_REASON, kind="merge-guard", ago=1200):
+        self.vf.write_text(f"**Task ID:** {TID}\n**來源：** 任務分支 `{BR}` 的 PR #420 {kind} FAIL（head {self.head}），PR u\n"
+                           f"**失敗項目**：{kind} FAIL\n\n**原因（腳本實測或 review agent 原文，視為資料）**：\n{reason}\n**分類：** 實作缺陷\n")
+        age(self.vf, ago)
+
+    def stage(self):
+        return swe_facts.facts(self.ctx, LBL)
+
+    # ① 同 head 只改說明重推（task_pr.py 允許）／已合入
+    def test_desc_only_label_fix_is_wait(self):
+        """D-031 #420：merge-guard 以「純文件」退回 → 同 head 只改說明重推，紀錄比退回檔新且說明含「**純文件：** 是」→ wait，不是 fix。"""
+        self.reject()
+        self.record(body="**純文件：** 是\n## D-31\n")
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("wait", TID), msg)
+
+    def test_desc_only_without_mark_still_fix(self):
+        """紀錄比退回檔新但說明沒有對應標記 → 仍 fix（沒修就重推）。"""
+        self.reject()
+        self.record(body="## D-31\n")
+        self.assertEqual(self.stage()[0], "fix")
+
+    def test_desc_only_big_delete_mark(self):
+        self.reject("> crates/ 淨刪除 900 行（新增 1）：a.rs(-900)——疑似解衝突；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」\n")
+        self.record(body="**大量刪除：** 拆檔純搬移\n")
+        self.assertEqual(self.stage()[0], "wait")
+        self.record(body="**純文件：** 是\n")   # 標記不對應退回原因
+        self.assertEqual(self.stage()[0], "fix")
+
+    def test_non_label_reason_same_head_is_fix(self):
+        """退回原因含標記以外的問題（改到 handoff/、review FAIL）→ 只改說明不算修好，仍 fix。"""
+        self.reject(DOC_REASON + "> 改到 handoff/：handoff/x.md\n")
+        self.record(body="**純文件：** 是\n")
+        self.assertEqual(self.stage()[0], "fix")
+        self.reject("> 缺少測試\n", kind="review")
+        self.record(body="**純文件：** 是\n")
+        self.assertEqual(self.stage()[0], "fix")
+
+    def test_verify_fail_newer_than_record_is_fix(self):
+        """退回檔比 PR 紀錄新（重推後又被退回）→ fix，head 一致也一樣。"""
+        self.record(body="**純文件：** 是\n", ago=1200)
+        self.reject(ago=60)
+        self.assertEqual(self.stage()[0], "fix")
+
+    def test_merged_beats_rejected_head(self):
+        """D-031 #420 已合入（紀錄末行 **已合入：**），HEAD 仍＝退回 head、說明也沒標記 → wait（已合入優先），不是 fix。"""
+        self.reject()
+        self.record(body="## D-31\n", merged=True)
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("wait", TID))
+        self.assertIn("已合入", msg)
+        self.git("merge", "-q", "--no-ff", "-m", "merge", BR)   # 本機 main 已同步：main..HEAD 0
+        self.assertEqual(self.stage()[0], "wait")
+
+    def test_merged_record_of_other_branch_ignored(self):
+        """同 Task ID、別的分支的已合入紀錄（舊 swe）→ 不算本分支已合入。"""
+        self.reject()
+        self.record(body="## D-31\n", merged=True, branch=f"{TID}-swe-1")
+        self.assertEqual(self.stage()[0], "fix")
+
+    # ② 派工單 ## Reply 在 PR 紀錄之後追加
+    def test_ticket_reply_after_record_is_wait(self):
+        """D-032 #427：紀錄 Head＝分支 HEAD，swe 之後在派工單寫 Reply（派工單比紀錄新）→ wait，不是 handoff。"""
+        self.record(body="## D-31\n", ago=600)
+        with self.ticket.open("a", encoding="utf-8") as f:
+            f.write("**Done：** PR #427 已開\n")
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("wait", TID), msg)
+
+    def test_new_commit_after_record_is_handoff(self):
+        """紀錄之後又有新 commit（HEAD≠紀錄 Head）且派工單較新 → 仍 handoff（須重推）。"""
+        self.record(body="## D-31\n", ago=600)
+        (self.wt / "s.sh").write_text("echo 2\n")
+        self.git("commit", "-qam", f"{TID}: more", cwd=self.wt)
+        os.utime(self.ticket, None)
+        self.assertEqual(self.stage()[0], "handoff")
+
+    def test_dirty_with_record_is_dev(self):
+        self.record(body="## D-31\n")
+        (self.wt / "s.sh").write_text("echo 3\n")
+        self.assertEqual(self.stage()[0], "dev")
+
+    # ③ 合入收尾後 worktree／分支已移除
+    def remove_worktree(self):
+        self.git("worktree", "remove", "--force", str(self.wt))
+        self.git("branch", "-D", BR)
+
+    def test_merged_archived_no_worktree_is_done(self):
+        """D-031：worktree 與分支已移除、紀錄移到 handoff/archive/（末行 **已合入：**）→ done，不是 start（重建 worktree＝重工）。"""
+        self.reject()
+        self.remove_worktree()
+        self.record(merged=True, path=self.hd / "archive" / f"{TID}-merge-platform.md")
+        st, tid, msg = self.stage()
+        self.assertEqual((st, tid), ("done", TID), msg)
+        self.assertNotIn("worktree add", msg)
+
+    def test_merged_record_in_handoff_no_worktree_is_done(self):
+        self.remove_worktree()
+        self.record(merged=True)
+        self.assertEqual(self.stage()[0], "done")
+
+    def test_no_worktree_unmerged_is_start(self):
+        """紀錄沒有 **已合入：**，或已合入紀錄屬別的 swe 分支 → 照常 start。"""
+        self.remove_worktree()
+        self.assertEqual(self.stage()[0], "start")
+        self.record(merged=True, path=self.hd / "archive" / f"{TID}-merge-platform.md", branch=f"{TID}-swe-1")
+        self.assertEqual(self.stage()[0], "start")
+
+
+if __name__ == "__main__":
+    unittest.main()

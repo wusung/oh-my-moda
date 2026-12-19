@@ -21,4 +21,11 @@
 - 請求 2 撤回：patrol.log 05:36:44／05:36:45 推進器已以「已開 task PR（wait）…：wait → tab close」關掉 wD:t241、wD:t242，規則 2 認得 `wait`。
 - 剩請求 1：`herdr-prompt-guard.sh` 仍不放行 `wait`，與推進器規則 2 不一致（lead 手動關已開 PR 的 tab 會被擋）。優先度低，不擋派工。
 
+## lead 追加（06:32）：backport 分支封存後 swe_facts 仍判 handoff
+
+- swe-20261908（wD:t24F，派工單 handoff/SA-103-backport-v0.8.0-swe-20261908.md）：triage 已封存 `SA-103-backport-v0.8.0`（commit 3f9843014「SA-103 backport 已封存」；plan-picks `MERGE SA-103-backport-v0.8.0@d746519`），agent done；`swe_facts.py swe-20261908` 仍回 `handoff … 已有 14 個 commit，但還沒開 task PR`。backport 依規定不開 task PR，封存（head＝tip）即完工（work_audit 規則 15 已用 `blocker_backport.py` 認列），但 swe_facts／規則 2／關 tab 防護不認，tab 佔 swe 名額。
+- 請求 3：swe_facts 對 backport 派工單（`*-backport-*-swe-N.md`）以「分支已封存」判 done（可共用 `scripts/py/blocker_backport.py`）。
+
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 請求 1（關 tab 防護放行 wait）與請求 3（backport 封存判 done）併入 PR #437（pr/swe-facts-stage-order）實作；合入後寫 Done。

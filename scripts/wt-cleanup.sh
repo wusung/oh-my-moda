@@ -15,6 +15,8 @@
 #   STALE   未合入、乾淨、非 ACTIVE、最後修改 > 24 小時 → 只刪 <worktree>/oh-my-moda/target（保留原始碼與分支）
 #   ORPHAN  oh-my-moda-wt/ 下的目錄不在 git worktree list → 只列出（不明目錄交 coordinator 決定）；
 #           git 標 prunable（目錄已不存在）且路徑在 oh-my-moda-wt/ 下 → --apply 以 git worktree remove 個別清掉登記（不用全域 prune）
+#   SWEOMMD *-swe-ommd（非 prunable）不走上面分類，交 scripts/py/wt_sweommd.py（lead 2026-12-20）：留 swe-ommd tab 所在＋最近修改 2 個，
+#           pane／行程 cwd 或開著 PR 的不動，其餘有改動／領先 main 先備份到 handoff/backup/swe-ommd/<名稱>/ 再 remove＋branch -D（輸出 SWEOMMD 行）
 # 判準與 lib-roles.sh 一致（batch_open：BATCH 單＋main 無報告；mr_wt：合併單 **Worktree:** 欄優先，其次 <TaskID>-* 非 swe-ommd，最後 swe-ommd；
 #   backlog_status 同一正規式）。不直接 source lib-roles.sh：它寫死 ROOT、source 時會在真 repo 建目錄，無法在拋棄式 repo 測試。
 # 「最後修改」＝max(HEAD commit 時間、worktree reflog 最後一筆的時間戳、target/ 與 .git 以外檔案的 mtime)；不用 reflog 檔 mtime（gc 會整批改寫）。
@@ -202,6 +204,7 @@ handle() {
   REG[$W]=1
   case "$W" in "$WTD"/*) ;; *) return ;; esac   # 只處理 oh-my-moda-wt/ 下（主 tree 與其他位置的 worktree 不碰）
   if [[ "${W#"$WTD"/}" == */* ]]; then out KEEP "$W" "$BR" 0 "不是 $WTD 的直接子目錄，不處理"; CNT[KEEP]=$((CNT[KEEP] + 1)); return; fi
+  [ -z "$PR" ] && [[ "$W" == *-swe-ommd ]] && return   # SWEOMMD：交 wt_sweommd.py
   classify "$W" "$BR" "$PR"
   CNT[$C_CLS]=$((CNT[$C_CLS] + 1)); out "$C_CLS" "$W" "$BR" "$C_SZ" "$C_REASON"
   case "$C_CLS" in
@@ -224,6 +227,8 @@ for d in "$WTD"/*/; do
   CNT[ORPHAN]=$((CNT[ORPHAN] + 1)); out ORPHAN "$d" - "$(size_b "$d")" "目錄不在 git worktree list（不明目錄，不刪，交 coordinator 決定）"
 done
 echo "KEEP-TOTAL ${CNT[KEEP]} SKIP-TOTAL ${CNT[SKIP]}"
+SWA=(); [ $APPLY = 1 ] && SWA=(--apply)
+python3 -I "$(dirname "$0")/py/wt_sweommd.py" --root "$ROOT" --wtd "$WTD" --now "$NOW" "${SWA[@]}"; SWRC=$?
 gb() { awk -v b="$1" 'BEGIN{printf "%.1f", b/1073741824}'; }
 
 # ── 執行 ─────────────────────────────────────────────────────────────
@@ -259,6 +264,6 @@ for i in "${!A_KIND[@]}"; do
       if g worktree remove -- "${W:?}" >/dev/null 2>&1; then dp=$((dp + 1)); echo "DO worktree remove（清登記）$W"; else skip "$W" "清登記失敗"; fi ;;
   esac
 done
-res=DONE; [ $sk -gt 0 ] && res=PARTIAL
+res=DONE; { [ $sk -gt 0 ] || [ $SWRC != 0 ]; } && res=PARTIAL
 echo "WT-CLEANUP $res merged=$dm stale=$ds pruned=$dp skipped=$sk active=${CNT[ACTIVE]} orphan=${CNT[ORPHAN]} freed=$(gb $done_b)GB"
-[ $sk = 0 ]
+[ $sk = 0 ] && [ $SWRC = 0 ]

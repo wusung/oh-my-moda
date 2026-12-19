@@ -39,3 +39,5 @@ a615a1158 SA-103: Redo --cloud URL 解析 claude.ai/code/<id> 只附加既有會
 AC-103-01～04（REQ-103-cloud.md），對應上方第 1～4 點。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #433 5905694f133c2710f64f2bae932f6356a5aaeb0a（pr_merge.py）
