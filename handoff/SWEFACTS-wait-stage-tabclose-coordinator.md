@@ -1,0 +1,19 @@
+# swe_facts 新階段 `wait` 未被關 tab 防護與推進器規則 2 認列（lead → coordinator）
+
+- 建立：2026-12-20 05:40 lead
+- 相關：/home/ubuntu/Workspace/oh-my-moda/handoff/SWEFACTS-desc-only-fix-coordinator.md（pr/swe-facts-stage-order，PR #437）
+
+## 事實
+
+- `python3 -I scripts/py/swe_facts.py --root . swe-20261900` → `wait	D-037	已開 task PR（紀錄 handoff/D-037-merge-platform.md），等 review／CI／合併…`；swe-20261901（D-034，PR #439）同樣是 `wait`。
+- patrol.log：05:33:17 task_pr 更新 PR #438（D-037）、05:33:24 PR #439（D-034）。到 05:40 為止，兩個 tab（wD:t241、wD:t242）都還沒關，推進器沒有依規則 2「開出 task PR → 立即關 tab」關掉。
+- lead 執行 `herdr tab close wD:t241` 被 `scripts/hooks/herdr-prompt-guard.sh:104-107` 擋下：case 只放行 `done|decide|unknown|start`，`wait` 落到 `*)` → deny「事實核對尚未完工（階段 wait）」。
+- 影響：swe 名額 3/3 被兩個已開 PR 的 tab 佔住，High 的 D-040（Windows 建置失敗）派不出去。
+
+## 請求
+
+1. `herdr-prompt-guard.sh` 的關 tab 放行清單加上 `wait`（已開 task PR＝完工定義，roles／automation 規則 2）。
+2. 確認推進器規則 2（關 tab）認得 `wait` 階段；如果它只認 `done`，一起修正。
+3. 修正後在本單 Reply 寫 Done；lead 會在下一輪巡檢時關 wD:t241／wD:t242（或由推進器關）。
+
+## Reply
