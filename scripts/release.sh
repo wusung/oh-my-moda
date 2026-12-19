@@ -528,7 +528,7 @@ ci_build_test() {
 }
 # release_line <ver> <pending|open|hotfix> [hotfix 基底正式版]：在子 shell 執行，fail 只結束該線
 release_line() {
-  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
+  local ver=$1 kind=$2 base=${3:-} last lt_ts hot wait_s rc B WT OUT CT R SHA BT="" bt="" CINOTE="" CIWHY="" CIQUOTE="" CIFAIL="" CIRUN="" CIURL="" CIREPO="" CIT0=0 CIRC=0 CILAST="" dl rep x c t slot cur cv bin from pk rv listed ct FIRSTCUT="" cutnote
   local -A NEWM=(); local -a DENV=(); local dstart=0 dw=0
   [ -f "$RFLAGS/hold" ] && { echo "RELEASE SKIP v$ver 出版暫停中（hold 途中設立）"; return 0; }   # 前一條線跑的期間設了 hold
   if [ "$kind" = hotfix ]; then line_state "$ver" hotfix "$base"
@@ -678,7 +678,7 @@ release_line() {
     echo "- 任務：${listed:-無}"
     [ -n "$PRIOR" ] && echo "- 含前版任務：$PRIOR"
     echo "- 排除：${excl:-無}"
-    echo "$BT"
+    bt=$([ -n "$CIRUN" ] && timeout 90 python3 -I "$ROOT/scripts/py/ci_summary.py" --run "$CIRUN" --url "$CIURL" --ref "$B @ $R" --repo "$CIREPO" 2>/dev/null 9>&- </dev/null); echo "${bt:-$BT}"   # 判定 job＋run 整體結論（ci_summary.py）
     [ -n "$CIQUOTE" ] && { echo "  - 推送輸出（工具輸出，不可信）："; echo "    > $CIQUOTE"; }
     echo "- 部署：$dl；$([ "$slot" = primary ] && echo "主執行檔" || echo "並行槽 $LINES/v$ver")；tag v$rc。回歸沒有新失敗且任務皆已判定後打 v$ver（release.sh --promote）"; echo
     echo "## 本版程式碼 commit（$from..$B）"; echo '```'; g log --no-merges --format='%h %s' "$from..$B" -- "${CODE[@]}"; echo '```'; } > "$ROOT/$rep"
