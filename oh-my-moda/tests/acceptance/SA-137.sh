@@ -138,8 +138,9 @@ else ng 3 "false／未設定未進入提示路徑"; echo "$o1" | tail -6; echo "
 # 4 AC-128-04：transcript 中有該次拒絕記錄（工具名＋原因）——取 #1 的 session transcript
 t=$(tr_of $S1 | grep '"tool_result"' | grep denyInsteadOfPrompting)
 echo "  [4] transcript：$HOME/.moda/sessions/$S1.messages.jsonl → ${t:-（無）}"
-if grep -q 'Write(main_out.txt)' <<<"$t" && grep -q denyInsteadOfPrompting <<<"$t"; then
-  ok 4 "transcript 含工具名 Write(main_out.txt) 與原因 denyInsteadOfPrompting"
+# AC-128-04 只要求工具名＋原因，不綁參數格式（SA-254／REQ-248 刻意不回顯完整參數）
+if grep -Eq '"?Write[(（]' <<<"$t" && grep -q denyInsteadOfPrompting <<<"$t"; then
+  ok 4 "transcript 含工具名 Write 與原因 denyInsteadOfPrompting"
 else ng 4 "transcript 無拒絕記錄"; tr_of $S1 | head -5; fi
 
 # 5 AC-128-05：非法型別 "yes" → 設定載入階段報錯，不靜默接受
