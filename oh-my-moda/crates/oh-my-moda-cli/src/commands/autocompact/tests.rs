@@ -19,8 +19,7 @@ fn test_path() -> PathBuf {
 
 fn read_auto_compact_window(path: &Path) -> Option<String> {
     let root: Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
-    root.get("context")
-        .and_then(|c| c.get("autoCompactWindow"))
+    root.get("autoCompactWindow")
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
 }
@@ -64,12 +63,10 @@ fn parse_window_invalid() {
 fn set_percent_writes_settings() {
     let path = test_path();
     // 重寫一次含 context 與 model 的完整檔
-    let mut context = Map::new();
-    context.insert("autoCompactWindow".to_string(), Value::String("disabled".to_string()));
     let mut model = Map::new();
     model.insert("name".to_string(), Value::String("ommd-test".to_string()));
     let mut root = Map::new();
-    root.insert("context".to_string(), Value::Object(context));
+    root.insert("autoCompactWindow".to_string(), Value::String("disabled".to_string()));
     root.insert("model".to_string(), Value::Object(model));
     fs::write(
         &path,
@@ -104,6 +101,15 @@ fn set_percent_writes_settings() {
     assert!(run_with_path(&path, None).is_ok());
     assert_eq!(read_auto_compact_window(&path), None);
 
+    let _ = fs::remove_file(&path);
+}
+
+#[test]
+fn show_window_reads_top_level_settings() {
+    // AC-094-05：頂層 autoCompactWindow 可被顯示為目前值。
+    let path = test_path();
+    fs::write(&path, r#"{"autoCompactWindow":"25%"}"#).unwrap();
+    assert!(run_with_path(&path, None).is_ok());
     let _ = fs::remove_file(&path);
 }
 

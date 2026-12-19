@@ -1,7 +1,7 @@
 //! `ommd autocompact [VALUE]` — 顯示／設定自動壓縮視窗（REQ-094）。
 //!
 //! 無參數：顯示目前視窗（百分比與 token 數），不變更設定。
-//! `<value>`：驗證後寫入 settings `context.autoCompactWindow`，於下一次 compaction 生效。
+//! `<value>`：驗證後寫入 settings `autoCompactWindow`，於下一次 compaction 生效。
 //!
 //! 值格式：token 數（`100000`、`500k`）或百分比（`50%`，百分號必填）；
 //! `0` 關閉自動壓縮（之後僅能手動 `/compact`）；`auto` 還原預設 50%。
@@ -129,6 +129,13 @@ fn effective_window(path: &Path) -> Result<(Window, &'static str), String> {
         }
     }
     let root = read_settings_object(path)?;
+    // 設定鍵 `autoCompactWindow` 於頂層（REQ-094 FR-094-02）；舊鍵 `context.autoCompactWindow`
+    // 保留相容，讓舊版寫入的設定檔仍可生效。
+    if let Some(v) = root.get("autoCompactWindow").and_then(Value::as_str) {
+        if !v.is_empty() {
+            return Ok((parse_window(v)?, "settings autoCompactWindow"));
+        }
+    }
     if let Some(context) = root.get("context").and_then(Value::as_object) {
         if let Some(v) = context.get("autoCompactWindow").and_then(Value::as_str) {
             if !v.is_empty() {
@@ -144,33 +151,22 @@ fn effective_window(path: &Path) -> Result<(Window, &'static str), String> {
 fn set_window(path: &Path, value: &str) -> Result<(), String> {
     let window = parse_window(value)?;
     let mut root = read_settings_object(path)?;
-    let context = root
-        .entry("context")
-        .or_insert_with(|| Value::Object(Map::new()));
-    let context_map = context
-        .as_object_mut()
-        .ok_or_else(|| {
-            format!(
-                "{} 的 context 區段不是 JSON 物件，無法寫入 autoCompactWindow",
-                path.display()
-            )
-        })?;
     match window {
         Window::Default => {
-            context_map.remove("autoCompactWindow");
+            root.remove("autoCompactWindow");
             println!(
                 "自動壓縮視窗：已還原預設 50%（已移除 autoCompactWindow，新 session 以預設值生效）。"
             );
         }
         Window::Disabled => {
-            context_map
+            root
                 .insert("autoCompactWindow".to_string(), Value::String("0".to_string()));
             println!(
                 "自動壓縮視窗：0（已關閉；上下文塞滿後不會自動壓縮，請手動執行 /compact）。"
             );
         }
         Window::Percent(p) => {
-            context_map
+            root
                 .insert("autoCompactWindow".to_string(), Value::String(format!("{p}%")));
             println!(
                 "自動壓縮視窗：{p}%（約 {} tokens，200K 視窗；已寫入 settings，下一次 compaction 生效）。",
@@ -178,7 +174,7 @@ fn set_window(path: &Path, value: &str) -> Result<(), String> {
             );
         }
         Window::Tokens(t) => {
-            context_map
+            root
                 .insert("autoCompactWindow".to_string(), Value::String(t.to_string()));
             let pct = if REFERENCE_WINDOW_TOKENS > 0 {
                 t * 100 / REFERENCE_WINDOW_TOKENS
