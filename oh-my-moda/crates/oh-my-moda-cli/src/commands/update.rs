@@ -13,7 +13,7 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// 下載與版本查詢請求的逾時（秒；NFR-072-03 建議 10 秒）。
 const DOWNLOAD_TIMEOUT_SECS: u64 = 10;
@@ -227,7 +227,7 @@ async fn apply_update(latest: &LatestRelease) -> Result<(), UpdateError> {
     Ok(())
 }
 
-/// 將 URL 內容下載至指定檔案（10 秒逾時）。
+/// 將 URL 內容下載至指定檔案（10 秒逾時），並在下載時顯示進度（NFR-105-01）。
 async fn download_to_file(url: &str, dest: &Path) -> Result<(), UpdateError> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
@@ -239,11 +239,30 @@ async fn download_to_file(url: &str, dest: &Path) -> Result<(), UpdateError> {
         return Err(UpdateError::Http(format!("下載失敗：{}", resp.status())));
     }
 
+    let total = resp.content_length();
     let mut file = fs::File::create(dest).map_err(UpdateError::from)?;
+    let mut downloaded: u64 = 0;
+    let mut last_report = Instant::now();
+    const REPORT_INTERVAL: Duration = Duration::from_millis(500);
+
     while let Some(chunk) = resp.chunk().await.map_err(UpdateError::from)? {
         file.write_all(&chunk).map_err(UpdateError::from)?;
+        downloaded += chunk.len() as u64;
+
+        // 節流報告進度：每 500 ms 印一次，避免刷頻過快干擾終端。
+        if last_report.elapsed() >= REPORT_INTERVAL {
+            match total {
+                Some(total_size) => {
+                    let pct = downloaded * 100 / total_size.max(1);
+                    eprintln!("\rommd update 下載中：{downloaded}/{total_size} bytes ({pct}%)");
+                }
+                None => eprintln!("\rommd update 下載中：{downloaded} bytes"),
+            }
+            last_report = Instant::now();
+        }
     }
     file.sync_all().map_err(UpdateError::from)?;
+    eprintln!(); // 結束進度列，換行
     Ok(())
 }
 
