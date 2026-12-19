@@ -539,6 +539,10 @@ pub(crate) enum PluginCommands {
         /// Force reinstallation
         #[arg(long, action = clap::ArgAction::SetTrue)]
         force: bool,
+        /// Output the install result as JSON, including `commandPrinted` and
+        /// `commandFailed` (REQ-121)
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        json: bool,
     },
     /// List installed plugins
     List {
