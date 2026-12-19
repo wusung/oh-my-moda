@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-034-swe-20261901
 **Head：** 0e824db9b39547cafe63c702855ea2bf8bcc52fa
 **標題：** worktree 隔離只擋寫入其他 linked worktree
-**開立：** task_pr.py 2026-12-20 05:32:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 05:33:24（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-034

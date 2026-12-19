@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-037-swe-20261900
 **Head：** c2e17bc14a4156fec4f37ea7eafd87747613831c
 **標題：** D-037: subagent 沿用父 agent model，tool_use 照主 agent 路徑執行並續行
-**開立：** task_pr.py 2026-12-20 05:26:31（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 05:33:17（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-037

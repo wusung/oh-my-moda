@@ -487,7 +487,7 @@ impl AgenticLoop {
     }
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
-    /// Returns the result string to use for message recording.
+    /// Returns (result, is_error)：權限／hook 拒絕、找不到工具、執行失敗一律 is_error=true（D-035）。
     /// Returns Err if the tool call should abort the loop due to no-progress detection.
     async fn process_tool_call(
         &mut self,
@@ -498,7 +498,7 @@ impl AgenticLoop {
         guard: &mut LoopGuard,
         tool_results: &mut Vec<String>,
         render_tool_events: bool,
-    ) -> Result<String, anyhow::Error> {
+    ) -> Result<(String, bool), anyhow::Error> {
         // D-005: no-progress detection — abort before executing a
         // tool call identical (name + args) to the previous N-1 calls.
         if let Some(count) = guard.register_tool_call(&tool_call.name, &tool_call.args) {
@@ -524,7 +524,7 @@ impl AgenticLoop {
                         crate::tool_render::render_tool_result(&msg, true);
                     }
                     tool_results.push(msg.clone());
-                    return Ok(msg);
+                    return Ok((msg, true));
                 }
                 ToolPermission::NeedsPrompt(reason) => {
                     let description = format!("{}: {}", crate::classifier::tool_description(&tool_call.name, &tool_call.args), reason);
@@ -540,7 +540,7 @@ impl AgenticLoop {
                                 crate::tool_render::render_tool_result(&denied_msg, true);
                             }
                             tool_results.push(denied_msg.clone());
-                            return Ok(denied_msg);
+                            return Ok((denied_msg, true));
                         }
                     }
                 }
@@ -549,7 +549,7 @@ impl AgenticLoop {
                     if let Some(denied_msg) = self.classifier_failed_denied(
                         &tool_call.name, &tool_call.args, &msg, guard, tool_results, render_tool_events,
                     ).await? {
-                        return Ok(denied_msg);
+                        return Ok((denied_msg, true));
                     }
                 }
         }
@@ -561,7 +561,7 @@ impl AgenticLoop {
             guard.record(&tool_call.name, &tool_call.args, &format!("denied: {deny_msg}"));
             if render_tool_events { crate::tool_render::render_tool_result(&deny_msg, true); }
             tool_results.push(deny_msg.clone());
-            return Ok(deny_msg);
+            return Ok((deny_msg, true));
         }
 
         // PreToolUse hooks run before dispatch; a deny blocks execution entirely.
@@ -577,7 +577,7 @@ impl AgenticLoop {
                     crate::tool_render::render_tool_result(&deny_msg, true);
                 }
                 tool_results.push(deny_msg.clone());
-                return Ok(deny_msg);
+                return Ok((deny_msg, true));
             }
         }
         if let Some(tool) = self.tools.get(&tool_call.name) {
@@ -603,7 +603,7 @@ impl AgenticLoop {
             }
             guard.record(&tool_call.name, &tool_call.args, &if is_error { format!("error: {result_string}") } else { result_string.clone() });
             tool_results.push(format!("Tool {} executed", tool_call.name));
-            Ok(result_string)
+            Ok((result_string, is_error))
         } else {
             // Add error as a tool message
             let error_msg = format!("Tool {} not found", tool_call.name);
@@ -612,7 +612,7 @@ impl AgenticLoop {
                 crate::tool_render::render_tool_result(&error_msg, true);
             }
             tool_results.push(error_msg.clone());
-            Ok(error_msg)
+            Ok((error_msg, true))
         }
     }
 
@@ -876,7 +876,7 @@ impl AgenticLoop {
                     let hook_cwd = std::env::current_dir()
                         .map(|p| p.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    let result_string = match self.process_tool_call(
+                    let (result_string, flagged_error) = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
                         &_hook_cwd,
@@ -888,7 +888,7 @@ impl AgenticLoop {
                         Ok(result) => result,
                         Err(e) => return Err(e),
                     };
-                    let is_error = result_string.starts_with("exit code: ") ||
+                    let is_error = flagged_error || result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
                                    result_string.contains("error:");
                     self.push_tool_result(&mut messages, &tool_call_id.clone(), result_string, is_error);
@@ -1161,7 +1161,7 @@ impl AgenticLoop {
                         }
                     }
 
-                    let result_string = match self.process_tool_call(
+                    let (result_string, flagged_error) = match self.process_tool_call(
                         &tool_call,
                         &tool_call_id.clone(),
                         &_hook_cwd,
@@ -1173,7 +1173,7 @@ impl AgenticLoop {
                         Ok(result) => result,
                         Err(e) => return Err(e),
                     };
-                    let is_error = result_string.starts_with("exit code: ") ||
+                    let is_error = flagged_error || result_string.starts_with("exit code: ") ||
                                    result_string.contains("Error") ||
                                    result_string.contains("error:") ||
                                    result_string.starts_with("Permission denied") ||

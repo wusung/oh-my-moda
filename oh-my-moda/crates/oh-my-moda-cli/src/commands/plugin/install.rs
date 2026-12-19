@@ -98,6 +98,7 @@ pub(crate) async fn run(
         source: source.clone(),
         installed_at: now,
         options: Default::default(),
+        redirected_to: None,
     };
     persist_plugin_entry(&mut reg, entry, force, &name);
 

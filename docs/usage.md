@@ -368,11 +368,22 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 ### ommd setup-token 與 auth logout 子命令（SA-090 / REQ-079）
 
-`ommd setup-token` 建立長效用戶 token；`ommd auth logout` 撤銷並清除憑證（對應 REQ-079，AC-079-01～04）。
+`ommd setup-token` 儲存 moda 簽發的長效憑證，供非互動（`-p`）使用；`ommd auth logout` 清除本機憑證。ommd 不在本機產生 token，也不向 moda 簽發或撤銷憑證。
 
-- `ommd setup-token`：未訂閱 Claude 訂閱時回 `setup-token requires a Claude subscription. No token was created.`，退碼 1，不建立任何 token 檔（AC-079-01）；訂閱時以安全亂數產生 32-byte token，寫入 `~/.ommd/token.json` 權限 0600，並將 token 印至 stdout（AC-079-02）。token 與 `auth login` 的 `~/.ommd/.credentials.json` 分離儲存。
-- `ommd auth logout`：清除憑證並併刪除 setup-token 檔，輸出 `已登出全部提供者`，退碼 0；重複執行冪等，回 `已是登出狀態`、退碼 0（AC-079-04 客戶端撤銷半）。
-- `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
+- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
+- 寫檔前先以 `GET {端點}/v1/models` 帶該憑證驗證（端點沿用 settings／`OMMD_BASE_URL`）：
+  - 端點回非 2xx（含網路逾時、5xx）：報「憑證無效…未寫入任何檔案」，exit 1，不建立任何目錄或檔案。
+  - 驗證成功：寫入 `~/.ommd/token.json`（檔案 0600、目錄 0700），確認訊息不含憑證內容。
+- `-p`／`--print`：沒有設定其他 API Key 時，以長效憑證作為後援。若端點回 HTTP 401，顯示「長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。」並 exit 1。
+- `ommd auth logout`：清除憑證並一併刪除 `~/.ommd/token.json`，輸出 `已登出全部提供者`，exit 0；重複執行回 `已是登出狀態`，exit 0。
+- 注意：在不回顯輸入時按 Ctrl-C，終端機回顯不會自動還原，可執行 `stty echo` 恢復。
+
+```bash
+printf '%s' "$MODA_CREDENTIAL" | ommd setup-token   # 從 stdin 提供
+ommd setup-token                                    # 終端機上不回顯輸入
+ommd -p "hello"                                     # 無其他 API Key 時使用長效憑證
+ommd auth logout                                    # 清除
+```
 
 （對應 SA-090 / REQ-079 / AC-079-01～04）
 
@@ -590,11 +601,20 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 （對應 SA-215）
 
-### 工具使用政策（對應 SA-216）
+### --include-partial-messages 串流事件輸出（對應 SA-216 / REQ-214）
 
-工具使用政策引導模型優先使用專用工具而非通用 bash 指令，提升操作安全性與可預測性。
+`--include-partial-messages` 讓 `--output-format stream-json` 的輸出多出原始串流事件（`"type": "stream_event"`），可看到模型回應過程中的部分訊息與工具呼叫中間狀態，方便除錯或接監控工具。對標 Claude Code 同名旗標。
 
-（對應 SA-216）
+- 必須搭配 `-p`／`--print` 與 `--output-format stream-json`。搭配 `text` 或 `json` 時，啟動即在 stderr 印 `--include-partial-messages requires --output-format stream-json` 並以 exit 2 結束。
+- 未加此旗標時，stream-json 只輸出一般的 assistant／user／result 事件，不含 `stream_event`。
+- 每個事件一行 JSON（JSONL），內容照原樣反映模型端點的 SSE 資料。
+
+```bash
+ommd -p "說明這個專案" --output-format stream-json --include-partial-messages
+ommd -p "說明這個專案" --output-format stream-json --include-partial-messages | jq -c 'select(.type == "stream_event")'
+```
+
+（對應 SA-216 / REQ-214）
 
 ### agent-prompt 子命令（對應 SA-217）
 
@@ -837,7 +857,7 @@ ommd hooks
 
 （對應 SA-118 / REQ-109）
 
-### /copy [N] 剪貼簿斜線命令（對應 SA-095 / REQ-095）
+### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
 `/copy` 將助手回應內容複製到剪貼簿。
 
@@ -856,7 +876,7 @@ w 1 notes.md     # 在選單中：把區塊 1 寫入 notes.md
 w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 ```
 
-（對應 SA-095 / REQ-095）
+（對應 SA-114 / REQ-095）
 
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
@@ -906,6 +926,37 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 - `--permission-prompts auto` 的說明文字已改為如實描述上述行為（原寫「NO path isolation」與實際不符）。
 
 （對應 D-032）
+
+### 模型連線逾時（D-033）
+
+ommd 呼叫模型端點不再設 30 秒總時限，長時間的回應（例如 `ommd auto-mode critique`、超過 30 秒的串流）不會被中途切斷。改用兩種逾時：
+
+| 逾時 | 預設 | 意義 | 覆寫用環境變數 |
+|---|---|---|---|
+| 連線逾時 | 10 秒 | 建立連線的上限 | `OMMD_MODEL_CONNECT_TIMEOUT_SECS` |
+| 讀取逾時 | 120 秒 | 兩次收到資料之間的閒置上限（非總時長） | `OMMD_MODEL_READ_TIMEOUT_SECS` |
+
+- 後端完全不回應時，在讀取逾時後以 `read timeout` 錯誤結束，錯誤訊息會帶出可覆寫的環境變數名稱。
+- 環境變數為空、0 或非數字時沿用預設值。
+
+```bash
+OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速端點放寬閒置上限
+```
+
+（對應 D-033）
+
+### 工具被拒絕時 tool_result 標記 is_error（D-035）
+
+工具呼叫被拒絕時，送回模型的 tool_result 與 `--output-format stream-json` 輸出的 tool_result 事件都標記 `"is_error": true`（原本是 `false`）。拒絕訊息文字不變。
+
+- 涵蓋：settings `deny` 規則（內建工具與 MCP 工具）、PreToolUse hook deny、使用者拒絕或非互動模式下 `ask` 預設拒絕、classifier 拒絕、worktree 存取拒絕、找不到工具、工具執行失敗。
+- 工具成功執行時仍為 `"is_error": false`。
+
+```bash
+ommd -p "..." --output-format stream-json | jq -c 'select(.type == "user") | .message.content[]? | select(.type == "tool_result" and .is_error)'
+```
+
+（對應 D-035）
 
 ### instance 測試操作真實 herdr（D-004）
 
