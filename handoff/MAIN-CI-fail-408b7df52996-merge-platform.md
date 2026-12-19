@@ -30,3 +30,5 @@ debc3f272 MAIN-CI-fail-408b7df52996: 修正 autocompact 測試暫存檔平行碰
 - `cargo check --workspace --tests`：通過（exit 0，僅預先存在的 dead-code warning）。
 - `cargo test --workspace --no-fail-fast`：`set_percent_writes_settings ... ok`；其餘失敗（d018_input_echo、sa201_paste_collapse）為 PTY/模擬模型環境相關 pre-existing 失敗，與本任務無關（前任筆記已記錄）。
 - `module_lint.py --report`：未引入新違規（唯一違規 tool_render.rs 為預先存在，未碰過）。
+
+**已合入：** PR #371 c83ca29729183ddbc0fe6440c672ac3e703fa83c（pr_merge.py）
