@@ -20,3 +20,9 @@
 - 2-2 第 1 次的上游串流錯誤屬環境雜訊，以第 2 次結果為準。
 
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-20 04:27）
+- 核對結果：qa 證據充分（附腳本），跨行 old_string 對 BOM＋CRLF 檔 Edit 失敗屬實；但受測 rc.3 不含修正：PM 核對 `git merge-base --is-ancestor 1299990db main` → 0、對 c5ad76799 → 1（PR #405 改 crates，需部署才生效）。本輪 FAIL 反映部署缺口，不能判定修正本身。
+**分類：** 需求待釐清 —— 修正已合入、待 v0.9.0 部署後重驗；不屬 v0.8.0 線（triage 裁決不併入：只影響 CRLF／BOM 檔跨行 Edit，急迫性低），不派 dev。
+**釐清完成：** 2026-12-20 04:27 PM —— 不需重派：修正 PR #405（1299990db）已在 main，隨開放線 v0.9.0-rc.1 出版；backlog 改回 In Progress（已合入、未部署），v0.9.0 rc 部署後由 lead 標 Deployed，qa 重驗條件 2。REQ：無變更
+ACCEPTANCE FAIL
