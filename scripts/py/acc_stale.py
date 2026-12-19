@@ -7,14 +7,29 @@
      `<ID>-swe-` 精確比對：SA-07 不配 SA-073-swe-…、SA-073 不配 SA-0730-swe-…），且比驗收檔最後一輪 qa 實測新。
      「最後一輪 qa 實測」＝驗收檔中「## 重驗」段數達到目前段數的最早 commit（沒有重驗段＝建立驗收檔的 commit）；
      PM 之後只補判定行的 commit 不算重新實測。合併本身改到該驗收檔的（qa 經 PR 交驗收檔）不算。
+  c) 2026-12-20 起（比部署內容）：最後一輪 qa 實測的部署 hash（main 上驗收檔最新一輪：最後一個「## 重驗」段起、沒有就全文，
+     第一個「部署 ommd @ <hash>」）≠ 目前部署 hash（~/.local/state/oh-my-moda/deployed.json 的 hash，或 --deployed），
+     且該任務有程式 commit「在目前部署內、不在實測部署內」→ 過期。任務的程式 commit＝main 上該任務的 PR／批次合併
+     （`Merge pull request #N from <owner>/<ID>-swe-…`、`Merge branch '<ID>-…'`；對第一親代的改動須含 crates／Cargo.*，
+     只補筆記或空合併的不算）＋標題帶 ID 的非 merge crates commit；
+     「在部署內」＝是部署 commit 的祖先，或部署的 release 線（main..<部署>）有 `(cherry picked from commit <該 commit>)`。
+     只比 hash 不同不算：新 rc 對已實測過且已含修正的任務不觸發重驗。實測 hash 或部署 hash 解析不到 → 本條不判。
   起因（2026-12-18）：v0.7.0-rc.3 約 26 項標 Redo，例如 SA-073 驗收 FAIL 在 12-16 21:54（「--max-tokens unknown option」），
     PR #228（SA-073-swe-20261527）12-16 23:57 合入，但修正 commit 標題沒帶 ID、或任務 PR 只補筆記（程式已在 main），
     a) 不成立 → 舊 FAIL 仍算有效，規則 6③ 推 PM 標 Redo；部署的 rc.3 其實已有 --max-tokens。
+  起因 c)（2026-12-20）：SA-113 修正 PR #396 在 main 合併於 12-19 21:09（72e486c29），qa 12-20 01:38 對 ea688b711（不含修正）實測 FAIL；
+    rc.3 以 cherry-pick b4cfeded2 帶入、部署 c5ad76799。b) 比時間（合併早於實測）不成立 → ACC-FRESH，推進器要 PM 標 Redo 重派已修好的任務。
+
+待判定（pending，lib-roles.sh redo_next、推進器規則 3）：工作目錄的驗收檔最新一輪是「## 重驗」段、且該段起沒有
+  `ACCEPTANCE PASS|FAIL` 判定行＝qa 已重驗、待 PM 判定（或最後判定是 PASS＝待 PM 把 backlog 改 Done）→ 不派 Redo dev，改推 PM
+  （2026-12-20 SA-113：PM 在上一輪寫「釐清完成：不需重派」，qa 追加新重驗段後 acc_latest 只看新段，推進器 04:59 開 swe-20261898 白佔名額）。
 
 用法：
-  acc_stale.py --root R <ID>          exit 0＝過期、1＝未過期或沒有驗收檔；印一行 `ACC-STALE <ID> <原因>`／`ACC-FRESH <ID>`／`ACC-NONE <ID>`
-  acc_stale.py --root R plan <ID…>    乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
+  acc_stale.py --root R [--deployed H] <ID>        exit 0＝過期、1＝未過期或沒有驗收檔；印一行 `ACC-STALE <ID> <原因>`／`ACC-FRESH <ID>`／`ACC-NONE <ID>`
+  acc_stale.py --root R [--deployed H] plan <ID…>  乾跑：每個 ID 印一行（同上），最後一行 `ACC-PLAN <過期數>/<總數>`；exit 0
+  acc_stale.py --root R pending <ID…>              每個待 PM 判定的 ID 印一行（只印 ID）；有任一 exit 0，沒有 exit 1
 """
+import json
 import re
 import sys
 from pathlib import Path
@@ -24,6 +39,30 @@ import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
 REDO_RE = re.compile(r"(?m)^## 重驗")
+VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL)")
+DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
+PICK_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{40})\)")
+STAMP = Path.home() / ".local" / "state" / "oh-my-moda" / "deployed.json"
+
+
+def latest_round(text):
+    """同 lib-roles.sh acc_latest：最後一個「## 重驗」起的內容（沒有就全文）。"""
+    ms = list(REDO_RE.finditer(text))
+    return text[ms[-1].start():] if ms else text
+
+
+def awaiting_verdict(text):
+    """最新一輪是「## 重驗」段、且該段起沒有判定行（qa 已重驗、待 PM 判定）或最後判定是 PASS（待 PM 改 backlog）→ True。"""
+    v = VERDICT_RE.findall(latest_round(text))
+    return bool(REDO_RE.search(text)) and (not v or v[-1] == "PASS")
+
+
+def pending(ctx, i):
+    for p in acc_paths(ctx, i):
+        f = ctx.root / p
+        if f.is_file():
+            return awaiting_verdict(f.read_text(encoding="utf-8", errors="replace"))
+    return False
 
 
 def acc_paths(ctx, i):
@@ -83,8 +122,73 @@ def task_merge_after(ctx, i, t):
     return None
 
 
-def check(ctx, i):
-    """→ ("none"|"fresh"|"stale", 原因)。"""
+def commit_of(ctx, ref):
+    rc, o, _ = ctx.git("rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
+    return o.strip() if rc == 0 and o.strip() else None
+
+
+def tested_hash(ctx, i):
+    """main 上驗收檔最新一輪的實測部署 commit（40 位）；記不到或解析不到 → None。"""
+    for p in acc_paths(ctx, i):
+        rc, o, _ = ctx.git("show", f"main:{p}")
+        if rc == 0:
+            m = DEPLOY_RE.search(latest_round(o))
+            return commit_of(ctx, m.group(1)) if m else None
+    return None
+
+
+def deployed_hash(ctx, override=None):
+    h = override
+    if h is None:
+        try:
+            h = json.loads(STAMP.read_text(encoding="utf-8")).get("hash")
+        except (OSError, ValueError, AttributeError):
+            return None
+    return commit_of(ctx, h) if isinstance(h, str) and h else None
+
+
+def task_commits(ctx, i):
+    """main 上該任務的 PR／批次合併＋標題帶 ID 的非 merge crates commit（40 位，新到舊）。"""
+    out = []
+    pr = re.compile(r"^Merge pull request #\d+ from [^/\s]+/" + re.escape(i) + r"-swe-|^Merge branch '" + re.escape(i) + r"-")
+    rc, o, _ = ctx.git("log", "main", "--merges", "--format=%H %s")
+    out += [ln.split(" ", 1)[0] for ln in (o.splitlines() if rc == 0 else []) if pr.match(ln.partition(" ")[2])]
+    rc, o, _ = ctx.git("log", "main", "--no-merges", "--format=%H %s", "--", f"{ctx.rs}/crates")
+    t = re.compile(r"^[0-9a-f]+ .*(?<![\w-])" + re.escape(i) + r"(?![\w-])")
+    out += [ln.split(" ", 1)[0] for ln in (o.splitlines() if rc == 0 else []) if t.match(ln)]
+    return out
+
+
+def picked_into(ctx, d):
+    """部署 d 的 release 線（main..d）cherry-pick 來源 commit 集合。"""
+    rc, o, _ = ctx.git("log", "--format=%B", f"main..{d}")
+    return set(PICK_RE.findall(o)) if rc == 0 else set()
+
+
+def contains(ctx, d, picks, c):
+    return ctx.git("merge-base", "--is-ancestor", c, d)[0] == 0 or c in picks
+
+
+def touches_code(ctx, c):
+    """c 對第一親代的改動含 crates／Cargo.*（只補筆記、空合併的任務 PR 不算程式 commit）。"""
+    code = [f"{ctx.rs}/crates", f"{ctx.rs}/Cargo.toml", f"{ctx.rs}/Cargo.lock"]
+    return ctx.git("diff", "--quiet", f"{c}^1", c, "--", *code)[0] == 1
+
+
+def deploy_gap(ctx, i, deployed=None):
+    """c) → (目前部署 7, 實測部署 7, 程式 commit 7)；不成立 → None。"""
+    t, d = tested_hash(ctx, i), deployed_hash(ctx, deployed)
+    if not t or not d or t == d:
+        return None
+    pd, pt = picked_into(ctx, d), picked_into(ctx, t)
+    for c in task_commits(ctx, i):
+        if contains(ctx, d, pd, c) and not contains(ctx, t, pt, c) and touches_code(ctx, c):
+            return d[:9], t[:9], c[:9]
+    return None
+
+
+def check(ctx, i, deployed=None):
+    """→ ("none"|"fresh"|"stale", 原因)。deployed：目前部署 hash（None＝讀 deployed.json）。"""
     commits = acc_commits(ctx, i)
     if not commits or not any(ctx.git("cat-file", "-e", f"main:{p}")[0] == 0 for p in acc_paths(ctx, i)):
         return "none", ""
@@ -96,6 +200,9 @@ def check(ctx, i):
     m = task_merge_after(ctx, i, q)
     if m:
         return "stale", f"PR #{m[2]}（{i}-swe-… 合併 {m[0]}）{m[1]} 比最後一輪 qa 實測 {q} 新"
+    g = deploy_gap(ctx, i, deployed)
+    if g:
+        return "stale", f"部署 {g[0]} 含 {i} 的程式 commit {g[2]}，最後一輪 qa 實測的部署 {g[1]} 不含"
     return "fresh", ""
 
 
@@ -109,14 +216,22 @@ def line(i, st, why):
 
 def main(argv):
     if len(argv) < 3 or argv[0] != "--root":
-        print("ACC-ERROR 用法：acc_stale.py --root R <ID> | plan <ID…>")
+        print("ACC-ERROR 用法：acc_stale.py --root R [--deployed H] <ID> | plan <ID…> | pending <ID…>")
         return 2
     ctx = L.Ctx(argv[1])
+    dep = None
+    if argv[2] == "--deployed" and len(argv) >= 5:
+        dep, argv = argv[3], argv[:2] + argv[4:]
+    if argv[2] == "pending":
+        ids = [i for i in argv[3:] if ID_RE.match(i) and pending(ctx, i)]
+        for i in ids:
+            print(i)
+        return 0 if ids else 1
     if argv[2] == "plan":
         ids = [a for a in argv[3:] if ID_RE.match(a)]
         n = 0
         for i in ids:
-            st, why = check(ctx, i)
+            st, why = check(ctx, i, dep)
             n += st == "stale"
             print(line(i, st, why))
         print(f"ACC-PLAN {n}/{len(ids)}")
@@ -125,7 +240,7 @@ def main(argv):
     if not ID_RE.match(i):
         print(f"ACC-ERROR 無效的 Task ID：{i}")
         return 2
-    st, why = check(ctx, i)
+    st, why = check(ctx, i, dep)
     print(line(i, st, why))
     return 0 if st == "stale" else 1
 

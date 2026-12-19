@@ -26,9 +26,15 @@ class AccStale(unittest.TestCase):
         self.write("README", "x\n")
         self.commit("init", T0)
         self.ctx = L.Ctx(self.root)
+        self._stamp = acc_stale.STAMP
+        acc_stale.STAMP = pathlib.Path(self.tmp.name) / "deployed.json"   # 不讀真實部署紀錄
 
     def tearDown(self):
+        acc_stale.STAMP = self._stamp
         self.tmp.cleanup()
+
+    def head(self, ref="HEAD"):
+        return self.git("rev-parse", ref).stdout.strip()
 
     def git(self, *a, ts=None):
         d = f"@{ts or T0} +0800"
@@ -134,6 +140,81 @@ class AccStale(unittest.TestCase):
         st, why = acc_stale.check(self.ctx, "SA-5")
         self.assertEqual(st, "stale")
         self.assertIn("程式 commit", why)
+
+    def release_line(self, ts):
+        """模擬 SA-113：main 上 PR #396 合併（修正）；release 線從合併前切出、部署 T（不含修正），再 cherry-pick -x 該合併部署 D。"""
+        base = self.head()
+        self.pr_merge(396, "SA-113-swe-20261843", ts, rel="oh-my-moda/crates/a.rs")
+        fix = self.head()
+        self.git("checkout", "-q", "-b", "release/v0.8.0", base)
+        self.write("oh-my-moda/crates/rel.rs", "rc\n")
+        self.commit("rc.2", ts + 10)
+        t = self.head()
+        self.git("cherry-pick", "-x", "-m", "1", fix, ts=ts + 20)
+        d = self.head()
+        self.git("checkout", "-q", "main")
+        return fix, t, d
+
+    def test_deploy_hash_cherry_pick_stale(self):
+        """c) qa 實測的部署不含修正、目前部署以 cherry-pick 帶入修正 → 過期，即使合併早於實測（2026-12-20 SA-113）。"""
+        fix, t, d = self.release_line(T0 + 100)
+        self.acc("SA-113", f"# 驗收實測 SA-113（部署 ommd @ {t[:9]}）\nQA 實測：FAIL\n## PM 判定\nACCEPTANCE FAIL\n", T0 + 300)
+        self.assertEqual(self.st("SA-113"), "fresh", "沒有部署紀錄 → c) 不判")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", t)[0], "fresh", "部署＝實測部署")
+        st, why = acc_stale.check(self.ctx, "SA-113", d[:9])
+        self.assertEqual(st, "stale")
+        self.assertIn(f"程式 commit {fix[:9]}", why)
+        self.assertIn(f"實測的部署 {t[:9]} 不含", why)
+        acc_stale.STAMP.write_text(f'{{"hash": "{d[:9]}"}}', encoding="utf-8")
+        self.assertEqual(self.st("SA-113"), "stale", "預設讀 deployed.json")
+        rc, out = self.cli("--deployed", d, "SA-113")
+        self.assertEqual(rc, 0)
+        self.assertRegex(out[-1], r"^ACC-STALE SA-113 部署 ")
+
+    def test_deploy_hash_retest_on_fixed_deploy_fresh(self):
+        """重驗段記的部署已含修正 → 之後換新部署（同樣含修正）不過期：只比 hash 不同不算。"""
+        _, t, d = self.release_line(T0 + 100)
+        self.acc("SA-113", f"# 驗收實測（部署 ommd @ {t[:9]}）\nACCEPTANCE FAIL\n", T0 + 300)
+        self.acc("SA-113", f"## 重驗（部署 `ommd` @ `{d[:9]}`；qa）\nQA 實測：PASS\n", T0 + 400, append=True)
+        self.git("checkout", "-q", "release/v0.8.0")
+        self.write("oh-my-moda/crates/rel.rs", "rc.4\n")
+        self.commit("rc.4", T0 + 500)
+        d2 = self.head()
+        self.git("checkout", "-q", "main")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", d)[0], "fresh")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", d2)[0], "fresh")
+
+    def test_deploy_hash_ancestor_and_other_task(self):
+        """修正以祖先方式進部署（main 上部署）→ 過期；別的任務（SA-11）不受影響；只補筆記的任務 PR 不算；記不到實測 hash → 不判。"""
+        t = self.head()
+        self.acc("SA-11", f"# 驗收（部署 ommd @ {t[:9]}）\nACCEPTANCE PASS\n", T0 + 50)
+        self.acc("SA-12", "# 驗收（部署 ommd @ ~/.cargo/bin/ommd）\nACCEPTANCE FAIL\n", T0 + 60)
+        self.pr_merge(1, "SA-113-swe-1", T0 + 70, rel="oh-my-moda/crates/a.rs")
+        self.pr_merge(2, "SA-12-swe-1", T0 + 75, rel="oh-my-moda/crates/b.rs")
+        self.pr_merge(3, "SA-14-swe-1", T0 + 76)   # 只補筆記
+        self.acc("SA-113", f"# 驗收（部署 ommd @ {t[:9]}）\nACCEPTANCE FAIL\n", T0 + 80)
+        self.acc("SA-14", f"# 驗收（部署 ommd @ {t[:9]}）\nACCEPTANCE FAIL\n", T0 + 85)
+        d = self.head()
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", d)[0], "stale")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-11", d)[0], "fresh")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-14", d)[0], "fresh", "任務 PR 只補筆記 → 不算程式 commit")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-12", d)[0], "stale", "b) 仍成立（合併比實測新）")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", "deadbeef")[0], "fresh", "部署 hash 解析不到 → 不判")
+
+    def test_pending_retest_awaits_pm(self):
+        """pending：最新「## 重驗」段沒有判定行 → 待 PM 判定（2026-12-20 SA-113 swe-20261898）。"""
+        self.write("oh-my-moda/docs/acceptance/SA-113.md",
+                   "# 驗收\nACCEPTANCE FAIL\n## 重驗（部署 ommd @ ea688b711）\nQA 實測：FAIL\n## PM 判定\n**釐清完成：** 不需重派\nACCEPTANCE FAIL\n")
+        self.write("oh-my-moda/docs/acceptance/SA-2.md", "# 驗收\nQA 實測：FAIL（待 PM 判定）\n")
+        self.assertEqual(self.cli("pending", "SA-113", "SA-2", "SA-404"), (1, []), "已判定；沒有重驗段不算；沒有檔案不算")
+        self.write("oh-my-moda/docs/acceptance/SA-113.md", "## 重驗（部署 ommd @ c5ad76799）\nQA 實測：PASS（待 PM 判定）\n", append=True)
+        self.assertEqual(self.cli("pending", "SA-113", "SA-2"), (0, ["SA-113"]))
+        self.write("oh-my-moda/docs/acceptance/SA-113.md", "## PM 判定\nACCEPTANCE PASS（附註）\n", append=True)
+        self.assertEqual(self.cli("pending", "SA-113"), (0, ["SA-113"]), "PASS 但 backlog 仍 Redo → 待 PM 改 Done，不派 dev")
+        self.write("oh-my-moda/docs/acceptance/SA-113.md", "## PM 改判\nACCEPTANCE FAIL\n", append=True)
+        self.assertEqual(self.cli("pending", "SA-113"), (1, []), "最新一輪 FAIL → 照常派 Redo dev")
+        self.write("docs/acceptance/SA-3.md", "x\n## 重驗\nQA 實測：PASS\n")
+        self.assertTrue(acc_stale.pending(self.ctx, "SA-3"), "repo 根目錄 docs/acceptance 也接受")
 
     def test_plan(self):
         self.acc("SA-1", "x\n", T0 + 100)
