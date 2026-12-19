@@ -9,6 +9,7 @@ fn test_plugin(name: &str, enabled: bool, options: serde_json::Value) -> Install
         source: "default".to_string(),
         installed_at: "t".to_string(),
         options,
+        redirected_to: None,
     }
 }
 
@@ -37,12 +38,42 @@ fn apply_plugin_redirects_inherits_enabled_and_options() {
         target.options,
         serde_json::json!({"theme": "dark", "timeout": 30})
     );
-    // 來源外掛保留（未被移除或停用）
-    assert!(out.plugins.iter().any(|p| p.name == "legacy-plugin"));
-    assert_eq!(
-        out.plugins.iter().find(|p| p.name == "legacy-plugin").unwrap().enabled,
-        true
-    );
+    // SA-273 Redo（驗收 #1b）：來源外掛保留該筆但停用，並記錄導向目標（move 語意）。
+    let src = out.plugins.iter().find(|p| p.name == "legacy-plugin").expect("來源保留");
+    assert!(!src.enabled);
+    assert_eq!(src.redirected_to.as_deref(), Some("legacy-plugin@corp"));
+    assert_eq!(out.plugins.iter().filter(|p| p.enabled).count(), 1);
+}
+
+#[test]
+fn apply_plugin_redirects_is_idempotent_and_keeps_target_enabled() {
+    // 重跑不得把副本改成停用（來源已停用＋已記錄 redirected_to 時略過）。
+    let mut reg = PluginRegistry::default();
+    reg.plugins.push(test_plugin("legacy-plugin", true, serde_json::json!({"a": 1})));
+    let mut redirects = PluginRedirectsSettings::default();
+    redirects.redirects.insert("legacy-plugin".to_string(), "legacy-plugin@corp".to_string());
+
+    let once = apply_plugin_redirects(&reg, &redirects);
+    let twice = apply_plugin_redirects(&once, &redirects);
+    assert_eq!(once, twice);
+    let dst = twice.plugins.iter().find(|p| p.name == "legacy-plugin@corp").unwrap();
+    assert!(dst.enabled);
+}
+
+#[test]
+fn apply_plugin_redirects_reenabled_source_is_moved_again() {
+    // 使用者手動重新啟用來源後，下次套用再度導向：副本啟用、來源停用。
+    let mut reg = PluginRegistry::default();
+    reg.plugins.push(test_plugin("src", true, serde_json::json!({})));
+    let mut redirects = PluginRedirectsSettings::default();
+    redirects.redirects.insert("src".to_string(), "src@corp".to_string());
+    let mut once = apply_plugin_redirects(&reg, &redirects);
+    once.plugins.iter_mut().find(|p| p.name == "src@corp").unwrap().enabled = false;
+    once.plugins.iter_mut().find(|p| p.name == "src").unwrap().enabled = true;
+
+    let out = apply_plugin_redirects(&once, &redirects);
+    assert!(!out.plugins.iter().find(|p| p.name == "src").unwrap().enabled);
+    assert!(out.plugins.iter().find(|p| p.name == "src@corp").unwrap().enabled);
 }
 
 #[test]
