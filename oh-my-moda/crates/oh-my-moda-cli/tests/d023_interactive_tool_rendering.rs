@@ -16,22 +16,16 @@ use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-d023-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-d023-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -168,10 +162,10 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
     let sessions = isolated_dir(&format!("{tag}-sessions"));
 
     let mut envs: Vec<(String, String)> = vec![
-        ("HOME".into(), home.to_string_lossy().into_owned()),
+        ("HOME".into(), home.path().to_string_lossy().into_owned()),
         (
             "OMMD_SESSIONS_DIR".into(),
-            sessions.to_string_lossy().into_owned(),
+            sessions.path().to_string_lossy().into_owned(),
         ),
         ("OMMD_AUTH_TOKEN".into(), "test-fake-token".into()),
         // Default to a UTF-8 locale so glyph assertions are deterministic;
@@ -208,6 +202,15 @@ fn run_under_pty(tag: &str, args: &[&str], extra_env: &[(&str, &str)], input: &[
             libc::ioctl(0, libc::TIOCSCTTY, 0);
             libc::close(slave);
             libc::close(master);
+            // 子處理序 cwd 故意置於 git repository 外的暫存目錄：
+            // worktree_access::current_worktree_root() 的 cwd 偵測找不到
+            // 工作樹，維持「無 state＝不施加 worktree 隔離」行為。
+            // 此測試驗證互動式渲染，非 worktree 隔離。
+            let _ = libc::chdir(
+                std::ffi::CString::new(home.path().as_os_str().as_encoded_bytes())
+                    .unwrap()
+                    .as_ptr(),
+            );
 
             let cbin = std::ffi::CString::new(BIN).unwrap();
             let mut argv: Vec<std::ffi::CString> = vec![cbin];
@@ -302,11 +305,11 @@ fn env_refs<'a>(env: &'a [(&'static str, String)]) -> Vec<(&'a str, &'a str)> {
 
 fn base_piped_command(tag: &str, base_url: &str) -> Command {
     let home = isolated_dir(&format!("{tag}-home"));
-    let sessions = home.join("sessions");
+    let sessions = home.path().join("sessions");
     std::fs::create_dir_all(&sessions).expect("create sessions dir");
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", &home)
-        .env("OMMD_SESSIONS_DIR", &sessions)
+    cmd.env("HOME", home.path())
+        .env("OMMD_SESSIONS_DIR", sessions.as_path())
         .env("OMMD_BASE_URL", base_url)
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")

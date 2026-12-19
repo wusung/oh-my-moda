@@ -1,5 +1,6 @@
 use super::config::config_path_for_scope;
-use super::health::{check, HealthStatus};
+use super::health::check;
+use super::server_message::render_health;
 use anyhow::{bail, Result};
 
 pub(crate) async fn run(name: String) -> Result<()> {
@@ -42,15 +43,19 @@ pub(crate) async fn run(name: String) -> Result<()> {
         println!("  核准：⏸ Pending approval（未核准，不得建立連線）");
     }
     // FR-066-06：已核准伺服器執行健康檢查；NFR-066-03：逾時上限 5 秒，逾時顯示不可達而不阻塞命令。
+    // REQ-122：JSON-RPC 錯誤時顯示「Server message」列，內容僅展示且不改變連線/核准狀態。
     if cfg.approved {
         let health = check(cfg).await;
-        let mark = match health {
-            HealthStatus::Ok => "可達".to_string(),
-            HealthStatus::Unreachable(reason) => format!("不可達（{reason}）"),
-        };
+        let (mark, server_message) = render_health(&health);
         println!("  健康檢查：{mark}");
+        if let Some(msg) = server_message {
+            println!("  Server message（來源：遠端伺服器）：{msg}");
+        }
     } else {
         println!("  健康檢查：未執行（未核准，fail-closed）");
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

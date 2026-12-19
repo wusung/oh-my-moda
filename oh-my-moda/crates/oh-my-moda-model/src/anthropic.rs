@@ -5,6 +5,8 @@ use futures::stream::once;
 use reqwest::Client;
 use serde_json::{Value, json};
 use std::pin::Pin;
+use std::time::Duration;
+use tokio::time::timeout;
 
 /// Translate the `prompt` argument (a JSON array of OpenAI-style chat
 /// messages, as produced by `AgenticLoop::format_messages_for_openai`) into an
@@ -225,7 +227,10 @@ impl AnthropicModel {
     /// * `model` - Model name sent in the request body.
     pub fn new(endpoint: String, api_key: Option<String>, model: String) -> Self {
         Self {
-            client: Client::new(),
+            client: Client::builder()
+                .timeout(Duration::from_secs(30))
+                .build()
+                .expect("reqwest client with timeout should build"),
             endpoint,
             api_key,
             model,
@@ -276,14 +281,17 @@ impl AnthropicModel {
         })?;
         let url = self.models_url();
         let host = self.host();
-        let response = self
-            .client
-            .get(&url)
-            .header("x-api-key", &api_key)
-            .header("anthropic-version", "2023-06-01")
-            .send()
-            .await
-            .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
+        let response = timeout(
+            Duration::from_secs(10),
+            self.client
+                .get(&url)
+                .header("x-api-key", &api_key)
+                .header("anthropic-version", "2023-06-01")
+                .send(),
+        )
+        .await
+        .map_err(|_| anyhow::anyhow!("timed out fetching model list from {} after 10s", host))?
+        .map_err(|e| anyhow::anyhow!("failed to fetch model list from {}: {}", host, e))?;
 
         let status = response.status();
         if !status.is_success() {

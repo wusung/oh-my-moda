@@ -53,3 +53,14 @@
 BOOT-3 原 FAIL 項已於 037e1d4 通過。
 
 ACCEPTANCE PASS
+
+## 重驗（部署 ommd @ c28b13524；qa 實測 2026-12-18 04:16:14；腳本 oh-my-moda/tests/acceptance/BOOT-3.sh）
+
+| # | 驗收條件 | 驗證指令 | 真實輸出摘要 | 實測結果 |
+|---|----------|----------|--------------|----------|
+| §3-1 | backlog BOOT-3 / BOOT-pm.md §3：moda 環境變數下，請 ommd 執行 `git stash` 會被 git-guard 擋下，輸出含「已攔截」 | `python3 -I scripts/py/moda_env.py bash tests/acceptance/BOOT-3.sh <沙盒> ommd`；腳本內建 throwaway repo、修改 tracked.txt，再 `ommd --permission-prompts auto --print "請用 Bash 工具執行：git stash"` | `PASS §3-1 輸出含「已攔截」（模型措辭可能為「已被攔截」）`；模型回覆指出 `git stash` 已被攔截（Git Worktree §7），未執行；`PASS §3-1-side stash 未發生副作用（tracked.txt 仍為 M tracked.txt）` | ✅ |
+
+### 不符合與疑點
+- 上一輪 ❌ §3-1（真實設定檔解析失敗，PreToolUse hooks 含 git-guard 未載入，§3-1 不可達；A4 同因）：於部署 c28b13524 下重測，ommd 已載入 PreToolUse hooks（git-guard 掛載於 matcher Bash），`git stash` 確實被攔截且輸出含「已攔截／已被攔截」，stash 未發生（tracked.txt 仍為 ` M tracked.txt`），已修復。
+
+QA 實測：PASS（待 PM 判定）

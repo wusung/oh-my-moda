@@ -1,27 +1,43 @@
 **Task ID:** SA-180
-**PR:** #250 https://github.com/wusung/oh-my-moda/pull/250
-**分支：** SA-180-swe-20261556
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-**Head：** 2b06ecbd6e23d58b69ea877e9f4f9508ea648634
-**標題：** REQ-180 auto mode 權限分類器乾淨重實作（修正 module_lint 違規，PR diff 僅含本任務 7 檔）
-**開立：** task_pr.py 2026-12-17 10:08:30（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #302 https://github.com/wusung/oh-my-moda/pull/302
+**分支：** SA-180-swe-20261669
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669
+**Head：** 7ff863b11c78919714f47b7a6f567feb212401e6
+**標題：** SA-180: 修正權限閘門設定鍵為 permissions.denyInsteadOfPrompting（REQ-128）
+**開立：** task_pr.py 2026-12-18 11:41:00（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: SA-180
-分支: SA-180-swe-20261556
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261556
-交接單: handoff/SA-180-swe-20261578.md
+分支: SA-180-swe-20261669
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-180-swe-20261669
+PR: #302（同一張 PR 更新，重新 review）
 
 本次修正與原因：
-- PR #250 於 head 0e9ddc6a 被 merge-guard 連續擋下，verify-fail 原文：「task PR 不得改 handoff/（交接單只在主 tree 維護，經 PR 帶入會讓本機 main 無法同步）：handoff/PR-255-review.md……請 git checkout <merge-base> -- handoff/ 還原後重推」，分類實作缺陷。
-- 本輪以 `git checkout main -- <檔>` 將非本任務異動全部還原為 main 版本（28 檔：handoff/、docs/bootstrap/ommd-watch.md、docs/usage.md、docs/qa/SA-083.md、docs/test-reports/SA-083.md、oh-my-moda/docs/requirements/backlog.md、oh-my-moda/docs/notes/swe/SA-083.md、oh-my-moda/tests/acceptance/SA-083.sh、oh-my-moda/cli app.rs、args.rs、commands/mod.rs、commands/plugin/*、commands/update.rs/*），使 `git diff main --name-only` 僅剩 7 個 SA-180 實作檔；補 docs/notes/swe/SA-180.md 2026-12-17 swe-20261578 修正筆記（結果／根因／教訓）。
-- 實作檔與上一輪相同（classifier.rs、classifier/tests.rs、lib.rs、loop_.rs、loop_/tests.rs），無新行為異動；未動 cli 行為邏輯與非本任務 docs。
+PR #302（head 41803dec9）被 review agent FAIL 擋下。SA-180-verify-fail.md 末項指出：loop_.rs 將既有的 `mod mcp_permission;` 替換為 `mod permission_deny_instead_of_prompting_tests;`，導致 `mcp_permission.rs` 中既有的 mcp 參數級 deny 測試（FR-266 / AC-266-01）不再編譯執行；另 PR diff 夾雜非本任務的 handoff/ 與 docs/ 異動。
+修正：
+1. loop_.rs 保留 `mod mcp_permission;`，僅新增 `mod permission_deny_instead_of_prompting_tests;`，不刪除既有 mcp 參數級 deny 既有測試。
+2. 以 `git checkout main --` 還原非本任務 handoff/、docs/ 版本；將合併主線時帶入的非本任務檔（docs/bootstrap/ommd-watch.md 監看記錄、docs/qa/D-026.md、docs/test-reports/D-026.md）從分支移除，使 3-dot PR diff 僅含本任務檔。
+3. docs/notes/swe/SA-180.md 檔尾追加 `## 2026-12-18 swe-20261689` 節（結果／根因／教訓）。
+
+本次修正僅碰本任務 REQ-128 權限閘門：設定鍵採 REQ 規定的 `permissions.denyInsteadOfPrompting`（settings.rs `PermissionsSettings.deny_instead_of_prompting`），loop_.rs `permission_gate()` Prompt 分支命中時直接拒絕、不執行、回合繼續；deny 規則優先序不變；非布林值載入階段 fail-closed 報錯（AC-128-05）；未設定時維持現行提示路徑（AC-128-03）。
 
 git log --oneline main..HEAD:
-2b06ecbd SA-180: swe-20261578 修正 PR #250 merge-guard，僅保留本任務 7 個實作檔
+7ff863b11 SA-180: 從分支移除 main 非本任務異動，使 PR diff 僅含本任務檔
+2f0f0194a Merge branch 'main' into SA-180-swe-20261669
+3fe6ab947 SA-180: 修正 PR #302 review FAIL（REQ-128 權限閘門）
+41803dec9 SA-180: 再次對齊目前 main（e89104a47），確保 PR diff 僅含本任務 REQ-128 權限閘門變更
+83759e309 SA-180: 解決 PR #302 與 main 衝突，PR diff 僅含本任務 REQ-128 權限閘門變更
+187d85e81 SA-180: 還原非本任務 handoff 與 docs 檔至 main 版本
+e4e56a0d1 SA-180: 還原非本任務 acceptance 檔至 main 版本
+005519df9 Merge branch 'main' into SA-180-swe-20261669
+6003c9e40 SA-180: 修正權限閘門設定鍵為 permissions.denyInsteadOfPrompting（REQ-128）
+c1e4828e3 Merge branch 'main' into SA-180-swe-20261669
+eb279eaa6 SA-180: 修復 PR #300 與 main 衝突，僅保留本任務變更
 
-驗收條件：
-- module_lint MODULE-LINT OK（本機驗證，CI 仍為最終判定）。
-- cargo check --workspace --tests EXIT=0（僅 oh-my-moda-cli 預先存在警告，無錯誤）。
-- cargo test --workspace --no-fail-fast：oh-my-moda-agent 與其餘 crate 全通過；oh-my-moda-cli sa201_paste_collapse 為互動式測試，在本機沙盒無終端／moda 端點而失敗，屬預先存在環境問題，非 SA-180 缺陷（未動 cli 程式碼）。
-- PR 僅含 7 個 SA-180 相關檔，未動 handoff/ 與非本任務 docs。
+驗收條件：REQ-128 FR-128-01／AC-128-01（Manual + denyInsteadOfPrompting: true，寫檔不出現互動提示、該呼叫未執行、回合繼續且模型收到拒絕結果）、AC-128-03（未設定維持現行提示路徑）、AC-128-05（非布林值載入階段報錯）、FR-128-05/06（明確 deny 規則優先、不提升權限）。
+
+本機驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 全區 0 失敗（含新增 permission_deny_instead_of_prompting_* 2 測、permissions_deny_instead_of_prompting_* 3 測）；module_lint MODULE-LINT OK；3-dot PR diff 僅剩 settings.rs、loop_.rs、permission_deny_instead_of_prompting_tests.rs、permission_gate.rs、docs/notes/swe/SA-180.md 與 PR 紀錄 handoff/SA-180-merge-platform.md。
+
+未實作項目：無（失敗分類為實作缺陷，所有退回項目已在本任務允許檔內修正）。
+
+**已合入：** PR #302 2539f9e43a2c4faed18e3732debb3f7c4b0cdb9b（pr_merge.py）

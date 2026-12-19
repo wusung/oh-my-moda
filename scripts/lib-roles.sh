@@ -123,6 +123,7 @@ redo_handled() {   # id → 0＝已有人處理（合併單在佇列／驗證失
   local id=$1 mr=$HANDOFF_DIR/$1-merge-platform.md m t f
   if [ -f "$mr" ]; then case "$(merge_facts "$mr" | cut -f1)" in pending|fail) return 0 ;; esac; fi
   m=$COORD/.redo-$id; [ -f "$m" ] || return 1
+  python3 -I "$ROOT/scripts/py/redo_stale.py" --root "$ROOT" "$id" "$m" && return 1   # 開工後 PR 紀錄已歸檔（lead 作廢 task PR）→ 重派
   t=$(cat "$m"); for f in "$ROOT"/{,$RS/}docs/acceptance/$id.md "$ROOT"/{,$RS/}docs/qa/audit/$id.md; do
     [ -f "$f" ] && [ "$(stat -c %Y "$f")" -gt "$t" ] && return 1; done
   return 0; }
@@ -200,10 +201,8 @@ is_deployed() { local d l sv r
     [ "$r" = 2 ] || return "$r"; fi
   l=$(last_code_commit "$1")
   [ -n "$d" ] && [ -n "$l" ] && git -C $ROOT merge-base --is-ancestor "$l" "$d" 2>/dev/null; }
-# 驗收是否仍有效：main 上有驗收檔，且該任務最新的程式碼 commit 不比驗收檔新（Redo 修正後重新部署 → 舊驗收過期，需重驗）
-acc_stale() { local a c; a=$(git -C $ROOT log -1 --format=%ct main -- "docs/acceptance/$1.md" "$RS/docs/acceptance/$1.md" 2>/dev/null)
-  c=$(git -C $ROOT log main --no-merges --format='%ct %s' -- "$RS/crates" 2>/dev/null | grep -m1 -P "^\d+ .*(?<![\w-])\Q$1\E(?![\w-])" | cut -d' ' -f1)   # 只看非 merge commit 的標題（merge 訊息與內文常提到別的任務）
-  [ -n "$a" ] && [ -n "$c" ] && [ "$c" -gt "$a" ]; }
+# 驗收是否仍有效：main 上有驗收檔且未過期。過期＝驗收後有標題帶 ID 的 crates commit，或有該任務 swe 分支（<ID>-swe-…）的 PR 合併比最後一輪 qa 實測新（2026-12-18：rc.3 約 26 項以修正前的 FAIL 標 Redo）；規則見 scripts/py/acc_stale.py 檔頭
+acc_stale() { python3 -I "$ROOT/scripts/py/acc_stale.py" --root "$ROOT" "$1" >/dev/null; }   # bash-ok: 既有函式本體改為一行呼叫 scripts/py/acc_stale.py（函式定義行必觸發 function 類別）
 accepted()   { on_main "docs/acceptance/$1.md" && ! acc_stale "$1"; }
 # 驗收判定（使用者 2026-12-06：「調整為 qa 做執行驗收測試。pm 做判定」）：qa 寫的實測檔沒有判定行，PM 判定後才補最後一行 ACCEPTANCE PASS|FAIL
 acc_verdict() { local d; for d in "" oh-my-moda/; do git -C $ROOT show "main:${d}docs/acceptance/$1.md" 2>/dev/null && break; done \
@@ -361,7 +360,7 @@ blocker_fix_tickets() {   # → 每行：<自己的 ID>\t<Task ID>\t<交接單>\
     printf '%s\t%s\t%s\t%s\t%s\n' "$(blk_own_id "$f" "$tid")" "$tid" "$f" "$c" "$tri"
   done | sort -t$'\t' -k1,1 -k4,4n | awk -F'\t' '!s[$1]++'; }
 blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交合併單（批次流程接手）、main 有該 ID（整詞）的程式碼 commit、backlog Done／Deployed、
-  #   單的 Reply 寫結案、或已被取代（見下）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
+  #   單的 Reply 寫結案、或已被取代（見下；backport 單另見 scripts/py/blocker_backport.py）。只用修正單自己的 ID，不借用原任務的 Done／合併單／commit。
   local id=$1 f=$2 c=${3:-0} re
   if blk_id_ok "$id"; then
     [ -f "$HANDOFF_DIR/$id-merge-platform.md" ] && return 0
@@ -383,6 +382,7 @@ blk_closed() {   # <自己的 ID> <交接單> <建立 epoch>：已結＝已交�
     n=$((n+1)); reply_section "$rf" | grep -qP '^\s*\*\*不需修(：|:)\*\*' && ok=$((ok+1))
   done < <(grep -oP '\b(RELEASE-fail-v\d+\.\d+\.\d+-rc\.\d+|INTEGRATE-fail-[0-9a-f]{7,40}|DEVELOP-TEST-fail-[0-9a-f]{7,40}|BATCH-\d{8}-\d{4})\b' <<<"$txt" | sort -u)
   [ "$n" -gt 0 ] && [ "$ok" -eq "$n" ] && return 0
+  python3 -I "$ROOT/scripts/py/blocker_backport.py" --root "$ROOT" done "$f" "$c" >/dev/null 2>&1 && return 0   # backport 分支已封存（head＝tip）或同分支有較新派工單（2026-12-18 SA-070）
   return 1; }
 blk_tabs() {   # → herdr tab list JSON（BLK_TABS_JSON 有值時沿用推進器規則 2 已取得的）；失敗或格式不對 → return 1（呼叫端整輪略過，不得當成沒有 swe）
   local j; j=${BLK_TABS_JSON:-$(herdr tab list --workspace $WS 2>/dev/null)}

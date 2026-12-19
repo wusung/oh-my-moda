@@ -1,5 +1,10 @@
 use crate::*;
 use oh_my_moda_config::mcp::McpConfig;
+use std::sync::Mutex;
+
+/// `env::current_dir()` 是行程全域，而 `ommd mcp` 子命令與 `add_json` 測試皆依賴它；
+/// 兩個測試模組同處 bin 目標並行執行時會互相賽跑，以此靜態 Mutex 序列化。
+pub(crate) static TEST_CWD_MUTEX: Mutex<()> = Mutex::new(());
 
 mod add;
 mod add_from_claude_desktop;
@@ -12,7 +17,11 @@ mod login;
 mod logout;
 mod remove;
 mod reset_project_choices;
+mod server_message;
 mod serve;
+
+#[cfg(test)]
+mod tests;
 
 /// `ommd mcp` 子命令群組：MCP 伺服器的生命週期管理。
 #[derive(Debug, clap::Subcommand)]

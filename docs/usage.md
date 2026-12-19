@@ -146,6 +146,7 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 - `ommd plugin init <name> [--directory <dir>]`：建立新外掛，預設於 `~/.claude/skills/<name>/` 建立並寫入合法的 plugin.json manifest；`<name>` 為位置參數，`--directory` 為選項。
 - `ommd plugin validate <path>`：驗證外掛路徑。檔案路徑做 JSON 語法解析，失敗輸出 line/column 錯誤位置並以結束代碼 1 退出；目錄路徑委派既有驗證邏輯；不存在回 NOT_FOUND 並以結束代碼 1 退出。
 - `ommd plugin uninstall <name>`：移除外掛註冊，並同步刪除 `~/.claude/skills/<plugin>/` 技能目錄。
+- `ommd plugin install <plugin>[@marketplace] --json`（SA-121 / REQ-121）：以 JSON 輸出單一物件，含 `commandPrinted`、`commandFailed` 兩個布林欄位。無 install 命令時兩欄皆 false；安裝命令向 stderr 寫入至少一個位元組即設 commandPrinted=true（不緩存內容）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。
 
 （對應 SA-083 / REQ-063）
 
@@ -273,3 +274,600 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 - `ommd upgrade`：`update` 的別名，行為相同。
 
 （對應 SA-092 / REQ-072 / AC-072-01～AC-072-05）
+
+### ommd sandbox 子命令（SA-093 / REQ-073）
+
+`ommd sandbox` 管理會話內的沙箱設定，可開啟／關閉沙箱並控制檔案寫入、網路存取與被排除的命令（對應 REQ-073，FR-073-01～08）。
+
+- `ommd sandbox --enable`：啟用沙箱。預設僅工作目錄與暫存目錄可寫，並支援 `allowWrite`／`denyWrite`，`denyWrite` 優先於 `allowWrite`（FR-073-01、FR-073-02）。
+- `ommd sandbox --disable`：停用沙箱，輸出停用警告（FR-073-08）。
+- `ommd sandbox --allowed-domains <domain,...>`：設定網路 proxy 允許網域，空清單全拒（FR-073-03）。
+- `ommd sandbox --excluded-commands <cmd,...>`：設定被排除的命令（FR-073-04）。
+- `ommd sandbox --fail-if-unavailable <true|false>`：設定沙箱不可用時是否失敗（FR-073-05）。
+- `ommd sandbox --certificate-masking <true|false>`：開啟憑證遮罩，避免憑證內容洩漏（FR-073-06）。
+
+沙箱設定透過 `sandbox.enabled` 與 `settings/sandbox.rs` 的反序列化結構載入，對外路徑保持既有 `Settings::SandboxFilesystem` 存取路徑。OS 層隔離（bubblewrap/seatbelt 等）由執行階段另行套用，本子命令僅負責設定讀取、狀態回報與純函式規則比對。
+
+（對應 SA-093 / REQ-073 / AC-073-01～07）
+
+### ommd import 子命令（SA-088 / REQ-068）
+
+`ommd import` 將外部組態（codex、gemini、cursor）匯入 ommd 設定（對應 REQ-068，AC-068-01～05）。
+
+- `ommd import <來源> --dry-run`：列出將匯入的項目（model），寫入 0 檔案，退碼 0（AC-068-01）。
+- `ommd import <來源>`：互動模式，列出偵測來源，輸入確認後輸出匯入／略過摘要（AC-068-02）。
+- `ommd import <來源> --yes`：缺 digest 時非零退出並提示 `--yes=<digest>`；錯誤 digest 非零退出且不寫入（AC-068-03）。
+- 重複匯入：輸出 `Imported: 0, skipped: 1` 與 `model: skipped (已存在)`，既有值保留（AC-068-04）。
+- `ommd import <不正來源>`：非零退出並列出合法來源 `codex, gemini, cursor`（AC-068-05）。
+
+合法來源為 `codex`、`gemini`、`cursor` 三者之一。匯入僅寫入 ommd 設定，不動既有來源的已有值。
+
+（對應 SA-088 / REQ-068 / AC-068-01～05）
+
+### ommd setup-token 與 auth logout 子命令（SA-090 / REQ-079）
+
+`ommd setup-token` 建立長效用戶 token；`ommd auth logout` 撤銷並清除憑證（對應 REQ-079，AC-079-01～04）。
+
+- `ommd setup-token`：未訂閱 Claude 訂閱時回 `setup-token requires a Claude subscription. No token was created.`，退碼 1，不建立任何 token 檔（AC-079-01）；訂閱時以安全亂數產生 32-byte token，寫入 `~/.ommd/token.json` 權限 0600，並將 token 印至 stdout（AC-079-02）。token 與 `auth login` 的 `~/.ommd/.credentials.json` 分離儲存。
+- `ommd auth logout`：清除憑證並併刪除 setup-token 檔，輸出 `已登出全部提供者`，退碼 0；重複執行冪等，回 `已是登出狀態`、退碼 0（AC-079-04 客戶端撤銷半）。
+- `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
+
+（對應 SA-090 / REQ-079 / AC-079-01～04）
+
+### ommd agent-prompt --json 旗標（SA-250 / REQ-239）
+
+`ommd agent-prompt` 新增 `--json` 旗標，以 JSON 列出所有已註冊代理類型及其 system prompt（對應 REQ-239，FR-239-02 / AC-239-02）。
+
+- `ommd agent-prompt --json </dev/null`：`agent` / `prompt` 位置參數在 `--json` 時非必填，列出五種內建代理類型並以 serde_json 序列化輸出，各類型 `prompt` 欄位均含「子代理」字樣（FR-239-02 子代理明確標示）。
+- `--json` 與 `agent`/`prompt` 互斥：指定 `--json` 時不要求 `agent`/`prompt`；未指定 `--json` 時維持既存必填行為。
+- `run()` 在 `--json` 時於 model 呼叫前呼叫 `run_agent_prompt_json()`，經 `list_agent_types()` 列出所有已註冊代理類型，輸出後即早返回，不發起 model 呼叫。
+
+（對應 SA-250 / REQ-239 / AC-239-02）
+
+### ommd auth 子命令（SA-221 / REQ-221）
+
+`ommd auth` 提供登入／登出／狀態三個子命令，管理認證來源與憑證（對應 REQ-221，M0-M2：moda API key 登入、憑證庫，預設 provider 為 moda）。
+
+- `ommd auth login [--provider <provider>]`：TTY 下以 echo-disabled 提示讀取 API 金鑰並設 5 分鐘逾時；非 TTY 讀 stdin 一行；不提供以命令列參數傳入金鑰；再次登入同一 provider 覆寫既有憑證；憑證寫入 `~/.ommd/.credentials.json`（檔案 0600、目錄 0700、temp file + rename）。`--method oauth|device` 第一階段僅支援 api-key，印訊息並 exit 1。
+- `ommd auth logout [--provider]`：冪等；無憑證時印「已是登出狀態」且 exit 0；僅全量登出時移除長效 setup-token。
+- `ommd auth status [--json|--text]`：僅讀本機、不發網路請求；輸出 `loggedIn`/`activeProvider`/`method`（api-key｜oauth｜device｜none）/`source`（config:／credential-store／env:／none，不洩漏值）/`credentials` 陣列。
+
+認證來源優先順序（resolve_auth_source）：設定檔 model.api_key > 憑證庫 OAuth/device > 憑證庫 api-key > OMMD_* 環境變數 > none。
+
+（對應 SA-221 / REQ-221）
+
+### ommd classifier 分類器（SA-180 / REQ-180）
+
+`ommd classifier` 判斷使用者輸入應交由哪一個模型處理（對應 REQ-180，FR-180-01～09）。
+
+- 任意 moda 模型皆可為分類器，無 Claude 白名單（FR-180-01）。
+- 未指定分類器時，退回 session 主模型（FR-180-02）。
+- 分類器失敗時採 fail-closed：互動模式強制詢問、非 TTY/非互動模式拒絕（FR-180-05）。
+- 失敗訊息含模型名稱、失敗類別與指引（FR-180-06）。
+- debug log 寫入 `classifier_request_started`、`model=`、判定結果行與耗時，不含機密參數（FR-180-07、NFR-180-04）。
+- 分類器請求與主對話隔離（FR-180-09）。
+
+部分設定（settings env 區塊 CLAUDE_CODE_AUTO_MODE_MODEL 與 shell＞settings 優先序、--debug-file 接線、/status 分類器模型顯示、--help／docs 記載、互動模式 denyInsteadOfPrompting）已標記為待 lead／PM 裁決，未在本 PR 變更內。
+
+（對應 SA-180 / REQ-180 / FR-180-01～09、NFR-180-04）
+
+### ommd checkpoint 子命令（SA-094 / REQ-074）
+
+`ommd checkpoint` 管理會話檢查點，可建立、列出與取得檢查點，供會話還原使用（對應 REQ-074，FR-074-01/02/03/06/08）。
+
+- `ommd checkpoint create`：建立當前會話的檢查點快照（檔案狀態與對話歷史），寫入檢查點存放區。最多保留 100 個檢查點，超過時依清理週期移除最舊；同一檔案的首份快照會被保留，不會被回收（FR-074-06）。
+- `ommd checkpoint list`：列出所有現有檢查點，顯示建立時間與對應會話。
+- `ommd checkpoint get <id>`：取得指定檢查點的詳情與快照內容。
+
+檢查點設定透過 `settings/checkpoint.rs` 的 `CheckpointSettings` 區段載入（enabled、max_checkpoints、cleanup_period_days）。restore_files 會跳過 symlink 與 hard link（顯示 skipped 警告），寫入錯誤會立即回傳，不靜默吞掉。
+
+自動建檔觸發、`/rewind` 選單 UI、對話還原、摘要與 /clear 復原為會話層後續工作，非本子命令範圍（模組註解：本子命令供 CLI 管理與測試使用）。
+
+（對應 SA-094 / REQ-074 / FR-074-01/02/03/06/08、NFR-074-03）
+
+## 新增功能（v0.7.0-rc.1）
+
+### 遠端控制前置字元（對應 SA-048）
+
+支援透過前置字元連接遠端控制伺服器，讓 ommd 能與遠端端點進行協作與控制。設定環境變數並指定伺服器位址後即可建立連線。
+
+（對應 SA-048）
+
+### ultrareview 功能（對應 SA-060）
+
+提供程式碼審查回饋，透過 `/code-review --stack` 等方式對堆疊分支進行多維度審查，產出可操作的審查發現。
+
+（對應 SA-060）
+
+### claude doctor 子命令（對應 SA-065）
+
+`ommd doctor` 診斷 Claude Code 安裝狀態、設定檔與 API 連線，輸出健康檢查報告，協助排除環境問題。
+
+（對應 SA-065）
+
+### --max-tokens 旗標（對應 SA-073）
+
+`--max-tokens <N>` 控制模型輸出的最大 token 數，防止回應過長導致成本過高或輸出截斷。
+
+（對應 SA-073）
+
+### --run 旗標（對應 SA-074）
+
+`--run` 進入持續互動模式，讓 ommd 在非 TTY 環境下保持會話持續運行，適合自動化腳本與長時間任務。
+
+（對應 SA-074）
+
+### --json-schema 旗標（對應 SA-076）
+
+`--json-schema` 啟用 JSON Schema 驗證，對輸入或輸出內容依預先定義的 schema 進行結構驗證。
+
+（對應 SA-076）
+
+### --startup-download 旗標（對應 SA-078）
+
+`--startup-download` 啟動時下載必要檔案，內建重試機制與 SHA256 驗證，確保檔案完整性與可用性。
+
+（對應 SA-078）
+
+### --fork-session 分叉會話（對應 SA-081）
+
+`--fork-session` 搭配 `--resume` 或 `--continue` 使用，在恢復會話的同時建立新的 session ID，原會話維持不變，新會話完整繼承對話歷史。
+
+（對應 SA-081）
+
+### 背景工作階段指令（對應 SA-082）
+
+`ommd agents` 背景工作階段指令族（attach/logs/stop/rm/respawn 等），搭配 `--bg` 旗標，在背景管理會話生命週期。
+
+（對應 SA-082）
+
+### 背景工作階段指令遷移（對應 SA-104）
+
+`ommd agents`、`ommd attach`、`ommd logs`、`ommd stop`、`ommd kill`、`ommd rm`、`ommd respawn` 等背景工作階段指令已遷移為頂層子命令，各子命令僅做分派，領域邏輯在 `commands::background`。不存在的會話會回報明確錯誤並結束非零。
+
+（對應 SA-104）
+
+### auth 子命令族（對應 SA-084）
+
+`ommd auth` 提供登入、登出與狀態三個子命令，支援 `--email`、`--sso`、`--console`、`--json`、`--text` 等選項，管理認證來源與憑證。
+
+（對應 SA-084）
+
+### doctor 子命令（對應 SA-085）
+
+`ommd doctor` 輸出安裝健康診斷報告，檢查環境、依賴與設定狀態，協助快速定位安裝問題。
+
+（對應 SA-085）
+
+### mcp add/add-json 子命令（對應 SA-086）
+
+`ommd mcp add <name> <command> [args...]` 註冊新 MCP 伺服器；`mcp add-json <json>` 以 JSON 字串批次註冊 MCP 伺服器，複用同一認證解析邏輯。
+
+（對應 SA-086）
+
+### auto-mode 子命令群組（對應 SA-087）
+
+`ommd auto-mode` 提供 config、defaults、critique、reset 等子命令，管理自動模式的設定與預設值。
+
+（對應 SA-087）
+
+### ommd purge 子命令（對應 SA-089）
+
+`ommd purge [path]` 清除指定路徑的快取與暫存檔案，釋放磁碟空間並重置相關狀態。
+
+（對應 SA-089）
+
+### goal 指令（對應 SA-110）
+
+`ommd /goal <條件>` 設定、查看或清除目標條件（別名 stop/off/reset/none/cancel）。空條件回傳「Goal condition must not be empty.」、超過 4,000 字元回傳「Goal condition too long (max 4000 characters).」；設定後介面層分別印出對應訊息。`handle_input_line` 在助手輸出結束後評估目標條件，傳入「條件＋完整對話」歷史快照；評估器僅從對話判斷且不呼叫工具，呼叫失敗時保留 goal 並回錯誤，不誤判為 Impossible。
+
+（對應 SA-110）
+
+### blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄（對應 SA-172）
+
+`blockReads` 與 `blockWritesOutsideWorkingDirectories` 設定工作目錄圍欄，限制沙箱內的檔案讀寫範圍，防止存取工作目錄外的資源。
+
+（對應 SA-172）
+
+### disableBypassPermissionsMode/disableAutoMode managed 政策閘門（對應 SA-173）
+
+`disableBypassPermissionsMode` 與 `disableAutoMode` 作為 managed 政策閘門，控制是否允許繞過權限提示與自動模式行為。
+
+（對應 SA-173）
+
+### availableModels/availableModelsMatch/deniedModels 模型閘門（對應 SA-175）
+
+`availableModels`、`availableModelsMatch` 與 `deniedModels` 設定模型閘門，限制可使用的模型清單與匹配規則，拒絕未授權模型。
+
+（對應 SA-175）
+
+### session scratchpad 目錄（對應 SA-197）
+
+每個 session 都有專屬的 scratchpad 目錄，用於儲存臨時檔案與中間產出，session 結束後可依設定清理。
+
+（對應 SA-197）
+
+### 大段貼上折疊（對應 SA-201）
+
+`paste collapsing` 對超過 800 字元或 3 行的大段貼上內容自動折疊，避免畫面被過長貼上佔據，可展開查看完整內容。
+
+（對應 SA-201）
+
+### --project 選項（對應 SA-211）
+
+`--project <PROJECT>` 隔離 auto-memory 專案目錄，讓不同專案的自動記憶與上下文分開管理，避免互相干擾。
+
+（對應 SA-211）
+
+### worktree 存取隔離工具（對應 SA-213）
+
+`EnterWorktree`/`ExitWorktree` 提供 worktree 存取隔離，在 git worktree 之間切換時保持環境隔離與狀態分離。
+
+（對應 SA-213）
+
+### 會話暫存目錄（對應 SA-214）
+
+會話暫存目錄（scratchpad directory）供每個 session 專屬使用，儲存臨時資料，session 結束後依清理週期處理。
+
+（對應 SA-214）
+
+### --agents-file 選項（對應 SA-215）
+
+`--agents-file <path>` 載入代理檔案，註冊自定義代理類型與其 system prompt，擴充 ommd 的代理能力。
+
+（對應 SA-215）
+
+### 工具使用政策（對應 SA-216）
+
+工具使用政策引導模型優先使用專用工具而非通用 bash 指令，提升操作安全性與可預測性。
+
+（對應 SA-216）
+
+### agent-prompt 子命令（對應 SA-217）
+
+`ommd agent-prompt` 向特定代理發送提示詞，支援 `--json` 旗標列出所有已註冊代理類型及其 system prompt。
+
+（對應 SA-217）
+
+### system prompt 環境資訊注入（對應 SA-238）
+
+system prompt 環境資訊注入將執行環境的相關資訊注入 system prompt，讓模型能根據當前環境做出更適切的回應。
+
+（對應 SA-238）
+
+### 工具使用政策（對應 SA-242）
+
+工具使用政策優先使用專用工具而非 bash，減少直接執行 shell 指令的風險，提升操作的可審計性。
+
+（對應 SA-242）
+
+### 自動模型切換（對應 SA-245）
+
+自動模型切換根據任務類型自動選擇合適的模型，保險絲標記為密碼分析等敏感操作，確保安全與效率。
+
+（對應 SA-245）
+
+### 裝置管理登入（對應 SA-258）
+
+裝置管理登入（managed setting）支援企業裝置的受控登入流程，整合裝置管理與身分驗證機制。
+
+（對應 SA-258）
+
+### forward subagent text（對應 SA-039）
+
+`forward subagent text` 讓子代理的文字輸出能正確轉發至父代理，`--forward-subagent-text` 旗標控制此行為，支援流式 JSON 輸出。
+
+（對應 SA-039）
+
+### --forward-subagent-text 旗標（對應 SA-091）
+
+`--forward-subagent-text` 旗標啟用 stream-json 模式下的子代理文字轉發，將子代理輸出以結構化 JSON 形式回傳至父代理，適合程式化處理子代理回應。
+
+（對應 SA-091）
+
+### replay user messages（對應 SA-049）
+
+`replay user messages` 在 stdin 重播路徑中輸出使用者訊息，並在 `print!` 後加 `io::stdout().flush()`，修復管線下 stdout 全緩衝導致重播內容遺失。
+
+（對應 SA-049）
+
+### agent loop 對齊（對應 SA-202）
+
+`agent loop 對齊` 使 ommd 的代理循環行為與 Claude Code 保持一致，包括互動模式、工具呼叫與回應呈現等方面。
+
+（對應 SA-202）
+
+### /context 指令（對應 SA-099 / REQ-080）
+
+`/context [all]` 以彩色網格視覺化目前 context window 的使用情況，顯示各類佔用（工具輸出、memory/AGENTS.md、對話歷史、system prompt）的比例、最佳化建議，以及接近／超過上限時的警告與可釋放空間的指令。
+
+- 預設模式：壓縮顯示，維持可讀性（終端寬度不足時降級為列表形式）。
+- `/context all`：展開逐項明細，列出每個工具／檔案／訊息類別的 token 佔用。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 輸出包含目前模型的 context window 大小與剩餘 token 數。
+- 互補指令：`/compact [instructions]` 以摘要釋放 context，可帶 focus 指示。
+- token 計數僅以本地 tokenizer 估算，不發起 API 請求，執行時間 < 200ms；與 API 回報的 usage 誤差 < 5%（同一 tokenizer）。
+- 輸出渲染不破壞既有對話渲染（grid 以 ANSI/字元繪製）。
+
+使用範例：
+```bash
+ommd /context
+ommd /context all
+ommd /compact "保留與當前任務相關的關鍵資訊"
+```
+
+（對應 SA-099 / REQ-080）
+
+### statusline 設定區段（對應 SA-096 / REQ-076）
+
+`settings.json` 的 `statusLine` 區段設定 ommd 底部狀態列的旁站腳本與顯示行為，對應 `Settings::statusline`（`statusline::StatusLineSettings`），使用者層與專案層皆生效，未設定則停用。
+
+頂層鍵為 `statusLine`（camelCase），子欄位同為 camelCase：
+
+- `type`（字串）：命令類型，目前僅支援 `command`。未設定則為空字串。
+- `command`（字串）：要執行的 shell 命令或腳本路徑。`/statusline` 斜線指令會將其寫入與 settings 檔同目錄的 `statusline.sh` 並設為可執行。
+- `padding`（整數）：額外水平間距，預設 0。
+- `refreshInterval`（整數）：除事件觸發外每 N 秒重跑一次；未設定則僅於事件觸發時重跑（不定時重跑），設定後最小為 1 秒。
+- `hideVimModeIndicator`（布林）：隱藏內建 `-- INSERT --` 指示，預設 false。
+
+所有欄位皆為 `serde(default)`，缺失時使用預設值；無法辨識的欄位會被忽略，不會導致設定檔解析失敗。
+
+使用範例：
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "~/.claude/statusline.sh",
+    "padding": 2,
+    "refreshInterval": 5,
+    "hideVimModeIndicator": true
+  }
+}
+```
+
+`write_status_line` 會以 JSON round-trip 寫回 `statusLine` 區段並保留設定檔中其他鍵，同時產生旁站腳本 `statusline.sh`；`remove_status_line` 會移除該區段及其旁站腳本。
+
+（對應 SA-096 / REQ-076 / FR-076-01）
+
+### keybindings 自訂快捷鍵（對應 SA-098 / REQ-078）
+
+`/keybindings` 指令建立或開啟 `~/.claude/keybindings.json`，以「context + key → action」的 JSON 結構覆寫或解除綁定任何可重綁動作，變更自動偵測並即時生效，不需重啟。
+
+- 檔案位置：`~/.claude/keybindings.json`（`/keybindings` 指令建立/開啟）。頂層為 `bindings` 陣列，每個元素含 `context`（套用情境）與 `bindings`（按鍵→動作映射，`"ctrl+s": null` 解除綁定）。`$schema`、`$docs` 為可選欄位。
+- Action 命名 `namespace:action`（如 `chat:submit`、`app:toggleTodos`）；`command:<name>` 可把任意 slash 指令綁到按鍵（如 `command:compact`）。
+- 修飾鍵：`ctrl|control`、`shift`、`alt|opt|option|meta`、`cmd|command|super|win`，以 `+` 連接；大小寫不敏感（`ctrl+K` ≡ `ctrl+k`）；`shift+<字母>` 表示大寫。
+- chords：以空白分隔（如 `ctrl+k ctrl+x`），相鄰按鍵間隔須在 3 秒內，逾時取消並顯示提示。
+- 特殊鍵：`escape|esc`、`enter|return`、`tab`、`space`、方向鍵、`pageup/pagedown`、`home/end`、`backspace/delete`、`wheelup/wheeldown`。
+- 解除綁定：綁定值設為 `null` 即可（含整組 chord）；要釋出 `ctrl+x` 前綴須逐 context 解除其下所有 chord。
+- 保留鍵（不可改綁）：`Ctrl+C`、`Ctrl+D`、`Ctrl+M`、`Ctrl[`、`Ctrl+I`、`Ctrl+H`、Caps Lock；設定包含保留鍵時驗證階段會回報警告，實際按鍵仍保留原功能。
+- 語法錯誤（如修飾鍵拼錯 `ctl+k`、'+' 旁空白、未知 context/action、保留鍵衝突、同 context 重複綁定）會在 debug 輸出逐條列出，僅略過該 binding，不會使整個檔案失效，CLI 仍能正常啟動。
+- 文字欄位聚焦時，無修飾鍵的可列印字元優先進入文字輸入，不觸發綁定；Ctrl/Alt/Cmd 組合仍觸發。
+- 與 vim 模式獨立運作：vim 處理文字輸入層，keybindings 處理元件層；vim 鍵不可由 keybindings 重映射。
+
+使用範例：
+```json
+{
+  "bindings": [
+    {
+      "context": "Chat",
+      "bindings": {
+        "ctrl+e": "chat:externalEditor",
+        "ctrl+s": null,
+        "ctrl+k ctrl+x": "app:toggleTodos"
+      }
+    }
+  ]
+}
+```
+
+（對應 SA-098 / REQ-078）
+
+### /usage /cost /stats 用量與花費斜線命令（對應 SA-100 / REQ-081）
+
+`/usage` 顯示目前會話的 token 用量與預估花費、訂閱方案的用量上限與剩餘額度、以及各項資源的用量歸因與優化建議。`/cost` 與 `/stats` 為 `/usage` 別名；`/usage-credits` 用於管理超額用量額度。
+
+- Session 區塊：預估花費（USD）、API/牆鐘時長、行數增刪、分模型用量（含 cache 讀寫）。
+- Prompt cache 行：請求數、cache 命中率、misses 次數與最近 miss 時間、預期 rebuild 次數、warm/cold 狀態（含 TTL）。
+- Plan usage breakdown：按 skill/subagent/plugin/MCP server 歸因近期用量（各 ≥10% 才列出，含 share）；`d`/`w` 切換 24h/7d 視窗；數字為本機近似，不含其他裝置/claude.ai。
+- 容量警示：使用率超過可設定閾值（建議 80%）時明確警告；超過 100% 時顯示超出量與釋放空間的指令建議（如 `/compact`）。
+- 用量端點失敗（rate limit）時顯示最近 60 分鐘內的最後已知數據並標註 `Showing last-known usage`，按 `r` 重試；無歷史快照則明確報錯。
+- `/clear` 後 Session 區塊歸零重算；statusline 的 `cost.*` 欄位與本指令一致。
+- 花費數字以 list price 本地估算，均明確標註「（估算，非帳單依據）」（NFR-081-02），非帳單依據；managed settings 含 `modelPricing` 時改用其費率並標註 `configured rates`。
+- `/usage` 不發送新的計費 API 請求（僅讀本機統計與 rate-limit 端點），開啟時間 < 300ms（快取命中時）。
+- `/usage-credits` 在非互動模式（`-p`）不送出請求，僅印出提示。
+
+使用範例：
+```bash
+ommd /usage
+ommd /cost
+ommd /stats
+ommd /usage all
+ommd /compact "保留與當前任務相關的關鍵資訊"
+```
+
+（對應 SA-100 / REQ-081）
+
+### ommd install 指令（對應 SA-102 / REQ-102）
+
+`ommd install` 安裝 ommd 執行檔。首次安裝時若無現行執行檔，`atomic_replace_with_backup` 跳過備份、直接更名暫存檔，避免 `.prev` 備份導致安裝中斷；若現行執行檔已存在，則先備份為 `.prev` 再更名，相容既有升級流程。
+
+（對應 SA-102 / REQ-102）
+
+### /autocompact 自動壓縮視窗（對應 SA-107 / REQ-107）
+
+`/autocompact` 在建立訊息前將超過閾值的較舊對話壓縮為單一摘要條目並保留最近區段，避免長會話撞上 context window 上限。
+
+- `--autocompact <THRESHOLD>`：CLI 選項，覆寫 `settings.context.autocompact`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、auto、disabled。
+- `auto`：僅解析不執行（目前標註 reserved / no-op，視窗大小自動決策為 M2 未決項）。
+- `disabled`：關閉自動壓縮，維持原有行為。
+- 壓縮動作在 `run` 與 `run_streaming` 建立訊息前呼叫 `apply_autocompact`，不刪除最近區段。
+
+使用範例：
+```bash
+ommd --autocompact tokens:200000
+ommd --autocompact disabled
+```
+
+（對應 SA-107 / REQ-107）
+
+### /recap Session recap（對應 SA-111 / REQ-092）
+
+`/recap` 印出單行會話摘要，嚴格以 `cap_chars` 硬上限 400 字元截斷（FR-092-03 / AC-092-03），不受自動 recap 開關影響，手動隨時可用（FR-092-04）。
+
+- `ommd recap --session-id <uuid>`：輸出單行摘要，長度不超過 400 字元，讀取失敗靜默降級（NFR-092-01）。
+- 自動 recap：由 `AutoRecap` 狀態機實作，閒置 ≥3 分鐘且 ≥3 回合後顯示，同一會話不重複顯示（never twice in a row），摘要純本機產生（FR-092-01/02）。
+- 目前 `sessionRecap` 設定與 `/config` 關閉開關尚未 wiring（相依 REQ-011-config-layers / REQ-022-betas），預設開啟行為不受影響。
+
+使用範例：
+```bash
+ommd /recap
+ommd recap --session-id <uuid>
+```
+
+（對應 SA-111 / REQ-092）
+
+### ommd autocompact [VALUE]（對應 SA-113 / REQ-094）
+
+`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `context.autoCompactWindow`，於下一次 compaction 生效。
+
+- `ommd autocompact`（無參數）：顯示目前視窗大小，不寫檔。
+- `ommd autocompact <VALUE>`：寫入 settings `context.autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設 50%）。非法值拒絕且不變更既有設定。
+- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `context.autoCompactWindow` > 舊鍵 `context.autocompact` > 預設 50%。
+
+使用範例：
+```bash
+ommd autocompact
+ommd autocompact tokens:200000
+ommd autocompact 50%
+ommd autocompact 0
+ommd autocompact auto
+```
+
+（對應 SA-113 / REQ-094）
+
+### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+`ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
+
+- Interrupt：表示會話被中斷的 hook 事件。payload 欄位 source.type 為 person/session/system，並依情境帶入 channel、source_session、reason；缺欠時以「unknown」填補，不偽造資料。
+- Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
+- `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
+
+端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+
+使用範例：
+```bash
+ommd hooks
+```
+
+（對應 SA-118 / REQ-109）
+
+### /copy [N] 剪貼簿斜線命令（對應 SA-095 / REQ-095）
+
+`/copy` 將助手回應內容複製到剪貼簿。
+
+- `/copy`（無參數）：複製最後一則助手回應。
+- `/copy <N>`：複製第 N 則可用助手回應（N 為正整數）。N＝0 或非整數會拒絕；N 超出可用範圍時回報錯誤且剪貼簿未變更。
+- 回應含 code block／blockquote 時，列出互動式選擇器，可單獨複製區塊內容（不含外層圍欄行）或整則回應。
+- 剪貼簿不可用（xclip/pbcopy/clip 缺失、SSH/headless、寫入失敗）時降級為提示以 `w` 寫入檔案並顯示最終路徑，不靜默失敗。
+- 不修改 transcript，N 僅計入 Assistant 訊息。
+
+使用範例：
+```bash
+/copy
+/copy 1
+```
+
+（對應 SA-095 / REQ-095）
+
+## 新增功能（v0.8.0-rc.1）
+
+### Edit 工具 new_string 引數驗證（D-025）
+
+修復 ommd Edit 工具在 main.rs 編輯作業時誤判「Missing or invalid 'new_string'」的失誤。Edit 呼叫時務必提供 `old_string` 與 `new_string` 兩者，`old_string` 須為從同一輪 Read 輸出逐字複製的 1～3 行唯一片段，不得憑記憶或自行改寫。
+
+（對應 D-025）
+
+### session/task 對應修復（D-026）
+
+修復 session 檔案顯示的 task 與實際工作目錄不匹配的缺陷（例如 session 顯示 task=SA-001-swe-ommd，實際目錄卻是 SA-204-swe-ommd）。開啟任務 tab 前請確認 session 檔案 task 欄與工作目錄一致。
+
+（對應 D-026）
+
+### session/task 驗證輔助函式（D-027）
+
+拆出 session/task 對應驗證輔助函式，修復對應邏輯並減少 async_main 行數，避免 session 檔案 task 與實際工作目錄不一致。
+
+（對應 D-027）
+
+### worktree 隔離 cwd 偵測修復（D-028）
+
+修復 agent 在 worktree A 但寫入 worktree B 檔案的跨工作樹寫入問題。cwd 偵測現在會嚴格核對當前 worktree，違反 Git Worktree 隔離規則的寫入會被拒絕。
+
+（對應 D-028）
+
+### instance 測試操作真實 herdr（D-004）
+
+instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
+
+（對應 D-004）
+
+### Memory（SA-008）
+
+ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者明示要求執行（非對齊 Claude Code 例外）。
+
+（對應 SA-008）
+
+### Vim mode 編輯引擎（SA-097）
+
+依 REQ-077-vim-mode.md 實作 Vim mode 編輯引擎，支援一般編輯操作。domain 引擎層可獨立驗收；上層 CLI／設定層整合為獨立相依任務。
+
+（對應 SA-097）
+
+### Insights 使用模式報告（SA-101）
+
+`/insights` 產生會話使用模式報告，依賴 REQ-010 session-resume（會話歷史）、REQ-011 config-layers、REQ-081 usage、REQ-002 permission-mode；本機分析、≤200 會話、自包含 HTML 報告。
+
+（對應 SA-101）
+
+### Cloud 功能（SA-103）
+
+`ommd --cloud <SESSION>` 啟用雲端功能，依賴雲端基礎設施與身份驗證/授權系統，建議在核心功能穩定後實作。
+
+（對應 SA-103）
+
+### update/upgrade 子命令（SA-105）
+
+`ommd update`／`ommd upgrade` 下載並顯示進度，依賴版本檢查服務、下載和安裝基礎設施、套件管理器整合，建議在核心功能穩定後實作。
+
+（對應 SA-105）
+
+### accept-program 子命令（SA-117）
+
+`claude accept-program [path]`：指定 path 時將該程式加入允許清單、未指定時顯示最近變更的程式清單、提供 --help；不改變運行時狀態、不存在路徑報錯並回傳非零退出。
+
+（對應 SA-117）
+
+### cleanupPeriodDays 會話保留期清除（SA-176）
+
+settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<uuid>.json` 與 `<uuid>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+
+（對應 SA-176）
+
+### /code-review --stack 堆疊分支審查（SA-271）
+
+`/code-review --stack` 一次審查指定分支及其堆疊上的所有分支，發現結果按分支分組；搭配 `--comment` 時，每個發現發送到對應分支的 pull request。依賴 REQ-110（`/code-review` 基礎指令）。
+
+（對應 SA-271）
+
+### MCP 工具參數級 deny/ask 規則（SA-272）
+
+支援設定檔中對單一 MCP 工具參數的 deny 與 ask 規則（例如 `mcp__github__create_pull_request(repo:acme*)`），允許更細緻的 MCP 工具呼叫權限控管。依賴 REQ-005（MCP）、REQ-153（權限規則）。
+
+（對應 SA-272）
+
+### pluginRedirects 受管理設定（SA-273）
+
+組織可將使用者從某個外掛導向市集中經審核的副本，保持其啟用狀態與非機密選項。依賴 REQ-006（skills）、REQ-063（plugin 命令）。
+
+（對應 SA-273）

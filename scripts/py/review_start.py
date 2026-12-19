@@ -13,11 +13,17 @@
      超過 REVIEW_SPLIT（預設 1500）行切成 <名稱>.part-NN.diff；重產 review 單 handoff/PR-<n>-review.md（格式兩者相同；pr/* 的任務欄為「—」）
      pr/* 的 head 不在本機 → 先 git fetch origin refs/heads/<分支>（作者自己推的分支）。
   ③ 以中立目錄為 cwd 開 tab（不載入 PR 分支的 .claude／CLAUDE.md），啟動
-     `env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools …`：沒有 Bash；hooks 在使用者設定，照常生效；
+     `env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk --settings <審查目錄>/review-settings.json --disallowedTools …`：
+     沒有 Bash；hooks 在使用者設定，照常生效；
+     dontAsk（2026-12-18 #312 review tab blocked 2 小時 40 分）：不跳任何權限詢問，未列入 allow 的工具呼叫直接拒絕；moda 包裝見到 --permission-mode
+     就不加 --dangerously-skip-permissions。review-settings.json（每次重產）只允許 Read／Grep／Glob 與 Edit 本 PR 的 review 單（絕對路徑），
+     deny Write／NotebookEdit 與憑證路徑；AskUserQuestion／EnterPlanMode／ExitPlanMode 列入 disallowedTools（會開對話框等人回答）。
+     同一 head 的 review tab 卡住被推進器回收 2 次（review_stuck.gated，規則 10c）→ REVIEW SKIP，已交 coordinator。
      環境變數 OMMD_AGENT_ROLE=review 供 git-guard／path-typo-guard 辨識角色（review 判定只寫開工紀錄那個 PR 的 review 單；edit-guard 2026-12-10 移除後，寫檔範圍只靠工具組與提示約束）
 最後一行：REVIEW STARTED <pane> PR #<n> | REVIEW SKIP <原因>
 """
 import fcntl
+import json
 import os
 import re
 import shutil
@@ -28,6 +34,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import pr_policy  # noqa: E402
+import review_stuck  # noqa: E402
 
 SECRET_RULES = (
     ("openai-key", r"sk-[A-Za-z0-9_-]{20,}"),
@@ -36,7 +43,22 @@ SECRET_RULES = (
     ("private-key", r"BEGIN [A-Z ]*PRIVATE KEY"),
     ("moda-master-key", r"master_key"),
 )
-DISALLOWED = "Bash,NotebookEdit,WebFetch,WebSearch,Agent,Task"
+DISALLOWED = "Bash,NotebookEdit,WebFetch,WebSearch,Agent,Task,AskUserQuestion,EnterPlanMode,ExitPlanMode"
+CRED_DENY = ("Read(~/.config/litellm-moda/**)", "Read(~/.config/claude-oauth/**)", "Read(~/.config/gh/**)", "Read(~/.config/nvidia/**)",
+             "Read(~/.claude/.credentials.json)", "Read(**/.env)", "Read(**/.env.*)")
+
+
+def review_settings(review_file):
+    """review tab 的 --settings（dontAsk）：只讀工具＋Edit 本 PR 的 review 單；其餘一律拒絕、不詢問。
+    權限規則的絕對路徑寫成 //<path>（Claude Code 語法：單一 / 是相對於設定檔目錄）。"""
+    return {"permissions": {"defaultMode": "dontAsk",
+                            "allow": ["Read", "Grep", "Glob", f"Edit(/{review_file})"],
+                            "deny": ["Write", "NotebookEdit", *CRED_DENY]}}
+
+
+def launch_cmd(settings_file):
+    return (f"env OMMD_AGENT_ROLE=review moda --setting-sources user --permission-mode dontAsk "
+            f"--settings '{settings_file}' --disallowedTools '{DISALLOWED}'")
 
 
 class Skip(Exception):
@@ -183,7 +205,7 @@ def ticket(ctx, kind, B, n, H, RD, rows):
         fmt = L.review_fmt("pr")
     text = [f"**Task ID:** PR-{n}-review", "**From:** 推進器（review-start.sh，自動）", "**To:** review（非常駐 tab）",
             f"**Background:** {bg}", f"**PR head：** {H}",
-            f"**Scope:** 只審查、只讀。你只有 Read／Grep／Glob／Edit／Write；唯一可寫的是本單最後的 Reply 區。審查資料都在 {RD}/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。",
+            f"**Scope:** 只審查、只讀。你只有 Read／Grep／Glob 與 Edit（權限只允許 Edit 本單；其他工具與寫入一律被拒、不會詢問）；唯一可寫的是本單最後的 Reply 區。審查資料都在 {RD}/。review tab 不需回報 AGENTS.md hash（非常駐工具角色）。",
             "", "## 本批任務", "| Task ID | 合併單（含驗收條件） | 任務完整 diff（依序讀完） | 新增／刪除行 |", "|---|---|---|---|", *rows,
             "", "**Steps:**（每步用真的 tool 呼叫；不載入其他 skill）",
             f"1. Read {RD}/checks.md 與 {RD}/files.txt：記下自動檢查列出的項目與改了哪些檔。", step2,
@@ -211,6 +233,8 @@ def start(ctx, who, n, H):
         raise Skip(f"本機沒有 PR head {H}", 1)
     if L.review_verdict(ctx, n, H):
         raise Skip(f"PR #{n} head {H[:7]} 已有判定", 0)
+    if review_stuck.gated(ctx, n, H):
+        raise Skip(f"PR #{n} head {H[:7]} 的 review tab 已卡住被回收 {review_stuck.aborts(ctx, n, H)} 次，已交 coordinator（{review_stuck.ticket_path(ctx, n)}）", 0)
     if L.review_running(ctx):
         raise Skip("review tab 已存在（審查進行中）", 0)
     RD, rows = build(ctx, kind, B, n, H)   # 先產審查資料（失敗 → Skip，不動開工紀錄）
@@ -219,12 +243,14 @@ def start(ctx, who, n, H):
         L.record_verdict(ctx, prev[0], prev[1], L.ticket_verdict(ctx, prev[0], prev[1]))
     ctx.review_rec.write_text(f"{n} {H} - {int(time.time())} {who}\n")   # 先寫紀錄再建 tab（10c 以紀錄的 pane 辨識 review tab）
     F = ticket(ctx, kind, B, n, H, RD, rows)
+    S = RD / "review-settings.json"
+    S.write_text(json.dumps(review_settings(F), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     j = herdr_json("tab", "create", "--workspace", L.WS, "--label", "review", "--cwd", str(RD), "--no-focus")
     pane = ((((j or {}).get("result") or {}).get("root_pane") or {}).get("pane_id")) or ""
     if not pane:
         raise Skip("建立 tab 失敗", 1)
     ctx.review_rec.write_text(f"{n} {H} {pane} {int(time.time())} {who}\n")
-    L.run(["herdr", "pane", "run", pane, f"env OMMD_AGENT_ROLE=review moda --setting-sources user --disallowedTools '{DISALLOWED}'"], timeout=60)
+    L.run(["herdr", "pane", "run", pane, launch_cmd(S)], timeout=60)
     for _ in range(40):
         j = herdr_json("agent", "get", pane)
         if ((((j or {}).get("result") or {}).get("agent") or {}).get("agent_status")) == "idle":

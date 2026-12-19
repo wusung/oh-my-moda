@@ -1,4 +1,60 @@
 use crate::*;
+use uuid::Uuid;
+
+/// `TeleportExit::Usage`＝呼叫方式錯誤（exit 2），`Fatal`＝會話不存在／存取失敗（exit 1）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TeleportExit {
+    Usage,
+    Fatal,
+}
+
+impl TeleportExit {
+    pub(crate) fn code(self) -> i32 {
+        match self {
+            TeleportExit::Usage => 2,
+            TeleportExit::Fatal => 1,
+        }
+    }
+}
+
+/// REQ-053 / SA-053: 解析 `--teleport <target>`。目標為 UUID 時直接比對；
+/// 否則視為 session 名稱，要求精確且唯一匹配；不自行建立會話 record。
+pub(crate) fn resolve_teleport_target(store: &SessionStore, target: &str) -> Result<Uuid, (TeleportExit, String)> {
+    let trimmed = target.trim();
+    if trimmed.is_empty() {
+        return Err((TeleportExit::Usage, "--teleport 要求非空的 session id 或名稱".into()));
+    }
+    match Uuid::parse_str(trimmed) {
+        Ok(id) => match store.load_existing(&id) {
+            Ok(Some(_)) => Ok(id),
+            Ok(None) => Err((TeleportExit::Fatal, format!("找不到會話: {trimmed}"))),
+            Err(e) => Err((TeleportExit::Fatal, format!("讀取 session store 失敗: {e}"))),
+        },
+        Err(_) => {
+            let hits = store.find_by_name(trimmed);
+            match hits.len() {
+                0 => Err((TeleportExit::Fatal, format!("找不到會話: {trimmed}"))),
+                1 => match Uuid::parse_str(&hits[0].id) {
+                    Ok(id) => match store.load_existing(&id) {
+                        Ok(Some(_)) => Ok(id),
+                        _ => Err((TeleportExit::Fatal, format!("找不到會話: {trimmed}"))),
+                    },
+                    Err(_) => Err((TeleportExit::Fatal, format!(
+                        "儲存的會話 id '{}' 無效", hits[0].id
+                    ))),
+                },
+                _ => {
+                    let mut msg =
+                        format!("多個會話名為 '{trimmed}'；請使用 --teleport <session-id>:");
+                    for h in &hits {
+                        msg.push_str(&format!("\n  {}", h.id));
+                    }
+                    Err((TeleportExit::Usage, msg))
+                }
+            }
+        }
+    }
+}
 
 /// Truncate `s` to at most `max` chars, appending "..." when truncated.
 pub(crate) fn truncate_chars(s: &str, max: usize) -> String {
@@ -25,7 +81,10 @@ pub(crate) fn first_user_summary(store: &SessionStore, id: &Uuid) -> String {
 
 /// Attach a history recorder for `session` to `agent` (REQ-010 injection).
 /// Reads the persisted history and seeds the recorder with it.
-pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
+/// `is_teleport` 為 true（--teleport 啟動路徑）時，同時把傳送狀態寫入 `Agent`：
+/// teleport_mode=true，teleport_origin/teleport_current 皆設為載入的會話，
+/// 使裸 `/teleport` 能返回啟動時載入的會話（REQ-053 AC-053-01／AC-053-04）。
+pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>, is_teleport: bool) {
     let Some(id) = session else { return };
     let store = SessionStore::with_default_dir();
     let path = store.messages_path(&id);
@@ -37,6 +96,11 @@ pub(crate) fn attach_history(agent: &mut Agent, session: Option<Uuid>) {
         }
     };
     agent.history_recorder = Some(oh_my_moda_agent::history::HistoryRecorder::open(path, entries));
+    if is_teleport {
+        agent.teleport_mode = true;
+        agent.teleport_origin = Some(id);
+        agent.teleport_current = Some(id);
+    }
 }
 
 /// Resolve the session to attach for this invocation.

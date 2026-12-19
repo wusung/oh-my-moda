@@ -1,9 +1,20 @@
+use std::env;
 use std::process::Command;
 use serde_json::{json, Value};
 use regex::Regex;
 
+/// 解析測試用 herdr 執行檔路徑。優先讀環境變數 `OMMD_HERDR_CMD`；
+/// 未設定則回傳預設 `"herdr"`，讓測試能直接指定假 herdr 絕對路徑，
+/// 不靠 PATH 注入，避免呼叫到真實 herdr 開出測試 tab。
+fn herdr_cmd() -> Command {
+    match env::var("OMMD_HERDR_CMD") {
+        Ok(cmd) if !cmd.is_empty() => Command::new(cmd),
+        _ => Command::new("herdr"),
+    }
+}
+
 pub fn list_instances() -> Value {
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["pane", "list", "--workspace", "wD", "--json"])
         .output()
         .expect("Failed to execute herdr pane list");
@@ -14,24 +25,35 @@ pub fn list_instances() -> Value {
         });
     }
 
-    let panes: Value = serde_json::from_slice(&output.stdout).unwrap_or(json!([]));
+    let response: Value = serde_json::from_slice(&output.stdout).unwrap_or(json!({}));
+    let root_pane = response.get("result").and_then(|v| v.get("root_pane"));
+
+    // pane_id 從 .result.root_pane 下的各 pane 物件取得（與 start_instance 的 tab create 輸出一致）
+    let panes: &[Value] = match root_pane {
+        Some(Value::Array(items)) => items,
+        Some(root @ Value::Object(_)) => std::slice::from_ref(root),
+        _ => response
+            .get("result")
+            .and_then(|v| v.get("panes"))
+            .and_then(|v| v.as_array())
+            .map(|v| v as &[Value])
+            .unwrap_or(&[] as &[Value]),
+    };
+
     let mut instances = Vec::new();
+    for pane in panes {
+        if let Value::Object(pane) = pane {
+            let pane_id = pane.get("pane_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let tab_label = pane.get("tab_label").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let agent_name = pane.get("agent_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let status = pane.get("status").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
 
-    if let Value::Array(panes) = panes {
-        for pane in panes {
-            if let Value::Object(pane) = pane {
-                let pane_id = pane.get("pane_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let tab_label = pane.get("tab_label").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let agent_name = pane.get("agent_name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let status = pane.get("status").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
-
-                instances.push(json!({
-                    "pane_id": pane_id,
-                    "tab_label": tab_label,
-                    "agent_name": agent_name,
-                    "status": status,
-                }));
-            }
+            instances.push(json!({
+                "pane_id": pane_id,
+                "tab_label": tab_label,
+                "agent_name": agent_name,
+                "status": status,
+            }));
         }
     }
 
@@ -63,7 +85,7 @@ pub fn start_instance(label: &str) -> Value {
 
     if !fixed_pane_id.is_empty() {
         // Check if pane exists
-        let output = Command::new("herdr")
+        let output = herdr_cmd()
             .args(&["pane", "get", fixed_pane_id])
             .output()
             .expect("Failed to execute herdr pane get");
@@ -75,7 +97,7 @@ pub fn start_instance(label: &str) -> Value {
         }
 
         // Restart moda in the pane
-        let output = Command::new("herdr")
+        let output = herdr_cmd()
             .args(&["pane", "run", fixed_pane_id, "moda"])
             .output()
             .expect("Failed to execute herdr pane run");
@@ -93,7 +115,7 @@ pub fn start_instance(label: &str) -> Value {
     }
 
     // Handle swe-<N> case: create new tab
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["tab", "create", "--workspace", "wD", "--label", label, "--cwd", "/home/ubuntu/Workspace/oh-my-moda/oh-my-moda"])
         .output()
         .expect("Failed to execute herdr tab create");
@@ -121,7 +143,7 @@ pub fn start_instance(label: &str) -> Value {
     }
 
     // Start moda in the new pane
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["pane", "run", &pane_id, "moda"])
         .output()
         .expect("Failed to execute herdr pane run");
@@ -148,7 +170,7 @@ pub fn stop_instance(pane_id: &str) -> Value {
     }
 
     // Check if pane exists
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["pane", "get", pane_id])
         .output()
         .expect("Failed to execute herdr pane get");
@@ -160,7 +182,7 @@ pub fn stop_instance(pane_id: &str) -> Value {
     }
 
     // Stop the agent (send ESC to interrupt)
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["agent", "send-keys", pane_id, "esc"])
         .output()
         .expect("Failed to execute herdr agent send-keys");
@@ -185,7 +207,7 @@ pub fn restart_instance(pane_id: &str) -> Value {
     }
 
     // Then start moda in the pane
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["pane", "run", pane_id, "moda"])
         .output()
         .expect("Failed to execute herdr pane run");
@@ -215,7 +237,7 @@ pub fn logs_instance(pane_id: &str) -> Value {
     }
 
     // Get agent logs (recent 50 lines)
-    let output = Command::new("herdr")
+    let output = herdr_cmd()
         .args(&["agent", "read", pane_id, "--source", "recent-unwrapped", "--lines", "50"])
         .output()
         .expect("Failed to execute herdr agent read");

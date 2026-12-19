@@ -39,7 +39,7 @@ R=$T/oh-my-moda; H=$R/scripts/hooks; WT=$R-wt/ZT-901-swe-5; LOGF=$R/docs/coordin
 mkdir -p "$H"
 for h in "${HOOKS[@]}" lib-hook; do sed "s#$REAL#$R#g" "$SRC/scripts/hooks/$h.sh" > "$H/$h.sh"; done
 mkdir -p "$R/scripts/py"
-for s in lib-roles.sh lib-batch.sh py/pr_policy.py py/pr_lib.py py/swe_facts.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
+for s in lib-roles.sh lib-batch.sh py/pr_policy.py py/pr_lib.py py/swe_facts.py py/swe_tab_label.py; do sed "s#$REAL#$R#g" "$SRC/scripts/$s" > "$R/scripts/$s"; done
 grep -rlF '/home/ubuntu/Workspace' "$R/scripts" && abort "複製的腳本仍指向真 repo（見上列檔案）"
 # 假 herdr：只回 tab／pane 清單（$T/herdr/*.json），其他子指令回空結果；呼叫記到 $E_LOG/herdr.log
 cat > "$T/bin/herdr" <<EOF
@@ -379,6 +379,14 @@ expect deny "swe 已達上限 2（非數字命名也算、swe-ommd 不算）時�
 why "理由列出名額" "2/2"
 set_tabs wD:t1=lead wD:t5=swe-5 wD:t9=swe-ommd
 expect allow "swe=1（上限 2）時開 tab" $HP "$(bj 'herdr tab create --workspace wD --label swe-8')" $ME
+# swe 編號撞號（2026-12-19：triage 手開 swe-20261768 撞 SA-089 的 tab／分支 → ORPHAN；scripts/py/swe_tab_label.py）
+set_tabs wD:t1=lead wD:t6=swe-6 wD:t9=swe-ommd
+expect deny "tab create 編號與開著的 tab 相同（swe-6）" $HP "$(bj 'herdr tab create --workspace wD --label swe-6 --cwd /tmp')" $ME
+why "撞號理由指向 swe-fix-start.sh" "swe-fix-start.sh"
+expect deny "tab create 編號屬其他 worktree 的分支（ZT-901-swe-5），--cwd 不在該 worktree" $HP "$(bj 'herdr tab create --workspace wD --label swe-5 --cwd=/tmp')" $ME
+why "撞號理由列出分支" "ZT-901-swe-5"
+expect deny "tab create 編號屬分支、未指定 --cwd" $HP "$(bj 'herdr tab create --workspace wD --label swe-5')" $ME
+expect allow "tab create 編號屬分支、--cwd 在該分支 worktree（lead 照 lifecycle §1 開工）" $HP "$(bj "herdr tab create --workspace wD --label swe-5 --cwd $WT/oh-my-moda")" $ME
 set_tabs "${DEFTABS[@]}"
 # 出版專用臨時 tab（使用者 2026-12-10：獨立資源、用完即關）：rel-swe-<數字>（上限 REL_CAP 2）、rel-triage／rel-pm（各 1）；與 swe 名額互不計入
 set_tabs wD:t1=lead wD:t9=swe-ommd

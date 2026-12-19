@@ -1,0 +1,48 @@
+//! Unit tests for `ommd accept-program` (REQ-108 / FR-108-01～04).
+
+use super::*;
+use std::fs;
+
+#[test]
+fn accept_and_list_round_trip() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_file = dir.path().join("accepted-programs.json");
+    let bin = std::env::current_exe().unwrap(); // 任一現有二進位檔當作「程式」
+    let out = run_with(Some(&bin), &data_file).unwrap();
+    assert!(out.contains("已受理程式"));
+    assert!(out.contains(bin.to_string_lossy().as_ref()));
+    assert!(out.contains("雜湊（SHA-256）"));
+
+    let list = run_with(None, &data_file).unwrap();
+    assert!(list.contains("最近變更的程式"));
+    assert!(list.contains(bin.to_string_lossy().as_ref()));
+    assert!(list.contains("accepted at"));
+
+    // 重複受理同一程式以 canonical path 為主鍵，不重複條目。
+    run_with(Some(&bin), &data_file).unwrap();
+    let list2 = run_with(None, &data_file).unwrap();
+    assert_eq!(list2.matches(bin.to_string_lossy().as_ref()).count(), 1);
+
+    // 資料檔確實寫入磁碟。
+    let raw = fs::read_to_string(&data_file).unwrap();
+    assert!(raw.contains("canonical_path"));
+    assert!(raw.contains("hash"));
+}
+
+#[test]
+fn nonexistent_path_errors_with_clear_message() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_file = dir.path().join("accepted-programs.json");
+    let missing = dir.path().join("no-such-program");
+    let err = run_with(Some(&missing), &data_file).unwrap_err();
+    assert!(err.contains("找不到程式"));
+}
+
+#[test]
+fn empty_list_readable_when_no_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let data_file = dir.path().join("accepted-programs.json");
+    let out = run_with(None, &data_file).unwrap();
+    assert!(out.contains("尚無受理程式"));
+    assert!(!out.contains("Error"));
+}

@@ -18,7 +18,7 @@ CLI（lib-roles.sh 用）：
 task PR（PR-PER-TASK，使用者 2026-12-09「platform 合併工作應該是單純呼 gh merge」）：swe 的任務分支 `<TaskID>-…`（is_task_branch）各開一張 PR；
   出版線修正分支（RELEASE-v<X.Y.Z>-…、REGRESS-…、INTEGRATE-…、FIX-…、DEVELOP-…；is_fix_branch，類別 fix）也以 task_pr.py 開 PR 進 main（2026-12-10 C1）。
   兩者合稱「變更分支」（is_change_branch）：pr_merge.py／pr_pump.py／review_start.py／task_pr.py／migrate_merge_tickets.py／work_audit.py 共用本檔的
-  branch_kind、task_rid、task_record、verify_fail_of、worktree_list、worktree_of、own_task_pr、parse_pr_url、main_root、delete_remote_if、sync_main。
+  branch_kind、task_rid、task_record、record_rid、verify_fail_of、worktree_list、worktree_of、own_task_pr、parse_pr_url、main_root、delete_remote_if、sync_main。
   pr_lib.py push-kind <分支>（不需 --root）：push-remote.sh --branch 的分支類別 批次｜PR｜出版（一行呼叫）。
 """
 import fcntl
@@ -186,10 +186,15 @@ RECORD_BRANCH_RE = re.compile(r"^\*\*分支(?:：|:)\*\*\s*`?([^`\s]+)`?\s*$", r
 def task_record(ctx, branch):
     """任務分支的 PR 紀錄（task_pr.py 寫的 handoff/<ID>-merge-platform.md，沿用合併單檔名供推進器狀態機判讀）。
     先看 handoff/<task_rid>-merge-platform.md（「**分支：**」欄＝branch），再掃其他紀錄（swe-fix 以分支名為 ID 的單）；都沒有 → 預設路徑。
-    fix 分支只有 handoff/<分支>-merge-platform.md。"""
+    fix 分支：先 handoff/<分支>-merge-platform.md，再由長到短看分支的前綴 ID（task_pr.py open <ID> 的 <ID> 可比分支短：lead 以 FIX-x 為
+    Task ID 派 swe → 分支 FIX-x-swe-<n>、紀錄 FIX-x-merge-platform.md；2026-12-19 PR #364 退回檔誤寫成 <分支>-verify-fail.md，規則 10 沒開 swe）。"""
     tid = task_rid(branch)
     first = ctx.handoff / f"{tid}-merge-platform.md"
-    cands = [first] + (sorted(p for p in ctx.handoff.glob(f"{tid}-*-merge-platform.md")) if is_task_branch(branch) else [])
+    if is_task_branch(branch):
+        cands = [first] + sorted(p for p in ctx.handoff.glob(f"{tid}-*-merge-platform.md"))
+    else:
+        parts = branch.split("-")
+        cands = [first] + [ctx.handoff / f"{'-'.join(parts[:i])}-merge-platform.md" for i in range(len(parts) - 1, 1, -1)]
     for p in cands:
         try:
             m = RECORD_BRANCH_RE.search(p.read_text(encoding="utf-8", errors="replace"))
@@ -198,6 +203,11 @@ def task_record(ctx, branch):
         if m and m.group(1) == branch:
             return p
     return first
+
+
+def record_rid(ctx, branch):
+    """變更分支的紀錄 ID（退回檔、收尾報告用）：task → task_rid；fix → PR 紀錄檔名的 ID（task_record，可比分支短）。"""
+    return task_record(ctx, branch).name[:-len("-merge-platform.md")] if is_fix_branch(branch) else task_rid(branch)
 
 
 def verify_fail_of(ctx, branch):

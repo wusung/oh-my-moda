@@ -1,10 +1,15 @@
 pub mod auto_mode;
+pub mod autocompact_window;
 pub mod block;
 pub mod env;
+pub mod hooks_gate;
 pub mod mcp;
 pub mod model_policy;
+pub mod output_style;
 pub mod permission;
 pub mod permission_gate;
 pub mod permission_rules;
+pub mod retention;
 pub mod settings;
 pub use settings::*;
+pub use output_style::*;

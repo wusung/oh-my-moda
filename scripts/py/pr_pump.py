@@ -14,7 +14,8 @@
     - 依 PR 編號由小到大：pr-merge.sh --check pr/<slug>：
         PR WAIT（無附註）且目前 head 沒有成立的判定 → review-start.sh（背景）。單一實例：review tab 在跑、本輪已開過一個、
           或批次 PR 正在等 review（--batch-state 為 WAIT 且無判定：批次優先）→ 不開，排到下一輪（依編號順序，舊的先審）；
-          同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）；多張等 review 時等最久者先審（review-wait-<n>-<head 12> 記開始等的時間，2026-12-14）。
+          同一 head 每 600 秒最多試一次（review-try-<n>-<head 12>，與批次共用）；多張等 review 時等最久者先審（review-wait-<n>-<head 12> 記開始等的時間，2026-12-14）；
+          同一 head 的 review tab 卡住被回收 2 次（review_stuck.gated）→ 跳過，已交 coordinator（2026-12-18）。
         PR APPROVED（review PASS、auto、PRLAND_REVIEW=1 pr-land.sh --check 為 READY）→ worker 不合併、只記錄；scan 推 platform 執行
           pr-merge.sh <分支>（使用者 2026-12-12「讓 platform 合併吧！ 開放自動合併。」；task／fix 與 pr/* 相同，見下方「PR APPROVED」）。
         PR WAIT … user-merge／pr-land：…、PR REJECTED、PR FAIL → 只記錄（狀態改變才寫 log）。
@@ -46,8 +47,9 @@
     task PR 不再比對標題（「Merge pull request #<n> from …」可被任何人寫進 commit 訊息）。
   metrics（dashboard-data.sh 一行呼叫，2026-12-10 C7）：印一行 JSON {"open_task_prs": <上一輪 worker 看到的 OPEN 變更分支 PR 數>,
     "merged_24h": <24 小時內寫下的 .pump/task-landed-* 數>}。
-  review-tab（規則 10c 的判斷；pump.sh 負責 herdr 關 tab／推送）：讀開工紀錄 → 印 close｜nudge｜none：
-    判定已成立 → close；審查對象已不在進行中且 tab 已開 ≥120 秒 → close（批次：handoff/BATCH-<id>-platform.md 不是進行中的批次單；
+  review-tab（規則 10c 的判斷；pump.sh 負責 herdr 關 tab／推送）：讀開工紀錄 → 印 close｜nudge｜none｜abort：
+    判定已成立 → close；未判定且 review pane blocked ≥ REVIEW_BLOCK_MAX（600）秒或開工 ≥ REVIEW_MAX_AGE（2700）秒 → abort
+    （review_stuck.py 已擷取最後 40 行、關 tab、記次數並排到佇列最後；同一 head 2 次 → handoff/PR-<n>-review-stuck-coordinator.md，不再自動重審；pump.sh 不動作）；審查對象已不在進行中且 tab 已開 ≥120 秒 → close（批次：handoff/BATCH-<id>-platform.md 不是進行中的批次單；
     pr/*：上一輪結果中該 PR 已不是 OPEN 或 head 已變動；結果檔不存在 → 視為進行中）；未判定且已開 ≥120 秒 → nudge；其他 → none。
 用法：pr_pump.py --root R scan --batch-state "<批次 PR 狀態行>"
       pr_pump.py --root R worker --batch-pending 0|1
@@ -69,6 +71,7 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
 import main_broken  # noqa: E402  triage 單格式共用（MAIN-CI-fail-<sha>-triage.md）
+import review_stuck  # noqa: E402  規則 10c：review tab blocked／逾時回收（2026-12-18）
 
 RE_WAIT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40})$")
 RE_CONFLICT = re.compile(r"^PR WAIT #([0-9]+) \S+ ([0-9a-f]{40}) conflict")
@@ -314,6 +317,8 @@ def worker(ctx, pending, now=None):
     if waiting and not (pending or L.review_running(ctx)):
         for _, _, n, br, h in sorted(waiting):
             rtry = ctx.pump_dir / f"review-try-{n}-{h[:12]}"
+            if review_stuck.gated(ctx, n, h):   # 同一 head 卡住被回收 2 次 → 已交 coordinator，不佔 review 佇列
+                continue
             if older_than(rtry, 600, now):
                 rtry.touch()
                 spawn(["bash", review_start, br, n, h], ctx.coord / "review-start.log")
@@ -461,6 +466,8 @@ def review_tab(ctx, batch_file, now=None):
         age = 0
     if L.review_verdict(ctx, n, h):
         return "close"
+    if review_stuck.check(ctx, rec, now):   # blocked ≥ REVIEW_BLOCK_MAX 或開工 ≥ REVIEW_MAX_AGE 仍無判定 → 已擷取畫面、關 tab、記次數
+        return "abort"
     if L.PR_RE.match(who) or L.is_change_branch(who):
         rows = read_results(ctx)
         active = rows is None or any(r[0] == n and r[2] == h for r in rows)

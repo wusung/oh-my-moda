@@ -8,8 +8,8 @@
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Credential store file name, kept under the user ommd dir `~/.ommd`.
-pub const CREDENTIAL_FILE_NAME: &str = ".credentials.json";
+/// Credential store file name, kept under the user moda dir `~/.moda`.
+pub const CREDENTIAL_FILE_NAME: &str = "auth.json";
 
 /// File format version.
 pub const CREDENTIAL_FORMAT_VERSION: u32 = 1;
@@ -75,14 +75,28 @@ impl fmt::Debug for Credential {
 }
 
 /// Non-secret view of a credential, safe for `auth status` output.
+/// `method` 序列化為 `api-key`｜`oauth`｜`device`｜none（FR-221-06），而非
+/// 列舉變體名；此處僅改輸出表象，不改動 `Credential` 存檔格式。
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub struct CredentialView {
     pub provider: String,
+    #[serde(serialize_with = "serialize_method_as_str")]
     pub method: CredentialMethod,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expires_at: Option<String>,
+}
+
+/// 將認證方式序列化為狀態顯示用的小寫連字號字串（FR-221-06）。
+fn serialize_method_as_str<S>(
+    method: &CredentialMethod,
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    serializer.serialize_str(method.as_str())
 }
 
 impl Credential {
@@ -101,7 +115,7 @@ impl Credential {
 pub enum AuthSource {
     /// Settings-specified key (`model.api_key`, or `providers.<id>.apiKey`).
     Config { path: String, method: CredentialMethod },
-    /// Credential store (`~/.ommd/.credentials.json`).
+    /// Credential store (`~/.moda/auth.json`).
     CredentialStore { method: CredentialMethod },
     /// Environment variable.
     Env { var: String, method: CredentialMethod },

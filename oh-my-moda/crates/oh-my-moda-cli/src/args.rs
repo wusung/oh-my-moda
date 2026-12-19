@@ -1,13 +1,22 @@
 use crate::*;
 use crate::commands::args::agent_prompt::AgentPromptArgs;
 use crate::commands::args::forward_subagent::ForwardSubagentArgs;
+pub(crate) use crate::args::help::AFTER_LONG_HELP;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
 use crate::commands::checkpoint::CheckpointArgs;
+use crate::commands::insights::InsightsArgs;
+use crate::commands::install::InstallArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
+use crate::commands::sandbox::SandboxArgs;
+use crate::commands::statusline::StatusLineArgs;
+use crate::commands::usage::UsageArgs;
+use crate::commands::vim::VimArgs;
 use serde_json;
 use std::path::{Path, PathBuf};
+
+mod help;
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum SubagentCommands {
     /// Create a new subagent
@@ -45,108 +54,6 @@ pub(crate) enum SubagentCommands {
         message: String,
     },
 }
-/// 長版說明：權限模型（SA-153 / REQ-153）。
-/// 內容與 README「Permissions」一節及 docs/sandbox-settings-draft.md 保持一致。
-pub(crate) const AFTER_LONG_HELP: &str = r#"PERMISSIONS (SA-153 / REQ-153)
-
-  --permission-prompts and permissions.mode are two ORTHOGONAL axes:
-    - permissions.mode (settings) selects the approval policy matrix
-      (manual / acceptEdits / plan / auto / dontAsk / bypassPermissions).
-    - --permission-prompts selects WHO answers a prompt the matrix raised:
-      user (interactive, default) | auto (auto-approve) | deny (auto-deny).
-      `--print` (non-interactive) implies `deny` unless overridden:
-      unmatched tool calls are rejected without prompting.
-      `--permission-prompts auto` remains available as an explicit opt-in.
-    Neither axis implies the other; e.g. auto prompts + manual mode still
-    consults the manual matrix, and deny prompts + bypassPermissions still
-    enforces settings deny rules (deny > ask > allow).
-
-  Mapping to Claude Code permission modes (approximate):
-    ommd --permission-prompts user   ~ CC default / interactive prompting
-    ommd --permission-prompts auto   ~ CC bypassPermissions (NOT "auto"):
-                                       everything allowed except deny rules.
-                                       WARNING: auto auto-approves ALL tool calls;
-                                       ommd has NO sandbox and NO path isolation —
-                                       readable paths outside the cwd (including
-                                       ~/.config/ credential paths) are NOT protected.
-                                       NOTE: ommd auto != CC auto — ommd has
-                                       NO classifier safety net; it approves
-                                       unconditionally (modulo deny rules).
-    ommd --permission-prompts deny   ~ CC dontAsk: never prompt; unmatched
-                                       calls are denied.
-
-  Permission decision order: deny rules > ask rules > allow rules > mode default.
-  - deny rules always win, including under bypassPermissions.
-  - ask rules: interactive -> prompt; non-interactive -> deny.
-  - Settings parse failure is fail-closed: permissions-related calls are
-    denied (interactive sessions fall back to per-call prompts).
-
-  KNOWN LIMITATION (FR-153-06, deferred to M3): composite commands are NOT
-  split. A rule like `Bash(git stash)` can be bypassed with `cd x && git stash`.
-  Do NOT treat ommd deny rules as a hard boundary for composite commands.
-
-  Bash has NO OS-level sandbox: a permitted Bash call runs with your full
-  user privileges. See docs/sandbox-settings-draft.md for the (draft only,
-  not enforced) `sandbox.filesystem.denyRead` soft check and its limits.
-
-SESSION SCRATCHPAD (REQ-197)
-
-  ommd provides each session a dedicated scratchpad directory for intermediate
-  products (drafts, scratch scripts, temporary output), so the model does not
-  need to write into the project worktree or /tmp.
-
-  - Path: <root>/ommd-<uid>/<slug>/<session-id>/scratchpad/
-      <root> = OMMD_TMPDIR (if set and non-empty), else ${TMPDIR:-/tmp} (Unix)
-             / %TEMP% (Windows).
-      <slug> = cwd with every non-[A-Za-z0-9] char replaced by `-`.
-      <session-id> = the session UUID (~/.moda/sessions/<id>.messages.jsonl).
-  - ommd-<uid> is created with mode 0700 owned by the current user.
-  - Reads/writes inside the scratchpad do not trigger permission prompts
-    (user deny rules still take precedence; plan mode allows scratchpad writes).
-  - Lifecycle: scratchpad lives for the session; it is cleared together with
-    session data by purge/retention sweep (REQ-069/REQ-176), not by this REQ.
-    OS /tmp cleanup may remove it earlier (documented limitation, not a defect).
-  - OMMD_TMPDIR overrides the root; an unwritable root degrades gracefully
-    (one stderr warning, no panic, session continues).
-  - Hooks: PreToolUse/Stop stdin JSON includes "scratchpad_dir"; Bash tool
-    subprocesses get OMMD_SCRATCHPAD_DIR=<path>.
-  - `--bare`: omits the scratchpad notice from the system prompt only; the
-    mechanism (directory, env, hook field, permission exemption) still runs.
-NON-INTERACTIVE (-p / --print, REQ-012)
-
-  ommd -p "your question" runs non-interactively: the prompt is assembled from
-  positional arguments (or stdin when no positional prompt is given and stdin
-  is not a terminal) and the response is printed to stdout.
-
-  -p / --print is a boolean flag. The legacy form `--print <value>` still
-  works but is DEPRECATED: it prints a warning on stderr and will be removed
-  in 0.3.0. Use `ommd -p "<prompt>"` instead.
-
-  --output-format <text|json|stream-json>   (default: text)
-      text        plain answer text (default)
-      json        a single JSON object on stdout: result, session_id,
-                  is_error, subtype, num_turns, duration_ms, usage, ...
-      stream-json newline-delimited JSON events: system (init) ->
-                  assistant/user/stream_event* -> result (final).
-
-  --include-partial-messages
-      Also emit raw SSE stream_event events. Only valid with
-      --output-format stream-json; otherwise exits with code 2.
-
-  NOTE (--print deny default & answer trustworthiness):
-  With the default `--print` deny mode, tool calls are rejected without
-  prompting; the model may still emit an answer, but it may be UNVERIFIED
-  by any tool. ommd currently reports denials only as human-readable text
-  on stderr; consumers can only string-match. Neither --output-format json
-  (result envelope: type/subtype/is_error/result/session_id/usage/...) nor
-  stream-json carries structured denial information — a denied tool call
-  appears only as a tool_result with is_error: true and human-readable
-  text. Structured denial surfacing (e.g. Claude Code's permission_denials)
-  is a new feature tracked as a separate REQ and is NOT available today.
-
-  Environment: OMMD_NONINTERACTIVE=1 is set in the environment of the
-  non-interactive run (visible to tool subprocesses).
-  "#;
 #[derive(Debug, clap::Parser)]
 #[command(bin_name = "ommd", author, version = ommd_version(), about, long_about = None, disable_version_flag = true)]
 #[command(after_long_help = AFTER_LONG_HELP)]
@@ -171,8 +78,7 @@ pub struct Args {
     /// Download a plugin .zip from the specified URL and load it for this session
     #[arg(long, value_name = "URL")]
     pub(crate) plugin_url: Option<String>,
-    /// --tools flag to specify which built-in tools to make available.
-    // 型別寫成 std::vec::Vec：clap derive 看到字面 `Vec<T>` 會當成多值（元素 String），與 parse_tools 回傳的 Vec<String> 不符而 panic（REL-v0.1.4）
+    /// --tools flag：要開放的內建工具清單；`std::vec::Vec<String>`（clap derive 將 `Vec<T>` 視為多值，見 parse_tools，REL-v0.1.4）。
     #[arg(long, value_name = "TOOLS", value_parser = crate::tools::parse_tools)]
     pub(crate) tools: Option<std::vec::Vec<String>>,
     /// Disable all slash commands
@@ -181,12 +87,7 @@ pub struct Args {
 /// Deprecated: interactive mode is now the default. Kept as an alias (Claude Code parity)
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) interactive: bool,
-    /// Print the response to stdout and exit (non-interactive). The prompt is taken
-    /// from positional PROMPT arguments, or from stdin when none are given and stdin
-    /// is not a terminal. Deprecated form `--print <value>` still works with a warning.
-    /// Non-interactive: implies `--permission-prompts deny` unless overridden
-    /// (tool calls are rejected without prompting).
-    /// Paste collapsing is disabled in `--print`/non-interactive mode (REQ-201 OQ-4).
+    /// Print the response to stdout and exit (non-interactive); prompt from PROMPT arguments or stdin when none given and stdin is not a terminal. `--print <value>` deprecated (warning); non-interactive implies `--permission-prompts deny`; paste collapsing disabled (REQ-201 OQ-4).
     #[arg(short = 'p', long, action = clap::ArgAction::SetTrue)]
     pub(crate) print: bool,
     /// JSON Schema file path used to validate CLI input/output (REQ-019).
@@ -196,9 +97,9 @@ pub struct Args {
     /// File 0600 / directory 0700 (REQ-201 FR-201-05, OQ-2).
     #[arg(long)]
     pub(crate) paste_cache_dir: Option<std::path::PathBuf>,
-    /// Maximum number of agentic loop turns (iterations) before the loop stops.
-    /// Applies to `--print` mode only; interactive mode rejects this flag with
-    /// exit code 2 and directs the user to `-p` or `OMMD_MAX_ITERATIONS`.
+    /// Maximum number of agentic loop turns before the loop stops.
+    /// Applies to `--print` mode only; interactive rejects with exit code 2, use `-p`
+    /// or `OMMD_MAX_ITERATIONS`.
     #[arg(long, value_name = "N")]
     pub(crate) max_turns: Option<u32>,
     /// Maximum tokens the model may generate (REQ-015).
@@ -219,11 +120,8 @@ pub struct Args {
     /// Comma-separated list of setting sources to load (user,project,local)
     #[arg(long)]
     pub(crate) setting_sources: Option<String>,
-    /// Fallback model chain for this invocation, comma-separated (e.g. `--fallback-model b,c`).
-    /// Overrides the settings `fallbackModel` chain for this session only. Same parsing
-    /// rules as the settings key (entries trimmed, invalid entries dropped with a
-    /// warning, `"default"` expands to the settings primary model). If nothing valid
-    /// remains, the settings chain (if any) applies.
+    /// Fallback model chain, comma-separated (`--fallback-model b,c`); overrides
+    /// settings `fallbackModel` for this session (invalid entries dropped).
     #[arg(long = "fallback-model", value_name = "MODELS")]
     pub(crate) fallback_model: Option<String>,
     /// List model ids offered by the configured endpoint, one per line, then exit
@@ -232,11 +130,9 @@ pub struct Args {
     /// Initial prompt for interactive mode: sent as the first message (e.g. ommd "your question")
     #[arg(value_name = "PROMPT", num_args = 0..)]
     pub(crate) prompt: Vec<String>,
-
     /// Append custom text to the system prompt
     #[arg(long)]
     pub(crate) append_system_prompt: Option<String>,
-
     /// REQ-197-03: bare mode—minimal system prompt with zero extra injection.
     /// The scratchpad mechanism (directory creation, permission exemption,
     /// `OMMD_SCRATCHPAD_DIR` env, hook `scratchpad_dir` field) still operates;
@@ -296,7 +192,6 @@ pub struct Args {
     /// (REQ-058 / AC-058-02).
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_chrome: bool,
-
     /// Do not persist session state to disk; the session is lost on exit and cannot be resumed
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) no_session_persistence: bool,
@@ -338,11 +233,14 @@ pub struct Args {
     #[arg(long, value_name = "MODE", value_parser = parse_permission_mode)]
     pub(crate) permission_mode: Option<PermissionMode>,
 
-    /// Safe mode: disable all custom configuration (settings, plugins, keybindings, hooks, skills) and run with factory defaults
+    /// Safe mode：停用所有自訂設定（settings、plugins、keybindings、hooks、skills）。
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
-    /// Path to an MCP server configuration JSON file ({"mcpServers": {...}})
+    /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
+    #[arg(long, value_name = "WINDOW")]
+    pub(crate) autocompact: Option<String>,
+    /// Path to MCP server config JSON file ({"mcpServers": {...}}).
     #[arg(long, value_name = "PATH")]
     pub(crate) mcp_config: Option<String>,
 
@@ -358,12 +256,11 @@ pub struct Args {
     #[arg(long)]
     pub(crate) tmux: bool,
 
-    /// Dry-run mode: simulate MCP server execution without actually running commands
+    /// Dry-run mode: simulate MCP server execution without actually running commands.
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) dry_run: bool,
 
-    /// Create a git worktree for this session and run inside it.
-    /// Optionally takes a name; if omitted, a unique name is auto-generated.
+    /// Create a git worktree for this session and run inside it (optional name).
     #[arg(short = 'w', long, value_name = "NAME", num_args = 0..=1)]
     pub(crate) worktree: Option<Option<String>>,
 
@@ -428,7 +325,6 @@ pub(crate) fn parse_permission_mode(s: &str) -> Result<PermissionMode, String> {
         )),
     }
 }
-
 /// Validate a user-supplied worktree name: ASCII alphanumerics plus '-', '_' and '.',
 /// no leading/trailing '.', no "..", no ".lock" suffix (invalid as a git ref component).
 pub(crate) fn validate_worktree_name(name: &str) -> Result<(), String> {
@@ -469,7 +365,6 @@ pub(crate) fn validate_session_name(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-
 /// REQ-196：`--max-turns` 僅 `--print` 模式可用；`print` 為 true 時把 `N` 寫入 `OMMD_MAX_ITERATIONS`；純互動模式下印出錯誤並 `exit 2`，指引使用者改用 `-p` 或 `OMMD_MAX_ITERATIONS`。
 pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
     if print {
@@ -484,7 +379,6 @@ pub(crate) fn apply_max_turns(print: bool, max_turns: Option<u32>) {
         std::process::exit(2);
     }
 }
-
 /// `--settings` 的 file-or-json 解析（Claude Code parity：main.rs 僅保留分派）。
 /// JSON 物件字串寫入臨時檔案，作為 custom（最高優先級）settings source 載入；
 /// 否則原樣回傳為檔案路徑。在 tokio 執行緒啟動前由 main.rs 呼叫。
@@ -513,6 +407,9 @@ fn resolve_settings_file(value: &Path) -> PathBuf {
     value.to_path_buf()
 }
 
+#[cfg(test)]
+mod tests;
+
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum Commands {
     /// Forward a prompt to a subagent
@@ -525,17 +422,37 @@ pub(crate) enum Commands {
         task_id: Option<String>,
         #[arg(long)]
         metadata: Option<String>,
+        /// 呼叫此子代理的 tool_use id；與 `--forward-subagent-text` 併用時標記為 `parent_tool_use_id`（未給則為 null）。
+        #[arg(long)]
+        parent_tool_use_id: Option<String>,
     },
+    /// 受理程式執行（REQ-108）：`[path]` 將該程式加入允許清單；省略則列出最近變更的程式。
+    AcceptProgram { #[arg(value_name = "PATH")] path: Option<PathBuf> },
     /// Prompt an agent by name or label
     AgentPrompt(AgentPromptArgs),
+    /// 列出所有背景會話（REQ-104 FR-104-01；對標 `claude agents`）。
+    Agents,
+    /// 附加至指定的背景會話（REQ-104 FR-104-02；對標 `claude attach`）。
+    Attach { id: String },
     #[command(subcommand)]
     AutoMode(crate::commands::auto_mode::AutoModeCommands),
+    /// 顯示／設定自動壓縮視窗（REQ-094 / `ommd autocompact`）。
+    Autocompact {
+        /// 保留比例（`50%`）或 token 數（`100000`、`500k`）；`0` 關閉，`auto` 還原預設；
+        /// 省略則顯示目前值，不變更設定。
+        #[arg(value_name = "VALUE")]
+        value: Option<String>,
+    },
     /// Manage subagents
     #[command(subcommand)]
     Subagent(SubagentCommands),
     /// Manage Herdr agent instances
     #[command(subcommand)]
     Instance(InstanceCommands),
+    /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop`）。
+    Kill { id: String },
+    /// 顯示指定背景會話的日誌輸出（REQ-104 FR-104-03；對標 `claude logs`）。
+    Logs { id: String },
     /// Manage MCP servers
     #[command(subcommand)]
     Mcp(McpCommands),
@@ -558,10 +475,25 @@ pub(crate) enum Commands {
     Background(BackgroundCommands),
     /// 建立／列出／還原檔案檢查點（REQ-074）。
     Checkpoint(CheckpointArgs),
+    /// Checkpointing / rewind management (REQ-074 / FR-074-01～08).
+    /// Visualize current context window usage as a colored grid (REQ-080).
+    Context {
+        /// Pass `all` to expand the per-item breakdown (default: compressed grid).
+        #[arg(value_name = "MODE")]
+        mode: String,
+    },
     /// Diagnose installation health (REQ-065).
     Doctor,
+    /// 列出可註冊的 hook 事件（REQ-109 AC-109-06；`ommd hooks --help`）。
+    Hooks,
     /// Purge local project data (REQ-069).
     Purge(PurgeArgs),
+    /// Show a one-line summary of the session's progress (REQ-092).
+    Recap,
+    /// 重新生成指定的背景會話；未指定 id 則重新生成最後一個會話（REQ-104 FR-104-06；對標 `claude respawn`）。
+    Respawn { id: Option<String> },
+    /// 移除指定的背景會話（REQ-104 FR-104-05；對標 `claude rm`）。
+    Rm { id: String },
     /// 自我更新：查詢並安裝較新版本（REQ-072）。`upgrade` 為別名。
     #[command(alias = "upgrade")]
     Update,
@@ -577,8 +509,24 @@ pub(crate) enum Commands {
         #[arg(short = 'y', long, num_args = 0..=1, value_name = "DIGEST")]
         yes: Option<Option<String>>,
     },
+    Insights(InsightsArgs),
+    /// 安裝 Claude Code 原生建置（REQ-102）：`[target]` 為 stable、latest 或版本號。
+    Install(InstallArgs),
+    Keybindings,
+    /// Sandbox (REQ-073): shell 命令 FS/網路隔離、憑證遮罩、excludedCommands、failIfUnavailable。
+    Sandbox(SandboxArgs),
+    /// 設定與查詢 statusLine（REQ-076 / FR-076-05）。
+    StatusLine(StatusLineArgs),
+    /// 停止指定的背景會話（REQ-104 FR-104-04；對標 `claude stop|kill`）。
+    Stop { id: String },
+    /// Vim 編輯模式狀態查詢與會話內切換（REQ-077）。
+    Vim(VimArgs),
+    /// Session 用量與預估花費（REQ-081）。`/cost` 與 `/stats` 為別名。
+    #[command(alias = "cost", alias = "stats")]
+    Usage(UsageArgs),
+    /// 管理超額用量額度（REQ-081）。非互動模式下不發請求。
+    UsageCredits,
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum PluginCommands {
     /// Install a plugin
@@ -592,6 +540,10 @@ pub(crate) enum PluginCommands {
         /// Force reinstallation
         #[arg(long, action = clap::ArgAction::SetTrue)]
         force: bool,
+        /// Output the install result as JSON, including `commandPrinted` and
+        /// `commandFailed` (REQ-121)
+        #[arg(long, action = clap::ArgAction::SetTrue)]
+        json: bool,
     },
     /// List installed plugins
     List {
@@ -735,7 +687,6 @@ pub(crate) enum PluginCommands {
         options: Option<String>,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum MarketplaceSubcommands {
     /// Search for plugins in the marketplace
@@ -754,7 +705,6 @@ pub(crate) enum MarketplaceSubcommands {
         plugin: String,
     },
 }
-
 #[derive(Debug, clap::Subcommand)]
 pub(crate) enum InstanceCommands {
     /// List all Herdr instances

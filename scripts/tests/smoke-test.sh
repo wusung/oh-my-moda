@@ -163,6 +163,7 @@ chk "S4 reply_section 取最後一個 ## Reply 之後"           u "[ \"\$(reply
 echo "== S5 lib-roles.sh：backlog 查詢（經假 rg）"
 chk "S5 pending_count＝1"                                 u '[ "$(pending_count)" = 1 ]'
 chk "S5 redo_ids＝ZT-904"                                 u '[ "$(redo_ids)" = "ZT-904 " ]'
+chk "S5 redo_next：已派（.redo 開工紀錄）→ 不重派；之後 PR 紀錄歸檔（lead 作廢 task PR，2026-12-17 SA-180）→ 重派 ZT-904"  u 'm=$COORD/.redo-ZT-904; a=$HANDOFF_DIR/archive/ZT-904-merge-platform-pr9.md; mkdir -p "${a%/*}"; [ "$(redo_next)" = ZT-904 ] || exit 1; echo $(( $(date +%s) - 100 )) > "$m"; r1=$(redo_next); echo x > "$a"; r2=$(redo_next); touch -d @$(( $(date +%s) - 200 )) "$a"; r3=$(redo_next); rm -f "$m" "$a"; [ -z "$r1" ] && [ "$r2" = ZT-904 ] && [ -z "$r3" ]'
 chk "S5 backlog_status ZT-901＝Deployed、ZT-903＝Pending"  u '[ "$(backlog_status ZT-901)" = Deployed ] && [ "$(backlog_status ZT-903)" = Pending ]'
 
 echo "== S6 lib-roles.sh：herdr 狀態判讀（假 herdr）"

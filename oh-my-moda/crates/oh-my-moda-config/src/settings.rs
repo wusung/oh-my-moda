@@ -6,13 +6,20 @@ use std::collections::HashSet;
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
-
-mod checkpoint;
 mod context;
+pub mod keybindings;
+pub mod sandbox;
+pub mod plugin_redirects;
+pub mod checkpoint;
 mod worktree;
+pub mod vim;
+pub mod statusline;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
-pub use checkpoint::CheckpointSettings;
 pub use context::ContextSettings;
+pub use crate::settings::plugin_redirects::PluginRedirectsSettings;
+pub use crate::settings::sandbox::SandboxSettings;
+pub use crate::settings::vim::{EditorMode, VimSettings};
+pub use crate::settings::checkpoint::CheckpointSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
 use crate::permission_gate;
@@ -47,10 +54,8 @@ where
         ToolsValue::Seq(seq) => Ok(Some(seq)),
     }
 }
-
 /// Default model endpoint when nothing else is configured.
 pub const DEFAULT_MODEL_ENDPOINT: &str = "http://127.0.0.1:4000";
-
 /// Read the `env` object from `~/.claude/settings.json` (Claude Code style).
 ///
 /// Returns an empty map when the file or the `env` key is missing or invalid.
@@ -75,7 +80,6 @@ fn claude_settings_env() -> HashMap<String, String> {
     }
     map
 }
-
 /// Look up `key` (an `OMMD_*` name) in the process environment — new name first,
 /// then its legacy `OMD_*`／`ANTHROPIC_*` aliases with a once-per-process warning —
 /// then in `~/.claude/settings.json`'s `env` block (deprecated fallback; the file
@@ -98,7 +102,6 @@ fn env_or_claude(key: &str) -> Option<String> {
     }
     None
 }
-
 /// Configuration settings for ommd
 #[derive(Debug, Deserialize, Clone)]
 pub struct Settings {
@@ -117,18 +120,30 @@ pub struct Settings {
     /// Skills configuration
     #[serde(default)]
     pub skills: SkillsSettings,
+    /// `pluginRedirects` 受管理設定：外掛 ID 到受管理市集副本的導向對應（REQ-267）。
+    #[serde(default)]
+    #[serde(rename = "pluginRedirects")]
+    pub plugin_redirects: PluginRedirectsSettings,
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
-    /// Checkpoint configuration (REQ-074：檢查點建立、列表、還原）。
-    #[serde(default)]
-    pub checkpoint: CheckpointSettings,
     /// Worktree configuration (REQ-189).
     #[serde(default)]
     pub worktree: WorktreeSettings,
     /// Sandbox configuration (FR-153-17/18 Phase 1：denyRead 軟檢查規格草案)
     #[serde(default)]
     pub sandbox: SandboxSettings,
+    /// Vim editor mode configuration (REQ-077 / FR-077-01～06).
+    #[serde(default)]
+    pub vim: VimSettings,
+    /// Checkpointing/rewind configuration (REQ-074 / FR-074-01～08).
+    #[serde(default)]
+    pub checkpoint: CheckpointSettings,
+    /// Status line configuration (REQ-076 / FR-076-01；`settings.json` 的
+    /// `statusLine` 區段；使用者層與專案層皆生效，未設定則停用）。
+    #[serde(default)]
+    #[serde(rename = "statusLine")]
+    pub statusline: statusline::StatusLineSettings,
     /// settings（尤其 permissions 區段）解析失敗時為 true：權限相關呼叫一律拒絕
     /// （互動且 prompts==user 時退回逐次詢問）。不寫回磁碟。
     #[serde(skip)]
@@ -155,20 +170,23 @@ pub struct Settings {
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub tools: Option<Vec<String>>,
-
     /// Allowed tools list (from `--allowed-tools` CLI).
     /// None means no allowlist restriction (all tools allowed unless denied).
     /// Some(Vec) means only these tools are allowed (after applying denylist).
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub allowed_tools: Option<Vec<String>>,
-
     /// Disallowed tools list (from `--disallowed-tools` CLI).
     /// None means no denylist restriction.
     /// Some(Vec) means these tools are disallowed.
     #[serde(default)]
     #[serde(deserialize_with = "deserialize_tools")]
     pub disallowed_tools: Option<Vec<String>>,
+    /// Selected output style (REQ-075). `None` means Default. Written to
+    /// `.claude/settings.local.json` by `/output-style`.
+    #[serde(default)]
+    #[serde(rename = "outputStyle")]
+    pub output_style: Option<String>,
     #[serde(default, rename = "autoMode")]
     pub auto_mode: AutoModeSettings,
     #[serde(skip)]
@@ -176,7 +194,6 @@ pub struct Settings {
     #[serde(skip)]
     pub disable_auto_gate: permission_gate::GateState,
 }
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -185,10 +202,13 @@ impl Default for Settings {
             keybindings: KeybindingsSettings::default(),
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
+            plugin_redirects: PluginRedirectsSettings::default(),
             context: ContextSettings::default(),
-            checkpoint: CheckpointSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
+            vim: VimSettings::default(),
+            checkpoint: CheckpointSettings::default(),
+            statusline: statusline::StatusLineSettings::default(),
             permissions_fail_closed: false,
                 fail_closed_source: None,
                 disable_auto_mode: permission_gate::GateValue::default(),
@@ -199,12 +219,12 @@ impl Default for Settings {
                 allowed_tools: None,
                 disallowed_tools: None,
                 auto_mode: AutoModeSettings::default(),
+                output_style: None,
                 disable_bypass_gate: permission_gate::GateState::default(),
                 disable_auto_gate: permission_gate::GateState::default(),
         }
     }
 }
-
 /// REQ-175：單一 settings 層中 policy 四鍵的原始解析結果。
 /// `None` = 該層未出現此鍵；`Some(Err(()))` = 型別錯誤（視同未設＋警告）；`Some(Ok(v))` = 有效值。
 #[derive(Debug, Clone, Default)]
@@ -231,7 +251,6 @@ fn take_policy_keys(obj: &serde_json::Map<String, serde_json::Value>) -> PolicyR
         enforce_available_models: get(obj, "enforceAvailableModels"),
     }
 }
-
 /// Default 模型（無 settings `model.name`）的 base 值：`OMMD_MODEL`（含 `~/.claude/settings.json`
 /// `env` 後備）解析後，再對裸字串別名（opus／sonnet／haiku）展開為對應的
 /// `OMMD_DEFAULT_*_MODEL`（語意同 [`resolve_model_alias`]：別名先展開、policy 再作用於
@@ -270,7 +289,6 @@ fn resolve_model_alias(model: &ModelSettings) -> String {
         }
     }
 }
-
 #[derive(Debug, Clone, Default)]
 pub struct ModelSettings {
     /// The default model to use. If empty, we use the moda model.
@@ -284,7 +302,6 @@ pub struct ModelSettings {
     /// 物件形式 `{name: ...}` 不解析 alias)。
     pub from_bare_string: bool,
 }
-
 /// `model` accepts either a bare string (Claude Code writes `"model": "opus"`)
 /// or an object (`{"name": ..., "endpoint": ..., "api_key": ...}`).
 /// A string maps to `ModelSettings { name, ..Default::default() }`.
@@ -309,7 +326,6 @@ impl<'de> Deserialize<'de> for ModelSettings {
                 api_key: String,
             },
         }
-
         match ModelRepr::deserialize(deserializer)? {
             ModelRepr::String(name) => Ok(ModelSettings {
                 name,
@@ -326,11 +342,9 @@ impl<'de> Deserialize<'de> for ModelSettings {
         }
     }
 }
-
 fn default_plans_directory() -> String {
     "~/.moda/plans".to_string()
 }
-
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct PermissionsSettings {
     /// Permission mode for the agent.
@@ -348,6 +362,9 @@ pub struct PermissionsSettings {
     /// List of commands requiring interactive confirmation (命中即詢問；非互動環境拒絕)。
     #[serde(default)]
     pub ask: Vec<String>,
+    /// REQ-128 `permissions.denyInsteadOfPrompting`：true 將等待提示的呼叫改為直接拒絕，回合繼續。
+    #[serde(default, rename = "denyInsteadOfPrompting")]
+    pub deny_instead_of_prompting: bool,
     #[serde(default)]
     #[serde(rename = "disableBypassPermissionsMode")]
     pub disable_bypass_permissions_mode: permission_gate::GateValue,
@@ -361,13 +378,11 @@ pub struct PermissionsSettings {
     #[serde(default)]
     pub block_writes_outside_working_directories: bool,
 }
-
 #[derive(Debug, Deserialize, Clone, Default)]
 pub struct KeybindingsSettings {
     /// Keybindings are a map from action to key sequence.
     pub bindings: HashMap<String, String>,
 }
-
 /// Claude Code settings.json layout: the top-level `hooks` object maps event
 /// names (e.g. "PreToolUse", "Stop") directly to matcher groups:
 /// `{"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "..."}]}]}}`
@@ -378,7 +393,6 @@ pub struct HooksSettings {
     /// Map from event name to matcher groups.
     pub hooks: HashMap<String, Vec<HookMatcher>>,
 }
-
 /// Default matcher: matches every tool (`*`).
 fn default_hook_matcher() -> String {
     "*".to_string()
@@ -387,7 +401,6 @@ fn default_hook_matcher() -> String {
 fn default_hook_type() -> String {
     "command".to_string()
 }
-
 /// One matcher group for a hook event. `matcher` is a regex searched against
 /// the (Claude Code style) tool name; missing/empty means match everything.
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -407,7 +420,6 @@ impl Default for HookMatcher {
         }
     }
 }
-
 /// A single hook command entry (`{"type": "command", "command": "..."}`).
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 pub struct HookCommand {
@@ -446,7 +458,6 @@ pub enum PermissionMode {
     /// DontAsk (legacy name).
     DontAsk,
 }
-
 /// Who answers permission prompts for the agent.
 ///
 /// This is independent of [`PermissionMode`]: the mode decides *whether* a
@@ -513,24 +524,6 @@ impl SkillsSettings {
         true
     }
 }
-
-/// Sandbox configuration（FR-153-17/18 Phase 1，規格草案，非 OS 強制）。
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct SandboxSettings {
-    #[serde(default)]
-    pub filesystem: SandboxFilesystem,
-}
-
-/// `sandbox.filesystem`：目前僅定義 denyRead（路徑前綴清單）。
-#[derive(Debug, Deserialize, Clone, Default)]
-pub struct SandboxFilesystem {
-    /// 禁止 Bash 命令字串中出現的路徑前綴（絕對路徑或 `~` 開頭）。
-    /// 比對為「詞法正規化後的元件前綴」；命中即拒絕該呼叫。
-    /// 這是軟邊界，不是 OS 層強制隔離（FR-153-18 Phase 1 聲明）。
-    #[serde(rename = "denyRead", default)]
-    pub deny_read: Vec<String>,
-}
-
 /// settings 檔案的分段解析結果：每個 section 獨立解析（FR-153-13）。
 /// `failures` 記錄各 section 的失敗原因（已去除可能夾帶的檔案內容）；
 /// `fail_closed` 為 true 代表 permissions 或 sandbox section 解析失敗。
@@ -698,7 +691,6 @@ fn sanitize_parse_error(msg: &str) -> String {
 
 impl Settings {
     /// Load settings, honoring safe mode.
-    ///
     /// In safe mode, **no** custom configuration is read from disk:
     /// no settings files (`ommd.json`/`.claude/settings.json`/`~/.ommd/settings.json`/`~/.claude/settings.json`,
     /// `OMMD_SETTINGS_FILE`), no keybindings, no hooks, no skills paths, no custom model.
@@ -904,11 +896,14 @@ impl Settings {
         let keybindings = section!("keybindings", KeybindingsSettings);
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
+        let plugin_redirects = section!("pluginRedirects", PluginRedirectsSettings);
         let context = section!("context", ContextSettings);
-        let checkpoint = section!("checkpoint", CheckpointSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
+        let checkpoint = section!("checkpoint", CheckpointSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
+        let output_style = section!("outputStyle", Option<String>);
+        let vim = section!("vim", VimSettings);
         let model_policy_raw = take_policy_keys(&obj);
         let fallback = parse_fallback_value(obj.get("fallbackModel"));
 
@@ -922,11 +917,14 @@ impl Settings {
             keybindings,
             hooks,
             skills,
+            plugin_redirects,
             context,
-            checkpoint,
             worktree,
             sandbox,
+            checkpoint,
             auto_mode,
+            output_style,
+            vim,
             permissions_fail_closed: fail_closed,
             fail_closed_source: fail_closed.then(|| path.display().to_string()),
             // REQ-173：頂層 `disableAutoMode`（GateValue 反序列化不會失敗：任何值皆歸類）
@@ -939,8 +937,6 @@ impl Settings {
         Ok(ParsedSettings { settings, failures, fail_closed, fallback })
     }
 
-    /// Get the effective model name.
-    ///
     /// Fallback chain: `model.name` in settings → `OMMD_MODEL` (env, then
     /// `~/.claude/settings.json` `env`; legacy `ANTHROPIC_MODEL` honored with a warning) → `"moda"`.
     ///
@@ -1228,7 +1224,6 @@ fn merge_and_validate(
         (None, Some((_, _, m, _))) => m.clone(),
         (None, None) => Settings::default(),
     };
-
     // REQ-174 FR-174-04（PM OQ-1 裁決）：fallbackModel 整體取代、不拼接。
     // managed 層（若有效鏈非空）勝出；否則 file 層；否則未設。
     // 兩層的解析警告都會向上傳遞。
@@ -1242,7 +1237,6 @@ fn merge_and_validate(
         .or_else(|| file_layer.as_ref().and_then(|f| effective_chain(&f.3)))
         .map(|chain| expand_fallback_defaults(chain, &settings.model_name()));
     settings.fallback_model = effective;
-
     let mut issues = Vec::new();
     let mut valid_allow = Vec::new();
     let mut valid_deny = Vec::new();
@@ -1300,7 +1294,6 @@ fn merge_and_validate(
         None
     };
     settings.tools = tools;
-
     // Merge allowed_tools: managed overrides file, if both are None then None.
     let allowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.allowed_tools.clone()
@@ -1310,7 +1303,6 @@ fn merge_and_validate(
         None
     };
     settings.allowed_tools = allowed_tools;
-
     // Merge disallowed_tools: managed overrides file, if both are None then None.
     let disallowed_tools = if let Some((_, _, m, _)) = managed.as_ref() {
         m.disallowed_tools.clone()
@@ -1320,7 +1312,8 @@ fn merge_and_validate(
         None
     };
     settings.disallowed_tools = disallowed_tools;
-
+    // REQ-267：pluginRedirects 以 managed 層為準，file 層僅在無 managed 時生效（NFR-267-01）。
+    settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_else(|| file_layer.as_ref().map(|(_, _, f, _)| f.plugin_redirects.clone()).unwrap_or_default());
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
         let (kept, removed) =
@@ -1391,7 +1384,7 @@ impl SettingsReport {
 /// managed settings 的路徑：`$OMMD_MANAGED_SETTINGS_FILE` 優先
 /// （舊名 `OMD_MANAGED_SETTINGS_FILE` 後備，命中時警告一次），
 /// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
-fn resolve_managed_settings() -> Option<(String, PathBuf)> {
+pub(crate) fn resolve_managed_settings() -> Option<(String, PathBuf)> {
     if let Some(f) = crate::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE") {
         return Some(("managed".to_string(), PathBuf::from(f)));
     }
@@ -1416,7 +1409,7 @@ fn is_user_claude_settings(path: &Path) -> bool {
 
 /// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
-fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
+pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     // Custom settings file (from OMMD_SETTINGS_FILE) always has highest priority
     if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {
@@ -1438,7 +1431,7 @@ fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
         for f in ["ommd.json", "ommd.yaml", "ommd.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
-        for f in [".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
+        for f in [".claude/settings.local.json", ".claude/settings.json", ".claude/settings.yaml", ".claude/settings.yml"] {
             out.push(("project".to_string(), PathBuf::from(f)));
         }
     }
@@ -1532,6 +1525,5 @@ fn push_inspected(
         }
     }
 }
-
 #[cfg(test)]
 mod tests;

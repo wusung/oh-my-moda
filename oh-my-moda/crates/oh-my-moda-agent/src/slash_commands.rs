@@ -1,7 +1,10 @@
 use crate::agent::Agent;
 use crate::skills::{self, SkillDefinition};
 use crate::subagent::{IsolationMode, SubagentManager};
+use oh_my_moda_config::permission_rules::writable_settings_path;
 use oh_my_moda_config::settings::{inspect_permission_rules, PermissionMode, Settings};
+use oh_my_moda_config::settings::statusline;
+use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE};
 use oh_my_moda_config::permission_rules::{self, AddOutcome, RuleList};
 use std::collections::HashMap;
 use std::borrow::Borrow;
@@ -10,6 +13,7 @@ use uuid::Uuid;
 use anyhow::Result;
 use std::sync::{Arc, Mutex};
 use oh_my_moda_model::Model;
+use serde_json::{Map, Value};
 
 /// A skill that has been loaded (validated) in this session.
 struct LoadedSkill {
@@ -144,12 +148,17 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
+            "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
+            "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
+            "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
+            "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
+            "/statusline" => self.handle_statusline(parts, agent).await,
             "/teleport" => self.handle_teleport_subcommand(parts, agent).await,
             _ => Ok(Some(format!("Unknown command: {}", parts[0]))),
         }
@@ -244,31 +253,78 @@ impl SkillManager {
                 "auto" => PermissionMode::Auto,
                 _ => return Err(anyhow::anyhow!("Invalid permission mode: {}", parts[1])),
             };
-            // We cannot modify the settings directly because it's in an Arc.
-            // In a real implementation, we would update the settings and possibly persist them.
-            // For now, we just return a message indicating what would happen.
-            Ok(Some(format!("Permission mode would be set to: {:?}", new_mode)))
+            agent.plan_mode.set(new_mode);
+            Ok(Some(format!("Permission mode set to: {:?}", new_mode)))
         } else {
             Ok(Some("Too many arguments for /permission-mode".to_string()))
         }
     }
 
+    /// Handle the /output-style command (REQ-075 / FR-075-02).
+    /// No args: list available styles, marking the current one.
+    /// With arg: switch style (case-insensitive), persist to .claude/settings.local.json.
+    async fn handle_output_style(&mut self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        if parts.len() == 1 {
+            let mut out = String::from("Output styles (* = current):\n");
+            let current = agent.settings.output_style.as_deref().unwrap_or(DEFAULT_STYLE);
+            for style in agent.output_styles.list() {
+                let marker = if style.name == current { "* " } else { "  " };
+                let desc = style.description.as_deref().map(|d| format!(" — {}", d)).unwrap_or_default();
+                out.push_str(&format!("{}{}{}\n", marker, style.name, desc));
+            }
+            return Ok(Some(out));
+        }
+        let requested = parts[1];
+        let name = match agent.output_styles.find(requested) {
+            Some(style) => style.name.clone(),
+            None => {
+                return Ok(Some(format!(
+                    "Unknown output style: {requested}. Run /output-style to list available styles."
+                )))
+            }
+        };
+        // `find` 的不可變借用在此已結束（name 只持有複製的字串）。
+        let mut settings = (*agent.settings).clone();
+        settings.output_style = Some(name.clone());
+        agent.settings = Arc::new(settings);
+        agent.output_styles.set_selected(Some(name.clone()));
+        if let Err(e) = Self::write_output_style_local_settings(&name) {
+            eprintln!("warning: failed to persist output style to .claude/settings.local.json: {e}");
+        }
+        Ok(Some(format!(
+            "Output style switched to {}. Takes effect on the next message.",
+            name
+        )))
+    }
+
+    /// Persist `outputStyle` to `.claude/settings.local.json` (REQ-075 / AC-075-01).
+    fn write_output_style_local_settings(value: &str) -> anyhow::Result<()> {
+        let path = PathBuf::from(".claude/settings.local.json");
+        if let Some(parent) = path.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)?;
+            }
+        }
+        let mut root = if path.exists() {
+            let content = std::fs::read_to_string(&path)?;
+            serde_json::from_str::<Map<String, Value>>(&content).unwrap_or_default()
+        } else {
+            Map::new()
+        };
+        root.insert("outputStyle".to_string(), Value::String(value.to_string()));
+        std::fs::write(&path, serde_json::to_string_pretty(&Value::Object(root))?)?;
+        Ok(())
+    }
+
     /// Handle the /plan command.
     async fn handle_plan(&self, parts: Vec<&str>, agent: &mut Agent) -> anyhow::Result<Option<String>> {
         if parts.len() == 1 {
-            // Toggle plan mode
-            if matches!(agent.settings.permissions.mode, PermissionMode::Plan) {
-                // Switch back to previous mode or default to Manual
-                // In a real implementation, we would store the previous mode
-                // For now, we'll switch to Manual mode
-                let mut settings = (*agent.settings).clone();
-                settings.permissions.mode = PermissionMode::Manual;
-                agent.settings = Arc::new(settings);
+            // Toggle plan mode via shared PlanModeState (FR-203-05).
+            if agent.plan_mode.get() == PermissionMode::Plan {
+                agent.plan_mode.set(PermissionMode::Manual);
                 Ok(Some("Plan mode disabled. Switched to manual mode.".to_string()))
             } else {
-                let mut settings = (*agent.settings).clone();
-                settings.permissions.mode = PermissionMode::Plan;
-                agent.settings = Arc::new(settings);
+                agent.plan_mode.set(PermissionMode::Plan);
                 Ok(Some("Plan mode enabled. You can now explore and create plans. Use ExitPlanMode to submit your plan for approval.".to_string()))
             }
         } else {
@@ -509,17 +565,51 @@ impl SkillManager {
         output
     }
 
+    /// Handle the /statusline command (REQ-076 / FR-076-05)。
+    /// `/statusline <描述>` 產生狀態列腳本並寫入 `statusLine` 設定；
+    /// `/statusline delete|clear|remove` 移除 `statusLine` 設定；
+    /// 不帶參數時顯示目前設定。
+    async fn handle_statusline(&self, parts: Vec<&str>, _agent: &mut Agent) -> anyhow::Result<Option<String>> {
+        let path = writable_settings_path();
+        let response = match parts.get(1).copied() {
+            None => match statusline::read_settings_object(&path) {
+                Ok(root) => match root.get("statusLine") {
+                    Some(sl) => format!("statusLine：{}", serde_json::to_string(sl)?),
+                    None => "目前未設定 statusLine。".to_string(),
+                },
+                Err(e) => format!("讀取 settings 失敗：{e}"),
+            },
+            Some("delete") | Some("clear") | Some("remove") => match statusline::remove_status_line(&path) {
+                Ok(true) => "statusLine 已從設定中移除。".to_string(),
+                Ok(false) => "設定中原本無 statusLine，無須移除。".to_string(),
+                Err(e) => format!("移除 statusLine 失敗：{e}"),
+            },
+            Some(desc) => match statusline::write_status_line(&path, desc) {
+                Ok(_) => format!("statusLine 已設定：{desc}"),
+                Err(e) => format!("寫入 statusLine 失敗：{e}"),
+            },
+        };
+        Ok(Some(response))
+    }
+
     /// Get help text for slash commands.
     fn get_help(&self) -> String {
         let mut help = String::from("Available slash commands:\n");
         help.push_str("  /help - Show this help message\n");
         help.push_str("  /exit, /quit - Exit the agent\n");
+        help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
         help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
+        help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
         help.push_str("  /config - Show current configuration\n");
+        help.push_str("  /context - Visualize context window usage as a colored grid (REQ-080)\n");
+        help.push_str("  /keybindings - Create or open ~/.claude/keybindings.json and list validation warnings (REQ-078)\n");
         help.push_str("  /permission-mode [mode] - Get or set permission mode\n");
+        help.push_str("  /plan - Toggle plan mode (readonly explore, write via ExitPlanMode approval)\n");
         help.push_str("  /permissions [list|add|remove] - List permission rules (invalid rules are marked) or add/remove one\n");
         help.push_str("  /skill-doctor - Show diagnostic information about loaded skills\n");
+        help.push_str("  /statusline <描述> - 設定狀態列腳本並寫入 statusLine（REQ-076）\n");
         help.push_str("  /agent ... - Manage subagents (see '/agent help')\n");
         help.push_str("  /skill ... - Manage and run skills (see '/skill help')\n");
         help
@@ -556,13 +646,14 @@ impl SlashCommandHandler {
         // Clone the Arc to avoid holding the lock across the await point
         let agent_clone = self.agent.clone();
         // Extract what we need from the agent while holding the lock
-        let (model, settings, subagent_manager, loaded_plugins) = {
+        let (model, settings, subagent_manager, loaded_plugins, history_recorder) = {
             let agent_lock = agent_clone.lock().expect("Failed to lock agent");
             (
                 agent_lock.model.clone(),
                 agent_lock.settings.clone(),
                 agent_lock.subagent_manager.clone(),
                 agent_lock.loaded_plugins.clone(),
+                agent_lock.history_recorder.clone(),
             )
         }; // lock is dropped here
 
@@ -570,6 +661,7 @@ impl SlashCommandHandler {
         let mut temp_agent = Agent::new(model, settings);
         temp_agent.subagent_manager = subagent_manager;
         temp_agent.loaded_plugins = loaded_plugins;
+        temp_agent.history_recorder = history_recorder;
 
         // Delegate to the temporary agent's handle_slash_command method.
         let result = temp_agent.handle_slash_command(input).await?;

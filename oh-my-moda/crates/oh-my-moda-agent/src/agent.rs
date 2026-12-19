@@ -1,12 +1,14 @@
 use oh_my_moda_model::traits::Model;
 use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
 use oh_my_moda_config::settings::Settings;
+use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
 use crate::AgenticLoop;
 use crate::scratchpad::Scratchpad;
 use crate::subagent::{AgentType, IsolationMode, ForwardTarget};
 use crate::slash_commands::SkillManager;
 use crate::plugin::LoadedPluginSet;
+use crate::plan_mode::{PlanModeState, PlanSeq};
 use uuid::Uuid;
 use anyhow::Error;
 use std::collections::HashMap;
@@ -22,6 +24,11 @@ pub struct Agent {
     pub tools: HashMap<String, Arc<dyn Tool>>,
     /// Application settings
     pub settings: Arc<Settings>,
+    /// Mutable plan-mode override shared with EnterPlanMode/ExitPlanMode tools
+    /// and observed by AgenticLoop for the plan-mode short-circuit (FR-203-02/03).
+    pub plan_mode: PlanModeState,
+    /// Loaded output styles (built-in + custom) and the current selection (REQ-075).
+    pub output_styles: OutputStyleSet,
     /// Manager for agent types and subagents.
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
@@ -65,12 +72,22 @@ pub struct Agent {
     /// REQ-071: forward subagent text/thinking blocks as assistant/user
     /// messages with `parent_tool_use_id` in stream-json output.
     pub forward_subagent_text: bool,
+    /// SA-053 / REQ-053：`--teleport` 傳送模式狀態，由 CLI 啟動時設定，
+    /// 或由互動式 `/teleport <session-id>` 切換時設定。
+    pub teleport_mode: bool,
+    /// SA-053：bare `/teleport` 要返回的原會話（啟動時已解析的會話，或上一次
+    /// `/teleport <session-id>` 切換前的會話）；None 表示無可返回的原會話。
+    pub teleport_origin: Option<Uuid>,
+    /// SA-053：目前傳送的目標會話。
+    pub teleport_current: Option<Uuid>,
+    pub goal: Option<crate::goal::GoalState>,
 }
 
 /// Get the ommd default tool set (bash-only plus non-overlapping built-in tools)
 fn get_ommd_default_tools(
     subagent_manager: Arc<crate::subagent::SubagentManager>,
     settings: Arc<Settings>,
+    plan_mode: PlanModeState,
 ) -> Vec<Arc<dyn Tool>> {
     vec![
         // Non-overlapping built-in tools (always available in ommd default)
@@ -87,8 +104,13 @@ fn get_ommd_default_tools(
         // Bash tool (core)
         Arc::new(BashTool::new()),
         // Plan mode tools
-        Arc::new(EnterPlanMode::new()),
-        Arc::new(ExitPlanMode::new(Arc::clone(&settings))),
+        Arc::new(EnterPlanMode::new(plan_mode.clone())),
+        Arc::new(ExitPlanMode::new(
+            Arc::clone(&settings),
+            plan_mode.clone(),
+            Uuid::new_v4().to_string(),
+            PlanSeq::default(),
+        )),
         // File system tools
         Arc::new(ReadTool::new()),
         Arc::new(WriteTool::new()),
@@ -196,10 +218,13 @@ impl Agent {
         let subagent_manager = crate::subagent::SubagentManager::new(settings.as_ref().clone());
         let shared_manager = Arc::new(subagent_manager.clone());
         let skill_manager = SkillManager::new(settings.skills.clone());
+        let plan_mode = PlanModeState::new(settings.permissions.mode);
         let mut agent = Self {
             model,
             tools: HashMap::new(),
             settings,
+            plan_mode,
+            output_styles: OutputStyleSet::load_output_styles(&std::env::current_dir().unwrap_or_default(), &[]),
             subagent_manager: subagent_manager.into(),
             skill_manager,
             claude_md_content: None,
@@ -217,7 +242,15 @@ impl Agent {
             bare: false,
             scratchpad_dir: None,
             forward_subagent_text: false,
+            teleport_mode: false,
+            teleport_origin: None,
+            teleport_current: None,
+            goal: None,
         };
+        // REQ-075 FR-075-05 / AC-075-02：從 settings.outputStyle 種子目前選中風格，
+        // 讓 .claude/settings.local.json 的 outputStyle 在新會話生效
+        //（大小寫敏感，拼錯退回 Default，見 OutputStyleSet::selected）。
+        agent.output_styles.set_selected(agent.settings.output_style.clone());
         agent.register_builtin_agent_types();
 
         // Determine which tools to register based on configuration
@@ -258,15 +291,13 @@ impl Agent {
             }
             None => {
                 // No specific tools configured, use ommd's built-in default
-                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone())
+                get_ommd_default_tools(shared_manager.clone(), agent.settings.clone(), agent.plan_mode.clone())
             }
         };
-
         // Register the determined tools
         for tool in tools_to_register {
             agent.tools.insert(tool.name().to_string(), tool.clone());
         }
-
         agent.load_claude_md();
         agent
     }
@@ -353,7 +384,10 @@ impl Agent {
 
             // Create a temporary agent to execute the subagent's prompt
             let mut exec_agent = self.build_exec_agent(subagent_type);
-            let _ = parent_tool_use_id;
+
+            // REQ-039/071：sink 一律安裝（不再以 parent_tool_use_id 為門檻），
+            // 無 id 時訊息的 parent_tool_use_id 輸出為 null（AC-039-02）。
+            self.install_forward_event_sink(&mut exec_agent, parent_tool_use_id.clone());
 
             // Execute the prompt to get the subagent's output
             let agent_output = exec_agent.run(queued_prompt.to_string(), None).await?;
@@ -361,29 +395,7 @@ impl Agent {
 
             // Forward the output based on forward_target (if specified)
             if let Some(forward_target) = forward_target {
-                match forward_target {
-                    ForwardTarget::Stdout => {
-                        // For stdout, we just print it (it will go to stdout)
-                        println!("{}", agent_output);
-                    }
-                    ForwardTarget::File(path) => {
-                        // For file, write the output to the file
-                        use std::fs::OpenOptions;
-                        use std::io::Write;
-                        let mut file = OpenOptions::new()
-                            .create(true)
-                            .truncate(true)
-                            .write(true)
-                            .open(path)?;
-                        file.write_all(agent_output.as_bytes())?;
-                    }
-                    ForwardTarget::Subagent(_target_id) => {
-                        // For subagent, forward the text to the target subagent
-                        self.subagent_manager.set_forward_target(&subagent_id, forward_target)?;
-                        self.subagent_manager.forward_text(&subagent_id, &agent_output)?;
-                    }
-                    _ => return Err(Error::msg("Unsupported forward target")),
-                }
+                self.forward_subagent_output(forward_target, &subagent_id, &agent_output)?;
             }
 
             // Return the actual agent output as JSON
@@ -398,6 +410,55 @@ impl Agent {
 
         eprintln!("forward_subagent returning: {:?}", result);
         Ok(result)
+    }
+
+    /// REQ-039/071：forward_subagent_text 開啟時，在執行子代理的 throwaway
+    /// Agent 上安裝事件 sink，把子代理的 assistant/user 訊息以 stream-json
+    /// 事件輸出；無 `parent_tool_use_id` 時標記為 null（AC-039-02）。
+    fn install_forward_event_sink(&self, exec_agent: &mut Agent, parent_tool_use_id: Option<String>) {
+        if !self.forward_subagent_text {
+            return;
+        }
+        let parent = parent_tool_use_id.clone();
+        exec_agent.event_sink = std::sync::Mutex::new(Some(Box::new(move |event: serde_json::Value| {
+            let mut event = event;
+            if let Some(msg) = event.get_mut("message") {
+                msg["parent_tool_use_id"] = serde_json::json!(parent);
+            }
+            println!("{}", event);
+        })));
+    }
+
+    /// REQ-039/071：依 forward_target 處理子代理輸出（stdout／檔案／子代理）。
+    fn forward_subagent_output(
+        &self,
+        forward_target: ForwardTarget,
+        subagent_id: &Uuid,
+        agent_output: &str,
+    ) -> Result<(), Error> {
+        match forward_target {
+            ForwardTarget::Stdout => {
+                println!("{}", agent_output);
+                Ok(())
+            }
+            ForwardTarget::File(path) => {
+                use std::fs::OpenOptions;
+                use std::io::Write;
+                let mut file = OpenOptions::new()
+                    .create(true)
+                    .truncate(true)
+                    .write(true)
+                    .open(path)?;
+                file.write_all(agent_output.as_bytes())?;
+                Ok(())
+            }
+            ForwardTarget::Subagent(_target_id) => {
+                self.subagent_manager.set_forward_target(subagent_id, forward_target)?;
+                self.subagent_manager.forward_text(subagent_id, agent_output)?;
+                Ok(())
+            }
+            _ => Err(Error::msg("Unsupported forward target")),
+        }
     }
 
     /// REQ-071: build a throwaway Agent to execute a forwarded subagent prompt.
@@ -468,6 +529,71 @@ impl Agent {
         &mut self.tools
     }
 
+    /// REQ-075: 回傳目前選中輸出風格的系統提示片段（未選中或 Default 則回傳 None）。
+    fn output_style_system_part(&self) -> Option<String> {
+        let style = self.output_styles.selected()?;
+        if style.content.is_empty() {
+            return None;
+        }
+        Some(format!("Output style ({}):\n{}", style.name, style.content))
+    }
+
+    /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
+    /// 包含核心提示、工具使用政策、代理類型區塊、CLAUDE.md、環境內容、
+    /// scratchpad 說明段與選中的輸出風格。
+    fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
+        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
+        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
+            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
+        });
+        let mut system_parts: Vec<String> = Vec::new();
+        // REQ-075 AC-075-06：自訂風格且 keep-coding-instructions 為 false（預設）時，
+        // 移除內建 SWE 指令（core system prompt）；true 時保留。內建風格不受影響。
+        let include_builtin_swe_instructions = match self.output_styles.selected() {
+            Some(style) if style.source != OutputStyleSource::Builtin
+                && !style.keep_coding_instructions =>
+            {
+                false
+            }
+            _ => true,
+        };
+        if include_builtin_swe_instructions {
+            system_parts.push(crate::core_system_prompt::core_system_prompt());
+        }
+        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+        if let Some(block) = agent_type_block {
+            system_parts.push(block);
+        }
+        if let Some(claude_md) = &self.claude_md_content {
+            system_parts.push(claude_md.clone());
+        }
+        let env_block = crate::environment_injection::render(
+            &crate::environment_injection::capture_environment(),
+        );
+        if !env_block.is_empty() {
+            system_parts.push(env_block);
+        }
+        if !self.bare {
+            if let Some(section) = scratchpad.prompt_section() {
+                system_parts.push(section);
+            }
+        }
+        self.output_style_system_part().map(|p| system_parts.push(p));
+        if let Some(append_text) = &self.system_prompt_append {
+            system_parts.push(append_text.clone());
+        }
+        if system_parts.iter().all(|part| part.trim().is_empty()) {
+            None
+        } else {
+            let joined = system_parts.join("\n\n");
+            if joined.trim().is_empty() {
+                None
+            } else {
+                Some(joined)
+            }
+        }
+    }
+
     /// Run the agentic loop with the given prompt and optional tool arguments.
     /// This function will continue to call the model and execute tools until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
@@ -484,75 +610,24 @@ impl Agent {
                 eprintln!("ommd: scratchpad: {} (session {})", scratchpad.dir.display(), session_id);
             }
         }
-
-        // Prepend the selected agent type's system prompt (FR-001), if any.
-        let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
-        let agent_type_block = self.subagent_manager.get_agent_type(agent_type_name).map(|at| {
-            format!("You are running as agent type '{}'. {}", at.name, at.prompt)
-        });
-
-        // Build system prompt from the REQ-237 core system prompt, agent type
-        // block, CLAUDE.md hierarchy, scratchpad notice (REQ-197-03), and
-        // system_prompt_append.
-        // Order: core system prompt (REQ-237) → agent type → CLAUDE.md layers
-        // (REQ-008, injected once at session creation) → scratchpad notice
-        // (REQ-197-03, non-bare only) → append (explicit `--append-system-prompt`
-        // semantics).
-        let mut system_parts: Vec<String> = Vec::new();
-        // REQ-237: core system prompt is the base of every session.
-        system_parts.push(crate::core_system_prompt::core_system_prompt());
-        // REQ-240: tool usage policy applies to every session (interactive and --print).
-        system_parts.push(crate::tool_usage_policy::tool_usage_policy());
-        if let Some(block) = agent_type_block {
-            system_parts.push(block);
-        }
-        if let Some(claude_md) = &self.claude_md_content {
-            system_parts.push(claude_md.clone());
-        }
-        // REQ-238: environment context (cwd / platform / date / git status)
-        // injected into every session's system prompt, captured at run time.
-        let env_block = crate::environment_injection::render(
-            &crate::environment_injection::capture_environment(),
-        );
-        if !env_block.is_empty() {
-            system_parts.push(env_block);
-        }
-        // REQ-197-03：非 bare 模式注入 scratchpad 說明段；bare 模式不注入
-        //（bare＝零額外注入，機制照常生效）。
-        if !self.bare {
-            if let Some(section) = scratchpad.prompt_section() {
-                system_parts.push(section);
-            }
-        }
-        if let Some(append_text) = &self.system_prompt_append {
-            system_parts.push(append_text.clone());
-        }
-        let system_prompt = if system_parts.iter().all(|part| part.trim().is_empty()) {
-            None
-        } else {
-            let joined = system_parts.join("\n\n");
-            if joined.trim().is_empty() {
-                None
-            } else {
-                Some(joined)
-            }
-        };
+        let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
             self.model.clone(),
             self.tools.clone(),
             self.settings.clone(),
             system_prompt
         );
+        // Share the Agent's PlanModeState so EnterPlanMode/ExitPlanMode writes
+        // are observed by the loop's plan-mode short-circuit (FR-203-02/03).
+        loop_.plan_mode = self.plan_mode.clone();
         loop_.set_session_id(session_id.clone());
         // REQ-197-08：scratchpad 停用（enabled=false）時不注入空路徑，
         // 使 PreToolUse／Stop hook stdin 不帶 scratchpad_dir 欄位（FR-197-08）。
         if scratchpad.enabled {
             loop_.set_scratchpad_dir(scratchpad.dir.clone());
         }
-
         // REQ-200: hand the interactive-rendering flag down to the loop.
         loop_.render_tool_events = self.render_tool_events;
-
         // REQ-010: inject resumed session history between the system prompt and
         // the current user input. History comes from the recorder snapshot,
         // truncated to the configured budget (drops oldest whole turns first,
@@ -600,7 +675,6 @@ impl Agent {
             loop_.history = injected;
             loop_.history_recorder = Some(recorder.clone());
         }
-
         // SA-012: hand the event sink (installed by the CLI for --output-format
         // json|stream-json) to the loop, along with the partial-messages flag,
         // the reported model name, and an explicit session id.
@@ -612,7 +686,6 @@ impl Agent {
                 loop_.set_session_id(session_id.clone());
             }
         }
-
         let result = loop_.run(prompt.clone(), arguments).await;
 
         // SA-046: auto-capture key decisions from this run into the project memory.
@@ -660,7 +733,6 @@ impl Agent {
         self.claude_md_content = injection.block;
     }
 
-
     /// Handle a slash command by delegating to the skill manager.
     pub async fn handle_slash_command(&mut self, input: &str) -> Result<Option<String>, anyhow::Error> {
         // Extract what we need from self while holding the lock
@@ -677,6 +749,7 @@ impl Agent {
                 let mut temp_agent = Agent::new(agent_model, agent_settings);
                 temp_agent.subagent_manager = agent_subagent_manager;
                 temp_agent.loaded_plugins = agent_loaded_plugins;
+                temp_agent.history_recorder = self.history_recorder.clone();
 
                 // Now call the skill manager's handle_slash_command with our temporary agent
                 skill_manager.handle_slash_command(input, &mut temp_agent).await

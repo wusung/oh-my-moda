@@ -1,24 +1,32 @@
 **Task ID:** SA-093
-**PR:** #262 https://github.com/wusung/oh-my-moda/pull/262
-**分支：** SA-093-swe-20261576
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261576
-**Head：** 4d03436ca57ec29857f020b430a0d41dc7b70df6
-**標題：** SA-093: 實作 Sandbox 子命令
-**開立：** task_pr.py 2026-12-17 10:11:42（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #349 https://github.com/wusung/oh-my-moda/pull/349
+**分支：** SA-093-swe-20261763
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261763
+**Head：** 18567b3b301245b789af1a23aac49b5d6d016b6e
+**標題：** SA-093: 實作沙箱不可用降級與 failIfUnavailable 分支（REQ-073）
+**開立：** task_pr.py 2026-12-19 02:14:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-093 Sandbox（REQ-073）實作完成，並提交至分支 SA-093-swe-20261576。
+**Task ID:** SA-093
+**分支:** SA-093-swe-20261763
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-093-swe-20261763/oh-my-moda
+**派工單:** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-093-swe-20261763.md
+**git log main..HEAD:**
+18567b3b3 SA-093: 實作沙箱不可用降級與 failIfUnavailable 分支（REQ-073）
 
-變更：
-- 新增 crates/oh-my-moda-config/src/settings/sandbox.rs：sandbox 設定區段（enabled、filesystem allowWrite/denyWrite/denyRead、network proxy/allowedDomains、excludedCommands、failIfUnavailable、allowUnsandboxedCommands、certificateMasking），自 settings.rs 搬移並擴充，既有 settings.sandbox.filesystem.deny_read 路徑保持不變。
-- settings.rs：mod sandbox（pub）+ pub use 重新匯出，移除舊 SandboxSettings/SandboxFilesystem 定義（檔案變小，未新增違規）。
-- 新增 crates/oh-my-moda-cli/src/commands/sandbox.rs：ommd sandbox [--enable|--disable] 子命令，顯示沙箱狀態並支援會話內切換（FR-073-01／08），含 is_command_excluded、is_domain_allowed（*. 子網域）、is_write_allowed（denyWrite 優先）、mask_certificate（不洩漏真值、會話綁定）等純函式。
-- 新增 commands/sandbox/tests.rs：上述純函式單元測試（7 測試）。
-- args.rs／commands/mod.rs／app.rs：註冊 Sandbox 子命令與分派。
+**本次修正與原因：**
+依 PM 2026-12-19 01:18:45 需求釐清（REQ-073-sandbox.md commit ead7a9a8e），實作沙箱不可用降級策略：
+1. 新增 SandboxSettings.os_sandbox_available 欄位（非設定檔，由 ommd 啟動路徑偵測寫入）；probe_sandbox_availability 僅檢查 bwrap/socat 可執行檔存在性，不 spawn 子行程（避免在測試/非互動環境側攝 stdio，導致 sa201 貼上輸入中斷）。
+2. 啟動路徑（setup.rs::load_settings）不可用時輸出 "ommd has NO sandbox and NO path isolation" 降級警告並以無沙箱運行（FR-073-08、AC-073-08）；failIfUnavailable=true 時由 bash_deny_reason 拒絕所有 shell 命令並輸出含設定鍵的明確錯誤（AC-073-04、NFR-073-04）。
+3. AC-073-08 啟動警告字串 SANDBOX_UNAVAILABLE_NOTICE 可測試（斷言含 "NO sandbox and NO path isolation"）。
+4. 補單元測試 4 項：降級不拒絕、failIfUnavailable 一律拒絕、failIfUnavailable 但可用仍套規則、警告字串可測試。
 
-驗證（worktree oh-my-moda/）：
-- cargo check --workspace --tests：EXIT=0
-- cargo test --workspace --no-fail-fast：TEST_EXIT=0
-- module_lint：LINT_EXIT=0，無新違規
+未做：不修改 AC-073-01～07 驗收條件內容；不變更 REQ-073-sandbox.md（SA 已 commit 修訂）。
 
-commit 4d03436c（訊息含 SA-093）。
+**驗收條件（REQ-073，釐清後降級策略為準）：**
+- 本機 cargo check --workspace --tests：EXIT=0
+- 本機 cargo test --workspace --no-fail-fast：TEST_EXIT=0（0 失敗）
+- scripts/py/module_lint.py：MODULE-LINT OK，未引入新違規
+- commit 訊息含 SA-093，結尾 Co-Authored-By: Claude Code
+
+**已合入：** PR #349 f180828d14e657bb6a2a3be4b011a336e49d1b8a（pr_merge.py）

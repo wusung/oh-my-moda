@@ -9,25 +9,20 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use tempfile::TempDir;
 use std::sync::{Arc, Mutex};
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa010-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa010-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 struct Fixture {
+    _base: TempDir,
     home: PathBuf,
     sessions: PathBuf,
     cwd: PathBuf,
@@ -35,17 +30,13 @@ struct Fixture {
 
 fn fixture(tag: &str) -> Fixture {
     let base = isolated_dir(tag);
-    let home = base.join("home");
-    let sessions = base.join("sessions");
-    let cwd = base.join("cwd");
+    let home = base.path().join("home");
+    let sessions = base.path().join("sessions");
+    let cwd = base.path().join("cwd");
     std::fs::create_dir_all(&home).unwrap();
     std::fs::create_dir_all(&sessions).unwrap();
     std::fs::create_dir_all(&cwd).unwrap();
-    Fixture {
-        home,
-        sessions,
-        cwd,
-    }
+    Fixture { _base: base, home, sessions, cwd }
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -662,13 +653,22 @@ fn no_session_persistence_writes_nothing() {
     assert_eq!(jsonl_count, 0, "no history file may be written");
 }
 
+/// REQ-176：手寫 record 的時間戳須在保留期內，否則啟動 sweep（cleanupPeriodDays）會刪掉它。
+fn recent_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
 /// Helper: write a session record + history JSONL by hand so the test controls
 /// exactly which turns exist (used for truncation scenarios).
 fn write_session_with_history(fx: &Fixture, id: &str, entries: &[serde_json::Value], cwd: &str) {
+    let now = recent_unix();
     let record = serde_json::json!({
         "id": id,
-        "created_unix": 1_700_000_000u64,
-        "last_used_unix": 1_700_000_100u64,
+        "created_unix": now,
+        "last_used_unix": now,
         "runs": 1,
         "pr": null,
         "name": null,
@@ -904,10 +904,11 @@ fn budget_invalid_value_warns_and_uses_default() {
 fn resume_with_missing_history_file_is_fine() {
     let fx = fixture("resume-nohist");
     let id = "123e4567-e89b-12d3-a456-426655440043";
+    let now = recent_unix();
     let record = serde_json::json!({
         "id": id,
-        "created_unix": 1_700_000_000u64,
-        "last_used_unix": 1_700_000_100u64,
+        "created_unix": now,
+        "last_used_unix": now,
         "runs": 1,
         "pr": null,
         "name": null,

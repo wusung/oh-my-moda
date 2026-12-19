@@ -1,13 +1,17 @@
 use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::any::Any;
+use crate::plan_mode::PlanModeState;
+use oh_my_moda_config::settings::PermissionMode;
 
-/// EnterPlanMode tool: puts the session into plan mode
-pub struct EnterPlanMode;
+/// EnterPlanMode tool: puts the session into plan mode (FR-203-02).
+pub struct EnterPlanMode {
+    plan_mode: PlanModeState,
+}
 
 impl EnterPlanMode {
-    pub fn new() -> Self {
-        Self
+    pub fn new(plan_mode: PlanModeState) -> Self {
+        Self { plan_mode }
     }
 }
 
@@ -30,9 +34,11 @@ impl super::Tool for EnterPlanMode {
     }
 
     async fn invoke(&self, _args: Value) -> anyhow::Result<Value> {
+        // Idempotent no-op if already in plan mode (FR-203-02).
+        self.plan_mode.set(PermissionMode::Plan);
         Ok(json!({
-            "status": "info",
-            "message": "Use /plan slash command to enter plan mode. This tool is kept for compatibility."
+            "status": "plan_mode_entered",
+            "message": "Plan mode enabled. Read-only tools (Read/Glob/Grep) execute normally. Write tools (Write/Edit/Bash) are blocked — present your plan via ExitPlanMode for approval before making changes."
         }))
     }
 

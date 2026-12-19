@@ -1,8 +1,16 @@
 use super::*;
 
+/// `subscription_active()` 與 `load_setup_token()`/`default_setup_token_path()`
+/// 皆讀取處理序環境變數（HOME / OMMD_CLAUDE_SUBSCRIPTION_ACTIVE）；cargo
+/// 測試以多執行緒跑同一二進位檔的測試，set_var/remove_var 會互相競爭，
+/// 故以進程層級互斥序列化本檔所有動態環境變數的測試（僅序列化，不
+/// 改動任何測試邏輯）。
+static SUB_ENV_GUARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn subscription_inactive_by_default() {
     // AC-079-01：環境變數未設定時視為未訂閱。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
     unsafe { std::env::remove_var("OMMD_CLAUDE_SUBSCRIPTION_ACTIVE"); }
     assert!(!subscription_active());
 }
@@ -10,6 +18,7 @@ fn subscription_inactive_by_default() {
 #[test]
 fn subscription_active_with_env() {
     // AC-079-02：設定環境變數後視為訂閱中。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
     unsafe { std::env::set_var("OMMD_CLAUDE_SUBSCRIPTION_ACTIVE", "1"); }
     assert!(subscription_active());
     unsafe { std::env::remove_var("OMMD_CLAUDE_SUBSCRIPTION_ACTIVE"); }
@@ -48,6 +57,7 @@ fn default_setup_token_path_is_under_ommd() {
 #[test]
 fn load_setup_token_missing_when_no_file() {
     // 無儲存檔時 load_setup_token 必須回傳 None，不得報錯。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
     let dir = tempfile::tempdir().expect("建立臨時目錄");
     unsafe { std::env::set_var("HOME", dir.path()); }
     assert!(load_setup_token().is_none());
@@ -57,6 +67,7 @@ fn load_setup_token_missing_when_no_file() {
 #[test]
 fn load_setup_token_returns_stored_token() {
     // 有效儲存檔時必須讀回 token，且不洩漏至日誌（此處僅斷言回傳值）。
+    let _guard = SUB_ENV_GUARD.lock().unwrap();
     let dir = tempfile::tempdir().expect("建立臨時目錄");
     unsafe { std::env::set_var("HOME", dir.path()); }
     let path = dir.path().join(".ommd").join("token.json");

@@ -17,13 +17,15 @@ PATROL_INTERVAL=${PATROL_INTERVAL:-600}
 #   只有 pump.sh 本身 exit≠0 才記「pump 執行失敗（exit <碼>）」（碼在 pump.sh 結束當下取）。
 #   鎖由本程序以 fd 8 持有，pump.sh 以 8>&- 執行：pump 背景啟動的子孫（release.sh、push 等）不會繼承鎖而佔住下一輪。
 #   （2026-12-09 起因：舊寫法 `flock -n … pump.sh || log "pump 執行失敗（exit $?）"` 把「上一輪執行中」也記成 exit 1 的失敗。）
+#   單輪上限 PUMP_MAX（預設 1200 秒）：timeout 到期 TERM（再 30 秒 KILL）pump.sh 與其前景子程序，記「pump 逾時（…）：停在 規則 <n>（pump.sh:<行>…）」；
+#   本輪 ≥ PUMP_SLOW（300）秒記「pump 本輪 <n>s（慢…）」。步驟取自 pump.sh DEBUG trap 寫的 $COORD/.pump/round-step（2026-12-19：一輪跑 88 分無從判定停在哪）。
 pump_once() {
-  local rc
+  local rc m t0=$SECONDS
   exec 8>>"$COORD/.pump.lock" || { log watch "pump 鎖檔無法開啟（$COORD/.pump.lock）"; return 0; }
   if ! flock -n 8; then exec 8>&-; log watch "pump 略過（上一輪執行中）"; return 0; fi
-  "$D/pump.sh" 8>&-; rc=$?
+  timeout -k 30 "${PUMP_MAX:-1200}" "$D/pump.sh" 8>&-; rc=$?
   exec 8>&-
-  [ "$rc" -eq 0 ] || log watch "pump 執行失敗（exit $rc）"
+  m=$(python3 -I "$ROOT/scripts/py/pump_step.py" --rc "$rc" --secs $((SECONDS - t0)) --max "${PUMP_MAX:-1200}" --slow "${PUMP_SLOW:-300}" --step-file "$COORD/.pump/round-step" --pump "$D/pump.sh"); [ -z "$m" ] || log watch "$m"
   return 0
 }
 # 測試用：COORD_WATCH_LIB=1 source 本檔只載入函式（scripts/tests/coordinator-watch-test.sh）

@@ -37,6 +37,8 @@ else
 fi
 
 # D-022：-c/--continue 無任何 session 時不得靜黙載入佔位記錄，應 no recent session to continue / exit 1
+# 前置 #1 已建立 alpha session，此處清空後再跑，確保「無任何 session」前題
+rm -rf "$SESS_DIR"/* 2>/dev/null || true
 out=$(timeout 60 "$BIN" --continue --print "x" </dev/null 2>&1); rc=$?
 if [ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qi 'no recent session to continue'; then
   ok 4 "--continue 無 session 時 exit 1 並提示 no recent session to continue"
