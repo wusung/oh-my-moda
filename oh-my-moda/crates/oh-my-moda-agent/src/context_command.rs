@@ -192,7 +192,8 @@ fn term_width() -> u16 {
 
 /// 渲染完整輸出；寬度不足時降級為列表（NFR-080-03）。
 fn render_context(report: &ContextReport, all: bool, width: u16) -> String {
-    if width < NARROW_WIDTH {
+    // AC-080-05：60 欄（含）以下寬度無法容納 64 欄網格，降級為列表。
+    if width <= NARROW_WIDTH {
         return render_list(report, all);
     }
     render_grid(report, all)
@@ -380,11 +381,13 @@ fn suggestion_for(key: &str) -> &'static str {
     }
 }
 
+#[cfg(test)]
+mod tests;
+
 /// Handle the /context command (REQ-080): visualize context window usage
 /// as a colored grid (default) or list (narrow terminals). `all` expands
 /// to a per-item breakdown. Local token counting only — no API requests.
-pub(crate) async fn handle_context_command() -> anyhow::Result<Option<String>> {
-    let all = false; // slash command form defaults to compressed grid; `ommd context all` handles expansion in CLI
+pub async fn handle_context_command(all: bool) -> anyhow::Result<Option<String>> {
     let report = compute_context_report(all);
     let width = term_width();
     Ok(Some(render_context(&report, all, width)))
