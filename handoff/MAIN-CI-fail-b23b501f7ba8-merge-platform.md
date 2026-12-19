@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/MAIN-CI-fail-b23b501f7ba8-swe-20261805
 **Head：** 3b0819902c03415eb377004895d809a8ecd059e9
 **標題：** MAIN-CI-fail-b23b501f7ba8: autocompact 設定鍵名一致確認，set_percent_writes_settings 通過
-**開立：** task_pr.py 2026-12-19 12:49:43（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 14:05:57（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** MAIN-CI-fail-b23b501f7ba8
@@ -21,6 +21,7 @@ CI NEWFAIL：`ommd::commands::autocompact::tests::set_percent_writes_settings`�
 - `cargo test --workspace --no-fail-fast`：全綠，exit code 0
 
 僅新增筆記 `docs/notes/swe/MAIN-CI-fail-b23b501f7ba8.md` 記錄結果、根因與教訓（修正與筆記同一 commit 3b0819902）。
+**純文件：** 是
 
 ## `git log --oneline main..HEAD`
 3b0819902 MAIN-CI-fail-b23b501f7ba8: 確認 autocompact 設定讀寫鍵名一致，set_percent_writes_settings 通過；本快照無法重現 CI NEWFAIL
