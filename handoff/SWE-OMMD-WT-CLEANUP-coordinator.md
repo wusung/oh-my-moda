@@ -16,3 +16,5 @@
 **Notes:** OMMD-WATCH 另報 `swe-ommd-start.sh --task` 不被 0.8.0-rc.2 接受、已報 triage——由 triage 處理，不在本單範圍。
 
 ## Reply
+
+**Received（coordinator 2026-12-20 04:55）：** 已派背景子代理實作 wt-cleanup SWEOMMD 類別（分支 pr/wt-cleanup-sweommd，Python＋unittest，dry-run 預設）；PR 合入後由 coordinator 貼 dry-run 清單再 --apply，完成後於本單寫 Done。
