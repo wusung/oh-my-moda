@@ -155,7 +155,9 @@ impl SkillManager {
             "/plan" => self.handle_plan(parts, agent).await,
             "/permissions" => self.handle_permissions(parts, agent).await,
             "/clear" => Ok(Some(self.handle_clear())),
+            "/code-review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/copy" => crate::copy_command::handle_copy_command(parts, agent).await,
+            "/review" => crate::code_review::command::handle(&parts, agent.model.clone()).await,
             "/run" => self.handle_run(parts, agent).await,
             "/skill-doctor" => Ok(Some(self.handle_skill_doctor())),
             "/statusline" => self.handle_statusline(parts, agent).await,
@@ -599,6 +601,7 @@ impl SkillManager {
         help.push_str("  /exit, /quit - Exit the agent\n");
         help.push_str("  /autocompact [<tokens>|<N>%|0|auto] - Show/set the auto-compact window (REQ-094)\n");
         help.push_str("  /clear - Clear the terminal screen\n");
+        help.push_str("  /code-review [low|medium|high|xhigh|max] [target] [flags] - Review changes for bugs; alias /review (REQ-276)\n");
         help.push_str("  /copy [N] - Copy the last (or Nth-latest) assistant response to clipboard (REQ-095)\n");
         help.push_str("  /goal [<condition>|clear] - Set/show/clear a session completion-condition loop (REQ-091)\n");
         help.push_str("  /run <command> - Execute a bash command\n");
