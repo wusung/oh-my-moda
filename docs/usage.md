@@ -945,6 +945,19 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 工具被拒絕時 tool_result 標記 is_error（D-035）
+
+工具呼叫被拒絕時，送回模型的 tool_result 與 `--output-format stream-json` 輸出的 tool_result 事件都標記 `"is_error": true`（原本是 `false`）。拒絕訊息文字不變。
+
+- 涵蓋：settings `deny` 規則（內建工具與 MCP 工具）、PreToolUse hook deny、使用者拒絕或非互動模式下 `ask` 預設拒絕、classifier 拒絕、worktree 存取拒絕、找不到工具、工具執行失敗。
+- 工具成功執行時仍為 `"is_error": false`。
+
+```bash
+ommd -p "..." --output-format stream-json | jq -c 'select(.type == "user") | .message.content[]? | select(.type == "tool_result" and .is_error)'
+```
+
+（對應 D-035）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
