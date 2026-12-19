@@ -6,7 +6,7 @@
 用法：swe_facts.py --root R <label> [<pane cwd>…]   輸出一行「<階段>\\t<Task ID>\\t<事實與下一步>」
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
-      done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
+      done（已合入 main、worktree 已清理；backport 派工單的分支已封存且 head＝tip，2026-12-20）｜unknown（推不出 Task ID）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
   ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（task_guard.py 同一 regex，正本 pr_lib.py）。
@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import blocker_backport as BB  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 CONFLICT_MARK = "**退回原因：** 衝突"
@@ -118,6 +119,19 @@ def rejected_head(vf):
     return hs[-1] if hs else None
 
 
+def backport_sealed(ctx, h, wts):
+    """backport 派工單（檔名 <TaskID|sha12>-backport-vX.Y.Z-<label>.md）的分支全都已封存（登記 head＝分支 tip，blocker_backport.sealed）
+    且分支 worktree 無未提交改動 → 理由；否則 ""（backport 依規定不開 task PR，封存即完工；2026-12-20 swe-20261908／SA-103-backport-v0.8.0 被判 handoff）。"""
+    brs = BB.BRANCH_RE.findall(h.name) if h else []
+    if not brs or not all(BB.sealed(str(ctx.root), BB.default_reg(), b) for b in brs):
+        return ""
+    for b in brs:
+        w = L.worktree_of(ctx, b, wts)
+        if w and L.run(["git", "-C", w, "status", "--porcelain", "-uno"], timeout=60)[1].strip():
+            return ""
+    return "、".join(brs)
+
+
 def cwd_worktree(ctx, cwds, paths):
     """pane cwd 所在的任務 worktree（<root>-wt/<TaskID>-…，取最長前綴）與 Task ID；找不到 → ("", "")。"""
     base = f"{ctx.root}-wt/"
@@ -160,6 +174,9 @@ def facts(ctx, lbl, cwds=()):
         if full != tid and ((hd / f"{full}-merge-platform.md").exists() or (hd / f"{full}-verify-fail.md").exists()):
             tid = full
         ht, hs = mtime(h), str(h)
+        sealed = backport_sealed(ctx, h, wts)
+        if sealed:
+            return ("done", tid, f"backport 分支 {sealed} 已封存（登記 head＝分支 tip；backport 不開 task PR，封存即完工，派工單 {hs}）；不要再 commit、不要開 task PR。")
     else:
         wt = next((w for w in paths if re.search(rf"/{L.TASK_RE}[A-Za-z0-9._-]*-{re.escape(lbl)}$", w)), "")
         if wt:
