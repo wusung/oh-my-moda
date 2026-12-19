@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 06:22:45
+**Done：** 2026-12-20 06:22:45
+
+CI NOREGRESS run=50538367082 base=50535000589 known=0；兩份報告新建；docs/usage.md 新增「/code-review 程式碼審查（/review 別名）」段落（level 表依 code_review/level.rs、旗標依 code_review/args.rs VALID_FLAGS、target 依 code_review/target.rs）；commit e78e0e395（3 檔）；worktree 移除、`git branch -d` 成功（was d94551ebf）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。reviewer 四項非阻擋觀察（子目錄啟動時路徑 target 過濾錯誤、`..` 路徑誤判為範圍、async 內同步 process 阻塞、diff 截斷未告知使用者）已記入 qa 報告，交 lead 評估是否開單。

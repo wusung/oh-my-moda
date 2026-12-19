@@ -2,9 +2,9 @@
 **PR:** #442 https://github.com/wusung/oh-my-moda/pull/442
 **分支：** D-040-swe-20261902
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-040-swe-20261902
-**Head：** 5f9761329e86830d542ba707dd11e2b9c3008c0b
+**Head：** 3e561d4516ca4d40ee4a39e3751fc2de414f496b
 **標題：** D-040: Windows 建置修正（unix 專屬碼加 cfg(unix)）
-**開立：** task_pr.py 2026-12-20 06:13:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 06:23:37（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## D-040：Windows 建置修正
