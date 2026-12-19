@@ -2,6 +2,7 @@ use crate::*;
 use chrono::Utc;
 use rand::RngCore;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::process;
 
@@ -55,6 +56,8 @@ pub(crate) async fn run() {
             process::exit(1);
         }
     };
+    // Windows 無 POSIX 權限位元，略過 chmod（D-040）。
+    #[cfg(unix)]
     let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
     if let Err(e) = write!(file, "{content}") {
         eprintln!("Error: cannot write token file: {e}; no token was created.");
@@ -109,7 +112,12 @@ pub(crate) fn remove_setup_token_file() -> usize {
     }
 }
 
+/// 確保 credential 目錄為 0700（Windows 無 POSIX 權限位元，略過，D-040）。
+#[cfg(not(unix))]
+fn set_dir_permissions(_dir: &std::path::Path) {}
+
 /// 確保 credential 目錄為 0700。
+#[cfg(unix)]
 fn set_dir_permissions(dir: &std::path::Path) {
     if let Ok(meta) = std::fs::metadata(dir) {
         let mode = meta.permissions().mode() & 0o777;
