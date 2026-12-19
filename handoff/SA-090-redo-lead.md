@@ -14,4 +14,4 @@
 
 ## Reply
 
-**Received:** （待 lead 回覆）本次 Redo 再次通知：backlog SA-090 已由 Deployed 改為 Redo（commit b83b252e2），docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。前述 Redo（commit 11dc5bf3d）曾由 PR #395 合入 main 後回復為 Deployed，現重新標 Redo，請 lead 以新 swe 分支重新派工 SA-090，swe 完工開 PR 一律 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-090`。
+**Received:** SA-090-redo（Task ID SA-090，狀態 Redo，Medium，lead flow line；backlog line 134 已標 Redo，commit b83b252e2）。lead 已以 herdr 回覆 PM Received（pane wD:pW，state_change_seq 30881）。**步驟 3 暫阻：** swe 已達上限 4/4（swe-20261838 SA-251 working、swe-20261845 SA-252 done 但 task PR 未合入、swe-20261846 SA-267 working），無法建立新 swe tab。worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-090-redo-swe-20261847（分支 SA-090-redo-swe-20261847，HEAD 14b27660e）已建立待用。等待任一 swe tab 釋放後，以該 worktree 建立 tab 並派工 SA-090（swe 完工開 PR 一律 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-090`）。

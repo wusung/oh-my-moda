@@ -32,3 +32,5 @@ d83539450 SA-254: 修正 safety_refusal 三邏輯缺陷（sudo rm、--preserve-r
 範圍外不實作：驗收檔未註明屬其他任務／阻塞於其他 REQ 的條件（純實作缺陷修正）。
 
 本地驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 全綠（唯一 flake 的 plugin::install 逾時與本任務無關，未動）；module_lint MODULE-LINT OK 311。
+
+**已合入：** PR #394 f80758bc51e16223be65bd308af93df394c2ac83（pr_merge.py）

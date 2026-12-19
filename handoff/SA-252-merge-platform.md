@@ -24,3 +24,5 @@ SA-252 實作 REQ-242 程式碼慣例偵測模組，讓 ommd 建議程式碼變�
 - Task ID：SA-252（Pending，P2，lead flow line）
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #397 1d2921385df09554aeda042654d96709959b2ed5（pr_merge.py）
