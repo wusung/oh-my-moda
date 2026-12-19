@@ -21,3 +21,9 @@
 **根因**：退回非測試失敗（`cargo test --workspace --no-fail-fast` 0 失敗），而是刪行超過 150 行觸發 merge-guard；既有筆記已說明減行原因，但 PR 說明未補「**大量刪除：** <理由>」，故被擋下。
 
 **教訓**：`crates/` 淨刪超過 150 行時必須在 PR 說明寫「**大量刪除：** <理由>」；main 有新 commit 時，先確認 `git diff main HEAD -- crates/` 是否觸及本任務檔案，再判斷減行是否屬合法重構。
+
+## 2026-12-19 swe-20261794
+
+**結果**：PR #364（head 521eec62f）以 merge-guard 退回，`cargo test --workspace --no-fail-fast` 本身無新失敗；退回原因見 handoff/FIX-tmp-leak-tests-verify-fail.md（實作缺陷）：`crates/ 淨刪除 573 行（新增 457）……疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」`。
+**根因**：PR 說明寫成 `- **大量刪除：** …` 列點；task_guard.py `RE_BIG_DEL` 要求 `**大量刪除：**` 為行首（不允許 `- ` 前綴），比對不上，故持續 FAIL。
+**教訓**：crates/ 淨刪超過 150 行時，PR 說明須以 `**大量刪除：** <理由>` 為行首寫入（非列點）；此情形僅修 PR 說明即可重推，merge-guard 依說明重驗，不需改程式碼。
