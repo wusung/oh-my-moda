@@ -12,3 +12,16 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**不需修：** 不需改程式碼；已清除舊 backport 登記，dry-check 為 `RELEASE WOULD-RUN v0.8.0-rc.3`（2026-12-20 rel-triage，AGENTS.md 45 行）。
+
+- 前次裁決更正：先前只封存 `SA-008-backport-v0.8.0`，但 release.sh 對每個 v0.8.0 登記各自檢查（`scripts/release.sh:225-248`，每個分支取最後一筆登記）。新分支不會取代舊的 `4f380dbf7dc7-backport-v0.8.0`，所以 00:43～02:55 共 5 輪仍然 FAIL。
+- 根因：`4f380dbf7dc7-backport-v0.8.0` 建在 v0.8.0-rc.1（`106ba9f35`），2026-12-19 18:31 封存在 head `31a707ef6`，內容是 revert PR #161（SA-070-backlog-exclude，只改 handoff 與 backlog.md）。rc.2（`ea688b711`）出版後基底改變，依 release.md:37，舊基底上的 backport 一律不合規。
+- 判定這個 backport 已經不需要：`git show main:docs/releases/next.md` 的「**排除：**」是空的；`git merge-base --is-ancestor 4f380dbf7dc7 ea688b711` 回傳 0，#161 已在 rc.2，本線不再 revert #161。
+- 處置（lead 權限，依 backport-register.sh 說明「要重做請先由 lead 刪除該分支與 worktree」）：
+  1. 已確認舊 worktree 沒有未提交改動（`git status --short` 空白）。
+  2. `git worktree remove …/4f380dbf7dc7-backport-v0.8.0`、`git branch -D 4f380dbf7dc7-backport-v0.8.0`（was 31a707ef6）。
+  3. `backport-register.sh 4f380dbf7dc7 0.8.0` 回傳 `BACKPORT OK 4f380dbf7dc7-backport-v0.8.0 v0.8.0-rc.2`。最後一筆登記的 head 是 `-`（未封存），release.sh 會略過，所以**刻意不 seal**，也不派 swe。
+- 驗證：`release.sh --dry-check` 回傳 `RELEASE WOULD-RUN v0.8.0-rc.3 main d8b2c9d57`；`--plan-picks` 顯示 `PLAN-PICKS v0.8.0 picks=6 reverts=0`，沒有 backport 不合規錯誤。
+- `SA-008-backport-v0.8.0`（`ad8a04018`，已封存）維持原樣，交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`。
+- 預計驗證方式：release.sh 下一輪出 v0.8.0-rc.3 PASS。重新登記的 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/4f380dbf7dc7-backport-v0.8.0` 沒有 commit，rc.3 出版後可由 wt-cleanup 收掉。
