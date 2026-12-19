@@ -52,3 +52,15 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**不需修：** 裁決放棄 v0.7.0 整條線（`release-plan.sh --abandon 0.7.0`，已請 PM 執行），不派 swe 修這次衝突（2026-12-20 rel-triage，AGENTS.md 45 行）。
+
+- **根因：** 兩條各自合規、都從 v0.7.0-rc.4（`236be0e5b`）開出且已封存的 backport 互相衝突。release.sh 先合 `SA-255-backport-v0.7.0`（`355464393`，改 interactive.rs、setup.rs、module-baseline.json），再合 `SA-201-backport-v0.7.0`（`7bc69d8ac`）時衝突。我在拋棄式 detached worktree 試合併（已移除），衝突是 `interactive.rs` 6 個區塊、`scripts/module-baseline.json` 2 個區塊，必須人工解程式碼衝突。
+- **為什麼放棄、不修：**
+  1. v0.7.0-rc.5 從 2026-12-18 15:21 起已失敗 36 次（patrol.log），這條線已登記 10 個以上 backport（遠超過規則 1f 門檻 3），每輪都換一個 cherry-pick 或 backport 衝突。SA-201 的 backport 本身就是上一輪 rc.5 衝突的修正（swe-20261811）。
+  2. 正式版依序（release.md:103），v0.7.0 出不了，v0.8.0 就永遠不能出正式版。v0.8.0-rc.3（`c5ad76799`）已是主執行檔。
+  3. 功能沒有損失：v0.7.0 切點 `7605b1f` 是 v0.8.0 切點 `710ece3` 的祖先，本線任務都在 v0.8.0；放棄後任務歸 v0.8.0（release.md:35、:61）。
+  4. 資源：swe 名額 4/4 已滿（D-031、D-032、D-033 等缺陷修正），修這次衝突要搶佔，下一個 cherry-pick 仍可能再衝突。
+- **請 PM 執行：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --abandon 0.7.0`（已 herdr agent prompt wD:pW）。
+- **連帶處理：** rel-swe-20261668（`SA-093-backport-v0.7.0`，已封存 `9b9cf0eb3`）的工作隨本線放棄而失效，PM 放棄後可以關 tab；它的 worktree 與 v0.7.0 其餘 backport 的 worktree，交 wt-cleanup 收尾。
+- **預計驗證方式：** PM 執行後，`release.sh --dry-check` 不再出現 v0.7.0；`release.sh --promote-check` 由 v0.8.0 成為最舊的待正式線。
