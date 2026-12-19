@@ -29,7 +29,7 @@
 - 2.1.346：shallow clone 中審查分支不得回報分支未做的變更。
 
 ## 與 Claude Code 的差異
-- 2.1.348／2.1.352 的「預設隱藏 Nit 與 Pre-existing」在 CC 只適用部分模型。ommd 的模型來自 moda 端點，沒有逐模型的審查調校，因此**一律套用**「預設隱藏、旗標顯示」，讓輸出行為可預期、可測。此為 SA 決定，PM 可在吸收時改裁。
+- 2.1.348／2.1.352 的「預設隱藏 Nit 與 Pre-existing」在 CC 只適用部分模型，且不含 max。ommd 的模型來自 moda 端點，沒有逐模型的審查調校，因此對所有 moda 模型**一律套用**：max 以下預設隱藏、旗標顯示；max 預設全部顯示（PM 裁決 2026-12-20，見 OQ-2）。
 
 ## 使用者故事
 作為在 ommd 互動模式中開發的工程師，我希望輸入 `/code-review` 就能在本機審查目前分支或指定 PR 的變更，取得帶標籤、附建議修法的 findings，必要時直接發到 PR 或套用修正，而不必離開會話或使用雲端審查。
@@ -49,7 +49,7 @@
   - 只回報正確性 bug 與 CLAUDE.md 違規；清理類建議不在範圍。
   - 無 findings 時輸出 `Code review found no issues.`。
   - 不得以原始 JSON 結尾。
-- FR-276-06：預設隱藏 `Nit` 與 `Pre-existing` findings；`--include-nits`、`--include-pre-existing` 分別顯示。
+- FR-276-06：level 為 `low`～`xhigh` 時，預設隱藏 `Nit` 與 `Pre-existing` findings，`--include-nits`、`--include-pre-existing` 分別顯示；level 為 `max` 時預設全部顯示（對齊 CC「at every level but max」）。此規則對所有 moda 模型一律套用。
 - FR-276-07：`--max-findings <n>|all|default` 調整回報上限；設定值在本會話沿用，直到 `--max-findings default`。
 - FR-276-08：`--comment` 把每個 finding 發成對應行的 PR inline comment（GitHub 用 `gh`；GitLab 用 `glab mr note`）。target 沒有對應 PR／MR 時明確報錯，不得靜默略過。
 - FR-276-09：`--fix` 在審查後把 findings 套用到工作樹；PR target 在 `gh pr diff` 失敗時停止，不套用。
@@ -72,7 +72,8 @@
 - AC-276-04：target 為不存在或無權讀取的 PR 編號（以假 `gh` 回非零模擬），輸出明確錯誤且不審查 checked-out 分支。
 - AC-276-05：target 為路徑 `src/a/` 時，只回報 `src/a/` 內的 findings。
 - AC-276-06：無問題的變更輸出 `Code review found no issues.`；有問題時以編號清單輸出，每筆含檔案:行號與建議修法。
-- AC-276-07：一個 `Nit` 類問題預設不顯示；加 `--include-nits` 後顯示並帶 `Nit` 標籤。
+- AC-276-07：以 `medium` 審查含一個 `Nit` 類問題的變更，預設不顯示；加 `--include-nits` 後顯示並帶 `Nit` 標籤。
+- AC-276-12：同一變更以 `/code-review max` 審查，不加任何 `--include-*` 旗標，`Nit` 與 `Pre-existing` findings 均顯示並帶標籤。
 - AC-276-08：以假 `gh` 記錄呼叫參數，`/code-review --comment <pr>` 對每個 finding 各發一則 inline comment，檔案與行號正確。
 - AC-276-09：`/code-review --fixx` 輸出點名 `--fixx` 並列出有效旗標。
 - AC-276-10：`/code-review high` 後再執行 `/code-review`，第二次沿用 `high`。
@@ -103,7 +104,8 @@ graph TD
 
 ## 開放問題（待裁決）
 - OQ-1：effort 等級對審查深度的對應（subagent 數量、審查輪數）CC 未文件化；建議 lead 定義最小差異（如 low／medium 單輪、high 以上多輪），以可測為準。
-- OQ-2：「預設隱藏 Nit／Pre-existing 一律套用」（見「與 Claude Code 的差異」）待 PM 確認。
+- OQ-2（已裁決，PM 2026-12-20）：預設隱藏 Nit／Pre-existing 對所有 moda 模型一律套用；level 為 `max` 時預設全部顯示，對齊 CC「at every level but max」。已反映於 FR-276-06、AC-276-07、AC-276-12。
 
 ## 變更紀錄
 - 2026-12-20：新建。依 SA-271 驗收 FAIL（需求待釐清，docs/acceptance/SA-271.md PM 判定）：REQ-265 依賴的 `/code-review` 本體沒有任何 REQ，部署版回 `Unknown command: /code-review`。範圍對齊 CC changelog 2.1.147～2.1.352 的可驗證條目。
+- 2026-12-20：依 PM 裁決 OQ-2 修訂 FR-276-06（max 預設全顯示）、AC-276-07，新增 AC-276-12；OQ-2 標已裁決。
