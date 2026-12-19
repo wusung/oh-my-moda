@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 06:09:51
+**Done：** 2026-12-20 06:09:51
+
+CI NOREGRESS run=50535546854 base=50533260609 known=0；報告兩份檔尾追加 ## PR #431；docs/usage.md pluginRedirects 段落補設定格式、只讀 managed 層、套用時機與來源停用行為（依 settings/plugin_redirects.rs 與 commands/plugin/mod.rs 實作）；commit ae31a6630（3 檔）；worktree 移除、`git branch -d` 成功（was 19551e72d）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。PM 裁決不計入本輪的 #1a（副本未從市集實際安裝，另開 REQ）、#2a 已記入 qa 報告。
