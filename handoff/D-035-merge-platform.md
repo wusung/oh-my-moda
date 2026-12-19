@@ -30,3 +30,5 @@
 - AC-4：本機 `cargo check --workspace --tests` Finished；`cargo test --workspace --no-fail-fast` 1298 passed、1 failed（`install_command_exit_zero_no_stderr_both_false`，平行執行 stderr 擷取 flaky，與本改動無關；ommd bin 重跑 233 passed / 0 failed）。MODULE-LINT OK 331。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #430 6bb96294eb0717c63597b3af149011daf96b3110（pr_merge.py）
