@@ -10,6 +10,7 @@ pub mod permission;
 pub mod permission_gate;
 pub mod permission_rules;
 pub mod retention;
+pub mod safety_refusal;
 pub mod settings;
 pub use settings::*;
 pub use output_style::*;

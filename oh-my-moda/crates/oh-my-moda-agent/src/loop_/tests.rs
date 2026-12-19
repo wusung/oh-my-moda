@@ -173,7 +173,9 @@ async fn test_permission_checking() {
     assert!(gate_is_allow(loop_.permission_gate("bash", &fs_cmd).await), "fs 指令 cwd 內應放行（cwd={:?}）", cwd);
 
     let loop_ = loop_with_mode(PermissionMode::BypassPermissions);
-    assert!(gate_is_allow(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
+    // SA-254 / REQ-248：系統破壞指令（rm -rf /）由安全政策預設拒絕，
+    // 不受 BypassPermissions 影響（hard boundary，FR-248-03）。
+    assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
     assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
     let loop_ = loop_with_mode(PermissionMode::DontAsk);

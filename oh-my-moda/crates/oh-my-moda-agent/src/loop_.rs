@@ -417,6 +417,18 @@ impl AgenticLoop {
                 }
             }
         }
+        // REQ-248 / SA-254：安全與拒絕界線。對 Bash 呼叫進行預設的系統破壞指令
+        // 拒絕（不依賴 `permissions.deny`），且不受權限模式影響
+        //（含 BypassPermissions，FR-248-03），置於 decide() 與 mode 評估之前。
+        if tool_name == "bash" {
+            if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
+                if let Some(reason) = oh_my_moda_config::safety_refusal::safety_refusal_reason(cmd) {
+                    return ToolPermission::Deny(format!(
+                        "permission denied by safety policy: {shown} {reason}"
+                    ));
+                }
+            }
+        }
         let (mode, prompts) = oh_my_moda_config::permission_gate::apply_gate(settings.permissions.mode, settings.permissions.prompts, &settings.disable_bypass_gate, &settings.disable_auto_gate); // REQ-173: gate before decide()
         let rule = if tool_name == "mcp" {
             oh_my_moda_config::permission_rules::evaluate_mcp_for_tool_args(&settings.permissions.allow, &settings.permissions.ask, &settings.permissions.deny, tool_args)
