@@ -126,12 +126,11 @@ pub fn dedup(findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
 }
 
 /// 驗證輪：保留模型確認成立者；輸出無法解析時保留全部（不靜默丟棄）。
-async fn verify(model: &Arc<dyn Model>, diff: &str, findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
+pub async fn verify_findings(model: &Arc<dyn Model>, diff: &str, findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
     let prompt = verify_prompt(diff, &findings);
-    let m = Arc::clone(model);
-    let text = match tokio::spawn(async move { m.generate(&prompt, None).await }).await {
-        Ok(Ok(g)) => g.text,
-        _ => return findings,
+    let text = match model.generate(&prompt, None).await {
+        Ok(g) => g.text,
+        Err(_) => return findings,
     };
     let Some(items) = extract_json_array(&text) else {
         return findings;
@@ -145,7 +144,33 @@ async fn verify(model: &Arc<dyn Model>, diff: &str, findings: Vec<ReviewFinding>
         .collect()
 }
 
-/// 依計畫並行執行審查 subagent，必要時再驗證一輪。
+/// 單一審查代理的結果：成功為 findings，失敗為錯誤說明（模型錯誤或輸出無法解析）。
+pub type ReviewerOutcome = (Reviewer, Result<Vec<ReviewFinding>, String>);
+
+/// 依計畫並行執行全部審查代理，逐一回傳結果（不因單一代理失敗而中止；REQ-060 FR-060-12）。
+///
+/// 以 `join_all` 在同一個 future 內並行：外層逾時（FR-060-08）丟棄此 future 即中止全部請求。
+pub async fn run_reviewers(
+    model: &Arc<dyn Model>,
+    plan: &ReviewPlan,
+    diff: &str,
+    rules: Option<&str>,
+) -> Vec<ReviewerOutcome> {
+    let calls = plan.reviewers.iter().map(|&reviewer| {
+        let prompt = reviewer_prompt(reviewer, diff, rules);
+        let m = Arc::clone(model);
+        async move {
+            let result = match m.generate(&prompt, None).await {
+                Ok(g) => parse_findings(&g.text, reviewer),
+                Err(e) => Err(format!("review subagent `{}` model error: {e}", reviewer.name())),
+            };
+            (reviewer, result)
+        }
+    });
+    futures::future::join_all(calls).await
+}
+
+/// 依計畫並行執行審查 subagent，必要時再驗證一輪；任一代理失敗即回錯（REQ-276）。
 pub async fn run_review(
     model: Arc<dyn Model>,
     plan: &ReviewPlan,
@@ -155,23 +180,13 @@ pub async fn run_review(
     if diff.trim().is_empty() {
         return Ok(Vec::new());
     }
-    let mut handles = Vec::new();
-    for &reviewer in &plan.reviewers {
-        let prompt = reviewer_prompt(reviewer, diff, claude_md);
-        let m = Arc::clone(&model);
-        handles.push((reviewer, tokio::spawn(async move { m.generate(&prompt, None).await })));
-    }
     let mut all = Vec::new();
-    for (reviewer, handle) in handles {
-        let generation = handle
-            .await
-            .map_err(|e| format!("review subagent `{}` failed: {e}", reviewer.name()))?
-            .map_err(|e| format!("review subagent `{}` model error: {e}", reviewer.name()))?;
-        all.extend(parse_findings(&generation.text, reviewer)?);
+    for (_, result) in run_reviewers(&model, plan, diff, claude_md).await {
+        all.extend(result?);
     }
     let findings = dedup(all);
     if plan.verify && !findings.is_empty() {
-        return Ok(verify(&model, diff, findings).await);
+        return Ok(verify_findings(&model, diff, findings).await);
     }
     Ok(findings)
 }

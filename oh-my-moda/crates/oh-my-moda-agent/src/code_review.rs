@@ -2,7 +2,8 @@
 //!
 //! REQ-276 的指令本體在子模組：`args`（參數）、`level`（effort → 審查計畫）、
 //! `session`（會話沿用值）、`target`（target 解析與 diff）、`engine`（背景審查）、
-//! `format`（輸出）、`comment`（`--comment`）、`fix`（`--fix`）、`command`（分派入口）。
+//! `format`（輸出）、`comment`（`--comment`）、`fix`（`--fix`）、`command`（分派入口）；
+//! `ultra` 為 `ommd ultrareview`／`/code-review ultra` 的本機多代理審查（REQ-060）。
 //!
 //! 一次審查目標分支與其堆疊上的所有分支，審查發現按分支分組（FR-265-02）；
 //! 搭配 `--comment` 時，每個發現發送到對應分支的 pull request（FR-265-03）。
@@ -19,6 +20,7 @@ pub mod git;
 pub mod level;
 pub mod session;
 pub mod target;
+pub mod ultra;
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::Path;

@@ -1,7 +1,8 @@
 //! `/code-review`（別名 `/review`）指令本體（REQ-276）。
 //!
 //! 只由使用者輸入的斜線命令觸發（FR-276-13）：本指令不註冊為模型可呼叫的 tool。
-//! 錯誤（未知旗標、PR 讀取失敗、`ultra`）以 `Err` 回傳，指令非零結束。
+//! 錯誤（未知旗標、PR 讀取失敗）以 `Err` 回傳，指令非零結束。
+//! `/code-review ultra [target]` 交給本機多代理審查（REQ-060／REQ-276 FR-276-12，[`super::ultra`]）。
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -12,11 +13,11 @@ use super::args::{self, ReviewArgs};
 use super::git::ReviewEnv;
 use super::session::{self, SessionState};
 use super::target::{self, Target};
-use super::{comment, engine, fix, format};
+use super::{comment, engine, fix, format, ultra};
 
-/// `/code-review ultra` 的訊息（FR-276-12；REQ-060 未實作）。
-pub const CLOUD_UNSUPPORTED: &str =
-    "雲端審查未支援（REQ-060）：`/code-review ultra` 需要雲端審查，ommd 尚未實作；未執行本機審查。";
+/// `/code-review ultra` 不支援的旗標訊息（`--post` 請改用 `ommd ultrareview <PR> --post`）。
+pub const ULTRA_FLAGS_UNSUPPORTED: &str =
+    "`/code-review ultra` does not take --comment, --fix, --include-* or --max-findings (all findings are shown); use `ommd ultrareview <PR> --post` to post findings to a PR";
 
 /// 一次執行的外部依賴。
 pub struct Context<'a> {
@@ -40,7 +41,7 @@ pub async fn handle(parts: &[&str], model: Arc<dyn Model>) -> anyhow::Result<Opt
 pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
     let args = args::parse(tokens).map_err(|e| anyhow::anyhow!("{e}"))?;
     if args.ultra {
-        anyhow::bail!("{CLOUD_UNSUPPORTED}");
+        return run_ultra(ctx, &args).await;
     }
     let resolved = ctx.state.lock().expect("code-review session lock").resolve(&args);
     let target = target::classify(&ctx.env, args.target.as_deref()).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -56,6 +57,20 @@ pub async fn run(ctx: &Context<'_>, tokens: &[&str]) -> anyhow::Result<String> {
     let mut out = format::render(&header, &shown);
     finish(ctx, &args, &target, &diff, &shown.findings, &mut out).await?;
     Ok(out)
+}
+
+/// `/code-review ultra [target]`：本機 4＋1 代理審查（REQ-060），target 語意同 `ommd ultrareview`。
+async fn run_ultra(ctx: &Context<'_>, args: &ReviewArgs) -> anyhow::Result<String> {
+    let extra = args.comment || args.fix || args.include_nits || args.include_pre_existing || args.max_findings.is_some();
+    if extra {
+        anyhow::bail!("{ULTRA_FLAGS_UNSUPPORTED}");
+    }
+    let timeout = std::time::Duration::from_secs(ultra::DEFAULT_TIMEOUT_MINUTES * 60);
+    let rules = ultra::with_repo_rules(&ctx.env, ctx.claude_md.as_deref());
+    let report = ultra::run(ctx.model.clone(), &ctx.env, args.target.as_deref(), rules.as_deref(), timeout)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(ultra::render_text(&report))
 }
 
 /// `--comment`／`--fix` 後續動作；結果附加在輸出尾端。

@@ -7,6 +7,7 @@
 //! | high | 1 | 1 輪 | 15 | 隱藏 |
 //! | xhigh | 3 並行（correctness、CLAUDE.md、security） | 1 輪 | 25 | 隱藏 |
 //! | max | 3 並行 | 1 輪 | all | 全顯示 |
+//! | ultra（`ommd ultrareview`，REQ-060 OQ-3） | 4 並行（correctness、security、規範遵循、測試與回歸） | 1 輪 | all | 全顯示 |
 
 /// `/code-review` 的 effort 等級。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,6 +55,10 @@ pub enum Reviewer {
     Correctness,
     ClaudeMd,
     Security,
+    /// 規範遵循：repo 的 AGENTS.md／CLAUDE.md／REVIEW.md（ultra）。
+    Conventions,
+    /// 測試與回歸：改動缺測試、既有行為被改變（ultra）。
+    Regression,
 }
 
 impl Reviewer {
@@ -63,6 +68,8 @@ impl Reviewer {
             Reviewer::Correctness => "correctness",
             Reviewer::ClaudeMd => "claude-md",
             Reviewer::Security => "security",
+            Reviewer::Conventions => "conventions",
+            Reviewer::Regression => "tests-regression",
         }
     }
 
@@ -73,6 +80,8 @@ impl Reviewer {
             Reviewer::Correctness => "correctness bugs introduced by the change (logic errors, crashes, wrong results, broken edge cases)",
             Reviewer::ClaudeMd => "violations of the CLAUDE.md rules quoted below; report nothing else",
             Reviewer::Security => "security bugs introduced by the change (injection, secrets, unsafe input handling, auth bypass); tag every finding \"Security\"",
+            Reviewer::Conventions => "violations of the repository conventions (AGENTS.md, CLAUDE.md, REVIEW.md) quoted below; report nothing else",
+            Reviewer::Regression => "missing tests for the changed behaviour and regressions (existing behaviour changed or broken by this change)",
         }
     }
 }
@@ -101,6 +110,17 @@ pub fn plan(level: Level) -> ReviewPlan {
         Level::Max => (three, true, None, true),
     };
     ReviewPlan { reviewers, verify, max_findings, show_minor }
+}
+
+/// `ommd ultrareview`／`/code-review ultra` 的審查計畫（REQ-060 FR-060-03、FR-060-11；lead 裁決 OQ-3）：
+/// 4 個並行審查代理＋1 個驗證代理、不截斷、Nit／Pre-existing 全顯示。
+pub fn ultra_plan() -> ReviewPlan {
+    ReviewPlan {
+        reviewers: vec![Reviewer::Correctness, Reviewer::Security, Reviewer::Conventions, Reviewer::Regression],
+        verify: true,
+        max_findings: None,
+        show_minor: true,
+    }
 }
 
 #[cfg(test)]
