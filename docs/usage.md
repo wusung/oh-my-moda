@@ -259,6 +259,39 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 （對應 SA-124 / REQ-115）
 
+### stdio MCP 伺服器實際呼叫（D-036 / REQ-005）
+
+設定了 `command` 的 MCP 伺服器（stdio transport）現在會真正啟動並呼叫，模型可使用其工具與資源。
+
+```json
+{
+  "mcpServers": {
+    "t": { "command": "python3", "args": ["server.py"], "env": { "API_HOST": "localhost" } }
+  }
+}
+```
+
+- 每個 session 第一次用到某個伺服器時才啟動（lazy），之後重複使用同一個程序；ommd 結束時一併結束。
+- 支援 `tools/list`、`tools/call`、`resources/read`。工具回 `isError: true` 時，該 tool_result 標為錯誤。
+- 伺服器的 stderr 會被擷取，不混入 ommd 的輸出。
+- 伺服器程序中途結束後，之後的呼叫回 `not running`，不會自動重啟（對齊 Claude Code）。
+- 只設 `url`、沒有 `command` 的伺服器（HTTP transport）尚未支援，呼叫時回 `HTTP MCP transport not yet supported`。
+
+逾時可用環境變數調整（毫秒）：
+
+| 環境變數 | 預設 | 意義 |
+|---|---|---|
+| `MCP_TIMEOUT` | 30000 | 啟動後交握（initialize）的上限 |
+| `MCP_TOOL_TIMEOUT` | 600000 | 單次工具／資源請求的上限 |
+
+逾時錯誤訊息會列出伺服器名稱、方法與對應的環境變數名稱。
+
+```bash
+MCP_TOOL_TIMEOUT=900000 ommd --mcp-config ./mcp.json -p "用 t 伺服器的 echo 工具回 hi"
+```
+
+（對應 D-036 / REQ-005）
+
 ### --no-chrome 選項（SA-058 / REQ-058）
 
 `ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
