@@ -9,7 +9,7 @@
       done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
   ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
-  ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（task_guard.py 同一 regex）。
+  ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（task_guard.py 同一 regex，正本 pr_lib.py）。
 Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
   沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單；
   都沒有 → pane cwd 退路（2026-12-12，swe-1352 在 SA-016-swe-1092 worktree 工作、label 對不上任何單據而被判 unknown）：
@@ -26,7 +26,6 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
-from task_guard import RE_BIG_DEL, RE_DOC_ONLY  # noqa: E402
 
 CONFLICT_MARK = "**退回原因：** 衝突"
 # swe 回報「無變更，請 lead 裁決」（2026-12-14 swe-20261316／SA-216：功能已在 main、分支 0 commit，推進器卻依 dev「尚無 commit」每 10 分鐘催 swe 改程式碼，
@@ -35,7 +34,7 @@ DECIDE_RE = re.compile(r"請\s*[Ll]ead\s*裁決|無(額外|任何)?(程式碼)?�
 MERGED_RE = re.compile(r"(?m)^\*\*已合入：\*\*\s*(\S.*)$")   # pr_merge.py 合入後追加在 PR 紀錄末行
 HEAD_RE = re.compile(r"(?m)^\*\*Head(?:：|:)\*\*\s*`?([0-9a-f]{40})")   # task_pr.py 寫的 PR 紀錄欄位
 # merge-guard 只靠 PR 說明標記就能修的退回原因（task_pr.py 同 head 只改說明重推的放行條件）→ 對應標記
-LABEL_FIX = (("純文件", RE_DOC_ONLY), ("大量刪除", RE_BIG_DEL))
+LABEL_FIX = (("純文件", L.RE_DOC_ONLY), ("大量刪除", L.RE_BIG_DEL))   # 與 task_guard.py 同一 regex（正本 pr_lib）
 
 
 def read(p):
