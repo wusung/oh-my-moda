@@ -16,3 +16,5 @@
 
 **收尾完成：** 2026-12-19 14:28
 herdr 通知 lead（wD:pT）已送達（state_change_seq 29890，agent_status done）。worktree 曾含 ommd-copy-1-*.md 剪貼簿暫存檔（/copy 命令產生），先 rm 後 worktree remove + branch -d 成功。不通知 coordinator。
+
+**稽核確認：** PR-376-done（PARITY-swe）全部 7 步驟已完成：ci-result NOREGRESS（run 50452951836、build-test SKIPPED docs-only）、docs/test-reports/PARITY-swe.md 與 docs/qa/PARITY-swe.md 新建並追加 ## PR #376（純文件筆記，無使用者入口，不動 usage.md）、pathspec commit、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 已送達、Reply 寫收尾完成時間。commit 5d7e0da08；稽核複查：mtime 已更新，re-check 預期 OK。

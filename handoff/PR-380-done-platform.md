@@ -16,3 +16,5 @@
 
 **收尾完成：** 2026-12-19 14:57
 herdr 通知 lead（wD:pT）已送達（state_change_seq 29967，agent_status done）。不通知 coordinator。
+
+**稽核確認：** PR-380-done（SA-097）全部 7 步驟已完成：ci-result NOREGRESS（run 50456280721、build-test SKIPPED docs-only）、docs/test-reports/SA-097.md 與 docs/qa/SA-097.md 追加 ## PR #380（純文件，無使用者入口，不動 usage.md）、pathspec commit 7af9d82b3、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 已送達、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。

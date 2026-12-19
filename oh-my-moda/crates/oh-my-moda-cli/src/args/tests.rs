@@ -106,3 +106,35 @@ fn bare_prompt_still_works() {
     assert!(args.command.is_none());
     assert_eq!(args.prompt, vec!["say".to_string(), "hello".to_string()]);
 }
+
+// REQ-103 / REQ-025: --cloud 接收 description、session ID、URL 三種形式
+#[test]
+fn cloud_description_parsed() {
+    let args = Args::parse_from(["ommd", "--cloud", "test session"]);
+    assert_eq!(args.cloud.as_deref(), Some("test session"));
+}
+
+#[test]
+fn cloud_session_id_parsed() {
+    let args = Args::parse_from([
+        "ommd",
+        "--cloud",
+        "123e4567-e89b-12d3-a456-426655440000",
+    ]);
+    assert_eq!(
+        args.cloud.as_deref(),
+        Some("123e4567-e89b-12d3-a456-426655440000")
+    );
+}
+
+#[test]
+fn cloud_url_parsed() {
+    let args = Args::parse_from(["ommd", "--cloud", "https://claude.ai/code/abc123"]);
+    assert_eq!(args.cloud.as_deref(), Some("https://claude.ai/code/abc123"));
+}
+
+#[test]
+fn cloud_url_http_parsed() {
+    let args = Args::parse_from(["ommd", "--cloud", "http://example.local/session"]);
+    assert_eq!(args.cloud.as_deref(), Some("http://example.local/session"));
+}
