@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 06:29:44
+**Done：** 2026-12-20 06:29:44
+
+CI NOREGRESS run=50538409341 base=50535533813 known=0；報告兩份檔尾追加 ## PR #433；docs/usage.md `--cloud <SESSION>` 段落依新行為改寫（舊段落「以該字串為會話 ID」不正確；依 cloud_session.rs 實作），Cloud 功能（SA-103）段落改為指向該段；commit ccfadd743（3 檔）；worktree 移除、`git branch -d` 成功（was a615a1158）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。

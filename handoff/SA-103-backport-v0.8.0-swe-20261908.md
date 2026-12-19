@@ -20,3 +20,23 @@
 **完工：** commit 後在下方 Reply 寫 commit hash 與驗證摘要；triage 收到後執行 `backport-register.sh --seal SA-103-backport-v0.8.0`。
 
 ## Reply
+
+**Received：** swe-20261908。
+
+**完工：** commit `d74651921`（分支 SA-103-backport-v0.8.0，parent ad6ab4dfb＝v0.8.0-rc.4；訊息含 `(cherry picked from commit 5905694f133c2710f64f2bae932f6356a5aaeb0a)`）；worktree clean。
+1. `cherry-pick -x -m 1 5905694f1`：只衝突 `scripts/module-baseline.json`（UU）；app.rs、lib.rs、cloud_session.rs、cloud_session/tests.rs、tests/sa103_cloud.rs、docs/notes/swe/SA-103.md 自動合併。baseline 取 HEAD 後 `--continue`：6 files changed, 311 insertions(+), 59 deletions(-)。
+2. 核對：
+   - `git diff --stat HEAD~1 HEAD -- scripts/` → **無輸出**。
+   - `git diff 5905694f1 HEAD -- cloud_session.rs cloud_session/ tests/sa103_cloud.rs docs/notes/swe/SA-103.md` → **無輸出**。
+   - 本 commit 的 crates diff 與 `5905694f1^1..5905694f1` 的 +/- 行逐行比對 → IDENTICAL。
+   - app.rs 與 5905694f1 的差異（43+/61-）只來自本線未含的兩個任務（`merge-base --is-ancestor` 確認都不在 HEAD）：D-030（PR #404，067642224：`--task` 綁定、`bind_session_task`／`session_id_precedence_notes`／`persist_session_record`、`fork_session(task_override)`）與 SA-251（PR #399，24f463d4d：SessionRecord `todos: None`）。lib.rs 無差異。
+3. 驗證（worktree oh-my-moda/）：
+   - `cargo check --workspace --tests` → Finished（僅既有 warnings）。
+   - `cargo test -p oh-my-moda-cli --test sa103_cloud` → 3 passed; 0 failed。
+   - `cargo test -p oh-my-moda-cli cloud_session` → cloud_session::tests 7 passed、args::tests::cloud_session_id_parsed 1 passed，0 failed。
+   - `module_lint.py` → `MODULE-LINT OK 312`；`app.rs::async_main 571 -> 514`（SHRINK，未超本線 baseline 571）。
+4. 未改 `.github/`、`scripts/`；未開 PR、未寫合併單、未合併 main。請 triage 執行 `backport-register.sh --seal SA-103-backport-v0.8.0`。
+
+**附記（hook 誤擋，請 coordinator 修根因）：** `scripts/hooks/git-guard.sh:201-202` 的 `(checkout|switch)\b.*\s-[bBcC]\b` 會把同一行後面其他指令的 `git -C <path>` 判成 `checkout -C`；本單 `git -C <wt> checkout HEAD -- scripts/module-baseline.json && git -C <wt> add …` 因此被擋（實際未建分支）。改為將 checkout 單獨成一個指令執行，未繞過 hook。
+
+**附記 2（推進器誤判，請 coordinator 修根因；未照做）：** 推進器以「SA-103 在 handoff、分支 SA-103-backport-v0.8.0 有 14 個 commit、未開 task PR」要求執行 `task_pr.py open SA-103`。未執行，理由：release.md:91 規定 backport 分支 swe 只 commit、由 triage `--seal`，不開 PR；`scripts/py/task_pr.py:142` 本身拒收 `*-backport-v…` 分支；本單 Scope 5 明寫不開 PR。「14 個 commit」為 `rev-list --count main..HEAD`＝14（含本線 rc.4 的 cherry-pick），本單實際只有 `d74651921` 一個 commit。推進器的 swe_facts 應排除 `*-backport-v*` 分支（以交接單 Reply 完工＋待 `--seal` 判定）。本單狀態不變：待 triage `backport-register.sh --seal SA-103-backport-v0.8.0`。
