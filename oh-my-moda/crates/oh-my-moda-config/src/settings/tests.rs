@@ -1342,24 +1342,55 @@ fn fallback_model_managed_empty_chain_falls_back_to_file() {
 
 #[test]
 fn parse_fallback_model_flag_trims_dedups_caps_and_expands() {
-    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim", &ModelPolicy::default());
+    let (chain, warnings) = parse_fallback_model_flag(" a , b ,,c ", "prim");
     assert_eq!(
         chain.as_deref(),
         Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
     );
     assert!(warnings.iter().any(|w| w.contains("empty string")));
 
-    let (chain2, w2) = parse_fallback_model_flag("default", "prim", &ModelPolicy::default());
+    let (chain2, w2) = parse_fallback_model_flag("default", "prim");
     assert_eq!(chain2.as_deref(), Some(&["prim".to_string()][..]));
     assert!(w2.is_empty());
 
-    let (chain3, _) = parse_fallback_model_flag(" , ", "prim", &ModelPolicy::default());
+    let (chain3, _) = parse_fallback_model_flag(" , ", "prim");
     assert!(chain3.is_none());
 
-    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim", &ModelPolicy::default());
+    let (chain4, w4) = parse_fallback_model_flag("a,a,b,c,d", "prim");
     assert_eq!(
         chain4.as_deref(),
         Some(&["a".to_string(), "b".to_string(), "c".to_string()][..])
     );
     assert!(w4.iter().any(|w| w.contains("1 entries ignored (max 3)")));
+}
+
+#[test]
+fn parse_fallback_model_flag_parse_stage_not_policy_filter() {
+    // FR-174-05／FR-175-10：parse stage 與 filter stage 分離。parse stage 不查詢
+    // 模型政策：被 policy 剔除的條目在此階段原樣回傳，亦不產生政策移除警告；
+    // 過濾僅由呼叫端（merge_and_validate / setup CLI 覆寫）以 filter_fallback_chain 執行一次。
+    let (chain, warnings) = parse_fallback_model_flag("denied-x,allowed,, ", "prim");
+    assert_eq!(
+        chain.as_deref(),
+        Some(&["denied-x".to_string(), "allowed".to_string()][..])
+    );
+    assert!(
+        warnings.iter().any(|w| w.contains("empty string")),
+        "空條目警告仍應產生：{warnings:?}"
+    );
+    assert!(
+        !warnings.iter().any(|w| w.contains("模型政策移除")),
+        "parse stage 不得發政策過濾警告：{warnings:?}"
+    );
+}
+
+#[test]
+fn parse_fallback_model_flag_all_invalid_is_none() {
+    // 全空值 → None，由呼叫端保留 settings 鏈（FR-174-05）。
+    let (chain, warnings) = parse_fallback_model_flag(",, , ", "prim");
+    assert!(chain.is_none());
+    assert!(
+        warnings.iter().any(|w| w.contains("empty string")),
+        "{warnings:?}"
+    );
 }
