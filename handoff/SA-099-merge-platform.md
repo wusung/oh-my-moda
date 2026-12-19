@@ -41,3 +41,5 @@
 - AC-080-03：⏭ SKIP（需模擬端點注入 >100% usage，CLI 層無法 mock；PM 判定非缺陷），本輪不實作。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #419 3acaad5e676a09b5566db9c5e19633b482e7b81b（pr_merge.py）

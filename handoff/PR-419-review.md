@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-419-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 85154ddd063f34fc31c84309bdd693b3fe03bb70
+**Review：** PASS
+
+SA-099 這次改動修好了 AC-080-05 退回的三個根因。第一，新增純函式 resolve_width，寬度依序取 COLUMNS、TTY 實際寬度（size_checked）、預設 80；COLUMNS 空值、非數字或 0 時改用下一個來源，不會 panic。第二，網格門檻改成 width < GRID_WIDTH(62)，已在原始碼確認網格框線是 60 個 ═ 加左右兩角，共 62 欄，數值一致。第三，列表模式的建議行改由 push_wrapped 依顯示寬度換行：在空白處斷行，或在字元邊界斷行；split_off 的位置一定落在 UTF-8 字元邊界，斷出來的行不會超寬。測試有涵蓋 60／61 欄走列表、62 欄走網格、COLUMNS 三種來源，以及每行寬度不超過 60。docs/notes/swe/SA-099.md 是本任務的 swe 筆記，屬於本任務範圍。沒有改到 scripts／hooks，沒有備份暫存檔，也沒有憑證。
