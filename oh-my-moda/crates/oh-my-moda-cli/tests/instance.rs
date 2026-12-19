@@ -2,18 +2,14 @@ use oh_my_moda_cli::instance;
 use std::env;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
-use std::sync::{Once, OnceLock};
-use tempfile::TempDir;
+use std::path::PathBuf;
+use std::process;
+use std::time::SystemTime;
 
-/// 測試用假 herdr 放在 PATH 最前端。instance 模組的所有函式皆以
-/// `Command::new("herdr")` 呼叫並繼承測試程序環境變數，因此本裝載
-/// 不會觸碰真實 herdr 工作區，也不會建立或刪除任何 tab／pane。
+/// 測試用假 herdr 以 `OMMD_HERDR_CMD` 指定絕對路徑。instance 模組的所有
+/// 函式皆透過 `herdr_cmd()` 讀取該環境變數，因此本裝載不會觸碰真實
+/// herdr 工作區，也不會建立或刪除任何 tab／pane。
 const FAKE_HERDR_DIR: &str = "ommd-d004-fake-herdr";
-
-static FAKE_HERDR: OnceLock<TempDir> = OnceLock::new();
-static PATH_SET: Once = Once::new();
-
-struct FakeHerdr;
 
 fn fake_herdr_script_content() -> String {
     r#"#!/bin/bash
@@ -53,39 +49,34 @@ esac
     .to_string()
 }
 
-/// 安裝假 herdr 至 PATH 最前端。假 herdr 目錄在整個測試二進位檔
-/// 期間共用（`OnceLock`），避免併行測試互相覆寫 PATH 並刪除對方
-/// 正在使用的可執行檔。目錄於進程結束時由 `TempDir::Drop`
-/// `remove_dir_all` 清掉，不留在 /tmp。
-fn install_fake_herdr() -> FakeHerdr {
-    let dir = FAKE_HERDR.get_or_init(|| {
-        let dir = tempfile::Builder::new()
-            .prefix(&format!("{FAKE_HERDR_DIR}-"))
-            .tempdir()
-            .expect("create fake herdr dir");
-        let script = dir.path().join("herdr");
-        let tmp = dir.path().join("herdr.tmp");
-        fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
-        fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
-        fs::rename(&tmp, &script).expect("rename fake herdr into place");
-        dir
-    });
+/// 假 herdr 目錄：每次呼叫以 process id + 系統時間（納秒）命名，讓 cargo
+/// nextest 每個測試（不論同 process 還是跨 process、併行與否）各自擁有
+/// 獨立的 `herdr` / `herdr.tmp`，徹底避免互相 rename／覆寫可執行檔導致
+/// ETXTBSY 與 NotFound（D-004 跨 process 競態）。
+fn fake_herdr_dir() -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    env::temp_dir().join(format!("{FAKE_HERDR_DIR}-{}-{}", process::id(), nanos))
+}
 
-    PATH_SET.call_once(|| {
-        let mut path = dir.path().to_string_lossy().to_string();
-        path.push(':');
-        path.push_str(env::var("PATH").unwrap_or_default().as_str());
-        // set_var 是 process-wide 環境變數；只設一次，後續測試共用同一個
-        // 假 herdr 目錄。
-        unsafe { env::set_var("PATH", &path) };
-    });
-
-    FakeHerdr
+/// 安裝假 herdr 到獨立目錄，並透過 `OMMD_HERDR_CMD` 指定其絕對路徑，
+/// 不碰 PATH，避免測試二進位檔內不同 process 因 PATH 競爭而呼叫真 herdr。
+fn install_fake_herdr() {
+    let dir = fake_herdr_dir();
+    fs::create_dir_all(&dir).expect("create fake herdr dir");
+    let script = dir.join("herdr");
+    let tmp = dir.join("herdr.tmp");
+    fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
+    fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
+    fs::rename(&tmp, &script).expect("rename fake herdr into place");
+    unsafe { env::set_var("OMMD_HERDR_CMD", &*script.to_string_lossy()) };
 }
 
 #[test]
 fn test_list_instances_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let instances = instance::list_instances();
     assert!(instances.is_array(), "list_instances 應回傳陣列：{instances:?}");
     let arr = instances.as_array().expect("回傳應為陣列");
@@ -103,7 +94,7 @@ fn test_list_instances_fake_herdr() {
 
 #[test]
 fn test_start_instance_fixed_label_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::start_instance("lead");
     assert_eq!(
         result.get("pane_id").and_then(|v| v.as_str()),
@@ -115,7 +106,7 @@ fn test_start_instance_fixed_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_swe_label_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::start_instance("swe-123");
     assert_eq!(
         result.get("pane_id").and_then(|v| v.as_str()),
@@ -127,7 +118,7 @@ fn test_start_instance_swe_label_fake_herdr() {
 
 #[test]
 fn test_start_instance_invalid_label_no_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::start_instance("invalid-label");
     assert!(result.get("error").is_some());
     assert!(
@@ -141,7 +132,7 @@ fn test_start_instance_invalid_label_no_herdr() {
 
 #[test]
 fn test_stop_instance_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::stop_instance("wD:pFAKE");
     assert_eq!(result.get("status").and_then(|v| v.as_str()), Some("stopped"));
     assert!(result.get("error").is_none());
@@ -155,7 +146,7 @@ fn test_stop_instance_invalid_pane() {
 
 #[test]
 fn test_restart_instance_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::restart_instance("wD:pFAKE");
     assert_eq!(
         result.get("status").and_then(|v| v.as_str()),
@@ -166,7 +157,7 @@ fn test_restart_instance_fake_herdr() {
 
 #[test]
 fn test_logs_instance_fake_herdr() {
-    let _fake = install_fake_herdr();
+    install_fake_herdr();
     let result = instance::logs_instance("wD:pFAKE");
     assert_eq!(
         result
