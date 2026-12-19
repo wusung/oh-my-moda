@@ -30,3 +30,5 @@ CI NEWFAIL：`ommd::commands::autocompact::tests::set_percent_writes_settings`�
 - `cargo check --workspace --tests` 通過（已驗證）
 - `cargo test --workspace --no-fail-fast` 全綠（已驗證）
 - 僅修本任務的問題；不合併、不直接執行 gh、不 prompt platform；推進器之後會關本 tab
+
+**已合入：** PR #372 184111cde36b5e8710746fd7db638a803cc77699（pr_merge.py）

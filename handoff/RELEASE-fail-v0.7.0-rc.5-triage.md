@@ -60,4 +60,5 @@
 - BPREG 登記：`SA-201-backport-v0.7.0 SA-201 0.7.0 - c6355220254650afda3859deb0109af3d0dc689a -`（head 為 `-`，尚未 seal）
 - SA-201 已合入 main（PR #373 merge commit 021160249），但 cherry-pick 021160249 到 release/v0.7.0 衝突（interactive.rs、setup.rs）
 
-**裁決：** 派 swe-20261811 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0` 解決 SA-201 cherry-pick 衝突，只做讓本線恢復的最小修正並 commit；完成後 lead 執行 `backport-register.sh --seal SA-201-backport-v0.7.0`。不 revert、不修主 tree 程式碼、不合併 main。
+**裁決：** 已派 swe-20261811（herdr tab label `swe-20261811`，pane `wD:p10W`，cwd `/home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0/oh-my-moda`）在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0` 解決 SA-201 cherry-pick 衝突，只做讓本線恢復的最小修正並 commit；完成後 lead 執行 `backport-register.sh --seal SA-201-backport-v0.7.0`，release.sh 下一輪合併此 backport 分支到 release/v0.7.0，解除 v0.7.0-rc.5 出版阻斷。不 revert、不修主 tree 程式碼、不合併 main。
+
