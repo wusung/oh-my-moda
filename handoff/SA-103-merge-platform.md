@@ -21,3 +21,5 @@
 - 僅修本任務問題；未動 `--cloud` 參數測試與其他任務檔；`docs/notes/swe/SA-103.md` 為本次新增筆記。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #383 301295b62702f07e50721ce443fd48f8379d95db（pr_merge.py）
