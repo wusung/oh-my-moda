@@ -1,3 +1,4 @@
+use crate::client_timeouts::ClientTimeouts;
 use crate::traits::{Generation, GenerationChunk, Model, ToolCall, Usage};
 use async_trait::async_trait;
 use futures::Stream;
@@ -216,6 +217,7 @@ pub struct AnthropicModel {
     endpoint: String,
     api_key: Option<String>,
     model: String,
+    timeouts: ClientTimeouts,
 }
 
 impl AnthropicModel {
@@ -225,15 +227,25 @@ impl AnthropicModel {
     /// * `api_key` - API key; falls back to `OMMD_AUTH_TOKEN` / `OMMD_API_KEY` / `MODA_API_KEY` env vars when `None`
     ///   (the settings layer additionally honors legacy `ANTHROPIC_*` names with a once-per-process warning).
     /// * `model` - Model name sent in the request body.
+    ///
+    /// D-033：逾時取自 [`ClientTimeouts::from_env`]（連線 10s、閒置讀取 120s，無總時限）。
     pub fn new(endpoint: String, api_key: Option<String>, model: String) -> Self {
+        Self::with_timeouts(endpoint, api_key, model, ClientTimeouts::from_env())
+    }
+
+    /// 同 [`AnthropicModel::new`]，但明確指定連線／閒置讀取逾時（D-033）。
+    pub fn with_timeouts(
+        endpoint: String,
+        api_key: Option<String>,
+        model: String,
+        timeouts: ClientTimeouts,
+    ) -> Self {
         Self {
-            client: Client::builder()
-                .timeout(Duration::from_secs(30))
-                .build()
-                .expect("reqwest client with timeout should build"),
+            client: timeouts.build_client(),
             endpoint,
             api_key,
             model,
+            timeouts,
         }
     }
 
@@ -391,7 +403,7 @@ impl Model for AnthropicModel {
             .json(&payload)
             .send()
             .await
-            .map_err(|e| anyhow::anyhow!("request to {} failed: {}", host, e))?;
+            .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
 
         let status = response.status();
         if !status.is_success() {
@@ -407,7 +419,7 @@ impl Model for AnthropicModel {
         let response_json: Value = response
             .json()
             .await
-            .map_err(|e| anyhow::anyhow!("failed to parse response from {}: {}", host, e))?;
+            .map_err(|e| self.timeouts.describe_body(&host, &e))?;
 
         // Concatenate all text blocks; tool_use blocks are surfaced via `tool_calls`.
         let text = response_json["content"]
@@ -492,7 +504,7 @@ impl Model for AnthropicModel {
             .json(&payload)
             .send()
             .await
-            .map_err(|e| anyhow::anyhow!("request to {} failed: {}", host, e))?;
+            .map_err(|e| self.timeouts.describe("request to", &host, &e))?;
 
         let status = response.status();
         if !status.is_success() {
@@ -604,8 +616,7 @@ impl Model for AnthropicModel {
         let mut usage: Option<Usage> = None;
 
         while let Some(chunk) = stream.next().await {
-            let bytes =
-                chunk.map_err(|e| anyhow::anyhow!("failed to read stream from {}: {}", host, e))?;
+            let bytes = chunk.map_err(|e| self.timeouts.describe("stream read from", &host, &e))?;
             buf.extend_from_slice(&bytes);
             while let Some(pos) = buf.iter().position(|b| *b == b'\n') {
                 let line: Vec<u8> = buf.drain(..=pos).collect();
@@ -658,6 +669,7 @@ impl Model for AnthropicModel {
             endpoint: self.endpoint.clone(),
             api_key: self.api_key.clone(),
             model: model.to_string(),
+            timeouts: self.timeouts,
         }))
     }
 
