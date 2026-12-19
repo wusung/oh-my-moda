@@ -96,8 +96,9 @@ graph LR
 
 ## 開放問題（待裁決）
 - OQ-1（已裁決，PM 2026-12-20）：moda 無 Anthropic 雲端審查服務 → 改為本機 moda 模型多代理審查，沿用 REQ-276 引擎；子命令介面對標 `claude ultrareview`。
-- OQ-2（待 PM）：REQ-276 FR-276-12／AC-276-11 目前寫「`/code-review ultra` 轉交 REQ-060 的雲端審查，未實作前輸出雲端審查未支援」。REQ-060 改為本機後，`/code-review ultra` 是否改為呼叫本 REQ 的本機多代理審查，需 PM 裁決後再修 REQ-276。
-- OQ-3（Lead）：審查代理數量與分工（FR-060-03 只規定 ≥ 2 個並行）。
+- OQ-2（已裁決，PM 2026-12-20）：`/code-review ultra` 改為交給本 REQ 的本機多代理審查，不再轉雲端；本 REQ（SA-060）未實作前輸出明確的「ultrareview 尚未支援」訊息，不得默默改跑一般審查。已反映於 REQ-276 FR-276-12／AC-276-11。
+- OQ-3（由 Lead 決定，PM 2026-12-20）：審查代理數量與分工；FR-060-03 只規定 ≥ 2 個並行。
 
 ## 變更紀錄
 - 2026-12-20：依 PM 裁決（SA-060 驗收 FAIL，commit e0d6a4d14）全面修訂：FR-060-03 改為本機 moda 模型多代理審查、沿用 REQ-276 引擎與輸出；子命令介面與選項對標 `claude ultrareview --help`；移除雲端通訊相依；AC 改為本機黑箱可驗證（假 moda 端點＋假 `gh`）。補齊標準段落（差異、NFR、依賴圖、優先序）。
+- 2026-12-20：PM 採納修訂（backlog f52662ae3）；OQ-2 標已裁決（`/code-review ultra` 交本 REQ 本機審查），OQ-3 交 Lead。
