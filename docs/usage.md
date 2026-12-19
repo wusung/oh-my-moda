@@ -848,6 +848,21 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 
 （對應 SA-095 / REQ-095）
 
+### /output-style 輸出風格（對應 SA-095 / REQ-075）
+
+`/output-style` 切換回應的輸出風格，互動模式與 `-p`／`--print` 都可用。
+
+- 內建風格：`Default`、`Proactive`、`Concise`、`Explanatory`、`Learning`；另讀 `~/.claude/output-styles/`、`./.claude/output-styles/`、managed 政策目錄與 plugin 的 `output-styles/` 中的自訂風格。
+- `/output-style`（無參數）：列出可用風格，目前使用中的以 `*` 標示。
+- `/output-style <風格>`：名稱不分大小寫，寫入 `.claude/settings.local.json` 的 `outputStyle`（保留檔內其他欄位）。
+- 未知風格回 `Unknown output style: <名稱>. Run /output-style to list available styles.`。
+- `-p` 模式下提示內容（去頭尾空白）若是 `/output-style [風格]`，直接在本機處理、不送模型：成功 exit 0，未知風格或寫檔失敗 exit 1（錯誤寫 stderr）。
+
+```bash
+ommd -p "/output-style"             # 列出風格
+ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Saved to .claude/settings.local.json.
+```
+
 ## 新增功能（v0.8.0-rc.1）
 
 ### Edit 工具 new_string 引數驗證（D-025）
