@@ -1,23 +1,23 @@
 **Task ID:** SA-212
-**PR:** #73 https://github.com/wusung/oh-my-moda/pull/73
-**分支：** SA-212-swe-20261246
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-20261246
-**Head：** 96f063e124947ea36bd63e34f6f26f8f7cef77c4
-**標題：** SA-212: formality PR (already merged via PR #6)
-**開立：** task_pr.py 2026-12-12 14:31:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #417 https://github.com/wusung/oh-my-moda/pull/417
+**分支：** SA-212-swe-20261879
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-20261879
+**Head：** 6722982ec38d313790952735b60248ba7191141e
+**標題：** SA-212: --remote-control-client option
+**開立：** task_pr.py 2026-12-20 02:42:29（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-Task ID: SA-212
-分支: SA-212-swe-20261246
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-212-swe-20261246
-交接單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-212-swe-20261256.md
+## SA-212: `--remote-control-client <ADDR>`（REQ-208）
 
-SA-212 遠程控制客戶端 (--remote-control-client <ADDR>，REQ-208) 已透過 PR #6 (batch-20261208-0835，head af505b16，MERGED) 合入 main。
-本分支無新程式碼變更（worktree 與 main 同步 e6ad9033，--ff-only），以空 commit 96f063e1 標記任務結案，僅為釋放 swe 名額而開立此任務 PR（formality；不另合併）。
+**變更**
+- 新增 `crates/oh-my-moda-cli/src/remote_client_addr.rs`（lib.rs 依字母序登記）：`host[:port]` 解析，預設 port 15001，支援 `[::1]`／`[::1]:port`／裸 IPv6；空 host、非法 port 拒絕（FR-208-01）。單元測試在 `remote_client_addr/tests.rs`。
+- `remote_control.rs` `RemoteControlClient::connect(initial, one_shot)`：連線逾時 10s（NFR-208-01）；連線失敗 `Failed to connect to <addr>`、驗證失敗 `authentication failed: server rejected the key (...)`，未設 `$OMMD_REMOTE_KEY` 時附提示，交握中被關閉另有訊息（FR-208-03／05）；positional prompt 經協議送出，`--print` 送一次後轉印輸出至伺服器關閉（FR-208-04）。
+- `app.rs`：改用 `normalize_remote_addr`（ADDR 非法 exit 2），轉送 prompt 與 `--print`。async_main 行數未超基準。
+- 新增 `tests/remote_control_client.rs`：以假伺服器驗 AC-208-01～04、錯誤 key、非法 ADDR。
 
-改了哪些檔與原因：無新程式碼變更，僅以空 commit 96f063e1 標記已合入 main。
-**純文件：** 是
-驗收條件：docs/acceptance/SA-212.md ACCEPTANCE PASS（PM 判定 2026-12-09）；cargo check 由 GitHub CI 判定。
-git log --oneline main..HEAD: 96f063e1 SA-212: 標記已合入 main PR #6，任務結案（worktree 與 main 同步，無新程式碼變更）
+**驗證**
+- `cargo check --workspace --tests`：EXIT 0
+- `cargo test --workspace --no-fail-fast`：EXIT 0，1262 passed／0 failed
+- `scripts/py/module_lint.py`：MODULE-LINT OK
 
-**已合入：** PR #73 b60262ba4adf1405fde0b960ac9c7978a8bec76a（pr_merge.py）
+🤖 Generated with [Claude Code](https://claude.com/claude-code)
