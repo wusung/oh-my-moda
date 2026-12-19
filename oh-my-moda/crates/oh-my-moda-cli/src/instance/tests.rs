@@ -1,3 +1,6 @@
+// 假 herdr 為 bash 腳本並以 chmod 0755 安裝，僅 unix 編譯（D-040）。
+#![cfg(unix)]
+
 use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;

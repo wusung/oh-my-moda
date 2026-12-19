@@ -11,6 +11,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::io::Write;
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -55,8 +56,12 @@ impl PasteState {
     pub fn new(dir: PathBuf) -> Self {
         if let Err(e) = fs::create_dir_all(&dir) {
             eprintln!("ommd: notice: paste cache 目錄建立失敗 {dir:?}: {e}");
-        } else if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
-            eprintln!("ommd: notice: paste cache 目錄權限設定失敗 {dir:?}: {e}");
+        } else {
+            // Windows 無 POSIX 權限位元，略過 chmod（D-040）。
+            #[cfg(unix)]
+            if let Err(e) = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700)) {
+                eprintln!("ommd: notice: paste cache 目錄權限設定失敗 {dir:?}: {e}");
+            }
         }
         Self {
             next_id: 1,
@@ -83,6 +88,7 @@ impl PasteState {
         let path = self.cache_path(&sha);
         match fs::File::create(&path) {
             Ok(mut f) => {
+                #[cfg(unix)]
                 if let Err(e) = f.set_permissions(fs::Permissions::from_mode(0o600)) {
                     eprintln!("ommd: notice: paste cache 檔案權限設定失敗 {path:?}: {e}");
                 }
