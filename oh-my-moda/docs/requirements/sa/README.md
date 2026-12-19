@@ -295,6 +295,12 @@
 |`/doctor` macOS 檔案監視與 shell 啟動警告|Added warnings to `/doctor` and `claude doctor` when macOS's file-watching service uses too much memory or your shell is slow to start even without its startup files【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-274-doctor-macos-file-watching-warning.md|
 |`claude -p --output-format json` earlier_results|Added `earlier_results` to `claude -p --output-format json`: the answers of earlier turns, when background work starts another turn【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-275-earlier-results.md|
 |`/code-review` 基礎指令|`/code-review [level] [target]`：無 target 審查當前分支相對預設分支的已提交變更；PR／分支／範圍／路徑 target；findings 編號清單與 Pre-existing／Nit／Security／REVIEW.md 標籤；`--comment`／`--fix`／`--max-findings`／`--include-nits`；`/review` 別名；`ultra` 轉 REQ-060【來源: https://code.claude.com/docs/en/changelog 2.1.147～2.1.352】|未實作（部署版回 Unknown command，SA-271 驗收）|M2（P1，L）|REQ-276-code-review-command.md|
+|`/export` 匯出對話|`/export [filename]` 匯出對話為純文字；給檔名直接寫檔（已存在則拒絕），否則選剪貼簿或存檔【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，S）|REQ-277-export-command.md|
+|`/branch` 會話內分叉|`/branch [name]` 在當下分叉對話並切換，原對話可由 `/resume` 回去【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-278-branch-command.md|
+|`/subtask` 分叉 subagent|`/subtask <task>` 繼承完整對話的背景 subagent，完成後回報本對話【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-279-subtask-command.md|
+|`/security-review` 資安審查|審查目前分支相對 origin 預設分支的 diff 之資安風險，需 `origin` remote【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P2，M）|REQ-280-security-review-command.md|
+|`/reload-plugins`／`/reload-skills`|免重啟重新載入 plugin 與 skill；MCP 工具集合變動時預設警告略過，`--force` 執行【來源: https://code.claude.com/docs/en/commands】|未實作|M2（P2，M）|REQ-281-reload-plugins-skills.md|
+|`/team-onboarding` 上手指南|分析過去 30 天會話、命令、MCP 使用，產生 markdown 上手指南【來源: https://code.claude.com/docs/en/commands】|未實作|M3（P3，S）|REQ-282-team-onboarding-command.md|
 
 ## Changelog 比對紀錄
 
@@ -366,6 +372,16 @@
 - v2.1.353 [VSCode] `/plugin install <plugin>@<marketplace>`：不適用：VS Code 擴充，不在 ommd 實作範圍
 - v2.1.353 [Claude Code on the web] `with-network-secrets`：不適用：雲端版，不在 ommd 實作範圍
 - v2.1.353 [Code Review] cost CSV pull request choice：不適用：Code Review 管理後台，不在 ommd 實作範圍
+- 官方文件巡檢 2026-12-20（commands 頁，cc-changelog UPTODATE v2.1.353）：`/export`、`/branch`、`/subtask`、`/security-review`、`/reload-plugins`＋`/reload-skills`、`/team-onboarding`：已建 REQ-277～REQ-282
+- 官方文件巡檢 2026-12-20 `/list-agents`：不適用：與 REQ-148 ListAgents 同一資料來源，建議 PM 吸收時併入 REQ-148 為斜線命令入口
+- 官方文件巡檢 2026-12-20 bundled skills（`/batch`、`/verify`、`/run-skill-generator`、`/update-config`、`/fewer-permission-prompts`、`/dataviz`、`/plugin-authoring`、`/artifact-capabilities`、`/artifact-diagramming`、`/motion`、`/slides`、`/whiteboard`、`/claude-approvals`、`/claude-in-chrome`）：不適用：skill 機制已由 REQ-006／REQ-007 涵蓋；個別內建 skill 內容屬 CC 產品內容（多數綁 claude.ai artifact／Chrome／Approvals），不在 ommd 指令範圍
+- 官方文件巡檢 2026-12-20 claude.ai／雲端／帳號專屬（`/autofix-pr`、`/remote-env`、`/install-github-app`、`/install-slack-app`、`/privacy-settings`、`/rate-limit-options`、`/tags`、`/passes`、`/buddy`、`/stickers`、`/radio`、`/mobile`、`/chrome`、`/auto-mode-setup`）：不適用：依賴 claude.ai 帳號、雲端 session、Anthropic 方案或行銷活動，ommd 走 moda 端點
+- 官方文件巡檢 2026-12-20 `/setup-bedrock`、`/setup-vertex`：不適用：moda 平台例外，模型提供者固定為 moda 端點
+- 官方文件巡檢 2026-12-20 `/focus`、`/scroll-speed`：不適用：依賴 CC fullscreen rendering，ommd 無此渲染模式（若日後立 fullscreen REQ 再併入）
+- 官方文件巡檢 2026-12-20 `/notifications`：不適用：官方標示 rolling out gradually，非 GA，待 GA 後再比對
+- 官方文件巡檢 2026-12-20 `/heapdump`：不適用：輸出 JavaScript heap snapshot，ommd 為 Rust 實作
+- 官方文件巡檢 2026-12-20 `/bug`：不適用：回報對象為 Anthropic；回饋功能已由 REQ-150 SendFeedback 涵蓋
+- 官方文件巡檢 2026-12-20 `/pr-comments`、`/ultraplan`：不適用：官方已移除
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
