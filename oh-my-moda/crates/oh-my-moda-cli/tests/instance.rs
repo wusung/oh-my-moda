@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use std::process;
 use std::time::SystemTime;
 
-/// 測試用假 herdr 放在 PATH 最前端。instance 模組的所有函式皆以
-/// `Command::new("herdr")` 呼叫並繼承測試程序環境變數，因此本裝載
-/// 不會觸碰真實 herdr 工作區，也不會建立或刪除任何 tab／pane。
+/// 測試用假 herdr 以 `OMMD_HERDR_CMD` 指定絕對路徑。instance 模組的所有
+/// 函式皆透過 `herdr_cmd()` 讀取該環境變數，因此本裝載不會觸碰真實
+/// herdr 工作區，也不會建立或刪除任何 tab／pane。
 const FAKE_HERDR_DIR: &str = "ommd-d004-fake-herdr";
 
 fn fake_herdr_script_content() -> String {
@@ -61,8 +61,8 @@ fn fake_herdr_dir() -> PathBuf {
     env::temp_dir().join(format!("{FAKE_HERDR_DIR}-{}-{}", process::id(), nanos))
 }
 
-/// 安裝假 herdr 至 PATH 最前端。每個 process 各自安裝一次到自己的 pid 目錄，
-/// 各 process 目錄獨立，不會與其他 process 的假 herdr 競爭。
+/// 安裝假 herdr 到獨立目錄，並透過 `OMMD_HERDR_CMD` 指定其絕對路徑，
+/// 不碰 PATH，避免測試二進位檔內不同 process 因 PATH 競爭而呼叫真 herdr。
 fn install_fake_herdr() {
     let dir = fake_herdr_dir();
     fs::create_dir_all(&dir).expect("create fake herdr dir");
@@ -71,11 +71,7 @@ fn install_fake_herdr() {
     fs::write(&tmp, fake_herdr_script_content()).expect("write fake herdr script");
     fs::set_permissions(&tmp, Permissions::from_mode(0o755)).expect("chmod fake herdr");
     fs::rename(&tmp, &script).expect("rename fake herdr into place");
-    let mut path = dir.to_string_lossy().to_string();
-    path.push(':');
-    path.push_str(env::var("PATH").unwrap_or_default().as_str());
-    // set_var 是 process-wide 環境變數；此測試二進位檔內各 process 目錄獨立。
-    unsafe { env::set_var("PATH", &path) };
+    unsafe { env::set_var("OMMD_HERDR_CMD", &*script.to_string_lossy()) };
 }
 
 #[test]

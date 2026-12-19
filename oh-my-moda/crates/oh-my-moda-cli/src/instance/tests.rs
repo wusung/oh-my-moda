@@ -4,11 +4,8 @@ use std::os::unix::fs::PermissionsExt;
 
 use super::*;
 
-/// 安裝一個自備的假 `herdr` 到 PATH 最前端，測試不碰真實 herdr。
-/// 假 herdr 依 `--label` 參數回應：
-///   swe-123 -> tab create 傳回含 .result.root_pane.pane_id 的 JSON
-///   swe-456 -> tab create 傳回 .result.root_pane 但不含 pane_id
-///   其他    -> pane run / pane list / pane get 傳回成功，未知呼叫 exit 1
+/// 安裝假 herdr 到獨立目錄，並透過 `OMMD_HERDR_CMD` 指定其絕對路徑，
+/// 不碰 PATH，避免測試二進位檔內不同 process 因 PATH 競爭而呼叫真 herdr。
 fn install_fake_herdr() {
     let dir = env::temp_dir().join(format!(
         "ommd-fake-herdr-{}-{}",
@@ -37,11 +34,7 @@ fn install_fake_herdr() {
     )
     .expect("write fake herdr script");
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).expect("chmod fake herdr");
-    let mut path = dir.to_string_lossy().to_string();
-    path.push(':');
-    path.push_str(env::var("PATH").unwrap_or_default().as_str());
-    // set_var 是 unsafe（process-wide 環境變數），此測試二進位檔內不併行讀取 PATH
-    unsafe { env::set_var("PATH", &path) };
+    unsafe { env::set_var("OMMD_HERDR_CMD", &*script.to_string_lossy()) };
 }
 
 #[test]
