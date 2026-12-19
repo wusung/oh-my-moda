@@ -33,3 +33,5 @@
 | Lead 裁決：符號連結視為檔案 | `symlink_in_bin_counts_as_file` |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #422 4e66480040c3d4a1c09504977a33dac57c4afe74（pr_merge.py）

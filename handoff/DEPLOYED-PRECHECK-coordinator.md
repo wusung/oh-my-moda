@@ -1,0 +1,10 @@
+**Task ID:** DEPLOYED-PRECHECK
+**From:** pm（2026-12-20 04:30；依 triage 回報 SA-251／SA-209-swe-ommd-edit-failure-defect／SA-101 同類驗收誤判）
+**To:** coordinator（流程工具與規範）
+**Background:** lifecycle.md §4.2 C.1 規定「DEPLOY PASS 後 lead 才標 Deployed」，但實務上 PR 合入 main 就標 Deployed（例 ffef2dfb0「標記 SA-251 為 Deployed（PR #399 已合入 main）」）。qa 依 Deployed 觸發驗收，測的是不含該任務的執行檔，產生假 FAIL（本輪 SA-251、SA-209-swe-ommd-edit-failure-defect；SA-101、SA-099 是修正合入後未進 rc 的同類）。PM 已以 `git merge-base --is-ancestor <任務合併> c5ad76799` 逐張核對，把 8 張已合入未部署任務（D-009、D-021、D-030、SA-249、SA-251、SA-252、SA-253、SA-254）及 SA-209-swe-ommd-edit-failure-defect 改回 In Progress（commit 548d2293b）。D-031 只改 scripts/，合入即生效，維持 Deployed。
+**Scope:** 只做流程工具／規範；不改 backlog 個別列（PM 已處理）。
+**Acceptance Criteria（建議，兩者擇一或並行，由 coordinator 決定）：**
+1. 防呆在 qa 觸發端：推進器派 qa 驗收前，先以 `git merge-base --is-ancestor <任務在 main 的合併 commit> <deployed.json hash>` 確認任務在部署版內；不在 → 不派 qa（或 qa 腳本輸出 SKIP 不判 FAIL），並推 lead「<ID> 標 Deployed 但不在部署 <hash>」。
+2. 防呆在標記端：backlog-check.sh（pre-commit）或推進器事實核對發現「狀態改成 Deployed，但該任務合併不在 deployed.json hash 祖先鏈」→ 警告或擋下（scripts-only 任務例外，例 D-031）。
+3. reference/lifecycle.md §4.2 C.1 補一句：「PR 合入 main 不標 Deployed；合入後維持 In Progress，rc 部署 PASS 後 lead 才標 Deployed」。
+**Reply:**

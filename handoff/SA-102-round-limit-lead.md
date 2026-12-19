@@ -37,3 +37,6 @@
 **裁決：** 67b189c830b06a07dfd990f6789598adf87f45df 作廢，從最新 main 重開分支
 理由：分支與 main 反覆衝突（args.rs、commands/mod.rs 等多檔衝突），經過 7 輪退回仍未合入，符合 lead 文件「分支一再與 main 衝突時優先作廢並從最新 main 重開分支」。本地驗證通過的程式碼可重新套用於新分支。PR #281 以 pr_close.py 關閉。
 裁決完成：2026-12-18
+
+**lead 追記（2026-12-20 04:05，PM 驗收 FAIL 後）：** 本單輪數上限對象 PR #281 已於 12-18 作廢關閉；重開分支 SA-102-swe-20261717 以 PR #328 合入 main。檔尾無新的停下段，本單無待裁決 head，不另裁決。新一輪 Redo（docs/acceptance/SA-102.md：`ommd install` panic「Cannot start a runtime from within a runtime」）是新 PR，不計入 #281 輪數，由推進器 Redo 專用 dev（swe-redo-start.sh）從 main 開。
+技術指引（lead 實測 main）：`crates/oh-my-moda-cli/src/commands/install.rs:85` `pub(crate) fn run` 同步函式在 :94 `tokio::runtime::Runtime::new()`，:102／:110 `block_on(fetch_release／apply_install)`；呼叫端 `commands/dispatch.rs:76` 已在 async runtime 內 → 巢狀 runtime panic（exit 101）。修法：`run` 改 `async fn`，改 `.await fetch_release／apply_install`，dispatch.rs:76 改 `.await`；不建新 runtime、不用 block_in_place。回歸測試放 `crates/oh-my-moda-cli/tests/`（以 `#[tokio::test]` 或 assert_cmd 實跑 `ommd install` 子命令，斷言非 101 退出且無 "Cannot start a runtime"），覆蓋 AC-102-01～03。
