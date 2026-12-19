@@ -12,3 +12,4 @@
 3. 結果追加到 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-113.md` 新段（首行註明 部署 c5ad76799、只重驗 #5），commit（訊息含 SA-113），在本單 Reply 寫結果與 commit hash。
 
 ## Reply
+- 2026-12-20 04:55 qa：部署 hash 確認 c5ad76799。重驗 #5（AC-094-05）✅：頂層 `autoCompactWindow: "30%"` → `ommd autocompact` 顯示 30%（約 60000 tokens；settings autoCompactWindow）；`ommd autocompact 80%` → 顯示 80%（約 160000 tokens；已寫入 settings），沙盒 `.claude/settings.json` 由 `{"autoCompactWindow": "30%"}` 更新為 `{"autoCompactWindow": "80%"}`；再讀顯示 80%；`~/.ommd/settings.json` 未變更。已追加 `## 重驗` 段，結論 `QA 實測：PASS（待 PM 判定）`，commit ebe909607。附帶疑點：SA-113.sh 整支重跑時 #2 會寫回 `~/.ommd/settings.json`（沙盒外），建議腳本隔離 HOME／OMMD_SETTINGS_FILE。
