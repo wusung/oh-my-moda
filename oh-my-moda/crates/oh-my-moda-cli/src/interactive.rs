@@ -4,7 +4,7 @@ use crate::paste::{
     strip_zero_width, default_cache_dir, PasteState,
 };
 use oh_my_moda_agent::cli_session_store::SessionStore;
-use oh_my_moda_cli::line_input::NextLine;
+use oh_my_moda_cli::line_input::{NextLine, stdin_pre_typed};
 use std::io::{self, BufRead};
 use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
@@ -206,6 +206,8 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
     let mut paste_state = PasteState::new(
         args.paste_cache_dir.clone().unwrap_or_else(default_cache_dir),
     );
+    // REQ-201：預先輸入（首個 prompt 前 stdin 已有資料）各行各自提交；貼上爆發才合併為單一單元（FR-201-02，AC-201-01/05）。
+    let stdin_pre_typed = stdin_pre_typed();
     /// bracketed paste 進行中的待合併狀態：(ESC[200~ 之前的一般文字，貼上內容累積)。
     /// before 與折疊佔位符及 201~ 後的文字合併為單一輸入單元，一次貼上不拆成多次提交（FR-201-02，AC-201-03）。
     let mut paste_session: Option<(String, String)> = None;
@@ -239,6 +241,7 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
             &mut pending_prompt,
             args.run,
             render::interactive(),
+            stdin_pre_typed,
             &mut paste_session,
             &mut paste_state,
         ) {
@@ -312,12 +315,12 @@ pub(crate) async fn interactive_loop(args: Args, plugin_zip: Option<tempfile::Na
         }
     }
 }
-/// 讀取下一組輸入單元（FR-201-02）。bracketed paste 跨多次 read_line 時合併為
-/// 一個單元；`None`=EOF（結束），`Some(vec![])`=無輸入（續下一輪）。
+/// 讀取下一組輸入單元（FR-201-02）；bracketed paste 跨多次 read_line 時合併為一個單元，`None`=EOF。
 fn read_stdin_units(
     pending_prompt: &mut Option<String>,
     args_run: bool,
     is_interactive: bool,
+    stdin_pre_typed: bool,
     paste_session: &mut Option<(String, String)>,
     paste_state: &mut PasteState,
 ) -> Option<Vec<String>> {
@@ -333,7 +336,8 @@ fn read_stdin_units(
         NextLine::Eof => None,
         NextLine::Skip => Some(vec![]),
         NextLine::Line(mut raw) => {
-            if is_interactive {
+            // 預先輸入不做 drain 併入（各行各自提交）；阻塞後資料塊視為貼上爆發（FR-201-02，AC-201-01/05）。
+            if is_interactive && !stdin_pre_typed {
                 drain_available_stdin(&mut raw, false);
             }
             let mut inputs = Vec::new();
@@ -525,8 +529,7 @@ async fn handle_teleport_to(
 }
 
 /// 讀取 stdin 目前核心緩衝區內「已可用」的完整行，併入 `buf`；不阻塞。
-/// 僅在互動 TTY 下使用：將一次貼上爆發的多行合併為同一個 stdin 資料塊，
-/// 好讓「≥2 個換行視為一次貼上」的啟示法成立（FR-201-02，AC-201-05）。
+/// 僅在互動 TTY 下使用：將一次貼上爆發的多行合併為單一 stdin 資料塊（FR-201-02，AC-201-05）。
 #[cfg(unix)]
 /// 續讀 stdin 剩餘資料塊並併入 `buf`；bracketed paste 進行中切換 cbreak mode，
 /// 以讀取無 `\n` 結尾的 ESC[201~（AC-201-01）。
@@ -615,8 +618,7 @@ fn drain_available_stdin_paste(buf: &mut String, fd: std::os::fd::RawFd) {
 #[cfg(not(unix))]
 fn drain_available_stdin(_buf: &mut String, _in_bracketed_paste: bool) {}
 
-/// 完成跨多次 read_line 的 bracketed paste：將貼上內容折疊並與 before／after 合併
-/// 為單一輸入單元（FR-201-02，AC-201-01/03）。
+/// 完成跨多次 read_line 的 bracketed paste：折疊貼上內容，與 before／after 合併為單一輸入單元（FR-201-02，AC-201-01/03）。
 fn complete_bracketed(
     before: String,
     buf: &str,
@@ -635,9 +637,7 @@ fn complete_bracketed(
     let combined = before + &folded + &after;
     inputs.push(combined);
 }
-/// 完成跨多次 read_line 的 bracketed paste：遇到 ESC[201~ 則將 before＋折疊內容＋after
-/// 合併為單一輸入單元（FR-201-02，AC-201-01/03）。無 200~ 時整行視為一般輸入；
-/// 同一批資料塊內 ≥2 個換行視為一次貼上（AC-201-05）。
+/// 完成跨多次 read_line 的 bracketed paste：合併為單一輸入單元（FR-201-02，AC-201-01/03）；無 200~ 時整行視為一般輸入，≥2 個換行視為一次貼上（AC-201-05）。
 fn process_stdin_line(
     raw: &str,
     paste_session: &mut Option<(String, String)>,
@@ -710,8 +710,7 @@ fn process_stdin_line(
     }
 }
 
-/// 終端 ECHO 會將剛由 `read_line` 讀取的行重複寫回 pty master。
-/// 若緩衝區開頭是同一行的連續重複，移除重複一份（僅影響非 bracketed 貼上啟示法）。
+/// 終端 ECHO 會將剛由 `read_line` 讀取的行重複寫回 pty master；緩衝區開頭若是同一行的連續重複，移除重複一份。
 fn collapse_echo_duplicate(raw: &str) -> String {
     let mut lines = raw.lines();
     let Some(first) = lines.next() else { return raw.to_string() };

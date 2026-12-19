@@ -112,5 +112,40 @@ fn set_iutf8() -> bool {
     false
 }
 
+/// stdin 緩衝區是否已有可讀資料（不阻塞）。
+/// 用於區分「預先輸入的多行指令」（啟動前已在緩衝區，各行各自提交）與
+/// 「read_line 阻塞後才到的貼上爆發」（續讀併為單一單元）（D-018，FR-201-02，AC-201-01/05）。
+#[cfg(unix)]
+pub fn stdin_has_buffered_data() -> bool {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    let mut pfd: libc::pollfd = libc::pollfd {
+        fd,
+        events: libc::POLLIN,
+        revents: 0,
+    };
+    unsafe { libc::poll(&mut pfd, 1, 0) > 0 && pfd.revents & libc::POLLIN != 0 }
+}
+
+#[cfg(not(unix))]
+pub fn stdin_has_buffered_data() -> bool {
+    false
+}
+
+/// REQ-201：首個 prompt 印出前探 stdin。互動 TTY 下等待最多 100 ms；stdin 已有資料
+/// 則視為預先輸入的多行指令（各行各自提交），否則阻塞後到的資料視為貼上爆發，
+/// 續讀併為單一輸入單元（D-018 / AC-201-05）。
+pub fn stdin_pre_typed() -> bool {
+    if !crate::render::interactive() {
+        return false;
+    }
+    let mut waited = 0;
+    while waited < 20 && !stdin_has_buffered_data() {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        waited += 5;
+    }
+    stdin_has_buffered_data()
+}
+
 #[cfg(test)]
 mod tests;
