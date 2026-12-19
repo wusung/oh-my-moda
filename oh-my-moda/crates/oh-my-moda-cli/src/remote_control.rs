@@ -224,7 +224,10 @@ async fn handle_connection(
     Ok(())
 }
 
-/// Remote control client.
+/// TCP connect timeout for `--remote-control-client` (NFR-208-01).
+const CLIENT_CONNECT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Remote control client (REQ-208).
 pub struct RemoteControlClient {
     server_addr: String,
 }
@@ -234,79 +237,103 @@ impl RemoteControlClient {
         Self { server_addr }
     }
 
-    /// Connect to the server, authenticate, and interact with agent.
+    /// Connect to the server, authenticate, and interact with the session.
     ///
     /// The client key is read from the `OMMD_REMOTE_KEY` environment variable
-    /// (legacy `OMD_REMOTE_KEY` honored with a warning).
-    /// If the key is not set, an empty string is used, allowing the connection
-    /// attempt to proceed (the server will reject unauthorized clients).
-    pub async fn connect(&self) -> Result<()> {
-        let key = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY").unwrap_or_default();
+    /// (legacy `OMD_REMOTE_KEY` honored with a warning). If it is not set an
+    /// empty key is sent, so the attempt still proceeds and the server rejects
+    /// it (AC-208-03).
+    ///
+    /// `initial` (the positional prompt) is sent as the first input. With
+    /// `one_shot` (`--print`) the client sends only `initial`, closes its write
+    /// side, prints everything the server streams back until the server closes
+    /// the connection, and returns without reading stdin.
+    pub async fn connect(&self, initial: Option<String>, one_shot: bool) -> Result<()> {
+        let key_env = oh_my_moda_config::env::lookup_env("OMMD_REMOTE_KEY");
+        let key_missing = key_env.as_deref().map_or(true, str::is_empty);
+        let key = key_env.unwrap_or_default();
 
-        let stream = TcpStream::connect(&self.server_addr)
+        let stream = tokio::time::timeout(CLIENT_CONNECT_TIMEOUT, TcpStream::connect(&self.server_addr))
             .await
+            .map_err(|_| anyhow::anyhow!("Failed to connect to {}: timed out after {}s", self.server_addr, CLIENT_CONNECT_TIMEOUT.as_secs()))?
             .with_context(|| format!("Failed to connect to {}", self.server_addr))?;
         let (read_half, mut writer) = stream.into_split();
         let mut reader = BufReader::new(read_half);
-        writer
-            .write_all(format!("AUTH {}\n", key).as_bytes())
-            .await?;
+        writer.write_all(format!("AUTH {}\n", key).as_bytes()).await?;
 
         let mut response = String::new();
         reader.read_line(&mut response).await?;
         let response = response.trim().to_string();
-        if !response.starts_with("OK") {
-            bail!("server rejected authorization: {}", response);
+        if response.is_empty() {
+            bail!("authentication failed: {} closed the connection during the handshake", self.server_addr);
         }
-        // Keep stdout in sync for piped usage.
+        if response != "OK" && !response.starts_with("OK ") {
+            let hint = if key_missing { " (OMMD_REMOTE_KEY is not set)" } else { "" };
+            bail!("authentication failed: server rejected the key ({}){}", response, hint);
+        }
+        println!("Connected to remote control session: {}", response.trim_start_matches("OK").trim());
         let _ = std::io::stdout().flush();
-        println!("Connected to remote control session: {}", response.trim_start_matches("OK "));
 
+        if one_shot {
+            if let Some(input) = initial.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                writer.write_all(format!("{input}\n").as_bytes()).await?;
+                writer.flush().await?;
+            }
+            writer.shutdown().await?;
+            return relay_until_eof(&mut reader).await;
+        }
+
+        if let Some(input) = initial {
+            if !exchange(&mut writer, &mut reader, input.trim()).await? {
+                return Ok(());
+            }
+        }
         let mut stdin = BufReader::new(tokio::io::stdin());
         let mut line = String::new();
-        let mut stdout = tokio::io::stdout();
         loop {
             line.clear();
-            let n = stdin.read_line(&mut line).await?;
-            if n == 0 {
+            if stdin.read_line(&mut line).await? == 0 {
                 break; // stdin EOF
             }
-            let input = line.trim();
-
-            // Send input to server
-            if let Err(e) = writer.write_all(input.as_bytes()).await {
-                eprintln!("Failed to write to server: {}", e);
+            if !exchange(&mut writer, &mut reader, line.trim()).await? {
                 break;
-            }
-            if let Err(e) = writer.write_all(b"\n").await {
-                eprintln!("Failed to write newline: {}", e);
-                break;
-            }
-            if let Err(e) = writer.flush().await {
-                eprintln!("Failed to flush writer: {}", e);
-                break;
-            }
-
-            // Read response from server
-            let mut response_buffer = String::new();
-            match reader.read_line(&mut response_buffer).await {
-                Ok(0) => {
-                    // Server disconnected
-                    println!("Server disconnected");
-                    break;
-                }
-                Ok(_) => {
-                    let response = response_buffer.trim();
-                    println!("{}", response);
-                    stdout.flush().await?;
-                }
-                Err(e) => {
-                    eprintln!("Error reading from server: {}", e);
-                    break;
-                }
             }
         }
-
         Ok(())
+    }
+}
+
+/// Send one input line and print one response line. Returns `false` when the
+/// session ended (server disconnected; NFR-208-04).
+async fn exchange<R, W>(writer: &mut W, reader: &mut R, input: &str) -> Result<bool>
+where
+    R: tokio::io::AsyncBufRead + Unpin,
+    W: tokio::io::AsyncWrite + Unpin,
+{
+    if input.is_empty() {
+        return Ok(true);
+    }
+    writer.write_all(format!("{input}\n").as_bytes()).await?;
+    writer.flush().await?;
+    let mut buf = String::new();
+    if reader.read_line(&mut buf).await? == 0 {
+        eprintln!("Remote control server disconnected");
+        return Ok(false);
+    }
+    println!("{}", buf.trim_end());
+    std::io::stdout().flush()?;
+    Ok(true)
+}
+
+/// Print every line the server sends until it closes the connection.
+async fn relay_until_eof<R: tokio::io::AsyncBufRead + Unpin>(reader: &mut R) -> Result<()> {
+    let mut buf = String::new();
+    loop {
+        buf.clear();
+        if reader.read_line(&mut buf).await? == 0 {
+            return Ok(());
+        }
+        println!("{}", buf.trim_end());
+        std::io::stdout().flush()?;
     }
 }

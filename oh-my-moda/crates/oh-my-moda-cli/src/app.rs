@@ -248,14 +248,14 @@ pub(crate) async fn async_main(mut args: Args) {
         }
         return;
     }
-    if let Some(addr) = args.remote_control_client.clone() {
-        let addr = if addr.contains(':') {
-            addr
-        } else {
-            format!("{}:15001", addr)
-        };
+    if let Some(addr) = args.remote_control_client.as_deref() { // REQ-208
+        let addr = oh_my_moda_cli::remote_client_addr::normalize_remote_addr(addr).unwrap_or_else(|e| {
+            eprintln!("Error: --remote-control-client: {}", e);
+            std::process::exit(2);
+        });
+        let initial = (!args.prompt.is_empty()).then(|| args.prompt.join(" "));
         let client = RemoteControlClient::new(addr);
-        if let Err(e) = client.connect().await {
+        if let Err(e) = client.connect(initial, args.print).await {
             eprintln!("Remote control client error: {:#}", e);
             std::process::exit(1);
         }
