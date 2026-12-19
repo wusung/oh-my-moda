@@ -3,7 +3,7 @@
 # 規則正本：.claude/skills/oh-my-moda-workflow/reference/lifecycle.md §7（worktree 清理）。
 # 覆蓋：MERGED／STALE／ACTIVE（herdr cwd、行程 cwd、未提交改動、gitignored 檔、分支自己的開著 PR、進行中批次單、開著的批次 PR、
 #       未結合併單、未結 verify-fail、未結派工單、< 6 小時）／KEEP（受保護名稱、6～24 小時、剛派工未 commit）／SKIP（名稱含 |）／
-#       ORPHAN（不明目錄、prunable）；swe-ommd 依一般規則（合併單為試跑不算）；dry-run 不改任何東西；--apply 只刪該刪的；
+#       ORPHAN（不明目錄、prunable）；*-swe-ommd 交 SWEOMMD（wt_sweommd.py，細節見 test_wt_sweommd.py；此處只驗串接）；dry-run 不改任何東西；--apply 只刪該刪的；
 #       有改動不刪；target 符號連結（路徑逃逸）拒絕；herdr／gh 失敗時 --apply 拒絕；apply 時重查發現使用中 → SKIP、PARTIAL、exit 1。
 # 用法：bash scripts/tests/wt-cleanup-test.sh   最後一行：WT-CLEANUP-TEST PASS <n> | WT-CLEANUP-TEST FAIL <失敗數>/<總數>
 # shellcheck disable=SC2034   # s0／s1／rc 在 chk 的 eval 字串內使用
@@ -29,6 +29,7 @@ NOWE=$(date +%s); OLD="$((NOWE - 3 * 86400)) +0000"; MID="$((NOWE - 12 * 3600)) 
 cat > "$T/bin/herdr" <<EOF
 #!/usr/bin/env bash
 [ -n "\${HERDR_FAIL:-}" ] && exit 1
+[ "\$1 \$2" = "tab list" ] && { echo '{"result":{"tabs":[]}}'; exit 0; }
 [ "\$1 \$2" = "pane list" ] || exit 1
 n=\$(cat "$T/herdr-n" 2>/dev/null || echo 0); n=\$((n + 1)); echo \$n > "$T/herdr-n"
 { cat "$T/herdr-cwds"; [ -n "\${HERDR_LATE:-}" ] && [ \$n -ge 2 ] && echo "\$HERDR_LATE"; } | jq -Rn '{result:{panes:[inputs|select(length>0)|{cwd:.,foreground_cwd:.}]}}'
@@ -77,8 +78,8 @@ mk vf1 old merged SA-904-swe-1;    printf "分支 SA-904-swe-1 失敗：%s\n" "$
 mk vf2 old merged SA-904-swe-2     # 同任務另一個 worktree：verify-fail 沒提到它 → 不算
 mk escape1 old unmerged
 mkdir -p "$T/outside" && echo keep > "$T/outside/precious" && rm -rf "$W/escape1/oh-my-moda/target" && ln -s "$T/outside" "$W/escape1/oh-my-moda/target"
-mk X-1-swe-ommd old merged                     # swe-ommd 依一般規則：自己的 commit 已進 main → MERGED
-mk SA-905-swe-ommd old unmerged; printf '**Worktree:** %s\n' "$W/SA-905-swe-ommd" > "$R/handoff/SA-905-merge-platform.md"   # 試跑合併單不算 → STALE
+mk X-1-swe-ommd old merged                     # *-swe-ommd 交 SWEOMMD：只有 2 個 → 都是最近 2 個 KEEP
+mk SA-905-swe-ommd old unmerged; printf '**Worktree:** %s\n' "$W/SA-905-swe-ommd" > "$R/handoff/SA-905-merge-platform.md"   # SWEOMMD KEEP（不走 STALE）
 mk ign1 old merged;      echo SECRET=1 > "$W/ign1/oh-my-moda/.env"; touch -d "@${OLD% *}" "$W/ign1/oh-my-moda/.env"    # gitignored 檔 → ACTIVE（審查實測 .env 被刪）
 mk fresh1 old nocommit                          # 剛派工、沒有自己的 commit → KEEP（不是 MERGED）
 mk pr2 old unmerged SA-906-swe-1;  echo SA-906-swe-1 >> "$T/gh-open"   # 分支自己的 PR 開著
@@ -106,7 +107,7 @@ chk "dry-run exit 0" '[ $rc = 0 ]'
 chk "dry-run 不改任何檔案／分支／worktree" '[ "$(snap)" = "$s0" ]'
 chk "最後一行 WT-CLEANUP DRY" 'tail -1 "$T/out" | grep -qE "^WT-CLEANUP DRY merged=[0-9]+ stale=[0-9]+ active=[0-9]+ orphan=[0-9]+ freed=[0-9.]+GB$"'
 for c in "merged1 MERGED" "stale1 STALE" "dirty1 ACTIVE" "recent1 ACTIVE" "mid1 KEEP" "cwd1 ACTIVE" "proc1 ACTIVE" "batch1 ACTIVE" "pr1 ACTIVE" \
-         "mr1 ACTIVE" "vf1 ACTIVE" "vf2 MERGED" "escape1 ACTIVE" "X-1-swe-ommd MERGED" "SA-905-swe-ommd STALE" "ign1 ACTIVE" "fresh1 KEEP" \
+         "mr1 ACTIVE" "vf1 ACTIVE" "vf2 MERGED" "escape1 ACTIVE" "X-1-swe-ommd SWEOMMD" "SA-905-swe-ommd SWEOMMD" "ign1 ACTIVE" "fresh1 KEEP" \
          "pr2 ACTIVE" "disp1 ACTIVE" "disp2 MERGED" "victim ACTIVE" "late1 MERGED" "batch-20991231-0002 KEEP" "develop KEEP" "release-v1.0.0 KEEP" \
          "junkdir ORPHAN" "gone1 ORPHAN"; do
   n=${c% *}; want=${c#* }; got=$(cls "$n"); chk "分類 $n = $want（實得 ${got:-無}）" '[ "$got" = "$want" ]'
@@ -119,7 +120,7 @@ chk "理由：分支自己的 PR" 'line pr2 | grep -q "分支有開著的 PR"'
 chk "理由：派工單未結" 'line disp1 | grep -q 派工單未結'
 chk "名稱含 | → SKIP（%q 輸出）" 'grep -q "^SKIP .*pipe\\\\|victim .*名稱含不允許" "$T/out"'
 chk "主 tree 不列出" '! grep -qE "^[A-Z]+ $R " "$T/out"'
-chk "計數 merged=5 stale=2 active=13 orphan=2" 'tail -1 "$T/out" | grep -q "merged=5 stale=2 active=13 orphan=2"'
+chk "計數 merged=4 stale=1 active=13 orphan=2；SWEOMMD keep=2" 'tail -1 "$T/out" | grep -q "merged=4 stale=1 active=13 orphan=2" && grep -q "^SWEOMMD-TOTAL keep=2 exempt=0 backup=0 remove=0 " "$T/out"'
 
 # ── herdr 失敗時 --apply 拒絕 ─────────────────────────────────────────
 s1=$(snap)
@@ -133,13 +134,13 @@ chk "gh 失敗時不改任何東西" '[ "$(snap)" = "$s1" ]'
 # ── --apply ───────────────────────────────────────────────────────────
 rm -f "$T/herdr-n"
 HERDR_LATE=$W/late1/oh-my-moda bash "$S" --apply > "$T/out3" 2>&1; rc=$?
-chk "--apply 有 SKIP → PARTIAL、exit 1、實際執行數" '[ $rc = 1 ] && tail -1 "$T/out3" | grep -q "^WT-CLEANUP PARTIAL merged=4 stale=2 pruned=1 skipped=1 "'
+chk "--apply 有 SKIP → PARTIAL、exit 1、實際執行數" '[ $rc = 1 ] && tail -1 "$T/out3" | grep -q "^WT-CLEANUP PARTIAL merged=3 stale=1 pruned=1 skipped=1 "'
 chk "apply 時重查發現使用中 → SKIP、不刪" 'grep -q "^SKIP $W/late1 執行前重查變成 ACTIVE" "$T/out3" && [ -d "$W/late1/oh-my-moda/target" ]'
-chk "MERGED worktree 已移除" '[ ! -e "$W/merged1" ] && [ ! -e "$W/vf2" ] && [ ! -e "$W/X-1-swe-ommd" ] && [ ! -e "$W/disp2" ]'
+chk "MERGED worktree 已移除" '[ ! -e "$W/merged1" ] && [ ! -e "$W/vf2" ] && [ ! -e "$W/disp2" ]'
 chk "名稱含 | 者與 victim 都沒被動" '[ -d "$W/pipe|victim/oh-my-moda/target" ] && [ -f "$W/victim/oh-my-moda/u.txt" ] && [ -d "$W/victim/oh-my-moda/target" ]'
 chk "gitignored .env 沒被刪" '[ -f "$W/ign1/oh-my-moda/.env" ]'
 chk "剛派工的 worktree 與分支保留" '[ -d "$W/fresh1" ] && git -C "$R" rev-parse -q --verify refs/heads/fresh1 >/dev/null'
-chk "swe-ommd 試跑 STALE 只刪 target" '[ ! -e "$W/SA-905-swe-ommd/oh-my-moda/target" ] && [ -f "$W/SA-905-swe-ommd/oh-my-moda/SA-905-swe-ommd.txt" ]'
+chk "SWEOMMD 保留的 2 個不動（含 target）" '[ -d "$W/SA-905-swe-ommd/oh-my-moda/target" ] && [ -d "$W/X-1-swe-ommd/oh-my-moda/target" ] && grep -q "^SWEOMMD-DONE removed=0 " "$T/out3"'
 chk "MERGED 分支已刪" '! git -C "$R" rev-parse -q --verify refs/heads/merged1 >/dev/null && ! git -C "$R" rev-parse -q --verify refs/heads/SA-904-swe-2 >/dev/null'
 chk "STALE 只刪 target、保留原始碼與分支" '[ ! -e "$W/stale1/oh-my-moda/target" ] && [ -f "$W/stale1/oh-my-moda/stale1.txt" ] && git -C "$R" rev-parse -q --verify refs/heads/stale1 >/dev/null'
 chk "有改動者不刪（含 target）" '[ -f "$W/dirty1/oh-my-moda/untracked.txt" ] && [ -d "$W/dirty1/oh-my-moda/target" ]'

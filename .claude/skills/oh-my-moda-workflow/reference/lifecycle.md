@@ -303,11 +303,17 @@ flowchart LR
 - 決定：使用者 2026-12-08「清理 worktree 也做」（`oh-my-moda-wt/` 各 worktree 各有 `target/`，磁碟用量大）。自動執行見上一點（推進器規則 16）；coordinator 手動處理時先跑 dry-run（預設、唯讀）審查分類，再 `--apply`。
 - 分類（依序判定，每個 worktree 一個）：
   - **SKIP**：名稱不是 `^[A-Za-z0-9._-]+$`（含 `|`、空白、換行等）→ 一律不處理，只列出。
-  - **KEEP**（不得碰）：`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-backport-v*`（backport-register.sh 登記、release.sh 合併）；HEAD 在 main 上但分支沒有自己的 commit 證據（剛派工尚未 commit）；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。`*-swe-ommd` 是每任務一個的試跑 worktree（roles.md），依一般規則分類。
+  - **KEEP**（不得碰）：`develop`、`release-v*`／`hotfix-v*`（release.sh）、`batch-*`（批次腳本）、`*-backport-v*`（backport-register.sh 登記、release.sh 合併）；HEAD 在 main 上但分支沒有自己的 commit 證據（剛派工尚未 commit）；未合入且最後修改 6～24 小時；可刪但沒有 `target/`。`*-swe-ommd` 不走本分類，見下方 SWEOMMD。
   - **ACTIVE**（不動）：herdr pane 或任何行程的 cwd 在其中；有未提交改動、未追蹤檔或 gitignored 檔（`oh-my-moda/target`、cargo 產生的 `oh-my-moda/Cargo.lock` 除外；git status 失敗也算）；分支本身有開著的 PR；分支在進行中的批次（`handoff/BATCH-<id>-platform.md` 而 main 沒有 `docs/batches/<id>.md`，或 `batch-<id>` PR 仍開著）；分支未合入且合併單對應本 worktree（待批次，§3；`*-swe-ommd` 試跑合併單不算）；verify-fail 未結（比分支最新 commit 新、之後沒有重交合併單、main 沒有該任務更新的批次合併；單內寫了別的 worktree／分支時不算本 worktree）；派工／fix／redo 單 `handoff/<TaskID>-swe*.md` 指向本 worktree 或分支、比分支最新 commit 新且 backlog 該任務不是 Done；最後修改 < 6 小時。
   - **MERGED**：分支 HEAD 是 main 的祖先、分支有自己的 commit 已進 main（branch reflog 有 commit 類紀錄，或 main 有 `Merge branch '<分支>'`）、乾淨、非 ACTIVE → `git worktree remove`（不加 --force）＋`git branch -d`。
   - **STALE**：未合入、乾淨、非 ACTIVE、最後修改 > 24 小時 → 只刪 `<worktree>/oh-my-moda/target`（保留原始碼與分支）。
   - **ORPHAN**：`oh-my-moda-wt/` 下的目錄不在 `git worktree list` → 只列出，交 coordinator 決定；git 標 prunable（目錄已不存在）且在 `oh-my-moda-wt/` 下 → `--apply` 以 `git worktree remove` 個別清登記（不用全域 `git worktree prune`）。
+  - **SWEOMMD**（lead 2026-12-20，`handoff/SWE-OMMD-WT-CLEANUP-coordinator.md`；swe-ommd 只是試跑、成果不進系統）：`oh-my-moda-wt/*-swe-ommd`（git 有登記、非 prunable；prunable 與未登記目錄仍歸 ORPHAN）由 `scripts/py/wt_sweommd.py` 處理，輸出 `SWEOMMD <路徑> <分支> <大小> <動作> <理由>`，dry-run 倒數第二段為 `SWEOMMD-TOTAL keep= exempt= backup= remove= skip= freed=`，`--apply` 為 `SWEOMMD-DONE removed= backup= skipped=`（skipped>0 → 整體 PARTIAL、exit 1）。最多保留 3 個：
+    - **KEEP**：swe-ommd tab（herdr tab label `swe-ommd`）任一 pane 的 cwd 在其中；其餘可清者中「最後修改」最新的 2 個。
+    - **EXEMPT**（不清，不計入 3 個）：其他 herdr pane 或任何行程的 cwd 在其中；分支有開著的 PR。
+    - **BACKUP**：其餘、有未提交改動／未追蹤檔或 HEAD 領先 main → 先備份到 `handoff/backup/swe-ommd/<名稱>/`（已有內容則 `<名稱>.<epoch>/`；gitignored）：`diff.patch`（`git diff --binary`）、`diff-cached.patch`、`untracked.txt`（清單）＋`untracked.tar`（內容，合計 > 100MB 不清）、`format-patch/`（`git format-patch main..HEAD`）、`meta.txt`；備份成功才 `git worktree remove --force`＋`git branch -D`。
+    - **REMOVE**：其餘、乾淨且沒有自己的 commit → `git worktree remove`（不加 --force）＋`git branch -D`。
+    - 分支名不是 `*-swe-ommd` 時只移除 worktree、保留分支（WARN）；`--apply` 每個動作前重查（pane／行程 cwd、PR、最後修改是否晚於保留門檻、改動狀態），變了就 SKIP；herdr（pane／tab list）或 gh 失敗拒絕 `--apply`。推進器規則 16 的自動 `--apply` 同樣套用本類別。
 - 判準與 lib-roles.sh 一致（`batch_open`、`mr_wt`、`backlog_status`）；不直接 source（lib-roles.sh 寫死 ROOT、source 時會在真 repo 建目錄，無法用拋棄式 repo 測試）。
 - 最後修改＝max（HEAD commit 時間、worktree reflog 最後一筆時間戳、`target/` 與 `.git` 以外檔案 mtime）；不用 reflog 檔 mtime（gc 會整批改寫）。
 - 安全：herdr 或 gh 查詢失敗時拒絕 `--apply`；每個動作前重新收集事實並重跑完整分類，類別變了或查詢失敗就 SKIP；有 SKIP 時最後一行 `WT-CLEANUP PARTIAL`、exit 1；`target` 只接受嚴格的 `oh-my-moda-wt/<名稱>/oh-my-moda/target`（非符號連結、realpath 相同）。git-guard 不擋 `oh-my-moda-wt/` 一般 worktree 的 `worktree remove`，此腳本不需登記為腳本例外。
