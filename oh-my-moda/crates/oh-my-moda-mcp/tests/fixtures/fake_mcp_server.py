@@ -1,7 +1,10 @@
 """Fake stdio MCP server for ommd tests (run with python3 -I).
 
-argv[1] mode: "normal" (default) or "hang_init" (never answers initialize).
+argv[1] mode: "normal" (default), "hang_init" (never answers initialize) or
+"events" (declares resources.subscribe; pushes notifications/message and
+notifications/resources/updated right after notifications/initialized).
 FAKE_MCP_SPAWN_LOG env: if set, one line is appended per process start.
+FAKE_MCP_SUBSCRIBE_LOG env: if set, each resources/subscribe uri is appended.
 Tools: echo (returns text), fail (isError), sleep (sleeps 5 s), die (exits 3).
 """
 import json
@@ -52,6 +55,10 @@ def handle(msg):
     params = msg.get("params") or {}
     if method == "notifications/initialized":
         state["initialized"] = True
+        if MODE == "events":
+            send({"jsonrpc": "2.0", "method": "notifications/message",
+                  "params": {"level": "info", "logger": "fake", "data": "EVT-PUSHED"}})
+            send({"jsonrpc": "2.0", "method": "notifications/resources/updated", "params": {"uri": "ev://res"}})
         return
     if mid is None:
         return
@@ -62,7 +69,7 @@ def handle(msg):
         sys.stderr.flush()
         send({"jsonrpc": "2.0", "id": mid, "result": {
             "protocolVersion": params.get("protocolVersion"),
-            "capabilities": {"tools": {}, "resources": {}},
+            "capabilities": {"tools": {}, "resources": {"subscribe": True} if MODE == "events" else {}},
             "serverInfo": {"name": "fake", "version": "0",
                            "client": params.get("clientInfo", {}).get("name")},
         }})
@@ -82,6 +89,13 @@ def handle(msg):
     if method == "resources/read":
         uri = params.get("uri")
         send({"jsonrpc": "2.0", "id": mid, "result": {"contents": [{"uri": uri, "text": "hello resource"}]}})
+        return
+    if method == "resources/subscribe":
+        sub_log = os.environ.get("FAKE_MCP_SUBSCRIBE_LOG")
+        if sub_log:
+            with open(sub_log, "a") as f:
+                f.write(params.get("uri", "") + "\n")
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
         return
     send({"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": "Method not found"}})
 

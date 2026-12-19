@@ -57,7 +57,7 @@ impl McpTool {
         restricted: bool,
         timeouts: McpTimeouts,
     ) -> Self {
-        let pool = McpClientPool::new(config.clone(), timeouts);
+        let pool = McpClientPool::new(config.clone(), timeouts).with_event_sink(super::mcp_events::session_sink());
         Self {
             settings,
             config,
