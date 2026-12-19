@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 02:59:26
+**Done：** 2026-12-20 02:59:26
+
+CI NOREGRESS run=50524633962 base=50519234951 known=0；報告兩份檔尾追加 ## PR #415，commit b33b29c3d；usage.md 已有 SA-090 setup-token／auth logout 教學（usage.md:327-332），未改；worktree 移除、`git branch -d` 成功（was cd0208124）。herdr 通知 lead（wD:pT）逾時（timed out waiting for agent status），依規則不重複提交；未通知 coordinator。review 另註「需求待釐清」（REQ-221 標 REQ-079 作廢 vs 本單 Redo），交 lead／PM 裁決。

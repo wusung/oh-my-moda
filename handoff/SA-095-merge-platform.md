@@ -34,3 +34,5 @@
 **給 QA**：`tests/acceptance/SA-095.sh` 以 `-p` 自然語言提示判定，無法觸發 `/copy`；建議改以互動模式（`script -qec` 送 `/copy` 行）或採本 PR 單元測試為證。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #416 1c31ca6521d073e35fd5cc65a52e6a19e2387e39（pr_merge.py）
