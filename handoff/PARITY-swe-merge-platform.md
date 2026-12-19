@@ -25,3 +25,5 @@
 - CI／merge-guard／review 為最終判定；不合併、不直接執行 gh
 
 **純文件：** 是
+
+**已合入：** PR #376 37e059d22e8fbab42cc2a8a6f19963780555599a（pr_merge.py）
