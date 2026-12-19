@@ -27,3 +27,5 @@
 - cargo check --workspace --tests 通過；
 - cargo test --workspace --no-fail-fast 全部通過（本地 0 個失敗；CI 為最終判定）；
 - PR #403 重新提交 review。
+
+**已合入：** PR #403 ad8a9ab49183c7168e67d104e034c449ec73a9ed（pr_merge.py）

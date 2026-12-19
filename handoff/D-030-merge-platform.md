@@ -30,3 +30,5 @@ CI lint 攔下 PR #404（run 50503647254，job=lint），合入 main 前被擋�
 git log --oneline main..HEAD:
 8af425226 D-030: 將 app.rs async_main 邏輯抽為輔助函式，使 module_lint 行數回歸基準
 28097c3f7 D-030: swe-ommd 綁定指派 Task ID 與 worktree，防止 task/cwd 不匹配
+
+**已合入：** PR #404 067642224db767fd6709f2096b84f3eee89444de（pr_merge.py）
