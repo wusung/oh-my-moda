@@ -24,6 +24,7 @@
 
 - SA-294（PR #432）已合入 main；backlog SA-060 已由 PM 改 Redo。
 - OQ-2（PM 已裁決）：`/code-review ultra` 在 SA-060 完成前輸出「ultrareview 尚未支援」；SA-060 一併把該訊息改為呼叫本機 ultrareview。
+- PR #432 已合入（bd83ddd64），舊文字仍在 `crates/oh-my-moda-agent/src/code_review/command.rs:17-19`（「雲端審查未支援（REQ-060）…」）與 `code_review/args.rs:27` 註解「雲端審查」；REQ-276（0c0d8d736）FR-276-12／AC-276-11 新文字為「ultrareview 尚未支援」。PM 裁決不擋，SA-060 派工單須列入：把 `/code-review ultra` 改為呼叫本機 ultrareview，並更新上述兩處文字與相關測試。
 
 ## Reply
 
