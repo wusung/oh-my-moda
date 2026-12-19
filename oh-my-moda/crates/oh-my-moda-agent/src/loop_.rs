@@ -5,6 +5,7 @@ use crate::tool::sandbox::bash_deny_reason;
 use crate::tool::worktree_access;
 use crate::plan_mode::PlanModeState;
 mod merge_args;
+mod safety_gate;
 use oh_my_moda_config::block::block_decision;
 use oh_my_moda_config::settings::{PermissionMode, PermissionPrompts, Settings};
 use oh_my_moda_config::env;
@@ -254,12 +255,10 @@ impl AgenticLoop {
     pub fn set_scratchpad_dir(&mut self, dir: PathBuf) {
         self.scratchpad_dir = Some(dir);
     }
-
     /// Override the session id (e.g. CLI-provided id for output events).
     pub fn set_session_id(&mut self, session_id: String) {
         self.session_id = session_id;
     }
-
     /// Emit a raw event to the registered sink, if any (SA-012).
     fn emit(&mut self, event: serde_json::Value) {
         if let Some(sink) = self.event_sink.as_mut() {
@@ -332,7 +331,6 @@ impl AgenticLoop {
         self.record_tool_result(tool_call_id, &content);
         self.emit_tool_result_event(tool_call_id, &content, is_error);
     }
-
     /// 收集所有工具的 OpenAI 函式定義（run 與 run_streaming 共用）。
     fn tool_definitions(&self) -> Vec<Value> {
         let mut tool_definitions = Vec::new();
@@ -348,7 +346,6 @@ impl AgenticLoop {
         }
         tool_definitions
     }
-
     /// 把助手訊息的工具呼叫陣列寫入訊息清單與歷史紀錄（run 與 run_streaming 共用）。
     fn record_assistant_tool_calls(&mut self, messages: &mut Vec<Generation>, generation: &Generation) {
         messages.push(Generation {
@@ -364,7 +361,6 @@ impl AgenticLoop {
             rec.record(entry);
         }
     }
-
     /// Record an assistant message (with or without tool calls).
     fn record_assistant(&self, generation: &Generation) {
         self.record_history(crate::history::HistoryEntry::Assistant {
@@ -380,7 +376,6 @@ impl AgenticLoop {
                 .collect(),
         });
     }
-
     /// Record a tool result message (keeps tool_use/tool_result pairs intact).
     fn record_tool_result(&self, tool_call_id: &str, content: &str) {
         self.record_history(crate::history::HistoryEntry::ToolResult {
@@ -388,7 +383,6 @@ impl AgenticLoop {
             content: content.to_string(),
         });
     }
-
     /// 權限閘門（SA-153）：評估規則 + 模式矩陣，回傳 Allow / Deny / NeedsPrompt / ClassifierFailed。
     /// deny 規則在所有模式下生效（含 BypassPermissions，FR-153-05）；
     /// `fail_closed`（settings 解析失敗）時任何放行效果都會被鉗制（FR-153-12/15）。
@@ -397,15 +391,13 @@ impl AgenticLoop {
         let mapped = oh_my_moda_hooks::claude_tool_name(tool_name);
         let arg = main_tool_arg(tool_name, tool_args);
         let shown = arg.as_deref().map_or_else(|| mapped.clone(), |a| format!("{mapped}({a})"));
-        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."));
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-        let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
+        let cwd = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")); let home = std::env::var_os("HOME").map(std::path::PathBuf::from); let memory_dir = crate::tool::memory::memory_dir_for(&cwd, home.as_deref().unwrap_or(std::path::Path::new("")));
         // denyRead 軟檢查（FR-153-18 Phase 1）：僅 Bash；fail-closed 由 decide() 鉗制。
         if tool_name == "bash" && !settings.permissions_fail_closed {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
                 if let Some(hit) = oh_my_moda_config::permission::deny_read_hit(cmd, &settings.sandbox.filesystem.deny_read, &cwd, home.as_deref()) {
                     return ToolPermission::Deny(format!(
-                        "permission denied by settings: {shown} matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
+                        "permission denied by settings: matched sandbox.filesystem.denyRead (soft boundary, not OS-enforced): {hit}"
                     ));
                 }
             }
@@ -414,19 +406,16 @@ impl AgenticLoop {
         if tool_name == "bash" {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
                 if let Some(reason) = bash_deny_reason(cmd, &settings.sandbox, &cwd, home.as_deref()) {
-                    return ToolPermission::Deny(format!("permission denied by settings: {shown} {reason}"));
+                    return ToolPermission::Deny(format!("permission denied by settings: {reason}"));
                 }
             }
         }
-        // REQ-248 / SA-254：安全與拒絕界線。對 Bash 呼叫進行預設的系統破壞指令
-        // 拒絕（不依賴 `permissions.deny`），且不受權限模式影響
-        //（含 BypassPermissions，FR-248-03），置於 decide() 與 mode 評估之前。
+        // REQ-248 / SA-254：系統破壞指令預設拒絕（hard boundary，FR-248-03），置於
+        // decide() 與 mode 評估之前；拒絕訊息不回顯完整命令（NFR-248-01）。
         if tool_name == "bash" {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
-                if let Some(reason) = oh_my_moda_config::safety_refusal::safety_refusal_reason(cmd) {
-                    return ToolPermission::Deny(format!(
-                        "permission denied by safety policy: {reason}"
-                    ));
+                if let Some(deny) = safety_gate::bash_safety_refusal_deny(cmd) {
+                    return deny;
                 }
             }
         }
@@ -492,11 +481,10 @@ impl AgenticLoop {
                 ToolPermission::Allow
             }
             oh_my_moda_config::permission::Decision::Prompt { reason } => {
-                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {shown}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
+                if settings.permissions.deny_instead_of_prompting { ToolPermission::Deny(format!("permission denied by settings: {mapped}（denyInsteadOfPrompting：{reason}）")) } else { ToolPermission::NeedsPrompt(reason) }
             }
         }
     }
-
     /// Process a single tool call, handling permissions, hooks, and execution.
     /// Updates guard and tool_results as side effects.
     /// Returns the result string to use for message recording.
@@ -522,7 +510,6 @@ impl AgenticLoop {
                 guard.progress_summary()
             ));
         }
-
         // FR-200-01: one header line per tool call, before any
         // permission prompt or execution.
         if render_tool_events {
