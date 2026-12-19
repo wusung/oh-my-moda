@@ -227,8 +227,8 @@ pub struct Args {
 
     /// Who answers permission prompts: user (interactive, default), auto (auto-approve), deny (auto-deny).
     /// `auto` auto-approves ALL tool calls; ommd has NO sandbox. Path isolation only blocks writes
-    /// outside the current worktree, and only when the cwd is a linked git worktree or an
-    /// EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
+    /// into other linked worktrees of the same repository, and only when the cwd is a linked git
+    /// worktree or an EnterWorktree session is active; reads are never isolated — readable paths outside the cwd
     /// (including ~/.config/ credential paths) are NOT protected.
     /// Note: `--print` without this flag implies `deny` (Claude Code parity); `auto` is an explicit opt-in.
     /// See the PERMISSIONS section below (ommd --help) for the full semantics, the mapping to
