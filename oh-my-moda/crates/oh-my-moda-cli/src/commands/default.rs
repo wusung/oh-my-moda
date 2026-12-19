@@ -230,7 +230,7 @@ pub(crate) async fn run(mut args: Args, mcp_config: McpConfig, resolved_session:
                 std::process::exit(0);
             }
             Err(e) => {
-                let msg = e.to_string();
+                let msg = crate::commands::setup_token::describe_model_error(&e, &print_settings);
                 match output_format {
                     "json" | "stream-json" => {
                         let subtype = if msg.contains("maximum iterations") {

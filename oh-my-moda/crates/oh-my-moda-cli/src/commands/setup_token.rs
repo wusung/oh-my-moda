@@ -1,96 +1,150 @@
 use crate::*;
 use chrono::Utc;
-use rand::RngCore;
-use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
+use std::io::{BufRead, Read as _, Write as _};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::process;
 
-/// `ommd setup-token`
+/// 長效憑證被 moda 端點拒絕（HTTP 401，伺服器端撤銷或過期）時的訊息（FR-079-05／AC-079-04）。
+pub(crate) const REVOKED_MESSAGE: &str =
+    "長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。";
+
+/// `ommd setup-token`（REQ-079，moda 平台例外）
 ///
-/// 設定長效認證 token，供無法走互動式瀏覽器登入的環境（CI、腳本、
-/// headless 主機）使用。需要 Claude 訂閱。
-///
-/// 長效 token 與 `auth login` 的短效 session 分離儲存（不同檔案），
-/// 撤銷長效 token 不影響互動登入，反之亦然。
-///
-/// 無其他選項（僅 `-h, --help`）。
+/// 由使用者提供 moda 簽發的長效憑證（互動輸入不回顯，或 stdin；不接受 argv），
+/// 先以 moda 端點（沿用現有端點設定）驗證，驗證成功才存 `~/.ommd/token.json`
+/// （0600，與 `auth login` 分離）。ommd 不在本地產生任何 token（FR-079-01）。
 pub(crate) async fn run() {
-    // FR-079-03 / AC-079-01：需要有效 Claude 訂閱；未訂閱時明確報錯，
-    // 不得產生任何 token 檔案。
-    if !subscription_active() {
-        eprintln!("Error: setup-token requires a Claude subscription. No token was created.");
+    let Some(credential) = read_credential() else {
+        eprintln!("Error: 未讀到憑證（請以互動輸入或 stdin 提供 moda 簽發的長效憑證）；未寫入任何檔案。");
+        process::exit(1);
+    };
+
+    // FR-079-03：只以 moda 端點回應判斷憑證有效性，不看任何本地旗標。
+    let settings = load_settings(None, false, None, None);
+    if let Err(reason) = validate_credential(&settings, &credential).await {
+        eprintln!("Error: 憑證無效，moda 端點驗證失敗：{reason}；未寫入任何檔案。");
         process::exit(1);
     }
 
-    // NFR-079-02：以安全亂數產生長效 token。
-    let token = generate_token();
-
-    // FR-079-04 / NFR-079-01：儲存於與 auth login 分離的檔案，權限 0600，
-    // 僅屬於執行使用者；不以明文寫入日誌或環境變數傾印。
-    let path = match default_setup_token_path() {
-        Some(p) => p,
-        None => {
-            eprintln!("Error: cannot determine home directory; no token was created.");
-            process::exit(1);
-        }
+    let Some(path) = default_setup_token_path() else {
+        eprintln!("Error: 無法判定 home 目錄；未寫入任何檔案。");
+        process::exit(1);
     };
+    if let Err(e) = save_credential(&path, &credential) {
+        eprintln!("Error: 無法寫入憑證檔：{e}");
+        process::exit(1);
+    }
+    // 確認訊息不含憑證本身（AC-079-02）。
+    println!("已通過 moda 端點驗證，長效憑證已儲存至 {}（權限 0600）。", path.display());
+}
 
+/// 讀取憑證：stdin 為終端機時提示並以不回顯方式讀一行，否則讀整個 stdin。
+fn read_credential() -> Option<String> {
+    let stdin = std::io::stdin();
+    let raw = if stdin.is_terminal() {
+        eprint!("請貼上 moda 簽發的長效憑證（輸入不回顯）：");
+        let _ = std::io::stderr().flush();
+        read_line_no_echo().ok()?
+    } else {
+        let mut buf = String::new();
+        stdin.lock().read_to_string(&mut buf).ok()?;
+        buf
+    };
+    parse_credential(&raw)
+}
+
+/// 去除前後空白；空字串或內含空白／控制字元（多行等）視為無效。
+pub(crate) fn parse_credential(raw: &str) -> Option<String> {
+    let cred = raw.trim();
+    if cred.is_empty() || cred.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(cred.to_string())
+}
+
+/// 關閉終端機回顯讀一行，讀完（含失敗）一律還原終端機設定。
+fn read_line_no_echo() -> std::io::Result<String> {
+    use std::os::fd::AsRawFd;
+    let fd = std::io::stdin().as_raw_fd();
+    // SAFETY: termios 為純資料結構；tcgetattr／tcsetattr 只讀寫該結構與 fd 屬性。
+    let mut term: libc::termios = unsafe { std::mem::zeroed() };
+    if unsafe { libc::tcgetattr(fd, &mut term) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    let original = term;
+    term.c_lflag &= !libc::ECHO;
+    term.c_lflag |= libc::ECHONL;
+    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &term) };
+    let mut line = String::new();
+    let result = std::io::stdin().lock().read_line(&mut line);
+    unsafe { libc::tcsetattr(fd, libc::TCSANOW, &original) };
+    result.map(|_| line)
+}
+
+/// 以憑證呼叫 moda 端點 `GET /v1/models` 驗證（沿用現有端點設定與 reqwest
+/// 預設 TLS 驗證，不降級，NFR-079-03）。任何非成功回應都視為無效（FR-079-03）。
+async fn validate_credential(settings: &Settings, credential: &str) -> Result<(), String> {
+    let model = AnthropicModel::new(
+        settings.model_endpoint_or_default(),
+        Some(credential.to_string()),
+        settings.model_name(),
+    );
+    model
+        .list_models()
+        .await
+        .map(|_| ())
+        .map_err(|e| redact(&e.to_string(), credential))
+}
+
+/// 錯誤訊息中若出現憑證本身（例如端點回顯），一律遮蔽（NFR-079-01）。
+pub(crate) fn redact(msg: &str, credential: &str) -> String {
+    msg.replace(credential, "<redacted>")
+}
+
+/// 寫入憑證檔：目錄 0700、檔案建立時即 0600（無暫存檔殘留，NFR-079-02）。
+pub(crate) fn save_credential(path: &std::path::Path, credential: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
         set_dir_permissions(dir);
     }
-
-    let created_at = Utc::now().to_rfc3339();
     let content = serde_json::to_string_pretty(&SetupTokenStore {
         version: 1,
-        token: token.clone(),
-        created_at,
+        token: credential.to_string(),
+        created_at: Utc::now().to_rfc3339(),
     })
-    .expect("serialize setup-token store");
-
-    let mut file = match std::fs::File::create(&path) {
-        Ok(f) => f,
-        Err(e) => {
-            eprintln!("Error: cannot create token file: {e}; no token was created.");
-            process::exit(1);
-        }
-    };
-    let _ = file.set_permissions(std::fs::Permissions::from_mode(0o600));
-    if let Err(e) = write!(file, "{content}") {
-        eprintln!("Error: cannot write token file: {e}; no token was created.");
-        process::exit(1);
-    }
-
-    // FR-079-01：輸出可供後續設定使用的 token（僅印到 stdout，不進日誌）。
-    println!("{token}");
+    .map_err(std::io::Error::other)?;
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    file.write_all(content.as_bytes())
 }
 
-/// 訂閱是否 active。ommd 不自行經營訂閱服務；以環境變數
-/// `OMMD_CLAUDE_SUBSCRIPTION_ACTIVE`（1/true/yes）作為訂閱狀態來源，
-/// 預設為未訂閱（fail-closed，FR-079-03）。
-fn subscription_active() -> bool {
-    match std::env::var("OMMD_CLAUDE_SUBSCRIPTION_ACTIVE") {
-        Ok(v) => matches!(v.as_str(), "1" | "true" | "yes"),
-        Err(_) => false,
+/// `-p` 錯誤訊息：無其他認證來源、改用長效憑證且端點回 401 時，回傳失效提示；
+/// 否則原樣回傳（FR-079-05／AC-079-04）。
+pub(crate) fn describe_model_error(err: &anyhow::Error, settings: &Settings) -> String {
+    let using_setup_token = settings.model_api_key().is_none() && load_setup_token().is_some();
+    if using_setup_token && is_unauthorized(err) {
+        return REVOKED_MESSAGE.to_string();
     }
+    err.to_string()
 }
 
-/// 產生以安全亂數為基礎的長效 token（NFR-079-02；32 bytes = 64 hex 字元）。
-fn generate_token() -> String {
-    let mut bytes = [0u8; 32];
-    rand::thread_rng().fill_bytes(&mut bytes);
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+pub(crate) fn is_unauthorized(err: &anyhow::Error) -> bool {
+    oh_my_moda_model::http_status_of(err) == Some(401)
+        || err.to_string().contains("returned HTTP 401")
 }
 
 /// setup-token 儲存檔路徑：`~/.ommd/token.json`（與 `auth login`
-/// 的 `~/.moda/auth.json` 分離，FR-079-02；不與 `auth` 的
-/// 憑證儲存層共用檔案）。
+/// 的 `~/.moda/auth.json` 分離，FR-079-02）。
 pub(crate) fn default_setup_token_path() -> Option<std::path::PathBuf> {
     std::env::home_dir().map(|home| home.join(".ommd").join("token.json"))
 }
 
-/// 讀取已儲存的長效 token，供非互動認證（`--print`）後援使用。
-/// 不將 token 寫入任何日誌、錯誤訊息或遙測（NFR-079-04）。
+/// 讀取已儲存的長效憑證，供無其他認證來源時的非互動認證使用（AC-079-03）。
 pub(crate) fn load_setup_token() -> Option<String> {
     let path = default_setup_token_path()?;
     let data = std::fs::read_to_string(&path).ok()?;
@@ -98,13 +152,11 @@ pub(crate) fn load_setup_token() -> Option<String> {
     (!store.token.is_empty()).then_some(store.token)
 }
 
-/// `auth logout` 撤銷時併同移除長效 token 檔（FR-079-05）。
-/// 傳回實際移除的檔案數（0 或 1）；檔案不存在視為已撤銷。
+/// `auth logout` 刪除本地憑證檔（FR-079-05）。回傳實際移除的檔案數（0 或 1）。
 pub(crate) fn remove_setup_token_file() -> usize {
     let Some(path) = default_setup_token_path() else { return 0; };
     match std::fs::remove_file(&path) {
         Ok(()) => 1,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => 0,
         Err(_) => 0,
     }
 }
@@ -112,14 +164,13 @@ pub(crate) fn remove_setup_token_file() -> usize {
 /// 確保 credential 目錄為 0700。
 fn set_dir_permissions(dir: &std::path::Path) {
     if let Ok(meta) = std::fs::metadata(dir) {
-        let mode = meta.permissions().mode() & 0o777;
-        if mode != 0o700 {
+        if meta.permissions().mode() & 0o777 != 0o700 {
             let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
         }
     }
 }
 
-/// setup-token 儲存檔格式（不輸出到任何日誌或遙測；value 為秘密）。
+/// setup-token 儲存檔格式（value 為秘密，不輸出到任何日誌或遙測）。
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SetupTokenStore {
     version: u32,
