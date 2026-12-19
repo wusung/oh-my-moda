@@ -96,7 +96,7 @@ pub(crate) async fn run_command(
             commands::usage::run(usage_args);
         }
         Some(Commands::UsageCredits) => {
-            commands::usage::run_usage_credits();
+            commands::usage::run_usage_credits(args.print);
         }
         Some(Commands::Update) => commands::update::run().await,
     }

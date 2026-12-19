@@ -247,6 +247,11 @@ fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
     if stats.total_cache_write_tokens > 0 {
         println!("  總 cache 寫 tokens：{}", stats.total_cache_write_tokens);
     }
+    // History 檔案僅記錄訊息內容，不記錄 API 耗時、牆鐘時間與行數增刪；
+    // 這三項由後端計費平面提供時再補實作（REQ-081 開放問題）。
+    println!("  API 時間：本機未記錄");
+    println!("  牆鐘時間：本機未記錄");
+    println!("  行數增刪：本機未記錄");
     println!();
     println!("分模型用量：");
     for (model, usage) in &stats.models {
@@ -285,11 +290,18 @@ fn print_usage_section(stats: &SessionStats, pricing_factor: f64, detail: bool) 
 
 /// `ommd usage-credits` — 管理超額用量額度（REQ-081 FR-081-06）。
 ///
-/// 非互動模式下不發任何網路請求，僅印出提示。
-pub(crate) fn run_usage_credits() {
-    println!("Usage credits：管理超額用量額度。");
-    println!("本指令於非互動模式下不發送任何網路請求。");
-    println!("請在互動模式下使用 /usage-credits 查看或申請額度。");
+/// 非互動模式（`-p` / `--print`）下不發任何網路請求，僅印出提示並結束。
+pub(crate) fn run_usage_credits(is_print_mode: bool) {
+    print!("{}", usage_credits_output(is_print_mode));
+}
+
+/// 建構 `usage-credits` 輸出文字（純函式，方便單元測試；不發任何網路請求）。
+pub(crate) fn usage_credits_output(is_print_mode: bool) -> String {
+    if is_print_mode {
+        // FR-081-06：非互動模式下不送出請求，印出提示即止。
+        return "Usage credits：非互動模式（-p）下不發送任何網路請求，僅列印提示。\n請在互動模式下執行 /usage-credits 以查看或申請超額用量額度。\n".to_string();
+    }
+    "Usage credits：管理超額用量額度。\n本指令於非互動模式下不發送任何網路請求。\n請在互動模式下使用 /usage-credits 查看或申請額度。\n".to_string()
 }
 
 #[cfg(test)]
