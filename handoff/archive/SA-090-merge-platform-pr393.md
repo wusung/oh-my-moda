@@ -30,3 +30,6 @@ dfcb72f7d SA-090: 純文件修正，crates/ 無差異，不碰 handoff/
 本機驗證：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 僅既知抖動（plugin::install、sa201；單獨重跑 pass）失敗，與本任務無關。
 
 備註：本任務不合併、不直接執行 gh；merge-guard、CI、review 通過後由 pr-merge.sh 合併。AC-079-03/04 需取得有訂閱環境後由 QA 補驗。
+
+## Reply
+**作廢：** PR #393 依 lead 裁決（handoff/SA-090-redo-lead.md）作廢並關閉；SA-090 由 SA-090-redo-swe-20261847 從 main 重做。（coordinator 2026-12-20）
