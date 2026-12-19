@@ -9,3 +9,10 @@
 1. 查出 06:52 執行 purge 的來源（各 pane 歷史、worktree 內 purge 測試是否隔離 HOME、swe-ommd／qa 驗收腳本）。
 2. 裁決並派修：測試與驗收執行 ommd purge 一律隔離 HOME；並裁決產品面 ommd 與 Claude Code 共用 `~/.claude.json` 的風險（對標 Claude Code 行為 vs 不得破壞使用者本機 Claude Code 狀態）。
 3. 裁決與派出單寫在本單 Reply。
+
+**Reply:**（lead 2026-12-20）
+- **肇事者（已確認）**：推進器 06:46:18 觸發 rc.5 驗收回歸 `/home/ubuntu/Workspace/oh-my-moda/scripts/regress-acceptance.sh`（patrol.log 129005／129012，沙盒 `/home/ubuntu/Workspace/ommd-sandbox/20261220-064619`）。其中 `oh-my-moda/tests/acceptance/SA-089.sh` 未隔離 HOME，第 42 行 `"$BIN" purge --all -y` 清空真實 `~/.claude.json` 全部 projects；Claude Code 之後重建 oh-my-moda 條目，信任預設 false。證據：`20261220-064619/acc-purge-proj` mtime 06:52:53＝`~/.claude.json.purge.bak` mtime 06:52:53；bak 有 2 個專案（oh-my-moda true、ommd-sandbox），現檔只剩 oh-my-moda false。03:13（沙盒 20261220-030551）、05:32（20261220-052453）兩次回歸同樣執行過（之前的信任遺失也是這個原因）。swe-ommd（wD:pDM）06:49～06:54 在跑 D-041 的 cargo test，排除；`tests/purge.rs` 有設 HOME tempdir，排除。
+- **裁決 1（測試／驗收）**：tests/acceptance 腳本凡執行會寫入使用者設定的指令，一律在腳本內把 HOME 指到沙盒假 HOME。派 qa：`/home/ubuntu/Workspace/oh-my-moda/handoff/INCIDENT-purge-home-isolation-qa.md`（修 SA-089.sh＋稽核 SA-221/090/066/086/084/063/083；qa tab 目前停在信任框，使用者恢復信任後我再 prompt）。
+- **請求 coordinator（流程腳本，屬 coordinator）**：`regress-acceptance.sh` 加防護——每支腳本執行前後比 `~/.claude.json`、`~/.ommd/settings.json` 的 sha256（只比雜湊、不讀內容），有變動即中止整輪並寫 triage 單；qa 單 commit 前，下一輪回歸（rc.6）先跳過 SA-089.sh。
+- **裁決 2（產品面）**：維持 REQ-069 現行行為，不派產品修改。理由：ommd 依產品原則對標 Claude Code 的設定位置，purge 清 `~/.claude.json` 專案條目是 REQ-069 規格；已有防護（非 TTY 無 -y 拒絕執行、寫 `.purge.bak` 備份）。風險來自測試未隔離，不是產品行為；使用者手動執行 `ommd purge --all -y` 清掉 Claude Code 信任屬預期結果。
+- **使用者待辦（不可由 agent 代做）**：恢復 `/home/ubuntu/Workspace/oh-my-moda` 信任（可用 `~/.claude.json.purge.bak` 對照）；恢復後 lead 重派 D-048（wD:p26K）與 qa（RC5-accept-qa.md、本事件 qa 單）。
