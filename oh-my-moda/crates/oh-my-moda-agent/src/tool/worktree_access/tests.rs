@@ -89,22 +89,81 @@ fn test_is_write_tool_bash() {
     assert!(!is_write_tool("read", &serde_json::json!({"path": "/foo"})));
 }
 
-/// FR-189-04/09：無 state 檔時，current_worktree_root 應 fallback 到 cwd 所在的
-/// git worktree 根，使 worktree 隔離能在 CLI 直接於 worktree 內啟動時生效。
-#[test]
-fn test_current_worktree_root_cwd_fallback() {
-    // 鎖住全局 cwd，避免與其他測試並行時 set_current_dir 互相干擾。
-    let _lock = CWD_LOCK.lock().unwrap();
-    let repo = tempfile::tempdir().unwrap();
-    init_git_repo(&repo);
+/// 夾具：tmp 下建 `repo`（含一個 commit）與兩個 linked worktree `wtA`、`wtB`，
+/// 另建 repo 外的 `outside/o.txt`。回傳 (tmp, repo, wtA, wtB, outside 檔)，路徑皆已 canonicalize。
+fn linked_worktree_fixture() -> (tempfile::TempDir, PathBuf, PathBuf, PathBuf, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let base = fs::canonicalize(tmp.path()).unwrap();
+    let repo = base.join("repo");
+    fs::create_dir_all(&repo).unwrap();
+    let git = |args: &[&str]| {
+        let st = StdCommand::new("git").arg("-C").arg(&repo).args(args).output().unwrap();
+        assert!(st.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&st.stderr));
+    };
+    git(&["init", "-q", "-b", "main"]);
+    git(&["-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]);
+    let (wt_a, wt_b) = (base.join("wtA"), base.join("wtB"));
+    git(&["worktree", "add", "-q", wt_a.to_str().unwrap(), "-b", "a"]);
+    git(&["worktree", "add", "-q", wt_b.to_str().unwrap(), "-b", "b"]);
+    fs::create_dir_all(base.join("outside")).unwrap();
+    let outside = base.join("outside").join("o.txt");
+    fs::write(&outside, "o").unwrap();
+    (tmp, repo, wt_a, wt_b, outside)
+}
 
-    let _guard = DirGuard::enter(repo.path());
-    // 確保沒有殘留 state 損害判斷
-    let _ = fs::remove_file(repo.path().join(".claude/worktrees").join(STATE_FILE));
-    assert_eq!(
-        current_worktree_root(),
-        Some(repo.path().to_path_buf())
-    );
+/// D-032：一般 git repo（主 working tree）無 state 檔時，cwd fallback 回傳 None，不施加隔離。
+#[test]
+fn test_cwd_fallback_plain_repo_is_none() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, repo, _a, _b, outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&repo);
+    assert_eq!(current_worktree_root(), None);
+    // 一般 repo 內寫入 repo 外也不因 worktree 隔離被拒（回到一般權限流程）
+    assert!(is_path_allowed(&outside, &Settings::default(), true));
+}
+
+/// D-032／FR-189-04/09：cwd 在 linked worktree 時，fallback 回傳該 worktree 根。
+#[test]
+fn test_cwd_fallback_linked_worktree_root() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, _repo, wt_a, _b, _o) = linked_worktree_fixture();
+    let sub = wt_a.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let _guard = DirGuard::enter(&sub);
+    assert_eq!(current_worktree_root(), Some(wt_a));
+}
+
+/// D-028／D-032：cwd 在 wtA，寫入 wtB 被拒（Write 與 Bash 重導向），寫入 wtA 允許。
+#[test]
+fn test_linked_worktree_cross_write_denied() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, _repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&wt_a);
+    let s = Settings::default();
+    let cross = wt_b.join("cross.txt");
+    assert!(!is_path_allowed(&cross, &s, true));
+    let w = serde_json::json!({"path": cross.to_str().unwrap(), "content": "x"});
+    assert!(deny_message("write", &w, &s).unwrap().contains("worktree isolation blocks access"));
+    let b = serde_json::json!({"command": format!("echo X > {}", wt_b.join("bash.txt").display())});
+    assert!(deny_message("bash", &b, &s).is_some());
+    let own = serde_json::json!({"path": wt_a.join("self.txt").to_str().unwrap(), "content": "x"});
+    assert_eq!(deny_message("write", &own, &s), None);
+}
+
+/// D-032：讀取 worktree／repo 外檔案不因 worktree 隔離被拒（linked worktree 與一般 repo 皆然）。
+#[test]
+fn test_read_outside_not_denied() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, repo, wt_a, wt_b, outside) = linked_worktree_fixture();
+    let s = Settings::default();
+    let read = |p: &Path| serde_json::json!({"path": p.to_str().unwrap()});
+    for cwd in [&wt_a, &repo] {
+        let _guard = DirGuard::enter(cwd);
+        assert_eq!(deny_message("read", &read(&outside), &s), None);
+        assert_eq!(deny_message("read", &read(&wt_b.join("x")), &s), None);
+        let cat = serde_json::json!({"command": format!("cat {}", outside.display())});
+        assert_eq!(deny_message("bash", &cat, &s), None);
+    }
 }
 
 /// 寫入 state 檔後，current_worktree_root 應優先回傳 state 記錄的 worktree 根。
