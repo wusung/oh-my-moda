@@ -1,5 +1,5 @@
 use oh_my_moda_model::traits::Model;
-use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool};
+use crate::tool::{Tool, CreateSubagentTool, ListSubagentsTool, GetSubagentTool, TerminateSubagentTool, AgentTool, ReadTool, WriteTool, EditTool, BashTool, FsTool, GlobTool, GrepTool, WebFetchTool, MemoryTool, McpTool, EnterPlanMode, ExitPlanMode, EnterWorktreeTool, ExitWorktreeTool, TodoWrite};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_config::output_style::{OutputStyleSet, DEFAULT_STYLE, OutputStyleSource};
 use serde_json::json;
@@ -119,6 +119,8 @@ fn get_ommd_default_tools(
         Arc::new(GlobTool::new()),
         Arc::new(GrepTool::new()),
         Arc::new(WebFetchTool::new()),
+        // TodoWrite (REQ-241)：在會話中維護待辦事項清單。
+        Arc::new(TodoWrite::new()),
         // Worktree tools (REQ-189)
         Arc::new(EnterWorktreeTool::new(Arc::clone(&settings))),
         Arc::new(ExitWorktreeTool::new()),
@@ -156,6 +158,7 @@ fn get_tools_by_names(
             "list_subagents" => Some(Arc::new(ListSubagentsTool::new(subagent_manager.clone()))),
             "terminate_subagent" => Some(Arc::new(TerminateSubagentTool::new(subagent_manager.clone()))),
             "sendmessage" => Some(Arc::new(crate::tool::sendmessage::SendMessageTool::new(subagent_manager.clone()))),
+            "todowrite" => Some(Arc::new(TodoWrite::new())),
             _ => None,
         };
 
