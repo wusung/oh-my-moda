@@ -878,6 +878,49 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 
 （對應 SA-114 / REQ-095）
 
+### /code-review 程式碼審查（/review 別名，對應 SA-294 / REQ-276）
+
+`/code-review [<level>] [<target>] [flags]` 在互動模式中審查程式碼變更，找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
+
+**level**（省略時沿用本 session 上次的 level，首次為 `medium`）：
+
+| level | 審查 subagent | 驗證輪 | 預設上限 | Nit／Pre-existing |
+|---|---|---|---|---|
+| `low` | 1 | 無 | 5 | 隱藏 |
+| `medium` | 1 | 無 | 10 | 隱藏 |
+| `high` | 1 | 1 輪 | 15 | 隱藏 |
+| `xhigh` | 3 並行（correctness、CLAUDE.md、security） | 1 輪 | 25 | 隱藏 |
+| `max` | 3 並行 | 1 輪 | 全部 | 顯示 |
+
+**target**（省略時審查目前分支相對預設分支、已提交的變更，不含未提交的修改）：
+
+- PR／MR：`123`、`#123` 或 URL，以 `gh pr diff`／`glab mr diff` 取得；取不到就停止，不會改審目前分支。
+- 分支名：該分支相對預設分支的已提交變更（不 checkout）。
+- git 範圍：`a...b` 或 `a..b`；加上 `plus uncommitted changes` 會一併審查工作區修改與未追蹤檔。
+- 路徑：只審該路徑內的變更（路徑以目前目錄為準，建議在 repo 根目錄執行）。
+- shallow clone 找不到 merge-base 時會提示先執行 `git fetch --unshallow`。
+
+**flags**：
+
+- `--include-nits`、`--include-pre-existing`：顯示被隱藏的 Nit／Pre-existing 項目。
+- `--max-findings <n>|all|default`：調整上限，設定後在本 session 沿用，直到改回 `default`。
+- `--comment`：把每項發現以 inline comment 發到 PR（GitHub 用 `gh api`，GitLab 用 `glab mr note`）；target 不是 PR 時報錯。已發過的不會重複發。
+- `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
+- 給了未知旗標會指出是哪一個，並列出所有有效旗標。
+
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra`（雲端審查）尚未支援，會直接報錯、不在本機審查。此指令只能由使用者輸入，模型不會自行啟動。
+
+```text
+/code-review                         # medium，審目前分支已提交的變更
+/review high                         # 改用 high，之後沿用
+/code-review max #432                # 審 PR #432，顯示全部標籤
+/code-review main...HEAD plus uncommitted changes
+/code-review crates/oh-my-moda-agent --include-nits
+/code-review 432 --comment           # 結果發成 PR inline comment
+```
+
+（對應 SA-294 / REQ-276）
+
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
 `/output-style` 切換回應的輸出風格，互動模式與 `-p`／`--print` 都可用。
