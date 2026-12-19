@@ -7,4 +7,5 @@
 1. 防呆在 qa 觸發端：推進器派 qa 驗收前，先以 `git merge-base --is-ancestor <任務在 main 的合併 commit> <deployed.json hash>` 確認任務在部署版內；不在 → 不派 qa（或 qa 腳本輸出 SKIP 不判 FAIL），並推 lead「<ID> 標 Deployed 但不在部署 <hash>」。
 2. 防呆在標記端：backlog-check.sh（pre-commit）或推進器事實核對發現「狀態改成 Deployed，但該任務合併不在 deployed.json hash 祖先鏈」→ 警告或擋下（scripts-only 任務例外，例 D-031）。
 3. reference/lifecycle.md §4.2 C.1 補一句：「PR 合入 main 不標 Deployed；合入後維持 In Progress，rc 部署 PASS 後 lead 才標 Deployed」。
+4. （PM 04:55 補，反方向缺口）`scripts/py/acc_stale.py` 只比「main 合併時間 vs qa 實測時間」，沒比部署內容：SA-113 的修正 PR #396 在 main 合併於 2026-12-19 21:09（72e486c29），qa 於 12-20 01:38 對 ea688b711（不含修正）實測 FAIL；rc.3 以 cherry-pick b4cfeded2 帶入修正並部署 c5ad76799，但 acc_stale 回 `ACC-FRESH SA-113`，推進器因此要求 PM 標 Redo 重派已修好的任務，而不是推 qa 重驗。建議：驗收過期判斷改為「最後一輪 qa 實測的部署 hash ≠ 目前部署 hash，且目前部署含該任務的程式碼 commit（含 release 線 cherry-pick）」即過期。
 **Reply:**
