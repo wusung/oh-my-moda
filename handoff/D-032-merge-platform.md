@@ -36,3 +36,5 @@
 - `cargo test --workspace --no-fail-fast`：1291 passed、2 failed（sa201_paste_collapse 兩項 PTY 逾時、輸出空）；單獨重跑該檔 4 passed; 0 failed，與本改動無關
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #427 09e43904b76461cdeaa0a9415775f7e703328cef（pr_merge.py）
