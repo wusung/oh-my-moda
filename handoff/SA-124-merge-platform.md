@@ -34,3 +34,5 @@
 | 錯誤形狀載入報錯 | `malformed_shapes_are_rejected_with_location`、`malformed_entry_is_reported_with_location` |
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #418 d2f6954e613ed49d09a7ee775043091fea657d86（pr_merge.py）

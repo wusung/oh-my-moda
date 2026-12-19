@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-031-swe-20261883
 **Head：** d1862ab7c91a97924b299efebda3ef3a3f783810
 **標題：** swe-ommd 腳本依部署 ommd 支援與否傳 --task
-**開立：** task_pr.py 2026-12-20 03:07:12（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 03:12:41（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **純文件：** 是
