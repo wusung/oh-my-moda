@@ -11,12 +11,14 @@
       oh-my-moda-config permission_rules.rs／settings.rs）。不存在的檔案記為「不存在」。
     憑證檔一律不碰（不雜湊、不讀、不複製）：~/.config/litellm-moda/*、~/.config/claude-oauth/*、~/.config/nvidia/*、
       ~/Workspace/.env、~/.ommd/token.json 與任何檔名含 token／key／secret／credential 的檔案（FORBIDDEN、is_forbidden）。
-    有改動 → 每個檔印一行 `FAIL HOME-GUARD 改動使用者 HOME 設定 <檔> …（已還原）`，exit 1（指令本身非 0 時沿用其 exit code）；
-      無改動 → exit＝指令的 exit code，本程式不印任何東西。
-    還原：一般檔 → 以執行前複本覆寫（執行前不存在、執行後出現 → 改名為 `<檔>.regress-moved-<時間>`，不刪）。
-      ~/.claude.json 例外（真實 Claude Code 工作階段隨時會寫它，整檔覆寫會蓋掉並行的正常寫入）：只在「破壞性改動」時判 FAIL——
-      檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；還原時以目前內容為底，
-      補回消失的條目與信任旗標（目前內容無法解析才以複本整檔覆寫）。非破壞性改動（雜湊不同但條目與信任都在）視為並行寫入，不判 FAIL。
+    有改動 → 每個檔印一行 `FAIL HOME-GUARD 改動使用者 HOME 設定 <檔> …`。
+    Claude Code 自己的設定（~/.claude.json、~/.claude/settings*.json）只偵測、不寫（coordinator 2026-12-20 裁決：恢復信任旗標屬使用者決定）：
+      不還原、不改寫、不搬移 ~/.claude* 底下任何東西；命中 → exit 86（STOP_RC，覆蓋指令的 exit code），呼叫端中止整輪回歸。
+      ~/.claude/settings*.json 以 sha256 比對；~/.claude.json 只在「破壞性改動」時命中（真實 Claude Code 工作階段隨時會寫它）——
+      檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；其餘雜湊差異視為並行寫入。
+    ommd 自己的 ~/.ommd/settings.json → 以執行前複本還原（執行前不存在、執行後出現 → 改名為 `<檔>.regress-moved-<時間>`，不刪）；
+      只有它改動時 exit 1（指令本身非 0 時沿用其 exit code）。
+    無改動 → exit＝指令的 exit code，本程式不印任何東西。
     --log：每個改動在 patrol.log 加一行 `<時間> [regress] HOME-GUARD <TaskID> …`。
     正常結束後刪掉暫存目錄；還原失敗時保留並在輸出寫明路徑（內容只有使用者自己的設定檔複本）。
   regress_home_guard.py skip <驗收腳本目錄> <TaskID>
@@ -36,6 +38,8 @@ from pathlib import Path
 
 GUARDED = (".claude.json", ".claude/settings.json", ".claude/settings.local.json", ".ommd/settings.json")
 CLAUDE_JSON = ".claude.json"
+DETECT_ONLY = (".claude.json", ".claude/settings.json", ".claude/settings.local.json")   # Claude Code 的設定：只偵測
+STOP_RC = 86
 FORBIDDEN_DIRS = (".config/litellm-moda", ".config/claude-oauth", ".config/nvidia")
 FORBIDDEN_FILES = ("Workspace/.env", ".ommd/token.json")
 FORBIDDEN_WORDS = ("token", "key", "secret", "credential")
@@ -62,13 +66,13 @@ def sha(p):
 
 
 def snapshot(home, tmp):
-    """→ {rel: (sha256|None, 複本路徑|None, mode)}；複本 0600。"""
+    """→ {rel: (sha256|None, 複本路徑|None, mode)}；複本 0600（只讀不還原的 Claude Code 設定檔不複製，~/.claude.json 除外）。"""
     snap = {}
     for i, (rel, p) in enumerate(guarded_files(home)):
         h = sha(p)
         copy = None
         mode = 0o600
-        if h is not None:
+        if h is not None and (rel not in DETECT_ONLY or rel == CLAUDE_JSON):   # ~/.claude/settings*.json 只記雜湊；~/.claude.json 複本只供比對條目
             mode = p.stat().st_mode & 0o777
             copy = tmp / f"f{i}"
             fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -119,40 +123,30 @@ def write_atomic(p, data, mode):
         raise
 
 
-def restore_claude_json(p, copy, mode):
-    before = load_obj(copy)
-    cur = load_obj(p)
-    if cur is None:
-        write_atomic(p, Path(copy).read_bytes(), mode)
-        return
-    bp = before.get("projects") if isinstance(before.get("projects"), dict) else {}
-    cp = cur.get("projects") if isinstance(cur.get("projects"), dict) else {}
-    for k, v in bp.items():
-        if k not in cp:
-            cp[k] = v
-        elif isinstance(v, dict) and v.get("hasTrustDialogAccepted") is True and isinstance(cp[k], dict):
-            cp[k]["hasTrustDialogAccepted"] = True
-    cur["projects"] = cp
-    write_atomic(p, (json.dumps(cur, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), mode)
-
-
 def check(home, snap, stamp):
-    """比對並還原。→ (FAIL 說明行清單, 還原是否全部成功)。"""
-    fails, ok = [], True
+    """比對；只還原 ~/.ommd 底下的檔。→ (FAIL 說明行清單, 還原是否全部成功, 是否命中 Claude Code 設定)。"""
+    fails, ok, stop = [], True, False
     for rel, p in guarded_files(home):
         h0, copy, mode = snap[rel]
         h1 = sha(p)
         if h0 == h1:
             continue
         shown = f"~/{rel}"
-        try:
-            if rel == CLAUDE_JSON and h0 is not None:
+        if rel in DETECT_ONLY:
+            if rel == CLAUDE_JSON:
+                if h0 is None:
+                    continue   # 執行前不存在：無條目可失去
                 dmg = claude_json_damage(load_obj(copy), load_obj(p) if h1 is not None else None)
                 if not dmg:
                     continue   # 並行的 Claude Code 正常寫入
-                restore_claude_json(p, copy, mode)
-                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{'、'.join(dmg)}；已補回）")
-            elif h0 is None:
+                why = "、".join(dmg)
+            else:
+                why = "執行中新建" if h0 is None else ("被刪除" if h1 is None else "內容改變")
+            stop = True
+            fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{why}；未還原，交使用者處理；中止本輪回歸）")
+            continue
+        try:
+            if h0 is None:
                 moved = p.with_name(f"{p.name}.regress-moved-{stamp}")
                 os.replace(p, moved)
                 fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（執行中新建；已移到 {moved.name}）")
@@ -162,7 +156,7 @@ def check(home, snap, stamp):
         except OSError as e:
             ok = False
             fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（還原失敗：{type(e).__name__}）")
-    return fails, ok
+    return fails, ok, stop
 
 
 def log_line(logf, tag, msg):
@@ -194,7 +188,7 @@ def cmd_run(a):
         print(f"HOME-GUARD ERROR 無法執行指令：{type(e).__name__}", file=sys.stderr)
         rc = 127
     sys.stdout.flush()
-    fails, ok = check(home, snap, time.strftime("%Y%m%d-%H%M%S"))
+    fails, ok, stop = check(home, snap, time.strftime("%Y%m%d-%H%M%S"))
     if not ok:
         fails.append(f"FAIL HOME-GUARD 執行前複本保留在 {tmp}")
     else:
@@ -202,6 +196,8 @@ def cmd_run(a):
     for line in fails:
         print(line)
         log_line(a.log, a.tag, line.removeprefix("FAIL HOME-GUARD "))
+    if stop:
+        return STOP_RC
     if fails and rc == 0:
         return 1
     return rc

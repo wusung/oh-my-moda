@@ -299,6 +299,11 @@ OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regre
 chk "F1 回歸：排除的 B → 不在此版、A 照跑"                 bash -c 'grep -q "^| ZT-902 | 不在此版" "$1" && grep -q "^| ZT-901 | PASS" "$1"' _ "$G/regress.md"
 echo "ZT-901 e2e 略過" > "$G/acc/.regress-skip"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1); rm "$G/acc/.regress-skip"
 chk "F1 回歸：.regress-skip 列的 A → SKIP、印 SKIP、不算失敗"   bash -c 'grep -q "^| ZT-901 | SKIP（.regress-skip：e2e 略過）" "$1" && grep -q "^SKIP ZT-901 e2e 略過" <<<"$2" && grep -q "^REGRESS PASS" "$1"' _ "$G/regress.md" "$OUT"
+cp "$G/acc/ZT-901.sh" "$G/acc/ZT-901.bak"; printf '#!/usr/bin/env bash\necho x >> "$HOME/.claude/settings.json"; echo "PASS 1 ok"\n' > "$G/acc/ZT-901.sh"; printf '#!/usr/bin/env bash\necho "PASS 1 ok"\n' > "$G/acc/ZT-999.sh"
+mkdir -p "$HOME/.claude"; echo '{}' > "$HOME/.claude/settings.json"; OUT=$(cd "$R" && REGRESS_DIR=$G/acc REGRESS_DRY=$G/regress.md bash scripts/regress-acceptance.sh --force 2>&1)
+chk "F1 回歸：腳本改 ~/.claude/settings.json → HOME-GUARD FAIL、不還原、中止本輪（ZT-999 未跑）"   bash -c 'grep -q "^| ZT-901 | FAIL" "$1" && ! grep -q "^| ZT-999 " "$1" && grep -q "HOME-GUARD 中止於 ZT-901，其餘腳本未跑" "$1" && ! grep -q "新出現：無）$" "$1" && [ "$(tail -1 <<<"$2")" = "REGRESS FAIL $3 1 HOME-GUARD 中止於 ZT-901" ] && [ "$(cat "$4")" = "{}
+x" ]' _ "$G/regress.md" "$OUT" "$(jq -r .hash "$(ST)/deployed.json")" "$HOME/.claude/settings.json"
+mv "$G/acc/ZT-901.bak" "$G/acc/ZT-901.sh"; rm -f "$G/acc/ZT-999.sh" "$HOME/.claude/settings.json"
 rel --plan-picks 0.2.0
 chk "F1 唯讀模式不寫合併清單快取（舊 tag v0.1.3）"         fmissing "$(MANIF v0.1.3)"
 

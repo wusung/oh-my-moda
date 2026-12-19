@@ -1,7 +1,7 @@
 #!/usr/bin/env -S python3 -I
 """regress_home_guard.py：一律用假 HOME（tempdir），不碰真實 HOME。
-涵蓋：無改動照傳 exit code、設定檔改動 → FAIL＋還原＋patrol.log、新建 → 移開、刪除 → 還原、~/.claude.json 破壞性改動補回／並行寫入不判 FAIL、
-憑證檔不碰、略過清單。"""
+涵蓋：無改動照傳 exit code；Claude Code 設定（~/.claude.json、~/.claude/settings*.json）改動 → exit 86＋patrol.log、不還原不搬移；
+~/.claude.json 並行寫入不判 FAIL；~/.ommd/settings.json 改動 → FAIL＋還原、新建 → 移開；憑證檔不碰；略過清單。"""
 import importlib.util
 import json
 import os
@@ -51,21 +51,47 @@ class Guard(unittest.TestCase):
         self.assertFalse(self.log.exists())
         self.assertEqual(self.leftovers(), [])
 
-    def test_settings_changed_fail_and_restore(self):
+    def assert_untouched_claude(self):
+        names = sorted(p.name for p in (self.home / ".claude").iterdir()) + sorted(p.name for p in self.home.glob(".claude.json*"))
+        self.assertEqual(names, ["settings.json", ".claude.json"] if (self.home / ".claude" / "settings.json").exists() else [".claude.json"])
+
+    def test_claude_settings_changed_detect_only(self):
         p = self.run_me(f"echo hacked > {self.st}")
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("FAIL HOME-GUARD 改動使用者 HOME 設定 ~/.claude/settings.json（內容改變；已還原）", p.stdout)
-        self.assertEqual(self.st.read_text(), '{"model":"x"}')
+        self.assertEqual(p.returncode, 86)
+        self.assertIn("FAIL HOME-GUARD 改動使用者 HOME 設定 ~/.claude/settings.json（內容改變；未還原，交使用者處理；中止本輪回歸）", p.stdout)
+        self.assertEqual(self.st.read_text(), "hacked\n")   # 不還原
         self.assertIn("[regress] HOME-GUARD SA-1 改動使用者 HOME 設定 ~/.claude/settings.json", self.log.read_text())
+        self.assert_untouched_claude()
         self.assertEqual(self.leftovers(), [])
 
-    def test_keeps_child_nonzero_exit(self):
+    def test_stop_rc_overrides_child_exit(self):
         p = self.run_me(f"rm {self.st}; exit 124")
-        self.assertEqual(p.returncode, 124)
-        self.assertIn("~/.claude/settings.json（被刪除；已還原）", p.stdout)
-        self.assertEqual(self.st.read_text(), '{"model":"x"}')
+        self.assertEqual(p.returncode, 86)
+        self.assertIn("~/.claude/settings.json（被刪除；未還原", p.stdout)
+        self.assertFalse(self.st.exists())
 
-    def test_created_file_moved_aside(self):
+    def test_claude_settings_local_created_not_moved(self):
+        loc = self.home / ".claude" / "settings.local.json"
+        p = self.run_me(f"echo '{{}}' > {loc}")
+        self.assertEqual(p.returncode, 86)
+        self.assertIn("~/.claude/settings.local.json（執行中新建；未還原", p.stdout)
+        self.assertTrue(loc.exists())
+        self.assertEqual(sorted(x.name for x in (self.home / ".claude").iterdir()), ["settings.json", "settings.local.json"])
+
+    def test_ommd_settings_changed_restored(self):
+        o = self.home / ".ommd" / "settings.json"
+        o.write_text('{"a":1}')
+        o.chmod(0o640)
+        p = self.run_me(f"echo hacked > {o}; exit 3")
+        self.assertEqual(p.returncode, 3)   # 只有 ommd 設定改動：沿用指令的 exit code
+        self.assertIn("~/.ommd/settings.json（內容改變；已還原）", p.stdout)
+        self.assertEqual(o.read_text(), '{"a":1}')
+        self.assertEqual(o.stat().st_mode & 0o777, 0o640)
+        p = self.run_me(f"rm {o}")
+        self.assertEqual(p.returncode, 1)
+        self.assertEqual(o.read_text(), '{"a":1}')
+
+    def test_ommd_created_file_moved_aside(self):
         new = self.home / ".ommd" / "settings.json"
         p = self.run_me(f"echo '{{}}' > {new}")
         self.assertEqual(p.returncode, 1)
@@ -73,16 +99,13 @@ class Guard(unittest.TestCase):
         self.assertFalse(new.exists())
         self.assertEqual(len(list((self.home / ".ommd").glob("settings.json.regress-moved-*"))), 1)
 
-    def test_claude_json_purge_restored(self):
+    def test_claude_json_purge_detected_not_restored(self):
         purged = json.dumps({"numStartups": 2, "projects": {"/a": {"hasTrustDialogAccepted": False}}})
         p = self.run_me(f"echo '{purged}' > {self.cj}")
-        self.assertEqual(p.returncode, 1)
-        self.assertIn("~/.claude.json（projects 少了 1 筆、1 筆專案的信任旗標被取消；已補回）", p.stdout)
-        d = json.loads(self.cj.read_text())
-        self.assertEqual(d["numStartups"], 2)   # 以目前內容為底，保留並行寫入
-        self.assertIs(d["projects"]["/a"]["hasTrustDialogAccepted"], True)
-        self.assertIn("/b", d["projects"])
-        self.assertEqual(self.cj.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(p.returncode, 86)
+        self.assertIn("~/.claude.json（projects 少了 1 筆、1 筆專案的信任旗標被取消；未還原，交使用者處理；中止本輪回歸）", p.stdout)
+        self.assertEqual(json.loads(self.cj.read_text()), json.loads(purged))   # 不改寫
+        self.assert_untouched_claude()
 
     def test_claude_json_concurrent_write_not_fail(self):
         d = json.loads(self.cj.read_text())
@@ -92,11 +115,11 @@ class Guard(unittest.TestCase):
         self.assertEqual((p.returncode, p.stdout), (0, ""))
         self.assertEqual(json.loads(self.cj.read_text())["numStartups"], 9)
 
-    def test_claude_json_deleted_restored(self):
+    def test_claude_json_deleted_detected(self):
         p = self.run_me(f"rm {self.cj}")
-        self.assertEqual(p.returncode, 1)
+        self.assertEqual(p.returncode, 86)
         self.assertIn("檔案消失或不是 JSON 物件", p.stdout)
-        self.assertIs(json.loads(self.cj.read_text())["projects"]["/a"]["hasTrustDialogAccepted"], True)
+        self.assertFalse(self.cj.exists())
 
     def test_credentials_untouched(self):
         for rel in (".config/litellm-moda/master_key", ".config/claude-oauth/x.json", ".config/nvidia/k", "Workspace/.env", ".ommd/token.json"):
@@ -117,6 +140,8 @@ class Guard(unittest.TestCase):
         self.assertIsNotNone(h)
         self.assertEqual(copy.stat().st_mode & 0o777, 0o600)
         self.assertEqual(snap[".claude/settings.local.json"], (None, None, 0o600))
+        self.assertIsNotNone(snap[".claude/settings.json"][0])
+        self.assertIsNone(snap[".claude/settings.json"][1])   # Claude Code 設定只記雜湊、不複製
 
 
 class Skip(unittest.TestCase):
