@@ -25,3 +25,5 @@ ea3288c56 WIP: SA-104 釋放 swe 名額給出版阻斷單 SA-008-backport-v0.8.0
 - merge-guard：PR 說明標註「**純文件：** 是」，重驗預期通過
 
 **純文件：** 是
+
+**已合入：** PR #411 0291177f4094d4d308e4977392bf9aa85dc2206b（pr_merge.py）
