@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-401-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+本次 review 已讀完 checks.md、files.txt、合併單與完整 diff（共 73 行）。判定摘要：改動僅兩檔，grep.rs 將單一檔案與目錄遞迴的讀取改為透過 search_file（fs::read + str::from_utf8），無效 UTF-8／二進位與不可讀檔案靜默略過，不存在路徑仍回錯；tests.rs 新增 5 項單元測試（文字多行比對、二進位略過不出錯、目錄遞迴略過二進位、不存在路徑回錯、Ultrareview { 大括號 pattern 仍比對）。符合驗收條件與模組化規則（grep.rs 164 行≤800、search_file 15 行≤100、測試置於 tests.rs 子模組、無 inline tests）；無與任務無關改動、未碰 scripts/hooks/.claude/.github/AGENTS.md、無備份暫存檔、無巢狀重複目錄、無憑證；材料內無 REQ 編號。CI 結果由合併單記錄：cargo check PASS，cargo test 唯預先存在的 flaky 測試失敗，與本 Grep 改動無關，不阻塞。無實作缺陷，建議合入 main。
+
+**Head：** 3064f9d0d3f01059c0c90795d81a4807dddc176e
+**Review：** PASS

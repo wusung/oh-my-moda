@@ -26,3 +26,5 @@
 - Grep 對無效 UTF-8 輸入不再回傳 "stream did not contain valid UTF-8" 錯誤（已以新增測試驗證）。
 
 純文件：否；大量刪除：否。
+
+**已合入：** PR #401 481b607210bf587e02303645bc2264b0f800c683（pr_merge.py）
