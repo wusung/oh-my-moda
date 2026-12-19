@@ -62,11 +62,14 @@ pub(crate) struct InsightsArgs {}
 
 /// 執行 `ommd insights`。
 pub(crate) fn run(_args: InsightsArgs) {
-    let settings = Settings::load_with_report(false).settings;
-    let cleanup_days = settings.checkpoint.cleanup_period_days;
+    let loaded = Settings::load_with_report(false);
+    let cleanup_days = report_retention_days(&loaded.sources);
+    let settings = loaded.settings;
     let dir = usage_data_dir();
     let _ = fs::create_dir_all(&dir);
-    let _ = cleanup_old_reports(&dir, cleanup_days);
+    if let Some(days) = cleanup_days {
+        let _ = cleanup_old_reports(&dir, days);
+    }
 
     let analyzed = load_analyzed(&dir);
     let store = SessionStore::with_default_dir();
@@ -319,9 +322,20 @@ fn write_report(html: &str, dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-/// 清理逾期報告檔（超過 `days` 天，依 mtime，FR-082-06 / AC-082-03）。
+/// 報告保留天數：讀頂層 `cleanupPeriodDays`（REQ-176 `retention::resolve`，未設預設 30，FR-082-06）。
+/// 不可沿用 `checkpoint.cleanup_period_days`：缺 `checkpoint` 區段時為 0，會把上一次的副本當逾期刪掉（AC-082-02）。
+/// 無法安全判定或值不合法 → `None`（不清理）。
+fn report_retention_days(sources: &[oh_my_moda_config::settings::SettingsSource]) -> Option<u64> {
+    use oh_my_moda_config::retention::{resolve, Retention};
+    match resolve(sources) {
+        Ok(Retention::Days(days)) if days >= 1 => Some(days),
+        _ => None,
+    }
+}
+
+/// 清理逾期報告檔（超過 `days` 天，依 mtime，FR-082-06 / AC-082-03）。`days == 0` 不清理。
 fn cleanup_old_reports(dir: &Path, days: u64) -> std::io::Result<()> {
-    if !dir.exists() {
+    if days == 0 || !dir.exists() {
         return Ok(());
     }
     let cutoff = SystemTime::now() - std::time::Duration::from_secs(days * 86400);
