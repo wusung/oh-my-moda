@@ -76,3 +76,32 @@ async fn missing_new_string_is_error() {
     );
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "hello world");
 }
+
+#[tokio::test]
+async fn edits_utf8_with_bom() {
+    let (_dir, path) = write_tmp("bom.txt", "hello foo world");
+    let mut bytes = vec![0xEF, 0xBB, 0xBF];
+    bytes.extend_from_slice(b"hello foo world");
+    std::fs::write(&path, &bytes).unwrap();
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(content, "hello bar world");
+}
+
+#[tokio::test]
+async fn edits_crlf_preserves_line_ending() {
+    let (_dir, path) = write_tmp("crlf.txt", "hello\r\nfoo\r\nworld");
+    let tool = EditTool::new();
+    let out = tool
+        .invoke(json!({"path": path.to_str().unwrap(), "old_string": "foo", "new_string": "bar"}))
+        .await
+        .unwrap();
+    assert_eq!(out["success"], true);
+    let content = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(content, "hello\r\nbar\r\nworld");
+}
