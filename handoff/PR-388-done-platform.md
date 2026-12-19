@@ -13,3 +13,5 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+**收尾完成：** 2026-12-19 19:04:12
+**Done：** 2026-12-19 19:04:12。herdr agent prompt wD:pT 通知 lead 回傳 timeout（lead pane 可能為 working 狀態），依規則不重複提交，已註於此。
