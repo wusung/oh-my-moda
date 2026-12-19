@@ -26,3 +26,13 @@ git log --oneline main..HEAD:
 **純文件：** 是
 
 **已合入：** PR #398 0fcba71e1e1691c7342aab99eeed9b309903663d（pr_merge.py）
+
+## 封存（lead，2026-12-19）
+經 MERGE-UNKNOWN-procedure-lead.md 事實核對：分支 SA-267-swe-20261846 無本地 worktree（`git worktree list` 無 SA-267）、無本地分支（僅有 `remotes/origin/SA-267-swe-20261846`，不操作遠端參照）。main 上有 SA-267 相關 commit（PR #398 merge commit `0fcba71e1`、`973cc1c40` SA-267 程式碼 commit、`d1c4154cc` backlog 標記 Deployed、`b43d0f14b` PR-398 收尾報告），分支已合入 main。交接單自記「已合入：PR #398 0fcba71e1e1691c7342aab99eeed9b309903663d（pr_merge.py）」，標註「純文件：是」（docs/notes/swe/SA-267.md 僅記錄 OQ-1 裁決，無 crates/ 程式碼差異）。backlog SA-267 狀態為 Deployed，不因本合併單作廢而動。判定為作廢，移 handoff/archive/，未刪本地分支（不存在）。
+派給誰：無（已作廢，無須派工）。
+交接單路徑：/home/ubuntu/Workspace/oh-my-moda/handoff/archive/SA-267-merge-platform.md
+預計驗證方式：
+- 確認 handoff/archive/SA-267-merge-platform.md 存在（已作廢，commit pending）
+- 確認 git log --oneline main --grep 'SA-267' 有輸出（0fcba71e1 / 973cc1c40 / d1c4154cc / b43d0f14b）
+- 確認 git worktree list 不含 SA-267-swe-20261846
+- 確認本地不存在分支 SA-267-swe-20261846（僅 remote，未操作）
