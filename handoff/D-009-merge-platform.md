@@ -16,3 +16,5 @@
 **git -C /home/ubuntu/Workspace/oh-my-moda-wt/D-009-swe-20261865 log --oneline main..HEAD：**
 9aebc2967 D-009: deny/auto 權限訊息不殘留 Manual mode 說詞（模組化重構）
 1781df311 fix(D-009): deny/auto permission message no longer leaks Manual mode wording
+
+**已合入：** PR #408 15b38d9e0b7740d1e5377580e0f5f7cfe9dd0778（pr_merge.py）

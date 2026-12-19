@@ -19,3 +19,12 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-408-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 9aebc296704497a8faf654ed75bfb54ade84f0e6
+**Review：** PASS
+
+D-009 單一任務，diff 共 3 檔（+38/-3）：新增 `docs/notes/swe/D-009.md` 筆記、新增 `oh-my-moda/crates/oh-my-moda-agent/src/loop_/d009_manual_reason.rs` 模組與 `on_prompt_permission` 函式、`loop_.rs` 將 inline `Decision::Prompt` 分支改為委派該函式並宣告 `mod d009_manual_reason;`。
+
+實作符合驗收條件：deny/auto 路徑在 Manual 模式下（非純 Manual，即 `deny_instead_of_prompting` 或 `prompts ≠ User`）原因語句替換為「per-call approval required」，不再殘留 Manual mode 說詞；純 Manual 模式（`prompts=User` 且非 `deny_instead_of_prompting`）保留原 `reason`；拒絕／放行行為本身不變。所有引用變數（`mode`、`prompts`、`mapped`、`settings.permissions.deny_instead_of_prompting`、`reason`）皆在 `permission_gate` 作用域內；類型 `PermissionMode`、`PermissionPrompts` 來自 `oh_my_moda_config::settings`，`ToolPermission` 經 `super::` 取得，均正確。無 unwrap 吞錯、無備份/暫存檔、無巢狀重複目錄、無衝突標記、無憑證、無 scripts/hooks/.claude/.github/AGENTS.md 變動、無與任務無關的改動。本單未見 REQ 編號，無需另行查閱需求文件。
+
+CI lint 與 cargo check/test 由平台腳本另行判定，本審查僅就程式碼正確性與驗收條件符合性判定 PASS。

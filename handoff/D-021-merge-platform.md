@@ -26,3 +26,5 @@ CI lint FAIL（run 50516328430，job=module_lint）：`oh-my-moda/crates/oh-my-m
 - module_lint（--base main）：MODULE-LINT OK 323
 - cargo check --workspace --tests：通過
 - cargo test --workspace --no-fail-fast：通過（plugin install 計時測試於本機沙箱為 flaky／預先存在，單獨執行 pass，與此 diff 無關）
+
+**已合入：** PR #412 de791f0b3924f4ef4bdd18533c4cdd59d7bc1524（pr_merge.py）
