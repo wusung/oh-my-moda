@@ -601,11 +601,20 @@ ommd auth logout                                    # 清除
 
 （對應 SA-215）
 
-### 工具使用政策（對應 SA-216）
+### --include-partial-messages 串流事件輸出（對應 SA-216 / REQ-214）
 
-工具使用政策引導模型優先使用專用工具而非通用 bash 指令，提升操作安全性與可預測性。
+`--include-partial-messages` 讓 `--output-format stream-json` 的輸出多出原始串流事件（`"type": "stream_event"`），可看到模型回應過程中的部分訊息與工具呼叫中間狀態，方便除錯或接監控工具。對標 Claude Code 同名旗標。
 
-（對應 SA-216）
+- 必須搭配 `-p`／`--print` 與 `--output-format stream-json`。搭配 `text` 或 `json` 時，啟動即在 stderr 印 `--include-partial-messages requires --output-format stream-json` 並以 exit 2 結束。
+- 未加此旗標時，stream-json 只輸出一般的 assistant／user／result 事件，不含 `stream_event`。
+- 每個事件一行 JSON（JSONL），內容照原樣反映模型端點的 SSE 資料。
+
+```bash
+ommd -p "說明這個專案" --output-format stream-json --include-partial-messages
+ommd -p "說明這個專案" --output-format stream-json --include-partial-messages | jq -c 'select(.type == "stream_event")'
+```
+
+（對應 SA-216 / REQ-214）
 
 ### agent-prompt 子命令（對應 SA-217）
 
@@ -848,7 +857,7 @@ ommd hooks
 
 （對應 SA-118 / REQ-109）
 
-### /copy [N] 剪貼簿斜線命令（對應 SA-095 / REQ-095）
+### /copy [N] 剪貼簿斜線命令（對應 SA-114 / REQ-095）
 
 `/copy` 將助手回應內容複製到剪貼簿。
 
@@ -867,7 +876,7 @@ w 1 notes.md     # 在選單中：把區塊 1 寫入 notes.md
 w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 ```
 
-（對應 SA-095 / REQ-095）
+（對應 SA-114 / REQ-095）
 
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
