@@ -25,3 +25,5 @@
 - 驗證：`release.sh --dry-check` 回傳 `RELEASE WOULD-RUN v0.8.0-rc.3 main d8b2c9d57`；`--plan-picks` 顯示 `PLAN-PICKS v0.8.0 picks=6 reverts=0`，沒有 backport 不合規錯誤。
 - `SA-008-backport-v0.8.0`（`ad8a04018`，已封存）維持原樣，交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`。
 - 預計驗證方式：release.sh 下一輪出 v0.8.0-rc.3 PASS。重新登記的 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/4f380dbf7dc7-backport-v0.8.0` 沒有 commit，rc.3 出版後可由 wt-cleanup 收掉。
+
+（release.sh 2026-12-20 03:04:43：v0.8.0-rc.3 出版 PASS，本單結案歸檔）
