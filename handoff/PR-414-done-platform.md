@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 02:35:48
+**Done：** 2026-12-20 02:35:48
+
+herdr 通知 lead（wD:pT）逾時（timed out waiting for agent status），依規則不重複提交，已註於此；未通知 coordinator。
