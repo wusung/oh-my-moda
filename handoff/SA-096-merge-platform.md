@@ -1,10 +1,10 @@
 **Task ID:** SA-096
-**PR:** #348 https://github.com/wusung/oh-my-moda/pull/348
-**分支：** SA-096-swe-20261762
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261762
-**Head：** dfbdfa2050e6aeb0e248feb0cb79e6879f71f3e7
-**標題：** SA-096 實作 statusLine 設定區段（REQ-076 / FR-076-05）
-**開立：** task_pr.py 2026-12-19 01:47:11（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #400 https://github.com/wusung/oh-my-moda/pull/400
+**分支：** SA-096-redo-swe-20261848
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-redo-swe-20261848
+**Head：** 24d2a1552a2d82b8d04694bd5e53e174deabf2e8
+**標題：** SA-096 Redo: status line 確認（非 ommd 缺陷，驗收為非互動 CLI 環境限制）
+**開立：** task_pr.py 2026-12-19 21:49:21（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID：SA-096-swe-20261762

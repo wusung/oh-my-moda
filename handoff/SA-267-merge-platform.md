@@ -24,3 +24,5 @@ git log --oneline main..HEAD:
 - cargo test --workspace --no-fail-fast：通過（exit 0，全綠）
 
 **純文件：** 是
+
+**已合入：** PR #398 0fcba71e1e1691c7342aab99eeed9b309903663d（pr_merge.py）
