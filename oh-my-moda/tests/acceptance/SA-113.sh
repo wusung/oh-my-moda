@@ -6,6 +6,13 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
+# 隔離使用者層：HOME 指向沙盒子目錄，使 default_write_path() 的 ~/.ommd/settings.json
+# 與候選 ~/.claude/settings.json 都落在沙盒內；清除外部 OMMD_SETTINGS_FILE（含舊名）避免寫到他處。
+# 不得讀寫真實 ~/.ommd/。
+export HOME="$SB/.sa113-home"
+rm -rf "$HOME"; mkdir -p "$HOME"
+unset OMMD_SETTINGS_FILE OMD_SETTINGS_FILE CLAUDE_CODE_AUTOCOMPACT_WINDOW
+
 # 確保沙盒內有 settings.json，讓 autocompact 寫入沙盒內而不污染 ~/.claude
 mkdir -p "$SB/.claude"
 echo '{}' > "$SB/.claude/settings.json"
