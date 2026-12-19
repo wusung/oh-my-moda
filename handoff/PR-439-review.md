@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-439-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 0e824db9b39547cafe63c702855ea2bf8bcc52fa
+**Review：** PASS
+
+D-034 符合 D-034-lead.md Scope 1～5 與 AC-1～AC-4。is_path_allowed 規則 4 改為只在 canonicalize 後的目標落在同一 repo 其他 linked worktree（git worktree list --porcelain，排除主 tree 與目前 worktree，巢狀取最深根）時拒絕；不存在的檔以最深既存祖先 canonicalize，`..`／symlink 繞過由新測試 test_cross_write_bypass_denied 覆蓋；主 tree、/tmp 寫入允許由 test_write_main_tree_and_tmp_allowed 覆蓋；既有 test_linked_worktree_cross_write_denied 保留（D-028.sh 1a/1b/1c）。拒絕訊息保留前綴 `worktree isolation blocks access`，D-028.sh 的 grep 仍成立；`.worktreeinclude` 與 state 檔邏輯未動；讀取路徑（規則 0）不變。三處 auto 模式說明文字同步改寫，與行為一致。checks.md 各項皆無；無 scripts／hooks、備份檔、憑證或無關改動。非阻擋觀察：git 執行失敗時 list_worktree_roots 回空清單，隔離改為放行（fail-open），舊行為為拒絕；在 linked worktree 偵測本身也依賴 git 的前提下風險低，可視需要另開單評估。
