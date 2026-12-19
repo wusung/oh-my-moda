@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-386-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** ed827a1aaacf1e80b7065680a5fb404b630c3586
+**Review：** PASS
+
+SA-105 審查摘要：PR #386 僅改動 oh-my-moda/crates/oh-my-moda-cli/src/commands/update.rs（+21/−2），在 download_to_file 下載迴圈中加入每 500 ms 節流的 stderr 進度輸出（含位元組數與百分比；content_length 未知時僅顯示位元組數），下載完成後補換行，符合 NFR-105-01「更新過程必須顯示進度資訊」。既有 SHA-256 驗證、原子替換、失敗保留舊版安裝、套件管理器委派與錯誤回報行為未受影響；FR-105-01/02/03 及 NFR-105-02/03 維持 SA-092 實作，FR-105-04 佇列語義屬其他任務，皆在 SA-105 合併單宣告範圍內。自動檢查（crates/ 外非編譯 .rs、巢狀目錄、備份暫存檔、衝突標記、scripts／hooks／.claude／.github／AGENTS.md、憑證）皆無發現；cargo check、cargo test（update 5 通過／0 失敗；workspace 無失敗）、module_lint 均通過。判定 PASS，可合入 main。

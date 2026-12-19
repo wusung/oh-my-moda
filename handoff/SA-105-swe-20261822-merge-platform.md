@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-105-swe-20261822
 **Head：** ed827a1aaacf1e80b7065680a5fb404b630c3586
 **標題：** SA-105: update/upgrade 下載顯示進度（NFR-105-01）
-**開立：** task_pr.py 2026-12-19 16:18:53（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 16:22:16（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-105-swe-20261822
@@ -33,3 +33,5 @@ ed827a1aa SA-105: update/upgrade 子命令下載顯示進度（NFR-105-01）
 
 ## 未做的原因（範圍規則：只修本任務的問題）
 - FR-105-04 佇列語義：需 agent/interactive 層支援，屬其他任務，不在本子命令實作範圍，於 PR 說明說明未做原因。
+
+**已合入：** PR #386 f7c0469266b1696192566ceeaad69efa7e454739（pr_merge.py）
