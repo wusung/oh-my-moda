@@ -33,3 +33,5 @@ d7c194d75 SA-253: 實作 REQ-243 Git PR flow 系統提示區塊
 - NFR-243-01：提供明確錯誤/引導訊息，不阻擋模型回應。
 - NFR-243-02：適用於所有互動模式與非互動模式（--print）。
 - NFR-243-03：cargo test --workspace 全綠，不破壞現有功能。
+
+**已合入：** PR #392 de71c9f8dc1b09c82866233a042f1d3793208446（pr_merge.py）
