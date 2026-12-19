@@ -117,6 +117,28 @@ class State(Base):
         with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=None):
             self.assertEqual(M.main_state(self.ctx, write=False)["status"], "unknown")
 
+    def test_nonblocking_job_only_is_pass(self):
+        """2026-12-19：main 的 windows-build 持續失敗、ci-result.sh 判 CI PASS（不在 --require），main 不算紅、記 run-verdict。"""
+        j = self.runs((7, "e", "completed", "failure", "2026-12-19T01"))
+        out = "RUN 7 commit=e\nJOB build-test success\nJOB lint success\nJOB windows-build failure\nCI PASS 7\n"
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
+                mock.patch.object(L, "run", return_value=(0, out, "")):
+            st = M.main_state(self.ctx, write=False)
+            self.assertEqual((st["status"], st["nonblocking"], st["jobs"]), ("pass", ["windows-build"], []))
+            self.assertFalse(M.run_green(self.ctx, "7", "failure"), "write=False 不寫 run-verdict")
+            st = M.main_state(self.ctx)
+            self.assertEqual(st["status"], "pass")
+            self.assertTrue(M.run_green(self.ctx, "7", "failure"), "CI PASS 的 failure run 算綠")
+        self.assertFalse(M.same_as_main("CI FAIL 3 job=windows-build", st), "main 不算紅 → PR 失敗不比對")
+        bad = "RUN 7 commit=e\nJOB build-test success\nJOB lint failure\nJOB windows-build failure\nCI FAIL 7 job=lint\n"
+        (self.ctx.pump_dir / "main-ci-state").unlink()
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
+                mock.patch.object(L, "run", return_value=(1, bad, "")):
+            st = M.main_state(self.ctx)
+            self.assertEqual((st["status"], st["jobs"]), ("fail", ["lint", "windows-build"]))
+            self.assertFalse(M.run_green(self.ctx, "7", "failure"))
+        self.assertTrue(M.run_green(self.ctx, "99", "success"))
+
 
 class Worktree(unittest.TestCase):
     def setUp(self):
@@ -353,6 +375,23 @@ class Resolved(unittest.TestCase):
         with mock.patch.object(M, "main_state", return_value={"status": "pass", "sha": "f" * 40}), mock.patch.object(L, "run", side_effect=sh((0, "", ""))) as r:
             self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE", "main 綠 → 不寫")
             self.assertEqual(nongit(r), [])
+
+
+    def test_nonblocking_main_no_triage(self):
+        """8eead3b2be0d／866d75a65776 重播：main 最新 run 只有 windows-build 失敗（CI PASS）→ 不寫 MAIN-CI-fail triage 單；
+        之前的 triage 單因後續 CI PASS 的 run 算綠而視為已修，不擋之後真的紅。"""
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "只改 windows 以外")
+        head = git(self.root, "rev-parse", "HEAD")
+        j = {"workflow_runs": [dict(id=902, head_sha=head, status="completed", conclusion="failure", created_at="2026-12-19T02",
+                                    head_repository={"full_name": "me/r"})]}
+        ci = "RUN 902 commit=x\nJOB build-test success\nJOB windows-build failure\nCI PASS 902\n"
+        with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(L, "run_json", return_value=j), \
+                mock.patch.object(L, "run", side_effect=sh((0, ci, ""))) as r:
+            self.assertEqual(M.fix_dispatch(self.ctx), "MAINFIX NONE")
+            self.assertEqual(list((self.root / "handoff").glob("MAIN-CI-fail-*")), [])
+            self.assertEqual(len(nongit(r)), 1, "只跑一次 ci-result.sh 判 main 狀態")
+        self.ticket(self.tid, kind="triage")   # bad 之後 902（head）CI PASS → 已修
+        self.assertIn("run 902", M.resolved(self.ctx, self.tid, time.time() - 600, [("902", head, "failure")]))
 
 
 if __name__ == "__main__":
