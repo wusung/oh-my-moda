@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-409-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 5fc378c17443a9b06f36eaabf34a36d9ee7556aa
+**Review：** PASS
+
+本 PR 為空白 commit（0 新增／0 刪除），重新派工驗證 status line（REQ-076），實際程式碼已於 PR #348 合入 main。CI build/test/lint 皆通過（cargo check --workspace --tests、cargo test --workspace --no-fail-fast，含 settings/statusline/tests.rs）。自動檢查無巢狀目錄、備份/暫存檔、衝突標記、scripts/hooks/.claude/.github/AGENTS.md 變更、憑證或資源類/策略面路徑問題。AC-076-01～06 因本環境為非互動 CLI（無 UI 狀態列與模型會話 stdin）標 ⏭ SKIP，明確非 ommd 缺陷，須在具備互動 CLI 的環境重驗，不阻礙合入。可合入 main。
