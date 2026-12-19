@@ -17,6 +17,7 @@ mod login;
 mod logout;
 mod remove;
 mod reset_project_choices;
+mod server_message;
 mod serve;
 
 #[cfg(test)]
