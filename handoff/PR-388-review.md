@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-388-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 0d1341245101eee1466f6916bbda6d8fd1ea0858
+**Review：** PASS
+
+SA-121：實作符合 REQ-121 與 AC-121-01～06。`plugin install --json` 輸出恆含 `commandPrinted`／`commandFailed` 兩 JSON boolean 欄位；無 install 命令時兩欄皆 false；install 命令向 stderr 寫入至少一個位元組設 commandPrinted=true 且不緩存／轉寫內容（NFR-121-03）；非零退出、訊號終止、逾時 kill 設 commandFailed=true；commandFailed=true 時仍輸出合法 JSON，整體 exit code 與既有錯誤處理一致，失敗僅以 JSON 欄位回報。9 單元測試全涵蓋 AC，`tests/acceptance/SA-121.sh` 對應 AC-121-01～06。CI lint 已修正（run 101→90 行，抽出 `persist_plugin_entry`；module_lint OK、cargo check 通過、cargo test 唯一失敗 d018_input_echo 為預先存在 flaky、與本改動無關）。無與任務無關改動、無備份/暫存檔、無巢狀重複目錄、無 scripts/hooks/.claude/.github/AGENTS.md 改動、無資源類路徑、無憑證。
+
