@@ -19,3 +19,9 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-374-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d31b15be25fbd54f42bf4bf6d77522d2120ef768
+**Review：** PASS
+
+SA-095（PR #374）：實作 /copy [N]，符合 REQ-095 驗收條件。/copy 無參數複製最後一則助手回應；/copy N 拒絕 N＝0 與非整數，N 超出可用則數時回報錯誤且剪貼簿未變更（AC-095-01／02）；回應含 code block／blockquote 時列出互動式選擇器，可單獨複製區塊內容（不含外層圍欄行）或整則回應（AC-095-03）；剪貼簿不可用（xclip/pbcopy/clip 缺失、SSH/headless、寫入失敗）時降級為提示 `w` 寫入檔案並顯示最終路徑，不靜默失敗（AC-095-04，FR-095-04）；不修改 transcript，N 僅計入 Assistant 訊息（NFR-095-01）。新增 copy_command.rs（293 行）與對應測試 tests.rs（132 行），並在 agent.rs、lib.rs、slash_commands.rs 完成模組註冊、路由與 history_recorder 傳遞；agent.rs 僅多移除一個空行，無行為變更。自動檢查未列出腳本／hook／憑證／備份／巢狀目錄／crates 外 .rs，與本次 diff 相符。
+
+注意：merge 平台說明（SA-095-merge-platform.md）稱本分支「僅補齊 swe 筆記、無程式碼 diff」並敘述 Output style 修正，與實際 diff（REQ-095 /copy 程式碼）不符，建議以 commit 訊息／檔案為準，由 platform 重新產出合併單說明；不影響本審查判定。另 FR-095-02 所述「方向鍵導航」作者已以 read_line 逐行選擇實作（copy_command.rs 文件註解說明配合 TTY 行練 D-018），功能上已提供互動選擇，非阻斷缺陷。

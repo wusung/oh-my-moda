@@ -36,3 +36,5 @@ e5952225c SA-095: 實作 Output style（輸出樣式）REQ-075
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 **已合入：** PR #345 18fe6e1d02128f1ae850df767d3583a45a405d53（pr_merge.py）
+
+**已合入：** PR #374 4fd9927e7bb14d8234b04ecbded2cc446284e0bc（pr_merge.py）
