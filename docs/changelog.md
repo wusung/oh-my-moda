@@ -1,3 +1,34 @@
+## v0.8.0-rc.2（2026-12-19，BATCH-20261209-2218，部署 ea688b711）
+- D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
+- D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
+- D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
+- D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
+- SA-008: Memory，ommd 讀取 AGENTS.md 而非 CLAUDE.md
+- SA-096: Status line 設定與 /statusline 斜線指令
+- SA-097: Vim mode 編輯引擎
+- SA-098: Keybindings 子命令與設定
+- SA-099: /context 視窗使用量視覺化
+- SA-100: /usage /cost /stats 用量與花費斜線命令
+- SA-101: Insights 使用模式報告
+- SA-102: install 指令安裝 Claude Code 原生建置
+- SA-103: Cloud 功能 --cloud 引數
+- SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
+- SA-105: update/upgrade 子命令下載顯示進度
+- SA-107: /autocompact 自動壓縮視窗
+- SA-110: /goal 完成條件迴圈
+- SA-111: Session recap /recap
+- SA-117: accept-program 子命令
+- SA-118: Interrupt hook event
+- SA-176: cleanupPeriodDays 會話保留期清除
+- SA-271: /code-review --stack 堆疊分支審查
+- SA-272: MCP 工具參數級 deny/ask 規則
+- SA-273: pluginRedirects 受管理設定
+
+### 未通過驗收，待重做
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換
+- SA-113: Auto-compact window /autocompact
+
 ## v0.8.0-rc.1（2026-12-19，BATCH-20261209-2218，部署 106ba9f35）
 - D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
 - D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
