@@ -7,22 +7,16 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa049-{}-{}-{}",
-        tag,
-        std::process::id(),
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa049-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 /// 本地模擬 Anthropic Messages API：回應 200 JSON，內文 echo 最後一則使用者訊息。
@@ -117,8 +111,9 @@ fn format_payload(echo: &str) -> String {
 }
 
 fn ommd_cmd(port: u16) -> Command {
+    let home = isolated_dir("home");
     let mut cmd = Command::new(BIN);
-    cmd.env("HOME", isolated_dir("home"))
+    cmd.env("HOME", home.path())
         .env("OMMD_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("OMMD_AUTH_TOKEN", "test-fake-token")
         .env_remove("OMMD_API_KEY")

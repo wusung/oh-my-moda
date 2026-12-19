@@ -3,18 +3,18 @@ use oh_my_moda_config::output_style::{OutputStyle, OutputStyleSource};
 use oh_my_moda_config::settings::Settings;
 use oh_my_moda_model::traits::{Generation, Model};
 use std::pin::Pin;
+use tempfile::TempDir;
 
 /// Isolate HOME so a developer's real ~/.claude/CLAUDE.md never leaks into
-/// these tests (REQ-008 injection happens at Agent::new time).
+/// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
+/// held by the caller until the test function ends, then auto-`remove_dir_all`s.
 static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn isolated_home() -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-agent-test-home-{}",
-        std::process::id()
-    ));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir
+fn isolated_home() -> TempDir {
+    tempfile::Builder::new()
+        .prefix("ommd-agent-test-home-")
+        .tempdir()
+        .expect("create isolated home")
 }
 
 fn set_home(dir: &std::path::Path) {
@@ -56,7 +56,8 @@ impl Model for CapturingModel {
 #[tokio::test]
 async fn agent_run_sends_system_prompt_as_first_message() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());
@@ -83,7 +84,8 @@ async fn agent_run_sends_system_prompt_as_first_message() {
 #[tokio::test]
 async fn agent_run_without_system_prompt_sends_no_system_message() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());
@@ -115,7 +117,8 @@ async fn agent_run_without_system_prompt_sends_no_system_message() {
 #[tokio::test]
 async fn output_style_seeded_from_settings() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let mut settings = Settings::default();
@@ -136,7 +139,8 @@ async fn output_style_seeded_from_settings() {
 #[tokio::test]
 async fn output_style_settings_wrong_case_falls_back_to_default() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let mut settings = Settings::default();
@@ -159,7 +163,8 @@ async fn output_style_settings_wrong_case_falls_back_to_default() {
 #[test]
 fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() {
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let model = Arc::new(CapturingModel { prompts: Arc::new(std::sync::Mutex::new(Vec::new())) });
     let mut agent = Agent::new(model, Arc::new(Settings::default()));
     agent.output_styles.insert(OutputStyle {
@@ -196,7 +201,8 @@ async fn system_prompt_has_base_prompt_with_append_after_it() {
     // AC-202-03／04：給 append 時 base prompt 與 append 皆在系統訊息中，append 位於
     // base prompt 之後（疊加不覆寫，CLAUDE.md 位於兩者之間，見 system_prompt_parts 順序）。
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    set_home(&isolated_home());
+    let _home = isolated_home();
+    set_home(_home.path());
     let prompts = Arc::new(std::sync::Mutex::new(Vec::new()));
     let model = Arc::new(CapturingModel { prompts: prompts.clone() });
     let settings = Arc::new(Settings::default());

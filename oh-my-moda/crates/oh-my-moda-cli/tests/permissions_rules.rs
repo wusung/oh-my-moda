@@ -8,30 +8,25 @@ use assert_cmd::Command;
 use predicates::prelude::*;
 use std::fs;
 use std::path::PathBuf;
+use tempfile::TempDir;
 
 mod common;
 
-fn temp_settings(tag: &str, body: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-perm-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    fs::create_dir_all(&dir).expect("create temp dir");
-    let file = dir.join("settings.json");
+fn temp_settings(tag: &str, body: &str) -> (TempDir, PathBuf) {
+    let dir = tempfile::Builder::new()
+        .prefix(&format!("ommd-perm-{tag}-"))
+        .tempdir()
+        .expect("create temp dir");
+    let file = dir.path().join("settings.json");
     fs::write(&file, body).expect("write temp settings");
-    file
+    (dir, file)
 }
 
 /// AC-116-03：使用者層設定含無效規則時，啟動不被阻斷，
 /// stderr 指出規則、原因與來源；有效規則不受影響。
 #[test]
 fn ac_116_03_invalid_rule_warns_on_stderr_and_startup_continues() {
-    let settings = temp_settings(
+    let (_settings_dir, settings) = temp_settings(
         "user-invalid",
         r#"{"permissions":{"allow":[],"deny":["rm -rf","Bash(rm -rf *)"]}}"#,
     );
@@ -54,7 +49,7 @@ fn ac_116_03_invalid_rule_warns_on_stderr_and_startup_continues() {
 /// AC-116-04：managed 層含無效規則時，啟動不被阻斷，警告指名 managed 來源。
 #[test]
 fn ac_116_04_managed_layer_invalid_rule_warns_and_startup_continues() {
-    let managed = temp_settings(
+    let (_managed_dir, managed) = temp_settings(
         "managed-invalid",
         r#"{"permissions":{"allow":["Frobnicate(x)"],"deny":[]}}"#,
     );
@@ -77,7 +72,7 @@ fn ac_116_04_managed_layer_invalid_rule_warns_and_startup_continues() {
 /// 只有有效規則時不得出現權限規則警告。
 #[test]
 fn valid_rules_produce_no_warning() {
-    let settings = temp_settings(
+    let (_settings_dir, settings) = temp_settings(
         "user-valid",
         r#"{"permissions":{"allow":["Read(**)"],"deny":["Bash(rm -rf *)"]}}"#,
     );

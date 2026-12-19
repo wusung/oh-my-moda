@@ -11,23 +11,27 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const PLACEHOLDER: &str = "00000000-0000-0000-0000-000000000001";
 
 struct Fixture {
+    _base: TempDir,
     home: PathBuf,
     sessions: PathBuf,
     cwd: PathBuf,
 }
 
 fn fixture(tag: &str) -> Fixture {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let base = std::env::temp_dir().join(format!("ommd-d022-{tag}-{}-{nanos}", std::process::id()));
-    let fx = Fixture { home: base.join("home"), sessions: base.join("sessions"), cwd: base.join("cwd") };
+    let base = tempfile::Builder::new()
+        .prefix(&format!("ommd-d022-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir");
+    let home = base.path().join("home");
+    let sessions = base.path().join("sessions");
+    let cwd = base.path().join("cwd");
+    let fx = Fixture { _base: base, home, sessions, cwd };
     for d in [&fx.home, &fx.sessions, &fx.cwd] {
         std::fs::create_dir_all(d).unwrap();
     }
