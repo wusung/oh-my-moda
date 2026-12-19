@@ -205,14 +205,35 @@ class Handoff(Base):
         self.git("commit", "-q", "-m", "Y-FIX 實作")
         self.assertEqual(self.status("Y-FIX-lead")[0], "OK")
 
+    def test_nofix_re_same_as_pump_awk(self):
+        """NOFIX_RE 與 pump.sh is_reply_done 的 awk、rel_start.py 的 NOFIX_RE 判定一致（2026-12-19：**不需修：理由** 沒被認，單一直 STALE）。"""
+        import rel_start as R
+        line = next(x for x in (SCRIPTS / "pump.sh").read_text(encoding="utf-8").splitlines() if x.startswith("is_reply_done()"))
+        prog = re.search(r"awk -v h=\"\$HANDOFF_DIR/\" '([^']+)'", line).group(1)
+        for t in ("**不需修：** 誤報", "**不需修:** x", "**不需修：**", "**裁決：** **不需修：windows-build 不擋，CI PASS**",
+                  "**不需修：只開粗體", "不需修：沒有粗體", "**Done：** 完成", "**不需修**：冒號在粗體外"):
+            want = bool(W.NOFIX_RE.search(t))
+            self.assertEqual(bool(R.NOFIX_RE.search(t)), want, t)
+            with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8") as f:
+                f.write(f"## Reply\n{t}\n")
+                f.flush()
+                rc = subprocess.run(["awk", "-v", "h=/nonexistent-handoff/", prog, f.name]).returncode
+            self.assertEqual(rc == 0, want, t)
+        self.assertTrue(W.NOFIX_RE.search("**裁決：** **不需修：windows-build 不擋，CI PASS**"))
+        self.assertFalse(W.NOFIX_RE.search("**不需修：只開粗體"))
+
     def test_triage_uses_is_reply_done(self):
         self.ticket("T1-triage.md", age_min=90, reply="**Done：** 只寫 Done 不算（規則 3c 要絕對路徑或不需修）")
         self.ticket("T2-triage.md", age_min=90, reply="**不需修：** 誤報")
         self.ticket("T3-triage.md", age_min=90, reply=f"派 {self.h}/T3-fix-swe-2.md")
         self.ticket("T4-triage.md", age_min=90, reply="處理中\n## 補充\n**不需修：** 寫在 Reply 之後的段落不算")
         self.ticket("T5-triage.md", age_min=90, reply="**不需修:** 半形冒號也算")
+        self.ticket("T6-triage.md", age_min=90, reply="**裁決：** **不需修：windows-build 不擋，CI PASS**")   # 2026-12-19：粗體包整句
+        self.ticket("T7-triage.md", age_min=90, reply="**不需修：只開粗體沒有收尾")
         out = self.run_wa()
         self.assertIsNone(self.status("T5-triage", out))
+        self.assertIsNone(self.status("T6-triage", out), out)
+        self.assertEqual(self.status("T7-triage", out)[0], "STALE")
         self.assertIn("**不需修：**", W.NEXT["handoff-triage"])   # triage 單的提示不得叫人寫 Done（2026-12-10 無限升級）
         self.assertNotIn("**Done：**", W.NEXT["handoff-triage"])
         self.assertEqual(self.status("T1-triage", out)[0], "STALE")

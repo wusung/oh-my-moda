@@ -5,6 +5,9 @@ MAIN-CI-fail 修正單 swe-fix-start.sh 找不到 worktree 而 SKIP，swe 名額
 A. PR 不背鍋（pr-land.sh 的 pr/*、pr_merge.py 的 task／fix PR）：PR 的 CI FAIL 與 main 自己的失敗相同 → PR WAIT，不寫 verify-fail、不通知作者修。
    main 狀態＝origin/main 最新一個已完成（conclusion success／failure／timed_out；cancelled 等略過）的 push run（main_state，快取 MAIN_TTL 秒）：
      success → pass；否則以 ci-result.sh --sha <該 run 的 commit> --timeout 0 --require scripts-e2e,lint 取 JOB／FAILED／ABORT 行。
+     ci-result.sh 判 CI PASS（exit 0：只有不擋的 job 失敗，例 windows-build，不在 --require）→ 也是 pass（nonblocking 列失敗的 job），
+     並記 .pump/run-verdict-<run>＝pass：green_after／red_triage 把該 run 當綠（2026-12-19：main 的 windows-build 持續失敗、CI PASS，
+     red_triage 仍對每個 main commit 開 MAIN-CI-fail-<sha>-triage 單〔8eead3b2be0d、866d75a65776、7476e7acc4c3〕，triage 每張都判不需修）。
    相同（same_as_main，PR 側取 ci-result.sh 最後一行）：job=<j,…> 每個 job 在 main 也是 failure／timed_out；tests=／NEWFAIL 的失敗測試鍵都在 main 的
      FAILED 內；abort=<目標,…> 都在 main 的 ABORT 內；build（cargo build 失敗）且 main 也是 build 失敗。其他 → 不相同（照舊 FAIL／退回）。
    記錄 .pump/main-broken-<n>（PR head、main commit、main run）；main 修好（最新已完成的 main run 為 success）後同一 PR 每輪重判即不再相同，
@@ -127,8 +130,14 @@ def main_state(ctx, now=None, write=True):
                          timeout=600, env={"CI_REPO": repo})
         if rc not in (0, 1):
             return {"status": "unknown", "why": f"main {sha[:12]} 的 ci-result：{L.safe_text(L.last_line(o or e), 200)}"}
-        st.update(parse_ci(o), status="fail")
-        st.pop("last", None)
+        ci = parse_ci(o)
+        if rc == 0 and ci["last"].startswith("CI PASS "):   # 只有不擋的 job 失敗（ci-result.sh 的 --require 決定擋不擋）
+            st["nonblocking"] = ci["jobs"]
+        else:
+            st.update(ci, status="fail")
+            st.pop("last", None)
+        if write:
+            _set_verdict(ctx, run, st["status"])
     if write:
         try:
             ctx.pump_dir.mkdir(parents=True, exist_ok=True)
@@ -136,6 +145,29 @@ def main_state(ctx, now=None, write=True):
         except OSError:
             pass
     return st
+
+
+def _verdict_path(ctx, run):
+    return ctx.pump_dir / f"run-verdict-{re.sub(r'[^0-9]', '', str(run))}"
+
+
+def _set_verdict(ctx, run, status):
+    """main_state 以 ci-result.sh 判過的 run（完成的 run 不變，永久）→ .pump/run-verdict-<run>＝pass|fail。"""
+    try:
+        ctx.pump_dir.mkdir(parents=True, exist_ok=True)
+        _verdict_path(ctx, run).write_text(f"{status}\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def run_green(ctx, run, concl):
+    """main push run 算綠：conclusion success，或 ci-result.sh 判過 CI PASS（只有不擋的 job 失敗）。"""
+    if concl == "success":
+        return True
+    try:
+        return _verdict_path(ctx, run).read_text(encoding="utf-8").strip() == "pass"
+    except OSError:
+        return False
 
 
 def same_as_main(pr_out, st):
@@ -341,7 +373,7 @@ def green_after(ctx, tid, runs):
     if rc or not re.fullmatch(r"[0-9a-f]{40}", m):
         return ""
     for run, sha, c in runs or []:
-        if c == "success" and sha != m and ctx.git("merge-base", "--is-ancestor", m, sha)[0] == 0:
+        if run_green(ctx, run, c) and sha != m and ctx.git("merge-base", "--is-ancestor", m, sha)[0] == 0:
             return f"main {sha[:12]} 之後 CI 已綠，run {run}"
     return ""
 
@@ -432,7 +464,7 @@ def red_triage(ctx, now, st=None, runs=None):
     for mt, t in _tickets(ctx, now, "triage"):
         if not resolved(ctx, t, mt, runs):
             return f"MAINFIX SKIP {tid} main 紅，已有未結的 {t}-triage.md"
-    green = next((s for _, s, c in runs if c == "success" and s != sha and ctx.git("merge-base", "--is-ancestor", s, sha)[0] == 0), "")
+    green = next((s for r, s, c in runs if run_green(ctx, r, c) and s != sha and ctx.git("merge-base", "--is-ancestor", s, sha)[0] == 0), "")
     rc, o, _ = ctx.git("log", "-n", "30", "--format=%h %an：%s", f"{green}..{sha}" if green else sha)
     commits = [f"- {L.safe_text(x, 160)}" for x in o.splitlines()] if rc == 0 and o.strip() else [f"- （本機查不到 {sha[:12]}；先 git fetch origin）"]
     rc, o, e = L.run(["bash", str(ctx.root / "scripts" / "ci-result.sh"), "--sha", sha, "--timeout", "0", "--require", "scripts-e2e,lint"],

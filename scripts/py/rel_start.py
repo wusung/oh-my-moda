@@ -41,6 +41,7 @@ RESIDENT = {"rel-triage": "triage", "rel-pm": "pm"}
 def tabs_on(ctx):
     return (ctx.coord / ".pump" / "rel-tabs-on").exists()
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")   # 同 work_audit.py CLOSE_RE
+NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # 同 work_audit.py NOFIX_RE（粗體可包理由）
 INTRO = {
     "rel-triage": "你是 rel-triage（出版專用臨時角色：只處理 RELEASE-fail／REGRESS／backport／凍結線修正，派 rel-swe-<n>；規則 skill reference/roles.md rel-triage 一節；用完由推進器關 tab，狀態一律寫在交接單 Reply）。",
     "rel-pm": "你是 rel-pm（出版專用臨時角色：出版計畫、排除、changelog、正式版標記、rc 驗收判定；規則 skill reference/roles.md rel-pm 一節；用完由推進器關 tab，狀態一律寫在交接單 Reply）。",
@@ -153,7 +154,7 @@ def job_done(ctx, path):
     hd = str(ctx.handoff) + "/"
     for ln in reply.splitlines():
         if p.name.endswith("-triage.md"):
-            if hd in ln or re.search(r"\*\*不需修[：:]\*\*", ln):
+            if hd in ln or NOFIX_RE.search(ln):
                 return True
         elif CLOSE_RE.match(ln) or (hd in ln and ln.replace(str(p), "").find(hd) >= 0):
             return True

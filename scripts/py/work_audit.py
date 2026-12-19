@@ -91,7 +91,7 @@ REL_ROLES = (L.REL_TRIAGE, L.REL_PM)
 SUFFIX_RE = re.compile(r"-(rel-triage|rel-pm|rel-swe-[0-9]+|lead|pm|sa|triage|platform|coordinator|qa|swe-[0-9]+)\.md$")
 REL_BLOCKER_RE = re.compile(r"^(RELEASE-fail-|REGRESS-)")   # 出版線阻斷單 → rel-triage
 SKIP_RE = re.compile(r"(-merge-platform|-swe-ommd|-verify-fail|-deploy-fail)\.md$|^PR-[0-9]+-review\.md$|procedure|template", re.I)
-NOFIX_RE = re.compile(r"\*\*不需修[：:]\*\*")
+NOFIX_RE = re.compile(r"\*\*不需修[：:](\*\*|[^*\n]+\*\*)")   # **不需修：** 理由，或粗體包整句 **不需修：理由**（2026-12-19 triage 寫法）
 CLOSE_RE = re.compile(r"^\s*\*\*(Done|結案|作廢|取消|不需修|規劃完成|裁決完成|釐清完成)[^*]*\*\*")
 TASK_ID_RE = re.compile(r"Task ID(?::|：)\**\s*`?([A-Z]+-[0-9]+[a-z]?)")                  # 同 lib-roles.sh TASK_RE（backlog ID）
 SWE_TID_RE = re.compile(r"(?m)^\*\*Task ID(?::|：)\*\*\s*`?([A-Za-z0-9][A-Za-z0-9._-]{0,63})")  # 同 blk_tid：派工單 Task ID 可為非 backlog ID（DEVELOP-REGRESS-37237a7-mainfix）
@@ -162,7 +162,7 @@ def reply_region(text):
 
 
 def reply_done_triage(text, hdir):
-    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**（冒號全形／半形皆可，同 pump.sh is_reply_done）。"""
+    """規則 3c／3d is_reply_done：Reply 區有交接單絕對路徑或 **不需修：**／**不需修：<理由>**（冒號全形／半形皆可，同 pump.sh is_reply_done）。"""
     return any(hdir in ln or NOFIX_RE.search(ln) for ln in reply_region(text))
 
 
