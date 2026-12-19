@@ -1,40 +1,103 @@
-# 功能描述
-ultrareview 命令用於執行雲端託管的多代理程式碼審查，針對當前分支（或 PR 編號 / 基礎分支）並印出審查結果。
+# REQ-060：`ommd ultrareview` 子命令（本機多代理程式碼審查）
 
-# Claude Code 行為（含來源）
-當執行 `claude ultrareview [options] [target]` 時，Claude Code 會啟動一個雲端託管的多代理程式碼審查流程。這個流程會分析當前分支或指定的目標（如 PR 編號、基礎分支），使用多個 AI 代理進行協同審查，然後印出詳細的審查發現。【來源: claude --help】{: .claude-help}
+> **狀態：** 修訂（PM 2026-12-20 裁決走 moda 平台例外；依據 `docs/acceptance/SA-060.md` PM 判定，commit e0d6a4d14）
 
-# 使用者故事
-作為一個負責代碼品質和安全性的開發者或團隊負責人，我想要能夠快速啟動一個全面的多代理程式碼審查，這樣我就可以獲得比單人審查更深入和全面的回饋，發現潛在的錯誤、安全問題和改進區域。
+## 功能描述
+`ommd ultrareview [options] [target]` 子命令：對目前分支（或指定的 PR 編號／基礎分支）做多代理程式碼審查，並印出 findings。子命令介面對標 `claude ultrareview`；審查在本機以 moda 模型執行多個審查代理，沿用 REQ-276（SA-294，`/code-review` 基礎命令）的審查引擎與輸出格式。
 
-# 功能需求 (FR)
-FR-060-01: 系統必須接受 `ultrareview` 作為有效的命令
-FR-060-02: 系統必須支援選項和目標參數（如 [options] [target]）
-FR-060-03: 當執行 ultrareview 時，系統必須啟動雲端託管的多代理審查流程
-FR-060-04: 系統必須能夠接受目標參數來指定審查的範圍（如當前分支、PR 編號、基礎分支）
-FR-060-05: 審查完成後，系統必須印出詳細的審查結果和發現
+## Claude Code 行為（來源）
+`claude ultrareview --help`（本機 Claude Code，2026-12-20 實跑）：
 
-# 非功能需求
-NFR-060-01: 審查請求的傳輸應該安全且保密
-NFR-060-02: 多代理審查應該在合理時間內完成（根據代碼大小而定）
-NFR-060-03: 結果應該呈現為易於理解和可操作的格式
+```
+Usage: claude ultrareview [target] [options]
 
-# 驗收條件（可測試）
-AC-060-01: 在一個有變更的 git 儲存庫中，執行 `claude ultrareview` 應該啟動審查流程並最終印出結果
-AC-060-02: 執行 `claude ultrareview <PR_number>` 應該針對指定的 PR 進行審查
-AC-060-03: 執行 `claude ultrareview --help` 應該顯示該命令的可用選項和使用說明
-AC-060-04: 審查結果應該包含具體的發現、建議和可能的修復方案
+Run a cloud-hosted multi-agent code review of the current branch (or a PR number
+/ base branch) and print the findings
 
-# 相依
-- 雲端通訊系統（必須能夠與雲端服務通訊以啟動多代理審查）
-- 多代理協調系統（必須能夠管理和協調多個審查代理）
-- 結果格式化系統（必須能夠將審查結果格式化為可讀的輸出）
+Options:
+  -h, --help           Display help for command
+  --json               Print the raw bugs.json payload instead of formatted findings
+  --no-post            Don't post the findings to the PR (the default)
+  --post               Post the finished review's findings to the PR as you (PR
+                       targets only; one plain comment, not a review)
+  --timeout <minutes>  Maximum minutes to wait for the review to finish (default: 45)
+  --trust-workspace    Trust the current folder for this run only, without asking
+                       (for scripts and CI). Takes no value: put a PR number or
+                       base branch before it.
+```
 
-# 建議里程碑
-M2 - 這是一個進階的審查功能，建議在基礎代碼審查和雲端整合功能穩定後添加
+## 與 Claude Code 的差異（moda 平台例外，PM 核准 2026-12-20）
+| 項目 | Claude Code | ommd | 理由 |
+|---|---|---|---|
+| 審查執行位置 | Anthropic 雲端託管的多代理審查 | 本機以 moda 模型執行多個審查 subagent | moda 平台沒有 Anthropic 的雲端審查服務 |
+| 審查引擎與輸出 | 雲端服務產生 bugs.json | 沿用 REQ-276 的審查引擎、findings 資料結構與格式 | 不另造平行實作 |
+| 子命令介面 | `claude ultrareview [target] [options]` | 相同：參數、選項、預設值一致 | 對標原則 |
 
-# 開放問題
-- 多代理審查究竟使用多少個代理？他們的角色是什麼？
-- 審查目標參數具體可以接受哪些格式？（分支名稱、PR 編號、提交哈希等）
-- 是否應該提供選項來控制審查的深度或範圍？
-- 審查結果是否應該支援不同的輸出格式（如 JSON、Markdown 等）？
+不做：串接任何雲端服務或遠端託管。
+
+## 使用者故事
+作為開發者，我想在終端機用一個子命令（不進互動模式）對目前分支或某個 PR 跑一次比 `/code-review` 更深入的多代理審查，並能在腳本與 CI 中取得機器可讀結果，以便在合併前抓到錯誤與資安問題。
+
+## 功能需求 (FR)
+- FR-060-01：`ommd ultrareview` 必須註冊為 CLI 子命令，列於 `ommd --help` 的命令清單；`ommd ultrareview ...` 不得被當作互動模式的 PROMPT 參數。
+- FR-060-02：語法 `ommd ultrareview [target] [options]`，必須有專屬 `-h/--help`，列出本子命令的用法與全部選項（`--json`、`--post`、`--no-post`、`--timeout <minutes>`、`--trust-workspace`）。
+- FR-060-03：審查在本機以 moda 模型執行多代理審查：由多個審查 subagent 並行審查同一份 diff，彙整、去重後輸出 findings。審查引擎、findings 資料結構與分類標籤沿用 REQ-276（`crates/oh-my-moda-agent/src/code_review.rs` 一系）；不得呼叫任何雲端審查服務。審查代理數量與分工由 Lead 決定，但必須 ≥ 2 個並行代理。
+- FR-060-04：target 判定：
+  - 純數字 → PR 編號，以 `gh pr diff <n>`（GitLab 為 `glab mr diff`）取得 diff；取得失敗時明確報錯並非零結束，不得改審 checked-out 分支。
+  - 其他字串 → 基礎分支，審查 `merge-base(<base>, HEAD)..HEAD` 的變更；分支不存在時明確報錯並非零結束。
+  - 未給 target → 審查目前分支相對儲存庫預設分支的變更（base 判定同 REQ-276 FR-276-03）。
+- FR-060-05：審查完成後印出 findings，格式同 REQ-276 FR-276-05：編號清單，每筆含 `檔案:行號`、問題說明、建議修法與分類標籤；無問題時輸出 `Code review found no issues.`。結束碼：審查完成為 0（不論有無 findings），錯誤為非零。
+- FR-060-06：`--json` 改為印出原始 findings JSON（REQ-276 findings 資料結構序列化），stdout 只含該 JSON，可被 `jq` 解析。
+- FR-060-07：`--post` 只對 PR target 有效：審查完成後以一則一般留言（非 review、非 inline）把 findings 發到該 PR（`gh pr comment`／`glab mr note`）；非 PR target 加 `--post` 明確報錯。`--no-post` 為預設。
+- FR-060-08：`--timeout <minutes>` 預設 45；逾時中止所有審查代理，輸出逾時訊息並非零結束，不得印出不完整結果冒充完成。
+- FR-060-09：`--trust-workspace` 不接值，僅本次執行視為已信任目前資料夾、不詢問；未加且資料夾未受信任時，非互動環境（stdin 非 TTY）明確報錯並非零結束，不得卡住等待輸入。
+- FR-060-10：未知選項必須點名該選項並非零結束，不得靜默忽略。
+
+## 非功能需求 (NFR)
+- NFR-060-01：審查只讀取本機工作樹與 git 物件；連網僅限 moda 端點（模型呼叫）與 PR target／`--post` 時的 `gh`／`glab`。
+- NFR-060-02：模組化：子命令本體放 `cli/src/commands/ultrareview.rs`，在子命令清單依字母序登記一行；審查邏輯放 library crate，CLI 只做參數解析與輸出。
+- NFR-060-03：審查過程（各代理中間輸出）不印到 stdout；`--json` 模式下 stdout 只含最終 JSON。
+- NFR-060-04：新增子命令不得改變既有子命令與預設互動模式的行為；`cargo test --workspace` 全綠。
+
+## 驗收條件（可在本機黑箱驗證）
+驗證環境：沙盒 git repo＋本機假 moda 端點（固定回傳預設的審查結果）＋假 `gh`（記錄呼叫參數、回傳預設 diff 或非零）。
+
+- AC-060-01：`ommd --help` 的命令清單列出 `ultrareview`；`ommd help ultrareview` 不出現 `unrecognized subcommand`。
+- AC-060-02：`ommd ultrareview --help` 印出 `ultrareview` 專屬用法（含 `[target]`）與 `--json`、`--post`、`--no-post`、`--timeout`、`--trust-workspace` 五個選項；不得印出頂層 `Usage: ommd [OPTIONS] [PROMPT]...`。
+- AC-060-03：沙盒 repo 在分支上提交 1 個含 bug 的 commit，無 target 執行 `ommd ultrareview --trust-workspace </dev/null`：不進互動模式，印出編號 findings（含 `檔案:行號` 與建議修法），結束碼 0；假 moda 端點收到 ≥ 2 個審查代理的請求。
+- AC-060-04：`ommd ultrareview 123 --trust-workspace`：假 `gh` 紀錄到 `pr diff 123`，findings 針對該 diff；假 `gh` 回非零時輸出明確錯誤、非零結束，且未審查 checked-out 分支。
+- AC-060-05：`ommd ultrareview main --trust-workspace` 只審查 `merge-base(main, HEAD)..HEAD` 的變更；`ommd ultrareview no-such-branch --trust-workspace` 明確報錯、非零結束。
+- AC-060-06：無變更的分支執行，輸出 `Code review found no issues.`，結束碼 0。
+- AC-060-07：加 `--json` 時 stdout 可被 `jq .` 解析，且欄位與 REQ-276 findings 資料結構一致。
+- AC-060-08：`ommd ultrareview 123 --post --trust-workspace`：假 `gh` 紀錄到恰好一次 `pr comment 123`，內容含全部 findings；`ommd ultrareview main --post` 明確報錯（非 PR target）。
+- AC-060-09：假 moda 端點延遲超過時限時，`--timeout 1` 在約 1 分鐘內輸出逾時訊息並非零結束，不印出 findings。
+- AC-060-10：未加 `--trust-workspace` 且資料夾未受信任、stdin 為 `/dev/null` 時，明確報錯並非零結束，不卡住。
+- AC-060-11：`ommd ultrareview --postt` 點名 `--postt` 並非零結束。
+
+## 相依
+- REQ-276（SA-294）：`/code-review` 基礎命令的審查引擎、findings 資料結構與輸出格式（硬相依）。
+- REQ-006：subagent 機制（多個審查代理並行）。
+- moda 端點模型呼叫（既有）。
+- `gh`／`glab` CLI（PR target 與 `--post`；與 REQ-276 FR-276-08 共用）。
+
+## 建議里程碑
+M2：REQ-276 引擎合入後實作。
+
+## 優先序與規模
+P2／M（介面與引擎皆沿用，主要工作為 CLI 子命令、多代理編排、target 解析與選項）。
+
+## 依賴關係圖（Mermaid）
+```mermaid
+graph LR
+  REQ-006[REQ-006 subagent] --> REQ-060[REQ-060 ommd ultrareview]
+  REQ-276[REQ-276 code-review 引擎 SA-294] --> REQ-060
+  REQ-060 --> SA-060[SA-060 改回 Redo 派工]
+```
+
+## 開放問題（待裁決）
+- OQ-1（已裁決，PM 2026-12-20）：moda 無 Anthropic 雲端審查服務 → 改為本機 moda 模型多代理審查，沿用 REQ-276 引擎；子命令介面對標 `claude ultrareview`。
+- OQ-2（待 PM）：REQ-276 FR-276-12／AC-276-11 目前寫「`/code-review ultra` 轉交 REQ-060 的雲端審查，未實作前輸出雲端審查未支援」。REQ-060 改為本機後，`/code-review ultra` 是否改為呼叫本 REQ 的本機多代理審查，需 PM 裁決後再修 REQ-276。
+- OQ-3（Lead）：審查代理數量與分工（FR-060-03 只規定 ≥ 2 個並行）。
+
+## 變更紀錄
+- 2026-12-20：依 PM 裁決（SA-060 驗收 FAIL，commit e0d6a4d14）全面修訂：FR-060-03 改為本機 moda 模型多代理審查、沿用 REQ-276 引擎與輸出；子命令介面與選項對標 `claude ultrareview --help`；移除雲端通訊相依；AC 改為本機黑箱可驗證（假 moda 端點＋假 `gh`）。補齊標準段落（差異、NFR、依賴圖、優先序）。

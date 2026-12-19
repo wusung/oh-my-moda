@@ -69,7 +69,7 @@
 |w, --worktree [name]| Create a git worktree for this session【來源: claude --help】 | 未實作 | M2 |REQ-055-worktree.md|
 |--name <name>| Set a display name for this session【來源: claude --help】 | 未實作 | M2 |REQ-056-session-name.md|
 |-v, --version| Output the version number【來源: claude --help】 | 未實作 | M0 |REQ-059-version.md|
-|ultrareview [options] [target]| Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】 | 未實作 | M2 |REQ-060-ultrareview.md|
+|ultrareview [options] [target]| Run a cloud-hosted multi-agent code review of the current branch (or a PR number / base branch) and print the findings【來源: claude --help】；moda 例外（PM 2026-12-20）：本機 moda 模型多代理審查，沿用 REQ-276 引擎 | 未實作（SA-060 Blocked，依賴 SA-294） | M2 |REQ-060-ultrareview.md|
 |模型選擇 (--model，與 REQ-029-model 重複)| `ommd --help` 顯示 `--model <model>` 選項 {: .claude-help} | 未實作 | M1 |REQ-013-model-selection.md|
 |採樣溫度 (--temperature)| `claude --help` 顯示 `--temperature <value>` 選項 {: .claude-help} | 未實作 | M1 |REQ-014-temperature.md|
 |最大 token 數 (--max-tokens)| `claude --help` 顯示 `--max-tokens <num>` 選項 {: .claude-help} | 未實作 | M1 |REQ-015-max-tokens.md|

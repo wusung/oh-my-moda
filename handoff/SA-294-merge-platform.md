@@ -62,3 +62,5 @@ d94551ebf SA-294: /code-review 基礎指令與 /review 別名（REQ-276）
 - `--stack`（SA-271）、REVIEW.md（SA-119）不在本單。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #432 bd83ddd64fee4426980e68846defe499e588fb62（pr_merge.py）

@@ -1044,4 +1044,19 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 組織可將使用者從某個外掛導向市集中經審核的副本，保持其啟用狀態與非機密選項。依賴 REQ-006（skills）、REQ-063（plugin 命令）。
 
-（對應 SA-273）
+在**受管理設定層**（managed settings）寫入外掛 ID 到目標副本的對應：
+
+```json
+{
+  "pluginRedirects": {
+    "legacy-plugin": "legacy-plugin@corp-marketplace"
+  }
+}
+```
+
+- 只讀受管理層；使用者層（`ommd.json`）或專案層寫的 `pluginRedirects` 一律忽略。
+- 執行 `ommd plugin` 子命令時套用：registry 中出現目標副本，沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
+- 重複執行不會重複套用；使用者手動重新啟用來源後，下次執行會再導向一次。
+- 未列入對應的外掛不受影響。
+
+（對應 SA-273 / REQ-267）
