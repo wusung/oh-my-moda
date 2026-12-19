@@ -3,29 +3,31 @@
 **分支：** SA-103-swe-20261819
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-103-swe-20261819
 **Head：** 972df9745d89e090671b687016812377c7ddeee5
-**標題：** SA-103: --cloud 引數解析測試（REQ-103 / REQ-025）
-**開立：** task_pr.py 2026-12-19 15:33:51（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**標題：** SA-103: Cloud --cloud 參數解析測試（REQ-103/REQ-025）
+**開立：** task_pr.py 2026-12-19 15:34:28（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-103 task PR
+**Task ID:** SA-103
+**分支：** SA-103-swe-20261819
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-103-swe-20261819
+**派工單：** /home/ubuntu/Workspace/oh-my-moda/handoff/SA-103-swe-20261819.md
+**需求：** REQ-103-cloud.md（即 REQ-025-cloud.md，--cloud 功能）
 
-Task ID: SA-103
-分支: SA-103-swe-20261819
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-103-swe-20261819/oh-my-moda
-派工單路徑: /home/ubuntu/Workspace/oh-my-moda/handoff/（本輪以 task_pr.py 取代合併單，不進 platform 批次）
-
-git log --oneline main..HEAD:
+**git log --oneline main..HEAD:**
 972df9745 SA-103: 加入 --cloud 引數解析測試（REQ-103 / REQ-025）
 
-改了哪些檔與原因:
-- crates/oh-my-moda-cli/src/args/tests.rs：新增 4 個單元測試（cloud_description_parsed、cloud_session_id_parsed、cloud_url_parsed、cloud_url_http_parsed），驗證 `ommd --cloud` 接收 description、session ID 與 URL 三種形式皆正確解析為 Args.cloud，不會被 prompt 位置參數吞掉落入互動模式 fallback（REQ-103 / REQ-025）。
+**改了哪些檔與原因：**
+- `oh-my-moda/crates/oh-my-moda-cli/src/args/tests.rs`：新增 4 項 `--cloud` 參數解析單元測試（cloud_description_parsed、cloud_session_id_parsed、cloud_url_parsed、cloud_url_http_parsed），驗證 `--cloud` 接收 description、session ID、URL（http/https）三種形式，對應 REQ-103 FR-025-01~03 與 AC-025-01~03。
 
-驗收條件:
-- cargo check --workspace --tests：通過（僅既有警告，無錯誤）
-- cargo test -p oh-my-moda-cli cloud：4 passed，0 failed
-- cargo test --workspace --no-fail-fast：198 個 CLI lib 測試皆 pass；d018_input_echo 的 3 個 PTY 互動測試失敗為環境/時序問題，與本次改動無關，已在乾淨樹（git show HEAD 還原後）重現相同失敗
+**--cloud 實作現況（評估後補充）：**
+`--cloud` 參數與處理邏輯已存在於 main（`args.rs:283-285`、`app.rs:529-608`），worktree 與 main 相同 commit（8715fe7d9），故無額外程式碼實作。本 commit 僅補足參數解析的單元測試，以利驗收。
 
-純文件：否
-大量刪除：否
+**驗收條件：**
+- `cargo check --workspace --tests`：通過（僅既有 unused dependency 警告，非錯誤）
+- `cargo test --workspace --no-fail-fast`：`args::tests::cloud_*` 全 pass（4/4）；其餘 lib 測試 57/57 通過
+- 已知既有問題：`tests/sa201_paste_collapse.rs` 兩項整合測試失敗（`sa201_cache_lost_placeholder_removed_and_notified`、`sa201_non_bracketed_paste_5_lines_submitted_once`），與本次變更無關（未動到該檔），屬其他任務範圍。
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
+**純文件：** 否
+**大量刪除：** 否
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
