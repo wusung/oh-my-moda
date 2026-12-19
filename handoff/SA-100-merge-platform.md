@@ -1,10 +1,10 @@
 **Task ID:** SA-100
-**PR:** #326 https://github.com/wusung/oh-my-moda/pull/326
-**分支：** SA-100-swe-20261712
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261712
-**Head：** c87293e2f82ab625875a4f78ea307d8861fe1307
+**PR:** #370 https://github.com/wusung/oh-my-moda/pull/370
+**分支：** SA-100-swe-20261798
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261798
+**Head：** dffc44cc9b31ef51b7b746a61ab2da71b515f867
 **標題：** SA-100 實作 /usage /cost /stats 用量與花費斜線命令（REQ-081）
-**開立：** task_pr.py 2026-12-18 17:41:47（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 11:49:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-100: 實作 /usage /cost /stats 用量與花費斜線命令（REQ-081）。
