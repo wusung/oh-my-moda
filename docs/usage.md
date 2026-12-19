@@ -49,14 +49,21 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
 （對應 SA-207-swe-1199）
 
-### --remote-control-client <HOST:PORT>
-連接至遠端控制伺服器。需要設定環境變數 `OMMD_REMOTE_KEY` 進行身份驗證。例如：
+### --remote-control-client <ADDR>
+連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
+
+- `ADDR` 格式為 `host[:port]`，省略 port 時預設 `15001`；IPv6 寫成 `[::1]` 或 `[::1]:15001`。host 空白或 port 非法時直接報錯並以 exit 2 結束。
+- 連線逾時 10 秒。連不上時顯示 `Failed to connect to <addr>`；金鑰被拒時顯示 `authentication failed: server rejected the key (...)`，未設 `OMMD_REMOTE_KEY` 會另附設定提示。
+- 帶 positional prompt 時，prompt 經協議送給伺服器；加 `-p`／`--print` 則送出一次後轉印伺服器輸出，直到伺服器關閉連線。
+- 不加 `-p` 進入互動模式，每輸入一行就送給伺服器；伺服器斷線時在 stderr 提示後正常結束。
+
 ```bash
 export OMMD_REMOTE_KEY=your_secret_key
-ommd --remote-control-client localhost:15001 -p "test"
+ommd --remote-control-client localhost -p "test"          # 連 localhost:15001，送一次後印出結果
+ommd --remote-control-client 10.0.0.5:16000 "hello"      # 指定 port
+ommd --remote-control-client '[::1]:15001'               # IPv6，互動模式
 ```
-若未設定 `OMMD_REMOTE_KEY`，客戶端仍會嘗試連接，但伺服器會因缺少授權而拒絕連線。
-（對應 SA-212-swe-1230）
+（對應 SA-212 / REQ-208）
 
 ### --teleport <SESSION-ID>
 載入指定的會話（需先透過 `ommd --teleport` 建立新會話或環境變數 `OMMD_TELEPORT_KEY` 驗證）。此功能用於在終端機間傳遞會話狀態。
