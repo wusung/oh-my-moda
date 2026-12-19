@@ -282,7 +282,7 @@ flowchart LR
    - Read 該任務 REQ 驗收條件，在沙盒逐條用**已部署的 ommd** 實測（經 `scripts/py/moda_env.py` 注入 moda 金鑰，使用者 2026-12-13；直接跑會被 proxy 以沒有金鑰擋下）；只能看原始碼的條件註明「原始碼證據，未黑箱」。
    - 寫 `oh-my-moda/docs/acceptance/<TaskID>.md`（逐條 ✅/❌/⏭＋真實輸出），最後一行 `QA 實測：PASS|FAIL（待 PM 判定）`，每項各自 commit。qa 不判定、不改 backlog。
    - **驗收腳本納管**：每項另寫可重跑的 `oh-my-moda/tests/acceptance/<TaskID>.sh`（沙盒路徑＋執行檔名為參數，每條印 `PASS|FAIL|SKIP <#>`，有 FAIL 則 exit 1），與驗收檔一起 commit；PM 判定時沒有腳本＝證據不足。
-   - **回歸**：部署 PASS 後推進器規則 6b 以 `scripts/regress-acceptance.sh` 在新沙盒重跑全部腳本（同一部署 hash 一次），報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`；新出現的失敗寫 `handoff/REGRESS-<hash>-triage.md` 交 rel-triage（出版專用臨時 tab，推進器規則 3c）。
+   - **回歸**：部署 PASS 後推進器規則 6b 以 `scripts/regress-acceptance.sh` 在新沙盒重跑全部腳本（同一部署 hash 一次），報告 `oh-my-moda/docs/bootstrap/regress-<hash>.md`；新出現的失敗寫 `handoff/REGRESS-<hash>-triage.md` 交 rel-triage（出版專用臨時 tab，推進器規則 3c）。每支腳本前後比對使用者 HOME 設定檔，改動即 FAIL 並還原；`oh-my-moda/tests/acceptance/.regress-skip` 列的腳本記 SKIP（細節見 reference/scripts.md regress-acceptance.sh 列）。驗收腳本凡會寫使用者設定的指令（purge、config、plugin 等），一律在腳本內把 HOME 指到沙盒假 HOME。
    - **沙盒清理**：`scripts/boot-sandbox.sh` 每次建沙盒前清理：超過 24 小時刪除（保留最新 5 個與使用中者），超過 6 小時只刪 `target/`。
 3. **PM 判定**（`handoff/ACCEPT-procedure-pm.md`）：PM 不重測，對照 REQ 核對 qa 證據（漏測、條件被放寬、證據不支持 ✅），在驗收檔末尾加「## PM 判定」與最後一行 `ACCEPTANCE PASS` 或 `ACCEPTANCE FAIL`。PASS → 標 Done；FAIL → 標 Redo 並通知 lead 重新派工；證據不足 → 不判定，請 lead 安排 qa 補測。**未經 PM 判定不得標 Done。**
 4. 推進器事實觸發（規則 6）：

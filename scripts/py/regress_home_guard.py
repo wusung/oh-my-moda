@@ -1,0 +1,252 @@
+#!/usr/bin/env -S python3 -I
+"""驗收回歸的 HOME 設定防護與略過清單（INCIDENT-claude-json-purge，2026-12-20）。
+
+起因：regress-acceptance.sh 跑 tests/acceptance/SA-089.sh 未隔離 HOME，第 42 行 `purge --all -y` 清掉使用者真實
+`~/.claude.json` 的 projects（含 Claude Code 信任旗標），2026-12-20 03:13、05:32、06:52 共 3 次。
+
+用法：
+  regress_home_guard.py run [--log <patrol.log>] [--tag <TaskID>] -- <指令> [參數…]
+    執行前把下列 HOME 設定檔各複製一份到私有暫存目錄（目錄 0700、檔案 0600）並記 sha256，執行後比對：
+      ~/.claude.json、~/.claude/settings.json、~/.claude/settings.local.json、~/.ommd/settings.json（ommd 使用者設定，
+      oh-my-moda-config permission_rules.rs／settings.rs）。不存在的檔案記為「不存在」。
+    憑證檔一律不碰（不雜湊、不讀、不複製）：~/.config/litellm-moda/*、~/.config/claude-oauth/*、~/.config/nvidia/*、
+      ~/Workspace/.env、~/.ommd/token.json 與任何檔名含 token／key／secret／credential 的檔案（FORBIDDEN、is_forbidden）。
+    有改動 → 每個檔印一行 `FAIL HOME-GUARD 改動使用者 HOME 設定 <檔> …（已還原）`，exit 1（指令本身非 0 時沿用其 exit code）；
+      無改動 → exit＝指令的 exit code，本程式不印任何東西。
+    還原：一般檔 → 以執行前複本覆寫（執行前不存在、執行後出現 → 改名為 `<檔>.regress-moved-<時間>`，不刪）。
+      ~/.claude.json 例外（真實 Claude Code 工作階段隨時會寫它，整檔覆寫會蓋掉並行的正常寫入）：只在「破壞性改動」時判 FAIL——
+      檔案消失／不是 JSON 物件、執行前的 projects 條目消失、hasTrustDialogAccepted 由 true 變成非 true；還原時以目前內容為底，
+      補回消失的條目與信任旗標（目前內容無法解析才以複本整檔覆寫）。非破壞性改動（雜湊不同但條目與信任都在）視為並行寫入，不判 FAIL。
+    --log：每個改動在 patrol.log 加一行 `<時間> [regress] HOME-GUARD <TaskID> …`。
+    正常結束後刪掉暫存目錄；還原失敗時保留並在輸出寫明路徑（內容只有使用者自己的設定檔複本）。
+  regress_home_guard.py skip <驗收腳本目錄> <TaskID>
+    讀 <目錄>/.regress-skip（每行 `<TaskID> <原因>`；# 起頭與空行忽略）：列在其中 → 印原因、exit 0；沒列 → exit 1（不印）。
+輸出：用法錯 → stderr `HOME-GUARD ERROR <原因>`，exit 2。
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+GUARDED = (".claude.json", ".claude/settings.json", ".claude/settings.local.json", ".ommd/settings.json")
+CLAUDE_JSON = ".claude.json"
+FORBIDDEN_DIRS = (".config/litellm-moda", ".config/claude-oauth", ".config/nvidia")
+FORBIDDEN_FILES = ("Workspace/.env", ".ommd/token.json")
+FORBIDDEN_WORDS = ("token", "key", "secret", "credential")
+SKIP_FILE = ".regress-skip"
+
+
+def is_forbidden(rel):
+    """rel：HOME 相對路徑。憑證目錄、憑證檔、檔名含憑證字樣 → True（防護絕不碰）。"""
+    rel = rel.strip("/")
+    name = rel.rsplit("/", 1)[-1].lower()
+    return (any(rel == d or rel.startswith(d + "/") for d in FORBIDDEN_DIRS) or rel in FORBIDDEN_FILES
+            or any(w in name for w in FORBIDDEN_WORDS))
+
+
+def guarded_files(home):
+    return [(rel, home / rel) for rel in GUARDED if not is_forbidden(rel)]
+
+
+def sha(p):
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return None
+
+
+def snapshot(home, tmp):
+    """→ {rel: (sha256|None, 複本路徑|None, mode)}；複本 0600。"""
+    snap = {}
+    for i, (rel, p) in enumerate(guarded_files(home)):
+        h = sha(p)
+        copy = None
+        mode = 0o600
+        if h is not None:
+            mode = p.stat().st_mode & 0o777
+            copy = tmp / f"f{i}"
+            fd = os.open(copy, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "wb") as f:
+                f.write(p.read_bytes())
+        snap[rel] = (h, copy, mode)
+    return snap
+
+
+def load_obj(path):
+    try:
+        v = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return v if isinstance(v, dict) else None
+
+
+def claude_json_damage(before, after):
+    """回傳破壞性改動的說明清單（空＝非破壞性）。before／after：dict 或 None。"""
+    if before is None:
+        return []   # 執行前就不是合法 JSON：無從判斷條目，交給雜湊（不判破壞）
+    if after is None:
+        return ["檔案消失或不是 JSON 物件"]
+    bp, ap = before.get("projects"), after.get("projects")
+    bp = bp if isinstance(bp, dict) else {}
+    ap = ap if isinstance(ap, dict) else {}
+    lost = [k for k in bp if k not in ap]
+    trust = [k for k in bp if k in ap and isinstance(bp[k], dict) and bp[k].get("hasTrustDialogAccepted") is True
+             and not (isinstance(ap[k], dict) and ap[k].get("hasTrustDialogAccepted") is True)]
+    out = []
+    if lost:
+        out.append(f"projects 少了 {len(lost)} 筆")
+    if trust:
+        out.append(f"{len(trust)} 筆專案的信任旗標被取消")
+    return out
+
+
+def write_atomic(p, data, mode):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=p.parent, prefix=f".{p.name}.regress-")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(tmp, mode)
+        os.replace(tmp, p)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def restore_claude_json(p, copy, mode):
+    before = load_obj(copy)
+    cur = load_obj(p)
+    if cur is None:
+        write_atomic(p, Path(copy).read_bytes(), mode)
+        return
+    bp = before.get("projects") if isinstance(before.get("projects"), dict) else {}
+    cp = cur.get("projects") if isinstance(cur.get("projects"), dict) else {}
+    for k, v in bp.items():
+        if k not in cp:
+            cp[k] = v
+        elif isinstance(v, dict) and v.get("hasTrustDialogAccepted") is True and isinstance(cp[k], dict):
+            cp[k]["hasTrustDialogAccepted"] = True
+    cur["projects"] = cp
+    write_atomic(p, (json.dumps(cur, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), mode)
+
+
+def check(home, snap, stamp):
+    """比對並還原。→ (FAIL 說明行清單, 還原是否全部成功)。"""
+    fails, ok = [], True
+    for rel, p in guarded_files(home):
+        h0, copy, mode = snap[rel]
+        h1 = sha(p)
+        if h0 == h1:
+            continue
+        shown = f"~/{rel}"
+        try:
+            if rel == CLAUDE_JSON and h0 is not None:
+                dmg = claude_json_damage(load_obj(copy), load_obj(p) if h1 is not None else None)
+                if not dmg:
+                    continue   # 並行的 Claude Code 正常寫入
+                restore_claude_json(p, copy, mode)
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{'、'.join(dmg)}；已補回）")
+            elif h0 is None:
+                moved = p.with_name(f"{p.name}.regress-moved-{stamp}")
+                os.replace(p, moved)
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（執行中新建；已移到 {moved.name}）")
+            else:
+                write_atomic(p, Path(copy).read_bytes(), mode)
+                fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（{'被刪除' if h1 is None else '內容改變'}；已還原）")
+        except OSError as e:
+            ok = False
+            fails.append(f"FAIL HOME-GUARD 改動使用者 HOME 設定 {shown}（還原失敗：{type(e).__name__}）")
+    return fails, ok
+
+
+def log_line(logf, tag, msg):
+    if not logf:
+        return
+    try:
+        with open(logf, "a", encoding="utf-8") as f:
+            f.write(f"{time.strftime('%F %T')} [regress] HOME-GUARD {tag} {msg}\n")
+    except OSError:
+        pass
+
+
+def cmd_run(a):
+    if not a.cmd:
+        print("HOME-GUARD ERROR 缺少指令", file=sys.stderr)
+        return 2
+    home = Path.home()
+    tmp = Path(tempfile.mkdtemp(prefix="regress-home-"))   # mkdtemp 建立 0700
+    try:
+        snap = snapshot(home, tmp)
+    except OSError as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        print(f"FAIL HOME-GUARD 快照失敗（{type(e).__name__}），未執行")
+        log_line(a.log, a.tag, f"快照失敗 {type(e).__name__}，未執行")
+        return 1
+    try:
+        rc = subprocess.run(a.cmd, check=False).returncode
+    except OSError as e:
+        print(f"HOME-GUARD ERROR 無法執行指令：{type(e).__name__}", file=sys.stderr)
+        rc = 127
+    sys.stdout.flush()
+    fails, ok = check(home, snap, time.strftime("%Y%m%d-%H%M%S"))
+    if not ok:
+        fails.append(f"FAIL HOME-GUARD 執行前複本保留在 {tmp}")
+    else:
+        shutil.rmtree(tmp, ignore_errors=True)
+    for line in fails:
+        print(line)
+        log_line(a.log, a.tag, line.removeprefix("FAIL HOME-GUARD "))
+    if fails and rc == 0:
+        return 1
+    return rc
+
+
+def cmd_skip(a):
+    try:
+        lines = (Path(a.dir) / SKIP_FILE).read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return 1
+    for ln in lines:
+        ln = ln.strip()
+        if not ln or ln.startswith("#"):
+            continue
+        tid, _, why = ln.partition(" ")
+        if tid == a.id:
+            print(why.strip() or "（未寫原因）")
+            return 0
+    return 1
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(add_help=False)
+    sub = ap.add_subparsers(dest="op")
+    r = sub.add_parser("run", add_help=False)
+    r.add_argument("--log")
+    r.add_argument("--tag", default="-")
+    r.add_argument("cmd", nargs=argparse.REMAINDER)
+    s = sub.add_parser("skip", add_help=False)
+    s.add_argument("dir")
+    s.add_argument("id")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit:
+        print("HOME-GUARD ERROR 用法：run [--log f] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
+        return 2
+    if a.op == "run":
+        if a.cmd and a.cmd[0] == "--":
+            a.cmd = a.cmd[1:]
+        return cmd_run(a)
+    if a.op == "skip":
+        return cmd_skip(a)
+    print("HOME-GUARD ERROR 用法：run [--log f] [--tag id] -- <指令…> | skip <目錄> <TaskID>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())
