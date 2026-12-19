@@ -40,3 +40,5 @@ AC-121-01～06（`tests/acceptance/SA-121.sh`）：commandPrinted/commandFailed 
 Task ID：SA-121
 分支：SA-121-swe-20261825
 Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-121-swe-20261825
+
+**已合入：** PR #388 f104681cea33b826c57ed7e110e7e663c63d54a1（pr_merge.py）
