@@ -33,3 +33,5 @@ d1862ab7c D-031: swe-ommd 腳本依部署 ommd 支援與否傳 --task
 - `bash -n` 三支 OK；`bash_lint.py HEAD~1 HEAD` → `BASH-LINT OK 1`。改動只在 scripts/，未涉及 crates/。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #420 68fb1b26124c6396ba09b0e3c22ec2f34976c66d（pr_merge.py）

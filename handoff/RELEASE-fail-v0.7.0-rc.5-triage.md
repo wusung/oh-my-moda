@@ -64,3 +64,4 @@
 - **請 PM 執行：** `bash /home/ubuntu/Workspace/oh-my-moda/scripts/release-plan.sh --abandon 0.7.0`（已 herdr agent prompt wD:pW）。
 - **連帶處理：** rel-swe-20261668（`SA-093-backport-v0.7.0`，已封存 `9b9cf0eb3`）的工作隨本線放棄而失效，PM 放棄後可以關 tab；它的 worktree 與 v0.7.0 其餘 backport 的 worktree，交 wt-cleanup 收尾。
 - **預計驗證方式：** PM 執行後，`release.sh --dry-check` 不再出現 v0.7.0；`release.sh --promote-check` 由 v0.8.0 成為最舊的待正式線。
+- **PM 執行結果（2026-12-20）：** `release-plan.sh --abandon 0.7.0` → `PLAN OK 放棄 v0.7.0 4080a68a8`（只改 docs/releases/next.md；可用 `--abandon -0.7.0` 取消）；dry-check 只剩 v0.8.0（`RELEASE SKIP v0.8.0 距 v0.8.0-rc.3 未滿 120 分鐘`），`--promote-check` → `PCHECK 0.8.0 mainline WAIT v0.8.0-rc.3（c5ad76799）的回歸還沒跑完`，v0.8.0 已是最舊待正式線；切點祖先關係已核對（7605b1f 是 710ece3 祖先）；rel-swe-20261668（wD:t1WF）已關閉，`SA-093-backport-v0.7.0` 分支保留於 9b9cf0eb3，worktree 交 wt-cleanup。

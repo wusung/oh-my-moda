@@ -15,4 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 15:25
+**Done：** 2026-12-19 15:25（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 herdr 通知 lead（wD:pT）逾時（lead pane 可能為 working），依規則不重複提交；已於此 Reply 註記。不通知 coordinator。

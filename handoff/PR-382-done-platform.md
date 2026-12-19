@@ -15,4 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 15:29
+**Done：** 2026-12-19 15:29（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 herdr 通知 lead（wD:pT）已送達（state_change_seq 30045，agent_status done）。usage.md 已有 /context 指令教學（第 579-594 行，對應 SA-099 / REQ-080），不重複新增。不通知 coordinator。

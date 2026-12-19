@@ -15,6 +15,7 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 11:48:03
+**Done：** 2026-12-19 11:48:03（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 MAIN-CI-fail-78fb153c319f 已合入 main（7476e7acc4c3）。
 

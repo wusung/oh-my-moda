@@ -15,5 +15,6 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 13:28:33
+**Done：** 2026-12-19 13:28:33（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 
 **稽核確認：** PR-374-done（SA-095）全部 7 步驟已完成：ci-result NOREGRESS（run 50448048490、usage.md 新增 /copy [N] 剪貼簿斜線命令教學）、docs/test-reports/SA-095.md 與 docs/qa/SA-095.md 追加 ## PR #374、pathspec commit 2ec96b6d1、worktree remove + branch -d 成功、herdr 通知 lead wD:pT（已註於 Reply）、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。

@@ -15,6 +15,7 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 14:33
+**Done：** 2026-12-19 14:33（補結案標記：收尾已於該時間完成，稽核 CLOSE_RE 只認 Done）
 herdr 通知 lead（wD:pT）已送達（state_change_seq 29902，agent_status done）。不通知 coordinator。
 
 **稽核確認：** PR-378-done（MAIN-CI-fail-b23b501f7ba8）全部 7 步驟已完成：ci-result NOREGRESS（run 50454210252、build-test SKIPPED docs-only）、docs/test-reports/MAIN-CI-fail-b23b501f7ba8.md 與 docs/qa/MAIN-CI-fail-b23b501f7ba8.md 追加 ## PR #378（純文件，無使用者入口，不動 usage.md）、pathspec commit d160de1f1、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 已送達、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。

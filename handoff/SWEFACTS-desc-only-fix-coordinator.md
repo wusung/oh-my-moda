@@ -18,4 +18,9 @@
 
 **lead 裁決（D-031 本身）：** 不清 `merge-fail` label、swe 不再 commit。理由：`pr_merge.py` 只有 `review-fail` 會擋（476／481 行），`merge-fail` 不擋流程；merge-guard 每輪重讀說明且已 PASS；label 由 `drop_own_label` 在 review PASS 合併前自動移除（581 行）。
 
+**追加事實（lead 2026-12-20 03:45，名額外洩已發生）：**
+- D-031 PR #420 已合入（`handoff/D-031-merge-platform.md` 末行 `**已合入：** PR #420 68fb1b26124c…`），swe_facts swe-20261883 仍回 `fix`：rejected-head 判斷排在「已合入→wait」之前（swe_facts.py 約 183 行 vs 189 行），已合入的分支也被判 fix → 推進器不關 tab，佔名額。
+- D-032 PR #427 已開（PR 紀錄 03:41:37），swe 03:41:48 在派工單寫 Reply → swe_facts swe-20261888 回 `handoff`（缺口 2 實例）。
+- 兩者都使 swe 名額被已完工 tab 佔住。修正時規則順序：已合入 > PR 紀錄存在且 head 一致 > rejected-head／mtime 判斷。
+
 ## Reply
