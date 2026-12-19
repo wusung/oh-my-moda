@@ -52,3 +52,21 @@ PR #370 修改了 `autocompact/tests.rs`，將測試預置鍵從 `autoCompactWin
 3. 在 worktree 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過後 commit
 4. 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-b23b501f7ba8 --body-file -` 重推 PR，重新 review
 5. 只修本任務的問題；不合併、不直接執行 gh、不 prompt platform
+
+## Reply（MERGE-UNKNOWN-procedure-lead.md Step 6）
+
+**結果：** 合併單 `handoff/MAIN-CI-fail-b23b501f7ba8-merge-platform.md` 已作廢歸檔。
+
+**事實核對（Steps 1-3）：**
+- merge-platform.md 存在，PR #378，分支 MAIN-CI-fail-b23b501f7ba8-swe-20261805，head 237afc0b2，標題「MAIN-CI-fail-b23b501f7ba8: autocompact 設定鍵名一致確認，set_percent_writes_settings 通過」，純文件：是
+- 無本地 worktree（worktree list 無輸出），無本地分支（僅 remotes/origin/MAIN-CI-fail-b23b501f7ba8-swe-20261805，不操作遠端參照）
+- main 上有相關 commit：PR #378 合併 commit 68993e21c、修正 commit 237afc0b2、合入收尾報告 d160de1f1、收尾完成 23cbdf3c5，分支已合入 main
+- backlog：無 MAIN-CI-fail-b23b501f7ba8 獨立入口
+
+**Step 4（裁決）：** 作廢。程式碼修正（autocompact 測試鍵名 autoCompactWindow 與實作一致，set_percent_writes_settings 通過）已與 main 同步，無待合併之 diff。
+
+**Step 5（merge_facts 驗證）：** 檔案已移至 handoff/archive/（commit a4cbd4892），`ls handoff/archive/MAIN-CI-fail-b23b501f7ba8-merge-platform.md` 確認存在。PR #378 已合入 main（merge commit 68993e21c），與 triage 所記 branch/head 相符。
+
+**Step 6（commit）：** 移 handoff/archive/MAIN-CI-fail-b23b501f7ba8-merge-platform.md，追加封存註記（lead，2026-12-19），已於主 tree commit `a4cbd4892`（僅提交該檔，`-- handoff/archive/MAIN-CI-fail-b23b501f7ba8-merge-platform.md`）。
+
+**結案：** 無待合併之程式碼，此單結案，不派新 swe、不開新 PR。
