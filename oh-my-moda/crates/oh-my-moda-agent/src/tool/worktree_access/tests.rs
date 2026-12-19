@@ -150,6 +150,37 @@ fn test_linked_worktree_cross_write_denied() {
     assert_eq!(deny_message("write", &own, &s), None);
 }
 
+/// D-034：cwd=wtA 寫主 working tree（含 handoff/ 新檔）與 /tmp 允許，回到一般權限流程。
+#[test]
+fn test_write_main_tree_and_tmp_allowed() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, repo, wt_a, _b, outside) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&wt_a);
+    let s = Settings::default();
+    assert!(is_path_allowed(&repo.join("handoff").join("new.md"), &s, true));
+    assert!(is_path_allowed(&repo.join("README"), &s, true));
+    assert!(is_path_allowed(&outside, &s, true));
+    assert!(is_path_allowed(Path::new("/tmp/d034-not-created.txt"), &s, true));
+    let b = serde_json::json!({"command": format!("echo X > {}", repo.join("h.md").display())});
+    assert_eq!(deny_message("bash", &b, &s), None);
+}
+
+/// D-034：`wtA/../wtB/x` 與 wtA 內指向 wtB 的 symlink 仍被拒。
+#[test]
+fn test_cross_write_bypass_denied() {
+    let _lock = CWD_LOCK.lock().unwrap();
+    let (_tmp, _repo, wt_a, wt_b, _o) = linked_worktree_fixture();
+    let _guard = DirGuard::enter(&wt_a);
+    let s = Settings::default();
+    assert!(!is_path_allowed(&wt_a.join("../wtB/x"), &s, true));
+    assert!(!is_path_allowed(Path::new("../wtB/sub/new.txt"), &s, true));
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&wt_b, wt_a.join("link")).unwrap();
+        assert!(!is_path_allowed(&wt_a.join("link").join("y.txt"), &s, true));
+    }
+}
+
 /// D-032：讀取 worktree／repo 外檔案不因 worktree 隔離被拒（linked worktree 與一般 repo 皆然）。
 #[test]
 fn test_read_outside_not_denied() {
