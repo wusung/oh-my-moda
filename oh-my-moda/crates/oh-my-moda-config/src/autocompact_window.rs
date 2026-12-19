@@ -11,6 +11,7 @@
 //! 優先序（FR-094-02）：`/autocompact`（即時，直接改 live agent）＞ `--autocompact`
 //! ＞ 環境變數 ＞ settings `autoCompactWindow` ＞ 舊鍵 `context.autocompact` ＞ 預設 50%。
 
+use serde_json::Value;
 use std::path::{Path, PathBuf};
 
 /// 環境變數名稱（FR-094-02）。
@@ -165,7 +166,8 @@ pub fn read_settings_value(candidates: &[PathBuf]) -> Option<(String, PathBuf)> 
     candidates.iter().find_map(|path| {
         let text = std::fs::read_to_string(path).ok()?;
         let json: serde_json::Value = serde_json::from_str(&text).ok()?;
-        let value = match json.get(SETTINGS_KEY)? {
+        let context = json.get("context").and_then(Value::as_object)?;
+        let value = match context.get(SETTINGS_KEY)? {
             serde_json::Value::String(s) => s.clone(),
             serde_json::Value::Number(n) => n.to_string(),
             _ => return None,
@@ -188,7 +190,15 @@ pub fn persist_window(path: &Path, window: AutocompactWindow) -> anyhow::Result<
     let Some(obj) = json.as_object_mut() else {
         anyhow::bail!("設定檔頂層不是 JSON 物件，未寫入：{}", path.display());
     };
-    obj.insert(SETTINGS_KEY.to_string(), serde_json::Value::String(window.canonical()));
+    let context = obj
+        .entry("context")
+        .or_insert_with(|| serde_json::json!({}));
+    let context_map = context
+        .as_object_mut()
+        .ok_or_else(|| {
+            anyhow::anyhow!("設定檔 context 區段不是 JSON 物件，未寫入：{}", path.display())
+        })?;
+    context_map.insert(SETTINGS_KEY.to_string(), serde_json::Value::String(window.canonical()));
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
