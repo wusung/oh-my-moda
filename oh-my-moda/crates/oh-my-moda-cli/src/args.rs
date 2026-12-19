@@ -161,6 +161,11 @@ pub struct Args {
     #[arg(long, value_name = "UUID")]
     pub(crate) session_id: Option<String>,
 
+    /// 將本會話綁定到指派的任務 ID（例如 SA-060-swe-ommd），而非僅從 cwd 推導。
+    /// 與 cwd 推導的 task 不一致時 fail-closed 拒絕（防止 swe-ommd task-mismatch，D-030）。
+    #[arg(long, value_name = "TASK_ID")]
+    pub(crate) task: Option<String>,
+
     /// Continue the most recent session in the current directory (REQ-010 / FR-010-10)
     #[arg(short = 'c', long = "continue", action = clap::ArgAction::SetTrue)]
     pub(crate) continue_session: bool,

@@ -42,7 +42,7 @@ fn fork_copy_history(
 /// REQ-061 / FR-061-02..03: `--fork-session` 與 `--resume <id|name>` / `--continue`
 /// 併用時，建立新的 session ID，將原會話歷史完整複製到新會話，原會話維持不變，
 /// 並回傳新 session ID。
-fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
+fn fork_session(store: &SessionStore, original_id: Uuid, task_override: Option<&str>) -> Uuid {
     let new_id = Uuid::new_v4();
     let original_path = store.messages_path(&original_id);
     let new_path = store.messages_path(&new_id);
@@ -56,7 +56,8 @@ fn fork_session(store: &SessionStore, original_id: Uuid) -> Uuid {
     let cwd = std::env::current_dir()
         .ok()
         .map(|p| p.to_string_lossy().into_owned());
-    let task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
+    let cwd_task = cwd.as_deref().and_then(|c| task_from_cwd(Path::new(c)));
+    let task = task_override.or(cwd_task.as_deref()).map(|t| t.to_string());
     let new_record = oh_my_moda_agent::cli_session_store::SessionRecord {
         id: new_id.to_string(),
         created_unix: now,
@@ -304,12 +305,20 @@ pub(crate) async fn async_main(mut args: Args) {
                 let store = SessionStore::with_default_dir();
                 match store.load_or_create(id) {
                     Ok((mut record, created)) => {
-                        if !created {
-                            require_task_match(&record);
+                        let mut modified = false;
+                        // --task 將會話綁定到指派的任務 ID，覆寫 cwd 推導的 task。
+                        if let Some(task) = &args.task {
+                            if record.task.as_deref() != Some(task.as_str()) {
+                                record.task = Some(task.clone());
+                                modified = true;
+                            }
                         }
+                        // 始終驗證 session task 與 cwd 推導的 task 一致（fail-closed）。
+                        // 新建會話時 task 來自 cwd；若給 --task 則以 --task 綁定指派任務，
+                        // 兩者不一致則拒絕，避免 swe-ommd task-mismatch（D-030）。
+                        require_task_match(&record);
                         resolved_session = Some(id);
                         // Apply --name and --pr
-                        let mut modified = false;
                         if let Some(name) = &args.name {
                             if record.name != Some(name.clone()) {
                                 record.name = Some(name.clone());
@@ -394,7 +403,7 @@ pub(crate) async fn async_main(mut args: Args) {
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id))
+                                Some(fork_session(&store, id, args.task.as_deref()))
                             } else {
                                 Some(id)
                             };
@@ -437,7 +446,7 @@ pub(crate) async fn async_main(mut args: Args) {
                                 eprintln!("Session: {} (loaded)", rec.id);
                                 // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                 resolved_session = if args.fork_session {
-                                    Some(fork_session(&store, id))
+                                    Some(fork_session(&store, id, args.task.as_deref()))
                                 } else {
                                     Some(id)
                                 };
@@ -466,7 +475,7 @@ pub(crate) async fn async_main(mut args: Args) {
                             eprintln!("Session: {} (loaded)", rec.id);
                             // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                             resolved_session = if args.fork_session {
-                                Some(fork_session(&store, id))
+                                Some(fork_session(&store, id, args.task.as_deref()))
                             } else {
                                 Some(id)
                             };
@@ -494,7 +503,7 @@ pub(crate) async fn async_main(mut args: Args) {
                                         eprintln!("Session: {} (loaded)", rec.id);
                                         // REQ-061: --fork-session 與 --resume/--continue 併用時分叉出新 session；原會話維持不變
                                         resolved_session = if args.fork_session {
-                                            Some(fork_session(&store, id))
+                                            Some(fork_session(&store, id, args.task.as_deref()))
                                         } else {
                                             Some(id)
                                         };
