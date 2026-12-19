@@ -20,3 +20,5 @@
 **派工：** 開 swe-N（FIX-tmp-leak-tests 清理），分支 `swe-tmp-leak-tests`，逐一檢查 crates/oh-my-moda-cli/tests/ 與 crates/oh-my-moda-*/src/ 下的測試裝載，將 `temp_dir().join(固定前綴＋pid/亂數)` 改為 `tempfile::TempDir` 或確保 Drop 清理，使 `cargo nextest run --workspace` 後 `ls /tmp | rg -c '^ommd-'` 不增加。驗收：跑完一次 `cargo nextest run --workspace` 後，`ls /tmp | rg -c '^ommd-'` 不增加；commit 訊息含 Task ID；以 `task_pr.py open FIX-tmp-leak-tests` 開 task PR。
 
 **已合入參考：** FIX-instance-test-race 已合入 main（PR #354），可作為該 swe 的實作範本。
+
+**派工狀態：** 因 swe 已達上限 4/4，無法立即建立新 swe tab 開 FIX-tmp-leak-tests 清理；等待推進器關 tab 後，以分支 `swe-tmp-leak-tests` 重新派工（依上述裁決與驗收標準執行）。
