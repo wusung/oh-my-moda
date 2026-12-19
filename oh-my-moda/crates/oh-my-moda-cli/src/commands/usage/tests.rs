@@ -113,3 +113,22 @@ fn managed_pricing_factor_defaults_to_one() {
     let settings = oh_my_moda_config::settings::Settings::load_with_report(false).settings;
     assert!((managed_pricing_factor(&settings) - 1.0).abs() < 0.001);
 }
+
+/// FR-081-06：`/usage-credits` 於非互動模式（-p）下不發任何網路請求，僅列印提示。
+#[test]
+fn usage_credits_print_mode_only_print_hint() {
+    let out = usage_credits_output(true);
+    assert!(out.contains("非互動模式"));
+    assert!(out.contains("不發送任何網路請求"));
+    assert!(!out.contains("http"));
+    assert!(!out.contains("reqwest"));
+}
+
+/// 互動模式下同樣不發請求，僅給出查看/申請額度的指引。
+#[test]
+fn usage_credits_interactive_mode_only_print_hint() {
+    let out = usage_credits_output(false);
+    assert!(out.contains("管理超額用量額度"));
+    assert!(out.contains("不發送任何網路請求"));
+    assert!(!out.contains("http"));
+}
