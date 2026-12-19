@@ -210,10 +210,13 @@ pub(crate) fn collect_startup_warnings(
             warnings.push(w);
         }
     }
-    // REQ-107 / REQ-009: --autocompact CLI override for context autocompact threshold.
-    if let Some(value) = autocompact {
-        settings.context.autocompact = value.to_string();
-    }
+    // REQ-094 FR-094-02：auto-compact 視窗優先序 --autocompact ＞ CLAUDE_CODE_AUTOCOMPACT_WINDOW
+    // ＞ settings autoCompactWindow ＞ 舊鍵 context.autocompact ＞ 預設 50%；非法值警告並略過。
+    let (window, window_warnings) = oh_my_moda_config::autocompact_window::resolve_startup(
+        autocompact, safe_mode, &settings.context.autocompact,
+    );
+    settings.context.autocompact = window;
+    warnings.extend(window_warnings);
     // REQ-073 FR-073-08：偵測 OS 層沙箱（bubblewrap/socat）。不可用時於啟動輸出降級警告
     // 並以無沙箱運行；failIfUnavailable=true 時由權限閘門拒絕所有 shell 命令（AC-073-04）。
     let sandbox_available = oh_my_moda_agent::tool::sandbox::probe_sandbox_availability();

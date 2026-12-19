@@ -237,8 +237,8 @@ pub struct Args {
     #[arg(long, action = clap::ArgAction::SetTrue)]
     pub(crate) safe_mode: bool,
 
-    /// Autocompact threshold (REQ-107 / REQ-009): `tokens:<N>`, number, `auto`, `disabled`.
-    #[arg(long, value_name = "THRESHOLD")]
+    /// Auto-compact window for this session (REQ-094): tokens (`100000`, `500k`), `N%`, `0` (off), `auto`.
+    #[arg(long, value_name = "WINDOW")]
     pub(crate) autocompact: Option<String>,
     /// Path to MCP server config JSON file ({"mcpServers": {...}}).
     #[arg(long, value_name = "PATH")]
@@ -436,6 +436,13 @@ pub(crate) enum Commands {
     Attach { id: String },
     #[command(subcommand)]
     AutoMode(crate::commands::auto_mode::AutoModeCommands),
+    /// 顯示／設定自動壓縮視窗（REQ-094 / `ommd autocompact`）。
+    Autocompact {
+        /// 保留比例（`50%`）或 token 數（`100000`、`500k`）；`0` 關閉，`auto` 還原預設；
+        /// 省略則顯示目前值，不變更設定。
+        #[arg(value_name = "VALUE")]
+        value: Option<String>,
+    },
     /// Manage subagents
     #[command(subcommand)]
     Subagent(SubagentCommands),
