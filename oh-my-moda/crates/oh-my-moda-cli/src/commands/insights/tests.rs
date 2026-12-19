@@ -200,3 +200,43 @@ fn now_timestamp_format() {
     assert!(ts.contains('T'));
     assert!(ts.contains('.'));
 }
+
+/// 回歸（SA-101 Redo，AC-082-02）：未設 `cleanupPeriodDays` 時保留天數為 30，不可為 0。
+#[test]
+fn report_retention_days_defaults_to_30_without_setting() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, r#"{"checkpoint": {}}"#).unwrap();
+    let src = oh_my_moda_config::settings::SettingsSource { layer: "user".into(), path };
+    assert_eq!(report_retention_days(&[src]), Some(DEFAULT_CLEANUP_DAYS));
+    assert_eq!(report_retention_days(&[]), Some(DEFAULT_CLEANUP_DAYS));
+}
+
+#[test]
+fn report_retention_days_reads_top_level_key() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("settings.json");
+    fs::write(&path, r#"{"cleanupPeriodDays": 7}"#).unwrap();
+    let src = oh_my_moda_config::settings::SettingsSource { layer: "user".into(), path };
+    assert_eq!(report_retention_days(&[src]), Some(7));
+}
+
+/// 回歸（AC-082-02）：模擬連續兩次執行（清理→寫入）×2，副本須累積為兩份。
+#[test]
+fn two_runs_keep_two_timestamped_copies() {
+    let dir = tempdir().unwrap();
+    let days = report_retention_days(&[]).unwrap();
+    for body in ["<html>v1</html>", "<html>v2</html>"] {
+        cleanup_old_reports(dir.path(), days).unwrap();
+        write_report(body, dir.path()).unwrap();
+    }
+    let copies = fs::read_dir(dir.path())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("report-"))
+        .count();
+    assert_eq!(copies, 2, "連續兩次應保留兩份帶時間戳副本");
+    // days == 0 不得清掉任何副本
+    cleanup_old_reports(dir.path(), 0).unwrap();
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 3);
+}
