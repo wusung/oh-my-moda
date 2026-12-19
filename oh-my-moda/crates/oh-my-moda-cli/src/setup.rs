@@ -103,9 +103,18 @@ pub(crate) fn check_restricted_dry_run(args: &Args) {
 /// --mcp-config, an empty allow-list is returned (no MCP servers may load).
 pub(crate) fn resolve_mcp_config(args: &Args) -> McpConfig {
     check_restricted_dry_run(args);
+    // REQ-115：deniedMcpServers 隱藏的 server 不進入工具允許清單（形狀錯誤為致命錯誤）。
+    let denied = match oh_my_moda_config::denied_mcp::DeniedMcpServers::load() {
+        Ok(denied) => denied,
+        Err(e) => {
+            eprintln!("Error: {:#}", e);
+            std::process::exit(1);
+        }
+    };
     match args.mcp_config.as_deref() {
         Some(path) => match McpConfig::from_file(path) {
             Ok(cfg) => {
+                let cfg = denied.filter_mcp_config(cfg);
                 let names = cfg.server_names().join(", ");
                 if args.strict_mcp_config {
                     eprintln!(

@@ -117,12 +117,16 @@ pub fn save_config(path: &Path, servers: &BTreeMap<String, McpServerConfig>) -> 
 }
 
 /// 列出所有範圍的伺服器（local + user），每項附帶所在 scope，依名稱排序。
+/// 被 `deniedMcpServers` 隱藏者不列出（REQ-115 FR-115-03；原因寫 debug log）。
 pub fn list_all(cwd: &Path) -> Result<Vec<(Scope, String, McpServerConfig)>> {
+    let denied = oh_my_moda_config::denied_mcp::DeniedMcpServers::load()?;
     let mut out: Vec<(Scope, String, McpServerConfig)> = Vec::new();
     for scope in [Scope::Local, Scope::User] {
         let path = config_path_for_scope(scope, cwd);
         for (name, cfg) in load_config(&path)? {
-            out.push((scope, name, cfg));
+            if !denied.hide_and_log(&name, cfg.url.as_deref()) {
+                out.push((scope, name, cfg));
+            }
         }
     }
     out.sort_by(|a, b| a.1.cmp(&b.1));
