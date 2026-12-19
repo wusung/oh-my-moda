@@ -612,7 +612,7 @@ impl Agent {
         }
         let system_prompt = self.system_prompt_parts(&scratchpad);
         let mut loop_ = AgenticLoop::with_system_prompt(
-            self.model.clone(),
+            self.model_shared_with_subagents(),
             self.tools.clone(),
             self.settings.clone(),
             system_prompt
