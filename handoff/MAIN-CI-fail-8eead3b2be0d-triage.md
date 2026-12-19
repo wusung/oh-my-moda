@@ -43,4 +43,4 @@ CI PASS 50407244878
 
 全數為 wusung 的 PR 合入與實作提交（SA-098 /re-keybindings），無程式碼回歸問題。windows-build failure 與 CI PASS 無關（非阻塞 job）。
 
-**裁決：** **不需修：CI PASS（run 50407244878），唯一 failure 為非阻塞的 windows-build，不導致 CI FAIL。** windows-build 在 main 上長期失敗（agent/config crate 使用 unix-only API，如 std::os::unix、Permissions::from_mode），非本次 commit（8eead3b2b SA-098 Keybindings PR 合入）引入的回歸，不阻擋 main 接續整合與出版。本單結案。
+**不需修：** CI PASS（run 50407244878），唯一 failure 為非阻塞的 windows-build，不導致 CI FAIL。 windows-build 在 main 上長期失敗（agent/config crate 使用 unix-only API，如 std::os::unix、Permissions::from_mode），非本次 commit（8eead3b2b SA-098 Keybindings PR 合入）引入的回歸，不阻擋 main 接續整合與出版。本單結案。
