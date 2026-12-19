@@ -14,4 +14,4 @@
 
 ## Reply
 
-**Received:** SA-090 Redo（Task ID SA-090，狀態 Redo，Medium，lead flow line；backlog line 134 已標 Redo，commit 11dc5bf3d）。已確認 docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。lead 已以 herdr 回覆 PM Received（pane wD:pW，state_change_seq 30713）。**步驟 3 暫緩：** swe 已達上限 4/4，無法立即建立新 swe tab；等待推進器關 tab 後以新 swe 分支重新派工 SA-090（分支 SA-090-redo-swe-20261840，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-090-redo-swe-20261840 已建立，HEAD d8aa780a8）。
+**Received:** SA-090 Redo（Task ID SA-090，狀態 Redo，Medium，lead flow line；backlog line 134 已標 Redo，commit 11dc5bf3d）。已確認 docs/acceptance/SA-090.md ACCEPTANCE FAIL（4 個 AC 全❌，setup-token 子命令未實作）。lead 已以 herdr 回覆 PM Received（pane wD:pW，state_change_seq 30713）。**步驟 3 已完成（由另一個 swe 透過 PR #395 合入 main）：** PR #395 (3162809972e4) 已合入 main，報告 docs/test-reports/SA-090-redo.md；backlog SA-090 已從 Redo 改為 Deployed。worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-090-redo-swe-20261840（分支 SA-090-redo-swe-20261840，HEAD d8aa780a8）已由 push 規則 11 自動 commit，可由推進器清理。
