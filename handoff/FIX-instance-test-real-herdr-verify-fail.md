@@ -1,0 +1,10 @@
+**Task ID:** FIX-instance-test-real-herdr
+**來源：** 任務分支 `FIX-instance-test-real-herdr-swe-20261790` 的 PR #367 CI FAIL（run 50433236959）（head 7ffde8a44f059b2b5289c01c62001c144cb8492c），PR https://github.com/wusung/oh-my-moda/pull/367
+**失敗項目**：CI FAIL（run 50433236959）（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> CI NEWFAIL 1 ommd::commands::autocompact::tests::set_percent_writes_settings run=50433236959 base=50414178961
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open FIX-instance-test-real-herdr` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
