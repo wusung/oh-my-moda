@@ -58,7 +58,7 @@ fn set_percent_writes_settings() {
     let path = test_path();
     // 重寫一次含 context 與 model 的完整檔
     let mut context = Map::new();
-    context.insert("autocompact".to_string(), Value::String("disabled".to_string()));
+    context.insert("autoCompactWindow".to_string(), Value::String("disabled".to_string()));
     let mut model = Map::new();
     model.insert("name".to_string(), Value::String("ommd-test".to_string()));
     let mut root = Map::new();
