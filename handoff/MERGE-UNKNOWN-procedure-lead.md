@@ -49,3 +49,7 @@
 - 確認 git log --oneline main --grep 'MAIN-CI-fail-41b923d90cb2' 有輸出（2a8e8691 / 305bb0d6 / 895acfd8）
 - 確認 git worktree list 不含 MAIN-CI-fail-41b923d90cb2-swe-20261548
 - 確認本地不存在分支 MAIN-CI-fail-41b923d90cb2-swe-20261548（僅 remote，未操作）
+
+**Decision:** 經事實核對（triage 代 lead，2026-12-20），D-031 的合併單：無 D-031 worktree（`git worktree list | rg D-031` 無輸出），無本地分支（只剩 remotes/origin/D-031-swe-20261883，不操作遠端參照）；PR #420 已 MERGED（merge commit 68fb1b261），swe commit d1862ab7c 為 main 祖先；改動只在 scripts/（swe-ommd-start/reload/ensure.sh 偵測 `--task`），PR 說明標「純文件：是」，main 上沒有 crates 程式碼 commit，所以推進器判為 unknown。backlog D-031 為 Deployed，qa 驗收 PASS（52c8d53de）。判定作廢，移到 handoff/archive/（commit 9d28b0e7a），沒有本地分支可刪。**派給誰：** 無（已作廢，無須派工）**交接單路徑:** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/D-031-merge-platform.md **預計驗證方式:**
+- 確認 handoff/archive/D-031-merge-platform.md 存在、handoff/D-031-merge-platform.md 不存在
+- 確認 git log --oneline main --grep 'D-031' 有輸出（68fb1b261 / 6ed5dfa04 / 52c8d53de）
