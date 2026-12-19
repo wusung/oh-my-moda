@@ -368,11 +368,22 @@ ommd 新增 `update`（別名 `upgrade`）指令，用於查詢與更新 ommd �
 
 ### ommd setup-token 與 auth logout 子命令（SA-090 / REQ-079）
 
-`ommd setup-token` 建立長效用戶 token；`ommd auth logout` 撤銷並清除憑證（對應 REQ-079，AC-079-01～04）。
+`ommd setup-token` 儲存 moda 簽發的長效憑證，供非互動（`-p`）使用；`ommd auth logout` 清除本機憑證。ommd 不在本機產生 token，也不向 moda 簽發或撤銷憑證。
 
-- `ommd setup-token`：未訂閱 Claude 訂閱時回 `setup-token requires a Claude subscription. No token was created.`，退碼 1，不建立任何 token 檔（AC-079-01）；訂閱時以安全亂數產生 32-byte token，寫入 `~/.ommd/token.json` 權限 0600，並將 token 印至 stdout（AC-079-02）。token 與 `auth login` 的 `~/.ommd/.credentials.json` 分離儲存。
-- `ommd auth logout`：清除憑證並併刪除 setup-token 檔，輸出 `已登出全部提供者`，退碼 0；重複執行冪等，回 `已是登出狀態`、退碼 0（AC-079-04 客戶端撤銷半）。
-- `--print` 非互動認證：未設定其他 API Key 時以 `setup_token` 載入的長效 token 作為 api_key 後援（AC-079-03 客戶端半；伺服器端 token 簽發／驗證與撤銷後 401 為後端相依，須 moda 後端配合，不在客戶端偽造伺服器回應）。
+- `ommd setup-token`：從 stdin 讀取憑證；在終端機上執行時改為不回顯輸入。不接受把憑證放在命令列參數（多出的參數會被拒絕），也不寫進日誌。
+- 寫檔前先以 `GET {端點}/v1/models` 帶該憑證驗證（端點沿用 settings／`OMMD_BASE_URL`）：
+  - 端點回非 2xx（含網路逾時、5xx）：報「憑證無效…未寫入任何檔案」，exit 1，不建立任何目錄或檔案。
+  - 驗證成功：寫入 `~/.ommd/token.json`（檔案 0600、目錄 0700），確認訊息不含憑證內容。
+- `-p`／`--print`：沒有設定其他 API Key 時，以長效憑證作為後援。若端點回 HTTP 401，顯示「長效憑證已失效（moda 端點回 HTTP 401），請重新執行 `ommd setup-token`。」並 exit 1。
+- `ommd auth logout`：清除憑證並一併刪除 `~/.ommd/token.json`，輸出 `已登出全部提供者`，exit 0；重複執行回 `已是登出狀態`，exit 0。
+- 注意：在不回顯輸入時按 Ctrl-C，終端機回顯不會自動還原，可執行 `stty echo` 恢復。
+
+```bash
+printf '%s' "$MODA_CREDENTIAL" | ommd setup-token   # 從 stdin 提供
+ommd setup-token                                    # 終端機上不回顯輸入
+ommd -p "hello"                                     # 無其他 API Key 時使用長效憑證
+ommd auth logout                                    # 清除
+```
 
 （對應 SA-090 / REQ-079 / AC-079-01～04）
 
