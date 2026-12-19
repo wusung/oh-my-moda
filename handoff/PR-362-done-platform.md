@@ -17,3 +17,5 @@
 **收尾完成：** 2026-12-19 10:32:10
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 SA-117 已合入 main（3959b17d79ca）。
+
+**稽核確認：** PR-362-done（SA-117）全部 7 步驟已完成：ci-result NOREGRESS（run 50405833781、build-test success、windows-build success）、docs/test-reports/SA-117.md 與 docs/qa/SA-117.md 追加 ## PR #362（純文件任務，不動 usage.md）、pathspec commit ed8dff103、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。commit 48c23294f。
