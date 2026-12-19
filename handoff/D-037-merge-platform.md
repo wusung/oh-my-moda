@@ -35,3 +35,5 @@ c2e17bc14 D-037: subagent 沿用父 agent model，tool_use 照主 agent 路徑�
 - SA-137.sh（以 cargo test 產出之 target/debug/ommd）：#2 PASS（subagent 請求數=2、收到 denyInsteadOfPrompting 拒絕、Agent output=SUBAGENT_TURN_CONTINUED）；#1、#3、#5、#6 PASS；#4 FAIL 屬 main 既有變動（c5ad76799..main 的 SA-254／D-009 後拒絕訊息為 `Write（denyInsteadOfPrompting：per-call approval required）`，不含 `(main_out.txt)`），非本單改動。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #438 2f449ea662ffd4ba9c6b85175d22977a7d5ee302（pr_merge.py）
