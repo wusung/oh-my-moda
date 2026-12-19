@@ -50,3 +50,5 @@ b35a6d97c SA-094: 實作 checkpoint 持久化與 create/list/restore 子命令
 不合併、不直接執行 gh、不 prompt platform；由推進器開 review tab 審查，merge-guard／CI／review 通過後由 pr-merge.sh 合併。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #391 142e19ccf5d7a93c702483e94162d1bc33c3ce1c（pr_merge.py）
