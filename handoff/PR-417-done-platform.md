@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 03:20:26
+**Done：** 2026-12-20 03:20:26
+
+CI NOREGRESS run=50525168376 base=50521769494 known=0；報告兩份檔尾追加 ## PR #417；docs/usage.md --remote-control-client 段落依 REQ-208 更新；commit c287f2747（3 檔）；先 rm worktree 內 /copy 測試暫存檔 ommd-copy-1-1797705694.md（內容 "clipboard content"），worktree 移除、`git branch -d` 成功（was 6722982ec）。herdr 通知 lead（wD:pT）逾時（timed out waiting for agent status），依規則不重複提交；未通知 coordinator。review 列出伺服器側既有缺陷（handle_connection locked_writer 死鎖、slash 回應不送出、多行回應錯位、交握無逾時）供 lead 後續開單。

@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 03:23:23
+**Done：** 2026-12-20 03:23:23
+
+CI NOREGRESS run=50526354896 base=50524611899 known=0；兩份報告新建；docs/usage.md 新增 deniedMcpServers 段落；commit c7e70e299（3 檔）；先 rm worktree 內 /copy 測試暫存檔 ommd-copy-1-1797706379.md，worktree 移除、`git branch -d` 成功（was 6115dd22a）。herdr 通知 lead（wD:pT）已送達（state_change_seq=31955）；未通知 coordinator。review 兩點紀錄（AC-115-01 字串格式 vs 物件格式待 SA 更新；project 層格式錯誤 fail-closed 可讓 ommd 無法啟動）交 lead 評估。

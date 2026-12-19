@@ -4,7 +4,7 @@
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261885
 **Head：** 85f4575330a4382af766a66042f7cfc3bb0d8ffe
 **標題：** SA-095: handle /output-style locally in --print (FR-075-07)
-**開立：** task_pr.py 2026-12-20 03:15:35（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 03:18:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 ## 改了什麼（REQ-075 FR-075-07，修 PM 判定 FAIL #1-1c）
