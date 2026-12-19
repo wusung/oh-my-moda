@@ -12,3 +12,20 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因：** backport 分支 `4f380dbf7dc7-backport-v0.8.0` 基底不合規。該分支基於舊的 `4f380dbf7`（SA-070 backlog exclude merge）開出，HEAD = `31a707ef6`，而目前基底是 `v0.8.0-rc.2`＝`ea688b711`（`release/v0.8.0` HEAD）。`git merge-base 31a707ef6 ea688b711`＝`106ba9f35`，證明舊 backport 分支不是從 `ea688b7` 開出。release.sh `--seal` 檢查失敗（merge-base 與基底不符），導致 v0.8.0-rc.3 出版失敗。主執行檔未變動（0.8.0-rc.2）。
+
+**歸屬：** 出版流程／backport 分支基底問題，非 ommd 程式缺陷。不需修改 ommd 原始碼。
+
+**已採取行動：**
+1. `backport-register.sh SA-008 0.8.0`：從 `v0.8.0-rc.2`（`ea688b711`）建立新 backport 分支 `SA-008-backport-v0.8.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-008-backport-v0.8.0`（HEAD = `ea688b711`）。
+2. 建立派工交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`，派 rel-swe-20261869（tab label `rel-swe-20261869`，REL_CAP 名額，不佔 swe CAP）。
+
+**後續步驟（需 rel-swe / lead 執行）：**
+3. rel-swe-20261869 在 worktree 做讓本線恢復的最小修正並 commit（`--seal` 要求 `head != base`，必須有新 commit；不寫合併單、不合併 main；不改 `.github/`、`scripts/`，無整檔變動）。
+4. 執行 `backport-register.sh --seal SA-008-backport-v0.8.0` 封存（lead 協助若需 `--allow-sensitive`）。
+5. release.sh 下一輪合併封存的 backport 分支，v0.8.0-rc.3 出版恢復。
+
+**交接單絕對路徑：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.3-triage.md`
+
+**預計驗證方式：** `backport-register.sh --seal` 回傳 `BACKPORT OK`；release.sh 下一輪從 v0.8.0-rc.2 基底合併 `SA-008-backport-v0.8.0`，v0.8.0-rc.3 出版 PASS。
