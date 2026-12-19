@@ -13,3 +13,11 @@
 - `d018_input_echo`：併行 pty 載重下偶發失敗，單独執行通過，預先存在。
 
 **接受標準驗證**：`cargo test --workspace --no-fail-fast` 0 失敗；`ls /tmp | rg -c '^ommd-'` 在本次 `cargo test` 執行後不增加（新測試皆用 TempDir 自動清理；舊累積的 `/tmp/ommd-*` 非本任務刪除範圍）。
+
+## 2026-12-19 swe-20261791
+
+**結果**：merge-guard 以「crates/ 淨刪 573 行（新增 457）」退回 PR #364，點名 instance.rs(-36)、claudemd_injection.rs(-46)、sa201_paste_collapse.rs(-42)。查核：main 僅比分支基準 d33d6aa7a 多 2 個未碰 crates/ 的 commit，三檔減行皆為以 `tempfile::TempDir` / `OnceLock<TempDir>` 取代固定前綴 `temp_dir()` + 手動 tear-down 的合法重構，未蓋掉主幹程式碼。本輪無程式碼修改，僅補 PR 說明「大量刪除」理由並重送同一張 PR。
+
+**根因**：退回非測試失敗（`cargo test --workspace --no-fail-fast` 0 失敗），而是刪行超過 150 行觸發 merge-guard；既有筆記已說明減行原因，但 PR 說明未補「**大量刪除：** <理由>」，故被擋下。
+
+**教訓**：`crates/` 淨刪超過 150 行時必須在 PR 說明寫「**大量刪除：** <理由>」；main 有新 commit 時，先確認 `git diff main HEAD -- crates/` 是否觸及本任務檔案，再判斷減行是否屬合法重構。
