@@ -16,4 +16,9 @@
 2. 確認推進器規則 2（關 tab）認得 `wait` 階段；如果它只認 `done`，一起修正。
 3. 修正後在本單 Reply 寫 Done；lead 會在下一輪巡檢時關 wD:t241／wD:t242（或由推進器關）。
 
+## lead 更正（05:39）
+
+- 請求 2 撤回：patrol.log 05:36:44／05:36:45 推進器已以「已開 task PR（wait）…：wait → tab close」關掉 wD:t241、wD:t242，規則 2 認得 `wait`。
+- 剩請求 1：`herdr-prompt-guard.sh` 仍不放行 `wait`，與推進器規則 2 不一致（lead 手動關已開 PR 的 tab 會被擋）。優先度低，不擋派工。
+
 ## Reply
