@@ -1,11 +1,11 @@
-//! CLAUDE.md hierarchy loading and injection (REQ-008 / FR-008-01..08).
+//! AGENTS.md hierarchy loading and injection (REQ-008 / FR-008-01..08).
 //!
 //! Hierarchy (fixed order, pure concatenation, no override semantics):
-//!   1. user    — `<home>/.claude/CLAUDE.md`
-//!   2. project — `<root>/CLAUDE.md`
-//!   3. project — `<root>/.claude/CLAUDE.md`
-//!   4. local   — `<root>/CLAUDE.local.md`
-//!   5. local   — `<root>/.claude/CLAUDE.local.md`
+//!   1. user    — `<home>/.claude/AGENTS.md`
+//!   2. project — `<root>/AGENTS.md`
+//!   3. project — `<root>/.claude/AGENTS.md`
+//!   4. local   — `<root>/AGENTS.local.md`
+//!   5. local   — `<root>/.claude/AGENTS.local.md`
 //!
 //! `<root>` is the nearest ancestor of the cwd that contains a `.git`
 //! entry (file or directory; worktrees use a `.git` file). If none is
@@ -18,19 +18,19 @@
 //!
 //! Each loaded layer is wrapped in a marker pair (FR-008-08):
 //!   `<!-- <tag>: <absolute path> -->` ... `<!-- /<tag> -->`
-//! where `<tag>` is `user CLAUDE.md` / `project CLAUDE.md` /
-//! `project .claude/CLAUDE.md` / `local CLAUDE.local.md` /
-//! `local .claude/CLAUDE.local.md`.
+//! where `<tag>` is `user AGENTS.md` / `project AGENTS.md` /
+//! `project .claude/AGENTS.md` / `local AGENTS.local.md` /
+//! `local .claude/AGENTS.local.md`.
 //!
 //! Injected content is the raw file content (UTF-8 decoded, byte-for-byte,
 //! no truncation, no summarization — NFR-008-03).
 
 use std::path::{Path, PathBuf};
 
-/// One layer of the CLAUDE.md hierarchy, in injection order.
+/// One layer of the AGENTS.md hierarchy, in injection order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaudeMdLayer {
-    /// Marker tag, e.g. `user CLAUDE.md`. Used in the `<!-- ... -->` markers.
+    /// Marker tag, e.g. `user AGENTS.md`. Used in the `<!-- ... -->` markers.
     pub tag: &'static str,
     /// Absolute path of the candidate file.
     pub path: PathBuf,
@@ -40,11 +40,11 @@ pub struct ClaudeMdLayer {
 pub fn hierarchy(cwd: &Path, home: &Path) -> Vec<ClaudeMdLayer> {
     let root = find_project_root(cwd);
     vec![
-        ClaudeMdLayer { tag: "user CLAUDE.md", path: home.join(".claude").join("CLAUDE.md") },
-        ClaudeMdLayer { tag: "project CLAUDE.md", path: root.join("CLAUDE.md") },
-        ClaudeMdLayer { tag: "project .claude/CLAUDE.md", path: root.join(".claude").join("CLAUDE.md") },
-        ClaudeMdLayer { tag: "local CLAUDE.local.md", path: root.join("CLAUDE.local.md") },
-        ClaudeMdLayer { tag: "local .claude/CLAUDE.local.md", path: root.join(".claude").join("CLAUDE.local.md") },
+        ClaudeMdLayer { tag: "user AGENTS.md", path: home.join(".claude").join("AGENTS.md") },
+        ClaudeMdLayer { tag: "project AGENTS.md", path: root.join("AGENTS.md") },
+        ClaudeMdLayer { tag: "project .claude/AGENTS.md", path: root.join(".claude").join("AGENTS.md") },
+        ClaudeMdLayer { tag: "local AGENTS.local.md", path: root.join("AGENTS.local.md") },
+        ClaudeMdLayer { tag: "local .claude/AGENTS.local.md", path: root.join(".claude").join("AGENTS.local.md") },
     ]
 }
 
@@ -100,7 +100,7 @@ pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
         match std::fs::read_to_string(&layer.path) {
             Ok(content) => blocks.push(render_layer(layer.tag, &layer.path, &content)),
             Err(e) => warnings.push(format!(
-                "ommd: warning: cannot read CLAUDE.md layer '{}' at {}: {}",
+                "ommd: warning: cannot read AGENTS.md layer '{}' at {}: {}",
                 layer.tag,
                 layer.path.display(),
                 e
