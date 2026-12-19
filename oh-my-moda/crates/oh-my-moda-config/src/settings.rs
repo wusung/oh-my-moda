@@ -7,9 +7,11 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod checkpoint;
 mod context;
 mod worktree;
 pub use crate::auto_mode::{AutoModeRule, AutoModeSettings, default_auto_mode_settings};
+pub use checkpoint::CheckpointSettings;
 pub use context::ContextSettings;
 pub use worktree::WorktreeSettings;
 use crate::model_policy::{DefaultResolution, ModelPolicy};
@@ -118,6 +120,9 @@ pub struct Settings {
     /// Context management configuration
     #[serde(default)]
     pub context: ContextSettings,
+    /// Checkpoint configuration (REQ-074：檢查點建立、列表、還原）。
+    #[serde(default)]
+    pub checkpoint: CheckpointSettings,
     /// Worktree configuration (REQ-189).
     #[serde(default)]
     pub worktree: WorktreeSettings,
@@ -181,6 +186,7 @@ impl Default for Settings {
             hooks: HooksSettings::default(),
             skills: SkillsSettings::default(),
             context: ContextSettings::default(),
+            checkpoint: CheckpointSettings::default(),
             worktree: WorktreeSettings::default(),
             sandbox: SandboxSettings::default(),
             permissions_fail_closed: false,
@@ -899,6 +905,7 @@ impl Settings {
         let hooks = section!("hooks", HooksSettings);
         let skills = section!("skills", SkillsSettings);
         let context = section!("context", ContextSettings);
+        let checkpoint = section!("checkpoint", CheckpointSettings);
         let worktree = section!("worktree", WorktreeSettings);
         let sandbox = section!("sandbox", SandboxSettings);
         let auto_mode = section!("autoMode", AutoModeSettings);
@@ -916,6 +923,7 @@ impl Settings {
             hooks,
             skills,
             context,
+            checkpoint,
             worktree,
             sandbox,
             auto_mode,

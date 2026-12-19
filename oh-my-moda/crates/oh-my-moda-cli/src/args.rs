@@ -3,6 +3,7 @@ use crate::commands::args::agent_prompt::AgentPromptArgs;
 use crate::commands::args::forward_subagent::ForwardSubagentArgs;
 use crate::commands::auth::AuthCommands;
 use crate::commands::background::BackgroundCommands;
+use crate::commands::checkpoint::CheckpointArgs;
 use crate::commands::mcp::McpCommands;
 use crate::commands::purge::PurgeArgs;
 use serde_json;
@@ -555,6 +556,8 @@ pub(crate) enum Commands {
     /// Manage background sessions (REQ-062)
     #[command(subcommand)]
     Background(BackgroundCommands),
+    /// 建立／列出／還原檔案檢查點（REQ-074）。
+    Checkpoint(CheckpointArgs),
     /// Diagnose installation health (REQ-065).
     Doctor,
     /// Purge local project data (REQ-069).
