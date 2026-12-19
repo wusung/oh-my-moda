@@ -22,6 +22,8 @@ A2. 多分支共同失敗（2026-12-19：main 的 instance 測試有跨 process 
    SHARED_BRANCHES 個不同分支失敗 → 視為 main 共同失敗：PR WAIT「多分支共同失敗…等 main 修好」（不退回、不寫 verify-fail、不算輪數、不通知作者），
    記 .pump/main-broken-<n>（main 欄寫 shared）、寫／追加 handoff/CI-shared-fail-lead.md（同一張單：已列過的 run 不重複追加）。
    其他分支修好（併 main 重推後最新 run 不再失敗）或超過 SHARED_HOURS → 不再成立，照舊退回並附 green_hint。
+   WAIT 期間 main 已前進（origin/main 在失敗 run 建立後有 PR 沒有的 merge commit）→ shared_recheck.maybe 併 origin/main
+   （merge-tree＋commit-tree）重推 PR 分支（push-remote.sh --branch，不 force）觸發新 CI（2026-12-19 #384：head 不變就永遠 WAIT；判定見 shared_recheck.py 檔頭）。
 B. MAIN-CI-fail 修正單自動開 worktree、優先派：
    fix-worktree <ID> <label>：ID 為 MAIN-CI-fail-<sha> 時從 origin/main 開 <ROOT>-wt/<ID>-<label>（分支 <ID>-<label>，--no-track），印路徑
      （swe-fix-start.sh 找不到既有 worktree 時呼叫；swe 名額可超過 CAP 1 個，見 swe-fix-start.sh）。
@@ -50,6 +52,7 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))   # -I 不含腳本目錄
 import pr_lib as L  # noqa: E402
+import shared_recheck  # noqa: E402
 
 MAIN_TTL = 120
 FIX_RETRY = 300
@@ -217,8 +220,9 @@ def pr_wait(ctx, n, head, pr_out, write=True, now=None):
                 pass
             ctx.log("pr", f"PR #{n}（head {head[:7]}）CI 失敗與 {'其他分支共同失敗' if shared else 'main ' + sha[:12]}（run {run}）相同 → WAIT，不退回：{L.safe_text(last, 200)}")
     if shared:
+        r = shared_recheck.maybe(ctx, n, head, pr_out, lambda: _repo(ctx), now=now) if write else ""   # main 已前進 → 併 origin/main 重推
         return (f"CI 失敗為多分支共同失敗（{shared[1]}；main CI 可能因只改文件略過 cargo test 而看不到），不是此 PR 的錯，"
-                f"不必在分支修：等 main 修好後自動重新判定（handoff/{SHARED_TICKET}）")
+                f"不必在分支修：main 有新合入後推進器自動併 origin/main 重推、重新判定（handoff/{SHARED_TICKET}）" + (f"；{r}" if r else ""))
     return f"CI 失敗與 main 相同（main {sha[:12]} 壞了，run {run}；等 main 修好後自動重新判定）"
 
 

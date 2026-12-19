@@ -221,8 +221,10 @@ class Shared(Base):
     def go(self, j, fails, write=True):
         ci = lambda cmd, *a, **k: REAL_RUN(cmd, *a, **k) if cmd[0] == "git" else (1, "".join(f"FAILED {t}\n" for t in fails[cmd[3][0]]) + "CI FAIL 1 tests=1 x\n", "")
         with mock.patch.dict(os.environ, {"CI_REPO": "me/r"}), mock.patch.object(M, "main_state", return_value={"status": "pass"}), \
-                mock.patch.object(L, "run_json", return_value=j), mock.patch.object(L, "run", side_effect=ci) as r:
+                mock.patch.object(L, "run_json", return_value=j), mock.patch.object(L, "run", side_effect=ci) as r, \
+                mock.patch.object(M.shared_recheck, "maybe", return_value="") as rc:
             w = M.pr_wait(self.ctx, 351, "1" * 40, self.PR, write=write, now=self.NOW)
+        self.assertEqual(rc.call_count, int(bool(w) and write), "只在寫入模式、判為共同失敗時重新判定")
         return w, [c[0][0] for c in r.call_args_list]
 
     def test_shared_wait_ticket_dedup(self):
