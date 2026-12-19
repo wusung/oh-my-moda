@@ -1,40 +1,33 @@
 **Task ID:** SA-095
-**PR:** #374 https://github.com/wusung/oh-my-moda/pull/374
-**分支：** SA-095-swe-20261807
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261807
-**Head：** d31b15be25fbd54f42bf4bf6d77522d2120ef768
-**標題：** SA-095 /copy [N] 剪貼簿斜線命令（REQ-095）
-**開立：** task_pr.py 2026-12-19 13:17:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #414 https://github.com/wusung/oh-my-moda/pull/414
+**分支：** SA-095-swe-20261876
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261876
+**Head：** e5f98ed10a976c0f6191388e1207d8fe346343fc
+**標題：** Redo：/copy 程式碼已就緒於 main，驗收失敗歸因部署滯後
+**開立：** task_pr.py 2026-12-20 02:10:33（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-095 Output style 實作修正（重推 PR #345）。
+SA-095 Redo（驗收失敗退回）
+
+- Task ID：SA-095
+- 分支：SA-095-swe-20261876
+- Worktree：/home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261876
+- 派工單：handoff/SA-095-swe-20261876.md
+- git log --oneline main..HEAD：
+  e5f98ed10 SA-095: Redo 筆記，記錄驗收 FAIL 根因為已部署 ommd 二進位未含 /copy 實作；程式碼與 main 同版且本機 cargo check/test 全通過
 
 **純文件：** 是
 
-## 本次修正
-經本機重複確認：SA-095 三項實作缺陷（verify-fail.md）均已於 main 修正，並已透過 f661fbf4e 併入本分支；本分支相對 main 無額外 crates/ 代碼變更，故本次僅補齊 swe 筆記，無程式碼 diff。
-1. OutputStyleSet::selected() 使用 find_exact（大小寫敏感），設定值拼錯退回 Default，不報錯（AC-075-02 / REQ-075 §5）。
-2. Agent::new 建立 OutputStyleSet 時已從 settings.output_style 種子 selected（FR-075-05 / AC-075-02）。
-3. system_prompt_parts 依 keep_coding_instructions 與 source 移除/保留內建 SWE 指令；內建風格不受影響（AC-075-06）。
-本次提交僅 docs/notes/swe/SA-095.md：補寫 `## 2026-12-19 swe-20261760` 節（結果、根因、教訓）。
+## 退回原因與對應
+驗收檔 docs/acceptance/SA-095.md：AC-095-01/02/04 判 ❌、AC-095-03/05 判 ⏭，PM 2026-12-19 判定 ACCEPTANCE FAIL。退回原因：黑箱驗收腳本驅動的已部署 ommd（@ ea688b711，2026-12-20 重驗）未包含 d31b15be2 後的 /copy 實作，模型將 /copy 當自然語言，無複製行為；AC-095-05 需回應進行中佇列，本架構固有 ⏭。
 
-## 驗證（本機，2026-12-19）
+## 本輪修正
+本 worktree 程式碼與 main 同版，已完整實作 /copy（copy_command.rs：剪貼簿寫入、無剪貼簿時 w 寫檔降級、互動式選擇器；slash_commands.rs：/copy 分派）與 REQ-075 輸出樣式（output_style.rs：find_exact 大小寫敏感 settings 比對、失敗退回 Default；agent.rs：Agent::new 從 settings.output_style 種子 selected、system_prompt_parts 依 keep_coding_instructions 與 source 移除/保留內建 SWE 指令）。無 crates/ 程式碼須新增或修正。
+
+## 驗證（本機，2026-12-20）
 - cargo check --workspace --tests：通過（無 error；僅預先存在的 unrelated warning）。
-- cargo test --workspace --no-fail-fast：全部通過，0 failed。output_style.rs 15 測試 + agent.rs output_style 相關 3 測試皆 ok。
-
-## git log --oneline main..HEAD
-f5639e688 SA-095: 補齊 2026-12-19 swe-20261760 筆記；三項輸出樣式缺陷已合自 main，本機 cargo check/test 全通過
-f661fbf4e Merge branch 'main' into SA-095-swe-20261754
-7af5f1798 SA-095: 補齊輸出樣式修正筆記，確認三項實作缺陷已就緒
-e5952225c SA-095: 實作 Output style（輸出樣式）REQ-075
+- cargo test --workspace --no-fail-fast：全部通過，0 failed（copy_command 8、output_style 14、agent output_style 2 測試皆 ok）。
 
 ## 驗收條件
-- AC-075-02：outputStyle: "explanatory"（小寫拼錯）行為等同 Default；/output-style Explanatory 正確切換。
-- AC-075-05：切換到 Explanatory 後，工具呼叫權限提示行為未變更。
-- AC-075-06：keep-coding-instructions: false（預設）回應不含內建 SWE 指令約束；true 時保留。
-
-🤖 Generated with [Claude Code](https://claude.com/claude-code)
-
-**已合入：** PR #345 18fe6e1d02128f1ae850df767d3583a45a405d53（pr_merge.py）
-
-**已合入：** PR #374 4fd9927e7bb14d8234b04ecbded2cc446284e0bc（pr_merge.py）
+- AC-095-01/02/04：依賴已部署 ommd 更新為包含 /copy 實作後方可重驗（部署由 platform/triage 排程，非本 worktree 可修正）。
+- AC-095-03/05：⏭，需互動式選擇器送鍵與回應進行中佇列，本架構固有。
