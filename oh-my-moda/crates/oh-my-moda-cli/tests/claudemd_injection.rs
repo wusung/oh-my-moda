@@ -24,21 +24,15 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
-fn isolated_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-sa008-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-sa008-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -148,14 +142,15 @@ fn system_prompts(requests: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 ///   <base>/repo/CLAUDE.local.md        XYZZY-LOCAL-333
 ///   <base>/repo/.claude/CLAUDE.local.md XYZZY-DOTLOCAL-555
 struct Fixture {
+    _base: TempDir,
     home: PathBuf,
     repo: PathBuf,
 }
 
 fn build_fixture(tag: &str) -> Fixture {
     let base = isolated_dir(tag);
-    let home = base.join("home");
-    let repo = base.join("repo");
+    let home = base.path().join("home");
+    let repo = base.path().join("repo");
     std::fs::create_dir_all(home.join(".claude")).unwrap();
     std::fs::create_dir_all(repo.join(".claude")).unwrap();
     std::fs::create_dir_all(repo.join(".git")).unwrap();
@@ -168,12 +163,13 @@ fn build_fixture(tag: &str) -> Fixture {
         "XYZZY-DOTLOCAL-555\n",
     )
     .unwrap();
-    Fixture { home, repo }
+    Fixture { _base: base, home, repo }
 }
 
-fn base_command(tag: &str, base_url: &str, home: &Path, cwd: &Path) -> Command {
+fn base_command(tag: &str, base_url: &str, home: &Path, cwd: &Path) -> (Command, TempDir) {
     let sessions = isolated_dir(&format!("{tag}-sessions"));
-    base_command_with_sessions(base_url, home, cwd, &sessions)
+    let cmd = base_command_with_sessions(base_url, home, cwd, sessions.path());
+    (cmd, sessions)
 }
 
 fn base_command_with_sessions(base_url: &str, home: &Path, cwd: &Path, sessions: &Path) -> Command {
@@ -193,8 +189,8 @@ fn base_command_with_sessions(base_url: &str, home: &Path, cwd: &Path, sessions:
 }
 
 fn run_print(tag: &str, fx: &Fixture, port: u16) -> std::process::Output {
-    base_command(tag, &format!("http://127.0.0.1:{port}"), &fx.home, &fx.repo)
-        .args(["--print", "marker 測試"])
+    let (mut cmd, _sessions) = base_command(tag, &format!("http://127.0.0.1:{port}"), &fx.home, &fx.repo);
+    cmd.args(["--print", "marker 測試"])
         .output()
         .expect("spawn ommd")
 }
@@ -247,22 +243,23 @@ fn ac008_01_print_injects_all_layers() {
 #[test]
 fn ac008_02_all_layers_missing_exits_zero() {
     let base = isolated_dir("ac02");
-    let home = base.join("home");
-    let repo = base.join("repo");
+    let home = base.path().join("home");
+    let repo = base.path().join("repo");
     std::fs::create_dir_all(home.join(".claude")).unwrap();
     std::fs::create_dir_all(repo.join(".git")).unwrap();
-    let fx = Fixture { home, repo };
+    let fx = Fixture { _base: base, home, repo };
 
     let (port, _requests) = start_scripted_mock(vec![text_response("PONG")]);
-    let output = base_command(
+    let (mut cmd, _sessions) = base_command(
         "ac02",
         &format!("http://127.0.0.1:{port}"),
         &fx.home,
         &fx.repo,
-    )
-    .args(["--print", "reply with exactly: PONG"])
-    .output()
-    .expect("spawn ommd");
+    );
+    let output = cmd
+        .args(["--print", "reply with exactly: PONG"])
+        .output()
+        .expect("spawn ommd");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert_eq!(
@@ -350,7 +347,7 @@ fn ac008_04_session_load_injects() {
         &format!("http://127.0.0.1:{port1}"),
         &fx.home,
         &fx.repo,
-        &sessions,
+        sessions.path(),
     )
     .args(["--session-id", uuid, "--print", "marker 測試"])
     .output()
@@ -362,7 +359,7 @@ fn ac008_04_session_load_injects() {
         &format!("http://127.0.0.1:{port2}"),
         &fx.home,
         &fx.repo,
-        &sessions,
+        sessions.path(),
     )
     .args(["--session-id", uuid, "--print", "marker 測試"])
     .output()
@@ -428,6 +425,7 @@ fn ac008_05_injection_order() {
 fn ac008_06_memory_list_prints_memory_md() {
     let home = isolated_dir("ac06-home");
     let mem_dir = home
+        .path()
         .join(".claude")
         .join("projects")
         .join("myproj")
@@ -437,7 +435,7 @@ fn ac008_06_memory_list_prints_memory_md() {
     std::fs::write(mem_dir.join("MEMORY.md"), index).unwrap();
 
     let output = Command::new(BIN)
-        .env("HOME", &home)
+        .env("HOME", home.path())
         .env_remove("OMMD_MEMORY_DIR")
         .args(["memory", "list", "--project", "myproj"])
         .output()
@@ -456,6 +454,7 @@ fn ac008_06_memory_list_prints_memory_md() {
 
     // Fallback: no MEMORY.md -> scan files and emit CC-format lines.
     let mem_dir2 = home
+        .path()
         .join(".claude")
         .join("projects")
         .join("myproj2")
@@ -467,7 +466,7 @@ fn ac008_06_memory_list_prints_memory_md() {
     )
     .unwrap();
     let output2 = Command::new(BIN)
-        .env("HOME", &home)
+        .env("HOME", home.path())
         .env_remove("OMMD_MEMORY_DIR")
         .args(["memory", "list", "--project", "myproj2"])
         .output()
@@ -492,30 +491,32 @@ fn ac008_07_three_paths_inject_identically() {
 
     // Path 1: --print
     let (port1, req1) = start_scripted_mock(vec![text_response("ok")]);
-    let out1 = base_command(
+    let (mut cmd1, _sessions1) = base_command(
         "ac07a",
         &format!("http://127.0.0.1:{port1}"),
         &fx.home,
         &fx.repo,
-    )
-    .args(["--print", "marker 測試"])
-    .output()
-    .expect("spawn ommd --print");
+    );
+    let out1 = cmd1
+        .args(["--print", "marker 測試"])
+        .output()
+        .expect("spawn ommd --print");
     assert!(out1.status.success());
 
     // Path 2: interactive loop with piped stdin (stdin is not a TTY, so the
     // process would exit 2 without --interactive; the flag is the supported
     // way to drive the interactive loop non-interactively).
     let (port2, req2) = start_scripted_mock(vec![text_response("ok")]);
-    let mut child = base_command(
+    let (mut cmd2, _sessions2) = base_command(
         "ac07b",
         &format!("http://127.0.0.1:{port2}"),
         &fx.home,
         &fx.repo,
-    )
-    .arg("--interactive")
-    .spawn()
-    .expect("spawn ommd --interactive");
+    );
+    let mut child = cmd2
+        .arg("--interactive")
+        .spawn()
+        .expect("spawn ommd --interactive");
     child
         .stdin
         .as_mut()
@@ -532,15 +533,16 @@ fn ac008_07_three_paths_inject_identically() {
     // Path 3: session load (`--session-id`) + --print
     let (port3, req3) = start_scripted_mock(vec![text_response("ok")]);
     let uuid = "123e4567-e89b-12d3-a456-426655440001";
-    let out3 = base_command(
+    let (mut cmd3, _sessions3) = base_command(
         "ac07c",
         &format!("http://127.0.0.1:{port3}"),
         &fx.home,
         &fx.repo,
-    )
-    .args(["--session-id", uuid, "--print", "marker 測試"])
-    .output()
-    .expect("spawn ommd --session-id");
+    );
+    let out3 = cmd3
+        .args(["--session-id", uuid, "--print", "marker 測試"])
+        .output()
+        .expect("spawn ommd --session-id");
     assert!(out3.status.success());
 
     // REQ-197-03：系統提示詞會注入 scratchpad 說明段，其中的 session UUID

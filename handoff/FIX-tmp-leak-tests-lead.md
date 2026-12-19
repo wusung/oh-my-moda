@@ -13,4 +13,10 @@
 已累積的舊目錄清理屬於刪除操作，由 coordinator 請使用者核准後執行。
 **Acceptance Criteria:** 跑完一次 `cargo nextest run --workspace` 後，`ls /tmp | rg -c '^ommd-'` 不增加。
 
-## Reply
+## Reply（lead 裁決，2026-12-19）
+
+**裁決：** 採用「每個測試 process 以 pid+timit 命名獨立 temp dir，並確保 Drop 清理」的修法；`/tmp/clippy-repro`（4.6G，2026-12-16 建立）先保留，由 coordinator 與使用者確認後再刪除（刪除屬使用者資料操作，需核准）。FIX-instance-test-race 已在 PR #354（合入 main，merge commit a45adac96）將 `install_fake_herdr` 改為 pid+timit 命名獨立目錄，消除跨 process 暫存檔競態；其餘測試模組的 `/tmp/ommd-*` 暫存目錄尚未落實 TempDir/Drop 清理。
+
+**派工：** 開 swe-N（FIX-tmp-leak-tests 清理），分支 `swe-tmp-leak-tests`，逐一檢查 crates/oh-my-moda-cli/tests/ 與 crates/oh-my-moda-*/src/ 下的測試裝載，將 `temp_dir().join(固定前綴＋pid/亂數)` 改為 `tempfile::TempDir` 或確保 Drop 清理，使 `cargo nextest run --workspace` 後 `ls /tmp | rg -c '^ommd-'` 不增加。驗收：跑完一次 `cargo nextest run --workspace` 後，`ls /tmp | rg -c '^ommd-'` 不增加；commit 訊息含 Task ID；以 `task_pr.py open FIX-tmp-leak-tests` 開 task PR。
+
+**已合入參考：** FIX-instance-test-race 已合入 main（PR #354），可作為該 swe 的實作範本。

@@ -17,3 +17,5 @@
 **收尾完成：** 2026-12-19 10:39:19
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 SA-113 已合入 main（f3acf8e25c0c）。
+
+**稽核確認：** PR-363-done（SA-113）全部 7 步驟已完成：ci-result NOREGRESS（run 50431227065、build-test success、windows-build failure known issue）、docs/test-reports/SA-113.md 與 docs/qa/SA-113.md 新建並追加 ## PR #363、usage.md 新增 ommd autocompact [VALUE] 教學、pathspec commit 886af84e8、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。commit c225c7d97。

@@ -4,10 +4,16 @@ use super::*;
 use serde_json::{Map, Value};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// 每次呼叫都回傳不同的暫存檔路徑，避免平行執行時複用同一執行緒 ID 而造成
+/// 檔案被其他測試覆寫或殘留舊內容。
+static TEST_FILE_INDEX: AtomicU64 = AtomicU64::new(0);
 
 fn test_path() -> PathBuf {
+    let n = TEST_FILE_INDEX.fetch_add(1, Ordering::Relaxed);
     let id = format!("{:?}", std::thread::current().id());
-    std::env::temp_dir().join(format!("ommd-autocompact-test-{id}.json"))
+    std::env::temp_dir().join(format!("ommd-autocompact-test-{id}-{n}.json"))
 }
 
 fn read_auto_compact_window(path: &Path) -> Option<String> {
@@ -58,7 +64,7 @@ fn set_percent_writes_settings() {
     let path = test_path();
     // 重寫一次含 context 與 model 的完整檔
     let mut context = Map::new();
-    context.insert("autocompact".to_string(), Value::String("disabled".to_string()));
+    context.insert("autoCompactWindow".to_string(), Value::String("disabled".to_string()));
     let mut model = Map::new();
     model.insert("name".to_string(), Value::String("ommd-test".to_string()));
     let mut root = Map::new();

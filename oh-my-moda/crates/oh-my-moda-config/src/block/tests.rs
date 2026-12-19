@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use serde_json::json;
+use tempfile::TempDir;
 
 use crate::block::{block_decision_with_config, BlockConfig};
 use crate::permission::path_within;
@@ -10,17 +11,12 @@ fn json_args(path: &str) -> serde_json::Value {
 }
 
 /// 建立一個存在的暫存目錄當作 cwd，避免 canonicalize fail-closed 干擾測試。
-fn tmp_cwd() -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-block-test-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create temp cwd");
-    dir
+/// `TempDir` Drop 時自動 `remove_dir_all`，避免 /tmp 洩漏。
+fn tmp_cwd() -> TempDir {
+    tempfile::Builder::new()
+        .prefix("ommd-block-test-")
+        .tempdir()
+        .expect("create temp cwd")
 }
 
 fn cfg(reads: bool, writes: bool) -> BlockConfig {
@@ -45,7 +41,7 @@ fn read_outside_denied() {
         cfg(true, false),
         "read",
         &json_args("/etc/passwd"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -65,7 +61,7 @@ fn read_inside_allowed() {
         cfg(true, false),
         "read",
         &json_args("main.rs"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -80,7 +76,7 @@ fn write_outside_denied() {
         cfg(false, true),
         "write",
         &json_args("/tmp/evil.txt"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -97,7 +93,7 @@ fn write_inside_allowed() {
         cfg(false, true),
         "write",
         &json_args("main.rs"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -108,16 +104,16 @@ fn write_inside_allowed() {
 #[test]
 fn any_true_wins() {
     let cwd = tmp_cwd();
-    let msg = block_decision_with_config(cfg(true, false), "read", &json_args("/etc/passwd"), &cwd, None, None);
+    let msg = block_decision_with_config(cfg(true, false), "read", &json_args("/etc/passwd"), cwd.path(), None, None);
     assert!(msg.is_some());
-    let _ = block_decision_with_config(cfg(false, false), "read", &json_args("/etc/passwd"), &cwd, None, None);
+    let _ = block_decision_with_config(cfg(false, false), "read", &json_args("/etc/passwd"), cwd.path(), None, None);
 }
 
 /// 允許規則不穿透（block 優先於 allow）。
 #[test]
 fn allow_does_not_penetrate() {
     let cwd = tmp_cwd();
-    let msg = block_decision_with_config(cfg(true, false), "read", &json_args("/tmp/x"), &cwd, None, None);
+    let msg = block_decision_with_config(cfg(true, false), "read", &json_args("/tmp/x"), cwd.path(), None, None);
     assert!(msg.is_some());
 }
 
@@ -125,12 +121,12 @@ fn allow_does_not_penetrate() {
 #[test]
 fn settings_file_write_protected() {
     let cwd = tmp_cwd();
-    std::fs::create_dir_all(cwd.join(".claude")).expect("create .claude");
+    std::fs::create_dir_all(cwd.path().join(".claude")).expect("create .claude");
     let msg = block_decision_with_config(
         cfg(false, true),
         "write",
         &json_args(".claude/settings.json"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -147,7 +143,7 @@ fn unset_no_change() {
             "glob" => json!({ "pattern": "src/**/*.rs" }),
             _ => json_args("main.rs"),
         };
-        let msg = block_decision_with_config(cfg(false, false), tool, &args, &cwd, None, None);
+        let msg = block_decision_with_config(cfg(false, false), tool, &args, cwd.path(), None, None);
         assert_eq!(msg, None, "tool {tool} should not be blocked when unset");
     }
 }
@@ -160,7 +156,7 @@ fn canonicalize_fail_closed_denied() {
         cfg(false, true),
         "write",
         &json_args("/nonexistent-dir-xyz/file.txt"),
-        &cwd,
+        cwd.path(),
         None,
         None,
     );
@@ -177,7 +173,7 @@ fn memory_read_blocked() {
         cfg(true, false),
         "memory",
         &json!({ "conversation": "{}" }),
-        &cwd,
+        cwd.path(),
         None,
         Some(&mem),
     );
