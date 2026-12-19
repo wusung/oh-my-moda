@@ -899,6 +899,20 @@ instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda
 
 ommd 讀取 AGENTS.md 而非 CLAUDE.md 作為專案指令依據，依使用者明示要求執行（非對齊 Claude Code 例外）。
 
+啟動時依下列順序讀取五層 AGENTS.md 並注入 system prompt（不存在的層略過；project root 由 cwd 往上找 `.git` 決定）：
+
+| 順序 | 層 | 路徑 |
+|---|---|---|
+| 1 | user | `~/.claude/AGENTS.md` |
+| 2 | project | `<root>/AGENTS.md` |
+| 3 | project | `<root>/.claude/AGENTS.md` |
+| 4 | local | `<root>/AGENTS.local.md` |
+| 5 | local | `<root>/.claude/AGENTS.local.md` |
+
+- `AGENTS.local.md` 放個人、不進版控的指令。
+- 某層存在但讀不到（例如該路徑是目錄、無權限）時，stderr 印 `ommd: warning: cannot read AGENTS.md layer '<層>' at <路徑>: <錯誤>`，其餘層照常載入；警告不含檔案內容。
+- 不再讀取 CLAUDE.md／CLAUDE.local.md。
+
 （對應 SA-008）
 
 ### Vim mode 編輯引擎（SA-097）
