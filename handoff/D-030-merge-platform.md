@@ -2,29 +2,31 @@
 **PR:** #404 https://github.com/wusung/oh-my-moda/pull/404
 **分支：** D-030-swe-20261856
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-030-swe-20261856
-**Head：** 28097c3f7b43b750e40a77c90415293710339540
+**Head：** 8af42522659a139ffe18666765bf4f21f3a61173
 **標題：** D-030: swe-ommd task mismatch fix
-**開立：** task_pr.py 2026-12-19 23:15:14（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-19 23:43:15（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 Task ID: D-030
 分支: D-030-swe-20261856
 worktree: /home/ubuntu/Workspace/oh-my-moda-wt/D-030-swe-20261856/oh-my-moda
-派工單: handoff/D-030-swe-20261856.md
+派工單: handoff/D-030-swe-20261861.md
 
 ## 變更摘要
-修復 swe-ommd 派工／執行機制的 task/cwd 不匹配缺陷（D-030）。根因：session 記錄的 task 欄位僅從 cwd 推導（task_from_cwd），從未綁定到外部派發的指派 Task ID，導致 swe-ommd 常駐 tab 在錯誤 worktree（SA-207）啟動時，session 記錄 task=SA-207-swe-ommd，與使用者經 OMMD-WATCH 請求的 SA-060／SA-204 不符。
+CI lint 攔下 PR #404（run 50503647254，job=lint），合入 main 前被擋。module_lint 棘輪違規：app.rs::async_main 從基準 571 行增至 579 行（D-030 併入的 --task 綁定區塊），觸及「基準內項目變大即 FAIL」。
+
+本次修正：把 --task 覆寫、fail-closed 驗證與 session 存檔邏輯從 async_main 抽出為三個輔助函式（session_id_precedence_notes、bind_session_task、persist_session_record），async_main 579→542 行（基準 571 內），--task 綁定與 fail-closed 驗證行為不變。只修本任務的問題，未碰其他檔或功能。
 
 ## 修改內容
-- crates/oh-my-moda-cli/src/args.rs：新增 --task <TASK_ID> 旗標，將會話綁定到指派的任務 ID。
-- crates/oh-my-moda-cli/src/app.rs：--session-id 與 fork_session 路徑在寫入 session 記錄前以 --task 覆寫 task，並以 validate_task_correspondence fail-closed 驗證與 cwd 推導的 task 一致，不一致則拒絕（exit 2）。
-- crates/oh-my-moda-agent/src/session_task.rs：補上 task_from_cwd / task_compatible / validate_task_correspondence 單元測試。
-- scripts/swe-ommd-start.sh、swe-ommd-reload.sh、swe-ommd-ensure.sh：啟動／重載／確保 ommd 時皆傳入 --task。
+- oh-my-moda/crates/oh-my-moda-cli/src/app.rs：async_main 邏輯抽為輔助函式，579→542 行；消除 module_lint 行數退行。
+- docs/notes/swe/D-030.md：新增 2026-12-19 swe-20261861 輪度筆記（結果／根因／教訓）。
 
 ## 驗收條件
-- cargo check --workspace --tests：通過（0 error）
-- cargo test --workspace --no-fail-fast：session_task 與 cli session 測試皆通過（d018_input_echo 為終端機 PTY 環境相關失敗，與本次變更無關）
-- swe-ommd 機制可正確綁定指派的 Task ID 與 worktree，不再出現 task 與 cwd 不匹配。
+- cargo check --workspace --tests：通過（0 error）。
+- cargo test --workspace --no-fail-fast：全部通過（session_task 3 passed；cli session 測試皆 ok；未見 d018_input_echo PTY 失敗）。
+- module_lint：MODULE-LINT OK 322。
+- swe-ommd 機制（start/reload/ensure）皆已傳入 --task，與本次修正同一根因，行為不變。
 
 git log --oneline main..HEAD:
+8af425226 D-030: 將 app.rs async_main 邏輯抽為輔助函式，使 module_lint 行數回歸基準
 28097c3f7 D-030: swe-ommd 綁定指派 Task ID 與 worktree，防止 task/cwd 不匹配
