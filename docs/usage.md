@@ -743,3 +743,20 @@ ommd autocompact auto
 ```
 
 （對應 SA-113 / REQ-094）
+
+### ommd hooks 指令與 Interrupt hook 事件（對應 SA-118 / REQ-109）
+
+`ommd hooks` 列出可用的 hook 事件與其語義，目前支援 Interrupt 事件。
+
+- Interrupt：表示會話被中斷的 hook 事件。payload 欄位 source.type 為 person/session/system，並依情境帶入 channel、source_session、reason；缺欠時以「unknown」填補，不偽造資料。
+- Fail-open 語義：hook 失敗時只記錄警告、一律回傳 Allow，不恢復已中斷的 turn（FR-109-07）。
+- `ommd hooks` 列出 Interrupt 與其語義，符合 AC-109-06 的等效說明。
+
+端到端觸發（AC-109-01～04）需另一個整合工作補齊，本 PR 交付的是事件定義、payload 與 fail-open 執行能力。
+
+使用範例：
+```bash
+ommd hooks
+```
+
+（對應 SA-118 / REQ-109）
