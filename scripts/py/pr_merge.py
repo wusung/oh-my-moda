@@ -752,7 +752,7 @@ class Merge:
                 subprocess.Popen(["bash", str(ctx.root / "scripts" / "release.sh")], stdin=subprocess.DEVNULL, stdout=lf,
                                  stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
             r = f"出版已背景啟動：{r[len('RELEASE WOULD-RUN '):]}，結果見 {ctx.coord}/release-last.log 最後一行"
-        tid, rec = L.task_rid(self.B), L.task_record(ctx, self.B)
+        tid, rec = L.record_rid(ctx, self.B), L.task_record(ctx, self.B)
         wt = L.worktree_of(ctx, self.B)
         try:   # 紀錄比舊退回檔新：swe／合併單狀態機不再判「待修」（2026-12-10 B6）；沒有紀錄不憑空建立（會被當成積存合併單）
             if rec.exists():
