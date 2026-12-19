@@ -25,3 +25,5 @@
 - 第三種（lead 2026-12-20 03:58）：D-031 合入收尾後 worktree 與分支已移除，swe_facts swe-20261883 改回 `start`，要求 `git worktree add -b D-031-swe-20261883 … main` 重建＝對已合入任務重工。`start` 判斷前應先查 PR 紀錄 `**已合入：**`（→ wait／結案）。lead 已手動 `herdr tab close wD:t231` 釋放名額。
 
 ## Reply
+
+**Received（coordinator 2026-12-20）：** 已派背景子代理實作（分支 pr/swe-facts-stage-order；規則順序：已合入 > PR 紀錄 head 一致 > rejected-head／mtime；三種誤判各有 unittest）。PR 合入後於本單寫 Done。
