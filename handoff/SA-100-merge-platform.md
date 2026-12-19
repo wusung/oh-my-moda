@@ -1,31 +1,20 @@
 **Task ID:** SA-100
-**PR:** #370 https://github.com/wusung/oh-my-moda/pull/370
-**分支：** SA-100-swe-20261798
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261798
-**Head：** 042fec1d7abf347ba78605dc0ef6161dc9bbf2c7
-**標題：** SA-100 實作 /usage /cost /stats 用量與花費斜線命令（REQ-081）
-**開立：** task_pr.py 2026-12-19 12:15:09（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #385 https://github.com/wusung/oh-my-moda/pull/385
+**分支：** SA-100-swe-20261817
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261817
+**Head：** 291e06bd91813cd5be89469f028381eb3442c5b2
+**標題：** SA-100: 重構 usage.rs 為純函式回傳 String，支援斜線命令複用（REQ-081）
+**開立：** task_pr.py 2026-12-19 16:06:22（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
-SA-100: 修正 PR #370 CI 未過（autocompact 兩測試 NEWFAIL）
+Task ID: SA-100-swe-20261817
+Branch: SA-100-swe-20261817
+Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261817/oh-my-moda
+Handoff: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-100-swe-20261817.md
 
-Task ID: SA-100
-分支: SA-100-swe-20261798
-Worktree: /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261798
-交接單: /home/ubuntu/Workspace/oh-my-moda/handoff/SA-100-swe-20261802.md
-驗收條件: SA-100-merge-platform.md（PR #370 合入 main 前 CI 必須通過；不自行合併、不移除 worktree）
+改了哪些檔與原因：
+crates/oh-my-moda-cli/src/commands/usage.rs — 將 Session 區塊與 Prompt cache 行的輸出邏輯從直接 `println!` 重構為純函式回傳 String（`build_usage_section` / `build_usage_output`），並新增 `run_with_session(session_id, args) -> String` 供斜線命令／測試直接呼叫；`run()` 保持不變（讀取 OMMD_SESSION_ID 環境變數並列印）。此為行為保留的重構，不改變 CLI 輸出。
 
-本次修正與原因：
-CI 回報 ommd::commands::autocompact::tests::set_percent_writes_settings 與 show_window_default_when_no_settings NEWFAIL（SA-100-verify-fail.md）。本分支 diff 僅碰 usage.rs、dispatch.rs、usage/tests.rs，未碰 autocompact 或任何共用設定檔；本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 均通過，autocompact 兩測試單獨跑 25 輪亦皆通過，判斷為 CI 平行執行時測試暫存檔名複用所致的抖動。
+驗收條件：cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 通過，commands::usage::tests 12/12 全通過（含 AC-081-02 對應的 5 折定價、managed_pricing_factor_defaults_to_one、非互動 usage-credits 無網路請求）。
 
-修正：
-- oh-my-moda/crates/oh-my-moda-cli/src/commands/autocompact/tests.rs：test_path() 的暫存檔名加入遞增序號，每次呼叫產生不同檔名，消除平行/重複執行的名稱複用風險。
-- docs/notes/swe/SA-100.md：補寫 swe-20261802 輪次筆記（結果、根因、教訓；事實敘述，不寫自評）。
-
-git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261798 log --oneline main..HEAD：
-042fec1d7 SA-100: 強化 autocompact 測試暫存檔名唯一性，避免 CI 抖動
-dffc44cc9 oh-my-moda-cli: 實作 SA-100 /usage 用量與花費子命令（REQ-081）
-
-驗收條件：cargo check --workspace --tests 無 error；cargo test --workspace --no-fail-fast 中 autocompact 兩測試通過；CI PR #370 通過後由推進器以 pr-merge.sh 合併。
-
-**已合入：** PR #370 b23b501f7ba82229486bfa8e6857c599b16c5a2c（pr_merge.py）
+未做原因：REQ-081 列明的 Open Question（modelPricing 組織費率、usage 端點 429 last-known、plan breakdown 歸因資料來源、/clear 後 Session 歸零）由 PM／Lead 裁決，未自行實作；互動式 /usage 斜線命令因 oh-my-moda-agent 不得依賴 oh-my-moda-cli（會形成循環依賴），未在本 PR 加入，留待後續排程。
