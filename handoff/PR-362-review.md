@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-362-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 8050d67725ae0c8dcf12ab07e9dcbc761dd9d016
+**Review：** PASS
+
+SA-117：僅新增 docs/notes/swe/SA-117.md（+17／−0），純文件任務；PR 說明已標註「**純文件：** 是」，與先前 merge-guard FAIL 的退回原因已對齊。diff 無 crates/、scripts／hooks、.claude、.github、AGENTS.md、備份暫存檔、衝突標記或憑證，亦無與任務無關的改動。內容僅記錄 accept-program（REQ-108／AC-108-01～03）已於 SA-086／SA-104 時代提交至 main、本分支無程式碼缺口，以及根因與教訓；不新增、不刪除任何程式行為，不構成正確性缺陷。CI build／test／lint 與 merge-guard 由腳本另行判定；本判定僅就審查內容決定是否合入：PASS。

@@ -1384,7 +1384,7 @@ impl SettingsReport {
 /// managed settings 的路徑：`$OMMD_MANAGED_SETTINGS_FILE` 優先
 /// （舊名 `OMD_MANAGED_SETTINGS_FILE` 後備，命中時警告一次），
 /// 否則 `/etc/oh-my-moda/managed-settings.json`（存在時才採用）。
-fn resolve_managed_settings() -> Option<(String, PathBuf)> {
+pub(crate) fn resolve_managed_settings() -> Option<(String, PathBuf)> {
     if let Some(f) = crate::env::lookup_env("OMMD_MANAGED_SETTINGS_FILE") {
         return Some(("managed".to_string(), PathBuf::from(f)));
     }
@@ -1409,7 +1409,7 @@ fn is_user_claude_settings(path: &Path) -> bool {
 
 /// 使用者／專案層設定檔候選（依優先序），附 layer 標籤。
 /// user 層新增 `~/.ommd/settings.json`（優先）；`~/.claude/settings.json` 降為後備。
-fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
+pub(crate) fn candidate_settings_paths() -> Vec<(String, PathBuf)> {
     let mut out = Vec::new();
     // Custom settings file (from OMMD_SETTINGS_FILE) always has highest priority
     if let Some(file) = crate::env::lookup_env("OMMD_SETTINGS_FILE") {

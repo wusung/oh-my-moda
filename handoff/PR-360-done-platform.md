@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 07:09:17
+
+**稽核確認：** PR-360-done（SA-098）全部 7 步驟已完成：ci-result NOREGRESS（run 50405833781、build-test success、windows-build failure known issue）、docs/test-reports/SA-098.md 與 docs/qa/SA-098.md 追加 ## PR #360、pathspec commit ed8dff103、worktree remove + branch -d 成功、herdr 通知 lead wD:pT（state_change_seq 28929）、Reply 寫收尾完成時間。commit 327fa872c。

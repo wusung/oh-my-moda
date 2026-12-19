@@ -27,23 +27,17 @@ use std::net::TcpListener;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(20);
 const ANSWER: &str = "MOCK_ANSWER_154";
 
-fn isolated_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-d018-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated dir");
-    dir
+fn isolated_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-d018-{tag}-"))
+        .tempdir()
+        .expect("create isolated dir")
 }
 
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
@@ -136,10 +130,10 @@ impl PtySession {
         let sessions = isolated_dir(&format!("{tag}-sessions"));
 
         let mut envs: Vec<(String, String)> = vec![
-            ("HOME".into(), home.to_string_lossy().into_owned()),
+            ("HOME".into(), home.path().to_string_lossy().into_owned()),
             (
                 "OMD_SESSIONS_DIR".into(),
-                sessions.to_string_lossy().into_owned(),
+                sessions.path().to_string_lossy().into_owned(),
             ),
             ("ANTHROPIC_AUTH_TOKEN".into(), "test-fake-token".into()),
             ("NO_COLOR".into(), "1".into()),

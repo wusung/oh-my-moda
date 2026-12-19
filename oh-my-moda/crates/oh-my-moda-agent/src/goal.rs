@@ -17,6 +17,11 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+pub mod checkin;
+pub mod errors;
+pub mod evaluator;
+pub mod stall;
+
 /// Maximum condition length in characters (FR-091-01).
 pub const GOAL_MAX_CONDITION_CHARS: usize = 4000;
 
@@ -93,6 +98,19 @@ pub struct GoalState {
     pub checkin_minutes: u64,
     /// Number of proactive check-ins already sent this session.
     pub checkins_sent: u32,
+    /// Consecutive rounds without any tool use (stall guard, FR-091-08).
+    #[serde(default)]
+    pub idle_rounds: u32,
+    /// Tool-call count seen at the end of the previous round (FR-091-08).
+    #[serde(default)]
+    pub last_tool_calls: Option<usize>,
+    /// Automatic retries spent on the current failing round (FR-091-09).
+    #[serde(default)]
+    pub retries: u32,
+    /// Unix seconds since which the goal has been waiting on background work
+    /// (reset after every check-in, FR-091-07).
+    #[serde(default)]
+    pub waiting_since: Option<u64>,
 }
 
 impl Default for GoalState {
@@ -107,8 +125,24 @@ impl Default for GoalState {
             outcome: None,
             checkin_minutes: GOAL_DEFAULT_CHECKIN_MINUTES,
             checkins_sent: 0,
+            idle_rounds: 0,
+            last_tool_calls: None,
+            retries: 0,
+            waiting_since: None,
         }
     }
+}
+
+impl GoalState {
+    /// True while the goal is still being pursued (not yet resolved).
+    pub fn is_active(&self) -> bool {
+        matches!(self.status, GoalStatus::Active)
+    }
+}
+
+/// True when `goal` holds an active (unresolved) goal.
+pub fn is_active(goal: &Option<GoalState>) -> bool {
+    goal.as_ref().is_some_and(GoalState::is_active)
 }
 
 /// Result of attempting to set a goal.
@@ -156,7 +190,8 @@ pub fn elapsed_seconds(started_at: u64) -> u64 {
     now_unix().saturating_sub(started_at)
 }
 
-pub(crate) fn now_unix() -> u64 {
+/// Current Unix epoch seconds.
+pub fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -225,14 +260,8 @@ pub fn set_goal(goal: &mut Option<GoalState>, condition: String) -> GoalSetResul
     }
     *goal = Some(GoalState {
         condition,
-        status: GoalStatus::Active,
-        started_at: now_unix(),
-        rounds: 0,
-        tokens: 0,
-        last_reason: None,
-        outcome: None,
-        checkin_minutes: GOAL_DEFAULT_CHECKIN_MINUTES,
-        checkins_sent: 0,
+        checkin_minutes: checkin::checkin_minutes_from_env(),
+        ..GoalState::default()
     });
     GoalSetResult::Set
 }
@@ -253,18 +282,14 @@ pub fn resolve_goal(
         rounds: g.rounds,
         elapsed_seconds: elapsed_seconds(g.started_at),
     });
+    let condition = g.condition.clone();
     *goal = Some(GoalState {
-        condition: g.condition.clone(),
         status,
-        started_at: g.started_at,
-        rounds: g.rounds,
-        tokens: g.tokens,
-        last_reason: reason.clone(),
+        last_reason: reason,
         outcome,
-        checkin_minutes: g.checkin_minutes,
-        checkins_sent: g.checkins_sent,
+        ..g
     });
-    Some(g.condition)
+    Some(condition)
 }
 
 /// Drop the active goal entirely (user-initiated `/goal clear`, FR-091-06).
@@ -287,11 +312,16 @@ pub async fn evaluate(
     };
     let condition = g.condition.clone();
     let prompt = build_evaluation_prompt(&condition, conversation);
-    match model.generate(&prompt, None).await {
+    // FR-091-14：評估走 small fast model（OMMD_DEFAULT_HAIKU_MODEL 可覆寫），
+    // 評估器不帶任何工具（FR-091-04）。
+    let evaluator = evaluator::evaluator_model(model);
+    match evaluator.generate(&prompt, None).await {
         Ok(generation) => {
             let (verdict, reason) = parse_verdict(&generation.text);
             g.rounds = g.rounds.saturating_add(1);
-            g.tokens = g.tokens.saturating_add(generation.usage.map(|u| u.output_tokens).unwrap_or(0));
+            // NFR-091-01：評估 token（輸入＋輸出）單獨計量。
+            let spent = generation.usage.map(|u| u.input_tokens + u.output_tokens).unwrap_or(0);
+            g.tokens = g.tokens.saturating_add(spent);
             g.last_reason = Some(reason.clone());
             match verdict {
                 GoalVerdict::Met => {

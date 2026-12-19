@@ -1,6 +1,8 @@
 pub mod auto_mode;
+pub mod autocompact_window;
 pub mod block;
 pub mod env;
+pub mod hooks_gate;
 pub mod mcp;
 pub mod model_policy;
 pub mod output_style;

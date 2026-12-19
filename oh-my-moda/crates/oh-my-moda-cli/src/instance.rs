@@ -9,7 +9,7 @@ use regex::Regex;
 fn herdr_cmd() -> Command {
     match env::var("OMMD_HERDR_CMD") {
         Ok(cmd) if !cmd.is_empty() => Command::new(cmd),
-        _ => herdr_cmd(),
+        _ => Command::new("herdr"),
     }
 }
 

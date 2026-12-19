@@ -7,24 +7,18 @@
 use std::io::{Read, Write};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 const DEADLINE: Duration = Duration::from_secs(10);
 
 /// Isolated sessions dir per test process, so concurrent tests never share
 /// (and race on) the default session file under $HOME.
-fn isolated_sessions_dir(tag: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "ommd-eof-test-{}-{}-{}",
-        tag,
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::create_dir_all(&dir).expect("create isolated OMMD_SESSIONS_DIR");
-    dir
+fn isolated_sessions_dir(tag: &str) -> TempDir {
+    tempfile::Builder::new()
+        .prefix(&format!("ommd-eof-test-{tag}-"))
+        .tempdir()
+        .expect("create isolated OMMD_SESSIONS_DIR")
 }
 
 /// Wait for a child with a hard deadline; kill it if it does not exit.
@@ -51,7 +45,7 @@ fn interactive_eof_stdin_null_exits_zero() {
     let sessions_dir = isolated_sessions_dir("stdin-null");
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
-        .env("OMMD_SESSIONS_DIR", &sessions_dir)
+        .env("OMMD_SESSIONS_DIR", sessions_dir.path())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -83,7 +77,7 @@ fn interactive_eof_after_help_exits_zero() {
     let sessions_dir = isolated_sessions_dir("after-help");
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
-        .env("OMMD_SESSIONS_DIR", &sessions_dir)
+        .env("OMMD_SESSIONS_DIR", sessions_dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

@@ -4,16 +4,19 @@
 
 use std::io::Write;
 use std::process::{Command, Stdio};
+use tempfile::TempDir;
 
 const BIN: &str = env!("CARGO_BIN_EXE_ommd");
 
 #[test]
 fn non_tty_invalid_utf8_exits_with_explicit_error() {
-    let sessions_dir = std::env::temp_dir().join(format!("ommd-d020-{}", std::process::id()));
-    std::fs::create_dir_all(&sessions_dir).unwrap();
+    let sessions_dir = tempfile::Builder::new()
+        .prefix("ommd-d020-")
+        .tempdir()
+        .expect("create sessions dir");
     let mut child = Command::new(BIN)
         .args(["--interactive", "--prompt-suggestions", "false"])
-        .env("OMMD_SESSIONS_DIR", &sessions_dir)
+        .env("OMMD_SESSIONS_DIR", sessions_dir.path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

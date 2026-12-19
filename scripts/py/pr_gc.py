@@ -91,7 +91,7 @@ def stale_rejected(ctx, prs, labels, now):
         if not L.own_task_pr(p, me) or "review-fail" not in {x.get("name") for x in p.get("labels") or []}:
             continue
         n, br, h = p.get("number"), p.get("headRefName") or "", (p.get("headRefOid") or "")[:12]
-        tid = L.task_rid(br)
+        tid = L.record_rid(ctx, br)
         tk = tickets(ctx, tid)
         if any(f.name[len(tid) + 1:-3] in labels for f in tk):
             continue   # 有 swe tab 正在處理

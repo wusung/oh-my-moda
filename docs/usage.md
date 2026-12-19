@@ -724,3 +724,22 @@ ommd recap --session-id <uuid>
 ```
 
 （對應 SA-111 / REQ-092）
+
+### ommd autocompact [VALUE]（對應 SA-113 / REQ-094）
+
+`ommd autocompact [VALUE]` 顯示或設定自動壓縮視窗 `context.autoCompactWindow`，於下一次 compaction 生效。
+
+- `ommd autocompact`（無參數）：顯示目前視窗大小，不寫檔。
+- `ommd autocompact <VALUE>`：寫入 settings `context.autoCompactWindow`。支援 `tokens:<N>`（例如 `tokens:200000`）、純數字、`50%` 百分比、`0`（關閉）、`auto`（還原預設 50%）。非法值拒絕且不變更既有設定。
+- 生效順序：即時指令 > 啟動旗標 `--autocompact` > 環境變數 `CLAUDE_CODE_AUTOCOMPACT_WINDOW` > settings `context.autoCompactWindow` > 舊鍵 `context.autocompact` > 預設 50%。
+
+使用範例：
+```bash
+ommd autocompact
+ommd autocompact tokens:200000
+ommd autocompact 50%
+ommd autocompact 0
+ommd autocompact auto
+```
+
+（對應 SA-113 / REQ-094）

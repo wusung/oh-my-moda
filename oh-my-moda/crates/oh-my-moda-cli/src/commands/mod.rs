@@ -4,6 +4,7 @@ pub(crate) mod agents;
 pub(crate) mod agent_prompt;
 pub(crate) mod attach;
 pub(crate) mod auto_mode;
+pub(crate) mod autocompact;
 pub(crate) mod auth;
 pub(crate) mod background;
 pub(crate) mod checkpoint;
