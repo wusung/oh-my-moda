@@ -27,3 +27,5 @@ git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-100-swe-20261798 log --oneline ma
 dffc44cc9 oh-my-moda-cli: 實作 SA-100 /usage 用量與花費子命令（REQ-081）
 
 驗收條件：cargo check --workspace --tests 無 error；cargo test --workspace --no-fail-fast 中 autocompact 兩測試通過；CI PR #370 通過後由推進器以 pr-merge.sh 合併。
+
+**已合入：** PR #370 b23b501f7ba82229486bfa8e6857c599b16c5a2c（pr_merge.py）
