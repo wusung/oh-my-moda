@@ -50,3 +50,5 @@
 - NFR-267-01：未列入的外掛不受影響。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #431 73406f62c411c92bef796d11576422ef6647efa6（pr_merge.py）
