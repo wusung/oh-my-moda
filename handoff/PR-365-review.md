@@ -19,3 +19,10 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-365-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** e286afb40414c4fad965cfe3f661eda9e4fe4672
+**Review：** FAIL
+
+- SA-110｜實作缺陷｜AC-091-06 `--resume` 恢復含 active goal 的 session 須將 goal 還原並歸零計時，但本 PR diff（16 檔）中並無 session 持久化／還原 `GoalState` 的程式碼，僅新增 serde 欄位與 `#[serde(default)]`，未實作 resume 時 `started_at` 歸零，致驗收條件 AC-091-06 未滿足。
+
+其餘 AC-091-01／02／03／04／05／07／08／09 與 REQ-091 FR／NFR 已在 diff 中正確實作（/goal 設定即立即開首回合、三態 verdict、狀態列僅 active 時顯示並達成後消失、連續 3 回合無 tool use 卡死停止並警告且 goal 保留、背景工作跳過評估並 30m→1h→2h→2h check-in 最多 3 次、disableAllHooks／allowManagedHooksOnly 閘、CLAUDE_CODE_GOAL_CHECKIN_MINUTES=0 停用 check-in 與自動重試、auth 失敗清除 goal 並印固定字串、評估走 OMMD_DEFAULT_HAIKU_MODEL 且輸入＋輸出 token 計量、評估不帶工具），無明顯正確性 bug、無與任務無關的改動、無備份暫存檔、無巢狀重複目錄、無憑證、未碰 scripts/hooks/.claude/.github/AGENTS.md。修正 AC-091-06 後可重送審查。

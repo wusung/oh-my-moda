@@ -30,3 +30,14 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-110` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## 重驗：PR #365 review agent FAIL（head e286afb40414c4fad965cfe3f661eda9e4fe4672）
+**來源：** 任務分支 `SA-110-swe-20261789` 的 PR #365 review agent FAIL（head e286afb40414c4fad965cfe3f661eda9e4fe4672），PR https://github.com/wusung/oh-my-moda/pull/365
+**失敗項目**：review agent FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> SA-110｜實作缺陷｜AC-091-06 `--resume` 恢復含 active goal 的 session 須將 goal 還原並歸零計時，但本 PR diff（16 檔）中並無 session 持久化／還原 `GoalState` 的程式碼，僅新增 serde 欄位與 `#[serde(default)]`，未實作 resume 時 `started_at` 歸零，致驗收條件 AC-091-06 未滿足。
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-110` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
