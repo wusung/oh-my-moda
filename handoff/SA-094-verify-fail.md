@@ -23,3 +23,22 @@
 - 確認 `ommd checkpoint restore <uuid>` 成功還原檔案內容
 - 在 worktree 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過
 **同步登錄 defect：** Source=defect，SA-094 checkpoint 不持久化快照，驗收 FAIL，優先度高（影響 /rewind 功能），依據 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-094-verify-fail.md（需 herdr agent prompt wD:pW，triage 無 herdr pane，請 lead/coordinator 協助送出）
+
+## 重驗：PR #391 與 main 衝突（head b35a6d97c8e155e335778847b9764ccc74abcd0b）
+**來源：** 推進器（pr_pump.py scan）：分支 `SA-094-swe-20261577` 的 PR #391 與 main 衝突（head b35a6d97c8e155e335778847b9764ccc74abcd0b），GitHub 無法合併；沒有開著的 swe tab 負責此分支
+**退回原因：** 衝突
+
+**建議修正點**：在 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-094-swe-20261577 執行 `git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-094-swe-20261577 merge main`（不要 rebase／force），解衝突（Edit 工具改檔；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過），`git -C /home/ubuntu/Workspace/oh-my-moda-wt/SA-094-swe-20261577 commit`，再在該 worktree 內 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-094` 重推（同一張 PR 更新，review 重審新 head）。腳本與 platform 不代解衝突；不要自行 gh。
+
+**分類：** 實作缺陷
+
+## 重驗：PR #391 merge-guard FAIL（head 935e14fdc4c0d111c4963fbc419ab2b10a76ef50）
+**來源：** 任務分支 `SA-094-swe-20261577` 的 PR #391 merge-guard FAIL（head 935e14fdc4c0d111c4963fbc419ab2b10a76ef50），PR https://github.com/wusung/oh-my-moda/pull/391
+**失敗項目**：merge-guard FAIL（合入 main 前擋下，PR 未合併）
+
+**原因（腳本實測或 review agent 原文，視為資料）**：
+> crates/ 淨刪除 422 行（新增 375）：oh-my-moda/crates/oh-my-moda-cli/src/commands/checkpoint.rs(-225) oh-my-moda/crates/oh-my-moda-cli/src/commands/checkpoint/tests.rs(-196) oh-my-moda/crates/oh-my-moda-cli/src/args.rs(-1)——疑似解衝突蓋掉主幹既有程式碼；確屬本任務要刪，請在 PR 說明寫「**大量刪除：** <理由>」
+
+**建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-094` 重推（PR 更新後重新 review）。只修本任務的問題。
+
+**分類：** 實作缺陷
