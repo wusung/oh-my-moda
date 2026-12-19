@@ -1,16 +1,22 @@
 //! 保留期 sweep（REQ-176）：啟動時於背景刪除超過 `cleanupPeriodDays` 的 session 與 plan 檔。
 //!
-//! - session 目錄：超期 `<uuid>.json`（依 record 內 `last_used_unix`，缺失時用 `created_unix`）
-//!   連同 `<uuid>.messages.jsonl`，先刪 messages 後刪 record（FR-176-05）；record 不可解析 → 不刪。
-//! - 孤兒 `<uuid>.messages.jsonl`（無對應 record）：mtime 超期即刪。
-//! - plans 目錄：`<session-id>-<seq>.md`，mtime 超期即刪（FR-176-12）。
+//! - session 目錄（ommd 專屬）：超期 `<id>.json`（依 record 內 `last_used_unix`，缺失時用
+//!   `created_unix`）連同 `<id>.messages.jsonl`，先刪 messages 後刪 record（FR-176-05）；
+//!   record 不可解析、或 record 內 `id` 與檔名不符 → 不刪。`<id>` 不限 UUID 形式。
+//! - 孤兒 `<id>.messages.jsonl`（無對應 record）：mtime 超期即刪。
+//! - plans 目錄：`<session-id>-<seq>.md`，mtime 超期即刪（FR-176-12）。預設 `~/.moda/plans`
+//!   為 ommd 專屬，session-id 不限形式；自訂 plansDirectory 只認 UUID（ommd 建立的檔名），
+//!   避免誤刪使用者自己的 `notes-1.md`。
+//! - 短命子命令（如 `session list`）結束前以 [`finish_startup_sweep`] 限時等待 sweep 完成。
 //!
 //! 全程 best-effort：單檔失敗只計數、不中止；不寫 stdout；僅 debug 時 stderr 一行統計（FR-176-06）。
 use serde::Deserialize;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
 const SECS_PER_DAY: u64 = 86_400;
@@ -42,6 +48,8 @@ impl SweepStats {
 #[derive(Deserialize)]
 struct RecordAge {
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
     last_used_unix: Option<u64>,
     #[serde(default)]
     created_unix: Option<u64>,
@@ -69,10 +77,18 @@ fn is_uuid(s: &str) -> bool {
     Uuid::parse_str(s).is_ok()
 }
 
-/// 判定 record 的最後使用時間；不可讀、不可解析、兩欄皆缺 → `None`（不刪）。
-fn record_last_used(path: &Path) -> Option<u64> {
+/// session 檔名主幹：非空、非隱藏檔（`.` 開頭）。
+fn is_session_stem(s: &str) -> bool {
+    !s.is_empty() && !s.starts_with('.')
+}
+
+/// 判定 record 的最後使用時間；不可讀、不可解析、`id` 與檔名主幹不符、兩欄皆缺 → `None`（不刪）。
+fn record_last_used(path: &Path, stem: &str) -> Option<u64> {
     let raw = fs::read_to_string(path).ok()?;
     let rec: RecordAge = serde_json::from_str(&raw).ok()?;
+    if rec.id.as_deref() != Some(stem) {
+        return None;
+    }
     rec.last_used_unix.or(rec.created_unix)
 }
 
@@ -89,7 +105,7 @@ fn file_names(dir: &Path) -> Vec<String> {
 pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepStats) {
     for name in file_names(dir) {
         if let Some(id) = name.strip_suffix(".messages.jsonl") {
-            if !is_uuid(id) || dir.join(format!("{id}.json")).exists() {
+            if !is_session_stem(id) || dir.join(format!("{id}.json")).exists() {
                 continue; // 有 record 者隨 record 一起處理
             }
             stats.candidates += 1;
@@ -99,12 +115,12 @@ pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepS
                 None => stats.skipped += 1,
             }
         } else if let Some(id) = name.strip_suffix(".json") {
-            if !is_uuid(id) {
+            if !is_session_stem(id) {
                 continue;
             }
             stats.candidates += 1;
             let record = dir.join(&name);
-            match record_last_used(&record) {
+            match record_last_used(&record, id) {
                 Some(t) if now.saturating_sub(t) > period_secs => {
                     // 先 messages 後 record，避免製造孤兒（FR-176-05）。
                     let messages = dir.join(format!("{id}.messages.jsonl"));
@@ -120,16 +136,24 @@ pub fn sweep_sessions(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepS
     }
 }
 
-/// plan 檔名 `<session-id>-<seq>.md`（session-id 為 UUID、seq 為數字）。
-fn is_plan_file(name: &str) -> bool {
+/// plan 檔名 `<session-id>-<seq>.md`（seq 為數字）；`uuid_only` 時 session-id 須為 UUID。
+fn plan_name_matches(name: &str, uuid_only: bool) -> bool {
     let Some(stem) = name.strip_suffix(".md") else { return false };
     let Some((sid, seq)) = stem.rsplit_once('-') else { return false };
-    !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()) && is_uuid(sid)
+    let sid_ok = if uuid_only { is_uuid(sid) } else { is_session_stem(sid) };
+    !seq.is_empty() && seq.bytes().all(|b| b.is_ascii_digit()) && sid_ok
 }
 
-/// plans 目錄 sweep（FR-176-12）：依 mtime。
+/// 自訂 plansDirectory 的 plan 檔名（session-id 為 UUID，即 ommd 建立的檔名）。
+#[cfg(test)]
+fn is_plan_file(name: &str) -> bool {
+    plan_name_matches(name, true)
+}
+
+/// plans 目錄 sweep（FR-176-12）：依 mtime。預設目錄（ommd 專屬）不限 session-id 形式。
 pub fn sweep_plans(dir: &Path, period_secs: u64, now: u64, stats: &mut SweepStats) {
-    for name in file_names(dir).into_iter().filter(|n| is_plan_file(n)) {
+    let uuid_only = plans_dir("").as_deref() != Some(dir);
+    for name in file_names(dir).into_iter().filter(|n| plan_name_matches(n, uuid_only)) {
         stats.candidates += 1;
         let path = dir.join(&name);
         match mtime_unix(&path) {
@@ -161,6 +185,9 @@ pub fn plans_dir(setting: &str) -> Option<PathBuf> {
     }
 }
 
+/// 背景 sweep 執行緒（[`finish_startup_sweep`] 取出後限時等待）。
+static SWEEP_HANDLE: Mutex<Option<JoinHandle<()>>> = Mutex::new(None);
+
 /// 啟動背景 sweep（每進程一次；啟動不等待，FR-176-03）。
 pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, days: u64, debug: bool) {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -168,7 +195,7 @@ pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, da
     if STARTED.swap(true, Ordering::SeqCst) {
         return;
     }
-    let _ = std::thread::Builder::new()
+    let handle = std::thread::Builder::new()
         .name("ommd-session-sweep".into())
         .spawn(move || {
             let stats = sweep(&sessions_dir, plans_dir.as_deref(), days, SystemTime::now());
@@ -176,6 +203,22 @@ pub fn spawn_startup_sweep(sessions_dir: PathBuf, plans_dir: Option<PathBuf>, da
                 eprintln!("{}", stats.debug_line());
             }
         });
+    if let (Ok(h), Ok(mut slot)) = (handle, SWEEP_HANDLE.lock()) {
+        *slot = Some(h);
+    }
+}
+
+/// 命令結束前限時等待背景 sweep 完成（短命子命令如 `session list` 不致在 sweep 前退出）。
+/// 未啟動 sweep → 立即返回；逾時 → 放棄等待（best-effort，不影響 exit code）。
+pub fn finish_startup_sweep(max_wait: Duration) {
+    let Some(handle) = SWEEP_HANDLE.lock().ok().and_then(|mut s| s.take()) else { return };
+    let deadline = Instant::now() + max_wait;
+    while !handle.is_finished() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if handle.is_finished() {
+        let _ = handle.join();
+    }
 }
 
 /// 啟動接線（`setup::load_settings` 呼叫）：驗證 `cleanupPeriodDays`（`Err`＝fail-closed，

@@ -160,14 +160,55 @@ fn swept_sessions_disappear_from_list() {
 #[test]
 fn unrelated_files_untouched() {
     let d = tempfile::tempdir().unwrap();
-    for name in ["notes.json", "x.messages.jsonl", "abc.json.tmp-1-2", "README.md"] {
+    for name in ["notes.json", ".x.messages.jsonl", "abc.json.tmp-1-2", "README.md", "my-notes-3.md"] {
         let p = d.path().join(name);
         fs::write(&p, "x").unwrap();
         set_mtime(&p, ago(400));
     }
     let s = sweep(d.path(), Some(d.path()), 1, now());
-    assert_eq!(s.candidates, 0);
-    assert_eq!(fs::read_dir(d.path()).unwrap().count(), 4);
+    assert_eq!(s.deleted, 0);
+    assert_eq!(fs::read_dir(d.path()).unwrap().count(), 5);
+}
+
+#[test]
+fn non_uuid_session_ids_swept() {
+    // Redo（QA 驗收腳本用 exp-0001 等非 UUID id）：sessions 目錄為 ommd 專屬，不限 UUID。
+    let d = tempfile::tempdir().unwrap();
+    write_record(d.path(), "exp-0001", Some(ago(40)), ago(40));
+    write_messages(d.path(), "exp-0001");
+    write_record(d.path(), "keep-0002", Some(now()), ago(40));
+    let orphan = write_messages(d.path(), "orph-0005");
+    set_mtime(&orphan, ago(40));
+    sweep(d.path(), None, 1, now());
+    assert!(!d.path().join("exp-0001.json").exists());
+    assert!(!d.path().join("exp-0001.messages.jsonl").exists());
+    assert!(!orphan.exists());
+    assert!(d.path().join("keep-0002.json").exists());
+}
+
+#[test]
+fn record_with_mismatched_id_kept() {
+    // 防護：record 內 id 與檔名不符 → 不視為 session record，不刪。
+    let d = tempfile::tempdir().unwrap();
+    write_record(d.path(), "other", Some(ago(40)), ago(40));
+    fs::rename(d.path().join("other.json"), d.path().join("renamed.json")).unwrap();
+    let s = sweep(d.path(), None, 1, now());
+    assert!(d.path().join("renamed.json").exists());
+    assert_eq!((s.deleted, s.skipped), (0, 1));
+}
+
+#[test]
+fn finish_without_spawn_returns_immediately() {
+    let t = std::time::Instant::now();
+    finish_startup_sweep(Duration::from_secs(5));
+    assert!(t.elapsed() < Duration::from_secs(1));
+}
+
+#[test]
+fn default_plans_dir_accepts_non_uuid_session_ids() {
+    assert!(plan_name_matches("sess-0013-1.md", false));
+    assert!(!plan_name_matches("sess-0013-1.md", true));
+    assert!(!plan_name_matches("-1.md", false));
 }
 
 #[test]
