@@ -502,6 +502,8 @@ fn help_output_has_no_anthropic() {
         !so.contains("ANTHROPIC_"),
         "--help must not mention ANTHROPIC_*; got:\n{so}"
     );
+    // 例外：REQ-196 AC-196-08／FR-196-06（PM 2026-12-20 Redo 範圍 2）要求 `--max-turns` 說明列出過渡舊名 OMD_MAX_ITERATIONS。
+    let so = so.replace("OMD_MAX_ITERATIONS", "");
     assert!(
         !so.contains("OMD_"),
         "--help must not mention legacy OMD_* names; got:\n{so}"
