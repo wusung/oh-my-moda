@@ -10,7 +10,7 @@ use anyhow::Result;
 
 /// Assumed context window in tokens when no model-specific value is known
 /// (same default as history injection, REQ-010).
-const CONTEXT_WINDOW: u64 = 128_000;
+const CONTEXT_WINDOW: u64 = oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 /// Capacity warning threshold (percent).
 const WARN_THRESHOLD: u64 = 80;
 /// Terminal width (columns) below which output degrades to a list.

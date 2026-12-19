@@ -392,11 +392,13 @@ async fn handle_input_line(
         return handle_teleport_to(agent, target).await;
     }
 
-    // REQ-091: /goal operates on the live agent (goal state persists in the
-    // session), so handle it directly rather than via the slash handler's
-    // temporary agent copy.
+    // REQ-091 /goal and REQ-094 /autocompact operate on the live agent, so handle
+    // them directly rather than via the slash handler's temporary agent copy.
     if input == "/goal" || input.starts_with("/goal ") {
         return goal_command::handle_goal_command(input, &agent);
+    }
+    if input == "/autocompact" || input.starts_with("/autocompact ") {
+        return commands::autocompact::handle(input, agent);
     }
 
     if input.starts_with('/') {
