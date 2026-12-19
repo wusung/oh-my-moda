@@ -1,18 +1,19 @@
 use super::*;
-use std::env;
 use std::fs;
 use tempfile::TempDir;
 
 fn temp_store() -> (TempDir, SessionStore) {
     let dir = TempDir::new().expect("建立臨時目錄");
-    let sessions_dir = dir.path().to_path_buf();
-    unsafe { env::set_var("OMMD_SESSIONS_DIR", &sessions_dir) };
+    // 不設全域 OMMD_SESSIONS_DIR：所有存取皆傳入明確的 store，避免污染平行執行的其他測試。
     let store_dir = dir.path().to_path_buf();
     (dir, SessionStore::new(store_dir))
 }
 
 fn write_record(store: &SessionStore, id: &Uuid, todos_json: &str) {
-    let record = format!("{{ \"id\": \"{id}\", \"todos\": {todos_json} }}");
+    // 會話記錄需包含 SessionRecord 所有必填欄位，否則 serde 反序列化失敗。
+    let record = format!(
+        "{{ \"id\": \"{id}\", \"created_unix\": 0, \"last_used_unix\": 0, \"runs\": 0, \"todos\": {todos_json} }}"
+    );
     fs::write(store.record_path(id), &record).expect("寫入測試用會話記錄");
 }
 

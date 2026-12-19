@@ -1,4 +1,5 @@
 use oh_my_moda_config::env;
+use oh_my_moda_agent::todo::TodoItem;
 use oh_my_moda_agent::session_task::{task_compatible, task_from_cwd};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -35,6 +36,11 @@ pub struct SessionRecord {
     /// never reused across a different task (fail-closed).
     #[serde(default)]
     pub task: Option<String>,
+    /// 該會話的待辦事項清單（REQ-241，NFR-241-01：會話狀態，非外部服務）。
+    /// CLI 讀寫同一份會話記錄，故需與 agent 端的 SessionRecord 欄位對齊，
+    /// 避免 CLI 端重新序列化時靜默丟棄 todos。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub todos: Option<Vec<TodoItem>>,
 }
 
 /// Errors surfaced while resolving a session.
@@ -324,6 +330,7 @@ impl SessionStore {
                 name: None,
                 cwd,
                 task,
+                todos: None,
             };
             let serialized = serde_json::to_string_pretty(&record)
                 .map_err(|e| SessionError::Io(io::Error::new(io::ErrorKind::InvalidData, e)))?;

@@ -44,6 +44,7 @@ pub(crate) async fn run_command(
         Some(Commands::Stop { id }) => {
             commands::stop::run(id);
         },
+        Some(Commands::Todo(todo_cmd)) => commands::todo::run(todo_cmd),
         Some(Commands::Kill { id }) => {
             commands::kill::run(id);
         },
