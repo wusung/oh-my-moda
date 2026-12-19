@@ -1,10 +1,10 @@
 **Task ID:** SA-095
-**PR:** #345 https://github.com/wusung/oh-my-moda/pull/345
-**分支：** SA-095-swe-20261754
-**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261754
-**Head：** f5639e688b721870567cf8160be4ac9f4998f615
-**標題：** SA-095: 實作 Output style（輸出樣式）REQ-075
-**開立：** task_pr.py 2026-12-19 01:16:34（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**PR:** #374 https://github.com/wusung/oh-my-moda/pull/374
+**分支：** SA-095-swe-20261807
+**Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-095-swe-20261807
+**Head：** d31b15be25fbd54f42bf4bf6d77522d2120ef768
+**標題：** SA-095 /copy [N] 剪貼簿斜線命令（REQ-095）
+**開立：** task_pr.py 2026-12-19 13:17:55（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 SA-095 Output style 實作修正（重推 PR #345）。
