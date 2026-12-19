@@ -39,7 +39,7 @@ if [ -z "$TASK" ]; then
     # cwd 可能是 <worktree>/oh-my-moda：先去掉子目錄再取 Task ID，避免 session task 與 cwd/worktree 不一致（swe-ommd task-mismatch 缺陷）
     TASK=$(basename "${C%/oh-my-moda}")
 fi
-command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK'" >/dev/null
+command herdr pane run "$P" "cd $C && OMD_MAX_ITERATIONS=${OMD_MAX_ITERATIONS:-100} ommd-moda --session-id $S --permission-prompts $M --name '$TASK' --task '$TASK'" >/dev/null
 rm -f "$FF"
 for _ in $(seq 1 30); do [ "$(ommd_status "$P")" = idle ] && break; sleep 2; done
 [ "$(ommd_status "$P")" = idle ] || log swe-ommd "reload：$P 重啟後未就緒（$(ommd_status "$P")），已以新版啟動仍記 bin（2026-12-14：原本 exit 不記 bin → 每輪重啟、閒置計時永遠歸零）"
