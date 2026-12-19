@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-384-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 52e92aa56a336d49c79700d4079fc348acc2b7a6
+**Review：** PASS
+
+判定摘要：三檔改動（scripts.md、work_audit.py、test_work_audit.py）均已逐行讀完並與 repo 實況核對。record_branches() 從 handoff/* 與 handoff/archive/* 的 *-merge-platform.md 讀取分支欄；新增的分支對上判定（派工單檔名主幹 name[:-3] 與 Task ID 欄原文）正確捕獲 PARITY-swe-20261809（紀錄分支＝派工單檔名主幹）與 RELEASE-v0.7.0-swe-20261811-swe-20261816（紀錄分支＝Task ID 欄原文）兩例「PR 已合入、swe 派工單仍誤判 ORPHAN」；無相關紀錄時 rec_branches 為空集，既有行為不變，不影響其他現有測試。新增 test_record_matched_by_branch 覆蓋正負兩案；scripts.md 已同步更新測試說明與派工單判定註記。未發現正確性 bug、既有行為刪除、無關改動、憑證/憑證路徑外洩、備份暫存檔、衝突標記或防護繞過（hooks／git-guard／merge-guard／權限設定皆未碰觸）。PASS，可由 platform 以 merge commit 合併。
