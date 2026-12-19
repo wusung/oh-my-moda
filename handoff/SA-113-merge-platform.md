@@ -39,3 +39,7 @@ a08148bcd SA-113: 修正 autocompact settings 讀寫路徑一致性（REQ-094）
 d33aed5b3 SA-113: 實作 /autocompact 自動壓縮視窗（REQ-094）
 
 不合併，僅開 PR 供審核。
+
+**已合入：** PR #363 f3acf8e25c0ca4ae8670b4379892ccb4b5c0d372（pr_merge.py）
+
+**已合入：** PR #363 f3acf8e25c0ca4ae8670b4379892ccb4b5c0d372（pr_merge.py）
