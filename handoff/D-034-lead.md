@@ -1,6 +1,6 @@
 **Task ID:** D-034（defect：linked worktree 內的 ommd 被硬性禁止寫入 worktree 以外的任何路徑，包括主 tree 的 handoff/，連 --permission-prompts auto 也一樣）
 **From:** triage（決策權同 lead，TRIAGE-procedure.md 步驟 3）
-**To:** swe-20261891
+**To:** lead（wD:pT）；PR #427（D-032）合入 main 後從 main 開 D-034-swe-<n> 派工（swe 名稱於建 tab 時決定）
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-034-swe-20261891（分支 D-034-swe-20261891；**排程：D-032 的 PR #427 合入 main 後才從 main 開**，因為兩張單改同一個函式，避免衝突）
 **PM 登錄：** 已同步請 PM 以 D-034 登錄 backlog。
 
@@ -33,3 +33,5 @@
 - AC-4：cargo test 全通過，新增測試涵蓋 Scope 第 5 點。
 
 ## Reply
+
+**coordinator 2026-12-20：** 原檔名 D-034-swe-20261891.md 預先指定尚未建立的 swe tab，被稽核判 ORPHAN；改為 lead 待派單，依上方排程條件派工。
