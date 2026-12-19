@@ -12,3 +12,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+裁決：**不需修**（出版阻斷已移除，等待 release.sh 下一輪合併）。
+
+根因：v0.8.0-rc.3 出版失敗，因舊 backport 分支 `4f380dbf7dc7-backport-v0.8.0` 基底不合規（基於 `31a707ef6`，非 v0.8.0-rc.2/`ea688b711`），導致 release.sh 拒絕合併。
+
+處置：rel-triage 已從 v0.8.0-rc.2（`ea688b711`）建立新 backport 分支 `SA-008-backport-v0.8.0`，swe-20261871 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-008-backport-v0.8.0` 做最小修正（CLAUDE.md 五層階層→AGENTS.md 五層階層，修復 SA-008 缺陷，AC-008-01/03 失敗），commit `6eb88f9c5`、`ad8a04018`，cargo test 8/7 全通過，`backport-register.sh --seal SA-008-backport-v0.8.0` 回傳 `BACKPORT OK`（`ad8a04018b49`）。
+
+交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`（swe 交接單，已記錄完成詳情）。
+
+預計驗證方式：release.sh 下一輪合併封存的 `SA-008-backport-v0.8.0` 分支，v0.8.0-rc.3 出版 PASS。
