@@ -596,6 +596,65 @@ class Pr(Base):
         self.set_tabs(dict(RESIDENT))
         self.assertEqual(self.status("PR #12", self.run_wa())[0], "STALE", "review tab 不在 → 照常逾時")
 
+    def review_queue_setup(self, rollup=True):
+        done = [{"__typename": "CheckRun", "name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                {"__typename": "StatusContext", "context": "x", "state": "SUCCESS"}]
+        prs = [pr(26, "D-8-swe-6", upd_min=90, now=self.now), pr(27, "D-9-swe-7", upd_min=90, now=self.now)]
+        for p_ in prs:
+            p_["headRefOid"] = f"{p_['number']}".ljust(40, "c")
+            if rollup:
+                p_["statusCheckRollup"] = done if rollup is True else rollup
+        self.set_prs(prs)
+        (self.pump / "prq-scan").write_text("".join(f"{p_['number']}\t{p_['headRefName']}\t{p_['headRefOid']}\tPR WAIT #{p_['number']} u {p_['headRefOid']}\t\n"
+                                                    for p_ in prs))
+        for n, m in ((26, 50), (27, 80)):   # #27 等得較久 → 排第 1
+            w = self.pump / f"review-wait-{n}-{str(n).ljust(12, 'c')}"
+            w.touch()
+            self.age(w, m)
+
+    def patrol(self, line, age_min):
+        t = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(self.now - age_min * 60))
+        (self.root / "docs" / "coordination" / "patrol.log").write_text(f"2000-01-01 00:00:00 [pump] x\n{t} {line}\n")
+
+    def test_review_queue_moving_is_queued(self):
+        """CI 跑完、純 PR WAIT、review 佇列 45 分內有動靜 → QUEUED 附佇列位置；佇列不動 → STALE（2026-12-20 #426～#428）。"""
+        self.review_queue_setup()
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 10)
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out)[0], "QUEUED")
+        self.assertEqual(self.status("PR #27", out)[0], "QUEUED")
+        self.assertIn("第 2／2 位", out)
+        self.assertIn("第 1／2 位", out)
+        self.assertIn("PR #25 review 開工", out)
+        self.patrol("[pump] review PR #25 已判定或審查對象已結束 → tab close", 20)
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out)[0], "QUEUED")
+        self.assertIn("PR #25 review tab 關閉", out)
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 50)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "佇列 45 分沒動 → 照常逾時")
+        v = self.pump / f"review-verdict-25-{'d' * 12}"
+        v.write_text("PASS " + "d" * 40)
+        self.age(v, 5)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "QUEUED", "判定成立也算佇列在動")
+
+    def test_review_queue_requires_ci_done(self):
+        self.patrol("[review] start wD:p1 PR #25（X-swe-5，head abc1234）", 10)
+        self.review_queue_setup(rollup=[{"__typename": "CheckRun", "name": "lint", "status": "IN_PROGRESS", "conclusion": ""}])
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "CI 未跑完")
+        self.review_queue_setup(rollup=None)
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "舊快取沒有 statusCheckRollup → 不判排隊")
+        self.review_queue_setup(rollup=[{"__typename": "StatusContext", "context": "x", "state": "PENDING"}])
+        self.assertEqual(self.status("PR #26", self.run_wa(TZ="UTC"))[0], "STALE", "StatusContext PENDING")
+
+    def test_review_in_progress_counts_start(self):
+        """正在審的 PR：開工時間算進展（PR 本身 90 分沒更新也不判 STALE）。"""
+        self.review_queue_setup()
+        self.set_tabs({**RESIDENT, "review": "wD:rv"})
+        (self.root / "docs" / "coordination" / ".review-started").write_text(f"26 {'26'.ljust(40, 'c')} wD:rv {self.now - 300} D-8-swe-6\n")
+        out = self.run_wa(TZ="UTC")
+        self.assertEqual(self.status("PR #26", out), ("OK", "pr", "review"))
+        self.assertEqual(self.status("PR #27", out)[0], "QUEUED")
+
     def test_swe_cap_file_overrides_default(self):
         """swe_cap.py 設定檔決定上限（使用者 2026-12-13 動態調整）：預設 2 時一個 swe 不算滿；設 1 → 滿。"""
         self.set_prs([pr(9, "SA-7-swe-3", upd_min=90, now=self.now)])
