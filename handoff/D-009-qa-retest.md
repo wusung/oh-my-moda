@@ -20,3 +20,8 @@
 **Notes:** backlog D-009 維持 Deployed（PM 指示）。不載入任何 skill（oh-my-moda-workflow 例外）；不讀取／印出任何金鑰；本單不送 coordinator。
 
 ## Reply
+
+**等待部署：**（qa 2026-12-20 03:03 檢查開始條件，三條皆不符，未實測）
+1. `jq -r '.semver, .hash' ~/.local/state/oh-my-moda/deployed.json` → `0.8.0-rc.2` / `ea688b711`（非 0.9.0-rc.N）
+2. `task_in_tag D-009 v0.8.0-rc.2 all` → `rc=1`
+3. `git merge-base --is-ancestor 15b38d9e0b77 ea688b711` → 不是祖先（rc=1，未印 IN）

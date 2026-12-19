@@ -21,3 +21,7 @@
 - `scripts/py/module_lint.py`：MODULE-LINT OK
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #417 c10de1db156b0dd598cf18167accda60afb91d68（pr_merge.py）
+
+**已合入：** PR #417 c10de1db156b0dd598cf18167accda60afb91d68（pr_merge.py）
