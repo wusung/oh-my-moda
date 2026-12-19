@@ -7,6 +7,9 @@
 階段：start（沒有 worktree）｜dev（未 commit 改動或尚無 commit）｜decide（尚無 commit、無未提交改動，且派工單 ## Reply 寫「請 lead 裁決／無變更」：交 lead 結案或重派，2026-12-14）｜handoff（有 commit、還沒開 task PR）｜wait（已開 PR／已合入等收尾）｜
       fix（退回檔比 PR 紀錄新）｜conflict（退回檔最新一段是衝突退回：「**退回原因：** 衝突」，pr_pump.py 寫；2026-12-10 B2）｜
       done（已合入 main、worktree 已清理）｜unknown（推不出 Task ID）
+規則順序（2026-12-20 SWEFACTS-desc-only-fix）：PR 紀錄屬本分支（**分支：**／**Worktree:**）且有「**已合入：**」→ wait（沒有 worktree 時含 handoff/archive/ 的紀錄 → done，不判 start）
+  ＞ PR 紀錄 **Head：** ＝分支 HEAD、無未提交改動 → wait（不看派工單 mtime：swe 追加 ## Reply 不退回 handoff；退回檔比紀錄新、或 HEAD＝退回 head 且非「只改說明已修好」→ 仍 fix／conflict）
+  ＞ 退回 head／mtime 判斷。「只改說明已修好」：退回檔最後一段是 merge-guard 退回且原因全屬「純文件／大量刪除」標記類，紀錄比退回檔新且說明含對應標記（task_guard.py 同一 regex）。
 Task ID：最新的派工單 handoff/*-<label>.md 的「Task ID:」欄（swe-fix 的 <分支名 ID>-<label>.md 有對應單據時以分支名 ID 為準）；
   沒有派工單 → worktree <TaskID>-<label>；worktree 也清掉了 → 最新一張指向 *-<label> worktree 的合併單；
   都沒有 → pane cwd 退路（2026-12-12，swe-1352 在 SA-016-swe-1092 worktree 工作、label 對不上任何單據而被判 unknown）：
@@ -23,11 +26,50 @@ from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
 import pr_lib as L  # noqa: E402
+from task_guard import RE_BIG_DEL, RE_DOC_ONLY  # noqa: E402
 
 CONFLICT_MARK = "**退回原因：** 衝突"
 # swe 回報「無變更，請 lead 裁決」（2026-12-14 swe-20261316／SA-216：功能已在 main、分支 0 commit，推進器卻依 dev「尚無 commit」每 10 分鐘催 swe 改程式碼，
 #   名額一直被佔、lead 沒被推）：派工單 ## Reply 有下列標記且分支 0 commit、無未提交改動 → decide（推進器規則 2 改推 lead 結案或重派、關 tab）
 DECIDE_RE = re.compile(r"請\s*[Ll]ead\s*裁決|無(額外|任何)?(程式碼)?變更|無分支差異|已在 main\S{0,6}實作")
+MERGED_RE = re.compile(r"(?m)^\*\*已合入：\*\*\s*(\S.*)$")   # pr_merge.py 合入後追加在 PR 紀錄末行
+HEAD_RE = re.compile(r"(?m)^\*\*Head(?:：|:)\*\*\s*`?([0-9a-f]{40})")   # task_pr.py 寫的 PR 紀錄欄位
+# merge-guard 只靠 PR 說明標記就能修的退回原因（task_pr.py 同 head 只改說明重推的放行條件）→ 對應標記
+LABEL_FIX = (("純文件", RE_DOC_ONLY), ("大量刪除", RE_BIG_DEL))
+
+
+def read(p):
+    try:
+        return Path(p).read_text(encoding="utf-8", errors="replace")
+    except (OSError, TypeError):
+        return ""
+
+
+def merged_line(rec):
+    """PR 紀錄的「**已合入：**」內容（pr_merge.py 合入後追加）；沒有 → ""。"""
+    m = MERGED_RE.search(read(rec))
+    return m.group(1).strip() if m else ""
+
+
+def record_head(rec):
+    m = HEAD_RE.search(read(rec))
+    return m.group(1) if m else ""
+
+
+def label_fixed(vf, rec):
+    """退回檔最後一段是 merge-guard 退回、原因全屬「純文件／大量刪除」標記類，PR 紀錄比退回檔新且說明含對應標記 → True
+    （swe 依 task_pr.py 允許的方式同 head 只改說明重推；2026-12-20 D-031 PR #420 已 GUARD PASS 仍被判 fix）。"""
+    tv, tr = mtime(vf), mtime(rec)
+    if tv is None or tr is None or tr <= tv:
+        return False
+    lines = read(vf).splitlines()
+    idx = [i for i, x in enumerate(lines) if "（head " in x]
+    if not idx or "merge-guard" not in lines[idx[-1]]:
+        return False
+    why = [x for x in lines[idx[-1] + 1:] if x.startswith(">")]
+    body = read(rec)
+    need = [rx for k, rx in LABEL_FIX if any(k in x for x in why)]
+    return bool(why) and all(any(k in x for k, _ in LABEL_FIX) for x in why) and all(rx.search(body) for rx in need)
 
 
 def asks_lead(h):
@@ -173,14 +215,23 @@ def facts(ctx, lbl, cwds=()):
         rc, o, _ = L.run(["git", "-C", wt, "rev-list", "--count", "main..HEAD"], timeout=30)
         n = int(o.strip()) if rc == 0 and o.strip().isdigit() else 0
         dirty = len([x for x in L.run(["git", "-C", wt, "status", "--porcelain", "-uno"], timeout=60)[1].splitlines() if x])
-        if handed() and newer(vf, mr) and last_section_conflict(vf):
+        head = L.run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=30)[1].strip()
+        # 規則順序（2026-12-20 SWEFACTS-desc-only-fix）：已合入 > PR 紀錄屬本分支且 head 一致 > 退回 head／mtime 判斷
+        own = record_points_to(mr, wt, br)
+        merged = merged_line(mr) if own else ""
+        if merged and (n == 0 or record_head(mr) == head):
+            return ("wait", tid, f"PR 已合入（{mr}：**已合入：** {merged}），等收尾與出版；這段時間不要改分支、不要再 commit。")
+        opened = own and dirty == 0 and bool(head) and record_head(mr) == head   # 派工單之後被追加 Reply 也不退回 handoff
+        if opened and not newer(vf, mr) and not (rejected_head(vf) == head and not label_fixed(vf, mr)):
+            return ("wait", tid, f"已開 task PR（紀錄 {mr}，head {head[:12]} 與分支一致），等 review／CI／合併；這段時間不要改分支（衝突或退回時推進器另行通知）。")
+        if (handed() or opened) and newer(vf, mr) and last_section_conflict(vf):
             return ("conflict", tid, f"task PR 與 main 衝突（衝突退回單 {vf}），GitHub 無法合併。下一步：先在 worktree 併 main：`git -C {wt} merge main`（不要 rebase／force），"
                     f"解衝突（Edit 工具改檔，保留 main 既有程式碼；本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過）→ `git -C {wt} commit`（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（同一張 PR 更新），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
-        if handed() and newer(vf, mr):
+        if (handed() or opened) and newer(vf, mr):
             return ("fix", tid, f"PR 檢查 FAIL（merge-guard／CI／review）：{vf}。下一步：Read 該檔 → 在 {wt} 修正，本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過 → commit（訊息含 {tid}）→ "
                     f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推（沿用 PR 紀錄 {mr} 的標題與說明；要改說明加 --body-file - 從 stdin 餵），看最後一行 TASKPR OPEN；PR 更新後重新 review。")
-        if handed() and rejected_head(vf) and rejected_head(vf) == L.run(["git", "-C", wt, "rev-parse", "HEAD"], timeout=30)[1].strip():
+        if (handed() or opened) and rejected_head(vf) == head and head and not label_fixed(vf, mr):
             return ("fix", tid, f"分支 HEAD 與上次被退回的 head 相同（{vf} 最後一段）：沒有修正就重推，會以同一理由再被退回。下一步：Read {vf} 最後一段 → 在 {wt} 修正"
                     f"（task PR 不得改 handoff/：`git -C {wt} checkout main -- <列出的 handoff 檔>`，main 沒有的檔 `git -C {wt} rm`）→ commit（訊息含 {tid}）→ 在 {wt} 內執行 python3 -I {TASKPR} open {tid} 重推。")
         if dirty > 0:
@@ -201,6 +252,11 @@ def facts(ctx, lbl, cwds=()):
                 f"在 {wt} 內執行 python3 -I {TASKPR} open {tid} --title \"<一句摘要>\" --body-file -，PR 說明從 stdin 餵（heredoc，結束標記加引號；內容：Task ID、分支、worktree、"
                 "交接單路徑、git log --oneline main..HEAD、改了哪些檔與原因、驗收條件；純文件任務加「**純文件：** 是」，crates 淨刪超過 150 行加「**大量刪除：** <理由>」），"
                 "看最後一行 TASKPR OPEN。不直接執行 gh、不 prompt platform、不合併、不移除 worktree。")
+    # worktree／分支已被合入收尾清掉：PR 紀錄（含已封存到 handoff/archive/）有「**已合入：**」且屬本 swe → done，不叫 swe 重建 worktree（2026-12-20 D-031）
+    for rec in (mr, hd / "archive" / f"{tid}-merge-platform.md"):
+        merged = merged_line(rec)
+        if merged and (record_points_to(rec, f"{root}-wt/{tid}-{lbl}", f"{tid}-{lbl}") or (rec == mr and handed())):
+            return ("done", tid, f"PR 已合入（{rec}：**已合入：** {merged}），worktree／分支已清理；不要重建 worktree、不要重工。")
     hmt = mtime(hs)
     if landed() and (handed() or (hmt is not None and landed(hmt))):
         return ("done", tid, "PR 已合入 main、worktree 已清理。")
