@@ -30,6 +30,9 @@
   pr       開著的 PR（gh pr list）：batch-* → 推進器規則 10b（狀態讀 .pump/prstate-<id>）；pr/* 與 swe 的 task PR（<TaskID>-…／出版線修正分支，pr_lib.own_task_pr；
            本 repo 帳號、非 fork、base main）→ 規則 10b-pr（狀態讀 .pump/prq-scan）。task PR 的 `PR WAIT … conflict` → swe（無 swe tab 時 lead）在原 worktree 解衝突。依狀態定負責方：WAIT 無判定 → review tab（或推進器開 review）；user-merge → 使用者；APPROVED／MERGED → 推進器；
            REJECTED → 交接單的角色（-coordinator／-pm；輪數上限 `（輪數上限：交 lead` → lead，NEXT pr-round-limit）；FAIL → triage。其他 head 或外部帳號 → ORPHAN（沒有負責機制）。
+           等 review（純 PR WAIT、無判定）且 statusCheckRollup 全部跑完（同一次 gh pr list 多取此欄）、review 佇列 REVIEW_MAX_AGE（2700 秒）內有動靜
+           （.review-started 開工、review-verdict-* 判定、patrol.log 的 [review] start／review tab close，或 review tab 正在審）→ QUEUED，備註佇列位置
+           （review_queue.py；2026-12-20 #426～#428 依序等審被判 STALE）；佇列超過該時間沒動 → 照常 STALE。正在審的 PR 以開工時間算進展。
            被取代：task PR 的 Task ID 另有編號較大的本 repo 帳號 OPEN task PR → lead（NEXT pr-superseded：以 scripts/py/pr_close.py --superseded-by 關閉；
            使用者 2026-12-13「非資源/決策的 PR ，自動請 sa/pm/lead 安排人員關」），優先於上列狀態。
   backlog  backlog Pending／Redo 且沒有 swe 在做（swe tab 的最新派工單、<ID>-* worktree 未合入、未合入的合併單分支、OPEN PR head <ID>-*、
@@ -68,6 +71,7 @@ import blocker_backport as BB  # noqa: E402
 import redo_stale  # noqa: E402
 import swe_cap as SC  # noqa: E402
 import pr_pump as P  # noqa: E402
+import review_queue as RQ  # noqa: E402  等 review 的 PR：佇列在動 → QUEUED（2026-12-20 #426～#428）
 
 STALE_MIN = {"handoff": 60, "swe": 60, "merge": 60, "pr": 60, "backlog": 60, "batch": 60, "blocker": 30, "pr-user": 1440}
 ESCALATE_X = 2
@@ -328,7 +332,7 @@ class Facts:
         fresh = data is not None and self.now - mtime(cache) < GH_TTL_S
         if mode == "live" or (mode == "cache-refresh" and not fresh):
             prs = L.run_json(["gh", "pr", "list", "--state", "open", "--limit", "100", "--json",
-                              "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt"], timeout=60, cwd=str(self.root))
+                              "number,title,headRefName,headRefOid,author,isCrossRepository,baseRefName,updatedAt,statusCheckRollup"], timeout=60, cwd=str(self.root))
             if isinstance(prs, list):
                 data = {"login": L.gh_login(), "prs": prs}
                 if mode == "cache-refresh":
@@ -709,9 +713,26 @@ def audit_prs(f, items):
             rec = L.read_rec(f.ctx)
             if rec and rec[0] != n and rec[2] != "-" and f.pane_exists(rec[2]):
                 q = f"排隊：review tab（{rec[2]}）正在審 PR #{rec[0]}，依序審查"
+        if not q and who == "推進器（開 review tab）" and P.RE_WAIT.match(st or ""):
+            q = review_queued(f, p, n)
+        if who == "review" and pane:   # 正在審它：開工時間算進展（卡住由 review_stuck 在 REVIEW_MAX_AGE 回收）
+            rec = L.read_rec(f.ctx)
+            it.progress = max(it.progress, int(rec[3]) if rec and rec[3].isdigit() else 0)
         if q:   # 已裁決續做／待解衝突、但 swe 名額已滿 → 排隊，不算逾時（2026-12-13 #66／#37 每輪被升級）
             it.status, it.note = "QUEUED", q
         items.append(it)
+
+
+def review_queued(f, p, n):
+    """純 PR WAIT（只差 review）、CI 已跑完、review 佇列 REVIEW_MAX_AGE 內有動靜 → 排隊說明（含佇列位置）；否則 ""（照常判逾時）。"""
+    if not RQ.ci_done(p):
+        return ""
+    mv = RQ.moving(f.ctx, f.now, lambda x: bool(f.pane_exists(x)))
+    if not RQ.active(mv, f.now):
+        return ""
+    pos = RQ.position(f.ctx, P.read_results(f.ctx) or [], n, f.now)
+    where = f"第 {pos[0]}／{pos[1]} 位" if pos else "位置不明"
+    return f"排隊等 review：{where}（CI 已完成；佇列 {max(0, int((f.now - mv[0]) // 60))} 分前有動靜：{mv[1]}）"
 
 
 def pr_slot_wait(f, nx, ref, st=""):
