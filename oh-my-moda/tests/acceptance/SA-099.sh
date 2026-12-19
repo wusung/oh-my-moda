@@ -56,12 +56,18 @@ c04o=$(cat "$LOG/c04.out"); c04r=$(cat "$LOG/c04.rc")
 if [ "$c04r" -ne 0 ]; then ng 4 "context all 非零退出：$c04o"
 elif ! echo "$c04o" | grep -q '逐項明細'; then ng 4 "context all 未展開逐項明細：$c04o"
 else
-  # 計算帶 token 數的條目數（行尾有純數字的條目）
-  entries=$(echo "$c04o" | grep -cE '[0-9]+║$' || true)
-  if [ "$entries" -ge 6 ]; then
-    ok 4 "context all 展開逐項明細，條目數=$entries，每條附 token 數"
+  # 依 REQ 原文「條目數多於預設模式」：與預設模式（MODE=default，壓縮網格）比較條目數。
+  # 條目＝「逐項明細」之後、行尾為「數字║」的行（乾淨沙盒無會話時只有 4 個類別條目，不設固定門檻）。
+  run c04d context default
+  c04do=$(strip_ansi < "$LOG/c04d.out")
+  c04s=$(strip_ansi < "$LOG/c04.out")
+  cnt_items() { awk '/逐項明細/{f=1;next} f&&/[0-9]+║$/{n++} END{print n+0}'; }
+  entries=$(cnt_items <<<"$c04s"); dentries=$(cnt_items <<<"$c04do")
+  nonum=$(awk '/逐項明細/{f=1;next} f&&/^║  /&&!/[0-9]+║$/{n++} END{print n+0}' <<<"$c04s")
+  if [ "$entries" -gt "$dentries" ] && [ "$entries" -ge 1 ] && [ "$nonum" -eq 0 ]; then
+    ok 4 "context all 逐項明細條目數=$entries > 預設模式=$dentries，每條附 token 數"
   else
-    ng 4 "context all 條目過少（$entries）：$c04o"
+    ng 4 "條目數 all=$entries 預設=$dentries 無數字條目=$nonum：$c04s"
   fi
 fi
 
