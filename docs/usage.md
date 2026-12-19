@@ -1020,10 +1020,28 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 worktree 隔離的範圍已收斂，對標 Claude Code：
 
 - 只在 cwd 位於 **linked worktree**（`git worktree add` 建立，`--git-dir` 與 `--git-common-dir` 不同）或進入 `EnterWorktree` 狀態時生效；一般 repo 的主 working tree 與 submodule 不施加隔離。
-- 只擋**寫入**：Write／Edit／Bash 寫入 worktree 外的路徑會被拒絕；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。
+- 只擋**寫入**；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。寫入會擋哪些路徑，D-034 已再收斂，見下一段。
 - `--permission-prompts auto` 的說明文字已改為如實描述上述行為（原寫「NO path isolation」與實際不符）。
 
 （對應 D-032）
+
+### worktree 隔離只擋寫入其他 linked worktree（D-034）
+
+在 linked worktree 中工作時，只有「寫入同一 repo 的**其他** linked worktree」會被拒絕；其餘寫入都允許：
+
+| 寫入目標（cwd 在 linked worktree wtA） | 結果 |
+|---|---|
+| wtA 本身 | 允許 |
+| 同一 repo 的主 working tree（例如 `repo/handoff/`、`repo/README`） | 允許 |
+| `/tmp` 或 repo 外的路徑 | 允許 |
+| 同一 repo 的其他 linked worktree（例如 wtB） | 拒絕，訊息開頭為 `worktree isolation blocks access` |
+
+- 目標路徑先解析成實體路徑再判斷，`wtA/../wtB/x`、相對路徑 `../wtB/...`、wtA 內指向 wtB 的符號連結都會被擋；尚不存在的檔案以最深的既存上層目錄判斷。
+- Write、Edit 與 Bash 寫入都套用同一規則；讀取不受影響。
+- `--permission-prompts auto` 的說明已改為「Path isolation only blocks writes into other linked worktrees of the same repository」。
+- worktree 清單取自 `git worktree list --porcelain`；git 執行失敗時不擋寫入。
+
+（對應 D-034）
 
 ### 模型連線逾時（D-033）
 
