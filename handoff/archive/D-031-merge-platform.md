@@ -35,3 +35,6 @@ d1862ab7c D-031: swe-ommd 腳本依部署 ommd 支援與否傳 --task
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
 
 **已合入：** PR #420 68fb1b26124c6396ba09b0e3c22ec2f34976c66d（pr_merge.py）
+
+## 封存（triage 代 lead，2026-12-20）
+作廢理由：分支 D-031-swe-20261883 已由 PR #420 合入 main（merge 68fb1b261；commit d1862ab7c 為 main 祖先）；改動只在 scripts/（純 scripts，推進器不視為程式碼 commit，所以判為 unknown）；worktree 已回收、本地分支不存在（只剩 remotes/origin/D-031-swe-20261883，不操作遠端）；backlog D-031 為 Deployed，qa 驗收 PASS（52c8d53de）。
