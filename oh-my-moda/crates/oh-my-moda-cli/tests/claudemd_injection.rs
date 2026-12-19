@@ -1,4 +1,4 @@
-//! SA-008: CLAUDE.md hierarchy injection (REQ-008 / FR-008-01..08) and
+//! SA-008: AGENTS.md hierarchy injection (REQ-008 / FR-008-01..08) and
 //! `ommd memory list` CC-compatible output (FR-008-09).
 //!
 //! All traffic goes to a scripted mock Anthropic Messages API on 127.0.0.1;
@@ -135,12 +135,12 @@ fn system_prompts(requests: &Arc<Mutex<Vec<String>>>) -> Vec<String> {
 }
 
 /// Fixture layout:
-///   <base>/home/.claude/CLAUDE.md      XYZZY-USER-444
+///   <base>/home/.claude/AGENTS.md      XYZZY-USER-444
 ///   <base>/repo/.git/                  (project root marker)
-///   <base>/repo/CLAUDE.md              XYZZY-PROJECT-111
-///   <base>/repo/.claude/CLAUDE.md      XYZZY-DOTDIR-222
-///   <base>/repo/CLAUDE.local.md        XYZZY-LOCAL-333
-///   <base>/repo/.claude/CLAUDE.local.md XYZZY-DOTLOCAL-555
+///   <base>/repo/AGENTS.md              XYZZY-PROJECT-111
+///   <base>/repo/.claude/AGENTS.md      XYZZY-DOTDIR-222
+///   <base>/repo/AGENTS.local.md        XYZZY-LOCAL-333
+///   <base>/repo/.claude/AGENTS.local.md XYZZY-DOTLOCAL-555
 struct Fixture {
     _base: TempDir,
     home: PathBuf,
@@ -154,12 +154,12 @@ fn build_fixture(tag: &str) -> Fixture {
     std::fs::create_dir_all(home.join(".claude")).unwrap();
     std::fs::create_dir_all(repo.join(".claude")).unwrap();
     std::fs::create_dir_all(repo.join(".git")).unwrap();
-    std::fs::write(home.join(".claude").join("CLAUDE.md"), "XYZZY-USER-444\n").unwrap();
-    std::fs::write(repo.join("CLAUDE.md"), "XYZZY-PROJECT-111\n").unwrap();
-    std::fs::write(repo.join(".claude").join("CLAUDE.md"), "XYZZY-DOTDIR-222\n").unwrap();
-    std::fs::write(repo.join("CLAUDE.local.md"), "XYZZY-LOCAL-333\n").unwrap();
+    std::fs::write(home.join(".claude").join("AGENTS.md"), "XYZZY-USER-444\n").unwrap();
+    std::fs::write(repo.join("AGENTS.md"), "XYZZY-PROJECT-111\n").unwrap();
+    std::fs::write(repo.join(".claude").join("AGENTS.md"), "XYZZY-DOTDIR-222\n").unwrap();
+    std::fs::write(repo.join("AGENTS.local.md"), "XYZZY-LOCAL-333\n").unwrap();
     std::fs::write(
-        repo.join(".claude").join("CLAUDE.local.md"),
+        repo.join(".claude").join("AGENTS.local.md"),
         "XYZZY-DOTLOCAL-555\n",
     )
     .unwrap();
@@ -233,7 +233,7 @@ fn ac008_01_print_injects_all_layers() {
         );
     }
     assert!(
-        !stderr.contains("cannot read CLAUDE.md layer"),
+        !stderr.contains("cannot read AGENTS.md layer"),
         "no warning expected when all layers are readable: {stderr}"
     );
 }
@@ -282,7 +282,7 @@ fn ac008_03_unreadable_layer_warns_once_others_load() {
     let fx = build_fixture("ac03");
     // A directory where a file is expected fails read_to_string on every
     // platform and every uid (chmod 000 is a no-op for root).
-    let user_layer = fx.home.join(".claude").join("CLAUDE.md");
+    let user_layer = fx.home.join(".claude").join("AGENTS.md");
     std::fs::remove_file(&user_layer).unwrap();
     std::fs::create_dir_all(&user_layer).unwrap();
 
@@ -297,7 +297,7 @@ fn ac008_03_unreadable_layer_warns_once_others_load() {
     );
     let warnings: Vec<&str> = stderr
         .lines()
-        .filter(|l| l.contains("cannot read CLAUDE.md layer"))
+        .filter(|l| l.contains("cannot read AGENTS.md layer"))
         .collect();
     assert_eq!(
         warnings.len(),
@@ -305,7 +305,7 @@ fn ac008_03_unreadable_layer_warns_once_others_load() {
         "exactly one warning expected, got {warnings:?} (full stderr: {stderr})"
     );
     assert!(
-        warnings[0].contains("user CLAUDE.md"),
+        warnings[0].contains("user AGENTS.md"),
         "warning must name the failed layer: {}",
         warnings[0]
     );
@@ -410,13 +410,13 @@ fn ac008_05_injection_order() {
     ];
     assert!(
         ordered.windows(2).all(|w| w[0] < w[1]),
-        "injection order must be user < project < .claude/CLAUDE.md < CLAUDE.local.md < .claude/CLAUDE.local.md; got {ordered:?}\n{system}"
+        "injection order must be user < project < .claude/AGENTS.md < AGENTS.local.md < .claude/AGENTS.local.md; got {ordered:?}\n{system}"
     );
     // Marker wrappers carry the layer tag and absolute path (FR-008-08).
-    assert!(system.contains("<!-- user CLAUDE.md: "));
-    assert!(system.contains("<!-- /user CLAUDE.md -->"));
-    assert!(system.contains("<!-- project .claude/CLAUDE.md: "));
-    assert!(system.contains("<!-- local .claude/CLAUDE.local.md: "));
+    assert!(system.contains("<!-- user AGENTS.md: "));
+    assert!(system.contains("<!-- /user AGENTS.md -->"));
+    assert!(system.contains("<!-- project .claude/AGENTS.md: "));
+    assert!(system.contains("<!-- local .claude/AGENTS.local.md: "));
 }
 
 /// AC-008-06: `ommd memory list` on a directory whose MEMORY.md exists prints
@@ -546,8 +546,8 @@ fn ac008_07_three_paths_inject_identically() {
     assert!(out3.status.success());
 
     // REQ-197-03：系統提示詞會注入 scratchpad 說明段，其中的 session UUID
-    // 隨機產生（--print 與 interative 各自不同），與 CLAUDE.md 註記無關；
-    // 比對三條路徑前先移除該行，僅驗證 CLAUDE.md 內容位元組相同。
+    // 隨機產生（--print 與 interative 各自不同），與 AGENTS.md 註記無關；
+    // 比對三條路徑前先移除該行，僅驗證 AGENTS.md 內容位元組相同。
     let strip_scratchpad = |prompt: &str| {
         prompt
             .lines()

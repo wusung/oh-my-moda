@@ -100,7 +100,7 @@ pub fn load_injection(cwd: &Path, home: &Path) -> ClaudeMdInjection {
         match std::fs::read_to_string(&layer.path) {
             Ok(content) => blocks.push(render_layer(layer.tag, &layer.path, &content)),
             Err(e) => warnings.push(format!(
-                "ommd: warning: cannot read CLAUDE.md layer '{}' at {}: {}",
+                "ommd: warning: cannot read AGENTS.md layer '{}' at {}: {}",
                 layer.tag,
                 layer.path.display(),
                 e
