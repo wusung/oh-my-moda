@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 04:26:03
+**Done：** 2026-12-20 04:26:03
+
+CI NOREGRESS run=50528571478 base=50527207922 known=0；報告兩份檔尾追加 ## PR #423；docs/usage.md 新增「/output-style 輸出風格」段落；commit f4e751761（3 檔）；worktree 移除、`git branch -d` 成功（was 85f457533）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。
