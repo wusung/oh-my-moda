@@ -52,3 +52,12 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，出版阻斷歸因於 SA-201 cherry-pick 衝突（非程式缺陷）。SA-201-backport-v0.7.0 backport 分支已建立並登記（從 v0.7.0-rc.4 基底 236be0e5b），工作樹乾淨。需派 swe 在該 worktree 做讓本線恢復的最小修正並 commit，完成後 lead 執行 `backport-register.sh --seal SA-201-backport-v0.7.0`，release.sh 下一輪合併此 backport 分支到 release/v0.7.0，解除 v0.7.0-rc.5 出版阻斷。
+
+**Evidence（真實狀態）：**
+- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0`，分支 `SA-201-backport-v0.7.0`，HEAD 236be0e5b（v0.7.0-rc.4），`git status` 乾淨
+- BPREG 登記：`SA-201-backport-v0.7.0 SA-201 0.7.0 - c6355220254650afda3859deb0109af3d0dc689a -`（head 為 `-`，尚未 seal）
+- SA-201 已合入 main（PR #373 merge commit 021160249），但 cherry-pick 021160249 到 release/v0.7.0 衝突（interactive.rs、setup.rs）
+
+**裁決：** 派 swe-20261811 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-201-backport-v0.7.0` 解決 SA-201 cherry-pick 衝突，只做讓本線恢復的最小修正並 commit；完成後 lead 執行 `backport-register.sh --seal SA-201-backport-v0.7.0`。不 revert、不修主 tree 程式碼、不合併 main。
