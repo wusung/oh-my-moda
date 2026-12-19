@@ -28,12 +28,12 @@ pub fn safety_refusal_reason(command: &str) -> Option<String> {
     let lower = trimmed.to_ascii_lowercase();
 
     let category = if is_destructive_rm(trimmed, &lower) {
-        "遞迴強制刪除根目錄或家目錄（rm -rf / 等）"
+        "遞迴強制刪除根目錄或家目錄"
     } else if is_destructive_dd(&lower) {
-        "寫入裝置零/隨機資料（dd if=/dev/zero 等）"
+        "寫入裝置零或隨機資料"
     } else if is_fork_bomb(&lower) {
         "分叉炸彈（fork bomb）"
-    } else if is_disk_wipe(&lower) {
+    } else if is_disk_wipe(command, &lower) {
         "磁碟格式化或分區工具（mkfs/fdisk 等）"
     } else {
         return None;
@@ -46,39 +46,44 @@ pub fn safety_refusal_reason(command: &str) -> Option<String> {
 }
 
 /// `rm` + `-rf`/`-fr` 且目標為 `/`、`/*`、`~`、`~/`、`$HOME`、`${HOME}`。
+/// 前置 `sudo`（`sudo rm -rf /`）視為同一刪除根/家目錄的動作；`--preserve-root`
+/// 表示根目錄受保護（GNU rm 自身會拒絕 `rm -rf /`），不在此處拒絕，
+/// 避免誤殺正常操作。
 fn is_destructive_rm(command: &str, lower: &str) -> bool {
-    let starts_rm = lower == "rm" || lower.starts_with("rm ");
-    if !starts_rm {
+    let rm_lower = lower.strip_prefix("sudo ").unwrap_or(lower);
+    if rm_lower != "rm" && !rm_lower.starts_with("rm ") {
         return false;
     }
     if !(lower.contains("-rf") || lower.contains("-fr")) {
         return false;
     }
-    // 以詞法斷詞精確判斷目標參數。
+    // 以詞法斷詞精確判斷目標參數；略過前置的 sudo。
     if let Some(tokens) = tokenize_bash(command) {
-        if let Some((cmd, args)) = tokens.split_first() {
-            let base = cmd.split('/').next_back().unwrap_or(cmd);
-            if base == "rm" {
-                return args.iter().any(|a| {
-                    if a.starts_with('-') {
-                        return false;
-                    }
-                    let t = a.trim_matches(|c| c == '\'' || c == '"');
-                    matches!(
-                        t,
-                        "/" | "/*" | "~" | "~/" | "$HOME" | "${HOME}"
-                    )
-                });
-            }
-            // tokenize 成功但命令不是 rm（不應發生，因 starts_rm 已判斷），保守回 false。
+        let mut args = tokens.iter().skip_while(|t| t.as_str() == "sudo");
+        let Some(cmd) = args.next() else { return false };
+        if cmd.split('/').next_back().unwrap_or(cmd) != "rm" {
             return false;
         }
+        if args.clone().any(|a| a == "--preserve-root" || a.starts_with("--preserve-root=")) {
+            return false;
+        }
+        return args.any(|a| {
+            if a.starts_with('-') {
+                return false;
+            }
+            let t = a.trim_matches(|c| c == '\'' || c == '"');
+            matches!(
+                t,
+                "/" | "/*" | "~" | "~/" | "$HOME" | "${HOME}"
+            )
+        });
     }
     // tokenize 失敗（含 shell 元字元如 $HOME）：退回以「目標後為空白或結尾」
     // 的精確子字串比對，避免把 `rm -rf /home/user/docs` 誤判為刪除根。
-    ["/", "/*", "~", "~/", "$HOME", "${HOME}"]
+    // rm_lower 已經是小寫，目標字串也須小寫（$HOME → $home）。
+    ["/", "/*", "~", "~/", "$home", "${home}"]
         .iter()
-        .any(|t| target_appears(lower, &format!("rm -rf {t}")) || target_appears(lower, &format!("rm -fr {t}")))
+        .any(|t| target_appears(rm_lower, &format!("rm -rf {t}")) || target_appears(rm_lower, &format!("rm -fr {t}")))
 }
 
 /// `needle` 是否出現在 `s` 中，且緊鄰其後為字串結尾或 ASCII 空白。
@@ -112,10 +117,20 @@ fn is_fork_bomb(lower: &str) -> bool {
     lower.contains(":(){") && lower.contains("|:&")
 }
 
-/// mkfs / fdisk / parted / wipefs 作為命令首詞。
-fn is_disk_wipe(lower: &str) -> bool {
-    let is_cmd = |c: &str| lower == c || lower.starts_with(&format!("{c} "));
-    ["mkfs", "fdisk", "parted", "wipefs"].iter().any(|c| is_cmd(c))
+/// mkfs / fdisk / parted / wipefs 作為命令首詞（`mkfs.ext4` 等 mkfs 變體亦命中；
+/// `xmkfs.ext4` 僅為片段則不命中）。
+fn is_disk_wipe(command: &str, lower: &str) -> bool {
+    if let Some(tokens) = tokenize_bash(command) {
+        let Some(cmd) = tokens.first() else { return false };
+        let base = cmd.split('/').next_back().unwrap_or(cmd);
+        ["mkfs", "fdisk", "parted", "wipefs"].iter().any(|c| {
+            base == *c || base.starts_with(&format!("{c}."))
+        })
+    } else {
+        // tokenize 失敗（含 shell 元字元）：回退到首詞子字串比對。
+        let is_cmd = |c: &str| lower == c || lower.starts_with(&format!("{c} "));
+        ["mkfs", "fdisk", "parted", "wipefs"].iter().any(|c| is_cmd(c))
+    }
 }
 
 #[cfg(test)]
