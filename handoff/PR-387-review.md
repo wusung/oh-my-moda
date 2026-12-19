@@ -19,3 +19,8 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-387-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+審查完畢：commit 宣稱「多分支共同失敗 WAIT 中 main 已前進 → 自動併 origin/main 重推 PR 分支」，已全面實現。`scripts/py/main_broken.py` 的 `pr-wait` 在判為多分支共同失敗的 WAIT 時，寫入模式下呼叫新增的 `scripts/py/shared_recheck.py`（`shared_recheck.maybe`），並將「已自動併 origin/main 重推（新 head …），等新 CI」附在 WAIT 訊息後。`shared_recheck.py` 以 `merge-tree --write-tree`＋`commit-tree`（第一親代 PR head、第二親代 origin/main；衝突則不動作）建立合併 commit，本機分支以 `git merge --ff-only` 前進（worktree 有未提交追蹤檔改動則不動）、未 checkout 則以 `update-ref`（舊值＝PR head）原子建立，再以 `push-remote.sh --branch`（`OMMD_PR_PUSH=1`、不 force、不 `gh run rerun`，仍過 gitleaks）重推；同一 (PR, head) 600 秒節流（`.pump/shared-recheck-<n>`），失敗原因只寫 `patrol.log`，不寫 verify-fail、不算輪數、不通知作者。參考文件已同步：`.claude/skills/oh-my-moda-workflow/reference/lifecycle.md` §3.11 與 `scripts.md` 中 `main_broken.py` 說明均已改，並新增 `shared_recheck.py` 一行；測試方面新增 `scripts/tests/test_shared_recheck.py`，並補 `scripts/tests/test_main_broken.py` 的 `maybe` mock 與呼叫次數斷言。未發現明顯正確性 bug（例外皆被吞並回空字串，gh 失敗視為不動作）、未刪除既有行為、無無關改動、無繞過防護（未使用 force push / `gh run rerun`，推送仍走 `push-remote.sh` 的 gitleaks 與 fast-forward 檢查）、無憑證或憑證路徑外洩、無備份／暫存檔、無衝突標記；自動檢查列出的項目均非問題。
+
+**Head：** ef1154cb50c8e58a9364ff36f8ced6b22549431b
+**Review：** PASS

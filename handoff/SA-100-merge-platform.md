@@ -18,3 +18,5 @@ SA-100: Usage command /usage /cost /stats（REQ-081）
 - 依 coordinator 指示：head 未變、CI 不會自動重跑，故 merge main 後重推 task_pr.py open SA-100。
 
 不合併、不直接執行 gh、不移除 worktree；推進器開 review tab 審查。
+
+**已合入：** PR #385 b0855107bea8363c5d6ec6351e9d9e42da120991（pr_merge.py）
