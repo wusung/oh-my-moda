@@ -52,3 +52,13 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**判定：** RELEASE-fail v0.7.0-rc.5，出版阻斷歸因於 SA-255 cherry-pick 衝突（非程式缺陷）。SA-255-backport-v0.7.0 backport 分支已建立並 commit 355464393（從 v0.7.0-rc.4 基底 236be0e5b，cherry-pick ae3b58bbf，4 檔 203 insertions/72 deletions），工作樹乾淨。--seal 被受保護路徑阻擋（scripts/module-baseline.json 匹配 SENSITIVE_RE `^(scripts/|\.claude/|\.github/)`），需 Lead 執行 `backport-register.sh --seal SA-255-backport-v0.7.0 --allow-sensitive` 後，release.sh 下一輪才能合併此 backport 分支到 release/v0.7.0，解除 v0.7.0-rc.5 出版阻斷。
+
+**Evidence（ci-result/worktree 真實狀態）：**
+- Worktree：`/home/ubuntu/Workspace/oh-my-moda-wt/SA-255-backport-v0.7.0`，分支 `SA-255-backport-v0.7.0`，HEAD 355464393，`git status` 乾淨
+- BPREG 登記：`SA-255-backport-v0.7.0 SA-255 0.7.0 - dcb6091e -`（head 為 `-`，尚未 seal）
+- diff 從基底 236be0e5b 到 head 355464393 包含 `scripts/module-baseline.json`（受保護路徑）
+- SA-180-backport-v0.7.0 已 seal（c0644f61e05d），作為參考模式
+
+**裁決：** 需要 Lead --allow-sensitive 執行 `backport-register.sh --seal SA-255-backport-v0.7.0 --allow-sensitive` 封存 SA-255 backport 分支。Seal 後 release.sh 下一輪合併此分支到 release/v0.7.0，即可解除 v0.7.0-rc.5 出版阻斷。不 revert、不修主 tree 程式碼、不派新 swe（worktree 已就緒，等 seal）。
