@@ -42,12 +42,22 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 （對應 SA-018）
 
 ### --cloud <SESSION>
-建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
-- 任意字串：建立新雲端會話並以該字串為會話 ID
-- 現有會話 ID：附加至指定會話
-- URL：解析 URL 並附加至指定會話
-例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
-（對應 SA-207-swe-1199）
+建立或附加雲端會話。`<SESSION>` 依格式分三種：
+
+- 說明文字（不是 UUID、也不含 `://`）：建立新會話，會話 ID 為新產生的 UUID，輸出 `Session: <id> (created for cloud)`。
+- 會話 ID（UUID）：附加既有會話，輸出 `Session: <id> (loaded for cloud)`；會話不存在時印 `Error: 找不到雲端會話: <id>` 並 exit 1，不建檔。
+- URL：只接受 `https://claude.ai/code/<id>`（可帶結尾 `/`、`?query`、`#fragment`），解析出 `<id>` 後同上只附加既有會話。
+
+格式不符時明確報錯並 exit 2：非 `https://claude.ai/` 網域（含 `http://`、`claude.ai.evil.com`）、空 ID、ID 不是 UUID、URL 多出路徑；空字串也會報錯。注意說明文字若含 `://` 會被當成 URL 處理。
+
+```bash
+ommd --cloud "重構登入流程" -p "hello"                       # 建立新會話
+ommd --cloud 3f2b...-uuid -p "繼續"                          # 附加既有會話
+ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
+```
+
+目前只附加本機已存在的會話，尚未接真正的雲端端點（另開 REQ）。
+（對應 SA-207、SA-103 / REQ-103）
 
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
@@ -1049,7 +1059,7 @@ ls ~/.claude/usage-data/report-*.html
 
 ### Cloud 功能（SA-103）
 
-`ommd --cloud <SESSION>` 啟用雲端功能，依賴雲端基礎設施與身份驗證/授權系統，建議在核心功能穩定後實作。
+`ommd --cloud <SESSION>` 建立或附加雲端會話；用法、URL 格式與錯誤碼見前方「--cloud <SESSION>」段落。
 
 （對應 SA-103）
 
