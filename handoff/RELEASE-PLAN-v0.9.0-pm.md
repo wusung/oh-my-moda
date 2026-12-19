@@ -15,8 +15,9 @@
 **Notes:** 不要載入任何 skill；計畫檔不得手改（edit-guard 擋），一律用 release-plan.sh；完成後不送 coordinator。
 
 ## Reply
-**版號：**
-**排除（保留／移除與理由）：**
-**略過（保留／移除與理由）：**
-**本版目標任務：**
-**PLAN OK 輸出（有改計畫時）：**
+**版號：** 0.9.0（預設 MINOR，已於 main docs/releases/next.md 設定，release.sh --plan-picks 0.9.0 基底 main@1c2b42233，切分支即凍結並寫切點紀錄）
+**排除（保留／移除與理由）：** 無。計畫檔排除欄位為空；0.8.0 線的排除（SA-010 SA-205 SA-208 SA-209 SA-070）僅套用 0.8.0 待正式線，不自動延續到開放線 v0.9.0，v0.9.0 為新開放線，無需保留任何排除。
+**略過（保留／移除與理由）：** 無。計畫檔略過欄位為空，release.sh --plan-picks 0.9.0 顯示 skipped=0（開放線 rc.1 從 main 切，計畫略過不適用）。
+**本版目標任務：** BOOT-3、SA-122、SA-124（依 release.sh --plan-picks 0.9.0 輸出，基底 main@1c2b42233；本版 picks=0 reverts=0；交 lead 依優先順序派工）
+**PLAN OK 輸出（有改計畫時）：** 無計畫變更（排除、略過皆為空），未執行 release-plan.sh 更新排除/略過，故無 PLAN OK 輸出。
+**規劃完成：** 2026-12-19
