@@ -561,6 +561,7 @@ impl Agent {
             system_parts.push(crate::core_system_prompt::core_system_prompt());
         }
         system_parts.push(crate::tool_usage_policy::tool_usage_policy());
+        system_parts.push(crate::git_pr_flow::git_pr_flow());
         if let Some(block) = agent_type_block {
             system_parts.push(block);
         }
@@ -594,8 +595,7 @@ impl Agent {
         }
     }
 
-    /// Run the agentic loop with the given prompt and optional tool arguments.
-    /// This function will continue to call the model and execute tools until the model returns a final answer.
+    /// Run the agentic loop until the model returns a final answer.
     pub async fn run(&self, prompt: String, arguments: Option<serde_json::Value>) -> Result<String, anyhow::Error> {
         // REQ-197-01：session scratchpad 目錄。
         // 若 session 啟動時已由呼叫方建立（self.scratchpad_dir 已設，session-id 與

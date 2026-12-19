@@ -9,6 +9,7 @@ pub mod core_system_prompt;
 pub mod goal;
 pub mod device_code_flow;
 pub mod environment_injection;
+pub mod git_pr_flow;
 pub mod history;
 pub mod loop_;
 pub mod plan_mode;
