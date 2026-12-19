@@ -14,6 +14,9 @@ pub struct InstalledPlugin {
     /// 非機密選項；受管理導向時從來源外掛繼承（REQ-267 FR-267-03）。
     #[serde(default)]
     pub options: serde_json::Value,
+    /// 已被 `pluginRedirects` 導向的目標副本；設定時本筆為已停用的來源（SA-273）。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirected_to: Option<String>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,28 +24,39 @@ pub struct PluginRegistry {
     pub plugins: Vec<InstalledPlugin>,
 }
 
-/// 依 `pluginRedirects` 受管理設定將 registry 導向：來源外掛的 `enabled` 與
-/// 非機密 `options` 繼承給受管理副本；未列入清單的外掛不受影響（NFR-267-01）。
+/// 依 `pluginRedirects` 受管理設定將 registry 導向（move 語意，對齊 Claude Code）：
+/// 來源外掛的 `enabled` 與非機密 `options` 繼承給受管理副本，來源改為停用並記錄
+/// `redirected_to`（保留該筆以便回復，不刪除）；未列入清單的外掛不受影響（NFR-267-01）。
+/// 已導向且仍停用的來源不再重複套用，避免把副本覆寫為停用。
 pub(crate) fn apply_plugin_redirects(
     reg: &PluginRegistry,
     redirects: &oh_my_moda_config::settings::PluginRedirectsSettings,
 ) -> PluginRegistry {
     let mut out = reg.clone();
     for plugin in &reg.plugins {
-        if let Some(target) = redirects.redirect_for(&plugin.name) {
-            if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
-                entry.enabled = plugin.enabled;
-                entry.options = plugin.options.clone();
-            } else {
-                out.plugins.push(InstalledPlugin {
-                    name: target.clone(),
-                    version: String::new(),
-                    enabled: plugin.enabled,
-                    source: format!("managed-redirect:{}", plugin.name),
-                    installed_at: plugin.installed_at.clone(),
-                    options: plugin.options.clone(),
-                });
-            }
+        let Some(target) = redirects.redirect_for(&plugin.name) else { continue };
+        if *target == plugin.name
+            || (!plugin.enabled && plugin.redirected_to.as_deref() == Some(target.as_str()))
+        {
+            continue;
+        }
+        if let Some(entry) = out.plugins.iter_mut().find(|p| p.name == *target) {
+            entry.enabled = plugin.enabled;
+            entry.options = plugin.options.clone();
+        } else {
+            out.plugins.push(InstalledPlugin {
+                name: target.clone(),
+                version: String::new(),
+                enabled: plugin.enabled,
+                source: format!("managed-redirect:{}", plugin.name),
+                installed_at: plugin.installed_at.clone(),
+                options: plugin.options.clone(),
+                redirected_to: None,
+            });
+        }
+        if let Some(src) = out.plugins.iter_mut().find(|p| p.name == plugin.name) {
+            src.enabled = false;
+            src.redirected_to = Some(target.clone());
         }
     }
     out

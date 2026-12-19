@@ -1312,8 +1312,8 @@ fn merge_and_validate(
         None
     };
     settings.disallowed_tools = disallowed_tools;
-    // REQ-267：pluginRedirects 以 managed 層為準，file 層僅在無 managed 時生效（NFR-267-01）。
-    settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_else(|| file_layer.as_ref().map(|(_, _, f, _)| f.plugin_redirects.clone()).unwrap_or_default());
+    // REQ-267 FR-267-01：pluginRedirects 僅讀受管理層；使用者／專案層設定一律忽略（SA-273 Redo）。
+    settings.plugin_redirects = managed.as_ref().map(|(_, _, m, _)| m.plugin_redirects.clone()).unwrap_or_default();
     // FR-174-13／FR-175-10：file/managed 鏈依模型政策過濾；移除後為空視同未設。
     if let Some(chain) = settings.fallback_model.take() {
         let (kept, removed) =
