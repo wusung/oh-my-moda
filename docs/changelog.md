@@ -4,8 +4,6 @@
 - D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
 - D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
 - SA-008: Memory，ommd 讀取 AGENTS.md 而非 CLAUDE.md
-- SA-094: Checkpointing/rewind 子命令（Redo，驗收 FAIL：checkpoint create 不持久化快照）
-- SA-095: Output style 輸出風格切換（Redo，驗收 FAIL）
 - SA-096: Status line 設定與 /statusline 斜線指令
 - SA-097: Vim mode 編輯引擎
 - SA-098: Keybindings 子命令與設定
@@ -19,7 +17,6 @@
 - SA-107: /autocompact 自動壓縮視窗
 - SA-110: /goal 完成條件迴圈
 - SA-111: Session recap /recap
-- SA-113: Auto-compact window /autocompact（Redo，驗收 FAIL：頂層 autoCompactWindow 不生效）
 - SA-117: accept-program 子命令
 - SA-118: Interrupt hook event
 - SA-176: cleanupPeriodDays 會話保留期清除
@@ -46,6 +43,9 @@
 - SA-086: mcp add/add-json 子命令，新增 MCP 伺服器
 - SA-087: auto-mode 子命令群組（config/defaults/critique/reset）
 - SA-088: import 子命令（codex/gemini/cursor，--dry-run，-y/--yes）
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換
+- SA-113: Auto-compact window /autocompact
 - SA-180: auto mode 權限分類器不限 Claude 模型
 - SA-202: agent loop 對齊（與 Claude Code 行為一致）
 - SA-210: 互動佈局對齊 Claude Code
@@ -54,7 +54,7 @@
 - SA-255: 啟動畫面歡迎框對齊 Claude Code
 
 ### 含前版任務
-- D-004: instance 測試操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc）
+- D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態缺陷（整合測試 9/9）
 - D-022: session 接續雙缺陷：-c 永遠選不到具名 session、--name 具名 session 全部共用佔位 UUID
 - SA-011: --config layers 設定檔層級
 - SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
