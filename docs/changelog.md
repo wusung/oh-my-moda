@@ -1,3 +1,88 @@
+## v0.8.0-rc.3（2026-12-20，BATCH-20261209-2218，部署 c5ad76799）
+- D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
+- D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
+- D-027: session/task 驗證輔助函式拆出，修復對應邏輯並減少 async_main 行數
+- D-028: worktree 隔離 cwd 偵測修復，避免誤封測試存取
+- SA-008: Memory，ommd 讀取 AGENTS.md 而非 CLAUDE.md
+- SA-094: Checkpointing/rewind 子命令
+- SA-095: Output style 輸出風格切換；另含 /copy [N] 斜線命令，複製助手回應到剪貼簿
+- SA-096: Status line 設定與 /statusline 斜線指令（settings 正確讀取 statusLine 區段）
+- SA-097: Vim mode 編輯引擎
+- SA-098: Keybindings 子命令與設定
+- SA-099: /context 視窗使用量視覺化
+- SA-100: /usage /cost /stats 用量與花費斜線命令
+- SA-101: Insights 使用模式報告
+- SA-102: install 指令安裝 Claude Code 原生建置
+- SA-103: Cloud 功能 --cloud 引數
+- SA-104: 背景會話管理子命令 agents/attach/logs/stop/rm/respawn
+- SA-105: update/upgrade 子命令下載顯示進度
+- SA-107: /autocompact 自動壓縮視窗
+- SA-110: /goal 完成條件迴圈
+- SA-111: Session recap /recap
+- SA-113: Auto-compact window /autocompact（settings 讀寫路徑一致）
+- SA-117: accept-program 子命令
+- SA-118: Interrupt hook event
+- SA-176: cleanupPeriodDays 會話保留期清除
+- SA-271: /code-review --stack 堆疊分支審查
+- SA-272: MCP 工具參數級 deny/ask 規則
+- SA-273: pluginRedirects 受管理設定
+- D-004: 修復 instance 測試操作真實 herdr 與 root_pane 路徑／ETXTBSY 並行寫入競態（無使用者可見變化）
+- D-022: session 接續修復：-c 可選到具名 session，--name 具名 session 不再共用佔位 UUID
+- SA-011: --config layers 設定檔層級
+- SA-048: 遠端控制前置字元，支援遠端控制伺服器連線
+- SA-060: ultrareview 功能，提供程式碼審查回饋
+- SA-065: doctor 子命令，診斷安裝狀態、設定檔、API 連線
+- SA-066: mcp 子命令群組，完整 MCP 伺服器生命週期管理
+- SA-081: --fork-session 分叉會話，修復 --resume 不分叉與歷史未持久化
+- SA-090: setup-token 子命令，長效認證 token
+- SA-172: blockReads/blockWritesOutsideWorkingDirectories 工作目錄圍欄
+- SA-173: disableBypassPermissionsMode/disableAutoMode managed 政策閘門
+- SA-175: availableModels/availableModelsMatch/deniedModels 模型閘門
+- SA-197: session scratchpad 目錄，每 session 專屬暫存目錄
+- SA-211: --project <PROJECT> 選項，隔離 auto-memory 專案目錄
+- SA-213: worktree 存取隔離工具（EnterWorktree/ExitWorktree）
+- SA-215: --agents-file 選項，載入代理檔案
+- SA-216: 工具使用政策，引導模型優先使用專用工具
+- SA-220: ommd session 子命令
+- SA-221: 登入功能（auth login/logout/status）
+- SA-238: system prompt 環境資訊注入
+- SA-242: 工具使用政策，優先使用專用工具而非 bash
+- SA-245: 自動模型切換
+- SA-250: 子代理 system prompt，明確標示子代理身份
+- SA-258: 裝置管理登入（managed setting）
+
+### 未通過驗收，待重做
+- D-020: 互動模式非法 UTF-8 輸入直接終止 session
+- SA-039: forward subagent text
+- SA-049: replay user messages
+- SA-053: teleport 功能
+- SA-058: --no-chrome 選項
+- SA-070: Allowed tools（未完成）
+- SA-073: --max-tokens 旗標
+- SA-074: --run 旗標進入持續互動模式
+- SA-076: --json-schema JSON Schema 驗證旗標
+- SA-078: --startup-download 啟動檔案下載
+- SA-079: --config 設定檔旗標
+- SA-082: 背景工作階段指令 --bg
+- SA-083: plugin 子命令群組
+- SA-084: auth 子命令族
+- SA-085: doctor 子命令診斷報告
+- SA-086: mcp add/add-json 子命令
+- SA-087: auto-mode 子命令群組
+- SA-088: import 子命令
+- SA-089: purge 子命令
+- SA-091: --forward-subagent-text 旗標
+- SA-092: update/upgrade 子命令
+- SA-093: Sandbox 子命令與讀取限制規則
+- SA-180: auto mode 權限分類器不限 Claude 模型
+- SA-201: 大段貼上折疊（paste collapsing）
+- SA-202: agent loop 對齊
+- SA-203: plan mode 完整語意
+- SA-210: 互動佈局對齊 Claude Code
+- SA-214: 會話暫存目錄
+- SA-217: agent-prompt 子命令
+- SA-255: 啟動畫面歡迎框對齊 Claude Code
+
 ## v0.8.0-rc.2（2026-12-19，BATCH-20261209-2218，部署 ea688b711）
 - D-025: Edit 工具 new_string 引數驗證，修復「Missing or invalid 'new_string'」失誤
 - D-026: session/task 對應修復，避免 session 檔案 task 與實際工作目錄不匹配
