@@ -3,7 +3,7 @@
 **Task ID:** SA-060（`ommd ultrareview`，REQ-060；Blocked，等 SA-294 PR #432 完成後由 PM 改 Redo）
 **From:** lead（2026-12-20，回應【PM→lead】REQ-060 修訂 4b4268a87／backlog f52662ae3）
 **To:** lead（派工時把本裁決整段貼入 `SA-060-swe-<n>.md`）
-**需求正本：** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-060-ultrareview.md（4b4268a87 版；FR-060-03「≥ 2 個並行代理」、FR-060-08 逾時、NFR-060-03、AC-060-01～11）
+**需求正本：** /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-060-ultrareview.md（**以 main 最新版為準**：0d4984339 已寫回本裁決——FR-060-03 4 審查＋1 驗證（ReviewPlan ultra）、FR-060-11 不截斷且全顯示、不提供 `--include-*`／`--max-findings`、FR-060-12 部分失敗規則、AC-060-01～13〔AC-060-03 假端點收 4＋1 個請求、AC-060-12 部分失敗、AC-060-13 全顯示〕；本單下表若與 REQ 不一致，以 REQ 為準）
 **沿用：** SA-294 的 `ReviewPlan`（/home/ubuntu/Workspace/oh-my-moda/handoff/SA-294-lead.md OQ-1 對應表；`code_review/level.rs`）
 
 ## OQ-3 裁決
