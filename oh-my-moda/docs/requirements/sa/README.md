@@ -360,6 +360,11 @@
 - v2.1.353 Added Claude in Chrome section to `claude doctor`：不適用：雲端／Chrome 專屬，不在 ommd 實作範圍
 - v2.1.353 Added `claude doctor` sandbox path / `sandbox.enabled: false` warnings：不適用：已由 REQ-073 沙箱與 REQ-065 doctor 命令涵蓋
 - v2.1.353 Added Mods `{ asApp: true }` option to `$.mcp.call`：不適用：已由 REQ-063 plugin/mods 涵蓋
+- v2.1.353 Self-hosted runner: Claude Tag configurations via `claude self-hosted-agent-proxy`：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.353 Self-hosted runner: `--hide-token-from-sandbox`：不適用：自託管執行器，不在 ommd 實作範圍
+- v2.1.353 [VSCode] `/plugin install <plugin>@<marketplace>`：不適用：VS Code 擴充，不在 ommd 實作範圍
+- v2.1.353 [Claude Code on the web] `with-network-secrets`：不適用：雲端版，不在 ommd 實作範圍
+- v2.1.353 [Code Review] cost CSV pull request choice：不適用：Code Review 管理後台，不在 ommd 實作範圍
 - v2.1.341 Fixed sessions starting in auto mode when `"defaultMode": "default"` is at the top level of your managed or user settings; they now start in manual mode：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed plugins and skills from your claude.ai account not syncing when `DISABLE_TELEMETRY` or `DO_NOT_TRACK` is set, or when your editor's telemetry is off in VS Code：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
 - v2.1.341 Fixed remote MCP servers asking you to sign in again after several sessions used them at once, and your answer to a server's question sometimes being lost：不適用：已由其他 REQ 覆蓋或不在 ommd 實作範圍
