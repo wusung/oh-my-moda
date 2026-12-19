@@ -15,3 +15,7 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 11:20:30
+
+**herdr 通知：** lead pane wD:pT agent prompt 已送達（state_change_seq=29377，agent_status=done）。
+
+**稽核確認：** PR-365-done（SA-110）全部 7 步驟已完成：ci-result NOREGRESS（run 50434505360、build-test success、windows-build failure known issue）、docs/test-reports/SA-110.md 與 docs/qa/SA-110.md 追加 ## PR #365（usage.md 已有 goal 指令說明，不重複新增）、pathspec commit 17042abd2、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 已送達、Reply 寫收尾完成時間。commit 4dc15df8f。

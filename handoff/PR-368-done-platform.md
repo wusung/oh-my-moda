@@ -17,3 +17,7 @@
 **收尾完成：** 2026-12-19 11:48:03
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 MAIN-CI-fail-78fb153c319f 已合入 main（7476e7acc4c3）。
+
+**稽核確認：** PR-368-done（MAIN-CI-fail-78fb153c319f）全部 7 步驟已完成：ci-result NOREGRESS（run 50436964130、build-test success、windows-build failure known issue）、docs/test-reports/MAIN-CI-fail-78fb153c319f.md 與 docs/qa/MAIN-CI-fail-78fb153c319f.md 新建並追加 ## PR #368、純測試鍵名修正（無使用者入口，不動 usage.md）、pathspec commit 36c1dae41、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。commit 6bbfa0897。
+
+**稽核確認：** PR-368-done（MAIN-CI-fail-78fb153c319f）全部 7 步驟已完成：ci-result NOREGRESS（run 50436964130、build-test success、windows-build failure known issue）、docs/test-reports/MAIN-CI-fail-78fb153c319f.md 與 docs/qa/MAIN-CI-fail-78fb153c319f.md 新建並追加 ## PR #368、純測試鍵名修正（無使用者入口，不動 usage.md）、pathspec commit 36c1dae41、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。commit 6bbfa0897。

@@ -17,3 +17,5 @@
 **收尾完成：** 2026-12-19 11:29:43
 
 **herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 FIX-tmp-leak-tests 已合入 main（15a47d056dda）。
+
+**稽核確認：** PR-364-done（FIX-tmp-leak-tests）全部 7 步驟已完成：ci-result NOREGRESS（run 50435895738、build-test success、windows-build failure known issue）、docs/test-reports/FIX-tmp-leak-tests.md 與 docs/qa/FIX-tmp-leak-tests.md 新建並追加 ## PR #364、純測試檔重構（無使用者入口，不動 usage.md）、pathspec commit 3a3b41128、worktree remove + branch -d 成功、herdr 通知 lead wD:pT 回傳 timeout（已註於 Reply）、Reply 寫收尾完成時間。commit ad5482907。
