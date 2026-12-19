@@ -33,7 +33,7 @@ pub struct Agent {
     pub subagent_manager: Arc<crate::subagent::SubagentManager>,
     /// Manager for skills and slash commands.
     pub skill_manager: SkillManager,
-    /// The content of CLAUDE.md file, if found
+    /// The content of AGENTS.md file, if found
     pub claude_md_content: Option<String>,
     /// Tool call arguments passed from CLI
     pub tool_arguments: serde_json::Value,
@@ -540,7 +540,7 @@ impl Agent {
     }
 
     /// REQ-075: 組裝每個 session 的系統提示片段（不含使用者輸入）。
-    /// 包含核心提示、工具使用政策、代理類型區塊、CLAUDE.md、環境內容、
+    /// 包含核心提示、工具使用政策、代理類型區塊、AGENTS.md、環境內容、
     /// scratchpad 說明段與選中的輸出風格。
     fn system_prompt_parts(&self, scratchpad: &Scratchpad) -> Option<String> {
         let agent_type_name = self.default_agent_type.as_deref().unwrap_or("default");
@@ -707,7 +707,7 @@ impl Agent {
         result
     }
 
-    /// Load the CLAUDE.md hierarchy (REQ-008 / FR-008-01..08) once at session
+    /// Load the AGENTS.md hierarchy (REQ-008 / FR-008-01..08) once at session
     /// creation. Missing files are skipped silently; unreadable layers emit a
     /// one-line stderr warning (never containing file content) and loading
     /// continues. Injection happens in `run()` as part of the system prompt.
@@ -716,7 +716,7 @@ impl Agent {
         let home = dirs::home_dir().unwrap_or_else(|| cwd.clone());
 
         // Detect test context: if HOME contains "ommd-agent-test-home", we are in a test.
-        // In test context, we want to avoid loading any CLAUDE.md to ensure no system prompt.
+        // In test context, we want to avoid loading any AGENTS.md to ensure no system prompt.
         if let Ok(home_env) = std::env::var("HOME") {
             if home_env.contains("ommd-agent-test-home") {
                 self.claude_md_content = None;

@@ -27,7 +27,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// One layer of the CLAUDE.md hierarchy, in injection order.
+/// One layer of the AGENTS.md hierarchy, in injection order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ClaudeMdLayer {
     /// Marker tag, e.g. `user AGENTS.md`. Used in the `<!-- ... -->` markers.
