@@ -1,6 +1,6 @@
 //! Claude Code-compatible hook execution.
 //!
-//! Supported events: `PreToolUse` and `Stop`.
+//! Supported events: `PreToolUse`, `Stop` and `Interrupt`.
 //!
 //! # Matcher semantics
 //! A hook group's `matcher` is a regular expression applied with **search**
@@ -38,7 +38,7 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 /// Fixed hook timeout (handoff scope: no configurable timeout in this iteration).
-const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
+pub(crate) const HOOK_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Map ommd tool names to the Claude Code tool names used by hook matchers.
 /// Unknown names pass through unchanged.
@@ -76,10 +76,10 @@ pub enum StopDecision {
 
 /// Hooks manager.
 pub struct Hooks {
-    settings: Settings,
+    pub(crate) settings: Settings,
 }
 
-enum HookOutcome {
+pub(crate) enum HookOutcome {
     /// Exit code 0.
     Success { stdout: String },
     /// Exit code 2.
@@ -208,7 +208,7 @@ fn matcher_matches(matcher: &str, tool_name: &str) -> bool {
     }
 }
 
-fn non_empty(s: String) -> Option<String> {
+pub(crate) fn non_empty(s: String) -> Option<String> {
     let t = s.trim();
     if t.is_empty() {
         None
@@ -217,7 +217,7 @@ fn non_empty(s: String) -> Option<String> {
     }
 }
 
-fn format_hook_failure(code: Option<i32>, stderr: &str) -> String {
+pub(crate) fn format_hook_failure(code: Option<i32>, stderr: &str) -> String {
     let detail = non_empty(stderr.to_string()).unwrap_or_else(|| "no stderr output".to_string());
     match code {
         Some(c) => format!("hook failed with exit code {c}: {detail}"),
@@ -276,7 +276,7 @@ fn parse_stop_block(stdout: &str) -> Option<String> {
     Some(reason)
 }
 
-async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
+pub(crate) async fn run_hook_command(hook: &HookCommand, context: &Value) -> HookOutcome {
     if hook.kind != "command" {
         return HookOutcome::Failed {
             code: None,

@@ -77,6 +77,9 @@ pub(crate) async fn run_command(
         }
         Some(Commands::Keybindings) => commands::keybindings::run(),
         Some(Commands::Doctor) => commands::doctor::run(),
+        Some(Commands::Hooks) => {
+            commands::hooks::run();
+        }
         Some(Commands::Purge(purge_args)) => {
             commands::purge::run(purge_args);
         }

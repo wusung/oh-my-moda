@@ -12,6 +12,7 @@ pub(crate) mod context;
 pub(crate) mod default;
 pub(crate) mod dispatch;
 pub(crate) mod doctor;
+pub(crate) mod hooks;
 pub(crate) mod forward_subagent;
 pub(crate) mod import;
 pub(crate) mod insights;
