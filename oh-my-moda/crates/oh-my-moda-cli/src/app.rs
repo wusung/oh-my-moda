@@ -7,6 +7,31 @@ use oh_my_moda_agent::session_task::{
 use std::path::Path;
 use uuid::Uuid;
 
+/// SA-103: `--cloud` 建立或附加會話；失敗印明確錯誤並以非 0 結束。
+fn resolve_cloud_or_exit(cloud_arg: &str) -> Uuid {
+    use oh_my_moda_cli::cloud_session::{parse_cloud_arg, resolve_cloud_session, CloudTarget};
+    let target = parse_cloud_arg(cloud_arg).unwrap_or_else(|e| {
+        eprintln!("Error: {}", e.message);
+        std::process::exit(e.exit_code);
+    });
+    match &target {
+        CloudTarget::New(desc) => eprintln!("Cloud 功能: 正在建立新雲端會話，說明: {}", desc),
+        CloudTarget::AttachId(id) => eprintln!("Cloud 功能: 正在透過 session ID 附加至雲端會話: {}", id),
+        CloudTarget::AttachUrl { url, .. } => eprintln!("Cloud 功能: 正在透過 URL 附加至雲端會話: {}", url),
+    }
+    match resolve_cloud_session(&SessionStore::with_default_dir(), cloud_arg) {
+        Ok(session) => {
+            let how = if session.created { "created" } else { "loaded" };
+            eprintln!("Session: {} ({} for cloud)", session.id, how);
+            session.id
+        }
+        Err(e) => {
+            eprintln!("Error: {}", e.message);
+            std::process::exit(e.exit_code);
+        }
+    }
+}
+
 /// REQ-061 (FR-061-03): persist the original session's transcript into the
 /// forked session's history file and return the entries.
 /// `attach_history` reads the persisted JSONL file when the agent starts, so
@@ -546,65 +571,8 @@ pub(crate) async fn async_main(mut args: Args) {
             std::process::exit(2);
         }
 
-        // Determine if cloud_arg is a URL, session ID, or description
-        if cloud_arg.starts_with("http://") || cloud_arg.starts_with("https://") {
-            // Handle URL case
-            eprintln!("Cloud 功能: 正在透過 URL 附加至雲端會話: {}", cloud_arg);
-            // For now, we'll create a new session as placeholder
-            // In a real implementation, this would parse the URL and attach to existing cloud session
-            let cloud_id = Uuid::new_v4();
-            let store = SessionStore::with_default_dir();
-            match store.load_or_create(cloud_id) {
-                Ok((record, created)) => {
-                    resolved_session = Some(cloud_id);
-                    if created {
-                        eprintln!("Session: {} (created for cloud)", record.id);
-                    } else {
-                        eprintln!("Session: {} (loaded for cloud)", record.id);
-                    }
-                    eprintln!("Cloud 會話資訊: {}", cloud_arg);
-                }
-                Err(e) => {
-                    eprintln!("Error: {}", e);
-                    std::process::exit(1);
-                }
-            }
-        } else {
-            // Try to parse as UUID first
-            match Uuid::parse_str(cloud_arg) {
-                Ok(id) => {
-                    // Handle session ID case
-                    eprintln!("Cloud 功能: 正在透過 session ID 附加至雲端會話: {}", cloud_arg);
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(id) {
-                        Ok((record, _created)) => {
-                            resolved_session = Some(id);
-                            eprintln!("Session: {} (loaded for cloud)", record.id);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                }
-                Err(_) => {
-                    // Handle description case (create new session)
-                    eprintln!("Cloud 功能: 正在建立新雲端會話，說明: {}", cloud_arg);
-                    let cloud_id = Uuid::new_v4();
-                    let store = SessionStore::with_default_dir();
-                    match store.load_or_create(cloud_id) {
-                        Ok((record, _created)) => {
-                            resolved_session = Some(cloud_id);
-                            eprintln!("Session: {} (created for cloud)", record.id);
-                        }
-                        Err(e) => {
-                            eprintln!("Error: {}", e);
-                            std::process::exit(1);
-                        }
-                    }
-                }
-            }
-        }
+        // SA-103: 解析與會話處理在 oh_my_moda_cli::cloud_session；附加只載入既有會話。
+        resolved_session = Some(resolve_cloud_or_exit(cloud_arg));
     }
 
     // Handle teleport argument (SA-053 / REQ-053)：恢復會話並進入傳送模式，
