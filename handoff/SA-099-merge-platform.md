@@ -30,3 +30,5 @@ Commits（main..HEAD）：
 - AC-080-01～05 均有對應測試並通過
 
 **大量刪除：** 將 CLI `commands/context.rs` 與 agent `context_command.rs` 的重複實作合併為 agent crate 單一來源，淨刪 crates/ 約 311 行；測試遷移至 `context_command/tests.rs`，CI 測試清單與 main 相同且皆通過。
+
+**已合入：** PR #382 dcd33a1fc613f6d2a479a9c792e987bb40582bf3（pr_merge.py）
