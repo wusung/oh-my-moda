@@ -7,6 +7,7 @@
 - lead 裁決：所有 tests/acceptance 腳本凡執行會寫入使用者設定的指令（purge、plugin install/uninstall、config set、mcp add/remove、logout 等），一律在腳本開頭把 HOME 指到沙盒內的假 HOME；需要 moda 憑證的腳本只把憑證所需的唯讀路徑以環境變數指回（不得複製或印出金鑰檔內容）。
 
 **Steps:**
+0. （lead 2026-12-20 更新）coordinator 已在 main 36cafc61c 於 SA-089.sh 開頭加 `export HOME=$SB/acc-purge-home`。Step 1 縮小為：核對該行存在且在第一個 ommd 呼叫之前；再補 fixture 位置（下述 `$HOME/.claude.json`、`$HOME/.claude/`），讓 AC-069-01～03 真的驗到。PR #452 合入後，確認 SA-089 在隔離下通過，再移除 `oh-my-moda/tests/acceptance/.regress-skip` 的 SA-089 行。
 1. Edit `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-089.sh`：在 `cd "$SB"` 之後加 `export HOME="$SB/acc-purge-home"; mkdir -p "$HOME"`；fixture 改寫到 `$HOME/.claude.json`（含 acc-purge-proj 與另一個 `other-proj` 條目，AC-069-02 要驗其他條目保留），transcripts/tasks/file-history 依 REQ-069 實際路徑放在 `$HOME/.claude/` 下；`before`/`after` 改算 `$HOME/.claude.json`。證據：`rg -n 'HOME' <該檔>` 輸出。
 2. 稽核 `/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/` 下 SA-221、SA-090、SA-066、SA-086、SA-084、SA-063、SA-083 共 7 支（`rg -ln 'plugin (uninstall|remove)|purge|logout|config set|mcp remove'` 命中），逐支判定是否寫真實 HOME；有寫者同法隔離 HOME。證據：每支一行「檔名：隔離／不需（理由）」。
 3. 驗證不碰真實 HOME：執行前 `sha256sum ~/.claude.json ~/.ommd/settings.json`，跑 `bash /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-089.sh /tmp/sa089-iso ommd`（先 `mkdir -p /tmp/sa089-iso`），跑完再 sha256sum 一次，兩次必須相同。證據：兩次 sha256 輸出＋腳本 PASS/FAIL 輸出。只做 sha256，不讀、不印、不改這兩個檔的內容。
