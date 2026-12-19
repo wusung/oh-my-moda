@@ -13,7 +13,7 @@
            Reply 區之後若最後一段是輪數上限單檔尾追加的「## 退回第 N 次…」段，該段內的結案標記同樣算（round_tail）；
            *-round-limit-lead.md 另認：pr_lib.round_waiting 為 False 且 main 有該 Task ID 的程式碼 commit（同 code_landed）。
            *-triage.md 只用 is_reply_done（規則 3c）。*-exclude-pm.md 另認 PLAN OK（roles.md pm 一節）。
-           *-swe-N.md（派工單）另認：已交合併單、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單、
+           *-swe-N.md（派工單）另認：已交合併單、PR 紀錄（進行中或 archive/ 已歸檔）的分支欄＝派工單檔名主幹或 Task ID 欄原文（record_branches）、main 有該 ID 的程式碼 commit（同 blk_closed）、backlog 狀態不是 In Progress、同一 Task ID 有較新的派工單、
            backport 單（blocker_backport.py：提到的 backport 分支已封存且 head＝tip，或同分支有較新派工單；同 blk_closed）。
            BATCH-<id>-platform.md：main 有 docs/batches/<id>.md 即結（同 batch_open）；沒有但 batch-<id> 分支已不在 → 過期。
            進展證據：單本身的更新（mtime）、衍生單（其他交接單提到本單主幹）、相關 PR（標題／分支含主幹）、相關 commit（任一分支，標題含主幹）。
@@ -480,6 +480,19 @@ def audit_merges(f, items, expired):
             items.append(Item("merge", id_, "platform", ROLE_PANES["platform"], mtime(path), prog, ev, STALE_MIN["merge"], NEXT["merge"], path=str(path)))
 
 
+def record_branches(f):
+    """PR 紀錄（handoff/*-merge-platform.md 與 handoff/archive/*-merge-platform*.md）的分支欄集合。
+    派工單以 Task ID 推不出紀錄檔名時，改以分支對上（2026-12-19 兩例被判 ORPHAN、coordinator 手補 Done：PARITY-swe-20261809.md 的紀錄是
+    PARITY-swe-merge-platform.md（task_pr.py open 以分支推得 ID）；RELEASE-v0.7.0-swe-20261811-swe-20261816.md 的 Task ID 本身是 fix 分支名，
+    swe_tid 去掉 -swe-<n> 後成 RELEASE-v0.7.0，查不到已歸檔的 PR #379 紀錄）。"""
+    out = set()
+    for p in list(f.ctx.handoff.glob("*-merge-platform.md")) + list((f.ctx.handoff / "archive").glob("*-merge-platform*.md")):
+        m = BRANCH_RE.search(read(p))
+        if m:
+            out.add(m.group(1))
+    return out
+
+
 def blocker_set(f):
     """出版阻斷單路徑集合：規則 3d（最新／視窗）＋ release-status.sh 列出的。"""
     files = handoff_files(f)
@@ -533,6 +546,7 @@ def audit_handoffs(f, items, expired, blockers):
         m = SWE_TID_RE.search(read(p))
         if m:
             merged_tids.add(m.group(1))
+    rec_branches = record_branches(f)
     by_task = {}
     for p in files:
         if re.search(r"-(rel-)?swe-[0-9]+\.md$", p.name) and p in texts:
@@ -572,6 +586,9 @@ def audit_handoffs(f, items, expired, blockers):
             if any((f.ctx.handoff / "archive").glob(f"{glob.escape(tid)}-merge-platform*.md")):   # PR 紀錄已歸檔＝已結案或已作廢（2026-12-17 MAIN-CI-fail-41b923d90cb2：PR #236 只帶筆記、lead 歸檔，swe 單被判 ORPHAN）
                 continue
             if f.code_landed(tid, c):
+                continue
+            m = SWE_TID_RE.search(text)
+            if rec_branches & {name[:-3], m.group(1) if m else ""}:   # PR 紀錄（進行中或已歸檔）的分支＝派工單分支（檔名主幹或 Task ID 欄原文）
                 continue
             st = f.backlog_status(tid)
             if st is not None and st != "In Progress":

@@ -614,6 +614,24 @@ class Pr(Base):
         self.assertEqual(W.swe_tid("**Task ID:** DEVELOP-REGRESS-37237a7-mainfix\n", "x-swe-1.md"), "DEVELOP-REGRESS-37237a7-mainfix")
         self.assertEqual(W.swe_tid("", "SA-9-rel-swe-3.md"), "SA-9")
 
+    def test_record_matched_by_branch(self):
+        # 2026-12-19：PR 已合入、swe tab 已關，派工單 Reply 無 Done → 誤判 ORPHAN。以 PR 紀錄的分支欄對上派工單分支即視為已結
+        self.ticket("PARITY-swe-20261809.md", body="# Task ID: PARITY（swe 實例 swe-20261809，分支 PARITY-swe-20261809）", age_min=10)
+        self.ticket("RELEASE-v0.7.0-swe-20261811-swe-20261816.md",
+                    body="**Task ID:** RELEASE-v0.7.0-swe-20261811（PR 檢查沒過，修正）\n**To:** swe-20261816", age_min=10)
+        self.ticket("OTHER-swe-20261820.md", body="**Task ID:** OTHER（修正）", age_min=10)
+        out = self.run_wa()
+        for n in ("PARITY-swe-20261809", "RELEASE-v0.7.0-swe-20261811-swe-20261816", "OTHER-swe-20261820"):
+            self.assertEqual(self.status(n, out)[0], "ORPHAN", n)
+        self.ticket("PARITY-swe-merge-platform.md", body="**Task ID:** PARITY-swe\n**PR:** #376\n**分支：** PARITY-swe-20261809", age_min=5)
+        (self.h / "archive").mkdir(exist_ok=True)
+        (self.h / "archive" / "RELEASE-v0.7.0-swe-20261811-merge-platform.md").write_text(
+            "**Task ID:** RELEASE-v0.7.0-swe-20261811\n**PR:** #379\n**分支：** RELEASE-v0.7.0-swe-20261811\n")
+        out = self.run_wa()
+        self.assertIsNone(self.status("PARITY-swe-20261809", out), "紀錄 ID PARITY-swe ≠ Task ID PARITY，分支相同")
+        self.assertIsNone(self.status("RELEASE-v0.7.0-swe-20261811-swe-20261816", out), "Task ID 欄原文＝已歸檔紀錄的分支")
+        self.assertEqual(self.status("OTHER-swe-20261820", out)[0], "ORPHAN", "分支對不上的仍判 ORPHAN")
+
 class Backlog(Base):
     def test_four_states(self):
         self.backlog([("SA-1", "Pending"), ("SA-2", "Done"), ("SA-3", "Pending")])
