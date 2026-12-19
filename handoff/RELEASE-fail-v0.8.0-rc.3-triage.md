@@ -17,14 +17,17 @@
 
 **歸屬：** 出版流程／backport 分支基底問題，非 ommd 程式缺陷。不需修改 ommd 原始碼。
 
-**已採取行動：**
+**已採取行動（搶佔 swe 名額，依 roles.md「出版阻斷單搶佔 swe 名額」）：**
 1. `backport-register.sh SA-008 0.8.0`：從 `v0.8.0-rc.2`（`ea688b711`）建立新 backport 分支 `SA-008-backport-v0.8.0` 與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-008-backport-v0.8.0`（HEAD = `ea688b711`）。
-2. 建立派工交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`，派 rel-swe-20261869（tab label `rel-swe-20261869`，REL_CAP 名額，不佔 swe CAP）。
+2. 搶佔 `swe-20261820`（SA-104，0 commits，閒置≥10分鐘）：SA-104 backlog 狀態 Deployed→Pending，Notes 記「被出版阻斷 SA-008-backport-v0.8.0 搶佔」；半成品 diff 已存 `handoff/backup/SA-104/`（無 diff，僅標記）；關閉 tab `wD:t1ZK`（swe-20261820）。
+3. 新 tab `swe-20261871` 已建立（tab_id `wD:t226`，pane `wD:p23Y`，cwd `/home/ubuntu/Workspace/oh-my-moda-wt/SA-008-backport-v0.8.0/oh-my-moda`），agent 初始化中。
+4. 交接單 `/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md` 已改派給 `swe-20261871`（tab label `swe-20261871`，佔一般 swe 名額；rel-swe 於 2026-12-14 已停用，出版線修正改用功能 swe 名額；本單為出版阻斷單，搶佔 swe-20261820/SA-104 名額，已由 lead/triage 裁決）。
+5. 已觸發 herdr agent prompt 催 SA-104-swe-20261820 釋放名額。
 
-**後續步驟（需 rel-swe / lead 執行）：**
-3. rel-swe-20261869 在 worktree 做讓本線恢復的最小修正並 commit（`--seal` 要求 `head != base`，必須有新 commit；不寫合併單、不合併 main；不改 `.github/`、`scripts/`，無整檔變動）。
-4. 執行 `backport-register.sh --seal SA-008-backport-v0.8.0` 封存（lead 協助若需 `--allow-sensitive`）。
-5. release.sh 下一輪合併封存的 backport 分支，v0.8.0-rc.3 出版恢復。
+**後續步驟（需 swe-20261871 / lead 執行）：**
+6. swe-20261871 在 worktree 做讓本線恢復的最小修正並 commit（`--seal` 要求 `head != base`，必須有新 commit；不寫合併單、不合併 main；不改 `.github/`、`scripts/`，無整檔變動）。
+7. 執行 `backport-register.sh --seal SA-008-backport-v0.8.0` 封存（lead 協助若需 `--allow-sensitive`）。
+8. release.sh 下一輪合併封存的 backport 分支，v0.8.0-rc.3 出版恢復。
 
 **交接單絕對路徑：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.3-triage.md`
 
