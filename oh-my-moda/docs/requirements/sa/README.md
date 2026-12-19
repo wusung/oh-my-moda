@@ -294,6 +294,7 @@
 |CLAUDE_CONFIG_DIR 以 ~ 開頭警告|Added a warning at startup when `CLAUDE_CONFIG_DIR` starts with `~`: it isn't expanded, so each project gets its own config folder【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-273-claude-config-dir-tilde-warning.md|
 |`/doctor` macOS 檔案監視與 shell 啟動警告|Added warnings to `/doctor` and `claude doctor` when macOS's file-watching service uses too much memory or your shell is slow to start even without its startup files【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-274-doctor-macos-file-watching-warning.md|
 |`claude -p --output-format json` earlier_results|Added `earlier_results` to `claude -p --output-format json`: the answers of earlier turns, when background work starts another turn【來源: https://code.claude.com/docs/en/changelog】|未實作|M3（P3，S）|REQ-275-earlier-results.md|
+|`/code-review` 基礎指令|`/code-review [level] [target]`：無 target 審查當前分支相對預設分支的已提交變更；PR／分支／範圍／路徑 target；findings 編號清單與 Pre-existing／Nit／Security／REVIEW.md 標籤；`--comment`／`--fix`／`--max-findings`／`--include-nits`；`/review` 別名；`ultra` 轉 REQ-060【來源: https://code.claude.com/docs/en/changelog 2.1.147～2.1.352】|未實作（部署版回 Unknown command，SA-271 驗收）|M2（P1，L）|REQ-276-code-review-command.md|
 
 ## Changelog 比對紀錄
 

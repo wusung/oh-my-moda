@@ -25,7 +25,8 @@ AC-265-01：`/code-review --stack` 能一次處理多個堆疊分支並按分支
 AC-265-02：搭配 `--comment` 時，每個發現能發送到對應分支的 pull request。
 
 ## 相依
-- REQ-110 code-review（`/code-review` 基礎指令）
+- REQ-276 code-review-command（`/code-review` 基礎指令；本 REQ 只擴充 `--stack`，target／findings／`--comment` 基礎行為見 REQ-276）
+- REQ-110 review-md（`REVIEW.md` 規則檔，堆疊中各分支審查同樣套用）
 
 ## 建議里程碑
 M3 —— 實際排程由 PM 決定。
@@ -37,7 +38,7 @@ M3 —— 實際排程由 PM 決定。
 ## 依賴關係圖（Mermaid）
 ```mermaid
 graph TD
-    REQ-110[REQ-110 code-review] --> REQ-265[REQ-265 /code-review --stack 堆疊分支審查]
+    REQ-276[REQ-276 /code-review 基礎指令] --> REQ-265[REQ-265 /code-review --stack 堆疊分支審查]
 ```
 
 ## 開放問題（待裁決）
@@ -45,3 +46,4 @@ graph TD
 
 ## 變更紀錄
 - 2026-12-18：新建，根據 Claude Code 2.1.352 changelog，定義 `/code-review --stack` 堆疊分支審查需求。
+- 2026-12-20：相依改指向 REQ-276（`/code-review` 基礎指令）；原指向的 REQ-110 只涵蓋 REVIEW.md，不含指令本體（SA-271 驗收 FAIL 釐清）。
