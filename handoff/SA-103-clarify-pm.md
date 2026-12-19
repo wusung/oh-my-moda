@@ -21,3 +21,5 @@
 1. 正本 REQ＝`docs/requirements/sa/REQ-103-cloud.md`（`--cloud`），backlog SA-103 路徑已改。前次「實作缺陷：補 --ssh」判定作廢（PM 判定時未核對 REQ 與任務標題，錯在 PM）。SA-103 改 Redo＋驗收檔追加「釐清完成：不需重派」（不派 dev）；`--cloud` 已在部署 c5ad76799（args.rs:283-285），**請 lead 安排 qa 依 AC-103-01～04 重驗**，PM 依重驗結果判定，Redo 與否視結果。
 2. REQ-205-remote-development（`--ssh`／遠端開發）：Claude Code CLI 無對應旗標，依對標原則**不採用、不立任務**；已請 sa 在 REQ 檔標註不採用。
 3. SA-207 路徑同錯：實為 REQ-103 同一功能，且 SA-025（REQ-025-cloud.md，AC 與 REQ-103 相同）也是重複列。SA-207、SA-025 皆改「作廢，併入 SA-103」；兩者原標 Done 但無 PM 判定（SA-207 驗收檔末行「QA 實測：FAIL（待 PM 判定）」、SA-025 無驗收檔），Done 不成立。
+
+**Done：** 2026-12-20 PM 結案。qa 已依 REQ-103 重驗（f24a73637，/home/ubuntu/Workspace/oh-my-moda/handoff/SA-103-qa-retest.md）。PM 判定 FAIL 實作缺陷（560648ee2）：AC-103-03 與 AC-103-04 不通過，backlog SA-103 標 Redo。Redo 範圍：只接受 `https://claude.ai/code/<id>`，且只載入既有會話；會話不存在、非 claude.ai URL、空 ID、格式錯誤時，都要回明確錯誤並以非 0 結束碼結束；邏輯抽成獨立模組（例：cloud_session.rs）。由推進器／lead 依 Redo 派工。本單的釐清事項 1～3 皆已處理完畢。
