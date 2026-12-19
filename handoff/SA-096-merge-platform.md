@@ -23,3 +23,5 @@
 **驗收條件：** AC-076-01～06 皆 ⏭ SKIP（本環境為非互動 CLI，無 UI 狀態列與模型會話 stdin，無法黑箱驗證；非 ommd 缺陷，見 docs/acceptance/SA-096.md PM 判定）。需在具備 UI 狀態列與模型會話 stdin 的環境（互動 CLI）重驗。
 
 **純文件：** 是
+
+**已合入：** PR #409 7004b91b41a5ed0d72d319f025b59b6d83e5f4d0（pr_merge.py）
