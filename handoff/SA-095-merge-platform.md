@@ -24,3 +24,5 @@
 - 驗收腳本 `tests/acceptance/SA-095.sh` 對本分支 debug 執行檔：**1c PASS**（送模型提示為空、`outputStyle=Concise`、輸出 `Output style set to Concise. Saved to .claude/settings.local.json.`）；#1、#2、#4、#5、#6 PASS；#3 FAIL 僅因未經 moda_env.py、無真實模型端點（3b），3a／3c 確定性部分通過。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #423 a862504712b43bf565a08e7d14dedadbb41a009f（pr_merge.py）

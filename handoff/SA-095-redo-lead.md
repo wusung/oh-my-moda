@@ -15,3 +15,5 @@
 ## Reply
 
 **Received：** SA-095-redo（Task ID SA-095，狀態 Redo，Medium，lead flow line；backlog line 139 已由 Deployed 改為 Redo，commit f618a727d；docs/acceptance/SA-095.md ACCEPTANCE FAIL，5 條 AC 3 ❌ 2 ⏭，`/copy` 功能未實作）。**步驟 3 暫阻：** swe 已達上限 4/4（swe-20261867 SA-064 done、swe-20261870 D-021 working、swe-20261872 SA-067-swe-20261868 working、t226 SA-008-backport-v0.8.0 rel-swe），無法建立新 herdr tab（herdr tab create 被 hook 攔截：swe 已達上限 4/4）。等待推進器關 tab（swe-20261867 done 可關，或任一 working 完工）後，從 main 重開新 swe 分支（label SA-095-swe-202618xx）並派工 SA-095（swe 完工開 PR 一律 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-095`）。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-095-swe-20261878.md → PR #416 已 MERGED（1c31ca6521d0；實作的是 `/copy`＝SA-114 範圍，因本單 REQ 編號錯誤）。SA-095 本身的修正已由後續單 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-095-redo2-lead.md 接手，本單結案（lead 2026-12-20 04:18）。

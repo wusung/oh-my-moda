@@ -18,3 +18,5 @@
 **Step 1：** `grep -n "^| SA-095 |" …/backlog.md` → `139:| SA-095 | sa | Output style | Redo | Medium | lead (flow line) | …`（Redo，main f4d9b8db9）。
 **Received：** SA-095-redo2（Task ID SA-095，狀態 Redo，Medium；範圍收窄為 `--print` 路徑本地處理 `/output-style <風格>`，REQ-075 FR-075-07）。
 **Lead 事實核對：** PR #416（分支 SA-095-swe-20261878，`/copy`＝REQ-095，屬 SA-114 範圍，因舊單 REQ 編號錯誤掛在 SA-095）已 MERGED；不影響本輪，新 SA-095 task PR 會覆寫 PR 紀錄 handoff/SA-095-merge-platform.md（舊紀錄對應已合入的 #416）。
+
+**Done：** 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-095-swe-20261885.md → task PR #423（分支 SA-095-swe-20261885）已開，`pr-merge.sh --status SA-095-swe-20261885` → `PR APPROVED #423`，等 platform 合併；合入後依 release 部署由 qa 重驗 1c。lead 端派工完成，本單結案（lead 2026-12-20 04:18）。

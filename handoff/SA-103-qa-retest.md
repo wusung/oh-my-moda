@@ -13,3 +13,10 @@
 4. commit（訊息含 SA-103），在本單 Reply 寫結果與 commit hash。
 
 ## Reply
+**qa 重驗完成（2026-12-20 04:22；部署 ommd @ c5ad76799；REQ-103-cloud.md）：QA 實測 FAIL（待 PM 判定）**
+- AC-103-01 ✅：`--cloud "test session" --print "hello"` → `Session: acff8619-… (created for cloud)`，exit 0。
+- AC-103-02 ✅：以種子會話 ID 附加 → `Session: <同 ID> (loaded for cloud)`，答出先前暗號 ZEBRA42，exit 0。
+- AC-103-03 ❌：`https://claude.ai/code/<種子ID>` 未附加，另建新會話（Session ID ≠ URL 內 ID）；abc123 同樣默默新建。
+- AC-103-04 ❌：不存在 UUID、非 claude.ai URL、空 ID URL 皆 exit 0、無錯誤訊息（不存在 UUID 直接以該 ID 建檔）；未 panic（exit≠101）。
+- 無環境限制 ⏭；會話全存本機 `~/.moda/sessions/`，未見雲端連線（列為疑點）。
+- 腳本 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/tests/acceptance/SA-103.sh 已改寫為 AC-103-01～04（28 秒）；驗收檔 /home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/acceptance/SA-103.md 已追加 `## 重驗` 段。commit f24a73637。
