@@ -2,9 +2,9 @@
 **PR:** #446 https://github.com/wusung/oh-my-moda/pull/446
 **分支：** SA-261-swe-20261906
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/SA-261-swe-20261906
-**Head：** 843f5add0030f7bf958590f6612ffed397a39c77
+**Head：** cbfaa0469845d202a2bd2efe53b1bc5b83d5eef0
 **標題：** SA-261: TLS 拒絕非 CA 憑證（REQ-255，breaking）
-**開立：** task_pr.py 2026-12-20 06:21:58（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 06:49:18（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** SA-261（REQ-255，P1，breaking）
@@ -14,8 +14,15 @@
 
 ## Commits（git log --oneline main..HEAD）
 ```
+cbfaa0469 SA-261: merge main 解 docs/usage.md 衝突（保留 SA-273 段落，SA-261 段落接其後）
 843f5add0 SA-261: TLS 拒絕非 CA／限定其他用途的 root 與中繼憑證（REQ-255）
 ```
+
+## 本次修正（2026-12-20 swe-20261912，退回檔 SA-261-verify-fail.md：與 main 衝突）
+- `git merge main`（未 rebase）：唯一衝突 `docs/usage.md` 檔尾，保留 main 的 SA-273 pluginRedirects 段落，SA-261 TLS 段落接在其後；`oh-my-moda/Cargo.toml` 自動合併（main 新增 `oh-my-moda-mcp` member＋本分支 reqwest rustls 設定並存）。
+- 檢查 main 新增程式（`oh-my-moda-mcp` crate、`cloud_session`）：`rg 'reqwest::Client|Client::builder|Client::new()'` 查無繞過 `tls::client_builder()` 的新 client。
+- 筆記：`docs/notes/swe/SA-261.md`。
+- 合併後驗證：`cargo check --workspace --tests` Finished exit 0；`cargo test -p oh-my-moda-model --test sa261_tls_ca_policy` → `test result: ok. 8 passed; 0 failed`；`cargo test --workspace --no-fail-fast` → 1387 passed／2 failed：`tool::todo::tests::create_then_list_returns_pending_item`（並行時 session store 競態，`--test-threads=1` 為 `ok. 6 passed`）、`sa201_cache_lost_placeholder_removed_and_notified`（pty 負載逾時，`--test-threads=1` 為 `ok. 4 passed`）；兩者檔案本分支未改動，與 TLS 無關。`module_lint.py`：`MODULE-LINT OK 346`。
 
 ## 摘要
 對標 Claude Code 2.1.347「TLS refuses trusted root and intermediate certificates that aren't marked as a certificate authority, or that are limited to another use」。所有 HTTP client 改走 rustls＋系統憑證庫，並套用 CA 憑證政策；移除 native-tls／OpenSSL。

@@ -23,3 +23,11 @@
 4. 在本單 Reply 寫 commit hash。不得自行送 wD:p12；rc.5 公告是否重送由 coordinator 決定（前例：只差教學連結時不重送）。
 
 ## Reply
+
+**Commit：** 2eb949277ca64d6ea6f36033fbad332f965d78fb（`usage: D-032 獨立段落標題`，只改 /home/ubuntu/Workspace/oh-my-moda/docs/usage.md，1 file changed, 3 insertions(+), 1 deletion(-)；未改 changelog）
+**Done：** 2026-12-20 06:52:13
+
+- 在 D-028 段落（未動）之後加 `### 一般 repo 不套用 worktree 隔離（D-032）`；首行「隔離範圍（D-032 修正，對標 Claude Code）：」改寫為「worktree 隔離的範圍已收斂，對標 Claude Code：」；三點說明與結尾「（對應 D-032）」保留。
+- 驗收 1（commit 後執行）：`「一般 repo 不套用 worktree 隔離（D-032）」（D-032）`
+- 驗收 2：`ANNOUNCE OK v0.8.0-rc.5 → wD:p12（dry-run，未送出）`
+- 未送 wD:p12；rc.5 公告是否重送由 coordinator 決定。

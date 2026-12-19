@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 06:46:20
+**Done：** 2026-12-20 06:46:20
+
+CI NOREGRESS run=50538766298 base=50535533813 known=0（⚠️ JOB deps failure，ci-result.sh 未判回歸；本 PR 新增 crate oh-my-moda-mcp 與依賴，請 lead 確認是否需追蹤）；兩份報告新建；docs/usage.md 新增「stdio MCP 伺服器實際呼叫（D-036 / REQ-005）」段落（MCP_TIMEOUT／MCP_TOOL_TIMEOUT、lazy spawn、不重啟、HTTP transport 未支援）；commit 86a124270（3 檔；第一次 commit 撞到併發 index.lock，lock 自行釋放後重試成功，未手動刪 lock）；worktree 移除、`git branch -d` 成功（was bd34074c6）。herdr 通知 lead（wD:pT）逾時（timed out waiting for agent status），依規則不重複提交；未通知 coordinator。
