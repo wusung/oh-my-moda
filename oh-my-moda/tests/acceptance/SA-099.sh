@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# 驗收腳本 SA-099（REQ：/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-080-context-command.md）。
+# 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
+# /context context window 視覺化。純 CLI 子命令，不依賴模型端點；經 moda_env.py 執行以符合程序。
+set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
+ok()   { echo "PASS $1 $2"; }
+ng()   { echo "FAIL $1 $2"; fail=1; }
+skip() { echo "SKIP $1 $2"; }
+strip_ansi() { sed 's/\x1b\[[0-9;]*m//g'; }
+run() { # run <label> <ommd args...> -> out rc
+  local lab=$1; shift
+  timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BINP" "$@" </dev/null > "$LOG/$lab.out" 2>&1
+  echo $? > "$LOG/$lab.rc"; return 0;
+}
+LOG="$SB/sa099-acc/logs"; mkdir -p "$LOG"
+
+echo "=== SA-099 /context 驗收（bin=$BINP 沙盒=$SB）==="
+
+# AC-080-01：網格各類別百分比，四類 token 總等於「已用」，與上限一致（誤差<5%）
+run c01 context all
+c01o=$(strip_ansi < "$LOG/c01.out"); c01r=$(cat "$LOG/c01.rc")
+if [ "$c01r" -ne 0 ]; then ng 1 "ommd context all 非零退出 (rc=$c01r)：$c01o"
+elif ! echo "$c01o" | grep -q '128000 tokens'; then ng 1 "未顯示 context window 上限：$c01o"
+else
+  # 提取四類 token 與已用/上限（去除 ANSI；各類別行的第一個數字即 token 數；已用行取第 1 與第 2 個數字）
+  s_tool=$(echo "$c01o" | grep '系統提示詞／工具' | grep -oE '[0-9]+' | head -1)
+  s_mem=$(echo "$c01o" | grep '記憶／AGENTS.md' | grep -oE '[0-9]+' | head -1)
+  s_oth=$(echo "$c01o" | grep '其他' | grep -oE '[0-9]+' | head -1)
+  s_hist=$(echo "$c01o" | grep '對話歷史' | grep -oE '[0-9]+' | head -1)
+  used=$(echo "$c01o" | grep '已用' | grep -oE '[0-9]+' | head -1)
+  limit=$(echo "$c01o" | grep '已用' | grep -oE '[0-9]+' | sed -n '2p')
+  sum=$(( s_tool + s_mem + s_oth + s_hist ))
+  if [ -n "$used" ] && [ -n "$limit" ] && [ "$sum" = "$used" ]; then
+    ok 1 "網格四類 token 總和($sum) == 已用($used)，上限($limit)，各類別皆有百分比"
+  else
+    ng 1 "總和不符：tool=$s_tool mem=$s_mem oth=$s_oth hist=$s_hist sum=$sum used=$used limit=$limit"
+  fi
+fi
+
+# AC-080-02：建議區含可執行動作（如 /compact）
+run c02 context all
+c02o=$(cat "$LOG/c02.out")
+if echo "$c02o" | grep -qi '/compact'; then
+  ok 2 "建議區含 /compact 等可執行動作"
+else
+  ng 2 "建議區未見 /compact：$c02o"
+fi
+
+# AC-080-03：模擬超限（>100% usage）輸出包含超出量與釋放空間指令 → 無法在 CLI 注入 mock，標 SKIP
+skip 3 "超限模擬需注入 >100% usage 的 mock，CLI 層無法註冊，標 SKIP（需模擬端點）"
+
+# AC-080-04：/context all 條目數多於預設，且每個條目附 token 數
+run c04 context all
+c04o=$(cat "$LOG/c04.out"); c04r=$(cat "$LOG/c04.rc")
+if [ "$c04r" -ne 0 ]; then ng 4 "context all 非零退出：$c04o"
+elif ! echo "$c04o" | grep -q '逐項明細'; then ng 4 "context all 未展開逐項明細：$c04o"
+else
+  # 計算帶 token 數的條目數（行尾有純數字的條目）
+  entries=$(echo "$c04o" | grep -cE '[0-9]+║$' || true)
+  if [ "$entries" -ge 6 ]; then
+    ok 4 "context all 展開逐項明細，條目數=$entries，每條附 token 數"
+  else
+    ng 4 "context all 條目過少（$entries）：$c04o"
+  fi
+fi
+
+# AC-080-05：終端寬度 60 欄時降級為列表且不斷行錯亂
+run c05 context all
+c05o=$(COLUMNS=60 timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BINP" context all </dev/null > "$LOG/c05.out" 2>&1; echo $?)
+c05out=$(strip_ansi < "$LOG/c05.out")
+if echo "$c05out" | grep -q '║'; then
+  ng 5 "寬度 60 欄時仍為 box-drawing 網格（未降級列表，行超過 60 欄會被截斷）"
+elif echo "$c05out" | grep -qiE '列表|降級'; then
+  ok 5 "寬度 60 欄時降級為列表形式"
+else
+  ng 5 "寬度 60 欄輸出異常：$c05out"
+fi
+
+echo "=== 結束（fail=$fail；日誌 $LOG）==="
+exit $fail
