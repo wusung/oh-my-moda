@@ -163,7 +163,7 @@ fn update_endpoint() -> String {
 
 /// 向發佈端查詢最新可用版本（NFR-072-03：10 秒逾時）。
 async fn fetch_latest() -> Result<LatestRelease, UpdateError> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .build()
         .map_err(UpdateError::from)?;
@@ -229,7 +229,7 @@ async fn apply_update(latest: &LatestRelease) -> Result<(), UpdateError> {
 
 /// 將 URL 內容下載至指定檔案（10 秒逾時），並在下載時顯示進度（NFR-105-01）。
 async fn download_to_file(url: &str, dest: &Path) -> Result<(), UpdateError> {
-    let client = reqwest::Client::builder()
+    let client = oh_my_moda_model::tls::client_builder()
         .timeout(Duration::from_secs(DOWNLOAD_TIMEOUT_SECS))
         .build()
         .map_err(UpdateError::from)?;

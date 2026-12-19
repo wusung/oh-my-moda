@@ -62,7 +62,7 @@ impl ModaModel {
     /// * `api_key` - The API key for authentication. If None, it will be read from the environment variable `MODA_API_KEY`.
     pub fn new(endpoint: String, api_key: Option<String>) -> Self {
         Self {
-            client: Client::new(),
+            client: crate::tls::client(),
             endpoint,
             api_key,
             model: "moda".to_string(),

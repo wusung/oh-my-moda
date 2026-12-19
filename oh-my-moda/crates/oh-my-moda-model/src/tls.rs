@@ -1,0 +1,64 @@
+//! SA-261（REQ-255）：所有 HTTP client 的 TLS 設定入口。
+//!
+//! 對標 Claude Code 2.1.347「TLS refuses trusted root and intermediate certificates
+//! that aren't marked as a certificate authority, or that are limited to another use」。
+//! 一律以 rustls 連線（不再用 native-tls／OpenSSL），信任錨沿用系統憑證庫
+//! （`rustls-native-certs`，含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並套用
+//! [`verifier`] 的 CA 憑證政策。新增 HTTP client 時一律用 [`client_builder`]／[`client`]，
+//! 不直接呼叫 `reqwest::Client::builder()`／`Client::new()`。
+
+mod policy;
+mod verifier;
+
+pub use policy::{CertPolicyError, CertRole, Violation};
+
+use std::sync::{Arc, OnceLock};
+
+use rustls::ClientConfig;
+use rustls::pki_types::CertificateDer;
+
+/// 套用 CA 憑證政策、信任系統憑證庫的 `reqwest::ClientBuilder`。
+pub fn client_builder() -> reqwest::ClientBuilder {
+    static SYSTEM: OnceLock<ClientConfig> = OnceLock::new();
+    let config = SYSTEM
+        .get_or_init(|| config_with_roots(system_roots()))
+        .clone();
+    reqwest::Client::builder().use_preconfigured_tls(config)
+}
+
+/// `client_builder().build()`；取代 `reqwest::Client::new()`。
+pub fn client() -> reqwest::Client {
+    client_builder()
+        .build()
+        .expect("reqwest client with rustls CA policy should build")
+}
+
+/// 以指定 root 取代系統憑證庫（測試與內部用）。
+#[doc(hidden)]
+pub fn client_builder_with_roots(roots: Vec<CertificateDer<'static>>) -> reqwest::ClientBuilder {
+    reqwest::Client::builder().use_preconfigured_tls(config_with_roots(roots))
+}
+
+/// 系統憑證庫；個別讀取錯誤略過（與 reqwest `rustls-tls-native-roots` 相同）。
+fn system_roots() -> Vec<CertificateDer<'static>> {
+    rustls_native_certs::load_native_certs().certs
+}
+
+/// ring：與 reqwest `rustls-tls-*` 預設相同，Windows（x86_64-pc-windows-gnu）交叉建置
+/// 不需 cmake／nasm（aws-lc-rs 需要）。
+#[allow(deprecated)]
+fn provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// ALPN 不設（只走 HTTP/1.1），與先前 native-tls 預設行為相同。
+fn config_with_roots(roots: Vec<CertificateDer<'static>>) -> ClientConfig {
+    let provider = provider();
+    let verifier = verifier::CaPolicyVerifier::new(roots, provider.clone());
+    ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("ring provider supports the default TLS protocol versions")
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
+        .with_no_client_auth()
+}

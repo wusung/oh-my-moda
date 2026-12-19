@@ -1032,3 +1032,21 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 組織可將使用者從某個外掛導向市集中經審核的副本，保持其啟用狀態與非機密選項。依賴 REQ-006（skills）、REQ-063（plugin 命令）。
 
 （對應 SA-273）
+
+### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
+
+對標 Claude Code 2.1.347。ommd 所有 HTTPS 連線（模型端點、WebFetch、plugin／install／update 下載、MCP OAuth 與健康檢查）改由 rustls 驗證憑證（不再使用 OpenSSL），信任錨仍取自系統憑證庫（含 `SSL_CERT_FILE`／`SSL_CERT_DIR`），並額外拒絕：
+
+- 受信根憑證或中繼憑證未標示為 CA（缺 `basicConstraints CA:TRUE`）→ 錯誤含 `certificate is not a CA`；
+- 根或中繼憑證帶 `keyUsage` 但不含 `keyCertSign`，或帶 `extendedKeyUsage` 但不含 `serverAuth`（限定其他用途）→ 錯誤含 `certificate not valid for this usage`。
+
+**受影響情形**：企業 TLS 攔截 proxy、自建 CA 或內部 LiteLLM／moda 端點，若把非 CA 的自簽伺服器憑證直接加入系統信任庫當作根，或自建 CA／中繼的 keyUsage、EKU 限定為 clientAuth、codeSigning 等其他用途，升級後連線會失敗，錯誤訊息會指出是哪一張憑證（subject）與原因。
+
+**處理步驟**：
+
+1. 重新簽發：根與中繼憑證設 `basicConstraints = critical, CA:TRUE`；有 `keyUsage` 時含 `keyCertSign`（建議加 `cRLSign`）；有 `extendedKeyUsage` 時含 `serverAuth`，或不設 EKU。例（OpenSSL 擴充設定）：`basicConstraints=critical,CA:TRUE`、`keyUsage=critical,keyCertSign,cRLSign`。
+2. 以新 CA 重簽伺服器憑證，伺服器送出完整鏈（leaf＋中繼）。
+3. 把新根憑證加入系統信任庫（Linux：`/usr/local/share/ca-certificates/` 後執行 `update-ca-certificates`；macOS：鑰匙圈；Windows：憑證管理員），或以 `SSL_CERT_FILE` 指向含新根的 PEM。
+4. 移除舊副本：從系統信任庫與 `SSL_CERT_FILE`／`SSL_CERT_DIR` 刪除舊的非 CA 或限定用途的憑證，避免混用。
+
+（對應 SA-261）
