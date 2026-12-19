@@ -33,3 +33,5 @@ cd0208124 SA-090: 補充 setup-token 撤銷單元測試（FR-079-05 / auth logou
 - cargo test --workspace --no-fail-fast：commands::setup_token 9 測試全過；其餘失敗 d018_input_echo、plugin::install::install_command_exit_one_sets_command_failed 為既知抖動，單獨重跑 pass，與本任務無關。
 
 純文件：否；crates/ 淨增 30 行，非大量刪除。
+
+**已合入：** PR #415 5dcad009125ed58475f740116f4d3a6e3fc451b2（pr_merge.py）
