@@ -47,6 +47,17 @@ CHANGELOG = f"""# Changelog
 
 ## v9.5.0-rc.1（2026-12-09，部署 55555555）
 - SA-950: rc 尚未驗收
+
+## v9.7.0-rc.2（2026-12-09，部署 77777777）
+- SA-900: 本版功能
+- SA-950: 前版帶入、驗收早已未通過
+"""
+
+REPORT = """# 出版 v9.7.0-rc.2（候選版）
+
+- 任務：SA-900
+- 含前版任務：SA-950 SA-951
+- 排除：無
 """
 
 BACKLOG = """| ID | Title | Status |
@@ -228,6 +239,45 @@ class AnnounceTest(unittest.TestCase):
                   deployed("55555555", "9.5.0-rc.1", "SA-950"))
         r = self.run_announce("v9.5.0-rc.1", "--dry-run")
         self.assertFail(r, "沒有使用方式教學段落：SA-950")   # 照一般任務檢查，不因 backlog 的舊 Redo 被移走
+
+    # ── rc 的「含前版任務」Redo（2026-12-20：v0.8.0-rc.1 把判定早於部署的 SA-089／093／203 列成功能）──
+    def rc2(self, when, report=REPORT, changelog=None):
+        os.makedirs(os.path.join(self.repo, "docs", "releases"), exist_ok=True)
+        if report is not None:
+            with open(os.path.join(self.repo, "docs", "releases", "v9.7.0-rc.2.md"), "w", encoding="utf-8") as f:
+                f.write(report)
+        if report is not None or changelog is not None:
+            self.write_repo(changelog or CHANGELOG, USAGE)
+        d = os.path.join(self.home, ".local", "state", "oh-my-moda", "lines", "v9.7.0")
+        os.makedirs(d, exist_ok=True)
+        dep = deployed("77777777", "9.7.0-rc.2", "SA-900")
+        dep["time"] = when
+        self.dump(os.path.join(d, "deployed.json"), dep)
+        return self.run_announce("v9.7.0-rc.2", "--dry-run")
+
+    def test_rc_prior_redo_before_deploy_fails(self):
+        r = self.rc2("2099-01-01 00:00:00")
+        self.assertFail(r, "SA-950（Redo 判定 ")
+        self.assertIn("早於 v9.7.0-rc.2 部署 2099-01-01 00:00:00", self.last(r))
+        self.assertIn("請在 ## v9.7.0-rc.2 段落把它移到「### 未通過驗收，待重做」下", self.last(r))
+
+    def test_rc_prior_redo_after_deploy_not_flagged(self):
+        r = self.rc2("2000-01-01 00:00:00")        # 判定晚於部署＝對本 rc 的新判定，寫 changelog 時未知
+        self.assertFail(r, "沒有使用方式教學段落：SA-950")
+
+    def test_rc_new_task_not_flagged(self):
+        r = self.rc2("2099-01-01 00:00:00", report=REPORT.replace("- 任務：SA-900", "- 任務：SA-900 SA-950"))
+        self.assertFail(r, "沒有使用方式教學段落：SA-950")   # 本 rc 新合入：尚待重新驗收，照舊不依 backlog
+
+    def test_rc_without_report_not_flagged(self):
+        r = self.rc2("2099-01-01 00:00:00", report=None)
+        self.assertFail(r, "沒有使用方式教學段落：SA-950")
+
+    def test_rc_prior_redo_in_redo_section_ok(self):
+        fixed = CHANGELOG.replace("- SA-950: 前版帶入、驗收早已未通過", "\n### 未通過驗收，待重做\n- SA-950: 前版帶入、驗收早已未通過")
+        r = self.rc2("2099-01-01 00:00:00", changelog=fixed)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertTrue(r.stdout.splitlines()[0].endswith("任務 SA-900；未通過驗收，待重做：SA-950。"), r.stdout)
 
     def test_final_requires_backlog(self):
         self.git("rm", "-q", "oh-my-moda/docs/requirements/backlog.md")
