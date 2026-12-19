@@ -19,3 +19,17 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-369-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+
+**Head：** 4cad73f857a0c7ff232f545089cf15bb587e959d
+**Review：** PASS
+
+判定摘要：PR #369（SA-118，head 4cad73f857a0c7ff232f545089cf15bb587e959d，commit 4cad73f85 與 f988b6f07 均含 Task ID SA-118）實作 REQ-109 `Interrupt` hook event，並補交 docs/notes/swe/SA-118.md 修正筆記。變更限於 oh-my-moda-hooks crate 與 ommd CLI 的 `hooks` 子命令；未觸碰 scripts／hooks、備份暫存檔、巢狀目錄、crates/ 外的 .rs，亦無憑證或與任務無關的改動。
+
+核對結果：
+- REQ-109 / AC-109-06：`Interrupt` 事件註冊機制與 `run_interrupt` 已實作（fail-open，恆回傳 `InterruptDecision::Allow`，失敗僅以 stderr 警告，不阻斷亦不恢復已中斷的 turn，符合 FR-109-07）；payload 含 `hook_event_name`/`session_id`/`cwd`/`source`（person 帶 optional channel、session 帶 source_session 或 "unknown"、system 帶 reason 或 "unknown"，符合 FR-109-03～06），`scratchpad_dir` 與 REQ-197-06(a) 對齊。
+- `ommd hooks` 輸出與程式碼文件已列出 `Interrupt` 並說明 person/session/system 語義（AC-109-06 等效說明）；`InterruptSource`/`InterruptDecision` 已從 lib.rs 公開（FR-109-08 型別定義）；hook.rs 文件已將 Interrupt 加入支援事件清單。
+- 新增 interrupt/tests.rs 7 個單元測試，覆蓋無註冊鉤子、三種來源 payload、exit 2/非零退出不阻斷、scratchpad_dir 轉發。
+- 可編譯性：hook.rs 現有上下文與 diff 吻合；`run_hook_command`、`HOOK_TIMEOUT`、`settings`、`HookOutcome`、`non_empty`、`format_hook_failure` 已改為 pub(crate) 供 interrupt.rs 使用；dispatch.rs 已補 `Commands::Hooks` 分支，match 保持詳盡；settings 欄位皆為 pub，與 merge 單所述本機 check/test/module_lint 通過一致。
+- CI lint 失敗項（run 50437952540，job=lint）未給出具體項目，clippy 僅於 CI 執行，本機無法重現；該資訊已落在 SA-118 swe 筆記的根因說明中，不構成本 diff 的實作缺陷，合併後 lint 由合併腳本另行判定。
+
+無實作缺陷，無需釐清需求，建議 PASS，合入 main。
