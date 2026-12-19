@@ -19,3 +19,6 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-392-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** d7c194d75e16c574b8072adbd76e7a568a1d9f89
+**Review：** PASS
+SA-253：實作 REQ-243 Git PR flow 系統提示區塊。git_pr_flow() 與六項單元測試分別涵蓋 FR-243-01～05（git status 先於 git add、git diff --cached 先於 commit、拒絕 force push、push 前確認目標分支與遠端變更、建立 PR 說明具體技術理由），系統提示文字與測試斷言一一對應；lib.rs 在 environment_injection 與 history 之間字母序註冊 pub mod git_pr_flow、agent.rs 在 tool_usage_policy 之後組裝，適用於全部互動與非互動（--print）模式，不阻擋模型回應。checks.md 未列任何禁止路徑（無 scripts/hook/.claude/.github/AGENTS.md 變更、無憑證、無衝突標記、無巢狀重複目錄、無備份暫存檔）；merge-platform 單註記 cargo check 與 cargo test 全綠（新增 git_pr_flow 測試 6/6 通過）。無實作缺陷，判定合入 main。
