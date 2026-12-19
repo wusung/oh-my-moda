@@ -13,8 +13,11 @@ use anyhow::Result;
 const CONTEXT_WINDOW: u64 = oh_my_moda_config::autocompact_window::ASSUMED_CONTEXT_WINDOW;
 /// Capacity warning threshold (percent).
 const WARN_THRESHOLD: u64 = 80;
-/// Terminal width (columns) below which output degrades to a list.
-const NARROW_WIDTH: u16 = 60;
+/// Display width (columns) of the box-drawing grid; narrower terminals
+/// degrade to a list (NFR-080-03).
+const GRID_WIDTH: u16 = 62;
+/// Fallback width when neither `COLUMNS` nor a TTY size is available.
+const DEFAULT_WIDTH: u16 = 80;
 /// Estimated tokens for the system prompt + built-in tool schemas.
 const SYSTEM_PROMPT_TOKENS: u64 = 2048;
 /// Estimated per-turn overhead.
@@ -182,19 +185,30 @@ fn memory_tokens() -> u64 {
     }
 }
 
-/// 終端寬度（欄）；非 TTY 或讀取失敗時回傳預設 80。
+/// 終端寬度（欄）。優先序：`COLUMNS` 環境變數（明示覆寫）→ TTY 實際寬度 →
+/// 非 TTY 預設 80。`console::Term::size()` 在非 TTY 時固定回 79 且不讀
+/// `COLUMNS`，會讓 `COLUMNS=60 ommd context all > file` 仍輸出網格（AC-080-05）。
 fn term_width() -> u16 {
-    console::Term::stdout()
-        .size()
-        .1
+    let env = std::env::var("COLUMNS").ok();
+    let tty = console::Term::stdout().size_checked().map(|(_, w)| w);
+    resolve_width(env.as_deref(), tty)
+}
+
+/// 由 `COLUMNS` 值與 TTY 寬度決定輸出寬度（純函式，便於測試）。
+fn resolve_width(columns: Option<&str>, tty: Option<u16>) -> u16 {
+    columns
+        .and_then(|v| v.trim().parse::<u16>().ok())
+        .filter(|n| *n > 0)
+        .or(tty.filter(|n| *n > 0))
+        .unwrap_or(DEFAULT_WIDTH)
         .max(20)
 }
 
 /// 渲染完整輸出；寬度不足時降級為列表（NFR-080-03）。
 fn render_context(report: &ContextReport, all: bool, width: u16) -> String {
-    // AC-080-05：60 欄（含）以下寬度無法容納 64 欄網格，降級為列表。
-    if width <= NARROW_WIDTH {
-        return render_list(report, all);
+    // AC-080-05：寬度容不下 62 欄網格（含 60 欄）時降級為列表。
+    if width < GRID_WIDTH {
+        return render_list(report, all, usize::from(width));
     }
     render_grid(report, all)
 }
@@ -290,8 +304,8 @@ fn render_grid(report: &ContextReport, all: bool) -> String {
     out
 }
 
-/// 列表模式渲染（終端寬度 < 60 欄）。
-fn render_list(report: &ContextReport, all: bool) -> String {
+/// 列表模式渲染（終端寬度 < 網格寬度）；每行顯示寬度不超過 `width`。
+fn render_list(report: &ContextReport, all: bool, width: usize) -> String {
     let mut out = String::new();
     let pct = usage_pct(report.used, report.window);
     let remaining = report.window.saturating_sub(report.used);
@@ -333,11 +347,8 @@ fn render_list(report: &ContextReport, all: bool) -> String {
     }
     let _ = writeln!(out, "  最佳化建議：");
     for item in &report.top_items {
-        let _ = writeln!(
-            out,
-            "  • {}: {} tokens → {}",
-            item.name, item.tokens, item.suggestion
-        );
+        let _ = writeln!(out, "  • {}: {} tokens", item.name, item.tokens);
+        push_wrapped(&mut out, &format!("→ {}", item.suggestion), "    ", width);
     }
     if all {
         let _ = writeln!(out, "  /context all — 逐項明細：");
@@ -346,6 +357,30 @@ fn render_list(report: &ContextReport, all: bool) -> String {
         }
     }
     out
+}
+
+/// 依顯示寬度（CJK 算 2 欄、ANSI 不計）換行附加 `text`，每行前綴 `indent`，
+/// 確保列表模式不超出終端寬度而被終端強制斷行（AC-080-05）。
+fn push_wrapped(out: &mut String, text: &str, indent: &str, width: usize) {
+    let room = width.saturating_sub(console::measure_text_width(indent)).max(10);
+    let mut line = String::new();
+    for ch in text.chars() {
+        line.push(ch);
+        if console::measure_text_width(&line) <= room {
+            continue;
+        }
+        // 超出：優先在最後一個空白斷行（不切斷英文單字），否則斷在此字元前。
+        let cut = match line.trim_end().rfind(' ') {
+            Some(i) if i > 0 => i,
+            _ => line.len() - ch.len_utf8(),
+        };
+        let rest = line.split_off(cut);
+        let _ = writeln!(out, "{indent}{}", line.trim_end());
+        line = rest.trim_start().to_string();
+    }
+    if !line.trim().is_empty() {
+        let _ = writeln!(out, "{indent}{}", line.trim_end());
+    }
 }
 
 /// 使用率百分比（整數）。

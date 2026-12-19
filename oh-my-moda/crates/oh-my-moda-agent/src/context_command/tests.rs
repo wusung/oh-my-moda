@@ -133,7 +133,7 @@ fn render_all_expands_with_token_details() {
 fn render_list_narrow_terminal_has_no_grid() {
     // AC-080-05：窄終端不斷行錯亂、無箱型繪圖。
     let report = make_report(7_000);
-    let out = render_list(&report, false);
+    let out = render_list(&report, false, 60);
     assert!(!out.contains("║"));
     assert!(!out.contains("╔"));
     assert!(!out.contains("╚"));
@@ -143,10 +143,37 @@ fn render_list_narrow_terminal_has_no_grid() {
 
 #[test]
 fn render_context_sixty_cols_degrades_to_list() {
-    // AC-080-05：60 欄降級為列表；61 欄以上才顯示網格。
+    // AC-080-05：60 欄降級為列表；容得下 62 欄網格才顯示網格。
     let report = make_report(7_000);
     assert!(!render_context(&report, false, 60).contains("║"));
-    assert!(render_context(&report, false, 61).contains("║"));
+    assert!(!render_context(&report, false, 61).contains("║"));
+    assert!(render_context(&report, false, 62).contains("║"));
+}
+
+#[test]
+fn list_lines_fit_sixty_cols() {
+    // AC-080-05：列表模式每行顯示寬度 ≤ 60（CJK 2 欄、不計 ANSI），不被終端斷行。
+    let out = render_context(&make_report(7_000), true, 60);
+    for line in out.lines() {
+        assert!(console::measure_text_width(line) <= 60, "too wide: {line}");
+    }
+    assert!(out.contains("/compact"));
+    // 斷行在空白處，不切斷英文單字。
+    let mut wrapped = String::new();
+    push_wrapped(&mut wrapped, "→ 縮短系統提示詞或停用未使用的工具（REQ-013 tool-allowlist）", "    ", 60);
+    assert!(wrapped.contains("tool-allowlist）"), "{wrapped}");
+    assert!(wrapped.lines().all(|l| console::measure_text_width(l) <= 60));
+}
+
+#[test]
+fn columns_env_overrides_non_tty_default() {
+    // AC-080-05：非 TTY 時 `COLUMNS=60` 生效；COLUMNS 優先於 TTY 寬度。
+    assert_eq!(resolve_width(Some("60"), None), 60);
+    assert_eq!(resolve_width(Some("60"), Some(120)), 60);
+    assert_eq!(resolve_width(None, Some(120)), 120);
+    assert_eq!(resolve_width(None, None), 80);
+    assert_eq!(resolve_width(Some("abc"), None), 80);
+    assert_eq!(resolve_width(Some("0"), Some(100)), 100);
 }
 
 #[test]
