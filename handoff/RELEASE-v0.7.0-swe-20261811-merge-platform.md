@@ -22,3 +22,5 @@
 **驗收條件：** SA-201 已於 main（PR #373 合併 021160249），本次為無程式碼變更的 forward-merge 標記；merge-guard 依說明中的「純文件：是」重新驗證；本機 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 全通過（0 failed）；不合併、不移除 worktree，供推進器開 review tab 審查。
 
 **純文件：** 是
+
+**已合入：** PR #379 6f704a85d5d0225f6a653db26cf7b9ea12410428（pr_merge.py）
