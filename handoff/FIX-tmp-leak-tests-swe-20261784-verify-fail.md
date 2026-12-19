@@ -8,3 +8,6 @@
 **建議修正點**：在原分支修正、本機先跑 cargo check --workspace --tests 與 cargo test --workspace --no-fail-fast 都通過後 commit（CI 仍為最終判定），再以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open FIX-tmp-leak-tests-swe-20261784` 重推（PR 更新後重新 review）。只修本任務的問題。
 
 **分類：** 實作缺陷
+
+## Reply
+**Done：** 檔名用了分支名，推進器規則 10 找不到；coordinator 已轉為 handoff/FIX-tmp-leak-tests-verify-fail.md，2026-12-19 由 swe-20261791 接手修正。
