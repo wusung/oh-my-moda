@@ -65,3 +65,23 @@
 - 確認 release.sh 下一輪合併 SA-201-backport-v0.7.0 到 release/v0.7.0 後打出 v0.7.0-rc.5 tag，deployed.json 版號前進
 
 **派給誰：** 無（swe-20261811 已完成，等 release.sh 合併）
+
+---
+
+## 補充：合併單 RELEASE-v0.7.0-swe-20261811-merge-platform.md 處理（MERGE-UNKNOWN-procedure-lead.md Step 6）
+
+**結果：** 合併單 `handoff/RELEASE-v0.7.0-swe-20261811-merge-platform.md` 已作廢歸檔。
+
+**事實核對（Steps 1-3）：**
+- merge-platform.md 存在，PR #379，分支 RELEASE-v0.7.0-swe-20261811，head 408069ec3，標題「[RELEASE-v0.7.0-swe-20261811] forward-merge SA-201 backport to main (no-op; SA-201 already in main via PR #373)」，純文件：是
+- 無本地 worktree（worktree list 無輸出），無本地分支（僅 remotes/origin/RELEASE-v0.7.0-swe-20261811，不操作遠端參照）
+- main 上有相關 commit：PR #379 合併 commit 6f704a85d、修正 commit 408069ec3、合入收尾報告 57fec5323，分支已合入 main
+- backlog：無 RELEASE-v0.7.0-swe-20261811 獨立入口
+
+**Step 4（裁決）：** 作廢。SA-201 forward-merge 標記性 no-op（SA-201 已於 main via PR #373），無待合併之 diff。
+
+**Step 5（merge_facts 驗證）：** 檔案已移至 handoff/archive/（commit 4926feeb7），`ls handoff/archive/RELEASE-v0.7.0-swe-20261811-merge-platform.md` 確認存在。PR #379 已合入 main（merge commit 6f704a85d），與 triage 所記 branch/head 相符。
+
+**Step 6（commit）：** 移 handoff/archive/RELEASE-v0.7.0-swe-20261811-merge-platform.md，追加封存註記（lead，2026-12-19），已於主 tree commit `4926feeb7`（僅提交該檔，`-- handoff/archive/RELEASE-v0.7.0-swe-20261811-merge-platform.md`）。
+
+**結案：** 無待合併之程式碼，此單結案，不派新 swe、不開新 PR。
