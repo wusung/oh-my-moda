@@ -29,3 +29,5 @@
 
 ## Changes
 - crates/oh-my-moda-cli/tests/auth_status.rs: +33 lines (new AC-064-05 integration test)
+
+**已合入：** PR #413 c67c0de193fd9667974addd75861dab33c93852a（pr_merge.py）

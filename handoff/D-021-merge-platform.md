@@ -2,9 +2,9 @@
 **PR:** #412 https://github.com/wusung/oh-my-moda/pull/412
 **分支：** D-021-swe-20261870
 **Worktree:** /home/ubuntu/Workspace/oh-my-moda-wt/D-021-swe-20261870
-**Head：** 9496edeb17994131a36c20612752eed20cf7add4
+**Head：** 96811b7f630f1fb8241053e2e28860701d0b52c2
 **標題：** D-021: fallback-model policy exclusion returns settings chain
-**開立：** task_pr.py 2026-12-20 01:18:06（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
+**開立：** task_pr.py 2026-12-20 01:48:49（取代合併單：不進 platform 批次；推進器開 review tab 審查，pr-merge.sh 以 gh pr merge 合併）
 
 <!-- task_pr.py：以下為 PR 說明 -->
 **Task ID:** D-021
@@ -13,16 +13,16 @@
 **派工單:** handoff/D-021-swe-20261870.md
 **Commits (main..HEAD):**
 9496edeb1 D-021: fix --fallback-model policy exclusion to unset with single warning
+96811b7f6 D-021: fix module lint: settings/tests.rs back within baseline
 
-**改動檔與原因：**
-- crates/oh-my-moda-config/src/settings.rs：parse_fallback_model_flag 改為純 parse-stage（逗號分割、trim、空值／非字串捨棄、依序去重、上限 3、"default" 展開），移除 filter-stage 政策過濾與其警告；空值回傳 None，由呼叫端保留 settings 鏈（FR-174-05）。
-- crates/oh-my-moda-cli/src/setup.rs：CLI --fallback-model 覆寫改為先純 parse，再於 filter stage 執行單一次 filter_fallback_chain；旗標存在但全部被 availableModels／deniedModels 剔除 → fallback_model = None（視同未設）並僅發單一警告，不再沿 parse 路徑產生兩次相同警告（FR-174-13／FR-175-10）。
-- crates/oh-my-moda-config/src/settings/tests.rs：補 parse stage 不查詢模型政策、全空值為 None 的單元測試；調整既有 parse_fallback_model_flag 呼叫簽章。
-- crates/oh-my-moda-cli/src/tests.rs：補 d021_fallback_model_all_excluded_is_unset_single_warning 整合測試（collect_startup_warnings：全部剔除 → None + 單一「模型政策移除」警告；parse-stage 空值 → 保留 settings 鏈 ok-b）。
+**本次修正與原因：**
+CI lint FAIL（run 50516328430，job=module_lint）：`oh-my-moda/crates/oh-my-moda-config/src/settings/tests.rs` 量測 1396 行 > 基準 1365 行（基準內項目變大，module_lint FAIL）。
+- `settings/tests.rs`：將 D-021 新補的 parse-stage 單元測試壓縮為緊湊形式（保留 trim/dedup/cap/expand、parse stage 不查詢模型政策、全空值→None 三個覆蓋點），檔回 1364 行 ≤ 基準 1365 行。
+- `scripts/module-baseline.json`：以 `--write-baseline` 下修真正縮小項目（settings.rs 1529→1520、settings/tests.rs 1365→1364、agent.rs::run 110→109、app.rs::async_main 571→542），不提高任何基準。
+- `docs/notes/swe/D-021.md`：補本輪筆記（結果／根因／教訓）。
+未改動程式行為；settings.rs 與 setup.rs 的 filter-stage 政策過濾邏輯與 9496edeb1 相同。
 
 **驗收條件：**
+- module_lint（--base main）：MODULE-LINT OK 323
 - cargo check --workspace --tests：通過
-- cargo test --workspace --no-fail-fast：通過（d018_input_echo 互動 PTY 測試與 plugin install 計時測試於本機沙箱為 flaky／預先存在，單獨執行 pass，與本 diff 無關）
-- --fallback-model 全被政策剔除時退回為未設且僅單一警告；parse-stage 空值（--fallback-model ",,,"）退回 settings 鏈
-
-純程式碼任務，非純文件，無大量刪除。
+- cargo test --workspace --no-fail-fast：通過（plugin install 計時測試於本機沙箱為 flaky／預先存在，單獨執行 pass，與此 diff 無關）
