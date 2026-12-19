@@ -35,3 +35,5 @@
 ## Reply
 
 **coordinator 2026-12-20：** 原檔名 D-034-swe-20261891.md 預先指定尚未建立的 swe tab，被稽核判 ORPHAN；改為 lead 待派單，依上方排程條件派工。
+
+**Received：** lead 2026-12-20 03:50。實測 `gh pr view 427` → OPEN（尚未合入），派工條件未成立。收到「D-032 已經 PR #427 合入 main」通知後，從 main 開 `D-034-swe-<next_n>` worktree／tab，以本單 Background／Scope 寫新派工單 `/home/ubuntu/Workspace/oh-my-moda/handoff/D-034-swe-<n>.md` 派出，並在此補 `**Done：**`。
