@@ -12,3 +12,18 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
+
+**根因：** backport 分支 `4f380dbf7dc7-backport-v0.8.0` 基底不合規。該分支基於舊的 `4f380dbf7`（Merge PR #161 SA-070 backlog exclude）開出，而目前基底是 `v0.8.0-rc.2`＝`ea688b711`（`release/v0.8.0` HEAD）。`git merge-base 31a707ef6 ea688b711`＝`106ba9f35`，證明舊 backport 分支不是從 `ea688b7` 開出。release.sh 檢查時發現 backport 分支基底已改變（rc.1 成功後切點→rc.1／rc.2），導致 v0.8.0-rc.3 出版失敗。主執行檔未變動（仍為 0.8.0-rc.2）。
+
+**歸屬：** 出版流程／backport 分支基底問題，非 ommd 程式缺陷。`sandbox.rs` 與主線程式碼無關，不需修改 ommd 原始碼。
+
+**裁決：** 需要從新基底（`v0.8.0-rc.2` / `ea688b7`）重新建立 backport 分支並 `--seal`。步驟：
+1. 請 lead 刪除舊的 `4f380dbf7dc7-backport-v0.8.0` 分支與 worktree（agent 不得自行以 git 建立／刪除 `*-backport-v*` 分支，git-guard 只放行 `backport-register.sh` 腳本）。
+2. triage 執行 `backport-register.sh <有效TaskID> 0.8.0`（TaskID 須為 `<Type>-<Number>` 或 main 上的合併 sha，`RELEASE-v0.8.0-rc.3` 不符合格式）從 `v0.8.0-rc.2` 建立新分支與 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-backport-v0.8.0`。
+3. 派 rel-swe 在該 worktree 做讓本線恢復的最小修正並 commit（`--seal` 要求 `head != base`，必須有新 commit；不寫合併單、不合併 main）。
+4. triage／lead 執行 `backport-register.sh --seal <新分支>` 封存。
+5. release.sh 下一輪合併新封存的 backport 分支，v0.8.0-rc.3 出版恢復。
+
+**交接單絕對路徑：** `/home/ubuntu/Workspace/oh-my-moda/handoff/RELEASE-fail-v0.8.0-rc.3-triage.md`
+
+**預計驗證方式：** release.sh 下一輪從 `v0.8.0-rc.2` 基底合併新封存的 backport 分支，確認 v0.8.0-rc.3 出版 PASS。
