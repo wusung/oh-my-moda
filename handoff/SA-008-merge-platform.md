@@ -38,3 +38,5 @@ AC-008-03：如果某層存在但讀不到（例如路徑是目錄），會在 s
 qa 腳本 `tests/acceptance/SA-008.sh` 的 `run()` 從來沒有 `cd` 到 `$P`／`$BAD/proj`（工作目錄一直是 `$SB`）。ommd 是從 cwd 往上找 `.git` 來決定 project root，所以 project／local 層可能讀不到 fixture，需要 qa 確認腳本。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #425 751f4b3692e9014099eed046519bf41b478ddbcc（pr_merge.py）
