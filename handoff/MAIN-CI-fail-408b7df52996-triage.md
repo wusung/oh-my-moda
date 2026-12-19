@@ -51,3 +51,6 @@ PR #367 改的是 instance.rs，不涉及 autocompact；但合併後 autocompact
 3. 在 worktree 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過後 commit
 4. 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-408b7df52996 --body-file -` 重推 PR，重新 review
 5. 只修本任務的問題；不合併、不直接執行 gh、不 prompt platform
+
+**Merge-platform 封存（MERGE-UNKNOWN-procedure-lead，2026-12-19）：**
+經事實核對，分支 MAIN-CI-fail-408b7df52996-swe-20261804 無本地 worktree、無本地分支（僅有 remotes/origin/MAIN-CI-fail-408b7df52996-swe-20261804，不操作遠端參照）；main 上有 MAIN-CI-fail-408b7df52996 相關 commit（PR #371 合併 commit c83ca2972、修正 commit debc3f272、合入收尾報告 3040d22cc、收尾完成 ed6b7d217），分支已合入 main；合併單自記「已合入：PR #371 c83ca29729183ddbc0fe6440c672ac3e703fa83c（pr_merge.py）」。判定為作廢，移 handoff/archive/，未刪本地分支（不存在）。**派給誰：** 無（已作廢，無須派工）**交接單路徑：** /home/ubuntu/Workspace/oh-my-moda/handoff/archive/MAIN-CI-fail-408b7df52996-merge-platform.md

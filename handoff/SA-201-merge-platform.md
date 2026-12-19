@@ -28,3 +28,5 @@ dbc0473a4 SA-201: 修正預先輸入多行被誤併為貼上單元（d023 ac200_
 - cargo check --workspace --tests：通過
 - cargo test --workspace --no-fail-fast：sa201 4/4、d023 10/10（含 ac200_07）、sa154 7/7（含 ac154_multi_line_pretype_in_order）、d018 4/4，本機全綠；CI 仍為最終判定
 - module_lint：OK 298
+
+**已合入：** PR #373 021160249b2c78bf1fab2656144960b6142217e5（pr_merge.py）
