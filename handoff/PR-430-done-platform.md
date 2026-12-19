@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 06:00:30
+**Done：** 2026-12-20 06:00:30
+
+CI NOREGRESS run=50535013349 base=50532911787 known=0；兩份報告新建；docs/usage.md 新增「工具被拒絕時 tool_result 標記 is_error（D-035）」段落（jq 範例已對照 loop_.rs emit_tool_result_event 事件結構）；commit 63e3358fc（3 檔）；worktree 移除、`git branch -d` 成功（was 89bc39686）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。AC-1 已部署執行檔實測留待 rc 由 qa 執行 SA-272 情境 1、3。

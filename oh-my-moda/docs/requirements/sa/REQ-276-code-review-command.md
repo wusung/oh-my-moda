@@ -8,7 +8,7 @@
 範圍界線（不重複既有 REQ）：
 - `--stack` 堆疊分支審查 → REQ-265。
 - `REVIEW.md` 規則檔解析 → REQ-110。
-- 雲端多代理審查 `/ultrareview`、`claude ultrareview`、`/code-review ultra` 的雲端執行 → REQ-060。
+- 多代理審查 `/ultrareview`、`claude ultrareview`、`/code-review ultra` → REQ-060（moda 平台例外：本機 moda 模型多代理審查，PM 2026-12-20）。
 
 ## Claude Code 行為（來源）
 來源：`https://code.claude.com/docs/en/changelog`（本機副本 `docs/coordination/cc-changelog.md`，2026-12-20 擷取）；只採下列可驗證條目，未文件化的細節不臆測。
@@ -55,7 +55,7 @@
 - FR-276-09：`--fix` 在審查後把 findings 套用到工作樹；PR target 在 `gh pr diff` 失敗時停止，不套用。
 - FR-276-10：未知旗標必須點名該旗標並列出有效旗標，非零結束該命令，不得靜默忽略。
 - FR-276-11：審查以背景 subagent 執行，審查中間過程不寫入主對話；完成後只把 findings 回到主對話。
-- FR-276-12：`/code-review ultra` 不在本 REQ 實作，轉交 REQ-060 的雲端審查；REQ-060 未實作前，輸出明確訊息（雲端審查未支援），不得默默改跑本機審查。
+- FR-276-12：`/code-review ultra` 不在本 REQ 實作，交給 REQ-060 的本機多代理審查（不轉雲端）；REQ-060（SA-060）未實作前，輸出明確訊息「ultrareview 尚未支援」，不得默默改跑一般審查。
 - FR-276-13：模型不得自行啟動 `/code-review`；只在使用者輸入時執行。
 
 ## 非功能需求 (NFR)
@@ -77,13 +77,13 @@
 - AC-276-08：以假 `gh` 記錄呼叫參數，`/code-review --comment <pr>` 對每個 finding 各發一則 inline comment，檔案與行號正確。
 - AC-276-09：`/code-review --fixx` 輸出點名 `--fixx` 並列出有效旗標。
 - AC-276-10：`/code-review high` 後再執行 `/code-review`，第二次沿用 `high`。
-- AC-276-11：`/code-review ultra` 在 REQ-060 未實作時輸出「雲端審查未支援」類明確訊息，不執行本機審查。
+- AC-276-11：`/code-review ultra` 在 REQ-060 未實作時輸出「ultrareview 尚未支援」明確訊息，不執行一般審查（無 findings 輸出）；REQ-060 實作後，改為啟動 REQ-060 的本機多代理審查。
 
 ## 相依
 - REQ-003-slash-commands（斜線命令分派與清單）。
 - REQ-006-subagents（背景 subagent 執行）。
 - 被依賴：REQ-110（`REVIEW.md` 規則檔套用於本指令）、REQ-265（`--stack` 擴充本指令）。
-- 界線：REQ-060-ultrareview（雲端審查；`/code-review ultra` 轉交）。
+- 界線：REQ-060-ultrareview（本機 moda 多代理審查；`/code-review ultra` 交給它）。
 
 ## 建議里程碑
 M2 —— 須排在 SA-119（REQ-110）與 SA-271（REQ-265）之前；實際排程由 PM 決定。
@@ -99,7 +99,7 @@ graph TD
     REQ-006[REQ-006 subagents] --> REQ-276
     REQ-276 --> REQ-110[REQ-110 REVIEW.md 規則檔]
     REQ-276 --> REQ-265[REQ-265 /code-review --stack]
-    REQ-276 -. ultra 轉交 .-> REQ-060[REQ-060 ultrareview]
+    REQ-276 -. ultra 交給本機審查 .-> REQ-060[REQ-060 ultrareview]
 ```
 
 ## 開放問題（待裁決）
@@ -109,3 +109,4 @@ graph TD
 ## 變更紀錄
 - 2026-12-20：新建。依 SA-271 驗收 FAIL（需求待釐清，docs/acceptance/SA-271.md PM 判定）：REQ-265 依賴的 `/code-review` 本體沒有任何 REQ，部署版回 `Unknown command: /code-review`。範圍對齊 CC changelog 2.1.147～2.1.352 的可驗證條目。
 - 2026-12-20：依 PM 裁決 OQ-2 修訂 FR-276-06（max 預設全顯示）、AC-276-07，新增 AC-276-12；OQ-2 標已裁決。
+- 2026-12-20：依 PM 裁決（REQ-060 OQ-2）修訂 FR-276-12／AC-276-11：`/code-review ultra` 改交 REQ-060 本機多代理審查，不再轉雲端；未實作前輸出「ultrareview 尚未支援」；範圍與相依段同步。

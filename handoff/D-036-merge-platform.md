@@ -30,3 +30,5 @@
 - 黑箱：假 Anthropic 端點＋假 MCP server，`timeout 60 ommd --mcp-config … --permission-prompts auto -p "call tool echo on server t with text hi"` → exit 0；tool_result `{"content":[{"text":"hi","type":"text"}]}`、`is_error: false`；結束後無殘留 server 程序。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #434 9a7ec85e5cdf3c424bd645b2702d05131f6dcc3c（pr_merge.py）

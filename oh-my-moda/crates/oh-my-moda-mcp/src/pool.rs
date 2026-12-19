@@ -1,0 +1,44 @@
+use crate::client::McpClient;
+use crate::timeouts::McpTimeouts;
+use anyhow::{anyhow, Result};
+use oh_my_moda_config::mcp::McpConfig;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+/// Session-scoped set of MCP clients.
+///
+/// Each server is spawned lazily on first use and at most once per session:
+/// a server whose process exited stays cached and keeps reporting that it is
+/// not running (no silent respawn). A failed handshake is not cached, so the
+/// next call tries again. All children are killed when the pool is dropped.
+pub struct McpClientPool {
+    config: McpConfig,
+    timeouts: McpTimeouts,
+    clients: Mutex<HashMap<String, Arc<McpClient>>>,
+}
+
+impl McpClientPool {
+    pub fn new(config: McpConfig, timeouts: McpTimeouts) -> Self {
+        Self { config, timeouts, clients: Mutex::new(HashMap::new()) }
+    }
+
+    pub fn timeouts(&self) -> McpTimeouts {
+        self.timeouts
+    }
+
+    /// Return the connected client for `name`, starting it if needed.
+    pub async fn client(&self, name: &str) -> Result<Arc<McpClient>> {
+        let mut clients = self.clients.lock().await;
+        if let Some(client) = clients.get(name) {
+            return Ok(client.clone());
+        }
+        let entry = self
+            .config
+            .get(name)
+            .ok_or_else(|| anyhow!("MCP server '{}' is not configured in --mcp-config", name))?;
+        let client = Arc::new(McpClient::connect(name, entry, self.timeouts).await?);
+        clients.insert(name.to_string(), client.clone());
+        Ok(client)
+    }
+}

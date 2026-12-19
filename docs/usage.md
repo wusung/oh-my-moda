@@ -42,12 +42,22 @@ ommd 的互動模式現在提供了更友好的版面配置，以提升使用體
 （對應 SA-018）
 
 ### --cloud <SESSION>
-建立或附加至遠端雲端會話。支援以下形式的 <SESSION>：
-- 任意字串：建立新雲端會話並以該字串為會話 ID
-- 現有會話 ID：附加至指定會話
-- URL：解析 URL 並附加至指定會話
-例如：`ommd --cloud "my-session" -p "hello"` 會建立名為 "my-session" 的雲端會話並發送提示。
-（對應 SA-207-swe-1199）
+建立或附加雲端會話。`<SESSION>` 依格式分三種：
+
+- 說明文字（不是 UUID、也不含 `://`）：建立新會話，會話 ID 為新產生的 UUID，輸出 `Session: <id> (created for cloud)`。
+- 會話 ID（UUID）：附加既有會話，輸出 `Session: <id> (loaded for cloud)`；會話不存在時印 `Error: 找不到雲端會話: <id>` 並 exit 1，不建檔。
+- URL：只接受 `https://claude.ai/code/<id>`（可帶結尾 `/`、`?query`、`#fragment`），解析出 `<id>` 後同上只附加既有會話。
+
+格式不符時明確報錯並 exit 2：非 `https://claude.ai/` 網域（含 `http://`、`claude.ai.evil.com`）、空 ID、ID 不是 UUID、URL 多出路徑；空字串也會報錯。注意說明文字若含 `://` 會被當成 URL 處理。
+
+```bash
+ommd --cloud "重構登入流程" -p "hello"                       # 建立新會話
+ommd --cloud 3f2b...-uuid -p "繼續"                          # 附加既有會話
+ommd --cloud https://claude.ai/code/3f2b...-uuid -p "繼續"   # 以 URL 附加
+```
+
+目前只附加本機已存在的會話，尚未接真正的雲端端點（另開 REQ）。
+（對應 SA-207、SA-103 / REQ-103）
 
 ### --remote-control-client <ADDR>
 連接至遠端控制伺服器。身分驗證金鑰讀自環境變數 `OMMD_REMOTE_KEY`。
@@ -878,6 +888,49 @@ w                # 在選單中：寫入目前選取，路徑按 Enter 採預設
 
 （對應 SA-114 / REQ-095）
 
+### /code-review 程式碼審查（/review 別名，對應 SA-294 / REQ-276）
+
+`/code-review [<level>] [<target>] [flags]` 在互動模式中審查程式碼變更，找出正確性缺陷與違反 CLAUDE.md 規則之處。`/review` 是同一指令的別名。審查由獨立的 subagent 執行，中間過程不寫進主對話；結果回來後才顯示。
+
+**level**（省略時沿用本 session 上次的 level，首次為 `medium`）：
+
+| level | 審查 subagent | 驗證輪 | 預設上限 | Nit／Pre-existing |
+|---|---|---|---|---|
+| `low` | 1 | 無 | 5 | 隱藏 |
+| `medium` | 1 | 無 | 10 | 隱藏 |
+| `high` | 1 | 1 輪 | 15 | 隱藏 |
+| `xhigh` | 3 並行（correctness、CLAUDE.md、security） | 1 輪 | 25 | 隱藏 |
+| `max` | 3 並行 | 1 輪 | 全部 | 顯示 |
+
+**target**（省略時審查目前分支相對預設分支、已提交的變更，不含未提交的修改）：
+
+- PR／MR：`123`、`#123` 或 URL，以 `gh pr diff`／`glab mr diff` 取得；取不到就停止，不會改審目前分支。
+- 分支名：該分支相對預設分支的已提交變更（不 checkout）。
+- git 範圍：`a...b` 或 `a..b`；加上 `plus uncommitted changes` 會一併審查工作區修改與未追蹤檔。
+- 路徑：只審該路徑內的變更（路徑以目前目錄為準，建議在 repo 根目錄執行）。
+- shallow clone 找不到 merge-base 時會提示先執行 `git fetch --unshallow`。
+
+**flags**：
+
+- `--include-nits`、`--include-pre-existing`：顯示被隱藏的 Nit／Pre-existing 項目。
+- `--max-findings <n>|all|default`：調整上限，設定後在本 session 沿用，直到改回 `default`。
+- `--comment`：把每項發現以 inline comment 發到 PR（GitHub 用 `gh api`，GitLab 用 `glab mr note`）；target 不是 PR 時報錯。已發過的不會重複發。
+- `--fix`：產生修正 patch 並以 `git apply` 套用到工作區。
+- 給了未知旗標會指出是哪一個，並列出所有有效旗標。
+
+輸出為編號清單，每項含 `檔案:行號`、標籤（Pre-existing／Nit／Security）與 Suggested fix；沒有問題時顯示 `Code review found no issues.`。`/code-review ultra`（雲端審查）尚未支援，會直接報錯、不在本機審查。此指令只能由使用者輸入，模型不會自行啟動。
+
+```text
+/code-review                         # medium，審目前分支已提交的變更
+/review high                         # 改用 high，之後沿用
+/code-review max #432                # 審 PR #432，顯示全部標籤
+/code-review main...HEAD plus uncommitted changes
+/code-review crates/oh-my-moda-agent --include-nits
+/code-review 432 --comment           # 結果發成 PR inline comment
+```
+
+（對應 SA-294 / REQ-276）
+
 ### /output-style 輸出風格（對應 SA-095 / REQ-075）
 
 `/output-style` 切換回應的輸出風格，互動模式與 `-p`／`--print` 都可用。
@@ -945,6 +998,19 @@ OMMD_MODEL_READ_TIMEOUT_SECS=300 ommd -p "分析這個大型檔案"   # 慢速�
 
 （對應 D-033）
 
+### 工具被拒絕時 tool_result 標記 is_error（D-035）
+
+工具呼叫被拒絕時，送回模型的 tool_result 與 `--output-format stream-json` 輸出的 tool_result 事件都標記 `"is_error": true`（原本是 `false`）。拒絕訊息文字不變。
+
+- 涵蓋：settings `deny` 規則（內建工具與 MCP 工具）、PreToolUse hook deny、使用者拒絕或非互動模式下 `ask` 預設拒絕、classifier 拒絕、worktree 存取拒絕、找不到工具、工具執行失敗。
+- 工具成功執行時仍為 `"is_error": false`。
+
+```bash
+ommd -p "..." --output-format stream-json | jq -c 'select(.type == "user") | .message.content[]? | select(.type == "tool_result" and .is_error)'
+```
+
+（對應 D-035）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
@@ -993,7 +1059,7 @@ ls ~/.claude/usage-data/report-*.html
 
 ### Cloud 功能（SA-103）
 
-`ommd --cloud <SESSION>` 啟用雲端功能，依賴雲端基礎設施與身份驗證/授權系統，建議在核心功能穩定後實作。
+`ommd --cloud <SESSION>` 建立或附加雲端會話；用法、URL 格式與錯誤碼見前方「--cloud <SESSION>」段落。
 
 （對應 SA-103）
 
@@ -1031,7 +1097,22 @@ settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動�
 
 組織可將使用者從某個外掛導向市集中經審核的副本，保持其啟用狀態與非機密選項。依賴 REQ-006（skills）、REQ-063（plugin 命令）。
 
-（對應 SA-273）
+在**受管理設定層**（managed settings）寫入外掛 ID 到目標副本的對應：
+
+```json
+{
+  "pluginRedirects": {
+    "legacy-plugin": "legacy-plugin@corp-marketplace"
+  }
+}
+```
+
+- 只讀受管理層；使用者層（`ommd.json`）或專案層寫的 `pluginRedirects` 一律忽略。
+- 執行 `ommd plugin` 子命令時套用：registry 中出現目標副本，沿用來源的啟用狀態與 options；來源外掛保留在 registry，但改為停用並記下 `redirected_to`，`ommd plugin list` 只會看到副本為啟用。
+- 重複執行不會重複套用；使用者手動重新啟用來源後，下次執行會再導向一次。
+- 未列入對應的外掛不受影響。
+
+（對應 SA-273 / REQ-267）
 
 ### TLS 拒絕非 CA／限定其他用途的根與中繼憑證（SA-261 / REQ-255，breaking）
 

@@ -1,0 +1,177 @@
+//! 背景審查引擎（REQ-276 FR-276-05、FR-276-11；lead 裁決 OQ-1）。
+//!
+//! 每個審查 subagent 在獨立的 tokio task 以全新 prompt 呼叫模型，中間輸出不寫入
+//! 主對話歷史；只有整理後的 findings 回到呼叫端。high 以上再跑一輪逐筆驗證。
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use oh_my_moda_model::Model;
+use serde_json::Value;
+
+use super::level::{ReviewPlan, Reviewer};
+use super::{Finding, ReviewFinding, Severity, Tag};
+
+/// diff 送入 prompt 的上限（字元）；超過時截斷並註明。
+const MAX_DIFF_CHARS: usize = 200_000;
+
+fn clip(diff: &str) -> String {
+    if diff.chars().count() <= MAX_DIFF_CHARS {
+        return diff.to_string();
+    }
+    let head: String = diff.chars().take(MAX_DIFF_CHARS).collect();
+    format!("{head}\n[diff truncated after {MAX_DIFF_CHARS} characters]\n")
+}
+
+/// 審查 subagent 的 prompt。
+pub fn reviewer_prompt(reviewer: Reviewer, diff: &str, claude_md: Option<&str>) -> String {
+    let rules = claude_md.unwrap_or("(no CLAUDE.md rules found)");
+    format!(
+        "You are a code review subagent. Review the diff below and report only {focus}.\n\
+         Do not report cleanups, style or refactoring suggestions.\n\
+         Tag a finding \"Pre-existing\" when the bug already existed before this change (not on lines the diff adds), \
+         \"Nit\" when it is minor, \"Security\" when it is a security issue. Untagged findings are important.\n\
+         Answer with ONLY a JSON array (no prose). Each element: \
+         {{\"file\": \"path/in/repo\", \"line\": <line number in the new file or null>, \
+         \"summary\": \"what is wrong\", \"suggestion\": \"how to fix it\", \"tags\": [\"Nit\"|\"Pre-existing\"|\"Security\"]}}. \
+         Answer [] when there are no issues.\n\n\
+         <claude_md>\n{rules}\n</claude_md>\n\n<diff>\n{diff}\n</diff>\n",
+        focus = reviewer.focus(),
+        diff = clip(diff),
+    )
+}
+
+/// 驗證輪的 prompt。
+pub fn verify_prompt(diff: &str, findings: &[ReviewFinding]) -> String {
+    let mut list = String::new();
+    for (i, f) in findings.iter().enumerate() {
+        let line = f.finding.line.map(|l| format!(":{l}")).unwrap_or_default();
+        list.push_str(&format!("{}. {}{} — {}\n", i + 1, f.finding.file, line, f.finding.message));
+    }
+    format!(
+        "You are verifying code review findings. For each numbered finding below, check the diff and decide \
+         whether it is a real problem. Answer with ONLY a JSON array of the numbers that hold, e.g. [1, 3]; \
+         answer [] when none hold.\n\n<findings>\n{list}</findings>\n\n<diff>\n{diff}\n</diff>\n",
+        diff = clip(diff),
+    )
+}
+
+/// 從模型文字中取出第一個 JSON 陣列（容許 ```json 圍欄與前後文字）。
+pub fn extract_json_array(text: &str) -> Option<Vec<Value>> {
+    if let Ok(Value::Array(a)) = serde_json::from_str::<Value>(text.trim()) {
+        return Some(a);
+    }
+    let start = text.find('[')?;
+    let end = text.rfind(']')?;
+    if end <= start {
+        return None;
+    }
+    match serde_json::from_str::<Value>(&text[start..=end]) {
+        Ok(Value::Array(a)) => Some(a),
+        _ => None,
+    }
+}
+
+fn str_field<'a>(obj: &'a Value, keys: &[&str]) -> &'a str {
+    keys.iter().find_map(|k| obj.get(*k).and_then(Value::as_str)).unwrap_or("")
+}
+
+/// 解析單一審查 subagent 的輸出。
+pub fn parse_findings(text: &str, reviewer: Reviewer) -> Result<Vec<ReviewFinding>, String> {
+    let items = extract_json_array(text)
+        .ok_or_else(|| format!("review subagent `{}` returned no JSON findings array", reviewer.name()))?;
+    let mut out = Vec::new();
+    for item in &items {
+        let file = str_field(item, &["file", "path"]).trim().to_string();
+        let message = str_field(item, &["summary", "message", "description"]).trim().to_string();
+        if file.is_empty() || message.is_empty() {
+            continue;
+        }
+        let line = item.get("line").and_then(Value::as_u64).map(|l| l as usize);
+        let mut tags: Vec<Tag> = item
+            .get("tags")
+            .and_then(Value::as_array)
+            .map(|a| a.iter().filter_map(Value::as_str).filter_map(Tag::parse).collect())
+            .unwrap_or_default();
+        if reviewer == Reviewer::Security {
+            tags.push(Tag::Security);
+        }
+        tags.sort();
+        tags.dedup();
+        let severity = if tags.contains(&Tag::Nit) { Severity::Info } else { Severity::Error };
+        out.push(ReviewFinding {
+            finding: Finding { branch: String::new(), file, line, message, severity },
+            tags,
+            suggestion: str_field(item, &["suggestion", "fix", "suggested_fix"]).trim().to_string(),
+        });
+    }
+    Ok(out)
+}
+
+/// 依（檔案、行號、說明）去重，保留先出現者並合併標籤。
+pub fn dedup(findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
+    let mut out: Vec<ReviewFinding> = Vec::new();
+    for f in findings {
+        let key = |x: &ReviewFinding| (x.finding.file.clone(), x.finding.line, x.finding.message.to_lowercase());
+        match out.iter_mut().find(|o| key(o) == key(&f)) {
+            Some(existing) => {
+                existing.tags.extend(f.tags);
+                existing.tags.sort();
+                existing.tags.dedup();
+            }
+            None => out.push(f),
+        }
+    }
+    out
+}
+
+/// 驗證輪：保留模型確認成立者；輸出無法解析時保留全部（不靜默丟棄）。
+async fn verify(model: &Arc<dyn Model>, diff: &str, findings: Vec<ReviewFinding>) -> Vec<ReviewFinding> {
+    let prompt = verify_prompt(diff, &findings);
+    let m = Arc::clone(model);
+    let text = match tokio::spawn(async move { m.generate(&prompt, None).await }).await {
+        Ok(Ok(g)) => g.text,
+        _ => return findings,
+    };
+    let Some(items) = extract_json_array(&text) else {
+        return findings;
+    };
+    let keep: HashSet<usize> = items.iter().filter_map(Value::as_u64).map(|n| n as usize).collect();
+    findings
+        .into_iter()
+        .enumerate()
+        .filter(|(i, _)| keep.contains(&(i + 1)))
+        .map(|(_, f)| f)
+        .collect()
+}
+
+/// 依計畫並行執行審查 subagent，必要時再驗證一輪。
+pub async fn run_review(
+    model: Arc<dyn Model>,
+    plan: &ReviewPlan,
+    diff: &str,
+    claude_md: Option<&str>,
+) -> Result<Vec<ReviewFinding>, String> {
+    if diff.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut handles = Vec::new();
+    for &reviewer in &plan.reviewers {
+        let prompt = reviewer_prompt(reviewer, diff, claude_md);
+        let m = Arc::clone(&model);
+        handles.push((reviewer, tokio::spawn(async move { m.generate(&prompt, None).await })));
+    }
+    let mut all = Vec::new();
+    for (reviewer, handle) in handles {
+        let generation = handle
+            .await
+            .map_err(|e| format!("review subagent `{}` failed: {e}", reviewer.name()))?
+            .map_err(|e| format!("review subagent `{}` model error: {e}", reviewer.name()))?;
+        all.extend(parse_findings(&generation.text, reviewer)?);
+    }
+    let findings = dedup(all);
+    if plan.verify && !findings.is_empty() {
+        return Ok(verify(&model, diff, findings).await);
+    }
+    Ok(findings)
+}

@@ -31,3 +31,5 @@ WT-CLEANUP DRY merged=0 stale=0 active=68 orphan=9 freed=0.0GB
 - swe-ommd tab 現在 cwd 為 SA-137-swe-ommd（非本單所寫 D-017）；D-017 領先 main 1 commit → BACKUP。
 - 驗收計數請用 `git worktree list | rg -c -- '-swe-ommd( |$)'`（名稱中段含 -swe-ommd 的其他任務 worktree 不屬本類）。
 - PR #436 合入後，推進器規則 16（disk_gc，每 6 小時或磁碟 ≥85%）會自動 --apply；之後我核對備份與計數再寫 Done。
+
+**進度（coordinator 2026-12-20）：** PR #436 在 review 佇列（未合入）；目前 swe-ommd worktree 81 個。合入並 --apply 後核對備份與計數再寫 Done。
