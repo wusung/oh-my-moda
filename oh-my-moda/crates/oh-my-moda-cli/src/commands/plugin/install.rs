@@ -1,5 +1,5 @@
 use crate::*;
-use super::state::{save_registry, load_registry, InstalledPlugin};
+use super::state::{save_registry, load_registry, InstalledPlugin, PluginRegistry};
 use oh_my_moda_agent::skills::SkillDefinition;
 use serde::Serialize;
 use tokio::io::AsyncReadExt;
@@ -99,18 +99,7 @@ pub(crate) async fn run(
         installed_at: now,
         options: Default::default(),
     };
-    if let Some(pos) = reg.plugins.iter().position(|p| p.name == display_name) {
-        reg.plugins[pos] = entry;
-        if force {
-            println!("Force 重新安裝外掛：{}", name);
-        }
-    } else {
-        reg.plugins.push(entry);
-    }
-    if let Err(e) = save_registry(&reg) {
-        eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
-        std::process::exit(1);
-    }
+    persist_plugin_entry(&mut reg, entry, force, &name);
 
     if let Some(path) = installed_from {
         match agent.load_plugin_dir(&path) {
@@ -140,6 +129,22 @@ pub(crate) async fn run(
         }
     } else {
         println!("外掛 '{}' 已安裝並啟用", display_name);
+    }
+}
+
+/// 將外掛條目寫入／更新註冊（冪等：同名外掛重複安裝會更新）；寫入失敗則離開程序。
+fn persist_plugin_entry(reg: &mut PluginRegistry, entry: InstalledPlugin, force: bool, name: &str) {
+    if let Some(pos) = reg.plugins.iter().position(|p| p.name == entry.name) {
+        reg.plugins[pos] = entry;
+        if force {
+            println!("Force 重新安裝外掛：{}", name);
+        }
+    } else {
+        reg.plugins.push(entry);
+    }
+    if let Err(e) = save_registry(reg) {
+        eprintln!("Error: PLG_INSTALL_REGISTRY_WRITE 寫入外掛註冊失敗：{e}");
+        std::process::exit(1);
     }
 }
 
