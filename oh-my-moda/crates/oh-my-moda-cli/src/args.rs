@@ -473,9 +473,8 @@ pub(crate) enum Commands {
     /// Manage background sessions (REQ-062)
     #[command(subcommand)]
     Background(BackgroundCommands),
-    /// 建立／列出／還原檔案檢查點（REQ-074）。
-    Checkpoint(CheckpointArgs),
     /// Checkpointing / rewind management (REQ-074 / FR-074-01～08).
+    Checkpoint(CheckpointArgs),
     /// Visualize current context window usage as a colored grid (REQ-080).
     Context {
         /// Pass `all` to expand the per-item breakdown (default: compressed grid).
