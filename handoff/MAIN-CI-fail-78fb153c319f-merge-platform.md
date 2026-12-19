@@ -23,3 +23,5 @@ e490eacd1 MAIN-CI-fail-78fb153c319f: 修正 autocompact 設定寫入驗證測試
 
 - `cargo check --workspace --tests`：Finished，無錯誤（僅既有警告）。
 - `cargo test --workspace --no-fail-fast`：1107 passed，0 failed；`commands::autocompact::tests::set_percent_writes_settings ... ok`。
+
+**已合入：** PR #368 7476e7acc4c3d90505cfc8b7375d3ce1a34e8d6e（pr_merge.py）
