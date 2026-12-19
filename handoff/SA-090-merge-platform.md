@@ -42,3 +42,5 @@
 AC-079-01～04（REQ-079 修訂版）。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #429 a01aaa8dfa650eb3a80d06faf9e358bc1319b1eb（pr_merge.py）

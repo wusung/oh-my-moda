@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 05:34:36
+**Done：** 2026-12-20 05:34:36
+
+CI NOREGRESS run=50531210701 base=50529847083 known=0；兩份報告新建；docs/usage.md D-028 段落後補 D-032 隔離範圍（只套 linked worktree、只擋寫入）；commit 406891003（3 檔）；worktree 移除、`git branch -d` 成功（was 735386c8a）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。reviewer 附註：sandbox.rs:19 SANDBOX_UNAVAILABLE_NOTICE 仍寫「NO path isolation」，與現況不一致，建議 lead 另開任務連同 sandbox/tests.rs:258 一起改。
