@@ -13,3 +13,7 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 11:48:03
+
+**herdr 通知：** lead pane wD:pT agent prompt 回傳 timeout（lead 可能為 working 狀態），依規則不重複提交；註於 Reply，交 lead 下次 idle 時自行確認 MAIN-CI-fail-78fb153c319f 已合入 main（7476e7acc4c3）。
