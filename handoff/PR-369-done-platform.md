@@ -15,3 +15,5 @@
 ## Reply
 
 **收尾完成：** 2026-12-19 13:10:51
+
+**稽核確認：** PR-369-done（SA-118）全部 7 步驟已完成：ci-result NOREGRESS（run 50446309847、無使用者入口，不動 usage.md）、docs/test-reports/SA-118.md 與 docs/qa/SA-118.md 追加 ## PR #369、pathspec commit d769ba980、worktree remove + branch -d 成功、herdr 通知 lead wD:pT（已註於 Reply）、Reply 寫收尾完成時間。稽核複查：mtime 已更新，re-check 預期 OK。

@@ -52,3 +52,21 @@ PR #374 改的是 copy_command 相關檔案，不涉及 autocompact；但合併�
 3. 在 worktree 跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過後 commit
 4. 以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open MAIN-CI-fail-4fd9927e7bb1 --body-file -` 重推 PR，重新 review
 5. 只修本任務的問題；不合併、不直接執行 gh、不 prompt platform
+
+## Reply（MERGE-UNKNOWN-procedure-lead.md Step 6）
+
+**結果：** 合併單 `handoff/MAIN-CI-fail-4fd9927e7bb1-merge-platform.md` 已作廢歸檔。
+
+**事實核對（Steps 1-3）：**
+- merge-platform.md 存在，PR #377，分支 MAIN-CI-fail-4fd9927e7bb1-swe-20261810，head 246aab3b5，標題「驗證 autocompact 測試暫存檔名唯一性已修正（SA-100），無程式碼變更」，純文件：是
+- 無本地 worktree（worktree list 無輸出），無本地分支（僅 remotes/origin/MAIN-CI-fail-4fd9927e7bb1-swe-20261810，不操作遠端參照）
+- main 上有相關 commit：PR #377 合併 commit 9a27a9611、修正 commit 246aab3b5、合入收尾報告 3d6a43038、收尾完成 ef93a0d7f，分支已合入 main
+- backlog：無 MAIN-CI-fail-4fd9927e7bb1 獨立入口
+
+**Step 4（裁決）：** 作廢。程式碼修正（SA-100 AtomicU64 暫存檔名唯一性）已與 main 同步，無待合併之 diff。
+
+**Step 5（merge_facts 驗證）：** PR #377 已合入 main（merge commit 9a27a9611），與 triage 所記的 branch/head 相符。
+
+**Step 6（commit）：** 移 handoff/archive/MAIN-CI-fail-4fd9927e7bb1-merge-platform.md，追加封存註記（lead，2026-12-19），已於主 tree commit `d181fb18d`（僅提交該檔，`-- handoff/archive/MAIN-CI-fail-4fd9927e7bb1-merge-platform.md`）。
+
+**結案：** 無待合併之程式碼，此單結案，不派新 swe、不開新 PR。
