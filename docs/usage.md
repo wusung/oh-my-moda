@@ -1005,7 +1005,9 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-028）
 
-隔離範圍（D-032 修正，對標 Claude Code）：
+### 一般 repo 不套用 worktree 隔離（D-032）
+
+worktree 隔離的範圍已收斂，對標 Claude Code：
 
 - 只在 cwd 位於 **linked worktree**（`git worktree add` 建立，`--git-dir` 與 `--git-common-dir` 不同）或進入 `EnterWorktree` 狀態時生效；一般 repo 的主 working tree 與 submodule 不施加隔離。
 - 只擋**寫入**：Write／Edit／Bash 寫入 worktree 外的路徑會被拒絕；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。
