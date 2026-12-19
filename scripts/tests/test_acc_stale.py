@@ -171,6 +171,18 @@ class AccStale(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertRegex(out[-1], r"^ACC-STALE SA-113 部署 ")
 
+    def test_deploy_hash_done_task_fresh(self):
+        """backlog 為 Done → 不判 c)，仍 FRESH；改回 Deployed／Redo → 過期（coordinator 2026-12-20 PR #447）。"""
+        _, t, d = self.release_line(T0 + 100)
+        self.acc("SA-113", f"# 驗收實測（部署 ommd @ {t[:9]}）\nACCEPTANCE PASS\n", T0 + 300)
+        bl = "oh-my-moda/docs/requirements/backlog.md"
+        self.write(bl, "| ID | Owner | Title | Status |\n|---|---|---|---|\n| SA-113 | sa | x | Done |\n")
+        self.assertEqual(acc_stale.check(self.ctx, "SA-113", d)[0], "fresh")
+        self.assertEqual(self.cli("--deployed", d, "SA-113"), (1, ["ACC-FRESH SA-113"]))
+        for st in ("Deployed", "Redo", "In Progress"):
+            self.write(bl, f"| ID | Owner | Title | Status |\n|---|---|---|---|\n| SA-113 | sa | x | {st} |\n")
+            self.assertEqual(acc_stale.check(self.ctx, "SA-113", d)[0], "stale", st)
+
     def test_deploy_hash_retest_on_fixed_deploy_fresh(self):
         """重驗段記的部署已含修正 → 之後換新部署（同樣含修正）不過期：只比 hash 不同不算。"""
         _, t, d = self.release_line(T0 + 100)

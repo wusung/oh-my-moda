@@ -14,6 +14,8 @@
      只補筆記或空合併的不算）＋標題帶 ID 的非 merge crates commit；
      「在部署內」＝是部署 commit 的祖先，或部署的 release 線（main..<部署>）有 `(cherry picked from commit <該 commit>)`。
      只比 hash 不同不算：新 rc 對已實測過且已含修正的任務不觸發重驗。實測 hash 或部署 hash 解析不到 → 本條不判。
+     backlog（工作目錄 oh-my-moda/docs/requirements/backlog.md）狀態為 Done 的任務不判 c)，只看 a)／b)
+     （coordinator 2026-12-20 PR #447：Done 項的回歸由回歸測試負責；c) 對 rc.4 乾跑會讓 12 項 Done 重排 qa、可能卡正式版閘門）。
   起因（2026-12-18）：v0.7.0-rc.3 約 26 項標 Redo，例如 SA-073 驗收 FAIL 在 12-16 21:54（「--max-tokens unknown option」），
     PR #228（SA-073-swe-20261527）12-16 23:57 合入，但修正 commit 標題沒帶 ID、或任務 PR 只補筆記（程式已在 main），
     a) 不成立 → 舊 FAIL 仍算有效，規則 6③ 推 PM 標 Redo；部署的 rc.3 其實已有 --max-tokens。
@@ -35,6 +37,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).resolve().parent))
+import backlog  # noqa: E402
 import pr_lib as L  # noqa: E402
 
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
@@ -175,8 +178,17 @@ def touches_code(ctx, c):
     return ctx.git("diff", "--quiet", f"{c}^1", c, "--", *code)[0] == 1
 
 
+def task_status(ctx, i):
+    try:
+        return backlog.status((ctx.root / backlog.PATH).read_text(encoding="utf-8", errors="replace"), i)
+    except OSError:
+        return None
+
+
 def deploy_gap(ctx, i, deployed=None):
-    """c) → (目前部署 7, 實測部署 7, 程式 commit 7)；不成立 → None。"""
+    """c) → (目前部署 7, 實測部署 7, 程式 commit 7)；不成立或 backlog 為 Done → None。"""
+    if task_status(ctx, i) == "Done":
+        return None
     t, d = tested_hash(ctx, i), deployed_hash(ctx, deployed)
     if not t or not d or t == d:
         return None
