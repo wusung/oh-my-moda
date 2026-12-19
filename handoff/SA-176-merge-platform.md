@@ -44,3 +44,5 @@
 REQ-176 AC-176-01～13（/home/ubuntu/Workspace/oh-my-moda/oh-my-moda/docs/requirements/sa/REQ-176-session-retention.md），重點重驗 #1／#5／#10／#11／#13。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #443 3bbaf2bbb7c6f4bb52c37079e09f1f815bb42934（pr_merge.py）

@@ -13,3 +13,8 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-20 07:46:40
+**Done：** 2026-12-20 07:46:40
+
+CI NOREGRESS run=50543302894 base=50541901096 known=0；兩份報告新建；usage.md --max-turns 內容已由 swe 在本 PR 改寫，收尾只把段落標題補上 SA-196（「（D-019／SA-196／REQ-196）」，announce 依標題任務編號建連結）；commit 8c10c1db0（3 檔）；worktree 移除、`git branch -d` 成功（was 06d9765ff）。herdr 通知 lead（wD:pT）已送達（agent_prompted）；未通知 coordinator。待 qa 複核：AC-196-03 本地摘要收尾、SA-196.sh 預期次數 N→N-1、第 917 行 skip 7 佐證失效。交 lead：run_streaming 重複 register_tool_call 易觸發 no-progress（swe 回報，既有行為）。
