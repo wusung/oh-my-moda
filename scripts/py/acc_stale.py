@@ -22,8 +22,13 @@
   起因 c)（2026-12-20）：SA-113 修正 PR #396 在 main 合併於 12-19 21:09（72e486c29），qa 12-20 01:38 對 ea688b711（不含修正）實測 FAIL；
     rc.3 以 cherry-pick b4cfeded2 帶入、部署 c5ad76799。b) 比時間（合併早於實測）不成立 → ACC-FRESH，推進器要 PM 標 Redo 重派已修好的任務。
 
+佔位（2026-12-20 起，最先判）：main 上驗收檔最新一輪是「## 重驗」段、但沒有 qa 實測結果行（`QA 實測：PASS|FAIL`，
+  舊格式 `QA 重驗：PASS|FAIL` 亦可；ACCEPT-procedure-qa.md 步驟 3／5）→ 過期「最新重驗段尚無 qa 實測」，accepted 不成立、規則 6① 排 qa。
+  不要求實測表格：SA-172／SA-245 的 12-19 重驗段是條列格式、無表格但有實測結果行，要求表格會誤判。
+  起因：e8e51ee65 批次追加「## 重驗（待 qa）」佔位（SA-065 等 24 檔），規則 6② 視為「qa 已實測」，06:44、07:19 兩度推 pm-judge-SA-065。
+
 待判定（pending，lib-roles.sh redo_next、推進器規則 3）：工作目錄的驗收檔最新一輪是「## 重驗」段、且該段起沒有
-  `ACCEPTANCE PASS|FAIL` 判定行＝qa 已重驗、待 PM 判定（或最後判定是 PASS＝待 PM 把 backlog 改 Done）→ 不派 Redo dev，改推 PM
+  `ACCEPTANCE PASS|FAIL` 判定行＝qa 已重驗、待 PM 判定（須有 qa 實測結果行；佔位段不算）（或最後判定是 PASS＝待 PM 把 backlog 改 Done）→ 不派 Redo dev，改推 PM
   （2026-12-20 SA-113：PM 在上一輪寫「釐清完成：不需重派」，qa 追加新重驗段後 acc_latest 只看新段，推進器 04:59 開 swe-20261898 白佔名額）。
 
 用法：
@@ -43,6 +48,7 @@ import pr_lib as L  # noqa: E402
 ID_RE = re.compile(r"^[A-Za-z]+-[0-9A-Za-z-]+$")
 REDO_RE = re.compile(r"(?m)^## 重驗")
 VERDICT_RE = re.compile(r"(?m)^\s*ACCEPTANCE (PASS|FAIL)")
+QA_RESULT_RE = re.compile(r"(?m)^\s*\**QA (?:實測|重驗)\**\s*[:：]\s*\**(?:PASS|FAIL)")
 DEPLOY_RE = re.compile(r"部署\s*`?ommd`?\s*@\s*`?([0-9a-f]{7,40})\b")
 PICK_RE = re.compile(r"\(cherry picked from commit ([0-9a-f]{40})\)")
 STAMP = Path.home() / ".local" / "state" / "oh-my-moda" / "deployed.json"
@@ -54,10 +60,15 @@ def latest_round(text):
     return text[ms[-1].start():] if ms else text
 
 
+def placeholder(text):
+    """最新一輪是「## 重驗」段、但沒有 qa 實測結果行（例「## 重驗（待 qa）」佔位）→ True。"""
+    return bool(REDO_RE.search(text)) and not QA_RESULT_RE.search(latest_round(text))
+
+
 def awaiting_verdict(text):
-    """最新一輪是「## 重驗」段、且該段起沒有判定行（qa 已重驗、待 PM 判定）或最後判定是 PASS（待 PM 改 backlog）→ True。"""
+    """最新一輪是有 qa 實測結果的「## 重驗」段、且該段起沒有判定行（待 PM 判定）或最後判定是 PASS（待 PM 改 backlog）→ True。"""
     v = VERDICT_RE.findall(latest_round(text))
-    return bool(REDO_RE.search(text)) and (not v or v[-1] == "PASS")
+    return bool(REDO_RE.search(text)) and not placeholder(text) and (not v or v[-1] == "PASS")
 
 
 def pending(ctx, i):
@@ -128,6 +139,14 @@ def task_merge_after(ctx, i, t):
 def commit_of(ctx, ref):
     rc, o, _ = ctx.git("rev-parse", "-q", "--verify", f"{ref}^{{commit}}")
     return o.strip() if rc == 0 and o.strip() else None
+
+
+def main_text(ctx, i):
+    for p in acc_paths(ctx, i):
+        rc, o, _ = ctx.git("show", f"main:{p}")
+        if rc == 0:
+            return o
+    return None
 
 
 def tested_hash(ctx, i):
@@ -204,6 +223,8 @@ def check(ctx, i, deployed=None):
     commits = acc_commits(ctx, i)
     if not commits or not any(ctx.git("cat-file", "-e", f"main:{p}")[0] == 0 for p in acc_paths(ctx, i)):
         return "none", ""
+    if placeholder(main_text(ctx, i) or ""):
+        return "stale", "最新重驗段尚無 qa 實測"
     a = commits[0][1]
     c = code_commit_after(ctx, i, a)
     if c:

@@ -228,6 +228,19 @@ class AccStale(unittest.TestCase):
         self.write("docs/acceptance/SA-3.md", "x\n## 重驗\nQA 實測：PASS\n")
         self.assertTrue(acc_stale.pending(self.ctx, "SA-3"), "repo 根目錄 docs/acceptance 也接受")
 
+    def test_placeholder_retest_stale_not_pending(self):
+        """「## 重驗（待 qa）」佔位（無 qa 實測結果行）→ 過期、不列 pending；有實測結果行無判定 → 不過期、列 pending（2026-12-20 SA-065）。"""
+        self.acc("SA-065", "| # | 條件 |\n|---|---|\n| 1 | x |\nQA 實測：FAIL（待 PM 判定）\n## PM 判定\nACCEPTANCE FAIL\n", T0 + 100)
+        self.assertEqual(self.st("SA-065"), "fresh")
+        self.acc("SA-065", "\n## 重驗（待 qa）\n", T0 + 200, append=True)
+        self.assertEqual(self.cli("SA-065"), (0, ["ACC-STALE SA-065 最新重驗段尚無 qa 實測"]))
+        self.assertEqual(self.cli("pending", "SA-065"), (1, []))
+        self.acc("SA-065", "| # | 條件 |\n|---|---|\n| 1 | x |\nQA 實測：PASS（待 PM 判定）\n", T0 + 300, append=True)
+        self.assertEqual(self.st("SA-065"), "fresh")
+        self.assertEqual(self.cli("pending", "SA-065"), (0, ["SA-065"]))
+        self.acc("SA-1", "x\n## 重驗（2026-12-19）\n- 結果：AC-1 PASS\nQA 重驗：PASS（待 PM 判定）\n## PM 判定\nACCEPTANCE PASS\n", T0 + 400)
+        self.assertEqual(self.st("SA-1"), "fresh", "舊格式「QA 重驗：」無表格亦算實測")
+
     def test_plan(self):
         self.acc("SA-1", "x\n", T0 + 100)
         self.acc("SA-2", "x\n", T0 + 110)
