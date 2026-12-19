@@ -1,7 +1,7 @@
 **Task ID:** RELEASE-v0.8.0-rc.3（卡出版：只擋 v0.8.0 這條版號線）
 **From:** release.sh（自動）
 **To:** rel-triage（出版專用臨時 tab，scripts/py/rel_start.py 開；出版阻斷優先，TRIAGE-procedure.md 步驟 0）
-**Background:** 出版 v0.8.0-rc.3（待正式線；基底 v0.8.0-rc.2，切點 main 710ece3，分支 release/v0.8.0）失敗：backport 分支不合規：4f380dbf7dc7-backport-v0.8.0 不是從目前基底 v0.8.0-rc.2（ea688b7）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；。主執行檔未變動（0.8.0-rc.2）。本線任務：D-025 D-026 D-027 D-028 SA-008 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-176 SA-271 SA-272 SA-273；cherry-pick：SA-096 SA-104 SA-113；revert：無。
+**Background:** 出版 v0.8.0-rc.3（待正式線；基底 v0.8.0-rc.2，切點 main 710ece3，分支 release/v0.8.0）失敗：backport 分支不合規：4f380dbf7dc7-backport-v0.8.0 不是從目前基底 v0.8.0-rc.2（ea688b7）開出（基底已改變，例：rc.1 成功後切點→rc.1；請從新基底重開並 --seal）；。主執行檔未變動（0.8.0-rc.2）。本線任務：D-025 D-026 D-027 D-028 SA-008 SA-094 SA-095 SA-096 SA-097 SA-098 SA-099 SA-100 SA-101 SA-102 SA-103 SA-104 SA-105 SA-107 SA-110 SA-111 SA-113 SA-117 SA-118 SA-176 SA-271 SA-272 SA-273；cherry-pick：SA-095 SA-096 SA-104 SA-113；revert：無。
 **Scope（修正以本線為基底，使用者 2026-12-09）：** release 分支只切一次、不從 main 重切。預設做法：
 1. 在本線修：lead／triage 執行 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh <TaskID> 0.8.0`（從 v0.8.0-rc.2 建分支 <TaskID>-backport-v0.8.0 與 worktree /home/ubuntu/Workspace/oh-my-moda-wt/<TaskID>-backport-v0.8.0；該任務不必已合入 main），派 swe 在該 worktree 只做讓本線恢復的最小修正並 commit（不寫合併單、不合併 main），完成後 `bash /home/ubuntu/Workspace/oh-my-moda/scripts/backport-register.sh --seal <TaskID>-backport-v0.8.0`；release.sh 下一輪合併這個分支（main 上已有該任務的合併時改由它取代）。
 2. 同一修正 forward-merge 到 main（一般批次）：從 main 開分支 `RELEASE-v0.8.0-<slug>`，`git cherry-pick -x` 上一步 backport 分支的 commit（內容相同：release.sh 之後挑回本線時為空 commit、不衝突），合併單 Task ID 欄寫 <TaskID>、分支欄寫 `RELEASE-v0.8.0-<slug>`（batch-merge.sh 接受任何 Task ID 配 `RELEASE-v<X.Y.Z>-…` 分支）。
@@ -12,13 +12,3 @@
 **Notes:** 不要載入任何 skill（例外：專案 skill oh-my-moda-workflow，查流程規則時可讀）；triage 不自己改程式碼。裁決需要別的角色執行時，直接 herdr agent prompt 該角色（不要只寫在 Reply）。
 
 ## Reply
-
-裁決：**不需修**（出版阻斷已移除，等待 release.sh 下一輪合併）。
-
-根因：v0.8.0-rc.3 出版失敗，因舊 backport 分支 `4f380dbf7dc7-backport-v0.8.0` 基底不合規（基於 `31a707ef6`，非 v0.8.0-rc.2/`ea688b711`），導致 release.sh 拒絕合併。
-
-處置：rel-triage 已從 v0.8.0-rc.2（`ea688b711`）建立新 backport 分支 `SA-008-backport-v0.8.0`，swe-20261871 在 worktree `/home/ubuntu/Workspace/oh-my-moda-wt/SA-008-backport-v0.8.0` 做最小修正（CLAUDE.md 五層階層→AGENTS.md 五層階層，修復 SA-008 缺陷，AC-008-01/03 失敗），commit `6eb88f9c5`、`ad8a04018`，cargo test 8/7 全通過，`backport-register.sh --seal SA-008-backport-v0.8.0` 回傳 `BACKPORT OK`（`ad8a04018b49`）。
-
-交接單：`/home/ubuntu/Workspace/oh-my-moda/handoff/SA-008-swe-20261869.md`（swe 交接單，已記錄完成詳情）。
-
-預計驗證方式：release.sh 下一輪合併封存的 `SA-008-backport-v0.8.0` 分支，v0.8.0-rc.3 出版 PASS。
