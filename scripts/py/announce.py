@@ -20,6 +20,10 @@
   全文含字面 \\n／引用的 REQ 路徑不存在／使用者可見的任務在 usage.md 沒有教學段落／
   正式版段落把 backlog 為 Redo 的任務寫在功能清單（須由 PM 移到「### 未通過驗收，待重做」下，凍結在 changelog；
   否則任務日後改 Done 時 Release 內文會把它當成本版功能）。
+  rc 段落把「含前版任務」寫在功能清單：出版報告 main:docs/releases/<tag>.md 的「含前版任務」有、「任務」沒有，
+  backlog 為 Redo，且 Redo 判定早於本 rc 部署（判定時間同 promote_gate.verdicts，rc 時間同 promote_gate.rc_epoch；
+  無法確認時從嚴）→ 同樣請 PM 移到「### 未通過驗收，待重做」（2026-12-20：v0.8.0-rc.1 誤列 SA-089／093／203；
+  本 rc 新合入的任務尚待重新驗收，照舊不依 backlog 判斷。規則見 rc_prior_redo.py）。
 最後一行：`ANNOUNCE OK <tag> → <pane>[（dry-run，未送出）|（同內容已送過，不重送；要重送加 --force）]` 或 `ANNOUNCE FAIL <原因>`。
 """
 import argparse
@@ -33,6 +37,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import backlog  # noqa: E402
 import install_release  # noqa: E402
+import rc_prior_redo  # noqa: E402
 import release_notes  # noqa: E402
 
 ROOT = "/home/ubuntu/Workspace/oh-my-moda"
@@ -112,6 +117,18 @@ def req_missing(repo, body):
     return missing
 
 
+def prior_redo(tag, repo, ids, dpath, dep):
+    """rc：功能清單裡「含前版任務」（不在本 rc「任務」行）、backlog Redo 且判定早於部署的任務 → Fail（rc_prior_redo.py）。"""
+    r = git(repo, "show", f"{REF}:docs/releases/{tag}.md")
+    rep = r.stdout if r.returncode == 0 else None
+    if rep is None or not (set(ids) & rc_prior_redo.report_ids(rep)[1]):
+        return
+    bad = rc_prior_redo.stale(repo, REF, tag, ids, rep, backlog.statuses(show(repo, backlog.PATH)), dpath, dep)
+    if bad:
+        raise Fail(f"{'；'.join(f'{t}（{why}）' for t, why in bad)}：rc 出版報告「含前版任務」帶入、backlog 已是 Redo，"
+                   f"不得列為本版功能：請在 ## {tag} 段落把它移到「### {release_notes.REDO_TITLE}」下")
+
+
 def build(tag, repo, state):
     if release_notes.parse(tag) is None:
         raise Fail(f"tag 格式不符：{tag!r}（須為 vX.Y.Z 或 vX.Y.Z-rc.N）")
@@ -141,6 +158,8 @@ def build(tag, repo, state):
     m = re.search(r"部署\s+([0-9a-f]{7,40})", heading)
     if m and not (m.group(1).startswith(dhash) or dhash.startswith(m.group(1))):
         raise Fail(f"changelog 標題的部署 {m.group(1)} 與部署紀錄 {dhash}（{dpath}）不符")
+    if release_notes.parse(tag)[1] is not None:
+        prior_redo(tag, repo, ids, dpath, dep)
 
     missing = req_missing(repo, body)
     if missing:

@@ -10,7 +10,8 @@
 
 Redo 的任務不寫成本版功能（2026-12-09，handoff/PROMOTE-STALE-VERDICT-lead.md：v0.4.0 的公告與 Release 把 Redo 的 SA-200 列成功能）：
   段落內「### 未通過驗收，待重做」標題下的任務項目（`- <TaskID>: …` 與其縮排續行）一律移到段落最後的同名小節；
-  正式版另把 backlog 狀態為 Redo、卻寫在功能清單裡的項目也移過去。rc 不依 backlog 移（rc 尚未驗收，backlog 的 Redo 是前一版的判定）。
+  正式版另把 backlog 狀態為 Redo、卻寫在功能清單裡的項目也移過去。rc 不依 backlog 移（rc 尚未驗收，backlog 的 Redo 是前一版的判定）；
+  例外是 rc 出版報告「含前版任務」帶入、判定早於部署的 Redo：announce.py 以 rc_prior_redo.py 要求 PM 先移進小節。
   backlog 是「現在」的狀態：任務日後改為 Done 時，只有 PM 已寫進待重做小節的才會留在那裡，所以 announce.py 對正式版要求 PM 先移好（凍結在 changelog）。
 """
 import os
