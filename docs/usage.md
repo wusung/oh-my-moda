@@ -224,6 +224,29 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 （對應 SA-066）
 
+### deniedMcpServers：以政策隱藏 MCP 伺服器（SA-124 / REQ-115）
+
+在 settings（managed／custom／user／project 任一層）加 `deniedMcpServers` 陣列，被列入的 MCP 伺服器不會出現在 `ommd mcp list`／`get`／`login`，也不會被 `--mcp-config` 載入。
+
+```json
+{
+  "deniedMcpServers": [
+    { "serverName": "github" },
+    { "serverUrl": "https://mcp.example.com/sse" }
+  ]
+}
+```
+
+- `{"serverName": "..."}`：只隱藏名稱完全相同的伺服器。
+- `{"serverUrl": "..."}`：隱藏指向該 URL 的所有伺服器。比對前只把 scheme／host 轉小寫、去掉結尾 `/`，其餘逐字比對，不推斷子網域。
+- 兩種寫法可並存，都生效。
+- 各層取聯集：下層（例如 project 的 `.claude/settings.json`）只能再加禁止項，無法解除 managed 層的禁止。
+- 元素不是上述兩種形狀時，啟動即報錯並結束（exit 1），訊息指出層級與索引，例如 `managed settings: deniedMcpServers[0]`。
+- 設 `OMMD_DEBUG` 時，stderr 會記錄 `[mcp] server '<名稱>' hidden by policy: <規則>（<層>）`，可區分「被政策隱藏」與「不存在」。
+- 純本地過濾，不發網路請求；修改設定後需重啟 ommd 才生效。
+
+（對應 SA-124 / REQ-115）
+
 ### --no-chrome 選項（SA-058 / REQ-058）
 
 `ommd`（`claude`）啟動參數新增 `--no-chrome`（SetTrue bool）：
