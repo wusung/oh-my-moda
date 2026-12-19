@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-382-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5a2bde4a3e290848470bcd9f596c02660c3e1441
+**Review：** PASS
+
+審查摘要：PR #382（SA-099-swe-20261815）實作 /context 視窗使用量視覺化（REQ-080），6 檔異動 +258/−569。已逐項對照 REQ-080 與 AC-080-01～05：網格顯示各類別百分比且總和與「已用／上限」一致（`categories_sum_matches_used`）；≥80% 顯示「接近上限」並建議 `/compact`；>100% 顯示超出量、5000 tokens 與 `/compact` 釋放建議（`render_grid_over_100_shows_over_and_release`）；`top_items` 依 tokens 遞減並附最佳化建議；`/context all` 顯示較多條目且每條帶 token 數；終端寬度 60 欄降級為列表（`width <= NARROW_WIDTH`，對應測試 `render_context_sixty_cols_degrades_to_list`）；全部以本地 token 計算、不發 API 請求（NFR-080-01）。重構方面，CLI 與 agent 端重複實作合併為 agent `context_command` 單一來源，CLI `commands/context.rs` 改為薄非同步分派層，測試遷移至 `context_command/tests.rs`（12 測試、涵蓋 AC-080-01～05），原 CLI `context/tests.rs` 刪除；slash `/context all` 傳入 `all` 參數，`dispatch.rs` 的 `run()` 改為 `await`，各呼叫站（slash_commands、dispatch、cli context）簽名皆一致。checks.md 自動項目皆無異常：無 crates/ 外 .rs、無巢狀重複目錄、無備份／暫存檔、無衝突標記、無 scripts／hooks／.claude／.github／AGENTS.md 改動、無疑似憑證。小瑕疵：`render_list` 與 `term_width` 文件註解仍寫「< 60 欄」，實際門檻現為 `<= 60`，建議併同修正註解，不影響功能正確性，列為非阻礙建議。判定為 PASS，建議平台以 merge commit 合併至 main。

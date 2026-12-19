@@ -22,3 +22,7 @@ SA-098（Keybindings，REQ-078）內容已合入 main（PR #360，head 9e8849eef
 0a4e706cf SA-098: 內容已併入 main（PR #360），本 worktree 無獨立代碼變更，僅標記任務完成
 
 **驗收條件：** cargo check --workspace --tests 通過；cargo test --workspace --no-fail-fast 0 失敗；module_lint exit 0；CI 仍為最終判定。不合併、不直接執行 gh、不 prompt platform；推進器之後關本 tab。
+
+**已合入：** PR #381 030f70503ceeb8911f415b45f41732792b92a597（pr_merge.py）
+
+**已合入：** PR #381 030f70503ceeb8911f415b45f41732792b92a597（pr_merge.py）
