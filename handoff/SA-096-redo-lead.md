@@ -16,8 +16,4 @@
 
 **Step 1：** 已確認 backlog SA-096 狀態為 Redo（line 140，`grep -n "^| SA-096 |" ...` 輸出：`| SA-096 | sa | Status line | Redo | Medium | lead (flow line) | ...`）。
 **Step 2：** **Received：** SA-096-redo（Task ID SA-096，狀態 Redo，Medium，lead flow line；backlog line 140 已標 Redo）。
-**Step 3：** 暫阻。swe 已達上限 4/4（swe-20261854 working、swe-20261856 working、swe-20261858 working、swe-20261860 working；swe-20261855 done 閒置），無法建立新 herdr tab（herdr tab create 被 hook 攔截：swe 已達上限 4/4）。既有 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-redo-swe-20261848（分支 SA-096-redo-swe-20261848，HEAD 24d2a1552）已建立待用。等待推進器關 tab（swe-20261855 done 可關，或任一 working 完工）後，以該 worktree 建立新 tab（label swe-202618xx）並派工 SA-096（swe 完工開 PR 一律 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096`）。
-
-注意：backlog line 140 內文註記「PR #348 已合入 main，報告 docs/test-reports/SA-096.md；標 Deployed」與事實不符（docs/test-reports/SA-096.md 不存在，無 SA-096-redo tab/agent），以狀態欄 Redo 為準，本單仍需派工完成；內文註記需由 PM/lead 更正為與狀態欄一致。
-
-**PR #400 作廢：** branch SA-096-redo-swe-20261848 因 merge-guard FAIL（131 分，crates/ 無改動），且分支命名 <ID>-redo-swe-N 會導致 task_pr／推進器將 Task ID 解析為 SA-096-redo，與 backlog 的 SA-096 不符、產生 ORPHAN。依 coordinator 指示，改用 <TaskID>-swe-N 命名（從 main 重開）。等待 swe 名額釋放後，重新建立 worktree／tab（label SA-096-swe-202618xx）並派工 SA-096（swe 完工開 PR 一律 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096）。
+**Step 3：** **Done。** SA-096-redo 已完成：依 coordinator 指示以 <TaskID>-swe-N 命名從 main 重開（分支 SA-096-swe-20261866，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-096-swe-20261866），swe-20261866 以 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 驗證後 commit，以 `python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-096` 開立 PR #409（7004b91b41a5），PR 已合入 main，報告 /home/ubuntu/Workspace/oh-my-moda/docs/test-reports/SA-096.md 已產生，backlog line 140 已由 Deployed→Redo 再改回 Deployed 並補註記 PR #409（commit 8b55b2c3b）。PR #400（分支 SA-096-redo-swe-20261848）已作廢。本單結案。
