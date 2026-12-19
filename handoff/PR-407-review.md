@@ -19,3 +19,11 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-407-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ab3fbb33a67df61d9590b5aae14fa3dced035544
+**Review：** PASS
+
+判定摘要：D-008 單一任務，backlog 列為 Pending／Medium（backlog.md line 227），無 REQ 編號，故未另查 REQ 檔。實作採「session list 增列前台／非互動 session（含 id、起訖時間）」方案，符合合併單驗收條件：`--print` 建立的存檔 session 會在 `ommd session list` 的 `Stored sessions:` 區塊列出 id，`--resume <id>` 非互動會走 app.rs `load_existing` 並印 `Session: <id> (loaded)`。
+
+逐項核對：所用 API 均存在且為公開（SessionStore::with_default_dir/list_sessions、SessionRecord 欄位、history::format_unix_utc、agent session::{BackgroundSession, SessionManager}）；`--session-id --print` 會建立記錄（load_or_create），`session list` 讀同一預設目錄（OMMD_SESSIONS_DIR 相容）；既存行為未刪除（worktree_path 原僅計算未輸出）。無 scripts／hooks／.claude／.github／AGENTS.md 改動，無備份暫存檔、巢狀目錄、憑證，無與任務無關改動。測試：list/tests.rs 三個純邏輯單元測試；tests/session.rs 新增自包含整合測試（隔離 HOME／SESSIONS_DIR／cwd、本機 mock 端點），涵蓋 list 可見 id 與 --resume 續接。模組化上限：list.rs 69 行、render_list 約 40 行，皆在 AGENTS.md 800／100 行限內；module_lint 僅掃 crates/*/src，tests/ 不在檢查範圍。
+
+小觀察（不阻合，非實作缺陷）：整合測試中「resumed session must inject prior history」的斷言，與第 1 步的 --print 請求攜帶相同文字，無法單獨證實歷史注入；實際驗收仍以「session list 可見 id」＋「--resume 印 Session: {id} (loaded) 並正常結束」為準。

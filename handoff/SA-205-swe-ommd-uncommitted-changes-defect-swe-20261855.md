@@ -12,3 +12,7 @@
 3. 在 worktree 的 oh-my-moda 內 `git status --short` 檢視 main.rs modified 與 device_code_flow.rs untracked 兩個變更內容（Read 相關檔），決定 commit（訊息必含 SA-205-swe-ommd-uncommitted-changes-defect）或捨棄，使工作樹乾淨；若 commit，先跑 `cargo check --workspace --tests` 與 `cargo test --workspace --no-fail-fast` 通過（CI 仍為最終判定；本機不編譯僅確認程式碼就緒）。
 4. commit（訊息必含 SA-205-swe-ommd-uncommitted-changes-defect）→ python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/task_pr.py open SA-205-swe-ommd-uncommitted-changes-defect --title "SA-205: ommd worktree uncommitted changes cleanup" --body-file -（stdin 餵 PR 說明＝原合併單內容；推分支、開 task PR、寫 PR 紀錄 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-205-swe-ommd-uncommitted-changes-defect-merge-platform.md；不直接執行 gh、不設定 committer identity、不 prompt platform）。
 **Notes:** 不載入任何 skill（專案 skill oh-my-moda-workflow 例外，查流程規則時可讀）；只改自己改的檔；不用 herdr 直接給 wD:p12（guard 擋）；送 coordinator 的訊息僅限三類（回答本人問題／上報使用者／【版本更新】），本單不送 coordinator；swe 完工＝已 commit 且已以 task_pr.py 開 task PR（PR 紀錄 handoff/SA-205-swe-ommd-uncommitted-changes-defect-merge-platform.md）；推進器會關 tab；agent 狀態 done/idle 只代表閒置、不代表完工；閒置但未完工者用 herdr agent prompt 催它繼續 改 code→commit→task_pr.py 開 PR；已累積的舊目錄清理不在此範圍（由 coordinator 與使用者確認後執行，swe 不刪）。
+
+## Reply
+
+**結案：** swe-20261855 回報 SA-205-swe-ommd-uncommitted-changes-defect 無變更；核對後確認 worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-205-swe-ommd-uncommitted-changes-defect-swe-20261855/oh-my-moda `git status --short` 無輸出，分支相對 main 0 個 commit、無未提交改動，無需 commit 或捨棄。lead 裁決結案，backlog line 333 已標 Done，tab wD:t21E 關閉釋放 swe 名額（worktree 交 wt-cleanup）。
