@@ -148,7 +148,7 @@ impl SkillManager {
                 // Just show the config
                 Ok(Some(format!("{:#?}", agent.settings)))
             }
-            "/context" => crate::context_command::handle_context_command().await,
+            "/context" => crate::context_command::handle_context_command(parts.get(1) == Some(&"all")).await,
             "/keybindings" => Ok(Some(oh_my_moda_config::settings::keybindings::keybindings_command_output())),
             "/output-style" => self.handle_output_style(parts, agent).await,
             "/permission-mode" => self.handle_permission_mode(parts, agent).await,
