@@ -57,3 +57,5 @@
 - 確認 release.sh 下一輪合併此 backport 分支到 release/v0.8.0，打出 v0.8.0-rc.1 tag，deployed.json 版號前進
 
 **派給誰：** rel-swe（由 lead/push 規則分配 rel-swe-N）
+
+（release.sh 2026-12-19 18:19:06：v0.8.0-rc.1 出版 PASS，本單結案歸檔）
