@@ -13,3 +13,6 @@
 7. 在本單最後的 Reply 區寫一行 `**收尾完成：** <日期時間>`（推進器看到才停止提醒）。
 
 ## Reply
+
+**收尾完成：** 2026-12-19 15:25
+herdr 通知 lead（wD:pT）逾時（lead pane 可能為 working），依規則不重複提交；已於此 Reply 註記。不通知 coordinator。
