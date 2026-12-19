@@ -25,6 +25,16 @@ pub fn safety_refusal_reason(command: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
+
+    // D-025：handoff *.md 檔案不得作為命令執行。.md 文件為文件內容，應以
+    // ReadTool 讀取，不得透過 BashTool 作為 shell 指令執行。
+    if is_markdown_file_command(trimmed) {
+        return Some(format!(
+            "安全拒絕：此指令將 .md 文件當作命令執行，已由安全政策拒絕；\
+             .md 文件為文件內容，請以 ReadTool 讀取，不得作為 shell 指令執行。"
+        ));
+    }
+
     let lower = trimmed.to_ascii_lowercase();
 
     let category = if is_destructive_rm(trimmed, &lower) {
@@ -98,6 +108,26 @@ fn target_appears(s: &str, needle: &str) -> bool {
         start = end;
     }
     false
+}
+
+/// D-025：命令本身即為 `.md` 檔案路徑（特別是 handoff 交接單 .md），拒絕將文件
+/// 當作命令執行。`tokenize_bash` 能安全拆成單一 argv 時精確比對；否則以首詞
+/// 是否以 `.md` 結尾作為保守回退。僅單一 `.md` token 命中，避免把 `cat x.md`
+/// 這類讀取操作誤殺。
+fn is_markdown_file_command(command: &str) -> bool {
+    if let Some(tokens) = tokenize_bash(command) {
+        if tokens.len() == 1 {
+            let path = tokens[0].trim_matches(|c| c == '\'' || c == '"');
+            return path.ends_with(".md");
+        }
+        return false;
+    }
+
+    // tokenize 失敗（含 shell 元字元）：保守回退，首詞以 .md 結尾即拒絕。
+    let trimmed = command.trim();
+    let first_word = trimmed.split_whitespace().next().unwrap_or(trimmed);
+    let base = first_word.split('/').next_back().unwrap_or(first_word);
+    base.ends_with(".md")
 }
 
 /// `dd` 讀取 `/dev/zero`/`/dev/urandom` 或寫入 `of=/`（根下裝置/檔案）。

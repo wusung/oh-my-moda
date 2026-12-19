@@ -120,3 +120,44 @@ fn refusal_message_has_no_credentials() {
     assert!(!s.contains("secret-token-123"), "{s}");
     assert!(!s.contains("--key="), "{s}");
 }
+
+#[test]
+fn refuses_md_file_as_command() {
+    // D-025：handoff *.md 檔案不得作為命令執行。
+    for cmd in [
+        "/home/ubuntu/Workspace/oh-my-moda/handoff/FIX-HANDOFF-LOCATION-001.md",
+        "handoff/D-025-swe-ommd-handoff-execution-defect.md",
+        "./handoff/note.md",
+        "README.md",
+        "'some file.md'",
+    ] {
+        let got = safety_refusal_reason(cmd);
+        assert!(got.is_some(), "expected refusal for {cmd:?}, got None");
+        let s = got.unwrap();
+        assert!(s.contains("安全拒絕"), "{s}");
+        assert!(s.contains(".md"), "{s}");
+    }
+}
+
+#[test]
+fn allows_md_file_reading() {
+    // 讀取 .md 檔（多 token）不在此處拒絕，由一般權限流程處理。
+    for cmd in [
+        "cat handoff/note.md",
+        "sh handoff/script.md",
+        "less README.md",
+    ] {
+        assert_eq!(
+            safety_refusal_reason(cmd),
+            None,
+            "expected allow for {cmd:?}"
+        );
+    }
+}
+
+#[test]
+fn allows_non_md_commands() {
+    assert_eq!(safety_refusal_reason("cargo build"), None);
+    assert_eq!(safety_refusal_reason("ls -la"), None);
+    assert_eq!(safety_refusal_reason("echo hello"), None);
+}
