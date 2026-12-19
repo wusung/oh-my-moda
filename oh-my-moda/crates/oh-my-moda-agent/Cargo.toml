@@ -8,6 +8,7 @@ oh-my-moda-config = { path = "../oh-my-moda-config" }
 oh-my-moda-model  = { path = "../oh-my-moda-model" }
 oh-my-moda-ui     = { path = "../oh-my-moda-ui" }
 oh-my-moda-hooks  = { path = "../oh-my-moda-hooks" }
+oh-my-moda-mcp    = { path = "../oh-my-moda-mcp" }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
