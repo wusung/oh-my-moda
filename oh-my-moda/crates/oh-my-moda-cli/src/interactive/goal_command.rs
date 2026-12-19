@@ -5,8 +5,10 @@
 
 use oh_my_moda_agent::Agent;
 use oh_my_moda_agent::goal::{
-    drop_goal, elapsed_seconds, goal_state, set_goal, GoalSetResult, GOAL_MAX_CONDITION_CHARS,
+    drop_goal, elapsed_seconds, goal_state, is_active, set_goal, GoalSetResult,
+    GOAL_MAX_CONDITION_CHARS,
 };
+use oh_my_moda_config::hooks_gate::HooksGate;
 use oh_my_moda_cli::render;
 use std::io::{self, Write};
 
@@ -15,7 +17,10 @@ use std::io::{self, Write};
 /// - `/goal` (no args): show condition, status, elapsed, rounds, tokens, reason.
 /// - `/goal clear|stop|off|reset|none|cancel`: clear the active goal.
 /// - `/goal <condition>`: set a new goal (replaces any previous one).
-pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> bool {
+///
+/// Returns the prompt for the first goal round when a goal was just set
+/// (FR-091-01: the condition itself is the instruction), otherwise None.
+pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<String> {
     let mut guard = agent.lock().expect("agent lock poisoned");
     let rest = input["/goal".len()..].trim();
 
@@ -48,38 +53,52 @@ pub fn handle_goal_command(input: &str, agent: &std::sync::Arc<std::sync::Mutex<
             }
             None => println!("No goal set."),
         }
-        return true;
+        return None;
     }
 
     let sub = rest.split_whitespace().next().unwrap_or("");
-    match sub {
-        "clear" | "stop" | "off" | "reset" | "none" | "cancel" => {
-            match drop_goal(&mut guard.goal) {
-                Some(condition) => println!("Goal cleared: {condition}"),
-                None => println!("No goal set."),
-            }
+    if matches!(sub, "clear" | "stop" | "off" | "reset" | "none" | "cancel") {
+        match drop_goal(&mut guard.goal) {
+            Some(condition) => println!("Goal cleared: {condition}"),
+            None => println!("No goal set."),
         }
-        _ => {
-            let condition = rest.to_string();
-            match set_goal(&mut guard.goal, condition.clone()) {
-                GoalSetResult::Set => println!("Goal set: {condition}"),
-                GoalSetResult::Empty => {
-                    println!("Goal condition must not be empty.");
-                }
-                GoalSetResult::TooLong => {
-                    println!(
-                        "Goal condition too long (max {GOAL_MAX_CONDITION_CHARS} characters)."
-                    );
-                }
+        return None;
+    }
+    // FR-091-13 / AC-091-07：disableAllHooks／allowManagedHooksOnly 時不可用。
+    if let Some(reason) = HooksGate::load().session_hooks_blocked() {
+        println!("/goal is unavailable: {reason}.");
+        return None;
+    }
+    let condition = rest.to_string();
+    let replaced = is_active(&guard.goal);
+    match set_goal(&mut guard.goal, condition.clone()) {
+        GoalSetResult::Set => {
+            if replaced {
+                println!("Previous goal replaced.");
             }
+            println!("Goal set: {condition}");
+            Some(condition)
+        }
+        GoalSetResult::Empty => {
+            println!("Goal condition must not be empty.");
+            None
+        }
+        GoalSetResult::TooLong => {
+            println!("Goal condition too long (max {GOAL_MAX_CONDITION_CHARS} characters).");
+            None
         }
     }
-    true
+}
+
+/// FR-091-06：`/clear` 開新對話時一併移除 goal。
+pub fn clear_on_new_conversation(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) {
+    drop_goal(&mut agent.lock().unwrap().goal);
 }
 
 /// REQ-091-12: bottom status line goal segment (`◎ /goal active (...s, ... rounds)`).
+/// Shown only while the goal is active (AC-091-01: disappears once resolved).
 pub fn goal_status(agent: &std::sync::Arc<std::sync::Mutex<Agent>>) -> Option<String> {
-    goal_state(&agent.lock().unwrap().goal).map(|g| {
+    goal_state(&agent.lock().unwrap().goal).filter(|g| g.is_active()).map(|g| {
         format!(
             "◎ /goal active ({}s, {} rounds)",
             elapsed_seconds(g.started_at),
