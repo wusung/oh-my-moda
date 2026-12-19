@@ -1,3 +1,4 @@
+pub mod cloud_session;
 pub mod filter;
 pub mod instance;
 pub mod json_schema;
