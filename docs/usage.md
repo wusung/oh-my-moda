@@ -899,6 +899,14 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 
 （對應 D-028）
 
+隔離範圍（D-032 修正，對標 Claude Code）：
+
+- 只在 cwd 位於 **linked worktree**（`git worktree add` 建立，`--git-dir` 與 `--git-common-dir` 不同）或進入 `EnterWorktree` 狀態時生效；一般 repo 的主 working tree 與 submodule 不施加隔離。
+- 只擋**寫入**：Write／Edit／Bash 寫入 worktree 外的路徑會被拒絕；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。
+- `--permission-prompts auto` 的說明文字已改為如實描述上述行為（原寫「NO path isolation」與實際不符）。
+
+（對應 D-032）
+
 ### instance 測試操作真實 herdr（D-004）
 
 instance 測試現在會操作真實 herdr（建 swe-999 tab、對 lead 打 moda/esc），並修正 instance root_pane 路徑與 ETXTBSY 並行寫入競態。instance 整合測試 9/9，cargo test/workspace 全綠。
