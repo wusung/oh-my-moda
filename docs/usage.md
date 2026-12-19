@@ -1151,7 +1151,12 @@ ls ~/.claude/usage-data/report-*.html
 
 ### cleanupPeriodDays 會話保留期清除（SA-176）
 
-settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<uuid>.json` 與 `<uuid>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+settings 頂層整數鍵 `cleanupPeriodDays`（預設 30，最小 1），啟動時背景 sweep 刪除超期 session（`~/.moda/sessions/<id>.json` 與 `<id>.messages.jsonl`），孤兒 messages.jsonl 一併清，損壞 record 不刪，fail-open 不影響啟動。
+
+- sessions 目錄的檔名不限 UUID：record 可解析、且其中的 `id` 欄位等於檔名主幹才會被清除，其他 JSON 不動。孤兒 `.messages.jsonl` 同樣不限 UUID，`.` 開頭的隱藏檔不清。
+- plans：預設目錄 `~/.moda/plans` 內的超期 plan 檔一併清除（檔名不限形式）；自訂 `plansDirectory` 只清 UUID 檔名的 plan，不會刪到使用者自己的檔案（例如 `notes-1.md`）。
+- 啟動不等待 sweep；`ommd session list` 等短命子命令結束前最多等 2 秒讓 sweep 完成，逾時就放棄，不影響 exit code 與輸出。
+- 修改 `cleanupPeriodDays` 後，下次啟動 ommd 時生效；`--no-session-persistence` 不影響清除。
 
 （對應 SA-176）
 
