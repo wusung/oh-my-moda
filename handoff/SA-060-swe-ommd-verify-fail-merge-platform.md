@@ -17,3 +17,5 @@ ed9eef61d Merge branch 'main' into SA-060-swe-ommd-verify-fail-swe-20261851
 146fae47f SA-060-swe-ommd-verify-fail: 合併 main 並解決 grep.rs 與 tests.rs 衝突
 60a739f35 SA-060-swe-ommd-verify-fail: 修復 ommd grep 正則解析錯誤（Ultrareview counted repetition 未閉合）
 **驗收條件:** `cargo check --workspace--tests` 通過；`cargo test --workspace--no-fail-fast`：全部 13 個 grep 測試通過（`grep_brace_pattern_still_works` 鎖定 'Ultrareview {' 不再回傳 'regex parse error: unclosed counted repetition'）。其餘失敗僅為合併 main 後帶入之無關測試（cli `install_command_*` 時序、`d018_echo_*` 會話/回顯），屬 main 預先存在的環境時序 flaky，非本 grep 任務所動，依範圍規則不實作。
+
+**已合入：** PR #402 4b77f4608aa8f7d7a8e5014a5fb366fd5a9471d6（pr_merge.py）

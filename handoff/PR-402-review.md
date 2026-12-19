@@ -19,3 +19,14 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-402-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** ed9eef61df7bd5d5444bb433b139ad95e58f1c7e
+**Review：** PASS
+
+SA-060-swe-ommd-verify-fail（PR #402）判定通過。
+
+1. 正確性：`escape_literal_braces` 將非法 `{`/`}` 轉義為 literal，合法 `{n}`/`{n,}`/`{n,m}` 不變；`Ultrareview {` 轉為 `Ultrareview \{`，可編譯並命中 literal，不再拋 `unclosed counted repetition`。`search_file` 對二進位／非 UTF-8 檔案靜默略過，單檔錯誤以 `?` 回傳而非 panic，遞迴目錄中個別檔失敗不中斷整次查詢。使用者輸入（pattern/path）缺失或 regex 編譯失敗均以 anyhow 錯誤回傳，無 unwrap-on-user-input。
+2. 測試：src/tool/grep/tests.rs 新增 5 筆 escape_literal_braces 單元測試；tests/tool/grep_test.rs 新增 3 筆 grep 整合測試（含 grep_brace_pattern_still_works 鎖定 'Ultrareview {' 不再回傳 parse error）；Cargo.toml 補 `[[test]] grep_test` 宣告巢襯測試目標，與既有 agent_validation_test 模式一致；共 13 個 grep 測試，符合驗收條件。
+3. 範圍：僅 docs/notes/swe/SA-060-swe-ommd-verify-fail.md 與 oh-my-moda/crates/oh-my-moda-agent 下的 Cargo.toml、grep.rs、tests.rs、grep_test.rs。無 scripts／hooks／.claude／.github／AGENTS.md 改動，無憑證、無備份暫存檔、無巢狀重複目錄、無衝突標記、無 crates/ 外 .rs。
+4. HEAD 與合併單一致（ed9eef61df7bd5d5444bb433b139ad95e58f1c7e），main 已合入並解決衝突。main 預先存在的 cli install_command_*、d018_echo_* 測試時序 flaky 與本任務無關，依驗收條件不列為阻塞。
+
+註：本 review tab 權限僅限唯讀與本單 Edit，未執行 cargo check/test；CI build/test/lint 與 merge-guard 由腳本別途判定。以上為對 diff 與 worktree 最終狀態的靜態核對。
