@@ -43,6 +43,7 @@ fn is_readonly_tool(tool_name: &str, args: &Value) -> bool {
     }
 }
 /// 權限閘門結果（SA-153）。
+#[derive(Debug)]
 enum ToolPermission {
     /// 放行（含 BypassPermissions / Auto / allow 規則命中等）。
     Allow,
@@ -424,7 +425,7 @@ impl AgenticLoop {
             if let Some(cmd) = tool_args.get("command").and_then(Value::as_str) {
                 if let Some(reason) = oh_my_moda_config::safety_refusal::safety_refusal_reason(cmd) {
                     return ToolPermission::Deny(format!(
-                        "permission denied by safety policy: {shown} {reason}"
+                        "permission denied by safety policy: {reason}"
                     ));
                 }
             }

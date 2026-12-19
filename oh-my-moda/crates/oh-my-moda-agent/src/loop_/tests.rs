@@ -178,6 +178,17 @@ async fn test_permission_checking() {
     assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "rm -rf /"})).await));
     assert!(gate_is_allow(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
 
+    // NFR-248-01：安全政策的 Deny 訊息不得回顯完整命令，避免洩漏金鑰、token（SA-254）。
+    let msg = match loop_
+        .permission_gate("bash", &json!({"command": "rm -rf / --key=secret-token-123"}))
+        .await
+    {
+        ToolPermission::Deny(m) => m,
+        other => panic!("expected Deny for destructive command, got {other:?}"),
+    };
+    assert!(!msg.contains("rm -rf /"), "拒絕訊息回顯完整命令：{msg}");
+    assert!(!msg.contains("secret-token-123"), "拒絕訊息洩漏憑證：{msg}");
+
     let loop_ = loop_with_mode(PermissionMode::DontAsk);
     assert!(gate_is_deny(loop_.permission_gate("bash", &json!({"command": "ls"})).await));
     assert!(gate_is_deny(loop_.permission_gate("write", &json!({"path": "/tmp/x"})).await));
