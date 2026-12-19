@@ -31,3 +31,7 @@
 改了哪些檔與原因: crates/oh-my-moda-agent/src/tool/edit.rs（修復 Edit BOM/CRLF 失敗）、crates/oh-my-moda-agent/src/tool/edit/tests.rs（新增 BOM/CRLF 測試）。
 
 不合併、不直接執行 gh（經 task_pr.py 處理），CI 仍為最終判定。
+
+**已合入：** PR #405 1299990dbfc8d97eeae058adfce0c7e11bc9916b（pr_merge.py）
+
+**已合入：** PR #405 1299990dbfc8d97eeae058adfce0c7e11bc9916b（pr_merge.py）
