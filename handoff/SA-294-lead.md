@@ -28,3 +28,5 @@
 - `--stack`、`REVIEW.md` 不在本單（SA-271、SA-119）。
 
 ## Reply
+
+**Done：** 2026-12-20 04:20 已派 /home/ubuntu/Workspace/oh-my-moda/handoff/SA-294-swe-20261894.md（swe-20261894，tab wD:t23N，pane wD:p25E，worktree /home/ubuntu/Workspace/oh-my-moda-wt/SA-294-swe-20261894 從 main 993c80283；`herdr agent prompt` exit=0，狀態 working）。
