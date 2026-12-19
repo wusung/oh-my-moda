@@ -26,3 +26,5 @@ e286afb40 SA-110: /goal 補齊自動回合迴圈、卡死保護、錯誤分類�
 只修本任務的問題；未實作退回檔註明「屬其他任務」的條件（無）。
 
 Co-Authored-By: Claude Code <noreply@anthropic.com>
+
+**已合入：** PR #365 3ab4bdbd164199134556444adfa80d4b00b6ca2e（pr_merge.py）
