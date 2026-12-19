@@ -19,3 +19,7 @@
 6. Read /home/ubuntu/Workspace/oh-my-moda/handoff/PR-396-review.md（offset 用最後 20 行）確認判定格式正確。完成後本輪結束：不 prompt 任何人；推進器讀到判定會自動處理並關本 tab。
 
 ## Reply（review 判定寫在此行之後）
+**Head：** 5c0932ed4f8a18cb851f0d80b2417ef600dbae9f
+**Review：** PASS
+
+SA-113（PR #396）：PASS。改動符合驗收條件 AC-094-05 與 REQ-094 FR-094-02：`effective_window`/`read_settings_value` 優先讀頂層 `autoCompactWindow`，保留 `context.autoCompactWindow` 作為相容 fallback；`set_window`/`persist_window` 寫回頂層鍵；doc 誤植已更正；測試改為頂層鍵驗證並補顯示路徑與舊鍵 fallback 測試；新增 `docs/notes/swe/SA-113.md` Redo 筆記。未動 scripts／hooks／.claude／.github／AGENTS.md，無 crates/ 外 .rs、無備份暫存檔、無巢狀重複目錄、無憑證。CI build/test/lint 與 merge-guard 由腳本另行判定。

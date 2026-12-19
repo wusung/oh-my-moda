@@ -30,3 +30,5 @@ SA-113 Redo：/autocompact 設定驗收失敗修正（AC-094-05）
 **分類：** 實作缺陷；僅修本任務問題，未實作退回檔註明屬其他任務的條件。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #396 72e486c290a0cd75798bfe54d2f0bace2ce2e447（pr_merge.py）
