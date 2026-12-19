@@ -17,3 +17,9 @@
 5. 本單只改腳本、不重驗；SA-137 重驗等 D-037（PR #438）進 rc 部署後另單安排。在下方 Reply 區寫 commit hash。
 
 ## Reply
+
+**Done（qa，2026-12-20）：** commit `fb0ae04ebb665b0ab8d738e20f2657cedd382fa0`（main，只改 `tests/acceptance/SA-137.sh`，+3／−2）。
+- #4 斷言改為 `grep -Eq '"?Write[(（]' <<<"$t" && grep -q denyInsteadOfPrompting <<<"$t"`；ok 訊息改為「transcript 含工具名 Write 與原因 denyInsteadOfPrompting」，並加一行註解說明裁決依據。
+- `bash -n` 無輸出，exit 0。
+- 用樣本字串檢查斷言：舊格式 `Write(main_out.txt)…denyInsteadOfPrompting` 與新格式 `Write（denyInsteadOfPrompting：per-call approval required）` 都通過；工具名不是 Write、或原因不是 denyInsteadOfPrompting 時不通過。
+- 依本單規定沒有重驗，SA-137 等 D-037（PR #438）進 rc 部署後另單安排。

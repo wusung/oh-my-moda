@@ -40,3 +40,5 @@
 - `module_lint.py`：OK
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #428 76cd3f112f08a40849cb5dc3d6227ffc2a5daedb（pr_merge.py）
