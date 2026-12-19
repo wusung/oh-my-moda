@@ -5,7 +5,7 @@ use oh_my_moda_model::traits::{Generation, Model};
 use std::pin::Pin;
 use tempfile::TempDir;
 
-/// Isolate HOME so a developer's real ~/.claude/CLAUDE.md never leaks into
+/// Isolate HOME so a developer's real ~/.claude/AGENTS.md never leaks into
 /// these tests (REQ-008 injection happens at Agent::new time). The `TempDir` is
 /// held by the caller until the test function ends, then auto-`remove_dir_all`s.
 static HOME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -199,7 +199,7 @@ fn custom_style_keep_coding_instructions_false_omits_builtin_swe_instructions() 
 async fn system_prompt_has_base_prompt_with_append_after_it() {
     // AC-202-03：未給 --append-system-prompt 時 system 訊息非空且含 base prompt；
     // AC-202-03／04：給 append 時 base prompt 與 append 皆在系統訊息中，append 位於
-    // base prompt 之後（疊加不覆寫，CLAUDE.md 位於兩者之間，見 system_prompt_parts 順序）。
+    // base prompt 之後（疊加不覆寫，AGENTS.md 位於兩者之間，見 system_prompt_parts 順序）。
     let _guard = HOME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let _home = isolated_home();
     set_home(_home.path());
