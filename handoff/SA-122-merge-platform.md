@@ -40,3 +40,5 @@
 - `scripts/py/module_lint.py --report`：MODULE-LINT OK 307（無新違規）
 
 本區塊僅為展示用途，不自動重試、不停用伺服器、不改變核准狀態。僅涵蓋遠端 HTTP MCP 伺服器，不涉及本機 stdio 伺服器。
+
+**已合入：** PR #389 7335d1f5053e5ddf2787b198701f88a2c35615d6（pr_merge.py）
