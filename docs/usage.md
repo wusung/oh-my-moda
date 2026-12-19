@@ -168,6 +168,16 @@ ommd 新增 plugin 相關子命令，用於管理外掛（插件）：
 
 ommd 預設載入 Core system prompt，定義代理身分與語氣、回應長度與格式（預設簡潔）以及主動性界限（例行決策自行處理，刪除或變更共用／生產系統前先確認），與 Claude Code 對齊。
 
+### Git PR flow 系統提示區塊（SA-253 / REQ-243）
+
+ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 `core_system_prompt.rs:21` base prompt 併入 `system_prompt_parts`），涵蓋：
+- `git add` 前建議先執行 `git status`（AC-243-01 / FR-243-01）；
+- `commit` 前建議先檢視 `git diff --cached`（AC-243-02 / FR-243-02）；
+- 拒絕 `git push --force` / `-f`（AC-243-03 / FR-243-03）；
+- `push` 前建議確認目標分支並檢視遠端變更（AC-243-04 / FR-243-04）；
+- 建立 PR 時說明具體技術理由（AC-243-05 / FR-243-05）。
+區塊僅為系統提示文字，不阻擋模型回應（NFR-243-01），適用於互動與非互動（`--print`）模式（NFR-243-02），不改變既有行為（NFR-243-03）。
+
 ### 除錯選項（SA-016）
 
 `--debug` 啟用命令列除錯輸出；`--debug-file <路徑>` 將除錯記錄寫入指定檔案，供 troubleshooting 使用。
