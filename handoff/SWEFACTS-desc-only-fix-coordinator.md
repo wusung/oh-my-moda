@@ -22,5 +22,6 @@
 - D-031 PR #420 已合入（`handoff/D-031-merge-platform.md` 末行 `**已合入：** PR #420 68fb1b26124c…`），swe_facts swe-20261883 仍回 `fix`：rejected-head 判斷排在「已合入→wait」之前（swe_facts.py 約 183 行 vs 189 行），已合入的分支也被判 fix → 推進器不關 tab，佔名額。
 - D-032 PR #427 已開（PR 紀錄 03:41:37），swe 03:41:48 在派工單寫 Reply → swe_facts swe-20261888 回 `handoff`（缺口 2 實例）。
 - 兩者都使 swe 名額被已完工 tab 佔住。修正時規則順序：已合入 > PR 紀錄存在且 head 一致 > rejected-head／mtime 判斷。
+- 第三種（lead 2026-12-20 03:58）：D-031 合入收尾後 worktree 與分支已移除，swe_facts swe-20261883 改回 `start`，要求 `git worktree add -b D-031-swe-20261883 … main` 重建＝對已合入任務重工。`start` 判斷前應先查 PR 紀錄 `**已合入：**`（→ wait／結案）。lead 已手動 `herdr tab close wD:t231` 釋放名額。
 
 ## Reply

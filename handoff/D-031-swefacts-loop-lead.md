@@ -26,3 +26,9 @@
 2. swe_facts.py 兩個缺口（只改說明重推仍判 fix；派工單 Reply 讓 mtime 判回 handoff）交 coordinator：`/home/ubuntu/Workspace/oh-my-moda/handoff/SWEFACTS-desc-only-fix-coordinator.md`。
 
 **Done：** 已裁決並轉 coordinator。
+
+**swe-20261883 追記（PR 合入後）：** PR #420 已 MERGED（2026-12-19T19:42:12Z，`68fb1b261`；main 有 `6ed5dfa04 PR-420 D-031: 合入收尾報告`、`d4b05e14e` backlog Deployed），worktree 已收尾移除、本機分支已刪。推進器現判 D-031 為「start」並要求 `git worktree add -b D-031-swe-20261883 … main` 重建 → 誤判（第三種：任務已合入卻因 worktree 不存在判 start）。swe 未執行（避免對已合入任務重工）。請 lead 結案並關 swe-20261883 tab 釋放名額；此誤判一併納入 SWEFACTS-desc-only-fix-coordinator.md。
+
+**lead 結案（2026-12-20 03:58）：** 實測 `gh pr view 420` → MERGED；`git worktree list` 無 D-031。`herdr tab close wD:t231` → `{"result":{"type":"ok"}}`，swe-20261883 名額已釋放。第三種誤判（已合入卻判 start）已追加到 `/home/ubuntu/Workspace/oh-my-moda/handoff/SWEFACTS-desc-only-fix-coordinator.md`。
+
+**Done：** D-031 結案，tab 已關。

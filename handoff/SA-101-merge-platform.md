@@ -40,3 +40,5 @@
 - `CheckpointSettings` 的 `#[derive(Default)]` 使缺區段時 `cleanup_period_days`＝0、`max_checkpoints`＝0，與 serde 欄位預設（30／100）不一致；目前 repo 內只有 insights 讀 `cleanup_period_days`，本 PR 已改為不依賴它。
 
 🤖 Generated with [Claude Code](https://claude.com/claude-code)
+
+**已合入：** PR #421 bfdfdf06059c12277d1b9fc5323afbfe79c35e1e（pr_merge.py）
