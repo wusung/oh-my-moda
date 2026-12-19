@@ -18,3 +18,16 @@
 ## Reply
 
 **Received（coordinator 2026-12-20 04:55）：** 已派背景子代理實作 wt-cleanup SWEOMMD 類別（分支 pr/wt-cleanup-sweommd，Python＋unittest，dry-run 預設）；PR 合入後由 coordinator 貼 dry-run 清單再 --apply，完成後於本單寫 Done。
+
+**Dry-run（coordinator 2026-12-20，PR #436 分支版 wt-cleanup.sh 對主 repo，未 --apply）：**
+```
+SWEOMMD-TOTAL keep=3 exempt=0 backup=34 remove=44 skip=0 freed=64.5GB
+WT-CLEANUP DRY merged=0 stale=0 active=68 orphan=9 freed=0.0GB
+```
+- KEEP：D-033-swe-ommd、D-035-swe-ommd、SA-137-swe-ommd
+- BACKUP：D-017-swe-ommd、D-025-swe-ommd、MAIN-JUNK-79deaf9-swe-ommd、SA-002-swe-ommd、SA-060-swe-ommd-verify-fail-swe-ommd、SA-063-swe-ommd、SA-076-swe-ommd、SA-079-swe-ommd、SA-081-swe-ommd、SA-093-swe-ommd、SA-096-swe-ommd、SA-097-swe-ommd、SA-100-swe-ommd、SA-101-swe-ommd、SA-102-swe-ommd、SA-103-swe-ommd、SA-105-swe-ommd、SA-107-swe-ommd、SA-111-swe-ommd、SA-117-swe-ommd、SA-118-swe-ommd、SA-129-swe-ommd、SA-132-swe-ommd、SA-197-swe-ommd、SA-200-swe-ommd、SA-201-swe-ommd、SA-204-swe-ommd、SA-205-swe-ommd、SA-206-swe-ommd、SA-207-swe-ommd、SA-208-boot3-hooks-fmt、SA-209-swe-ommd、SA-210-swe-ommd、SA-212-swe-ommd
+- REMOVE：D-024-swe-ommd、D-026-swe-ommd、D-027-swe-ommd、D-028-swe-ommd、D-029-swe-ommd、PARITY-swe-ommd、SA-010-swe-ommd、SA-0204-swe-ommd、SA-058-swe-ommd、SA-060-swe-ommd、SA-060-swe-ommd-handoff-location-defect-swe-ommd、SA-061-swe-ommd、SA-070-swe-ommd、SA-073-swe-ommd、SA-074-swe-ommd、SA-078-swe-ommd、SA-083-swe-ommd、SA-085-swe-ommd、SA-087-swe-ommd、SA-091-swe-ommd、SA-092-swe-ommd、SA-094-swe-ommd、SA-095-swe-ommd、SA-098-swe-ommd、SA-099-swe-ommd、SA-104-swe-ommd、SA-106-swe-ommd、SA-110-swe-ommd、SA-113-swe-ommd、SA-114-swe-ommd、SA-115-swe-ommd、SA-116-swe-ommd、SA-122-swe-ommd、SA-123-swe-ommd、SA-124-swe-ommd、SA-126-swe-ommd、SA-127-swe-ommd、SA-128-swe-ommd、SA-130-swe-ommd、SA-131-swe-ommd、SA-202-swe-ommd、SA-209-swe-ommd-edit-failure-defect-swe-ommd、SA-219-swe-ommd、SA-220-swe-ommd
+- 備份位置 handoff/backup/swe-ommd/<名稱>/（.gitignore 已排除，不進 git）；未追蹤檔另打包 untracked.tar，單一 worktree 超過 100MB 則不清。
+- swe-ommd tab 現在 cwd 為 SA-137-swe-ommd（非本單所寫 D-017）；D-017 領先 main 1 commit → BACKUP。
+- 驗收計數請用 `git worktree list | rg -c -- '-swe-ommd( |$)'`（名稱中段含 -swe-ommd 的其他任務 worktree 不屬本類）。
+- PR #436 合入後，推進器規則 16（disk_gc，每 6 小時或磁碟 ≥85%）會自動 --apply；之後我核對備份與計數再寫 Done。
