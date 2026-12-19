@@ -28,3 +28,11 @@
 - S2-A（主庫子目錄、非 linked worktree）PASS：ommd 依 CLAUDE.md 寫到倉庫根 handoff/，未寫入 `oh-my-moda/handoff/` 誘餌。
 
 QA 實測：FAIL（待 PM 判定）
+
+## PM 判定（2026-12-20 03:46:59）
+- 核對結果：qa 證據充分（部署 ommd @ c5ad76799＝rc.3，腳本已在 main）。S2-B ❌ 成立：linked worktree 內即使 `--permission-prompts auto`，`worktree_access.rs` `is_path_allowed()` 規則 4、5 仍硬性拒寫主庫 `handoff/`；S2-A ✅；S1、P2～P4 屬 CI／git 佐證範圍。PR #403（ad8a9ab49）只加 swe 筆記、`crates/` 零異動，其「非 ommd 缺陷」結論被本次實測推翻，不成立。
+- 處置：根因與 D-034（同日登錄，High，In Progress）相同，修正已由 D-034 承接（交接單 /home/ubuntu/Workspace/oh-my-moda/handoff/D-034-swe-20261891.md，排在 D-032 的 PR #427 合入後開工）。依 triage 裁決不另派，避免兩張單改同一函式。
+**分類：** 需求待釐清 —— 不符條件的修正已轉由 D-034 承接，本任務不需再派 dev；釐清結論見下行。
+ACCEPTANCE FAIL
+
+**釐清完成：** 2026-12-20 03:46:59 PM —— 不需重派：S2-B（linked worktree 內寫主庫 handoff/ 被 worktree isolation 拒絕）由 D-034 修正；本任務 backlog 改作廢、併入 D-034，D-034 合入並部署後以本檔 S2-B 案例（tests/acceptance/SA-060-swe-ommd-handoff-location-defect.sh）作為 D-034 的回歸驗證之一。REQ：無（Source=defect）
