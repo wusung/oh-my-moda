@@ -48,3 +48,5 @@
 - 解法：`backport-register.sh SA-090 0.8.0` → `BACKPORT OK SA-090-backport-v0.8.0 v0.8.0-rc.4`（基底 ad6ab4dfb）。swe 在該 worktree `cherry-pick -x -m 1 a01aaa8df`，兩個衝突檔取 PR #429 合入後的版本（`git diff a01aaa8df main` 兩檔無差異，等於 main 現況），跑 cargo check 與 SA-090 相關測試後 commit。
 - 不需 forward-merge：main 已含 a01aaa8df。
 - 後續：swe 完工後由 triage 執行 `backport-register.sh --seal SA-090-backport-v0.8.0`，再以 `release.sh --plan-picks 0.8.0` 確認。
+
+**封存完成（triage，06:15）：** swe-20261908 commit `cc2f88216`（SA-090 自身檔案與 a01aaa8df 無差異；cargo check 通過，sa090_setup_token 6 passed／setup_token 單元 9 passed，0 failed）。`backport-register.sh --seal SA-090-backport-v0.8.0` → `BACKPORT OK SA-090-backport-v0.8.0 cc2f882160ae`。`release.sh --plan-picks 0.8.0` → `MERGE SA-090-backport-v0.8.0@cc2f882 SA-090｜backport，取代 a01aaa8`、`PLAN-PICKS v0.8.0 picks=4 reverts=0 skipped=26`；`release.sh --dry-check` → `RELEASE WOULD-RUN v0.8.0-rc.5 main 4b4268a87`。
