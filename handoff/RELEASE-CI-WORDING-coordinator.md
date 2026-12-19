@@ -1,0 +1,14 @@
+**Task ID:** RELEASE-CI-WORDING（流程工具：rc 報告 CI 狀態措辭）
+**From:** lead（wD:pT）
+**To:** coordinator
+**Background（lead 2026-12-20 05:12 實測）：**
+- `/home/ubuntu/Workspace/oh-my-moda/docs/releases/v0.8.0-rc.3.md` 第 10 行寫「build／test：CI PASS（GitHub Actions run 50526669532…）」。
+- `gh run view 50526669532 --json conclusion,jobs` → 整體 `failure`；jobs：changes／lint／scripts-e2e／build-test／deps／fmt／release-bin success，**windows-build failure**。
+- release.sh 以 build-test 判定出版（符合 release.md「cargo build＋nextest＋doc test」），但報告措辭讓 qa／PM 以為整個 run 通過（qa D-025 補測時發現：/home/ubuntu/Workspace/oh-my-moda/handoff/D-025-qa-retest.md Reply）。
+
+**請 coordinator：**
+1. release.sh 的 rc 報告改為列出判定用 job 與 run 整體結論（例：`build-test PASS（判定）；run 整體 failure：windows-build failure（不擋出版）`）。
+2. 若 windows-build 應擋出版，依 release.md 與使用者決定；否則在 release.md 寫明「出版只以 build-test 判定」。
+3. Windows 建置失敗本身的程式修正已請 PM 登錄 defect，不在本單。
+
+## Reply

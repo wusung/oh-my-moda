@@ -14,6 +14,8 @@
 
 ## Reply
 
+**不需修：** 不派修正單；舊 backport 已由 main 的 PR #425 取代，只需撤銷登記（已完成，見下）。
+
 **結案（triage，2026-12-20）：** 撤銷 SA-008-backport-v0.8.0 的封存登記，SA-008 改由 PICK 751f4b3（PR #425）帶入 rc.4。
 
 - 核對：PR #425 的 30b3e7b73／53455da89 是舊 backport 6eb88f9c5／ad8a04018 的 cherry-pick（commit 標題相同），另加 a82011b33；舊 backport 內容已全數在 main，從新基底重開只會與 PICK 重複套用而衝突。

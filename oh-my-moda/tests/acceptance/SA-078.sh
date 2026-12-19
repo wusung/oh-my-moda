@@ -6,6 +6,9 @@ ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
+# 獨立 HOME（每次重建）：啟動檔下載寫入 $HOME/.ommd/startup/，不得動到真實使用者層。
+export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"
+
 STARTUP_FILE="$HOME/.ommd/startup/rust-logo-512x512.png"
 EXPECTED_SHA256="38c08733444d8673b66e1e9e67420b462dd0e5567bea18d84da7b11d1c8cf118"
 

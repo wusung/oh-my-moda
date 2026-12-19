@@ -7,7 +7,7 @@ ng()   { echo "FAIL $1 $2"; fail=1; }
 skip() { echo "SKIP $1 $2"; }
 
 # 獨立 HOME（避免污染使用者 ~/.ommd 與 ~/.claude），結束時清理。
-H=$(mktemp -d); export HOME; trap 'rm -rf "$H"' EXIT
+H="$SB/.home"; rm -rf "$H"; mkdir -p "$H"; export HOME="$H"; trap 'rm -rf "$H"' EXIT
 CRED="$HOME/.ommd/.credentials.json"
 
 # AC-221-01（不退化）：只設 OMMD_API_KEY、無憑證庫 → loggedIn:true / activeProvider:moda / method:api-key / source:env:OMMD_API_KEY。

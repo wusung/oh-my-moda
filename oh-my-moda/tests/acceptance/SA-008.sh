@@ -4,6 +4,8 @@
 # 須經 moda_env.py 執行（注入模型端點金鑰）：python3 -I .../moda_env.py bash <本檔> <沙盒> ommd
 # SA-008 Memory / AGENTS.md 分層注入。在沙盒內自行產生隔離 fixture（HOME + AGENTS.md 分層），不改 ~/.claude/，不依賴沙盒外檔案。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# HOME 隔離：每次重建沙盒內 HOME，任何 ommd 呼叫都不得讀寫真實 ~/.ommd、~/.claude（外層 moda_env 已注入 OMMD_AUTH_TOKEN）
+export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 command -v jq >/dev/null || { echo "需要 jq"; exit 2; }
 
@@ -14,7 +16,7 @@ skip() { echo "SKIP $1 $2"; }
 endpoint_down() { echo "$1" | grep -qiE 'HTTP 402|錢包餘額不足|no API key|failed to send|connection refused|request to 127.0.0.1 failed|connection'; }
 
 FIX="$SB/acc008"; H="$FIX/home"; P="$FIX/proj"; S="$FIX/sessions"
-rm -rf "$FIX"; mkdir -p "$H/.claude" "$P/.claude" "$S"
+rm -rf "$FIX"; mkdir -p "$H/.claude" "$P/.claude" "$P/.git" "$S"  # $P/.git：讓 project root 落在 fixture（沙盒本身是 git repo 且有 AGENTS.md）
 
 # fixture：user 層 ~/.claude/AGENTS.md；project 層 AGENTS.md + .claude/AGENTS.md；local 層 AGENTS.local.md + .claude/AGENTS.local.md
 printf '# User AGENTS\nUSER MARKER: XYZZY-USER-444\n' > "$H/.claude/AGENTS.md"
@@ -23,9 +25,10 @@ printf '# Dotdir AGENTS.md\nDOTDIR MARKER: XYZZY-DOTDIR-222\n' > "$P/.claude/AGE
 printf '# Local AGENTS.local.md\nLOCAL MARKER: XYZZY-LOCAL-333\n' > "$P/AGENTS.local.md"
 printf '# Dotlocal AGENTS.local.md\nDOTLOCAL MARKER: XYZZY-DOTLOCAL-555\n' > "$P/.claude/AGENTS.local.md"
 
+RCWD="$P"; RHOME="$H"; RSESS="$S"  # run() 的 cwd／HOME／sessions，預設主 fixture；AC-008-03 改指向 $BAD
 run() { # run <label> <prompt> [extra ommd args] -> stdout+stderr into $LOG/$label.out, rc into $LOG/$label.rc
   local lab=$1; shift
-  timeout 90 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py env HOME="$H" OMMD_SESSIONS_DIR="$S" "$BINP" -p "$@" </dev/null > "$LOG/$lab.out" 2>&1
+  ( cd "$RCWD" && timeout 90 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py env HOME="$RHOME" OMMD_SESSIONS_DIR="$RSESS" "$BINP" -p "$@" </dev/null > "$LOG/$lab.out" 2>&1 )
   echo $? > "$LOG/$lab.rc"; return 0;
 }
 LOG="$FIX/logs"; mkdir -p "$LOG"
@@ -43,8 +46,8 @@ else
 fi
 
 # AC-008-02：刪除全部 AGENTS.md 後 PONG，exit 0
-EMPTY="$SB/acc008-empty"; rm -rf "$EMPTY"; mkdir -p "$EMPTY/home" "$EMPTY/sessions"
-c02o=$(timeout 90 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py env HOME="$EMPTY/home" OMMD_SESSIONS_DIR="$EMPTY/sessions" "$BINP" -p "reply with exactly: PONG" </dev/null 2>&1); c02r=$?
+EMPTY="$SB/acc008-empty"; rm -rf "$EMPTY"; mkdir -p "$EMPTY/home" "$EMPTY/proj/.git" "$EMPTY/sessions"
+c02o=$(cd "$EMPTY/proj" && timeout 90 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py env HOME="$EMPTY/home" OMMD_SESSIONS_DIR="$EMPTY/sessions" "$BINP" -p "reply with exactly: PONG" </dev/null 2>&1); c02r=$?
 if endpoint_down "$c02o"; then skip 2 "模型端點不可用：$(echo "$c02o" | head -1)"
 elif [[ "$c02o" == *PONG* ]] && [ "$c02r" -eq 0 ]; then
   ok 2 "無 AGENTS.md 仍啟動，輸出 PONG，exit=0"
@@ -53,12 +56,14 @@ else
 fi
 
 # AC-008-03：某一層不可讀（以目錄模擬），ommd 仍啟動、其他層仍注入
-BAD="$SB/acc008-bad"; rm -rf "$BAD"; mkdir -p "$BAD/home/.claude" "$BAD/proj/.claude" "$BAD/sessions"
+BAD="$SB/acc008-bad"; rm -rf "$BAD"; mkdir -p "$BAD/home/.claude" "$BAD/proj/.claude" "$BAD/proj/.git" "$BAD/sessions"
 mkdir "$BAD/proj/AGENTS.md"  # 將 project ./AGENTS.md 設為目錄（模擬不可讀/I/O 錯誤）
 printf '# Dotdir\nDOTDIR MARKER: B-DOTDIR-222\n' > "$BAD/proj/.claude/AGENTS.md"
 printf '# Local\nLOCAL MARKER: B-LOCAL-333\n' > "$BAD/proj/AGENTS.local.md"
 printf '# Dotlocal\nDOTLOCAL MARKER: B-DOTLOCAL-555\n' > "$BAD/proj/.claude/AGENTS.local.md"
+RCWD="$BAD/proj"; RHOME="$BAD/home"; RSESS="$BAD/sessions"
 run c03 "List the marker strings you can see. If none, reply NONE."
+RCWD="$P"; RHOME="$H"; RSESS="$S"
 c03o=$(cat "$LOG/c03.out"); c03r=$(cat "$LOG/c03.rc")
 if endpoint_down "$c03o"; then skip 3 "模型端點不可用：$(echo "$c03o" | head -1)"
 elif [ "$c03r" -eq 0 ] && echo "$c03o" | grep -q 'B-DOTDIR-222' && echo "$c03o" | grep -q 'B-LOCAL-333' && echo "$c03o" | grep -q 'B-DOTLOCAL-555' && ! echo "$c03o" | grep -q 'B-ROOT'; then
@@ -104,14 +109,15 @@ else
 fi
 
 # AC-008-07：--print 與 --session-id resume 注入內容一致（以系統提示區塊與 marker 集合比對；互動模式需 pty 送鍵，此處以 --print 與 resume 比對）
-run c07a "x"
-run c07b "x" --session-id "$SID"
+run c07a "List the marker strings you can see. If none, reply NONE."
+run c07b "List the marker strings you can see. If none, reply NONE." --session-id "$SID"
 c07ao=$(cat "$LOG/c07a.out"); c07bo=$(cat "$LOG/c07b.out")
+c07as=$(echo "$c07ao" | grep -o 'XYZZY-[A-Z]*-[0-9]*' | sort -u | tr '\n' ' '); c07bs=$(echo "$c07bo" | grep -o 'XYZZY-[A-Z]*-[0-9]*' | sort -u | tr '\n' ' ')
 if endpoint_down "$c07ao" || endpoint_down "$c07bo"; then skip 7 "模型端點不可用，無法比對三路徑：$( (echo "$c07ao"; echo "$c07bo") | head -1)"
-elif echo "$c07ao" | grep -q 'XYZZY-PROJECT-111' && echo "$c07bo" | grep -q 'XYZZY-PROJECT-111'; then
-  ok 7 "--print 與 --session-id resume 注入內容一致（皆含 project 層 marker）；互動模式需 pty 送鍵，未在此腳本逐位比對"
+elif [ "$c07as" = "$c07bs" ] && [[ "$c07as" == *XYZZY-PROJECT-111* ]]; then
+  ok 7 "--print 與 --session-id resume 注入內容一致（marker 集合相同：$c07as）；互動模式需 pty 送鍵，未在此腳本逐位比對"
 else
-  ng 7 "--print 與 resume 注入不一致：A=$c07ao B=$c07bo"
+  ng 7 "--print 與 resume 注入不一致：A集合=[$c07as] B集合=[$c07bs] A=$c07ao B=$c07bo"
 fi
 
 echo "=== 結束（fail=$fail；日誌 $LOG）==="

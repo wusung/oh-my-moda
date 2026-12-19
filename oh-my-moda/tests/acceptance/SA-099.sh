@@ -3,6 +3,9 @@
 # 用法：bash <本檔> <沙盒路徑> <執行檔名，例 ommd>
 # /context context window 視覺化。純 CLI 子命令，不依賴模型端點；經 moda_env.py 執行以符合程序。
 set -u; SB=${1:?沙盒}; BIN=${2:-ommd}; cd "$SB" || exit 2; fail=0
+# HOME 隔離：所有 ommd 呼叫不讀寫真實 ~/.ommd、~/.claude（moda_env.py 找不到金鑰時照跑、不帶金鑰；/context 不需模型端點）。
+export HOME="$SB/.home"; rm -rf "$HOME"; mkdir -p "$HOME"
+unset COLUMNS   # 避免呼叫端的 COLUMNS 影響 #1/#4 的網格模式；#5 自行指定 COLUMNS=60
 BINP=$(command -v "$BIN") || { echo "找不到 $BIN"; exit 2; }
 ok()   { echo "PASS $1 $2"; }
 ng()   { echo "FAIL $1 $2"; fail=1; }
@@ -74,13 +77,23 @@ fi
 # AC-080-05：終端寬度 60 欄時降級為列表且不斷行錯亂
 run c05 context all
 c05o=$(COLUMNS=60 timeout 60 python3 -I /home/ubuntu/Workspace/oh-my-moda/scripts/py/moda_env.py "$BINP" context all </dev/null > "$LOG/c05.out" 2>&1; echo $?)
-c05out=$(strip_ansi < "$LOG/c05.out")
-if echo "$c05out" | grep -q '║'; then
-  ng 5 "寬度 60 欄時仍為 box-drawing 網格（未降級列表，行超過 60 欄會被截斷）"
-elif echo "$c05out" | grep -qiE '列表|降級'; then
-  ok 5 "寬度 60 欄時降級為列表形式"
+# 排除 moda_env.py 包裝器自身的 stderr 提示行（HOME 隔離後無金鑰檔會印 MODA-ENV WARN），只判定 ommd 輸出。
+c05out=$(strip_ansi < "$LOG/c05.out" | grep -v '^MODA-ENV ')
+# 判定依 REQ 原文：(a) 不含 box-drawing 網格字元；(b) 以列表項（「- 類別: N tokens」）呈現；
+# (c) 不斷行錯亂＝每行顯示寬度（CJK 算 2 欄、ANSI 不計）≤ 60。輸出本身不含「列表／降級」字樣，不以字樣判定。
+c05max=$(python3 -I -c 'import sys,unicodedata as u
+print(max([sum(2 if u.east_asian_width(c) in "WF" else 0 if u.combining(c) else 1 for c in l) for l in sys.stdin.read().splitlines()] or [0]))' <<<"$c05out")
+c05items=$(grep -cE '^ *- .+: [0-9]+ tokens' <<<"$c05out")
+if [ "$c05o" -ne 0 ]; then
+  ng 5 "COLUMNS=60 context all 非零退出 (rc=$c05o)：$c05out"
+elif echo "$c05out" | grep -qE '[║╔╗╚╝═]'; then
+  ng 5 "寬度 60 欄時仍為 box-drawing 網格（未降級列表）"
+elif [ "$c05items" -lt 1 ]; then
+  ng 5 "寬度 60 欄輸出未見列表項：$c05out"
+elif [ "$c05max" -gt 60 ]; then
+  ng 5 "列表模式有行顯示寬度 $c05max > 60 欄（會被終端斷行）"
 else
-  ng 5 "寬度 60 欄輸出異常：$c05out"
+  ok 5 "寬度 60 欄降級為列表（列表項 $c05items 條、無網格字元、最寬行 $c05max 欄 ≤ 60）"
 fi
 
 echo "=== 結束（fail=$fail；日誌 $LOG）==="

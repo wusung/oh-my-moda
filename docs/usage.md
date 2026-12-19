@@ -299,6 +299,16 @@ ommd 於 system prompt 中加入 `git_pr_flow()` Git PR flow 引導區塊（與 
 
 - `--print` 建立的 session 會出現在 `ommd session list` 的 `Stored sessions:` 區塊，印出 session id 與起訖時間。
 - `ommd --resume <id>` 可非互動續接該 session，走 app.rs `load_existing` 並印 `Session: <id> (loaded)`。
+- `--resume <id>`／`--continue` 不帶 prompt、stdin 又不是終端（例如腳本、CI）時：
+  - stdin 為空（如 `</dev/null`）：stdout 印 `Session <id> resumed …` 與續接指令，exit 0，不再回 `no prompt given and stdin is not a terminal`。
+  - stdin 有內容：把內容當 prompt，以 `--print` 方式續接該 session（帶入既有歷史）。
+
+```bash
+ommd --print "ping"                       # 建立 session
+ommd session list                         # 取得 id
+ommd --resume <id> </dev/null             # 確認可續接，exit 0
+echo "繼續剛才的工作" | ommd --resume <id>   # 以 stdin 內容續接
+```
 - 既存 `session attach`／`session logs`／`session stop`／`session rm` 等行為不變。
 
 （對應 D-008）
@@ -899,6 +909,14 @@ ommd -p "/output-style concise"     # 輸出：Output style set to Concise. Save
 修復 agent 在 worktree A 但寫入 worktree B 檔案的跨工作樹寫入問題。cwd 偵測現在會嚴格核對當前 worktree，違反 Git Worktree 隔離規則的寫入會被拒絕。
 
 （對應 D-028）
+
+隔離範圍（D-032 修正，對標 Claude Code）：
+
+- 只在 cwd 位於 **linked worktree**（`git worktree add` 建立，`--git-dir` 與 `--git-common-dir` 不同）或進入 `EnterWorktree` 狀態時生效；一般 repo 的主 working tree 與 submodule 不施加隔離。
+- 只擋**寫入**：Write／Edit／Bash 寫入 worktree 外的路徑會被拒絕；Read、Bash `cat` 等讀取不受限制，可讀 repo 外檔案。
+- `--permission-prompts auto` 的說明文字已改為如實描述上述行為（原寫「NO path isolation」與實際不符）。
+
+（對應 D-032）
 
 ### instance 測試操作真實 herdr（D-004）
 
