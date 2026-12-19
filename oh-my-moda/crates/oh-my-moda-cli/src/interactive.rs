@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use oh_my_moda_cli::welcome;
 // REQ-091：`/goal` 指令處理已拆到 goal_command.rs（interactive.rs 單檔行數上限）。
 mod goal_command;
+mod goal_loop;
 
 /// REQ-249: welcome box (FR-249-02/03), then the suggestions block below it
 /// when prompt suggestions are enabled (FR-249-04, numbered).
@@ -396,7 +397,10 @@ async fn handle_input_line(
     // session), so handle it directly rather than via the slash handler's
     // temporary agent copy.
     if input == "/goal" || input.starts_with("/goal ") {
-        return goal_command::handle_goal_command(input, &agent);
+        return goal_loop::command(input, &agent).await;
+    }
+    if input == "/clear" {
+        goal_command::clear_on_new_conversation(&agent); // FR-091-06
     }
 
     if input.starts_with('/') {
@@ -410,32 +414,11 @@ async fn handle_input_line(
         return false;
     }
     let result = agent.lock().unwrap().run(input.to_string(), None).await;
-    match result {
-        Ok(answer) => {
-            recap.note_turn();
-            let _ = render::assistant_block(&answer);
-            // REQ-091-02: evaluate the active goal at the end of each round
-            // (session-scoped prompt-based Stop hook semantics).
-            {
-                let mut guard = agent.lock().unwrap();
-                let model = guard.model.clone();
-                // REQ-091-02：評估要用「條件＋完整對話」（過往對話歷史＋本輪
-                // 使用者輸入＋本輪助手輸出），而非僅本輪輸入列；條件常是
-                // 「助手輸出可證明的事實」，不含歷史與 answer 時評估器無從判斷。
-                let conversation = match &guard.history_recorder {
-                    Some(rec) => {
-                        let snap = rec.snapshot();
-                        oh_my_moda_agent::goal::format_conversation(&snap)
-                    }
-                    None => format!("使用者：{input}\n助手：{answer}\n"),
-                };
-                if let Some(msg) = oh_my_moda_agent::goal::evaluate(&mut guard.goal, &conversation, &model).await {
-                    println!("{msg}");
-                }
-            }
-        }
-        Err(e) => eprintln!("ommd: {}", e),
+    if result.is_ok() {
+        recap.note_turn();
     }
+    // REQ-091：輸出結果；有 active goal 時評估並自動續行（goal_loop.rs）。
+    goal_loop::drive(&agent, input.to_string(), result).await;
     true
 }
 
